@@ -493,3 +493,73 @@ authored segment into generated glue maps back to generated coordinates.
 | pietious | 1347 ms | 1164 ms |
 | nemesis_s | 1167 ms | 1039 ms |
 | GC share BIOS / pietious / nemesis_s | 15.8 / 26.0 / 22.6% | 14.2 / 23.1 / 18.9% |
+
+### Step 3b: one SSA pass replaces the mid-level group
+
+- Pipeline: O1 is `cleanupControlFlow`. O2 is cleanup, SSA, cleanup. O3 is
+  cleanup, inlining, cleanup, SSA, cleanup. SSA runs once per function.
+- Deleted: `runMidLevelOptimizations`, `propagateValues`, `foldConstants`,
+  `computeBlockConstantIn`, `simplifyCompareBool`, and the value-numbering
+  layer in `ssa.ts` (`computeValueNumbers`, `applyAvailableValueNumbering`,
+  the dominator-scoped `NOT` table). That layer was dead. The
+  `propagateCopies` run after it reset every non-copy result, so it only
+  seeded loop phis. A phi whose arguments are only itself and one other value
+  now becomes a copy directly. The `enableSccp`-style flags are gone too.
+  Copy chains point at strictly dominating definitions, so the per-call
+  `visited` sets in `resolveConst` and `resolveCopyRoot` are gone.
+- The final SSA walk now does what `propagateValues` did. Constants go into
+  RK operands, and strings go there too except for the `STORE_MEM_WORDS`
+  source. A copy of a constant becomes a constant load. The decision follows
+  the source, so it also covers registers that IRQ closures write. Every other
+  operand reads the furthest copy source that still holds its value at that
+  point. The trailing `eliminateDeadStores` then removes the copies.
+- Two SSA bugs fixed:
+  1. Phi placement skipped registers defined in only one block. It ignored
+     the initial value, so a parameter reassigned on one branch kept no phi.
+     Constants were the only consumer, so this stayed latent.
+  2. Block 0 heads a loop when a function starts with `while`. Its phis lost
+     the function-entry edge. With a constant assigned on every back edge,
+     SCCP folded the loop condition for the first iteration too. Block 0 now
+     gets no phis: the opaque initial value stands for the register there.
+  `tests/machine/optimizer_value_flow.test.ts` covers both, and the
+  `table.sort` cases in `bios_base` caught the second one.
+- Codegen: a comparison used as a value is emitted in skip form
+  (`KBOOL 1; CMP !wanted; KBOOL 0`), the shape the BIOS compiler already
+  emits. `simplifyCompareBool` caught only 31 cases of the old
+  `KBOOL; CMP; JMP; KBOOL` shape, because operand loads usually sat between
+  `KBOOL` and the comparison.
+- Inliner: the callee frame starts at the first argument, so the parameters
+  are the argument registers. The parameter moves (`MOV base+i, base+i+1`) are
+  gone. They formed shift chains that a single copy walk could only peel one
+  link at a time.
+
+Variants with the final SSA walk, codegen and inliner (same session, 8
+passes; ROM bytes BIOS / pietious / nemesis_s):
+
+| Variant | BIOS | pietious | nemesis_s | ROM |
+|---|---:|---:|---:|---|
+| old mid-level group kept after SSA | | | | 329,334 / 23,002,898 / 20,746,939 |
+| SSA before and after inlining | 320 ms | 913 ms | 862 ms | 329,414 / 23,002,910 / 20,746,911 |
+| **SSA once, after inlining (chosen)** | 292 ms | 827 ms | 730 ms | 329,498 / 23,003,098 / 20,747,055 |
+
+Before the codegen and inliner changes, SSA alone left about 0.5–1 KB more
+than the old group. Most of it came from shift chains of parameter moves and
+from string constants kept out of RK operands.
+
+Final, against step 3a (same session, back to back):
+
+| | step 3a | step 3b |
+|---|---:|---:|
+| BIOS | 392 ms | 294 ms |
+| pietious | 1129 ms | 837 ms |
+| nemesis_s | 1066 ms | 769 ms |
+| allocation per pietious compile | 1.78 GiB | 1.07 GiB |
+| GC share BIOS / pietious / nemesis_s | 14.1 / 20.6 / 21.5% | 17.5 / 25.9 / 25.8% |
+| ROM BIOS | 332,574 B | 329,498 B |
+| ROM pietious | 23,009,206 B | 23,003,098 B |
+| ROM nemesis_s | 20,752,519 B | 20,747,055 B |
+
+The GC share rises because the other work shrank more. Allocation is down
+40%. Left for later: `MOV a, b; MOV c, a` around loop-carried values. That
+needs copy coalescing in SSA destruction or in `allocateFrameSlots`, not
+another propagation round.

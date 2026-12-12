@@ -5063,11 +5063,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		trueComparisonResult: boolean,
 		reverseOperands = false,
 	): void {
+		// The comparison skips the false load when it yields the wanted result.
 		this.emitLoadBool(target, true);
-		this.emitComparison(op, left, right, trueComparisonResult, reverseOperands);
-		const jump = this.emitJumpPlaceholder();
+		this.emitComparison(op, left, right, !trueComparisonResult, reverseOperands);
 		this.emitLoadBool(target, false);
-		this.patchJump(jump, this.code.length);
 	}
 
 	/** Keep short-circuit operands only on returning exits. Boolean exits

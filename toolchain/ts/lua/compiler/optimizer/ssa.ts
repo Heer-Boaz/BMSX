@@ -112,8 +112,6 @@ const supportsRkC = (op: OpCode): boolean => {
 // Value numbers and copies only resolve constants and branches; no rewrite
 // turns a copy into a MOV, so arithmetic needs no value number (constant
 // operands fold instead, isConstantFoldable). NOT never has an event.
-const isValueNumberable = (op: OpCode): boolean => op === OpCode.NOT;
-
 // What this pass proves about a value: an arithmetic or concatenation
 // operation whose operands are proven Numbers (or Strings for `..`) has no
 // event (lvm.c luaT_trybinTM), so it is pure and may move. Optimistic: Unproven
@@ -265,44 +263,27 @@ const getOperandConst = (
 	return resolveConst(slot.valueId, valueConst, valueCopy);
 };
 
+// A copy names a value whose definition strictly dominates it, so a chain ends.
 const resolveConst = (
 	valueId: number,
 	valueConst: Array<ConstValue | null>,
 	valueCopy: Array<number | null>,
 ): ConstValue | null => {
-	let current = valueId;
-	const visited = new Set<number>();
-	while (true) {
-		if (visited.has(current)) {
-			return null;
-		}
-		visited.add(current);
-		const constant = valueConst[current];
+	for (let value: number | null = valueId; value !== null; value = valueCopy[value]) {
+		const constant = valueConst[value];
 		if (constant) {
 			return constant;
 		}
-		const copy = valueCopy[current];
-		if (copy === null) {
-			return null;
-		}
-		current = copy;
 	}
+	return null;
 };
 
 const resolveCopyRoot = (valueId: number, valueCopy: Array<number | null>): number => {
-	let current = valueId;
-	const visited = new Set<number>();
-	while (true) {
-		const next = valueCopy[current];
-		if (next === null) {
-			return current;
-		}
-		if (visited.has(next)) {
-			return current;
-		}
-		visited.add(next);
-		current = next;
+	let root = valueId;
+	for (let next = valueCopy[root]; next !== null; next = valueCopy[root]) {
+		root = next;
 	}
+	return root;
 };
 
 const updateSccpValue = (
@@ -786,137 +767,6 @@ function collectUsesForSsa(instruction: Instruction, state: SsaUseState): void {
 	}
 }
 
-const computeValueNumbers = (
-	instructions: Instruction[],
-	instrUses: UseSlot[][],
-	phiByBlock: Array<Map<number, Phi>>,
-	valueDef: ValueDef[],
-	valueReg: number[],
-	valueCopy: Array<number | null>,
-	valueConst: Array<ConstValue | null>,
-): number[] => {
-	const valueNumber = new Array<number>(valueReg.length).fill(-1);
-	const constVN = new Map<number, number>();
-	const exprVN = new Map<string, number>();
-	const phiVN = new Map<string, number>();
-	const uniqueVN = new Array<number>(valueReg.length).fill(-1);
-	let nextVN = 1;
-
-	const getMapVN = <K>(map: Map<K, number>, key: K): number => {
-		let vn = map.get(key);
-		if (vn === undefined) {
-			vn = nextVN;
-			nextVN += 1;
-			map.set(key, vn);
-		}
-		return vn;
-	};
-
-	const usesForInstruction = (index: number): UseSlot[] => instrUses[index] ?? EMPTY_USE_SLOTS;
-
-	const getUniqueVN = (valueId: number): number => {
-		let vn = uniqueVN[valueId];
-		if (vn < 0) {
-			vn = nextVN;
-			nextVN += 1;
-			uniqueVN[valueId] = vn;
-		}
-		return vn;
-	};
-
-	const getOperandVN = (instruction: Instruction, field: 'b' | 'c', slot: UseSlot | null): number => {
-		const rkMaskBit = field === 'b' ? RK_B : RK_C;
-		const operand = field === 'b' ? instruction.b : instruction.c;
-		if ((instruction.rkMask & rkMaskBit) !== 0 && operand < 0) {
-			return getMapVN(constVN, -1 - operand);
-		}
-		if (!slot) {
-			return -1;
-		}
-		const root = resolveCopyRoot(slot.valueId, valueCopy);
-		return valueNumber[root];
-	};
-
-	let updated = true;
-	while (updated) {
-		updated = false;
-		for (let valueId = 0; valueId < valueReg.length; valueId += 1) {
-			const def = valueDef[valueId];
-			let next = -1;
-			const constVal = valueConst[valueId];
-			if (constVal) {
-				next = getMapVN(constVN, constVal.constIndex);
-			} else if (def.kind === 'phi') {
-				const phi = phiByBlock[def.index].get(valueReg[valueId]);
-				if (!phi) {
-					throw new Error('[ProgramOptimizer] Missing SSA phi node.');
-				}
-				let allSame = true;
-				let firstVN = -1;
-				const argVN: number[] = [];
-				for (let a = 0; a < phi.args.length; a += 1) {
-					const arg = phi.args[a];
-					if (arg < 0) {
-						allSame = false;
-						break;
-					}
-					const root = resolveCopyRoot(arg, valueCopy);
-					const vn = valueNumber[root];
-					if (vn < 0) {
-						allSame = false;
-						break;
-					}
-					argVN.push(vn);
-					if (firstVN < 0) {
-						firstVN = vn;
-					} else if (firstVN !== vn) {
-						allSame = false;
-					}
-				}
-				if (allSame && firstVN >= 0) {
-					next = firstVN;
-				} else if (argVN.length === phi.args.length) {
-					next = getMapVN(phiVN, `phi|${argVN.join(',')}`);
-				}
-			} else if (def.index >= 0) {
-				const instruction = instructions[def.index];
-				switch (instruction.op) {
-					case OpCode.MOV: {
-						if (instruction.c !== ValueMoveKind.Copy) break;
-						const uses = usesForInstruction(def.index);
-						if (uses.length === 0) {
-							throw new Error('[ProgramOptimizer] Missing MOV operand.');
-						}
-						const root = resolveCopyRoot(uses[0].valueId, valueCopy);
-						next = valueNumber[root];
-						break;
-					}
-					case OpCode.NOT: {
-						const uses = usesForInstruction(def.index);
-						if (uses.length === 0) {
-							throw new Error('[ProgramOptimizer] Missing unary operand.');
-						}
-						const operandVN = getOperandVN(instruction, 'b', uses[0]);
-						if (operandVN >= 0) {
-							next = getMapVN(exprVN, `${instruction.op}|${operandVN}`);
-						}
-						break;
-					}
-					default:
-						next = getUniqueVN(valueId);
-						break;
-				}
-			}
-			if (next >= 0 && valueNumber[valueId] !== next) {
-				valueNumber[valueId] = next;
-				updated = true;
-			}
-		}
-	}
-
-	return valueNumber;
-};
-
 const meetValueClass = (a: number, b: number): number => a === VALUE_UNPROVEN ? b : b === VALUE_UNPROVEN || a === b ? a : VALUE_ANY;
 
 const constValueClass = (constant: ConstValue | null): number => constant === null ? VALUE_ANY
@@ -1086,25 +936,19 @@ function visitDominatorTree(domChildren: readonly number[][], enter: (block: num
 	}
 }
 
-/** Borrow the reaching homes immediately before each reachable instruction.
+/** Borrow the reaching values immediately before each reachable instruction.
  * A single register vector follows the dominator tree: phis and definitions
- * replace homes on entry, and an undo log restores them before sibling paths.
- * The change visitor also sees initial homes (old id -1) and undo, allowing
- * availability analysis to maintain its incremental index. */
+ * replace values on entry, and an undo log restores them before sibling paths. */
 function visitSsaReachingValues(
 	graph: ReturnType<typeof buildRegisterSsa>,
 	beforeInstruction: (index: number, current: Int32Array) => void,
-	onValueChange: (register: number, previous: number, value: number) => void,
 ): void {
 	const current = graph.initialValues.slice();
-	for (let reg = 0; reg < current.length; ++reg) onValueChange(reg, -1, current[reg]);
 	const undoRegisters: number[] = [], undoValues: number[] = [], checkpoints: number[] = [];
 	const write = (register: number, value: number): void => {
-		const previous = current[register];
 		undoRegisters.push(register);
-		undoValues.push(previous);
+		undoValues.push(current[register]);
 		current[register] = value;
-		onValueChange(register, previous, value);
 	};
 	visitDominatorTree(graph.domChildren, block => {
 		checkpoints.push(undoRegisters.length);
@@ -1117,71 +961,10 @@ function visitSsaReachingValues(
 	}, () => {
 		const checkpoint = checkpoints.pop()!;
 		while (undoRegisters.length > checkpoint) {
-			const register = undoRegisters.pop()!, value = undoValues.pop()!, previous = current[register];
-			current[register] = value;
-			onValueChange(register, previous, value);
+			current[undoRegisters.pop()!] = undoValues.pop()!;
 		}
 	});
 }
-
-const applyAvailableValueNumbering = (
-	graph: ReturnType<typeof buildRegisterSsa>,
-	valueNumber: number[],
-	valueCopy: Array<number | null>,
-): void => {
-	const vnValues = new Map<number, Set<number>>();
-	const addValue = (vn: number, valueId: number): void => {
-		if (vn < 0) {
-			return;
-		}
-		let set = vnValues.get(vn);
-		if (!set) {
-			set = new Set<number>();
-			vnValues.set(vn, set);
-		}
-		set.add(valueId);
-	};
-	const removeValue = (vn: number, valueId: number): void => {
-		if (vn < 0) {
-			return;
-		}
-		const set = vnValues.get(vn);
-		if (!set) {
-			return;
-		}
-		set.delete(valueId);
-		if (set.size === 0) {
-			vnValues.delete(vn);
-		}
-	};
-	const getRepresentative = (vn: number): number | null => {
-		const set = vnValues.get(vn);
-		if (!set) {
-			return null;
-		}
-		const iter = set.values().next();
-		if (iter.done) {
-			return null;
-		}
-		return iter.value;
-	};
-
-	visitSsaReachingValues(graph, index => {
-		const defValue = graph.instrPrimaryDef[index];
-		if (defValue !== null) {
-			const vn = valueNumber[defValue];
-			if (vn >= 0) {
-				const rep = getRepresentative(vn);
-				if (rep !== null && rep !== defValue) {
-					valueCopy[defValue] = rep;
-				}
-			}
-		}
-	}, (_register, previous, value) => {
-		if (previous >= 0) removeValue(valueNumber[previous], previous);
-		addValue(valueNumber[value], value);
-	});
-};
 
 const isControlFlowInstruction = (instruction: Instruction): boolean => {
 	return instruction.op === OpCode.RET || instruction.op === OpCode.RFE
@@ -1646,17 +1429,18 @@ const buildRegisterSsa = (instructions: Instruction[], context: OptimizationCont
 		if (context.closureWrittenRegisters.has(reg)) {
 			continue;
 		}
-		const defBlocks = Array.from(defBlocksByReg[reg]);
-		if (defBlocks.length < 2) {
-			continue;
-		}
-		const worklist = defBlocks.slice();
+		// The initial value is a definition too, so a register defined in one
+		// block merges at that block's frontier. Block 0 can head a loop, but
+		// its predecessors omit the function entry: there the initial value
+		// stands for the register on every iteration, and every analysis
+		// treats it as opaque.
+		const worklist = Array.from(defBlocksByReg[reg]);
 		const hasPhi = new Set<number>();
 		while (worklist.length > 0) {
 			const blockIndex = worklist.pop()!;
 			const frontier = dominanceFrontier[blockIndex];
 			for (const target of frontier) {
-				if (hasPhi.has(target)) {
+				if (target === 0 || hasPhi.has(target)) {
 					continue;
 				}
 				hasPhi.add(target);
@@ -1772,28 +1556,22 @@ export const applyGlobalOptimizations = (
 		return set;
 	}
 	const graph = buildRegisterSsa(instructions, context);
-	const { blocks, blockForIndex, predecessors, rpo, domChildren, phiByBlock, valueReg, valueDef,
+	const { blocks, blockForIndex, predecessors, rpo, phiByBlock, valueReg, valueDef,
 		instrUses, instrPrimaryDef } = graph;
 
-	const enableSccp = true;
-	const sccp = enableSccp
-		? runSccp(
-			instructions,
-			blocks,
-			blockForIndex,
-			predecessors,
-			rpo,
-			instrUses,
-			instrPrimaryDef,
-			phiByBlock,
-			valueDef,
-			valueReg.length,
-			context,
-		)
-		: {
-			reachable: new Uint8Array(blocks.length).fill(1),
-			valueConst: new Array<ConstValue | null>(valueReg.length).fill(null),
-		};
+	const sccp = runSccp(
+		instructions,
+		blocks,
+		blockForIndex,
+		predecessors,
+		rpo,
+		instrUses,
+		instrPrimaryDef,
+		phiByBlock,
+		valueDef,
+		valueReg.length,
+		context,
+	);
 
 	const valueConst: Array<ConstValue | null> = sccp.valueConst;
 	const valueCopy: Array<number | null> = new Array(valueReg.length).fill(null);
@@ -1826,6 +1604,10 @@ export const applyGlobalOptimizations = (
 							break;
 						}
 						const copyRoot = resolveCopyRoot(arg, valueCopy);
+						// A loop phi that only receives itself back adds no other value.
+						if (copyRoot === valueId) {
+							continue;
+						}
 						if (allSameCopy === null) {
 							allSameCopy = copyRoot;
 						} else if (allSameCopy !== copyRoot) {
@@ -1862,132 +1644,64 @@ export const applyGlobalOptimizations = (
 	};
 
 	propagateCopies();
-
-	const exprSlotByKey = new Map<string, number>();
-	const addedByBlock: string[][] = [];
-	visitDominatorTree(domChildren, blockIndex => {
-		const localAdded: string[] = [];
-		addedByBlock.push(localAdded);
-		const block = blocks[blockIndex];
-		for (let i = block.start; i < block.end; i += 1) {
-			const instruction = instructions[i];
-			const defValue = instrPrimaryDef[i];
-			if (defValue === null) {
-				continue;
-			}
-			if (!isValueNumberable(instruction.op)) {
-				continue;
-			}
-			const uses = instrUses[i] ?? EMPTY_USE_SLOTS;
-			let key = `${instruction.op}`;
-			const operandKey = (field: 'b' | 'c', slot: UseSlot | null): string => {
-				const constant = getOperandConst(instruction, field, slot, context, valueConst, valueCopy);
-				if (constant) {
-					return `c${constant.constIndex}`;
-				}
-				if (!slot) {
-					const operand = field === 'b' ? instruction.b : instruction.c;
-					return `v${operand}`;
-				}
-				return `v${resolveCopyRoot(slot.valueId, valueCopy)}`;
-			};
-			if (uses.length === 0) {
-				throw new Error('[ProgramOptimizer] Missing unary operand.');
-			}
-			key = `${key}|${operandKey('b', uses[0])}`;
-			const existingSlot = exprSlotByKey.get(key);
-			if (existingSlot) {
-				valueCopy[defValue] = existingSlot - 1;
-			} else {
-				exprSlotByKey.set(key, defValue + 1);
-				localAdded.push(key);
-			}
-		}
-
-	}, () => {
-		const localAdded = addedByBlock.pop()!;
-		for (let i = 0; i < localAdded.length; i += 1) {
-			exprSlotByKey.delete(localAdded[i]);
-		}
-	});
-	const enableAvailableValueNumbering = true;
-	if (enableAvailableValueNumbering) {
-		const valueNumbers = computeValueNumbers(
-			instructions,
-			instrUses,
-			phiByBlock,
-			valueDef,
-			valueReg,
-			valueCopy,
-			valueConst,
-		);
-		applyAvailableValueNumbering(
-			graph,
-			valueNumbers,
-			valueCopy,
-		);
-		propagateCopies();
-	}
 	simplifyBranches(instructions, instrUses, valueConst, valueCopy, context);
 	const pure = computePureOperations(instructions, instrUses, phiByBlock, valueDef, valueReg, context, valueConst, valueCopy);
 
-	for (let i = 0; i < instructions.length; i += 1) {
+	// Rewrite each operand at its reaching values: a constant into its RK field,
+	// otherwise the furthest copy source still held in its register. The
+	// copies this leaves without uses are dead stores.
+	visitSsaReachingValues(graph, (i, current) => {
 		const instruction = instructions[i];
-		const defValue = instrPrimaryDef[i];
-		let replacedWithConst = false;
-		if (defValue !== null && isConstantFoldable(instruction.op)) {
-			const constVal = resolveConst(defValue, valueConst, valueCopy);
-			// CONCAT is currently the only value-numberable string-producing op in this pass.
-			// If we add new string-producing opcodes, extend this exclusion so we don't
-			// materialize stale or semantically wrong constants through LOADK.
-			if (constVal && !(instruction.op === OpCode.CONCAT && constVal.kind === ConstValueKind.String)) {
-				replaceWithConst(instruction, instruction.a, constVal.value, context);
-				instrUses[i] = [];
-				replacedWithConst = true;
-			}
-		}
-		if (replacedWithConst) {
-			continue;
-		}
 		const uses = instrUses[i];
+		const defValue = instrPrimaryDef[i];
+		// A copy follows its source, which also covers a destination an IRQ
+		// closure writes; a branch simplified to a nop has no source. CONCAT is
+		// the only string-producing fold here, and a string stays in its
+		// register rather than becoming a LOADK.
+		const constVal = instruction.op === OpCode.MOV
+			? instruction.c === ValueMoveKind.Copy && uses.length !== 0 ? resolveConst(uses[0].valueId, valueConst, valueCopy) : null
+			: defValue !== null && isConstantFoldable(instruction.op) ? resolveConst(defValue, valueConst, valueCopy) : null;
+		if (constVal && !((instruction.op === OpCode.CONCAT || instruction.op === OpCode.MOV) && constVal.kind === ConstValueKind.String)) {
+			replaceWithConst(instruction, instruction.a, constVal.value, context);
+			return;
+		}
 		if (!uses) {
-			continue;
+			return;
 		}
 		for (let u = 0; u < uses.length; u += 1) {
 			const slot = uses[u];
+			if (instruction[slot.field] !== slot.reg) {
+				continue;
+			}
 			const constVal = resolveConst(slot.valueId, valueConst, valueCopy);
-			// Keep RK replacement for non-string constants only.
-			// If we add new string-producing opcodes, extend this exclusion too.
-			// (Currently CONCAT is the only such op in this pass.)
-			// When burst memory-store sources become string constants,
-			// that would encode the constant literal directly instead of the register
-			// and produces the wrong text.
+			// A burst memory store takes a constant source as the word to store,
+			// so a string stays in its register there.
 			if (
 				constVal
 				&& slot.allowRk
-				&& constVal.kind !== ConstValueKind.String
+				&& !(instruction.op === OpCode.STORE_MEM_WORDS && constVal.kind === ConstValueKind.String)
 				&& slot.rkMaskBit !== null
 			) {
-				if (slot.field === 'b') {
-					instruction.b = -1 - constVal.constIndex;
-				} else if (slot.field === 'c') {
-					instruction.c = -1 - constVal.constIndex;
-				} else {
-					continue;
-				}
+				instruction[slot.field] = -1 - constVal.constIndex;
 				instruction.rkMask |= slot.rkMaskBit;
 				continue;
 			}
+			// A register range moves as a whole; only its single operands follow copies.
+			if (instruction.op === OpCode.STORE_MEM_WORDS && slot.field === 'a') {
+				continue;
+			}
+			let held = slot.valueId;
+			for (let value = valueCopy[held]; value !== null; value = valueCopy[value]) {
+				if (current[valueReg[value]] === value) {
+					held = value;
+				}
+			}
+			instruction[slot.field] = valueReg[held];
 		}
-	}
+	});
 
-	let current: InstructionSet = { instructions, ranges };
-	const enableLoopOptimizations = true;
-	if (enableLoopOptimizations) {
-		current = applyLoopInvariantCodeMotion(current, pure, context);
-	}
-	current = eliminateDeadStores(current, context);
-	return current;
+	const current = applyLoopInvariantCodeMotion({ instructions, ranges }, pure, context);
+	return eliminateDeadStores(current, context);
 };
 // end normalized-body-acceptable
 // end repeated-sequence-acceptable
