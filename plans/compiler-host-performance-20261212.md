@@ -563,3 +563,35 @@ The GC share rises because the other work shrank more. Allocation is down
 40%. Left for later: `MOV a, b; MOV c, a` around loop-carried values. That
 needs copy coalescing in SSA destruction or in `allocateFrameSlots`, not
 another propagation round.
+
+### Structural CFG: assessed, not built
+
+CPU profile of the step 3b compiler (pietious, 5 compiles, inclusive ms):
+
+| | ms | share of compile |
+|---|---:|---:|
+| compile total | 4668 | 100% |
+| `optimizeInstructions` | 1593 | 34% |
+| `applyGlobalOptimizations` (SSA, LICM, dead stores) | 875 | 19% |
+| `inlineFunctionCalls` | 492 | 11% |
+| of which `computeClosureInForInlining` | 379 | 8% |
+| `computeInstructionLivenessAt` (slot maps 162, inliner 136, frame slots 85) | 384 | 8% |
+| CFG construction and remapping (`buildBasicBlocks` 76, `buildBlockGraph` 45, `computeDominators` 17, `remapInstructions` 11) | 149 | 3% |
+
+With the mid-level group gone, one function at O3 builds about six CFGs
+instead of more than twenty. Blocks, graph, dominators and remapping now
+cost 3% of compile time. A structural CFG IR would rewrite every pass,
+including cleanup, the inliner, SSA, LICM, dead stores, frame slots and
+the encoder, for at most that 3% plus some liveness reuse. The premise in
+5.4 that rebuilt CFGs drive the cost no longer holds, so the IR rewrite is
+not done.
+
+The structural costs that remain are specific:
+
+- The inliner rebuilds `computeClosureInForInlining` (CFG, closure
+  dataflow, liveness) after each inlined call and rescans from the top
+  (8%).
+- `buildProgramSlotMaps` computes instruction liveness again after frame
+  slot allocation, which has just computed it (3.5%).
+- `computeBlockLiveOut` allocates fresh bitsets per call (0.4 GiB per
+  pietious compile, the largest remaining allocator).
