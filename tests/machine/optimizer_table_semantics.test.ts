@@ -3,9 +3,8 @@ import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
-import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 
 const kernels = [
 	{
@@ -107,31 +106,22 @@ const kernels = [
 	},
 ];
 
-for (const kernel of kernels) test(`O3 scalar replacement removes runtime allocations: ${kernel.name}`, context => {
+for (const kernel of kernels) test(`O3 keeps private table results: ${kernel.name}`, () => {
 	for (const opt of [0, 3] as const) {
-		const image = linkTestSystemBlua32(compileLuaSource(`probe = (function() ${kernel.source} end)(); return probe`, 'scalar-cfg.lua', opt));
+		const image = linkTestSystemBlua32(compileLuaSource(`probe = (function() ${kernel.source} end)(); return probe`, 'table-cfg.lua', opt));
 		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100_000);
 			const closure = materializeCpuCompletionValues(cpu)[0];
-			for (const count of [0, 1, 2, 19]) {
+			for (const count of [0, 1, 2, 19, 128]) {
 				runCompletionClosure(cpu, closure, [valueInteger(count)]);
 				assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(kernel.expected(count))], `O${opt}, backend ${backend}, count ${count}`);
 			}
-			const measurement = profileWarmGuestKernel(cpu, closure, 128);
-			if (backend === CpuExecutionBackend.Interpreter)
-				context.diagnostic(`O${opt}: ${measurement.reservations} reservations, ${measurement.reservedBytes} bytes, ${measurement.cycles} cycles for 128 iterations`);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(kernel.expected(128))]);
-			if (opt === 3) {
-				assert.equal(measurement.reservations, 0, `the optimized kernel must allocate no Table/storage/stack objects: ${JSON.stringify(measurement)}\n${measurement.reservations === 0 ? '' : disassembleTestBlua32Functions(image, image.symbols.functionAddresses)}`);
-				assert.equal(measurement.reservedBytes, 0);
-				assert.equal(measurement.stackCapacityAfter, measurement.stackCapacityBefore);
-			} else assert.ok(measurement.reservations > 0, 'the same unoptimized workload actually allocates its private objects');
 		}
 	}
 });
 
-test('scalar replacement preserves aliases, overlapping loop generations, and captured identities', () => {
+test('private tables keep aliases, overlapping loop generations, and captured identities', () => {
 	const source = `
 local function generations(count)
 	local previous, total = nil, 0
@@ -169,7 +159,7 @@ return generations(19), a, b, c, d, first(), second(), first()
 	}
 });
 
-test('scalar replacement keeps RHS faults/effects and weakly exposed object identity', () => {
+test('private tables keep RHS faults/effects and weakly exposed object identity', () => {
 	const boot = 'protect = __bmsx_pcall; setmeta = __bmsx_setmetatable';
 	const source = `require('boot')
 local calls = 0

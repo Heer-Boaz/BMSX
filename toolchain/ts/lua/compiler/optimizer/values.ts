@@ -42,7 +42,7 @@ export const constPoolValueForOptimization = (context: OptimizationContext, cons
 export const loadKConstValueForOptimization = (instruction: Instruction, context: OptimizationContext): ConstValue | null =>
 	instruction.symbolicReloc === undefined ? constPoolValueForOptimization(context, instruction.b) : null;
 
-export const readImmediateValue = (instruction: Instruction): ProgramConstant | undefined => {
+const readImmediateValue = (instruction: Instruction): ProgramConstant | undefined => {
 	switch (instruction.op) {
 		case OpCode.LOADNIL: return instruction.b === 1 ? null : undefined;
 		case OpCode.KBOOL: return instruction.b !== 0;

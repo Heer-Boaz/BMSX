@@ -478,3 +478,18 @@ Found on the way: the entry composition (`entryComposition`,
 `composeLuaSource`, `entrySourceMap`, `LuaSourceMap` in module inputs) has no
 production caller; only tests use it. A scope range that crosses from an
 authored segment into generated glue maps back to generated coordinates.
+
+### Step 3a: the dead optimizer passes are deleted
+
+- `scalarReplacePrivateTables` (`table_scalar_replacement.ts`), the extra
+  SSA run it triggered, and `reorderSegments` are gone. The table tests now
+  check results at O0 and O3 instead of the absence of `NEWT`/`TDUP`.
+- ROMs match the ablation table: BIOS identical, pietious +16 B,
+  nemesis_s the same size.
+
+| | step 2 | step 3a |
+|---|---:|---:|
+| BIOS | 455 ms | 409 ms |
+| pietious | 1347 ms | 1164 ms |
+| nemesis_s | 1167 ms | 1039 ms |
+| GC share BIOS / pietious / nemesis_s | 15.8 / 26.0 / 22.6% | 14.2 / 23.1 / 18.9% |

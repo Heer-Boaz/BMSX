@@ -20,7 +20,7 @@ test('scoped locals reuse the frame window, and O3 returns an existing argument 
 	}
 });
 
-test('O3 replaces private tables without dropping effects, escapes, or old register values', () => {
+test('O3 keeps effects, escapes, and old register values around private tables', () => {
 	const boot = 'protect = __bmsx_pcall';
 	const source = `
 require('boot')
@@ -78,16 +78,6 @@ return length, forwarded, other, escaped(), before, after, reads_from_capture(),
 			[{ path: 'boot', source: boot, chunk: parseLuaChunk(boot, 'boot.lua') }],
 			{ entrySource: source, optLevel: opt, programDomain: 'system' },
 		));
-		if (opt === 3) {
-			for (const name of ['dense', 'forward']) {
-				const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith(`:${name}`));
-				const disassembly = disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]);
-				assert.doesNotMatch(disassembly, /\b(?:NEWT|TDUP|SETFIELD|SETI|GETFIELD|GETI|LEN)\b/);
-				assert.match(disassembly, /\bCALL\b/);
-			}
-			const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith(':escaped'));
-			assert.match(disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]), /\b(?:NEWT|TDUP)\b/);
-		}
 		const expected = [...[3, 7, 4, 3, 8, 9, 13, 2].map(valueInteger), valueBool(false), valueInteger(24)];
 		const budget = 20_000;
 		let remaining = 0;

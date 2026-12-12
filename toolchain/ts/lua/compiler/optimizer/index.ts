@@ -26,7 +26,6 @@ import {
 	visitInstructionOpenUpvalueRegisters,
 } from './liveness';
 import { eliminateDeadStores } from './dead_stores';
-import { scalarReplacePrivateTables } from './table_scalar_replacement';
 import {
 	ConstValueKind,
 	constValueForOptimization,
@@ -1082,148 +1081,6 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 	return set;
 };
 
-const reorderSegments = (set: InstructionSet): InstructionSet => {
-	const { instructions, ranges } = set;
-	const count = instructions.length;
-	if (count === 0) {
-		return set;
-	}
-	for (let i = 0; i < count; i += 1) {
-		if (isSkipInstruction(instructions[i])) {
-			// Skip-next semantics depend on adjacency; reordering blocks would break them.
-			return set;
-		}
-	}
-	const blocks = buildBasicBlocks(instructions);
-	if (blocks.length === 0) {
-		return set;
-	}
-	const { blockForIndex } = buildBlockGraph(instructions, blocks);
-	const skipped = new Array<boolean>(count).fill(false);
-	for (let i = 0; i < count; i += 1) {
-		if (isSkipInstruction(instructions[i]) && i + 1 < count) {
-			skipped[i + 1] = true;
-		}
-	}
-
-	type Segment = {
-		blocks: number[];
-		jumpTarget: number | null;
-	};
-
-	const segments: Segment[] = [];
-	let current: Segment | null = null;
-	for (let i = 0; i < blocks.length; i += 1) {
-		if (!current) {
-			current = { blocks: [], jumpTarget: null };
-		}
-		current.blocks.push(i);
-		const block = blocks[i];
-		const lastIndex = block.end - 1;
-		const last = instructions[lastIndex];
-		const terminates = last.op === OpCode.JMP || last.op === OpCode.RET || last.op === OpCode.RFE;
-		if (terminates) {
-			segments.push(current);
-			current = null;
-		}
-	}
-	if (current) {
-		segments.push(current);
-	}
-
-	const segmentOfBlock = new Array<number>(blocks.length);
-	for (let segIndex = 0; segIndex < segments.length; segIndex += 1) {
-		const segment = segments[segIndex];
-		for (let i = 0; i < segment.blocks.length; i += 1) {
-			segmentOfBlock[segment.blocks[i]] = segIndex;
-		}
-	}
-
-	for (let segIndex = 0; segIndex < segments.length; segIndex += 1) {
-		const segment = segments[segIndex];
-		const lastBlockIndex = segment.blocks[segment.blocks.length - 1];
-		const lastBlock = blocks[lastBlockIndex];
-		const lastIndex = lastBlock.end - 1;
-		const last = instructions[lastIndex];
-		if (last.op !== OpCode.JMP || skipped[lastIndex]) {
-			continue;
-		}
-		const target = getJumpTarget(last);
-		if (target < 0 || target >= count) {
-			continue;
-		}
-		const targetBlock = blockForIndex[target];
-		segment.jumpTarget = segmentOfBlock[targetBlock];
-	}
-
-	const visited = new Array<boolean>(segments.length).fill(false);
-	const order: number[] = [];
-	const appendTrace = (start: number): void => {
-		let currentIndex = start;
-		while (!visited[currentIndex]) {
-			visited[currentIndex] = true;
-			order.push(currentIndex);
-			const next = segments[currentIndex].jumpTarget;
-			if (next === null || visited[next]) {
-				break;
-			}
-			currentIndex = next;
-		}
-	};
-
-	if (segments.length > 0) {
-		appendTrace(segmentOfBlock[0]);
-		for (let i = 0; i < segments.length; i += 1) {
-			if (!visited[i]) {
-				appendTrace(i);
-			}
-		}
-	}
-
-	let unchanged = true;
-	for (let i = 0; i < order.length; i += 1) {
-		if (order[i] !== i) {
-			unchanged = false;
-			break;
-		}
-	}
-	if (unchanged) {
-		return set;
-	}
-
-	const indexMap = new Array<number>(count);
-	let newIndex = 0;
-	const nextInstructions: Instruction[] = new Array(count);
-	const nextRanges: Array<SourceRange | null> = new Array(count);
-	for (let orderIndex = 0; orderIndex < order.length; orderIndex += 1) {
-		const segment = segments[order[orderIndex]];
-		for (let i = 0; i < segment.blocks.length; i += 1) {
-			const block = blocks[segment.blocks[i]];
-			for (let index = block.start; index < block.end; index += 1) {
-				indexMap[index] = newIndex;
-				nextInstructions[newIndex] = instructions[index];
-				nextRanges[newIndex] = ranges[index];
-				newIndex += 1;
-			}
-		}
-	}
-
-	for (let i = 0; i < nextInstructions.length; i += 1) {
-		const instruction = nextInstructions[i];
-		if (!isJump(instruction)) {
-			continue;
-		}
-		const target = getJumpTarget(instruction);
-		if (target === count) {
-			instruction.target = newIndex;
-			continue;
-		}
-		instruction.target = indexMap[target];
-	}
-
-	return { instructions: nextInstructions, ranges: nextRanges };
-};
-
 const cleanupControlFlow = (set: InstructionSet): InstructionSet => {
 	let current = removeNoOps(set);
 	current = threadJumps(current);
@@ -2078,8 +1935,6 @@ const runMidLevelOptimizations = (
 	current = propagateValues(current, context);
 	current = eliminateDeadStores(current, context);
 	current = cleanupControlFlow(current);
-	current = reorderSegments(current);
-	current = cleanupControlFlow(current);
 	return current;
 };
 
@@ -2109,10 +1964,6 @@ export const optimizeInstructions = (
 		current = cleanupControlFlow(current);
 		current = applyGlobalOptimizations(current, context);
 		current = cleanupControlFlow(current);
-		const promoted = scalarReplacePrivateTables(current, context);
-		// Promoted fields are ordinary registers; resolve their join/loop phis
-		// and snapshot copies with the same SSA owner as authored locals.
-		if (promoted !== current) current = applyGlobalOptimizations(promoted, context);
 		current = runMidLevelOptimizations(current, context);
 		if (inlineLocalSlots !== undefined) {
 			current.inlineLocalSlots = inlineLocalSlots;
