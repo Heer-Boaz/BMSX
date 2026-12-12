@@ -1,5 +1,8 @@
 # BLua32 compiler architecture review, 2026-12-12
 
+The [subsequent Mini measurements and emitter experiment](compiler-target-20261212.md)
+revise the choice of representation below.
+
 Reviewed master at f916e3418. This is a design recommendation. The measurements
 describe the current compiler. No replacement compiler has been benchmarked.
 
