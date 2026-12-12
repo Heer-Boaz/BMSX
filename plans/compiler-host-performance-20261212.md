@@ -1,0 +1,382 @@
+# Compiler host performance: profiles, hotspots and removal plan (2026-12-12)
+
+Started from `tests/machine/compiler_slot_limits.test.ts` taking 37 s in the
+bundled `lua` suite (about 20% of the suite's summed time). The cause was a
+quadratic in function length. That is fixed. Profiling the real BIOS and the
+two largest carts shows that the compiler as a whole is slow. Most of the time
+does not go to code generation. It goes to IDE queries, debug metadata that
+grows quadratically, a redundant value-flow analysis, and optimizer passes
+that change nothing.
+
+## Decisions (user, 2026-12-12)
+
+- The work is compiler simplification. The speed-up has to follow from
+  removing mechanisms, not from caching, pooling, invalidation or analysis
+  managers.
+- Debugger: show available locals, real captured upvalues and statically
+  known constants. Uncaptured outer locals are not shown. Lexical shadowing
+  must stay correct: evaluating `x` inside a function under an outer
+  `local x` must not return the global `x`. Optimized-away and uncaptured
+  values may be missing. No binding without a run-time value is
+  materialized.
+- `ValueKindFlowAnalyzer` is deleted completely. The flow-sensitive `&`
+  diagnostic goes. Diagnostics for literals and statically known constants
+  stay where they need no separate analysis. Closure-write facts move to
+  the existing binding/capture analysis.
+- The `getReference` fix went to master as its own commit. The ROM-table
+  branch is finished separately. The redesign starts from master after
+  that.
+- Measure cumulative allocation, peak memory, host GC, scaling, compile
+  time, bytecode size and guest performance.
+
+## 1. Fixed: member names went through IDE definition lookup
+
+Chain (CPU profile, 6000 lines `t.aK = t.bK`, 6.9 of 8.3 s in one function):
+
+```
+compileLocalAssignment → foldConstantLocal → ConstantBindingFacts.isWritten → facts()
+  → walkLuaAst visits member.member (an IdentifierExpression)
+  → LuaSemanticFrontendFile.getReference → classifyReference
+  → WorkspaceSymbolResolver.resolveReference → resolveReferenceTargetsUncached
+  → definitionTypes.lookupMember + getLuaWrittenDeclarations + appendUniqueSymbols
+```
+
+No compiler consumer needs this. The compiler reads only name bindings
+(`lexical`, `global`, `implicit_self`, `map`, `reserved_intrinsic`,
+`unresolved`). For a member reference the result was either discarded
+(`getReferenceSymbolHandle` gives `null`) or misfiled: a member write is
+recorded with a field `Decl` as target, so it could come out as `lexical`
+with a field decl, or as `global`/`map` when the base path is unknown. The
+IDE model makes every field write its own `Decl`, so "definitions of `t.a0`"
+grows with the function. The cost was O(member refs × writes²).
+
+Commit bd9ac8faa on master. Contract change
+(`toolchain/ts/lua/semantic/frontend.ts`): `getReference`
+returns the name binding an identifier reads or writes. A member or method
+name binds no name, so it returns `undefined`. Both `ConstantBindingFacts`
+walks already treat `undefined` as "not a binding".
+
+| `t.aK = t.bK` lines, O0, bundled | before | after |
+|---:|---:|---:|
+| 1000 | 68 ms | 50 ms (cold) |
+| 2000 | 180 ms | 61 ms |
+| 4000 | 1170 ms | 48 ms |
+| 16000 | — | 184 ms |
+| 32000 | — | 424 ms (O3: 708 ms) |
+
+The 32k-line profile is flat (GC plus per-node work). `compiler_slot_limits`
+went from 37 s to 0.36 s in the bundled `machine` suite.
+
+The IDE resolver keeps its own quadratic. `resolveReferenceTargetsUncached`
+appends the exact-path writes with a linear `includes`, and `lookupMember`
+costs about 80 µs per call at 6000 writes. Find-references on a heavily
+written field is O(refs × writes²). That is an IDE hotspot with its own owner
+(definition lookup), separate from the compiler.
+
+## 2. Method
+
+All timing is bundled (esbuild, `scripts/lib/node_test_bundle.mjs` options),
+never tsx. The scratch harnesses, which are not in the repo:
+
+- `rompacker.ts` bundled with an esbuild `onLoad` transform that wraps both
+  `compileLuaChunkToProgram` calls in `blua32_image_builder.ts`. It runs N
+  passes, re-parses every module each pass (syntax-keyed caches such as
+  `bodyFacts` and the jump bindings must not carry over) and times only the
+  compile call. `--force` with a scratch `--store-dir`/`--output-dir`.
+- `--cpu-prof` over 10 warmed passes, summarised by self and inclusive time
+  and by caller chains.
+- An allocation profile through `inspector` `HeapProfiler.startSampling` with
+  `includeObjectsCollectedByMajorGC/MinorGC` (the default heap profile shows
+  only survivors).
+- Optimizer counters: the same `onLoad` trick renames each pass or analysis to
+  `X__orig` and wraps it. Calls are counted, and a pass is "unchanged" when
+  its output instructions JSON-equal its input.
+- Synthetic shapes through `compileLuaSource`, doubling the size to check
+  scaling.
+
+Machine: Intel Core Ultra 7, Node 22, WSL2.
+
+## 3. Baseline after the fix (warmed, median)
+
+| Program | Modules | Lines | Source | O3 | O0 |
+|---|---:|---:|---:|---:|---:|
+| BIOS | 61 | 11,451 | 364 KiB | 440–500 ms | — |
+| pietious | 224 | 47,847 | 1495 KiB | 1.41 s | 0.71 s |
+| nemesis_s | 217 | 43,399 | 1394 KiB | 1.30 s | — |
+
+This is about 34k lines/s at O3 and 67k lines/s at O0, slow for this amount
+of work on this core. Parsing is not included (pietious: about 84 ms per
+pass).
+
+Allocation: **about 2.2 GiB per pietious compile** (8.9 GiB over 4 sampled
+passes), roughly 46 KB per source line. The optimizer accounts for about
+1.4 GiB of it. GC is about 20% of the warmed build profile.
+
+Cart compile at O3, share of compile time (pietious, 10 warmed passes):
+
+| Part | Share | Notes |
+|---|---:|---|
+| `optimizeInstructions` | ~50% | mid-level ×2, SSA, inliner, cleanup ×9 |
+| semantic frontend build | ~9% | binder, value graph, compile diagnostics |
+| `buildStaticDebugScopes` | ~7% | 80% inside the IDE's `getVisibleDeclarationsAt` |
+| `ValueKindFlowAnalyzer` | ~6% | `cloneState` of the whole state per statement |
+| codegen and the rest | ~28% | |
+
+At O0 the same cart still takes 0.71 s. The front end, codegen and debug
+metadata are slow on their own.
+
+## 4. Scaling probes (O3, `compileLuaSource`, bundled, warmed)
+
+| Shape | 1000 | 2000 | 4000 | 8000 lines |
+|---|---:|---:|---:|---:|
+| straight-line member stores | 41 ms | 42 | 60 | 118 |
+| top-level `local function`s | 39 ms | 114 | 325 | **1958** |
+| loops | 45 ms | 86 | 222 | (too long) |
+| branches / calls / locals | linear up to the function-length limit | | | |
+
+Many top-level functions in one module is quadratic. The cause is section
+5.2 (debug outer bindings, the `getVisibleDeclarationsAt` per function) plus
+the `ValueKindFlowAnalyzer` state copies of section 5.3. 2000 nested `if`s
+overflow the JS stack (PUC Lua caps syntax nesting at 200 with a diagnostic).
+That is not a performance item, but it lacks a proper limit.
+
+## 5. Removal plan
+
+Principle: the compiler and Studio share parser, binder and bound facts. They
+do not share queries. A compiler path never asks a position-based or
+navigation query. Each analysis has one owner and one lifetime. No caching or
+invalidation layers, pooling or heap tuning: allocate less and materialize
+less.
+
+### 5.1 Compiler-facing semantic surface (P0)
+
+Done for `getReference` (section 1). The rest: `LuaSemanticFrontendFile`
+mixes the compiler contract (`getDeclaration`, `getReference`,
+`declarationValuesByDeclaration`) with IDE queries (completion, navigation,
+`getVisibleDeclarationsAt`). Give the compiler a narrow bound-file type so an
+IDE query cannot be reached from codegen. To investigate:
+`collectSemanticCompileErrors` builds the IDE diagnostics through
+`frontend.getFile` (about 43 ms per cart pass). Check which of that is a
+compile error and which is editor-only.
+
+### 5.2 Debug metadata as a lexical scope tree (P1)
+
+Today `compileFunctionExpression` asks `getVisibleDeclarationsAt(line, col)`
+for every function and stores **every** visible outer local in
+`outerDeclarations`. `finalizeCode` turns each into an `OuterBindingDebug`
+(location `null` when not captured). `compactUnusedUpvalues`,
+`buildProgramSlotMaps`, the inliner (`inlineOuterBindings`, copied per inline
+site), both symbol codecs (TS and C++), `ide/runtime/lua_inspection.ts` and
+`blua32_diagnostic_scopes.ts` all carry them. The purpose is debugger name
+resolution: an uncaptured outer local must still shadow a global of the same
+name.
+
+| Program | protos | outer-binding records | without location | local-slot records |
+|---|---:|---:|---:|---:|
+| BIOS | 535 | 31,264 | 31,160 (99.7%) | 6,155 |
+| pietious | 2,313 | 73,209 | 71,179 (97%) | 16,558 |
+| nemesis_s | 2,093 | 62,771 | 60,709 (97%) | 15,618 |
+
+`buildStaticDebugScopes` has the same problem for static declarations. It
+runs one `getVisibleDeclarationsAt` per distinct source position in every
+proto (a full scope-chain walk with a name `Set`) and then filters to
+`type`/`bss`/`data`/`rodata`. Its output is per-proto `visibleWordRanges`.
+
+Target model (DWARF-like):
+
+- Declarations are stored once (`lexicalDeclarations` already exists), in a
+  scope tree with parent links and visible-from points.
+- Each proto records its lexical parent proto and its definition word in the
+  parent. An inline frame already has a callee function id and a call range.
+- Captures are the upvalue descriptors that already exist, O(captures) per
+  proto.
+- The debugger resolves a name on demand: own locals at the PC, then the
+  parent scope at the definition word, and so on. Shadowing follows from the
+  tree. Static declarations are tree declarations with a kind.
+
+To remove: `outerDeclarations` and its `getVisibleDeclarationsAt` and
+`findLuaLexicalBindingAt('self')` calls, `OuterBindingDebug` with location
+`null`, `inlineOuterBindings`, the outer part of `buildProgramSlotMaps` and
+`compactUnusedUpvalues`, `buildStaticDebugScopes`'s `visibleAt`, the matching
+codec fields (TS + C++) and their readers. With these gone, the compiler has
+no line/column semantic queries left. The only other one,
+`register_lifetimes.ts`, looks up the scope at an offset to find the function
+owning a `blua32.closure` call, and it recognises that call **by name**. That
+is the AGENTS.md "proven callee identity" rule, so fix it along with the
+rest.
+
+Decided: uncaptured outer locals are not shown. The tree only has to
+answer "which declaration does this name resolve to here" for shadowing,
+evaluated on demand.
+
+### 5.3 Delete `ValueKindFlowAnalyzer` (P2, decided)
+
+A structured value-kind dataflow runs on every function body, and
+`analyzeStatementList` copies the whole state `Map` before **every
+statement**. That is O(statements × locals in scope) time and allocation, and
+quadratic for module-level code. Its consumers:
+
+1. `isWrittenByNestedClosure`. It comes from `computeClosureWrittenSymbols`,
+   a separate syntax walk that is not dataflow. That walk is repeated per
+   function over all nested functions. Its owner is the binder:
+   `ConstantBindingFacts` already walks every write once per module and knows
+   which function each reference sits in.
+2. `compileStringIdUnaryExpression`: the compile error "`&` expects a string
+   value", which has **no test**. This is the only reader of the
+   per-statement snapshots.
+
+At run time `&x` on a non-struct operand is an identity ("x as a string,
+unchanged"). A non-string passes through without a fault, which is already
+what happens for every operand whose kind is `unknown` (parameters, table
+reads, call results). The dataflow adds one thing only: rejecting a local
+that is provably a non-string on every path. Literals and folded constants
+can still be rejected from the compile-time value
+(`evaluateCompileTimeExpression` already handles `StringId`) without any
+dataflow.
+
+The check is a compile error, so it must not depend on the optimization
+level. It cannot move into the SSA IR, which does not exist at O0.
+
+What unary `&` is today:
+
+- Address-of for typed storage: `bss`/`data`/`rodata` symbols, struct fields
+  and elements, typed pointer indexing. The compiler resolves it in
+  `resolveStructAddress`, the static layer in `typedAddress`/
+  `addressExpression`. Every unary `&` in BIOS, cartlib, carts and the Lua
+  tests is this form, for example `&result.source[0]`, `&pose.world[0]` and
+  the `bss` arrays `&frame_upload_command_words` and `&runtime_code_arena`.
+- Otherwise a "string id" identity, `LuaUnaryOperator.StringId`. No Lua
+  source uses it. One test pins it (`language_extensions.test.ts`, "& on a
+  String gives the String"). It dates from the December 2025 VM, where a
+  string ID was a separate cached key. Strings are interned values now.
+
+Proposal: `&` becomes address-of only, and the AST operator is named for
+what it does. A non-addressable operand is a static compile error ("`&`
+needs typed storage"), decided by the address resolution that already
+exists. This removes the last consumer of value-kind facts and keeps no
+diagnostic that depends on flow. The pinned test changes to expect that
+error. Waiting for the user's decision before changing the operator.
+
+### 5.4 Optimizer pipeline (P3)
+
+Counters over BIOS + pietious: 2,848 functions, on average 51 input
+instructions per `optimizeInstructions` call. A pass counts as changed when
+its output instructions differ from a JSON snapshot taken before the call.
+An earlier version of this table also counted "returned the same object" as
+unchanged. That was wrong: `propagateValues` and `foldConstants` mutate in
+place. These are exact counts; nemesis_s shows the same ratios.
+
+| Pass | calls (per fn) | changed | of which in place |
+|---|---:|---:|---:|
+| `cleanupControlFlow` | 25,632 (9.0) | 2,742 | 8 |
+| `eliminateDeadStores` | 14,240 (5.0) | 3,615 | 0 |
+| `propagateValues` | 11,392 (4.0) | 3,107 | 3,107 |
+| `simplifyCompareBool` | 5,696 (2.0) | 31 | 0 |
+| `foldConstants` | 5,696 (2.0) | 144 | 144 |
+| `reorderSegments` | 5,696 (2.0) | 3 | 0 |
+| `inlineFunctionCalls` | 2,848 (1.0) | 483 | 0 |
+| `applyGlobalOptimizations` (SSA) | 2,848 (1.0) | 503 | 0 |
+| `scalarReplacePrivateTables` | 2,848 (1.0) | **0** | 0 |
+
+Which pass builds which analysis (calls over 2,848 functions):
+
+| Analysis | eliminateDeadStores | propagateValues | inliner | foldConstants | SSA | reorderSegments | scalarReplace | outside passes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `buildBasicBlocks` + `buildBlockGraph` | 14,240 | 11,392 | 6,489 | 5,696 | 5,696 | 2,900 | 1,580 | 4,566 |
+| `computeBlockLiveOut` | 14,240 | | 2,833 | | 2,848 | | 790 | 4,566 |
+| `computeBlockOpenUpvaluesIn` | 14,240 | | 3,656 | | | | | |
+| `computeBlockConstantIn` | | 11,392 | | 5,696 | | | | |
+
+`eliminateDeadStores` builds blocks, graph, liveness and open-upvalue
+analysis on every one of its 5 calls per function. `cleanupControlFlow`
+builds none.
+
+Ablation (pass replaced by identity; the ROM builds are deterministic, so a
+byte comparison is valid; delta in ROM bytes):
+
+| Removed | BIOS | pietious | nemesis_s |
+|---|---:|---:|---:|
+| `scalarReplacePrivateTables` | identical | identical | identical |
+| `reorderSegments` | identical | +16 | identical |
+| `foldConstants` | +48 | identical | identical |
+| `simplifyCompareBool` | +132 | +200 | +200 |
+| the four above | +180 | +216 | +200 |
+| `propagateValues` | **+26,936** | **+117,524** | **+109,372** |
+
+Pipeline variants (warmed median compile time, ROM delta):
+
+| Variant | BIOS | cart (pietious) | ROM delta BIOS / piet / nem |
+|---|---:|---:|---:|
+| current | 444 ms | 1365 ms | 0 |
+| V1: no second propagate/dead-store/cleanup round inside the mid-level group | 406 | 1308 | +156 / +180 / +140 |
+| V2: no final mid-level run after SSA | 378 | 1214 | +5,920 / +7,472 / +6,816 |
+| V3: no mid-level run before inlining (O3) | 408 | 1234 | +380 / +1,048 / +884 |
+| V1 + V2 | 373 | 1222 | +5,948 / +7,644 / +6,968 |
+
+Reading:
+
+- Only `scalarReplacePrivateTables` and `reorderSegments` are dead on real
+  programs. `foldConstants` and `simplifyCompareBool` are close to it. Their
+  own cost is small. Deleting them removes about 4 CFG builds and 2
+  constant-in analyses per function.
+- `propagateValues` is the workhorse, and the final mid-level run after SSA
+  is worth 6–7 KB. The old local passes (January 2026, "O2 now does real
+  work") and the later SSA layer are not duplicates. The old passes clean up
+  after SSA (copies left by SSA destruction, dead stores). This is two
+  stacked generations, not one dead generation.
+- Origin: `propagateValues`, `foldConstants`, `reorderSegments` and
+  `simplifyCompareBool` date from 2026-01-09/10. Scalar replacement dates
+  from 2026-11-20 and targets guest heap allocations, not JIT-friendly
+  bytecode.
+- Dropping V1 or V3 changes little in bytes and saves about 5–10% compile
+  time. The pass order is not tuned. The cost is structural rather than in
+  any single pass.
+
+Structural costs found in the code:
+
+- Every pass rebuilds blocks, graph and bitset liveness from scratch and
+  returns a new instruction array. Two of them mutate in place instead.
+- The inliner recomputes `computeClosureInForInlining` (CFG plus closure
+  dataflow over the whole function) after **each** inlined call, rescans from
+  the top and copies the array per inline (`inlineCallAtIndex`). That is up
+  to 64 full re-analyses per function.
+- `propagateValues.invalidateCopiesUsing` rescans all copies, with chain
+  resolution, until stable on every register write: O(copies²) per write.
+- Allocation: `computeBlockLiveOut` 0.7 GiB, `buildBlockGraph` 0.57 GiB,
+  `computeBlockOpenUpvaluesIn` 0.46 GiB per 4 pietious passes, plus the
+  `Set`/`Map` churn.
+
+Direction (no analysis cache or invalidation framework): one IR in which the
+CFG is structural. The local propagation and dead-store work that SSA now
+leaves to cleanup passes becomes part of SSA construction and destruction
+(copy coalescing, dead-definition removal on the SSA graph). That makes the
+mid-level group, and the analyses rebuilt inside it, disappear rather than
+run faster. Delete the dead passes first. The validation for each step is
+the ablation tables above: same or smaller ROM code, same tests green,
+lower compile time and allocation.
+
+### Order
+
+1. Done: `getReference` contract (master bd9ac8faa).
+2. Finish the ROM-table branch separately (`plans/rom-tables-20261211.md`,
+   phase 6), then merge it.
+3. From master: delete `ValueKindFlowAnalyzer`. Closure-write facts move into
+   `ConstantBindingFacts`; `&` follows the decision above.
+4. Debug metadata as a scope tree (5.2), through compiler, inliner, both
+   codecs, inspection and diagnostic scopes in one change.
+5. Optimizer: delete the dead passes, then restructure around SSA with a
+   structural CFG (5.4).
+6. Re-profile allocation and GC (5.5).
+
+### 5.5 Measure every step
+
+Per step, not only absolute compile time:
+
+- warmed compile time for BIOS, pietious and nemesis_s
+- the doubling probes of section 4, which must stay linear
+- allocated bytes per compile (sampling with GC'd objects included)
+- GC share
+- debug-record counts (section 5.2 table) and symbol section size
+
+Do not do: object pooling, a bigger heap, GC flags, result caches,
+persistent maps for the flow state.
