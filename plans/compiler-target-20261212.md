@@ -1,9 +1,8 @@
 # BLua32 compiler design after the Mini experiments
 
 This updates the [architecture review](compiler-architecture-20261212.md).
-The baseline is 3a16893a3, with compiler f916e3418. This is a decision
-about the next compiler design. All experimental changes were confined
-to scratch builds.
+The baseline is 3a16893a3, with compiler f916e3418. The ablations below used scratch builds.
+The [implemented compiler](#direct-compiler-results) ships in 26fc0b379.
 
 ## Decision
 
@@ -292,7 +291,7 @@ discarding editor reuse or adding a second compiler resolver.
   syntax for each ancestor.
 - The compiler consumes the result for recursive functions, ROM placement,
   constant folding and capture constraints. Delete the independent walks in
-  [ConstantBindingFacts](../toolchain/ts/lua/compiler/constant_bindings.ts)
+  the former ConstantBindingFacts
   and ProgramBuilder's cache together. Keep language diagnostics and source
   positions available for both IDE rebuilds and rompack. Keep lookup indexes
   for navigation separate from mandatory binding facts.
@@ -395,3 +394,104 @@ Ten separately sampled updates allocated 3.02 to 3.07 MiB per edit.
 The live workspace delta went from 14.34 to 14.48 MiB. File composition
 does more work on edits. These single-run differences provide no
 evidence for a large host speedup from binding alone.
+
+## Direct compiler results
+
+The direct emitter is the only production path as of 26fc0b379. The parser,
+ISA, encoder, linker and runtimes retain their contracts. The Lua toolchain
+diff from d111dca3d adds 815 lines and deletes 3,650.
+
+- The semantic builder supplies lexical effects. Function signatures,
+  captures and constraints come from bound bodies. The compiler folds
+  stable initializers and can keep reading an unchanged local across a
+  branch. A reassigned local keeps its own location.
+- The emitter selects constants, existing locations or explicit destinations
+  at the consumer, following the [vendored LuaJIT parser](../third_party/luajit/src/lj_parse.c)
+  (`expr_discharge`, `expr_toanyreg`, `assign_hazard`). It preserves
+  assignment bases and keys across conflicting writes, as in
+  [Lua's check_conflict](https://github.com/lua/lua/blob/master/lparser.c).
+  A later expression can run a closure that writes an earlier operand.
+  An earlier store in a parallel assignment can also change the next target.
+- [Luau's compiler](https://github.com/luau-lang/luau/blob/master/Compiler/src/Compiler.cpp)
+  informed stable local reads and source inlining. The caller binds arguments
+  in order before allocating a call window. Mutable parameters get storage.
+  Captures retain their declared cells. Inlined returns use caller destinations
+  and exit edges, preserving debugger call chains. Recursive, oversized and
+  frame-dependent cases keep a call.
+- Register inlining, reconstruction of SSA, sparse conditional constant
+  propagation and loop motion are gone. Jump cleanup, dead-store removal,
+  liveness and frame layout still enforce physical and debug requirements.
+
+### Host comparison
+
+Both columns use bundled Node 22, fresh syntax outside the clock, two warmups
+and the median of twelve calls to compileLuaChunkToProgram. The baseline
+compiler is f916e3418. BIOS numbers come from the Pietious run. Allocation
+is a separate 32 KiB V8 sample on compile four, including objects already
+collected. GC share uses total GC time over the twelve timed calls.
+
+| Input | O3 ms old → new | O3 allocated MiB | O3 GC share | O0 ms |
+|---|---:|---:|---:|---:|
+| BIOS | 229 → 150 | 268 → 130 | 14.1% → 16.4% | 116 → 101 |
+| Pietious | 679 → 443 | 767 → 397 | 19.3% → 18.5% | 445 → 378 |
+| Nemesis S | 681 → 417 | 715 → 376 | 20.6% → 17.4% | 440 → 344 |
+
+O3 cart time fell 35% and 39%, with about 48% less allocation. The retained
+heap changed much less. With a live result and full collections around the
+compile, BIOS went from +23 to +22 MiB, Pietious +86 to +83 and Nemesis S
++79 to +76. The [earlier retention probe](compiler-host-performance-20261212.md)
+identified syntax caches and result ownership. These measurements do not
+estimate peak RSS. The Pietious edit above still reused all 164 functions,
+at 2.45 ms median and 3.04 MiB allocated per update.
+
+### Release images and execution
+
+Each compiler built both BIOS and cart at O3. Clean, uninstrumented builds
+matched the measured new images byte for byte. The baseline hashes are in
+Experimental controls. The new SHA-256 values are below.
+
+| Image | SHA-256 |
+|---|---|
+| BIOS | `865d496a7a79967e634d0ecd44b860a2bb540f42d006cdaf4efda29fbef07112` |
+| Pietious | `e785627d7a7dc341caeaef838b5ba58d830ab7068499884ebc09fa8e40a181e1` |
+| Nemesis S | `7bc318937d23a1f54f8b99cd847bdd1e9024dd05fd24360171a2d53b3a3b7291` |
+
+The x86-64 interpreter replay used the same guest intervals as the Mini.
+Issued words include BIOS. Stack sums add each cart prototype's maximum
+once. They do not measure simultaneous stack use. Both games retained
+a maximum of 131 slots in any one prototype.
+
+| Cart | Code bytes old → new | Sum of slots | Issued words |
+|---|---:|---:|---:|
+| Pietious | 366,168 → 373,512 | 23,758 → 22,470 | 2,894,024 → 2,890,705 |
+| Nemesis S | 342,304 → 348,188 | 22,281 → 21,089 | 2,645,226 → 2,628,285 |
+
+One paired run per game on the same physical Mini, Release host and core,
+GLES2, audio and paced input. Times are retro_run milliseconds. The early
+window uses the first 121 cart ticks with one warmup tick and only events
+in that interval. It excludes BIOS loading and the first cart tick.
+
+| Window | Mean old → new | p99 | Max | Over budget | Missed deadlines | Dropped |
+|---|---:|---:|---:|---:|---:|---:|
+| Pietious play | 4.612 → 4.465 | 6.040 → 5.920 | 6.320 → 6.244 | 0 → 0 | 0 → 0 | 0 → 0 |
+| Nemesis S play | 4.275 → 4.160 | 5.655 → 5.725 | 9.225 → 8.761 | 0 → 0 | 0 → 0 | 0 → 0 |
+| Pietious early | 5.630 → 5.672 | 28.674 → 29.258 | 30.248 → 30.103 | 9 → 9 | 18 → 20 | 6 → 5 |
+| Nemesis S early | 4.278 → 4.406 | 24.121 → 22.821 | 30.438 → 30.654 | 3 → 3 | 4 → 5 | 1 → 0 |
+
+No ALSA underruns were reported. The small mean differences are insufficient
+to establish a Mini speedup. The early deadline misses remain visible.
+Pietious matched all 440 old O3 software frames. Nemesis S started play at
+absolute tick 652 instead of 653. With CRT, noise and dither disabled it
+matched 18/400 frames against old O3 and 400/400 against old O0. The tick
+shift alone does not establish the cause. Six separate Mini screenshots
+at the original positions confirmed gameplay in both carts.
+
+Typecheck and 153 focused tests passed with no skips in two runs (4.25 s
+and 1.75 s), including the C++ interpreter runner, TS execution, frame
+limits, linking, semantic reuse, debug/release execution and Studio locals
+and breakpoints. Local logs, scratch probes and screenshots are under
+`~/.cache/bmsx/compiler-direct-20261212/`.
+
+Keep the direct compiler. Cart code grew 2.0% and 1.7% while issued work
+and frame sizes stayed within the measured bounds. Neither workload gives
+a reason to rebuild a global optimizer.
