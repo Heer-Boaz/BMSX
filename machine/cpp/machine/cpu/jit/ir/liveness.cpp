@@ -69,9 +69,9 @@ void NativeRegisterUses::analyze(std::span<const NativeIrBlock> blocks, NativeBa
 				}
 			};
 			if (access.readsRange.count != 0 || access.readsRange.open) markRange(access.readsRange, false);
-			// Iterator admission and stepping leave their outputs untouched on a miss.
-			if (access.writes.count != 0 && !access.writes.open
-				&& !std::holds_alternative<NativeTableIterator>(inst.operation) && !std::holds_alternative<NativeIsNext>(inst.operation)) markRange(access.writes, true);
+			// A stepping miss replays ITERN with its outputs untouched: a call reads the control variable.
+			if (access.writes.count != 0 && !access.writes.open && !std::holds_alternative<NativeTableIterator>(inst.operation))
+				markRange(access.writes, true);
 		}
 	}
 

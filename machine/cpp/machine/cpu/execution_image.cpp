@@ -24,9 +24,7 @@ const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc) {
 			if (target < firstPc || target >= endPc) return "BLua32 branch target is not an instruction in its function.";
 		}
 		if (!bcEndsFlow(op) && pc + INSTRUCTION_BYTES >= endPc) return "BLua32 function falls through the end of its TEXT extent.";
-		if (bcSkipsNext(op) && pc + 2u * INSTRUCTION_BYTES >= endPc)
-			return op == static_cast<u8>(Bc::ITERN) ? "Invalid BLua32 program in ROM: ITERN skips past the end of its function."
-				: "BLua32 comparison skips past the end of its function.";
+		if (bcSkipsNext(op) && pc + 2u * INSTRUCTION_BYTES >= endPc) return "BLua32 comparison skips past the end of its function.";
 	}
 	return nullptr;
 }
@@ -186,9 +184,11 @@ u32 fixedRegisterExtent(OpCode op, int a, int b, int c) {
 			return 0;
 		case OpCode::CLOSURE:
 			return static_cast<u32>(c != 0 ? std::max(a, b) + 1 : a + 1);
-		case OpCode::ISNEXT: case OpCode::FORPREP: case OpCode::FORLOOP: return static_cast<u32>(a + 3);
-		case OpCode::ITERN:
-			return static_cast<u32>(std::max(a + 3, b + c));
+		case OpCode::FORPREP: case OpCode::FORLOOP: return static_cast<u32>(a + 3);
+		// A generic for's iterator, state and closing value lie below its control A.
+		case OpCode::ISNEXT: case OpCode::ITERL: return static_cast<u32>(a + 1);
+		// The iterator call's window A..A+2 holds the C-1 results.
+		case OpCode::ITERN: return static_cast<u32>(std::max(a + 3, a + c - 1));
 		case OpCode::STORE_MEM_D:
 			return static_cast<u32>(std::max(a, b) + 1);
 		case OpCode::STORE_MEM_WORDS:
@@ -249,7 +249,9 @@ u32 verifyInstructionWord(const Blua32ExecutionImage& image, const PreparedCode&
 			break;
 		case Bc::GETGL: case Bc::SETGL: if (d >= image.globalSlotCount) return invalid; break;
 		case Bc::GETSGL: case Bc::SETSGL: if (d >= image.systemGlobalSlotCount) return invalid; break;
-		case Bc::ITERN: if (c == 0u) return invalid; break;
+		case Bc::ISNEXT: if (instructionA(word) < 3u) return invalid; break;
+		// CALL's operand layout: two arguments, at least one result.
+		case Bc::ITERN: if (instructionA(word) < 3u || b != 3u || c < 2u) return invalid; break;
 		default: break;
 	}
 	const auto operation = decodeOperation(word, pc, code.constantBase);

@@ -31,7 +31,6 @@ struct NativeWordOperands {
 	unsigned operator()(const NativeJump& jump) const { return jump.close ? 0x6 : nativeEdgeWordUses; }
 	unsigned operator()(const NativeClosingSlot&) const { return 0x2; }
 	unsigned operator()(const NativeForControl&) const { return 0x7; }
-	unsigned operator()(const NativeIsNext&) const { return nativeEdgeWordUses; }
 	unsigned operator()(const NativeTruthBranch&) const { return 0x6; }
 	unsigned operator()(const NativeForLoop& op) const {
 		const bool integer = op.tag == ValueTag::Integer;

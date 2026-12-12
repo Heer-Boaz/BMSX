@@ -281,7 +281,7 @@ const buildInstructionOperands = (
 		case OpCode.SETLIST:
 			return [registerOperand('a', 'table', a), plainOperand('bx', 'first key', formatInteger(bx + 1))];
 		case OpCode.ITERN:
-			return [registerOperand('a', 'iterator base', a), registerOperand('b', 'result base', b), plainOperand('c', 'count', c.toString())];
+			return [registerOperand('a', 'control', a), plainOperand('c', 'results', (c - 1).toString())];
 		case OpCode.KSMI:
 			return [registerOperand('a', 'dst', a), plainOperand('bx', 'imm', formatInteger(bx))];
 		case OpCode.LOADK:
@@ -348,7 +348,9 @@ const buildInstructionOperands = (
 			const jump = plainOperand('bx', 'jump', formatJump(pc, bx, pcWidth, options));
 			return a === 0 ? [jump] : [registerOperand('a', 'close from', a - 1), jump];
 		}
-		case OpCode.ISNEXT: return [registerOperand('a', 'iterator', a), plainOperand('bx', 'jump', formatJump(pc, bx, pcWidth, options))];
+		case OpCode.ISNEXT:
+		case OpCode.ITERL:
+			return [registerOperand('a', 'control', a), plainOperand('bx', 'jump', formatJump(pc, bx, pcWidth, options))];
 		case OpCode.FORPREP:
 		case OpCode.FORLOOP:
 		case OpCode.JMPIF:

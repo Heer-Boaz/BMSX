@@ -137,11 +137,15 @@ export function visitInstructionUses<T>(
 			break;
 		case OpCode.FORLOOP:
 		case OpCode.FORPREP:
-		case OpCode.ISNEXT:
 			visitRegisterRange(state, visitor, instruction.a, 3);
 			break;
+		// A generic for's iterator, state and closing value lie below its control A.
+		case OpCode.ISNEXT:
 		case OpCode.ITERN:
-			visitRegisterRange(state, visitor, instruction.a + 1, 2);
+			visitRegisterRange(state, visitor, instruction.a - 3, 4);
+			break;
+		case OpCode.ITERL:
+			visitRegister(state, visitor, instruction.a);
 			break;
 		case OpCode.CLOSURE:
 			visitInstructionOpenUpvalueRegisters(
@@ -223,11 +227,11 @@ export function visitInstructionDefs<T>(
 			visitRegisterRange(state, visitor, instruction.a, 2);
 			break;
 		case OpCode.ISNEXT:
-			visitRegister(state, visitor, instruction.a + 2);
+			visitRegisterRange(state, visitor, instruction.a - 1, 2);
 			break;
+		// A traversal position advances; any other iterator is CALL A,3,C.
 		case OpCode.ITERN:
-			visitRegister(state, visitor, instruction.a + 2);
-			visitRegisterRange(state, visitor, instruction.b, instruction.c);
+			visitRegisterRange(state, visitor, instruction.a - 1, maxRegister - instruction.a + 2);
 			break;
 		case OpCode.FORPREP:
 			visitRegisterRange(state, visitor, instruction.a, 3);
@@ -339,10 +343,7 @@ export function computeBlockLiveOut(
 				blockState,
 				markBlockUse,
 			);
-			// ITERN can fall through without writing, retaining its input values.
-			if (instructions[index].op !== OpCode.ITERN) {
-				visitInstructionDefs(instructions[index], maxRegister, blockState, markBlockDef);
-			}
+			visitInstructionDefs(instructions[index], maxRegister, blockState, markBlockDef);
 		}
 	}
 
@@ -475,7 +476,7 @@ export function computeInstructionLivenessAt(
 				result[candidateIndex] = live.slice();
 			}
 			const instruction = instructions[index];
-			if (instruction.op !== OpCode.ITERN) visitInstructionDefs(instruction, maxRegister, live, clearLiveRegister);
+			visitInstructionDefs(instruction, maxRegister, live, clearLiveRegister);
 			visitInstructionUses(
 				instruction,
 				maxRegister,

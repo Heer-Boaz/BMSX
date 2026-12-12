@@ -16,6 +16,7 @@ struct NativeTracePoint {
 	PreparedCode* code;
 	NativeSourceInstruction row;
 	NativeTraceObservation observation{};
+	u8 width = 1; // A recorded iterator call's check and copies issue nothing before its CALL.
 };
 
 // One dynamic traversal, owned by the executing CPU. A frame index denotes

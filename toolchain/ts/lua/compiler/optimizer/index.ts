@@ -174,13 +174,14 @@ const removeUnreachable = (set: InstructionSet): InstructionSet => {
 			case OpCode.RET:
 			case OpCode.RFE:
 				break;
-			case OpCode.JMP: {
+			case OpCode.JMP:
+			case OpCode.ISNEXT: {
 				pushWorklistCandidate(worklist, getJumpTarget(instruction), count);
 				break;
 			}
-			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
+			case OpCode.ITERL:
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT: {
 				pushWorklistCandidate(worklist, getJumpTarget(instruction), count);
@@ -189,8 +190,7 @@ const removeUnreachable = (set: InstructionSet): InstructionSet => {
 			}
 			case OpCode.EQ:
 			case OpCode.LT:
-			case OpCode.LE:
-			case OpCode.ITERN: {
+			case OpCode.LE: {
 				if (index + 1 < count) {
 					worklist.push(index + 1);
 				}
@@ -389,16 +389,18 @@ const applyClosureTransferForInlining = (
 			clearRegisterRange(closures, instruction.a, countValue);
 			return;
 		}
-		case OpCode.CALL: {
-			clearRegisterRange(closures, instruction.a, null);
+		// ITERN advances a traversal position below A or is CALL A,3,C.
+		case OpCode.CALL:
+		case OpCode.ITERN: {
+			clearRegisterRange(closures, instruction.op === OpCode.ITERN ? instruction.a - 1 : instruction.a, null);
 			for (const register of closureWrittenRegisters) {
 				closures.delete(register);
 			}
 			return;
 		}
-		case OpCode.ITERN:
-			closures.delete(instruction.a + 2);
-			clearRegisterRange(closures, instruction.b, instruction.c);
+		case OpCode.ISNEXT:
+			closures.delete(instruction.a - 1);
+			closures.delete(instruction.a);
 			return;
 		case OpCode.LOADK:
 
@@ -705,7 +707,6 @@ const buildInlineExpansion = (
 				mapped.b = mapRegister(mapped.b);
 				break;
 			case OpCode.SELF:
-			case OpCode.ITERN:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = mapRegister(mapped.b);
 				break;
@@ -757,6 +758,8 @@ const buildInlineExpansion = (
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
 			case OpCode.ISNEXT:
+			case OpCode.ITERN:
+			case OpCode.ITERL:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 				mapped.a = mapRegister(mapped.a);

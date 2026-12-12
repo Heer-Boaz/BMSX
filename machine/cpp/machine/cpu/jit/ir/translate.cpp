@@ -23,7 +23,8 @@ NativeOperation translateNativeOperation(const NativeSourceInstruction& instruct
 	case OpCode::LOADK: return NativeConstantLoad{a, instruction.operand};
 	case OpCode::KBOOL: return NativeLiteral{a, valueBool(b != 0)};
 	case OpCode::ISNEXT: return NativeIsNext{instruction.operand, a};
-	case OpCode::ITERN: return NativeTableIterator{{a, static_cast<u16>(b), static_cast<u16>(c)}};
+	case OpCode::ITERN: return NativeTableIterator{a, static_cast<u16>(c - 1)};
+	case OpCode::ITERL: return NativeTruthBranch{instruction.operand, static_cast<i16>(a), true, ValueTag::Nil};
 	case OpCode::KSMI: return NativeLiteral{a, valueInteger(static_cast<i32>(instruction.operand))};
 	case OpCode::LOADKR: return NativePoolRead{a, static_cast<u16>(b)};
 	case OpCode::LEN: return NativeLength{a, static_cast<u16>(b)};

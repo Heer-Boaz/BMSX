@@ -193,20 +193,28 @@ struct NativeLength {
 	constexpr NativeSlotAccess slots() const { return {{static_cast<i16>(source), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
 
+// A generic for keeps its iterator, state and closing value in base-3..base-1
+// below its control variable. ISNEXT swaps the closing value into place,
+// seeds a traversal position in its slot and jumps.
 struct NativeIsNext {
 	u32 target;
 	NativeSlot base;
 	constexpr NativeSlotAccess slots() const {
-		return {.writes = {static_cast<NativeSlot>(base + 2), 1}, .readsRange = {base, 3}};
+		return {.writes = {static_cast<NativeSlot>(base - 1), 2}, .readsRange = {static_cast<NativeSlot>(base - 3), 4}};
 	}
 };
 
-struct NativeTableIterator : NativeExitOperands::Iterator {
-	static constexpr auto terminalExit = NativeBlockExit::IterateTable;
-	u8 skipWidth = 0;
-	constexpr bool ownsSkip() const { return skipWidth != 0; }
+// ITERN over a traversal position: the position and count results from base-1.
+// A recorded iterator call only checks that no position is present; its copies
+// and CALL follow as ordinary rows (rec_iterc).
+struct NativeTableIterator {
+	NativeSlot base;
+	u16 count;
+	bool iteratorCall = false;
 	constexpr NativeSlotAccess slots() const {
-		return {.writes = {first, count}, .readsRange = {static_cast<NativeSlot>(base + 1), 2}};
+		if (iteratorCall) return {.reads = {static_cast<i16>(base - 1), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}};
+		return {.writes = {static_cast<NativeSlot>(base - 1), static_cast<u16>(count + 1)},
+			.readsRange = {static_cast<NativeSlot>(base - 2), 2}};
 	}
 };
 struct NativeGlobalAccess {
@@ -409,6 +417,7 @@ struct NativeTruthBranch {
 	u32 target;
 	NativeValueRef condition;
 	bool takeOnTruthy;
+	ValueTag lastFalse = ValueTag::False; // ITERL: only nil fails.
 	std::optional<bool> sourceTruthy{};
 	constexpr NativeSlotAccess slots() const { return {.reads = {condition, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}}; }
 };

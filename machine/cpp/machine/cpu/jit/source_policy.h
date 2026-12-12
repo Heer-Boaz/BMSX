@@ -32,16 +32,15 @@ inline constexpr bool nativeComparisonPairsJump(const NativeSourceInstruction& s
 }
 
 inline constexpr bool nativeBlockCanSkip(u8 op) {
-	return op == static_cast<u8>(OpCode::EQ) || op == static_cast<u8>(OpCode::LT)
-		|| op == static_cast<u8>(OpCode::LE) || op == static_cast<u8>(OpCode::ITERN);
+	return op == static_cast<u8>(OpCode::EQ) || op == static_cast<u8>(OpCode::LT) || op == static_cast<u8>(OpCode::LE);
 }
 
 inline constexpr auto NATIVE_BLOCK_BOUNDARY_OPS = [] {
 	// The semantic opcode and the two prepared fault selectors.
 	std::array<bool, 256> boundaries{};
-	for (const auto op : {OpCode::FORPREP, OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::ISNEXT, OpCode::FORLOOP, OpCode::HALT,
-		OpCode::CALL, OpCode::RET, OpCode::NEWT, OpCode::TDUP, OpCode::SETLIST, OpCode::CLOSURE, OpCode::CONCAT, OpCode::CONCATN,
-		OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE, OpCode::ITERN}) {
+	for (const auto op : {OpCode::FORPREP, OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::ISNEXT, OpCode::FORLOOP, OpCode::ITERL,
+		OpCode::HALT, OpCode::CALL, OpCode::RET, OpCode::NEWT, OpCode::TDUP, OpCode::SETLIST, OpCode::CLOSURE, OpCode::CONCAT,
+		OpCode::CONCATN, OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE}) {
 		boundaries[static_cast<u8>(op)] = true;
 	}
 	boundaries[u8(DispatchOp::InvalidImageOperand)] = boundaries[u8(DispatchOp::ReservedInstruction)] = true;

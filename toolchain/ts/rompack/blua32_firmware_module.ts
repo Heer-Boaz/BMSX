@@ -64,6 +64,7 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_setlist = ${Bc.SETLIST},`,
 	`\top_isnext = ${Bc.ISNEXT},`,
 	`\top_itern = ${Bc.ITERN},`,
+	`\top_iterl = ${Bc.ITERL},`,
 	`\top_ksmi = ${Bc.KSMI},`,
 	`\top_gett = ${Bc.GETT},`,
 	`\top_newt = ${Bc.NEWT},`,

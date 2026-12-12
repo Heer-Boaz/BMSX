@@ -38,7 +38,7 @@ NativeCodeSource CPU::discoverNativeSource(Blua32ExecutionImage& image, Prepared
 			enqueue(next + INSTRUCTION_BYTES, true);
 		} else if (opcodeHasBranchTarget(static_cast<OpCode>(row.op))) {
 			enqueue(row.operand, true);
-			if (row.op != u8(OpCode::JMP)) enqueue(next, true);
+			if (row.op != u8(OpCode::JMP) && row.op != u8(OpCode::ISNEXT)) enqueue(next, true);
 		} else if (!nativeBlockEndsBlock(row.op, row.b)) enqueue(next, false);
 		else if (nativeBlockHasTerminalContinuation(row.op, row.b)) enqueue(next, true);
 	}

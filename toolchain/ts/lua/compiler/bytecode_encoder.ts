@@ -104,7 +104,7 @@ function isRkConstant(instruction: Instruction, operand: number): boolean {
 }
 
 function isSkipOperation(op: OpCode): boolean {
-	return op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE || op === OpCode.ITERN;
+	return op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE;
 }
 
 function isArithmetic(op: OpCode): boolean {
@@ -321,16 +321,17 @@ export function encodeFunctionBytecode(
 				case OpCode.JMPIFNOT:
 				case OpCode.FORPREP:
 				case OpCode.FORLOOP:
-				case OpCode.ISNEXT: {
+				case OpCode.ISNEXT:
+				case OpCode.ITERL: {
 					if (instruction.target === null) {
 						throw new Error('[BytecodeEncoder] Unpatched jump instruction.');
 					}
 					const bc = op === OpCode.JMP ? Bc.JMP : op === OpCode.JMPIF ? Bc.JMPIF : op === OpCode.JMPIFNOT ? Bc.JMPIFNOT
-						: op === OpCode.FORPREP ? Bc.FORPREP : op === OpCode.FORLOOP ? Bc.FORLOOP : Bc.ISNEXT;
+						: op === OpCode.FORPREP ? Bc.FORPREP : op === OpCode.FORLOOP ? Bc.FORLOOP : op === OpCode.ISNEXT ? Bc.ISNEXT : Bc.ITERL;
 					emit(index, instructionAD(bc, a, 0), instruction.target);
 					break;
 				}
-				case OpCode.ITERN: emit(index, instructionABC(Bc.ITERN, register(a), register(b), c)); break;
+				case OpCode.ITERN: emit(index, instructionABC(Bc.ITERN, register(a), b, c)); break;
 				case OpCode.CALL: emit(index, instructionABC(Bc.CALL, register(a), b, c)); break;
 				case OpCode.RET: emit(index, instructionAD(Bc.RET, register(a), b)); break;
 				case OpCode.VARARG: emit(index, instructionAD(Bc.VARARG, register(a), b)); break;

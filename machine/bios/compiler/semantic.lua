@@ -439,10 +439,14 @@ local bind_generic_for_statement<const> = function(state, statement)
 		and not (fourth.kind == syntax.boolean_literal_expression and not fourth.value))
 		or (#exprs < 4 and exprs[#exprs].expands_results)
 	if statement.has_closing then state.needs_close = true end
+	-- Lua 5.5 forlist: the iterator, state and closing value, then the variables;
+	-- the first variable is the control.
 	statement.base_slot = reserve_local_slot(state)
-	for i = 1, 3 do reserve_local_slot(state) end
+	for i = 1, 2 do reserve_local_slot(state) end
 	local scope<const> = begin_scope(state)
 	for i = 1, #statement.names do bind_local_identifier(state, statement.names[i], i == 1) end
+	-- The iterator call window spans the control and two slots after it.
+	for i = #statement.names + 1, 3 do reserve_local_slot(state) end
 	state.loop_depth = state.loop_depth + 1
 	bind_block(state, statement.block)
 	state.loop_depth = state.loop_depth - 1

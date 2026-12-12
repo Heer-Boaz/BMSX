@@ -70,7 +70,8 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 		} else if constexpr (std::is_same_v<T, NativeLength>) { o.result += base; o.source += base; }
 		else if constexpr (std::is_same_v<T, NativePoolRead>) { o.result += base; o.index += base; }
 		else if constexpr (std::is_same_v<T, NativeGlobalAccess>) o.slot += base;
-		else if constexpr (std::is_same_v<T, NativeForControl> || std::is_same_v<T, NativeForLoop> || std::is_same_v<T, NativeIsNext>) o.base += base;
+		else if constexpr (std::is_same_v<T, NativeForControl> || std::is_same_v<T, NativeForLoop> || std::is_same_v<T, NativeIsNext>
+			|| std::is_same_v<T, NativeTableIterator>) o.base += base;
 		else if constexpr (std::is_same_v<T, NativeTruthBranch>) ref(o.condition);
 		else if constexpr (std::is_same_v<T, NativeTableAccess>) {
 			ref(o.value); ref(o.receiver); if (o.keyKind == NativeTableKey::Value) ref(o.key);

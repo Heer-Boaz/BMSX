@@ -1,4 +1,3 @@
-import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import {
 	buildBasicBlocks,
 	buildBlockGraph,
@@ -32,7 +31,6 @@ type DeadStoreState = {
 	firstOpen: Int32Array;
 	hasDefs: boolean;
 	observed: boolean;
-	killDefs: boolean;
 };
 
 const observeAndKillDefinition = (state: DeadStoreState, register: number): void => {
@@ -41,7 +39,7 @@ const observeAndKillDefinition = (state: DeadStoreState, register: number): void
 	// An eliminated instruction has only dead definitions, so these clears
 	// leave its incoming live set unchanged. Keep observation monotone even
 	// if a register is visited more than once.
-	if (state.killDefs) state.live[register] = 0;
+	state.live[register] = 0;
 };
 
 const markLiveUse = (live: Uint8Array, register: number): void => {
@@ -88,7 +86,7 @@ export const eliminateDeadStores = (
 	const keep = new Array<boolean>(count).fill(true);
 	const firstOpen = new Int32Array(registerCount);
 	const firstOpenState: FirstOpenState = { index: 0, registers: firstOpen };
-	const backward: DeadStoreState = { index: 0, live: liveOut[0], firstOpen, hasDefs: false, observed: false, killDefs: true };
+	const backward: DeadStoreState = { index: 0, live: liveOut[0], firstOpen, hasDefs: false, observed: false };
 	let removed = 0;
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
 		const block = blocks[blockIndex];
@@ -117,7 +115,6 @@ export const eliminateDeadStores = (
 			backward.index = index;
 			backward.hasDefs = false;
 			backward.observed = false;
-			backward.killDefs = instruction.op !== OpCode.ITERN;
 			visitInstructionDefs(instruction, maxRegister, backward, observeAndKillDefinition);
 			if (pinned[index] === 0
 				&& backward.hasDefs

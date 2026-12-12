@@ -131,6 +131,8 @@ struct OperationPlan {
 	}
 	void operator()(const NativeArithmetic& op) const { writeNumericPlan(out, op); }
 	void operator()(const NativeJump& op) const { out << " target=" << op.target; }
+	void operator()(const NativeIsNext& op) const { out << " target=" << op.target; }
+	void operator()(const NativeTableIterator& op) const { if (op.iteratorCall) out << " iterator-call"; }
 	void operator()(const NativeLiteral& op) const {
 		out << " tag=" << unsigned(valueTag(op.value)) << " word=" << valuePayload(op.value);
 	}
@@ -161,7 +163,7 @@ struct OperationPlan {
 		if (op.sourceTruthy) out << " constant=" << (*op.sourceTruthy ? "false" : "true");
 	}
 	void operator()(const NativeTruthBranch& op) const {
-		out << " target=" << op.target << (op.takeOnTruthy ? " when-truthy" : " when-false");
+		out << " target=" << op.target << (op.lastFalse == ValueTag::Nil ? " when-not-nil" : op.takeOnTruthy ? " when-truthy" : " when-false");
 	}
 	void operator()(const NativeComparison& op) const {
 		constexpr std::array strategies{"word", "float", "kernel", "left-integer", "right-integer"};

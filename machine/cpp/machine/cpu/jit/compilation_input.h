@@ -107,6 +107,7 @@ struct NativeBlockInstruction {
 	const NativeSourceInstruction* decoded;
 	u32 pc;
 	NativeTraceObservation observation{};
+	u8 width = 1;
 };
 
 // Frozen image and profile inputs, separate from compilation topology.

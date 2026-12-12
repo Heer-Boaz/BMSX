@@ -153,9 +153,7 @@ export function blua32ControlFlowError(bytes: Uint8Array, byteOffset: number, fi
 			if (target < firstPc || target >= endPc) return 'BLua32 branch target is not an instruction in its function.';
 		}
 		if (!bcEndsFlow(op) && pc + INSTRUCTION_BYTES >= endPc) return 'BLua32 function falls through the end of its TEXT extent.';
-		if (bcSkipsNext(op) && pc + 2 * INSTRUCTION_BYTES >= endPc)
-			return op === Bc.ITERN ? 'Invalid BLua32 program in ROM: ITERN skips past the end of its function.'
-				: 'BLua32 comparison skips past the end of its function.';
+		if (bcSkipsNext(op) && pc + 2 * INSTRUCTION_BYTES >= endPc) return 'BLua32 comparison skips past the end of its function.';
 	}
 	return null;
 }
@@ -322,9 +320,11 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 			return 0;
 		case OpCode.CLOSURE:
 			return c !== 0 ? Math.max(a, b) + 1 : a + 1;
-		case OpCode.ISNEXT: case OpCode.FORPREP: case OpCode.FORLOOP: return a + 3;
-		case OpCode.ITERN:
-			return Math.max(a + 3, b + c);
+		case OpCode.FORPREP: case OpCode.FORLOOP: return a + 3;
+		// A generic for's iterator, state and closing value lie below its control A.
+		case OpCode.ISNEXT: case OpCode.ITERL: return a + 1;
+		// The iterator call's window A..A+2 holds the C-1 results.
+		case OpCode.ITERN: return Math.max(a + 3, a + c - 1);
 		case OpCode.STORE_MEM_D:
 			return Math.max(a, b) + 1;
 		case OpCode.STORE_MEM_WORDS:
@@ -400,7 +400,9 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 			break;
 		case Bc.GETGL: case Bc.SETGL: if (d >= image.globalSlotCount) return invalid; break;
 		case Bc.GETSGL: case Bc.SETSGL: if (d >= image.systemGlobalSlotCount) return invalid; break;
-		case Bc.ITERN: if (c === 0) return invalid; break;
+		case Bc.ISNEXT: if (instructionA(word) < 3) return invalid; break;
+		// CALL's operand layout: two arguments, at least one result.
+		case Bc.ITERN: if (instructionA(word) < 3 || b !== 3 || c < 2) return invalid; break;
 	}
 	const operation = decodeOperation(word, pc, code.constantBase, verifyOperation);
 	const extent = op === Bc.CLOSUREREG ? Math.max(instructionA(word), d) + 1

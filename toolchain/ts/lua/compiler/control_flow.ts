@@ -12,8 +12,7 @@ export const isJump = (instruction: Instruction): boolean => opcodeHasBranchTarg
 export const isSkipInstruction = (instruction: Instruction): boolean =>
 	instruction.op === OpCode.EQ
 	|| instruction.op === OpCode.LT
-	|| instruction.op === OpCode.LE
-	|| instruction.op === OpCode.ITERN;
+	|| instruction.op === OpCode.LE;
 
 export const getJumpTarget = (instruction: Instruction): number => {
 	if (instruction.target === null) {
@@ -92,14 +91,15 @@ export const buildBasicBlocks = (instructions: Instruction[]): Block[] => {
 		const nextNext = i + 2;
 		switch (instruction.op) {
 			case OpCode.JMP:
+			case OpCode.ISNEXT:
 				addJumpLeader(instruction);
 				if (next < count) {
 					leaders.add(next);
 				}
 				break;
-			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
+			case OpCode.ITERL:
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
 				addJumpLeader(instruction);
@@ -116,7 +116,6 @@ export const buildBasicBlocks = (instructions: Instruction[]): Block[] => {
 			case OpCode.EQ:
 			case OpCode.LT:
 			case OpCode.LE:
-			case OpCode.ITERN:
 				if (next < count) {
 					leaders.add(next);
 				}
@@ -192,11 +191,12 @@ export const buildBlockGraph = (instructions: Instruction[], blocks: Block[]): B
 			case OpCode.RFE:
 				break;
 			case OpCode.JMP:
+			case OpCode.ISNEXT:
 				addIndexSuccessor(blockIndex, getJumpTarget(instruction));
 				break;
-			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
+			case OpCode.ITERL:
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
 				addIndexSuccessor(blockIndex, getJumpTarget(instruction));
@@ -205,7 +205,6 @@ export const buildBlockGraph = (instructions: Instruction[], blocks: Block[]): B
 			case OpCode.EQ:
 			case OpCode.LT:
 			case OpCode.LE:
-			case OpCode.ITERN:
 				addIndexSuccessor(blockIndex, nextIndex);
 				addIndexSuccessor(blockIndex, nextNextIndex);
 				break;

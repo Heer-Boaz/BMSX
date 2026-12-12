@@ -1441,48 +1441,23 @@ local emit_numeric_for_statement<const> = function(
 end
 
 local emit_generic_for_statement<const> = function(state, words, statement)
-	local base<const> = state.local_register_base + statement.base_slot
-	local key_nil<const> = base + 3
-	local variables<const> = identifier_register(state, statement.names[1])
-	local count<const> = #statement.names
-	emit_adjusted(state, words, statement.expressions, statement.has_closing and 4 or 3, base)
-	if statement.has_closing then bytecode.emit_ad(words, isa.op_tbc, key_nil, 0) end
-	-- TBC owns the value now. Keep nil in the vacated slot for the exit test.
-	bytecode.emit_ad(words, isa.op_loadnil, key_nil, 1)
+	local control<const> = state.local_register_base + statement.base_slot + 3
+	emit_adjusted(state, words, statement.expressions, 4, control - 3)
 	state.free_register = state.temporary_register_base
-	local call<const> = state.free_register
-	for i = 1, count > 3 and count or 3 do reserve_register(state) end
-	local first<const> = statement.expressions[1]
-	local predict_next<const> = (#statement.expressions == 1 and first.kind == syntax.call_expression and not first.method_name
-		and first.callee.kind == syntax.identifier_expression and first.callee.name == 'pairs')
-		or (first.kind == syntax.identifier_expression and first.name == 'next' and #statement.expressions >= 2)
-	local entry<const> = predict_next and bytecode.emit_jump(words, isa.op_isnext, base, 0)
-	local slow<const> = #words + 1
-	for i = 0, 2 do bytecode.emit_ad(words, isa.op_mov, call + i, base + i) end
-	bytecode.emit_abc(words, isa.op_call, call, 2 + isa.fixed_value_count_bias, count + isa.fixed_value_count_bias)
-	for i = 0, count - 1 do bytecode.emit_ad(words, isa.op_mov, variables + i, call + i) end
-	bytecode.emit_ad(words, isa.op_mov, base + 2, variables)
-	local step = slow
-	if predict_next then
-		local to_test<const> = bytecode.emit_jump(words, isa.op_jmp, 0, 0)
-		bytecode.patch_branch(words, entry, #words - entry)
-		step = #words + 1
-		bytecode.emit_abc(words, isa.op_itern, base, variables, count)
-		-- The admitted cursor falls directly into the exit test.
-		local fallback<const> = bytecode.emit_jump(words, isa.op_jmp, 0, 0)
-		bytecode.patch_branch(words, fallback, slow - fallback - 1)
-		bytecode.patch_branch(words, to_test, #words - to_test)
-	end
-	bytecode.emit_compare(words, isa.op_eq, 1, variables, key_nil)
-	local close<const> = statement.has_closing and (key_nil + 1)
-	local done<const> = bytecode.emit_jump(words, isa.op_jmp, close or 0, 0)
+	local prepare<const> = bytecode.emit_jump(words, isa.op_isnext, control, 0)
+	local body<const> = #words + 1
+	-- The closing value sits below the control.
+	local close<const> = statement.has_closing and control
 	local breaks<const>, loops<const> = {}, state.loop_stack
 	loops[#loops + 1] = breaks
 	local body_close<const> = emit_block(state, words, statement.block, close)
 	loops[#loops] = nil
-	local back<const> = bytecode.emit_jump(words, isa.op_jmp, body_close, 0)
-	bytecode.patch_branch(words, back, step - back - 1)
-	bytecode.patch_branch(words, done, #words - done)
+	if body_close ~= 0 then bytecode.emit_jump(words, isa.op_jmp, body_close, 0) end
+	bytecode.patch_branch(words, prepare, #words - prepare)
+	bytecode.emit_abc(words, isa.op_itern, control, 2 + isa.fixed_value_count_bias, #statement.names + isa.fixed_value_count_bias)
+	local back<const> = bytecode.emit_jump(words, isa.op_iterl, control, 0)
+	bytecode.patch_branch(words, back, body - back - 1)
+	if close then bytecode.emit_jump(words, isa.op_jmp, close, 0) end
 	patch_jumps(words, breaks)
 end
 
@@ -1564,13 +1539,15 @@ local compile_function<const> = function(state)
 			fixed_register_count = fixed_register_count + 1
 		end
 	end
-	state.local_register_base = fixed_register_count
-	state.constant_base = fixed_register_count + state.local_count
+	-- Constants sit below the locals: an iterator call at a generic for's control
+	-- (CALL A) owns every register above it.
+	state.constant_base = fixed_register_count
 	local constant_indices<const> = state.constant_indices
-	if state.constant_base + #constant_indices > isa.max_function_slots then
+	if fixed_register_count + state.local_count + #constant_indices > isa.max_function_slots then
 		materialize_block_immediates(state, state.function_expression.body)
 	end
-	local first_temporary_register<const> = state.constant_base + #constant_indices
+	state.local_register_base = fixed_register_count + #constant_indices
+	local first_temporary_register<const> = state.local_register_base + state.local_count
 	state.temporary_register_base = first_temporary_register
 	state.free_register = first_temporary_register
 	state.max_stack = first_temporary_register

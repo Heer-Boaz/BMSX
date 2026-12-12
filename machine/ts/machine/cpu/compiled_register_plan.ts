@@ -38,7 +38,8 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 	for (const { decoded, firstWord, endWord } of plans) for (let word = firstWord; word < endWord; ++word) {
 		const op = decoded.ops[word], a = decoded.a[word], b = decoded.b[word], c = decoded.c[word];
 		const flags = generatedRegisterReads(op, b);
-		if (op === OpCode.FORPREP || op === OpCode.FORLOOP || op === OpCode.ISNEXT) { candidates.add(a); candidates.add(a + 1); candidates.add(a + 2); }
+		if (op === OpCode.FORPREP || op === OpCode.FORLOOP) { candidates.add(a); candidates.add(a + 1); candidates.add(a + 2); }
+		if (op === OpCode.ISNEXT) { candidates.add(a - 3); candidates.add(a - 2); candidates.add(a - 1); }
 		if (flags & REGISTER_OPERAND_A) candidates.add(a);
 		if ((flags & REGISTER_OPERAND_B) && b >= 0) candidates.add(b);
 		if ((flags & REGISTER_OPERAND_C) && c >= 0) candidates.add(c);
@@ -70,13 +71,14 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 			finalWord = word;
 			const op = decoded.ops[word], a = decoded.a[word], b = decoded.b[word], c = decoded.c[word];
 			const flags = generatedRegisterReads(op, b);
-			if (op === OpCode.FORPREP || op === OpCode.FORLOOP || op === OpCode.ISNEXT) { read(a); read(a + 1); read(a + 2); }
+			if (op === OpCode.FORPREP || op === OpCode.FORLOOP) { read(a); read(a + 1); read(a + 2); }
+			if (op === OpCode.ISNEXT) { read(a - 3); read(a - 2); read(a - 1); }
 			if (flags & REGISTER_OPERAND_A) read(a);
 			if (flags & REGISTER_OPERAND_B) read(b);
 			if (flags & REGISTER_OPERAND_C) read(c);
 			if (op === OpCode.STORE_MEM_WORDS && c !== 0)
 				for (const register of candidates) if (register >= a && register < a + c) read(register);
-			if (op === OpCode.ISNEXT) define(a + 2);
+			if (op === OpCode.ISNEXT) { define(a - 1); define(a); }
 			if (op === OpCode.TDUP && plan.record) for (const r of plan.record.operands) read(r);
 			const writes = fixedRegisterWrites(op, b);
 			if (writes === 1) define(a);
@@ -97,8 +99,8 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 			case OpCode.MTC0:
 				if (decoded.b[finalWord] !== COP0_EXEC && decoded.b[finalWord] !== COP0_STATUS) addSuccessor(nextPc);
 				break;
-			case OpCode.JMP: addSuccessor(decoded.bx[finalWord]); break;
-			case OpCode.ISNEXT: case OpCode.FORPREP: case OpCode.FORLOOP: case OpCode.JMPIF: case OpCode.JMPIFNOT:
+			case OpCode.JMP: case OpCode.ISNEXT: addSuccessor(decoded.bx[finalWord]); break;
+			case OpCode.FORPREP: case OpCode.FORLOOP: case OpCode.ITERL: case OpCode.JMPIF: case OpCode.JMPIFNOT:
 				addSuccessor(decoded.bx[finalWord]); addSuccessor(nextPc); break;
 			case OpCode.EQ: case OpCode.LT: case OpCode.LE:
 				if (plan.skippedInstructionWidth !== 0) {

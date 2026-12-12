@@ -114,7 +114,6 @@ enum class NativeBlockExit : u8 {
 	WriteWords,
 	WriteControl,
 	ReadUpvalue,
-	IterateTable,
 	RegisterClosingSlot, CloseJump, PrepareFor, ReservedInstruction, HardHalt,
 	Count,
 };
@@ -152,7 +151,6 @@ union NativeExitOperands {
 		std::optional<ValueTag> resultProof{};
 	} table;
 	struct Length { u16 result, source; } length;
-	struct Iterator { u16 base, first, count; } iterator;
 	struct Memory {
 		u32 displacement;
 		u16 slot;

@@ -224,7 +224,7 @@ Each instruction is checked against its function before it first executes.
 A constant must exist, a field name must be a String constant, a global must
 be bound, a branch target must lie in the function and every register named
 must lie within the function's registers. The last instruction must be JMP,
-RET or RFE, and a comparison or ITERN cannot be one of the last two. An
+ISNEXT, RET or RFE, and a comparison cannot be one of the last two. An
 instruction that fails a check raises Invalid argument (10) when it executes,
 before it reads or writes anything, and takes its normal time. A skipped
 instruction raises no fault.
@@ -451,8 +451,7 @@ To get a Boolean for `R1 < R2` in R0:
 | P+12 | `JMP 0,+1` | To P+20 |
 | P+16 | `KBOOL 0,1` | R0 = true |
 
-Both paths take 6 cycles. For table traversal, see
-[branches](#sec-cpu-branches).
+Both paths take 6 cycles.
 
 ## Number details {#sec-cpu-numeric-result-details}
 
@@ -703,12 +702,12 @@ The destination register is written only when the lookup succeeds. `rawget`,
 
 | Instruction | Opcode | Operands | Function | Cycles |
 |---|---:|---|---|---:|
-| `CALL` | `5EH` | A, B, C | Call R[A] with B − 1 arguments, keep C − 1 results | 12 |
-| `RET` | `5FH` | A, D | Return D − 1 values from R[A] | 12 |
-| `VARARG` | `60H` | A, D | R[A]… = D − 1 extra arguments | 12 |
-| `TBC` | `61H` | A | Mark R[A] as to be closed | 1 |
-| `CLOSURE` | `62H` | A, D | R[A] = closure of the function record at K[D] | 120 |
-| `CLOSUREREG` | `63H` | A, D | R[A] = closure of the function record at R[D] | 120 |
+| `CALL` | `5FH` | A, B, C | Call R[A] with B − 1 arguments, keep C − 1 results | 12 |
+| `RET` | `60H` | A, D | Return D − 1 values from R[A] | 12 |
+| `VARARG` | `61H` | A, D | R[A]… = D − 1 extra arguments | 12 |
+| `TBC` | `62H` | A | Mark R[A] as to be closed | 1 |
+| `CLOSURE` | `64H` | A, D | R[A] = closure of the function record at K[D] | 120 |
+| `CLOSUREREG` | `65H` | A, D | R[A] = closure of the function record at R[D] | 120 |
 | `GETUP` | `0CH` | A, D | R[A] = captured variable D | 3 |
 | `SETUP` | `0DH` | A, D | Captured variable D = R[A] | 8 |
 
@@ -847,9 +846,9 @@ stay written.
 
 | Opcode | Instruction | Function | Cycles |
 |---|---|---|---:|
-| `64H`–`69H` | `LDW` … `LDF64 A, B, C` | R[A] = memory[R[B] + 4 × C] | 2 |
-| `6AH`–`6FH` | `STW` … `STF64 A, B, C` | memory[R[B] + 4 × C] = R[A] | 2 |
-| `70H` | `STWORDS A, B, C` | Store R[A]… as C words at R[B] | 2 + C |
+| `66H`–`6BH` | `LDW` … `LDF64 A, B, C` | R[A] = memory[R[B] + 4 × C] | 2 |
+| `6CH`–`71H` | `STW` … `STF64 A, B, C` | memory[R[B] + 4 × C] = R[A] | 2 |
+| `72H` | `STWORDS A, B, C` | Store R[A]… as C words at R[B] | 2 + C |
 
 The opcodes follow the order of the format table. LDF64 and STF64 take 2
 more cycles.
@@ -869,8 +868,9 @@ J is a signed word offset. Only nil and false are false.
 | `59H` | `JMPIFNOT A, J` | Jump if R[A] is false | 2 |
 | `5AH` | `FORPREP A, J` | Prepare a numeric loop; jump if it runs no iteration | 4 |
 | `5BH` | `FORLOOP A, J` | Step a numeric loop; jump if it continues | 3 |
-| `5CH` | `ISNEXT A, J` | Start a table traversal; jump if it applies | 1 |
-| `5DH` | `ITERN A, B, C` | Step a table traversal; skip the next instruction | 30 |
+| `5CH` | `ISNEXT A, J` | Prepare a generic loop and jump | 1 |
+| `5DH` | `ITERN A, B, C` | Step a generic loop | 30 |
+| `5EH` | `ITERL A, J` | Jump if R[A] is not nil | 2 |
 
 A closing JMP (A ≠ 0) first closes the captured variables from R[A−1] up, so
 that closures keep their current values, then calls `__close` for the
@@ -887,13 +887,19 @@ loop when the index is already beyond the limit. FORLOOP adds the step and
 jumps back unless the new index is beyond the limit; an Integer loop stops
 instead of wrapping around.
 
-**Table traversals.** ISNEXT applies when R[A] is the built-in `next`, R[A+1] a
-table and R[A+2] nil: it sets R[A+2] to the start of the table and jumps,
-normally to an ITERN. ITERN, when R[A+2] holds such a position and R[A+1] is a table,
-places the next key in R[B] and, if C > 1, its value in R[B+1], sets the rest
-of R[B] to R[B+C−1] to nil and skips the next instruction. After the last
-entry, R[B] is nil. Otherwise ITERN continues with the next instruction, which
-normally calls the iterator with an ordinary CALL. C must not be 0.
+**Generic loops.** R[A−3] holds the iterator, R[A−2] the state and R[A−1] the
+closing value. R[A] is the control variable and the first loop variable; the
+other loop variables follow it. Before ISNEXT, R[A−1] holds the initial control
+and R[A] the closing value. ISNEXT exchanges the two, marks the closing value as
+TBC does, and jumps, normally to the ITERN at the end of the loop. If there is
+no closing value, the control is nil, the iterator is the built-in `next` and the
+state is a table, ISNEXT also sets R[A−1] to the start of the table. ITERN, when
+R[A−1] holds such a position, places the next key in R[A] and, if C > 2, its
+value in R[A+1], sets the rest of R[A] to R[A+C−2] to nil and advances the
+position. After the last entry, R[A] is nil. Otherwise ITERN copies the
+iterator, state and control to R[A], R[A+1] and R[A+2] and calls as
+`CALL A, 3, C`. B must be 3 and C at least 2. ITERL jumps back to the loop body
+while R[A] is not nil.
 
 ## Instruction timing {#sec-cpu-cycle-accounting-and-execution-boundaries}
 
@@ -1051,10 +1057,10 @@ the last HALT, it returns at once. HALT works in user and supervisor mode. See
 
 | Opcode | Instruction | Function | Cycles |
 |---|---|---|---:|
-| `71H` | `MFC0 A, D` | R[A] = CP0 register D | 1 |
-| `72H` | `MTC0 A, D` | CP0 register D = R[A] | 1 |
-| `73H` | `RFE` | Return from exception | 1 |
-| `74H` | `HALT` | Wait for an interrupt | 1 |
+| `73H` | `MFC0 A, D` | R[A] = CP0 register D | 1 |
+| `74H` | `MTC0 A, D` | CP0 register D = R[A] | 1 |
+| `75H` | `RFE` | Return from exception | 1 |
+| `76H` | `HALT` | Wait for an interrupt | 1 |
 
 ### Example: reading CP0 in an interrupt {#sec-cpu-read-cp0-in-a-cartridge-irq}
 

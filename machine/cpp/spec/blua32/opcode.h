@@ -17,12 +17,12 @@ enum class OpCode : uint8_t {
 #undef OP
 };
 
-inline constexpr size_t OPCODE_COUNT = 61U;
+inline constexpr size_t OPCODE_COUNT = 62U;
 
 // Branch operations carry a successor-relative target in the compiler IR.
 constexpr bool opcodeHasBranchTarget(OpCode op) {
 	return op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT
-		|| op == OpCode::ISNEXT || op == OpCode::FORPREP || op == OpCode::FORLOOP;
+		|| op == OpCode::ISNEXT || op == OpCode::FORPREP || op == OpCode::FORLOOP || op == OpCode::ITERL;
 }
 
 // The base prices include a uniform cycle allowance for instruction supply.
@@ -91,6 +91,7 @@ inline constexpr std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	1u, // HALT
 	187u, // TDUP
 	2u, // ERRNNIL
+	2u, // ITERL
 };
 // Scalar register operands only; register/count ranges are interpreted by their operation.
 inline constexpr uint8_t REGISTER_OPERAND_A = 1u;

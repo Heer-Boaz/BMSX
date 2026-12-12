@@ -27,15 +27,15 @@ void CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspace&
 	std::optional<size_t> sliceAt;
 	for (size_t j = 0; j < trace.steps.size();) {
 		const auto& step = trace.steps[j++];
-		const auto& [pc, frame, code, d, observation] = step;
+		const auto& [pc, frame, code, d, observation, width] = step;
 		const auto word = code->index(pc);
 		auto at = std::ranges::find(sources, code, &NativeCodeSource::code);
 		auto& source = at == sources.end() ? sources.emplace_back(NativeCodeSource{code, {}}) : *at;
 		const bool slice = d.op == u8(OpCode::CALL) && observation.index;
 		if (slice) sliceAt = instructions.size();
-		instructions.push_back({workspace.capture(d), pc, observation});
-		source.footprint.words.push_back(word);
-		const u32 next = pc + INSTRUCTION_BYTES;
+		instructions.push_back({workspace.capture(d), pc, observation, width});
+		if (width) source.footprint.words.push_back(word);
+		const u32 next = pc + width * INSTRUCTION_BYTES;
 		const NativeSourceInstruction* skipped = nullptr;
 		auto jump = NativePairedJump::Decoded;
 		if (nativeBlockCanSkip(d.op)) {
@@ -45,7 +45,7 @@ void CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspace&
 				const auto after = NativeSourceInstruction::decode(*trace.image, *code, word + 1);
 				skipped = workspace.capture(after);
 				source.footprint.words.push_back(word + 1);
-				if (d.op != u8(OpCode::ITERN) && nativeComparisonPairsJump(after)) {
+				if (nativeComparisonPairsJump(after)) {
 					if (j < trace.steps.size() && trace.steps[j].frame == frame && trace.steps[j].pc == next) {
 						jump = NativePairedJump::Issued;
 						++j;

@@ -10,8 +10,9 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
 
 - **Fourth generic-for result / generated scope exit (implemented).** PUC Lua
   5.5 `luaF_newtbcupval` ignores nil/false; only a real value needs closing
-  registration. On ARM32 the native empty TBC is a byte tag load, compare and
-  branch; the JavaScript backend checks the same tag. A closing JMP checks the
+  registration. `ISNEXT`, which starts every generic for, tests that tag: on
+  ARM32 a byte tag load, compare and branch; the JavaScript backend checks the
+  same tag, and both leave a real value to the interpreter. A closing JMP checks the
   existing thread open-head and protected-depth record, not a second shadow
   stack. A possible close leaves via the owning activation; it closes captures
   and runs the existing pending-close/metamethod machinery, including faults.
@@ -1021,7 +1022,9 @@ register a real value, pop it before calling the live method, and supply an
 error argument only when unwinding an error. BMSX follows that lifetime.
 
 **Actual interpreter/JIT cost.**
-- A possible fourth value costs one `TBC` at entry (fixed two-cycle issue).
+- The fourth value costs no instruction of its own: `ISNEXT` (one-cycle
+  issue), which starts every generic for, tests its tag (see
+  [the forlist layout](#generic-for-lua-55-forlist-layout-itern-is-call)).
   Nil/false require only their tag: no metafield lookup, heap reservation or
   continuation. A real resource costs an entry lookup and one **20-byte**
   live entry in the thread's existing protected-control block (capacity grows
@@ -1094,9 +1097,11 @@ baseline at `19bae15d4`, before changing iterator admission.
 
 ### Generic for: admit next at loop entry
 
-This removes repeated work, **not** a new Lua 5.5 cost. The compiler may
-predict the spelling `next` or `pairs`; it cannot use that spelling as
-proof of the iterator's identity. In the pinned LuaJIT,
+This removes repeated work, **not** a new Lua 5.5 cost. The first version
+emitted the entry only when the source spelled `next` or `pairs`; the
+[forlist layout below](#generic-for-lua-55-forlist-layout-itern-is-call)
+dropped that prediction, and every generic for now starts with `ISNEXT`,
+which tests the actual values. In the pinned LuaJIT,
 [`predict_next` / `parse_for_iter`](../third_party/luajit/src/lj_parse.c)
 choose `ISNEXT`; [ARM `BC_ISNEXT`](../third_party/luajit/src/vm_arm.dasc)
 tests the actual builtin, table and nil key and initializes `LJ_KEYINDEX`.
@@ -1116,7 +1121,7 @@ LuaJIT can patch its prototype to fall back to `ITERC`; its
 [`lj_tab_keyindex`](../third_party/luajit/src/lj_tab.c) even handles an
 already active cursor after such a change. BMSX executes immutable ROM and
 keeps the cursor **per activation**, not a shared mode for a PC. Its raw
-`ITERN` is independently addressable, with explicit result registers;
+`ITERN` is independently addressable;
 a standalone entry checks the cursor and table before treating the payload
 as a table address. That explains a check at independent entry, **not** a
 requirement to repeat both checks on the backedge of a proven trace.
@@ -1136,6 +1141,73 @@ still cross the frame, and the grant checks remain. LuaJIT guards table
 and cursor at trace entry and carries the index across `lj_vm_next` in
 its hot lap. The totals include the scan and entry/exit code; the reported
 body sizes do not. This is not equal throughput or a game timing claim.
+
+### Generic for: Lua 5.5 forlist layout, ITERN is CALL
+
+**What changed (2026-12-12).** The loop follows PUC 5.5
+[`forlist`](https://github.com/lua/lua/blob/v5.5.1/lparser.c) and
+`OP_TFORPREP`/`OP_TFORCALL`/`OP_TFORLOOP` in
+[`lvm.c`](https://github.com/lua/lua/blob/v5.5.1/lvm.c). R[A−3] iterator,
+R[A−2] state, R[A−1] closing value (or the private traversal position),
+R[A] the control and first variable, R[A+1]… the others.
+
+- `ISNEXT A,J` (TFORPREP): swaps the initial control and the closing value,
+  registers a closing value that is not nil/false, and jumps to `ITERN`.
+  Without a closing value it admits builtin `next` over a table, a nil
+  control, by writing `KeyIndex(0)`: LuaJIT's `BC_ISNEXT` test on the actual
+  values, emitted for every generic for. No spelling prediction, no `TBC`.
+- `ITERN A,3,C` (TFORCALL): steps a position in place; otherwise copies
+  iterator, state and control to R[A], R[A+1], R[A+2] and executes
+  `CALL A,3,C` through the shared call path (Lua frame entry, builtins,
+  `__call`, yields). Its word has CALL's A/C layout, so a return into it
+  places results exactly as into CALL.
+- `ITERL A,J` (TFORLOOP): jumps back while R[A] is not nil.
+
+The old shape was an `ITERN` with explicit result registers that skipped its
+successor, then a compiler-emitted fallback per loop (three moves, CALL, a
+nil test and the backjump), an entry `ISNEXT` only for a spelled `next` or
+`pairs`, and a `TBC` for a possible fourth value. That duplicated CALL's job
+in every loop body and cost three dispatches per lap; now there is one call
+implementation, two dispatches per lap in both modes, and no TBC.
+
+**Ownership findings.**
+- A call-mode `ITERN` at A owns every register above A, as CALL does: the
+  callee window starts at A+1. Frame-slot allocation treats it as a call band
+  and fixes R[A−3] … R[A+max(3,C−1)−1]. The BIOS compiler kept constants above
+  the locals, so a `load`-compiled generic for overwrote them; constants now
+  sit below the locals. PUC has no analog (its constants are not registers).
+- A `return` inside a generic for with a possible closing value must close
+  it (PUC `needclose`). The ROM compiler had inferred that from an emitted
+  TBC; it now records the loop's closing scope directly.
+- The read-only control variable was already enforced by both semantic
+  passes (the first generic variable binds as a constant), as Lua 5.5 requires.
+- The JIT recorder expands a call-mode `ITERN` into its guard, the three
+  moves and the CALL, so the recorded iterator call inlines like any CALL.
+  Native `ISNEXT` side-exits only for a real closing value. The cursor step
+  keeps the shared scan; `ITERL` is a truth branch.
+
+**Not done.** LuaJIT's `BC_ITERN` reads the following `ITERL`'s offset and
+jumps itself, one dispatch per lap on the cursor path. Fusing it here would
+reinstate a successor rule (image validation of the pair, a price that
+includes the successor, single-step stops) to save one dispatch on one path;
+the Mini measurement below gave no reason to. The Cortex-A7 QEMU instruction
+capture above was not repeated: the plugin build is no longer installed.
+
+**Measured.** Mini, production interpreter-only core installed with
+`deploy.ts --build`, Clover stopped, three rounds, `core_without_present`
+average ms:
+
+| Cart (frames, timeline) | Before (cf88ca19a) | After |
+|---|---|---|
+| pietious (2100, nocap) | 5.505 / 5.499 / 5.505 | 5.505 / 5.521 / 5.495 |
+| nemesis_s (950, nocap) | 4.807 / 4.813 / 4.804 | 4.772 / 4.799 / 4.787 |
+| 2025 (900, empty) | 3.263 / 3.263 / 3.238 | 3.255 / 3.291 / 3.315 |
+
+Neutral. Desktop x86 (WSL, JIT and interpreter cores, same carts) stays
+within run-to-run noise; five repeat interpreter pietious runs gave
+0.583–0.621 ms against 0.581–0.604 before. ROM bytes, before → after: BIOS
+329,186 → 328,126; pietious 23,003,098 → 22,999,206; nemesis_s
+20,747,055 → 20,743,887; 2025 11,849,331 → 11,846,943.
 
 ### Standalone lexical blocks in BIOS `load`
 

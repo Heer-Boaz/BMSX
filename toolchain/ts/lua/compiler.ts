@@ -1096,6 +1096,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private readonly declaredBindings: LocalBinding[] = [];
 	private publishedDeclarations = 0;
 	private readonly loopStack: LoopContext[] = [];
+	// A generic for whose closing value may be live (Lua 5.5 needclose).
+	private closesForValue = false;
 	private readonly labelPositions = new Map<LuaLabelStatement, { index: number; top: number }>();
 	private readonly gotoJumps: Array<ScopedJump & { target: LuaLabelStatement }> = [];
 	private jumpBindings!: ReturnType<typeof getLuaJumpBindings>;
@@ -1583,7 +1585,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		// Lower real (including indirect RAM) captures, not syntactic child functions.
 		// An early return can be reached after a later CLOSURE via a backwards goto.
-		let closesLocals = false;
+		let closesLocals = this.closesForValue;
 		let reservation = this.program.optLevel > 0 ? Math.max(this.nextArgumentIndex, computeMaxRegister(this.code) + 1) : this.maxStack;
 		for (const instruction of this.code) {
 			if (instruction.op === OpCode.TBC) closesLocals = true;
@@ -3800,93 +3802,55 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private compileForGeneric(statement: LuaForGenericStatement): void {
 		const exitTop = this.localCount;
 		const bodyRange = this.semantics.locations.range(statement.block.span);
-		const first = statement.iterators[0];
-		// Predict the ordinary pairs/next spelling, not the value: users can
-		// bind either name differently, and ISNEXT admits the evaluated triple once.
-		const tableIteration = (statement.iterators.length === 1 && first.kind === LuaSyntaxKind.CallExpression
-			&& first.method === null && first.callee.kind === LuaSyntaxKind.IdentifierExpression && first.callee.name === 'pairs')
-			|| (first.kind === LuaSyntaxKind.IdentifierExpression && first.name === 'next'
-				&& (statement.iterators.length === 2 || (statement.iterators.length === 3
-					&& statement.iterators[2].kind === LuaSyntaxKind.NilLiteralExpression)));
 		this.pushScope(bodyRange);
-		const valueTargets: Array<ReadonlyArray<string> | null> = new Array(statement.iterators.length).fill(null);
-		const iteratorValues = this.compileAssignmentValues(statement.iterators, 4, valueTargets);
-		const iteratorReg = this.allocLocal();
-		const stateReg = this.allocLocal();
-		const controlReg = this.allocLocal();
-		const iteratorDefaults = [iteratorReg, stateReg, controlReg];
-		for (let i = 0; i < iteratorDefaults.length; i += 1) {
-			const targetReg = iteratorDefaults[i];
-			const valueReg = iteratorValues[i];
-			if (valueReg !== undefined) {
-				this.emitABC(OpCode.MOV, targetReg, valueReg, 0);
-			} else {
-				this.emitLoadNil(targetReg, 1);
-			}
+		// Lua 5.5 forlist: the explist adjusts to the iterator, state, initial
+		// control and closing value, in that order from the base.
+		const base = this.localCount;
+		const iterators = statement.iterators;
+		const lastIndex = iterators.length - 1;
+		this.tempTop = base;
+		for (let i = 0; i < lastIndex; i += 1) {
+			const value = this.allocTemp();
+			this.compileExpressionInto(iterators[i], value, 1);
+			this.tempTop = value + 1;
 		}
-
-		const fourth = statement.iterators[3];
-		if (iteratorValues.length >= 4 && fourth?.kind !== LuaSyntaxKind.NilLiteralExpression
+		const last = this.allocTemp();
+		const lastCount = lastIndex < 4 && this.isMultiReturnExpression(iterators[lastIndex]) ? 4 - lastIndex : 1;
+		this.compileExpressionInto(iterators[lastIndex], last, lastCount);
+		if (lastIndex + lastCount < 4) this.emitLoadNil(base + lastIndex + lastCount, 4 - lastIndex - lastCount);
+		this.allocLocal();
+		this.allocLocal();
+		const closing = this.allocLocal();
+		const fourth = iterators[3];
+		if (lastIndex + lastCount >= 4 && fourth?.kind !== LuaSyntaxKind.NilLiteralExpression
 			&& !(fourth?.kind === LuaSyntaxKind.BooleanLiteralExpression && !fourth.value)) {
-			const slot = this.allocLocal();
-			this.emitABC(OpCode.MOV, slot, iteratorValues[3], 0);
-			this.emitABC(OpCode.TBC, slot, 0, 0);
 			const scope = this.scopeStack[this.scopeStack.length - 1];
-			scope.firstCapture = scope.closingSlot = slot;
+			scope.firstCapture = scope.closingSlot = closing;
+			this.closesForValue = true;
 		}
-
 		this.resetTemps();
 		this.pushScope(bodyRange);
-		const loopVars: number[] = [];
-		for (let i = 0; i < statement.variables.length; i += 1) {
-			const variable = statement.variables[i];
-			const decl = getResolvedDeclaration(this.semantics, variable);
-			loopVars.push(this.declareLocalFromDecl(decl, this.semantics.locations.range(variable.span)));
+		// The first variable is the control (read-only in Lua 5.5).
+		const variables = statement.variables;
+		const control = this.declareLocalFromDecl(getResolvedDeclaration(this.semantics, variables[0]),
+			this.semantics.locations.range(variables[0].span));
+		for (let i = 1; i < variables.length; i += 1) {
+			this.declareLocalFromDecl(getResolvedDeclaration(this.semantics, variables[i]), this.semantics.locations.range(variables[i].span));
 		}
-
-		const resultCount = loopVars.length;
-		const argCount = 2;
-		const callBlockSize = Math.max(resultCount, argCount + 1);
-		const callBase = this.allocTempBlock(callBlockSize);
-		const entryJump = tableIteration ? this.emitJumpPlaceholder(OpCode.ISNEXT, iteratorReg) : -1;
-		const genericStart = this.code.length;
-		this.emitABC(OpCode.MOV, callBase, iteratorReg, 0);
-		this.emitABC(OpCode.MOV, callBase + 1, stateReg, 0);
-		this.emitABC(OpCode.MOV, callBase + 2, controlReg, 0);
-		this.emitABC(OpCode.CALL, callBase, encodeFixedValueCount(argCount), encodeFixedValueCount(resultCount));
-
-		let loopStart = genericStart;
-		if (tableIteration) {
-			for (let i = 0; i < resultCount; i += 1) this.emitABC(OpCode.MOV, loopVars[i], callBase + i, 0);
-			this.emitABC(OpCode.MOV, controlReg, loopVars[0], 0);
-			const genericToTest = this.emitJumpPlaceholder();
-			loopStart = this.code.length;
-			this.patchJump(entryJump, loopStart);
-			this.emitABC(OpCode.ITERN, iteratorReg, loopVars[0], resultCount);
-			this.emitAsBx(OpCode.JMP, 0, genericStart - (this.code.length + 1));
-			this.patchJump(genericToTest, this.code.length);
-		}
-
-		const nilConst = this.program.constIndex(null);
-		const nilOperand = this.encodeConstOperand(nilConst);
-		this.emitABC(OpCode.EQ, 1, tableIteration ? loopVars[0] : callBase, nilOperand, RK_B | RK_C);
-		const jumpOut = this.emitJumpPlaceholder();
-
-		if (!tableIteration) {
-			for (let i = 0; i < resultCount; i += 1) this.emitABC(OpCode.MOV, loopVars[i], callBase + i, 0);
-			this.emitABC(OpCode.MOV, controlReg, loopVars[0], 0);
-		}
-
+		this.ensureMaxStack(control + Math.max(3, variables.length));
+		const prepare = this.emitJumpPlaceholder(OpCode.ISNEXT, control);
+		const body = this.code.length;
 		const ctx: LoopContext = { breakJumps: [], exitTop };
 		this.loopStack.push(ctx);
 		for (const cursor = statement.block.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
 			this.compileStatement(cursor.statement);
 			this.resetTemps();
 		}
-		const body = this.popScope(false);
+		this.popScope();
 		this.loopStack.pop();
-		this.emitAsBx(OpCode.JMP, body.firstCapture === Infinity ? 0 : body.firstCapture + 1, loopStart - (this.code.length + 1));
-		this.patchJump(jumpOut, this.code.length);
+		this.patchJump(prepare, this.code.length);
+		this.emitABC(OpCode.ITERN, control, encodeFixedValueCount(2), encodeFixedValueCount(variables.length));
+		this.emitAsBx(OpCode.ITERL, control, body - (this.code.length + 1));
 		this.popScope();
 		for (let i = 0; i < ctx.breakJumps.length; i += 1) {
 			this.patchScopedJump(ctx.breakJumps[i], this.code.length, ctx.exitTop);

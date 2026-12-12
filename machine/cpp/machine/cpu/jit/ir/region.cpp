@@ -68,7 +68,6 @@ struct NativeWindowExtent {
 	}
 	u32 operator()(const NativeReturnSite&) const { return 0; } // Only the receiving placement selects a source.
 	u32 operator()(const NativeClosure&) const { return 0; } // CLOSURE admits its optional Bx register in the owner.
-	u32 operator()(const NativeTableIterator& op) const { return op.ownsSkip() || cpuOwned ? slots.fixedExtent() : 0; }
 	u32 operator()(const NativeVararg&) const { return 0; } // Placement admits its own range.
 	u32 operator()(const NativeComparison& op) const {
 		if (const auto* slice = std::get_if<NativeStringSliceEquality>(&op.strategy)) return slice->required;
@@ -176,6 +175,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 						field->recordedArray = observed;
 						if (field->mode != NativeTableMode::Write) field->resultTag = specializations.arrays[observed - 1].element;
 					}
+				} else if (auto* iterator = std::get_if<NativeTableIterator>(&operation)) {
+					iterator->iteratorCall = true;
 				} else if (auto* loop = std::get_if<NativeForLoop>(&operation)) {
 					loop->recorded = specializations.numericFors[observed - 1];
 					loop->tag = loop->recorded.tag;
@@ -203,7 +204,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			auto& row = m_instructions.emplace_back(std::move(operation));
 			row.newRef = newRef;
 			row.pc = inst.pc;
-			row.width = 1;
+			row.width = inst.width;
 			row.baseCycles = inst.decoded->baseCycles;
 			if (recordIndex < m_recordSources.size() && m_recordSources[recordIndex] == i && &inst == &source.instructions.back()) {
 				const auto& record = m_records[recordIndex++];
@@ -291,11 +292,10 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);
 		const auto* loop = std::get_if<NativeForLoop>(&final.operation);
 		const auto* control = std::get_if<NativeForControl>(&final.operation);
-		const auto* isNext = std::get_if<NativeIsNext>(&final.operation);
-		const u32 target = branch ? branch->target : loop ? loop->target : control ? control->target : isNext ? isNext->target : block.terminal.nextPc;
+		const u32 target = branch ? branch->target : loop ? loop->target : control ? control->target : block.terminal.nextPc;
 		size_t alternate = m_blocks.size();
 		if (block.nativeSuccessor) {
-			if (branch || loop || control || isNext) alternate = successor(block.frame, target);
+			if (branch || loop || control) alternate = successor(block.frame, target);
 			else if (block.skippedWidth) alternate = successor(block.frame, final.pc + (u32{final.width} + block.skippedWidth) * INSTRUCTION_BYTES);
 		}
 		block.successors = {

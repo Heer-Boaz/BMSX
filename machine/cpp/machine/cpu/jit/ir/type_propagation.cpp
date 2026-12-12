@@ -338,11 +338,11 @@ struct NativeTypePropagation::Transfer {
 		}
 	}
 
-	std::optional<bool> truth() const {
+	std::optional<bool> truth(ValueTag lastFalse = ValueTag::False) const {
 		const auto type = input(0);
 		if (!type) return std::nullopt;
 		facts.require(type);
-		return type->tag > ValueTag::False;
+		return type->tag > lastFalse;
 	}
 
 	void operator()(NativeNot& op) const {
@@ -358,7 +358,7 @@ struct NativeTypePropagation::Transfer {
 		}
 		result(op.tag);
 	}
-	void operator()(NativeTruthBranch& op) const { op.sourceTruthy = truth(); }
+	void operator()(NativeTruthBranch& op) const { op.sourceTruthy = truth(op.lastFalse); }
 
 	NativeGcBarrier barrier(size_t operand) const {
 		const auto type = input(operand);

@@ -86,7 +86,7 @@ export function buildProgramSlotMaps(
 	const useCapture = (_: null, slot: number): void => { capturedSlots = Math.max(capturedSlots, slot + 1); };
 	for (let index = 0; index < instructions.length; index += 1) {
 		const instruction = instructions[index];
-		hasControl ||= isJump(instruction) || isSkipInstruction(instruction) || instruction.op === OpCode.CALL;
+		hasControl ||= isJump(instruction) || isSkipInstruction(instruction) || instruction.op === OpCode.CALL || instruction.op === OpCode.ITERN;
 		if (instruction.op === OpCode.CLOSURE) {
 			if (instruction.closureAddressRegister) capturedSlots = maxStack;
 			else visitInstructionOpenUpvalueRegisters(instruction, maxStack - 1, resolveClosureUpvalues, null, useCapture);
@@ -128,7 +128,7 @@ export function buildProgramSlotMaps(
 		},
 		!hasControl ? undefined : (index, live) => {
 			const op = instructions[index];
-			const call = op.op === OpCode.CALL && op.b !== 0 && op.c !== 0;
+			const call = (op.op === OpCode.CALL && op.b !== 0 && op.c !== 0) || op.op === OpCode.ITERN;
 			if (!call && (capturedSlots >= physicalSlots || (!isJump(op) && !isSkipInstruction(op)))) return;
 			// rec_comp_fixup / BC_JMP: this is a limit on the snapshot, not
 			// a change to the frame's physical top. Use the union of BOTH arms.

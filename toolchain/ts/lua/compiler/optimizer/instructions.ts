@@ -156,14 +156,18 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.TBC:
 				updateMax(instruction.a);
 				break;
-			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 				updateMax(instruction.a + 2);
 				break;
+			case OpCode.ISNEXT:
+			case OpCode.ITERL:
+				updateMax(instruction.a);
+				break;
+			// CALL A,3,C on the iterator, state and control: A..A+2 and the results.
 			case OpCode.ITERN:
 				updateMax(instruction.a + 2);
-				updateMax(lastRegisterInRange(instruction.b, instruction.c));
+				updateMax(instruction.a + decodeValueCount(instruction.c, 0) - 1);
 				break;
 			case OpCode.VARARG:
 				updateMax(instruction.a);

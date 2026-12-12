@@ -76,7 +76,8 @@ for (const [op, exit] of [
 	[OpCode.SETI, CompiledBlockExit.WriteInteger], [OpCode.LEN, CompiledBlockExit.Length],
 	[OpCode.LOAD_MEM_D, CompiledBlockExit.ReadMemory], [OpCode.STORE_MEM_D, CompiledBlockExit.WriteMemory],
 	[OpCode.STORE_MEM_WORDS, CompiledBlockExit.WriteWords],
-	[OpCode.TBC, CompiledBlockExit.RegisterClosingSlot], [OpCode.FORPREP, CompiledBlockExit.PrepareFor],
+	[OpCode.TBC, CompiledBlockExit.RegisterClosingSlot], [OpCode.ISNEXT, CompiledBlockExit.RegisterClosingSlot],
+	[OpCode.FORPREP, CompiledBlockExit.PrepareFor],
 	[OpCode.VARARG, CompiledBlockExit.Vararg], [OpCode.SETUP, CompiledBlockExit.WriteUpvalue],
 	[OpCode.LOADKR, CompiledBlockExit.InvalidConstant], [OpCode.NEWT, CompiledBlockExit.AllocateTable],
 	[OpCode.TDUP, CompiledBlockExit.CopyTemplate], [OpCode.ERRNNIL, CompiledBlockExit.GlobalDefined],
@@ -151,12 +152,7 @@ emitters[OpCode.NOT] = (p, w, r) => {
 emitters[OpCode.KSMI] = (p, w, r) => r.writeInteger(p.a[w], `${p.sbx[w]}`);
 emitters[OpCode.JMP] = () => '';
 emitters[OpCode.ITERN] = emitters[OpCode.JMP];
-emitters[OpCode.ISNEXT] = (p, w, r) => {
-	const a = p.a[w], cursor = a + 2;
-	const check = `${r.tagOperand(a)}===${ValueTag.BuiltinFunction}&&${r.wordOperand(a)}===${BuiltinFunctionId.Next}&&(st===${ValueTag.Table}||st===${ValueTag.RomTable})&&kt===${ValueTag.Nil}`;
-	const tag = r.tagOperand(cursor), word = r.wordOperand(cursor);
-	return `const kt=${tag},st=${r.tagOperand(a + 1)},forTaken=${check};${r.writeEncoded(cursor, `forTaken?${ValueTag.KeyIndex}:kt`, `forTaken?0:${word}`)}`;
-};
+emitters[OpCode.ITERL] = (p, w, r) => `const forTaken=${r.tagOperand(p.a[w])}!==${ValueTag.Nil};`;
 // Read normalized slots. JS can compare the unwrapped sum of two int32s.
 emitters[OpCode.FORLOOP] = (p, w, r) => {
 	const a = p.a[w], tag = r.tagOperand(a), idx = r.wordOperand(a), stop = r.wordOperand(a + 1), stride = r.wordOperand(a + 2);
@@ -184,7 +180,7 @@ emitters[OpCode.RFE] = emitters[OpCode.JMP];
 const blockBoundaryOps = new Uint8Array(256);
 for (const op of [DispatchOp.InvalidImageOperand, DispatchOp.ReservedInstruction, OpCode.FORPREP, OpCode.JMP, OpCode.JMPIF, OpCode.JMPIFNOT, OpCode.ISNEXT, OpCode.FORLOOP, OpCode.HALT,
 	OpCode.CALL, OpCode.RET, OpCode.NEWT, OpCode.TDUP, OpCode.SETLIST, OpCode.CLOSURE, OpCode.CONCAT, OpCode.CONCATN,
-	OpCode.RFE, OpCode.EQ, OpCode.LT, OpCode.LE, OpCode.ITERN]) {
+	OpCode.RFE, OpCode.EQ, OpCode.LT, OpCode.LE, OpCode.ITERN, OpCode.ITERL]) {
 	blockBoundaryOps[op] = 1;
 }
 
@@ -197,7 +193,7 @@ const continuationOps = new Uint8Array(256);
 // Inline RAM/ROM access continues in the current group. Its existing aperture,
 // alignment and write-watch guards publish through the bus exit when needed.
 for (const op of [OpCode.SETUP, OpCode.NEWT, OpCode.TDUP, OpCode.SETLIST, OpCode.CONCAT, OpCode.CONCATN,
-	OpCode.CLOSURE, OpCode.CALL]) continuationOps[op] = 1;
+	OpCode.CLOSURE, OpCode.CALL, OpCode.ITERN]) continuationOps[op] = 1;
 
 /** Returning semantic operations have a statically known continuation PC. */
 export function compiledBlockHasContinuation(op: number, field: number): boolean {
@@ -261,7 +257,7 @@ export function emitJavaScriptBlock(
 		currentPc = pc;
 		lastPc = pc;
 		pc = (pc + INSTRUCTION_BYTES) >>> 0;
-		nextPc = op === OpCode.JMP ? decoded.bx[word] : pc;
+		nextPc = op === OpCode.JMP || op === OpCode.ISNEXT ? decoded.bx[word] : pc;
 		const exitIndex = exits.length;
 		const load = op === OpCode.LOAD_MEM_D;
 		const store = op === OpCode.STORE_MEM_D;
@@ -280,8 +276,9 @@ export function emitJavaScriptBlock(
 			? undefined : op === OpCode.JMP && decoded.a[word] ? CompiledBlockExit.CloseJump : sideExitKinds[op];
 		if (sideExit === CompiledBlockExit.DeferredComparison) comparisonExit = exitIndex;
 		if (sideExit !== undefined) {
+			// ISNEXT's closing value lies below its control variable.
 			exits.push({ exit: sideExit, resumesFrame: compiledBlockExitResumesFrame(sideExit),
-				exitA: decoded.a[word], exitB: decoded.b[word], exitC: decoded.c[word], exitBx: decoded.bx[word], exitWord: word, decoded,
+				exitA: decoded.a[word] - (op === OpCode.ISNEXT ? 1 : 0), exitB: decoded.b[word], exitC: decoded.c[word], exitBx: decoded.bx[word], exitWord: word, decoded,
 				skippedInstructionWidth: 0,
 				cycles, nextPc, currentPc, lastPc,
 				linkedBlock: null, previousIncoming: null, nextIncoming: null });
@@ -309,6 +306,13 @@ export function emitJavaScriptBlock(
 			source.push(`if(${registers.tagOperand(decoded.a[word])}!==${ValueTag.Nil}) ${registers.exit(exitIndex)}`);
 		} else if (op === OpCode.TBC) {
 			source.push(`if(${registers.tagOperand(decoded.a[word])}>${ValueTag.False}) ${registers.exit(exitIndex)}`);
+		} else if (op === OpCode.ISNEXT) {
+			// Lua 5.5 OP_TFORPREP. Without a closing value, its slot can hold a traversal position.
+			const a = decoded.a[word], closing = a - 1;
+			source.push(`const zt=${registers.tagOperand(a)},zw=${registers.wordOperand(a)},ct=${registers.tagOperand(closing)},cw=${registers.wordOperand(closing)},st=${registers.tagOperand(a - 2)},
+				seed=zt===${ValueTag.Nil}&&ct===${ValueTag.Nil}&&${registers.tagOperand(a - 3)}===${ValueTag.BuiltinFunction}&&${registers.wordOperand(a - 3)}===${BuiltinFunctionId.Next}&&(st===${ValueTag.Table}||st===${ValueTag.RomTable});
+				${registers.writeEncoded(a, 'ct', 'cw')}${registers.writeEncoded(closing, `seed?${ValueTag.KeyIndex}:zt`, 'seed?0:zw')}
+				if(zt>${ValueTag.False}) ${registers.exit(exitIndex)}`);
 		} else if (op === OpCode.JMP && decoded.a[word]) {
 			source.push(`if(F.thread.hasScopeExitWork(F.stackBase+${decoded.a[word] - 1})) ${registers.exit(exitIndex)}`);
 		} else if (op === OpCode.FORPREP) {
@@ -375,7 +379,7 @@ export function emitJavaScriptBlock(
 		case OpCode.HALT: terminalExit = CompiledBlockExit.Halt; break;
 		case OpCode.CALL: terminalExit = CompiledBlockExit.Call; break;
 		case OpCode.RET: terminalExit = CompiledBlockExit.Return; break;
-		case OpCode.ITERN: terminalExit = CompiledBlockExit.IterateTable; sourceWords += skippedInstructionWidth; break;
+		case OpCode.ITERN: terminalExit = CompiledBlockExit.IterateTable; break;
 		case OpCode.SETLIST: terminalExit = CompiledBlockExit.SetList; break;
 		case OpCode.CONCAT: terminalExit = CompiledBlockExit.Concat; break;
 		case OpCode.CONCATN: terminalExit = CompiledBlockExit.ConcatRange; break;
@@ -413,7 +417,7 @@ export function emitJavaScriptBlock(
 				nextPc: decoded.bx[endWord], exitWord: endWord,
 				exitA: decoded.a[endWord], exitB: decoded.b[endWord], exitC: decoded.c[endWord], exitBx: decoded.bx[endWord] };
 		}
-	} else if (finalOp === OpCode.ISNEXT || finalOp === OpCode.FORPREP || finalOp === OpCode.FORLOOP || finalOp === OpCode.JMPIF || finalOp === OpCode.JMPIFNOT) {
+	} else if (finalOp === OpCode.FORPREP || finalOp === OpCode.FORLOOP || finalOp === OpCode.ITERL || finalOp === OpCode.JMPIF || finalOp === OpCode.JMPIFNOT) {
 		takenIndex = exits.length;
 		exits.push({ ...terminal, nextPc: decoded.bx[finalWord] });
 	}
@@ -433,7 +437,7 @@ export function finishJavaScriptBlock(decoded: DecodedCode, block: EmittedJavaSc
 				: `if(B>${block.terminal.cycles - BASE_CYCLES[OpCode.JMP]}){${terminal}}else{${transfer(block.deferredJumpIndex)}}`;
 		});
 	}
-	if (finalOp === OpCode.ISNEXT || finalOp === OpCode.FORPREP || finalOp === OpCode.FORLOOP) return `if(forTaken){${transfer(block.takenIndex)}}else{${transfer(block.terminalIndex)}}`;
+	if (finalOp === OpCode.FORPREP || finalOp === OpCode.FORLOOP || finalOp === OpCode.ITERL) return `if(forTaken){${transfer(block.takenIndex)}}else{${transfer(block.terminalIndex)}}`;
 	if (finalOp === OpCode.JMPIF || finalOp === OpCode.JMPIFNOT) {
 		const truth = `${finalOp === OpCode.JMPIFNOT ? '!' : ''}${block.registers.truthy(decoded.a[block.finalWord])}`;
 		return `if(${truth}){${transfer(block.takenIndex)}}else{${transfer(block.terminalIndex)}}`;

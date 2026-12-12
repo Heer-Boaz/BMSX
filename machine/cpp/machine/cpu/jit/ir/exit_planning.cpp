@@ -119,10 +119,6 @@ struct NativeTerminalExit {
 	NativeExitPlan operator()(const NativeHalt&) const { return {NativeHalt::terminalExit}; }
 	NativeExitPlan operator()(const NativeExceptionReturn&) const { return {NativeExceptionReturn::terminalExit}; }
 	NativeExitPlan operator()(const NativeCallSite& call) const { return {call.terminalExit, {.call = call}}; }
-	NativeExitPlan operator()(const NativeTableIterator& iterator) const {
-		return iterator.ownsSkip() ? NativeExitPlan{NativeBlockExit::Continue, {}} :
-			NativeExitPlan{iterator.terminalExit, {.iterator = iterator}};
-	}
 	NativeExitPlan operator()(const NativeReturnSite& ret) const { return {ret.terminalExit, {.returned = ret}}; }
 	NativeExitPlan operator()(const NativeConcat& concat) const { return {concat.terminalExit, {.concat = concat}}; }
 	NativeExitPlan operator()(const NativeSetList& list) const { return {list.terminalExit, {.setList = list}}; }
@@ -213,14 +209,12 @@ void NativeIrRegion::buildBlock(std::span<NativeInstruction> operations, bool cp
 		block.hasFusedJump = tail->jump != NativePairedJump::ResumeAtJump && nativeComparisonPairsJump(*skipped);
 		block.issuedJump = tail->jump == NativePairedJump::Issued;
 		if (block.hasFusedJump) block.fusedJumpCycles = skipped->baseCycles;
-	} else if (auto* iterator = std::get_if<NativeTableIterator>(&operations.back().operation); iterator && skipped) {
-		block.skippedWidth = iterator->skipWidth = 1;
-		++block.sourceWords;
 	}
 	const auto [kind, operands] = std::visit(NativeTerminalExit{}, final);
 	const auto* jump = std::get_if<NativeJump>(&final);
+	const auto* isNext = std::get_if<NativeIsNext>(&final);
 	block.terminal = {.exit = kind, .operands = operands,
-		.nextPc = jump ? jump->target : block.hasFusedJump ? skipped->operand : last.pc + u32{last.width} * INSTRUCTION_BYTES};
+		.nextPc = jump ? jump->target : isNext ? isNext->target : block.hasFusedJump ? skipped->operand : last.pc + u32{last.width} * INSTRUCTION_BYTES};
 	block.nativeSuccessor = reachesEnd && kind == NativeBlockExit::Continue;
 	if (tail && block.nativeSuccessor) block.deadAfter = tail->deadAfter;
 }
@@ -245,9 +239,12 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, std::span<const Na
 			before.completed = NativeResumePoint::CompletedInstruction{state.currentPc, state.lastPc};
 		}
 		state.cycles += instruction.baseCycles;
-		state.currentPc = pc;
-		state.nextPc = pc + u32{instruction.width} * INSTRUCTION_BYTES;
-		state.lastPc = state.nextPc - INSTRUCTION_BYTES;
+		// A recorded iterator call's check and copies issue nothing before its CALL row.
+		if (instruction.width) {
+			state.currentPc = pc;
+			state.nextPc = pc + u32{instruction.width} * INSTRUCTION_BYTES;
+			state.lastPc = state.nextPc - INSTRUCTION_BYTES;
+		}
 		const auto* memory = std::get_if<NativeMemoryAccess>(&instruction.operation);
 		const auto* table = std::get_if<NativeTableAccess>(&instruction.operation);
 		const auto [slow, operands] = std::visit(NativeCheckedExit{block, row, constants}, instruction.operation);
@@ -298,7 +295,9 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, std::span<const Na
 				appendExit(scalarReplay(before), instruction.replay);
 		} else if (const auto* enter = std::get_if<NativeInlineEnter>(&instruction.operation); enter && enter->guardSlot >= NativeInlineEnter::AtCall) {
 			appendExit(scalarReplay(enter->guardSlot < 0 ? before : NativeResumePoint{block.firstPc, 0, block.entryTop}), instruction.replay);
-		} else if (std::holds_alternative<NativeReplay>(instruction.operation)) {
+		} else if (std::holds_alternative<NativeReplay>(instruction.operation)
+			|| std::holds_alternative<NativeTableIterator>(instruction.operation) || std::holds_alternative<NativeIsNext>(instruction.operation)) {
+			// ITERN without its traversal (or with one where a call was recorded) and ISNEXT with a closing value.
 			appendExit(scalarReplay(before), instruction.replay);
 		}
 		// A completed memory transfer pays for its words. Register writes have no slot tariff.
@@ -341,19 +340,12 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, std::span<const Na
 			state.currentPc = state.nextPc;
 			state.lastPc = taken.nextPc - INSTRUCTION_BYTES;
 		}
-	} else if (const auto* entry = std::get_if<NativeIsNext>(&final)) {
-		appendExit(state, block.taken).nextPc = entry->target;
 	} else if (const auto* control = std::get_if<NativeForControl>(&final)) {
 		appendExit(state, block.taken).nextPc = control->target;
 	} else if (const auto* loop = std::get_if<NativeForLoop>(&final)) {
 		appendExit(state, block.taken).nextPc = loop->target;
 	} else if (const auto* branch = std::get_if<NativeTruthBranch>(&final)) {
 		appendExit(state, block.taken).nextPc = branch->target;
-	} else if (const auto* iterator = std::get_if<NativeTableIterator>(&final); iterator && iterator->ownsSkip()) {
-		// A guard miss executes the untouched generic iterator path at the
-		// following PC. A matching cursor places all results, even at end.
-		auto& taken = appendExit(state, block.taken);
-		taken.nextPc += u32{iterator->skipWidth} * INSTRUCTION_BYTES;
 	}
 	for (auto& site : std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount)) site.frame = block.frame;
 	block.terminal.frame = block.frame;

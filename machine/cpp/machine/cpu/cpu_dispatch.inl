@@ -31,6 +31,19 @@
 #define ARITH_RIGHT(bc, w) ((bc) < BC_ARITH_FIRST_KV ? KVALUE(instructionC(w)) : REG(instructionC(w)))
 // A non-Number operand takes the CPU's arithmetic operation: string
 // coercion, the event metamethod or the fault (lvm.c luaT_trybinTM).
+// CALL A,B,C. ITERN calls an iterator that is not a traversal through the
+// same path: its word has CALL's operand layout.
+#define DISPATCH_CALL() do { \
+	if constexpr (!Instrumented) { \
+		if (enterLuaCall(thread, regs.slots(), instructionA(word), word, static_cast<u32>(ip - code->words.get()))) [[likely]] { \
+			enteredIndex = 0u; \
+			goto dispatch_enter_window; \
+		} \
+	} \
+	PUBLISH_SCALAR_FRONTIER(); \
+	if (executeCall(FRAME, OP_A, decodeValueCount(OP_B, -1), decodeValueCount(OP_C, -1))) DISPATCH_REBIND_FRAME(); \
+	DISPATCH_CONTINUE(); \
+} while (0)
 #define DISPATCH_ARITHMETIC_SLOW(operation, destination, left, right) do { \
 	PUBLISH_SCALAR_FRONTIER(); \
 	if (executeArithmetic(FRAME, operation, destination, left, right)) DISPATCH_CONTINUE(); \
@@ -232,21 +245,38 @@ DISPATCH_LABEL(ERRNNIL) {
 	DISPATCH_NEXT();
 }
 
+// Lua 5.5 OP_TFORPREP: the closing value goes below the control variable A.
 DISPATCH_LABEL(ISNEXT) {
 	const int a = OP_A;
-	if (REG(a) == valueBuiltinFunction(BuiltinFunctionId::Next)
-		&& (REGS.tag(a + 1) == ValueTag::Table || REGS.tag(a + 1) == ValueTag::RomTable) && REGS.tag(a + 2) == ValueTag::Nil) {
-		STORE_REGISTER(a + 2, valueFromTag(ValueTag::KeyIndex, 0));
-		DISPATCH_JUMP();
+	const Value closing = REG(a);
+	STORE_REGISTER(a, REG(a - 1));
+	STORE_REGISTER(a - 1, closing);
+	DISPATCH_JUMP();
+	if (valueTag(closing) > ValueTag::False) {
+		PUBLISH_SCALAR_FRONTIER();
+		registerClosingSlot(FRAME, a - 1, closing);
+		DISPATCH_CONTINUE();
+	}
+	// Without a closing value, its slot can hold a traversal position.
+	if (isNil(closing) && REGS.tag(a) == ValueTag::Nil && REG(a - 3) == valueBuiltinFunction(BuiltinFunctionId::Next)
+		&& (REGS.tag(a - 2) == ValueTag::Table || REGS.tag(a - 2) == ValueTag::RomTable)) {
+		STORE_REGISTER(a - 1, valueFromTag(ValueTag::KeyIndex, 0));
 	}
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(ITERN) {
-	const int b = OP_B, c = OP_C;
-	if (stepTableIterator(REGS, OP_A, b, c)) {
-		DISPATCH_SKIP_NEXT();
-	}
+	const int a = OP_A;
+	if (stepTableIterator(REGS, a, OP_C - 1)) DISPATCH_NEXT();
+	// Any other iterator is CALL A,3,C on the iterator, state and control (Lua 5.5 OP_TFORCALL).
+	STORE_REGISTER(a + 2, REG(a));
+	STORE_REGISTER(a + 1, REG(a - 2));
+	STORE_REGISTER(a, REG(a - 3));
+	DISPATCH_CALL();
+}
+
+DISPATCH_LABEL(ITERL) {
+	if (REGS.tag(OP_A) != ValueTag::Nil) { DISPATCH_JUMP(); }
 	DISPATCH_NEXT();
 }
 
@@ -681,17 +711,7 @@ DISPATCH_LABEL(CALL) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	++m_diagnosticExecutionProfile.interpreterOpcodes.call;
 #endif
-	if constexpr (!Instrumented) {
-		if (enterLuaCall(thread, regs.slots(), instructionA(word), word, static_cast<u32>(ip - code->words.get()))) [[likely]] {
-			enteredIndex = 0u;
-			goto dispatch_enter_window;
-		}
-	}
-	PUBLISH_SCALAR_FRONTIER();
-	if (executeCall(FRAME, OP_A, decodeValueCount(OP_B, -1), decodeValueCount(OP_C, -1))) {
-		DISPATCH_REBIND_FRAME();
-	}
-	DISPATCH_CONTINUE();
+	DISPATCH_CALL();
 }
 
 DISPATCH_LABEL(RET) {
@@ -740,6 +760,7 @@ DISPATCH_LABEL(RFE) {
 	DISPATCH_CONTINUE();
 }
 
+#undef DISPATCH_CALL
 #undef ARITH_RIGHT
 #undef ARITH_LEFT
 #undef KVALUE

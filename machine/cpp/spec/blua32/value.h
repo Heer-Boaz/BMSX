@@ -17,7 +17,7 @@ using Value = uint64_t;
 enum class ValueTag : uint8_t {
 	Nil = 0, False = 1, True = 2, Integer = 3, Float = 4, String = 5, Table = 6, Closure = 7, BuiltinFunction = 8, Thread = 9,
 	Buffer = 10, // Library-owned bytes live across a real Lua call.
-	KeyIndex = 11, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
+	KeyIndex = 11, // Opaque non-GC traversal position in a generic for's closing slot (LuaJIT LJ_KEYINDEX).
 	// A function without captures, published in ROM: its payload is its function record. It is
 	// a value, not an object (Lua's light C function, LUA_VLCF): no allocation and no GC, and
 	// its identity is its record however often its expression is evaluated.

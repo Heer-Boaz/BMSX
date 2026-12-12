@@ -295,7 +295,7 @@ void NativeLowering::lowerOperation(const NativeTruthBranch& branch, const Nativ
 	auto& terminal = m_blocks[m_current]->terminal;
 	emitTag(branch.condition, SLJIT_R1);
 	auto* falsey = sljit_emit_cmp(m_compiler, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_R1, 0,
-		SLJIT_IMM, static_cast<u8>(ValueTag::False));
+		SLJIT_IMM, static_cast<u8>(branch.lastFalse));
 	const auto state = m_cache.state();
 	emitExit(branch.takeOnTruthy ? *sideExit(block.taken) : terminal, branch.takeOnTruthy, EdgePosition::BeforeAlternate);
 	sljit_set_label(falsey, sljit_emit_label(m_compiler));

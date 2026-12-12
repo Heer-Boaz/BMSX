@@ -81,14 +81,21 @@ export function allocateFrameSlots(
 			case OpCode.TBC:
 				pinned[a] = 1;
 				break;
-			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 				fixed.fill(1, a, a + 3);
 				break;
+			// A generic for's iterator, state and closing value lie below its control A.
+			case OpCode.ISNEXT:
+				fixed.fill(1, a - 3, a + 1);
+				break;
+			case OpCode.ITERL:
+				fixed[a] = 1;
+				break;
+			// CALL A,3,C on the iterator, state and control.
 			case OpCode.ITERN:
-				fixed.fill(1, a + 1, a + 3);
-				fixed.fill(1, b, b + c);
+				bands[a] = 1;
+				fixed.fill(1, a - 3, a + Math.max(3, decodeValueCount(c, 0)));
 				break;
 			case OpCode.CONCATN:
 				fixed[a] = 1;
@@ -144,10 +151,15 @@ export function allocateFrameSlots(
 				for (let register = numParams; register < base; register += 1)
 					if (live[register] !== 0 || pinned[register] !== 0) kept.add(register);
 			}
+		} else if (instruction.op === OpCode.ITERN) {
+			// The position, the call window and the results are busy for the whole operation.
+			ends.at -= 1;
+			const end = instruction.a + Math.max(3, decodeValueCount(instruction.c, 0));
+			for (let register = instruction.a - 1; register < end; register += 1) markInterval(ends, register);
 		} else {
 			// These instructions own an implicit register range. Treat the
 			// destination as busy for the whole operation.
-			if (instruction.op === OpCode.SELF || instruction.op === OpCode.CONCATN || instruction.op === OpCode.ITERN) ends.at -= 1;
+			if (instruction.op === OpCode.SELF || instruction.op === OpCode.CONCATN) ends.at -= 1;
 			visitInstructionDefs(instruction, maxStack - 1, ends, markInterval);
 		}
 		ends.at = index * 2;

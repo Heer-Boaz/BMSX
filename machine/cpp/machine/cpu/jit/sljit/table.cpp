@@ -17,59 +17,66 @@ namespace {
 constexpr auto keyWord = NativeTableScratch::keyWord;
 } // namespace
 
-void NativeLowering::lowerOperation(const NativeIsNext& entry, const NativeInstruction&) {
+// Lua 5.5 OP_TFORPREP. The CPU registers a closing value: replay ISNEXT.
+void NativeLowering::lowerOperation(const NativeIsNext& entry, const NativeInstruction& row) {
 	auto* c = m_compiler;
-	const auto state = m_cache.state();
-	const auto base = entry.base;
-	auto* function = m_cache.guard(base, ValueTag::BuiltinFunction, SLJIT_R2);
-	emitPayload(base, SLJIT_R2);
-	auto* id = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u32(BuiltinFunctionId::Next));
-	auto* table = m_cache.guard(base + 1, ValueTag::Table, SLJIT_R2);
-	auto* key = m_cache.guard(base + 2, ValueTag::Nil, SLJIT_R2);
-	emitConstant(base + 2, valueFromTag(ValueTag::KeyIndex, 0));
-	emitExit(*sideExit(m_ir[m_current].taken), 1, EdgePosition::BeforeAlternate);
-
-	auto* generic = sljit_emit_label(c);
-	for (auto* miss : {function, id, table, key}) if (miss) sljit_set_label(miss, generic);
-	m_cache.setState(state);
+	const int control = entry.base, closing = entry.base - 1;
+	emitRawLoad(control, SLJIT_R2, SLJIT_R3);
+	fault(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R3, 0, SLJIT_IMM, static_cast<u8>(ValueTag::False)),
+		*sideExit(row.replay), m_cache.state());
+	emitRawLoad(closing, SLJIT_R0, SLJIT_R1);
+	m_cache.discardRange(closing, control + 1);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotWord(control), SLJIT_R0, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotTag(control), SLJIT_R1, 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotWord(closing), SLJIT_R2, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotTag(closing), SLJIT_R3, 0);
+	// Without a closing value, its slot can hold a traversal position.
+	std::array<sljit_jump*, 6> keep{};
+	keep[0] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R3, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Nil));
+	keep[1] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Nil));
+	keep[2] = m_cache.guard(control - 3, ValueTag::BuiltinFunction, SLJIT_R2);
+	emitPayload(control - 3, SLJIT_R2);
+	keep[3] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, static_cast<u32>(BuiltinFunctionId::Next));
+	emitTag(control - 2, SLJIT_R2);
+	auto* table = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Table));
+	keep[4] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, static_cast<u8>(ValueTag::RomTable));
+	sljit_set_label(table, sljit_emit_label(c));
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotWord(closing), SLJIT_IMM, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotTag(closing), SLJIT_IMM, static_cast<u8>(ValueTag::KeyIndex));
+	auto* done = sljit_emit_label(c);
+	for (auto* jump : keep) if (jump) sljit_set_label(jump, done);
 	emitExit(m_blocks[m_current]->terminal);
 }
 
+// ITERN over a table's traversal position. Any other iterator replays ITERN;
+// a recorded iterator call only checks that no position is present.
 void NativeLowering::lowerOperation(const NativeTableIterator& iterator, const NativeInstruction& row) {
-	if (!iterator.ownsSkip()) return; // The semantic owner must fetch its skip.
 	auto* c = m_compiler;
-	const auto state = m_cache.state();
-	const auto table = iterator.base + 1, control = iterator.base + 2;
-
-	// On mismatch the ordinary iterator call at the following PC sees the
-	// original result range and hidden control word.
-	auto* generic = m_cache.guard(control, ValueTag::KeyIndex, SLJIT_R2);
-	auto* nonTable = m_cache.guard(table, ValueTag::Table, SLJIT_R2);
-	emitPayload(control, SLJIT_R1);
+	const int table = iterator.base - 2, position = iterator.base - 1;
+	auto& replay = *sideExit(row.replay);
+	if (iterator.iteratorCall) {
+		emitTag(position, SLJIT_R2);
+		fault(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, static_cast<u8>(ValueTag::KeyIndex)), replay, m_cache.state());
+		return;
+	}
+	fault(m_cache.guard(position, ValueTag::KeyIndex, SLJIT_R2), replay, m_cache.state());
+	fault(m_cache.guard(table, ValueTag::Table, SLJIT_R2), replay, m_cache.state());
+	emitPayload(position, SLJIT_R1);
 	emitPayload(table, SLJIT_R0);
 	sljit_emit_ijump(c, SLJIT_FAST_CALL, SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().tableIteratorScan));
 	// The admitted VM stack is already recorded for rewind by the grant.
-	emitRawStore(iterator.first, SLJIT_R2, SLJIT_R0);
-	if (iterator.count > 1) emitRawStore(iterator.first + 1, SLJIT_R3, SLJIT_R1);
+	emitRawStore(iterator.base, SLJIT_R2, SLJIT_R0);
+	if (iterator.count > 1) emitRawStore(iterator.base + 1, SLJIT_R3, SLJIT_R1);
 	if (iterator.count > 2)
-		lowerOperation(NativeClearSlots{static_cast<u16>(iterator.first + 2), static_cast<u16>(iterator.count - 2)}, row);
-	// ISNEXT already set the tag. Only an overlapping result or an
-	// unpublished register-cache tag needs a store to the cursor's home.
-	const auto [tag, offset] = m_cache.tagOperand(control);
-	const bool writeTag = (iterator.first <= control && control < iterator.first + iterator.count)
-		|| tag != SLJIT_MEM1(NativeBlockAbi::slots) || offset != NativeBlockAbi::slotTag(control);
-	m_cache.discardRange(control, control + 1);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotWord(control),
+		lowerOperation(NativeClearSlots{static_cast<u16>(iterator.base + 2), static_cast<u16>(iterator.count - 2)}, row);
+	// The position keeps its tag. Only an unpublished register-cache tag needs a store.
+	const auto [tag, offset] = m_cache.tagOperand(position);
+	const bool writeTag = tag != SLJIT_MEM1(NativeBlockAbi::slots) || offset != NativeBlockAbi::slotTag(position);
+	m_cache.discardRange(position, position + 1);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotWord(position),
 		SLJIT_MEM1(SLJIT_SP), NativeTableIteratorScratch::cursor);
 	if (writeTag)
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotTag(control), SLJIT_IMM, static_cast<u8>(ValueTag::KeyIndex));
-	emitExit(*sideExit(m_ir[m_current].taken), 1, EdgePosition::BeforeAlternate);
-
-	auto* fallthrough = sljit_emit_label(c);
-	if (generic) sljit_set_label(generic, fallthrough);
-	if (nonTable) sljit_set_label(nonTable, fallthrough);
-	m_cache.setState(state);
-	emitExit(m_blocks[m_current]->terminal);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotTag(position), SLJIT_IMM, static_cast<u8>(ValueTag::KeyIndex));
 }
 
 // AREF yields a pointer to a complete TValue. The vector and its extent

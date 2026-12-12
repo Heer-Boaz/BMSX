@@ -477,8 +477,7 @@ const runSccp = (
 
 	for (let valueId = 0; valueId < valueDef.length; valueId += 1) {
 		const def = valueDef[valueId];
-		// The iterator's multi-slot results and cursor are opaque, including
-		// the old values on its nonwriting edge. Never leave them at bottom.
+		// The iterator's multi-slot results and position are opaque. Never leave them at bottom.
 		if (def.kind === 'instr' && (def.index < 0 || instructions[def.index].op === OpCode.ITERN
 			|| instructions[def.index].op === OpCode.ISNEXT || instructions[def.index].op === OpCode.FORPREP || instructions[def.index].op === OpCode.FORLOOP)) {
 			valueKind[valueId] = SCCP_OVERDEFINED;
@@ -589,17 +588,14 @@ const runSccp = (
 				case OpCode.RFE:
 					break;
 				case OpCode.JMP:
+				case OpCode.ISNEXT:
 					markReachable(jumpBlock);
 					break;
-				case OpCode.ISNEXT:
 				case OpCode.FORPREP:
 				case OpCode.FORLOOP:
+				case OpCode.ITERL:
 					markReachable(jumpBlock);
 					markReachable(nextBlock);
-					break;
-				case OpCode.ITERN:
-					markReachable(nextBlock);
-					markReachable(nextNextBlock);
 					break;
 				case OpCode.JMPIF:
 				case OpCode.JMPIFNOT: {
@@ -1096,7 +1092,6 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, pure: Uint8Array, con
 			case OpCode.EQ:
 			case OpCode.LT:
 			case OpCode.LE:
-			case OpCode.ITERN:
 				if (hasNext) {
 					pinnedTargets.add(nextIndex);
 				}

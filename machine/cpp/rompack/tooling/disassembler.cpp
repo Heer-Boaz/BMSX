@@ -172,7 +172,7 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 		case OpCode::SETLIST:
 			return {registerOperand("table", decoded.a), plainOperand("first key", formatInteger(decoded.bx + 1))};
 		case OpCode::ITERN:
-			return {registerOperand("iterator base", decoded.a), registerOperand("result base", decoded.b), plainOperand("count", std::to_string(decoded.c))};
+			return {registerOperand("control", decoded.a), plainOperand("results", std::to_string(decoded.c - 1))};
 		case OpCode::KSMI:
 			return {registerOperand("dst", decoded.a), plainOperand("imm", formatInteger(static_cast<i32>(decoded.bx)))};
 		case OpCode::LOADK:
@@ -237,7 +237,8 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("close from", decoded.a - 1), std::move(jump)};
 		}
 		case OpCode::ISNEXT:
-			return {registerOperand("iterator", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.bx, pcWidth))};
+		case OpCode::ITERL:
+			return {registerOperand("control", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.bx, pcWidth))};
 		case OpCode::JMPIF:
 		case OpCode::FORPREP:
 		case OpCode::FORLOOP:

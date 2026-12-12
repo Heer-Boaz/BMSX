@@ -11,12 +11,6 @@ import {
 	IO_INP_OUTPUT_PORT,
 } from '../../machine/ts/spec/bmsx/io';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import type { Instruction } from '../../toolchain/ts/lua/compiler/optimizer';
-import {
-	collectInstructionDefs,
-	computeInstructionLivenessAt,
-} from '../../toolchain/ts/lua/compiler/optimizer/liveness';
 import { runCompiledLua } from '../helpers/cpu_test_harness';
 
 function parseChunk(source: string, path: string = 'value_flow.lua') {
@@ -43,18 +37,6 @@ return a, b, c, d, e, f
 		assert.deepEqual(Array.from(runCompiledLua(source, 'entry_loop.lua', optLevel)),
 			[3, 17, 21, 0, 24, 0].map(valueInteger), `O${optLevel}`);
 	}
-});
-
-test('ITERN keeps incoming results live on the guard-miss edge', () => {
-	const instructions: Instruction[] = [
-		{ op: OpCode.ITERN, a: 0, b: 4, c: 3, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.RET, a: 6, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.RET, a: 4, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
-	];
-	assert.deepEqual(collectInstructionDefs(instructions[0], 6), [2, 4, 5, 6]);
-	const [live] = computeInstructionLivenessAt(instructions, 6, [0], () => [], 'in');
-	assert.deepEqual(live.slice(0, 3), Uint8Array.of(0, 1, 1));
-	assert.equal(live[6], 1, 'the fallback returns the old value of the third result');
 });
 
 test('ProgramCompiler pairs specialization retains its generic call for a shadowed iterator', () => {

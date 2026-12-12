@@ -947,7 +947,7 @@ export class CPU implements MappedPageInvalidator {
 		if (this.executionBackend === CpuExecutionBackend.JavaScript) {
 			const blocks = code.compiledBlocks;
 			if (blocks !== null && blocks.entries[index] !== null) return DispatchOp.Compiled;
-			const loop = (op === Bc.JMP || op === Bc.JMPIF || op === Bc.JMPIFNOT || op === Bc.FORLOOP) && instructionJ(word) < 0;
+			const loop = (op === Bc.JMP || op === Bc.JMPIF || op === Bc.JMPIFNOT || op === Bc.FORLOOP || op === Bc.ITERL) && instructionJ(word) < 0;
 			if (loop || index === 0) {
 				compiledBlocksOf(code).visits[index] = 0;
 				return loop ? DispatchOp.HotLoop : DispatchOp.HotCall;
@@ -2248,11 +2248,11 @@ export class CPU implements MappedPageInvalidator {
 			if (!prepared(cursor) || (words[cursor] & 0xff) === DispatchOp.Observe) continue;
 			const op = decoded.ops[cursor];
 			graph.flags[cursor] |= SourceWord.Available;
-			if (op === OpCode.ITERN || compiledBlockComparison(op)) {
+			if (compiledBlockComparison(op)) {
 				if (prepared(successor)) {
 					graph.skipWidths[cursor] = 1;
 					graph.enqueue((successorPc + INSTRUCTION_BYTES) >>> 0, true);
-					if (op !== OpCode.ITERN && decoded.ops[successor] === OpCode.JMP && decoded.a[successor] === 0
+					if (decoded.ops[successor] === OpCode.JMP && decoded.a[successor] === 0
 						&& (words[successor] & 0xff) !== DispatchOp.Observe) {
 						// The fused edge does not need an independent JMP entry.
 						graph.enqueue(decoded.bx[successor], true);
@@ -2262,7 +2262,7 @@ export class CPU implements MappedPageInvalidator {
 				graph.enqueue(successorPc, true);
 			} else if (opcodeHasBranchTarget(op)) {
 				graph.enqueue(decoded.bx[cursor], true);
-				if (op !== OpCode.JMP) graph.enqueue(successorPc, true);
+				if (op !== OpCode.JMP && op !== OpCode.ISNEXT) graph.enqueue(successorPc, true);
 			} else if (!compiledBlockEndsBlock(op, decoded.b[cursor])) {
 				graph.enqueue(successorPc, false);
 			} else if (compiledBlockHasContinuation(op, decoded.b[cursor])) graph.enqueue(successorPc, true);
@@ -2359,10 +2359,9 @@ export class CPU implements MappedPageInvalidator {
 				}
 				case CompiledBlockExit.SkipInstruction: this.skipNextInstruction(frame); redispatch = true; break;
 				case CompiledBlockExit.IterateTable:
-					if (this.stepTableIterator(registers, exit.exitA, exit.exitB, exit.exitC)) {
-						if (exit.skippedInstructionWidth === 0) { this.skipNextInstruction(frame); redispatch = true; }
-						else frame.pc = (exit.nextPc + exit.skippedInstructionWidth * INSTRUCTION_BYTES) >>> 0;
-					}
+					if (this.stepTableIterator(registers, exit.exitA, exit.exitC - 1)) break;
+					CPU.placeIteratorCall(registers, exit.exitA);
+					redispatch = !this.executeCall(frame, exit.exitA, exit.exitB, exit.exitC);
 					break;
 				case CompiledBlockExit.Vararg: this.executeVararg(frame, exit.exitA, exit.exitB); break;
 				case CompiledBlockExit.WriteUpvalue:
@@ -2523,13 +2522,27 @@ export class CPU implements MappedPageInvalidator {
 					case Bc.SETGL: this.globalBank.writeSlot(word >>> 16, registers.get(a)); break;
 					case Bc.SETSGL: this.systemGlobalBank.writeSlot(word >>> 16, registers.get(a)); break;
 					case Bc.ERRNNIL: if (registers.getTag(a) !== ValueTag.Nil) throw new LuaExecutionError(LUA_FAULT_REASON_GLOBAL_DEFINED); break;
-					case Bc.ISNEXT:
-						if (registers.get(a) === valueBuiltinFunction(BuiltinFunctionId.Next)
-							&& (registers.getTag(a + 1) === ValueTag.Table || registers.getTag(a + 1) === ValueTag.RomTable)
-							&& registers.getTag(a + 2) === ValueTag.Nil) {
-							registers.setEncoded(a + 2, ValueTag.KeyIndex, 0);
-							nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
+					// Lua 5.5 OP_TFORPREP: the closing value goes below the control variable A.
+					case Bc.ISNEXT: {
+						const closing = registers.get(a);
+						registers.copySlot(a, a - 1);
+						registers.set(a - 1, closing);
+						nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
+						if (valueTag(closing) > ValueTag.False) {
+							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
+							this.registerClosingSlot(frame, a - 1);
+							return;
 						}
+						// Without a closing value, its slot can hold a traversal position.
+						if (valueTag(closing) === ValueTag.Nil && registers.getTag(a) === ValueTag.Nil
+							&& registers.get(a - 3) === valueBuiltinFunction(BuiltinFunctionId.Next)
+							&& (registers.getTag(a - 2) === ValueTag.Table || registers.getTag(a - 2) === ValueTag.RomTable)) {
+							registers.setEncoded(a - 1, ValueTag.KeyIndex, 0);
+						}
+						break;
+					}
+					case Bc.ITERL:
+						if (registers.getTag(a) !== ValueTag.Nil) nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
 						break;
 					case Bc.JMP:
 						nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
@@ -2624,12 +2637,11 @@ export class CPU implements MappedPageInvalidator {
 						else this.storeTableIndex(frame, base, key, value);
 						return;
 					}
-					case Bc.ITERN: {
-						const dest = word >>> 24, count = (word >>> 16) & 0xff;
-						if (!this.stepTableIterator(registers, a, dest, count)) break;
-						nextPc = (nextPc + INSTRUCTION_BYTES) >>> 0;
-						break;
-					}
+					case Bc.ITERN:
+						if (this.stepTableIterator(registers, a, ((word >>> 16) & 0xff) - 1)) break;
+						CPU.placeIteratorCall(registers, a);
+						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
+						return this.executeBoundary(frame, code, word, Bc.CALL);
 					case Bc.EQVK: case Bc.NEVK: case Bc.LTVK: case Bc.NLTVK: case Bc.LEVK: case Bc.NLEVK:
 					case Bc.EQKV: case Bc.NEKV: case Bc.LTKV: case Bc.NLTKV: case Bc.LEKV: case Bc.NLEKV:
 					case Bc.EQVV: case Bc.NEVV: case Bc.LTVV: case Bc.NLTVV: case Bc.LEVV: case Bc.NLEVV: {
@@ -3737,8 +3749,9 @@ export class CPU implements MappedPageInvalidator {
 		else throw new LuaExecutionError(LUA_FAULT_REASON_ITERATE_NON_TABLE);
 	}
 
-	private stepTableIterator(registers: ValueSlots, base: number, destination: number, count: number): boolean {
-		const table = base + 1, cursor = base + 2;
+	/** ITERN's traversal: `count` results at `destination`; the table and its position lie below. */
+	private stepTableIterator(registers: ValueSlots, destination: number, count: number): boolean {
+		const table = destination - 2, cursor = destination - 1;
 		const tag = registers.getTag(table);
 		if (registers.getTag(cursor) !== ValueTag.KeyIndex || (tag !== ValueTag.Table && tag !== ValueTag.RomTable)) return false;
 		const tables = this.gc.tables;
@@ -3749,6 +3762,13 @@ export class CPU implements MappedPageInvalidator {
 		if (count > placed) registers.clear(count - placed, destination + placed);
 		registers.setEncoded(cursor, ValueTag.KeyIndex, position);
 		return true;
+	}
+
+	/** Any other iterator is CALL A,3,C on the iterator, state and control (Lua 5.5 OP_TFORCALL). */
+	private static placeIteratorCall(registers: ValueSlots, a: number): void {
+		registers.copySlot(a + 2, a);
+		registers.copySlot(a + 1, a - 2);
+		registers.copySlot(a, a - 3);
 	}
 
 	private runBuiltinType(tag: ValueTag, out: BuiltinResults): void {

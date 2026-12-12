@@ -252,6 +252,11 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 	const u32 word = code.index(pc);
 	const auto row = NativeSourceInstruction::decode(*frame.executionImage, code, word);
 	const u8 scalar = instructionOp(code.base[word]);
+	// ITERN calls any iterator but a table's traversal position (rec_iterc/rec_itern).
+	const bool traversal = row.op == u8(OpCode::ITERN) && frame.registers.tag(row.a - 1) == ValueTag::KeyIndex
+		&& (frame.registers.tag(row.a - 2) == ValueTag::Table || frame.registers.tag(row.a - 2) == ValueTag::RomTable);
+	const bool iteratorCall = row.op == u8(OpCode::ITERN) && !traversal;
+	const u32 rows = iteratorCall ? 5u : 1u;
 	const bool loopBranch = nativeLoopBranch(scalar, code.base[word]);
 	const bool callEntry = std::exchange(frame.hotCallEntry, false);
 	BMSX_TRACE_ONLY(m_recordingWitnessPc = pc; m_recordingWitnessReason = nullptr;)
@@ -267,7 +272,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 		return stop();
 	}
 
-	if (depth > NATIVE_INLINE_DEPTH || trace.steps.size() == NATIVE_REGION_MAX_INSTRUCTIONS) {
+	if (depth > NATIVE_INLINE_DEPTH || trace.steps.size() + rows > NATIVE_REGION_MAX_INSTRUCTIONS) {
 		BMSX_TRACE_ONLY(m_recordingWitnessReason = depth > NATIVE_INLINE_DEPTH ? "inline-depth-limit" : "source-row-limit";)
 		trace.stopPc = pc;
 		return stop(NativeTraceLink::Interpreter, NativeTraceHotCounts::Limit);
@@ -308,6 +313,11 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 		}
 	} else if (dispatch == dispatchByte(DispatchOp::Observe)) {
 		BMSX_TRACE_ONLY(m_recordingWitnessReason = "instruction-observer";)
+		return stop();
+	}
+	// Generated code steps only a heap table's position.
+	if (traversal && frame.registers.tag(row.a - 2) == ValueTag::RomTable) {
+		BMSX_TRACE_ONLY(m_recordingWitnessReason = "rom-table-traversal";)
 		return stop();
 	}
 
@@ -374,12 +384,12 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 	}
 	trace.frame = id;
 	if (id) {
-		if (trace.privateWords == NATIVE_INLINE_REGION_WORDS) {
+		if (trace.privateWords + rows > NATIVE_INLINE_REGION_WORDS) {
 			BMSX_TRACE_ONLY(m_recordingWitnessReason = "inline-word-limit";)
 			trace.stopPc = pc;
 			return stop(NativeTraceLink::Interpreter, NativeTraceHotCounts::Limit);
 		}
-		++trace.privateWords;
+		trace.privateWords += rows;
 	}
 	auto& step = trace.steps.emplace_back(NativeTracePoint{pc, id, &code, row});
 	if (row.op == u8(OpCode::GETUP) || row.op == u8(OpCode::SETUP)) {
@@ -494,10 +504,29 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 		const auto right = readRK(*trace.image, frame.registers, row.c);
 		if (valueIsNumber(left) && valueIsNumber(right)) step.row.arithmetic = NativeArithmeticFeedback{valueTag(left), valueTag(right)};
 	}
-	trace.recordFunctionSlots(row, step);
-	trace.lastCall = row.op == u8(OpCode::CALL);
+	if (!iteratorCall) trace.recordFunctionSlots(row, step);
+	else {
+		// rec_iterc: copy the iterator, state and control, then record an ordinary CALL A,3,C.
+		// This row only checks that no traversal position is present.
+		step.width = 0;
+		step.row.baseCycles = 0;
+		step.observation.index = 1;
+		const auto copy = [&](int to, int from) {
+			const NativeSourceInstruction move{.a = static_cast<u16>(to), .b = from, .c = static_cast<i32>(ValueMoveKind::Copy),
+				.op = u8(OpCode::MOV), .requiredSlots = static_cast<u16>(std::max(to, from) + 1)};
+			trace.recordFunctionSlots(move, trace.steps.emplace_back(NativeTracePoint{pc, id, &code, move, {}, 0}));
+		};
+		copy(row.a + 2, row.a);
+		copy(row.a + 1, row.a - 2);
+		copy(row.a, row.a - 3);
+		auto call = row;
+		call.op = u8(OpCode::CALL);
+		trace.recordFunctionSlots(call, trace.steps.emplace_back(NativeTracePoint{pc, id, &code, call}));
+	}
+	trace.lastCall = trace.steps.back().row.op == u8(OpCode::CALL);
 	if (loopBranch) {
 		const bool entered = row.op == u8(OpCode::FORLOOP) ? !isNil(nextNumericFor(frame.registers, row.a))
+			: row.op == u8(OpCode::ITERL) ? !isNil(frame.registers.get(row.a))
 			: row.op == u8(OpCode::JMP) || isTruthy(frame.registers.get(row.a)) == (row.op == u8(OpCode::JMPIF));
 		if (!id && trace.anchor.loop() && trace.anchor.code == &code && trace.anchor.pc == pc) {
 			if (entered) finishNativeRecording(NativeTraceLink::Loop);

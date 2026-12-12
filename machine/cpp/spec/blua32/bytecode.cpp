@@ -45,7 +45,7 @@ DecodedOperation decodeOperation(uint32_t word, uint32_t pc, uint32_t constantBa
 		case Bc::TDUP: out.bx = constantBase + d; break;
 		// c = 1: bx is the register holding a function record address.
 		case Bc::CLOSUREREG: out.bx = d; out.c = 1; break;
-		case Bc::JMP: case Bc::JMPIF: case Bc::JMPIFNOT: case Bc::FORPREP: case Bc::FORLOOP: case Bc::ISNEXT:
+		case Bc::JMP: case Bc::JMPIF: case Bc::JMPIFNOT: case Bc::FORPREP: case Bc::FORLOOP: case Bc::ISNEXT: case Bc::ITERL:
 			out.bx = instructionJumpTarget(pc, word);
 			break;
 		default:

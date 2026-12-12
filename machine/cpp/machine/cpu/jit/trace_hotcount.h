@@ -6,7 +6,7 @@
 namespace bmsx {
 
 inline constexpr bool nativeLoopBranch(u8 op, u32 word) {
-	return (op == u8(Bc::JMP) || op == u8(Bc::JMPIF) || op == u8(Bc::JMPIFNOT) || op == u8(Bc::FORLOOP))
+	return (op == u8(Bc::JMP) || op == u8(Bc::JMPIF) || op == u8(Bc::JMPIFNOT) || op == u8(Bc::FORLOOP) || op == u8(Bc::ITERL))
 		&& instructionJ(word) < 0;
 }
 
