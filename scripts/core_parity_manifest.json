@@ -41,11 +41,6 @@
 			"reason": "browser_webgpu_render_backend"
 		},
 		{
-			"pattern": "machine/ts/render/backend/color_space.ts",
-			"category": "host",
-			"reason": "browser_present_color_conversion_lut"
-		},
-		{
 			"pattern": "machine/ts/render/headless/**",
 			"category": "host",
 			"reason": "node_headless_render_backend"
