@@ -168,7 +168,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		);
 		return {
 			linked,
-			entryCodeAddress: linked.layout.functions[linked.functionProtoIndices.indexOf(compiled.entryProtoIndex)].codeAddress,
+			entryCodeAddress: linked.layout.functions[compiled.entryProtoIndex].codeAddress,
 			object,
 			diagnosticSources,
 		};
@@ -190,7 +190,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 	);
 	return {
 		linked,
-		entryCodeAddress: linked.layout.functions[linked.functionProtoIndices.indexOf(compiled.entryProtoIndex)].codeAddress,
+		entryCodeAddress: linked.layout.functions[compiled.entryProtoIndex].codeAddress,
 		object,
 		diagnosticSources,
 	};

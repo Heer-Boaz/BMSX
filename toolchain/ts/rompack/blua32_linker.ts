@@ -3,7 +3,6 @@ import { integerConstant, type NumberConstant } from '../lua/number';
 import type { ProgramConstant } from '../lua/compiler/program';
 import { inlineCallSiteChainsEqual } from '../lua/compiler/inline_debug';
 import { StaticDeclarationKind } from '../lua/compiler/declaration_kind';
-import type { SourceRange } from '../lua/source_range';
 import {
 	INSTRUCTION_BYTES,
 	instructionAD,
@@ -128,8 +127,6 @@ export type LinkedBlua32ImageBase = {
 	/** What the image links against. Tooling only. */
 	base: Blua32ImageBase;
 	symbols: Blua32SymbolsImage;
-	/** Object proto per function slot. Tooling only. */
-	functionProtoIndices: readonly number[];
 	linkValueRelocs: readonly LinkedValueReloc[];
 	startupFunctionAddress: number;
 	irqFunctionAddress: number;
@@ -148,11 +145,6 @@ export type LinkedSystemBlua32Image = LinkedBlua32ImageBase & {
 export type LinkedBlua32Image = LinkedCartBlua32Image | LinkedSystemBlua32Image;
 
 type ObjectConstant = ProgramConstant | ProgramLinkedReference;
-
-type FunctionRecordLayout = {
-	protoIndexBySlot: number[];
-	functionIds: string[];
-};
 
 type GlobalNameLayout = {
 	/** Bank names by slot: the base's names, then the image's own. */
@@ -322,11 +314,6 @@ function moduleAddressesByPath(entries: ReadonlyArray<Blua32ModuleFunction>): Ma
 	return addresses;
 }
 
-// Function records in prototype order: slot n holds prototype n.
-function layoutFunctionRecords(functionIds: ReadonlyArray<string>): FunctionRecordLayout {
-	return { protoIndexBySlot: Array.from(functionIds, (_, protoIndex) => protoIndex), functionIds: functionIds.slice() };
-}
-
 // GETGL/SETGL D names the bank slot (LuaJIT keeps globals in a table; BMSX
 // keeps the link-time slot in the word).
 function rewriteGlobalSlotRelocations(
@@ -426,8 +413,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const bss = object.sections.bss;
 	const globalNameLayout = layoutGlobalNames(input.globalNames, input.base.globalNames);
 	const systemGlobalNameLayout = layoutGlobalNames(input.systemGlobalNames, input.base.systemGlobalNames);
-	const functionLayout = layoutFunctionRecords(input.metadata.protoIds);
-	const functionCount = functionLayout.protoIndexBySlot.length;
+	// Function records in prototype order: slot n holds prototype n.
+	const functionCount = text.protos.length;
 
 	// Image constant pool: constants LOADKR reaches through rodata words, then
 	// each function's own table (lj_bcwrite writes one table per prototype;
@@ -443,7 +430,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const constantBaseBySlot = new Uint32Array(functionCount);
 	const constantCountBySlot = new Uint32Array(functionCount);
 	for (let slot = 0; slot < functionCount; slot += 1) {
-		const functionConstants = text.protos[functionLayout.protoIndexBySlot[slot]].constants;
+		const functionConstants = text.protos[slot].constants;
 		constantBaseBySlot[slot] = poolEntries.length;
 		constantCountBySlot[slot] = functionConstants.length;
 		for (const constant of functionConstants) poolEntries.push(constant);
@@ -543,7 +530,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	);
 	let prototypeDataBytes = 0;
 	for (let slot = 0; slot < functionCount; slot += 1) {
-		const proto = text.protos[functionLayout.protoIndexBySlot[slot]];
+		const proto = text.protos[slot];
 		prototypeDataBytes += proto.upvalueDescs.length * BLUA32_UPVALUE_RECORD_SIZE;
 		if (proto.slotLimits) prototypeDataBytes += proto.slotLimits.length * blua32SlotLimitRecordBytes(proto.codeLen, proto.maxStack);
 	}
@@ -564,20 +551,17 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 
 	const functionTableAddress = input.loadAddress + functionTableOffset;
 	const functionAddresses = new Array<number>(functionCount);
-	const functionAddressByProtoIndex = new Array<number>(text.protos.length);
 	for (let slot = 0; slot < functionCount; slot += 1) {
-		const address = functionTableAddress + slot * BLUA32_FUNCTION_RECORD_SIZE;
-		functionAddresses[slot] = address;
-		functionAddressByProtoIndex[functionLayout.protoIndexBySlot[slot]] = address;
+		functionAddresses[slot] = functionTableAddress + slot * BLUA32_FUNCTION_RECORD_SIZE;
 	}
 	const moduleFunctions = new Array<Blua32ModuleFunction>(rodata.moduleProtos.length);
 	for (let index = 0; index < moduleFunctions.length; index += 1) {
 		const entry = rodata.moduleProtos[index];
-		moduleFunctions[index] = { path: entry.path, address: functionAddressByProtoIndex[entry.protoIndex] };
+		moduleFunctions[index] = { path: entry.path, address: functionAddresses[entry.protoIndex] };
 	}
 	const localFunctionAddressById = functionAddressesById(
 		object.link.symbols.protoIds,
-		functionAddressByProtoIndex,
+		functionAddresses,
 	);
 	const templateAddressByIndex = new Map<number, number>();
 	for (let ordinal = 0; ordinal < templates.length; ordinal += 1) {
@@ -607,7 +591,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		rodataAddress,
 	);
 	const functionConstantAddresses: FunctionConstantAddresses = {
-		functionAddressByProtoIndex,
+		functionAddressByProtoIndex: functionAddresses,
 		functionAddressByProtoId: localFunctionAddressById,
 		localModuleAddressByPath,
 		templateOrdinalByIndex,
@@ -687,7 +671,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 
 	let protoDataOffset = upvalueTableOffset;
 	for (let slot = 0; slot < functionCount; slot += 1) {
-		const proto = text.protos[functionLayout.protoIndexBySlot[slot]];
+		const proto = text.protos[slot];
 		const upvalues = proto.upvalueDescs;
 		const recordOffset = functionTableOffset + slot * BLUA32_FUNCTION_RECORD_SIZE;
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, input.loadAddress + textOffset + proto.entryPC);
@@ -754,19 +738,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	bytes.set(data.bytes, dataLoadOffset);
 	bytes.set(code, textOffset);
 
-	const statementPointsByFunction = new Array<Blua32DebugMetadata['statementPointsByFunction'][number]>(functionCount);
-	const localSlotsByFunction = new Array<Blua32DebugMetadata['localSlotsByFunction'][number]>(functionCount);
-	const upvalueBindingsByFunction = new Array<Blua32DebugMetadata['upvalueBindingsByFunction'][number]>(functionCount);
-	const functionDisplayNames = new Array<string>(functionCount);
-	const functionDefinitions = new Array<SourceRange | null>(functionCount);
-	for (let slot = 0; slot < functionCount; slot += 1) {
-		const protoIndex = functionLayout.protoIndexBySlot[slot];
-		functionDisplayNames[slot] = input.metadata.protoDisplayNames[protoIndex];
-		functionDefinitions[slot] = input.metadata.functionDefinitionsByProto[protoIndex];
-		statementPointsByFunction[slot] = input.metadata.statementPointsByProto[protoIndex];
-		localSlotsByFunction[slot] = input.metadata.localSlotsByProto[protoIndex];
-		upvalueBindingsByFunction[slot] = input.metadata.upvalueBindingsByProto[protoIndex];
-	}
 	const debugInlineCallSiteTable = buildDebugInlineCallSiteTable(
 		input.metadata.debugInlineCallSites,
 	);
@@ -787,18 +758,18 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		traceStatements: input.metadata.traceStatements,
 		preloadModules: input.metadata.preloadModules,
 		compiledModulePaths: input.metadata.compiledModulePaths,
-		functionIds: functionLayout.functionIds,
-		functionDisplayNames,
-		functionDefinitions,
+		functionIds: input.metadata.protoIds,
+		functionDisplayNames: input.metadata.protoDisplayNames,
+		functionDefinitions: input.metadata.functionDefinitionsByProto,
 		globalNames: globalNameLayout.names,
 		systemGlobalNames: systemGlobalNameLayout.names,
 		debugRanges: input.metadata.debugRanges,
 		debugInlineCallSiteChains: debugInlineCallSiteTable.debugInlineCallSiteChains,
 		debugInlineCallSiteChainIds: debugInlineCallSiteTable.debugInlineCallSiteChainIds,
-		statementPointsByFunction,
-		localSlotsByFunction,
+		statementPointsByFunction: input.metadata.statementPointsByProto,
+		localSlotsByFunction: input.metadata.localSlotsByProto,
 		lexicalDeclarations: input.metadata.lexicalDeclarations,
-		upvalueBindingsByFunction,
+		upvalueBindingsByFunction: input.metadata.upvalueBindingsByProto,
 	};
 	const symbols: Blua32SymbolsImage = {
 		imageAddress: input.loadAddress,
@@ -814,12 +785,11 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			layout,
 			base: input.base,
 			symbols,
-			functionProtoIndices: functionLayout.protoIndexBySlot,
 			linkValueRelocs,
 			biosImports: blua32BiosImports(layout),
-			startupFunctionAddress: functionAddressByProtoIndex[object.vectors.resetProtoIndex],
-			irqFunctionAddress: functionAddressByProtoIndex[object.vectors.irqProtoIndex],
-			exceptionFunctionAddress: functionAddressByProtoIndex[object.vectors.exceptionProtoIndex],
+			startupFunctionAddress: functionAddresses[object.vectors.resetProtoIndex],
+			irqFunctionAddress: functionAddresses[object.vectors.irqProtoIndex],
+			exceptionFunctionAddress: functionAddresses[object.vectors.exceptionProtoIndex],
 		};
 	}
 	return {
@@ -828,11 +798,10 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		layout,
 		base: input.base,
 		symbols,
-		functionProtoIndices: functionLayout.protoIndexBySlot,
 		linkValueRelocs,
-		startupFunctionAddress: functionAddressByProtoIndex[object.vectors.resetProtoIndex],
-		irqFunctionAddress: functionAddressByProtoIndex[object.vectors.irqProtoIndex],
-		exceptionFunctionAddress: functionAddressByProtoIndex[object.vectors.exceptionProtoIndex],
+		startupFunctionAddress: functionAddresses[object.vectors.resetProtoIndex],
+		irqFunctionAddress: functionAddresses[object.vectors.irqProtoIndex],
+		exceptionFunctionAddress: functionAddresses[object.vectors.exceptionProtoIndex],
 	};
 }
 
