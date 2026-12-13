@@ -681,3 +681,49 @@ with syntax caches. Releasing it first in a separate probe freed only
 16 MiB. The stable delta is about **88 MiB**, of which 2 MiB remains
 unattributed. Cache resets were diagnostic only. Both caches have syntax
 or source-generation lifetimes and can serve incremental consumers.
+
+## 2026-12-13 — can the host share bindings like the BIOS? (4ab9dd5f6)
+
+Partly. The TS compiler already looks up bound declarations and can reuse
+scoped registers. Unlike the generators inside a cart, it starts with
+authored source. A reference records a specific span, read/write, call,
+receiver and value-flow information. Replacing all occurrences with the
+same object would lose facts needed by diagnostics and Studio.
+
+Two narrower opportunities emerged in bundled O3 cart builds:
+
+| Count in one cart frontend | Pietious | Nemesis S |
+| --- | ---: | ---: |
+| Ref records | 64,387 | 60,823 |
+| Lexical LuaBoundReference objects created on demand | 41,244 | 39,488 |
+| Distinct declarations among those (summed by file) | 13,206 | 12,553 |
+| Highlighting facts (annotationFacts) | 83,505 | 78,225 |
+
+Counted snapshot file data and, separately, lexical classifications on
+cache misses in createBoundFile during compileLuaChunkToProgram. The latter
+cache is keyed by Ref, not storage. A codegen consumer that only needs the
+lexical declaration should not need an additional object for every use.
+That is an opportunity, **not** a measured saving. Preserve the distinction
+between a reference's storage and its navigation target.
+
+**Experiment only, no production change.** In a scratch bundle omit the
+definition and identifier highlighting annotations in SemanticBuilder,
+keeping references, scope data, binding uses and diagnostics. Both release
+cart ROMs were byte-identical to their normal builds. Node 22.23.1,
+esbuild node test options, O3, six fresh parses in each process, median
+of the last four compile calls. Parsing and forced collections on either
+side excluded from timing; sum V8 --trace-gc-nvp allocated bytes through
+the closing collection, excluding asset processing. No Mini measurement.
+
+| Cart | Gross V8 allocation | Compile ms |
+| --- | ---: | ---: |
+| Pietious | 393.27 → 380.77 MiB | 525 → 514 |
+| Nemesis S | 368.73 → 357.20 MiB | 499 → 483 |
+
+The allocation difference is about 3%. The timing samples overlap; do not
+infer a reliable speedup. This experiment omits a required editor result
+and is not a solution to ship. Derive highlighting on demand from written
+occurrences at the existing semantic-token boundary rather than adding a
+second binder mode. Preserve constructor identifier keys, quoted keys,
+receiver bindings and incremental source-generation identity. The BIOS
+percentages do not transfer to host compilation.
