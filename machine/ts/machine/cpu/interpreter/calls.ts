@@ -1,18 +1,19 @@
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
-import { INSTRUCTION_BYTES, instructionA, instructionC } from '../../../spec/blua32/instruction_format';
+import { BLUA32_FUNCTION_VARARG } from '../../../spec/blua32/image_format';
+import { INSTRUCTION_BYTES, instructionA, instructionB, instructionC } from '../../../spec/blua32/instruction_format';
 import { decodeValueCount, encodeFixedValueCount } from '../../../spec/blua32/opcode';
-import { ValueTag } from '../../../spec/blua32/value';
+import { ValueTag, valueTagIsLuaFunction } from '../../../spec/blua32/value';
 import { type CPU, RunSignal } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import {
 	FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_TAG_MASK, ProtectedCallKind,
 	ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, CALL_RESULT_IMPLICIT,
-	selectedCallResultCount, type CallFrame,
+	frameLinkWord, selectedCallResultCount, type CallFrame,
 } from '../frames/call_state';
 import * as Closure from '../frames/closure';
 import { ThreadStatus } from '../frames/thread';
 import { ThreadField } from '../frames/thread_record';
-import { DispatchOp, type PreparedCode } from '../image/execution_image';
+import { closureVersionLane, RomFunctionLane, DispatchOp, type PreparedCode } from '../image/execution_image';
 import { valueNil } from '../values/value';
 import { finishUnwindMethod } from './close';
 import { finishConcatReturns } from './concat';
@@ -42,7 +43,6 @@ export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c:
 	const registers = frame.registers;
 	const argCount = decodeValueCount(b, Math.max(frame.top - a - 1, 0));
 	const capacity = registers.capacity();
-	if (a >= capacity) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	switch (registers.getTag(a)) {
 		case ValueTag.BuiltinFunction: {
 			// Unlike closure placement, a primitive does not reserve a new
@@ -61,6 +61,59 @@ export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c:
 		default:
 			throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 	}
+}
+
+// A fixed Lua window can stay in dispatch when its code is already prepared
+// in the active domain. RAM prototypes, calls across domains and stack growth
+// go through ordinary frame admission (C++ calls.inl, LuaJIT BC_CALL/BC_IFUNCF).
+function activeRomCode(cpu: CPU, tag: ValueTag, word: number): PreparedCode | null {
+	let prototype = word;
+	if (tag === ValueTag.RomFunction) {
+		if (Closure.romFunctionDomain(word) !== cpu.activeExecutionDomainId) return null;
+	} else {
+		const binding = cpu.memory.readRamRecordByte(word + Closure.CLOSURE_BINDING_FLAGS)
+			& (Closure.CLOSURE_BINDING_DOMAIN_MASK | Closure.CLOSURE_LATCHED_PROTOTYPE);
+		if (binding !== Closure.domainBits(cpu.activeExecutionDomainId)) return null;
+		prototype = Closure.prototypeAddress(cpu.memory, word);
+	}
+	const functions = cpu.activeExecutionImage.romFunctions;
+	return functions.prepared[closureVersionLane(functions, prototype) / RomFunctionLane.Count];
+}
+
+export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, word: number, resume: number): boolean {
+	const registers = frame.registers, tag = registers.getTag(a);
+	if (!valueTagIsLuaFunction(tag)) return false;
+	const payload = registers.getPayload(a), code = activeRomCode(cpu, tag, payload);
+	if (code === null || (code.flags & BLUA32_FUNCTION_VARARG) !== 0) return false;
+	const thread = frame.thread, base = frame.stackBase + a + 1;
+	if (base + code.capacity > thread.stackRegisters.capacity() || cpu.gc.threads.openSlotTop(thread.address) >= base) return false;
+	const b = instructionB(word), supplied = b !== 0 ? b - 1 : Math.max(thread.multres - a - 1, 0);
+	registers.setEncoded(a, frameLinkWord(a, resume, tag), payload);
+	if (supplied < code.numParams) thread.stackRegisters.clear(code.numParams - supplied, base + supplied);
+	thread.enterAdmittedWindow(base, code);
+	return true;
+}
+
+// The resume index follows a CALL and cannot be zero. A zero result leaves
+// the current window untouched for executeReturn (including special links).
+export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): number {
+	const registers = frame.registers, link = registers.getTag(-1);
+	if ((link & FRAME_TYPE_MASK) !== 0) return 0;
+	const thread = frame.thread, slots = thread.stackRegisters;
+	const base = frame.stackBase - 1 - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
+	const code = activeRomCode(cpu, slots.getTag(base - 1) & FRAME_SLOT_TAG_MASK, slots.getPayload(base - 1));
+	if (code === null) return 0;
+	const resume = link >>> FRAME_LINK_INDEX_SHIFT, call = code.words[resume - 1];
+	if ((call & 0xff) === DispatchOp.Refresh) return 0;
+	const count = d !== 0 ? d - 1 : Math.max(thread.multres - a, 0);
+	const c = instructionC(call), placed = c !== 0 ? c - 1 : count;
+	const copied = Math.min(count, placed), receiver = instructionA(call);
+	if (a + copied > registers.capacity() || receiver + placed > code.capacity) return 0;
+	registers.setEncoded(-1, link & FRAME_SLOT_TAG_MASK, registers.getPayload(-1));
+	registers.copyRangeTo(slots, base + receiver, a, copied, placed - copied);
+	if (c === 0) thread.multres = receiver + placed;
+	thread.enterAdmittedWindow(base, code);
+	return resume;
 }
 
 /** LuaJIT's BC_RET (vm_arm.dasc) reads the frame link once, takes the ordinary Lua-to-Lua

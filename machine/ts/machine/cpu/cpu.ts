@@ -23,7 +23,6 @@ import {
 import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
 import { MachineString, machineString } from '../../spec/blua32/machine_strings';
 import { MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
-import { tableHashCapacity } from '../../spec/blua32/table_format';
 import { ValueTag, valuePayload, valueFromTag, valueTag, valueTagIsFunction, type Value } from '../../spec/blua32/value';
 import { CARTRIDGE_FAULT_NONE } from '../../spec/bmsx/cartridge';
 import {
@@ -65,7 +64,7 @@ import { finishOperatorResult } from './interpreter/comparison';
 import { ConcatBuffer } from './interpreter/concat_buffer';
 import { runLoop } from './interpreter/dispatch';
 import { PendingMemoryKind, type PendingMemoryOperation } from './interpreter/memory_operation';
-import { invokeCallableTable, reserveTableRecord } from './interpreter/table_ops';
+import { invokeCallableTable, allocateTable } from './interpreter/table_ops';
 import { RunResult } from './run_result';
 import { StringPool, type StringId } from './values/string_pool';
 import { EMPTY_CALL_ARGS, valueTable, valueNil, valueBuiltinFunction, valueString, valueBool, valueThread } from './values/value';
@@ -258,10 +257,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public createTable(arraySize: number = 0, hashSize: number = 0): number {
-		const hashCapacity = tableHashCapacity(hashSize);
-		const address = reserveTableRecord(this, arraySize, hashCapacity);
-		this.gc.tables.initialize(address, arraySize, hashCapacity);
-		this.gc.publishObject(address);
+		const address = allocateTable(this, arraySize, hashSize);
 		if (this.localRootScopeDepth > 0) this.localRoots.push(valueTable(address));
 		return address;
 	}

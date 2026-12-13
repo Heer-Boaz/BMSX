@@ -6,7 +6,7 @@ import {
 } from '../../../spec/blua32/bytecode';
 import {
 	CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
-	LUA_FAULT_REASON_GLOBAL_DEFINED,
+	LUA_FAULT_REASON_GLOBAL_DEFINED, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cop0FieldImplemented, COP0_EXEC,
 } from '../../../spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionC, instructionB, instructionD, instructionJ } from '../../../spec/blua32/instruction_format';
 import { luaShiftLeft, luaShiftRight, NumericOrder } from '../../../spec/blua32/numeric';
@@ -29,11 +29,11 @@ import {
 } from '../values/value';
 import { wordOperand, valueAdd, valueArithmetic, integerOperand } from '../values/value_arithmetic';
 import type { ValueSlots } from '../values/value_slots';
-import { executeClosure, executeCall, executeReturn, executeVararg } from './calls';
+import { executeClosure, executeCall, executeReturn, executeVararg, enterLuaCall, leaveLuaCall } from './calls';
 import { closeJump, registerClosingSlot } from './close';
 import { executeDeferredComparison, executeArithmetic } from './comparison';
 import { executeConcat, executeConcatRange } from './concat';
-import { executeControlRead, executeControlWrite } from './control';
+import { executeControlWrite } from './control';
 import { refreshWord, stepTableIterator, singleStepOp, publishScalarFrontier } from './dispatch';
 import { executeMemoryLoad, executeMemoryStore, executeWordStores } from './memory';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
@@ -90,7 +90,16 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 			executeConcatRange(cpu, frame, a, instructionB(word), instructionC(word)); return;
 		case Bc.LEN:
 			executeLength(cpu, frame, a, instructionD(word)); return;
-		case Bc.MFC0: executeControlRead(cpu, frame, a, instructionD(word)); return;
+		case Bc.MFC0: {
+			if (cpu.isUserMode()) {
+				cpu.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
+				return;
+			}
+			const field = instructionD(word);
+			if (!cop0FieldImplemented(field)) { cpu.hardHalt(); return; }
+			registers.setInteger(a, field === COP0_EXEC ? 0 : cpu.cop0Words[field]);
+			return;
+		}
 		case Bc.MTC0: executeControlWrite(cpu, frame, a, instructionD(word)); return;
 		case Bc.RFE:
 			cpu.returnFromException(frame);
@@ -101,12 +110,6 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 			executeClosure(cpu, frame, a, wordOperand(registers.get(instructionD(word)))); return;
 		case Bc.VARARG:
 			executeVararg(cpu, frame, a, instructionD(word));
-			return;
-		case Bc.CALL:
-			executeCall(cpu, frame, a, instructionB(word), instructionC(word));
-			return;
-		case Bc.RET:
-			executeReturn(cpu, frame, a, instructionD(word));
 			return;
 		case Bc.LDW: case Bc.LDU8: case Bc.LDU16: case Bc.LDU32: case Bc.LDF32: case Bc.LDF64:
 		case Bc.STW: case Bc.STU8: case Bc.STU16: case Bc.STU32: case Bc.STF32: case Bc.STF64: {
@@ -126,7 +129,8 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 // CPU state. A debugger step uses the same handlers and issues one guest word.
 export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firstPc: number, singleStep: boolean,
 	globals: GlobalBank, systemGlobals: GlobalBank, observer: InstructionObserverBinding | null): void {
-	const registers = frame.registers, image = frame.executionImage, words = code.words, base = code.firstPc, k = code.constantBase;
+	const registers = frame.registers, image = frame.executionImage;
+	let words = code.words, base = code.firstPc, k = code.constantBase;
 	let nextPc = firstPc, pc = firstPc, previousPc = firstPc;
 	// No register extent is tracked per store (C++ CPU::runLoop rule 7):
 	// ThreadField.Multres is MULTRES, and the GC scans this frame to its capacity.
@@ -288,11 +292,33 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					else storeTableIndex(cpu, frame, base, key, value);
 					return;
 				}
-				case Bc.ITERN:
-					if (stepTableIterator(cpu, registers, a, ((word >>> 16) & 0xff) - 1)) break;
-					placeIteratorCall(registers, a);
-					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-					executeCall(cpu, frame, a, instructionB(word), instructionC(word)); return;
+				case Bc.ITERN: case Bc.CALL: case Bc.RET: {
+					if (op === Bc.ITERN) {
+						if (stepTableIterator(cpu, registers, a, instructionC(word) - 1)) break;
+						placeIteratorCall(registers, a);
+					} else if (op === Bc.CALL && a >= registers.capacity()) {
+						// A belongs to the current (possibly extended) window, not the backing stack.
+						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+					}
+					let enteredIndex = 0;
+					if (op === Bc.RET) {
+						if (keep) enteredIndex = leaveLuaCall(cpu, frame, a, instructionD(word));
+						if (enteredIndex === 0) {
+							publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
+							executeReturn(cpu, frame, a, instructionD(word)); return;
+						}
+					} else if (!keep || !enterLuaCall(cpu, frame, a, word, index + 1)) {
+						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
+						executeCall(cpu, frame, a, instructionB(word), instructionC(word)); return;
+					}
+					// The same frame and register views now address the new window.
+					// Like dispatch_enter_window, keep the issuing CALL/RET as predecessor.
+					cpu.lastPc = pc;
+					code = frame.code!;
+					words = code.words; base = code.firstPc; k = code.constantBase;
+					nextPc = (base + enteredIndex * INSTRUCTION_BYTES) >>> 0;
+					break;
+				}
 				case Bc.EQVK: case Bc.NEVK: case Bc.LTVK: case Bc.NLTVK: case Bc.LEVK: case Bc.NLEVK:
 				case Bc.EQKV: case Bc.NEKV: case Bc.LTKV: case Bc.NLTKV: case Bc.LEKV: case Bc.NLEKV:
 				case Bc.EQVV: case Bc.NEVV: case Bc.LTVV: case Bc.NLTVV: case Bc.LEVV: case Bc.NLEVV: {

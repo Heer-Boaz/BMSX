@@ -4,6 +4,7 @@ import {
 	LUA_FAULT_REASON_UNKNOWN,
 } from '../../../spec/blua32/cop0';
 import { CALL_KEY, LENGTH_KEY } from '../../../spec/blua32/machine_strings';
+import { tableHashCapacity } from '../../../spec/blua32/table_format';
 import { VALUE_BYTES, ValueTag, valuePayload, valueTag, valueTagIsFunction, type Value } from '../../../spec/blua32/value';
 import type { BuiltinResults } from '../builtins/builtin_values';
 import type { CPU } from '../cpu';
@@ -91,9 +92,17 @@ export function invokeImplicit(cpu: CPU, frame: CallFrame, method: Value, destin
 }
 
 // The record and both parts in one admission (lj_tab.c newtab).
-export function reserveTableRecord(cpu: CPU, arraySize: number, hashNodes: number): number {
+function reserveTableRecord(cpu: CPU, arraySize: number, hashNodes: number): number {
 	return cpu.luaHeap.allocateRecord(TableRecords.HEADER_BYTES, true, VALUE_BYTES * arraySize,
 		TableHeader.ArrayStorage, valueNil(), valueNil(), valueNil(), TableRecords.HEADER_BYTES + TableRecords.storageBytes(arraySize, hashNodes), TableRecords.hashStorageBytes(hashNodes), TableHeader.HashStorage);
+}
+
+export function allocateTable(cpu: CPU, arraySize: number, hashSize: number): number {
+	const hashCapacity = tableHashCapacity(hashSize);
+	const address = reserveTableRecord(cpu, arraySize, hashCapacity);
+	cpu.gc.tables.initialize(address, arraySize, hashCapacity);
+	cpu.gc.publishObject(address);
+	return address;
 }
 
 // lj_tab.c lj_tab_dup.

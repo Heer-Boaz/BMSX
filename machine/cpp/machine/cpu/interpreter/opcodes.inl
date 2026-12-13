@@ -657,6 +657,9 @@ DISPATCH_LABEL(VARARG) {
 }
 
 DISPATCH_LABEL(CALL) {
+	// CALL can use a dynamically extended window. Check A before either path
+	// reads the callee. ITERN already owns A..A+2 through its fixed extent.
+	if (instructionA(word) >= REGS.size()) [[unlikely]] throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	++m_diagnosticOpcodeCounts.call;
 #endif

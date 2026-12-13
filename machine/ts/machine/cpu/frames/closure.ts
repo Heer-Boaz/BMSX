@@ -31,6 +31,10 @@ export function closureRecordBytes(captures: number, latched = false): number {
 	return CLOSURE_CAPTURE_WORDS + 4 * captures + (latched ? CLOSURE_LATCHED_PROTOTYPE_BYTES : 0);
 }
 
+export function domainBits(domain: ExecutionDomainId): number {
+	return domain + 1;
+}
+
 export function executionDomain(flags: number): ExecutionDomainId {
 	const bank = flags & CLOSURE_BINDING_DOMAIN_MASK;
 	return (bank >= 2 ? 1 : bank - 1) as ExecutionDomainId;
@@ -75,7 +79,7 @@ export function setCaptureAddress(memory: Memory, address: number, index: number
 	memory.writeRamRecordWord(address + CLOSURE_CAPTURE_WORDS + index * 4, reference);
 }
 export function initializeRecord(memory: Memory, address: number, prototype: Readonly<FunctionPrototype>, white: number, count: number, latched: boolean): void {
-	const flags = (prototype.executionDomainId + 1) | (latched ? CLOSURE_LATCHED_PROTOTYPE : 0);
+	const flags = domainBits(prototype.executionDomainId) | (latched ? CLOSURE_LATCHED_PROTOTYPE : 0);
 	memory.writeRamRecordWord(address, ValueTag.Closure | (white << 8) | (flags << 16));
 	memory.writeRamRecordWord(address + GC_RECORD_LINK, 0);
 	memory.writeRamRecordWord(address - CLOSURE_COUNT_BEFORE, count);

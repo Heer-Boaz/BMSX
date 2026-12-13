@@ -31,6 +31,32 @@ void runToRootPc(CPU& cpu, u32 pc) {
 	require(cpu.getFrameDepth() == 1 && cpu.readFramePc(0) == pc, "the fixture reaches the loop head");
 }
 
+// A returned window leaves a prepared function in physical stack storage.
+// It is not a callee register of the caller, even on a warm same-image call.
+void callOutsideWindow(bool instrumented) {
+	test::Blua32TestImage image;
+	image.text.resize(7 * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
+	writeABC(image.text, 1, Bc::CALL, 0, 1, 1);
+	writeABC(image.text, 2, Bc::CALL, 1, 1, 1);
+	writeAJ(image.text, 3, Bc::JMP, 0, -1);
+	writeAD(image.text, 4, Bc::CLOSURE, 0, 0);
+	writeAD(image.text, 5, Bc::RET, 0, 1);
+	writeAJ(image.text, 6, Bc::JMP, 0, -1);
+	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 1},
+		{.firstWord = 4, .wordCount = 2, .maxStack = 1}, {.firstWord = 6, .wordCount = 1, .maxStack = 1}};
+	image.exceptionFunctionIndex = 2;
+	const auto callee = test::blua32TestFunctionAddress(RomImageDomain::System, 1);
+	image.closureRelocations = {{0, callee}, {4, callee}};
+	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
+	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
+	if (instrumented) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
+	cpu.run(1000);
+	require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && cpu.readEpcWord() == rom.textAddress + 2 * INSTRUCTION_BYTES,
+		"CALL cannot execute a function left beyond the caller window");
+}
+
 void slidingFixedCall(bool interpreted) {
 	test::Blua32TestImage image;
 	image.text.resize(9 * INSTRUCTION_BYTES);
@@ -370,6 +396,7 @@ void privatePhysicalStack() {
 
 int main() {
 	try {
+		callOutsideWindow(true); callOutsideWindow(false);
 		slidingFixedCall(true);
 		slidingFixedCall(false);
 		formalReservationRoots(true); formalReservationRoots(false);

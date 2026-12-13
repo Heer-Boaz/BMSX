@@ -16,7 +16,6 @@ inline void CPU::executeClosure(CallFrame& frame, int destination, u32 functionA
 
 inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requested) {
 	const int argCount = supplied < 0 ? std::max(frame.top() - a - 1, 0) : supplied;
-	if (static_cast<size_t>(a) >= frame.registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const auto result = CallResultPlacement::call(a, requested);
 	const Value callee = frame.registers.get(a);
 	if (valueTagIsLuaFunction(valueTag(callee))) {

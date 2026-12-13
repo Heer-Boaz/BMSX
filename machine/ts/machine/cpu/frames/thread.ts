@@ -4,7 +4,7 @@ export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIA
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
 import { CallFrame, FRAME_LINK_SHIFT, FRAME_SLOT_TAG_MASK, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_NO_CALLER, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from '../heap/gc_heap';
-import type { Blua32ExecutionImage } from '../image/execution_image';
+import type { Blua32ExecutionImage, PreparedCode } from '../image/execution_image';
 import { valueNil } from '../values/value';
 import { writeLE32 } from '../../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
@@ -189,6 +189,15 @@ export class Thread {
 	public enterFrame(frame: CallFrame): void {
 		this.currentFrame = frame;
 		this.publishFrame(frame.stackBase);
+	}
+
+	// Same thread and execution image, with the entire register window already
+	// backed. The interpreter retains the PC until it publishes its frontier.
+	public enterAdmittedWindow(base: number, code: PreparedCode): void {
+		this.running.code = code;
+		this.running.bindWindow(base, code.capacity);
+		this.stackTop = base + code.capacity;
+		this.publishFrame(base);
 	}
 
 	private publishFrame(base: number): void {
