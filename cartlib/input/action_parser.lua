@@ -26,6 +26,7 @@ local tk_comma<const> = 12
 local tk_compare<const> = 13
 
 local cache<const> = {}
+local single_modifier_programs<const> = {}
 local single_character_token_kind<const> = {
 	[40] = tk_left_parenthesis,
 	[41] = tk_right_parenthesis,
@@ -630,18 +631,21 @@ function action_parser.compile(src)
 		error('[cartlib/input/action_parser] Unexpected token "' .. self.token_value .. '" in "' .. src .. '".')
 	end
 	enforce_root_modifiers(ast, false)
-	local program_syntax<const>, action_requirement_masks<const> = action_program_syntax.build(
-		ast,
-		#self.action_names
-	)
-	local program<const> = {
-		action_names = self.action_names,
-		action_requirement_masks = action_requirement_masks,
-		evaluation_factory = compile_syntax(
-			program_syntax,
-			'[input.action]'
-		)(),
-	}
+	-- A single action always binds state 1. Its modifier token already
+	-- contains the entire operation, including negation and parameters.
+	-- Share the factory, never the evaluator bound to a player's state.
+	local modifier<const> = ast.kind == node_kind_action and #ast.mods == 1 and ast.mods[1]
+	local template<const> = modifier and single_modifier_programs[modifier]
+	local program<const> = { action_names = self.action_names }
+	if template then
+		program.action_requirement_masks = template.action_requirement_masks
+		program.evaluation_factory = template.evaluation_factory
+	else
+		local chunk<const>, masks<const> = action_program_syntax.build(ast, #self.action_names)
+		program.action_requirement_masks = masks
+		program.evaluation_factory = compile_syntax(chunk, '[input.action]')()
+		if modifier then single_modifier_programs[modifier] = program end
+	end
 	cache[src] = program
 	return program
 end

@@ -45,6 +45,18 @@ return {
 			assert(program == action_parser.compile('a[p] || b[p]'))
 			assert(program.action_names[1] == 'a' and program.action_names[2] == 'b')
 
+			local left<const> = action_parser.compile('left[jp]')
+			local right<const> = action_parser.compile('right[jp]')
+			assert(left.action_names[1] == 'left' and right.action_names[1] == 'right')
+			local a<const> = action_state({ just_pressed = true })
+			local b<const> = action_state({})
+			local left_eval<const> = left.evaluation_factory({ evaluation_serial = 0 }, { a }, 4)
+			local right_eval<const> = right.evaluation_factory({ evaluation_serial = 0 }, { b }, 4)
+			assert(left_eval() and not right_eval())
+			a.consumed, b.just_pressed = true, true
+			assert(not left_eval() and right_eval())
+			assert(not evaluate('right[!jp]', { b }, 4))
+
 			local reads<const> = { 0, 0 }
 			local clock_state<const> = {
 				evaluation_serial = 1,

@@ -25,7 +25,13 @@ return {
 			local tags<const> = compile_matcher({ has_tag = { 'combat', 'boss' } })
 			assert(tags({ tags = { 'boss', 'combat', 'phase2' } }))
 			assert(not tags({ tags = { 'combat' } }))
-			assert(not tags({}))
+			assert(tags({}) == nil)
+			assert(tags({ tags = false }) == false)
+
+			local key<const>, value<const> = {}, {}
+			local by_identity<const> = compile_matcher({ equals = { [key] = value, [false] = 7 } })
+			assert(by_identity({ [key] = value, [false] = 7 }))
+			assert(not by_identity({ [key] = {}, [false] = 7 }))
 
 			local composed<const> = compile_matcher({
 				equals = { event = 'damage' },
@@ -51,6 +57,11 @@ return {
 				},
 			})
 			assert(short_circuit(nil))
+			local guarded<const> = setmetatable({ event = 'miss' }, {
+				__index = function() error('evaluated a skipped field') end,
+			})
+			assert(short_circuit(guarded))
+			assert(not composed(guarded))
 		end,
 	},
 }

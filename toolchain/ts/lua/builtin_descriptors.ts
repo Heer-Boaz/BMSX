@@ -35,6 +35,7 @@ export const DEFAULT_LUA_BUILTIN_FUNCTIONS: ReadonlyArray<LuaBuiltinDescriptor> 
 	{ name: 'ipairs', params: ['table'], signature: 'ipairs(t)' },
 	{ name: 'load', params: ['chunk', 'chunkname?', 'mode?', 'env?'], signature: 'load(chunk [, chunkname [, mode [, env]]])', description: 'Compiles supported Lua source into an executable BLua32 closure in RAM.' },
 	{ name: 'lua_compiler.compile_syntax', params: ['chunk', 'chunkname', 'env?'], signature: 'lua_compiler.compile_syntax(chunk, chunkname [, env])', description: 'Compiles a canonical firmware syntax tree into an executable BLua32 closure.' },
+	{ name: 'lua_compiler.function_builder.new', params: ['parameters', 'name'], signature: 'lua_compiler.function_builder.new(parameters, name)', description: 'Emits a closed function in evaluation order, using positional parameters and literal captures.' },
 	{ name: 'next', params: ['table', 'index?'], signature: 'next(table [, index])' },
 	{ name: 'pairs', params: ['table'], signature: 'pairs(t)' },
 	{ name: 'pcall', params: ['func', 'arg...'], signature: 'pcall(f, ...)' },

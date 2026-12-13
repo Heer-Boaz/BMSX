@@ -5,7 +5,6 @@ local parser<const> = require('compiler/parser')
 
 local load_compiler<const> = {}
 local byte<const> = __bmsx_string_byte
-local root_const_pool_register<const> = 1
 
 local mode_accepts_text<const> = function(mode)
 	if mode == nil then
@@ -25,17 +24,13 @@ local create_root_closure<const> = function(function_address, const_pool)
 	return blua32.closure(function_address)
 end
 
-function load_compiler.compile_chunk(chunk, chunk_name, environment, external_scope)
-	local function_address<const>, const_pool<const> = linker.link(
-		compiler.compile(
-			chunk,
-			chunk_name,
-			root_const_pool_register,
-			environment,
-			external_scope
-		)
-	)
+function load_compiler.link(program)
+	local function_address<const>, const_pool<const> = linker.link(program)
 	return create_root_closure(function_address, const_pool)
+end
+
+function load_compiler.compile_chunk(chunk, chunk_name, environment, external_scope)
+	return load_compiler.link(compiler.compile(chunk, chunk_name, environment, external_scope))
 end
 
 function load_compiler.compile(source, chunk_name, mode, environment, external_scope)

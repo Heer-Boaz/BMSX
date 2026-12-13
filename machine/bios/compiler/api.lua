@@ -4,6 +4,7 @@ local pcall<const> = __bmsx_pcall
 
 local compiler_api<const> = {
 	compile_syntax = load_compiler.compile_chunk,
+	function_builder = require('compiler/function_builder'),
 	syntax_factory = require('compiler/syntax_factory'),
 }
 

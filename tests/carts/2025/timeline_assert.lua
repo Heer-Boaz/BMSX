@@ -6,6 +6,25 @@ local world_object<const> = require('cartlib/world/world_object')
 return {
 	kind = 'unit',
 	tests = {
+		frame_and_step_outputs = function()
+			local apply<const> = require('cartlib/timeline/apply')
+			local frame<const> = { nested = { [300] = 7 } }
+			local appliers<const>, paths<const> = apply.compile_frames({ frame, { nested = { [300] = 8 } } }, 1)
+			assert(#paths == 1 and paths[1].path[1] == 'nested' and paths[1].path[2] == 300)
+			local out<const> = {}
+			local entry<const> = {
+				output_receivers = { {}, out },
+				primary_binding = out,
+				bindings = { out, {} },
+				channel_writers = { function(binding, value) binding.count = value end },
+			}
+			appliers[2](entry, { nested = { [300] = 42 } })
+			assert(out[300] == 42)
+			apply.compile_step_apply({ 'visible' }, nil, 1, nil, 2)(entry, false)
+			apply.compile_step_apply({}, nil, 1, 1)(entry, 10)
+			apply.compile_step_apply({}, nil, 2, 1)(entry, 20)
+			assert(out.visible == false and out.count == 10 and entry.bindings[2].count == 20)
+		end,
 		linear_value = function()
 
 			local owner<const> = setmetatable({ id = 'timeline_linear_value_test' }, world_object)
