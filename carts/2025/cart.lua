@@ -9,8 +9,6 @@ local world<const> = require('cartlib/world/world')
 world.configure(require('world_module'))
 require('globals')
 local atlas<const> = require('cartlib/gx/atlas')
-local image<const> = require('cartlib/gx/image')
-local story<const> = require('story')
 local session_model<const> = require('session')
 local combat_module<const> = require('combat')
 local director_module<const> = require('director')
@@ -92,7 +90,6 @@ end
 
 init()
 atlas.load('font')
-atlas.load(image.atlas_id(story.title.bg))
 new_game()
 world.start()
 -- Pietsona intentionally advances one gameplay tick across two display frames.

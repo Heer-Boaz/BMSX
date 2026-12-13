@@ -1,4 +1,7 @@
 local registry<const> = require('cartlib/registry')
+local story<const> = require('story')
+local atlas<const> = require('cartlib/gx/atlas')
+local image<const> = require('cartlib/gx/image')
 
 local play<const> = function(t, extended)
 	t:wait_until('title', function() return registry:get('p3.director') ~= nil end, 120)
@@ -14,6 +17,11 @@ local play<const> = function(t, extended)
 	local visited<const> = {}
 	for i = 1, 1000 do
 		local id<const> = session.node_id
+		local bg<const> = story[id].bg
+		if bg and not visited[id] then
+			assert(director.background.imgid == bg, 'wrong background at ' .. id)
+			assert(atlas.resolve(image.atlas_id(bg))._allocation ~= nil, 'background evicted at ' .. id)
+		end
 		visited[id] = true
 		if id == 'theend' then break end
 		t:press('KeyC', 3)

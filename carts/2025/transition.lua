@@ -1,9 +1,6 @@
 local transition<const> = {}
 require('globals')
-local surface_component<const> = require('cartlib/component/surface_component')
 local gp0<const> = require('cartlib/gx/gp0')
-local atlas<const> = require('cartlib/gx/atlas')
-local image<const> = require('cartlib/gx/image')
 local layout<const> = require('pietsona_font').layout
 local story<const> = require('story')
 local timeline<const> = require('cartlib/timeline/timeline')
@@ -112,10 +109,6 @@ function transition.register_states(states)
 			card.frame = 0
 			card.owner.visible = true
 			local next_node<const> = story[node.next]
-			self.transition_target_bg = next_node.bg
-			if not self.skip_transition_fade and self.transition_target_bg ~= nil then
-				atlas.load(image.atlas_id(next_node.bg))
-			end
 			local style<const> = resolve_transition_style(node, next_node.kind)
 			self.transition_style = style
 			self.transition_palette = build_transition_palette(style)
@@ -142,7 +135,7 @@ function transition.register_states(states)
 			accent:set_presentation_origin(self.transition_accent.x_in - accent.attachment_ox, 0)
 			accent.color = 0
 			if self.skip_transition_fade then
-				apply_background(self.background, self.transition_target_bg)
+				apply_background(self.background, next_node.bg)
 				background.color = p3_black_color
 			else
 				background.color = p3_white_color
@@ -164,14 +157,14 @@ function transition.register_states(states)
 				accent = self.transition_accent,
 			}
 			local tracks<const> = {}
-			if self.transition_target_bg ~= nil then
+			if not self.skip_transition_fade and next_node.bg ~= nil then
 				tracks[1] = {
 					kind = 'value',
 					interpolation = 'step',
 					binding = 'background',
-					apply = surface_component.set_imgid,
+					apply = apply_background,
 					keys = {
-						{ frame = overgang_fade_out_frames - 1, value = self.transition_target_bg },
+						{ frame = overgang_fade_out_frames - 1, value = next_node.bg },
 					},
 				}
 			end
@@ -227,14 +220,6 @@ function transition.register_states(states)
 			end
 			self.fade_style = resolve_transition_style(next_node, target_kind)
 			self.fade_palette = build_transition_palette(self.fade_style)
-			local target_node = next_node
-			if next_kind == 'transition' then
-				target_node = story[next_node.next]
-			end
-			self.fade_target_bg = target_node.bg
-			if self.fade_target_bg ~= nil then
-				atlas.load(image.atlas_id(target_node.bg))
-			end
 			show_background(self.background, nil)
 			hide_transition_layers(self.transition_visual)
 			local overlay<const> = self.transition_visual.overlay
@@ -255,9 +240,9 @@ function transition.register_states(states)
 					kind = 'value',
 					interpolation = 'step',
 					binding = 'background',
-					apply = surface_component.set_imgid,
+					apply = apply_background,
 					keys = {
-						{ frame = fade_out_frames - 1, value = self.fade_target_bg },
+						{ frame = fade_out_frames - 1, value = next_node.bg },
 					},
 				}
 			end

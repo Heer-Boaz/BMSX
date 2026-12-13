@@ -225,8 +225,6 @@ function combat.define_fsm()
 		hide_combat_visuals(self.combat_visuals)
 		local next_kind<const> = story[self.node_id].kind
 		if next_kind == 'transition' then
-			local target_node<const> = story[story[self.node_id].next]
-			atlas.load(image.atlas_id(target_node.bg))
 			self.skip_transition_fade = true
 			return '/combat_done'
 		end
@@ -237,7 +235,6 @@ function combat.define_fsm()
 			target_node = story[self.node_id]
 		end
 		self.combat_exit_target_bg = target_node.bg
-		atlas.load(image.atlas_id(target_node.bg))
 		return '/combat_exit_fade_in'
 	end
 

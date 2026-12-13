@@ -1,6 +1,9 @@
 screen_width = 320
 screen_height = 240
 
+local atlas<const> = require('cartlib/gx/atlas')
+local image<const> = require('cartlib/gx/image')
+
 -- Transition/overgang timing is authored as a ROM data asset and read back via
 -- the build/link `bmsx/assets` symbols: the addresses inline to constants at this
 -- use site and `bin.decode` reads the packed bytes (no PICO-style runtime lookup).
@@ -194,13 +197,13 @@ function apply_background(background, id)
 	if id == nil then
 		return
 	end
+	-- Loading the next atlas can evict the visible one. Admit it at the image swap.
+	atlas.load(image.atlas_id(id))
 	background:set_imgid(id)
 end
 
 function show_background(background, id)
-	if id ~= nil then
-		background:set_imgid(id)
-	end
+	apply_background(background, id)
 	background.owner.visible = true
 	background.color = p3_white_color
 	return background
