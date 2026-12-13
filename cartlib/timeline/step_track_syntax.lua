@@ -22,34 +22,32 @@ local if_statement<const> = syntax_factory.if_statement
 local while_statement<const> = syntax_factory.while_statement
 local numeric_for_statement<const> = syntax_factory.numeric_for_statement
 
-local step_symbols<const> = {
-	apply_step_bucket = generated_symbol('apply_step_bucket'),
-	sample_step_tracks = generated_symbol('sample_step_tracks'),
-	sample_time_step_tracks = generated_symbol('sample_time_step_tracks'),
-	state = generated_symbol('state'),
-	keys = generated_symbol('keys'),
-	index = generated_symbol('index'),
-	key = generated_symbol('key'),
-	previous_key = generated_symbol('previous_key'),
-	next_key = generated_symbol('next_key'),
-}
+local symbol_apply_step_bucket<const> = generated_symbol('apply_step_bucket')
+local symbol_sample_step_tracks<const> = generated_symbol('sample_step_tracks')
+local symbol_sample_time_step_tracks<const> = generated_symbol('sample_time_step_tracks')
+local symbol_state<const> = generated_symbol('state')
+local symbol_keys<const> = generated_symbol('keys')
+local symbol_index<const> = generated_symbol('index')
+local symbol_key<const> = generated_symbol('key')
+local symbol_previous_key<const> = generated_symbol('previous_key')
+local symbol_next_key<const> = generated_symbol('next_key')
 
 function step_track_syntax.emit_dependency_captures(statements, values)
 	if values.has_frame_steps then
 		statements[#statements + 1] = local_statement(
-			step_symbols.apply_step_bucket,
+			symbol_apply_step_bucket,
 			identifier('apply_step_bucket'),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			step_symbols.sample_step_tracks,
+			symbol_sample_step_tracks,
 			identifier('sample_step_tracks'),
 			true
 		)
 	end
 	if values.has_time_steps then
 		statements[#statements + 1] = local_statement(
-			step_symbols.sample_time_step_tracks,
+			symbol_sample_time_step_tracks,
 			identifier('sample_time_step_tracks'),
 			true
 		)
@@ -85,7 +83,7 @@ local emit_position_frame_steps<const> = function(statements, values, runner_sym
 			flag_set_expression(values.sample_flag, runner_symbols),
 			block({
 				call_statement(call_expression(
-					step_symbols.sample_step_tracks,
+					symbol_sample_step_tracks,
 					append_callback_arguments({
 						runner_symbols.entry,
 						runner_symbols.steps,
@@ -107,7 +105,7 @@ local emit_frame_bucket<const> = function(values, runner_symbols, lane, frame)
 	else
 		arguments[2] = index_expression(spans, frame)
 	end
-	return call_statement(call_expression(step_symbols.apply_step_bucket,
+	return call_statement(call_expression(symbol_apply_step_bucket,
 		append_callback_arguments(arguments, values, runner_symbols)))
 end
 
@@ -143,7 +141,7 @@ local emit_play_frame_steps<const> = function(statements, values, runner_symbols
 			discontinuity,
 			block({
 				call_statement(call_expression(
-					step_symbols.sample_step_tracks,
+					symbol_sample_step_tracks,
 					append_callback_arguments({
 						runner_symbols.entry,
 						runner_symbols.steps,
@@ -181,7 +179,7 @@ end
 local apply_time_boundary_state_statements<const> = function(values, runner_symbols)
 	return {
 		local_statement(
-			step_symbols.state,
+			symbol_state,
 			member_expression(runner_symbols.steps, 'end_time_step_state'),
 			false
 		),
@@ -194,44 +192,44 @@ local apply_time_boundary_state_statements<const> = function(values, runner_symb
 				),
 				block({
 					assignment_statement(
-						step_symbols.state,
+						symbol_state,
 						member_expression(runner_symbols.steps, 'start_time_step_state')
 					),
 				})
 			),
 		}),
 		local_statement(
-			step_symbols.keys,
-			member_expression(step_symbols.state, 'keys'),
+			symbol_keys,
+			member_expression(symbol_state, 'keys'),
 			true
 		),
 		numeric_for_statement(
-			step_symbols.index,
+			symbol_index,
 			numeric_literal(1),
-			member_expression(step_symbols.state, 'key_count'),
+			member_expression(symbol_state, 'key_count'),
 			nil,
 			block({
 				local_statement(
-					step_symbols.key,
-					index_expression(step_symbols.keys, step_symbols.index),
+					symbol_key,
+					index_expression(symbol_keys, symbol_index),
 					true
 				),
 				call_statement(call_expression(
-					member_expression(step_symbols.key, 'apply'),
+					member_expression(symbol_key, 'apply'),
 					append_callback_arguments({
 						runner_symbols.entry,
-						member_expression(step_symbols.key, 'value'),
+						member_expression(symbol_key, 'value'),
 					}, values, runner_symbols)
 				)),
 			})
 		),
 		assignment_statement(
 			member_expression(runner_symbols.entry, 'previous_time_step_key'),
-			member_expression(step_symbols.state, 'previous_time_key')
+			member_expression(symbol_state, 'previous_time_key')
 		),
 		assignment_statement(
 			member_expression(runner_symbols.entry, 'next_time_step_key'),
-			member_expression(step_symbols.state, 'next_time_key')
+			member_expression(symbol_state, 'next_time_key')
 		),
 	}
 end
@@ -239,7 +237,7 @@ end
 local advance_time_step_statements<const> = function(values, runner_symbols)
 	return {
 		local_statement(
-			step_symbols.key,
+			symbol_key,
 			member_expression(runner_symbols.entry, 'next_time_step_key'),
 			false
 		),
@@ -249,53 +247,53 @@ local advance_time_step_statements<const> = function(values, runner_symbols)
 					syntax.binary_and,
 					binary_expression(
 						syntax.binary_not_equal,
-						step_symbols.key,
+						symbol_key,
 						nil_literal()
 					),
 					binary_expression(
 						syntax.binary_less_equal,
-						member_expression(step_symbols.key, 'time_ms'),
+						member_expression(symbol_key, 'time_ms'),
 						runner_symbols.time_ms
 					)
 				),
 				block({
-					local_statement(step_symbols.previous_key, nil, false),
+					local_statement(symbol_previous_key, nil, false),
 					while_statement(
 						binary_expression(
 							syntax.binary_and,
 							binary_expression(
 								syntax.binary_not_equal,
-								step_symbols.key,
+								symbol_key,
 								nil_literal()
 							),
 							binary_expression(
 								syntax.binary_less_equal,
-								member_expression(step_symbols.key, 'time_ms'),
+								member_expression(symbol_key, 'time_ms'),
 								runner_symbols.time_ms
 							)
 						),
 						block({
 							call_statement(call_expression(
-								member_expression(step_symbols.key, 'apply'),
+								member_expression(symbol_key, 'apply'),
 								append_callback_arguments({
 									runner_symbols.entry,
-									member_expression(step_symbols.key, 'value'),
+									member_expression(symbol_key, 'value'),
 								}, values, runner_symbols)
 							)),
-							assignment_statement(step_symbols.previous_key, step_symbols.key),
+							assignment_statement(symbol_previous_key, symbol_key),
 							assignment_statement(
-								step_symbols.key,
-								member_expression(step_symbols.key, 'next_time_key')
+								symbol_key,
+								member_expression(symbol_key, 'next_time_key')
 							),
 						})
 					),
 					assignment_statement(
 						member_expression(runner_symbols.entry, 'previous_time_step_key'),
-						step_symbols.previous_key
+						symbol_previous_key
 					),
 					assignment_statement(
 						member_expression(runner_symbols.entry, 'next_time_step_key'),
-						step_symbols.key
+						symbol_key
 					),
 				})
 			),
@@ -306,7 +304,7 @@ end
 local retreat_time_step_statements<const> = function(values, runner_symbols)
 	return {
 		local_statement(
-			step_symbols.key,
+			symbol_key,
 			member_expression(runner_symbols.entry, 'previous_time_step_key'),
 			false
 		),
@@ -316,69 +314,69 @@ local retreat_time_step_statements<const> = function(values, runner_symbols)
 					syntax.binary_and,
 					binary_expression(
 						syntax.binary_not_equal,
-						step_symbols.key,
+						symbol_key,
 						nil_literal()
 					),
 					binary_expression(
 						syntax.binary_greater,
-						member_expression(step_symbols.key, 'time_ms'),
+						member_expression(symbol_key, 'time_ms'),
 						runner_symbols.time_ms
 					)
 				),
 				block({
-					local_statement(step_symbols.next_key, nil, false),
+					local_statement(symbol_next_key, nil, false),
 					while_statement(
 						binary_expression(
 							syntax.binary_and,
 							binary_expression(
 								syntax.binary_not_equal,
-								step_symbols.key,
+								symbol_key,
 								nil_literal()
 							),
 							binary_expression(
 								syntax.binary_greater,
-								member_expression(step_symbols.key, 'time_ms'),
+								member_expression(symbol_key, 'time_ms'),
 								runner_symbols.time_ms
 							)
 						),
 						block({
 							local_statement(
-								step_symbols.previous_key,
-								member_expression(step_symbols.key, 'previous_key'),
+								symbol_previous_key,
+								member_expression(symbol_key, 'previous_key'),
 								true
 							),
 							if_statement({
 								if_clause(
 									binary_expression(
 										syntax.binary_not_equal,
-										step_symbols.previous_key,
+										symbol_previous_key,
 										nil_literal()
 									),
 									block({
 										call_statement(call_expression(
-											member_expression(step_symbols.previous_key, 'apply'),
+											member_expression(symbol_previous_key, 'apply'),
 											append_callback_arguments({
 												runner_symbols.entry,
-												member_expression(step_symbols.previous_key, 'value'),
+												member_expression(symbol_previous_key, 'value'),
 											}, values, runner_symbols)
 										)),
 									})
 								),
 							}),
-							assignment_statement(step_symbols.next_key, step_symbols.key),
+							assignment_statement(symbol_next_key, symbol_key),
 							assignment_statement(
-								step_symbols.key,
-								member_expression(step_symbols.key, 'previous_time_key')
+								symbol_key,
+								member_expression(symbol_key, 'previous_time_key')
 							),
 						})
 					),
 					assignment_statement(
 						member_expression(runner_symbols.entry, 'previous_time_step_key'),
-						step_symbols.key
+						symbol_key
 					),
 					assignment_statement(
 						member_expression(runner_symbols.entry, 'next_time_step_key'),
-						step_symbols.next_key
+						symbol_next_key
 					),
 				})
 			),
@@ -395,7 +393,7 @@ local emit_play_time_steps<const> = function(statements, values, runner_symbols)
 		),
 		else_clause(block({
 			call_statement(call_expression(
-				step_symbols.sample_time_step_tracks,
+				symbol_sample_time_step_tracks,
 				append_callback_arguments({
 					runner_symbols.entry,
 					runner_symbols.steps,
@@ -427,7 +425,7 @@ end
 
 local emit_position_time_steps<const> = function(statements, values, runner_symbols)
 	statements[#statements + 1] = call_statement(call_expression(
-		step_symbols.sample_time_step_tracks,
+		symbol_sample_time_step_tracks,
 		append_callback_arguments({
 			runner_symbols.entry,
 			runner_symbols.steps,

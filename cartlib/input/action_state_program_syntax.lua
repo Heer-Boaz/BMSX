@@ -26,61 +26,59 @@ local numeric_for_statement<const> = syntax_factory.numeric_for_statement
 local return_statement<const> = syntax_factory.return_statement
 local no_edge_delta<const> = action_syntax.no_edge_delta
 
-local symbols<const> = {
-	state = generated_symbol('state'),
-	frame = generated_symbol('frame'),
-	previous_edge_id = generated_symbol('previous_edge_id'),
-	evaluation_serial = generated_symbol('evaluation_serial'),
-	pressed = generated_symbol('pressed'),
-	just_pressed = generated_symbol('just_pressed'),
-	just_released = generated_symbol('just_released'),
-	all_just_pressed = generated_symbol('all_just_pressed'),
-	all_just_released = generated_symbol('all_just_released'),
-	consumed = generated_symbol('consumed'),
-	has_press_time = generated_symbol('has_press_time'),
-	press_time = generated_symbol('press_time'),
-	press_id = generated_symbol('press_id'),
-	value_q16 = generated_symbol('value_q16'),
-	value_x_q16 = generated_symbol('value_x_q16'),
-	value_y_q16 = generated_symbol('value_y_q16'),
-	min_press_delta = generated_symbol('min_press_delta'),
-	min_release_delta = generated_symbol('min_release_delta'),
-	sources = generated_symbol('sources'),
-	source_index = generated_symbol('source_index'),
-	list = generated_symbol('list'),
-	source_all_just_pressed = generated_symbol('source_all_just_pressed'),
-	source_all_just_released = generated_symbol('source_all_just_released'),
-	source_value_q16 = generated_symbol('source_value_q16'),
-	source_value_x_q16 = generated_symbol('source_value_x_q16'),
-	source_value_y_q16 = generated_symbol('source_value_y_q16'),
-	button_index = generated_symbol('button_index'),
-	button = generated_symbol('button'),
-	button_pressed = generated_symbol('button_pressed'),
-	button_press_edge_id = generated_symbol('button_press_edge_id'),
-	button_release_edge_id = generated_symbol('button_release_edge_id'),
-	button_just_pressed = generated_symbol('button_just_pressed'),
-	button_just_released = generated_symbol('button_just_released'),
-	button_consumed = generated_symbol('button_consumed'),
-	press_delta = generated_symbol('press_delta'),
-	release_delta = generated_symbol('release_delta'),
-	button_press_time = generated_symbol('button_press_time'),
-	button_value_q16 = generated_symbol('button_value_q16'),
-	button_value_x_q16 = generated_symbol('button_value_x_q16'),
-	button_value_y_q16 = generated_symbol('button_value_y_q16'),
-}
+local symbol_state<const> = generated_symbol('state')
+local symbol_frame<const> = generated_symbol('frame')
+local symbol_previous_edge_id<const> = generated_symbol('previous_edge_id')
+local symbol_evaluation_serial<const> = generated_symbol('evaluation_serial')
+local symbol_pressed<const> = generated_symbol('pressed')
+local symbol_just_pressed<const> = generated_symbol('just_pressed')
+local symbol_just_released<const> = generated_symbol('just_released')
+local symbol_all_just_pressed<const> = generated_symbol('all_just_pressed')
+local symbol_all_just_released<const> = generated_symbol('all_just_released')
+local symbol_consumed<const> = generated_symbol('consumed')
+local symbol_has_press_time<const> = generated_symbol('has_press_time')
+local symbol_press_time<const> = generated_symbol('press_time')
+local symbol_press_id<const> = generated_symbol('press_id')
+local symbol_value_q16<const> = generated_symbol('value_q16')
+local symbol_value_x_q16<const> = generated_symbol('value_x_q16')
+local symbol_value_y_q16<const> = generated_symbol('value_y_q16')
+local symbol_min_press_delta<const> = generated_symbol('min_press_delta')
+local symbol_min_release_delta<const> = generated_symbol('min_release_delta')
+local symbol_sources<const> = generated_symbol('sources')
+local symbol_source_index<const> = generated_symbol('source_index')
+local symbol_list<const> = generated_symbol('list')
+local symbol_source_all_just_pressed<const> = generated_symbol('source_all_just_pressed')
+local symbol_source_all_just_released<const> = generated_symbol('source_all_just_released')
+local symbol_source_value_q16<const> = generated_symbol('source_value_q16')
+local symbol_source_value_x_q16<const> = generated_symbol('source_value_x_q16')
+local symbol_source_value_y_q16<const> = generated_symbol('source_value_y_q16')
+local symbol_button_index<const> = generated_symbol('button_index')
+local symbol_button<const> = generated_symbol('button')
+local symbol_button_pressed<const> = generated_symbol('button_pressed')
+local symbol_button_press_edge_id<const> = generated_symbol('button_press_edge_id')
+local symbol_button_release_edge_id<const> = generated_symbol('button_release_edge_id')
+local symbol_button_just_pressed<const> = generated_symbol('button_just_pressed')
+local symbol_button_just_released<const> = generated_symbol('button_just_released')
+local symbol_button_consumed<const> = generated_symbol('button_consumed')
+local symbol_press_delta<const> = generated_symbol('press_delta')
+local symbol_release_delta<const> = generated_symbol('release_delta')
+local symbol_button_press_time<const> = generated_symbol('button_press_time')
+local symbol_button_value_q16<const> = generated_symbol('button_value_q16')
+local symbol_button_value_x_q16<const> = generated_symbol('button_value_x_q16')
+local symbol_button_value_y_q16<const> = generated_symbol('button_value_y_q16')
 
 -- Runtime fields keep their table keys; accumulator references retain their
 -- independently owned lexical symbols.
 local direct_state_fields<const> = {
-	{ key = 'pressed', symbol = symbols.pressed },
-	{ key = 'just_pressed', symbol = symbols.just_pressed },
-	{ key = 'just_released', symbol = symbols.just_released },
-	{ key = 'all_just_pressed', symbol = symbols.all_just_pressed },
-	{ key = 'all_just_released', symbol = symbols.all_just_released },
-	{ key = 'consumed', symbol = symbols.consumed },
-	{ key = 'press_time', symbol = symbols.press_time },
-	{ key = 'press_id', symbol = symbols.press_id },
-	{ key = 'value_q16', symbol = symbols.value_q16 },
+	{ key = 'pressed', symbol = symbol_pressed },
+	{ key = 'just_pressed', symbol = symbol_just_pressed },
+	{ key = 'just_released', symbol = symbol_just_released },
+	{ key = 'all_just_pressed', symbol = symbol_all_just_pressed },
+	{ key = 'all_just_released', symbol = symbol_all_just_released },
+	{ key = 'consumed', symbol = symbol_consumed },
+	{ key = 'press_time', symbol = symbol_press_time },
+	{ key = 'press_id', symbol = symbol_press_id },
+	{ key = 'value_q16', symbol = symbol_value_q16 },
 }
 
 local requirement_enabled<const> = function(mask, flag)
@@ -126,94 +124,94 @@ end
 local emit_accumulator_locals<const> = function(statements, shape)
 	if shape.pressed then
 		statements[#statements + 1] = local_statement(
-			symbols.pressed,
+			symbol_pressed,
 			boolean_literal(false),
 			false
 		)
 	end
 	if shape.just_pressed then
 		statements[#statements + 1] = local_statement(
-			symbols.just_pressed,
+			symbol_just_pressed,
 			boolean_literal(false),
 			false
 		)
 	end
 	if shape.just_released then
 		statements[#statements + 1] = local_statement(
-			symbols.just_released,
+			symbol_just_released,
 			boolean_literal(false),
 			false
 		)
 	end
 	if shape.all_just_pressed then
 		statements[#statements + 1] = local_statement(
-			symbols.all_just_pressed,
+			symbol_all_just_pressed,
 			boolean_literal(false),
 			false
 		)
 	end
 	if shape.all_just_released then
 		statements[#statements + 1] = local_statement(
-			symbols.all_just_released,
+			symbol_all_just_released,
 			boolean_literal(false),
 			false
 		)
 	end
 	if shape.consumed then
 		statements[#statements + 1] = local_statement(
-			symbols.consumed,
+			symbol_consumed,
 			boolean_literal(false),
 			false
 		)
 	end
 	if shape.press_time then
 		statements[#statements + 1] = local_statement(
-			symbols.has_press_time,
+			symbol_has_press_time,
 			boolean_literal(false),
 			false
 		)
 		statements[#statements + 1] = local_statement(
-			symbols.press_time,
+			symbol_press_time,
 			numeric_literal(0),
 			false
 		)
 	end
 	if shape.press_id then
 		statements[#statements + 1] = local_statement(
-			symbols.press_id,
+			symbol_press_id,
 			numeric_literal(0),
 			false
 		)
 	end
 	if shape.value_q16 then
 		statements[#statements + 1] = local_statement(
-			symbols.value_q16,
+			symbol_value_q16,
 			numeric_literal(0),
 			false
 		)
 	end
 	if shape.vector_q16 then
 		statements[#statements + 1] = local_statement(
-			symbols.value_x_q16,
+			symbol_value_x_q16,
 			numeric_literal(0),
 			false
 		)
 		statements[#statements + 1] = local_statement(
-			symbols.value_y_q16,
+			symbol_value_y_q16,
 			numeric_literal(0),
 			false
 		)
 	end
 	if shape.press_delta then
 		statements[#statements + 1] = local_statement(
-			symbols.min_press_delta,
+			symbol_min_press_delta,
 			numeric_literal(no_edge_delta),
 			false
 		)
 	end
 	if shape.release_delta then
 		statements[#statements + 1] = local_statement(
-			symbols.min_release_delta,
+			symbol_min_release_delta,
 			numeric_literal(no_edge_delta),
 			false
 		)
@@ -222,66 +220,66 @@ end
 
 local emit_button_captures<const> = function(statements, shape)
 	statements[#statements + 1] = local_statement(
-		symbols.button,
-		index_expression(symbols.list, symbols.button_index),
+		symbol_button,
+		index_expression(symbol_list, symbol_button_index),
 		true
 	)
 	if shape.button_pressed then
 		statements[#statements + 1] = local_statement(
-			symbols.button_pressed,
-			member_expression(symbols.button, 'pressed'),
+			symbol_button_pressed,
+			member_expression(symbol_button, 'pressed'),
 			true
 		)
 	end
 	if shape.button_just_pressed then
 		statements[#statements + 1] = local_statement(
-			symbols.button_press_edge_id,
-			member_expression(symbols.button, 'press_edge_id'),
+			symbol_button_press_edge_id,
+			member_expression(symbol_button, 'press_edge_id'),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			symbols.button_just_pressed,
+			symbol_button_just_pressed,
 			binary_expression(
 				syntax.binary_greater,
-				symbols.button_press_edge_id,
-				symbols.previous_edge_id
+				symbol_button_press_edge_id,
+				symbol_previous_edge_id
 			),
 			true
 		)
 	end
 	if shape.button_just_released then
 		statements[#statements + 1] = local_statement(
-			symbols.button_release_edge_id,
-			member_expression(symbols.button, 'release_edge_id'),
+			symbol_button_release_edge_id,
+			member_expression(symbol_button, 'release_edge_id'),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			symbols.button_just_released,
+			symbol_button_just_released,
 			binary_expression(
 				syntax.binary_greater,
-				symbols.button_release_edge_id,
-				symbols.previous_edge_id
+				symbol_button_release_edge_id,
+				symbol_previous_edge_id
 			),
 			true
 		)
 	end
 	if shape.consumed then
 		statements[#statements + 1] = local_statement(
-			symbols.button_consumed,
+			symbol_button_consumed,
 			binary_expression(
 				syntax.binary_and,
 				binary_expression(
 					syntax.binary_equal,
-					member_expression(symbols.button, 'consumed_press_id'),
-					symbols.button_press_edge_id
+					member_expression(symbol_button, 'consumed_press_id'),
+					symbol_button_press_edge_id
 				),
 				binary_expression(
 					syntax.binary_or,
-					symbols.button_pressed,
+					symbol_button_pressed,
 					binary_expression(
 						syntax.binary_or,
-						symbols.button_just_pressed,
-						symbols.button_just_released
+						symbol_button_just_pressed,
+						symbol_button_just_released
 					)
 				)
 			),
@@ -293,61 +291,61 @@ end
 local emit_boolean_aggregation<const> = function(statements, shape)
 	if shape.pressed then
 		statements[#statements + 1] = assignment_statement(
-			symbols.pressed,
+			symbol_pressed,
 			binary_expression(
 				syntax.binary_or,
-				symbols.pressed,
-				symbols.button_pressed
+				symbol_pressed,
+				symbol_button_pressed
 			)
 		)
 	end
 	if shape.just_pressed then
 		statements[#statements + 1] = assignment_statement(
-			symbols.just_pressed,
+			symbol_just_pressed,
 			binary_expression(
 				syntax.binary_or,
-				symbols.just_pressed,
-				symbols.button_just_pressed
+				symbol_just_pressed,
+				symbol_button_just_pressed
 			)
 		)
 	end
 	if shape.just_released then
 		statements[#statements + 1] = assignment_statement(
-			symbols.just_released,
+			symbol_just_released,
 			binary_expression(
 				syntax.binary_or,
-				symbols.just_released,
-				symbols.button_just_released
+				symbol_just_released,
+				symbol_button_just_released
 			)
 		)
 	end
 	if shape.all_just_pressed then
 		statements[#statements + 1] = assignment_statement(
-			symbols.source_all_just_pressed,
+			symbol_source_all_just_pressed,
 			binary_expression(
 				syntax.binary_and,
-				symbols.source_all_just_pressed,
-				symbols.button_just_pressed
+				symbol_source_all_just_pressed,
+				symbol_button_just_pressed
 			)
 		)
 	end
 	if shape.all_just_released then
 		statements[#statements + 1] = assignment_statement(
-			symbols.source_all_just_released,
+			symbol_source_all_just_released,
 			binary_expression(
 				syntax.binary_and,
-				symbols.source_all_just_released,
-				symbols.button_just_released
+				symbol_source_all_just_released,
+				symbol_button_just_released
 			)
 		)
 	end
 	if shape.consumed then
 		statements[#statements + 1] = assignment_statement(
-			symbols.consumed,
+			symbol_consumed,
 			binary_expression(
 				syntax.binary_or,
-				symbols.consumed,
-				symbols.button_consumed
+				symbol_consumed,
+				symbol_button_consumed
 			)
 		)
 	end
@@ -356,30 +354,30 @@ end
 local emit_delta_aggregation<const> = function(statements, shape)
 	if shape.press_delta then
 		statements[#statements + 1] = local_statement(
-			symbols.press_delta,
+			symbol_press_delta,
 			binary_expression(
 				syntax.binary_subtract,
-				symbols.frame,
-				member_expression(symbols.button, 'last_press_frame')
+				symbol_frame,
+				member_expression(symbol_button, 'last_press_frame')
 			),
 			false
 		)
 		statements[#statements + 1] = if_statement({
-			if_clause(symbols.button_pressed, block({
-				assignment_statement(symbols.press_delta, numeric_literal(-1)),
+			if_clause(symbol_button_pressed, block({
+				assignment_statement(symbol_press_delta, numeric_literal(-1)),
 			})),
 		})
 		statements[#statements + 1] = if_statement({
 			if_clause(
 				binary_expression(
 					syntax.binary_less,
-					symbols.press_delta,
-					symbols.min_press_delta
+					symbol_press_delta,
+					symbol_min_press_delta
 				),
 				block({
 					assignment_statement(
-						symbols.min_press_delta,
-						symbols.press_delta
+						symbol_min_press_delta,
+						symbol_press_delta
 					),
 				})
 			),
@@ -387,30 +385,30 @@ local emit_delta_aggregation<const> = function(statements, shape)
 	end
 	if shape.release_delta then
 		statements[#statements + 1] = local_statement(
-			symbols.release_delta,
+			symbol_release_delta,
 			binary_expression(
 				syntax.binary_subtract,
-				symbols.frame,
-				member_expression(symbols.button, 'last_release_frame')
+				symbol_frame,
+				member_expression(symbol_button, 'last_release_frame')
 			),
 			false
 		)
 		statements[#statements + 1] = if_statement({
-			if_clause(symbols.button_just_released, block({
-				assignment_statement(symbols.release_delta, numeric_literal(-1)),
+			if_clause(symbol_button_just_released, block({
+				assignment_statement(symbol_release_delta, numeric_literal(-1)),
 			})),
 		})
 		statements[#statements + 1] = if_statement({
 			if_clause(
 				binary_expression(
 					syntax.binary_less,
-					symbols.release_delta,
-					symbols.min_release_delta
+					symbol_release_delta,
+					symbol_min_release_delta
 				),
 				block({
 					assignment_statement(
-						symbols.min_release_delta,
-						symbols.release_delta
+						symbol_min_release_delta,
+						symbol_release_delta
 					),
 				})
 			),
@@ -425,11 +423,11 @@ local emit_pressed_aggregation<const> = function(statements, shape)
 	if shape.press_time then
 		local body<const> = {}
 		body[#body + 1] = local_statement(
-			symbols.button_press_time,
+			symbol_button_press_time,
 			binary_expression(
 				syntax.binary_subtract,
-				symbols.frame,
-				member_expression(symbols.button, 'press_start_frame')
+				symbol_frame,
+				member_expression(symbol_button, 'press_start_frame')
 			),
 			true
 		)
@@ -437,21 +435,21 @@ local emit_pressed_aggregation<const> = function(statements, shape)
 			if_clause(
 				binary_expression(
 					syntax.binary_or,
-					unary_expression(syntax.unary_not, symbols.has_press_time),
+					unary_expression(syntax.unary_not, symbol_has_press_time),
 					binary_expression(
 						syntax.binary_less,
-						symbols.button_press_time,
-						symbols.press_time
+						symbol_button_press_time,
+						symbol_press_time
 					)
 				),
 				block({
-					assignment_statement(symbols.has_press_time, boolean_literal(true)),
-					assignment_statement(symbols.press_time, symbols.button_press_time),
+					assignment_statement(symbol_has_press_time, boolean_literal(true)),
+					assignment_statement(symbol_press_time, symbol_button_press_time),
 				})
 			),
 		})
 		statements[#statements + 1] = if_statement({
-			if_clause(symbols.button_pressed, block(body)),
+			if_clause(symbol_button_pressed, block(body)),
 		})
 	end
 	if shape.press_id then
@@ -459,17 +457,17 @@ local emit_pressed_aggregation<const> = function(statements, shape)
 			if_clause(
 				binary_expression(
 					syntax.binary_and,
-					symbols.button_just_pressed,
+					symbol_button_just_pressed,
 					binary_expression(
 						syntax.binary_greater,
-						symbols.button_press_edge_id,
-						symbols.press_id
+						symbol_button_press_edge_id,
+						symbol_press_id
 					)
 				),
 				block({
 					assignment_statement(
-						symbols.press_id,
-						symbols.button_press_edge_id
+						symbol_press_id,
+						symbol_button_press_edge_id
 					),
 				})
 			),
@@ -480,21 +478,21 @@ end
 local emit_value_aggregation<const> = function(statements, shape)
 	if shape.value_q16 then
 		statements[#statements + 1] = local_statement(
-			symbols.button_value_q16,
-			member_expression(symbols.button, 'value_q16'),
+			symbol_button_value_q16,
+			member_expression(symbol_button, 'value_q16'),
 			true
 		)
 		statements[#statements + 1] = if_statement({
 			if_clause(
 				binary_expression(
 					syntax.binary_not_equal,
-					symbols.button_value_q16,
+					symbol_button_value_q16,
 					numeric_literal(0)
 				),
 				block({
 					assignment_statement(
-						symbols.source_value_q16,
-						symbols.button_value_q16
+						symbol_source_value_q16,
+						symbol_button_value_q16
 					),
 				})
 			),
@@ -502,13 +500,13 @@ local emit_value_aggregation<const> = function(statements, shape)
 	end
 	if shape.vector_q16 then
 		statements[#statements + 1] = local_statement(
-			symbols.button_value_x_q16,
-			member_expression(symbols.button, 'value_x_q16'),
+			symbol_button_value_x_q16,
+			member_expression(symbol_button, 'value_x_q16'),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			symbols.button_value_y_q16,
-			member_expression(symbols.button, 'value_y_q16'),
+			symbol_button_value_y_q16,
+			member_expression(symbol_button, 'value_y_q16'),
 			true
 		)
 		statements[#statements + 1] = if_statement({
@@ -517,23 +515,23 @@ local emit_value_aggregation<const> = function(statements, shape)
 					syntax.binary_or,
 					binary_expression(
 						syntax.binary_not_equal,
-						symbols.button_value_x_q16,
+						symbol_button_value_x_q16,
 						numeric_literal(0)
 					),
 					binary_expression(
 						syntax.binary_not_equal,
-						symbols.button_value_y_q16,
+						symbol_button_value_y_q16,
 						numeric_literal(0)
 					)
 				),
 				block({
 					assignment_statement(
-						symbols.source_value_x_q16,
-						symbols.button_value_x_q16
+						symbol_source_value_x_q16,
+						symbol_button_value_x_q16
 					),
 					assignment_statement(
-						symbols.source_value_y_q16,
-						symbols.button_value_y_q16
+						symbol_source_value_y_q16,
+						symbol_button_value_y_q16
 					),
 				})
 			),
@@ -544,33 +542,33 @@ end
 local emit_source_locals<const> = function(statements, shape)
 	if shape.all_just_pressed then
 		statements[#statements + 1] = local_statement(
-			symbols.source_all_just_pressed,
+			symbol_source_all_just_pressed,
 			boolean_literal(true),
 			false
 		)
 	end
 	if shape.all_just_released then
 		statements[#statements + 1] = local_statement(
-			symbols.source_all_just_released,
+			symbol_source_all_just_released,
 			boolean_literal(true),
 			false
 		)
 	end
 	if shape.value_q16 then
 		statements[#statements + 1] = local_statement(
-			symbols.source_value_q16,
+			symbol_source_value_q16,
 			numeric_literal(0),
 			false
 		)
 	end
 	if shape.vector_q16 then
 		statements[#statements + 1] = local_statement(
-			symbols.source_value_x_q16,
+			symbol_source_value_x_q16,
 			numeric_literal(0),
 			false
 		)
 		statements[#statements + 1] = local_statement(
-			symbols.source_value_y_q16,
+			symbol_source_value_y_q16,
 			numeric_literal(0),
 			false
 		)
@@ -580,21 +578,21 @@ end
 local emit_source_fold<const> = function(statements, shape)
 	if shape.all_just_pressed then
 		statements[#statements + 1] = assignment_statement(
-			symbols.all_just_pressed,
+			symbol_all_just_pressed,
 			binary_expression(
 				syntax.binary_or,
-				symbols.all_just_pressed,
-				symbols.source_all_just_pressed
+				symbol_all_just_pressed,
+				symbol_source_all_just_pressed
 			)
 		)
 	end
 	if shape.all_just_released then
 		statements[#statements + 1] = assignment_statement(
-			symbols.all_just_released,
+			symbol_all_just_released,
 			binary_expression(
 				syntax.binary_or,
-				symbols.all_just_released,
-				symbols.source_all_just_released
+				symbol_all_just_released,
+				symbol_source_all_just_released
 			)
 		)
 	end
@@ -603,11 +601,11 @@ local emit_source_fold<const> = function(statements, shape)
 			if_clause(
 				binary_expression(
 					syntax.binary_equal,
-					symbols.value_q16,
+					symbol_value_q16,
 					numeric_literal(0)
 				),
 				block({
-					assignment_statement(symbols.value_q16, symbols.source_value_q16),
+					assignment_statement(symbol_value_q16, symbol_source_value_q16),
 				})
 			),
 		})
@@ -619,23 +617,23 @@ local emit_source_fold<const> = function(statements, shape)
 					syntax.binary_and,
 					binary_expression(
 						syntax.binary_equal,
-						symbols.value_x_q16,
+						symbol_value_x_q16,
 						numeric_literal(0)
 					),
 					binary_expression(
 						syntax.binary_equal,
-						symbols.value_y_q16,
+						symbol_value_y_q16,
 						numeric_literal(0)
 					)
 				),
 				block({
 					assignment_statement(
-						symbols.value_x_q16,
-						symbols.source_value_x_q16
+						symbol_value_x_q16,
+						symbol_source_value_x_q16
 					),
 					assignment_statement(
-						symbols.value_y_q16,
-						symbols.source_value_y_q16
+						symbol_value_y_q16,
+						symbol_source_value_y_q16
 					),
 				})
 			),
@@ -645,14 +643,14 @@ end
 
 local emit_source_loop<const> = function(statements, shape)
 	statements[#statements + 1] = local_statement(
-		symbols.sources,
-		member_expression(symbols.state, 'resolved_sources'),
+		symbol_sources,
+		member_expression(symbol_state, 'resolved_sources'),
 		true
 	)
 	local source_body<const> = {
 		local_statement(
-			symbols.list,
-			index_expression(symbols.sources, symbols.source_index),
+			symbol_list,
+			index_expression(symbol_sources, symbol_source_index),
 			true
 		),
 	}
@@ -664,17 +662,17 @@ local emit_source_loop<const> = function(statements, shape)
 	emit_pressed_aggregation(button_body, shape)
 	emit_value_aggregation(button_body, shape)
 	source_body[#source_body + 1] = numeric_for_statement(
-		symbols.button_index,
+		symbol_button_index,
 		numeric_literal(1),
-		unary_expression(syntax.unary_length, symbols.list),
+		unary_expression(syntax.unary_length, symbol_list),
 		nil,
 		block(button_body)
 	)
 	emit_source_fold(source_body, shape)
 	statements[#statements + 1] = numeric_for_statement(
-		symbols.source_index,
+		symbol_source_index,
 		numeric_literal(1),
-		member_expression(symbols.state, 'resolved_source_count'),
+		member_expression(symbol_state, 'resolved_source_count'),
 		nil,
 		block(source_body)
 	)
@@ -685,48 +683,48 @@ local emit_state_writes<const> = function(statements, shape)
 		local field<const> = direct_state_fields[index]
 		if shape[field.key] then
 			statements[#statements + 1] = assignment_statement(
-				member_expression(symbols.state, field.key),
+				member_expression(symbol_state, field.key),
 				field.symbol
 			)
 		end
 	end
 	if shape.press_delta then
 		statements[#statements + 1] = assignment_statement(
-			member_expression(symbols.state, 'min_press_delta'),
-			symbols.min_press_delta
+			member_expression(symbol_state, 'min_press_delta'),
+			symbol_min_press_delta
 		)
 	end
 	if shape.release_delta then
 		statements[#statements + 1] = assignment_statement(
-			member_expression(symbols.state, 'min_release_delta'),
-			symbols.min_release_delta
+			member_expression(symbol_state, 'min_release_delta'),
+			symbol_min_release_delta
 		)
 	end
 	if shape.vector_q16 then
 		statements[#statements + 1] = assignment_statement(
-			member_expression(symbols.state, 'value_x_q16'),
-			symbols.value_x_q16
+			member_expression(symbol_state, 'value_x_q16'),
+			symbol_value_x_q16
 		)
 		statements[#statements + 1] = assignment_statement(
-			member_expression(symbols.state, 'value_y_q16'),
-			symbols.value_y_q16
+			member_expression(symbol_state, 'value_y_q16'),
+			symbol_value_y_q16
 		)
 	end
 	if shape.guarded_just_pressed then
 		statements[#statements + 1] = call_statement(call_expression(
 			identifier('evaluate_guard'),
-			{ symbols.state, symbols.frame }
+			{ symbol_state, symbol_frame }
 		))
 	end
 	if shape.repeat_state then
 		statements[#statements + 1] = call_statement(call_expression(
 			identifier('evaluate_repeat'),
-			{ symbols.state, symbols.frame }
+			{ symbol_state, symbol_frame }
 		))
 	end
 	statements[#statements + 1] = assignment_statement(
-		member_expression(symbols.state, 'evaluation_serial'),
-		symbols.evaluation_serial
+		member_expression(symbol_state, 'evaluation_serial'),
+		symbol_evaluation_serial
 	)
 end
 
@@ -740,10 +738,10 @@ function action_state_program_syntax.build(requirement_mask)
 		return_statement({
 			function_expression(
 				{
-					symbols.state,
-					symbols.frame,
-					symbols.previous_edge_id,
-					symbols.evaluation_serial,
+					symbol_state,
+					symbol_frame,
+					symbol_previous_edge_id,
+					symbol_evaluation_serial,
 				},
 				block(body)
 			),
