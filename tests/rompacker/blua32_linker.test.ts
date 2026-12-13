@@ -25,7 +25,7 @@ import {
 	linkCartBlua32Image,
 	linkSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { valueInteger, valueString } from '../../machine/ts/machine/cpu/values/value';
 import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { INDEX_KEY, MACHINE_STRING_TEXTS, MachineString, SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS, machineString } from '../../machine/ts/spec/blua32/machine_strings';

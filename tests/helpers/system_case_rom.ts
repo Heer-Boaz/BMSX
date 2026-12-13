@@ -1,6 +1,6 @@
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 

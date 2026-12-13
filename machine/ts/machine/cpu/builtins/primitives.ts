@@ -1,3 +1,4 @@
+import { allocateTemplateTable } from '../interpreter/table_ops';
 import type { CPU } from '../cpu';
 import {
 	EMPTY_STRING, METATABLE_KEY, MachineString, NAME_KEY, PACK_COUNT_KEY, TO_STRING_KEY, luaTypeName, machineString,
@@ -107,7 +108,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			const { registers, base } = args;
 			const tag = args.length === 0 ? ValueTag.Nil : registers.getTag(base);
 			if (tag === ValueTag.RomTable) {
-				out.push(valueTable(cpu.allocateTemplateTable(cpu.gc.tables.rom.template(registers.getPayload(base)))));
+				out.push(valueTable(allocateTemplateTable(cpu, cpu.gc.tables.rom.template(registers.getPayload(base)))));
 				break;
 			}
 			if (tag !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);

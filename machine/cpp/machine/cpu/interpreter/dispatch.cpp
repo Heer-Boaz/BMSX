@@ -8,7 +8,6 @@
 #include "machine/cpu/values/value_comparison.h"
 
 #include "common/compiler.h"
-#include "common/scope_exit.h"
 #include "common/endian.h"
 #include "machine/common/numeric.h"
 #include "spec/blua32/numeric.h"
@@ -696,19 +695,10 @@ dispatch_continue:
 #undef CHARGE_BUDGET
 #undef BUDGET
 
-RunResult CPU::run(int instructionBudget) {
-	m_grantActive = true;
-	ScopeExit endGrant([this] { m_grantActive = false; });
-	if (m_unpublishedRomMask != 0u)
-		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
-	for (;;) {
-		const RunResult result = m_executionHookBinding.hook ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
-		if ((m_runSignals & RunThreadSwitch) == 0u) return result;
-		m_runSignals &= ~(RunThreadSwitch | RunYield);
-		instructionBudget = instructionBudgetRemaining;
-		if (instructionBudget <= 0) return RunResult::Yielded;
-	}
-}
+// Keep both dispatch loops in this translation unit: its ARM code generation
+// flags do not apply to the CPU's grant and thread-switch entry point.
+template RunResult CPU::runLoop<false>(int);
+template RunResult CPU::runLoop<true>(int);
 
 // end repeated-sequence-acceptable
 

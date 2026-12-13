@@ -258,6 +258,11 @@ struct CallFrame {
 	u32 callerResumeIndex() const { return frameLinkIndex(*linkSlot()); }
 	u32 controlFlags() const { return frameLinkFlags(*linkSlot()); }
 	bool hasControlFlag(u32 mask) const { return (controlFlags() & mask) != 0; }
+	bool isFirstFrame() const {
+		const Value* slot = linkSlot();
+		return (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
+			&& valuePayload(slot[-FrameControlSlot::CallerBase]) == 0u;
+	}
 	// The receiver of a detached activation.
 	CallResultPlacement receiver(u32 flags) const {
 		const Value* slot = linkSlot();

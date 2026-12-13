@@ -1,0 +1,207 @@
+import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
+import { INSTRUCTION_BYTES, instructionA, instructionC } from '../../../spec/blua32/instruction_format';
+import { decodeValueCount, encodeFixedValueCount } from '../../../spec/blua32/opcode';
+import { ValueTag } from '../../../spec/blua32/value';
+import { type CPU, RunSignal } from '../cpu';
+import { LuaExecutionError } from '../errors';
+import {
+	FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_TAG_MASK, ProtectedCallKind,
+	ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, CALL_RESULT_IMPLICIT,
+	selectedCallResultCount, type CallFrame,
+} from '../frames/call_state';
+import * as Closure from '../frames/closure';
+import { ThreadStatus } from '../frames/thread';
+import { ThreadField } from '../frames/thread_record';
+import { DispatchOp, type PreparedCode } from '../image/execution_image';
+import { valueNil } from '../values/value';
+import { finishUnwindMethod } from './close';
+import { finishConcatReturns } from './concat';
+import { refreshWord } from './dispatch';
+import { invokeCallableTable } from './table_ops';
+
+export function executeClosure(cpu: CPU, frame: CallFrame, a: number, functionAddress: number): void {
+	if (!cpu.readFunctionRecordOnBus(cpu.activeExecutionImage, functionAddress)) {
+		cpu.hardHalt();
+		return;
+	}
+	// A published record without captures is its own value: every evaluation of the
+	// expression gives the same function (Lua 5.5 leaves closure identity open).
+	const record = cpu.functionRecordLatch;
+	if (record.romBacked && record.recordUpvalueCount === 0) {
+		frame.registers.setRomFunction(a, record.functionAddress);
+		return;
+	}
+	const closure = cpu.createClosure(frame);
+	if (closure === 0) {
+		return;
+	}
+	frame.registers.setClosure(a, closure);
+}
+
+export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c: number): boolean {
+	const registers = frame.registers;
+	const argCount = decodeValueCount(b, Math.max(frame.top - a - 1, 0));
+	const capacity = registers.capacity();
+	if (a >= capacity) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	switch (registers.getTag(a)) {
+		case ValueTag.BuiltinFunction: {
+			// Unlike closure placement, a primitive does not reserve a new
+			// argument window. Its shared source must already be backed.
+			const last = a + argCount;
+			if (last >= capacity && frame.stackBase + last >= frame.thread.stackRegisters.capacity()) {
+				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			}
+			if (cpu.runBuiltinFunction(registers.getBuiltinFunctionId(a), frame, a, c, argCount)) finishConcatReturns(cpu);
+			return false;
+		}
+		case ValueTag.Closure: case ValueTag.RomFunction:
+			cpu.pushFrame(registers.getTag(a), registers.getPayload(a), frame, 0, a + 1, argCount);
+			return true;
+		case ValueTag.Table: return invokeCallableTable(cpu, frame, a, c, registers.get(a), a + 1, argCount, -1, true);
+		default:
+			throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+	}
+}
+
+/** LuaJIT's BC_RET (vm_arm.dasc) reads the frame link once, takes the ordinary Lua-to-Lua
+ * return inline and leaves for other frame types on the type bits. Same shape here (C++
+ * CPU::executeReturn): a thread's first frame, protected and detached activations leave this
+ * path on the link's type. */
+export function executeReturn(cpu: CPU, frame: CallFrame, a: number, b: number): boolean {
+	const registers = frame.registers, thread = frame.thread, slots = thread.stackRegisters;
+	const total = decodeValueCount(b, Math.max(frame.top - a, 0));
+	// The link is on the frame's real slot: below a variadic window's arguments.
+	const linkIndex = frame.stackBase - 1 - frame.varargDistance, link = slots.getTag(linkIndex);
+	if ((link & FRAME_TYPE_MASK) !== 0) return executeSpecialReturn(cpu, frame, a, total);
+	// The caller is re-created from its frame slot, as ->BC_RET_Z does: its base lies
+	// `register` slots below this frame's slot, its code is its function's, and it resumes
+	// with its function's registers (LuaJIT: base + framesize).
+	const callerBase = linkIndex - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
+	const caller = thread.bindHandover(callerBase, 0, cpu.executionImageForDomain(
+		Closure.functionDomain(cpu.memory, slots.getTag(callerBase - 1) & FRAME_SLOT_TAG_MASK, slots.getPayload(callerBase - 1)))!);
+	const code = cpu.codeForFrame(caller), resume = link >>> FRAME_LINK_INDEX_SHIFT;
+	caller.registers.setSize(code.capacity);
+	// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base and the wanted count.
+	const word = callReceiver(cpu, caller, code, resume), dest = instructionA(word), wanted = instructionC(word);
+	if (total !== 0 && a + total > registers.capacity()) {
+		const copied = Math.min(total, selectedCallResultCount(wanted, total));
+		if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	}
+	// The return is admitted: from here the thread's position is the caller's.
+	thread.pc = (code.firstPc + resume * INSTRUCTION_BYTES) >>> 0;
+	cpu.writeReturnValues(caller, dest, wanted, registers, a, total);
+	thread.leaveFrame();
+	cpu.resumeFrameBank();
+	return true;
+}
+
+function executeSpecialReturn(cpu: CPU, frame: CallFrame, a: number, total: number): boolean {
+	const registers = frame.registers;
+	if (total !== 0 && a + total > registers.capacity()) {
+		const copied = returnSourceCount(cpu, frame, total);
+		if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	}
+	// The return is admitted: from here the thread's position is the caller's.
+	const caller = cpu.publishCaller(frame);
+	if (frame.restoresEntryMultres) frame.thread.multres = frame.entryMultres;
+	const index = frame.protectedContinuationIndex;
+	if (index >= 0) {
+		const flags = cpu.activeThread.protectedWord(index, ProtectedField.Flags);
+		const kind = flags & PROTECTED_CALL_KIND_MASK;
+		if (kind >= ProtectedCallKind.XPCallHandler) {
+			const result = kind === ProtectedCallKind.XPCallHandler && total ? registers.get(a) : valueNil();
+			frame.thread.leaveFrame();
+			cpu.resumeFrameBank();
+			finishUnwindMethod(cpu, index, kind, result);
+			finishConcatReturns(cpu);
+			return false;
+		}
+		if ((flags & PROTECTED_CALL_PARENT) !== 0 && (cpu.activeThread.protectedWord(index, ProtectedField.Wanted) & CALL_RESULT_IMPLICIT) !== 0) {
+			frame.thread.leaveFrame();
+			cpu.resumeFrameBank();
+			cpu.finishImplicitProtectedHandler(index, true);
+			finishConcatReturns(cpu);
+			return false;
+		}
+		cpu.finishProtectedCall(index, registers, a, total);
+		frame.thread.leaveFrame();
+		cpu.resumeFrameBank(); finishConcatReturns(cpu);
+		return false;
+	}
+	if (frame.returnToCompletionLatch) {
+		cpu.latchCompletionValues(registers, a, total);
+		frame.thread.leaveFrame();
+		cpu.resumeFrameBank();
+		// The boundary frame of a host call (LuaJIT's FRAME_C, ->vm_return): the run ends
+		// here. Without a caller the empty thread ends it.
+		if (caller !== null) cpu.runSignals |= RunSignal.Returned;
+		return false;
+	}
+	if (caller === null && cpu.activeThread.resumer !== 0) {
+		const finished = cpu.activeThread;
+		finished.status = ThreadStatus.Dead;
+		cpu.returnToResumer(registers, a, total);
+		finished.stackTop = 0;
+		frame.thread.leaveFrame(); finishConcatReturns(cpu);
+		return false;
+	}
+	if (caller === null) {
+		// A thread's first frame: nothing to rebind, the run ends.
+		cpu.latchCompletionValues(registers, a, total);
+		frame.thread.leaveFrame();
+		cpu.resumeFrameBank();
+		return false;
+	}
+	// A detached activation keeps its receiver below its frame slot.
+	const dest = frame.returnBase;
+	cpu.writeReturnValues(caller, dest, frame.returnCount, registers, a, total);
+	frame.thread.leaveFrame();
+	cpu.resumeFrameBank();
+	if (dest & CONCAT_RESULT_BASE) { finishConcatReturns(cpu); return false; }
+	return true;
+}
+
+/**
+ * The CALL word a frame entered by a CALL returns through: A is the result base, C the wanted
+ * count (C++ CPU::callReceiver). The dispatch copy keeps a word's operands. A word that is not
+ * prepared (its code was prepared again, or its RAM word was written) is verified as a fetch
+ * would; one that is no longer backed selects no results and the caller's next fetch faults.
+ */
+function callReceiver(cpu: CPU, caller: CallFrame, code: PreparedCode, resume: number): number {
+	const index = resume - 1;
+	const word = code.words[index];
+	if ((word & 0xff) !== DispatchOp.Refresh) return word;
+	return refreshWord(cpu, caller.executionImage, code, index, false) ? code.base[index] : encodeFixedValueCount(0) << 16;
+}
+
+/** A receiver may discard part or all of the produced range without reading it. */
+function returnSourceCount(cpu: CPU, frame: CallFrame, produced: number): number {
+	const thread = frame.thread;
+	const continuation = frame.protectedContinuationIndex;
+	if (continuation >= 0) {
+		const flags = thread.protectedWord(continuation, ProtectedField.Flags);
+		const kind = flags & PROTECTED_CALL_KIND_MASK;
+		if (kind >= ProtectedCallKind.XPCallHandler) return kind === ProtectedCallKind.XPCallHandler ? Math.min(1, produced) : 0;
+		const wanted = thread.protectedWord(continuation, ProtectedField.Wanted);
+		if ((flags & PROTECTED_CALL_PARENT) !== 0 && (wanted & CALL_RESULT_IMPLICIT) !== 0) return 0;
+		return Math.max(0, Math.min(produced, selectedCallResultCount(wanted, produced + 1) - 1));
+	}
+	if (frame.returnToCompletionLatch) return produced;
+	// A detached activation with a caller: its receiver lies below its frame slot.
+	if (!frame.isFirstFrame) return Math.min(produced, selectedCallResultCount(frame.returnCount, produced));
+	const resumer = thread.resumer;
+	if (resumer === 0) return produced;
+	const wanted = cpu.memory.readRamRecordWord(resumer + ThreadField.ReturnCount);
+	return Math.max(0, Math.min(produced, selectedCallResultCount(wanted, produced + 1) - 1));
+}
+
+export function executeVararg(cpu: CPU, frame: CallFrame, a: number, b: number): void {
+	const count = decodeValueCount(b, frame.varargCount);
+	if (count !== 0) {
+		cpu.ensureRegisterCapacity(frame, a + count - 1);
+		const copied = Math.min(count, frame.varargCount);
+		frame.thread.stackRegisters.copyRangeTo(frame.registers, a, frame.varargBase, copied, count - copied);
+	}
+	// An open VARARG is a MULTRES producer (call_state.ts placeResultTop).
+	if (b === 0) frame.top = a + count;
+}

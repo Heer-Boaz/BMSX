@@ -12,7 +12,7 @@ import { RuntimeDebuggerResumeMode as Mode } from '../../ide/runtime/source_debu
 import { ScenarioResultService } from '../../ide/testing/scenario/result_service';
 import type { ScenarioTestItem } from '../../ide/testing/scenario/test_collection';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { buildFixtureProgram } from '../../ide/testing/fixture_media';

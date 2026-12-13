@@ -155,12 +155,13 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		executionImageForDomain(functionDomain(m_memory, callerTag, valuePayload(callerSlot))));
 	const u32 resume = frameLinkIndex(link);
 	PreparedCode& code = codeForFrame(*caller);
-	thread.setPc(code.firstPc + resume * INSTRUCTION_BYTES);
 	caller->registers = thread.stack.subspan(static_cast<size_t>(callerBase), code.capacity);
 	const auto result = callReceiver(*caller, code, resume);
 	const auto placement = ValuePlacement::fit(count, result.selected(count));
 	const int placed = placement.count();
 	if (!frame.registers.containsRange(a, placement.copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	// Only an admitted return may publish the caller position.
+	thread.setPc(code.firstPc + resume * INSTRUCTION_BYTES);
 	if (placed > 0) {
 		ValueSpan& registers = static_cast<u32>(result.base + placed) > code.capacity
 			? ensureRegisterCapacity(*caller, result.base + placed - 1) : caller->registers;
@@ -172,11 +173,35 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	return true;
 }
 
+// A receiver may discard part or all of the produced range without reading it.
+// Only needed when the full range would extend beyond the returning frame.
+inline int returnSourceCount(CallFrame& frame, int produced, u32 flags) {
+	Thread& thread = *frame.thread;
+	if ((flags & FRAME_PROTECTED) != 0u) {
+		const u32 index = frame.protectedIndex();
+		const u32 protectedFlags = thread.protectedWord(index, ProtectedField::Flags);
+		const auto kind = static_cast<ProtectedCallKind>(protectedFlags & PROTECTED_CALL_KIND_MASK);
+		if (kind >= ProtectedCallKind::XPCallHandler)
+			return kind == ProtectedCallKind::XPCallHandler ? std::min(1, produced) : 0;
+		const auto result = thread.protectedResult(index);
+		if ((protectedFlags & PROTECTED_CALL_PARENT) != 0u && result.implicit()) return 0;
+		return std::clamp(result.selected(produced + 1) - 1, 0, produced);
+	}
+	if ((flags & FRAME_COMPLETION) != 0u) return produced;
+	if (!frame.isFirstFrame()) return std::min(produced, frame.receiver(flags).selected(produced));
+	const u32 resumer = thread.resumer();
+	if (resumer == 0u) return produced;
+	const CallResultPlacement result{0, ThreadRecord::read(*frame.controlMemory, resumer, ThreadField::ReturnCount)};
+	return std::clamp(result.selected(produced + 1) - 1, 0, produced);
+}
+
 BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int count, u32 flags) {
-	CallFrame* caller = publishCaller(frame, *frame.linkSlot());
-	const auto admitResults = [&](int copied) {
+	if (!frame.registers.containsRange(a, count)) {
+		const int copied = returnSourceCount(frame, count, flags);
 		if (!frame.registers.containsRange(a, copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	};
+	}
+	// Faults still belong to the returning frame until its source range is admitted.
+	CallFrame* caller = publishCaller(frame, *frame.linkSlot());
 	restoreEntryMultres(frame.linkSlot());
 	if ((flags & FRAME_PROTECTED) != 0u) {
 		const u32 continuation = frame.protectedIndex();
@@ -184,7 +209,6 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 		const auto kind = static_cast<ProtectedCallKind>(protectedFlags & PROTECTED_CALL_KIND_MASK);
 		if (kind >= ProtectedCallKind::XPCallHandler) {
 			const bool first = kind == ProtectedCallKind::XPCallHandler && count;
-			admitResults(first ? 1 : 0);
 			const Value value = first ? frame.registers.get(a) : valueNil();
 			m_activeThread->leaveFrame();
 			resumeFrameBank();
@@ -200,15 +224,12 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 			finishConcatReturns();
 			return false;
 		}
-		const int copied = std::clamp(result.selected(count + 1) - 1, 0, count);
-		admitResults(copied);
 		finishProtectedCall(continuation, {&frame, nullptr, a, count});
 		m_activeThread->leaveFrame();
 		resumeFrameBank(); finishConcatReturns();
 		return false;
 	}
 	if ((flags & FRAME_COMPLETION) != 0u) {
-		admitResults(count);
 		m_completionValues.reserveCapacity(count);
 		m_completionValues.view().copyFrom(frame.registers, 0, a, count);
 		m_completionValueCount = count;
@@ -224,7 +245,6 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 		Thread* thread = m_activeThread;
 		const CallResultPlacement result{0, ThreadRecord::read(m_memory, resumer, ThreadField::ReturnCount)};
 		const int copied = std::clamp(result.selected(count + 1) - 1, 0, count);
-		admitResults(copied);
 		thread->setStatus(ThreadStatus::Dead);
 		returnToResumer({&frame, nullptr, a, copied}, true);
 		thread->setStackTop(0);
@@ -233,14 +253,12 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 	}
 	bool concat = false;
 	if (!caller) {
-		admitResults(count);
 		m_completionValues.reserveCapacity(count);
 		m_completionValues.view().copyFrom(frame.registers, 0, a, count);
 		m_completionValueCount = count;
 	} else {
 		const auto result = frame.receiver(flags);
 		concat = result.isConcat();
-		admitResults(std::min(count, result.selected(count)));
 		writeReturnValuesFromRegisters(*caller, result, frame, a, count);
 	}
 	m_activeThread->leaveFrame();

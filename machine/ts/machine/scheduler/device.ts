@@ -1,4 +1,5 @@
-import type { CPU, RunResult } from '../cpu/cpu';
+import type { CPU } from '../cpu/cpu';
+import type { RunResult } from '../cpu/run_result';
 
 export const DEVICE_SERVICE_GEO = 1;
 export const DEVICE_SERVICE_DMA = 2;

@@ -3,7 +3,8 @@ import { advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance'
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import assert from 'node:assert/strict';
-import { CPU, RunResult, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
+import { CPU, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { PendingMemoryKind } from '../../machine/ts/machine/cpu/interpreter/memory_operation';
 /** Test observation, not a canonicalization of CPU registers or checkpoints. */
 export function publishedValue(value: Value): Value {

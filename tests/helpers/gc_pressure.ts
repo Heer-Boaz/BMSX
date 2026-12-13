@@ -4,7 +4,7 @@ import { textToByteString } from '../../machine/ts/common/byte_string';
 import * as Closure from '../../machine/ts/machine/cpu/frames/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/frames/upvalue';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { valueToString } from '../../machine/ts/machine/cpu/values/value';
 

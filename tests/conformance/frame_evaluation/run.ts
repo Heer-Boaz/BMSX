@@ -11,7 +11,7 @@ import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { compileFrameEvaluationCaseRom, frameEvaluationCases, suspendedScopeCases } from '../../helpers/frame_evaluation';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
-import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../../machine/ts/machine/cpu/run_result';
 import { runSystemCaseRom, SINGLE_SYSTEM_CASE_GRANTS } from '../../helpers/system_case_rom';
 
 const args = process.argv.slice(2);

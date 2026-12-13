@@ -5,6 +5,7 @@
 
 #include "common/compiler.h"
 #include "common/endian.h"
+#include "common/scope_exit.h"
 #include "machine/common/numeric.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/blua32/builtin.h"
@@ -1053,6 +1054,20 @@ void CPU::setInstructionObserver(InstructionObserverBinding binding) {
 
 void CPU::setExecutionHook(ExecutionHookBinding binding) {
 	m_executionHookBinding = binding;
+}
+
+RunResult CPU::run(int instructionBudget) {
+	m_grantActive = true;
+	ScopeExit endGrant([this] { m_grantActive = false; });
+	if (m_unpublishedRomMask != 0u)
+		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
+	for (;;) {
+		const RunResult result = m_executionHookBinding.hook ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
+		if ((m_runSignals & RunThreadSwitch) == 0u) return result;
+		m_runSignals &= ~(RunThreadSwitch | RunYield);
+		instructionBudget = instructionBudgetRemaining;
+		if (instructionBudget <= 0) return RunResult::Yielded;
+	}
 }
 
 // Discard every frame above the one with this base (0: every frame), and the protected

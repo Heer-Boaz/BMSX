@@ -1,15 +1,18 @@
-import type { CPU } from '../cpu';
-import { ValueTag, valuePayload } from '../../../spec/blua32/value';
-import { PendingMemoryKind } from './memory_operation';
-import { wordOperand } from '../values/value_arithmetic';
 import { numberToF32Bits } from '../../../common/float32';
-import { NO_BLOCKED_MAPPED_WRITE } from '../../memory/memory';
-import { CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, CPU_CAUSE_CODE_DATA_BUS_ERROR, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
-import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MemoryAccessKind } from '../../../spec/blua32/memory_access_kind';
+import {
+	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
+	CPU_CAUSE_CODE_DATA_BUS_ERROR,
+} from '../../../spec/blua32/cop0';
+import { MemoryAccessKind, MEMORY_ACCESS_KIND_ALIGNMENT_MASKS } from '../../../spec/blua32/memory_access_kind';
 import { luaFloatResultBits } from '../../../spec/blua32/numeric';
-import { valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat } from '../values/value';
+import { ValueTag, valuePayload } from '../../../spec/blua32/value';
+import { NO_BLOCKED_MAPPED_WRITE } from '../../memory/memory';
+import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import type { CallFrame } from '../frames/call_state';
+import { valueIsNumber, valueIsInteger, valueIsFloat, asInteger, asFloat } from '../values/value';
+import { wordOperand } from '../values/value_arithmetic';
+import { PendingMemoryKind } from './memory_operation';
 
 export function executeMemoryLoad(cpu: CPU, frame: CallFrame, destination: number, kind: MemoryAccessKind, address: number): void {
 	if ((address & MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[kind]) !== 0) {
@@ -42,7 +45,7 @@ export function executeMemoryStore(cpu: CPU, frame: CallFrame, source: number, k
 	continueMemoryStore(cpu, frame, source, kind, address);
 }
 
-export function continueMemoryStore(cpu: CPU, frame: CallFrame, source: number, kind: MemoryAccessKind, address: number): void {
+function continueMemoryStore(cpu: CPU, frame: CallFrame, source: number, kind: MemoryAccessKind, address: number): void {
 	if (!cpu.memory.mappedWriteReady(address)) {
 		cpu.blockMappedWrite(frame, address, PendingMemoryKind.Store, address, kind, source, 0);
 		return;
@@ -75,7 +78,7 @@ export function executeWordStores(cpu: CPU, frame: CallFrame, addr: number, valu
 	continueWordStores(cpu, frame, addr, valueBase, valueCount);
 }
 
-export function continueWordStores(cpu: CPU, frame: CallFrame, addr: number, valueBase: number, valueCount: number): void {
+function continueWordStores(cpu: CPU, frame: CallFrame, addr: number, valueBase: number, valueCount: number): void {
 	const blockedAddress = cpu.memory.firstBlockedMappedWordWrite(addr, valueCount);
 	if (blockedAddress !== NO_BLOCKED_MAPPED_WRITE) {
 		cpu.blockMappedWrite(frame, blockedAddress, PendingMemoryKind.WordStores, addr, MemoryAccessKind.Word, valueBase, valueCount);
@@ -94,4 +97,16 @@ export function continueWordStores(cpu: CPU, frame: CallFrame, addr: number, val
 		writeAddr = (writeAddr + 4) >>> 0;
 	}
 	if (available !== valueCount) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+}
+
+export function resumePendingMemoryOperation(cpu: CPU): void {
+	const operation = cpu.pendingMemory;
+	const kind = operation.kind, accessKind = operation.accessKind;
+	const address = operation.address, registerIndex = operation.registerIndex, wordCount = operation.wordCount;
+	const frame = cpu.activeThread.currentFrame!;
+	cpu.currentInstructionPc = operation.instructionPc;
+	frame.pc = operation.nextPc;
+	operation.kind = PendingMemoryKind.None;
+	if (kind === PendingMemoryKind.Store) continueMemoryStore(cpu, frame, registerIndex, accessKind, address);
+	else continueWordStores(cpu, frame, address, registerIndex, wordCount);
 }

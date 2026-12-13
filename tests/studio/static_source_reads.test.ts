@@ -9,7 +9,7 @@ import { parseLuaChunk, parseLuaChunkWithRecovery } from '../../toolchain/ts/lua
 import { SourceChangeMap } from '../../toolchain/ts/text/source_changes';
 import { StaticSourceError } from '../../toolchain/ts/lua/static/errors';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { materializeCpuCompletionValues, runCompiledLua, runGuestToHalt } from '../helpers/cpu_test_harness';
 

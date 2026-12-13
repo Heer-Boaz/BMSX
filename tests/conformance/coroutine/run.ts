@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileCoroutineTest, coroutineVectors } from '../../helpers/coroutine';
 import { completionBoundaryVectors, exerciseCompletionBoundary } from '../../helpers/completion_boundary';
-import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../../machine/ts/machine/cpu/run_result';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';

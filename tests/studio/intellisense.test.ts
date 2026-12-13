@@ -22,7 +22,7 @@ import { PieceTreeBuffer } from '../../ide/editor/text/piece_tree_buffer';
 import { EditorTextModel } from '../../ide/editor/model/text_model';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';

@@ -10,7 +10,7 @@ import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../too
 import { integerConstant, parseNumberConstant } from '../../toolchain/ts/lua/number';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { applyBlua32LinkValues, linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { writeTestBlua32Rom } from '../helpers/blua32';

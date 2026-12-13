@@ -1,7 +1,7 @@
 import { logicalThreadBytes } from '../helpers/guest_kernel';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { valueToString } from '../../machine/ts/machine/cpu/values/value';
 import { createTestSystemCpu } from '../helpers/blua32';

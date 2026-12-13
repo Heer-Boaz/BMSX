@@ -20,10 +20,8 @@ import {
 } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
-import {
-	CPU,
-	RunResult,
-} from '../../machine/ts/machine/cpu/cpu';
+import { CPU } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import type { Value } from '../../machine/ts/spec/blua32/value';
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';

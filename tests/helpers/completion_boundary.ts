@@ -1,6 +1,7 @@
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
-import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { type CPU } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { ThreadStatus } from '../../machine/ts/machine/cpu/frames/thread';
 
 /** Host completion roots interrupt retained Lua execution but do not become its callee. */

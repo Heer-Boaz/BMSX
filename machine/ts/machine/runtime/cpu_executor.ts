@@ -1,4 +1,4 @@
-import { RunResult } from '../cpu/cpu';
+import { RunResult } from '../cpu/run_result';
 import { GX_GPU_SERVICE_RUNTIME_EDGE_MASK, GX_GPU_SERVICE_TIMING_PUBLISHED } from '../devices/gx/gpu';
 import { DEVICE_SERVICE_GPU } from '../scheduler/device';
 import {
