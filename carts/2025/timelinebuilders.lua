@@ -12,6 +12,14 @@ local sqrt<const> = math.sqrt
 local combat_pose<const> = require('combat_pose')
 local color<const> = require('cartlib/color')
 
+function builders.round_text(director, _params, _event, time_seconds)
+	local level<const> = round_number(ease_out_quad(time_seconds * 1000 / combat_round_text_ms)*255)
+	local tint<const> = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+	director.text_main.text_component.color = tint
+	director.text_choice.text_component.color = tint
+	director.text_prompt.text_component.color = tint
+end
+
 local shake_hash<const> = function(seed)
 	seed = seed ~ (seed << 13)
 	seed = seed ~ (seed >> 17)
@@ -25,27 +33,23 @@ local shake_signed<const> = function(seed)
 	return (u * 2) - 1
 end
 
-local panel_motion<const> = function(frame_index, panel, in_frames, fade_in_start, out_frames)
-	local t<const> = frame_index - panel.offset
-	if t < 0 then
-		return panel.x_in, panel.y, 0
+local panel_motion<const> = function(visual, frame, in_frames, out_frames, transition)
+	local panel<const> = visual.owner
+	local t<const> = frame - panel.delay
+	local exit<const> = frame - (transition.fade_in_start - panel.delay - out_frames)
+	if t <= 0 or exit >= out_frames-1 then
+		panel.visible = false
+		return
 	end
+	local x = 0
 	if t < in_frames then
-		local u<const> = t / (in_frames - 1)
-		local eased<const> = smoothstep(u)
-		return panel.x_in + (panel.x_hold - panel.x_in) * eased, panel.y, eased
+		x = (panel.enter_x-visual.attachment_ox)*(1-smoothstep(t/(in_frames-1)))
+	elseif exit >= 0 then
+		x = (panel.exit_x-visual.attachment_ox)*smoothstep(exit/(out_frames-1))
 	end
-	-- Mirror the entrance stagger around the end of the montage.
-	local out_index<const> = frame_index - (fade_in_start - panel.offset - out_frames)
-	if out_index < 0 then
-		return panel.x_hold, panel.y, 1
-	end
-	if out_index < out_frames then
-		local u<const> = out_index / (out_frames - 1)
-		local eased<const> = smoothstep(u)
-		return panel.x_hold + (panel.x_out - panel.x_hold) * eased, panel.y, 1 - eased
-	end
-	return panel.x_out, panel.y, 0
+	panel.visible = true
+	visual:set_presentation_origin(x, 0)
+	visual.color = transition.palette[panel.palette_key]
 end
 
 function builders.build_all_out_shake(total_frames)
@@ -593,28 +597,23 @@ function builders.apply_combat_exit_fade_in_frames(target, frame_index, params)
 
 end
 
-function builders.apply_transition_frame(target, frame_index, params)
-	local fade_out_frames<const> = params.fade_out_frames
-	local fade_in_frames<const> = params.fade_in_frames
-	local fade_in_start<const> = params.fade_in_start
-	local skip_fade_out<const> = params.skip_fade_out
-	local palette<const> = params.palette
-	local panels<const> = params.panels
-	local accent_panel<const> = params.accent
+function builders.apply_transition_frame(director, frame_index)
+	local target<const> = director.transition_visual
+	local fade_in_start<const> = target.fade_in_start
 	target.calendar.frame = math.min(frame_index, fade_in_start - 1)
-	local base<const> = palette.overlay
+	local base<const> = target.palette.overlay
 	local overlay_fade_out_start<const> = fade_in_start - transition_panel_out_frames
 	local overlay_color = base
 	local overlay_blend_color = 0
 	local background_color = p3_black_color
-	if not skip_fade_out and frame_index < fade_out_frames then
-		local u<const> = frame_index / (fade_out_frames - 1)
+	if not director.skip_transition_fade and frame_index < overgang_fade_out_frames then
+		local u<const> = frame_index / (overgang_fade_out_frames - 1)
 		local level<const> = round_number(smoothstep(u) * 255)
 		overlay_color = 0
 		overlay_blend_color = level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
 		background_color = p3_white_color
 	elseif frame_index >= fade_in_start then
-		local u<const> = (frame_index - fade_in_start) / (fade_in_frames - 1)
+		local u<const> = (frame_index - fade_in_start) / (overgang_fade_in_frames - 1)
 		local level<const> = round_number(smoothstep(u) * 255)
 		overlay_color = 0
 		background_color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
@@ -625,26 +624,18 @@ function builders.apply_transition_frame(target, frame_index, params)
 		overlay_color = color.mix_rgb_with_alpha(base, p3_black_color, level, 1)
 	end
 
-	target.bg.color = background_color
+	director.background.color = background_color
 	target.overlay.color = overlay_color
 	target.overlay.blend_color = overlay_blend_color
-	for i = 1, #panels do
-		local panel<const> = panels[i]
-		local visual<const> = target.panels[i]
-		local x<const> , y<const> , a<const> = panel_motion(frame_index, panel, transition_panel_in_frames, fade_in_start, transition_panel_out_frames)
-		visual.owner.visible = a > 0
-		visual:set_presentation_origin(x - visual.attachment_ox, y - visual.attachment_oy)
-		visual.color = a > 0 and panel.color or 0
+	for i = 1, #target.panels do
+		panel_motion(target.panels[i], frame_index, transition_panel_in_frames, transition_panel_out_frames, target)
 	end
-
-	local ax<const> , ay<const> , aa<const> = panel_motion(frame_index, accent_panel, transition_accent_in_frames, fade_in_start, transition_accent_out_frames)
-	target.accent.owner.visible = aa > 0
-	target.accent:set_presentation_origin(ax - target.accent.attachment_ox, ay - target.accent.attachment_oy)
-	target.accent.color = aa > 0 and accent_panel.color or 0
+	panel_motion(target.accent, frame_index, transition_accent_in_frames, transition_accent_out_frames, target)
 end
 
-function builders.apply_fade_frames(target, frame_index, params)
-	local hold_black<const> = params.hold_black
+function builders.apply_fade_frames(director, frame_index)
+	local target<const> = director.transition_visual
+	local hold_black<const> = target.hold_black
 	local fade_in_start<const> = fade_out_frames + fade_hold_frames
 
 	local blend_level
@@ -661,10 +652,7 @@ function builders.apply_fade_frames(target, frame_index, params)
 		end
 	end
 
-	target.bg.color = background_color
-
-	target.overlay.color = 0
-
+	director.background.color = background_color
 	target.overlay.blend_color = blend_level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, blend_level, 1)
 
 end

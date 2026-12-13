@@ -59,6 +59,12 @@ local animate<const> = function(target, frame)
 end
 
 verdict.state = {
+	timelines = {
+		verdict = { def = {
+			phase = 'presentation', frames = timeline.range(last_frame+1),
+			frame_duration = 33, playback_mode = 'once', apply = animate,
+		} },
+	},
 	entering_state = function(self)
 		clear_texts(self.texts)
 		show_background(self.background, story[self.session.node_id].bg)
@@ -79,11 +85,6 @@ verdict.state = {
 		book.rank = total <= 1 and 'C' or total <= 5 and 'B' or 'A'
 		book.epilogue = false
 		book.owner.visible = true
-		self.timelines:define('verdict', {
-			phase = 'presentation', frames = timeline.range(last_frame+1),
-			frame_duration = 33, playback_mode = 'once', target = self, apply = animate,
-		})
-		self.timelines:play('verdict', { rewind = true, snap_to_start = true })
 	end,
 	input_eval = 'first',
 	input_event_handlers = {
@@ -101,7 +102,6 @@ verdict.state = {
 		},
 	},
 	exiting_state = function(self)
-		self.timelines:stop('verdict')
 		self.background:set_presentation_origin(0,0)
 		self.verdict.owner.visible = false
 	end,

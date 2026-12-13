@@ -75,6 +75,8 @@ function scene.register()
 					attachment_affine = { 1, 0, 0, 1, 48, 87.2 },
 					enter_x = 320,
 					exit_x = -320 * 0.3,
+					palette_key = 'accent',
+					delay = overgang_fade_out_frames - 1 - transition_accent_in_frames,
 				},
 			},
 			{

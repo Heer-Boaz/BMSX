@@ -11,17 +11,15 @@ local names<const> = {
 local ink<const> = 0xff172441
 local burgundy<const> = 0xff871d38
 local glass<const> = 0xffedf1ff
-local arrow<const> = { 0,1,2,3,3,2,1,0 }
-local slide<const> = { 1, 0.64, 0.36, 0.16, 0.04, 0 }
-
 -- Measure the complete page, not the prefix currently revealed by the typewriter.
 local height<const> = function(text)
 	local offsets<const> = text.wrapped_line_y_offsets
 	return offsets[#offsets] + text.text_component.font.line_height
 end
 
-local position<const> = function(panel)
-	local dy<const> = math.round((240-panel.top)*slide[panel.step])
+function box.slide(director, fraction)
+	local panel<const> = director.dialogue_box
+	local dy<const> = math.round((240-panel.top)*fraction)
 	panel.offset = dy
 	local body<const> = panel.body
 	body:set_presentation_origin(27-body.attachment_ox-body.layout_x, panel.text_y+dy-body.attachment_oy)
@@ -31,56 +29,41 @@ local position<const> = function(panel)
 	end
 end
 
-function box.open(director, speaker, choosing)
+function box.layout(director, speaker, choices)
 	local panel<const> = director.dialogue_box
 	local main<const> = director.text_main
 	local body<const> = main.text_component
 	local bottom = 231
-	panel.choices = nil
-	if choosing then
-		local choices<const> = director.text_choice
+	panel.choices = choices
+	if choices then
 		choices.text_component.background_color = nil
-		panel.choices = choices
 		panel.choice_top = bottom-height(choices)-16
 		bottom = panel.choice_top-4
 	end
 	panel.name = names[speaker]
 	local inset<const> = panel.name and 23 or 12
-	local space<const> = math.max(choosing and 10 or 30, height(main))
+	local space<const> = math.max(choices and 10 or 30, height(main))
 	panel.bottom = bottom
 	panel.top = bottom-space-inset-12
 	panel.text_y = panel.top+inset
 	panel.body = body
 	body.background_color = nil
 	body.color = ink
-	panel.arrow_tick = 0
-	panel.closing = false
-	panel.step = panel.owner.visible and #slide or 1
 	panel.owner.visible = true
-	position(panel)
-end
-
-function box.advance(panel)
-	if panel.closing then
-		if panel.step <= 2 then return true end
-		panel.step = panel.step-1
-	else
-		panel.step = panel.step+1
-	end
-	position(panel)
-	return false
 end
 
 -- Combat and the title menu use the same text objects at their scene anchors.
 function box.close(director)
 	local panel<const> = director.dialogue_box
 	panel.owner.visible = false
-	panel.closing = false
-	for i = 1, #director.texts do
-		local text<const> = director.texts[i].text_component
-		text:set_presentation_origin(0,0)
-		text.background_color = p3_black_color
-		text.color = p3_white_color
+	panel.body:set_presentation_origin(0,0)
+	panel.body.background_color = p3_black_color
+	panel.body.color = p3_white_color
+	if panel.choices then
+		local list<const> = panel.choices.text_component
+		list:set_presentation_origin(0,0)
+		list.background_color = p3_black_color
+		panel.choices:clear_text()
 	end
 end
 
@@ -92,12 +75,8 @@ local window<const> = function(draw, top, bottom)
 		draw:semitransparent_quad(16,top+4,304,top+4,13,top+13,307,top+13,glass)
 		draw:semitransparent_rect(13,top+13,307,bottom-13,glass)
 		draw:semitransparent_quad(13,bottom-13,307,bottom-13,16,bottom-4,304,bottom-4,glass)
-		draw:semitransparent_quad(16,top+4,95,top,16,top+4,95,top+4,glass)
-		draw:semitransparent_rect(95,top,225,top+4,glass)
-		draw:semitransparent_quad(225,top,304,top+4,225,top+4,304,top+4,glass)
-		draw:semitransparent_quad(16,bottom-4,95,bottom-4,16,bottom-4,95,bottom,glass)
-		draw:semitransparent_rect(95,bottom-4,225,bottom,glass)
-		draw:semitransparent_quad(225,bottom-4,304,bottom-4,225,bottom,304,bottom-4,glass)
+		draw:semitransparent_quad(95,top,225,top,16,top+4,304,top+4,glass)
+		draw:semitransparent_quad(16,bottom-4,304,bottom-4,95,bottom,225,bottom,glass)
 	end
 	local edge<const> = p3_white_color
 	draw:line(16,top+4,95,top,edge)
@@ -129,8 +108,8 @@ function box.draw(panel, draw)
 			local center<const> = y+8+choices.highlight_anim_y+choices.highlight_anim_h/2
 			draw:triangle(20,center-5,28,center,20,center+5,p3_gold_color)
 		end
-	elseif panel.arrow_tick > 0 and not panel.closing then
-		local y<const> = bottom-17+arrow[(panel.arrow_tick-1)//4+1]
+	elseif panel.arrow_y then
+		local y<const> = bottom-17+panel.arrow_y
 		draw:rect(291,y,294,y+6,ink)
 		draw:triangle(287,y+4,298,y+4,292,y+10,ink)
 	end

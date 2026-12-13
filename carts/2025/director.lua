@@ -30,7 +30,6 @@ function director:apply_effects(effects)
 	end
 end
 
-
 local build_director_fsm<const> = function()
 	local states<const> = {
 		boot = {
@@ -38,7 +37,6 @@ local build_director_fsm<const> = function()
 				self.just_finished_combat = false
 				self.skip_combat_fade_in = false
 				self.skip_transition_fade = false
-				self.fade_hold_black = false
 				clear_texts(self.texts)
 				return '/run_node'
 			end,
@@ -59,7 +57,7 @@ local build_director_fsm<const> = function()
 					return '/ending'
 				end
 				if node.kind == 'choice' then
-					return '/choice'
+					return node.edition_menu and '/title' or '/dialogue'
 				end
 				if node.kind == 'fade' then
 					return '/fade'
@@ -110,13 +108,8 @@ local register_director<const> = function()
 			player_index = 1,
 			page_index = 1,
 			choice_index = 1,
-			transition_style = 'dialogue',
-			transition_palette = p3_transition_palette_dialogue,
-			fade_style = 'dialogue',
-			fade_palette = p3_transition_palette_dialogue,
 			skip_combat_fade_in = false,
 			skip_transition_fade = false,
-			fade_hold_black = false,
 			just_finished_combat = false,
 		},
 	})

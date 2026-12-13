@@ -4,6 +4,32 @@ local clock<const> = require('cartlib/clock')
 return {
 	kind = 'integration',
 	tests = {
+		choice_during_motion = function(t)
+			t:wait_until('director', function() return registry:get('p3.director') ~= nil end, 120)
+			local d<const> = registry:get('p3.director')
+			t:wait_until('title menu', function() return #d.text_prompt.text > 0 end, 30)
+			local session<const> = d.session
+			session.node_id = 'tuesday_evening_choice'
+			d.state_machines:transition_to('/run_node')
+			local panel<const> = d.dialogue_box
+			t:wait_until('opening', function() return panel.owner.visible and panel.offset > 0 end, 20)
+			t:press('KeyX', 2)
+			assert(session.stats.planning == 0 and d.text_choice.highlighted_line_index == nil)
+			t:press('KeyC', 2)
+			t:wait_until('selectable', function() return d.text_choice.highlighted_line_index == 0 end, 20)
+			assert(panel.offset == 0 and panel.arrow_y == nil)
+			t:press('ArrowDown', 2)
+			t:wait_until('second option', function() return d.choice_index == 2 end, 20)
+			t:press('KeyX', 2)
+			t:wait_until('closing', function() return panel.offset > 0 end, 20)
+			t:press('KeyX', 2)
+			t:wait_until('reply', function() return session.node_id == '__inline_dialogue' end, 30)
+			assert(session.stats.rust == 2 and session.stats.planning == -1)
+			assert(d.text_choice.highlighted_line_index == nil and #d.text_choice.text == 0)
+			t:press('KeyC', 2)
+			t:wait_until('reply ready', function() return panel.arrow_y ~= nil end, 30)
+			assert(d.page_index == 1 and panel.offset == 0)
+		end,
 		day_and_daypart = function(t)
 			t:wait_until('title', function() return registry:get('p3.director') ~= nil end, 120)
 			local director<const> = registry:get('p3.director')
@@ -23,15 +49,15 @@ return {
 				t:wait_until('page typing', function()
 					return director.page_index == i and director.text_main:is_typing()
 				end, 120)
-				assert(panel.arrow_tick == 0, 'advance arrow during typing')
+				assert(panel.arrow_y == nil, 'advance arrow during typing')
 				if i == 1 then t:press('KeyC', 4) end
 				t:wait_until('page ready', function()
-					return panel.arrow_tick > 0 and not director.text_main:is_typing()
+					return panel.arrow_y ~= nil and not director.text_main:is_typing()
 				end, 260)
 				assert(panel.owner.visible and #director.text_prompt.text == 0)
-				local tick<const> = panel.arrow_tick
-				t:wait_ticks(6)
-				assert(panel.arrow_tick ~= tick, 'advance arrow stopped')
+				local initial_y<const> = panel.arrow_y
+				t:wait_ticks(10)
+				assert(panel.arrow_y ~= initial_y, 'advance arrow stopped')
 				assert(director.text_main.text_component.background_color == nil)
 				t:down('KeyX')
 				t:wait_until('advance', function()

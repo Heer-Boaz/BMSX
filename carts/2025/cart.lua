@@ -47,6 +47,7 @@ function new_game()
 	local all_out<const> = combat.all_out:get_component(surface_component)
 	local all_out_portrait<const> = combat.portrait.sprite_component
 	local texts<const> = { text_main, text_choice, text_prompt }
+	local choice_lines<const> = {}
 	local choice_prompt_texts<const> = { text_choice, text_prompt }
 	local combat_visuals<const> = { monster, maya_a, maya_b, all_out, all_out_portrait }
 	local transition_visual<const> = {
@@ -61,6 +62,7 @@ function new_game()
 		background = background,
 		text_main = text_main,
 		text_choice = text_choice,
+		choice_lines = choice_lines,
 		text_prompt = text_prompt,
 		texts = texts,
 		choice_prompt_texts = choice_prompt_texts,
@@ -83,6 +85,7 @@ function new_game()
 		background = background,
 		text_main = text_main,
 		text_choice = text_choice,
+		choice_lines = choice_lines,
 		text_prompt = text_prompt,
 		texts = texts,
 		combat_visuals = combat_visuals,
