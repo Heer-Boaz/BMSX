@@ -6,6 +6,7 @@ local geo<const> = require('game/geometry')
 local relations<const> = require('game/relations')
 local poses<const> = require('actors/footballer/pose')
 local hit<const> = require('actors/footballer/hit_reactions').hit
+local standing_throw<const> = require('actors/footballer/standing_throw')
 local grapple<const> = require('actors/footballer/grappling')
 local sound<const> = require('game/sound')
 local s16<const> = require('game/words').signed16
@@ -71,7 +72,7 @@ local try_duel<const> = function(match,challenger,x,y,nibble)
 	for i=1,10 do relations.scan(match,challenger,x,y) end -- bece publishes all ten before selecting a technique
 	local mark_distance<const>,opponent<const> = challenger.mark_dist,challenger.mark
 	if mark_distance<0x9000 then
-		if grapple.try_standing_throw(match,challenger,x) then return true end -- b490 falls through to bb24 on refusal
+		if standing_throw.try_start(challenger,x) then return true end -- b490 falls through to bb24 on refusal
 	elseif mark_distance<0xc4000 and nibble~=14 and nibble~=13 then
 		local relative_heading<const> = (geo.polar(x-opponent.x,y-opponent.y)-opponent.facing+16)&0xe0
 		if nibble~=15 and relative_heading==128 then

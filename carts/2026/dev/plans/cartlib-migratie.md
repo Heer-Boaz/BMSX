@@ -54,6 +54,36 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   `world.update()`. De proef controleert geen presentatie of PCM. Historische
   hostinvoer bij circa 50 Hz is geen speltickreplay bij de nieuwe frequentie.
 
+## Stand na de eerste speelbare omzetting (13 december 2026)
+
+* De staande worp in `actors/footballer/standing_throw.lua` gebruikt een
+  speler-FSM met fysieke, handmatig gestapte Timelines. De gameplaybeurt van
+  de werper is het klokmoment. De laatste gekoppelde houding eindigt met
+  `on_finished`; daarna loopt de werper door en krijgt het slachtoffer de
+  vlucht bij zijn eerstvolgende eigen beurt. De vlucht en landing in
+  `hit_reactions.lua` gebruiken nog een eigen coroutine, niet de klok van
+  de werper. De bewegende greep in `grappling.lua` is nog niet omgezet.
+* In de bestaande contactsuite: bij alleen `east.throw.paired[1].hold=12`
+  blijven beide poses zeven ticks langer gekoppeld. Los op 22 in plaats van
+  15; west nog op 15. Ook afbreken en omgekeerde veldslots zijn gecontroleerd.
+  De keeperproeven sturen nu op spelgebeurtenissen en gebruiken de versnelde
+  selectie. De opgenomen invoer en de testbudgetten zijn niet veranderd.
+* 140 gastcases in 38 suites geslaagd. De native bekerproef met de nieuwe
+  sessie en wereld haalt 85.819 ticks, zeven zeges, checksum 1231125166.
+  Geen conclusie over identieke historische hostframes, PCM of Mini-snelheid.
+* Release, TS OffscreenMachine, eerste 6.000 fysieke frames met toetsen:
+  bij de veldintrede liep de simulatie kort achter, aan het eind niet meer.
+  De hoogste per beeld gemeten heapbezetting op het veld was 908.184 van
+  3.571.712 bytes. Dit is geen meting van alle allocaties of van zeven rondes.
+  WSL-softwarehost, `contact-field-input`, 6.470 frames inclusief 500 opwarmframes,
+  ongepaceerd zonder audio: gemiddeld 4,833 ms, p99 5 ms, maximum 10,933 ms,
+  nul periodeoverschrijdingen. Dit meet de hostkosten, niet het aantal
+  unieke gastbeelden of de juistheid van de oude route op de nieuwe klok.
+* Vervolg: bewegende greep en andere duels, wedstrijdfasen, keeper en
+  spelregels. Beoordeel daarna de echte prioriteitskeuzes in
+  `off_ball_ai.lua` voor een Behaviour Tree. De geordende veldbeurt, het
+  aantal beslissingen en het verbruik van toeval blijven leidend.
+
 ## Waar komen beslissingen te liggen?
 
 | Eigenaar | Verantwoordelijkheid en grens |

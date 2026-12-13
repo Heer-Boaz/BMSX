@@ -6,7 +6,7 @@ Dit is de ingang voor het aanpassen van de game, niet een tweede spelmodel voor 
 
 | Vraag | Eigenaar (paden vanaf de cartmap) | Oorspronkelijk aanknopingspunt |
 |---|---|---|
-| Wie pakt wie vast? Op welke tick komen ze los? | `actors/footballer/grappling.lua`: werper en tegenstander delen alleen tijdens de greep hun anker. De werper volgt daarna zelf door; de tegenstander heeft zijn eigen vlucht en landing. In `content/grapples.lua` staan de twee gekoppelde houdingen en hun duur, per richting. | B490/B550, B566/B61E, C442, C8C0, CA18 |
+| Wie pakt wie vast? Op welke tick komen ze los? | `actors/footballer/standing_throw.lua` (staande worp), `grappling.lua` (bewegende greep) en `hit_reactions.lua` (vlucht en landing): werper en tegenstander delen alleen tijdens de greep hun anker. De werper volgt daarna zelf door; de tegenstander heeft zijn eigen vlucht en landing. In `content/grapples.lua` staan de twee gekoppelde houdingen en hun duur, per richting. | B490/B550, B566/B61E, C442, C8C0, CA18 |
 | Mag die pose al iemand raken? | `actors/footballer/duels.lua`, `challenges.lua` en `hit_reactions.lua` onderscheiden contact, balverovering en letsel. `content/contact_poses.lua` beschrijft sprong, sliding, grondreactie en herstel. De eerste zichtbare slidingpose is nog geen treffer. | 7622/7692, B352, BB24, BEE4, C028, C51A |
 | Wanneer trapt een speler de bal werkelijk? | `game/kick.lua` doet de uitgifte van de trap; de gewone schotpose en de pass hebben ieder een eigen reeks in `content/action_timing.lua`. Bij kopballen en sommige volleys staat `kick=true` op de raakpose in `content/aerial_poses.lua`; het raakmoment hangt dus niet meer af van het nummer van de afbeelding. | A64C, A66A/A69E, A9CA, AD98, B100, B288, C7FA |
 | Wat beslist de keeper? | `actors/goalkeeper/goalkeeper.lua` is de ingang: positie op zijn boog, onderschepping, oppakken, doeltrap, reactie op een tegengoal en verdedigen bij een penalty. Binnen dezelfde actor horen `saves.lua` (kiezen en afmaken van een redding), `distribution.lua` (uitworp, uittrap, doeltrap), `power_shots.lua` en `penalties.lua`. De keeperstrips staan in `content/goalkeeper_poses.lua`. | DB22/110D4, 1174A, 12002, 1217E, 12CBC, 1303C, 1324C, 188CE |
@@ -18,7 +18,7 @@ Dit is de ingang voor het aanpassen van de game, niet een tweede spelmodel voor 
 
 ### Twee voorbeelden voor een parodie
 
-* Verander bij `east.throw.paired` in `content/grapples.lua` alleen de eerste `ticks=5` in `ticks=12`. De werper én zijn tegenstander houden die houding dan zeven ticks langer vast. Bij stock laten ze op tick 15 los; na die wijziging op tick 22. De westelijke greep hoeft niet mee te veranderen.
+* Verander bij `east.throw.paired` in `content/grapples.lua` alleen de eerste `hold=5` in `hold=12`. De werper én zijn tegenstander houden die houding dan zeven ticks langer vast. Bij stock laten ze op tick 15 los; na die wijziging op tick 22. De westelijke greep hoeft niet mee te veranderen.
 * Een ander beeld voor het raakmoment van een kopbal? Verander de `pose` van de kopbalcel met `kick=true`. Een ánder raakmoment? Verplaats `kick=true` naar de bedoelde cel. Dit zijn verschillende ontwerpbeslissingen. De bal krijgt nog steeds zijn snelheid van de kicklogica; het beeld speelt geen baltrace af.
 
 Duren zijn gameticks, geen displayframes. Richting, woordoverflow, oorspronkelijke kastrandomness en het nummer van de eerste composite in de atlas blijven van belang. `action_timing.lua` gebruikt kleine afzonderlijke, alleen-lezen reeksen; een nul sluit één reeks af. De meerledige houdingen zijn gedeelde inhoud, niet opnieuw aangemaakte tabellen per beurt. De balspin is de enige beeldlookup uit het voormalige `ic_animation.bin` die de extractor nog schrijft (`ic_ball_spin.bin`). Pas dus niet een samengestelde binaire animatieblob aan om een speler langer te laten liggen.
@@ -37,31 +37,40 @@ De [meetstaat](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48
 - **Speel zeven wedstrijden met dezelfde knoppen op dezelfde gameticks.** Van munt tot terugkeer naar de titel waren alle 85.819 knopmaskers en alle 85.819 lopende controlesommen gelijk vóór en na de omzetting. Na elke voltooide tick tellen wedstrijdklok, fase, toevalswoord, balpositie en -vlaggen, stand, en voor alle 22 spelers positie op het veld, kijkrichting en drie beeldlagen mee. De finale van díe route eindigde 3–0. Dit is een vergelijking met de voorgaande BLua32-cart, niet 85.819 nieuwe MAME-metingen en niet een vergelijking van alle geluidssamples. De stock-cart slaagt daarnaast voor alle 138 bestaande en toegevoegde gastcases in 38 suites.
 - **Speel de release via de fysieke knoppen van de Libretro-host.** In de kaarten/vrije-trappen-, tweespeler-, Hyper-schot/keeper- en strafschoppenroutes zijn respectievelijk 25, 6, 21 en 2 schermafbeeldingen bytegelijk aan vóór de omzetting. De *historische* bekeropname op hostframenummers is niet volledig beeldgelijk: in ronde vier kwam dezelfde korte X-puls bij de invoer van de wedstrijd één tick eerder binnen. De bestanden met die oorspronkelijke invoer zijn niet vervangen. De [nieuwe opname](../replays/leesbare-spelcode-beker-input.json.gz) speelt de release vanaf één munt door alle zeven wedstrijden (finale 5–0), het oorspronkelijke YOU ARE SUPER HERO-scherm, de aftiteling en terug naar het titelscherm. Zij bevat alleen knoppen en opnameverzoeken, geen stand, zaad of spelerposities.
 
-Het nieuwe [offline tick-replayprogramma](../tools/replay_cup_ticks.lua) neemt alleen de [vastgelegde knoppen](../replays/beker-spelticks.bin.gz) als invoer. Het roept de normale `cabinet.advance` aan en controleert elke 1.024 ticks en bij het einde tegen de referentie. De checksum kiest nooit wat het spel gaat doen. Daardoor kan een volgende wijziging ook getest worden als een fysieke knop bij een andere beeldverversing is uitgelezen.
+Het nieuwe [offline tick-replayprogramma](../tools/replay_cup_ticks.lua) neemt alleen de [vastgelegde knoppen](../replays/beker-spelticks.bin.gz) als invoer. Het stapt via `world.update()` door de cabinet-FSM en controleert elke 1.024 ticks en bij het einde tegen de referentie. De checksum kiest nooit wat het spel gaat doen. Daardoor kan een volgende wijziging ook getest worden als een fysieke knop bij een andere beeldverversing is uitgelezen.
 
 ### De speltickproef herhalen
 
-Vanuit de repo-root met de normaal gegenereerde `2026`-resources en een gebouwde WSL-host/core. Gebruik een nog niet bestaande proefmap; niets hieronder vervangt de ingang van de echte cart.
+Vanuit de repo-root met gegenereerde `2026`-resources en een gebouwde WSL-host/core.
+De rompacker krijgt de alternatieve ingang en het uitgepakte knopbestand in
+het geheugen, zonder tweede cartmap of kopie van de resources. Alleen de
+normale release en de proef-ROM in `dist/` worden gebouwd. De host leest
+een loos event uit een geheugenbestand voor ongepaceerde uitvoering.
 
 ```bash
-set -eu
-cart=carts/2026
-probe=carts/ictickprobe
-mkdir "$probe"
-mkdir "$probe/dev"
-cp -a "$cart"/{actors,audio,content,game,res,rules,services,video} "$probe/"
-ln -s "$(realpath "$cart/res/generated")" "$probe/dev/generated"
-cp "$cart/dev/tools/replay_cup_ticks.lua" "$probe/cart.lua"
-gzip -dc "$cart/dev/replays/beker-spelticks.bin.gz" > "$probe/res/ic_test_buttons.bin"
-npm run build:cart -- ictickprobe
-# Alleen om de host ongepaceerd te laten lopen. De proef leest dit toetsenbord niet.
-printf '%s\n' '[{"frame":24999,"event":{"type":"button","deviceId":"keyboard:0","code":"KeyX","down":false}}]' > "$probe/dev/host.json"
-npm run test:exec -- env SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
-  dist/bmsx_libretro_host.wsl --core dist/libretro_bmsx.so dist/ictickprobe.rom \
-  --backend software --video sdl --hidden-window --system-dir dist/system --no-audio \
-  --rewind off --max-frames 25000 --input-timeline "$probe/dev/host.json" \
-  > "$probe/dev/host.log" 2>&1
-grep 'CUP TICK REPLAY OK' "$probe/dev/host.log"  # 85819, 7, 1231125166
+set -eo pipefail
+npm run build:cart -- 2026
+npm run test:exec -- node --import tsx - <<'JS'
+const {readFileSync:read}=require('fs'), {gunzipSync}=require('zlib'), {resolve}=require('path');
+const {prepareRomInputs,RomInputFile}=require('./scripts/rompacker/build_inputs.ts'),{compileCart}=require('./scripts/rompacker/compile.ts'),{collectCartSourceFiles}=require('./scripts/rompacker/cart_source_files.ts');
+(async()=>{
+const projectRoot='carts/2026',sourceFiles=collectCartSourceFiles([projectRoot]).filter(x=>!x.endsWith('_assert.lua')),allLibraryFiles=collectCartSourceFiles(['cartlib']);
+const inputs=await prepareRomInputs([projectRoot+'/res'],[...sourceFiles,...allLibraryFiles],{kind:'filesystem'});
+const tape=resolve(projectRoot+'/res/ic_test_buttons.bin'),main=resolve(projectRoot+'/cart.lua');
+inputs.resourceFiles.push(tape);inputs.resourceFiles.sort()
+inputs.files.set(tape,new RomInputFile(tape,gunzipSync(read(projectRoot+'/dev/replays/beker-spelticks.bin.gz')),0));
+inputs.files.set(main,new RomInputFile(main,read(projectRoot+'/dev/tools/replay_cup_ticks.lua'),0));
+await compileCart({inputs,sourceFiles,allLibraryFiles,librarySourceFiles:allLibraryFiles,testLibraryFiles:[],scenarioSourceFiles:[],recipe:{debug:false,optLevel:3,projectRoot}},'dist','ictickprobe',read("dist/system/bmsx-bios.rom"),()=>{});
+})();
+JS
+npm run test:exec -- python - <<'PY' 2>&1 | grep 'CUP TICK REPLAY OK'
+import os,json
+f=os.memfd_create('host',0)
+events=[{"frame":24999,"event":{"type":"button","deviceId":"keyboard:0","code":"KeyX","down":False}}]
+os.write(f,json.dumps(events).encode())
+os.environ.update(SDL_VIDEODRIVER='dummy',SDL_RENDER_DRIVER='software')
+os.execv('build-libretro-host-wsl/bmsx_libretro_host',('bmsx_libretro_host --core build-libretro-wsl/libretro_bmsx.so dist/ictickprobe.rom --backend software --video sdl --hidden-window --system-dir dist/system --no-audio --rewind off --max-frames 25000 --timing-report --input-timeline /proc/self/fd/'+str(f)).split())
+PY
 ```
 
 De gemeten ROM groeide met circa 15 KiB; de twee houdingen van een greep, hun tijden en de keeperstrips worden één keer gedeeld, niet elke veldtick gekopieerd. In twee ongepaceerde WSL-softwaremetingen van dezelfde 1.446 hostframes rond de eerste kaarten bleef de nieuwe cart voor iedere aanroep binnen de displayperiode. Zie de meetstaat voor gemiddelde, p99 en maximum van beide ROMs. Dit is geen Mini-, browser- of audiolatencymeting.

@@ -10,71 +10,6 @@ local signed16<const> = require('game/words').signed16
 local sound<const> = require('game/sound')
 local next_tick<const> = coroutine.yield
 
--- C442/CA18: the referee sees the release. The picture moves through the air
--- but the official position stays at the thrower's feet right up to landing.
-local fly_from_throw<const> = function(match,opponent,thrower)
-	sound.play(cues.body_hit)
-	opponent.face=2
-	match.referee:judge_contact(match,thrower,opponent)
-	local direction<const> = opponent.facing==0 and 1 or -1
-	local flight_poses<const> = (direction>0 and moves.east or moves.west).throw.airborne
-	local release_y<const> = opponent.y
-	local flight_x,height,vertical_speed=opponent.x+direction*128,0,40
-	local air_ticks=0
-	while true do
-		flight_x=flight_x+direction*8
-		height=height+vertical_speed
-		if height<0 then break end
-		vertical_speed=vertical_speed-3
-		opponent.air_x,opponent.draw_z=flight_x,height
-		opponent.kick_graphic=flight_poses[1+math.min(#flight_poses-1,air_ticks//moves.throw_pose_ticks)]
-		next_tick()
-		air_ticks=air_ticks+1
-	end
-	sound.play(cues.body_lands) -- CA78 before the separate C51A landing cue
-	opponent.x,opponent.y,opponent.facing=flight_x+direction*128,release_y,opponent.facing~128
-	reaction.land(match,opponent,thrower,direction)
-end
-
-local throw_from_grip<const> = function(thrower,opponent)
-	local throw<const> = (thrower.facing==0 and moves.east or moves.west).throw
-	thrower.gripped,opponent.held_by=opponent,thrower
-	for index=1,#throw.paired do
-		local pose<const> = throw.paired[index]
-		thrower.kick_graphic,thrower.pair_graphic=pose.holder,pose.opponent
-		for tick=1,pose.ticks do next_tick() end
-	end
-
-	sound.play(cues.grapple_impact)
-	thrower.gripped,opponent.held_by=nil,nil
-	opponent.x,opponent.y,opponent.facing=thrower.x,thrower.y,thrower.facing
-	opponent.hit_flags=contact.thrown
-	opponent.attacker=thrower
-	opponent.duel=coroutine.wrap(fly_from_throw)
-
-	for index=1,#throw.follow_through do
-		local pose<const> = throw.follow_through[index]
-		thrower.kick_graphic=pose.pose
-		for tick=1,pose.ticks do next_tick() end
-	end
-	thrower.kick_graphic,thrower.duel=0,nil
-end
-
--- B490 checks the proposed foot position, before the move is committed.
-local try_standing_throw<const> = function(match,thrower,proposed_x)
-	local opponent<const> = thrower.mark
-	if not opponents.available(opponent) then return false end
-	local facing<const> = (thrower.target+64)&128
-	thrower.target,thrower.facing=facing,facing
-	if (proposed_x<=opponent.x)~=(facing==0) then return false end
-	match.ball:drop(match.owner,opponent)
-	reaction.interrupt(opponent,thrower)
-	thrower.pursuing=false
-	thrower.duel=coroutine.wrap(throw_from_grip)
-	thrower.duel(thrower,opponent)
-	return true
-end
-
 -- C3FC/C432: report at release, before the first shove moves the opponent.
 local stagger_from_shove<const> = function(match,opponent,challenger)
 	local direction<const> = opponent.facing==0 and 1 or -1
@@ -148,4 +83,4 @@ local start_lunge<const> = function(match,challenger)
 	challenger.duel=coroutine.wrap(lunge_and_shove)
 	challenger.duel(match,challenger)
 end
-return {try_standing_throw=try_standing_throw,start_lunge=start_lunge}
+return {start_lunge=start_lunge}

@@ -5,11 +5,11 @@
 local east<const> = {
 	throw = {
 		paired = {
-			{holder=0x301, opponent=0x30b, ticks=5},
-			{holder=0x302, opponent=0x30c, ticks=5},
-			{holder=0x303, opponent=0x30d, ticks=5},
+			{hold=5, value={holder=0x301, opponent=0x30b}},
+			{hold=5, value={holder=0x302, opponent=0x30c}},
+			{hold=5, value={holder=0x303, opponent=0x30d}},
 		},
-		follow_through = {{pose=0x304, ticks=20}, {pose=0x305, ticks=6}},
+		follow_through = {{hold=20, value={holder=0x304}}, {hold=6, value={holder=0x305}}},
 		airborne = {0x30e, 0x30f, 0x310},
 	},
 	-- B61E..B660: only the last reaching pose can acquire an opponent.
@@ -23,11 +23,11 @@ local east<const> = {
 local west<const> = {
 	throw = {
 		paired = {
-			{holder=0x306, opponent=0x311, ticks=5},
-			{holder=0x307, opponent=0x312, ticks=5},
-			{holder=0x308, opponent=0x313, ticks=5},
+			{hold=5, value={holder=0x306, opponent=0x311}},
+			{hold=5, value={holder=0x307, opponent=0x312}},
+			{hold=5, value={holder=0x308, opponent=0x313}},
 		},
-		follow_through = {{pose=0x309, ticks=20}, {pose=0x30a, ticks=6}},
+		follow_through = {{hold=20, value={holder=0x309}}, {hold=6, value={holder=0x30a}}},
 		airborne = {0x314, 0x315, 0x316},
 	},
 	lunge = {

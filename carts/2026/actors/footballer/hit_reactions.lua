@@ -1,3 +1,4 @@
+local grapples<const> = require('content/grapples')
 local field_kit<const> = require('content/footballer_poses')
 local timing<const> = require('content/action_timing')
 local contact<const> = require('rules/contact')
@@ -23,6 +24,32 @@ local land<const> = function(match,opponent,challenger,sign)
 	opponent.duel=nil;opponent.reaction=false;opponent.kick_graphic=0;opponent.target=opponent.facing
 	opponent.task,opponent.play,opponent.remaining=0,0,0
 	opponent.face=0;opponent.z=0;opponent.hit_flags=0
+end
+
+-- C442/CA18: the referee sees the release. The picture moves through the air
+-- but the official position stays at the thrower's feet right up to landing.
+local fly_from_throw<const> = function(match,opponent,thrower)
+	sound.play(cues.body_hit)
+	opponent.face=2
+	match.referee:judge_contact(match,thrower,opponent)
+	local direction<const> = opponent.facing==0 and 1 or -1
+	local flight_poses<const> = (direction>0 and grapples.east or grapples.west).throw.airborne
+	local release_y<const> = opponent.y
+	local flight_x,height,vertical_speed=opponent.x+direction*128,0,40
+	local air_ticks=0
+	while true do
+		flight_x=flight_x+direction*8
+		height=height+vertical_speed
+		if height<0 then break end
+		vertical_speed=vertical_speed-3
+		opponent.air_x,opponent.draw_z=flight_x,height
+		opponent.kick_graphic=flight_poses[1+math.min(#flight_poses-1,air_ticks//grapples.throw_pose_ticks)]
+		wait()
+		air_ticks=air_ticks+1
+	end
+	sound.play(cues.body_lands) -- CA78 before the separate C51A landing cue
+	opponent.x,opponent.y,opponent.facing=flight_x+direction*128,release_y,opponent.facing~128
+	land(match,opponent,thrower,direction)
 end
 
 -- Bit 9 at bee4 -> c4aa. The kick sends the victim backwards even
@@ -124,4 +151,4 @@ local advance<const> = function(match,opponent)
 	if opponent.hit_step==skidding then opponent.hit_speed=math.max(0,opponent.hit_speed-4) end
 	return true
 end
-return {interrupt=interrupt,hit=hit,land=land,advance=advance}
+return {interrupt=interrupt,hit=hit,fly_from_throw=fly_from_throw,advance=advance}

@@ -1,3 +1,6 @@
+local timeline_component<const> = require('cartlib/timeline/timeline_component')
+local fsm_component<const> = require('cartlib/fsm/fsm_component')
+local standing_throw<const> = require('actors/footballer/standing_throw')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local discipline<const> = require('actors/footballer/discipline')
@@ -29,9 +32,14 @@ local footballer_actor<const> = {
 setmetatable(footballer_actor, { __index = world_object })
 
 function footballer_actor.register()
+	standing_throw.register()
 	prefab.define({
 		def_id = 'footballer',
 		class = footballer_actor,
+		components = {
+			timeline_component.new,
+			fsm_component.factory({'standing_throw'}),
+		},
 		defaults = {
 			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face=0,
 			z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0,
@@ -69,7 +77,11 @@ function footballer_actor:initialize()
 	end
 end
 
--- Yielding actions already in flight still own the actor at a stoppage.
+function footballer_actor:ondespawn()
+	if self.gripped then self.state_machines:dispatch('cancel_throw') end
+end
+
+-- Actions already in flight still own the actor at a stoppage.
 function footballer_actor:resume_action(match)
 	local busy=false
 	if self.held_by then return true

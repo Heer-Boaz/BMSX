@@ -11,7 +11,7 @@ return {kind='integration',phase_cycles={kickoff_role_after_dismissal=406425600}
 		-- The same controlled entry as the World captain fixture. Actual
 		-- goal controller, FIX renderer and unsigned personal counters.
 		start(t,true)
-		local m<const> = field_entry(cup.new(20,4,0),6,1,3,0)
+		local m<const> = field_entry(cup.new(20,4,0),6,1,3,0,t)
 		tournament.current.scene:dispose();tournament.current=m
 		t:wait_until('live field',function() return m.phase==1 end,460)
 		local pad<const>,a<const> = m.cup.pads[0],m.players[1]
@@ -29,7 +29,7 @@ return {kind='integration',phase_cycles={kickoff_role_after_dismissal=406425600}
 	end,
 	kickoff_role_after_dismissal=function(t)
 		t:wait_until('world started',function() return tournament~=nil end,100)
-		local m<const> = field_entry(cup.new(19,4,0),6,1,3,0)
+		local m<const> = field_entry(cup.new(19,4,0),6,1,3,0,t)
 		local a<const>,sub<const>,v<const>,r<const> = m.players[1],m.players[3],m.players[21],m.referee
 		local pad<const> = m.cup.pads[0]
 		for i=1,250 do match.advance(m,0) end
