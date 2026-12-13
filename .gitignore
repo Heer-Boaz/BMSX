@@ -107,9 +107,3 @@ third_party/retroarch-gles2
 
 # Built by the bmsx-asm install script
 extensions/vscode/bmsx-asm/*.vsix
-
-# Private football media and local reconstruction tools
-/carts/powergoal/_ignore/generated/
-/carts/powergoal/_ignore/reference/roms/
-/carts/powergoal/_ignore/reference/powergoal-tools/
-/carts/intcup94/_ignore/generated/

@@ -2,6 +2,7 @@
 # Keep this list aligned with top-level carts containing Lua sources.
 2024
 2025
+2026
 apu_download_manual
 apu_manual
 bare_metal_cart
@@ -37,7 +38,6 @@ gte_cue_manual
 gte_manual
 imgdec_manual
 input_manual
-intcup94
 irq_manual
 iterators_manual
 language_manual
