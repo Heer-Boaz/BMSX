@@ -45,20 +45,18 @@ local new_method_symbols<const> = function()
 	}
 end
 
-local symbols<const> = {
-	emit_event_range = generated_symbol('emit_event_range'),
-	emit_time_event_range = generated_symbol('emit_time_event_range'),
-	events = generated_symbol('timeline_events'),
-	last_frame = generated_symbol('event_last_frame'),
-	duration_ms = generated_symbol('event_duration_ms'),
-	bucket = generated_symbol('event_bucket'),
-	emit = generated_symbol('emit_event'),
-	index = generated_symbol('event_index'),
-	key = generated_symbol('event_key'),
-	play = new_method_symbols(),
-	jump = new_method_symbols(),
-	scrub = new_method_symbols(),
-}
+local symbol_emit_event_range<const> = generated_symbol('emit_event_range')
+local symbol_emit_time_event_range<const> = generated_symbol('emit_time_event_range')
+local symbol_events<const> = generated_symbol('timeline_events')
+local symbol_last_frame<const> = generated_symbol('event_last_frame')
+local symbol_duration_ms<const> = generated_symbol('event_duration_ms')
+local symbol_bucket<const> = generated_symbol('event_bucket')
+local symbol_emit<const> = generated_symbol('emit_event')
+local symbol_index<const> = generated_symbol('event_index')
+local symbol_key<const> = generated_symbol('event_key')
+local play_symbols<const> = new_method_symbols()
+local jump_symbols<const> = new_method_symbols()
+local scrub_symbols<const> = new_method_symbols()
 
 local intersects<const> = function(shape, mask)
 	return shape & mask ~= 0
@@ -84,7 +82,7 @@ local event_range_statement<const> = function(
 	direction,
 	include_previous
 )
-	return call_statement(call_expression(symbols.emit_event_range, {
+	return call_statement(call_expression(symbol_emit_event_range, {
 		lane_symbols.lane,
 		evaluation_symbols.owner,
 		previous,
@@ -175,7 +173,7 @@ local time_event_range_statement<const> = function(
 		direction_expression = numeric_literal(forward and 1 or -1)
 	end
 	if not singleton then
-		return call_statement(call_expression(symbols.emit_time_event_range, {
+		return call_statement(call_expression(symbol_emit_time_event_range, {
 			lane_symbols.lane,
 			evaluation_symbols.owner,
 			time_operand(previous_symbol),
@@ -228,18 +226,18 @@ end
 
 local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, reverse)
 	local start_expression<const> = reverse
-		and unary_expression(syntax.unary_length, symbols.bucket)
+		and unary_expression(syntax.unary_length, symbol_bucket)
 		or numeric_literal(1)
 	local limit_expression<const> = reverse
 		and numeric_literal(1)
-		or unary_expression(syntax.unary_length, symbols.bucket)
+		or unary_expression(syntax.unary_length, symbol_bucket)
 	local step_expression = nil
 	if reverse then
 		step_expression = numeric_literal(-1)
 	end
 	return {
 		local_statement(
-			symbols.bucket,
+			symbol_bucket,
 			index_expression(
 				member_expression(lane_symbols.lane, 'by_frame'),
 				evaluation_symbols.frame
@@ -250,33 +248,33 @@ local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, re
 			if_clause(
 				binary_expression(
 					syntax.binary_not_equal,
-					symbols.bucket,
+					symbol_bucket,
 					nil_literal()
 				),
 				block({
 					local_statement(
-						symbols.emit,
+						symbol_emit,
 						member_expression(evaluation_symbols.owner, 'emit'),
 						true
 					),
 					numeric_for_statement(
-						symbols.index,
+						symbol_index,
 						start_expression,
 						limit_expression,
 						step_expression,
 						block({
 							local_statement(
-								symbols.key,
+								symbol_key,
 								index_expression(
-									symbols.bucket,
-									symbols.index
+									symbol_bucket,
+									symbol_index
 								),
 								true
 							),
-							call_statement(call_expression(symbols.emit, {
+							call_statement(call_expression(symbol_emit, {
 								evaluation_symbols.owner,
-								member_expression(symbols.key, 'event'),
-								member_expression(symbols.key, 'payload'),
+								member_expression(symbol_key, 'event'),
+								member_expression(symbol_key, 'payload'),
 							})),
 						})
 					),
@@ -297,13 +295,13 @@ local frame_direction_statements<const> = function(
 	local adjacent_condition
 	if forward then
 		wrapped_ranges = {
-			local_statement(symbols.last_frame,
+			local_statement(symbol_last_frame,
 				member_expression(evaluation_symbols.entry, 'last_frame'), true),
 			event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
 				evaluation_symbols.previous_frame,
-				symbols.last_frame,
+				symbol_last_frame,
 				numeric_literal(1),
 				flag_set_expression(initial_flag, evaluation_symbols)
 			),
@@ -327,7 +325,7 @@ local frame_direction_statements<const> = function(
 		)
 	else
 		wrapped_ranges = {
-			local_statement(symbols.last_frame,
+			local_statement(symbol_last_frame,
 				member_expression(evaluation_symbols.entry, 'last_frame'), true),
 			event_range_statement(
 				lane_symbols,
@@ -340,7 +338,7 @@ local frame_direction_statements<const> = function(
 			event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
-				symbols.last_frame,
+				symbol_last_frame,
 				evaluation_symbols.frame,
 				numeric_literal(-1),
 				boolean_literal(true)
@@ -427,13 +425,13 @@ local time_direction_statements<const> = function(
 	local wrapped_ranges
 	if forward then
 		wrapped_ranges = {
-			local_statement(symbols.duration_ms,
+			local_statement(symbol_duration_ms,
 				member_expression(evaluation_symbols.entry, 'duration_ms'), true),
 			time_event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
 				evaluation_symbols.previous_time_ms,
-				symbols.duration_ms,
+				symbol_duration_ms,
 				true,
 				false,
 				include_previous_initial,
@@ -454,7 +452,7 @@ local time_direction_statements<const> = function(
 		}
 	else
 		wrapped_ranges = {
-			local_statement(symbols.duration_ms,
+			local_statement(symbol_duration_ms,
 				member_expression(evaluation_symbols.entry, 'duration_ms'), true),
 			time_event_range_statement(
 				lane_symbols,
@@ -470,7 +468,7 @@ local time_direction_statements<const> = function(
 			time_event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
-				symbols.duration_ms,
+				symbol_duration_ms,
 				evaluation_symbols.time_ms,
 				false,
 				false,
@@ -607,14 +605,14 @@ end
 function event_evaluator_syntax.capture_dependencies(statements, values)
 	if any_frame_domain(values) then
 		statements[#statements + 1] = local_statement(
-			symbols.emit_event_range,
+			symbol_emit_event_range,
 			identifier('emit_event_range'),
 			true
 		)
 	end
 	if any_multi_time_domain(values) then
 		statements[#statements + 1] = local_statement(
-			symbols.emit_time_event_range,
+			symbol_emit_time_event_range,
 			identifier('emit_time_event_range'),
 			true
 		)
@@ -663,7 +661,7 @@ local capture_event_lanes<const> = function(
 )
 	statements[#statements + 1] = local_statement(
 		method_symbols.lanes,
-		index_expression(symbols.events, numeric_literal(method + 1)),
+		index_expression(symbol_events, numeric_literal(method + 1)),
 		true
 	)
 	capture_direction_lane(
@@ -691,7 +689,7 @@ function event_evaluator_syntax.capture_program(statements, values, evaluation_s
 		return
 	end
 	statements[#statements + 1] = local_statement(
-		symbols.events,
+		symbol_events,
 		member_expression(
 			member_expression(evaluation_symbols.program, 'tracks'),
 			'events'
@@ -700,14 +698,14 @@ function event_evaluator_syntax.capture_program(statements, values, evaluation_s
 	)
 	capture_event_lanes(
 		statements,
-		symbols.play,
+		play_symbols,
 		values.play_method,
 		values.play_event_shape
 	)
 	if values.seek_event_shape ~= 0 then
 		capture_event_lanes(
 			statements,
-			symbols.jump,
+			jump_symbols,
 			values.jump_method,
 			values.seek_event_shape
 		)
@@ -715,7 +713,7 @@ function event_evaluator_syntax.capture_program(statements, values, evaluation_s
 	if values.scrub_event_shape ~= 0 then
 		capture_event_lanes(
 			statements,
-			symbols.scrub,
+			scrub_symbols,
 			values.scrub_method,
 			values.scrub_event_shape
 		)
@@ -773,7 +771,7 @@ function event_evaluator_syntax.emit(
 	if evaluator_name == 'play' then
 		emit_domains(
 			statements,
-			symbols.play,
+			play_symbols,
 			evaluation_symbols,
 			values.play_event_shape,
 			values
@@ -781,7 +779,7 @@ function event_evaluator_syntax.emit(
 	elseif method == values.jump_method and values.seek_event_shape ~= 0 then
 		emit_domains(
 			statements,
-			symbols.jump,
+			jump_symbols,
 			evaluation_symbols,
 			values.seek_event_shape,
 			values
@@ -789,7 +787,7 @@ function event_evaluator_syntax.emit(
 	elseif method == values.scrub_method and values.scrub_event_shape ~= 0 then
 		emit_domains(
 			statements,
-			symbols.scrub,
+			scrub_symbols,
 			evaluation_symbols,
 			values.scrub_event_shape,
 			values
