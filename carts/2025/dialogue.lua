@@ -62,6 +62,16 @@ function dialogue.register_methods(director)
 		for i = 1, #node.options do
 			choice_lines[i] = node.options[i].label
 		end
+		self.choice_index = 1
+		if node.edition_menu then
+			hide_combat_visuals(self.combat_visuals)
+			clear_texts(self.texts)
+			self.text_choice:set_text(choice_lines, immediate_text_opts)
+			self.text_choice:set_highlighted_line(0)
+			self.text_prompt:set_text(prompt_select, immediate_text_opts)
+			return
+		end
+		self.text_prompt:clear_text()
 		stagger.play(self, 'calm', {
 			bg = self.background,
 			bg_dim = false,
@@ -72,54 +82,31 @@ function dialogue.register_methods(director)
 			text_choice_lines = choice_lines,
 			text_typed = true,
 		})
-		self.choice_index = 1
 	end
 end
 
 function dialogue.register_states(states)
-
-	states.bg_only = {
-		entering_state = function(self)
-			local node<const> = story[self.session.node_id]
-			hide_transition_layers(self.transition_visual)
-			show_background(self.background, node.bg)
-			local next_node<const> = background_node_at_or_after(node.next)
-			if next_node.bg ~= node.bg then
-				atlas.load(image.atlas_id(next_node.bg))
-			end
-			hide_combat_visuals(self.combat_visuals)
-			clear_texts(self.texts)
-			reset_text_colors(self)
-		end,
-		input_eval = 'first',
-		input_event_handlers = {
-			{
-				pattern = 'confirm[jp]',
-				go = function(self)
-					local node<const> = story[self.session.node_id]
-					self.session.node_id = node.next
-					return '/run_node'
-				end,
-			},
-		},
-	}
 
 	states.dialogue = {
 		entering_state = function(self)
 			local node<const> = story[self.session.node_id]
 			hide_transition_layers(self.transition_visual)
 			show_background(self.background, node.bg)
-			if node.kind ~= 'dialogue_inline' then
-				local next_node<const> = background_node_at_or_after(node.next)
-				if next_node.bg ~= node.bg then
-					atlas.load(image.atlas_id(next_node.bg))
-				end
-			end
 			reset_text_colors(self)
 			if node.kind == 'dialogue_inline' then
 				self.pages = self.session.inline_pages
+				self.dialogue_next = self.session.inline_next
 			else
 				self.pages = node.pages
+				self.dialogue_next = node.next
+				if self.session.edition == 'extended' then
+					if node.extended_pages then self.pages = node.extended_pages end
+					if node.extended_next then self.dialogue_next = node.extended_next end
+				end
+				local next_node<const> = background_node_at_or_after(self.dialogue_next)
+				if next_node.bg ~= node.bg then
+					atlas.load(image.atlas_id(next_node.bg))
+				end
 			end
 			self.page_index = 1
 			self.text_transition:clear_text()
@@ -165,12 +152,10 @@ function dialogue.register_states(states)
 					end
 					local node<const> = story[self.session.node_id]
 					if node.kind == 'dialogue_inline' then
-						self.session.node_id = self.session.inline_next
-						self.session.inline_pages = {}
+						self.session.inline_pages = nil
 						self.session.inline_next = nil
-					else
-						self.session.node_id = node.next
 					end
+					self.session.node_id = self.dialogue_next
 					return '/run_node'
 				end,
 			},
@@ -203,7 +188,7 @@ function dialogue.register_states(states)
 				title = 'Ending A - Klokmeester: Stijlvol en Stabiel'
 				total_line = 'Totaal >= 6 (' .. total .. ')'
 				line1 = 'Maya is op tijd, voorbereid, en straalt zonder stress.'
-				line2 = 'School is leidend, en extras passen er naast.'
+				line2 = 'School is leidend, en extra\'s passen ernaast.'
 			end
 			self.pages = {
 				{ title, total_line },
@@ -271,7 +256,6 @@ function dialogue.register_states(states)
 			hide_transition_layers(self.transition_visual)
 			show_background(self.background, node.bg)
 			reset_text_colors(self)
-			self.text_prompt:clear_text()
 			self:setup_choice_menu(node)
 		end,
 		update = function(self)
@@ -328,6 +312,11 @@ function dialogue.register_states(states)
 					if self.text_main:is_typing() then return end
 					local node<const> = story[self.session.node_id]
 					local option<const> = node.options[self.choice_index]
+					if node.edition_menu then
+						self.session.edition = option.edition
+						self.session.node_id = node.next
+						return '/run_node'
+					end
 					local next_node<const> = background_node_at_or_after(option.next)
 					if next_node.bg ~= node.bg then
 						atlas.load(image.atlas_id(next_node.bg))
