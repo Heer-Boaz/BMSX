@@ -591,11 +591,11 @@ return #commands, commands[0].name == 'CLS', #commands[1].usage, commands[1].kin
 `;
 	const compiled = compileSource(source, 'rodata_records.lua');
 	const image = encodeCompiledProgramObject(compiled);
-	assert.deepEqual(image.link.rodataConstRelocs, [
-		{ byteOffset: 0, constIndex: readLE32(image.sections.rodata.bytes, 0) },
-		{ byteOffset: 4, constIndex: readLE32(image.sections.rodata.bytes, 4) },
-		{ byteOffset: 12, constIndex: readLE32(image.sections.rodata.bytes, 12) },
-		{ byteOffset: 16, constIndex: readLE32(image.sections.rodata.bytes, 16) },
+	assert.deepEqual(image.link.storageRelocs, [
+		{ kind: 'string', byteOffset: 0, constIndex: readLE32(image.sections.rodata.bytes, 0) },
+		{ kind: 'string', byteOffset: 4, constIndex: readLE32(image.sections.rodata.bytes, 4) },
+		{ kind: 'string', byteOffset: 12, constIndex: readLE32(image.sections.rodata.bytes, 12) },
+		{ kind: 'string', byteOffset: 16, constIndex: readLE32(image.sections.rodata.bytes, 16) },
 	]);
 	const disassembly = disassembleEntryFunction(compiled);
 	assert.match(disassembly, /LOADKR/);

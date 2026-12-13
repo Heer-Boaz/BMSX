@@ -405,7 +405,7 @@ function createRawTestBlua32Object(
 	const link = {
 		globalSlotRelocs: [],
 		constValueRelocs: [],
-		rodataConstRelocs: [],
+		storageRelocs: [],
 		symbols: metadata,
 	};
 	if (domain === 'system') {

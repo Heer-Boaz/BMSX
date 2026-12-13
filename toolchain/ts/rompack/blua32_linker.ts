@@ -1,5 +1,5 @@
 import { textToByteString } from '../../../machine/ts/common/byte_string';
-import { integerConstant, type NumberConstant } from '../lua/number';
+import { integerConstant, numberConstantValue, type NumberConstant } from '../lua/number';
 import type { ProgramConstant } from '../lua/compiler/program';
 import { inlineCallSiteChainsEqual } from '../lua/compiler/inline_debug';
 import { StaticDeclarationKind } from '../lua/compiler/declaration_kind';
@@ -116,8 +116,7 @@ import { blua32BiosImports, type Blua32BiosImports } from './blua32_bios_imports
 import { SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS } from '../../../machine/ts/spec/blua32/machine_strings';
 import { evaluateProgramLinkValueExpression } from '../lua/compiler/compile_time_number';
 
-/** A Value record of the image that holds a link value: a constant or a ROM table entry. */
-type LinkedValueReloc = { valueOffset: number; modulePath: string; expression: ProgramLinkValueExpression };
+type LinkedValueReloc = { kind: 'value' | 'word'; valueOffset: number; modulePath: string; expression: ProgramLinkValueExpression };
 
 export type LinkedBlua32ImageBase = {
 	bytes: Uint8Array;
@@ -419,8 +418,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	// equal constants of two functions stay two entries).
 	const poolEntries: ProgramFunctionConstant[] = [];
 	const rodataConstantIndex = new Map<number, number>();
-	for (const reloc of object.link.rodataConstRelocs) {
-		if (!rodataConstantIndex.has(reloc.constIndex)) {
+	for (const reloc of object.link.storageRelocs) {
+		if (reloc.kind === 'string' && !rodataConstantIndex.has(reloc.constIndex)) {
 			rodataConstantIndex.set(reloc.constIndex, poolEntries.length);
 			poolEntries.push({ kind: 'value', constIndex: reloc.constIndex });
 		}
@@ -600,7 +599,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const linkValueRelocs: LinkedValueReloc[] = [];
 	const recordLinkValue = (objectIndex: number, valueOffset: number): void => {
 		const reloc = linkValueByObjectIndex.get(objectIndex);
-		if (reloc !== undefined) linkValueRelocs.push({ valueOffset, modulePath: reloc.modulePath, expression: reloc.expression });
+		if (reloc !== undefined) linkValueRelocs.push({ kind: 'value', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression });
 	};
 	const constants = poolEntries.map((entry, constIndex) => {
 		if (entry.kind === 'value') recordLinkValue(entry.constIndex, constantTableOffset + constIndex * BLUA32_CONSTANT_RECORD_SIZE);
@@ -632,12 +631,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		}
 		return linked;
 	});
-	const rodataBytes = rodata.bytes.slice();
-	for (let index = 0; index < object.link.rodataConstRelocs.length; index += 1) {
-		const reloc = object.link.rodataConstRelocs[index];
-		writeLE32(rodataBytes, reloc.byteOffset, rodataConstantIndex.get(reloc.constIndex)!);
-	}
-
 	const bytes = new Uint8Array(imageByteCount);
 	writeLE32(bytes, BLUA32_IMAGE_MAGIC_OFFSET, BLUA32_IMAGE_MAGIC);
 	writeLE32(bytes, BLUA32_IMAGE_BYTE_COUNT_OFFSET, imageByteCount);
@@ -653,7 +646,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET, input.loadAddress + stringBucketOffset);
 	writeLE32(bytes, BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, stringBucketCount);
 	writeLE32(bytes, BLUA32_IMAGE_RODATA_ADDRESS_OFFSET, rodataAddress);
-	writeLE32(bytes, BLUA32_IMAGE_RODATA_BYTE_COUNT_OFFSET, rodataBytes.byteLength);
+	writeLE32(bytes, BLUA32_IMAGE_RODATA_BYTE_COUNT_OFFSET, rodata.bytes.byteLength);
 	writeLE32(bytes, BLUA32_IMAGE_DATA_LOAD_ADDRESS_OFFSET, dataLoadAddress);
 	writeLE32(bytes, BLUA32_IMAGE_DATA_BYTE_COUNT_OFFSET, data.bytes.byteLength);
 	writeLE32(bytes, BLUA32_IMAGE_DATA_ADDRESS_OFFSET, input.dataAddress);
@@ -718,8 +711,18 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeNames(globalNameTableOffset, ownGlobalNames, constGlobals);
 	writeNames(systemGlobalNameTableOffset, ownSystemGlobalNames, NO_CONST_GLOBALS);
 	strings.write(bytes, input.loadAddress, stringBucketOffset, stringBucketCount);
-	bytes.set(rodataBytes, rodataOffset);
+	bytes.set(rodata.bytes, rodataOffset);
 	bytes.set(data.bytes, dataLoadOffset);
+	for (const reloc of object.link.storageRelocs) {
+		if (reloc.kind === 'string') {
+			writeLE32(bytes, rodataOffset + reloc.byteOffset, rodataConstantIndex.get(reloc.constIndex)!);
+		} else {
+			const valueOffset = (reloc.section === '.data' ? dataLoadOffset : rodataOffset) + reloc.byteOffset;
+			const word: LinkedValueReloc = { kind: 'word', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression };
+			linkValueRelocs.push(word);
+			writeLinkValue(bytes, word);
+		}
+	}
 	bytes.set(code, textOffset);
 
 	const debugInlineCallSiteTable = buildDebugInlineCallSiteTable(
@@ -841,6 +844,18 @@ export function linkCartBlua32Image(
 	});
 }
 
+function writeLinkValue(bytes: Uint8Array, reloc: LinkedValueReloc, values?: ReadonlyMap<string, number>): void {
+	const value = evaluateProgramLinkValueExpression(reloc.expression, values);
+	if (reloc.kind === 'word') {
+		const word = numberConstantValue(value);
+		if (!Number.isInteger(word)) throw new Error('Static word initializer must link to an integer.');
+		writeLE32(bytes, reloc.valueOffset, word);
+		return;
+	}
+	writeLE32(bytes, reloc.valueOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET, value.word);
+	writeLE32(bytes, reloc.valueOffset + BLUA32_CONSTANT_TAG_OFFSET, value.kind === 'integer' ? ValueTag.Integer : ValueTag.Float);
+}
+
 export function applyBlua32LinkValues(
 	linked: LinkedBlua32Image,
 	modulePath: string,
@@ -850,9 +865,7 @@ export function applyBlua32LinkValues(
 		if (reloc.modulePath !== modulePath) {
 			continue;
 		}
-		const value = evaluateProgramLinkValueExpression(reloc.expression, values);
-		writeLE32(linked.bytes, reloc.valueOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET, value.word);
-		writeLE32(linked.bytes, reloc.valueOffset + BLUA32_CONSTANT_TAG_OFFSET, value.kind === 'integer' ? ValueTag.Integer : ValueTag.Float);
+		writeLinkValue(linked.bytes, reloc, values);
 	}
 	linked.layout = decodeBlua32Image(linked.bytes, linked.layout.address, linked.base);
 }

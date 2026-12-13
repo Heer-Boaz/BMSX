@@ -104,7 +104,7 @@ import {
 import {
 	encodeProgramObjectSections,
 	type ProgramConstValueReloc,
-	type ProgramRodataConstReloc,
+	type ProgramStorageReloc,
 	type ProgramObjectDataSection,
 	type ProgramDataSymbol,
 	type ProgramObjectBssSection,
@@ -166,7 +166,7 @@ type CompiledProgramBase = {
 	staticModulePaths: string[];
 	globalSlotRelocs: ProgramGlobalSlotReloc[];
 	constValueRelocs: ProgramConstValueReloc[];
-	rodataConstRelocs: ProgramRodataConstReloc[];
+	storageRelocs: ProgramStorageReloc[];
 	data: ProgramObjectDataSection;
 	bss: ProgramObjectBssSection;
 	rodataBytes: Uint8Array;
@@ -210,7 +210,7 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 			link: {
 				globalSlotRelocs: compiled.globalSlotRelocs,
 				constValueRelocs: compiled.constValueRelocs,
-				rodataConstRelocs: compiled.rodataConstRelocs,
+				storageRelocs: compiled.storageRelocs,
 				symbols: {
 					protoIds: compiled.metadata.protoIds,
 					globalNames: compiled.metadata.globalNames,
@@ -229,7 +229,7 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 		link: {
 			globalSlotRelocs: compiled.globalSlotRelocs,
 			constValueRelocs: compiled.constValueRelocs,
-			rodataConstRelocs: compiled.rodataConstRelocs,
+			storageRelocs: compiled.storageRelocs,
 			symbols: {
 				protoIds: compiled.metadata.protoIds,
 				globalNames: compiled.metadata.globalNames,
@@ -396,7 +396,7 @@ type RodataBinding = {
 
 type StaticStorageInitializer = {
 	bytes: Uint8Array;
-	rodataConstRelocs: ProgramRodataConstReloc[];
+	storageRelocs: ProgramStorageReloc[];
 };
 
 type StructAddress = {
@@ -492,7 +492,7 @@ class ProgramBuilder {
 	public readonly dataBindingsBySymbolHandle = new Map<string, DataBinding>();
 	public readonly rodataBindingsBySymbolHandle = new Map<string, RodataBinding>();
 	private readonly constValueRelocs: ProgramConstValueReloc[] = [];
-	private readonly rodataConstRelocs: ProgramRodataConstReloc[] = [];
+	private readonly storageRelocs: ProgramStorageReloc[] = [];
 	private readonly linkValueRelocSlotByKey = new Map<string, number>();
 	private bssByteCount = 0;
 	private dataByteCount = 0;
@@ -669,17 +669,22 @@ class ProgramBuilder {
 		return binding;
 	}
 
-	public recordData(symbolHandle: string, moduleId: string, name: string, type: StructResolvedType, bytes: Uint8Array): DataBinding {
+	public recordData(symbolHandle: string, moduleId: string, name: string, type: StructResolvedType, initializer: StaticStorageInitializer): DataBinding {
 		const existing = this.dataBindingsBySymbolHandle.get(symbolHandle);
 		if (existing) {
 			return existing;
 		}
 		const offset = this.alignStorageOffset(this.dataByteCount, type.alignment);
+		const { bytes } = initializer;
 		const nextByteCount = this.alignStorageOffset(offset + bytes.byteLength, 4);
 		const nextBytes = new Uint8Array(nextByteCount);
 		nextBytes.set(this.dataBytes, 0);
 		nextBytes.set(bytes, offset);
 		this.dataBytes = nextBytes;
+		for (const reloc of initializer.storageRelocs) {
+			reloc.byteOffset += offset;
+			this.storageRelocs.push(reloc);
+		}
 		const binding: DataBinding = {
 			symbolHandle,
 			name,
@@ -706,9 +711,9 @@ class ProgramBuilder {
 		nextBytes.set(this.rodataBytes, 0);
 		nextBytes.set(initializer.bytes, offset);
 		this.rodataBytes = nextBytes;
-		for (let index = 0; index < initializer.rodataConstRelocs.length; index += 1) {
-			const reloc = initializer.rodataConstRelocs[index];
-			this.rodataConstRelocs.push({ byteOffset: offset + reloc.byteOffset, constIndex: reloc.constIndex });
+		for (const reloc of initializer.storageRelocs) {
+			reloc.byteOffset += offset;
+			this.storageRelocs.push(reloc);
 		}
 		const binding: RodataBinding = {
 			symbolHandle,
@@ -921,7 +926,7 @@ class ProgramBuilder {
 		return value.kind === 'function' ? value.value : this.romTableValue(value.table);
 	}
 
-	public buildProgram(frontend: LuaSemanticFrontend): { program: Program; metadata: ProgramMetadata; globalSlotRelocs: ProgramGlobalSlotReloc[]; constValueRelocs: ProgramConstValueReloc[]; rodataConstRelocs: ProgramRodataConstReloc[]; data: ProgramObjectDataSection; bss: ProgramObjectBssSection; rodataBytes: Uint8Array; rodataSymbols: ProgramRodataSymbol[]; staticModulePaths: string[] } {
+	public buildProgram(frontend: LuaSemanticFrontend): { program: Program; metadata: ProgramMetadata; globalSlotRelocs: ProgramGlobalSlotReloc[]; constValueRelocs: ProgramConstValueReloc[]; storageRelocs: ProgramStorageReloc[]; data: ProgramObjectDataSection; bss: ProgramObjectBssSection; rodataBytes: Uint8Array; rodataSymbols: ProgramRodataSymbol[]; staticModulePaths: string[] } {
 		let totalBytes = 0;
 		for (let i = 0; i < this.protoCode.length; i += 1) {
 			totalBytes += this.protos[i].codeLen;
@@ -1010,7 +1015,7 @@ class ProgramBuilder {
 			metadata,
 			globalSlotRelocs,
 			constValueRelocs: this.constValueRelocs.slice(),
-			rodataConstRelocs: this.rodataConstRelocs.slice(),
+			storageRelocs: this.storageRelocs.slice(),
 			data: this.buildDataSection(),
 			bss: this.buildBssSection(),
 			rodataBytes: this.rodataBytes,
@@ -2981,7 +2986,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private recordDataDeclaration(statement: LuaDataDeclarationStatement, declaration: Decl): void {
 		const type = this.program.types.storage(declaration);
 		const initializer = this.encodeStorageInitializer(type, statement.initializer, '.data');
-		this.program.recordData(declaration.id, this.environment.moduleId, statement.name.name, type, initializer.bytes);
+		this.program.recordData(declaration.id, this.environment.moduleId, statement.name.name, type, initializer);
 	}
 
 	private compileRodataDeclaration(statement: LuaRodataDeclarationStatement): void {
@@ -2995,14 +3000,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private encodeStorageInitializer(type: StructResolvedType, expression: LuaExpression, sectionName: '.data' | '.rodata'): StaticStorageInitializer {
 		const bytes = new Uint8Array(type.size);
-		const rodataConstRelocs: ProgramRodataConstReloc[] = [];
+		const storageRelocs: ProgramStorageReloc[] = [];
 		const out = new DataView(bytes.buffer);
 		visitStaticStorageShape(this.frontend.snapshot.getFileData(this.environment.moduleId)!, type, expression, sectionName,
-			(byteOffset, scalar, initializer) => this.writeStorageScalar(out, rodataConstRelocs, byteOffset, scalar, initializer, sectionName));
-		return { bytes, rodataConstRelocs };
+			(byteOffset, scalar, initializer) => this.writeStorageScalar(out, storageRelocs, byteOffset, scalar, initializer, sectionName));
+		return { bytes, storageRelocs };
 	}
 
-	private writeStorageScalar(out: DataView, rodataConstRelocs: ProgramRodataConstReloc[], byteOffset: number, type: StructResolvedType, expression: LuaExpression, sectionName: '.data' | '.rodata'): void {
+	private writeStorageScalar(out: DataView, storageRelocs: ProgramStorageReloc[], byteOffset: number, type: StructResolvedType, expression: LuaExpression, sectionName: '.data' | '.rodata'): void {
 		const access = type.access!;
 		if (access.kind === 'const_pool') {
 			if (sectionName !== '.rodata') {
@@ -3013,10 +3018,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			const constIndex = this.program.constIndex(this.compileTimeValue);
 			out.setUint32(byteOffset, constIndex, true);
-			rodataConstRelocs.push({ byteOffset, constIndex });
+			storageRelocs.push({ kind: 'string', byteOffset, constIndex });
 			return;
 		}
 		const numeric = evaluateStaticNumeric(this, undefined, expression);
+		if (numeric?.kind === 'link_value' && (access.memoryKind === MemoryAccessKind.Word || access.memoryKind === MemoryAccessKind.U32LE)) {
+			storageRelocs.push({ kind: 'word', section: sectionName, byteOffset, modulePath: numeric.modulePath, expression: numeric.expression });
+			return;
+		}
 		if (numeric?.kind !== 'number') throw new Error(`${sectionName} primitive initializer must be a compile-time number.`);
 		const value = numberConstantValue(numeric.value);
 		switch (access.memoryKind) {
@@ -5973,7 +5982,7 @@ export function compileLuaChunkToProgram(
 		metadata,
 		globalSlotRelocs,
 		constValueRelocs,
-		rodataConstRelocs,
+		storageRelocs,
 		data,
 		bss,
 		rodataBytes,
@@ -5994,7 +6003,7 @@ export function compileLuaChunkToProgram(
 			staticModulePaths,
 			globalSlotRelocs,
 			constValueRelocs,
-			rodataConstRelocs,
+			storageRelocs,
 			data,
 			bss,
 			rodataBytes,
@@ -6014,7 +6023,7 @@ export function compileLuaChunkToProgram(
 		staticModulePaths,
 		globalSlotRelocs,
 		constValueRelocs,
-		rodataConstRelocs,
+		storageRelocs,
 		data,
 		bss,
 		rodataBytes,

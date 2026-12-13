@@ -135,7 +135,7 @@ function makeSystemObject(
 			link: {
 				globalSlotRelocs: Array.from(globalSlotRelocs),
 				constValueRelocs: [],
-				rodataConstRelocs: [],
+				storageRelocs: [],
 				symbols: runtimeSymbols(['entry'], [], bootNames),
 			},
 		},

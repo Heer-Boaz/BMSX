@@ -112,10 +112,9 @@ export type ProgramConstValueReloc =
 		expression: ProgramLinkValueExpression;
 	};
 
-export type ProgramRodataConstReloc = {
-	byteOffset: number;
-	constIndex: number;
-};
+export type ProgramStorageReloc =
+	| { kind: 'string'; byteOffset: number; constIndex: number }
+	| { kind: 'word'; section: '.data' | '.rodata'; byteOffset: number; modulePath: string; expression: ProgramLinkValueExpression };
 
 type ProgramObjectImageBase = {
 	vectors: ProgramObjectVectorTable;
@@ -125,7 +124,7 @@ type ProgramObjectImageBase = {
 type ProgramObjectLink = {
 	globalSlotRelocs: ProgramGlobalSlotReloc[];
 	constValueRelocs: ProgramConstValueReloc[];
-	rodataConstRelocs: ProgramRodataConstReloc[];
+	storageRelocs: ProgramStorageReloc[];
 	symbols: ProgramRuntimeSymbols;
 };
 

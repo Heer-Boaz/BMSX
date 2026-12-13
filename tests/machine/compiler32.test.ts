@@ -115,7 +115,7 @@ for (const opt of [3] as const) test(`O${opt}: f32 and external f64 data initial
 });
 
 for (const opt of [3] as const) test(`O${opt}: late ROM-address relocations update raw Integer/Float records`, () => {
-	const source = "local assets<const> = require('assets')\nreturn assets.start+4,assets.start/2";
+	const source = "local assets<const> = require('assets')\nrodata frames: word[] = {7,assets.start,assets.start+4,assets.start,9}\ndata initial: word[2] = {assets.start,11}\nreturn assets.start+4,assets.start/2,frames[0],frames[1],frames[2],frames[3],frames[4],initial[0],initial[1]";
 	const moduleSource = 'module<const>\nreturn {start=0}';
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry.lua').chunk, [{ path: 'assets', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'assets.lua').chunk, linkValues: new Map([['start', 0x7ffffffc]]) }], { entrySource: source, programDomain: 'system', optLevel: opt });
 	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes);
@@ -123,7 +123,8 @@ for (const opt of [3] as const) test(`O${opt}: late ROM-address relocations upda
 		applyBlua32LinkValues(linked, 'assets', new Map([['start', address]]));
 		const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) }); cpu.run(100000);
 		const results = materializeCpuCompletionValues(cpu);
-		assert.deepEqual(results, [v.valueInteger((address + 4) | 0), v.valueFloat(Math.fround(address | 0) / 2)]);
+		assert.deepEqual(results, [v.valueInteger((address + 4) | 0), v.valueFloat(Math.fround(address | 0) / 2),
+			...[7, address, address + 4, address, 9, address, 11].map(v.valueInteger)]);
 	}
 });
 
