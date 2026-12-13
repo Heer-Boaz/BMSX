@@ -1,3 +1,5 @@
+module<const>
+
 -- Event tracks are lowered into the owning method evaluator. Direction and
 -- frame/time lane presence are definition facts, so absent lanes contribute no
 -- lookup, count check, helper call or intermediate closure during evaluation.

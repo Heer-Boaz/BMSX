@@ -1,9 +1,17 @@
+local schoolplein<const> = { 'Op het schoolplein spreek je met je vriendin.', 'Ze lijkt bezorgd.' }
+local wekker<const> = { 'De wekker gaat af.', 'Maya wordt semi-wakker.' }
+local rotwekker<const> = { '"Die rotwekker ook!" denkt ze bij zichzelf.' }
+local verleiding<const> = { '"Kan Maya weerstand bieden aan de verleiding?"' }
+
 story = {
 	title = {
-		kind = 'bg_only',
+		kind = 'choice',
+		edition_menu = true,
 		bg = 'titel',
-		typed = false,
-		pages = nil,
+		options = {
+			{ label = 'Classic', edition = 'classic' },
+			{ label = 'Extended', edition = 'extended' },
+		},
 		next = 'intro',
 	},
 
@@ -27,7 +35,7 @@ story = {
 		typed = true,
 		pages = {
 			{ 'Het is een dag zoals andere dagen.', 'Gehaast en gestrest naar school.' },
-			{ 'En na verveelt te zijn op school,', 'Ook nog een bak huiswerk mee naar huis.' },
+			{ 'En na al die verveling op school,', 'ook nog een bak huiswerk mee naar huis.' },
 		},
 		next = 'overgang_monday_middag',
 	},
@@ -43,8 +51,12 @@ story = {
 		bg = 'vriendin',
 		typed = true,
 		pages = {
-			{ 'Op het schoolplein spreek je met je vriendin.', 'Ze lijkt bezorgd.' },
-			{ 'Later deze week is er een ubertoets.', 'Je moet goed voorbereid zijn!' },
+			schoolplein,
+			{ 'Morgen is er een belangrijke toets.', 'Je moet goed voorbereid zijn.' },
+		},
+		extended_pages = {
+			schoolplein,
+			{ 'Donderdag is er een belangrijke toets.', 'Je moet goed voorbereid zijn.' },
 		},
 		next = 'vriendin_choice',
 	},
@@ -104,7 +116,7 @@ story = {
 		bg = 'slaap_n',
 		typed = true,
 		pages = {
-			{ 'Maya ligt s\'avonds lekker te ronken.', },
+			{ 'Maya ligt \'s avonds lekker te ronken.', },
 			{ 'De problemen van morgen zijn', 'voor de Maya van morgen.' },
 			{ 'Die laten we voor morgen.' },
 			{ 'Maar...', 'Dan wordt ze "wakker" in een droom...' },
@@ -121,9 +133,9 @@ story = {
 		bg = 'igor',
 		typed = true,
 		pages = {
-			{ 'Een mysterieus figuur verschijnt.', 'Hij noemt zichzelf "Sintigor".' },
-			{ 'Sintigor: "Welkom Maya.', 'Ik zie dat je houdt van goede spellen."' },
-			{ 'Sintigor: "Maar je zal moeten beseffen dat"', 'je keuzes gevolgen hebben."' },
+			{ 'Een mysterieuze figuur verschijnt.', 'Hij noemt zichzelf Sintigor.' },
+			{ 'Sintigor: "Welkom, Maya.', 'Ik zie dat je van goede spellen houdt."' },
+			{ 'Sintigor: "Maar je zal moeten beseffen dat', 'je keuzes gevolgen hebben."' },
 			{ 'Maya: "Wat bedoel je?"' },
 		},
 		next = 'igor_choice',
@@ -146,7 +158,8 @@ story = {
 				label = 'Nogal verontrustend dat Sinterklaas in de dromen van kinderen verschijnt.',
 				effects = { { stat = 'makeup', add = 1 } },
 				result_pages = {
-					{ 'Sintigor: "Ik ben Sintigor, niet Sinterklaas."', 'Maar jouw opmerking is scherp.', 'Make-up +1' },
+					{ 'Sintigor: "Ik ben Sintigor, niet Sinterklaas.' },
+					{ 'Jouw opmerking is wel scherp en laat je er beter uitzien."', 'Make-up +1' },
 				},
 				next = 'overgang_tuesday_morning',
 			},
@@ -167,10 +180,14 @@ story = {
 		bg = 'ochtendpijn',
 		typed = true,
 		pages = {
-			{ 'De wekker gaat af.', 'Maya wordt semi-wakker.' },
-			{ '"Die rotwekker ook!" denkt ze bij zichzelf.' },
-			{ '"Gelukkig hebben ze daarom snooze uitgevonden."', 'Maar is dat wel verstandig met een ubertoets op komst?' },
-			{ '"Kan Maya weerstand bieden aan de verleiding?"' },
+			wekker, rotwekker,
+			{ '"Gelukkig hebben ze daarom snooze uitgevonden."', 'Maar is dat wel verstandig met een toets vandaag?' },
+			verleiding,
+		},
+		extended_pages = {
+			wekker, rotwekker,
+			{ '"Gelukkig hebben ze daarom snooze uitgevonden."', 'Maar is dat wel verstandig met een toets op komst?' },
+			verleiding,
 		},
 		next = 'combat_wekker',
 	},
@@ -196,7 +213,7 @@ story = {
 			{
 				prompt = { 'Het wordt lichter en de ogen frisser.', },
 				options = {
-					{ label = '\"Ik wordt wekker van de wakker!\"', outcome = 'hit', points = 1 },
+					{ label = '\"Ik word wekker van de wakker!\"', outcome = 'hit', points = 1 },
 					{ label = '\"School is stom.\"', outcome = 'dodge', points = 0 },
 				},
 			},
@@ -215,10 +232,10 @@ story = {
 		bg = 'ochtendpijn',
 		typed = true,
 		pages = {
-			{ 'De wekker is verslagen...', 'maar de dag is nog lang niet gedaan.' },
-			{ 'Eerst school.', 'Vanavond pas weer drama.' },
+			{ 'De wekker is verslagen...', 'Tijd voor de volgende uitdaging.' },
 		},
-		next = 'overgang_tuesday_afternoon',
+		next = 'spiegel',
+		extended_next = 'overgang_tuesday_afternoon',
 	},
 
 	overgang_tuesday_afternoon = {
@@ -360,9 +377,9 @@ story = {
 		bg = 'badkamer_makeup',
 		typed = true,
 		pages = {
-			{ 'Nieuwe dag. Nieuwe vijand.' },
-			{ 'De dodelijkste strijd gaat beginnen!', 'De Spiegel.' },
-			{ 'Doel:', 'er goed uitzien zónder tijd te verliezen.' },
+			{ 'De dodelijkste strijd gaat beginnen!' },
+			{ 'Het allerbelangrijkste wat er moet gebeuren...' },
+			{ 'Het opmaken voor de toets!' },
 		},
 		next = 'combat_spiegel',
 	},
@@ -382,13 +399,13 @@ story = {
 				prompt = { 'Oei, een puistje!', 'Meer make-up?' },
 				options = {
 					{ label = '\"Boeuh!\"', outcome = 'hit', points = 1 },
-					{ label = '\"Ubermakeup!\"', outcome = 'dodge', points = 0 },
+					{ label = '\"Ubermake-up!\"', outcome = 'dodge', points = 0 },
 				},
 			},
 			{
 				prompt = { 'Je mag jezelf nu wel vertonen op school.', 'Maar het is nog niet genoeg!' },
 				options = {
-					{ label = '\"MEER MAKEUP!\"', outcome = 'dodge', points = 0 },
+					{ label = '\"MEER MAKE-UP!\"', outcome = 'dodge', points = 0 },
 					{ label = '\"Ik luister naar mijn moeder.\"', outcome = 'hit', points = 1 },
 				},
 			},
@@ -407,9 +424,47 @@ story = {
 		typed = true,
 		pages = {
 			{ 'YES, JE ZIET ER WEER GOED UIT!' },
-			{ 'Maar nu:', 'school.', 'En vanavond: ubertoets‑voorbereiding.' },
+			{ 'Nu voorbereiden op de toets!' },
 		},
-		next = 'overgang_wednesday_afternoon',
+		next = 'overgang_huiswerk',
+	},
+
+	overgang_huiswerk = {
+		kind = 'fade',
+		next = 'huiswerk',
+	},
+
+	huiswerk = {
+		kind = 'dialogue',
+		bg = 'huiswerk',
+		typed = true,
+		pages = {
+			{ 'Nadat Maya dapper heeft gestreden tegen haar wekker en spiegel...' },
+			{ 'besluit Maya zich verstandig voor te bereiden op de toets!' },
+			{ 'Nu tijd voor school.' },
+		},
+		next = 'overgang_toets',
+		extended_next = 'overgang_wednesday_afternoon',
+	},
+
+	overgang_toets = {
+		kind = 'transition',
+		label = 'TUESDAY AFTERNOON',
+		next = 'toets',
+	},
+
+	toets = {
+		kind = 'dialogue',
+		bg = 'klas1',
+		typed = true,
+		pages = {
+			{ 'Maya zit in de klas, klaar voor de toets.' },
+			{ 'Ze voelt zich goed voorbereid.' },
+			{ 'De toets begint...' },
+			{ 'Nu tijd voor combat...' },
+			{ 'Maar de Sint faalt met goede voorbereiding en skipt dit gedeelte van het spel...' },
+		},
+		next = 'overgang_ordeel_des_sints',
 	},
 
 	overgang_wednesday_afternoon = {
@@ -566,7 +621,7 @@ story = {
 		pages = {
 			{ 'Voor de schoolpoort hangen er allemaal klokken.',},
 			{ 'En het zijn geen kerkklokken!' },
-			{ 'Het lijkt meer symbolisch,', 'alsof je wordt veroordeelt!' },
+			{ 'Het lijkt meer symbolisch,', 'alsof je wordt veroordeeld!' },
 			{ 'Papier ritselt in de lucht.', 'Alsof de toets al bestaat vóór je binnen bent.' },
 			{ 'Een stem:', '"Welkom, Maya."'},
 			{ '"Ik ben Heer Later..."', '"En ik BEN de Eindtoets!!"' },
@@ -661,7 +716,7 @@ story = {
 		pages = {
 			{ 'Maya, dat heb je toch weer redelijk gedaan!' },
 			{ 'Je hebt dapper gestreden tegen twee verschrikkelijke verleidingen:' },
-			{ 'De gruwelijke snooze', 'En de afgrijselijke make-up spiegel!' },
+			{ 'de gruwelijke snooze', 'en de afgrijselijke make-upspiegel!' },
 			{ 'Ik ben trots op je!', 'Dit zal jouw toekomst zeker ten goede komen.' },
 		},
 		next = 'theend',

@@ -204,7 +204,7 @@ test('package producer rejects BLua32 program metadata without a ROM device', as
 			domain: 'cart',
 			biosImports: {
 				cartridgeStaticRamBase: 0,
-				system: { constGlobals: new Map(), module: () => undefined },
+				system: { constGlobals: new Map(), module: () => undefined, construct: () => undefined },
 				base: BLUA32_SYSTEM_IMAGE_BASE,
 			},
 		});
@@ -241,7 +241,7 @@ test('a cart with Lua source still requires a module entry', () => {
 			domain: 'cart',
 			biosImports: {
 				cartridgeStaticRamBase: 0,
-				system: { constGlobals: new Map(), module: () => undefined },
+				system: { constGlobals: new Map(), module: () => undefined, construct: () => undefined },
 				base: BLUA32_SYSTEM_IMAGE_BASE,
 			},
 		}),

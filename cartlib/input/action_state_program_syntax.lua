@@ -1,3 +1,5 @@
+module<const>
+
 -- Admission-only lowering from action-field requirements to one aggregation
 -- runner. The emitted runner contains no per-field capability branches.
 local action_syntax<const> = require('cartlib/input/action_syntax')

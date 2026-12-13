@@ -1,3 +1,5 @@
+module<const>
+
 -- Admission-only lowering from resolved action effects to canonical firmware
 -- syntax. Effect dispatch does not inspect authored effect records.
 local syntax_factory<const> = lua_compiler.syntax_factory

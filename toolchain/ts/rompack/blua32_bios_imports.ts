@@ -1,3 +1,6 @@
+import { Bc } from '../../../machine/ts/spec/blua32/bytecode';
+import { instructionOp, instructionA, instructionB, instructionC, instructionD, INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
+import { encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import {
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET,
@@ -7,15 +10,16 @@ import {
 } from '../../../machine/ts/spec/blua32/image_format';
 import { staticTableGet } from '../../../machine/ts/spec/blua32/static_table';
 import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from '../../../machine/ts/spec/blua32/value';
-import { integerConstant } from '../lua/number';
-import type {
-	ProgramSystemView,
-	StaticKey,
-	StaticReference,
-	StaticValue,
-	SystemStaticTable,
+import { integerConstant, type NumberConstant } from '../lua/number';
+import {
+	ProgramStaticTable,
+	type ProgramSystemView,
+	type StaticKey,
+	type StaticReference,
+	type StaticValue,
+	type SystemStaticTable,
 } from '../lua/compiler/static_value';
-import { blua32ImageBase, decodeBlua32RomImage, type Blua32EncodedConstant, type Blua32ImageBase, type Blua32ImageLayout } from './blua32_image';
+import { blua32FunctionIndexAtAddress, blua32ImageBase, decodeBlua32RomImage, type Blua32EncodedConstant, type Blua32ImageBase, type Blua32ImageLayout } from './blua32_image';
 
 export type Blua32BiosImports = {
 	readonly cartridgeStaticRamBase: number;
@@ -45,11 +49,20 @@ const HASH_SIZE_WORD = BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET >>> 2;
 const HEADER_WORDS = BLUA32_TABLE_TEMPLATE_HEADER_SIZE >>> 2;
 const VALUE_WORDS = BLUA32_TABLE_TEMPLATE_VALUE_SIZE >>> 2;
 
+type RecordConstructor = {
+	readonly array: StaticValue[];
+	readonly fields: { key: StaticKey; value: StaticValue }[];
+	readonly parameters: { key: StaticKey; index: number }[];
+};
+
+const NIL: StaticValue = { kind: 'nil' };
+
 // The system image's static values, read in place: a ROM table entry is the
 // lookup the machine does on a RomTable, over the same record words.
 class SystemImageView implements ProgramSystemView {
 	public readonly constGlobals = new Map<string, StaticReference | null>();
 	private readonly words: Uint32Array;
+	private readonly constructors = new Map<number, RecordConstructor>();
 	private readonly tables = new Map<number, SystemStaticTable>();
 	private readonly moduleTable: SystemStaticTable | null;
 
@@ -66,6 +79,79 @@ class SystemImageView implements ProgramSystemView {
 
 	public module(path: string): StaticValue | undefined {
 		return this.moduleTable?.get({ kind: 'string', value: path });
+	}
+
+	public construct(address: number, args: readonly StaticValue[]): ProgramStaticTable | undefined {
+		let ctor = this.constructors.get(address);
+		if (ctor === undefined) {
+			ctor = this.recordConstructor(address);
+			if (ctor === undefined) return undefined;
+			this.constructors.set(address, ctor);
+		}
+		const table = new ProgramStaticTable();
+		for (const value of ctor.array) table.array.push(value);
+		for (const { key, value } of ctor.fields) table.set(key, value);
+		for (const { key, index } of ctor.parameters) table.set(key, index < args.length ? args[index] : NIL);
+		return table;
+	}
+
+	// A cart sees linked functions, not the BIOS AST. Prove a single fresh
+	// record with constant fields and parameter stores from the linked body.
+	// No calls, branches, external writes or dependence on a function's name.
+	private recordConstructor(address: number): RecordConstructor | undefined {
+		const image = this.image;
+		const fn = image.functions[blua32FunctionIndexAtAddress(image, address)];
+		const parameters = new Map<number, number>();
+		for (let i = 0; i < fn.numParams; ++i) parameters.set(i, i);
+		const ctor: RecordConstructor = { array: [], fields: [], parameters: [] };
+		let result: number | undefined;
+		for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount; pc += INSTRUCTION_BYTES) {
+			const word = this.words[(pc - image.address) >>> 2];
+			const a = instructionA(word);
+			switch (instructionOp(word)) {
+				case Bc.MOV: {
+					const parameter = parameters.get(instructionD(word));
+					if (parameter === undefined || a === result) return undefined;
+					parameters.set(a, parameter);
+					break;
+				}
+				case Bc.NEWT:
+				case Bc.TDUP: {
+					if (result !== undefined) return undefined;
+					result = a;
+					parameters.delete(a);
+					if (instructionOp(word) === Bc.NEWT) break;
+					const ordinal = image.constants[fn.constantBase + instructionD(word)] as NumberConstant;
+					const template = image.tableTemplates[ordinal.word];
+					for (const value of template.array) ctor.array.push(this.constant(value));
+					for (let i = 0; i < template.entries.length; i += 2) {
+						const key = this.constant(template.entries[i]) as StaticKey;
+						const value = this.constant(template.entries[i + 1]);
+						if (value.kind !== 'nil') ctor.fields.push({ key, value });
+					}
+					break;
+				}
+				case Bc.SETFIELD: {
+					const index = parameters.get(instructionC(word));
+					if (a !== result || index === undefined) return undefined;
+					const key = this.constant(image.constants[fn.constantBase + instructionB(word)]) as StaticKey;
+					ctor.parameters.push({ key, index });
+					break;
+				}
+				case Bc.RET:
+					return a === result && instructionD(word) === encodeFixedValueCount(1) ? ctor : undefined;
+				default: return undefined;
+			}
+		}
+		return undefined;
+	}
+
+	private constant(value: Blua32EncodedConstant): StaticValue {
+		if (value === null) return NIL;
+		if (typeof value === 'string') return { kind: 'string', value };
+		if (typeof value === 'boolean') return { kind: 'boolean', value };
+		if (value.kind === 'integer' || value.kind === 'float') return { kind: 'number', value };
+		return this.reference(value);
 	}
 
 	private reference(value: Blua32EncodedConstant): StaticReference {

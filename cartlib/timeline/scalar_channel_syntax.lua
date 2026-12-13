@@ -1,3 +1,5 @@
+module<const>
+
 -- Admission-only lowering from scalar channel shape to canonical firmware
 -- syntax. The generated runner owns the 50 Hz sampling loops.
 local syntax_factory<const> = lua_compiler.syntax_factory
@@ -45,6 +47,8 @@ local symbol_u<const> = generated_symbol('u')
 local symbol_position<const> = generated_symbol('position')
 local symbol_scalar_callbacks<const> = generated_symbol('scalar_callbacks')
 local symbol_source_channels<const> = generated_symbol('source_channels')
+local symbol_group_channels<const> = generated_symbol('group_channels')
+local symbol_group_state<const> = generated_symbol('state')
 
 local new_track_family<const> = function(track_list_member, single_track_member)
 	return {
@@ -633,8 +637,6 @@ end
 -- One explicit group owns its scalar sampling and one publication. All target
 -- and coefficient names below are cooked syntax, never runtime property paths.
 function scalar_channel_syntax.build_spatial(group, analysis)
-	local source<const> = generated_symbol('group_channels')
-	local state<const> = generated_symbol('state')
 	local body<const> = {}
 	if analysis.max_key_count > 0 then
 		emit_locals(body, analysis, analysis.has_cubic_tracks)
@@ -646,26 +648,26 @@ function scalar_channel_syntax.build_spatial(group, analysis)
 	else
 		target = index_expression(member_expression(symbol_entry, 'bindings'), numeric_literal(group.binding_index))
 	end
-	body[#body + 1] = local_statement(state, target, true)
-	local arguments<const> = { state }
+	body[#body + 1] = local_statement(symbol_group_state, target, true)
+	local arguments<const> = { symbol_group_state }
 	for index = 1, #group.fields do
 		local output<const> = generated_symbol('coefficient')
 		local channel<const> = group.channels[index]
 		if channel == nil then
 			body[#body + 1] = local_statement(output,
-				member_expression(state, group.members[index]), false)
+				member_expression(symbol_group_state, group.members[index]), false)
 		elseif channel.keys == nil then
 			body[#body + 1] = local_statement(output, numeric_literal(channel.constant), false)
 		else
 			local samples<const> = {}
-			samples[#samples + 1] = assignment_statement(symbol_keys, index_expression(source, numeric_literal(index)))
+			samples[#samples + 1] = assignment_statement(symbol_keys, index_expression(symbol_group_channels, numeric_literal(index)))
 			local position_key<const> = channel.time_domain and 'time_ms' or 'frame'
 			samples[#samples + 1] = assignment_statement(symbol_position,
 				channel.time_domain and symbol_time_ms or symbol_frame)
 			emit_track_sample(samples, channel, position_key, channel.interpolation == 'cubic', nil)
 			if group.mixed_domain and not channel.time_domain then
 				body[#body + 1] = local_statement(output,
-					member_expression(state, group.members[index]), false)
+					member_expression(symbol_group_state, group.members[index]), false)
 				samples[#samples + 1] = assignment_statement(output, symbol_value)
 				body[#body + 1] = if_statement({ if_clause(symbol_sample, block(samples)) })
 			else
@@ -679,7 +681,7 @@ function scalar_channel_syntax.build_spatial(group, analysis)
 		index_expression(member_expression(symbol_entry, 'channel_writers'), numeric_literal(group.writer_index)), arguments))
 	local parameters<const> = { symbol_entry, symbol_frame, symbol_time_ms }
 	if group.mixed_domain then parameters[#parameters + 1] = symbol_sample end
-	return syntax_factory.chunk(block({ return_statement({ function_expression({ source }, block({
+	return syntax_factory.chunk(block({ return_statement({ function_expression({ symbol_group_channels }, block({
 		return_statement({ function_expression(parameters, block(body)) }),
 	})) }) }))
 end

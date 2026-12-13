@@ -1,3 +1,5 @@
+module<const>
+
 -- Admission-only lowering for step-track traversal. Playback receives the
 -- monotone cursor datapath; positioning reconstructs the destination state.
 local syntax_factory<const> = lua_compiler.syntax_factory

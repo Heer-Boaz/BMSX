@@ -58,9 +58,6 @@ local build_director_fsm<const> = function()
 				if node.kind == 'ending' then
 					return '/ending'
 				end
-				if node.kind == 'bg_only' then
-					return '/bg_only'
-				end
 				if node.kind == 'choice' then
 					return '/choice'
 				end

@@ -1,3 +1,5 @@
+module<const>
+
 -- Admission-only lowering from the action expression tree to canonical
 -- firmware syntax. Per-frame input evaluation executes the compiled closure.
 local action_syntax<const> = require('cartlib/input/action_syntax')
