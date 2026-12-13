@@ -20,25 +20,29 @@ struct Blua32RomFunctionDirectory;
 // The entry portion of a function record. Activation does not consume the
 // upvalue descriptors used to construct and identify the closure.
 struct FunctionEntry {
-	u32 codeAddress, codeByteCount, numParams, maxStack, flags;
+	u32 codeAddress, codeByteCount, numParams, maxStack, flags, constantBase, constantCount;
 
 	constexpr u32 registerCapacity() const { return std::max({1u, numParams, maxStack}); }
 
-	static FunctionEntry fromRom(const u8* bytes) {
+	static FunctionEntry fromRecord(const u8* bytes) {
 		return {
 			readLE32(bytes + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET),
 			readLE32(bytes + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET),
 			readLE32(bytes + BLUA32_FUNCTION_NUM_PARAMS_OFFSET),
 			readLE32(bytes + BLUA32_FUNCTION_MAX_STACK_OFFSET),
 			readLE32(bytes + BLUA32_FUNCTION_FLAGS_OFFSET),
+			readLE32(bytes + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET),
+			readLE32(bytes + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET),
 		};
 	}
 	bool operator==(const FunctionEntry&) const = default;
 };
 
-struct FunctionCallEntry {
-	u32 functionAddress;
+// The final capture owns the dense, immutable K array of a RAM chunk.
+// It stays a regular GC edge even when a child is its sole remaining user.
+struct LatchedEntry {
 	FunctionEntry entry;
+	u32 poolCell;
 };
 
 // A complete function-record sample at the closure's binding.
@@ -57,7 +61,7 @@ inline constexpr u32 CLOSURE_LATCHED_PROTOTYPE = 8;
 inline constexpr u32 CLOSURE_COUNT_BEFORE = GC_OBJECT_PREFIX;
 inline constexpr u32 CLOSURE_PROTOTYPE_ADDRESS = 8;
 inline constexpr u32 CLOSURE_CAPTURE_WORDS = 12;
-inline constexpr u32 CLOSURE_LATCHED_PROTOTYPE_BYTES = 7 * sizeof(u32);
+inline constexpr u32 CLOSURE_LATCHED_PROTOTYPE_BYTES = 9 * sizeof(u32);
 inline constexpr u32 maxClosureCaptures(bool latched) {
 	return (MAIN_RAM_SIZE - CLOSURE_CAPTURE_WORDS - (latched ? CLOSURE_LATCHED_PROTOTYPE_BYTES : 0u)) / sizeof(u32);
 }
@@ -80,7 +84,7 @@ struct BindingFlags {
 };
 void initialize(Memory&, u32 address, const FunctionPrototype&, u8 white, u32 count, bool latched);
 FunctionPrototype readBinding(const Memory&, u32 address, BindingFlags, const Blua32RomFunctionDirectory&);
-FunctionEntry readLatchedEntry(const Memory&, u32 address);
+LatchedEntry readLatchedEntry(const Memory&, u32 address);
 inline u32 captureCount(const Memory& memory, u32 address) { return memory.readRamRecordWord(address - CLOSURE_COUNT_BEFORE); }
 // The closure's execution domain: a frame's domain, never stored per frame.
 inline ExecutionDomainId domain(const Memory& memory, u32 address) { return BindingFlags{memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)}.domain(); }

@@ -3,6 +3,7 @@ import {
 	INSTRUCTION_JUMP_BIAS,
 	MAX_FUNCTION_SLOTS,
 	MAX_INSTRUCTION_C,
+	MAX_INSTRUCTION_D,
 	MAX_INSTRUCTION_SD,
 	MIN_INSTRUCTION_SD,
 } from '../../../machine/ts/spec/blua32/instruction_format';
@@ -24,7 +25,7 @@ import {
 	BLUA32_UPVALUE_RECORD_SIZE,
 } from '../../../machine/ts/spec/blua32/image_format';
 import { encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
-import { Bc } from '../../../machine/ts/spec/blua32/bytecode';
+import { Bc, BC_ARITH_COUNT, BC_COMPARE_COUNT } from '../../../machine/ts/spec/blua32/bytecode';
 
 export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	'module<const>',
@@ -89,7 +90,13 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_jmpif = ${Bc.JMPIF},`,
 	`\top_jmpifnot = ${Bc.JMPIFNOT},`,
 	`\top_call = ${Bc.CALL},`,
-	`\top_closurereg = ${Bc.CLOSUREREG},`,
+	`\top_closure = ${Bc.CLOSURE},`,
+	`\top_loadk = ${Bc.LOADK},`,
+	`\top_getfield = ${Bc.GETFIELD},`,
+	`\top_setfield = ${Bc.SETFIELD},`,
+	`\tmax_d = ${MAX_INSTRUCTION_D},`,
+	`\tarithmetic_kind_stride = ${BC_ARITH_COUNT},`,
+	`\tcomparison_kind_stride = ${BC_COMPARE_COUNT},`,
 	`\top_getup = ${Bc.GETUP},`,
 	`\top_setup = ${Bc.SETUP},`,
 	`\top_ret = ${Bc.RET},`,

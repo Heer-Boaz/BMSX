@@ -15,7 +15,7 @@ import {
 	type ExecutionDomainId, type ExecutionDomainMask,
 } from '../../spec/blua32/execution_domain';
 import {
-	BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET, BLUA32_FUNCTION_RECORD_SIZE,
+	BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_RECORD_SIZE,
 	BLUA32_FUNCTION_PROGRAM_ENTRY, BLUA32_FUNCTION_VARARG, BLUA32_UPVALUE_INDEX_MASK,
 	BLUA32_UPVALUE_IN_STACK_MASK, BLUA32_UPVALUE_IMMUTABLE_MASK, BLUA32_UPVALUE_RECORD_SIZE, BLUA32_GLOBAL_CONST,
 	BLUA32_GLOBAL_NAME_FLAGS_OFFSET, BLUA32_GLOBAL_NAME_RECORD_SIZE,
@@ -207,6 +207,8 @@ export class CPU implements MappedPageInvalidator {
 		functionAddress: 0,
 		codeAddress: 0,
 		codeByteCount: 0,
+		constantBase: 0,
+		constantCount: 0,
 		numParams: 0,
 		maxStack: 0,
 		flags: 0,
@@ -220,8 +222,12 @@ export class CPU implements MappedPageInvalidator {
 		byteLength: 0,
 	};
 	private readonly imageValidator: ExecutionImageValidator;
-	private readonly latchedCallEntry: Closure.FunctionEntry = { codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0 };
-	private readonly positionEntry: Closure.FunctionEntry = { codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0 };
+	private readonly latchedCallEntry: Closure.LatchedEntry = {
+		codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0, constantBase: 0, constantCount: 0, poolCell: 0,
+	};
+	private readonly positionEntry: Closure.LatchedEntry = {
+		codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0, constantBase: 0, constantCount: 0, poolCell: 0,
+	};
 	/** @internal */ public readonly framePositions = (thread: number, index: number): number => this.readThreadFramePc(thread, index);
 	/** @internal */ public readonly systemGlobalBank: GlobalBank;
 	/** @internal */ public readonly globalBank: GlobalBank;
@@ -512,11 +518,11 @@ export class CPU implements MappedPageInvalidator {
 		if (lane >= 0) code = romCode(image, lane);
 		else if (tag === ValueTag.Closure && (this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
-			code = ramCode(this.memory, image, functionAddress, this.latchedCallEntry);
+			code = ramCode(this.gc, image, functionAddress, this.latchedCallEntry, this.latchedCallEntry.poolCell);
 		} else {
 			if (!this.readFunctionRecord(image, functionAddress))
 				throw new Error('A frame names a function record that is no longer published.');
-			code = ramCode(this.memory, image, functionAddress, this.functionRecordLatch);
+			code = ramCode(this.gc, image, functionAddress, this.functionRecordLatch, 0);
 		}
 		return frame.code = code;
 	}
@@ -689,6 +695,22 @@ export class CPU implements MappedPageInvalidator {
 		if (address >= RAM_BASE && address < CART_ROM_BASE) invalidateRamCode(this.executionImagesByDomain, address, end);
 	}
 
+	/** Dispatch views borrow the pool only while its capture cell is alive. */
+	public retireDeadRamCode(): void {
+		for (const image of this.executionImagesByDomain) if (image) {
+			for (const list of image.ramCode.values()) {
+				for (let i = list.length - 1; i >= 0; --i) {
+					const code = list[i];
+					if (code.poolCell && !this.gc.isAlive(code.poolCell)) {
+						list[i] = list[list.length - 1];
+						list.pop();
+						if (list.length === 0) image.ramCode.delete(code.functionAddress);
+					}
+				}
+			}
+		}
+	}
+
 	private readFunctionRecord(image: Blua32ExecutionImage, address: number): boolean {
 		const latch = this.functionRecordLatch;
 		latch.image = image;
@@ -706,7 +728,6 @@ export class CPU implements MappedPageInvalidator {
 		// (the BIOS load() compiler). Its words are verified as they are prepared.
 		if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1)) !== 0 || !this.memory.isMappedRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
 		const bytes = this.memory.ramData(), offset = address - RAM_BASE;
-		if (readLE32(bytes, offset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET) !== 0) return false;
 		readFunctionRecord(bytes, offset, latch);
 		const { codeAddress, codeByteCount } = latch;
 		return codeByteCount !== 0 && ((codeAddress | codeByteCount) & (INSTRUCTION_BYTES - 1)) === 0
@@ -1258,7 +1279,7 @@ export class CPU implements MappedPageInvalidator {
 		let code: PreparedCode;
 		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
-			code = ramCode(this.memory, image, prototype, this.latchedCallEntry);
+			code = ramCode(this.gc, image, prototype, this.latchedCallEntry, this.latchedCallEntry.poolCell);
 		} else code = romCode(image, closureVersionLane(image.romFunctions, prototype));
 		const { firstPc: codeAddress, numParams, capacity, flags: functionFlags } = code;
 		const thread = this.activeThread;

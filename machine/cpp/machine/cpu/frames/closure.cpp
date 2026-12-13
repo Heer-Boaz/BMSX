@@ -14,6 +14,8 @@ FunctionEntry readEntryTail(const Memory& memory, u32 tail) {
 		memory.readRamRecordWord(tail + 4u),
 		memory.readRamRecordWord(tail + 8u),
 		memory.readRamRecordWord(tail + 12u),
+		memory.readRamRecordWord(tail + 28u),
+		memory.readRamRecordWord(tail + 32u),
 	};
 }
 } // namespace
@@ -40,6 +42,8 @@ void initialize(Memory& memory, u32 address, const FunctionPrototype& prototype,
 		memory.writeRamRecordWord(tail + 16u, prototype.upvalueTableAddress);
 		memory.writeRamRecordWord(tail + 20u, prototype.recordUpvalueCount);
 		memory.writeRamRecordWord(tail + 24u, prototype.entry.codeByteCount);
+		memory.writeRamRecordWord(tail + 28u, prototype.entry.constantBase);
+		memory.writeRamRecordWord(tail + 32u, prototype.entry.constantCount);
 	}
 }
 
@@ -62,8 +66,10 @@ FunctionPrototype readBinding(const Memory& memory, u32 address, BindingFlags bi
 	return record;
 }
 
-FunctionEntry readLatchedEntry(const Memory& memory, u32 address) {
-	return readEntryTail(memory, captureWordAddress(address, captureCount(memory, address)));
+LatchedEntry readLatchedEntry(const Memory& memory, u32 address) {
+	const u32 count = captureCount(memory, address);
+	const auto entry = readEntryTail(memory, captureWordAddress(address, count));
+	return {entry, entry.constantCount && count ? captureAddress(memory, address, count - 1u) : 0u};
 }
 
 void setCaptureAddress(Memory& memory, u32 address, u32 index, u32 reference) {

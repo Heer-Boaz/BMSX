@@ -49,6 +49,8 @@ constexpr uint32_t BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24u;
 // Bytes 28..31 pad the following pair of constant range words.
 // The function's K operands name constPool[constantBase .. constantBase + constantCount).
+// ROM uses the image pool. For RAM with nonzero count the final capture
+// names the chunk's dense table array, immutable for the life of the code.
 constexpr uint32_t BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 32u;
 constexpr uint32_t BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36u;
 

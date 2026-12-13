@@ -11,7 +11,13 @@ export type FunctionEntry = {
 	numParams: number;
 	maxStack: number;
 	flags: number;
+	constantBase: number;
+	constantCount: number;
 };
+
+// The final capture owns the dense, immutable K array of a RAM chunk.
+// It stays a regular GC edge even when a child is its sole remaining user.
+export type LatchedEntry = FunctionEntry & { poolCell: number };
 
 export type FunctionPrototype = FunctionEntry & {
 	functionAddress: number;
@@ -26,7 +32,7 @@ export const CLOSURE_LATCHED_PROTOTYPE = 8;
 const CLOSURE_COUNT_BEFORE = GC_OBJECT_PREFIX;
 export const CLOSURE_PROTOTYPE_ADDRESS = 8;
 export const CLOSURE_CAPTURE_WORDS = 12;
-const CLOSURE_LATCHED_PROTOTYPE_BYTES = 7 * 4;
+const CLOSURE_LATCHED_PROTOTYPE_BYTES = 9 * 4;
 export function closureRecordBytes(captures: number, latched = false): number {
 	return CLOSURE_CAPTURE_WORDS + 4 * captures + (latched ? CLOSURE_LATCHED_PROTOTYPE_BYTES : 0);
 }
@@ -102,16 +108,24 @@ function writePrototypeWords(memory: Memory, address: number, prototype: Readonl
 		memory.writeRamRecordWord(tail + 16, prototype.upvalueTableAddress);
 		memory.writeRamRecordWord(tail + 20, prototype.recordUpvalueCount);
 		memory.writeRamRecordWord(tail + 24, prototype.codeByteCount);
+		memory.writeRamRecordWord(tail + 28, prototype.constantBase);
+		memory.writeRamRecordWord(tail + 32, prototype.constantCount);
 	}
 }
-export function readLatchedEntry(memory: Memory, address: number, target: FunctionEntry): number {
-	const tail = address + CLOSURE_CAPTURE_WORDS + captureCount(memory, address) * 4;
+function readEntryTail(memory: Memory, tail: number, target: FunctionEntry): void {
 	target.codeAddress = memory.readRamRecordWord(tail);
 	target.numParams = memory.readRamRecordWord(tail + 4);
 	target.maxStack = memory.readRamRecordWord(tail + 8);
 	target.flags = memory.readRamRecordWord(tail + 12);
 	target.codeByteCount = memory.readRamRecordWord(tail + 24);
-	return tail;
+	target.constantBase = memory.readRamRecordWord(tail + 28);
+	target.constantCount = memory.readRamRecordWord(tail + 32);
+}
+
+export function readLatchedEntry(memory: Memory, address: number, target: LatchedEntry): void {
+	const count = captureCount(memory, address);
+	readEntryTail(memory, address + CLOSURE_CAPTURE_WORDS + count * 4, target);
+	target.poolCell = target.constantCount && count ? captureAddress(memory, address, count - 1) : 0;
 }
 
 // Inspection also consumes the upvalue descriptor words.
@@ -119,7 +133,8 @@ export function readBinding(memory: Memory, address: number, flags: number, dire
 	target.functionAddress = memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
 	target.executionDomainId = executionDomain(flags);
 	if ((flags & CLOSURE_LATCHED_PROTOTYPE) !== 0) {
-		const tail = readLatchedEntry(memory, address, target);
+		const tail = address + CLOSURE_CAPTURE_WORDS + captureCount(memory, address) * 4;
+		readEntryTail(memory, tail, target);
 		target.upvalueTableAddress = memory.readRamRecordWord(tail + 16);
 		target.recordUpvalueCount = memory.readRamRecordWord(tail + 20);
 		return;

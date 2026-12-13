@@ -76,6 +76,9 @@ export type PreparedCode = {
 	readonly flags: number;
 	// Registers present on entry: the bound for every fixed register operand.
 	readonly capacity: number;
+	// KBASE points directly into ROM or the immutable dense array of the RAM pool.
+	readonly constSlots: Uint32Array;
+	readonly poolCell: number;
 	readonly constantBase: number;
 	readonly constantCount: number;
 	// Directory lane of a published ROM function, -1 for latched RAM code.
@@ -233,6 +236,8 @@ export function readPublishedPrototype(versions: Uint32Array, lane: number, targ
 	target.numParams = versions[lane + RomFunctionLane.NumParams];
 	target.maxStack = versions[lane + RomFunctionLane.MaxStack];
 	target.flags = versions[lane + RomFunctionLane.Flags];
+	target.constantBase = versions[lane + RomFunctionLane.ConstantBase];
+	target.constantCount = versions[lane + RomFunctionLane.ConstantCount];
 	target.upvalueTableAddress = versions[lane + RomFunctionLane.UpvalueTable];
 	target.recordUpvalueCount = versions[lane + RomFunctionLane.UpvalueCount];
 }
@@ -243,6 +248,8 @@ export function readFunctionRecord(bytes: Uint8Array, offset: number, target: Fu
 	target.numParams = readLE32(bytes, offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
 	target.maxStack = readLE32(bytes, offset + BLUA32_FUNCTION_MAX_STACK_OFFSET);
 	target.flags = readLE32(bytes, offset + BLUA32_FUNCTION_FLAGS_OFFSET);
+	target.constantBase = readLE32(bytes, offset + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
+	target.constantCount = readLE32(bytes, offset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
 	target.upvalueTableAddress = readLE32(bytes, offset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
 	target.recordUpvalueCount = readLE32(bytes, offset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 }
@@ -252,14 +259,14 @@ export function functionRegisterCapacity(numParams: number, maxStack: number): n
 }
 
 export function createPreparedCode(functionAddress: number, firstPc: number, endPc: number, numParams: number, maxStack: number,
-	flags: number, constantBase: number, constantCount: number, lane: number, sourceBytes: Uint8Array, sourceByteOffset: number): PreparedCode {
+	flags: number, constantBase: number, constantCount: number, constSlots: Uint32Array, poolCell: number, lane: number, sourceBytes: Uint8Array, sourceByteOffset: number): PreparedCode {
 	const length = (endPc - firstPc) / INSTRUCTION_BYTES;
 	const words = new Uint32Array(length);
 	words.fill(DispatchOp.Refresh);
 	return {
 		functionAddress, firstPc, endPc, numParams, maxStack, flags,
 		capacity: functionRegisterCapacity(numParams, maxStack),
-		constantBase, constantCount, lane, sourceBytes, sourceByteOffset,
+		constantBase, constantCount, constSlots, poolCell, lane, sourceBytes, sourceByteOffset,
 		base: new Uint32Array(length), words,
 	};
 }
@@ -298,16 +305,14 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 
 /** Image-wide state the verifier consumes. */
 export type PreparationImage = {
-	// Constant k: payload at constSlots[2k], tag at constSlots[2k + 1].
-	readonly constSlots: Uint32Array;
 	// Global operands name a bank slot below these counts.
 	readonly globalSlotCount: number;
 	readonly systemGlobalSlotCount: number;
 	readonly tableTemplates: readonly TableTemplate[];
 };
 
-function constantIsString(image: PreparationImage, code: PreparedCode, k: number): boolean {
-	return k < code.constantCount && image.constSlots[2 * (code.constantBase + k) + 1] === ValueTag.String;
+function constantIsString(code: PreparedCode, k: number): boolean {
+	return k < code.constantCount && code.constSlots[2 * k + 1] === ValueTag.String;
 }
 
 const verifyOperation: DecodedOperation = { op: OpCode.MOV, a: 0, b: 0, c: 0, bx: 0 };
@@ -338,17 +343,17 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 		if ((op < BC_COMPARE_FIRST_KV && c >= count) || (op >= BC_COMPARE_FIRST_KV && op < BC_COMPARE_FIRST_VV && b >= count)) return invalid;
 	} else switch (op) {
 		case Bc.LOADK: if (d >= count) return invalid; break;
-		case Bc.GETFIELD: case Bc.SELF: if (!constantIsString(image, code, c)) return invalid; break;
-		case Bc.SETFIELD: if (!constantIsString(image, code, b)) return invalid; break;
-		case Bc.SETFIELDK: if (!constantIsString(image, code, b) || c >= count) return invalid; break;
+		case Bc.GETFIELD: case Bc.SELF: if (!constantIsString(code, c)) return invalid; break;
+		case Bc.SETFIELD: if (!constantIsString(code, b)) return invalid; break;
+		case Bc.SETFIELDK: if (!constantIsString(code, b) || c >= count) return invalid; break;
 		case Bc.SETTK: case Bc.SETIK: if (c >= count) return invalid; break;
 		case Bc.CLOSURE:
-			if (d >= count || image.constSlots[2 * (code.constantBase + d) + 1] !== ValueTag.Integer) return invalid;
+			if (d >= count || code.constSlots[2 * d + 1] !== ValueTag.Integer) return invalid;
 			break;
 		// lj_parse.c gives TDUP a template constant: here the template's ordinal.
 		case Bc.TDUP:
-			if (d >= count || image.constSlots[2 * (code.constantBase + d) + 1] !== ValueTag.Integer
-				|| image.constSlots[2 * (code.constantBase + d)] >= image.tableTemplates.length) return invalid;
+			if (d >= count || code.constSlots[2 * d + 1] !== ValueTag.Integer
+				|| code.constSlots[2 * d] >= image.tableTemplates.length) return invalid;
 			break;
 		case Bc.GETGL: case Bc.SETGL: if (d >= image.globalSlotCount) return invalid; break;
 		case Bc.GETSGL: case Bc.SETSGL: if (d >= image.systemGlobalSlotCount) return invalid; break;
@@ -356,7 +361,7 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 		// CALL's operand layout: two arguments, at least one result.
 		case Bc.ITERN: if (instructionA(word) < 3 || b !== 3 || c < 2) return invalid; break;
 	}
-	const operation = decodeOperation(word, pc, code.constantBase, verifyOperation);
+	const operation = decodeOperation(word, pc, 0, verifyOperation);
 	const extent = op === Bc.CLOSUREREG ? Math.max(instructionA(word), d) + 1
 		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
 	return extent > code.capacity ? invalid : word;

@@ -635,6 +635,7 @@ size_t GcHeap::finishFinalMark(Value root0, Value root1, Value root2) {
 	work += clearWeak(GC_WEAK_VALUES);
 	work += clearWeak(GC_WEAK_KEYS);
 	work += clearWeak(GC_EPHEMERON_HEAD);
+	m_cpu.retireDeadRamCode();
 	memory.writeRamRecordByte(m_controlOffset + 1u, white() ^ 1u);
 	memory.writeRamRecordWord(m_controlOffset + GC_SWEEP_LINK, m_controlOffset + GC_OBJECTS);
 	memory.writeRamRecordWord(m_controlOffset + GC_LIVE_ESTIMATE, static_cast<u32>(budget.usedBytes()));

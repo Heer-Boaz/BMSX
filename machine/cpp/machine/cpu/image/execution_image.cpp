@@ -37,10 +37,10 @@ u8 PreparedCode::cycles(u32 index) const {
 }
 
 std::unique_ptr<PreparedCode> PreparedCode::create(u32 functionAddress, const FunctionEntry& entry,
-	u32 constantBase, u32 constantCount, i32 version, const u8* source) {
+	const Value* constants, u32 poolCell, i32 version, const u8* source) {
 	auto code = std::make_unique<PreparedCode>(PreparedCode{
 		functionAddress, entry.codeAddress, entry.codeAddress + entry.codeByteCount, entry,
-		entry.registerCapacity(), constantBase, constantCount, version, source, {}, {},
+		entry.registerCapacity(), constants, poolCell, version, source, {}, {},
 	});
 	const u32 length = code->length();
 	code->base = std::make_unique<u32[]>(length);
@@ -89,19 +89,17 @@ std::optional<Blua32RomFunctionDirectory> Blua32RomFunctionDirectory::read(const
 	const u8* record = records.data();
 	for (u32 index = 0; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
 		const u32 recordAddress = table + index * BLUA32_FUNCTION_RECORD_SIZE;
-		const auto entry = FunctionEntry::fromRom(record);
+		const auto entry = FunctionEntry::fromRecord(record);
 		const u32 start = entry.codeAddress;
 		const u32 size = entry.codeByteCount;
 		if (start < text || size == 0u || size > textBytes - (start - text)
 			|| ((start | size) & (INSTRUCTION_BYTES - 1u)) != 0u)
 			return imageFault(fault, recordAddress, "BLua32 published function has an invalid TEXT extent.");
-		const u32 constants = readLE32(record + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
-		const u32 constantTotal = readLE32(record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
-		if (constants > constantCount || constantTotal > constantCount - constants)
+		if (entry.constantBase > constantCount || entry.constantCount > constantCount - entry.constantBase)
 			return imageFault(fault, recordAddress, "BLua32 function constant range is invalid.");
 		result.versions.push_back({entry, start + size,
 			readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET),
-			readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET), constants, constantTotal});
+			readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET)});
 	}
 
 	// Keep the original record order. The sorted index names one record per
@@ -180,8 +178,8 @@ u32 fixedRegisterExtent(OpCode op, int a, int b, int c) {
 }
 
 namespace {
-bool constantIsString(const Blua32ExecutionImage& image, const PreparedCode& code, u32 k) {
-	return k < code.constantCount && image.constPool.tag(code.constantBase + k) == ValueTag::String;
+bool constantIsString(const PreparedCode& code, u32 k) {
+	return k < code.entry.constantCount && valueTag(code.constants[k]) == ValueTag::String;
 }
 } // namespace
 
@@ -198,24 +196,24 @@ u32 verifyInstructionWord(const Blua32ExecutionImage& image, const PreparedCode&
 		if (target < code.firstPc || target >= code.endPc) return invalid;
 	}
 	if ((!bcEndsFlow(op) && next >= code.endPc) || (bcSkipsNext(op) && next + INSTRUCTION_BYTES >= code.endPc)) return invalid;
-	const u32 count = code.constantCount, b = instructionB(word), c = instructionC(word), d = instructionD(word);
+	const u32 count = code.entry.constantCount, b = instructionB(word), c = instructionC(word), d = instructionD(word);
 	if (op >= BC_ARITH_FIRST_VK && op < BC_ARITH_FIRST_VV + BC_ARITH_COUNT) {
 		if ((op < BC_ARITH_FIRST_KV && c >= count) || (op >= BC_ARITH_FIRST_KV && op < BC_ARITH_FIRST_VV && b >= count)) return invalid;
 	} else if (op >= BC_COMPARE_FIRST_VK && op < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT) {
 		if ((op < BC_COMPARE_FIRST_KV && c >= count) || (op >= BC_COMPARE_FIRST_KV && op < BC_COMPARE_FIRST_VV && b >= count)) return invalid;
 	} else switch (static_cast<Bc>(op)) {
 		case Bc::LOADK: if (d >= count) return invalid; break;
-		case Bc::GETFIELD: case Bc::SELF: if (!constantIsString(image, code, c)) return invalid; break;
-		case Bc::SETFIELD: if (!constantIsString(image, code, b)) return invalid; break;
-		case Bc::SETFIELDK: if (!constantIsString(image, code, b) || c >= count) return invalid; break;
+		case Bc::GETFIELD: case Bc::SELF: if (!constantIsString(code, c)) return invalid; break;
+		case Bc::SETFIELD: if (!constantIsString(code, b)) return invalid; break;
+		case Bc::SETFIELDK: if (!constantIsString(code, b) || c >= count) return invalid; break;
 		case Bc::SETTK: case Bc::SETIK: if (c >= count) return invalid; break;
 		case Bc::CLOSURE:
-			if (d >= count || image.constPool.tag(code.constantBase + d) != ValueTag::Integer) return invalid;
+			if (d >= count || valueTag(code.constants[d]) != ValueTag::Integer) return invalid;
 			break;
 		// lj_parse.c gives TDUP a template constant: here the template's ordinal.
 		case Bc::TDUP:
-			if (d >= count || image.constPool.tag(code.constantBase + d) != ValueTag::Integer
-				|| image.constPool.payload(code.constantBase + d) >= image.tableTemplates.size()) return invalid;
+			if (d >= count || valueTag(code.constants[d]) != ValueTag::Integer
+				|| valuePayload(code.constants[d]) >= image.tableTemplates.size()) return invalid;
 			break;
 		case Bc::GETGL: case Bc::SETGL: if (d >= image.globalSlotCount) return invalid; break;
 		case Bc::GETSGL: case Bc::SETSGL: if (d >= image.systemGlobalSlotCount) return invalid; break;
@@ -224,7 +222,7 @@ u32 verifyInstructionWord(const Blua32ExecutionImage& image, const PreparedCode&
 		case Bc::ITERN: if (instructionA(word) < 3u || b != 3u || c < 2u) return invalid; break;
 		default: break;
 	}
-	const auto operation = decodeOperation(word, pc, code.constantBase);
+	const auto operation = decodeOperation(word, pc, 0);
 	const u32 extent = op == static_cast<u8>(Bc::CLOSUREREG) ? std::max(instructionA(word), d) + 1u
 		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
 	return extent > code.capacity ? invalid : word;

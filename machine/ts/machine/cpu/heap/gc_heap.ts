@@ -566,6 +566,7 @@ export class GcHeap {
 			work += this.clearWeak(GC_WEAK_VALUES);
 			work += this.clearWeak(GC_WEAK_KEYS);
 			work += this.clearWeak(GC_EPHEMERON_HEAD);
+			this.cpu.retireDeadRamCode();
 			this.memory.writeRamRecordByte(this.controlOffset + 1, this.white() ^ 1);
 			this.memory.writeRamRecordWord(this.controlOffset + GC_SWEEP_LINK, this.controlOffset + GC_OBJECTS);
 			this.memory.writeRamRecordWord(this.controlOffset + GC_LIVE_ESTIMATE, this.budget.usedBytes());

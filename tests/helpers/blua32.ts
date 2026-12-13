@@ -115,7 +115,7 @@ export type TestBlua32Function = {
 
 export type TestRamFunction = { numParams?: number; maxStack?: number; flags?: number };
 
-/** Writes a function record and its code to main RAM. A RAM function owns no constants. */
+/** Writes a function record and its code to main RAM. This fixture has no constant pool. */
 export function writeRamFunction(memory: Memory, recordAddress: number, codeAddress: number, code: Uint8Array, shape: TestRamFunction = {}): void {
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, codeAddress);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, code.byteLength);

@@ -30,7 +30,7 @@ class Memory;
 // checked ROM span, not a latched copy of physical RAM code.
 struct Blua32RomFunctionVersion {
 	FunctionEntry entry;
-	u32 endPc, upvalueTableAddress, upvalueCount, constantBase, constantCount;
+	u32 endPc, upvalueTableAddress, upvalueCount;
 	bool contains(u32 pc) const { return pc >= entry.codeAddress && pc < endPc; }
 };
 
@@ -74,7 +74,10 @@ struct PreparedCode {
 	u32 functionAddress, firstPc, endPc;
 	FunctionEntry entry;
 	// Registers present on entry: the bound for every fixed register operand.
-	u32 capacity, constantBase, constantCount;
+	u32 capacity;
+	// KBASE points directly into ROM or the immutable dense array of the RAM pool.
+	const Value* constants;
+	u32 poolCell;
 	// ROM version index of a published function, -1 for latched RAM code.
 	i32 version;
 	// Guest source of the words: ROM storage or the RAM array.
@@ -91,7 +94,7 @@ struct PreparedCode {
 	// the tariff of its guest opcode; an unassigned opcode costs nothing.
 	u8 cycles(u32 index) const;
 	static std::unique_ptr<PreparedCode> create(u32 functionAddress, const FunctionEntry& entry,
-		u32 constantBase, u32 constantCount, i32 version, const u8* source);
+		const Value* constants, u32 poolCell, i32 version, const u8* source);
 };
 
 /** The first failed check of an image: the ROM address of the failing record and a host message. */

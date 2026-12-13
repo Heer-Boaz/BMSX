@@ -29,18 +29,14 @@ function linker.link(program)
 		const_pool
 	)
 
-	local const_relocations<const> = program.const_relocations
-	for index = 1, #const_relocations do
-		local relocation<const> = const_relocations[index]
-		const_pool[relocation.const_index] = function_table_address
-			+ (relocation.proto_index - 1) * isa.function_record_size
-	end
-
 	local upvalue_record: *u32 = function_table_address
 		+ function_record_byte_count
 	local code_address = function_table_address + code_byte_offset
 	for index = 1, #protos do
 		local proto<const> = protos[index]
+		if index > 1 then
+			const_pool[proto.address_slot] = function_table_address + (index - 1) * isa.function_record_size
+		end
 		local upvalue_records<const> = proto.upvalue_records
 		local proto_upvalue_address<const> = upvalue_record
 		for upvalue_index = 1, #upvalue_records do
@@ -64,16 +60,15 @@ function linker.link(program)
 		function_record[isa.function_flags_word_index] = proto.vararg and isa.function_vararg or 0
 		function_record[isa.function_upvalue_table_address_word_index] = proto_upvalue_address
 		function_record[isa.function_upvalue_count_word_index] = #upvalue_records
-		-- Runtime-compiled code keeps its constants in registers.
-		function_record[isa.function_constant_base_word_index] = 0
-		function_record[isa.function_constant_count_word_index] = 0
+		-- As in ROM, K is local to this prototype. The chunk's final capture
+		-- holds the dense pool, immutable once all child addresses are linked.
+		function_record[isa.function_constant_base_word_index] = proto.constant_base
+		function_record[isa.function_constant_count_word_index] = proto.constant_count
 		bytecode.write_instruction_words(instruction_words, code_address)
 		code_address = code_address + proto_code_byte_count
 	end
 
-	local root_function_address<const> = function_table_address
-		+ (program.root_proto_index - 1) * isa.function_record_size
-	return root_function_address, const_pool
+	return function_table_address, const_pool
 end
 
 return linker

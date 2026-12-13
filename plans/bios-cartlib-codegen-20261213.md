@@ -187,3 +187,76 @@ in shipping code. No TS timings, hardware timings or rendering claims.
 - Count pre-dispatch hook PCs in each nested code range and check which
   entry PCs occurred. An interrupted or retried PC can be observed more
   than once. Start steps are 1-based. The observer is not a timing probe.
+
+## Implemented: function-local constants in RAM
+
+The review above measured the old compiler. This change keeps **all** the
+generators and changes what the BIOS emits. Compare the host
+[encoder](../toolchain/ts/lua/compiler/bytecode_encoder.ts),
+[linker](../toolchain/ts/rompack/blua32_linker.ts), LuaJIT
+[expression discharge and prototype finalization](../third_party/luajit/src/lj_parse.c)
+and [Lua's indexed operands](https://github.com/lua/lua/blob/master/lcode.c).
+The firmware emitter interns constants as it encounters them, not in a
+separate prewalk. Like the host, short fields and operands use K directly;
+unlike the host it need not build an IR or reorder K slots. A wide field
+uses LOADK and a register. Each prototype appends one contiguous range.
+Child addresses relocate in their parent's range. The emitter no longer
+reserves registers for literals, builds per-function register maps for them,
+or emits a GETUP/GETI sequence on every call.
+
+The function record's base and count select a range of Values in both
+interpreters. ROM borrows the published image pool; RAM borrows the dense
+array of the private chunk pool, finalized before binding. Its last capture
+keeps it alive through the ordinary closure → cell → table edges, including
+through a child with no literals of its own. This is not a general mutable
+table interface: no append, resize or rebinding after publication. The two
+range words add eight bytes per latched RAM closure. A prepared view is
+keyed by entry and pool cell; final marking retires views of dead cells before
+reuse, without retaining guest objects. This adds a scan of the prepared RAM
+versions, not the ROM directory or all heap tables. Restoring a snapshot
+rebuilds the views from the restored records. LOADKR still addresses the
+execution image; it is not a function-local K operand.
+
+### Measurements against 3b49c822d
+
+Same native workload and PC attribution as above, rebuilding the matching
+O3 BIOS **and** carts. Compare 3,600 host steps with the same input words,
+not the same number of guest instructions. The baseline CSV remains the
+old program inventory. After the change all 82 / 21 roots again matched
+the arena chain; the ranges partitioned each linked pool exactly.
+
+| Metric | Pietious before → after | Nemesis S before → after |
+| --- | ---: | ---: |
+| Chunks / functions (unchanged) | 82 / 208 | 21 / 55 |
+| Emitted instruction words | 3,540 → 2,822 | 961 → 736 |
+| Arena bytes (not released BSS) | 24,904 → 22,016 | 6,640 → 5,728 |
+| Constant slots, including child addresses | 546 → 605 | 138 → 172 |
+| Sum of prototype maxStack, not peak stack | 1,818 → 1,258 | 557 → 408 |
+| BIOS compiler PC observations | 567,664 → 460,121 | 164,637 → 131,713 |
+| Generated-code PC observations | 2,059,185 → 1,704,163 | 1,491,676 → 1,243,636 |
+| Gross allocator bytes at compiler PCs | 2,410,944 → 2,342,384 | 747,632 → 729,720 |
+| Object reservations there | 11,860 → 11,034 | 3,718 → 3,503 |
+| CPU slice consumed cycles, whole run | 109,881,055 → 106,687,148 | 115,011,756 → 113,377,717 |
+| Highest end-of-step occupied heap | 2,950,848 → 2,806,008 | 2,309,952 → 2,204,848 |
+| Occupied heap after explicit collection at end | 2,393,400 → 2,397,304 | 1,696,816 → 1,699,344 |
+
+For example, the root / factory / evaluator of left[jp] went from 4 / 6 / 30
+words to 2 / 4 / 23. The seven-instruction constant prologue disappeared.
+The big win is less work, not less live RAM. Syntax construction and semantic
+binding still dominate gross allocation. Per-function interning and more K
+operands can increase the pool size.
+
+The runs finished at 3,599 / 3,598 ticks respectively in both builds.
+The new instrumented and uninstrumented runs matched in command words,
+cycle stream and end state. **Before vs after is not a lockstep comparison.**
+The emitted GX streams differ. In separate software-rendered runs the old
+Nemesis S final image matched the new image at step 3,599. In Pietious 129
+of 49,152 final pixels differed, confined to x=33..49, y=104..119 at the
+player. These observations establish neither identical gameplay nor a
+physical Mini frame-time improvement.
+
+Validation: O0/O3 frame evaluation on TS, native C++ and ARMhf under QEMU
+Cortex-A7 (37 cases, seven restores, including a retained nested closure
+with more than 256 constants); BIOS load, RAM instruction watches and
+retained frame tests; GC pressure/stress, runtime replay, cross-core and
+libretro rewind; TypeScript build and 105 native CTests.
