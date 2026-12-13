@@ -25,7 +25,7 @@ local shake_signed<const> = function(seed)
 	return (u * 2) - 1
 end
 
-local panel_motion<const> = function(frame_index, panel, in_frames, hold_frames, out_frames)
+local panel_motion<const> = function(frame_index, panel, in_frames, fade_in_start, out_frames)
 	local t<const> = frame_index - panel.offset
 	if t < 0 then
 		return panel.x_in, panel.y, 0
@@ -35,10 +35,11 @@ local panel_motion<const> = function(frame_index, panel, in_frames, hold_frames,
 		local eased<const> = smoothstep(u)
 		return panel.x_in + (panel.x_hold - panel.x_in) * eased, panel.y, eased
 	end
-	if t < (in_frames + hold_frames) then
+	-- Mirror the entrance stagger around the end of the montage.
+	local out_index<const> = frame_index - (fade_in_start - panel.offset - out_frames)
+	if out_index < 0 then
 		return panel.x_hold, panel.y, 1
 	end
-	local out_index<const> = t - in_frames - hold_frames
 	if out_index < out_frames then
 		local u<const> = out_index / (out_frames - 1)
 		local eased<const> = smoothstep(u)
@@ -561,6 +562,15 @@ function builders.apply_combat_hit_frames(target, frame_index, params)
 
 end
 
+-- Pull back from Maya's close-up into the centered pose that leads into results.
+function builders.apply_combat_victory_frames(target, frame_index, params)
+	local u<const> = frame_index / (combat_victory_frames - 1)
+	local scale<const> = 1 + 0.25 * (1 - ease_out_quad(u))
+	local x<const> = (screen_width - params.width * scale) / 2
+	local y<const> = (screen_height - params.height * scale) / 2
+	target:set_presentation_affine(scale, 0, 0, scale, x - target.attachment_ox, y - target.attachment_oy)
+end
+
 function builders.apply_combat_results_fade_in_frames(target, frame_index, params)
 	local maya_start_x<const> = params.maya_start_x
 	local maya_target_x<const> = params.maya_target_x
@@ -573,7 +583,6 @@ function builders.apply_combat_results_fade_in_frames(target, frame_index, param
 	local brightness<const> = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
 	target.bg.color = color.mix_rgb_with_alpha(p3_black_color, combat_results_bg_visible_color, level, 1)
 	target.maya_b:set_presentation_origin(maya_start_x + (maya_target_x - maya_start_x) * a - target.maya_b.attachment_ox, target.maya_b.presentation_oy)
-	target.maya_b.color = brightness
 	target.results.text_component:set_presentation_origin(text_start_x + (text_target_x - text_start_x) * a, target.results.text_component.presentation_oy)
 	target.results.text_component.color = brightness
 
@@ -604,37 +613,30 @@ function builders.apply_transition_frame(target, frame_index, params)
 	local fade_out_frames<const> = params.fade_out_frames
 	local fade_in_frames<const> = params.fade_in_frames
 	local fade_in_start<const> = params.fade_in_start
-	local skip_fade<const> = params.skip_fade
+	local skip_fade_out<const> = params.skip_fade_out
 	local palette<const> = params.palette
 	local panels<const> = params.panels
 	local accent_panel<const> = params.accent
 	local center_x<const> = params.center_x
 	local start_x<const> = params.start_x
 	local end_x<const> = params.end_x
-	local text_out_start<const> = transition_text_in_frames + transition_text_hold_frames
-	local text_out_end<const> = text_out_start + transition_text_out_frames
+	local text_out_start<const> = fade_in_start - transition_text_out_frames
 	local base<const> = palette.overlay
 	local overlay_fade_out_start<const> = fade_in_start - transition_panel_out_frames
-	if skip_fade and frame_index == 0 then
-		return
-	end
-
 	local overlay_color = base
 	local overlay_blend_color = 0
 	local background_color = p3_black_color
-	if not skip_fade then
-		if frame_index < fade_out_frames then
-			local u<const> = frame_index / (fade_out_frames - 1)
-			local level<const> = round_number(smoothstep(u) * 255)
-			overlay_color = 0
-			overlay_blend_color = level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
-			background_color = p3_white_color
-		elseif frame_index >= fade_in_start then
-			local u<const> = (frame_index - fade_in_start) / (fade_in_frames - 1)
-			local level<const> = round_number(smoothstep(u) * 255)
-			overlay_color = 0
-			background_color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
-		end
+	if not skip_fade_out and frame_index < fade_out_frames then
+		local u<const> = frame_index / (fade_out_frames - 1)
+		local level<const> = round_number(smoothstep(u) * 255)
+		overlay_color = 0
+		overlay_blend_color = level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+		background_color = p3_white_color
+	elseif frame_index >= fade_in_start then
+		local u<const> = (frame_index - fade_in_start) / (fade_in_frames - 1)
+		local level<const> = round_number(smoothstep(u) * 255)
+		overlay_color = 0
+		background_color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
 	end
 	if frame_index >= overlay_fade_out_start and frame_index < fade_in_start then
 		local u<const> = (frame_index - overlay_fade_out_start) / (transition_panel_out_frames - 1)
@@ -648,13 +650,13 @@ function builders.apply_transition_frame(target, frame_index, params)
 	for i = 1, #panels do
 		local panel<const> = panels[i]
 		local visual<const> = target.panels[i]
-		local x<const> , y<const> , a<const> = panel_motion(frame_index, panel, transition_panel_in_frames, transition_panel_hold_frames, transition_panel_out_frames)
+		local x<const> , y<const> , a<const> = panel_motion(frame_index, panel, transition_panel_in_frames, fade_in_start, transition_panel_out_frames)
 		visual.owner.visible = a > 0
 		visual:set_presentation_origin(x - visual.attachment_ox, y - visual.attachment_oy)
 		visual.color = a > 0 and panel.color or 0
 	end
 
-	local ax<const> , ay<const> , aa<const> = panel_motion(frame_index, accent_panel, transition_accent_in_frames, transition_accent_hold_frames, transition_accent_out_frames)
+	local ax<const> , ay<const> , aa<const> = panel_motion(frame_index, accent_panel, transition_accent_in_frames, fade_in_start, transition_accent_out_frames)
 	target.accent.owner.visible = aa > 0
 	target.accent:set_presentation_origin(ax - target.accent.attachment_ox, ay - target.accent.attachment_oy)
 	target.accent.color = aa > 0 and accent_panel.color or 0
@@ -665,20 +667,12 @@ function builders.apply_transition_frame(target, frame_index, params)
 		text_x = start_x + (center_x - start_x) * smoothstep(u)
 	elseif frame_index < text_out_start then
 		text_x = center_x
-	elseif frame_index < text_out_end then
+	elseif frame_index < fade_in_start then
 		local out_index<const> = frame_index - text_out_start
 		local u<const> = out_index / (transition_text_out_frames - 1)
 		text_x = center_x + (end_x - center_x) * smoothstep(u)
 	end
 	target.text.text_component:set_presentation_origin(text_x, target.text.text_component.presentation_oy)
-end
-
-function builders.apply_transition_fade_in_frames(target, frame_index, params)
-
-	local u<const> = frame_index / (overgang_fade_in_frames - 1)
-	local level<const> = round_number(smoothstep(u) * 255)
-	target.color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
-
 end
 
 function builders.apply_fade_frames(target, frame_index, params)

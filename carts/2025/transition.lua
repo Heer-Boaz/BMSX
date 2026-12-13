@@ -8,7 +8,6 @@ local story<const> = require('story')
 local timeline<const> = require('cartlib/timeline/timeline')
 local timelinebuilders<const> = require('timelinebuilders')
 local apply_transition_frame<const> = timelinebuilders.apply_transition_frame
-local apply_transition_fade_in_frames<const> = timelinebuilders.apply_transition_fade_in_frames
 local apply_fade_frames<const> = timelinebuilders.apply_fade_frames
 local background_binding_ids<const> = { 'background' }
 
@@ -67,23 +66,12 @@ function transition.register_states(states)
 
 	local finish_transition<const> = function(self)
 		local node<const> = story[self.session.node_id]
-		local came_from_fade<const> = self.skip_transition_fade
 		self.session.node_id = node.next
 		local next_kind<const> = story[self.session.node_id].kind
 		self.skip_transition_fade = false
-		self.transition_needs_post_fade = came_from_fade and next_kind ~= 'combat'
 		if next_kind == 'combat' then
 			self.skip_combat_fade_in = true
 		end
-		if self.transition_needs_post_fade then
-			return '/transition_fade_in'
-		end
-		return '/run_node'
-	end
-
-	local finish_transition_fade_in<const> = function(self)
-		self.background.color = p3_white_color
-		hide_transition_layers(self.transition_visual)
 		return '/run_node'
 	end
 
@@ -104,10 +92,6 @@ function transition.register_states(states)
 		state:transition_to_next_state_if_provided(finish_transition(self))
 	end
 
-	local finish_transition_fade_in_timeline<const> = function(self, state)
-		state:transition_to_next_state_if_provided(finish_transition_fade_in(self))
-	end
-
 	local finish_fade_timeline<const> = function(self, state)
 		state:transition_to_next_state_if_provided(finish_fade(self))
 	end
@@ -125,7 +109,6 @@ function transition.register_states(states)
 			local next_node<const> = story[node.next]
 			self.transition_target_bg = next_node.bg
 			transition_text.text_component:set_presentation_origin(screen_width - transition_text.text_component.layout_x, transition_text.text_component.presentation_oy)
-			self.transition_needs_post_fade = false
 			if not self.skip_transition_fade and self.transition_target_bg ~= nil then
 				atlas.load(image.atlas_id(next_node.bg))
 			end
@@ -133,37 +116,8 @@ function transition.register_states(states)
 			self.transition_style = style
 			self.transition_palette = build_transition_palette(style)
 			self.transition_panels, self.transition_accent = build_transition_layout(self.transition_visual, self.transition_palette)
-			local swap_frame<const> = overgang_fade_out_frames - 1
-			local montage_end = transition_text_in_frames + transition_text_hold_frames + transition_text_out_frames - 1
-			for i = 1, #self.transition_panels do
-				local panel<const> = self.transition_panels[i]
-				local panel_end<const> = panel.offset + transition_panel_in_frames + transition_panel_hold_frames + transition_panel_out_frames - 1
-				if panel_end > montage_end then
-					montage_end = panel_end
-				end
-			end
-			local accent_end<const> = self.transition_accent.offset + transition_accent_in_frames + transition_accent_hold_frames + transition_accent_out_frames - 1
-			if accent_end > montage_end then
-				montage_end = accent_end
-			end
-			self.transition_montage_end_frame = montage_end
-			local fade_in_start = math.max(swap_frame + 1, montage_end + 1)
-			local max_fade_start<const> = overgang_frame_count - overgang_fade_in_frames
-			if fade_in_start > max_fade_start then
-				fade_in_start = max_fade_start
-			end
-			if next_node.kind == 'combat' then
-				fade_in_start = overgang_frame_count
-			end
-			self.transition_fade_in_start = fade_in_start
-			local finish_frame = montage_end
-			if not self.skip_transition_fade and fade_in_start < overgang_frame_count then
-				finish_frame = fade_in_start + overgang_fade_in_frames - 1
-			end
-			if finish_frame > (overgang_frame_count - 1) then
-				finish_frame = overgang_frame_count - 1
-			end
-			self.transition_finish_frame = finish_frame
+			local frames<const> = node.new_day and transition_new_day_frames or transition_daypart_frames
+			local fade_in_start<const> = next_node.kind == 'combat' and frames or frames - overgang_fade_in_frames
 			show_background(self.background, nil)
 			local overlay<const> = self.transition_visual.overlay
 			local background<const> = self.background
@@ -199,8 +153,8 @@ function transition.register_states(states)
 			local transition_params<const> = {
 				fade_out_frames = overgang_fade_out_frames,
 				fade_in_frames = overgang_fade_in_frames,
-				fade_in_start = self.transition_fade_in_start,
-				skip_fade = self.skip_transition_fade,
+				fade_in_start = fade_in_start,
+				skip_fade_out = self.skip_transition_fade,
 				palette = self.transition_palette,
 				panels = self.transition_panels,
 				accent = self.transition_accent,
@@ -222,8 +176,7 @@ function transition.register_states(states)
 			end
 			self.timelines:define(overgang_timeline_id, {
 				phase = 'presentation',
-				frames = timeline.range(self.transition_finish_frame + 1),
-				frame_duration = overgang_frame_duration,
+				frames = timeline.range(frames),
 				playback_mode = 'once',
 				bindings = background_binding_ids,
 				target = target,
@@ -251,49 +204,6 @@ function transition.register_states(states)
 		exiting_state = function(self)
 			self.timelines:stop(overgang_timeline_id)
 			self.text_transition:clear_text()
-			if self.transition_needs_post_fade or story[self.session.node_id].kind == 'combat' then
-				hide_transition_layers(self.transition_visual)
-				return
-			end
-			hide_transition_layers(self.transition_visual)
-		end,
-	}
-
-	states.transition_fade_in = {
-		entering_state = function(self, state)
-			self.text_transition:clear_text()
-			local background<const> = show_background(self.background, nil)
-			hide_transition_layers(self.transition_visual)
-			background.color = p3_black_color
-
-			self.timelines:define(overgang_post_fade_in_timeline_id, {
-				phase = 'presentation',
-				frames = timeline.range(overgang_fade_in_frames),
-				frame_duration = overgang_frame_duration,
-				playback_mode = 'once',
-				target = background,
-				apply = apply_transition_fade_in_frames,
-			})
-			self.timelines:play(
-			overgang_post_fade_in_timeline_id,
-			{ rewind = true, snap_to_start = true },
-			finish_transition_fade_in_timeline,
-			state
-			)
-		end,
-		input_eval = 'first',
-		input_event_handlers = {
-			{
-				pattern = 'b[jp]',
-				go = function(self)
-					self.timelines:seek_to_end(overgang_post_fade_in_timeline_id)
-					return finish_transition_fade_in(self)
-				end,
-			},
-		},
-		exiting_state = function(self)
-			self.timelines:stop(overgang_post_fade_in_timeline_id)
-			self.background.color = p3_white_color
 			hide_transition_layers(self.transition_visual)
 		end,
 	}

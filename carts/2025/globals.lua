@@ -9,23 +9,16 @@ local assets<const> = require('bmsx/assets')
 local transition_config<const> = bin.decode(assets.data_transition_config_addr, 'transition_config')
 
 overgang_timeline_id = transition_config.overgang_timeline_id
-overgang_in_frames = transition_config.overgang_in_frames
-overgang_hold_frames = transition_config.overgang_hold_frames
-overgang_out_frames = transition_config.overgang_out_frames
-overgang_frame_count = overgang_in_frames + overgang_hold_frames + overgang_out_frames
-overgang_frame_duration = transition_config.overgang_frame_duration
+transition_daypart_frames = transition_config.transition_daypart_frames
+transition_new_day_frames = transition_config.transition_new_day_frames
 overgang_fade_out_frames = transition_config.overgang_fade_out_frames
 overgang_fade_in_frames = transition_config.overgang_fade_in_frames
-overgang_post_fade_in_timeline_id = transition_config.overgang_post_fade_in_timeline_id
 transition_panel_in_frames = transition_config.transition_panel_in_frames
-transition_panel_hold_frames = transition_config.transition_panel_hold_frames
 transition_panel_out_frames = transition_config.transition_panel_out_frames
 transition_panel_gap_frames = transition_config.transition_panel_gap_frames
 transition_accent_in_frames = transition_config.transition_accent_in_frames
-transition_accent_hold_frames = transition_config.transition_accent_hold_frames
 transition_accent_out_frames = transition_config.transition_accent_out_frames
 transition_text_in_frames = transition_config.transition_text_in_frames
-transition_text_hold_frames = transition_config.transition_text_hold_frames
 transition_text_out_frames = transition_config.transition_text_out_frames
 
 combat_fade_timeline_id = 'combat_fade'
@@ -51,8 +44,8 @@ combat_intro_maya_a_arc_y = -4
 combat_intro_maya_b_arc_y = -6
 combat_focus_timeline_id = 'combat_focus'
 combat_hover_timeline_id = 'combat_hover'
-combat_focus_zoom_frames = 8
-	combat_focus_vanish_frames = 12
+combat_focus_zoom_frames = 12
+	combat_focus_vanish_frames = 18
 	combat_focus_zoom_scale = 1.22
 	combat_focus_vanish_scale_x = 2.0
 	combat_focus_vanish_scale_y = 0.08
@@ -138,21 +131,23 @@ combat_exchange_miss_dodge_bob_period_frames = 6
 combat_exchange_miss_dodge_scale_x = -0.05
 combat_exchange_miss_dodge_scale_y = 0.08
 
-combat_all_out_timeline_id = 'combat_all_out'
 -- Finale timelines use one sample per world update (25 Hz).
+combat_portrait_in_frames = 18
+combat_portrait_settle_frames = 12
+combat_all_out_timeline_id = 'combat_all_out'
 combat_all_out_frame_count = 60
-combat_all_out_pulse_period_frames = 16
-combat_all_out_pulse_amp = 0.14
+combat_victory_timeline_id = 'combat_victory'
+combat_victory_frames = 50
 
 combat_results_fade_out_timeline_id = 'combat_results_fade_out'
-combat_results_fade_out_frames = 20
+combat_results_fade_out_frames = 10
 
 combat_exit_fade_in_timeline_id = 'combat_exit_fade_in'
 combat_exit_fade_in_frames = 18
 combat_exit_fade_in_frame_duration = 32
 
 combat_results_fade_in_timeline_id = 'combat_results_fade_in'
-combat_results_fade_in_frames = 30
+combat_results_fade_in_frames = 15
 
 combat_monster_hover_period_seconds = 1.8
 combat_monster_hover_amp = 3
