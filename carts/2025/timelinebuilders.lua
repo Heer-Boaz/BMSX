@@ -127,32 +127,37 @@ function builders.build_all_out_shake(total_frames)
 	end
 end
 
--- Admission derives invariant geometry and phase boundaries once. Each range
--- sample below contains only the selected animation's current scalar work.
-function builders.prepare_combat_sample(kind, params)
-	if kind == 'focus' then
-		params.zoom_target_x = (screen_width - params.monster_width * combat_focus_zoom_scale) / 2
-		params.zoom_target_y = (screen_height - params.monster_height * combat_focus_zoom_scale) / 2
-		params.vanish_bottom_y = params.zoom_target_y + params.monster_height * combat_focus_zoom_scale
-	elseif kind == 'intro' then
-		params.monster_hidden_x = params.monster_start_x - params.monster_width * (params.monster_start_scale - 1) / 2
-		params.monster_hidden_y = params.monster_start_y - params.monster_height * (params.monster_start_scale - 1) / 2
-		params.maya_a_hidden_y = params.maya_a_base_y - params.maya_a_height * (params.maya_a_start_scale - 1)
-	elseif kind == 'hit' then
-		local dx<const> = (combat_hit_slash_path_end_x_ratio - combat_hit_slash_path_start_x_ratio) * params.monster_width
-		local dy<const> = (combat_hit_slash_path_end_y_ratio - combat_hit_slash_path_start_y_ratio) * params.monster_height
-		local length<const> = sqrt(dx * dx + dy * dy)
-		params.path_nx, params.path_ny = dx / length, dy / length
-		params.slash_length = params.monster_width * combat_hit_slash_length_ratio
-		params.slash_thickness = params.monster_height * combat_hit_slash_thickness_ratio
-	elseif kind == 'exchange' then
-		params.recover_frames = params.frame_count - combat_exchange_anticipate_frames - combat_exchange_lunge_frames - combat_exchange_hitstop_frames
-		params.impact_end = params.frame_count - 1 - params.maya_hold_frames - params.maya_recover_frames
-		params.impact_frames = params.impact_end - combat_exchange_anticipate_frames - combat_exchange_lunge_frames + 1
-		params.maya_hold_end = params.impact_end + params.maya_hold_frames
-		params.maya_recover_end = params.maya_hold_end + params.maya_recover_frames
-	end
-	return params
+-- Monster dimensions and slash geometry stay fixed across all rounds.
+function builders.prepare_combat(actor)
+	actor.monster_width = actor.monster:source_width()
+	actor.monster_height = actor.monster:source_height()
+	actor.maya_a_height = actor.maya_a:source_height()
+	actor.maya_b_width = actor.maya_b:source_width()
+	actor.maya_b_height = actor.maya_b:source_height()
+	actor.combat_monster_base_x = actor.monster.attachment_ox - actor.monster_width / 2
+	actor.combat_monster_base_y = actor.monster.attachment_oy - actor.monster_height / 3
+	actor.combat_monster_start_x = screen_width * 0.2 - actor.monster_width / 2
+	actor.combat_monster_start_y = actor.combat_monster_base_y + combat_intro_monster_start_y_offset
+	actor.combat_monster_start_scale = math.max(1, screen_width / actor.monster_width, screen_height / actor.monster_height)
+	actor.combat_maya_a_base_x = actor.maya_a.attachment_ox
+	actor.combat_maya_a_base_y = actor.maya_a.attachment_oy - actor.maya_a_height
+	actor.combat_maya_b_start_x = actor.maya_b.attachment_ox - actor.maya_b_width
+	actor.combat_maya_b_base_y = actor.maya_b.attachment_oy - actor.maya_b_height
+	actor.combat_maya_b_start_right_x = actor.maya_b.attachment_ox
+	actor.combat_maya_b_exit_right_x = actor.maya_b.attachment_ox + actor.maya_b_width
+
+	actor.zoom_target_x = (screen_width - actor.monster_width * combat_focus_zoom_scale) / 2
+	actor.zoom_target_y = (screen_height - actor.monster_height * combat_focus_zoom_scale) / 2
+	actor.vanish_bottom_y = actor.zoom_target_y + actor.monster_height * combat_focus_zoom_scale
+	actor.monster_hidden_x = actor.combat_monster_start_x - actor.monster_width * (actor.combat_monster_start_scale - 1) / 2
+	actor.monster_hidden_y = actor.combat_monster_start_y - actor.monster_height * (actor.combat_monster_start_scale - 1) / 2
+	actor.maya_a_hidden_y = actor.combat_maya_a_base_y - actor.maya_a_height * (combat_intro_maya_a_scale_ratio - 1)
+	local dx<const> = (combat_hit_slash_path_end_x_ratio - combat_hit_slash_path_start_x_ratio) * actor.monster_width
+	local dy<const> = (combat_hit_slash_path_end_y_ratio - combat_hit_slash_path_start_y_ratio) * actor.monster_height
+	local length<const> = sqrt(dx * dx + dy * dy)
+	actor.path_nx, actor.path_ny = dx / length, dy / length
+	actor.slash_length = actor.monster_width * combat_hit_slash_length_ratio
+	actor.slash_thickness = actor.monster_height * combat_hit_slash_thickness_ratio
 end
 
 local intro_maya_b_motion_frames<const> = combat_intro_maya_b_frames - combat_intro_hold_frames
@@ -166,7 +171,7 @@ local hit_peak_start<const> = combat_hit_stop_frames + hit_move_frames
 local hit_recover_start<const> = hit_peak_start + combat_hit_peak_frames
 local hit_slash_end<const> = hit_recover_start - 1
 
-function builders.apply_combat_fade_frames(target, frame_index, params)
+function builders.apply_combat_fade_frames(target, frame_index)
 
 	local a = 1
 	if frame_index < combat_fade_out_frames then
@@ -174,23 +179,23 @@ function builders.apply_combat_fade_frames(target, frame_index, params)
 		a = smoothstep(u)
 	end
 	local level<const> = round_number(a * 255)
-	target.overlay.color = 0
-	target.overlay.blend_color = level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+	target.transition_visual.overlay.blend_color = level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
 
 end
 
-function builders.apply_combat_focus_frames(target, frame_index, params)
+function builders.apply_combat_focus_frames(actor, frame_index)
+	local target<const> = actor.monster
 
-	local base_x<const> = params.base_x
-	local base_y<const> = params.base_y
-	local monster_width<const> = params.monster_width
-	local monster_height<const> = params.monster_height
+	local base_x<const> = actor.combat_monster_base_x
+	local base_y<const> = actor.combat_monster_base_y
+	local monster_width<const> = actor.monster_width
+	local monster_height<const> = actor.monster_height
 
-	local zoom_target_x<const> = params.zoom_target_x
-	local zoom_target_y<const> = params.zoom_target_y
+	local zoom_target_x<const> = actor.zoom_target_x
+	local zoom_target_y<const> = actor.zoom_target_y
 
 	local vanish_center_x<const> = screen_width / 2
-	local vanish_bottom_y<const> = params.vanish_bottom_y
+	local vanish_bottom_y<const> = actor.vanish_bottom_y
 
 	if frame_index < combat_focus_zoom_frames then
 		local i<const> = frame_index
@@ -230,34 +235,34 @@ function builders.apply_combat_focus_frames(target, frame_index, params)
 
 end
 
-function builders.apply_combat_intro_frames(target, frame_index, params)
+function builders.apply_combat_intro_frames(target, frame_index)
 	target.effects.frame = frame_index
 
-	local monster_width<const> = params.monster_width
-	local monster_height<const> = params.monster_height
-	local maya_a_height<const> = params.maya_a_height
-	local maya_b_width<const> = params.maya_b_width
-	local maya_b_height<const> = params.maya_b_height
-	local monster_start_scale<const> = params.monster_start_scale
-	local monster_start_x<const> = params.monster_start_x
-	local monster_start_y<const> = params.monster_start_y
-	local monster_base_x<const> = params.monster_base_x
-	local monster_base_y<const> = params.monster_base_y
-	local maya_a_start_scale<const> = params.maya_a_start_scale
-	local maya_a_start_x<const> = params.maya_a_start_x
-	local maya_a_base_x<const> = params.maya_a_base_x
-	local maya_a_base_y<const> = params.maya_a_base_y
-	local maya_b_start_scale<const> = params.maya_b_start_scale
-	local maya_b_end_scale<const> = params.maya_b_end_scale
-	local maya_b_start_right_x<const> = params.maya_b_start_right_x
-	local maya_b_exit_right_x<const> = params.maya_b_exit_right_x
-	local maya_b_base_x<const> = params.maya_b_base_x
-	local maya_b_base_y<const> = params.maya_b_base_y
+	local monster_width<const> = target.monster_width
+	local monster_height<const> = target.monster_height
+	local maya_a_height<const> = target.maya_a_height
+	local maya_b_width<const> = target.maya_b_width
+	local maya_b_height<const> = target.maya_b_height
+	local monster_start_scale<const> = target.combat_monster_start_scale
+	local monster_start_x<const> = target.combat_monster_start_x
+	local monster_start_y<const> = target.combat_monster_start_y
+	local monster_base_x<const> = target.combat_monster_base_x
+	local monster_base_y<const> = target.combat_monster_base_y
+	local maya_a_start_scale<const> = combat_intro_maya_a_scale_ratio
+	local maya_a_start_x<const> = screen_width
+	local maya_a_base_x<const> = target.combat_maya_a_base_x
+	local maya_a_base_y<const> = target.combat_maya_a_base_y
+	local maya_b_start_scale<const> = combat_intro_maya_b_start_scale
+	local maya_b_end_scale<const> = combat_intro_maya_b_end_scale
+	local maya_b_start_right_x<const> = target.combat_maya_b_start_right_x
+	local maya_b_exit_right_x<const> = target.combat_maya_b_exit_right_x
+	local maya_b_base_x<const> = target.combat_maya_b_start_x
+	local maya_b_base_y<const> = target.combat_maya_b_base_y
 
-	local monster_hidden_x<const> = params.monster_hidden_x
-	local monster_hidden_y<const> = params.monster_hidden_y
+	local monster_hidden_x<const> = target.monster_hidden_x
+	local monster_hidden_y<const> = target.monster_hidden_y
 
-	local maya_a_hidden_y<const> = params.maya_a_hidden_y
+	local maya_a_hidden_y<const> = target.maya_a_hidden_y
 	local maya_b_motion_frames<const> = intro_maya_b_motion_frames
 
 	if frame_index < combat_intro_maya_b_frames then
@@ -275,11 +280,11 @@ function builders.apply_combat_intro_frames(target, frame_index, params)
 		local x<const> = right_x - (maya_b_width * s)
 		local y<const> = maya_b_base_y - (maya_b_height * (s - 1)) + (combat_intro_maya_b_arc_y * turn)
 
-		combat_pose.write(target.monster, monster_hidden_x, monster_hidden_y, monster_start_scale, monster_start_scale, params.enemy_weight, params.camera_y)
+		combat_pose.write(target.monster, monster_hidden_x, monster_hidden_y, monster_start_scale, monster_start_scale, target.enemy_weight, target.camera_y)
 
 		target.monster.owner.visible = false
 
-		combat_pose.write(target.maya_a, maya_a_start_x, maya_a_hidden_y, maya_a_start_scale, maya_a_start_scale, params.hero_weight, params.camera_y)
+		combat_pose.write(target.maya_a, maya_a_start_x, maya_a_hidden_y, maya_a_start_scale, maya_a_start_scale, target.hero_weight, target.camera_y)
 
 		target.maya_a.owner.visible = false
 
@@ -306,11 +311,11 @@ function builders.apply_combat_intro_frames(target, frame_index, params)
 	local maya_a_x<const> = maya_a_start_x + (maya_a_base_x - maya_a_start_x) * move + (combat_intro_maya_a_arc_x * turn)
 	local maya_a_y<const> = maya_a_base_y - (maya_a_height * (maya_a_scale - 1)) + (combat_intro_maya_a_arc_y * turn)
 
-	combat_pose.write(target.monster, monster_x, monster_y, monster_scale, monster_scale, params.enemy_weight, params.camera_y)
+	combat_pose.write(target.monster, monster_x, monster_y, monster_scale, monster_scale, target.enemy_weight, target.camera_y)
 
 	target.monster.owner.visible = true
 
-	combat_pose.write(target.maya_a, maya_a_x, maya_a_y, maya_a_scale, maya_a_scale, params.hero_weight, params.camera_y)
+	combat_pose.write(target.maya_a, maya_a_x, maya_a_y, maya_a_scale, maya_a_scale, target.hero_weight, target.camera_y)
 
 	target.maya_a.owner.visible = true
 
@@ -320,9 +325,9 @@ function builders.apply_combat_intro_frames(target, frame_index, params)
 
 end
 
-function builders.apply_combat_dodge_frames(target, frame_index, params)
-	local dir<const> = params.dir
-	local base_x<const> = params.base_x
+function builders.apply_combat_dodge_frames(target, frame_index)
+	local dir<const> = target.combat_dodge_dir
+	local base_x<const> = target.combat_monster_base_x
 	local move_frames<const> = dodge_move_frames
 	local move_end<const> = dodge_move_end
 	local peak_end<const> = dodge_peak_end
@@ -332,14 +337,14 @@ function builders.apply_combat_dodge_frames(target, frame_index, params)
 	local scale_y = 1
 	if frame_index < combat_dodge_anticipation_frames then
 		local u<const> = frame_index / (combat_dodge_anticipation_frames - 1)
-		offset = -combat_monster_dodge_distance * 0.2 * smoothstep(u) * dir
 		local t<const> = smoothstep(u)
+		offset = -combat_monster_dodge_distance * 0.2 * t * dir
 		scale_x = 1 + (combat_dodge_anticipation_scale_x * t)
 		scale_y = 1 + (combat_dodge_anticipation_scale_y * t)
 	elseif frame_index < move_end then
 		local u<const> = (frame_index - combat_dodge_anticipation_frames) / (move_frames - 1)
-		offset = combat_monster_dodge_distance * ease_out_quad(u) * dir
 		local t<const> = ease_out_quad(u)
+		offset = combat_monster_dodge_distance * t * dir
 		scale_x = 1 + (combat_dodge_move_scale_x * t)
 		scale_y = 1 + (combat_dodge_move_scale_y * t)
 	elseif frame_index < peak_end then
@@ -353,22 +358,18 @@ function builders.apply_combat_dodge_frames(target, frame_index, params)
 		scale_x = 1 + (combat_dodge_move_scale_x * t)
 		scale_y = 1 + (combat_dodge_move_scale_y * t)
 	end
-	combat_pose.write(target, base_x + offset, params.base_y, scale_x, scale_y, params.enemy_weight, params.camera_y)
+	combat_pose.write(target.monster, base_x + offset, target.combat_monster_base_y, scale_x, scale_y, target.enemy_weight, target.camera_y)
 
 end
 
 function builders.apply_combat_exchange_frames(target, frame_index, params)
-	local monster_base_x<const> = params.monster_base_x
-	local monster_base_y<const> = params.monster_base_y
-	local maya_base_x<const> = params.maya_base_x
-	local maya_base_y<const> = params.maya_base_y
+	local monster_base_x<const> = target.combat_monster_base_x
+	local monster_base_y<const> = target.combat_monster_base_y
+	local maya_base_x<const> = target.combat_maya_a_base_x
+	local maya_base_y<const> = target.combat_maya_a_base_y
 	local maya_recover_frames<const> = params.maya_recover_frames
-	local maya_bob_amp<const> = params.maya_bob_amp
-	local maya_bob_period_frames<const> = params.maya_bob_period_frames
 	local maya_react_scale_x<const> = params.maya_react_scale_x
 	local maya_react_scale_y<const> = params.maya_react_scale_y
-	local maya_impact_scale_x<const> = params.maya_impact_scale_x
-	local maya_impact_scale_y<const> = params.maya_impact_scale_y
 	local recover_frames<const> = params.recover_frames
 	local lunge_end<const> = exchange_lunge_end
 	local hitstop_end<const> = exchange_hitstop_end
@@ -394,15 +395,11 @@ function builders.apply_combat_exchange_frames(target, frame_index, params)
 	end
 
 	local impact_u = 0
-	if i >= impact_start and i <= impact_end then
-		local ru<const> = (i - impact_start) / (impact_frames - 1)
-		impact_u = arc01(impact_frames <= 6 and smoothstep(smoothstep(ru)) or smoothstep(ru))
-	end
-
 	local maya_u = 0
 	if i >= impact_start and i <= impact_end then
 		local ru<const> = (i - impact_start) / (impact_frames - 1)
 		maya_u = (impact_frames <= 6 and smoothstep(smoothstep(ru)) or smoothstep(ru))
+		impact_u = arc01(maya_u)
 	elseif i > impact_end and i <= maya_hold_end then
 		maya_u = 1
 	elseif i > maya_hold_end and i <= maya_recover_end and maya_recover_frames > 0 then
@@ -435,69 +432,57 @@ function builders.apply_combat_exchange_frames(target, frame_index, params)
 	local maya_scale_y = 1
 	local maya_flash = false
 	local overlay_strength = 0
-	local bob = 0
-
 	if maya_u > 0 then
 		maya_x = maya_x + (params.maya_offset_x * maya_u)
 		maya_y = maya_y + (params.maya_offset_y * maya_u)
 		maya_scale_x = 1 + (maya_react_scale_x * maya_u)
 		maya_scale_y = 1 + (maya_react_scale_y * maya_u)
-		local bob_u<const> = smoothstep(pingpong01((i - impact_start) / maya_bob_period_frames))
-		bob = (bob_u - 0.5) * 2 * maya_bob_amp
+		if not params.hit then
+			local bob_u<const> = smoothstep(pingpong01((i - impact_start) / combat_exchange_miss_dodge_bob_period_frames))
+			maya_y = maya_y + (bob_u - 0.5) * 2 * combat_exchange_miss_dodge_bob_amp
+		end
 	end
 
-	if impact_u > 0 then
-		if params.squash then
-			maya_scale_x = maya_scale_x + (maya_impact_scale_x * impact_u)
-			maya_scale_y = maya_scale_y + (maya_impact_scale_y * impact_u)
-		end
-		if params.flash then
-			local flash_index<const> = i - impact_start
-			if (flash_index % 2) == 1 then
-				maya_flash = true
-			end
-		end
-		local cam_dx<const> = round_number(shake_signed(i * 19 + 5) * params.cam_shake_x * impact_u)
-		local cam_dy<const> = round_number(shake_signed(i * 23 + 11) * params.cam_shake_y * impact_u)
+	if params.hit and impact_u > 0 then
+		maya_scale_x = maya_scale_x + combat_exchange_hit_impact_scale_x * impact_u
+		maya_scale_y = maya_scale_y + combat_exchange_hit_impact_scale_y * impact_u
+		maya_flash = (i - impact_start) % 2 == 1
+		local cam_dx<const> = round_number(shake_signed(i * 19 + 5) * combat_exchange_hit_shake_x * impact_u)
+		local cam_dy<const> = round_number(shake_signed(i * 23 + 11) * combat_exchange_hit_shake_y * impact_u)
 		monster_x = monster_x + cam_dx
 		monster_y = monster_y + cam_dy
 		maya_x = maya_x + cam_dx
 		maya_y = maya_y + cam_dy
-		overlay_strength = params.overlay_strength * impact_u
+		overlay_strength = combat_exchange_hit_overlay_strength * impact_u
 	end
-	maya_y = maya_y + bob
 
 	local overlay_blend_color = 0
 	if overlay_strength > 0 then
 		local level<const> = round_number(overlay_strength * 255)
-		overlay_blend_color = color.mix_rgb_with_alpha(p3_black_color, params.flash_color, level, 1)
+		overlay_blend_color = color.mix_rgb_with_alpha(p3_black_color, p3_cyan_color, level, 1)
 	end
 
-	combat_pose.write(target.monster, monster_x, monster_y, s, s, params.enemy_weight, params.camera_y)
+	combat_pose.write(target.monster, monster_x, monster_y, s, s, target.enemy_weight, target.camera_y)
 
-	target.monster.color = p3_white_color
+	combat_pose.write(target.maya_a, maya_x, maya_y, maya_scale_x, maya_scale_y, target.hero_weight, target.camera_y)
 
-	combat_pose.write(target.maya_a, maya_x, maya_y, maya_scale_x, maya_scale_y, params.hero_weight, params.camera_y)
+	target.maya_a.color = maya_flash and p3_cyan_color or p3_white_color
 
-	target.maya_a.color = maya_flash and params.flash_color or p3_white_color
-
-	target.overlay.color = 0
-
-	target.overlay.blend_color = overlay_blend_color
+	target.transition_visual.overlay.blend_color = overlay_blend_color
 
 end
 
-function builders.apply_combat_hit_frames(target, frame_index, params)
-	local base_x<const> = params.base_x
-	local base_y<const> = params.base_y
-	local monster_width<const> = params.monster_width
-	local monster_height<const> = params.monster_height
+function builders.apply_combat_hit_frames(target, frame_index)
+	local base_x<const> = target.combat_monster_base_x
+	local base_y<const> = target.combat_monster_base_y
+	local monster_width<const> = target.monster_width
+	local monster_height<const> = target.monster_height
 	local move_frames<const> = hit_move_frames
 	local peak_start<const> = hit_peak_start
 	local recover_start<const> = hit_recover_start
 	local slash_end<const> = hit_slash_end
-	local path_nx<const>, path_ny<const> = params.path_nx, params.path_ny
-	local base_length<const>, base_thickness<const> = params.slash_length, params.slash_thickness
+	local path_nx<const>, path_ny<const> = target.path_nx, target.path_ny
+	local base_length<const>, base_thickness<const> = target.slash_length, target.slash_thickness
 
 	local kick = 0
 	if frame_index >= combat_hit_stop_frames and frame_index < peak_start then
@@ -552,48 +537,38 @@ function builders.apply_combat_hit_frames(target, frame_index, params)
 		slash_active = slash_thickness > 0
 	end
 
-	combat_pose.write(target.monster, monster_x, monster_y, monster_scale_x, monster_scale_y, params.enemy_weight, params.camera_y)
+	combat_pose.write(target.monster, monster_x, monster_y, monster_scale_x, monster_scale_y, target.enemy_weight, target.camera_y)
 
 	target.monster.color = monster_flash and 0xffff3333 or p3_white_color
 
-	target.slash_frame.age = frame_index - combat_hit_stop_frames
-	target.slash_frame.slash_active = slash_active
+	target.slash_visual.age = frame_index - combat_hit_stop_frames
+	target.slash_visual.slash_active = slash_active
 
-	target.slash_frame.slash_x0, target.slash_frame.slash_y0 = slash_x0, slash_y0
-	target.slash_frame.slash_x1, target.slash_frame.slash_y1 = slash_x1, slash_y1
+	target.slash_visual.slash_x0, target.slash_visual.slash_y0 = slash_x0, slash_y0
+	target.slash_visual.slash_x1, target.slash_visual.slash_y1 = slash_x1, slash_y1
 
-	target.slash_frame.slash_thickness = slash_thickness
+	target.slash_visual.slash_thickness = slash_thickness
 
-	target.slash_frame.slash_color = slash_color
+	target.slash_visual.slash_color = slash_color
 
 end
 
 -- Pull back from Maya's close-up into the centered pose that leads into results.
-function builders.apply_combat_victory_frames(target, frame_index, params)
+function builders.apply_combat_victory_frames(actor, frame_index)
+	local target<const> = actor.maya_b
 	local u<const> = frame_index / (combat_victory_frames - 1)
 	local scale<const> = 1 + 0.25 * (1 - ease_out_quad(u))
-	local x<const> = (screen_width - params.width * scale) / 2
-	local y<const> = (screen_height - params.height * scale) / 2
+	local x<const> = (screen_width - actor.maya_b_width * scale) / 2
+	local y<const> = (screen_height - actor.maya_b_height * scale) / 2
 	target:set_presentation_affine(scale, 0, 0, scale, x - target.attachment_ox, y - target.attachment_oy)
 end
 
-function builders.apply_combat_results_fade_out_frames(target, frame_index, params)
-
-	local u<const> = frame_index / (combat_results_fade_out_frames - 1)
-	local a<const> = 1 - smoothstep(u)
-	local level<const> = round_number(a * 255)
-	local brightness<const> = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
-	target.bg.open = a
-	target.maya_b.color = brightness
-
-end
-
-function builders.apply_combat_exit_fade_in_frames(target, frame_index, params)
+function builders.apply_combat_exit_fade_in_frames(target, frame_index)
 
 	local u<const> = frame_index / (combat_exit_fade_in_frames - 1)
 	local c<const> = smoothstep(u)
 	local level<const> = round_number(c * 255)
-	target.color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+	target.background.color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
 
 end
 

@@ -1,6 +1,8 @@
 local typography<const> = require('pietsona_font')
 local layout<const> = typography.layout
 local smoothstep<const> = require('cartlib/easing').smoothstep
+local timeline<const> = require('cartlib/timeline/timeline')
+local color<const> = require('cartlib/color')
 local results<const> = {}
 
 local title<const> = typography.heading('COMBAT RESULTS')
@@ -16,20 +18,74 @@ local loss<const> = 0xffff866b
 local row_start<const> = 3
 local row_stride<const> = 3
 
-function results.enter(target, frame)
-	local panel<const> = target.panel
+local enter<const> = function(target, frame)
+	local panel<const> = target.combat_results_visual
 	panel.frame = frame
 	panel.open = smoothstep(frame/6)
 	local slide<const> = smoothstep(frame / (combat_results_fade_in_frames - 1))
 	local maya<const> = target.maya_b
-	maya:set_presentation_origin(target.start_x + (target.end_x - target.start_x)*slide - maya.attachment_ox, maya.presentation_oy)
+	maya:set_presentation_origin(panel.start_x + (panel.end_x - panel.start_x)*slide, maya.presentation_oy)
 	local elapsed<const> = frame - row_start
 	if elapsed >= 0 and elapsed % row_stride == 0 then
 		local row<const> = elapsed // row_stride + 1
 		if row <= #panel.rewards and panel.rewards[row].add > 0 then
-			target.director:emit('combat.stat.up')
+			target:emit('combat.stat.up')
 		end
 	end
+end
+
+local leave<const> = function(self, frame)
+	local open<const> = 1 - smoothstep(frame / (combat_results_fade_out_frames - 1))
+	self.combat_results_visual.open = open
+	self.maya_b.color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, math.round(open * 255), 1)
+end
+
+function results.register_states(states)
+	states.combat_results_fade_in = {
+		timelines = {
+			combat_results_fade_in = {
+				def = { phase = 'presentation', frames = timeline.range(combat_results_fade_in_frames), apply = enter },
+				on_finished = '/combat_results',
+			},
+		},
+		entering_state = function(self)
+			self:emit('combat.results')
+			local panel<const> = self.combat_results_visual
+			panel.rewards = self.rewards
+			panel.owner.visible = true
+			local maya<const> = self.maya_b
+			panel.start_x = (screen_width - self.maya_b_width) / 2 - maya.attachment_ox
+			panel.end_x = -self.maya_b_width
+			maya:set_presentation_order(combat_results_maya_order - maya.order)
+			maya:set_presentation_affine(1, 0, 0, 1, panel.start_x, -self.maya_b_height)
+		end,
+		input_event_handlers = { { pattern = 'b[jp]', go = '/combat_results' } },
+	}
+
+	states.combat_results = {
+		entering_state = function(self)
+			local panel<const> = self.combat_results_visual
+			panel.open = 1
+			panel.frame = combat_results_fade_in_frames - 1
+			self.maya_b:set_presentation_origin(panel.end_x, -self.maya_b_height)
+		end,
+		input_event_handlers = { { pattern = 'confirm[jp]', go = '/combat_results_fade_out' } },
+	}
+
+	states.combat_results_fade_out = {
+		timelines = {
+			combat_results_fade_out = {
+				def = { phase = 'presentation', frames = timeline.range(combat_results_fade_out_frames), apply = leave },
+				on_finished = '/combat_done',
+			},
+		},
+		input_event_handlers = { { pattern = 'b[jp]', go = '/combat_done' } },
+		exiting_state = function(self)
+			self.combat_results_visual.owner.visible = false
+			self.maya_b.owner.visible = false
+			self.maya_b:set_presentation_order(0)
+		end,
+	}
 end
 
 function results.draw(panel, draw)
@@ -45,7 +101,7 @@ function results.draw(panel, draw)
 	for i = 1, #panel.rewards do
 		local age<const> = panel.frame - row_start - (i-1)*row_stride
 		if age >= 0 then
-			local left<const> = x+14-150*(1-smoothstep(age/2))
+			local left<const> = age >= 2 and x+14 or x+14-150*(1-smoothstep(age/2))
 			local top<const> = 69 + (i-1)*28
 			local effect<const> = panel.rewards[i]
 			local tint<const> = effect.add > 0 and p3_gold_color or loss

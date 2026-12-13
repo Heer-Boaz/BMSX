@@ -85,7 +85,36 @@ local enter_fade<const> = function(self)
 	self.timelines:play(fade_timeline_id, options)
 end
 
+-- Keep the encounter current until the story background is visible again.
+local finish_return<const> = function(self)
+	local encounter<const> = story[self.session.node_id]
+	self:apply_effects(self.pending_rewards)
+	self.pending_rewards = nil
+	self.last_combat_monster_imgid = encounter.monster_imgid
+	self.session.node_id = encounter.next
+	self.background.color = p3_white_color
+	return '/run_node'
+end
+
 function transition.register_states(states)
+	states.combat_return = {
+		timelines = {
+			combat_exit_fade_in = {
+				def = {
+					phase = 'presentation', frames = timeline.range(combat_exit_fade_in_frames),
+					frame_duration = combat_exit_fade_in_frame_duration,
+					apply = builders.apply_combat_exit_fade_in_frames,
+				},
+				on_finished = finish_return,
+			},
+		},
+		entering_state = function(self)
+			local encounter<const> = story[self.session.node_id]
+			show_background(self.background, story[encounter.next].bg)
+		end,
+		input_event_handlers = { { pattern = 'b[jp]', go = finish_return } },
+	}
+
 	states.transition = {
 		timelines = {
 			[overgang_timeline_id] = {

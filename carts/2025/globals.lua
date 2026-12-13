@@ -25,13 +25,11 @@ transition_text_in_frames = transition_config.transition_text_in_frames
 transition_text_out_frames = transition_config.transition_text_out_frames
 
 combat_round_text_ms = 160
-combat_fade_timeline_id = 'combat_fade'
 combat_fade_out_frames = 10
 combat_fade_hold_frames = 4
 combat_fade_in_frames = 10
 combat_fade_frame_count = combat_fade_out_frames + combat_fade_hold_frames + combat_fade_in_frames
 combat_fade_frame_duration = 20
-combat_intro_timeline_id = 'combat_intro'
 combat_intro_maya_b_frames = 14
 combat_intro_reveal_frames = 26
 combat_intro_frame_duration = 24
@@ -46,7 +44,6 @@ combat_intro_monster_arc_y = 8
 combat_intro_maya_a_arc_x = -12
 combat_intro_maya_a_arc_y = -4
 combat_intro_maya_b_arc_y = -6
-combat_focus_timeline_id = 'combat_focus'
 combat_hover_timeline_id = 'combat_hover'
 combat_focus_zoom_frames = 12
 	combat_focus_vanish_frames = 18
@@ -66,7 +63,6 @@ fade_in_frames = 18
 fade_frame_count = fade_out_frames + fade_hold_frames + fade_in_frames
 fade_frame_duration = 20
 
-combat_hit_timeline_id = 'combat_hit'
 combat_hit_frame_count = 16
 combat_hit_frame_duration = 24
 combat_hit_stop_frames = 2
@@ -91,7 +87,6 @@ combat_hit_slash_taper_floor = 0.3
 combat_hit_slash_order = 650
 combat_results_maya_order = 900
 
-combat_dodge_timeline_id = 'combat_dodge'
 combat_dodge_frame_count = 22
 combat_dodge_frame_duration = 24
 combat_dodge_anticipation_frames = 4
@@ -102,10 +97,8 @@ combat_dodge_anticipation_scale_y = 0.03
 combat_dodge_move_scale_x = 0.07
 combat_dodge_move_scale_y = -0.05
 
-combat_exchange_hit_timeline_id = 'combat_exchange_hit'
 combat_exchange_hit_frame_count = 22
 combat_exchange_hit_frame_duration = 24
-combat_exchange_miss_timeline_id = 'combat_exchange_miss'
 combat_exchange_miss_frame_count = 28
 combat_exchange_miss_frame_duration = 24
 combat_exchange_anticipate_frames = 3
@@ -138,19 +131,14 @@ combat_exchange_miss_dodge_scale_y = 0.08
 -- Finale timelines use one sample per world update (25 Hz).
 combat_portrait_in_frames = 18
 combat_portrait_settle_frames = 12
-combat_all_out_timeline_id = 'combat_all_out'
 combat_all_out_frame_count = 60
-combat_victory_timeline_id = 'combat_victory'
 combat_victory_frames = 50
 
-combat_results_fade_out_timeline_id = 'combat_results_fade_out'
 combat_results_fade_out_frames = 10
 
-combat_exit_fade_in_timeline_id = 'combat_exit_fade_in'
 combat_exit_fade_in_frames = 18
 combat_exit_fade_in_frame_duration = 32
 
-combat_results_fade_in_timeline_id = 'combat_results_fade_in'
 combat_results_fade_in_frames = 15
 
 combat_monster_hover_period_seconds = 1.8

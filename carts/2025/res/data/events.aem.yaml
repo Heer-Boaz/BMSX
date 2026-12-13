@@ -3,22 +3,16 @@ events:
         channel: music
         rules:
             - when:
-                  and:
-                      - equals:
-                            just_finished_combat: true
-                      - equals:
-                            last_combat_monster_imgid: monster_heer_later
+                  equals:
+                      last_combat_monster_imgid: monster_heer_later
               go:
                   music_transition:
                       audio_id: m11
                       sync: immediate
                       fade_ms: 250
             - when:
-                  and:
-                      - equals:
-                            just_finished_combat: true
-                      - equals:
-                            last_combat_monster_imgid: monster_spiegel
+                  equals:
+                      last_combat_monster_imgid: monster_spiegel
               go:
                   music_transition:
                       audio_id: m05
