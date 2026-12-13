@@ -95,11 +95,7 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   maximum 8,884 ms, nul periodeoverschrijdingen. Bij alleen de staande worp
   was dat 4,833 / 5 / 10,933 ms en eveneens nul overschrijdingen. Dit meet
   hostkosten, geen unieke gastbeelden of gelijkheid van de oude invoerroute.
-* Aandachtspunt voor cartlib, niet aangepast: `fsm_component:on_bind`
-  abonneert elke speler ook bij uitsluitend lokale `dispatch` op alle
-  verschillende `on`-events. Hier zijn dat 11 namen × 20 spelers. Onderzoek
-  of lokale opdrachten zonder emitterabonnement ook andere carts helpen
-  voordat er een nieuw contract komt.
+* [Cartlib-bevindingen: lokale dispatch, gedeelde Timelines en levensduur](../cartlib.md).
 * Vervolg: wedstrijdfasen, keeper en spelregels. Beoordeel daarna de echte
   prioriteitskeuzes in `off_ball_ai.lua` voor een Behaviour Tree. De geordende
   veldbeurt, het aantal beslissingen en het verbruik van toeval blijven leidend.

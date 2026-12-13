@@ -1,0 +1,72 @@
+# Cartlib-bevindingen uit 2026
+
+Dit bestand houdt vragen voor de **gedeelde bibliotheek** bij. De spelregels
+en volgorde van veldbeurten horen bij de cart. Zie ook de
+[migratie](plans/cartlib-migratie.md). Paden naar cartlib zijn vanaf de reporoot.
+
+## 1. Lokale FSM-opdrachten zonder abonnement — open
+
+**Bedoeling:** `speler.state_machines:dispatch('slide')` is een synchrone
+opdracht aan die speler. Daar hoort geen abonnement op een emitter bij.
+Een melding van een andere bron, bijvoorbeeld een gebeurtenis waarop
+verschillende objecten moeten reageren, heeft wél een abonnement nodig.
+Ook binnen één FSM moeten beide soorten naast elkaar kunnen bestaan.
+
+**Wat de code nu doet:**
+
+* `cartlib/fsm/fsm_component.lua:dispatch` roept de machines rechtstreeks
+  aan. De opdracht gaat dus niet via een eventbus en hoeft daar niet op te
+  wachten.
+* Toch verzamelt `cartlib/fsm/fsm.lua:collect_event_list` alle namen en
+  emitterfilters uit de hele toestandsboom. De root vult `event_list` bij
+  compilatie opnieuw; een lege lijst meegeven schakelt dit niet uit.
+  `fsm_component:on_bind` abonneert de eigenaar vervolgens op die lijst.
+  Geen emitter opgeven betekent de eigen emitter; `emitter=false` betekent
+  ongefilterd, **niet** lokaal.
+* In de duel-FSM zijn dat 11 verschillende namen op elk van 20 spelers:
+  220 abonnementen naast de directe aanroepen. Het gaat om werk bij
+  activeren, geheugen en afmelden, niet om 220 extra aanroepen per tick.
+  Ook een gelijknamige emissie van de eigenaar kan zo een opdracht starten.
+
+**Gewenst bewijs voor een generieke oplossing:** rechtstreeks aanroepen moet
+de actieve deelstaat en daarna zo nodig de ouder bereiken, nog binnen dezelfde
+veldbeurt. Een gelijknamige emissie mag een uitsluitend lokale opdracht niet
+activeren. Controleer daarnaast echte gefilterde en ongefilterde meldingen,
+een gemengde FSM, herladen van definities en opruimen bij despawn. Controleer
+de andere carts vóór een wijziging van de standaardbetekenis van `on`.
+
+## 2. Gedeelde Timelines — ondersteuning bestaat, gebruik is omslachtig
+
+Deel poses, vluchtbanen en het gecompileerde programma. Deel de **afspeelkop**
+alleen tussen acties die elkaar uitsluiten, niet tussen spelers. Twee spelers
+kunnen dezelfde worp op verschillende momenten beginnen. Tijdens de greep
+bepaalt één afspeelkop beide houdingen, daarna vliegt de geraakte speler op
+zijn eigen klok. Een gelijktijdig onafhankelijk effect heeft eigen voortgang.
+
+`cartlib/timeline/program.lua` hergebruikt een programma voor dezelfde definitie.
+`timeline_component:register` maakt per eigenaar en id een afspeelinstantie.
+Een privé-Timeline in iedere FSM-toestand reserveert dus ook ruimte voor
+inactieve toestanden. In `actors/footballer/contact_action.lua` staat één
+definitie op de FSM-root. De toestanden kiezen via `play_options.params` en
+`frame_count` hun gedeelde poses en eindpunt. `on_finished` bepaalt de overgang.
+Dit werkt zonder wijziging van cartlib, maar de cart moet zelf de langste
+reeks bepalen en de pose van de gekozen reeks bemonsteren.
+
+De tussenversie met 25 kanalen per speler piekte op 1.686.512 bytes, de
+versie met één kanaal en 29 actiefasen op 1.397.472 bytes (TS, 6.000 fysieke
+frames, per beeld bemonsterd). Dit is **geen** geïsoleerde besparingsmeting:
+ook de BIOS en het aantal acties verschilden. Onderzoek bij meer gebruikers
+of afzonderlijk benoemde clips één expliciet afspeelkanaal kunnen kiezen
+zonder eigen selectielogica en met behoud van inspectie in Studio.
+
+## 3. Klok, veldvolgorde en levensduur — geen ontbrekende scheduler
+
+* Net als bij `nemesis_s` is VBlank de bron. De gekozen beeldmodus van
+  2026 geeft één spelstap per VBlank. Er is geen aparte voetbalplanner nodig.
+  Handmatige fysieke Timelines lopen in de beurt van hun eigenaar. Een
+  vrijgelaten speler die al aan de beurt was, beweegt pas de volgende tick.
+* De wereld houdt aangemelde scènes in leven. Een lokale Lua-variabele laten
+  vervallen is geen despawn. Twee proeven hielden ieder acht complete velden
+  tegelijk vast en liepen bij het aanmelden van listeners uit het geheugen.
+  Ze sluiten nu elke onafhankelijke variant met `m.scene:dispose()`. Dit
+  bewijst geen lek in de emitter; het is een levensduurkwestie bij de aanroeper.
