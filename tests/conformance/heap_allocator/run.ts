@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HeapAllocator } from '../../../machine/ts/machine/cpu/heap/heap_allocator';
 import { Memory } from '../../../machine/ts/machine/memory/memory';
-import { DYNAMIC_RAM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 
@@ -78,7 +78,7 @@ function checkPayloads(): void {
 	script.push(`H ${hash}`);
 }
 
-heap.reset(DYNAMIC_RAM_BASE);
+heap.reset(RAM_BASE);
 churn(1800); checkPayloads();
 const saved = memory.captureSaveState(), savedAddresses = addresses.slice(), savedData = payloads.map(data => data.slice());
 script.push('C');
@@ -98,7 +98,7 @@ for (const address of addresses) if (address !== 0) heap.free(address);
 assert.equal(heap.occupiedBytes(), 0);
 assert.ok(heap.setFloor(RAM_BASE + heap.managementOffset()));
 assert.equal(heap.allocate(8, false), 0);
-assert.ok(heap.setFloor(DYNAMIC_RAM_BASE));
+assert.ok(heap.setFloor(RAM_BASE));
 assert.notEqual(heap.allocate(2 * 1024 * 1024, true), 0);
 script.push('M');
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-heap-allocator-'));

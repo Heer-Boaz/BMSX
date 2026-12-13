@@ -13,7 +13,7 @@ int main(int argc, char** argv) {
 	std::ifstream input(argv[1]);
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 	HeapAllocator heap(memory);
-	heap.reset(DYNAMIC_RAM_BASE);
+	heap.reset(RAM_BASE);
 	struct Block { u32 address = 0, bytes = 0; };
 	std::vector<Block> live, savedLive;
 	MemorySaveState saved;
@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
 			if (heap.setFloor(limit) || heap.allocate(PSX_MACHINE_SPEC.ramBytes, false)) return 1;
 			for (const auto block : live) if (block.bytes) heap.free(block.address);
 			if (heap.occupiedBytes() || !heap.setFloor(limit) || heap.allocate(8, false)
-				|| !heap.setFloor(DYNAMIC_RAM_BASE) || !heap.allocate(2 * 1024 * 1024, true)) return 1;
+				|| !heap.setFloor(RAM_BASE) || !heap.allocate(2 * 1024 * 1024, true)) return 1;
 		} else if (op == 'H') {
 			u32 expected, hash = 0x811c9dc5u;
 			input >> expected;

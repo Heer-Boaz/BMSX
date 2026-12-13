@@ -43,7 +43,7 @@ module core_ram_scalar_tb;
                     memory.words[32768+i]=32'h73727170 + i*32'h04040404;
                     for(integer b=0;b<4;b=b+1) expected[4*i+b]=8'h70+4*i+b;
                 end
-                transfer(1,32'h08020000+offset,bytes,32'h12345678,got,fault);
+                transfer(1,32'h0c020000+offset,bytes,32'h12345678,got,fault);
                 if(fault || got) $fatal(1,"write failed offset=%0d size=%0d",offset,bytes);
                 for(integer b=0;b<bytes;b=b+1) expected[offset+b]=(32'h12345678 >> (8*b));
                 for(integer i=0;i<16;i=i+1)
@@ -51,26 +51,26 @@ module core_ram_scalar_tb;
                         $fatal(1,"write byte mismatch offset=%0d size=%0d byte=%0d",offset,bytes,i);
                 want=0;
                 for(integer b=0;b<bytes;b=b+1) want=want | (expected[offset+b] << (8*b));
-                transfer(0,32'h08020000+offset,bytes,0,got,fault);
+                transfer(0,32'h0c020000+offset,bytes,0,got,fault);
                 if(fault || got!==want) $fatal(1,"read offset=%0d size=%0d got=%h expected=%h",offset,bytes,got,want);
             end
         end
         memory.words[1048575]=32'haabbccdd;
-        transfer(1,32'h083fffff,1,32'h12,got,fault);
+        transfer(1,32'h0c3fffff,1,32'h12,got,fault);
         if(fault || memory.words[1048575]!==32'h12bbccdd) $fatal(1,"last byte write");
-        transfer(0,32'h083ffffe,2,0,got,fault);
+        transfer(0,32'h0c3ffffe,2,0,got,fault);
         if(fault || got!==32'h000012bb) $fatal(1,"last complete halfword");
         initial_writes=memory.writes;initial_reads=memory.reads;
-        transfer(1,32'h083fffff,2,32'h1234,got,fault);
+        transfer(1,32'h0c3fffff,2,32'h1234,got,fault);
         if(fault!==1 || got!==0 || memory.words[1048575]!==32'h12bbccdd || memory.writes!=initial_writes)
             $fatal(1,"cross-end write issued or failed to fault");
-        transfer(0,32'h083ffffe,4,0,got,fault);
+        transfer(0,32'h0c3ffffe,4,0,got,fault);
         if(fault!==1 || got!==0 || memory.reads!=initial_reads) $fatal(1,"cross-end read issued or failed to fault");
         // Reset between native cycles abandons the second cycle and the old
         // response, without rolling back the already completed first write.
         memory.words[32768]=32'haaaaaaaa;memory.words[32769]=32'hbbbbbbbb;
         @(negedge clk);while(!req_ready) @(negedge clk);
-        req_valid=1;req_write=1;req_address=32'h08020001;req_size_bytes=4;req_wdata=32'h13121110;
+        req_valid=1;req_write=1;req_address=32'h0c020001;req_size_bytes=4;req_wdata=32'h13121110;
         tick();@(negedge clk);req_valid=0;
         wait(dut.state==3);#1;reset_n=0;#1;
         if(rsp_valid || req_ready) $fatal(1,"reset exposed old handshake");
@@ -78,8 +78,8 @@ module core_ram_scalar_tb;
         if(memory.words[32768]!==32'h121110aa || memory.words[32769]!==32'hbbbbbbbb)
             $fatal(1,"reset changed already committed word or started second");
         reset_n=1;
-        transfer(1,32'h08020001,4,32'h13121110,got,fault);
-        transfer(0,32'h08020001,4,0,got,fault);
+        transfer(1,32'h0c020001,4,32'h13121110,got,fault);
+        transfer(0,32'h0c020001,4,0,got,fault);
         if(fault || got!==32'h13121110 || memory.words[32769]!==32'hbbbbbb13)
             $fatal(1,"post-reset replay failed");
         $display("PASS CORE scalar RAM: %0d requests, all byte lanes/widths, DRAM bounds, reset and replay",operations);

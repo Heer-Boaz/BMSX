@@ -69,7 +69,7 @@ module cpu_compact_value_core_tb;
   req_valid=0;req_write=0;req_hold=0;req_address=0;req_wdata=0;req_access=0;
   req_valid[0]=word_valid;req_write[0]=word_write;req_hold[0]=word_hold;
   req_address[31:0]=word_address;req_wdata[31:0]=word_data;
-  req_valid[1]=dma_valid;req_address[63:32]=32'h08040024;
+  req_valid[1]=dma_valid;req_address[63:32]=32'h0c040024;
  end
  always @(posedge clk) if(reset_n)begin
   clock_count=clock_count+1;

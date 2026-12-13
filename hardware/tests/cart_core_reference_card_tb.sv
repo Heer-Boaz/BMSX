@@ -302,7 +302,7 @@ module cart_core_reference_card_tb;
         if(card_dma_requests[8]!==0) $fatal(1,"slot0 DREQ did not clear");
         use_real_dma=1;dma_admission_inhibit=0;
         access(0,1,4,32'h0800000c,32'h10000000,32'h402,0,0,0,0,0,0);
-        access(0,1,4,32'h08000010,32'h08020000,32'h402,0,0,0,0,0,0);
+        access(0,1,4,32'h08000010,32'h0c020000,32'h402,0,0,0,0,0,0);
         access(0,1,4,32'h08000014,1,32'h402,0,0,0,0,0,0);
         access(0,1,4,32'h08000018,32'h22,32'h402,0,0,0,0,0,0);
         access(0,1,4,32'h08000020,1,32'h402,0,0,0,0,0,0);

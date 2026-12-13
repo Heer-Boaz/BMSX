@@ -331,8 +331,8 @@ module apu_rom_integration_tb;
             end
             begin
                 for(integer n=0;n<64;n=n+1) begin
-                    core_word(2,1,32'h08020000+n*4,32'h76540000+n,0);
-                    core_word(2,0,32'h08020000+n*4,0,0);
+                    core_word(2,1,32'h0c020000+n*4,32'h76540000+n,0);
+                    core_word(2,0,32'h0c020000+n*4,0,0);
                     if(rsp_rdata[95:64]!==32'h76540000+n) $fatal(1,"GEO/DRAM word corrupted duringIOwait");
                 end
             end

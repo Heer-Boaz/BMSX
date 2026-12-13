@@ -83,7 +83,7 @@ void ramCodeWrite(bool scalar) {
 	writeABC(text, 1, Bc::ADDVV, 0, 0, 1);
 	writeAJ(text, 2, Bc::JMP, 0, -2);
 	test::installRamFunction(m.memory, text, 3, {.maxStack=2});
-	constexpr auto head = DYNAMIC_RAM_BASE + INSTRUCTION_BYTES;
+	constexpr auto head = RAM_BASE + INSTRUCTION_BYTES;
 	test::enterFunction(m.cpu);
 	auto& frame = *m.cpu.activeThread()->currentFrame;
 	frame.registers.set(0, valueInteger(0));
@@ -104,7 +104,7 @@ void ramCodeWrite(bool scalar) {
 // code is writable, so the word in force at the return selects the receiver.
 void rewrittenCallWord(bool scalar) {
 	Machine m(test::ramFunctionHostImage(), scalar, test::RAM_CODE_FIXTURE_BYTES);
-	constexpr u32 record = DYNAMIC_RAM_BASE + 0x1800u, calleeCode = DYNAMIC_RAM_BASE + 0x2000u;
+	constexpr u32 record = RAM_BASE + 0x1800u, calleeCode = RAM_BASE + 0x2000u;
 	std::array<u8, 5 * INSTRUCTION_BYTES> text;
 	writeAD(text, 0, Bc::CLOSUREREG, 4, 5);
 	writeAD(text, 1, Bc::MOV, 0, 4);
@@ -126,7 +126,7 @@ void rewrittenCallWord(bool scalar) {
 	const Value closure = m.cpu.readFrameRegister(0, 4); // Register 0 is the live frame slot.
 	// Two results at register 2 instead of one at register 0.
 	writeABC(text, 2, Bc::CALL, 2, 1, 3);
-	m.memory.writeBytes(DYNAMIC_RAM_BASE + 2 * INSTRUCTION_BYTES, text.data() + 2 * INSTRUCTION_BYTES, INSTRUCTION_BYTES);
+	m.memory.writeBytes(RAM_BASE + 2 * INSTRUCTION_BYTES, text.data() + 2 * INSTRUCTION_BYTES, INSTRUCTION_BYTES);
 	require(m.cpu.run(1000) == RunResult::Halted && m.cpu.getFrameDepth() == 1,
 		"the callee returns into the halting caller");
 	require(caller.registers.get(2) == valueInteger(7) && caller.registers.get(3) == valueInteger(9)

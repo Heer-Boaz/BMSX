@@ -10,7 +10,7 @@ const cpu:any=Object.create(CPU.prototype),page=createDecodedInstructionPage({ke
 const code=new Uint8Array(8);
 const globalSlots=new Uint32Array(4096),systemGlobalSlots=new Uint32Array(4096);
 for(let i=0;i<globalSlots.length;i++){globalSlots[i]=(0x12340000+i)>>>0;systemGlobalSlots[i]=(0x56780000+i)>>>0;}
-const globalMapBase=0x08300000,systemBase=globalMapBase+4*globalSlots.length;
+const globalMapBase=0x0c300000,systemBase=globalMapBase+4*globalSlots.length;
 const constWords=new Uint32Array(1<<15),constTags=new Uint8Array(constWords.length);
 constTags.fill(ValueTag.String);
 const frame:any={executionImage:{executionDomainId:0,globalMapBase,globalNameCount:globalSlots.length,systemNameCount:systemGlobalSlots.length,constWords,constTags}};

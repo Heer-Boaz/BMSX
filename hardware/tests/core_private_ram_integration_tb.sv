@@ -119,19 +119,19 @@ module core_private_ram_integration_tb;
   if($value$plusargs("QUICK=%d",quick)) begin end
   #2;power_reset_n=0;reset_n=0;#3;power_reset_n=1;repeat(3)@(negedge clk);#300000;reset_n=1;wait(memory_ready);repeat(2)@(negedge clk);
   if(public_bank.refreshes<8 || private_bank.refreshes<8)$fatal(1,"both-bank initialization missing");
-  access(0,0,1,32'h08040000,32'h13579bdf,0);
+  access(0,0,1,32'h0c040000,32'h13579bdf,0);
   access(0,1,1,32'h00040000,32'h2468ace0,0);
-  access(0,0,0,32'h08040000,0,32'h13579bdf);
+  access(0,0,0,32'h0c040000,0,32'h13579bdf);
   access(0,1,0,32'h00040000,0,32'h2468ace0);
   if(inject_shared_oe)fault_shared_oe=1;
-  access(1,0,0,32'h08040000,0,32'h13579bdf);
-  access(2,0,0,32'h08040000,0,32'h13579bdf);
+  access(1,0,0,32'h0c040000,0,32'h13579bdf);
+  access(2,0,0,32'h0c040000,0,32'h13579bdf);
   if(public_bank.words[20'h10000]!==32'h13579bdf || private_bank.words[20'h10000]!==32'h2468ace0)
    $fatal(1,"physical bank alias");
-  access(1,0,1,32'h08040024,32'h11223344,0);
+  access(1,0,1,32'h0c040024,32'h11223344,0);
   fork
    slot_put();
-   begin wait(block_locked);access(1,0,0,32'h08040024,0,32'h11223344);end
+   begin wait(block_locked);access(1,0,0,32'h0c040024,0,32'h11223344);end
   join
 `ifdef COMPACT_SLOT
   if(slot_words!=2 || public_during_lock || !dma_wait_during_lock || slot_fault)$fatal(1,"compact slot reservation or public interleave");
@@ -142,14 +142,14 @@ module core_private_ram_integration_tb;
 `ifdef COMPACT_SLOT
   if(slot_words!=4 || public_during_lock || slot_fault)$fatal(1,"compact slot read reservation");
   @(negedge clk);slot_mode=0;
-  access(2,0,0,32'h08040024,0,32'h11223344);
+  access(2,0,0,32'h0c040024,0,32'h11223344);
   access(0,1,0,32'h00040018,0,32'hdeadbeef);
   $display("PASS compact 2-word raw slot over actual CORE + dual DRAM pin models: public/private isolation and concurrent DMA exclusion");
   $finish;
 `else
   if(slot_words!=6 || public_during_lock || slot_fault)$fatal(1,"slot read reservation");
   @(negedge clk);slot_mode=0;
-  access(2,0,0,32'h08040024,0,32'h11223344);
+  access(2,0,0,32'h0c040024,0,32'h11223344);
   access(0,1,0,32'h00040024,0,32'h89abcdef);
   if(quick) begin
    $display("PASS typed 3-word fixture quick case: public/private isolation and concurrent DMA exclusion");
@@ -178,7 +178,7 @@ module core_private_ram_integration_tb;
     $fatal(1,"reset stopped a bank refresh");
   end
   #3;reset_n=1;wait(memory_ready);repeat(2)@(negedge clk);
-  access(0,0,0,32'h08040000,0,32'h13579bdf);
+  access(0,0,0,32'h0c040000,0,32'h13579bdf);
   access(0,1,0,32'h00040000,0,32'h2468ace0);
   access(0,1,0,32'h00040040,0,32'hcafed00d);
   $display("PASS real CORE dual-bank pins: CPU/DMA/GEO isolation, 3-word VM reservation, simultaneous CBR, reset write completion and 17ms retention");

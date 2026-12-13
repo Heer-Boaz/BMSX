@@ -41,12 +41,12 @@ void testRawWordCountersFollowDecodedRegion() {
 	require(memory.readCountedU32(SYSTEM_ROM_BASE + 1u, counters) == 0x42424242u, "counted raw ROM reads retain unaligned bytes");
 	memory.countRawWriteU32(SYSTEM_ROM_BASE, counters);
 	memory.writeU32(SYSTEM_ROM_BASE, 0xffffffffu);
-	memory.countRawWriteU32(DYNAMIC_RAM_BASE + 1u, counters);
-	memory.writeU32(DYNAMIC_RAM_BASE + 1u, 0x87654321u);
-	require(memory.readCountedU32(DYNAMIC_RAM_BASE + 1u, counters) == 0x87654321u, "counted raw RAM retains unaligned words");
+	memory.countRawWriteU32(RAM_BASE + 1u, counters);
+	memory.writeU32(RAM_BASE + 1u, 0x87654321u);
+	require(memory.readCountedU32(RAM_BASE + 1u, counters) == 0x87654321u, "counted raw RAM retains unaligned words");
 	memory.countRawWriteU32(IO_GX_GPU_GP0, counters);
 	memory.writeU32(IO_GX_GPU_GP0, 0x12345678u);
-	require(memory.readCountedU32(IO_GX_GPU_GP0, counters) == 0x12345678u && ioReads + ioWrites == 0u, "raw accounting selects underlying RAM, not the mapped IO overlay");
+	require(memory.readCountedU32(IO_GX_GPU_GP0, counters) == 0u && ioReads + ioWrites == 0u, "raw accesses to device addresses have no backing RAM or device effects");
 	require(memory.readCountedU32(CART_ROM_BASE + 1u, counters) == 0x51515151u, "counted cartridge ROM retains its backing");
 	memory.countRawWriteU32(CART_RAM_BASE + 1u, counters);
 	memory.writeU32(CART_RAM_BASE + 1u, 0x89abcdefu);
@@ -57,10 +57,10 @@ void testRawWordCountersFollowDecodedRegion() {
 	memory.readCountedU32(UNMAPPED_ADDRESS, counters);
 	memory.countRawWriteU32(UNMAPPED_ADDRESS, counters);
 	memory.writeU32(UNMAPPED_ADDRESS, 0u);
-	require(counters.ramWords == 4u && counters.systemRomWords == 2u && counters.cartridgeWords == 5u && counters.otherWords == 2u,
+	require(counters.ramWords == 2u && counters.systemRomWords == 2u && counters.cartridgeWords == 5u && counters.otherWords == 4u,
 		"word counters follow every admitted or faulting raw decoder branch exactly once");
 	counters.ramWords = 0xffffffffu;
-	memory.readCountedU32(DYNAMIC_RAM_BASE, counters);
+	memory.readCountedU32(RAM_BASE, counters);
 	require(counters.ramWords == 0u, "accounting retains raw counter-word wrapping");
 }
 
@@ -74,13 +74,13 @@ void testMappedReadViewsRespectPhysicalBoundaries() {
 	Span<const u8> view;
 	require(memory.bindMappedReadView(SYSTEM_ROM_BASE + 35u, 32u, view), "a ROM tail admits its exactly backed record span");
 	require(view.data() == system.data() + 35u && view.size() == 32u, "ROM view contains precisely the admitted bytes");
-	memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 3u, 0x12345678u);
-	require(memory.bindMappedReadView(DYNAMIC_RAM_BASE + 3u, 32u, view), "ordinary unaligned RAM spans are directly readable");
+	memory.writeMappedU32LE(RAM_BASE + 3u, 0x12345678u);
+	require(memory.bindMappedReadView(RAM_BASE + 3u, 32u, view), "ordinary unaligned RAM spans are directly readable");
 	require(view.data()[0] == 0x78u && view.data()[1] == 0x56u
 		&& view.data()[2] == 0x34u && view.data()[3] == 0x12u,
 		"unaligned word stores publish the four little-endian bytes in address order");
 	require(readLE32(view.data()) == 0x12345678u, "RAM view keeps raw little-endian word bytes");
-	memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 3u, 0x87654321u);
+	memory.writeMappedU32LE(RAM_BASE + 3u, 0x87654321u);
 	require(readLE32(view.data()) == 0x87654321u, "a RAM view is live backing, not a captured copy");
 	require(memory.bindMappedReadView(CART_ROM_BASE + 35u, 32u, view), "the socket admits a backed ROM span");
 	require(view.data()[0] == 0x31u, "direct ROM reads return card ROM bytes");
@@ -99,7 +99,7 @@ void testMappedReadViewsRespectPhysicalBoundaries() {
 		require(!memory.bindMappedReadView(address, length, view), "direct views exclude IO overlaps, unbacked tails and unmapped ranges");
 	}
 	require(ioReads == 0u && memory.readBusFaultSequence() == 0u, "span admission neither invokes IO nor fabricates a bus transaction");
-	for (const u32 address : {SYSTEM_ROM_BASE, DYNAMIC_RAM_BASE, CART_ROM_BASE, CART_RAM_BASE})
+	for (const u32 address : {SYSTEM_ROM_BASE, RAM_BASE, CART_ROM_BASE, CART_RAM_BASE})
 		require(!memory.bindMappedReadView(address, 0u, view), "a zero-byte request admits no direct read");
 	Memory empty(MemoryInit{system, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	require(!empty.bindMappedReadView(CART_ROM_BASE, 32u, view), "an absent socket supplies no direct ROM backing");
@@ -109,7 +109,7 @@ void testPublicRamBusAperture() {
 	using namespace bmsx;
 	std::array<u8, 1> empty{};
 	Memory memory(MemoryInit{{empty.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
-	const u32 end = DYNAMIC_RAM_BASE + 2u * MAPPED_PAGE_BYTE_SIZE;
+	const u32 end = RAM_BASE + 2u * MAPPED_PAGE_BYTE_SIZE;
 	memory.setRamBusEnd(end);
 	memory.writeRamRecordWord(end - 4u, 0x12345678u);
 	require(memory.readMappedU8(end - 1u) == 0x12u && memory.readMappedU16LE(end - 2u) == 0x1234u
@@ -178,7 +178,7 @@ void testDmaPublicRamBusAperture() {
 	using namespace bmsx;
 	std::array<u8, 1> empty{};
 	Memory memory(MemoryInit{{empty.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
-	const u32 end = DYNAMIC_RAM_BASE + 2u * MAPPED_PAGE_BYTE_SIZE, publicWords = DYNAMIC_RAM_BASE + 0x80u;
+	const u32 end = RAM_BASE + 2u * MAPPED_PAGE_BYTE_SIZE, publicWords = RAM_BASE + 0x80u;
 	const MappedBusSignals signals = MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY;
 	memory.setRamBusEnd(end);
 	memory.writeRamRecordWord(end - 4u, 0x12345678u); memory.writeRamRecordWord(end, 0x89abcdefu);
@@ -252,7 +252,7 @@ void testDmaFittedStorageRetainsOnlyCompleteWords() {
 	auto card = test::cartridge(rom);
 	card.ramByteCount = 7u;
 	Memory memory(MemoryInit{rom, card}, PSX_MACHINE_SPEC.ramBytes);
-	constexpr u32 target = DYNAMIC_RAM_BASE + 0x80u;
+	constexpr u32 target = RAM_BASE + 0x80u;
 	constexpr MappedBusSignals signals = MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY;
 	memory.writeMappedU32LE(CART_RAM_BASE, 0x04030201u);
 	memory.writeMappedU8(CART_RAM_BASE + 6u, 7u);
@@ -304,8 +304,8 @@ void testMappedWordBurstPreflightStopsWhenBurstCrossesPhysicalIoRegisterfileBoun
 	bmsx::Memory memory(
 		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
-	const uint32_t firstRamWordAfterIo = bmsx::IO_BASE + bmsx::IO_SLOT_COUNT * bmsx::IO_WORD_SIZE;
-	const uint32_t lastIoWord = firstRamWordAfterIo - bmsx::IO_WORD_SIZE;
+	const uint32_t ioEnd = bmsx::IO_BASE + bmsx::IO_SLOT_COUNT * bmsx::IO_WORD_SIZE;
+	const uint32_t lastIoWord = ioEnd - bmsx::IO_WORD_SIZE;
 
 	require(memory.firstBlockedMappedWordWrite(lastIoWord, 2u) == bmsx::NO_BLOCKED_MAPPED_WRITE, "mapped burst preflight stops when crossing the physical IO registerfile boundary");
 }
@@ -442,7 +442,7 @@ void testDmaPrefixesAreRevokedByScalarRebindingAndRespectPermissions() {
 void testMappedDmaPrefixesRespectPermissionsAndRebinding() {
 	using namespace bmsx;
 	const std::array<u8, 8> raw{1, 2, 3, 4, 5, 6, 7, 8};
-	const u32 source = DYNAMIC_RAM_BASE + 1;
+	const u32 source = RAM_BASE + 1;
 	for (u32 mode = 0; mode < 5; ++mode) {
 		Memory memory(MemoryInit{{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		for (u32 i = 0; i < raw.size(); ++i) memory.writeMappedU8(source + i, raw[i]);
@@ -499,7 +499,7 @@ void testDmaMemorySpansRetainOrderedWords() {
 		rom[i] = static_cast<u8>(i * 7u + 3u);
 	}
 	struct Transfer { u32 source, destination; };
-	const u32 base = DYNAMIC_RAM_BASE;
+	const u32 base = RAM_BASE;
 	const Transfer transfers[]{
 		{base + 32, base + 64}, {base + 32, base + 33},
 		{base + 32, base + 34}, {base + 32, base + 35},
@@ -594,7 +594,7 @@ void testDmaMemorySpansInvalidateWatchedCode() {
 	Memory memory(MemoryInit{rom, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	MemoryInvalidationTrace trace;
 	memory.attachMappedPageInvalidator(trace);
-	const u32 page = DYNAMIC_RAM_BASE, destination = page + MAPPED_PAGE_BYTE_SIZE - 4u;
+	const u32 page = RAM_BASE, destination = page + MAPPED_PAGE_BYTE_SIZE - 4u;
 	MappedPageBinding binding{};
 	memory.bindMappedPage(page, binding);
 	binding.writeWatch.armWord(255u);

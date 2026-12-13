@@ -53,7 +53,7 @@ module cpu_slot_core_dram_tb;
   .mem_rsp_ready(mem_rsp_ready),.mem_rsp_data(mem_rsp_data),.mem_fault_valid(fault_valid),
   .raw_fault(raw_fault),.slot_write_fault(slot_write_fault),.slot_read_fault(slot_read_fault));
  wire word_valid,word_write,word_hold;wire [31:0] word_address,word_data;
- reg [31:0] region_base=32'h08050000;
+ reg [31:0] region_base=32'h0c050000;
  cpu_slot_word_store slots(.clk(clk),.reset_n(reset_n),.region_base(region_base),.mem_valid(mem_valid),.mem_ready(mem_ready),
   .mem_write(mem_write),.mem_address(mem_address),.mem_wdata(mem_wdata),.mem_rsp_valid(mem_rsp_valid),
   .mem_rsp_ready(mem_rsp_ready),.mem_rsp_data(mem_rsp_data),.req_valid(word_valid),.req_ready(req_ready[0]),
@@ -91,7 +91,7 @@ module cpu_slot_core_dram_tb;
   repeat(3)@(negedge clk);power_reset_n=1;#300000;reset_n=1;wait(memory_ready);repeat(2)@(negedge clk);
   fork
    raw_put(3,4'ha,64'h1234567889abcdef);
-   begin wait(block_locked);dma_read(32'h08050024,32'h89abcdef);end
+   begin wait(block_locked);dma_read(32'h0c050024,32'h89abcdef);end
   join
   if(slot_words!=3 || dma_during_lock || fault_valid)$fatal(1,"reservation/word count");
   raw_get(3,4'ha,64'h1234567889abcdef);
@@ -113,41 +113,41 @@ module cpu_slot_core_dram_tb;
   wait(slot_words==words_before+2);wait(rsp_valid[0]);@(negedge clk);
   if(raw_ready)$fatal(1,"partial slot incorrectly accepted");
   reset_n=0;raw_valid=0;repeat(3)@(negedge clk);reset_n=1;wait(memory_ready);repeat(2)@(negedge clk);
-  dma_read(32'h08050030,32'h66666666);dma_read(32'h08050034,32'h55555555);dma_read(32'h08050038,32'h00000007);
+  dma_read(32'h0c050030,32'h66666666);dma_read(32'h0c050034,32'h55555555);dma_read(32'h0c050038,32'h00000007);
   // Third word escapes installed RAM: actual CORE fault after two committed
   // writes is reported, never presented as a successful typed slot write.
-  @(negedge clk);region_base=32'h083ffff8;raw_valid=1;raw_write=1;raw_index=0;raw_kind=4'hd;raw_payload=64'hfedcba9876543210;
+  @(negedge clk);region_base=32'h0c3ffff8;raw_valid=1;raw_write=1;raw_index=0;raw_kind=4'hd;raw_payload=64'hfedcba9876543210;
   wait(fault_valid);@(negedge clk);
-  if(raw_ready || !raw_fault || slot_read_fault || slot_write_fault || fault_timeout || !fault_write || fault_words_completed!=2 || fault_address!==32'h08400000 || fault_code==0)
+  if(raw_ready || !raw_fault || slot_read_fault || slot_write_fault || fault_timeout || !fault_write || fault_words_completed!=2 || fault_address!==32'h0c400000 || fault_code==0)
    $fatal(1,"partial fault not represented");
   raw_valid=0;reset_n=0;repeat(3)@(negedge clk);reset_n=1;wait(memory_ready);repeat(2)@(negedge clk);
-  dma_read(32'h083ffff8,32'h76543210);dma_read(32'h083ffffc,32'hfedcba98);
+  dma_read(32'h0c3ffff8,32'h76543210);dma_read(32'h0c3ffffc,32'hfedcba98);
   // A CPU operand fault identifies the stalled read, not a raw operation or
   // successful instruction. The region is deliberately invalid test data.
-  @(negedge clk);region_base=32'h083fffc4;execute_valid=1;
+  @(negedge clk);region_base=32'h0c3fffc4;execute_valid=1;
   @(negedge clk);execute_valid=0;wait(fault_valid);@(negedge clk);
   if(block_locked || !slot_read_fault || slot_write_fault || raw_fault || slot_read_ready || frame_top!=0 ||
-     fault_write || fault_words_completed!=0 || fault_address!==32'h08400000 || fault_code==0)
+     fault_write || fault_words_completed!=0 || fault_address!==32'h0c400000 || fault_code==0)
    $fatal(1,"CPU read fault ownership/top");
   raw_valid=1;raw_write=0;raw_index=3;
   repeat(3) begin @(negedge clk);if(!slot_read_fault || raw_fault || raw_ready || execute_ready || frame_top!=0)$fatal(1,"CPU read fault owner not retained");end
   raw_valid=0;
   // CORE releases its reservation on fault: unrelated DMA can still run.
-  dma_read(32'h08050024,32'h89abcdef);
+  dma_read(32'h0c050024,32'h89abcdef);
   if(!slot_read_fault || frame_top!=0)$fatal(1,"CPU fault lost during DMA");
   reset_n=0;repeat(3)@(negedge clk);reset_n=1;wait(memory_ready);repeat(2)@(negedge clk);
   // Operand R5 is valid; R6 writeback crosses the end of RAM at word 3.
   // The physical first two words are committed, but frame top is unchanged.
-  @(negedge clk);region_base=32'h083fffb0;
+  @(negedge clk);region_base=32'h0c3fffb0;
   raw_put(5,4'h3,64'h4008000000000000);
   @(negedge clk);execute_valid=1;@(negedge clk);execute_valid=0;
   wait(fault_valid);@(negedge clk);
   if(block_locked || !slot_write_fault || slot_read_fault || raw_fault || slot_write_ready || frame_top!=0 ||
-     !fault_write || fault_words_completed!=2 || fault_address!==32'h08400000 || fault_code==0)
+     !fault_write || fault_words_completed!=2 || fault_address!==32'h0c400000 || fault_code==0)
    $fatal(1,"CPU write fault ownership/top");
   repeat(3) begin @(negedge clk);if(!slot_write_fault || execute_ready || frame_top!=0)$fatal(1,"CPU write fault not retained");end
   reset_n=0;repeat(3)@(negedge clk);reset_n=1;wait(memory_ready);repeat(2)@(negedge clk);
-  dma_read(32'h083ffff8,32'h00000000);dma_read(32'h083ffffc,32'hc0100000);
+  dma_read(32'h0c3ffff8,32'h00000000);dma_read(32'h0c3ffffc,32'hc0100000);
   $display("PASS CPU typed slots and execution through real CORE/DRAM pins: source-identified fail-stop read/write faults, frame top, reset and retained partial writes");$finish;
  end
  initial begin #3000000;$fatal(1,"timeout");end

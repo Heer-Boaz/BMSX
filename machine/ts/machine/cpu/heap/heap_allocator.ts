@@ -1,4 +1,4 @@
-import { DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from '../../../spec/bmsx/memory_map';
+import { HEAP_PAGE_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from '../../../spec/bmsx/memory_map';
 import type { DlmallocArena } from '../../memory/dlmalloc_wasm';
 import type { Memory } from '../../memory/memory';
 
@@ -17,12 +17,12 @@ export class HeapAllocator {
 	public constructor(private readonly memory: Memory) {
 		this.management = (memory.ramByteCount() & ~PAGE_MASK) - RUNTIME_MANAGEMENT_SIZE;
 		this.arena = memory.bindDlmalloc(this.management + 0x400);
-		this.reset(DYNAMIC_RAM_BASE);
+		this.reset(RAM_BASE);
 	}
 
 	public managementOffset(): number { return this.management; }
 	private floorOffset(address: number): number {
-		const offset = Math.min(Math.max(address, DYNAMIC_RAM_BASE) - RAM_BASE, this.management);
+		const offset = Math.min(Math.max(address, RAM_BASE) - RAM_BASE, this.management);
 		return (offset + PAGE_MASK) & ~PAGE_MASK;
 	}
 

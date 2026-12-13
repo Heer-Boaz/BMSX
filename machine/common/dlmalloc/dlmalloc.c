@@ -482,7 +482,9 @@ static u32 allocate_from_ram(bmsx_dlmalloc_arena a, u32 bytes)
 {
   const u32 allocated = mspace_malloc(a, bytes);
   if (allocated) return allocated;
-  const u32 floor = FLOOR, first = SEGMENT, top = TOP;
+  /* With no static data the bus floor is zero. Chunk links use zero for
+   * null, so the first possible chunk starts one alignment unit later. */
+  const u32 floor = FLOOR ? FLOOR : 8u, first = SEGMENT, top = TOP;
   if (first == floor || bytes > LIMIT - floor) return 0;
   const u32 size = request2size(bytes);
   if (!top || first == top) {

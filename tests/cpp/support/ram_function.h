@@ -34,8 +34,8 @@ inline void writeRamFunction(Memory& memory, u32 recordAddress, u32 codeAddress,
 	memory.writeBytes(codeAddress, code.data(), code.size());
 }
 
-// The function record of the standard RAM-code fixture: code at DYNAMIC_RAM_BASE, record at the fixture's end.
-constexpr u32 TEST_RAM_FUNCTION = DYNAMIC_RAM_BASE + RAM_CODE_FIXTURE_BYTES - 0x40u;
+// The function record of the standard RAM-code fixture: code at RAM_BASE, record at the fixture's end.
+constexpr u32 TEST_RAM_FUNCTION = RAM_BASE + RAM_CODE_FIXTURE_BYTES - 0x40u;
 
 // Words of a startup function that returns a closure to the host (enterFunction): CLOSURE r0, whose closure
 // relocation names the target, then RET r0.
@@ -68,9 +68,9 @@ inline Value enterFunction(CPU& cpu) {
 	return closure;
 }
 
-// Installs `wordCount` words of `code` as the standard RAM function at DYNAMIC_RAM_BASE.
+// Installs `wordCount` words of `code` as the standard RAM function at RAM_BASE.
 inline u32 installRamFunction(Memory& memory, std::span<const u8> code, u32 wordCount, TestRamFunction shape = {}) {
-	writeRamFunction(memory, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE, code.first(wordCount * INSTRUCTION_BYTES), shape);
+	writeRamFunction(memory, TEST_RAM_FUNCTION, RAM_BASE, code.first(wordCount * INSTRUCTION_BYTES), shape);
 	return TEST_RAM_FUNCTION;
 }
 

@@ -41,7 +41,7 @@ import { integerConstant } from '../../toolchain/ts/lua/number';
 import type { ProgramConstant, ProgramFunctionConstant, ProgramMetadata, Proto, UpvalueDesc } from '../../toolchain/ts/lua/compiler/program';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
-import { CART_ROM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import {
@@ -129,8 +129,8 @@ export function writeRamFunction(memory: Memory, recordAddress: number, codeAddr
 	memory.writeBytes(codeAddress, code);
 }
 
-/** The function record of the standard RAM-code fixture: code at DYNAMIC_RAM_BASE, record at the fixture's end. */
-export const TEST_RAM_FUNCTION = DYNAMIC_RAM_BASE + RAM_CODE_FIXTURE_BYTES - 0x40;
+/** The function record of the standard RAM-code fixture: code at RAM_BASE, record at the fixture's end. */
+export const TEST_RAM_FUNCTION = RAM_BASE + RAM_CODE_FIXTURE_BYTES - 0x40;
 
 /** Words of a startup function that returns a closure to the host (enterFunction): CLOSURE r0, whose closure
  * relocation names the target, then RET r0. */
@@ -169,9 +169,9 @@ function startupResult(cpu: CPU): Value {
 	return values[0];
 }
 
-/** Installs `wordCount` words of `code` as the standard RAM function at DYNAMIC_RAM_BASE. */
+/** Installs `wordCount` words of `code` as the standard RAM function at RAM_BASE. */
 export function installRamFunction(memory: Memory, code: Uint8Array, wordCount: number, shape: TestRamFunction = {}): number {
-	writeRamFunction(memory, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE, code.subarray(0, wordCount * INSTRUCTION_BYTES), shape);
+	writeRamFunction(memory, TEST_RAM_FUNCTION, RAM_BASE, code.subarray(0, wordCount * INSTRUCTION_BYTES), shape);
 	return TEST_RAM_FUNCTION;
 }
 

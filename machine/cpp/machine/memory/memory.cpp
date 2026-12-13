@@ -159,10 +159,6 @@ void Memory::bindMappedPage(uint32_t addr, MappedPageBinding& out) {
 		return;
 	}
 	if (addr < CART_ROM_BASE) {
-		if (addr < IO_BASE + m_ioSlots.size() * IO_WORD_SIZE) {
-			out.cacheable = false;
-			return;
-		}
 		const size_t offset = static_cast<size_t>(addr - RAM_BASE);
 		if (offset < m_ramByteCount) {
 			out.cacheable = true;
@@ -586,8 +582,7 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 	if (wordCount != 0u && readStep == IO_WORD_SIZE && writeStep == IO_WORD_SIZE) {
 		const size_t bytes = static_cast<size_t>(wordCount) * IO_WORD_SIZE;
 		Span<const u8> source;
-		if (writeAddress >= IO_BASE + IO_SLOT_COUNT * IO_WORD_SIZE
-			&& isRamRange(writeAddress, bytes)
+		if (isRamRange(writeAddress, bytes)
 			&& bindMappedReadView(readAddress, bytes, source)) {
 			const size_t destinationOffset = writeAddress - RAM_BASE;
 			u8* destination = m_ram.data() + destinationOffset;
@@ -621,7 +616,7 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 				Span<const u8> bytes;
 				const u32 byteCount = readStep == 0u ? IO_WORD_SIZE : prefix * IO_WORD_SIZE;
 				bool bound;
-				if (readAddress >= IO_BASE + IO_SLOT_COUNT * IO_WORD_SIZE && isRamRange(readAddress, byteCount)) {
+				if (isRamRange(readAddress, byteCount)) {
 					bytes.data_ = m_ram.data() + (readAddress - RAM_BASE);
 					bound = true;
 				} else {
@@ -759,16 +754,11 @@ bool Memory::bindRomByteView(uint32_t addr, size_t length, Span<const u8>& out) 
 bool Memory::bindMappedReadView(uint32_t addr, size_t length, Span<const u8>& out) const {
 	if (addr < RAM_BASE) return bindRomByteView(addr, length, out);
 	if (addr < CART_ROM_BASE) {
-		if (length == 0u || !isMappedRamRange(addr, length)) return false;
+		if (length == 0u || !isRamRange(addr, length)) return false;
 		out = Span<const u8>(m_ram.data() + (addr - RAM_BASE), length);
 		return true;
 	}
 	return addr < CART_BUS_END && m_cartridgeController.bindMappedReadView(addr, length, out);
-}
-
-bool Memory::isMappedRamRange(u32 addr, size_t length) const {
-	const u32 ioEnd = IO_BASE + static_cast<u32>(m_ioSlots.size()) * IO_WORD_SIZE;
-	return isRamRange(addr, length) && (addr >= ioEnd || (addr < IO_BASE && length <= IO_BASE - addr));
 }
 
 bool Memory::isRamRange(uint32_t addr, size_t length) const {
@@ -815,8 +805,8 @@ u32 Memory::mappedRegionWordSpan(u32 addr, u32 wordLimit, MemoryRegionKind regio
 				? IO_BASE
 				: addr < ioEnd
 					? ioEnd
-					: addr < ramEnd
-						? ramEnd
+					: addr < RAM_BASE
+						? RAM_BASE
 						: addr < CART_ROM_BASE
 							? CART_ROM_BASE
 							: addr < CART_BUS_END ? CART_BUS_END : (u64{1} << ADDRESS_BITS);

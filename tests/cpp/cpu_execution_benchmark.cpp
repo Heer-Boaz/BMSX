@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
 		}
 		constexpr auto backend = "cpp-interpreter";
 		if (wordCount > 0) {
-			constexpr auto address = bmsx::DYNAMIC_RAM_BASE;
+			constexpr auto address = bmsx::RAM_BASE;
 			if (runtime.machine.memory.readMappedWord(address) != 0x20000000u
 				|| runtime.machine.memory.readMappedWord(address + (wordCount - 1) * 4) != (0x20000000u | ((wordCount - 1) & 65535u))) {
 				throw std::runtime_error("word span did not write its complete RAM range");

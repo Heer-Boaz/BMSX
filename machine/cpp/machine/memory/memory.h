@@ -164,7 +164,6 @@ public:
 	// Borrow contiguous backing for a complete transfer through the mapped bus.
 	bool bindMappedReadView(uint32_t addr, size_t length, Span<const u8>& out) const;
 	bool isRamRange(uint32_t addr, size_t length) const;
-	bool isMappedRamRange(uint32_t addr, size_t length) const;
 	MemoryRegionKind mappedRegion(uint32_t addr) const;
 	u32 mappedRegionWordSpan(u32 addr, u32 wordLimit, MemoryRegionKind region) const;
 

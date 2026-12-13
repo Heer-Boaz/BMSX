@@ -11,11 +11,11 @@
 using namespace bmsx;
 
 namespace {
-constexpr u32 instances = (DYNAMIC_RAM_BASE + 0x10000u);
-constexpr u32 shapes = (DYNAMIC_RAM_BASE + 0x10000u) + 0x100u;
-constexpr u32 vertices = (DYNAMIC_RAM_BASE + 0x10000u) + 0x200u;
-constexpr u32 result = (DYNAMIC_RAM_BASE + 0x10000u) + 0x400u;
-constexpr u32 summary = (DYNAMIC_RAM_BASE + 0x10000u) + 0x500u;
+constexpr u32 instances = (RAM_BASE + 0x10000u);
+constexpr u32 shapes = (RAM_BASE + 0x10000u) + 0x100u;
+constexpr u32 vertices = (RAM_BASE + 0x10000u) + 0x200u;
+constexpr u32 result = (RAM_BASE + 0x10000u) + 0x400u;
+constexpr u32 summary = (RAM_BASE + 0x10000u) + 0x500u;
 
 void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);

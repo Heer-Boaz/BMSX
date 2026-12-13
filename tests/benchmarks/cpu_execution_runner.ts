@@ -6,7 +6,7 @@ import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 
 assert.equal(process.argv.length, 7, 'Expected ROM, state-output, grant, word-count and warmup-passes');
 const [romPath, statePath, grantText, wordsText, warmupText] = process.argv.slice(2);
@@ -38,8 +38,8 @@ for (let pass = 0; pass <= warmupPasses; ++pass) {
 	assert.equal(cpu.getFrameDepth(), 0); assert.equal(cpu.readCauseWord(), 0); assert.equal(cpu.isHaltedUntilIrq(), false);
 }
 if (wordCount > 0) {
-	assert.equal(runtime.machine.memory.readMappedWord(DYNAMIC_RAM_BASE), 0x20000000);
-	assert.equal(runtime.machine.memory.readMappedWord(DYNAMIC_RAM_BASE + (wordCount - 1) * 4), 0x20000000 | ((wordCount - 1) & 65535));
+	assert.equal(runtime.machine.memory.readMappedWord(RAM_BASE), 0x20000000);
+	assert.equal(runtime.machine.memory.readMappedWord(RAM_BASE + (wordCount - 1) * 4), 0x20000000 | ((wordCount - 1) & 65535));
 }
 const state = captureRuntimeSaveState(runtime);
 assert.equal(state.cpuState.hardHalted, false); assert.equal(state.cpuState.memoryWriteBlocked, false);

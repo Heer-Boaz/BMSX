@@ -3,7 +3,7 @@ import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_pa
 import { MAX_FUNCTION_SLOTS } from '../../machine/ts/spec/blua32/instruction_format';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { IO_IRQ_MASK } from '../../machine/ts/spec/bmsx/io';
-import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import { linkRawTestSystemBlua32, linkTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 import { compileLuaSource } from '../helpers/cpu_test_harness';
@@ -205,7 +205,7 @@ return t.a, t.b`;
 		writeABC(text, 6, Bc.LTVV, 0, 2, 1);
 		writeAJ(text, 7, Bc.JMP, 0, -4);
 		writeAD(text, 8, Bc.RET, 2, 1);
-		const { romBytes } = linkRawTestSystemBlua32({ text, constants: [integerConstant(loops), integerConstant(DYNAMIC_RAM_BASE)],
+		const { romBytes } = linkRawTestSystemBlua32({ text, constants: [integerConstant(loops), integerConstant(RAM_BASE)],
 			systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 			functions: [{ firstWord: 0, wordCount: 9, maxStack: 8 + wordCount }] }, 4 * wordCount);
 		yield { name: `words_${wordCount}`, romBytes, iterations: loops, wordCount };

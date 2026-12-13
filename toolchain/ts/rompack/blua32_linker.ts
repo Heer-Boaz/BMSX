@@ -108,7 +108,7 @@ import type {
 	ProgramTableTemplate,
 	ProgramTemplateValue,
 } from '../lua/compiler/program';
-import { DYNAMIC_RAM_BASE, RAM_BASE, SYSTEM_BLUA32_IMAGE_ADDRESS } from '../../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE, SYSTEM_BLUA32_IMAGE_ADDRESS } from '../../../machine/ts/spec/bmsx/memory_map';
 import { writeLE32 } from '../../../machine/ts/common/endian';
 import { fmix32, hashText } from '../../../machine/ts/common/hash';
 import { Blua32RomStringLayout } from './blua32_rom_strings';
@@ -794,7 +794,7 @@ export function linkSystemBlua32Image(
 	metadata: ProgramMetadata,
 	ramByteCount: number,
 ): LinkedSystemBlua32Image {
-	const dataAddress = DYNAMIC_RAM_BASE;
+	const dataAddress = RAM_BASE;
 	const bssAddress = dataAddress + object.sections.data.bytes.byteLength;
 	assertStaticRamFits(
 		dataAddress,
@@ -824,8 +824,8 @@ export function linkCartBlua32Image(
 	const dataAddress = biosImports.cartridgeStaticRamBase;
 	const bssAddress = dataAddress + object.sections.data.bytes.byteLength;
 	assertStaticRamFits(
-		DYNAMIC_RAM_BASE,
-		bssAddress + object.sections.bss.byteCount - DYNAMIC_RAM_BASE,
+		RAM_BASE,
+		bssAddress + object.sections.bss.byteCount - RAM_BASE,
 		ramByteCount,
 	);
 	return buildImage({

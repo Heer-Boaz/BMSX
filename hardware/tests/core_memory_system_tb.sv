@@ -173,7 +173,7 @@ module core_memory_system_tb;
     endtask
     initial begin
         // Arbitrary initial DRAM contents are not cleared by reset. In
-        // particular these bytes under CPU I/O differ from retained I/O state.
+        // particular the same low address bits select independent RAM and I/O words.
         #1;reset_n=0;power_reset_n=0;
         memory.words[20'h00081]=32'hdeadbeef;
         memory.words[20'h04081]=32'heebb0066;
@@ -235,8 +235,8 @@ module core_memory_system_tb;
         if(observed_header!==32'h000000f3) $fatal(1,"SYS control strobes confused with fault access flags");
         req_bus_signals[15:8]=8'h01;
         read_check(0,32'h08000204,0);read_check(0,32'h08010204,0);
-        read_check(2,32'h08000204,32'hdeadbeef);
-        read_check(2,32'h08010204,32'heebb0066);
+        read_check(2,32'h0c000204,32'hdeadbeef);
+        read_check(2,32'h0c010204,32'heebb0066);
         transfer(0,1,32'h08000204,32'h11223344,0,0,0,0);
         transfer(0,1,32'h08000204,32'hffffffff,4'b1110,0,2,0);
         read_check(0,32'h08000204,32'h11223344);
@@ -251,8 +251,12 @@ module core_memory_system_tb;
         req_size_bytes[2:0]=4;
         read_check(0,32'h08000204,32'h11223344);
         transfer(0,1,32'h08010214,1,0,0,0,0);
-        read_check(2,32'h08000204,32'hdeadbeef);
-        transfer(2,1,32'h08000204,32'h55667788,0,0,0,0);
+        read_check(2,32'h0c000204,32'hdeadbeef);
+        transfer(2,1,32'h08000204,32'h55667788,0,0,1,0);
+        transfer(2,0,32'h08000204,0,0,0,1,0);
+        transfer(0,1,32'h08010214,1,0,0,0,0);
+        read_check(0,32'h0c000204,32'hdeadbeef);
+        transfer(2,1,32'h0c000204,32'h55667788,0,0,0,0);
         read_check(0,32'h08000204,32'h11223344);
         // The same GEO port can issue an ordinary mapped summary write.
         // Its access class, like its address, is fixed at admission.
@@ -260,7 +264,7 @@ module core_memory_system_tb;
         transfer(2,1,32'h08000204,32'hcafebeef,0,0,0,0);
         flip_geo_after_admission=0;
         read_check(0,32'h08000204,32'hcafebeef);
-        read_check(2,32'h08000204,32'h55667788);
+        read_check(2,32'h0c000204,32'h55667788);
         geo_raw_memory=0; req_bus_signals[23:16]=8'ha5;
         transfer(2,1,32'h08000000,32'h01234567,0,0,0,0);
         if(observed_local_address!==32'h08000000 || observed_local_data!==32'h01234567 ||
@@ -268,29 +272,28 @@ module core_memory_system_tb;
             $fatal(1,"GEO mapped write did not reach LOCAL with its original payload");
         geo_raw_memory=1; req_bus_signals[23:16]=0;
         transfer(0,1,32'h08010204,32'h76543210,0,0,0,0);
-        read_check(2,32'h08010204,32'heebb0066);
-        transfer(0,1,32'h08020000,32'ha1b2c3d4,0,0,0,0);
+        read_check(2,32'h0c010204,32'heebb0066);
+        transfer(0,1,32'h0c020000,32'ha1b2c3d4,0,0,0,0);
         req_size_bytes[5:3]=1;
-        transfer(1,1,32'h08020001,32'hf0,0,0,0,0);
-        transfer(1,1,32'h08020003,32'hf0,0,0,0,0);
+        transfer(1,1,32'h0c020001,32'hf0,0,0,0,0);
+        transfer(1,1,32'h0c020003,32'hf0,0,0,0,0);
         req_size_bytes[5:3]=4;
-        read_check(0,32'h08020000,32'hf0b2f0d4);
-        // The complete scalar crosses the IO aperture, so every byte is RAM.
-        transfer(2,1,32'h0801043c,32'h11223344,0,0,0,0);
-        transfer(0,1,32'h08010440,32'h55667788,0,0,0,0);
-        transfer(1,1,32'h0801043e,32'ha1b2c3d4,0,0,0,0);
-        read_check(1,32'h0801043e,32'ha1b2c3d4);
-        read_check(2,32'h0801043c,32'hc3d43344);
-        read_check(0,32'h08010440,32'h5566a1b2);
-        transfer(0,1,32'h083ffffc,32'h89abcdef,0,0,0,0);
-        read_check(2,32'h083ffffc,32'h89abcdef);
-        transfer(0,0,32'h08400000,0,0,0,1,0);
+        read_check(0,32'h0c020000,32'hf0b2f0d4);
+        // There is no RAM behind I/O or in the gap before main RAM.
+        transfer(1,1,32'h0801043e,32'ha1b2c3d4,0,0,1,0);
+        transfer(1,0,32'h0801043e,0,0,0,1,0);
+        transfer(0,1,32'h08010214,1,0,0,0,0);
+        transfer(0,1,32'h0c000000,32'h11223344,0,0,0,0);
+        read_check(2,32'h0c000000,32'h11223344);
+        transfer(0,1,32'h0c3ffffc,32'h89abcdef,0,0,0,0);
+        read_check(2,32'h0c3ffffc,32'h89abcdef);
+        transfer(0,0,32'h0c400000,0,0,0,1,0);
         if(result!==0) $fatal(1,"Unmapped RAM extent was mirrored");
-        read_check(0,32'h08010208,1);read_check(0,32'h0801020c,32'h08400000);
+        read_check(0,32'h08010208,1);read_check(0,32'h0801020c,32'h0c400000);
         read_check(0,32'h08010210,32'h401);
         transfer(0,1,32'h08000064,1,4'b1110,0,2,0);
         transfer(0,1,32'h08010208,0,0,0,3,0);
-        read_check(0,32'h08010208,1);read_check(0,32'h0801020c,32'h08400000);
+        read_check(0,32'h08010208,1);read_check(0,32'h0801020c,32'h0c400000);
         transfer(0,1,32'h08010214,0,0,0,0,0);read_check(0,32'h08010208,1);
         transfer(0,1,32'h08010214,32'hffffffff,0,0,0,0);
         read_check(0,32'h08010208,0);read_check(0,32'h0801020c,0);read_check(0,32'h08010210,0);
@@ -303,9 +306,9 @@ module core_memory_system_tb;
         read_check(0,32'h08000068,1);
         transfer(0,1,32'h08000064,1,4'b1110,0,2,0);blank();
         read_check(0,32'h08000068,1);
-        transfer(2,1,32'h08000064,32'h55aa55aa,0,0,0,0);blank();
+        transfer(2,1,32'h0c000064,32'h55aa55aa,0,0,0,0);blank();
         read_check(0,32'h08000064,1);read_check(0,32'h08000068,1);
-        read_check(2,32'h08000064,32'h55aa55aa);
+        read_check(2,32'h0c000064,32'h55aa55aa);
         transfer(0,1,32'h0800010c,0,0,0,0,0);
         transfer(0,1,32'h08000110,32'h00008000,0,0,0,0);
         transfer(0,1,32'h08000114,1,0,0,0,0);
@@ -318,21 +321,20 @@ module core_memory_system_tb;
             begin transfer(0,1,32'h0800011c,1,0,0,0,0);long_io_complete=1;end
             begin
                 wait(sys_bus_busy);
-                read_check(2,32'h08020000,32'hf0b2f0d4);
+                read_check(2,32'h0c020000,32'hf0b2f0d4);
                 if(long_io_complete) $fatal(1,"GEO stalled until unrelated logical SYS wait completed");
             end
         join
         req_data_wait_last[17:0]=18'd15;req_data_timeout_enable[0]=1;
         if(memory.refreshes-refresh_before<2) $fatal(1,"Long SYS wait starved DRAM refresh");
-        // The first byte beyond the I/O aperture reaches RAM, not local MMIO.
-        transfer(0,1,32'h08010440,32'hfedcba98,0,0,0,0);
-        read_check(0,32'h08010440,32'hfedcba98);
+        transfer(0,0,32'h08010440,0,0,0,1,0);
+        transfer(0,1,32'h08010214,1,0,0,0,0);
         fork
             begin local_ready=0;repeat(40) @(negedge clk);local_ready=1;end
             read_check(0,32'h08010244,32'h08010244 ^ 32'h31415926);
             begin
                 wait(local_valid);
-                read_check(2,32'h08020000,32'hf0b2f0d4);
+                read_check(2,32'h0c020000,32'hf0b2f0d4);
                 if(local_ready) $fatal(1,"GEO stalled behind unrelated local-MMIO wait");
             end
         join
@@ -353,12 +355,12 @@ module core_memory_system_tb;
         transfer(0,0,32'h080103ac,0,0,0,0,1);
         read_check(0,32'h08010208,0);
         // Distinct words reveal response-owner swaps under simultaneous load.
-        for(k=0;k<3;k=k+1) transfer(0,1,32'h08021000+k*4,32'h10000000+k,0,0,0,0);
+        for(k=0;k<3;k=k+1) transfer(0,1,32'h0c021000+k*4,32'h10000000+k,0,0,0,0);
         read_check(0,0,32'h12351234); // next round-robin priority is DMA1
         @(negedge clk);watch_owners=1;owner_replies=0;seen=0;
         req_valid=3'b111;req_write=0;req_hold=0;
         for(k=0;k<3;k=k+1) begin
-            req_address[k*32 +:32]=32'h08021000+k*4;
+            req_address[k*32 +:32]=32'h0c021000+k*4;
             req_access[k*32 +:32]=32'h401;
         end
         while(seen<3) begin
@@ -369,12 +371,12 @@ module core_memory_system_tb;
         wait(&owner_replies);@(negedge clk);watch_owners=0;
         if(accepted_order[0]!=1 || accepted_order[1]!=2 || accepted_order[2]!=0)
             $fatal(1,"Round-robin admission did not rotate");
-        transfer(1,0,32'h08021000,0,0,1,0,0);
+        transfer(1,0,32'h0c021000,0,0,1,0,0);
         if(!block_locked) $fatal(1,"DMA block owner not retained");
-        @(negedge clk);req_valid[0]=1;req_write[0]=0;req_address[31:0]=32'h08021000;
+        @(negedge clk);req_valid[0]=1;req_write[0]=0;req_address[31:0]=32'h0c021000;
         repeat(10) begin @(negedge clk);if(req_ready[0]) $fatal(1,"CPU entered held DMA block");end
-        transfer(1,0,32'h08021004,0,0,1,0,0);
-        transfer(1,0,32'h08021008,0,0,0,0,0);
+        transfer(1,0,32'h0c021004,0,0,1,0,0);
+        transfer(1,0,32'h0c021008,0,0,0,0,0);
         @(posedge clk);while(!req_ready[0]) @(posedge clk);
         @(negedge clk);req_valid[0]=0;
         while(!rsp_valid[0]) @(negedge clk);
@@ -406,7 +408,7 @@ module core_memory_system_tb;
         // An accepted logical word may wait for physical ownership; DRAM continues.
         sys_bus_owned=0;
         @(negedge clk);req_valid[0]=1;req_write[0]=0;req_address[31:0]=0;
-        transfer(1,0,32'h08021004,0,0,0,0,0);
+        transfer(1,0,32'h0c021004,0,0,0,0,0);
         if(!sys_bus_request || sys_bus_busy) $fatal(1,"CORE initiated SYS without ownership");
         sys_bus_owned=1;
         @(negedge clk);req_valid[0]=0;
@@ -415,7 +417,7 @@ module core_memory_system_tb;
         // Reset while a DRAM write is active does not truncate RAS. The
         // admitted write can finish, but its stale response cannot be replayed.
         @(negedge clk);req_valid[2]=1;req_write[2]=1;
-        req_address[95:64]=32'h08030000;req_wdata[95:64]=32'h13579bdf;
+        req_address[95:64]=32'h0c030000;req_wdata[95:64]=32'h13579bdf;
         @(posedge clk);while(!req_ready[2]) @(posedge clk);
         @(negedge clk);req_valid=0;
         wait(!mras_n);#7;reset_n=0;
@@ -424,9 +426,9 @@ module core_memory_system_tb;
         if(memory.refreshes-refresh_before<1024) $fatal(1,"Soft reset stopped DRAM refresh");
         reset_n=1;wait(memory_ready);@(negedge clk);
         read_check(0,32'h08000204,0);read_check(0,32'h08010204,0);
-        read_check(2,32'h08000204,32'h55667788);
-        read_check(2,32'h08010204,32'heebb0066);
-        read_check(0,32'h08030000,32'h13579bdf);
+        read_check(2,32'h0c000204,32'h55667788);
+        read_check(2,32'h0c010204,32'heebb0066);
+        read_check(0,32'h0c030000,32'h13579bdf);
         read_check(0,32'h08000068,0);read_check(0,32'h08010208,0);
         repeat(2) @(negedge clk);
         if(responses!=transfers+5) $fatal(1,"Lost/duplicate/stale response: %0d directed %0d total",transfers,responses);

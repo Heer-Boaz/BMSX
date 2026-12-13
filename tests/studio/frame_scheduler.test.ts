@@ -130,7 +130,7 @@ function createTickRuntime(input = new TickInputSource(), cartridge: CartridgeCa
 		startupFunctionIndex: 0,
 		irqFunctionIndex: 1,
 		exceptionFunctionIndex: 1,
-	});
+	}, 3 * IO_WORD_SIZE);
 	const runtime = new Runtime({
 		systemRomBytes: system.romBytes,
 		cartridge,
@@ -258,7 +258,7 @@ test('supervisor GPU service drains completed subcapacity work after device and 
 		const backend = new HeadlessGPUBackend(16, 2, PSX_MACHINE_SPEC.gxGpuVramBytes);
 		const words = [0x020000ff, 0, 0x00020010];
 		if (dmaUpload) {
-			const source = RAM_BASE + 0x20000;
+			const source = RAM_BASE;
 			memory.writeMappedU32LE(IO_GX_GPU_GP1, 0x04000002);
 			words.forEach((word, index) => memory.writeMappedU32LE(source + index * 4, word));
 			memory.writeMappedU32LE(IO_DMA0_READ_ADDR, source);
@@ -425,11 +425,11 @@ test('shared-bus DMA stops instruction execution until serial read/write complet
 	writeAJ(code, 2, Bc.JMP, 0, -2);
 	const system = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 3 }],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
-		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0 });
+		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0 }, 2 * 256 * IO_WORD_SIZE);
 	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC }, new TickInputSource());
 	runtime.boot();
 	const { memory, cpu, dmaController } = runtime.machine;
-	const source = RAM_BASE + 0x20000, target = RAM_BASE + 0x21000;
+	const source = RAM_BASE, target = source + 256 * IO_WORD_SIZE;
 	memory.writeMappedU32LE(source, 0x12345678);
 	memory.writeMappedU32LE(0x0800000c, source);
 	memory.writeMappedU32LE(0x08000010, target);
@@ -461,11 +461,11 @@ test('MMIO starts DMA, yields the bus, and resumes only after real burst complet
 	writeAJ(code, 7, Bc.JMP, 0, -8); // -8 words
 	const system = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 8, maxStack: 8 }],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
-		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0 });
+		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0 }, 2 * 256 * IO_WORD_SIZE);
 	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridge: null,
 		machineModel: PSX_MACHINE_SPEC }, new TickInputSource());
 	runtime.boot();
-	const source = RAM_BASE + 0x20000, target = RAM_BASE + 0x21000;
+	const source = RAM_BASE, target = source + 256 * IO_WORD_SIZE;
 	const entry = system.image.functions[0].codeAddress;
 	const storeCycles = 5 * BASE_CYCLES[OpCode.STORE_MEM_D];
 	const continuationCycles = BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];

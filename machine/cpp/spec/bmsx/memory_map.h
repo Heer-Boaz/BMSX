@@ -13,13 +13,15 @@ constexpr uint32_t SYSTEM_ROM_SIZE = 0x01000000u; // 16 MB
 constexpr uint32_t SYSTEM_BLUA32_IMAGE_OFFSET = 0x00000100u;
 constexpr uint32_t SYSTEM_BLUA32_IMAGE_ADDRESS = SYSTEM_ROM_BASE + SYSTEM_BLUA32_IMAGE_OFFSET;
 
-constexpr uint32_t RAM_BASE = 0x08000000u;
+// Device registers and main RAM have independent bus selects.
+constexpr uint32_t IO_BASE = 0x08000000u;
+constexpr uint32_t IO_WORD_SIZE = 4;
+constexpr uint32_t RAM_BASE = 0x0c000000u;
 constexpr uint32_t MAIN_RAM_SIZE = 0x00400000u;
 // The CPU record port decodes only the installed RAM's aligned word address.
 constexpr uint32_t RAM_RECORD_WORD_MASK = MAIN_RAM_SIZE - 4u;
-constexpr uint32_t MAX_RAM_SIZE = 0x08000000u; // 128 MB address window
 
-constexpr uint32_t CART_ROM_BASE = RAM_BASE + MAX_RAM_SIZE;
+constexpr uint32_t CART_ROM_BASE = 0x10000000u;
 constexpr uint32_t CART_ROM_SIZE = 0x20000000u; // 512 MB address window
 constexpr uint32_t CART_ROM_END = CART_ROM_BASE + CART_ROM_SIZE;
 constexpr uint32_t CART_ROM_MAGIC_OFFSET = 0x00000000u;
@@ -33,17 +35,9 @@ constexpr uint32_t CART_MMIO_SIZE = 0x00100000u; // 1 MB
 constexpr uint32_t CART_MMIO_END = CART_MMIO_BASE + CART_MMIO_SIZE;
 constexpr uint32_t CART_BUS_END = CART_MMIO_END;
 
-constexpr uint32_t IO_WORD_SIZE = 4;
-
-constexpr uint32_t IO_REGION_SIZE = 0x00040000u; // 256 KB
-
 // The language heap extends from the active image's page-rounded static end to
 // the runtime management area at the top of installed RAM.
 constexpr uint32_t HEAP_PAGE_SIZE = 0x00001000u; // 4 KB
 constexpr uint32_t RUNTIME_MANAGEMENT_SIZE = 0x00004000u; // 16 KB
-constexpr uint32_t MIN_RAM_SIZE = IO_REGION_SIZE;
-constexpr uint32_t DYNAMIC_RAM_BASE = RAM_BASE + MIN_RAM_SIZE;
-
-constexpr uint32_t IO_BASE = RAM_BASE;
 
 } // namespace bmsx

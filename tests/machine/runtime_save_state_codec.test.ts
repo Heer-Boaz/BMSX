@@ -73,7 +73,7 @@ function createRuntimeSaveState(): RuntimeSaveState {
 		machineState: {
 			machine: {
 				memory: {
-					ramBusEnd: 0x081e0000,
+					ramBusEnd: 0x0c1e0000,
 					busFaultCode: 2,
 					busFaultAddr: 0x12345678,
 					busFaultAccess: 0x400,
@@ -174,7 +174,7 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					},
 					xform: {
 						phase: GeometryXform2Phase.Publish,
-						dstAddress: 0x080d0100, boundsAddress: 0x080d0200,
+						dstAddress: 0x0c0d0100, boundsAddress: 0x0c0d0200,
 						vertexCount: 7, hasBounds: true,
 						vertices: Uint32Array.from(numberedWords(GEO_XFORM2_MAX_VERTICES * 2)),
 						bounds: Uint32Array.of(0x80000000, 0xffffffff, 1, 0x7fffffff),
@@ -183,8 +183,8 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					},
 					sat: {
 						phase: GeometrySat2Phase.Compute,
-						vertexAddressA: 0x080d1000, vertexAddressB: 0x080d1200,
-						countA: 64, countB: 63, resultAddress: 0x080d1400,
+						vertexAddressA: 0x0c0d1000, vertexAddressB: 0x0c0d1200,
+						countA: 64, countB: 63, resultAddress: 0x0c0d1400,
 						verticesA: Uint32Array.from(numberedWords(GEO_SAT2_MAX_POLY_VERTICES * 2)),
 						verticesB: new Uint32Array(GEO_SAT2_MAX_POLY_VERTICES * 2).fill(0xffffffff),
 						result: Uint32Array.of(1, 0xffffffff, 0x80000000, 0x7fffffff, 0xffff),
@@ -524,11 +524,11 @@ function createRuntimeSaveState(): RuntimeSaveState {
 
 				activeExecutionDomainId: 0,
 				programExecutionDomainId: 0,
-				systemGlobals: { base: 0x08340000, capacity: 16, count: 11 },
-				globals: { base: 0x08340400, capacity: 32, count: 19 },
-			rootThreadAddress: 0x08300000,
-			activeThreadAddress: 0x08300040,
-			completionThreadAddress: 0x08300080,
+				systemGlobals: { base: 0x0c340000, capacity: 16, count: 11 },
+				globals: { base: 0x0c340400, capacity: 32, count: 19 },
+			rootThreadAddress: 0x0c300000,
+			activeThreadAddress: 0x0c300040,
+			completionThreadAddress: 0x0c300080,
 			completionValues: [valueInteger(0x80000001), valueFloatBits(0xffc00000)],
 
 			lastExecutionDomainId: 0,
@@ -670,7 +670,7 @@ test('runtime save-state codec rejects other formats, incomplete fields and trai
 test('CPU latches retain raw addresses, object words and all float payload bits', () => {
 	const state = createRuntimeSaveState();
 	state.cpuState.activeThreadAddress = 0xfffffffc;
-	state.cpuState.completionValues = [valueTable(0x083fdf20), valueInteger(-1), valueFloatBits(0x80000000), valueFloatBits(0x7f801234), valueFloatBits(0xffc12345)];
+	state.cpuState.completionValues = [valueTable(0x0c3fdf20), valueInteger(-1), valueFloatBits(0x80000000), valueFloatBits(0x7f801234), valueFloatBits(0xffc12345)];
 	const decoded = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	assert.deepEqual(decoded.cpuState, state.cpuState);
 });

@@ -13,7 +13,7 @@ import {
     IO_CMD_GEO_SAT2_BATCH,
 } from '../../machine/ts/machine/devices/geometry/contracts.ts';
 import { cyclesUntilBudgetUnits } from '../../machine/ts/machine/scheduler/budget.ts';
-import { RAM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map.ts';
+import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map.ts';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model.ts';
 
 class CountedMemory extends Memory {
@@ -39,7 +39,7 @@ const memory = new CountedMemory({ systemRom: new Uint8Array(0),
     cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 const ram = memory.ramData();
 const count = GEO_XFORM2_MAX_VERTICES;
-const bufferBase = DYNAMIC_RAM_BASE + 0x10000;
+const bufferBase = RAM_BASE + 0x10000;
 const record = bufferBase;
 const vertices = bufferBase + 0x1000;
 const matrix = bufferBase + 0x2000;

@@ -80,7 +80,7 @@ module core_memory_system (
 );
     localparam [1:0] FREE=0, ISSUE=1, WAIT_REPLY=2, PARKED=3;
     localparam [2:0] RAM=0, SYS=1, LOCAL=2, CART=3, INTERNAL=4;
-    localparam [2:0] FAULT=4, FAULT_REG=5, RETAINED=6;
+    localparam [2:0] FAULT=4, FAULT_REG=5, RETAINED=6, IO_ALIGNMENT_FAULT=7;
     localparam [2:0] ROM=0, INPUT_IO=1, GPU=2, PCRTC=3, APU=4;
     reg [1:0] state [0:4];
     reg [1:0] owner [0:4];
@@ -204,12 +204,8 @@ module core_memory_system (
         reg [2:0] destination, target;
         begin
             destination=FAULT; target=ROM;
-            if (raw_memory) begin
-                if (address>=32'h08000000 && address<32'h08400000) destination=RAM;
-                else if(address<=32'h01000000-size_bytes) destination=SYS;
-                else if(address>=32'h10000000 && address<=32'h31000000-size_bytes) destination=CART;
-            end else if (address<=32'h01000000-size_bytes) destination=SYS;
-            else if (address>=32'h08000000 &&
+            if (address<=32'h01000000-size_bytes) destination=SYS;
+            else if (!raw_memory && address>=32'h08000000 &&
                      {1'b0,address}+size_bytes<=33'h008010440) begin
                 destination=LOCAL;
                 if (address>=32'h08000204 && address<32'h08010208) destination=RETAINED;
@@ -226,8 +222,8 @@ module core_memory_system (
                     destination=SYS; target=PCRTC;
                 end
                 if (address[1:0]!=0 || be_n!=0 ||
-                    (size_bytes!=4 && !(size_bytes==1 && !writing))) destination=FAULT;
-            end else if (address>=32'h08000000 && address<32'h08400000) destination=RAM;
+                    (size_bytes!=4 && !(size_bytes==1 && !writing))) destination=IO_ALIGNMENT_FAULT;
+            end else if (address>=32'h0c000000 && address<32'h0c400000) destination=RAM;
             else if (address>=32'h10000000 && address<=32'h31000000-size_bytes) destination=CART;
             decode_word={destination,target};
         end
@@ -381,8 +377,8 @@ module core_memory_system (
                                 0: internal_data<=fault_access;
                                 1: internal_data<=0;
                             endcase
-                            FAULT: internal_fault<=address_word[n]>=32'h08000000 &&
-                                address_word[n]<32'h08010440 ? 32'd2 : 32'd1;
+                            FAULT: internal_fault<=1;
+                            IO_ALIGNMENT_FAULT: internal_fault<=2;
                         endcase
                         state[n]<=WAIT_REPLY;
                     end

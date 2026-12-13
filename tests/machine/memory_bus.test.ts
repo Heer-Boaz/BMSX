@@ -57,8 +57,8 @@ local beyond = mem[0x00fffffc]
 return *fixed, code, fault[0], exceptions[0]`, [0x1234, UNMAPPED, UNMAPPED, 2]],
 	['main RAM ends at RAM_END for the bus; the heap above it and the area after the fitted RAM are not on it', `bss mine: word
 *mine = 3
-local heap, absent = mem[0x083f0000], mem[0x08400000]
-return *mine, exceptions[0], fault[1]`, [3, 2, 0x083f0000]],
+local heap, absent = mem[0x0c3f0000], mem[0x0c400000]
+return *mine, exceptions[0], fault[1]`, [3, 2, 0x0c3f0000]],
 	['a reserved register word keeps what is written to it', `local reserved<const>: *word = 0x08000204
 *reserved = 0x12345678
 return *reserved, exceptions[0]`, [0x12345678, 0]],

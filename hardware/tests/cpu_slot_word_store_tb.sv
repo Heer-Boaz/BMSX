@@ -21,7 +21,7 @@ module cpu_slot_word_store_tb;
   .mem_rsp_ready(mem_rsp_ready),.mem_rsp_data(mem_rsp_data),.mem_fault_valid(fault_valid),.raw_fault(raw_fault),.slot_write_fault(),.slot_read_fault());
  wire req_valid,req_write,req_hold;reg req_ready=0;
  wire [31:0] req_address,req_wdata;reg rsp_valid=0,rsp_timeout=0;reg [31:0] rsp_rdata=0,rsp_fault_code=0;
- reg [31:0] base=32'h08050000;
+ reg [31:0] base=32'h0c050000;
  cpu_slot_word_store d(.clk(clk),.reset_n(reset_n),.region_base(base),.mem_valid(mem_valid),.mem_ready(mem_ready),
   .mem_write(mem_write),.mem_address(mem_address),.mem_wdata(mem_wdata),.mem_rsp_valid(mem_rsp_valid),
   .mem_rsp_ready(mem_rsp_ready),.mem_rsp_data(mem_rsp_data),.req_valid(req_valid),.req_ready(req_ready),

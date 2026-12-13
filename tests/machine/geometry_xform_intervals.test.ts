@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { GeometryXform2Phase, GeometryXform2Unit } from '../../machine/ts/machine/devices/geometry/xform2';
 import type { GeometryJobState } from '../../machine/ts/machine/devices/geometry/job';
 import * as geo from '../../machine/ts/machine/devices/geometry/contracts';
-import { CART_ROM_BASE, DYNAMIC_RAM_BASE, IO_WORD_SIZE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, RAM_BASE, IO_WORD_SIZE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { Machine } from '../../machine/ts/machine/machine';
@@ -12,7 +12,7 @@ import * as io from '../../machine/ts/spec/bmsx/io';
 import { cartridgeCard } from '../helpers/cartridge';
 
 // Public fixture RAM for GEO operands and results.
-const GEO_BUFFERS = DYNAMIC_RAM_BASE + 0x10000;
+const GEO_BUFFERS = RAM_BASE + 0x10000;
 
 function fixture(count = 2) {
 	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);

@@ -180,40 +180,40 @@ module dma_block_integration_tb;
         memory.words[20'h0c001]=32'heeff0011;
         memory.words[20'h0c002]=32'h22334455;
         before_requests=requests;before_faults=faults;watch_ram_only=1;
-        submit(32'h08020001,32'h08030002,2,32'h403);
-        finish(32'h08020009,32'h0803000a,0);
+        submit(32'h0c020001,32'h0c030002,2,32'h403);
+        finish(32'h0c020009,32'h0c03000a,0);
         if(requests-before_requests!=4 || faults!=before_faults ||
            memory.words[20'h08000]!==32'h11223344 || memory.words[20'h08001]!==32'h55667788 ||
            memory.words[20'h08002]!==32'h99aabbcc || memory.words[20'h0c000]!==32'h2233ccdd ||
            memory.words[20'h0c001]!==32'h66778811 || memory.words[20'h0c002]!==32'h2233cc55)
             $fatal(1,"unaligned incrementing RAM-to-RAM block changed data or neighbors");
 
-        // The complete four-byte extent crosses the I/O aperture end.  It is
-        // therefore raw main RAM rather than a partial register operation.
+        // The complete four-byte extent crosses the I/O aperture end.  No
+        // public DRAM aliases that address. A faulted read supplies zero.
         memory.words[20'h0410f]=32'h11223344;
         memory.words[20'h04110]=32'h55667788;
         memory.words[20'h10000]=32'haabbccdd;
         memory.words[20'h10001]=32'heeff0011;
         before_requests=requests;
-        submit(32'h0801043e,32'h08040001,1,32'h003);
-        finish(32'h08010442,32'h08040005,0);
-        if(requests-before_requests!=2 || faults!=before_faults ||
+        submit(32'h0801043e,32'h0c040001,1,32'h003);
+        finish(32'h08010442,32'h0c040005,0);
+        if(requests-before_requests!=2 || faults!=before_faults+1 ||
            memory.words[20'h0410f]!==32'h11223344 || memory.words[20'h04110]!==32'h55667788 ||
-           memory.words[20'h10000]!==32'h881122dd || memory.words[20'h10001]!==32'heeff0077)
-            $fatal(1,"DMA read across I/O aperture end did not use main RAM");
+           memory.words[20'h10000]!==32'h000000dd || memory.words[20'h10001]!==32'heeff0000)
+            $fatal(1,"DMA read across I/O aperture end aliased main RAM");
         before_requests=requests;
-        submit(32'h08040001,32'h0801043f,1,32'h003);
-        finish(32'h08040005,32'h08010443,0);
-        if(requests-before_requests!=2 || faults!=before_faults ||
-           memory.words[20'h0410f]!==32'h22223344 || memory.words[20'h04110]!==32'h55778811 ||
-           memory.words[20'h10000]!==32'h881122dd || memory.words[20'h10001]!==32'heeff0077)
-            $fatal(1,"DMA write across I/O aperture end did not use main RAM");
+        submit(32'h0c040001,32'h0801043f,1,32'h003);
+        finish(32'h0c040005,32'h08010443,0);
+        if(requests-before_requests!=2 || faults!=before_faults+2 ||
+           memory.words[20'h0410f]!==32'h11223344 || memory.words[20'h04110]!==32'h55667788 ||
+           memory.words[20'h10000]!==32'h000000dd || memory.words[20'h10001]!==32'heeff0000)
+            $fatal(1,"DMA write across I/O aperture end aliased main RAM");
         watch_ram_only=0;
         // Read fault still issues the destination write and completes count.
-        before_requests=requests;
+        before_requests=requests;before_faults=faults;
         submit(32'h31000000,32'h30000000,1,32'h240);
         finish(32'h31000000,32'h30000000,0);
-        if(requests-before_requests!=2 || faults!=1 ||
+        if(requests-before_requests!=2 || faults!=before_faults+1 ||
            cards[1].card.ram[0]!==0 || cards[1].card.ram[1]!==0 ||
            cards[1].card.ram[2]!==0 || cards[1].card.ram[3]!==0)
             $fatal(1,"faulted read failed to supply zero and continue");

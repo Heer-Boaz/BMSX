@@ -67,7 +67,7 @@ struct GpuHarness {
 		, scheduler(cpu)
 		, dma(memory, cpu, irq, scheduler)
 		, gpu(memory, cpu, irq, scheduler, dma, bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes) {
-		require(cpu.heapAllocator().setFloor(bmsx::DYNAMIC_RAM_BASE + 0x6000u),
+		require(cpu.heapAllocator().setFloor(bmsx::RAM_BASE + 0x6000u),
 			"GX-GPU DMA packets occupy public static RAM");
 		memory.cartridgeController().connect(memory, irq, dma);
 		dma.reset();
@@ -1372,7 +1372,7 @@ void testSplitDmaPolylinePayloadRestoresBeforeIrqAndReadback() {
 	stopPcrtc(source);
 	source.dma.setTiming(1, 1, 1, 1, 0, 0);
 	source.gpu.writeGp1((bmsx::GX_GPU_GP1_DMA_DIRECTION << 24u) | bmsx::GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-	const bmsx::u32 address = bmsx::DYNAMIC_RAM_BASE + 0x5000u;
+	const bmsx::u32 address = bmsx::RAM_BASE + 0x5000u;
 	const std::array<bmsx::u32, 5> prefix{0x480000ffu, 0u, 1u, 0xc0000002u, 0x1f000003u};
 	for (size_t i = 0; i < prefix.size(); ++i) source.memory.writeU32(address + 4u * static_cast<bmsx::u32>(i), prefix[i]);
 	source.memory.writeMappedWord(bmsx::IO_DMA0_READ_ADDR, address);
@@ -1443,7 +1443,7 @@ void testSplitDmaImagePayloadRestoresBeforeIrqAndReadback() {
 	source.gpu.presentReadyFrameOnVblankEdge();
 	source.dma.setTiming(1, 1, 1, 1, 0, 0);
 	source.gpu.writeGp1((bmsx::GX_GPU_GP1_DMA_DIRECTION << 24u) | bmsx::GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-	const bmsx::u32 address = bmsx::DYNAMIC_RAM_BASE + 0x4000u;
+	const bmsx::u32 address = bmsx::RAM_BASE + 0x4000u;
 	std::vector<bmsx::u32> words{0xa0000000u, 0u, 0x00100020u};
 	for (bmsx::u32 i = 0; i < 256; ++i) words.push_back((i & 1u) == 0u ? 0xc0121234u : 0x1f005678u);
 	constexpr bmsx::u32 firstWords = 131;
@@ -1577,7 +1577,7 @@ void testDmaStartObservesGpuCapacityFreedWhileNoChannelWaited() {
 	target.dma.setTiming(1, 1, 1, 1, 0, 0);
 	target.gpu.writeGp1((bmsx::GX_GPU_GP1_DMA_DIRECTION << 24u) | bmsx::GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
 	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00640001u}) target.gpu.writeGp0(word);
-	const bmsx::u32 source = bmsx::DYNAMIC_RAM_BASE + 0x3000u;
+	const bmsx::u32 source = bmsx::RAM_BASE + 0x3000u;
 	for (bmsx::u32 i = 0; i < bmsx::GX_GPU_COMMAND_FIFO_WORD_CAPACITY + 1; ++i) target.memory.writeU32(source + 4u * i, 0xe1000000u);
 	target.memory.writeU32(source + 0x100u, 0x1f000000u);
 	target.memory.writeMappedWord(bmsx::IO_DMA0_READ_ADDR, source);
@@ -1619,7 +1619,7 @@ void testDmaGp0PrefixCannotRunBeforeBurstPublication() {
 	target.dma.setTiming(1, 40, 1, 1, 0, 0);
 	target.gpu.writeGp1((bmsx::GX_GPU_GP1_DMA_DIRECTION << 24u) | bmsx::GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
 	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00030080u}) target.gpu.writeGp0(word);
-	const bmsx::u32 source = bmsx::DYNAMIC_RAM_BASE + 0x1000u;
+	const bmsx::u32 source = bmsx::RAM_BASE + 0x1000u;
 	const std::array<bmsx::u32, 4> packet{0x020000aau, 0u, 0x00030080u, 0x1f000000u};
 	for (size_t i = 0; i < packet.size(); ++i) target.memory.writeU32(source + 4u * static_cast<bmsx::u32>(i), packet[i]);
 	target.scheduler.advanceTo(10);

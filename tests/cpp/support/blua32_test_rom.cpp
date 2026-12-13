@@ -223,11 +223,11 @@ auto encodeImage(
 	writeLE32(bytes.data() + BLUA32_IMAGE_DATA_BYTE_COUNT_OFFSET, 0u);
 	writeLE32(
 		bytes.data() + BLUA32_IMAGE_DATA_ADDRESS_OFFSET,
-		RAM_BASE + MIN_RAM_SIZE
+		RAM_BASE
 	);
 	writeLE32(
 		bytes.data() + BLUA32_IMAGE_BSS_ADDRESS_OFFSET,
-		DYNAMIC_RAM_BASE
+		RAM_BASE
 	);
 	writeLE32(bytes.data() + BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, bssByteCount);
 	writeLE32(bytes.data() + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, textAddress);

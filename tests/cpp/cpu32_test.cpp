@@ -345,7 +345,7 @@ void memoryWords() {
 		{MemoryAccessKind::Word, MemoryAccessKind::U32LE, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE}) {
 		auto image = operation(OpCode::LOAD_MEM_D, static_cast<u32>(kind));
 		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
-		const u32 address = DYNAMIC_RAM_BASE + 0x200;
+		const u32 address = RAM_BASE + 0x200;
 		m.memory.writeMappedU32LE(address, kind == MemoryAccessKind::F32LE ? 0xffa12345u : 0xffffffffu);
 		if (kind == MemoryAccessKind::F64LE)
 			m.memory.writeMappedF64LE(address, 16777217.0);
@@ -364,7 +364,7 @@ void memoryWords() {
 	for (auto kind : {MemoryAccessKind::Word, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE}) {
 		auto image = operation(OpCode::STORE_MEM_D, static_cast<u32>(kind));
 		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
-		const u32 address = DYNAMIC_RAM_BASE + 0x300;
+		const u32 address = RAM_BASE + 0x300;
 		auto regs = m.cpu.activeThread()->currentFrame->registers;
 		regs.set(0, valueInteger(address));
 		regs.set(2, kind == MemoryAccessKind::F32LE ? valueFloatBits(0xffa12345) : valueInteger(-1));
@@ -378,7 +378,7 @@ void memoryWords() {
 	for (auto op : {OpCode::LOAD_MEM_D, OpCode::STORE_MEM_D}) {
 		auto image = operation(op, static_cast<u32>(MemoryAccessKind::F64LE));
 		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
-		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 1));
+		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(RAM_BASE + 1));
 		m.cpu.run(1);
 		require(m.cpu.instructionBudgetRemaining == 1 - (BASE_CYCLES[static_cast<size_t>(op)] + 2), "even alignment faults retain the started F64 format charge");
 	}
@@ -459,15 +459,15 @@ void scalarRegions() {
 		r.set(4, valueInteger(1));
 		r.set(5, valueInteger(7));
 		if (std::string(name) == "memory") {
-			r.set(0, valueInteger(DYNAMIC_RAM_BASE + 0x100));
-			r.set(1, valueInteger(DYNAMIC_RAM_BASE + 0x200));
-			m.memory.writeMappedF64LE(DYNAMIC_RAM_BASE + 0x100, 16777217.0);
+			r.set(0, valueInteger(RAM_BASE + 0x100));
+			r.set(1, valueInteger(RAM_BASE + 0x200));
+			m.memory.writeMappedF64LE(RAM_BASE + 0x100, 16777217.0);
 		} else if (std::string(name) == "table") {
 			auto table = m.cpu.createTable(1, 1);
 			r.set(0, valueTable(table.address()));
 			r.set(7, valueFloat(1));
 		} else if (std::string(name) == "words")
-			r.set(0, valueInteger(DYNAMIC_RAM_BASE + 0x200));
+			r.set(0, valueInteger(RAM_BASE + 0x200));
 		else if (std::string(name) == "control") {
 			r.set(0, valueInteger(INT32_MIN));
 			r.set(1, valueFloat(0));
@@ -485,10 +485,10 @@ void scalarRegions() {
 				"Table opcode chain");
 		if (std::string(name) == "memory")
 			require(results.get(0) == valueFloat(16777216) &&
-						m.memory.readMappedF64LE(DYNAMIC_RAM_BASE + 0x200) == 16777216.0,
+						m.memory.readMappedF64LE(RAM_BASE + 0x200) == 16777216.0,
 				"external F64 transfer chain");
 		if (std::string(name) == "words")
-			require(m.memory.readMappedU32LE(DYNAMIC_RAM_BASE + 0x200) == 2, "counted word stores");
+			require(m.memory.readMappedU32LE(RAM_BASE + 0x200) == 2, "counted word stores");
 		if (std::string(name) == "control")
 			require(results.get(0) == valueInteger(INT32_MIN) && valueIsString(results.get(1)),
 				"control words and indirect constant index");

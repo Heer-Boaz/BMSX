@@ -99,13 +99,13 @@ module dma_controller_memory_integration_tb;
         if(local_valid || cart_valid || sys_bus_request) $fatal(1,"RAM copy selected external device");
         if(irq_raise[0]) begin
             $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=dma_channel0_two_blocks_with_cpu_and_channel1 words=4 read_and_write=8 first_block_to_irq_clocks=%0d",clock_count-dma_start_clock);
-            if(dma.status[0]!==2 || dma.count[0]!==0 || dma.read_address[0]!==32'h08020010 ||
-                dma.write_address[0]!==32'h08030010) $fatal(1,"Channel 0 IRQ before publication");
+            if(dma.status[0]!==2 || dma.count[0]!==0 || dma.read_address[0]!==32'h0c020010 ||
+                dma.write_address[0]!==32'h0c030010) $fatal(1,"Channel 0 IRQ before publication");
             irq0<=irq0+1;
         end
         if(irq_raise[1]) begin
-            if(dma.status[1]!==2 || dma.count[1]!==0 || dma.read_address[1]!==32'h08021010 ||
-                dma.write_address[1]!==32'h08031010) $fatal(1,"Channel 1 IRQ before publication");
+            if(dma.status[1]!==2 || dma.count[1]!==0 || dma.read_address[1]!==32'h0c021010 ||
+                dma.write_address[1]!==32'h0c031010) $fatal(1,"Channel 1 IRQ before publication");
             irq1<=irq1+1;
         end
     end
@@ -140,14 +140,14 @@ module dma_controller_memory_integration_tb;
         begin
             start=clock_count;refresh_start=memory.refreshes;span_start=start;transaction_clocks=0;
             for(i=0;i<words;i=i+1) begin
-                cpu_scalar(1,4,32'h080c0000+4*i,32'hcafe0000+i,0);
+                cpu_scalar(1,4,32'h0c0c0000+4*i,32'hcafe0000+i,0);
                 if(i==0) span_start=last_cpu_submitted;
                 transaction_clocks=transaction_clocks+last_cpu_response_elapsed;
             end
             span=words==0 ? 0 : clock_count-span_start;
             $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=cpu_sequential_u32_write words=%0d fixture_elapsed=%0d first_assertion_to_last_response=%0d transaction_clocks=%0d producer_gaps=%0d refreshes=%0d",words,clock_count-start,span,transaction_clocks,span-transaction_clocks,memory.refreshes-refresh_start);
             for(i=0;i<words;i=i+1)
-                cpu_scalar(0,4,32'h080c0000+4*i,0,32'hcafe0000+i);
+                cpu_scalar(0,4,32'h0c0c0000+4*i,0,32'hcafe0000+i);
         end
     endtask
     task automatic wr(input bit ch,input [2:0] idx,input [31:0] data);
@@ -178,38 +178,38 @@ module dma_controller_memory_integration_tb;
         repeat(8) @(negedge clk);power_reset_n=1;reset_n=1;
         wait(memory_ready);
         start=clock_count;
-        cpu_scalar(1,1,32'h080c0020,32'hab,0);
+        cpu_scalar(1,1,32'h0c0c0020,32'hab,0);
         $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=cpu_u8_write fixture_elapsed=%0d assertion_to_response=%0d",clock_count-start,last_cpu_response_elapsed);start=clock_count;
-        cpu_scalar(0,1,32'h080c0020,0,32'hab);
+        cpu_scalar(0,1,32'h0c0c0020,0,32'hab);
         $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=cpu_u8_read fixture_elapsed=%0d assertion_to_response=%0d",clock_count-start,last_cpu_response_elapsed);start=clock_count;
-        cpu_scalar(1,2,32'h080c0022,32'hcdef,0);
+        cpu_scalar(1,2,32'h0c0c0022,32'hcdef,0);
         $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=cpu_u16_write fixture_elapsed=%0d assertion_to_response=%0d",clock_count-start,last_cpu_response_elapsed);start=clock_count;
-        cpu_scalar(0,2,32'h080c0022,0,32'hcdef);
+        cpu_scalar(0,2,32'h0c0c0022,0,32'hcdef);
         $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=cpu_u16_read fixture_elapsed=%0d assertion_to_response=%0d",clock_count-start,last_cpu_response_elapsed);start=clock_count;
-        cpu_scalar(1,4,32'h080c0028,32'h12345678,0);
+        cpu_scalar(1,4,32'h0c0c0028,32'h12345678,0);
         $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=cpu_u32_write fixture_elapsed=%0d assertion_to_response=%0d",clock_count-start,last_cpu_response_elapsed);start=clock_count;
-        cpu_scalar(0,4,32'h080c0028,0,32'h12345678);
+        cpu_scalar(0,4,32'h0c0c0028,0,32'h12345678);
         $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=cpu_u32_read fixture_elapsed=%0d assertion_to_response=%0d",clock_count-start,last_cpu_response_elapsed);
         // Raw bus capability only: BLua aligned scalar instructions reject
         // these addresses before issuing a request.
         start=clock_count;
-        cpu_scalar(1,2,32'h080c0023,32'hcdef,0);
-        cpu_scalar(0,2,32'h080c0023,0,32'hcdef);
-        cpu_scalar(1,4,32'h080c0029,32'h12345678,0);
-        cpu_scalar(0,4,32'h080c0029,0,32'h12345678);
+        cpu_scalar(1,2,32'h0c0c0023,32'hcdef,0);
+        cpu_scalar(0,2,32'h0c0c0023,0,32'hcdef);
+        cpu_scalar(1,4,32'h0c0c0029,32'h12345678,0);
+        cpu_scalar(0,4,32'h0c0c0029,0,32'h12345678);
         $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=raw_unaligned_u16_u32_write_read operations=4 fixture_elapsed=%0d",clock_count-start);
         // This represents the public F64 transport as two x32 bus requests;
         // there is no integrated F64 CPU instruction producer in this fixture.
         start=clock_count;
-        cpu_scalar(1,4,32'h080c0100,32'h00000000,0);
-        cpu_scalar(1,4,32'h080c0104,32'h40310000,0);
+        cpu_scalar(1,4,32'h0c0c0100,32'h00000000,0);
+        cpu_scalar(1,4,32'h0c0c0104,32'h40310000,0);
         $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=f64_pair_write words=2 fixture_elapsed=%0d",clock_count-start);start=clock_count;
-        cpu_scalar(0,4,32'h080c0100,0,32'h00000000);
-        cpu_scalar(0,4,32'h080c0104,0,32'h40310000);
+        cpu_scalar(0,4,32'h0c0c0100,0,32'h00000000);
+        cpu_scalar(0,4,32'h0c0c0104,0,32'h40310000);
         $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=f64_pair_read words=2 fixture_elapsed=%0d",clock_count-start);
         cpu_words(0);cpu_words(1);cpu_words(4);cpu_words(16);cpu_words(256);
-        wr(0,0,32'h08020000);wr(0,1,32'h08030000);wr(0,2,4);wr(0,3,32'h403);
-        wr(1,0,32'h08021000);wr(1,1,32'h08031000);wr(1,2,4);wr(1,3,32'h42f);
+        wr(0,0,32'h0c020000);wr(0,1,32'h0c030000);wr(0,2,4);wr(0,3,32'h403);
+        wr(1,0,32'h0c021000);wr(1,1,32'h0c031000);wr(1,2,4);wr(1,3,32'h42f);
         wr(1,5,1);rd(1,4,1);
         admission_inhibit=0;
         repeat(8) @(negedge clk);
@@ -225,7 +225,7 @@ module dma_controller_memory_integration_tb;
                 wait(block_locked && core.locked_owner==1);
                 must_begin_dma_locked=1;
                 start=clock_count;refresh_start=memory.refreshes;
-                cpu_scalar(0,4,32'h080c0000,0,32'hcafe0000);
+                cpu_scalar(0,4,32'h0c0c0000,0,32'hcafe0000);
                 $display("RAM_CHARACTERIZE candidate=CORE_closed_page workload=cpu_read_contending_dma fixture_elapsed=%0d assertion_to_response=%0d admission_wait=%0d refreshes=%0d",clock_count-start,last_cpu_response_elapsed,last_cpu_admission_wait,memory.refreshes-refresh_start);
             end
             begin
@@ -241,8 +241,8 @@ module dma_controller_memory_integration_tb;
         end
         if(blocks!=4 || block_order!==4'b0101 || transactions!=16 || transport_failed || transport_write_in_doubt)
             $fatal(1,"Block order/count/failure %0d %b %0d",blocks,block_order,transactions);
-        rd(0,0,32'h08020010);rd(0,1,32'h08030010);rd(0,2,0);rd(0,4,2);
-        rd(1,0,32'h08021010);rd(1,1,32'h08031010);rd(1,2,0);rd(1,4,2);
+        rd(0,0,32'h0c020010);rd(0,1,32'h0c030010);rd(0,2,0);rd(0,4,2);
+        rd(1,0,32'h0c021010);rd(1,1,32'h0c031010);rd(1,2,0);rd(1,4,2);
         for(k=0;k<4;k=k+1) begin
             if(memory.words[20'h08000+k]!==32'h12340000+k || memory.words[20'h0c000+k]!==32'h12340000+k ||
                memory.words[20'h08400+k]!==32'h56780000+k || memory.words[20'h0c400+k]!==32'h56780000+k)

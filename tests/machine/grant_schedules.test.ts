@@ -7,7 +7,7 @@ import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import * as v from '../../machine/ts/machine/cpu/values/value';
 import { ValueTag, type Value, valueFromTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 const runner = process.env.BMSX_CPU32_RUNNER;
@@ -23,8 +23,8 @@ function machine(rom: Uint8Array) {
 		for (let i = 0; i < r.capacity(); ++i) r.setInteger(i, 900 + i);
 		r.set(0, value);r.setInteger(1, source==='zero-divisor'?0:2);r.setInteger(4, 1);r.setInteger(5, 7);
 		if (scenario === 'words') {
-			r.setInteger(0,DYNAMIC_RAM_BASE+0x200);r.set(1,value);r.set(2,source==='partial'?v.valueBool(true):v.valueInteger(-1));r.setFloat(3,-2.5);
-			for (const offset of [0x200, 0x204, 0x208]) memory.writeMappedU32LE(DYNAMIC_RAM_BASE + offset, 0);
+			r.setInteger(0,RAM_BASE+0x200);r.set(1,value);r.set(2,source==='partial'?v.valueBool(true):v.valueInteger(-1));r.setFloat(3,-2.5);
+			for (const offset of [0x200, 0x204, 0x208]) memory.writeMappedU32LE(RAM_BASE + offset, 0);
 		}
 		if (scenario === 'control') { r.setInteger(0,-2147483648);r.set(1,value); }
 		if (scenario === 'loop') { r.setInteger(0,3);r.setInteger(1,1);r.setInteger(2,0);r.setInteger(3,0); }
@@ -33,9 +33,9 @@ function machine(rom: Uint8Array) {
 			r.setTable(0, table);r.set(1, value);r.setFloat(7, 1);
 		}
 		if (scenario === 'memory') {
-			r.setInteger(0, DYNAMIC_RAM_BASE + 0x100);r.setInteger(1, DYNAMIC_RAM_BASE + 0x200);
-			memory.writeMappedF64LE(DYNAMIC_RAM_BASE + 0x100, 16777217);
-			memory.writeMappedF64LE(DYNAMIC_RAM_BASE + 0x200, 0);
+			r.setInteger(0, RAM_BASE + 0x100);r.setInteger(1, RAM_BASE + 0x200);
+			memory.writeMappedF64LE(RAM_BASE + 0x100, 16777217);
+			memory.writeMappedF64LE(RAM_BASE + 0x200, 0);
 		}
 
 	}
@@ -89,7 +89,7 @@ for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] 
 					badAddress: m.cpu.readBadAddressWord(), exceptionDomain: m.cpu.readExceptionDomainWord(),
 					saved: m.cpu.getGlobalByKey(m.cpu.stringPool.find('saved')!),
 					table: [m.cpu.gc.tables.getInteger(m.table, 1), m.cpu.gc.tables.getStringKey(m.table, m.field)],
-					memory: [0x200, 0x204, 0x208].map(offset => m.cpu.memory.readMappedU32LE(DYNAMIC_RAM_BASE + offset)),
+					memory: [0x200, 0x204, 0x208].map(offset => m.cpu.memory.readMappedU32LE(RAM_BASE + offset)),
 				};
 				expected ??= observed;
 				assert.deepEqual(observed, expected, `${label}: interpreter outcome is independent of the grant schedule`);

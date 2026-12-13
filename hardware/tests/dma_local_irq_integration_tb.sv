@@ -141,8 +141,8 @@ module dma_local_irq_integration_tb;
         end
         repeat(8) @(negedge clk);power_reset_n=1;reset_n=1;
         wait(memory_ready);
-        wr(0,0,32'h08020000);wr(0,1,32'h08030000);wr(0,2,4);wr(0,3,32'h403);
-        wr(1,0,32'h08021000);wr(1,1,32'h08031000);wr(1,2,4);wr(1,3,32'h42f);
+        wr(0,0,32'h0c020000);wr(0,1,32'h0c030000);wr(0,2,4);wr(0,3,32'h403);
+        wr(1,0,32'h0c021000);wr(1,1,32'h0c031000);wr(1,2,4);wr(1,3,32'h42f);
         wr(1,5,1);rd(1,4,1);
         admission_inhibit=0;
         repeat(8) @(negedge clk);
@@ -163,8 +163,8 @@ module dma_local_irq_integration_tb;
         end
         if(blocks!=4 || block_order!==4'b0101 || transactions!=16 || transport_failed || transport_write_in_doubt)
             $fatal(1,"Block order/count/failure %0d %b %0d",blocks,block_order,transactions);
-        rd(0,0,32'h08020010);rd(0,1,32'h08030010);rd(0,2,0);rd(0,4,2);
-        rd(1,0,32'h08021010);rd(1,1,32'h08031010);rd(1,2,0);rd(1,4,2);
+        rd(0,0,32'h0c020010);rd(0,1,32'h0c030010);rd(0,2,0);rd(0,4,2);
+        rd(1,0,32'h0c021010);rd(1,1,32'h0c031010);rd(1,2,0);rd(1,4,2);
         for(k=0;k<4;k=k+1) begin
             if(memory.words[20'h08000+k]!==32'h12340000+k || memory.words[20'h0c000+k]!==32'h12340000+k ||
                memory.words[20'h08400+k]!==32'h56780000+k || memory.words[20'h0c400+k]!==32'h56780000+k)
@@ -204,7 +204,7 @@ module dma_local_irq_integration_tb;
         if(irq_line) $fatal(1,"ACK did not clear full pending word");
         // The DMA datapath itself writes a local IRQ register via CORE, not
         // a testbench shortcut. Its completion still raises its own IRQ.
-        wr(0,0,32'h08020000);wr(0,1,32'h08000008);wr(0,2,1);wr(0,3,1);wr(0,5,1);
+        wr(0,0,32'h0c020000);wr(0,1,32'h08000008);wr(0,2,1);wr(0,3,1);wr(0,5,1);
         cycles=0;
         while(!unit.pending[0]) begin
             @(negedge clk);cycles=cycles+1;if(cycles>1000) $fatal(1,"DMA local destination stalled");
@@ -215,7 +215,7 @@ module dma_local_irq_integration_tb;
         // A stalled CPU TRIGGER cannot monopolize LOCAL while an already
         // admitted DMA block still needs LOCAL to write its destination.
         admission_inhibit=1;trigger_inhibit=0;
-        wr(0,0,32'h08020000);wr(0,1,32'h08000008);wr(0,2,1);wr(0,3,1);wr(0,5,1);
+        wr(0,0,32'h0c020000);wr(0,1,32'h08000008);wr(0,2,1);wr(0,3,1);wr(0,5,1);
         trigger_inhibit=1;
         @(negedge clk);cpu_hold=1;cpu_valid=1;cpu_write=1;cpu_address=32'h080103f8;cpu_wdata=1;cpu_access=32'h402;cpu_size=4;
         do @(posedge clk);while(!req_ready[0]);
@@ -240,7 +240,7 @@ module dma_local_irq_integration_tb;
         // A successful CPU withdrawal must not clear a different client's
         // existing DMA block reservation.
         admission_inhibit=1;trigger_inhibit=0;
-        wr(0,0,32'h08020000);wr(0,1,32'h08000008);wr(0,2,1);wr(0,3,1);wr(0,5,1);
+        wr(0,0,32'h0c020000);wr(0,1,32'h08000008);wr(0,2,1);wr(0,3,1);wr(0,5,1);
         trigger_inhibit=1;
         @(negedge clk);cpu_valid=1;cpu_write=1;cpu_address=32'h080103f8;cpu_wdata=1;cpu_access=32'h402;
         do @(posedge clk);while(!req_ready[0]);
@@ -273,7 +273,7 @@ module dma_local_irq_integration_tb;
         // A continuously asserted withdrawn CPU candidate cannot starve a
         // simultaneously offered DMA request before the block is reserved.
         admission_inhibit=1;trigger_inhibit=0;
-        wr(0,0,32'h08020000);wr(0,1,32'h08000008);wr(0,2,1);wr(0,3,1);wr(0,5,1);
+        wr(0,0,32'h0c020000);wr(0,1,32'h08000008);wr(0,2,1);wr(0,3,1);wr(0,5,1);
         @(negedge clk);cpu_valid=1;cpu_write=1;cpu_address=32'h080103f8;cpu_wdata=1;
         cpu_local_withdraw=1;admission_inhibit=0;
         cycles=0;

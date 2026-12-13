@@ -20,7 +20,7 @@
 namespace {
 using namespace bmsx;
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
-constexpr u32 Source=DYNAMIC_RAM_BASE+0x1000, Target=DYNAMIC_RAM_BASE+0x4000;
+constexpr u32 Source=RAM_BASE+0x1000, Target=RAM_BASE+0x4000;
 // Fill sizes named by their cost: 128x3 and 64x110.
 constexpr u32 Fill29Cycles=0x00030080, Fill573Cycles=0x006e0040;
 struct Harness {

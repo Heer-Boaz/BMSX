@@ -31,7 +31,7 @@ enum class Stream { Literal, Repeat, BackReference, Zero };
 void measure(Stream kind, const char* name, bool cartridgeSource = false) {
 	constexpr u32 words = 320u * 240u / 2u;
 	constexpr u32 patternWords = 16u;
-	const u32 sourceAddress = cartridgeSource ? CART_ROM_BASE : DYNAMIC_RAM_BASE + 0x1000u;
+	const u32 sourceAddress = cartridgeSource ? CART_ROM_BASE : RAM_BASE + 0x1000u;
 	constexpr u32 repeatedWord = 0x137b2468u;
 	std::vector<u32> source;
 	if (kind == Stream::Literal || kind == Stream::BackReference) {
