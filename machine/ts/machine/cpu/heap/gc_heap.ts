@@ -17,30 +17,30 @@ import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadF
 import { FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from '../frames/call_state';
 import { valueTagHasGcEdge, valueNil } from '../values/value';
 import type { ValueSlots } from '../values/value_slots';
-import { GC_STEP_WORDS, GC_WORK_CREDIT_BYTES, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
+import { LuaAllocationRecovery, type LuaHeap } from './lua_heap';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../errors';
-import { ceilDiv4, toSignedWord } from '../../common/numeric';
+import { ceilDiv4 } from '../../common/numeric';
 import type { GcDiagnostics } from './gc_diagnostics';
 
+const GC_STEP_WORDS = 4096;
+// lj_gc.c GCSWEEPCOST: price a record visit (unlink/free or recolor)
+// separately from a single marking word.
+const GC_SWEEP_COST = 10;
+const GC_WORK_CREDIT_BYTES = 2;
 export const GC_TRACE_HEAD = 4;
 export const GC_CHANGED_HEAD = 8;
 export const GC_TRACE_RECORD = GC_CHANGED_HEAD + 4;
 export const GC_TRACE_CURSOR = GC_TRACE_RECORD + 4;
 export const GC_MODE_META = GC_TRACE_CURSOR + 4;
 export const GC_ROOT_CURSOR = GC_MODE_META + 4;
-const GC_EPOCH_WORK = GC_ROOT_CURSOR + 4;
-export const GC_LAST_EPOCH_WORK = GC_EPOCH_WORK + 4;
-const GC_PHYSICAL_OCCUPIED_AT_TICK = GC_LAST_EPOCH_WORK + 4;
-const GC_PHYSICAL_ASSIST = GC_PHYSICAL_OCCUPIED_AT_TICK + 4;
-const GC_OBJECT_HEAD = GC_PHYSICAL_ASSIST + 4;
-const GC_OBJECT_COUNT = GC_OBJECT_HEAD + 4;
+const GC_MARK_WORK = GC_ROOT_CURSOR + 4;
+export const GC_PACE_PAY_AT = GC_MARK_WORK + 4;
+const GC_PHYSICAL_OCCUPIED_AT_TICK = GC_PACE_PAY_AT + 4;
+const GC_PACE_CREDIT = GC_PHYSICAL_OCCUPIED_AT_TICK + 4;
+const GC_OBJECTS = GC_PACE_CREDIT + 4;
+const GC_OBJECT_COUNT = GC_OBJECTS + 4;
 const GC_SWEEP_LINK = GC_OBJECT_COUNT + 4;
-const GC_PACE_BASIS = GC_SWEEP_LINK + 4;
-const GC_PACE_ESTIMATE = GC_PACE_BASIS + 4;
-const GC_PACE_RUNWAY = GC_PACE_ESTIMATE + 4;
-export const GC_PACE_PAID = GC_PACE_RUNWAY + 4;
-const GC_PACE_PAY_AT = GC_PACE_PAID + 4;
-const GC_OPEN_THREADS = GC_PACE_PAY_AT + 4;
+const GC_OPEN_THREADS = GC_SWEEP_LINK + 4;
 const GC_EPHEMERON_HEAD = GC_OPEN_THREADS + 4;
 const GC_WEAK_KEYS = GC_EPHEMERON_HEAD + 4;
 const GC_WEAK_VALUES = GC_WEAK_KEYS + 4;
@@ -57,11 +57,6 @@ const enum ThreadTraceStage { Protected, Values, Clear }
 export const enum GcPhase { Pause, Mark, MarkAgain, Atomic, Sweep, Strings }
 // Bank numbers are stored in the RAM root cursor.
 export const enum GcRootBank { None, SystemGlobals, Globals, Completion, End }
-// Incremental marking and reclamation price physical growth before a
-// reservation. Pause has no cycle and Atomic belongs to the stopped mutator.
-export function gcPacedPhase(phase: GcPhase): boolean {
-	return phase !== GcPhase.Pause && phase !== GcPhase.Atomic;
-}
 export class GcHeap {
 	public diagnostics: GcDiagnostics | null = null;
 	// An inspector may end the lifetimes it observed; allocation never
@@ -92,7 +87,7 @@ export class GcHeap {
 	public readonly threads: ThreadRecords;
 	private readonly threadLayout = new ThreadLayout();
 	public publishObject(address: number): void {
-		const head = this.controlOffset + GC_OBJECT_HEAD;
+		const head = this.controlOffset + GC_OBJECTS;
 		const link = address - GC_OBJECT_LINK_BEFORE;
 		this.memory.writeRamRecordWord(link, this.memory.readRamRecordWord(head));
 		// A new object is already current-white. Keep the sweep frontier on the old list.
@@ -101,7 +96,7 @@ export class GcHeap {
 		this.memory.writeRamRecordPair(head, address, this.memory.readRamRecordWord(head + 4) + 1);
 	}
 	public visitObjectRecords<Context>(context: Context, visit: (context: Context, address: number) => void): void {
-		for (let address = this.memory.readRamRecordWord(this.controlOffset + GC_OBJECT_HEAD);
+		for (let address = this.memory.readRamRecordWord(this.controlOffset + GC_OBJECTS);
 			address !== 0; address = this.memory.readRamRecordWord(address - GC_OBJECT_LINK_BEFORE)) {
 			visit(context, address);
 		}
@@ -146,7 +141,7 @@ export class GcHeap {
 	private creditBarrierMarks(): void {
 		// Account for mutator string marks before save or rewind can observe the heap.
 		const work = this.cpu.stringPool.takeMarkWork();
-		if (work !== 0) this.accountEpochWork(work);
+		if (work !== 0) this.accountMarkWork(work);
 	}
 	// The root owner has already classified the pair as a collector edge.
 	public writeRoot(tag: ValueTag, word: number): void {
@@ -572,15 +567,15 @@ export class GcHeap {
 			work += this.clearWeak(GC_WEAK_KEYS);
 			work += this.clearWeak(GC_EPHEMERON_HEAD);
 			this.memory.writeRamRecordByte(this.controlOffset + 1, this.white() ^ 1);
-			this.memory.writeRamRecordWord(this.controlOffset + GC_SWEEP_LINK, this.controlOffset + GC_OBJECT_HEAD);
+			this.memory.writeRamRecordWord(this.controlOffset + GC_SWEEP_LINK, this.controlOffset + GC_OBJECTS);
 			this.memory.writeRamRecordWord(this.controlOffset + GC_LIVE_ESTIMATE, this.budget.usedBytes());
 			// Reclamation makes the room it would be priced against: charge it per
 			// allocated byte at the assist rate (lj_gc_step), so the sweep finishes
 			// within a small growth instead of across the remaining room.
-			const estimate = this.memory.readRamRecordWord(this.controlOffset + GC_OBJECT_COUNT) + this.cpu.stringPool.estimateSweepWork();
-			this.beginPaceCredit(estimate, Math.max(Math.min(this.arena.unoccupiedBytes(), estimate * GC_WORK_CREDIT_BYTES), 1));
+			const estimate = this.memory.readRamRecordWord(this.controlOffset + GC_OBJECT_COUNT) * GC_SWEEP_COST + this.cpu.stringPool.estimateSweepWork();
+			this.beginPaceCredit(estimate, this.arena.unoccupiedBytes());
 			this.setPhase(GcPhase.Sweep);
-			return this.accountEpochWork(work);
+			return work;
 		} finally { this.diagnostics?.endStep(); }
 	}
 	public trackOpenThread(address: number): void {
@@ -667,23 +662,23 @@ export class GcHeap {
 			}
 		}
 		if (!garbage) {
-			if (kind !== THREAD_RECORD_KIND || !compactThreads || address === growingThread) return 1;
+			if (kind !== THREAD_RECORD_KIND || !compactThreads || address === growingThread) return GC_SWEEP_COST;
 			const layout = this.threadLayout;
 			this.threads.readLayout(address, layout);
 			const retained = this.threads.shrinkStack(address, layout, this.cpu);
 			// Rebind the tag plane and reservations. Sweep charges retained extents, not host copies.
 			if (retained !== 0) this.cpu.rebindRelocatedThread(address);
-			return 1 + 2 * ceilDiv4(retained);
+			return GC_SWEEP_COST + 2 * ceilDiv4(retained);
 		}
 		if (kind === ValueTag.Buffer) {
 			releaseJoinBuffer(this, address); this.budget.releaseObject(address, JOIN_BUFFER_BYTES);
 			this.onRecordRetirement?.(address);
-			return 1;
+			return GC_SWEEP_COST;
 		}
 		if (kind === ValueTag.Table) {
 			this.tables.freeRecord(address);
 			this.onRecordRetirement?.(address);
-			return 1;
+			return GC_SWEEP_COST;
 		}
 		if (kind !== THREAD_RECORD_KIND) {
 			const bytes = kind === UPVALUE_RECORD_KIND ? UPVALUE_HEAP_BYTES
@@ -691,7 +686,7 @@ export class GcHeap {
 					(header & (Closure.CLOSURE_LATCHED_PROTOTYPE << (8 * Closure.CLOSURE_BINDING_FLAGS))) !== 0);
 			this.budget.releaseObject(address, bytes);
 			if (kind === ValueTag.Closure) this.onRecordRetirement?.(address);
-			return 1;
+			return GC_SWEEP_COST;
 		}
 		const layout = this.threadLayout;
 		this.threads.readLayout(address, layout);
@@ -700,17 +695,11 @@ export class GcHeap {
 		if (layout.protectedBlock !== 0) this.budget.releaseRecord(layout.protectedBlock, layout.continuations * PROTECTED_CALL_BYTES);
 		this.budget.releaseObject(address, THREAD_HEAP_BYTES);
 		this.onRecordRetirement?.(address);
-		return 1;
+		return GC_SWEEP_COST;
 	}
-	private accountEpochWork(work: number): number {
-		const epochWork = this.memory.readRamRecordWord(this.controlOffset + GC_EPOCH_WORK) + work;
-		if (this.active()) {
-			this.memory.writeRamRecordWord(this.controlOffset + GC_EPOCH_WORK, epochWork);
-		} else {
-			this.memory.writeRamRecordPair(this.controlOffset + GC_EPOCH_WORK, 0, epochWork);
-			this.memory.writeRamRecordWord(this.controlOffset + GC_PHYSICAL_ASSIST, 0);
-		}
-		return work;
+	private accountMarkWork(work: number): void {
+		const mark = this.controlOffset + GC_MARK_WORK;
+		this.memory.writeRamRecordWord(mark, this.memory.readRamRecordWord(mark) + work);
 	}
 
 	public assistPhysicalPressureAtTick(): void {
@@ -720,55 +709,24 @@ export class GcHeap {
 		// Grant admission finishes the final mark: it owns atomic work.
 		const current = this.phase();
 		if (current === GcPhase.Atomic) return;
-		if (this.memory.readRamRecordWord(this.controlOffset + GC_PHYSICAL_ASSIST) === 0) {
-			if (occupied <= previousOccupied) return;
-			const demand = occupied - previousOccupied;
-			const completed = this.memory.readRamRecordWord(this.controlOffset + GC_EPOCH_WORK);
-			const previous = this.memory.readRamRecordWord(this.controlOffset + GC_LAST_EPOCH_WORK);
-			const remaining = Math.max(previous, completed) - completed;
-			// Atomic entry and exit can end a pulse early. Leave room for the next interval's growth.
-			const quanta = (((remaining + GC_STEP_WORDS - 1) / GC_STEP_WORDS) >>> 0) + 3;
-			if (this.arena.unoccupiedBytes() > demand * quanta) return;
-			this.memory.writeRamRecordWord(this.controlOffset + GC_PHYSICAL_ASSIST, 1);
-		}
+		// Allocation assists already fund the mark. Reserve one interval of
+		// growth and both atomic handoffs, not one burst per trace slice.
+		if (current === GcPhase.Pause && (occupied <= previousOccupied ||
+			this.arena.unoccupiedBytes() > 3 * (occupied - previousOccupied))) return;
 		const idleMark = (current === GcPhase.Mark || current === GcPhase.MarkAgain) && this.cpu.isHaltedUntilIrq();
 		this.step(valueNil(), valueNil(), valueNil(), 0, false, idleMark ? 4 * GC_STEP_WORDS : GC_STEP_WORDS);
 	}
 
 	private beginPaceCredit(estimate: number, runway: number): void {
-		// Price real allocation growth from this frontier: the estimated work
-		// is due by the time the occupied bytes have grown by the runway.
-		const occupied = this.arena.occupiedBytes();
-		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_ESTIMATE, estimate);
-		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_RUNWAY, runway);
-		this.updatePaceCredit(occupied, 0, estimate, runway);
-	}
-
-	private updatePaceCredit(basis: number, paid: number, estimate: number, runway: number): void {
-		// As on the native core, compute the next whole batch threshold
-		// only when the collector changes the frontier.
-		const batch = paid < estimate ? Math.min(512, estimate - paid) : 512;
-		const product = (paid + batch) * runway;
-		const next = toSignedWord(basis) + Math.trunc((product + estimate - 1) / estimate);
-		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_BASIS, basis);
-		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_PAID, paid);
-		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_PAY_AT, Math.min(MAIN_RAM_SIZE, Math.max(0, next)));
-	}
-
-	public assistBeforeReservation(requested: number, root0 = valueNil(), root1 = valueNil(), root2 = valueNil(), growingThread = 0): void {
-		const occupiedAfterRequest = this.arena.occupiedBytes() + requested;
-		const capacity = this.arena.capacityBytes();
-		if (occupiedAfterRequest < this.memory.readRamRecordWord(this.controlOffset + GC_PACE_PAY_AT)
-			&& occupiedAfterRequest < capacity) return;
-		let allowance = GC_STEP_WORDS;
-		if (occupiedAfterRequest < capacity) {
-			const growth = occupiedAfterRequest - toSignedWord(this.memory.readRamRecordWord(this.controlOffset + GC_PACE_BASIS));
-			const work = growth * this.memory.readRamRecordWord(this.controlOffset + GC_PACE_ESTIMATE);
-			const paid = this.memory.readRamRecordWord(this.controlOffset + GC_PACE_PAID);
-			const runway = this.memory.readRamRecordWord(this.controlOffset + GC_PACE_RUNWAY);
-			allowance = Math.min(GC_STEP_WORDS, Math.trunc(work / runway) - paid);
-		}
-		this.step(root0, root1, root2, growingThread, false, allowance);
+		// Compute bytes per quantum once per phase, not on the allocation path.
+		const credit = runway >= estimate * GC_WORK_CREDIT_BYTES
+			? GC_STEP_WORDS * GC_WORK_CREDIT_BYTES
+			: Math.trunc(runway * GC_STEP_WORDS / estimate);
+		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_CREDIT, credit);
+		// Mark runs immediately. Sweep has not earned a batch at the atomic handoff.
+		const due = this.phase() === GcPhase.Atomic
+			? Math.trunc(Math.min(estimate, GC_STEP_WORDS) * credit / GC_STEP_WORDS) : 0;
+		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_PAY_AT, this.arena.occupiedBytes() + due);
 	}
 
 	public step(t0: Value = valueNil(), t1: Value = valueNil(), t2: Value = valueNil(), growingThread = 0, compactThreads = false,
@@ -779,16 +737,18 @@ export class GcHeap {
 		try {
 			const occupied = this.arena.occupiedBytes();
 			const work = this.stepWork(t0, t1, t2, growingThread, compactThreads, limit);
-			if (this.active()) {
-				// Every quantum, whichever assist ran it, pays the current pace,
-				// including the first one after a cycle priced its runway.
-				const basis = this.memory.readRamRecordWord(this.controlOffset + GC_PACE_BASIS);
-				const paid = this.memory.readRamRecordWord(this.controlOffset + GC_PACE_PAID);
-				this.updatePaceCredit(basis + this.arena.occupiedBytes() - occupied, paid + work,
-					this.memory.readRamRecordWord(this.controlOffset + GC_PACE_ESTIMATE),
-					this.memory.readRamRecordWord(this.controlOffset + GC_PACE_RUNWAY));
+			const current = this.phase();
+			if (current >= GcPhase.Mark && current <= GcPhase.Atomic) this.accountMarkWork(work);
+			if (current !== GcPhase.Pause && current !== GcPhase.Atomic) {
+				// One payment covers both limits. Reclaimed bytes move the physical frontier.
+				const credit = this.memory.readRamRecordWord(this.controlOffset + GC_PACE_CREDIT);
+				const paid = Math.trunc(credit * work / GC_STEP_WORDS);
+				const frontier = this.controlOffset + GC_PACE_PAY_AT;
+				const next = this.memory.readRamRecordWord(frontier) + paid + this.arena.occupiedBytes() - occupied;
+				this.memory.writeRamRecordWord(frontier, Math.min(MAIN_RAM_SIZE, Math.max(0, next)));
+				if (current <= GcPhase.MarkAgain) this.budget.setCollectionTarget(this.budget.collectionTarget() + paid);
 			}
-			return this.accountEpochWork(work);
+			return work;
 		}
 		finally { this.diagnostics?.endStep(); }
 	}
@@ -800,12 +760,14 @@ export class GcHeap {
 				if (this.diagnostics !== null) ++this.diagnostics.collections;
 				this.setPhase(GcPhase.Mark); this.cpu.stringPool.beginReachabilityEpoch();
 				this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.SystemGlobals << ROOT_CURSOR_BITS);
-				// Pace the whole cycle by the previous one's work, or one unit per
+				// Price only the previous incremental mark. Sweep is priced from
+				// its own census, not again on the next mark. Use one unit per
 				// occupied word before a cycle has completed. Half of the room
 				// stays for growth across the final mark and for reclamation.
-				const previous = this.memory.readRamRecordWord(this.controlOffset + GC_LAST_EPOCH_WORK);
+				const previous = this.memory.readRamRecordWord(this.controlOffset + GC_MARK_WORK);
+				this.memory.writeRamRecordWord(this.controlOffset + GC_MARK_WORK, 0);
 				this.beginPaceCredit(previous !== 0 ? previous : Math.max(this.arena.occupiedBytes() >>> 2, 1),
-					Math.max(this.arena.unoccupiedBytes() >>> 1, 1));
+					this.arena.unoccupiedBytes() >>> 1);
 			}
 			if (this.memory.readRamRecordWord(this.controlOffset + GC_ROOT_CURSOR) !== 0) {
 				work += this.cpu.stringPool.takeMarkWork();

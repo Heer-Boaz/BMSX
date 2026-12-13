@@ -495,7 +495,7 @@ void testPhysicalCollectionUsesCompletedVblank() {
 	cpu.collectHeap();
 	while (arena.unoccupiedBytes() > 32u * HEAP_PAGE_SIZE)
 		require(arena.allocate(4088u, true) != 0u, "the physical pressure fixture reserves live chunks");
-	const u32 workAddress = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_EPOCH_WORK;
+	const u32 workAddress = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_MARK_WORK;
 	const auto checkpoint = captureRuntimeSaveState(runtime);
 	const auto pulse = [&] {
 		const auto now = runtime.machine.scheduler.nowCycles();

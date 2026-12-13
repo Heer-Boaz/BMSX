@@ -12,7 +12,7 @@ import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASO
 import { RomTables } from './rom_table';
 import { LuaExecutionError } from '../errors';
 import { LuaAllocationRecovery } from '../heap/lua_heap';
-import { gcPacedPhase, type GcHeap } from '../heap/gc_heap';
+import type { GcHeap } from '../heap/gc_heap';
 import { readLE32, writeLE32 } from '../../../common/endian';
 import type { StringId } from './string_pool';
 import { asInteger, isNil, valueInteger, valueIsNaN, valueNil, valueString, valueTable } from './value';
@@ -682,8 +682,7 @@ export class TableRecords {
 		if (end > capacity) {
 			const hash = this.hashSize(record), previous = TableRecords.storageBytes(capacity, hash);
 			const requested = TableRecords.storageBytes(end, hash), owner = valueTable(record);
-			let recovery = this.heap.budget.admit(requested - previous, owner);
-			if (gcPacedPhase(this.heap.phase())) this.heap.assistBeforeReservation(TableRecords.storageBytes(end, hash), owner);
+			let recovery = this.heap.budget.admit(requested - previous, requested, owner);
 			while (this.resize(record, end, hash, hash === 0, valueNil(), previous, requested) === HASH_STORE_DECLINED)
 				recovery = this.heap.recoverAllocation(recovery, owner);
 		}

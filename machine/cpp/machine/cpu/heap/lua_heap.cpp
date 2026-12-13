@@ -8,8 +8,7 @@
 namespace bmsx {
 
 namespace {
-constexpr size_t COLLECTION_RESERVE_SHIFT = 3;
-constexpr size_t GC_ASSIST_MIN_WORDS = 512;
+constexpr size_t MIN_GROWTH_BYTES = 256;
 }
 
 #if defined(BMSX_GC_STRESS)
@@ -37,63 +36,36 @@ size_t LuaHeap::usedBytes() const {
 	return m_cpu.memory().readRamRecordWord(m_occupiedAddress);
 }
 
-LuaHeap::LuaAllocationAssist LuaHeap::allocationAssist(size_t nextBytes) const noexcept {
-	if (nextBytes > capacity()) return LuaAllocationAssist::Limit;
-	if (nextBytes > collectionTarget()
-		&& static_cast<GcPhase>(m_cpu.memory().readRamRecordByte(m_gcControlAddress)) < GcPhase::Atomic)
-		return LuaAllocationAssist::Step;
-	return LuaAllocationAssist::None;
-}
-
-bool LuaHeap::prepareAllocation(size_t byteCount, Value root0, Value root1, Value root2, u32 growingThread) {
+bool LuaHeap::prepareAllocation(size_t byteCount, size_t reservation, Value root0, Value root1, Value root2, u32 growingThread) {
 #if defined(BMSX_GC_STRESS)
 	stressHeapAllocation(*this);
 #endif
 	const size_t nextBytes = usedBytes() + byteCount;
-	const auto assist = allocationAssist(nextBytes);
-	if (assist == LuaAllocationAssist::Limit) return false;
-	if (assist == LuaAllocationAssist::Step) {
-		const size_t limit = capacity();
-		const size_t reserveEdge = limit - (limit >> COLLECTION_RESERVE_SHIFT);
-		if (nextBytes > reserveEdge) {
-			const size_t work = m_cpu.gcHeap().step(root0, root1, root2, growingThread, false, GC_STEP_WORDS);
-			if (work && m_cpu.collecting())
-				setCollectionTarget(usedBytes() + GC_ASSIST_BYTES * std::min(work, GC_STEP_WORDS) / GC_STEP_WORDS);
-		} else {
-			// Lua's allocation debt, credited in actual collector work.
-			const size_t debt = nextBytes - collectionTarget();
-			const size_t words = std::min(GC_STEP_WORDS, std::max(GC_ASSIST_MIN_WORDS, (debt + 1u) >> 1u));
-			const size_t work = m_cpu.gcHeap().step(root0, root1, root2, growingThread, false, words);
-			if (work && m_cpu.collecting()) {
-				const size_t credited = usedBytes() + byteCount + GC_WORK_CREDIT_BYTES * work;
-				setCollectionTarget(static_cast<u32>(std::min(reserveEdge, credited > debt ? credited - debt : 0u)));
-			}
-		}
+	const size_t limit = capacity();
+	if (nextBytes > limit) return false;
+	// BIOS string keys precede the collector view. The phase latch is
+	// already part of the arena. Only grant admission may enter atomic.
+	const auto& memory = m_cpu.memory();
+	const auto phase = static_cast<GcPhase>(memory.readRamRecordByte(m_gcControlAddress));
+	if (phase == GcPhase::Atomic) return true;
+	const bool logical = phase <= GcPhase::MarkAgain && nextBytes > collectionTarget();
+	if (!logical) {
+		if (phase == GcPhase::Pause || !reservation) return true;
+		const size_t occupied = m_cpu.heapAllocator().occupiedBytes() + reservation;
+		if (occupied <= memory.readRamRecordWord(m_gcControlAddress + GC_PACE_PAY_AT) && occupied < limit) return true;
 	}
+	m_cpu.gcHeap().step(root0, root1, root2, growingThread);
 	return true;
 }
 
-bool LuaHeap::prepareFixedAllocation(size_t byteCount, Value root0, Value root1, Value root2, u32 growingThread) {
-	if (prepareAllocation(byteCount, root0, root1, root2, growingThread)) return true;
-	if (byteCount > capacity()) throw LuaOutOfMemorySignal{};
-	return false;
-}
-
-LuaAllocationRecovery LuaHeap::admit(size_t byteCount, Value root0, Value root1, Value root2, u32 growingThread) {
+LuaAllocationRecovery LuaHeap::admit(size_t byteCount, size_t reservation, Value root0, Value root1, Value root2, u32 growingThread) {
 	auto recovery = LuaAllocationRecovery::CurrentOrFresh;
-	if (!prepareFixedAllocation(byteCount, root0, root1, root2, growingThread)) {
-		do {
-			recovery = m_cpu.gcHeap().recoverAllocation(recovery, root0, root1, root2, growingThread);
-		} while (usedBytes() + byteCount > capacity());
-	}
+	if (prepareAllocation(byteCount, reservation, root0, root1, root2, growingThread)) return recovery;
+	if (byteCount > capacity()) throw LuaOutOfMemorySignal{};
+	do {
+		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root0, root1, root2, growingThread);
+	} while (usedBytes() + byteCount > capacity());
 	return recovery;
-}
-
-void LuaHeap::assistBeforeReservation(size_t requested, Value root0, Value root1, Value root2, u32 growingThread) {
-	// BIOS string keys are created before the collector view is bound.
-	// The RAM phase latch already belongs to the initialized heap arena.
-	if (GcHeap::pacedPhase(static_cast<GcPhase>(m_cpu.memory().readRamRecordByte(m_gcControlAddress))))
-		m_cpu.gcHeap().assistBeforeReservation(requested, root0, root1, root2, growingThread);
 }
 
 u32 LuaHeap::reserveRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField, u32 charged, u32 secondBytes, u32 secondField) {
@@ -122,8 +94,7 @@ u32 LuaHeap::reserveRecord(u32 bytes, bool object, u32 backingBytes, u32 backing
 u32 LuaHeap::allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField,
 	Value root0, Value root1, Value root2, std::optional<u32> recordCharge, u32 secondBytes, u32 secondField) {
 	const u32 charged = recordCharge.value_or(bytes + backingBytes + secondBytes);
-	auto recovery = admit(charged, root0, root1, root2, 0u);
-	assistBeforeReservation(bytes + (object ? GC_OBJECT_PREFIX : 0u) + backingBytes + secondBytes, root0, root1, root2);
+	auto recovery = admit(charged, bytes + (object ? GC_OBJECT_PREFIX : 0u) + backingBytes + secondBytes, root0, root1, root2);
 	for (;;) {
 		if (const u32 address = reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField)) return address;
 		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root0, root1, root2);
@@ -135,8 +106,7 @@ u32 LuaHeap::tryAllocateChildObject(u32 bytes, u32 charge) {
 }
 
 u32 LuaHeap::reserveBacking(u32 bytes, u32 logicalBytes, Value root0, Value root1, Value root2, u32 previous) {
-	auto recovery = logicalBytes != 0u ? admit(logicalBytes, root0, root1, root2) : LuaAllocationRecovery::CurrentOrFresh;
-	assistBeforeReservation(bytes, root0, root1, root2);
+	auto recovery = admit(logicalBytes, bytes, root0, root1, root2);
 	for (;;) {
 		if (const u32 block = previous ? m_cpu.heapAllocator().resizeBacking(previous, bytes) : m_cpu.heapAllocator().allocate(bytes, true)) return block;
 		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root0, root1, root2);
@@ -146,8 +116,8 @@ u32 LuaHeap::reserveBacking(u32 bytes, u32 logicalBytes, Value root0, Value root
 u32 LuaHeap::allocateThreadRecord(Value entry) {
 	constexpr u32 valueBytes = THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES;
 	const u32 charged = THREAD_HEAP_BYTES + valueBytes;
-	auto recovery = admit(charged, entry);
-	assistBeforeReservation(charged + GC_OBJECT_PREFIX, entry);
+	auto recovery = admit(charged, charged + GC_OBJECT_PREFIX, entry);
+
 	auto& arena = m_cpu.heapAllocator();
 	for (;;) {
 		if (const u32 block = arena.allocate(THREAD_HEAP_BYTES + GC_OBJECT_PREFIX, false)) {
@@ -166,8 +136,7 @@ u32 LuaHeap::allocateThreadRecord(Value entry) {
 }
 
 u32 LuaHeap::reserveThreadProtected(u32 address, u32 capacity, u32 previous, Value root) {
-	auto recovery = admit((capacity - previous) * PROTECTED_CALL_BYTES, root, valueNil(), valueNil(), address);
-	assistBeforeReservation(capacity * PROTECTED_CALL_BYTES, root, valueNil(), valueNil(), address);
+	auto recovery = admit((capacity - previous) * PROTECTED_CALL_BYTES, capacity * PROTECTED_CALL_BYTES, root, valueNil(), valueNil(), address);
 	for (;;) {
 		if (const u32 block = ThreadRecord::growProtected(m_cpu.gcHeap(), address, capacity)) return block;
 		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root, valueNil(), valueNil(), address);
@@ -177,10 +146,7 @@ u32 LuaHeap::reserveThreadProtected(u32 address, u32 capacity, u32 previous, Val
 void LuaHeap::reserveThreadStack(u32 address, u32 valueCapacity, Value root) {
 	const u32 requested = valueCapacity * THREAD_STACK_SLOT_BYTES;
 	const u32 previous = ThreadRecord::read(m_cpu.memory(), address, ThreadField::StackCapacity) * THREAD_STACK_SLOT_BYTES;
-	auto recovery = requested > previous
-		? admit(requested - previous, root, valueNil(), valueNil(), address)
-		: LuaAllocationRecovery::CurrentOrFresh;
-	assistBeforeReservation(requested, root, valueNil(), valueNil(), address);
+	auto recovery = admit(requested > previous ? requested - previous : 0u, requested, root, valueNil(), valueNil(), address);
 	for (;;) {
 		if (ThreadRecord::resizeStackBacking(m_cpu.gcHeap(), address, valueCapacity)) return;
 		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root, valueNil(), valueNil(), address);
@@ -220,9 +186,10 @@ size_t LuaHeap::capacity() const {
 }
 
 void LuaHeap::finishCollection(size_t liveBytes) {
-	const size_t limit = capacity();
-	setCollectionTarget(static_cast<u32>(std::max(liveBytes + GC_ASSIST_BYTES,
-		std::min(limit - (limit >> COLLECTION_RESERVE_SHIFT), std::max(MIN_COLLECTION_BYTES, liveBytes * 2)))));
+	// Leave half the actual free arena for marking and reclamation. Logical
+	// charges omit allocator headers and cannot predict physical headroom.
+	const size_t growth = std::max<size_t>(MIN_GROWTH_BYTES, m_cpu.heapAllocator().unoccupiedBytes() >> 1u);
+	setCollectionTarget(static_cast<u32>(std::min(liveBytes + growth, std::max(MIN_COLLECTION_BYTES, liveBytes * 2))));
 }
 
 } // namespace bmsx

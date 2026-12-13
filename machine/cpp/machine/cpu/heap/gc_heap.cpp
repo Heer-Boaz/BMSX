@@ -64,6 +64,9 @@ private:
 };
 #endif
 
+// lj_gc.c GCSWEEPCOST: price a record visit (unlink/free or recolor)
+// separately from a single marking word.
+constexpr u32 GC_SWEEP_COST = 10u;
 constexpr uint8_t kTableWeakKeys = 1, kTableWeakValues = 2;
 constexpr u8 tableRecordKind = static_cast<u8>(ValueTag::Table);
 // Dense capture lanes use four bytes each, and Table entries use at least
@@ -106,7 +109,7 @@ void GcHeap::enqueue(u32 address, u32 link, u32 queue) {
 void GcHeap::creditBarrierMarks() {
 	// String marks executed by the mutator must not carry host-only work
 	// across a save or rewind boundary.
-	if (const auto work = m_stringPool.takeMarkWork()) accountEpochWork(work);
+	if (const auto work = m_stringPool.takeMarkWork()) accountMarkWork(work);
 }
 
 void GcHeap::writeRoot(Value reference) {
@@ -638,10 +641,10 @@ size_t GcHeap::finishFinalMark(Value root0, Value root1, Value root2) {
 	// Reclamation makes the room it would be priced against: charge it per
 	// allocated byte at the assist rate (lj_gc_step), so the sweep finishes
 	// within a small growth instead of across the remaining room.
-	const u32 estimate = memory.readRamRecordWord(m_controlOffset + GC_OBJECT_COUNT) + m_stringPool.estimateSweepWork();
-	beginPaceCredit(estimate, std::max(std::min(arena.unoccupiedBytes(), estimate * GC_WORK_CREDIT_BYTES), 1u));
+	const u32 estimate = memory.readRamRecordWord(m_controlOffset + GC_OBJECT_COUNT) * GC_SWEEP_COST + m_stringPool.estimateSweepWork();
+	beginPaceCredit(estimate, arena.unoccupiedBytes());
 	setPhase(GcPhase::Sweep);
-	return accountEpochWork(work);
+	return work;
 }
 
 // Weak list, as in Lua 5.5's twups. These links never mark the thread.
@@ -729,28 +732,28 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 		}
 	}
 	if (!garbage) {
-		if (kind != THREAD_RECORD_KIND || !compactThreads || address == growingThread) return 1;
+		if (kind != THREAD_RECORD_KIND || !compactThreads || address == growingThread) return GC_SWEEP_COST;
 		const auto layout = ThreadRecord::storageLayout(memory, address);
 		const u32 retained = ThreadRecord::shrinkStack(*this, address, layout,
 			{&m_cpu, [](const void* cpu, Value function) { return static_cast<const CPU*>(cpu)->functionValueRegisterCapacity(function); }});
 		if (retained != 0u) m_cpu.rebindRelocatedThread(address);
-		return 1 + 2 * ceilDiv4(retained);
+		return GC_SWEEP_COST + 2 * ceilDiv4(retained);
 	}
 	if (kind == static_cast<u8>(ValueTag::Buffer)) {
 		JoinBuffer::release(*this, address);
 		budget.releaseObject(address, JoinBuffer::HeaderBytes);
-		return 1;
+		return GC_SWEEP_COST;
 	}
 	if (kind == tableRecordKind) {
 		TableRecord(*this, address).freeRecord();
-		return 1;
+		return GC_SWEEP_COST;
 	}
 	if (kind != THREAD_RECORD_KIND) {
 		const u32 bytes = kind == UPVALUE_RECORD_KIND ? UPVALUE_HEAP_BYTES
 			: closureRecordBytes(ClosureRecord::captureCount(memory, address),
 				(header & (CLOSURE_LATCHED_PROTOTYPE << (8u * CLOSURE_BINDING_FLAGS))) != 0u);
 		budget.releaseObject(address, bytes);
-		return 1;
+		return GC_SWEEP_COST;
 	}
 	// Clear any selected execution view before its old record or backing can
 	// be reused. View residency does not contribute a root or collector work.
@@ -759,20 +762,13 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 	budget.releaseRecord(layout.block, layout.valueBytes());
 	if (layout.protectedBlock != 0u) budget.releaseRecord(layout.protectedBlock, layout.protectedBytes());
 	budget.releaseObject(address, THREAD_HEAP_BYTES);
-	return 1;
+	return GC_SWEEP_COST;
 }
 
-size_t GcHeap::accountEpochWork(size_t work) {
-	const u32 epochWork = memory.readRamRecordWord(m_controlOffset + GC_EPOCH_WORK) + static_cast<u32>(work);
-	if (active()) {
-		memory.writeRamRecordWord(m_controlOffset + GC_EPOCH_WORK, epochWork);
-	} else {
-		memory.writeRamRecordPair(m_controlOffset + GC_EPOCH_WORK, 0u, epochWork);
-		memory.writeRamRecordWord(m_controlOffset + GC_PHYSICAL_ASSIST, 0u);
-	}
-	return work;
+void GcHeap::accountMarkWork(size_t work) {
+	const u32 mark = m_controlOffset + GC_MARK_WORK;
+	memory.writeRamRecordWord(mark, memory.readRamRecordWord(mark) + static_cast<u32>(work));
 }
-
 
 void GcHeap::assistPhysicalPressureAtTick() {
 	const u32 occupied = arena.occupiedBytes();
@@ -781,61 +777,27 @@ void GcHeap::assistPhysicalPressureAtTick() {
 	// Grant admission finishes the final mark: it owns atomic work.
 	const auto current = phase();
 	if (current == GcPhase::Atomic) return;
-	if (memory.readRamRecordWord(m_controlOffset + GC_PHYSICAL_ASSIST) == 0u) {
-		if (occupied <= previousOccupied) return;
-		const u32 demand = occupied - previousOccupied;
-		const u32 completed = memory.readRamRecordWord(m_controlOffset + GC_EPOCH_WORK);
-		const u32 previous = memory.readRamRecordWord(m_controlOffset + GC_LAST_EPOCH_WORK);
-		const u32 remaining = std::max(previous, completed) - completed;
-		// Allow the two phase handoffs at atomic entry and exit, plus the
-		// next interval's growth. This is an estimate, not a reservation.
-		const u64 quanta = remaining / GC_STEP_WORDS + (remaining % GC_STEP_WORDS != 0u) + 3u;
-		if (arena.unoccupiedBytes() > demand * quanta) return;
-		memory.writeRamRecordWord(m_controlOffset + GC_PHYSICAL_ASSIST, 1u);
-	}
+	// Allocation assists already fund the mark. Allow a burst through the
+	// next interval and both atomic handoffs, not one burst per trace slice.
+	if (current == GcPhase::Pause && (occupied <= previousOccupied ||
+		arena.unoccupiedBytes() > 3u * (occupied - previousOccupied))) return;
 	// The interrupt wait lends bandwidth to an existing mark pass, not a new cycle.
 	const bool idleMark = (current == GcPhase::Mark || current == GcPhase::MarkAgain) && m_cpu.isHaltedUntilIrq();
 	step(valueNil(), valueNil(), valueNil(), 0u, false, idleMark ? 4u * GC_STEP_WORDS : GC_STEP_WORDS);
 }
 
 void GcHeap::beginPaceCredit(u32 estimate, u32 runway) {
-	// Proportional assists: price real allocation growth from this frontier.
-	// The estimated work is due by the time occupancy has grown by the runway.
-	const u32 occupied = arena.occupiedBytes();
-	memory.writeRamRecordWord(m_controlOffset + GC_PACE_ESTIMATE, estimate);
-	memory.writeRamRecordWord(m_controlOffset + GC_PACE_RUNWAY, runway);
-	updatePaceCredit(occupied, 0u, estimate, runway);
-}
-
-void GcHeap::updatePaceCredit(u32 basis, u32 paid, u32 estimate, u32 runway) {
-	// Carry fractional debt until there is a batch worth stepping. Keep the
-	// division on the collector, not the ordinary reservation path.
-	constexpr u32 minimumBatch = 512;
-	const u32 batch = paid < estimate ? std::min(minimumBatch, estimate - paid) : minimumBatch;
-	const u64 product = static_cast<u64>(paid + batch) * runway;
-	const i64 next = toSignedWord(basis) + static_cast<i64>((product + estimate - 1u) / estimate);
-	memory.writeRamRecordWord(m_controlOffset + GC_PACE_BASIS, basis);
-	memory.writeRamRecordWord(m_controlOffset + GC_PACE_PAID, paid);
-	memory.writeRamRecordWord(m_controlOffset + GC_PACE_PAY_AT, static_cast<u32>(std::clamp<i64>(next, 0, MAIN_RAM_SIZE)));
-}
-
-
-void GcHeap::assistBeforeReservation(size_t requested, Value root0, Value root1, Value root2, u32 growingThread) {
-	// Only a published mutator reservation in a paced phase reaches here.
-	const size_t occupiedAfterRequest = arena.occupiedBytes() + requested;
-	const size_t capacity = arena.capacityBytes();
-	if (occupiedAfterRequest < memory.readRamRecordWord(m_controlOffset + GC_PACE_PAY_AT)
-		&& occupiedAfterRequest < capacity) return;
-	size_t allowance = GC_STEP_WORDS;
-	if (occupiedAfterRequest < capacity) {
-		const auto growth = static_cast<i64>(occupiedAfterRequest)
-			- toSignedWord(memory.readRamRecordWord(m_controlOffset + GC_PACE_BASIS));
-		const u64 work = static_cast<u64>(growth) * memory.readRamRecordWord(m_controlOffset + GC_PACE_ESTIMATE);
-		const u32 paid = memory.readRamRecordWord(m_controlOffset + GC_PACE_PAID);
-		const u32 runway = memory.readRamRecordWord(m_controlOffset + GC_PACE_RUNWAY);
-		allowance = std::min<u64>(GC_STEP_WORDS, work / runway - paid);
-	}
-	step(root0, root1, root2, growingThread, false, allowance);
+	// Price once per phase. A step earns at most two bytes per traced word,
+	// less when the previous cycle would not fit in the available room.
+	const u32 credit = runway >= static_cast<u64>(estimate) * GC_WORK_CREDIT_BYTES
+		? GC_STEP_WORDS * GC_WORK_CREDIT_BYTES
+		: static_cast<u32>(static_cast<u64>(runway) * GC_STEP_WORDS / estimate);
+	memory.writeRamRecordWord(m_controlOffset + GC_PACE_CREDIT, credit);
+	// The first mark quantum runs now. Sweep begins at the atomic handoff
+	// with no work due yet: collect its first batch as allocation accrues.
+	const u32 due = phase() == GcPhase::Atomic
+		? static_cast<u32>(std::min<size_t>(estimate, GC_STEP_WORDS) * credit / GC_STEP_WORDS) : 0u;
+	memory.writeRamRecordWord(m_controlOffset + GC_PACE_PAY_AT, arena.occupiedBytes() + due);
 }
 
 size_t GcHeap::step(Value root0, Value root1, Value root2, u32 growingThread, bool compactThreads, size_t limit) {
@@ -843,16 +805,19 @@ size_t GcHeap::step(Value root0, Value root1, Value root2, u32 growingThread, bo
 	if (finalMarkPending()) return finishFinalMark(root0, root1, root2);
 	const u32 occupied = arena.occupiedBytes();
 	const size_t work = stepWork(root0, root1, root2, growingThread, compactThreads, limit);
-	if (active()) {
-		// Every quantum, whichever assist ran it, pays the current pace,
-		// including the first one after a cycle priced its runway.
-		// Swept bytes are not a refund of allocation work already paid.
-		const u32 basis = memory.readRamRecordWord(m_controlOffset + GC_PACE_BASIS);
-		const u32 paid = memory.readRamRecordWord(m_controlOffset + GC_PACE_PAID);
-		updatePaceCredit(basis + arena.occupiedBytes() - occupied, paid + static_cast<u32>(work),
-			memory.readRamRecordWord(m_controlOffset + GC_PACE_ESTIMATE), memory.readRamRecordWord(m_controlOffset + GC_PACE_RUNWAY));
+	const auto current = phase();
+	if (current >= GcPhase::Mark && current <= GcPhase::Atomic) accountMarkWork(work);
+	if (current != GcPhase::Pause && current != GcPhase::Atomic) {
+		// One work payment covers both limits, including work at VBlank.
+		// Move the physical frontier with the bytes reclaimed during sweep.
+		const u32 credit = memory.readRamRecordWord(m_controlOffset + GC_PACE_CREDIT);
+		const u32 paid = static_cast<u32>(static_cast<u64>(credit) * work / GC_STEP_WORDS);
+		const u32 frontier = m_controlOffset + GC_PACE_PAY_AT;
+		const i64 next = static_cast<i64>(memory.readRamRecordWord(frontier)) + paid + arena.occupiedBytes() - occupied;
+		memory.writeRamRecordWord(frontier, static_cast<u32>(std::clamp<i64>(next, 0, MAIN_RAM_SIZE)));
+		if (current <= GcPhase::MarkAgain) budget.setCollectionTarget(budget.collectionTarget() + paid);
 	}
-	return accountEpochWork(work);
+	return work;
 }
 
 size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread, bool compactThreads, size_t limit) {
@@ -872,12 +837,14 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 			setPhase(GcPhase::Mark);
 			m_stringPool.beginReachabilityEpoch();
 			memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemGlobals) << ROOT_CURSOR_BITS);
-			// Pace the whole cycle by the previous one's work, or one unit per
+			// Price only the previous incremental mark. Sweep is priced from
+			// its own census, not again on the next mark. Use one unit per
 			// occupied word before a cycle has completed. Half of the room
 			// stays for growth across the final mark and for reclamation.
-			const u32 previous = memory.readRamRecordWord(m_controlOffset + GC_LAST_EPOCH_WORK);
+			const u32 previous = memory.readRamRecordWord(m_controlOffset + GC_MARK_WORK);
+			memory.writeRamRecordWord(m_controlOffset + GC_MARK_WORK, 0u);
 			beginPaceCredit(previous != 0u ? previous : std::max(arena.occupiedBytes() >> 2u, 1u),
-				std::max(arena.unoccupiedBytes() >> 1u, 1u));
+				arena.unoccupiedBytes() >> 1u);
 		}
 		if (memory.readRamRecordWord(m_controlOffset + GC_ROOT_CURSOR) != 0u) {
 			work += m_stringPool.takeMarkWork();
