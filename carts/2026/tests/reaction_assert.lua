@@ -1,5 +1,4 @@
 require('tests/football_world')
-local challenge<const> = require('actors/footballer/challenges')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
@@ -33,10 +32,10 @@ return {kind='unit',tests={
 		carrier.x,carrier.y=-32,0xe80;carrier.has_ball=true
 		m.owner=carrier;m.ball.flags=0x8000
 		victim.x,victim.y,victim.target=0,0xe80,128
-		challenge.slide(victim);challenge.drift(victim);challenge.resume(m,victim)
+		victim.state_machines:dispatch('slide');victim:resume_action(m)
 		assert(m.owner==victim and victim.z==1,'first slide did not win the ball')
 		tackler.x,tackler.y,tackler.target=-130,0xe80,0
-		challenge.slide(tackler);challenge.drift(tackler);challenge.resume(m,tackler)
+		tackler.state_machines:dispatch('slide');tackler:resume_action(m)
 		assert(m.owner==tackler and victim.reaction,'no counter-tackle')
 		-- C688/C690 DBRA words: 12 + 108 held ticks, then 9dce clears Z.
 		for i=1,120 do assert(victim:resume_action(m) and victim.z==1,'knockdown duration') end

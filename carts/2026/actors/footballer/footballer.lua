@@ -1,6 +1,6 @@
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
-local standing_throw<const> = require('actors/footballer/standing_throw')
+local contact_action<const> = require('actors/footballer/contact_action')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local discipline<const> = require('actors/footballer/discipline')
@@ -17,7 +17,6 @@ local outfield<const> = require('actors/footballer/off_ball_ai')
 local aerial<const> = require('actors/footballer/aerial')
 local challenge<const> = require('actors/footballer/challenges')
 local combat<const> = require('actors/footballer/duels')
-local reaction<const> = require('actors/footballer/hit_reactions')
 local movement<const> = require('actors/footballer/movement')
 local s16<const> = require('game/words').signed16
 
@@ -32,13 +31,13 @@ local footballer_actor<const> = {
 setmetatable(footballer_actor, { __index = world_object })
 
 function footballer_actor.register()
-	standing_throw.register()
+	combat.register()
 	prefab.define({
 		def_id = 'footballer',
 		class = footballer_actor,
 		components = {
 			timeline_component.new,
-			fsm_component.factory({'standing_throw'}),
+			fsm_component.factory({'duel'}),
 		},
 		defaults = {
 			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face=0,
@@ -50,8 +49,8 @@ function footballer_actor.register()
 			lane=0, aim_x=0, aim_y=0, turn_sign=0, last_face=0, command=63, last_command=63,
 			turn_graphic=0, turn_hold=0, pivot_left=0, pivot_frames=0, pivot_base=0, pivot_face=0,
 			turn_command=0, task=0, remaining=0, switch_wait=0, pursuing=false, defending=false,
-			slide_speed=0, sliding=false, reaction=false, hit_step=0, hit_flags=0, hit_speed=0,
-			hit_dz=0, hit_heading=0,
+			slide_speed=0, reaction=false, hit_flags=0, hit_speed=0,
+			hit_heading=0,
 		},
 	})
 end
@@ -78,16 +77,15 @@ function footballer_actor:initialize()
 end
 
 function footballer_actor:ondespawn()
-	if self.gripped then self.state_machines:dispatch('cancel_throw') end
+	if self.gripped then self.state_machines:dispatch('cancel_grip') end
 end
 
 -- Actions already in flight still own the actor at a stoppage.
 function footballer_actor:resume_action(match)
 	local busy=false
 	if self.held_by then return true
-	elseif self.duel then self.duel(match,self,self.attacker);busy=self.duel~=nil
-	elseif self.reaction then busy=reaction.advance(match,self)
-	elseif self.sliding then busy=challenge.resume(match,self)
+	elseif self.duel then return contact_action.advance(self,match)
+	elseif self.reaction then return self.state_machines:dispatch('react')
 	elseif self.aerial~=0 then busy=aerial.advance(match,self)
 	elseif self.pivot_left~=0 then busy=challenge.pivot_step(self)
 	elseif self.turn_graphic~=0 then busy=challenge.turn_step(self)
@@ -116,8 +114,8 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 		if keys&32~=0 and footballer.last_command&32~=0 and combat.try_duel(match,footballer,x,y,stick) then return true
 		elseif keys&16~=0 and footballer.last_command&16~=0
 			and (ball.flags&ball_flags.held~=0 or ball.z//65536<0x100 or (footballer.distance>=0x200 and footballer.mark_dist<0xc4000)) then
-			if footballer.mark_dist>=0x14400 then challenge.slide(footballer);challenge.drift(footballer)
-			else combat.close_range_strike(match,footballer,x,y);return true end
+			if footballer.mark_dist>=0x14400 then footballer.state_machines:dispatch('slide')
+			else combat.close_range_strike(footballer,x,y);return true end
 		elseif moving then challenge.shadow(footballer,x,y)
 		else
 			footballer.x,footballer.y=x,y

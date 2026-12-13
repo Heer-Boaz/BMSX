@@ -1,154 +1,178 @@
 local grapples<const> = require('content/grapples')
-local field_kit<const> = require('content/footballer_poses')
-local timing<const> = require('content/action_timing')
+local moves<const> = require('content/contact_poses')
 local contact<const> = require('rules/contact')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
-local poses<const> = require('actors/footballer/pose')
-local wait<const> = coroutine.yield
-local moves<const> = require('content/contact_poses')
 local s16<const> = require('game/words').signed16
-local hit_start<const>,airborne_hit<const>,skidding<const>,getting_up<const> = 0,1,2,3
 
--- c51a: a thrown or struck player asks the official on landing. A
--- same-tick attempted second call cannot award the same contact twice.
-local land<const> = function(match,opponent,challenger,sign)
-	sound.play(cues.body_lands);opponent.air_x=nil;opponent.draw_z=0
-	match.referee:judge_contact(match,challenger,opponent)
-	local down<const> = sign>0 and moves.knocked_down_east or moves.knocked_down_west
-	for i=0,moves.rise_frames do
-		opponent.kick_graphic=down+i
-		for j=1,(i==0 and moves.prone_ticks or moves.rise_ticks) do wait() end
-	end
-	opponent.duel=nil;opponent.reaction=false;opponent.kick_graphic=0;opponent.target=opponent.facing
-	opponent.task,opponent.play,opponent.remaining=0,0,0
-	opponent.face=0;opponent.z=0;opponent.hit_flags=0
+-- A counter-tackle can interrupt the slide that just won possession.
+-- That action never resumes, even when it had not issued its first pose.
+local interrupt<const> = function(self,challenger)
+	self.attacker,self.reaction=challenger,true
+	if self.duel then self.state_machines:dispatch('interrupted') end
+	self.aerial=0;self.pivot_left=0;self.turn_graphic=0
+	self.play=0;self.task=0;self.remaining=0;self.action=0
+	self.kick_graphic=0;self.pose_stride=8;self.draw_z=0
 end
 
--- C442/CA18: the referee sees the release. The picture moves through the air
--- but the official position stays at the thrower's feet right up to landing.
-local fly_from_throw<const> = function(match,opponent,thrower)
+local hit<const> = function(self,challenger,effect)
+	interrupt(self,challenger)
+	if effect&contact.keep_facing==0 then
+		self.facing=(challenger.facing+128)&255
+		self.target=self.facing
+	end
+	self.hit_flags=effect&contact.kind_mask
+end
+
+-- The effect is pending until the victim's own slot. In particular a
+-- captain's sweep compares headings here, not on the attacker's turn.
+local react<const> = function(self)
+	local match<const> = self.scene.members.match
+	local effect<const> = self.hit_flags
+	if effect==contact.captain_sweep then
+		sound.play(cues.sweep)
+		self.face=2
+		local heading<const> = self.attacker.facing
+		self.hit_heading=heading
+		if (self.facing-heading+64)&128~=0 then
+			self.facing,self.hit_speed=(heading+128)&255,48
+			return '/sweep_air'
+		end
+		self.facing,self.hit_speed=heading,112
+		return '/sweep_skid'
+	end
+	if effect==contact.knockdown then
+		match.ball:drop(match.owner,self)
+		sound.play(cues.body_hit)
+		self.face=1
+		return '/knockdown'
+	end
 	sound.play(cues.body_hit)
-	opponent.face=2
-	match.referee:judge_contact(match,thrower,opponent)
-	local direction<const> = opponent.facing==0 and 1 or -1
-	local flight_poses<const> = (direction>0 and grapples.east or grapples.west).throw.airborne
-	local release_y<const> = opponent.y
-	local flight_x,height,vertical_speed=opponent.x+direction*128,0,40
-	local air_ticks=0
-	while true do
-		flight_x=flight_x+direction*8
-		height=height+vertical_speed
-		if height<0 then break end
-		vertical_speed=vertical_speed-3
-		opponent.air_x,opponent.draw_z=flight_x,height
-		opponent.kick_graphic=flight_poses[1+math.min(#flight_poses-1,air_ticks//grapples.throw_pose_ticks)]
-		wait()
-		air_ticks=air_ticks+1
-	end
-	sound.play(cues.body_lands) -- CA78 before the separate C51A landing cue
-	opponent.x,opponent.y,opponent.facing=flight_x+direction*128,release_y,opponent.facing~128
-	land(match,opponent,thrower,direction)
-end
-
--- Bit 9 at bee4 -> c4aa. The kick sends the victim backwards even
--- without possession. Projection moves in the air; the record moves at c524.
-local knocked<const> = function(match,opponent,challenger)
-	sound.play(cues.body_hit);opponent.face=2;match.ball:drop(match.owner,opponent)
-	opponent.facing=(opponent.target+64)&128;opponent.target=opponent.facing
-	local sign<const> = opponent.facing==0 and -1 or 1
-	local x,height,vertical_speed=opponent.x,0,24
-	for index=1,#moves.knocked_back do
-		local pose<const> = moves.knocked_back[index]
-		local elapsed=0
-		repeat
-			x=s16(x+sign*32);height=height+vertical_speed
-			if height<0 then opponent.x=x;land(match,opponent,challenger,sign);return end
-			vertical_speed=vertical_speed-3
-			opponent.air_x,opponent.draw_z=x,height
-			opponent.kick_graphic=pose.pose+(sign<0 and 8 or 0)
-			wait();elapsed=elapsed+1
-		until elapsed==pose.ticks -- the last pose has no timer; it lands
-	end
-end
-
--- 7658/0af4 diverts the holder's field task to bee4. C674 jumps to
--- 9d9e, which discards the old stack (MOVEA.L A6,A7). A slide which
--- just won the ball is a legal victim, but its old pose PC never resumes.
-local interrupt<const> = function(opponent,challenger)
-	opponent.hit_step=hit_start;opponent.attacker=challenger;opponent.reaction=true
-	opponent.sliding=false;opponent.aerial=0;opponent.pivot_left=0;opponent.turn_graphic=0
-	opponent.play=0;opponent.task=0;opponent.remaining=0;opponent.action=0;opponent.kick_graphic=0;opponent.pose_stride=8;opponent.draw_z=0
-end
-
-local hit<const> = function(opponent,challenger,effect)
-	interrupt(opponent,challenger)
-	if effect&contact.keep_facing==0 then opponent.facing=(challenger.facing+128)&255;opponent.target=opponent.facing end
-	opponent.hit_flags=effect&contact.kind_mask
-	if effect==contact.knock_back then opponent.duel=coroutine.wrap(knocked) end
-end
-
--- Both knockdowns pass c684/9dc4/9dce: restore the field heading
--- and clear the actor record's Z only now, not on the impact tick.
-local recover<const> = function(opponent)
-	opponent.reaction=false;opponent.pursuing=false;opponent.face=0;opponent.target=opponent.facing;opponent.z=0
-	return false
-end
-
--- bee4 dispatches the pending effect, not the tackle's graphic. Bit 8
--- enters c646; the captain's signed 8005 at b3c2 instead enters c028.
-local advance<const> = function(match,opponent)
-	if opponent.hit_flags==contact.knockdown then
-		if opponent.action==0 then match.ball:drop(match.owner,opponent);sound.play(cues.body_hit);opponent.face=1;poses.start(opponent,field_kit.knockdown,timing.knockdown)
-		else
-			poses.advance(opponent)
-			if opponent.action==0 then
-				if opponent.hit_step~=getting_up then opponent.hit_step=getting_up;poses.start(opponent,field_kit.get_up,timing.stand_back_up)
-				else return recover(opponent) end
-			end
-		end
-		return true
+	self.face=2
+	if effect==contact.knock_back then
+		match.ball:drop(match.owner,self)
+		self.facing=(self.target+64)&128
+		self.target=self.facing
+		self.hit_direction=self.facing==0 and -1 or 1
+		return '/knocked_back'
 	end
 
-	-- c028..c09e: the direction BEFORE impact decides whether the
-	-- player skids on the ground or flies backwards. cb0c keeps its
-	-- altitude on the task stack; it does not write actor-record Z.
-	if opponent.hit_step==getting_up then
-		poses.advance(opponent)
-		if opponent.action==0 then return recover(opponent) end
-		return true
+	-- Both releases are judged before the first displacement.
+	match.referee:judge_contact(match,self.attacker,self)
+	local direction<const> = self.facing==0 and 1 or -1
+	self.hit_direction=direction
+	if effect==contact.shoved then
+		self.x=s16(self.x+direction*96)
+		return '/stagger'
 	end
-	if opponent.hit_step==hit_start then
-		sound.play(cues.sweep);opponent.face=2
-		local heading<const> = opponent.attacker.facing
-		local goes_airborne<const> = ((opponent.facing-heading+64)&128)~=0
-		opponent.hit_heading=heading;opponent.facing=heading;opponent.sweep_cell=1
-		if goes_airborne then
-			opponent.facing=(heading+128)&255
-			opponent.hit_step=airborne_hit;opponent.hit_speed=48;opponent.hit_dz=32
-			opponent.sweep_strip=moves.sweep_air
-		else opponent.hit_step=skidding;opponent.hit_speed=112;opponent.sweep_strip=moves.sweep_skid end
-		opponent.pose_wait=opponent.sweep_strip[1].ticks-1
-	elseif opponent.pose_wait==0 then
-		opponent.sweep_cell=opponent.sweep_cell+1
-		local frame<const> = opponent.sweep_strip[opponent.sweep_cell]
-		if not frame then
-			opponent.hit_step=getting_up;poses.start(opponent,field_kit.skid_recovery,timing.skid_recovery);return true
-		end
-		opponent.pose_wait=frame.ticks and frame.ticks-1 -- final airborne frame lasts until landing
-	elseif opponent.pose_wait then opponent.pose_wait=opponent.pose_wait-1 end
-	if opponent.hit_step==airborne_hit then
-		opponent.draw_z=opponent.draw_z+opponent.hit_dz
-		if opponent.draw_z<0 then
-			opponent.draw_z=0;opponent.hit_step=skidding;opponent.sweep_strip=moves.sweep_landed
-			opponent.sweep_cell=1;opponent.pose_wait=moves.sweep_landed[1].ticks-1
-		else opponent.hit_dz=opponent.hit_dz-3 end
-	end
-	opponent.action=opponent.sweep_strip[opponent.sweep_cell].pose
-	local dx<const>,dy<const> = geo.vector(opponent.hit_heading,opponent.hit_speed)
-	opponent.x=s16(opponent.x+dx//0x20000);opponent.y=s16(opponent.y+dy//0x20000)
-	if opponent.hit_step==skidding then opponent.hit_speed=math.max(0,opponent.hit_speed-4) end
-	return true
+	self.release_y=self.y
+	return direction>0 and '/thrown_east' or '/thrown_west'
 end
-return {interrupt=interrupt,hit=hit,fly_from_throw=fly_from_throw,advance=advance}
+
+local recover<const> = function(self)
+	if self.hit_flags==contact.shoved then
+		self.hit_flags=0
+	else
+		self.pursuing=false
+	end
+	self.action,self.reaction,self.face=0,false,0
+	self.target,self.z=self.facing,0
+	return '/ready'
+end
+
+local sweep_step<const> = function(self)
+	local dx<const>,dy<const> = geo.vector(self.hit_heading,self.hit_speed)
+	self.x=s16(self.x+dx//0x20000)
+	self.y=s16(self.y+dy//0x20000)
+end
+
+local skid<const> = function(self)
+	sweep_step(self)
+	self.hit_speed=math.max(0,self.hit_speed-4)
+end
+
+-- Only the projection moves before landing. The last horizontal increment
+-- belongs to the landing turn, which has no flight sample of its own.
+local thrown<const> = function(self,pose,tick)
+	self.air_x=self.x+self.hit_direction*(128+8*(tick+1))
+	self.kick_graphic=pose
+end
+
+local knocked_back<const> = function(self,pose,tick)
+	local sign<const> = self.hit_direction
+	self.air_x=s16(self.x+sign*32*(tick+1))
+	self.kick_graphic=pose+(sign<0 and 8 or 0)
+end
+
+local land<const> = function(self)
+	local match<const> = self.scene.members.match
+	if self.hit_flags==contact.thrown then
+		sound.play(cues.body_lands) -- CA78 precedes the separate C51A cue
+		self.x=self.air_x+self.hit_direction*(8+128)
+		self.y,self.facing=self.release_y,self.facing~128
+	else
+		self.x=s16(self.air_x+self.hit_direction*32)
+	end
+	sound.play(cues.body_lands)
+	self.air_x,self.draw_z=nil,0
+	match.referee:judge_contact(match,self.attacker,self)
+	return '/prone'
+end
+
+local add_states<const> = function(states)
+	states.knockdown={
+		poses=moves.knockdown, finished='/get_up',
+	}
+	states.get_up={
+		poses=moves.get_up, finished=recover,
+	}
+	states.sweep_air={
+		poses=moves.sweep_air, arc=moves.leap_arc, motion=sweep_step,
+		finished='/sweep_landed',
+	}
+	states.sweep_landed={
+		poses=moves.sweep_landed, motion=skid,
+		enter=function(self) self.draw_z=0 end, finished='/skid_recovery',
+	}
+	states.sweep_skid={
+		poses=moves.sweep_skid, motion=skid, finished='/skid_recovery',
+	}
+	states.skid_recovery={
+		poses=moves.skid_recovery, finished=recover,
+	}
+	states.stagger={
+		poses={{hold=grapples.shove_stagger_ticks,value={east=grapples.east.lunge.shoved,west=grapples.west.lunge.shoved}}},
+		apply=function(self,pose) self.kick_graphic=self.hit_direction>0 and pose.east or pose.west end,
+		finished=function(self)
+			self.x=s16(self.x+self.hit_direction*128)
+			self.kick_graphic=0
+			return '/get_up'
+		end,
+	}
+	states.thrown_east={
+		poses=grapples.east.throw.airborne, arc=moves.throw_arc, apply=thrown, finished=land,
+	}
+	states.thrown_west={
+		poses=grapples.west.throw.airborne, arc=moves.throw_arc, apply=thrown, finished=land,
+	}
+	states.knocked_back={
+		poses=moves.knocked_back, arc=moves.knock_arc, apply=knocked_back, finished=land,
+	}
+	local rise<const> = {{hold=moves.prone_ticks,value=0}}
+	for i=1,moves.rise_frames do rise[i+1]={hold=moves.rise_ticks,value=i} end
+	states.prone={
+		poses=rise,
+		apply=function(self,offset)
+			self.kick_graphic=(self.hit_direction>0 and moves.knocked_down_east or moves.knocked_down_west)+offset
+		end,
+		finished=function(self)
+			self.reaction,self.target=false,self.facing
+			self.task,self.play,self.remaining=0,0,0
+			self.face,self.z,self.hit_flags=0,0,0
+			return '/ready'
+		end,
+	}
+end
+
+return {interrupt=interrupt,hit=hit,react=react,add_states=add_states}

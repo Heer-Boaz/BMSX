@@ -145,7 +145,7 @@ local advance<const> = function(match,footballer,t)
 						local x<const>,y<const> = footballer:step_for_ai()
 						scan(match,footballer,x,y)
 						if (match.rng&31)>=footballer.challenge_skill and footballer.mark_dist>=0x14400 then
-							challenge.slide(footballer);challenge.drift(footballer);return
+							footballer.state_machines:dispatch('slide');return
 						end
 					end
 					begin_chase(match,footballer,t)

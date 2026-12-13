@@ -20,7 +20,7 @@ local nearest<const> = function(match,side,x,y)
 	local best,dist=match.players[side*11+1],65535
 	for i=side*11+1,side*11+9 do
 		local footballer<const> = match.players[i]
-		if not (footballer.sent_off or footballer.duel or footballer.reaction or footballer.set_task or footballer.sliding or footballer.action~=0 or footballer.aerial~=0) then
+		if not (footballer.sent_off or footballer.duel or footballer.reaction or footballer.set_task or footballer.action~=0 or footballer.aerial~=0) then
 			local dx<const>,dy<const> = footballer.x-x,footballer.y-y
 			local d<const> = (dx*dx+dy*dy)>>16
 			if d<dist then best,dist=footballer,d end

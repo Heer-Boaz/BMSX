@@ -1,5 +1,6 @@
 local ball_flags<const> = require('rules/ball_flags')
 local field_kit<const> = require('content/footballer_poses')
+local committed<const> = require('game/relations').committed
 local contact<const> = require('rules/contact')
 local sound<const> = require('game/sound')
 local reaction<const> = require('actors/footballer/hit_reactions')
@@ -89,52 +90,52 @@ local turn_step<const> = function(challenger)
 	return true
 end
 
--- b352/cd46: a pose containing bit 15 probes *after* yielding. In
--- particular there is no hit on the first frame of the sliding pose.
-local slide<const> = function(challenger)
-	sound.play(0x18) -- b360, at the beginning of the slide, not its hit
-	challenger.sliding=true;challenger.z=1;challenger.facing=challenger.target;challenger.remaining=0;challenger.pursuing=false
-	challenger.slide_speed=challenger.captain and 124 or 94
-	challenger.slide_strip=moves.slide;challenger.slide_cell=1
-	challenger.pose_wait=moves.slide[1].ticks-1;challenger.action=moves.slide[1].pose
-end
-local drift<const> = function(challenger)
-	local dx<const>,dy<const> = geo.vector(challenger.facing,challenger.slide_speed)
-	challenger.x=s16(challenger.x+dx//0x20000);challenger.y=s16(challenger.y+dy//0x20000)
-	challenger.slide_speed=math.max(0,challenger.slide_speed-4)
-end
-local resume<const> = function(match,challenger)
-	local strip=challenger.slide_strip
-	if strip==moves.slide then
-		-- 7692/770e scans positive opposing records holding the ball.
-		-- Exactly one actor can satisfy that invariant.
-		local other<const> = match.owner
-		if other and other.has_ball and other.side~=challenger.side and not other.is_goalkeeper and not other.reaction and not other.duel then
-			local dx<const>,dy<const> = geo.vector(challenger.facing,64)
-			if ((challenger.x+dx//0x20000-other.x+128)&65535)<256 and ((challenger.y+dy//0x20000-other.y+128)&65535)<256 then
-				reaction.hit(other,challenger,challenger.captain and (contact.keep_facing|contact.captain_sweep) or contact.knockdown)
-				other.has_ball=false;challenger.has_ball=true;match.owner=challenger
-				match.history=((match.history<<1)|1)&65535;challenger.new_turn=true
-				local b<const> = match.ball
-				b.flags=(b.flags&0x37fe)|ball_flags.held|(challenger.side<<14)|challenger.side
-				sound.play(0x3a) -- cdbe after the transfer
-			end
-		end
-	end
-	if challenger.pose_wait==0 then
-		local cell=challenger.slide_cell+1
-		if cell>#strip then
-			if strip==moves.slide_recovery then
-				challenger.sliding=false;challenger.z=0;challenger.action=0;challenger.task=0
-				return false
-			end
-			strip=moves.slide_recovery;challenger.slide_strip=strip
-			cell=challenger.has_ball and 2 or 1
-		end
-		challenger.slide_cell=cell;challenger.action=strip[cell].pose;challenger.pose_wait=strip[cell].ticks-1
-	else challenger.pose_wait=challenger.pose_wait-1 end
-	drift(challenger)
-	return true
+-- B352 issues the first slide sample and moves the feet immediately.
+local begin_slide<const> = function(self)
+	sound.play(0x18)
+	self.z,self.facing=1,self.target
+	self.remaining,self.pursuing=0,false
+	self.slide_speed=self.captain and 124 or 94
 end
 
-return {pivot=pivot,pivot_step=pivot_step,carry=carry,shadow=shadow,turn_step=turn_step,slide=slide,drift=drift,resume=resume}
+local drift<const> = function(self)
+	local dx<const>,dy<const> = geo.vector(self.facing,self.slide_speed)
+	self.x=s16(self.x+dx//0x20000)
+	self.y=s16(self.y+dy//0x20000)
+	self.slide_speed=math.max(0,self.slide_speed-4)
+end
+
+-- CD46 checks the previous sample, including the last one. Only the
+-- carrier can lose possession, even if another player is closer.
+local tackle<const> = function(self,match)
+	local other<const> = match.owner
+	if not other or not other.has_ball or other.side==self.side or other.is_goalkeeper or committed(other) then return end
+	local dx<const>,dy<const> = geo.vector(self.facing,64)
+	if ((self.x+dx//0x20000-other.x+128)&65535)>=256 or ((self.y+dy//0x20000-other.y+128)&65535)>=256 then return end
+	reaction.hit(other,self,self.captain and (contact.keep_facing|contact.captain_sweep) or contact.knockdown)
+	other.has_ball,self.has_ball,match.owner=false,true,self
+	match.history=((match.history<<1)|1)&65535
+	self.new_turn=true
+	local ball<const> = match.ball
+	ball.flags=(ball.flags&0x37fe)|ball_flags.held|(self.side<<14)|self.side
+	sound.play(0x3a)
+end
+
+local add_states<const> = function(states)
+	states.slide={
+		poses=moves.slide, enter=begin_slide, before=tackle, motion=drift, interruptible=true,
+		finished=function(self) return self.has_ball and '/slide_rise' or '/slide_miss' end,
+	}
+	states.slide_miss={
+		poses=moves.slide_miss, motion=drift, interruptible=true, finished='/slide_rise',
+	}
+	states.slide_rise={
+		poses=moves.slide_rise, motion=drift, interruptible=true,
+		finished=function(self)
+			self.z,self.action,self.task=0,0,0
+			return '/ready'
+		end,
+	}
+end
+
+return {pivot=pivot,pivot_step=pivot_step,carry=carry,shadow=shadow,turn_step=turn_step,add_states=add_states}

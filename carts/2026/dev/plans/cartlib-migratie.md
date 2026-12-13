@@ -54,35 +54,55 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   `world.update()`. De proef controleert geen presentatie of PCM. Historische
   hostinvoer bij circa 50 Hz is geen speltickreplay bij de nieuwe frequentie.
 
-## Stand na de eerste speelbare omzetting (13 december 2026)
+## Stand na de duelmigratie (13 december 2026)
 
-* De staande worp in `actors/footballer/standing_throw.lua` gebruikt een
-  speler-FSM met fysieke, handmatig gestapte Timelines. De gameplaybeurt van
-  de werper is het klokmoment. De laatste gekoppelde houding eindigt met
-  `on_finished`; daarna loopt de werper door en krijgt het slachtoffer de
-  vlucht bij zijn eerstvolgende eigen beurt. De vlucht en landing in
-  `hit_reactions.lua` gebruiken nog een eigen coroutine, niet de klok van
-  de werper. De bewegende greep in `grappling.lua` is nog niet omgezet.
-* In de bestaande contactsuite: bij alleen `east.throw.paired[1].hold=12`
-  blijven beide poses zeven ticks langer gekoppeld. Los op 22 in plaats van
-  15; west nog op 15. Ook afbreken en omgekeerde veldslots zijn gecontroleerd.
-  De keeperproeven sturen nu op spelgebeurtenissen en gebruiken de versnelde
-  selectie. De opgenomen invoer en de testbudgetten zijn niet veranderd.
-* 140 gastcases in 38 suites geslaagd. De native bekerproef met de nieuwe
-  sessie en wereld haalt 85.819 ticks, zeven zeges, checksum 1231125166.
-  Geen conclusie over identieke historische hostframes, PCM of Mini-snelheid.
+* De twintig veldspelers hebben elk één `duel`-FSM en één fysieke Timeline
+  `contact`. De FSM bepaalt welke van de 29 actiefasen mag starten, wat die
+  mag onderbreken en welke fase volgt via `on_finished`. `contact_action.lua` bindt iedere fase aan
+  dezelfde handmatige klok met eigen `play_options.params` en `frame_count`.
+  De poses en vluchtbanen zijn gedeelde inhoud, de afspeelpositie hoort bij
+  de individuele veldspeler. Er is geen extra update in de animatiegroep.
+* `grappling.lua`: de werper toont beide kits op één anker. De bewegende
+  greep controleert de **vorige** reikpose, inclusief de laatste. Na loslaten
+  reageert de tegenstander pas op diens eigen veldbeurt. Afbreken geeft
+  geen worp, geluid of melding bij de scheidsrechter.
+* `duels.lua`, `challenges.lua` en `hit_reactions.lua`: sprongen, trappen,
+  sliding, vallen, doorschuiven en opstaan gebruiken dezelfde klok. De
+  sliding kan pas na de eerste stap de bal winnen. Een tegenactie of kaart
+  kan een sliding of staande trap definitief onderbreken. De projectie van
+  een geworpen speler beweegt al vóór de officiële landingspositie wijzigt.
+  Hoogte nul telt nog als vlucht; de volgende negatieve stap is de landing.
+* De contactsuite controleert twee gelijktijdige, versprongen grepen, afbreken
+  tijdens het dragen en omgekeerde veldslots. Bij alleen
+  `east.throw.paired[1].hold=12` laten beide lagen op tick 22 los in plaats
+  van 15; west blijft op 15. De proeven met acht afzonderlijke velden voor
+  doellijnen en geweigerde speciale schoten sluiten de scène per variant,
+  zoals een echte wedstrijd. Referentie-uitkomsten en budgetten zijn gelijk.
+* 142 gastcases in 38 suites geslaagd. De native bekerproef haalt 85.819
+  ticks, zeven zeges, checksum 1231125166. Ook de tussencontroles zijn
+  gelijk. Dit bewijst geen identieke historische hostframes, PCM of Mini-snelheid.
+  Bij de vorige stap met alleen de staande worp slaagden 140 gastcases;
+  de keeperproeven stuurden op spelgebeurtenissen met versnelde selectie.
 * Release, TS OffscreenMachine, eerste 6.000 fysieke frames met toetsen:
-  bij de veldintrede liep de simulatie kort achter, aan het eind niet meer.
-  De hoogste per beeld gemeten heapbezetting op het veld was 908.184 van
-  3.571.712 bytes. Dit is geen meting van alle allocaties of van zeven rondes.
-  WSL-softwarehost, `contact-field-input`, 6.470 frames inclusief 500 opwarmframes,
-  ongepaceerd zonder audio: gemiddeld 4,833 ms, p99 5 ms, maximum 10,933 ms,
-  nul periodeoverschrijdingen. Dit meet de hostkosten, niet het aantal
-  unieke gastbeelden of de juistheid van de oude route op de nieuwe klok.
-* Vervolg: bewegende greep en andere duels, wedstrijdfasen, keeper en
-  spelregels. Beoordeel daarna de echte prioriteitskeuzes in
-  `off_ball_ai.lua` voor een Behaviour Tree. De geordende veldbeurt, het
-  aantal beslissingen en het verbruik van toeval blijven leidend.
+  hoogste per beeld gemeten heapbezetting op het veld 1.397.472 van 3.571.712
+  bytes. Dit is geen meting van alle allocaties of van zeven rondes.
+  Voor alleen de staande worp was dit 908.184 bytes. De tussenversie met
+  25 afzonderlijke afspeelkanalen per speler bereikte 1.686.512 bytes. Dat
+  is geen geïsoleerde kostenvergelijking: sindsdien veranderde ook de BIOS
+  en kwamen de sliding en staande trap erbij.
+* Native WSL-softwarehost, `contact-field-input`, 6.470 frames inclusief
+  500 opwarmframes, ongepaceerd zonder audio: gemiddeld 4,905 ms, p99 5 ms,
+  maximum 8,884 ms, nul periodeoverschrijdingen. Bij alleen de staande worp
+  was dat 4,833 / 5 / 10,933 ms en eveneens nul overschrijdingen. Dit meet
+  hostkosten, geen unieke gastbeelden of gelijkheid van de oude invoerroute.
+* Aandachtspunt voor cartlib, niet aangepast: `fsm_component:on_bind`
+  abonneert elke speler ook bij uitsluitend lokale `dispatch` op alle
+  verschillende `on`-events. Hier zijn dat 11 namen × 20 spelers. Onderzoek
+  of lokale opdrachten zonder emitterabonnement ook andere carts helpen
+  voordat er een nieuw contract komt.
+* Vervolg: wedstrijdfasen, keeper en spelregels. Beoordeel daarna de echte
+  prioriteitskeuzes in `off_ball_ai.lua` voor een Behaviour Tree. De geordende
+  veldbeurt, het aantal beslissingen en het verbruik van toeval blijven leidend.
 
 ## Waar komen beslissingen te liggen?
 

@@ -1,17 +1,15 @@
 local field_kit<const> = require('content/footballer_poses')
-local timing<const> = require('content/action_timing')
+local challenge<const> = require('actors/footballer/challenges')
 local contact<const> = require('rules/contact')
 local cues<const> = require('audio/field_cues')
 local geo<const> = require('game/geometry')
 local relations<const> = require('game/relations')
-local poses<const> = require('actors/footballer/pose')
-local hit<const> = require('actors/footballer/hit_reactions').hit
-local standing_throw<const> = require('actors/footballer/standing_throw')
+local reaction<const> = require('actors/footballer/hit_reactions')
+local action<const> = require('actors/footballer/contact_action')
 local grapple<const> = require('actors/footballer/grappling')
 local sound<const> = require('game/sound')
 local s16<const> = require('game/words').signed16
 local moves<const> = require('content/contact_poses')
-local wait<const> = coroutine.yield
 
 -- 7622/76ca: first positive opponent record in the offset hit box.
 -- Unlike 7692 (a slide) a victim does not have to be carrying the ball.
@@ -20,66 +18,125 @@ local probe<const> = function(match,challenger,reach,effect)
 	local x<const>,y<const> = challenger.x+dx//0x20000,challenger.y+dy//0x20000
 	local opponent<const> = relations.opponent_at(match,challenger,x,y)
 	if not opponent then return false end
-	hit(opponent,challenger,effect)
+	reaction.hit(opponent,challenger,effect)
 	if effect==contact.knockdown then opponent.facing=challenger.facing;opponent.target=challenger.facing end -- b42e reverses 765c
 	return true
 end
 
--- ca84 / cb0c / ca18 use the same vertical step and DBRA pose timing.
--- Only ca18 advances X before testing for landing and probes behind the boot.
-local leap<const> = function(match,challenger,flight,heading,side_kick,directional)
-	local index=1
-	local dx,dy
-	if side_kick then dx=challenger.facing==0 and 20 or -20;dy=0
-	else dx,dy=geo.vector(heading,48);dx,dy=dx//0x20000,dy//0x20000 end
-	local height,vertical_speed=0,32
-	while true do
-		local pose<const> = flight[index]
-		local elapsed=0
-		repeat
-			height=height+vertical_speed
-			if side_kick then challenger.x=s16(challenger.x+dx) end
-			if height<0 then
-				sound.play(cues.body_lands);challenger.draw_z=0;challenger.shadowless=false;challenger.kick_graphic=0;challenger.duel=nil;return
-			end
-			vertical_speed=vertical_speed-3
-			if side_kick then
-				-- b6ae is MOVEQ #$80 (-128), not MOVE.W #$0080.
-				if probe(match,challenger,-128,contact.knock_back) then sound.play(cues.grapple_impact) end
-			else
-				challenger.x=s16(challenger.x+dx);challenger.y=s16(challenger.y+dy);probe(match,challenger,64,contact.knockdown)
-			end
-			challenger.draw_z=height;challenger.shadowless=not pose.shadow
-			challenger.kick_graphic=pose.pose+(directional and (((challenger.facing+16)&255)>>5) or 0)
-			wait()
-			elapsed=elapsed+1
-		until elapsed==pose.ticks -- untimed final pose ends at ground contact above
-		index=index+1
-	end
+local leap_step<const> = function(self,match)
+	self.x=s16(self.x+self.leap_dx)
+	self.y=s16(self.y+self.leap_dy)
+	probe(match,self,64,contact.knockdown)
 end
 
--- a3ae..a3da: direction relative to the mark selects a fixed composite
--- strip (b3ec) or eight directional composites (b454). Neither calls 2071a.
-local close_a<const> = function(match,challenger,x,y)
-	local opponent<const>,heading<const> = challenger.mark,challenger.target
+local side_kick_step<const> = function(self,match)
+	self.x=s16(self.x+self.leap_dx)
+	-- B6AE probes behind the boot: MOVEQ #$80 is signed.
+	if probe(match,self,-128,contact.knock_back) then sound.play(cues.grapple_impact) end
+end
+
+local land<const> = function(self)
+	sound.play(cues.body_lands)
+	self.draw_z,self.shadowless=0,false
+	return '/ready'
+end
+
+local land_side_kick<const> = function(self)
+	-- Only CA18 moves horizontally on the landing turn too.
+	self.x=s16(self.x+self.leap_dx)
+	return land(self)
+end
+
+local publish_leap<const> = function(self,frame)
+	self.shadowless=not frame.shadow
+	self.kick_graphic=frame.pose
+end
+
+local register<const> = function()
+	local ready<const> = {
+		entering_state=function(self)
+			self.duel,self.kick_graphic,self.pair_graphic=nil,0,nil
+		end,
+		on={
+			standing_throw=grapple.take_hold,
+			slide='/slide',
+			standing_strike='/standing_strike',
+			lunge=function(self) return self.facing==0 and '/reach_east' or '/reach_west' end,
+			side_kick=function(self)
+				self.leap_dx=self.facing==0 and 20 or -20
+				return self.facing==0 and '/side_kick_east' or '/side_kick_west'
+			end,
+			leap=function(self) return self.facing==0 and '/leap_east' or '/leap_west' end,
+			directional_leap='/directional_leap',
+			react=reaction.react,
+		},
+	}
+	local states<const> = {}
+	challenge.add_states(states)
+	states.standing_strike={
+		poses=moves.standing_strike, interruptible=true,
+		enter=function(self)
+			self.strike_base=field_kit.standing_strike+(self.facing>>5)
+			self.pose_stride=1
+			if probe(self.scene.members.match,self,256,contact.knock_back) then sound.play(cues.strike_connects) end
+		end,
+		apply=function(self,offset) self.action=self.strike_base+offset end,
+		finished=function(self)
+			self.action,self.pose_stride=0,8
+			return '/ready'
+		end,
+	}
+	grapple.add_states(states)
+	reaction.add_states(states)
+	for _,id in ipairs({'leap_east','leap_west'}) do
+		states[id]={
+			poses=moves[id], arc=moves.leap_arc, apply=publish_leap, motion=leap_step, finished=land,
+		}
+	end
+	for _,id in ipairs({'side_kick_east','side_kick_west'}) do
+		states[id]={
+			poses=moves[id], arc=moves.leap_arc, apply=publish_leap, motion=side_kick_step, finished=land_side_kick,
+		}
+	end
+	states.directional_leap={
+		poses=moves.leap_directional, arc=moves.leap_arc, motion=leap_step, finished=land,
+		apply=function(self,frame)
+			publish_leap(self,frame)
+			self.kick_graphic=self.kick_graphic+(((self.facing+16)&255)>>5)
+		end,
+	}
+	action.register(ready,states)
+end
+
+-- Travel follows the original stick angle even if the fixed artwork
+-- requires the player to face east or west.
+local close_range_strike<const> = function(challenger,x,y)
+	local opponent<const> = challenger.mark
 	local relative_heading<const> = (geo.polar(x-opponent.x,y-opponent.y)-opponent.facing+16)&0xe0
-	local flight=moves.leap_directional
-	if relative_heading==128 then challenger.facing=(heading+64)&128;challenger.target=challenger.facing;flight=challenger.facing==0 and moves.leap_east or moves.leap_west end
-	challenger.pursuing=false;challenger.duel=coroutine.wrap(leap);challenger.duel(match,challenger,flight,heading,false,relative_heading~=128)
+	local dx<const>,dy<const> = geo.vector(challenger.target,48)
+	challenger.leap_dx,challenger.leap_dy=dx//0x20000,dy//0x20000
+	challenger.pursuing=false
+	if relative_heading==128 then
+		challenger.facing=(challenger.target+64)&128
+		challenger.target=challenger.facing
+		challenger.state_machines:dispatch('leap')
+	else
+		challenger.state_machines:dispatch('directional_leap')
+	end
 end
 
 local try_duel<const> = function(match,challenger,x,y,nibble)
 	for i=1,10 do relations.scan(match,challenger,x,y) end -- bece publishes all ten before selecting a technique
 	local mark_distance<const>,opponent<const> = challenger.mark_dist,challenger.mark
 	if mark_distance<0x9000 then
-		if standing_throw.try_start(challenger,x) then return true end -- b490 falls through to bb24 on refusal
+		if grapple.try_throw(challenger,x) then return true end -- b490 falls through to bb24 on refusal
 	elseif mark_distance<0xc4000 and nibble~=14 and nibble~=13 then
 		local relative_heading<const> = (geo.polar(x-opponent.x,y-opponent.y)-opponent.facing+16)&0xe0
-		if nibble~=15 and relative_heading==128 then
-			grapple.start_lunge(match,challenger);return true
-		elseif nibble~=15 then
-			challenger.facing=(challenger.target+64)&128;challenger.target=challenger.facing;challenger.pursuing=false
-			challenger.duel=coroutine.wrap(leap);challenger.duel(match,challenger,challenger.facing==0 and moves.side_kick_east or moves.side_kick_west,challenger.facing,true,false);return true
+		if nibble~=15 then
+			challenger.facing=(challenger.target+64)&128
+			challenger.target=challenger.facing
+			challenger.pursuing=false
+			return challenger.state_machines:dispatch(relative_heading==128 and 'lunge' or 'side_kick')
 		end
 		-- Other mid-range holds have their own attack/victim programs.
 		-- Only the neutral path at a474/a480 rejoins the standing strike.
@@ -88,8 +145,6 @@ local try_duel<const> = function(match,challenger,x,y,nibble)
 	end
 	-- bb24 is a committed four-pose strike even when nobody is in reach.
 	challenger.facing=(challenger.target+64)&128;challenger.target=challenger.facing;challenger.pursuing=false
-	if probe(match,challenger,256,contact.knock_back) then sound.play(cues.strike_connects) end
-	poses.start(challenger,field_kit.standing_strike+(challenger.facing>>5),timing.standing_strike,1)
-	return true
+	return challenger.state_machines:dispatch('standing_strike')
 end
-return {try_duel=try_duel,close_range_strike=close_a}
+return {register=register,try_duel=try_duel,close_range_strike=close_range_strike}

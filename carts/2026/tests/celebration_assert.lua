@@ -1,4 +1,3 @@
-local timing<const> = require('content/action_timing')
 local assign<const> = require('game/controls').assign
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
@@ -95,10 +94,11 @@ local compare<const> = function(t,f,kind,prior)
 		a.stage,a.delay,a.hold,a.cell=r[2],r[3],r[4],r[5]
 	end
 	if f.scorer==16 then
-		-- Slot 7 is in c822 (c690 pose, next word c696), not ready
-		-- to accept 173d4 on the first dispatch. No wait is injected.
-		local a<const> = m.players[8];local rising<const>: *u16 = timing.stand_back_up
-		a.action=0x2d9;a.pose_next=&rising[3];a.pose_wait=4
+		-- Slot 7 is three ticks into the third get-up pose when the
+		-- goal is scored. The celebration waits for the real recovery.
+		local a<const> = m.players[8]
+		a.state_machines:transition_to('/get_up')
+		a.timelines:seek('contact',87)
 	end
 	m.rng=f.rng;m.tick=f.start-0x94e
 	local run,pose,lens,pan,centre,homes=0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5

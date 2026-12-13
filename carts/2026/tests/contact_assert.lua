@@ -1,5 +1,5 @@
 require('tests/football_world')
-local standing_throw<const> = require('actors/footballer/standing_throw')
+local grapple<const> = require('actors/footballer/grappling')
 local moves<const> = require('content/grapples')
 local combat<const> = require('actors/footballer/duels')
 local hit<const> = require('actors/footballer/hit_reactions').hit
@@ -31,7 +31,7 @@ local compare_throw<const> = function(west)
 	thrower.target=facing;thrower.mark=opponent;opponent.x=64*direction
 	match.referee.busy=true
 	match.owner.has_ball=false;match.owner=opponent;opponent.has_ball=true
-	assert(standing_throw.try_start(thrower,thrower.x))
+	assert(grapple.try_throw(thrower,thrower.x))
 	assert(not opponent.has_ball and match.ball.flags&0x8000==0)
 	for tick=0,14 do
 		assert(thrower.gripped==opponent and opponent:resume_action(match))
@@ -56,7 +56,7 @@ local reverse_order<const> = function(move,facing)
 	local match<const>,victim<const>,holder<const> = setup()
 	holder.x=0;holder.target=facing;holder.mark=victim
 	victim.x=facing==0 and 64 or -64
-	assert(standing_throw.try_start(holder,holder.x))
+	assert(grapple.try_throw(holder,holder.x))
 	for _,pose in ipairs(move.paired) do
 		for i=1,pose.hold do
 			assert(holder.gripped==victim and victim.held_by==holder)
@@ -75,19 +75,58 @@ return {kind='unit',tests={
 	paired_throw_west=function() compare_throw(true) end,
 	longer_first_hold_only_affects_east=function()
 		moves.east.throw.paired[1].hold=12
-		standing_throw.register()
+		combat.register()
 		reverse_order(moves.east.throw,0)
 		reverse_order(moves.west.throw,128)
+	end,
+	independent_grips=function()
+		local match<const>,first<const>,one<const> = setup()
+		local second<const>,two<const> = match.players[3],match.players[13]
+		first.mark,second.mark=one,two
+		second.target,second.x=first.target,first.x
+		one.x,two.x=64,64
+		assert(grapple.try_throw(first,first.x))
+		local opening<const> = moves.east.throw.paired[1]
+		for i=1,opening.hold do first:resume_action(match) end
+		assert(grapple.try_throw(second,second.x))
+		assert(first.pair_graphic~=second.pair_graphic and second.pair_graphic==opening.value.opponent)
+		local paired<const> = moves.east.throw.paired
+		for i=2,#paired do
+			for tick=1,paired[i].hold do
+				first:resume_action(match)
+				second:resume_action(match)
+			end
+		end
+		assert(not one.held_by and two.held_by==second)
+		one:resume_action(match)
+		assert(one.air_x and not two.air_x)
+		for i=1,opening.hold do second:resume_action(match) end
+		assert(not two.held_by and not two.air_x)
+	end,
+	cancel_moving_grip=function()
+		local match<const>,holder<const>,victim<const> = setup()
+		victim.x,victim.facing,victim.command=540,0,11
+		assert(combat.try_duel(match,holder,24,holder.y,11))
+		for _,pose in ipairs(moves.east.lunge.reach) do
+			local ticks<const> = pose.value.can_grab and 1 or pose.hold
+			for tick=1,ticks do holder:resume_action(match) end
+		end
+		assert(holder.gripped==victim and holder.air_x>holder.x)
+		local x<const> = victim.x
+		holder.state_machines:dispatch('cancel_grip')
+		assert(not holder.air_x and not holder.pair_graphic and not holder:resume_action(match))
+		assert(not victim.held_by and not victim:resume_action(match) and victim.x==x)
+		assert(not match.set_piece)
 	end,
 	cancel_before_release=function()
 		local match<const>,holder<const>,victim<const> = setup()
 		holder.mark=victim;victim.x=64
-		assert(standing_throw.try_start(holder,holder.x))
+		assert(grapple.try_throw(holder,holder.x))
 		holder:resume_action(match)
-		holder.state_machines:dispatch('cancel_throw')
+		holder.state_machines:dispatch('cancel_grip')
 		assert(not holder.gripped and not holder.duel and not victim.held_by)
 		assert(not victim.duel and not victim.reaction and not victim.air_x)
-		assert(standing_throw.try_start(holder,holder.x))
+		assert(grapple.try_throw(holder,holder.x))
 	end,
 	jump_lands_in_view=function()
 		local m<const>,a<const>,v<const> = setup()

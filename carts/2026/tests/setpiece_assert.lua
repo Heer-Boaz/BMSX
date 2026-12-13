@@ -109,6 +109,7 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 					if g.kind==set.corner then
 						assert(g.x==(goal==0 and 0x1a80 or -0x1a80) and g.y==(edge==0 and 0x80 or 0x1980))
 					else assert(g.x==m.line_x and g.y==m.line_y) end
+					m.scene:dispose()
 				end
 			end
 		end

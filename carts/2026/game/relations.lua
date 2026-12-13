@@ -26,8 +26,12 @@ end
 
 -- be94 / 76e0 test the sign of the FIELD record, not "currently in a
 -- pose": a sliding opponent is still positive, a paired or airborne one is not.
+local committed<const> = function(footballer)
+	return footballer.reaction or (footballer.duel and not footballer.duel.interruptible)
+end
+
 local available<const> = function(v)
-	return not v.sent_off and not v.duel and not v.reaction and not v.set_task and v.aerial==0
+	return not v.sent_off and not committed(v) and not v.set_task and v.aerial==0
 end
 
 -- 76ca scans the ten positive opponents in slot order. No keeper or ball
@@ -75,7 +79,7 @@ local select<const> = function(match,p,nibble)
 		footballer=match.owner;team.turn=team.turn+1
 	else
 		footballer=match.ranks[side][p.rank]
-		if footballer.reaction or footballer.duel or footballer.sent_off or (footballer.control and footballer~=old) then p.rank=(p.rank&3)+1;return end
+		if committed(footballer) or footballer.sent_off or (footballer.control and footballer~=old) then p.rank=(p.rank&3)+1;return end
 		if old==footballer then p.rank=1;return end
 		local forward<const> = side==0 and footballer.x or -footballer.x
 		if pair then
@@ -102,4 +106,4 @@ local select<const> = function(match,p,nibble)
 	old.switch_wait=(match.owner and match.owner.side~=side) and 0x22 or 0
 	footballer.boost=0;footballer.task=0;footballer.remaining=0;footballer.pursuing=false
 end
-return {rank=rank,scan=scan,select=select,available=available,opponent_at=opponent_at}
+return {rank=rank,scan=scan,select=select,committed=committed,available=available,opponent_at=opponent_at}

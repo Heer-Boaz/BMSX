@@ -69,6 +69,7 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 			elseif i==7 then r.action=5 end
 			kick.pass(m,a,a.x,a.y,i==8 and 32 or 35,i==8 and 0x800 or 0x1500)
 			assert(m.phase==1 and not m.special and m.ball.kicks~=0)
+			m.scene:dispose()
 		end
 	end,
 	keeper_box=function()
@@ -95,6 +96,7 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 					assert(a.hyper_landed and not a.goal_task and a.graphic==0x1182,'stripped pose through celebration')
 				end
 			end
+			m.scene:dispose()
 		end
 	end,
 }}
