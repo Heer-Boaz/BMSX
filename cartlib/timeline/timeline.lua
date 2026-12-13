@@ -51,8 +51,8 @@ end
 
 -- A timeline is the single mutable playback record scheduled by a component or
 -- parent sequence. Its immutable program remains shareable across playbacks;
--- steady transport operands are retained directly on this datapath.
-local timeline<const> = {}
+-- only the prefix boundary and updater depend on this playback.
+local timeline<const> = { play_rate = 1 }
 timeline.__index = timeline
 
 local build_frame_sequence<const> = function(sequence)
@@ -106,196 +106,6 @@ local frame_at_or_after<const> = function(position_units, units_per_frame)
 	return (position_units + units_per_frame - 1) // units_per_frame
 end
 
--- Playback mode is immutable program data. Frame traversal retains one
--- mode-specific datapath instead of decoding once, loop and pingpong policy on
--- every frame.
-local advance_frame_once<const> = function(self, owner)
-	local previous_frame<const> = self.head
-	local previous_time_ms<const> = self.position_ms
-	local current_frame<const> = previous_frame + 1
-	local last_frame<const> = self.last_frame
-	if current_frame > last_frame then
-		local duration_ms<const> = self.duration_ms
-		self.head = last_frame
-		self.position_ms = duration_ms
-		self.ended = true
-		self.direction = 1
-		local time_ms
-		local flags
-		if previous_frame == timelinestart_index then
-			time_ms = 0
-			flags = initial_flag
-		else
-			time_ms = duration_ms
-			if previous_frame ~= last_frame then
-				flags = sample_flag
-			else
-				flags = boundary_none
-			end
-		end
-		self.evaluate_play(
-			self,
-			owner,
-			previous_frame,
-			last_frame,
-			previous_time_ms,
-			time_ms,
-			1,
-			flags
-		)
-		return true
-	end
-	local time_ms
-	local flags
-	if previous_frame == timelinestart_index then
-		time_ms = 0
-		flags = sample_flag | initial_flag
-	else
-		time_ms = previous_time_ms + self.frame_duration
-		flags = sample_flag
-	end
-	self.head = current_frame
-	self.position_ms = time_ms
-	self.evaluate_play(
-		self,
-		owner,
-		previous_frame,
-		current_frame,
-		previous_time_ms,
-		time_ms,
-		1,
-		flags
-	)
-end
-
-local advance_frame_loop<const> = function(self, owner)
-	local previous_frame<const> = self.head
-	local previous_time_ms<const> = self.position_ms
-	local current_frame<const> = previous_frame + 1
-	if current_frame > self.last_frame then
-		self.head = 0
-		self.position_ms = 0
-		self.direction = 1
-		self.wrapped = true
-		local flags = sample_flag | wrapped_flag | boundary_loop
-		if previous_frame == timelinestart_index then
-			flags = flags | initial_flag
-		end
-		self.evaluate_play(
-			self,
-			owner,
-			previous_frame,
-			0,
-			previous_time_ms,
-			0,
-			1,
-			flags
-		)
-		return
-	end
-	local time_ms
-	local flags
-	if previous_frame == timelinestart_index then
-		time_ms = 0
-		flags = sample_flag | initial_flag
-	else
-		time_ms = previous_time_ms + self.frame_duration
-		flags = sample_flag
-	end
-	self.head = current_frame
-	self.position_ms = time_ms
-	self.evaluate_play(
-		self,
-		owner,
-		previous_frame,
-		current_frame,
-		previous_time_ms,
-		time_ms,
-		1,
-		flags
-	)
-end
-
-local advance_frame_pingpong<const> = function(self, owner)
-	local previous_frame<const> = self.head
-	local previous_time_ms<const> = self.position_ms
-	local direction<const> = self.direction
-	local last_frame<const> = self.last_frame
-	if previous_frame == timelinestart_index then
-		local current_frame = 0
-		local flags = sample_flag | initial_flag
-		if current_frame > last_frame then
-			current_frame = last_frame
-			flags = initial_flag | boundary_turn
-			if current_frame ~= previous_frame then
-				flags = flags | sample_flag
-			end
-			if current_frame > 0 then
-				self.direction = -1
-			end
-		end
-		self.head = current_frame
-		self.position_ms = 0
-		self.evaluate_play(
-			self,
-			owner,
-			previous_frame,
-			current_frame,
-			previous_time_ms,
-			0,
-			direction,
-			flags
-		)
-		return
-	end
-	local current_frame = previous_frame + direction
-	local time_ms
-	local flags
-	if current_frame < 0 then
-		current_frame = 0
-		self.direction = 1
-		flags = sample_flag | boundary_turn
-		time_ms = previous_time_ms
-	elseif current_frame > last_frame then
-		current_frame = last_frame
-		flags = boundary_turn
-		if current_frame ~= previous_frame then
-			time_ms = previous_time_ms + direction * self.frame_duration
-			flags = flags | sample_flag
-		else
-			time_ms = previous_time_ms
-		end
-		if current_frame > 0 then
-			self.direction = -1
-		end
-	else
-		time_ms = previous_time_ms + direction * self.frame_duration
-		flags = sample_flag
-	end
-	self.head = current_frame
-	self.position_ms = time_ms
-	self.evaluate_play(
-		self,
-		owner,
-		previous_frame,
-		current_frame,
-		previous_time_ms,
-		time_ms,
-		direction,
-		flags
-	)
-end
-
-local select_frame_advance<const> = function(program)
-	if program.playback_mode == playback_once then
-		return advance_frame_once
-	end
-	if program.playback_mode == playback_loop then
-		return advance_frame_loop
-	end
-	return advance_frame_pingpong
-end
-
 -- Entering or positioning continuous playback publishes frame zero once. Each
 -- retained steady updater consumes that playback-state invariant directly;
 -- 50 Hz evaluation does not rediscover the start sentinel every tick.
@@ -307,7 +117,7 @@ local update_continuous_unbounded<const> = function(self, owner, delta_time)
 	local direction<const> = self.direction
 	local time_ms<const> = previous_time_ms + delta_time * direction
 	self.position_ms = time_ms
-	self.evaluate_play(
+	self.program.evaluate_play(
 		self,
 		owner,
 		0,
@@ -326,7 +136,7 @@ local update_continuous_unbounded_initial<const> = function(self, owner, delta_t
 	local direction<const> = self.direction
 	local time_ms<const> = previous_time_ms + delta_time * direction
 	self.position_ms = time_ms
-	self.evaluate_play(
+	self.program.evaluate_play(
 		self,
 		owner,
 		timelinestart_index,
@@ -345,7 +155,7 @@ local update_continuous_once<const> = function(self, owner, delta_time)
 	if time_ms >= duration_ms then
 		self.ended = true
 		self.position_ms = duration_ms
-		self.evaluate_play(
+		self.program.evaluate_play(
 			self,
 			owner,
 			0,
@@ -358,7 +168,7 @@ local update_continuous_once<const> = function(self, owner, delta_time)
 		return true
 	end
 	self.position_ms = time_ms
-	self.evaluate_play(
+	self.program.evaluate_play(
 		self,
 		owner,
 		0,
@@ -379,7 +189,7 @@ local update_continuous_once_initial<const> = function(self, owner, delta_time)
 	if time_ms >= duration_ms then
 		self.ended = true
 		self.position_ms = duration_ms
-		self.evaluate_play(
+		self.program.evaluate_play(
 			self,
 			owner,
 			timelinestart_index,
@@ -392,7 +202,7 @@ local update_continuous_once_initial<const> = function(self, owner, delta_time)
 		return true
 	end
 	self.position_ms = time_ms
-	self.evaluate_play(
+	self.program.evaluate_play(
 		self,
 		owner,
 		timelinestart_index,
@@ -408,7 +218,7 @@ local update_continuous_loop<const> = function(self, owner, delta_time)
 	self.wrapped = false
 	local previous_time_ms = self.position_ms
 	local duration_ms<const> = self.duration_ms
-	local evaluate_play<const> = self.evaluate_play
+	local evaluate_play<const> = self.program.evaluate_play
 	local remaining = delta_time
 	local evaluated = false
 	while previous_time_ms + remaining >= duration_ms do
@@ -452,7 +262,7 @@ local update_continuous_loop_initial<const> = function(self, owner, delta_time)
 	local flags = initial_sample_range_flags
 	local previous_time_ms = self.position_ms
 	local duration_ms<const> = self.duration_ms
-	local evaluate_play<const> = self.evaluate_play
+	local evaluate_play<const> = self.program.evaluate_play
 	local remaining = delta_time
 	local evaluated = false
 	while previous_time_ms + remaining >= duration_ms do
@@ -493,7 +303,7 @@ end
 local update_continuous_pingpong<const> = function(self, owner, delta_time)
 	local previous_time_ms = self.position_ms
 	local duration_ms<const> = self.duration_ms
-	local evaluate_play<const> = self.evaluate_play
+	local evaluate_play<const> = self.program.evaluate_play
 	local remaining = delta_time
 	while remaining > 0 do
 		local direction<const> = self.direction
@@ -540,7 +350,7 @@ local update_continuous_pingpong_initial<const> = function(self, owner, delta_ti
 	local flags = initial_sample_range_flags
 	local previous_time_ms = self.position_ms
 	local duration_ms<const> = self.duration_ms
-	local evaluate_play<const> = self.evaluate_play
+	local evaluate_play<const> = self.program.evaluate_play
 	local remaining = delta_time
 	while remaining > 0 do
 		local direction<const> = self.direction
@@ -582,24 +392,25 @@ local update_continuous_pingpong_initial<const> = function(self, owner, delta_ti
 	self.position_ms = previous_time_ms
 end
 
-local update_immediate_frames<const> = function(self, owner)
+function timeline:advance(owner)
 	self.wrapped = false
 	self.frame_elapsed = 0
-	return self.advance_frame(self, owner)
+	return self.program:advance_frame(self, owner)
 end
 
 local update_timed_frames<const> = function(self, owner, delta_time)
 	self.wrapped = false
 	local frame_elapsed = self.frame_elapsed + delta_time
-	local frame_duration<const> = self.frame_duration
+	local program<const> = self.program
+	local frame_duration<const> = program.frame_duration
 	if frame_elapsed < frame_duration then
 		self.frame_elapsed = frame_elapsed
 		return false
 	end
-	local advance_frame<const> = self.advance_frame
+	local advance_frame<const> = program.advance_frame
 	repeat
 		frame_elapsed = frame_elapsed - frame_duration
-		if advance_frame(self, owner) then
+		if advance_frame(program, self, owner) then
 			self.frame_elapsed = frame_elapsed
 			return true
 		end
@@ -614,7 +425,8 @@ end
 local update_timed_loop_transport<const> = function(self, _owner, delta_time)
 	self.wrapped = false
 	local frame_elapsed<const> = self.frame_elapsed + delta_time
-	local frame_duration<const> = self.frame_duration
+	local program<const> = self.program
+	local frame_duration<const> = program.frame_duration
 	if frame_elapsed < frame_duration then
 		self.frame_elapsed = frame_elapsed
 		return false
@@ -637,7 +449,8 @@ end
 local update_timed_loop<const> = function(self, owner, delta_time)
 	self.wrapped = false
 	local frame_elapsed<const> = self.frame_elapsed + delta_time
-	local frame_duration<const> = self.frame_duration
+	local program<const> = self.program
+	local frame_duration<const> = program.frame_duration
 	if frame_elapsed < frame_duration then
 		self.frame_elapsed = frame_elapsed
 		return false
@@ -647,7 +460,7 @@ local update_timed_loop<const> = function(self, owner, delta_time)
 	local previous_frame = self.head
 	local previous_time_ms = self.position_ms
 	local frame_count<const> = self.last_frame + 1
-	local evaluate_play<const> = self.evaluate_play
+	local evaluate_play<const> = program.evaluate_play
 	local flags = sample_flag
 	if previous_frame == timelinestart_index then
 		flags = flags | initial_flag
@@ -698,7 +511,7 @@ end
 local select_updater<const> = function(program, positioned)
 	if not program.continuous then
 		if program.frame_duration <= 0 then
-			return update_immediate_frames
+			return timeline.advance
 		end
 		if program.playback_mode == playback_loop
 		and program.length > 0 then
@@ -737,38 +550,36 @@ local select_updater<const> = function(program, positioned)
 end
 
 function timeline.new(id, program)
-	local self<const> = setmetatable({}, timeline)
-	self.id = id
-	self.program = program
-	self.evaluate_play = program.evaluate_play
-	self.duration_ms = program.duration_ms
-	self.frame_duration = program.frame_duration
-	self.last_frame = program.last_frame
-	self.advance_frame = select_frame_advance(program)
-	self.play_rate = 1
-	bind_update(self, select_updater(program, false))
-	self.head = timelinestart_index
-	self.frame_elapsed = 0
-	self.position_ms = 0
-	self.ended = false
-	self.direction = 1
-	self.wrapped = false
-	return self
+	return setmetatable({
+		id = id,
+		program = program,
+		duration_ms = program.duration_ms,
+		last_frame = program.last_frame,
+		update = select_updater(program, false),
+		head = timelinestart_index,
+		frame_elapsed = 0,
+		position_ms = 0,
+		ended = false,
+		direction = 1,
+		wrapped = false,
+	}, timeline)
 end
 
 function timeline:rebind_program(program)
 	self.program = program
-	self.evaluate_play = program.evaluate_play
 	self.duration_ms = program.duration_ms
-	self.frame_duration = program.frame_duration
 	self.last_frame = program.last_frame
-	self.advance_frame = select_frame_advance(program)
 	bind_update(self, select_updater(program, self.head >= 0))
 	self.wrapped = false
 end
 
 function timeline:set_play_rate(play_rate)
-	self.play_rate = play_rate
+	if play_rate == 1 then
+		self.play_rate = nil
+		self.transport_update = nil
+	else
+		self.play_rate = play_rate
+	end
 	bind_update(self, select_updater(self.program, self.head >= 0))
 end
 
@@ -786,7 +597,7 @@ function timeline:set_frame_count(frame_count)
 		error('timeline frame_count must select a nonempty prefix of its frame program')
 	end
 	self.last_frame = frame_count - 1
-	self.duration_ms = frame_count * self.frame_duration
+	self.duration_ms = frame_count * program.frame_duration
 end
 
 function timeline:build(params)
@@ -806,12 +617,6 @@ function timeline:rewind()
 	self.ended = false
 	self.direction = 1
 	self.wrapped = false
-end
-
-function timeline:advance(owner)
-	self.wrapped = false
-	self.frame_elapsed = 0
-	return self.advance_frame(self, owner)
 end
 
 local move_to<const> = function(self, owner, frame, evaluate)
@@ -850,7 +655,7 @@ local move_to<const> = function(self, owner, frame, evaluate)
 end
 
 function timeline:advance_to(owner, frame)
-	return move_to(self, owner, frame, self.evaluate_play)
+	return move_to(self, owner, frame, self.program.evaluate_play)
 end
 
 -- A seek reconstructs destination state. Event tracks remain play-only unless
@@ -919,7 +724,7 @@ end
 -- scrub_time() reconstruct destination state and emit only tracks which opted
 -- into their respective positioning method.
 function timeline:advance_time_to(owner, time_ms)
-	return move_time(self, owner, time_ms, self.evaluate_play)
+	return move_time(self, owner, time_ms, self.program.evaluate_play)
 end
 
 function timeline:seek_time(owner, time_ms)
@@ -939,11 +744,12 @@ function timeline:snap_to_start(owner)
 		flags = initial_sample_range_flags
 	end
 	self.head = 0
-	bind_update(self, select_updater(self.program, true))
+	local program<const> = self.program
+	bind_update(self, select_updater(program, true))
 	self.frame_elapsed = 0
 	self.position_ms = 0
 	self.ended = false
-	self.evaluate_play(
+	program.evaluate_play(
 		self,
 		owner,
 		previous_frame,
@@ -964,7 +770,7 @@ function timeline:set_frame(frame)
 	if self.head < 0 then
 		self.position_ms = 0
 	else
-		self.position_ms = self.head * self.frame_duration
+		self.position_ms = self.head * self.program.frame_duration
 	end
 end
 

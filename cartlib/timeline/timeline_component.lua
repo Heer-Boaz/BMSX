@@ -143,6 +143,15 @@ local clear_entry_state<const> = function(entry, owner)
 	timeline_sequence_evaluator.clear_entry(entry, owner)
 end
 
+-- Keep only an explicit per-entry override. The program and the owner
+-- already carry the other two sources of a default target.
+local default_target<const> = function(entry, owner)
+	if entry.default_target ~= nil then return entry.default_target end
+	local target<const> = entry.program.default_binding
+	if target ~= nil then return target end
+	return owner
+end
+
 local resolve_timeline_bindings<const> = function(entry, program, primary_binding, binding_overrides)
 	entry.primary_binding = primary_binding
 	if program.binding_count == 1 then
@@ -202,14 +211,9 @@ function timeline_component:register(id, definition, bindings)
 	local program = timeline_program.compile(definition)
 	local entry = self._entries_by_id[id]
 	if entry == nil then
-		local primary_binding = program.default_binding
-		if primary_binding == nil then
-			primary_binding = self.owner
-		end
 		entry = timeline.new(id, program)
-		entry.primary_binding = primary_binding
-		entry.default_primary_binding = primary_binding
 		if bindings ~= nil then self:set_default_bindings(entry, bindings) end
+		entry.primary_binding = default_target(entry, self.owner)
 		entry.params = program.default_params
 		entry.playing = false
 		if program.has_evaluation_callbacks then
@@ -256,7 +260,7 @@ function timeline_component:register(id, definition, bindings)
 			entry.bindings = nil
 		end
 	else
-		entry.primary_binding = entry.default_primary_binding
+		entry.primary_binding = default_target(entry, self.owner)
 		entry.bindings = nil
 		entry.params = program.default_params
 	end
@@ -283,7 +287,7 @@ function timeline_component:register(id, definition, bindings)
 	return entry
 end
 
--- Definition defaults belong to this transport, not its shareable program.
+-- Per-actor overrides belong to this transport, not its shared program.
 -- Capture the caller's binding map so later mutation cannot retarget playback.
 -- Selecting defaults does not admit outputs; the caller still owns when the
 -- referenced recipient lifetime is ready for define() or play().
@@ -295,10 +299,6 @@ function timeline_component:set_default_bindings(entry, bindings, primary_bindin
 	elseif primary_binding ~= nil then
 		entry.default_target = primary_binding
 	end
-	local target = entry.default_target
-	if target == nil then target = entry.program.default_binding end
-	if target == nil then target = self.owner end
-	entry.default_primary_binding = target
 end
 
 -- Explicit definition is eager output admission. In contrast to registration,
@@ -307,7 +307,7 @@ end
 function timeline_component:define(id, definition, bindings)
 	local entry<const> = self:register(id, definition, bindings)
 	if not entry.playing then
-		resolve_timeline_bindings(entry, entry.program, entry.default_primary_binding, entry.default_bindings)
+		resolve_timeline_bindings(entry, entry.program, entry.primary_binding, entry.default_bindings)
 		channel_binding.resolve(entry)
 		timeline_sequence_evaluator.resolve_entry(entry)
 	end
@@ -374,7 +374,7 @@ end
 function timeline_component:bind_finished(id, on_finished, finished_context)
 	local entry<const> = self._entries_by_id[id]
 	entry.bound_on_finished = on_finished
-	entry.bound_finished_context = finished_context
+	entry.bound_finished_context = on_finished and finished_context
 end
 
 -- Completion is a retained playback binding, not an event-emitter message.
@@ -413,7 +413,7 @@ function timeline_component:play(id, opts, on_finished, finished_context)
 		params = program.default_params
 	end
 	if target == nil and bindings ~= nil then target = bindings.target end
-	if target == nil then target = entry.default_primary_binding end
+	if target == nil then target = default_target(entry, owner) end
 	entry.params = params
 	entry.play_on_finished = on_finished
 	entry.play_finished_context = finished_context

@@ -1,4 +1,4 @@
-local layout<const> = require('pietsona_font').layout
+local layout<const> = require('pietsona_font').heading
 local smoothstep<const> = require('cartlib/easing').smoothstep
 local calendar<const> = {}
 
@@ -16,7 +16,7 @@ local badge<const> = function(draw, slot, x, y)
 	draw:quad(x-10,y, x+94,y, x-20,y+18, x+94,y+18, p3_ink_color)
 	draw:quad(x-12,y, x+26,y, x-22,y+18, x+16,y+18, p3_cyan_color)
 	draw:rect(x+19,y+16,x+94,y+18,p3_gold_color)
-	weekdays[slot.day]:draw(draw, x-6,y+5,p3_ink_color)
+	weekdays[slot.day]:draw(draw, x+2-weekdays[slot.day].width//2,y+5,p3_ink_color)
 	period:draw(draw, x+56-period.width//2,y+4,p3_white_color)
 end
 
@@ -38,8 +38,8 @@ local draw_week<const> = function(draw, card, frame)
 		local active<const> = i == highlighted
 		draw:rect(x-22,y,x+22,y+38,active and p3_blue_color or slate)
 		draw:rect(x-22,y,x+22,y+15,active and p3_gold_color or p3_ink_color)
-		weekdays[i]:draw(draw,x-9,y+4,active and p3_ink_color or p3_white_color)
-		days[i]:draw(draw,x-6,y+22,active and p3_white_color or p3_cyan_color)
+		weekdays[i]:draw(draw,x-weekdays[i].width//2,y+4,active and p3_ink_color or p3_white_color)
+		days[i]:draw(draw,x-days[i].width//2,y+22,active and p3_white_color or p3_cyan_color)
 	end
 	draw:rect(cursor-22,y+38,cursor+22,y+41,p3_gold_color)
 	draw:triangle(cursor-5,y-9,cursor+5,y-9,cursor,y-3,p3_gold_color)

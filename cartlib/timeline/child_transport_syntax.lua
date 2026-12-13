@@ -28,18 +28,17 @@ local program_member<const> = function(symbols, name)
 end
 
 function child_transport_syntax.emit_captures(statements, values, symbols)
-	if not values.position then
-		statements[#statements + 1] = local_statement(
-			symbols.evaluate,
-			target_member(symbols, 'evaluate_play'),
-			true
-		)
-	end
-	if not values.continuous
-	or (values.has_boundary_callback and not values.has_evaluation_callbacks) then
+	if not values.position or not values.continuous then
 		statements[#statements + 1] = local_statement(
 			symbols.program,
 			target_member(symbols, 'program'),
+			true
+		)
+	end
+	if not values.position then
+		statements[#statements + 1] = local_statement(
+			symbols.evaluate,
+			program_member(symbols, 'evaluate_play'),
 			true
 		)
 	end

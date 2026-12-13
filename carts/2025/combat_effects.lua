@@ -1,7 +1,7 @@
 local gp0<const> = require('cartlib/gx/gp0')
 local affine_batch<const> = require('cartlib/gx/affine_batch')
 local easing<const> = require('cartlib/easing')
-local layout<const> = require('pietsona_font').layout
+local layout<const> = require('pietsona_font').heading
 local effects<const> = {}
 local banner<const> = layout('DE STRIJD BEGINT!')
 local cream<const> = 0xffffe2ad

@@ -1,7 +1,7 @@
 local transition<const> = {}
 require('globals')
 local gp0<const> = require('cartlib/gx/gp0')
-local layout<const> = require('pietsona_font').layout
+local layout<const> = require('pietsona_font').heading
 local story<const> = require('story')
 local timeline<const> = require('cartlib/timeline/timeline')
 local timelinebuilders<const> = require('timelinebuilders')
@@ -86,16 +86,16 @@ function transition.register_states(states)
 		return '/run_node'
 	end
 
-	local finish_transition_timeline<const> = function(self, state)
-		state:transition_to_next_state_if_provided(finish_transition(self))
+	local finish_transition_timeline<const> = function(self)
+		self.state_machines:transition_to(finish_transition(self))
 	end
 
-	local finish_fade_timeline<const> = function(self, state)
-		state:transition_to_next_state_if_provided(finish_fade(self))
+	local finish_fade_timeline<const> = function(self)
+		self.state_machines:transition_to(finish_fade(self))
 	end
 
 	states.transition = {
-		entering_state = function(self, state)
+		entering_state = function(self)
 			local node<const> = story[self.session.node_id]
 			self.text_main:clear_text()
 			self.text_choice:clear_text()
@@ -183,7 +183,7 @@ function transition.register_states(states)
 			self.timelines:play(overgang_timeline_id, {
 				rewind = true,
 				snap_to_start = false,
-			}, finish_transition_timeline, state)
+			}, finish_transition_timeline)
 		end,
 		input_eval = 'first',
 		input_event_handlers = {
@@ -207,7 +207,7 @@ function transition.register_states(states)
 	}
 
 	states.fade = {
-		entering_state = function(self, state)
+		entering_state = function(self)
 			local node<const> = story[self.session.node_id]
 			clear_texts(self.texts)
 			reset_text_colors(self)
@@ -260,7 +260,7 @@ function transition.register_states(states)
 			self.timelines:play(fade_timeline_id, {
 				rewind = true,
 				snap_to_start = true,
-			}, finish_fade_timeline, state)
+			}, finish_fade_timeline)
 		end,
 		input_eval = 'first',
 		input_event_handlers = {

@@ -1,8 +1,9 @@
-local layout<const> = require('pietsona_font').layout
+local typography<const> = require('pietsona_font')
+local layout<const> = typography.layout
 local smoothstep<const> = require('cartlib/easing').smoothstep
 local results<const> = {}
 
-local title<const> = layout('COMBAT RESULTS')
+local title<const> = typography.heading('COMBAT RESULTS')
 local confirm<const> = layout('(A) NEXT')
 local names<const> = {
 	planning = layout('Planning'), rust = layout('Rust'),

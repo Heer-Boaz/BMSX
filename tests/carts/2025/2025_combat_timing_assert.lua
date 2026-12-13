@@ -7,6 +7,7 @@ return {
 		combat_finale = function(t)
 			t:wait_until('controllers', function() return registry:get('p3.director') ~= nil end, 120)
 			local director<const> = registry:get('p3.director')
+			t:wait_until('title menu', function() return #director.text_prompt.text > 0 end, 30)
 			local combat<const> = registry:get('p3.combat.director')
 			local gains = 0
 			combat:on({
