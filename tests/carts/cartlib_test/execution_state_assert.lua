@@ -64,17 +64,13 @@ return { kind = 'unit', tests = {
 		assert(y.current_id == 'idle' and b.idle == a.idle)
 		x:dispatch_event('finish', nil, a, a.id)
 		assert(a.finished)
-		source.states.extra = { initial = 'new', states = { new = {} } }
-		local replacement<const> = fsm.state_definition.new('shared', source)
-		x:rebind_definition(replacement)
-		assert(x.current_id == 'job' and a.order == 'main,watch,done')
 		x:transition_to('/idle')
 		assert(x.current_id == 'idle' and not a.working and not a.busy)
-		assert(a.idle == replacement.states.idle and b.idle == def.states.idle)
+		assert(a.idle == b.idle)
 		x:dispose()
 		y:dispose()
 	end,
-	event_and_rebind = function()
+	concurrent_events = function()
 		local fsm<const> = require('cartlib/fsm/fsm')
 		local execution<const> = require('cartlib/fsm/execution')
 		local actor<const> = { id = 'a', watches = 0 }
@@ -105,19 +101,11 @@ return { kind = 'unit', tests = {
 		m:start()
 		m:dispatch_event('finish', nil, actor, actor.id)
 		assert(m.current_id == 'idle' and actor.seen and actor.watches == 0 and not actor.changed)
-		source.states.idle = { initial = 'new', states = { new = {
-			entering_state = function(o) o.entered = true end,
-			on = { ping = function(o) assert(o.entered) end },
-		} } }
-		local replacement<const> = fsm.state_definition.new('shared', source)
-		fsm.assert_rebind_compatible(def, replacement)
-		m:rebind_definition(replacement)
-		assert(not actor.entered and not m:dispatch_event('ping', nil, actor, actor.id))
 		m:transition_to('/job')
 		m:dispatch_event('step', nil, actor, actor.id)
 		assert(actor.advanced and actor.changed and actor.watches == 0)
 		m:dispatch_event('finish', nil, actor, actor.id)
-		assert(actor.entered and m:dispatch_event('ping', nil, actor, actor.id))
+		assert(m.current_id == 'idle')
 		m:dispose()
 	end,
 	component_membership = function()

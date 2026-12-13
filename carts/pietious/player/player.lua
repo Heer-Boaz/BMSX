@@ -188,7 +188,6 @@ local player_hit_fall_frames<const> = {
 	{ imgid = 'pietolon_hit_r' },
 }
 local player_sword_end_event<const> = 'sword.end'
-local player_doorpass_timeline_id<const> = 'p.tl.dp'
 local player_world_enter_timeline_id<const> = 'p.tl.we'
 local player_world_emerge_timeline_id<const> = 'p.tl.wx'
 local player_shrine_enter_timeline_id<const> = 'p.tl.se'
@@ -2246,8 +2245,12 @@ function player:update_slowdoorpass()
 	self.last_dy = 0
 	self.previous_x_collision = collided_x
 	self.previous_y_collision = false
-	local pass<const> = self.timelines:advance(player_doorpass_timeline_id)
-	self.walk_frame = pass.ended and 0 or ((pass.head // draaideur_walk_pose_steps) & 1)
+	self.doorpass_step = self.doorpass_step + 1
+	if self.doorpass_step == draaideur_pass_steps then
+		self.walk_frame = 0
+		return '/quiet'
+	end
+	self.walk_frame = (self.doorpass_step // draaideur_walk_pose_steps) & 1
 end
 
 function player:update_jump_motion()
@@ -2768,13 +2771,8 @@ local define_player_fsm<const> = function()
 		},
 		slowdoorpass = {
 			tags = { state_tags.variant.slowdoorpass, state_tags.group.damage_lock },
-			timelines = {
-				[player_doorpass_timeline_id] = {
-					def = { frames = timeline.range(draaideur_pass_steps), playback_mode = 'once', auto_tick = false },
-					on_finished = '/quiet',
-				},
-			},
 			entering_state = function(self)
+				self.doorpass_step = 0
 				self.walk_frame = 0
 			end,
 			update = player.update_slowdoorpass,

@@ -565,14 +565,6 @@ function timeline.new(id, program)
 	}, timeline)
 end
 
-function timeline:rebind_program(program)
-	self.program = program
-	self.duration_ms = program.duration_ms
-	self.last_frame = program.last_frame
-	bind_update(self, select_updater(program, self.head >= 0))
-	self.wrapped = false
-end
-
 function timeline:set_play_rate(play_rate)
 	if play_rate == 1 then
 		self.play_rate = nil
@@ -601,7 +593,10 @@ function timeline:set_frame_count(frame_count)
 end
 
 function timeline:build(params)
-	self:rebind_program(timeline_frame_program.build(self.program, params))
+	local program<const> = timeline_frame_program.build(self.program, params)
+	self.program = program
+	self.duration_ms = program.duration_ms
+	self.last_frame = program.last_frame
 	self:rewind()
 end
 

@@ -23,21 +23,25 @@ end
 function binding.resolve(entry)
 	local program<const> = entry.program
 	local paths<const> = program.output_paths
-	local receivers = entry.output_receivers
-	if receivers == nil then receivers = {}; entry.output_receivers = receivers end
-	for index = 1, #paths do
-		local output<const> = paths[index]
-		local receiver = binding.target(entry, output.binding_index)
-		local path<const> = output.path
-		for depth = 1, #path - 1 do receiver = receiver[path[depth]] end
-		local field<const> = path[#path]
-		local channels<const> = receiver.timeline_channels
-		if channels ~= nil and channels.protected[field] then
-			error('timeline raw write targets a protected channel: ' .. field)
+	if #paths == 0 then
+		entry.output_receivers = nil
+	else
+		local receivers = entry.output_receivers
+		if receivers == nil then receivers = {}; entry.output_receivers = receivers end
+		for index = 1, #paths do
+			local output<const> = paths[index]
+			local receiver = binding.target(entry, output.binding_index)
+			local path<const> = output.path
+			for depth = 1, #path - 1 do receiver = receiver[path[depth]] end
+			local field<const> = path[#path]
+			local channels<const> = receiver.timeline_channels
+			if channels ~= nil and channels.protected[field] then
+				error('timeline raw write targets a protected channel: ' .. field)
+			end
+			receivers[index] = receiver
 		end
-		receivers[index] = receiver
+		for index = #paths + 1, #receivers do receivers[index] = nil end
 	end
-	for index = #paths + 1, #receivers do receivers[index] = nil end
 	local outputs<const> = program.writer_outputs
 	if #outputs == 0 then
 		entry.channel_writers = nil

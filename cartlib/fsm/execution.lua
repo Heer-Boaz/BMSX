@@ -10,9 +10,7 @@ local execution<const> = { active_frame_work = false }
 execution.__index = execution
 
 local bind_record<const> = function(self, def, record)
-	-- Rebinding preserves the live selection. A former leaf has no
-	-- selected child until explicit navigation or ordinary re-entry.
-	if not self.started and def.state_count ~= 0 then record.current_id = def.initial end
+	if def.state_count ~= 0 then record.current_id = def.initial end
 	local patterns<const> = def.input_patterns
 	if patterns then
 		local player<const> = self.target.player_index
@@ -22,22 +20,8 @@ local bind_record<const> = function(self, def, record)
 			bindings[i] = input.bind(players and players[i] or player, def.root.clock_source, patterns[i])
 		end
 		record.input_bindings = bindings
-	else
-		record.input_bindings = nil
 	end
-	record.timeline_options = nil
 	self[def.slot] = record
-end
-
-local register_timelines<const> = function(self)
-	local registrations<const> = self.definition.registrations
-	if registrations then
-		local timelines<const> = self.target.timelines
-		for i = 1, #registrations do
-			local binding<const> = registrations[i]
-			timelines:register(binding.id, binding.def)
-		end
-	end
 end
 
 function execution.new(definition, target, frame_work_owner, frame_work_changed)
@@ -52,7 +36,14 @@ function execution.new(definition, target, frame_work_owner, frame_work_changed)
 	local layout<const> = definition.execution_layout
 	bind_record(self, definition, self)
 	for i = 2, #layout do bind_record(self, layout[i], {}) end
-	register_timelines(self)
+	local registrations<const> = definition.registrations
+	if registrations then
+		local timelines<const> = target.timelines
+		for i = 1, #registrations do
+			local binding<const> = registrations[i]
+			timelines:register(binding.id, binding.def)
+		end
+	end
 	frame_program.refresh(self)
 	if definition.has_tags then tags.bind(self) end
 	return self
@@ -99,7 +90,7 @@ local activate<const> = function(self, def)
 	end
 end
 
-local deactivate<const> = function(self, def, stop)
+local deactivate<const> = function(self, def)
 	local effects<const> = def.actioneffects
 	if effects then
 		for i = 1, #effects do self.target.actioneffects:deactivate(effects[i]) end
@@ -109,7 +100,7 @@ local deactivate<const> = function(self, def, stop)
 		local timelines<const> = self.target.timelines
 		for i = 1, #bindings do
 			local binding<const> = bindings[i]
-			if stop and binding.stop_on_exit then timelines:stop(binding.id) end
+			if binding.stop_on_exit then timelines:stop(binding.id) end
 			timelines:bind_finished(binding.id, nil, nil)
 		end
 	end
@@ -208,17 +199,16 @@ function execution:start()
 	end
 end
 
--- Exit is the reverse of entry. Replacement only releases the old bindings;
--- it neither fires exit callbacks nor rewinds a running transport.
+-- Disposal releases the same bindings as exit without invoking game callbacks.
 local leave
-leave = function(self, def, exiting, stop)
+leave = function(self, def, exiting)
 	if def.state_count ~= 0 then
-		for i = def.concurrent_state_count, 1, -1 do leave(self, def.concurrent_states[i], exiting, stop) end
+		for i = def.concurrent_state_count, 1, -1 do leave(self, def.concurrent_states[i], exiting) end
 		local child<const> = def.states[self[def.slot].current_id]
-		if child then leave(self, child, exiting, stop) end
+		if child then leave(self, child, exiting) end
 	end
 	if exiting and def.exiting_state then def.exiting_state(self.target, def) end
-	deactivate(self, def, stop)
+	deactivate(self, def)
 end
 
 function execution:transition_to_state(parent, id, plan, index, request)
@@ -231,7 +221,7 @@ function execution:transition_to_state(parent, id, plan, index, request)
 		return
 	end
 	if previous then
-		leave(self, previous, true, true)
+		leave(self, previous, true)
 		-- The first changed region owns the exit. Descendant entries on
 		-- this plan have no previous selection. Retire only competing
 		-- requests from the exited branch, not independent regions.
@@ -341,50 +331,9 @@ function execution:update()
 	if self.transition_queue[1] ~= nil then self:process_transition_queue() end
 end
 
--- Slots are private to a compiled layout. Match retained records by the
--- authored path, never by ordinal (a replacement can add a sibling).
-local remap
-remap = function(self, previous, def, records)
-	if def.slot then
-		local record
-		if previous and previous.slot then record = self[previous.slot] else record = {} end
-		records[def.slot] = record
-	end
-	for i = 1, def.state_count do
-		local key<const> = def.state_ids[i]
-		remap(self, previous and previous.states[key], def.states[key], records)
-	end
-end
-
-local bind_active
-bind_active = function(self, def)
-	activate(self, def)
-	if def.state_count ~= 0 then
-		local child<const> = def.states[self[def.slot].current_id]
-		if child then bind_active(self, child) end
-		for i = 1, def.concurrent_state_count do bind_active(self, def.concurrent_states[i]) end
-	end
-end
-
-function execution:rebind_definition(def)
-	local previous<const> = self.definition
-	local records<const> = {}
-	remap(self, previous, def, records)
-	if self.started then leave(self, previous, false, false) end
-	local layout<const> = def.execution_layout
-	self.definition = def
-	for i = 1, #layout do bind_record(self, layout[i], records[i]) end
-	for i = #layout + 1, #previous.execution_layout do self[i] = nil end
-	register_timelines(self)
-	self:resolve_timeline_targets()
-	if self.started then bind_active(self, def) end
-	frame_program.refresh(self)
-	if def.has_tags or previous.has_tags then tags.bind(self) end
-end
-
 function execution:dispose()
 	if self.started then
-		leave(self, self.definition, false, true)
+		leave(self, self.definition, false)
 		self.started = false
 	end
 	if self._applied_state_tags then

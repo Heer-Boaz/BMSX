@@ -8,8 +8,7 @@ local timeline_sequence_program<const> = require('cartlib/timeline/sequence_prog
 local timeline_track_program<const> = require('cartlib/timeline/track_program')
 
 -- A definition is admitted into immutable evaluation data. Each timeline owns
--- one mutable playback record with its resolved bindings and evaluator state,
--- and atomically replaces this program on rebind.
+-- one mutable playback record with its resolved bindings and evaluator state.
 local timeline_program<const> = {}
 local playback_mode_by_name<const> = {
 	once = timeline_playback.mode.once,

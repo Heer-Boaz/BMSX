@@ -27,7 +27,6 @@ local pose<const> = {
 	open_2 = { sprite = 'open_2', offset_x = -room_tile_size },
 	open_3 = { sprite = 'open_3', offset_x = -room_tile_half },
 }
-local push_timeline_id<const> = 'draaideur.push'
 local opening_leftward_timeline_id<const> = 'draaideur.opening_leftward'
 local opening_rightward_timeline_id<const> = 'draaideur.opening_rightward'
 
@@ -78,6 +77,7 @@ function draaideur:set_pose(next_pose)
 end
 
 function draaideur:enter_active()
+	self.push_steps = 0
 	self.collision_enabled = true
 	self:set_pose(pose.closed)
 end
@@ -94,17 +94,12 @@ function draaideur:update_active()
 	or (self.kind == 3 and walking_left)
 	or not self:touches_player(player, walking_left, walking_right)
 	then
-		local push<const> = self.timelines:get(push_timeline_id)
-		if push.head ~= 0 then push:set_frame(0) end
+		self.push_steps = 0
 		return
 	end
 
-	self.timelines:advance(push_timeline_id)
-end
-
-function draaideur:finish_push()
-	local player<const> = self.player
-	local walking_left<const> = player:has_tag('v.wl')
+	self.push_steps = self.push_steps + 1
+	if self.push_steps < draaideur_push_steps then return end
 	self.castle:emit('rotatedoor')
 	player:start_slow_doorpass()
 	if walking_left then
@@ -162,12 +157,6 @@ local define_draaideur_fsm<const> = function()
 		initial = 'active',
 		states = {
 			active = {
-				timelines = {
-					[push_timeline_id] = {
-						def = { frames = timeline.range(draaideur_push_steps), playback_mode = 'once', auto_tick = false },
-						on_finished = draaideur.finish_push,
-					},
-				},
 				entering_state = draaideur.enter_active,
 				update = draaideur.update_active,
 			},

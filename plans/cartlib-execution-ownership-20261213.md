@@ -465,3 +465,32 @@ all 3,599 software frame hashes. No GC changes or physical Mini measurement.
 Nemesis S did not start its third collection within this input window;
 this is not evidence that the game no longer needs it. Retained bytes
 are still measured after a forced collection.
+
+## Follow-up: publish FSM definitions, don't migrate running actors
+
+This supersedes live FSM rebind and the two manual Pietious door transports
+above. The TS and C++ runtime save codecs restore RAM and CPU state, not
+deserialized actor properties that need reconnection to Lua definitions.
+Publishing a name now changes only future machines. Existing machines keep
+their definitions, subscriptions, selected regions and playback. To adopt a
+different layout, recreate the actor. Studio can still inspect the registry.
+Explicitly defining a new clip under an existing Timeline ID (e.g. 2025
+transitions) stops the old clip and creates fresh playback, not a transfer
+of position, targets or callbacks.
+
+A consecutive push count belongs to the door; passage steps belong to the
+player. Each resets on state entry. Door poses, event tracks and playback
+with independent clocks still use Timelines. The room 107 test exercises
+interrupted contact, blocked movement and the player's actual FSM transition.
+
+Native O3 comparison with the component sample above, same inputs, 3,600
+steps. Both carts matched all 3,599 software frame hashes. Deltas cover the
+whole change, not isolated counters. No physical Mini timing.
+
+| Cart | Retained B | Peak B | Volume B | CPU cycles | Collections / steps |
+|---|---:|---:|---:|---:|---:|
+| Pietious | 2,091,192 | 2,784,944 | 3,950,832 | 100,847,461 | 3 / 148 |
+| Nemesis S | 1,515,872 | 2,028,344 | 3,324,496 | 111,700,726 | 2 / 56 |
+
+Empty receiver lists fell from 16 and 14 to zero. This does not resolve
+the three stale receiver references in stopped Nemesis S title/story clips.

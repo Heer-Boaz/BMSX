@@ -21,13 +21,9 @@ end
 tags.adjust = adjust
 
 function tags.bind(self)
-	if self._active_state_tag_refs then
-		clear_map(self._active_state_tag_refs)
-	else
-		self._active_state_tag_refs = {}
-		self._applied_state_tags = {}
-		self._tag_sync_scratch = {}
-	end
+	self._active_state_tag_refs = {}
+	self._applied_state_tags = {}
+	self._tag_sync_scratch = {}
 	adjust(self, self.definition, 1)
 	tags.sync(self)
 end
