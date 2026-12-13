@@ -32,33 +32,43 @@ function display.origin(origin_word)
 	*pcrtc_dispfb1_high = (framebuffer_offset & 0x000003ff) | ((framebuffer_offset >> 10) << 11)
 end
 
-local program_pcrtc_timing<const> = function(display_mode_command, syncv_low_word, smode2_low_word)
-	local smode1_run_low_word = display_presets.ntsc_smode1_run_low_word
-	if (display_mode_command & gx_registers.gp1_display_mode_50hz_bit) ~= 0 then
-		*pcrtc_smode1_low = display_presets.pal_smode1_setup_low_word
-		*pcrtc_smode1_high = display_presets.pal_smode1_high_word
-		*pcrtc_synch1_low = display_presets.pal_synch1_low_word
-		*pcrtc_synch1_high = display_presets.pal_synch1_high_word
-		*pcrtc_synch2_low = display_presets.pal_synch2_low_word
-		*pcrtc_synch2_high = display_presets.pal_synch2_high_word
-		*pcrtc_syncv_high = display_presets.pal_syncv_high_word
-		smode1_run_low_word = display_presets.pal_smode1_run_low_word
-	else
-		*pcrtc_smode1_low = display_presets.ntsc_smode1_setup_low_word
-		*pcrtc_smode1_high = display_presets.ntsc_smode1_high_word
-		*pcrtc_synch1_low = display_presets.ntsc_synch1_low_word
-		*pcrtc_synch1_high = display_presets.ntsc_synch1_high_word
-		*pcrtc_synch2_low = display_presets.ntsc_synch2_low_word
-		*pcrtc_synch2_high = display_presets.ntsc_synch2_high_word
-		*pcrtc_syncv_high = display_presets.ntsc_syncv_high_word
-	end
-	*pcrtc_syncv_low = syncv_low_word
-	*pcrtc_smode2_low = smode2_low_word
-	*pcrtc_smode2_high = 0
-	*pcrtc_smode1_low = smode1_run_low_word
+-- GP1 encodes the geometry, not the programmable PCRTC beam frequency.
+-- Hold the beam stopped until both the clock and the mode words are set.
+local pal_timing<const> = function()
+	*pcrtc_smode1_low = display_presets.pal_smode1_setup_low_word
+	*pcrtc_smode1_high = display_presets.pal_smode1_high_word
+	*pcrtc_synch1_low = display_presets.pal_synch1_low_word
+	*pcrtc_synch1_high = display_presets.pal_synch1_high_word
+	*pcrtc_synch2_low = display_presets.pal_synch2_low_word
+	*pcrtc_synch2_high = display_presets.pal_synch2_high_word
+	*pcrtc_syncv_high = display_presets.pal_syncv_high_word
+	return display_presets.pal_smode1_run_low_word
+end
+
+local ntsc_timing<const> = function()
+	*pcrtc_smode1_low = display_presets.ntsc_smode1_setup_low_word
+	*pcrtc_smode1_high = display_presets.ntsc_smode1_high_word
+	*pcrtc_synch1_low = display_presets.ntsc_synch1_low_word
+	*pcrtc_synch1_high = display_presets.ntsc_synch1_high_word
+	*pcrtc_synch2_low = display_presets.ntsc_synch2_low_word
+	*pcrtc_synch2_high = display_presets.ntsc_synch2_high_word
+	*pcrtc_syncv_high = display_presets.ntsc_syncv_high_word
+	return display_presets.ntsc_smode1_run_low_word
+end
+
+local arcade_timing<const> = function()
+	*pcrtc_smode1_low = display_presets.arcade_smode1_setup_low_word
+	*pcrtc_smode1_high = display_presets.arcade_smode1_high_word
+	*pcrtc_synch1_low = display_presets.arcade_synch1_low_word
+	*pcrtc_synch1_high = display_presets.arcade_synch1_high_word
+	*pcrtc_synch2_low = display_presets.arcade_synch2_low_word
+	*pcrtc_synch2_high = display_presets.arcade_synch2_high_word
+	*pcrtc_syncv_high = display_presets.arcade_syncv_high_word
+	return display_presets.arcade_smode1_run_low_word
 end
 
 local program<const> = function(
+	setup_timing,
 	size_word,
 	display_mode_command,
 	vertical_range_command,
@@ -70,7 +80,11 @@ local program<const> = function(
 	*gp1 = gx_registers.gp1_reset_command
 	*gp1 = gx_registers.gp1_vram_y_address_extension_command
 	*gp1 = display_mode_command
-	program_pcrtc_timing(display_mode_command, pcrtc_syncv_low_word, pcrtc_smode2_low_word)
+	local run<const> = setup_timing()
+	*pcrtc_syncv_low = pcrtc_syncv_low_word
+	*pcrtc_smode2_low = pcrtc_smode2_low_word
+	*pcrtc_smode2_high = 0
+	*pcrtc_smode1_low = run
 	display.origin(0)
 	*pcrtc_display1_low = pcrtc_display_low_word
 	*pcrtc_display1_high = pcrtc_display_high_word
@@ -86,6 +100,7 @@ end
 
 function display.reset_320x240()
 	program(
+		pal_timing,
 		display_presets.mode_320x240_size_word,
 		display_presets.mode_320x240_gp1_display_mode_command,
 		display_presets.mode_320x240_gp1_vertical_range_command,
@@ -96,8 +111,22 @@ function display.reset_320x240()
 	)
 end
 
+function display.reset_320x240_arcade()
+	program(
+		arcade_timing,
+		display_presets.mode_320x240_arcade_size_word,
+		display_presets.mode_320x240_arcade_gp1_display_mode_command,
+		display_presets.mode_320x240_arcade_gp1_vertical_range_command,
+		display_presets.mode_320x240_arcade_pcrtc_display_low_word,
+		display_presets.mode_320x240_arcade_pcrtc_display_high_word,
+		display_presets.mode_320x240_arcade_pcrtc_syncv_low_word,
+		display_presets.mode_320x240_arcade_pcrtc_smode2_low_word
+	)
+end
+
 function display.reset_256x192()
 	program(
+		pal_timing,
 		display_presets.mode_256x192_size_word,
 		display_presets.mode_256x192_gp1_display_mode_command,
 		display_presets.mode_256x192_gp1_vertical_range_command,
@@ -110,6 +139,7 @@ end
 
 function display.reset_256x212()
 	program(
+		pal_timing,
 		display_presets.mode_256x212_size_word,
 		display_presets.mode_256x212_gp1_display_mode_command,
 		display_presets.mode_256x212_gp1_vertical_range_command,
@@ -122,6 +152,7 @@ end
 
 function display.reset_256x240()
 	program(
+		pal_timing,
 		display_presets.mode_256x240_size_word,
 		display_presets.mode_256x240_gp1_display_mode_command,
 		display_presets.mode_256x240_gp1_vertical_range_command,
@@ -134,6 +165,7 @@ end
 
 function display.reset_368x240()
 	program(
+		pal_timing,
 		display_presets.mode_368x240_size_word,
 		display_presets.mode_368x240_gp1_display_mode_command,
 		display_presets.mode_368x240_gp1_vertical_range_command,
@@ -146,6 +178,7 @@ end
 
 function display.reset_512x240()
 	program(
+		pal_timing,
 		display_presets.mode_512x240_size_word,
 		display_presets.mode_512x240_gp1_display_mode_command,
 		display_presets.mode_512x240_gp1_vertical_range_command,
@@ -158,6 +191,7 @@ end
 
 function display.reset_640x240()
 	program(
+		pal_timing,
 		display_presets.mode_640x240_size_word,
 		display_presets.mode_640x240_gp1_display_mode_command,
 		display_presets.mode_640x240_gp1_vertical_range_command,
@@ -170,6 +204,7 @@ end
 
 function display.reset_640x480i()
 	program(
+		ntsc_timing,
 		display_presets.mode_640x480i_size_word,
 		display_presets.mode_640x480i_gp1_display_mode_command,
 		display_presets.mode_640x480i_gp1_vertical_range_command,
@@ -182,6 +217,7 @@ end
 
 function display.reset_640x448i()
 	program(
+		ntsc_timing,
 		display_presets.mode_640x448i_size_word,
 		display_presets.mode_640x448i_gp1_display_mode_command,
 		display_presets.mode_640x448i_gp1_vertical_range_command,
@@ -194,6 +230,7 @@ end
 
 function display.reset_640x512i()
 	program(
+		pal_timing,
 		display_presets.mode_640x512i_size_word,
 		display_presets.mode_640x512i_gp1_display_mode_command,
 		display_presets.mode_640x512i_gp1_vertical_range_command,

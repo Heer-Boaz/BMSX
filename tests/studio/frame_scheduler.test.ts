@@ -66,10 +66,12 @@ import {
 	gxGpuPcrtcRegisterAddress,
 } from '../../machine/ts/spec/gx/pcrtc';
 import {
+	GX_GPU_DISPLAY_PRESET_320X240_ARCADE_WORDS,
 	GX_GPU_DISPLAY_PRESET_640X480I_NTSC_WORDS,
 	GX_GPU_DISPLAY_PRESET_640X512I_PAL_WORDS,
 	GX_GPU_DISPLAY_PRESET_PCRTC_SMODE2_LOW_WORD,
 	GX_GPU_DISPLAY_PRESET_PCRTC_SYNCV_LOW_WORD,
+	GX_GPU_DISPLAY_TIMING_ARCADE_WORDS,
 	GX_GPU_DISPLAY_TIMING_NTSC_WORDS,
 	GX_GPU_DISPLAY_TIMING_PAL_WORDS,
 	GX_GPU_DISPLAY_TIMING_SMODE1_HIGH_WORD,
@@ -1250,6 +1252,7 @@ test('runtime reset notifies host inspectors after replacing execution state', (
 });
 
 for (const { standard, preset, timing, refreshUfpsScaled } of [
+	{ standard: 'Arcade', preset: GX_GPU_DISPLAY_PRESET_320X240_ARCADE_WORDS, timing: GX_GPU_DISPLAY_TIMING_ARCADE_WORDS, refreshUfpsScaled: 58_943_844 },
 	{ standard: 'PAL', preset: GX_GPU_DISPLAY_PRESET_640X512I_PAL_WORDS, timing: GX_GPU_DISPLAY_TIMING_PAL_WORDS, refreshUfpsScaled: 50_000_000 },
 	{ standard: 'NTSC', preset: GX_GPU_DISPLAY_PRESET_640X480I_NTSC_WORDS, timing: GX_GPU_DISPLAY_TIMING_NTSC_WORDS, refreshUfpsScaled: 59_940_059 },
 ]) {
