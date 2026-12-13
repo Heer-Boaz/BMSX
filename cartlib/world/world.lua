@@ -122,8 +122,6 @@ local pending_reparent_count
 local pending_reparent_first
 local active_definition_views<const> = {}
 local active_definition_view_list<const> = {}
-local active_component_views_by_class<const> = {}
-local active_component_view_list<const> = {}
 local active_space_id
 local active_space
 local pending_space_id
@@ -204,9 +202,6 @@ local add_space<const> = function(space_id)
 	for view_index = 1, #active_definition_view_list do
 		created:register_definition(active_definition_view_list[view_index].definition_id)
 	end
-	for view_index = 1, #active_component_view_list do
-		created:register_component_class(active_component_view_list[view_index].component_class)
-	end
 	spaces[space_id] = created
 	space_order[#space_order + 1] = space_id
 	component_work.add_space(created)
@@ -218,10 +213,6 @@ local commit_active_space<const> = function(space_id)
 	for view_index = 1, #active_definition_view_list do
 		local view<const> = active_definition_view_list[view_index]
 		view.objects = selected:definition_bucket(view.definition_id)
-	end
-	for view_index = 1, #active_component_view_list do
-		local view<const> = active_component_view_list[view_index]
-		view.components = selected:component_bucket(view.component_class)
 	end
 	component_work.select_space(selected)
 	visual_revision = visual_revision + 1
@@ -467,26 +458,6 @@ function world.visit_admitted_components(component_class, visit)
 			visit(component)
 		end
 	end
-end
-
-function world.active_component_view(component_class)
-	local view<const> = active_component_views_by_class[component_class]
-	if view then
-		return view
-	end
-	local created<const> = {
-		component_class = component_class,
-		components = empty_object_bucket,
-	}
-	active_component_views_by_class[component_class] = created
-	active_component_view_list[#active_component_view_list + 1] = created
-	for space_index = 1, #space_order do
-		spaces[space_order[space_index]]:register_component_class(component_class)
-	end
-	if active_space ~= nil then
-		created.components = active_space:component_bucket(component_class)
-	end
-	return created
 end
 
 -- Clock changes requested from scheduled work commit at its tick-group

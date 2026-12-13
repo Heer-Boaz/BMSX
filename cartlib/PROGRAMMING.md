@@ -24,6 +24,8 @@ library issues at the end of this notebook.
 
 ## Integration ownership
 
+- **Instantiate execution state, not behavior definitions. Allocate per instance only what must vary independently between instances.**
+
 - Link the needed modules into the cartridge; do not expect firmware to supply
   them. `require('cartlib/…')` names cartridge source, not a BIOS import.
 - Coordinate DMA and IRQ ownership through one selected software route. The

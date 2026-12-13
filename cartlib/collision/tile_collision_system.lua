@@ -4,11 +4,11 @@
 local tile_collision_component<const> = require('cartlib/collision/tile_collision_component')
 local clock<const> = require('cartlib/clock')
 local tick_group<const> = require('cartlib/world/tick_group')
-local world<const> = require('cartlib/world/world')
+local component_work<const> = require('cartlib/world/component_work')
 local clear_map<const> = require('cartlib/util/clear_map')
 
 local tile_collision_system<const> = {}
-local component_view<const> = world.active_component_view(tile_collision_component)
+local component_view<const> = component_work.active_view(tile_collision_component)
 
 local emit_tilecollision_event<const> = function(owner, component, event_type, phase, collision_key, payload)
 	payload.phase = phase

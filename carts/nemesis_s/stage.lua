@@ -6,7 +6,7 @@ local fsm_library<const> = require('cartlib/fsm/library')
 local prefab<const> = require('cartlib/world/prefab')
 local stage_tiles_component<const> = require('stage_tiles_component')
 local tile_art<const> = require('tile_art')
-local world<const> = require('cartlib/world/world')
+local component_work<const> = require('cartlib/world/component_work')
 local stage_scroll_follower_component<const> = require('stage_scroll_follower_component')
 require('constants')
 local bin<const> = require('cartlib/bin')
@@ -375,7 +375,7 @@ local define_stage_fsm<const> = function()
 end
 
 local register_stage_definition<const> = function()
-	stage_scroll_follower_view = world.active_component_view(stage_scroll_follower_component)
+	stage_scroll_follower_view = component_work.active_view(stage_scroll_follower_component)
 	prefab.define({
 		def_id = ids_stage_def,
 		class = stage,

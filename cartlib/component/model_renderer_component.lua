@@ -6,6 +6,7 @@ local model_component<const> = require('cartlib/component/static_model_component
 local model_batch<const> = require('cartlib/gx/model_batch')
 local affine3<const> = require('cartlib/math/affine3')
 local hierarchy<const> = require('cartlib/world/spatial_hierarchy')
+local component_work<const> = require('cartlib/world/component_work')
 local world<const> = require('cartlib/world/world')
 local shallow_copy<const> = table.copy
 local empty_configuration<const> = {}
@@ -17,7 +18,7 @@ setmetatable(renderer, { __index = visual_component })
 function renderer.new(owner, configuration, id_local, defaults)
 	local self<const>, input<const> = visual_component.new(owner, configuration, id_local or 'camera', defaults)
 	setmetatable(self, renderer)
-	self._models = world.active_component_view(model_component)
+	self._models = component_work.active_view(model_component)
 	self._batch = model_batch.new()
 	self._view, self._instance_view, self._part_view = {}, {}, {}
 	self._seen, self._revisions, self._visible = {}, {}, {}

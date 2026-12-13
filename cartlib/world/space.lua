@@ -1,20 +1,14 @@
-local component_class_chain<const> = require('cartlib/component/component_class').chain
 local is_instance<const> = require('cartlib/component/component_class').is_instance
 local dense_set<const> = require('cartlib/util/dense_set')
 
 local space<const> = {}
 space.__index = space
 
--- A space materializes only the retained definition and component views that
--- configured systems request. Adding a view hydrates it once; steady updates
--- iterate its dense items directly.
-
 function space.new(id)
 	return setmetatable({
 		id = id,
 		_active_objects = {},
 		_active_objects_by_definition = {},
-		_active_components_by_class = {},
 		_active_visuals = {},
 	}, space)
 end
@@ -77,18 +71,7 @@ function space:reconcile_component_visual(comp)
 	return false
 end
 
--- A consumer can hydrate its own retained view without asking this partition
--- to own its selection or execution policy. Reuse an existing class view's
--- dense order; otherwise visit only the requested per-object class members.
 function space:visit_active_components(component_class, visit, context)
-	local existing<const> = self._active_components_by_class[component_class]
-	if existing ~= nil then
-		local components<const> = existing.items
-		for component_index = 1, #components do
-			visit(context, components[component_index])
-		end
-		return
-	end
 	local objects<const> = self._active_objects
 	for object_index = 1, #objects do
 		local components<const> = objects[object_index]._components
@@ -99,22 +82,6 @@ function space:visit_active_components(component_class, visit, context)
 			end
 		end
 	end
-end
-
-function space:register_component_class(component_class)
-	local component_buckets<const> = self._active_components_by_class
-	local existing<const> = component_buckets[component_class]
-	if existing ~= nil then
-		return existing.items
-	end
-	local bucket<const> = dense_set.new()
-	self:visit_active_components(component_class, dense_set.add, bucket)
-	component_buckets[component_class] = bucket
-	return bucket.items
-end
-
-function space:component_bucket(component_class)
-	return self._active_components_by_class[component_class].items
 end
 
 function space:activate_object(obj)
@@ -149,14 +116,6 @@ end
 
 function space:activate_component(comp, visual_sequence)
 	comp._admitted = true
-	local classes<const> = component_class_chain(getmetatable(comp))
-	local component_buckets<const> = self._active_components_by_class
-	for class_index = 1, #classes do
-		local bucket<const> = component_buckets[classes[class_index]]
-		if bucket ~= nil then
-			dense_set.add(bucket, comp)
-		end
-	end
 	if comp.is_visual then
 		comp._visual_sequence = visual_sequence
 		if comp.draw ~= nil then
@@ -173,14 +132,6 @@ function space:deactivate_component(comp)
 		comp._visual_sequence = nil
 	end
 
-	local classes<const> = component_class_chain(getmetatable(comp))
-	local component_buckets<const> = self._active_components_by_class
-	for class_index = 1, #classes do
-		local bucket<const> = component_buckets[classes[class_index]]
-		if bucket ~= nil then
-			dense_set.remove(bucket, comp)
-		end
-	end
 	comp._admitted = nil
 end
 
