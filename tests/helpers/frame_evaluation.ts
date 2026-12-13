@@ -924,7 +924,24 @@ local exercise = function(value, ...)
  assert(load('return value + other', '=frame-environment', 't', env, scope)() == 29)
  assert(env.value == 900 and value == 17)
  local symbol<const> = f.generated_symbol('value')
- local missing<const> = f.chunk(f.block({ f.return_statement({ f.reference(symbol) }) }))
+ -- Symbols can be shared, but declarations and captures are lexical.
+ local other<const> = f.generated_symbol('value')
+ local factory<const> = f.chunk(f.block({
+  f.local_statement(symbol, f.number_literal(10), true),
+  f.local_statement(other, f.number_literal(3), true),
+  f.return_statement({
+   f.function_expression({ symbol }, f.block({
+    f.assignment_statement(symbol, f.binary_expression(f.syntax.binary_add, symbol, other)),
+    f.return_statement({ symbol }),
+   })),
+   f.function_expression({}, f.block({
+    f.return_statement({ f.function_expression({}, f.block({ f.return_statement({ symbol }) })) }),
+   })),
+  }),
+ }))
+ local add, capture = lua_compiler.compile_syntax(factory, '=symbols')()
+ assert(add(7) == 10 and add(8) == 11 and capture()() == 10)
+ local missing<const> = f.chunk(f.block({ f.return_statement({ symbol }) }))
  local ok, message = pcall(lua_compiler.compile_syntax, missing, '=missing-lexical', nil, scope)
  assert(not ok and string.find(message, 'unknown local or function parameter') ~= nil)
  scope.close()

@@ -146,7 +146,7 @@ local parse_table<const> = function(state)
 			local first<const> = state.token_kind
 			value = parse_expression(state)
 			if first == token.identifier and value.kind == syntax.identifier_expression and match(state, token.equal) then
-				key = {kind = syntax.string_literal_expression, value = value.name, line = value.line, column = value.column}
+				key = {kind = syntax.string_literal_expression, constant_value = value.name, line = value.line, column = value.column}
 				value = parse_expression(state)
 			else
 				node.array_count = node.array_count + 1
@@ -173,7 +173,7 @@ local parse_primary_expression<const> = function(state)
 	if kind == token.number then
 		local expression<const> = {
 			kind = syntax.number_literal_expression,
-			value = state.token_literal,
+			constant_value = state.token_literal,
 			line = state.token_line,
 			column = state.token_column,
 		}
@@ -183,7 +183,7 @@ local parse_primary_expression<const> = function(state)
 	if kind == token.string then
 		local expression<const> = {
 			kind = syntax.string_literal_expression,
-			value = state.token_literal,
+			constant_value = state.token_literal,
 			line = state.token_line,
 			column = state.token_column,
 		}
@@ -234,7 +234,7 @@ local parse_primary_expression<const> = function(state)
 end
 
 local parse_field<const> = function(state, base)
-	return {kind = syntax.member_expression, base = base, identifier = consume_identifier(state),
+	return {kind = syntax.member_expression, base = base, key_value = consume_identifier(state),
 		line = base.line, column = base.column}
 end
 

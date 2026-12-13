@@ -41,12 +41,8 @@ local opcode_by_unary_operator<const> = {
 local constant<const> = codegen.constant
 local reserve_register<const> = codegen.reserve_register
 
-local identifier_register<const> = function(state, expression)
-	local binding<const> = expression.binding
-	if binding.kind == 'parameter' then
-		return binding.register
-	end
-	return state.local_register_base + binding.slot
+local binding_register<const> = function(state, binding)
+	return binding.register or state.local_register_base + binding.slot
 end
 
 local table_key<const> = codegen.table_key
@@ -87,22 +83,6 @@ emit_path = function(
 	target_is_temporary
 )
 	if expression.kind == syntax.identifier_expression then
-		if expression.upvalue ~= nil then
-			local upvalue<const> = expression.upvalue
-			if not upvalue.binding.is_const
-			or (upvalue.direct_use_count == 1 and not upvalue.used_in_loop) then
-				bytecode.emit_ad(
-					instruction_words,
-					op_getup,
-					target,
-					upvalue.upvalue_index
-				)
-				return target
-			end
-			return state.immutable_upvalue_register_by_index[
-				upvalue.upvalue_index
-			]
-		end
 		if expression.environment_key ~= nil then
 			local free<const> = state.free_register
 			bytecode.emit_ad(instruction_words, isa.op_loadk, target, constant(state, state.program.environment))
@@ -111,27 +91,24 @@ emit_path = function(
 			state.free_register = free
 			return target
 		end
-		if expression.global_key ~= nil or expression.external_binding ~= nil then
-			-- RAM chunks inherit the caller's execution image, so image-local
-			-- GETGL ordinals cannot represent named globals or external locations.
-			local temporary_base<const> = state.free_register
-			local use_target<const> = target_is_temporary
-				and target >= state.temporary_register_base
-				and target + 1 == temporary_base
-			local call_base = target
-			if not use_target then
-				call_base = reserve_register(state)
-			end
-			emit_accessor(state, instruction_words, expression, call_base, false)
-			bytecode.emit_abc(instruction_words, isa.op_call, call_base,
-				1 + isa.fixed_value_count_bias, 1 + isa.fixed_value_count_bias)
-			if not use_target then
-				bytecode.emit_ad(instruction_words, isa.op_mov, target, call_base)
-			end
-			state.free_register = temporary_base
-			return target
+		-- RAM chunks inherit the caller's execution image, so image-local
+		-- GETGL ordinals cannot represent named globals or external locations.
+		local temporary_base<const> = state.free_register
+		local use_target<const> = target_is_temporary
+			and target >= state.temporary_register_base
+			and target + 1 == temporary_base
+		local call_base = target
+		if not use_target then
+			call_base = reserve_register(state)
 		end
-		return identifier_register(state, expression)
+		emit_accessor(state, instruction_words, expression, call_base, false)
+		bytecode.emit_abc(instruction_words, isa.op_call, call_base,
+			1 + isa.fixed_value_count_bias, 1 + isa.fixed_value_count_bias)
+		if not use_target then
+			bytecode.emit_ad(instruction_words, isa.op_mov, target, call_base)
+		end
+		state.free_register = temporary_base
+		return target
 	end
 	local temporary_base<const> = state.free_register
 	local base_register
@@ -483,6 +460,12 @@ emit_value = function(
 		bytecode.emit_ad(instruction_words, isa.op_vararg, target, 1 + isa.fixed_value_count_bias)
 		return target
 	end
+	if kind == syntax.local_variable then return binding_register(state, expression) end
+	if kind == syntax.upvalue then
+		if expression.register then return expression.register end
+		bytecode.emit_ad(instruction_words, op_getup, target, expression.upvalue_index)
+		return target
+	end
 	if kind == syntax.identifier_expression
 		or kind == syntax.member_expression
 		or kind == syntax.index_expression then
@@ -556,19 +539,8 @@ emit_value = function(
 end
 
 emit_value_register = function(state, instruction_words, expression)
-	if expression.kind == syntax.identifier_expression
-		and expression.environment_key == nil and expression.global_key == nil and expression.external_binding == nil then
-		local upvalue<const> = expression.upvalue
-		if upvalue == nil then
-			return identifier_register(state, expression)
-		end
-		if upvalue.binding.is_const
-		and (upvalue.direct_use_count > 1 or upvalue.used_in_loop) then
-			return state.immutable_upvalue_register_by_index[
-				upvalue.upvalue_index
-			]
-		end
-	end
+	if expression.kind == syntax.local_variable then return binding_register(state, expression) end
+	if expression.kind == syntax.upvalue and expression.register then return expression.register end
 	local target<const> = reserve_register(state)
 	return emit_value(state, instruction_words, expression, target, true)
 end
@@ -622,8 +594,8 @@ local emit_assignment<const> = function(state, words, statement)
 	local targets<const>, exprs<const> = statement.targets, statement.expressions
 	local n<const> = #targets
 	local first<const> = targets[1]
-	if n == 1 and #exprs == 1 and first.binding then
-		emit_into(state, words, exprs[1], identifier_register(state, first), false)
+	if n == 1 and #exprs == 1 and first.kind == syntax.local_variable then
+		emit_into(state, words, exprs[1], binding_register(state, first), false)
 		return
 	end
 	-- Evaluate indexed destinations before RHS expressions. Rename a borrowed
@@ -635,8 +607,8 @@ local emit_assignment<const> = function(state, words, statement)
 			if t.kind == syntax.index_expression and t.key_value == nil then
 				t.key_register = emit_value_register(state, words, t.index)
 			end
-		elseif t.binding and i > 1 then
-			local reg<const> = identifier_register(state, t)
+		elseif t.kind == syntax.local_variable and i > 1 then
+			local reg<const> = binding_register(state, t)
 			local old
 			for j = 1, i - 1 do
 				local lhs<const> = targets[j]
@@ -661,18 +633,18 @@ local emit_assignment<const> = function(state, words, statement)
 	end
 	-- A global declaration's initialization (lparser.c initglobal) faults unless
 	-- the global is still nil, checked name by name as it stores, last name first.
-	local checks<const> = statement.checks
+	local initializing_global<const> = statement.kind == syntax.global_statement
 	for i = n, 1, -1 do
 		local t<const>, value<const> = targets[i], values + i - 1
-		if checks ~= nil then
+		if initializing_global then
 			local free<const> = state.free_register
-			bytecode.emit_ad(words, isa.op_errnnil, emit_value_register(state, words, checks[i]), 0)
+			bytecode.emit_ad(words, isa.op_errnnil, emit_value_register(state, words, t), 0)
 			state.free_register = free
 		end
-		if t.binding then
-			bytecode.emit_ad(words, isa.op_mov, identifier_register(state, t), value)
-		elseif t.upvalue then
-			bytecode.emit_ad(words, isa.op_setup, value, t.upvalue.upvalue_index)
+		if t.kind == syntax.local_variable then
+			bytecode.emit_ad(words, isa.op_mov, binding_register(state, t), value)
+		elseif t.kind == syntax.upvalue then
+			bytecode.emit_ad(words, isa.op_setup, value, t.upvalue_index)
 		elseif t.global_key ~= nil or t.external_binding ~= nil then
 			local base<const> = reserve_register(state)
 			emit_accessor(state, words, t, base, true)
@@ -938,7 +910,7 @@ local emit_numeric_for_statement<const> = function(
 	instruction_words,
 	statement
 )
-	local index_register<const> = identifier_register(state, statement.variable)
+	local index_register<const> = binding_register(state, statement.variable)
 	local limit_register<const> = state.local_register_base
 		+ statement.limit_local_slot
 	local step_register<const> = state.local_register_base
@@ -1061,12 +1033,12 @@ emit_statement = function(state, instruction_words, statement, break_level)
 			isa.fixed_value_count_bias
 		)
 	elseif kind == syntax.global_statement then
-		if statement.checks ~= nil then emit_assignment(state, instruction_words, statement) end
+		if #statement.expressions > 0 then emit_assignment(state, instruction_words, statement) end
 	elseif kind == syntax.local_statement then
-		emit_adjusted(state, instruction_words, statement.expressions, #statement.names, identifier_register(state, statement.names[1]))
+		emit_adjusted(state, instruction_words, statement.expressions, #statement.names, binding_register(state, statement.names[1]))
 		-- lparser.c checktoclose: the variable is marked once all values are in place.
 		if statement.closing ~= nil then
-			bytecode.emit_ad(instruction_words, isa.op_tbc, identifier_register(state, statement.closing), 0)
+			bytecode.emit_ad(instruction_words, isa.op_tbc, binding_register(state, statement.closing), 0)
 		end
 	elseif kind == syntax.block then
 		local close<const> = emit_block(state, instruction_words, statement, break_level)
@@ -1107,9 +1079,7 @@ local compile_function<const> = function(state)
 		local upvalue<const> = upvalues[index]
 		if upvalue.binding.is_const
 		and (upvalue.direct_use_count > 1 or upvalue.used_in_loop) then
-			state.immutable_upvalue_register_by_index[
-				upvalue.upvalue_index
-			] = fixed_register_count
+			upvalue.register = fixed_register_count
 			fixed_register_count = fixed_register_count + 1
 		end
 	end
@@ -1121,17 +1091,8 @@ local compile_function<const> = function(state)
 	state.loop_stack = {}
 	for index = 1, #upvalues do
 		local upvalue<const> = upvalues[index]
-		if upvalue.binding.is_const
-		and (upvalue.direct_use_count > 1 or upvalue.used_in_loop) then
-			local register<const> = state.immutable_upvalue_register_by_index[
-				upvalue.upvalue_index
-			]
-			bytecode.emit_ad(
-				instruction_words,
-				op_getup,
-				register,
-				upvalue.upvalue_index
-			)
+		if upvalue.register then
+			bytecode.emit_ad(instruction_words, op_getup, upvalue.register, upvalue.upvalue_index)
 		end
 	end
 	local statements<const> = state.function_expression.body.statements
@@ -1143,13 +1104,6 @@ local compile_function<const> = function(state)
 	end
 
 	codegen.finish(state, instruction_words, state.function_expression.address_slot, state.function_expression.vararg)
-end
-
-local binding_register<const> = function(state, binding)
-	if binding.kind == 'parameter' then
-		return binding.register
-	end
-	return state.local_register_base + binding.slot
 end
 
 local build_upvalue_records<const> = function(state)
@@ -1183,11 +1137,10 @@ compile_tree = function(program, expression, parent)
 		program = program,
 		function_expression = expression,
 		parameter_count = #expression.parameters,
-		local_count = expression.local_count,
+		local_count = expression.semantic_state.local_count,
 		parent = parent,
 		constant_base = #program.const_pool,
 		constants = {},
-		immutable_upvalue_register_by_index = {},
 	}
 	if parent then
 		build_upvalue_records(state)

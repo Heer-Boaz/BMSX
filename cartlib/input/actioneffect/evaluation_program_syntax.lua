@@ -7,7 +7,6 @@ local syntax<const> = syntax_factory.syntax
 local block<const> = syntax_factory.block
 local identifier<const> = syntax_factory.identifier
 local generated_symbol<const> = syntax_factory.generated_symbol
-local reference<const> = syntax_factory.reference
 local numeric_literal<const> = syntax_factory.number_literal
 local boolean_literal<const> = syntax_factory.boolean_literal
 local member_expression<const> = syntax_factory.member_expression
@@ -101,50 +100,50 @@ local operand_expression<const> = function(index)
 	if index == 0 then
 		return syntax_factory.nil_literal()
 	end
-	return index_expression(reference(symbols.operands), numeric_literal(index))
+	return index_expression(symbols.operands, numeric_literal(index))
 end
 
 local emit_effect<const> = function(statements, effect)
 	if effect.kind == effect_kind.trigger then
-		statements[#statements + 1] = call_statement(call_expression(reference(symbols.trigger), {
-			member_expression(reference(symbols.owner), 'actioneffects'),
+		statements[#statements + 1] = call_statement(call_expression(symbols.trigger, {
+			member_expression(symbols.owner, 'actioneffects'),
 			operand_expression(effect.id_operand_index),
 			operand_expression(effect.payload_operand_index),
 		}))
 	elseif effect.kind == effect_kind.consume then
-		statements[#statements + 1] = call_statement(call_expression(reference(symbols.input_consume), {
-			reference(symbols.player_index),
-			reference(symbols.clock_source),
+		statements[#statements + 1] = call_statement(call_expression(symbols.input_consume, {
+			symbols.player_index,
+			symbols.clock_source,
 			operand_expression(effect.operand_index),
 		}))
 	elseif effect.kind == effect_kind.event then
 		statements[#statements + 1] = assignment_statement(
-			reference(symbols.queued_event_count),
+			symbols.queued_event_count,
 			binary_expression(
 				syntax.binary_add,
-				reference(symbols.queued_event_count),
+				symbols.queued_event_count,
 				numeric_literal(1)
 			)
 		)
 		statements[#statements + 1] = assignment_statement(
-			index_expression(reference(symbols.event_types), reference(symbols.queued_event_count)),
+			index_expression(symbols.event_types, symbols.queued_event_count),
 			operand_expression(effect.event_operand_index)
 		)
 		statements[#statements + 1] = assignment_statement(
-			index_expression(reference(symbols.event_payloads), reference(symbols.queued_event_count)),
+			index_expression(symbols.event_payloads, symbols.queued_event_count),
 			operand_expression(effect.payload_operand_index)
 		)
 	else
 		statements[#statements + 1] = assignment_statement(
-			reference(symbols.queued_command_count),
+			symbols.queued_command_count,
 			binary_expression(
 				syntax.binary_add,
-				reference(symbols.queued_command_count),
+				symbols.queued_command_count,
 				numeric_literal(1)
 			)
 		)
 		statements[#statements + 1] = assignment_statement(
-			index_expression(reference(symbols.commands), reference(symbols.queued_command_count)),
+			index_expression(symbols.commands, symbols.queued_command_count),
 			operand_expression(effect.operand_index)
 		)
 	end
@@ -163,7 +162,7 @@ end
 local emit_match<const> = function(statements, record_match)
 	if record_match then
 		statements[#statements + 1] = assignment_statement(
-			reference(symbols.matched),
+			symbols.matched,
 			boolean_literal(true)
 		)
 	end
@@ -175,8 +174,8 @@ local emit_input<const> = function(statements, values, binding, binding_index, s
 		return
 	end
 	statements[#statements + 1] = assignment_statement(
-		reference(slot.result),
-		call_expression(member_expression(reference(symbols.binding), member), {})
+		slot.result,
+		call_expression(member_expression(symbols.binding, member), {})
 	)
 	local body<const> = {}
 	emit_match(body, values.record_match)
@@ -185,7 +184,7 @@ local emit_input<const> = function(statements, values, binding, binding_index, s
 	emit_effect_range(body, values, effect_start, effect_end)
 	if values.has_release and member ~= 'release' then
 		body[#body + 1] = assignment_statement(
-			index_expression(reference(symbols.latch), numeric_literal(binding_index)),
+			index_expression(symbols.latch, numeric_literal(binding_index)),
 			boolean_literal(true)
 		)
 	end
@@ -193,15 +192,15 @@ local emit_input<const> = function(statements, values, binding, binding_index, s
 	if member == 'release' then
 		condition = binary_expression(
 			syntax.binary_and,
-			reference(slot.result),
-			reference(symbols.armed)
+			slot.result,
+			symbols.armed
 		)
 		body[#body + 1] = assignment_statement(
-			index_expression(reference(symbols.latch), numeric_literal(binding_index)),
+			index_expression(symbols.latch, numeric_literal(binding_index)),
 			boolean_literal(false)
 		)
 	else
-		condition = reference(slot.result)
+		condition = slot.result
 	end
 	statements[#statements + 1] = if_statement({ if_clause(condition, block(body)) })
 end
@@ -210,22 +209,22 @@ local mode_expression<const> = function(mode, mode_index)
 	local path_match
 	if mode.path ~= nil then
 		path_match = call_expression(member_expression(
-			member_expression(reference(symbols.owner), 'state_machines'),
+			member_expression(symbols.owner, 'state_machines'),
 			'matches_state'
 		), {
-			member_expression(reference(symbols.owner), 'state_machines'),
+			member_expression(symbols.owner, 'state_machines'),
 			member_expression(index_expression(
-				member_expression(reference(symbols.binding), 'modes'),
+				member_expression(symbols.binding, 'modes'),
 				numeric_literal(mode_index)
 			), 'path'),
 		})
 	end
 	local tag_match
 	if mode.tag ~= nil then
-		tag_match = call_expression(member_expression(reference(symbols.owner), 'has_tag'), {
-			reference(symbols.owner),
+		tag_match = call_expression(member_expression(symbols.owner, 'has_tag'), {
+			symbols.owner,
 			member_expression(index_expression(
-				member_expression(reference(symbols.binding), 'modes'),
+				member_expression(symbols.binding, 'modes'),
 				numeric_literal(mode_index)
 			), 'tag'),
 		})
@@ -257,8 +256,8 @@ end
 local emit_binding_body<const> = function(statements, values, binding, binding_index)
 	if values.has_release then
 		statements[#statements + 1] = assignment_statement(
-			reference(symbols.armed),
-			index_expression(reference(symbols.latch), numeric_literal(binding_index))
+			symbols.armed,
+			index_expression(symbols.latch, numeric_literal(binding_index))
 		)
 	end
 	emit_input(statements, values, binding, binding_index, input_slots[1])
@@ -268,11 +267,11 @@ local emit_binding_body<const> = function(statements, values, binding, binding_i
 	local custom<const> = binding.custom
 	for custom_index = 1, #custom do
 		local source_custom<const> = index_expression(
-			member_expression(reference(symbols.binding), 'custom'),
+			member_expression(symbols.binding, 'custom'),
 			numeric_literal(custom_index)
 		)
 		statements[#statements + 1] = assignment_statement(
-			index_expression(reference(symbols.custom_matches), numeric_literal(custom_index)),
+			index_expression(symbols.custom_matches, numeric_literal(custom_index)),
 			call_expression(member_expression(source_custom, 'input'), {})
 		)
 	end
@@ -283,7 +282,7 @@ local emit_binding_body<const> = function(statements, values, binding, binding_i
 		emit_effect_range(body, values, custom_entry.effect_start, custom_entry.effect_end)
 		statements[#statements + 1] = if_statement({
 			if_clause(
-				index_expression(reference(symbols.custom_matches), numeric_literal(custom_index)),
+				index_expression(symbols.custom_matches, numeric_literal(custom_index)),
 				block(body)
 			),
 		})
@@ -292,8 +291,8 @@ end
 
 local emit_binding<const> = function(statements, values, binding, binding_index)
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.binding),
-		index_expression(reference(symbols.bindings), numeric_literal(binding_index))
+		symbols.binding,
+		index_expression(symbols.bindings, numeric_literal(binding_index))
 	)
 	values.has_release = binding.release ~= nil
 	local body<const> = {}
@@ -309,7 +308,7 @@ local emit_binding<const> = function(statements, values, binding, binding_index)
 	if values.has_release then
 		clauses[2] = else_clause(block({
 				assignment_statement(
-					index_expression(reference(symbols.latch), numeric_literal(binding_index)),
+					index_expression(symbols.latch, numeric_literal(binding_index)),
 					boolean_literal(false)
 				),
 			}))
@@ -321,7 +320,7 @@ local emit_release_latch_clears<const> = function(statements, bindings, first)
 	for binding_index = first, #bindings do
 		if bindings[binding_index].release ~= nil then
 			statements[#statements + 1] = assignment_statement(
-				index_expression(reference(symbols.latch), numeric_literal(binding_index)),
+				index_expression(symbols.latch, numeric_literal(binding_index)),
 				boolean_literal(false)
 			)
 		end
@@ -339,7 +338,7 @@ local emit_bindings<const> = function(statements, values)
 			emit_release_latch_clears(matched_body, bindings, binding_index + 1)
 			matched_body[#matched_body + 1] = break_statement()
 			statements[#statements + 1] = if_statement({
-				if_clause(reference(symbols.matched), block(matched_body)),
+				if_clause(symbols.matched, block(matched_body)),
 			})
 		end
 	end
@@ -350,46 +349,46 @@ local emit_release_state<const> = function(statements, values)
 		return
 	end
 	statements[#statements + 1] = local_statement(
-		reference(symbols.latch),
-		member_expression(reference(symbols.component), 'binding_latch'),
+		symbols.latch,
+		member_expression(symbols.component, 'binding_latch'),
 		false
 	)
-	statements[#statements + 1] = local_statement(reference(symbols.armed), nil, false)
+	statements[#statements + 1] = local_statement(symbols.armed, nil, false)
 	local clear_latches<const> = {}
 	emit_release_latch_clears(clear_latches, values.bindings, 1)
 	statements[#statements + 1] = if_statement({
 		if_clause(
 			binary_expression(
 				syntax.binary_not_equal,
-				member_expression(reference(symbols.component), 'last_frame'),
-				binary_expression(syntax.binary_subtract, reference(symbols.frame), numeric_literal(1))
+				member_expression(symbols.component, 'last_frame'),
+				binary_expression(syntax.binary_subtract, symbols.frame, numeric_literal(1))
 			),
 			block(clear_latches)
 		),
 	})
 	statements[#statements + 1] = assignment_statement(
-		member_expression(reference(symbols.component), 'last_frame'),
-		reference(symbols.frame)
+		member_expression(symbols.component, 'last_frame'),
+		symbols.frame
 	)
 end
 
 local emit_input_locals<const> = function(statements, program)
 	if program.has_press then
-		statements[#statements + 1] = local_statement(reference(symbols.press), nil, false)
+		statements[#statements + 1] = local_statement(symbols.press, nil, false)
 	end
 	if program.has_hold then
-		statements[#statements + 1] = local_statement(reference(symbols.hold), nil, false)
+		statements[#statements + 1] = local_statement(symbols.hold, nil, false)
 	end
 	if program.release_binding_count > 0 then
-		statements[#statements + 1] = local_statement(reference(symbols.release), nil, false)
+		statements[#statements + 1] = local_statement(symbols.release, nil, false)
 	end
 	if program.has_combo then
-		statements[#statements + 1] = local_statement(reference(symbols.combo), nil, false)
+		statements[#statements + 1] = local_statement(symbols.combo, nil, false)
 	end
 	if program.max_custom_count > 0 then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.custom_matches),
-			member_expression(reference(symbols.component), 'custom_matches'),
+			symbols.custom_matches,
+			member_expression(symbols.component, 'custom_matches'),
 			false
 		)
 	end
@@ -398,14 +397,14 @@ end
 local emit_dependency_captures<const> = function(statements, effect_program)
 	if effect_program.environment.trigger ~= nil then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.trigger),
+			symbols.trigger,
 			identifier('trigger'),
 			true
 		)
 	end
 	if effect_program.environment.input_consume ~= nil then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.input_consume),
+			symbols.input_consume,
 			identifier('input_consume'),
 			true
 		)
@@ -414,71 +413,71 @@ end
 
 local emit_command_flush<const> = function(statements)
 	statements[#statements + 1] = assignment_statement(
-		member_expression(reference(symbols.component), 'queued_command_count'),
-		reference(symbols.queued_command_count)
+		member_expression(symbols.component, 'queued_command_count'),
+		symbols.queued_command_count
 	)
 	statements[#statements + 1] = numeric_for_statement(
-		reference(symbols.index),
+		symbols.index,
 		numeric_literal(1),
-		reference(symbols.queued_command_count),
+		symbols.queued_command_count,
 		nil,
 		block({
 			local_statement(
-				reference(symbols.command),
-				index_expression(reference(symbols.commands), reference(symbols.index)),
+				symbols.command,
+				index_expression(symbols.commands, symbols.index),
 				false
 			),
 			call_statement(call_expression(
-				member_expression(member_expression(reference(symbols.owner), 'state_machines'), 'dispatch'),
+				member_expression(member_expression(symbols.owner, 'state_machines'), 'dispatch'),
 				{
-					member_expression(reference(symbols.owner), 'state_machines'),
-					member_expression(reference(symbols.command), 'event'),
-					member_expression(reference(symbols.command), 'payload'),
+					member_expression(symbols.owner, 'state_machines'),
+					member_expression(symbols.command, 'event'),
+					member_expression(symbols.command, 'payload'),
 				}
 			)),
 			assignment_statement(
-				index_expression(reference(symbols.commands), reference(symbols.index)),
+				index_expression(symbols.commands, symbols.index),
 				boolean_literal(false)
 			),
 		})
 	)
 	statements[#statements + 1] = assignment_statement(
-		member_expression(reference(symbols.component), 'queued_command_count'),
+		member_expression(symbols.component, 'queued_command_count'),
 		numeric_literal(0)
 	)
 end
 
 local emit_event_flush<const> = function(statements)
 	statements[#statements + 1] = assignment_statement(
-		member_expression(reference(symbols.component), 'queued_event_count'),
-		reference(symbols.queued_event_count)
+		member_expression(symbols.component, 'queued_event_count'),
+		symbols.queued_event_count
 	)
 	statements[#statements + 1] = numeric_for_statement(
-		reference(symbols.index),
+		symbols.index,
 		numeric_literal(1),
-		reference(symbols.queued_event_count),
+		symbols.queued_event_count,
 		nil,
 		block({
 			call_statement(call_expression(
-				reference(symbols.owner),
+				symbols.owner,
 				{
-					index_expression(reference(symbols.event_types), reference(symbols.index)),
-					index_expression(reference(symbols.event_payloads), reference(symbols.index)),
+					index_expression(symbols.event_types, symbols.index),
+					index_expression(symbols.event_payloads, symbols.index),
 				},
 				'emit'
 			)),
 			assignment_statement(
-				index_expression(reference(symbols.event_types), reference(symbols.index)),
+				index_expression(symbols.event_types, symbols.index),
 				boolean_literal(false)
 			),
 			assignment_statement(
-				index_expression(reference(symbols.event_payloads), reference(symbols.index)),
+				index_expression(symbols.event_payloads, symbols.index),
 				boolean_literal(false)
 			),
 		})
 	)
 	statements[#statements + 1] = assignment_statement(
-		member_expression(reference(symbols.component), 'queued_event_count'),
+		member_expression(symbols.component, 'queued_event_count'),
 		numeric_literal(0)
 	)
 end
@@ -494,54 +493,54 @@ function evaluation_program_syntax.build(program, effect_program)
 	local statements<const> = {}
 	emit_dependency_captures(statements, effect_program)
 	local body<const> = {
-		local_statement(reference(symbols.component),
-			index_expression(reference(symbols.components), reference(symbols.instance_index)), false),
-		local_statement(reference(symbols.program),
-			member_expression(reference(symbols.component), 'program'), false),
-		local_statement(reference(symbols.bindings),
-			member_expression(reference(symbols.program), 'bindings'), false),
+		local_statement(symbols.component,
+			index_expression(symbols.components, symbols.instance_index), false),
+		local_statement(symbols.program,
+			member_expression(symbols.component, 'program'), false),
+		local_statement(symbols.bindings,
+			member_expression(symbols.program, 'bindings'), false),
 		local_statement(
-			reference(symbols.owner),
-			member_expression(reference(symbols.component), 'owner'),
+			symbols.owner,
+			member_expression(symbols.component, 'owner'),
 			false
 		),
-		local_statement(reference(symbols.binding), nil, false),
+		local_statement(symbols.binding, nil, false),
 	}
 	if #effect_program.operands > 0 then
-		body[#body + 1] = local_statement(reference(symbols.operands),
-			member_expression(reference(symbols.program), 'operands'), false)
+		body[#body + 1] = local_statement(symbols.operands,
+			member_expression(symbols.program, 'operands'), false)
 	end
 	if effect_program.environment.input_consume ~= nil then
-		body[#body + 1] = local_statement(reference(symbols.player_index),
-			member_expression(reference(symbols.program), 'player_index'), false)
-		body[#body + 1] = local_statement(reference(symbols.clock_source),
-			member_expression(reference(symbols.program), 'clock_source'), false)
+		body[#body + 1] = local_statement(symbols.player_index,
+			member_expression(symbols.program, 'player_index'), false)
+		body[#body + 1] = local_statement(symbols.clock_source,
+			member_expression(symbols.program, 'clock_source'), false)
 	end
 	if effect_program.queued_command_capacity > 0 then
 		body[#body + 1] = local_statement(
-			reference(symbols.commands),
-			member_expression(reference(symbols.component), 'queued_commands'),
+			symbols.commands,
+			member_expression(symbols.component, 'queued_commands'),
 			false
 		)
 		body[#body + 1] = local_statement(
-			reference(symbols.queued_command_count),
+			symbols.queued_command_count,
 			numeric_literal(0),
 			false
 		)
 	end
 	if effect_program.queued_event_capacity > 0 then
 		body[#body + 1] = local_statement(
-			reference(symbols.event_types),
-			member_expression(reference(symbols.component), 'queued_event_types'),
+			symbols.event_types,
+			member_expression(symbols.component, 'queued_event_types'),
 			false
 		)
 		body[#body + 1] = local_statement(
-			reference(symbols.event_payloads),
-			member_expression(reference(symbols.component), 'queued_event_payloads'),
+			symbols.event_payloads,
+			member_expression(symbols.component, 'queued_event_payloads'),
 			false
 		)
 		body[#body + 1] = local_statement(
-			reference(symbols.queued_event_count),
+			symbols.queued_event_count,
 			numeric_literal(0),
 			false
 		)
@@ -552,7 +551,7 @@ function evaluation_program_syntax.build(program, effect_program)
 		local binding_body<const> = {}
 		emit_bindings(binding_body, values)
 		binding_body[#binding_body + 1] = break_statement()
-		body[#body + 1] = local_statement(reference(symbols.matched), nil, false)
+		body[#body + 1] = local_statement(symbols.matched, nil, false)
 		body[#body + 1] = while_statement(boolean_literal(true), block(binding_body))
 	else
 		emit_bindings(body, values)
@@ -565,9 +564,9 @@ function evaluation_program_syntax.build(program, effect_program)
 	end
 	statements[#statements + 1] = return_statement({
 		function_expression(
-			{ reference(symbols.components), reference(symbols.first), reference(symbols.last), reference(symbols.frame) },
-			block({ numeric_for_statement(reference(symbols.instance_index),
-				reference(symbols.first), reference(symbols.last), nil, block(body)) })
+			{ symbols.components, symbols.first, symbols.last, symbols.frame },
+			block({ numeric_for_statement(symbols.instance_index,
+				symbols.first, symbols.last, nil, block(body)) })
 		),
 	})
 	return syntax_factory.chunk(block(statements))

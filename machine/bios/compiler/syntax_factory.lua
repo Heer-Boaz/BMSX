@@ -1,21 +1,18 @@
 module<const>
 local syntax<const> = require('compiler/syntax')
 
--- Semantic binding and code generation annotate syntax nodes in place. Each
--- factory call therefore creates one owned syntax occurrence; generated
--- programs must not retain or share nodes between trees.
+-- Binding consumes the tree, replacing names at the use sites. Symbols
+-- themselves are immutable and can be shared across functions and chunks.
 local syntax_factory<const> = {
 	syntax = syntax,
 }
-local generated_line<const> = 1
-local generated_column<const> = 1
+local generated_origin<const> = { line = 1, column = 1 }
 
 function syntax_factory.chunk(body)
 	return {
 		kind = syntax.chunk,
+		origin = generated_origin,
 		body = body,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -23,8 +20,6 @@ function syntax_factory.block(statements)
 	return {
 		kind = syntax.block,
 		statements = statements,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -32,42 +27,27 @@ function syntax_factory.identifier(name)
 	return {
 		kind = syntax.identifier_expression,
 		name = name,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
--- Generated locals bind by symbol identity rather than by a reconstructed
--- spelling contract. Each reference call still creates an owned AST
--- occurrence because semantic binding annotates identifier nodes in place.
 function syntax_factory.generated_symbol(name)
-	return { name = name }
-end
-
-function syntax_factory.reference(symbol)
 	return {
-		kind = syntax.identifier_expression,
-		name = symbol,
-		line = generated_line,
-		column = generated_column,
+		kind = syntax.generated_symbol,
+		name = name,
 	}
 end
 
 function syntax_factory.number_literal(value)
 	return {
 		kind = syntax.number_literal_expression,
-		value = value,
-		line = generated_line,
-		column = generated_column,
+		constant_value = value,
 	}
 end
 
 function syntax_factory.string_literal(value)
 	return {
 		kind = syntax.string_literal_expression,
-		value = value,
-		line = generated_line,
-		column = generated_column,
+		constant_value = value,
 	}
 end
 
@@ -75,16 +55,12 @@ function syntax_factory.boolean_literal(value)
 	return {
 		kind = syntax.boolean_literal_expression,
 		value = value,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
 function syntax_factory.nil_literal()
 	return {
 		kind = syntax.nil_literal_expression,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -102,9 +78,7 @@ function syntax_factory.member_expression(base, identifier)
 	return {
 		kind = syntax.member_expression,
 		base = base,
-		identifier = identifier,
-		line = generated_line,
-		column = generated_column,
+		key_value = identifier,
 	}
 end
 
@@ -113,8 +87,6 @@ function syntax_factory.index_expression(base, index)
 		kind = syntax.index_expression,
 		base = base,
 		index = index,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -135,8 +107,6 @@ function syntax_factory.call_expression(callee, arguments, method_name)
 		callee = callee,
 		arguments = arguments,
 		method_name = method_name,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -146,8 +116,6 @@ function syntax_factory.binary_expression(operator, left, right)
 		operator = operator,
 		left = left,
 		right = right,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -156,8 +124,6 @@ function syntax_factory.unary_expression(operator, operand)
 		kind = syntax.unary_expression,
 		operator = operator,
 		operand = operand,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -166,8 +132,6 @@ function syntax_factory.function_expression(parameters, body)
 		kind = syntax.function_expression,
 		parameters = parameters,
 		body = body,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -176,19 +140,15 @@ function syntax_factory.assignment_statement(target, value)
 		kind = syntax.assignment_statement,
 		targets = {target},
 		expressions = {value},
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
 function syntax_factory.local_statement(name, initializer, is_const)
-	name.is_const = is_const
 	return {
 		kind = syntax.local_statement,
+		is_const = is_const,
 		names = {name},
 		expressions = {initializer},
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -196,8 +156,6 @@ function syntax_factory.call_statement(expression)
 	return {
 		kind = syntax.call_statement,
 		expression = expression,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -218,8 +176,6 @@ function syntax_factory.if_statement(clauses)
 	return {
 		kind = syntax.if_statement,
 		clauses = clauses,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -228,8 +184,6 @@ function syntax_factory.while_statement(condition, block)
 		kind = syntax.while_statement,
 		condition = condition,
 		block = block,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -247,8 +201,6 @@ function syntax_factory.numeric_for_statement(
 		limit_expression = limit_expression,
 		step_expression = step_expression,
 		block = block,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
@@ -256,16 +208,12 @@ function syntax_factory.return_statement(expressions)
 	return {
 		kind = syntax.return_statement,
 		expressions = expressions,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 
 function syntax_factory.break_statement()
 	return {
 		kind = syntax.break_statement,
-		line = generated_line,
-		column = generated_column,
 	}
 end
 

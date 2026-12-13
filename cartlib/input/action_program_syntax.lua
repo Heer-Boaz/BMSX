@@ -25,7 +25,6 @@ local syntax<const> = syntax_factory.syntax
 local block<const> = syntax_factory.block
 local identifier<const> = syntax_factory.identifier
 local generated_symbol<const> = syntax_factory.generated_symbol
-local reference<const> = syntax_factory.reference
 local numeric_literal<const> = syntax_factory.number_literal
 local boolean_literal<const> = syntax_factory.boolean_literal
 local member_expression<const> = syntax_factory.member_expression
@@ -179,7 +178,7 @@ end
 
 local window_expression<const> = function(window)
 	if window == nil then
-		return reference(symbols.win)
+		return symbols.win
 	end
 	return numeric_literal(window)
 end
@@ -188,40 +187,40 @@ local modifier_expression<const> = function(spec)
 	local state_field<const> = modifier_state_field[spec.kind]
 	local result
 	if state_field ~= nil then
-		result = member_expression(reference(symbols.state), state_field)
+		result = member_expression(symbols.state, state_field)
 	elseif spec.kind == modifier_kind.released then
 		result = unary_expression(
 			syntax.unary_not,
-			member_expression(reference(symbols.state), 'pressed')
+			member_expression(symbols.state, 'pressed')
 		)
 	elseif spec.kind == modifier_kind.held then
 		result = binary_expression(
 			syntax.binary_greater_equal,
-			member_expression(reference(symbols.state), 'press_time'),
+			member_expression(symbols.state, 'press_time'),
 			numeric_literal(1)
 		)
 	elseif spec.kind == modifier_kind.within_press then
 		result = binary_expression(
 			syntax.binary_less,
-			member_expression(reference(symbols.state), 'min_press_delta'),
+			member_expression(symbols.state, 'min_press_delta'),
 			numeric_literal(spec.window)
 		)
 	elseif spec.kind == modifier_kind.within_release then
 		result = binary_expression(
 			syntax.binary_less,
-			member_expression(reference(symbols.state), 'min_release_delta'),
+			member_expression(symbols.state, 'min_release_delta'),
 			numeric_literal(spec.window)
 		)
 	elseif spec.kind == modifier_kind.press_time then
 		result = binary_expression(
 			comparison_operator[spec.op],
-			member_expression(reference(symbols.state), 'press_time'),
+			member_expression(symbols.state, 'press_time'),
 			numeric_literal(spec.value)
 		)
 	else
 		result = binary_expression(
 			comparison_operator[spec.op],
-			member_expression(reference(symbols.state), 'repeat_count'),
+			member_expression(symbols.state, 'repeat_count'),
 			numeric_literal(spec.value)
 		)
 	end
@@ -242,7 +241,7 @@ local action_condition<const> = function(node, bare_requires_pressed)
 	local condition
 	local specs<const> = node.mod_specs
 	if #specs == 0 and bare_requires_pressed then
-		condition = member_expression(reference(symbols.state), 'pressed')
+		condition = member_expression(symbols.state, 'pressed')
 	end
 	for index = 1, #specs do
 		condition = append_condition(condition, modifier_expression(specs[index]))
@@ -252,7 +251,7 @@ local action_condition<const> = function(node, bare_requires_pressed)
 			condition,
 			unary_expression(
 				syntax.unary_not,
-				member_expression(reference(symbols.state), 'consumed')
+				member_expression(symbols.state, 'consumed')
 			)
 		)
 	end
@@ -272,31 +271,31 @@ local emit_action<const> = function(statements, state, node, target_symbol, bare
 		add_action_requirement(state, node.action_index, requirement_consumed)
 	end
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.state),
-		reference(state.action_state_symbols[node.action_index])
+		symbols.state,
+		state.action_state_symbols[node.action_index]
 	)
 	statements[#statements + 1] = if_statement({
 		if_clause(
 			binary_expression(
 				syntax.binary_not_equal,
-				member_expression(reference(symbols.state), 'evaluation_serial'),
-				reference(symbols.evaluation_serial)
+				member_expression(symbols.state, 'evaluation_serial'),
+				symbols.evaluation_serial
 			),
 			block({
 				call_statement(call_expression(
-					member_expression(reference(symbols.state), 'evaluation_runner'),
+					member_expression(symbols.state, 'evaluation_runner'),
 					{
-						reference(symbols.state),
-						member_expression(reference(symbols.clock_state), 'sample_frame'),
-						member_expression(reference(symbols.clock_state), 'previous_edge_id'),
-						reference(symbols.evaluation_serial),
+						symbols.state,
+						member_expression(symbols.clock_state, 'sample_frame'),
+						member_expression(symbols.clock_state, 'previous_edge_id'),
+						symbols.evaluation_serial,
 					}
 				)),
 			})
 		),
 	})
 	statements[#statements + 1] = assignment_statement(
-		reference(target_symbol),
+		target_symbol,
 		action_condition(node, bare_requires_pressed)
 	)
 end
@@ -307,51 +306,51 @@ local emit_edge_collection
 local emit_edge_match<const> = function(statements, edge_spec, window)
 	local match
 	if edge_spec.state_field ~= nil then
-		match = member_expression(reference(symbols.state), edge_spec.state_field)
+		match = member_expression(symbols.state, edge_spec.state_field)
 	else
 		match = binary_expression(
 			syntax.binary_less,
-			member_expression(reference(symbols.state), edge_spec.delta_field),
+			member_expression(symbols.state, edge_spec.delta_field),
 			window_expression(window)
 		)
 	end
-	statements[#statements + 1] = assignment_statement(reference(symbols.edge_any), match)
+	statements[#statements + 1] = assignment_statement(symbols.edge_any, match)
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.edge_all),
-		reference(symbols.edge_any)
+		symbols.edge_all,
+		symbols.edge_any
 	)
 end
 
 local emit_edge_empty<const> = function(statements, matches)
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.edge_ok),
+		symbols.edge_ok,
 		boolean_literal(matches)
 	)
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.edge_eligible),
+		symbols.edge_eligible,
 		numeric_literal(0)
 	)
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.edge_any),
+		symbols.edge_any,
 		boolean_literal(false)
 	)
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.edge_all),
+		symbols.edge_all,
 		boolean_literal(true)
 	)
 end
 
 local emit_edge_reset<const> = function(statements)
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.edge_eligible),
+		symbols.edge_eligible,
 		numeric_literal(0)
 	)
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.edge_any),
+		symbols.edge_any,
 		boolean_literal(false)
 	)
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.edge_all),
+		symbols.edge_all,
 		boolean_literal(true)
 	)
 end
@@ -359,47 +358,47 @@ end
 local emit_edge_and_continuation<const> = function(statements, state, node, window, edge_spec)
 	local body<const> = {
 		local_statement(
-			reference(symbols.left_eligible),
-			reference(symbols.edge_eligible),
+			symbols.left_eligible,
+			symbols.edge_eligible,
 			false
 		),
-		local_statement(reference(symbols.left_any), reference(symbols.edge_any), false),
-		local_statement(reference(symbols.left_all), reference(symbols.edge_all), false),
+		local_statement(symbols.left_any, symbols.edge_any, false),
+		local_statement(symbols.left_all, symbols.edge_all, false),
 	}
 	emit_edge_collection(body, state, node, window, edge_spec)
 	body[#body + 1] = if_statement({
 		if_clause(
-			reference(symbols.edge_ok),
+			symbols.edge_ok,
 			block({
 				assignment_statement(
-					reference(symbols.edge_eligible),
+					symbols.edge_eligible,
 					binary_expression(
 						syntax.binary_add,
-						reference(symbols.left_eligible),
-						reference(symbols.edge_eligible)
+						symbols.left_eligible,
+						symbols.edge_eligible
 					)
 				),
 				assignment_statement(
-					reference(symbols.edge_any),
+					symbols.edge_any,
 					binary_expression(
 						syntax.binary_or,
-						reference(symbols.left_any),
-						reference(symbols.edge_any)
+						symbols.left_any,
+						symbols.edge_any
 					)
 				),
 				assignment_statement(
-					reference(symbols.edge_all),
+					symbols.edge_all,
 					binary_expression(
 						syntax.binary_and,
-						reference(symbols.left_all),
-						reference(symbols.edge_all)
+						symbols.left_all,
+						symbols.edge_all
 					)
 				),
 			})
 		),
 	})
 	statements[#statements + 1] = if_statement({
-		if_clause(reference(symbols.edge_ok), block(body)),
+		if_clause(symbols.edge_ok, block(body)),
 	})
 end
 
@@ -427,7 +426,7 @@ local emit_edge_function<const> = function(statements, state, node, window, edge
 			emit_edge_collection(body, state, args[index], window, edge_spec)
 			statements[#statements + 1] = if_statement({
 				if_clause(
-					unary_expression(syntax.unary_not, reference(symbols.edge_ok)),
+					unary_expression(syntax.unary_not, symbols.edge_ok),
 					block(body)
 				),
 			})
@@ -447,20 +446,20 @@ emit_edge_collection = function(statements, state, node, window, edge_spec)
 			add_action_requirement(state, node.action_index, edge_spec.requirement)
 			local body<const> = {
 				assignment_statement(
-					reference(symbols.edge_eligible),
+					symbols.edge_eligible,
 					numeric_literal(1)
 				),
 			}
 			emit_edge_match(body, edge_spec, window)
 			statements[#statements + 1] = if_statement({
-				if_clause(reference(symbols.edge_ok), block(body)),
+				if_clause(symbols.edge_ok, block(body)),
 			})
 		end
 	elseif kind == node_kind.logical_not then
 		emit_evaluation(statements, state, node.left, symbols.edge_ok, window)
 		statements[#statements + 1] = assignment_statement(
-			reference(symbols.edge_ok),
-			unary_expression(syntax.unary_not, reference(symbols.edge_ok))
+			symbols.edge_ok,
+			unary_expression(syntax.unary_not, symbols.edge_ok)
 		)
 		emit_edge_reset(statements)
 	elseif kind == node_kind.logical_and then
@@ -472,7 +471,7 @@ emit_edge_collection = function(statements, state, node, window, edge_spec)
 		emit_edge_collection(body, state, node.right, window, edge_spec)
 		statements[#statements + 1] = if_statement({
 			if_clause(
-				unary_expression(syntax.unary_not, reference(symbols.edge_ok)),
+				unary_expression(syntax.unary_not, symbols.edge_ok),
 				block(body)
 			),
 		})
@@ -487,17 +486,17 @@ local edge_result_expression<const> = function(edge_spec)
 			syntax.binary_and,
 			binary_expression(
 				syntax.binary_and,
-				reference(symbols.edge_ok),
+				symbols.edge_ok,
 				binary_expression(
 					syntax.binary_greater,
-					reference(symbols.edge_eligible),
+					symbols.edge_eligible,
 					numeric_literal(0)
 				)
 			),
-			reference(symbols.edge_all)
+			symbols.edge_all
 		)
 	end
-	return binary_expression(syntax.binary_and, reference(symbols.edge_ok), reference(symbols.edge_any))
+	return binary_expression(syntax.binary_and, symbols.edge_ok, symbols.edge_any)
 end
 
 local emit_function_evaluation<const> = function(statements, state, node, target_symbol, inherited_window)
@@ -510,7 +509,7 @@ local emit_function_evaluation<const> = function(statements, state, node, target
 		local matches_all<const> = node.function_kind == function_kind.all
 		if #args == 0 then
 			statements[#statements + 1] = assignment_statement(
-				reference(target_symbol),
+				target_symbol,
 				boolean_literal(matches_all)
 			)
 			return
@@ -521,9 +520,9 @@ local emit_function_evaluation<const> = function(statements, state, node, target
 			emit_evaluation(body, state, args[index], target_symbol, window)
 			local condition
 			if matches_all then
-				condition = reference(target_symbol)
+				condition = target_symbol
 			else
-				condition = unary_expression(syntax.unary_not, reference(target_symbol))
+				condition = unary_expression(syntax.unary_not, target_symbol)
 			end
 			statements[#statements + 1] = if_statement({
 				if_clause(condition, block(body)),
@@ -535,28 +534,28 @@ local emit_function_evaluation<const> = function(statements, state, node, target
 	local edge_spec<const> = edge_function_spec[node.function_kind]
 	if #args == 0 then
 		statements[#statements + 1] = assignment_statement(
-			reference(target_symbol),
+			target_symbol,
 			boolean_literal(edge_spec.all)
 		)
 		return
 	end
 	emit_edge_collection(statements, state, args[1], window, edge_spec)
 	statements[#statements + 1] = assignment_statement(
-		reference(target_symbol),
+		target_symbol,
 		edge_result_expression(edge_spec)
 	)
 	for index = 2, #args do
 		local body<const> = {}
 		emit_edge_collection(body, state, args[index], window, edge_spec)
 		body[#body + 1] = assignment_statement(
-			reference(target_symbol),
+			target_symbol,
 			edge_result_expression(edge_spec)
 		)
 		local condition
 		if edge_spec.all then
-			condition = reference(target_symbol)
+			condition = target_symbol
 		else
-			condition = unary_expression(syntax.unary_not, reference(target_symbol))
+			condition = unary_expression(syntax.unary_not, target_symbol)
 		end
 		statements[#statements + 1] = if_statement({
 			if_clause(condition, block(body)),
@@ -571,15 +570,15 @@ emit_evaluation = function(statements, state, node, target_symbol, window)
 	elseif kind == node_kind.logical_not then
 		emit_evaluation(statements, state, node.left, target_symbol, window)
 		statements[#statements + 1] = assignment_statement(
-			reference(target_symbol),
-			unary_expression(syntax.unary_not, reference(target_symbol))
+			target_symbol,
+			unary_expression(syntax.unary_not, target_symbol)
 		)
 	elseif kind == node_kind.logical_and then
 		emit_evaluation(statements, state, node.left, target_symbol, window)
 		local body<const> = {}
 		emit_evaluation(body, state, node.right, target_symbol, window)
 		statements[#statements + 1] = if_statement({
-			if_clause(reference(target_symbol), block(body)),
+			if_clause(target_symbol, block(body)),
 		})
 	elseif kind == node_kind.logical_or then
 		emit_evaluation(statements, state, node.left, target_symbol, window)
@@ -587,7 +586,7 @@ emit_evaluation = function(statements, state, node, target_symbol, window)
 		emit_evaluation(body, state, node.right, target_symbol, window)
 		statements[#statements + 1] = if_statement({
 			if_clause(
-				unary_expression(syntax.unary_not, reference(target_symbol)),
+				unary_expression(syntax.unary_not, target_symbol),
 				block(body)
 			),
 		})
@@ -612,31 +611,31 @@ function action_program_syntax.build(ast, action_count)
 	local evaluation_body<const> = {}
 	emit_evaluation(evaluation_body, state, ast, symbols.result, nil)
 	local evaluator_body<const> = {
-		local_statement(reference(symbols.result), nil, false),
+		local_statement(symbols.result, nil, false),
 	}
 	if state.uses_state then
 		evaluator_body[#evaluator_body + 1] = local_statement(
-			reference(symbols.evaluation_serial),
-			member_expression(reference(symbols.clock_state), 'evaluation_serial'),
+			symbols.evaluation_serial,
+			member_expression(symbols.clock_state, 'evaluation_serial'),
 			true
 		)
-		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.state), nil, false)
+		evaluator_body[#evaluator_body + 1] = local_statement(symbols.state, nil, false)
 	end
 	if state.uses_edge then
-		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_ok), nil, false)
-		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_eligible), nil, false)
-		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_any), nil, false)
-		evaluator_body[#evaluator_body + 1] = local_statement(reference(symbols.edge_all), nil, false)
+		evaluator_body[#evaluator_body + 1] = local_statement(symbols.edge_ok, nil, false)
+		evaluator_body[#evaluator_body + 1] = local_statement(symbols.edge_eligible, nil, false)
+		evaluator_body[#evaluator_body + 1] = local_statement(symbols.edge_any, nil, false)
+		evaluator_body[#evaluator_body + 1] = local_statement(symbols.edge_all, nil, false)
 	end
 	for index = 1, #evaluation_body do
 		evaluator_body[#evaluator_body + 1] = evaluation_body[index]
 	end
-	evaluator_body[#evaluator_body + 1] = return_statement({ reference(symbols.result) })
+	evaluator_body[#evaluator_body + 1] = return_statement({ symbols.result })
 	local factory_body<const> = {}
 	for action_index = 1, action_count do
 		factory_body[action_index] = local_statement(
-			reference(action_state_symbols[action_index]),
-			index_expression(reference(symbols.states), numeric_literal(action_index)),
+			action_state_symbols[action_index],
+			index_expression(symbols.states, numeric_literal(action_index)),
 			true
 		)
 	end
@@ -647,9 +646,9 @@ function action_program_syntax.build(ast, action_count)
 		return_statement({
 			function_expression(
 				{
-					reference(symbols.clock_state),
-					reference(symbols.states),
-					reference(symbols.win),
+					symbols.clock_state,
+					symbols.states,
+					symbols.win,
 				},
 				block(factory_body)
 			),
