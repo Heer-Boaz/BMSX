@@ -16,7 +16,6 @@ namespace bmsx {
 
 struct Blua32ExecutionImage;
 struct PreparedCode;
-struct NativeBlockExitSite;
 struct Thread;
 
 enum class ProtectedCallKind : uint8_t {
@@ -174,8 +173,7 @@ struct CallResultPlacement {
 	i32 base;
 	u32 word;
 	// A predicate consumes the first result as a branch, never as a VM slot.
-	// These destinations are outside every possible register backing; the
-	// native register-return gate already hands them to semantic return.
+	// These destinations are outside every possible register backing. the
 	static constexpr i32 predicateBase = 1 << 30;
 	static constexpr CallResultPlacement predicate(bool expected) { return single(predicateBase | expected); }
 	constexpr bool isPredicate() const { return (base & predicateBase) != 0; }
@@ -297,17 +295,6 @@ struct CallFrame {
 	Blua32ExecutionImage* executionImage = nullptr;
 	// Prepared code of the frame's function; null until the interpreter binds it.
 	PreparedCode* code = nullptr;
-	bool hotCallEntry = false; // An activation event, not a branch to word zero.
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// Set only in a view of the native grant's pending activations
-	// (NativeCpuRunState::pendingFrames): entered in the grant, not yet
-	// published. Its call site stays live until return or publication.
-	const NativeBlockExitSite* pendingNativeCall = nullptr;
-	// The activation's function: a Closure or a RomFunction.
-	Value pendingNativeFunction;
-	// 0, or a variadic window's distance to its real frame slot.
-	u32 pendingNativeVarargDistance;
-#endif
 	ValueSpan registers;
 };
 

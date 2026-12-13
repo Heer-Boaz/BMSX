@@ -13,7 +13,7 @@ import type {
 	ProgramRuntimeSymbols,
 	Proto,
 } from '../../toolchain/ts/lua/compiler/program';
-import { INSTRUCTION_BYTES, instructionAD, instructionAJ, instructionD, instructionOp, readInstructionWord, writeInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionAD, instructionD, instructionOp, readInstructionWord, writeInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
 import {
 	CART_ROM_BASE,
 	DYNAMIC_RAM_BASE,
@@ -171,19 +171,6 @@ function setFunctionIds(
 	metadata.functionDefinitionsByProto = ids.map(() => null);
 	metadata.upvalueBindingsByProto = ids.map(() => []);
 }
-
-test('a large frame keeps the full live-slot count in its ROM branch record', () => {
-	const { object, metadata } = makeSystemObject([
-		instructionAJ(Bc.JMPIF, 0, 0), instructionAD(Bc.RET, 0, 0),
-	]);
-	const proto = object.sections.text.protos[0];
-	proto.maxStack = 0x10001;
-	proto.slotLimits = [{ wordOffset: 0, liveSlots: 0x10001 }];
-	const { layout } = linkSystemBlua32Image(object, metadata, LINK_TARGET_RAM_BYTES);
-	const view = new DataView(layout.bytes.buffer, layout.bytes.byteOffset, layout.bytes.byteLength);
-	const offset = layout.functions[0].upvalueTableAddress - layout.address;
-	assert.deepEqual([view.getUint32(offset, true), view.getUint32(offset + 4, true)], [0, 0x10001]);
-});
 
 test('BLua32 linker emits one self-describing physical image', () => {
 	const { object, metadata } = makeSystemObject([

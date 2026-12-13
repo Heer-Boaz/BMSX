@@ -8,7 +8,6 @@ import { test } from 'node:test';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
@@ -119,7 +118,7 @@ for (const optLevel of [3] as const) for (const byteCount of [1, 3, 31, 32, 33])
 	assert.equal(memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4 * words), 0xfeedface);
 });
 
-for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) test(`system and cartridge each initialize only their own BSS (O${optLevel}, backend=${backend})`, () => {
+for (const optLevel of [3] as const) test(`system and cartridge each initialize only their own BSS (O${optLevel})`, () => {
 	const launcher = `bss system_scratch: word[9]\ncop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]`;
 	const cartridge = `data prefix: word = 305419896\nbss scratch: word[17]\nreturn *prefix`;
 	const system = compileLuaChunkToProgram(parseSource(launcher, 'system_bss.lua'), [], { entrySource: launcher, programDomain: 'system', optLevel });
@@ -128,7 +127,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 	const memory = new Memory({ systemRom: images.systemRomBytes, cartridge: cartridgeCard(images.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const cartBss = images.cartImage.header.bssAddress;
 	for (let address = DYNAMIC_RAM_BASE; address <= cartBss + 17 * 4; address += 4) memory.writeMappedU32LE(address, 0xfeedface);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory), backend);
+	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	cpu.reset();
 	let result = RunResult.Yielded;
 	for (let i = 0; i < 10 && result === RunResult.Yielded; i++) result = cpu.run(100000);

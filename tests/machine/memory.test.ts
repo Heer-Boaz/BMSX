@@ -5,8 +5,7 @@ import { cartOutcome, outcome, sameOnNativeMachine, type ProgramValue } from '..
 // Contract 3: memory as a program sees it. Allocation keeps working while a program
 // drops what it made, what it still holds stays intact, and memory that is really
 // full gives an error the program can catch. A program cannot ask for a collection;
-// each case allocates enough for many of them. Every case runs at O0 and O3,
-// interpreted and as generated code, on the TypeScript and on the C++ machine.
+// each case allocates enough for many of them. Every case runs at O0 and O3 on the TypeScript and on the C++ machine.
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
 

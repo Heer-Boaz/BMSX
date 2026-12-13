@@ -174,7 +174,6 @@ export class Thread {
 		running.registers.rebind(this.stackRegisters, view.stackBase, view.registers.capacity());
 		running.executionImage = view.executionImage;
 		running.code = view.code;
-		running.hotCallEntry = false;
 		Thread.releaseFrameView(view);
 		this.handoverBound = false;
 	}
@@ -214,7 +213,6 @@ export class Thread {
 		const cursor = this.cursor.toRunning(this.address), running = this.running;
 		running.stackBase = cursor.base;
 		running.registers.rebind(this.stackRegisters, cursor.base, cursor.end - cursor.base);
-		running.hotCallEntry = false;
 		this.currentFrame = running;
 	}
 

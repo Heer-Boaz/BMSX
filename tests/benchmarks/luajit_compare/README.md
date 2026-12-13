@@ -2,14 +2,11 @@
 
 This is a focused comparison of real compiled Lua programs. The same fixture
 file is compiled by the BMSX TypeScript frontend and loaded by LuaJIT. BMSX
-executes the resulting ROM through its normal C++ CPU and SLJIT backend; LuaJIT
-executes the source through its normal ARM32 interpreter and tracing compiler.
+executes the resulting ROM through its C++ interpreter. LuaJIT runs the source
+through its ARM32 interpreter or tracing compiler.
 No fixture is replaced by handwritten BLUA32 or host assembly.
 
-The production BMSX baseline is
-`eb92ab91381755018014b4c23ef4f0895861f0ec`. The comparison adds test tooling;
-it does not change production compiler or runtime behavior. The LuaJIT
-reference is the [vendored upstream tree](../../../third_party/luajit/);
+The LuaJIT reference is the [vendored upstream tree](../../../third_party/luajit/);
 its [pin](../../../third_party/luajit.upstream) matches the captured comparison.
 
 ## Fixture contract
@@ -71,7 +68,7 @@ plugin API v4, and Capstone 5.0.7. QEMU must support ARM32 user-mode plugins
 and instruction disassembly. A QEMU build without Capstone can execute the
 program but does not provide the mnemonic evidence used here.
 
-BMSX emits Thumb-2 code. LuaJIT emits A32 ARM code. Both execute with QEMU's
+The flags below build BMSX for Thumb-2. LuaJIT emits A32 ARM code. Both execute with QEMU’s
 `cortex-a7` CPU selection and the same ARM hard-float runtime sysroot. Keep the
 ISA difference visible when comparing code bytes and instruction counts.
 
@@ -89,9 +86,6 @@ npm run test:exec -- cmake \
   '-DCMAKE_C_FLAGS=-mcpu=cortex-a7 -mthumb -mfpu=neon-vfpv4 -mfloat-abi=hard' \
   '-DCMAKE_CXX_FLAGS=-mcpu=cortex-a7 -mthumb -mfpu=neon-vfpv4 -mfloat-abi=hard' \
   -DBMSX_BUILD_TESTS=ON \
-  -DBMSX_ENABLE_NATIVE_BLOCKS=ON \
-  -DBMSX_NATIVE_COMPILER_WORKER=OFF \
-  -DBMSX_NATIVE_PERF_MAP=ON \
   -DBMSX_DIAGNOSTIC_CPU_SLICES=OFF \
   -DBMSX_BUILD_LIBRETRO=OFF \
   -DBMSX_ENABLE_GLES2=OFF \
@@ -102,35 +96,15 @@ npm run test:exec -- cmake \
   --target bmsx_luajit_compare_runner --parallel 2
 ```
 
-The compiler worker is disabled so publication occurs synchronously. Runtime
-history remains disabled. The perf map records actual published allocations.
-`BMSX_DIAGNOSTIC_CPU_SLICES` is deliberately disabled: enabling it inserts
-native counter instructions for operations such as table creation, field
-writes and calls, which would change the generated code being compared.
-
-The runner reads the existing native-compilation profile to report publication
-and eviction. It does not install an instruction observer, execution hook,
-stop target, save-state restore or per-opcode diagnostic path. It does not call
-the native compiler directly or precompile the fixture artificially.
-
-Use the repository's `npm run test:exec` gate (at most 8 GiB) and at most
-two build workers. The original capture's [run_bounded.sh](run_bounded.sh)
-invokes the same gate with a private `/tmp` for environments where separate
-PID namespaces would otherwise write the same perf-map filename.
-
 See [the LuaJIT build notes](luajit/BUILD.md) for the corresponding ARM32
 reference build, the 32-bit host generators, and the counting-plugin build.
 
 ## Compare the interpreters
 
-Use the same Linux ARM configuration and runner as above, but set
-`BMSX_ENABLE_NATIVE_BLOCKS=OFF` and `BMSX_NATIVE_PERF_MAP=OFF` in the
-interpreter build. Run the same ROM, warm-up count and measured call. Its
-`result.json` reports `backend: "interpreter"`; there is no native capture.
+Use the same ROM, warm-up count and measured call for every BMSX run.
 For LuaJIT run the same `luajit/run_fixture.lua` command with `-joff` before
 the script name. Check the checksum, a single marker envelope, and zero traces.
-Do not install an execution hook just to disable compilation: that measures
-the debugger's dispatch, not the ordinary interpreter.
+Do not install an execution hook. That measures debugger dispatch.
 
 ## Compile a source fixture
 
@@ -155,8 +129,7 @@ accepts 0 for explicitly separate experiments.
 The compiler writes `fixture.rom`, an unchanged `source.lua` copy,
 `bytecode.json`, and `bytecode.txt`. The JSON contains source SHA-256, function
 records, code addresses, encoded instruction bytes, operands and source
-ranges. `pc` identifies the single four-byte BLua32 instruction, including
-when matched against a native entry.
+ranges. `pc` identifies the single four-byte BLua32 instruction.
 
 Use `node --import tsx` instead of the `tsx` CLI in environments that prohibit
 the CLI's local IPC listener. The frontend command still runs through the
@@ -235,8 +208,7 @@ BMSX_COMPARE_END\n
 
 Observation changes at syscall entry. The interval includes the return from
 the BEGIN write and the preparation for the END write, as well as the complete
-benchmark invocation: generated code, native gates/exit stubs, runtime
-helpers, interpreter, allocation, GC and any compilation that actually occurs.
+benchmark invocation, including allocation, GC and any LuaJIT compilation.
 It excludes QEMU's host instructions, host kernel work and elapsed time. The
 empty fixture measures each engine's own invocation/marker overhead separately;
 the reported totals do not silently subtract it.
@@ -271,54 +243,3 @@ instruction counter. QEMU's Cortex-A7 selection validates the selected ISA;
 this harness does not model Cortex-A7 pipeline timing, caches, branch prediction
 or hardware cycles. An instruction-count ratio is not a measured wall-clock
 speedup.
-
-## Native-code and source evidence
-
-The BMSX runner captures native code before and after the measured invocation.
-It scans the existing execution image's live native block descriptors and
-matches their executable entries and allocation sizes to existing perf-map
-records. It copies only live native regions and the process-lifetime gate;
-appended perf-map records for retired code are not blindly dereferenced.
-
-| File | Evidence |
-| --- | --- |
-| `result.json` | Checksum, number representation, guest-cycle debit, warm-up debit, and native publication/eviction counters |
-| `native.json` | Live allocations, actual addresses, entry offsets, source PCs, source extents, terminal exits and side exits |
-| `region-*.bin` | Final instruction-allocation bytes for each live native region |
-| `bmsx_native_gate_*.bin` | Actual shared native gate segments |
-| `native-final.map` | Final live region/gate address ranges |
-| `perf.map` | Full append-only publication map for that process |
-| `before/` | The equivalent snapshot immediately before the markers |
-| `elf-modules.json` | Guest ELF load biases and PT_LOAD segments for runtime/helper attribution |
-| `counts.tsv` and its summary | All executed instruction versions and actual data-memory transactions within the same process's markers |
-
-The published evidence additionally retains the exact runner ELF, its demangled
-symbol table, ELF attributes, per-run command/working-directory metadata and
-source/runner hashes. Use a fixture's own `elf-modules.json` load bias when
-resolving its PCs. Do not combine code addresses from different processes.
-
-BLUA32 instructions and native entry points have explicit source mappings.
-The existing backend does not expose a distinct Lua source range for every
-lowered host instruction: guards, register transport, cycle accounting,
-side-exit code and shared helpers implement broader parts of the operation.
-Per-instruction assembly explanations must preserve that distinction.
-Allocation byte sizes can also include embedded constants; a linear decode of
-every allocation byte is not evidence that every decoded word is an instruction.
-
-Published code may be patched after it is created. For example, BMSX initially
-points a rewritable native edge at its local cold exit; resolving the native
-destination patches that edge to the destination body. LuaJIT can patch earlier
-trace exits when a side trace is linked. Final raw code contains the final
-version, while `counts.tsv` preserves each version that actually executed.
-Warm-up creation-time dumps alone therefore do not define final machine code.
-
-Read `measurementPublishedRegions`/`measurementEvictedRegions` and LuaJIT's
-measured trace-event counters before describing any result as warmed execution.
-A run with compilation still has valid all-code counters, but its compilation
-must be disclosed and its final-code attribution may need the before snapshot
-and multiple instruction versions. Keep any repeated run's complete previous
-evidence in a separate preliminary directory.
-
-This harness has no automatic CTest registration and requires no full suite.
-Changes to its capture or metadata code need only its executable target rebuilt
-and the affected fixture rerun under the bounded gate.

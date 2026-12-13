@@ -6,7 +6,7 @@ import { outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/mach
 // A const module's value is known before the program runs: its tables are ROM
 // tables and its functions capture nothing. A ROM table reads like any table, in
 // place; a write to it is an error. A case is a program and the values it
-// returns; every case runs at O0 and O3, interpreted and as generated code, on the
+// returns; every case runs at O0 and O3 on the
 // TypeScript and on the C++ machine, and must agree.
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];

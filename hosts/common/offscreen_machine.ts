@@ -1,7 +1,6 @@
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
 import type { MachineModelSpec } from '../../machine/ts/spec/bmsx/model';
-import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
 import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
 import { cartridgeMediaFromImage } from './cartridge_media';
@@ -23,9 +22,8 @@ export class OffscreenMachine<TInput extends InputControllerInputSource> {
 		cartridgeRom: Uint8Array | null,
 		machineModel: MachineModelSpec,
 		public readonly input: TInput,
-		cpuExecutionBackend?: CpuExecutionBackend,
 	) {
-		this.runtime = new Runtime({ systemRomBytes: systemRom, cartridge: cartridgeMediaFromImage(cartridgeRom), machineModel, cpuExecutionBackend }, input);
+		this.runtime = new Runtime({ systemRomBytes: systemRom, cartridge: cartridgeMediaFromImage(cartridgeRom), machineModel }, input);
 		this.runtime.boot();
 	}
 

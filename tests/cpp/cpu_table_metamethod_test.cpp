@@ -83,9 +83,6 @@ struct Machine {
 		irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
 		if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0});
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		else cpu.prepareSystemNativeCode();
-#endif
 		// Function 0 is frame 0, at its entry.
 		test::enterFunction(cpu);
 	}
@@ -95,33 +92,33 @@ struct Machine {
 	}
 };
 
-void parity(Machine& generated, Machine& scalar, int grant) {
-	test::runFixedOffer(generated.cpu, scalar.cpu, grant);
-	const auto g = generated.cpu.captureRuntimeState(), s = scalar.cpu.captureRuntimeState();
+void parity(Machine& normal, Machine& scalar, int grant) {
+	test::runFixedOffer(normal.cpu, scalar.cpu, grant);
+	const auto g = normal.cpu.captureRuntimeState(), s = scalar.cpu.captureRuntimeState();
 	require(test::samePublishedCpuState(g, s) && g.epcWord == s.epcWord && g.luaFaultReasonWord == s.luaFaultReasonWord && g.lastPc == s.lastPc
-		&& test::sameLanguageRam(generated.cpu, scalar.cpu), "native and scalar table semantics preserve the same guest state");
+		&& test::sameLanguageRam(normal.cpu, scalar.cpu), "normal and scalar table semantics preserve the same guest state");
 }
 
 void rawKeysAndReadForwarding() {
 	for (Value key : {valueNil(), valueFloatBits(0xffa01234u)}) for (bool invalidForward : {false, true}) {
 		Program program(OpCode::GETT);
-		Machine generated(program, false), scalar(program, true);
-		for (auto* m : {&generated, &scalar}) {
+		Machine normal(program, false), scalar(program, true);
+		for (auto* m : {&normal, &scalar}) {
 			auto root = m->cpu.createTable(0, 1), meta = m->cpu.createTable(0, 1);
 			if (invalidForward) meta.setStringKey(INDEX_KEY, valueBool(false));
 			root.setMetatableAddress(meta.address());
 			auto r = m->cpu.activeThread()->currentFrame->registers;
 			r.set(0, valueTable(root.address())); r.set(1, key); r.set(8, valueInteger(57));
 		}
-		parity(generated, scalar, 1);
-		require(generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT), "an inadmissible raw key pays only the issued opcode");
+		parity(normal, scalar, 1);
+		require(normal.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT), "an inadmissible raw key pays only the issued opcode");
 		if (invalidForward) {
-			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INDEX_NON_TABLE
-				&& generated.cpu.readEpcWord() == generated.rom.textAddress && valueIsTable(generated.cpu.readFrameRegister(0, 0)),
+			require(normal.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INDEX_NON_TABLE
+				&& normal.cpu.readEpcWord() == normal.rom.textAddress && valueIsTable(normal.cpu.readFrameRegister(0, 0)),
 				"a nonnil, nonindexable forwarding value faults at the original read");
 		} else {
-			require(generated.cpu.readCauseWord() == 0 && isNil(generated.cpu.readFrameRegister(0, 0))
-				&& generated.cpu.readFrameRegister(0, 8) == valueInteger(57), "ordinary nil and NaN keys miss without executing a later instruction");
+			require(normal.cpu.readCauseWord() == 0 && isNil(normal.cpu.readFrameRegister(0, 0))
+				&& normal.cpu.readFrameRegister(0, 8) == valueInteger(57), "ordinary nil and NaN keys miss without executing a later instruction");
 		}
 	}
 }
@@ -130,9 +127,9 @@ void rawBuiltinsDistinguishExplicitKeysFromMissingArguments() {
 	for (const auto id : {BuiltinFunctionId::RawGet, BuiltinFunctionId::RawSet}) {
 		for (const Value key : {valueNil(), valueFloatBits(0xffa01234u)}) for (bool supplied : {false, true}) {
 			Program program(OpCode::CALL);
-			Machine generated(program, false), scalar(program, true);
+			Machine normal(program, false), scalar(program, true);
 			const bool write = id == BuiltinFunctionId::RawSet;
-			for (auto* m : {&generated, &scalar}) {
+			for (auto* m : {&normal, &scalar}) {
 				auto root = m->cpu.createTable(0, 1), meta = m->cpu.createTable(0, 1);
 				meta.setStringKey(m->cpu.stringPool().intern(write ? "__newindex" : "__index"), m->cpu.createBuiltinFunction(BuiltinFunctionId::Error));
 				root.setMetatableAddress(meta.address());
@@ -141,13 +138,13 @@ void rawBuiltinsDistinguishExplicitKeysFromMissingArguments() {
 				frame->registers.set(2, key); frame->registers.set(3, valueNil());
 				frame->setTop((write ? 3 : 2) + supplied);
 			}
-			parity(generated, scalar, 1);
+			parity(normal, scalar, 1);
 			if (supplied && !write) {
-				require(generated.cpu.readCauseWord() == 0 && isNil(generated.cpu.readFrameRegister(0, 0)),
+				require(normal.cpu.readCauseWord() == 0 && isNil(normal.cpu.readFrameRegister(0, 0)),
 					"rawget of explicit nil or NaN misses without invoking __index");
 			} else {
 				const u32 reason = !supplied ? LUA_FAULT_REASON_INVALID_ARGUMENT : valueIsNaN(key) ? LUA_FAULT_REASON_INDEX_NAN : LUA_FAULT_REASON_INDEX_NIL;
-				require(generated.cpu.readLuaFaultReasonWord() == reason && generated.cpu.readEpcWord() == generated.rom.textAddress,
+				require(normal.cpu.readLuaFaultReasonWord() == reason && normal.cpu.readEpcWord() == normal.rom.textAddress,
 					"missing and explicitly invalid arguments fault from their own raw CALL contract, not __newindex");
 			}
 		}
@@ -159,8 +156,8 @@ void tableValuedNewIndexAndOwnOverwrite() {
 		Program program(op);
 		writeAJ(program.image.text, 2, Bc::JMP, 0, -3);
 	program.image.functions[0].wordCount = 3;
-		Machine generated(program, false), scalar(program, true);
-		for (auto* m : {&generated, &scalar}) {
+		Machine normal(program, false), scalar(program, true);
+		for (auto* m : {&normal, &scalar}) {
 			auto own = m->cpu.createTable(4, 2), holder = m->cpu.createTable(4, 2), meta = m->cpu.createTable(0, 1);
 			const Value key = op == OpCode::SETI ? valueInteger(2) : valueString(m->cpu.stringPool().intern("field"));
 			meta.setStringKey(NEW_INDEX_KEY, valueTable(holder.address()));
@@ -170,22 +167,22 @@ void tableValuedNewIndexAndOwnOverwrite() {
 			r.set(0, valueTable(own.address())); r.set(1, key); r.set(2, valueInteger(37));
 			r.set(3, valueTable(holder.address())); r.set(8, valueInteger(57));
 		}
-		parity(generated, scalar, cycles(op) + cycles(OpCode::MOV) + cycles(OpCode::JMP));
+		parity(normal, scalar, cycles(op) + cycles(OpCode::MOV) + cycles(OpCode::JMP));
 		const auto read = [&](int slot) {
-			return asTable(generated.cpu.readFrameRegister(0, slot), generated.cpu.gcHeap()).get(generated.cpu.readFrameRegister(0, 1));
+			return asTable(normal.cpu.readFrameRegister(0, slot), normal.cpu.gcHeap()).get(normal.cpu.readFrameRegister(0, 1));
 		};
-		require(read(0) == valueInteger(37) && isNil(read(3)) && generated.cpu.instructionBudgetRemaining == 0
-			&& generated.cpu.readFrameRegister(0, 8) == generated.cpu.readFrameRegister(0, 0),
+		require(read(0) == valueInteger(37) && isNil(read(3)) && normal.cpu.instructionBudgetRemaining == 0
+			&& normal.cpu.readFrameRegister(0, 8) == normal.cpu.readFrameRegister(0, 0),
 			"existing false is present: ordinary overwrite stays on its own Table");
-		for (auto* m : {&generated, &scalar}) {
+		for (auto* m : {&normal, &scalar}) {
 			auto own = asTable(m->cpu.readFrameRegister(0, 0), m->cpu.gcHeap());
 			own.set(m->cpu.readFrameRegister(0, 1), valueNil());
 			m->cpu.activeThread()->currentFrame->registers.set(8, valueInteger(57));
 			require(m->cpu.readFramePc(0) == m->rom.textAddress, "a whole iteration ends at the loop head");
 		}
-		parity(generated, scalar, 1);
-		require(isNil(read(0)) && read(3) == valueInteger(37) && generated.cpu.instructionBudgetRemaining == 1 - cycles(op)
-			&& generated.cpu.readFrameRegister(0, 8) == valueInteger(57), "after deleting the own entry, the same site writes the live holder and charges its visit");
+		parity(normal, scalar, 1);
+		require(isNil(read(0)) && read(3) == valueInteger(37) && normal.cpu.instructionBudgetRemaining == 1 - cycles(op)
+			&& normal.cpu.readFrameRegister(0, 8) == valueInteger(57), "after deleting the own entry, the same site writes the live holder and charges its visit");
 	}
 }
 
@@ -193,8 +190,8 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 	Program program(OpCode::SETFIELD);
 	writeAJ(program.image.text, 2, Bc::JMP, 0, -3);
 	program.image.functions[0].wordCount = 3;
-	Machine generated(program, false), scalar(program, true);
-	for (auto* m : {&generated, &scalar}) {
+	Machine normal(program, false), scalar(program, true);
+	for (auto* m : {&normal, &scalar}) {
 		auto& cpu = m->cpu;
 		auto& strings = cpu.stringPool();
 		const auto field = *strings.find("field"), newIndex = NEW_INDEX_KEY;
@@ -219,21 +216,21 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 		registers.set(4, valueTable(holderMeta.address()));
 	}
 	const auto assign = [&](Value value) {
-		for (auto* m : {&generated, &scalar}) {
+		for (auto* m : {&normal, &scalar}) {
 			auto& cpu = m->cpu;
 			// Each assignment is a whole iteration: it starts and ends at the loop head.
 			auto registers = cpu.activeThread()->currentFrame->registers;
 			registers.set(2, value); registers.set(8, valueInteger(57));
 		}
-		parity(generated, scalar, cycles(OpCode::SETFIELD) + cycles(OpCode::MOV) + cycles(OpCode::JMP));
-		const auto& cpu = generated.cpu;
-		const u32 jump = generated.rom.textAddress + (program.next + 1) * INSTRUCTION_BYTES;
+		parity(normal, scalar, cycles(OpCode::SETFIELD) + cycles(OpCode::MOV) + cycles(OpCode::JMP));
+		const auto& cpu = normal.cpu;
+		const u32 jump = normal.rom.textAddress + (program.next + 1) * INSTRUCTION_BYTES;
 		require(cpu.instructionBudgetRemaining == 0 && cpu.readCurrentInstructionPc() == jump && cpu.lastPc == jump
-			&& cpu.readFramePc(0) == generated.rom.textAddress
+			&& cpu.readFramePc(0) == normal.rom.textAddress
 			&& cpu.readFrameRegister(0, 8) == cpu.readFrameRegister(0, 0),
 			"the store and completed suffix charge exactly one own or inherited assignment");
 	};
-	auto& cpu = generated.cpu;
+	auto& cpu = normal.cpu;
 	const auto field = *cpu.stringPool().find("field");
 	auto own = asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap());
 	auto holder = asTable(cpu.readFrameRegister(0, 3), cpu.gcHeap());
@@ -245,7 +242,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 	require(valueTag(own.getStringKey(field)) == ValueTag::False,
 		"the warmed own slot accepts the next exact tagged value");
 
-	for (auto* m : {&generated, &scalar})
+	for (auto* m : {&normal, &scalar})
 		asTable(m->cpu.readFrameRegister(0, 0), m->cpu.gcHeap()).setStringKey(field, valueNil());
 	assign(negativeZero);
 	require(isNil(own.getStringKey(field)) && holder.getStringKey(field) == negativeZero,
@@ -257,7 +254,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 	require(valueTag(holder.getStringKey(field)) == ValueTag::False,
 		"the next forwarded write restores the terminal tombstone");
 
-	for (auto* m : {&generated, &scalar}) {
+	for (auto* m : {&normal, &scalar}) {
 		auto& lane = m->cpu;
 		asTable(lane.readFrameRegister(0, 4), lane.gcHeap())
 			.setStringKey(NEW_INDEX_KEY, lane.readFrameRegister(0, 0));
@@ -280,9 +277,8 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	writeABC(program.image.text, handler, Bc::SETI, 0, 1, 2);
 	writeAD(program.image.text, handler + 1, Bc::RET, 0, 1);
 	program.addHandler({.firstWord=handler, .wordCount=2, .numParams=3, .maxStack=8});
-	Machine machine(program, true); // Skip precompilation; enter ordinary scalar dispatch.
+	Machine machine(program, false);
 	auto& cpu = machine.cpu;
-	cpu.setExecutionHook({});
 	cpu.luaHeap().setCollectionTarget(static_cast<u32>(cpu.luaHeap().capacity()));
 	const Value method = machine.bindHandler();
 	auto root = cpu.createTable(1, 0);
@@ -347,8 +343,8 @@ void callableNewIndexDiscardsAllResults() {
 		writeABC(program.image.text, handler, Bc::SETFIELD, 0, 0, 2);
 		writeAD(program.image.text, handler+1, Bc::RET, 0, 3);
 		program.addHandler({.firstWord=handler, .wordCount=2, .numParams=3, .maxStack=8});
-		Machine generated(program, false), scalar(program, true);
-		for (auto* m : {&generated, &scalar}) {
+		Machine normal(program, false), scalar(program, true);
+		for (auto* m : {&normal, &scalar}) {
 			const Value method = m->bindHandler();
 			auto root = m->cpu.createTable(0, 1), meta = m->cpu.createTable(0, 1);
 			const auto field = m->cpu.stringPool().intern("field");
@@ -360,18 +356,18 @@ void callableNewIndexDiscardsAllResults() {
 			frame->registers.set(2, valueInteger(73)); frame->registers.set(8, valueInteger(57));
 			frame->setTop(static_cast<bmsx::i32>(11u));
 		}
-		parity(generated, scalar, 1);
-		const auto* child = generated.cpu.activeThread()->currentFrame;
-		require(generated.cpu.activeThread()->frameDepth() > 1u && generated.cpu.readFramePc(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == generated.rom.textAddress
-			&& child->registers.get(0) == generated.cpu.readFrameRegister(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2, 0) && child->registers.get(1) == key
-			&& child->registers.get(2) == valueInteger(73) && generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT),
+		parity(normal, scalar, 1);
+		const auto* child = normal.cpu.activeThread()->currentFrame;
+		require(normal.cpu.activeThread()->frameDepth() > 1u && normal.cpu.readFramePc(static_cast<int>(normal.cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == normal.rom.textAddress
+			&& child->registers.get(0) == normal.cpu.readFrameRegister(static_cast<int>(normal.cpu.activeThread()->frameDepth()) - 2, 0) && child->registers.get(1) == key
+			&& child->registers.get(2) == valueInteger(73) && normal.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT),
 			"the callback sees the original nil or raw NaN and starts a real three-argument activation");
-		parity(generated, scalar, cycles(OpCode::SETFIELD) + cycles(OpCode::RET));
-		const auto* caller = generated.cpu.activeThread()->currentFrame;
-		const auto table = asTable(caller->registers.get(0), generated.cpu.gcHeap());
-		require(generated.cpu.getFrameDepth() == 1 && generated.cpu.instructionBudgetRemaining == 0
+		parity(normal, scalar, cycles(OpCode::SETFIELD) + cycles(OpCode::RET));
+		const auto* caller = normal.cpu.activeThread()->currentFrame;
+		const auto table = asTable(caller->registers.get(0), normal.cpu.gcHeap());
+		require(normal.cpu.getFrameDepth() == 1 && normal.cpu.instructionBudgetRemaining == 0
 			&& caller->registers.get(1) == key
-			&& caller->registers.get(8) == valueInteger(57) && table.getStringKey(generated.cpu.stringPool().intern("field")) == valueInteger(73),
+			&& caller->registers.get(8) == valueInteger(57) && table.getStringKey(normal.cpu.stringPool().intern("field")) == valueInteger(73),
 			"assignment returns no registers or receiving charge, while the handler's own mutation commits");
 	}
 }
@@ -382,8 +378,8 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 	writeAD(program.image.text, handler, Bc::LOADK, 0, 1);
 	writeAD(program.image.text, handler+1, Bc::RET, 0, 2);
 	program.addHandler({.firstWord=handler, .wordCount=2, .numParams=2, .maxStack=4});
-	Machine generated(program, false), scalar(program, true);
-	for (auto* m : {&generated, &scalar}) {
+	Machine normal(program, false), scalar(program, true);
+	for (auto* m : {&normal, &scalar}) {
 		const Value method = m->bindHandler();
 		auto root = m->cpu.createTable(4, 0), meta = m->cpu.createTable(0, 1);
 		meta.setStringKey(LENGTH_KEY, method);
@@ -391,16 +387,16 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 		auto* frame = m->cpu.activeThread()->currentFrame;
 		frame->registers.set(0, valueTable(root.address())); frame->registers.set(8, valueInteger(-1));
 	}
-	parity(generated, scalar, 1);
-	const auto* child = generated.cpu.activeThread()->currentFrame;
-	require(generated.cpu.activeThread()->frameDepth() > 1u && child->registers.get(0) == generated.cpu.readFrameRegister(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2, 0) && child->registers.get(1) == child->registers.get(0)
-		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::LEN),
+	parity(normal, scalar, 1);
+	const auto* child = normal.cpu.activeThread()->currentFrame;
+	require(normal.cpu.activeThread()->frameDepth() > 1u && child->registers.get(0) == normal.cpu.readFrameRegister(static_cast<int>(normal.cpu.activeThread()->frameDepth()) - 2, 0) && child->registers.get(1) == child->registers.get(0)
+		&& normal.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::LEN),
 		"table LEN calls its method with both receiver operands and no raw length probes");
-	parity(generated, scalar, cycles(OpCode::LOADK) + cycles(OpCode::RET) + cycles(OpCode::MOV) + cycles(OpCode::HALT));
-	const auto result = generated.cpu.readFrameRegister(0, 8);
-	require(generated.cpu.instructionBudgetRemaining == 0 && valueIsString(result)
-		&& generated.cpu.stringPool().toString(asStringId(result)) == "length result"
-		&& generated.cpu.lastPc == generated.rom.textAddress + (program.next + 1) * INSTRUCTION_BYTES,
+	parity(normal, scalar, cycles(OpCode::LOADK) + cycles(OpCode::RET) + cycles(OpCode::MOV) + cycles(OpCode::HALT));
+	const auto result = normal.cpu.readFrameRegister(0, 8);
+	require(normal.cpu.instructionBudgetRemaining == 0 && valueIsString(result)
+		&& normal.cpu.stringPool().toString(asStringId(result)) == "length result"
+		&& normal.cpu.lastPc == normal.rom.textAddress + (program.next + 1) * INSTRUCTION_BYTES,
 		"the completed continuation preserves the actual non-integer length result and pays its HALT");
 }
 // A comparison answered by a method selects its caller's arm when the method
@@ -414,8 +410,8 @@ void comparisonMethodSelectsTheCallersArm() {
 		writeAD(program.image.text, handler, Bc::KBOOL, 0, answer ? 1 : 0);
 		writeAD(program.image.text, handler+1, Bc::RET, 0, 2);
 		program.addHandler({.firstWord=handler, .wordCount=2, .numParams=2, .maxStack=4});
-		Machine generated(program, false), scalar(program, true);
-		for (auto* m : {&generated, &scalar}) {
+		Machine normal(program, false), scalar(program, true);
+		for (auto* m : {&normal, &scalar}) {
 			const Value method = m->bindHandler();
 			auto left = m->cpu.createTable(0, 0), right = m->cpu.createTable(0, 0), meta = m->cpu.createTable(0, 1);
 			meta.setStringKey(LESS_KEY, method);
@@ -424,8 +420,8 @@ void comparisonMethodSelectsTheCallersArm() {
 			frame->registers.set(0, valueTable(left.address())); frame->registers.set(1, valueTable(right.address()));
 			frame->registers.set(8, valueBool(false));
 		}
-		parity(generated, scalar, 64);
-		for (auto* m : {&generated, &scalar})
+		parity(normal, scalar, 64);
+		for (auto* m : {&normal, &scalar})
 			require(m->cpu.activeThread()->frameDepth() == 1 && m->cpu.readFrameRegister(0, 8) == valueBool(answer == expected),
 				"a comparison method's answer executes or skips the caller's next instruction");
 	}

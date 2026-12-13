@@ -19,7 +19,6 @@
 #include "core_options.h"
 #include "frame_pacer.h"
 #include "frame_timing.h"
-#include "native_compilation_profile.h"
 #include "host_fatal.h"
 #include "host_control.h"
 #include "input_devices.h"
@@ -88,8 +87,8 @@ static uint64_t cpu_clock_ns(clockid_t clock_id) {
 static void usage(const char* argv0) {
 	fprintf(stderr,
 			"Usage:\n"
-			"  %s --core ./libretro_bmsx.so --no-game [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-native-compilation] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n"
-			"  %s --core ./libretro_bmsx.so GAME.rom [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-native-compilation] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n",
+			"  %s --core ./libretro_bmsx.so --no-game [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n"
+			"  %s --core ./libretro_bmsx.so GAME.rom [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n",
 			argv0, argv0);
 	fprintf(stderr, "  --core-option KEY VALUE: set a core option (repeatable; dedicated host flags take precedence)\n");
 	fprintf(stderr, "  --guest-ticks N: time a fixed guest workload (requires --input-timeline, --timing-report and --max-frames)\n");
@@ -135,7 +134,6 @@ int main(int argc, char** argv) {
 	bool paced_timeline = false;
 	bool auto_timeline = false;
 	bool audio_disabled = false;
-	bool profile_native_compilation = false;
 	bool profile_execution = false;
 	bool hidden_window = false;
 	bool clover_launch = false;
@@ -205,10 +203,6 @@ int main(int argc, char** argv) {
 		}
 		if (strcmp(argv[i], "--guest-ticks") == 0) {
 			guest_tick_limit = parse_positive_u64_arg(required_arg(argc, argv, &i), "--guest-ticks");
-			continue;
-		}
-		if (strcmp(argv[i], "--profile-native-compilation") == 0) {
-			profile_native_compilation = true;
 			continue;
 		}
 		if (strcmp(argv[i], "--profile-execution") == 0) {
@@ -308,8 +302,6 @@ int main(int argc, char** argv) {
 	if (strcmp(video_backend, "fb") != 0 && strcmp(video_backend, "sdl") != 0) {
 		host_fatal("Invalid --video %s (expected fb|sdl)", video_backend);
 	}
-	if (profile_native_compilation && !frame_timing.enabled)
-		host_fatal("--profile-native-compilation requires --timing-report");
 	if (profile_execution && !frame_timing.enabled)
 		host_fatal("--profile-execution requires --timing-report");
 	if (guest_tick_limit != 0u) {
@@ -354,7 +346,6 @@ int main(int argc, char** argv) {
 	core_session_open(&session, core_path, system_dir, save_dir);
 	session.options = option_overrides;
 	session.accept_gx_upload_profile_interface = profile_gx_upload;
-	session.accept_native_compilation_profile_interface = profile_native_compilation;
 	session.accept_execution_profile_interface = profile_execution;
 	session.single_guest_tick = guest_tick_limit != 0u;
 	bmsx_core_options_override(
@@ -397,8 +388,6 @@ int main(int argc, char** argv) {
 	input_devices_open(input_driver, !hidden_window, video_surface);
 
 	core->retro_init();
-	if (profile_native_compilation && session.native_compilation_profile.read_profile == NULL)
-		host_fatal("--profile-native-compilation requires a native compilation profile interface");
 	if (profile_execution && !session.execution_profile_interface_set)
 		host_fatal("--profile-execution requires the execution profile interface from a diagnostic core");
 	if (profile_gx_upload && !session.gx_upload_profile_interface_set) {
@@ -493,9 +482,6 @@ int main(int argc, char** argv) {
 		input_timeline_dispatch_before_run();
 		if (use_control) host_control_poll();
 		video_presenter_begin_frame(drop_video);
-		BmsxNativeCompilationProfile native_before;
-		if (profile_native_compilation && frame_timing.record_frame)
-			session.native_compilation_profile.read_profile(&native_before);
 		BmsxExecutionProfile execution_before;
 		if (profile_execution && frame_timing.record_frame) {
 			session.execution_profile.read_profile(&execution_before);
@@ -545,14 +531,6 @@ int main(int argc, char** argv) {
 					current_gx_upload = &gx_upload_frame;
 				}
 			}
-			BmsxNativeCompilationProfile native_interval;
-			const BmsxNativeCompilationProfile* current_native = NULL;
-			if (profile_native_compilation) {
-				BmsxNativeCompilationProfile native_after;
-				session.native_compilation_profile.read_profile(&native_after);
-				native_interval = bmsx_native_compilation_profile_delta(&native_before, &native_after);
-				current_native = &native_interval;
-			}
 			BmsxExecutionProfileInterval execution_interval;
 			const BmsxExecutionProfileInterval* current_execution = NULL;
 			if (profile_execution) {
@@ -573,7 +551,7 @@ int main(int argc, char** argv) {
 					frame_timing.current_swap_ran,
 					drop_video && frame_timing.current_video_frame_received,
 					!drop_video && presented_frame,
-					current_gx_upload, current_native, current_execution,
+					current_gx_upload, current_execution,
 					main_cpu_ns, process_cpu_ns,
 					session.single_guest_tick ? &guest : NULL);
 		}

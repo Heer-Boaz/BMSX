@@ -24,9 +24,6 @@
 #include "bmsx_libretro.h"
 #include "content.h"
 #include "host_frame.h"
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-#include "native_gate_profile.h"
-#endif
 #if BMSX_ENABLE_GLES2
 #include "gles_frame_worker.h"
 #endif
@@ -99,22 +96,6 @@ static std::unique_ptr<bmsx::VideoPresenter> g_video_presenter;
 static std::unique_ptr<bmsx::Font> g_default_font;
 static const bmsx::SoftwarePresentationTarget* g_software_target = nullptr;
 static std::unique_ptr<bmsx::LibretroContent> g_content;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-static bool g_profile_native_compilation = false;
-
-static void RETRO_CALLCONV read_native_compilation_profile(BmsxNativeCompilationProfile* output) {
-	const auto profile = g_content->runtime.machine.cpu.readNativeCompilationProfile();
-	*output = {
-		profile.prepareRequests, profile.regionsPublished, profile.entriesPublished,
-		profile.sourceInstructions, profile.emittedCodeBytes, profile.codeBytes, profile.peakCodeBytes,
-		profile.prepareNanoseconds, profile.maxPrepareNanoseconds, profile.discoveryNanoseconds,
-		profile.retirementNanoseconds, profile.compilationNanoseconds, profile.mergedRegions,
-		profile.mergedCodeBytes, profile.capacityEvictedRegions, profile.capacityRetiredCodeBytes,
-		profile.maxPrepareDomain, profile.maxPrepareRootPc, profile.maxPreparePagePc,
-		profile.backgroundCompleted, profile.backgroundCancelled, profile.backgroundNanoseconds,
-	};
-}
-#endif
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 static void RETRO_CALLCONV read_execution_profile(BmsxExecutionProfile* output) {
 	const auto& machine = g_content->runtime.machine;
@@ -125,10 +106,6 @@ static void RETRO_CALLCONV read_execution_profile(BmsxExecutionProfile* output) 
 		gc.collections, gc.totalNanoseconds, gc.rootsNanoseconds, gc.traceNanoseconds,
 		gc.weakNanoseconds, gc.sweepNanoseconds, gc.stringReclaimNanoseconds,
 		gc.fullCollections, gc.steps, gc.maxStepNanoseconds, gc.stepsOver2ms, gc.stepsOver8ms, gc.markAgainNanoseconds, gc.atomicNanoseconds,
-		machine.scheduler.diagnosticNativeOriginCycles, machine.scheduler.diagnosticInterpreterRuntimeCycles,
-		machine.scheduler.diagnosticNativeOpcodes.newt, machine.scheduler.diagnosticNativeOpcodes.call,
-		machine.scheduler.diagnosticNativeOpcodes.setfield, machine.scheduler.diagnosticNativeOpcodes.concat,
-		machine.scheduler.diagnosticNativeOpcodes.concatn,
 		machine.scheduler.diagnosticInterpreterOpcodes.newt, machine.scheduler.diagnosticInterpreterOpcodes.call,
 		machine.scheduler.diagnosticInterpreterOpcodes.setfield, machine.scheduler.diagnosticInterpreterOpcodes.concat,
 		machine.scheduler.diagnosticInterpreterOpcodes.concatn,
@@ -879,9 +856,6 @@ static bool load_default_content() {
 		*g_input,
 		logging);
 	if (!g_content) return false;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	g_content->runtime.machine.cpu.setNativeCompilationProfiling(g_profile_native_compilation);
-#endif
 	activate_runtime(g_content->runtime);
 	logging.log(RETRO_LOG_INFO, "[BMSX] Booted system ROM firmware\n");
 	return true;
@@ -895,9 +869,6 @@ static bool load_content_from_path(const std::string& path) {
 		*g_input,
 		logging);
 	if (!g_content) return false;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	g_content->runtime.machine.cpu.setNativeCompilationProfiling(g_profile_native_compilation);
-#endif
 	activate_runtime(g_content->runtime);
 	return true;
 }
@@ -954,17 +925,9 @@ static void lose_hardware_context() {
  */
 
 void retro_init(void) {
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	bmsx::resetLibretroNativeGateProfile();
-#endif
 	logging.log(RETRO_LOG_INFO, "[BMSX] retro_init\n");
 	g_single_guest_tick = false;
 	environ_cb(BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK, &g_single_guest_tick);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	BmsxNativeCompilationProfileInterface nativeCompilationProfile{read_native_compilation_profile};
-	g_profile_native_compilation = environ_cb(BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE,
-		&nativeCompilationProfile);
-#endif
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	BmsxExecutionProfileInterface executionProfile{read_execution_profile};
 	environ_cb(BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE, &executionProfile);
@@ -1248,9 +1211,6 @@ void retro_reset(void) {
 	logging.log(RETRO_LOG_INFO, "[BMSX] Reset\n");
 	if (g_content) {
 		g_content->runtime.rebootSystem();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		g_content->runtime.machine.cpu.prepareSystemNativeCode();
-#endif
 		activate_runtime(g_content->runtime);
 	} else if (!load_default_content()) {
 		logging.log(
@@ -1262,10 +1222,6 @@ void retro_reset(void) {
 }
 
 void retro_run(void) {
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	bmsx::NativeGateProfileFrame gateProfile(
-		g_content ? &g_content->runtime.machine.cpu : nullptr, logging.log);
-#endif
 	// Libretro video notifications belong to retro_run. Publishing a change that
 	// was queued by reset/state work first lets a synchronous frontend context
 	// reset enter the lifecycle switch below in this same frame.
@@ -1439,9 +1395,6 @@ void retro_run(void) {
 		switch (frameResult) {
 			case bmsx::LibretroFrameResult::RebootRequested:
 				runtime.rebootSystem();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				runtime.machine.cpu.prepareSystemNativeCode();
-#endif
 				activate_runtime(runtime);
 				break;
 			case bmsx::LibretroFrameResult::ExitRequested:

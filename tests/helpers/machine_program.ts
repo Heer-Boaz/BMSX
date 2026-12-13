@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { asFloat, asInteger, asStringId } from '../../machine/ts/machine/cpu/value';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { renderGxGpuSoftwareFrame } from '../../machine/ts/render/backend/software/gx_gpu';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
@@ -39,7 +38,6 @@ export type Picture = { width: number; height: number; pixels: Uint32Array };
 export type Sound = Int16Array;
 export const INPUT_READING_WORDS = 41;
 
-export const BACKENDS = [['interpreter', CpuExecutionBackend.Interpreter], ['generated code', CpuExecutionBackend.JavaScript]] as const;
 export const LEVELS: readonly OptimizationLevel[] = [0, 3];
 
 /** The names the BIOS gives the machine's own functions, for a program that runs without the BIOS. */
@@ -96,10 +94,10 @@ const hex = (word: number, digits: number) => (word >>> 0).toString(16).padStart
  * outcome with every value as its stored bits, the form tests/cpp/program_runner.cpp
  * prints for the C++ machine.
  */
-export function runProgram(program: Program, backend: CpuExecutionBackend, frames = 200): { outcome: ProgramOutcome; line: string; picture?: Picture; sound?: Sound } {
+export function runProgram(program: Program, frames = 200): { outcome: ProgramOutcome; line: string; picture?: Picture; sound?: Sound } {
 	let taken = 0;
 	const vibrations: Vibration[] = [];
-	const runtime = new Runtime({ systemRomBytes: program.rom, cartridge: cartridgeCard(program.cart ?? null), machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: backend }, {
+	const runtime = new Runtime({ systemRomBytes: program.rom, cartridge: cartridgeCard(program.cart ?? null), machineModel: PSX_MACHINE_SPEC }, {
 		sampleInputControllerSnapshot(snapshot) {
 			if (program.input === undefined) return;
 			const reading = program.input[Math.min(taken++, program.input.length - 1)];
@@ -189,16 +187,13 @@ export const float = (value: number): ProgramValue => ({ float: Math.fround(valu
 const ran: { name: string; program: Program; line: string }[] = [];
 
 /**
- * One result per optimisation level. The outcome is the same at every level and on both
- * backends. Picture and sound follow the time the program took, so they are the same on
- * both backends of one level, and each level has its own.
+ * One result per optimisation level. The outcome is the same at every level.
  */
 function agreed(name: string, compile: (level: OptimizationLevel) => Program): ReturnType<typeof runProgram>[] {
 	const levels: ReturnType<typeof runProgram>[] = [];
 	for (const level of LEVELS) {
 		const program = compile(level);
-		const [interpreted, generated] = BACKENDS.map(([, id]) => runProgram(program, id));
-		assert.deepEqual([generated.outcome, generated.line], [interpreted.outcome, interpreted.line], `O${level}: generated code differs from the interpreter`);
+		const interpreted = runProgram(program);
 		if (levels.length > 0) assert.deepEqual(interpreted.outcome, levels[0].outcome, `O${level} differs from O${LEVELS[0]}`);
 		levels.push(interpreted);
 		ran.push({ name: `${name}, O${level}`, program, line: interpreted.line });
@@ -206,7 +201,7 @@ function agreed(name: string, compile: (level: OptimizationLevel) => Program): R
 	return levels;
 }
 
-/** The outcome of one program at every optimisation level, interpreted and as generated code; they must all agree. */
+/** The outcome of one program at every optimisation level. */
 export function outcome(name: string, source: string, modules?: Readonly<Record<string, string>>, input?: InputReadings): ProgramOutcome {
 	return agreed(name, level => ({ rom: compileProgram(source, level, modules), input }))[0].outcome;
 }

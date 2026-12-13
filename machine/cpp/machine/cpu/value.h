@@ -15,7 +15,7 @@ class GcHeap;
 struct Thread;
 
 inline constexpr Value valueNil() { return valueFromTag(ValueTag::Nil); }
-// Slot storage clears to nil with zero bytes (stack growth, generated code).
+// Slot storage clears to nil with zero bytes during stack growth.
 static_assert(valueNil() == 0);
 inline constexpr Value valueBool(bool value) { return valueFromTag(value ? ValueTag::True : ValueTag::False); }
 inline constexpr Value valueInteger(int32_t value) { return valueFromTag(ValueTag::Integer, static_cast<uint32_t>(value)); }

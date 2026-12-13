@@ -1,6 +1,5 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/execution_image.h"
-#include "machine/cpu/jit/runtime/block.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
@@ -63,9 +62,6 @@ struct Machine {
 		  irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
 		if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0});
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		else cpu.prepareSystemNativeCode();
-#endif
 	}
 };
 
@@ -91,9 +87,9 @@ TableRecord makeChain(CPU& cpu, TableRecord root, int depth, Value key, Value va
 void integerStoreTariff() {
 	Program program(OpCode::SETT);
 	writeABC(program.image.text, 1, Bc::SETT, 6, 1, 2);
-	Machine generated(program.image, false), scalar(program.image, true);
+	Machine normal(program.image, false), scalar(program.image, true);
 	for (const int capacity : {1, 8192}) for (const int spare : {0, 1}) {
-		for (auto* m : {&generated, &scalar}) {
+		for (auto* m : {&normal, &scalar}) {
 			auto& cpu = m->cpu;
 			// The previous offer ended after its store: the rest of that iteration returns to the loop head.
 			if (cpu.readFramePc(0) != m->rom.textAddress)
@@ -105,10 +101,10 @@ void integerStoreTariff() {
 			r.set(0, valueTable(table.address())); r.set(1, valueFloat(capacity + 1));
 			r.set(2, valueBool(false)); r.set(8, valueInteger(91));
 		}
-		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
-		auto table = asTable(generated.cpu.readFrameRegister(0, 0), generated.cpu.gcHeap());
-		require(3 - generated.cpu.instructionBudgetRemaining == BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)], "array growth has the store tariff");
-		require(valueTag(table.getInteger(capacity+1)) == ValueTag::False && generated.cpu.readFrameRegister(0, 8) == valueInteger(91),
+		test::runFixedOffer(normal.cpu, scalar.cpu, 3);
+		auto table = asTable(normal.cpu.readFrameRegister(0, 0), normal.cpu.gcHeap());
+		require(3 - normal.cpu.instructionBudgetRemaining == BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)], "array growth has the store tariff");
+		require(valueTag(table.getInteger(capacity+1)) == ValueTag::False && normal.cpu.readFrameRegister(0, 8) == valueInteger(91),
 			"the store is published without issuing the suffix");
 	}
 }
@@ -120,8 +116,8 @@ void callableIndexUsesARealDetachedActivation() {
 		writeAD(program.image.text, handlerWord, Bc::RET, 0, 3);
 		program.image.functions.push_back({.firstWord=handlerWord, .wordCount=1, .numParams=2, .maxStack=8});
 		program.image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
-		Machine generated(program.image, false), scalar(program.image, true);
-		const std::array machines{&generated, &scalar};
+		Machine normal(program.image, false), scalar(program.image, true);
+		const std::array machines{&normal, &scalar};
 		for (auto* m : machines) {
 			auto& cpu = m->cpu;
 			const Value key = op == OpCode::GETI ? valueInteger(1) : op == OpCode::GETT ? valueFloat(1.0f) : keyFor(cpu, KeyKind::String);
@@ -142,28 +138,28 @@ void callableIndexUsesARealDetachedActivation() {
 		const int baseCycles = BASE_CYCLES[static_cast<u8>(op)];
 		const int callCycles = BASE_CYCLES[static_cast<size_t>(OpCode::MOV)] + baseCycles;
 		const int grant = callCycles;
-		require(test::runFixedOffer(generated.cpu, scalar.cpu, grant) == RunResult::Yielded,
+		require(test::runFixedOffer(normal.cpu, scalar.cpu, grant) == RunResult::Yielded,
 			"a short grant suspends after entering the metamethod, before its first instruction");
 		// The caller is frame 0, the handler runs above it.
-		const auto caller = [&](int index) { return generated.cpu.readFrameRegister(0, index); };
-		const auto* handlerThread = generated.cpu.activeThread();
-		const auto callerFrame = ThreadRecord::frameAt(generated.cpu.memory(), handlerThread->address, 0u, static_cast<u32>(handlerThread->frameDepth()));
+		const auto caller = [&](int index) { return normal.cpu.readFrameRegister(0, index); };
+		const auto* handlerThread = normal.cpu.activeThread();
+		const auto callerFrame = ThreadRecord::frameAt(normal.cpu.memory(), handlerThread->address, 0u, static_cast<u32>(handlerThread->frameDepth()));
 		const auto* handler = handlerThread->currentFrame;
-		const auto readPc = generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES;
-		const auto nextPc = generated.rom.textAddress + program.starts[2] * INSTRUCTION_BYTES;
-		require(generated.cpu.instructionBudgetRemaining == grant - callCycles
+		const auto readPc = normal.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES;
+		const auto nextPc = normal.rom.textAddress + program.starts[2] * INSTRUCTION_BYTES;
+		require(normal.cpu.instructionBudgetRemaining == grant - callCycles
 			&& handlerThread->frameDepth() == 2u && static_cast<u32>(handler->stackBase()) >= callerFrame.end
-			&& generated.cpu.readFramePc(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == readPc && generated.cpu.readFramePc(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2) == nextPc,
+			&& normal.cpu.readFramePc(static_cast<int>(normal.cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == readPc && normal.cpu.readFramePc(static_cast<int>(normal.cpu.activeThread()->frameDepth()) - 2) == nextPc,
 			"the indexed read charges one traversal and admits a non-overlapping frame at the original opcode PC");
 		require(handler->registers.get(0) == caller(2) && handler->registers.get(1) == caller(1)
 			&& caller(6) == caller(0)
 			&& (op != OpCode::SELF || caller(7) == caller(0)),
 			"the current forwarded receiver and original key reach the handler, while SELF keeps its initial receiver");
-		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+		require(test::samePublishedCpuState(normal.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
 			"published CPU latches agree at the declared fixture checkpoint");
-		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "pending method call has the same guest frame and arguments");
-		const std::array ram{generated.memory.captureSaveState(), scalar.memory.captureSaveState()};
-		const std::array cpu{generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()};
+		require(test::sameLanguageRam(normal.cpu, scalar.cpu), "pending method call has the same guest frame and arguments");
+		const std::array ram{normal.memory.captureSaveState(), scalar.memory.captureSaveState()};
+		const std::array cpu{normal.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()};
 		const std::array<int, 3> successorGrants{0, 0, BASE_CYCLES[static_cast<u8>(OpCode::MOV)]};
 		for (size_t pass = 0; pass < successorGrants.size(); ++pass) {
 			if (pass != 0) for (size_t i = 0; i < machines.size(); ++i) {
@@ -172,28 +168,28 @@ void callableIndexUsesARealDetachedActivation() {
 			}
 			const int successorCycles = successorGrants[pass];
 			const int returnCycles = BASE_CYCLES[static_cast<u8>(OpCode::RET)];
-			test::runFixedOffer(generated.cpu, scalar.cpu, returnCycles + successorCycles);
-			const auto* frame = generated.cpu.activeThread()->currentFrame;
-			const u32 frontier = generated.rom.textAddress + program.starts[successorCycles != 0 ? 3 : 2] * INSTRUCTION_BYTES;
-			require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.getFrameDepth() == 1
+			test::runFixedOffer(normal.cpu, scalar.cpu, returnCycles + successorCycles);
+			const auto* frame = normal.cpu.activeThread()->currentFrame;
+			const u32 frontier = normal.rom.textAddress + program.starts[successorCycles != 0 ? 3 : 2] * INSTRUCTION_BYTES;
+			require(normal.cpu.instructionBudgetRemaining == 0 && normal.cpu.getFrameDepth() == 1
 				&& frame->pc() == frontier
 				&& frame->registers.get(6) == frame->registers.get(2)
 				&& frame->registers.get(8) == (successorCycles != 0 ? frame->registers.get(2) : valueInteger(57))
 				&& frame->registers.get(9) == valueInteger(99),
 				"RET places only the first result, preserves caller top, and executes only the admitted successor");
-			require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+			require(test::samePublishedCpuState(normal.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
 				"published CPU latches agree at the declared fixture checkpoint");
-			require(test::sameLanguageRam(generated.cpu, scalar.cpu), "restored method return has identical guest state");
-			if (successorCycles == 0) test::runFixedOffer(generated.cpu, scalar.cpu, 2);
-			require(generated.cpu.readFrameRegister(0, 8) == generated.cpu.readFrameRegister(0, 2),
+			require(test::sameLanguageRam(normal.cpu, scalar.cpu), "restored method return has identical guest state");
+			if (successorCycles == 0) test::runFixedOffer(normal.cpu, scalar.cpu, 2);
+			require(normal.cpu.readFrameRegister(0, 8) == normal.cpu.readFrameRegister(0, 2),
 				"the successor consumes the placed result without re-running the index");
 		}
 	}
 }
 
 void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
-	Program program(OpCode::GETT); Machine generated(program.image, false), scalar(program.image, true);
-	for (auto* m : {&generated, &scalar}) {
+	Program program(OpCode::GETT); Machine normal(program.image, false), scalar(program.image, true);
+	for (auto* m : {&normal, &scalar}) {
 		auto& cpu = m->cpu;
 		auto root = cpu.createTable(0, 1), meta = cpu.createTable(0, 1);
 		meta.setStringKey(INDEX_KEY, cpu.createBuiltinFunction(BuiltinFunctionId::XPCall));
@@ -204,15 +200,15 @@ void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
 		frame->registers.set(7, valueInteger(44)); frame->registers.set(8, valueInteger(57));
 		frame->setTop(static_cast<bmsx::i32>(11u));
 	}
-	test::runFixedOffer(generated.cpu, scalar.cpu, 3);
-	const auto* frame = generated.cpu.activeThread()->currentFrame;
-	require(generated.cpu.readCauseWord() == 0 && generated.cpu.activeThread()->protectedDepth() == 0
+	test::runFixedOffer(normal.cpu, scalar.cpu, 3);
+	const auto* frame = normal.cpu.activeThread()->currentFrame;
+	require(normal.cpu.readCauseWord() == 0 && normal.cpu.activeThread()->protectedDepth() == 0
 		&& valueTag(frame->registers.get(6)) == ValueTag::False && frame->registers.get(7) == valueInteger(44)
 		&& frame->registers.get(8) == valueInteger(57),
 		"the nested protected result is adjusted to one without clobbering adjacent slots or leaving a continuation");
-	require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+	require(test::samePublishedCpuState(normal.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
 		"published CPU latches agree at the declared fixture checkpoint");
-	require(test::sameLanguageRam(generated.cpu, scalar.cpu), "nested protection is entirely guest state");
+	require(test::sameLanguageRam(normal.cpu, scalar.cpu), "nested protection is entirely guest state");
 }
 
 void yieldingBuiltinIndexRestoresItsPlacement() {
@@ -234,8 +230,8 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 	image.constants = {std::string("field")};
 	image.functions = {{.firstWord=0, .wordCount=13, .maxStack=16}, {.firstWord=64, .wordCount=4, .numParams=1, .maxStack=12}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-	Machine generated(image, false), scalar(image, true);
-	const std::array machines{&generated, &scalar};
+	Machine normal(image, false), scalar(image, true);
+	const std::array machines{&normal, &scalar};
 	for (auto* m : machines) {
 		auto& cpu = m->cpu;
 		require(cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]) == RunResult::Yielded,
@@ -293,8 +289,8 @@ void fieldWritesDuringMarkingRetainTheirReferents() {
 		writeAJ(image.text, 1, Bc::JMP, 0, -2);
 		image.constants = {std::string("field")};
 		image.functions = {{.firstWord=0, .wordCount=2, .maxStack=4}};
-		Machine generated(image, false), scalar(image, true);
-		for (auto* machine : {&generated, &scalar}) {
+		Machine normal(image, false), scalar(image, true);
+		for (auto* machine : {&normal, &scalar}) {
 			auto& cpu = machine->cpu;
 			auto& gc = cpu.gcHeap();
 			cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
@@ -328,20 +324,18 @@ void fieldWritesDuringMarkingRetainTheirReferents() {
 				"each mutation grant begins with a black owner and an unreachable white referent");
 			registers.set(0, valueTable(owner));
 			registers.set(2, valueTable(child));
-			require(gc.nativeGrantAllowed() == (wanted != GcPhase::Atomic),
-				"only final Atomic excludes native mutation grants");
 			cpu.run(iteration);
 			require(cpu.instructionBudgetRemaining == 0
 				&& TableRecord(gc, owner).getStringKey(key) == valueTable(child)
-				&& (gc.isAlive(child) || color(owner) == 2u), "the native or stopped scalar field barrier retains the new edge at the store tariff");
+				&& (gc.isAlive(child) || color(owner) == 2u), "the field barrier retains the new edge at the store tariff");
 			registers.set(2, valueNil());
 			while (gc.active()) step();
 			require(gc.tableRecordAddress(child) == child && TableRecord(gc, owner).getStringKey(key) == valueTable(child),
 				"the stored field alone retains the child through final marking and sweep");
 		}
-		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+		require(test::samePublishedCpuState(normal.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
 			"published CPU latches agree at the declared fixture checkpoint");
-		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "native demand during marking has the scalar heap and publication result");
+		require(test::sameLanguageRam(normal.cpu, scalar.cpu), "normal demand during marking has the scalar heap and publication result");
 	}
 }
 

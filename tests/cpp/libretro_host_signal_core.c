@@ -13,7 +13,6 @@ static const char* guest_timing;
 static BmsxGuestProgress guest_progress;
 static bool content_loaded;
 static unsigned execution_reads;
-static unsigned native_reads;
 
 static void RETRO_CALLCONV read_guest_progress(BmsxGuestProgress* output) { *output = guest_progress; }
 static int32_t RETRO_CALLCONV read_execution_domain(void) { return frames >= 2u ? 0 : -1; }
@@ -38,24 +37,8 @@ static void RETRO_CALLCONV read_execution_profile(BmsxExecutionProfile* output) 
 		.gc_weak_nanoseconds = frames * 50u,
 		.gc_sweep_nanoseconds = frames * 400u,
 		.gc_string_reclaim_nanoseconds = frames * 250u,
-		.cpu_native_origin_cycles = (int64_t)frames * 60,
-		.cpu_interpreter_runtime_cycles = (int64_t)frames * 40,
-		.native_newt_count = frames * 2u, .native_call_count = frames * 3u,
-		.native_setfield_count = frames * 4u, .native_concat_count = frames, .native_concatn_count = frames,
 		.interpreter_newt_count = frames, .interpreter_call_count = frames,
 		.interpreter_setfield_count = frames, .interpreter_concat_count = frames, .interpreter_concatn_count = frames,
-	};
-}
-
-static void RETRO_CALLCONV read_native_profile(BmsxNativeCompilationProfile* output) {
-	if (!content_loaded) _exit(99);
-	++native_reads;
-	*output = (BmsxNativeCompilationProfile){
-		.prepare_requests = 30u + frames * 4u,
-		.capacity_evicted_regions = 20u + frames * 2u,
-		.background_completed = 10u + frames * 3u,
-		.background_cancelled = 2u + frames,
-		.background_nanoseconds = 5000u + frames * 1234u,
 	};
 }
 
@@ -83,10 +66,6 @@ void retro_init(void) {
 	if (getenv("BMSX_TEST_EXECUTION_PROFILE") != NULL) {
 		BmsxExecutionProfileInterface interface = {read_execution_profile};
 		environment(BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE, &interface);
-	}
-	if (getenv("BMSX_TEST_NATIVE_COMPILATION_PROFILE") != NULL) {
-		BmsxNativeCompilationProfileInterface interface = {read_native_profile};
-		environment(BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE, &interface);
 	}
 }
 void retro_deinit(void) { if (write(STDOUT_FILENO, "D", 1) != 1) _exit(1); }
@@ -147,8 +126,8 @@ bool retro_load_game_special(unsigned type, const struct retro_game_info* info, 
 }
 void retro_unload_game(void) {
 	content_loaded = false;
-	if (execution_reads != 0u || native_reads != 0u)
-		fprintf(stderr, "[signal-core][profile-reads] execution=%u native=%u\n", execution_reads, native_reads);
+	if (execution_reads != 0u)
+		fprintf(stderr, "[signal-core][profile-reads] execution=%u\n", execution_reads);
 }
 unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }
 size_t retro_serialize_size(void) { return 0; }

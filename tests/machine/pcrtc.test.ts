@@ -5,8 +5,7 @@ import { outcome, pictureOutcome, sameOnNativeMachine, type ProgramValue } from 
 // Contract 5, PCRTC: the registers, events and timing as a program sees them, and the
 // picture the screen receives (docs/book1, "PCRTC Display Controller"). A case is a
 // system program with the values it returns; a picture case also looks at the picture the
-// host has when the program has ended. Every case runs at O0 and O3, interpreted and as
-// generated code, on the TypeScript and on the C++ machine, and must agree.
+// host has when the program has ended. Every case runs at O0 and O3 on the TypeScript and on the C++ machine, and must agree.
 
 const SETUP = `local irq_flags<const>: *word = 0x08000000
 local irq_ack<const>: *word = 0x08000004

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "machine/cpu/jit/runtime/exit_trace.h"
 
 #include "machine/cpu/gc_heap.h"
 #include "machine/cpu/builtin_values.h"
@@ -42,36 +41,16 @@
 #include "machine/cpu/value.h"
 #include "spec/blua32/memory_access_kind.h"
 #include "spec/blua32/execution_domain.h"
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 #include "machine/cpu/diagnostic_gc_profile.h"
 #endif
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 #include "machine/cpu/diagnostic_execution_profile.h"
 #endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-#include "machine/cpu/jit/compiler.h"
-#include "machine/cpu/jit/runtime/code_cache.h"
-#include "machine/cpu/jit/runtime/compilation_profile.h"
-#include "machine/cpu/jit/source.h"
-#include "machine/cpu/jit/trace_recording.h"
-#endif
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-#include "machine/cpu/jit/runtime/gate_profile.h"
-#endif
 
 namespace bmsx {
 
 class CPU;
-class NativeCompilerWorker;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-enum class NativeBuiltinCallOutcome : u32;
-struct NativeArithmeticFeedback;
-struct NativeBlockExitSite;
-struct NativeBlockRunState;
-struct NativeCpuRunState;
-#endif
-struct NativeSourceWorkspace;
-struct NativeCodeSource;
 class GcHeap;
 class IrqController;
 class Memory;
@@ -161,13 +140,6 @@ public:
 		ExecutionAddressSpace& executionAddressSpace
 	);
 	~CPU() override;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	BMSX_TRACE_ONLY(void observeNativeTrace(NativeTraceObserver* observer) { m_traceObserver = observer; })
-	void setNativeCompilationProfiling(bool enabled);
-	NativeCompilationProfile readNativeCompilationProfile() const;
-	// Host-only preparation after boot/reset and before guest execution.
-	void prepareSystemNativeCode();
-#endif
 	void invalidateMappedWords(u64 key, u32 firstWord, u32 endWord) override;
 	void bindPhysicalFrames(Thread& thread);
 	void invalidateMappedRange(u64 firstKey, u64 endKey) override;
@@ -184,14 +156,11 @@ public:
 	const HeapAllocator& heapAllocator() const { return m_heapAllocator; }
 	GcHeap& gcHeap() { return m_heap; }
 	const GcHeap& gcHeap() const { return m_heap; }
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	const DiagnosticGcProfile& diagnosticGcProfile() const { return m_diagnosticGcProfile; }
 #endif
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	const DiagnosticExecutionProfile& diagnosticExecutionProfile() const { return m_diagnosticExecutionProfile; }
-#endif
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const NativeGateProfile& nativeGateProfile() const { return m_nativeGateProfile; }
+	const DiagnosticOpcodeCounts& diagnosticOpcodeCounts() const { return m_diagnosticOpcodeCounts; }
 #endif
 	Memory& memory() { return m_memory; }
 	const Memory& memory() const { return m_memory; }
@@ -304,12 +273,9 @@ private:
 	friend class BuiltinResultsScratchScope;
 	friend class GcHeap;
 	friend class LuaHeap;
-	using RunEntry = RunResult (*)(CPU&, int);
 	enum class GrantAdmission : u8 { Admitted, Halted, Returned, RequestedYield, Yielded };
 
 	GrantAdmission admitGrant(const Thread&, int remainingCycles);
-	static RunResult runNormal(CPU& cpu, int instructionBudget);
-	static RunResult runInstrumented(CPU& cpu, int instructionBudget);
 	void publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc, int budget);
 	static u8 singleStepOp(const PreparedCode& code, u32 index, u8 op);
 	template <bool Instrumented>
@@ -368,9 +334,6 @@ private:
 		if (frame.executionImage != m_activeExecutionImage) switchFrameBank(frame);
 	}
 	void switchFrameBank(CallFrame& frame);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	void clearNativeContinuationBindings();
-#endif
 	PreparedCode& romCode(Blua32ExecutionImage& image, u32 version) {
 		auto& prepared = image.romFunctions.prepared[version];
 		return prepared ? *prepared : prepareRomCode(image, version);
@@ -442,9 +405,9 @@ private:
 	bool finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
 	bool loadTableIndex(CallFrame& frame, int destination, Value base, Value key);
 	bool finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result);
-	u32 reserveTableRecord(u32 arraySize, u32 hashNodes, LuaAllocationMode);
-	u32 allocateTable(int arraySize, int hashSize, LuaAllocationMode);
-	u32 allocateTemplateTable(const TableTemplate&, LuaAllocationMode);
+	u32 reserveTableRecord(u32 arraySize, u32 hashNodes);
+	u32 allocateTable(int arraySize, int hashSize);
+	u32 allocateTemplateTable(const TableTemplate&);
 	void executeSetList(CallFrame& frame, int table, u32 offset);
 	bool storeTableIndex(CallFrame&, Value base, Value key, Value value);
 	bool storeTableIntegerIndex(CallFrame&, Value base, int index, Value value);
@@ -460,63 +423,8 @@ private:
 	BuiltinResultsScratchScope acquireBuiltinResultScratch();
 	void releaseLocalRoots(size_t base);
 	void trackLocalRoot(Value value);
-	BMSX_TRACE_ONLY(NativeTraceObserver* m_traceObserver = nullptr; u32 m_recordingWitnessPc = 0; const char* m_recordingWitnessReason = nullptr;)
 
 	void skipNextInstruction(CallFrame& frame);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	friend class NativeBlockGate;
-	friend struct NativeCpuRunState;
-	static void* tryCallNativeFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
-	static void* tryCallNativeFixedFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
-	static void* resumeScalarAfterNativeTransfer(NativeCpuRunState&, const NativeBlockExitSite&, u32 pc) noexcept;
-	std::optional<NativeFixedCallPlan> captureNativeFixedCall(Blua32ExecutionImage&, Value function, u32 prototype, int supplied) const;
-	static void* tryReturnNativeFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
-	static u32 allocateNativeTable(CPU*, u32 array, u32 hash);
-	static u32 allocateNativeTemplate(CPU*, const TableTemplate*);
-	static u32 readNativeLength(GcHeap*, const StringPool*, Value* operand) noexcept;
-	static int placeNativeVarargs(NativeBlockRunState*, int first, int requested) noexcept;
-	friend class NativeLowering;
-	static void* dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite* exit) noexcept;
-	static NativeBuiltinCallOutcome runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState* state, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
-	static void* tryRunNativeBuiltinLeaf(NativeCpuRunState* run, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
-	void startNativeRecording(CallFrame&, u32 pc, NativeSideOrigin, NativeTraceAnchor);
-	void hotNativeRoot(CallFrame&, NativeTraceAnchor);
-	void abortNativeRecording(NativeTraceHotCounts::Abort);
-	void retireNativeInstructionUsers(PreparedCode&, u32 first, u32 end, NativeRetirement);
-	NativeCodeSource discoverNativeSource(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&, u32 limit);
-	void captureNativeTrace(NativeTraceRecording&, NativeSourceWorkspace&, std::vector<NativeCodeSource>&);
-	void compileNativeSources(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&,
-		std::vector<NativeCodeSource>, u32 rootPc, NativeTraceRecording*);
-	void synchronizeNativeHistoryWrites();
-	NativeTraceRootBank m_nativeTraceRoots;
-	bool installNativeRegion(Blua32ExecutionImage& image, PreparedCode&, std::span<const NativeCodeSource>,
-		std::vector<std::unique_ptr<NativeBlock>> blocks, NativeCodeAdmission, const NativeSideOrigin& = {});
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	void publishNativeCompilation();
-	void discardNativeCompilation();
-	std::unique_ptr<NativeCompilerWorker> m_nativeCompilerWorker;
-	struct PendingNativeCompilation {
-		Blua32ExecutionImage* image = nullptr;
-		PreparedCode* root = nullptr;
-		std::vector<NativeCodeSource> sources;
-		u32 rootPc = 0;
-		bool invalidated = false;
-		NativeSideOrigin origin;
-		std::unique_ptr<NativeTraceConstants> constants;
-	} m_pendingNativeCompilation;
-#endif
-	NativeCodeCache m_nativeCode;
-	NativeCompiler m_nativeCompiler;
-	NativeSourceWorkspace m_nativeSourceWorkspace;
-	NativeTraceRecording m_nativeTrace;
-	NativeTraceHotCounts m_nativeHotCounts;
-	u8 recordNativeInstruction(CallFrame&, PreparedCode&, u32 pc, u8 dispatch);
-	void finishNativeRecording(NativeTraceLink = NativeTraceLink::Interpreter);
-	void submitNativeRecording();
-	bool m_nativeHistoryWrites = false;
-	bool m_nativeCompilationProfiling = false;
-	NativeCompilationProfile m_nativeCompilationProfile;
-#endif
 	void clearHaltAfterAcceptedInterrupt();
 	CallFrame* enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord);
 	void returnFromException(CallFrame& frame);
@@ -542,7 +450,6 @@ private:
 	ExecutionDomainId m_activeExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	ExecutionDomainId m_programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	bool m_interruptEventPending = false;
-	// One set of live CPU stop signals for the interpreter and native grants.
 	enum RunSignal : u32 {
 		RunMemoryBlocked = 1u << 0, RunHardHalted = 1u << 1, RunNonMaskableInterrupt = 1u << 2,
 		RunYield = 1u << 3, RunThreadSwitch = 1u << 4,
@@ -592,7 +499,6 @@ private:
 
 	ExecutionHookBinding m_executionHookBinding{nullptr, nullptr, 0u, 0u};
 	InstructionObserverBinding m_instructionObserver;
-	RunEntry m_runEntry = &CPU::runNormal;
 	Memory& m_memory;
 	IrqController& m_irqController;
 	ExecutionAddressSpace& m_executionAddressSpace;
@@ -614,14 +520,11 @@ private:
 
 	GlobalBank m_systemGlobalBank;
 	GlobalBank m_globalBank;
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	DiagnosticGcProfile m_diagnosticGcProfile;
 #endif
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	DiagnosticExecutionProfile m_diagnosticExecutionProfile;
-#endif
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	NativeGateProfile m_nativeGateProfile;
+	DiagnosticOpcodeCounts m_diagnosticOpcodeCounts;
 #endif
 };
 

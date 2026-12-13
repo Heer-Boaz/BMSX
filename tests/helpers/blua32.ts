@@ -26,7 +26,6 @@ import {
 } from '../../machine/ts/machine/cpu/cpu';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import type { Value } from '../../machine/ts/spec/blua32/value';
-import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 import {
 	INSTRUCTION_BYTES,
@@ -63,7 +62,6 @@ import {
 	BLUA32_FUNCTION_FLAGS_OFFSET,
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
-	BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET,
 	BLUA32_FUNCTION_PROGRAM_ENTRY,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
@@ -106,7 +104,6 @@ export type TestBlua32ImagePair = {
 };
 
 export type TestBlua32Function = {
-	slotLimits?: Proto['slotLimits'];
 	firstWord: number;
 	wordCount: number;
 	numParams?: number;
@@ -129,7 +126,6 @@ export function writeRamFunction(memory: Memory, recordAddress: number, codeAddr
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_FLAGS_OFFSET, shape.flags ?? BLUA32_FUNCTION_PROGRAM_ENTRY);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, 0);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, 0);
-	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, 0);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, 0);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET, 0);
 	memory.writeBytes(codeAddress, code);
@@ -335,7 +331,6 @@ function createRawTestBlua32Object(
 		functions[index] = {
 			constants: tables[index],
 			entryPC: functionSource.firstWord * INSTRUCTION_BYTES,
-			slotLimits: functionSource.slotLimits,
 			codeLen: functionSource.wordCount * INSTRUCTION_BYTES,
 			numParams: functionSource.numParams ?? 0,
 			maxStack: functionSource.maxStack ?? 1,
@@ -591,19 +586,17 @@ export function linkTestBlua32Pair(
 
 export function createTestSystemCpu(
 	finalized: Pick<TestBlua32Image, 'romBytes'>,
-	executionBackend?: CpuExecutionBackend,
 ): { cpu: CPU; memory: Memory; irqController: IrqController; executionAddressSpace: ExecutionAddressSpace } {
 	const memory = new Memory({ systemRom: finalized.romBytes, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const irqController = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
-	const cpu = new CPU(memory, irqController, executionAddressSpace, executionBackend);
+	const cpu = new CPU(memory, irqController, executionAddressSpace);
 	cpu.reset();
 	return { cpu, memory, irqController, executionAddressSpace };
 }
 
 export function createTestBlua32PairCpu(
 	finalized: Pick<TestBlua32ImagePair, 'systemRomBytes' | 'cartRomBytes'>,
-	executionBackend?: CpuExecutionBackend,
 ): { cpu: CPU; memory: Memory; irqController: IrqController; executionAddressSpace: ExecutionAddressSpace } {
 	const memory = new Memory({
 		systemRom: finalized.systemRomBytes,
@@ -611,7 +604,7 @@ export function createTestBlua32PairCpu(
 	}, PSX_MACHINE_SPEC.ramBytes);
 	const irqController = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
-	const cpu = new CPU(memory, irqController, executionAddressSpace, executionBackend);
+	const cpu = new CPU(memory, irqController, executionAddressSpace);
 	cpu.reset();
 	return { cpu, memory, irqController, executionAddressSpace };
 }

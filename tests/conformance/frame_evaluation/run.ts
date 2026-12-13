@@ -52,7 +52,7 @@ try {
 				// Injection takes over the HALT wait; the activation itself stays put.
 				assert.equal(cpu.isHaltedUntilIrq(), false);
 			}
-		}, undefined, maxGrants);
+		}, maxGrants);
 		assert.equal(restores, expectedRestores);
 		const result = execFileSync(nativeRunner, [path, 'frame', String(maxGrants)], { encoding: 'utf8' });
 		assert.equal(result.trim(), String(expectedRestores), 'native restored the same suspended cases');

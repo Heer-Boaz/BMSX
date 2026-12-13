@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
 import { InstructionStepResult } from '../../machine/ts/machine/runtime/frame/state';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -13,7 +12,6 @@ import * as io from '../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { linkRawTestSystemBlua32, writeABC, writeAJ } from '../helpers/blua32';
-import { compiledEntryAt } from '../helpers/cpu_execution';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 // Public BSS following the fixture's RAM code, for GEO operands and results.
@@ -22,7 +20,7 @@ const GEO_BUFFERS = DYNAMIC_RAM_BASE + 0x10000;
 // The first record costs six cycles and has no vertices. The second samples
 // the vertex at its own start; this places the competing STORE one cycle
 // before that real device deadline, without assigning an electrical bus phase.
-function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false) {
+function observe(crossing: boolean, doorbell = false) {
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeABC(code, 0, Bc.STU32, 1, 0, 0);
 	writeAJ(code, 1, Bc.JMP, 0, -2);
@@ -33,7 +31,7 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 	}, 0x15000);
 	const runtime = new Runtime({
 		systemRomBytes: system.romBytes, cartridge: null,
-		machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode,
+		machineModel: PSX_MACHINE_SPEC,
 	}, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	});
@@ -46,9 +44,6 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 	const loopCharge = BASE_CYCLES[OpCode.STORE_MEM_D] + BASE_CYCLES[OpCode.JMP];
 	runtime.frameScheduler.runCyclesToNextLogicalTick(Math.ceil(512 / loopCharge) * loopCharge);
 	assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
-	if (mode === CpuExecutionBackend.JavaScript) {
-		assert.ok(compiledEntryAt(frame, entry), 'the STORE loop has a warm generated entry before instruction stepping');
-	}
 	// Preserve warmed code but isolate this timeline from unrelated periodic
 	// timer callbacks; GEO is subsequently launched through mapped registers.
 	scheduler.reset();
@@ -108,23 +103,16 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 }
 
 test('a positive STORE offer across a GEO sampling deadline agrees on the device effect', () => {
-	const observations = [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript].map(mode => ({
-		crossing: observe(mode, true), afterService: observe(mode, false),
-	}));
-	assert.equal(observations[0].crossing.sampled, observations[1].crossing.sampled);
-	for (const { crossing, afterService } of observations) {
-		assert.equal(afterService.sampled, 0);
-		assert.equal(crossing.spent, crossing.elapsed);
-		assert.equal(afterService.spent, afterService.elapsed);
-	}
+	const crossing = observe(true), afterService = observe(false);
+	assert.equal(afterService.sampled, 0);
+	assert.equal(crossing.spent, crossing.elapsed);
+	assert.equal(afterService.spent, afterService.elapsed);
 	// The physical CPU's memory-publication phase is not specified. Report the
 	// observed crossing value without turning it into a hardware expectation.
-	console.log(`GEO_STORE_DEADLINE crossing_sample=0x${observations[0].crossing.sampled.toString(16)} after_service_sample=0`);
+	console.log(`GEO_STORE_DEADLINE crossing_sample=0x${crossing.sampled.toString(16)} after_service_sample=0`);
 });
 
 test('GEO summary charge starts at an actual CPU doorbell store', () => {
-	for (const mode of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		const store = BASE_CYCLES[OpCode.STORE_MEM_D];
-		assert.deepEqual(observe(mode, false, true), { sampled: 0, spent: store, elapsed: store + 4 });
-	}
+	const store = BASE_CYCLES[OpCode.STORE_MEM_D];
+	assert.deepEqual(observe(false, true), { sampled: 0, spent: store, elapsed: store + 4 });
 });

@@ -2,7 +2,6 @@ import { type Value } from '../../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CallFrame } from '../../../machine/ts/machine/cpu/call_state';
-import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
@@ -13,7 +12,6 @@ assert.ok(romPath && checksum, 'usage: bmsx_ts_interpreter.ts FIXTURE.rom INTEGE
 const expected = valueInteger(Number(checksum));
 const runtime = new Runtime({
 	systemRomBytes: readFileSync(romPath), cartridge: null, machineModel: PSX_MACHINE_SPEC,
-	cpuExecutionBackend: CpuExecutionBackend.Interpreter,
 }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 const cpu = runtime.machine.cpu, results: Value[] = [], grant = 100_000_000;
 runtime.boot();

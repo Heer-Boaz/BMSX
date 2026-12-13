@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
 
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { MAPPED_PAGE_BYTE_SHIFT, MAPPED_PAGE_BYTE_SIZE, MappedPageWriteWatches } from '../../machine/ts/machine/memory/mapped_page';
 import { Memory } from '../../machine/ts/machine/memory/memory';
@@ -13,7 +12,6 @@ import { integerConstant } from '../../toolchain/ts/lua/number';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
-import { compiledEntryAt } from '../helpers/cpu_execution';
 test('shrinking public RAM retires code watches without disarming history', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(4), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	let codeWrites = 0;
@@ -54,17 +52,16 @@ test('ordinary writes cannot mutate ROM constants', () => {
 	writeAJ(text, 3, Bc.JMP, 0, -4);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 3 }],
 		constants: [integerConstant(7)], globalNames: ['first', 'second'] });
-	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
+	const { cpu, memory } = createTestSystemCpu(image);
 	const frame = cpu.rootThread.currentFrame!;
 	cpu.setGlobalByKey(cpu.stringPool.find('first')!, valueInteger(10));
 	cpu.setGlobalByKey(cpu.stringPool.find('second')!, valueInteger(20));
 	assert.equal(cpu.run(4096), RunResult.Yielded);
 	assert.equal(frame.registers.getInteger(2), 17);
-	assert.ok(compiledEntryAt(frame, image.image.functions[0].codeAddress), 'the fixture exercises a real compiled region');
 	const constant = image.image.header.constantTableAddress;
 	memory.clearBusFault(); memory.writeMappedU32LE(constant, 13);
 	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);
 	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), constant);
 	cpu.run(128);
-	assert.equal(frame.registers.getInteger(2), 17, 'compiled guest lookup and constants keep their meaning');
+	assert.equal(frame.registers.getInteger(2), 17, 'guest lookup and constants keep their meaning');
 });

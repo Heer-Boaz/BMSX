@@ -5,8 +5,7 @@ import { outcome, sameOnNativeMachine } from '../helpers/machine_program';
 // Contract 5, GTE: every command by its arithmetic, and the registers by what they read
 // back (docs/book1, "GTE"). A case is a list of steps; a step loads registers, writes one
 // command and reads registers. The steps of a case run in one system program, which
-// returns everything it read. Every case runs at O0 and O3, interpreted and as generated
-// code, on the TypeScript and on the C++ machine, and must agree.
+// returns everything it read. Every case runs at O0 and O3 on the TypeScript and on the C++ machine, and must agree.
 
 /** Register stores as `d0=0x200040 c26=256`; reads as `d14 c31`. d = data, c = control, p = GTE PLUS. */
 type Step = readonly [stores: string, command: number | undefined, reads: string, values: readonly number[]];

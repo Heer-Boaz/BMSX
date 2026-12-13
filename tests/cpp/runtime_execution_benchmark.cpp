@@ -63,14 +63,11 @@ struct CommandEvidence {
 
 int main(int argc, char** argv) {
 	try {
-		if (argc < 9) throw std::runtime_error("Usage: runtime_execution_benchmark BIOS CART INPUT_WORDS commands|software|gles2 WARMUP FRAMES STATE TRACE_PREFIX_OR_DASH [--profile-compilation] [--profile-steps JSONL]");
-		bool profileCompilation = false;
+		if (argc < 9) throw std::runtime_error("Usage: runtime_execution_benchmark BIOS CART INPUT_WORDS commands|software|gles2 WARMUP FRAMES STATE TRACE_PREFIX_OR_DASH [--profile-steps JSONL]");
 		const char* stepProfilePath = nullptr;
 		for (int argument = 9; argument < argc; ++argument) {
-			if (std::string_view(argv[argument]) == "--profile-compilation") profileCompilation = true;
-			else if (std::string_view(argv[argument]) == "--profile-steps" && argument + 1 < argc) {
+			if (std::string_view(argv[argument]) == "--profile-steps" && argument + 1 < argc) {
 				stepProfilePath = argv[++argument];
-				profileCompilation = true;
 			} else throw std::runtime_error("unknown profiling option");
 		}
 		const std::string renderer = argv[4];
@@ -87,10 +84,6 @@ int main(int argc, char** argv) {
 		const auto cart = parseCartridgePackage(cartFile.data(), cartFile.size());
 		RecordedInput input;
 		Runtime runtime({system.bytes, cartridgeMediaFromPackage(cart), PSX_MACHINE_SPEC}, input);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		runtime.machine.cpu.setNativeCompilationProfiling(profileCompilation);
-		NativeCompilationProfile compilationStart;
-#endif
 		auto& gpu = runtime.machine.gxGpu;
 		CommandEvidence evidence;
 		const bool trace = std::string_view(argv[8]) != "-";
@@ -141,9 +134,6 @@ int main(int argc, char** argv) {
 		double schedulerMs = 0, renderMs = 0, totalMs = 0, maxFrameMs = 0;
 		u64 commands = 0, words = 0, presentations = 0;
 		for (int frame = 0; frame < frames; ++frame) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			if (profileCompilation && frame == warmup) compilationStart = runtime.machine.cpu.readNativeCompilationProfile();
-#endif
 			loadInputControllerSnapshotWords(input.current,
 				{reinterpret_cast<const u32*>(inputFile.data()), inputFile.size() / sizeof(u32)},
 				static_cast<size_t>(frame) * INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT);
@@ -241,35 +231,13 @@ int main(int argc, char** argv) {
 			pixels.write(reinterpret_cast<const char*>(image.pixels.data()), image.pixels.size());
 			if (!pixels) throw std::runtime_error("cannot write rendered image evidence");
 		}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		constexpr auto cpu = "cpp-native";
-#else
 		constexpr auto cpu = "cpp-interpreter";
-#endif
 		std::cout << std::setprecision(17) << "{\"cpu\":\"" << cpu << "\",\"renderer\":\"" << renderer
 			<< "\",\"trace\":" << (trace ? "true" : "false") << ",\"frames\":" << frames << ",\"warmup\":" << warmup
 			<< ",\"schedulerMs\":" << schedulerMs << ",\"renderMs\":" << renderMs << ",\"totalMs\":" << totalMs << ",\"maxFrameMs\":" << maxFrameMs
 			<< ",\"ticks\":" << runtime.frameScheduler.lastTickSequence << ",\"guestCycles\":" << runtime.machine.scheduler.nowCycles()
 			<< ",\"hostDeltaMs\":" << deltaMs << ",\"commands\":" << commands << ",\"commandWords\":" << words << ",\"presentations\":" << presentations
-			<< ",\"capturedWidth\":" << capturedWidth << ",\"capturedHeight\":" << capturedHeight
-			<< ",\"profileCompilation\":" << (profileCompilation ? "true" : "false") << ",\"compilation\":";
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (profileCompilation) {
-			const auto end = runtime.machine.cpu.readNativeCompilationProfile();
-			std::cout << "{\"prepareMs\":" << (end.prepareNanoseconds - compilationStart.prepareNanoseconds) / 1000000.0
-				<< ",\"coldPrefixPrepareMs\":" << compilationStart.prepareNanoseconds / 1000000.0
-				<< ",\"requests\":" << end.prepareRequests - compilationStart.prepareRequests
-				<< ",\"regions\":" << end.regionsPublished - compilationStart.regionsPublished
-				<< ",\"sourceInstructions\":" << end.sourceInstructions - compilationStart.sourceInstructions
-				<< ",\"emittedCodeBytes\":" << end.emittedCodeBytes - compilationStart.emittedCodeBytes
-				<< ",\"capacityEvictedRegions\":" << end.capacityEvictedRegions - compilationStart.capacityEvictedRegions
-				<< ",\"backgroundCompleted\":" << end.backgroundCompleted - compilationStart.backgroundCompleted
-				<< ",\"backgroundCancelled\":" << end.backgroundCancelled - compilationStart.backgroundCancelled
-				<< ",\"backgroundMs\":" << (end.backgroundNanoseconds - compilationStart.backgroundNanoseconds) / 1000000.0
-				<< ",\"codeBytes\":" << end.codeBytes << '}';
-		} else
-#endif
-		std::cout << "null";
+			<< ",\"capturedWidth\":" << capturedWidth << ",\"capturedHeight\":" << capturedHeight;
 		std::cout << "}\n";
 		presenter.reset();
 		if (display != EGL_NO_DISPLAY) {

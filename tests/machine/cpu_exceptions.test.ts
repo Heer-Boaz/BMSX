@@ -6,7 +6,7 @@ import { cartOutcome, outcome, sameOnNativeMachine, type ProgramValue } from '..
 // "IRQ"). A supervisor case is a system program with its own irq and exception
 // functions; a user case is a cart. An exception handler continues after the
 // instruction that faulted by moving EPC one instruction on. Every case runs at O0 and
-// O3, interpreted and as generated code, on the TypeScript and on the C++ machine.
+// O3 on the TypeScript and on the C++ machine.
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[] | 'stops'];
 

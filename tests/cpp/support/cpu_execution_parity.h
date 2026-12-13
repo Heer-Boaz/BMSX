@@ -21,48 +21,6 @@
 
 namespace bmsx::test {
 
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-template<class Visit> void forEachPreparedCode(const Blua32ExecutionImage& image, Visit visit) {
-	for (const auto& code : image.romFunctions.prepared) if (code) visit(*code);
-	for (const auto& [record, versions] : image.ramCode)
-		for (const auto& code : versions) visit(*code);
-}
-
-// The preceding warm grant must have returned Yielded with no positive budget.
-// A zero-instruction grant lets the CPU owner publish its pending worker result
-// without changing the guest PC, registers, bus effects or remaining budget.
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-// These fixtures enable profiling before running decoded, supported, fault-free
-// code: each preparation request in them submits one worker job. prepareRequests
-// is generally a preparation-attempt counter, not a universal submission counter.
-// Publish their outstanding jobs without executing another guest instruction.
-inline void waitForFixtureWorkerRequests(CPU& cpu) {
-	if (cpu.instructionBudgetRemaining > 0) throw std::runtime_error("native publication requires an exhausted warm grant");
-	const auto submitted = cpu.readNativeCompilationProfile().prepareRequests;
-	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-	while (cpu.readNativeCompilationProfile().backgroundCompleted < submitted) {
-		if (cpu.run(cpu.instructionBudgetRemaining) != RunResult::Yielded)
-			throw std::runtime_error("native publication requires a runnable exhausted CPU");
-		if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("submitted native compilation was not published");
-		std::this_thread::yield();
-	}
-}
-#endif
-template<class Ready> void waitForNativePublication(CPU& cpu, Ready ready) {
-	if (cpu.instructionBudgetRemaining > 0) throw std::runtime_error("native publication requires an exhausted warm grant");
-	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-	while (!ready()) {
-		if (cpu.run(cpu.instructionBudgetRemaining) != RunResult::Yielded)
-			throw std::runtime_error("native publication requires a runnable exhausted CPU");
-		if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("requested native entry was not published");
-		std::this_thread::yield();
-	}
-}
-inline void waitForNativeEntry(CPU& cpu, const PreparedCode& code, u32 pc) {
-	waitForNativePublication(cpu, [&] { return code.compiledEntry(pc); });
-}
-
-#endif
 
 // These CPU fixtures start with identical object identities. Compare their
 // published logical records without imposing an allocator/backing-byte layout.
@@ -296,8 +254,8 @@ inline u32 allocatedObjectRecords(CPU& cpu) {
 // For fixtures with an explicitly chosen common endpoint. Each CPU receives
 // exactly the stated offer. Tests own their expected charges and observations;
 // this helper neither advances either CPU again nor changes published state.
-inline RunResult runFixedOffer(CPU& generated, CPU& reference, int grant) {
-	const auto result = generated.run(grant);
+inline RunResult runFixedOffer(CPU& normal, CPU& reference, int grant) {
+	const auto result = normal.run(grant);
 	const auto referenceResult = reference.run(grant);
 	if (referenceResult != result)
 		throw std::runtime_error("the fixed fixture offer reaches different outcomes");

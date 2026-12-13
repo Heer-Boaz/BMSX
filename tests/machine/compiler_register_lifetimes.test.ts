@@ -2,7 +2,6 @@ import { valuePayload, valueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { compileLuaSource, runCompiledLua, materializeCpuCompletionValues, parseLuaChunk, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
@@ -80,14 +79,10 @@ return length, forwarded, other, escaped(), before, after, reads_from_capture(),
 		));
 		const expected = [...[3, 7, 4, 3, 8, 9, 13, 2].map(valueInteger), valueBool(false), valueInteger(24)];
 		const budget = 20_000;
-		let remaining = 0;
-		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			runGuestToHalt(cpu, budget);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}, backend ${backend}`);
-			if (backend === CpuExecutionBackend.Interpreter) remaining = cpu.instructionBudgetRemaining;
-			else assert.equal(cpu.instructionBudgetRemaining, remaining);
-		}
+		const { cpu } = createTestSystemCpu(image);
+		runGuestToHalt(cpu, budget);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}`);
+		const remaining = cpu.instructionBudgetRemaining;
 		const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 		if (nativeRunner) {
 			const output = execFileSync(nativeRunner, ['--execute-rom', String(budget)],
@@ -171,14 +166,10 @@ return ok, n, released, captured_ok, doubled, weak[1] ~= nil
 		}
 		const expected = [valueBool(true), valueInteger(37), valueBool(opt === 3), valueBool(true), valueInteger(74), valueBool(true)];
 		const budget = 80_000;
-		let remaining = 0;
-		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			assert.equal(runWithHostCollections(cpu, budget), 2);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}, backend ${backend}`);
-			if (backend === CpuExecutionBackend.Interpreter) remaining = cpu.instructionBudgetRemaining;
-			else assert.equal(cpu.instructionBudgetRemaining, remaining);
-		}
+		const { cpu } = createTestSystemCpu(image);
+		assert.equal(runWithHostCollections(cpu, budget), 2);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}`);
+		const remaining = cpu.instructionBudgetRemaining;
 		const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 		if (nativeRunner) {
 			const output = execFileSync(nativeRunner, ['--execute-rom', String(budget), '--collect-at-halt'],

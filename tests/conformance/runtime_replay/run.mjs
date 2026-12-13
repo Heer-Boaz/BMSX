@@ -39,7 +39,7 @@ if (values['system-rom'] === undefined) {
 }
 if (prebuilt === undefined) {
 	await run('cmake', ['-S', 'machine/cpp', '-B', nativeBuild, '-G', 'Ninja', '-DBMSX_BUILD_TESTS=ON',
-		'-DCMAKE_BUILD_TYPE=Release', '-DBMSX_ENABLE_NATIVE_BLOCKS=ON']);
+		'-DCMAKE_BUILD_TYPE=Release']);
 	await run('cmake', ['--build', nativeBuild, '--target', replayTarget, ...rewindTargets, '--parallel', '4']);
 }
 const bios = resolve(root, values['system-rom'] ?? 'dist/system/bmsx-bios.debug.rom');
@@ -74,16 +74,14 @@ try {
 	const cppLog = join(artifacts, 'cpp.json');
 	const cpp = run(join(nativeBuild, replayTarget), [bios, rewindCart, cppLog]);
 	jobs.push(cpp);
-	for (const engine of ['default', 'javascript']) {
-		const tsLog = join(artifacts, `ts-${engine}.json`);
-		const ts = run(process.execPath, ['--enable-source-maps', join(artifacts, 'ts_runner.cjs'), bios, rewindCart, tsLog, engine]);
-		jobs.push(ts);
-		jobs.push(Promise.all([cpp, ts]).then(() => {
-			assert.deepEqual(readReplayTrace(tsLog), readReplayTrace(cppLog),
-				`TS (${engine}) and C++ replay observations`);
-			console.log(`RUNTIME-REPLAY-CROSS-CORE:${engine}:PASS`);
-		}));
-	}
+	const tsLog = join(artifacts, `ts.json`);
+	const ts = run(process.execPath, ['--enable-source-maps', join(artifacts, 'ts_runner.cjs'), bios, rewindCart, tsLog]);
+	jobs.push(ts);
+	jobs.push(Promise.all([cpp, ts]).then(() => {
+		assert.deepEqual(readReplayTrace(tsLog), readReplayTrace(cppLog),
+			`TS and C++ replay observations`);
+		console.log(`RUNTIME-REPLAY-CROSS-CORE:PASS`);
+	}));
 	// Join the producers as well as the comparisons. A failed input must not let
 	// cleanup remove the evidence directory while another process still uses it.
 	const failures = new Set();

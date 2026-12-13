@@ -8,8 +8,6 @@
 namespace bmsx {
 
 enum class BuiltinFunctionId : uint8_t {
-	// Returning native leaves are a dense prefix, before allocating and
-	// observing services.
 	GetMetatable = 0,
 	StringByte = 1,
 	ToInteger = 2,

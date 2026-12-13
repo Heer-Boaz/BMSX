@@ -45,15 +45,6 @@ LuaHeap::LuaAllocationAssist LuaHeap::allocationAssist(size_t nextBytes) const n
 	return LuaAllocationAssist::None;
 }
 
-bool LuaHeap::canAdmitWithoutAssist(size_t byteCount) const noexcept {
-#if defined(BMSX_GC_STRESS)
-	(void)byteCount;
-	return false;
-#else
-	return allocationAssist(usedBytes() + byteCount) == LuaAllocationAssist::None;
-#endif
-}
-
 bool LuaHeap::prepareAllocation(size_t byteCount, Value root0, Value root1, Value root2, u32 growingThread) {
 #if defined(BMSX_GC_STRESS)
 	stressHeapAllocation(*this);
@@ -129,15 +120,8 @@ u32 LuaHeap::reserveRecord(u32 bytes, bool object, u32 backingBytes, u32 backing
 }
 
 u32 LuaHeap::allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField,
-	Value root0, Value root1, Value root2, std::optional<u32> recordCharge, LuaAllocationMode mode, u32 secondBytes, u32 secondField) {
+	Value root0, Value root1, Value root2, std::optional<u32> recordCharge, u32 secondBytes, u32 secondField) {
 	const u32 charged = recordCharge.value_or(bytes + backingBytes + secondBytes);
-	if (mode == LuaAllocationMode::Unassisted) {
-		// Native operands may still be in host registers. Collect only after
-		// the allocation exit has published them and materialized its frames.
-		const u32 physical = bytes + (object ? GC_OBJECT_PREFIX : 0u) + backingBytes + secondBytes;
-		if (!canAdmitWithoutAssist(charged) || m_cpu.gcHeap().reservationAssistDue(physical)) return 0u;
-		return reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
-	}
 	auto recovery = admit(charged, root0, root1, root2, 0u);
 	assistBeforeReservation(bytes + (object ? GC_OBJECT_PREFIX : 0u) + backingBytes + secondBytes, root0, root1, root2);
 	for (;;) {

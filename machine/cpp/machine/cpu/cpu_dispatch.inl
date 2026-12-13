@@ -97,53 +97,6 @@ DISPATCH_INTERNAL(InvalidImageOperand)
 	CHARGE_BUDGET(CODE.cycles(WORD_INDEX));
 	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-DISPATCH_INTERNAL(HotCall) {
-	const bool entry = std::exchange(FRAME.hotCallEntry, false);
-	if (entry) {
-		const NativeTraceAnchor anchor{&CODE, CURRENT_PC, NativeTraceEvent::Call};
-		if (m_nativeHotCounts.tick(anchor.counterPc(), anchor.event)) {
-			PUBLISH_UNISSUED_FRONTIER();
-			hotNativeRoot(FRAME, anchor);
-			if (m_nativeTrace.phase == NativeTraceRecording::Recording) goto dispatch_select;
-		}
-	}
-	op = instructionOp(CODE.base[WORD_INDEX]);
-	DISPATCH_OP();
-}
-
-DISPATCH_INTERNAL(HotLoop) {
-	const NativeTraceAnchor anchor{&CODE, CURRENT_PC, NativeTraceEvent::Loop};
-	op = instructionOp(CODE.base[WORD_INDEX]);
-	if (m_nativeHotCounts.tick(anchor.counterPc(), anchor.event)) {
-		const bool taken = op == u8(Bc::JMP) || (op == u8(Bc::FORLOOP)
-			? !isNil(nextNumericFor(REGS, OP_A)) : isTruthy(REG(OP_A)) == (op == u8(Bc::JMPIF)));
-		if (taken) {
-			PUBLISH_UNISSUED_FRONTIER();
-			hotNativeRoot(FRAME, anchor);
-		}
-	}
-	DISPATCH_OP();
-}
-
-DISPATCH_INTERNAL(Compiled) {
-	FRAME.hotCallEntry = false;
-	if constexpr (std::endian::native == std::endian::little) {
-		if (const u32 pc = CURRENT_PC; !nativeState.replay || nativeState.replay->pc != pc) {
-			nativeBlock = CODE.compiledEntry(pc);
-			goto dispatch_native_block;
-		}
-		nativeState.replay.reset();
-	}
-	op = instructionOp(CODE.base[WORD_INDEX]);
-	DISPATCH_OP();
-}
-#else
-DISPATCH_INTERNAL(HotCall)
-DISPATCH_INTERNAL(HotLoop)
-DISPATCH_INTERNAL(Compiled)
-	BMSX_UNREACHABLE();
-#endif
 
 // A fused pair executes its prepared successor as part of this dispatch.
 DISPATCH_INTERNAL(FusedShlBxor)
@@ -166,7 +119,6 @@ DISPATCH_INTERNAL(FusedAddShl) {
 	// executed (a straight-line run only moves forward; every transfer resets
 	// it). A jump that lands on the second word dispatches it on its own.
 	++ip;
-	BMSX_TRACE_ONLY(traceScalarIssue(WORD_INDEX, secondOp);)
 	CHARGE_BUDGET(BC_CYCLES[secondOp]);
 	const Value secondLeft = ARITH_LEFT(secondOp, second), secondRight = ARITH_RIGHT(secondOp, second);
 	if (!valuesAreNumbers(secondLeft, secondRight))
@@ -229,8 +181,6 @@ DISPATCH_LABEL(LOADNIL) {
 DISPATCH_LABEL(TBC) {
 	const int a = OP_A;
 	const auto closingTag = REGS.tag(a);
-	BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(CURRENT_PC, closingTag == ValueTag::Nil ? "TBC:nil"
-		: closingTag == ValueTag::False ? "TBC:false" : "TBC:register");)
 	if (closingTag > ValueTag::False) {
 		PUBLISH_SCALAR_FRONTIER();
 		registerClosingSlot(FRAME, a, REG(a));
@@ -372,7 +322,7 @@ DISPATCH_FIELD_LOAD(SELF, true)
 #undef DISPATCH_FIELD_LOAD
 
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-#define PROFILE_FIELD_STORE() (++m_diagnosticExecutionProfile.interpreterOpcodes.setfield)
+#define PROFILE_FIELD_STORE() (++m_diagnosticOpcodeCounts.setfield)
 #else
 #define PROFILE_FIELD_STORE() ((void)0)
 #endif
@@ -485,11 +435,11 @@ DISPATCH_LABEL(SETLIST) {
 
 DISPATCH_LABEL(NEWT) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	++m_diagnosticExecutionProfile.interpreterOpcodes.newt;
+	++m_diagnosticOpcodeCounts.newt;
 #endif
 	const int a = OP_A;
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 table = allocateTable(OP_B, OP_C, LuaAllocationMode::Direct);
+	const u32 table = allocateTable(OP_B, OP_C);
 	RESUME_SCALAR_FRONTIER();
 	SET_REGISTER_FAST(a, valueTable(table));
 	DISPATCH_NEXT();
@@ -499,7 +449,7 @@ DISPATCH_LABEL(NEWT) {
 DISPATCH_LABEL(TDUP) {
 	const int a = OP_A;
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 table = allocateTemplateTable(IMAGE.tableTemplates[valuePayload(KVALUE(OP_D))], LuaAllocationMode::Direct);
+	const u32 table = allocateTemplateTable(IMAGE.tableTemplates[valuePayload(KVALUE(OP_D))]);
 	RESUME_SCALAR_FRONTIER();
 	SET_REGISTER_FAST(a, valueTable(table));
 	DISPATCH_NEXT();
@@ -536,7 +486,7 @@ DISPATCH_ARITHMETIC(SHR, SHR, valueInteger(luaShiftRight(integerOperand(left), i
 
 DISPATCH_LABEL(CONCAT) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	++m_diagnosticExecutionProfile.interpreterOpcodes.concat;
+	++m_diagnosticOpcodeCounts.concat;
 #endif
 	PUBLISH_SCALAR_FRONTIER();
 	if (executeConcat(FRAME, OP_A, OP_B, OP_C)) DISPATCH_CONTINUE();
@@ -546,7 +496,7 @@ DISPATCH_LABEL(CONCAT) {
 
 DISPATCH_LABEL(CONCATN) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	++m_diagnosticExecutionProfile.interpreterOpcodes.concatn;
+	++m_diagnosticOpcodeCounts.concatn;
 #endif
 	PUBLISH_SCALAR_FRONTIER();
 	if (executeConcatRange(FRAME, OP_A, OP_B, OP_C)) DISPATCH_CONTINUE();
@@ -636,7 +586,6 @@ DISPATCH_LABEL(JMP) {
 		const u32 level = FRAME.stackBase() + a - 1u;
 		FRAME.thread->closeUpvalues(level);
 		const int closing = FRAME.thread->closingIndex(a - 1u);
-		BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(CURRENT_PC, closing < 0 ? "JMP:no-closing-slot" : "JMP:run-close");)
 		if (closing >= 0) {
 			// Transfer first: the published frontier is then "JMP issued,
 			// continue at its target" (lastPc = this JMP via m_runSource).
@@ -709,7 +658,7 @@ DISPATCH_LABEL(VARARG) {
 
 DISPATCH_LABEL(CALL) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	++m_diagnosticExecutionProfile.interpreterOpcodes.call;
+	++m_diagnosticOpcodeCounts.call;
 #endif
 	DISPATCH_CALL();
 }

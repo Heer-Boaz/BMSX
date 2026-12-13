@@ -8,7 +8,6 @@ import { LuaSyntaxKind } from '../../toolchain/ts/lua/syntax/ast';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import { integerConstant, parseNumberConstant } from '../../toolchain/ts/lua/number';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -22,9 +21,9 @@ import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 function compile(source: string, optLevel: 0 | 1 | 2 | 3) {
 	return compileLuaChunkToProgram(parseLuaChunk(source, 'numbers.lua').chunk, [], { entrySource: source, programDomain: 'system', optLevel });
 }
-function execute(source: string, opt: 0 | 1 | 2 | 3, backend: CpuExecutionBackend) {
+function execute(source: string, opt: 0 | 1 | 2 | 3) {
 	const image = linkTestSystemBlua32(compile(source, opt));
-	const { cpu } = createTestSystemCpu(image, backend);
+	const { cpu } = createTestSystemCpu(image);
 	assert.equal(cpu.run(100000), RunResult.Halted);
 	const results = materializeCpuCompletionValues(cpu); return { cpu, results, image };
 }
@@ -78,9 +77,9 @@ const expected = [v.valueInteger(2), v.valueFloat(2), v.valueInteger(0), v.value
 v.valueFloat(16777216), v.valueInteger(1), v.valueInteger(0), v.valueInteger(0), v.valueFloatBits(0x7f800000), v.valueFloatBits(0x7fc00000), v.valueFloatBits(0xffc00000),
 v.valueInteger(100000000), v.valueFloat(100000000), v.valueInteger(-2147483648), v.valueInteger(-2147483648), v.valueInteger(2), v.valueInteger(-2), v.valueBool(true), v.valueBool(false), v.valueBool(true),
 	v.valueFloat(1),v.valueInteger(1),v.valueInteger(0xedcba987),v.valueInteger(-1),v.valueInteger(511),v.valueFloat(1),v.valueFloat(2),v.valueFloatBits(0x80000000)];
-for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) {
-	test(`O${opt} backend ${backend}: real source, linker and CPU retain subtype, rounding and word arithmetic`, () => {
-		const { results, cpu, image } = execute(source, opt, backend);
+for (const opt of [3] as const) {
+	test(`O${opt}: real source, linker and CPU retain subtype, rounding and word arithmetic`, () => {
+		const { results, cpu, image } = execute(source, opt);
 		assert.deepEqual(results.slice(0, -1), expected);
 		assert.equal(cpu.stringPool.toString(v.asStringId(results.at(-1)!)), '3.0/3');
 		assert.ok(image.image.constants.some(c => c !== null && typeof c !== 'boolean' && typeof c !== 'string' && c.kind === 'integer' && c.word === 100000000));
@@ -91,7 +90,7 @@ for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Inter
 const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 const functions = readFileSync('tests/fixtures/compiler32/functions.lua', 'utf8');
 for (const [name, program] of [['numbers', source], ['functions', functions]] as const) for (const opt of [3] as const) test(`O${opt} ${name}: C++ CPU executes the same frontend-produced image`, { skip: !nativeRunner }, () => {
-	const { image, cpu, results } = execute(program, opt, CpuExecutionBackend.Interpreter);
+	const { image, cpu, results } = execute(program, opt);
 	const expected = [`budget ${cpu.instructionBudgetRemaining} fault ${cpu.readLuaFaultReasonWord()}`, ...results.map(value => v.valueIsString(value) ? 'S ' + cpu.stringPool.toString(v.asStringId(value)) : `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n') + '\n';
 	assert.equal(execFileSync(nativeRunner!, ['--execute-rom'], { input: image.romBytes, encoding: 'utf8' }), expected);
 });
@@ -99,7 +98,7 @@ for (const [name, program] of [['numbers', source], ['functions', functions]] as
 for (const opt of [3] as const) test(`O${opt}: invalid constant operations remain guest faults, not fabricated constants`, () => {
 	for (const expression of ['1//0', '1%0', '2.5&1', '1<<0x80000000.0']) {
 		const image = linkTestSystemBlua32(compile('return ' + expression, opt));
-		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
+		const { cpu } = createTestSystemCpu(image);
 		cpu.setExecutionHook((_domain, pc) => pc === exceptionPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		const exceptionPc = image.image.functions.find(fn => fn.address === image.vectors.exceptionFunctionAddress)!.codeAddress;
 		assert.equal(cpu.run(100000), RunResult.ExecutionStopped);
@@ -128,9 +127,9 @@ for (const opt of [3] as const) test(`O${opt}: late ROM-address relocations upda
 	}
 });
 
-for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter])
-	test(`O${opt} backend ${backend}: source calls, captures, tables and loops consume compact values`, () => {
-		const { results } = execute(functions, opt, backend);
+for (const opt of [3] as const)
+	test(`O${opt}: source calls, captures, tables and loops consume compact values`, () => {
+		const { results } = execute(functions, opt);
 		assert.deepEqual(results, [v.valueInteger(11), v.valueFloat(3), v.valueFloat(2 / 3), v.valueInteger(87), v.valueInteger(3)]);
 	});
 
@@ -145,9 +144,7 @@ test('numeric for chooses its subtype at entry; only the integer loop stops on o
 		for i=16777216.0,16777218.0,1.0 do b=b+1; if b==4 then break end end
 		local function first(start,stop,step) for i=start,stop,step do return i end end
 		return a,b,first(1,'3',1),first('1',3,1),first(1,3,1.0)`;
-	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		assert.deepEqual(execute(source, 3, backend).results, [v.valueInteger(2), v.valueInteger(4), v.valueInteger(1), v.valueFloat(1), v.valueFloat(1)]);
-	}
+	assert.deepEqual(execute(source, 3).results, [v.valueInteger(2), v.valueInteger(4), v.valueInteger(1), v.valueFloat(1), v.valueFloat(1)]);
 });
 
 test('a faulting closed link expression is rejected, never encoded as a replacement Number', () => {
@@ -160,8 +157,8 @@ test('a faulting closed link expression is rejected, never encoded as a replacem
 
 test('constructor and assignment lists consume the adjusted Lua result tuple', () => {
 	const source = readFileSync('tests/fixtures/lua_list_results.lua', 'utf8');
-	for (const opt of [0, 3] as const) for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript])
-		assert.deepEqual(execute(source, opt, backend).results, [v.valueBool(true)]);
+	for (const opt of [0, 3] as const)
+		assert.deepEqual(execute(source, opt).results, [v.valueBool(true)]);
 });
 
 test('a local that holds a machine builtin is a constant to the functions that use it', () => {
@@ -171,11 +168,9 @@ local function make() return function(v) return kind(v), alias('#', v, v) end en
 return { make = make, same = kind == __bmsx_type }`;
 	const source = "local kinds<const> = require('kinds')\nlocal f = kinds.make()\nlocal _, n = f(1)\nreturn f == kinds.make(), kinds.same, n";
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry.lua').chunk, [{ path: 'kinds', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'kinds.lua').chunk }], { entrySource: source, programDomain: 'system', optLevel: 3 });
-	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compiled), backend);
-		assert.equal(cpu.run(100000), RunResult.Halted);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [v.valueBool(true), v.valueBool(true), v.valueInteger(2)]);
-	}
+	const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compiled));
+	assert.equal(cpu.run(100000), RunResult.Halted);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [v.valueBool(true), v.valueBool(true), v.valueInteger(2)]);
 });
 
 test('a system program cannot assign a machine builtin', () => {

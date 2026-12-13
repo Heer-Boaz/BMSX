@@ -5,41 +5,6 @@ import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import assert from 'node:assert/strict';
 import { CPU, RunResult, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
 import { PendingMemoryKind } from '../../machine/ts/machine/cpu/memory_operation';
-import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import type { CallFrame } from '../../machine/ts/machine/cpu/call_state';
-import type { CompiledBlock } from '../../machine/ts/machine/cpu/compiled_block';
-import type { Blua32ExecutionImage, PreparedCode } from '../../machine/ts/machine/cpu/execution_image';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
-import { functionValuePrototype } from '../../machine/ts/machine/cpu/closure';
-
-/** The compiled entry installed at pc in the frame's prepared function code. */
-export function compiledEntryAt(frame: CallFrame, pc: number): CompiledBlock | null {
-	const code = frame.code!;
-	return code.compiledBlocks?.entries[(pc - code.firstPc) / INSTRUCTION_BYTES] ?? null;
-}
-
-/** The compiled entry at pc in whichever prepared function of the image contains it. */
-export function compiledEntryInImage(image: Blua32ExecutionImage, pc: number): CompiledBlock | null {
-	for (const code of preparedCodes(image)) {
-		if (pc >= code.firstPc && pc < code.endPc) return code.compiledBlocks?.entries[(pc - code.firstPc) / INSTRUCTION_BYTES] ?? null;
-	}
-	return null;
-}
-
-/** A function's first instruction, read from its function record. */
-export function functionCodeAddress(cpu: CPU, fn: Value): number {
-	return cpu.memory.readMappedU32LE(functionValuePrototype(cpu.memory, fn) + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-}
-
-/** Every function code an image has prepared so far, ROM and RAM. */
-export function preparedCodes(image: Blua32ExecutionImage): PreparedCode[] {
-	const codes: PreparedCode[] = [];
-	for (const code of image.romFunctions.prepared) if (code !== null) codes.push(code);
-	for (const versions of image.ramCode.values()) codes.push(...versions);
-	return codes;
-}
-
 /** Test observation, not a canonicalization of CPU registers or checkpoints. */
 export function publishedValue(value: Value): Value {
 	const tag = valueTag(value);
@@ -80,16 +45,6 @@ export function assertPublishedCpuState(actual: CpuRuntimeState, expected: CpuRu
 	assert.deepEqual(publishedCpuState(actual), publishedCpuState(expected), message);
 }
 
-/** Execute an offer chosen by the fixture independently on both CPUs.
- * Use this only when that offer reaches a known common observation point;
- * grant-granularity tests inspect each backend independently. */
-export function runFixedOffer(generated: CPU, reference: CPU, grant: number): RunResult {
-	const result = generated.run(grant);
-	const referenceResult = reference.run(grant);
-	assert.equal(referenceResult, result, 'the fixture offer reaches the declared observation point in both backends');
-	return result;
-}
-
 /** Funding is chosen before execution; each CPU carries only its own debt.
  * The fixture names a finite completion or a known whole-work observation. */
 export function runFixtureSchedule(cpu: CPU, funding: readonly number[]): { result: RunResult; consumed: number } {
@@ -105,22 +60,6 @@ export function runFixtureSchedule(cpu: CPU, funding: readonly number[]): { resu
 	return { result, consumed };
 }
 
-/** Generated regions store and read registers through the `s` and `p` aliases. */
-type GeneratedRegisterBank = ValueSlots & { s: ValueSlots['setEncoded']; p: ValueSlots['getPayload'] };
-
-/** Observe every register store, whether host code or a generated region makes it. */
-export function observeRegisterStores(registers: ValueSlots, observe: (index: number) => void): void {
-	const bank = registers as GeneratedRegisterBank, store = bank.setEncoded.bind(bank);
-	bank.setEncoded = bank.s = (index, tag, word) => { observe(index); store(index, tag, word); };
-}
-
-/** Observe every register payload read, whether host code or a generated region makes it. */
-export function observeRegisterPayloadReads(registers: ValueSlots, observe: (index: number) => void): void {
-	const bank = registers as GeneratedRegisterBank, read = bank.getPayload.bind(bank);
-	bank.getPayload = bank.p = index => { observe(index); return read(index); };
-}
-
-// A restored CPU can dereference records and interned strings immediately.
 // Rewind fixtures must restore RAM before binding the processor latches.
 export function captureCpuCheckpoint(cpu: CPU) {
 	return { cpu: cpu.captureRuntimeState(), memory: cpu.memory.captureSaveState() };
@@ -151,12 +90,6 @@ export function runToFrameCount(cpu: CPU, frames: number, budget: number): boole
 	}
 	cpu.instructionBudgetRemaining = credit;
 	return cpu.getFrameDepth() <= frames;
-}
-
-/** runToFrameCount on a generated and a reference CPU, each with its own budget. */
-export function runBothToFrameCount(generated: CPU, reference: CPU, frames: number, budget: number): void {
-	assert.equal(runToFrameCount(generated, frames, budget), runToFrameCount(reference, frames, budget),
-		'both backends reach the observed frame');
 }
 
 /** Run as the scheduled CPU does (CpuExecutionState.runSlice): a completion frame's return ends

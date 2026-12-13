@@ -60,9 +60,6 @@ void loopChangesPath(bool scalar, bool inRam) {
 			"the funded loop follows the live branch, observes its own previous value and pays its actual work");
 	};
 	run(setup + first * add, first, first - 1);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) test::waitForNativeEntry(cpu, *cpu.activeThread()->currentFrame->code, head);
-#endif
 	const auto checkpoint = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
 	regs.set(0, valueBool(true));

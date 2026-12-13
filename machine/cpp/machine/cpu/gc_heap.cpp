@@ -9,7 +9,7 @@
 #include "spec/blua32/machine_strings.h"
 #include <algorithm>
 #include <limits>
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 #include <chrono>
 #endif
 
@@ -21,7 +21,7 @@ GcHeap::GcHeap(CPU& cpu, LuaHeap& budget, Memory& memory, HeapAllocator& arena, 
 	, m_controlOffset(arena.managementOffset() + HEAP_GC_CONTROL_OFFSET) {}
 
 namespace {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 using GcProfileClock = std::chrono::steady_clock;
 
 // Both enclosing and phase intervals close during exception unwinding, so
@@ -568,7 +568,7 @@ size_t GcHeap::traceTableEntries(const TableRecord& table, u8 mode, u32 next, si
 // Lua 5.5 convergeephemerons: propagate newly enabled values, then retry
 // only tables that still had a white key -> white value. The mutator is stopped.
 size_t GcHeap::convergeEphemerons(size_t work, size_t limit) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	GcPhaseMeasurement traceTime(m_cpu.m_diagnosticGcProfile.traceNanoseconds);
 #endif
 	u32 pass = memory.readRamRecordWord(m_controlOffset + GC_EPHEMERON_PASS);
@@ -610,25 +610,17 @@ size_t GcHeap::traceRootBanks(size_t limit, size_t work) {
 	for (; kind < static_cast<u32>(GcRootBank::End); ++kind, next = 0u) {
 		const auto bank = static_cast<GcRootBank>(kind);
 		const size_t end = m_cpu.rootBankSlots(bank);
-		const bool fromTail = bank == GcRootBank::TraceConstants;
-		// Native retirement moves the tail into the hole. Walk this bank
-		// backwards: the moved root is still ahead or has already been
-		// marked. The insertion barrier covers appends behind the cursor.
-		const size_t cursorInBank = std::min(next, end);
-		size_t left = fromTail ? (next ? cursorInBank : end) : end - cursorInBank;
 		const bool globals = bank <= GcRootBank::Globals;
 		const size_t words = globals ? 3u : 1u, worst = words + (globals ? 2u : 1u);
-		while (left) {
+		while (next < end) {
 			if (work >= limit) {
-				const u32 resume = static_cast<u32>(fromTail ? left : end - left);
-				memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, (kind << ROOT_CURSOR_BITS) | resume);
+				memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, (kind << ROOT_CURSOR_BITS) | static_cast<u32>(next));
 				return work;
 			}
-			const size_t count = std::min(left, std::max(size_t{1}, (limit - work) / worst));
-			const size_t first = fromTail ? left - count : end - left;
-			m_cpu.markRootBank(*this, bank, first, first + count);
+			const size_t count = std::min(end - next, std::max(size_t{1}, (limit - work) / worst));
+			m_cpu.markRootBank(*this, bank, next, next + count);
 			work += count * words + m_stringPool.takeMarkWork();
-			left -= count;
+			next += count;
 		}
 	}
 	memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, 0u);
@@ -637,7 +629,7 @@ size_t GcHeap::traceRootBanks(size_t limit, size_t work) {
 }
 
 size_t GcHeap::remarkVisits(size_t allowance) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	GcPhaseMeasurement measurement(m_cpu.m_diagnosticGcProfile.rootsNanoseconds);
 #endif
 	const auto requeue = [this](u32 address, u8) { requeueVisited(address); };
@@ -664,7 +656,7 @@ size_t GcHeap::remarkVisits(size_t allowance) {
 }
 
 size_t GcHeap::remarkRoots(Value root0, Value root1, Value root2, size_t limit, size_t work, bool final) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	GcPhaseMeasurement measurement(m_cpu.m_diagnosticGcProfile.rootsNanoseconds);
 #endif
 	markValue(root0); markValue(root1); markValue(root2);
@@ -680,7 +672,7 @@ size_t GcHeap::remarkRoots(Value root0, Value root1, Value root2, size_t limit, 
 
 size_t GcHeap::finishFinalMark(Value root0, Value root1, Value root2) {
 	if (!finalMarkPending()) return 0u;
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	auto& profile = m_cpu.m_diagnosticGcProfile;
 	GcStepMeasurement total(profile);
 	GcPhaseMeasurement atomicTime(profile.atomicNanoseconds);
@@ -695,7 +687,7 @@ size_t GcHeap::finishFinalMark(Value root0, Value root1, Value root2) {
 }
 
 size_t GcHeap::finalMarkWork(Value root0, Value root1, Value root2, bool scopedRoots, size_t limit) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	auto& profile = m_cpu.m_diagnosticGcProfile;
 #endif
 	size_t work = 0;
@@ -723,7 +715,7 @@ size_t GcHeap::finalMarkWork(Value root0, Value root1, Value root2, bool scopedR
 		if (remarkStage() == RemarkStage::OpenValues || work >= limit) return work;
 	}
 	if (remarkStage() == RemarkStage::Trace) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 		GcPhaseMeasurement traceTime(profile.traceNanoseconds);
 #endif
 		work = traceQuantum(true, limit, work);
@@ -790,7 +782,7 @@ size_t GcHeap::remarkOpenValues(size_t limit) {
 }
 
 size_t GcHeap::clearWeakQuantum(size_t limit) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	GcPhaseMeasurement weakTime(m_cpu.m_diagnosticGcProfile.weakNanoseconds);
 #endif
 	size_t work = 0;
@@ -955,12 +947,6 @@ void GcHeap::updatePaceCredit(u32 basis, u32 paid, u32 estimate, u32 runway) {
 	memory.writeRamRecordWord(m_controlOffset + GC_PACE_PAY_AT, static_cast<u32>(std::clamp<i64>(next, 0, MAIN_RAM_SIZE)));
 }
 
-bool GcHeap::reservationAssistDue(size_t requested) const {
-	if (!pacedPhase(phase())) return false;
-	const size_t occupiedAfterRequest = arena.occupiedBytes() + requested;
-	return occupiedAfterRequest >= memory.readRamRecordWord(m_controlOffset + GC_PACE_PAY_AT)
-		|| occupiedAfterRequest >= arena.capacityBytes();
-}
 
 void GcHeap::assistBeforeReservation(size_t requested, Value root0, Value root1, Value root2, u32 growingThread) {
 	// Only a published mutator reservation in a paced phase reaches here.
@@ -998,7 +984,7 @@ size_t GcHeap::step(Value root0, Value root1, Value root2, u32 growingThread, bo
 }
 
 size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread, bool compactThreads, size_t limit) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	auto& profile = m_cpu.m_diagnosticGcProfile;
 	GcStepMeasurement total(profile);
 #endif
@@ -1009,11 +995,11 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 		work = remarkRoots(root0, root1, root2, limit, work, false);
 		if (phase() == GcPhase::Mark) return work;
 	} else if (phase() == GcPhase::Pause || phase() == GcPhase::Mark || phase() == GcPhase::MarkAgain) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 		GcPhaseMeasurement roots(profile.rootsNanoseconds);
 #endif
 		if (phase() == GcPhase::Pause) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 			++profile.collections;
 #endif
 			setPhase(GcPhase::Mark);
@@ -1038,7 +1024,7 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 			case GcPhase::Mark:
 			case GcPhase::MarkAgain: {
 				{
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 					GcPhaseMeasurement traceTime(phase() == GcPhase::Mark ? profile.traceNanoseconds : profile.markAgainNanoseconds);
 #endif
 					work = traceQuantum(false, limit, work);
@@ -1059,7 +1045,7 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 			}
 			case GcPhase::Atomic: return work;
 			case GcPhase::Sweep: {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 				GcPhaseMeasurement sweepTime(profile.sweepNanoseconds);
 #endif
 				const size_t used = budget.usedBytes();
@@ -1073,7 +1059,7 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 				break;
 			}
 			case GcPhase::Strings: {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 				GcPhaseMeasurement strings(profile.stringReclaimNanoseconds);
 #endif
 				const size_t used = budget.usedBytes();
@@ -1102,7 +1088,7 @@ LuaAllocationRecovery GcHeap::recoverAllocation(LuaAllocationRecovery next, Valu
 	if (next == LuaAllocationRecovery::Exhausted) throw LuaOutOfMemorySignal{};
 	const bool first = next == LuaAllocationRecovery::CurrentOrFresh;
 	const bool continueCurrent = first && active();
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	if (first) ++m_cpu.m_diagnosticGcProfile.fullCollections;
 #endif
 	// Recovery finishes just this epoch, without allocating to shrink live stacks.
@@ -1111,7 +1097,7 @@ LuaAllocationRecovery GcHeap::recoverAllocation(LuaAllocationRecovery next, Valu
 }
 
 void GcHeap::collect(Value root0, Value root1, Value root2, u32 growingThread) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	++m_cpu.m_diagnosticGcProfile.fullCollections;
 #endif
 	// An explicit/full collection also removes floating garbage from an active cycle.

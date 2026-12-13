@@ -14,13 +14,6 @@ option(BMSX_BUILD_LIBRETRO_HOST "Build libretro host executable" OFF)
 option(BMSX_BUILD_SDL "Build SDL standalone executable" OFF)
 option(BMSX_BUILD_TESTS "Build unit tests" OFF)
 option(BMSX_BUILD_EGL_TESTS "Build headless EGL renderer conformance tests (requires GLES2 and EGL 1.5)" OFF)
-option(BMSX_ENABLE_NATIVE_BLOCKS "Generate native CPU blocks with precise side exits" ON)
-option(BMSX_NATIVE_COMPILER_WORKER "Compile native regions on a bounded background worker" OFF)
-option(BMSX_NATIVE_PERF_MAP "Publish generated native-code symbols to Linux perf maps" OFF)
-option(BMSX_NATIVE_DECISION_MAP "Capture lowering provenance for the offline ARM32 decision report" OFF)
-option(BMSX_NATIVE_EXIT_TRACE "Build the diagnostic native exit/guest debit trace and its replay tool" OFF)
-option(BMSX_NATIVE_IR_TRACE "Enable opt-in native compilation IR diagnostics" OFF)
-option(BMSX_NATIVE_GATE_PROFILE "Report materialized native C++ gate transitions per libretro run" OFF)
 option(BMSX_DIAGNOSTIC_CPU_SLICES "Measure CPU-run consumption and GC phases in diagnostic builds" OFF)
 option(BMSX_DIAGNOSTIC_GEO "Report overlap work and thread CPU time per libretro run (Linux)" OFF)
 option(BMSX_DIAGNOSTIC_CPU_TIMING "Measure Linux CPU-slice wall/thread time without opcode probes" OFF)
@@ -30,21 +23,6 @@ set(BMSX_ENABLE_GLES2_DEFAULT ON)
 message(STATUS "BMSX: Default BMSX_ENABLE_GLES2=${BMSX_ENABLE_GLES2_DEFAULT}")
 option(BMSX_ENABLE_GLES2 "Enable OpenGLES2 backend" ${BMSX_ENABLE_GLES2_DEFAULT})
 option(BMSX_GLES2_SOFTWARE_GX "Exact software GX and scanout with GLES2 postprocessing" OFF)
-if(BMSX_NATIVE_DECISION_MAP AND (NOT BMSX_NATIVE_PERF_MAP OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4 OR BMSX_NATIVE_COMPILER_WORKER))
-	message(FATAL_ERROR "The decision capture requires ARM32, native perf map and synchronous compilation")
-endif()
-if(BMSX_NATIVE_PERF_MAP AND (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT BMSX_ENABLE_NATIVE_BLOCKS))
-	message(FATAL_ERROR "BMSX_NATIVE_PERF_MAP requires Linux and native CPU blocks")
-endif()
-if(BMSX_NATIVE_EXIT_TRACE AND NOT BMSX_ENABLE_NATIVE_BLOCKS)
-	message(FATAL_ERROR "BMSX_NATIVE_EXIT_TRACE requires native CPU blocks")
-endif()
-if(BMSX_NATIVE_IR_TRACE AND NOT BMSX_ENABLE_NATIVE_BLOCKS)
-	message(FATAL_ERROR "BMSX_NATIVE_IR_TRACE requires native CPU blocks")
-endif()
-if(BMSX_NATIVE_GATE_PROFILE AND (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT BMSX_ENABLE_NATIVE_BLOCKS))
-	message(FATAL_ERROR "BMSX_NATIVE_GATE_PROFILE requires Linux and native CPU blocks")
-endif()
 if(BMSX_DIAGNOSTIC_CPU_TIMING AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	message(FATAL_ERROR "BMSX_DIAGNOSTIC_CPU_TIMING requires Linux thread CPU clocks")
 endif()
@@ -416,127 +394,6 @@ if(BMSX_DIAGNOSTIC_CPU_TIMING)
 	target_sources(bmsx_core PRIVATE machine/scheduler/diagnostic_cpu_timing.cpp)
 	target_compile_definitions(bmsx_core PUBLIC BMSX_DIAGNOSTIC_CPU_TIMING=1)
 endif()
-if(BMSX_NATIVE_DECISION_MAP)
-	target_compile_definitions(bmsx_core PUBLIC BMSX_NATIVE_DECISION_MAP=1)
-	# The offline report quotes the guard expression that built this binary,
-	# not whatever currently occupies that line in the working tree.
-	file(GLOB decision_sources CONFIGURE_DEPENDS machine/cpu/jit/sljit/*.cpp machine/cpu/jit/sljit/*.h)
-	foreach(source IN LISTS decision_sources)
-		get_filename_component(name "${source}" NAME)
-		configure_file("${source}" "native-decision-sources/${name}" COPYONLY)
-	endforeach()
-endif()
-if(BMSX_NATIVE_EXIT_TRACE)
-	target_compile_definitions(bmsx_core PUBLIC BMSX_NATIVE_EXIT_TRACE=1)
-endif()
-if(BMSX_NATIVE_GATE_PROFILE)
-	target_compile_definitions(bmsx_core PUBLIC BMSX_NATIVE_GATE_PROFILE=1)
-endif()
-
-if(BMSX_ENABLE_NATIVE_BLOCKS OR BMSX_BUILD_TESTS)
-	add_library(bmsx_sljit STATIC ../../third_party/sljit/sljit_src/sljitLir.c)
-	set_target_properties(bmsx_sljit PROPERTIES POSITION_INDEPENDENT_CODE ON)
-	target_include_directories(bmsx_sljit PUBLIC ../../third_party/sljit/sljit_src)
-	target_compile_definitions(bmsx_sljit PUBLIC SLJIT_CONFIG_AUTO=1 SLJIT_VERBOSE=0
-		SLJIT_DEBUG=$<IF:$<CONFIG:Debug>,1,0>)
-endif()
-
-if(BMSX_ENABLE_NATIVE_BLOCKS)
-	target_sources(bmsx_core PRIVATE
-		machine/cpu/jit/trace_source.cpp
-		machine/cpu/jit/ir/string_range.cpp
-		machine/cpu/jit/compile_image.cpp
-		machine/cpu/jit/compile_source.cpp
-		machine/cpu/jit/trace_hotcount.cpp
-		machine/cpu/jit/trace_recording.cpp
-		machine/cpu/jit/compiler.cpp
-		machine/cpu/jit/source_discovery.cpp
-
-		machine/cpu/jit/ir/dump.cpp
-		machine/cpu/jit/ir/exit_planning.cpp
-		machine/cpu/jit/ir/trace_progress.cpp
-		machine/cpu/jit/ir/stack_extent.cpp
-		machine/cpu/jit/ir/field_addresses.cpp
-		machine/cpu/jit/ir/hash_refs.cpp
-		machine/cpu/jit/ir/reference_values.cpp
-		machine/cpu/jit/ir/array_refs.cpp
-		machine/cpu/jit/ir/loop_bounds.cpp
-		machine/cpu/jit/ir/region_fields.cpp
-		machine/cpu/jit/ir/inline_frame.cpp
-		machine/cpu/jit/ir/liveness.cpp
-		machine/cpu/jit/ir/loop_values.cpp
-		machine/cpu/jit/ir/loop_fields.cpp
-		machine/cpu/jit/ir/loop_operands.cpp
-		machine/cpu/jit/ir/loop_unroll.cpp
-		machine/cpu/jit/ir/numeric_plan.cpp
-		machine/cpu/jit/ir/record_fusion.cpp
-		machine/cpu/jit/ir/region.cpp
-		machine/cpu/jit/ir/translate.cpp
-		machine/cpu/jit/ir/type_propagation.cpp
-		machine/cpu/jit/ir/value_flow.cpp
-		machine/cpu/jit/ir/memory_values.cpp
-
-		machine/cpu/jit/sljit/builtin_call.cpp
-		machine/cpu/jit/sljit/comparison.cpp
-		machine/cpu/jit/sljit/string_range.cpp
-		machine/cpu/jit/sljit/context.cpp
-		machine/cpu/jit/sljit/control.cpp
-		machine/cpu/jit/sljit/entry_layout.cpp
-		machine/cpu/jit/sljit/edges.cpp
-		machine/cpu/jit/sljit/gate.cpp
-		machine/cpu/jit/sljit/gc_barrier.cpp
-		machine/cpu/jit/sljit/inline_call.cpp
-		machine/cpu/jit/sljit/fixed_call_gate.cpp
-		machine/cpu/jit/sljit/return_gate.cpp
-		machine/cpu/jit/sljit/length.cpp
-		machine/cpu/jit/sljit/table_allocation.cpp
-		machine/cpu/jit/sljit/lowering.cpp
-		machine/cpu/jit/sljit/memory.cpp
-		machine/cpu/jit/sljit/numeric.cpp
-		machine/cpu/jit/sljit/numeric_for.cpp
-		machine/cpu/jit/sljit/register_cache.cpp
-		machine/cpu/jit/sljit/slot_recovery.cpp
-		machine/cpu/jit/sljit/snapshot.cpp
-		machine/cpu/jit/sljit/recovery.cpp
-		machine/cpu/jit/sljit/parent_snapshot.cpp
-		machine/cpu/jit/sljit/side_entry.cpp
-		machine/cpu/jit/sljit/prototype.cpp
-		machine/cpu/jit/sljit/table.cpp
-		machine/cpu/jit/sljit/loop_bounds.cpp
-		machine/cpu/jit/sljit/loop_fields.cpp
-		machine/cpu/jit/sljit/table_access.cpp
-		machine/cpu/jit/sljit/hash_index.cpp
-
-		machine/cpu/jit/runtime/block.cpp
-		machine/cpu/jit/runtime/code_cache.cpp
-		machine/cpu/jit/runtime/closure_call.cpp
-		machine/cpu/jit/runtime/trace_constants.cpp
-		machine/cpu/jit/runtime/execution.cpp
-		machine/cpu/jit/runtime/dispatch.cpp
-		machine/cpu/jit/runtime/feedback.cpp
-		machine/cpu/jit/runtime/numeric_kernel.cpp
-		machine/cpu/jit/runtime/publication.cpp
-		machine/cpu/jit/runtime/return.cpp
-	)
-	target_compile_definitions(bmsx_core PUBLIC BMSX_ENABLE_NATIVE_BLOCKS=1)
-	target_link_libraries(bmsx_core PRIVATE bmsx_sljit)
-	if(BMSX_NATIVE_PERF_MAP OR BMSX_NATIVE_COMPILER_WORKER)
-		find_package(Threads REQUIRED)
-		target_link_libraries(bmsx_core PRIVATE Threads::Threads)
-	endif()
-	if(BMSX_NATIVE_PERF_MAP)
-		target_sources(bmsx_core PRIVATE machine/cpu/jit/runtime/perf_map.cpp)
-		target_compile_definitions(bmsx_core PUBLIC BMSX_NATIVE_PERF_MAP=1)
-	endif()
-	if(BMSX_NATIVE_IR_TRACE)
-		target_compile_definitions(bmsx_core PRIVATE BMSX_NATIVE_IR_TRACE=1)
-	endif()
-	if(BMSX_NATIVE_COMPILER_WORKER)
-		target_sources(bmsx_core PRIVATE machine/cpu/jit/worker.cpp)
-		target_compile_definitions(bmsx_core PUBLIC BMSX_NATIVE_COMPILER_WORKER=1)
-	endif()
-endif()
-
 # Machine arithmetic must not depend on the host's FMA support. PUBLIC also
 # applies the contract to inline machine code compiled by consumers.
 if(MSVC)
@@ -696,9 +553,6 @@ set(BMSX_LIBRETRO_CORE_SOURCES
 	${BMSX_LIBRETRO_DIR}/host_shortcuts.c
 	${BMSX_LIBRETRO_DIR}/video_output.cpp
 )
-if(BMSX_NATIVE_GATE_PROFILE)
-	list(APPEND BMSX_LIBRETRO_CORE_SOURCES ${BMSX_LIBRETRO_DIR}/native_gate_profile.cpp)
-endif()
 
 if(BMSX_ENABLE_GLES2)
 	list(APPEND BMSX_LIBRETRO_CORE_SOURCES ${BMSX_LIBRETRO_DIR}/gles_frame_worker.cpp)
@@ -776,7 +630,6 @@ if(BMSX_BUILD_LIBRETRO_HOST)
 		${BMSX_LIBRETRO_HOST_DIR}/core_session.c
 		${BMSX_LIBRETRO_HOST_DIR}/frame_pacer.c
 		${BMSX_LIBRETRO_HOST_DIR}/frame_timing.c
-		${BMSX_LIBRETRO_HOST_DIR}/native_compilation_profile.c
 		${BMSX_LIBRETRO_HOST_DIR}/execution_profile.c
 		${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c
 		${BMSX_LIBRETRO_HOST_DIR}/host_control.c
@@ -870,18 +723,6 @@ if(BMSX_BUILD_TESTS)
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/geometry_sat_intervals_test.cpp)
 	target_link_libraries(bmsx_geometry_sat_intervals_tests PRIVATE bmsx_core)
 	add_test(NAME bmsx_geometry_sat_intervals_tests COMMAND bmsx_geometry_sat_intervals_tests)
-	add_executable(bmsx_native_register_cache_tests
-		../../tests/cpp/native_register_cache_test.cpp
-		machine/cpu/jit/sljit/register_cache.cpp
-		machine/cpu/jit/sljit/slot_recovery.cpp
-		machine/cpu/jit/sljit/snapshot.cpp
-		machine/cpu/jit/sljit/recovery.cpp
-		machine/cpu/jit/sljit/parent_snapshot.cpp
-		machine/memory/mapped_page.cpp)
-	target_include_directories(bmsx_native_register_cache_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-	target_link_libraries(bmsx_native_register_cache_tests PRIVATE bmsx_sljit)
-	add_test(NAME bmsx_native_register_cache_tests COMMAND bmsx_native_register_cache_tests)
-
 	add_library(bmsx_test_rom OBJECT ../../tests/cpp/support/blua32_test_rom.cpp)
 	target_link_libraries(bmsx_test_rom PRIVATE bmsx_core)
 	set(BMSX_TEST_ROM_OBJECTS $<TARGET_OBJECTS:bmsx_test_rom>)
@@ -899,7 +740,6 @@ if(BMSX_BUILD_TESTS)
 	add_executable(bmsx_libretro_host_frame_timing_tests
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_frame_timing_test.c
 		${BMSX_LIBRETRO_HOST_DIR}/frame_timing.c
-		${BMSX_LIBRETRO_HOST_DIR}/native_compilation_profile.c
 		${BMSX_LIBRETRO_HOST_DIR}/execution_profile.c
 	)
 	target_include_directories(bmsx_libretro_host_frame_timing_tests PRIVATE
@@ -1280,34 +1120,25 @@ if(BMSX_BUILD_TESTS)
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/frame_evaluation_runner.cpp
 	)
 	target_link_libraries(bmsx_frame_evaluation_runner PRIVATE bmsx_core)
-	if(BMSX_NATIVE_EXIT_TRACE OR (BMSX_ENABLE_NATIVE_BLOCKS AND CMAKE_SYSTEM_NAME STREQUAL "Linux"))
-		if(BMSX_NATIVE_EXIT_TRACE)
-			set(trace_runner bmsx_trace_replay)
-		else()
-			set(trace_runner bmsx_trace_tick_cost)
-		endif()
-		add_executable(${trace_runner} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/benchmarks/native_trace/replay.cpp
+	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+		add_executable(bmsx_trace_tick_cost
+			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/benchmarks/native_trace/replay.cpp
 			${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp ${BMSX_LIBRETRO_DIR}/cartridge_media.cpp)
-		target_include_directories(${trace_runner} PRIVATE ${BMSX_LIBRETRO_DIR})
-		target_link_libraries(${trace_runner} PRIVATE bmsx_host_support bmsx_rom_image)
-	endif()
-	if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (NOT BMSX_ENABLE_NATIVE_BLOCKS OR (BMSX_NATIVE_PERF_MAP AND NOT BMSX_NATIVE_COMPILER_WORKER)))
+		target_include_directories(bmsx_trace_tick_cost PRIVATE ${BMSX_LIBRETRO_DIR})
+		target_link_libraries(bmsx_trace_tick_cost PRIVATE bmsx_host_support bmsx_rom_image)
 		add_executable(bmsx_luajit_compare_runner
 			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/luajit_compare_runner.cpp
 		)
 		target_link_libraries(bmsx_luajit_compare_runner PRIVATE bmsx_core)
 		option(BMSX_COMPARE_ARM_TIMING_MODEL "Build the scalar comparison driver for gem5 ARM SE" OFF)
 		if(BMSX_COMPARE_ARM_TIMING_MODEL)
-			if(BMSX_ENABLE_NATIVE_BLOCKS OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+			if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
 				message(FATAL_ERROR "The ARM timing-model runner requires an ARM32 interpreter build")
 			endif()
 			enable_language(ASM)
 			target_sources(bmsx_luajit_compare_runner PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/benchmarks/native_trace/model/work.S)
 			target_compile_definitions(bmsx_luajit_compare_runner PRIVATE BMSX_COMPARE_ARM_TIMING_MODEL)
 			target_link_options(bmsx_luajit_compare_runner PRIVATE -static -no-pie)
-		endif()
-		if(BMSX_ENABLE_NATIVE_BLOCKS)
-			target_link_libraries(bmsx_luajit_compare_runner PRIVATE bmsx_sljit)
 		endif()
 	endif()
 
@@ -1385,9 +1216,9 @@ if(BMSX_BUILD_TESTS)
 	target_link_libraries(bmsx_cpu_save_state_replay_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 	add_test(NAME bmsx_cpu_save_state_replay_tests COMMAND bmsx_cpu_save_state_replay_tests)
 
-	add_executable(bmsx_cpu_compiled_link_tests ../../tests/cpp/cpu_compiled_link_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_compiled_link_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_compiled_link_tests COMMAND bmsx_cpu_compiled_link_tests)
+	add_executable(bmsx_cpu_branch_replay_tests ../../tests/cpp/cpu_branch_replay_test.cpp ${BMSX_TEST_ROM_OBJECTS})
+	target_link_libraries(bmsx_cpu_branch_replay_tests PRIVATE bmsx_core bmsx_blua32_tooling)
+	add_test(NAME bmsx_cpu_branch_replay_tests COMMAND bmsx_cpu_branch_replay_tests)
 	add_executable(bmsx_cpu_shared_stack_tests ../../tests/cpp/cpu_shared_stack_test.cpp ${BMSX_TEST_ROM_OBJECTS})
 	target_link_libraries(bmsx_cpu_shared_stack_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 	add_test(NAME bmsx_cpu_shared_stack_tests COMMAND bmsx_cpu_shared_stack_tests)
@@ -1396,7 +1227,6 @@ if(BMSX_BUILD_TESTS)
 	add_test(NAME bmsx_cpu_exact_grant_allocate COMMAND bmsx_cpu_exact_grant_tests allocate)
 	add_test(NAME bmsx_cpu_exact_grant_store COMMAND bmsx_cpu_exact_grant_tests store)
 	add_test(NAME bmsx_cpu_exact_grant_sweep COMMAND bmsx_cpu_exact_grant_tests sweep)
-	add_test(NAME bmsx_cpu_exact_grant_sweep_scalar_control COMMAND bmsx_cpu_exact_grant_tests sweep-scalar-control)
 	add_test(NAME bmsx_cpu_exact_grant_call_vararg COMMAND bmsx_cpu_exact_grant_tests call-vararg-sweep)
 	add_test(NAME bmsx_cpu_exact_grant_template_record COMMAND bmsx_cpu_exact_grant_tests template-record)
 	add_test(NAME bmsx_cpu_exact_grant_template_record_assist COMMAND bmsx_cpu_exact_grant_tests template-record-assist)
@@ -1561,18 +1391,6 @@ if(BMSX_BUILD_TESTS)
 		${BMSX_LIBRETRO_DIR}
 	)
 	add_test(NAME bmsx_libretro_environment_tests COMMAND bmsx_libretro_environment_tests)
-	if(BMSX_NATIVE_GATE_PROFILE)
-		add_executable(bmsx_libretro_native_gate_profile_tests
-			../../tests/cpp/libretro_native_gate_profile_test.cpp
-			../../tests/cpp/support/boot_rom_fixture.cpp
-			${BMSX_TEST_ROM_OBJECTS}
-			${BMSX_LIBRETRO_DIR}/entry.cpp
-			${BMSX_LIBRETRO_CORE_SOURCES})
-		target_link_libraries(bmsx_libretro_native_gate_profile_tests PRIVATE bmsx_host_support bmsx_blua32_tooling)
-		target_include_directories(bmsx_libretro_native_gate_profile_tests PRIVATE ${BMSX_LIBRETRO_DIR})
-		target_link_options(bmsx_libretro_native_gate_profile_tests PRIVATE LINKER:--wrap=clock_gettime)
-		add_test(NAME bmsx_libretro_native_gate_profile_tests COMMAND bmsx_libretro_native_gate_profile_tests)
-	endif()
 
 	add_executable(bmsx_terminal_conformance_runner
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/terminal_conformance_runner.cpp

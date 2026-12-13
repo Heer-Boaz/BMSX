@@ -39,10 +39,6 @@ constexpr u32 NO_BLOCKED_MAPPED_WRITE = 0xffffffffu;
 
 enum class IoWriteStorage : u8 { Retained, Device };
 
-// Local handlers only mutate device state: no fault, CPU observation, IRQ, scheduler
-// notification or mapping change. Readiness is checked separately.
-enum class IoWriteEffect : u8 { Machine, DeviceLocal };
-
 class Memory {
 public:
 	using IoReadHandler = u32 (*)(void* context, uint32_t addr, MappedBusSignals busSignals);
@@ -109,7 +105,6 @@ public:
 	void attachMappedPageInvalidator(MappedPageInvalidator& invalidator);
 	void detachMappedPageInvalidator();
 	u32 ramBusEnd() const { return m_ramBusEnd; }
-	const u32* ramBusEndAddress() const { return &m_ramBusEnd; }
 	void setRamBusEnd(u32 end);
 	void clearMappedPageWriteWatches();
 	void bindMappedPage(uint32_t addr, MappedPageBinding& out);
@@ -118,17 +113,16 @@ public:
 	void mapIoRead(uint32_t addr, TObject& object) {
 		mapIoRead(addr, &object, &readMember<Method, TObject>);
 	}
-	void mapIoWrite(uint32_t addr, void* context, IoWriteHandler handler, IoWriteStorage storage = IoWriteStorage::Retained, IoWriteEffect effect = IoWriteEffect::Machine);
+	void mapIoWrite(uint32_t addr, void* context, IoWriteHandler handler, IoWriteStorage storage = IoWriteStorage::Retained);
 	void mapIoWriteReady(uint32_t addr, IoWriteReadyHandler handler);
 	template <auto Method, typename TObject>
-	void mapIoWrite(uint32_t addr, TObject& object, IoWriteEffect effect = IoWriteEffect::Machine) {
-		mapIoWrite(addr, &object, &writeMember<Method, TObject>, IoWriteStorage::Retained, effect);
+	void mapIoWrite(uint32_t addr, TObject& object) {
+		mapIoWrite(addr, &object, &writeMember<Method, TObject>);
 	}
 	void mapIoDmaReadPrefix(u32 address, IoDmaReadPrefixHandler handler);
 	void mapIoDmaWritePrefix(u32 address, IoDmaWritePrefixHandler handler);
 	void mapIoDmaMappedWritePrefix(u32 address, IoDmaMappedWritePrefixHandler handler);
 	bool mappedWriteReady(uint32_t addr);
-	bool tryWriteLocalIoWord(u32 address, u32 value);
 	u32 firstBlockedMappedWordWrite(uint32_t addr, uint32_t wordCount);
 	uint32_t readBusFaultSequence() const { return m_busFaultSequence; }
 
@@ -222,8 +216,7 @@ private:
 	mutable uint32_t m_busFaultAddr = 0;
 	mutable uint32_t m_busFaultAccess = 0;
 	mutable uint32_t m_busFaultSequence = 0;
-	struct IoWritePolicy { IoWriteStorage storage : 1; IoWriteEffect effect : 1; };
-	std::array<IoWritePolicy, IO_SLOT_COUNT> m_ioWritePolicy{};
+	std::array<IoWriteStorage, IO_SLOT_COUNT> m_ioWriteStorage{};
 
 	bool isIoRegionRange(uint32_t addr, size_t length) const;
 	int ioAlignedSlot(uint32_t addr) const {

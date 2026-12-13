@@ -7,7 +7,6 @@ import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_
 	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
 	BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-	BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, BLUA32_UPVALUE_RECORD_SIZE, blua32SlotLimitRecordBytes,
 	BLUA32_IMAGE_FUNCTION_COUNT_OFFSET, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET } from '../../spec/blua32/image_format';
 import {
@@ -24,12 +23,11 @@ import {
 	INSTRUCTION_BYTES, MAX_FUNCTION_INSTRUCTIONS, instructionA, instructionB, instructionC, instructionD, instructionJumpTarget, instructionOp,
 } from '../../spec/blua32/instruction_format';
 import type { Memory, MemoryByteView } from '../memory/memory';
-import type { CompiledBlockCode } from './compiled_code_cache';
 import type { TableTemplate } from './table';
 
 export const enum RomFunctionLane {
 	FirstPc, EndPc, NumParams, MaxStack, Flags, UpvalueTable, UpvalueCount, ConstantBase, ConstantCount,
-	SlotLimits, LimitCount, Count,
+	Count,
 }
 
 // Internal dispatch opcodes share the op byte of a prepared word with the
@@ -44,10 +42,7 @@ export const enum DispatchOp {
 	FusedAddShl = Refresh + 4,
 	FusedShrBxor = Refresh + 5,
 	Observe = Refresh + 6,
-	Compiled = Refresh + 7,
-	HotCall = Refresh + 8,
-	HotLoop = Refresh + 9,
-	Count = Refresh + 10,
+	Count = Refresh + 7,
 }
 
 export const enum FusionFirst { None, Shl, Add, Shr }
@@ -90,31 +85,13 @@ export type PreparedCode = {
 	readonly sourceByteOffset: number;
 	// Verified executable words. The op byte names a fault when verification failed.
 	readonly base: Uint32Array;
-	// Dispatch copy: the op byte selects Refresh, fusion, observation or a native tier.
+	// Dispatch copy: the op byte selects Refresh, fusion or observation.
 	readonly words: Uint32Array;
-	compiledBlocks: CompiledBlockCode | null;
-	// Materialized exits share the receiving physical PC; call/loop anchor heat is independent.
-	continuationVisits: Uint8Array | null;
-	// Inspector-only decoded operands (compiled-code source discovery); null until first used.
-	decoded: DecodedCode | null;
-};
-
-/** Semantic operands of a prepared function, decoded on demand for native compilation. */
-export type DecodedCode = {
-	readonly code: PreparedCode;
-	readonly ops: Uint8Array;
-	readonly a: Uint16Array;
-	readonly b: Int32Array;
-	readonly c: Int32Array;
-	readonly bx: Uint32Array;
-	readonly sbx: Int32Array;
-	readonly requiredSlots: Uint16Array;
 };
 
 export type Blua32RomFunctionDirectory = {
 	readonly tableAddress: number;
 	readonly versions: Uint32Array;
-	readonly romBytes: Uint8Array;
 	readonly textBytes: Uint8Array;
 	readonly textByteOffset: number;
 	readonly textAddress: number;
@@ -211,15 +188,6 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		versions[lane + RomFunctionLane.UpvalueCount] = readLE32(records, record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 		versions[lane + RomFunctionLane.ConstantBase] = constants;
 		versions[lane + RomFunctionLane.ConstantCount] = constantTotal;
-		const limits = readLE32(records, record + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET);
-		if (limits) {
-			const address = versions[lane + RomFunctionLane.UpvalueTable] + versions[lane + RomFunctionLane.UpvalueCount] * BLUA32_UPVALUE_RECORD_SIZE;
-			const length = limits * blua32SlotLimitRecordBytes(size, versions[lane + RomFunctionLane.MaxStack]);
-			if (address < base || address + length > base + extent || !memory.bindRomByteView(address, length, view))
-				return imageFault(fault, recordAddress, 'BLua32 slot limits are not backed by the function image.');
-			versions[lane + RomFunctionLane.SlotLimits] = view.byteOffset;
-			versions[lane + RomFunctionLane.LimitCount] = limits;
-		}
 	}
 
 	// Keep the original record order. The sorted index names one record pair
@@ -239,23 +207,8 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		previousStart = first;
 		previousEnd = end;
 	}
-	return { romBytes: records, tableAddress, versions, textBytes, textByteOffset, textAddress, textByteCount,
+	return { tableAddress, versions, textBytes, textByteOffset, textAddress, textByteCount,
 		codeOrder: order.subarray(0, length), prepared: new Array<PreparedCode | null>(count).fill(null) };
-}
-
-/** Reads the compiler's live prefix on both control successors. No row means no proof. */
-export function liveSlotsAfter(directory: Blua32RomFunctionDirectory, lane: number, pc: number): number {
-	const v = directory.versions, start = v[lane + RomFunctionLane.FirstPc], word = (pc - start) / INSTRUCTION_BYTES;
-	const stride = blua32SlotLimitRecordBytes(v[lane + RomFunctionLane.EndPc] - start, v[lane + RomFunctionLane.MaxStack]);
-	let first = 0, end = v[lane + RomFunctionLane.LimitCount];
-	while (first < end) {
-		const mid = (first + end) >>> 1, row = v[lane + RomFunctionLane.SlotLimits] + mid * stride;
-		const key = readLE32(directory.romBytes, row), offset = stride === 4 ? key >>> 16 : key;
-		if (offset === word) return stride === 4 ? key & 0xffff : readLE32(directory.romBytes, row + 4);
-		if (offset < word) first = mid + 1;
-		else end = mid;
-	}
-	return -1;
 }
 
 /**
@@ -308,7 +261,6 @@ export function createPreparedCode(functionAddress: number, firstPc: number, end
 		capacity: functionRegisterCapacity(numParams, maxStack),
 		constantBase, constantCount, lane, sourceBytes, sourceByteOffset,
 		base: new Uint32Array(length), words,
-		compiledBlocks: null, continuationVisits: null, decoded: null,
 	};
 }
 
@@ -421,37 +373,6 @@ export function preparedWordCycles(code: PreparedCode, index: number): number {
 	return BC_CYCLES[code.sourceBytes[code.sourceByteOffset + index * INSTRUCTION_BYTES]];
 }
 
-/** Decode a prepared function's semantic operands once, for native compilation. */
-export function decodePreparedCode(code: PreparedCode): DecodedCode {
-	const length = code.base.length;
-	const bx = new Uint32Array(length);
-	const decoded: DecodedCode = {
-		code, ops: new Uint8Array(length), a: new Uint16Array(length), b: new Int32Array(length), c: new Int32Array(length),
-		bx, sbx: new Int32Array(bx.buffer), requiredSlots: new Uint16Array(length),
-	};
-	const operation: DecodedOperation = { op: OpCode.MOV, a: 0, b: 0, c: 0, bx: 0 };
-	for (let index = 0; index < length; ++index) decodePreparedWord(decoded, index, operation);
-	return decoded;
-}
-
-/** Refresh one decoded word after its prepared word changed. */
-export function decodePreparedWord(decoded: DecodedCode, index: number, operation: DecodedOperation): void {
-	const word = decoded.code.base[index], op = instructionOp(word);
-	if (op >= BC_COUNT) {
-		decoded.ops[index] = op;
-		decoded.a[index] = decoded.b[index] = decoded.c[index] = decoded.bx[index] = decoded.requiredSlots[index] = 0;
-		return;
-	}
-	decodeOperation(word, (decoded.code.firstPc + index * INSTRUCTION_BYTES) >>> 0, decoded.code.constantBase, operation);
-	decoded.ops[index] = operation.op;
-	decoded.a[index] = operation.a;
-	decoded.b[index] = operation.b;
-	decoded.c[index] = operation.c;
-	if (op === Bc.KSMI) decoded.sbx[index] = operation.bx;
-	else decoded.bx[index] = operation.bx;
-	decoded.requiredSlots[index] = op === Bc.CLOSUREREG ? Math.max(operation.a, operation.bx) + 1
-		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
-}
 
 /**
  * A published image: views of its validated ROM tables. Constants and

@@ -5,7 +5,7 @@ import { outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/mach
 // Contract 5, memory and bus access: access rules and the bus-fault record as a program
 // sees them (docs/book1, "Memory and bus access"). A case is a system program whose
 // exception function counts the exception and continues after the faulting instruction.
-// Every case runs at O0 and O3, interpreted and as generated code, on the TypeScript and
+// Every case runs at O0 and O3 on the TypeScript and
 // on the C++ machine, and must agree.
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];

@@ -8,32 +8,18 @@
 #include "cartridge_fixture.h"
 
 namespace bmsx::test {
-// This fixture owns actual physical ROM backing, not just image bytes. A full
-// final page lets cold precompilation exercise even four-instruction programs.
 struct Number32Machine {
 	Blua32TestRom rom;
 	Memory memory;
 	IrqController irq;
 	ExecutionAddressSpace addresses;
 	CPU cpu;
-	Number32Machine(const Blua32TestImage& image, bool native = true, u32 bssByteCount = 0)
-		: rom([&] {
-			  auto encoded = encodeBlua32TestRom(RomImageDomain::System, image, bssByteCount);
-			  encoded.bytes.resize((encoded.bytes.size() + MAPPED_PAGE_BYTE_MASK) & ~size_t{MAPPED_PAGE_BYTE_MASK});
-			  return encoded;
-		  }()),
+	Number32Machine(const Blua32TestImage& image, bool normal = true, u32 bssByteCount = 0)
+		: rom(encodeBlua32TestRom(RomImageDomain::System, image, bssByteCount)),
 		  memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes), irq(memory), addresses(memory),
 		  cpu(memory, irq, addresses) {
 		cpu.reset();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (native)
-			cpu.prepareSystemNativeCode();
-		else
-			cpu.setExecutionHook(
-				{[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
-#else
-		(void)native;
-#endif
+		if (!normal) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	}
 };
 } // namespace bmsx::test

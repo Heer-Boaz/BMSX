@@ -21,12 +21,10 @@ extern "C" {
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4253u)
 #define BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4254u)
-#define BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE \
-	(RETRO_ENVIRONMENT_PRIVATE | 0x4255u)
 #define BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4256u)
 #define BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE \
-	(RETRO_ENVIRONMENT_PRIVATE | 0x4257u)
+	(RETRO_ENVIRONMENT_PRIVATE | 0x425au)
 #define BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4258u)
 /* The frontend writes a bool. When true, retro_run never starts a second
@@ -76,46 +74,6 @@ typedef struct BmsxGxUploadProfileInterface {
 	bmsx_read_gx_upload_profile_frame_t read_frame;
 } BmsxGxUploadProfileInterface;
 
-/* Cumulative CPU-lifetime counters, not a per-presentation sample. code_bytes
- * counts published native code bytes, not process RSS. Peak/max fields and
- * their raw guest identity are lifetime maxima. Read after content load and
- * before unload. Offered by native cores
- * only; accepting the interface enables measurement for loaded runtimes.
- * Background completed includes cancelled jobs. Background work is accounted
- * when the CPU collects the result; its elapsed time can overlap foreground
- * host execution. */
-typedef struct BmsxNativeCompilationProfile {
-	uint64_t prepare_requests;
-	uint64_t regions_published;
-	uint64_t entries_published;
-	uint64_t source_instructions;
-	uint64_t emitted_code_bytes;
-	uint64_t code_bytes;
-	uint64_t peak_code_bytes;
-	uint64_t prepare_nanoseconds;
-	uint64_t max_prepare_nanoseconds;
-	uint64_t discovery_nanoseconds;
-	uint64_t retirement_nanoseconds;
-	uint64_t compilation_nanoseconds;
-	uint64_t merged_regions;
-	uint64_t merged_code_bytes;
-	uint64_t capacity_evicted_regions;
-	uint64_t capacity_retired_code_bytes;
-	int32_t max_prepare_domain;
-	uint32_t max_prepare_root_pc;
-	uint32_t max_prepare_page_pc;
-	uint64_t background_completed;
-	uint64_t background_cancelled;
-	uint64_t background_nanoseconds;
-} BmsxNativeCompilationProfile;
-
-typedef void (RETRO_CALLCONV *bmsx_read_native_compilation_profile_t)(
-	BmsxNativeCompilationProfile* profile);
-
-typedef struct BmsxNativeCompilationProfileInterface {
-	bmsx_read_native_compilation_profile_t read_profile;
-} BmsxNativeCompilationProfileInterface;
-
 /* Offered only by BMSX_DIAGNOSTIC_CPU_SLICES cores. Read synchronously after
  * content load and before unload. Reading has no execution or reset effects.
  * Scheduler position is raw signed machine time: reset/restore can move it
@@ -126,12 +84,8 @@ typedef struct BmsxNativeCompilationProfileInterface {
  * Cycles are CPU::run budget
  * consumption, not host time or a count of retired instructions.
  *
- * NativeOrigin includes shared C++ semantics reached from generated execution;
- * InterpreterRuntime includes
- * remaining scheduler CPU work such as exception unwinding and pending
- * completions. Their sum is cpu_slice_consumed_cycles, not host CPU time.
  * Opcode counts are admitted semantic attempts (faulting instructions count;
- * fetch faults and native-admission retries do not). */
+ * fetch faults do not). */
 typedef struct BmsxExecutionProfile {
 	int64_t scheduler_now_cycles;
 	uint64_t cpu_slice_count;
@@ -150,13 +104,6 @@ typedef struct BmsxExecutionProfile {
 	uint64_t gc_steps_over_8ms;
 	uint64_t gc_mark_again_nanoseconds;
 	uint64_t gc_atomic_nanoseconds;
-	int64_t cpu_native_origin_cycles;
-	int64_t cpu_interpreter_runtime_cycles;
-	uint64_t native_newt_count;
-	uint64_t native_call_count;
-	uint64_t native_setfield_count;
-	uint64_t native_concat_count;
-	uint64_t native_concatn_count;
 	uint64_t interpreter_newt_count;
 	uint64_t interpreter_call_count;
 	uint64_t interpreter_setfield_count;

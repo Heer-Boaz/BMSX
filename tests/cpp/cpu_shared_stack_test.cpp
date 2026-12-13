@@ -217,7 +217,7 @@ void capturedCalleeRegister(bool interpreted, u32 captured) {
 	}
 }
 
-// A warm loop makes the same comparison in its compiled CALL. The capture on
+// A warm loop makes the same comparison in its CALL. The capture on
 // register 2 is open for the whole loop and lies below the callee register 4;
 // the later one is on `late`.
 void capturedCalleeRegisterInWarmLoop(bool interpreted, u32 late) {
@@ -337,20 +337,11 @@ void privatePhysicalStack() {
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	cpu.setNativeCompilationProfiling(true); cpu.prepareSystemNativeCode();
-#endif
 	const int cycles = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	auto* thread = cpu.activeThread(); auto& regs = thread->currentFrame->registers;
 	regs.set(0, valueInteger(41));
 	thread->currentFrame->setTop(1);
 	cpu.run(512 * cycles);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	test::waitForFixtureWorkerRequests(cpu);
-#endif
-	require(cpu.readNativeCompilationProfile().entriesPublished != 0u, "the private-stack regression exercises a warmed native entry");
-#endif
 	// Register 0 lies above the first frame's slot.
 	const u32 offset = thread->stackOffset() + static_cast<u32>(thread->currentFrame->stackBase()) * THREAD_STACK_SLOT_BYTES, slot = RAM_BASE + offset;
 	require(slot >= memory.ramBusEnd(), "the actual stack resides outside the public aperture");

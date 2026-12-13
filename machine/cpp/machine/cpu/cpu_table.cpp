@@ -105,17 +105,16 @@ bool CPU::finishTableAssignment(CallFrame& frame, Value key, Value value, const 
 }
 
 // The record and both parts in one admission (lj_tab.c newtab).
-u32 CPU::reserveTableRecord(u32 arraySize, u32 hashNodes, LuaAllocationMode mode) {
+u32 CPU::reserveTableRecord(u32 arraySize, u32 hashNodes) {
 	return m_luaHeap.allocateRecord(TableRecord::HEADER_BYTES, true, sizeof(Value) * arraySize,
 		static_cast<u32>(TableHeader::ArrayStorage), valueNil(), valueNil(), valueNil(),
-		TableRecord::HEADER_BYTES + TableRecord::storageBytes(arraySize, hashNodes), mode,
+		TableRecord::HEADER_BYTES + TableRecord::storageBytes(arraySize, hashNodes),
 		TableRecord::hashStorageBytes(hashNodes), static_cast<u32>(TableHeader::HashStorage));
 }
 
-u32 CPU::allocateTable(int arraySize, int hashSize, LuaAllocationMode mode) {
+u32 CPU::allocateTable(int arraySize, int hashSize) {
 	const u32 hashCapacity = tableHashCapacity(static_cast<u32>(hashSize));
-	const u32 address = reserveTableRecord(static_cast<u32>(arraySize), hashCapacity, mode);
-	if (!address) return 0u;
+	const u32 address = reserveTableRecord(static_cast<u32>(arraySize), hashCapacity);
 	TableRecord(m_heap, address).initialize(arraySize, hashCapacity);
 	m_heap.publishObject(address);
 	trackLocalRoot(valueTable(address));
@@ -123,9 +122,8 @@ u32 CPU::allocateTable(int arraySize, int hashSize, LuaAllocationMode mode) {
 }
 
 // lj_tab.c lj_tab_dup.
-u32 CPU::allocateTemplateTable(const TableTemplate& source, LuaAllocationMode mode) {
-	const u32 address = reserveTableRecord(source.arraySize, source.hashSize, mode);
-	if (!address) return 0u;
+u32 CPU::allocateTemplateTable(const TableTemplate& source) {
+	const u32 address = reserveTableRecord(source.arraySize, source.hashSize);
 	TableRecord(m_heap, address).initializeFromTemplate(source);
 	m_heap.publishObject(address);
 	trackLocalRoot(valueTable(address));

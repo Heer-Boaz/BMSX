@@ -36,9 +36,6 @@ public:
 	// A window of a stack record in guest RAM, by its RAM address.
 	BasicValueSpan(Memory& ram, u32 slotStart, size_t size)
 		: m_slots(reinterpret_cast<Slot*>(ram.ramData() + (slotStart & RAM_RECORD_WORD_MASK))), m_size(size), m_ram(&ram) {}
-	static constexpr size_t slotsOffset() { return offsetof(BasicValueSpan, m_slots); }
-	static constexpr size_t sizeOffset() { return offsetof(BasicValueSpan, m_size); }
-	static constexpr size_t ramOffset() { return offsetof(BasicValueSpan, m_ram); }
 	template<bool Other> BasicValueSpan(const BasicValueSpan<Other>& other) requires (Constant && !Other)
 		: m_slots(other.slots()), m_size(other.size()), m_ram(other.ram()) {}
 	Memory* ram() const { return m_ram; }
@@ -85,27 +82,18 @@ public:
 		return result;
 	}
 	// Writes inside the executing thread's register window: the "admitted"
-	// stores of the scalar interpreter and the native tier.
+	// stores of the interpreter.
 	// Precondition: the owning thread recorded its window for the current
 	// rewind-history epoch (Thread::recordWindowWrites) and has not moved its
 	// stack since. Then these stores need neither the per-store history test
 	// of set() nor any bus call. Violating the precondition loses rewind
 	// history for the written page; it does not affect execution. Use set()
 	// everywhere else.
-	u32 admittedPayload(size_t index) const { return valuePayload(m_slots[index]); }
 	void setAdmitted(size_t index, Value value) requires (!Constant) {
 		reinterpret_cast<AdmittedValue*>(m_slots)[index].value = value;
 	}
 	void setPrimitiveAdmitted(size_t index, ValueTag tag) requires (!Constant) {
 		setAdmitted(index, valueFromTag(tag));
-	}
-	void clearAdmitted(size_t first, size_t count) requires (!Constant) {
-		clearLinear(first, count);
-	}
-	void placeAdmitted(size_t destination, BasicValueSpan<true> source, size_t first, size_t copied,
-		size_t padded) requires (!Constant) {
-		if (copied != 0) copyLinearFrom(destination, source, first, copied);
-		if (padded != 0) clearLinear(destination + copied, padded);
 	}
 
 private:

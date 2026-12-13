@@ -104,41 +104,19 @@ struct Thread {
 	// The interpreter's inline call and return (CPU::enterLuaCall,
 	// leaveLuaCall): the running view takes another window of this stack.
 	// Inside a grant that recorded this thread's window (recordWindowWrites).
-	void enterAdmittedWindow(u32 base, u32 capacity, PreparedCode* code, bool call) {
+	void enterAdmittedWindow(u32 base, u32 capacity, PreparedCode* code) {
 		m_running.stackBaseSlot = static_cast<i32>(base);
 		m_running.code = code;
-		m_running.hotCallEntry = call;
 		m_running.registers = stack.subspan(base, capacity);
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), base + capacity);
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), base);
 	}
 	void setAdmittedMultres(i32 top) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(top)); }
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// The native grant publishes its top pending activation: the running
-	// view takes its window.
-	void publishAdmittedFrame(const CallFrame& top) {
-		m_running.stackBaseSlot = top.stackBaseSlot;
-		m_running.executionImage = top.executionImage;
-		m_running.code = top.code;
-		m_running.hotCallEntry = top.hotCallEntry;
-		m_running.registers = top.registers;
-		publishAdmittedRunning();
-	}
-	// A native return hands over to the caller bound with bindHandover.
-	void retireAdmittedFrame() {
-		installHandover();
-		publishAdmittedRunning();
-	}
-	// Inside a grant that recorded this thread's window (recordWindowWrites).
-	void setAdmittedPc(u32 pc) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Pc), pc); }
-#endif
 	// Rewind history is a mode, not a per-store test (the same idea as
 	// LuaJIT's lj_dispatch_update: pay when the mode changes, not on every
 	// instruction). Once per history epoch the whole window is marked written:
 	// the value stack and this Thread's record. After
-	// that, admitted stores of the scalar interpreter (cpu.cpp: fetch and every
-	// RESUME_SCALAR_FRONTIER) and of the native tier (NativeCpuRunState::
-	// enterFrame, dispatch.cpp) write Values and the top/base words
+	// that, admitted stores of the scalar interpreter (cpu.cpp: fetch and RESUME_SCALAR_FRONTIER) write Values and the top/base words
 	// without a history test. The cost is that untouched stack pages
 	// count as dirty in that epoch; a per-store test cost five instructions on
 	// every register write. recordedWriteEpoch is reset whenever the stack or
@@ -177,8 +155,7 @@ struct Thread {
 	void setError(Value value);
 	// Null without a frame, else the running view.
 	CallFrame* currentFrame = nullptr;
-	// The bank exposes the selected record's physical bounds to generated
-	// calls. stackTop is the current physical activation extent; caller
+	// stackTop is the current physical activation extent; caller
 	// windows overlap it above their call sites.
 	ValueSpan stack;
 	size_t stackCapacity = 0;
@@ -191,7 +168,6 @@ private:
 		m_running.stackBaseSlot = m_handover.stackBaseSlot;
 		m_running.executionImage = m_handover.executionImage;
 		m_running.code = m_handover.code;
-		m_running.hotCallEntry = false;
 		m_running.registers = m_handover.registers;
 		releaseFrameView(m_handover);
 		m_handoverBound = false;
@@ -220,7 +196,7 @@ private:
 	// frame's base as plain stores. All of them lie in the
 	// window recordWindowWrites marks once per history epoch, and none is bus
 	// RAM, so one epoch test after the stores replaces a write-watch or
-	// history test per word (as in the native tier). Marks are per epoch, so
+	// history test per word. Marks are per epoch, so
 	// recording after the stores in the same call is equivalent.
 	void publishFrame(i32 top, i32 base) {
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), static_cast<u32>(top));
@@ -231,14 +207,6 @@ private:
 	u32 read(ThreadField field) const { return readLE32(nativeRecord + static_cast<u32>(field)); }
 	void write(ThreadField field, u32 word) { memory.writeRamRecordWord(address + static_cast<u32>(field), word); }
 	u32 boundProtectedOffset = 0;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	void publishAdmittedRunning() {
-		currentFrame = &m_running;
-		const u32 base = static_cast<u32>(m_running.stackBase());
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), base + static_cast<u32>(m_running.registers.size()));
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), base);
-	}
-#endif
 	u32 recordedWriteEpoch = 0;
 	GcHeap& heap;
 	Memory& memory;
@@ -259,7 +227,6 @@ inline void CallFrame::enterProtected(u32 continuation) {
 // Inline with the call path (CPU::pushFrame). The thread record learns the
 // base from the Thread::enterFrame that follows.
 BMSX_ALWAYS_INLINE void CallFrame::bindWindow(i32 base, size_t capacity) {
-	hotCallEntry = true;
 	stackBaseSlot = base;
 	registers = thread->stack.subspan(static_cast<size_t>(base), capacity);
 }

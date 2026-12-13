@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 3 ]]; then
-	echo 'Usage: npm test -- suite <native-release-build> <native-debug-build> <interpreter-build>' >&2
+if [[ $# != 2 ]]; then
+	echo 'Usage: npm test -- suite <native-release-build> <native-debug-build>' >&2
 	exit 2
 fi
 if ! grep -qx 'BMSX_BUILD_LIBRETRO:BOOL=ON' "$1/CMakeCache.txt" ||

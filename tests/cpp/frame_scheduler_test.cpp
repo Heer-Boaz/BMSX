@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/jit/runtime/block.h"
 #include "machine/cpu/execution_image.h"
 #include "common/endian.h"
 #include "spec/audio/apu.h"
@@ -239,9 +238,6 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	auto& cpu = machine.cpu;
 	auto& scheduler = runtime.frameScheduler;
 	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	if (native) cpu.setNativeCompilationProfiling(true);
-#endif
 	test::writeRamFunction(machine.memory, function, entry, loop, {.maxStack = 4});
 	test::enterFunction(cpu);
 	auto& frame = *cpu.rootThread()->currentFrame;
@@ -255,14 +251,6 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	frame.registers.set(1, valueInteger(1));
 	frame.registers.set(2, valueTable(payload.address()));
 	frame.setTop(4);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (native) {
-		const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + BASE_CYCLES[static_cast<u8>(OpCode::KSMI)]
-			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-		cpu.run((4096 + loopCycles - 1) / loopCycles * loopCycles);
-		test::waitForNativeEntry(cpu, *frame.code, entry);
-	}
-#endif
 	owner.setInteger(1, valueInteger(1));
 	// Only the store's own recovery roots keep the forwarded receiver alive.
 	auto receiver = cpu.createTable();
@@ -774,95 +762,15 @@ void testDmaSharedBusStopsCpu() {
 	runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 1);
 	require(cpu.readFramePc(depth) != pc, "CPU instruction execution resumes after the burst");
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	std::fprintf(stderr, "DMA boundary CPU diagnostics: slices=%llu consumed=%lld native_origin=%lld interpreter_runtime=%lld\n",
+	std::fprintf(stderr, "DMA boundary CPU diagnostics: slices=%llu consumed=%lld\n",
 		static_cast<unsigned long long>(runtime.machine.scheduler.diagnosticCpuSliceCount),
-		static_cast<long long>(runtime.machine.scheduler.diagnosticCpuSliceConsumedCycles),
-		static_cast<long long>(runtime.machine.scheduler.diagnosticNativeOriginCycles),
-		static_cast<long long>(runtime.machine.scheduler.diagnosticInterpreterRuntimeCycles));
+		static_cast<long long>(runtime.machine.scheduler.diagnosticCpuSliceConsumedCycles));
 	require(runtime.machine.scheduler.diagnosticCpuSliceCount == 1
 		&& runtime.machine.scheduler.diagnosticCpuSliceConsumedCycles == BASE_CYCLES[static_cast<size_t>(OpCode::JMP)],
 		"CPU-slice diagnostics count only the resumed instruction");
-	require(runtime.machine.scheduler.diagnosticNativeOriginCycles
-		+ runtime.machine.scheduler.diagnosticInterpreterRuntimeCycles
-		== runtime.machine.scheduler.diagnosticCpuSliceConsumedCycles,
-		"the resumed instruction's backend charges exclude all DMA-held time");
 #endif
 }
 
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-void testWarmedGeneratedDmaSharedBus() {
-	using namespace bmsx;
-	test::Blua32TestImage image;
-	image.text.resize(9 * INSTRUCTION_BYTES);
-	// The trigger itself must run from generated code, not just occupy a
-	// cold MMIO suffix after four runtime stores. Make it the real loop head.
-	writeAJ(image.text, 0, Bc::JMP, 0, 3); // configure the first burst
-	writeABC(image.text, 1, Bc::STU32, 4, 5, 5);
-	writeABC(image.text, 2, Bc::LDU32, 7, 1, 0);
-	writeABC(image.text, 3, Bc::ADDVV, 6, 6, 4);
-	for (u8 reg = 0; reg < 4; ++reg)
-		writeABC(image.text, 4 + reg, Bc::STU32, reg, 5, reg);
-	writeAJ(image.text, 8, Bc::JMP, 0, -8);
-	image.functions.push_back({.firstWord = 0, .wordCount = 9, .maxStack = 8});
-	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
-	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	TickInputSource generatedInput, referenceInput;
-	Runtime generated({system.bytes, std::nullopt, PSX_MACHINE_SPEC}, generatedInput);
-	Runtime reference({system.bytes, std::nullopt, PSX_MACHINE_SPEC}, referenceInput);
-	generated.boot(); reference.boot();
-	// The existing observation route is the scalar C++ reference, not another native cache.
-	reference.machine.cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; },
-		nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-	const std::array<Runtime*, 2> runtimes{&generated, &reference};
-	const u32 source = RAM_BASE + 0x20000, target = RAM_BASE + 0x21000;
-	const u32 triggerPc = system.textAddress + INSTRUCTION_BYTES;
-	constexpr int warmBursts = NativeTraceHotCounts::HotLoop + 7;
-	const int programBurst = 4 * BASE_CYCLES[u8(OpCode::STORE_MEM_D)];
-	for (auto* runtime : runtimes) {
-		auto& frame = *runtime->machine.cpu.activeThread()->currentFrame;
-		const std::array<u32, 8> values{source, target, 256, 0, 1, IO_DMA0_READ_ADDR, 0, 0};
-		for (size_t index = 0; index < values.size(); ++index) frame.registers.set(index, valueInteger(values[index]));
-		for (u32 word = 0; word < 256; ++word) runtime->machine.memory.writeMappedU32LE(source + word * 4, 0x12340000 + word);
-		// Five MMIO stores, 514 bus cycles, then load/add/backedge.
-		const int loopCycles = 5 * BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM_D)] + 514
-			+ BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM_D)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
-			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-		runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, 2 * BASE_CYCLES[u8(OpCode::JMP)] + programBurst + warmBursts * loopCycles);
-		require(frame.pc() == triggerPc && frame.registers.get(6) == valueInteger(warmBursts), "the real DMA loop warms through its admitted bursts");
-	}
-	auto& generatedFrame = *generated.machine.cpu.activeThread()->currentFrame;
-	test::waitForNativeEntry(generated.machine.cpu, *generatedFrame.code, triggerPc);
-	require(generatedFrame.code->compiledEntry(triggerPc), "the real DMA trigger has a warmed generated path");
-	const auto run = [&](i64 grant) {
-		for (auto* runtime : runtimes) runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, grant);
-		require(encodeRuntimeSaveState(captureRuntimeSaveState(generated)) == encodeRuntimeSaveState(captureRuntimeSaveState(reference)),
-			"generated and scalar machines agree at the same DMA boundary");
-	};
-	for (u32 iteration = 0; iteration < 2; ++iteration) {
-		for (auto* runtime : runtimes) for (u32 word = 0; word < 256; ++word) {
-			runtime->machine.memory.writeMappedU32LE(source + word * 4, 0x43210000 + iteration * 256 + word);
-			runtime->machine.memory.writeMappedU32LE(target + word * 4, 0);
-		}
-		run(BASE_CYCLES[u8(OpCode::STORE_MEM_D)] + 1); // TRIGGER yields before the following load.
-		auto& memory = generated.machine.memory;
-		auto& dma = generated.machine.dmaController;
-		require(generatedFrame.pc() == triggerPc + INSTRUCTION_BYTES && generatedFrame.registers.get(6) == valueInteger(warmBursts + iteration),
-			"the generated DMA-trigger store yields before its following load or counter update");
-		require(dma.cpuBusHeld() && dma.captureState().scheduledBlockCycles == 513, "the real DMA owns the remaining bus interval");
-		run(512);
-		require(generatedFrame.pc() == triggerPc + INSTRUCTION_BYTES && dma.cpuBusHeld(), "native execution stays excluded until burst completion");
-		for (u32 word = 0; word < 256; ++word) require(memory.readMappedU32LE(target + word * 4) == 0, "no DMA word is published early");
-		run(1);
-		require(generatedFrame.pc() == triggerPc + INSTRUCTION_BYTES && !dma.cpuBusHeld(), "the final DMA cycle cannot also execute the continuation");
-		for (u32 word = 0; word < 256; ++word) require(memory.readMappedU32LE(target + word * 4) == 0x43210000 + iteration * 256 + word,
-			"the completed burst publishes every raw source word");
-		run(programBurst + BASE_CYCLES[u8(OpCode::LOAD_MEM_D)] + BASE_CYCLES[u8(OpCode::ADD)]
-			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
-		require(generatedFrame.pc() == triggerPc && generatedFrame.registers.get(6) == valueInteger(warmBursts + 1 + iteration), "generated execution resumes exactly once after bus release");
-		require(generatedFrame.registers.get(7) == valueInteger(0x43210000 + iteration * 256), "the resumed load observes DMA output");
-	}
-}
-#endif
 
 void testDeviceSettlementRetainsCpuStop() {
 	TickRuntimeFixture fixture;
@@ -1860,9 +1768,6 @@ int main() {
 	testOneDeadlinePerDevice();
 	testRefusedTableWriteFaultsInProtectedCall();
 	testRefusedTableWriteRecoversBeforeVblank(false);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	testRefusedTableWriteRecoversBeforeVblank(true);
-#endif
 	testUnissuedWriteResolvesAfterFinalRemark();
 	testScheduledAdmissionFinishesFinalRemark();
 	testPhysicalCollectionUsesCompletedVblank();
@@ -1871,9 +1776,6 @@ int main() {
 	testSupervisorGpuServiceAtDeviceBoundaries();
 	testSupervisorServiceBanksUnreadReadback();
 	testDmaSharedBusStopsCpu();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	testWarmedGeneratedDmaSharedBus();
-#endif
 	testDeviceSettlementRetainsCpuStop();
 	testDeviceSettlementBackendFence();
 	testBusyCpuBudgetAtVblank();

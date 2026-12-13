@@ -5,7 +5,7 @@ import { INPUT_READING_WORDS, outcome, sameOnNativeMachine, type InputReadings, 
 // Contract 5, input controller: readings and vibration as a program sees them
 // (docs/book1, "Input controller"). The host presents a prepared series of readings; a
 // case is a system program, the values it returns and the vibrations the host received.
-// Every case runs at O0 and O3, interpreted and as generated code, on the TypeScript and
+// Every case runs at O0 and O3 on the TypeScript and
 // on the C++ machine, and must agree.
 
 /** A reading with the given register words set; word 0 is the first keyboard word. */

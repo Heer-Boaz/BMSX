@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { test } from 'node:test';
 
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { AcceptedInterruptKind } from '../../machine/ts/machine/cpu/cpu';
 import type {
@@ -452,7 +451,7 @@ test('shared-bus DMA stops instruction execution until serial read/write complet
 	assert.notEqual(frame.pc, pc, 'instruction execution resumes after bus release');
 });
 
-test('warmed generated MMIO starts DMA, yields the bus, and resumes only after real burst completion', t => {
+test('MMIO starts DMA, yields the bus, and resumes only after real burst completion', () => {
 	const code = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	for (let word = 0; word < 5; ++word) {
 		writeABC(code, word, Bc.STU32, word, 5, word === 4 ? 5 : word);
@@ -463,64 +462,40 @@ test('warmed generated MMIO starts DMA, yields the bus, and resumes only after r
 	const system = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 8, maxStack: 8 }],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0 });
-	const runtimes = [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter].map(cpuExecutionBackend => {
-		const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridge: null,
-			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend }, new TickInputSource());
-		runtime.boot();
-		return runtime;
-	});
+	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridge: null,
+		machineModel: PSX_MACHINE_SPEC }, new TickInputSource());
+	runtime.boot();
 	const source = RAM_BASE + 0x20000, target = RAM_BASE + 0x21000;
 	const entry = system.image.functions[0].codeAddress;
 	const storeCycles = 5 * BASE_CYCLES[OpCode.STORE_MEM_D];
 	const continuationCycles = BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
 	const dmaCycles = 514;
-	for (const runtime of runtimes) {
-		const registers = runtime.machine.cpu.activeThread.currentFrame!.registers;
-		[source, target, 256, 0, 1, IO_DMA0_READ_ADDR, 0, 0].forEach((value, index) => registers.setInteger(index, value));
-		for (let word = 0; word < 256; ++word) runtime.machine.memory.writeMappedU32LE(source + word * 4, 0x12340000 + word);
-		runtime.frameScheduler.runCyclesToNextLogicalTick(16 * (storeCycles + dmaCycles + continuationCycles));
-		assert.equal(runtime.machine.cpu.activeThread.currentFrame!.pc, entry);
-		assert.equal(registers.getInteger(6), 16);
-	}
-	const generated = runtimes[0].machine.cpu.activeThread.currentFrame!;
-	const regions = new Set(generated.code!.compiledBlocks!.entries.flatMap(block => block === null ? [] : [block.region]));
-	const runGenerated = [...regions].map(region => ({ region, spy: t.mock.method(region, 'execute') }));
-	assert.equal(runtimes[1].machine.cpu.activeThread.currentFrame!.code!.compiledBlocks, null);
-	const run = (grant: number): void => {
-		for (const runtime of runtimes) runtime.frameScheduler.runCyclesToNextLogicalTick(grant);
-		assert.deepEqual(captureRuntimeSaveState(runtimes[0]), captureRuntimeSaveState(runtimes[1]),
-			`generated and scalar machines agree at the DMA boundary after grant ${grant}`);
-	};
-	// Admit the generated continuation, but leave the grant well inside
-	// the DMA hold. A smaller grant can force the trigger onto scalar dispatch.
+	const registers = runtime.machine.cpu.activeThread.currentFrame!.registers;
+	[source, target, 256, 0, 1, IO_DMA0_READ_ADDR, 0, 0].forEach((value, index) => registers.setInteger(index, value));
 	const admittedDmaCycles = continuationCycles + 1;
 	for (let iteration = 0; iteration < 2; ++iteration) {
-		for (const runtime of runtimes) {
-			for (let word = 0; word < 256; ++word) {
-				runtime.machine.memory.writeMappedU32LE(source + word * 4, 0x43210000 + iteration * 256 + word);
-				runtime.machine.memory.writeMappedU32LE(target + word * 4, 0);
-			}
+		for (let word = 0; word < 256; ++word) {
+			runtime.machine.memory.writeMappedU32LE(source + word * 4, 0x43210000 + iteration * 256 + word);
+			runtime.machine.memory.writeMappedU32LE(target + word * 4, 0);
 		}
-		for (const { spy } of runGenerated) spy.mock.resetCalls();
-		run(storeCycles + admittedDmaCycles);
-		assert.ok(runGenerated.some(({ spy }) => spy.mock.callCount() !== 0), 'the workload executed generated code');
-		const { cpu, memory, dmaController } = runtimes[0].machine;
+		runtime.frameScheduler.runCyclesToNextLogicalTick(storeCycles + admittedDmaCycles);
+		const { cpu, memory, dmaController } = runtime.machine;
 		const frame = cpu.activeThread.currentFrame!;
 		assert.equal(frame.pc, entry + 20);
-		assert.equal(frame.registers.getInteger(6), 16 + iteration);
+		assert.equal(frame.registers.getInteger(6), iteration);
 		assert.equal(dmaController.cpuBusHeld(), true);
 		assert.equal(dmaController.captureState().scheduledBlockCycles, dmaCycles - admittedDmaCycles);
-		run(dmaCycles - admittedDmaCycles - 1);
+		runtime.frameScheduler.runCyclesToNextLogicalTick(dmaCycles - admittedDmaCycles - 1);
 		assert.equal(frame.pc, entry + 20);
 		assert.equal(dmaController.cpuBusHeld(), true);
 		for (let word = 0; word < 256; ++word) assert.equal(memory.readMappedU32LE(target + word * 4), 0);
-		run(1);
+		runtime.frameScheduler.runCyclesToNextLogicalTick(1);
 		assert.equal(frame.pc, entry + 20, 'the final DMA cycle cannot also execute the continuation');
 		assert.equal(dmaController.cpuBusHeld(), false);
 		for (let word = 0; word < 256; ++word) assert.equal(memory.readMappedU32LE(target + word * 4), 0x43210000 + iteration * 256 + word);
-		run(continuationCycles);
+		runtime.frameScheduler.runCyclesToNextLogicalTick(continuationCycles);
 		assert.equal(frame.pc, entry);
-		assert.equal(frame.registers.getInteger(6), 17 + iteration);
+		assert.equal(frame.registers.getInteger(6), 1 + iteration);
 		assert.equal(frame.registers.getInteger(7), 0x43210000 + iteration * 256, 'the resumed load observes DMA output');
 	}
 });

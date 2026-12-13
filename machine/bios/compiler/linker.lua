@@ -64,7 +64,6 @@ function linker.link(program)
 		function_record[isa.function_flags_word_index] = proto.vararg and isa.function_vararg or 0
 		function_record[isa.function_upvalue_table_address_word_index] = proto_upvalue_address
 		function_record[isa.function_upvalue_count_word_index] = #upvalue_records
-		function_record[isa.function_slot_limit_count_word_index] = 0
 		-- Runtime-compiled code keeps its constants in registers.
 		function_record[isa.function_constant_base_word_index] = 0
 		function_record[isa.function_constant_count_word_index] = 0

@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/jit/runtime/block.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/devices/dma/controller.h"
 #include "machine/scheduler/device.h"
@@ -48,9 +47,6 @@ void logicalStringWork(bool scalar, OpCode op, Bc bc) {
 	for (int i = 1; i < 4; ++i) writeAJ(image.text, i, Bc::JMP, 0, -1 - i);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8}};
 	CpuMachine machine(image, scalar);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) machine.cpu.prepareSystemNativeCode();
-#endif
 	for (int repeat = 0; repeat < 6; ++repeat) {
 		auto& frame = machine.restart();
 		const std::string prefix(repeat % 2 ? 1024 : 0, 'x');
@@ -60,7 +56,7 @@ void logicalStringWork(bool scalar, OpCode op, Bc bc) {
 		frame.registers.set(2, valueString(machine.cpu.stringPool().intern(right)));
 		machine.cpu.run(1);
 		const int cycles = BASE_CYCLES[static_cast<u8>(op)];
-		require(machine.cpu.instructionBudgetRemaining == 1 - cycles, "logical text work charges agree on cold and warm native paths");
+		require(machine.cpu.instructionBudgetRemaining == 1 - cycles, "logical text work charges agree on repeated calls");
 		if (op == OpCode::CONCAT || op == OpCode::CONCATN) {
 			require(machine.cpu.stringPool().toString(asStringId(frame.registers.get(0))) == left + right, "concatenation preserves all input bytes, including NUL");
 		} else {
@@ -79,9 +75,6 @@ void openSelectPlacesAliasedResults(bool scalar) {
 		writeAJ(image.text, 1, Bc::JMP, 0, -2);
 		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 8}};
 		CpuMachine machine(image, scalar);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (!scalar) machine.cpu.prepareSystemNativeCode();
-#endif
 		const auto number = valueFloat(9.25f);
 		for (const bool countMode : {false, true}) {
 			auto& frame = machine.restart();
@@ -105,10 +98,6 @@ void openSelectPlacesAliasedResults(bool scalar) {
 				require(test::samePublishedValue(frame.registers.get(i), expected), "open select preserves values and pads only the requested tail");
 			}
 		}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		if (!scalar) require(machine.cpu.nativeGateProfile().builtinAttempts == 2 &&
-			machine.cpu.nativeGateProfile().builtinDeclines == 0, "both open select calls complete as native leaves");
-#endif
 	}
 }
 

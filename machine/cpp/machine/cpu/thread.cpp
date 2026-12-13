@@ -155,7 +155,6 @@ void Thread::bindFrameViews() {
 	const auto cursor = ThreadRecord::runningFrame(heap.memory, address);
 	m_running.stackBaseSlot = static_cast<i32>(cursor.base);
 	m_running.registers = stack.subspan(cursor.base, cursor.end - cursor.base);
-	m_running.hotCallEntry = false;
 	currentFrame = &m_running;
 }
 

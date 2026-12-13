@@ -4,7 +4,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import { GeometryOverlap2dPhase } from '../../../machine/ts/machine/devices/geometry/overlap2d';
 import { GeometrySat2Phase } from '../../../machine/ts/machine/devices/geometry/sat2';
 import { GeometryXform2Phase } from '../../../machine/ts/machine/devices/geometry/xform2';
@@ -43,7 +42,6 @@ function createRuntime(): Runtime {
 		systemRomBytes: system.romBytes,
 		cartridge: null,
 		machineModel: PSX_MACHINE_SPEC,
-		cpuExecutionBackend: CpuExecutionBackend.Interpreter,
 	}, {
 		sampleInputControllerSnapshot() {},
 		supervisorRequestLineHigh() { return false; },

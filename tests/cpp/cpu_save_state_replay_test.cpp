@@ -346,7 +346,7 @@ void preserveSnapshotValueBits() {
 	const auto state = cpu.captureRuntimeState();
 	cpu.restoreRuntimeState(state);
 	const auto restored = bmsx::asTable(cpu.getGlobalByKey(key), cpu.gcHeap());
-	for (size_t index = 0; index < values.size(); ++index) require(restored.getInteger(index + 1) == values[index], "raw native value bits survive restore");
+	for (size_t index = 0; index < values.size(); ++index) require(restored.getInteger(index + 1) == values[index], "raw normal value bits survive restore");
 	const auto after = cpu.captureRuntimeState();
 	require(after == state, "all primitive tags and payload words survive restore");
 }

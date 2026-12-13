@@ -120,7 +120,6 @@ export class CallFrame {
 	public executionImage: Blua32ExecutionImage = null!;
 	// Prepared code of the frame's function; null until the interpreter binds it.
 	public code: PreparedCode | null = null;
-	public hotCallEntry = false;
 	// Where the bound window starts in the thread's stack. A host view only: the guest record is
 	// ThreadField.Base for the running frame and the frame links for the ones below it
 	// (thread_record.ts FrameCursor; C++ CallFrame::stackBaseSlot).
@@ -134,7 +133,6 @@ export class CallFrame {
 	public get executionDomain(): ExecutionDomainId { return functionDomain(this.controlMemory, this.functionTag, this.functionWord); }
 
 	public bindWindow(base: number, capacity: number): void {
-		this.hotCallEntry = true;
 		this.stackBase = base;
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
 	}

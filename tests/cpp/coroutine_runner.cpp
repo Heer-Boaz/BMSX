@@ -46,11 +46,6 @@ static void exerciseNestedHistory(bmsx::Runtime& runtime) {
 	auto& cpu = runtime.machine.cpu;
 	auto& memory = runtime.machine.memory;
 	const u32 root = cpu.rootThread()->address;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	cpu.setNativeCompilationProfiling(true);
-	cpu.prepareSystemNativeCode();
-	if (cpu.readNativeCompilationProfile().entriesPublished == 0) throw std::runtime_error("nested history has no prepared native entries");
-#endif
 	RamHistory history;
 	RamHistory::PageMap initialPages, midPages, finalPages;
 	history.capture(memory, nullptr, initialPages);
@@ -111,9 +106,6 @@ static void exerciseNestedHistory(bmsx::Runtime& runtime) {
 	history.restore(memory, midPages, midPages);
 	applyRuntimeCheckpointState(runtime, midState, RuntimeRestoreOrigin::HistorySeek);
 	if (observe() != middle) throw std::runtime_error("same-map rewind must restore the uncaptured guest write");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	cpu.prepareSystemNativeCode();
-#endif
 	result = RunResult::Yielded;
 	finish();
 	if (observe() != final || cpu.instructionBudgetRemaining != remaining) throw std::runtime_error("the replayed suffix must retain the same boundary and grant remainder");

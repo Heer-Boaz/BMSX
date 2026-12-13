@@ -11,7 +11,7 @@
 // meets a defined global (Lua 5.5 OP_ERRNNIL).
 export const enum ValueMoveKind { Copy = 0, FloatBits = 1, FloatFromBits = 2 }
 
-// Semantic operations: the compiler IR and the native compiler's operand model.
+// Semantic operations: the compiler and disassembler operand model.
 // Decoded value references name a register when nonnegative and a constant
 // -1-x when negative. bytecode.ts owns the executable encoding.
 export const enum OpCode {
@@ -79,7 +79,6 @@ export const enum OpCode {
 	ITERL,
 }
 
-export const OPCODE_COUNT = 62;
 
 // These AsBx operands name an instruction relative to the successor PC.
 export function opcodeHasBranchTarget(op: OpCode): boolean {

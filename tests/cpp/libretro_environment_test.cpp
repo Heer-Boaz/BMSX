@@ -33,8 +33,6 @@ namespace {
 unsigned supervisorInterfaceQueries = 0u;
 bool defaultRequestLineWasLow = false;
 bool acceptPrivateInterfaces = true;
-unsigned nativeProfileOffers = 0u;
-BmsxNativeCompilationProfileInterface nativeProfile{};
 unsigned executionProfileOffers = 0u;
 BmsxExecutionProfileInterface executionProfile{};
 BmsxGuestProgressInterface guestProgress{};
@@ -136,11 +134,6 @@ bool softwareFrontendEnvironment(unsigned command, void* data) {
 	if (command == BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE) {
 		++executionProfileOffers;
 		if (acceptPrivateInterfaces) executionProfile = *static_cast<BmsxExecutionProfileInterface*>(data);
-		return acceptPrivateInterfaces;
-	}
-	if (command == BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE) {
-		++nativeProfileOffers;
-		if (acceptPrivateInterfaces) nativeProfile = *static_cast<BmsxNativeCompilationProfileInterface*>(data);
 		return acceptPrivateInterfaces;
 	}
 	if (command == RETRO_ENVIRONMENT_SET_PIXEL_FORMAT) {
@@ -389,22 +382,8 @@ int main() {
 #else
 	require(executionProfileOffers == 0u, "standard cores do not offer execution diagnostics");
 #endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(nativeProfileOffers == 1u && nativeProfile.read_profile != nullptr,
-		"native core offers the opt-in cumulative compilation profile during initialization");
-#else
-	require(nativeProfileOffers == 0u, "interpreter-only core does not offer native compilation profiling");
-#endif
 	require(retro_load_game(&game), "the core should load the cartridge in its socket");
 	require(pixelFormatRequests == 1u, "content load should negotiate the XRGB8888 framebuffer contract once");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	BmsxNativeCompilationProfile initialNativeProfile{};
-	nativeProfile.read_profile(&initialNativeProfile);
-	require(initialNativeProfile.prepare_requests == 0u && initialNativeProfile.prepare_nanoseconds == 0u
-		&& initialNativeProfile.background_completed == 0u && initialNativeProfile.background_cancelled == 0u
-		&& initialNativeProfile.background_nanoseconds == 0u,
-		"accepted native profile reads the loaded CPU before guest execution");
-#endif
 	std::vector<bmsx::u8> cartridgeState(retro_serialize_size());
 	require(retro_serialize(cartridgeState.data(), cartridgeState.size()), "the core should serialize the cartridge state");
 	const bmsx::u32 cartridgeStateBytes = bmsx::readLE32(cartridgeState.data() + 4u);
@@ -463,9 +442,6 @@ int main() {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	BmsxExecutionProfile runningExecutionProfile{};
 	executionProfile.read_profile(&runningExecutionProfile);
-	require(runningExecutionProfile.cpu_native_origin_cycles + runningExecutionProfile.cpu_interpreter_runtime_cycles
-		== runningExecutionProfile.cpu_slice_consumed_cycles,
-		"the backend partition equals the existing exact CPU grant consumption");
 	require(runningExecutionProfile.scheduler_now_cycles > initialExecutionProfile.scheduler_now_cycles
 		&& runningExecutionProfile.cpu_slice_count > 0u
 		&& runningExecutionProfile.cpu_slice_consumed_cycles == static_cast<int64_t>(runningExecutionProfile.cpu_slice_count)
@@ -473,14 +449,6 @@ int main() {
 		"boot and supervisor entries contain only HALT, so each recorded CPU slice charges exactly that instruction's cost");
 	require(runningExecutionProfile.gc_collections == initialExecutionProfile.gc_collections,
 		"a nonallocating boot HALT does not fabricate a guest collection");
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	BmsxNativeCompilationProfile runningNativeProfile{};
-	nativeProfile.read_profile(&runningNativeProfile);
-	require(runningNativeProfile.prepare_nanoseconds == runningNativeProfile.discovery_nanoseconds
-		+ runningNativeProfile.retirement_nanoseconds + runningNativeProfile.compilation_nanoseconds
-		&& runningNativeProfile.peak_code_bytes >= runningNativeProfile.code_bytes,
-		"private profile readout preserves the owning CPU phase totals and absolute cache gauges");
 #endif
 
 	const std::vector<bmsx::u8> expandedState = makeExpandedPcrtcState();
@@ -507,9 +475,6 @@ int main() {
 		&& afterResetProfile.cpu_slice_count == beforeResetProfile.cpu_slice_count
 		&& afterResetProfile.cpu_slice_consumed_cycles == beforeResetProfile.cpu_slice_consumed_cycles,
 		"hardware reset rewinds scheduler position without resetting diagnostic CPU consumption");
-	require(afterResetProfile.cpu_native_origin_cycles == beforeResetProfile.cpu_native_origin_cycles
-		&& afterResetProfile.cpu_interpreter_runtime_cycles == beforeResetProfile.cpu_interpreter_runtime_cycles,
-		"hardware reset does not rewind backend-origin diagnostic lifetime counters");
 	require(afterResetProfile.gc_collections == beforeResetProfile.gc_collections + 1u
 		&& afterResetProfile.gc_total_nanoseconds >= beforeResetProfile.gc_total_nanoseconds,
 		"CPU reset adds its real collection to the existing diagnostic lifetime");

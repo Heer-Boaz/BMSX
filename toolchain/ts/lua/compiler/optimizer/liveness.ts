@@ -462,9 +462,8 @@ export function computeInstructionLivenessAt(
 	position: 'in' | 'out',
 	liveness?: BlockLiveness,
 	visit?: (instructionIndex: number, live: Uint8Array) => void,
-	visitOut?: (instructionIndex: number, liveOut: Uint8Array) => void,
 ): Uint8Array[] {
-	if (instructionIndices.length === 0 && visit === undefined && visitOut === undefined) {
+	if (instructionIndices.length === 0 && visit === undefined) {
 		return [];
 	}
 	const { blocks, liveOut } = liveness ?? computeBlockLiveness(instructions, maxRegister, resolveClosureUpvalues);
@@ -477,7 +476,6 @@ export function computeInstructionLivenessAt(
 		loadBlockLiveOut(liveOut, blockIndex, live);
 		for (let index = block.end - 1; index >= block.start; index -= 1) {
 			const capture = candidateIndex >= 0 && instructionIndices[candidateIndex] === index;
-			visitOut?.(index, live);
 			if (captureBeforeTransfer) visit?.(index, live);
 			if (capture && captureBeforeTransfer) {
 				result[candidateIndex] = live.slice();

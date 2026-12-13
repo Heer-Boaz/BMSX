@@ -4,8 +4,7 @@ import { outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/mach
 
 // Contract 5, system controller: timer, frame timing and the supervisor fault report as
 // a program sees them (docs/book1, "System control and timing"). A case is a system
-// program and the values it returns. Every case runs at O0 and O3, interpreted and as
-// generated code, on the TypeScript and on the C++ machine, and must agree.
+// program and the values it returns. Every case runs at O0 and O3 on the TypeScript and on the C++ machine, and must agree.
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
 

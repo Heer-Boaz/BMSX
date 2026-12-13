@@ -92,14 +92,12 @@ function buildLibretroCore(
 		`-DCMAKE_BUILD_TYPE=${buildType}`,
 		'-DBMSX_BUILD_LIBRETRO=ON',
 		'-DBMSX_BUILD_LIBRETRO_HOST=OFF',
-		'-DBMSX_ENABLE_NATIVE_BLOCKS=ON',
 		'-DCMAKE_C_COMPILER_LAUNCHER=ccache',
 		'-DCMAKE_CXX_COMPILER_LAUNCHER=ccache',
 	];
 	if (target === 'libretro-wsl') {
 		configureArguments.push(
 			'-DCMAKE_CXX_STANDARD=20',
-			'-DBMSX_NATIVE_COMPILER_WORKER=ON',
 			'-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON',
 		);
 	} else {

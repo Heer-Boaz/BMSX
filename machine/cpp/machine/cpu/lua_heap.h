@@ -13,9 +13,6 @@ class CPU;
 struct Thread;
 enum class ThreadField : u32;
 enum class LuaAllocationRecovery { CurrentOrFresh, Fresh, Exhausted };
-// Direct collects as the allocation needs, finishing with an out-of-memory
-// signal. Unassisted is native code's: it refuses instead of collecting.
-enum class LuaAllocationMode { Direct, Unassisted };
 
 class LuaHeap {
 public:
@@ -32,13 +29,10 @@ public:
 	// Run an ordinary assist; a false result means the logical request
 	// needs recovery before it can be admitted.
 	bool prepareAllocation(size_t byteCount, Value root0, Value root1, Value root2, u32 growingThread = 0u);
-	// Admit a positive logical increase without running the collector. The
-	// owner commits the increase with its storage mutation.
-	bool canAdmitWithoutAssist(size_t byteCount) const noexcept;
 	// A record may own two independently allocated backing blocks. They
 	// are charged together with the record after the last reservation succeeds.
 	u32 allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField, Value root0 = valueNil(), Value root1 = valueNil(),
-		Value root2 = valueNil(), std::optional<u32> recordCharge = {}, LuaAllocationMode mode = LuaAllocationMode::Direct,
+		Value root2 = valueNil(), std::optional<u32> recordCharge = {},
 		u32 secondBytes = 0, u32 secondField = 0);
 	// The parent already took the ordinary GC check; collect only on refusal.
 	u32 tryAllocateChildObject(u32 bytes, u32 charge);

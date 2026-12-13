@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as v from '../../machine/ts/machine/cpu/value';
 import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
@@ -20,11 +19,11 @@ sources.push({ path: 'test/boot', source: RECORDER32_BOOT_SOURCE });
 const modules = sources.map(m => ({...m, chunk:parseLuaChunk(m.source,m.path)}));
 const initialize = "require('test/boot')\n" + RECORDER32_INITIALIZE;
 
-for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) {
-	test(`recorder32 O${optLevel} ${backend}: actual Lua producers, sign/full wrap, raw timestamps and overflow policy`, t => {
+for (const optLevel of [3] as const) {
+	test(`recorder32 O${optLevel}: actual Lua producers, sign/full wrap, raw timestamps and overflow policy`, t => {
 		const image = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(initialize), modules,
 			{entrySource:initialize,optLevel,programDomain:'system',traceStatements:'erase'}));
-		const {cpu} = createTestSystemCpu(image, backend);
+		const {cpu} = createTestSystemCpu(image);
 		assert.equal(cpu.run(1_000_000),RunResult.Halted);
 		const roots = valuePayload(materializeCpuCompletionValues(cpu)[0]);
 		const fsm = valuePayload(cpu.gc.tables.getInteger(roots, 1)), effects = valuePayload(cpu.gc.tables.getInteger(roots, 2));

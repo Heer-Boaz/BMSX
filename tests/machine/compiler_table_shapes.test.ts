@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
@@ -27,16 +26,14 @@ guarded.hole = 5
 guarded.present = 2
 return second.kind, second[2], #second, second.count, first.count, second.hole == nil, fields,
 	#log, log[1] == "hole", backing.hole, guarded.hole == nil, guarded.present, guarded.late`;
-	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		for (const level of [0, 3] as const) {
-			const { cpu } = createTestSystemCpu(compileCoroutineTest(source, level), backend);
-			assert.equal(cpu.run(1_000_000), RunResult.Halted);
-			assert.equal(cpu.readLuaFaultReasonWord(), 0);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), [
-				valueInteger(1), valueInteger(20), valueInteger(3), valueInteger(5), valueInteger(4), valueBool(true), valueInteger(6),
-				valueInteger(1), valueBool(true), valueInteger(5), valueBool(true), valueInteger(2), valueInteger(3),
-			], `backend ${backend}, level ${level}`);
-		}
+	for (const level of [0, 3] as const) {
+		const { cpu } = createTestSystemCpu(compileCoroutineTest(source, level));
+		assert.equal(cpu.run(1_000_000), RunResult.Halted);
+		assert.equal(cpu.readLuaFaultReasonWord(), 0);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [
+			valueInteger(1), valueInteger(20), valueInteger(3), valueInteger(5), valueInteger(4), valueBool(true), valueInteger(6),
+			valueInteger(1), valueBool(true), valueInteger(5), valueBool(true), valueInteger(2), valueInteger(3),
+		], `level ${level}`);
 	}
 });
 

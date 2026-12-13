@@ -6,7 +6,7 @@ import { compileProgram, float, outcome, sameOnNativeMachine, type ProgramValue 
 // Floats, plus the BLua extensions. A case is a program and the values it returns. An
 // error is read the way a program reads it: pcall returns false. The wording of an
 // error message is not part of the language and is not checked. Every
-// case runs at O0 and O3, interpreted and as generated code, on the TypeScript and on
+// case runs at O0 and O3 on the TypeScript and on
 // the C++ machine, and must agree.
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];

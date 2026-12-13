@@ -1,6 +1,3 @@
-// Shared call/return datapaths, inlined by the interpreter and the native
-// dispatcher without duplicating their semantic owner.
-
 inline void CPU::executeClosure(CallFrame& frame, int destination, u32 functionAddress) {
 	if (!readFunctionRecordOnBus(*m_activeExecutionImage, functionAddress)) {
 		hardHalt();
@@ -91,7 +88,7 @@ BMSX_ALWAYS_INLINE bool CPU::enterLuaCall(Thread& thread, Value* base, u32 a, u3
 	const u32 supplied = b != 0u ? b - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a) - 1, 0));
 	window[-1] = frameSlotValue(function, a, resume);
 	for (u32 index = supplied; index < code->entry.numParams; ++index) window[index] = valueNil();
-	thread.enterAdmittedWindow(calleeBase, code->capacity, code, true);
+	thread.enterAdmittedWindow(calleeBase, code->capacity, code);
 	return true;
 }
 
@@ -119,7 +116,7 @@ BMSX_ALWAYS_INLINE u32 CPU::leaveLuaCall(Thread& thread, Value* base, size_t cap
 	for (u32 index = 0; index < copied; ++index) results[index] = produced[index];
 	for (u32 index = copied; index < placed; ++index) results[index] = valueNil();
 	if (c == 0u) thread.setAdmittedMultres(static_cast<i32>(receiver + placed));
-	thread.enterAdmittedWindow(callerBase, code->capacity, code, false);
+	thread.enterAdmittedWindow(callerBase, code->capacity, code);
 	return resume;
 }
 

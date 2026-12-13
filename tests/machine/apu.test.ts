@@ -5,8 +5,7 @@ import { outcome, sameOnNativeMachine, soundOutcome, type ProgramValue } from '.
 // Contract 5, APU: the registers, commands, events and sample RAM as a program sees
 // them, and the sound the host receives (docs/book1, "APU"). A case is a system program
 // with the values it returns; a sound case also looks at the output frames the host took
-// from the APU until the program ended. Every case runs at O0 and O3, interpreted and as
-// generated code, on the TypeScript and on the C++ machine, and must agree.
+// from the APU until the program ended. Every case runs at O0 and O3 on the TypeScript and on the C++ machine, and must agree.
 
 const SETUP = `local irq_flags<const>: *word = 0x08000000
 local dma0<const>: *word = 0x0800000c

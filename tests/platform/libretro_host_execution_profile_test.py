@@ -19,7 +19,7 @@ class HostExecutionProfileTest(unittest.TestCase):
                      BMSX_TEST_EXECUTION_PROFILE="1"),
         )
 
-    def test_backend_counters_and_gc_share_the_same_frame_interval(self):
+    def test_opcode_counters_and_gc_share_the_same_frame_interval(self):
         result = self.run_profile_core(max_frames=35)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "RD")
@@ -29,9 +29,6 @@ class HostExecutionProfileTest(unittest.TestCase):
         self.assertNotIn(0, {int(frame["host_frame"]) for frame in frames})
         expected = {
             "execution_profile": "1", "cpu_slices": "1", "cpu_consumed_cycles": "100",
-            "cpu_native_origin_cycles": "60", "cpu_interpreter_runtime_cycles": "40",
-            "native_newt_count": "2", "native_call_count": "3", "native_setfield_count": "4",
-            "native_concat_count": "1", "native_concatn_count": "1",
             "interpreter_newt_count": "1", "interpreter_call_count": "1", "interpreter_setfield_count": "1",
             "interpreter_concat_count": "1", "interpreter_concatn_count": "1",
             "gc_collections": "1", "gc_total_ns": "1000", "gc_roots_ns": "100", "gc_trace_ns": "200",
@@ -52,7 +49,7 @@ class HostExecutionProfileTest(unittest.TestCase):
         for key, value in expected.items():
             if key != "execution_profile":
                 self.assertEqual(report[key], str(int(value) * 34), key)
-        self.assertIn("[signal-core][profile-reads] execution=68 native=0", result.stderr)
+        self.assertIn("[signal-core][profile-reads] execution=68", result.stderr)
 
     def test_no_measured_calls_do_not_read_or_report_execution_profile(self):
         result = self.run_profile_core(max_frames=1)
@@ -60,37 +57,17 @@ class HostExecutionProfileTest(unittest.TestCase):
         self.assertNotIn("[libretro-host][execution]", result.stderr)
         self.assertNotIn("[signal-core][profile-reads]", result.stderr)
 
-    def test_native_compilation_counters_cover_the_measured_interval(self):
-        result = subprocess.run(
-            [HOST, "--core", CORE, "--no-game", "--video", "sdl", "--backend", "software",
-             "--hidden-window", "--no-audio", "--max-frames", "3", "--timing-report",
-             "--timing-warmup", "1", "--profile-native-compilation"],
-            capture_output=True, text=True, timeout=10,
-            env=dict(os.environ, SDL_VIDEODRIVER="dummy", BMSX_TEST_NATIVE_COMPILATION_PROFILE="1"),
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        reports = [dict(re.findall(r"(\w+)=([^\s]+)", line))
-                   for line in result.stderr.splitlines() if "[libretro-host][native-compilation]" in line]
-        self.assertEqual(len(reports), 1)
-        report = reports[0]
-        for key, value in {"frames": "2", "prepares": "8", "capacity_evicted_regions": "4",
-                           "background_completed": "6", "background_cancelled": "2",
-                           "background_ns": "2468"}.items():
-            self.assertEqual(report[key], value, key)
-        self.assertIn("[signal-core][profile-reads] execution=0 native=4", result.stderr)
-
     def test_unrequested_profiles_are_not_read(self):
         result = subprocess.run(
             [HOST, "--core", CORE, "--no-game", "--video", "sdl", "--backend", "software",
              "--hidden-window", "--no-audio", "--max-frames", "3", "--timing-report", "--timing-warmup", "1"],
             capture_output=True, text=True, timeout=10,
-            env=dict(os.environ, SDL_VIDEODRIVER="dummy", BMSX_TEST_NATIVE_COMPILATION_PROFILE="1",
+            env=dict(os.environ, SDL_VIDEODRIVER="dummy",
                      BMSX_TEST_EXECUTION_PROFILE="1"),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("[signal-core][profile-reads]", result.stderr)
         self.assertNotIn("[libretro-host][execution]", result.stderr)
-        self.assertNotIn("[libretro-host][native-compilation]", result.stderr)
 
     def test_execution_profile_requires_timing_before_opening_the_core(self):
         result = subprocess.run(

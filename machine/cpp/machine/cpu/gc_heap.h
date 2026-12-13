@@ -18,7 +18,8 @@ inline constexpr size_t GC_ASSIST_BYTES = 256;
 // bytes at a two-times pace (lj_gc_step's stepmul).
 inline constexpr u32 GC_WORK_CREDIT_BYTES = 2;
 enum class GcPhase : u32 { Pause, Mark, MarkAgain, Atomic, Sweep, Strings };
-enum class GcRootBank : u32 { None, SystemGlobals, Globals, TraceConstants, Completion, End };
+// Bank numbers are stored in the RAM root cursor.
+enum class GcRootBank : u32 { None, SystemGlobals, Globals, Completion, End };
 
 static_assert(GC_GRAY_INDEX_MASK == GC_RECORD_MASK >> GC_RECORD_SHIFT);
 inline constexpr u32 GC_TRACE_HEAD = 4u;
@@ -82,11 +83,6 @@ public:
 	GcPhase phase() const { return static_cast<GcPhase>(memory.readRamRecordByte(m_controlOffset)); }
 	u8 white() const { return memory.readRamRecordByte(m_controlOffset + 1u); }
 	bool active() const { return phase() != GcPhase::Pause; }
-	bool nativeGrantAllowed() const {
-		// Returning native write barriers preserve incremental marking.
-		// Final remark remains owned by the stopped, published mutator.
-		return phase() != GcPhase::Atomic;
-	}
 	bool finalMarkPending() const { return phase() == GcPhase::Atomic; }
 	bool sweepGarbage(u32 address) const {
 		return phase() == GcPhase::Sweep && markColor(address) == (white() ^ 1u);
@@ -104,7 +100,6 @@ public:
 	size_t step(Value root0, Value root1, Value root2, u32 growingThread = 0u, bool compactThreads = false,
 		size_t limit = GC_STEP_WORDS);
 	void assistPhysicalPressureAtTick();
-	bool reservationAssistDue(size_t requested) const;
 	void assistBeforeReservation(size_t requested, Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
 	// Only the stopped mutator may advance the final pass.
 	size_t finishFinalMark(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil());
@@ -115,9 +110,8 @@ public:
 	void markString(StringId id) { m_stringPool.markReachable(id); }
 	bool markValue(Value value, u32 queue = GC_TRACE_HEAD);
 	bool markThread(u32 address, u32 queue = GC_TRACE_HEAD);
-	// Insertion barrier for strong edges in global and native trace root banks.
+	// Insertion barrier for strong edges in global banks.
 	void writeRoot(Value reference);
-	const u8* phaseAddress() const { return memory.ramData() + m_controlOffset; }
 	void writeBarrier(u32 address, u32 link) {
 		if (markColor(address) == 3u) enqueue(address, link, GC_CHANGED_HEAD);
 	}
@@ -130,12 +124,10 @@ public:
 		if (valueTagHasGcEdge(valueTag(value)) && markColor(cell) == 3u)
 			writeBlackClosedValue(cell, value);
 	}
-	// Native stores already checked the color and the presence of an edge.
+	void tableEntriesMoved(u32 address);
+private:
 	void writeBlackTableValue(u32 table, Value value, Value key = valueNil());
 	void writeBlackClosedValue(u32 cell, Value value);
-	void tableEntriesMoved(u32 address);
-	u32 changedHeadOffset() const { return m_controlOffset + GC_CHANGED_HEAD; }
-private:
 	enum class RemarkStage : u32 { None, Threads, Weak, Roots, OpenValues, Trace, Ephemerons, ClearWeak };
 	u8 markColor(u32 address) const { return memory.readRamRecordByte(address + GC_COLOR_OFFSET); }
 	void color(u32 address, u8 mark) {

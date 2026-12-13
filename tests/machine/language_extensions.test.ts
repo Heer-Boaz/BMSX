@@ -5,7 +5,7 @@ import { compileProgram, float, outcome, sameOnNativeMachine, type ProgramValue 
 // Contract 1, the BLua extensions: static storage, typed views, memory access, the
 // intrinsics, the extra operators and modules, as the language manual describes them
 // (docs/book1, "BLua programs"). A case is a program and the values it returns. Every
-// case runs at O0 and O3, interpreted and as generated code, on the TypeScript and on
+// case runs at O0 and O3 on the TypeScript and on
 // the C++ machine, and must agree.
 
 /** The values a program returns, or 'exception' for a program the CPU stops with an exception nothing handles. */

@@ -1,7 +1,6 @@
 #include "common/mmap_file.h"
 #include "cartridge_media.h"
 #include "machine/runtime/runtime.h"
-#include "machine/cpu/jit/runtime/compilation_profile.h"
 #include "rompack/image.h"
 #include "spec/bmsx/io.h"
 #include "spec/bmsx/model.h"
@@ -31,9 +30,6 @@ struct WorkRecord {
 	i64 scheduledCycles;
 	i64 ticks;
 	int hostSteps;
-	u64 prepares;
-	u64 prepareNanoseconds;
-	u64 compilationNanoseconds;
 };
 }
 
@@ -52,9 +48,6 @@ int main(int argc, char** argv) {
 		Runtime runtime({system.bytes, cartridgeMediaFromPackage(cart), PSX_MACHINE_SPEC}, input);
 		auto& cpu = runtime.machine.cpu;
 		auto& scheduler = runtime.machine.scheduler;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		cpu.setNativeCompilationProfiling(true);
-#endif
 		runtime.boot();
 		const auto readyKey = cpu.stringPool().intern("rebuild_ready");
 		const auto modeKey = cpu.stringPool().intern("rebuild_mode");
@@ -93,10 +86,6 @@ int main(int argc, char** argv) {
 			const auto gcBefore = cpu.diagnosticGcProfile();
 			const auto cycleBefore = scheduler.nowCycles();
 			const auto tickBefore = runtime.frameScheduler.lastTickSequence;
-			NativeCompilationProfile compileBefore{}, compileAfter{};
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			compileBefore = cpu.readNativeCompilationProfile();
-#endif
 			auto& r = records[iteration - 1];
 			r.beginMonotonicNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
 				std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -110,9 +99,6 @@ int main(int argc, char** argv) {
 				std::chrono::steady_clock::now().time_since_epoch()).count();
 			const auto after = scheduler.diagnosticCpuTiming;
 			const auto gcAfter = cpu.diagnosticGcProfile();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			compileAfter = cpu.readNativeCompilationProfile();
-#endif
 			if (cpu.getGlobalByKey(checksumKey) != valueInteger(4998675)) throw std::runtime_error("workload checksum mismatch");
 			r.cpu = {after.slices - before.slices, after.consumedCycles - before.consumedCycles,
 				after.wallNanoseconds - before.wallNanoseconds, after.threadNanoseconds - before.threadNanoseconds};
@@ -121,9 +107,6 @@ int main(int argc, char** argv) {
 			r.scheduledCycles = scheduler.nowCycles() - cycleBefore;
 			r.ticks = runtime.frameScheduler.lastTickSequence - tickBefore;
 			r.hostSteps = steps;
-			r.prepares = compileAfter.prepareRequests - compileBefore.prepareRequests;
-			r.prepareNanoseconds = compileAfter.prepareNanoseconds - compileBefore.prepareNanoseconds;
-			r.compilationNanoseconds = compileAfter.compilationNanoseconds - compileBefore.compilationNanoseconds;
 			// Match PUC's untimed collect after ten warmups, using the existing
 			// collector owner, without adding a cartridge API or a GC-off mode.
 			if (iteration == warmup) cpu.collectHeap();
@@ -140,9 +123,7 @@ int main(int argc, char** argv) {
 				<< ",\"cpuThreadNs\":" << r.cpu.threadNanoseconds << ",\"cpuWallNs\":" << r.cpu.wallNanoseconds
 				<< ",\"guestCycles\":" << r.cpu.consumedCycles << ",\"cpuSlices\":" << r.cpu.slices
 				<< ",\"scheduledCycles\":" << r.scheduledCycles << ",\"ticks\":" << r.ticks << ",\"hostSteps\":" << r.hostSteps
-				<< ",\"gcCollections\":" << r.gc.collections << ",\"gcWallNs\":" << r.gc.totalNanoseconds
-				<< ",\"prepares\":" << r.prepares << ",\"prepareNs\":" << r.prepareNanoseconds
-				<< ",\"compilationNs\":" << r.compilationNanoseconds << "}\n";
+				<< ",\"gcCollections\":" << r.gc.collections << ",\"gcWallNs\":" << r.gc.totalNanoseconds << "}\n";
 		}
 		return 0;
 	} catch (const std::exception& error) {

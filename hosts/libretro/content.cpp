@@ -48,9 +48,6 @@ LibretroContent::LibretroContent(
 {
 	runtime.resetForSystemBoot();
 	runtime.boot();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	runtime.machine.cpu.prepareSystemNativeCode();
-#endif
 }
 
 const LibretroMediaIdentity& LibretroContent::mediaIdentity() {

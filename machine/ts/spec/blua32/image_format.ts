@@ -1,5 +1,3 @@
-import { INSTRUCTION_BYTES } from './instruction_format';
-
 export const BLUA32_IMAGE_MAGIC = 0x32334c42;
 export const BLUA32_IMAGE_HEADER_SIZE = 104;
 
@@ -43,7 +41,7 @@ export const BLUA32_FUNCTION_MAX_STACK_OFFSET = 12;
 export const BLUA32_FUNCTION_FLAGS_OFFSET = 16;
 export const BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20;
 export const BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24;
-export const BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET = 28;
+// Bytes 28..31 pad the following pair of constant range words.
 // The function's K operands name constPool[constantBase .. constantBase + constantCount).
 export const BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 32;
 export const BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36;
@@ -51,12 +49,6 @@ export const BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36;
 export const BLUA32_FUNCTION_VARARG = 1 << 0;
 // A program entry: the only kind of function cop0.exec starts.
 export const BLUA32_FUNCTION_PROGRAM_ENTRY = 1 << 1;
-
-// Sorted (word offset, live slot count) pairs follow the upvalues. A
-// compact record keeps the word offset in the high half, the count below.
-export function blua32SlotLimitRecordBytes(codeBytes: number, maxStack: number): number {
-	return codeBytes <= 0x10000 * INSTRUCTION_BYTES && maxStack <= 0xffff ? 4 : 8;
-}
 
 // Static tables: consecutive 8-aligned records in the storage layout of a table.
 // TDUP copies one as it is (lj_bcread.c bcread_ktab, lj_tab_dup); a RomTable

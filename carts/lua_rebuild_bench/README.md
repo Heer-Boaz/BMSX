@@ -36,17 +36,14 @@ measured units. Every unit must return 4,998,675.
 
 The diagnostic is Linux-only. It times the `CPU::run` slices with monotonic
 and thread-CPU clocks and writes JSONL records when the run has finished:
-CPU-thread time and guest cycles per completed unit, GC counts and time,
-compilation work and guest ticks.
+CPU-thread time and guest cycles per completed unit, GC counts and time, and guest ticks.
 
 - The CPU time includes VBlank interrupt handling and the cart's completion
-  protocol. It excludes device advancement, host rendering, audio, inspection
-  and background compiler time.
+  protocol. It excludes device advancement, host rendering, audio and inspection.
 - `beginMonotonicNs` and `endMonotonicNs` bound each whole unit for
   correlation with host samples; that interval also contains device
   advancement and harness control.
 - Keep units with and without a collection apart.
 - Use identical ROMs on x86 and ARM.
-- `BMSX_NATIVE_PERF_MAP=ON` publishes the generated-code ranges for `perf`.
 
 The benchmark boots the BIOS and advances all devices but renders nothing.

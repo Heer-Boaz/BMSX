@@ -23,8 +23,6 @@ import {
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
-	BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET,
-	blua32SlotLimitRecordBytes,
 	BLUA32_FUNCTION_PROGRAM_ENTRY,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
@@ -528,13 +526,12 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		input.loadAddress,
 		BLUA32_UPVALUE_RECORD_SIZE,
 	);
-	let prototypeDataBytes = 0;
+	let upvalueTableBytes = 0;
 	for (let slot = 0; slot < functionCount; slot += 1) {
 		const proto = text.protos[slot];
-		prototypeDataBytes += proto.upvalueDescs.length * BLUA32_UPVALUE_RECORD_SIZE;
-		if (proto.slotLimits) prototypeDataBytes += proto.slotLimits.length * blua32SlotLimitRecordBytes(proto.codeLen, proto.maxStack);
+		upvalueTableBytes += proto.upvalueDescs.length * BLUA32_UPVALUE_RECORD_SIZE;
 	}
-	offset = upvalueTableOffset + prototypeDataBytes;
+	offset = upvalueTableOffset + upvalueTableBytes;
 	const constantTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_CONSTANT_ALIGNMENT);
 	offset = constantTableOffset + poolEntries.length * BLUA32_CONSTANT_RECORD_SIZE;
 	const tableTemplateOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_TABLE_TEMPLATE_ALIGNMENT);
@@ -669,7 +666,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET, moduleTable === null ? 0 : templateAddressByIndex.get(moduleTable)!);
 	writeLE32(bytes, BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET, stringIndex === null ? 0 : templateAddressByIndex.get(stringIndex)!);
 
-	let protoDataOffset = upvalueTableOffset;
+	let upvalueOffset = upvalueTableOffset;
 	for (let slot = 0; slot < functionCount; slot += 1) {
 		const proto = text.protos[slot];
 		const upvalues = proto.upvalueDescs;
@@ -684,28 +681,15 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			(proto.isVararg ? BLUA32_FUNCTION_VARARG : 0)
 				| (proto.programEntry ? BLUA32_FUNCTION_PROGRAM_ENTRY : 0),
 		);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, input.loadAddress + protoDataOffset);
+		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, input.loadAddress + upvalueOffset);
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, upvalues.length);
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, constantBaseBySlot[slot]);
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET, constantCountBySlot[slot]);
 		for (let upvalueIndex = 0; upvalueIndex < upvalues.length; upvalueIndex += 1) {
 			const upvalue = upvalues[upvalueIndex];
-			writeLE32(bytes, protoDataOffset, (upvalue.inStack ? BLUA32_UPVALUE_IN_STACK_MASK : 0)
+			writeLE32(bytes, upvalueOffset, (upvalue.inStack ? BLUA32_UPVALUE_IN_STACK_MASK : 0)
 				| (upvalue.immutable ? BLUA32_UPVALUE_IMMUTABLE_MASK : 0) | upvalue.index);
-			protoDataOffset += BLUA32_UPVALUE_RECORD_SIZE;
-		}
-		const limits = proto.slotLimits;
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, limits?.length ?? 0);
-		if (limits) {
-			const stride = blua32SlotLimitRecordBytes(proto.codeLen, proto.maxStack);
-			for (const { wordOffset, liveSlots } of limits) {
-				if (stride === 4) writeLE32(bytes, protoDataOffset, (wordOffset << 16) | liveSlots);
-				else {
-					writeLE32(bytes, protoDataOffset, wordOffset);
-					writeLE32(bytes, protoDataOffset + 4, liveSlots);
-				}
-				protoDataOffset += stride;
-			}
+			upvalueOffset += BLUA32_UPVALUE_RECORD_SIZE;
 		}
 	}
 

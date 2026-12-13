@@ -41,11 +41,11 @@ const suites = {
 
 	// Integration
 	suite: {
-		about: 'everything', usage: 'suite <native-release-build> <native-debug-build> <interpreter-build>',
+		about: 'everything', usage: 'suite <native-release-build> <native-debug-build>',
 		steps: [['bash', 'scripts/test_suite.sh']],
 	},
 	headless: {
-		about: 'headless areas, CTest and conformance', usage: 'headless <native-release-build> <native-debug-build> <interpreter-build>',
+		about: 'headless areas, CTest and conformance', usage: 'headless <native-release-build> <native-debug-build>',
 		steps: [[node, 'scripts/test_headless.mjs']],
 	},
 	platform: {

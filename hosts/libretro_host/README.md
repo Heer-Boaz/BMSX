@@ -174,32 +174,6 @@ Options:
   The ALSA underrun line covers the same measured window; `before_timing` counts
   earlier underruns. The final `audio stats` line covers the entire session,
   including teardown.
-- `--profile-native-compilation`: requires `--timing-report` and a native-enabled
-  core. Adds compilation deltas to the existing slow-frame records and prints
-  cumulative measured-window totals at shutdown. Discovery includes decoding
-  and source preparation. Retirement measures capacity
-  eviction, not every withdrawal. Compilation measures foreground code
-  generation and stops before publication. It separately reports collected
-  background jobs
-  (`background_completed`, including `background_cancelled`) and their elapsed
-  generation time (`background_ns`). A job is charged when its result is
-  collected, not divided across the calls it overlapped; this duration is not
-  host CPU time and must not be added to foreground or frame times.
-  Timers run only at cold owner boundaries, not for guest instructions or warm
-  native entries. Profile runs are separate from unprofiled throughput
-  comparisons.
-  Counts, emitted bytes and times cover measured `retro_run` calls only.
-  Source-instruction, entry and emitted-byte totals count compilation work,
-  including repeated or merged source; they are not unique guest instructions,
-  resident entry counts or memory footprint.
-  `live_code_bytes` is the final live executable-code gauge; `lifetime_peak_*`
-  and `lifetime_max_*` remain absolute maxima since profiling was enabled,
-  including excluded warmup runs. The worst prepare identifies its raw domain,
-  physical socket, root PC and page PC. Reset/restore does not rewind these
-  host-only counters; loading another runtime starts a new lifetime. Cache
-  bytes exclude metadata and allocator reservation. A merge is not a capacity
-  eviction, and repeated publications alone do not prove cache churn.
-  `capacity_evicted_regions` counts individual capacity-evicted regions.
 - `--timing-warmup <count>`: excludes the first `<count>` host runs from timing
   reports (default: 500; must be positive). With `--guest-ticks`, the count
   excludes that many scripted guest ticks, in addition to boot. Histograms
@@ -207,8 +181,7 @@ Options:
   progress. Timed ALSA underruns cover that same window.
 - `--profile-execution`: requires `--timing-report` and a core built with
   `BMSX_DIAGNOSTIC_CPU_SLICES=ON`; a core without this private diagnostic
-  interface is rejected instead of silently omitting attribution. Works with
-  interpreter and native cores. Adds execution counters to the same retained
+  interface is rejected. Adds execution counters to the same retained
   32 slow-frame records and reports a separate `[execution]` summary from the
   first pre-call snapshot to the last post-call snapshot, including every
   measured call, not just the slowest 32. No per-frame log output or growing
@@ -242,8 +215,8 @@ Options:
   Diagnostic builds collect these probes regardless of frontend acceptance;
   ordinary builds contain no slice-counter or GC-timer instrumentation and do
   not offer the interface. Keep diagnostic attribution runs separate from
-  ordinary throughput comparisons. This does not expose background compiler
-  time, guest-function samples or host device timing.
+  ordinary throughput comparisons. This does not expose guest-function samples
+  or host device timing.
 - `--rewind on|off`: sets the `bmsx_rewind_recording` core option. Automatic
   recording defaults to off on SNES Mini and on elsewhere. Disabling it removes
   periodic rewind checkpoints and their history storage, not manual save states.
@@ -294,13 +267,12 @@ cartridge/BIOS bytes, build settings, and presentation/audio configuration.
 A shorter host-call histogram by itself does not show higher guest throughput.
 Matching tick counts do not guarantee identical guest instructions or output
 when comparing different machine specifications. Check the visible workload
-separately and distinguish end-to-end changes from JIT-only measurements.
+separately.
 For a baseline predating the private interfaces, apply only the core-side
 benchmark adapter commit `579dce456` in its own worktree, rebuild its Release
 core, and run it with the same timing host as the candidate. The adapter selects
 the existing single-tick scheduler path only on request and needs no CPU
-diagnostics. Leave the execution/native compilation profiling options off for
-a throughput comparison; use those in separate attribution runs.
+diagnostics. Use `--profile-execution` only in separate attribution runs.
 
 Native host builds require SDL2 and provide the SDL video, audio, and input path. Cross-compiled SNES Mini host builds use fbdev and evdev without SDL.
 

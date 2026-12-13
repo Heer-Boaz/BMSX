@@ -70,7 +70,8 @@ const GC_VISIT_WEAK_VALUES = 0x80;
 const VISIT_LINK_LOW_BITS = 32 - GC_GRAY_INDEX_BITS;
 const VISIT_LINK_HIGH_MASK = GC_GRAY_INDEX_MASK >>> VISIT_LINK_LOW_BITS;
 export const enum GcPhase { Pause, Mark, MarkAgain, Atomic, Sweep, Strings }
-export const enum GcRootBank { None, SystemGlobals, Globals, TraceConstants, Completion, End }
+// Bank numbers are stored in the RAM root cursor.
+export const enum GcRootBank { None, SystemGlobals, Globals, Completion, End }
 // Incremental marking and reclamation price physical growth before a
 // reservation. Pause has no cycle and Atomic belongs to the stopped mutator.
 export function gcPacedPhase(phase: GcPhase): boolean {
@@ -138,11 +139,6 @@ export class GcHeap {
 		return this.objectRecordAddress(address, THREAD_RECORD_KIND);
 	}
 	public active(): boolean { return this.phase() !== GcPhase.Pause; }
-	public nativeGrantAllowed(): boolean {
-		// Returning write barriers preserve incremental marking. Final remark
-		// remains owned by the stopped, published mutator.
-		return this.phase() !== GcPhase.Atomic;
-	}
 	public finalMarkPending(): boolean { return this.phase() === GcPhase.Atomic; }
 	public isAlive(address: number): boolean { return this.markColor(address) !== this.white(); }
 	private markColor(address: number): number { return this.memory.readRamRecordByte(address + GC_COLOR_OFFSET); }
@@ -198,9 +194,7 @@ export class GcHeap {
 		if (this.markColor(address) !== 3) return;
 		this.writeBlackTableValue(address, tag, word, insertedKey);
 	}
-	// Generated overwrites prove the owner black and the value a collector edge.
-	// These returning barriers only mark/enqueue; they cannot collect or allocate.
-	public writeBlackTableValue(address: number, tag: ValueTag, word: number, insertedKey?: Value): void {
+	private writeBlackTableValue(address: number, tag: ValueTag, word: number, insertedKey?: Value): void {
 		if (this.phase() === GcPhase.MarkAgain && this.tables.metatableAddress(address) === 0) {
 			if (insertedKey !== undefined) this.markValue(insertedKey);
 			this.markValue(valueFromTag(tag, word));
@@ -211,7 +205,7 @@ export class GcHeap {
 		if (!valueTagHasGcEdge(tag) || this.markColor(address) !== 3) return;
 		this.writeBlackClosedValue(address, tag, word);
 	}
-	public writeBlackClosedValue(address: number, tag: ValueTag, word: number): void {
+	private writeBlackClosedValue(address: number, tag: ValueTag, word: number): void {
 		if (this.phase() === GcPhase.MarkAgain) {
 			this.markValue(valueFromTag(tag, word));
 			this.creditBarrierMarks();
@@ -889,12 +883,6 @@ export class GcHeap {
 		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_BASIS, basis);
 		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_PAID, paid);
 		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_PAY_AT, Math.min(MAIN_RAM_SIZE, Math.max(0, next)));
-	}
-
-	public reservationAssistDue(requested: number): boolean {
-		if (!gcPacedPhase(this.phase())) return false;
-		const occupied = this.arena.occupiedBytes() + requested;
-		return occupied >= this.memory.readRamRecordWord(this.controlOffset + GC_PACE_PAY_AT) || occupied >= this.arena.capacityBytes();
 	}
 
 	public assistBeforeReservation(requested: number, root0 = valueNil(), root1 = valueNil(), root2 = valueNil(), growingThread = 0): void {

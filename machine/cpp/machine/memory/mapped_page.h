@@ -103,7 +103,6 @@ public:
 	}
 	u32* groupData() { return m_groups.get(); }
 	const u32* groupData() const { return m_groups.get(); }
-	const u32* codeWordMasks() const { return m_words.get(); }
 
 	explicit MappedPageWriteWatches(size_t byteLength) {
 		m_pageCount = (byteLength + MAPPED_PAGE_BYTE_SIZE - 1u) >> MAPPED_PAGE_BYTE_SHIFT;
@@ -142,7 +141,7 @@ public:
 	void armHistoryWrites();
 	void disarmHistoryWrites();
 	void consumeHistoryWrites(size_t offset, size_t byteLength);
-	// The low bit enables tracking. A new epoch re-arms native register windows.
+	// The low bit enables tracking. A new epoch re-arms register windows.
 	u32 historyEpoch() const { return m_historyEpoch; }
 	bool historyWritesArmed() const { return (m_historyEpoch & 1u) != 0u; }
 

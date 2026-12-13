@@ -68,9 +68,6 @@ public:
 	// include only CPU::run consumption, not DMA/MMIO wait loops.
 	u64 diagnosticCpuSliceCount = 0;
 	i64 diagnosticCpuSliceConsumedCycles = 0;
-	i64 diagnosticNativeOriginCycles = 0;
-	i64 diagnosticInterpreterRuntimeCycles = 0;
-	DiagnosticOpcodeCounts diagnosticNativeOpcodes;
 	DiagnosticOpcodeCounts diagnosticInterpreterOpcodes;
 #endif
 

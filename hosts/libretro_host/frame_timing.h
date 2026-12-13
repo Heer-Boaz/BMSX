@@ -42,8 +42,6 @@ typedef struct BmsxSlowFrameSample {
 	bool presented;
 	bool has_gx_upload;
 	BmsxGxUploadProfileFrame gx_upload;
-	bool has_native_compilation;
-	BmsxNativeCompilationProfile native_compilation;
 	bool has_execution;
 	BmsxExecutionProfileInterval execution;
 } BmsxSlowFrameSample;
@@ -73,8 +71,6 @@ typedef struct BmsxFrameTimingReport {
 	uint64_t guest_last_run_end_ns;
 	uint64_t guest_process_cpu_ns;
 	uint64_t gx_profiled_frames;
-	uint64_t native_profiled_frames;
-	BmsxNativeCompilationProfile native_compilation;
 	uint64_t gx_cpu_to_vram_commands;
 	uint64_t gx_logical_bytes;
 	uint64_t gx_host_calls;
@@ -119,7 +115,6 @@ void bmsx_frame_timing_record(BmsxFrameTimingReport* report,
 		bool dropped,
 		bool presented,
 		const BmsxGxUploadProfileFrame* gx_upload,
-		const BmsxNativeCompilationProfile* native_compilation,
 		const BmsxExecutionProfileInterval* execution,
 		uint64_t host_main_thread_cpu_ns,
 		uint64_t host_process_cpu_ns,

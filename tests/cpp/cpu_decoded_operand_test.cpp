@@ -50,9 +50,6 @@ void functionConstants(bool scalar) {
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
 		{2, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
 	Machine m(image, scalar);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) m.cpu.prepareSystemNativeCode();
-#endif
 	const int grant = 2 * (BC_CYCLES[u8(Bc::CLOSURE)] + BC_CYCLES[u8(Bc::CALL)] + BC_CYCLES[u8(Bc::LOADK)])
 		+ 3 * BC_CYCLES[u8(Bc::RET)];
 	require(m.cpu.run(grant) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0,
@@ -72,9 +69,6 @@ void invalidOperandTariff(bool scalar) {
 	image.functions = {{.firstWord=0, .wordCount=2}, {.firstWord=2, .wordCount=2}};
 	image.exceptionFunctionIndex = 1;
 	Machine m(image, scalar);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) m.cpu.prepareSystemNativeCode();
-#endif
 	const int tariff = BC_CYCLES[u8(Bc::ADDVK)];
 	m.cpu.run(tariff);
 	require(m.cpu.instructionBudgetRemaining == 0 && m.cpu.readEpcWord() == m.rom.textAddress
@@ -98,14 +92,8 @@ void ramCodeWrite(bool scalar) {
 	require(m.cpu.run(BC_CYCLES[u8(Bc::KSMI)] + loops * loopCycles) == RunResult::Yielded
 		&& m.cpu.instructionBudgetRemaining == 0 && frame.registers.get(0) == valueInteger(loops)
 		&& m.cpu.readFramePc(0) == head, "RAM code completes a fixed funded number of loops");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) test::waitForNativeEntry(m.cpu, *frame.code, head);
-#endif
 	writeABC(text, 1, Bc::SUBVV, 0, 0, 1);
 	m.memory.writeBytes(head, text.data() + INSTRUCTION_BYTES, INSTRUCTION_BYTES);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(frame.code->compiledEntry(head) == nullptr, "the watched word withdraws the compiled RAM loop");
-#endif
 	require(m.cpu.run(BC_CYCLES[u8(Bc::SUBVV)]) == RunResult::Yielded
 		&& m.cpu.instructionBudgetRemaining == 0 && frame.registers.get(0) == valueInteger(loops - 1),
 		"the next grant uses the verified replacement word");

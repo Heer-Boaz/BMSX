@@ -124,9 +124,6 @@ void instructionFetchFollowsTheLiveFloor() {
 	const int loop = BC_CYCLES[static_cast<u8>(Bc::KSMI)] + BC_CYCLES[static_cast<u8>(Bc::JMP)];
 	cpu.run(300 * loop);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(1), "RAM below the floor supplies instructions");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	test::waitForNativeEntry(cpu, *cpu.rootThread()->currentFrame->code, pc);
-#endif
 	const auto saved = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
 	require(cpu.heapAllocator().setFloor(pc), "lowering the floor covers the old code page");

@@ -56,7 +56,6 @@ import type {
 	LocatedLocalSlotDebug,
 	Program,
 	ProgramConstant,
-	SlotLimit,
 	ProgramReferenceValue,
 	ProgramRuntimeSymbols,
 	ProgramFunctionConstant,
@@ -152,7 +151,7 @@ import {
 import { IO_IRQ_FLAGS } from '../../../machine/ts/spec/bmsx/io';
 import { COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS } from '../../../machine/ts/spec/blua32/cop0';
 import {
-	buildProgramSlotMaps,
+	locateProgramLocals,
 	buildProgramStatementPoints,
 } from './compiler/execution_points';
 
@@ -958,7 +957,6 @@ class ProgramBuilder {
 				maxStack: proto.maxStack,
 				upvalueDescs: proto.upvalueDescs,
 				constants: proto.constants,
-				slotLimits: proto.slotLimits,
 				programEntry: proto.programEntry,
 			};
 			fullCode.set(chunk, targetOffsetBytes);
@@ -1075,7 +1073,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private readonly staticInitializerRequests?: Map<string, Set<string>>;
 	private code: Instruction[] = [];
 	private ranges: Array<SourceRange | null> = [];
-	public slotLimits: ReadonlyArray<SlotLimit>;
 	private finalizedCode: Uint8Array | null = null;
 	private finalizedRanges: Array<SourceRange | null> | null = null;
 	private finalizedInlineCallSites: Array<ReadonlyArray<InlineCallSite>> | null = null;
@@ -1621,7 +1618,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			instructions,
 			instrStartIndex,
 		);
-		const slotMaps = buildProgramSlotMaps(
+		this.finalizedLocalSlots = locateProgramLocals(
 			this.code,
 			ranges,
 			instrStartIndex,
@@ -1632,8 +1629,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			liveness,
 			allocation,
 		);
-		this.slotLimits = slotMaps.slotLimits;
-		this.finalizedLocalSlots = slotMaps.localSlots;
 	}
 
 	public getUpvalueDescs(): UpvalueDesc[] {
@@ -5638,7 +5633,6 @@ function compileFunctionExpression(
 			maxStack: builder.getMaxStack(),
 			constants: builder.getConstants(),
 			upvalueDescs: builder.getUpvalueDescs(),
-			slotLimits: builder.slotLimits,
 			programEntry: false,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getUpvalueBindings(), protoId, functionDisplayName, source, semantics.locations.range(expression.span));
 	return protoIndex;
@@ -5665,7 +5659,6 @@ function compileSectionInitProto(
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
 		constants: builder.getConstants(),
-		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName);
@@ -5699,7 +5692,6 @@ function compileStartupProto(
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
 		constants: builder.getConstants(),
-		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName);
@@ -5727,7 +5719,6 @@ function compileInterruptProto(
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
 		constants: builder.getConstants(),
-		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName);
@@ -5755,7 +5746,6 @@ function compileExceptionProto(
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
 		constants: builder.getConstants(),
-		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName);
@@ -5936,7 +5926,6 @@ export function compileLuaChunkToProgram(
 			maxStack: entryBuilder.getMaxStack(),
 			constants: entryBuilder.getConstants(),
 			upvalueDescs: entryBuilder.getUpvalueDescs(),
-			slotLimits: entryBuilder.slotLimits,
 			programEntry: false,
 		}, entryCode, entryRanges, entryBuilder.getInlineCallSites(), entryGlobalSlotRelocs, entryBuilder.getStatementPoints(), entryLocalSlots, entryBuilder.getUpvalueBindings(), entryProtoId, 'entry');
 	} catch (error) {
@@ -5974,7 +5963,6 @@ export function compileLuaChunkToProgram(
 				maxStack: builder.getMaxStack(),
 				constants: builder.getConstants(),
 				upvalueDescs: builder.getUpvalueDescs(),
-				slotLimits: builder.slotLimits,
 				programEntry: false,
 			}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getUpvalueBindings(), moduleProtoId, 'module');
 			programBuilder.recordModuleProto(module.path, protoIndex);

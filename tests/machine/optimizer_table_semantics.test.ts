@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
@@ -109,14 +108,12 @@ const kernels = [
 for (const kernel of kernels) test(`O3 keeps private table results: ${kernel.name}`, () => {
 	for (const opt of [0, 3] as const) {
 		const image = linkTestSystemBlua32(compileLuaSource(`probe = (function() ${kernel.source} end)(); return probe`, 'table-cfg.lua', opt));
-		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			runGuestToHalt(cpu, 100_000);
-			const closure = materializeCpuCompletionValues(cpu)[0];
-			for (const count of [0, 1, 2, 19, 128]) {
-				runCompletionClosure(cpu, closure, [valueInteger(count)]);
-				assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(kernel.expected(count))], `O${opt}, backend ${backend}, count ${count}`);
-			}
+		const { cpu } = createTestSystemCpu(image);
+		runGuestToHalt(cpu, 100_000);
+		const closure = materializeCpuCompletionValues(cpu)[0];
+		for (const count of [0, 1, 2, 19, 128]) {
+			runCompletionClosure(cpu, closure, [valueInteger(count)]);
+			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(kernel.expected(count))], `O${opt}, count ${count}`);
 		}
 	}
 });
@@ -151,11 +148,9 @@ return generations(19), a, b, c, d, first(), second(), first()
 `;
 	for (const opt of [0, 3] as const) {
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'scalar-identity.lua', opt));
-		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			runGuestToHalt(cpu, 200_000);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), [190, 7, 11, 11, 11, 21, 41, 22].map(valueInteger));
-		}
+		const { cpu } = createTestSystemCpu(image);
+		runGuestToHalt(cpu, 200_000);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [190, 7, 11, 11, 11, 21, 41, 22].map(valueInteger));
 	}
 });
 
@@ -185,11 +180,9 @@ return calls, ok, same, value
 			[{ path: 'boot', source: boot, chunk: parseLuaChunk(boot, 'boot.lua') }],
 			{ entrySource: source, optLevel: opt, programDomain: 'system' });
 		const image = linkTestSystemBlua32(program);
-		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			assert.equal(runWithHostCollections(cpu, 200_000), 1);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1), valueBool(false), valueBool(true), valueInteger(37)]);
-		}
+		const { cpu } = createTestSystemCpu(image);
+		assert.equal(runWithHostCollections(cpu, 200_000), 1);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1), valueBool(false), valueBool(true), valueInteger(37)]);
 	}
 });
 
@@ -213,11 +206,9 @@ return keep(${lengthCallback ? 'setmeta({}, {__len = function() halt_until_irq; 
 			[{ path: 'boot', source: boot, chunk: parseLuaChunk(boot, 'boot.lua') }],
 			{ entrySource: source, optLevel: opt, programDomain: 'system' });
 		const image = linkTestSystemBlua32(program);
-		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			assert.equal(runWithHostCollections(cpu, 200_000), 1);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueInteger(0)]);
-		}
+		const { cpu } = createTestSystemCpu(image);
+		assert.equal(runWithHostCollections(cpu, 200_000), 1);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueInteger(0)]);
 	}
 	}
 });

@@ -4,7 +4,6 @@ import { test } from 'node:test';
 
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -31,11 +30,9 @@ local int = 0x08020000
 mem[int + 4.0] += 4
 return a, b, mem[0x08020000], mem[0x08020004]`;
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'rounded-address.lua', optLevel));
-		for (const backend of [CpuExecutionBackend.Interpreter]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			runGuestToHalt(cpu, 100000);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), [17, 17, 23, 33].map(valueInteger));
-		}
+		const { cpu } = createTestSystemCpu(image);
+		runGuestToHalt(cpu, 100000);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [17, 17, 23, 33].map(valueInteger));
 	});
 
 	test(`typed pointer scaling preserves Integer wrap and Float promotion at O${optLevel}`, () => {
@@ -48,24 +45,22 @@ end, function(index)
 end`;
 		const compiled = compileLuaSource(source, 'pointer-scale.lua', optLevel);
 		const image = linkTestSystemBlua32(compiled);
-		for (const backend of [CpuExecutionBackend.Interpreter]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			runGuestToHalt(cpu, 100000);
-			const [pointer, arithmetic] = materializeCpuCompletionValues(cpu);
-			const closure = pointer, reference = arithmetic;
-			for (const index of [valueInteger(1), valueFloat(1), valueInteger(0x40000001), valueInteger(-1),
-				valueFloatBits(0x80000000), valueFloatBits(1), valueFloatBits(0x80000001), valueFloatBits(0x7f7fffff),
-				valueFloat(Infinity), valueFloat(-Infinity), valueFloatBits(0xffc00001)]) {
-				runCompletionClosure(cpu, closure, [index]);
-				const actual = materializeCpuCompletionValues(cpu);
-				runCompletionClosure(cpu, reference, [index]);
-				assert.deepEqual(actual, materializeCpuCompletionValues(cpu), 'address formation must preserve both tag and word');
-				if (index === valueInteger(1)) {
-					assert.deepEqual(actual, [valueInteger(4), valueInteger(4), valueInteger(6),
-						valueFloat(1), valueFloat(4), valueInteger(-2147483648)]);
-				} else if (index === valueFloat(1)) {
-					assert.equal(actual[5], valueFloat(2147483648));
-				}
+		const { cpu } = createTestSystemCpu(image);
+		runGuestToHalt(cpu, 100000);
+		const [pointer, arithmetic] = materializeCpuCompletionValues(cpu);
+		const closure = pointer, reference = arithmetic;
+		for (const index of [valueInteger(1), valueFloat(1), valueInteger(0x40000001), valueInteger(-1),
+			valueFloatBits(0x80000000), valueFloatBits(1), valueFloatBits(0x80000001), valueFloatBits(0x7f7fffff),
+			valueFloat(Infinity), valueFloat(-Infinity), valueFloatBits(0xffc00001)]) {
+			runCompletionClosure(cpu, closure, [index]);
+			const actual = materializeCpuCompletionValues(cpu);
+			runCompletionClosure(cpu, reference, [index]);
+			assert.deepEqual(actual, materializeCpuCompletionValues(cpu), 'address formation must preserve both tag and word');
+			if (index === valueInteger(1)) {
+				assert.deepEqual(actual, [valueInteger(4), valueInteger(4), valueInteger(6),
+					valueFloat(1), valueFloat(4), valueInteger(-2147483648)]);
+			} else if (index === valueFloat(1)) {
+				assert.equal(actual[5], valueFloat(2147483648));
 			}
 		}
 	});
@@ -82,11 +77,9 @@ local first = &pointer[value() * 2]
 local second = &pointer[2 * value()]
 return first, second, count`;
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'pointer-effects.lua', optLevel));
-		for (const backend of [CpuExecutionBackend.Interpreter]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			runGuestToHalt(cpu, 100000);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), [4, 8, 2].map(valueInteger));
-		}
+		const { cpu } = createTestSystemCpu(image);
+		runGuestToHalt(cpu, 100000);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [4, 8, 2].map(valueInteger));
 	});
 
 	test(`typed pointer scaling preserves wrapped word addresses at O${optLevel}`, () => {
@@ -97,15 +90,13 @@ return function(index)
     return pointer[index * 2]
 end`;
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'pointer-wrap.lua', optLevel));
-		for (const backend of [CpuExecutionBackend.Interpreter]) {
-			const { cpu, memory } = createTestSystemCpu(image, backend);
-			runGuestToHalt(cpu, 100000);
-			const closure = materializeCpuCompletionValues(cpu)[0];
-			for (const index of [0, 2 ** 30, -(2 ** 30)]) {
-				runCompletionClosure(cpu, closure, [valueInteger(index)]);
-				assert.deepEqual(materializeCpuCompletionValues(cpu), [4660].map(valueInteger));
-				assert.equal(memory.readMappedU16LE(TEST_RAM_BASE), 4660);
-			}
+		const { cpu, memory } = createTestSystemCpu(image);
+		runGuestToHalt(cpu, 100000);
+		const closure = materializeCpuCompletionValues(cpu)[0];
+		for (const index of [0, 2 ** 30, -(2 ** 30)]) {
+			runCompletionClosure(cpu, closure, [valueInteger(index)]);
+			assert.deepEqual(materializeCpuCompletionValues(cpu), [4660].map(valueInteger));
+			assert.equal(memory.readMappedU16LE(TEST_RAM_BASE), 4660);
 		}
 	});
 }

@@ -5,7 +5,7 @@ import { cartOutcome } from '../helpers/machine_program';
 // The optimizer follows values, not registers: a copy reads its source only
 // while the source still holds that value, and a loop that starts at the
 // function entry merges the argument with every later iteration. Each case
-// runs at O0 and O3, interpreted and as generated code, on both machines.
+// runs at O0 and O3 on both machines.
 
 test('a loop at the function entry keeps the argument on its first iteration', () => {
 	assert.deepEqual(cartOutcome('entry_loop', `local function settle(n, flag)

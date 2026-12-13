@@ -8,7 +8,6 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { valueToString } from '../../machine/ts/machine/cpu/value';
 
-import { functionCodeAddress, compiledEntryInImage } from './cpu_execution';
 /** Real allocation admission: no forced-major stress hook or artificial debt. */
 export const gcPressureBody = `
 nonce = 37
@@ -89,14 +88,9 @@ export function runGcPressureStage(cpu: CPU): void {
 	assert.fail('allocation pressure fixture exceeded its bounded grants');
 }
 
-export function exerciseGcPressure(cpu: CPU, compiled = false): void {
+export function exerciseGcPressure(cpu: CPU): void {
 	const global = (name: string) => cpu.getGlobalByKey(cpu.stringPool.find(name)!);
 	runGcPressureStage(cpu);
-	if (compiled) for (const name of ['assign', 'change']) {
-		const pc = functionCodeAddress(cpu, global(name));
-		assert.ok(compiledEntryInImage(cpu.rootThread.currentFrame!.executionImage, pc),
-			`${name} executes a real generated mutation entry`);
-	}
 	const oldNames = ['owner', 'array_owner', 'change', 'read', 'weak', 'entries', 'old_text'];
 	const oldValues = oldNames.map(global);
 	const cell = Closure.captureAddress(cpu.memory, valuePayload(global('change')), 0);

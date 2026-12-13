@@ -208,10 +208,6 @@ bool core_session_environment(unsigned command, void* data) {
 					*(const BmsxGxUploadProfileInterface*)data;
 			session->gx_upload_profile_interface_set = true;
 			return true;
-		case BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE:
-			if (!session->accept_native_compilation_profile_interface) return false;
-			session->native_compilation_profile = *(const BmsxNativeCompilationProfileInterface*)data;
-			return true;
 		case BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE:
 			if (!session->accept_execution_profile_interface) return false;
 			session->execution_profile = *(const BmsxExecutionProfileInterface*)data;

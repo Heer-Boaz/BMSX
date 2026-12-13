@@ -5,7 +5,7 @@ import { outcome, sameOnNativeMachine } from '../helpers/machine_program';
 // Contract 5, GPU: what a command stream leaves in VRAM and in the status ports
 // (docs/book1, "GPU"). A case is a system program that sends words to GP0 and GP1 and
 // returns the VRAM words it reads back through GPUREAD, with the port values it read.
-// Every case runs at O0 and O3, interpreted and as generated code, on the TypeScript and
+// Every case runs at O0 and O3 on the TypeScript and
 // on the C++ machine, and must agree.
 
 const SETUP = `local gp0<const>: *word = 0x0801023c

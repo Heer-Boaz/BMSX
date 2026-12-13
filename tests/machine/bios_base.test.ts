@@ -4,8 +4,7 @@ import { cartOutcome, compileCart, debugCartOutcome, float, sameOnNativeMachine,
 
 // Contract 4, the basic functions and table: as Lua 5.5 defines them. A case is a cart
 // program on the BIOS library and the values it returns; the wording of an error
-// message is not checked. Every case runs at O0 and O3, interpreted and as generated
-// code, on the TypeScript and on the C++ machine, and must agree.
+// message is not checked. Every case runs at O0 and O3 on the TypeScript and on the C++ machine, and must agree.
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
 

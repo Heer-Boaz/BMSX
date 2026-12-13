@@ -26,7 +26,7 @@ TableRecord TableRecord::copyOwn() const {
 	const u32 array = arrayCapacity(), hash = hashSlots();
 	const u32 target = m_heap->budget.allocateRecord(HEADER_BYTES, true, sizeof(Value) * array,
 		static_cast<u32>(TableHeader::ArrayStorage), valueTable(m_address), valueNil(), valueNil(), HEADER_BYTES + storageBytes(array, hash),
-		LuaAllocationMode::Direct, hashStorageBytes(hash), static_cast<u32>(TableHeader::HashStorage));
+		hashStorageBytes(hash), static_cast<u32>(TableHeader::HashStorage));
 	TableRecord copy(*m_heap, target);
 	const u8* ram = m_memory->ramData();
 	copy.copyIntoStorage(copy.arrayAddress(), ram + (arrayAddress() & RAM_RECORD_WORD_MASK), sizeof(Value) * array);
@@ -59,12 +59,6 @@ void TableRecord::initializeFromTemplate(const TableTemplate& source) {
 	writeHeader(TableHeader::Free, static_cast<u32>(source.free));
 	copyIntoStorage(arrayAddress(), source.array, sizeof(Value) * source.arraySize);
 	copyIntoStorage(hashAddress(), source.nodes, hashStorageBytes(source.hashSize));
-}
-
-i32 TableRecord::templateStringNode(const TableTemplate& source, StringId key) noexcept {
-	if (!source.hashSize) return -1;
-	const RebuildBody body{nullptr, const_cast<TableNode*>(source.nodes), source.hashSize, 0u};
-	return body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (source.hashSize - 1u));
 }
 
 void TableRecord::setMetatableAddress(u32 address) {

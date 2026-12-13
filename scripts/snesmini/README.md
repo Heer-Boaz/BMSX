@@ -108,10 +108,7 @@ compatibility across different core, BIOS or cartridge builds is not guaranteed.
 
 ## Core build defaults
 
-The standard SNES Mini core build runs the CPU in the interpreter
-(`BMSX_ENABLE_NATIVE_BLOCKS=OFF`) and enables hybrid rendering. On the Cortex-A7
-the generated code's memory traffic costs more than the instructions it saves;
-the measurements are in `plans/native-call-guard-and-jit-policy-20261208.md`.
+The SNES Mini core uses the CPU interpreter and hybrid rendering.
 GX drawing and scanout use the exact software renderer; GLES2 uploads that frame
 and runs CRT postprocessing and presentation. Selecting GLES2 in the host
 therefore still enables GPU CRT effects, not CPU CRT processing.
@@ -119,11 +116,8 @@ therefore still enables GPU CRT effects, not CPU CRT processing.
 The separate emulation/render submission worker described below remains opt-in;
 it is not required by hybrid rendering.
 
-Other platform builds keep native CPU execution with synchronous compilation and
-hardware GLES2 drawing by default. Direct CMake builds can select
-`BMSX_ENABLE_NATIVE_BLOCKS`, `BMSX_NATIVE_COMPILER_WORKER` and
-`BMSX_GLES2_SOFTWARE_GX` independently. Set the last to `OFF` when comparing the
-hardware drawing modes below. This is a build choice, not an automatic fallback.
+Other platform builds use hardware GLES2 drawing by default. Set
+`BMSX_GLES2_SOFTWARE_GX=OFF` when comparing the hardware drawing modes below.
 
 Rebuild the BIOS and cartridges with the current toolchain when updating the core:
 the shared activation-stack call ABI requires matching program images. The deploy

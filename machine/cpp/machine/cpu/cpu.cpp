@@ -10,16 +10,9 @@
 #include "machine/cpu/value_comparison.h"
 #include "machine/cpu/value_length.h"
 #include "common/number_format.h"
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-#include "machine/cpu/jit/worker.h"
-#endif
 
 #include "common/compiler.h"
 #include "common/scope_exit.h"
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-#include "machine/cpu/jit/source_policy.h"
-#include "machine/cpu/jit/runtime/execution.h"
-#endif
 #include "common/endian.h"
 #include "machine/common/numeric.h"
 #include "spec/blua32/numeric.h"
@@ -109,12 +102,6 @@ CPU::CPU(
 }
 
 CPU::~CPU() {
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	m_nativeCompilerWorker.reset();
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	clearNativeContinuationBindings();
-#endif
 	m_memory.detachMappedPageInvalidator();
 }
 
@@ -123,7 +110,7 @@ Value CPU::createBuiltinFunction(BuiltinFunctionId id) {
 }
 
 TableRecord CPU::createTable(int arraySize, int hashSize) {
-	return TableRecord(m_heap, allocateTable(arraySize, hashSize, LuaAllocationMode::Direct));
+	return TableRecord(m_heap, allocateTable(arraySize, hashSize));
 }
 
 // A closure record of `count` captures, still unbound; a RAM record's entry is latched in it.
@@ -132,18 +119,10 @@ u32 CPU::allocateClosure(const FunctionPrototype& prototype, u32 count) {
 	const u32 address = m_luaHeap.allocateRecord(closureRecordBytes(count, latched), true, 0, 0);
 	ClosureRecord::initialize(m_memory, address, prototype, m_heap.white(), count, latched);
 	m_heap.publishObject(address);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!latched) {
-		if (const auto* v = m_functionRecordLatch.image->romFunctions.find(prototype.functionAddress)) v->countNativeClosure();
-	}
-#endif
 	return address;
 }
 
 void CPU::reset() {
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	discardNativeCompilation();
-#endif
 	const Blua32ExecutionBoot systemBoot =
 		m_executionAddressSpace.resolveSystemDomain();
 	const u32 systemResetFunctionAddress = systemBoot.startupFunctionAddress;
@@ -171,9 +150,6 @@ void CPU::reset() {
 	m_nmiReturnExceptionDomainWord = 0u;
 	m_memory.clearMappedPageWriteWatches();
 	if (!setProgramHeapFloor(systemBoot.staticEnd)) { hardHalt(); return; }
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	clearNativeContinuationBindings();
-#endif
 	for (auto& image : m_executionImagesByDomain) image.reset();
 	m_unpublishedRomMask = 0u;
 	m_stringPool.clearRomTables();
@@ -447,10 +423,6 @@ u8 CPU::selectDispatchOp(Blua32ExecutionImage& image, PreparedCode& code, u32 in
 	const auto& observed = m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)];
 	if (observed.contains(pc)) return dispatchByte(DispatchOp::Observe);
 	if (op >= BC_COUNT) return op;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (nativeLoopBranch(op, word)) return dispatchByte(DispatchOp::HotLoop);
-	if (index == 0) return dispatchByte(DispatchOp::HotCall);
-#endif
 	const FusionFirst first = fusionFirst(op);
 	if (!fuse || first == FusionFirst::None || index + 1u >= code.length() || observed.contains(pc + INSTRUCTION_BYTES)) return op;
 	if (instructionOp(code.words[index + 1u]) == dispatchByte(DispatchOp::Refresh) && !refreshWord(image, code, index + 1u, false)) return op;
@@ -475,9 +447,6 @@ BMSX_NOINLINE u32 CPU::refreshCallWord(CallFrame& caller, PreparedCode& code, u3
 
 // Words [first, end) of a function changed or must select their dispatch again.
 void CPU::refreshCodeWords(PreparedCode& code, u32 first, u32 end) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	retireNativeInstructionUsers(code, first, end, NativeRetirement::SourceChanged);
-#endif
 	for (u32 word = first; word < end; ++word) code.setDispatchOp(word, dispatchByte(DispatchOp::Refresh));
 }
 
@@ -648,12 +617,6 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 
 void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	requirePublishedState();
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	discardNativeCompilation();
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	clearNativeContinuationBindings();
-#endif
 	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
 	m_rootView.select(state.rootThreadAddress);
 	for (auto& view : m_transferViews) view.select(0u);
@@ -676,19 +639,6 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 			globalNameBase += m_imageValidator.globalNameCount;
 		}
 	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// Seed the new image's closure profile, independently of the restored sweep cursor.
-	m_heap.visitObjectRecords(this, [](void* context, u32 address) {
-		auto& cpu = *static_cast<CPU*>(context);
-		const auto kind = cpu.m_memory.readRamRecordByte(address);
-		if (kind != static_cast<u8>(ValueTag::Closure)) return;
-		const ClosureRecord::BindingFlags binding{cpu.m_memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)};
-		if (binding.latched() || cpu.m_heap.sweepGarbage(address)) return;
-		const u32 function = cpu.m_memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-		const auto& image = cpu.m_executionImagesByDomain[binding.domain() + 1];
-		if (const auto* v = image ? image->romFunctions.find(function) : nullptr) v->countNativeClosure();
-	});
-#endif
 	m_systemImage = m_executionImagesByDomain[static_cast<size_t>(SYSTEM_EXECUTION_DOMAIN_ID + 1)].get();
 	Blua32ExecutionImage* executionImage = m_executionImagesByDomain[static_cast<size_t>(state.activeExecutionDomainId + 1)].get();
 	latchActiveExecutionImage(state.activeExecutionDomainId, executionImage);
@@ -813,7 +763,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		case BuiltinFunctionId::TableCopy: {
 			const Value source = args[0];
 			if (valueTag(source) == ValueTag::RomTable) {
-				out.push_back(valueTable(allocateTemplateTable(m_heap.romTables.tableTemplate(valuePayload(source)), LuaAllocationMode::Direct)));
+				out.push_back(valueTable(allocateTemplateTable(m_heap.romTables.tableTemplate(valuePayload(source)))));
 				break;
 			}
 			if (!valueIsTable(source)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -1097,9 +1047,6 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 void CPU::deliverLuaFault(u32 reason, Value error) {
 	for (;;) {
 		try {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
-#endif
 			if (!handleProtectedCallError(reason, error)) {
 				error = propagatedError(error);
 				if (!returnThreadError(error)) { enterLuaFaultException(reason, error); return; }
@@ -1495,9 +1442,6 @@ CallFrame* CPU::enterException(
 	u32 causeWord,
 	u32 epcWord
 ) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
-#endif
 	m_exceptionDomainWord = static_cast<u32>(m_activeExecutionDomainId);
 	m_cop0Words[COP0_EPC] = epcWord;
 	m_cop0Words[COP0_CAUSE] = causeWord;
@@ -1571,8 +1515,8 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 next
 	frame.setPc(nextPc);
 }
 
-// Instruction observation executes each guest word as itself: no fused pair
-// or native tier, but a pending preparation or an observation point.
+// Instruction observation executes each guest word as itself: preserve only
+// pending preparation and observation points.
 inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
 	return op == dispatchByte(DispatchOp::Observe) || op == dispatchByte(DispatchOp::Refresh) ? op : instructionOp(code.base[index]);
 }
@@ -1628,8 +1572,7 @@ inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
 //  5. A rewind-history test on each register store. The thread's whole window
 //     is recorded once per history epoch (Thread::recordWindowWrites, at fetch
 //     and at every RESUME), and fast stores use the admitted ValueSpan stores
-//     (STORE_REGISTER / STORE_PRIMITIVE / SET_REGISTER_FAST). The native tier
-//     uses the same contract.
+//     (STORE_REGISTER / STORE_PRIMITIVE / SET_REGISTER_FAST).
 //
 //  6. Byte or memcpy stores into registers on the hot path. A char-typed store
 //     may modify any object, which forces GCC to reload the grant
@@ -1653,7 +1596,7 @@ inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
 //     instructionBudgetRemaining is its published copy, with the same
 //     discipline as the frame PC: publishScalarFrontier stores it, fetch and
 //     RESUME load it. Every path that lets a helper read or debit the grant
-//     (builtins, metamethods, CALL/RET, STWORDS, native entry, faults)
+//     (builtins, metamethods, CALL/RET, STWORDS, faults)
 //     publishes first, so the member is current exactly while the loop holds
 //     no frontier. The instrumented loop charges the member directly.
 //     Rejected earlier on Thumb-2 (the eight callee-saved registers were taken,
@@ -1679,7 +1622,6 @@ inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
 template <bool Instrumented>
 BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	instructionBudgetRemaining = instructionBudget;
-	BMSX_TRACE_ONLY(NativeTraceGrant traceGrant(m_traceObserver, instructionBudgetRemaining);)
 	Thread& thread = *m_activeThread;
 	ExecutionHookBinding hookBinding;
 	if constexpr (Instrumented) {
@@ -1759,11 +1701,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 		} \
 	} \
 } while (0)
-	// The frontier BEFORE the fetched word: it has not been issued (native
-	// entry, hot counters, a failed Refresh). lastPc is the predecessor of
-	// ip - 1 and the frame PC is the fetched word's own PC.
-#define PUBLISH_UNISSUED_FRONTIER() \
-	publishScalarFrontier(*frame, PREDECESSOR_PC(ip - 1), CURRENT_PC, budget)
 	// Take the frontier back after a helper published it. Re-derives ip and
 	// the branch state from the frame (the helper may have moved the PC),
 	// reloads Top, re-records the window for rewind history (the helper may
@@ -1791,41 +1728,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	//                         after the loop has left and re-entered.
 	//   SCALAR_EXIT_REQUESTED cold test (frame rebind) whether a request is
 	//                         pending.
-	// Native builds keep the row in NativeTraceRecording (it also selects the
-	// record row, LuaJIT's DISPMODE_REC); other computed-goto builds keep a
-	// local row pointer. The row pointer is loaded on every dispatch anyway,
-	// so selecting a row costs nothing per instruction.
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-#define REQUEST_SCALAR_EXIT() m_nativeTrace.requestExit(true)
-#define ENTER_SCALAR_DISPATCH() m_nativeTrace.requestExit(false)
-#define SCALAR_EXIT_REQUESTED m_nativeTrace.exitRequested
-	if constexpr (!Instrumented) {
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wpedantic"
-#define BC(name) &&op_##name,
-#define OP(name) &&op_##name,
-		static constinit const NativeTraceRecording::Dispatch targets[] = {
-			{
-#include "spec/blua32/bytecode_list.inl"
-#include "machine/cpu/dispatch_op_list.inl"
-			},
-			[](const void* record) constexpr {
-				NativeTraceRecording::Dispatch row{};
-				row.fill(record);
-				return row;
-			}(&&dispatch_record),
-			[](const void* exit) constexpr {
-				NativeTraceRecording::Dispatch row{};
-				row.fill(exit);
-				return row;
-			}(&&dispatch_exit)
-		};
-#undef OP
-#undef BC
-#pragma GCC diagnostic pop
-		if (!m_nativeTrace.ordinary) m_nativeTrace.dispatch = m_nativeTrace.ordinary = targets;
-	}
-#else
 	const void* const* ordinaryTargets = nullptr;
 	const void* const* exitTargets = nullptr;
 	if constexpr (!Instrumented) {
@@ -1854,7 +1756,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #define REQUEST_SCALAR_EXIT() (scalarDispatch = exitTargets)
 #define ENTER_SCALAR_DISPATCH() (scalarDispatch = ordinaryTargets)
 #define SCALAR_EXIT_REQUESTED (scalarDispatch == exitTargets)
-#endif
 #define DISPATCH_CONTINUES() (BUDGET > 0)
 #else
 	// A switch has no row to select: the exit request is a flag.
@@ -1863,23 +1764,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #define ENTER_SCALAR_DISPATCH() (scalarExitRequested = false)
 #define SCALAR_EXIT_REQUESTED scalarExitRequested
 #define DISPATCH_CONTINUES() (!scalarExitRequested && BUDGET > 0)
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	NativeCpuRunState nativeState(*this);
-	const NativeBlock* nativeBlock = nullptr;
-	BMSX_TRACE_ONLY(nativeState.state.traceGrant = &traceGrant;
-		const auto traceScalarIssue = [&](u32 wordIndex, u8 dispatch) {
-			if (dispatch == dispatchByte(DispatchOp::Refresh) || dispatch == dispatchByte(DispatchOp::Compiled)) return;
-			const u8 bc = instructionOp(code->base[wordIndex]);
-			const u32 pc = code->firstPc + wordIndex * INSTRUCTION_BYTES;
-			const u8 context = (m_nativeTrace.phase == NativeTraceRecording::Recording ? ScalarRecording : 0)
-				| (m_heap.finalMarkPending() ? ScalarAtomic : 0) | (Instrumented ? ScalarHook : 0)
-				| (nativeState.replay && nativeState.replay->pc == pc ? ScalarRestart : 0);
-			const bool entry = dispatch == dispatchByte(DispatchOp::HotLoop)
-				|| (dispatch == dispatchByte(DispatchOp::HotCall) && frame->hotCallEntry);
-			traceGrant.at(NativeTraceTier::Scalar, pc, bc, BUDGET, dispatch, context,
-				entry, bc < BC_COUNT && nativeSourceOpcode(static_cast<u8>(BC_OPERATION[bc])));
-		};)
 #endif
 	for (;;) {
 		try {
@@ -1925,11 +1809,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 				if ((m_runSignals & RunNonMaskableInterrupt) != 0u
 					|| ((m_cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) != 0u
 						&& m_irqController.hasAssertedMaskableInterruptLine())) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					nativeState.replay.reset();
-					nativeState.resumeTracePc.reset();
-					nativeState.hotGuard = {};
-#endif
 					enterPendingInterrupt();
 					continue;
 				}
@@ -1968,16 +1847,6 @@ dispatch_fetch: {
 				ENTER_SCALAR_DISPATCH();
 			}
 			m_lastExecutionDomainId = image->executionDomainId;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			if constexpr (!Instrumented) {
-				if (nativeState.resumeTracePc) {
-					const u32 target = *std::exchange(nativeState.resumeTracePc, {});
-					auto origin = std::exchange(nativeState.hotGuard, {});
-					if (target == pc && origin.parent->m_cache && m_nativeTrace.phase == NativeTraceRecording::Idle)
-						startNativeRecording(*frame, pc, std::move(origin), {});
-				}
-			}
-#endif
 			}
 
 // Reached only from scalar handlers; the instrumented instantiation has none.
@@ -2058,31 +1927,15 @@ dispatch_word: __attribute__((unused));
 } while (0)
 
 dispatch_select:
-			// The dynamic row, LuaJIT's GG->dispatch[0..GG_LEN_SDISP): the
-			// ordinary row, the record row (native trace recording) or the exit
-			// row. A mode change replaces the row pointer; handlers never test
-			// a mode. dispatch_op re-dispatches through the static ordinary row
-			// (LuaJIT's GG_DISP2STATIC), which a record or observe step uses to
-			// execute the word itself.
 #if defined(BMSX_COMPUTED_DISPATCH)
 			if constexpr (!Instrumented) {
-				BMSX_TRACE_ONLY(traceScalarIssue(WORD_INDEX, op);)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				goto *(*m_nativeTrace.dispatch)[op];
-#else
 				goto *scalarDispatch[op];
-#endif
 #pragma GCC diagnostic pop
-			}
-#elif defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			if constexpr (!Instrumented) {
-				if (m_nativeTrace.phase == NativeTraceRecording::Recording) goto dispatch_record;
 			}
 #endif
 dispatch_op:
-			BMSX_TRACE_ONLY(traceScalarIssue(WORD_INDEX, op);)
 			// A plain if, not if constexpr: the row jumps (dispatch_select)
 			// enter the handler labels below, and C++ forbids jumping into a
 			// constexpr-if branch. The copy without an entry is dropped.
@@ -2099,11 +1952,7 @@ dispatch_op:
 #if defined(BMSX_COMPUTED_DISPATCH)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				goto *(*m_nativeTrace.ordinary)[op];
-#else
 				goto *ordinaryTargets[op];
-#endif
 #pragma GCC diagnostic pop
 				// The instrumented instantiation keeps these labels without entries.
 #define DISPATCH_LABEL(name) op_##name: __attribute__((unused)); DISPATCH_CHARGE(name);
@@ -2138,38 +1987,6 @@ dispatch_exit: __attribute__((unused));
 			goto dispatch_continue;
 #endif
 
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-dispatch_record: __attribute__((unused));
-			if constexpr (!Instrumented) {
-				if (op != dispatchByte(DispatchOp::Refresh)) op = recordNativeInstruction(*frame, *code, CURRENT_PC, op);
-			}
-			goto dispatch_op;
-
-dispatch_native_block: {
-				BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Native, CURRENT_PC, 0, instructionBudgetRemaining); nativeState.witness = {};)
-				PUBLISH_UNISSUED_FRONTIER();
-				scalarFrame = nullptr;
-				nativeState.enterFrame(*frame, instructionBudgetRemaining);
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-				const int nativeStartBudget = nativeState.state.remainingCycles;
-#endif
-				if (const auto* busExit = nativeBlock->execute(nativeState)) dispatchNativeExit(&nativeState, busExit);
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-				m_diagnosticExecutionProfile.nativeOriginCycles += static_cast<i64>(nativeStartBudget) - instructionBudgetRemaining;
-				const auto& counts = nativeState.state.diagnosticOpcodes;
-				auto& total = m_diagnosticExecutionProfile.nativeOpcodes;
-				total.newt += counts.newt;
-				total.call += counts.call;
-				total.setfield += counts.setfield;
-				total.concat += counts.concat;
-				total.concatn += counts.concatn;
-#endif
-				BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Frontier, 0, 0, instructionBudgetRemaining);
-					if (m_traceObserver) m_traceObserver->stopped(nativeState.witness);)
-				if (nativeState.error) std::rethrow_exception(std::exchange(nativeState.error, {}));
-				DISPATCH_CONTINUE();
-			}
-#endif
 
 dispatch_enter_window: __attribute__((unused));
 			// Continue in another window of this thread (CPU::enterLuaCall,
@@ -2194,9 +2011,7 @@ dispatch_rebind_frame:
 			// first (or the caller's successor) word, dispatched here: LuaJIT's
 			// ins_call ends in `ldr INS, [PC], #4` into the callee's BC_FUNCF
 			// and BC_RET's ins_next continues the caller, without a return to
-			// the outer loop (vm_arm.dasc). The callee's entry work (hot
-			// counting, native entry) is its first word's dispatch op, as in
-			// BC_FUNCF. The helper published the frontier, so RESUME re-derives
+			// the outer loop (vm_arm.dasc).  The helper published the frontier, so RESUME re-derives
 			// ip, the grant, history and the final-mark exit; the grant test
 			// and the exit row are DISPATCH_NEXT's. One shared block, not a
 			// copy per handler: assigning frame/code in CALL and RET made
@@ -2262,7 +2077,6 @@ dispatch_continue:
 }
 
 #undef RESUME_SCALAR_FRONTIER
-#undef PUBLISH_UNISSUED_FRONTIER
 #undef PUBLISH_SCALAR_FRONTIER
 #undef ENTER_PUBLISHED_PC
 #undef WORD_INDEX
@@ -2279,44 +2093,15 @@ RunResult CPU::run(int instructionBudget) {
 	if (m_unpublishedRomMask != 0u)
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
 	for (;;) {
-		const RunResult result = m_runEntry(*this, instructionBudget);
+		const RunResult result = m_executionHookBinding.hook ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
 		if ((m_runSignals & RunThreadSwitch) == 0u) return result;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
-#endif
 		m_runSignals &= ~(RunThreadSwitch | RunYield);
 		instructionBudget = instructionBudgetRemaining;
 		if (instructionBudget <= 0) return RunResult::Yielded;
 	}
 }
 
-RunResult CPU::runNormal(CPU& cpu, int instructionBudget) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	cpu.synchronizeNativeHistoryWrites();
-#endif
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	cpu.publishNativeCompilation();
-#endif
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	if (cpu.m_nativeTrace.phase == NativeTraceRecording::Ready) cpu.submitNativeRecording();
-#endif
-	return cpu.runLoop<false>(instructionBudget);
-}
-
-RunResult CPU::runInstrumented(CPU& cpu, int instructionBudget) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (cpu.m_nativeTrace.phase == NativeTraceRecording::Recording) cpu.m_nativeTrace.cancel();
-#endif
-	return cpu.runLoop<true>(instructionBudget);
-}
-
 void CPU::setInstructionObserver(InstructionObserverBinding binding) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	m_nativeTrace.cancel();
-#endif
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	discardNativeCompilation();
-#endif
 	m_instructionObserver = std::move(binding);
 	// Predecessors may have fused across a newly observed PC.
 	for (auto& image : m_executionImagesByDomain) if (image) refreshAllCode(*image);
@@ -2324,9 +2109,6 @@ void CPU::setInstructionObserver(InstructionObserverBinding binding) {
 
 void CPU::setExecutionHook(ExecutionHookBinding binding) {
 	m_executionHookBinding = binding;
-	m_runEntry = binding.hook == nullptr
-		? &CPU::runNormal
-		: &CPU::runInstrumented;
 }
 
 // Discard every frame above the one with this base (0: every frame), and the protected
@@ -2838,13 +2620,6 @@ void CPU::markScopedRoots(GcHeap& heap) {
 size_t CPU::rootBankSlots(GcRootBank bank) const {
 	if (bank == GcRootBank::SystemGlobals) return m_systemGlobalBank.count();
 	if (bank == GcRootBank::Globals) return m_globalBank.count();
-	if (bank == GcRootBank::TraceConstants) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		return m_nativeTraceRoots.size();
-#else
-		return 0;
-#endif
-	}
 	return m_completionValueCount;
 }
 
@@ -2858,12 +2633,6 @@ void CPU::markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end) 
 		}
 		return;
 	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (bank == GcRootBank::TraceConstants) {
-		m_nativeTraceRoots.mark(heap, first, end);
-		return;
-	}
-#endif
 	for (size_t slot = first; slot < end; ++slot) heap.markValue(m_completionValues.get(slot));
 }
 

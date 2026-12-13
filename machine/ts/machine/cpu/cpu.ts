@@ -26,11 +26,10 @@ import {
 } from '../memory/memory';
 import { readLE32 } from '../../common/endian';
 import type { IrqController } from '../devices/irq/controller';
-import { OpCode, decodeValueCount, encodeFixedValueCount, opcodeHasBranchTarget } from '../../spec/blua32/opcode';
+import { OpCode, decodeValueCount, encodeFixedValueCount } from '../../spec/blua32/opcode';
 import {
 	BC_ARITH_FIRST_KV, BC_ARITH_FIRST_VV, BC_COUNT, BC_COMPARE_EXPECTED, BC_COMPARE_FIRST_KV, BC_COMPARE_FIRST_VK,
 	BC_COMPARE_FIRST_VV, BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST, BC_STORE_FIRST, Bc,
-	type DecodedOperation,
 } from '../../spec/blua32/bytecode';
 import {
 	cop0FieldImplemented,
@@ -129,8 +128,6 @@ import {
 	DISPATCH_CYCLES,
 	DispatchOp,
 	createPreparedCode,
-	decodePreparedCode,
-	decodePreparedWord,
 	preparedWordCycles,
 	readFunctionRecord,
 	readPublishedPrototype,
@@ -146,21 +143,11 @@ import { FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_
 import { Thread, ThreadStatus } from './thread';
 import { FrameCursor, ThreadField, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
 import { VALUE_SLOT_BYTES } from './value_storage';
-import { LuaAllocationMode, LuaHeap } from './lua_heap';
+import { LuaHeap } from './lua_heap';
 import { HeapAllocator } from './heap_allocator';
-import {
-	CpuExecutionBackend, CompiledBlockExit, COMPILED_BLOCK_THRESHOLD, COMPILED_SIDE_EXIT_THRESHOLD, COMPILED_SIDE_EXIT_TRIES,
-	compiledBlockEndsBlock, compiledBlockComparison, compiledBlockHasContinuation, compiledBlockAdmits,
-	type CompiledBlockExitSite,
-} from './compiled_block';
-import { CompiledCodeCache, compiledBlocksOf, linkCompiledBlock, setDispatchOp } from './compiled_code_cache';
-import { CompiledSourceGraph, SourceWord } from './compiled_source_graph';
-import { compileJavaScriptRegion, type CompiledRegion, type CompiledRegionRunState } from './compiled_region';
 
 // start repeated-sequence-acceptable -- Lua VM/table/register hot paths deliberately keep short copy/update sequences inline.
 // start normalized-body-acceptable -- Specialized Lua VM accessors stay split so the fast paths avoid dispatch helpers.
-
-
 
 // Main RAM owns language heap and stack records; this state is CPU latches only.
 export type CpuRuntimeState = {
@@ -214,8 +201,6 @@ export const enum RunResult {
 
 // Destination register of an unread concat prefix in a placement base word.
 const CONCAT_DEST_MASK = 0x3fff;
-const SCALAR_DISPATCH = Symbol('ScalarDispatch');
-const NO_COMPILED_REGIONS: ReadonlySet<CompiledRegion> = new Set();
 
 /** Host-only configuration. Borrowed registers are read-only; never retain them or execute guest code. */
 export type InstructionObserverBinding = {
@@ -227,7 +212,6 @@ export type ExecutionHook = (
 	executionDomainId: ExecutionDomainId,
 	pc: number,
 ) => boolean;
-
 
 // A store into a value that is no RAM table: a RomTable is read-only, anything else no table.
 function nonTableStoreError(base: Value): LuaExecutionError {
@@ -286,11 +270,6 @@ export class CPU implements MappedPageInvalidator {
 	private executionHookDomainMask: ExecutionDomainMask = 0;
 	private preMaskableInterruptExecutionHookDomainMask: ExecutionDomainMask = 0;
 	private runEntry = this.runNormal;
-	private compiledSourceGraph: CompiledSourceGraph | null = null;
-	private readonly compiledCodeCache = new CompiledCodeCache();
-	private readonly compiledRunState: CompiledRegionRunState = {
-		remainingCycles: 0, memoryAddress: 0,
-	};
 	private readonly registerBuiltinArgsScratch = new ScratchBuffer<BuiltinArgsView>(
 		() => new BuiltinArgsView(),
 		1,
@@ -332,8 +311,6 @@ export class CPU implements MappedPageInvalidator {
 	private readonly latchedCallEntry: Closure.FunctionEntry = { codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0 };
 	private readonly positionEntry: Closure.FunctionEntry = { codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0 };
 	private readonly framePositions = (thread: number, index: number): number => this.readThreadFramePc(thread, index);
-	// Operands decoded on demand for native compilation.
-	private readonly decodedOperation: DecodedOperation = { op: OpCode.MOV, a: 0, b: 0, c: 0, bx: 0 };
 	private readonly systemGlobalBank: GlobalBank;
 	private readonly globalBank: GlobalBank;
 	private completionValueSlots = new ValueSlots(8);
@@ -343,9 +320,6 @@ export class CPU implements MappedPageInvalidator {
 		memory: Memory,
 		private readonly irqController: IrqController,
 		private readonly executionAddressSpace: ExecutionAddressSpace,
-		// The interpreter is the default: on BMSX's high-level opcodes the
-		// generated JavaScript costs more time, memory and warm-up than it saves.
-		private readonly executionBackend = CpuExecutionBackend.Interpreter,
 	) {
 		this.memory = memory;
 		this.indexedFrame = new FrameCursor(memory);
@@ -370,20 +344,15 @@ export class CPU implements MappedPageInvalidator {
 		this.memory.attachMappedPageInvalidator(this);
 	}
 
-	public createTable(arraySize: number = 0, hashSize: number = 0): number {
-		return this.allocateTable(arraySize, hashSize, LuaAllocationMode.Direct);
-	}
-
 	// The record and both parts in one admission (lj_tab.c newtab).
-	private reserveTableRecord(arraySize: number, hashNodes: number, mode: LuaAllocationMode): number {
+	private reserveTableRecord(arraySize: number, hashNodes: number): number {
 		return this.luaHeap.allocateRecord(TableRecords.HEADER_BYTES, true, VALUE_BYTES * arraySize,
-			TableHeader.ArrayStorage, valueNil(), valueNil(), valueNil(), TableRecords.HEADER_BYTES + TableRecords.storageBytes(arraySize, hashNodes), mode, TableRecords.hashStorageBytes(hashNodes), TableHeader.HashStorage);
+			TableHeader.ArrayStorage, valueNil(), valueNil(), valueNil(), TableRecords.HEADER_BYTES + TableRecords.storageBytes(arraySize, hashNodes), TableRecords.hashStorageBytes(hashNodes), TableHeader.HashStorage);
 	}
 
-	public allocateTable(arraySize: number, hashSize: number, mode: LuaAllocationMode): number {
+	public createTable(arraySize: number = 0, hashSize: number = 0): number {
 		const hashCapacity = tableHashCapacity(hashSize);
-		const address = this.reserveTableRecord(arraySize, hashCapacity, mode);
-		if (address === 0) return 0;
+		const address = this.reserveTableRecord(arraySize, hashCapacity);
 		this.gc.tables.initialize(address, arraySize, hashCapacity);
 		this.gc.publishObject(address);
 		if (this.localRootScopeDepth > 0) this.localRoots.push(valueTable(address));
@@ -391,9 +360,8 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	// lj_tab.c lj_tab_dup.
-	public allocateTemplateTable(source: TableTemplate, mode: LuaAllocationMode): number {
-		const address = this.reserveTableRecord(source.arraySize, source.hashSize, mode);
-		if (address === 0) return 0;
+	private allocateTemplateTable(source: TableTemplate): number {
+		const address = this.reserveTableRecord(source.arraySize, source.hashSize);
 		this.gc.tables.initializeFromTemplate(address, source);
 		this.gc.publishObject(address);
 		if (this.localRootScopeDepth > 0) this.localRoots.push(valueTable(address));
@@ -587,13 +555,12 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private executeNewTable(frame: CallFrame, destination: number, arraySize: number, hashSize: number): void {
-		frame.registers.setTable(destination, this.allocateTable(arraySize, hashSize, LuaAllocationMode.Direct));
+		frame.registers.setTable(destination, this.createTable(arraySize, hashSize));
 	}
 
 	private executeTemplateCopy(frame: CallFrame, destination: number, ordinal: number): void {
-		frame.registers.setTable(destination, this.allocateTemplateTable(frame.executionImage.tableTemplates[ordinal], LuaAllocationMode.Direct));
+		frame.registers.setTable(destination, this.allocateTemplateTable(frame.executionImage.tableTemplates[ordinal]));
 	}
-
 
 	private finishTableAssignment(frame: CallFrame, key: Value, value: Value, assignment: TableLookupResult): boolean {
 		if (assignment.status === TableLookupStatus.Store) return false;
@@ -708,7 +675,6 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public reset(): void {
-		this.compiledCodeCache.retireAll();
 		const systemBoot = this.executionAddressSpace.resolveSystemDomain();
 		const systemResetFunctionAddress = systemBoot.startupFunctionAddress;
 		this.clearCompletionValues();
@@ -934,7 +900,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const word = verifyInstructionWord(image, code, readLE32(code.sourceBytes, offset), pc);
 		code.base[index] = word;
-		if (code.decoded !== null) decodePreparedWord(code.decoded, index, this.decodedOperation);
 		code.words[index] = ((word & ~0xff) | this.selectDispatchOp(image, code, index, pc, word, fuse)) >>> 0;
 		return true;
 	}
@@ -944,15 +909,6 @@ export class CPU implements MappedPageInvalidator {
 		const observed = this.instructionObserver?.points[image.executionDomainId + 1];
 		if (observed?.has(pc)) return DispatchOp.Observe;
 		if (op >= BC_COUNT) return op;
-		if (this.executionBackend === CpuExecutionBackend.JavaScript) {
-			const blocks = code.compiledBlocks;
-			if (blocks !== null && blocks.entries[index] !== null) return DispatchOp.Compiled;
-			const loop = (op === Bc.JMP || op === Bc.JMPIF || op === Bc.JMPIFNOT || op === Bc.FORLOOP || op === Bc.ITERL) && instructionJ(word) < 0;
-			if (loop || index === 0) {
-				compiledBlocksOf(code).visits[index] = 0;
-				return loop ? DispatchOp.HotLoop : DispatchOp.HotCall;
-			}
-		}
 		const first = fusionFirst(op);
 		if (!fuse || first === FusionFirst.None || index + 1 >= code.words.length || observed?.has((pc + INSTRUCTION_BYTES) >>> 0)) return op;
 		if ((code.words[index + 1] & 0xff) === DispatchOp.Refresh && !this.refreshWord(image, code, index + 1, false)) return op;
@@ -966,8 +922,7 @@ export class CPU implements MappedPageInvalidator {
 
 	/** Words [first, end) of a function changed or must select their dispatch again. */
 	private refreshCodeWords(code: PreparedCode, first: number, end: number): void {
-		this.compiledCodeCache.retireCode(code, first, end);
-		for (let word = first; word < end; ++word) setDispatchOp(code, word, DispatchOp.Refresh);
+		code.words.fill(DispatchOp.Refresh, first, end);
 	}
 
 	private refreshAllCode(image: Blua32ExecutionImage): void {
@@ -1294,7 +1249,6 @@ export class CPU implements MappedPageInvalidator {
 		this.yieldRequested = false;
 	}
 
-
 	public clearHaltUntilIrq(): void {
 		this.waitingForInterrupt = false;
 		this.yieldRequested = false;
@@ -1331,7 +1285,6 @@ export class CPU implements MappedPageInvalidator {
 		this.yieldRequested = false;
 	}
 
-
 	public isUserMode(): boolean {
 		return (this.cop0Words[COP0_STATUS] & CPU_STATUS_USER_MODE_CURRENT) !== 0;
 	}
@@ -1344,13 +1297,6 @@ export class CPU implements MappedPageInvalidator {
 
 	public cancelNonMaskableInterrupt(): void {
 		this.nonMaskableInterruptPending = false;
-	}
-
-	/** A completed builtin exposes a real frame before these events. A fused
-	 * call must not cross that boundary with a virtual result. */
-	public compiledCallNeedsDispatch(): boolean {
-		return this.hardHalted || this.yieldRequested || this.threadSwitchRequested || this.memoryWriteBlocked
-			|| this.nonMaskableInterruptPending || this.canAcceptMaskableInterruptLine() || this.isHaltedUntilIrq();
 	}
 
 	public canAcceptMaskableInterruptLine(): boolean {
@@ -2229,231 +2175,8 @@ export class CPU implements MappedPageInvalidator {
 		else this.continueWordStores(frame, address, registerIndex, wordCount);
 	}
 
-	private prepareCompiledRegion(frame: CallFrame, code: PreparedCode, word: number, pc: number, continuation = false): void {
-		const image = frame.executionImage, blocks = compiledBlocksOf(code);
-		if (blocks.oversized?.has(word)) return;
-		if (continuation) ++code.continuationVisits![word];
-		const decoded = code.decoded ??= decodePreparedCode(code);
-		const words = code.words, length = words.length;
-		const graph = this.compiledSourceGraph ??= new CompiledSourceGraph();
-		graph.begin(code.firstPc, length);
-		graph.enqueue(pc, true, true);
-		// Every word the graph consumes is prepared first: unprepared words have no operands yet.
-		const prepared = (index: number) => (words[index] & 0xff) !== DispatchOp.Refresh || this.refreshWord(image, code, index, true);
-		for (let next = 0; next < graph.pendingCount; ++next) {
-			const cursor = graph.pending[next], successor = cursor + 1;
-			const successorPc = (code.firstPc + successor * INSTRUCTION_BYTES) >>> 0;
-			// Link to another published entry without replacing its region.
-			if (blocks.entries[cursor] !== null) continue;
-			if (!prepared(cursor) || (words[cursor] & 0xff) === DispatchOp.Observe) continue;
-			const op = decoded.ops[cursor];
-			graph.flags[cursor] |= SourceWord.Available;
-			if (compiledBlockComparison(op)) {
-				if (prepared(successor)) {
-					graph.skipWidths[cursor] = 1;
-					graph.enqueue((successorPc + INSTRUCTION_BYTES) >>> 0, true);
-					if (decoded.ops[successor] === OpCode.JMP && decoded.a[successor] === 0
-						&& (words[successor] & 0xff) !== DispatchOp.Observe) {
-						// The fused edge does not need an independent JMP entry.
-						graph.enqueue(decoded.bx[successor], true);
-						continue;
-					}
-				}
-				graph.enqueue(successorPc, true);
-			} else if (opcodeHasBranchTarget(op)) {
-				graph.enqueue(decoded.bx[cursor], true);
-				if (op !== OpCode.JMP && op !== OpCode.ISNEXT) graph.enqueue(successorPc, true);
-			} else if (!compiledBlockEndsBlock(op, decoded.b[cursor])) {
-				graph.enqueue(successorPc, false);
-			} else if (compiledBlockHasContinuation(op, decoded.b[cursor])) graph.enqueue(successorPc, true);
-		}
-		const entryIndex = (pc - code.firstPc) / INSTRUCTION_BYTES;
-		if (!(graph.flags[entryIndex] & SourceWord.Available)) { setDispatchOp(code, word, instructionOp(code.base[word])); return; }
-		const plans = graph.plan(decoded, image);
-		const region = compileJavaScriptRegion(plans, image, this,
-			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words, code.lane);
-		if (!this.compiledCodeCache.install(region, NO_COMPILED_REGIONS)) {
-			(blocks.oversized ??= new Set()).add(word);
-			setDispatchOp(code, word, instructionOp(code.base[word]));
-		}
-	}
-
-	private executeCompiledBlock(frame: CallFrame, code: PreparedCode, word: number): typeof SCALAR_DISPATCH | undefined {
-		const thread = this.activeThread;
-		let block = code.compiledBlocks!.entries[word];
-		if (block === null || !this.gc.nativeGrantAllowed()) return SCALAR_DISPATCH;
-		// The first instruction is admitted with positive budget and not yet
-		// charged. Execute its bounded segment and return the complete charge.
-		let remaining = this.instructionBudgetRemaining;
-		if (!compiledBlockAdmits(block, frame, remaining)) return SCALAR_DISPATCH;
-		for (;;) {
-			const registers = frame.registers;
-			const image = frame.executionImage;
-			let current = block;
-			let exit: CompiledBlockExitSite;
-			const run = this.compiledRunState;
-			for (;;) {
-				run.remainingCycles = remaining;
-				exit = current.region.exits[current.region.execute(registers, image.constSlots, current.code, frame, current.entry, run)];
-				remaining = run.remainingCycles;
-				if (exit.exit !== CompiledBlockExit.Continue) break;
-				const target = exit.linkedBlock;
-				if (target === null) break;
-				if (!compiledBlockAdmits(target, frame, remaining)) break;
-				current = target;
-			}
-			this.instructionBudgetRemaining = remaining;
-			frame.pc = exit.nextPc;
-			this.currentInstructionPc = exit.currentPc;
-			this.lastExecutionDomainId = image.executionDomainId;
-			this.lastPc = exit.lastPc;
-			let redispatch = false;
-			switch (exit.exit) {
-				case CompiledBlockExit.Continue: break;
-				case CompiledBlockExit.RegisterClosingSlot: this.registerClosingSlot(frame, exit.exitA); break;
-				case CompiledBlockExit.CloseJump: {
-					const level = exit.exitA - 1;
-					frame.thread.closeUpvalues(frame.stackBase + level);
-					const closing = frame.thread.closingIndex(level);
-					if (closing >= 0) { this.closeJump(frame, closing, level); redispatch = true; }
-					break;
-				}
-				case CompiledBlockExit.PrepareFor:
-					if (!prepareNumericFor(frame.registers, exit.exitA, this.stringPool)) frame.pc = exit.exitBx;
-					break;
-				case CompiledBlockExit.HardHalt: this.hardHalt(); redispatch = true; break;
-				case CompiledBlockExit.ReservedInstruction: this.enterSynchronousException(frame, CPU_CAUSE_CODE_RESERVED_INSTRUCTION); redispatch = true; break;
-				case CompiledBlockExit.Halt: this.haltUntilIrq(); redispatch = true; break;
-				case CompiledBlockExit.ControlFault:
-					if (this.isUserMode()) this.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
-					else this.hardHalt();
-					redispatch = true; break;
-				case CompiledBlockExit.ControlBoundary: redispatch = true; break;
-				case CompiledBlockExit.ExecuteFunction:
-					this.executeFunctionAddress(wordOperand(registers.get(exit.exitA))); redispatch = true; break;
-				case CompiledBlockExit.ExceptionReturn: this.returnFromException(frame); redispatch = true; break;
-				case CompiledBlockExit.CreateClosure:
-					this.executeClosure(frame, exit.exitA, exit.exitC !== 0 ? wordOperand(registers.get(exit.exitBx)) : image.constSlots[2 * exit.exitBx]);
-					redispatch = true; break;
-				case CompiledBlockExit.Concat:
-					redispatch = this.executeConcat(frame, exit.exitA, exit.exitB, exit.exitC); break;
-				case CompiledBlockExit.SetList:
-					this.executeSetList(frame, exit.exitA, exit.exitBx); break;
-				case CompiledBlockExit.ConcatRange:
-					redispatch = this.executeConcatRange(frame, exit.exitA, exit.exitB, exit.exitC); break;
-				case CompiledBlockExit.Call:
-					redispatch = !this.executeCall(frame, exit.exitA, exit.exitB, exit.exitC);
-					break;
-				case CompiledBlockExit.Return:
-					redispatch = !this.executeReturn(frame, exit.exitA, exit.exitB);
-					break;
-				case CompiledBlockExit.DeferredComparison:
-					this.executeDeferredComparison(frame, exit.decoded.ops[exit.exitWord], exit.exitA !== 0,
-						this.readRKValue(frame, exit.exitB), this.readRKValue(frame, exit.exitC));
-					return;
-				case CompiledBlockExit.Arithmetic: {
-					const operation = exit.decoded.ops[exit.exitWord], left = this.readRKValue(frame, exit.exitB);
-					const right = operation === OpCode.UNM || operation === OpCode.BNOT ? left : this.readRKValue(frame, exit.exitC);
-					redispatch = this.executeArithmetic(frame, operation, exit.exitA, left, right);
-					break;
-				}
-				case CompiledBlockExit.SkipInstruction: this.skipNextInstruction(frame); redispatch = true; break;
-				case CompiledBlockExit.IterateTable:
-					if (this.stepTableIterator(registers, exit.exitA, exit.exitC - 1)) break;
-					CPU.placeIteratorCall(registers, exit.exitA);
-					redispatch = !this.executeCall(frame, exit.exitA, exit.exitB, exit.exitC);
-					break;
-				case CompiledBlockExit.Vararg: this.executeVararg(frame, exit.exitA, exit.exitB); break;
-				case CompiledBlockExit.WriteUpvalue:
-					Upvalue.store(this.gc, frame.captureAddress(exit.exitB), registers.getTag(exit.exitA), registers.getPayload(exit.exitA)); break;
-				case CompiledBlockExit.InvalidOperand:
-				case CompiledBlockExit.InvalidConstant: throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				case CompiledBlockExit.GlobalDefined: throw new LuaExecutionError(LUA_FAULT_REASON_GLOBAL_DEFINED);
-				case CompiledBlockExit.Length:
-					redispatch = this.executeLength(frame, exit.exitA, exit.exitB);
-					break;
-				case CompiledBlockExit.AllocateTable:
-					this.executeNewTable(frame, exit.exitA, exit.exitB, exit.exitC);
-					break;
-				case CompiledBlockExit.CopyTemplate:
-					this.executeTemplateCopy(frame, exit.exitA, image.constSlots[2 * exit.exitBx]);
-					break;
-				case CompiledBlockExit.ReadMemory:
-				case CompiledBlockExit.WriteMemory:
-				case CompiledBlockExit.WriteWords: {
-					const address = this.compiledRunState.memoryAddress;
-					if (exit.exit === CompiledBlockExit.ReadMemory) this.executeMemoryLoad(frame, exit.exitA, exit.exitC, address);
-					else if (exit.exit === CompiledBlockExit.WriteWords) this.executeWordStores(frame, address, exit.exitA, exit.exitC);
-					else this.executeMemoryStore(frame, exit.exitA, exit.exitC, address);
-					redispatch = true; break;
-				}
-				case CompiledBlockExit.ReadField:
-					redispatch = this.finishTableRead(frame, exit.exitA, valueString(image.constSlots[2 * exit.exitC]), this.gc.tables.lookup);
-					break;
-				case CompiledBlockExit.ReadInteger:
-				case CompiledBlockExit.ReadIndex: {
-					const base = registers.get(exit.exitB);
-					const key = exit.exit === CompiledBlockExit.ReadInteger ? valueInteger(exit.exitC) : this.readRKValue(frame, exit.exitC);
-					redispatch = this.loadTableIndex(base, key, frame, exit.exitA);
-					break;
-				}
-				case CompiledBlockExit.WriteField:
-				case CompiledBlockExit.WriteInteger:
-				case CompiledBlockExit.WriteIndex: {
-					const base = registers.get(exit.exitA), value = this.readRKValue(frame, exit.exitC);
-					const key = exit.exit === CompiledBlockExit.WriteField ? valueString(image.constSlots[2 * exit.exitB])
-						: exit.exit === CompiledBlockExit.WriteInteger ? valueInteger(exit.exitB) : this.readRKValue(frame, exit.exitB);
-					redispatch = valueTag(key) === ValueTag.String
-						? this.storeTableFieldIndex(frame, base, valuePayload(key), value)
-						: this.storeTableIndex(frame, base, key, value);
-					break;
-				}
-			}
-			// Device/builtin operations may change execution control. Consume those
-			// boundaries in the ordinary CPU loop, without re-running the opcode.
-			if (redispatch && this.compiledCallNeedsDispatch()) return;
-			// Warm continuations, including cross-page calls and builtins, keep the
-			// same generated execution loop. No recursive block or opcode dispatch.
-			remaining = this.instructionBudgetRemaining;
-			// A boundary frame returned (executeSpecialReturn).
-			if (thread.currentFrame === null || this.boundaryReturned || remaining <= 0 || !this.gc.nativeGrantAllowed()) return;
-			frame = thread.currentFrame!;
-			const pc = frame.pc;
-			if (!redispatch && exit.resumesFrame && pc === exit.nextPc && exit.linkedBlock !== null) {
-				// Pure same-frame helpers retain the image and socket selection.
-				// Target retirement already withdraws this intrusive cache link.
-				block = exit.linkedBlock;
-				if (!compiledBlockAdmits(block, frame, remaining)) return;
-				continue;
-			}
-			const receiving = frame.executionImage;
-			if (receiving === null || (pc & (INSTRUCTION_BYTES - 1)) !== 0) return;
-			if (receiving !== this.activeExecutionImage) this.latchActiveExecutionImage(receiving.executionDomainId, receiving);
-			const target = frame.code ?? this.codeForFrame(frame);
-			const index = (pc - target.firstPc) / INSTRUCTION_BYTES;
-			let next = target.compiledBlocks?.entries[index];
-			if (!next) {
-				// This is an executed operation's receiving window, not a guard
-				// replay. The JS backend emits its static graph from the same
-				// demanded head where the C++ backend starts a recording.
-				if (this.instructionObserver?.points[receiving.executionDomainId + 1].has(pc)) return;
-				// Do not compile every one-off transition through cold code.
-				const heat = target.continuationVisits ??= new Uint8Array(target.words.length);
-				if (heat[index] < COMPILED_SIDE_EXIT_THRESHOLD - 1) { ++heat[index]; return; }
-				if (heat[index] >= COMPILED_SIDE_EXIT_THRESHOLD - 1 + COMPILED_SIDE_EXIT_TRIES) return;
-				this.prepareCompiledRegion(frame, target, index, pc, true);
-				next = target.compiledBlocks?.entries[index];
-				if (!next) return;
-			}
-			if (!compiledBlockAdmits(next, frame, remaining)) return;
-			if (!redispatch && receiving === image && pc === exit.nextPc && (exit.resumesFrame || exit.exit === CompiledBlockExit.Continue) && exit.linkedBlock === null
-				&& current.code.compiledBlocks!.entries[current.firstWord] === current) linkCompiledBlock(exit, next);
-			block = next;
-		}
-	}
-
 	// Normal and instrumented execution share the operation, not a second set of opcode bodies.
-	// Selecting the authored row for a debug step also disables fusion and region entry.
+	// Selecting the authored row for a debug step also disables fusion.
 	private constantValue(image: Blua32ExecutionImage, index: number): Value {
 		return valueFromTag(image.constSlots[2 * index + 1], image.constSlots[2 * index]);
 	}
@@ -2726,31 +2449,6 @@ export class CPU implements MappedPageInvalidator {
 					case DispatchOp.InvalidImageOperand:
 						this.instructionBudgetRemaining -= preparedWordCycles(code, index);
 						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-					case DispatchOp.HotCall: case DispatchOp.HotLoop: {
-						const call = op === DispatchOp.HotCall;
-						op = code.base[index] & 0xff;
-						this.instructionBudgetRemaining -= BC_CYCLES[op];
-						if (call && !frame.hotCallEntry) continue;
-						if (call) frame.hotCallEntry = false;
-						const visits = code.compiledBlocks!.visits;
-						if (++visits[index] < COMPILED_BLOCK_THRESHOLD) continue;
-						visits[index] = 0;
-						const head = call ? pc : (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0, headIndex = (head - base) >>> 2;
-						if ((words[headIndex] & 0xff) !== DispatchOp.Compiled) this.prepareCompiledRegion(frame, code, headIndex, head);
-						if ((words[index] & 0xff) === DispatchOp.Compiled) {
-							this.instructionBudgetRemaining += BC_CYCLES[op];
-							op = DispatchOp.Compiled;
-						}
-						continue;
-					}
-					case DispatchOp.Compiled: {
-						frame.hotCallEntry = false;
-						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						if (this.executeCompiledBlock(frame, code, index) !== SCALAR_DISPATCH) return;
-						op = code.base[index] & 0xff;
-						this.instructionBudgetRemaining -= BC_CYCLES[op];
-						continue;
-					}
 					case DispatchOp.FusedShlBxor: case DispatchOp.FusedShrBxor: case DispatchOp.FusedAddShl: {
 						const add = op === DispatchOp.FusedAddShl, first = code.base[index] & 0xff;
 						this.instructionBudgetRemaining -= BC_CYCLES[first];
@@ -3018,15 +2716,6 @@ export class CPU implements MappedPageInvalidator {
 		return registers;
 	}
 
-
-
-
-
-
-
-
-
-
 	private readRKValue(frame: CallFrame, rk: number): Value {
 		return rk < 0 ? valueFromTag(frame.executionImage.constSlots[2 * (-1 - rk) + 1], frame.executionImage.constSlots[2 * (-1 - rk)]) : frame.registers.get(rk);
 	}
@@ -3118,7 +2807,7 @@ export class CPU implements MappedPageInvalidator {
 				const { registers, base } = args;
 				const tag = args.length === 0 ? ValueTag.Nil : registers.getTag(base);
 				if (tag === ValueTag.RomTable) {
-					out.push(valueTable(this.allocateTemplateTable(this.gc.tables.rom.template(registers.getPayload(base)), LuaAllocationMode.Direct)));
+					out.push(valueTable(this.allocateTemplateTable(this.gc.tables.rom.template(registers.getPayload(base)))));
 					break;
 				}
 				if (tag !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -3882,7 +3571,6 @@ export class CPU implements MappedPageInvalidator {
 
 	public restoreRuntimeState(state: CpuRuntimeState): void {
 		this.requirePublishedState();
-		this.compiledCodeCache.retireAll();
 		this.clearCompletionValues();
 		this.gc.onRecordRetirement?.(null);
 		for (const bank of this.threadBanks) {
@@ -3962,8 +3650,7 @@ export class CPU implements MappedPageInvalidator {
 	public rootBankSlots(bank: GcRootBank): number {
 		if (bank === GcRootBank.SystemGlobals) return this.systemGlobalBank.count;
 		if (bank === GcRootBank.Globals) return this.globalBank.count;
-		if (bank === GcRootBank.Completion) return this.completionValueCount;
-		return 0; // TraceConstants: no native trace constants on this backend.
+		return this.completionValueCount;
 	}
 
 	public markRootBank(heap: GcHeap, bank: GcRootBank, first: number, end: number): void {
@@ -3975,7 +3662,6 @@ export class CPU implements MappedPageInvalidator {
 			}
 			return;
 		}
-		// Completion: TraceConstants has no slots on this backend.
 		for (let slot = first; slot < end; ++slot) heap.markSlot(this.completionValueSlots, slot);
 	}
 

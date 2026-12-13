@@ -1,5 +1,4 @@
 #include <unordered_set>
-#include "machine/cpu/jit/runtime/block.h"
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
@@ -394,21 +393,6 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		}
 	}
 	const double mhz = static_cast<double>(cycles) * 1000.0 / static_cast<double>(nanoseconds);
-	size_t nativeBlocks = 0;
-	size_t nativeCodeBytes = 0;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	std::unordered_set<const NativeCodeRegion*> regions;
-	test::forEachPreparedCode(*cpu.activeThread()->currentFrame->executionImage, [&](const PreparedCode& code) {
-		if (!code.native) return;
-		for (auto* use = code.native->users; use; use = use->next) {
-			const auto* region = use->region;
-			if (regions.insert(region).second) nativeCodeBytes += region->codeBytes;
-			if (const auto* block = code.compiledEntry(region->traceStartPc); block && block->region.get() == region) ++nativeBlocks;
-		}
-	});
-	if (fullyBacked && (workload == Workload::Registers || workload == Workload::Fractions || workload == Workload::CallsArithmetic)
-		&& !nativeBlocks) throw std::runtime_error("Backed arithmetic benchmarks must exercise native code.");
-#endif
 	std::cout << "[cpu-throughput] workload=" << name << " grant=" << cycleGrant
 		<< " grant_work_units=" << grant << " round=" << round
 		<< " active_cycles=" << cycles << " idle_cycles=0 wall_ms=" << static_cast<double>(nanoseconds) / 1000000.0
@@ -418,8 +402,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		<< " rom_bytes=" << rom.bytes.size()
 		<< " guest_mhz=" << mhz << " target_mhz=" << static_cast<double>(PSX_MACHINE_SPEC.cpuFreqHz) / 1000000.0
 		<< " realtime=" << mhz * 1000000.0 / static_cast<double>(PSX_MACHINE_SPEC.cpuFreqHz)
-		<< " last_pc=" << cpu.lastPc << " fully_backed=" << fullyBacked
-		<< " native_blocks=" << nativeBlocks << " native_code_bytes=" << nativeCodeBytes << std::endl;
+		<< " last_pc=" << cpu.lastPc << " fully_backed=" << fullyBacked << std::endl;
 }
 }
 

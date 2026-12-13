@@ -47,7 +47,7 @@ constexpr uint32_t BLUA32_FUNCTION_MAX_STACK_OFFSET = 12u;
 constexpr uint32_t BLUA32_FUNCTION_FLAGS_OFFSET = 16u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24u;
-constexpr uint32_t BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET = 28u;
+// Bytes 28..31 pad the following pair of constant range words.
 // The function's K operands name constPool[constantBase .. constantBase + constantCount).
 constexpr uint32_t BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 32u;
 constexpr uint32_t BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36u;
@@ -55,12 +55,6 @@ constexpr uint32_t BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36u;
 constexpr uint32_t BLUA32_FUNCTION_VARARG = 1u << 0u;
 // A program entry: the only kind of function cop0.exec starts.
 constexpr uint32_t BLUA32_FUNCTION_PROGRAM_ENTRY = 1u << 1u;
-
-// Sorted (word offset, live slot count) pairs follow the upvalues. A
-// compact record keeps the word offset in the high half, the count below.
-constexpr uint32_t blua32SlotLimitRecordBytes(uint32_t codeBytes, uint32_t maxStack) {
-	return codeBytes <= 0x10000u * INSTRUCTION_BYTES && maxStack <= 0xffffu ? 4u : 8u;
-}
 
 // Static tables: consecutive 8-aligned records in the storage layout of a table.
 // TDUP copies one as it is (lj_bcread.c bcread_ktab, lj_tab_dup); a RomTable

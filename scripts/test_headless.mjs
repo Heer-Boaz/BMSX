@@ -4,11 +4,11 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const buildPaths = process.argv.slice(2);
-if (buildPaths.length !== 3) {
-	console.error('Usage: npm test -- headless <native-release-build> <native-debug-build> <interpreter-build>');
+if (buildPaths.length !== 2) {
+	console.error('Usage: npm test -- headless <native-release-build> <native-debug-build>');
 	process.exit(2);
 }
-const [release, debug, interpreter] = buildPaths.map(path => resolve(root, path));
+const [release, debug] = buildPaths.map(path => resolve(root, path));
 // Share the workspace artifact directory between stage reports and inputs.
 const artifacts = join(root, '.bmsx');
 mkdirSync(artifacts, { recursive: true });
@@ -52,7 +52,7 @@ try {
 		if (ready && await run('Studio ROM', 'npm', ['run', 'build:cart', '--', 'studio_test', '--debug'])) {
 			await run('Node test areas', 'bash', ['scripts/test_node_areas.sh', 'headless'], {
 				...process.env,
-				BMSX_CPU32_RUNNER: join(interpreter, 'bmsx_cpu32_tests'),
+				BMSX_CPU32_RUNNER: join(release, 'bmsx_cpu32_tests'),
 				BMSX_NUMERIC32_RUNNER: join(release, 'bmsx_numeric32_tests'),
 				BMSX_VALUE32_RUNNER: join(release, 'bmsx_value32_tests'),
 				BMSX_VALUE_STORAGE_RUNNER: join(release, 'bmsx_value_storage_tests'),
@@ -96,8 +96,7 @@ try {
 			['host-shortcuts-parity', [join(debug, 'bmsx_host_shortcuts_conformance_runner')]],
 		])),
 		nativeWorkersReleased.then(() => conformance([
-			['coroutines', [], interpreter],
-			['coroutines', ['--compiled'], debug],
+			['coroutines', [], release],
 			['table-iteration', [], release],
 			['symbols-parity', [], debug],
 		])),

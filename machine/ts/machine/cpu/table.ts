@@ -11,7 +11,7 @@ import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
 import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_INVALID_NEXT_KEY, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../spec/blua32/cop0';
 import { RomTables } from './rom_table';
 import { LuaExecutionError } from './errors';
-import { LuaAllocationMode, LuaAllocationRecovery } from './lua_heap';
+import { LuaAllocationRecovery } from './lua_heap';
 import { gcPacedPhase, type GcHeap } from './gc_heap';
 import { readLE32, writeLE32 } from '../../common/endian';
 import type { StringId } from './string_pool';
@@ -46,8 +46,6 @@ export type TableTemplate = {
 	readonly free: number;
 	readonly newIndexAbsent: number;
 };
-const NODE_WORDS = HASH_NODE_BYTES >>> 2;
-const NODE_KEY_WORD = HASH_NODE_KEY_WORD >>> 2, NODE_KEY_TAG = HASH_NODE_KEY_TAG >>> 2, NODE_LINK = HASH_NODE_LINK >>> 2;
 
 export class TableRecords {
 	public readonly lookup: TableLookupResult = {
@@ -88,22 +86,10 @@ export class TableRecords {
 		memory.ramWords.set(source, target >>> 2);
 		memory.invalidateRamWrite(target, source.length << 2);
 	}
-	// The node of a template's String key, or -1: a copy keeps the same node.
-	public static templateStringNode(template: TableTemplate, key: StringId): number {
-		if (!template.hashSize) return -1;
-		const nodes = template.nodes;
-		let slot = hashCanonicalTableKey(valueString(key)) & (template.hashSize - 1);
-		do {
-			const n = slot * NODE_WORDS;
-			if (nodes[n + NODE_KEY_TAG] === ValueTag.String && nodes[n + NODE_KEY_WORD] === key) return slot;
-			slot = nodes[n + NODE_LINK] | 0;
-		} while (slot >= 0);
-		return -1;
-	}
 	public copyOwn(source: number): number {
 		const array = this.arrayCapacity(source), hash = this.hashSize(source);
 		const copy = this.heap.budget.allocateRecord(TableRecords.HEADER_BYTES, true, array * VALUE_BYTES, TableHeader.ArrayStorage,
-			valueTable(source), valueNil(), valueNil(), TableRecords.HEADER_BYTES + TableRecords.storageBytes(array, hash), LuaAllocationMode.Direct,
+			valueTable(source), valueNil(), valueNil(), TableRecords.HEADER_BYTES + TableRecords.storageBytes(array, hash),
 			TableRecords.hashStorageBytes(hash), TableHeader.HashStorage);
 		// The rooted source keeps its layout, but admission can clear weak entries.
 		const memory = this.heap.memory;
@@ -217,19 +203,6 @@ export class TableRecords {
 	private getCanonical(record: number, key: Value, arrayIndex: number): Value {
 		if (arrayIndex >= 0 && arrayIndex < this.arrayCapacity(record)) return this.arrayValue(record, arrayIndex);
 		return this.getHash(record, key);
-	}
-	// HREF/AREF result: a byte offset into private RAM, zero for no slot.
-	public valueSlot(record: number, key: Value): number {
-		if (valueTag(key) === ValueTag.Integer) {
-			const slot = (asInteger(key) - 1) >>> 0;
-			if (slot < this.arrayCapacity(record)) return (this.arrayAddress(record) & RAM_RECORD_WORD_MASK) + slot * VALUE_BYTES;
-		}
-		if (isNil(key) || valueIsNaN(key)) return 0;
-		const hash = this.hashSize(record);
-		if (!hash) return 0;
-		const nodes = this.hashAddress(record) & RAM_RECORD_WORD_MASK;
-		const index = this.probeHash(key, hashCanonicalTableKey(key) & (hash - 1), nodes);
-		return index < 0 ? 0 : nodes + index * HASH_NODE_BYTES;
 	}
 	public getHash(record: number, key: Value): Value {
 		const hash = this.hashSize(record);

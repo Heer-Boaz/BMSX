@@ -102,19 +102,6 @@ std::optional<Blua32RomFunctionDirectory> Blua32RomFunctionDirectory::read(const
 		result.versions.push_back({entry, start + size,
 			readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET),
 			readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET), constants, constantTotal});
-		const auto limits = readLE32(record + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET);
-		if (limits) {
-			auto& version = result.versions.back();
-			const u64 address = u64(version.upvalueTableAddress) + u64(version.upvalueCount) * BLUA32_UPVALUE_RECORD_SIZE;
-			const u64 bytes = u64(limits) * blua32SlotLimitRecordBytes(size, entry.maxStack);
-			Span<const u8> view;
-			if (address < romBase || address + bytes > u64(romBase) + romSize
-				|| !memory.bindRomByteView(address, bytes, view))
-				return imageFault(fault, recordAddress, "BLua32 slot limits are not backed by the function image.");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			version.slotLimits = view;
-#endif
-		}
 	}
 
 	// Keep the original record order. The sorted index names one record per
@@ -145,23 +132,6 @@ std::optional<Blua32RomFunctionDirectory> Blua32RomFunctionDirectory::read(const
 	return std::optional<Blua32RomFunctionDirectory>(std::move(result));
 }
 
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-std::optional<u32> Blua32RomFunctionVersion::liveSlotsAfter(u32 pc) const {
-	const u32 word = (pc - entry.codeAddress) / INSTRUCTION_BYTES;
-	const auto stride = blua32SlotLimitRecordBytes(endPc - entry.codeAddress, entry.maxStack);
-	size_t lo = 0, hi = slotLimits.size() / stride;
-	while (lo < hi) {
-		const size_t mid = lo + (hi - lo) / 2;
-		const auto* row = slotLimits.data() + mid * stride;
-		const auto key = readLE32(row);
-		const auto offset = stride == 4 ? key >> 16 : key;
-		if (offset == word) return stride == 4 ? key & 0xffffu : readLE32(row + sizeof(u32));
-		if (offset < word) lo = mid + 1;
-		else hi = mid;
-	}
-	return std::nullopt;
-}
-#endif
 
 i32 Blua32RomFunctionDirectory::versionIndex(u32 record) const {
 	const u32 offset = record - tableAddress;

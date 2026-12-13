@@ -78,9 +78,6 @@ public:
 	}
 	// lj_tab_dup: the new table takes a template's parts and absence byte.
 	void initializeFromTemplate(const TableTemplate& source);
-	// The node of a string key in the template, which a copy keeps until a
-	// new key is inserted; -1 if the template lacks the key.
-	static i32 templateStringNode(const TableTemplate& source, StringId key) noexcept;
 	Value getInteger(int index) const;
 	std::span<Value> values(u32 capacity) const {
 		return {reinterpret_cast<Value*>(m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK)), capacity};

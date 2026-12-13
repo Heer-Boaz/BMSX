@@ -5,7 +5,7 @@
 namespace bmsx {
 
 // Host diagnostics for one CPU lifetime, never machine/snapshot state. Enabled
-// by CPU-slice, CPU-timing or native-gate profiling. Reset and restore do not rewind totals.
+// by CPU-slice or CPU-timing profiling. Reset and restore do not rewind totals.
 struct DiagnosticGcProfile {
 	// Cycles started, not assist calls. A continuation can report time with zero starts.
 	u64 collections = 0;

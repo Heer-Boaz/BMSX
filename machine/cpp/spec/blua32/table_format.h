@@ -27,7 +27,7 @@ static_assert(VALUE_BYTES == BLUA32_CONSTANT_RECORD_SIZE);
 // nodes), for the parser's TNEW hint and for rehashtab growth alike, so `{}`
 // then `t.a = ...; t.b = ...` grows 0 -> 2 -> 4 and the second field never
 // rehashes. A one-node minimum costs a full resize per table that gets a
-// second hash key. NEWT hints, rehash growth, JIT allocations, fixed-key
+// second hash key. NEWT hints, rehash growth, fixed-key
 // records and linked templates all take their size from here; keep it the
 // only place that rounds a hash size.
 inline constexpr uint32_t tableHashCapacity(uint32_t size) {

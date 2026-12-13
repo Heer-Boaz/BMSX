@@ -36,9 +36,6 @@ inline constexpr uint32_t VALUE_BYTES = sizeof(Value);
 inline constexpr unsigned VALUE_HEADER_SHIFT = 32;
 inline constexpr std::ptrdiff_t VALUE_HEADER_BYTE_OFFSET = std::endian::native == std::endian::little ? 4 : 0;
 inline constexpr std::ptrdiff_t VALUE_LOW_WORD_BYTE_OFFSET = std::endian::native == std::endian::little ? 0 : 4;
-// The tag byte of a Value slot in memory (stack, table, upvalue, constant
-// pool), for generated code that loads the tag alone.
-inline constexpr std::ptrdiff_t VALUE_TAG_BYTE_OFFSET = VALUE_HEADER_BYTE_OFFSET + (std::endian::native == std::endian::little ? 0 : 3);
 inline constexpr uint32_t valueHeader(Value value) { return static_cast<uint32_t>(value >> VALUE_HEADER_SHIFT); }
 inline constexpr ValueTag valueTag(Value value) { return static_cast<ValueTag>(valueHeader(value)); }
 inline constexpr uint32_t valuePayload(Value value) { return static_cast<uint32_t>(value); }

@@ -1,6 +1,3 @@
-// Shared bus-visible scalar transfers. Generated bodies leave for the stable
-// dispatcher: a device access can fault, block or retire its executing source.
-
 inline void CPU::executeMemoryLoad(CallFrame& frame, int destination, MemoryAccessKind kind, u32 address) {
 	if ((address & MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[static_cast<size_t>(kind)]) != 0u) {
 		enterSynchronousAddressException(frame, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, address);

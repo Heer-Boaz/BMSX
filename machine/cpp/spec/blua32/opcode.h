@@ -8,7 +8,7 @@ namespace bmsx {
 
 enum class ValueMoveKind : uint32_t { Copy = 0, FloatBits = 1, FloatFromBits = 2 };
 
-// Semantic operations: the compiler IR and the native compiler's operand model.
+// Semantic operations: the compiler and disassembler operand model.
 // Decoded value references name a register when nonnegative and an image
 // constant -1-x when negative. bytecode.h owns the executable encoding.
 enum class OpCode : uint8_t {
@@ -18,12 +18,6 @@ enum class OpCode : uint8_t {
 };
 
 inline constexpr size_t OPCODE_COUNT = 62U;
-
-// Branch operations carry a successor-relative target in the compiler IR.
-constexpr bool opcodeHasBranchTarget(OpCode op) {
-	return op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT
-		|| op == OpCode::ISNEXT || op == OpCode::FORPREP || op == OpCode::FORLOOP || op == OpCode::ITERL;
-}
 
 // The base prices include a uniform cycle allowance for instruction supply.
 // Every executable encoding of an operation (bytecode.h) shares its price.

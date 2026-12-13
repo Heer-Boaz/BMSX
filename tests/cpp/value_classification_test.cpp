@@ -12,7 +12,7 @@ void checkKinds() {
 	for (const auto kind : {ValueTag::Nil, ValueTag::False, ValueTag::True, ValueTag::Integer, ValueTag::Float,
 		ValueTag::String, ValueTag::Table, ValueTag::Closure, ValueTag::BuiltinFunction, ValueTag::Thread, ValueTag::RomFunction}) {
 		for (uint32_t payload : {0u, 1u, 0x80000000u, 0x7fc00001u, 0xffffffffu}) {
-			// Write the slot's two words as the JIT does, then read the Value.
+			// Write the slot's two words, then read the Value.
 			auto* bytes = reinterpret_cast<u8*>(slots.slots());
 			const u32 header = static_cast<u8>(kind);
 			std::memcpy(bytes + VALUE_LOW_WORD_BYTE_OFFSET, &payload, sizeof(u32));

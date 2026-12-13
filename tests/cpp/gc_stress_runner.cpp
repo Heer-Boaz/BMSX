@@ -51,14 +51,11 @@ int runPressureStage(bmsx::CPU& cpu) {
 	throw std::runtime_error("allocation pressure fixture exceeded its bounded grants");
 }
 
-void exercisePressure(bmsx::CPU& cpu, [[maybe_unused]] bool compiled) {
+void exercisePressure(bmsx::CPU& cpu) {
 	using namespace bmsx;
 	auto& memory = cpu.memory();
 	const auto global = [&](std::string_view name) { return cpu.getGlobalByKey(*cpu.stringPool().find(name)); };
 	runPressureStage(cpu);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (compiled) require(cpu.readNativeCompilationProfile().codeBytes != 0, "the pressure fixture exercises generated code");
-#endif
 	constexpr std::array<std::string_view, 7> names{"owner", "array_owner", "change", "read", "weak", "entries", "old_text"};
 	std::array<Value, names.size()> oldValues{};
 	for (size_t i = 0; i < names.size(); ++i) oldValues[i] = global(names[i]);
@@ -117,8 +114,8 @@ void exercisePressure(bmsx::CPU& cpu, [[maybe_unused]] bool compiled) {
 
 int main(int argc, char** argv) {
 	try {
-		if (argc != 4) throw std::runtime_error("expected ROM, scalar/native, and stress/pressure");
-		const std::string_view mode = argv[3];
+		if (argc != 3) throw std::runtime_error("expected ROM, and stress/pressure");
+		const std::string_view mode = argv[2];
 		if (mode != "stress" && mode != "pressure") throw std::runtime_error("invalid GC fixture mode");
 		std::ifstream file(argv[1], std::ios::binary);
 		if (!file) throw std::runtime_error("cannot open GC fixture");
@@ -127,17 +124,8 @@ int main(int argc, char** argv) {
 		bmsx::Runtime runtime({rom, {}, bmsx::PSX_MACHINE_SPEC}, input);
 		runtime.boot();
 		auto& cpu = runtime.machine.cpu;
-		if (std::string_view(argv[2]) == "scalar") {
-			cpu.setExecutionHook({[](void*, bmsx::ExecutionDomainId, bmsx::u32) { return false; }, nullptr, bmsx::ALL_EXECUTION_DOMAINS_MASK, 0});
-		} else {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			cpu.prepareSystemNativeCode();
-#else
-			throw std::runtime_error("native GC stress requires native blocks");
-#endif
-		}
 		if (mode == "pressure") {
-			exercisePressure(cpu, std::string_view(argv[2]) == "native");
+			exercisePressure(cpu);
 			const auto values = runtime.readCompletionValues();
 			require(cpu.readLuaFaultReasonWord() == 0 && values.size() == 1 && bmsx::valueTag(values.get(0)) == bmsx::ValueTag::True,
 				"GC pressure fixture must complete without a fault");

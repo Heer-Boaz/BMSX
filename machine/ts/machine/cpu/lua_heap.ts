@@ -17,9 +17,6 @@ export const GC_ASSIST_BYTES = 256;
 // bytes at a two-times pace (lj_gc_step's stepmul).
 export const GC_WORK_CREDIT_BYTES = 2;
 export const enum LuaAllocationRecovery { CurrentOrFresh, Fresh, Exhausted }
-// Direct collects as the allocation needs, finishing with an out-of-memory
-// signal. Unassisted is compiled code's: it refuses instead of collecting.
-export const enum LuaAllocationMode { Direct, Unassisted }
 
 export class LuaHeap {
 	private readonly targetAddress: number;
@@ -116,15 +113,8 @@ export class LuaHeap {
 
 	public allocateRecord(bytes: number, object: boolean, backingBytes: number, backingField: number,
 		root0: Value = valueNil(), root1: Value = valueNil(), root2: Value = valueNil(), recordCharge: number | undefined = undefined,
-		mode = LuaAllocationMode.Direct, secondBytes = 0, secondField = 0): number {
+		secondBytes = 0, secondField = 0): number {
 		const charged = recordCharge ?? (bytes + backingBytes + secondBytes);
-		if (mode === LuaAllocationMode.Unassisted) {
-			const next = this.usedBytes() + charged;
-			if (next > this.capacity() || (next > this.collectionTarget()
-				&& this.cpu.memory.readRamRecordByte(this.gcControlAddress) < GcPhase.Atomic)
-				|| this.cpu.gc.reservationAssistDue(bytes + (object ? GC_OBJECT_PREFIX : 0) + backingBytes + secondBytes)) return 0;
-			return this.reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
-		}
 		let recovery = this.admit(charged, root0, root1, root2);
 		this.assistBeforeReservation(bytes + (object ? GC_OBJECT_PREFIX : 0) + backingBytes + secondBytes, root0, root1, root2);
 		for (;;) {

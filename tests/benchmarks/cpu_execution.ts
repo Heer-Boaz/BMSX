@@ -14,13 +14,12 @@ import { cpuWorkloads } from './cpu_workloads';
 // Fresh processes prevent verification/serialization garbage from becoming part
 // of a later timed run. Process startup is outside the measured CPU interval.
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-	native: { type: 'string' }, interpreter: { type: 'string' }, output: { type: 'string' },
+	interpreter: { type: 'string' }, output: { type: 'string' },
 	filter: { type: 'string', default: '.*' }, 'opt-level': { type: 'string', default: '3' },
 	grants: { type: 'string', default: '256,4096' },
 	'warmup-passes': { type: 'string', default: '0' },
 } });
 assert.ok(positionals.length <= 2, 'Expected [iterations] [rounds]');
-assert.equal(values.native === undefined, values.interpreter === undefined, 'Supply both actual C++ executables, or neither');
 assert.ok(values['opt-level'] === '0' || values['opt-level'] === '3', 'Expected --opt-level 0 or 3');
 const iterations = Number(positionals[0] ?? 100000), rounds = Number(positionals[1] ?? 3);
 const warmupPasses = Number(values['warmup-passes']);
@@ -33,7 +32,7 @@ const filter = new RegExp(values.filter);
 const directory = values.output === undefined ? mkdtempSync(join(tmpdir(), 'bmsx-cpu-execution-')) : resolve(values.output);
 mkdirSync(directory, { recursive: true });
 const runner = fileURLToPath(new URL('./cpu_execution_runner.ts', import.meta.url));
-const backends = ['ts-interpreter', 'javascript', ...(values.native === undefined ? [] : ['cpp-interpreter', 'cpp-native'])];
+const backends = ['ts-interpreter', ...(values.interpreter === undefined ? [] : ['cpp-interpreter'])];
 let workloadCount = 0;
 try {
 	for (const workload of cpuWorkloads(iterations, optLevel)) {
@@ -49,14 +48,14 @@ try {
 				const order = round % 2 === 0 ? backends : [...backends].reverse();
 				for (const backend of order) {
 					const args = [romPath, statePath, String(grant), String(workload.wordCount), String(warmupPasses)];
-					const command = backend.startsWith('cpp-')
-						? resolve(backend === 'cpp-native' ? values.native : values.interpreter) : process.execPath;
-					if (!backend.startsWith('cpp-')) args.unshift(...process.execArgv, runner, backend);
+					const command = backend === 'cpp-interpreter'
+						? resolve(values.interpreter!) : process.execPath;
+					if (backend === 'ts-interpreter') args.unshift(...process.execArgv, runner);
 					const child = spawnSync(command, args, { encoding: 'utf8', timeout: 600000 });
 					assert.ifError(child.error);
 					assert.equal(child.status, 0, `${workload.name}/${backend}: ${child.stderr}`);
 					const result = JSON.parse(child.stdout);
-					assert.equal(result.backend, backend, 'The C++ reference must be a real native-OFF binary');
+					assert.equal(result.backend, backend);
 					assert.equal(result.warmupPasses, warmupPasses);
 					const bytes = readFileSync(statePath);
 					const state = decodeRuntimeSaveState(bytes, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);

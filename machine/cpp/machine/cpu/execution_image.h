@@ -20,10 +20,6 @@
 #include "spec/bmsx/cartridge.h"
 #include "spec/bmsx/memory_map.h"
 
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-#include "machine/cpu/jit/limits.h"
-#include "machine/cpu/jit/runtime/function_code.h"
-#endif
 
 namespace bmsx {
 
@@ -35,16 +31,6 @@ class Memory;
 struct Blua32RomFunctionVersion {
 	FunctionEntry entry;
 	u32 endPc, upvalueTableAddress, upvalueCount, constantBase, constantCount;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// Borrow immutable prototype data; no decoded liveness map per image.
-	Span<const u8> slotLimits{};
-	std::optional<u32> liveSlotsAfter(u32 pc) const;
-	// Counts instances of this mounted prototype, not CALL-site visits.
-	mutable u8 nativeClosuresCreated = 0;
-	void countNativeClosure() const {
-		if (nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES) ++nativeClosuresCreated;
-	}
-#endif
 	bool contains(u32 pc) const { return pc >= entry.codeAddress && pc < endPc; }
 };
 
@@ -59,10 +45,7 @@ enum class DispatchOp : u8 {
 	FusedAddShl = Refresh + 4,
 	FusedShrBxor = Refresh + 5,
 	Observe = Refresh + 6,
-	Compiled = Refresh + 7,
-	HotCall = Refresh + 8,
-	HotLoop = Refresh + 9,
-	Count = Refresh + 10,
+	Count = Refresh + 7,
 };
 inline constexpr size_t DISPATCH_OP_COUNT = static_cast<size_t>(DispatchOp::Count);
 constexpr u8 dispatchByte(DispatchOp op) { return static_cast<u8>(op); }
@@ -98,13 +81,8 @@ struct PreparedCode {
 	const u8* source;
 	// Verified executable words. The op byte names a fault when verification failed.
 	std::unique_ptr<u32[]> base;
-	// Dispatch copy: the op byte selects Refresh, fusion, observation or a native tier.
+	// Dispatch copy: the op byte selects Refresh, fusion or observation.
 	std::unique_ptr<u32[]> words;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	std::unique_ptr<NativeFunctionCode> native{};
-	NativeBlock* compiledEntry(u32 pc) const { return native ? native->entry(index(pc)) : nullptr; }
-	void* const* entryCell(u32 pc) const { return native ? native->cell(index(pc)) : nullptr; }
-#endif
 	u32 length() const { return (endPc - firstPc) / INSTRUCTION_BYTES; }
 	u32 index(u32 pc) const { return (pc - firstPc) / INSTRUCTION_BYTES; }
 	bool admits(u32 pc) const { return (pc & (INSTRUCTION_BYTES - 1u)) == 0u && pc - firstPc < endPc - firstPc; }

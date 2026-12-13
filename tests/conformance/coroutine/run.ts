@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { compileCoroutineTest, coroutineVectors } from '../../helpers/coroutine';
 import { completionBoundaryVectors, exerciseCompletionBoundary } from '../../helpers/completion_boundary';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
@@ -17,30 +16,20 @@ import { runGuestToHalt } from '../../helpers/cpu_test_harness';
 import { runSystemCaseRom, systemCaseSource } from '../../helpers/system_case_rom';
 import { exerciseNestedHistory } from './nested_history';
 
-const compiled = process.argv[2] === '--compiled';
-assert.deepEqual(process.argv.slice(2), compiled ? ['--compiled'] : [], 'Expected no arguments or --compiled');
-const backend = compiled ? CpuExecutionBackend.JavaScript : CpuExecutionBackend.Interpreter;
-// The genuine native-OFF variant must not reconfigure the other conformance binaries.
-const nativeRunner = nativeConformanceRunner('bmsx_coroutine_runner', {
-	buildDirectory: compiled ? 'build-native-cpu-blocks' : 'build-cpp-tests-interpreter',
-	configure: [
-		`-DCMAKE_BUILD_TYPE=${compiled ? 'Debug' : 'Release'}`, `-DBMSX_ENABLE_NATIVE_BLOCKS=${compiled ? 'ON' : 'OFF'}`,
-		...(compiled ? ['-DBMSX_ENABLE_GLES2=OFF', '-DBMSX_ENABLE_ZLIB=OFF'] : []),
-	],
-});
+const nativeRunner = nativeConformanceRunner('bmsx_coroutine_runner');
 const { interrupted, halted_tooling_call, nested_three_banks, ...ordinary } = coroutineVectors;
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-coroutines-'));
 try {
 	const cases = Object.entries(ordinary);
 	const suite = compileCoroutineTest(systemCaseSource(cases), 3).romBytes;
 	writeFileSync(join(directory, 'suite.rom'), suite);
-	assert.equal(runSystemCaseRom(suite, runtime => runtime.machine.cpu.collectTrackedHeapBytes(), backend), 4);
+	assert.equal(runSystemCaseRom(suite, runtime => runtime.machine.cpu.collectTrackedHeapBytes()), 4);
 
 	const hostCases = { interrupted, halted_tooling_call, nested_three_banks, ...completionBoundaryVectors };
 	for (const [name, body] of Object.entries(hostCases)) {
 		const { romBytes } = compileCoroutineTest(body, 3);
 		writeFileSync(join(directory, `${name}.rom`), romBytes);
-		const runtime = new Runtime({ systemRomBytes: romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: backend }, {
+		const runtime = new Runtime({ systemRomBytes: romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC }, {
 			sampleInputControllerSnapshot: () => {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect: () => {},
 		});
 		runtime.boot();

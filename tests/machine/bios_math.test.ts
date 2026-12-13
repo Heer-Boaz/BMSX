@@ -5,7 +5,7 @@ import { cartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../h
 // Contract 4, math and os: as Lua 5.5 defines them, with 32-bit Integers and
 // single-precision Floats. A case is a cart program on the BIOS library and the values it
 // returns. A result that is not exact in single precision is compared in the program,
-// within a tolerance. Every case runs at O0 and O3, interpreted and as generated code,
+// within a tolerance. Every case runs at O0 and O3
 // on the TypeScript and on the C++ machine, and must agree.
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];

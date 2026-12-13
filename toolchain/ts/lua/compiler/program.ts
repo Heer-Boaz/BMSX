@@ -147,9 +147,6 @@ export type ProgramModuleProto = {
 	protoIndex: number;
 };
 
-/** After a branch or a completed call, no continuation reads the old tail at or above liveSlots. */
-export type SlotLimit = { wordOffset: number; liveSlots: number };
-
 /**
  * One entry of a function's own constant table (LuaJIT `KBASE`). K operands
  * index it; the linker lays it out as the function's range of the image pool.
@@ -172,7 +169,5 @@ export type Proto = {
 	maxStack: number;
 	upvalueDescs: UpvalueDesc[];
 	constants: ProgramFunctionConstant[];
-	/** Sparse proofs after completed control transfers, relative to this prototype. */
-	slotLimits?: ReadonlyArray<SlotLimit>;
 	programEntry: boolean;
 };

@@ -53,14 +53,12 @@ typedef struct BmsxCoreSession {
 	uint64_t frame_period_usec;
 	uint64_t frame_period_ns;
 	BmsxGxUploadProfileInterface gx_upload_profile;
-	BmsxNativeCompilationProfileInterface native_compilation_profile;
 	BmsxExecutionProfileInterface execution_profile;
 	BmsxExecutionDomainInterface execution_domain;
 	BmsxGuestProgressInterface guest_progress;
 	BmsxShutdownReason shutdown_reason;
 	bool accept_gx_upload_profile_interface;
 	bool gx_upload_profile_interface_set;
-	bool accept_native_compilation_profile_interface;
 	bool accept_execution_profile_interface;
 	bool execution_profile_interface_set;
 	bool execution_domain_interface_set;

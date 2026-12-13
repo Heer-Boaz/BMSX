@@ -1,7 +1,6 @@
 #pragma once
 
 #include "machine/runtime/runtime.h"
-#include "machine/cpu/jit/runtime/compilation_profile.h"
 
 #include <fstream>
 #include <iomanip>
@@ -34,15 +33,10 @@ struct RuntimeStepBoundary {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	DiagnosticGcProfile gc;
 #endif
-	NativeCompilationProfile compilation;
 
 	static RuntimeStepBoundary capture(const Runtime& runtime) {
 		const auto& scheduler = runtime.frameScheduler;
 		const auto& frame = runtime.frameLoop.frameState;
-		NativeCompilationProfile compilation{};
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		compilation = runtime.machine.cpu.readNativeCompilationProfile();
-#endif
 		const auto& deviceScheduler = runtime.machine.scheduler;
 		return {deviceScheduler.nowCycles(), scheduler.lastTickSequence,
 			scheduler.lastTickCpuUsedCycles, scheduler.lastTickBudgetGranted, scheduler.lastTickBudgetRemaining,
@@ -57,7 +51,7 @@ struct RuntimeStepBoundary {
 #else
 			0u, 0,
 #endif
-			compilation};
+			};
 	}
 };
 
@@ -92,8 +86,6 @@ inline void writeRuntimeStepRecords(const char* path, std::span<const RuntimeSte
 	};
 	for (size_t index = 0; index < records.size(); ++index) {
 		const auto& record = records[index];
-		const auto& before = record.before.compilation;
-		const auto& after = record.after.compilation;
 		output << "{\"hostFrame\":" << index + 1u << ",\"before\":";
 		writeBoundary(record.before);
 		output << ",\"after\":";
@@ -127,18 +119,7 @@ inline void writeRuntimeStepRecords(const char* path, std::span<const RuntimeSte
 			<< ",\"gxCommandsDelta\":" << record.commands << ",\"gxCommandWordsDelta\":" << record.commandWords
 			<< ",\"presentationsDelta\":" << record.presentations
 			<< ",\"schedulerMs\":" << record.schedulerMs << ",\"renderMs\":" << record.renderMs
-			<< ",\"totalMs\":" << record.totalMs
-			<< ",\"compilation\":{\"prepareRequests\":" << after.prepareRequests - before.prepareRequests
-			<< ",\"regionsPublished\":" << after.regionsPublished - before.regionsPublished
-			<< ",\"prepareNanoseconds\":" << after.prepareNanoseconds - before.prepareNanoseconds
-			<< ",\"discoveryNanoseconds\":" << after.discoveryNanoseconds - before.discoveryNanoseconds
-			<< ",\"retirementNanoseconds\":" << after.retirementNanoseconds - before.retirementNanoseconds
-			<< ",\"compilationNanoseconds\":" << after.compilationNanoseconds - before.compilationNanoseconds
-			<< ",\"backgroundCompleted\":" << after.backgroundCompleted - before.backgroundCompleted
-			<< ",\"backgroundCancelled\":" << after.backgroundCancelled - before.backgroundCancelled
-			<< ",\"backgroundNanoseconds\":" << after.backgroundNanoseconds - before.backgroundNanoseconds
-			<< ",\"capacityEvictedRegions\":" << after.capacityEvictedRegions - before.capacityEvictedRegions
-			<< ",\"codeBytes\":" << after.codeBytes << "}}\n";
+			<< ",\"totalMs\":" << record.totalMs << "}\n";
 	}
 	if (!output) throw std::runtime_error("cannot write host-step profile");
 }

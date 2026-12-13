@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/jit/runtime/block.h"
 #include "machine/cpu/execution_image.h"
 #include "machine/devices/geometry/contracts.h"
 #include "machine/runtime/cpu_executor.h"
@@ -34,7 +33,7 @@ struct Result {
 	u32 sample, memory, pc, processed, phase;
 	i64 now, used, remaining;
 };
-Result runCase(bool native, bool crossing, bool doorbell = false) {
+Result runCase(bool normal, bool crossing, bool doorbell = false) {
 	constexpr u32 record = (DYNAMIC_RAM_BASE + 0x10000u) + 0x1000u, vertex = (DYNAMIC_RAM_BASE + 0x10000u) + 0x2000u, matrix = (DYNAMIC_RAM_BASE + 0x10000u) + 0x3000u, output = (DYNAMIC_RAM_BASE + 0x10000u) + 0x4000u;
 	const u32 function = DYNAMIC_RAM_BASE + 0x8000u, entryPc = function + 0x40u;
 	test::Blua32TestImage image = test::ramFunctionHostImage(function);
@@ -48,10 +47,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	runtime.boot();
 	auto& machine = runtime.machine;
 	auto& cpu = machine.cpu;
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	if (native) cpu.setNativeCompilationProfiling(true);
-#endif
-	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
+	if (!normal) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 	auto& memory = machine.memory;
 	test::writeRamFunction(memory, function, entryPc, loop, {.maxStack = 2});
 	test::enterFunction(cpu);
@@ -59,15 +55,6 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	frame.registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 0x4000u));
 	frame.registers.set(1, valueInteger(0u));
 	for (int i = 0; i < 30; ++i) cpu.run(128);
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	if (native) test::waitForFixtureWorkerRequests(cpu);
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (native) {
-		test::waitForNativeEntry(cpu, *frame.code, entryPc);
-		require(frame.code->compiledEntry(entryPc), "the watched RAM loop ran with native code");
-	}
-#endif
 	require(frame.pc() == entryPc, "whole loop iterations end at the loop head");
 	frame.registers.set(0, valueInteger(vertex)); frame.registers.set(1, valueInteger(0x10000u));
 	memory.writeU32(vertex, 0u); memory.writeU32(vertex + 4u, 0u);
@@ -109,8 +96,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	if (!crossing) require(machine.geometryController.captureState().xform.vertices[0] == 0u, "control samples old input before CPU store");
 	FrameState budget; budget.cycleBudgetRemaining = 100;
 	require(runtime.cpuExecution.runInstruction(runtime, budget) == InstructionStepResult::Executed, "runtime executes STORE");
-	// The native tier may also retire the backedge in this grant. Observe
-	// both device runs at the same chosen cycle, not at a backend's PC.
+	// Observe both device runs at the same cycle.
 	constexpr i64 observationCycle = 12;
 	require(machine.scheduler.nowCycles() <= observationCycle, "the CPU grant stays within the observation window");
 	advanceRuntimeTime(runtime, observationCycle - machine.scheduler.nowCycles());
@@ -121,21 +107,16 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 }
 }
 int main() {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	std::puts("native-enabled=1");
-#else
-	std::puts("native-enabled=0 (both routes are scalar)");
-#endif
-	for (const bool native : {false, true}) require(runCase(native, false, true).now == BASE_CYCLES[static_cast<size_t>(OpCode::STORE_MEM_D)] + 4, "MMIO launch ends after four paid cycles");
+	for (const bool normal : {false, true}) require(runCase(normal, false, true).now == BASE_CYCLES[static_cast<size_t>(OpCode::STORE_MEM_D)] + 4, "MMIO launch ends after four paid cycles");
 	for (const bool crossing : {false, true}) {
-		const auto scalar = runCase(false, crossing), native = runCase(true, crossing);
-		std::printf("case=%s scalar=%08x native=%08x memory=%08x cycles=%lld/%lld remaining=%lld/%lld geo_phase=%u/%u processed=%u/%u pc=%08x/%08x now=%lld/%lld\n",
-			crossing ? "deadline-inside-store" : "sample-before-store", scalar.sample, native.sample, scalar.memory,
-			static_cast<long long>(scalar.used), static_cast<long long>(native.used), static_cast<long long>(scalar.remaining), static_cast<long long>(native.remaining),
-			scalar.phase, native.phase, scalar.processed, native.processed, scalar.pc, native.pc, static_cast<long long>(scalar.now), static_cast<long long>(native.now));
-		require(scalar.sample == native.sample && scalar.memory == native.memory && scalar.processed == native.processed
-			&& scalar.phase == native.phase && scalar.now == native.now,
-			"scalar and native agree on device effects and shared memory at the fixed observation");
+		const auto scalar = runCase(false, crossing), normal = runCase(true, crossing);
+		std::printf("case=%s scalar=%08x normal=%08x memory=%08x cycles=%lld/%lld remaining=%lld/%lld geo_phase=%u/%u processed=%u/%u pc=%08x/%08x now=%lld/%lld\n",
+			crossing ? "deadline-inside-store" : "sample-before-store", scalar.sample, normal.sample, scalar.memory,
+			static_cast<long long>(scalar.used), static_cast<long long>(normal.used), static_cast<long long>(scalar.remaining), static_cast<long long>(normal.remaining),
+			scalar.phase, normal.phase, scalar.processed, normal.processed, scalar.pc, normal.pc, static_cast<long long>(scalar.now), static_cast<long long>(normal.now));
+		require(scalar.sample == normal.sample && scalar.memory == normal.memory && scalar.processed == normal.processed
+			&& scalar.phase == normal.phase && scalar.now == normal.now,
+			"scalar and normal agree on device effects and shared memory at the fixed observation");
 		require(scalar.memory == 0x10000u && scalar.used == BASE_CYCLES[static_cast<size_t>(OpCode::STORE_MEM_D)] && scalar.remaining == 100 - scalar.used, "the scalar grant admits the STORE and consumes its price");
 		if (!crossing) require(scalar.sample == 0u, "GEO already sampled the old value");
 	}
