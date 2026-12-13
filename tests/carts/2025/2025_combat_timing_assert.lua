@@ -8,6 +8,11 @@ return {
 			t:wait_until('controllers', function() return registry:get('p3.director') ~= nil end, 120)
 			local director<const> = registry:get('p3.director')
 			local combat<const> = registry:get('p3.combat.director')
+			local gains = 0
+			combat:on({
+				event = 'combat.stat.up',
+				handler = function() gains = gains + 1 end,
+			})
 			local states<const> = combat.state_machines
 			local prompt<const> = states:bind_state_path('/combat_all_out_prompt')
 			local results<const> = states:bind_state_path('/combat_results')
@@ -29,6 +34,7 @@ return {
 			local attack_ms<const> = clock.elapsed_milliseconds(attack_start, clock.milliseconds())
 			t:log('All-out: ' .. attack_ms .. ' ms')
 			assert(attack_ms >= 2200 and attack_ms <= 2600)
+			assert(not combat.effects.owner.visible, 'attack effects survived the attack')
 			local focus_start<const> = clock.milliseconds()
 			t:wait_until('victory pose', function() return combat.maya_b.owner.visible end, 100)
 			local victory_start<const> = clock.milliseconds()
@@ -41,6 +47,7 @@ return {
 			t:log('Victory: ' .. victory_ms .. ' ms')
 			assert(victory_ms >= 1900 and victory_ms <= 2100)
 			t:wait_until('results ready', function() return states:matches_state(results) end, 100)
+			assert(gains == #combat.combat_rewards, 'each positive reward should chime once')
 			local slide_ms<const> = clock.elapsed_milliseconds(slide_start, clock.milliseconds())
 			t:log('Results entrance: ' .. slide_ms .. ' ms')
 			assert(slide_ms >= 500 and slide_ms <= 700)

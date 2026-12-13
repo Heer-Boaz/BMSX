@@ -109,7 +109,6 @@ function dialogue.register_states(states)
 				end
 			end
 			self.page_index = 1
-			self.text_transition:clear_text()
 			local prompt_lines<const> = node.typed and prompt_skip or dialogue_completion_prompt(self)
 			self:show_dialogue_page(node.typed, prompt_lines)
 		end,
@@ -168,7 +167,6 @@ function dialogue.register_states(states)
 			hide_transition_layers(self.transition_visual)
 			show_background(self.background, node.bg)
 			reset_text_colors(self)
-			self.text_transition:clear_text()
 			local total<const> = self.session.stats.planning + self.session.stats.opdekin + self.session.stats.rust + self.session.stats.makeup
 			local title = nil
 			local total_line = nil

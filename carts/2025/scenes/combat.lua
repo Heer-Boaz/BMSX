@@ -1,3 +1,4 @@
+local results<const> = require('results')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')
 
@@ -56,24 +57,14 @@ function scene.register()
 				},
 			},
 			{
-				member_id = 'cover', definition_id = presentation.rectangle,
-				options = {
-					visible = false,
-					color = 0,
-					width = 320,
-					height = 240,
-					order = 850,
-				},
+				member_id = 'effects', definition_id = presentation.graphic,
+				options = { id = 'p3.combat.effects', visible = false, order = 810 },
 			},
 			{
-				member_id = 'results', definition_id = presentation.text,
+				member_id = 'results', definition_id = presentation.graphic,
 				options = {
-					blank_lines = 1,
-					layout_rect = { left = 0, right = 320 - (320 / 3) - 32, top = 0, bottom = 128 },
-					order = 1003,
-					attachment_affine = { 1, 0, 0, 1, 32, 32 },
-					id = 'p3.text.results',
-					results_offset_x = -16,
+					id = 'p3.combat.results', visible = false, order = 850,
+					draw = results.draw,
 				},
 			},
 		},

@@ -25,7 +25,7 @@ story = {
 	-- =====================
 	overgang_monday = {
 		kind = 'transition',
-		new_day = true,
+		day = 1, period = 'MORNING',
 		label = 'MONDAY',
 		next = 'klas',
 	},
@@ -43,6 +43,7 @@ story = {
 
 	overgang_monday_middag = {
 		kind = 'transition',
+		day = 1, period = 'AFTERNOON',
 		label = 'MONDAY AFTERNOON',
 		next = 'schoolplein',
 	},
@@ -89,6 +90,7 @@ story = {
 
 	overgang_monday_evening = {
 		kind = 'transition',
+		day = 1, period = 'EVENING',
 		label = 'MONDAY EVENING',
 		next = 'monday_evening',
 	},
@@ -108,6 +110,7 @@ story = {
 
 	overgang_monday_night = {
 		kind = 'transition',
+		day = 1, period = 'NIGHT',
 		label = 'MONDAY NIGHT',
 		next = 'monday_night',
 	},
@@ -172,7 +175,7 @@ story = {
 	-- =====================
 	overgang_tuesday_morning = {
 		kind = 'transition',
-		new_day = true,
+		day = 2, period = 'MORNING',
 		label = 'TUESDAY MORNING',
 		next = 'ochtendpijn',
 	},
@@ -242,6 +245,7 @@ story = {
 
 	overgang_tuesday_afternoon = {
 		kind = 'transition',
+		day = 2, period = 'AFTERNOON',
 		label = 'TUESDAY AFTERNOON',
 		next = 'tuesday_schoolday',
 	},
@@ -260,6 +264,7 @@ story = {
 
 	overgang_tuesday_evening = {
 		kind = 'transition',
+		day = 2, period = 'EVENING',
 		label = 'TUESDAY EVENING',
 		next = 'tuesday_evening_choice',
 	},
@@ -352,6 +357,7 @@ story = {
 
 	overgang_tuesday_night = {
 		kind = 'transition',
+		day = 2, period = 'NIGHT',
 		label = 'TUESDAY NIGHT',
 		next = 'tuesday_night',
 	},
@@ -370,7 +376,7 @@ story = {
 
 	overgang_wednesday_morning = {
 		kind = 'transition',
-		new_day = true,
+		day = 3, period = 'MORNING',
 		label = 'WEDNESDAY MORNING',
 		next = 'spiegel',
 	},
@@ -452,6 +458,7 @@ story = {
 
 	overgang_toets = {
 		kind = 'transition',
+		day = 2, period = 'AFTERNOON',
 		label = 'TUESDAY AFTERNOON',
 		next = 'toets',
 	},
@@ -472,6 +479,7 @@ story = {
 
 	overgang_wednesday_afternoon = {
 		kind = 'transition',
+		day = 3, period = 'AFTERNOON',
 		label = 'WEDNESDAY AFTERNOON',
 		next = 'wednesday_schoolday',
 	},
@@ -490,6 +498,7 @@ story = {
 
 	overgang_wednesday_evening = {
 		kind = 'transition',
+		day = 3, period = 'EVENING',
 		label = 'WEDNESDAY EVENING',
 		next = 'wednesday_evening_choice',
 	},
@@ -582,6 +591,7 @@ story = {
 
 	overgang_wednesday_night = {
 		kind = 'transition',
+		day = 3, period = 'NIGHT',
 		label = 'WEDNESDAY NIGHT',
 		next = 'wednesday_night',
 	},
@@ -600,7 +610,7 @@ story = {
 
 	overgang_thursday_morning = {
 		kind = 'transition',
-		new_day = true,
+		day = 4, period = 'MORNING',
 		label = 'THURSDAY MORNING',
 		next = 'thursday_morning',
 	},

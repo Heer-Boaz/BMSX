@@ -1,0 +1,60 @@
+local layout<const> = require('pietsona_font').layout
+local smoothstep<const> = require('cartlib/easing').smoothstep
+local results<const> = {}
+
+local title<const> = layout('COMBAT RESULTS')
+local confirm<const> = layout('(A) NEXT')
+local names<const> = {
+	planning = layout('Planning'), rust = layout('Rust'),
+	opdekin = layout('Op-de-kin'), makeup = layout('Make-up'),
+}
+local amounts<const> = {
+	[-1] = layout('-1'), [1] = layout('+1'), [2] = layout('+2'), [3] = layout('+3'),
+}
+local loss<const> = 0xffff866b
+local row_start<const> = 3
+local row_stride<const> = 3
+
+function results.enter(target, frame)
+	local panel<const> = target.panel
+	panel.frame = frame
+	panel.open = smoothstep(frame/6)
+	local slide<const> = smoothstep(frame / (combat_results_fade_in_frames - 1))
+	local maya<const> = target.maya_b
+	maya:set_presentation_origin(target.start_x + (target.end_x - target.start_x)*slide - maya.attachment_ox, maya.presentation_oy)
+	local elapsed<const> = frame - row_start
+	if elapsed >= 0 and elapsed % row_stride == 0 then
+		local row<const> = elapsed // row_stride + 1
+		if row <= #panel.rewards and panel.rewards[row].add > 0 then
+			target.director:emit('combat.stat.up')
+		end
+	end
+end
+
+function results.draw(panel, draw)
+	local open<const> = panel.open
+	local x<const> = (open - 1)*400
+	-- Stacked slanted sheets sweep behind Maya, then carry the rows offscreen.
+	draw:quad(x,0,x+400,0,x-80,240,x+320,240,p3_blue_color)
+	draw:quad(x,0,x+245,0,x-80,240,x+165,240,p3_ink_color)
+	draw:quad(x+249,0,x+257,0,x+169,240,x+177,240,p3_cyan_color)
+	draw:quad(x,27,x+175,27,x-10,52,x+165,52,p3_cyan_color)
+	draw:quad(x+180,27,x+186,27,x+170,52,x+176,52,p3_gold_color)
+	title:draw(draw,x+22,36,p3_ink_color)
+	for i = 1, #panel.rewards do
+		local age<const> = panel.frame - row_start - (i-1)*row_stride
+		if age >= 0 then
+			local left<const> = x+14-150*(1-smoothstep(age/2))
+			local top<const> = 69 + (i-1)*28
+			local effect<const> = panel.rewards[i]
+			local tint<const> = effect.add > 0 and p3_gold_color or loss
+			draw:quad(left+7,top,left+128,top,left,top+21,left+121,top+21,p3_blue_color)
+			draw:quad(left+98,top,left+132,top,left+91,top+21,left+125,top+21,tint)
+			names[effect.stat]:draw(draw,left+12,top+7,p3_white_color)
+			amounts[effect.add]:draw(draw,left+106,top+7,p3_ink_color)
+		end
+	end
+	if open == 1 and panel.frame == combat_results_fade_in_frames - 1 then confirm:draw(draw,22,214,p3_cyan_color) end
+end
+
+return results

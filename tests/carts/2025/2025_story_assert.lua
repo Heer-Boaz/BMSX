@@ -20,6 +20,8 @@ local play<const> = function(t, extended)
 		t:press('KeyX', 3)
 	end
 	assert(visited.theend, 'story stalled at ' .. session.node_id)
+	assert(not director.transition_visual.calendar.owner.visible, 'calendar covered the ending')
+	assert(not director.combat_director.effects.owner.visible, 'combat effects survived a skip')
 	assert(visited.combat_wekker and visited.combat_spiegel and visited.huiswerk and visited.ending)
 	assert(session.stats.makeup > 0 and session.stats.opdekin > 0)
 	if extended then
