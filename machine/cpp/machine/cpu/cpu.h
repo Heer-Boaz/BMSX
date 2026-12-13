@@ -261,7 +261,7 @@ public:
 	u32 lastPc = 0;
 
 private:
-	// Scalar-loop branch tracking for an exact lastPc (cpu.cpp rule 2): the
+	// Scalar-loop branch tracking for an exact lastPc (cpu_interpreter.cpp rule 2): the
 	// first prepared word of the current straight-line run, and the word that
 	// jumped to it (null: the run started at a published frame PC, so lastPc
 	// is its predecessor). Members, not loop locals: written only by taken
@@ -384,7 +384,6 @@ private:
 	void executeVararg(CallFrame& frame, int first, int requested);
 	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);
 	template<class Values> void writeReturnValues(CallFrame& frame, CallResultPlacement, const Values& values, Value root = valueNil());
-	void setRegister(CallFrame& frame, int index, Value value);
 	ValueSpan& ensureRegisterCapacity(CallFrame& frame, int index, Value root = valueNil());
 	bool executeWordStores(CallFrame& frame, u32 address, int source, int count);
 	bool continueWordStores(CallFrame& frame, u32 address, int source, int count);

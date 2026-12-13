@@ -116,7 +116,7 @@ struct Thread {
 	// LuaJIT's lj_dispatch_update: pay when the mode changes, not on every
 	// instruction). Once per history epoch the whole window is marked written:
 	// the value stack and this Thread's record. After
-	// that, admitted stores of the scalar interpreter (cpu.cpp: fetch and RESUME_SCALAR_FRONTIER) write Values and the top/base words
+	// that, admitted stores of the scalar interpreter (cpu_interpreter.cpp: fetch and RESUME_SCALAR_FRONTIER) write Values and the top/base words
 	// without a history test. The cost is that untouched stack pages
 	// count as dirty in that epoch; a per-store test cost five instructions on
 	// every register write. recordedWriteEpoch is reset whenever the stack or

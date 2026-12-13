@@ -2,7 +2,7 @@
 // LuaJIT's ins_next decodes A/D: operand kinds are part of the opcode and
 // operands were verified when the word was prepared.
 //
-// Read the performance contract above CPU::runLoop (cpu.cpp) before editing.
+// Read the performance contract above CPU::runLoop (cpu_interpreter.cpp) before editing.
 // In short, for every handler:
 //  - `word` is the issuing word and ip already points past it. Use
 //    CURRENT_PC / WORD_INDEX when a guest PC or index is needed; they are

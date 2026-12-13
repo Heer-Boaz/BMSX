@@ -277,6 +277,7 @@ add_library(bmsx_core STATIC
 	machine/devices/audio/save_state.cpp
 
 	machine/cpu/cpu.cpp
+	machine/cpu/cpu_interpreter.cpp
 	machine/cpu/execution_image.cpp
 	machine/cpu/image_validation.cpp
 	machine/cpu/cpu_concat.cpp
@@ -363,7 +364,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm
 	# -fno-lto: with LTO (the SNES Mini release core) code is generated at
 	# link time, where GCC 10 does not apply the param (not even on the link
 	# line): the shipped runLoop kept one shared dispatch tail.
-	set_source_files_properties(machine/cpu/cpu.cpp PROPERTIES COMPILE_OPTIONS "-marm;--param=max-goto-duplication-insns=24;-fno-lto")
+	set_source_files_properties(machine/cpu/cpu_interpreter.cpp PROPERTIES COMPILE_OPTIONS "-marm;--param=max-goto-duplication-insns=24;-fno-lto")
 endif()
 
 

@@ -1,17 +1,15 @@
 import { callBuiltinFunction } from './cpu_builtins';
+import { executeCode } from './cpu_interpreter';
 import {
-	CALL_KEY, CLOSE_KEY, CONCAT_KEY, EMPTY_STRING, EQUAL_KEY, ERROR_IN_ERROR_HANDLING_STRING, LENGTH_KEY, LESS_EQUAL_KEY, LESS_KEY,
-	MachineString, arithmeticEventKey, luaFaultMessageString, machineString,
+	CALL_KEY, CLOSE_KEY, CONCAT_KEY, EMPTY_STRING, ERROR_IN_ERROR_HANDLING_STRING, LENGTH_KEY, MachineString, luaFaultMessageString,
+	machineString,
 } from '../../spec/blua32/machine_strings';
 import { tableHashCapacity } from '../../spec/blua32/table_format';
-import {
-	VALUE_BYTES, ValueTag, valuePayload, valueFromTag, tableKeyIsGcIdentity, valueTag, valueTagIsFunction, type Value,
-} from '../../spec/blua32/value';
-import { prepareNumericFor, advanceNumericFor } from './numeric_for';
+import { VALUE_BYTES, ValueTag, valuePayload, valueFromTag, valueTag, valueTagIsFunction, type Value } from '../../spec/blua32/value';
 import { GcHeap, GcRootBank } from './gc_heap';
 import { ConcatBuffer } from './concat_buffer';
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
-import { valueAdd, valueArithmetic, integerOperand, wordOperand } from './value_arithmetic';
+import { wordOperand } from './value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
 import { CART_ROM_BASE, CART_ROM_END, MAIN_RAM_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
 import { StringRange } from './string_library';
@@ -25,24 +23,18 @@ import {
 import { readLE32 } from '../../common/endian';
 import type { IrqController } from '../devices/irq/controller';
 import { OpCode, decodeValueCount, encodeFixedValueCount } from '../../spec/blua32/opcode';
-import {
-	BC_ARITH_FIRST_KV, BC_ARITH_FIRST_VV, BC_COUNT, BC_COMPARE_EXPECTED, BC_COMPARE_FIRST_KV, BC_COMPARE_FIRST_VK,
-	BC_COMPARE_FIRST_VV, BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST, BC_STORE_FIRST, Bc,
-} from '../../spec/blua32/bytecode';
+import { BC_COUNT, BC_MEMORY_KINDS, BC_LOAD_FIRST, BC_STORE_FIRST, Bc } from '../../spec/blua32/bytecode';
 import {
 	cop0FieldImplemented, COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR,
 	CPU_CAUSE_CODE_DATA_BUS_ERROR, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_CODE_TRAP,
 	CPU_CAUSE_IRQ, CPU_CAUSE_NMI, CPU_STATUS_CART_ENTRY, CPU_STATUS_INTERRUPT_ENABLE_CURRENT, CPU_STATUS_MODE_STACK_MASK,
-	CPU_STATUS_RFE_RESTORE_MASK, CPU_STATUS_SYSTEM_ENTRY, CPU_STATUS_USER_MODE_CURRENT, LUA_FAULT_REASON_ASSIGN_NON_TABLE,
-	LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_GLOBAL_DEFINED, LUA_FAULT_REASON_ASSIGN_CONST,
-	LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_EXPLICIT_ERROR, LUA_FAULT_REASON_INDEX_NON_TABLE,
-	LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_METATABLE_LOOP, LUA_FAULT_REASON_OUT_OF_MEMORY, LUA_FAULT_REASON_UNKNOWN,
+	CPU_STATUS_RFE_RESTORE_MASK, CPU_STATUS_SYSTEM_ENTRY, CPU_STATUS_USER_MODE_CURRENT, LUA_FAULT_REASON_CALL_NON_FUNCTION,
+	LUA_FAULT_REASON_ASSIGN_CONST, LUA_FAULT_REASON_EXPLICIT_ERROR, LUA_FAULT_REASON_INVALID_ARGUMENT,
+	LUA_FAULT_REASON_METATABLE_LOOP, LUA_FAULT_REASON_OUT_OF_MEMORY, LUA_FAULT_REASON_UNKNOWN,
 	LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION,
 } from '../../spec/blua32/cop0';
-import {
-	INSTRUCTION_BYTES, instructionA, instructionB, instructionC, instructionD, instructionJ, instructionOp,
-} from '../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionA, instructionB, instructionC, instructionD, instructionOp } from '../../spec/blua32/instruction_format';
 import {
 	BLUA32_FUNCTION_ALIGNMENT,
 	BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
@@ -73,7 +65,7 @@ import {
 } from '../../spec/blua32/execution_domain';
 import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
 import { ScratchBuffer } from '../../common/scratchbuffer';
-import { luaFloatResultBits, luaShiftLeft, luaShiftRight, NumericOrder } from '../../spec/blua32/numeric';
+import { luaFloatResultBits } from '../../spec/blua32/numeric';
 import {
 	MAPPED_PAGE_BYTE_MASK,
 	MAPPED_PAGE_BYTE_SHIFT,
@@ -81,11 +73,11 @@ import {
 } from '../memory/mapped_page';
 import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
 import {
-	EMPTY_CALL_ARGS, valueTable, valueNil, valueInteger, isConcatOperand, valueIsInteger, valueIsFloat, valueIsNumber, asInteger,
-	asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool, valueThread, isNil, isTruthy, valueToInteger,
+	EMPTY_CALL_ARGS, valueTable, valueNil, isConcatOperand, valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat,
+	valueBuiltinFunction, valueString, valueBool, valueThread, isNil, isTruthy,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
-import { TableRecords, TableHeader, TABLE_HASH_UNPROBED, TableLookupStatus, type TableLookupResult, type TableTemplate } from './table';
+import { TableRecords, TableHeader, type TableTemplate } from './table';
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS } from './closure';
 import * as Upvalue from './upvalue';
@@ -93,19 +85,9 @@ import { ValueSlots } from './value_slots';
 import { GlobalBank, type GlobalBankState } from './global_bank';
 import { BuiltinArgsView, BuiltinResults } from './builtin_values';
 import {
-	DISPATCH_CYCLES,
-	DispatchOp,
-	createPreparedCode,
-	preparedWordCycles,
-	readFunctionRecord,
-	readPublishedPrototype,
-	romFunctionVersionLane, closureVersionLane,
-	RomFunctionLane,
-	FusionFirst, fusionFirst, arithmeticOperation,
-	verifyInstructionWord, functionRegisterCapacity,
-	type Blua32ExecutionImage,
-	type Blua32FunctionRecordLatch,
-	type PreparedCode,
+	DispatchOp, createPreparedCode, readFunctionRecord, readPublishedPrototype, romFunctionVersionLane, closureVersionLane,
+	RomFunctionLane, FusionFirst, fusionFirst, arithmeticOperation, verifyInstructionWord, functionRegisterCapacity, type
+	Blua32ExecutionImage, type Blua32FunctionRecordLatch, type PreparedCode,
 } from './execution_image';
 import { FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags, FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE, FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
 import { Thread, ThreadStatus } from './thread';
@@ -184,11 +166,6 @@ export type ExecutionHook = (
 	pc: number,
 ) => boolean;
 
-// A store into a value that is no RAM table: a RomTable is read-only, anything else no table.
-function nonTableStoreError(base: Value): LuaExecutionError {
-	return new LuaExecutionError(valueTag(base) === ValueTag.RomTable ? LUA_FAULT_REASON_READ_ONLY_TABLE : LUA_FAULT_REASON_ASSIGN_NON_TABLE);
-}
-
 export class CPU implements MappedPageInvalidator {
 	/** Current run grant; consumed by the caller, not checkpoint state. */
 	public instructionBudgetRemaining: number = 0;
@@ -240,7 +217,6 @@ export class CPU implements MappedPageInvalidator {
 	private instructionObserver: InstructionObserverBinding | null = null;
 	private executionHookDomainMask: ExecutionDomainMask = 0;
 	private preMaskableInterruptExecutionHookDomainMask: ExecutionDomainMask = 0;
-	private runEntry = this.runNormal;
 	private readonly registerBuiltinArgsScratch = new ScratchBuffer<BuiltinArgsView>(
 		() => new BuiltinArgsView(),
 		1,
@@ -403,17 +379,7 @@ export class CPU implements MappedPageInvalidator {
 		this.builtinResultsScratchIndex -= 1;
 	}
 
-	private finishTableRead(frame: CallFrame, destination: number, key: Value, result: TableLookupResult): boolean {
-		if (result.status === TableLookupStatus.NonTable) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
-		if (result.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-		if (result.status === TableLookupStatus.Resolved) {
-			frame.registers.set(destination, result.value);
-			return false;
-		}
-		if (this.invokeImplicit(frame, result.value, destination, SINGLE_CALL_RESULT, valueTable(result.receiver), key)) this.finishConcatReturns();
-		return true;
-	}
-	private registerClosingSlot(frame: CallFrame, a: number): void {
+	/** @internal */ public registerClosingSlot(frame: CallFrame, a: number): void {
 		const tag = frame.registers.getTag(a);
 		if (tag <= ValueTag.False) return;
 		if (tag !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -472,7 +438,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	private invokeImplicit(frame: CallFrame, method: Value, destination: number, result: number,
+	/** @internal */ public invokeImplicit(frame: CallFrame, method: Value, destination: number, result: number,
 		receiver: Value, operand?: Value, assignment?: Value): boolean {
 		const args = this.acquireRegisterBuiltinArgs();
 		const rootBase = this.localRoots.length;
@@ -497,24 +463,6 @@ export class CPU implements MappedPageInvalidator {
 			this.releaseRegisterBuiltinArgs(args);
 		}
 	}
-	private loadTableIndex(base: Value, key: Value, frame: CallFrame, targetIndex: number): boolean {
-		const result = this.gc.tables.lookup;
-		this.gc.tables.resolveIndex(base, key, result);
-		return this.finishTableRead(frame, targetIndex, key, result);
-	}
-	private storeTableIndex(frame: CallFrame, base: Value, key: Value, value: Value): boolean {
-		if (valueTag(base) !== ValueTag.Table) throw nonTableStoreError(base);
-		const tables = this.gc.tables;
-		const integerKey = valueToInteger(key);
-		if (integerKey !== null && tables.storeIntegerArrayKey(valuePayload(base), integerKey, valueTag(value), valuePayload(value))) return false;
-		const assignment = this.gc.tables.lookup;
-		tables.resolveAssignment(base, key, assignment);
-		if (this.finishTableAssignment(frame, key, value, assignment)) return true;
-		const receiver = assignment.receiver;
-		if (valueTag(key) === ValueTag.String) tables.storeStringKey(receiver, valuePayload(key), valueTag(value), valuePayload(value), assignment.slot);
-		else tables.set(receiver, key, value);
-		return false;
-	}
 
 	private executeSetList(frame: CallFrame, a: number, offset: number): void {
 		const registers = frame.registers;
@@ -533,23 +481,6 @@ export class CPU implements MappedPageInvalidator {
 		frame.registers.setTable(destination, this.allocateTemplateTable(frame.executionImage.tableTemplates[ordinal]));
 	}
 
-	private finishTableAssignment(frame: CallFrame, key: Value, value: Value, assignment: TableLookupResult): boolean {
-		if (assignment.status === TableLookupStatus.Store) return false;
-		if (assignment.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-		if (assignment.status === TableLookupStatus.NonTable) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
-		if (this.invokeImplicit(frame, assignment.value, 0, DISCARD_CALL_RESULT, valueTable(assignment.receiver), key, value)) this.finishConcatReturns();
-		return true;
-	}
-	private storeTableFieldIndex(frame: CallFrame, base: Value, key: StringId, value: Value, ownSlot = TABLE_HASH_UNPROBED): boolean {
-		if (valueTag(base) !== ValueTag.Table) throw nonTableStoreError(base);
-		const tables = this.gc.tables;
-		const tag = valueTag(value), word = valuePayload(value);
-		const assignment = this.gc.tables.lookup, field = valueString(key);
-		tables.resolveAssignment(base, field, assignment, true, ownSlot);
-		if (this.finishTableAssignment(frame, field, value, assignment)) return true;
-		tables.storeStringKey(assignment.receiver, key, tag, word, assignment.slot);
-		return false;
-	}
 	private finishOperatorResult(frame: CallFrame, dest: number, word: number, first: Value): void {
 		if (!(dest & PREDICATE_RESULT_BASE)) {
 			const slot = (dest & RESULT_FIELD_MASK) + ((word >>> 16) & RESULT_FIELD_MASK);
@@ -561,41 +492,6 @@ export class CPU implements MappedPageInvalidator {
 			this.resumeFrameBank(frame);
 			this.skipNextInstruction(frame);
 		}
-	}
-
-	private executeDeferredComparison(frame: CallFrame, op: OpCode, expected: boolean, left: Value, right: Value): void {
-		const key = op === OpCode.EQ ? EQUAL_KEY : op === OpCode.LT ? LESS_KEY : LESS_EQUAL_KEY;
-		let method = valueTag(left) === ValueTag.Table ? this.gc.tables.metafield(valuePayload(left), key) : valueNil();
-		if (isNil(method) && left !== right && valueTag(right) === ValueTag.Table)
-			method = this.gc.tables.metafield(valuePayload(right), key);
-		if (!isNil(method)) {
-			if (this.invokeImplicit(frame, method, PREDICATE_RESULT_BASE | +expected, SINGLE_CALL_RESULT, left, right)) this.finishConcatReturns();
-			return;
-		}
-		if (op !== OpCode.EQ) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		if (expected) this.skipNextInstruction(frame);
-	}
-
-	// lvm.c luaT_trybinTM with lstrlib.c arith: a String that reads as a numeral
-	// is an arithmetic operand, never a bitwise one. Otherwise the first
-	// operand's event metamethod, then the second's (lj_meta_arith). A unary
-	// event passes its operand twice. True when control moved to a call.
-	private executeArithmetic(frame: CallFrame, operation: OpCode, destination: number, left: Value, right: Value): boolean {
-		if ((operation >= OpCode.ADD && operation <= OpCode.POW) || operation === OpCode.UNM) {
-			const strings = this.stringPool;
-			const l = valueTag(left) === ValueTag.String ? strings.number(valuePayload(left)) : left;
-			const r = valueTag(right) === ValueTag.String ? strings.number(valuePayload(right)) : right;
-			if (valueIsNumber(l) && valueIsNumber(r)) { frame.registers.set(destination, valueArithmetic(operation, l, r)); return false; }
-		} else if (valueIsNumber(left) && valueIsNumber(right)) {
-			frame.registers.set(destination, valueArithmetic(operation, left, right));
-			return false;
-		}
-		const key = arithmeticEventKey(operation);
-		let method = valueTag(left) === ValueTag.Table ? this.gc.tables.metafield(valuePayload(left), key) : valueNil();
-		if (isNil(method) && valueTag(right) === ValueTag.Table) method = this.gc.tables.metafield(valuePayload(right), key);
-		if (isNil(method)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		if (this.invokeImplicit(frame, method, destination, SINGLE_CALL_RESULT, left, right)) this.finishConcatReturns();
-		return true;
 	}
 
 	private executeLength(frame: CallFrame, destination: number, source: number): boolean {
@@ -860,7 +756,7 @@ export class CPU implements MappedPageInvalidator {
 	 * function, then select its dispatch op. Fails when the word's source is
 	 * no longer backed: unpublished ROM or RAM beyond the bus end.
 	 */
-	private refreshWord(image: Blua32ExecutionImage, code: PreparedCode, index: number, fuse: boolean): boolean {
+	/** @internal */ public refreshWord(image: Blua32ExecutionImage, code: PreparedCode, index: number, fuse: boolean): boolean {
 		const pc = (code.firstPc + index * INSTRUCTION_BYTES) >>> 0;
 		const offset = code.sourceByteOffset + index * INSTRUCTION_BYTES;
 		if (code.lane >= 0) {
@@ -1200,9 +1096,6 @@ export class CPU implements MappedPageInvalidator {
 		this.executionHook = hook;
 		this.executionHookDomainMask = domainMask;
 		this.preMaskableInterruptExecutionHookDomainMask = preMaskableInterruptDomainMask;
-		this.runEntry = hook === null
-			? this.runNormal
-			: this.runInstrumented;
 	}
 
 	public haltUntilIrq(): void {
@@ -1334,7 +1227,8 @@ export class CPU implements MappedPageInvalidator {
 		this.enterSynchronousException(interruptedFrame, causeWord);
 	}
 
-	private enterInstructionFetchException(interruptedFrame: CallFrame, causeWord: number, pc: number): void {
+	/** @internal */ public enterInstructionFetchException(interruptedFrame: CallFrame, causeWord: number, pc: number): void {
+		this.cop0Words[COP0_BAD_ADDRESS] = pc;
 		this.instructionBudgetRemaining -= 1;
 		interruptedFrame.pc = pc;
 		this.enterException(this.systemImage, this.systemExceptionFunctionAddress, causeWord, pc);
@@ -1374,7 +1268,6 @@ export class CPU implements MappedPageInvalidator {
 			this.exceptionDomainWord = this.nmiReturnExceptionDomainWord;
 		}
 		if (caller && caller.executionImage && !this.frameAdmitsPc(caller, returnPc)) {
-			this.cop0Words[COP0_BAD_ADDRESS] = returnPc;
 			const cause = (returnPc & (INSTRUCTION_BYTES - 1)) !== 0
 				? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR;
 			this.enterInstructionFetchException(caller, cause, returnPc);
@@ -1434,7 +1327,7 @@ export class CPU implements MappedPageInvalidator {
 		this.grantActive = true;
 		try {
 			for (;;) {
-				const result = this.runEntry(instructionBudget);
+				const result = this.runLoop(instructionBudget);
 				if (!this.threadSwitchRequested) return result;
 				this.threadSwitchRequested = false;
 				this.yieldRequested = false;
@@ -1446,44 +1339,44 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	private admitMutatorGrant(): boolean {
-		if (this.instructionBudgetRemaining <= 0) return false;
-		// lj_trace_exit drives the atomic phase with a published stack, completes
-		// it in one lj_gc_step and resumes the mutator. Finish the remark here, at
-		// zero guest cost, and continue the same grant.
-		this.gc.finishFinalMark();
-		return true;
-	}
-
-	private runNormal(instructionBudget: number): RunResult {
+	private runLoop(instructionBudget: number): RunResult {
 		this.instructionBudgetRemaining = instructionBudget;
 		const thread = this.activeThread;
-		// A thread without a frame has nothing to run: its first frame returned.
+		const hook = this.executionHook;
+		const domainMask = this.executionHookDomainMask;
+		const preIrqMask = this.preMaskableInterruptExecutionHookDomainMask;
 		while (thread.currentFrame !== null) {
 			try {
 				if (this.hardHalted || this.isHaltedUntilIrq() || this.memoryWriteBlocked) { this.boundaryReturned = false; return RunResult.Halted; }
 				if (this.boundaryReturned) { this.boundaryReturned = false; return RunResult.Returned; }
 				if (this.yieldRequested) { this.yieldRequested = false; return RunResult.Yielded; }
-				if (!this.admitMutatorGrant()) return RunResult.Yielded;
+				if (this.instructionBudgetRemaining <= 0) return RunResult.Yielded;
+				// Finish any pending atomic remark with the stack published, before issuing guest work.
+				this.gc.finishFinalMark();
 				if (this.pendingMemory.kind !== PendingMemoryKind.None) {
 					this.resumePendingMemoryOperation();
 					continue;
 				}
 				const frame = thread.currentFrame!, image = frame.executionImage;
 				if (image !== null && this.activeExecutionImage !== image) this.latchActiveExecutionImage(image.executionDomainId, image);
-				if (this.nonMaskableInterruptPending || ((this.cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) !== 0
-					&& this.irqController.hasAssertedMaskableInterruptLine())) {
+				const interrupt = this.peekPendingInterrupt();
+				if (interrupt !== AcceptedInterruptKind.None) {
+					if (hook && interrupt === AcceptedInterruptKind.Maskable
+						&& (preIrqMask & executionDomainBit(this.activeExecutionDomainId)) !== 0
+						&& hook(this.activeExecutionDomainId, frame.pc)) return RunResult.ExecutionStopped;
 					this.enterPendingInterrupt();
 					continue;
 				}
 				const pc = frame.pc;
+				if (hook && (domainMask & executionDomainBit(this.activeExecutionDomainId)) !== 0
+					&& hook(this.activeExecutionDomainId, pc)) return RunResult.ExecutionStopped;
 				if ((pc & (INSTRUCTION_BYTES - 1)) !== 0 || image === null) {
-					this.cop0Words[COP0_BAD_ADDRESS] = pc;
 					this.enterInstructionFetchException(frame, (pc & (INSTRUCTION_BYTES - 1)) !== 0
 						? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 					continue;
 				}
-				this.executeCode(frame, frame.code ?? this.codeForFrame(frame), pc, false);
+				executeCode(this, frame, frame.code ?? this.codeForFrame(frame), pc, hook !== null,
+					this.globalBank, this.systemGlobalBank, this.instructionObserver);
 			} catch (error) {
 				this.handleRunLoopError(error);
 			}
@@ -1491,81 +1384,14 @@ export class CPU implements MappedPageInvalidator {
 		return RunResult.Halted;
 	}
 
-	// Publishes the PC frontier only. There is no register extent to publish:
+	// Publishes the executing domain and PC pair. There is no register extent to publish:
 	// ThreadField.Multres is MULTRES (call_state.ts), written by open producers in
 	// their helpers, never by the loop per store (C++ CPU::runLoop rule 7).
-	private publishScalarFrontier(frame: CallFrame, pc: number, issuedEnd: number, nextPc: number): void {
+	/** @internal */ public publishScalarFrontier(frame: CallFrame, pc: number, nextPc: number): void {
 		this.currentInstructionPc = pc;
-		this.lastPc = (issuedEnd - INSTRUCTION_BYTES) >>> 0;
+		this.lastPc = pc;
+		this.lastExecutionDomainId = frame.executionImage.executionDomainId;
 		frame.pc = nextPc;
-	}
-
-	private runInstrumented(instructionBudget: number): RunResult {
-		this.instructionBudgetRemaining = instructionBudget;
-		const thread = this.activeThread;
-		const executionHook = this.executionHook!;
-		const executionDomainMask = this.executionHookDomainMask;
-		const preMaskableInterruptExecutionDomainMask =
-			this.preMaskableInterruptExecutionHookDomainMask;
-		while (thread.currentFrame !== null) {
-			try {
-				while (thread.currentFrame !== null) {
-					if (this.hardHalted || this.isHaltedUntilIrq() || this.memoryWriteBlocked) {
-						this.boundaryReturned = false;
-						return RunResult.Halted;
-					}
-					if (this.boundaryReturned) { this.boundaryReturned = false; return RunResult.Returned; }
-					if (this.yieldRequested) {
-						this.yieldRequested = false;
-						return RunResult.Yielded;
-					}
-					if (!this.admitMutatorGrant()) {
-						return RunResult.Yielded;
-					}
-					if (this.pendingMemory.kind !== PendingMemoryKind.None) {
-						this.resumePendingMemoryOperation();
-						continue;
-					}
-					const frame = thread.currentFrame!;
-					const image = frame.executionImage;
-					if (image !== null && this.activeExecutionImage !== image) this.latchActiveExecutionImage(image.executionDomainId, image);
-					if (this.nonMaskableInterruptPending) {
-						this.enterPendingInterrupt();
-						continue;
-					}
-					if ((this.cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) !== 0
-						&& this.irqController.hasAssertedMaskableInterruptLine()) {
-						const interruptedFrame = thread.currentFrame!;
-						if ((preMaskableInterruptExecutionDomainMask
-							& executionDomainBit(this.activeExecutionDomainId)) !== 0
-							&& executionHook(this.activeExecutionDomainId, interruptedFrame.pc)) {
-							return RunResult.ExecutionStopped;
-						}
-						this.enterPendingInterrupt();
-						continue;
-					}
-					const pc = frame.pc;
-					if ((executionDomainMask & executionDomainBit(this.activeExecutionDomainId)) !== 0
-						&& executionHook(this.activeExecutionDomainId, pc)) {
-						return RunResult.ExecutionStopped;
-					}
-					if ((pc & (INSTRUCTION_BYTES - 1)) !== 0) {
-						this.cop0Words[COP0_BAD_ADDRESS] = pc;
-						this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, pc);
-						continue;
-					}
-					if (image === null) {
-						this.cop0Words[COP0_BAD_ADDRESS] = pc;
-						this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
-						continue;
-					}
-					this.executeCode(frame, frame.code ?? this.codeForFrame(frame), pc, true);
-				}
-			} catch (error) {
-				this.handleRunLoopError(error);
-			}
-		}
-		return RunResult.Halted;
 	}
 
 	private handleRunLoopError(error: unknown): void {
@@ -1633,7 +1459,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	// Verification keeps a skipped successor inside the function.
-	private skipNextInstruction(frame: CallFrame): void {
+	/** @internal */ public skipNextInstruction(frame: CallFrame): void {
 		frame.pc = (frame.pc + INSTRUCTION_BYTES) >>> 0;
 	}
 
@@ -1827,7 +1653,7 @@ export class CPU implements MappedPageInvalidator {
 
 	// Only the actual call/return owner enters this trampoline. Its result has
 	// already been placed and the callee removed before we invoke another method.
-	private finishConcatReturns(): void {
+	/** @internal */ public finishConcatReturns(): void {
 		while (this.returnedConcatBase) {
 			const dest = this.returnedConcatBase, word = this.returnedConcatWord;
 			this.returnedConcatBase = 0;
@@ -2156,322 +1982,9 @@ export class CPU implements MappedPageInvalidator {
 		else this.continueWordStores(frame, address, registerIndex, wordCount);
 	}
 
-	// Normal and instrumented execution share the operation, not a second set of opcode bodies.
-	// Selecting the authored row for a debug step also disables fusion.
-	private constantValue(image: Blua32ExecutionImage, index: number): Value {
-		return valueFromTag(image.constSlots[2 * index + 1], image.constSlots[2 * index]);
-	}
-
-	// Operand kinds are part of the opcode (lj_bc.h ADDVN/ADDNV/ADDVV): VK, KV, VV.
-	private arithmeticLeft(registers: ValueSlots, image: Blua32ExecutionImage, code: PreparedCode, op: number, word: number): Value {
-		return op >= BC_ARITH_FIRST_KV && op < BC_ARITH_FIRST_VV ? this.constantValue(image, code.constantBase + instructionB(word)) : registers.get(instructionB(word));
-	}
-
-	private arithmeticRight(registers: ValueSlots, image: Blua32ExecutionImage, code: PreparedCode, op: number, word: number): Value {
-		return op < BC_ARITH_FIRST_KV ? this.constantValue(image, code.constantBase + instructionC(word)) : registers.get(instructionC(word));
-	}
-
-	// A debug step executes the guest opcode; only observation and preparation stay dispatch state.
-	private static singleStepOp(code: PreparedCode, index: number, op: number): number {
-		return op === DispatchOp.Observe || op === DispatchOp.Refresh ? op : code.base[index] & 0xff;
-	}
-
-	private executeCode(frame: CallFrame, code: PreparedCode, firstPc: number, singleStep: boolean): void {
-		const registers = frame.registers, image = frame.executionImage, words = code.words, base = code.firstPc, k = code.constantBase;
-		const previousDomain = this.lastExecutionDomainId;
-		let nextPc = firstPc, pc = firstPc, previousPc = firstPc, issuedEnd = firstPc;
-		// No register extent is tracked per store (C++ CPU::runLoop rule 7):
-		// ThreadField.Multres is MULTRES, and the GC scans this frame to its capacity.
-		let pending = false, keep = !singleStep;
-		this.lastExecutionDomainId = image.executionDomainId;
-		try {
-			for (;;) {
-				previousPc = pc;
-				pc = nextPc; issuedEnd = nextPc = (pc + INSTRUCTION_BYTES) >>> 0;
-				const index = (pc - base) >>> 2;
-				let word = words[index], op = word & 0xff;
-				if (singleStep) op = CPU.singleStepOp(code, index, op);
-				let a = (word >>> 8) & 0xff;
-				this.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
-				for (;;) {
-					pending = true;
-					switch (op) {
-					case Bc.MOV: registers.copySlot(a, word >>> 16); break;
-					case Bc.MOVFI: case Bc.MOVIF: {
-						const b = word >>> 16, source = op === Bc.MOVFI ? ValueTag.Float : ValueTag.Integer;
-						if (registers.getTag(b) !== source) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-						registers.setEncoded(a, source === ValueTag.Float ? ValueTag.Integer : ValueTag.Float, registers.getPayload(b));
-						break;
-					}
-					case Bc.LOADK: {
-						const index = k + (word >>> 16);
-						registers.setEncoded(a, image.constSlots[2 * index + 1], image.constSlots[2 * index]);
-						break;
-					}
-					case Bc.LOADKR: {
-						const index = wordOperand(registers.get(word >>> 16));
-						if (index >= (image.constSlots.length >>> 1)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-						registers.setEncoded(a, image.constSlots[2 * index + 1], image.constSlots[2 * index]);
-						break;
-					}
-					case Bc.KSMI: registers.setInteger(a, word >> 16); break;
-					case Bc.KBOOL: registers.setBoolean(a, (word >>> 16) !== 0); break;
-					case Bc.LOADNIL: {
-						const count = word >>> 16;
-						registers.clear(count, a);
-						break;
-					}
-					case Bc.GETGL: registers.set(a, this.globalBank.readSlot(word >>> 16)); break;
-					case Bc.GETSGL: registers.set(a, this.systemGlobalBank.readSlot(word >>> 16)); break;
-					case Bc.SETGL: this.globalBank.writeSlot(word >>> 16, registers.get(a)); break;
-					case Bc.SETSGL: this.systemGlobalBank.writeSlot(word >>> 16, registers.get(a)); break;
-					case Bc.ERRNNIL: if (registers.getTag(a) !== ValueTag.Nil) throw new LuaExecutionError(LUA_FAULT_REASON_GLOBAL_DEFINED); break;
-					// Lua 5.5 OP_TFORPREP: the closing value goes below the control variable A.
-					case Bc.ISNEXT: {
-						const closing = registers.get(a);
-						registers.copySlot(a, a - 1);
-						registers.set(a - 1, closing);
-						nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
-						if (valueTag(closing) > ValueTag.False) {
-							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-							this.registerClosingSlot(frame, a - 1);
-							return;
-						}
-						// Without a closing value, its slot can hold a traversal position.
-						if (valueTag(closing) === ValueTag.Nil && registers.getTag(a) === ValueTag.Nil
-							&& registers.get(a - 3) === valueBuiltinFunction(BuiltinFunctionId.Next)
-							&& (registers.getTag(a - 2) === ValueTag.Table || registers.getTag(a - 2) === ValueTag.RomTable)) {
-							registers.setEncoded(a - 1, ValueTag.KeyIndex, 0);
-						}
-						break;
-					}
-					case Bc.ITERL:
-						if (registers.getTag(a) !== ValueTag.Nil) nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
-						break;
-					case Bc.JMP:
-						nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
-						if (a !== 0 && frame.thread.hasScopeExitWork(frame.stackBase + a - 1)) {
-							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-							frame.thread.closeUpvalues(frame.stackBase + a - 1);
-							const closing = frame.thread.closingIndex(a - 1);
-							if (closing >= 0) this.closeJump(frame, closing, a - 1);
-							return;
-						}
-						break;
-					case Bc.JMPIF: case Bc.JMPIFNOT:
-						if (registers.isTruthy(a) === (op === Bc.JMPIF)) nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
-						break;
-					case Bc.FORPREP:
-						if (!prepareNumericFor(registers, a, this.stringPool)) nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
-						break;
-					case Bc.FORLOOP:
-						if (advanceNumericFor(registers, a)) nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
-						break;
-					case Bc.GETUP: case Bc.SETUP: {
-						const index = word >>> 16, closure = frame.functionWord;
-						if (index >= frame.captureCount) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-						const cell = Closure.captureAddress(this.memory, closure, index);
-						if (op === Bc.GETUP) {
-							Upvalue.loadInto(this.memory, cell, registers, a);
-						} else Upvalue.store(this.gc, cell, registers.getTag(a), registers.getPayload(a));
-						break;
-					}
-					case Bc.ADDVK: case Bc.SUBVK: case Bc.MULVK: case Bc.DIVVK: case Bc.MODVK: case Bc.IDIVVK: case Bc.POWVK:
-					case Bc.BANDVK: case Bc.BORVK: case Bc.BXORVK: case Bc.SHLVK: case Bc.SHRVK:
-					case Bc.ADDKV: case Bc.SUBKV: case Bc.MULKV: case Bc.DIVKV: case Bc.MODKV: case Bc.IDIVKV: case Bc.POWKV:
-					case Bc.BANDKV: case Bc.BORKV: case Bc.BXORKV: case Bc.SHLKV: case Bc.SHRKV:
-					case Bc.ADDVV: case Bc.SUBVV: case Bc.MULVV: case Bc.DIVVV: case Bc.MODVV: case Bc.IDIVVV: case Bc.POWVV:
-					case Bc.BANDVV: case Bc.BORVV: case Bc.BXORVV: case Bc.SHLVV: case Bc.SHRVV:
-					{
-						const left = this.arithmeticLeft(registers, image, code, op, word), right = this.arithmeticRight(registers, image, code, op, word);
-						if (valueIsNumber(left) && valueIsNumber(right)) { registers.set(a, valueArithmetic(arithmeticOperation(op), left, right)); break; }
-						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						this.executeArithmetic(frame, arithmeticOperation(op), a, left, right); return;
-					}
-					case Bc.UNM: case Bc.BNOT: {
-						const operand = registers.get(word >>> 16), operation = op === Bc.UNM ? OpCode.UNM : OpCode.BNOT;
-						if (valueIsNumber(operand)) { registers.set(a, valueArithmetic(operation, operand, operand)); break; }
-						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						this.executeArithmetic(frame, operation, a, operand, operand); return;
-					}
-					case Bc.NOT: registers.setBoolean(a, !registers.isTruthy(word >>> 16)); break;
-					case Bc.GETI: case Bc.GETT: {
-						const base = registers.get(word >>> 24), c = (word >>> 16) & 0xff;
-						const key = op === Bc.GETI ? valueInteger(c) : registers.get(c);
-						const integer = op === Bc.GETI ? c : valueToInteger(key);
-						if (integer !== null && valueTag(base) === ValueTag.Table && this.gc.tables.loadIntegerArrayKey(valuePayload(base), integer, registers, a)) {
-							break;
-						}
-						if (op === Bc.GETT && (valueTag(key) === ValueTag.String || tableKeyIsGcIdentity(valueTag(key)))) {
-							const tables = this.gc.tables;
-							if (valueTag(base) === ValueTag.Table) {
-								const record = valuePayload(base);
-								const own = valueTag(key) === ValueTag.String ? tables.getStringKey(record, valuePayload(key)) : tables.getHash(record, key);
-								if (!isNil(own) || !tables.metatableAddress(record)) {
-									registers.set(a, own); break;
-								}
-							}
-							const result = tables.lookup;
-							tables.finishIndex(base, key, result);
-							if (result.status === TableLookupStatus.Resolved) {
-								registers.set(a, result.value); break;
-							}
-							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-							this.finishTableRead(frame, a, key, result);
-						} else {
-							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-							this.loadTableIndex(base, key, frame, a);
-						}
-						return;
-					}
-					case Bc.SETI: case Bc.SETIK: case Bc.SETT: case Bc.SETTK: {
-						const b = word >>> 24, c = (word >>> 16) & 0xff, base = registers.get(a);
-						const value = op === Bc.SETIK || op === Bc.SETTK ? this.constantValue(image, k + c) : registers.get(c);
-						const indexed = op === Bc.SETI || op === Bc.SETIK;
-						const key = indexed ? valueInteger(b) : registers.get(b);
-						const integer = indexed ? b : valueToInteger(key);
-						if (integer !== null && valueTag(base) === ValueTag.Table
-							&& this.gc.tables.storeIntegerArrayKey(valuePayload(base), integer, valueTag(value), valuePayload(value))) break;
-						if (!indexed && tableKeyIsGcIdentity(valueTag(key)) && valueTag(base) === ValueTag.Table
-							&& this.gc.tables.tryAssignIdentity(valuePayload(base), key, value)) break;
-						const tables = this.gc.tables;
-						if (valueTag(key) === ValueTag.String && valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), valuePayload(key), value, tables.lookup)) break;
-						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						if (valueTag(key) === ValueTag.String) this.storeTableFieldIndex(frame, base, valuePayload(key), value, tables.lookup.slot);
-						else this.storeTableIndex(frame, base, key, value);
-						return;
-					}
-					case Bc.ITERN:
-						if (this.stepTableIterator(registers, a, ((word >>> 16) & 0xff) - 1)) break;
-						CPU.placeIteratorCall(registers, a);
-						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						return this.executeBoundary(frame, code, word, Bc.CALL);
-					case Bc.EQVK: case Bc.NEVK: case Bc.LTVK: case Bc.NLTVK: case Bc.LEVK: case Bc.NLEVK:
-					case Bc.EQKV: case Bc.NEKV: case Bc.LTKV: case Bc.NLTKV: case Bc.LEKV: case Bc.NLEKV:
-					case Bc.EQVV: case Bc.NEVV: case Bc.LTVV: case Bc.NLTVV: case Bc.LEVV: case Bc.NLEVV: {
-						const variant = (op - BC_COMPARE_FIRST_VK) % BC_COMPARE_COUNT, operation = BC_COMPARE_OPERATIONS[variant];
-						const expected = BC_COMPARE_EXPECTED[variant] !== 0, b = word >>> 24, c = (word >>> 16) & 0xff;
-						const left = op >= BC_COMPARE_FIRST_KV && op < BC_COMPARE_FIRST_VV ? this.constantValue(image, k + b) : registers.get(b);
-						const right = op < BC_COMPARE_FIRST_KV ? this.constantValue(image, k + c) : registers.get(c);
-						let ok: boolean;
-						if (operation === OpCode.EQ) {
-							ok = valuesEqual(left, right);
-							if (!ok && valueTag(left) === ValueTag.Table && valueTag(right) === ValueTag.Table
-								&& (this.gc.tables.metatableAddress(valuePayload(left)) || this.gc.tables.metatableAddress(valuePayload(right)))) {
-								this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-								this.executeDeferredComparison(frame, operation, expected, left, right); return;
-							}
-						} else if (valueIsNumber(left) && valueIsNumber(right)) {
-							const order = compareNumbers(left, right);
-							ok = operation === OpCode.LE ? order <= NumericOrder.Equal : order === NumericOrder.Less;
-						} else if (valueTag(left) === ValueTag.String && valueTag(right) === ValueTag.String) {
-							const order = this.stringPool.compare(valuePayload(left), valuePayload(right));
-							ok = operation === OpCode.LE ? order <= 0 : order < 0;
-						} else {
-							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-							this.executeDeferredComparison(frame, operation, expected, left, right); return;
-						}
-						// Skip the successor unless the result is the expected one.
-						if (ok !== expected) nextPc = (nextPc + INSTRUCTION_BYTES) >>> 0;
-						break;
-					}
-					case Bc.GETFIELD:
-					case Bc.SELF: {
-						const b = word >>> 24, base = registers.get(b), key = image.constSlots[2 * (k + ((word >>> 16) & 0xff))];
-						if (op === Bc.SELF) {
-							registers.copySlot(a + 1, b);
-						}
-						const tables = this.gc.tables, result = tables.lookup;
-						if (valueTag(base) === ValueTag.Table) {
-							const record = valuePayload(base), own = tables.getStringKey(record, key);
-							if (!isNil(own) || !tables.metatableAddress(record)) {
-								registers.set(a, own); break;
-							}
-						}
-						tables.finishIndex(base, valueString(key), result);
-						if (result.status === TableLookupStatus.Resolved) {
-							registers.set(a, result.value); break;
-						}
-						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						this.finishTableRead(frame, a, valueString(key), result);
-						return;
-					}
-					case Bc.SETFIELD: case Bc.SETFIELDK: {
-						const c = (word >>> 16) & 0xff, base = registers.get(a), key = image.constSlots[2 * (k + (word >>> 24))];
-						const value = op === Bc.SETFIELDK ? this.constantValue(image, k + c) : registers.get(c);
-						const tables = this.gc.tables;
-						if (valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), key, value, tables.lookup)) break;
-						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						this.storeTableFieldIndex(frame, base, key, value, tables.lookup.slot);
-						return;
-					}
-
-					case DispatchOp.Refresh:
-						// The word was never prepared or its guest word changed.
-						if (!this.refreshWord(image, code, index, !singleStep)) {
-							if (pending && previousPc !== pc) this.publishScalarFrontier(frame, previousPc, pc, pc);
-							else if (pc === firstPc) this.lastExecutionDomainId = previousDomain;
-							pending = false;
-							this.cop0Words[COP0_BAD_ADDRESS] = pc;
-							this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
-							return;
-						}
-						// A Refresh word carries no operands: reload them with the prepared word.
-						word = words[index]; op = word & 0xff; a = (word >>> 8) & 0xff;
-						if (singleStep) op = CPU.singleStepOp(code, index, op);
-						this.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
-						continue;
-					case DispatchOp.Observe:
-						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						this.instructionObserver!.observe(image.executionDomainId, pc, registers);
-						op = code.base[index] & 0xff;
-						this.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
-						keep = false; continue;
-					case DispatchOp.InvalidImageOperand:
-						this.instructionBudgetRemaining -= preparedWordCycles(code, index);
-						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-					case DispatchOp.FusedShlBxor: case DispatchOp.FusedShrBxor: case DispatchOp.FusedAddShl: {
-						const add = op === DispatchOp.FusedAddShl, first = code.base[index] & 0xff;
-						this.instructionBudgetRemaining -= BC_CYCLES[first];
-						const left = this.arithmeticLeft(registers, image, code, first, word), right = this.arithmeticRight(registers, image, code, first, word);
-						if (!valueIsNumber(left) || !valueIsNumber(right)) {
-							// The successor then dispatches on its own.
-							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-							this.executeArithmetic(frame, arithmeticOperation(first), a, left, right); return;
-						}
-						registers.set(a, add ? valueAdd(left, right) : valueInteger(op === DispatchOp.FusedShlBxor
-							? luaShiftLeft(integerOperand(left), integerOperand(right)) : luaShiftRight(integerOperand(left), integerOperand(right))));
-						// The successor is prepared and executes as part of this dispatch.
-						const second = code.base[index + 1], secondOp = second & 0xff;
-						pc = nextPc; issuedEnd = nextPc = (pc + INSTRUCTION_BYTES) >>> 0; pending = true;
-						this.instructionBudgetRemaining -= BC_CYCLES[secondOp];
-						const secondLeft = this.arithmeticLeft(registers, image, code, secondOp, second);
-						const secondRight = this.arithmeticRight(registers, image, code, secondOp, second);
-						const destination = (second >>> 8) & 0xff;
-						if (!valueIsNumber(secondLeft) || !valueIsNumber(secondRight)) {
-							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-							this.executeArithmetic(frame, arithmeticOperation(secondOp), destination, secondLeft, secondRight); return;
-						}
-						const x = integerOperand(secondLeft), y = integerOperand(secondRight);
-						registers.setInteger(destination, add ? luaShiftLeft(x, y) : x ^ y);
-						break;
-					}
-					default:
-						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						return this.executeBoundary(frame, code, word, op);
-					}
-					break;
-				}
-				if (!keep || this.instructionBudgetRemaining <= 0) break;
-			}
-		} catch (error) {
-			if (pending) this.publishScalarFrontier(frame, pc, issuedEnd, nextPc);
-			throw error;
-		}
-		this.publishScalarFrontier(frame, pc, issuedEnd, nextPc);
-	}
-
-	private executeBoundary(frame: CallFrame, code: PreparedCode, word: number, op: number): void {
+	/** Instructions that can transfer control, stall on the bus or replace
+	 * the active frame execute with the CPU state published. @internal */
+	public executeBoundary(frame: CallFrame, code: PreparedCode, word: number, op: number): void {
 		const registers = frame.registers, a = instructionA(word);
 		switch (op) {
 			case DispatchOp.ReservedInstruction:
@@ -3035,7 +2548,7 @@ export class CPU implements MappedPageInvalidator {
 	// Normal scope exit needs no continuation for its last call: the caller's
 	// PC is already at the jump target. Extra records exist only while Lua
 	// actually runs a handler with further close/unwind work left to do.
-	private closeJump(frame: CallFrame, index: number, level: number): void {
+	/** @internal */ public closeJump(frame: CallFrame, index: number, level: number): void {
 		const thread = frame.thread;
 		for (;; --index) {
 			const value = thread.protectedValue(index);
@@ -3140,28 +2653,6 @@ export class CPU implements MappedPageInvalidator {
 			return true;
 		}
 		return false;
-	}
-
-	/** ITERN's traversal: `count` results at `destination`; the table and its position lie below. */
-	private stepTableIterator(registers: ValueSlots, destination: number, count: number): boolean {
-		const table = destination - 2, cursor = destination - 1;
-		const tag = registers.getTag(table);
-		if (registers.getTag(cursor) !== ValueTag.KeyIndex || (tag !== ValueTag.Table && tag !== ValueTag.RomTable)) return false;
-		const tables = this.gc.tables;
-		const position = tag === ValueTag.Table
-			? tables.nextStoredEntry(registers.getPayload(table), registers.getPayload(cursor), registers, destination, count > 1)
-			: tables.rom.nextStoredEntry(registers.getPayload(table), registers.getPayload(cursor), registers, destination, count > 1);
-		const placed = count > 1 && position !== 0 ? 2 : 1;
-		if (count > placed) registers.clear(count - placed, destination + placed);
-		registers.setEncoded(cursor, ValueTag.KeyIndex, position);
-		return true;
-	}
-
-	/** Any other iterator is CALL A,3,C on the iterator, state and control (Lua 5.5 OP_TFORCALL). */
-	private static placeIteratorCall(registers: ValueSlots, a: number): void {
-		registers.copySlot(a + 2, a);
-		registers.copySlot(a + 1, a - 2);
-		registers.copySlot(a, a - 3);
 	}
 
 	/** Reusing storage relinquishes the previous state backed by that snapshot. */

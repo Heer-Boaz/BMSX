@@ -148,11 +148,9 @@ namespace {
 }
 } // namespace
 
+// Dispatch already tried the array store. Resolve the remaining assignment once.
 bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) {
 	if (!valueIsTable(base)) throwNonTableStore(base);
-	i32 integerKey;
-	if (valueToInteger(key, integerKey)
-		&& TableRecord(m_heap, valuePayload(base)).tryAssignIntegerArrayKey(integerKey, value)) return false;
 	TableLookupResult result;
 	TableRecord(m_heap, valuePayload(base)).resolveAssignment(key, result);
 	if (finishTableAssignment(frame, key, value, result)) return true;
