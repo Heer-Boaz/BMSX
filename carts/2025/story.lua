@@ -779,9 +779,6 @@ story = {
 	theend = {
 		kind = 'ending',
 		bg = 'sint_blij',
-		typed = false,
-		pages = nil,
-		next = nil,
 	},
 
 	__inline_dialogue = {

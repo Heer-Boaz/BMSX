@@ -5,6 +5,71 @@ local base<const> = require('cartlib/component/base_component')
 local clock<const> = require('cartlib/clock')
 
 return { kind = 'unit', tests = {
+	machine_execution = function()
+		local fsm<const> = require('cartlib/fsm/fsm')
+		local execution<const> = require('cartlib/fsm/execution')
+		local source<const> = {
+			initial = 'idle',
+			tag_derivations = { busy = { 'working' } },
+			states = {
+				idle = {
+					data = { visits = 0 },
+					entering_state = function(owner, state)
+						owner.idle = state
+						state.data.visits = state.data.visits + 1
+					end,
+				},
+				job = {
+					initial = 'default',
+					transition_guards = { can_enter = function(owner) return owner.ready end },
+					states = {
+						default = { entering_state = function() error('entered an intermediate default') end },
+						run = {
+							tags = { 'working' },
+							entering_state = function(owner)
+								owner.order = 'main'
+								return '../done'
+							end,
+						},
+						done = { entering_state = function(owner) owner.order = owner.order .. ',done' end },
+						watch = {
+							is_concurrent = true, tags = { 'working' },
+							entering_state = function(owner) owner.order = owner.order .. ',watch' end,
+							on = { finish = function(owner) owner.finished = true end },
+						},
+					},
+					on = { finish = function() error('handled event bubbled') end },
+				},
+			},
+		}
+		local def<const> = fsm.state_definition.new('shared', source)
+		local a<const> = {
+			id = 'a',
+			_retain_tag = function(self, tag) assert(not self[tag]); self[tag] = true end,
+			_release_tag = function(self, tag) assert(self[tag]); self[tag] = nil end,
+		}
+		local b<const> = { id = 'b' }
+		local x<const>, y<const> = execution.new(def, a), execution.new(def, b)
+		x:start()
+		y:start()
+		local idle<const> = a.idle
+		x:transition_to('/job/run')
+		assert(x.current_id == 'idle' and #x:get_history_snapshot() == 0)
+		a.ready = true
+		x:transition_to('/job/run')
+		assert(a.order == 'main,watch,done' and a.working and a.busy)
+		assert(y.current_id == 'idle' and b.idle ~= idle)
+		x:dispatch_event('finish', nil, a, a.id)
+		assert(a.finished)
+		source.states.extra = { data = {} }
+		x:rebind_definition(fsm.state_definition.new('shared', source))
+		assert(x.current_id == 'job' and a.order == 'main,watch,done')
+		x:pop_and_transition()
+		assert(x.current_id == 'idle' and not a.working and not a.busy)
+		assert(a.idle == idle and idle.data.visits == 2 and b.idle.data.visits == 1)
+		x:dispose()
+		y:dispose()
+	end,
 	component_membership = function()
 		local class<const> = setmetatable({}, { __index = base })
 		class.__index = class

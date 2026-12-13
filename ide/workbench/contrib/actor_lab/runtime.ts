@@ -9,6 +9,12 @@ import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../.
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 
+/** State identity is (machine, definition). Only mutable definitions have a record. */
+export function runtimeStateRecord(guest: SuspendedGuestSession, machine: Value, definition: Value): Value {
+	const slot = guest.readStringMember(definition, 'slot');
+	return isNil(slot) ? valueNil() : guest.cpu.gc.tables.getInteger(valuePayload(machine), valuePayload(slot));
+}
+
 export type ActorNode = {
 	readonly kind: 'actor' | 'component' | 'machine' | 'state' | 'tree' | 'timeline' | 'effect';
 	readonly hashId: number;
@@ -140,7 +146,7 @@ export class ActorRuntimeTree {
 						const machine = guest.cpu.gc.tables.getInteger(machines, index);
 						const node = this.node(guest, branch, count++, 'machine', machine, machine, component, guest.readStringMember(guest.readStringMember(machine, 'definition'), 'id'),
 							branch.active && guest.isTruthy(guest.readStringMember(component, '_started')));
-						this.states(guest, node, machine, component);
+						this.states(guest, node, machine, component, guest.readStringMember(machine, 'definition'));
 					}
 				} else if (type === 2 || type === 3) {
 					guest.visitTableEntries(guest.readStringMember(component, type === 2 ? '_entries_by_id' : 'effects'), (key, value) => {
@@ -214,19 +220,21 @@ export class ActorRuntimeTree {
 		this.roots.length = 0; this.members.length = 0;
 	}
 
-	private states(guest: SuspendedGuestSession, parent: RetainedActorNode, machine: Value, component: Value): void {
-		const state = parent.value!;
-		const children = valuePayload(guest.readStringMember(state, 'states'));
-		// Child order is the definition's; the instance holds only the child nodes.
-		const ids = valuePayload(guest.readStringMember(guest.readStringMember(state, 'definition'), 'state_ids'));
-		const current = guest.readStringMember(state, 'current_id');
+	private states(guest: SuspendedGuestSession, parent: RetainedActorNode, machine: Value, component: Value, definition: Value): void {
+		const ids = valuePayload(guest.readStringMember(definition, 'state_ids'));
 		const stateCount = guest.cpu.gc.tables.length(ids);
+		if (stateCount === 0) {
+			this.finishChildren(parent, 0);
+			return;
+		}
+		const children = valuePayload(guest.readStringMember(definition, 'states'));
+		const current = guest.readStringMember(runtimeStateRecord(guest, machine, definition), 'current_id');
 		for (let i = 1; i <= stateCount; i += 1) {
 			const id = guest.cpu.gc.tables.getInteger(ids, i);
 			const child = guest.cpu.gc.tables.get(children, id);
-			const active = parent.active && (valuesEqual(current, id) || guest.isTruthy(guest.readStringMember(guest.readStringMember(child, 'definition'), 'is_concurrent')));
+			const active = parent.active && (valuesEqual(current, id) || guest.isTruthy(guest.readStringMember(child, 'is_concurrent')));
 			const node = this.node(guest, parent, i - 1, 'state', child, machine, component, id, active);
-			this.states(guest, node, machine, component);
+			this.states(guest, node, machine, component, child);
 		}
 		this.finishChildren(parent, stateCount, true);
 	}

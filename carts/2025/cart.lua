@@ -77,6 +77,7 @@ function new_game()
 	world.spawn(director_module.definition_id, {
 		id = director_module.definition_id,
 		session = session_model.new(),
+		verdict = dialogue.verdict.visual,
 		combat_director = combat_director_instance,
 		background = background,
 		text_main = text_main,

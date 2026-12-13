@@ -1,5 +1,8 @@
 -- fsm.lua
--- Finite state machine runtime for carts.
+-- Compile a shared state hierarchy and execution layout for carts.
+-- Callback identity is (actor, state). Only declared state.data is writable
+-- per actor. A stateless callback may receive the same definition for many
+-- actors; never put actor state on the definition itself.
 --
 -- DESIGN PRINCIPLES — FSM authoring rules
 --
@@ -88,7 +91,7 @@
 --
 -- RUNTIME MECHANICS — how the FSM runtime works under the hood.
 --
--- 7. COMPOUND STATE AUTO-ENTRY (enter_initial_substate_chain).
+-- 7. COMPOUND STATE AUTO-ENTRY.
 --    Only an authored `initial` selects a main child automatically. A compound
 --    state without one remains active without a main child until a transition
 --    selects one. An explicit descendant path selects that child directly,
@@ -111,7 +114,7 @@
 --
 -- 9. TAG DERIVATIONS.
 --    Tag derivations declared in the FSM root definition are evaluated after
---    every state transition via sync_target_state_tags().  The runtime:
+--    every state transition via tags.sync().  The runtime:
 --    (a) collects all active state tags from the current state tree (including
 --        concurrent regions, recursively), then
 --    (b) runs the derivation rules to compute derived tags, and
@@ -127,7 +130,7 @@
 --    state changes that would corrupt the state tree.
 --
 -- 11. POP_AND_TRANSITION (history stack).
---     Each state maintains a bounded history stack (max 10 entries).  When a
+--     Each region maintains a bounded history stack (max 10 entries).  When a
 --     state transitions away, the previous state_id is pushed.  Calling
 --     pop_and_transition() restores the most recent state — used for temporary
 --     interruptions like player freeze (seal dissolution → pop back to
@@ -142,10 +145,8 @@
 --     entries provides per-handler emitter filtering, so a handler can
 --     restrict to events from a specific source object.
 
-local clear_map<const> = require('cartlib/util/clear_map')
 local clock<const> = require('cartlib/clock')
 local frame_program<const> = require('cartlib/fsm/frame_program')
-local input<const> = require('cartlib/input/input')
 
 local state_definition<const> = {}
 state_definition.__index = state_definition
@@ -161,8 +162,6 @@ local transition_no_op<const> = 0
 local transition_path<const> = 1
 local transition_callback<const> = 2
 local compile_definition_transitions
-local bind_definition_frame_evaluators
-local transition_cached_path
 
 local assert_rebind_compatible
 
@@ -263,7 +262,6 @@ end
 
 function state_definition.new(id, def, root, parent)
 	local self<const> = setmetatable({}, state_definition)
-	self.__is_state_definition = true
 	self.id = id
 	self.parent = parent
 	self.root = root or self
@@ -291,21 +289,12 @@ function state_definition.new(id, def, root, parent)
 	end
 	self.input_event_handlers = input_event_handlers
 	self.input_handler_count = input_event_handlers and #input_event_handlers or 0
-	self.event_list = def.event_list
 	self.timelines = def.timelines
 	self.actioneffects = def.actioneffects
 	local transition_guards<const> = def.transition_guards
 	self.can_enter = transition_guards and transition_guards.can_enter
 	self.can_exit = transition_guards and transition_guards.can_exit
-	local tags<const> = def.tags
-	self.tags = tags
-	if tags ~= nil then
-		local tag_lookup<const> = {}
-		for i = 1, #tags do
-			tag_lookup[tags[i]] = true
-		end
-		self.tag_lookup = tag_lookup
-	end
+	self.tags = def.tags
 	if self.root == self then
 		self.tag_derivations = compile_tag_derivations(def.tag_derivations)
 	end
@@ -324,56 +313,47 @@ function state_definition.new(id, def, root, parent)
 	self.states = states
 
 	-- Compiled definitions own immutable traversal order, tag membership and the
-	-- dense concurrent lane that can execute frame work. Runtime trees bind these
+	-- dense concurrent lane that can execute frame work. Actors use these
 	-- retained plans instead of rediscovering topology every frame.
 	local state_count = 0
-	local concurrent_state_ids
+	local concurrent_states
 	local concurrent_state_count = 0
-	local frame_concurrent_state_ids
+	local frame_concurrent_states
 	local frame_concurrent_state_count = 0
 	local has_current_frame_work = false
 	for state_id, child in pairs(states) do
 		state_count = state_count + 1
 		state_ids[state_count] = state_id
-		if child.has_subtree_frame_work then
+		if not child.is_concurrent and child.has_subtree_frame_work then
 			has_current_frame_work = true
 		end
 		if child.is_concurrent then
-			if concurrent_state_ids == nil then
-				concurrent_state_ids = {}
+			if concurrent_states == nil then
+				concurrent_states = {}
 			end
 			concurrent_state_count = concurrent_state_count + 1
-			concurrent_state_ids[concurrent_state_count] = state_id
+			concurrent_states[concurrent_state_count] = child
 			if child.has_subtree_frame_work then
-				if frame_concurrent_state_ids == nil then
-					frame_concurrent_state_ids = {}
+				if frame_concurrent_states == nil then
+					frame_concurrent_states = {}
 				end
 				frame_concurrent_state_count = frame_concurrent_state_count + 1
-				frame_concurrent_state_ids[frame_concurrent_state_count] = state_id
+				frame_concurrent_states[frame_concurrent_state_count] = child
 			end
 		end
 	end
 	self.state_ids = state_ids
 	self.state_count = state_count
-	self.concurrent_state_ids = concurrent_state_ids
+	self.concurrent_states = concurrent_states
 	self.concurrent_state_count = concurrent_state_count
-	self.frame_concurrent_state_ids = frame_concurrent_state_ids
+	self.frame_concurrent_states = frame_concurrent_states
 	self.frame_concurrent_state_count = frame_concurrent_state_count
 	self.has_current_frame_work = has_current_frame_work
 	self.has_local_frame_work = self.update ~= nil or self.input_handler_count ~= 0
-	self.has_subtree_frame_work = self.has_local_frame_work
-	if not self.has_subtree_frame_work then
-		for i = 1, self.state_count do
-			local child<const> = states[state_ids[i]]
-			if child.has_subtree_frame_work then
-				self.has_subtree_frame_work = true
-				break
-			end
-		end
-	end
+	self.has_subtree_frame_work = self.has_local_frame_work or has_current_frame_work or frame_concurrent_state_count ~= 0
 	if self.root == self then
+		self.execution_layout = {}
 		compile_definition_transitions(self)
-		bind_definition_frame_evaluators(self)
 		local list<const> = {}
 		local seen<const> = {}
 		collect_event_list(self, list, seen)
@@ -410,31 +390,6 @@ assert_rebind_compatible = function(previous, replacement)
 	end
 end
 
--- State instances shadow these defaults only when they have work or history.
-local state<const> = {
-	_hist_head = 0,
-	_hist_size = 0,
-	actioneffects_active = false,
-	active_frame_work = false,
-}
-state.__index = state
-
-local bst_max_history<const> = 10
-
-local reset_state_data<const> = function(data, defaults)
-	if data == nil then return end
-	clear_map(data)
-	if defaults then
-		for key, value in pairs(defaults) do
-			data[key] = value
-		end
-	end
-end
-
-local is_no_op_string<const> = function(value)
-	return value == no_op
-end
-
 local resolve_state_key<const> = function(definition, state_id)
 	local states<const> = definition.states
 	if states[state_id] then
@@ -449,543 +404,6 @@ local resolve_state_key<const> = function(definition, state_id)
 		return hash
 	end
 	return nil
-end
-
--- Playback belongs to the actor. The instructions for binding and starting
--- it belong to the shared state definition, including the completion action.
-local register_timelines<const> = function(target, timelines)
-	if timelines == nil then return end
-	for i = 1, #timelines do
-		local binding<const> = timelines[i]
-		if binding.def then
-			target.timelines:register(binding.id, binding.def)
-		end
-	end
-end
-
-local build_input_bindings<const> = function(target, definition)
-	local input_patterns<const> = definition.input_patterns
-	if not input_patterns then
-		return nil
-	end
-	local player_index<const> = target.player_index
-	local clock_source<const> = definition.root.clock_source
-	local input_player_indices<const> = definition.input_player_indices
-	local bindings<const> = {}
-	for i = 1, #input_patterns do
-		local binding_player_index<const> = input_player_indices and input_player_indices[i]
-			or player_index
-		bindings[i] = input.bind(binding_player_index, clock_source, input_patterns[i])
-	end
-	return bindings
-end
-
-function state.new(definition, target, parent, frame_work_owner, frame_work_changed)
-	local self<const> = setmetatable({
-		definition = definition,
-		target = target,
-		parent = parent,
-		root = parent and parent.root,
-	}, state)
-	if parent == nil then
-		self.root = self
-		self.frame_work_owner = frame_work_owner
-		self.frame_work_changed = frame_work_changed
-	end
-	-- Definitions declare mutable state; event-only/leaf states need no empty
-	-- per-instance containers. Structural replacement owns later additions.
-	if definition.data ~= nil then self.data = table.copy(definition.data) end
-	if definition.state_count ~= 0 then
-		self.states = {}
-		self._hist = {}
-	end
-	-- Runtime nodes own mutable child instances; their traversal shape remains
-	-- the definition's retained, immutable representation, read through
-	-- self.definition rather than copied onto every node.
-	if definition.concurrent_state_count ~= 0 then
-		self.concurrent_states = {}
-	end
-	register_timelines(target, definition.timelines)
-	if parent == nil then
-		-- The machine root owns whole compiled transition requests. Queuing a
-		-- path plan rather than individual state ids keeps hierarchical paths
-		-- atomic across nested handlers without allocating in the frame path.
-		self.transition_queue_origins = { false }
-		self.transition_queue_plans = { false }
-		self.transition_queue_count = 0
-		self.critical_section_counter = 0
-	end
-	if definition.input_patterns then
-		self.input_bindings = build_input_bindings(target, definition)
-	end
-	local states<const> = self.states
-	local state_ids<const> = definition.state_ids
-	for i = 1, definition.state_count do
-		local state_id<const> = state_ids[i]
-		states[state_id] = state.new(definition.states[state_id], target, self, nil, nil)
-	end
-	local concurrent_states<const> = self.concurrent_states
-	local concurrent_state_ids<const> = definition.concurrent_state_ids
-	for i = 1, definition.concurrent_state_count do
-		concurrent_states[i] = states[concurrent_state_ids[i]]
-	end
-	local frame_concurrent_state_count<const> = definition.frame_concurrent_state_count
-	if frame_concurrent_state_count ~= 0 then
-		local frame_concurrent_states<const> = {}
-		self.frame_concurrent_states = frame_concurrent_states
-		local frame_concurrent_state_ids<const> = definition.frame_concurrent_state_ids
-		for i = 1, frame_concurrent_state_count do
-			frame_concurrent_states[i] = states[frame_concurrent_state_ids[i]]
-		end
-	end
-	-- Children return fully initialized. Select this node's initial child;
-	-- only the root publishes work and tags for the finished machine.
-	self.current_id = definition.initial
-	if self.current_id then
-		self.current_state = states[self.current_id]
-	end
-	if parent == nil then
-		self:refresh_active_frame_work()
-		self:rebuild_active_subtree_tags()
-		self:sync_target_state_tags()
-	end
-	return self
-end
-
--- Constructor-owned aliases become concrete default targets during binding.
--- This does not admit outputs: entering_state may still create raw leaf
--- recipients below those targets. Playback admits them after state entry;
--- generated evaluation consumes the retained targets and leaf receivers.
-function state:resolve_timeline_targets()
-	local bindings<const> = self.definition.timelines
-	if bindings ~= nil and self.timeline_options == nil then
-		for binding_index = 1, #bindings do
-			local binding<const> = bindings[binding_index]
-			local path<const> = binding.target_path
-			if path ~= nil then
-				local target = self.target
-				for path_index = 1, #path do
-					target = target[path[path_index]]
-				end
-				-- One timeline id may be played against different targets by
-				-- different states. Never publish an actor into shared options.
-				if self.timeline_options == nil then self.timeline_options = {} end
-				local options<const> = binding.play_options and table.copy(binding.play_options) or {}
-				options.target = target
-				self.timeline_options[binding_index] = options
-				local timelines<const> = self.target.timelines
-				timelines:set_default_bindings(timelines:get(binding.id), options.bindings, target)
-			end
-		end
-	end
-	local states<const> = self.states
-	local definition<const> = self.definition
-	local state_ids<const> = definition.state_ids
-	for state_index = 1, definition.state_count do
-		states[state_ids[state_index]]:resolve_timeline_targets()
-	end
-end
-
-local rebind_definition_tree<const> = function(self, definition)
-	local active<const> = self:is_active()
-	local actioneffects_active<const> = self.actioneffects_active
-	local previous<const> = self.definition
-	local previous_state_ids<const> = previous.state_ids
-	local previous_state_count<const> = previous.state_count
-	if previous_state_count == 0 and definition.state_count ~= 0 then
-		self.states = {}
-		self._hist = {}
-	end
-	if definition.data == nil then
-		self.data = nil
-	elseif self.data == nil then
-		self.data = table.copy(definition.data)
-	end
-	if active then
-		local previous_bindings<const> = previous.timelines
-		if previous_bindings ~= nil then
-			for i = 1, #previous_bindings do
-				self.target.timelines:bind_finished(previous_bindings[i].id, nil, nil)
-			end
-		end
-	end
-	-- New branches get their nodes first: a guest suspended inside the rebind
-	-- never sees a definition child id without its runtime node.
-	local states<const> = self.states
-	local state_ids<const> = definition.state_ids
-	for i = 1, definition.state_count do
-		local state_id<const> = state_ids[i]
-		if states[state_id] == nil then
-			states[state_id] = state.new(definition.states[state_id], self.target, self, nil, nil)
-		end
-	end
-	-- Deactivate against the previous definition's effect list before switching.
-	if actioneffects_active then
-		self:deactivate_actioneffects()
-	end
-	self.definition = definition
-	if actioneffects_active then
-		self:activate_actioneffects()
-	end
-	self.timeline_options = nil
-	local timelines<const> = definition.timelines
-	register_timelines(self.target, timelines)
-	if active and timelines then
-		self:bind_timelines(timelines)
-	end
-	self.input_bindings = build_input_bindings(self.target, definition)
-	for i = 1, previous_state_count do
-		local state_id<const> = previous_state_ids[i]
-		rebind_definition_tree(states[state_id], definition.states[state_id])
-	end
-	local concurrent_states<const> = self.concurrent_states
-	local concurrent_state_ids<const> = definition.concurrent_state_ids
-	for i = 1, definition.concurrent_state_count do
-		concurrent_states[i] = states[concurrent_state_ids[i]]
-	end
-	local frame_concurrent_state_count<const> = definition.frame_concurrent_state_count
-	if frame_concurrent_state_count == 0 then
-		self.frame_concurrent_states = nil
-	else
-		local frame_concurrent_states = self.frame_concurrent_states
-		if frame_concurrent_states == nil then
-			frame_concurrent_states = {}
-			self.frame_concurrent_states = frame_concurrent_states
-		end
-		local frame_concurrent_state_ids<const> = definition.frame_concurrent_state_ids
-		for i = 1, frame_concurrent_state_count do
-			frame_concurrent_states[i] = states[frame_concurrent_state_ids[i]]
-		end
-		for i = frame_concurrent_state_count + 1, #frame_concurrent_states do
-			frame_concurrent_states[i] = nil
-		end
-	end
-end
-
--- Rebind a retained runtime tree to a freshly compiled definition tree. Hot
--- reload requires retained state ids and their concurrent roles to remain
--- stable. New non-concurrent branches receive fresh runtime nodes; retained
--- nodes are never reset or reconstructed to rescue incompatible graph edits.
-function state:rebind_definition(definition)
-	rebind_definition_tree(self, definition)
-	self:resolve_timeline_targets()
-	self:refresh_active_frame_work()
-	self:rebuild_active_subtree_tags()
-	self:sync_target_state_tags()
-end
-
-function state:is_root()
-	return not self.parent
-end
-
-function state:is_active()
-	if self:is_root() then
-		return true
-	end
-	local parent<const> = self.parent
-	if not parent:is_active() then
-		return false
-	end
-	if parent.current_id == self.definition.id then
-		return true
-	end
-	return self.definition.is_concurrent and parent.states[self.definition.id] == self
-end
-
-function state:timeline(id)
-	local timeline<const> = self.target.timelines:get(id)
-	if not timeline then
-		error('timeline "' .. tostring(id) .. '" not found for target "' .. tostring(self.target.id) .. '".')
-	end
-	return timeline
-end
-
-function state:activate_actioneffects()
-	local ids<const> = self.definition.actioneffects
-	if ids == nil then
-		return
-	end
-	self.actioneffects_active = true
-	local actioneffects<const> = self.target.actioneffects
-	for i = 1, #ids do
-		actioneffects:activate(ids[i])
-	end
-end
-
-function state:deactivate_actioneffects()
-	if not self.actioneffects_active then
-		return
-	end
-	local ids<const> = self.definition.actioneffects
-	local actioneffects<const> = self.target.actioneffects
-	for i = 1, #ids do
-		actioneffects:deactivate(ids[i])
-	end
-	self.actioneffects_active = false
-end
-
-function state:bind_timelines(bindings)
-	for i = 1, #bindings do
-		local binding<const> = bindings[i]
-		self.target.timelines:bind_finished(binding.id, binding.on_finished, self)
-	end
-end
-
-function state:play_timelines(bindings)
-	for i = 1, #bindings do
-		local binding<const> = bindings[i]
-		if binding.autoplay then
-			local options = binding.play_options
-			if binding.target_path ~= nil then options = self.timeline_options[i] end
-			self.target.timelines:play(binding.id, options)
-		end
-	end
-end
-
-function state:deactivate_timelines()
-	local bindings<const> = self.definition.timelines
-	if not bindings then
-		return
-	end
-	for i = 1, #bindings do
-		local binding<const> = bindings[i]
-		if binding.stop_on_exit then
-			self.target.timelines:stop(binding.id)
-		end
-		self.target.timelines:bind_finished(binding.id, nil, nil)
-	end
-end
-
-function state:enter_child_state(child)
-	local child_def<const> = child.definition
-	local timelines<const> = child_def.timelines
-	child:activate_actioneffects()
-	if timelines then
-		child:bind_timelines(timelines)
-	end
-	local enter_child<const> = child_def.entering_state
-	local next_state
-	if enter_child then
-		next_state = enter_child(self.target, child)
-	end
-	if timelines then
-		child:play_timelines(timelines)
-	end
-	child:transition_to_next_state_if_provided(next_state)
-end
-
-function state:start()
-	self:enter_critical_section()
-	self:activate_actioneffects()
-	local timelines<const> = self.definition.timelines
-	if timelines then
-		self:bind_timelines(timelines)
-		self:play_timelines(timelines)
-	end
-	self:enter_initial_substate_chain()
-	local queue_published<const> = self:leave_critical_section()
-	if not queue_published then
-		self.root:refresh_active_frame_work()
-		self.root:sync_target_state_tags()
-	end
-end
-
--- enter_initial_substate_chain: recursively enters the active child tree
--- after a compound state is entered.  Called from start() (machine boot) and
--- transition_to_state() (on transition into a state that has substates).
--- The current main child is entered first, followed by concurrent siblings.
--- After each active child is entered, the runtime descends into that child's
--- own active substate tree.
-function state:enter_initial_substate_chain(plan, path_index)
-	if not self:is_active() then
-		return true
-	end
-	if self.definition.state_count == 0 then
-		return true
-	end
-	local path_key
-	if plan ~= nil and path_index <= plan.count then
-		path_key = plan[path_index * 2 - 1]
-	end
-	local entered = true
-	local current<const> = self.current_state
-	if path_key ~= nil and not plan[path_index * 2] then
-		entered = self:transition_to_state(path_key, plan, path_index + 1)
-	elseif current ~= nil then
-		self:enter_child_state(current)
-		current:enter_initial_substate_chain()
-	end
-	local concurrent_states<const> = self.concurrent_states
-	for i = 1, self.definition.concurrent_state_count do
-		if not self:is_active() then
-			return entered
-		end
-		local child<const> = concurrent_states[i]
-		self:enter_child_state(child)
-		if child.definition.id == path_key then
-			if not child:enter_initial_substate_chain(plan, path_index + 1) then
-				entered = false
-			end
-		else
-			child:enter_initial_substate_chain()
-		end
-	end
-	return entered
-end
-
-function state:enter_critical_section()
-	local root<const> = self.root
-	root.critical_section_counter = root.critical_section_counter + 1
-end
-
-function state:leave_critical_section()
-	local root<const> = self.root
-	root.critical_section_counter = root.critical_section_counter - 1
-	if root.critical_section_counter == 0 then
-		if root.transition_queue_count ~= 0 then
-			return root:process_transition_queue()
-		end
-	end
-end
-
-function state:transition_to_next_state_if_provided(next_state)
-	if not next_state or is_no_op_string(next_state) then
-		return
-	end
-	self:transition_to(next_state)
-end
-
-function state:execute_transition(kind, transition, payload, emitter, event_type)
-	if kind == transition_path then
-		transition_cached_path(self, transition)
-	elseif kind == transition_callback then
-		self:transition_to_next_state_if_provided(transition(self.target, self, payload, emitter, event_type))
-	end
-	return true
-end
-
-function state:check_state_guard_conditions(target_state)
-	local current<const> = self.current_state
-	if current ~= nil then
-		local exit_guard<const> = current.definition.can_exit
-		if exit_guard and not exit_guard(self.target, self) then
-			return false
-		end
-	end
-	local enter_guard<const> = target_state.definition.can_enter
-	return not enter_guard or enter_guard(self.target, target_state)
-end
-
--- transition_to_state: the core state transition operation.
--- Compiled path requests are queued at the root before reaching this method;
--- guards are evaluated here before changing the active child.
--- Sequence: exit current state → release scoped work → push history →
--- reset selected compound → set new current_id → bind scoped work →
--- entering_state → autoplay → enter the selected child tree.
-function state:transition_to_state(state_id, plan, path_index)
-	if self.current_id == state_id then
-		return true
-	end
-
-	local cur<const> = self.states[state_id]
-	if not self:check_state_guard_conditions(cur) then
-		blua32.trace(self.root, 'fsm.transition', self, self.current_state, cur, false)
-		return false
-	end
-
-	self:enter_critical_section()
-	local prev_id<const> = self.current_id
-	local prev_instance<const> = self.current_state
-	if prev_instance ~= nil then
-		prev_instance:exit_active_subtree()
-		self:push_history(prev_id)
-		prev_instance:remove_active_subtree_tags()
-	end
-
-	self.current_id = state_id
-	self.current_state = cur
-	blua32.trace(self.root, 'fsm.transition', self, prev_instance, cur, true)
-	local has_children<const> = cur.definition.state_count ~= 0
-	if has_children then
-		cur:reset_submachine(true)
-		-- The retained path already supplies these selections. Leave them empty
-		-- until their guards and entry callbacks run; defaults never become
-		-- active merely because they precede the requested child in a table.
-		if plan ~= nil then
-			local ctx = cur
-			for i = path_index, plan.count do
-				if not plan[i * 2] then
-					ctx.current_id = nil
-					ctx.current_state = nil
-				end
-				ctx = ctx.states[plan[i * 2 - 1]]
-			end
-		end
-	end
-	cur:add_active_subtree_tags()
-	self:enter_child_state(cur)
-	local entered = true
-	if has_children then
-		entered = cur:enter_initial_substate_chain(plan, path_index)
-	end
-	self:leave_critical_section()
-	return entered
-end
-
-function state:exit_active_subtree()
-	local concurrent_states<const> = self.concurrent_states
-	for i = self.definition.concurrent_state_count, 1, -1 do
-		concurrent_states[i]:exit_active_subtree()
-	end
-	local current<const> = self.current_state
-	if current ~= nil then
-		current:exit_active_subtree()
-	end
-	local exit_handler<const> = self.definition.exiting_state
-	if exit_handler then
-		exit_handler(self.target, self)
-	end
-	self:deactivate_actioneffects()
-	self:deactivate_timelines()
-end
-
-function state:push_history(to_push)
-	local cap<const> = bst_max_history
-	local tail_index<const> = (self._hist_head + self._hist_size) % cap
-	self._hist[tail_index + 1] = to_push
-	if self._hist_size < cap then
-		self._hist_size = self._hist_size + 1
-	else
-		self._hist_head = (self._hist_head + 1) % cap
-	end
-end
-
--- pop_and_transition: pops the most recent state_id from the bounded history
--- stack and transitions to it.  Used for temporary states like /freeze that
--- should return to wherever the FSM was before.  If the local stack is empty,
--- delegates to the parent state (allowing bubbling up the hierarchy).
-function state:pop_and_transition()
-	if self._hist_size <= 0 then
-		if self.parent ~= nil then
-			self.parent:pop_and_transition()
-		end
-		return
-	end
-	local cap<const> = bst_max_history
-	local tail_index<const> = (self._hist_head + self._hist_size - 1 + cap) % cap
-	local popped_state_id<const> = self._hist[tail_index + 1]
-	self._hist_size = self._hist_size - 1
-	if popped_state_id then
-		transition_cached_path(self, self.definition.direct_child_plans[popped_state_id])
-	end
-end
-
-function state:get_history_snapshot()
-	local out<const> = {}
-	for i = 1, self._hist_size do
-		out[#out + 1] = self._hist[(self._hist_head + i - 1) % bst_max_history + 1]
-	end
-	return out
 end
 
 local append_definition_path_segment<const> = function(plan, ctx, segment, path)
@@ -1110,100 +528,13 @@ local get_definition_path_plan<const> = function(origin_definition, path)
 	return plan
 end
 
-local apply_cached_path_plan<const> = function(start_state, plan)
-	local ctx = plan.abs and start_state.root or start_state
-	for i = 1, plan.up do
-		ctx = ctx.parent
-	end
-	for i = 1, plan.count do
-		local key<const> = plan[i * 2 - 1]
-		local child<const> = ctx.states[key]
-		if not plan[i * 2] and ctx.current_id ~= key then
-			return ctx:transition_to_state(key, plan, i + 1)
-		end
-		ctx = child
-	end
-	return true
-end
-
-transition_cached_path = function(start_state, plan)
-	local root<const> = start_state.root
-	local index<const> = root.transition_queue_count + 1
-	root.transition_queue_count = index
-	root.transition_queue_origins[index] = start_state
-	root.transition_queue_plans[index] = plan
-	if root.critical_section_counter == 0 then
-		root:process_transition_queue()
-	end
-end
-
-function state:process_transition_queue()
-	local root<const> = self.root
-	root.critical_section_counter = root.critical_section_counter + 1
-	local origins<const> = root.transition_queue_origins
-	local plans<const> = root.transition_queue_plans
-	local i = 1
-	while i <= root.transition_queue_count do
-		local origin<const> = origins[i]
-		local plan<const> = plans[i]
-		origins[i] = false
-		plans[i] = false
-		apply_cached_path_plan(origin, plan)
-		i = i + 1
-	end
-	root.transition_queue_count = 0
-	root.critical_section_counter = root.critical_section_counter - 1
-	root:refresh_active_frame_work()
-	root:sync_target_state_tags()
-	return true
-end
-
-local matches_cached_path_plan<const> = function(start_state, plan)
-	if plan.count == 0 then
-		return false
-	end
-	local ctx = plan.abs and start_state.root or start_state
-	for i = 1, plan.up do
-		ctx = ctx.parent
-	end
-	for i = 1, plan.count do
-		local key<const> = plan[i * 2 - 1]
-		if not plan[i * 2] and ctx.current_id ~= key then
-			return false
-		end
-		ctx = ctx.states[key]
-	end
-	return true
-end
-
-function state:transition_to(state_id)
-	transition_cached_path(self, get_definition_path_plan(self.definition, state_id))
-end
-
-function state:path()
-	if self:is_root() then
-		return '/'
-	end
-	local segments<const> = {}
-	local node = self
-	while node and not node:is_root() do
-		segments[#segments + 1] = node.current_id
-		node = node.parent
-	end
-	local path<const> = {}
-	for i = #segments, 1, -1 do
-		path[#path + 1] = segments[i]
-	end
-	return '/' .. table.concat(path, '/')
-end
-
 local compile_transition<const> = function(definition, spec)
 	local action = spec
 	if type(action) == 'table' then
 		action = action.go
 	end
 	if type(action) == 'string' then
-		if is_no_op_string(action) then
+		if action == no_op then
 			return transition_no_op
 		end
 		return transition_path, get_definition_path_plan(definition, action)
@@ -1211,7 +542,12 @@ local compile_transition<const> = function(definition, spec)
 	return transition_callback, action
 end
 
+-- Number the mutable records in preorder. A compound's interval covers only
+-- its own execution storage and that of descendants, not its stateless leaves.
 compile_definition_transitions = function(definition)
+	local root<const> = definition.root
+	local needs_slot = definition == root or definition.state_count ~= 0
+		or definition.data ~= nil or definition.input_handler_count ~= 0
 	for _, handler in pairs(definition.on) do
 		handler.kind, handler.transition = compile_transition(definition, handler.source)
 		handler.source = nil
@@ -1223,13 +559,13 @@ compile_definition_transitions = function(definition)
 			local on_finished
 			if config.on_finished ~= nil then
 				local kind<const>, transition<const> = compile_transition(definition, config.on_finished)
-				on_finished = function(_target, active_state)
-					active_state:enter_critical_section()
-					active_state:execute_transition(kind, transition)
-					active_state:leave_critical_section()
+				on_finished = function(_target, machine)
+					machine:enter_critical_section()
+					machine:execute_transition(definition, kind, transition)
+					machine:leave_critical_section()
 				end
 			end
-			bindings[#bindings + 1] = {
+			local binding<const> = {
 				id = config.id or key,
 				def = config.def,
 				autoplay = config.autoplay == nil or config.autoplay,
@@ -1238,6 +574,16 @@ compile_definition_transitions = function(definition)
 				play_options = config.play_options,
 				on_finished = on_finished,
 			}
+			bindings[#bindings + 1] = binding
+			if config.def then
+				if root.registrations == nil then root.registrations = {} end
+				local registrations<const> = root.registrations
+				registrations[#registrations + 1] = binding
+			end
+			if config.target_path ~= nil then
+				needs_slot = true
+				definition.has_target_paths = true
+			end
 		end
 		definition.timelines = bindings
 	end
@@ -1266,427 +612,31 @@ compile_definition_transitions = function(definition)
 		definition.input_transitions = transitions
 	end
 	definition.input_event_handlers = nil
-	local direct_child_plans
-	local states<const> = definition.states
-	local state_ids<const> = definition.state_ids
-	for i = 1, definition.state_count do
-		local state_id<const> = state_ids[i]
-		local child<const> = states[state_id]
-		if direct_child_plans == nil then
-			direct_child_plans = {}
+	local layout<const> = root.execution_layout
+	if needs_slot then
+		local slot<const> = #layout + 1
+		definition.slot = slot
+		layout[slot] = definition
+	end
+	if definition.tags or definition.tag_derivations then root.has_tags = true end
+	if definition.state_count ~= 0 then
+		local ids<const> = definition.state_ids
+		local states<const> = definition.states
+		for i = 1, definition.state_count do
+			compile_definition_transitions(states[ids[i]])
 		end
-		direct_child_plans[state_id] = {
-			abs = false,
-			up = 0,
-			count = 1,
-			state_id,
-			child.is_concurrent,
-		}
-	end
-	definition.direct_child_plans = direct_child_plans
-	for i = 1, definition.state_count do
-		compile_definition_transitions(states[state_ids[i]])
-	end
-end
-
-bind_definition_frame_evaluators = function(definition)
-	local states<const> = definition.states
-	local state_ids<const> = definition.state_ids
-	for i = 1, definition.state_count do
-		bind_definition_frame_evaluators(states[state_ids[i]])
+		definition.last_slot = #layout
 	end
 	if definition.has_subtree_frame_work then
 		definition.frame_evaluator = frame_program.bind_state_evaluator(definition, no_op)
 	end
 end
 
-function state:matches_state_tag(tag)
-	local tags<const> = self.definition.tag_lookup
-	if tags and tags[tag] then
-		return true
-	end
-
-	local child<const> = self.current_state
-	if child ~= nil and child:matches_state_tag(tag) then
-		return true
-	end
-	local concurrent_states<const> = self.concurrent_states
-	for i = 1, self.definition.concurrent_state_count do
-		if concurrent_states[i]:matches_state_tag(tag) then
-			return true
-		end
-	end
-	return false
-end
-
--- collect_active_state_tags: walk the current state tree (including concurrent
--- regions) and collect all tags from active states into the output table.
-function state:collect_active_state_tags(out)
-	local tags<const> = self.definition.tags
-	if tags then
-		for i = 1, #tags do
-			out[tags[i]] = true
-		end
-	end
-	local child<const> = self.current_state
-	if child ~= nil then
-		child:collect_active_state_tags(out)
-	end
-	local concurrent_states<const> = self.concurrent_states
-	for i = 1, self.definition.concurrent_state_count do
-		concurrent_states[i]:collect_active_state_tags(out)
-	end
-end
-
-local increment_active_state_tag_ref<const> = function(root, tag)
-	local refs<const> = root._active_state_tag_refs
-	local count<const> = refs[tag]
-	if count then
-		refs[tag] = count + 1
-		return
-	end
-	refs[tag] = 1
-	root._active_state_tags[tag] = true
-end
-
-local decrement_active_state_tag_ref<const> = function(root, tag)
-	local refs<const> = root._active_state_tag_refs
-	local count<const> = refs[tag]
-	if count == 1 then
-		refs[tag] = nil
-		root._active_state_tags[tag] = nil
-		return
-	end
-	refs[tag] = count - 1
-end
-
-function state:add_active_subtree_tags()
-	local root<const> = self.root
-	local tags<const> = self.definition.tags
-	if tags then
-		for i = 1, #tags do
-			increment_active_state_tag_ref(root, tags[i])
-		end
-	end
-	if self.definition.state_count == 0 then return end
-	local child<const> = self.current_state
-	if child ~= nil then
-		child:add_active_subtree_tags()
-	end
-	local concurrent_states<const> = self.concurrent_states
-	for i = 1, self.definition.concurrent_state_count do
-		concurrent_states[i]:add_active_subtree_tags()
-	end
-end
-
-function state:remove_active_subtree_tags()
-	local root<const> = self.root
-	local tags<const> = self.definition.tags
-	if tags then
-		for i = 1, #tags do
-			decrement_active_state_tag_ref(root, tags[i])
-		end
-	end
-	if self.definition.state_count == 0 then return end
-	local child<const> = self.current_state
-	if child ~= nil then
-		child:remove_active_subtree_tags()
-	end
-	local concurrent_states<const> = self.concurrent_states
-	for i = 1, self.definition.concurrent_state_count do
-		concurrent_states[i]:remove_active_subtree_tags()
-	end
-end
-
-function state:rebuild_active_subtree_tags()
-	local refs = self._active_state_tag_refs
-	if not refs then
-		refs = {}
-		self._active_state_tag_refs = refs
-	else
-		clear_map(refs)
-	end
-	local tags = self._active_state_tags
-	if not tags then
-		tags = {}
-		self._active_state_tags = tags
-	else
-		clear_map(tags)
-	end
-	self:add_active_subtree_tags()
-end
-
--- matches_tag_derivation_rule: evaluate a single derivation rule against the
--- current set of active tags.  all → every listed tag must be present.
--- none → no listed tag may be present.  any → at least one listed tag must
--- be present (returns false if none match, even when all/none pass).
-local matches_tag_derivation_rule<const> = function(rule, tags)
-	local all<const> = rule.all
-	if all then
-		for i = 1, #all do
-			if not tags[all[i]] then
-				return false
-			end
-		end
-	end
-	local none<const> = rule.none
-	if none then
-		for i = 1, #none do
-			if tags[none[i]] then
-				return false
-			end
-		end
-	end
-	local any<const> = rule.any
-	if any then
-		for i = 1, #any do
-			if tags[any[i]] then
-				return true
-			end
-		end
-		return false
-	end
-	return true
-end
-
--- collect_derived_state_tags: evaluate tag derivation rules against currently
--- active tags.  Uses a fixed-point loop to resolve chains (derived tags that
--- reference other derived tags).
-function state:collect_derived_state_tags(out)
-	local root<const> = self:is_root() and self or self.root
-	local derivations<const> = root.definition.tag_derivations
-	if derivations == nil then
-		return
-	end
-	local unresolved = #derivations
-	while unresolved > 0 do
-		local changed
-		for i = 1, #derivations do
-			local rule<const> = derivations[i]
-			local derived_tag<const> = rule.derived_tag
-			if not out[derived_tag] and matches_tag_derivation_rule(rule, out) then
-				out[derived_tag] = true
-				unresolved = unresolved - 1
-				changed = true
-			end
-		end
-		if not changed then
-			break
-		end
-	end
-end
-
--- sync_target_state_tags: diffs active state tags (including derived tags)
--- against this machine's previously applied tags on the target object. Called
--- after every transition; the target aggregates contributions from all FSMs,
--- timelines and explicit cart state.
-function state:sync_target_state_tags()
-	local root<const> = self:is_root() and self or self.root
-	local target<const> = root.target
-	if target == nil then
-		return
-	end
-	local next_tags = root._tag_sync_scratch
-	if not next_tags then
-		next_tags = {}
-		root._tag_sync_scratch = next_tags
-	else
-		clear_map(next_tags)
-	end
-	local active_tags<const> = root._active_state_tags
-	for tag in pairs(active_tags) do
-		next_tags[tag] = true
-	end
-	root:collect_derived_state_tags(next_tags)
-	local prev_tags = root._applied_state_tags
-	if not prev_tags then
-		prev_tags = {}
-		root._applied_state_tags = prev_tags
-	end
-	local remove_tags = root._tag_remove_scratch
-	if not remove_tags then
-		remove_tags = {}
-		root._tag_remove_scratch = remove_tags
-	else
-		clear_map(remove_tags)
-	end
-	for tag in pairs(prev_tags) do
-		if not next_tags[tag] then
-			remove_tags[tag] = true
-		end
-	end
-	for tag in pairs(remove_tags) do
-		target:_release_tag(tag)
-		prev_tags[tag] = nil
-	end
-
-	for tag in pairs(next_tags) do
-		if not prev_tags[tag] then
-			target:_retain_tag(tag)
-			prev_tags[tag] = true
-		end
-	end
-end
-
-function state:handle_event(event_name, payload, emitter, emitter_id)
-	local handler<const> = self.definition.on[event_name]
-	if not handler then
-		return false
-	end
-	if not handler.unfiltered then
-		local expected_emitter<const> = handler.emitter or self.target.id
-		if emitter_id ~= expected_emitter then
-			return false
-		end
-	end
-	self:enter_critical_section()
-	local handled<const> = self:execute_transition(handler.kind, handler.transition, payload, emitter, event_name)
-	self:leave_critical_section()
-	return handled
-end
-
-local dispatch_resolved_event
-
-dispatch_resolved_event = function(self, event_name, payload, emitter, emitter_id)
-	local handled
-	local child<const> = self.current_state
-	if child ~= nil then
-		handled = dispatch_resolved_event(child, event_name, payload, emitter, emitter_id)
-	end
-	local concurrent_states<const> = self.concurrent_states
-	for i = 1, self.definition.concurrent_state_count do
-		if dispatch_resolved_event(concurrent_states[i], event_name, payload, emitter, emitter_id) then
-			handled = true
-		end
-	end
-	if handled then
-		return true
-	end
-	return self:handle_event(event_name, payload, emitter, emitter_id)
-end
-
--- dispatch_event: delivers an event through the state hierarchy.
--- Dispatch order: current child (depth-first) → concurrent siblings →
--- if unhandled, bubble to parent → grandparent → root.  Root-level `on`
--- handlers are the catch-all.  Returns true if any handler consumed the event.
-function state:dispatch_event(event_name, payload, emitter, emitter_id)
-	return dispatch_resolved_event(self, event_name, payload, emitter, emitter_id)
-end
-
--- FSM components call update only on machine roots; child states are traversed
--- by their definition-owned evaluator inside this single critical scope.
-function state:update()
-	self.critical_section_counter = 1
-	self.definition.frame_evaluator(self)
-	self.critical_section_counter = 0
-	if self.transition_queue_count ~= 0 then
-		self:process_transition_queue()
-	end
-end
-
-local refresh_active_subtree_frame_work
-refresh_active_subtree_frame_work = function(self)
-	local definition<const> = self.definition
-	if not definition.has_subtree_frame_work then
-		self.active_frame_work = nil
-		return false
-	end
-	local active<const> = definition.has_local_frame_work
-	local subtree_active = active
-	local current<const> = self.current_state
-	if current ~= nil and refresh_active_subtree_frame_work(current) then
-		subtree_active = true
-	end
-	local concurrent_states<const> = self.concurrent_states
-	for i = 1, self.definition.concurrent_state_count do
-		if refresh_active_subtree_frame_work(concurrent_states[i]) then
-			subtree_active = true
-		end
-	end
-	self.active_frame_work = subtree_active
-	return subtree_active
-end
-
-function state:refresh_active_frame_work()
-	local previous<const> = self.active_frame_work
-	local active<const> = refresh_active_subtree_frame_work(self)
-	if previous ~= active then
-		self.frame_work_changed(self.frame_work_owner, self, active)
-	end
-	return active
-end
-
-function state:reset(reset_tree)
-	local should_reset = reset_tree
-	if should_reset == nil then
-		should_reset = true
-	end
-	if should_reset then
-		self:reset_submachine(true)
-	else
-		reset_state_data(self.data, self.definition.data)
-	end
-end
-
-function state:reset_submachine(reset_tree)
-	local def<const> = self.definition
-	self.current_id = def.initial
-	if self.current_id then
-		self.current_state = self.states[self.current_id]
-	else
-		self.current_state = nil
-	end
-	if def.state_count ~= 0 then
-		self._hist_head = 0
-		self._hist_size = 0
-	end
-	if self:is_root() then
-		local origins<const> = self.transition_queue_origins
-		local plans<const> = self.transition_queue_plans
-		for i = 1, self.transition_queue_count do
-			origins[i] = false
-			plans[i] = false
-		end
-		self.transition_queue_count = 0
-	end
-	reset_state_data(self.data, def.data)
-	if reset_tree == nil or reset_tree then
-		local states<const> = self.states
-		local state_ids<const> = self.definition.state_ids
-		for i = 1, self.definition.state_count do
-			states[state_ids[i]]:reset(reset_tree)
-		end
-	end
-	if self:is_root() then
-		self:refresh_active_frame_work()
-		self:rebuild_active_subtree_tags()
-		self:sync_target_state_tags()
-	end
-end
-
-function state:dispose()
-	self:deactivate_actioneffects()
-	self:deactivate_timelines()
-	if self:is_root() then
-		local applied<const> = self._applied_state_tags
-		if applied then
-			for tag in pairs(applied) do
-				self.target:_release_tag(tag)
-			end
-		end
-	end
-	local states<const> = self.states
-	local state_ids<const> = self.definition.state_ids
-	for i = 1, self.definition.state_count do
-		states[state_ids[i]]:dispose()
-	end
-end
-
 return {
 	assert_rebind_compatible = assert_rebind_compatible,
 	bind_state_path = get_definition_path_plan,
-	matches_state_path = matches_cached_path_plan,
 	state_definition = state_definition,
-	state = state,
-	transition_state_path = transition_cached_path,
+	transition_path = transition_path,
+	transition_callback = transition_callback,
+	no_op = no_op,
 }

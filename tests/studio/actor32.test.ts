@@ -35,8 +35,9 @@ import { afterTest } from '../helpers/test_cleanup';
 const WORLD_MODULES = fakeWorldModules(`
 local fsm<const> = require('cartlib/fsm/fsm_component')
 local timelines<const> = require('cartlib/timeline/timeline_component')
-local child<const> = { definition = { is_concurrent=false, state_ids = {} }, states={} }
-local machine<const> = { definition = { id = 'main', state_ids = {1} }, states={[1]=child}, current_id=1.0 }
+local child<const> = { is_concurrent=false, state_ids = {}, states={} }
+local machine<const> = { definition = { id = 'main', slot=1, state_ids = {1}, states={[1]=child} }, current_id=1.0 }
+machine[1] = machine
 local states<const> = {id_local='states',enabled=0,_started=true,_owner_component_index=1,_machines={machine}}
 local entry<const> = {program={duration_ms=16777217},position_ms=0.25,playing=false}
 local timeline<const> = {id_local='timelines',enabled=true,_owner_component_index=2,_entries_by_id={intro=entry}}

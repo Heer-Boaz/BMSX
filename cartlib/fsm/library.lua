@@ -6,7 +6,7 @@
 -- 1. PUBLISH ONCE PER EXPLICIT CART INITIALIZATION, ATTACH MANY TIMES.
 --    A 'machine_name' maps to a single compiled state_definition. The cart's
 --    explicitly called entry initialization registers each blueprint. A
---    replacement rebinds retained runtime trees without resetting live state.
+--    replacement rebinds machine records by authored path without resetting live state.
 --
 -- 2. PREFABS ATTACH THE CONCRETE COMPONENT.
 --    fsm_component.factory() binds the selected machine ids into the prefab's

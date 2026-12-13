@@ -30,12 +30,19 @@ export function advanceGuest(runtime: Runtime, grant: FrameState, cycles: number
 	for (;;) {
 		if (machine.gxGpu.backendServiceBlocksMachine() || machine.systemController.cpuHeld()) return GuestAdvance.Pending;
 		const before = scheduler.nowCycles;
+		// A completion call can interrupt a scheduled frame. Its own grant can
+		// reach VBlank while executing or waiting for an IRQ. The scheduler has
+		// already published that tick; retire its frame just as the frame loop
+		// does, without consuming the presentation or resuming the cart below.
 		if (cpu.isHaltedUntilIrq()) {
 			execution.runStoppedCpu(grant);
+			if (runtime.vblank.tickCompleted) runtime.frameLoop.abandonFrameState();
 			if (cpu.isHaltedUntilIrq() && scheduler.nowCycles === before) return GuestAdvance.Pending;
 			continue;
 		}
-		switch (execution.runWithBudget(grant)) {
+		const result = execution.runWithBudget(grant);
+		if (runtime.vblank.tickCompleted) runtime.frameLoop.abandonFrameState();
+		switch (result) {
 			case CpuExecutionResult.Returned: return GuestAdvance.Returned;
 			case CpuExecutionResult.ExecutionStopped: return GuestAdvance.Stopped;
 			default: break;
