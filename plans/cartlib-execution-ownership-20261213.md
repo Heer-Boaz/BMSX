@@ -112,15 +112,15 @@ tree will not eliminate their substantial definition costs.
   regions are valid; one global leaf index is insufficient.
 * Keep topology, handlers, transition plans and frame evaluators on the
   definition. Give an actor a machine with its active selections, queued
-  transitions, required history, per-owner bindings and explicitly mutable
-  data. A stateless inactive choice needs no actor-local object. Don't
+  transitions and per-owner bindings. A stateless inactive choice needs
+  no actor-local object. Don't
   merely defer the same tree until first visits; after visiting every state
   the cost must still follow actual storage needs.
 * **Design gate:** callbacks currently receive a state, including a candidate
   before a guard succeeds. Determine where identity escapes and where data
   survives exit. Never reuse a mutable callback object so an old reference
-  silently becomes another state. Preserve `state.data` in the Pietious door
-  and Nemesis S story, parent history, direct descendant entry, concurrent
+  silently becomes another state. Preserve the Pietious door timing,
+  Nemesis S slide identity, direct descendant entry, concurrent
   dispatch order, reentrant events, tags, live rebind and completion ownership.
   Update transition observation and suspended readers with the owner, not
   by maintaining a second tree for tools.
@@ -358,3 +358,30 @@ balance in parallel dispatch and leaf-to-region replacement) also passed.
 Nemesis S allocation volume rose 20,168 B even though retained bytes fell.
 No device timing inference. In the 2026 TS probe the first two occupied
 values were 788,632 and 1,039,280 B, an increment of 250,648 B.
+
+## Review follow-up: remove state.data
+
+Callbacks, including guards on compound states, receive the shared definition,
+never a private execution slot. Slots hold selections and owner-bound inputs
+or targets. There are no defaults to copy, clear or migrate on rebind.
+
+* Pietious manually advances two state-bound timelines (`auto_tick = false`).
+  Losing contact resets the push. The thirtieth consecutive push opens the
+  door. Passage takes 24 updates, including blocked movement; its playhead
+  selects the walking pose. Completion transitions directly without a
+  synthetic event. Compare [Godot's explicit AnimationMixer advancement](https://github.com/godotengine/godot/blob/f2547cfeeaad81e43a4537c58ee5b27f2eaa19d7/scene/animation/animation_mixer.cpp).
+* Nemesis S binds each panel to its entry callback once. Panel identity
+  is not elapsed time. The existing clips still drive playback.
+
+Same native runs as above, relative to 4e891f751. Both software replays
+matched all 3,599 frame hashes. The room test separately exercises the
+interruption and collision cases; a guest probe visited all nine panels.
+
+| Cart | Retained B | Peak B | Volume B | CPU cycles | GC steps |
+|---|---:|---:|---:|---:|---:|
+| Pietious | 2,148,504 | 2,837,832 | 4,100,016 | 101,286,870 | 152 |
+| Nemesis S | 1,555,192 | 2,093,072 | 3,647,464 | 112,592,449 | 92 |
+
+This is an ownership change, not a blanket memory saving. Pietious retained
+640 B more and peaked 1,760 B higher; Nemesis S retained 3,240 B less.
+These replays do not measure the SNES Mini.

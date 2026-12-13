@@ -188,6 +188,7 @@ local player_hit_fall_frames<const> = {
 	{ imgid = 'pietolon_hit_r' },
 }
 local player_sword_end_event<const> = 'sword.end'
+local player_doorpass_timeline_id<const> = 'p.tl.dp'
 local player_world_enter_timeline_id<const> = 'p.tl.we'
 local player_world_emerge_timeline_id<const> = 'p.tl.wx'
 local player_shrine_enter_timeline_id<const> = 'p.tl.se'
@@ -2229,7 +2230,7 @@ function player:update_walking_left()
 	self:runcheck_walking_left_controls()
 end
 
-function player:update_slowdoorpass(state)
+function player:update_slowdoorpass()
 	local collided_x = false
 	local dx<const> = self.facing * draaideur_pass_dx
 	if self.facing > 0 then
@@ -2245,14 +2246,8 @@ function player:update_slowdoorpass(state)
 	self.last_dy = 0
 	self.previous_x_collision = collided_x
 	self.previous_y_collision = false
-	local slow_doorpass_step<const> = state.data.step + 1
-	state.data.step = slow_doorpass_step
-	self.walk_frame = (slow_doorpass_step // draaideur_walk_pose_steps) & 1
-
-	if slow_doorpass_step >= draaideur_pass_steps then
-		self.walk_frame = 0
-		self:emit('slowdoorpass_done')
-	end
+	local pass<const> = self.timelines:advance(player_doorpass_timeline_id)
+	self.walk_frame = pass.ended and 0 or ((pass.head // draaideur_walk_pose_steps) & 1)
 end
 
 function player:update_jump_motion()
@@ -2709,7 +2704,7 @@ local define_player_fsm<const> = function()
 	-- in every update function.  The wrapper also handles elevator-on-jump reset
 	-- and sword cooldown decrement.
 	local wrap_state_update<const> = function(update_handler)
-		return function(self, state, event)
+		return function(self)
 			-- Held-state must follow authoritative runtime [p] state every frame.
 			-- That keeps movement stable even if a jp/jr edge is missed once.
 			self:sync_input_state()
@@ -2722,7 +2717,7 @@ local define_player_fsm<const> = function()
 			if self.sword_cooldown > 0 then
 				self.sword_cooldown = self.sword_cooldown - 1
 			end
-			local next_state<const> = update_handler(self, state, event)
+			local next_state<const> = update_handler(self)
 			self:update_common_frame()
 			return next_state
 		end
@@ -2772,13 +2767,14 @@ local define_player_fsm<const> = function()
 			update = player.update_walking_left,
 		},
 		slowdoorpass = {
-			data = { step = 0 },
 			tags = { state_tags.variant.slowdoorpass, state_tags.group.damage_lock },
-			on = {
-				['slowdoorpass_done'] = '/quiet',
+			timelines = {
+				[player_doorpass_timeline_id] = {
+					def = { frames = timeline.range(draaideur_pass_steps), playback_mode = 'once', auto_tick = false },
+					on_finished = '/quiet',
+				},
 			},
-			entering_state = function(self, state)
-				state.data.step = 0
+			entering_state = function(self)
 				self.walk_frame = 0
 			end,
 			update = player.update_slowdoorpass,

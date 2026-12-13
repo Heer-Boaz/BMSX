@@ -59,8 +59,7 @@ local venom_tracks<const> = {
 	normal_tracks[2], normal_tracks[3],
 }
 
-function story:begin_slide(state)
-	local slide<const> = story_slides[state.data.slide_index]
+local begin_slide<const> = function(self, slide, venom)
 	local imgid<const> = slide.imgid
 	if imgid ~= nil then
 		atlas.load(image.atlas_id(imgid))
@@ -70,7 +69,7 @@ function story:begin_slide(state)
 	primary_text:set_presentation_origin(0, slide.text_y)
 	primary_text:set_glyph_visible_height(0)
 	local secondary_text<const> = self.presentation.members.secondary_caption.text_component
-	secondary_text.visible = state.data.slide_index == 6
+	secondary_text.visible = venom
 	secondary_text:set_glyph_visible_height(0)
 	self.presentation.members.curtain.visual:set_mode(curtain_none)
 	self.presentation.members.curtain.visual.count = 0
@@ -99,6 +98,8 @@ story.ondespawn = story.release_presentation
 local build_slide_states<const> = function()
 	local states<const> = {}
 	for slide_index = 1, #story_slides do
+		local slide<const> = story_slides[slide_index]
+		local venom<const> = slide_index == 6
 		local timeline_id<const> = 'nemesis_s.story.slide.' .. tostring(slide_index)
 		local clip<const>, length<const> = packed_steps.clip(assets.bin_nemesis_s_presentation_steps_addr, slide_index - 1)
 		local on_finished
@@ -108,8 +109,7 @@ local build_slide_states<const> = function()
 			on_finished = '/playing/slide_' .. tostring(slide_index + 1)
 		end
 		states['slide_' .. tostring(slide_index)] = {
-			data = { slide_index = slide_index },
-			entering_state = story.begin_slide,
+			entering_state = function(self) begin_slide(self, slide, venom) end,
 			timelines = {
 				[timeline_id] = {
 					def = {
@@ -117,7 +117,7 @@ local build_slide_states<const> = function()
 						frames = timeline.range(length),
 						clock_source = timeline_clock_source.frame,
 						packed_frame_steps = clip,
-						tracks = slide_index == 6 and venom_tracks or normal_tracks,
+						tracks = venom and venom_tracks or normal_tracks,
 					},
 					autoplay = true,
 					stop_on_exit = true,

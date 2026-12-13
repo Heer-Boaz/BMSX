@@ -1,4 +1,4 @@
--- Studio walks the shared definition and reads current_id and data from
+-- Studio walks the shared definition and reads current_id from
 -- the selected machine's execution slots
 -- (ide/workbench/contrib/behavior_lens/state_machine_runtime.ts, actor_lab/runtime.ts).
 local base_component<const> = require('cartlib/component/base_component')

@@ -5,7 +5,7 @@ const SHARED = `local shared<const> = {
 	initial = ( --[[initial intent]] 'idle'),
 	on = { reset = '/' },
 	states = {
-		idle = { data = {}, on = { next = '../active' } },
+		idle = { on = { next = '../active' } },
 		active = { on = { back = '../idle' } },
 	},
 }
@@ -35,7 +35,7 @@ local register_machine<const> = function()
 	machines.register('fixture.initial', {
 		initial = ( --[[initial intent]] 'idle'),
 		states = {
-			idle = { data = { retained = 73 } },
+			idle = {},
 			active = {},
 		},
 	})

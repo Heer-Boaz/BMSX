@@ -3,25 +3,16 @@
 -- machine itself, so the public root selection is the actual selection.
 local fsm<const> = require('cartlib/fsm/fsm')
 local input<const> = require('cartlib/input/input')
-local clear_map<const> = require('cartlib/util/clear_map')
 local tags<const> = require('cartlib/fsm/tags')
 local frame_program<const> = require('cartlib/fsm/frame_program')
 
 local execution<const> = { active_frame_work = false }
 execution.__index = execution
 
--- Callbacks receive (actor, state, ...). Stateless identity is the shared
--- definition in that actor's machine. A declared mutable state gets a stable
--- record, never a cursor reused for another child on the next transition.
 local bind_record<const> = function(self, def, record)
 	-- Rebinding preserves the live selection. A former leaf has no
 	-- selected child until explicit navigation or ordinary re-entry.
 	if not self.started and def.state_count ~= 0 then record.current_id = def.initial end
-	if def.data == nil then
-		record.data = nil
-	elseif record.data == nil then
-		record.data = table.copy(def.data)
-	end
 	local patterns<const> = def.input_patterns
 	if patterns then
 		local player<const> = self.target.player_index
@@ -128,7 +119,7 @@ local enter<const> = function(self, def)
 	activate(self, def)
 	local next_state
 	if def.parent and def.entering_state then
-		next_state = def.entering_state(self.target, def.slot and self[def.slot] or def)
+		next_state = def.entering_state(self.target, def)
 	end
 	local bindings<const> = def.timelines
 	if bindings then
@@ -160,23 +151,19 @@ function execution:execute_transition(def, kind, transition, payload, emitter, e
 	if kind == fsm.transition_path then
 		self:queue_transition(transition)
 	elseif kind == fsm.transition_callback then
-		local next_state<const> = transition(self.target, def.slot and self[def.slot] or def, payload, emitter, event_type)
+		local next_state<const> = transition(self.target, def, payload, emitter, event_type)
 		if next_state and next_state ~= fsm.no_op then self:transition_to(next_state, def) end
 	end
 end
 
 -- Resetting a compound touches only its interval of mutable records, not
--- every possible transition target. Leaf data persists between sibling visits.
+-- every possible transition target.
 local reset_region<const> = function(self, def)
 	local layout<const> = self.definition.execution_layout
 	for i = def.slot, def.last_slot do
 		local child<const>, record<const> = layout[i], self[i]
 		if child.state_count ~= 0 then
 			record.current_id = child.initial
-		end
-		if child.data then
-			clear_map(record.data)
-			for key, value in pairs(child.data) do record.data[key] = value end
 		end
 	end
 end
@@ -230,7 +217,7 @@ leave = function(self, def, exiting, stop)
 		local child<const> = def.states[self[def.slot].current_id]
 		if child then leave(self, child, exiting, stop) end
 	end
-	if exiting and def.exiting_state then def.exiting_state(self.target, def.slot and self[def.slot] or def) end
+	if exiting and def.exiting_state then def.exiting_state(self.target, def) end
 	deactivate(self, def, stop)
 end
 
@@ -238,8 +225,8 @@ function execution:transition_to_state(parent, id, plan, index, request)
 	local region<const> = self[parent.slot]
 	local previous_id<const> = region.current_id
 	local previous<const>, child<const> = parent.states[previous_id], parent.states[id]
-	if (previous and previous.can_exit and not previous.can_exit(self.target, region))
-		or (child.can_enter and not child.can_enter(self.target, child.slot and self[child.slot] or child)) then
+	if (previous and previous.can_exit and not previous.can_exit(self.target, previous))
+		or (child.can_enter and not child.can_enter(self.target, child)) then
 		blua32.trace(self, 'fsm.transition', parent, previous, child, false)
 		return
 	end
