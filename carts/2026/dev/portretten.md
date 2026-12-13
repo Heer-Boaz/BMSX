@@ -26,6 +26,8 @@ van Git. Voeg alleen eigen bestanden die je wilt delen expliciet toe.
 | `referee` | `wait_0..1`, `refused_0..3`, `accepted_0..1`, daarnaast de continue-tekst | portret 128×96 |
 | `title` | patroon, logo, speler, jaartal, uitgever en tekstregels | patroon 96×32, logo 320×80 |
 | `menu` | startteksten, credits, cijfers, selectiekoppen en bewegende achtergrond | achtergrondstrook 512×32 |
+| `selection` | cursors, 1P/2P, vonken, aftellen, teksten voor de tweede speler en de loting | keuzevak 32×48, vlagcursor 48×32, vonk 32×32 |
+| `selection/teams/0` t/m `selection/teams/39` | vlag en korte landnaam, gedeeld door de landenkeuze en de bekerloting | vlag 32×32, naam 32×8 |
 | `result` | `opening` voor ronde 1 en 5, `round` voor de andere rondes | 320×224 |
 
 De portretkaders staan in [selection.lua](../video/selection.lua),
@@ -36,6 +38,11 @@ verhouding wordt de afbeelding uitgerekt: gebruik transparante marges als je dat
 niet wilt. De rechter speler gebruikt dezelfde bron gespiegeld. Houd de twee
 scrollpatronen op hun aangegeven afmetingen: de bewegingsprogramma's bemonsteren
 die stroken. De uitslagkaart is één afbeelding, ook tijdens het onthullen per band.
+
+Voor de landenkeuze: [vlag en naam van team 19](../res/img/selection/teams/19/)
+worden ook in de loting gebruikt. Het teamnummer is de sleutel, niet de
+tekst op de afbeelding. In [content/selection.lua](../content/selection.lua)
+staan de bijbehorende beeldnamen en de cursors voor één en twee spelers.
 
 ## Palet en teamkleuren
 
@@ -59,11 +66,18 @@ kleur in de editor:
 - Trainer: 1–31 uit het team- en fadepalet. Elk land kiest een van drie
   tekeningen. De PNG toont een voorbeeldteam.
 - De menustrook gebruikt 1–15 uit het per beeldlijn geschakelde palet.
+- De vlaggen gebruiken hun eigen PNG-palet tot de speler bevestigt. Tijdens
+  het donker worden schakelt het menu voor indices 1–31 naar de gedeelde
+  vlagkleuren. Behoud dus de volgorde van de kleuren. De bewegende vlaggen
+  op het scorebord zijn andere tekeningen.
 - De overige afbeeldingen, inclusief de scheidsrechter, gebruiken hun eigen
   PNG-palet. Bij deze beelden kun je ook de kleuren direct in de PNG veranderen.
 
 Een groter bestand kost ruimte in de atlas, ook als het schermkader klein
-blijft. Houd animaties bij elkaar en zet niet alle schermen in één atlas.
+blijft. De hele atlas moet tegelijk in het videogeheugen passen. Gebruik
+voor een grote, incidenteel getoonde tekening desgewenst een eigen atlas:
+verander alleen het deel na `@atlas=`, niet de beeldnaam. Houd animaties
+bij elkaar en zet niet alle schermen in één atlas.
 Pas voor de timing de gedeelde Timelines aan:
 [aanvoerders](../content/captain_reactions.lua), [trainers](../content/coach_reactions.lua)
 en [scheidsrechter](../content/continue_referee.lua).

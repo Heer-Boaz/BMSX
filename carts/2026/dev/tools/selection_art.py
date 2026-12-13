@@ -5,26 +5,46 @@ from field_hud import char_panel
 from f3_palette import packed_color
 
 
-def selection_shapes(rom):
-    # 1c928 draws '1P' / '2P' in the PF font at the foot of the portrait.
-    for i in range(2):
-        yield (0x1cd0+i,0x178+i,2,1,[struct.unpack_from('>H',rom,0x37732+2*k)[0] for k in (i+1,0x19)])
+def export_selection(art):
+    rom, banks = art.rom, art.banks
+    names = art.palette(0x33396)
+    # Both the team grid and the cup draw use the same flags and names.
+    # Two countries share a displayed abbreviation; the team slot is unique.
+    for team, ptr in enumerate(struct.unpack_from('>40I', rom, 0x1c6e2)):
+        group = f'selection/teams/{team}'
+        art.save(group, 'countries', f'flag_{team}', *art.rectangle(ptr), banks[0x106])
+        name = rom[0x1c5e8+4*team:0x1c5ec+4*team]
+        w, h, pixels = char_panel(rom, [name], 0x8400)
+        art.save(group, 'countries', f'country_{team}', (w, h), pixels, names)
 
-
-def selection_pens(rom):
-    # 1cdbc..1ceba: original two-station FIX legends; 24b8 terminates with ff.
-    for i,p in enumerate((0x1cd76,0x1cd94,0x1ce4c,0x1ce6a,0x1ce94,0x1cea6,0x1ceba,0x1cede)):
-        line=rom[p:rom.index(0,p)]
-        yield 0x1cd2+i,0x10b,*char_panel(rom,[line],0x8200)
+    art.save('selection', 'countries', 'opponent_title', *art.rectangle(0x39bdc), banks[0x105])
+    for i in range(7):
+        pair = struct.unpack_from('>2H', rom, 0x3778e+i*4)
+        art.save('selection', 'countries', f'round_{i+1}', *art.playfield(2, 1, pair), banks[0x105])
     for i in range(10):
-        yield 0x1cda+i,0x10b,*char_panel(rom,[[0x30+i]],0x8200)
+        tiles = [struct.unpack_from('>H', rom, p+2*i)[0] for p in (0x37952, 0x37966)]
+        art.save('selection', 'picker', f'countdown_{i}', *art.playfield(1, 2, tiles), banks[0x141])
+    for i, addr in enumerate((0x1b2a0, 0x1b2e0)):
+        tiles = [struct.unpack_from('>H', rom, 0x37732+2*k)[0] for k in (i+1, 0x19)]
+        art.save('selection', 'picker', f'seat_{i+1}', *art.playfield(2, 1, tiles), art.palette(addr))
+
+    prompts = (('insert', 0x1cd76), ('coins', 0x1cd94), ('push', 0x1ce4c), ('select', 0x1ce6a),
+               ('just', 0x1ce94), ('a', 0x1cea6), ('minutes', 0x1ceba), ('credit', 0x1cede))
+    for name, ptr in prompts:
+        w, h, pixels = char_panel(rom, [rom[ptr:rom.index(0, ptr)]], 0x8200)
+        art.save('selection', 'picker', f'prompt_{name}', (w, h), pixels, banks[0x10b])
+    for i in range(10):
+        w, h, pixels = char_panel(rom, [[0x30+i]], 0x8200)
+        art.save('selection', 'picker', f'prompt_digit_{i}', (w, h), pixels, banks[0x10b])
+
+    cursors = [(4, 'member_cursor_1'), (5, 'member_cursor_2'), (6, 'team_cursor_1'),
+               (9, 'team_cursor_2'), (14, 'team_cursor_pair')]
+    for graphic, name in cursors + [(0x27+i, f'spark_{i}') for i in range(8)]:
+        art.save('selection', 'picker', name, *art.sprite(graphic))
 
 
 def selection_cluts(rom):
     levels=rom[0x336e:0x338e]
-    for i,addr in enumerate((0x1b2a0,0x1b2e0)):
-        colors=[0]+[packed_color(rom,addr+2*k,levels) for k in range(1,32)]
-        yield 0x178+i,colors
     # 1c3e8 / 4582: bank 32/34 fades a selected flag by twelve DAC steps.
     for n in range(1,13):
         dark=bytes(max(0,v-6*n) for v in levels)

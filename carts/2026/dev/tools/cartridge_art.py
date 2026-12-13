@@ -3,15 +3,14 @@
 import struct
 from itertools import chain
 
-from selection_art import selection_shapes, selection_pens, selection_cluts
+from selection_art import selection_cluts
 from field_hud import station_pens
 from title_art import title_cluts
 from powergoal.assets import decode_tile
 from f3_palette import packed_color
 from score_art import score_shapes
-from cup_art import cup_pens
 from staff_roll import compile_roll, staff_blue
-from indexed_art import Composites
+from indexed_art import Composites, sprite_record
 from team_colors import pack_colors
 from finish_art import finish_pens
 
@@ -40,7 +39,7 @@ def pack_players(program, regions, out):
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
     ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
-    fixed = {0x6,0x7,0x11,0x12,*range(0x18,0x27),*range(0x15ec,0x15f1)}  # 1fcd0 / e660: card, choices, watch
+    fixed = {0x11,0x12,*range(0x18,0x27),*range(0x15ec,0x15f1)}  # result card, continue choices and watch
     ids.update(range(0x1550,0x1596))  # 18612 / 18824: shootout actors, neither uses field LOD
     fixed.update(range(0x15cc,0x15ec))  # meter, names and the two rows of attempts
     fixed.update([0x15f1,0x15f2,0x15f3,0x1618,0x1619,0x161c,0x161d])
@@ -51,7 +50,6 @@ def pack_players(program, regions, out):
     fixed.update(range(0x70,0x9d))  # 802c/8056 powered ball, three sizes
     fixed.update(range(0x136f,0x138f))  # 8658: ground spray in eight directions
     fixed.update(range(0x16af,0x16bf))  # 10d08/10d10/10dd8: torn goalmouth equipment
-    fixed.update(range(0x10));fixed.update(range(0x27,0x2f))  # 1cba4 / 1cc2e / 1d52e
     ids.update(range(0x15f6,0x1618))  # awards, medal presenter and props
     ids.update(range(0x16e9,0x1721))  # 26fc8: four shirt-exchange strips, no field LOD
     ids.update(fixed)
@@ -72,23 +70,12 @@ def pack_players(program, regions, out):
         return cache[number]
 
     for graphic in sorted(ids):
-        ctl, dx, dy, p = struct.unpack_from('>HbbI', program, 0x3B4B0 + 8 * graphic)
-        cw, rh, count = struct.unpack_from('>HHH', program, p)
-        cols, rows = cw + 1, rh + 1
-        assert count == cols * rows - rh
-        tiles = struct.unpack_from('>' + str(cols * rows) + 'H', program, p + 6)
-        fx = bool(ctl & 0x8000)
-        fy = bool(ctl & 0x4000)
-        flips = int(not (bool(ctl & 0x100) ^ fx)) | (int(not (bool(ctl & 0x200) ^ fy)) << 1)
-        left = dx if fx else -dx - cols * 16
-        top = dy if fy else -dy - rows * 16
+        left, top, bank, flips, _, _, cells = sprite_record(program, graphic)
         seq = bytearray()
-        for cx in range(cols):
-            for cy in range(rows):
-                t = tiles[(cx if fx else cols - 1 - cx) * rows + (cy if fy else rows - 1 - cy)]
-                slot=tile(t,cache,'sprites',63)
-                if slot is not None:seq.extend(atlas.cell.pack(cx,cy,slot))
-        bank = ctl & 255
+        for x, y, number in cells:
+            slot = tile(number, cache, 'sprites', 63)
+            if slot is not None:
+                seq.extend(atlas.cell.pack(x, y, slot))
         if graphic in fixed: banks_used.add(bank)
         else: banks_used.update((bank + 2 * kit) & 255 for kit in (0, 1, 0x1C, 0x1D, 0x1E, 0x1F))
         if 0x13DD <= graphic < 0x140F:  # 22b14: the third attendant kit
@@ -97,7 +84,7 @@ def pack_players(program, regions, out):
     pf_cache={}
     script,staff=compile_roll(program)
     (out/"ic_staff.bin").write_bytes(script)
-    for ident,bank,w,h,tiles in chain(score_shapes(program,staff),selection_shapes(program)):
+    for ident,bank,w,h,tiles in score_shapes(program,staff):
         seq = bytearray()
         for i, t in enumerate(tiles):
             slot = tile(t, pf_cache, 'tilemap', 31)
@@ -105,7 +92,7 @@ def pack_players(program, regions, out):
                 x = i % w
                 seq.extend(atlas.cell.pack(x, i // w, slot))
         atlas.record(ident,0,0,bank,0,seq)
-    for ident,bank,w,h,pixels in chain(finish_pens(program),cup_pens(program),station_pens(program),selection_pens(program)):
+    for ident,bank,w,h,pixels in chain(finish_pens(program),station_pens(program)):
         atlas.bitmap(ident,bank,w,h,pixels)
     size=max(atlas.records)+1
     raw = bytearray(size * atlas.pose.size)
@@ -147,7 +134,7 @@ def pack_players(program, regions, out):
     # the seven USA kit colours separately. These are ROM words, not pixels
     # sampled from a captured player face.
     palettes+=struct.pack('<I64H',0x160,0,*staff_blue(program),*([0]*32))
-    for bank,base in ((0x161,0x34096),(0x162,0x34056),(0x163,0x341d6+0x58*32),(0x15b,0x33396),(0x143,0x33356+0x54*32),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
+    for bank,base in ((0x161,0x34096),(0x162,0x34056),(0x163,0x341d6+0x58*32),(0x143,0x33356+0x54*32),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
         addrs=[base+2*i for i in range(32)]
         if bank==0x10f:
             addrs[16:25]=[0x33496+2*i for i in range(16,25)]

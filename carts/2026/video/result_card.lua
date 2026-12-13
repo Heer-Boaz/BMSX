@@ -1,4 +1,5 @@
 local images<const> = require('video/illustrations')
+local board<const> = require('content/selection')
 local finish<const> = require('game/full_time')
 local art<const> = require('video/indexed')
 -- 1fb56 replaces two eight-line bands per PF rectangle. The released
@@ -12,19 +13,19 @@ local opponent<const> = function(batch,f,round)
 	if f.age<3 then return end
 	local offset<const> = f.scroll_x//65536-48
 	for i=0,15 do
-		art.draw(batch,0x1b10+f.deck[i],0,304-slot_x[i]+offset,228-slot_y[i],256,256)
+		images.panel(batch,board.flags[f.deck[i]],304-slot_x[i]+offset,228-slot_y[i],32,32,0)
 	end
-	art.draw(batch,0x1b38,0,80+offset,95,256,256)
-	art.draw(batch,0x1b39+round,0,144+offset,63,256,256)
+	images.panel(batch,'opponent_title',80+offset,95,176,16,0)
+	images.panel(batch,board.rounds[round+1],144+offset,63,32,16,0)
 	if f.stage>0 then
 		local x<const>,y<const> = 320-slot_x[f.cursor],240-slot_y[f.cursor]
 		if f.stage<5 then
-			art.draw(batch,0x6,0,320-slot_x[f.marker],240-slot_y[f.marker],256,256)
-			art.draw(batch,0x1b50+f.deck[f.cursor],0,x-8,y-3,256,256)
+			images.panel(batch,board.cursors[0],296-slot_x[f.marker],224-slot_y[f.marker],48,32,0)
+			images.panel(batch,board.names[f.deck[f.cursor]],x-8,y-3,32,8,0)
 		end
 		local sec<const> = f.timer==0 and 0 or (f.timer-1)//64
-		if sec>=10 then art.draw(batch,0x1b81,0,144+offset,127,256,256) end
-		art.draw(batch,0x1b80+sec%10,0,160+offset,127,256,256)
+		if sec>=10 then images.panel(batch,board.countdown[1],144+offset,127,16,32,0) end
+		images.panel(batch,board.countdown[sec%10],160+offset,127,16,32,0)
 	end
 end
 

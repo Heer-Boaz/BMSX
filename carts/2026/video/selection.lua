@@ -1,4 +1,5 @@
 local images<const> = require('video/illustrations')
+local board<const> = require('content/selection')
 local faces<const> = require('content/portraits')
 local art<const> = require('video/indexed')
 local select<const> = require('game/selection')
@@ -10,36 +11,35 @@ local burst_zoom<const>: *u8 = glint+16
 local burst_pose<const>: *u8 = burst_zoom+39
 
 -- 1d216 anchors PF zoom/scroll at the centre of the 320x224 active area.
-local plane<const> = function(batch,id,bank,x,y,unit,mirror)
-	art.draw(batch,id,bank,160+((x-160)*unit)//256,112+((y-112)*unit)//256,unit,unit,mirror)
+local frame<const> = function(batch,id,x,y,w,h,unit,flip,clut)
+	local left = 160+((x-160)*unit)//256
+	if flip==1 then left=left+(-w*unit)//256 end
+	images.panel(batch,id,left,112+((y-112)*unit)//256,(w*unit)//256,(h*unit)//256,flip,clut)
 end
 
 local count<const> = function(batch,cabinet,y,unit)
 	if cabinet.timer<0 then return end
 	local n<const> = cabinet.timer>>6
-	if n>=10 then plane(batch,0x1b81,0,144,y+176,unit) end
-	plane(batch,0x1b80+n%10,0,160,y+176,unit)
+	if n>=10 then frame(batch,board.countdown[1],144,y+176,16,32,unit,0) end
+	frame(batch,board.countdown[n%10],160,y+176,16,32,unit,0)
 end
 
 local empty<const> = function(batch,cabinet,p,port)
 	local x<const> = port*256
 	if p.blink>=48 then
-		art.draw(batch,0x1cd9,0,x,168,256,256)
-		art.draw(batch,0x1cda+cabinet.credits,0,x+56,168,256,256)
+		images.panel(batch,'prompt_credit',x,168,56,8,0)
+		images.panel(batch,board.credits[cabinet.credits],x+56,168,8,8,0)
 	elseif cabinet.stage~=select.members then
-		art.draw(batch,0x1cd6,0,x+8,152,256,256);art.draw(batch,0x1cd7,0,x-8,160,256,256)
-		art.draw(batch,0x1cd8,0,x,168,256,256)
+		images.panel(batch,'prompt_just',x+8,152,48,8,0)
+		images.panel(batch,'prompt_a',x-8,160,64,8,0)
+		images.panel(batch,'prompt_minutes',x,168,64,8,0)
 	elseif cabinet.credits>0 then
-		art.draw(batch,0x1cd4,0,x+8,152,256,256);art.draw(batch,0x1cd5,0,x,168,256,256)
+		images.panel(batch,'prompt_push',x+8,152,56,8,0)
+		images.panel(batch,'prompt_select',x,168,64,8,0)
 	else
-		art.draw(batch,0x1cd2,0,x+8,152,256,256);art.draw(batch,0x1cd3,0,x,168,256,256)
+		images.panel(batch,'prompt_insert',x+8,152,48,8,0)
+		images.panel(batch,'prompt_coins',x,168,48,8,0)
 	end
-end
-
-local frame<const> = function(batch,id,x,y,w,h,unit,flip,clut)
-	local left = 160+((x-160)*unit)//256
-	if flip==1 then left=left+(-w*unit)//256 end
-	images.panel(batch,id,left,112+((y-112)*unit)//256,(w*unit)//256,(h*unit)//256,flip,clut)
 end
 
 -- Large portraits are on their own playfield; they stay put while PF2
@@ -76,7 +76,7 @@ local people<const> = function(batch,cabinet,dy,unit)
 				if p.cursor==0 and p.dx==1 and p.wait>4 then x=x+256
 				elseif p.cursor==7 and p.dx==-1 and p.wait>4 then x=x-256 end
 			end
-			art.draw(batch,4+i,0,x,120+dy,256,256)
+			images.panel(batch,board.members[i],x-16,96+dy,32,48,0)
 		end
 	end
 	count(batch,cabinet,dy,unit)
@@ -90,8 +90,9 @@ local flags<const> = function(batch,cabinet,dy,unit)
 		local flash=23
 		if a.country==id then flash=a.flash end
 		if b.country==id then flash=math.min(flash,b.flash) end
-		local offset<const> = flash==23 and 0 or 0x17a-0x106+(22-flash)//2
-		plane(batch,0x1b10+id,offset,64+32*(i%6),56+24*(i//6)+dy,unit)
+		local fade
+		if flash~=23 then fade=art.banks[0x17a+(22-flash)//2] end
+		frame(batch,board.flags[id],64+32*(i%6),56+24*(i//6)+dy,32,32,unit,0,fade)
 	end
 	if cabinet.stage==select.scroll then return end
 	if cabinet.stage==select.exit_zoom then count(batch,cabinet,dy,unit);return end
@@ -106,10 +107,9 @@ local flags<const> = function(batch,cabinet,dy,unit)
 				local n<const> = p.wait-4
 				x=x-p.dx*movement[n];y=y-p.dy*movement[6+n]
 			end
-			-- 1cc82 combines both borders if both stations occupy one flag.
-			local graphic<const> = together and (port==0 and 9 or 14) or (port==0 and 6 or 9)
-			art.draw(batch,graphic,0,x,y,256,256)
-			if not moving then art.draw(batch,0x1b50+data[i],0,x-8,y,256,256) end
+			local cursors<const> = together and board.paired or board.cursors
+			images.panel(batch,cursors[port],x-24,y-16,48,32,0)
+			if not moving then images.panel(batch,board.names[data[i]],x-8,y,32,8,0) end
 		end
 	end
 	count(batch,cabinet,dy,unit)
@@ -138,21 +138,23 @@ local draw<const> = function(batch,cabinet)
 		local p<const> = cabinet.ports[port]
 		if not exit then
 			if not p.paid then empty(batch,cabinet,p,port)
-			elseif cabinet.stage~=select.scroll then art.draw(batch,0x1cd0+port,0,16+256*port,208,256,256) end
+			elseif cabinet.stage~=select.scroll then images.panel(batch,board.seats[port],16+256*port,208,32,16,0) end
 		end
 		local s<const> = cabinet.sparks[port]
 		local t<const> = cabinet.tick-s.born
 		if t<31 and not exit then
 			local step<const> = t<16 and 15-t or t-15
-			local scale<const> = 256-step*16
-			art.draw(batch,0x27+glint[step],0,s.x,s.y-(cabinet.stage==select.scroll and shift or 0),scale,scale)
+			local radius<const> = 16-step
+			local y<const> = s.y-(cabinet.stage==select.scroll and shift or 0)
+			images.panel(batch,board.sparks[glint[step]],s.x-radius,y-radius,radius*2,radius*2,0)
 		end
 		if p.sequence>=0 and cabinet.stage<=select.scroll then
 			for i=0,1 do
 				local b<const> = p.bursts[i];local left<const> = b.until_tick-cabinet.tick-1
 				if left>=0 then
 					local zoom<const> = 256-burst_zoom[left]
-					art.draw(batch,0x27+burst_pose[left],0,b.x,b.y-shift,zoom,zoom)
+					local lo<const>,size<const> = -zoom//16,zoom//16-(-zoom//16)
+					images.panel(batch,board.sparks[burst_pose[left]],b.x+lo,b.y-shift+lo,size,size,0)
 				end
 			end
 		end
