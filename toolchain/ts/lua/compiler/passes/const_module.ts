@@ -261,10 +261,10 @@ class ConstModuleEvaluator {
 
 	private localTarget(identifier: LuaIdentifierExpression): Extract<AssignmentTarget, { kind: 'local' }> {
 		const reference = getBoundIdentifierReference(this.semantics, identifier);
-		if (reference.kind !== 'lexical' || !reference.decl) {
+		if (reference.id === null || reference.kind === 'implicit_self') {
 			throw new Error(`Const module '${this.modulePath}' assigns global '${identifier.name}'; the module body never runs.`);
 		}
-		return { kind: 'local', symbolHandle: reference.decl.id, name: reference.decl.name };
+		return { kind: 'local', symbolHandle: reference.id, name: reference.name };
 	}
 
 	// Another module's tables are final; this module changes only those it creates.
@@ -323,15 +323,15 @@ class ConstModuleEvaluator {
 
 	private identifier(expression: LuaIdentifierExpression): StaticValue | undefined {
 		const reference = getBoundIdentifierReference(this.semantics, expression);
-		const declaration = reference.decl;
+		const declaration = reference.kind === 'global_access' ? reference.decl : reference;
 		// A storage declaration binds as a global name of the module; an implicit global has no declaration.
 		if (declaration && this.staticStorage
 			&& (declaration.kind === 'bss' || declaration.kind === 'data' || declaration.kind === 'rodata')) {
 			const kind = declaration.kind === 'bss' ? 'bss_addr' : declaration.kind === 'data' ? 'data_addr' : 'rodata_addr';
 			return { kind, symbolHandle: declaration.id };
 		}
-		if (reference.kind === 'global') return this.scope.globalValue(reference.ref.name);
-		return this.symbols.get(declaration.id);
+		if (reference.kind === 'global_access') return this.scope.globalValue(reference.name);
+		return this.symbols.get(reference.id);
 	}
 
 	private index(base: LuaExpression, rawKey: StaticKey): StaticValue | undefined {
@@ -398,7 +398,7 @@ function isStaticKey(value: StaticValue): value is StaticKey {
 /** `require('<literal>')` of the builtin require: the module name. */
 export function requiredModuleName(call: LuaCallExpression, semantics: LuaSemanticFrontendFile): string | undefined {
 	if (call.method !== null || call.callee.kind !== LuaSyntaxKind.IdentifierExpression || call.callee.name !== 'require') return undefined;
-	if (getBoundIdentifierReference(semantics, call.callee as LuaIdentifierExpression).kind === 'lexical') return undefined;
+	if (getBoundIdentifierReference(semantics, call.callee as LuaIdentifierExpression).id !== null) return undefined;
 	if (call.arguments.length !== 1 || call.arguments[0].kind !== LuaSyntaxKind.StringLiteralExpression) {
 		throw new Error('Compile-time require expects exactly one literal module path.');
 	}

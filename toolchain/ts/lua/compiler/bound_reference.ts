@@ -23,20 +23,3 @@ export function getBoundIdentifierReference(
 	}
 	return reference;
 }
-
-export function getReferenceSymbolHandle(reference: LuaBoundReference): string | null {
-	if (reference.kind === 'lexical' && reference.decl) {
-		return reference.decl.id;
-	}
-	if (reference.kind === 'implicit_self') {
-		return reference.ref.receiverScope!;
-	}
-	return null;
-}
-
-export function getIdentifierSymbolHandle(
-	semantics: LuaSemanticFrontendFile,
-	expression: LuaIdentifierExpression,
-): string | null {
-	return getReferenceSymbolHandle(getBoundIdentifierReference(semantics, expression));
-}

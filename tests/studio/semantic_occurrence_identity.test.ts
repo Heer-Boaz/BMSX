@@ -129,11 +129,10 @@ test('binding stores spans without materializing a source range for each fact', 
 	assert.equal(file.syntaxError, null);
 	assert.ok(file.decls.length > 5);
 	assert.ok(file.refs.length > 5);
-	assert.ok(file.memberAccesses.length > 0);
 	assert.equal(file.moduleReferences.length, 1);
 	assert.equal(range.mock.callCount(), 0, 'binding does not materialize presentation ranges');
 	assert.equal(position.mock.callCount(), 0, 'binding does not materialize presentation positions');
-	for (const fact of [...file.decls, ...file.refs, ...file.memberAccesses, ...file.moduleReferences]) {
+	for (const fact of [...file.decls, ...file.refs, ...file.moduleReferences]) {
 		assert.equal('range' in fact, false);
 		assert.ok(fact.span);
 	}

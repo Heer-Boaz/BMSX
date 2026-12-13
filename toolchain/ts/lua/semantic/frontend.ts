@@ -1,3 +1,4 @@
+import type { ScopeID } from './scope_facts';
 import type { LuaSourceLocations } from '../syntax/source_locations';
 import type { LuaChunk, LuaIdentifierExpression, LuaSourceRange } from '../syntax/ast';
 import type { LuaBuiltinDescriptor, LuaSymbolEntry } from '../semantic_contracts';
@@ -53,14 +54,14 @@ export type LuaSemanticFrontendOptions = {
 	linkExports?: LuaModuleLinkExports;
 };
 
-export type LuaBoundReferenceKind = 'lexical' | 'implicit_self' | 'global' | 'map' | 'reserved_intrinsic' | 'unresolved';
-
-export type LuaBoundReference = {
-	kind: LuaBoundReferenceKind;
-	ref: Ref;
-	decl: Decl;
-	isImplicitGlobal: boolean;
-};
+// The binder already owns lexical identity. Only free names require a
+// workspace decision. An occurrence's span and write role stay on Ref.
+export type LuaBoundReference =
+	| Decl
+	| { kind: 'implicit_self'; name: string; id: ScopeID }
+	| { kind: 'global_access'; name: string; id: null; decl: Decl | null; readOnly: boolean }
+	| { kind: 'map' | 'reserved_intrinsic'; name: string; id: null }
+	| { kind: 'unresolved'; name: string; id: null; undeclared: boolean };
 
 export type LuaSemanticNavigationTarget =
 	| {
@@ -418,15 +419,7 @@ function createBoundFile(
 	knownGlobalNames: ReadonlySet<string>,
 	snapshot: LuaSemanticWorkspaceSnapshot,
 ): LuaSemanticFrontendFile {
-	const boundReferences = new Map<Ref, LuaBoundReference>();
-	const bindReference = (ref: Ref): LuaBoundReference => {
-		let reference = boundReferences.get(ref);
-		if (!reference) {
-			reference = classifyReference(ref, source, snapshot, knownGlobalNames);
-			boundReferences.set(ref, reference);
-		}
-		return reference;
-	};
+	const freeReferences = new Map<Ref, LuaBoundReference>();
 	return {
 		locations: source.chunk.locations,
 		declarationValuesByDeclaration: source.declarationValuesByDeclaration,
@@ -439,7 +432,18 @@ function createBoundFile(
 		},
 		getReference(identifier: LuaIdentifierExpression): LuaBoundReference | undefined {
 			const ref = source.referencesBySyntax.get(identifier);
-			return ref === undefined || ref.referenceKind === 'member' || ref.referenceKind === 'method' ? undefined : bindReference(ref);
+			if (ref === undefined || ref.referenceKind === 'member' || ref.referenceKind === 'method') return undefined;
+			const root = ref.binding?.root;
+			if (root?.kind === 'declaration') {
+				const decl = snapshot.symbolResolver.getDeclaration(root.declId);
+				if (!decl.isGlobal) return decl;
+			}
+			let reference = freeReferences.get(ref);
+			if (reference === undefined) {
+				reference = classifyReference(ref, snapshot, knownGlobalNames);
+				freeReferences.set(ref, reference);
+			}
+			return reference;
 		},
 		// disable-next-line single_line_method_pattern -- the bound file owns its source while lexical scope traversal remains a shared semantic query.
 		getVisibleDeclarationsAt(line: number, column: number): readonly Decl[] {
@@ -549,76 +553,23 @@ function semanticOccurrenceLabel(
 
 function classifyReference(
 	ref: Ref,
-	source: FileSemanticData,
 	snapshot: LuaSemanticWorkspaceSnapshot,
 	knownGlobalNames: ReadonlySet<string>,
 ): LuaBoundReference {
+	const name = ref.name;
+	if (ref.referenceKind === 'self') return { kind: 'implicit_self', name, id: ref.receiverScope! };
 	// Inside a global declaration a free name is global only by a collective one (Lua 5.5 §2.2).
 	const undeclared = ref.freeAccess === 'undeclared';
 	const target = snapshot.symbolResolver.resolveReference(ref);
-	const decl = target ? snapshot.symbolResolver.getDeclaration(target) : null;
-	if (decl && !undeclared && isReferenceInsideDeclScope(ref, decl, source)) {
-		return {
-			kind: decl.isGlobal ? 'global' : 'lexical',
-			ref,
-			decl,
-			isImplicitGlobal: false,
-		};
-	}
-	if (ref.referenceKind === 'self') {
-		return {
-			kind: 'implicit_self',
-			ref,
-			decl: null,
-			isImplicitGlobal: false,
-		};
-	}
-	if (ref.namePath.length === 1) {
-		if (isReservedMemoryMapName(ref.name)) {
-			return {
-				kind: 'map',
-				ref,
-				decl: null,
-				isImplicitGlobal: false,
-			};
-		}
-		if (isReservedIntrinsicName(ref.name)) {
-			return {
-				kind: 'reserved_intrinsic',
-				ref,
-				decl: null,
-				isImplicitGlobal: false,
-			};
-		}
-		if (!undeclared && (ref.isWrite || knownGlobalNames.has(ref.name) || ref.freeAccess === 'declared' || ref.freeAccess === 'const')) {
-			return {
-				kind: 'global',
-				ref,
-				decl: null,
-				isImplicitGlobal: true,
-			};
+	const decl = target === undefined ? null : snapshot.symbolResolver.getDeclaration(target);
+	if (!decl || undeclared) {
+		if (isReservedMemoryMapName(name)) return { kind: 'map', name, id: null };
+		if (isReservedIntrinsicName(name)) return { kind: 'reserved_intrinsic', name, id: null };
+		if (undeclared || !(ref.isWrite || knownGlobalNames.has(name) || ref.freeAccess === 'declared' || ref.freeAccess === 'const')) {
+			return { kind: 'unresolved', name, id: null, undeclared };
 		}
 	}
-	return {
-		kind: 'unresolved',
-		ref,
-		decl: null,
-		isImplicitGlobal: false,
-	};
-}
-
-function isReferenceInsideDeclScope(ref: Ref, decl: Decl, source: FileSemanticData): boolean {
-	if (decl.isGlobal) {
-		return true;
-	}
-	if (decl.file !== ref.file) {
-		return false;
-	}
-	const scope = source.scopesById.get(decl.scope)!;
-	const locations = source.chunk.locations;
-	const offset = locations.offset(ref.span.unit, ref.span.start);
-	return offset >= locations.offset(scope.startInclusive.unit, scope.startInclusive.offset)
-		&& offset < locations.offset(scope.endExclusive.unit, scope.endExclusive.offset);
+	return { kind: 'global_access', name, id: null, decl, readOnly: decl?.readOnly === true || ref.freeAccess === 'const' };
 }
 
 function buildCombinedGlobalSymbols(snapshot: LuaSemanticWorkspaceSnapshot, externalGlobalSymbols?: readonly LuaSymbolEntry[]): LuaSymbolEntry[] {
