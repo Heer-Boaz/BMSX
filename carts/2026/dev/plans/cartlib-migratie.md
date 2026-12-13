@@ -1,0 +1,190 @@
+# 2026 als aanpasbare cartlib-game
+
+**Doel:** een ontwerper kan een duel, keeperreactie, coachscène, stem of spelregel
+aanpassen op de plek waar die keuze thuishoort. De ongewijzigde inhoud blijft
+hetzelfde spelen. Dit is een ontwerp voor de volgende ontwikkelfase, geen
+beschrijving van een al uitgevoerde conversie. Volg de actuele master; bouw
+BIOS, cartlib en cart samen. Zie ook [de bestaande gedragstests en
+bewerkvoorbeelden](leesbare-spelcode.md).
+
+## Wat de andere carts werkelijk doen
+
+Lees in elke cart eerst `cart.lua` en `world_module.lua`. De gemeenschappelijke
+ingang is `world.configure`, definitie en opbouw van de wereld, `world.start`,
+en vervolgens `world.update` en `world.render`. De verdeling daarachter verschilt:
+
+| Referentie | Bruikbaar voor 2026 | Niet kopiëren |
+|---|---|---|
+| `pietious` | Expliciete volgorde van input, AEM, beweging, BT, action effects, FSM, eigen systemen, fysieke timelines, botsingen en visuele updates. Zie ook `enemies/paperfoe.lua` en `intro.lua`. | Een algemeen overlapresultaat beslist niet wie bij gelijktijdig balcontact wint. |
+| `nemesis_s` | Zeven spaces van intro t/m einddemo; eigen vluchtgedrag naast gedeelde systemen. Zie `stage.lua` en `enemies/sint_pop_flight_system.lua`. Framewerk en gameplay hebben eigen ritmes. | De verhouding 5/12 geeft hoogstens één gamestap per update. Dat past niet bij onze klok. |
+| `2025` | Eén main-space; `director.lua` en `combat.lua` definiëren WorldObjects met prefabs en components. `presentation.lua` scheidt presentatie van regie. Geschikt voor beker, uitslagen en films. | Geen noodzaak voor een space per scène, een BT per speler of twee VBlanks per voetbalstap. |
+
+Controleer voor implementatie de actuele eigenaars in `cartlib/world/`:
+`world.lua`, `world_object.lua`, `prefab.lua`, `scene_library.lua` en
+`tick_group.lua`. Bestudeer daarnaast een productie-implementatie op GitHub
+voor het concrete probleem (bijvoorbeeld Google Research Football voor
+balcontact en teamcontrole). Externe voorbeelden bepalen geen spelregels.
+
+## Eerst bewijzen: drie klokken, één invoermonster
+
+Dit is de eerste ontwerpbeslissing, **vóór** het invoeren van een WorldObject.
+`cart.lua` wacht nu op VBlank, bemonstert de twee poorten één keer, en bepaalt
+op de APU-sampleklok hoeveel stappen vervallen zijn. `game/tick_clock.lua`
+levert voor stap n de deadline origin + ceil(n × 28296 × samplefrequentie /
+1667875), met gehele stappen en rest. De 320×224 actieve weergave binnen de
+320×240-modus van circa 50 Hz is geen klok van circa 58,944 spelticks/s.
+
+* Leg voor nul, één, twee en meer vervallen stappen vast: bemonsterde maskers,
+  flank van munt/start, aantal stappen, restfase, resultaat en presentatie.
+  Gebruik binnen één inhaalreeks hetzelfde masker. Een ingedrukte knop blijft
+  ingedrukt; een flank is geen tweede munt. Test ook telleromloop, pauze,
+  scèneovergang op de eerste van twee stappen en wachten op de GPU.
+* In de huidige `world.lua` kiest `run_gameplay_at_rate` hoogstens eenmaal
+  gameplay of alleen framewerk. De gameplayroute bevat óók framewerk.
+  Herhaald `world.update()` aanroepen zou die verantwoordelijkheden herhalen.
+  Controleer eerst of de actuele cartlib dit inmiddels zelfstandig kan.
+* Zo niet: ontwerp en test **bij de world-scheduler** een contract voor één
+  framebemonstering, N afzonderlijke gameplaystappen en één presentatiebesluit.
+  De cart bepaalt het voetbalritme, world de uitvoering van groepen. Behoud de
+  bestaande ritmes van alle drie referentiecarts. Geen tweede wereldloop in de
+  cart, geen kunstmatig ophogen van de tickdelta, geen gemiste stappen wissen.
+  Als het contract niet past, eerst dit knelpunt voorleggen en oplossen.
+* Behoud de twee meetmomenten: tribunes vóór de inhaalreeks, band en zo nodig
+  omroeper op de actuele sampletijd erna. Een wijziging in één stap volstaat
+  voor één presentatie van de laatste toestand. Geen bufferwissel zonder
+  presentatie. Controleer GPU-fence, VRAM-indeling en beeldherkomst.
+* `run_groups` publiceert structurele wijzigingen op groepsgrenzen. Een
+  klokwijziging of clear kan de resterende groepen afbreken. Maak expliciet in
+  welke stap nieuwe objecten meedoen. Laat een vervangende wedstrijd de
+  volgende verschuldigde stap ontvangen, niet de vorige of pas het volgende frame.
+
+## Waar komen beslissingen te liggen?
+
+| Eigenaar | Verantwoordelijkheid en grens |
+|---|---|
+| Sessieregie | Munt, toetreden, poort/team, selectie, bekerloting, doorgaan en terug naar titel. Overleeft het vervangen van een wedstrijd. Gebruik een director met FSM; splits alleen spaces met een werkelijk ander leven. |
+| Wedstrijd | Teams, veldslotvolgorde, veldklok, toeval, fase en spelhervatting. Geen centrale tabel die parallel alle objecttoestand blijft bevatten. Fasen als aftrap, open spel, keeperbezit, overtreding, uitbal, doelpunt en eindsignaal krijgen expliciete overgangen. Strafschoppen zijn eigen beurtregie met nemer en keeper. |
+| Bal | Eén WorldObject vanaf `actors/ball/ball.lua`: positie, snelheid, hoogte, spin, vast aan schoen, vrijgave, stuit en schotvlucht. De bal wordt niet ook nog als gewone velocity-body geïntegreerd. |
+| Veldspeler en keeper | Vaste veldslots, gedeelde spelerskenmerken waar dezelfde betekenis geldt. Keeper is de speler op dat slot, geen tweede simulatieobject. Eigen positionering, onderscheppen, vangen, wegwerken en reacties. Gebruik componenten voor gedrag met eigen toestand en levensduur. |
+| Scheidsrechter | Beoordeelt contact, voordeel/onderbreking en sanctie; spelhervatting volgt de beslissing. Fluit, kaartpose, camera en HUD zijn gevolgen. Een val op zich is geen overtreding. |
+| Balbezit en regels | `services/possession.lua` beslist tussen concurrerende kandidaten in de voorgeschreven volgorde. Eén gezaghebbende relatie voor bezit. Onderscheid laatste aanraking, pass, schot, doelpuntmaker en eigen doelpunt. Directe beslissingen blijven synchroon; meld achteraf alleen wat gebeurd is. |
+| Net, lijnen en veld | Splits bij `game/goal_net.lua` kruisingsvlak, terugslag en netpose. De netanimatie kent geen punt toe. Houd de eerste lijnpassage vast tijdens een lopende keeperactie. |
+| Presentatie en geluid | Projectie en camera, tribunes, dug-out, HUD, films, muziek en stemmen hebben ieder hun eigen bron. De renderer leest speluitkomsten; hij kiest geen winnaars en verbruikt geen gameplaytoeval. |
+
+Gebruik prefabdefinities voor samenstelling, `initialize` voor eigen toestand,
+`onspawn` voor koppelingen binnen een geconstrueerde groep en de normale
+binding/activatie voor abonnementen. Een spacewissel is geen despawn. Controleer
+bij herstart, rode kaart, wissel van team en terugkeer naar titel of relaties,
+afspeelinstanties, stemmen en listeners werkelijk eindigen. Een rode kaart
+maakt een slot niet beschikbaar; schuif de andere slots niet op.
+
+Geen Actor-basislaag. Geen object dat een oude tabel kopieert of doorstuurt.
+Controleer de gereserveerde transformvelden van prefab en Object2D/3D:
+veldwoorden en Q16-balcoördinaten zijn geen zwevendekomma-schermtransforms.
+Houd de eigen integerrepresentatie bij de simulatie, projecteer pas bij de
+consument. Bewaar bitbreedte, teken, shift, deling, overslag en PRNG-volgorde.
+Geef codes betekenis bij de eigenaar; zet originele adressen in bewijsnotities,
+niet in de ontwerpinterface. Geen losse lokale ABI-converters.
+
+## De volgorde is spelgedrag
+
+Lees `game/match.lua:advance` en vergelijk per route, niet alleen bij open spel:
+
+1. Knoppen, toetreden, effecten en zichtbaarheidsafhankelijke tribune; eigen
+   routes voor eindsignaal, films, strafschoppen en speciale onderbrekingen.
+2. Camera en besturing per poort, zijlijn en doellijn, scheidsrechter.
+3. Slots 1–22 in volgorde, inclusief keeper. Publiceer projectie en pose op
+   het huidige beslismoment: geprojecteerde X voedt een volgende beslissing.
+   De ontvanger van een speciaal schot kan de rest van de stap afbreken.
+4. Rangschikking, keeperreactie op krachtbal óf gewoon contact, balvlucht,
+   doel/uit en hervatting. Verhoog de klok precies eenmaal op de gekozen route.
+
+Gebruik een eigen geordend veldsysteem waar die onderlinge afhankelijkheid
+bestaat. Een generieke ronde langs alle FSM's, daarna alle poses en dan alle
+contacten is niet vanzelf equivalent. Geen uitgesteld event voor een beslissing
+die een later slot in dezelfde tick moet zien. Geen tweede eigenaar van tijd
+via een oude coroutine naast de nieuwe timeline.
+
+## Volgorde van de omzetting en bewijs per grens
+
+1. **Klok en wereld.** Leg de bovenstaande voorbeelden eerst vast op de
+   werkende cart. Verifieer frame-/gameplaygroepen, input en presentatie op
+   de drie andere carts. Start de nieuwe wereld pas met het juiste contract.
+2. **Levensduur en slotten.** Zet sessie, wedstrijd, bal, spelers, keepers,
+   scheidsrechter en alle gebruikers van hun relaties om naar één objectmodel.
+   Vervang constructie, herstart, rendering, tests én offline tick-ingang samen.
+   Geen dubbele registratie, synchronisatie of achtergebleven oude update.
+3. **Acties als bewerkbare inhoud.** Beschrijf voor de greep eerst bereik,
+   gedeeld anker, beide poses, contactvenster, loslaten, geluid, vlucht en
+   herstel. FSM bepaalt geldige overgangen en onderbrekingen. Timeline bepaalt
+   de benoemde momenten en posekanalen. Na loslaten beheert het slachtoffer
+   zijn eigen vlucht en landing. Kies fysieke of logische fase op basis van de
+   lezer van het resultaat, niet van de naam. Geen timeline die alleen de oude
+   routine start. Bewijs: in `content/grapples.lua` verandert alleen de eerste
+   oostelijke duur van 5 naar 12; beide poses en de vrijgave gaan van tick 15
+   naar 22, west blijft gelijk. Test ook afbreken en omgekeerde slotvolgorde.
+4. **Spelregels en AI.** Vervolg met duels, keeper, scheidsrechter, kaarten,
+   vrije trappen, speciale schoten en strafschoppen. Gebruik BT alleen voor
+   echte prioriteitskeuzes, bijvoorbeeld bij `off_ball_ai.lua`, met identieke
+   beslisfrequentie, gelijke standen en toevalsverbruik. Gebruik action effects
+   voor passende invoeracties, niet als vervanging voor spelregels of balfysica.
+5. **Regie en presentatie.** Maak coachreacties, doelpuntvieringen, uitslagen,
+   eindfilm en aftiteling afzonderlijk bewerkbaar. Behoud veldperspectief,
+   bovenaanzicht, spritesortering, publiek, doelnet, lettertype en HUD. Laat
+   AEM gebeurtenissen aan effecten koppelen waar prioriteit en timing passen.
+   `game/music_player.lua` heeft samplegetimede partijen; vervang die niet
+   door frame-events. Bewijs stemkeuze, onderbreken, pitch, loops en de
+   einduitroep met audio, niet met een getekende tekst.
+
+Elke grens vervangt het gehele betreffende contract inclusief consumenten.
+Als het gedrag nog niet duidelijk is: onderzoek de bron en maak de beslissing
+leesbaar vóór de conversie. Houd per wijziging bij: originele routine/tabel →
+betekenis → eigenaar en content → waarneembare proef. Power Goal is alleen
+bewijs voor 2026 waar gelijkwaardigheid is vastgesteld.
+
+## Regressie en kosten
+
+Nulmeting 13 december 2026, bronstand `3f2a77b56` inclusief de toenmalige
+master `4729f26e8` (uitsluitend meetmetadata):
+
+* Debug: 38 bestanden, 138 geslaagde cartgevallen. Bouw tooling en BIOS
+  opnieuw; voer vanuit de reporoot bijvoorbeeld het volgende uit:
+
+```bash
+set -e
+npm run build:product -- --target node-headless-tooling --debug
+npm run build:bios -- --debug
+npm run build:cart -- 2026 --debug
+for suite in carts/2026/tests/*_assert.lua; do
+  npm run test:exec -- node dist/host_headless_tooling.debug.js \
+    --system-rom dist/system/bmsx-bios.debug.rom --debug --test "$suite" \
+    --capture-dir ".bmsx/2026/all/$(basename "$suite" .lua)" 2026
+done
+```
+
+* Release: bouw BIOS en cart opnieuw. Volg voor de native tickproef het
+  [replayrecept](leesbare-spelcode.md) met de actuele host en core. Getest met
+  `build-libretro-host-wsl/bmsx_libretro_host` en
+  `build-libretro-wsl/libretro_bmsx.so`. Uitkomst:
+  `CUP TICK REPLAY OK 85819 7 1231125166`. Het programma vergelijkt tussentijdse
+  controlesommen en het eindresultaat. Alleen knopmaskers zijn invoer. Dit is
+  bewijs tegen de eerdere cart, niet tegen MAME. Na de migratie moet ook deze
+  proef de productiestappen uitvoeren, niet een bewaarde oude simulator.
+* Test daarnaast de echte release met de hostinvoer uit `dev/replays/`:
+  `contact-field-input`, `hyper-shoot-input`, `dubbele-hattrick-twee-spelers-input`,
+  `strafschopmuziek-versus-p2-wint-input` en `leesbare-spelcode-beker-input`
+  (elk `.json.gz`). Vergelijk beelden op dezelfde spelmomenten én rapporteer
+  timingverschillen op hostframes. Vergelijk PCM en beluister stemmen en
+  muziek apart. De historische 54 beeldvergelijkingen zijn geen nieuwe meting.
+* Houd naast de beker routes voor coöp/versus, kaarten en vrije trap, passgoal
+  tegenover eigen goal, Hyper-schot met kleurspoor en keeperreactie, strafschoppen,
+  verlies, continue, titel en eindfilm. Een gelijke eindstand is onvoldoende.
+  Onderzoek de eerste afwijkende tick; verschuif geen invoer of testbudget.
+* Meet vóór en na met dezelfde invoer: ROM, piek en blijvende heap na herstart,
+  allocaties per tick, CPU-cycli, VRAM inclusief buffers en transfers, audiogaten.
+  Rapporteer voor Mini ook p99, max-frametime, overschrijdingen en gemiste deadlines;
+  meet mobiel apart. Een geslaagde WSL-run is geen hardwaremeting. Geen
+  tijdelijke tabellen per speler per tick of losse subscriptions per pose.
+* Bewaar ROMs, tijdelijke proefcart, gegenereerde media, dumps en meetlogs
+  lokaal. Gebruik de bestaande rompackerselectie en `dev/` voor offline bron
+  en herhaalbare invoer; voeg geen cart-specifieke Git-uitzonderingen toe.
