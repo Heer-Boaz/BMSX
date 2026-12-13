@@ -6,11 +6,7 @@ from pathlib import Path
 import struct
 import sys
 
-cart = Path(__file__).resolve().parents[2]
-ref = cart.parent / 'powergoal/dev/reference'
-sys.path[:0] = [str(ref), str(ref / 'tools')]
-from update_manifest import parse_driver
-from powergoal.roms import audit_roms, reconstruct
+from intcup94 import ART_REGIONS, load_regions
 from cartridge_art import pack_players
 from pitch_art import pack_pitch
 from film_art import pack_confetti
@@ -19,11 +15,9 @@ from stadium_art import pack_stadium
 from team_data import pack_player_info, pack_teams
 from selection_art import pack_selection
 from title_art import pack_start
-from sound_bank import pack_effects
-from stadium_sound import pack_stands
-from en_music import pack_music
 from score_art import pack_net
 
+cart = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('rom', type=Path)
 parser.add_argument('--art-only', action='store_true',
@@ -35,10 +29,7 @@ parser.add_argument('--cheers',choices=('without','with'),default='without',
                     help='World operator CHEERS switch; the factory 93C46 selects WITHOUT.')
 parser.add_argument('--out', type=Path, default=cart / 'dev/generated')
 args = parser.parse_args()
-spec = parse_driver((ref / 'reference/mame/taito_f3.cpp').read_text(), ['intcup94'])['intcup94']
-chips, audit = audit_roms([args.rom], 'intcup94', specification=spec)
-assert audit['valid'], audit
-regions, extents = reconstruct(chips, spec)
+regions, extents = load_regions(args.rom, *ART_REGIONS) if args.art_only else load_regions(args.rom)
 program = regions['maincpu'][: extents['maincpu']]
 out = args.out
 out.mkdir(parents=True, exist_ok=True)
@@ -56,6 +47,12 @@ if images:
     export_images(images, program, regions, {bank: colors for bank,*colors in palettes})
 if args.art_only:
     sys.exit(0)
+
+# Only the full offline build needs the sound compiler and NumPy.
+from en_music import pack_music
+from sound_bank import pack_effects
+from stadium_sound import pack_stands
+
 # 18be..18ce tests one MSB-first bit for the cue, NOT a global mute.
 # The build programs the original operator choice; there is no invented
 # settings screen and no sampled stadium trace.

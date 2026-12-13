@@ -1,0 +1,218 @@
+{
+  "source": {
+    "repository": "mamedev/mame",
+    "commit": "639adca12184cbbf9d4e4f073d0b05d265af0d49",
+    "path": "src/mame/taito/taito_f3.cpp",
+    "sha256": "4636661ed1ec5d4e4d1b623845c0fd7bead9ed7f349240ce2c1cf6c4c7c5e2ad",
+    "url": "https://github.com/mamedev/mame/blob/639adca12184cbbf9d4e4f073d0b05d265af0d49/src/mame/taito/taito_f3.cpp"
+  },
+  "sets": {
+    "intcup94": {
+      "title": "International Cup '94 (Ver 2.2O 1994/05/26)",
+      "regions": [
+        {
+          "name": "maincpu",
+          "size": 2097152,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d78-07.20",
+              "offset": 0,
+              "size": 131072,
+              "group": 1,
+              "stride": 4,
+              "crc32": "8525d990",
+              "sha1": "b28aeb8727d615cae9eafd7710bf833a612ef7d4"
+            },
+            {
+              "name": "d78-06.19",
+              "offset": 1,
+              "size": 131072,
+              "group": 1,
+              "stride": 4,
+              "crc32": "42db1d41",
+              "sha1": "daf617764b04cd24e76dfa95423213c2a3692068"
+            },
+            {
+              "name": "d78-05.18",
+              "offset": 2,
+              "size": 131072,
+              "group": 1,
+              "stride": 4,
+              "crc32": "5f7fbbbc",
+              "sha1": "8936bcc4026b2819b8708911c9defe4436d070ad"
+            },
+            {
+              "name": "d78-11.17",
+              "offset": 3,
+              "size": 131072,
+              "group": 1,
+              "stride": 4,
+              "crc32": "bb9d2987",
+              "sha1": "98bea0346702eefd9f6f1839b95932b9b8bca902"
+            }
+          ]
+        },
+        {
+          "name": "sprites",
+          "size": 6291456,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d49-01.12",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "1dc89f1c",
+              "sha1": "9597b1d8c9b447080ca9401aee83bb4a64bb8332"
+            },
+            {
+              "name": "d49-02.8",
+              "offset": 1,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "1e4c374f",
+              "sha1": "512edc6a934578d0e7371410a041150d3b13aaad"
+            },
+            {
+              "name": "d49-06.11",
+              "offset": 4194304,
+              "size": 1048576,
+              "group": 1,
+              "stride": 2,
+              "crc32": "71ef4ee1",
+              "sha1": "1d7729dbc77f7201ff574e8aef65a55bd81c25a7"
+            },
+            {
+              "name": "d49-07.7",
+              "offset": 4194305,
+              "size": 1048576,
+              "group": 1,
+              "stride": 2,
+              "crc32": "e5655b8f",
+              "sha1": "2c21745370bfe9dbf0e95f7ce42ed34a162bff64"
+            }
+          ]
+        },
+        {
+          "name": "sprites_hi",
+          "size": 3145728,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d49-03.4",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "cf9a8727",
+              "sha1": "f21787fdcdd8be2009c2d481a9b2d7fc03ce782e"
+            },
+            {
+              "name": "d49-08.3",
+              "offset": 2097152,
+              "size": 1048576,
+              "group": 1,
+              "stride": 1,
+              "crc32": "7d3c6536",
+              "sha1": "289b4bf79ebd9cbdf64ab956784d226e6d546654"
+            }
+          ]
+        },
+        {
+          "name": "tilemap",
+          "size": 1048576,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d78-01.47",
+              "offset": 0,
+              "size": 524288,
+              "group": 2,
+              "stride": 4,
+              "crc32": "543f8967",
+              "sha1": "2efa935e7d0fd317bbbad2758a618d408a56317c"
+            },
+            {
+              "name": "d78-02.45",
+              "offset": 2,
+              "size": 524288,
+              "group": 2,
+              "stride": 4,
+              "crc32": "e8289394",
+              "sha1": "b9957675f868f772943678b6a19fcc21dfd97a8d"
+            }
+          ]
+        },
+        {
+          "name": "tilemap_hi",
+          "size": 524288,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d78-03.43",
+              "offset": 0,
+              "size": 524288,
+              "group": 1,
+              "stride": 1,
+              "crc32": "a8bc36e5",
+              "sha1": "5777b9457292e8a9cbb4e8226ba939530ffab07c"
+            }
+          ]
+        },
+        {
+          "name": "taito_en:audiocpu",
+          "size": 1572864,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d78-08.32",
+              "offset": 1048576,
+              "size": 131072,
+              "group": 1,
+              "stride": 2,
+              "crc32": "a629d07c",
+              "sha1": "b2904e106633a3960ceb2bc58b600ea60034ff0b"
+            },
+            {
+              "name": "d78-09.33",
+              "offset": 1048577,
+              "size": 131072,
+              "group": 1,
+              "stride": 2,
+              "crc32": "1f0efe01",
+              "sha1": "7bff748b9fcee170e430d90ee07eb9975d8fba59"
+            }
+          ]
+        },
+        {
+          "name": "taito_en:ensoniq",
+          "size": 8388608,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d49-04.38",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "44b365a9",
+              "sha1": "14c4a6b193a0069360406c74c500ba24f2a55b62"
+            },
+            {
+              "name": "d49-05.41",
+              "offset": 6291456,
+              "size": 1048576,
+              "group": 1,
+              "stride": 2,
+              "crc32": "ed894fe1",
+              "sha1": "5bf2fb6abdcf25bc525a2c3b29dbf7aca0b18fea"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

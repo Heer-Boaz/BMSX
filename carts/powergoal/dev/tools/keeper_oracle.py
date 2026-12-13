@@ -14,8 +14,9 @@ import re
 import struct
 import sys
 from unicorn import UC_HOOK_CODE
-from reference_cpu import ActorMachine, RAM, REF, ROM, SIZE, STACK
-from match_oracle import digest, Effect
+from taito_football.reference_cpu import ActorMachine, RAM, SIZE, STACK, digest
+from study import REF, ROM
+from match_oracle import Effect
 
 sys.path.insert(0,str(REF/'scripts'))
 from validate_keeper import ACTOR, CONTEXT, BALL, RETURN, SHA, Result, Pair, w16, w32, r16, r32

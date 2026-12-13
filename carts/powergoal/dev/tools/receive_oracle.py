@@ -13,8 +13,9 @@ import re
 import struct
 import sys
 from unicorn import UC_HOOK_CODE
-from reference_cpu import ActorMachine, RAM, REF, ROM, SIZE, STACK
-from match_oracle import digest, Effect
+from taito_football.reference_cpu import ActorMachine, RAM, SIZE, STACK, digest
+from study import REF, ROM
+from match_oracle import Effect
 sys.path.insert(0,str(REF/'scripts'))
 from validate_contact import ReceiveState, ReceiveEvents, SHA
 from validate_player_reaction import State, Events
@@ -69,7 +70,7 @@ def receive_variants(root, rom, lib, program, q14):
                 if addr==0x17368:calls.append(('pose',m.reg('A3'),m.reg('D5')&65535))
                 m.put('PC',m.pop_return_pc())
         m.cpu.hook_add(UC_HOOK_CODE,tap)
-        marks=[];h=0x811c9dc5
+        h=0x811c9dc5
         for tick in range(11):
             calls.clear();m.cpu.emu_start(pc,0xff000,count=4000)
             e=lib.powergoal_receive_player_tick(native,ACTOR,C.byref(s),program,q14)

@@ -1,5 +1,5 @@
 -- Two original MC68020 programs produced the same expected digests
--- (dev/tools/compare_logic.py in the 2026 cart). Exercise the actual
+-- (taito_football.compare_logic). Exercise the actual
 -- Power Goal BLua32 owners, not a Lua approximation written for this test.
 local field<const> = require('game/field')
 local polar<const> = require('game/geometry').keeper_polar

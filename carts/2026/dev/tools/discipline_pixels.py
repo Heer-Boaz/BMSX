@@ -6,7 +6,7 @@ import struct
 import numpy as np
 from PIL import Image
 
-from score_pixels import parse_driver, audit_roms, reconstruct, ref
+from intcup94 import load_regions
 from caption_pixels import compare_caption_line
 
 parser=argparse.ArgumentParser(description=__doc__)
@@ -14,10 +14,7 @@ parser.add_argument('rom',type=Path)
 parser.add_argument('arcade',type=Path,help='capture_discipline.py natural cabinet run')
 parser.add_argument('replay',type=Path,help='Cold Libretro run: input.json plus screenshots/')
 args=parser.parse_args()
-spec=parse_driver((ref/'reference/mame/taito_f3.cpp').read_text(),['intcup94'])['intcup94']
-chips,audit=audit_roms([args.rom],'intcup94',specification=spec)
-assert audit['valid'],audit
-regions,_=reconstruct(chips,spec)
+regions, _ = load_regions(args.rom, 'maincpu', 'tilemap', 'tilemap_hi')
 rom=regions['maincpu']
 frames={e['description']:e['frame'] for e in json.loads((args.replay/'input.json').read_text()) if e.get('capture')}
 for code,arcade,label in ((6,'foul','FOUL'),(7,'yellow','YELLOW CARD'),(8,'red','RED CARD'),(3,'free','FREE KICK'),(9,'exit','EXIT')):

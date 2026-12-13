@@ -8,14 +8,10 @@ import argparse
 import csv
 from pathlib import Path
 import struct
-import sys
 import numpy as np
 from en_score import tracks, events
 
-ref=Path(__file__).resolve().parents[3]/'powergoal/dev/reference'
-sys.path[:0]=[str(ref),str(ref/'tools')]
-from powergoal.roms import audit_roms, reconstruct
-from update_manifest import parse_driver
+from intcup94 import load_regions
 
 # Preset: (oscillators per key, attack accumulators in ES word.Q9).
 LAYERS={
@@ -30,10 +26,8 @@ LAYERS={
 
 
 def compare(rom,probe):
-    spec=parse_driver((ref/'reference/mame/taito_f3.cpp').read_text(),['intcup94'])['intcup94']
-    spec['regions']=[r for r in spec['regions'] if r['name']=='taito_en:audiocpu']
-    chips,audit=audit_roms([rom],'intcup94',specification=spec);assert audit['valid']
-    regions,_=reconstruct(chips,spec);en=regions['taito_en:audiocpu']
+    regions, _ = load_regions(rom, 'taito_en:audiocpu')
+    en = regions['taito_en:audiocpu']
     track=0x120000+struct.unpack_from('>I',en,0x120014)[0]
     clock=track+struct.unpack_from('>I',en,track+4)[0]
     pulses,=struct.unpack_from('>H',en,clock+6)

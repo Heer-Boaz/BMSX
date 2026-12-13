@@ -150,11 +150,15 @@ bevat scripts, getallen en hashes, geen van de twee ROMs of schermcaptures.
 Onderstaande opdrachten werken vanuit de repository, met MAME 0.285
 (`qt`-debugger voor de trace), Python met Unicorn 2.1.4 en de twee eigen
 ROM-archieven. `MAME`, `PY` en `ROMS` verwijzen naar de lokale installatie.
+De vergelijking gebruikt ook twee lokale onderzoeksbestanden van Power Goal
+(niet in Git): de audiocatalogus en de functielijst. De driver staat in Git.
 De opname-tool maakt iedere genoemde map nieuw zodat er geen oude EEPROM,
 configuratie of momentopname wordt hergebruikt.
 
 ```sh
 S=carts/2026/dev/tools
+REF=carts/powergoal/dev/reference
+uv pip install --python "$PY" -e tools/arcade -e tools/taito_football
 O="$PWD/.bmsx/intcup94/herhaling"  # nieuwe, private uitvoerlocatie
 mkdir -p "$O"
 npm run test:exec -- "$MAME" -rompath "$ROMS" -verifyroms intcup94
@@ -167,10 +171,13 @@ npm run test:exec -- "$PY" "$S/capture_match.py" --mame "$MAME" --rom-dir "$ROMS
 npm run test:exec -- "$PY" "$S/capture_match.py" --mame "$MAME" --rom-dir "$ROMS" \
   --game pwrgoal --route idle --out "$O/pg"
 cmp "$O/right/frames.csv" "$O/debug/frames.csv"
-npm run test:exec -- "$PY" "$S/compare_media.py" --intcup94 "$ROMS/intcup94.zip" \
+npm run test:exec -- "$PY" -m taito_football.compare_media \
+  --driver "$REF/reference/mame/taito_f3.cpp" --audio-catalog "$REF/data/rebuild/audio-assets.json" \
+  --intcup94 "$ROMS/intcup94.zip" \
   --pwrgoal "$ROMS/pwrgoal.zip" --capture "$O/idle" --pg-capture "$O/pg" \
   --program-dir "$O/programs" --out "$O/media.json"
-npm run test:exec -- "$PY" "$S/compare_logic.py" --program-dir "$O/programs" \
+npm run test:exec -- "$PY" -m taito_football.compare_logic \
+  --functions "$REF/evidence/functions.json" --program-dir "$O/programs" \
   --kickoff-ram "$O/idle/02800-workram.bin" --kickoff-log "$O/debug/debug.log" \
   --out "$O/logic.json"
 ```

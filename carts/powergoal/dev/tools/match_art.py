@@ -3,11 +3,12 @@
 Half-size LOD0, cropped to nonzero pens. One bounded page upload at a time,
 no runtime image decode, variant atlas, or proportional allocation in game RAM.
 """
+import mmap
 import struct
 
 from powergoal.animations import graphic_record, read_sequence
 from powergoal.keeper_animations import selector_pointers, HOLD_SELECTORS, RELEASE_SELECTORS, DEFLECT_SELECTORS, DIVE_SELECTORS
-from powergoal.assets import decode_palette, decode_tile
+from arcade_hw.taito_f3 import LOW_BYTES_PER_TILE, decode_palette, decode_tile
 
 
 def pack(program, regions, palette_path, output):
@@ -51,8 +52,14 @@ def pack(program, regions, palette_path, output):
                 base,=struct.unpack_from('>H',program,overlay+i*2)
                 ids.update(range(base,base+(8 if directional else 1)))
     images, tile_cache = {}, {}
-    with (regions/'sprites.bin').open('rb') as lo, (regions/'sprites_hi.bin').open('rb') as hi:
-        tile_count=(regions/'sprites.bin').stat().st_size//128
+    with (
+        (regions/'sprites.bin').open('rb') as lo,
+        (regions/'sprites_hi.bin').open('rb') as hi,
+        mmap.mmap(lo.fileno(), 0, access=mmap.ACCESS_READ) as low,
+        mmap.mmap(hi.fileno(), 0, access=mmap.ACCESS_READ) as high,
+    ):
+        planes = {'sprites': low, 'sprites_hi': high}
+        tile_count = len(low) // LOW_BYTES_PER_TILE
         for ident in sorted(ids):
             r=graphic_record(program,ident)
             ctl,cols,rows=r['control'],r['columns'],r['rows']
@@ -69,8 +76,7 @@ def pack(program, regions, palette_path, output):
                     py=y*2+1; cy=py//16 if fy else rows-1-py//16
                     n=r['tile_ids'][cx*rows+cy]%tile_count
                     if n not in tile_cache:
-                        lo.seek(n*128); hi.seek(n*64)
-                        tile_cache[n]=decode_tile(lo.read(128),hi.read(64),'sprites')
+                        tile_cache[n] = decode_tile(planes, 'sprites', n)
                     out[y*(w//2)+x]=tile_cache[n][((py&15)^sy)*16+((px&15)^sx)]&63
             coords=[(i%(w//2),i//(w//2)) for i,pen in enumerate(out) if pen]
             xmin,xmax=min(x for x,y in coords),max(x for x,y in coords)+1

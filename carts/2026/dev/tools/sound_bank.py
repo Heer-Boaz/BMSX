@@ -6,8 +6,10 @@ import subprocess
 import tempfile
 import wave
 
-from powergoal.audio import CLOCK_HZ, preview_voice
+from arcade_hw.es5505 import CLOCK_HZ, render_voice
 from en_score import tracks, events
+
+RATE = CLOCK_HZ // (16 * 32)  # EN firmware enables all 32 voices.
 
 
 def gain_q12(volume):
@@ -28,23 +30,19 @@ def instrument(region, en, half, index):
 
 
 def finite_voice(region, bank, pitch, acc, start, end, k1, k2):
-    # M19's ES5505 phase integrator, including the fractional first fetch.
     frames = (2*(end-acc))//pitch+1
-    note = dict(accumulator_raw_9=acc, start_raw_9=start, end_raw_9=end, bank_register=bank,
-                frequency=pitch, initial_direction='forward', loop_mode='none', active_last=31)
-    native = CLOCK_HZ // 512
-    pcm, rate, truncated = preview_voice(region, note, (frames+1)/native)
-    assert not truncated and len(pcm)==2*frames
+    pcm, live = render_voice(region, frames, bank=bank, frequency=pitch, control=0,
+                             accumulator=acc, start=start, end=end)
+    assert not live and len(pcm)==2*frames
     state = [0]*4
-    filtered = bytearray(len(pcm))
     cutoffs = (k1>>4, k1>>4, k1>>4, k2>>4)
     for n, (value,) in enumerate(struct.iter_unpack('<h', pcm)):
         for j,k in enumerate(cutoffs):
             delta = (value-state[j])*k
             value = state[j] + ((delta+(4095 if delta<0 else 0))>>12)
             state[j] = value
-        struct.pack_into('<h', filtered, 2*n, value)
-    return filtered,rate
+        struct.pack_into('<h', pcm, 2*n, value)
+    return pcm
 
 
 def write_voice(path,pcm,rate,rest=0):
@@ -54,7 +52,7 @@ def write_voice(path,pcm,rate,rest=0):
         wav.writeframes(pcm)
 
 
-def released_note(machine,env,cue,gate,pcm,rate):
+def released_note(machine,env,cue,gate,pcm):
     # This PF program always releases the note 82 arcade ticks after key-on.
     # The longer DOUBLE sample is still speaking at that point. Take the
     # EN's actual logarithmic volume steps, NOT an arbitrary linear fade or
@@ -66,7 +64,7 @@ def released_note(machine,env,cue,gate,pcm,rate):
                         '-seconds_to_run','20'],cwd=work,check=True,env={**env,'IC94_OUT':name,'IC94_COMMANDS':f'{cue:x}',
                         'IC94_NOTE_GATE':str(gate),'IC94_END_FRAME':str(650+gate+32)})
         steps=list(struct.iter_unpack('<IB',(work/'levels.bin').read_bytes()))
-    assert rate==CLOCK_HZ//512 and steps[0][0]==0 and steps[-1][1]==0
+    assert steps[0][0]==0 and steps[-1][1]==0
     data=np.frombuffer(pcm,'<i2')[:steps[-1][0]].copy()
     level=gain_q12(steps[0][1])
     for (begin,vol),(end,_) in zip(steps,steps[1:]):
@@ -114,7 +112,7 @@ def pack_effects(program, regions, out, machine, env):
         score=[]
         for at,wave_key,gain in sorted(notes):
             ms=(at-first)*60000//(96*tempo)
-            delay=(ms*(CLOCK_HZ//512)+500)//1000
+            delay=(ms*RATE+500)//1000
             prefixes[wave_key]=max(prefixes.get(wave_key,0),delay)
             score.append((delay,wave_key,gain))
         scores[cue]=score
@@ -122,9 +120,9 @@ def pack_effects(program, regions, out, machine, env):
     wave_ids={}
     for i,(key,prefix) in enumerate(prefixes.items()):
         wave_ids[key]=i
-        pcm,rate=finite_voice(region,*key[:-1])
-        if key[-1]: pcm=released_note(machine,env,key[-1],82,pcm,rate)
-        write_voice(out/f'ic_note_{i:02x}.wav',pcm,rate,prefix)
+        pcm=finite_voice(region,*key[:-1])
+        if key[-1]: pcm=released_note(machine,env,key[-1],82,pcm)
+        write_voice(out/f'ic_note_{i:02x}.wav',pcm,RATE,prefix)
     data=bytearray(struct.pack('<H',len(wave_ids)))
     for cue,notes in sorted(scores.items()):
         data+=struct.pack('<2H',cue,len(notes))

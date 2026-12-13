@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from score_pixels import parse_driver, audit_roms, reconstruct, ref
+from intcup94 import load_regions
 from caption_pixels import compare_caption_line
 
 parser=argparse.ArgumentParser(description=__doc__)
@@ -16,10 +16,7 @@ parser.add_argument('arcade',type=Path,help='capture_super.py output (Hyper: --f
 parser.add_argument('replay',type=Path,help='Release Libretro replay with input.json and screenshots/')
 parser.add_argument('--frame',type=int,help='Exact host presentation in a different paid match.')
 args=parser.parse_args()
-spec=parse_driver((ref/'reference/mame/taito_f3.cpp').read_text(),['intcup94'])['intcup94']
-chips,audit=audit_roms([args.rom],'intcup94',specification=spec)
-assert audit['valid'],audit
-regions,_=reconstruct(chips,spec)
+regions, _ = load_regions(args.rom, 'maincpu', 'tilemap', 'tilemap_hi')
 frame=args.frame
 if frame is None:
     frame=next(e['frame'] for e in json.loads((args.replay/'input.json').read_text()) if e.get('description')==args.shot.upper()+' SHOOT')

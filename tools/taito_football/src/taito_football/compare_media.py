@@ -8,13 +8,11 @@ import csv
 import hashlib
 import json
 from pathlib import Path
-import sys
 
-REF = Path(__file__).resolve().parents[3] / 'powergoal/dev/reference'
-sys.path[:0] = [str(REF), str(REF / 'tools')]
-from update_manifest import parse_driver
-from powergoal.roms import audit_roms, reconstruct
-from powergoal.audio import source_pcm, source_window, loop_mode
+from arcade_hw.es5505 import BANK_WORDS, source_pcm, source_window
+from arcade_hw.mame import parse_driver
+from arcade_hw.roms import audit_roms, reconstruct
+from arcade_hw.taito_f3 import HIGH_BYTES_PER_TILE, LOW_BYTES_PER_TILE
 
 
 def chip_sets(spec):
@@ -23,94 +21,106 @@ def chip_sets(spec):
 
 def tile_keys(regions, kind):
     lo, hi = regions[kind], regions[kind + '_hi']
-    # The 4+2 bit layouts in powergoal.assets are permutations of all six
+    # The 4+2 bit layouts in arcade_hw.taito_f3 are permutations of all six
     # bits. Equality of both physical planes means equal 16x16 pen images.
-    return {lo[n * 128 : n * 128 + 128] + hi[n * 64 : n * 64 + 64] for n in range(len(hi) // 64)} - {
-        bytes(192)
+    low, high = LOW_BYTES_PER_TILE, HIGH_BYTES_PER_TILE
+    tiles = {
+        lo[n * low : (n + 1) * low] + hi[n * high : (n + 1) * high]
+        for n in range(len(hi) // high)
     }
+    tiles.discard(bytes(low + high))
+    return tiles
 
 
 def live_audio(capture, region, first_frame):
     starts = []
     rejected = 0
     cached = {}
-    for v in csv.DictReader((capture / 'voices.csv').open()):
-        v = {k: int(x) for k, x in v.items()}
-        if v['frame'] < first_frame:
-            continue
-        try:
-            lo, hi = source_window(
-                {
-                    'accumulator_raw_9': v['acc_raw9'],
-                    'start_raw_9': v['start_raw9'],
-                    'end_raw_9': v['end_raw9'],
-                    'initial_direction': 'reverse' if v['control'] & 64 else 'forward',
-                    'loop_mode': loop_mode(v['control']),
-                }
-            )
-        except ValueError:
-            rejected += 1
-            continue  # explicitly counted; never a match
-        key = (v['bank'] & 3, lo, hi)
-        if key not in cached:
-            cached[key] = hashlib.sha256(source_pcm(region, *key)).hexdigest()
-        starts.append((cached[key], v, key))
+    with (capture / 'voices.csv').open(newline='') as stream:
+        for v in csv.DictReader(stream):
+            v = {k: int(x) for k, x in v.items()}
+            if v['frame'] < first_frame:
+                continue
+            try:
+                lo, hi = source_window(v['control'], v['acc_raw9'], v['start_raw9'], v['end_raw9'])
+            except ValueError:
+                rejected += 1
+                continue  # explicitly counted; never a match
+            key = (v['bank'] & 3, lo, hi)
+            if key not in cached:
+                cached[key] = hashlib.sha256(source_pcm(region, *key)).hexdigest()
+            starts.append((cached[key], v, key))
     return starts, rejected
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('intcup94', 'pwrgoal', 'capture', 'pg-capture', 'out'):
-        parser.add_argument('--' + name, required=True, type=Path)
-    parser.add_argument('--program-dir', type=Path, help='Private output for the original CPU comparisons')
-    opt = parser.parse_args()
-    driver = REF / 'reference/mame/taito_f3.cpp'
-    specs = parse_driver(driver.read_text(), ('intcup94', 'pwrgoal', 'scfinals'))
-    rows = {}
-    verified = {}
-    programs = {}
+def compare_sets(opt, specs):
+    graphics = {}
+    samples = {}
     layouts = {}
+    if opt.program_dir:
+        opt.program_dir.mkdir(parents=True, exist_ok=True)
     for name in ('intcup94', 'pwrgoal'):
         path = getattr(opt, name)
-        chips, audit = audit_roms([path], name, specification=specs[name])
+        chips, audit = audit_roms([path], specs[name])
         assert audit['valid'], audit
         regions, extents = reconstruct(chips, specs[name])
-        verified[name] = regions
-        programs[name] = regions['maincpu'][: extents['maincpu']]
+        del chips
+        samples[name] = regions['taito_en:ensoniq']
+        program = regions['maincpu'][: extents['maincpu']]
+        if opt.program_dir:
+            (opt.program_dir / (name + '.bin')).write_bytes(program)
+        graphics[name] = {
+            key: regions[key] for key in ('sprites', 'sprites_hi', 'tilemap', 'tilemap_hi')
+        }
+        del regions
+        with path.open('rb') as archive:
+            archive_sha256 = hashlib.file_digest(archive, 'sha256').hexdigest()
         layouts[name] = {
             'title': specs[name]['title'],
             'chips_verified': audit['verified'],
-            'archive_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
-            'program_bytes': len(programs[name]),
-            'program_sha256': hashlib.sha256(programs[name]).hexdigest(),
+            'archive_sha256': archive_sha256,
+            'program_bytes': len(program),
+            'program_sha256': hashlib.sha256(program).hexdigest(),
         }
-    if opt.program_dir:
-        opt.program_dir.mkdir(parents=True, exist_ok=True)
-        for name, data in programs.items():
-            (opt.program_dir / (name + '.bin')).write_bytes(data)
-    ic, pg = verified['intcup94'], verified['pwrgoal']
-    identities = chip_sets(specs['intcup94'])
-    for name in ('pwrgoal', 'scfinals'):
-        other = chip_sets(specs[name])
-        rows[name] = {k: len(v & other[k]) for k, v in identities.items()}
+
     tiles = {}
     for kind in ('sprites', 'tilemap'):
-        a, b = tile_keys(ic, kind), tile_keys(pg, kind)
+        a = tile_keys(graphics['intcup94'], kind)
+        b = tile_keys(graphics['pwrgoal'], kind)
         tiles[kind] = {
             'intcup94_distinct_nonzero': len(a),
             'pwrgoal_distinct_nonzero': len(b),
             'identical': len(a & b),
         }
-    audio = 'taito_en:ensoniq'
+        del a, b
+    return layouts, tiles, samples
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('driver', 'audio-catalog', 'intcup94', 'pwrgoal', 'capture', 'pg-capture', 'out'):
+        parser.add_argument('--' + name, required=True, type=Path)
+    parser.add_argument('--program-dir', type=Path, help='Private output for the original CPU comparisons')
+    opt = parser.parse_args()
+    driver = opt.driver.read_bytes()
+    specs = parse_driver(driver.decode('utf-8'), ('intcup94', 'pwrgoal', 'scfinals'))
+    rows = {}
+    identities = chip_sets(specs['intcup94'])
+    for name in ('pwrgoal', 'scfinals'):
+        other = chip_sets(specs[name])
+        rows[name] = {k: len(v & other[k]) for k, v in identities.items()}
+    layouts, tiles, samples = compare_sets(opt, specs)
+    ic, pg = samples['intcup94'], samples['pwrgoal']
     # Verify the unwired byte once, then search contiguous source words
     # *within* an ES bank. Recheck every match at full signed-16 precision.
-    assert not any(ic[audio][1::2])
-    catalog = json.loads((REF / 'data/rebuild/audio-assets.json').read_text())
-    assert hashlib.sha256(pg[audio]).hexdigest() == catalog['region_sha256']
-    banks = [ic[audio][i : i + 0x200000 : 2] for i in range(0, len(ic[audio]), 0x200000)]
+    assert not any(memoryview(ic)[1::2])
+    catalog = json.loads(opt.audio_catalog.read_text())
+    assert hashlib.sha256(pg).hexdigest() == catalog['region_sha256']
+    bank_bytes = 2 * BANK_WORDS
+    banks = [ic[i : i + bank_bytes : 2] for i in range(0, len(ic), bank_bytes)]
     catalog_by_hash = {}
     for w in catalog['waveforms']:
-        pcm = source_pcm(pg[audio], w['bank'], w['first_word'], w['last_word_inclusive'])
+        pcm = source_pcm(pg, w['bank'], w['first_word'], w['last_word_inclusive'])
         digest = hashlib.sha256(pcm).hexdigest()
         assert digest == w['source_pcm_sha256']
         catalog_by_hash[digest] = w
@@ -118,12 +128,12 @@ def main():
     for digest, w in catalog_by_hash.items():
         first = w['region_byte_offset']
         n = w['sample_count']
-        significant = pg[audio][first : first + 2 * n : 2]
+        significant = pg[first : first + 2 * n : 2]
         for bank, pens in enumerate(banks):
             pos = pens.find(significant)
             if pos < 0:
                 continue
-            assert hashlib.sha256(source_pcm(ic[audio], bank, pos, pos + n - 1)).hexdigest() == digest
+            assert hashlib.sha256(source_pcm(ic, bank, pos, pos + n - 1)).hexdigest() == digest
             matches.append(
                 {
                     'pwrgoal': w['id'],
@@ -135,8 +145,8 @@ def main():
                 }
             )
             break
-    ic_notes, invalid = live_audio(opt.capture, ic[audio], 2600)
-    pg_notes, pg_invalid = live_audio(opt.pg_capture, pg[audio], 2300)
+    ic_notes, invalid = live_audio(opt.capture, ic, 2600)
+    pg_notes, pg_invalid = live_audio(opt.pg_capture, pg, 2300)
     onsets = {}
     matched = 0
     for digest, v, (bank, lo, hi) in ic_notes:
@@ -164,7 +174,7 @@ def main():
 
     shared_goal = goal_window(opt.capture, ic_notes) & goal_window(opt.pg_capture, pg_notes)
     receipt = {
-        'driver_sha256': hashlib.sha256(driver.read_bytes()).hexdigest(),
+        'driver_sha256': hashlib.sha256(driver).hexdigest(),
         'sets': layouts,
         'matching_whole_chips_with_ic94': rows,
         'tiles': tiles,

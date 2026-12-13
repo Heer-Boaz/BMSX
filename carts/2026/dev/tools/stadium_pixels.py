@@ -9,16 +9,12 @@ import argparse
 from functools import cache
 from pathlib import Path
 import struct
-import sys
 
 import numpy as np
 from f3_palette import rgb555
 from raster_capture import pixels
 
-ref = Path(__file__).resolve().parents[3] / 'powergoal/dev/reference'
-sys.path[:0] = [str(ref), str(ref/'tools')]
-from update_manifest import parse_driver
-from powergoal.roms import audit_roms, reconstruct
+from intcup94 import load_regions
 from playfield_tiles import flipped_tile
 
 
@@ -70,10 +66,7 @@ def main():
     parser.add_argument('mame',type=Path,help='right, wide-shot, touch-far capture_match.py --stadium directories')
     parser.add_argument('guest',type=Path,help='stadium_screen_assert.lua capture directory')
     args=parser.parse_args()
-    spec=parse_driver((ref/'reference/mame/taito_f3.cpp').read_text(),['intcup94'])['intcup94']
-    chips,audit=audit_roms([args.rom],'intcup94',specification=spec)
-    assert audit['valid']
-    regions,_=reconstruct(chips,spec)
+    regions, _ = load_regions(args.rom, 'tilemap', 'tilemap_hi')
     @cache
     def cell(attr,code):
         pens=np.frombuffer(flipped_tile(regions,code,attr),np.uint8).reshape((16,16)).astype(np.int32)

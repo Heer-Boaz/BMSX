@@ -18,12 +18,10 @@ import wave
 import numpy as np
 from music_bank import write_bank
 from en_score import score_header, tracks, events
-from sound_bank import gain_q12
+from sound_bank import RATE, gain_q12
 from en_board_mix import mix_key, transfer
-from powergoal.audio import CLOCK_HZ
 
 TOOLS = Path(__file__).parent.resolve()
-RATE = CLOCK_HZ // 512
 PPQ = 96
 PREFIX = 768  # one 49.76 Hz presentation plus the command submission window
 # First two effect slots outside the score on both layouts; the field also

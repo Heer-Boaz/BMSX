@@ -5,7 +5,7 @@ import struct
 import numpy as np
 from PIL import Image
 
-from score_pixels import parse_driver, audit_roms, reconstruct, ref
+from intcup94 import load_regions
 from caption_pixels import compare_caption_line
 
 parser=argparse.ArgumentParser(description=__doc__)
@@ -13,10 +13,8 @@ parser.add_argument('rom',type=Path)
 parser.add_argument('world',type=Path,help='World capture_player_info.py --previous-goals 2 or 5')
 parser.add_argument('cart',type=Path,help='320x240 cart screenshot, text at rest')
 args=parser.parse_args()
-spec=parse_driver((ref/'reference/mame/taito_f3.cpp').read_text(),['intcup94'])['intcup94']
-chips,audit=audit_roms([args.rom],'intcup94',specification=spec)
-assert audit['valid'],audit
-regions,_=reconstruct(chips,spec);rom=regions['maincpu']
+regions, _ = load_regions(args.rom, 'maincpu', 'tilemap', 'tilemap_hi')
+rom = regions['maincpu']
 events=[line.split() for line in (args.world/'debug.log').read_text().splitlines()]
 code,=set(int(r[2],16) for r in events if r[:1]==['FIELD_TEXT'] and r[2] in ('13','14'))
 ptr,=struct.unpack_from('>I',rom,0x233bc+4*code)

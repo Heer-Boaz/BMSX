@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from reference_cpu import REF
+from study import REF
 
 sys.path.insert(0,str(REF/'scripts'))
 from capture_ai import registers

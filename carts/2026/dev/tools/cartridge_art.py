@@ -5,7 +5,7 @@ from itertools import chain
 
 from selection_art import selection_cluts
 from title_art import title_cluts
-from powergoal.assets import decode_tile
+from arcade_hw.taito_f3 import decode_tile
 from f3_palette import packed_color
 from playfield_tiles import tile_rectangle
 from indexed_art import Composites, sprite_record
@@ -57,8 +57,7 @@ def pack_players(program, regions, out):
 
     def tile(number,cache,region,mask):
         if number not in cache:
-            pixels=decode_tile(regions[region][128*number:128*number+128],
-                               regions[region+'_hi'][64*number:64*number+64],region)
+            pixels=decode_tile(regions, region, number)
             if mask!=63:pixels=bytes(p&mask for p in pixels)
             cache[number]=atlas.tiles.setdefault(pixels,len(atlas.tiles)) if any(pixels) else None
         return cache[number]

@@ -2,7 +2,6 @@
 
 No screenshot, rendered preview page, or expected time series is a cart input.
 """
-from pathlib import Path
 import hashlib
 import json
 import mmap
@@ -10,13 +9,12 @@ import struct
 import sys
 import wave
 
-CART = Path(__file__).resolve().parents[2]
-REF = CART / 'dev/reference'
+from arcade_hw.es5505 import source_pcm
+from study import CART, REF, REGIONS, ROM
+
 sys.path.insert(0, str(REF))
 import match_art
-from powergoal.audio import source_pcm
 
-REGIONS = REF / 'build/pwrgoal/regions'
 GEN = CART / 'dev/generated'
 SOURCE = CART / 'game/rom_data.lua'
 
@@ -91,7 +89,7 @@ def rom_tables(program, seed):
 
 def main():
     GEN.mkdir(parents=True,exist_ok=True)
-    rom=(REGIONS/'maincpu.bin').read_bytes()
+    rom=ROM.read_bytes()
     assert hashlib.sha256(rom).hexdigest()=='3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d'
     seed=(REF/'captures/native-m19-boundaries/neutral-at-boundary-workram.bin').read_bytes()
     assert hashlib.sha256(seed).hexdigest()=='ab48d9fddadfc43e9f967184d248736884bca098efadb600f2f9412e6765a831'

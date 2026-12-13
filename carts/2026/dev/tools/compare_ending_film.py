@@ -13,7 +13,9 @@ import struct
 import numpy as np
 from f3_palette import rgb555
 from raster_capture import pixels
-from stadium_pixels import sample, ref, parse_driver, audit_roms, reconstruct, flipped_tile
+from intcup94 import load_regions
+from playfield_tiles import flipped_tile
+from stadium_pixels import sample
 
 
 def clock(folder):
@@ -47,10 +49,7 @@ def state(folder):
 
 
 def compare(rom,world,manual,guest):
-    spec=parse_driver((ref/'reference/mame/taito_f3.cpp').read_text(),['intcup94'])['intcup94']
-    chips,audit=audit_roms([rom],'intcup94',specification=spec)
-    assert audit['valid']
-    regions,_=reconstruct(chips,spec)
+    regions, _ = load_regions(rom, 'tilemap', 'tilemap_hi')
     @cache
     def cell(attr,code):
         pens=np.frombuffer(flipped_tile(regions,code,attr),np.uint8).reshape((16,16)).astype(np.int32)

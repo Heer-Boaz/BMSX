@@ -8,7 +8,8 @@ import hashlib
 import json
 import struct
 from unicorn import UC_HOOK_CODE
-from reference_cpu import ActorMachine, RAM, SIZE, STACK, REF, ROM, digest
+from taito_football.reference_cpu import ActorMachine, RAM, SIZE, STACK, digest
+from study import REF, ROM
 
 BALL = 0x413b48
 B = BALL-RAM

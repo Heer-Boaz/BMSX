@@ -47,6 +47,7 @@ mkdir -p "$out"
 uv venv --python 3.11 "$out/tools"
 uv pip install --python "$out/tools/bin/python" --require-hashes -r "$ref/requirements-analysis.lock.txt"
 py="$out/tools/bin/python"
+uv pip install --python "$py" -e tools/arcade -e tools/taito_football
 npm run test:exec -- env PYTHONPATH="$ref" "$py" -m powergoal extract /mnt/c/Users/boazp/Downloads/pwrgoal.zip --out "$ref/build/pwrgoal" --regions-only
 make -C "$ref" preview
 npm run test:exec -- "$py" "$tools/prepare_cart.py"

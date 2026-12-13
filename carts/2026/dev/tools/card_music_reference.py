@@ -9,7 +9,7 @@ from collections import defaultdict
 import csv
 from pathlib import Path
 import numpy as np
-from source_music_onsets import ref, parse_driver, audit_roms, reconstruct
+from intcup94 import load_regions
 from en_score import tracks, events
 
 # ES5505 sample attack accumulator per preset. EXIT's two percussion
@@ -86,10 +86,8 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for a in ('rom','foul','exit','factory','cheers'): p.add_argument(a,type=Path)
     a=p.parse_args()
-    spec=parse_driver((ref/'reference/mame/taito_f3.cpp').read_text(),['intcup94'])['intcup94']
-    spec['regions']=[r for r in spec['regions'] if r['name']=='taito_en:audiocpu']
-    chips,audit=audit_roms([a.rom],'intcup94',specification=spec);assert audit['valid']
-    en=reconstruct(chips,spec)[0]['taito_en:audiocpu']
+    regions, _ = load_regions(a.rom, 'taito_en:audiocpu')
+    en = regions['taito_en:audiocpu']
     for seq,probe in ((9,a.foul),(10,a.exit)):source_keys(en,seq,probe)
     for enabled,path in ((False,a.factory),(True,a.cheers)):
         windows=transports(path);packets=read_csv(path/'packets.csv')

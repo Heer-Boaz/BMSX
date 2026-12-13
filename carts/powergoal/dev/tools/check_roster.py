@@ -5,7 +5,7 @@ import argparse
 import hashlib
 import json
 
-REF=Path(__file__).resolve().parents[1]/'reference'
+from study import REF
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

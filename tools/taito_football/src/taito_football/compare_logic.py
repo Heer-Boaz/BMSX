@@ -12,11 +12,8 @@ import json
 import re
 import struct
 from pathlib import Path
-import sys
 
-TOOLS = Path(__file__).resolve().parents[3] / 'powergoal/dev/tools'
-sys.path.insert(0, str(TOOLS))
-from reference_cpu import ActorMachine, RAM, SIZE, REF, digest
+from .reference_cpu import RAM, SIZE, ActorMachine, digest
 
 ACTOR = RAM + 0x8000
 ORIGINAL = {
@@ -101,9 +98,8 @@ def live_ball(q, log):
     return {'intervals': len(observations) // 2, 'first_tick': '0a60', 'last_tick': '0a75'}
 
 
-def catalog_blocks(pg_rom, ic_rom):
+def catalog_blocks(pg_rom, ic_rom, records):
     """Look up complete, source-verified M19 ranges; a hit is a lead, not execution evidence."""
-    records = json.loads((REF / 'evidence/functions.json').read_text())['records']
     spans = {}
     for record in records:
         for span in record['ranges']:
@@ -156,7 +152,7 @@ def palette_words(p, q, pg_rom, ic_rom):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('program-dir', 'kickoff-ram', 'kickoff-log', 'out'):
+    for name in ('program-dir', 'functions', 'kickoff-ram', 'kickoff-log', 'out'):
         parser.add_argument('--' + name, type=Path, required=True)
     opt = parser.parse_args()
     programs = {n: (opt.program_dir / (n + '.bin')).read_bytes() for n in ORIGINAL}
@@ -262,7 +258,7 @@ def main():
         },
         'ball': ball_paths(p, q),
     }
-    result['m19_original_ranges'] = catalog_blocks(p_rom, q_rom)
+    result['m19_original_ranges'] = catalog_blocks(p_rom, q_rom, json.loads(opt.functions.read_text())['records'])
     result['palette'] = palette_words(p, q, p_rom, q_rom)
     opt.out.write_text(json.dumps(result, indent=2) + '\n')
     print(same, result['air_projection'])

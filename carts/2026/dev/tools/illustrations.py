@@ -9,7 +9,7 @@ from cup_art import export_announcements
 from score_art import export_hud, export_shootout
 from staff_roll import export_credits
 from playfield_tiles import tile_rectangle
-from powergoal.assets import decode_tile
+from arcade_hw.taito_f3 import decode_tile
 from indexed_art import sprite_record
 from title_art import title_pens
 from selection_art import export_selection
@@ -34,7 +34,7 @@ class Illustrations:
         regions = self.regions
         pixels = bytearray(w*h*256)
         for x, y, t in cells:
-            data = decode_tile(regions[region][128*t:128*t+128], regions[region+'_hi'][64*t:64*t+64], region)
+            data = decode_tile(regions, region, t)
             for j in range(16):
                 offset = (y*16+j)*w*16+x*16
                 row = (15-j if flips & 2 else j)*16

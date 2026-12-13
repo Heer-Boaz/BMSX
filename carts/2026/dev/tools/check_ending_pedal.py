@@ -5,22 +5,16 @@ import os
 from pathlib import Path
 import struct
 import subprocess
-import sys
 
-ref=Path(__file__).resolve().parents[3]/'powergoal/dev/reference'
-sys.path[:0]=[str(ref),str(ref/'tools')]
-from powergoal.roms import audit_roms,reconstruct
-from update_manifest import parse_driver
-from en_music import TOOLS,RATE,single_key
+from intcup94 import load_regions
+from en_music import TOOLS,single_key
+from sound_bank import RATE
 from en_score import tracks,events
 
 
 def compare(rom,mame,out):
-    specs=parse_driver((ref/'reference/mame/taito_f3.cpp').read_text(),['intcup94'])['intcup94']
-    specs['regions']=[r for r in specs['regions'] if r['name']=='taito_en:audiocpu']
-    chips,audit=audit_roms([rom],'intcup94',specification=specs)
-    assert audit['valid']
-    en=reconstruct(chips,specs)[0]['taito_en:audiocpu']
+    regions, _ = load_regions(rom, 'taito_en:audiocpu')
+    en = regions['taito_en:audiocpu']
     lane,_,strip,data=next(t for t in tracks(en,16) if t[0]==2)
     wheel,program=64,strip[1]
     keys={};pedal=[]

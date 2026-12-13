@@ -2,15 +2,11 @@
 import argparse
 from pathlib import Path
 import struct
-import sys
 
 from PIL import Image
 
-ref = Path(__file__).resolve().parents[3] / 'powergoal/dev/reference'
-sys.path[:0] = [str(ref), str(ref / 'tools')]
-from update_manifest import parse_driver
-from powergoal.roms import audit_roms, reconstruct
-from powergoal.assets import decode_tile
+from intcup94 import load_regions
+from arcade_hw.taito_f3 import decode_tile
 from f3_palette import packed_color
 from playfield_tiles import tile_words
 
@@ -24,7 +20,7 @@ def compare(regions, image, frame, side, team):
     palette = [packed_color(program, 0x14bf2 + 64*team + 2*i, levels) for i in range(32)]
     hits = count = 0
     for i, t in enumerate(tiles):
-        pens = decode_tile(regions['tilemap'][128*t:128*t+128], regions['tilemap_hi'][64*t:64*t+64], 'tilemap')
+        pens = decode_tile(regions, 'tilemap', t)
         for j, p in enumerate(pens):
             pen = p & 31
             if pen == 0:
@@ -44,10 +40,7 @@ if __name__ == '__main__':
     parser.add_argument('screenshot', type=Path, help='320x240 native output, no CRT or dithering')
     parser.add_argument('panels', type=lambda s: int(s, 0), nargs=2, metavar='FRAME', help='USA and France portrait IDs in screen order')
     args = parser.parse_args()
-    spec = parse_driver((ref/'reference/mame/taito_f3.cpp').read_text(), ['intcup94'])['intcup94']
-    chips, audit = audit_roms([args.rom], 'intcup94', specification=spec)
-    assert audit['valid'], audit
-    regions, _ = reconstruct(chips, spec)
+    regions, _ = load_regions(args.rom, 'maincpu', 'tilemap', 'tilemap_hi')
     with Image.open(args.screenshot) as shot:
         image = shot.convert('RGB').load()
         for side, (team, frame) in enumerate(zip((0x13, 0x06), args.panels)):

@@ -10,7 +10,8 @@ from pathlib import Path
 import struct
 import sys
 from unicorn import UC_HOOK_CODE
-from reference_cpu import ActorMachine, RAM, SIZE, STACK, REF, ROM, checkpoints
+from taito_football.reference_cpu import ActorMachine, RAM, SIZE, STACK, checkpoints
+from study import REF, ROM
 
 sys.path.insert(0,str(REF/'scripts'))
 from validate_player import Events

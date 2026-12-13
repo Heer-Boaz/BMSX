@@ -132,6 +132,7 @@ staat los van de rombuilder. Gebruik bij een volledige installatie
 dan volstaat met de project-Python en de eigen World-ROM:
 
 ```sh
+uv pip install --python "$PY" -e tools/arcade pillow
 "$PY" carts/2026/dev/tools/prepare_cart.py "$ROMS/intcup94.zip" --art-only --export-images
 ```
 
