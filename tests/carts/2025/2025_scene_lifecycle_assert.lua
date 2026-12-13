@@ -10,7 +10,7 @@ return {
 		scene_lifecycle = function(t)
 			t:wait_until('game fixture', function() return registry:get('p3.director') ~= nil end, 120)
 			local combat<const> = registry:get('p3.combat.director')
-			local monster<const> = combat.monster
+			local monster<const> = combat.stage.monster
 			local old_owner<const> = monster.owner
 			local director<const> = registry:get('p3.director')
 			t:wait_until('title menu', function() return #director.text_prompt.text > 0 end, 30)
@@ -19,11 +19,11 @@ return {
 			session.node_id = 'combat_wekker'
 			combat:start_combat('combat_wekker', true)
 			combat.state_machines:transition_to('/combat_round')
-			assert(combat.combat_monster_base_x == monster.attachment_ox - monster:source_width() / 2,
+			assert(monster.presentation_ox == -monster:source_width() / 2,
 				'combat ignores the authored visual anchor')
 			combat:start_combat('combat_wekker', true)
 			combat.state_machines:transition_to('/combat_round')
-			assert(combat.combat_monster_base_x == monster.attachment_ox - monster:source_width() / 2,
+			assert(monster.presentation_ox == -monster:source_width() / 2,
 				'combat reentry accumulated an animated offset into its baseline')
 			assert(monster.owner == old_owner and monster.attachment_ox == 208 and monster.attachment_oy == 60,
 				'combat mutated its retained spatial binding or immutable attachment')

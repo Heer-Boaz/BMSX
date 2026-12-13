@@ -1,3 +1,4 @@
+local timing<const> = require('transition_config')
 local layout<const> = require('pietsona_font').heading
 local smoothstep<const> = require('cartlib/easing').smoothstep
 local calendar<const> = {}
@@ -72,10 +73,10 @@ function calendar.draw(card, draw)
 	if slot.day == nil then
 		local label<const> = card.ending
 		local x = 160 - label.width//2
-		if frame < transition_text_in_frames then
-			x = x + 320*(1-smoothstep(frame/transition_text_in_frames))
+		if frame < timing.transition_text_in_frames then
+			x = x + 320*(1-smoothstep(frame/timing.transition_text_in_frames))
 		elseif frame >= dock then
-			x = x - 320*smoothstep((frame-dock)/transition_text_out_frames)
+			x = x - 320*smoothstep((frame-dock)/timing.transition_text_out_frames)
 		end
 		draw:rect(x-8,87,x+label.width+8,104,p3_cyan_color)
 		label:draw(draw,x,91,p3_ink_color)
@@ -93,8 +94,8 @@ function calendar.draw(card, draw)
 	end
 	local start<const> = card.new_day and 38 or 12
 	if frame < start then return end
-	local arrival<const> = smoothstep((frame-start)/transition_text_in_frames)
-	local flight<const> = smoothstep((frame-dock)/transition_text_out_frames)
+	local arrival<const> = smoothstep((frame-start)/timing.transition_text_in_frames)
+	local flight<const> = smoothstep((frame-dock)/timing.transition_text_out_frames)
 	badge(draw,slot,122 + 230*(1-arrival) + 104*flight,87 - 81*flight)
 end
 

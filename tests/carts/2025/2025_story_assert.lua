@@ -49,13 +49,17 @@ local play<const> = function(t, extended)
 	assert(director.verdict.epilogue, 'could not read the verdict')
 	assert(not director.dialogue_box.owner.visible, 'dialogue covered the verdict')
 	assert(not director.transition_visual.calendar.owner.visible, 'calendar covered the ending')
-	assert(not director.combat_director.effects.owner.visible, 'combat effects survived a skip')
+	assert(not director.combat_director.stage.effects.owner.visible, 'combat effects survived a skip')
 	assert(visited.combat_wekker and visited.combat_spiegel and visited.huiswerk and visited.ending)
-	assert(session.stats.makeup > 0 and session.stats.opdekin > 0)
+	-- Rapid skips must still settle every choice and battle exactly once.
+	local stats<const> = session.stats
+	assert(stats.makeup == 4)
 	if extended then
+		assert(stats.planning == 6 and stats.rust == 4 and stats.opdekin == 4)
 		assert(visited.tuesday_evening_choice and visited.wednesday_evening_choice)
 		assert(visited.combat_heer_later and not visited.toets)
 	else
+		assert(stats.planning == 0 and stats.rust == 2 and stats.opdekin == 1)
 		assert(visited.toets and not visited.combat_heer_later)
 		assert(not visited.tuesday_evening_choice and not visited.wednesday_evening_choice)
 	end

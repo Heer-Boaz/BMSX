@@ -5,8 +5,7 @@ local verleiding<const> = { '"Kan Maya weerstand bieden aan de verleiding?"' }
 
 story = {
 	title = {
-		kind = 'choice',
-		edition_menu = true,
+		kind = 'title',
 		bg = 'titel',
 		options = {
 			{ label = 'Classic', edition = 'classic' },

@@ -11,9 +11,9 @@ local transition_module<const> = require('transition')
 local combat_director_definition_id<const> = combat_module.director_definition_id
 require('globals')
 
-local dialogue_node_kinds<const> = {
-	dialogue = true,
-	dialogue_inline = true,
+local routes<const> = {
+	dialogue = '/dialogue', dialogue_inline = '/dialogue', choice = '/dialogue',
+	transition = '/transition', fade = '/fade', ending = '/ending', title = '/title',
 }
 
 local director_def_id<const> = 'p3.director'
@@ -34,7 +34,7 @@ local build_director_fsm<const> = function()
 	local states<const> = {
 		boot = {
 			entering_state = function(self)
-				self.just_finished_combat = false
+				self.last_combat_monster_imgid = nil
 				self.skip_combat_fade_in = false
 				self.skip_transition_fade = false
 				clear_texts(self.texts)
@@ -44,30 +44,17 @@ local build_director_fsm<const> = function()
 		run_node = {
 			entering_state = function(self)
 				local node<const> = story[self.session.node_id]
-				local just_finished_combat<const> = self.just_finished_combat
-				self:emit('story.node.enter', { node_id = self.session.node_id, node_kind = node.kind, bg = node.bg, label = node.label, just_finished_combat = just_finished_combat, last_combat_monster_imgid = self.last_combat_monster_imgid })
-				self.just_finished_combat = false
-				if node.kind == 'transition' then
-					return '/transition'
-				end
-				if dialogue_node_kinds[node.kind] then
-					return '/dialogue'
-				end
-				if node.kind == 'ending' then
-					return '/ending'
-				end
-				if node.kind == 'choice' then
-					return node.edition_menu and '/title' or '/dialogue'
-				end
-				if node.kind == 'fade' then
-					return '/fade'
-				end
+				self:emit('story.node.enter', {
+					node_id = self.session.node_id, bg = node.bg, label = node.label,
+					last_combat_monster_imgid = self.last_combat_monster_imgid,
+				})
+				self.last_combat_monster_imgid = nil
 				if node.kind == 'combat' then
 					self.combat_director:start_combat(self.session.node_id, self.skip_combat_fade_in)
-					self:emit('combat.start', { node_id = self.session.node_id, monster_imgid = node.monster_imgid, skip_fade_in = self.skip_combat_fade_in })
 					self.skip_combat_fade_in = false
 					return '/combat_wait'
 				end
+				return routes[node.kind]
 			end,
 		},
 		combat_wait = {
@@ -75,12 +62,8 @@ local build_director_fsm<const> = function()
 				['combat.end'] = {
 					emitter = combat_director_definition_id,
 					go = function(self, _state, event)
-						self.session.node_id = event.next_node_id
-						self.just_finished_combat = true
-						self.last_combat_monster_imgid = event.monster_imgid
-						self.skip_transition_fade = event.skip_transition_fade
-						self:apply_effects(event.rewards)
-						return '/run_node'
+						self.pending_rewards = event.rewards
+						return '/combat_return'
 					end,
 				},
 			},
@@ -110,7 +93,6 @@ local register_director<const> = function()
 			choice_index = 1,
 			skip_combat_fade_in = false,
 			skip_transition_fade = false,
-			just_finished_combat = false,
 		},
 	})
 end

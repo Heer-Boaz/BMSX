@@ -1,3 +1,4 @@
+local timing<const> = require('transition_config')
 local calendar<const> = require('calendar')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')
@@ -46,7 +47,7 @@ function scene.register()
 					palette_key = 'panel_secondary',
 					enter_x = 320,
 					exit_x = -320 * 1.3,
-					delay = transition_panel_gap_frames,
+					delay = timing.transition_panel_gap_frames,
 				},
 			},
 			{
@@ -61,7 +62,7 @@ function scene.register()
 					palette_key = 'panel_primary',
 					enter_x = -320 * 0.55,
 					exit_x = 320 * 1.1,
-					delay = overgang_fade_out_frames - 1 - transition_panel_in_frames,
+					delay = timing.overgang_fade_out_frames - 1 - timing.transition_panel_in_frames,
 				},
 			},
 			{
@@ -76,7 +77,7 @@ function scene.register()
 					enter_x = 320,
 					exit_x = -320 * 0.3,
 					palette_key = 'accent',
-					delay = overgang_fade_out_frames - 1 - transition_accent_in_frames,
+					delay = timing.overgang_fade_out_frames - 1 - timing.transition_accent_in_frames,
 				},
 			},
 			{
