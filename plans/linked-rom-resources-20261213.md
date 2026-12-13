@@ -1,6 +1,6 @@
 # Link the resource, not its name
 
-Design and feasibility measurements, 2026-12-13. **Not implemented.**
+Design and feasibility measurements, 2026-12-13. **Partial implementation, 2026-12-14:** see [measured status](#measured-status).
 Inputs: O3 bundled images from the [post-MMIO replays](guest-ram-inventory-20261213.md).
 This is independent of the lifetime of BIOS-generated code.
 
@@ -223,3 +223,73 @@ routes including both Moon encounters. Check physical Mini frame times
 including p99, max, overruns and missed deadlines before claiming speed.
 Stop when static lookup has gone, placement follows pages, selected
 frames allocate nothing and target costs are satisfactory.
+
+
+## Measured status
+
+2026-12-14, through 8183c8d87. The design above describes the target,
+not a list of completed changes.
+
+* 892012129 and 8183c8d87: the builder supplies the ROM layout and drives
+  linking. Raw words in .data and .rodata can refer both to late asset link
+  expressions and to addresses of typed storage. The former are re-evaluated
+  for the final payload layout. The latter use the same section symbols as
+  constant operands. Neither writes a tagged constant into the raw span.
+  No VM extension or guest patch step. This supersedes the feasibility
+  probe's rejection of the word array.
+* 972898b2f: generated event map addresses and four-word BADP stream
+  descriptors live in ROM. AEM selects a descriptor at event compilation,
+  not on each playback. It still decodes the event program. Only the map
+  enumeration uses TOC order (event merge precedence); stream ordinals
+  use canonical asset ID order at cook and relink. Scan order broke the
+  room music assertion on a source rebuild.
+* 37fa10152: the Nemesis S stage keeps the tape's integer art selector,
+  including overrides and water. A visible row stores sheet, UV and size
+  directly. Moving the texture refreshes page and CLUT without losing the
+  selected cell. No tile object or ever-growing table of visited cells.
+  The three bank sheets are still resolved by name at stage setup.
+
+Native C++ software presentation, O3 bundled, same input snapshots, funding
+and [intervals](guest-ram-inventory-20261213.md) as the post-MMIO baseline.
+Fixed guest bytes plus intra-step peak physical allocator occupancy; MiB,
+nearest-rank quantiles, natural collections. Not a post-GC live set.
+
+| Route | Fixed KiB | Mean | p99 | p99.9 | Max | Peak step | Collections / steps, whole run |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Pietious before | 452 | 2.4889 | 2.5223 | 2.5223 | 2.5224 | 9287 | 3 / 140 |
+| Pietious after | 452 | 2.4058 | 2.4391 | 2.4391 | 2.4393 | 9296 | 3 / 133 |
+| Nemesis S before | 456 | 2.5295 | 3.1450 | 3.1741 | 3.1870 | 18844 | 8 / 331 |
+| Nemesis S after | 456 | 2.3581 | 2.9760 | 3.0032 | 3.0155 | 20710 | 7 / 255 |
+
+Audio-only revision 972898b2f: mean/max 2.3898/2.4234 and 2.4284/3.2005.
+The combined revision did not improve every metric over that revision:
+Pietious occupancy was about 16 KiB higher. The audio-only Nemesis S
+peak exceeded baseline despite a lower mean and one fewer collection.
+
+| Guest CPU slice debits / size | Pietious before → after | Nemesis S before → after |
+|---|---:|---:|
+| Before route (600 / 850 host steps) | 15,613,310 → 15,431,277 | 16,731,933 → 16,613,503 |
+| Route (9,000 / 25,150 steps) | 250,276,433 → 250,272,658 | 1,122,912,606 → 1,121,055,896 |
+| Cart ROM bytes | 22,912,818 → 22,909,622 | 20,664,743 → 20,659,803 |
+
+The 301,546-byte BIOS was identical. All 9,599 / 25,999 presented pixel
+hashes matched at the same steps, including the two Moon encounters.
+The APU produced the same total stereo frame counts (8,507,842 /
+23,042,073), **not byte-identical PCM**. A separate ingress trace compared
+all 72 / 1,030 ordered commands and register words. Only timestamps and
+relocated source addresses differed. All 68 / 1,004 PLAY payloads compared
+byte-for-byte equal at those addresses. Commands arrived 5.024–5.026 ms
+and 2.768–3.723 ms earlier respectively at 33,868,800 Hz. No alignment
+or timing correction was applied. Temporary probes only.
+
+143 focused compiler, linker, packer and Studio tests passed with the native
+CPU runner enabled. Headless Lua checks covered Pietious room music, Nemesis S
+pause, visuals, water, harbor, window and long traversal, and Starcatch.
+No physical Mini timing or full TS replay comparison here.
+
+**Open boundary:** image/texture records, frame vectors, page publication,
+sprite collision, models, authored data and Studio identity still need the
+graphics migration. The guest directory still indexes image, texture and
+model entries. Do not treat this as a measurement of its removal. The
+split/eviction/relocation tests above remain required before switching the
+packet writers.
