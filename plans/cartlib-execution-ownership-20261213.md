@@ -315,3 +315,46 @@ recursive sizes. Counts exclude inspection annotations.
   direct dispatch cost too: rate changes currently select an updater.
   The program totals are not extra per-instance storage to add to each
   entry. No transform or playback implementation was changed here.
+
+## Review follow-up: dispatch, rebind, storage and input
+
+The implementation above describes 514bd054a. Superseded details:
+
+* f02409e85 removes machine reset. Resetting selections without leaving
+  the active states unbalanced effect ownership. Ordinary compound entry
+  still initializes its own region.
+* fcd05058f removes the history rings and pop API. No cart still used
+  them. The former freeze use case now stops the gameplay clock rather
+  than discarding and reconstructing the active selection.
+* The [December 2025 TypeScript dispatch](https://github.com/Heer-Boaz/BMSX/blob/defac72a860e59f77ce5280dea420c88425179ca/src/bmsx/fsm/state.ts#L1447-L1508)
+  protected individual handlers. Its [migration](https://github.com/Heer-Boaz/BMSX/blob/defac72a860e59f77ce5280dea420c88425179ca/src/bmsx/fsm/fsmlibrary.ts#L155-L218)
+  could select a new initial child without running entry. Neither is
+  the desired lifecycle. A live leaf gaining children now keeps no
+  selection until explicit navigation or ordinary re-entry.
+* A compiled path knows its source and starting region. A machine stores
+  one list of plan references, including requests appended during entry.
+  Collect requests for a whole event before changing selection. In request
+  order, a committed exit cancels remaining requests sourced inside the
+  exited branch; rejected transitions and independent regions do not
+  cancel each other. Compare [Qt transition selection and conflict handling](https://github.com/qt/qtscxml/blob/dev/src/statemachine/qstatemachine.cpp#L515-L674).
+  We do not implement a general SCXML conflict resolver.
+* 8ca697156 removes the 12 input edges attached to 23 player states.
+  These set held flags immediately overwritten by the same update's
+  authoritative sample. The 69 repeated definition arrays occupied
+  12,912 B and 23 binding arrays 4,240 B, excluding state records.
+  The input evaluator itself was already cached. Keep direct input
+  transitions for state-specific commands. No ActionEffects changes.
+
+Same 3,600-step native runs as above. Relative to 514bd054a **both**
+software replays match all 3,599 frame hashes, not a claim about the
+earlier pre-P1 Pietious recording. The two isolated regressions (effect
+balance in parallel dispatch and leaf-to-region replacement) also passed.
+
+| Cart, after review | Retained B | Peak B | Volume B | CPU cycles | GC steps |
+|---|---:|---:|---:|---:|---:|
+| Pietious | 2,147,864 | 2,836,072 | 4,108,256 | 101,303,799 | 153 |
+| Nemesis S | 1,558,432 | 2,094,808 | 3,654,408 | 112,639,816 | 92 |
+
+Nemesis S allocation volume rose 20,168 B even though retained bytes fell.
+No device timing inference. In the 2026 TS probe the first two occupied
+values were 788,632 and 1,039,280 B, an increment of 250,648 B.
