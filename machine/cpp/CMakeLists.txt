@@ -283,7 +283,7 @@ add_library(bmsx_core STATIC
 	machine/cpu/cpu_table_join.cpp
 	machine/cpu/cpu_close.cpp
 	machine/cpu/cpu_table.cpp
-	machine/cpu/cpu_builtins_leaf.cpp
+	machine/cpu/cpu_builtins.cpp
 	machine/cpu/thread.cpp
 	machine/cpu/thread_record.cpp
 	machine/cpu/call_state.cpp
