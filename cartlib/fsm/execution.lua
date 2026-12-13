@@ -399,21 +399,6 @@ function execution:update()
 	if self.transition_queue_count ~= 0 then self:process_transition_queue() end
 end
 
-function execution:reset(reset_tree)
-	local def<const> = self.definition
-	if (reset_tree == nil or reset_tree) and def.state_count ~= 0 then
-		reset_region(self, def)
-		local origins<const>, plans<const> = self.transition_queue_origins, self.transition_queue_plans
-		for i = 1, self.transition_queue_count do origins[i], plans[i] = false, false end
-		self.transition_queue_count = 0
-		frame_program.refresh(self)
-		if def.has_tags then tags.bind(self) end
-	elseif def.data then
-		clear_map(self.data)
-		for key, value in pairs(def.data) do self.data[key] = value end
-	end
-end
-
 -- Slots are private to a compiled layout. Match retained records by the
 -- authored path, never by ordinal (a replacement can add a sibling).
 local remap
