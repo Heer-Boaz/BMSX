@@ -201,6 +201,14 @@ check('fill, upload, readback and copy', [
 ]);
 
 check('control commands', [
+	// The first fill holds back the FIFO. An IRQ, twelve draw modes and the next fill
+	// occupy all sixteen slots. The stalled readback store resumes at the first
+	// free slot and schedules a barrier behind the second fill.
+	['a stalled GP0 readback resumes behind queued drawing', s => s
+		.fill(0, 0, 0, 0, 0, 512, 128).gp0(0x1f000000, ...Array(12).fill(0xe1000400))
+		.fill(248, 0, 0, 0, 0, 128, 128).peek([0, 0])
+		.read('*irq_flags & 0x40'),
+		[31, 0x40]],
 	['GPUSTAT after reset, and the fields GP1 sets', s => s
 		.status().gp1(0x08000045).status(0x007f0000).gp1(0x03000000).status(0x00800000).gp1(0x03000001).status(0x00800000)
 		.gp1(0x04000001).status(0x62000000).gp1(0x04000002).status(0x62000000).gp1(0x04000003).status(0x62000000).gp1(0x04000000).status(0x62000000),

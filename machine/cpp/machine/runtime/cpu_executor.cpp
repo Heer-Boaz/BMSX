@@ -174,6 +174,7 @@ CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 				sliceBudget = static_cast<int>(deadlineBudget);
 			}
 		}
+		const bool resumingStore = cpu.hasPendingMemoryOperation();
 		const RunResult result = scheduler.runCpuSlice(sliceBudget);
 		const int consumed = sliceBudget - cpu.instructionBudgetRemaining;
 		if (consumed > 0) {
@@ -212,6 +213,9 @@ CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 		if (cpu.isHaltedUntilIrq() || result == RunResult::Halted) {
 			return advanced ? CpuSliceResult::Advanced : CpuSliceResult::Halted;
 		}
+		// A store charged on issue can finish on a device-ready edge and
+		// schedule an earlier deadline before the next opcode is admitted.
+		if (resumingStore && !cpu.hasPendingMemoryOperation()) return CpuSliceResult::Advanced;
 		throw BMSX_RUNTIME_ERROR("CPU yielded without consuming cycles.");
 	}
 	return advanced ? CpuSliceResult::Advanced : CpuSliceResult::Blocked;
