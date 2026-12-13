@@ -25,6 +25,7 @@ story = {
 	-- =====================
 	overgang_monday = {
 		kind = 'transition',
+		new_day = true,
 		label = 'MONDAY',
 		next = 'klas',
 	},
@@ -171,6 +172,7 @@ story = {
 	-- =====================
 	overgang_tuesday_morning = {
 		kind = 'transition',
+		new_day = true,
 		label = 'TUESDAY MORNING',
 		next = 'ochtendpijn',
 	},
@@ -368,6 +370,7 @@ story = {
 
 	overgang_wednesday_morning = {
 		kind = 'transition',
+		new_day = true,
 		label = 'WEDNESDAY MORNING',
 		next = 'spiegel',
 	},
@@ -597,6 +600,7 @@ story = {
 
 	overgang_thursday_morning = {
 		kind = 'transition',
+		new_day = true,
 		label = 'THURSDAY MORNING',
 		next = 'thursday_morning',
 	},

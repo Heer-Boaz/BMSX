@@ -261,25 +261,6 @@ local compile_tag_derivations<const> = function(raw)
 	return compiled
 end
 
-local compile_timeline_definitions<const> = function(definitions)
-	if definitions == nil then
-		return nil
-	end
-	local compiled<const> = {}
-	for id, definition in pairs(definitions) do
-		compiled[id] = {
-			id = definition.id,
-			def = definition.def,
-			autoplay = definition.autoplay,
-			stop_on_exit = definition.stop_on_exit,
-			target_path = definition.target_path,
-			play_options = definition.play_options,
-			on_finished = definition.on_finished,
-		}
-	end
-	return compiled
-end
-
 function state_definition.new(id, def, root, parent)
 	local self<const> = setmetatable({}, state_definition)
 	self.__is_state_definition = true
@@ -311,7 +292,7 @@ function state_definition.new(id, def, root, parent)
 	self.input_event_handlers = input_event_handlers
 	self.input_handler_count = input_event_handlers and #input_event_handlers or 0
 	self.event_list = def.event_list
-	self.timelines = compile_timeline_definitions(def.timelines)
+	self.timelines = def.timelines
 	self.actioneffects = def.actioneffects
 	local transition_guards<const> = def.transition_guards
 	self.can_enter = transition_guards and transition_guards.can_enter
@@ -429,7 +410,13 @@ assert_rebind_compatible = function(previous, replacement)
 	end
 end
 
-local state<const> = {}
+-- State instances shadow these defaults only when they have work or history.
+local state<const> = {
+	_hist_head = 0,
+	_hist_size = 0,
+	actioneffects_active = false,
+	active_frame_work = false,
+}
 state.__index = state
 
 local bst_max_history<const> = 10
@@ -464,43 +451,16 @@ local resolve_state_key<const> = function(definition, state_id)
 	return nil
 end
 
-local build_timeline_bindings<const> = function(owner, definitions)
-	if not definitions then
-		return nil
+-- Playback belongs to the actor. The instructions for binding and starting
+-- it belong to the shared state definition, including the completion action.
+local register_timelines<const> = function(target, timelines)
+	if timelines == nil then return end
+	for i = 1, #timelines do
+		local binding<const> = timelines[i]
+		if binding.def then
+			target.timelines:register(binding.id, binding.def)
+		end
 	end
-	local bindings<const> = {}
-	for key, config in pairs(definitions) do
-		local id<const> = config.id or key
-		local definition<const> = config.def
-		if definition then
-			owner.timelines:register(id, definition)
-		end
-		local play_options = config.play_options
-		local target_path<const> = config.target_path
-		if target_path ~= nil then
-			local bound_options<const> = {}
-			if play_options ~= nil then
-				for option, value in pairs(play_options) do
-					bound_options[option] = value
-				end
-			end
-			play_options = bound_options
-		end
-		local binding<const> = {
-			id = id,
-			autoplay = config.autoplay == nil or config.autoplay,
-			stop_on_exit = config.stop_on_exit == nil or config.stop_on_exit,
-			play_options = play_options,
-			target_path = target_path,
-			finished_kind = config.finished_kind,
-			finished_transition = config.finished_transition,
-		}
-		if binding.finished_kind ~= nil then
-			binding.on_finished = state.finish_timeline
-		end
-		bindings[#bindings + 1] = binding
-	end
-	return bindings
 end
 
 local build_input_bindings<const> = function(target, definition)
@@ -521,34 +481,32 @@ local build_input_bindings<const> = function(target, definition)
 end
 
 function state.new(definition, target, parent, frame_work_owner, frame_work_changed)
-	local self<const> = setmetatable({}, state)
-	self.definition = definition
-	self.target = target
-	self.parent = parent
-	self.root = parent and parent.root or self
-	if self.root == self then
+	local self<const> = setmetatable({
+		definition = definition,
+		target = target,
+		parent = parent,
+		root = parent and parent.root,
+	}, state)
+	if parent == nil then
+		self.root = self
 		self.frame_work_owner = frame_work_owner
 		self.frame_work_changed = frame_work_changed
 	end
 	-- Definitions declare mutable state; event-only/leaf states need no empty
 	-- per-instance containers. Structural replacement owns later additions.
 	if definition.data ~= nil then self.data = table.copy(definition.data) end
-	if definition.state_count ~= 0 then self.states = {} end
+	if definition.state_count ~= 0 then
+		self.states = {}
+		self._hist = {}
+	end
 	-- Runtime nodes own mutable child instances; their traversal shape remains
 	-- the definition's retained, immutable representation, read through
 	-- self.definition rather than copied onto every node.
 	if definition.concurrent_state_count ~= 0 then
 		self.concurrent_states = {}
 	end
-	self.timeline_bindings = build_timeline_bindings(target, definition.timelines)
-	local timeline_bindings<const> = self.timeline_bindings
-	if timeline_bindings ~= nil then
-		for i = 1, #timeline_bindings do
-			timeline_bindings[i].state = self
-		end
-	end
-	self.actioneffects_active = false
-	if self.root == self then
+	register_timelines(target, definition.timelines)
+	if parent == nil then
 		-- The machine root owns whole compiled transition requests. Queuing a
 		-- path plan rather than individual state ids keeps hierarchical paths
 		-- atomic across nested handlers without allocating in the frame path.
@@ -557,19 +515,9 @@ function state.new(definition, target, parent, frame_work_owner, frame_work_chan
 		self.transition_queue_count = 0
 		self.critical_section_counter = 0
 	end
-	if definition.state_count ~= 0 then self._hist = {} end
-	self._hist_head = 0
-	self._hist_size = 0
-	-- active_frame_work tracks whether the currently active subtree can do any
-	-- per-frame FSM work. That lets the hot path skip dormant/event-only
-	-- machines instead of re-entering them every frame.
-	self.active_frame_work = false
-	self._applied_state_tags = nil
-	self._tag_sync_scratch = nil
-	self._tag_remove_scratch = nil
-	self._active_state_tag_refs = nil
-	self._active_state_tags = nil
-	self.input_bindings = build_input_bindings(target, definition)
+	if definition.input_patterns then
+		self.input_bindings = build_input_bindings(target, definition)
+	end
 	local states<const> = self.states
 	local state_ids<const> = definition.state_ids
 	for i = 1, definition.state_count do
@@ -609,8 +557,8 @@ end
 -- recipients below those targets. Playback admits them after state entry;
 -- generated evaluation consumes the retained targets and leaf receivers.
 function state:resolve_timeline_targets()
-	local bindings<const> = self.timeline_bindings
-	if bindings ~= nil then
+	local bindings<const> = self.definition.timelines
+	if bindings ~= nil and self.timeline_options == nil then
 		for binding_index = 1, #bindings do
 			local binding<const> = bindings[binding_index]
 			local path<const> = binding.target_path
@@ -619,10 +567,14 @@ function state:resolve_timeline_targets()
 				for path_index = 1, #path do
 					target = target[path[path_index]]
 				end
-				binding.play_options.target = target
+				-- One timeline id may be played against different targets by
+				-- different states. Never publish an actor into shared options.
+				if self.timeline_options == nil then self.timeline_options = {} end
+				local options<const> = binding.play_options and table.copy(binding.play_options) or {}
+				options.target = target
+				self.timeline_options[binding_index] = options
 				local timelines<const> = self.target.timelines
-				timelines:set_default_bindings(timelines:get(binding.id), binding.play_options.bindings, target)
-				binding.target_path = nil
+				timelines:set_default_bindings(timelines:get(binding.id), options.bindings, target)
 			end
 		end
 	end
@@ -650,7 +602,7 @@ local rebind_definition_tree<const> = function(self, definition)
 		self.data = table.copy(definition.data)
 	end
 	if active then
-		local previous_bindings<const> = self.timeline_bindings
+		local previous_bindings<const> = previous.timelines
 		if previous_bindings ~= nil then
 			for i = 1, #previous_bindings do
 				self.target.timelines:bind_finished(previous_bindings[i].id, nil, nil)
@@ -675,18 +627,11 @@ local rebind_definition_tree<const> = function(self, definition)
 	if actioneffects_active then
 		self:activate_actioneffects()
 	end
-	self.timeline_bindings = build_timeline_bindings(self.target, definition.timelines)
-	local timeline_bindings<const> = self.timeline_bindings
-	if timeline_bindings ~= nil then
-		for i = 1, #timeline_bindings do
-			timeline_bindings[i].state = self
-		end
-		if active then
-			for i = 1, #timeline_bindings do
-				local binding<const> = timeline_bindings[i]
-				self.target.timelines:bind_finished(binding.id, binding.on_finished, binding)
-			end
-		end
+	self.timeline_options = nil
+	local timelines<const> = definition.timelines
+	register_timelines(self.target, timelines)
+	if active and timelines then
+		self:bind_timelines(timelines)
 	end
 	self.input_bindings = build_input_bindings(self.target, definition)
 	for i = 1, previous_state_count do
@@ -782,7 +727,7 @@ end
 function state:bind_timelines(bindings)
 	for i = 1, #bindings do
 		local binding<const> = bindings[i]
-		self.target.timelines:bind_finished(binding.id, binding.on_finished, binding)
+		self.target.timelines:bind_finished(binding.id, binding.on_finished, self)
 	end
 end
 
@@ -790,20 +735,15 @@ function state:play_timelines(bindings)
 	for i = 1, #bindings do
 		local binding<const> = bindings[i]
 		if binding.autoplay then
-			self.target.timelines:play(binding.id, binding.play_options)
+			local options = binding.play_options
+			if binding.target_path ~= nil then options = self.timeline_options[i] end
+			self.target.timelines:play(binding.id, options)
 		end
 	end
 end
 
-function state.finish_timeline(_target, binding)
-	local self<const> = binding.state
-	self:enter_critical_section()
-	self:execute_transition(binding.finished_kind, binding.finished_transition)
-	self:leave_critical_section()
-end
-
 function state:deactivate_timelines()
-	local bindings<const> = self.timeline_bindings
+	local bindings<const> = self.definition.timelines
 	if not bindings then
 		return
 	end
@@ -818,7 +758,7 @@ end
 
 function state:enter_child_state(child)
 	local child_def<const> = child.definition
-	local timelines<const> = child.timeline_bindings
+	local timelines<const> = child_def.timelines
 	child:activate_actioneffects()
 	if timelines then
 		child:bind_timelines(timelines)
@@ -837,7 +777,7 @@ end
 function state:start()
 	self:enter_critical_section()
 	self:activate_actioneffects()
-	local timelines<const> = self.timeline_bindings
+	local timelines<const> = self.definition.timelines
 	if timelines then
 		self:bind_timelines(timelines)
 		self:play_timelines(timelines)
@@ -1278,12 +1218,28 @@ compile_definition_transitions = function(definition)
 	end
 	local timelines<const> = definition.timelines
 	if timelines ~= nil then
-		for _, config in pairs(timelines) do
-			local on_finished<const> = config.on_finished
-			if on_finished ~= nil then
-				config.finished_kind, config.finished_transition = compile_transition(definition, on_finished)
+		local bindings<const> = {}
+		for key, config in pairs(timelines) do
+			local on_finished
+			if config.on_finished ~= nil then
+				local kind<const>, transition<const> = compile_transition(definition, config.on_finished)
+				on_finished = function(_target, active_state)
+					active_state:enter_critical_section()
+					active_state:execute_transition(kind, transition)
+					active_state:leave_critical_section()
+				end
 			end
+			bindings[#bindings + 1] = {
+				id = config.id or key,
+				def = config.def,
+				autoplay = config.autoplay == nil or config.autoplay,
+				stop_on_exit = config.stop_on_exit == nil or config.stop_on_exit,
+				target_path = config.target_path,
+				play_options = config.play_options,
+				on_finished = on_finished,
+			}
 		end
+		definition.timelines = bindings
 	end
 	local input_handlers<const> = definition.input_event_handlers
 	local input_count<const> = definition.input_handler_count
@@ -1632,7 +1588,7 @@ local refresh_active_subtree_frame_work
 refresh_active_subtree_frame_work = function(self)
 	local definition<const> = self.definition
 	if not definition.has_subtree_frame_work then
-		self.active_frame_work = false
+		self.active_frame_work = nil
 		return false
 	end
 	local active<const> = definition.has_local_frame_work
@@ -1680,8 +1636,10 @@ function state:reset_submachine(reset_tree)
 	else
 		self.current_state = nil
 	end
-	self._hist_head = 0
-	self._hist_size = 0
+	if def.state_count ~= 0 then
+		self._hist_head = 0
+		self._hist_size = 0
+	end
 	if self:is_root() then
 		local origins<const> = self.transition_queue_origins
 		local plans<const> = self.transition_queue_plans

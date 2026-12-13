@@ -847,8 +847,8 @@ function combat.define_fsm()
 					from_scale = 0.9,
 					overshoot_scale = 1.08,
 					to_scale = 1,
-					in_frames = 10,
-					settle_frames = 6,
+					in_frames = combat_portrait_in_frames,
+					settle_frames = combat_portrait_settle_frames,
 					settle_bob = 6,
 				},
 			})
@@ -986,10 +986,16 @@ function combat.define_fsm()
 	}
 
 	states.combat_focus = {
+		timelines = {
+			[combat_focus_timeline_id] = {
+				autoplay = false,
+				stop_on_exit = true,
+				on_finished = '/combat_victory',
+			},
+		},
 		entering_state = function(self)
+			hide_combat_visuals(self.combat_visuals)
 			local monster<const> = self.monster
-			monster.owner.visible = true
-
 			self.timelines:play(combat_focus_timeline_id, {
 				rewind = true,
 				snap_to_start = true,
@@ -1005,25 +1011,33 @@ function combat.define_fsm()
 		end,
 		input_eval = 'first',
 		input_event_handlers = {
-			{
-				pattern = 'b[jp]',
-				go = function(self)
-					hide_combat_visuals(self.combat_visuals)
-					clear_texts(self.texts)
-					return '/combat_results_setup'
-				end,
+			{ pattern = 'b[jp]', go = '/combat_victory' },
+		},
+	}
+
+	states.combat_victory = {
+		timelines = {
+			[combat_victory_timeline_id] = {
+				autoplay = false,
+				stop_on_exit = true,
+				on_finished = '/combat_results_setup',
 			},
 		},
-		on = {
-			['combat_focus.snap'] = {
-				go = function(self)
-					hide_combat_visuals(self.combat_visuals)
-					clear_texts(self.texts)
-				end,
-			},
-			['combat_focus.done'] = {
-				go = '/combat_results_setup',
-			},
+		entering_state = function(self)
+			self.monster.owner.visible = false
+			local maya<const> = self.maya_b
+			maya.owner.visible = true
+			maya.color = p3_white_color
+			self.timelines:play(combat_victory_timeline_id, {
+				rewind = true,
+				snap_to_start = true,
+				target = maya,
+				params = { width = maya:source_width(), height = maya:source_height() },
+			})
+		end,
+		input_eval = 'first',
+		input_event_handlers = {
+			{ pattern = 'b[jp]', go = '/combat_results_setup' },
 		},
 	}
 
@@ -1040,25 +1054,15 @@ function combat.define_fsm()
 
 			clear_texts(self.story_texts)
 
-			local monster<const> = self.monster
-			monster.owner.visible = false
-			local maya_a<const> = self.maya_a
-			maya_a.owner.visible = false
-			local all_out<const> = self.all_out
-			all_out.owner.visible = false
-
 			local bg<const> = self.combat_results_visual
 			bg.owner.visible = true
 			bg.color = p3_black_color
 
 			local maya_b<const> = self.maya_b
-			maya_b:set_imgid('maya_b')
-			maya_b.owner.visible = true
 			maya_b:set_presentation_order(combat_results_maya_order - maya_b.order)
 			self.combat_results_maya_target_x = maya_b.attachment_ox - maya_b:source_width()
-			self.combat_results_maya_start_x = screen_width
-			maya_b:set_presentation_origin(self.combat_results_maya_start_x - maya_b.attachment_ox, -maya_b:source_height())
-			maya_b.color = p3_black_color
+			self.combat_results_maya_start_x = (screen_width - maya_b:source_width()) / 2
+			maya_b:set_presentation_affine(1, 0, 0, 1, self.combat_results_maya_start_x - maya_b.attachment_ox, -maya_b:source_height())
 
 			local lines<const> = { 'Combat Results:' }
 			for i = 1, #rewards do
@@ -1234,18 +1238,17 @@ function combat.define_fsm()
 				def = {
 					phase = 'presentation',
 					frames = timeline.range(combat_focus_zoom_frames + combat_focus_vanish_frames),
-					frame_duration = combat_focus_frame_duration,
 					playback_mode = 'once',
 					apply = timelinebuilders.apply_combat_focus_frames,
-					tracks = {
-						{
-							kind = 'event',
-							keys = {
-								{ frame = 0, event = 'combat_focus.snap', direction = 'forward' },
-								{ u = 1, event = 'combat_focus.done', direction = 'forward' },
-							},
-						},
-					},
+				},
+				autoplay = false,
+			},
+			[combat_victory_timeline_id] = {
+				def = {
+					phase = 'presentation',
+					frames = timeline.range(combat_victory_frames),
+					playback_mode = 'once',
+					apply = timelinebuilders.apply_combat_victory_frames,
 				},
 				autoplay = false,
 			},
@@ -1292,8 +1295,7 @@ function combat.define_fsm()
 			[combat_all_out_prompt_timeline_id] = {
 				def = {
 					phase = 'presentation',
-					frames = timeline.range(16),
-					frame_duration = 16,
+					frames = timeline.range(combat_portrait_in_frames + combat_portrait_settle_frames),
 					playback_mode = 'once',
 					apply = apply_all_out_prompt_portrait,
 				},
@@ -1313,7 +1315,6 @@ function combat.define_fsm()
 				def = {
 					phase = 'presentation',
 					frames = timeline.range(combat_all_out_frame_count),
-					frame_duration = combat_all_out_frame_duration,
 					playback_mode = 'once',
 					apply = apply_all_out_screen_shake,
 				},
@@ -1334,7 +1335,6 @@ function combat.define_fsm()
 				def = {
 					phase = 'presentation',
 					frames = timeline.range(combat_results_fade_in_frames),
-					frame_duration = combat_results_fade_in_frame_duration,
 					playback_mode = 'once',
 					apply = timelinebuilders.apply_combat_results_fade_in_frames,
 				},
@@ -1344,7 +1344,6 @@ function combat.define_fsm()
 				def = {
 					phase = 'presentation',
 					frames = timeline.range(combat_results_fade_out_frames),
-					frame_duration = combat_results_fade_out_frame_duration,
 					playback_mode = 'once',
 					apply = timelinebuilders.apply_combat_results_fade_out_frames,
 				},

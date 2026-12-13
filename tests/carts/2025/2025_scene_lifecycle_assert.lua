@@ -30,6 +30,8 @@ return {
 			assert(director.session == session and session.stats.planning == 7
 				and session.node_id == 'combat_wekker', 'controller reentry reset story progress')
 			world.clear()
+			local cleared<const> = world.request_mutation_boundary()
+			t:wait_until('scene disposal', function() return cleared.reached end, 30)
 			assert(registry:get('p3.combat.monster') == nil, 'clear retains old scene members')
 
 			-- Authored placement belongs to spatial and explicit primary visual options.

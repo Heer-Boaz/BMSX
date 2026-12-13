@@ -113,7 +113,6 @@ local register_director<const> = function()
 			transition_target_bg = story.title.bg,
 			transition_style = 'dialogue',
 			transition_palette = p3_transition_palette_dialogue,
-			transition_needs_post_fade = false,
 			fade_target_bg = story.title.bg,
 			fade_style = 'dialogue',
 			fade_palette = p3_transition_palette_dialogue,
