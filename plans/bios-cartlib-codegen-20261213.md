@@ -1,0 +1,189 @@
+# BIOS and cartlib runtime code generation — 2026-12-13
+
+Review of `4729f26e8`, not a runtime change. [Per-chunk evidence](bios-cartlib-codegen-20261213.csv).
+
+**Change the unit of compilation first.** A new set of operands needs a new
+binding, not necessarily a new program. The best first targets in Pietious
+are the event predicates and input expression factories. Do not blanket-replace
+generated functions with interpreters over rule trees. Do not start by
+rewriting the BIOS parser, caching mutable syntax nodes, or shrinking BSS.
+
+## Where the work originates
+
+Native interpreter, PSX model, O3 system and cart ROMs, 3,600 host steps from
+reset per demo. Observations below apply to these paths, not all game content.
+
+| Metric | Pietious | Nemesis S |
+| --- | ---: | ---: |
+| Linked chunks | 82 | 21 |
+| First–last compilation start (1-based host step) | 52–73 | 56–556 |
+| Functions, including chunk roots | 208 | 55 |
+| Instruction bytes | 14,160 | 3,844 |
+| Function records (40 bytes each) | 8,320 | 2,200 |
+| Upvalue descriptors | 1,592 | 380 |
+| Block headers and alignment | 832 | 216 |
+| Total code arena footprint of those blocks | 24,904 | 6,640 |
+| New object reservations at BIOS compiler PCs | 11,860 | 3,718 |
+| Gross allocator bytes at BIOS compiler PCs | 2,410,944 | 747,632 |
+| Of which syntax factory / semantic binding | 1,016,496 / 883,000 | 334,576 / 279,592 |
+
+The earlier 1,403,412-byte Pietious figure counted logical record charges.
+The allocator measurement includes physical chunks for backing storage,
+headers and alignment, and positive resize deltas. **Do not add them.** Neither
+is live memory, nor is every allocation garbage. The constant pools, captures
+and closures are separate from the code arena.
+
+The generators call `lua_compiler.compile_syntax`, which enters
+[compile_chunk](../machine/bios/compiler/load.lua), not the text parser.
+[syntax_factory](../machine/bios/compiler/syntax_factory.lua) builds a fresh
+Lua table for each occurrence because binding and code generation annotate
+it. Even a generated reference gets kind, symbol and source coordinates.
+[semantic.lua](../machine/bios/compiler/semantic.lua) builds scopes,
+declarations and captures; [compiler.lua](../machine/bios/compiler/compiler.lua)
+collects functions, prepares operands and constants, then emits words.
+[linker.lua](../machine/bios/compiler/linker.lua) lays out records, relocates
+child addresses in the pool and copies words into RAM. The root captures
+the pool; its execution often just returns another function. Avoiding a
+compilation *before syntax construction* avoids all those stages.
+
+## What was actually distinct?
+
+| Pietious caller | Chunks | Templates¹ | Arena bytes | Nested functions entered / present | Nested PC observations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Audio event maps → matcher | 16 | 5 | 3,856 | 3 / 16 | 116 |
+| Castle progression → matcher | 28 | 2 | 6,432 | 1 / 28 | 32 |
+| Input expressions | 19 | 3 | 6,008 | 36 / 38 | 596,859 |
+| Action state | 3 | 3 | 1,104 | 2 / 3 | 1,345,572 |
+| ActionEffects | 1 | 1 | 512 | 1 / 1 | 102,530 |
+| Timeline evaluation | 8 | 8 | 4,536 | 12 / 25 | 6,390 |
+| Timeline track values | 4 | 3 | 1,320 | 6 / 9 | 1,891 |
+| Timeline scalar channels | 3 | 2 | 1,136 | 5 / 6 | 5,163 |
+
+¹ The two progression templates also occur in audio. There are 25 distinct
+candidate templates across Pietious and 20 across Nemesis S. These are
+structural comparisons, **not** a proposed runtime cache key. Nested PC
+observations exclude the root but include factory setup; they are neither
+call counts nor timings. Not entered during a demo does not mean dead.
+
+### 1. Event matchers: bind operands, do not specialize by rule identity
+
+[ROM packing](../toolchain/ts/rompack/aem.ts) validates matchers and cooks
+audio actions but carries `when` through to [AEM](../cartlib/aem.lua).
+[Castle](../carts/pietious/castle/castle.lua) constructs rules in loops
+over room contents. [Progression](../cartlib/progression.lua) and AEM both
+call [event_matcher.compile](../cartlib/event_matcher.lua) once per rule.
+The [generator](../cartlib/event_matcher_syntax.lua) already puts keys,
+comparison values and lists in an operands table. Yet each call rebuilds
+the syntax and links a root that closes over that rule's environment.
+
+Two templates account for **26 + 15** of the 44 matchers. The remaining
+three occur once each. The 44 environments are different. Sharing the
+returned predicate would bind the wrong rule. The observed one- and
+two-field equality cases can use ordinary cartlib functions compiled into
+ROM, capturing their own ordered operands. More generally, choose by
+the actual operation structure, not the event name or data values. Keep
+the same read order, short-circuiting, non-table handling, tag/list
+semantics and identity of captured operands. AEM alone is not the owner:
+a ROM-pack-only fix would miss all 28 progression compilations.
+
+### 2. Input: reuse the factory, not the player's evaluator
+
+17 of 19 input compilations came through [FSM input binding](../cartlib/fsm/fsm.lua).
+[The parser](../cartlib/input/action_parser.lua) caches by source text.
+[The generator](../cartlib/input/action_program_syntax.lua) already uses
+indexed action states. [input.bind](../cartlib/input/input.lua) supplies
+the clock, resolved states and retention when instantiating the factory.
+Twelve patterns generated one factory, six another, one an OR expression.
+For example, left and right just-pressed generate the same factory.
+Just-pressed and just-released have identical instruction layouts but
+different constants (`just_pressed` versus `just_released`).
+
+Select reusable factories from parsed meaning **before** constructing
+the firmware AST. Keep action names, requirement masks, repeated-name
+aliasing, modifiers, evaluation order, windows and edge consumption at
+their proper owners. Some pattern sources are functions of owner/params;
+the packer cannot assume it knows their result. Do not reparse strings
+in a second compiler or move player/clock state into a global cache.
+
+### 3. Do not generalize from Pietious
+
+[Action state](../cartlib/input/action_state_program.lua) already specializes
+by requirement mask. [ActionEffects](../cartlib/input/actioneffect/compiler.lua)
+shares a definition and binds mutable state separately. The three Pietious
+action-state programs and one ActionEffects program are distinct and heavily
+used. No evidence here justifies removing their specialization.
+
+[Timeline evaluation](../cartlib/timeline/evaluation_program.lua) already
+shares factories by shape and operand signature. In Nemesis S the nine
+[apply programs](../cartlib/timeline/apply.lua) have six instruction layouts
+but nine templates: identical layouts write e.g. `count`, `opening_start`
+and `visible`. Keep the actual field keys, receiver slots and nested path
+order. A wider cache keyed by bytecode alone would be incorrect.
+
+## Decision and acceptance
+
+- Matchers and input expressions account for 63 chunks but eight observed
+  templates in Pietious. At one block of the current size per template,
+  their 16,296 bytes would become 2,280. The 14,016-byte difference describes
+  duplicated block layouts, **not** recovered heap or a measured speedup.
+  Moving bindings to explicit parameters changes the code and its size.
+- Their compiler intervals cost 823,808 physical bytes; constructing syntax
+  at the corresponding BIOS factory sites cost another 554,536 bytes.
+  Together that is 57% of physical bytes attributed to BIOS compiler PCs.
+  These are costs in scope, not savings. First verify fewer compiler entries
+  and reservations without moving work to dispatch.
+- Measure both demos again, including startup bursts, live heap after GC,
+  ROM size, code arena, emitted GX commands and guest progress. A changed
+  guest program may legitimately change cycle timestamps. Exercise distinct
+  operands for the same shape, negatives, compound matches, independent
+  player clocks and rebinds. Use the existing eventmatcher, progression,
+  input_action_program and timeline fixtures; verify TS/native and rewind.
+  Check Cortex-A7 frame tails before claiming a device win.
+- Reassess the BIOS on the remaining real `load` and generated workloads.
+  [LuaJIT](../third_party/luajit/src/lj_parse.c) finalizes a prototype with
+  co-located instruction/constant/capture arrays; [closure creation](../third_party/luajit/src/lj_func.c)
+  binds captures separately. [Luau](https://github.com/luau-lang/luau/blob/master/Compiler/src/Compiler.cpp)
+  distinguishes reusable code from safe closure sharing. That distinction
+  is applicable here without importing a JIT or another IR.
+- [The 256 KiB arena](../machine/bios/compiler/arena.lua) is BIOS BSS,
+  not a CPU-mandated code address. Both [TS](../machine/ts/machine/cpu/cpu.ts)
+  and [C++](../machine/cpp/machine/cpu/cpu.cpp) latch aligned function
+  records from mapped RAM. Both interpreters exclude latched RAM closures
+  from their active-ROM fast path. Reclaiming the reservation needs an owner
+  for writable mapped code, lifetime through nested closures, invalidation
+  and replay. Reducing the number of blocks alone returns no BSS to the heap.
+  Separately, [the branch comment](../machine/bios/compiler/bytecode.lua)
+  assumes the arena bounds every jump. 256 KiB permits 65,536 instruction
+  words before overhead, while J spans −32,768…32,767. The arena bound
+  alone is insufficient proof; no out-of-range jump was observed here.
+
+## Measurement method and limits
+
+A temporary native observer on the existing runtime_execution_benchmark
+used the same input.words as the [GC runs](guest-gc-20261213.md). The debug
+and release executable text sections matched byte for byte for both games
+and BIOS. Source locations used offsets relative to each text base. The
+instrumented runs reproduced the uninstrumented final state, emitted GX
+words and cycle streams **byte for byte**. No profiling hook was installed
+in shipping code. No TS timings, hardware timings or rendering claims.
+
+- At entry to compile_chunk record the guest caller chain; at entry to
+  create_root_closure read r0/r1 (function record and constant pool). In
+  this BIOS those PCs were 182852 and 182840. Count successful object and
+  backing reservations by allocator chunk size and positive resize growth.
+  CSV compile_interval_bytes and objects cover this interval only, excluding
+  prior syntax construction. Attribute syntax_factory allocations separately
+  by the originating cartlib generator's call chain.
+- Match the recorded roots to the arena chain in the final RAM image.
+  Every observed root matched the next block in order in these runs; no
+  reuse obscured an earlier program. This does not establish liveness.
+- CSV layout groups compare ordered instruction bytes, function parameters,
+  stack, flags, constant ranges and upvalue descriptors, excluding address
+  fields and padding. Template groups also compare pool slots, typed values
+  and exact string bytes, translating linked child addresses to prototype
+  indices and treating table bindings as external inputs. Group numbers
+  are local to a cart. Table contents and aliasing are not compared. No
+  runtime decision should infer equivalence from these groups alone.
+- Count pre-dispatch hook PCs in each nested code range and check which
+  entry PCs occurred. An interrupted or retried PC can be observed more
+  than once. Start steps are 1-based. The observer is not a timing probe.
