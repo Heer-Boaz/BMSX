@@ -5,17 +5,22 @@ local sound<const> = require('game/sound')
 local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local info<const> = require('game/player_info')
-local rom<const> = require('cartlib/rom_dir')
-local programs<const>: *u8 = rom.resource('ic_goal').addr
-local faces<const>: *u8 = rom.resource('ic_faces').addr
+local expressions<const> = require('content/captain_reactions')
+local reactions<const> = require('content/coach_reactions')
 local s16<const> = require('game/words').signed16
+
+local panel<const> = function(channel)
+	local p<const> = {channel=channel,frame=-1}
+	p.play={target=p}
+	return p
+end
 
 -- 1f53e/1f57e: one player, default cabinet time, USA v France.
 local new<const> = function()
 	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,kind=0,
 		flag=0,flag_fraction=65535,info={issue=0},milestone=0,powered=false,
 		wait=0,command=0,age=0,zoom=-1,last_zoom=-1,slide=0,caption=0,large=false,
-		bench_command={[0]=0,0},panels={[0]={action=0,step=0,left=0,frame=-1},{action=0,step=0,left=0,frame=-1}}}
+		bench_command={[0]=0,0},panels={[0]=panel('home_coach'),panel('away_coach')}}
 end
 
 local flags<const> = function(s)
@@ -24,20 +29,21 @@ local flags<const> = function(s)
 	s.flag_fraction=next&65535
 end
 
--- 1e17e: the selected player's expression is independent of the pitch
--- graphic. Four durations precede four frame IDs. Zero holds; ff loops.
-local portrait<const> = function(s,expression)
-	local step
-	if s.face~=expression then s.face=expression;step=0
-	elseif s.face_wait==0 then return
-	else
-		s.face_wait=s.face_wait-1
-		if s.face_wait~=0 then return end
-		step=(s.face_step+1)&3
+-- The portrait belongs to the seat, not the currently controlled actor.
+-- The same channel follows the captain on the field and the result card.
+local portrait<const> = function(timelines,pad,expression)
+	if pad.face==expression then
+		if expression~='idle' then timelines:advance(pad.portrait_channel) end
+		return
 	end
-	local base<const> = (s.member<<6)+(expression<<3)
-	if faces[base+step]==255 then step=0 end
-	s.face_step=step;s.face_wait=faces[base+step];s.portrait=faces[base+4+step]
+	pad.face=expression
+	if expression=='idle' then
+		timelines:stop(pad.portrait_channel)
+		pad.portrait=pad.member
+	else
+		timelines:register(pad.portrait_channel,expressions[expression][pad.member])
+		timelines:play(pad.portrait_channel,pad.portrait_play)
+	end
 end
 
 local clock<const> = function(s)
@@ -113,31 +119,37 @@ local award<const> = function(match,tick)
 	for team=0,1 do match.teams[team].goalkeeper.state_machines:dispatch('goal') end
 end
 
--- 17310/17348. Both panels have their OWN four-duration program
--- (22476). A zero duration holds the last portrait; it is not a loop.
+-- The touchline actors react immediately. The close-ups start later,
+-- when the scoreboard admits the two panels.
 local panels<const> = function(s)
 	for side=0,1 do
 		local d<const> = s16(s.goals[side]-s.goals[1-side])
 		local p<const> = s.panels[side]
-		if side==s.side then p.action=d<=1 and 2 or 4
-		elseif d>0 or d< -2 then p.action=5
-		else p.action=d== -2 and 3 or 6 end
-		s.bench_command[side]=side==s.side and (d<=1 and 4 or 5) or (p.action==5 and 2 or 3)
-		p.step=3;p.left=1;p.frame=-1
+		if side==s.side then p.action=d<=1 and reactions.goal or reactions.celebrate
+		elseif d>0 or d< -2 then p.action=reactions.concede
+		else p.action=d== -2 and reactions.two_down or reactions.disappointed end
+		s.bench_command[side]=side==s.side and (d<=1 and 4 or 5) or (p.action==reactions.concede and 2 or 3)
 	end
 end
 
-local animate_panels<const> = function(s)
+local animate_panels<const> = function(match)
+	local s<const>,timelines<const> = match.score,match.timelines
 	for side=0,1 do
 		local p<const> = s.panels[side]
-		if p.left>0 then
-			p.left=p.left-1
-			if p.left==0 then
-				p.step=(p.step+1)&3
-				local n<const> = ((p.coach*6+p.action-1)<<3)+p.step
-				p.left=programs[n];p.frame=programs[n+4]
-			end
+		if s.age==34 then
+			timelines:register(p.channel,reactions.clips[p.action])
+			p.playback=timelines:play(p.channel,p.play)
+		elseif p.playback.playing then
+			timelines:advance(p.channel)
 		end
+	end
+end
+
+local hide_panels<const> = function(match)
+	for side=0,1 do
+		local p<const> = match.score.panels[side]
+		match.timelines:stop(p.channel)
+		p.frame=-1
 	end
 end
 
@@ -147,7 +159,7 @@ local kickoff<const> = function(s)
 	s.command=5;s.age=0
 	for side=0,1 do
 		local p<const> = s.panels[side]
-		s.bench_command[side]=1;p.action=1;p.step=3;p.left=1;p.frame=-1
+		s.bench_command[side]=1;p.action=reactions.kickoff
 	end
 end
 
@@ -176,8 +188,8 @@ local advance<const> = function(match,busy)
 	if s.command==1 or s.command==2 then
 		local own<const> = s.command==2
 		local stop<const> = own and 178 or 132
-		if age>=34 and age<=stop then animate_panels(s)
-		elseif age==stop+1 then s.panels[0].frame=-1;s.panels[1].frame=-1 end
+		if age>=34 and age<=stop then animate_panels(match)
+		elseif age==stop+1 then hide_panels(match) end
 		if not own then
 			-- 170e8..17100: thirty ticks from the GOAL command, NOT
 			-- from the plane crossing, with the original 7E still sounding.
@@ -201,16 +213,16 @@ local advance<const> = function(match,busy)
 		if age>=3 and age<124 then
 			s.caption=2;s.slide=(s.side==0 and 1 or -1)*slide(age-3)
 		end
-		if age>=34 and age<124 then animate_panels(s) end
+		if age>=34 and age<124 then animate_panels(match) end
 		if age==124 then
-			s.panels[0].frame=-1;s.panels[1].frame=-1;s.caption=0;s.command=6
+			hide_panels(match);s.caption=0;s.command=6
 		end
 	elseif s.command==3 or s.command==0x13 or s.command==0x14 then
 		-- 1711e..17144: task 31 prints HAT-TRICK / DOUBLE HAT-TRICK
 		-- first. The large result cannot start until that task clears 27c8.
 		local milestone<const> = s.command~=3
 		if milestone then
-			if age==1 then s.panels[0].frame=-1;s.panels[1].frame=-1
+			if age==1 then hide_panels(match)
 			elseif age==43 then sound.play(s.command==0x13 and 0x0e or 0x4a) end
 		end
 		-- 23914 / 23ab0 / 23b00: enter over 40 ticks, hold for 40,

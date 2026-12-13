@@ -2,9 +2,7 @@
 import numpy as np
 from PIL import Image
 
-
-def rgb555(rgb):
-    return ((rgb >> 19) & 31) | ((rgb >> 6) & 0x3e0) | ((rgb << 7) & 0x7c00)
+from f3_palette import rgb555
 
 
 def pixels(path, guest):

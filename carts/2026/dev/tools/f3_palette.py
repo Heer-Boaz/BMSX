@@ -1,4 +1,8 @@
-"""2.2O colour ramp (3274) to a BMSX BGR555 CLUT entry."""
+"""BMSX BGR555 colours from RGB888 or the 2.2O colour ramp (3274)."""
+
+
+def rgb555(rgb):
+    return ((rgb >> 19) & 31) | ((rgb >> 6) & 0x3e0) | ((rgb << 7) & 0x7c00)
 
 
 def packed_color(program, addr, levels):

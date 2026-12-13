@@ -44,7 +44,7 @@ function goalkeeper_actor.register()
 			actioneffect_component.factory({state.effects.pickup,state.effects.power_contact}),
 		},
 		defaults = {
-			is_goalkeeper=true, visible=false, slot=10, goals=0, fouls=0, face=0, z=0, draw_z=0, fz=0,
+			is_goalkeeper=true, visible=false, slot=10, goals=0, fouls=0, face='idle', z=0, draw_z=0, fz=0,
 			walking=false, gesture=0, gait=0,
 			graphic=kit.ready_outer_layer, layer2=0, layer3=0, layer4=0, has_ball=false,
 			plain=0, boost=0,

@@ -12,7 +12,8 @@ import struct
 import sys
 
 import numpy as np
-from raster_capture import rgb555, pixels
+from f3_palette import rgb555
+from raster_capture import pixels
 
 ref = Path(__file__).resolve().parents[3] / 'powergoal/dev/reference'
 sys.path[:0] = [str(ref), str(ref/'tools')]

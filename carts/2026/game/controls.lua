@@ -4,8 +4,10 @@ local sound<const> = require('game/sound')
 -- A cabinet port, a team and a field record are three different identities.
 -- +08 is the permanent member, +18 is the currently steered actor (d680).
 local pad<const> = function(port)
-	return {port=port,shift=port*8,side=-1,member=0,dye=0,total=0,stage=0,rank=1,
-		goals=0,fouls=0,face=-1,face_step=0,face_wait=0,portrait=0}
+	local p<const> = {port=port,shift=port*8,side=-1,member=0,dye=0,total=0,stage=0,rank=1,
+		goals=0,fouls=0,face='idle',portrait=0,portrait_channel=port==0 and 'captain_1' or 'captain_2'}
+	p.portrait_play={target=p}
+	return p
 end
 
 local assign<const> = function(p,footballer)
@@ -65,7 +67,7 @@ local attach<const> = function(match,p,side)
 		local other<const> = match.cup.pads[1-p.port]
 		p.dye=other.actor and other.member==p.member and 1-other.dye or 0
 	end
-	p.side=side;p.stage=0;p.captain=captain;p.face=-1;p.portrait=p.member
+	p.side=side;p.stage=0;p.captain=captain;p.face='idle';p.portrait=p.member
 	captain.captain=p;captain.kit=side+0x1c+2*p.port
 	-- d6de starts the controller search at the captain, not at slot zero.
 	while match.players[i].control or match.players[i].sent_off do i=i+1 end

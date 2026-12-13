@@ -52,7 +52,7 @@ if args.replay:
         return True
 
     def glyph(frame,index,x,y):
-        uv,bank,w,h=struct.unpack_from('<4H',hud,144+8*index)
+        uv,bank,w,h=struct.unpack_from('<4H',hud,8*index)
         return match(frame,x,y,w,h,atlas,uv,256,bank)
 
     def flag(frame,team,x):

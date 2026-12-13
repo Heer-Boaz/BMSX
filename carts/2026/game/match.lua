@@ -90,9 +90,14 @@ function fixture:initialize()
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
 end
 
+local continue_whistle<const> = function()
+	sound.play(cues.whistle)
+end
+
 function fixture:bind()
 	self.net_shake=self.timelines:register('net_shake',net_shake.definition)
 	self:on({event='net_debris',handler=net_shake.debris})
+	self:on({event='continue_whistle',handler=continue_whistle})
 end
 
 function fixture:onspawn()
@@ -169,7 +174,7 @@ function fixture.advance(match,keys)
 	score.flags(match.score)
 	for port=0,1 do
 		local controller<const> = match.cup.pads[port]
-		if controller.actor then score.portrait(controller,controller.captain.face) end
+		if controller.actor then score.portrait(match.timelines,controller,controller.captain.face) end
 	end
 	if match.special then special.advance(match) end
 	if match.phase==match_phase.goal_celebration then return restart.advance(match) end

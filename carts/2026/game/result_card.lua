@@ -12,12 +12,12 @@ local begin<const> = function(f,match)
 		if pad.side>=0 then
 			local row<const> = #f.panels
 			local lost<const> = pad.side~=match.cup.side and match.score.goals[pad.side]<=match.score.goals[match.cup.side]
-			f.panels[row+1]={pad=pad,expression=lost and 5 or 3,x=-64-(row<<10),speed=0x400,scroll=0,face_on=true}
+			f.panels[row+1]={pad=pad,expression=lost and 'loss' or 'win',x=-64-(row<<10),speed=0x400,scroll=0,face_on=true}
 		end
 	end
 end
 
-local advance<const> = function(f)
+local advance<const> = function(f,timelines)
 	local age<const> = f.age
 	if age==76 then -- 1f9c8: one start for both the card and the following scene
 		sound.use_slots(music.round_clear.voices,15);music.band.start(music.round_clear,apu.sample_sequence())
@@ -37,16 +37,14 @@ local advance<const> = function(f)
 				panel.x=panel.x+panel.speed;panel.speed=panel.speed+(t<=113 and -24 or 24)
 			end
 		end
-		if t==82 then
-			local p<const> = panel.pad
-			p.face=panel.expression;p.face_step=0;p.face_wait=1
-		end
 		if t>=82 and panel.face_on then
 			-- 1ff9e's PF face is published ahead of the visible sprite.
 			-- 1fe58 clears it on the first exiting tile column. D6 is
 			-- the scroll minus the 31 entry steps (31 * (1024 - 360)).
-			if t>=315 and panel.x+panel.speed>=31*(1024-360)+0x1000 then panel.face_on=false
-			else portrait(panel.pad,panel.expression) end
+			if t>=315 and panel.x+panel.speed>=31*(1024-360)+0x1000 then
+				panel.face_on=false
+				timelines:stop(panel.pad.portrait_channel)
+			else portrait(timelines,panel.pad,panel.expression) end
 		end
 	end
 	return age==349+10*(#f.panels-1) -- 1fc92 waits for every panel to finish

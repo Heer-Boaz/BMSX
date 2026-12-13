@@ -12,6 +12,7 @@ sys.path[:0] = [str(ref), str(ref / 'tools')]
 from update_manifest import parse_driver
 from powergoal.roms import audit_roms, reconstruct
 from cartridge_art import pack_players
+from portrait_art import compile_portraits
 from pitch_art import pack_pitch
 from film_art import pack_confetti
 from staff_roll import pack_film
@@ -26,6 +27,10 @@ from score_art import pack_goal
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('rom', type=Path)
+parser.add_argument('--portraits', type=Path, default=cart / 'art/portraits.json',
+                    help='Authoring manifest; paths are relative to the manifest.')
+parser.add_argument('--portraits-only', action='store_true',
+                    help='Rebuild composite sprites, palettes and HUD without running MAME or rebuilding audio.')
 parser.add_argument("--mame", default=os.environ.get("MAME", "mame"), help="MAME executable for the offline EN instrument compiler")
 parser.add_argument('--cheers',choices=('without','with'),default='without',
                     help='World operator CHEERS switch; the factory 93C46 selects WITHOUT.')
@@ -38,6 +43,12 @@ regions, extents = reconstruct(chips, spec)
 program = regions['maincpu'][: extents['maincpu']]
 out = args.out
 out.mkdir(parents=True, exist_ok=True)
+portraits, portrait_colors = compile_portraits(args.portraits)
+print('players: records, unique pen tiles, component cells, kit banks:',
+      pack_players(program, regions, out, portraits, portrait_colors))
+pack_goal(program, regions, out, portraits)
+if args.portraits_only:
+    sys.exit(0)
 # 18be..18ce tests one MSB-first bit for the cue, NOT a global mute.
 # The build programs the original operator choice; there is no invented
 # settings screen and no sampled stadium trace.
@@ -54,11 +65,9 @@ special+=program[0x10bc6:0x10bce]+program[0x10bdc:0x10be4]
 (out/'ic_special.bin').write_bytes(special)
 pack_film(program,out)
 pack_confetti(program,regions,out)
-print('players: records, unique pen tiles, component cells, kit banks:', pack_players(program, regions, out))
 for stage in (1,8):
     print('field',stage,'texture pages, colours:',pack_pitch(program,regions,out,stage))
 pack_stadium(program,regions,out)
-pack_goal(program, regions, out)
 pack_start(program,regions,out)
 env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy', QT_QPA_PLATFORM='offscreen')
 machine=[args.mame,'intcup94','-rompath',str(args.rom.resolve().parent),'-video','none','-nothrottle','-nosleep',

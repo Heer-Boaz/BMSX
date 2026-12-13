@@ -9,11 +9,9 @@ local player_info<const> = require('video/player_info')
 struct ic_pose
 	left: u16
 	top: u16
-	first: u16
+	first: word
 	count: u16
-	bank: u16
-	flips: u8
-	reserved: u8
+	material: u16
 end
 struct ic_hud
 	uv: u16
@@ -21,7 +19,7 @@ struct ic_hud
 	size: word
 end
 local goal<const> = rom.resource('ic_goal')
-local glyphs<const>: *ic_hud = goal.addr+144
+local glyphs<const>: *ic_hud = goal.addr
 struct ic_cell
 	x: u8
 	y: u8
@@ -42,7 +40,7 @@ local patches<const>: *ic_color_patch = colors+4
 local directory,cells,pens,grass_bank,grass_clut,hud_mode,active_pitch,hud,cluts
 local sources<const> = {}
 local previous<const> = {[0]=-1,-1,-1,-1,-1,-1}
-local face_poses<const> = rom.resource('ic_faces').addr+512
+local face_poses<const> = rom.resource('ic_faces').addr
 local shown_pose<const> = {[0]=-1,-1}
 local chroma_row,chroma_phase
 local cycles<const> = rom.resource('ic_chroma').addr
@@ -240,7 +238,10 @@ local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror
 	local pose<const>: *ic_pose = &poses[graphic]
 	local parts<const>: *ic_cell = cells
 	local left<const>,top<const> = s16(pose->left),s16(pose->top)
-	local clut<const> = banks[pose->bank+palette_offset]
+	local material<const> = pose->material
+	local clut<const> = banks[(material&0x3fff)+palette_offset]
+	local flip_x<const> = (material&0x4000~=0)~=(not not mirror)
+	local flip_y<const> = material&0x8000~=0
 	for n=pose->first,pose->first+pose->count-1 do
 		local cell<const>: *ic_cell = &parts[n]
 		local dx,dy<const> = left+(cell->x<<4),top+(cell->y<<4)
@@ -261,8 +262,8 @@ local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror
 				tile_tags[slot]=tile+1
 			end
 			local u0,u1,v0,v1=u,u+15,v,v+15
-			if (pose->flips&1~=0)~=(not not mirror) then u0,u1=u1,u0 end
-			if pose->flips&2~=0 then v0,v1=v1,v0 end
+			if flip_x then u0,u1=u1,u0 end
+			if flip_y then v0,v1=v1,v0 end
 			if unit==256 and height==256 then
 				-- Unscaled F3 cells are exactly one texel per pixel.
 				if batch.word_count+4>batch.word_capacity then list.submit(batch);generation=generation+1 end

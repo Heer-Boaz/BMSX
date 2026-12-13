@@ -27,10 +27,13 @@ def selection_pens(rom):
         yield 0x1cda+i,0x10b,*char_panel(rom,[[0x30+i]],0x8200)
 
 
-def selection_cluts(rom):
+def selection_cluts(rom,portrait_colors):
     levels=rom[0x336e:0x338e]
     for i,addr in enumerate((*range(0x33496,0x33696,64),0x1b2a0,0x1b2e0)):
-        yield 0x170+i,[0]+[packed_color(rom,addr+2*k,levels) for k in range(1,32)]
+        colors=[0]+[packed_color(rom,addr+2*k,levels) for k in range(1,32)]
+        if f'captain/{i}' in portrait_colors:
+            colors.extend(portrait_colors[f'captain/{i}'])
+        yield 0x170+i,colors
     # 1c3e8 / 4582: bank 32/34 fades a selected flag by twelve DAC steps.
     for n in range(1,13):
         dark=bytes(max(0,v-6*n) for v in levels)

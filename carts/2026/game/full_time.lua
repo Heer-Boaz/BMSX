@@ -1,4 +1,4 @@
-local cues<const> = require('audio/field_cues')
+local referee<const> = require('content/continue_referee')
 local match_phase<const> = require('rules/match_phase')
 local apu<const> = require('cartlib/apu')
 local music<const> = require('game/music')
@@ -25,6 +25,14 @@ local begin<const> = function(match)
 	match.phase=match_phase.full_time
 	local versus<const> = match.teams[0].count>0 and match.teams[1].count>0
 	match.result={scene=time_up,versus=versus,field_phase=field_phase,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
+end
+
+local accept<const> = function(match)
+	local f<const> = match.result
+	f.scene=accepted;f.age=0
+	match.timelines:register('continue_referee',referee.accepted)
+	match.timelines:play('continue_referee')
+	sound.play(0x08)
 end
 
 local advance<const> = function(match,pressed)
@@ -67,10 +75,12 @@ local advance<const> = function(match,pressed)
 			else f.scene=offer end
 		end
 	elseif f.scene==offer then
-		if age==32 then f.portrait=0;f.watch_on=true;f.sign=match.credits==0 end
+		if age==32 then
+			match.timelines:register('continue_referee',referee.wait)
+			match.timelines:play('continue_referee')
+			f.watch_on=true;f.sign=match.credits==0
+		elseif age>32 then match.timelines:advance('continue_referee') end
 		if age>=34 then
-			local p<const> = (age-32)%220
-			f.portrait=p<170 and 0 or 1
 			if match.credits~=0 then f.sign=false end
 			if was_paid==0 then
 				if age==34 then return true end
@@ -80,17 +90,20 @@ local advance<const> = function(match,pressed)
 				f.watch=f.watch-(keys&0xb0~=0 and 10000 or 167)
 				if f.watch>=0 then return true end
 				f.watch=0
-				if f.paid==0 then f.age=0;f.scene=refused;f.portrait=2;return true end
+				if f.paid==0 then
+					f.age=0;f.scene=refused
+					match.timelines:register('continue_referee',referee.refused)
+					match.timelines:play('continue_referee')
+					return true
+				end
 			end
-			f.idle_phase=p;f.age=0;f.sign=false
+			f.sign=false
 			f.watch_on=s.goals[0]~=s.goals[1] or match.shootout~=nil or match.round==7 -- e77e..e78c
-			if f.watch_on then f.scene=accepted;f.portrait=0;sound.play(0x08) else f.scene=choice end -- e7a2
+			if f.watch_on then accept(match) else f.scene=choice;f.age=0 end
 		end
 	elseif f.scene==refused then
-		-- ea96: three five-tick transitions before the final seated pose.
-		if age<15 then f.portrait=2+age//5 else f.portrait=5 end
-		-- The coach and stopped watch remain on the field during the fade.
-		if age==109 then f.scene=over;f.age=0 end -- 281c8 lays out the stadium
+		-- The referee and stopped watch remain on the field during the fade.
+		if match.timelines:advance('continue_referee').ended then f.scene=over;f.age=0 end
 	elseif f.scene==over then
 		-- 281c8 to 3eac: 18 ticks on the existing match field, 26
 		-- after 25c90 returns. The banner owns its clock from cue 56.
@@ -105,10 +118,7 @@ local advance<const> = function(match,pressed)
 		if t==343 then f.scene=attract end
 		return t>=2 and t<=42
 	elseif f.scene==accepted then
-		-- eaae: paid CONTINUE has a different coach program from refusal.
-		f.portrait=age<120 and 0 or (age<140 and 6 or 7)
-		if age==140 then sound.play(cues.whistle) end -- e7c6
-		if age==198 then
+		if match.timelines:advance('continue_referee').ended then
 			for port=0,1 do
 				local pad<const> = match.cup.pads[port]
 				if pad.side>=0 and f.paid&(1<<port)==0 then controls.leave(match,pad) end
@@ -128,18 +138,18 @@ local advance<const> = function(match,pressed)
 	elseif f.scene==choice then
 		-- e860: appeared only after a paid drawn match, not a free
 		-- penalty shootout at every drawn full-time whistle.
-		f.portrait=(f.idle_phase+age)%220<170 and 0 or 1
+		match.timelines:advance('continue_referee')
 		if age>16 and not f.confirmed then
 			if age<616 and keys&0xb0==0 then
 				if keys&3~=0 then f.choice=1-f.choice end
 			else f.confirmed=age end
 		elseif f.confirmed and age==f.confirmed+16 then
-			f.scene=accepted;f.age=0;f.portrait=0;sound.play(0x08) -- e7a2 after e860
+			accept(match)
 		end
 	elseif f.scene==qualified then
 		-- 1f932 transfers a win to the score/opponent-selection task.
 		-- Its following opponent is not the first-round French team.
-		if card.advance(f) then
+		if card.advance(f,match.timelines) then
 			if match.round==7 then f.scene=champion;f.age=0
 			else f.scene=opponent_select;cup.enter(match,f) end
 		end

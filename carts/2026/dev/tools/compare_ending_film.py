@@ -11,7 +11,8 @@ from pathlib import Path
 import struct
 
 import numpy as np
-from raster_capture import rgb555, pixels
+from f3_palette import rgb555
+from raster_capture import pixels
 from stadium_pixels import sample, ref, parse_driver, audit_roms, reconstruct, flipped_tile
 
 

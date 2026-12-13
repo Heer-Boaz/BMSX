@@ -32,7 +32,7 @@ local react<const> = function(self)
 	local effect<const> = self.hit_flags
 	if effect==contact.captain_sweep then
 		sound.play(cues.sweep)
-		self.face=2
+		self.face='hit'
 		local heading<const> = self.attacker.facing
 		self.hit_heading=heading
 		if (self.facing-heading+64)&128~=0 then
@@ -45,11 +45,11 @@ local react<const> = function(self)
 	if effect==contact.knockdown then
 		match.ball:drop(match.owner,self)
 		sound.play(cues.body_hit)
-		self.face=1
+		self.face='knockdown'
 		return '/knockdown'
 	end
 	sound.play(cues.body_hit)
-	self.face=2
+	self.face='hit'
 	if effect==contact.knock_back then
 		match.ball:drop(match.owner,self)
 		self.facing=(self.target+64)&128
@@ -76,7 +76,7 @@ local recover<const> = function(self)
 	else
 		self.pursuing=false
 	end
-	self.action,self.reaction,self.face=0,false,0
+	self.action,self.reaction,self.face=0,false,'idle'
 	self.target,self.z=self.facing,0
 	return '/ready'
 end
@@ -169,7 +169,7 @@ local add_states<const> = function(states)
 		finished=function(self)
 			self.reaction,self.target=false,self.facing
 			self.task,self.play,self.remaining=0,0,0
-			self.face,self.z,self.hit_flags=0,0,0
+			self.face,self.z,self.hit_flags='idle',0,0
 			return '/ready'
 		end,
 	}

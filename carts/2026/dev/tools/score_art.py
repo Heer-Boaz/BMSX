@@ -68,14 +68,8 @@ def score_shapes(rom,staff_shapes):
         w,tiles,_=caption_line(rom,p)
         yield ident,0x105,w,3,tiles
 
-    # 1ffba..1ffd6: the opponent's defeated member uses strip 5; a
-    # winner uses strip 3. FF is a jump, not the pose in that column.
-    poses=set()
-    for member in range(8):
-        for expression in (3,5):
-            p=0x1df7e+64*member+8*expression
-            poses.update(rom[p+4+i] for i in range(4) if rom[p+i]!=255)
-    for pose in sorted(poses):
+    # Three win and three loss drawings for each of the eight members.
+    for pose in (*range(56,80),*range(104,128)):
         p,=struct.unpack_from('>I',rom,0x1dcbe+4*pose)
         yield 0x1900+pose,0x10f,*tile_rectangle(rom,p)
     for ident,p,bank in finish_rects(rom):
@@ -86,15 +80,8 @@ def score_shapes(rom,staff_shapes):
         yield 0x1a20+i,0x105,1,2,[struct.unpack_from('>H',rom,p+2*i)[0] for p in (0x377ae,0x377c2)]
 
 
-def pack_goal(rom, regions, out):
-    # Task 33, original tables 22476/225b8. Preserve each team's four
-    # (hold,portrait) choices; zero hold means do not advance again.
+def pack_goal(rom, regions, out, portraits):
     data=bytearray()
-    for kind in range(3):
-        for action in range(1,7):
-            p=struct.unpack_from('>I',rom,0x22476+action*4)[0]
-            data+=rom[p:p+4]
-            data+=rom[p+4+4*kind:p+8+4*kind]
     # The animated 384f8 rectangle fills the screen at 128x magnification.
     # A single indexed page can be sampled at clipped source UVs throughout
     # the zoom; no oversized polygon or resident RGBA image is needed.
@@ -133,9 +120,13 @@ def pack_goal(rom, regions, out):
         flags+=row
     (out/'ic_flags.bin').write_bytes(flags)
     # Two 48x32 resident panel slots. The seat uploads only on a changed
-    # published pose. The 80 frames live in mapped ROM, never in the heap.
+    # published pose. Only idle, knockdown and hit play on the HUD;
+    # the result screen uses the PF versions in score_shapes.
     faces=bytearray()
-    for pose,p in enumerate(struct.unpack_from('>80I',rom,0x1dcbe)):
+    for pose,p in enumerate(struct.unpack_from('>56I',rom,0x1dcbe)):
+        if pose in portraits:
+            faces+=portraits[pose].pens
+            continue
         pixels=bytearray(48*32)
         for i,t in enumerate(tile_words(rom,p+4,6)):
             pens=decode_tile(regions['tilemap'][128*t:128*t+128],regions['tilemap_hi'][64*t:64*t+64],'tilemap')
@@ -143,7 +134,7 @@ def pack_goal(rom, regions, out):
                 pos=(16*(i//3)+y)*48+16*(i%3)
                 pixels[pos:pos+16]=bytes(k&31 for k in pens[y*16:y*16+16])
         faces+=pixels
-    (out/'ic_faces.bin').write_bytes(rom[0x1df7e:0x1e17e]+faces)
+    (out/'ic_faces.bin').write_bytes(faces)
     for port in range(2): glyph(48*port,192,48,32,0x10f if port==0 else 0x166)
     rectangle(144,224,3,tile_words(rom,0x39e18+4,6),0x10e)  # 1e226: inactive panel
     for x,y,bank,width,height,pixels in hud_pens(rom):

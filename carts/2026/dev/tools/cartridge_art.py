@@ -15,7 +15,7 @@ from team_colors import pack_colors
 from finish_art import finish_pens, picture
 
 
-def pack_players(program, regions, out):
+def pack_players(program, regions, out, portraits, portrait_colors):
     # c6ce/c73e/cde6 + 68ca use both art sets, not just fixed overhead LOD0.
     # Only pack graphics selected by this cartridge.
     bases = [(0xA1, 24), (0xB9, 80), (0x109, 80), (0x159, 56), (0x191, 200),
@@ -70,7 +70,24 @@ def pack_players(program, regions, out):
         if key not in runs:
             runs[key]=len(cells)//4
             cells.extend(key)
-        records[graphic]=struct.pack('<hhHHHBB',left,top,runs[key],len(key)//4,bank,flips,0)
+        # A dense portrait set can cross 65535 cells. Keep the 12-byte
+        # descriptor, but address runs with a word, not a halfword.
+        records[graphic]=struct.pack('<hhIHH',left,top,runs[key],len(key)//4,bank | flips << 14)
+
+    def bitmap(ident,bank,w,h,pixels,left=0,top=0,mirror=False):
+        seq=bytearray()
+        for y in range(0,h,16):
+            for x in range(0,w,16):
+                pen=bytearray(256)
+                n=min(16,w-x)
+                for j in range(min(16,h-y)):
+                    offset=(j+y)*w+x
+                    pen[16*j:16*j+n]=pixels[offset:offset+n]
+                if any(pen):
+                    k=unique.setdefault(bytes(pen),len(unique))
+                    col=(w-1-x if mirror else x)//16
+                    seq.extend(struct.pack('<BBH',col,y//16,k))
+        record(ident,left,top,bank,int(mirror),seq)
 
     def tile(number,cache,region,mask):
         if number not in cache:
@@ -110,6 +127,13 @@ def pack_players(program, regions, out):
         # 22760 uses 1d3ba instead of 38fa: reverse tile order AND pen
         # direction, about this particular frame's own width.
         right_panel = bank == 0x101
+        if ident in portraits:
+            image=portraits[ident]
+            # Mirror around the original panel, including the transparent
+            # tail of a non-tile-aligned final column.
+            left=w*16-image.left-((image.width+15)&~15) if right_panel else image.left
+            bitmap(ident,bank,image.width,image.height,image.pens,left,image.top,right_panel)
+            continue
         seq = bytearray()
         for i, t in enumerate(tiles):
             slot = tile(t, pf_cache, 'tilemap', 31)
@@ -120,18 +144,7 @@ def pack_players(program, regions, out):
     sign=picture(program,0xeac0)
     logo=picture(program,0x3a9e8)
     for ident,bank,w,h,pixels in chain(finish_pens(program,sign),title_pens(program,logo),cup_pens(program),station_pens(program),selection_pens(program)):
-        seq=bytearray()
-        for y in range(0,h,16):
-            for x in range(0,w,16):
-                pen=bytearray(256)
-                n=min(16,w-x)
-                for j in range(min(16,h-y)):
-                    offset=(j+y)*w+x
-                    pen[16*j:16*j+n]=pixels[offset:offset+n]
-                if any(pen):
-                    k=unique.setdefault(bytes(pen),len(unique))
-                    seq.extend(struct.pack('<BBH',x//16,y//16,k))
-        record(ident,0,0,bank,0,seq)
+        bitmap(ident,bank,w,h,pixels)
     size=max(records)+1
     raw = bytearray(size * 12)
     for ident, row in records.items():
@@ -167,7 +180,8 @@ def pack_players(program, regions, out):
         palettes+=struct.pack('<I64H',0x102+i,0,*row,*([0]*32))
     for i,slot in enumerate((0x40,0x36,0x38,0x3a,0x01)):
         row=[packed_color(program,0x33356+32*slot+2*p,levels) for p in range(1,32)]
-        palettes+=struct.pack('<I64H',0x107+i,0,*row,*([0]*32))
+        extra=portrait_colors['referee'] if i==0 and 'referee' in portrait_colors else [0]*32
+        palettes+=struct.pack('<I64H',0x107+i,0,*row,*extra)
     colors=sign[3]
     palettes+=struct.pack('<I64H',0x10c,*colors,*([0]*(64-len(colors))))
     # 13ad2 and the P1 portrait palette publish skin/hair, gradient and
@@ -181,8 +195,8 @@ def pack_players(program, regions, out):
             addrs[25:]=[0x13974+2*i for i in range(7)]
         pal=[packed_color(program,a,levels) for a in addrs[1:]]
         palettes+=struct.pack('<I64H',bank,0,*pal,*([0]*32))
-    for bank,colors in chain(title_cluts(program,logo),selection_cluts(program)):
+    for bank,colors in chain(title_cluts(program,logo),selection_cluts(program,portrait_colors)):
         palettes+=struct.pack('<I64H',bank,*colors,*([0]*(64-len(colors))))
     (out/'ic_cluts.bin').write_bytes(palettes)
-    pack_colors(program,palettes,out)
+    pack_colors(program,palettes,out,portrait_colors)
     return len(records),len(unique),len(cells)//4,len(palettes)//132

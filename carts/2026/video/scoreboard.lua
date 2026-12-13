@@ -1,5 +1,6 @@
 local art<const> = require('video/indexed')
 local player_info<const> = require('video/player_info')
+local reactions<const> = require('content/coach_reactions')
 -- X starts at 16 times the original PF program column.
 rodata caption_x: u8[] = {32,48,32,0,48,48,16}
 local big<const> = 0x1880
@@ -60,7 +61,7 @@ local draw<const> = function(batch,match)
 		local p<const> = s.panels[side]
 		if p.frame~=-1 then
 			local x,y=side==0 and 16 or 224,144
-			if p.action==4 then
+			if p.action==reactions.celebrate then
 				-- 225b2: the three coach classes have different PF offsets.
 				if p.coach==1 then x=x-16 elseif p.coach==0 then y=y-32 else y=y-48 end
 			end

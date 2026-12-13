@@ -33,10 +33,9 @@ def panel(ids,count,face=False):
     mask=bytearray(48*32)
     if face:
         with args.hud.with_name('ic_faces.bin').open('rb') as poses:
-            poses.seek(512)  # member zero, expression zero, first frame
             mask[:]=bytes(bool(pen) for pen in poses.read(48*32))
     for id,y0 in ids:
-        uv,_,size=struct.unpack_from('<HHI',hud,144+8*id)
+        uv,_,size=struct.unpack_from('<HHI',hud,8*id)
         w,h=size&65535,size>>16
         for y in range(h):
             start=uv+y*256
@@ -47,7 +46,7 @@ def panel(ids,count,face=False):
 
 check('P1 face and border',original(3050),native(325),(0,16,48,48),panel([(30,0)],1380,face=True))
 check('P2 panel and INSERT COIN',original(3050),native(325),(272,16,320,48),panel([(29,0),(31,8)],1468))
-check('waiting coach, inner panel',original(10920),native(7400),(112,64,208,128))
+check('waiting referee, inner panel',original(10920),native(7400),(112,64,208,128))
 check('full PIC coin sign',original(10920),native(7400),(69,137,256,150))
 check('watch bezel',original(10920),native(7400),(136,161,184,172))
 check('stopped watch including digits',original(12150),native(8400),(144,176,176,192))

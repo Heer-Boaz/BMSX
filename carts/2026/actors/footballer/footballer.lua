@@ -40,7 +40,7 @@ function footballer_actor.register()
 			fsm_component.factory({'duel'}),
 		},
 		defaults = {
-			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face=0,
+			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face='idle',
 			z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0,
 			new_turn=true, last_receiver=-1, play=0, aerial=0, place=0, pose_stride=8, kick_graphic=0,
 			plain=0, gait=0, side_gait=0, idle=0, stride=0, overlay=0, graphic=field_kit.ready,
