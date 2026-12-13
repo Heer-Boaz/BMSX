@@ -20,12 +20,14 @@ export class GuestFixture {
 	public entryReached = false;
 	public callPending = false;
 	public lastCallCycles = 0;
-	/** The base of the frame the pending call was begun in; 0 on an empty thread. */
+	private exceptionThread = 0;
+	private exceptionDepth = -1;
 	private readonly suiteSlot: string;
 	private readonly stoppedGrant: FrameState = createGuestGrant();
 	private readonly runGrant: FrameState = createGuestGrant();
 
-	public constructor(public readonly runtime: Runtime, public readonly program: BuiltTestCartridge) {
+	public constructor(public readonly runtime: Runtime, public readonly program: BuiltTestCartridge,
+		private readonly bindingChanged: () => void) {
 		this.suiteSlot = buildModuleSlotName(program.suite.modulePath);
 	}
 
@@ -53,6 +55,12 @@ export class GuestFixture {
 		this.beginCall('bind', [cpu.getGlobalByKey(pool.intern(this.suiteSlot)), caseName === null ? valueNil() : valueString(pool.intern(caseName))]);
 	}
 
+	public get observingException(): boolean { return this.exceptionDepth !== -1; }
+
+	public atExceptionReturn(): boolean {
+		return this.observingException && this.runtime.machine.cpu.readThreadFrameDepth(this.exceptionThread) <= this.exceptionDepth;
+	}
+
 	/** A physical exception returns first; it is never truncated to admit a host call. */
 	public advance(args: readonly Value[], cycles: number): boolean {
 		const runtime = this.runtime, cpu = runtime.machine.cpu;
@@ -67,7 +75,14 @@ export class GuestFixture {
 		if (!this.callPending) {
 			const exceptionDepth = cpu.readExceptionReturnFrameDepth();
 			if (exceptionDepth !== -1) {
+				// IRQ returns are not host completion frames. Observe the interrupted
+				// thread before it executes ordinary game code on the fixture grant.
+				this.exceptionThread = cpu.activeThread.address;
+				this.exceptionDepth = exceptionDepth;
+				this.bindingChanged();
 				advanceGuest(runtime, this.runGrant, cycles);
+				this.exceptionDepth = -1;
+				this.bindingChanged();
 				this.lastCallCycles = runtime.machine.scheduler.nowCycles - before;
 				return false;
 			}
