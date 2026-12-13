@@ -45,6 +45,16 @@ function bytecode.patch_branch(instruction_words, instruction_index, j)
 	instruction_words[instruction_index] = (word & 0xffff) | ((j + isa.jump_bias) << 16)
 end
 
+-- Pending expression exits link backwards through D until the join.
+function bytecode.patch_chain(state, head)
+	local words<const> = state.words
+	while head ~= 0 do
+		local previous<const> = words[head] >> 16
+		bytecode.patch_branch(words, head, #words - head)
+		head = previous
+	end
+end
+
 function bytecode.write_instruction_words(instruction_words, address)
 	local target: *u32 = address
 	for index = 1, #instruction_words do

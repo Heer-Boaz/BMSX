@@ -1,5 +1,5 @@
 module<const>
-local number_type<const> = __bmsx_number_type
+local codegen<const> = require('compiler/codegen')
 local bytecode<const> = require('compiler/bytecode')
 local isa<const> = require('bmsx/blua32')
 local semantic<const> = require('compiler/semantic')
@@ -38,35 +38,8 @@ local opcode_by_unary_operator<const> = {
 	[syntax.unary_length] = isa.op_len,
 }
 
--- Each prototype appends one contiguous K range while emitting its body.
--- Like lj_parse.c, intern per function; float keys use bits, not Lua equality.
-local constant<const> = function(state, value)
-	local indices = state.constants
-	local key = value
-	if number_type(value) == 'float' then
-		if not state.floats then state.floats = {} end
-		indices = state.floats
-		key = blua32.float_bits(value)
-	end
-	local index = indices[key]
-	if index == nil then
-		local pool<const> = state.program.const_pool
-		index = #pool - state.constant_base
-		pool[#pool + 1] = value
-		indices[key] = index
-	end
-	return index
-end
-
-local reserve_register<const> = function(state)
-	local register<const> = state.free_register
-	local free_register<const> = register + 1
-	state.free_register = free_register
-	if free_register > state.max_stack then
-		state.max_stack = free_register
-	end
-	return register
-end
+local constant<const> = codegen.constant
+local reserve_register<const> = codegen.reserve_register
 
 local identifier_register<const> = function(state, expression)
 	local binding<const> = expression.binding
@@ -76,19 +49,7 @@ local identifier_register<const> = function(state, expression)
 	return state.local_register_base + binding.slot
 end
 
--- A field uses an 8-bit K, an integer key an immediate. Other keys,
--- including fields outside the short range, use a temporary register.
-local table_key<const> = function(state, words, key)
-	if type(key) == 'string' then
-		local index<const> = constant(state, key)
-		if index <= isa.max_short_operand then return isa.op_getfield, index end
-	elseif key >= 1 and key <= isa.max_short_operand and key % 1 == 0 then
-		return isa.op_geti, key
-	end
-	local register<const> = reserve_register(state)
-	bytecode.emit_ad(words, isa.op_loadk, register, constant(state, key))
-	return isa.op_gett, register
-end
+local table_key<const> = codegen.table_key
 
 local emit_accessor<const> = function(state, words, path, base, writing)
 	local accessor, key
@@ -367,25 +328,9 @@ emit_results = function(state, words, expression, base, operand)
 	end
 end
 
-local emit_store<const> = function(words, base, kind, key, value)
-	local op = isa.op_sett
-	if kind == isa.op_getfield then op = isa.op_setfield
-	elseif kind == isa.op_geti then op = isa.op_seti end
-	if value < 0 then
-		-- SETTK, SETFIELDK and SETIK follow their register variants.
-		op = op + 1
-		value = -1 - value
-	end
-	bytecode.emit_abc(words, op, base, key, value)
-end
+local emit_store<const> = codegen.emit_store
 
--- A negative operand denotes K[-1-operand], as in the host encoder.
-local short_operand<const> = function(state, expression)
-	if expression.constant_value ~= nil then
-		local index<const> = constant(state, expression.constant_value)
-		if index <= isa.max_short_operand then return -1 - index end
-	end
-end
+local short_operand<const> = codegen.short_operand
 
 local emit_table<const> = function(state, words, expression, target, temporary)
 	local saved<const> = state.free_register
@@ -418,7 +363,7 @@ local emit_table<const> = function(state, words, expression, target, temporary)
 			else
 				kind, key = isa.op_gett, emit_value_register(state, words, field.key)
 			end
-			local value<const> = short_operand(state, field.value) or emit_value_register(state, words, field.value)
+			local value<const> = short_operand(state, field.value.constant_value) or emit_value_register(state, words, field.value)
 			emit_store(words, base, kind, key, value)
 		end
 		state.free_register = free
@@ -431,8 +376,8 @@ end
 -- BLua32 has VK and KV, not KK. Select one short operand, without
 -- reordering evaluation when > and >= reverse the comparison.
 local binary_operands<const> = function(state, words, expression)
-	local right = short_operand(state, expression.right)
-	local left = not right and short_operand(state, expression.left)
+	local right = short_operand(state, expression.right.constant_value)
+	local left = not right and short_operand(state, expression.left.constant_value)
 	if not left then left = emit_value_register(state, words, expression.left) end
 	if not right then right = emit_value_register(state, words, expression.right) end
 	local operator<const> = expression.operator
@@ -462,15 +407,8 @@ local emit_comparison_expression<const> = function(
 		result_target = reserve_register(state)
 	end
 	local operator<const> = expression.operator
-	bytecode.emit_ad(instruction_words, isa.op_kbool, result_target, 0)
-	bytecode.emit_compare(
-		instruction_words,
-		opcode_by_comparison_operator[operator],
-		operator == syntax.binary_not_equal and 0 or 1,
-		left_register,
-		right_register
-	)
-	bytecode.emit_ad(instruction_words, isa.op_kbool, result_target, 1)
+	codegen.compare(instruction_words, result_target, opcode_by_comparison_operator[operator],
+		operator == syntax.binary_not_equal and 0 or 1, left_register, right_register)
 	if result_target ~= target then
 		bytecode.emit_ad(
 			instruction_words,
@@ -613,12 +551,7 @@ emit_value = function(
 		)
 		return target
 	end
-	local value<const> = expression.constant_value
-	if number_type(value) == 'integer' and value >= isa.min_signed_d and value <= isa.max_signed_d then
-		bytecode.emit_ad(instruction_words, isa.op_ksmi, target, value)
-	else
-		bytecode.emit_ad(instruction_words, isa.op_loadk, target, constant(state, value))
-	end
+	codegen.load_value(state, instruction_words, target, expression.constant_value)
 	return target
 end
 
@@ -720,7 +653,7 @@ local emit_assignment<const> = function(state, words, statement)
 	end
 	local values
 	if n == 1 and #exprs == 1 then
-		values = (first.base or first.environment_key) and short_operand(state, exprs[1])
+		values = (first.base or first.environment_key) and short_operand(state, exprs[1].constant_value)
 			or emit_value_register(state, words, exprs[1])
 	else
 		values = state.free_register
@@ -1209,15 +1142,7 @@ local compile_function<const> = function(state)
 		emit_return(state, instruction_words, return_register, isa.fixed_value_count_bias)
 	end
 
-	return {
-		instruction_words = instruction_words,
-		address_slot = state.function_expression.address_slot,
-		constant_base = state.constant_base,
-		constant_count = #state.program.const_pool - state.constant_base,
-		parameter_count = parameter_count, vararg = state.function_expression.vararg,
-		max_stack = state.max_stack,
-		upvalue_records = state.upvalue_records,
-	}
+	codegen.finish(state, instruction_words, state.function_expression.address_slot, state.function_expression.vararg)
 end
 
 local binding_register<const> = function(state, binding)
@@ -1268,30 +1193,19 @@ compile_tree = function(program, expression, parent)
 		build_upvalue_records(state)
 	else
 		state.owner_upvalue_index = 0
-		state.upvalue_records = {
-			{ in_stack = true, immutable = true, index = program.root_const_pool_register },
-		}
+		state.upvalue_records = codegen.root_upvalues
 	end
-	local proto<const> = compile_function(state)
-	if proto.max_stack > isa.max_function_slots then
-		error('[load:' .. program.chunk_name .. '] function or expression needs too many registers')
-	end
-	if proto.constant_count > isa.max_d + 1 then
-		error('[load:' .. program.chunk_name .. '] function has too many constants')
-	end
-	local protos<const> = program.protos
-	protos[#protos + 1] = proto
+	compile_function(state)
 	local children<const> = expression.semantic_state.children
 	for index = 1, #children do compile_tree(program, children[index], state) end
 end
 
-function compiler.compile(chunk, chunk_name, root_const_pool_register, environment, external_scope)
+function compiler.compile(chunk, chunk_name, environment, external_scope)
 	local root<const> = semantic.bind(chunk, chunk_name, environment ~= nil, external_scope and external_scope.names)
 	local program<const> = {
 		protos = {},
 		const_pool = {},
 		chunk_name = chunk_name,
-		root_const_pool_register = root_const_pool_register,
 		environment = environment,
 		external_scope = external_scope,
 	}

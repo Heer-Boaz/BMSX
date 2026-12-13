@@ -263,7 +263,27 @@ return function(value)
 end
 ]=]))()(41)()
 assert(leaf() == 41)
+-- A directly emitted root must also retain its own K range, including
+-- captured guest references, after its producer is gone.
+local function make_predicate()
+ local emit = lua_compiler.function_builder
+ local fn = emit.new(1, '=predicate')
+ emit.argument(fn, 1, 'enabled')
+ local skip = emit.branch(fn, false, 0)
+ emit.literal(fn, function(values, key) return values[key] end)
+ emit.literal(fn, { name = 'active' })
+ emit.argument(fn, 1, 'key')
+ emit.call(fn, 2, 1)
+ emit.equal(fn, nil)
+ emit.negate(fn)
+ emit.join(fn, skip)
+ return emit.finish(fn)
+end
+local predicate = make_predicate()
+assert(predicate({}) == nil)
 halt_until_irq
+assert(predicate({ enabled = true, key = 'name' }))
+assert(predicate({ enabled = true, key = 'other' }) == false)
 local v, first, last, difference, fraction = leaf()
 assert(v == 41 and first == 'v0' and last == 'v129' and difference == 99959 and fraction == 44.25)
 -- The early RETURN can be reached after the first closure, via goto.

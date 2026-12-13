@@ -260,3 +260,90 @@ Cortex-A7 (37 cases, seven restores, including a retained nested closure
 with more than 256 constants); BIOS load, RAM instruction watches and
 retained frame tests; GC pressure/stress, runtime replay, cross-core and
 libretro rewind; TypeScript build and 105 native CTests.
+
+## Direct emission for closed functions — against d410292e2
+
+**Do not manufacture a source program for an operation that already has
+all its bindings.** The text parser isn't on these paths. Changing the
+syntax factory to emit on each constructor call would also be incorrect:
+by the time a caller constructs an AND, both children have already been
+constructed. A nested function's body can precede its parameter list.
+The producer must determine evaluation order.
+
+- [function_builder](../machine/bios/compiler/function_builder.lua) emits
+  a single fixed-parameter function. The only operands are arguments,
+  literal captures and live temporaries. As in
+  [LuaJIT's parser](../third_party/luajit/src/lj_parse.c), temporary slots
+  are a stack and outstanding branches link through the code buffer.
+  The fallthrough overwrites the result slot; a taken branch keeps the
+  actual value, including nil. No AST or scope pass, no environment and
+  no outer function to instantiate the actual function.
+- [codegen](../machine/bios/compiler/codegen.lua) owns the shared K range,
+  operand selection, slot reservation, comparison, store and prototype
+  layout. Both frontends use the same encoder, linker, pool capture and
+  closure creation. There is no new VM instruction or runtime dispatch.
+- [Matchers](../cartlib/event_matcher.lua) emit each rule in read order,
+  capturing the actual operands, not an array of operand indices. This
+  still gives distinct rules distinct code blocks. It does **not** make
+  equal instruction layouts share a mutable pool. [Timeline apply](../cartlib/timeline/apply.lua)
+  emits field paths and writer calls directly at existing shape-cache
+  misses, retaining the paths needed to bind outputs.
+- [Input](../cartlib/input/action_parser.lua) shares the factory and
+  requirement masks of a single action with one modifier by its original
+  modifier token. That token includes negation and parameters; the state
+  index is always 1. Names and bound evaluators are not shared. This took
+  input factory compilations from 19 to 5 and 3 to 2 respectively.
+  A compound expression such as `?(x[jp])` is not a bare action.
+- Generated lexical programs (including input factories, ActionEffects
+  and timeline evaluation) still use syntax and binding. A general
+  builder for mutable locals, nested captures, open results and control
+  flow would need those semantics too. This is not a new text compiler.
+
+### Native O3 demos, 3,600 host steps from reset
+
+Same input words and PC method as above. Both BIOS and cart debug text
+matched release text in both builds. Frontend attribution includes the
+event matcher, timeline apply, their former syntax generators, input
+parser and action program syntax. Counts are gross physical allocator
+bytes, not the live set. Count linked roots at closure creation, including
+the ones that no longer enter compile_chunk.
+
+| Metric | Pietious before → after | Nemesis S before → after |
+| --- | ---: | ---: |
+| BIOS compiler bytes | 2,342,384 → 1,218,584 | 729,720 → 603,920 |
+| Cart frontend bytes | 90,080 → 37,208 | 29,968 → 24,232 |
+| Combined | 2,432,464 → 1,255,792 (−48.4%) | 759,688 → 628,152 (−17.3%) |
+| All allocation PCs | 6,166,920 → 4,980,288 | 4,237,696 → 4,082,560 |
+| BIOS compiler objects | 11,034 → 5,698 | 3,503 → 2,846 |
+| Chunks / functions | 82 / 208 → 68 / 122 | 21 / 55 → 20 / 43 |
+| Instruction words | 2,822 → 2,030 | 736 → 694 |
+| Arena bytes (reservation unchanged) | 22,016 → 14,544 | 5,728 → 5,008 |
+| BIOS compiler PC observations | 460,121 → 247,903 | 131,713 → 114,174 |
+| Generated-code PC observations | 1,704,163 → 1,705,129 | 1,243,636 → 1,243,630 |
+| CPU slice consumed cycles, first 100 steps | 14,745,512 → 12,497,076 | 6,183,626 → 6,014,811 |
+| CPU slice consumed cycles, whole run | 106,687,148 → 104,455,854 | 113,377,717 → 113,148,119 |
+| Peak occupied heap at step end | 2,806,008 → 2,763,960 | 2,204,848 → 2,346,272 |
+| Occupied after forced collection at end | 2,397,304 → 2,383,104 | 1,699,344 → 1,698,936 |
+
+The gain is in admission, **not** faster execution of the generated
+functions. The BIOS ROM grows by 4,588 bytes and both cart ROMs shrink
+by 3,044 bytes each. The higher Nemesis S heap peak occurs much later:
+its second collection starts at step 2,453 instead of 1,661, well after
+the last compilation at step 555. Peak in the first 100 steps actually
+falls from 1,619,136 to 1,590,304. This is not evidence of more retained
+compiler data. Syntax construction and semantic binding still account for
+983,856 / 517,424 BIOS bytes respectively.
+
+Instrumentation reproduced each new run's state, GX words and cycle
+stream exactly. Across revisions the demos ended at the same tick counts
+(3,599 / 3,598). Nemesis S GX commands matched, as did the last three
+software-rendered images. Pietious GX commands differed; the final image
+differed in 129 of 49,152 pixels at x=33..49, y=104..119. Do not infer
+lockstep gameplay or a physical Mini frame-time win.
+
+Validation: 2025 event matcher, input action program and timeline plus
+cartlib_test progression on the TS tooling host; O0/O3 frame evaluation
+on TS, native and QEMU Cortex-A7 (37 cases, seven restores), including a
+directly emitted root retaining a table and function; BIOS load, RAM
+instruction watches, firmware frame evaluation, GC pressure/stress and
+runtime replay including cross-core and libretro rewind.

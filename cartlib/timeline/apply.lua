@@ -1,6 +1,5 @@
 local timeline_apply<const> = {}
-local apply_syntax<const> = require('cartlib/timeline/apply_syntax')
-local compile_syntax<const> = lua_compiler.compile_syntax
+local emit<const> = lua_compiler.function_builder
 
 local nested_shape<const> = {}
 local leaf_shape<const> = {}
@@ -42,6 +41,30 @@ retain_frame_shape = function(cache, frame)
 	return cache
 end
 
+local emit_frame
+emit_frame = function(fn, node, path, paths, path_offset)
+	for key, value in pairs(node) do
+		local depth<const> = #path + 1
+		path[depth] = key
+		if type(value) == 'table' then
+			emit_frame(fn, value, path, paths, path_offset)
+		else
+			local retained<const> = {}
+			paths[#paths + 1] = { binding_index = 1, path = retained }
+			emit.argument(fn, 1, 'output_receivers')
+			emit.field(fn, path_offset + #paths)
+			emit.argument(fn, 2, path[1])
+			retained[1] = path[1]
+			for i = 2, depth do
+				retained[i] = path[i]
+				emit.field(fn, path[i])
+			end
+			emit.store(fn, key)
+		end
+		path[depth] = nil
+	end
+end
+
 function timeline_apply.compile_frames(frames, path_offset)
 	local frame_appliers<const> = {}
 	local output_paths<const> = {}
@@ -54,12 +77,9 @@ function timeline_apply.compile_frames(frames, path_offset)
 			local shape<const> = retain_frame_shape(shape_cache, frame)
 			apply_frame = shape[complete_shape]
 			if apply_frame == nil then
-				local syntax_tree<const>, paths<const> = apply_syntax.build_frame(frame, path_offset + #output_paths)
-				for index = 1, #paths do output_paths[#output_paths + 1] = paths[index] end
-				apply_frame = compile_syntax(
-					syntax_tree,
-					'[timeline.apply.frame]'
-				)()
+				local fn<const> = emit.new(2, '[timeline.apply.frame]')
+				emit_frame(fn, frame, {}, output_paths, path_offset)
+				apply_frame = emit.finish(fn)
 				shape[complete_shape] = apply_frame
 			end
 			applier_by_frame[frame] = apply_frame
@@ -93,10 +113,18 @@ function timeline_apply.compile_step_apply(path, apply, binding_index, writer_in
 		if writer ~= nil then
 			return writer
 		end
-		local compiled<const> = compile_syntax(
-			apply_syntax.build_step(path, binding_index, writer_index, output_index),
-			'[timeline.apply.step]'
-		)()
+		local fn<const> = emit.new(2, '[timeline.apply.step]')
+		emit.argument(fn, 1, 'channel_writers')
+		emit.field(fn, writer_index)
+		if binding_index == 1 then
+			emit.argument(fn, 1, 'primary_binding')
+		else
+			emit.argument(fn, 1, 'bindings')
+			emit.field(fn, binding_index)
+		end
+		emit.argument(fn, 2)
+		emit.call(fn, 2, 0)
+		local compiled<const> = emit.finish(fn)
 		writers[writer_index] = compiled
 		return compiled
 	end
@@ -111,10 +139,12 @@ function timeline_apply.compile_step_apply(path, apply, binding_index, writer_in
 	if applier ~= nil then
 		return applier
 	end
-	local compiled<const> = compile_syntax(
-		apply_syntax.build_step(path, binding_index, writer_index, output_index),
-		'[timeline.apply.step]'
-	)()
+	local fn<const> = emit.new(2, '[timeline.apply.step]')
+	emit.argument(fn, 1, 'output_receivers')
+	emit.field(fn, output_index)
+	emit.argument(fn, 2)
+	emit.store(fn, leaf)
+	local compiled<const> = emit.finish(fn)
 	appliers[leaf] = compiled
 	return compiled
 end
