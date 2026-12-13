@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
-import { asInteger } from '../../machine/ts/machine/cpu/value';
+import { asInteger } from '../../machine/ts/machine/cpu/values/value';
 import { startStudio } from '../helpers/studio_flow';
 
 // Contract 16, runtime and Terminal tools: each tool is called directly on one running

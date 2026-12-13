@@ -19,7 +19,7 @@ import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import {
 	valueBuiltinFunction, EMPTY_CALL_ARGS, valueTable, valueInteger, valueFloat,
-} from '../../machine/ts/machine/cpu/value';
+} from '../../machine/ts/machine/cpu/values/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import {
 	COP0_CAUSE,

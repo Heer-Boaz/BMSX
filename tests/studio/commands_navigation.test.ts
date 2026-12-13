@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asInteger } from '../../machine/ts/machine/cpu/value';
+import { asInteger } from '../../machine/ts/machine/cpu/values/value';
 import { codePositionBounds } from '../helpers/studio_driver';
 import { startStudio } from '../helpers/studio_flow';
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asInteger } from '../../machine/ts/machine/cpu/value';
+import { asInteger } from '../../machine/ts/machine/cpu/values/value';
 import { startStudio } from '../helpers/studio_flow';
 
 // Contract 16, source tools: each tool is called directly on one Studio. A proposal is

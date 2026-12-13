@@ -1,5 +1,5 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/values/value';
 import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestRuntimeRomPayload, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createPathModuleProjectFixture, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import { createTestCodeControl } from '../helpers/code_control';

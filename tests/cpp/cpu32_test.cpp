@@ -1,5 +1,5 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/value_arithmetic.h"
+#include "machine/cpu/values/value_arithmetic.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
 #include "spec/bmsx/model.h"

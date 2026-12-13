@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { WorkspaceRecord } from '../../ide/workspace/record_provider';
-import { asInteger } from '../../machine/ts/machine/cpu/value';
+import { asInteger } from '../../machine/ts/machine/cpu/values/value';
 import { startStudio, type StudioFlow } from '../helpers/studio_flow';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { valueBool, valueFloat, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueFloat, valueInteger, valueNil } from '../../machine/ts/machine/cpu/values/value';
 import { compileLuaSource, runCompiledLua } from '../helpers/cpu_test_harness';
 import { disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
 

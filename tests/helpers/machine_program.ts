@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { asFloat, asInteger, asStringId } from '../../machine/ts/machine/cpu/value';
+import { asFloat, asInteger, asStringId } from '../../machine/ts/machine/cpu/values/value';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { renderGxGpuSoftwareFrame } from '../../machine/ts/render/backend/software/gx_gpu';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';

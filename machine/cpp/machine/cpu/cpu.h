@@ -1,8 +1,8 @@
 #pragma once
 
 
-#include "machine/cpu/gc_heap.h"
-#include "machine/cpu/builtin_values.h"
+#include "machine/cpu/heap/gc_heap.h"
+#include "machine/cpu/builtins/builtin_values.h"
 
 #include <array>
 #include <bitset>
@@ -22,27 +22,27 @@
 #include "common/scratchbuffer.h"
 #include "common/object_storage_pool.h"
 #include "common/primitives.h"
-#include "machine/cpu/call_state.h"
-#include "machine/cpu/memory_operation.h"
+#include "machine/cpu/frames/call_state.h"
+#include "machine/cpu/interpreter/memory_operation.h"
 #include "machine/cpu/run_result.h"
-#include "machine/cpu/thread.h"
-#include "machine/cpu/closure.h"
+#include "machine/cpu/frames/thread.h"
+#include "machine/cpu/frames/closure.h"
 #include "machine/execution_address_space.h"
 #include "machine/cpu/errors.h"
 #include "machine/cpu/global_bank.h"
-#include "machine/cpu/heap_allocator.h"
-#include "machine/cpu/lua_heap.h"
+#include "machine/cpu/heap/heap_allocator.h"
+#include "machine/cpu/heap/lua_heap.h"
 #include "spec/blua32/instruction_format.h"
-#include "machine/cpu/execution_image.h"
-#include "machine/cpu/image_validation.h"
+#include "machine/cpu/image/execution_image.h"
+#include "machine/cpu/image/image_validation.h"
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/opcode.h"
-#include "machine/cpu/table.h"
-#include "machine/cpu/value.h"
+#include "machine/cpu/values/table.h"
+#include "machine/cpu/values/value.h"
 #include "spec/blua32/memory_access_kind.h"
 #include "spec/blua32/execution_domain.h"
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
-#include "machine/cpu/diagnostic_gc_profile.h"
+#include "machine/cpu/heap/diagnostic_gc_profile.h"
 #endif
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 #include "machine/cpu/diagnostic_execution_profile.h"
@@ -261,7 +261,7 @@ public:
 	u32 lastPc = 0;
 
 private:
-	// Scalar-loop branch tracking for an exact lastPc (cpu_interpreter.cpp rule 2): the
+	// Scalar-loop branch tracking for an exact lastPc (interpreter/dispatch.cpp rule 2): the
 	// first prepared word of the current straight-line run, and the word that
 	// jumped to it (null: the run started at a published frame PC, so lastPc
 	// is its predecessor). Members, not loop locals: written only by taken

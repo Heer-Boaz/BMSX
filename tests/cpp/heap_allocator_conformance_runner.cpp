@@ -1,4 +1,4 @@
-#include "machine/cpu/heap_allocator.h"
+#include "machine/cpu/heap/heap_allocator.h"
 #include "machine/memory/memory.h"
 #include "spec/bmsx/model.h"
 

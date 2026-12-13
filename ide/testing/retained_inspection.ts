@@ -1,4 +1,4 @@
-import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
+import { ThreadStatus } from '../../machine/ts/machine/cpu/frames/thread';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { TestFailureContext } from './failure_context';

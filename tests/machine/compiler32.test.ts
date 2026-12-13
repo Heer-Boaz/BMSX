@@ -15,7 +15,7 @@ import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { applyBlua32LinkValues, linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { writeTestBlua32Rom } from '../helpers/blua32';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import * as v from '../../machine/ts/machine/cpu/value';
+import * as v from '../../machine/ts/machine/cpu/values/value';
 import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 
 function compile(source: string, optLevel: 0 | 1 | 2 | 3) {

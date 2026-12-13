@@ -1,7 +1,7 @@
 import { type Value, valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asStringId, valueString } from '../../machine/ts/machine/cpu/value';
+import { asStringId, valueString } from '../../machine/ts/machine/cpu/values/value';
 import { prepareLuaLiteral } from '../../ide/runtime/lua_literal';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, runGuestToHalt } from '../helpers/cpu_test_harness';

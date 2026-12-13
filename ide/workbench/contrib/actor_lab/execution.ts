@@ -1,6 +1,6 @@
 import { valueTag, ValueTag, valueTagIsLuaFunction, type Value } from '../../../../machine/ts/spec/blua32/value';
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
-import { isNil, numberToHost, valueFloat, valueNil, valueString } from '../../../../machine/ts/machine/cpu/value';
+import { isNil, numberToHost, valueFloat, valueNil, valueString } from '../../../../machine/ts/machine/cpu/values/value';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../../../machine/ts/spec/bmsx/io';
 import type { HostExecutionControl } from '../../../../hosts/common/execution_control';
 import type { HostRewind } from '../../../../hosts/common/rewind';

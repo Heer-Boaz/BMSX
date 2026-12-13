@@ -1,5 +1,5 @@
 import { ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
-import { isNil } from '../../../../machine/ts/machine/cpu/value';
+import { isNil } from '../../../../machine/ts/machine/cpu/values/value';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleStaticWord } from '../../../runtime/lua_inspection';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';

@@ -1,5 +1,5 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/execution_image.h"
+#include "machine/cpu/image/execution_image.h"
 #include "machine/devices/geometry/contracts.h"
 #include "machine/runtime/cpu_executor.h"
 #include "machine/runtime/runtime.h"

@@ -1,4 +1,4 @@
-import { valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueNil } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OpCode, encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';

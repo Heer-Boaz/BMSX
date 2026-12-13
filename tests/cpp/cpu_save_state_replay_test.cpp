@@ -1,4 +1,4 @@
-#include "machine/cpu/upvalue.h"
+#include "machine/cpu/frames/upvalue.h"
 #include "machine/runtime/runtime.h"
 #include "machine/runtime/save_state.h"
 #include "machine/runtime/save_state/codec.h"

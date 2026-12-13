@@ -1,5 +1,5 @@
 import { valuePayload } from '../../../machine/ts/spec/blua32/value';
-import { valueInteger } from '../../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../../machine/ts/machine/cpu/values/value';
 import { buildModuleSlotName } from '../../../toolchain/ts/lua/module_path';
 import { traceSinkFieldName } from '../../../toolchain/ts/lua/compiler/trace_statement';
 import { PRELOAD_TRACE_CHANNELS } from '../../helpers/preload_source_fixture';

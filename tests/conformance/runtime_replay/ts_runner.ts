@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { FRAME_IMPLICIT_RESULT } from '../../../machine/ts/machine/cpu/call_state';
+import { FRAME_IMPLICIT_RESULT } from '../../../machine/ts/machine/cpu/frames/call_state';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { parseSystemRomImage, parseCartridgePackage } from '../../../machine/ts/rompack/image';
 import { cartridgeMediaFromPackage } from '../../../hosts/common/cartridge_media';

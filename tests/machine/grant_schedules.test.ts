@@ -7,7 +7,7 @@ import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import * as v from '../../machine/ts/machine/cpu/value';
+import * as v from '../../machine/ts/machine/cpu/values/value';
 import { ValueTag, type Value, valueFromTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 const runner = process.env.BMSX_CPU32_RUNNER;
 

@@ -11,7 +11,7 @@ import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { ActorRenderObservation } from '../../ide/workbench/contrib/actor_lab/render_observation';
-import * as v from '../../machine/ts/machine/cpu/value';
+import * as v from '../../machine/ts/machine/cpu/values/value';
 import { ValueTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { compileLuaSource, materializeCpuCompletionValues } from '../helpers/cpu_test_harness';

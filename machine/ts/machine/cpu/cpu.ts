@@ -1,19 +1,19 @@
-import { callBuiltinFunction } from './cpu_builtins';
-import { executeCode } from './cpu_interpreter';
+import { callBuiltinFunction } from './builtins/primitives';
+import { executeCode } from './interpreter/dispatch';
 import {
 	CALL_KEY, CLOSE_KEY, CONCAT_KEY, EMPTY_STRING, ERROR_IN_ERROR_HANDLING_STRING, LENGTH_KEY, MachineString, luaFaultMessageString,
 	machineString,
 } from '../../spec/blua32/machine_strings';
 import { tableHashCapacity } from '../../spec/blua32/table_format';
 import { VALUE_BYTES, ValueTag, valuePayload, valueFromTag, valueTag, valueTagIsFunction, type Value } from '../../spec/blua32/value';
-import { GcHeap, GcRootBank } from './gc_heap';
-import { ConcatBuffer } from './concat_buffer';
-import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
-import { wordOperand } from './value_arithmetic';
+import { GcHeap, GcRootBank } from './heap/gc_heap';
+import { ConcatBuffer } from './interpreter/concat_buffer';
+import { PendingMemoryKind, type PendingMemoryOperation } from './interpreter/memory_operation';
+import { wordOperand } from './values/value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
 import { CART_ROM_BASE, CART_ROM_END, MAIN_RAM_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
-import { StringRange } from './string_library';
-import { StringPool, type StringId } from './string_pool';
+import { StringRange } from './builtins/string_library';
+import { StringPool, type StringId } from './values/string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
 	type MappedPageInvalidator,
@@ -50,7 +50,7 @@ import {
 	BLUA32_GLOBAL_NAME_RECORD_SIZE,
 } from '../../spec/blua32/image_format';
 import { CARTRIDGE_FAULT_NONE } from '../../spec/bmsx/cartridge';
-import { ExecutionImageValidator } from './image_validation';
+import { ExecutionImageValidator } from './image/image_validation';
 import {
 	ExecutionAddressSpace,
 	type Blua32ExecutionBoot,
@@ -75,26 +75,26 @@ import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../sp
 import {
 	EMPTY_CALL_ARGS, valueTable, valueNil, isConcatOperand, valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat,
 	valueBuiltinFunction, valueString, valueBool, valueThread, isNil, isTruthy,
-} from './value';
+} from './values/value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
-import { TableRecords, TableHeader, type TableTemplate } from './table';
-import * as Closure from './closure';
-import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS } from './closure';
-import * as Upvalue from './upvalue';
-import { ValueSlots } from './value_slots';
+import { TableRecords, TableHeader, type TableTemplate } from './values/table';
+import * as Closure from './frames/closure';
+import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS } from './frames/closure';
+import * as Upvalue from './frames/upvalue';
+import { ValueSlots } from './values/value_slots';
 import { GlobalBank, type GlobalBankState } from './global_bank';
-import { BuiltinArgsView, BuiltinResults } from './builtin_values';
+import { BuiltinArgsView, BuiltinResults } from './builtins/builtin_values';
 import {
 	DispatchOp, createPreparedCode, readFunctionRecord, readPublishedPrototype, romFunctionVersionLane, closureVersionLane,
 	RomFunctionLane, FusionFirst, fusionFirst, arithmeticOperation, verifyInstructionWord, functionRegisterCapacity, type
 	Blua32ExecutionImage, type Blua32FunctionRecordLatch, type PreparedCode,
-} from './execution_image';
-import { FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags, FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE, FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
-import { Thread, ThreadStatus } from './thread';
-import { FrameCursor, ThreadField, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
-import { VALUE_SLOT_BYTES } from './value_storage';
-import { LuaHeap } from './lua_heap';
-import { HeapAllocator } from './heap_allocator';
+} from './image/execution_image';
+import { FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags, FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE, FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './frames/call_state';
+import { Thread, ThreadStatus } from './frames/thread';
+import { FrameCursor, ThreadField, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './frames/thread_record';
+import { VALUE_SLOT_BYTES } from './values/value_storage';
+import { LuaHeap } from './heap/lua_heap';
+import { HeapAllocator } from './heap/heap_allocator';
 
 const GLOBAL_NAME_RECORD_WORDS = BLUA32_GLOBAL_NAME_RECORD_SIZE / 4;
 const GLOBAL_NAME_FLAGS_WORD = BLUA32_GLOBAL_NAME_FLAGS_OFFSET / 4;
@@ -1646,7 +1646,7 @@ export class CPU implements MappedPageInvalidator {
 		if (end === base) this.invokeImplicit(frame, method, dest, SINGLE_CALL_RESULT, left, right);
 		// The implicit callee is placed at the thread stack top with detached
 		// arguments, and the GC scans this frame to its capacity, so the unread
-		// operands [base, end) need no Top raise (C++ cpu_concat.cpp).
+		// operands [base, end) need no Top raise (C++ interpreter/concat.cpp).
 		else this.invokeImplicit(frame, method, concatResultBase(dest, base), concatResultWord(end - base), left, right);
 		return true;
 	}

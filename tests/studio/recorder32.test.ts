@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import * as v from '../../machine/ts/machine/cpu/value';
+import * as v from '../../machine/ts/machine/cpu/values/value';
 import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { IO_SYS_TIME_MS } from '../../machine/ts/spec/bmsx/io';

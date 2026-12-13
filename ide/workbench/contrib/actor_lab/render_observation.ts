@@ -1,9 +1,9 @@
 import { valueTagIsLuaFunction } from '../../../../machine/ts/spec/blua32/value';
-import { functionPrototype } from '../../../../machine/ts/machine/cpu/closure';
+import { functionPrototype } from '../../../../machine/ts/machine/cpu/frames/closure';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
-import { numberToHost } from '../../../../machine/ts/machine/cpu/value';
-import type { ValueSlots } from '../../../../machine/ts/machine/cpu/value_slots';
+import { numberToHost } from '../../../../machine/ts/machine/cpu/values/value';
+import type { ValueSlots } from '../../../../machine/ts/machine/cpu/values/value_slots';
 import { INSTRUCTION_BYTES } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { ResourceDomain } from '../../../common/resource';

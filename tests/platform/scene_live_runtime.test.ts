@@ -8,7 +8,7 @@ import { findRuntimeActor, runtimeWorld, runtimeWorldObjects } from '../../ide/w
 import { SceneEditorInput } from '../../ide/workbench/contrib/scene_editor/editor_input';
 import { SceneEditorPane } from '../../ide/workbench/contrib/scene_editor/editor_pane';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
-import { asInteger, isNil } from '../../machine/ts/machine/cpu/value';
+import { asInteger, isNil } from '../../machine/ts/machine/cpu/values/value';
 import { createLiveStudioFixture } from '../helpers/live_studio';
 
 async function fixture(t: TestContext, path = 'scenes/live.lua') {

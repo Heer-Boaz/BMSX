@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
-#include "machine/cpu/thread_record.h"
+#include "machine/cpu/frames/thread_record.h"
 #include "machine/runtime/runtime.h"
 #include "machine/runtime/history/ram_history.h"
 #include "machine/runtime/save_state.h"

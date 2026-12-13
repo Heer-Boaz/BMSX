@@ -16,7 +16,7 @@
 // neither operation is transactional. No VM integration, memory budget,
 // latency, physical timing or complete Number semantics are claimed.
 // See https://github.com/WebKit/WebKit/blob/main/Source/JavaScriptCore/runtime/JSCJSValue.h
-// and the project's existing machine/cpp/machine/cpu/value.h representation.
+// and the project's existing machine/cpp/machine/cpu/values/value.h representation.
 module cpu_compact_slot_word_store (
  input wire clk, reset_n,
  input wire [31:0] region_base,

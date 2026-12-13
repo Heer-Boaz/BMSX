@@ -1,6 +1,6 @@
 #pragma once
 
-#include "machine/cpu/string_pool.h"
+#include "machine/cpu/values/string_pool.h"
 #include "machine/devices/audio/save_state.h"
 #include "machine/devices/cartridge/contracts.h"
 #include "machine/devices/dma/controller.h"

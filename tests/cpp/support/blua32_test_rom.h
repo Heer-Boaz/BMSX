@@ -1,6 +1,6 @@
 #pragma once
 
-#include "machine/cpu/table_layout.h"
+#include "machine/cpu/values/table_layout.h"
 #include "rompack/tooling/blua32_image.h"
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/machine_strings.h"

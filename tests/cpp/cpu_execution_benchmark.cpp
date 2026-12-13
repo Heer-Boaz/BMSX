@@ -7,7 +7,7 @@
 #include <iterator>
 #include <stdexcept>
 #include "machine/runtime/runtime.h"
-#include "machine/cpu/execution_image.h"
+#include "machine/cpu/image/execution_image.h"
 #include "machine/runtime/save_state/codec.h"
 #include "spec/bmsx/memory_map.h"
 #include "spec/bmsx/model.h"

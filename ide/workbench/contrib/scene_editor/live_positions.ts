@@ -1,5 +1,5 @@
 import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
-import { isNil, numberToHost } from '../../../../machine/ts/machine/cpu/value';
+import { isNil, numberToHost } from '../../../../machine/ts/machine/cpu/values/value';
 import type { LuaTableConstructorExpression } from '../../../../toolchain/ts/lua/syntax/ast';
 import { staticLuaTableFieldName } from '../../../../toolchain/ts/lua/syntax/table_fields';
 import type { ResourceDomain } from '../../../common/resource';

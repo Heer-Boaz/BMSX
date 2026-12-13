@@ -1,5 +1,5 @@
 import { canonicalTableKey, valueTag, ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
-import { asInteger, isNil, valueTypeNameForLuaTag } from '../../../../machine/ts/machine/cpu/value';
+import { asInteger, isNil, valueTypeNameForLuaTag } from '../../../../machine/ts/machine/cpu/values/value';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';

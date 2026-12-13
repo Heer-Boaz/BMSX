@@ -1,5 +1,5 @@
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
-import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import type { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
 import { blua32ToolingImageForDomain, type Blua32ToolingMedia } from '../../toolchain/ts/rompack/blua32_media';
 import { bindFunctionProbe, type FunctionProbeBinding } from './function_probe';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';

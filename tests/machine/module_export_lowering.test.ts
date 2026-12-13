@@ -1,4 +1,4 @@
-import { valueBool, valueInteger, valueFloat, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger, valueFloat, valueNil } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

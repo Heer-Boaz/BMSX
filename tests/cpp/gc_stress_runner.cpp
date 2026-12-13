@@ -1,5 +1,5 @@
 #include "machine/runtime/runtime.h"
-#include "machine/cpu/upvalue.h"
+#include "machine/cpu/frames/upvalue.h"
 #include "machine/runtime/history/ram_history.h"
 #include "spec/bmsx/model.h"
 

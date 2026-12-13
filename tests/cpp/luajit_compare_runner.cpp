@@ -1,4 +1,4 @@
-#include "machine/cpu/execution_image.h"
+#include "machine/cpu/image/execution_image.h"
 #include "machine/runtime/runtime.h"
 #include "spec/bmsx/model.h"
 

@@ -1,5 +1,5 @@
 #include "common/endian.h"
-#include "machine/cpu/value_slots.h"
+#include "machine/cpu/values/value_slots.h"
 #include "machine/memory/memory.h"
 #include "machine/runtime/history/ram_history.h"
 #include "spec/bmsx/model.h"

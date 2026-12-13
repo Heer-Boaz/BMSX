@@ -1,7 +1,7 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/frame_placement.h"
-#include "machine/cpu/upvalue.h"
-#include "machine/cpu/string_library.h"
+#include "machine/cpu/frames/frame_placement.h"
+#include "machine/cpu/frames/upvalue.h"
+#include "machine/cpu/builtins/string_library.h"
 
 #include "common/compiler.h"
 #include "common/endian.h"

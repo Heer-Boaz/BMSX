@@ -10,7 +10,7 @@ import type {
 	InputControllerInputSource,
 	InputControllerSnapshot,
 } from '../../machine/ts/machine/devices/input/contracts';
-import { valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueString, valueTable } from '../../machine/ts/machine/cpu/values/value';
 import { LogicalTickResult } from '../../machine/ts/machine/scheduler/frame';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';

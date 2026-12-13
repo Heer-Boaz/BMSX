@@ -13,7 +13,7 @@ import { PlayFixture, DEFAULT_PLAY_FIXTURE_BUDGETS } from '../../ide/testing/pla
 import type { FixtureOutput } from '../../ide/testing/fixture_operations';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
-import { asInteger, valueInteger, valueToString } from '../../machine/ts/machine/cpu/value';
+import { asInteger, valueInteger, valueToString } from '../../machine/ts/machine/cpu/values/value';
 import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
 import { Input } from '../../hosts/common/input/manager';
 import { InputChannel } from '../../hosts/common/input/channel';

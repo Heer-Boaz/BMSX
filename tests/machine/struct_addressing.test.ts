@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';

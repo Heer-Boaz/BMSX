@@ -2,7 +2,7 @@ import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import { WORLD_ACTOR_FIXTURE } from '../helpers/world_actor_fixture';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asInteger, isNil } from '../../machine/ts/machine/cpu/value';
+import { asInteger, isNil } from '../../machine/ts/machine/cpu/values/value';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources';

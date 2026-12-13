@@ -1,7 +1,7 @@
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import type { Thread } from '../../machine/ts/machine/cpu/thread';
-import { FrameCursor } from '../../machine/ts/machine/cpu/thread_record';
-import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import type { Thread } from '../../machine/ts/machine/cpu/frames/thread';
+import { FrameCursor } from '../../machine/ts/machine/cpu/frames/thread_record';
+import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
 
 /** A frame of a thread by index, read from its stack: the host keeps a view of the running frame
  * only. The registers are bound to the stack where it lies now. */

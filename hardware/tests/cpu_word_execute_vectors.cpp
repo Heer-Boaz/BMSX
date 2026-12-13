@@ -1,6 +1,6 @@
 // C++ disassembler and Value owner independently check the TS vectors.
 #include "rompack/tooling/disassembler.cpp"
-#include "machine/cpu/value.h"
+#include "machine/cpu/values/value.h"
 #include <array>
 #include <bit>
 #include <iostream>

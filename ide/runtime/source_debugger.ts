@@ -1,6 +1,6 @@
 import type { Blua32InstalledMedia } from './sources';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
+import { ThreadStatus } from '../../machine/ts/machine/cpu/frames/thread';
 import { ALL_EXECUTION_DOMAINS_MASK, EXECUTION_DOMAIN_COUNT, executionDomainBit, type ExecutionDomainId, type ExecutionDomainMask } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';

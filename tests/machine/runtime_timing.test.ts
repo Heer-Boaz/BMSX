@@ -71,14 +71,14 @@ import {
 } from '../../machine/ts/machine/scheduler/device';
 import { FrameSchedulerState } from '../../machine/ts/machine/scheduler/frame';
 
-import { valueBuiltinFunction, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueBuiltinFunction, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/values/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { InstructionStepResult } from '../../machine/ts/machine/runtime/frame/state';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
-import { TableRecords } from '../../machine/ts/machine/cpu/table';
-import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
+import { GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/heap/gc_object';
+import { TableRecords } from '../../machine/ts/machine/cpu/values/table';
+import { GcPhase } from '../../machine/ts/machine/cpu/heap/gc_heap';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const PCRTC_SYNCH2_SLOW_WORD = 0x004f84bc;

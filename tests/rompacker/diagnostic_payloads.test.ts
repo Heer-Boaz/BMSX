@@ -1,7 +1,7 @@
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { biosModules } from '../helpers/required_modules';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
-import { asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

@@ -1,6 +1,6 @@
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/heap_allocator.h"
+#include "machine/cpu/heap/heap_allocator.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/execution_address_space.h"
 #include "machine/memory/memory.h"

@@ -1,5 +1,5 @@
-#include "machine/cpu/upvalue.h"
-#include "machine/cpu/value_arithmetic.h"
+#include "machine/cpu/frames/upvalue.h"
+#include "machine/cpu/values/value_arithmetic.h"
 #include "support/number32_cpu_fixture.h"
 #include "support/cpu_execution_parity.h"
 #include "support/bytecode_writer.h"

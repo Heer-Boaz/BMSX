@@ -1,6 +1,6 @@
 #pragma once
 
-#include "machine/cpu/upvalue.h"
+#include "machine/cpu/frames/upvalue.h"
 #include "value_bank.h"
 #include <algorithm>
 #include <chrono>
@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/execution_image.h"
+#include "machine/cpu/image/execution_image.h"
 #include "common/endian.h"
 #include "spec/blua32/image_format.h"
 #include "spec/bmsx/memory_map.h"

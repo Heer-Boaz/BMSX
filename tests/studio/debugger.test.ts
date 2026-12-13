@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asInteger } from '../../machine/ts/machine/cpu/value';
+import { asInteger } from '../../machine/ts/machine/cpu/values/value';
 import { startStudio, type StudioFlow } from '../helpers/studio_flow';
 
 // Contract 14: breakpoint, step, stack and locals. The flow installs this module through

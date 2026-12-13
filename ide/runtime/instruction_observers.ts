@@ -1,5 +1,5 @@
 import type { CPU, InstructionObserverBinding } from '../../machine/ts/machine/cpu/cpu';
-import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import type { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
 import { EXECUTION_DOMAIN_COUNT, type ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 
 /** One CPU observation lane, shared by independent tooling consumers. Dispatch

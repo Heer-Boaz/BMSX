@@ -1,5 +1,5 @@
 // Independently replay the TS Number vectors with the actual C++ value producer.
-#include "machine/cpu/value.h"
+#include "machine/cpu/values/value.h"
 #include <bit>
 #include <cstdint>
 #include <iostream>

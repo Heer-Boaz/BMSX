@@ -8,7 +8,7 @@ import { actorActions } from './operations';
 import { readActorMethods } from './methods';
 import { captureActorTarget } from './target';
 import { prepareLuaArguments } from '../../../runtime/lua_literal';
-import { valueNil } from '../../../../machine/ts/machine/cpu/value';
+import { valueNil } from '../../../../machine/ts/machine/cpu/values/value';
 import type { ActorInvocation } from './execution';
 
 type InspectedActor = { readonly value: Value; tree?: ActorRuntimeTree; rows?: ActorInspectionRow[] };

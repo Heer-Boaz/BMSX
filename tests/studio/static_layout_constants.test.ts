@@ -12,7 +12,7 @@ import { indexedStructType, StructTypes } from '../../toolchain/ts/lua/static/st
 import { LuaBinaryOperator, LuaSyntaxKind, LuaUnaryOperator } from '../../toolchain/ts/lua/syntax/ast';
 import { applyBlua32LinkValues, linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
 import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';

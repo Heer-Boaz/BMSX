@@ -1,5 +1,5 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { buildModuleSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { UpvalueLocation } from '../../machine/ts/spec/blua32/image_format';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';

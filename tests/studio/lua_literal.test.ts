@@ -3,7 +3,7 @@ import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/v
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareLuaArguments, prepareLuaLiteral } from '../../ide/runtime/lua_literal';
-import { valueString, valueInteger, valueFloat, valueNil, valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueString, valueInteger, valueFloat, valueNil, valueBool } from '../../machine/ts/machine/cpu/values/value';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { publishedValue } from '../helpers/cpu_execution';

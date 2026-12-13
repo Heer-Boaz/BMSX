@@ -1,6 +1,6 @@
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { FRAME_COMPLETION, FRAME_EXCEPTION } from '../../machine/ts/machine/cpu/call_state';
-import { functionDomain, functionPrototype } from '../../machine/ts/machine/cpu/closure';
+import { FRAME_COMPLETION, FRAME_EXCEPTION } from '../../machine/ts/machine/cpu/frames/call_state';
+import { functionDomain, functionPrototype } from '../../machine/ts/machine/cpu/frames/closure';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';

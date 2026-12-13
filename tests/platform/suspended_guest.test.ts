@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SuspendedGuestSession, SuspendedGuestValueKind } from '../../ide/runtime/suspended_guest';
 import { InspectionValues } from '../../ide/runtime/inspection_values';
-import * as v from '../../machine/ts/machine/cpu/value';
+import * as v from '../../machine/ts/machine/cpu/values/value';
 import { ValueTag, type Value, valueFromTag, valueTag } from '../../machine/ts/spec/blua32/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';

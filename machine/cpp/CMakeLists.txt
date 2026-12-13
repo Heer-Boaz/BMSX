@@ -277,27 +277,28 @@ add_library(bmsx_core STATIC
 	machine/devices/audio/save_state.cpp
 
 	machine/cpu/cpu.cpp
-	machine/cpu/cpu_interpreter.cpp
-	machine/cpu/execution_image.cpp
-	machine/cpu/image_validation.cpp
-	machine/cpu/cpu_concat.cpp
-	machine/cpu/cpu_table_join.cpp
-	machine/cpu/cpu_close.cpp
-	machine/cpu/cpu_table.cpp
-	machine/cpu/cpu_builtins.cpp
-	machine/cpu/thread.cpp
-	machine/cpu/thread_record.cpp
-	machine/cpu/call_state.cpp
-	machine/cpu/closure.cpp
-	machine/cpu/upvalue.cpp
-	machine/cpu/gc_heap.cpp
 	machine/cpu/global_bank.cpp
-	machine/cpu/heap_allocator.cpp
+	machine/cpu/builtins/primitives.cpp
+	machine/cpu/builtins/table_join.cpp
+	machine/cpu/frames/call_state.cpp
+	machine/cpu/frames/closure.cpp
+	machine/cpu/frames/thread.cpp
+	machine/cpu/frames/thread_record.cpp
+	machine/cpu/frames/upvalue.cpp
+	machine/cpu/heap/gc_heap.cpp
+	machine/cpu/heap/heap_allocator.cpp
 	../common/dlmalloc/dlmalloc.c
-	machine/cpu/lua_heap.cpp
-	machine/cpu/table.cpp
-	machine/cpu/numeral.cpp
-	machine/cpu/value.cpp
+	machine/cpu/heap/lua_heap.cpp
+	machine/cpu/image/execution_image.cpp
+	machine/cpu/image/image_validation.cpp
+	machine/cpu/interpreter/close.cpp
+	machine/cpu/interpreter/concat.cpp
+	machine/cpu/interpreter/dispatch.cpp
+	machine/cpu/interpreter/table_ops.cpp
+	machine/cpu/values/numeral.cpp
+	machine/cpu/values/string_pool.cpp
+	machine/cpu/values/table.cpp
+	machine/cpu/values/value.cpp
 	machine/execution_address_space.cpp
 	spec/blua32/pow.cpp
 	machine/devices/cartridge/card.cpp
@@ -350,7 +351,6 @@ add_library(bmsx_core STATIC
 	machine/devices/gx/vram_power_on.cpp
 	machine/devices/gx/gte.cpp
 	common/hash.cpp
-	machine/cpu/string_pool.cpp
 )
 
 # The scalar interpreter (CPU::runLoop) is built as ARM, not Thumb-2, code on
@@ -364,7 +364,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm
 	# -fno-lto: with LTO (the SNES Mini release core) code is generated at
 	# link time, where GCC 10 does not apply the param (not even on the link
 	# line): the shipped runLoop kept one shared dispatch tail.
-	set_source_files_properties(machine/cpu/cpu_interpreter.cpp PROPERTIES COMPILE_OPTIONS "-marm;--param=max-goto-duplication-insns=24;-fno-lto")
+	set_source_files_properties(machine/cpu/interpreter/dispatch.cpp PROPERTIES COMPILE_OPTIONS "-marm;--param=max-goto-duplication-insns=24;-fno-lto")
 endif()
 
 
@@ -1246,7 +1246,7 @@ if(BMSX_BUILD_TESTS)
 	add_test(NAME bmsx_cpu_nominal_costs_tests COMMAND bmsx_cpu_nominal_costs_tests)
 	# Link the instrumented allocator directly, instead of the archive's ordinary
 	# allocator object. No other test or product target enables allocation stress.
-	add_executable(bmsx_gc_stress_runner ../../tests/cpp/gc_stress_runner.cpp machine/cpu/lua_heap.cpp)
+	add_executable(bmsx_gc_stress_runner ../../tests/cpp/gc_stress_runner.cpp machine/cpu/heap/lua_heap.cpp)
 	target_compile_definitions(bmsx_gc_stress_runner PRIVATE BMSX_GC_STRESS=1)
 	target_link_libraries(bmsx_gc_stress_runner PRIVATE bmsx_core)
 	add_executable(bmsx_cpu_string_work_tests ../../tests/cpp/cpu_string_work_test.cpp ${BMSX_TEST_ROM_OBJECTS})

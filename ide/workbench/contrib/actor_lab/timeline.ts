@@ -1,5 +1,5 @@
 import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
-import { numberToHost, isNil } from '../../../../machine/ts/machine/cpu/value';
+import { numberToHost, isNil } from '../../../../machine/ts/machine/cpu/values/value';
 import { formatFloat } from '../../../../machine/ts/common/number_format';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { WorkbenchSlider } from '../../ui/slider';

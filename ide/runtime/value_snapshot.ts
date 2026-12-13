@@ -1,8 +1,8 @@
 import { ValueTag } from '../../machine/ts/spec/blua32/value';
-import type { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import type { GcHeap } from '../../machine/ts/machine/cpu/gc_heap';
+import type { StringPool } from '../../machine/ts/machine/cpu/values/string_pool';
+import type { GcHeap } from '../../machine/ts/machine/cpu/heap/gc_heap';
 import { formatInteger, formatFloatBits } from '../../machine/ts/common/number_format';
-import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
 import type { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 
 /** Detached data, not UI text or live inspection handles. Also lossless across JSON transport. */

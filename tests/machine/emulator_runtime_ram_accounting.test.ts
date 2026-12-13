@@ -1,6 +1,6 @@
 import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import { logicalThreadBytes } from '../helpers/guest_kernel';
-import { valueBuiltinFunction, valueInteger, valueNil, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueBuiltinFunction, valueInteger, valueNil, valueTable } from '../../machine/ts/machine/cpu/values/value';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

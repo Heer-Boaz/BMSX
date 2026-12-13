@@ -1,5 +1,5 @@
-#include "machine/cpu/value_storage.h"
-#include "machine/cpu/value.h"
+#include "machine/cpu/values/value_storage.h"
+#include "machine/cpu/values/value.h"
 
 #include <algorithm>
 #include <array>

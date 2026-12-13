@@ -1,5 +1,5 @@
 import { type Value } from '../../machine/ts/spec/blua32/value';
-import { numberToHost, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { numberToHost, valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { cartridgeCard } from '../helpers/cartridge';
 import assert from 'node:assert/strict';

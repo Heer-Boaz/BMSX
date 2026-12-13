@@ -1,5 +1,5 @@
 import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
-import { isNil, valueInteger } from '../../../../machine/ts/machine/cpu/value';
+import { isNil, valueInteger } from '../../../../machine/ts/machine/cpu/values/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedGuestValue } from '../../../runtime/suspended_guest';

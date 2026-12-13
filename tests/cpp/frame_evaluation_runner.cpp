@@ -4,7 +4,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <string_view>
-#include "machine/cpu/table.h"
+#include "machine/cpu/values/table.h"
 #include "machine/runtime/runtime.h"
 #include "machine/runtime/save_state.h"
 #include "machine/runtime/save_state/codec.h"

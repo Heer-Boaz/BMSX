@@ -151,7 +151,7 @@ inline constexpr std::array<OpCode, BC_COUNT> BC_OPERATION = detail::BC_ROWS.ope
 inline constexpr std::array<BcFormat, BC_COUNT> BC_FORMAT = detail::BC_ROWS.format;
 // Issue tariff per executable opcode. This table is constexpr and lives in
 // the header ON PURPOSE: the scalar interpreter charges it at each handler
-// label as BC_CYCLES[Bc::X] (cpu_interpreter.cpp DISPATCH_CHARGE), which only folds to an
+// label as BC_CYCLES[Bc::X] (interpreter/dispatch.cpp DISPATCH_CHARGE), which only folds to an
 // immediate operand when the table is a compile-time constant visible in that
 // translation unit. Moving it back into a .cpp (an extern array) turns every
 // charge into a table load on the hot path.

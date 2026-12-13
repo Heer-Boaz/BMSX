@@ -1,5 +1,5 @@
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
-import type { ValueSlots } from '../../../../machine/ts/machine/cpu/value_slots';
+import type { ValueSlots } from '../../../../machine/ts/machine/cpu/values/value_slots';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { ExecutionDomainId } from '../../../../machine/ts/spec/blua32/execution_domain';
 import type { Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';

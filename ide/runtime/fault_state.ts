@@ -14,7 +14,7 @@ import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_d
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { GuestValueSnapshot, type ValueSnapshot } from './value_snapshot';
-import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
 import type { Blua32SourceImage, RuntimeInstalledSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
 import {

@@ -1,5 +1,5 @@
 import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
-import { isNil, numberToHost } from '../../../../machine/ts/machine/cpu/value';
+import { isNil, numberToHost } from '../../../../machine/ts/machine/cpu/values/value';
 import { luaFloorDivide } from '../../../../machine/ts/spec/blua32/numeric';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
 import type { Affine3 } from '../../../../machine/ts/common/affine3';

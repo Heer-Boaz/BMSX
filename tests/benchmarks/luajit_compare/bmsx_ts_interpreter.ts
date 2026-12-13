@@ -1,9 +1,9 @@
 import { type Value } from '../../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CallFrame } from '../../../machine/ts/machine/cpu/call_state';
+import { CallFrame } from '../../../machine/ts/machine/cpu/frames/call_state';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { valueInteger } from '../../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../../machine/ts/machine/cpu/values/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 

@@ -116,7 +116,7 @@
 			"reason": "node_headless_host_overlay_backend"
 		},
 		{
-			"pattern": "machine/ts/machine/cpu/value_slots.ts",
+			"pattern": "machine/ts/machine/cpu/values/value_slots.ts",
 			"category": "cpu_interpreter_exception",
 			"reason": "ts_soa_register_storage_cpp_uses_qnan_boxed_value_words_directly"
 		},
@@ -1399,9 +1399,9 @@
 			]
 		},
 		{
-			"ts": "machine/ts/machine/cpu/string_pool.ts",
+			"ts": "machine/ts/machine/cpu/values/string_pool.ts",
 			"cpp_headers": [
-				"machine/cpp/machine/cpu/string_pool.h"
+				"machine/cpp/machine/cpu/values/string_pool.h"
 			]
 		},
 		{

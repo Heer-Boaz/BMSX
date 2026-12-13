@@ -1,0 +1,226 @@
+import { type Value } from '../../../spec/blua32/value';
+import { LUA_OUT_OF_MEMORY_SIGNAL } from '../errors';
+import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCCUPIED_OFFSET } from './heap_allocator';
+import { gcPacedPhase, GcPhase } from './gc_heap';
+import { GC_OBJECT_PREFIX } from './gc_object';
+import type { CPU } from '../cpu';
+import { valueNil } from '../values/value';
+import { PROTECTED_CALL_BYTES } from '../frames/call_state';
+import { THREAD_HEAP_BYTES, THREAD_INITIAL_VALUES, THREAD_STACK_SLOT_BYTES, ThreadField } from '../frames/thread_record';
+
+const MIN_COLLECTION_BYTES = 1024 * 1024;
+const COLLECTION_RESERVE_SHIFT = 3;
+const GC_ASSIST_MIN_WORDS = 512;
+export const GC_STEP_WORDS = 4096;
+export const GC_ASSIST_BYTES = 256;
+// Allocation bytes one unit of collector work pays for: a unit covers four
+// bytes at a two-times pace (lj_gc_step's stepmul).
+export const GC_WORK_CREDIT_BYTES = 2;
+export const enum LuaAllocationRecovery { CurrentOrFresh, Fresh, Exhausted }
+
+export class LuaHeap {
+	private readonly targetAddress: number;
+	private readonly occupiedAddress: number;
+	private readonly gcControlAddress: number;
+
+	public constructor(private readonly cpu: CPU) {
+		const management = cpu.heapAllocator.managementOffset();
+		this.targetAddress = management + HEAP_COLLECTION_TARGET_OFFSET;
+		this.occupiedAddress = management + HEAP_LOGICAL_OCCUPIED_OFFSET;
+		this.gcControlAddress = management + HEAP_GC_CONTROL_OFFSET;
+		this.setCollectionTarget(MIN_COLLECTION_BYTES);
+	}
+
+	public collectionTarget(): number {
+		return this.cpu.memory.readRamRecordWord(this.targetAddress);
+	}
+
+	public setCollectionTarget(bytes: number): void {
+		this.cpu.memory.writeRamRecordWord(this.targetAddress, bytes);
+	}
+
+	public prepareAllocation(byteCount: number, root0: Value, root1: Value,
+		root2: Value, growingThread = 0): boolean {
+		const capacity = this.capacity();
+		const nextBytes = this.usedBytes() + byteCount;
+		if (nextBytes > capacity) return false;
+		const target = this.collectionTarget();
+		if (nextBytes <= target) return true;
+		if (this.cpu.memory.readRamRecordByte(this.gcControlAddress) >= GcPhase.Atomic) return true;
+		const gc = this.cpu.gc;
+		const reserve = capacity - (capacity >>> COLLECTION_RESERVE_SHIFT);
+		const pressure = nextBytes > reserve;
+		const debt = nextBytes - target;
+		const allowance = pressure ? GC_STEP_WORDS : Math.min(GC_STEP_WORDS, Math.max(GC_ASSIST_MIN_WORDS, (debt + 1) >>> 1));
+		const work = gc.step(root0, root1, root2, growingThread, false, allowance);
+		if (!work || !gc.active()) return true;
+		if (pressure) {
+			this.setCollectionTarget(this.usedBytes() + Math.trunc(GC_ASSIST_BYTES * Math.min(work, GC_STEP_WORDS) / GC_STEP_WORDS));
+		} else {
+			// Preserve unpaid debt and count the pending request in the new frontier.
+			this.setCollectionTarget(Math.min(reserve, Math.max(0, this.usedBytes() + byteCount + GC_WORK_CREDIT_BYTES * work - debt)));
+		}
+		return true;
+	}
+
+	private prepareFixedAllocation(byteCount: number, root0: Value, root1: Value, root2: Value, growingThread = 0): boolean {
+		if (this.prepareAllocation(byteCount, root0, root1, root2, growingThread)) return true;
+		if (byteCount > this.capacity()) throw LUA_OUT_OF_MEMORY_SIGNAL;
+		return false;
+	}
+
+	public admit(byteCount: number, root0: Value = valueNil(), root1: Value = valueNil(),
+		root2: Value = valueNil(), growingThread = 0): LuaAllocationRecovery {
+		let recovery = LuaAllocationRecovery.CurrentOrFresh;
+		if (!this.prepareFixedAllocation(byteCount, root0, root1, root2, growingThread)) {
+			do {
+				recovery = this.cpu.gc.recoverAllocation(recovery, root0, root1, root2, growingThread);
+			} while (this.usedBytes() + byteCount > this.capacity());
+		}
+		return recovery;
+	}
+
+	private assistBeforeReservation(requested: number, root0 = valueNil(), root1 = valueNil(), root2 = valueNil(), growingThread = 0): void {
+		// BIOS String keys precede the collector view, but not the RAM
+		// phase latch owned by the language arena.
+		if (gcPacedPhase(this.cpu.memory.readRamRecordByte(this.gcControlAddress))) {
+			this.cpu.gc.assistBeforeReservation(requested, root0, root1, root2, growingThread);
+		}
+	}
+
+	private reserveRecord(bytes: number, object: boolean, backingBytes: number, backingField: number, charged: number, secondBytes: number, secondField: number): number {
+		const prefix = object ? GC_OBJECT_PREFIX : 0;
+		const arena = this.cpu.heapAllocator;
+		const base = arena.allocate(bytes + prefix, !object);
+		if (base === 0) return 0;
+		const backing = backingBytes === 0 ? 0 : arena.allocate(backingBytes, true);
+		if (backingBytes !== 0 && backing === 0) {
+			arena.free(base);
+			return 0;
+		}
+		const second = secondBytes === 0 ? 0 : arena.allocate(secondBytes, true);
+		if (secondBytes !== 0 && second === 0) {
+			if (backing !== 0) arena.free(backing);
+			arena.free(base);
+			return 0;
+		}
+		const address = base + prefix;
+		if (backingField !== 0) this.cpu.memory.writeRamRecordWord(address + backingField, backing);
+		if (secondField !== 0) this.cpu.memory.writeRamRecordWord(address + secondField, second);
+		this.accountAllocation(charged);
+		return address;
+	}
+
+	public allocateRecord(bytes: number, object: boolean, backingBytes: number, backingField: number,
+		root0: Value = valueNil(), root1: Value = valueNil(), root2: Value = valueNil(), recordCharge: number | undefined = undefined,
+		secondBytes = 0, secondField = 0): number {
+		const charged = recordCharge ?? (bytes + backingBytes + secondBytes);
+		let recovery = this.admit(charged, root0, root1, root2);
+		this.assistBeforeReservation(bytes + (object ? GC_OBJECT_PREFIX : 0) + backingBytes + secondBytes, root0, root1, root2);
+		for (;;) {
+			const address = this.reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
+			if (address !== 0) return address;
+			recovery = this.cpu.gc.recoverAllocation(recovery, root0, root1, root2);
+		}
+	}
+
+	/** The parent already took the ordinary GC check; collect only on refusal. */
+	public tryAllocateChildObject(bytes: number, charge: number): number {
+		return this.usedBytes() + charge <= this.capacity() ? this.reserveRecord(bytes, true, 0, 0, charge, 0, 0) : 0;
+	}
+
+	/** Admit the owner's logical increase, then reserve backing without committing occupancy. */
+	public reserveBacking(bytes: number, logicalBytes: number, root0 = valueNil(), root1 = valueNil(), root2 = valueNil(), previous = 0): number {
+		let recovery = logicalBytes !== 0 ? this.admit(logicalBytes, root0, root1, root2) : LuaAllocationRecovery.CurrentOrFresh;
+		this.assistBeforeReservation(bytes, root0, root1, root2);
+		for (;;) {
+			const block = previous ? this.cpu.heapAllocator.resizeBacking(previous, bytes) : this.cpu.heapAllocator.allocate(bytes, true);
+			if (block !== 0) return block;
+			recovery = this.cpu.gc.recoverAllocation(recovery, root0, root1, root2);
+		}
+	}
+
+	public allocateThreadRecord(entry: Value): number {
+		const valueBytes = THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES;
+		const charged = THREAD_HEAP_BYTES + valueBytes;
+		let recovery = this.admit(charged, entry);
+		this.assistBeforeReservation(charged + GC_OBJECT_PREFIX, entry);
+		const arena = this.cpu.heapAllocator;
+		for (;;) {
+			const base = arena.allocate(THREAD_HEAP_BYTES + GC_OBJECT_PREFIX, false);
+			if (base !== 0) {
+				const values = arena.allocate(valueBytes, true);
+				if (values !== 0) {
+					const address = base + GC_OBJECT_PREFIX;
+					this.cpu.gc.threads.initializeRecord(address, values, entry, this.cpu.gc.white());
+					this.cpu.gc.publishObject(address);
+					this.accountAllocation(charged);
+					return address;
+				}
+				arena.free(base);
+			}
+			recovery = this.cpu.gc.recoverAllocation(recovery, entry);
+		}
+	}
+
+	public reserveThreadProtected(address: number, capacity: number, previous: number, root: Value): number {
+		let recovery = this.admit((capacity - previous) * PROTECTED_CALL_BYTES, root, valueNil(), valueNil(), address);
+		this.assistBeforeReservation(capacity * PROTECTED_CALL_BYTES, root, valueNil(), valueNil(), address);
+		for (;;) {
+			const block = this.cpu.gc.threads.growProtected(address, capacity);
+			if (block !== 0) return block;
+			recovery = this.cpu.gc.recoverAllocation(recovery, root, valueNil(), valueNil(), address);
+		}
+	}
+
+	public reserveThreadStack(address: number, valueCapacity: number, root: Value): void {
+		const requested = valueCapacity * THREAD_STACK_SLOT_BYTES;
+		const previous = this.cpu.memory.readRamRecordWord(address + ThreadField.StackCapacity) * THREAD_STACK_SLOT_BYTES;
+		let recovery = requested > previous
+			? this.admit(requested - previous, root, valueNil(), valueNil(), address)
+			: LuaAllocationRecovery.CurrentOrFresh;
+		this.assistBeforeReservation(requested, root, valueNil(), valueNil(), address);
+		for (;;) {
+			if (this.cpu.gc.threads.resizeStackBacking(address, valueCapacity)) return;
+			recovery = this.cpu.gc.recoverAllocation(recovery, root, valueNil(), valueNil(), address);
+		}
+	}
+
+	private accountAllocation(bytes: number): void {
+		const memory = this.cpu.memory;
+		memory.writeRamRecordWord(this.occupiedAddress, memory.readRamRecordWord(this.occupiedAddress) + bytes);
+	}
+
+	public releaseRecord(address: number, bytes: number): void {
+		this.cpu.heapAllocator.free(address);
+		const memory = this.cpu.memory;
+		memory.writeRamRecordWord(this.occupiedAddress, memory.readRamRecordWord(this.occupiedAddress) - bytes);
+	}
+
+	public releaseObject(address: number, bytes: number): void {
+		this.cpu.memory.writeRamRecordByte(address, 0);
+		this.releaseRecord(address - GC_OBJECT_PREFIX, bytes);
+	}
+
+	public replaceRecord(oldAddress: number, oldBytes: number, newBytes: number): void {
+		if (oldAddress !== 0) this.cpu.heapAllocator.free(oldAddress);
+		this.resizeRecordCharge(oldBytes, newBytes);
+	}
+
+	public resizeRecordCharge(oldBytes: number, newBytes: number): void {
+		if (oldBytes !== newBytes) this.accountAllocation(newBytes - oldBytes);
+	}
+
+	/** lj_gc_step: the next threshold follows the live estimate, not the floating garbage allocated during the sweep. */
+	public finishCollection(liveBytes: number): void {
+		const capacity = this.capacity();
+		this.setCollectionTarget(Math.max(liveBytes + GC_ASSIST_BYTES,
+			Math.min(capacity - (capacity >>> COLLECTION_RESERVE_SHIFT), Math.max(MIN_COLLECTION_BYTES, liveBytes * 2))));
+	}
+
+	public usedBytes(): number {
+		return this.cpu.memory.readRamRecordWord(this.occupiedAddress);
+	}
+	public capacity(): number { return this.cpu.heapAllocator.capacityBytes(); }
+
+}

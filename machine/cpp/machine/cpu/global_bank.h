@@ -2,7 +2,7 @@
 
 #include <optional>
 
-#include "machine/cpu/gc_heap.h"
+#include "machine/cpu/heap/gc_heap.h"
 
 namespace bmsx {
 

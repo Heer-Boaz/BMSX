@@ -1,4 +1,4 @@
-import { valueInteger, valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueBool } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';

@@ -1,12 +1,12 @@
 import { valueTag, ValueTag, valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { textToByteString } from '../../machine/ts/common/byte_string';
-import * as Closure from '../../machine/ts/machine/cpu/closure';
-import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
+import * as Closure from '../../machine/ts/machine/cpu/frames/closure';
+import * as Upvalue from '../../machine/ts/machine/cpu/frames/upvalue';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
-import { valueToString } from '../../machine/ts/machine/cpu/value';
+import { valueToString } from '../../machine/ts/machine/cpu/values/value';
 
 /** Real allocation admission: no forced-major stress hook or artificial debt. */
 export const gcPressureBody = `

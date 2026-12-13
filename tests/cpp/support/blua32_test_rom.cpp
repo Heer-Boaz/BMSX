@@ -11,7 +11,7 @@
 #include "spec/blua32/static_table.h"
 #include "spec/blua32/table_format.h"
 #include "spec/blua32/value.h"
-#include "machine/cpu/value.h"
+#include "machine/cpu/values/value.h"
 #include "spec/bmsx/memory_map.h"
 #include "rompack/toc.h"
 #include "rompack/tokens.h"

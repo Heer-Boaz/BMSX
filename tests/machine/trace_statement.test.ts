@@ -1,4 +1,4 @@
-import { asStringId, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asStringId, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 

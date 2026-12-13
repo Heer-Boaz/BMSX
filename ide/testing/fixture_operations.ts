@@ -1,5 +1,5 @@
 import { type Value, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { asFloat, asInteger, asStringId, isNil, isTruthy, valueInteger, valueIsInteger } from '../../machine/ts/machine/cpu/value';
+import { asFloat, asInteger, asStringId, isNil, isTruthy, valueInteger, valueIsInteger } from '../../machine/ts/machine/cpu/values/value';
 import type { FixtureTarget } from './target';
 import type { TestInput } from './input';
 

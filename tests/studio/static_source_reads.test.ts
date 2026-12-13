@@ -1,5 +1,5 @@
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
