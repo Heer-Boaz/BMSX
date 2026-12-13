@@ -7,7 +7,7 @@ import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
 import type { CPU } from '../cpu';
 import type { Memory } from '../../memory/memory';
 import { HEAP_GC_CONTROL_OFFSET, type HeapAllocator } from './heap_allocator';
-import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from './gc_object';
+import { GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK } from './gc_object';
 import * as Closure from '../frames/closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from '../frames/upvalue';
 import * as Upvalue from '../frames/upvalue';
@@ -24,17 +24,9 @@ import type { GcDiagnostics } from './gc_diagnostics';
 
 export const GC_TRACE_HEAD = 4;
 export const GC_CHANGED_HEAD = 8;
-// The visit lists are GC-owned, head-inserted chains. A remark keeps its own cursor.
-const GC_THREAD_VISITS = 12;
-const GC_WEAK_VISITS = GC_THREAD_VISITS + 4;
-export const GC_TRACE_RECORD = GC_WEAK_VISITS + 4;
+export const GC_TRACE_RECORD = GC_CHANGED_HEAD + 4;
 export const GC_TRACE_CURSOR = GC_TRACE_RECORD + 4;
-const GC_OPEN_REMARK_LINK = GC_TRACE_CURSOR + 4;
-const GC_OPEN_REMARK_CELL = GC_OPEN_REMARK_LINK + 4;
-// Remark revisits the weak list without consuming its head.
-export const GC_REMARK_VISIT_INDEX = GC_OPEN_REMARK_CELL + 4;
-const GC_REMARK_STAGE = GC_REMARK_VISIT_INDEX + 4;
-export const GC_MODE_META = GC_REMARK_STAGE + 4;
+export const GC_MODE_META = GC_TRACE_CURSOR + 4;
 export const GC_ROOT_CURSOR = GC_MODE_META + 4;
 const GC_EPOCH_WORK = GC_ROOT_CURSOR + 4;
 export const GC_LAST_EPOCH_WORK = GC_EPOCH_WORK + 4;
@@ -50,25 +42,18 @@ export const GC_PACE_PAID = GC_PACE_RUNWAY + 4;
 const GC_PACE_PAY_AT = GC_PACE_PAID + 4;
 const GC_OPEN_THREADS = GC_PACE_PAY_AT + 4;
 const GC_EPHEMERON_HEAD = GC_OPEN_THREADS + 4;
-const GC_EPHEMERON_PASS = GC_EPHEMERON_HEAD + 4;
+const GC_WEAK_KEYS = GC_EPHEMERON_HEAD + 4;
+const GC_WEAK_VALUES = GC_WEAK_KEYS + 4;
 // lj_gc.c gc.estimate: logical bytes at the final mark, less what the sweep reclaimed.
-const GC_LIVE_ESTIMATE = GC_EPHEMERON_PASS + 4;
+const GC_LIVE_ESTIMATE = GC_WEAK_VALUES + 4;
 // Capture lanes use four bytes each and Table entries require a separate tag.
-const TRACE_CURSOR_BITS = GC_GRAY_INDEX_BITS + 1;
+const TRACE_CURSOR_BITS = 20;
 const TRACE_CURSOR_MASK = (1 << TRACE_CURSOR_BITS) - 1;
 const ROOT_CURSOR_BITS = 28;
 const ROOT_CURSOR_MASK = (1 << ROOT_CURSOR_BITS) - 1;
 const TABLE_MODE_PENDING = 4 << TRACE_CURSOR_BITS;
-// Only a retry reverses the hash scan; ordinary table tracing saves its cursor.
-const EPHEMERON_REVERSE_MODE = 5;
-const EPHEMERON_REVERSE = 1 << GC_GRAY_INDEX_BITS, EPHEMERON_MARKED = EPHEMERON_REVERSE << 1;
+const enum Ephemeron { Marked = 1, Unresolved = 2 }
 const enum ThreadTraceStage { Protected, Values, Clear }
-const enum RemarkStage { None, Threads, Weak, Roots, OpenValues, Trace, Ephemerons, ClearWeak }
-export const GC_VISIT_HEADER_BYTE = 3;
-export const GC_VISIT_MEMBER = 0x40;
-const GC_VISIT_WEAK_VALUES = 0x80;
-const VISIT_LINK_LOW_BITS = 32 - GC_GRAY_INDEX_BITS;
-const VISIT_LINK_HIGH_MASK = GC_GRAY_INDEX_MASK >>> VISIT_LINK_LOW_BITS;
 export const enum GcPhase { Pause, Mark, MarkAgain, Atomic, Sweep, Strings }
 // Bank numbers are stored in the RAM root cursor.
 export const enum GcRootBank { None, SystemGlobals, Globals, Completion, End }
@@ -149,14 +134,10 @@ export class GcHeap {
 	public sweepGarbage(address: number): boolean {
 		return this.phase() === GcPhase.Sweep && this.markColor(address) === (this.white() ^ 1);
 	}
-	public changedHeadOffset(): number { return this.controlOffset + GC_CHANGED_HEAD; }
-	private indexWord(queue: number): number { return this.memory.readRamRecordWord(this.controlOffset + queue) & GC_GRAY_INDEX_MASK; }
 	private enqueue(address: number, link: number, queue: number): void {
-		const previous = this.indexWord(queue);
-		const otherBits = link === GC_RECORD_LINK ? this.memory.readRamRecordWord(address + link) & ~GC_GRAY_INDEX_MASK : 0;
-		this.memory.writeRamRecordWord(address + link, otherBits | previous);
+		this.memory.writeRamRecordWord(address + link, this.memory.readRamRecordWord(this.controlOffset + queue));
 		this.setColor(address, 2);
-		this.memory.writeRamRecordWord(this.controlOffset + queue, (address & GC_RECORD_MASK) >>> GC_RECORD_SHIFT);
+		this.memory.writeRamRecordWord(this.controlOffset + queue, address);
 	}
 	public writeBarrier(address: number, link: number): void {
 		if (this.markColor(address) === 3) this.enqueue(address, link, GC_CHANGED_HEAD);
@@ -180,11 +161,9 @@ export class GcHeap {
 			this.creditBarrierMarks();
 			return;
 		}
-		// Before the remark detaches Changed, it replaces (not merges) Trace.
-		const stage = phase === GcPhase.MarkAgain ? RemarkStage.Roots : this.remarkStage();
-		const beforeDetach = stage <= RemarkStage.Weak && (stage !== RemarkStage.None || phase === GcPhase.Atomic);
+		// Atomic is pending until grant admission detaches the dirty list.
 		this.markRecord(word, tag === ValueTag.Thread ? THREAD_RECORD_KIND : tag,
-			beforeDetach ? GC_CHANGED_HEAD : GC_TRACE_HEAD);
+			phase === GcPhase.Atomic ? GC_CHANGED_HEAD : GC_TRACE_HEAD);
 	}
 	// During the second pass, trace new strong edges without rescanning their
 	// owner. Metatabled tables still need the collector to resolve weak lanes.
@@ -220,40 +199,6 @@ export class GcHeap {
 		this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, 0);
 		if (this.markColor(table) === 3) this.enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
 	}
-	private linkVisit(list: number, address: number, flags = 0): void {
-		const meta = this.memory.readRamRecordByte(address + GC_VISIT_HEADER_BYTE);
-		if ((meta & GC_VISIT_MEMBER) !== 0) {
-			if ((meta & GC_VISIT_WEAK_VALUES) !== flags)
-				this.memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE, (meta & ~GC_VISIT_WEAK_VALUES) | flags);
-			return;
-		}
-		const head = this.indexWord(list), gray = this.memory.readRamRecordWord(address + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK;
-		this.memory.writeRamRecordWord(address + GC_RECORD_LINK, gray | (head << GC_GRAY_INDEX_BITS));
-		this.memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE, flags | GC_VISIT_MEMBER | (head >>> VISIT_LINK_LOW_BITS));
-		this.memory.writeRamRecordWord(this.controlOffset + list, (address & GC_RECORD_MASK) >>> GC_RECORD_SHIFT);
-	}
-	private visitList(cursor: number, drain: boolean, visitor: (address: number, flags: number) => void, allowance: number): number {
-		let index = this.indexWord(cursor), visits = 0;
-		while (index && visits < allowance) {
-			const address = RAM_BASE + (index << GC_RECORD_SHIFT);
-			const meta = this.memory.readRamRecordByte(address + GC_VISIT_HEADER_BYTE);
-			index = (this.memory.readRamRecordWord(address + GC_RECORD_LINK) >>> GC_GRAY_INDEX_BITS)
-				| ((meta & VISIT_LINK_HIGH_MASK) << VISIT_LINK_LOW_BITS);
-			if (drain) this.memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE, 0);
-			visitor(address, meta);
-			++visits;
-		}
-		this.memory.writeRamRecordWord(this.controlOffset + cursor, index);
-		return visits;
-	}
-	private readonly remarkRecord = (address: number): void => {
-		if (this.markColor(address) === 3) this.enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
-	};
-	private readonly startWeakClear = (table: number, flags: number): void => {
-		// All strong edges are marked; only weak values require clearing the array.
-		const first = flags & GC_VISIT_WEAK_VALUES ? 0 : this.tables.arrayCapacity(table);
-		this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, table, first);
-	};
 	public markThread(address: number): boolean {
 		return this.markRecord(address, THREAD_RECORD_KIND);
 	}
@@ -299,7 +244,7 @@ export class GcHeap {
 		const kind = this.memory.readRamRecordByte(address);
 		// Only closed cells use their former open-list link for a barrier.
 		const link = kind === UPVALUE_RECORD_KIND ? UPVALUE_NEXT : GC_RECORD_LINK;
-		this.memory.writeRamRecordWord(this.controlOffset + GC_TRACE_HEAD, this.memory.readRamRecordWord(address + link) & GC_GRAY_INDEX_MASK);
+		this.memory.writeRamRecordWord(this.controlOffset + GC_TRACE_HEAD, this.memory.readRamRecordWord(address + link));
 		this.setColor(address, 3);
 		if (kind === ValueTag.Table) return this.traceTable(address, limit);
 		if (kind === UPVALUE_RECORD_KIND) {
@@ -321,7 +266,7 @@ export class GcHeap {
 		const memory = this.memory, strings = this.cpu.stringPool;
 		let work = 0;
 		if (!resumed) {
-			if (!atomic) this.linkVisit(GC_THREAD_VISITS, address);
+			if (!atomic) this.enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
 			else if (memory.readRamRecordWord(address + ThreadField.OpenHead)) this.trackOpenThread(address);
 			this.markThread(memory.readRamRecordWord(address + ThreadField.Resumer));
 			this.markValue(valueFromTag(memory.readRamRecordWord(address + ThreadField.EntryTag), memory.readRamRecordWord(address + ThreadField.Entry)));
@@ -422,9 +367,9 @@ export class GcHeap {
 			if (this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_RECORD) !== 0) return work;
 		}
 		while (work < limit) {
-			const index = this.indexWord(GC_TRACE_HEAD);
-			if (!index) break;
-			work += this.trace(RAM_BASE + (index << GC_RECORD_SHIFT), atomic, limit - work) + this.cpu.stringPool.takeMarkWork();
+			const address = this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_HEAD);
+			if (!address) break;
+			work += this.trace(address, atomic, limit - work) + this.cpu.stringPool.takeMarkWork();
 		}
 		return work;
 	}
@@ -458,7 +403,19 @@ export class GcHeap {
 			}
 		}
 		if (resumingMode) this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, 0);
-		if (mode !== 0) this.linkVisit(GC_WEAK_VISITS, address, mode & 2 ? GC_VISIT_WEAK_VALUES : 0);
+		if (mode !== 0) {
+			// A barrier during a suspended mode probe may already have requeued the table.
+			if (this.phase() !== GcPhase.Atomic) {
+				if (this.markColor(address) === 3) this.enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
+			} else if (mode === 1) {
+				// Trace the strong array now. Only the hash depends on key reachability.
+				this.enqueue(address, GC_RECORD_LINK, GC_EPHEMERON_HEAD);
+				const array = this.tables.arrayCapacity(address);
+				this.traceTableEdges(address, 0, 0, array);
+				if (resumingMode) this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, 0, 0);
+				return work + array;
+			} else this.enqueue(address, GC_RECORD_LINK, GC_WEAK_VALUES);
+		}
 		// Fully weak tables have no marking scan. Weak values leave only
 		// hash keys to trace; array keys are implicit Integers.
 		if (mode === 3) {
@@ -486,21 +443,8 @@ export class GcHeap {
 		}
 		const nodes = tables.hashAddress(table);
 		const start = Math.max(first, array) - array, last = hashEnd - array;
-		if (mode === 1 || mode === EPHEMERON_REVERSE_MODE) {
-			let unresolved = false;
-			for (let i = start; i < last; ++i) {
-				const slot = mode === EPHEMERON_REVERSE_MODE ? hash - 1 - i : i;
-				const node = nodes + (slot * HASH_NODE_BYTES);
-				const tag = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG);
-				if (!valueTagHasGcEdge(tag)) continue;
-				const key = valueFromTag(memory.readRamRecordByte(node + HASH_NODE_KEY_TAG), memory.readRamRecordWord(node + HASH_NODE_KEY_WORD));
-				const value = valueFromTag(tag, memory.readRamRecordWord(node + HASH_NODE_VALUE_WORD));
-				if (!this.mayClear(key)) this.markValue(value);
-				else if (tag !== ValueTag.String && !this.isAlive(valuePayload(value))) unresolved = true;
-			}
-			// Atomic owns the free gray link. Final clearing retains the independent weak-visit link.
-			if (unresolved && this.phase() === GcPhase.Atomic && this.markColor(table) === 3)
-				this.enqueue(table, GC_RECORD_LINK, GC_EPHEMERON_HEAD);
+		if (mode === 1) {
+			if (start < last) this.traceEphemeronNodes(table, start, last, false);
 			return;
 		}
 		for (let slot = start; slot < last; ++slot) {
@@ -528,38 +472,47 @@ export class GcHeap {
 			next < end ? (mode << TRACE_CURSOR_BITS) | next : 0);
 		return work;
 	}
-	// Only unresolved white-key -> white-value pairs can enable another marking pass.
-	private convergeEphemerons(work: number, limit: number): number {
-		this.diagnostics?.phase('traceNanoseconds');
-		const memory = this.memory, control = this.controlOffset;
-		let pass = memory.readRamRecordWord(control + GC_EPHEMERON_PASS);
-		while (work < limit) {
-			const record = memory.readRamRecordWord(control + GC_TRACE_RECORD);
-			if (record !== 0) {
-				work += this.resumeTrace(record, true, limit - work);
-				if (work >= limit || memory.readRamRecordWord(control + GC_TRACE_RECORD) !== 0) break;
-			}
-			if (this.indexWord(GC_TRACE_HEAD) !== 0) {
-				pass |= EPHEMERON_MARKED;
-				work = this.traceQuantum(true, limit, work);
-				continue;
-			}
-			if (!(pass & GC_GRAY_INDEX_MASK)) {
-				const pending = this.indexWord(GC_EPHEMERON_HEAD);
-				memory.writeRamRecordWord(control + GC_EPHEMERON_HEAD, 0);
-				if (!pending || !(pass & EPHEMERON_MARKED)) {
-					this.setRemarkStage(RemarkStage.ClearWeak);
-					break;
-				}
-				pass = pending | ((pass ^ EPHEMERON_REVERSE) & EPHEMERON_REVERSE);
-			}
-			const address = RAM_BASE + ((pass & GC_GRAY_INDEX_MASK) << GC_RECORD_SHIFT);
-			pass = (pass & ~GC_GRAY_INDEX_MASK) | (memory.readRamRecordWord(address + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK);
-			this.setColor(address, 3);
-			work = this.traceTableEntries(address, pass & EPHEMERON_REVERSE ? EPHEMERON_REVERSE_MODE : 1,
-				this.tables.arrayCapacity(address), work + 1, limit);
+	private traceEphemeronNodes(table: number, first: number, end: number, reverse: boolean): number {
+		const memory = this.memory, nodes = this.tables.hashAddress(table);
+		let result = 0;
+		for (let i = first; i < end; ++i) {
+			const slot = reverse ? end - 1 - i : i;
+			const node = nodes + slot * HASH_NODE_BYTES;
+			const tag = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG);
+			if (!valueTagHasGcEdge(tag)) continue;
+			const key = valueFromTag(memory.readRamRecordByte(node + HASH_NODE_KEY_TAG), memory.readRamRecordWord(node + HASH_NODE_KEY_WORD));
+			const value = valueFromTag(tag, memory.readRamRecordWord(node + HASH_NODE_VALUE_WORD));
+			if (!this.mayClear(key)) {
+				if (this.markValue(value)) result |= Ephemeron.Marked;
+			} else if (tag !== ValueTag.String && !this.isAlive(valuePayload(value))) result |= Ephemeron.Unresolved;
 		}
-		memory.writeRamRecordWord(control + GC_EPHEMERON_PASS, pass);
+		return result;
+	}
+	// A table is either pending another pass or ready for clearing.
+	// Newly discovered weak tables join the next pass.
+	private convergeEphemerons(): number {
+		let work = 0, reverse = false;
+		const memory = this.memory, head = this.controlOffset + GC_EPHEMERON_HEAD;
+		for (;;) {
+			let address = memory.readRamRecordWord(head);
+			if (!address) break;
+			memory.writeRamRecordWord(head, 0);
+			let marked = false;
+			do {
+				const next = memory.readRamRecordWord(address + GC_RECORD_LINK);
+				const slots = this.tables.hashSize(address);
+				const result = this.traceEphemeronNodes(address, 0, slots, reverse);
+				work += 1 + 2 * slots + this.cpu.stringPool.takeMarkWork();
+				this.enqueue(address, GC_RECORD_LINK, result & Ephemeron.Unresolved ? GC_EPHEMERON_HEAD : GC_WEAK_KEYS);
+				if (result & Ephemeron.Marked) {
+					marked = true;
+					work += this.drainGray();
+				}
+				address = next;
+			} while (address);
+			if (!marked) break;
+			reverse = !reverse;
+		}
 		return work;
 	}
 	private traceRootBanks(limit: number, work: number): number {
@@ -585,44 +538,16 @@ export class GcHeap {
 		this.cpu.markRootThreads(this);
 		return work;
 	}
-	private remarkStage(): RemarkStage {
-		return this.memory.readRamRecordWord(this.controlOffset + GC_REMARK_STAGE);
+	// Threads, weak tables and barriered owners are already gray. Global
+	// banks have insertion barriers; completion does not.
+	private beginRemark(): void {
+		this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_HEAD, this.memory.readRamRecordWord(this.controlOffset + GC_CHANGED_HEAD), 0);
+		this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.Completion << ROOT_CURSOR_BITS);
 	}
-	private setRemarkStage(stage: RemarkStage): void {
-		this.memory.writeRamRecordWord(this.controlOffset + GC_REMARK_STAGE, stage);
-	}
-	private remarkVisits(allowance: number): number {
-		this.diagnostics?.phase('rootsNanoseconds');
-		let stage = this.remarkStage(), visits = 0;
-		if (stage === RemarkStage.Threads) {
-			visits = this.visitList(GC_THREAD_VISITS, true, this.remarkRecord, allowance);
-			if (this.indexWord(GC_THREAD_VISITS) !== 0) return visits;
-			stage = RemarkStage.Weak;
-			this.memory.writeRamRecordPair(this.controlOffset + GC_REMARK_VISIT_INDEX, this.indexWord(GC_WEAK_VISITS),
-				stage);
-		}
-		if (stage === RemarkStage.Weak) {
-			visits += this.visitList(GC_REMARK_VISIT_INDEX, false, this.remarkRecord, allowance - visits);
-			if (this.indexWord(GC_REMARK_VISIT_INDEX) !== 0 || visits === allowance) return visits;
-			// Transfer only after the visits: writes keep publishing to Changed
-			// while no allocation can progress to the sweep.
-			this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_HEAD, this.indexWord(GC_CHANGED_HEAD), 0);
-			this.setRemarkStage(RemarkStage.Roots);
-			// Global banks were scanned once; mutation now retains new edges.
-			this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.Completion << ROOT_CURSOR_BITS);
-		}
-		return visits;
-	}
-	private remarkRoots(t0: Value, t1: Value, t2: Value, limit: number, work: number, final: boolean): number {
-		this.diagnostics?.phase('rootsNanoseconds');
-		this.markValue(t0); this.markValue(t1); this.markValue(t2);
-		work += this.cpu.stringPool.takeMarkWork();
-		if (work < limit) work = this.traceRootBanks(limit, work);
-		if (this.memory.readRamRecordWord(this.controlOffset + GC_ROOT_CURSOR) === 0) {
-			if (final) this.memory.writeRamRecordPair(this.controlOffset + GC_OPEN_REMARK_LINK, this.controlOffset + GC_OPEN_THREADS, 0);
-			this.setRemarkStage(final ? RemarkStage.OpenValues : RemarkStage.None);
-			if (!final) this.setPhase(GcPhase.MarkAgain);
-		}
+	private drainGray(): number {
+		let work = 0;
+		while (this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_RECORD) || this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_HEAD))
+			work += this.traceQuantum(true, GC_STEP_WORDS, 0);
 		return work;
 	}
 	/** Only the stopped mutator may advance the final pass. */
@@ -631,71 +556,32 @@ export class GcHeap {
 		this.diagnostics?.beginStep();
 		this.diagnostics?.beginAtomic();
 		try {
-			let work = 0;
-			let scopedRoots = true;
-			do {
-				work += this.finalMarkWork(t0, t1, t2, scopedRoots, GC_STEP_WORDS);
-				scopedRoots = this.remarkStage() <= RemarkStage.Weak;
-			} while (this.finalMarkPending());
-			return this.accountEpochWork(work);
-		} finally { this.diagnostics?.endStep(); }
-	}
-
-	private finalMarkWork(t0: Value, t1: Value, t2: Value, scopedRoots: boolean, limit: number): number {
-		let work = 0;
-		if (this.remarkStage() === RemarkStage.None) this.setRemarkStage(RemarkStage.Threads);
-		if (this.remarkStage() <= RemarkStage.Weak) {
-			work += this.remarkVisits(limit);
-			if (this.remarkStage() !== RemarkStage.Roots) return work;
-		}
-		// Only a synchronous final pass can run inside a temporary host scope.
-		// Earlier marking cannot reclaim this epoch, so no scoped cursor or
-		// repeated visit is needed before the mutator stops.
-		if (scopedRoots && this.remarkStage() < RemarkStage.ClearWeak) {
+			this.diagnostics?.phase('rootsNanoseconds');
+			this.beginRemark();
 			this.cpu.markScopedRoots(this);
 			this.cpu.stringPool.markLocalRoots();
 			this.markValue(t0); this.markValue(t1); this.markValue(t2);
-			work += this.cpu.stringPool.takeMarkWork();
-		}
-		if (work >= limit) return work;
-		if (this.remarkStage() === RemarkStage.Roots) {
-			work = this.remarkRoots(valueNil(), valueNil(), valueNil(), limit, work, true);
-			if (this.remarkStage() === RemarkStage.Roots || work >= limit) return work;
-		}
-		if (this.remarkStage() === RemarkStage.OpenValues) {
-			work += this.remarkOpenValues(limit - work);
-			if (this.remarkStage() === RemarkStage.OpenValues || work >= limit) return work;
-		}
-		if (this.remarkStage() === RemarkStage.Trace) {
+			let work = this.cpu.stringPool.takeMarkWork();
+			do { work += this.traceRootBanks(GC_STEP_WORDS, 0); } while (this.memory.readRamRecordWord(this.controlOffset + GC_ROOT_CURSOR));
+			work += this.remarkOpenValues();
 			this.diagnostics?.phase('traceNanoseconds');
-			work = this.traceQuantum(true, limit, work);
-			if (this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_RECORD) !== 0 || this.indexWord(GC_TRACE_HEAD) !== 0)
-				return work;
-			const pending = this.indexWord(GC_EPHEMERON_HEAD);
-			if (pending !== 0) {
-				this.memory.writeRamRecordWord(this.controlOffset + GC_EPHEMERON_HEAD, 0);
-				this.memory.writeRamRecordWord(this.controlOffset + GC_EPHEMERON_PASS, pending);
-				this.setRemarkStage(RemarkStage.Ephemerons);
-			} else this.setRemarkStage(RemarkStage.ClearWeak);
-			if (work >= limit) return work;
-		}
-		if (this.remarkStage() === RemarkStage.Ephemerons) {
-			work = this.convergeEphemerons(work, limit);
-			if (this.remarkStage() !== RemarkStage.ClearWeak || work >= limit) return work;
-		}
-		work += this.clearWeakQuantum(limit - work);
-		if (this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_RECORD) !== 0 || this.indexWord(GC_WEAK_VISITS) !== 0) return work;
-		this.memory.writeRamRecordByte(this.controlOffset + 1, this.white() ^ 1);
-		this.memory.writeRamRecordWord(this.controlOffset + GC_SWEEP_LINK, this.controlOffset + GC_OBJECT_HEAD);
-		this.setRemarkStage(RemarkStage.None);
-		this.memory.writeRamRecordWord(this.controlOffset + GC_LIVE_ESTIMATE, this.budget.usedBytes());
-		// Reclamation makes the room it would be priced against: charge it per
-		// allocated byte at the assist rate (lj_gc_step), so the sweep finishes
-		// within a small growth instead of across the remaining room.
-		const estimate = this.memory.readRamRecordWord(this.controlOffset + GC_OBJECT_COUNT) + this.cpu.stringPool.estimateSweepWork();
-		this.beginPaceCredit(estimate, Math.max(Math.min(this.arena.unoccupiedBytes(), estimate * GC_WORK_CREDIT_BYTES), 1));
-		this.setPhase(GcPhase.Sweep);
-		return work;
+			work += this.drainGray();
+			work += this.convergeEphemerons();
+			this.diagnostics?.phase('weakNanoseconds');
+			work += this.clearWeak(GC_WEAK_VALUES);
+			work += this.clearWeak(GC_WEAK_KEYS);
+			work += this.clearWeak(GC_EPHEMERON_HEAD);
+			this.memory.writeRamRecordByte(this.controlOffset + 1, this.white() ^ 1);
+			this.memory.writeRamRecordWord(this.controlOffset + GC_SWEEP_LINK, this.controlOffset + GC_OBJECT_HEAD);
+			this.memory.writeRamRecordWord(this.controlOffset + GC_LIVE_ESTIMATE, this.budget.usedBytes());
+			// Reclamation makes the room it would be priced against: charge it per
+			// allocated byte at the assist rate (lj_gc_step), so the sweep finishes
+			// within a small growth instead of across the remaining room.
+			const estimate = this.memory.readRamRecordWord(this.controlOffset + GC_OBJECT_COUNT) + this.cpu.stringPool.estimateSweepWork();
+			this.beginPaceCredit(estimate, Math.max(Math.min(this.arena.unoccupiedBytes(), estimate * GC_WORK_CREDIT_BYTES), 1));
+			this.setPhase(GcPhase.Sweep);
+			return this.accountEpochWork(work);
+		} finally { this.diagnostics?.endStep(); }
 	}
 	public trackOpenThread(address: number): void {
 		const link = address + ThreadField.OpenThreadsNext;
@@ -705,52 +591,36 @@ export class GcHeap {
 		this.memory.writeRamRecordWord(head, address);
 	}
 
-	private remarkOpenValues(limit: number): number {
+	private remarkOpenValues(): number {
 		const memory = this.memory;
-		let link = memory.readRamRecordWord(this.controlOffset + GC_OPEN_REMARK_LINK);
-		let cell = memory.readRamRecordWord(this.controlOffset + GC_OPEN_REMARK_CELL), work = 0;
-		while (work < limit) {
-			if (cell !== 0) {
+		let link = this.controlOffset + GC_OPEN_THREADS, work = 0;
+		for (;;) {
+			const thread = memory.readRamRecordWord(link);
+			if (!thread) break;
+			const next = thread + ThreadField.OpenThreadsNext;
+			let cell = memory.readRamRecordWord(thread + ThreadField.OpenHead);
+			++work;
+			if (cell && this.isAlive(thread)) { link = next; continue; } // Its stack is remarked.
+			memory.writeRamRecordWord(link, memory.readRamRecordWord(next));
+			memory.writeRamRecordWord(next, thread);
+			while (cell) {
 				if (this.isAlive(cell)) this.markValue(Upvalue.load(memory, cell));
 				cell = memory.readRamRecordWord(cell + UPVALUE_NEXT);
-				work += 1 + this.cpu.stringPool.takeMarkWork();
-			} else {
-				const thread = memory.readRamRecordWord(link);
-				if (!thread) { this.setRemarkStage(RemarkStage.Trace); break; }
-				const next = thread + ThreadField.OpenThreadsNext, head = memory.readRamRecordWord(thread + ThreadField.OpenHead);
 				++work;
-				if (head && this.isAlive(thread)) { link = next; continue; }
-				memory.writeRamRecordWord(link, memory.readRamRecordWord(next));
-				memory.writeRamRecordWord(next, thread);
-				cell = head;
 			}
 		}
-		memory.writeRamRecordPair(this.controlOffset + GC_OPEN_REMARK_LINK, link, cell);
-		return work;
+		return work + this.cpu.stringPool.takeMarkWork();
 	}
 
-	private clearWeakQuantum(limit: number): number {
-		this.diagnostics?.phase('weakNanoseconds');
-		let work = 0;
-		while (work < limit) {
-			let record = this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_RECORD);
-			if (record === 0) {
-				if (this.indexWord(GC_WEAK_VISITS) === 0) break;
-				work += this.visitList(GC_WEAK_VISITS, true, this.startWeakClear, 1);
-				record = this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_RECORD);
-				if (record === 0 || work === limit) break;
-			}
-			const array = this.tables.arrayCapacity(record), end = this.tables.storedSlotCount(record);
-			let next = this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_CURSOR);
-			while (next < end && work < limit) {
-				const entryWords = next < array ? 1 : 2;
-				const stop = Math.min(next < array ? array : end, next + Math.max(1, ((limit - work) / (2 * entryWords)) | 0));
-				this.tables.clearWeakEntries(record, next, stop);
-				work += (stop - next) * entryWords + this.cpu.stringPool.takeMarkWork();
-				next = stop;
-			}
-			this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, next < end ? record : 0,
-				next < end ? next : 0);
+	private clearWeak(queue: number): number {
+		const memory = this.memory, head = this.controlOffset + queue;
+		let address = memory.readRamRecordWord(head), work = 0;
+		if (address) memory.writeRamRecordWord(head, 0);
+		while (address) {
+			const first = queue === GC_WEAK_VALUES ? 0 : this.tables.arrayCapacity(address);
+			this.tables.clearWeakEntries(address, first, this.tables.storedSlotCount(address));
+			work += 1 + this.tables.scanSlots(address) - first + this.cpu.stringPool.takeMarkWork();
+			address = memory.readRamRecordWord(address + GC_RECORD_LINK);
 		}
 		return work;
 	}
@@ -924,12 +794,7 @@ export class GcHeap {
 	}
 	private stepWork(t0: Value, t1: Value, t2: Value, growingThread: number, compactThreads: boolean, limit: number): number {
 		let work = 0;
-		if (this.remarkStage() !== RemarkStage.None) {
-			work += this.remarkVisits(limit);
-			if (this.remarkStage() !== RemarkStage.Roots) return work;
-			work = this.remarkRoots(t0, t1, t2, limit, work, false);
-			if (this.phase() === GcPhase.Mark) return work;
-		} else if (this.phase() === GcPhase.Pause || this.phase() === GcPhase.Mark || this.phase() === GcPhase.MarkAgain) {
+		if (this.phase() <= GcPhase.MarkAgain) {
 			this.diagnostics?.phase('rootsNanoseconds');
 			if (this.phase() === GcPhase.Pause) {
 				if (this.diagnostics !== null) ++this.diagnostics.collections;
@@ -957,11 +822,9 @@ export class GcHeap {
 					work = this.traceQuantum(false, limit, work);
 					if (work < limit) {
 						if (this.phase() === GcPhase.Mark) {
-							this.setRemarkStage(RemarkStage.Threads);
-							work += this.remarkVisits(limit - work);
-							if (this.remarkStage() !== RemarkStage.Roots) return work;
-							work = this.remarkRoots(t0, t1, t2, limit, work, false);
-							if (this.phase() === GcPhase.Mark) return work;
+							this.beginRemark();
+							this.setPhase(GcPhase.MarkAgain);
+							work = this.traceRootBanks(limit, work);
 						} else {
 							this.setPhase(GcPhase.Atomic);
 							return work;
@@ -975,7 +838,7 @@ export class GcHeap {
 					work += this.sweepObjects(limit - work, growingThread, compactThreads);
 					this.deductSwept(used);
 					if (work < limit && this.memory.readRamRecordWord(this.controlOffset + GC_SWEEP_LINK) === 0) {
-						this.memory.writeRamRecordWord(this.changedHeadOffset(), 0);
+						this.memory.writeRamRecordWord(this.controlOffset + GC_CHANGED_HEAD, 0);
 						this.setPhase(GcPhase.Strings);
 						this.cpu.stringPool.beginSweep();
 					}
