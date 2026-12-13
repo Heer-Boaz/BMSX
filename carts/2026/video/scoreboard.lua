@@ -1,3 +1,5 @@
+local images<const> = require('video/illustrations')
+local portraits<const> = require('content/portraits')
 local art<const> = require('video/indexed')
 local player_info<const> = require('video/player_info')
 local reactions<const> = require('content/coach_reactions')
@@ -8,14 +10,14 @@ local big<const> = 0x1880
 local finish<const> = require('game/full_time')
 
 local credit_panel<const> = function(batch,x,credits,tick)
-	art.hud(batch,29,x,16)
+	art.hud(batch,27,x,16)
 	-- 1e38e: the World cabinet alternates CREDIT and INSERT COIN
 	-- on its free-running 128-tick clock. A coin offers PUSH START.
 	if (tick&127)<(credits==0 and 30 or 48) then
-		art.hud(batch,33,x,24)
-		art.hud(batch,34,x+16,32)
-		art.hud(batch,34+credits,x+24,32)
-	else art.hud(batch,credits~=0 and 32 or 31,x,24) end
+		art.hud(batch,31,x,24)
+		art.hud(batch,32,x+16,32)
+		art.hud(batch,32+credits,x+24,32)
+	else art.hud(batch,credits~=0 and 30 or 29,x,24) end
 end
 
 local draw<const> = function(batch,match)
@@ -40,7 +42,7 @@ local draw<const> = function(batch,match)
 		local pad<const> = match.cup.pads[port]
 		local x<const> = port*272
 		if pad.stage==1 then
-			art.face(batch,port,pad.member,x,16)
+			images.captain(batch,port,pad.member,x,16,port)
 			art.draw(batch,0x1ca1,0,x,40,256,256)
 		elseif pad.stage>=2 then
 			art.hud(batch,21+s.flag,x,16);art.hud(batch,24+s.flag,x,32)
@@ -48,8 +50,8 @@ local draw<const> = function(batch,match)
 		elseif not pad.actor or f and (f.scene==finish.offer and f.age>=32 or f.scene==finish.refused)
 			and f.paid&(1<<port)==0 then credit_panel(batch,x,match.credits,tick)
 		else
-			art.face(batch,port,pad.portrait,x,16)
-			if port==0 then art.hud(batch,30,0,16) else art.draw(batch,0x1ca0,0,x,16,256,256) end
+			images.captain(batch,port,pad.portrait,x,16,port)
+			if port==0 then art.hud(batch,28,0,16) else art.draw(batch,0x1ca0,0,x,16,256,256) end
 		end
 	end
 	art.hud(batch,21+s.flag,0,0);art.hud(batch,24+s.flag,272,0)
@@ -61,14 +63,17 @@ local draw<const> = function(batch,match)
 		local p<const> = s.panels[side]
 		if p.frame~=-1 then
 			local x,y=side==0 and 16 or 224,144
+			local width,height=80,80
 			if p.action==reactions.celebrate then
 				-- 225b2: the three coach classes have different PF offsets.
-				if p.coach==1 then x=x-16 elseif p.coach==0 then y=y-32 else y=y-48 end
+				if p.coach==1 then x=x-16;width=112
+				elseif p.coach==0 then y=y-32;height=112
+				else y=y-48;height=128 end
 			end
 			local fade<const> = (s.age-34)//3
 			-- The final coach frame can overlap the first tick of the next PF command.
 			local delta<const> = fade>=0 and fade<15 and 16+fade*2 or 0
-			art.draw(batch,0x1800+(side<<6)+p.frame,delta,x,y,256,256)
+			images.panel(batch,portraits.coaches[p.frame],x,y,width,height,side,art.banks[0x100+side+delta])
 		end
 	end
 	if s.caption>=10 then

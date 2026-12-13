@@ -5,21 +5,19 @@ from itertools import groupby
 from f3_palette import packed_color
 
 
-def pack_colors(rom, palettes, out, portrait_colors):
-    levels=rom[0x336e:0x338e]
-    ops=bytearray()
-    data=bytearray()
-    shared={}
 
-    def append(row,x,source,variants):
-        # GP0 consumes an integral number of DMA words even for a 3-pen strip.
-        count=len(variants[0])
-        fmt=struct.Struct(f'<{count}H'+('2x' if count&1 else ''))
-        blob=b''.join(fmt.pack(*colors) for colors in variants)
+def pack_colors(rom, palettes, out):
+    levels=rom[0x336e:0x338e]
+    ops, data, shared = bytearray(), bytearray(), {}
+    def append(row, x, source, variants):
+        # DMA consumes whole words even for a three-pen strip.
+        count = len(variants[0])
+        fmt = struct.Struct(f'<{count}H' + ('2x' if count&1 else ''))
+        blob = b''.join(fmt.pack(*colors) for colors in variants)
         if blob not in shared:
-            shared[blob]=len(data)
+            shared[blob] = len(data)
             data.extend(blob)
-        ops.extend(struct.pack('<4HI',row,x,count,source,shared[blob]))
+        ops.extend(struct.pack('<4HI', row, x, count, source, shared[blob]))
 
     # Countries and member/dye strips have separate owners in 13ad2,
     # 13f50 and 14190. Do not cartesian-expand 40 teams x 8 members x 2 dyes.
@@ -28,15 +26,10 @@ def pack_colors(rom, palettes, out, portrait_colors):
     face_tables=member_table(0x13b40)
     field_tables=member_table(0x13f80)
     members=[(m,dye,False) for m in range(8) for dye in range(2)]+[(m,0,True) for m in range(8)]
-    captain_colors=[portrait_colors.get(f'captain/{m}') for m,_,_ in members]
-    coach_colors=[portrait_colors.get(f'coach/{kind}') for kind in rom[0x225b8:0x225b8+40]]
     # Both sides and all fade steps use the same team palettes.
     coach_palettes=[]
-    custom_coaches=any(coach_colors)
     for team in range(40):
         palette=[packed_color(rom,0x14bf2+64*team+2*i,levels) for i in range(1,32)]
-        if custom_coaches:
-            palette.extend(coach_colors[team] or (0,)*32)
         coach_palettes.append(palette)
     sources=((0x80,0x155f2,0),(0xa0,0x155f2,1),(0xe0,0x15ff2,0),(0x100,0x15ff2,1),
              (0x200,0x141f2,0),(0x220,0x141f2,1),(0xc20,0x155f2,0),(0xc40,0x155f2,1),
@@ -73,8 +66,6 @@ def pack_colors(rom, palettes, out, portrait_colors):
             append(row,0,2+port,variants)
             kit_addresses=[0x13844+16*t for t in range(40)]+[0x33496+64*m+50 for m in range(8)]
             append(row,25,4+port,[[packed_color(rom,p+2*k,levels) for k in range(7)] for p in kit_addresses])
-            if any(captain_colors):
-                append(row,32,2+port,[colors or (0,)*32 for colors in captain_colors])
         elif bank in (0x100,0x101) or 0x110<=bank<0x12e:
             step=(bank-0x110)//2
             floor=(levels[31]-16*step)>>3 if step>=0 else 0
@@ -82,7 +73,8 @@ def pack_colors(rom, palettes, out, portrait_colors):
             for palette in coach_palettes:
                 inks=[0]
                 for c in palette:
-                    inks.append(0x8000|max(c&31,floor)|(max((c>>5)&31,floor)<<5)|(max((c>>10)&31,floor)<<10))
+                    inks.append(0x8000 | max(c & 31, floor) | max((c >> 5) & 31, floor) << 5
+                                | max((c >> 10) & 31, floor) << 10)
                 variants.append(inks)
             append(row,0,bank&1,variants)
-    (out/'ic_colors.bin').write_bytes(struct.pack('<I',len(ops)//12)+ops+data)
+    (out/'ic_colors.bin').write_bytes(struct.pack('<I', len(ops)//12)+ops+data)

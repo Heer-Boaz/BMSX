@@ -1,0 +1,84 @@
+"""One-time export of editable indexed PNGs for the standard GX atlas importer."""
+import struct
+
+from PIL import Image
+
+from f3_palette import packed_color
+from finish_art import picture
+from playfield_tiles import tile_rectangle
+from powergoal.assets import decode_tile
+from title_art import title_pens
+
+
+def export_images(root, rom, regions, banks):
+    def save(group, atlas, name, size, pixels, palette):
+        target = root / group
+        target.mkdir(exist_ok=True, parents=True)
+        image = Image.frombytes('P', size, bytes(pixels))
+        image.putpalette(bytes(((c >> shift) & 31)*255//31 for c in palette for shift in (0, 5, 10)))
+        image.save(target / f'{name}@palette8@atlas={atlas}.png', transparency=0, bits=8)
+
+    def rectangle(ptr):
+        w, h, tiles = tile_rectangle(rom, ptr)
+        pixels = bytearray(w*h*256)
+        for i, t in enumerate(tiles):
+            data = decode_tile(regions['tilemap'][128*t:128*t+128], regions['tilemap_hi'][64*t:64*t+64], 'tilemap')
+            for j in range(16):
+                offset = (i//w*16+j)*w*16 + i%w*16
+                pixels[offset:offset+16] = bytes(p&31 for p in data[16*j:16*j+16])
+        return (w*16, h*16), pixels
+
+    def pointer(table, index):
+        return struct.unpack_from('>I', rom, table+4*index)[0]
+
+    levels = rom[0x336e:0x338e]
+
+    def palette(addr):
+        return [0]+[packed_color(rom, addr+2*i, levels) for i in range(1,32)]
+
+    # Preview colours for the editor. The game selects the two live seat
+    # palettes independently, without duplicating any art for the second seat.
+    for member in range(8):
+        colors = palette(0x33496+64*member)
+        def captain(atlas, action, ptr):
+            if atlas != 'members':
+                atlas += f'_{member//4}'
+            save(f'captains/{member}', atlas, f'captain_{member}_{action}', *rectangle(ptr), colors)
+        for action, table in (('icon',0x1c782),('preview',0x1c7a2),('chosen',0x1c7c2)):
+            captain('members', action, pointer(table,member))
+        captain('hud_faces', 'idle', pointer(0x1dcbe,member))
+        for action, first in (('knockdown',8),('hit',32),('win',56),('loss',104)):
+            for step in range(3):
+                captain('hud_faces' if first<56 else 'results', f'{action}_{step}',
+                        pointer(0x1dcbe,first+8*step+member))
+
+    poses = ['kickoff']+[f'{action}_{i}' for action in ('goal','two_down','celebrate','concede','disappointed') for i in range(3)]
+    for kind in range(3):
+        team = rom[0x225b8:0x225b8+40].index(kind)
+        colors = palette(0x14bf2+64*team)
+        for i, action in enumerate(poses):
+            group = 'play' if i < 7 else 'celebrate' if i < 10 else 'loss'
+            save(f'coaches/{kind}', f'coach_{kind}_{group}', f'coach_{kind}_{action}',
+                 *rectangle(pointer(0x224f2,16*kind+i)), colors)
+
+    poses = [f'{action}_{i}' for action,n in (('wait',2),('refused',4),('accepted',2)) for i in range(n)]
+    for action, addr in zip(poses,(0x385a4,0x385d4,0x38680,0x386a6,0x386be,0x386dc,0x3860e,0x38646)):
+        save('referee', 'continue_screen', f'referee_{action}', *rectangle(addr), palette(0x33356+32*0x40))
+    w,h,pixels,colors = picture(rom,0xeac0)
+    save('referee', 'continue_screen', 'continue_sign', (w,h), pixels[::-1], colors)
+
+    for name,ptr,addr in (('pattern',0x39af6,0x33e16),('logo',0x39b38,0x34c16),
+                          ('player',0x379c0,0x34196),('year',0x39b64,0x34c96)):
+        save('title', 'title', f'title_{name}', *rectangle(ptr), palette(addr))
+    logo = picture(rom,0x3a9e8)
+    banks[0x148] = logo[3]
+    for name,bank,w,h,pixels in title_pens(rom,logo):
+        group = name.split('_')[0]
+        save(group, group, name, (w,h), pixels, banks[bank])
+    size, strip = rectangle(0x3786e)
+    save('menu', 'ribbon', 'menu_background', size, bytes(p&15 for p in strip), banks[0x158])
+    for name,ptr in (('members',0x38b24),('teams',0x39afe)):
+        save('menu', 'members', f'select_{name}', *rectangle(ptr), banks[0x105])
+    for name, first, addr in (('opening',0,0x34dd6),('round',28,0x34f16)):
+        bands = [rectangle(pointer(0x1faae,first+i))[1] for i in reversed(range(14))]
+        save('result', f'card_{name}', f'result_{name}', (320,224), b''.join(bands), palette(addr))

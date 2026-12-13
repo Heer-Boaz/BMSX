@@ -21,8 +21,6 @@ def caption_line(rom, p):
 
 
 def cup_shapes(rom):
-    for i,p in enumerate(reversed(struct.unpack_from('>14I',rom,0x1faae+28*4))):
-        yield 0x1b00+i,0x15a,*tile_rectangle(rom,p)
     for team,p in enumerate(struct.unpack_from('>40I',rom,0x1c6e2)):
         yield 0x1b10+team,0x106,*tile_rectangle(rom,p)
     yield 0x1b38,0x105,*tile_rectangle(rom,0x39bdc)

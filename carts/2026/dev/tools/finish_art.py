@@ -52,26 +52,18 @@ def picture(rom, p):
 
 
 def finish_rects(rom):
-    # ea88, ea96, eaae: two waiting poses, four refused and two accepted.
-    for i,addr in enumerate((0x385a4,0x385d4,0x38680,0x386a6,0x386be,0x386dc,0x3860e,0x38646)):
-        yield 0x18b0+i,addr,0x107
     # 29c30 uses the same three strips a second time, mirrored about midfield.
     for i,addr in enumerate((0x39348,0x39358,0x39360)):
         yield 0x18b8+i,addr,0x108+i
 
-    # Round one: 1fb56 publishes these PF rows twice, in reverse address order.
-    for i,addr in enumerate(reversed(struct.unpack_from('>14I',rom,0x1faae))):
-        yield 0x1a00+i,addr,0x142
     yield 0x1a0e,0x37a16,0x105  # SCORE / FOUL and TOTAL
     yield 0x1a0f,0x37a1e,0x105
 
 
-def finish_pens(rom, sign):
+def finish_pens(rom):
     # Four digit positions use bases 5f,62,6c,76; most share cells.
     for tile in range(0x5f,0x80):
         yield 0x18c0+tile-0x5f,0x10b,*char_panel(rom,[[tile],[tile-32]],0x8300,watch_font=True)
-    w,h,pens,_=sign
-    yield 0x18e1,0x10c,w,h,pens[::-1]
     # e8a6 / ea18: the original FIX selection rectangle around PK / NORMAL.
     yield 0x18f2,0x141,*char_panel(rom,[[0x18]+[0x1c]*11+[0x19],
         [0x1e]+[0]*11+[0x1f], [0x1b]+[0x1d]*11+[0x1a]],0x8800)

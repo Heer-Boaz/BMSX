@@ -32,8 +32,11 @@ atlas=hud[-65536:]
 def panel(ids,count,face=False):
     mask=bytearray(48*32)
     if face:
-        with args.hud.with_name('ic_faces.bin').open('rb') as poses:
-            mask[:]=bytes(bool(pen) for pen in poses.read(48*32))
+        captain = Path(__file__).resolve().parents[2]/'res/img/captains/0'
+        idle, = captain.glob('captain_0_idle@*.png')
+        with Image.open(idle) as portrait:
+            mask[:]=portrait.convert('RGBA').getchannel('A').tobytes()
+        mask[:]=bytes(bool(alpha) for alpha in mask)
     for id,y0 in ids:
         uv,_,size=struct.unpack_from('<HHI',hud,8*id)
         w,h=size&65535,size>>16
@@ -44,8 +47,8 @@ def panel(ids,count,face=False):
     assert sum(mask)==count
     return mask
 
-check('P1 face and border',original(3050),native(325),(0,16,48,48),panel([(30,0)],1380,face=True))
-check('P2 panel and INSERT COIN',original(3050),native(325),(272,16,320,48),panel([(29,0),(31,8)],1468))
+check('P1 face and border',original(3050),native(325),(0,16,48,48),panel([(28,0)],1380,face=True))
+check('P2 panel and INSERT COIN',original(3050),native(325),(272,16,320,48),panel([(27,0),(29,8)],1468))
 check('waiting referee, inner panel',original(10920),native(7400),(112,64,208,128))
 check('full PIC coin sign',original(10920),native(7400),(69,137,256,150))
 check('watch bezel',original(10920),native(7400),(136,161,184,172))

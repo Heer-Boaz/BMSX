@@ -21,8 +21,8 @@ input.push_context(2,'cabinet',{move_up={'KeyW'},move_down={'KeyS'},move_left={'
 	shoot={'KeyF'},pass={'KeyG'},coin={'Digit6'},join={'Digit2'}},pads)
 local director<const> = world.spawn('session')
 world.start()
-tournament = director
 world.render()
+tournament = director
 
 -- Each physical frame is one world tick. A long transfer can span
 -- several edges; advance those frames before presenting the newest page.

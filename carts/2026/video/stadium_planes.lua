@@ -1,5 +1,5 @@
 local rom<const> = require('cartlib/rom_dir')
-local vram<const> = require('cartlib/gx/vram')
+local atlas<const> = require('cartlib/gx/atlas')
 local gp0<const> = require('cartlib/gx/gp0')
 local upload<const> = require('cartlib/gx/upload').packed16
 local quad<const> = require('video/indexed').quad
@@ -13,11 +13,11 @@ local stand,events,stand_mode,event_mode,stand_clut
 local stand_loaded=0
 bss cheer_tags: u8[5]
 local init<const> = function()
-	stand=vram.allocate(128,256,128,256)
-	events=vram.allocate(128,112,128,256)
+	stand=atlas.allocate(128,256,128,256)
+	events=atlas.allocate(128,112,128,256)
 	stand_mode=gp0.palette8_draw_mode(stand.x,0,stand.y,0)
 	event_mode=gp0.palette8_draw_mode(events.x,0,events.y,0)
-	local palette<const> = vram.allocate(128,1,16,1)
+	local palette<const> = atlas.allocate(128,1,16,1)
 	stand_clut=gp0.uv_clut(0,0,palette.x,palette.y)
 	upload(stadium+96,palette.x,palette.y,128,1)
 	upload(stadium+352+15*4096,events.x,events.y,128,32)

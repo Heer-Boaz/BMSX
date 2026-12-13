@@ -40,8 +40,6 @@ local patches<const>: *ic_color_patch = colors+4
 local directory,cells,pens,grass_bank,grass_clut,hud_mode,active_pitch,hud,cluts
 local sources<const> = {}
 local previous<const> = {[0]=-1,-1,-1,-1,-1,-1}
-local face_poses<const> = rom.resource('ic_faces').addr
-local shown_pose<const> = {[0]=-1,-1}
 local chroma_row,chroma_phase
 local cycles<const> = rom.resource('ic_chroma').addr
 local field_pages<const> = {}
@@ -168,39 +166,6 @@ local quad<const> = function(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,clut,mode)
 	batch.word_count=batch.word_count+9
 end
 
--- 1cf6c: a two-row ROM ribbon with a separate zoom, blend coefficient and
--- scroll on each scanline. It borrows two texture pages until the field loads.
-struct ic_start_line
-	step: u16
-	offset: u16
-	bank: u16
-end
-local start_strip<const> = rom.resource('ic_start').addr
-local start_lines<const>: *ic_start_line = start_strip+16384
-local start_background<const> = function(batch,tick)
-	if active_pitch~=2 then
-		active_pitch=2
-		for i=0,1 do
-			local page<const> = field_pages[i]
-			upload(start_strip+i*8192,page.x,page.y,128,32)
-		end
-	end
-	for y=0,223 do
-		local line<const>: *ic_start_line = &start_lines[y]
-		local v<const> = y-32-tick
-		local u=((63+tick+((v//32)%6)*64)<<8)+line->offset
-		local step<const>,ink<const> = line->step,banks[line->bank]
-		local x=0
-		while x<320 do
-			local col<const> = u&65535
-			local count<const> = math.min(320-x,-((col-65536)//step))
-			quad(batch,x,x+count,y,x,x+count,y+1,col>>8,(col+(count-1)*step)>>8,v&31,v&31,
-				ink,field_modes[(u>>16)&1])
-			u=u+count*step;x=x+count
-		end
-	end
-end
-
 -- 1dbee and 1dc36: one 1:1 rectangle reads a complete live HUD glyph.
 local hud_glyph<const> = function(batch,id,x,y,flip)
 	local glyph<const>: *ic_hud = &glyphs[id]
@@ -212,14 +177,6 @@ local hud_glyph<const> = function(batch,id,x,y,flip)
 	p[0]=rect_color;p[1]=gp0.pair16(x,y)
 	p[2]=banks[glyph->bank]|uv;p[3]=glyph->size
 	batch.word_count=batch.word_count+4
-end
-
--- 1e7de selects normal or X-flipped pen order by cabinet station.
-local face<const> = function(batch,port,pose,x,y)
-	if shown_pose[port]~=pose then
-		upload(face_poses+1536*pose,hud.x+24*port,hud.y+192,24,32);shown_pose[port]=pose
-	end
-	hud_glyph(batch,27+port,x,y,port==1)
 end
 
 -- PF0 zoom: geometry stays inside the visible raster even at 128x.
@@ -295,4 +252,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,begin_frame=begin_frame,banks=banks,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,face=face,banner=banner,draw=draw,submit=submitted}
+return {init=init,begin_frame=begin_frame,banks=banks,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}

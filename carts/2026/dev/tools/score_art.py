@@ -1,4 +1,4 @@
-"""Original 2.2O playfield rectangles for the score, coach panels and announcements."""
+"""Original 2.2O playfield rectangles for the score and announcements."""
 import struct
 
 from powergoal.assets import decode_tile
@@ -10,7 +10,6 @@ from field_hud import hud_pens, char_panel
 # Synthetic display-list indices AFTER the 2.2O sprite table. The packed cells
 # and cached pens use the same presentation format; their palette is the F3 PF
 # palette, not the sprite palette with the same bank number.
-PANEL = 0x1800
 BIG = 0x1880
 CAPTION = 0x18a0
 
@@ -19,13 +18,8 @@ def score_shapes(rom,staff_shapes):
     # 2d0fc uses two halves. Only the left half carries F3 X-flip clear.
     for i,ptr in enumerate(struct.unpack_from('>14I',rom,0x2d0aa)):
         yield 0x1a30+i,0x143,*tile_rectangle(rom,ptr)
-    for i,(ptr,bank) in enumerate(((0x39af6,0x144),(0x39b38,0x145),(0x379c0,0x146),(0x39b64,0x147))):
-        yield 0x1a40+i,bank,*tile_rectangle(rom,ptr)
     yield from cup_shapes(rom)
     yield from staff_shapes
-    for side in range(2):
-        for frame,p in enumerate(struct.unpack_from('>48I',rom,0x224f2)):
-            yield PANEL+64*side+frame,0x100+side,*tile_rectangle(rom,p)
     # 1db5c: big score glyphs are four columns read from a 24-word stride.
     for i,k in enumerate(struct.unpack_from('>11H',rom,0x1dba0)):
         tiles=[struct.unpack_from('>H',rom,0x371e6+2*(4*k+24*y+x))[0] for y in range(5) for x in range(4)]
@@ -68,10 +62,6 @@ def score_shapes(rom,staff_shapes):
         w,tiles,_=caption_line(rom,p)
         yield ident,0x105,w,3,tiles
 
-    # Three win and three loss drawings for each of the eight members.
-    for pose in (*range(56,80),*range(104,128)):
-        p,=struct.unpack_from('>I',rom,0x1dcbe+4*pose)
-        yield 0x1900+pose,0x10f,*tile_rectangle(rom,p)
     for ident,p,bank in finish_rects(rom):
         yield ident,bank,*tile_rectangle(rom,p)
     # 1ff26/1ff46 use 1da42. TOTAL uses its separate double-height font.
@@ -80,7 +70,7 @@ def score_shapes(rom,staff_shapes):
         yield 0x1a20+i,0x105,1,2,[struct.unpack_from('>H',rom,p+2*i)[0] for p in (0x377ae,0x377c2)]
 
 
-def pack_goal(rom, regions, out, portraits):
+def pack_goal(rom, regions, out):
     data=bytearray()
     # The animated 384f8 rectangle fills the screen at 128x magnification.
     # A single indexed page can be sampled at clipped source UVs throughout
@@ -119,30 +109,13 @@ def pack_goal(rom, regions, out, portraits):
                     row[pos:pos+16]=bytes(v&31 for v in pens[y*16:y*16+16])
         flags+=row
     (out/'ic_flags.bin').write_bytes(flags)
-    # Two 48x32 resident panel slots. The seat uploads only on a changed
-    # published pose. Only idle, knockdown and hit play on the HUD;
-    # the result screen uses the PF versions in score_shapes.
-    faces=bytearray()
-    for pose,p in enumerate(struct.unpack_from('>56I',rom,0x1dcbe)):
-        if pose in portraits:
-            faces+=portraits[pose].pens
-            continue
-        pixels=bytearray(48*32)
-        for i,t in enumerate(tile_words(rom,p+4,6)):
-            pens=decode_tile(regions['tilemap'][128*t:128*t+128],regions['tilemap_hi'][64*t:64*t+64],'tilemap')
-            for y in range(16):
-                pos=(16*(i//3)+y)*48+16*(i%3)
-                pixels[pos:pos+16]=bytes(k&31 for k in pens[y*16:y*16+16])
-        faces+=pixels
-    (out/'ic_faces.bin').write_bytes(faces)
-    for port in range(2): glyph(48*port,192,48,32,0x10f if port==0 else 0x166)
     rectangle(144,224,3,tile_words(rom,0x39e18+4,6),0x10e)  # 1e226: inactive panel
     for x,y,bank,width,height,pixels in hud_pens(rom):
         glyph(x,y,width,height,bank)
         for row in range(height):
             start=(y+row)*256+x
             page[start:start+width]=pixels[row*width:(row+1)*width]
-    # Free part of the already-resident HUD page, beside the two face slots.
+    # Free part of the already-resident HUD page.
     # FIX codes 20..6f include the lowercase o written by the World "No.".
     width,height,pixels=char_panel(rom,[range(c,c+20) for c in range(32,112,20)],0x8000)
     for row in range(height):

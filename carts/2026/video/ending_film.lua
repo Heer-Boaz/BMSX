@@ -1,5 +1,6 @@
 local art<const> = require('video/indexed')
 local project<const> = require('video/camera').project
+local atlas<const> = require('cartlib/gx/atlas')
 local vram<const> = require('cartlib/gx/vram')
 local gp0<const> = require('cartlib/gx/gp0')
 local upload<const> = require('cartlib/gx/upload').packed16
@@ -10,7 +11,7 @@ local order<const>,xs<const>,ys<const>,scales<const> = {},{},{},{}
 local area,bound,confetti_bank
 
 local bind<const> = function(batch,match,f)
-	if not area then area=vram.allocate(88,236,64,256) end
+	if not area then area=atlas.allocate(88,236,64,256) end
 	local x<const>,y<const> = area.x,area.y
 	for i=0,10 do
 		upload(material+3584*i,x+8*i,y,8,224)

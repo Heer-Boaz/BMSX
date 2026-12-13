@@ -1,3 +1,5 @@
+local images<const> = require('video/illustrations')
+local portraits<const> = require('content/portraits')
 local art<const> = require('video/indexed')
 local finish<const> = require('game/full_time')
 local clock<const> = function(batch,watch)
@@ -11,8 +13,8 @@ local on_pitch<const> = function(batch,f)
 	if f.portrait<0 then return end
 	-- The cabinet keeps the last pitch and sprite positions behind the
 	-- continue overlay. ea62 changes the PF rectangle, not those actors.
-	art.draw(batch,0x18b0+f.portrait,0,96,48,256,256)
-	if f.sign then art.draw(batch,0x18e1,0,69,137,256,256) end
+	images.panel(batch,portraits.referee[f.portrait],96,48,128,96,0)
+	if f.sign then images.panel(batch,'continue_sign',69,137,187,13,0) end
 	if f.watch_on then
 		art.draw(batch,0x15f0,0,160,216,256,256)
 		clock(batch,f.watch)

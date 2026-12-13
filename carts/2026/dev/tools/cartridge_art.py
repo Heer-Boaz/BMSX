@@ -5,17 +5,18 @@ from itertools import chain
 
 from selection_art import selection_shapes, selection_pens, selection_cluts
 from field_hud import station_pens
-from title_art import title_pens, title_cluts
+from title_art import title_cluts
 from powergoal.assets import decode_tile
 from f3_palette import packed_color
 from score_art import score_shapes
 from cup_art import cup_pens
 from staff_roll import compile_roll, staff_blue
+from indexed_art import Composites
 from team_colors import pack_colors
-from finish_art import finish_pens, picture
+from finish_art import finish_pens
 
 
-def pack_players(program, regions, out, portraits, portrait_colors):
+def pack_players(program, regions, out):
     # c6ce/c73e/cde6 + 68ca use both art sets, not just fixed overhead LOD0.
     # Only pack graphics selected by this cartridge.
     bases = [(0xA1, 24), (0xB9, 80), (0x109, 80), (0x159, 56), (0x191, 200),
@@ -59,42 +60,15 @@ def pack_players(program, regions, out, portraits, portrait_colors):
     # Keep one copy per original 16x16 pen image. Mirroring and zoom use
     # per-composite flags in the datapath, not four pre-rendered atlases.
     cache = {}
-    unique = {}
-    runs = {}
-    cells = bytearray()
-    records = {}
+    atlas = Composites()
     banks_used = {0x8e,0x90}  # 10cb6 boot ball and 8072 Hyper ball ink
-
-    def record(graphic,left,top,bank,flips,seq):
-        key=bytes(seq)
-        if key not in runs:
-            runs[key]=len(cells)//4
-            cells.extend(key)
-        # A dense portrait set can cross 65535 cells. Keep the 12-byte
-        # descriptor, but address runs with a word, not a halfword.
-        records[graphic]=struct.pack('<hhIHH',left,top,runs[key],len(key)//4,bank | flips << 14)
-
-    def bitmap(ident,bank,w,h,pixels,left=0,top=0,mirror=False):
-        seq=bytearray()
-        for y in range(0,h,16):
-            for x in range(0,w,16):
-                pen=bytearray(256)
-                n=min(16,w-x)
-                for j in range(min(16,h-y)):
-                    offset=(j+y)*w+x
-                    pen[16*j:16*j+n]=pixels[offset:offset+n]
-                if any(pen):
-                    k=unique.setdefault(bytes(pen),len(unique))
-                    col=(w-1-x if mirror else x)//16
-                    seq.extend(struct.pack('<BBH',col,y//16,k))
-        record(ident,left,top,bank,int(mirror),seq)
 
     def tile(number,cache,region,mask):
         if number not in cache:
             pixels=decode_tile(regions[region][128*number:128*number+128],
                                regions[region+'_hi'][64*number:64*number+64],region)
             if mask!=63:pixels=bytes(p&mask for p in pixels)
-            cache[number]=unique.setdefault(pixels,len(unique)) if any(pixels) else None
+            cache[number]=atlas.tiles.setdefault(pixels,len(atlas.tiles)) if any(pixels) else None
         return cache[number]
 
     for graphic in sorted(ids):
@@ -113,44 +87,32 @@ def pack_players(program, regions, out, portraits, portrait_colors):
             for cy in range(rows):
                 t = tiles[(cx if fx else cols - 1 - cx) * rows + (cy if fy else rows - 1 - cy)]
                 slot=tile(t,cache,'sprites',63)
-                if slot is not None:seq.extend(struct.pack('<BBH',cx,cy,slot))
+                if slot is not None:seq.extend(atlas.cell.pack(cx,cy,slot))
         bank = ctl & 255
         if graphic in fixed: banks_used.add(bank)
         else: banks_used.update((bank + 2 * kit) & 255 for kit in (0, 1, 0x1C, 0x1D, 0x1E, 0x1F))
         if 0x13DD <= graphic < 0x140F:  # 22b14: the third attendant kit
             banks_used.add((bank + 4) & 255)
-        record(graphic,left,top,bank,flips,seq)
+        atlas.record(graphic,left,top,bank,flips,seq)
     pf_cache={}
     script,staff=compile_roll(program)
     (out/"ic_staff.bin").write_bytes(script)
     for ident,bank,w,h,tiles in chain(score_shapes(program,staff),selection_shapes(program)):
-        # 22760 uses 1d3ba instead of 38fa: reverse tile order AND pen
-        # direction, about this particular frame's own width.
-        right_panel = bank == 0x101
-        if ident in portraits:
-            image=portraits[ident]
-            # Mirror around the original panel, including the transparent
-            # tail of a non-tile-aligned final column.
-            left=w*16-image.left-((image.width+15)&~15) if right_panel else image.left
-            bitmap(ident,bank,image.width,image.height,image.pens,left,image.top,right_panel)
-            continue
         seq = bytearray()
         for i, t in enumerate(tiles):
             slot = tile(t, pf_cache, 'tilemap', 31)
             if slot is not None:
-                x = w - 1 - i % w if right_panel else i % w
-                seq.extend(struct.pack('<BBH', x, i // w, slot))
-        record(ident,0,0,bank,int(right_panel),seq)
-    sign=picture(program,0xeac0)
-    logo=picture(program,0x3a9e8)
-    for ident,bank,w,h,pixels in chain(finish_pens(program,sign),title_pens(program,logo),cup_pens(program),station_pens(program),selection_pens(program)):
-        bitmap(ident,bank,w,h,pixels)
-    size=max(records)+1
-    raw = bytearray(size * 12)
-    for ident, row in records.items():
-        raw[ident * 12 : ident * 12 + 12] = row
+                x = i % w
+                seq.extend(atlas.cell.pack(x, i // w, slot))
+        atlas.record(ident,0,0,bank,0,seq)
+    for ident,bank,w,h,pixels in chain(finish_pens(program),cup_pens(program),station_pens(program),selection_pens(program)):
+        atlas.bitmap(ident,bank,w,h,pixels)
+    size=max(atlas.records)+1
+    raw = bytearray(size * atlas.pose.size)
+    for ident, row in atlas.records.items():
+        raw[ident*atlas.pose.size:(ident+1)*atlas.pose.size] = row
     (out / 'ic_players.bin').write_bytes(
-        struct.pack('<III', len(unique), size, len(cells)) + raw + cells + b''.join(unique)
+        atlas.header.pack(len(atlas.tiles), size, len(atlas.cells)) + raw + atlas.cells + b''.join(atlas.tiles)
     )
     levels = program[0x336E:0x338E]
     table = [packed_color(program,0x341d6+slot*2,levels) for slot in range(0x1000)]
@@ -178,25 +140,22 @@ def pack_players(program, regions, out, portraits, portrait_colors):
     for i,slot in enumerate((0x58,0x6e,0x70,6,8)):
         row=[packed_color(program,0x33356+32*slot+2*p,levels) for p in range(1,32)]
         palettes+=struct.pack('<I64H',0x102+i,0,*row,*([0]*32))
-    for i,slot in enumerate((0x40,0x36,0x38,0x3a,0x01)):
+    for i,slot in enumerate((0x36,0x38,0x3a,0x01),1):
         row=[packed_color(program,0x33356+32*slot+2*p,levels) for p in range(1,32)]
-        extra=portrait_colors['referee'] if i==0 and 'referee' in portrait_colors else [0]*32
-        palettes+=struct.pack('<I64H',0x107+i,0,*row,*extra)
-    colors=sign[3]
-    palettes+=struct.pack('<I64H',0x10c,*colors,*([0]*(64-len(colors))))
+        palettes+=struct.pack('<I64H',0x107+i,0,*row,*([0]*32))
     # 13ad2 and the P1 portrait palette publish skin/hair, gradient and
     # the seven USA kit colours separately. These are ROM words, not pixels
     # sampled from a captured player face.
     palettes+=struct.pack('<I64H',0x160,0,*staff_blue(program),*([0]*32))
-    for bank,base in ((0x161,0x34096),(0x162,0x34056),(0x163,0x341d6+0x58*32),(0x15b,0x33396),(0x15a,0x34f16),(0x143,0x33356+0x54*32),(0x144,0x33e16),(0x145,0x34c16),(0x146,0x34196),(0x147,0x34c96),(0x142,0x34dd6),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
+    for bank,base in ((0x161,0x34096),(0x162,0x34056),(0x163,0x341d6+0x58*32),(0x15b,0x33396),(0x143,0x33356+0x54*32),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
         addrs=[base+2*i for i in range(32)]
         if bank==0x10f:
             addrs[16:25]=[0x33496+2*i for i in range(16,25)]
             addrs[25:]=[0x13974+2*i for i in range(7)]
         pal=[packed_color(program,a,levels) for a in addrs[1:]]
         palettes+=struct.pack('<I64H',bank,0,*pal,*([0]*32))
-    for bank,colors in chain(title_cluts(program,logo),selection_cluts(program,portrait_colors)):
+    for bank,colors in chain(title_cluts(program),selection_cluts(program)):
         palettes+=struct.pack('<I64H',bank,*colors,*([0]*(64-len(colors))))
     (out/'ic_cluts.bin').write_bytes(palettes)
-    pack_colors(program,palettes,out,portrait_colors)
-    return len(records),len(unique),len(cells)//4,len(palettes)//132
+    pack_colors(program,palettes,out)
+    return len(atlas.records),len(atlas.tiles),len(atlas.cells)//atlas.cell.size,len(palettes)//132

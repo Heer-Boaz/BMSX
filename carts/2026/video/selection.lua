@@ -1,3 +1,5 @@
+local images<const> = require('video/illustrations')
+local faces<const> = require('content/portraits')
 local art<const> = require('video/indexed')
 local select<const> = require('game/selection')
 local gp0<const> = require('cartlib/gx/gp0')
@@ -34,6 +36,12 @@ local empty<const> = function(batch,cabinet,p,port)
 	end
 end
 
+local frame<const> = function(batch,id,x,y,w,h,unit,flip,clut)
+	local left = 160+((x-160)*unit)//256
+	if flip==1 then left=left+(-w*unit)//256 end
+	images.panel(batch,id,left,112+((y-112)*unit)//256,(w*unit)//256,(h*unit)//256,flip,clut)
+end
+
 -- Large portraits are on their own playfield; they stay put while PF2
 -- scrolls from the row of members to the national flags.
 local portraits<const> = function(batch,cabinet,unit,dy)
@@ -42,20 +50,21 @@ local portraits<const> = function(batch,cabinet,unit,dy)
 		if p.paid then
 			local chosen<const> = p.member>=0
 			local member<const> = chosen and p.member or p.cursor
-			local graphic<const> = (chosen and 0x1cc8 or 0x1cc0)+member
-			local bank<const> = chosen and (port==0 and 0x10f or 0x166) or 0x170+member
+			local graphic<const> = (chosen and faces.chosen or faces.preview)[member]
+			local clut
 			if chosen then
 				local kit<const> = cabinet.stage<select.countries and 40+member or data[p.cursor]
 				art.select_colors(port,member,p.dye,kit)
+				clut=art.banks[port==0 and 0x10f or 0x166]
 			end
-			plane(batch,graphic,bank-0x10f,320*port,128+dy,unit,port==1)
+			frame(batch,graphic,320*port,128+dy,64,96,unit,port,clut)
 		end
 	end
 end
 
 local people<const> = function(batch,cabinet,dy,unit)
-	plane(batch,0x1cb0,0,64,32+dy,unit)
-	for i=0,7 do plane(batch,0x1cb8+i,0,32+32*i,96+dy,unit) end
+	frame(batch,'select_members',64,32+dy,192,16,unit,0)
+	for i=0,7 do frame(batch,faces.icons[i],32+32*i,96+dy,32,48,unit,0) end
 	if cabinet.stage==select.opening then return end
 	for n=0,1 do
 		local i<const> = (n+cabinet.tick)&1
@@ -74,7 +83,7 @@ local people<const> = function(batch,cabinet,dy,unit)
 end
 
 local flags<const> = function(batch,cabinet,dy,unit)
-	plane(batch,0x1cb1,0,64,32+dy,unit)
+	frame(batch,'select_teams',64,32+dy,192,16,unit,0)
 	local a<const>,b<const> = cabinet.ports[0],cabinet.ports[1]
 	for i=0,29 do
 		local id<const> = data[i]
@@ -109,7 +118,7 @@ end
 local draw<const> = function(batch,cabinet)
 	local exit<const> = cabinet.stage==select.exit_zoom
 	if exit and cabinet.age>=76 then batch:rect(0,0,320,224,0xffe4e4e4);return end
-	art.start_background(batch,cabinet.tick)
+	images.background(batch,cabinet.tick)
 	if cabinet.stage==select.opening then
 		local zoom<const> = 0xfc02-math.min(63,cabinet.age)*0x3fe
 		people(batch,cabinet,0,65536//(256-(zoom>>8)))

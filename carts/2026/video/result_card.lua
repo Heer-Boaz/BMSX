@@ -1,3 +1,4 @@
+local images<const> = require('video/illustrations')
 local finish<const> = require('game/full_time')
 local art<const> = require('video/indexed')
 -- 1fb56 replaces two eight-line bands per PF rectangle. The released
@@ -30,9 +31,10 @@ end
 local draw<const> = function(batch,match)
 	local f<const>,s<const>,round<const> = match.result,match.score,match.round
 	local result<const> = f.scene==finish.qualified
-	local last<const> = result and math.min(13,(f.age-39)//2) or 13
-	local bands<const> = (round==1 or round==5) and 0x1a00 or 0x1b00
-	for i=0,last do art.draw(batch,bands+i,0,0,i<<4,256,256) end
+	local reveal<const> = result and math.min(224,16*((f.age-39)//2+1)) or 224
+	if reveal>0 then
+		images.panel(batch,(round==1 or round==5) and 'result_opening' or 'result_round',0,0,320,224,0,nil,reveal)
+	end
 	if not result or f.age>=84 then
 		local x<const> = 240-f.player_x//65536
 		local first<const> = player_first[(round-1)&3]
@@ -55,8 +57,7 @@ local draw<const> = function(batch,match)
 				-- 20026 tests the row (bits 4/5 of 1dc80), not the
 				-- controller number. 1d3ba reverses the three PF cells.
 				if panel.face_on then
-					local mirror<const> = i==2
-					art.draw(batch,0x1900+p.portrait,p.port==0 and 0 or 0x166-0x10f,x+(mirror and 64 or 16),y,256,256,mirror)
+					images.captain(batch,p.port,p.portrait,x+16,y,i==2 and 1 or 0)
 				end
 				if panel.x>=0x1000 then -- 1fd98: thresholds in the task's 10.6 scroll
 					art.draw(batch,0x1a0e,0,x+64,y,256,256)
