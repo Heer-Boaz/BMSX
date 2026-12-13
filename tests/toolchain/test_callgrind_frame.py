@@ -1,11 +1,9 @@
 from collections import Counter
 from io import StringIO
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import re
 import unittest
 
-from scripts.analysis.callgrind_frame import read_costs, RomFunctions
+from scripts.profiling.callgrind_frame import read_costs
 
 
 class FrameAttribution(unittest.TestCase):
@@ -26,13 +24,8 @@ fn=(1)
 0x1000 0 2
 totals: 20
 """
-        with TemporaryDirectory() as folder:
-            perf = Path(folder, "perf-42.map")
-            perf.write_text("1000 10 gate\n1010 10 guest\n1018 10 reused\n")
-            native = Counter()
-            costs, total = read_costs(StringIO(part), perf, native)
-        self.assertEqual(native, {"gate": 9, "guest": 8, "[overlapping JIT symbols]": 1})
-        self.assertEqual(costs["0x1000"], 2)
+        costs, total = read_costs(StringIO(part))
+        self.assertEqual(costs["0x1000"], 20)
         self.assertEqual(total, 20)
 
     def test_inline_lines_exclude_callee_costs_and_follow_compressed_positions(self):
@@ -58,8 +51,3 @@ totals: 24
         self.assertEqual(locations, {("cpu.cpp", 20): 4, ("operands.h", 5): 7, ("cpu.cpp", 23): 2})
         self.assertEqual(locations.total(), costs["loop'caller"])
         self.assertEqual(total, 24)
-
-    def test_listing_does_not_assign_alignment_gaps(self):
-        funcs = RomFunctions(["; function=00h id=cart/room entry=1000h len=16 params=0"])
-        self.assertEqual(funcs.entry_owner(0x100c), "cart/room")
-        self.assertIsNone(funcs.entry_owner(0x1010))

@@ -1,4 +1,5 @@
-import { isNil, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
+import { isNil } from '../../../../machine/ts/machine/cpu/values/value';
 import { readActionEffectInstances } from '../behavior_lens/action_effect_runtime';
 import type { ResourceDomain } from '../../../common/resource';
 import { showEditorMessage } from '../../../common/feedback_state';
@@ -48,7 +49,7 @@ export class ActorLabEditorActions {
 		});
 	}
 
-	public selectActor(input: ActorLabInput, accepted?: () => void, domain = input.controller.cpu.activeCartridgeSlot()): void {
+	public selectActor(input: ActorLabInput, accepted?: () => void, domain = input.controller.cpu.activeExecutionDomain()): void {
 		const controller = input.controller;
 		this.quickInput.pick('RUNNING ACTORS', 'Choose the actual instance to experiment with',
 			(_origin, lifetime) => {
@@ -218,11 +219,11 @@ export class ActorLabEditorActions {
 	public spawn(input: ActorLabInput): void {
 		const controller = input.controller;
 		input.interaction.running = false;
-		const prefab = readRuntimeLuaModuleExport(controller.sources, controller.guest, input.domain, 'cartlib/world/prefab');
+		const world = readRuntimeLuaModuleExport(controller.sources, controller.guest, input.domain, 'cartlib/world/world');
 		const choices: (QuickPickItem & { id: SuspendedValueIdentity; definition: SuspendedValueIdentity })[] = [];
-		if (prefab.kind === 'value' && !isNil(prefab.value)) {
-			const definitions = readRuntimeLuaModuleCapture(controller.sources, controller.guest, input.domain, 'cartlib/world/prefab',
-				controller.guest.readStringMember(prefab.value, 'define'), 'definitions');
+		if (world.kind === 'value' && !isNil(world.value)) {
+			const definitions = readRuntimeLuaModuleCapture(controller.sources, controller.guest, input.domain, 'cartlib/world/world',
+				controller.guest.readStringMember(world.value, 'definition'), 'definitions');
 			if (definitions.kind === 'value') controller.guest.visitTableEntries(definitions.value, (id, definition) => {
 				choices.push({ label: controller.guest.formatValue(id), description: '', detail: '', id: controller.guest.identity(id), definition: controller.guest.identity(definition) });
 			});

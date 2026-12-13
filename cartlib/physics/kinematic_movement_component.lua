@@ -2,6 +2,9 @@ local base_component<const> = require('cartlib/component/base_component')
 local affine2<const> = require('cartlib/math/affine2')
 local spatial_hierarchy<const> = require('cartlib/world/spatial_hierarchy')
 
+-- Object2D.set_global_position; on_attach admits only Object2D owners.
+local write_world_origin<const> = spatial_hierarchy.write_world_origin2
+
 -- Synchronous axis-aligned movement for objects whose collision world is a
 -- tile grid. The component owns the updated object, its collision bounds and
 -- the retained contact word. Movement sweeps only newly crossed tile rows or
@@ -154,16 +157,11 @@ function kinematic_movement_component.new(owner, profile)
 end
 
 function kinematic_movement_component:on_attach()
-	local spatial<const> = self.owner
-	if spatial._family ~= affine2 then
+	if self.owner._family ~= affine2 then
 		error('tile kinematic movement requires Object2D')
 	end
-	self._write_world_origin = spatial.set_global_position
 end
 
-function kinematic_movement_component:on_detach()
-	self._write_world_origin = nil
-end
 
 function kinematic_movement_component.factory(profile)
 	return function(owner)
@@ -202,7 +200,7 @@ function kinematic_movement_component:move_x(delta_x)
 	end
 	local start_x<const>, start_y<const> = spatial.wox, spatial.woy
 	local x<const>, contacts<const> = sweep_x(self, collision_world, start_x, start_y, delta_x)
-	if x ~= start_x and not self._write_world_origin(spatial, x, start_y) then
+	if x ~= start_x and not write_world_origin(spatial, x, start_y) then
 		return false
 	end
 	self.contacts = contacts
@@ -217,7 +215,7 @@ function kinematic_movement_component:move_y(delta_y)
 	end
 	local start_x<const>, start_y<const> = spatial.wox, spatial.woy
 	local y<const>, contacts<const> = sweep_y(self, collision_world, start_x, start_y, delta_y)
-	if y ~= start_y and not self._write_world_origin(spatial, start_x, y) then
+	if y ~= start_y and not write_world_origin(spatial, start_x, y) then
 		return false
 	end
 	self.contacts = contacts
@@ -233,7 +231,7 @@ function kinematic_movement_component:move(delta_x, delta_y)
 	local start_x<const>, start_y<const> = spatial.wox, spatial.woy
 	local x<const>, horizontal_contacts<const> = sweep_x(self, collision_world, start_x, start_y, delta_x)
 	local y<const>, vertical_contacts<const> = sweep_y(self, collision_world, x, start_y, delta_y)
-	if (x ~= start_x or y ~= start_y) and not self._write_world_origin(spatial, x, y) then
+	if (x ~= start_x or y ~= start_y) and not write_world_origin(spatial, x, y) then
 		return false
 	end
 	local contacts<const> = horizontal_contacts | vertical_contacts

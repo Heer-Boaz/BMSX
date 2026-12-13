@@ -68,7 +68,7 @@ return {
 					end
 				end
 				player:set_global_position(32, 64)
-				test.target = registry:get('nemesis_s.director').gameplay:spawn(target_definition_id, { position = { x = 48, y = 70 } })
+				test.target = registry:get('nemesis_s.director').gameplay:spawn(target_definition_id, { x = 48, y = 70 })
 				test.projectile = player.primary_projectiles[1]
 				player:spawn_laser(1, 32, 64, player, 1)
 				t:wait_ticks(1)

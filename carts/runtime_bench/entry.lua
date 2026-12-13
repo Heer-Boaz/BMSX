@@ -10,9 +10,9 @@ local presentation<const> = require('presentation')
 
 display.reset_320x240()
 input.add_player(1)
-world:configure({
+world.configure({
 	framebuffer_count = 1, gameplay_interval_vblanks = 1, frame_interval_vblanks = 1,
-	spaces = { 'main' }, systems = { input_system, simulation.system },
+	spaces = { 'main' }, ticks = { input_system.frame_tick, input_system.gameplay_tick, simulation.tick },
 })
 local controls<const> = {
 	left = input.bind(1, clock.frame, 'left[jp]'),
@@ -26,14 +26,14 @@ presentation.install()
 runtime_bench = simulation.state
 simulation.reset(3, 1)
 presentation.reset()
-world:start()
+world.start()
 runtime_bench_ready = true
 
 while true do
 	vblank.wait()
 	local state<const> = simulation.state
 	local previous_step<const> = state.steps
-	world:update()
+	world.update()
 	local mode, size = state.mode, state.size_index
 	if controls.left() then mode = (mode + 1) % 3 + 1 end
 	if controls.right() then mode = mode % 3 + 1 end
@@ -44,6 +44,6 @@ while true do
 		presentation.reset()
 	elseif state.mode == 3 and state.steps ~= previous_step then
 		if state.steps % 16 == 0 or state.finished then presentation.refresh() end
-		world:render()
+		world.render()
 	end
 end

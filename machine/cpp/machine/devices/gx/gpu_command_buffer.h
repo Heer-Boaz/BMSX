@@ -19,7 +19,6 @@ class GxGpu;
 
 struct GxGpuCommandBufferState {
 	size_t commandCount = 0u;
-	size_t executedCommandCount = 0u;
 	size_t presentCommandCount = 0u;
 	size_t wordCount = 0u;
 	std::vector<u8> commandKind;
@@ -91,8 +90,8 @@ public:
 		updateDmaRequest();
 	}
 
-	bool claimReadback(size_t executedCommandCount) {
-		if (m_phase != GX_GPU_READBACK_PENDING || executedCommandCount != m_fenceCommandCount) {
+	bool claimReadback(size_t commandCount) {
+		if (m_phase != GX_GPU_READBACK_PENDING || commandCount != m_fenceCommandCount) {
 			return false;
 		}
 		m_phase = GX_GPU_READBACK_SUBMITTED;
@@ -211,7 +210,6 @@ private:
 
 	void clearCommandState() {
 		commandCount = 0u;
-		executedCommandCount = 0u;
 		presentCommandCount = 0u;
 		wordHead = 0u;
 		wordCount = 0u;
@@ -233,26 +231,12 @@ public:
 
 	void abortReadbackAndQueuedCommands() {
 		if (readback.m_phase == GX_GPU_READBACK_IDLE) {
-			// C0 is retained before its execution deadline activates the readback port.
-			const size_t commandIndex = executedCommandCount;
-			if (commandIndex == commandCount || commandKind[commandIndex] != GX_GPU_COMMAND_READ_VRAM_TO_CPU) {
-				return;
-			}
-			commandCount = commandIndex;
-			drawCount = commandDrawIndex[commandIndex];
-			truncateWords(commandWordStart[commandIndex]);
-			if (presentCommandCount > commandIndex) {
-				presentCommandCount = commandIndex;
-			}
 			return;
 		}
 		if (readback.m_phase == GX_GPU_READBACK_PENDING && readback.m_fenceCommandCount != 0u) {
 			commandCount = readback.m_fenceCommandCount - 1u;
 			drawCount = commandDrawIndex[commandCount];
 			truncateWords(commandWordStart[commandCount]);
-			if (executedCommandCount > commandCount) {
-				executedCommandCount = commandCount;
-			}
 			if (presentCommandCount > commandCount) {
 				presentCommandCount = commandCount;
 			}
@@ -266,7 +250,6 @@ public:
 	GxGpuCommandBufferState captureState() const {
 		GxGpuCommandBufferState state;
 		state.commandCount = commandCount;
-		state.executedCommandCount = executedCommandCount;
 		state.presentCommandCount = presentCommandCount;
 		state.wordCount = wordCount;
 		state.commandKind.assign(commandKind.begin(), commandKind.begin() + static_cast<std::ptrdiff_t>(commandCount));
@@ -301,7 +284,6 @@ public:
 	void restoreState(const GxGpuCommandBufferState& state) {
 		publishRevision();
 		commandCount = state.commandCount;
-		executedCommandCount = state.executedCommandCount;
 		presentCommandCount = state.presentCommandCount;
 		wordHead = 0u;
 		wordCount = state.wordCount;
@@ -376,7 +358,6 @@ public:
 		wordCount = wordEnd() - nextWordHead;
 		wordHead = wordCount != 0u ? nextWordHead : 0u;
 		commandCount = remainingCommands;
-		executedCommandCount -= retiredCommands;
 		presentCommandCount = retiredCommands < presentCommandCount
 			? presentCommandCount - retiredCommands
 			: 0u;
@@ -390,7 +371,7 @@ public:
 		if (readback.m_phase != GX_GPU_READBACK_IDLE) {
 			presentCommandCount = readback.m_fenceCommandCount;
 		} else {
-			presentCommandCount = executedCommandCount;
+			presentCommandCount = commandCount;
 		}
 	}
 
@@ -417,13 +398,6 @@ public:
 		return start;
 	}
 
-	void completeCommandExecution(size_t completedCommandCount) {
-		executedCommandCount = completedCommandCount;
-		const size_t commandIndex = completedCommandCount - 1u;
-		if (commandKind[commandIndex] == GX_GPU_COMMAND_READ_VRAM_TO_CPU) {
-			activateReadback(commandIndex);
-		}
-	}
 
 	void pushPreparedCommand(const GxGpuPacket& packet, size_t wordStart) {
 		const size_t index = commandCount;
@@ -449,6 +423,8 @@ public:
 			++drawCount;
 		}
 		commandCount = index + 1u;
+		// A readback owns the port from the command that starts it.
+		if (packet.kind == GX_GPU_COMMAND_READ_VRAM_TO_CPU) activateReadback(index);
 	}
 
 	void pushCommand(

@@ -17,7 +17,7 @@ function scene.register()
 			{
 				member_id = 'sparkle',
 				definition_id = 'pietious.sprite',
-				position = { x = 96, y = 71 },
+				x = 96, y = 71,
 				options = {
 					order = 351,
 					imgid = 'tsf4',

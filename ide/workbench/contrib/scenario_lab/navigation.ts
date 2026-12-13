@@ -183,7 +183,7 @@ export function scenarioLabCommandEnabled(
 	command: EditorScenarioLabCommandId,
 ): boolean {
 	switch (command) {
-		case 'scenarioLab.debug': case 'scenarioLab.debugWithCompanion': return !state.runActive && selectedScenarioTestNode(state)?.kind === 'test';
+		case 'scenarioLab.debug': return !state.runActive && selectedScenarioTestNode(state)?.kind === 'test';
 		case 'scenarioLab.continue': return state.debugger?.canResume(Mode.Continue) === true;
 		case 'scenarioLab.stepInto': return state.debugger?.canResume(Mode.StepInto) === true;
 		case 'scenarioLab.stepOver': return state.debugger?.canResume(Mode.StepOver) === true;
@@ -191,7 +191,6 @@ export function scenarioLabCommandEnabled(
 		case 'scenarioLab.pause': return state.debugger?.status === 'running';
 		case 'scenarioLab.breakpoints': return state.debugger?.stopped === true || state.debugger?.status === 'running';
 		case 'scenarioLab.run':
-		case 'scenarioLab.runWithCompanion':
 			return !state.runActive && selectedScenarioTestNode(state) !== null;
 		case 'scenarioLab.rerun':
 			return !state.runActive && state.resultService.runs.length > 0;

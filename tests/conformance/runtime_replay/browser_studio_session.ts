@@ -6,8 +6,9 @@ import { HostPauseReason } from '../../../hosts/common/execution_control';
 import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
 import type { GPUBackend } from '../../../machine/ts/render/backend/backend';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { createStudioFixture, check, type StudioFixture } from './studio_fixture';
-import { sourcePane } from './studio_fixture';
+import { createStudioFixture, type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
+import { sourcePane } from '../../helpers/studio_driver';
 import { editorTextModelService } from '../../../ide/editor/model/model_service';
 import { selectBehaviorLensDefinition } from '../../../ide/workbench/contrib/behavior_lens/layout';
 import { captureBehaviorLensView } from '../../../ide/workbench/contrib/behavior_lens/view_snapshot';
@@ -51,7 +52,7 @@ async function prepare(test: StudioFixture): Promise<SessionExpectation> {
 	await test.press('ControlRight', 'ShiftRight');
 	await test.runPaletteCommand('Run: Pause');
 	ide.editor.preferences.fontVariant = 'tiny';
-	// This cold-reload workflow runs against the dedicated hot_resume_test cartridge.
+	// This cold-reload workflow runs against the dedicated edit_restart_test cartridge.
 	test.harness.openLuaSource('entry.lua');
 	const model = sourcePane(test).code.model!;
 	// Persist a baseline distinct from both the ROM and the later recovery draft.
@@ -89,7 +90,7 @@ async function prepare(test: StudioFixture): Promise<SessionExpectation> {
 	selectScenarioLabTestRow(scenario.view, scenarioRoot);
 	toggleScenarioLabTestRow(scenario.view, scenarioRoot);
 	// An explicit source viewer and clean preview exercise non-working-copy and clean state.
-	const resource = ide.sources.catalog.resolveResource(ide.sources.catalog.resolveModule(ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, 'value')!)!;
+	const resource = ide.sources.catalog.resolveResource(ide.sources.catalog.resolveModule(ide.sources.currentBlua32Media.cartridge!.sourceContextId, 'value')!)!;
 	const viewer = await ide.editor.resourceEditors.resolveEditorInput(resource, WORKBENCH_RESOURCE_VIEWER_ID);
 	sourceGroup.openEditor(viewer); await test.frame();
 	if (viewer.kind !== 'resource_view') throw new Error('session: source viewer required');

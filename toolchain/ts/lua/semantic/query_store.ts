@@ -196,8 +196,8 @@ export class LuaSemanticQueryStore {
 		return this.sourceValues;
 	}
 
-	public incoming(symbol: SymbolID, name: string): readonly CallFact[] {
-		return this.calls.incoming(symbol, this.members.nameId(name));
+	public incoming(symbol: SymbolID, name: string, publication: SemanticValueSource | undefined): readonly CallFact[] {
+		return this.calls.incoming(symbol, this.members.nameId(name), publication);
 	}
 
 	public outgoing(symbol: SymbolID): readonly CallFact[] {

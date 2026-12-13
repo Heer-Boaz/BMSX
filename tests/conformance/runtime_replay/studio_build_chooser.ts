@@ -5,7 +5,8 @@ import type { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_ed
 import { editorTextModelService } from '../../../ide/editor/model/model_service';
 import { editorFeedbackState } from '../../../ide/common/feedback_state';
 import { inputFocus } from '../../../ide/input/focus';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 const TARGETS = ['alpha_chooser_fixture', 'beta_chooser_fixture'] as const;
 

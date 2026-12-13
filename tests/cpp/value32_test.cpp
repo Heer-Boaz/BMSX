@@ -1,6 +1,6 @@
-#include "machine/cpu/value_slots.h"
-#include "machine/cpu/builtin_values.h"
-#include "machine/cpu/numeral.h"
+#include "machine/cpu/values/value_slots.h"
+#include "machine/cpu/builtins/builtin_values.h"
+#include "machine/cpu/values/numeral.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/bmsx/model.h"
@@ -31,7 +31,7 @@ void storageAndFrames() {
 	require(slots.get(1) == valueFloatBits(0xffa12345), "resize does not materialize a Float");
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 	// An overlapping return moves its prefix before padding the destination.
-	ValueSpan window(memory, 0x400u, 0x800u, 6);
+	ValueSpan window(memory, 0x400u, 6);
 	for (int i = 0; i < 6; ++i) window.set(i, valueInteger(i + 1));
 	auto target = window.subspan(1, 4);
 	target.copyFrom(window, 0, 0, 2, 2);
@@ -44,17 +44,18 @@ void storageAndFrames() {
 	CPU cpu(memory, irq, addresses);
 	auto& thread = *cpu.rootThread();
 	thread.reserveFrame(thread.stackCapacity);
-	auto* first = thread.acquireFrame(); first->writeControl(bmsx::FrameField::StackBase, 0); first->writeControl(bmsx::FrameField::StackCapacity, 8);
-	thread.enterFrame(first); first->registers = thread.stack.subspan(0, 8);
+	auto* first = thread.acquireFrame(); first->bindWindow(0, 8);
+	thread.enterFrame(first, 8);
 	first->registers.set(3, valueFloatBits(0xffc00000));
 	thread.resizeStack(64);
-	require(first->registers.get(3) == valueFloatBits(0xffc00000), "thread growth rebinds compact frame windows");
-	thread.reserveFrame(thread.stackCapacity);
-	auto* second = thread.acquireFrame(); second->writeControl(bmsx::FrameField::StackBase, 4); second->writeControl(bmsx::FrameField::StackCapacity, 4);
-	thread.enterFrame(second); second->registers = thread.stack.subspan(4, 4);
+	require(first->registers.get(3) == valueFloatBits(0xffc00000), "thread growth rebinds the running window");
+	// A call rebinds the running view in place. The frame below it has no
+	// view: its values are the stack's.
+	auto* second = thread.acquireFrame(); second->bindWindow(4, 4);
+	thread.enterFrame(second, 8);
 	second->registers.set(0, valueInteger(123)); thread.resizeStack(96);
-	require(second->registers.get(0) == valueInteger(123) && first->registers.get(3) == valueFloatBits(0xffc00000), "nested frame windows survive relocation");
-	thread.leaveFrame(); require(thread.currentFrame == first, "ordinary return retains caller");
+	require(second == first && second->registers.get(0) == valueInteger(123) && thread.stack.get(3) == valueFloatBits(0xffc00000),
+		"the running window and the caller's values survive relocation");
 }
 std::string checkedFloatText(uint32_t word) {
 	const auto text = formatFloatBits(word);

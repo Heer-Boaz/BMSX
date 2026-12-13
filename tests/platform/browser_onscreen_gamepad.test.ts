@@ -24,14 +24,14 @@ export { INP_CTRL_ARM, IO_INP_CTRL, IO_INP_PADS, IO_INP_PAD_STRIDE, IO_INP_PAD_B
 });
 
 test('native browser contacts reach the real common input and ICU without DOM-target feedback', async t => {
-	const template = await readFile('gamebase.html', 'utf8');
+	const template = await readFile('hosts/browser/gamebase.html', 'utf8');
 	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
 	const bundle = await browserInputFixture;
 
 	const page = await openBrowserTestPage(t, { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true });
 	const errors: string[] = [];
 	page.on('pageerror', error => errors.push(error.message));
-	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${await readFile('gamebase.css', 'utf8')}</style><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas><div id="capture-other"></div></div><button id="outside-player" style="position:fixed;z-index:10;left:420px;top:20px;width:30px;height:20px">Outside</button>`);
+	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${await readFile('hosts/browser/gamebase.css', 'utf8')}</style><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas><div id="capture-other"></div></div><button id="outside-player" style="position:fixed;z-index:10;left:420px;top:20px;width:30px;height:20px">Outside</button>`);
 	await page.addScriptTag({ content: bundle.outputFiles[0].text });
 	await page.evaluate(() => {
 		const api = (globalThis as any).fixture;
@@ -66,7 +66,7 @@ test('native browser contacts reach the real common input and ICU without DOM-ta
 			},
 		});
 		const snapshot = api.createInputControllerSnapshot();
-		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, api.PSX_MACHINE_SPEC.ramBytes);
+		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridge: null }, api.PSX_MACHINE_SPEC.ramBytes);
 		const supervisorPort = { supervisorContextActive() { return false; }, requestSupervisorLineEdge() {} };
 		let controller = new api.InputController(memory, input, supervisorPort);
 		controller.reset();
@@ -587,7 +587,7 @@ test('standard browser gamepad face positions reach canonical independent player
 		const hub = new api.BrowserInputHub(document.getElementById('gamescreen'), document.getElementById('player-surface'), clock, undefined, 'ScrollLock');
 		const input = new api.Input(clock, hub, 0);
 		const snapshot = api.createInputControllerSnapshot();
-		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, api.PSX_MACHINE_SPEC.ramBytes);
+		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridge: null }, api.PSX_MACHINE_SPEC.ramBytes);
 		const controller = new api.InputController(memory, input, {
 			supervisorContextActive() { return false; }, requestSupervisorLineEdge() {},
 		});

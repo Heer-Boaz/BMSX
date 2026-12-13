@@ -17,7 +17,7 @@ import { TextEditorInput } from '../../ide/workbench/common/editor_input';
 import { EditorGroupView } from '../../ide/workbench/services/editor/editor_group';
 import { WorkspaceSourceCatalog } from '../../ide/workspace/source_catalog';
 import { createTestEditorPaneContributions, createTestGroupPresentation } from '../helpers/editor_panes';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 const SOURCE = `local function target() end
@@ -26,8 +26,8 @@ local function right() target() end
 local function shared() left() right() end`;
 
 function fixture(t: TestContext) {
-	const models = new EditorTextModelService(), project = new EditorLuaSemanticProject(TEST_CARTRIDGE_CONTEXT_IDS[0], models);
-	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'calls.lua' };
+	const models = new EditorTextModelService(), project = new EditorLuaSemanticProject(TEST_CARTRIDGE_CONTEXT_ID, models);
+	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'calls.lua' };
 	project.updateDocument(resource, SOURCE);
 	const frontend = buildLuaSemanticFrontendFromSnapshot(project.getSnapshot());
 	const symbol = frontend.findSymbolsByPosition(resourceIdentityKey(resource), 1, 16)!;

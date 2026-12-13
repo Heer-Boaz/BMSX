@@ -275,10 +275,9 @@ The same bit numbers apply to FLAGS, ACK and MASK.
 | 6 | `00000040H` | `IRQ_GPU` | GPU marker |
 | 7 | `00000080H` | `IRQ_IMGDEC` | Image decoder |
 | 8 | `00000100H` | `IRQ_DMA1_DONE` | DMA channel 1 done |
-| 9 | `00000200H` | `IRQ_CARTRIDGE_SLOT0` | Cartridge slot 0 |
-| 10 | `00000400H` | `IRQ_CARTRIDGE_SLOT1` | Cartridge slot 1 |
+| 9 | `00000200H` | `IRQ_CARTRIDGE` | Cartridge |
 
-Bits 31–11 have no source. MASK stores them as written. Cartridge interrupts
+Bits 31–10 have no source. MASK stores them as written. Cartridge interrupts
 are described in Book III.
 
 ### Access rules {#sec-irq-register-access-and-faults}

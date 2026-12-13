@@ -1,7 +1,7 @@
 // Generate compact-store inputs and expected results from the real C++ value
 // owner. Tagged payloads are synthetic identities, not host pointers or a
 // proposed physical handle allocation contract.
-#include "machine/cpu/value.h"
+#include "machine/cpu/values/value.h"
 #include <bit>
 #include <cstdint>
 #include <iomanip>

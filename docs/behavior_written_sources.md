@@ -72,38 +72,6 @@ matching ownership boundaries, not permission to copy XState's callee-name
 matching, Recast mutation or printer roundtrip. Resource/model lifetimes follow
 the [previously studied VS Code/Roslyn implementations](behavior_source_resources.md).
 
-## Validation scope
-
-`behavior_imports.test.ts` uses independent multi-file BT/FSM/effect sources,
-ordinary aliases, reexports, shared callback scopes, competing/unknown origins,
-cross-file mutation, recovery and provider Edit/Undo. The registration-index
-test adds previously absent exports without changing the registering file.
-Written-source tests cover real lane syntax and retained mutation facts. Review
-and weighted-selection tests cover dependency invalidation and recovery.
-
-`studio_behavior_imports.ts` uses two real working copies, the command palette,
-physical Source navigation and Undo. Its temporary source is never installed
-in the paused machine. The existing full Studio and navigation workflows remain
-required on software, WebGL2 and WebGPU; unit/typecheck success alone does not
-close those gates.
-
-Validated: **1680 Lua tests passed, 1 skipped**; toolchain and IDE typechecks;
-strict architecture boundaries, core parity and indentation. The full Studio
-workflow and the Pietious navigation workflow both passed on **software,
-WebGL2 and WebGPU**, including the independent imported-source fixture. The
-navigation capture was visually inspected. The tests-project typecheck retains
-its 51 pre-existing diagnostics (compared by diagnostic, not merely by count).
-
-The first three isolated baseline/current pairs used the same 191 Nemesis and
-cartlib files. Catalog median: **14.722 -> 2.845 ms**. Projecting three real
-documents, including the first workspace mutation query: **5.878 -> 18.583 ms**;
-the later BT/effect projections were about 0.92/0.10 ms. All pairs retained 32
-registrations and 187 source nodes, without constructing the may-call solver.
-This shifts work from a file-local scan to a shared workspace query; it is not a
-claim that every latency problem is solved. Binding, workspace indexing and
-those source phases were timed separately. Temporary scripts and logs live in
-`/tmp/bmsx-source-consumer/`; broader call-query latency remains open.
-
 ## Still open
 
 The follow-through [API-binding correction](lua_source_api_bindings.md) removes

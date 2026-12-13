@@ -5,11 +5,10 @@ import { SystemOutputLog } from '../../hosts/common/system_output_log';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { IO_SYS_PRINT_CHAR, IO_SYS_PRINT_FLUSH, SYS_PRINT_BUFFER_BYTES } from '../../machine/ts/spec/bmsx/io';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
 
 test('system output preserves complete Unicode lines and renders NUL without truncating', () => {
 	const runtime = new Runtime({
-		systemRomBytes: new Uint8Array(0), cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
+		systemRomBytes: new Uint8Array(0), cartridge: null, machineModel: PSX_MACHINE_SPEC,
 	}, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; },
 		applyInputControllerVibrationEffect() {},

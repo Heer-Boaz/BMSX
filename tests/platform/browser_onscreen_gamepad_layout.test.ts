@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { openBrowserTestPage } from '../helpers/browser_test_pages';
 
 test('control geometry follows CSS player layout independently of framebuffer resolution', async t => {
-	const template = await readFile('gamebase.html', 'utf8');
+	const template = await readFile('hosts/browser/gamebase.html', 'utf8');
 	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
 	const bundle = await build({
 		stdin: { contents: `export { BrowserOnscreenGamepad } from './hosts/browser/onscreen_gamepad';
@@ -16,7 +16,7 @@ export { BrowserHostClock } from './hosts/browser/timing';`, resolveDir: process
 	});
 
 	const page = await openBrowserTestPage(t, { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true });
-	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${await readFile('gamebase.css', 'utf8')}</style><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas></div>`);
+	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${await readFile('hosts/browser/gamebase.css', 'utf8')}</style><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas></div>`);
 	await page.addScriptTag({ content: bundle.outputFiles[0].text });
 	await page.evaluate(() => {
 		const api = (globalThis as any).layoutFixture;

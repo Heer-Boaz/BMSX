@@ -17,7 +17,7 @@ import { createStudioRenderer, type StudioRendererKind } from './studio_renderer
 /** Actual overlay pipelines. This is a renderer conformance fixture, not Studio-only authoring. */
 export async function createHostBitmapTest(kind: StudioRendererKind, canvas: HTMLCanvasElement) {
 	const renderer = await createStudioRenderer(kind, canvas);
-	const target = new OffscreenMachine(new Uint8Array(await (await fetch('/bios.rom')).arrayBuffer()), [null, null], PSX_MACHINE_SPEC, new TestInput());
+	const target = new OffscreenMachine(new Uint8Array(await (await fetch('/bios.rom')).arrayBuffer()), null, PSX_MACHINE_SPEC, new TestInput());
 	const backend: GPUBackend = renderer.backend;
 	const presenter = new VideoPresenter(new OffscreenVideoOutput(16, 8), backend, 16, 8);
 	backend.resizePresentationTarget(16, 8);

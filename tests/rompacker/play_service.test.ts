@@ -1,5 +1,5 @@
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
@@ -26,8 +26,7 @@ import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/mac
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { GX_GPU_PCRTC_BGCOLOR_LOW, gxGpuPcrtcRegisterAddress } from '../../machine/ts/spec/gx/pcrtc';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
-import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
-import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
+import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../helpers/scenario_media';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { createTextResource } from '../../ide/workspace/workspace';
@@ -44,7 +43,7 @@ async function fixture(t: TestContext, optLevel: 0 | 3 = 0, onSessionCreated?: (
 	const media = await buildScenarioMediaFixture(directory, [{ path: PATH, source: SCENE }], {
 		cartOptLevel: optLevel,
 		systemSource: "module<entry>\nrequire('base')\ncoroutine=require('coroutine')\ncop0.exec=mem[0x10000028]",
-		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert=function(value,message) if not value then raise(message) end return value end\nerror=raise\nsetmetatable=__bmsx_setmetatable' }, ...COROUTINE_FIRMWARE_MODULES],
+		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert=function(value,message) if not value then raise(message) end return value end\nerror=raise\nsetmetatable=__bmsx_setmetatable' }],
 		cartSource: `module<entry>
 local game<const> = require('game')
 function irq(flags) mem[0x08000064]=1; mem[0x08000004]=flags end
@@ -52,9 +51,9 @@ mem[0x08000064]=1; mem[0x08000008]=4
 while true do game.updates=game.updates+1; mem[${gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_BGCOLOR_LOW)}]=game.updates; halt_until_irq end`,
 		cartModules: [{ path: 'game', source: 'return { updates=0 }' }],
 	});
-	const tooling = await loadRomToolingMedia(media.systemRom, [media.cartRom, null]);
-	const sources = createLoadedTestRuntimeSourceState(tooling.system, tooling.cartridgeSlots), models = new EditorTextModelService();
-	const authoring = new OffscreenMachine(media.systemRom, [media.cartRom, null], PSX_MACHINE_SPEC, new TestInput());
+	const tooling = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const sources = createLoadedTestRuntimeSourceState(tooling.system, tooling.cartridge), models = new EditorTextModelService();
+	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1), device = new HostAudioDevice(new DiscardingAudioSink());
 	const runs = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, () => assert.fail('Play does not construct a TestRun target'));
 	const sessions: PlayRuntimeSession[] = [];
@@ -63,7 +62,7 @@ while true do game.updates=game.updates+1; mem[${gxGpuPcrtcRegisterAddress(GX_GP
 		const session = new PlayRuntimeSession(new OffscreenMachine(system, slots, model, channel), program, device, { log() {} });
 		sessions.push(session); onSessionCreated?.(session); return session;
 	});
-	const module = runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], PATH), model = models.retain(sources.catalog.luaResources.find(resource => resource.path === PATH)!, 'lua', SCENE);
+	const module = runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, PATH), model = models.retain(sources.catalog.luaResources.find(resource => resource.path === PATH)!, 'lua', SCENE);
 	const advance = async () => { service.advance(1000 / 60); await service.current?.session?.tasks.join(); await setImmediate(); };
 	const ready = async () => {
 		await service.current!.preparation;
@@ -89,7 +88,7 @@ test('Play service captures current source, resets into a fresh physical world a
 	assert.equal(f.runTargets.selected, session);
 	assert.throws(() => f.service.start(f.module), /current Play session/);
 	assert.equal(f.runTargets.selected, session, 'rejected admission preserves the selected physical owner');
-	assert.deepEqual(session.guest.readStringMember(session.guest.global(buildModuleExportSlotName('game', [])), 'marker'), valueInteger(34));
+	assert.deepEqual(session.guest.readStringMember(session.guest.global(buildModuleSlotName('game')), 'marker'), valueInteger(34));
 	assert.equal(session.evidence.logs.at(0).text, 'ready');
 	assert.equal(f.runs.results.runs.length, 0, 'interactive admission creates no automatic case or result');
 	session.execution.setPauseReason(HostPauseReason.Workbench, true);
@@ -112,7 +111,7 @@ test('Play service captures current source, resets into a fresh physical world a
 	assert.equal(accepted.closed, true); assert.equal(session.state, 'closed');
 	assert.notEqual(next.session!.target.runtime, session.target.runtime);
 	assert.equal(f.runTargets.selected, next.session);
-	assert.deepEqual(next.session!.guest.readStringMember(next.session!.guest.global(buildModuleExportSlotName('game', [])), 'marker'), valueInteger(56));
+	assert.deepEqual(next.session!.guest.readStringMember(next.session!.guest.global(buildModuleSlotName('game')), 'marker'), valueInteger(56));
 	f.service.stop(next);
 	for (let grant = 0; next.state !== 'stopped' && grant < 2000; grant++) await f.advance();
 	assert.equal(next.state, 'stopped'); assert.equal(next.session!.evidence.logs.at(1).text, 'cleanup');
@@ -220,18 +219,18 @@ test('failed Play preparation leaves explicit empty run selection unchanged', as
 
 for (const optLevel of [3] as const) test(`O${optLevel}: new authored fixtures admit alongside an empty project file`, async t => {
 	const f = await fixture(t, optLevel), clock = new VirtualHeadlessClock();
-	await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], relativePath: 'empty.lua', contents: '' });
-	await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], relativePath: 'unrelated.lua', contents: 'end end -- unused program' });
-	const resource = await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+	await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_ID, relativePath: 'empty.lua', contents: '' });
+	await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_ID, relativePath: 'unrelated.lua', contents: 'end end -- unused program' });
+	const resource = await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		relativePath: 'tests/created_assert.lua', contents: SCENE.replace('12', '78') });
 	f.runs.refreshSources();
-	const module = f.runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], resource.path);
+	const module = f.runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, resource.path);
 	const original = f.sources.currentBlua32Media;
 	const accepted = f.service.start(module);
 	await f.ready();
 	assert.equal(accepted.source, module.source);
 	assert.equal(accepted.session!.guest.readStringMember(
-		accepted.session!.guest.global(buildModuleExportSlotName('game', [])), 'marker'), valueInteger(78));
+		accepted.session!.guest.global(buildModuleSlotName('game')), 'marker'), valueInteger(78));
 	assert.equal(f.sources.currentBlua32Media, original);
 	assert.equal(f.runs.results.runs.length, 0);
 });

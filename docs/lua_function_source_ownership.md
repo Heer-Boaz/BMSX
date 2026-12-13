@@ -47,45 +47,7 @@ The existing value solver models only the **first return lane**. Retaining the
 full statement preserves the distinction between no return statement, bare
 return, explicit nil and an unmodeled expression; it does not make those values
 fully modeled. Value-term equality still is not written-occurrence identity.
-Expression-value keys are not editor bookmarks or Hot Resume prototype IDs.
-
-## Independent evidence
-
-`tests/studio/semantic_function_sources.test.ts` has eleven fixtures independent of
-game files, identifiers and line numbers. They cover separate body/return/self
-ownership, equal written returns, unmodeled returns, nested closures and caller
-attribution, lexical reassignment, surplus right-hand functions, and public
-cross-module result resolution.
-
-The CPU fixture installs two methods through two installer functions, captures
-the first method, installs the second, and calls both on one receiver. Ordinary
-BLua32 compilation/execution returns `11, 22`. It does not use a mock cartlib or
-host Lua evaluator. The resolver fixture separately proves that possible result
-members from both bodies survive; this is not a claim about exact reaching
-definitions or exclusive call targets.
-
-```sh
-npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/semantic_function_sources.test.ts tests/studio/semantic_function_summary.test.ts
-npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
-  tests/conformance/lua_source/profile_function_sources.ts
-```
-
-Validation for this slice:
-
-- Full `npm run test:lua`: 1,296 passed, one existing skip, zero failures.
-- Lua toolchain and IDE project typechecks passed. The tests project still has
-  51 diagnostics: an exact baseline/current comparison has identical files,
-  codes, messages and multiplicities, ignoring shifted source offsets.
-- Strict architecture-boundary audit: zero issues; core-parity audit passed.
-- Debug browser Studio, node-headless tooling, BIOS, Nemesis S and Pietious
-  builds passed.
-- Actual browser Studio workflows and Pietious navigation passed separately on
-  software, WebGL2 and WebGPU, including ordinary source/history operations.
-  These remain regression gates, not a claim that B03/B04 or all UX is complete.
-
-Reproduction commands and profiling boundaries also live in
-[`tests/conformance/lua_source/README.md`](../tests/conformance/lua_source/README.md).
+Expression-value keys are not editor bookmarks or prototype IDs.
 
 ## Measured host cost
 
@@ -114,7 +76,7 @@ Distinct function values require the ordinary storage/value edges that were
 previously absent for named bodies. Removing the file-wide return scan reduces
 summary work, but other file-wide scans remain; the whole summary builder is
 not claimed to be linear. No per-frame or guest work is added. These measurements
-exclude parsing, rendering, Hot Resume, guest execution and heap profiling.
+exclude parsing, rendering, guest execution and heap profiling.
 Raw runs and browser captures are local artifacts under
 `/tmp/bmsx-source-origins`; fixtures and the profiler are checked in.
 
@@ -137,8 +99,7 @@ The binder fix covers these two source bodies; this **compiler limitation is
 not fixed**. The successful CPU fixture above has distinct enclosing compiler
 paths, while preserving the same shared-binding semantic regression.
 
-Prototype allocation, source correspondence, capture layout and Hot Resume
-matching must be considered together before changing this owner. Appending a
+Prototype allocation must be considered before changing this owner. Appending a
 suffix after a collision or removing the uniqueness check is not the fix.
 This finding does not authorize a new Lens source restriction or compatibility
 path. The broader source-origin/completeness/callcontext queries and multi-file

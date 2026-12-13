@@ -74,7 +74,6 @@ std::vector<u8> makeMinimalDiagnosticBootRom(RomImageDomain domain) {
 	}));
 	symbols.metadata.debugInlineCallSiteChains.push_back(std::make_shared<const std::vector<Blua32InlineCallSite>>());
 	symbols.metadata.debugInlineCallSiteChainIds.push_back(0u);
-	symbols.metadata.resumePointsByFunction.resize(image.functions.size());
 	symbols.metadata.localSlotsByFunction.resize(image.functions.size());
 	symbols.metadata.upvalueBindingsByFunction.resize(image.functions.size());
 	image.toolingSymbols = encodeBlua32SymbolsImage(symbols);

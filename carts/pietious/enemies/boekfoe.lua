@@ -23,9 +23,9 @@ end
 function boekfoe.spawn_paper(self)
 	local pose_x<const>, pose_y<const> = self:get_global_position()
 	local y_speed_num<const> = math.random(-5, 4)
-	self.castle.events:emit('paperspawn')
+	self.castle:emit('paperspawn')
 	self.room.scene:spawn('enemy.paperfoe', {
-		position = { x = pose_x, y = pose_y },
+		x = pose_x, y = pose_y,
 		speed_x_num = (self.direction == 'left' and -enemy_paper_speed_x or enemy_paper_speed_x) * 5,
 		speed_y_num = y_speed_num,
 		speed_den = 5,

@@ -51,8 +51,6 @@ export function assertCartridgePackageFitsHardware(
 			|| header.blua32StartupFunctionAddress !== 0
 			|| header.blua32IrqFunctionAddress !== 0
 			|| header.blua32ExceptionFunctionAddress !== 0
-			|| header.blua32StaticLayoutTokenLo !== 0
-			|| header.blua32StaticLayoutTokenHi !== 0
 	)) {
 		throw new Error('Cartridge BLua32 metadata requires an installed ROM device.');
 	}

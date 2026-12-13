@@ -15,7 +15,7 @@ void ApuSampleMemory::reset() {
 	++m_revision;
 }
 
-bool ApuSampleMemory::bindSource(u32 address, u32 byteLength, u32 cartridgeSlot, ApuSourceByteView& out) const {
+bool ApuSampleMemory::bindSource(u32 address, u32 byteLength, ApuSourceByteView& out) const {
 	if (address >= APU_SAMPLE_RAM_BASE) {
 		const u32 offset = address - APU_SAMPLE_RAM_BASE;
 		if (byteLength != 0u
@@ -23,14 +23,12 @@ bool ApuSampleMemory::bindSource(u32 address, u32 byteLength, u32 cartridgeSlot,
 			&& offset <= APU_SAMPLE_RAM_BYTES - byteLength) {
 			out.bytes = {m_ram.data() + offset, byteLength};
 			out.revision = &m_revision;
-			out.cartridgeSlot = cartridgeSlot;
 			return true;
 		}
 		return false;
 	}
-	out.cartridgeSlot = cartridgeSlot;
 	out.revision = &APU_ROM_SOURCE_REVISION;
-	return m_memory.bindRomByteView(address, byteLength, cartridgeSlot, out.bytes);
+	return m_memory.bindRomByteView(address, byteLength, out.bytes);
 }
 
 auto ApuSampleMemory::readWord(u32 address) const -> u32 {

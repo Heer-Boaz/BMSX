@@ -1,6 +1,7 @@
-import { compiledEntryAt } from '../helpers/cpu_execution';
+import { MODE_KEY, NEW_INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
+import { tableHashCapacity } from '../../machine/ts/spec/blua32/table_format';
+import { ValueTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -60,7 +61,7 @@ import { linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
 import { applyRuntimeMachineState, captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { HistoryMode, HistorySeekResult } from '../../machine/ts/machine/runtime/history/history';
+import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
 import {
 	DEVICE_SERVICE_APU,
 	DEVICE_SERVICE_APU_TRANSFER,
@@ -68,19 +69,16 @@ import {
 	DEVICE_SERVICE_GEO,
 	DEVICE_SERVICE_GPU,
 } from '../../machine/ts/machine/scheduler/device';
-import { FrameSchedulerState, LogicalTickResult } from '../../machine/ts/machine/scheduler/frame';
+import { FrameSchedulerState } from '../../machine/ts/machine/scheduler/frame';
 
-import { AllocationRecovery, PendingAllocationKind } from '../../machine/ts/machine/cpu/cpu';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { ValueTag, valueTag, valueBuiltinFunction, valueInteger, valueNil, valuePayload, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueBuiltinFunction, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/values/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
-import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
+import { encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { InstructionStepResult } from '../../machine/ts/machine/runtime/frame/state';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
-import { TableRecords } from '../../machine/ts/machine/cpu/table';
-import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
+import { GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/heap/gc_object';
+import { TableRecords } from '../../machine/ts/machine/cpu/values/table';
+import { GcPhase } from '../../machine/ts/machine/cpu/heap/gc_heap';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const PCRTC_SYNCH2_SLOW_WORD = 0x004f84bc;
@@ -101,7 +99,7 @@ class TimingInputSource implements InputControllerInputSource {
 function createTimingRuntime(cpuHz = 5_000_000): Runtime {
 	return new Runtime({
 		systemRomBytes: new Uint8Array(0),
-		cartridgeSlots: cartridgeSlots(),
+		cartridge: null,
 		machineModel: {
 			...PSX_MACHINE_SPEC,
 			cpuFreqHz: cpuHz,
@@ -322,7 +320,7 @@ test('CPU timing store crossing a due VBlank differs from a store after service'
 	for (const crossing of [true, false]) {
 		const runtime = new Runtime({
 			systemRomBytes: image.romBytes,
-			cartridgeSlots: cartridgeSlots(),
+			cartridge: null,
 			machineModel: PSX_MACHINE_SPEC,
 		}, new TimingInputSource());
 		runtime.machine.cpu.reset();
@@ -333,7 +331,6 @@ test('CPU timing store crossing a due VBlank differs from a store after service'
 			cycleBudgetGranted: 100,
 			cycleCarryGranted: 0,
 			activeCpuUsedCycles: 0,
-		deferredAllocationCycles: 0,
 		};
 		// The guest arms INPUT and prepares the timing store itself.
 		for (let i = 0; i < 5; i++) runtime.cpuExecution.runInstruction(frame);
@@ -354,125 +351,93 @@ test('CPU timing store crossing a due VBlank differs from a store after service'
 	assert.deepEqual(observed, [[0, 0], [1, IRQ_VBLANK]]);
 });
 
-test('a NEWT with refused backing retires once before VBlank, including after save and restore', () => {
+test('a NEWT with refused backing recovers inside the instruction before VBlank, including after save and restore', () => {
 	const code = new Uint8Array(4 * INSTRUCTION_BYTES);
 	writeABC(code, 0, Bc.NEWT, 0, 0, 2);
 	writeABC(code, 1, Bc.SETFIELD, 0, 0, 1);
 	writeABC(code, 2, Bc.SETFIELD, 0, 1, 2);
-	writeAD(code, 3, Bc.RET, 0, 0);
+	writeAJ(code, 3, Bc.JMP, 0, -4);
 	const system = linkRawTestSystemBlua32({
 		text: code, functions: [{ firstWord: 0, wordCount: 4, maxStack: 3 }],
 		constants: ['x', 'y'],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
 	}, 0x10000);
-	for (const mode of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		let samples = 0;
-		let sample: (() => void) | null = null;
-		const runtime = new Runtime({
-			systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
-			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode,
-		}, {
-			sampleInputControllerSnapshot() { ++samples; sample?.(); },
-			supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
-		});
-		runtime.boot();
-		const { cpu, scheduler, memory } = runtime.machine;
-		const fs = runtime.frameScheduler;
-		const initial = captureRuntimeSaveState(runtime);
-		assert.ok(fs.runDevicesToNextLogicalTick(runtime.timing.cycleBudgetPerFrame));
-		const edge = scheduler.nowCycles;
-		applyRuntimeSaveState(runtime, initial);
-		samples = 0;
-		const frame = cpu.rootThread.currentFrame!;
-		const entry = cpu.readFramePc(0), functionAddress = frame.functionAddress;
-		const keyX = cpu.stringPool.intern('x'), keyY = cpu.stringPool.intern('y');
-		const tables = cpu.gc.tables, arena = cpu.heapAllocator, budget = cpu.luaHeap;
-		budget.setCollectionTarget(budget.capacity());
-		const cycles = BASE_CYCLES[OpCode.NEWT];
-		if (mode === CpuExecutionBackend.JavaScript) {
-			for (let n = 0; n < 24; ++n) {
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
-				cpu.runUntilDepth(0, 1);
-			}
-			assert.ok(compiledEntryAt(frame, entry), 'actual JavaScript NEWT block');
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
-		}
-		frame.registers.setInteger(0, 73);
-		frame.registers.setInteger(1, 31);
-		frame.registers.setInteger(2, 57);
-		frame.top = 3;
-		cpu.createTable(1024, 0); // Leaves collectable backing.
-		const header = TableRecords.HEADER_BYTES + GC_OBJECT_PREFIX;
-		const backing = TableRecords.storageBytes(0, TableRecords.hashCapacity(2));
-		const spare = arena.allocate(header, true);
-		assert.notEqual(spare, 0);
-		while (arena.allocate(4088, true) !== 0) {}
-		while (arena.allocate(header, true) !== 0) {}
-		while (arena.allocate(backing, true) !== 0) {}
-		arena.free(spare);
-		const partial = arena.allocate(header, false);
-		assert.notEqual(partial, 0);
-		assert.equal(arena.allocate(backing, true), 0);
-		arena.free(partial);
-		const occupied = arena.occupiedBytes(), charged = budget.usedBytes();
-		const tableCharge = TableRecords.HEADER_BYTES + TableRecords.storageBytes(0, 2);
-		assert.ok(charged + tableCharge < budget.capacity(), 'the physical rather than logical mechanism refuses storage');
-		cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
+	let samples = 0;
+	let sample: (() => void) | null = null;
+	const runtime = new Runtime({
+		systemRomBytes: system.romBytes, cartridge: null,
+		machineModel: PSX_MACHINE_SPEC,
+	}, {
+		sampleInputControllerSnapshot() { ++samples; sample?.(); },
+		supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
+	});
+	runtime.boot();
+	const { cpu, scheduler, memory } = runtime.machine;
+	const fs = runtime.frameScheduler;
+	const initial = captureRuntimeSaveState(runtime);
+	assert.ok(fs.runDevicesToNextLogicalTick(runtime.timing.cycleBudgetPerFrame));
+	const edge = scheduler.nowCycles;
+	applyRuntimeSaveState(runtime, initial);
+	samples = 0;
+	const frame = cpu.rootThread.currentFrame!;
+	const entry = cpu.readFramePc(0);
+	const keyX = cpu.stringPool.intern('x'), keyY = cpu.stringPool.intern('y');
+	const tables = cpu.gc.tables, arena = cpu.heapAllocator, budget = cpu.luaHeap;
+	budget.setCollectionTarget(budget.capacity());
+	const cycles = BASE_CYCLES[OpCode.NEWT];
+	frame.registers.setInteger(0, 73);
+	frame.registers.setInteger(1, 31);
+	frame.registers.setInteger(2, 57);
+	frame.top = 3;
+	cpu.createTable(1024, 0); // Leaves collectable backing.
+	const header = TableRecords.HEADER_BYTES + GC_OBJECT_PREFIX;
+	const backing = TableRecords.storageBytes(0, tableHashCapacity(2));
+	const spare = arena.allocate(header, true);
+	assert.notEqual(spare, 0);
+	while (arena.allocate(4088, true) !== 0) {}
+	while (arena.allocate(header, true) !== 0) {}
+	while (arena.allocate(backing, true) !== 0) {}
+	arena.free(spare);
+	const partial = arena.allocate(header, false);
+	assert.notEqual(partial, 0);
+	assert.equal(arena.allocate(backing, true), 0);
+	arena.free(partial);
+	const charged = budget.usedBytes();
+	const tableCharge = TableRecords.HEADER_BYTES + TableRecords.storageBytes(0, 2);
+	assert.ok(charged + tableCharge < budget.capacity(), 'the physical rather than logical mechanism refuses storage');
+	cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
 
-		memory.writeMappedU32LE(IO_INP_CTRL, 1);
-		sample = () => assert.equal(valueTag(cpu.readFrameRegister(0, 0)), ValueTag.Table);
-		advanceRuntimeTime(runtime, edge - 1 - scheduler.nowCycles);
-		runtime.frameLoop.beginFrameState(1, 0);
-		assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
-		assert.deepEqual(cpu.captureRuntimeState().pendingAllocation, {
-			kind: PendingAllocationKind.TableCreation, recovery: AllocationRecovery.Current,
-			instructionPc: entry, lastPc: entry, nextPc: entry + INSTRUCTION_BYTES,
-			destination: 0, arraySize: 0, hashSize: 2,
-		});
-		assert.equal(arena.occupiedBytes(), occupied, 'the uncommitted header was returned');
-		assert.equal(budget.usedBytes(), charged);
-
-		assert.equal(runtime.frameLoop.frameState.deferredAllocationCycles, cycles);
-		const bytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-		const finish = () => {
-			for (let n = 0; !cpu.allocationReady() && n < 120; ++n) {
-				assert.equal(fs.advanceLogicalTick(31), LogicalTickResult.Maintenance);
-				assert.equal(scheduler.nowCycles, edge - 1);
-				assert.equal(cpu.readFramePc(0), entry);
-				assert.equal(cpu.readFrameRegister(0, 0), valueInteger(73));
-				assert.equal(samples, 0);
-			}
-			assert.ok(cpu.allocationReady());
-			const beforeCommit = budget.usedBytes();
-			assert.equal(fs.stepInstruction(0), InstructionStepResult.Executed);
-			assert.ok(!cpu.allocationParked());
-			const table = valuePayload(cpu.readFrameRegister(0, 0));
-			assert.equal(cpu.readFramePc(0), entry + INSTRUCTION_BYTES);
-			assert.equal(cpu.lastPc, entry);
-			assert.equal(budget.usedBytes(), beforeCommit + tableCharge);
-			assert.equal(scheduler.nowCycles, edge - 1 + cycles);
-			assert.equal(fs.lastTickCpuUsedCycles, cycles);
-			assert.equal(samples, 1);
-			assert.equal(valueTag(tables.getStringKey(table, keyX)), ValueTag.Nil);
-			assert.equal(valueTag(tables.getStringKey(table, keyY)), ValueTag.Nil);
-			cpu.runUntilDepth(0, 2 * BASE_CYCLES[OpCode.SETFIELD]);
-			assert.equal(tables.getStringKey(table, keyX), valueInteger(31));
-			assert.equal(tables.getStringKey(table, keyY), valueInteger(57));
-			return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-		};
-		finish();
-		const decoded = decodeRuntimeSaveState(bytes, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
-		samples = 0;
-		applyRuntimeSaveState(runtime, decoded);
-		const expected = finish();
-		samples = 0;
-		applyRuntimeSaveState(runtime, decoded);
-		assert.deepEqual(finish(), expected);
-	}
+	memory.writeMappedU32LE(IO_INP_CTRL, 1);
+	sample = () => assert.equal(valueTag(cpu.readFrameRegister(0, 0)), ValueTag.Table);
+	advanceRuntimeTime(runtime, edge - 1 - scheduler.nowCycles);
+	runtime.frameLoop.beginFrameState(1, 0);
+	const beforeNew = captureRuntimeSaveState(runtime);
+	const finish = () => {
+		assert.equal(fs.stepInstruction(0), InstructionStepResult.Executed, 'the refused NEWT collects and retires inside its own instruction');
+		const table = valuePayload(cpu.readFrameRegister(0, 0));
+		assert.equal(cpu.readFramePc(0), entry + INSTRUCTION_BYTES);
+		assert.equal(cpu.lastPc, entry);
+		assert.equal(scheduler.nowCycles, edge - 1 + cycles);
+		assert.equal(fs.lastTickCpuUsedCycles, cycles);
+		assert.equal(samples, 1);
+		assert.equal(valueTag(tables.getStringKey(table, keyX)), ValueTag.Nil);
+		assert.equal(valueTag(tables.getStringKey(table, keyY)), ValueTag.Nil);
+		cpu.run(2 * BASE_CYCLES[OpCode.SETFIELD]);
+		assert.equal(tables.getStringKey(table, keyX), valueInteger(31));
+		assert.equal(tables.getStringKey(table, keyY), valueInteger(57));
+		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+	};
+	finish();
+	samples = 0;
+	applyRuntimeSaveState(runtime, beforeNew);
+	const expected = finish();
+	samples = 0;
+	applyRuntimeSaveState(runtime, beforeNew);
+	assert.deepEqual(finish(), expected);
 });
 
-test('a physically refused SETT retires before queued VBlank, even after a checkpoint', () => {
+test('a physically refused SETT recovers before queued VBlank, even after a checkpoint', () => {
 	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
 	writeABC(code, 0, Bc.SETT, 0, 1, 2);
 	writeAD(code, 1, Bc.KSMI, 3, 1);
@@ -482,178 +447,88 @@ test('a physically refused SETT retires before queued VBlank, even after a check
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
 	}, 0x10000);
-	for (const mode of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		let samples = 0;
-		let observeSample: (() => void) | null = null;
-		const runtime = new Runtime({
-			systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
-			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode,
-		}, {
-			sampleInputControllerSnapshot() { ++samples; if (observeSample !== null) observeSample(); },
-			supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
-		});
-		runtime.boot();
-		const { cpu, scheduler, memory } = runtime.machine;
-		const fs = runtime.frameScheduler;
-		const initial = captureRuntimeSaveState(runtime);
-		assert.ok(fs.runDevicesToNextLogicalTick(runtime.timing.cycleBudgetPerFrame));
-		const edge = scheduler.nowCycles;
-		applyRuntimeSaveState(runtime, initial);
-		samples = 0;
-		const frame = cpu.rootThread.currentFrame!;
-		const functionAddress = frame.functionAddress;
-		const entry = cpu.readFramePc(0);
-		const budget = cpu.luaHeap;
-		budget.setCollectionTarget(budget.capacity());
-		const tables = cpu.gc.tables, arena = cpu.heapAllocator;
-		const owner = cpu.createTable(512, 0);
-		for (let key = 1; key <= 512; ++key) tables.setInteger(owner, key, valueInteger(key));
-		const payload = cpu.createTable(1, 0);
-		tables.setInteger(payload, 1, valueInteger(73));
-		frame.registers.set(0, valueTable(owner));
-		frame.registers.set(1, valueInteger(1));
-		frame.registers.set(2, valueTable(payload));
-		frame.top = 4;
-		if (mode === CpuExecutionBackend.JavaScript) {
-			for (let n = 0; n < 24; ++n) {
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
-				cpu.runUntilDepth(0, 1);
-			}
-			assert.ok(compiledEntryAt(frame, entry), 'the SETT has generated code for a positive grant');
-		}
-		tables.setInteger(owner, 1, valueInteger(1));
-		// This weak forwarding path does not itself retain the final receiver.
-		const receiver = cpu.createTable();
-		const forwarding = cpu.createTable(0, 1);
-		const weakMode = cpu.createTable(0, 1);
-		tables.setStringKey(weakMode, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
-		tables.setMetatableAddress(forwarding, weakMode);
-		tables.setStringKey(forwarding, cpu.stringPool.intern('__newindex'), valueTable(owner));
-		tables.setMetatableAddress(receiver, forwarding);
-		frame.registers.set(0, valueTable(receiver));
-		frame.registers.set(1, valueInteger(513));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
-		frame.registers.set(3, valueTable(cpu.createTable(225_280, 0)));
-		cpu.createTable(1024, 0); // Unreachable backing that can admit the replacement after collection.
-		while (arena.allocate(TableRecords.storageBytes(1024, 0), true) !== 0) {}
-		assert.ok(budget.usedBytes() + 2560 < budget.capacity());
-		cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
+	let samples = 0;
+	let observeSample: (() => void) | null = null;
+	const runtime = new Runtime({
+		systemRomBytes: system.romBytes, cartridge: null,
+		machineModel: PSX_MACHINE_SPEC,
+	}, {
+		sampleInputControllerSnapshot() { ++samples; if (observeSample !== null) observeSample(); },
+		supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
+	});
+	runtime.boot();
+	const { cpu, scheduler, memory } = runtime.machine;
+	const fs = runtime.frameScheduler;
+	const initial = captureRuntimeSaveState(runtime);
+	assert.ok(fs.runDevicesToNextLogicalTick(runtime.timing.cycleBudgetPerFrame));
+	const edge = scheduler.nowCycles;
+	applyRuntimeSaveState(runtime, initial);
+	samples = 0;
+	const frame = cpu.rootThread.currentFrame!;
+	const entry = cpu.readFramePc(0);
+	const budget = cpu.luaHeap;
+	budget.setCollectionTarget(budget.capacity());
+	const tables = cpu.gc.tables, arena = cpu.heapAllocator;
+	const owner = cpu.createTable(512, 0);
+	for (let key = 1; key <= 512; ++key) tables.setInteger(owner, key, valueInteger(key));
+	const payload = cpu.createTable(1, 0);
+	tables.setInteger(payload, 1, valueInteger(73));
+	frame.registers.set(0, valueTable(owner));
+	frame.registers.set(1, valueInteger(1));
+	frame.registers.set(2, valueTable(payload));
+	frame.top = 4;
+	assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
+	tables.setInteger(owner, 1, valueInteger(1));
+	// This weak forwarding path does not itself retain the final receiver.
+	const receiver = cpu.createTable();
+	const forwarding = cpu.createTable(0, 1);
+	const weakMode = cpu.createTable(0, 1);
+	tables.setStringKey(weakMode, MODE_KEY, valueString(cpu.stringPool.intern('v')));
+	tables.setMetatableAddress(forwarding, weakMode);
+	tables.setStringKey(forwarding, NEW_INDEX_KEY, valueTable(owner));
+	tables.setMetatableAddress(receiver, forwarding);
+	frame.registers.set(0, valueTable(receiver));
+	frame.registers.set(1, valueInteger(513));
+	frame.registers.set(3, valueTable(cpu.createTable(225_280, 0)));
+	cpu.createTable(1024, 0); // Unreachable backing that can admit the replacement after collection.
+	while (arena.allocate(TableRecords.storageBytes(1024, 0), true) !== 0) {}
+	assert.ok(budget.usedBytes() + 2560 < budget.capacity());
+	cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
 
-		memory.writeMappedU32LE(IO_INP_CTRL, 1);
-		observeSample = () => assert.equal(tables.getInteger(owner, 513), valueTable(payload), 'VBlank samples after the table write');
-		advanceRuntimeTime(runtime, edge - 1 - scheduler.nowCycles);
-		assert.equal(scheduler.nextDeadline(), edge);
-		runtime.frameLoop.beginFrameState(1, 0);
+	memory.writeMappedU32LE(IO_INP_CTRL, 1);
+	observeSample = () => assert.equal(tables.getInteger(owner, 513), valueTable(payload), 'VBlank samples after the table write');
+	advanceRuntimeTime(runtime, edge - 1 - scheduler.nowCycles);
+	assert.equal(scheduler.nextDeadline(), edge);
+	runtime.frameLoop.beginFrameState(1, 0);
 
-		const beforeWrite = captureRuntimeSaveState(runtime);
-		assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
-		assert.ok(cpu.allocationParked());
-
-		const charge = BASE_CYCLES[OpCode.SETT];
-		let accepted = 1;
-		const unchanged = () => {
-			assert.equal(scheduler.nowCycles, edge - 1);
-			assert.equal(scheduler.nextDeadline(), edge);
-			assert.equal(fs.lastTickSequence, 0);
-			assert.equal(samples, 0);
-			assert.equal(cpu.readFramePc(0), entry);
-			assert.equal(runtime.frameLoop.frameState.cycleBudgetRemaining, accepted);
-			assert.equal(runtime.frameLoop.frameState.cycleBudgetGranted, accepted);
-			assert.equal(runtime.frameLoop.frameState.activeCpuUsedCycles, 0);
-
-			assert.equal(valueTag(tables.getInteger(owner, 513)), ValueTag.Nil);
-		};
-		unchanged();
-		assert.equal(fs.runDevicesToNextLogicalTick(0), false);
-		assert.equal(fs.runCyclesToNextLogicalTick(7), false);
-		accepted += 7;
-		unchanged();
-		for (let n = 0; n < 120 && !cpu.gc.finalMarkPending(); ++n)
-			assert.equal(fs.advanceLogicalTick(31), LogicalTickResult.Maintenance);
-		assert.ok(cpu.gc.finalMarkPending());
-		const checkpoint = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-		const finish = () => {
-			for (let n = 0; n < 120 && !cpu.allocationReady(); ++n) {
-				assert.equal(fs.advanceLogicalTick(31), LogicalTickResult.Maintenance);
-				unchanged();
-			}
-			assert.ok(cpu.allocationReady());
-			assert.equal(fs.stepInstruction(0), InstructionStepResult.Executed);
-			assert.ok(!cpu.allocationParked());
-
-
-			assert.equal(tables.getInteger(owner, 512), valueInteger(512));
-			assert.equal(tables.getInteger(payload, 1), valueInteger(73));
-			assert.equal(cpu.readFramePc(0), entry + INSTRUCTION_BYTES);
-			assert.equal(cpu.lastPc, entry);
-			assert.equal(scheduler.nowCycles, edge - 1 + charge);
-			assert.equal(fs.lastTickSequence, 1);
-			assert.equal(fs.lastTickBudgetGranted, accepted);
-			assert.equal(fs.lastTickCpuUsedCycles, charge);
-			assert.equal(fs.lastTickBudgetRemaining, accepted - charge);
-			assert.equal(samples, 1);
-			assert.equal(memory.readIoU32(IO_IRQ_FLAGS) & IRQ_VBLANK, IRQ_VBLANK);
-			return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-		};
-		const expected = finish();
-		samples = 0;
-		applyRuntimeSaveState(runtime, decodeRuntimeSaveState(checkpoint, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
-		const restored = finish();
-		assert.deepEqual(restored, expected);
-		const history = runtime.history;
-		const options = { checkpointCapacity: 3, inputCapacity: 4, checkpointIntervalCycles: 10_000_000 };
-		const decoded = decodeRuntimeSaveState(checkpoint, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
-		samples = 0;
-		applyRuntimeSaveState(runtime, decoded);
-		history.start(options);
-		history.captureCheckpoint();
-		finish();
-		assert.equal(history.latestCycles, edge);
-		history.beginSeek(edge - 1);
-		assert.equal(history.mode, HistoryMode.Reviewing);
-		assert.ok(cpu.allocationParked());
-		history.beginPlayback();
-		const liveSamples = samples;
-		for (let n = 0; n < 120 && [HistoryMode.Replaying].includes(history.mode); ++n) history.advancePlayback(0);
-		assert.equal(history.mode, HistoryMode.Reviewing);
-		assert.ok(!cpu.allocationParked());
+	const beforeWrite = captureRuntimeSaveState(runtime);
+	const charge = BASE_CYCLES[OpCode.SETT];
+	const finish = () => {
+		assert.equal(fs.stepInstruction(0), InstructionStepResult.Executed, 'the store recovers inside its own instruction');
+		assert.equal(tables.getInteger(owner, 513), valueTable(payload), 'the weakly forwarded receiver survives its own recovery');
+		assert.equal(tables.getInteger(owner, 512), valueInteger(512));
+		assert.equal(tables.getInteger(payload, 1), valueInteger(73));
+		assert.equal(cpu.readFramePc(0), entry + INSTRUCTION_BYTES);
+		assert.equal(cpu.lastPc, entry);
+		assert.equal(scheduler.nowCycles, edge - 1 + charge);
 		assert.equal(fs.lastTickSequence, 1);
-		assert.equal(tables.getInteger(owner, 513), valueTable(payload));
-		assert.equal(samples, liveSamples, 'playback uses the recorded input boundary');
-
-		history.beginSeek(edge - 1);
-		history.beginPlayback();
-		history.cancelSeek();
-		history.resumeRecording();
-		assert.ok(runtime.frameLoop.frameActive && history.checkpointPending, 'cancel and branch preserve the parked frame');
-		history.captureCheckpoint();
-		samples = 0;
-		finish();
-
-		samples = 0;
-		applyRuntimeSaveState(runtime, beforeWrite);
-		history.start(options);
-		history.captureCheckpoint();
-		assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
-		assert.ok(cpu.allocationParked());
-		assert.equal(fs.runCyclesToNextLogicalTick(accepted - 1), false);
-		finish();
-		history.beginSeek(history.latestCycles);
-		assert.equal(history.mode, HistoryMode.Replaying);
-		assert.ok(!cpu.allocationParked());
-		assert.equal(history.advanceSeek(accepted), HistorySeekResult.Progressed);
-		assert.ok(cpu.allocationParked(), 'the initial defer is not a stopped seek');
-		assert.equal(scheduler.nowCycles, edge - 1);
-		for (let n = 0; n < 120 && [HistoryMode.Replaying].includes(history.mode); ++n)
-			assert.notEqual(history.advanceSeek(accepted), HistorySeekResult.Stopped);
-		assert.equal(history.mode, HistoryMode.Reviewing);
-		assert.ok(!cpu.allocationParked());
-		assert.equal(fs.lastTickSequence, 1);
-		assert.equal(tables.getInteger(owner, 513), valueTable(payload));
-	}
+		assert.equal(fs.lastTickBudgetGranted, 1);
+		assert.equal(fs.lastTickCpuUsedCycles, charge);
+		assert.equal(fs.lastTickBudgetRemaining, 1 - charge);
+		assert.equal(samples, 1);
+		assert.equal(memory.readIoU32(IO_IRQ_FLAGS) & IRQ_VBLANK, IRQ_VBLANK);
+		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+	};
+	finish();
+	samples = 0;
+	applyRuntimeSaveState(runtime, beforeWrite);
+	const expected = finish();
+	samples = 0;
+	applyRuntimeSaveState(runtime, beforeWrite);
+	assert.deepEqual(finish(), expected, 'restoring before the store repeats its recovery, roots and exact debit');
 });
 
-test('a table write parked before final marking keeps its weak receiver and descendants', () => {
+test('a table write refused during marking keeps its weak receiver and descendants', () => {
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeABC(code, 0, Bc.SETT, 0, 1, 2);
 	writeAD(code, 1, Bc.RET, 0, 0);
@@ -662,69 +537,61 @@ test('a table write parked before final marking keeps its weak receiver and desc
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
 	}, 0x10000);
-	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		const runtime = new Runtime({
-			systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
-			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: backend,
-		}, {
-			sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
-		});
-		runtime.boot();
-		const { cpu } = runtime.machine;
-		const { gc, heapAllocator: arena, luaHeap: budget } = cpu;
-		const scheduler = runtime.frameScheduler, tables = gc.tables;
-		budget.setCollectionTarget(budget.capacity());
-		const owner = cpu.createTable(512, 0), child = cpu.createTable(1, 0);
-		tables.setInteger(child, 1, valueInteger(73));
-		for (let i = 1; i <= 512; ++i) tables.setInteger(owner, i, valueInteger(i));
-		tables.setInteger(owner, 1, valueTable(child));
-		const receiver = cpu.createTable(), forwarding = cpu.createTable(0, 1), mode = cpu.createTable(0, 1);
-		tables.setStringKey(mode, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
-		tables.setMetatableAddress(forwarding, mode);
-		tables.setStringKey(forwarding, cpu.stringPool.intern('__newindex'), valueTable(owner));
-		tables.setMetatableAddress(receiver, forwarding);
-		const frame = cpu.rootThread.currentFrame!;
-		frame.registers.setTable(0, receiver);
-		frame.registers.setInteger(1, 513);
-		frame.registers.setInteger(2, 23);
-		frame.top = 3;
-		cpu.createTable(1024, 0);
-		const spare = arena.allocate(4088, true);
-		assert.notEqual(spare, 0);
-		while (arena.allocate(4088, true) !== 0) {}
-		arena.free(spare);
-		assert.equal(arena.allocate(TableRecords.storageBytes(1024, 0), true), 0, 'the replacement cannot allocate before collection');
+	const runtime = new Runtime({
+		systemRomBytes: system.romBytes, cartridge: null,
+		machineModel: PSX_MACHINE_SPEC,
+	}, {
+		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
+	});
+	runtime.boot();
+	const { cpu } = runtime.machine;
+	const { gc, heapAllocator: arena, luaHeap: budget } = cpu;
+	const scheduler = runtime.frameScheduler, tables = gc.tables;
+	budget.setCollectionTarget(budget.capacity());
+	const owner = cpu.createTable(512, 0), child = cpu.createTable(1, 0);
+	tables.setInteger(child, 1, valueInteger(73));
+	for (let i = 1; i <= 512; ++i) tables.setInteger(owner, i, valueInteger(i));
+	tables.setInteger(owner, 1, valueTable(child));
+	const receiver = cpu.createTable(), forwarding = cpu.createTable(0, 1), mode = cpu.createTable(0, 1);
+	tables.setStringKey(mode, MODE_KEY, valueString(cpu.stringPool.intern('v')));
+	tables.setMetatableAddress(forwarding, mode);
+	tables.setStringKey(forwarding, NEW_INDEX_KEY, valueTable(owner));
+	tables.setMetatableAddress(receiver, forwarding);
+	const frame = cpu.rootThread.currentFrame!;
+	frame.registers.setTable(0, receiver);
+	frame.registers.setInteger(1, 513);
+	frame.registers.setInteger(2, 23);
+	frame.top = 3;
+	cpu.createTable(1024, 0);
+	const spare = arena.allocate(4088, true);
+	assert.notEqual(spare, 0);
+	while (arena.allocate(4088, true) !== 0) {}
+	arena.free(spare);
+	assert.equal(arena.allocate(TableRecords.storageBytes(1024, 0), true), 0, 'the replacement cannot allocate before collection');
 
-		for (let i = 0; gc.phase() !== GcPhase.MarkAgain && i < 1024; ++i) gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
-		assert.equal(gc.phase(), GcPhase.MarkAgain);
-		assert.equal(gc.isAlive(owner), false);
-		assert.equal(gc.isAlive(child), false);
-		const writePc = cpu.readFramePc(0);
+	for (let i = 0; gc.phase() !== GcPhase.MarkAgain && i < 1024; ++i) gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
+	assert.equal(gc.phase(), GcPhase.MarkAgain);
+	assert.equal(gc.isAlive(owner), false);
+	assert.equal(gc.isAlive(child), false);
+	const writePc = cpu.readFramePc(0);
+	const before = captureRuntimeSaveState(runtime);
+	const finish = () => {
 		assert.equal(scheduler.runCyclesToNextLogicalTick(BASE_CYCLES[OpCode.SETT]), false);
-		assert.ok(cpu.allocationParked());
-		assert.equal(gc.phase(), GcPhase.MarkAgain, 'the refused insertion does not run the collector');
-		assert.equal(cpu.readFramePc(0), writePc);
-		const parked = captureRuntimeSaveState(runtime);
-		const finish = () => {
-			for (let i = 0; !cpu.allocationReady() && i < 80; ++i)
-				assert.equal(scheduler.advanceLogicalTick(0), LogicalTickResult.Maintenance);
-			assert.ok(cpu.allocationReady());
-			assert.equal(gc.tableRecordAddress(child), child, 'the final marking does not lose the weak receiver’s child');
-			assert.equal(tables.getInteger(owner, 1), valueTable(child));
-			assert.equal(tables.getInteger(child, 1), valueInteger(73));
-			assert.equal(scheduler.stepInstruction(0), InstructionStepResult.Executed);
-			assert.equal(tables.getInteger(owner, 513), valueInteger(23));
-			return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-		};
-		finish();
-		applyRuntimeSaveState(runtime, parked);
-		const expected = finish();
-		applyRuntimeSaveState(runtime, parked);
-		assert.equal(Buffer.compare(finish(), expected), 0, 'restoring the parked operation repeats marking and the original store');
-	}
+		assert.equal(cpu.readFramePc(0), writePc + INSTRUCTION_BYTES, 'the store retires inside its own instruction');
+		assert.equal(gc.tableRecordAddress(child), child, 'recovery does not lose the weak receiver’s child');
+		assert.equal(tables.getInteger(owner, 1), valueTable(child));
+		assert.equal(tables.getInteger(child, 1), valueInteger(73));
+		assert.equal(tables.getInteger(owner, 513), valueInteger(23));
+		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+	};
+	finish();
+	applyRuntimeSaveState(runtime, before);
+	const expected = finish();
+	applyRuntimeSaveState(runtime, before);
+	assert.equal(Buffer.compare(finish(), expected), 0, 'restoring before the store repeats its recovery and the original store');
 });
 
-test('parked SETT resumes the fresh epoch and faults once through pcall', () => {
+test('a refused SETT faults once through pcall after its current and fresh collections', () => {
 	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
 	writeAD(code, 0, Bc.GETSGL, 0, 0);
 	writeAD(code, 1, Bc.CLOSURE, 1, 0);
@@ -742,13 +609,13 @@ test('parked SETT resumes the fresh epoch and faults once through pcall', () => 
 		closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
 	});
 	const runtime = new Runtime({
-		systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
+		systemRomBytes: system.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC,
 	}, new TimingInputSource());
 	runtime.boot();
 	const { cpu, scheduler } = runtime.machine;
 	const fs = runtime.frameScheduler;
 	cpu.setSystemGlobalByKey(cpu.stringPool.intern('pcall'), valueBuiltinFunction(BuiltinFunctionId.PCall));
-	for (let n = 0; n < 3; ++n) cpu.runUntilDepth(0, 1);
+	for (let n = 0; n < 3; ++n) cpu.run(1);
 	assert.equal(cpu.getFrameDepth(), 2);
 	assert.equal(cpu.rootThread.protectedDepth, 1);
 	const callerPc = cpu.readFramePc(0), writePc = cpu.readFramePc(1);
@@ -765,39 +632,8 @@ test('parked SETT resumes the fresh epoch and faults once through pcall', () => 
 	cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
 
 	const before = captureRuntimeSaveState(runtime);
-	cpu.runUntilDepth(0, 1);
-	const inlineCharge = 1 - cpu.instructionBudgetRemaining;
-	assert.equal(cpu.getFrameDepth(), 1, 'direct CPU retains synchronous recovery');
-	applyRuntimeSaveState(runtime, before);
-	runtime.frameLoop.beginFrameState(1, 0);
-	const clock = scheduler.nowCycles;
-	assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
-	assert.ok(cpu.allocationParked());
-
 	const charge = BASE_CYCLES[OpCode.SETT];
-	assert.equal(inlineCharge, charge);
-	assert.equal(runtime.frameLoop.frameState.deferredAllocationCycles, charge);
-	const drain = () => {
-		for (let n = 0; n < 80 && !cpu.allocationReady(); ++n)
-			assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
-		assert.ok(cpu.allocationReady());
-		assert.equal(cpu.readFramePc(1), writePc);
-		assert.equal(scheduler.nowCycles, clock);
-		assert.equal(runtime.frameLoop.frameState.cycleBudgetRemaining, 1);
-
-		assert.equal(valueTag(tables.getInteger(owner, 513)), ValueTag.Nil);
-	};
-	drain();
-	assert.equal(cpu.captureRuntimeState().pendingAllocation?.recovery, AllocationRecovery.RetryCurrent);
-	assert.equal(fs.advanceLogicalTick(0), LogicalTickResult.DeferredCpu);
-	assert.equal(cpu.captureRuntimeState().pendingAllocation?.recovery, AllocationRecovery.Fresh);
-	assert.equal(runtime.frameLoop.frameState.deferredAllocationCycles, charge);
-	const checkpoint = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	const finish = () => {
-		drain();
-		assert.equal(cpu.captureRuntimeState().pendingAllocation?.recovery, AllocationRecovery.RetryFresh);
-		assert.equal(fs.stepInstruction(0), InstructionStepResult.Executed);
-		assert.ok(!cpu.allocationParked());
+	const protectedFault = () => {
 		assert.equal(cpu.getFrameDepth(), 1);
 		assert.equal(cpu.rootThread.protectedDepth, 0);
 		assert.equal(cpu.readFramePc(0), callerPc);
@@ -806,13 +642,23 @@ test('parked SETT resumes the fresh epoch and faults once through pcall', () => 
 		const regs = cpu.rootThread.currentFrame!.registers;
 		assert.equal(valueTag(regs.get(0)), ValueTag.False);
 		assert.equal(cpu.stringPool.toString(valuePayload(regs.get(1))), 'Out of memory.');
+	};
+	cpu.run(1);
+	assert.equal(1 - cpu.instructionBudgetRemaining, charge, 'protected OOM returns at the same fixed store tariff');
+	protectedFault();
+	const scheduled = () => {
+		applyRuntimeSaveState(runtime, before);
+		runtime.frameLoop.beginFrameState(1, 0);
+		const clock = scheduler.nowCycles;
+		assert.equal(fs.stepInstruction(0), InstructionStepResult.Executed, 'the current and fresh recovery attempts fail inside the one guest instruction');
+		protectedFault();
 		assert.equal(scheduler.nowCycles, clock + charge);
 		assert.equal(runtime.frameLoop.frameState.cycleBudgetRemaining, 1 - charge);
 		assert.equal(runtime.frameLoop.frameState.activeCpuUsedCycles, charge);
+		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
-	finish();
-	applyRuntimeSaveState(runtime, decodeRuntimeSaveState(checkpoint, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
-	finish();
+	const expected = scheduled();
+	assert.deepEqual(scheduled(), expected, 'restoring before the store repeats the same recovery and fault');
 });
 
 test('legacy GP1 display words cannot drive the PCRTC clock', () => {
@@ -898,7 +744,6 @@ test('host machine-cycle grants remain exact while PCRTC is stopped', () => {
 		cycleBudgetGranted: 0,
 		cycleCarryGranted: 0,
 		activeCpuUsedCycles: 0,
-		deferredAllocationCycles: 0,
 	};
 	const frameLoop = {
 		frameActive: false,
@@ -919,8 +764,6 @@ test('host machine-cycle grants remain exact while PCRTC is stopped', () => {
 	const runtime = {
 		history: { mode: HistoryMode.Disabled, executionPaused: false },
 		timing: { cpuHz: 5_000_000, cpuCyclesPerMillisecond: 5_000, pcrtcRunning: false },
-		videoBoundaryPending: false,
-		publishCpuBoundary() {},
 		machine: createTimingRuntime().machine,
 		frameLoop,
 	} as unknown as Runtime;

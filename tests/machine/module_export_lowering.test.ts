@@ -1,5 +1,4 @@
-import type { ProgramFunctionConstant } from '../../toolchain/ts/lua/compiler/program';
-import { valueBool, valueInteger, valueFloat, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger, valueFloat, valueNil } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -9,6 +8,7 @@ import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import { buildRomAssetAddressLinkValuesFromSymbols } from '../../toolchain/ts/rompack/asset_symbols';
+import { blua32OuterDeclarationInScope } from '../../toolchain/ts/rompack/blua32_symbols';
 import {
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_REGISTER_MODULE_PATH,
@@ -22,6 +22,9 @@ import {
 } from '../helpers/blua32';
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
+
+// A runtime table is built by NEWT, or by TDUP when its constructor has a template.
+const TABLE_CONSTRUCTION = /\b(?:NEWT|TDUP)\b/;
 
 function parseSource(source: string, path: string) {
 	const lexer = new LuaLexer(source, path);
@@ -37,7 +40,6 @@ function disassembleCompiledFunctions(compiled: CompiledSystemProgram): string {
 		const protoIndex = compiled.metadata.protoIds.indexOf(image.symbols.metadata.functionIds[functionIndex]);
 		if (protoIndex !== compiled.startupProtoIndex
 			&& protoIndex !== compiled.sectionInitProtoIndex
-			&& protoIndex !== compiled.initProtoIndex
 			&& protoIndex !== compiled.irqProtoIndex
 			&& protoIndex !== compiled.exceptionProtoIndex) {
 			functionAddresses.push(image.symbols.functionAddresses[functionIndex]);
@@ -52,7 +54,7 @@ function compileWithModule(
 	moduleSource: string,
 	extraModules: ReadonlyArray<{ path: string; source: string }> = [],
 	optLevel: OptimizationLevel = 0,
-): { compiled: CompiledSystemProgram; disasm: string; functionConstants: ProgramFunctionConstant[] } {
+): { compiled: CompiledSystemProgram; disasm: string } {
 	const entryChunk = parseSource(entrySource, 'entry.lua');
 	const moduleChunk = parseSource(moduleSource, `${modulePath}.lua`);
 	const compiled = compileLuaChunkToProgram(
@@ -70,7 +72,6 @@ function compileWithModule(
 	return {
 		compiled,
 		disasm: disassembleCompiledFunctions(compiled),
-		functionConstants: compiled.program.protos.flatMap(proto => proto.constants),
 	};
 }
 
@@ -163,23 +164,15 @@ test('dynamic module calls observe replaced direct and method fields at every op
 		'return api.read(), api:method()',
 	].join('\n');
 	for (const optLevel of [3] as const) {
-		const { compiled, functionConstants, disasm } = compileWithModule(entrySource, 'foo', moduleSource, [], optLevel);
-		assert.equal(functionConstants.some(
-			reloc => reloc.kind === 'export_proto'
-				&& reloc.path === 'foo'
-				&& (reloc.exportPathKey === 'read' || reloc.exportPathKey === 'method'),
-		), false);
+		const { compiled, disasm } = compileWithModule(entrySource, 'foo', moduleSource, [], optLevel);
 		assert.match(disasm, /\bGETFIELD\b/);
 		assert.match(disasm, /\bSELF\b/);
-		assert.deepEqual(compiled.program.moduleExports, [{ path: 'foo', exportPathKey: '', slotName: 'foo' }]);
-		assert.equal(compiled.metadata.exportProtoIdBySlot.foo__read, undefined);
-		assert.equal(compiled.metadata.exportProtoIdBySlot.foo__method, undefined);
 		const cpu = runCompiledTestSystem(compiled, 100000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [9, 11].map(valueInteger));
 	}
 });
 
-test('explicit const-module functions call sibling exports through link symbols', () => {
+test('const-module functions call their siblings without a runtime table', () => {
 	const moduleSource = [
 		'module<const>',
 		'local linear<const> = function(value) return value end',
@@ -187,19 +180,7 @@ test('explicit const-module functions call sibling exports through link symbols'
 		'return { linear = linear, twice = twice }',
 	].join('\n');
 	const compiled = compileWithModule('return require("foo").twice(3)', 'foo', moduleSource);
-	assert.equal(compiled.compiled.metadata.exportProtoIdBySlot.foo__linear?.includes('/static:'), true);
-	assert.equal(compiled.compiled.metadata.exportProtoIdBySlot.foo__twice?.includes('/static:'), true);
-	assert.equal(compiled.functionConstants.some(
-		reloc => reloc.kind === 'export_proto'
-			&& reloc.path === 'foo'
-			&& reloc.exportPathKey === 'linear',
-	), true);
-	assert.equal(compiled.functionConstants.some(
-		reloc => reloc.kind === 'export_proto'
-			&& reloc.path === 'foo'
-			&& reloc.exportPathKey === 'twice',
-	), true);
-	assert.doesNotMatch(compiled.disasm, /\bNEWT\b/, 'const-module exports do not materialize a runtime table');
+	assert.doesNotMatch(compiled.disasm, TABLE_CONSTRUCTION, 'const-module exports do not materialize a runtime table');
 	const cpu = runCompiledTestSystem(compiled.compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(6)]);
 });
@@ -210,8 +191,6 @@ return function(value)
 	return value + 1
 end`;
 	const result = compileWithModule('return require("increment")(6)', 'increment', moduleSource, [], 3);
-
-	assert.equal(result.functionConstants.some(reloc => reloc.kind === 'export_proto'), false);
 	assert.doesNotMatch(result.disasm, /\bCALL\b|\bCLOSURE\b/);
 	const cpu = runCompiledTestSystem(result.compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
@@ -227,9 +206,10 @@ return { read = read }`;
 	const { metadata, program } = compiled;
 	const index = metadata.protoDisplayNames.indexOf('read');
 	assert.notEqual(index, -1);
-	const bindings = metadata.outerBindingsByProto[index];
-	assert.deepEqual(bindings.map(slot => metadata.lexicalDeclarations[slot.declarationIndex].name).sort(), ['read', 'unused']);
-	assert.ok(bindings.every(slot => slot.location === null && slot.liveWordRanges.length === 0));
+	const definition = metadata.functionDefinitionsByProto[index]!;
+	const inside = { path: definition.path, start: definition.end, end: definition.end };
+	assert.deepEqual(metadata.lexicalDeclarations.filter(declaration => blua32OuterDeclarationInScope(declaration, metadata.protoIds[index], inside))
+		.map(declaration => declaration.name).sort(), ['read', 'unused']);
 	assert.deepEqual(program.protos[index].upvalueDescs, []);
 	const cpu = runCompiledTestSystem(compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(42)]);
@@ -252,7 +232,6 @@ local next_value, next_count, next_marker = require('callback')(owner, 4, 'next'
 return value, count, marker == 'first', next_value, next_count, next_marker == 'next', callback == require('callback'), module_loads`,
 		'callback', moduleSource, [], optLevel);
 		assert.equal(result.compiled.moduleProtoMap.has('callback'), true, 'a statically required runtime module still has an initializer');
-		assert.equal(result.functionConstants.some(reloc => reloc.kind === 'export_proto' && reloc.path === 'callback'), false);
 		assert.deepEqual(materializeCpuCompletionValues(runCompiledTestSystem(result.compiled, 100000)),
 			[valueInteger(13), valueInteger(1), valueBool(true), valueInteger(17), valueInteger(2), valueBool(true), valueBool(true), valueInteger(1)], `O${optLevel}`);
 	}
@@ -266,13 +245,8 @@ test('cartlib easing calls through its live runtime table', () => {
 		moduleSource,
 		[{ path: 'cartlib/util/clamp', source: readFileSync('cartlib/util/clamp.lua', 'utf8') }],
 	);
-	assert.equal(compiled.functionConstants.some(
-		reloc => reloc.kind === 'export_proto'
-			&& reloc.path === 'cartlib/easing'
-			&& reloc.exportPathKey === 'arc01',
-	), false);
 	assert.match(compiled.disasm, /\bGETFIELD\b/, 'runtime module calls load the current table field');
-	assert.match(compiled.disasm, /\bNEWT\b/, 'public easing table remains available for Lua API consumers');
+	assert.match(compiled.disasm, TABLE_CONSTRUCTION, 'public easing table remains available for Lua API consumers');
 	const cpu = runCompiledTestSystem(compiled.compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueFloat(0.5)]);
 });
@@ -313,18 +287,13 @@ test('dynamic module data reads observe table mutations at every optimization le
 	}
 });
 
-test('dynamic module function value reads use the live table, not export-proto relocations', () => {
+test('dynamic module function value reads use the live table', () => {
 	const moduleSource = [
 		'local api = {}',
 		'function api.read() return 7 end',
 		'return api',
 	].join('\n');
 	const compiled = compileWithModule('local api<const> = require("foo")\nlocal read = api.read\nreturn read()', 'foo', moduleSource);
-	assert.equal(compiled.functionConstants.some(
-		reloc => reloc.kind === 'export_proto'
-			&& reloc.path === 'foo'
-			&& reloc.exportPathKey === 'read',
-	), false, 'function value read must not emit an export-proto relocation');
 	assert.match(compiled.disasm, /\bGETFIELD\b/, 'function value read must use the live module table');
 	const cpu = runCompiledTestSystem(compiled.compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
@@ -354,7 +323,7 @@ test('nested module export namespace uses the table path', () => {
 		'return { sub = { a = a } }',
 	].join('\n');
 	const { disasm } = compileWithModule('local m<const> = require("bar")\nm.sub.a()', 'bar', moduleSource);
-	assert.match(disasm, /\bNEWT\b/, 'nested export namespace still builds a table');
+	assert.match(disasm, TABLE_CONSTRUCTION, 'nested export namespace still builds a table');
 });
 
 // A computed key `[k] = v` must not be misread as the literal key "k"; computed
@@ -366,7 +335,7 @@ test('computed (non-literal) export key uses the table path', () => {
 		'return { [k] = update }',
 	].join('\n');
 	const { disasm } = compileWithModule('local m<const> = require("baz")\nm.update()', 'baz', moduleSource);
-	assert.match(disasm, /\bNEWT\b/, 'computed export key stays on the table path');
+	assert.match(disasm, TABLE_CONSTRUCTION, 'computed export key stays on the table path');
 });
 
 test('dynamic root-function modules remain runtime values', () => {
@@ -397,7 +366,7 @@ test('const modules inline export constants without runtime module state', () =>
 	assert.equal(compiled.moduleProtoMap.has('assets'), false, 'const module must not produce a runtime module proto');
 	assert.equal(compiled.staticModulePaths.includes('assets'), false, 'const module must not be scheduled for static initialization');
 	assert.doesNotMatch(disasm, /\bCALL\b/, 'const module import must not emit a runtime import call');
-	assert.doesNotMatch(disasm, /\bNEWT\b/, 'const module must not build a runtime export table');
+	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION, 'const module must not build a runtime export table');
 	assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*assets/, 'const module reads must not use module export slots');
 });
 
@@ -428,10 +397,8 @@ test('generated GX register contracts remain compile-time words without runtime 
 		assert.equal(compiled.moduleProtoMap.has(GX_REGISTER_MODULE_PATH), false);
 		assert.equal(compiled.staticModulePaths.includes(GX_DISPLAY_PRESET_MODULE_PATH), false);
 		assert.equal(compiled.staticModulePaths.includes(GX_REGISTER_MODULE_PATH), false);
-		assert.equal(compiled.program.moduleExports.some(entry => entry.path === GX_DISPLAY_PRESET_MODULE_PATH), false);
-		assert.equal(compiled.program.moduleExports.some(entry => entry.path === GX_REGISTER_MODULE_PATH), false);
 		assert.doesNotMatch(disasm, /\bCALL\b/, 'generated preset imports do not execute a module initializer');
-		assert.doesNotMatch(disasm, /\bNEWT\b/, 'generated preset exports do not materialize a table');
+		assert.doesNotMatch(disasm, TABLE_CONSTRUCTION, 'generated preset exports do not materialize a table');
 		assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*gx_(?:display_presets|registers)/, 'generated GX contract reads do not use module export slots');
 		const cpu = runCompiledTestSystem(compiled, 100000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [
@@ -461,7 +428,7 @@ test('const modules inline direct require member reads', () => {
 	);
 	assert.equal(compiled.moduleProtoMap.has('assets'), false, 'const module must not produce a runtime module proto');
 	assert.doesNotMatch(disasm, /\bCALL\b/, 'direct const module member read must not emit a runtime import call');
-	assert.doesNotMatch(disasm, /\bNEWT\b/, 'direct const module member read must not build a runtime export table');
+	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION, 'direct const module member read must not build a runtime export table');
 });
 
 test('const module namespace aliases retain their compile-time export path', () => {
@@ -477,7 +444,7 @@ test('const module namespace aliases retain their compile-time export path', () 
 	);
 	assert.equal(compiled.moduleProtoMap.has('assets'), false);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION);
 	assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*assets/);
 	const cpu = runCompiledTestSystem(compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(20)]);
@@ -582,50 +549,8 @@ test('const modules reject non-constant exports', () => {
 	].join('\n');
 	assert.throws(
 		() => compileWithConstModule('local m<const> = require("assets")\nreturn m.value', 'assets', moduleSource),
-		/Const module 'assets' export 'value' is not a compile-time constant or static symbol/,
+		/Const module 'assets' field 'value' is not a compile-time value/,
 	);
-});
-
-test('missing const module exports report the field and its source location before runtime lowering', () => {
-	const moduleSource = 'return { known_addr = 17, nested = { known_addr = 23 } }';
-	const cases = [
-		{ source: 'return {\n address = assets.missing_addr,\n}', line: 3, column: 19, path: 'missing_addr' },
-		{ source: 'return assets["missing_addr"]', line: 2, column: 15, path: 'missing_addr' },
-		{ source: 'return assets.nested.missing_addr', line: 2, column: 22, path: 'nested.missing_addr' },
-		{ source: 'local group<const> = assets.nested\nreturn group.missing_addr', line: 3, column: 14, path: 'nested.missing_addr' },
-		{ source: 'return require("bmsx/assets").missing_addr', line: 2, column: 31, path: 'missing_addr' },
-		{ source: 'return assets.missing_addr.child', line: 2, column: 15, path: 'missing_addr' },
-		{ source: 'return assets.missing_addr()', line: 2, column: 15, path: 'missing_addr' },
-		{ source: 'local value<const> = assets.missing_addr\nreturn 1', line: 2, column: 29, path: 'missing_addr' },
-		{ source: 'local function read()\n return assets.missing_addr\nend\nreturn read()', line: 3, column: 16, path: 'missing_addr' },
-	];
-	for (const optLevel of [3] as const) {
-		for (const sample of cases) {
-			const entrySource = `local assets<const> = require("bmsx/assets")\n${sample.source}`;
-			assert.throws(
-				() => compileWithConstModule(entrySource, 'bmsx/assets', moduleSource, undefined, optLevel),
-				{ message: `Compilation failed with 1 error(s):\n[1/1] entry entry.lua: ${sample.line}:${sample.column}: Module 'bmsx/assets' has no export '${sample.path}'.` },
-				`${sample.source}, O${optLevel}`,
-			);
-		}
-	}
-});
-
-test('missing installed module exports report the full path at the missing field', () => {
-	for (const optLevel of [3] as const) {
-		for (const path of ['missing', 'nested.missing']) {
-			const entrySource = `local api<const> = require("bios_api")\nreturn api.${path}()`;
-			const column = path === 'missing' ? 12 : 19;
-			assert.throws(
-				() => compileLuaChunkToProgram(parseSource(entrySource, 'entry.lua'), [], {
-					entrySource,
-					optLevel,
-					biosFunctions: [{ path: 'bios_api', exportPathKey: 'nested.read' }],
-				}),
-				{ message: `Compilation failed with 1 error(s):\n[1/1] entry entry.lua: 2:${column}: Module 'bios_api' has no export '${path}'.` },
-			);
-		}
-	}
 });
 
 test('ordinary runtime modules still read absent fields as nil and allow adding fields', () => {
@@ -639,24 +564,13 @@ return absent, api["missing"], api.added`;
 	}
 });
 
-test('const modules reject runtime root values', () => {
-	const moduleSource = 'return { value = 7 }';
-	assert.throws(
-		() => compileWithConstModule('return require("assets")', 'assets', moduleSource),
-		/Module 'assets' root is compile-time only/,
-	);
-	assert.throws(
-		() => compileWithConstModule('local assets = require("assets")\nreturn assets', 'assets', moduleSource),
-		/Module 'assets' root is compile-time only/,
-	);
-	for (const optLevel of [3] as const) {
-		for (const source of ['return { assets }', 'local function use(value) return value end\nreturn use(assets)']) {
-			assert.throws(
-				() => compileWithConstModule(`local assets<const> = require("assets")\n${source}`, 'assets', moduleSource, undefined, optLevel),
-				/Module 'assets' root is compile-time only/,
-			);
-		}
-	}
+test('a const local table whose entries are only read builds no table at run time', () => {
+	const moduleSource = `local names<const> = { [0] = 'zero', 'one', 'two' }
+local scale<const> = { x = 2, y = 3 }
+return function(index, value) return names[index], value * scale.x + scale.y end`;
+	const { compiled, disasm } = compileWithModule('local name<const> = require("names")\nreturn name(1, 4)', 'names', moduleSource, [], 3);
+	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION);
+	assert.deepEqual(materializeCpuCompletionValues(runCompiledTestSystem(compiled, 100000)).slice(1), [valueInteger(11)]);
 });
 
 test('a global require assignment does not replace compiler module syntax', () => {

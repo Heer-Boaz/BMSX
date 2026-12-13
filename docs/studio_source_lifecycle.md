@@ -18,7 +18,6 @@ ordinary source owner captures it before asynchronous IO. The reply names the
 source receipt, accepted version and Save operation ID and carries:
 
 - `saved` plus `workspace` or `browser` persistence after the canonical write;
-- `application: not-requested`: installing code/assets is a separate operation;
 - `failed` if canonical persistence failed. It does not clean the model or fabricate
   project acknowledgement. Error values become text at the tool wire boundary.
 
@@ -53,16 +52,12 @@ Save is separately admitted by Ctrl+S or `studio_save_source`, whose result keep
 canonical persistence separate from any requested installation. This also applies to non-assistant
 Rename previews.
 
-The explicit AEM Apply command captures a selected physical domain and image
-before queued work. It rejects a replaced installation instead of redirecting
-to another image from the same source context. Application relinks from the **installed Lua sources**, not the current
-workspace. The build request names source admission per image (`workspace`,
-`installed`, or no request); dependent carts rebuilt after a BIOS change use
-installed sources unless explicitly selected for source installation. Generated
-asset addresses still come from the linker. Asset-only installation does not
-publish pending Lua/source-only files, clear their pending flags, or request Lua
-initializers. Invalid saved Lua therefore cannot block an independent AEM Apply operation.
-No temporary registry overwrite/restore or alternate compiler is involved.
+Saved Lua and AEM sources reach the machine when the ROM is rebuilt. The build
+request names source admission per image (`workspace`, `installed`, or no
+request); dependent carts rebuilt after a BIOS change use installed sources
+unless explicitly selected for source installation. Generated asset addresses
+come from the linker. No temporary registry overwrite/restore or alternate
+compiler is involved.
 
 This follows the separation in [VS Code's bulk edit service](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/bulkEdit/browser/bulkEditService.ts)
 between applying edits and explicitly configured Save, and [Godot's file system](https://github.com/godotengine/godot/blob/master/editor/file_system/editor_file_system.cpp)

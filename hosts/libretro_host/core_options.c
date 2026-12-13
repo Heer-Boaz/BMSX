@@ -129,7 +129,7 @@ void bmsx_core_options_override(BmsxCoreOptions* options, const char* key, const
 	entry->overridden = true;
 }
 
-void bmsx_core_options_register_v2(BmsxCoreOptions* options, const struct retro_core_options_v2* core_options) {
+void bmsx_core_options_register(BmsxCoreOptions* options, const struct retro_core_options_v2* core_options) {
 	begin_registration(options);
 	if (!core_options) {
 		finish_registration(options);
@@ -138,61 +138,6 @@ void bmsx_core_options_register_v2(BmsxCoreOptions* options, const struct retro_
 	for (const struct retro_core_option_v2_definition* definition = core_options->definitions;
 			definition->key; definition += 1) {
 		register_option(options, definition->key, definition->default_value, definition->values);
-	}
-	finish_registration(options);
-}
-
-void bmsx_core_options_register_v1(BmsxCoreOptions* options, const struct retro_core_option_definition* definitions) {
-	begin_registration(options);
-	if (!definitions) {
-		finish_registration(options);
-		return;
-	}
-	for (const struct retro_core_option_definition* definition = definitions; definition->key; definition += 1) {
-		register_option(options, definition->key, definition->default_value, definition->values);
-	}
-	finish_registration(options);
-}
-
-void bmsx_core_options_register_legacy(BmsxCoreOptions* options, const struct retro_variable* variables) {
-	begin_registration(options);
-	if (!variables) {
-		finish_registration(options);
-		return;
-	}
-	for (const struct retro_variable* variable = variables; variable->key; variable += 1) {
-		BmsxCoreOptionEntry* entry = find_or_append_option(options, variable->key);
-		clear_allowed_values(entry);
-		const char* value = strchr(variable->value, ';') + 1;
-		while (*value == ' ') {
-			value += 1;
-		}
-		const char* default_value = value;
-		const char* value_end = strchr(value, '|');
-		const size_t default_length = value_end ? (size_t)(value_end - value) : strlen(value);
-		if (!entry->value) {
-			entry->value = copy_string(value, default_length);
-		}
-		for (;;) {
-			value_end = strchr(value, '|');
-			append_allowed_value(entry, value, value_end ? (size_t)(value_end - value) : strlen(value));
-			if (!value_end) {
-				break;
-			}
-			value = value_end + 1;
-		}
-		bool current_value_allowed = false;
-		for (size_t index = 0; index < entry->allowed_value_count; index += 1u) {
-			if (strcmp(entry->value, entry->allowed_values[index]) == 0) {
-				current_value_allowed = true;
-				break;
-			}
-		}
-		if (!current_value_allowed) {
-			free(entry->value);
-			entry->value = copy_string(default_value, default_length);
-		}
-		entry->registered = true;
 	}
 	finish_registration(options);
 }

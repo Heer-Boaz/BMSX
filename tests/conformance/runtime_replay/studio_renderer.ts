@@ -1,7 +1,7 @@
 import { createWebGLBackend, createWebGPUBackend } from '../../../hosts/browser/backend';
 import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { check } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 export type StudioRendererKind = 'software' | 'webgl2' | 'webgpu';
 

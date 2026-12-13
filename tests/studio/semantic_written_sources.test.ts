@@ -1,4 +1,4 @@
-import { valueInteger, valueNil, valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueNil, valueBool } from '../../machine/ts/machine/cpu/values/value';
 import { createPathModuleProjectFixture, createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

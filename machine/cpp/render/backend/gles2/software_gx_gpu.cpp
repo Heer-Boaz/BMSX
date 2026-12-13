@@ -198,7 +198,7 @@ void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output)
 }
 
 void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandStorage& commands) {
-	executeGxGpuSoftwareCommandPrefix(m_gx_gpu->software, commands, commands.executedCommandCount, gxUploadProfile());
+	executeGxGpuSoftwareCommandPrefix(m_gx_gpu->software, commands, commands.commandCount, gxUploadProfile());
 }
 
 void OpenGLES2Backend::replaceGxGpuVramSnapshot(std::span<const u8> bytes, u64 serial) {
@@ -216,7 +216,7 @@ void OpenGLES2Backend::executeGxGpuReadback(GxGpu& gxGpu) {
 
 void OpenGLES2Backend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
 	const auto& output = gxGpu.readDeviceOutput();
-	executeGxGpuSoftwareVramCommands(m_gx_gpu->software, output, output.commandBuffer.executedCommandCount, gxUploadProfile());
+	executeGxGpuSoftwareVramCommands(m_gx_gpu->software, output, output.commandBuffer.commandCount, gxUploadProfile());
 	gxGpu.retireExecutedCommands();
 }
 

@@ -58,7 +58,7 @@ struct GteHarness {
 			image
 		))
 		, memory(
-			bmsx::MemoryInit{systemRom.bytes, bmsx::test::cartridgeSlots()},
+			bmsx::MemoryInit{systemRom.bytes, std::nullopt},
 			bmsx::PSX_MACHINE_SPEC.ramBytes)
 		, irq(memory)
 		, executionAddressSpace(memory)
@@ -369,7 +369,7 @@ void testCommandObservationPreservesCpu() {
 		}
 	} position{observed, expectedPc};
 	observed.gte.setCommandObserver({Position::before, Position::after, &position});
-	for (auto* harness : {&baseline, &observed}) require(harness->scheduler.runCpuSlice(0, 1000) == bmsx::RunResult::Halted, "observed CPU program completes normally");
+	for (auto* harness : {&baseline, &observed}) require(harness->scheduler.runCpuSlice(1000) == bmsx::RunResult::Halted, "observed CPU program completes normally");
 	require(position.observations == 1 && instructionObservations == 1, "device observer preserves CPU instruction observer");
 	require(observed.cpu.instructionBudgetRemaining == baseline.cpu.instructionBudgetRemaining, "observed CPU cycle budget matches baseline");
 	require(observed.cpu.luaHeap().usedBytes() == baseline.cpu.luaHeap().usedBytes(), "observed guest heap matches baseline");
@@ -721,7 +721,7 @@ void testPlusObservationPreservesCpuInterlock() {
 	PlusTrace trace;
 	observed.gte.setPlusObserver({PlusTrace::accepted, PlusTrace::published, &trace});
 	for (auto* harness : {&baseline, &observed}) {
-		require(harness->scheduler.runCpuSlice(0, 1000) == bmsx::RunResult::Halted && harness->cpu.isMemoryWriteBlocked(), "second PLUS store interlocks before acceptance");
+		require(harness->scheduler.runCpuSlice(1000) == bmsx::RunResult::Halted && harness->cpu.isMemoryWriteBlocked(), "second PLUS store interlocks before acceptance");
 		require(1000 - harness->cpu.instructionBudgetRemaining == 2 * load + 2 * store, "two loads and two attempted stores are charged");
 		harness->scheduler.advanceTo(2 * load + 2 * store);
 		require(harness->scheduler.nextDeadline() == firstDeadline, "interlock retains first command deadline");
@@ -729,7 +729,7 @@ void testPlusObservationPreservesCpuInterlock() {
 		require(harness->scheduler.popDueTimer() == bmsx::DEVICE_SERVICE_GTE, "actual scheduled GTE service wakes CPU");
 		harness->gte.onService();
 		require(!harness->cpu.isMemoryWriteBlocked(), "actual publication releases interlock");
-		require(harness->scheduler.runCpuSlice(0, 1000) == bmsx::RunResult::Halted, "retried PLUS store and return finish");
+		require(harness->scheduler.runCpuSlice(1000) == bmsx::RunResult::Halted, "retried PLUS store and return finish");
 		require(1000 - harness->cpu.instructionBudgetRemaining == ret, "resumed store retains its paid base; RET charges its base");
 		harness->scheduler.advanceTo(secondDeadline);
 		harness->memory.readMappedU32LE(commandAddress);
@@ -770,11 +770,11 @@ void testPlusCpuBurstSaveRestoreInterlock() {
 	}};
 	GteHarness first(makeGtePlusBurstImage(burstWords));
 	first.memory.writeMappedU32LE(bmsx::IO_GX_GTE_PLUS_BASE + bmsx::GX_GTE_PLUS_ADD_XY * bmsx::IO_WORD_SIZE, firstAddXy);
-	require(first.cpu.runUntilDepth(0, static_cast<int>(burstWords.size() + 1u)
+	require(first.cpu.run(static_cast<int>(burstWords.size() + 1u)
 		* bmsx::BASE_CYCLES[static_cast<size_t>(bmsx::OpCode::LOADK)]) == bmsx::RunResult::Yielded, "GTE+ burst setup stops before the mapped write");
 	first.memory.writeMappedU32LE(commandAddress, bmsx::GX_GTE_PLUS_FN_VMAD3);
 	first.scheduler.beginCpuSlice(10);
-	require(first.cpu.runUntilDepth(0, 10) == bmsx::RunResult::Halted, "GTE+ burst blocks the CPU");
+	require(first.cpu.run(10) == bmsx::RunResult::Halted, "GTE+ burst blocks the CPU");
 	first.scheduler.endCpuSlice();
 	require(first.cpu.isMemoryWriteBlocked(), "GTE+ burst records CPU interlock");
 	const bmsx::CpuRuntimeState blockedCpuState = first.cpu.captureRuntimeState();
@@ -786,22 +786,26 @@ void testPlusCpuBurstSaveRestoreInterlock() {
 	first.scheduler.advanceTo(2);
 	const bmsx::GxGteState gteState = first.gte.captureState();
 	const bmsx::CpuRuntimeState cpuState = first.cpu.captureRuntimeState();
+	const bmsx::MemorySaveState ramState = first.memory.captureSaveState();
 	require(gteState.plusPendingCycles == 3u, "GTE+ blocked save retains remaining cycles");
 	require(gteState.plusInterlockArmed, "GTE+ blocked save retains its armed interlock edge");
 
 	GteHarness restored(makeGtePlusBurstImage(burstWords));
 	restored.scheduler.setNowCycles(100);
+	// A save state carries guest RAM: the blocked burst retries from the
+	// interrupted frame's registers, which live there.
+	restored.memory.restoreSaveState(ramState);
 	restored.gte.restoreState(gteState);
 	restored.cpu.restoreRuntimeState(cpuState);
 	require(restored.scheduler.nextDeadline() == 103, "GTE+ blocked restore rearms its interlock edge");
 	restored.scheduler.advanceTo(102);
-	require(restored.cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "GTE+ restored CPU remains blocked before edge");
+	require(restored.cpu.run(100) == bmsx::RunResult::Halted, "GTE+ restored CPU remains blocked before edge");
 	require(restored.cpu.isMemoryWriteBlocked(), "GTE+ restored interlock remains asserted");
 	require(restored.memory.readMappedU32LE(bmsx::IO_GX_GTE_PLUS_BASE + bmsx::GX_GTE_PLUS_ADD_XY * bmsx::IO_WORD_SIZE) == firstAddXy, "GTE+ restored blocked burst remains atomic");
 	serviceScheduledGtePlus(restored, 1);
 	require(!restored.cpu.isMemoryWriteBlocked(), "GTE+ completion releases restored CPU store");
 	restored.scheduler.beginCpuSlice(100);
-	require(restored.cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "GTE+ resumed burst reaches return");
+	require(restored.cpu.run(100) == bmsx::RunResult::Halted, "GTE+ resumed burst reaches return");
 	const int retryCycles = 100 - restored.cpu.instructionBudgetRemaining;
 	restored.scheduler.endCpuSlice();
 	restored.scheduler.advanceTo(restored.scheduler.nowCycles() + retryCycles);
@@ -1640,9 +1644,9 @@ void testNormalCpuInstructionTiming() {
   GteHarness h(image);
   if (scalar) h.cpu.setExecutionHook({[](void*,bmsx::ExecutionDomainId,bmsx::u32){return false;},nullptr,bmsx::ALL_EXECUTION_DOMAINS_MASK,0u});
   for(int repeat=0;repeat<24;++repeat) {
-   require(h.scheduler.runCpuSlice(0,grant)==bmsx::RunResult::Yielded, "one timed loop completes");
+   require(h.scheduler.runCpuSlice(grant)==bmsx::RunResult::Yielded, "one timed loop completes");
    require(h.cpu.instructionBudgetRemaining==0, "base instruction costs and outstanding GTE interval are charged");
-   require(h.cpu.activeThread()->currentFrame->readControl(bmsx::FrameField::Pc)==h.systemRom.textAddress, "loop returns to its entry");
+   require(h.cpu.activeThread()->currentFrame->pc()==h.systemRom.textAddress, "loop returns to its entry");
    h.scheduler.advanceTo(h.scheduler.nowCycles()+grant);
    require(h.gte.captureState().normalPendingCycles==0, "CPU read discharged normal completion");
   }

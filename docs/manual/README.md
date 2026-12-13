@@ -144,11 +144,11 @@ the publication.
 Install Quarto and its supported TinyTeX distribution; Linux also needs
 `librsvg2-bin`, `fonts-liberation` and `fonts-dejavu-core`. Commands and output locations are in the
 [root README](../../README.md#publishing-the-manuals). Run `quarto check` for the
-installed toolchain. `npm run manual:build` renders all three PDFs into their
+installed toolchain. `npm run manual -- build` renders all three PDFs into their
 native working directories, copies the finished volumes to tracked `docs/pdf/`,
 then renders HTML with those PDF downloads as native resources. The complete
 publication is copied to untracked `dist/manual/`; commit the PDFs with their
-source changes. `manual:html` and previews remain independent for fast HTML
+source changes. `npm run manual -- html` and previews remain independent for fast HTML
 authoring. Use normal render diagnostics and inspect affected output
 for content loss, unreadable tables or illustrations, and bad page breaks.
 There is no custom publication test suite or approval catalog. Hardware/BIOS

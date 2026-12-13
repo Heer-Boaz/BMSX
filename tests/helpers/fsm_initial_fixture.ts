@@ -20,7 +20,7 @@ export function fsmInitialImportedSource(modulePath: string): string {
 	return 'local machines = ' + API + `local shared<const> = require('${modulePath}')\n` + REGISTRATIONS;
 }
 
-/** A small authored entry used through ordinary Save/Reboot and Hot Resume, not a synthetic ROM. */
+/** A small authored entry used through ordinary Save/Reboot, not a synthetic ROM. */
 export const FSM_INITIAL_CART_SOURCE = `module<entry>
 local display<const> = require('cartlib/gx/display')
 local vblank<const> = require('cartlib/gx/vblank')
@@ -31,7 +31,7 @@ local component<const> = require('cartlib/fsm/fsm_component')
 display.reset_256x192()
 clock.configure_tick_intervals(1, 1)
 fsm_initial_init_count = 0
-local function register_machine<init>()
+local register_machine<const> = function()
 	machines.register('fixture.initial', {
 		initial = ( --[[initial intent]] 'idle'),
 		states = {
@@ -51,7 +51,7 @@ fsm_initial_target = fixture_spawn('fsm_initial_target', { id = 'initial-target'
 	end,
 })
 fsm_initial_component = fsm_initial_target.state_machines
-fixture_world:start()
+fixture_world.start()
 fsm_initial_machine = fsm_initial_component:get_machine('fixture.initial')
 while true do vblank.wait() end
 `;

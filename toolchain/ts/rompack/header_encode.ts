@@ -20,8 +20,6 @@ import {
 	BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET,
-	BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_HI_OFFSET,
-	BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_LO_OFFSET,
 } from '../../../machine/ts/spec/bmsx/rom_header';
 
 export function writeCartRomHeader(target: Uint8Array, header: CartRomHeader): void {
@@ -39,8 +37,6 @@ export function writeCartRomHeader(target: Uint8Array, header: CartRomHeader): v
 	view.setUint32(BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET, header.blua32StartupFunctionAddress, true);
 	view.setUint32(BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET, header.blua32IrqFunctionAddress, true);
 	view.setUint32(BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET, header.blua32ExceptionFunctionAddress, true);
-	view.setUint32(BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_LO_OFFSET, header.blua32StaticLayoutTokenLo, true);
-	view.setUint32(BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_HI_OFFSET, header.blua32StaticLayoutTokenHi, true);
 	view.setUint32(CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET, header.blua32DiagnosticDirectoryOffset, true);
 	view.setUint32(CART_ROM_HEADER_METADATA_OFFSET, header.metadataOffset, true);
 	view.setUint32(CART_ROM_HEADER_METADATA_LENGTH_OFFSET, header.metadataLength, true);

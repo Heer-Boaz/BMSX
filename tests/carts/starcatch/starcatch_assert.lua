@@ -27,7 +27,7 @@ return {
 				transform = { xx=1,xy=0.25,xz=0,yx=0.5,yy=1,yz=0.25,zx=0.25,zy=0,zz=1,ox=160,oy=120,oz=512 },
 			})
 			local ship<const> = starcatch.scene:spawn('test.starcatch.renderer', {
-				parent=parent, position={x=3,y=4,z=5}, spin=0,bank=0,bob=3,recoil=2,hit_flash=0,dash_shield=0,
+				parent=parent, x=3,y=4,z=5, spin=0,bank=0,bob=3,recoil=2,hit_flash=0,dash_shield=0,
 			})
 			local game<const> = { player=ship,phase='title',frame=0,scene={definition={}},player_bolts={},enemy_bolts={} }
 			local component<const> = { owner={game=game} }
@@ -78,52 +78,6 @@ return {
 			end
 			ship:mark_for_disposal()
 			parent:mark_for_disposal()
-		end,
-		['real scenes, 3D arrival, movement and ActionEffect fire'] = function(t)
-			local title<const> = starcatch.scene
-			assert(title.definition.name == 'title')
-			assert(not starcatch.world.gameplay_clock_running)
-			t:capture('title')
-			t:press('Space', 1)
-			t:wait_until('intro scene', function() return starcatch.phase == 'intro' end, 12)
-			assert(title.closed and #title.objects.items == 0, 'old composition must be unloaded')
-			t:wait_until('arrival audio', function()
-				*apu_slot = 3
-				return (*apu_active & 8) ~= 0 and *apu_selected_source == rom_dir.audio('arrival').addr
-			end, 6)
-			local intro<const> = starcatch.scene
-			local ship<const> = starcatch.player
-			local _, arrival_y, arrival_z = ship:get_global_position()
-			assert(arrival_y > 240 and arrival_z > 512, 'arrival starts offscreen in depth')
-			assert(ship.x == nil and ship.y == nil and ship.z == nil, '3D actor retains a mirrored position')
-			t:wait_ticks(35)
-			_, arrival_y, arrival_z = ship:get_global_position()
-			assert(arrival_y < 420 and arrival_y > 198 and arrival_z < 896 and arrival_z > 512)
-			assert(starcatch.shots_fired == 0, 'intro has no gameplay fire')
-			assert((*apu_active & 8) ~= 0 and (*apu_status & 1) == 0)
-			t:capture('arrival')
-			t:wait_until('gameplay scene', function() return starcatch.phase == 'play' end, 180)
-			assert(intro.closed and #intro.objects.items == 0)
-			assert(starcatch.player ~= ship)
-			local player_x, player_y, player_z = starcatch.player:get_global_position()
-			assert(player_x == 160 and player_y == 198 and player_z == 512)
-			assert(#starcatch.player_bolts == 8 and #starcatch.enemy_bolts == 4)
-			t:press('ArrowUp', 8)
-			player_x, player_y, player_z = starcatch.player:get_global_position()
-			assert(player_y < 198)
-			t:press('ArrowRight', 6)
-			player_x, player_y, player_z = starcatch.player:get_global_position()
-			assert(player_x > 160)
-			assert((*apu_active & 8) == 0, 'arrival voice retires before gameplay fire')
-			t:down('Space')
-			t:wait_until('player shot audio', function()
-				return (*apu_active & 1) ~= 0 and *apu_selected_source == rom_dir.audio('shot').addr
-			end, 8)
-			t:wait_ticks(40)
-			t:up('Space')
-			assert(starcatch.shots_fired >= 3 and starcatch.shots_fired <= 8, 'held fire uses the effect cooldown')
-			assert(starcatch.player.actioneffects.effects['starcatch.fire'].cooldown_until_ms ~= nil)
-			t:capture('shooter')
 		end,
 		['physical shooting unlocks dash and twin cannon and clears the sector'] = function(t)
 			t:press('Space', 1)

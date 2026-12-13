@@ -14,7 +14,7 @@ deze Studio-integratie definieert geen console- of BIOS-interface.
   verschillende inspectiedoelen. Een runtimewaarde wordt niet stilzwijgend een
   bronliteral; een bronkandidaat is niet automatisch een uitgevoerde registratie.
 - Grafische authoring blijft bronbewerking met bestaande working copies, Save,
-  Undo en Hot Resume. Een toekomstige expliciete runtime-mutatie is een andere
+  Undo en Reboot. Een toekomstige expliciete runtime-mutatie is een andere
   operatie; dit ontwerp bouwt die niet en doet niet alsof zij bron opslaat.
 - Geoptimaliseerde uitvoeringsstructuren worden niet terugvertaald naar een
   vermoedelijke declaratie. Ook wordt cartlib niet gedeoptimaliseerd voor de UI.
@@ -104,7 +104,7 @@ Registratie is niet hetzelfde als een willekeurige tabel openen. Bijvoorbeeld
 [Nemesis' ActionEffect-registratie](../carts/nemesis_s/player/actioneffects.lua)
 berekent timing nadat de wereldcadans is ingesteld. Een editor mag dat niet
 los op de host uitvoeren met een verzonnen clock of een tweede Lua-interpreter.
-De normale cart-entry en expliciete `<init>`-route blijven uitvoeringseigenaar.
+De normale cart-entry en de init-aanroep van de cart blijven uitvoeringseigenaar.
 
 ## 4. Declaratieve authoringnorm
 
@@ -190,9 +190,8 @@ haar wissen, volledig emitteren of [exacte kanalen selecteren](lua_trace_selecti
 maar [test_cartridge.ts](../toolchain/ts/rompack/test_cartridge.ts)
 blijft de expliciete uitvoerproducer die alle kanalen aanzet. Gewone debug-ROMs
 wissen de statements. [Vooraf geladen modules](lua_preload_initialization.md)
-kunnen inmiddels vóór de game-initialisatie een geselecteerde opname toelaten;
-Hot Resume behoudt nu de geïnstalleerde trace-/preloadinstellingen. Dit is nog
-geen automatisch Studio-buildbeleid. Een sink koppelt aan een concrete subjecttabel; hij
+kunnen inmiddels vóór de game-initialisatie een geselecteerde opname toelaten.
+Dit is nog geen automatisch Studio-buildbeleid. Een sink koppelt aan een concrete subjecttabel; hij
 maakt niet vanzelf een late-attachbare definitiecatalogus of bronmapping.
 Dat contract veranderen vereist een eigen onderbouwde toolingwijziging.
 
@@ -202,10 +201,6 @@ Dat contract veranderen vereist een eigen onderbouwde toolingwijziging.
   Inspectie midden in registratie/rebind mag niet suggereren dat alle actors
   al aan dezelfde nieuwe definitie hangen. Een fout krijgt geen rollback,
   hersteldefinitie of fictief succesvol registratie-event.
-- Een code-installatie is geen definitiepublicatie. [Hot Resume](../ide/runtime/hot_resume.ts)
-  kan ook zonder bronwijziging `<init>` uitvoeren en heapdefinities vervangen.
-  Bestaande `applied`-bronstatus bewijst dus niet zelfstandig de herkomst van
-  iedere geladen definitie. Een feature-eigen teller lost dit niet vanzelf op.
 - Actoridentiteit, definitie-identiteit, source occurrence en uitvoeringsslot
   blijven onderscheiden. Geen koppeling uitsluitend op gelijke id-string,
   callbackfunctie, bestandsnaam, canvaspositie of actuele arrayindex.
@@ -213,13 +208,13 @@ Dat contract veranderen vereist een eigen onderbouwde toolingwijziging.
   gebruikt. Bestaande restore-notificaties, debuggerstops, broninstallatie en
   componentrebind bepalen de lifetime. Rewind mag geen oude heap combineren
   met een cache van latere definities; attach mag geen nieuwe boot afdwingen.
-  Dit blijft binnen het bestaande historycontract: Hot Resume kan history
-  beëindigen. Inspectie verzint geen rewind over die grens en houdt geen tweede
+  Dit blijft binnen het bestaande historycontract: een reset beëindigt
+  history. Inspectie verzint geen rewind over die grens en houdt geen tweede
   executable image of verloren geschiedenis in leven.
 - Onopgeslagen bron en geladen bron kunnen verschillen. De bestaande source-
   en navigatieowners moeten dat verschil dragen. Geen live locatie openen in
   andere bytes en geen registratie als definitiebron vermommen.
-- Alleen waarnemen voert geen getters/callbacks uit, roept geen `<init>` aan en
+- Alleen waarnemen voert geen getters/callbacks uit, roept geen init-functie aan en
   verandert geen guestclock, dirty-state, Undo of rewindgeschiedenis.
 
 ### Representatie en TS/C++
@@ -299,7 +294,7 @@ open. Ook runtime-inspectie is hiermee niet geïmplementeerd.
 Begin bij de bestaande ActionEffect-definitiereferentie, niet bij een nieuw
 catalogus-/protocolframework. Bewijs via normale guestregistratie en de echte
 debugger dat bronexpressie, geladen waarde en instancewaarde onderscheiden zijn.
-Dezelfde levensduur moet bij selectie, pause/continue, Hot Resume en restore
+Dezelfde levensduur moet bij selectie, pause/continue, Reboot en restore
 werken. Pas daarna de geladen FSM-hiërarchie en catalogusownership uitbreiden.
 
 **Implementatiestatus:** [de generieke Lua-inspectiegrens](lua_runtime_inspection.md)
@@ -311,7 +306,7 @@ de bestaande registry-type-index en gedeelde kiezer/property inspector.
 De geselecteerde instance en haar geladen definitie
 blijven gescheiden van de open authored registratie, ook bij dezelfde effect-id.
 Een onafhankelijke Studio-proef bedient de echte UI tijdens midden-in-rebind,
-no-change `<init>`, gewijzigde installatie, compilefout en rewind. De compiler
+no-change init-aanroep, gewijzigde installatie, compilefout en rewind. De compiler
 en TS/C++-symbolowners leveren geldige debuglocaties; callback-Source volgt het
 actuele instruction-bus-calltarget en vereist overeenkomende bronbytes.
 De [catalogusvervolgslice](behavior_definition_catalog.md) leest nu ook lege en
@@ -332,7 +327,7 @@ De rebindproef vond tevens een bestaande single-child-compilerfout: een interne
 child-compilatie, zonder de runtimeconsumers te verbreden of te bewaken.
 
 **Gate:** read-only inspectie zonder callbacks/guestmutatie; registratie zonder
-actor niet verwarren met een lege definitie; no-change `<init>`, compilefout,
+actor niet verwarren met een lege definitie; no-change init-aanroep, compilefout,
 rebindstop en rewind geven geen stale bron-/heapkoppeling. Een actieve actor
 krijgt geen volledige definitiekopie. TS/C++-representationele gelijkwaardigheid
 wordt afzonderlijk bewezen; IDE-rendererproeven vervangen native bewijs niet.
@@ -373,9 +368,8 @@ execution-memorymodel gepresenteerd; compacte opslag en graphcoherentie
 tijdens rebind blijven open.
 
 De [preload-/herbouwslice](lua_preload_initialization.md) bewijst opname van de
-eerste module-scope compilatie en behoud tijdens echte Studio Save/Hot Resume,
-no-change init, compilefout en gewijzigde Reboot op drie renderers. Zij voegt
-geen listener na de registratie toe en reset geen recorder bij Hot Resume.
+eerste module-scope compilatie, compilefout en gewijzigde Reboot op drie
+renderers. Zij voegt geen listener na de registratie toe.
 De bestaande instance-inspector kan later aansluiten; live topologie en
 authored-sourcecorrespondentie worden daarmee niet alsnog geclaimd.
 

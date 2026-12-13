@@ -64,7 +64,7 @@ local define_fsm<const> = function()
 end
 
 local register_definition<const> = function()
-	roodje_view = world:active_definition_view(ids_roodje_def)
+	roodje_view = world.active_definition_view(ids_roodje_def)
 	prefab.define({
 		def_id = ids_noot_def,
 		class = noot,

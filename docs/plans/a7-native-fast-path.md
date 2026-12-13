@@ -105,7 +105,7 @@ The interpreter may keep the barrier. The native hit and the native data store d
 
 A straight-line native block charges its total cycle cost once, at entry or at the block exit, not on every internal edge. [machine/cpp/machine/cpu/jit/sljit/edges.cpp](machine/cpp/machine/cpu/jit/sljit/edges.cpp) still compares the grant on a back-edge and on a real exit (call, return, side exit, unlinked continue). An intra-region fall-through is a jump plus only the register moves the cache actually needs.
 
-`registerTop` is published at a call, return, side exit, fault, and grant exit. A straight-line store inside a grant does not update it. `requiredSlots` is the frame capacity, not the guest-visible top. Do not skip a top update on a path that can reach an open call or a fault without publishing. Do not publish PC or `registerTop` on the integer or field fall-through so that the host can sample mid-grant. Hot resume and a requested pause wait for the display boundary below. They are not a reason to shorten grants or to store the frame on every guest instruction.
+`registerTop` is published at a call, return, side exit, fault, and grant exit. A straight-line store inside a grant does not update it. `requiredSlots` is the frame capacity, not the guest-visible top. Do not skip a top update on a path that can reach an open call or a fault without publishing. Do not publish PC or `registerTop` on the integer or field fall-through so that the host can sample mid-grant. A requested pause waits for the vblank boundary that completes the tick. They are not a reason to shorten grants or to store the frame on every guest instruction.
 
 `state` and `budget` are not pinned for the whole block. After entry they live in the frame. `words`, `tags`, and `ram` stay pinned. Recompute `fixedSaved`, `savedWords`, and `wordCount` from that set. On Thumb-2 the integer fast path must have enough callee-saved registers that a proved integer value survives the next instruction without a spill. Assert that minimum in the ABI so an SLJIT config change cannot silently return to zero cache registers.
 
@@ -261,18 +261,6 @@ Replay does not depend on the prediction cell. After restore, the next hit reche
 
 `onWillEndReview` reconciles host bookmarks before the reviewed heap is replaced. It does not read table nodes. No change there.
 
-### Hot resume waits for vblank
-
-Hot resume is a host operation. It must not add a check, a PC store, or a `registerTop` store to the integer or field fall-through, and it must not force a grant to end early so the UI can install an image.
-
-[machine/ts/machine/runtime/runtime.ts](machine/ts/machine/runtime/runtime.ts) `admitExternalCpuMutation` is already false while a CPU slice is active. That is necessary and not sufficient. A slice gap mid-frame is the wrong install point: the beam, the input sample, and `init` would observe a half-drawn field. The admit point is the vblank edge that already completes the tick.
-
-[machine/ts/machine/runtime/vblank.ts](machine/ts/machine/runtime/vblank.ts) `enterVblank` presents the frame, samples input, raises `IRQ_VBLANK`, and sets `tickCompleted`. Hot resume waits until that edge has been handled and `admitExternalCpuMutation` is true. It does not poll slice gaps. If the machine is paused between frames, that wait is already satisfied. If it is inside a frame, the request stays pending until the next vblank. Do not drain the cycle budget to zero from the IDE to make admission succeed sooner.
-
-At that boundary the grant has exited, so frame PC and `registerTop` are the published resume state. `admitHotResume` keeps reading frame depth, function address, exception frames, and completion latches from that state. Replacing the image still rebuilds decoded pages. Prediction cells start untrained. Do not persist `tableCacheSlot` across the install.
-
-A fault or exception is not deferred to vblank. Those already leave the grant through a side exit.
-
 ### Console stack traces stay on the exception path
 
 The guest console does not sample the native cache. A Lua fault, `error`, or other exception enters the system handler through `enterException`, which stores `m_currentInstructionPc` as both `COP0_EPC` and the interrupted frame's PC ([machine/cpp/machine/cpu/cpu.cpp](machine/cpp/machine/cpu/cpu.cpp)). Caller frames already carry `callSitePc` from the call that entered them. The handler walks those published words. It never reads a native register.
@@ -292,7 +280,7 @@ Do not add a console traceback helper that runs inside the grant. If the handler
 Two different traces:
 
 - A fault, exception, or failed opcode publishes the guest PC of that opcode on the side exit, then the stack reader runs. `lastPc` stays the last completed instruction. The exit contract in [machine/cpp/machine/cpu/jit/exit_contract.h](machine/cpp/machine/cpu/jit/exit_contract.h) already has a per-exit PC. A fault on a later instruction must not report the block entry. This path is cold.
-- A pause, a breakpoint requested from the UI, or a stack sample while the machine is running waits for the same vblank boundary as hot resume. The trace shows where execution will resume, which is a real guest PC at a grant exit, including the call-site PCs of callers. It is not a sample of a register-cached instruction that had not yet stored its PC. Locals are read from the published register file at that PC. Do not flush the native cache on every instruction to make a mid-grant sample possible.
+- A pause, a breakpoint requested from the UI, or a stack sample while the machine is running waits for the vblank edge that completes the tick. The trace shows where execution will resume, which is a real guest PC at a grant exit, including the call-site PCs of callers. It is not a sample of a register-cached instruction that had not yet stored its PC. Locals are read from the published register file at that PC. Do not flush the native cache on every instruction to make a mid-grant sample possible.
 
 Do not add an instruction observer, a PC write, or a stack walk to the hit or the integer fall-through. An inline site that faults still uses the fault path above. An inline site that does not fault is invisible until the next boundary, and that is accepted.
 
@@ -300,7 +288,6 @@ Do not add an instruction observer, a PC write, or a stack walk to the hit or th
 
 - Input replay (`replaySample`, `replayLine`) does not read table layout or cycle counts. The cycle change does not corrupt the journal format. It only changes how far a cycle grant runs.
 - Stack traces do not walk hash nodes. The 16-byte layout does not change them.
-- Hot resume does not call `readOwnStringField`. Inlining the interpreter hit does not change admission.
 
 ## Do not reintroduce
 
@@ -314,5 +301,5 @@ Do not add an instruction observer, a PC write, or a stack walk to the hit or th
 - A JS copy of the hash walk inside `new Function`.
 - The 64-node prediction gate, or replacing a large-table prediction with the home slot, in either interpreter.
 - An interpreter-only hit helper that still walks while native uses the inline slot check.
-- A PC or `registerTop` store on the integer or field fall-through so hot resume or a stack sample can interrupt mid-grant.
-- Draining the frame budget, or admitting hot resume at an arbitrary slice gap, instead of waiting for vblank.
+- A PC or `registerTop` store on the integer or field fall-through so a stack sample can interrupt mid-grant.
+- Draining the frame budget, or admitting a pause at an arbitrary slice gap, instead of waiting for vblank.

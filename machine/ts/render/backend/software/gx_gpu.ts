@@ -58,7 +58,7 @@ export function renderGxGpuSoftwareFrame(
 
 export function captureGxGpuVramSnapshot(software: GxGpuSoftwareState, gxGpu: GxGpu): void {
 	const output = gxGpu.readDeviceOutput();
-	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.executedCommandCount);
+	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.commandCount);
 	for (let wordIndex = 0; wordIndex < software.vram.length; wordIndex += 1) {
 		const byteIndex = wordIndex << 1;
 		const word = software.vram[wordIndex];

@@ -30,7 +30,6 @@ void testPayloadProfile(OpenGLES2Backend& backend) {
 	if (backend.profilesGxUploads()) backend.beginGxUploadProfileFrame();
 	// The same accepted prefix can be consumed through the packet route and
 	// then revisited by presentation; VRAM and profile both execute it once.
-	fixture.commands.completeCommandExecution(1u);
 	fixture.commands.sealCommandsForPresentation();
 	backend.executeGxGpuCommands(fixture.commands);
 	backend.executeGxGpuPresentation(fixture.output);

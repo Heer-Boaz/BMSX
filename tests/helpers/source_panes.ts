@@ -42,7 +42,7 @@ export function createActualSourcePanes(t: TestContext, sameModel = false, addit
 	}
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports,
-		captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), sources.systemContextId), cartridgeSlots: [null, null] };
+		captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), sources.systemContextId), cartridge: null };
 	const externalWork = (): never => { throw new Error('Source pane acceptance does not request external work.'); };
 	const clipboard = new HeadlessClipboard();
 	const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: externalWork }, externalWork,

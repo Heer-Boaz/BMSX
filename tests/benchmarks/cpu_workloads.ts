@@ -9,7 +9,6 @@ import { linkRawTestSystemBlua32, linkTestSystemBlua32, writeABC, writeAD, write
 import { compileLuaSource } from '../helpers/cpu_test_harness';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
-export const WORD_SPAN_ADDRESS = DYNAMIC_RAM_BASE + 0x10000;
 
 export type CpuWorkload = {
 	name: string;
@@ -18,10 +17,11 @@ export type CpuWorkload = {
 	wordCount: number;
 };
 
-/** Identical ROMs for both languages and both execution backends. */
+/** Identical ROMs for the TypeScript and C++ interpreters. */
 export function* cpuWorkloads(iterations: number, optLevel: OptimizationLevel): Generator<CpuWorkload> {
 	const sources: Record<string, string> = {
-		pointer_scaled: `local pointer<const>: *u16 = ${DYNAMIC_RAM_BASE + 0x1000}
+		pointer_scaled: `bss scratch: u16[256]
+local pointer<const>: *u16 = &scratch
 local zero_pointer<const>: *u16 = 0
 local values = {0, -0.0, 0x1p-149, -0x1p-149,
 0x1.fffffep127, -0x1.fffffep127, 1/0, -1/0, 0/0, 0x40000001}
@@ -43,11 +43,12 @@ pointer[index * 2] = i & 65535
 total = (total + pointer[2 * index]) & 65535
 end
 return total`,
-		displaced_address: `local function update(base)
+		displaced_address: `bss scratch: word[2]
+local function update(base)
 mem[base + 4] += 1
 return mem[4 + base]
 end
-local base<const> = ${DYNAMIC_RAM_BASE + 0x1000}
+local base<const> = &scratch
 mem[base], mem[base + 4] = 0, 1
 for i = 1, ${iterations} do
 local a = update(base)
@@ -122,11 +123,13 @@ end
 local n, missing = 1, nil
 for i = 1, ${iterations} do n, missing = step(n, i, 3) end
 return n, missing`,
-		ram: `local address = ${DYNAMIC_RAM_BASE + 0x1000}
+		ram: `bss scratch: word
+local address = &scratch
 mem32le[address] = 1
 for i = 1, ${iterations} do mem32le[address] = (mem32le[address] + i) & 65535 end
 return mem32le[address]`,
-		mixed_mmio: `local addresses = { ${DYNAMIC_RAM_BASE + 0x1000}, ${IO_IRQ_MASK} }
+		mixed_mmio: `bss scratch: word
+local addresses = { &scratch, ${IO_IRQ_MASK} }
 local n = 1
 for i = 1, ${iterations} do
 local address = addresses[(i & 1) + 1]
@@ -168,11 +171,7 @@ return checksum, state.value, state.visits`;
 	}
 	for (const [name, source] of Object.entries(sources)) {
 		const { romBytes } = linkTestSystemBlua32(compileLuaSource(source, `cpu-execution-${name}.lua`, optLevel));
-		// Include complete physical pages: mapped-page codegen and the interpreter
-		// must read exactly the same backing, including the final partial page.
-		const backed = new Uint8Array((romBytes.length + MAPPED_PAGE_BYTE_SIZE - 1) & -MAPPED_PAGE_BYTE_SIZE);
-		backed.set(romBytes);
-		yield { name, romBytes: backed, iterations, wordCount: 0 };
+		yield { name, romBytes, iterations, wordCount: 0 };
 	}
 	// Grow one real compiled Lua control-flow graph, rather than moving a tiny
 	// loop between synthetic addresses. Keep total branch work comparable while
@@ -192,9 +191,7 @@ end
 return t.a, t.b`;
 		const name = `control_pages_${stages}`;
 		const { romBytes } = linkTestSystemBlua32(compileLuaSource(source, `cpu-execution-${name}.lua`, optLevel));
-		const backed = new Uint8Array((romBytes.length + MAPPED_PAGE_BYTE_SIZE - 1) & -MAPPED_PAGE_BYTE_SIZE);
-		backed.set(romBytes);
-		yield { name, romBytes: backed, iterations: loops, wordCount: 0 };
+		yield { name, romBytes, iterations: loops, wordCount: 0 };
 	}
 	for (const wordCount of [16, 128, MAX_FUNCTION_SLOTS - 8]) {
 		const loops = Math.max(64, Math.trunc(iterations / wordCount));
@@ -208,11 +205,9 @@ return t.a, t.b`;
 		writeABC(text, 6, Bc.LTVV, 0, 2, 1);
 		writeAJ(text, 7, Bc.JMP, 0, -4);
 		writeAD(text, 8, Bc.RET, 2, 1);
-		const { romBytes } = linkRawTestSystemBlua32({ text, constants: [integerConstant(loops), integerConstant(WORD_SPAN_ADDRESS)],
+		const { romBytes } = linkRawTestSystemBlua32({ text, constants: [integerConstant(loops), integerConstant(DYNAMIC_RAM_BASE)],
 			systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
-			functions: [{ firstWord: 0, wordCount: 9, maxStack: 8 + wordCount }] });
-		const backed = new Uint8Array((romBytes.length + MAPPED_PAGE_BYTE_SIZE - 1) & -MAPPED_PAGE_BYTE_SIZE);
-		backed.set(romBytes);
-		yield { name: `words_${wordCount}`, romBytes: backed, iterations: loops, wordCount };
+			functions: [{ firstWord: 0, wordCount: 9, maxStack: 8 + wordCount }] }, 4 * wordCount);
+		yield { name: `words_${wordCount}`, romBytes, iterations: loops, wordCount };
 	}
 }

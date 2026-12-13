@@ -1,0 +1,44 @@
+#pragma once
+
+#include "common/primitives.h"
+#include "render/backend/gles2/gx_gpu_draw_target_mode.h"
+
+namespace bmsx {
+
+// The libretro host's settings that differ per target platform, chosen when
+// the core is built. The option table offers the defaults as option values.
+#if defined(BMSX_PLATFORM_SNESMINI)
+// Rewind is opt-in and keeps a shorter history in the Mini's memory. Its four
+// cores and memory-bound rasterizer favour GX submission on the frontend
+// thread, overlapping the guest, and drawing into small cached targets. The
+// Mali-400 blend profile's constants are specific to the Mini's driver.
+inline constexpr bool PLATFORM_REWIND_RECORDING = false;
+inline constexpr size_t PLATFORM_REWIND_CHECKPOINT_CAPACITY = 3;
+inline constexpr i64 PLATFORM_REWIND_CHECKPOINT_INTERVAL_MS = 7500;
+inline constexpr size_t PLATFORM_REWIND_INPUT_JOURNAL_CAPACITY = 2048;
+inline constexpr bool PLATFORM_GLES_THREADED_SUBMISSION = true;
+inline constexpr GxGpuDrawTargetMode PLATFORM_GLES_DRAW_TARGETS = GxGpuDrawTargetMode::SmallNibbles;
+inline constexpr bool PLATFORM_GLES_MALI_BLENDING = true;
+// Of the CRT effects only noise is on by default.
+inline constexpr bool PLATFORM_CRT_COLOR_BLEED = false;
+inline constexpr bool PLATFORM_CRT_SCANLINES = false;
+inline constexpr bool PLATFORM_CRT_BLUR = false;
+inline constexpr bool PLATFORM_CRT_GLOW = false;
+inline constexpr bool PLATFORM_CRT_FRINGING = false;
+#else
+inline constexpr bool PLATFORM_REWIND_RECORDING = true;
+inline constexpr size_t PLATFORM_REWIND_CHECKPOINT_CAPACITY = 6;
+inline constexpr i64 PLATFORM_REWIND_CHECKPOINT_INTERVAL_MS = 6000;
+inline constexpr size_t PLATFORM_REWIND_INPUT_JOURNAL_CAPACITY = 4096;
+inline constexpr bool PLATFORM_GLES_THREADED_SUBMISSION = false;
+inline constexpr GxGpuDrawTargetMode PLATFORM_GLES_DRAW_TARGETS = GxGpuDrawTargetMode::FullVram;
+inline constexpr bool PLATFORM_GLES_MALI_BLENDING = false;
+// Every CRT effect except the aperture mask is on, as in the browser.
+inline constexpr bool PLATFORM_CRT_COLOR_BLEED = true;
+inline constexpr bool PLATFORM_CRT_SCANLINES = true;
+inline constexpr bool PLATFORM_CRT_BLUR = true;
+inline constexpr bool PLATFORM_CRT_GLOW = true;
+inline constexpr bool PLATFORM_CRT_FRINGING = true;
+#endif
+
+} // namespace bmsx

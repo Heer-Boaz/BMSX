@@ -1,13 +1,14 @@
-import { numberToHost, type Value, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { type Value } from '../../machine/ts/spec/blua32/value';
+import { numberToHost, valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
+import { CPU } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
@@ -54,17 +55,17 @@ function disassembleEntryFunction(compiled: CompiledSystemProgram): string {
 	return disassembleTestBlua32Functions(image, [image.vectors.entryFunctionAddress]);
 }
 
-function runColdCompiled(compiled: CompiledSystemProgram, memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes)): { memory: Memory; values: Value[]; image: ReturnType<typeof linkTestSystemBlua32>['image'] } {
+function runColdCompiled(compiled: CompiledSystemProgram, memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes)): { memory: Memory; values: Value[]; image: ReturnType<typeof linkTestSystemBlua32>['image'] } {
 	const finalized = linkTestSystemBlua32(compiled);
 	memory.installSystemRom(finalized.romBytes);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, new IrqController(memory), executionAddressSpace);
 	cpu.reset();
-	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Halted);
 	return { memory, values: materializeCpuCompletionValues(cpu), image: finalized.image };
 }
 
-function runCold(source: string, memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes)): { memory: Memory; values: Value[] } {
+function runCold(source: string, memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes)): { memory: Memory; values: Value[] } {
 	return runColdCompiled(compileSource(source), memory);
 }
 
@@ -84,7 +85,7 @@ return *counter, &counter
 	}]);
 	assert.equal(image.link.constValueRelocs.every(reloc => reloc.kind === 'bss_addr'), true);
 
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0x11223344);
 	const result = runCold(source, memory);
 	assert.equal(result.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 0);
@@ -96,7 +97,7 @@ for (const optLevel of [3] as const) for (const words of [1, 7, 8, 9, 17, 33, 41
 	const compiled = compileLuaChunkToProgram(parseSource(source, 'bulk_bss.lua'), [], {
 		entrySource: source, programDomain: 'system', optLevel,
 	});
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	for (let i = 0; i <= words + 1; i++) memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4 * i, 0xfeedface);
 	const result = runColdCompiled(compiled, memory);
 	assert.deepEqual(result.values, [305419896].map(valueInteger));
@@ -110,7 +111,7 @@ for (const optLevel of [3] as const) for (const byteCount of [1, 3, 31, 32, 33])
 		entrySource: source, programDomain: 'system', optLevel,
 	});
 	const words = (byteCount + 3) >>> 2;
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	for (let i = 0; i <= words; i++) memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4 * i, 0xfeedface);
 	const result = runColdCompiled(compiled, memory);
 	assert.deepEqual(result.values, [DYNAMIC_RAM_BASE].map(valueInteger));
@@ -118,19 +119,19 @@ for (const optLevel of [3] as const) for (const byteCount of [1, 3, 31, 32, 33])
 	assert.equal(memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4 * words), 0xfeedface);
 });
 
-for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) test(`system and cartridge each initialize only their own BSS (O${optLevel}, backend=${backend})`, () => {
+for (const optLevel of [3] as const) test(`system and cartridge each initialize only their own BSS (O${optLevel})`, () => {
 	const launcher = `bss system_scratch: word[9]\ncop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]`;
 	const cartridge = `data prefix: word = 305419896\nbss scratch: word[17]\nreturn *prefix`;
 	const system = compileLuaChunkToProgram(parseSource(launcher, 'system_bss.lua'), [], { entrySource: launcher, programDomain: 'system', optLevel });
 	const cart = compileLuaChunkToProgram(parseSource(cartridge, 'cart_bss.lua'), [], { entrySource: cartridge, programDomain: 'cart', optLevel });
 	const images = linkTestBlua32Pair(system, cart);
-	const memory = new Memory({ systemRom: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: images.systemRomBytes, cartridge: cartridgeCard(images.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const cartBss = images.cartImage.header.bssAddress;
 	for (let address = DYNAMIC_RAM_BASE; address <= cartBss + 17 * 4; address += 4) memory.writeMappedU32LE(address, 0xfeedface);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory), backend);
+	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	cpu.reset();
 	let result = RunResult.Yielded;
-	for (let i = 0; i < 10 && result === RunResult.Yielded; i++) result = cpu.runUntilDepth(0, 100000);
+	for (let i = 0; i < 10 && result === RunResult.Yielded; i++) result = cpu.run(100000);
 	assert.equal(result, RunResult.Halted);
 	assert.equal(cpu.captureRuntimeState().hardHalted, false);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(305419896)]);
@@ -179,16 +180,16 @@ return *counter, state.counter
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'bss_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
 
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0x11223344);
 	const result = runColdCompiled(compiled, memory);
 	assert.deepEqual(result.values, [77, DYNAMIC_RAM_BASE].map(valueInteger));
 	assert.equal(result.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 77);
 });
 
-test('const modules export function call targets without runtime module state', () => {
+test('const module functions read their module storage without runtime module state', () => {
 	const moduleSource = `
 bss counter: word
 local function read()
@@ -203,269 +204,67 @@ local counter<const>: *word = state.counter
 return state.read()
 `;
 	const compiled = compileWithConstModule(entrySource, 'state', moduleSource);
-	const image = encodeCompiledProgramObject(compiled);
-	assert.equal(compiled.moduleProtoMap.has('state'), false);
-	assert.equal(compiled.staticModulePaths.includes('state'), false);
-	assert.match(compiled.metadata.exportProtoIdBySlot.state__read, /\/static:/);
 	const disasm = disassembleEntryFunction(compiled);
-	assert.doesNotMatch(disasm, /\bNEWT\b/);
-	assert.doesNotMatch(disasm, /\bGET(GL|SYS)\b.*state__read/);
-	assert.equal(image.sections.text.protos.flatMap(proto => proto.constants).some(
-		reloc => reloc.kind === 'export_proto'
-			&& reloc.path === 'state'
-			&& reloc.exportPathKey === 'read',
-	), true);
+	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
 
 	const result = runColdCompiled(compiled);
 	assert.deepEqual(result.values, [41].map(valueInteger));
 	assert.equal(result.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 41);
 });
 
-test('const module function export aliases stay call targets', () => {
+test('const module functions are values and run any code that captures nothing', () => {
 	const moduleSource = `
+local select<const>, next<const> = __bmsx_select, __bmsx_next
+local tile_size<const> = 8
 local function read()
 	return 1
 end
-return { read = read }
-`;
-	const compiled = compileWithConstModule('local state<const> = require("state")\nlocal read<const> = state.read\nreturn read()', 'state', moduleSource);
-	const disasm = disassembleEntryFunction(compiled);
-	assert.equal(compiled.moduleProtoMap.has('state'), false);
-	assert.equal(compiled.program.protos.flatMap(proto => proto.constants).some(
-		reloc => reloc.kind === 'export_proto'
-			&& reloc.path === 'state'
-			&& reloc.exportPathKey === 'read',
-	), true);
-	assert.doesNotMatch(disasm, /\bGET(GL|SYS)\b.*state__read/);
-	assert.deepEqual(runColdCompiled(compiled).values, [1].map(valueInteger));
-});
-
-test('const module value exports are not lowered as call-target symbols', () => {
-	const moduleSource = `
-local answer<const> = 7
-return { answer = answer }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.answer()', 'state', moduleSource),
-		/value export 'answer' is not a call target/,
-	);
-});
-
-test('const module function call targets cannot capture module locals', () => {
-	const moduleSource = `
-local value = 7
-local function read()
-	return value
+local function make(...)
+	local made = { label = "enemy", count = select('#', ...) }
+	local function inner() return made.count end
+	return made, inner()
 end
-return { read = read }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.read()', 'state', moduleSource),
-		/captures runtime local 'value'/,
-	);
-});
-
-test('const module function call targets use module compile-time constants without captures', () => {
-	const moduleSource = `
-local tile_size<const> = 8
+local function count(record)
+	local entries = 0
+	for _ in next, record do entries = entries + 1 end
+	return entries, #record.items
+end
+local function invoke(fn, value)
+	return fn(value) .. "_x"
+end
 local function tiles_per_row()
 	return 256 // tile_size
 end
-return { tiles_per_row = tiles_per_row }
-`;
-	const result = runColdCompiled(compileWithConstModule('local state<const> = require("state")\nreturn state.tiles_per_row()', 'state', moduleSource));
-	assert.deepEqual(result.values, [32].map(valueInteger));
-});
-
-test('const module function call targets call sibling function exports through link symbols', () => {
-	const moduleSource = `
-bss counter: word
-local function increment(value)
-	return value + 1
-end
-local function read_next()
-	return increment(*counter)
-end
-return { counter = counter, increment = increment, read_next = read_next }
+return { read = read, make = make, count = count, invoke = invoke, tiles_per_row = tiles_per_row }
 `;
 	const entrySource = `
 local state<const> = require("state")
-local counter<const>: *word = state.counter
-*counter = 40
-return state.read_next()
+local read<const> = state.read
+local alias = state.read
+local made, made_count = state.make(1, 2, 3)
+local entries, items = state.count({ a = 1, b = 2, items = { 1, 2 } })
+return read(), alias(), alias == read, made.label == "enemy", made_count, entries, items,
+	state.invoke(function(value) return value end, "4") == "4_x", state.tiles_per_row()
 `;
 	const compiled = compileWithConstModule(entrySource, 'state', moduleSource);
-	const image = encodeCompiledProgramObject(compiled);
-	assert.equal(image.sections.text.protos.flatMap(proto => proto.constants).some(
-		reloc => reloc.kind === 'export_proto'
-			&& reloc.path === 'state'
-			&& reloc.exportPathKey === 'increment',
-	), true);
-	assert.deepEqual(runColdCompiled(compiled).values, [41].map(valueInteger));
+	assert.deepEqual(runColdCompiled(compiled).values, [
+		valueInteger(1), valueInteger(1), valueBool(true), valueBool(true), valueInteger(3),
+		valueInteger(3), valueInteger(2), valueBool(true), valueInteger(32),
+	]);
 });
 
-test('const module function call targets reject sibling function exports used as values', () => {
-	const moduleSource = `
-local function increment(value)
-	return value + 1
-end
-local function leak()
-	local fn = increment
-	return fn(1)
-end
-return { increment = increment, leak = leak }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.leak()', 'state', moduleSource),
-		/cannot call a dynamic value/,
-	);
-});
-
-test('const module function call targets reject table allocation opcodes', () => {
-	const moduleSource = `
-local function make()
-	return {}
-end
-return { make = make }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.make()', 'state', moduleSource),
-		/forbidden static opcode NEWT \(table allocation\)/,
-	);
-});
-
-test('const module function call targets reject table dispatch opcodes', () => {
-	const moduleSource = `
-local function read(record)
-	return record.value
-end
-return { read = read }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.read({ value = 3 })', 'state', moduleSource),
-		/forbidden static opcode GETFIELD \(table dispatch\)/,
-	);
-});
-
-test('const module function call targets reject built-in table traversal', () => {
-	const moduleSource = `
-local function count(next, record)
-	local entries = 0
-	for key in next, record do entries = entries + 1 end
-	return entries
-end
-return { count = count }
-`;
-	assert.doesNotThrow(() => compileSource(moduleSource, 'state.lua'));
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.count(1, 2)', 'state', moduleSource),
-	);
-});
-
-test('const module function call targets reject runtime closure allocation opcodes', () => {
-	const moduleSource = `
-local function outer()
-	local function inner() return 1 end
-	return inner()
-end
-return { outer = outer }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.outer()', 'state', moduleSource),
-		/forbidden static opcode CLOSURE \(runtime closure allocation\)/,
-	);
-});
-
-test('const module function call targets reject vararg opcodes', () => {
-	const moduleSource = `
-local function first(...)
-	return ...
-end
-return { first = first }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.first(1)', 'state', moduleSource),
-		/forbidden static opcode VARARG \(vararg dispatch\)/,
-	);
-});
-
-test('const module function call targets reject dynamic concat opcodes', () => {
-	const moduleSource = `
-local function suffix(prefix)
-	return prefix .. "_x"
-end
-return { suffix = suffix }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.suffix("a")', 'state', moduleSource),
-		/forbidden static opcode CONCAT \(dynamic string concatenation\)/,
-	);
-});
-
-test('const module function call targets reject Lua object constants', () => {
-	const moduleSource = `
-local function label()
-	return "enemy"
-end
-return { label = label }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.label()', 'state', moduleSource),
-		/forbidden static opcode LOADK \(Lua string constant\)/,
-	);
-});
-
-test('const module function call targets reject runtime globals', () => {
-	const moduleSource = `
-local function leaked_global()
-	return print
-end
-return { leaked_global = leaked_global }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.leaked_global()', 'state', moduleSource),
-		/forbidden static opcode GET(?:SYS|GL) \(runtime global slot\)/,
-	);
-});
-
-test('const module function call targets reject dynamic calls', () => {
-	const moduleSource = `
-local function invoke(fn)
-	return fn(1)
-end
-return { invoke = invoke }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.invoke(function(value) return value end)', 'state', moduleSource),
-		/cannot call a dynamic value/,
-	);
-});
-
-test('const module function call targets reject Lua object length', () => {
-	const moduleSource = `
-local function count(value)
-	return #value
-end
-return { count = count }
-`;
-	assert.throws(
-		() => compileWithConstModule('local state<const> = require("state")\nreturn state.count("abc")', 'state', moduleSource),
-		/forbidden static opcode LEN \(Lua object length\)/,
-	);
-});
-
-test('const-module function exports remain pack-time link targets', () => {
-	const moduleSource = 'local function read() return 1 end\nreturn { read = read }';
-	const compiled = compileLuaChunkToProgram(
-		parseSource('return require("state").read()', 'entry.lua'),
-		[constModule('state', moduleSource)],
-		{ entrySource: 'return require("state").read()', programDomain: 'system' },
-	);
-	assert.equal(compiled.program.protos.flatMap(proto => proto.constants).some(
-		reloc => reloc.kind === 'export_proto'
-			&& reloc.path === 'state'
-			&& reloc.exportPathKey === 'read',
-	), true);
+test('a const module body never runs, so its top level holds only declarations', () => {
+	for (const moduleSource of [
+		'local value = 7\nlocal function read() return value end\nreturn { read = read }',
+		'counter_calls = 0\nreturn {}',
+		'local function read() return 1 end\nread()\nreturn { read = read }',
+	]) {
+		assert.throws(
+			() => compileWithConstModule('local state<const> = require("state")\nreturn state', 'state', moduleSource),
+			/Const module 'state'/,
+			moduleSource,
+		);
+	}
 });
 
 test('multiple const modules reserve distinct .bss storage symbols in one program', () => {
@@ -544,7 +343,7 @@ return *counter, &counter
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'data_addr' && reloc.symbolIndex === 0), true);
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'data_lma_addr' && reloc.symbolIndex === 0), true);
 
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0x11223344);
 	const result = runColdCompiled(compiled, memory);
 	assert.deepEqual(result.values, [17, DYNAMIC_RAM_BASE].map(valueInteger));
@@ -562,7 +361,7 @@ bss[0] = bss[0] + 1
 data[0] = data[0] + 1
 rodata[0] = rodata[0] + 1
 return struct[0], bss[0], data[0], rodata[0]
-`, new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes));
+`, new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes));
 	assert.deepEqual(result.values, [2, 3, 2, 5].map(valueInteger));
 });
 
@@ -604,7 +403,7 @@ return before, *counter, state.counter
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'data_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
 	assert.deepEqual(runColdCompiled(compiled).values, [12, 88, DYNAMIC_RAM_BASE].map(valueInteger));
 });
 
@@ -794,7 +593,7 @@ return #commands, commands[0].name == 'CLS', #commands[1].usage, commands[1].kin
 	]);
 	const disassembly = disassembleEntryFunction(compiled);
 	assert.match(disassembly, /LOADKR/);
-	assert.doesNotMatch(disassembly, /\bNEWT\b/);
+	assert.doesNotMatch(disassembly, /\b(?:NEWT|TDUP)\b/);
 	assert.deepEqual(runColdCompiled(compiled).values, [valueInteger(2), valueBool(true), valueInteger(25), valueInteger(2), valueInteger(12)]);
 });
 
@@ -850,7 +649,7 @@ return values[0], values[1], data.values
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'rodata_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
 	const result = runColdCompiled(compiled);
 	assert.deepEqual(result.values, [5, 6, result.image.header.rodataAddress].map(valueInteger));
 });

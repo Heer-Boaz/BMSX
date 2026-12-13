@@ -1,26 +1,13 @@
-local base_system<const> = require('cartlib/world/base_system')
 local clock<const> = require('cartlib/clock')
+local component_work<const> = require('cartlib/world/component_work')
 local sprite_animation_component<const> = require('cartlib/component/sprite_animation_component')
 local tick_group<const> = require('cartlib/world/tick_group')
 
 local sprite_animation_system<const> = {}
-sprite_animation_system.__index = sprite_animation_system
-setmetatable(sprite_animation_system, { __index = base_system })
-sprite_animation_system.tick = {
-	group = tick_group.animation,
-	priority = 0,
-	clock_source = clock.gameplay,
-	method = 'update',
-}
+local component_view<const> = component_work.active_view(sprite_animation_component, clock.gameplay)
 
-function sprite_animation_system.new(world, work)
-	local self<const> = setmetatable(base_system.new(sprite_animation_system.tick), sprite_animation_system)
-	self._component_view = work:active_view(sprite_animation_component, clock.gameplay)
-	return self
-end
-
-function sprite_animation_system:update(delta_time)
-	local components<const> = self._component_view.components
+function sprite_animation_system.update(delta_time)
+	local components<const> = component_view.components
 	for component_index = 1, #components do
 		local component<const> = components[component_index]
 		local elapsed<const> = component.elapsed_ms + delta_time
@@ -47,5 +34,11 @@ function sprite_animation_system:update(delta_time)
 		end
 	end
 end
+
+sprite_animation_system.tick = {
+	group = tick_group.animation,
+	clock_source = clock.gameplay,
+	update = sprite_animation_system.update,
+}
 
 return sprite_animation_system

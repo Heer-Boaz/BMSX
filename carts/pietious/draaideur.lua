@@ -104,7 +104,7 @@ function draaideur:update_active(state)
 		return
 	end
 
-	self.castle.events:emit('rotatedoor')
+	self.castle:emit('rotatedoor')
 	player:start_slow_doorpass()
 	if walking_left then
 		return '/opening_leftward'

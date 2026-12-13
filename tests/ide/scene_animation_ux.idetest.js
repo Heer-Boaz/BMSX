@@ -1,5 +1,5 @@
 // Dedicated declared animation factories; actual Workbench input, no guest execution or source injection.
-// npm run ide:test -- studio_test tests/ide/scene_animation_ux.idetest.js --ttl 180
+// npm test -- ide studio_test tests/ide/scene_animation_ux.idetest.js --ttl 180
 const press = async (...codes) => {
 	t.controlInput(codes.map(code => ({ type: 'key', code, down: true }))); await t.frames(2);
 	t.controlInput(codes.slice().reverse().map(code => ({ type: 'key', code, down: false }))); await t.frames(2);

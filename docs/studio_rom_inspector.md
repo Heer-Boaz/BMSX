@@ -26,7 +26,7 @@ this Studio session. It works without a development server or assistant.
 ## Identity and cost
 
 Opening retains the actual bytes, header and TOC of the selected installed image.
-A later Hot Resume installation replaces that image's references; an open
+A later Reboot installation replaces that image's references; an open
 inspection never silently changes its subject. Reopening the same byte image
 reuses the tab; opening a new installed image creates another snapshot. Snapshot
 inputs are transient across workspace reload, not serialized as if an old image
@@ -34,7 +34,7 @@ could be reconstructed from current source.
 
 Source navigation opens the **current authored resource**, not a claim that its
 text matches the captured compiled image. The code view decodes the captured
-ROM, not the newer `currentBlua32Media` after Hot Resume.
+ROM, not the newer `currentBlua32Media` after a later installation.
 
 Physical sections are analyzed once per input. Asset filtering and ordering run
 when their controls change. Hex and disassembly rows are formatted for the

@@ -1,8 +1,8 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import { WORLD_ACTOR_FIXTURE } from '../helpers/world_actor_fixture';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
-import { asClosure, asInteger, isNil, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { asInteger, isNil } from '../../machine/ts/machine/cpu/values/value';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources';
@@ -10,10 +10,11 @@ import { findActionEffectInstance, inspectActionEffectInstance, readActionEffect
 import { inspectBehaviorTreeInstance, readBehaviorTreeInstances } from '../../ide/workbench/contrib/behavior_lens/behavior_tree_runtime';
 import { readBehaviorDefinitions } from '../../ide/workbench/contrib/behavior_lens/runtime_definitions';
 import { findStateMachineState, inspectStateMachineState, readStateMachineDefinitionStates, readStateMachineInstances, readStateMachineStates } from '../../ide/workbench/contrib/behavior_lens/state_machine_runtime';
-import { compileCartlibProgram } from '../helpers/cartlib_cpu';
+import { linkCart } from '../helpers/machine_program';
+import { cartlibModules } from '../helpers/required_modules';
 import { eventHistoryRuntime } from '../helpers/event_history';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
-import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
+import { parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
 
 const ENTRY = `
@@ -68,21 +69,22 @@ end
 return true`;
 
 for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib membership, definitions, blackboard and effects remain read-only`, t => {
-	const { images, cartSources } = compileCartlibProgram(ENTRY, { optLevel, modules: [{ path: 'cartlib/actioneffects/actioneffect_component', source: readFileSync('cartlib/actioneffects/actioneffect_component.lua', 'utf8') }] });
+	const modules = cartlibModules([parseLuaChunk(ENTRY)]);
+	const images = linkCart(ENTRY, optLevel, modules);
 	const { cpu, runtime, sources } = eventHistoryRuntime(images);
 	// Publish the exact compiler inputs rather than infer source correspondence from guest data.
-	const compilerSources = new Map(Array.from(cartSources, ([path, source]) => [path, { displayPath: `${path}.lua`, source }]));
-	compilerSources.set('entry', { displayPath: 'entry.lua', source: ENTRY });
-	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridgeSlots: [createBlua32SourceImage(images.cartImage, images.cartSymbols,
-		compiledBlua32Sources(compilerSources), TEST_CARTRIDGE_CONTEXT_IDS[0]), null] };
+	const compilerSources = new Map(modules.map(({ path, source }) => [path, { displayPath: `${path}.lua`, source }]));
+	compilerSources.set('program', { displayPath: 'program.lua', source: ENTRY });
+	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridge: createBlua32SourceImage(images.cartImage, images.cartSymbols,
+		compiledBlua32Sources(compilerSources), TEST_CARTRIDGE_CONTEXT_ID) };
 	afterTest(t, () => sources.catalog.dispose());
 	const guest = new SuspendedGuestSession(runtime);
 	assert.equal(readStateMachineInstances(sources, guest, 0).available, false);
 	assert.equal(readBehaviorDefinitions(sources, guest, 0, 'cartlib/actioneffects/actioneffect_component').available, false);
 	runGuestToHalt(cpu, 10_000_000);
 	const before = [cpu.luaHeap.usedBytes(), runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining];
-	assert.equal(readStateMachineInstances(sources, guest, 1).available, false);
-	assert.equal(readBehaviorDefinitions(sources, guest, 1, 'cartlib/actioneffects/actioneffect_component').available, false);
+	assert.equal(readStateMachineInstances(sources, guest, -1).available, false, 'the system image has no cartridge behavior');
+	assert.equal(readBehaviorDefinitions(sources, guest, -1, 'cartlib/actioneffects/actioneffect_component').available, false);
 	const instances = readStateMachineInstances(sources, guest, 0);
 	assert.equal(instances.available, true); assert.equal(instances.items.length, 1);
 	const choice = instances.items[0], componentId = guest.identityScalar(choice.component, ValueTag.Table);
@@ -129,7 +131,7 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 	const effectChoice = granted.items[0], effectComponentId = guest.identityScalar(effectChoice.component, ValueTag.Table);
 	const effectId = guest.identityScalar(effectChoice.effect, ValueTag.Table);
 	assert.equal(findActionEffectInstance(sources, guest, 0, effectComponentId, effectId)!.effect, effectChoice.effect);
-	const properties = inspectActionEffectInstance(sources, guest, effectChoice);
+	const properties = inspectActionEffectInstance(sources, guest, 0, effectChoice);
 	assert.equal(properties.find(item => item.identity?.section === 'instance' && item.identity.field === 'active_count')!.value, '0');
 	assert.equal(properties.find(item => item.identity?.section === 'instance' && item.identity.field === 'cooldown_until_ms')!.value, '0');
 	assert.equal(properties.some(item => item.identity?.section === 'instance' && item.identity.field === 'next_execution_ms'), false);
@@ -137,20 +139,20 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 	assert.equal(catalog.available, true);
 	assert.deepEqual(catalog.items.map(item => item.label).sort(), ['alias', 'live']);
 	assert.equal(catalog.items[0].definition, catalog.items[1].definition, 'published aliases remain two entries for one actual definition');
-	assert.ok(properties.some(item => item.source?.resource.path === 'entry.lua'), 'actual retained callback resolves to its compiler source');
+	assert.ok(properties.some(item => item.source?.resource.path === 'program.lua'), 'actual retained callback resolves to its compiler source');
 	assert.equal(asInteger(guest.global('callbacks')), 0);
 	assert.deepEqual([cpu.luaHeap.usedBytes(), runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining], before,
 		'inspection neither allocates guest storage nor executes the guest');
 
 	guest.invalidate();
-	runCompletionClosure(cpu, asClosure(guest.global('unbuild'), cpu.gc), []);
+	runCompletionClosure(cpu, guest.global('unbuild'), []);
 	const rebound = readBehaviorTreeInstances(sources, guest, 0).items.find(item => item.label === 'board')!;
 	const unbound = inspectBehaviorTreeInstance(sources, guest, rebound.component);
 	for (const field of ['_layout', '_values'])
 		assert.equal(unbound.find(item => item.identity?.section === 'blackboard' && item.identity.field === field)!.value, 'nil',
 			'an actual unbound blackboard exposes its stored Nil values, not invented named slots');
 	guest.invalidate();
-	runCompletionClosure(cpu, asClosure(guest.global('drop'), cpu.gc), []);
+	runCompletionClosure(cpu, guest.global('drop'), []);
 	assert.equal(readStateMachineInstances(sources, guest, 0).items.length, 0);
 	assert.equal(findStateMachineState(sources, guest, 0, componentId, machineId, machineId), undefined);
 	assert.equal(readBehaviorTreeInstances(sources, guest, 0).items.length, 0);

@@ -40,7 +40,7 @@ const BROWSER_STUDIO_SOURCE_ROOTS = [
 ] as const;
 
 const BROWSER_IMAGE_PATHS = [
-	'./rom/bmsx.png',
+	'./hosts/browser/res/bmsx.png',
 ] as const;
 
 type BrowserProductBuildOptions = {
@@ -93,7 +93,6 @@ async function buildBrowserBundle(
 }
 
 async function ensureBrowserOutputDirectories(): Promise<void> {
-	await mkdir('./rom', { recursive: true });
 	await mkdir('./dist', { recursive: true });
 }
 
@@ -105,9 +104,7 @@ export async function buildMachineRuntime(options: BrowserProductBuildOptions): 
 	}
 
 	await ensureBrowserOutputDirectories();
-	const romPath = `./rom/${filename}`;
-	await buildBrowserBundle('./machine/ts/index.ts', romPath, options.debug, 'esm');
-	await copyFile(romPath, distPath);
+	await buildBrowserBundle('./machine/ts/index.ts', distPath, options.debug, 'esm');
 }
 
 export async function buildBrowserPlayer(options: BrowserProductBuildOptions): Promise<void> {
@@ -120,10 +117,8 @@ export async function buildBrowserPlayer(options: BrowserProductBuildOptions): P
 	}
 
 	await ensureBrowserOutputDirectories();
-	const romPath = `./rom/${filename}`;
-	const inputs = await buildBrowserBundle('./hosts/browser/player.ts', romPath, options.debug, 'iife');
+	const inputs = await buildBrowserBundle('./hosts/browser/player.ts', distPath, options.debug, 'iife');
 	assertPlayerBundleBoundary('Browser player', inputs);
-	await copyFile(romPath, distPath);
 	// Diagnostics are a separate, explicitly selected page asset, never part of the ordinary player startup.
 	await buildBrowserBundle('./hosts/browser/input_trace_bootstrap.ts', tracePath, options.debug, 'iife');
 }
@@ -138,17 +133,12 @@ export async function buildBrowserStudio(options: BrowserProductBuildOptions): P
 	}
 
 	await ensureBrowserOutputDirectories();
-	const romPath = `./rom/${filename}`;
-	const inputs = await buildBrowserBundle('./ide/browser/studio.ts', romPath, options.debug, 'iife');
+	const inputs = await buildBrowserBundle('./ide/browser/studio.ts', distPath, options.debug, 'iife');
 	assertStudioBundleBoundary('Browser Studio UI', inputs);
-	await copyFile(romPath, distPath);
 	// Standalone worker asset: the layout engine must not enter the Studio UI bundle.
-	await copyFile('./node_modules/elkjs/lib/elk-worker.min.js', './rom/graph-layout.worker.js');
-	await copyFile('./rom/graph-layout.worker.js', workerPath);
-	for (const directory of ['./rom', './dist']) {
-		await copyFile('./node_modules/elkjs/LICENSE.md', `${directory}/elkjs.LICENSE.txt`);
-		await copyFile('./ide/common/third_party_notices.md', `${directory}/studio.THIRD_PARTY_NOTICES.txt`);
-	}
+	await copyFile('./node_modules/elkjs/lib/elk-worker.min.js', workerPath);
+	await copyFile('./node_modules/elkjs/LICENSE.md', './dist/elkjs.LICENSE.txt');
+	await copyFile('./ide/common/third_party_notices.md', './dist/studio.THIRD_PARTY_NOTICES.txt');
 }
 
 async function readBrowserImageData(): Promise<Readonly<Record<string, string>>> {
@@ -164,8 +154,7 @@ async function minifiedBrowserCss(): Promise<string> {
 	const { cleanCss } = await import('@node-minify/clean-css');
 	return minify({
 		compressor: cleanCss,
-		input: './gamebase.css',
-		output: './rom/gamebase.min.css',
+		content: await readFile('./hosts/browser/gamebase.css', 'utf8'),
 	});
 }
 
@@ -176,7 +165,7 @@ async function loadBrowserPageInputs(): Promise<{
 }> {
 	await ensureBrowserOutputDirectories();
 	const [html, css, images] = await Promise.all([
-		readFile('./gamebase.html', 'utf8'),
+		readFile('./hosts/browser/gamebase.html', 'utf8'),
 		minifiedBrowserCss(),
 		readBrowserImageData(),
 	]);
@@ -207,13 +196,13 @@ function renderBrowserPage(
 		'#browserhostjs': scriptFilename,
 		'@@BMSX_DEFAULT_ROM@@': defaultRom,
 		'@@BMSX_SYSTEM_ROM@@': systemRom,
-		'@@BMSX_LOGO@@': `${imagePrefix}${inputs.images['./rom/bmsx.png']}`,
+		'@@BMSX_LOGO@@': `${imagePrefix}${inputs.images['./hosts/browser/res/bmsx.png']}`,
 	});
 }
 
 /** Each installable page owns its manifest; start_url is relative to the manifest, so a package works in any folder. */
 async function writeBrowserManifest(file: string, title: string, shortName: string, startUrl: string): Promise<void> {
-	const manifestTemplate = await readFile('./rom/manifest.json', 'utf8');
+	const manifestTemplate = await readFile('./hosts/browser/res/manifest.json', 'utf8');
 	const manifest = manifestTemplate
 		.replace('#title', title)
 		.replace('#short_name', shortName)
@@ -245,7 +234,7 @@ export async function buildBrowserPlayerPackage(options: BrowserPackageOptions):
 		inputs, PLAYER_TITLE_SLOT, PLAYER_MANIFEST, javascriptProductFilename('browser-player', options.debug), PLAYER_CARTRIDGE_SLOT, PLAYER_SYSTEM_ROM_SLOT, '',
 		`<script src="${PLAYER_INPUT_TRACE_SCRIPT}" crossorigin="anonymous"></script>`,
 	));
-	await copyFile('./rom/bmsx.png', './dist/bmsx_icon.png');
+	await copyFile('./hosts/browser/res/bmsx.png', './dist/bmsx_icon.png');
 	await writeBrowserManifest(PLAYER_MANIFEST, options.title, options.shortName, './');
 }
 

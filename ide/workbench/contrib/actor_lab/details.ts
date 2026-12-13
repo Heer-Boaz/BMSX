@@ -1,4 +1,4 @@
-import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import { actorNodeLabel } from './labels';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { GuestInvalidationReason, SuspendedGuestSession } from '../../../runtime/suspended_guest';
@@ -154,7 +154,7 @@ export class ActorDetails {
 			} else {
 				const world = runtimeWorld(this.sources, this.guest, subject.domain);
 				this.runtime.update(this.sources, this.guest, subject.domain,
-					world !== undefined && this.guest.identityScalar(world, ValueTag.Table) === subject.worldHashId ? findWorldActor(this.guest, world, subject.actorHashId) : undefined);
+					world !== undefined && this.guest.identityScalar(world, ValueTag.Table) === subject.worldHashId ? findWorldActor(this.sources, this.guest, subject.domain, world, subject.actorHashId) : undefined);
 				this.subjectTree = this.runtime;
 			}
 		}
@@ -205,7 +205,7 @@ export class ActorDetails {
 				if (selection === undefined) properties.text('SELECT AN INSTANCE', 'SELECT AN ACTOR NODE TO VIEW ITS LIVE DETAILS.');
 				else properties.text('INSTANCE UNAVAILABLE', 'THE SELECTED INSTANCE IS NOT PRESENT AT THIS FRAME.', '', true);
 				properties.finish();
-			} else inspectActorNode(this.sources, this.guest, node, properties);
+			} else inspectActorNode(this.sources, this.guest, domain, node, properties);
 			changed = properties.changed;
 		}
 		changed = this.watches.refresh(tree, domain, historical, node, properties.items, otherTree, otherDomain) || changed;

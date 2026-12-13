@@ -24,7 +24,8 @@ inline std::string formatFloatLiteral(uint32_t bits) {
 	char text[24], *p = text;
 	if (negative) *p++ = '-';
 	*p++ = '0'; *p++ = 'x';
-	p = std::to_chars(p, text + sizeof(text), exp ? fraction | 0x800000u : fraction, 16).ptr;
+	// The mantissa stops short of the 'p' and the at most four-byte exponent.
+	p = std::to_chars(p, text + sizeof(text) - 5, exp ? fraction | 0x800000u : fraction, 16).ptr;
 	*p++ = 'p';
 	p = std::to_chars(p, text + sizeof(text), exp ? static_cast<int>(exp) - 150 : -149).ptr;
 	return {text, p};

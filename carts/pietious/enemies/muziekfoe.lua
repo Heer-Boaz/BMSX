@@ -77,7 +77,7 @@ function muziekfoe.spawn_note(self)
 	)
 	local delta_divisor<const> = math.random(1, 2)
 	self.room.scene:spawn('enemy.nootfoe', {
-		position = { x = pose_x + 12, y = pose_y },
+		x = pose_x + 12, y = pose_y,
 		speed_x_num = delta_x,
 		speed_y_num = delta_y,
 		speed_den = delta_scale * delta_divisor,

@@ -23,19 +23,28 @@ export function inlineCallChainContainsFunction(
 	return false;
 }
 
+/** Whether `chain` begins with the call sites of `prefix`. */
+export function inlineCallSiteChainStartsWith(
+	chain: ReadonlyArray<InlineCallSite>,
+	prefix: ReadonlyArray<InlineCallSite>,
+): boolean {
+	if (prefix.length > chain.length) return false;
+	for (let index = 0; index < prefix.length; index += 1) {
+		if (!inlineCallSitesEqual(chain[index], prefix[index])) {
+			return false;
+		}
+	}
+	return true;
+}
+
 export function resolveInlineLocalContextRange(
 	local: InlineLocalContext,
 	currentRange: SourceRange,
 	currentInlineCallSites: ReadonlyArray<InlineCallSite>,
 ): SourceRange | null {
 	const localInlineCallSites = local.inlineCallSites;
-	if (localInlineCallSites.length > currentInlineCallSites.length) {
+	if (!inlineCallSiteChainStartsWith(currentInlineCallSites, localInlineCallSites)) {
 		return null;
-	}
-	for (let index = 0; index < localInlineCallSites.length; index += 1) {
-		if (!inlineCallSitesEqual(localInlineCallSites[index], currentInlineCallSites[index])) {
-			return null;
-		}
 	}
 	return localInlineCallSites.length === currentInlineCallSites.length
 		? currentRange
@@ -46,11 +55,5 @@ export function inlineCallSiteChainsEqual(
 	left: ReadonlyArray<InlineCallSite>,
 	right: ReadonlyArray<InlineCallSite>,
 ): boolean {
-	if (left.length !== right.length) return false;
-	for (let index = 0; index < left.length; index += 1) {
-		if (!inlineCallSitesEqual(left[index], right[index])) {
-			return false;
-		}
-	}
-	return true;
+	return left.length === right.length && inlineCallSiteChainStartsWith(left, right);
 }

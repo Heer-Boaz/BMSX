@@ -1,5 +1,5 @@
 import {
-	GX_GPU_GP0_IRQ_REQUEST, GX_GPU_GP0_VRAM_TO_CPU_FIRST, GX_GPU_GP0_FILL_RECTANGLE, GX_GPU_GP0_POLYGON_FIRST, GX_GPU_GP0_POLYGON_LAST,
+	GX_GPU_GP0_FILL_RECTANGLE, GX_GPU_GP0_POLYGON_FIRST, GX_GPU_GP0_POLYGON_LAST,
 	GX_GPU_GP0_LINE_FIRST, GX_GPU_GP0_LINE_LAST, GX_GPU_GP0_RECTANGLE_FIRST, GX_GPU_GP0_RECTANGLE_LAST,
 	GX_GPU_GP0_VRAM_TO_VRAM_FIRST, GX_GPU_GP0_VRAM_TO_VRAM_LAST, GX_GPU_GP0_CPU_TO_VRAM_FIRST,
 	GX_GPU_GP0_CPU_TO_VRAM_LAST, GX_GPU_GP0_VRAM_TO_CPU_LAST, GX_GPU_GP0_OPCODE_SHIFT,
@@ -48,8 +48,6 @@ export function gp0CommandWordCountForOpcode(opcode: number): number {
 }
 
 // Cursor over GP0 words; the owner decides whether a command word is retained.
-export const GP0_STREAM_IRQ = 1;
-export const GP0_STREAM_READBACK = 2;
 
 export class Gp0StreamCursor {
 	public phase = GX_GPU_GP0_INGRESS_COMMAND;
@@ -57,21 +55,17 @@ export class Gp0StreamCursor {
 	public polylineWordsPerVertex = 0;
 	public polylinePayloadPhase = 0;
 
-	public skipPayloadWords(limit: number): number {
-		if (this.phase !== GX_GPU_GP0_INGRESS_FIXED && this.phase !== GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD) return 0;
+	public skipPayloadWords(limit: number): void {
+		if (this.phase !== GX_GPU_GP0_INGRESS_FIXED && this.phase !== GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD) return;
 		const count = Math.min(limit, this.wordsRemaining);
 		this.wordsRemaining -= count;
 		if (this.wordsRemaining === 0) this.phase = GX_GPU_GP0_INGRESS_COMMAND;
-		return count;
 	}
 
-	public advance(word: number): number {
-		let boundary = 0;
+	public advance(word: number): void {
 		switch (this.phase) {
 		case GX_GPU_GP0_INGRESS_COMMAND: {
 			const opcode = word >>> GX_GPU_GP0_OPCODE_SHIFT;
-			if (opcode === GX_GPU_GP0_IRQ_REQUEST) boundary = GP0_STREAM_IRQ;
-			else if (opcode >= GX_GPU_GP0_VRAM_TO_CPU_FIRST && opcode <= GX_GPU_GP0_VRAM_TO_CPU_LAST) boundary = GP0_STREAM_READBACK;
 			if (opcode >= GX_GPU_GP0_CPU_TO_VRAM_FIRST && opcode <= GX_GPU_GP0_CPU_TO_VRAM_LAST) {
 				this.phase = GX_GPU_GP0_INGRESS_IMAGE_HEADER;
 				this.wordsRemaining = 2;
@@ -111,6 +105,5 @@ export class Gp0StreamCursor {
 			}
 			break;
 		}
-		return boundary;
 	}
 }

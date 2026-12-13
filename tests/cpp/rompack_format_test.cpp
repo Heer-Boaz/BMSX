@@ -72,15 +72,9 @@ int main() {
 		{"outer", outerCallRange},
 		{"inner", innerCallRange},
 	});
-	const auto ranges24 = std::make_shared<const std::vector<bmsx::ProgramWordRange>>(std::initializer_list<bmsx::ProgramWordRange>{{2, 4}});
 	const auto ranges2468 = std::make_shared<const std::vector<bmsx::ProgramWordRange>>(std::initializer_list<bmsx::ProgramWordRange>{{2, 4}, {6, 8}});
-	const auto ranges08 = std::make_shared<const std::vector<bmsx::ProgramWordRange>>(std::initializer_list<bmsx::ProgramWordRange>{{0, 8}});
 	const auto noInlineCalls = std::make_shared<const std::vector<bmsx::Blua32InlineCallSite>>();
 	const auto noWordRanges = std::make_shared<const std::vector<bmsx::ProgramWordRange>>();
-	const auto noRegisters = std::make_shared<const std::vector<bmsx::i32>>();
-	const auto registers01 = std::make_shared<const std::vector<bmsx::i32>>(std::initializer_list<bmsx::i32>{0, 1});
-	const auto registers0 = std::make_shared<const std::vector<bmsx::i32>>(std::initializer_list<bmsx::i32>{0});
-	const auto registers1 = std::make_shared<const std::vector<bmsx::i32>>(std::initializer_list<bmsx::i32>{1});
 	bmsx::Blua32SymbolsImage symbols;
 	symbols.metadata.optLevel = 2;
 	symbols.metadata.functionIds = {"entry"};
@@ -95,35 +89,23 @@ int main() {
 		{2, std::make_shared<const bmsx::SourceRange>(*innerCallRange),
 			std::make_shared<const std::vector<bmsx::Blua32InlineCallSite>>(*inlineCallSites)},
 	}};
-	symbols.metadata.resumePointsByFunction = {{
-		{3, innerCallRange, bmsx::OpCode::MOV, registers01, registers0, registers1, inlineCallSites, std::nullopt},
-		{4, innerCallRange, bmsx::OpCode::RET, std::make_shared<const std::vector<bmsx::i32>>(*registers0),
-			registers0, noRegisters, noInlineCalls, "startup.entry.return"},
-	}};
 	symbols.metadata.localSlotsByFunction = {{
 		{2, "value", true, 1, innerCallRange, outerCallRange, inlineCallSites, ranges2468},
 	}};
-	symbols.metadata.outerBindingsByFunction = {{
-		{0, bmsx::Blua32UpvalueRecord{true, 17}, inlineCallSites, ranges24},
-		{0, bmsx::Blua32UpvalueRecord{false, 0}, noInlineCalls, ranges08},
-		{0, std::nullopt, inlineCallSites, noWordRanges},
-		{1, std::nullopt, noInlineCalls, noWordRanges},
-	}};
 	symbols.metadata.functionDefinitions = {innerCallRange};
 	symbols.metadata.lexicalDeclarations = {
-		{"module:cart/module", "value", bmsx::LexicalDeclarationKind::Local, true, innerCallRange},
-		{"module:cart/module", "unused", bmsx::LexicalDeclarationKind::Local, true, outerCallRange},
+		{"module:cart/module", "value", bmsx::LexicalDeclarationKind::Local, true, innerCallRange, outerCallRange},
+		{"module:cart/module", "unused", bmsx::LexicalDeclarationKind::Local, true, outerCallRange, outerCallRange},
 	};
 	symbols.metadata.upvalueBindingsByFunction = {{0u}};
 	symbols.metadata.staticScopes = {
 		{
-			{"shape", outerCallRange, bmsx::StaticDeclarationKind::Type, std::nullopt},
-			{"buffer", innerCallRange, bmsx::StaticDeclarationKind::Bss, 0x00400010u},
-			{"buffer", outerCallRange, bmsx::StaticDeclarationKind::Data, 0x00400020u},
-			{"frozen", innerCallRange, bmsx::StaticDeclarationKind::Rodata, 0x1fc00100u},
+			{"shape", outerCallRange, outerCallRange, bmsx::StaticDeclarationKind::Type, std::nullopt},
+			{"buffer", innerCallRange, outerCallRange, bmsx::StaticDeclarationKind::Bss, 0x00400010u},
+			{"buffer", outerCallRange, outerCallRange, bmsx::StaticDeclarationKind::Data, 0x00400020u},
+			{"frozen", innerCallRange, innerCallRange, bmsx::StaticDeclarationKind::Rodata, 0x1fc00100u},
 		},
 		{0, 2},
-		{{{1, 2, std::make_shared<const std::vector<bmsx::ProgramWordRange>>(*ranges2468)}, {3, 0, ranges08}}},
 	};
 
 	const std::vector<bmsx::u8> encodedSymbols = bmsx::encodeBlua32SymbolsImage(symbols);
@@ -134,10 +116,8 @@ int main() {
 	}
 	if (metadata.statementPointsByFunction[0][0].range != metadata.functionDefinitions[0]
 		|| metadata.localSlotsByFunction[0][0].definition != metadata.functionDefinitions[0]
-		|| metadata.statementPointsByFunction[0][0].inlineCallSites != metadata.debugInlineCallSiteChains[1]
-		|| metadata.resumePointsByFunction[0][0].inlineCallSites != metadata.debugInlineCallSiteChains[1]
-		|| metadata.localSlotsByFunction[0][0].liveWordRanges != metadata.staticScopes.bindingsByFunction[0][0].visibleWordRanges
-		|| metadata.resumePointsByFunction[0][0].uses != metadata.resumePointsByFunction[0][1].liveRegisters) {
+		|| metadata.lexicalDeclarations[0].definition != metadata.functionDefinitions[0]
+		|| metadata.statementPointsByFunction[0][0].inlineCallSites != metadata.debugInlineCallSiteChains[1]) {
 		throw std::runtime_error("BLua32 symbols expanded shared nodes during decoding");
 	}
 	bmsx::Blua32SourceRange retainedRange;
@@ -158,16 +138,8 @@ int main() {
 		|| statics.declarations[2].kind != bmsx::StaticDeclarationKind::Data || statics.declarations[2].address != 0x00400020u
 		|| statics.declarations[3].kind != bmsx::StaticDeclarationKind::Rodata || statics.declarations[3].address != 0x1fc00100u
 		|| statics.declarations[1].definition->start.line != 11 || statics.globals != std::vector<bmsx::u32>{0, 2}
-		|| statics.bindingsByFunction.size() != 1 || statics.bindingsByFunction[0].size() != 2
-		|| statics.bindingsByFunction[0][0].declarationIndex != 1 || statics.bindingsByFunction[0][0].inlineDepth != 2
-		|| statics.bindingsByFunction[0][0].visibleWordRanges->size() != 2
-		|| (*statics.bindingsByFunction[0][0].visibleWordRanges)[0].start != 2
-		|| (*statics.bindingsByFunction[0][0].visibleWordRanges)[1].end != 8) {
-		throw std::runtime_error("BLua32 static declarations, linked addresses and inline visibility did not round-trip");
-	}
-	if (decodedSymbols.metadata.resumePointsByFunction[0][0].resumeId.has_value()
-		|| decodedSymbols.metadata.resumePointsByFunction[0][1].resumeId != "startup.entry.return") {
-		throw std::runtime_error("BLua32 generated continuation identity did not round-trip");
+		|| statics.declarations[1].scope->start.line != 4 || statics.declarations[3].scope->start.line != 11) {
+		throw std::runtime_error("BLua32 static declarations, linked addresses and scopes did not round-trip");
 	}
 	if (decodedSymbols.metadata.optLevel != 2
 		|| decodedSymbols.metadata.traceStatements != symbols.metadata.traceStatements
@@ -182,25 +154,9 @@ int main() {
 			throw std::runtime_error("BLua32 explicit erasure/emission/empty selection did not round-trip");
 		}
 	}
-	const auto& captures = decodedSymbols.metadata.outerBindingsByFunction[0];
-	if (captures.size() != 4 || captures[0].declarationIndex != 0
-		|| !captures[0].location->inStack || captures[0].location->index != 17
-		|| captures[0].inlineCallSites->size() != 2 || (*captures[0].inlineCallSites)[1].calleeFunctionId != "inner"
-		|| captures[0].liveWordRanges->size() != 1 || (*captures[0].liveWordRanges)[0].start != 2 || (*captures[0].liveWordRanges)[0].end != 4
-		|| captures[1].location->inStack || captures[1].location->index != 0 || !captures[1].inlineCallSites->empty()
-		|| (*captures[1].liveWordRanges)[0].end != 8
-		|| captures[2].location.has_value() || !captures[2].liveWordRanges->empty()) {
-		throw std::runtime_error("BLua32 capture origins, inline chains and physical locations did not round-trip");
-	}
-	if (captures[3].declarationIndex != 1 || captures[3].location.has_value() || !captures[3].liveWordRanges->empty()
-		|| decodedSymbols.metadata.lexicalDeclarations[1].name != "unused") {
-		throw std::runtime_error("BLua32 uncaptured lexical declaration did not round-trip");
-	}
-	for (bmsx::u32 word = 0; word <= 9; ++word) {
-		if (bmsx::blua32SlotLiveAtPc(*captures[0].liveWordRanges, 0x2000, 0x2000 + word * bmsx::INSTRUCTION_BYTES) != (word >= 2 && word < 4)
-			|| bmsx::blua32SlotLiveAtPc(*captures[2].liveWordRanges, 0x2000, 0x2000 + word * bmsx::INSTRUCTION_BYTES)) {
-			throw std::runtime_error("BLua32 capture locations use the same half-open ranges as locals");
-		}
+	if (decodedSymbols.metadata.lexicalDeclarations[1].name != "unused"
+		|| decodedSymbols.metadata.lexicalDeclarations[0].scope->start.line != 4) {
+		throw std::runtime_error("BLua32 lexical declaration scope did not round-trip");
 	}
 	const auto& slot = decodedSymbols.metadata.localSlotsByFunction[0][0];
 	if (slot.argumentIndex != 2) throw std::runtime_error("BLua32 formal argument identity did not round-trip");
@@ -259,21 +215,17 @@ int main() {
 			!= std::vector<bmsx::u32>{1u, 0u}
 		|| (*decodedSymbols.metadata.statementPointsByFunction[0][0].inlineCallSites)[1].calleeFunctionId
 			!= "inner"
-		|| (*decodedSymbols.metadata.resumePointsByFunction[0][0].inlineCallSites)[0].calleeFunctionId
-			!= "outer"
 		|| (*decodedSymbols.metadata.localSlotsByFunction[0][0].inlineCallSites)[1].callRange->path
 			!= "cart.lua") {
 		throw std::runtime_error("BLua32 inline call-site symbols did not round-trip");
 	}
 
 	symbols.metadata.functionDefinitions[0].reset();
-	symbols.metadata.lexicalDeclarations[0].definition.reset();
 	symbols.metadata.lexicalDeclarations[0].kind = bmsx::LexicalDeclarationKind::Receiver;
-	const auto removedSymbols = bmsx::decodeBlua32SymbolsImage(bmsx::encodeBlua32SymbolsImage(symbols));
-	if (removedSymbols.metadata.functionDefinitions[0]
-		|| removedSymbols.metadata.lexicalDeclarations[0].definition
-		|| removedSymbols.metadata.lexicalDeclarations[0].kind != bmsx::LexicalDeclarationKind::Receiver) {
-		throw std::runtime_error("BLua32 removed declaration did not round-trip");
+	const auto chunkSymbols = bmsx::decodeBlua32SymbolsImage(bmsx::encodeBlua32SymbolsImage(symbols));
+	if (chunkSymbols.metadata.functionDefinitions[0]
+		|| chunkSymbols.metadata.lexicalDeclarations[0].kind != bmsx::LexicalDeclarationKind::Receiver) {
+		throw std::runtime_error("BLua32 chunk definition or receiver declaration did not round-trip");
 	}
 
 	std::array<bmsx::u8, bmsx::CART_ROM_HEADER_SIZE - 1u> truncated{};

@@ -14,8 +14,8 @@ void GlobalBank::bind(GlobalBankState state) {
 		m_values = {};
 		return;
 	}
-	const u32 payloads = state.base + 12u * state.capacity;
-	m_values = ValueSpan(m_memory, payloads, payloads + 4u * state.capacity, state.capacity);
+	// [names 4n][buckets 8n][values 8n]: the values are 8-byte slots.
+	m_values = ValueSpan(m_memory, state.base + 12u * state.capacity, state.capacity);
 }
 
 void GlobalBank::clear() {
@@ -72,7 +72,7 @@ u32 GlobalBank::registerName(StringId key, Value pending) {
 	u32 oldBase = 0u;
 	if (m_state.count == m_state.capacity) {
 		const u32 capacity = m_state.capacity == 0u ? 8u : 2u * m_state.capacity;
-		const u32 base = m_heap.budget.reserveBacking(17u * capacity, GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
+		const u32 base = m_heap.budget.reserveBacking(20u * capacity, GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
 		oldBase = m_state.base;
 		grow(base, capacity);
 	} else {

@@ -129,24 +129,3 @@ builds, tests and browsers; actual Studio workflows are a separate gate.
 The final paired measurements above are in `by-operand/`; the earlier
 base-first layout is in `final/`. Directory names from intermediate runs are
 not a claim that they describe the landed implementation.
-
-### Validation
-
-- Full Lua suite: **1598 tests, 1597 passed, one existing skip**. No failures.
-- Toolchain Lua and IDE typechecks pass. The tests project retains exactly
-  the previous 51 diagnostics by file/code/message/multiplicity; it is not
-  claimed type-clean.
-- Strict architecture-boundary audit: zero issues. Core-parity, indentation,
-  browser Studio debug build and `git diff --check` pass.
-- Full actual Studio workflow, Pietious Source/navigation/Undo workflow and
-  fresh-page session recovery pass separately on software, WebGL2 and WebGPU.
-  The six workflow/navigation captures are byte-identical to the A07 captures;
-  the software views were also inspected. The Studio source fixture deliberately
-  includes diagnostics; this does not claim new graph UX or low-end-host speed.
-- The first combined browser command was terminated with signal 15 after both
-  three-backend workflow matrices had passed and while recovery was starting.
-  Its incomplete recovery log is retained as `reload-terminated.log`. Recovery
-  was rerun separately and all three backends passed; the terminated run is
-  not counted as a passed recovery gate.
-
-No compiler/guest/runtime representation or TS/C++ mirror changed.

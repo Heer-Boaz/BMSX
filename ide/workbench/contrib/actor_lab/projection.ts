@@ -1,4 +1,4 @@
-import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
@@ -37,9 +37,9 @@ export class ActorProjection {
 	public update(): boolean {
 		const { input, guest } = this;
 		const world = runtimeWorld(this.sources, guest, input.domain);
-		const worldChanged = input.worldOutliner.update(guest, world, input.actorHashId);
+		const worldChanged = input.worldOutliner.update(this.sources, guest, input.domain, world, input.actorHashId);
 		input.worldHashId = world === undefined ? undefined : guest.identityScalar(world, ValueTag.Table);
-		const actor = input.worldOutliner.readActor(guest, world, input.actorHashId);
+		const actor = input.worldOutliner.readActor(this.sources, guest, input.domain, world, input.actorHashId);
 		const wasPresent = input.actorPresent;
 		input.actorPresent = actor !== undefined;
 		const changed = input.runtime.update(this.sources, guest, input.domain, actor);

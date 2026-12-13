@@ -1,8 +1,8 @@
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { traceSinkFieldName } from '../../toolchain/ts/lua/compiler/trace_statement';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
@@ -23,12 +23,11 @@ cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRES
 	const system = buildBlua32Image({
 		luaModules: [{ path: 'entry', displayPath: 'entry.lua', source: systemSource, chunk: parseLuaChunk(systemSource, 'entry') }],
 		generatedLuaModules: [],
-		loadAddress: SYSTEM_ROM_BASE + 0x100,
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 		optLevel: 3,
 		traceStatements: ['boot'],
 		domain: 'system',
-		biosExports: [],
+		publicModules: [],
 	});
 	const cartSource = `module<entry>
 local producer<const> = require('fixture/producer')
@@ -68,7 +67,6 @@ return producer
 		systemRomBytes: writeTestBlua32Rom(system.linked),
 		cartRomBytes: writeTestBlua32Rom(cart.linked),
 	});
-	cpu.installBootPrimitives();
 	runGuestToHalt(cpu, 100_000);
 	assert.equal(cpu.getGlobalByKey(cpu.stringPool.find('system_observed')!), valueInteger(3));
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);

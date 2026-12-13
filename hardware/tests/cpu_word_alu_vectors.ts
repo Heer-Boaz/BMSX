@@ -1,7 +1,7 @@
 // Actual JS bitwise semantics plus the CPU value-slot numeric read. Each word
 // is an IEEE-754 binary64 operand, exactly the datapath boundary after RK read.
-import {ValueSlots} from '../../machine/ts/machine/cpu/value_slots';
-import {ValueTag} from '../../machine/ts/machine/cpu/value';
+import {ValueSlots} from '../../machine/ts/machine/cpu/values/value_slots';
+import {ValueTag} from '../../machine/ts/machine/cpu/values/value';
 const slots=new ValueSlots(2);slots.setNil(0);
 if((slots.getNumber(0)|0)!==0)throw new Error('nil numeric read');
 slots.setEncoded(0,ValueTag.False,0,null);

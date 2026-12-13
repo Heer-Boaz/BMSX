@@ -17,9 +17,10 @@ The production references are [Godot's scene debugger](https://github.com/godote
 Their transport validation/compatibility policies are not copied into BMSX
 runtime reads.
 
-The [cartlib inspection contract](cartlib_inspection_contract.md) governs these
-read-only field accesses. World `_objects` is admitted membership, not a heap
-census; WorldObject owns component ordering and the class-table index; FSM
+These read-only field accesses follow cartlib's private layout; each producer
+names its Studio readers in a header note (see `cartlib/world/world.lua`). The
+World module's `objects` local, captured by `world.visit_admitted_components`,
+is admitted membership, not a heap census; WorldObject owns component ordering and the class-table index; FSM
 instances retain their own states/definitions; BT retains
 its own blackboard layout and compiler-owned execution memory; ActionEffects
 retain their granted instance and definition. No separate authored scene graph,
@@ -190,7 +191,7 @@ both explicit render ownership and a matching presented-frame observation.
 Neither can be recovered from arbitrary GP0 words.
 
 Renderer-specific interpretation belongs to Studio's read-only inspection
-code, following the existing [cartlib inspection boundary](cartlib_inspection_contract.md).
+code, following the same read-only cartlib layout boundary.
 It consumes the renderer's actual retained draw data. It must not execute a
 guest selection callback, duplicate the scene/simulation, infer owners from
 coordinates or labels, or introduce project-name branches in the generic picker.
@@ -693,6 +694,4 @@ provide different kinds of evidence.
 | [`actor_runtime_tools.test.ts`](../tests/studio/actor_runtime_tools.test.ts) | Typed runtime handles, ordinary Actor Lab composition/navigation, scoped commands and hidden-window lifetime work. |
 | [`actor_state_graph_navigation.test.ts`](../tests/studio/actor_state_graph_navigation.test.ts) | Graph membership, selection, focus/reveal and history identity. |
 | [`actor_execution.test.ts`](../tests/studio/actor_execution.test.ts) | Instance admission, cancellation, physical call control and replacement races. |
-| [`studio_game_input.ts`](../tests/conformance/runtime_replay/studio_game_input.ts) | Ordinary gameplay input beside floating Details and scoped Studio focus. |
-| [`studio_actor_find.ts`](../tests/conformance/runtime_replay/studio_actor_find.ts), [`studio_actor_pins.ts`](../tests/conformance/runtime_replay/studio_actor_pins.ts), [`studio_actor_changes.ts`](../tests/conformance/runtime_replay/studio_actor_changes.ts) | Browser interaction for finding members, pin/source navigation and completed-observation value changes. |
 | [`studio_actor_tools.test.ts`](../tests/platform/studio_actor_tools.test.ts), [`studio_actor_execution_tools.test.ts`](../tests/platform/studio_actor_execution_tools.test.ts) | Conversation inspection/execution through real browser machines, the HTTP bridge and a deterministic provider fixture. |

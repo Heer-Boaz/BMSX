@@ -1,9 +1,8 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
-import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { getEventListeners } from 'node:events';
@@ -43,22 +42,21 @@ return { kind = 'unit',
  end },
 }`;
 
-async function fixture(t: TestContext, slot: 0 | 1 = 0, optLevel: 0 | 3 = 0) {
+async function fixture(t: TestContext, optLevel: 0 | 3 = 0) {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-debug-tools-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const media = await buildScenarioMediaFixture(directory, [{ path: PATH, source: SOURCE }], {
 		systemSource: "module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]",
-		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable' },
-			...COROUTINE_FIRMWARE_MODULES],
+		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable' }],
 		cartOptLevel: optLevel,
 		cartSource: 'module<entry>\nwhile true do halt_until_irq end',
 	});
-	const loaded = await loadRomToolingMedia(media.systemRom, [media.cartRom, media.cartRom]);
-	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridgeSlots), models = new EditorTextModelService();
-	enterCartridgeSources(sources, slot);
-	const authoring = new OffscreenMachine(media.systemRom, [media.cartRom, media.cartRom], PSX_MACHINE_SPEC, new TestInput());
+	const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge), models = new EditorTextModelService();
+	enterCartridgeSources(sources);
+	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 	const initial = captureRuntimeMachineState(authoring.runtime), installed = sources.currentBlua32Media;
-	const service = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (bios, carts, model, input) => new OffscreenMachine(bios, carts, model, input));
+	const service = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (bios, cartridge, model, input) => new OffscreenMachine(bios, cartridge, model, input));
 	const connection = new AbortController(), tools = new WorkspaceTestTools(service, connection.signal);
 	afterTest(t, () => { tools.dispose(); service.dispose(); models.clear(); authoring.dispose(); });
 	async function settle<T>(work: T | Promise<T>): Promise<T> {
@@ -68,7 +66,7 @@ async function fixture(t: TestContext, slot: 0 | 1 = 0, optLevel: 0 | 3 = 0) {
 		assert.ok(settled, 'bounded host driver must reach a real event, without model read polling');
 		return completion;
 	}
-	const document = models.retain(sources.catalog.luaResources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_IDS[slot] && resource.path === PATH)!, 'lua', SOURCE);
+	const document = models.retain(sources.catalog.luaResources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_ID && resource.path === PATH)!, 'lua', SOURCE);
 	const discovery = await tools.execute('studio_list_tests', {}); assert.ok(discovery.kind === 'tests');
 	const root = discovery.data.roots.find(root => root.contextId === document.resource.contextId)!;
 	const module = root.modules.find(module => module.resource.path === PATH)!, scope = module.cases.find(item => item.name === 'probe')!.scope;
@@ -77,8 +75,8 @@ async function fixture(t: TestContext, slot: 0 | 1 = 0, optLevel: 0 | 3 = 0) {
 	return { service, tools, connection, document, models, sources, authoring, initial, installed, module, scope, caseId, settle };
 }
 
-for (const [slot, optLevel] of [[0, 0], [1, 3]] as const) test(`socket ${slot}, O${optLevel}: conversation and ordinary inspection share live stops, compiled sources and isolated execution`, async t => {
-	const f = await fixture(t, slot, optLevel), { tools, service, settle } = f;
+for (const optLevel of [0, 3] as const) test(`O${optLevel}: conversation and ordinary inspection share live stops, compiled sources and isolated execution`, async t => {
+	const f = await fixture(t, optLevel), { tools, service, settle } = f;
 	assert.throws(() => tools.execute('studio_debug_test', { scope: f.module.scope }), /one named test case/);
 	assert.equal(service.results.runs.length, 0);
 	const start = await tools.execute('studio_debug_test', { scope: f.scope }); assert.ok(start.kind === 'test-run');
@@ -99,7 +97,7 @@ for (const [slot, optLevel] of [[0, 0], [1, 3]] as const) test(`socket ${slot}, 
 	assert.deepEqual(captureRuntimeMachineState(runtime), paused);
 	const catalog = await tools.execute('studio_list_test_debug_sources', { run }); assert.ok(catalog.kind === 'test-debug-sources');
 	const source = catalog.data.sources.find(source => source.sourceContextId === f.module.resource.contextId && source.path === PATH)!;
-	assert.equal(source.domain, 0); assert.equal(source.sourceContextId, TEST_CARTRIDGE_CONTEXT_IDS[slot]);
+	assert.equal(source.domain, 0); assert.equal(source.sourceContextId, TEST_CARTRIDGE_CONTEXT_ID);
 	const compiled = await tools.execute('studio_read_test_debug_source', { run, source: source.source }); assert.ok(compiled.kind === 'test-debug-source');
 	assert.equal(compiled.data.text, SOURCE);
 	const points = await tools.execute('studio_set_test_breakpoints', { run, source: source.source, lines: [7, 12] }); assert.ok(points.kind === 'test-breakpoints');
@@ -185,8 +183,8 @@ test('debugger admission waits settle on cancelled preparation, failed build and
 	const waiting = tools.execute('studio_wait_test_debugger', { run: first.data.run });
 	service.cancel(service.results.liveRun!);
 	const cancelled = await waiting; assert.ok(cancelled.kind === 'test-run'); assert.equal(cancelled.data.state, 'cancelled');
-	f.models.retain(f.sources.catalog.luaResources.find(resource => resource.contextId === f.module.resource.contextId && resource.path === 'testlib/fixture.lua')!, 'lua', 'end end');
-	f.document.pushEditOperations([{ offset: 0, deleteLength: 0, text: "local helper<const> = require('testlib/fixture')\n" }]);
+	f.models.retain(f.sources.catalog.luaResources.find(resource => resource.contextId === f.module.resource.contextId && resource.path === 'cartlib/testing/fixture.lua')!, 'lua', 'end end');
+	f.document.pushEditOperations([{ offset: 0, deleteLength: 0, text: "local helper<const> = require('cartlib/testing/fixture')\n" }]);
 	const failed = await tools.execute('studio_debug_test', { scope: f.scope }); assert.ok(failed.kind === 'test-run');
 	const finished = await settle(tools.execute('studio_wait_test_debugger', { run: failed.data.run })); assert.ok(finished.kind === 'test-run'); assert.equal(finished.data.state, 'failed');
 	f.models.clear();

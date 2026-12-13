@@ -1,7 +1,7 @@
-#include "machine/cpu/upvalue.h"
+#include "machine/cpu/frames/upvalue.h"
 #include "support/cpu_execution_parity.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/value_storage.h"
+#include "machine/cpu/values/value_storage.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
@@ -19,23 +19,25 @@ void require(bool condition, const char* message) { if (!condition) throw std::r
 
 test::Blua32TestImage program() {
 	test::Blua32TestImage image;
-	image.text.resize(4 * INSTRUCTION_BYTES);
+	image.text.resize(5 * INSTRUCTION_BYTES);
 	writeAD(image.text, 0, Bc::CLOSURE, 1, 0);
 	writeAD(image.text, 1, Bc::HALT, 0, 0);
-	writeAJ(image.text, 2, Bc::JMP, 0, -2);
+	// Resumed, the function leaves the scope of r0 (closing its capture, LuaJIT UCLO) and returns.
+	writeAJ(image.text, 2, Bc::JMP, 1, 0);
 	writeAD(image.text, 3, Bc::RET, 0, 1);
-	image.functions = {{.firstWord=0, .wordCount=3, .maxStack=8},
-		{.firstWord=3, .wordCount=1, .maxStack=1, .staticClosure=false, .upvalues={{true, 0}}}};
+	writeAD(image.text, 4, Bc::RET, 0, 1);
+	image.functions = {{.firstWord=0, .wordCount=4, .maxStack=8},
+		{.firstWord=4, .wordCount=1, .maxStack=1, .programEntry=false, .upvalues={{true, 0}}}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	return image;
 }
 struct Machine {
 	test::Blua32TestRom rom{test::encodeBlua32TestRom(RomImageDomain::System, program())};
-	Memory memory{MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes};
+	Memory memory{MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes};
 	IrqController irq{memory};
 	ExecutionAddressSpace addresses{memory};
 	CPU cpu{memory, irq, addresses};
-	Machine() { cpu.reset(); require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "fixture reaches HALT"); }
+	Machine() { cpu.reset(); require(cpu.run(1000) == RunResult::Halted, "fixture reaches HALT"); }
 };
 
 void checkReferences(CPU& cpu) {
@@ -63,21 +65,21 @@ void liveReferencesAndReclamation() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
 	static_assert(sizeof(decltype(cpu.rootThread()->address)) == sizeof(u32));
 	const Value captured = frame.registers.get(1);
-	auto closure = asClosure(captured, cpu.gcHeap());
+	const u32 closure = valuePayload(captured);
 	const u32 cell = ClosureRecord::captureAddress(cpu.memory(), closure, 0);
 	require(valuePayload(captured) == closure, "the register contains the raw closure address");
 	require(cpu.gcHeap().closureRecordAddress(cell) == 0u, "a cell address cannot resolve to a closure");
 	checkReferences(cpu);
 	auto roots = cpu.createTable(512);
-	frame.registers.set(0,valueTable(roots.address())); frame.writeControl(bmsx::FrameField::Top, 2);
+	frame.registers.set(0,valueTable(roots.address())); frame.setTop(static_cast<bmsx::i32>(2));
 	ValueStorage slots(400);
 	for (size_t i = 0; i < slots.capacity(); ++i) {
 		auto table = cpu.createTable(); roots.setInteger(static_cast<int>(i + 1), valueTable(table.address()));
-		slots.words()[i] = table.address(); slots.tags()[i] = static_cast<u8>(ValueTag::Table);
+		slots.slots()[i] = valueTable(table.address());
 	}
 	cpu.collectHeap();
 	for (size_t i = 0; i < slots.capacity(); ++i)
-		require(cpu.gcHeap().tableRecordAddress(slots.words()[i]) == valuePayload(roots.getInteger(static_cast<int>(i + 1))), "32-bit payloads survive allocation growth and collection");
+		require(cpu.gcHeap().tableRecordAddress(valuePayload(slots.slots()[i])) == valuePayload(roots.getInteger(static_cast<int>(i + 1))), "32-bit payloads survive allocation growth and collection");
 	checkReferences(cpu);
 	const auto dead = cpu.createTable().address();
 	const auto occupied = cpu.heapAllocator().occupiedBytes();
@@ -89,7 +91,7 @@ void liveReferencesAndReclamation() {
 void restoreRebindsWithoutRetainingDiscardedFutures() {
 	Machine machine; auto& cpu = machine.cpu;
 	auto& frame = *cpu.rootThread()->currentFrame;
-	auto roots = cpu.createTable(4); frame.registers.set(0,valueTable(roots.address())); frame.writeControl(bmsx::FrameField::Top, 2);
+	auto roots = cpu.createTable(4); frame.registers.set(0,valueTable(roots.address())); frame.setTop(static_cast<bmsx::i32>(2));
 	for (int i = 1; i <= 4; ++i) roots.setInteger(i, valueTable(cpu.createTable().address()));
 	// Leave holes before saving, then consume them on a discarded timeline.
 	cpu.createTable();
@@ -124,7 +126,7 @@ void restoreRebindsWithoutRetainingDiscardedFutures() {
 
 void incrementalRestore() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
-	auto roots = cpu.createTable(1024); frame.registers.set(0,valueTable(roots.address())); frame.writeControl(bmsx::FrameField::Top, 2);
+	auto roots = cpu.createTable(1024); frame.registers.set(0,valueTable(roots.address())); frame.setTop(static_cast<bmsx::i32>(2));
 	for (int i = 1; i <= 1000; ++i) {
 		roots.setInteger(i, valueTable(cpu.createTable(1, 1).address()));
 		auto dead = cpu.createTable(1); dead.setInteger(1, valueTable(cpu.createTable().address()));
@@ -146,7 +148,7 @@ void incrementalRestore() {
 void builtinIdentitiesStayOutsideTheGcHeap() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
 	auto functions = cpu.createTable(BUILTIN_FUNCTION_COUNT);
-	frame.registers.set(0,valueTable(functions.address())); frame.writeControl(bmsx::FrameField::Top, 2);
+	frame.registers.set(0,valueTable(functions.address())); frame.setTop(static_cast<bmsx::i32>(2));
 	const auto before = test::allocatedObjectRecords(cpu);
 	for (size_t i = 0; i < BUILTIN_FUNCTION_COUNT; ++i)
 		functions.setInteger(static_cast<int>(i + 1), cpu.createBuiltinFunction(static_cast<BuiltinFunctionId>(i)));
@@ -162,10 +164,10 @@ void builtinIdentitiesStayOutsideTheGcHeap() {
 void escapedCaptureFollowsStackAndRewind() {
 	Machine machine; auto& cpu = machine.cpu; auto& heap = cpu.gcHeap();
 	auto& frame = *cpu.rootThread()->currentFrame;
-	auto closure = asClosure(frame.registers.get(1), heap);
+	auto closure = frame.registers.get(1);
 	const u32 key = cpu.stringPool().intern("saved_capture");
-	cpu.setGlobalByKey(key, frame.registers.get(1));
-	const u32 address = ClosureRecord::captureAddress(cpu.memory(), closure, 0);
+	cpu.setGlobalByKey(key, closure);
+	const u32 address = ClosureRecord::captureAddress(cpu.memory(), valuePayload(closure), 0);
 	auto& memory = machine.memory;
 	const auto openSnapshot = cpu.captureRuntimeState();
 	const auto openRam = memory.captureSaveState();
@@ -178,9 +180,10 @@ void escapedCaptureFollowsStackAndRewind() {
 	Upvalue::store(heap, address, valueFloatBits(0x80000000u));
 	require(frame.registers.get(0) == valueFloatBits(0x80000000u), "after shrinking the stack, writing the capture changes the local");
 	frame.registers.set(0, valueFloatBits(0xffa12345u));
-	cpu.abortCompletionCall(0);
+	cpu.clearHaltUntilIrq();
+	require(cpu.run(100) == RunResult::Halted && cpu.getFrameDepth() == 0, "the resumed function returns");
 	require(cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0xffa12345u),
-		"the escaped variable keeps the exact Float bits after unwind");
+		"the escaped variable keeps the exact Float bits after its scope closes");
 	const auto saved = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
 	Upvalue::store(heap, address, valueFloatBits(0x80000000u));
@@ -193,7 +196,7 @@ void escapedCaptureFollowsStackAndRewind() {
 	require(cpu.readClosureUpvalue(closure, 0) == valueInteger(44), "own rewind reinstates the live alias");
 	memory.restoreSaveState(ram);
 	cpu.restoreRuntimeState(saved);
-	closure = asClosure(cpu.getGlobalByKey(key), heap);
+	closure = cpu.getGlobalByKey(key);
 	require(cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0xffa12345u),
 		"restore retains the captured Lua value");
 	cpu.collectHeap();
@@ -219,6 +222,8 @@ void sweepResumesAfterPublishingAndRestoring() {
 	Machine machine;
 	auto& cpu = machine.cpu;
 	auto& gc = cpu.gcHeap();
+	// Older garbage keeps the sweep in progress past one allocation's assist.
+	for (int i = 0; i < 64; ++i) cpu.createTable();
 	const u32 dead = cpu.createTable().address();
 	auto keep = cpu.createTable();
 	cpu.rootThread()->currentFrame->registers.set(0, valueTable(keep.address()));

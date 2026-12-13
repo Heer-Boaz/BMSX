@@ -43,8 +43,8 @@ export class PlayController {
 			if (group !== undefined) group.removeEditor(input); else input.dispose();
 		}
 	}
-	public start(module: ScenarioTestModule, group: EditorGroupView, companionContextId: string | null = null): void {
-		const handle = this.service.start(module, companionContextId);
+	public start(module: ScenarioTestModule, group: EditorGroupView): void {
+		const handle = this.service.start(module);
 		if (this.service.current !== handle || handle.closing) return;
 		let input = this.currentInput;
 		if (input === undefined) {

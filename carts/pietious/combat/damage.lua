@@ -56,7 +56,7 @@ end
 
 function combat_damage.resolve(target, request)
 	local result<const> = target:apply_damage(request)
-	target.events:emit('damage.resolved', result)
+	target:emit('damage.resolved', result)
 	return result
 end
 

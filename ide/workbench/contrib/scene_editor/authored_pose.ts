@@ -26,41 +26,35 @@ export function readSceneSourcePose(reader: LuaSourceReader, file: FileSemanticD
 	let rotation = defaults === undefined ? family === '2d' ? 0 : [0, 0, 0, 1] as Quaternion : defaults.rotation;
 	let scale = defaults === undefined ? family === '2d' ? [1, 1] : [1, 1, 1] : defaults.scale;
 	let skew = defaults === undefined ? 0 : defaults.skew;
-	const fields = ['transform', 'position', 'rotation', 'scale', 'skew'] as const;
-	const sources = fields.map(name => family === '3d' && name === 'skew' ? null : reader.memberState(file, expression, name));
-	if (sources.some(source => source === undefined)) return;
+	// Placement inputs are plain member fields; the 2D family has no z, scale_z or quaternion.
+	const read = (name: string) => reader.memberState(file, expression, name);
+	const transformSource = read('transform'), xSource = read('x'), ySource = read('y'), zSource = family === '3d' ? read('z') : null;
+	const scaleXSource = read('scale_x'), scaleYSource = read('scale_y'), scaleZSource = family === '3d' ? read('scale_z') : null;
+	const rotationSources = family === '2d' ? [read('rotation')] : [read('rotation_x'), read('rotation_y'), read('rotation_z'), read('rotation_w')];
+	const skewSource = family === '2d' ? read('skew') : null;
+	if (transformSource === undefined || xSource === undefined || ySource === undefined || zSource === undefined || scaleXSource === undefined
+		|| scaleYSource === undefined || scaleZSource === undefined || skewSource === undefined || rotationSources.includes(undefined)) return;
 	const present = (source: LuaWrittenExpression | null | undefined): source is LuaWrittenExpression => source !== null && source !== undefined
 		&& source.expression.kind !== LuaSyntaxKind.NilLiteralExpression;
 	const number = (source: LuaWrittenExpression): number | undefined => reader.numberValue(source.file, source.expression);
-	const axis = (source: LuaWrittenExpression, name: string, inherited: number): number | undefined => {
-		const value = reader.memberState(source.file, source.expression, name);
-		return value === undefined ? undefined : present(value) ? number(value) : inherited;
-	};
-	const [transformSource, positionSource, rotationSource, scaleSource, skewSource] = sources;
 	if (present(transformSource)) {
 		const transformed = readSceneSourceTransform(reader, transformSource.file, transformSource.expression, family);
 		if (transformed?.family !== family) return;
 		affine = transformed; rotation = undefined; scale = undefined; skew = undefined;
 	}
-	if (present(positionSource)) {
-		const x = axis(positionSource, 'x', affine.ox), y = axis(positionSource, 'y', affine.oy);
-		if (x === undefined || y === undefined) return;
-		affine.ox = x; affine.oy = y;
-		if (affine.family === '3d') { const z = axis(positionSource, 'z', affine.oz); if (z === undefined) return; affine.oz = z; }
-	}
-	const scaleXSource = present(scaleSource) ? reader.memberState(scaleSource.file, scaleSource.expression, 'x') : null;
-	const scaleYSource = present(scaleSource) ? reader.memberState(scaleSource.file, scaleSource.expression, 'y') : null;
-	const scaleZSource = family === '3d' && present(scaleSource) ? reader.memberState(scaleSource.file, scaleSource.expression, 'z') : null;
-	if (scaleXSource === undefined || scaleYSource === undefined || scaleZSource === undefined) return;
-	const rotationSupplied = present(rotationSource), scaleSupplied = present(scaleXSource) || present(scaleYSource) || present(scaleZSource);
-	const skewSupplied = family === '2d' && present(skewSource);
+	const x = present(xSource) ? number(xSource) : affine.ox, y = present(ySource) ? number(ySource) : affine.oy;
+	if (x === undefined || y === undefined) return;
+	affine.ox = x; affine.oy = y;
+	if (affine.family === '3d') { const z = present(zSource) ? number(zSource) : affine.oz; if (z === undefined) return; affine.oz = z; }
+	const rotationSupplied = rotationSources.some(present), scaleSupplied = present(scaleXSource) || present(scaleYSource) || present(scaleZSource);
+	const skewSupplied = present(skewSource);
 	if (rotationSupplied || scaleSupplied || skewSupplied) {
 		const inheritedScale = scale ?? (affine.family === '2d' ? affine2Scale(affine) : affine3Scale(affine));
 		const sx = present(scaleXSource) ? number(scaleXSource) : inheritedScale[0];
 		const sy = present(scaleYSource) ? number(scaleYSource) : inheritedScale[1];
 		if (sx === undefined || sy === undefined) return;
 		if (affine.family === '2d') {
-			const r = rotationSupplied ? number(rotationSource) : rotation as number | undefined ?? affine2Rotation(affine);
+			const r = rotationSupplied ? number(rotationSources[0]!) : rotation as number | undefined ?? affine2Rotation(affine);
 			const k = skewSupplied ? number(skewSource!) : skew ?? affine2Skew(affine);
 			if (r === undefined || k === undefined) return;
 			affine = { family, ...affine2FromPose(affine.ox, affine.oy, r, sx, sy, k) } as SceneSourceAffine;
@@ -68,8 +62,7 @@ export function readSceneSourcePose(reader: LuaSourceReader, file: FileSemanticD
 		} else {
 			let q: Quaternion | undefined;
 			if (rotationSupplied) {
-				const values = ['x', 'y', 'z', 'w'].map(name => reader.member(rotationSource.file, rotationSource.expression, name));
-				const numbers = values.map(value => value === undefined ? undefined : number(value));
+				const numbers = rotationSources.map(value => present(value) ? number(value) : undefined);
 				if (numbers.some(value => value === undefined)) return;
 				q = numbers as unknown as Quaternion;
 			} else q = rotation as Quaternion | undefined ?? affine3Rotation(affine);

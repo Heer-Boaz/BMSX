@@ -21,7 +21,7 @@ def opcode_names():
         r"^BC\((\w+)\)", (ROOT / "machine/cpp/spec/blua32/bytecode_list.inl").read_text(), re.MULTILINE
     )
     internal = re.findall(
-        r"^OP\((\w+)\)", (ROOT / "machine/cpp/machine/cpu/dispatch_op_list.inl").read_text(), re.MULTILINE
+        r"^OP\((\w+)\)", (ROOT / "machine/cpp/machine/cpu/interpreter/dispatch_op_list.inl").read_text(), re.MULTILINE
     )
     header = (
         (ROOT / "third_party/luajit/src/lj_bc.h")

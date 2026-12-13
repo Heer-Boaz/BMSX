@@ -16,7 +16,6 @@ import { encodeSignedFix16 } from '../../machine/ts/machine/common/numeric';
 import { Machine } from '../../machine/ts/machine/machine';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
 import {
 	INP_CTRL_ARM,
 	IO_INP_CTRL,
@@ -249,7 +248,7 @@ test('input-controller playback replaces normal ICU samples but not supervisor s
 	assert.equal(supervisor.keyWords[keyBUsage >>> 5] & (1 << (keyBUsage & 31)), 0);
 
 	const memory = new Memory(
-		{ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() },
+		{ systemRom: new Uint8Array(0), cartridge: null },
 		PSX_MACHINE_SPEC.ramBytes,
 	);
 	const machine = new Machine(memory, input, PSX_MACHINE_SPEC);

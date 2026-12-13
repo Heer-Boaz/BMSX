@@ -1,4 +1,5 @@
-import { valueTag, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../../../machine/ts/spec/blua32/value';
+import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { inspectActionEffectInstance } from '../behavior_lens/action_effect_runtime';
@@ -12,7 +13,7 @@ const ACTOR_REFERENCE = { label: 'Owner', referenceType: 'Actor' };
 const INTERNAL_MEMBER = { internal: true };
 const ACTOR_LABELS: Readonly<Record<string, string>> = {
 	id: 'ID', definition_id: 'Definition', active: 'Active', parent: 'Parent',
-	tags: 'Tags', data: 'Data', events: 'Events',
+	tags: 'Tags', data: 'Data',
 };
 const TIMELINE_FIELDS = [
 	['position_ms', 'Time (ms)'], ['head', 'Frame'], ['playing', 'Playing'],
@@ -20,14 +21,14 @@ const TIMELINE_FIELDS = [
 ] as const;
 
 export function inspectActorNode(
-	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, node: ActorNode,
+	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, node: ActorNode,
 	properties = new BehaviorRuntimeProperties(sources, guest),
 ): RuntimeInspectionProperty[] {
 	const value = node.value!;
 	switch (node.kind) {
 		case 'state': case 'machine': return inspectStateMachineState(sources, guest, { component: node.component!, machine: node.receiver! }, value, properties);
 		case 'tree': return inspectBehaviorTreeInstance(sources, guest, node.component!, properties);
-		case 'effect': return inspectActionEffectInstance(sources, guest, { component: node.component!, key: node.key, effect: value }, properties);
+		case 'effect': return inspectActionEffectInstance(sources, guest, domain, { component: node.component!, key: node.key, effect: value }, properties);
 	}
 	if (node.kind === 'actor') {
 		// Actor gameplay fields come from the stored object, not an inspector
@@ -36,7 +37,7 @@ export function inspectActorNode(
 		guest.visitTableEntries(value, (key, item) => {
 			if (valueTag(key) !== ValueTag.String) { properties.entry('member', key, item); return; }
 			const name = guest.stringText(key);
-			if (name.startsWith('_') || name === 'world' || name === 'scene') return;
+			if (name.startsWith('_') || name === 'scene') return;
 			properties.field('instance', name, ACTOR_LABELS[name] ?? name, item);
 		});
 	} else if (node.kind === 'timeline') {
@@ -44,11 +45,11 @@ export function inspectActorNode(
 		const program = guest.readStringMember(value, 'program');
 		guest.visitTableEntries(program, (key, item) => properties.entry('program', key, item, PROGRAM_PRESENTATION));
 	} else {
-		properties.field('instance', 'id', 'ID', guest.readStringMember(value, 'id'));
+		properties.field('instance', 'id_local', 'Local ID', guest.readStringMember(value, 'id_local'));
 		properties.field('instance', 'enabled', 'Enabled', guest.readStringMember(value, 'enabled'));
 		guest.visitTableEntries(value, (key, item) => {
 			const name = valueTag(key) === ValueTag.String ? guest.stringText(key) : '';
-			if (name === 'id' || name === 'enabled') return;
+			if (name === 'id_local' || name === 'enabled') return;
 			properties.entry('member', key, item, name.startsWith('_') ? INTERNAL_MEMBER : name === 'owner' ? ACTOR_REFERENCE : undefined);
 		});
 		properties.group('storage', 'self', 'Stored fields', value);

@@ -6,7 +6,8 @@ import type { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_ed
 import type { QuickPickItem } from '../../../ide/workbench/services/quick_input/provider';
 import { editorChromeState } from '../../../ide/workbench/ui/chrome_state';
 import type { WorkbenchFloatingWindow } from '../../../ide/workbench/ui/window/control';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 type WindowChoice = QuickPickItem & { readonly window: WorkbenchFloatingWindow | undefined };
 
@@ -120,7 +121,7 @@ async function testUtilityReset(test: StudioFixture, client: ScenePrimaryClient,
 	await test.runPaletteCommand('View: ROM Inspector');
 	const picker = editor.quickInput, imagePicker = editor.editorParts.partForGroup(group).quickInput;
 	const choices = imagePicker.model.items as readonly (QuickPickItem & { readonly snapshot: RomInspectorSnapshot })[];
-	const image = ide.sources.cartridgeSlots[0]!.rom.bytes, index = choices.findIndex(choice => choice.snapshot.rom === image);
+	const image = ide.sources.cartridge!.rom.bytes, index = choices.findIndex(choice => choice.snapshot.rom === image);
 	check(imagePicker.visible && index >= 0, 'Reset Layout: utility admission selects the exact dedicated cartridge image in its receiving part');
 	for (let row = 0; row < index; row++) await press('ArrowDown');
 	await press('Enter');

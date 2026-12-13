@@ -25,7 +25,7 @@ inline ReplayObservation observeReplay(const Runtime& runtime) {
 	return {
 		machine.scheduler.currentNowCycles(),
 		runtime.frameScheduler.lastTickSequence,
-		machine.cpu.activeCartridgeSlot(),
+		machine.cpu.activeExecutionDomain(),
 		machine.memory.readIoU32(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_BGCOLOR_LOW)),
 		machine.memory.readIoU32(IO_INP_STATUS),
 		machine.memory.readIoU32(IO_INP_PADS),

@@ -1,4 +1,4 @@
-import { valueTag, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import type { SuspendedGuestSession, SuspendedGuestValue } from '../../../runtime/suspended_guest';
 import type { WorkbenchPropertyElement, WorkbenchPropertyTree } from '../../ui/property_tree';
 import { appendWorkbenchTreeNode, rebuildWorkbenchTreeRows, type WorkbenchTreeNode } from '../../ui/tree_view';

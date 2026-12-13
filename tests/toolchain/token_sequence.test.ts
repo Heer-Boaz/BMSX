@@ -255,7 +255,7 @@ test('cursor direction changes and random seeks retain block locations', () => {
 	}
 });
 
-test('significant cursor seeks and ranks agree with full-fidelity item order', () => {
+test('significant cursor ranks agree with full-fidelity item order', () => {
 	const sequence = new LuaLexer('-- heading\n' + 'local a = 1 -- trail\n'.repeat(250), 'rank.lua').scanTokens();
 	const cursor = sequence.cursor();
 	let rank = 0;
@@ -263,14 +263,11 @@ test('significant cursor seeks and ranks agree with full-fidelity item order', (
 		cursor.seek(index);
 		assert.equal(cursor.significantIndex, rank);
 		if (!isLuaTrivia(cursor.token!.type)) {
-			cursor.seekSignificant(rank);
-			assert.equal(cursor.index, index);
-			assert.equal(cursor.significantIndex, rank);
 			assert.strictEqual(cursor.token, sequence.getSignificant(rank));
 			rank++;
 		}
 	}
-	cursor.seekSignificant(rank);
+	cursor.seek(sequence.length);
 	assert.equal(cursor.token, undefined);
 	assert.equal(cursor.index, sequence.length);
 	assert.equal(cursor.offset, sequence.width);

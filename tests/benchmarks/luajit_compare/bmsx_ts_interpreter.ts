@@ -1,9 +1,9 @@
+import { type Value } from '../../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CallFrame } from '../../../machine/ts/machine/cpu/call_state';
-import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
-import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { type Value, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { CallFrame } from '../../../machine/ts/machine/cpu/frames/call_state';
+import { RunResult } from '../../../machine/ts/machine/cpu/run_result';
+import { valueInteger } from '../../../machine/ts/machine/cpu/values/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 
@@ -11,19 +11,18 @@ const [romPath, checksum, mode] = process.argv.slice(2);
 assert.ok(romPath && checksum, 'usage: bmsx_ts_interpreter.ts FIXTURE.rom INTEGER_CHECKSUM [pc-writes]');
 const expected = valueInteger(Number(checksum));
 const runtime = new Runtime({
-	systemRomBytes: readFileSync(romPath), cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC,
-	cpuExecutionBackend: CpuExecutionBackend.Interpreter,
+	systemRomBytes: readFileSync(romPath), cartridge: null, machineModel: PSX_MACHINE_SPEC,
 }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 const cpu = runtime.machine.cpu, results: Value[] = [], grant = 100_000_000;
 runtime.boot();
-assert.equal(cpu.runUntilDepth(0, grant), RunResult.Halted);
+assert.equal(cpu.run(grant), RunResult.Halted);
 cpu.readCompletionValues(results);
-const closure = valuePayload(results[0]);
+const closure = results[0];
 cpu.setGlobalByKey(cpu.stringPool.intern('__bmsx_compare_benchmark'), results[0]);
 
 function call(): number {
 	cpu.beginCompletionCall(closure);
-	assert.equal(cpu.runUntilDepth(0, grant), RunResult.Halted);
+	assert.equal(cpu.run(grant), RunResult.Halted);
 	cpu.readCompletionValues(results);
 	assert.equal(results.length, 1);
 	assert.equal(results[0], expected);

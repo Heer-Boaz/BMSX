@@ -31,7 +31,6 @@ export class TestRun {
 	public async prepare(): Promise<void> {
 		const result = this.results.startItem(this.result, this.index, 0);
 		const contextId = result.test.resource.contextId;
-		const companion = this.media.cartridgeSlots[1];
 		try {
 			const source = this.programSource;
 			const program = source !== null && source.test.resource.contextId === contextId
@@ -40,10 +39,10 @@ export class TestRun {
 				: await buildFixtureProgram(this.media, { sourcePath: result.test.resource.path, source: result.source });
 			if (!this.active) return;
 			if (this.target === null) {
-				this.target = this.createTarget(this.media.systemRom, [program.layer.bytes, companion], this.media.machineModel, new TestInput());
+				this.target = this.createTarget(this.media.systemRom, program.layer.bytes, this.media.machineModel, new TestInput());
 			} else {
 				// Every fixture image replaces only the ROM of the same installed card.
-				if (program !== this.program) this.target.runtime.machine.cartridgeController.installRom(0, program.layer.bytes);
+				if (program !== this.program) this.target.runtime.machine.cartridgeController.installRom(program.layer.bytes);
 				// The previous case released all held input. Start a new ICU sample epoch.
 				this.target.input.samples = 0;
 				this.target.reboot();

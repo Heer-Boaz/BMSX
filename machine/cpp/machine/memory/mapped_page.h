@@ -15,14 +15,9 @@ constexpr u32 MAPPED_PAGE_BYTE_SHIFT = 10u;
 constexpr u32 MAPPED_PAGE_BYTE_SIZE = 1u << MAPPED_PAGE_BYTE_SHIFT;
 constexpr u32 MAPPED_PAGE_BYTE_MASK = MAPPED_PAGE_BYTE_SIZE - 1u;
 
-// The high lane identifies the mapped ROM aperture (system, cartridge 0, cartridge 1).
+// The high lane identifies the mapped ROM aperture (system, cartridge).
 constexpr u64 mappedPageDomainKey(u32 imageIndex) { return u64{imageIndex} << 32u; }
 constexpr u32 mappedPageDomainIndex(u64 key) { return static_cast<u32>(key >> 32u); }
-
-constexpr u64 mappedPageAddressKey(u32 address, u32 cartridgeSlot) {
-	return address >= CART_ROM_BASE && address < CART_BUS_END
-		? mappedPageDomainKey(1u + cartridgeSlot) + address : address;
-}
 
 class MappedPageInvalidator {
 public:
@@ -108,7 +103,6 @@ public:
 	}
 	u32* groupData() { return m_groups.get(); }
 	const u32* groupData() const { return m_groups.get(); }
-	const u32* codeWordMasks() const { return m_words.get(); }
 
 	explicit MappedPageWriteWatches(size_t byteLength) {
 		m_pageCount = (byteLength + MAPPED_PAGE_BYTE_SIZE - 1u) >> MAPPED_PAGE_BYTE_SHIFT;
@@ -147,7 +141,7 @@ public:
 	void armHistoryWrites();
 	void disarmHistoryWrites();
 	void consumeHistoryWrites(size_t offset, size_t byteLength);
-	// The low bit enables tracking. A new epoch re-arms native register windows.
+	// The low bit enables tracking. A new epoch re-arms register windows.
 	u32 historyEpoch() const { return m_historyEpoch; }
 	bool historyWritesArmed() const { return (m_historyEpoch & 1u) != 0u; }
 

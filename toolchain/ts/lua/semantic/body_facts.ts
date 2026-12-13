@@ -1,4 +1,5 @@
-import type { LuaExpression, LuaIdentifierExpression } from '../syntax/ast';
+import type { BindingEffect, BindingUses, BodyUses, ForwardFunction } from './binding_uses';
+import type { LuaExpression, LuaFunctionExpression, LuaIdentifierExpression, LuaLocalAssignmentStatement, LuaStatement } from '../syntax/ast';
 import type { LuaSyntaxSpan } from '../syntax/source_locations';
 import type { LuaBuiltinOperationSite } from './builtin_operations';
 import type { Decl, LuaCallSite, MemberAccessEntry, Ref, SymbolID } from './model';
@@ -45,7 +46,7 @@ type ArrayKey = typeof LUA_BINDING_ARRAYS[number];
 type FactCounts = { readonly [K in ArrayKey]: number };
 
 /** Each body stores only its own facts and edges to child contributions. */
-export type LuaBindingContribution = {
+export type LuaBindingContribution = BodyUses & {
 	readonly own: LuaBindingFacts;
 	readonly bodies: readonly LuaBodyInsertion[];
 	readonly counts: FactCounts;
@@ -59,20 +60,31 @@ export type LuaBodyInsertion = {
 	readonly offsets: FactCounts;
 };
 
-export function finishLuaBindingContribution(own: LuaBindingFacts, bodies: readonly LuaBodyInsertion[]): LuaBindingContribution {
+export function finishLuaBindingContribution(own: LuaBindingFacts, bodies: readonly LuaBodyInsertion[], uses: BodyUses): LuaBindingContribution {
 	const counts = {} as { [K in ArrayKey]: number };
 	for (const key of LUA_BINDING_ARRAYS) {
 		let count = own[key].length;
 		for (const body of bodies) count += body.contribution.counts[key];
 		counts[key] = count;
 	}
-	return { own, bodies, counts };
+	return { own, bodies, counts, effects: uses.effects, forwards: uses.forwards };
 }
 
 /** Flatten once at the file boundary, never once per ancestor body. */
-export function composeLuaBindingFacts(root: LuaBindingContribution): LuaBindingFacts {
-	if (root.bodies.length === 0) return root.own;
-	const result = { ...root.own };
+export function composeLuaBindingFacts(root: LuaBindingContribution): LuaBindingFacts & { bindingUses: BindingUses } {
+	const effects = new Map(root.effects);
+	const forwardGroups = new Map<LuaLocalAssignmentStatement, readonly ForwardFunction[]>();
+	const forwardDefinitions = new Map<LuaStatement, ForwardFunction>();
+	const functions = new Map<LuaFunctionExpression, FunctionValueFlowEntry>();
+	const bindingUses = { effects, forwardGroups, forwardDefinitions, functions };
+	const result = { ...root.own, bindingUses };
+	const mergeEffect = (effect: BindingEffect, id: SymbolID) => { effects.set(id, effects.get(id) | effect); };
+	const addGroup = (group: readonly ForwardFunction[], local: LuaLocalAssignmentStatement) => {
+		forwardGroups.set(local, group);
+		for (const fn of group) forwardDefinitions.set(fn.statement, fn);
+	};
+	root.forwards?.forEach(addGroup);
+	if (root.bodies.length === 0) return result;
 	const fileScope = root.own.scopes[0].id;
 	for (const key of LUA_BINDING_ARRAYS) composeArray(result, root, key, fileScope);
 	const scopeParents = new Map(root.own.scopeParents);
@@ -86,6 +98,10 @@ export function composeLuaBindingFacts(root: LuaBindingContribution): LuaBinding
 	const addOwned = (value: OwnedSemanticValueSource, syntax: LuaExpression) => { ownedValuesBySyntax.set(syntax, value); };
 	function appendMaps(body: LuaBodyInsertion): void {
 		const facts = body.contribution.own;
+		const flow = facts.functionValueFlows[0];
+		functions.set(flow.expression, flow);
+		body.contribution.effects?.forEach(mergeEffect);
+		body.contribution.forwards?.forEach(addGroup);
 		for (const [scope, parent] of facts.scopeParents) {
 			scopeParents.set(scope, parent === body.parentScope
 				? (body.attachedParent === body.fileScope ? fileScope : body.attachedParent)

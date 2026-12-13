@@ -186,27 +186,6 @@ export class LuaTokenCursor {
 		return index;
 	}
 
-	public seekSignificant(index: number): void {
-		this.reset();
-		let node = this.root;
-		if (node === null) return;
-		if (index === node.significantCount) { this.skip(node); return; }
-		while (node.kind === 'branch') {
-			this.path.push(node);
-			this.right.push(index >= node.left.significantCount);
-			if (index < node.left.significantCount) node = node.left;
-			else { index -= node.left.significantCount; this.skip(node.left); node = node.right; }
-		}
-		this.leaf = node;
-		this.leafOffset = this.sourceOffset;
-		for (const item of node.block.items) {
-			if (!isLuaTrivia(item.type) && index-- === 0) return;
-			this.sourceOffset += item.width;
-			this.localIndex++;
-			this.itemIndex++;
-		}
-	}
-
 	/** Right-biased at token boundaries; a zero-width terminal EOF is retained. */
 	public seekOffset(offset: number): void {
 		this.reset();

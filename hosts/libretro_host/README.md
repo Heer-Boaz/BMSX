@@ -1,18 +1,31 @@
 # bmsx_libretro_host
 
-Linux **fbdev + evdev** libretro frontend for the SNES Mini.
+Libretro frontend for Linux. Unlike RetroArch, this executable directly loads a libretro core via `dlopen()` and drives it through the libretro callbacks.
 
-Unlike RetroArch, this executable directly loads a libretro core via `dlopen()` and drives it through the libretro callbacks.
+It has two output paths, selected with `--video`:
+
+- `fb`: `/dev/fb0` with evdev input. This is the path used on the SNES Mini.
+- `sdl`: an SDL window with SDL audio and input, for desktop Linux and WSL. It is built only when not cross-compiling.
+
+Code that exists only for the SNES Mini lives in `snesmini/`: the Clover menu integration.
+
+## Build (desktop Linux / WSL)
+
+```bash
+make libretro-host-wsl
+```
+
+This needs SDL2 and writes `build-libretro-host-wsl/bmsx_libretro_host`.
 
 ## Build (SNES Mini)
 
 From repo root:
 
 ```bash
-npm run import:snesmini-rootfs -- /path/to/extracted-rootfs-or-tar
-npm run setup:snesmini
-npm run build:platform:libretro-snesmini
-npm run build:libretro-host-snesmini
+bash scripts/snesmini/import_runtime_root.sh /path/to/extracted-rootfs-or-tar
+make snesmini-sysroot
+make libretro-snesmini
+make libretro-host-snesmini
 ```
 
 The imported root must come from the target device. The compile SDK and its
@@ -36,8 +49,8 @@ changes that link.
 For debug artifacts use:
 
 ```bash
-npm run build:platform:libretro-snesmini:debug
-npm run build:libretro-host-snesmini:debug
+make libretro-snesmini-debug
+make libretro-host-snesmini-debug
 ```
 
 Debug builds publish to `core/debug` and `host/debug`, never the Release
@@ -62,14 +75,14 @@ and timing still require the real SNES Mini.
 Close Hakchi on the PC and return the mini to its Clover menu. From Linux/WSL:
 
 ```bash
-npm run deploy:snesmini -- \
+npx tsx scripts/snesmini/deploy.ts -- \
   --hakchi-dir /path/to/hakchi2 \
   --ssh root@169.254.13.37 --build
 ```
 
 `--build` first invokes the existing Release core, host and cartridge build
 entrypoints. Omit it to install the selected completed products without building.
-The default profile, `deploy/snesmini.json`, installs **pietsona** (`2025`),
+The default profile, `scripts/snesmini/deploy_profile.json`, installs **pietsona** (`2025`),
 **Nemesis S** and **Pietious** in the existing **More games...** folder. Their
 stable Clover IDs, display names and source artwork live in this deployment
 profile; no cartridge manifest icon convention is introduced here. `--profile`
@@ -161,37 +174,6 @@ Options:
   The ALSA underrun line covers the same measured window; `before_timing` counts
   earlier underruns. The final `audio stats` line covers the entire session,
   including teardown.
-- `--profile-native-compilation`: requires `--timing-report` and a native-enabled
-  core. Adds compilation deltas to the existing slow-frame records and prints
-  cumulative measured-window totals at shutdown. In profile V2, discovery
-  includes decoding and source preparation. Retirement measures capacity
-  eviction, not every withdrawal. Compilation measures foreground code
-  generation and stops before publication. V2 separately reports collected
-  background jobs
-  (`background_completed`, including `background_cancelled`) and their elapsed
-  generation time (`background_ns`). A job is charged when its result is
-  collected, not divided across the calls it overlapped; this duration is not
-  host CPU time and must not be added to foreground or frame times.
-  Timers run only at cold owner boundaries, not for guest instructions or warm
-  native entries. Profile runs are separate from unprofiled throughput
-  comparisons.
-  Counts, emitted bytes and times cover measured `retro_run` calls only.
-  Source-instruction, entry and emitted-byte totals count compilation work,
-  including repeated or merged source; they are not unique guest instructions,
-  resident entry counts or memory footprint.
-  `live_code_bytes` is the final live executable-code gauge; `lifetime_peak_*`
-  and `lifetime_max_*` remain absolute maxima since profiling was enabled,
-  including excluded warmup runs. The worst prepare identifies its raw domain,
-  physical socket, root PC and page PC. Reset/restore does not rewind these
-  host-only counters; loading another runtime starts a new lifetime. Cache
-  bytes exclude metadata and allocator reservation. A merge is not a capacity
-  eviction, and repeated publications alone do not prove cache churn.
-  The host reports the negotiated `profile_version`. New cores offer the V2
-  command only; the host can read the historical V1 command to measure an
-  unchanged baseline. V1 logs no worker fields. Its `capacity_events_v1` is
-  build-specific: older cores counted whole-cache flushes, and later V1 cores
-  counted per-region evictions. Do not compare that field to V2's
-  `capacity_evicted_regions`.
 - `--timing-warmup <count>`: excludes the first `<count>` host runs from timing
   reports (default: 500; must be positive). With `--guest-ticks`, the count
   excludes that many scripted guest ticks, in addition to boot. Histograms
@@ -199,8 +181,7 @@ Options:
   progress. Timed ALSA underruns cover that same window.
 - `--profile-execution`: requires `--timing-report` and a core built with
   `BMSX_DIAGNOSTIC_CPU_SLICES=ON`; a core without this private diagnostic
-  interface is rejected instead of silently omitting attribution. Works with
-  interpreter and native cores. Adds execution counters to the same retained
+  interface is rejected. Adds execution counters to the same retained
   32 slow-frame records and reports a separate `[execution]` summary from the
   first pre-call snapshot to the last post-call snapshot, including every
   measured call, not just the slowest 32. No per-frame log output or growing
@@ -212,7 +193,7 @@ Options:
   `cpu_consumed_cycles` is scheduled time outside CPU slices, including idle
   and DMA/MMIO-wait advancement; it is not device host execution time.
   `cpu_slices` and `cpu_consumed_cycles` are interval deltas of the existing
-  CPU-lifetime counters around `CPU::runUntilDepth`. Consumption is emulated
+  CPU-lifetime counters around `CPU::run`. Consumption is emulated
   budget cycles, not retired instructions or host nanoseconds.
   `gc_collections` counts collection cycles started in the interval;
   `gc_steps` counts full-collection increments and synchronous small collections;
@@ -234,11 +215,13 @@ Options:
   Diagnostic builds collect these probes regardless of frontend acceptance;
   ordinary builds contain no slice-counter or GC-timer instrumentation and do
   not offer the interface. Keep diagnostic attribution runs separate from
-  ordinary throughput comparisons. This does not expose background compiler
-  time, guest-function samples or host device timing.
+  ordinary throughput comparisons. This does not expose guest-function samples
+  or host device timing.
 - `--rewind on|off`: sets the `bmsx_rewind_recording` core option. Automatic
   recording defaults to off on SNES Mini and on elsewhere. Disabling it removes
   periodic rewind checkpoints and their history storage, not manual save states.
+- `--core-option bmsx_gles2_threaded on|off`: threaded GLES2 submission, which
+  defaults to on on SNES Mini and off elsewhere.
 - `--crt-postprocessing on|off`: sets the `bmsx_crt_postprocessing` core option
 - `--crt-noise on|off`: sets the `bmsx_crt_noise` core option
 - `--dither off|rgb565|msx10`: sets the `bmsx_dither` core option
@@ -252,15 +235,6 @@ events are dispatched before subsequent runs. Frame-0 input retains startup
 ordering and is first dispatched alongside frame-1 input before the following
 run. Once started, dropped presentations, missing video callbacks and BIOS calls
 within the cartridge session do not pause timeline time.
-
-With a BMSX core that offers the standalone cadence interface, a call that
-only services guest maintenance leaves the input timeline and current video
-frame in place. The host can reoffer its remaining display slot without
-granting a second frame of console time. Maintenance consumes real wall time:
-an expired host deadline closes the slot normally. This also applies to
-`--guest-ticks`; normal pause, backend waits and partial guest execution are
-not classified as maintenance. External frontends that do not accept the
-private interface keep their existing `retro_run` cadence.
 
 Capture marker `N` requests the image presented during cartridge run `N`.
 Captures require an actual presentation. If presentation is delayed, the next
@@ -276,8 +250,7 @@ marker. `--max-frames` instead limits total host runs, including BIOS startup.
 With `--guest-ticks N`, the first completed tick whose post-call execution
 domain is a cartridge anchors playback. Timeline frame 0 is the *next* guest
 tick, not the anchor. Subsequent frame numbers refer to guest ticks; any host
-calls that only do maintenance or advance part of a tick leave that frame's
-input in place. When comparing cores, use the same input-only timeline with
+calls that advance only part of a tick leave that frame's input in place. When comparing cores, use the same input-only timeline with
 frame numbers below `N`. Capture entries are rejected in this mode: screenshot
 cost and the availability of a new presentation are separate from guest work.
 Do not feed other input during the timed run.
@@ -294,13 +267,12 @@ cartridge/BIOS bytes, build settings, and presentation/audio configuration.
 A shorter host-call histogram by itself does not show higher guest throughput.
 Matching tick counts do not guarantee identical guest instructions or output
 when comparing different machine specifications. Check the visible workload
-separately and distinguish end-to-end changes from JIT-only measurements.
+separately.
 For a baseline predating the private interfaces, apply only the core-side
 benchmark adapter commit `579dce456` in its own worktree, rebuild its Release
 core, and run it with the same timing host as the candidate. The adapter selects
 the existing single-tick scheduler path only on request and needs no CPU
-diagnostics. Leave the execution/native compilation profiling options off for
-a throughput comparison; use those in separate attribution runs.
+diagnostics. Use `--profile-execution` only in separate attribution runs.
 
 Native host builds require SDL2 and provide the SDL video, audio, and input path. Cross-compiled SNES Mini host builds use fbdev and evdev without SDL.
 

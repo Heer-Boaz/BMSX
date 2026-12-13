@@ -53,8 +53,8 @@
   heaps reacquire values; absent contexts retire selection rather than retargeting
   a later allocation. Heap replacement requires choosing a new instance.
 - Editing Lua does not replace living contexts/components automatically.
-  Save/Hot Resume publishes source through existing owners; runtime rebinding or
-  reconstruction remains an explicit cart policy.
+  Save publishes source through existing owners and Reboot installs it; runtime
+  rebinding or reconstruction remains an explicit cart policy.
 
 ### Audio Event Maps
 
@@ -66,16 +66,10 @@
 - The official `yaml` parser retains CST tokens. Targeted edits preserve untouched
   comments, quoting, collection style and newlines; only new fragments are emitted.
   JSON fragments remain JSON. Source errors are shown instead of normalized.
-- Save uses the existing AEM validation, asset installation and `reload_from_rom`
-  path. **Audition** requires the saved source to be applied and uses an actual
-  actor event/payload through the World rendezvous. It is not a browser audio player
+- Save persists the source; the edit reaches the machine when the cartridge ROM
+  is rebuilt. **Audition** requires the installed ROM to hold the saved source and
+  uses an actual actor event/payload through the World rendezvous. It is not a browser audio player
   or a second audio simulation.
-- Persistence and runtime application are separate outcomes. In the live audit,
-  applying from an O0 artifact to the existing O3 live compiler could not relocate
-  its suspended continuation. The saved source remained pending; no automatic
-  reboot, rollback or hidden retry was added. A normal O3 build and subsequent
-  AEM edits applied successfully. General cross-optimization Hot Resume remains
-  outside this editor change.
 
 ## Ownership and retained work
 
@@ -143,51 +137,3 @@ existing document ownership.
 - [Red Hat YAML language server](https://github.com/redhat-developer/yaml-language-server/blob/main/src/languageservice/parser/yamlParser07.ts)
   and [official YAML document API](https://eemeli.org/yaml/#parsing-documents):
   parser/CST-owned source boundaries rather than re-emitting the complete asset.
-
-## Acceptance evidence
-
-Actual Studio keyboard/pointer operations authored a progression rule and an input
-binding, added/edited an AEM event, and exercised shared Undo/Redo/Save. Public Studio
-tools approved source wiring, built/opened the saved cartridge and exercised actual
-frame/history navigation; these steps are not claimed as UI-only authoring.
-The isolated actionstring scenario matched real KeyX press/release and asserted
-that gameplay binding had changed cart progression. AEM Audition reached actual
-audio completion and routed its `on_finished` event into progression. This proves
-the playback/event path, not perceived sound quality. The live progression view
-showed `nil`/pending at frame 65, `true`/done at frame 85, then `nil`/pending after
-rewinding twenty frames, and `true`/done after replaying those same recorded frames.
-Visible Play/Pause subsequently advanced the machine and paused it again. The
-input component's frame buttons stepped 91 to 90 and back to 91 while retaining
-the live inspector; public runtime status confirmed both physical frame positions.
-The granted-effect UI returned `true` from the actual Trigger operation. A browser
-reload with a restored Actor Lab tab succeeded after fixing premature CPU-domain
-access in its admission callback. Unit tests separately cover
-source preservation, actual compiled guest readback/lifetimes and unchanged-read
-work. Typechecks and audits are structural gates, not substitutes for live evidence.
-
-The follow-up source-boundary audit exercised an authored two-press combo in the
-isolated Scenario Lab machine: KeyX press/release/press/release matched at ticks
-3/4/6/7, and the combo's real emitted event changed progression on the second press.
-The first press emitted a different event, so an ActionEffect's immediate event
-could not masquerade as combo completion. A separate UI exercise edited an imported
-binding's priority without saving, removed the producer's `program` field through
-an approved source review, and saved the pending provider from the unresolved
-program view. Repeating that exercise across browser reload retained the dirty
-indicator and saved the exact pending priority after recovery. These are ordinary
-UI/model workflows, not assertions about rendered strings. Filter insertion is
-also exercised through Add on the filter's condition list, followed by shared
-Undo/Save, and compiled and executed against real cartlib in O0 and O3 guest machines.
-
-### Requested feature audit
-
-| Request | Delivered path | Observed result |
-| --- | --- | --- |
-| Build and test ActionEffects | New Effect, Behavior Lens Add/Edit/Remove, Test Effect | Actual granted instance accepted Trigger; shared source Undo/Redo/Save exercised |
-| Enter/read/test actionstrings | Input Bindings selection or Test Actionstring; Scenario Lab | Actual player mappings, press/release and ordered combo verified in isolated runs |
-| Edit and real-time debug progression | New/Open Program, Source/Live, Play/Pause, frame controls | Actual state and once-only receipts changed, rewound and replayed without leaving the inspector |
-| Missing AEM authoring | Audio Event Map structured editor, asset choices, Save, Audition | Real audio completion emitted `on_finished` into progression |
-
-General O0-to-O3 suspended-continuation relocation remains a separate Hot Resume
-limitation, as described above. These editors neither conceal it nor reboot the
-machine implicitly. They also do not replace living program instances on Save;
-that lifecycle remains owned by the cart.

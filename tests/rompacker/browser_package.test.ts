@@ -31,7 +31,7 @@ async function fixture(t: TestContext) {
 		tocOffset: 0, tocLength: 0, dataOffset: 0, dataLength: 0,
 		blua32ImageOffset: 0, blua32ImageByteCount: 0, blua32StartupFunctionAddress: 0,
 		blua32IrqFunctionAddress: 0, blua32ExceptionFunctionAddress: 0,
-		blua32StaticLayoutTokenLo: 0, blua32StaticLayoutTokenHi: 0, blua32DiagnosticDirectoryOffset: 0,
+		blua32DiagnosticDirectoryOffset: 0,
 		metadataOffset: 0, metadataLength: 0,
 	});
 	cart.set(manifest, CART_ROM_HEADER_SIZE);

@@ -60,7 +60,7 @@ for (let n = 0; n < cases; n++) {
                     frameCount: 1, dataOffset: 0, dataBytes: 4,
                     loopStartSample: 0, loopEndSample: 0,
                     generatorKind: 0, generatorDutyQ12: 0,
-                }, { bytes, byteOffset: 0, byteLength: 4, cartridgeSlot: 0 }, regs);
+                }, { bytes, byteOffset: 0, byteLength: 4 }, regs);
             }
         }
         lines += `${active ? 1 : 0} ${hex(left, 4)} ${hex(right, 4)} ${hex(gain, 8)} ${hex(levels, 8)}\n`;

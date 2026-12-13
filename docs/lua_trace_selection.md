@@ -38,8 +38,7 @@ zet dus niet stilzwijgend de runtime-traces van andere subsystemen aan.
 
 Dit installeert **geen** recorder. De producer van een instrumenteerde build
 kiest expliciet de benodigde kanalen en koppelt hun consumenten. Gewone
-debug-ROMs blijven wissen. Hot Resume neemt de geïnstalleerde keuze
-over; expliciete preloads kunnen vóór de eerste game-module-initialisatie een
+debug-ROMs blijven wissen. Expliciete preloads kunnen vóór de eerste game-module-initialisatie een
 recorder koppelen. De automatische Studio-buildpolicy en productopslag blijven
 open; deze compileroptie vervangt dat contract niet.
 

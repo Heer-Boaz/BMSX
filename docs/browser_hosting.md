@@ -35,9 +35,9 @@ Run in the BMSX root. Build release media using the ordinary ROM producer and
 use the artifact ID printed by each build, not mutable files from an old site:
 
 ```sh
-npm run build:product:browser-player -- --force
-npm run build:toolchain:cart -- 2025 -O3
-npm run build:toolchain:cart -- nemesis_s -O3
+npm run build:product -- --target browser-player --force
+npm run build:cart -- 2025 -O3
+npm run build:cart -- nemesis_s -O3
 ```
 
 Create a new deployment directory, then package each game:
@@ -47,7 +47,7 @@ site=.bmsx/hosting/azure
 game=2025
 artifact=<id-printed-by-that-games-build>
 
-npm run deploy:browser -- \
+npx tsx scripts/products/deploy_builder.ts -- \
   --artifact "$artifact" --host-dir dist --output-dir "$site/$game" \
   --media-base-url "https://heer-boaz.github.io/bmsx-media/$artifact/" \
   --media-output-dir "../heer-boaz.github.io/bmsx-media/$artifact"
@@ -98,25 +98,11 @@ real browser reports `crossOriginIsolated === true`. Check the game starts and
 produces audio. Chromium checks do not replace installing and launching each
 game on a real iPhone.
 
-## Regression checks
-
-```sh
-node --import tsx --test tests/rompacker/browser_package.test.ts tests/platform/browser_media.test.ts
-npx tsc -p scripts/tsconfig.json --noEmit
-npx tsc -p hosts/browser/tsconfig.json --noEmit
-git diff --check
-```
-
-The browser regression uses two real local HTTP origins, with isolation only
-on the player and CORS (but no OPTIONS support) on the media origin. It checks
-absolute/default/query-selected URLs, both cartridge slots, relative subfolder
-URLs, response failures and preservation of the exact fetched bytes.
-
 ## Native-input tracing per game
 
 The player product also builds a separate `input-trace.js` and
 `player.input-trace.template.html`. Package that variant with
-`deploy:browser --input-trace`, using the same selected player engine and paired
+`npx tsx scripts/products/deploy_builder.ts --input-trace`, using the same selected player engine and paired
 media artifact as the ordinary page. The diagnostic script is a classic,
 anonymous-CORS script after the player DOM and immediately before the engine;
 it installs native capture listeners and error reporting before input starts.

@@ -24,7 +24,7 @@ export function activateEditor(
 ): void {
 	if (!blua32ToolingImageForDomain(
 		sources.currentBlua32Media,
-		runtime.machine.cpu.activeCartridgeSlot(),
+		runtime.machine.cpu.activeExecutionDomain(),
 	)?.symbols) {
 		return;
 	}

@@ -1,3 +1,4 @@
+module<const>
 local load_compiler<const> = require('compiler/load')
 local pcall<const> = __bmsx_pcall
 

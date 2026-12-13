@@ -51,7 +51,7 @@ interface LayoutTraceRow {
  * missed by the earlier selected center/diagonal samples. The browser is real
  * Chromium; this does not claim that CDP emulates UIKit or Safari. */
 test('physical touch gamepad interactions survive adversarial native browser input', async t => {
-	const template = await readFile('gamebase.html', 'utf8');
+	const template = await readFile('hosts/browser/gamebase.html', 'utf8');
 	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
 	const bundle = await build({
 		stdin: {
@@ -75,7 +75,7 @@ export { INP_CTRL_ARM, IO_INP_CTRL, IO_INP_PADS, IO_INP_PAD_BUTTONS_OFFSET } fro
 	const page = await openBrowserTestPage(t, { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true }, 'unpaced');
 	const errors: string[] = [];
 	page.on('pageerror', error => errors.push(error.message));
-	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${await readFile('gamebase.css', 'utf8')}</style><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas></div>`);
+	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${await readFile('hosts/browser/gamebase.css', 'utf8')}</style><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas></div>`);
 	await page.addScriptTag({ content: bundle.outputFiles[0].text });
 	await page.evaluate(() => {
 		const api = (globalThis as any).fixture;
@@ -103,7 +103,7 @@ export { INP_CTRL_ARM, IO_INP_CTRL, IO_INP_PADS, IO_INP_PAD_BUTTONS_OFFSET } fro
 		const input = new api.Input(clock, hub, pad.gamepadIndex);
 		trace.setCommonGamepad(input.getPlayerInput(1).inputHandlers.gamepad);
 		const snapshot = api.createInputControllerSnapshot();
-		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, api.PSX_MACHINE_SPEC.ramBytes);
+		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridge: null }, api.PSX_MACHINE_SPEC.ramBytes);
 		const controller = new api.InputController(memory, input, {
 			supervisorContextActive() { return false; }, requestSupervisorLineEdge() {},
 		});

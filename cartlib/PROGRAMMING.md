@@ -78,12 +78,12 @@ that uses a different content pipeline.
 
 #### ROM header fields
 
-The current ROM package header is **72 bytes**, containing 18 unsigned 32-bit little-endian words. The table gives hexadecimal byte offsets from the beginning of the ROM, not word indices. Field values described as ROM-relative offsets are likewise measured in bytes from the beginning of the ROM.
+The current ROM package header is **64 bytes**, containing 16 unsigned 32-bit little-endian words. The table gives hexadecimal byte offsets from the beginning of the ROM, not word indices. Field values described as ROM-relative offsets are likewise measured in bytes from the beginning of the ROM.
 
 | Byte offset | Field | Meaning |
 | --- | --- | --- |
 | `0x00` | Magic | `0x58534d42`; bytes `42 4d 53 58` spell `BMSX`. |
-| `0x04` | Header size | Current header size: 72 bytes. |
+| `0x04` | Header size | Current header size: 64 bytes. |
 | `0x08` | Manifest offset | ROM-relative manifest offset. |
 | `0x0c` | Manifest length | Manifest byte count; zero when absent. |
 | `0x10` | TOC offset | ROM-relative table-of-contents offset. |
@@ -95,17 +95,15 @@ The current ROM package header is **72 bytes**, containing 18 unsigned 32-bit li
 | `0x28` | Startup function | Absolute function-record address. |
 | `0x2c` | IRQ function | Absolute function-record address. |
 | `0x30` | Exception function | Absolute function-record address. |
-| `0x34` | Static-layout token, low | Opaque low token word; neither address nor byte count. |
-| `0x38` | Static-layout token, high | Opaque high token word; neither address nor byte count. |
-| `0x3c` | Diagnostic directory offset | ROM-relative offset; initialized to zero without emitted diagnostics. |
-| `0x40` | Metadata offset | ROM-relative metadata offset. |
-| `0x44` | Metadata length | Metadata byte count; zero when absent. |
+| `0x34` | Diagnostic directory offset | ROM-relative offset; initialized to zero without emitted diagnostics. |
+| `0x38` | Metadata offset | ROM-relative metadata offset. |
+| `0x3c` | Metadata length | Metadata byte count; zero when absent. |
 
-The **60-byte boot prefix** occupies `0x00` through `0x3b`. It is distinct from the full current header: boot resolution requires this prefix to be backed by installed ROM bytes, not the entire 72-byte header. BIOS selection is described below.
+The **52-byte boot prefix** occupies `0x00` through `0x33`. It is distinct from the full current header: boot resolution requires this prefix to be backed by installed ROM bytes, not the entire 64-byte header. BIOS selection is described below.
 
 Function-record addresses are absolute machine addresses, not image offsets or instruction PCs. The exception-address field alone does not specify cartridge fault routing. Package DATA is the physical payload, not writable program DATA; its length is not the program DATA section size.
 
-The ROM builder and linker emit the header and token words. An embedded BLua32 image has a separate 92-byte header; that header is not part of these 72 bytes. See the separate [BIOS program handoff](../docs/book1/program-images.md#sec-memory-cartridge-entry) for the startup sequence.
+The ROM builder and linker emit the header. An embedded BLua32 image has a separate 100-byte header; that header is not part of these 64 bytes. See the separate [BIOS program handoff](../docs/book1/program-images.md#sec-memory-cartridge-entry) for the startup sequence.
 
 <a id="resource-integration"></a>
 
@@ -1754,8 +1752,8 @@ The existing cartridge-library input tick system is a separate sampling owner: i
 Use the [complete APU program](#worked-blua-program):
 
 ```sh
-npm run build:toolchain:cart -- apu_manual --debug
-npm run headless:test -- apu_manual tests/carts/apu_manual/apu_manual_assert.lua
+npm run build:cart -- apu_manual --debug
+npm test -- cart apu_manual tests/carts/apu_manual/apu_manual_assert.lua
 ```
 
 Expect:
@@ -1771,14 +1769,14 @@ This checks 16 transfer words and private-RAM roundtrip, separate DMA/APU comple
 The numeric headless check above runs assertions in a derived test cartridge; it does not demonstrate audible output. For ordinary ROM playback, build the existing `apu_manual` cart and non-debug browser player from the repository root:
 
 ```sh
-npm run build:product:browser-player
-npm run build:toolchain:cart -- apu_manual
+npm run build:product -- --target browser-player
+npm run build:cart -- apu_manual
 ```
 
 Reuse the already-running `dist` server on port 8080; do not start a duplicate. Only when starting from scratch, run:
 
 ```sh
-npm run serve:dist
+npm run serve
 ```
 
 Open **http://127.0.0.1:8080/index.html?rom=apu_manual.rom**. Keep `index.html` in the URL: the server's root redirect drops the query. Wait for “Press any key, button or touch screen to start...”, then **press and release a keyboard key**, or **finish a screen touch**. This non-debug startup awaits audio resume before creating the guest runtime.
@@ -1812,10 +1810,10 @@ prerequisite. With the [checkout prerequisites](../docs/programming/getting-star
 repository root:
 
 ```sh
-npm run build:product:node-headless-tooling -- --debug
-npm run build:toolchain:cart -- gte_cue_manual --debug
-npm run headless:test -- gte_cue_manual tests/carts/gte_cue_manual/gte_cue_manual_assert.lua
-npm run headless:tooling -- --debug --ttl 5 --input-timeline tests/carts/gte_cue_manual/gte_cue_manual_demo.json gte_cue_manual
+npm run build:product -- --target node-headless-tooling --debug
+npm run build:cart -- gte_cue_manual --debug
+npm test -- cart gte_cue_manual tests/carts/gte_cue_manual/gte_cue_manual_assert.lua
+npm run headless -- --tooling --debug --ttl 5 --input-timeline tests/carts/gte_cue_manual/gte_cue_manual_demo.json gte_cue_manual
 ```
 
 The cartridge build exports `dist/gte_cue_manual.debug.rom` and its matching
@@ -1849,10 +1847,10 @@ No earlier example cartridge is needed. With the [checkout prerequisites](../doc
 run from the repository root:
 
 ```sh
-npm run build:product:node-headless-tooling -- --debug
-npm run build:toolchain:cart -- gte_clip_manual --debug
-npm run headless:test -- gte_clip_manual tests/carts/gte_clip_manual/gte_clip_manual_assert.lua
-npm run headless:tooling -- --debug --ttl 5 --input-timeline tests/carts/gte_clip_manual/gte_clip_manual_demo.json gte_clip_manual
+npm run build:product -- --target node-headless-tooling --debug
+npm run build:cart -- gte_clip_manual --debug
+npm test -- cart gte_clip_manual tests/carts/gte_clip_manual/gte_clip_manual_assert.lua
+npm run headless -- --tooling --debug --ttl 5 --input-timeline tests/carts/gte_clip_manual/gte_clip_manual_demo.json gte_clip_manual
 ```
 
 The build exports `dist/gte_clip_manual.debug.rom` and its matching

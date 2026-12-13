@@ -14,7 +14,7 @@ import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_d
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { GuestValueSnapshot, type ValueSnapshot } from './value_snapshot';
-import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
 import type { Blua32SourceImage, RuntimeInstalledSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
 import {
@@ -150,7 +150,7 @@ function captureRuntimeCpuFaultFrames(
 	// Spend the bounded table/string preview budget at the fault site first.
 	for (let frameIndex = frameDepth - 1; frameIndex >= 0; frameIndex--) {
 		const executionDomainId = cpu.readFrameExecutionDomain(frameIndex);
-		const image = executionDomainId === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[executionDomainId];
+		const image = executionDomainId === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 		if (!image) {
 			throw new Error('Active BLua32 frame has no tooling image.');
 		}

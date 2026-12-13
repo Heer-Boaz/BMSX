@@ -4,7 +4,8 @@ import type { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_ed
 import type { RomInspectorSnapshot } from '../../../ide/workbench/contrib/rom_inspector/model';
 import type { QuickPickItem } from '../../../ide/workbench/services/quick_input/provider';
 import { inputFocus } from '../../../ide/input/focus';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 const MODES = ['romInspector.assets', 'romInspector.structure', 'romInspector.code'] as const;
 
@@ -17,7 +18,7 @@ export async function testStudioRomCommands(test: StudioFixture, client: ScenePr
 	await test.runPaletteCommand('View: ROM Inspector');
 	const picker = editor.quickInput, imagePicker = editor.editorParts.partForGroup(group).quickInput;
 	const choices = imagePicker.model.items as readonly (QuickPickItem & { readonly snapshot: RomInspectorSnapshot })[];
-	const image = test.ide.sources.cartridgeSlots[0]!.rom.bytes;
+	const image = test.ide.sources.cartridge!.rom.bytes;
 	const index = choices.findIndex(choice => choice.snapshot.rom === image);
 	check(index >= 0, 'ROM commands: the dedicated cartridge supplies the exact installed packed snapshot');
 	for (let item = 0; item < index; item++) await test.press('ArrowDown');

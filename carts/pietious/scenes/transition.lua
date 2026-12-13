@@ -20,7 +20,7 @@ function scene.register()
 			{
 				member_id = 'banner',
 				definition_id = 'pietious.caption',
-				position = { x = 0, y = 104 },
+				x = 0, y = 104,
 				options = {
 					order = 1,
 					center_block_width = 256,
@@ -31,7 +31,7 @@ function scene.register()
 			{
 				member_id = 'death_caption',
 				definition_id = 'pietious.caption',
-				position = { x = 0, y = 80 },
+				x = 0, y = 80,
 				options = {
 					order = 1,
 					center_block_width = 256,

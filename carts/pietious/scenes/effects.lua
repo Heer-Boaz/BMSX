@@ -32,7 +32,7 @@ function scene.register()
 			{
 				member_id = 'victory_cover',
 				definition_id = 'pietious.rectangle',
-				position = { x = 8, y = 64 },
+				x = 8, y = 64,
 				options = {
 					order = 1100,
 					width = 240,
@@ -45,7 +45,7 @@ function scene.register()
 			{
 				member_id = 'victory_caption',
 				definition_id = 'pietious.caption',
-				position = { x = 8, y = 64 },
+				x = 8, y = 64,
 				options = {
 					order = 1101,
 					text = game_text[0].victory_message,

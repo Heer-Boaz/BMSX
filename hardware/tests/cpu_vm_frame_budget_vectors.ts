@@ -3,8 +3,8 @@
 import { linkRawTestSystemBlua32, createTestSystemCpu } from '../../tests/helpers/blua32';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
-import { THREAD_STACK_SLOT_BYTES } from '../../machine/ts/machine/cpu/thread';
+import { ValueTag } from '../../machine/ts/machine/cpu/values/value';
+import { THREAD_STACK_SLOT_BYTES } from '../../machine/ts/machine/cpu/frames/thread';
 
 const text = new Uint8Array(3 * INSTRUCTION_BYTES);
 writeInstruction(text, 0, OpCode.GETGL, 0, 0, 0);
@@ -20,7 +20,7 @@ cpu.setGlobalByKey(cpu.stringPool.intern('rec', false), ValueTag.Closure, NaN,
 	cpu.activeThread.frameAtDepth(0)!.closure);
 const before = cpu.collectTrackedHeapBytes();
 const initialCapacity = cpu.activeThread.stackRegisters.capacity();
-cpu.runUntilDepth(0, 20000);
+cpu.run(20000);
 const after = cpu.collectTrackedHeapBytes();
 const capacity = cpu.activeThread.stackRegisters.capacity();
 const thread = cpu.activeThread;
@@ -52,7 +52,7 @@ for (const nameCount of [0, 16]) {
 	});
 	const { cpu: globalCpu } = createTestSystemCpu(globalImage);
 	const initialCharge = globalCpu.luaHeap.usedBytes();
-	globalCpu.runUntilDepth(0, 1000);
+	globalCpu.run(1000);
 	const finalCharge = globalCpu.luaHeap.usedBytes();
 	for (let index = 0; index < nameCount; index += 1) {
 		const name = globalCpu.stringPool.intern(names[index], false);

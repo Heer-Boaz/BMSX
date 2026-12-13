@@ -46,7 +46,7 @@ export async function presentRuntimeDebuggerStop(
 ): Promise<void> {
 	state.stopPresentationPending = false;
 	const stop = state.source.stop!, media = stop.media;
-	const image = (stop.domain === -1 ? media.system : media.cartridgeSlots[stop.domain])!;
+	const image = (stop.domain === -1 ? media.system : media.cartridge)!;
 	const range = blua32SourceRangeAtPc(
 		image.symbols!,
 		image.layout.header.textAddress,

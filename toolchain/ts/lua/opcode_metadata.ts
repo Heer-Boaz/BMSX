@@ -60,13 +60,16 @@ export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'SETFIELD',
 	'SELF',
 	'HALT',
+	'TDUP',
+	'ERRNNIL',
+	'ITERL',
 ];
 
 export const BC_NAMES: ReadonlyArray<string> = [
 	'MOV', 'MOVFI', 'MOVIF', 'LOADK', 'KSMI', 'KBOOL', 'LOADNIL', 'LOADKR',
 	'GETGL', 'SETGL', 'GETSGL', 'SETSGL', 'GETUP', 'SETUP', 'GETT', 'GETFIELD',
 	'GETI', 'SELF', 'SETT', 'SETTK', 'SETFIELD', 'SETFIELDK', 'SETI', 'SETIK',
-	'NEWT', 'SETLIST', 'ADDVK', 'SUBVK', 'MULVK', 'DIVVK', 'MODVK', 'IDIVVK',
+	'NEWT', 'TDUP', 'SETLIST', 'ADDVK', 'SUBVK', 'MULVK', 'DIVVK', 'MODVK', 'IDIVVK',
 	'POWVK', 'BANDVK', 'BORVK', 'BXORVK', 'SHLVK', 'SHRVK', 'ADDKV', 'SUBKV',
 	'MULKV', 'DIVKV', 'MODKV', 'IDIVKV', 'POWKV', 'BANDKV', 'BORKV', 'BXORKV',
 	'SHLKV', 'SHRKV', 'ADDVV', 'SUBVV', 'MULVV', 'DIVVV', 'MODVV', 'IDIVVV',
@@ -74,8 +77,8 @@ export const BC_NAMES: ReadonlyArray<string> = [
 	'LEN', 'BNOT', 'CONCAT', 'CONCATN', 'EQVK', 'NEVK', 'LTVK', 'NLTVK',
 	'LEVK', 'NLEVK', 'EQKV', 'NEKV', 'LTKV', 'NLTKV', 'LEKV', 'NLEKV',
 	'EQVV', 'NEVV', 'LTVV', 'NLTVV', 'LEVV', 'NLEVV', 'JMP', 'JMPIF',
-	'JMPIFNOT', 'FORPREP', 'FORLOOP', 'ISNEXT', 'ITERN', 'CALL', 'RET', 'VARARG',
-	'TBC', 'CLOSURE', 'CLOSUREREG', 'LDW', 'LDU8', 'LDU16', 'LDU32', 'LDF32',
+	'JMPIFNOT', 'FORPREP', 'FORLOOP', 'ISNEXT', 'ITERN', 'ITERL', 'CALL', 'RET', 'VARARG',
+	'TBC', 'ERRNNIL', 'CLOSURE', 'CLOSUREREG', 'LDW', 'LDU8', 'LDU16', 'LDU32', 'LDF32',
 	'LDF64', 'STW', 'STU8', 'STU16', 'STU32', 'STF32', 'STF64', 'STWORDS',
 	'MFC0', 'MTC0', 'RFE', 'HALT',
 ];
@@ -88,5 +91,5 @@ export const OPCODE_CATEGORY: ReadonlyArray<string> = [
 	'comparison', 'comparison', 'comparison', 'system control', 'system control', 'branch/jump', 'branch/jump', 'branch/jump',
 	'closure creation', 'upvalue', 'upvalue', 'vararg', 'call/return', 'call/return', 'memory I/O', 'system control',
 	'load/move', 'global/sys access', 'global/sys access', 'global/sys access', 'global/sys access', 'table get/set', 'table get/set', 'table get/set',
-	'table get/set', 'table get/set', 'sleep/halt',
+	'table get/set', 'table get/set', 'sleep/halt', 'table creation', 'global/sys access', 'branch/jump',
 ];

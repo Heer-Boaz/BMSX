@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <variant>
 #include <vector>
 
@@ -19,8 +20,6 @@ struct Blua32BootHeader {
 	u32 startupFunctionAddress = 0;
 	u32 irqFunctionAddress = 0;
 	u32 exceptionFunctionAddress = 0;
-	u32 staticLayoutTokenLo = 0;
-	u32 staticLayoutTokenHi = 0;
 };
 
 struct Blua32ImageHeader {
@@ -45,7 +44,9 @@ struct Blua32ImageHeader {
 	u32 bssByteCount = 0;
 	u32 textAddress = 0;
 	u32 textByteCount = 0;
-	u32 initFunctionAddress = 0;
+	u32 tableTemplateAddress = 0;
+	u32 tableTemplateCount = 0;
+	u32 moduleTableAddress = 0;
 };
 
 struct Blua32UpvalueRecord {
@@ -63,12 +64,26 @@ struct Blua32FunctionRecord {
 	u32 constantBase = 0;
 	u32 constantCount = 0;
 	bool isVararg = false;
-	bool staticClosure = false;
+	bool programEntry = false;
 	std::vector<Blua32UpvalueRecord> upvalues;
 };
 
 struct Blua32FloatConstant { u32 bits; };
-using Blua32EncodedConstant = std::variant<std::monostate, bool, i32, Blua32FloatConstant, std::string>;
+// A function value: a builtin by its id, or a function without captures by its
+// record address (ValueTag::RomFunction). A ROM table by its static table record
+// address (ValueTag::RomTable).
+struct Blua32BuiltinConstant { u32 id; };
+struct Blua32RomFunctionConstant { u32 address; };
+struct Blua32RomTableConstant { u32 address; };
+using Blua32EncodedConstant = std::variant<std::monostate, bool, i32, Blua32FloatConstant, std::string,
+	Blua32BuiltinConstant, Blua32RomFunctionConstant, Blua32RomTableConstant>;
+
+// A TDUP template: positions 1..n, then the key/value pairs of its occupied nodes in node order.
+struct Blua32TableTemplate {
+	std::vector<Blua32EncodedConstant> array;
+	std::vector<Blua32EncodedConstant> entries;
+	u32 hashSize = 0;
+};
 
 struct Blua32ImageLayout {
 	u32 address = 0;
@@ -77,6 +92,10 @@ struct Blua32ImageLayout {
 	std::vector<Blua32FunctionRecord> functions;
 	std::vector<u32> functionsByCodeAddress;
 	std::vector<Blua32EncodedConstant> constants;
+	std::vector<Blua32TableTemplate> tableTemplates;
+	// The image's own String records by id.
+	std::unordered_map<u32, std::string> strings;
+	// Bank names by slot, those of the image's base first.
 	std::vector<std::string> globalNames;
 	std::vector<std::string> systemGlobalNames;
 	std::span<const u8> rodataBytes;
@@ -92,7 +111,10 @@ inline auto blua32FunctionIndexAtAddress(
 }
 
 auto decodeBlua32BootHeader(std::span<const u8> bytes) -> Blua32BootHeader;
-auto decodeBlua32RomImage(std::span<const u8> bytes, u32 romBaseAddress) -> std::optional<Blua32ImageLayout>;
-auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32ImageLayout;
+// `base` is what the image links against: the system image for a cart,
+// nothing for the system image. Its Strings and bank names precede the image's.
+auto decodeBlua32RomImage(std::span<const u8> bytes, u32 romBaseAddress, const Blua32ImageLayout* base = nullptr)
+	-> std::optional<Blua32ImageLayout>;
+auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32ImageLayout* base = nullptr) -> Blua32ImageLayout;
 
 } // namespace bmsx

@@ -225,7 +225,6 @@ function run(data: Fixture) {
             revision,
             bytes: epoch.view(data, bytes, voice * data.stride),
             byteOffset: spec.offset, byteLength: bytes.length - spec.offset,
-            cartridgeSlot: 0,
         }, registers);
     }
     const cold = {

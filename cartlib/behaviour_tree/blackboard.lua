@@ -1,4 +1,6 @@
--- Studio read-only layout contract: docs/cartlib_inspection_contract.md.
+-- Studio reads _layout (keys, initial_values, slots_by_key) and _values in place;
+-- watches follow the semantic key across rebinds
+-- (ide/workbench/contrib/behavior_lens/behavior_tree_runtime.ts).
 -- Behaviour-tree blackboard storage. Authored key names are resolved to dense
 -- slots when the tree is registered; compiled nodes use those slots directly.
 -- Program replacement remaps retained values by semantic key outside the frame

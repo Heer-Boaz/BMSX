@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createPathModuleProjectFixture } from '../helpers/lua_semantic_project';
 import { createTestCodeControl } from '../helpers/code_control';
 import { createTestCodeDocuments } from '../helpers/code_documents';
@@ -67,7 +67,7 @@ test('completion sees a newly created module without editing the importer or reb
 		resetSemanticProjects(editorTextModelService);
 		editorTextModelService.clear();
 	});
-	const resource = (path: string) => ({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { resid: path, type: 'lua' as const, source_path: path } });
+	const resource = (path: string) => ({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { resid: path, type: 'lua' as const, source_path: path } });
 	const importer = editorTextModelService.retain(resource('carts/example/main.lua'), 'lua', "local m = require('authoring/')");
 	const view = createCodeEditorViewState();
 	view.cursorColumn = importer.buffer.getText().indexOf("')");
@@ -84,7 +84,7 @@ test('completion sees a newly created module without editing the importer or reb
 	assert.deepEqual(controller.listCompletionCandidates()!.filteredItems, []);
 	const path = 'carts/example/authoring/palette.lua';
 	editorTextModelService.retain(resource(path), 'lua', 'return {}');
-	registerLuaSourceRecord(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources, { ...createScenarioTestSourceRecord(path, 1, 'return {}'), module_path: 'authoring/palette' });
+	registerLuaSourceRecord(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources, { ...createScenarioTestSourceRecord(path, 1, 'return {}'), module_path: 'authoring/palette' });
 	const candidates = controller.listCompletionCandidates()!;
 	assert.equal(importer.version, version);
 	assert.equal(candidates.context.kind, 'module');
@@ -100,8 +100,8 @@ test('resolved require spellings do not become duplicate completion insertions o
 		createScenarioTestSourceRecord('main.lua', 1, source),
 		createScenarioTestSourceRecord('palette.lua', 1, 'return {value=42}'),
 	]);
-	const importerResource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'main.lua' })!;
-	const paletteResource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'palette.lua' })!;
+	const importerResource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'main.lua' })!;
+	const paletteResource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'palette.lua' })!;
 	const importer = editorTextModelService.retain(importerResource, 'lua', source), view = createCodeEditorViewState();
 	view.cursorRow = 1; view.cursorColumn = importer.buffer.getLineContent(1).indexOf("')");
 	const { documents, clock } = createTestCodeDocuments(t, editorTextModelService);

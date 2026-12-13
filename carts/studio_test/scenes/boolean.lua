@@ -3,9 +3,9 @@ local boolean_scene<const> = {}
 
 function boolean_scene.register()
 	scenes.register('studio_test.boolean', { objects = {
-		{ member_id = 'first', definition_id = 'studio_test.actor', position = { x = 32, y = 48 },
+		{ member_id = 'first', definition_id = 'studio_test.actor', x = 32, y = 48,
 			options = { visible = true, score = 7 } },
-		{ member_id = 'second', definition_id = 'studio_test.actor', position = { x = 128, y = 96 },
+		{ member_id = 'second', definition_id = 'studio_test.actor', x = 128, y = 96,
 			options = { visible = false, score = 7 } },
 	} })
 end

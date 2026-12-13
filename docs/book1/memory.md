@@ -1,6 +1,6 @@
 # Memory and bus access {#sec-memory}
 
-The CPU addresses system ROM, main RAM, the cartridges and the device
+The CPU addresses system ROM, main RAM, the cartridge and the device
 registers through one 32-bit byte address space. GPU video memory (VRAM) and
 APU sample RAM are not in this address space: the GPU and the APU reach them
 through their own commands and transfer ports.
@@ -29,20 +29,12 @@ significant byte is at the lowest address.
 | Cartridge ROM | `10000000H` | `30000000H` | 512 MiB area |
 | Cartridge RAM | `30000000H` | `30F00000H` | 15 MiB area |
 | Cartridge I/O | `30F00000H` | `31000000H` | 1 MiB area |
-| — | `31000000H` | `100000000H` | Unmapped except for the read aliases below |
+| — | `31000000H` | `100000000H` | Unmapped |
 
 The sizes are those of the address areas. The fitted memory is smaller: the
 console has 4 MiB of main RAM at `08000000H`–`083FFFFFH`, and the amount of ROM
 and RAM on a cartridge depends on the cartridge. Addresses `08400000H` to
 `0FFFFFFFH` contain no memory.
-
-Ordinary cartridge addresses use the socket selected by `CART_SELECT`.
-A CPU byte, halfword or word load can instead select the socket without
-changing `CART_SELECT`: set bit 30, put the socket number in bit 31 and
-leave the cartridge address in bits 29–0. For example, add `C0000000H` to
-a cartridge RAM address to read socket 1. This alias maps only fitted ROM
-and RAM, in either CPU mode. It does not map cartridge I/O and cannot be
-used for a store, instruction fetch or DMA.
 
 Separate from the address space:
 
@@ -60,11 +52,11 @@ Main RAM is divided as follows:
 | I/O area | `08000000H` | `08040000H` | 256 KiB |
 | BIOS static storage | `08040000H` | End of system BSS | Callback-pending word followed by System DATA and BSS with the standard BIOS |
 | Program DATA and BSS | Chosen by the program | End of program BSS | Set by the program |
-| BLua storage | `RAM_END` | `083FC000H` | CPU data access; not a fetch or DMA area |
-| System work area | `083FC000H` | `08400000H` | 16 KiB, including the fixed CPU bank below |
+| BLua storage | `RAM_END` | `083FC000H` | Lua heap; not on the bus |
+| System work area | `083FC000H` | `08400000H` | 16 KiB; heap allocator and collector state, not on the bus |
 
-The device registers occupy the first 66,632 bytes of the I/O area, up to
-`08010447H`. The rest of the I/O area is reserved: do not use it for program
+The device registers occupy the first 66,636 bytes of the I/O area, up to
+`0801044BH`. The rest of the I/O area is reserved: do not use it for program
 data.
 
 DATA holds variables with initial values, copied from ROM at startup. BSS
@@ -76,40 +68,20 @@ after its DATA. The program image records the addresses used; see
 
 ### CPU data, instruction fetch and DMA {#sec-memory-language-heap}
 
-CPU data loads and stores can address main RAM from `08040000H` up to
-`08400000H` in either execution mode, except for the fixed CPU area described
-below. This includes the BIOS heap and language objects. These are working
-data, not free storage for a cartridge: ordinary writes can overwrite live
-objects and allocator state.
+CPU loads and stores, instruction fetch and DMA can use main RAM from
+`08040000H` up to `RAM_END`, in either execution mode. The I/O area below it
+is separate. Reset and
+[[starting a program](program-images.md#sec-memory-cartridge-entry)]{.content-visible when-format="html"}[Book II, §11.3.3]{.content-visible when-format="pdf"}
+move the boundary to the end of the program's DATA and BSS, rounded up to
+4 KiB, at least `08040000H` and at most `083FC000H`.
 
-Instruction fetch and DMA can use only the range from `08040000H` up to
-`RAM_END`. The I/O reservation is separate. The firmware can change the
-boundary in 4 KiB units up to `083FC000H` using
-[[CP0 RAM_END](cpu.md#sec-cpu-ram-end)]{.content-visible when-format="html"}[Book II, §12.13.1]{.content-visible when-format="pdf"}.
-
-At power-on `RAM_END` is `08040000H`; a system reset leaves it unchanged.
-Moving the boundary does not change the contents of RAM. Fetch or DMA from
-`RAM_END` to `08400000H` is unmapped (UNMAPPED). Place program sections and
-device buffers below `RAM_END`.
-
-### Reset bank {#sec-memory-reset-bank}
-
-Reset selects two nonoverlapping register backings in the system work area.
-Each has 384 little-endian payload words followed by 384 tag bytes.
-
-| Initial use | Start | End (exclusive) |
-|---|---:|---:|
-| Exception registers | `083FC880H` | `083FD000H` |
-| Running registers | `083FD000H` | `083FD780H` |
-
-The exception backing is available on the first instruction after reset.
-Supervisor code executing from System ROM can read and write both areas
-through the data bus. For example, the first SVC handler can read its operands
-from the reset backing identified by EBACKING and ECAPACITY. Ordinary CPU
-data transfers, instruction fetches and DMA cannot address these areas.
-System ROM supervisor code may select a different private RAM area for
-future exceptions. Changing XBACKING or XCAPACITY does not move the running
-registers. See [Register backing](cpu.md#sec-cpu-register-backing).
+The Lua heap and the system work area lie above `RAM_END` and are not on the
+bus. Any CPU or DMA access from `RAM_END` to `08400000H` is unmapped
+(UNMAPPED): a CPU load or store raises DataBusError, an instruction fetch
+InstructionBusError. See
+[[CPU — RAM_END](cpu.md#sec-cpu-ram-end)]{.content-visible when-format="html"}[Book II, §12.12.2]{.content-visible when-format="pdf"}.
+Moving the boundary does not change the contents of RAM. Place program
+sections and device buffers below `RAM_END`.
 
 ## VRAM used by the BIOS {#sec-memory-firmware-reservation-in-vram}
 
@@ -166,7 +138,7 @@ Startup is described in
 
 ## I/O register map {#sec-memory-io-register-bank-directory}
 
-The device registers are 32-bit words at `08000000H`–`08010447H`.
+The device registers are 32-bit words at `08000000H`–`0801044BH`.
 
 ### Lower registers {#sec-memory-lower-register-banks-and-reserved-slots}
 
@@ -177,9 +149,7 @@ The device registers are 32-bit words at `08000000H`–`08010447H`.
 | `08000024H` | `08000064H` | 16 | [GEO](geo.md#sec-geo-register-reference) |
 | `08000064H` | `08000120H` | 47 | [Input](input.md#sec-input-register-map) |
 | `08000120H` | `08000204H` | 57 | [APU](apu.md#sec-apu-register-reference) |
-| `08000204H` | `080101F4H` | 16380 | Reserved |
-| `080101F4H` | `08010200H` | 3 | [ROM sizes](#sec-memory-fitted-rom-byte-counts) |
-| `08010200H` | `08010208H` | 2 | Reserved |
+| `08000204H` | `08010208H` | 16385 | Reserved |
 
 ### Upper registers {#sec-memory-upper-register-banks}
 
@@ -201,23 +171,9 @@ The device registers are 32-bit words at `08000000H`–`08010447H`.
 | `080103ACH` | `080103E4H` | 14 | [PCRTC](pcrtc.md#sec-pcrtc) timing and events |
 | `080103E4H` | `080103FCH` | 6 | [DMA](dma.md#sec-dma-register-reference) channel 1 |
 | `080103FCH` | `08010420H` | 9 | [Image decoder](imgdec.md#sec-imgdec-register-reference) |
-| `08010420H` | `08010428H` | 2 | [[Cartridge controller](../book3/cartridge.md#sec-cartridge-cartridge-controller)]{.content-visible when-format="html"}[Book III, §1.3]{.content-visible when-format="pdf"} slot select and status |
-| `08010428H` | `08010440H` | 6 | [System fault report](system.md#sec-system-supervisor-fault-registers) |
-| `08010440H` | `08010448H` | 2 | [[Cartridge controller](../book3/cartridge.md#sec-cartridge-cartridge-controller)]{.content-visible when-format="html"}[Book III, §1.3]{.content-visible when-format="pdf"} cartridge memory sizes |
-
-### ROM sizes {#sec-memory-fitted-rom-byte-counts}
-
-| Address | Register | Contents |
-|---|---|---|
-| `080101F4H` | SYS_ROM_BYTE_COUNT | Size of the system ROM in bytes |
-| `080101F8H` | CART0_ROM_BYTE_COUNT | Size of the ROM in cartridge slot 0 in bytes |
-| `080101FCH` | CART1_ROM_BYTE_COUNT | Size of the ROM in cartridge slot 1 in bytes |
-
-The registers are read-only. A value of 0 means that no ROM is fitted; the
-cartridge controller's status tells whether a slot is empty or holds a
-cartridge without ROM. Before reading data from ROM at offset O with length L,
-check that O + L does not exceed the size. Reading these registers does not
-change the selected cartridge.
+| `08010420H` | `0801042CH` | 3 | [[Cartridge controller](../book3/cartridge.md#sec-cartridge-cartridge-controller)]{.content-visible when-format="html"}[Book III, §1.3]{.content-visible when-format="pdf"} status and image fault |
+| `0801042CH` | `08010444H` | 6 | [System fault report](system.md#sec-system-supervisor-fault-registers) |
+| `08010444H` | `0801044CH` | 2 | [[Cartridge controller](../book3/cartridge.md#sec-cartridge-cartridge-controller)]{.content-visible when-format="html"}[Book III, §1.3]{.content-visible when-format="pdf"} cartridge memory sizes |
 
 ### Reserved words {#sec-memory-reserved-retained-words-and-decoder-boundary}
 

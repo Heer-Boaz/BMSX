@@ -16,7 +16,7 @@ public:
 int main(int argc, char** argv) {
 	if (argc != 2) return 2;
 	std::ifstream input(argv[1]);
-	bmsx::Memory memory({ {}, bmsx::test::cartridgeSlots() }, bmsx::PSX_MACHINE_SPEC.ramBytes);
+	bmsx::Memory memory({ {}, std::nullopt }, bmsx::PSX_MACHINE_SPEC.ramBytes);
 	IdleInput idle;
 	bmsx::Machine machine(memory, idle, bmsx::PSX_MACHINE_SPEC);
 	bmsx::u32 fixtureRamEnd;

@@ -23,7 +23,7 @@ for(let c=0;c<cases;c++){
  const mixer=new ApuOutputMixer();const regs=new Uint32Array(APU_PARAMETER_REGISTER_COUNT);
  regs[APU_PARAMETER_START_SAMPLE_INDEX]=start;regs[APU_PARAMETER_RATE_STEP_Q16_INDEX]=rate;regs[APU_PARAMETER_GAIN_Q12_INDEX]=4096;
  const source={sourceAddr:0,sourceBytes:0,sampleRateHz:hz,channels:1,bitsPerSample:16,frameCount:count,dataOffset:0,dataBytes:0,loopStartSample:lo,loopEndSample:hi,generatorKind:1,generatorDutyQ12:2048};
- mixer.playVoice(0,source,{bytes:new Uint8Array(0),byteOffset:0,byteLength:0,cartridgeSlot:0},regs);
+ mixer.playVoice(0,source,{bytes:new Uint8Array(0),byteOffset:0,byteLength:0},regs);
  const rateState={wholeQ16:0,remainder:0};resolveApuPhaseStep(rateState,rate,hz);
  process.stdout.write([word(start),word(count),word(lo),word(hi),word(rate),word(hz),wide(rateState.wholeQ16),word(rateState.remainder)].join(' ')+'\n');
  for(let f=0;f<frames;f++){

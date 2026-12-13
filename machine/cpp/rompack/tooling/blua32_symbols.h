@@ -7,13 +7,11 @@
 #include "rompack/tooling/source_range.h"
 #include "rompack/tooling/trace_statement.h"
 #include "rompack/tooling/word_range.h"
-#include "spec/blua32/opcode.h"
 
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace bmsx {
@@ -42,52 +40,30 @@ struct Blua32LocalSlotDebug {
 	Blua32WordRanges liveWordRanges;
 };
 
-struct Blua32OuterBindingDebug {
-	u32 declarationIndex;
-	std::optional<Blua32UpvalueRecord> location;
-	Blua32InlineCallSites inlineCallSites;
-	Blua32WordRanges liveWordRanges;
-};
-
+// A declaration in the lexical scope tree, owned by the function that declares it.
 struct Blua32LexicalDeclarationDebug {
 	std::string functionId;
 	std::string name;
 	LexicalDeclarationKind kind;
 	bool isConst;
 	Blua32SourceRange definition;
+	// Where the name is visible: from after its declaration to the end of its block.
+	Blua32SourceRange scope;
 };
 
 struct Blua32StaticDeclarationDebug {
 	std::string name;
 	Blua32SourceRange definition;
+	// Where the name is visible: a type in its whole block, storage from after its declaration.
+	Blua32SourceRange scope;
 	StaticDeclarationKind kind;
 	// Present for storage sections; struct declarations have no runtime location.
 	std::optional<u32> address;
 };
 
-struct Blua32StaticBindingDebug {
-	u32 declarationIndex;
-	u32 inlineDepth;
-	Blua32WordRanges visibleWordRanges;
-};
-
 struct Blua32StaticScopes {
 	std::vector<Blua32StaticDeclarationDebug> declarations;
 	std::vector<u32> globals;
-	std::vector<std::vector<Blua32StaticBindingDebug>> bindingsByFunction;
-};
-
-using Blua32RegisterList = std::shared_ptr<const std::vector<i32>>;
-
-struct Blua32ResumePoint {
-	i32 wordOffset = 0;
-	Blua32SourceRange range;
-	OpCode op = OpCode::MOV;
-	Blua32RegisterList liveRegisters;
-	Blua32RegisterList uses;
-	Blua32RegisterList defs;
-	Blua32InlineCallSites inlineCallSites;
-	std::optional<std::string> resumeId;
 };
 
 struct Blua32StatementPoint {
@@ -107,21 +83,13 @@ struct Blua32DebugMetadata {
 	std::vector<Blua32SourceRange> functionDefinitions;
 	std::vector<std::string> globalNames;
 	std::vector<std::string> systemGlobalNames;
-	std::unordered_map<std::string, std::string> staticFunctionIdBySlot;
 	std::vector<Blua32SourceRange> debugRanges;
 	std::vector<Blua32InlineCallSites> debugInlineCallSiteChains;
 	std::vector<u32> debugInlineCallSiteChainIds;
 	std::vector<std::vector<Blua32StatementPoint>> statementPointsByFunction;
-	std::vector<std::vector<Blua32ResumePoint>> resumePointsByFunction;
 	std::vector<std::vector<Blua32LocalSlotDebug>> localSlotsByFunction;
-	std::vector<std::vector<Blua32OuterBindingDebug>> outerBindingsByFunction;
 	std::vector<Blua32LexicalDeclarationDebug> lexicalDeclarations;
 	std::vector<std::vector<u32>> upvalueBindingsByFunction;
-};
-
-struct Blua32StaticLayoutToken {
-	u32 lo = 0;
-	u32 hi = 0;
 };
 
 struct Blua32ModuleFunction {
@@ -129,18 +97,10 @@ struct Blua32ModuleFunction {
 	u32 address = 0;
 };
 
-struct Blua32InitParticipant {
-	std::string functionId;
-	std::string slotName;
-	bool system = false;
-};
-
 struct Blua32SymbolsImage {
 	u32 imageAddress = 0;
 	std::vector<u32> functionAddresses;
 	std::vector<Blua32ModuleFunction> moduleFunctions;
-	std::vector<Blua32InitParticipant> initParticipants;
-	Blua32StaticLayoutToken staticLayoutToken;
 	Blua32DebugMetadata metadata;
 };
 

@@ -1,5 +1,6 @@
+import { valueTag, ValueTag, valueTagIsLuaFunction, type Value } from '../../../../machine/ts/spec/blua32/value';
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
-import { asClosure, isNil, numberToHost, valueFloat, valueNil, valueString, valueTag, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { isNil, numberToHost, valueFloat, valueNil, valueString } from '../../../../machine/ts/machine/cpu/values/value';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../../../machine/ts/spec/bmsx/io';
 import type { HostExecutionControl } from '../../../../hosts/common/execution_control';
 import type { HostRewind } from '../../../../hosts/common/rewind';
@@ -65,16 +66,16 @@ export class ActorExecutionService {
 
 	public get canExecute(): boolean {
 		return !this.closing && this.active === undefined && this.tasks.mutationReady && !this.execution.launchPending
-			&& this.debuggerState.executionContext === undefined && !this.debuggerState.plans.mutationActive
+			&& this.debuggerState.executionContext === undefined && !this.debuggerState.plans.controlActive
 			&& !this.rewind.active && !this.execution.frameStepPending && this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
-			&& this.runtime.machine.cpu.activeCartridgeSlot() !== -1
+			&& this.runtime.machine.cpu.activeExecutionDomain() !== -1
 			&& (this.runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) === 0;
 	}
 	public get canControl(): boolean {
 		return this.active !== undefined && this.tasks.ready && this.debuggerState.plans.workbenchControlActive && this.fault.faultSnapshot === null;
 	}
 	public canExecuteIn(domain: ResourceDomain): boolean {
-		return this.canExecute && domain === this.runtime.machine.cpu.activeCartridgeSlot();
+		return this.canExecute && domain === this.runtime.machine.cpu.activeExecutionDomain();
 	}
 	public get paused(): boolean { return this.debuggerState.plans.controlSuspended || this.debuggerState.source.stop !== undefined; }
 	public observe(operation: ActorExecutionOperation) {
@@ -87,7 +88,7 @@ export class ActorExecutionService {
 		if (!this.canExecute) throw new Error('Actor execution is unavailable during another machine operation, history review or recovery.');
 		const domain = request.kind === 'spawn' ? request.domain : request.target.domain;
 		const worldHashId = request.kind === 'spawn' ? request.worldHashId : request.target.worldHashId;
-		if (domain !== this.runtime.machine.cpu.activeCartridgeSlot()) throw new Error('Actor operation does not belong to the active cartridge.');
+		if (domain !== this.runtime.machine.cpu.activeExecutionDomain()) throw new Error('Actor operation does not belong to the active cartridge.');
 		const operation = new ActorExecutionOperation(++this.serial, this.execution.revision), generation = this.generation;
 		this.active = operation;
 		// A pause may settle the tool waiter before admission. Its original prompt
@@ -106,7 +107,7 @@ export class ActorExecutionService {
 				if (world === undefined) {
 					this.finish(operation, { status: 'rejected', values: [], tags: [], reason: 'World changed before actor invocation.' }); return;
 				}
-				return { request: { domain, closure: asClosure(this.guest.readStringMember(world, 'request_mutation_boundary'), this.runtime.machine.cpu.gc), args: () => [world] },
+				return { request: { domain, closure: this.guest.readStringMember(world, 'request_mutation_boundary'), args: () => [] },
 					condition: values => {
 						const receipt = values[0];
 						return () => this.guest.isTruthy(this.guest.readStringMember(receipt, 'reached'));
@@ -158,7 +159,7 @@ export class ActorExecutionService {
 			prepare: () => {
 				const world = this.world(domain, worldHashId);
 				if (world === undefined) return;
-				return { domain, closure: asClosure(this.guest.readStringMember(world, 'render'), this.runtime.machine.cpu.gc), args: () => [world] };
+				return { domain, closure: this.guest.readStringMember(world, 'render'), args: () => [] };
 			},
 		}, () => {}, completed => {
 			if (!completed) { finished(false); return; }
@@ -183,21 +184,19 @@ export class ActorExecutionService {
 			if (object.kind !== 'value') return;
 			const setter = guest.readStringMember(actor, 'set_position');
 			if (setter !== guest.readStringMember(object.value, 'set_position')) return;
-			return { domain: request.target.domain, closure: asClosure(setter, cpu.gc), args: () => [actor, valueFloat(request.x), valueFloat(request.y)] };
+			return { domain: request.target.domain, closure: setter, args: () => [actor, valueFloat(request.x), valueFloat(request.y)] };
 		}
 		if (request.kind === 'spawn') {
-			const module = readRuntimeLuaModuleExport(this.sources, guest, request.domain, 'cartlib/world/prefab');
-			if (module.kind !== 'value' || isNil(module.value)) return;
-			const definitions = readRuntimeLuaModuleCapture(this.sources, guest, request.domain, 'cartlib/world/prefab', guest.readStringMember(module.value, 'define'), 'definitions');
+			const definitions = readRuntimeLuaModuleCapture(this.sources, guest, request.domain, 'cartlib/world/world', guest.readStringMember(world, 'definition'), 'definitions');
 			if (definitions.kind !== 'value') return;
 			let id = valueNil();
 			guest.visitTableEntries(definitions.value, (key, definition) => {
 				if (guest.matchesIdentity(key, request.definitionId) && guest.matchesIdentity(definition, request.definition)) id = key;
 			});
 			if (isNil(id)) return;
-			return { domain: request.domain, closure: asClosure(guest.readStringMember(world, 'spawn'), cpu.gc),
+			return { domain: request.domain, closure: guest.readStringMember(world, 'spawn'),
 				args: () => {
-					const args: Value[] = [world, id];
+					const args: Value[] = [id];
 					for (const literal of request.args) args.push(literal(cpu));
 					return args;
 				} };
@@ -219,12 +218,12 @@ export class ActorExecutionService {
 			if (node.kind !== 'timeline' || guest.identityScalar(guest.readStringMember(node.value!, 'program'), ValueTag.Table) !== request.programHashId) return;
 			method = 'scrub_time'; leading.push(node.key, valueFloat(request.time));
 		} else if (request.kind === 'event') {
-			receiver = guest.readStringMember(tree.roots[0].value!, 'events');
+			receiver = tree.roots[0].value!;
 			method = 'emit'; leading.push(valueString(cpu.stringPool.intern(request.name)));
 		} else method = request.method;
 		const closure = guest.readStringMember(receiver, method);
-		if (valueTag(closure) !== ValueTag.Closure || request.kind === 'method' && !guest.matchesIdentity(closure, request.identity)) return;
-		return { domain: target.domain, closure: asClosure(closure, cpu.gc), args: () => {
+		if (!valueTagIsLuaFunction(valueTag(closure)) || request.kind === 'method' && !guest.matchesIdentity(closure, request.identity)) return;
+		return { domain: target.domain, closure: closure, args: () => {
 			const args: Value[] = [receiver, ...leading];
 			if (request.kind === 'action' || request.kind === 'method') for (const literal of request.args) args.push(literal(cpu));
 			else if (request.kind === 'event') args.push(request.payload(cpu));

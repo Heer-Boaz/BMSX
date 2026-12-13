@@ -8,7 +8,6 @@ const WORKSPACE_STATE_DIR_NAME = '.bmsx';
 const SCAN_EXCLUDED_DIRECTORIES = new Set([
 	'.git',
 	'.snesmini',
-	'_ignore',
 	'build-libretro-host-wsl',
 	'dist',
 	'node_modules',

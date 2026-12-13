@@ -1,3 +1,4 @@
+module<const>
 local string<const> = require('string/base')
 local table<const> = require('table')
 local byte<const> = string.byte

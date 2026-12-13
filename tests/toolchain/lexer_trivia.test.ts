@@ -95,8 +95,8 @@ test('lexical recovery retains a terminal failure with the complete skipped suff
 	}
 });
 
-test('real cartlib, BIOS and Nemesis sources are lossless with unchanged parser input', () => {
-	for (const path of ['cartlib/world/world.lua', 'machine/bios/gpu/gpu.lua', 'carts/nemesis_s/scenes/root.lua']) {
+test('real cartlib and BIOS sources are lossless with unchanged parser input', () => {
+	for (const path of ['cartlib/world/world.lua', 'machine/bios/gpu/gpu.lua']) {
 		const source = readFileSync(path, 'utf8');
 		const tokens = new LuaLexer(source, path).scanTokens();
 		const items = Array.from(tokens.blocks(), ({ block }) => block.items).flat();

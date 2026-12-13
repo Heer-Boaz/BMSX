@@ -1,3 +1,4 @@
+import { valueTag, ValueTag, valueTagIsLuaFunction, type Value } from '../../../../machine/ts/spec/blua32/value';
 import type { RuntimeInspection } from '../../../runtime/inspection';
 import type { RuntimeLuaFunctionSource } from '../../../runtime/lua_inspection';
 import type { BehaviorInspectionProperty } from '../behavior_lens/inspection';
@@ -7,7 +8,7 @@ import { actorActions } from './operations';
 import { readActorMethods } from './methods';
 import { captureActorTarget } from './target';
 import { prepareLuaArguments } from '../../../runtime/lua_literal';
-import { valueTag, valueNil, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { valueNil } from '../../../../machine/ts/machine/cpu/values/value';
 import type { ActorInvocation } from './execution';
 
 type InspectedActor = { readonly value: Value; tree?: ActorRuntimeTree; rows?: ActorInspectionRow[] };
@@ -65,7 +66,7 @@ export class ActorRuntimeInspection {
 		if (row === undefined) throw new Error('Actor node reference does not belong to this inspection. Read the actor tree first.');
 		const { node } = row;
 		if (row.properties === undefined) {
-			row.properties = inspectActorNode(inspection.sources, inspection.guest, node).map(property => ({
+			row.properties = inspectActorNode(inspection.sources, inspection.guest, this.roots!.domain, node).map(property => ({
 				label: property.label, value: property.value, description: property.description, warning: property.warning,
 				source: property.source === undefined ? undefined : { resource: property.source.resource, range: property.source.range, origin: 'installed' as const },
 			}));
@@ -96,7 +97,7 @@ export class ActorRuntimeInspection {
 			return { kind, target, method, args };
 		}
 		const closure = guest.readStringMember(row.node.value!, method);
-		if (valueTag(closure) !== ValueTag.Closure) throw new Error('Selected member is not a stored Lua method.');
+		if (!valueTagIsLuaFunction(valueTag(closure))) throw new Error('Selected member is not a stored Lua method.');
 		return { kind, target, method, args, identity: guest.identity(closure) };
 	}
 

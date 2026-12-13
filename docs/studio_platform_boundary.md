@@ -61,8 +61,8 @@ uses browser-owned storage with agent commands disabled. See
   Write failure belongs to that operation; only a new Save retries it. Recovery
   checkpoints remain workbench-owned and cannot acknowledge source persistence.
 
-Use the existing `npm run serve:dist` (127.0.0.1 by default), its normal
-`--host 0.0.0.0` binding or `npm run serve:dist:wsl`. All use the same source and
+Use the existing `npm run serve` (127.0.0.1 by default), its normal
+`--host 0.0.0.0` binding or `npm run serve`. All use the same source and
 Codex endpoints. HTTP URLs and static serving are retained, with no additional
 server, assistant startup flag or automatically started Codex process.
 
@@ -77,29 +77,6 @@ The mobile transport regression deliberately records that distinction rather
 than overriding browser security and reporting a full Studio pass. This slice
 does not change the audio/runtime, force HTTPS, install certificates or establish
 physical-phone/Safari coverage.
-
-## Validation
-
-- HTTP process tests cover denied
-  unauthenticated IO; authorized CRUD/timestamps/exclusive create; hostile,
-  opaque and mismatched origins; raw Host rebinding; preflight/bootstrap;
-  traversal/symlink escape for read/write/delete/list/static; real LAN source IO
-  and shared assistant admission; IPv4/IPv6/machine host admission; process-local
-  tokens and static method/embedding/isolation headers.
-  Tests run against actual listeners and disposable files, not handler mocks.
-- Three browser-provider cases cover coalesced admission, concurrent expired
-  sessions, exact-once accepted writes, failed admission reconnect and bounded
-  retry. Provider plus workspace persistence/recovery: **60 passed**.
-- Full Lua suite **2293 passed, 1 skipped**. IDE/browser/Node typechecks and
-  browser Studio product build pass; strict architecture audit **0 issues**.
-  Full tests-project baseline remains **112 diagnostics**, not a green check.
-- Real WebGL2 source-save workflow passes Lua/YAML/AEM project acknowledgement,
-  HTTP write failure/dirty-source feedback and explicit Save retry through the authorized
-  provider. Visual-only resource context/Problems/navigation/shutdown, cold page
-  session reload, and isolated test-runner workflows also pass. These are
-  automated browser workflows, not UI-only authoring or remote-access proof.
-- Changed-file indentation and `git diff --check` pass. No guest/runtime or
-  frame-time changes; session negotiation happens on file IO, not per frame.
 
 ## Production references studied
 

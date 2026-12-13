@@ -29,21 +29,21 @@ end
 
 function world_entrance:mark_half_open()
 	self:set_entrance_state('opening_2')
-	self.castle.events:emit('world_entrance.opening_2', {
+	self.castle:emit('world_entrance.opening_2', {
 		target = self.target,
 	})
 end
 
 function world_entrance:mark_visually_open()
 	self:set_entrance_state('opening_3')
-	self.castle.events:emit('world_entrance.opening_3', {
+	self.castle:emit('world_entrance.opening_3', {
 		target = self.target,
 	})
 end
 
 function world_entrance:finish_opening()
 	self.entrance_state = 'open'
-	self.castle.events:emit('world_entrance.opened', {
+	self.castle:emit('world_entrance.opened', {
 		target = self.target,
 	})
 end

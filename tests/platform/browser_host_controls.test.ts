@@ -11,7 +11,7 @@ import { expandBrowserKeyboardTemplate } from '../../scripts/products/browser_ke
 // they do not claim UIKit behavior or physical comfort.
 // https://github.com/Swordfish90/Lemuroid/blob/93e321d08f3dc0776bb0545da975d2cd7cd1f78f/lemuroid-touchinput/src/main/java/com/swordfish/touchinput/radial/layouts/shared/Controls.kt#L96-L104
 test('browser host buttons retain independent native contact leases without injecting guest input', async t => {
-	const template = expandBrowserKeyboardTemplate(await readFile('gamebase.html', 'utf8'));
+	const template = expandBrowserKeyboardTemplate(await readFile('hosts/browser/gamebase.html', 'utf8'));
 	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
 	const bundle = await build({
 		stdin: { contents: `export { BrowserHostControls } from './hosts/browser/host_controls';
@@ -35,7 +35,7 @@ export { INP_CTRL_ARM, IO_INP_CTRL, IO_INP_PADS, IO_INP_PAD_BUTTONS_OFFSET, IO_I
 	const page = await openBrowserTestPage(t, { viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
 	const errors: string[] = [];
 	page.on('pageerror', error => errors.push(error.message));
-	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${await readFile('gamebase.css', 'utf8')}</style><body class="game-started"><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas><div id="capture-other"></div></div></body>`);
+	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${await readFile('hosts/browser/gamebase.css', 'utf8')}</style><body class="game-started"><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas><div id="capture-other"></div></div></body>`);
 	await page.addScriptTag({ content: bundle.outputFiles[0].text });
 	await page.evaluate(() => {
 		const api = (globalThis as any).hostFixture;
@@ -66,7 +66,7 @@ export { INP_CTRL_ARM, IO_INP_CTRL, IO_INP_PADS, IO_INP_PAD_BUTTONS_OFFSET, IO_I
 		let keyboard = new api.OnScreenKeyboard(input, api.BROWSER_KEYBOARD_PAGES);
 		hub.setOnscreenKeyboard(new api.BrowserOnscreenKeyboard(document, keyboard, () => keyboard.close()));
 		const snapshot = api.createInputControllerSnapshot();
-		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, api.PSX_MACHINE_SPEC.ramBytes);
+		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridge: null }, api.PSX_MACHINE_SPEC.ramBytes);
 		const supervisor = { supervisorContextActive() { return false; }, requestSupervisorLineEdge() {} };
 		let controller = new api.InputController(memory, input, supervisor);
 		controller.reset();

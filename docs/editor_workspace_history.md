@@ -97,10 +97,6 @@ this history owner does not make every imported graph operation safe.
   may have saved this or another participant.
 - `rename_cross_file.test.ts`: real semantic references, background models,
   one Rename with Undo/Redo from either source and no new editor tab.
-- `studio_workspace_rename.ts`: actual command palette, focused Rename draft,
-  physical acceptance and cross-file Undo/Redo, dependency warning, same-line
-  selection, and unchanged paused guest/media. Included in the common Studio
-  workflow rather than introducing another browser harness.
 
 Validation: `test:lua` has 1,702 passes / one existing skip; IDE typechecking
 passes. The tests-project typecheck has exactly the same 51 diagnostics as the

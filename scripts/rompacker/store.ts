@@ -13,7 +13,7 @@ async function main(): Promise<void> {
 	} });
 	const command = positionals[0];
 	if (values.help || command === undefined) {
-		process.stdout.write('Usage: npm run build:store -- deduplicate|collect [--store-dir <dir>] [--apply]\n'
+		process.stdout.write('Usage: npx tsx scripts/rompacker/store.ts -- deduplicate|collect [--store-dir <dir>] [--apply]\n'
 			+ '  Without --apply, inspect only. Collection requires the workspace server to be stopped.\n'
 			+ '  --publication-root <dir>  Retain artifact references in existing browser-package receipts. Repeatable.\n');
 		process.stdout.write('  --export-root <dir>       Retain existing exported ROMs by content. Repeatable.\n');

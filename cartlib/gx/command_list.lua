@@ -11,7 +11,7 @@ local on_gpu_irq<const> = function()
 	gx_gpu.ack_irq()
 end
 
-local function init_gpu_irq<init>()
+local init_gpu_irq<const> = function()
 	irq.register(irq_source.gpu, on_gpu_irq)
 end
 init_gpu_irq()

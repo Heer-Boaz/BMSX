@@ -2,7 +2,7 @@ import { formatByteSize, formatNumberAsHex } from '../../../../machine/ts/common
 import type { CartRomHeader } from '../../../../machine/ts/rompack/format';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../../machine/ts/spec/bmsx/memory_map';
 import type { PackedRomAsset, RomAsset } from '../../../../toolchain/ts/rompack/assets';
-import { loadBlua32ToolingImage, type Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
+import type { Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
 import { inspectRom, romAssetByteLength, romAssetRanges, type RomAssetRangeKind, type RomInspectionSection } from '../../../../toolchain/ts/rompack/inspection';
 import type { ResourceDomain } from '../../../common/resource';
 import { ROM_CATEGORIES, romAssetCategory, romInspectionSectionCategory, type RomInspectionCategory } from './colors';
@@ -14,6 +14,8 @@ export type RomInspectorSnapshot = {
 	readonly rom: Uint8Array;
 	readonly header: CartRomHeader;
 	readonly assets: readonly PackedRomAsset[];
+	/** The installed image of these bytes: a cart's decodes only against the base it was linked against. */
+	readonly code: Blua32ToolingImage | null;
 };
 const ENTRY_ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const NO_RANGES: readonly RomInspectorByteRange[] = [];
@@ -115,7 +117,7 @@ export class RomInspectorModel {
 	}
 	private loadCode(): void {
 		const snapshot = this.snapshot;
-		this.code = loadBlua32ToolingImage({ bytes: snapshot.rom, header: snapshot.header }, snapshot.domain === -1 ? SYSTEM_ROM_BASE : CART_ROM_BASE, snapshot.assets);
+		this.code = snapshot.code;
 		if (this.code === null) return;
 		const code = this.code;
 		const base = snapshot.domain === -1 ? SYSTEM_ROM_BASE : CART_ROM_BASE;

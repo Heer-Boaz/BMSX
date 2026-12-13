@@ -9,9 +9,6 @@ export function lintLocalFunctionConstPattern(statement: Statement, lint: CartLi
 		return;
 	}
 	const localFunction = statement as LocalFunctionStatement;
-	if (localFunction.attribute === 'init') {
-		return;
-	}
 	pushIssue(
 		lint,
 		localFunctionConstPatternRule.name,

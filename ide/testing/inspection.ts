@@ -27,10 +27,10 @@ export abstract class TestInspection {
 		private detached: (() => void) | undefined) {
 		this.values = new InspectionValues(this.id, new SuspendedGuestSession(runtime));
 		const globals = [];
-		const active = runtime.machine.cpu.activeCartridgeSlot();
+		const active = runtime.machine.cpu.activeExecutionDomain();
 		const domains: ResourceDomain[] = active === -1 ? [-1] : [-1, active];
 		for (const domain of domains) {
-			const image = (domain === -1 ? program.sourceMedia.system : program.sourceMedia.cartridgeSlots[domain])!;
+			const image = (domain === -1 ? program.sourceMedia.system : program.sourceMedia.cartridge)!;
 			if (image.symbols === null) globals.push({ domain, sourceContextId: image.sourceContextId, status: 'symbols-unavailable' as const });
 			else {
 				const names = image.globalRegisterFileByName;

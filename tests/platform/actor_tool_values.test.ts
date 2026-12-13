@@ -1,8 +1,9 @@
+import { ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
-import { asInteger, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asInteger, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString } from '../../machine/ts/machine/cpu/values/value';
 import { createLiveStudioFixture } from '../helpers/live_studio';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -11,7 +12,7 @@ import { afterTest } from '../helpers/test_cleanup';
 test('Actor tool calls preserve int32/f32 payloads and advertise their distinct return tags', async t => {
 	const f = await createLiveStudioFixture(t, {
 		edits: { 'cart.lua': cart => {
-			const source = cart.buffer.getText(), offset = source.indexOf('world:start()');
+			const source = cart.buffer.getText(), offset = source.indexOf('world.start()');
 			assert.ok(offset >= 0);
 			cart.pushEditOperations([{ offset, deleteLength: 0, text: `
 function studio_test_actor:typed_probe(big, rounded, word, minimum, integer, floating, negative_zero, positive_zero, fraction, flag, missing, text)

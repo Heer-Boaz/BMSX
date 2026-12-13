@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import { AnimationInputSerializer } from '../../../ide/workbench/contrib/animation/editor_serializer';
 import { CartMapInputSerializer } from '../../../ide/workbench/contrib/cart_maps/editor_serializer';
 import { LuaProgramInputSerializer } from '../../../ide/workbench/contrib/lua_program/editor_serializer';
@@ -53,7 +53,7 @@ for (const documents of [4, 32, 128]) {
 	let sourceReads = 0;
 	const codeInputs: CodeEditorInput[] = [];
 	for (let index = 0; index < documents; index += 1) {
-		const resource = { contextLabel: 'Profile project', sourceFilePath: `workspace/definition_${index}.lua`, location: { kind: 'workspace' as const, path: `workspace/definition_${index}.lua` }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: `workspace/definition_${index}.lua`, source: { type: 'lua' as const, resid: `definition_${index}` } };
+		const resource = { contextLabel: 'Profile project', sourceFilePath: `workspace/definition_${index}.lua`, location: { kind: 'workspace' as const, path: `workspace/definition_${index}.lua` }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: `workspace/definition_${index}.lua`, source: { type: 'lua' as const, resid: `definition_${index}` } };
 		const model = new EditorTextModel(resource, 'lua', source);
 		const readText = model.buffer.getText.bind(model.buffer);
 		model.buffer.getText = () => { sourceReads += 1; return readText(); };

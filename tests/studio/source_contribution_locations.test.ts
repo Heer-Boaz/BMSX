@@ -16,7 +16,7 @@ import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_co
 import { luaSourceRangeToTextRange } from '../../ide/language/lua/source_edits';
 import { createActualSourcePanes } from '../helpers/source_panes';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
 import { clearWorkspaceSourceCaches } from '../../ide/workspace/cache';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
@@ -162,7 +162,7 @@ test('Animation Producer Source to Side certifies the imported producer after an
 
 test('Animation never certifies stale AST coordinates when imported model admission edits the projected owner', t => {
 	const sources = createScenarioTestSourceState([createScenarioTestSourceRecord('generated.lua', 1, GENERATED), createScenarioTestSourceRecord('builders.lua', 1, BUILDERS)]);
-	const contextId = TEST_CARTRIDGE_CONTEXT_IDS[0], resource = sources.catalog.resolveResource({ contextId, path: 'generated.lua' })!;
+	const contextId = TEST_CARTRIDGE_CONTEXT_ID, resource = sources.catalog.resolveResource({ contextId, path: 'generated.lua' })!;
 	const model = resolveLuaTextFileModel(editorTextModelService, sources.catalog, resource), input = new AnimationEditorInput(model, contextId);
 	const controller = new AnimationEditorController(sources.catalog); let edited = false;
 	afterTest(t, () => { input.dispose(); editorTextModelService.clear(); });

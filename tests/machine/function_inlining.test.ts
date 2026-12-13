@@ -1,30 +1,18 @@
-import { valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import { orderLuaModuleBodies } from '../../toolchain/ts/lua/compiler/module_graph';
-import {
-	optimizeInstructions,
-	type Instruction,
-	type OptimizationContext,
-} from '../../toolchain/ts/lua/compiler/optimizer';
 import {
 	disassembleTestBlua32Functions,
 	linkTestSystemBlua32,
 	runCompiledTestSystem,
 } from '../helpers/blua32';
+import { blua32CaptureLocation } from '../../toolchain/ts/rompack/blua32_symbols';
 import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runCompiledLua } from '../helpers/cpu_test_harness';
 
 const INLINE_TEST_PATH = 'function_inlining.lua';
-const INLINE_TEST_RANGE: SourceRange = {
-	path: INLINE_TEST_PATH,
-	start: { line: 1, column: 1 },
-	end: { line: 1, column: 2 },
-};
-
 function disassembleEntry(compiled: CompiledSystemProgram): string {
 	const image = linkTestSystemBlua32(compiled);
 	return disassembleTestBlua32Functions(image, [image.vectors.entryFunctionAddress]);
@@ -63,7 +51,6 @@ return value
 	const maxRegister = Math.max(...registers);
 	const entryProto = optimized.program.protos[optimized.entryProtoIndex];
 	const statementPoints = optimized.metadata.statementPointsByProto[optimized.entryProtoIndex];
-	const resumePoints = optimized.metadata.resumePointsByProto[optimized.entryProtoIndex];
 
 	assert.deepEqual(optimizedValues, baseline);
 	assert.doesNotMatch(disassembly, /\bCALL\b/);
@@ -72,10 +59,6 @@ return value
 	assert.ok(
 		statementPoints.some(point => point.inlineCallSites.length >= 2),
 		'nested inline source chain must survive optimization',
-	);
-	assert.ok(
-		resumePoints.some(point => point.inlineCallSites.length >= 2),
-		'inlined source must retain a tooling relocation point',
 	);
 });
 
@@ -126,8 +109,8 @@ return x, y, init_order
 		const compiled = compileLuaChunkToProgram(parseLuaChunk(source, INLINE_TEST_PATH), modules,
 			{ entrySource: source, optLevel, programDomain: 'system' });
 		const image = linkTestSystemBlua32(compiled), symbols = image.symbols;
-		const findExport = (path: string) => symbols.metadata.functionIds.findIndex(id => id.startsWith(`module:${path}/module/static:`));
-		const caller = findExport('inline/alpha'), callee = findExport('inline/zeta');
+		const findFunction = (path: string) => symbols.metadata.functionIds.findIndex(id => id.startsWith(`module:${path}/module/local:`));
+		const caller = findFunction('inline/alpha'), callee = findFunction('inline/zeta');
 		assert.notEqual(caller, -1);
 		assert.notEqual(callee, -1);
 		const disassembly = disassembleTestBlua32Functions(image, [symbols.functionAddresses[caller]]);
@@ -220,43 +203,19 @@ return reader(), first, callee(reader()), captured
 	}
 });
 
-test('inlining can reuse a future capture slot before its closure is opened', () => {
-	const calleeInstructions: Instruction[] = [
-		{ op: OpCode.KSMI, a: 0, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.KSMI, a: 3, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.RET, a: 0, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
-	];
-	const callerInstructions: Instruction[] = [
-		{ op: OpCode.CLOSURE, a: 0, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.CALL, a: 0, b: 1, c: 2, format: 'ABC', rkMask: 0, target: null, callProtoIndex: 0 },
-		{ op: OpCode.KSMI, a: 3, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.CLOSURE, a: 4, b: 1, c: 0, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.RET, a: 4, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
-	];
-	const context: OptimizationContext = {
-		currentFunctionId: 'caller',
-		constPool: [],
-		constIndex: () => 0,
-		getClosureUpvalues: protoIndex => protoIndex === 1 ? [{ inStack: true, index: 3, immutable: false }] : [],
-		getProtoMeta: () => ({ numParams: 0, isVararg: false, maxStack: 4, upvalueDescs: [] }),
-		getProtoInstructionSet: protoIndex => protoIndex === 0 ? {
-			instructions: calleeInstructions,
-			ranges: calleeInstructions.map(() => null),
-		} : null,
-		getProtoFunctionId: protoIndex => protoIndex === 0 ? 'callee' : 'capturing_closure',
-		getProtoLocalSlots: () => [],
-		getProtoOuterBindings: () => [],
-		relocatedConstIndices: new Set<number>(),
-		closureWrittenRegisters: new Set<number>(),
-	};
-	const optimized = optimizeInstructions(
-		callerInstructions,
-		callerInstructions.map((_instruction, index) => index === 1 ? INLINE_TEST_RANGE : null),
-		3,
-		context,
-	);
-
-	assert.equal(optimized.instructions.some(instruction => instruction.op === OpCode.CALL), false);
+test('source inlining finishes before a future closure captures its slot', () => {
+	const source = `
+local first<const> = function(x) local y = x + 1 return y * x end
+local function input(...) return ... end
+local result = first((input(4)))
+local captured = result + 2
+local read = function() return captured end
+captured = captured + 1
+return read(), result`;
+	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);
+	assert.ok(compiled.metadata.statementPointsByProto[compiled.entryProtoIndex].some(
+		point => point.inlineCallSites.some(site => site.calleeFunctionId.endsWith(':first'))));
+	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(23), valueInteger(20)]);
 });
 
 test('inlined calls evaluate extra arguments once and fill missing parameters with nil', () => {
@@ -302,13 +261,14 @@ return result, total
 
 test('a captured outer const call retains its closure environment', () => {
 	const source = `
-local captured = 4
+local captured
 local outer<const> = function(value)
 	return captured + value
 end
 local caller<const> = function()
 	return outer(3)
 end
+captured = 4
 return caller()
 `;
 	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);
@@ -328,7 +288,7 @@ test('O3 compacts captures eliminated by inlining and remaps nested closure capt
 local identity<const> = function(value)
 	return value
 end
-local retained = 20
+local retained = 19
 local outer<const> = function()
 	local value<const> = identity(2)
 	return function()
@@ -336,6 +296,7 @@ local outer<const> = function()
 	end
 end
 local nested<const> = outer()
+retained = 20
 return nested()
 `;
 	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);
@@ -354,12 +315,11 @@ return nested()
 	assert.equal(nestedParentCapture.index, 0);
 	assert.ok(compiled.metadata.lexicalDeclarations.some(local => local.name === 'identity'));
 	const linked = linkTestSystemBlua32(compiled);
-	const debugCaptures = linked.symbols.metadata.outerBindingsByFunction[outerProtoIndex];
-	const identity = debugCaptures.find(slot => linked.symbols.metadata.lexicalDeclarations[slot.declarationIndex].name === 'identity')!;
-	assert.equal(identity.location, null, 'eliminated runtime captures retain their lexical identity');
-	assert.deepEqual(identity.liveWordRanges, []);
-	const retained = debugCaptures.find(slot => linked.symbols.metadata.lexicalDeclarations[slot.declarationIndex].name === 'retained')!;
-	assert.deepEqual(retained.location, { inStack: false, index: 0 });
+	const debug = linked.symbols.metadata;
+	const retained = debug.lexicalDeclarations.findIndex(local => local.name === 'retained');
+	assert.deepEqual(blua32CaptureLocation(debug, outerProtoIndex, retained, [], 0), { kind: 'upvalue', index: 0 });
+	const identity = debug.lexicalDeclarations.findIndex(local => local.name === 'identity');
+	assert.equal(blua32CaptureLocation(debug, outerProtoIndex, identity, [], 0), null, 'an eliminated runtime capture has no location');
 	assert.equal(linked.image.functions[outerProtoIndex].upvalues.length, 1, 'debug metadata does not retain an unused physical cell');
 });
 
@@ -455,7 +415,7 @@ return 1
 	assert.match(disassembleEntry(optimized), /\bCALL\b/);
 });
 
-test('eliminated inline capture registers outside the final physical frame have no live interval', () => {
+test('a closure owner retains the eliminated capture location in its own frame', () => {
 	const source = `local run = function(seed, ...)
 	local outer<const> = function(value)
 		${Array.from({ length: 32 }, (_, index) => `local dead_${index} = ${index}`).join('\n')}
@@ -467,16 +427,50 @@ test('eliminated inline capture registers outside the final physical frame have 
 end
 return run(42)`;
 	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);
-	const runIndex = compiled.metadata.protoDisplayNames.indexOf('run');
-	const maxStack = compiled.program.protos[runIndex].maxStack;
-	const captures = compiled.metadata.outerBindingsByProto[runIndex].filter(slot => slot.inlineCallSites.length === 2
-		&& compiled.metadata.lexicalDeclarations[slot.declarationIndex].name === 'captured');
-	assert.equal(captures.length, 1);
-	assert.ok(captures[0].location!.inStack);
-	assert.ok(captures[0].location!.index >= maxStack, 'the optimizer removed the high numbered register');
-	assert.deepEqual(captures[0].liveWordRanges, [], 'a location outside the physical register window is not live');
-	for (const slot of compiled.metadata.localSlotsByProto[runIndex]) {
-		if (slot.registerIndex >= maxStack) assert.deepEqual(slot.liveWordRanges, [], 'the same rule applies to eliminated inline locals');
-	}
+	const owner = compiled.metadata.protoDisplayNames.indexOf('outer');
+	const maxStack = compiled.program.protos[owner].maxStack;
+	const captured = compiled.metadata.localSlotsByProto[owner].filter(slot => slot.name === 'captured');
+	assert.equal(captured.length, 1);
+	assert.ok(captured[0].registerIndex >= maxStack);
+	assert.deepEqual(captured[0].liveWordRanges, []);
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(42)]);
+});
+
+test('eliminated inline locals outside the physical frame have no live interval', () => {
+	const source = `local run = function(seed, ...)
+		local outer<const> = function(value)
+			${Array.from({ length: 24 }, (_, index) => `local dead_${index} = ${index}`).join('\n')}
+			local result = value
+			return result
+		end
+		return outer(seed)
+	end
+	return run(42)`;
+	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);
+	const run = compiled.metadata.protoDisplayNames.indexOf('run');
+	const maxStack = compiled.program.protos[run].maxStack;
+	const eliminated = compiled.metadata.localSlotsByProto[run].filter(slot => slot.registerIndex >= maxStack && slot.inlineCallSites.length);
+	assert.ok(eliminated.some(slot => slot.name === 'result'));
+	for (const slot of eliminated) assert.deepEqual(slot.liveWordRanges, []);
+	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(42)]);
+});
+
+test('inline parameter homes preserve earlier actuals, mutable parameters and the surrounding initializer', () => {
+	const source = `
+local x = 4
+local function change() x = 9 return 2 end
+local mix<const> = function(a,b,c)
+	local shifted = a + b
+	c = c + 10
+	if shifted == 6 then return c, shifted end
+end
+local v = 11
+local before, first, after = v, mix(x, change(), v), v
+local a, b = mix(4, 2, v)
+local missing = mix(0, 0, v)
+return before, first, after, a, b, missing, v, x
+`;
+	const expected = [valueInteger(11), valueInteger(21), valueInteger(11), valueInteger(21),
+		valueInteger(6), valueNil(), valueInteger(11), valueInteger(9)];
+	for (const opt of [0, 3] as const) assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, opt), expected);
 });

@@ -1,4 +1,4 @@
-import { valueInteger, valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueBool } from '../../machine/ts/machine/cpu/values/value';
 import { createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -264,7 +264,6 @@ test('scalar alternatives cannot join unrelated prototype owners', () => {
 			{ path: 'test_boot', source: bootSource, chunk: parseLuaChunk(bootSource, 'test_boot.lua') },
 		], { entrySource, optLevel: optimization, programDomain: 'system' });
 		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compiled));
-		cpu.installBootPrimitives();
 		runGuestToHalt(cpu, 100000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	}

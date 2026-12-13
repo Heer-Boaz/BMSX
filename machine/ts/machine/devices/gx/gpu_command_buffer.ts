@@ -23,7 +23,6 @@ export const GX_GPU_READBACK_SUBMITTED = 2;
 export const GX_GPU_READBACK_READY = 3;
 export type GxGpuCommandBufferState = {
 	commandCount: number;
-	executedCommandCount: number;
 	presentCommandCount: number;
 	wordCount: number;
 	commandKind: number[];
@@ -53,7 +52,6 @@ export type GxGpuCommandBufferState = {
 export type GxGpuCommandBufferView = {
 	readonly serial: number;
 	readonly commandCount: number;
-	readonly executedCommandCount: number;
 	readonly presentCommandCount: number;
 	readonly wordCount: number;
 	readonly commandKind: ArrayLike<number>;
@@ -92,7 +90,7 @@ export type GxGpuReadbackView = {
 };
 
 export type GxGpuReadbackPortView = GxGpuReadbackView & {
-	claimReadback(executedCommandCount: number): boolean;
+	claimReadback(commandCount: number): boolean;
 	completeReadback(token: number): void;
 };
 
@@ -193,8 +191,8 @@ class GxGpuReadbackPort extends GxGpuReadbackContext implements GxGpuReadbackPor
 		this.updateDmaRequest();
 	}
 
-	public claimReadback(executedCommandCount: number): boolean {
-		if (this.phase !== GX_GPU_READBACK_PENDING || executedCommandCount !== this.fenceCommandCount) {
+	public claimReadback(commandCount: number): boolean {
+		if (this.phase !== GX_GPU_READBACK_PENDING || commandCount !== this.fenceCommandCount) {
 			return false;
 		}
 		this.phase = GX_GPU_READBACK_SUBMITTED;
@@ -256,7 +254,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 
 	private clearCommandState(): void {
 		this.commandCount = 0;
-		this.executedCommandCount = 0;
 		this.presentCommandCount = 0;
 		this.wordHead = 0;
 		this.wordCount = 0;
@@ -266,7 +263,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 
 	public serial = 0;
 	public commandCount = 0;
-	public executedCommandCount = 0;
 	public presentCommandCount = 0;
 	public wordHead = 0;
 	public wordCount = 0;
@@ -306,26 +302,12 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 
 	public abortReadbackAndQueuedCommands(): void {
 		if (this.readback.phase === GX_GPU_READBACK_IDLE) {
-			// C0 is retained before its execution deadline activates the readback port.
-			const commandIndex = this.executedCommandCount;
-			if (commandIndex === this.commandCount || this.commandKind[commandIndex] !== GX_GPU_COMMAND_READ_VRAM_TO_CPU) {
-				return;
-			}
-			this.commandCount = commandIndex;
-			this.drawCount = this.commandDrawIndex[commandIndex];
-			this.truncateWords(this.commandWordStart[commandIndex]);
-			if (this.presentCommandCount > commandIndex) {
-				this.presentCommandCount = commandIndex;
-			}
 			return;
 		}
 		if (this.readback.phase === GX_GPU_READBACK_PENDING && this.readback.fenceCommandCount !== 0) {
 			this.commandCount = this.readback.fenceCommandCount - 1;
 			this.drawCount = this.commandDrawIndex[this.commandCount];
 			this.truncateWords(this.commandWordStart[this.commandCount]);
-			if (this.executedCommandCount > this.commandCount) {
-				this.executedCommandCount = this.commandCount;
-			}
 			if (this.presentCommandCount > this.commandCount) {
 				this.presentCommandCount = this.commandCount;
 			}
@@ -341,7 +323,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		const wordCount = this.wordCount;
 		return {
 			commandCount,
-			executedCommandCount: this.executedCommandCount,
 			presentCommandCount: this.presentCommandCount,
 			wordCount,
 			commandKind: Array.from(this.commandKind.subarray(0, commandCount)),
@@ -374,7 +355,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 	public restoreState(state: GxGpuCommandBufferState): void {
 		this.publishRevision();
 		this.commandCount = state.commandCount;
-		this.executedCommandCount = state.executedCommandCount;
 		this.presentCommandCount = state.presentCommandCount;
 		this.wordHead = 0;
 		this.wordCount = state.wordCount;
@@ -442,7 +422,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.wordCount = this.wordEnd - nextWordHead;
 		this.wordHead = this.wordCount !== 0 ? nextWordHead : 0;
 		this.commandCount = remainingCommands;
-		this.executedCommandCount -= retiredCommands;
 		this.presentCommandCount = retiredCommands < this.presentCommandCount
 			? this.presentCommandCount - retiredCommands
 			: 0;
@@ -456,7 +435,7 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		if (this.readback.phase !== GX_GPU_READBACK_IDLE) {
 			this.presentCommandCount = this.readback.fenceCommandCount;
 		} else {
-			this.presentCommandCount = this.executedCommandCount;
+			this.presentCommandCount = this.commandCount;
 		}
 	}
 
@@ -481,14 +460,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		for (let index = 0; index < wordCount; ++index) this.words[wordStart + index] = words[index];
 		this.wordCount += wordCount;
 		return wordStart;
-	}
-
-	public completeCommandExecution(commandCount: number): void {
-		this.executedCommandCount = commandCount;
-		const commandIndex = commandCount - 1;
-		if (this.commandKind[commandIndex] === GX_GPU_COMMAND_READ_VRAM_TO_CPU) {
-			this.activateReadback(commandIndex);
-		}
 	}
 
 	public pushCommand(
@@ -544,6 +515,8 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 			this.drawColorStride[draw] = packet.colorStride;
 			this.drawSizeOffset[draw] = packet.sizeOffset;
 		}
+		// A readback owns the port from the command that starts it.
+		if (packet.kind === GX_GPU_COMMAND_READ_VRAM_TO_CPU) this.activateReadback(index);
 	}
 
 	private appendDrawLayout(index: number): void {

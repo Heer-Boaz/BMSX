@@ -8,8 +8,6 @@
 namespace bmsx {
 
 enum class BuiltinFunctionId : uint8_t {
-	// Returning native leaves are a dense prefix, before allocating and
-	// observing services.
 	GetMetatable = 0,
 	StringByte = 1,
 	ToInteger = 2,
@@ -22,7 +20,7 @@ enum class BuiltinFunctionId : uint8_t {
 	Error = 9,
 	PCall = 10,
 	XPCall = 11,
-	SetStringIndex = 12,
+	RawLen = 12,
 	CoroutineCreate = 13,
 	CoroutineResume = 14,
 	CoroutineYield = 15,
@@ -55,17 +53,18 @@ enum class BuiltinFunctionId : uint8_t {
 	Metafield = 42,
 	TableJoin = 43,
 	StringReplacement = 44,
+	TableCreate = 45,
 };
 
-constexpr size_t BUILTIN_FUNCTION_COUNT = 45u;
+constexpr size_t BUILTIN_FUNCTION_COUNT = 46u;
 
 inline constexpr std::array<uint8_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
-	2, 2, 1, 1, 1, 1, 1, 1, // GetMetatable .. Type
-	2, 2, 4, 4, 1, 4, 4, 4, // StringChar .. CoroutineYield
-	4, 4, 4, 4, 1, 1, 1, 1, // CoroutineStatus .. GetFrameRegister
-	1, 1, 1, 1, 1, 2, 2, 2, // SetFrameRegister .. TableCopy
-	2, 1, 4, 16 * 4, 1, 1, 1, 1, // StringFromBytes .. ScalarLiteral (RandomSeed warms up sixteen rounds)
-	4, 2, 2, 2, 1, // ParseNumber, TablePack, Metafield, TableJoin, StringReplacement
+	52, 39, 48, 66, 66, 67, 75, 118,
+	100, 48, 44, 44, 48, 160, 64, 64,
+	48, 48, 64, 48, 48, 48, 48, 48,
+	48, 48, 48, 48, 48, 32, 111, 255,
+	128, 48, 48, 96, 48, 48, 64, 64,
+	128, 128, 48, 255, 128, 160,
 }};
 
 struct LuaBootPrimitive {
@@ -86,7 +85,6 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_error", BuiltinFunctionId::Error },
 	{ "__bmsx_pcall", BuiltinFunctionId::PCall },
 	{ "__bmsx_xpcall", BuiltinFunctionId::XPCall },
-	{ "__bmsx_set_string_index", BuiltinFunctionId::SetStringIndex },
 	{ "__bmsx_coroutine_create", BuiltinFunctionId::CoroutineCreate },
 	{ "__bmsx_coroutine_resume", BuiltinFunctionId::CoroutineResume },
 	{ "__bmsx_coroutine_yield", BuiltinFunctionId::CoroutineYield },
@@ -107,6 +105,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_string_sub", BuiltinFunctionId::StringSub },
 	{ "__bmsx_table_copy", BuiltinFunctionId::TableCopy },
 	{ "__bmsx_table_pack", BuiltinFunctionId::TablePack },
+	{ "__bmsx_table_create", BuiltinFunctionId::TableCreate },
 	{ "__bmsx_table_join", BuiltinFunctionId::TableJoin },
 	{ "__bmsx_string_replacement", BuiltinFunctionId::StringReplacement },
 	{ "__bmsx_string_from_bytes", BuiltinFunctionId::StringFromBytes },
@@ -115,6 +114,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_randomseed", BuiltinFunctionId::RandomSeed },
 	{ "__bmsx_asstring", BuiltinFunctionId::AsString },
 	{ "__bmsx_rawequal", BuiltinFunctionId::RawEqual },
+	{ "__bmsx_rawlen", BuiltinFunctionId::RawLen },
 	{ "__bmsx_presentation", BuiltinFunctionId::Presentation },
 	{ "__bmsx_metafield", BuiltinFunctionId::Metafield },
 	{ "__bmsx_parsenumber", BuiltinFunctionId::ParseNumber },

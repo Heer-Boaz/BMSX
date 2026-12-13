@@ -7,7 +7,7 @@ local allocated_mask<const> = 0x80000000
 local block_size_mask<const> = 0x7fffffff
 local block_header_size<const> = isa.function_alignment
 local minimum_block_size<const> = block_header_size + isa.function_alignment
-local allocation_owners<const> = setmetatable({}, { __mode = 'v' })
+local allocation_owners<const> = __bmsx_setmetatable({}, { __mode = 'v' })
 
 bss runtime_code_arena: u8[arena_capacity]
 bss runtime_code_arena_next_block: word

@@ -4,7 +4,8 @@ import { CallHierarchyDirection } from '../../../ide/editor/contrib/call_hierarc
 import { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_editor/primary_client';
 import { SceneEditorInput } from '../../../ide/workbench/contrib/scene_editor/editor_input';
 import { openSceneFixture } from './studio_scene_source';
-import { check, codePositionBounds, sourcePane, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check, codePositionBounds, sourcePane } from '../../helpers/studio_driver';
 import { editorTextModelService } from '../../../ide/editor/model/model_service';
 import { WorkspaceSearchInput } from '../../../ide/workbench/contrib/workspace_search/editor_input';
 import { WorkspaceSearchPane } from '../../../ide/workbench/contrib/workspace_search/editor_pane';
@@ -45,7 +46,7 @@ return read_authoring_source
 
 /** Standalone renderer workflow over a dedicated test cartridge and independent source fixtures. */
 export async function runStudioMainAuthoring(test: StudioFixture) {
-	await test.until(() => test.ide.sources.activeCartridgeSlot === 0, 'main: dedicated test cartridge starts');
+	await test.until(() => test.ide.sources.activeDomain === 0, 'main: dedicated test cartridge starts');
 	await test.press('ControlRight', 'ShiftRight');
 	await test.runMenuCommand('pause');
 	await testStudioHomeDiscovery(test);
@@ -338,7 +339,7 @@ async function testMainSourceReadability(test: StudioFixture, client: ScenePrima
 /** A newly authored source-only Scene still belongs to its actual installed project's existing entry program. */
 async function testMainProjectRun(test: StudioFixture): Promise<void> {
 	const { ide } = test;
-	const editor = ide.editor, originalGroups = new Set(editor.editorParts.groups), catalog = ide.sources.catalog, image = ide.sources.currentBlua32Media.cartridgeSlots[0]!;
+	const editor = ide.editor, originalGroups = new Set(editor.editorParts.groups), catalog = ide.sources.catalog, image = ide.sources.currentBlua32Media.cartridge!;
 	const context = catalog.getContext(image.sourceContextId), path = 'studio_main_project_run.lua';
 	check(context.programDomain === 'cart' && context.luaSources.can_boot_from_source,
 		'main run: the dedicated test cartridge already owns a source-bootable installed program');

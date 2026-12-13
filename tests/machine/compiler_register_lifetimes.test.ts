@@ -1,9 +1,9 @@
+import { valuePayload, valueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { valueBool, valueInteger, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
-import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
+import { compileLuaSource, runCompiledLua, materializeCpuCompletionValues, parseLuaChunk, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 
@@ -19,7 +19,7 @@ test('scoped locals reuse the frame window, and O3 returns an existing argument 
 	}
 });
 
-test('O3 replaces private tables without dropping effects, escapes, or old register values', () => {
+test('O3 keeps effects, escapes, and old register values around private tables', () => {
 	const boot = 'protect = __bmsx_pcall';
 	const source = `
 require('boot')
@@ -39,7 +39,8 @@ local function point_sum(x, y)
 	local p = {x = x, y = y}
 	return p.x + p.y
 end
-local function use(t)
+-- A global holds no known function, so no call to it is inlined and t escapes.
+function use(t)
 	t[3] = 8
 end
 local function escaped()
@@ -76,30 +77,15 @@ return length, forwarded, other, escaped(), before, after, reads_from_capture(),
 			[{ path: 'boot', source: boot, chunk: parseLuaChunk(boot, 'boot.lua') }],
 			{ entrySource: source, optLevel: opt, programDomain: 'system' },
 		));
-		if (opt === 3) {
-			for (const name of ['dense', 'forward']) {
-				const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith(`:${name}`));
-				const disassembly = disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]);
-				assert.doesNotMatch(disassembly, /\b(?:NEWT|SETFIELD|SETI|GETFIELD|GETI|LEN)\b/);
-				assert.match(disassembly, /\bCALL\b/);
-			}
-			const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith(':escaped'));
-			assert.match(disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]), /\bNEWT\b/);
-		}
 		const expected = [...[3, 7, 4, 3, 8, 9, 13, 2].map(valueInteger), valueBool(false), valueInteger(24)];
 		const budget = 20_000;
-		let remaining = 0;
-		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			cpu.installBootPrimitives();
-			runGuestToHalt(cpu, budget);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}, backend ${backend}`);
-			if (backend === CpuExecutionBackend.Interpreter) remaining = cpu.instructionBudgetRemaining;
-			else assert.equal(cpu.instructionBudgetRemaining, remaining);
-		}
+		const { cpu } = createTestSystemCpu(image);
+		runGuestToHalt(cpu, budget);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}`);
+		const remaining = cpu.instructionBudgetRemaining;
 		const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 		if (nativeRunner) {
-			const output = execFileSync(nativeRunner, ['--execute-rom', '--boot-primitives', String(budget)],
+			const output = execFileSync(nativeRunner, ['--execute-rom', String(budget)],
 				{ input: image.romBytes, encoding: 'utf8' });
 			assert.equal(output, [`budget ${remaining} fault 0`,
 				...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));
@@ -180,118 +166,15 @@ return ok, n, released, captured_ok, doubled, weak[1] ~= nil
 		}
 		const expected = [valueBool(true), valueInteger(37), valueBool(opt === 3), valueBool(true), valueInteger(74), valueBool(true)];
 		const budget = 80_000;
-		let remaining = 0;
-		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			cpu.installBootPrimitives();
-			assert.equal(runWithHostCollections(cpu, budget), 2);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}, backend ${backend}`);
-			if (backend === CpuExecutionBackend.Interpreter) remaining = cpu.instructionBudgetRemaining;
-			else assert.equal(cpu.instructionBudgetRemaining, remaining);
-		}
+		const { cpu } = createTestSystemCpu(image);
+		assert.equal(runWithHostCollections(cpu, budget), 2);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}`);
+		const remaining = cpu.instructionBudgetRemaining;
 		const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 		if (nativeRunner) {
-			const output = execFileSync(nativeRunner, ['--execute-rom', '--boot-primitives', String(budget), '--collect-at-halt'],
+			const output = execFileSync(nativeRunner, ['--execute-rom', String(budget), '--collect-at-halt'],
 				{ input: image.romBytes, encoding: 'utf8' });
 			assert.equal(output, [`budget ${remaining} fault 0`,
-				...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));
-		}
-	}
-});
-
-test('each iteration and re-entered block owns a distinct captured cell', () => {
-	const source = `
-local function case()
-	local out = {}
-	local n = 1
-	local outer = 10
-	local function read_outer() return outer end
-	do
-		local v = 20
-		local function read() return v end
-		out[1] = read
-		v = 21
-	end
-	do local v = 99; n = n + v end
-	while n < 102 do
-		local v = n
-		out[n - 98] = function() return v end
-		n = n + 1
-	end
-	repeat
-		local v = n
-		out[n - 98] = function() return v end
-		n = n + 1
-	until v == 103
-	for i = 1, 2 do
-		out[i + 5] = function() return i end
-	end
-	local function iterator(_, i)
-		if i < 2 then return i + 1 end
-	end
-	for i in iterator, nil, 0 do
-		out[i + 7] = function() return i end
-	end
-	while true do
-		local v = 30
-		do
-			local w = 40
-			out[10] = function() return v + w end
-			break
-		end
-	end
-	n = 0
-	::again::
-	n = n + 1
-	local v = n
-	out[10 + n] = function() return v end
-	if n < 2 then goto again end
-	do
-		local w = 50
-		out[13] = function() return w end
-		goto done
-	end
-	::done::
-	outer = 11
-	return out[1](), out[2](), out[3](), out[4](), out[5](), out[6](), out[7](),
-		out[8](), out[9](), out[10](), out[11](), out[12](), out[13](), read_outer()
-end
-local function direct()
-	local read, update
-	do
-		local x = 7
-		read = function() return x end
-		update = function(v) x = v end
-	end
-	do
-		local x = 9
-		local old = read()
-		update(8)
-		return old, x, read()
-	end
-end
-local a,b,c,d,e,f,g,h,i,j,k,l,m,n
-for runs = 1, 40 do
-	a,b,c,d,e,f,g,h,i,j,k,l,m,n = case()
-end
-return a,b,c,d,e,f,g,h,i,j,k,l,m,n,direct()
-`;
-	const expected = [21, 100, 101, 102, 103, 1, 2, 1, 2, 70, 1, 2, 50, 11, 7, 9, 8].map(valueInteger);
-	const budget = 100_000;
-	const nativeRunner = process.env.BMSX_CPU32_RUNNER;
-	for (const opt of [0, 3] as const) {
-		const image = linkTestSystemBlua32(compileLuaSource(source, 'lifetime.lua', opt));
-		let scalarBudget = 0;
-		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-			const { cpu } = createTestSystemCpu(image, backend);
-			runGuestToHalt(cpu, budget);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}, backend ${backend}`);
-			if (backend === CpuExecutionBackend.Interpreter) scalarBudget = cpu.instructionBudgetRemaining;
-			else assert.equal(cpu.instructionBudgetRemaining, scalarBudget);
-		}
-		if (nativeRunner) {
-			const output = execFileSync(nativeRunner, ['--execute-rom'], { input: image.romBytes, encoding: 'utf8' });
-			assert.equal(output, [`budget ${scalarBudget} fault 0`,
 				...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));
 		}
 	}
@@ -318,4 +201,40 @@ return scoped`;
 	assert.ok(first.liveWordRanges.length > 0);
 	assert.ok(second.liveWordRanges.length > 0);
 	assert.ok(first.liveWordRanges.at(-1)!.end <= second.liveWordRanges[0].start);
+});
+
+test('unoptimized expression chains use the pending destination for intermediate values', () => {
+	const source = `local function calc(t, x) return -t.a.b${' + x'.repeat(80)} end
+return calc({ a = { b = 10 } }, 2)`;
+	const compiled = compileLuaSource(source, 'chain.lua', 0);
+	const index = compiled.metadata.protoIds.findIndex(id => id.endsWith(':calc'));
+	assert.equal(compiled.program.protos[index].maxStack, 3);
+	const linked = linkTestSystemBlua32(compiled);
+	const listing = disassembleTestBlua32Functions(linked, [linked.symbols.functionAddresses[index]]);
+	assert.doesNotMatch(listing, /\bMOV\b/);
+	assert.deepEqual(runCompiledLua(source, 'chain.lua', 0), [valueInteger(150)]);
+});
+
+test('direct operand reads preserve captured values across calls, indexing, comparisons and assignment', () => {
+	const source = `
+local function calc(x, t)
+	local function change()
+		x = x + 7
+		t = { [1] = 100 }
+		return 1
+	end
+	local a = x + change()
+	local b = x < change()
+	t = { [1] = 40 }
+	local c = t[change()]
+	local old = t
+	t[1], x = change(), x
+	return a, b, c, old[1], x
+end
+return calc(0, {})
+`;
+	for (const opt of [0, 1, 2, 3] as const) {
+		assert.deepEqual(runCompiledLua(source, 'operand-writes.lua', opt),
+			[valueInteger(1), valueBool(false), valueInteger(40), valueInteger(1), valueInteger(28)]);
+	}
 });

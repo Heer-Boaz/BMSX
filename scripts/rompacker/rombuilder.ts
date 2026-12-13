@@ -47,13 +47,9 @@ import { applyBlua32LinkValues, type LinkedBlua32Image } from '../../toolchain/t
 import { SYSTEM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_SOURCE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
 import {
-	type Blua32BiosFunctionExport,
 	type Blua32BiosImports,
 } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import {
-	assertSystemBlua32ImageFits,
-	SYSTEM_BLUA32_IMAGE_OFFSET,
-} from '../../toolchain/ts/rompack/system';
+import { assertSystemBlua32ImageFits } from '../../toolchain/ts/rompack/system';
 import { encodeAudioAssetToAdpcm } from './adpcm';
 import {
 	buildBlua32Image,
@@ -85,7 +81,7 @@ import { reportBuildDiagnostics, type BuildReporter } from '../lib/build_reporte
 import type { RomBuildInputs } from './build_inputs';
 import type { RomBuildOutput } from '../../toolchain/ts/rompack/build_manifest';
 import type { TextureAtlasResource, ImageResource, Resource, resourcetype } from './rompacker.rompack';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, SYSTEM_BLUA32_IMAGE_OFFSET, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import {
 	BLUA32_IMAGE_ID,
 	type Blua32BootHeader,
@@ -900,7 +896,8 @@ type BuildRomBlua32TailOptions = {
 	| {
 		domain: 'system';
 		includeSources: boolean;
-		biosExports: ReadonlyArray<Blua32BiosFunctionExport>;
+		publicModules: readonly string[];
+		stringIndexModule?: string;
 	}
 	| {
 		domain: 'cart';
@@ -956,13 +953,13 @@ export function buildRomBlua32Tail(
 		const built = buildBlua32Image({
 			luaModules,
 			generatedLuaModules: [{ path: SYSTEM_ASSET_SYMBOL_MODULE_PATH, ...assetModule }, ...options.generatedLuaModules],
-			loadAddress: SYSTEM_ROM_BASE + imageOffset,
 			ramByteCount: options.ramByteCount,
 			optLevel: options.optLevel,
 			traceStatements: options.traceStatements ?? 'erase',
 			preloadModules: options.preloadModules,
 			domain: 'system',
-			biosExports: options.biosExports,
+			publicModules: options.publicModules,
+			stringIndexModule: options.stringIndexModule,
 		});
 		const linked = built.linked;
 		const imageEndOffset = imageOffset + linked.bytes.byteLength;
@@ -1010,8 +1007,6 @@ export function buildRomBlua32Tail(
 				startupFunctionAddress: linked.startupFunctionAddress,
 				irqFunctionAddress: linked.irqFunctionAddress,
 				exceptionFunctionAddress: linked.exceptionFunctionAddress,
-				staticLayoutTokenLo: linked.symbols.staticLayoutToken.lo,
-				staticLayoutTokenHi: linked.symbols.staticLayoutToken.hi,
 			},
 			layout: {
 				entries: imageLayout.entries.concat(tailLayout.entries),
@@ -1068,8 +1063,6 @@ export function buildRomBlua32Tail(
 			startupFunctionAddress: linked.startupFunctionAddress,
 			irqFunctionAddress: linked.irqFunctionAddress,
 			exceptionFunctionAddress: linked.exceptionFunctionAddress,
-			staticLayoutTokenLo: linked.symbols.staticLayoutToken.lo,
-			staticLayoutTokenHi: linked.symbols.staticLayoutToken.hi,
 		},
 		layout: layoutRomAssetPayloads(executableAssets, true, options.imageOffset),
 		diagnostics: options.includeDiagnostics ? {
@@ -1241,8 +1234,6 @@ export async function finalizeRompack(
 		blua32StartupFunctionAddress: blua32 === null ? 0 : blua32.boot.startupFunctionAddress,
 		blua32IrqFunctionAddress: blua32 === null ? 0 : blua32.boot.irqFunctionAddress,
 		blua32ExceptionFunctionAddress: blua32 === null ? 0 : blua32.boot.exceptionFunctionAddress,
-		blua32StaticLayoutTokenLo: blua32 === null ? 0 : blua32.boot.staticLayoutTokenLo,
-		blua32StaticLayoutTokenHi: blua32 === null ? 0 : blua32.boot.staticLayoutTokenHi,
 		blua32DiagnosticDirectoryOffset: diagnosticDirectoryOffset,
 		metadataOffset: layout.metadataOffset,
 		metadataLength: layout.metadataLength,

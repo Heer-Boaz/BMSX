@@ -1,10 +1,11 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
 import { ActorLabEditorPane } from '../../ide/workbench/contrib/actor_lab/editor_pane';
 import { captureActorTarget } from '../../ide/workbench/contrib/actor_lab/target';
 import { findRuntimeActor } from '../../ide/workbench/contrib/actor_lab/runtime';
-import { numberToHost, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { numberToHost } from '../../machine/ts/machine/cpu/values/value';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { SceneEditorInput } from '../../ide/workbench/contrib/scene_editor/editor_input';
 import { SceneEditorPane } from '../../ide/workbench/contrib/scene_editor/editor_pane';
@@ -134,7 +135,7 @@ test('runtime source correspondence survives duplicate registry IDs but not proc
 			const marker = 'scene_library.instantiate(live_scene.id)';
 			cart.pushEditOperations([{ offset: cart.buffer.getText().indexOf(marker) + marker.length, deleteLength: 0, text: `
 	scene_library.register(live_scene.id, { objects = {
-		{ member_id = 'runner', definition_id = 'studio_test.actor', position = { x = 80, y = 100 }, options = { id = 'replacement' } },
+		{ member_id = 'runner', definition_id = 'studio_test.actor', x = 80, y = 100, options = { id = 'replacement' } },
 	} })
 	scene_library.instantiate(live_scene.id)
 	scene:spawn('studio_test.actor', { id = 'procedural' })` }]);

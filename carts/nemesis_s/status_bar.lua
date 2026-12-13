@@ -155,22 +155,22 @@ function status_bar:bind()
 	local rows<const> = self.rows
 	for player_index = 1, #rows do
 		local state<const> = rows[player_index].player_state
-		self.events:on({
+		self:on({
 			event = player_state_events.lives_changed,
 			emitter = state.id,
 			handler = refresh_lives,
 		})
-		self.events:on({
+		self:on({
 			event = player_state_events.powerup_selection_changed,
 			emitter = state.id,
 			handler = refresh_powerups,
 		})
-		self.events:on({
+		self:on({
 			event = player_state_events.powerup_level_changed,
 			emitter = state.id,
 			handler = refresh_powerups,
 		})
-		self.events:on({
+		self:on({
 			event = player_state_events.powerup_loadout_changed,
 			emitter = state.id,
 			handler = refresh_powerups,

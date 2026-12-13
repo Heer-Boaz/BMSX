@@ -1,0 +1,9 @@
+tables: rebuild=TableRecord::resize\(
+tables: other=TableRecord::|GcHeap::allocateTable|CPU::executeNewTable
+decode=CPU::(?:refreshWord|selectDispatchOp)|verifyInstructionWord
+slots=BasicValueSpan<
+call/return/activation=CPU::(?:executeCall|executeReturn|pushFrame|writeReturnValues)
+audio=Apu|AudioOutput|AudioService
+video=GxGpu|GxDevice|SoftwareBackend|blitOpaquePixels|writeGx|video_refresh
+GC and heap=GcHeap::|HeapAllocator::|::markRootBank
+remaining runLoop context=CPU::runLoop

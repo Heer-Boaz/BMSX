@@ -17,8 +17,8 @@ export class DebuggerSourceContext {
 		const state = this.state.sources;
 		const result: { source: string; domain: ResourceDomain; contextId: string; path: string; symbols: boolean }[] = [];
 		this.sources.clear();
-		for (const domain of [-1, 0, 1] as const) {
-			const image = domain === -1 ? state.currentBlua32Media.system : state.currentBlua32Media.cartridgeSlots[domain];
+		for (const domain of [-1, 0] as const) {
+			const image = domain === -1 ? state.currentBlua32Media.system : state.currentBlua32Media.cartridge;
 			if (image === null) continue;
 			for (const [modulePath, record] of image.sources) {
 				const resource = { contextId: image.sourceContextId, path: record.displayPath }, source = `${this.id}/${this.serial++}`;
@@ -32,7 +32,7 @@ export class DebuggerSourceContext {
 		const source = this.sources.get(handle);
 		if (source === undefined) throw new StudioToolInputError('Installed-source handle does not belong to the current catalog');
 		const media = this.state.sources.currentBlua32Media;
-		if ((source.domain === -1 ? media.system : media.cartridgeSlots[source.domain]) !== source.image) {
+		if ((source.domain === -1 ? media.system : media.cartridge) !== source.image) {
 			throw new StudioToolInputError('Installed source expired; list the target\'s current debug sources');
 		}
 		return source;

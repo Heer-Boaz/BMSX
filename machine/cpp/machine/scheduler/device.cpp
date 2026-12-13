@@ -31,7 +31,7 @@ i64 DeviceScheduler::currentNowCycles() const {
 	return m_activeSliceBaseCycle + (m_activeSliceBudgetCycles - m_cpu.instructionBudgetRemaining);
 }
 
-RunResult DeviceScheduler::runCpuSlice(int targetDepth, int sliceBudget, u32 targetThread, CpuRunKind kind) {
+RunResult DeviceScheduler::runCpuSlice(int sliceBudget) {
 	beginCpuSlice(sliceBudget);
 	ScopeExit activeSlice([this]() { endCpuSlice(); });
 #if defined(BMSX_DIAGNOSTIC_CPU_TIMING)
@@ -40,28 +40,20 @@ RunResult DeviceScheduler::runCpuSlice(int targetDepth, int sliceBudget, u32 tar
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	// Same admission/consumption boundary as CpuTopologyDiagnostic::scheduler;
 	// this bounded probe needs the cumulative count/sum, not its histograms.
-	const DiagnosticExecutionProfile before = m_cpu.diagnosticExecutionProfile();
-	const auto result = m_cpu.runUntilDepth(targetDepth, sliceBudget, targetThread, kind);
-	const auto& after = m_cpu.diagnosticExecutionProfile();
+	const DiagnosticOpcodeCounts before = m_cpu.diagnosticOpcodeCounts();
+	const auto result = m_cpu.run(sliceBudget);
+	const auto& after = m_cpu.diagnosticOpcodeCounts();
 	const i64 consumed = static_cast<i64>(sliceBudget) - m_cpu.instructionBudgetRemaining;
-	const i64 native = after.nativeOriginCycles - before.nativeOriginCycles;
 	++diagnosticCpuSliceCount;
 	diagnosticCpuSliceConsumedCycles += consumed;
-	diagnosticNativeOriginCycles += native;
-	diagnosticInterpreterRuntimeCycles += consumed - native;
-	diagnosticNativeOpcodes.newt += after.nativeOpcodes.newt - before.nativeOpcodes.newt;
-	diagnosticNativeOpcodes.call += after.nativeOpcodes.call - before.nativeOpcodes.call;
-	diagnosticNativeOpcodes.setfield += after.nativeOpcodes.setfield - before.nativeOpcodes.setfield;
-	diagnosticNativeOpcodes.concat += after.nativeOpcodes.concat - before.nativeOpcodes.concat;
-	diagnosticNativeOpcodes.concatn += after.nativeOpcodes.concatn - before.nativeOpcodes.concatn;
-	diagnosticInterpreterOpcodes.newt += after.interpreterOpcodes.newt - before.interpreterOpcodes.newt;
-	diagnosticInterpreterOpcodes.call += after.interpreterOpcodes.call - before.interpreterOpcodes.call;
-	diagnosticInterpreterOpcodes.setfield += after.interpreterOpcodes.setfield - before.interpreterOpcodes.setfield;
-	diagnosticInterpreterOpcodes.concat += after.interpreterOpcodes.concat - before.interpreterOpcodes.concat;
-	diagnosticInterpreterOpcodes.concatn += after.interpreterOpcodes.concatn - before.interpreterOpcodes.concatn;
+	diagnosticInterpreterOpcodes.newt += after.newt - before.newt;
+	diagnosticInterpreterOpcodes.call += after.call - before.call;
+	diagnosticInterpreterOpcodes.setfield += after.setfield - before.setfield;
+	diagnosticInterpreterOpcodes.concat += after.concat - before.concat;
+	diagnosticInterpreterOpcodes.concatn += after.concatn - before.concatn;
 	return result;
 #else
-	return m_cpu.runUntilDepth(targetDepth, sliceBudget, targetThread, kind);
+	return m_cpu.run(sliceBudget);
 #endif
 }
 

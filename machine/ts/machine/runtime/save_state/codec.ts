@@ -1,9 +1,9 @@
-import type { PendingMemoryKind } from '../../cpu/memory_operation';
+import type { Value } from '../../../spec/blua32/value';
+import type { PendingMemoryKind } from '../../cpu/interpreter/memory_operation';
 import type { MemoryAccessKind } from '../../../spec/blua32/memory_access_kind';
 import { BinaryReader, BinarySize, BinaryWriter, type BinarySink } from '../../../common/serializer/binary_stream';
 import type { MachineSaveState } from '../../save_state';
-import { AllocationRecovery, PendingAllocationKind, type CpuRuntimeState, type PendingAllocation } from '../../cpu/cpu';
-import type { Value } from '../../cpu/value';
+import type { CpuRuntimeState } from '../../cpu/cpu';
 import type { IrqControllerState } from '../../devices/irq/save_state';
 import type { CartridgeCardState, CartridgeControllerState, CartridgeMailboxState } from '../../devices/cartridge/contracts';
 import type { AudioControllerState, ApuBadpDecoderSaveState, ApuBiquadFilterState, ApuOutputState, ApuOutputVoiceState, ApuSampleTransferState } from '../../devices/audio/save_state';
@@ -31,7 +31,7 @@ import type { FrameLoopStateSnapshot } from '../frame/loop';
 import type { FrameState } from '../frame/state';
 import type { RuntimeSaveMachineState } from '../save_machine_state';
 import type { RuntimeSaveState } from '../save_state';
-import { EXECUTION_DOMAIN_COUNT, type ExecutionDomainId } from '../../../spec/blua32/execution_domain';
+import type { ExecutionDomainId } from '../../../spec/blua32/execution_domain';
 import { APU_COMMAND_FIFO_CAPACITY, APU_COMMAND_FIFO_REGISTER_WORD_COUNT, APU_PARAMETER_REGISTER_COUNT, APU_SAMPLE_RAM_BYTES, APU_SLOT_COUNT, APU_SLOT_REGISTER_WORD_COUNT, APU_TRANSFER_FIFO_WORD_CAPACITY } from '../../../spec/audio/apu';
 import { GEOMETRY_CONTROLLER_REGISTER_COUNT, GEO_OVERLAP2D_INSTANCE_WORDS, GEO_SAT2_MAX_POLY_VERTICES,
 	GEO_SAT2_RESULT_BYTES, GEO_XFORM2_AABB_BYTES, GEO_XFORM2_MAX_VERTICES, GEO_VERTEX2_BYTES } from '../../devices/geometry/contracts';
@@ -87,7 +87,6 @@ function writeFrameState(writer: BinarySink, state: FrameState): void {
 	writer.i64(state.cycleBudgetGranted);
 	writer.i64(state.cycleCarryGranted);
 	writer.i64(state.activeCpuUsedCycles);
-	writer.i32(state.deferredAllocationCycles);
 }
 
 function readFrameState(reader: BinaryReader): FrameState {
@@ -97,7 +96,6 @@ function readFrameState(reader: BinaryReader): FrameState {
 		cycleBudgetGranted: reader.i64(),
 		cycleCarryGranted: reader.i64(),
 		activeCpuUsedCycles: reader.i64(),
-		deferredAllocationCycles: reader.i32(),
 	};
 }
 
@@ -147,23 +145,15 @@ function readCartridgeCardState(reader: BinaryReader): CartridgeCardState {
 }
 
 function writeCartridgeControllerState(writer: BinarySink, state: CartridgeControllerState): void {
-	writer.u32(state.selectionWord);
-	for (const value of state.slots) {
-		writer.bool(value !== null);
-		if (value !== null) {
-			writeCartridgeCardState(writer, value);
-		}
-	}
+	writer.bool(state.card !== null);
+	if (state.card !== null) writeCartridgeCardState(writer, state.card);
+	writer.u32(state.imageFault);
+	writer.u32(state.imageFaultAddress);
 }
 
 function readCartridgeControllerState(reader: BinaryReader): CartridgeControllerState {
-	return {
-		selectionWord: reader.u32(),
-		slots: [
-		reader.bool() ? readCartridgeCardState(reader) : null,
-		reader.bool() ? readCartridgeCardState(reader) : null,
-	],
-	};
+	const card = reader.bool() ? readCartridgeCardState(reader) : null;
+	return { card, imageFault: reader.u32(), imageFaultAddress: reader.u32() };
 }
 
 function writeMemoryBusState(writer: BinarySink, state: MemoryBusState): void {
@@ -380,7 +370,6 @@ function readGeometryControllerState(reader: BinaryReader): GeometryControllerSt
 
 function writeGxGpuCommandBufferState(writer: BinarySink, state: GxGpuCommandBufferState): void {
 	writer.u64(state.commandCount);
-	writer.u64(state.executedCommandCount);
 	writer.u64(state.presentCommandCount);
 	writer.u64(state.wordCount);
 	writer.u32(state.commandKind.length);
@@ -424,7 +413,6 @@ function writeGxGpuCommandBufferState(writer: BinarySink, state: GxGpuCommandBuf
 function readGxGpuCommandBufferState(reader: BinaryReader): GxGpuCommandBufferState {
 	return {
 		commandCount: reader.u64(),
-		executedCommandCount: reader.u64(),
 		presentCommandCount: reader.u64(),
 		wordCount: reader.u64(),
 		commandKind: reader.u8s(reader.u32()),
@@ -621,7 +609,6 @@ function writeGxGpuState(writer: BinarySink, state: GxGpuState): void {
 	writer.u32(state.gp0IngressPolylineWordsPerVertex);
 	writer.u32(state.gp0IngressPolylinePayloadPhase);
 	writer.i64(state.pendingCommandCycles);
-	writer.u64(state.pendingCommandTargetCount);
 	writer.u32(state.gp0ImageLoadWordsRemaining);
 	writer.u64(state.gp0ImageLoadCommandWordStart);
 	writer.u32(state.gp0ImageLoadCommandWordCount);
@@ -680,7 +667,6 @@ function readGxGpuSaveState(reader: BinaryReader, gxGpuVramByteCount: number): G
 		gp0IngressPolylineWordsPerVertex: reader.u32(),
 		gp0IngressPolylinePayloadPhase: reader.u32(),
 		pendingCommandCycles: reader.i64(),
-		pendingCommandTargetCount: reader.u64(),
 		gp0ImageLoadWordsRemaining: reader.u32(),
 		gp0ImageLoadCommandWordStart: reader.u64(),
 		gp0ImageLoadCommandWordCount: reader.u32(),
@@ -812,7 +798,6 @@ function readApuBadpDecoderSaveState(reader: BinaryReader): ApuBadpDecoderSaveSt
 
 function writeApuOutputVoiceState(writer: BinarySink, state: ApuOutputVoiceState): void {
 	writer.u32(state.slot);
-	writer.u32(state.sourceCartridgeSlot);
 	writer.i64(state.cursorQ16);
 	writer.i32(state.phaseRemainder);
 	writer.i32(state.gainQ12);
@@ -828,7 +813,6 @@ function writeApuOutputVoiceState(writer: BinarySink, state: ApuOutputVoiceState
 function readApuOutputVoiceState(reader: BinaryReader): ApuOutputVoiceState {
 	return {
 		slot: reader.u32(),
-		sourceCartridgeSlot: reader.u32(),
 		cursorQ16: reader.i64(),
 		phaseRemainder: reader.i32(),
 		gainQ12: reader.i32(),
@@ -1117,7 +1101,7 @@ function readRuntimeSaveMachineState(reader: BinaryReader, gxGpuVramByteCount: n
 }
 
 function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void {
-	writer.i32(state.executionCartridgeSlot);
+	writer.i32(state.activeExecutionDomainId);
 	writer.i32(state.programExecutionDomainId);
 	writer.u32(state.systemGlobals.base);
 	writer.u32(state.systemGlobals.capacity);
@@ -1125,7 +1109,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.globals.base);
 	writer.u32(state.globals.capacity);
 	writer.u32(state.globals.count);
-	writer.u64(state.stringIndexTable);
 	writer.u32(state.rootThreadAddress);
 	writer.u32(state.activeThreadAddress);
 	writer.u32(state.completionThreadAddress);
@@ -1133,12 +1116,9 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	for (const value of state.completionValues) writer.u64(value);
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
-	writer.u32s(state.constantPoolBases);
-	writer.u32s(state.globalMapBases);
 	writer.bool(state.hardHalted);
 	writer.u32(state.lastPc);
-	writer.u32(state.haltedUntilIrqThreadAddress);
-	writer.i32(state.haltedUntilIrqFrameDepth);
+	writer.bool(state.waitingForInterrupt);
 	writer.bool(state.interruptEventPending);
 	writer.bool(state.memoryWriteBlocked);
 	writer.u32(state.memoryWriteBlockedAddress);
@@ -1149,23 +1129,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.pendingMemory.accessKind);
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
-	const pending = state.pendingAllocation;
-	writer.u32(pending === null ? AllocationRecovery.None : pending.recovery);
-	if (pending !== null) {
-		writer.u32(pending.instructionPc);
-		writer.u32(pending.lastPc);
-		writer.u32(pending.nextPc);
-		writer.u32(pending.kind);
-		if (pending.kind === PendingAllocationKind.TableAssignment) {
-			writer.u32(pending.receiver);
-			writer.u64(pending.key);
-			writer.u64(pending.value);
-		} else {
-			writer.i32(pending.destination);
-			writer.i32(pending.arraySize);
-			writer.i32(pending.hashSize);
-		}
-	}
 	writer.u32(state.statusWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
@@ -1181,41 +1144,21 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.bool(state.yieldRequested);
 }
 
-function readPendingAllocation(reader: BinaryReader): PendingAllocation | null {
-	const recovery = reader.u32() as AllocationRecovery;
-	if (recovery === AllocationRecovery.None) return null;
-	const instructionPc = reader.u32(), lastPc = reader.u32(), nextPc = reader.u32();
-	const kind = reader.u32() as PendingAllocationKind;
-	switch (kind) {
-		case PendingAllocationKind.TableAssignment:
-			return { recovery, instructionPc, lastPc, nextPc, kind, receiver: reader.u32(),
-				key: reader.u64() as Value, value: reader.u64() as Value };
-		case PendingAllocationKind.TableCreation:
-			return { recovery, instructionPc, lastPc, nextPc, kind, destination: reader.i32(), arraySize: reader.i32(), hashSize: reader.i32() };
-		default:
-			throw new Error('Unsupported pending allocation kind.');
-	}
-}
-
 function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 	return {
-		executionCartridgeSlot: reader.i32() as ExecutionDomainId,
+		activeExecutionDomainId: reader.i32() as ExecutionDomainId,
 		programExecutionDomainId: reader.i32() as ExecutionDomainId,
 		systemGlobals: { base: reader.u32(), capacity: reader.u32(), count: reader.u32() },
 		globals: { base: reader.u32(), capacity: reader.u32(), count: reader.u32() },
-		stringIndexTable: reader.u64() as Value,
 		rootThreadAddress: reader.u32(),
 		activeThreadAddress: reader.u32(),
 		completionThreadAddress: reader.u32(),
 		completionValues: reader.u64s(reader.u32()) as Value[],
 		lastExecutionDomainId: reader.i32() as ExecutionDomainId,
 		executionResidencyMask: reader.u32(),
-		constantPoolBases: reader.u32s(EXECUTION_DOMAIN_COUNT),
-		globalMapBases: reader.u32s(EXECUTION_DOMAIN_COUNT),
 		hardHalted: reader.bool(),
 		lastPc: reader.u32(),
-		haltedUntilIrqThreadAddress: reader.u32(),
-		haltedUntilIrqFrameDepth: reader.i32(),
+		waitingForInterrupt: reader.bool(),
 		interruptEventPending: reader.bool(),
 		memoryWriteBlocked: reader.bool(),
 		memoryWriteBlockedAddress: reader.u32(),
@@ -1225,7 +1168,6 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 			accessKind: reader.u32() as MemoryAccessKind,
 			registerIndex: reader.i32(), wordCount: reader.i32(),
 		},
-		pendingAllocation: readPendingAllocation(reader),
 		statusWord: reader.u32(),
 		causeWord: reader.u32(),
 		epcWord: reader.u32(),

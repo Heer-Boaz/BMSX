@@ -2,7 +2,7 @@ local frame_count<const> = __bmsx_frame_count
 local frame_header<const> = __bmsx_frame_header
 local running<const> = __bmsx_coroutine_running
 local terminal<const> = require('tty/terminal')
-local console<const> = require('tty/console')
+local console_display<const> = require('tty/console_display')
 local layout<const> = require('tty/layout')
 local monitor_editor<const> = require('shell/editor')
 local monitor_commands<const> = require('shell/commands')
@@ -21,8 +21,7 @@ local input_control<const>: *word = 0x08000064
 local input_keys<const>: *word[8] = 0x0800006c
 local system_control<const>: *word = 0x0801034c
 local system_status<const>: *word = 0x08010350
-local cart_select<const>: *word = 0x08010420
-local supervisor_fault_domain<const>: *word = 0x0801043c
+local supervisor_fault_domain<const>: *word = 0x08010440
 
 local irq_vblank<const> = 0x0004
 local irq_dma_done<const> = 0x0001
@@ -146,7 +145,7 @@ local pump_output<const> = function(line_limit)
 	terminal.follow_output()
 	for line = 1, line_limit do
 		local result<const> = monitor_commands.next_row(monitor_output_row)
-		console.write_row(monitor_output_row)
+		console_display.write_row(monitor_output_row)
 		if result == monitor_commands.row_done then
 			finish_output()
 			return
@@ -160,8 +159,8 @@ local print_evaluation<const> = function(succeeded, ...)
 	if succeeded then
 		if select('#', ...) ~= 0 then print(...) end
 	else
-		console.flush()
-		console.write_line(tostring((...)), terminal.palette_error)
+		console_display.flush()
+		console_display.write_line(tostring((...)), terminal.palette_error)
 	end
 end
 
@@ -179,7 +178,7 @@ local handle_command_action<const> = function(action, source_first, context, fra
 		else
 			print_evaluation(repl.evaluate(monitor_editor.source(source_first), '=terminal:monitor', context))
 		end
-		console.flush()
+		console_display.flush()
 		write_prompt()
 	else
 		write_prompt()
@@ -403,8 +402,7 @@ local scan_keyboard<const> = function()
 	return continue_requested
 end
 
-local leave_monitor<const> = function(saved_status, saved_epc, saved_cart_select, owns_supervisor_context)
-	*cart_select = saved_cart_select
+local leave_monitor<const> = function(saved_status, saved_epc, owns_supervisor_context)
 	cop0.epc = saved_epc
 	cop0.status = saved_status
 	if owns_supervisor_context then
@@ -428,7 +426,6 @@ function monitor.enter(error_value)
 	local saved_bad_address<const> = cop0.bad_address
 	local saved_lua_fault_reason<const> = cop0.lua_fault_reason
 	local saved_irq_mask<const> = *irq_mask
-	local saved_cart_select<const> = *cart_select
 	local owns_supervisor_context<const> = (*system_status & system_supervisor_resumable) == 0
 
 	-- Firmware owns exception classification. NMI completes an already quiesced
@@ -438,11 +435,7 @@ function monitor.enter(error_value)
 		*system_control = system_supervisor_enter
 	else
 		*system_control = system_supervisor_fault
-		local fault_domain<const> = *supervisor_fault_domain
-		if fault_domain ~= 0xffffffff then
-			*cart_select = fault_domain
-		end
-		source_location.resolve(fault_domain, saved_epc)
+		source_location.resolve(*supervisor_fault_domain, saved_epc)
 	end
 	vblank.clear()
 	*irq_mask = irq_dma_done | irq_vblank
@@ -470,15 +463,9 @@ function monitor.enter(error_value)
 		terminal.columns,
 		retained_frames)
 	dma_transfer.copy_to_gp0(assets.bin_gx_system_texture_addr, assets.bin_gx_system_texture_len >> 2)
-	console.write_line('BMSX BIOS MONITOR', palette_prompt)
-	console.flush()
+	console_display.write_line('BMSX BIOS MONITOR', palette_prompt)
+	console_display.flush()
 	if monitor_commands.start_fault() == monitor_commands.action_output then
-		if (saved_cause & cause_nmi) ~= 0 then
-			local fault_domain<const> = *supervisor_fault_domain
-			if fault_domain ~= 0xffffffff then
-				*cart_select = fault_domain
-			end
-		end
 		pump_output(terminal.page_rows)
 	else
 		write_prompt()
@@ -495,13 +482,13 @@ function monitor.enter(error_value)
 		*input_control = input_arm
 		vblank.wait()
 		if (*system_status & system_supervisor_exit_requested) ~= 0 then
-			leave_monitor(saved_status, saved_epc, saved_cart_select, owns_supervisor_context)
+			leave_monitor(saved_status, saved_epc, owns_supervisor_context)
 			return
 		end
 		local continue_requested<const> = scan_keyboard()
 		terminal.flush()
 		if continue_requested then
-			leave_monitor(saved_status, saved_epc, saved_cart_select, owns_supervisor_context)
+			leave_monitor(saved_status, saved_epc, owns_supervisor_context)
 			return
 		end
 	end

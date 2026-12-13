@@ -2,6 +2,7 @@ local event_emitter<const> = require('cartlib/event_emitter')
 
 local player_state<const> = {}
 player_state.__index = player_state
+player_state.emit = event_emitter.emit_as
 
 -- The original extra-step UP LASER is unlocked in this cart and therefore
 -- occupies its own gauge slot immediately after LASER.
@@ -44,7 +45,7 @@ function player_state:set_lives(lives)
 		return
 	end
 	self.lives = lives
-	self.events:emit(events.lives_changed)
+	self:emit(events.lives_changed)
 end
 
 function player_state:advance_powerup_selection()
@@ -54,7 +55,7 @@ function player_state:advance_powerup_selection()
 	else
 		self.current_powerup_slot = slot
 	end
-	self.events:emit(events.powerup_selection_changed)
+	self:emit(events.powerup_selection_changed)
 end
 
 function player_state:activate_selected_powerup()
@@ -65,7 +66,7 @@ function player_state:activate_selected_powerup()
 	local levels<const> = self.powerup_levels
 	levels[slot] = levels[slot] + 1
 	self.current_powerup_slot = no_powerup_slot
-	self.events:emit(events.powerup_level_changed, slot)
+	self:emit(events.powerup_level_changed, slot)
 	return slot
 end
 
@@ -77,18 +78,18 @@ function player_state:grant_powerup(slot)
 		return false
 	end
 	self.powerup_levels[slot] = self.powerup_levels[slot] + 1
-	self.events:emit(events.powerup_level_changed, slot)
+	self:emit(events.powerup_level_changed, slot)
 	return true
 end
 
 function player_state:remove_powerup(slot)
 	self.powerup_levels[slot] = 0
-	self.events:emit(events.powerup_level_changed, slot)
+	self:emit(events.powerup_level_changed, slot)
 end
 
 function player_state:reset_powerups()
 	reset_powerup_values(self, no_powerup_slot)
-	self.events:emit(events.powerup_loadout_changed)
+	self:emit(events.powerup_loadout_changed)
 end
 
 function player_state:grant_full_loadout()
@@ -96,7 +97,7 @@ function player_state:grant_full_loadout()
 	for slot = powerup_slot.missile, #powerup_max_levels do
 		levels[slot] = powerup_max_levels[slot]
 	end
-	self.events:emit(events.powerup_loadout_changed)
+	self:emit(events.powerup_loadout_changed)
 end
 
 function player_state:lose_life()
@@ -104,20 +105,18 @@ function player_state:lose_life()
 	self:set_lives(lives)
 	local selected_slot<const> = lives < 0 and no_powerup_slot or powerup_slot.speed
 	reset_powerup_values(self, selected_slot)
-	self.events:emit(events.powerup_loadout_changed)
+	self:emit(events.powerup_loadout_changed)
 	return lives
 end
 
 function player_state.new(player_index)
-	local self<const> = setmetatable({
+	return setmetatable({
 		id = player_state_ids[player_index],
 		player_index = player_index,
 		lives = initial_lives,
 		current_powerup_slot = no_powerup_slot,
 		powerup_levels = { 0, 0, 0, 0, 0, 0 },
 	}, player_state)
-	self.events = event_emitter.events_of(self)
-	return self
 end
 
 return {

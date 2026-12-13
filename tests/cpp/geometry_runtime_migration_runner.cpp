@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
 	const std::string mode = argv[1], biosPath = argv[2];
 	const auto bios = readBytes(biosPath);
 	IdleInput input;
-	Runtime runtime({bios, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({bios, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	if (mode == "resume") {
 		resume(runtime, argv[3]);

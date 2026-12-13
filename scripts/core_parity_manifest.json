@@ -41,11 +41,6 @@
 			"reason": "browser_webgpu_render_backend"
 		},
 		{
-			"pattern": "machine/ts/render/backend/color_space.ts",
-			"category": "host",
-			"reason": "browser_present_color_conversion_lut"
-		},
-		{
 			"pattern": "machine/ts/render/headless/**",
 			"category": "host",
 			"reason": "node_headless_render_backend"
@@ -121,7 +116,7 @@
 			"reason": "node_headless_host_overlay_backend"
 		},
 		{
-			"pattern": "machine/ts/machine/cpu/value_slots.ts",
+			"pattern": "machine/ts/machine/cpu/values/value_slots.ts",
 			"category": "cpu_interpreter_exception",
 			"reason": "ts_soa_register_storage_cpp_uses_qnan_boxed_value_words_directly"
 		},
@@ -841,8 +836,8 @@
 		{
 			"ts_cop0": "machine/ts/spec/blua32/cop0.ts",
 			"cpp_cop0": "machine/cpp/spec/blua32/cop0.h",
-			"ts_image_format": "machine/ts/spec/blua32/image_format.ts",
-			"cpp_image_format": "machine/cpp/spec/blua32/image_format.h",
+			"ts_value": "machine/ts/spec/blua32/value.ts",
+			"cpp_value": "machine/cpp/spec/blua32/value.h",
 			"ts_instruction_format": "machine/ts/spec/blua32/instruction_format.ts",
 			"cpp_instruction_format": "machine/cpp/spec/blua32/instruction_format.h",
 			"ts_memory_access": "machine/ts/spec/blua32/memory_access_kind.ts",
@@ -1053,7 +1048,6 @@
 				"ide/runtime/lua_pipeline.ts",
 				"ide/runtime/sources.ts",
 				"toolchain/ts/rompack/blua32_linker.ts",
-				"toolchain/ts/rompack/blua32_revision.ts",
 				"toolchain/ts/rompack/blua32_tail.ts",
 				"toolchain/ts/rompack/rom_prefix_layout.ts"
 			],
@@ -1405,9 +1399,9 @@
 			]
 		},
 		{
-			"ts": "machine/ts/machine/cpu/string_pool.ts",
+			"ts": "machine/ts/machine/cpu/values/string_pool.ts",
 			"cpp_headers": [
-				"machine/cpp/machine/cpu/string_pool.h"
+				"machine/cpp/machine/cpu/values/string_pool.h"
 			]
 		},
 		{
@@ -1569,7 +1563,6 @@
 		{
 			"file": "machine/ts/machine/devices/cartridge/controller.ts",
 			"functions": [
-				"selectedSlot",
 				"bindMappedPage",
 				"readU8",
 				"readU16",
@@ -1584,7 +1577,6 @@
 		{
 			"file": "machine/cpp/machine/devices/cartridge/controller.h",
 			"functions": [
-				"selectedSlot",
 				"readU8",
 				"readU16",
 				"readU32",
@@ -2221,7 +2213,6 @@
 			],
 			"methods": [
 				"connect",
-				"selectedSlot",
 				"installRom",
 				"attachMappedPageInvalidator",
 				"clearMappedPageWriteWatches",

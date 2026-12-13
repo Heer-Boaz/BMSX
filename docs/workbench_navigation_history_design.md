@@ -77,7 +77,7 @@ not overwrite that requested location. The history owner does not calculate
 viewport geometry.
 
 Restoring a destination does not edit source, install Undo state, acquire a
-runtime subject, reset a simulation or invoke Hot Resume. Source changes only
+runtime subject or reset a simulation. Source changes only
 map retained bookmarks. Navigation, working-copy Undo and serialized editor-view
 snapshots have distinct lifetimes.
 

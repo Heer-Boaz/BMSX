@@ -96,7 +96,6 @@ export class ApuOutputMixer {
 				active: false,
 				resident: false,
 				slot,
-				sourceCartridgeSlot: 0,
 				channels: 0,
 				bitsPerSample: 0,
 				sourceBytes: EMPTY_SOURCE_BYTES,
@@ -446,7 +445,6 @@ export class ApuOutputMixer {
 		sourceBytes: ApuSourceByteView,
 		registerWords: ApuParameterRegisterWords,
 	): void {
-		record.sourceCartridgeSlot = sourceBytes.cartridgeSlot;
 		record.channels = source.channels;
 		record.bitsPerSample = source.bitsPerSample;
 		record.sourceBytes = sourceBytes.bytes;

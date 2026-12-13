@@ -1,6 +1,6 @@
 #pragma once
 
-#include "machine/cpu/value_slots.h"
+#include "machine/cpu/values/value_slots.h"
 #include <span>
 
 namespace bmsx::test {

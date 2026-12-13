@@ -1,8 +1,11 @@
-// Consumes the same-build cartlib layout in docs/cartlib_inspection_contract.md.
-import { isNil, numberToHost, valueNil, valuesEqual, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+// Reads same-build cartlib World and object layout in place; each producer names its Studio readers.
+import { INDEX_KEY } from '../../../../machine/ts/spec/blua32/machine_strings';
+import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
+import { isNil, numberToHost, valueInteger, valueIsTable, valueNil, valuesEqual } from '../../../../machine/ts/machine/cpu/values/value';
+import { TABLE_INDEX_CHAIN_LIMIT } from '../../../../machine/ts/machine/cpu/values/table';
 import { createFsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
 import type { ResourceDomain } from '../../../common/resource';
-import { readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
+import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 
@@ -29,26 +32,50 @@ export function runtimeWorld(sources: RuntimeInstalledSourceState, guest: Suspen
 	return world.kind === 'value' && !isNil(world.value) ? world.value : undefined;
 }
 
+/** Admitted World membership: the World module's `objects`, captured by its exported visitor. */
+export function runtimeWorldObjects(sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, world: Value): number | undefined {
+	const objects = readRuntimeLuaModuleCapture(sources, guest, domain, 'cartlib/world/world',
+		guest.readStringMember(world, 'visit_admitted_components'), 'objects');
+	return objects.kind === 'value' ? valuePayload(objects.value) : undefined;
+}
+
 /** The ordinary global registerfile is shared: mounted ROMs are not separate worlds. */
 export function readRuntimeActors(sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain) {
 	const world = readRuntimeLuaModuleExport(sources, guest, domain, 'cartlib/world/world');
 	if (world.kind === 'unavailable') return { domain, status: world.reason } as const;
 	if (isNil(world.value)) return { domain, status: 'uninitialized' } as const;
-	return { domain, status: 'available', objects: valuePayload(guest.readStringMember(world.value, '_objects')) } as const;
+	const objects = runtimeWorldObjects(sources, guest, domain, world.value);
+	if (objects === undefined) return { domain, status: 'not_loaded' } as const;
+	return { domain, status: 'available', objects } as const;
 }
 
 export function findRuntimeActor(sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, hashId: number): Value | undefined {
-	return findWorldActor(guest, runtimeWorld(sources, guest, domain), hashId);
+	return findWorldActor(sources, guest, domain, runtimeWorld(sources, guest, domain), hashId);
 }
 
 /** Lookup from an already resolved World; callers can retain its scalar identity separately. */
-export function findWorldActor(guest: SuspendedGuestSession, world: Value | undefined, hashId: number): Value | undefined {
+export function findWorldActor(sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, world: Value | undefined, hashId: number): Value | undefined {
 	if (world === undefined) return;
-	const objects = valuePayload(guest.readStringMember(world, '_objects'));
+	const objects = runtimeWorldObjects(sources, guest, domain, world);
+	if (objects === undefined) return;
 	for (let i = 1, length = guest.cpu.gc.tables.length(objects); i <= length; i += 1) {
 		const actor = guest.cpu.gc.tables.getInteger(objects, i);
 		if (guest.identityScalar(actor, ValueTag.Table) === hashId) return actor;
 	}
+}
+
+/** cartlib component_class.is_instance: the component's class, then each metatable __index parent. */
+export function runtimeComponentIsInstance(guest: SuspendedGuestSession, component: Value, type: Value): boolean {
+	const tables = guest.cpu.gc.tables;
+	const target = valuePayload(type);
+	let address = tables.metatableAddress(valuePayload(component));
+	for (let depth = 0; address !== 0 && depth < TABLE_INDEX_CHAIN_LIMIT; depth += 1) {
+		if (address === target) return true;
+		const parent = tables.metafield(address, INDEX_KEY);
+		if (!valueIsTable(parent)) return false;
+		address = valuePayload(parent);
+	}
+	return false;
 }
 
 const COMPONENT_TYPES = [
@@ -90,24 +117,20 @@ export class ActorRuntimeTree {
 			const componentCount = guest.cpu.gc.tables.length(components);
 			this.kinds.length = componentCount + 1;
 			this.kinds.fill(-1);
-			const classes = valuePayload(guest.readStringMember(actor, '_components_by_class'));
 			for (let i = 0; i < COMPONENT_TYPES.length; i += 1) {
 				const type = readRuntimeLuaModuleExport(sources, guest, domain, COMPONENT_TYPES[i][0]);
 				if (type.kind !== 'value' || isNil(type.value)) continue;
-				const bucketValue = guest.cpu.gc.tables.get(classes, type.value);
-				if (!isNil(bucketValue)) {
-					const bucket = valuePayload(bucketValue);
-					for (let j = 1, length = guest.cpu.gc.tables.length(bucket); j <= length; j += 1) {
-						const index = numberToHost(guest.readStringMember(guest.cpu.gc.tables.getInteger(bucket, j), '_owner_component_index'));
-						this.kinds[index] = i;
-					}
+				for (let j = 1; j <= componentCount; j += 1) {
+					if (runtimeComponentIsInstance(guest, guest.cpu.gc.tables.getInteger(components, j), type.value)) this.kinds[j] = i;
 				}
 			}
 			for (let i = 1; i <= componentCount; i += 1) {
 				const component = guest.cpu.gc.tables.getInteger(components, i);
 				const type = this.kinds[i];
-				const id = guest.readStringMember(component, type === 1 ? 'tree_id' : 'id');
-				const branch = this.node(guest, root, i - 1, type === 1 ? 'tree' : 'component', component, component, component, id,
+				// Components have no cart-wide identity; name them by their local id or list position.
+				const local = guest.readStringMember(component, type === 1 ? 'tree_id' : 'id_local');
+				const key = type === 1 || !isNil(local) ? local : valueInteger(i);
+				const branch = this.node(guest, root, i - 1, type === 1 ? 'tree' : 'component', component, component, component, key,
 					guest.isTruthy(guest.readStringMember(component, 'enabled')) && root.active,
 					type === -1 ? 'COMPONENT' : COMPONENT_TYPES[type][1]);
 				let count = 0;
@@ -115,7 +138,7 @@ export class ActorRuntimeTree {
 					const machines = valuePayload(guest.readStringMember(component, '_machines'));
 					for (let index = 1, length = guest.cpu.gc.tables.length(machines); index <= length; index++) {
 						const machine = guest.cpu.gc.tables.getInteger(machines, index);
-						const node = this.node(guest, branch, count++, 'machine', machine, machine, component, guest.readStringMember(machine, 'localdef_id'),
+						const node = this.node(guest, branch, count++, 'machine', machine, machine, component, guest.readStringMember(guest.readStringMember(machine, 'definition'), 'id'),
 							branch.active && guest.isTruthy(guest.readStringMember(component, '_started')));
 						this.states(guest, node, machine, component);
 					}
@@ -194,7 +217,8 @@ export class ActorRuntimeTree {
 	private states(guest: SuspendedGuestSession, parent: RetainedActorNode, machine: Value, component: Value): void {
 		const state = parent.value!;
 		const children = valuePayload(guest.readStringMember(state, 'states'));
-		const ids = valuePayload(guest.readStringMember(state, 'state_ids'));
+		// Child order is the definition's; the instance holds only the child nodes.
+		const ids = valuePayload(guest.readStringMember(guest.readStringMember(state, 'definition'), 'state_ids'));
 		const current = guest.readStringMember(state, 'current_id');
 		const stateCount = guest.cpu.gc.tables.length(ids);
 		for (let i = 1; i <= stateCount; i += 1) {

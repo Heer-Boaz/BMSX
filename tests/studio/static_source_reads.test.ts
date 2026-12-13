@@ -1,5 +1,5 @@
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
@@ -9,7 +9,7 @@ import { parseLuaChunk, parseLuaChunkWithRecovery } from '../../toolchain/ts/lua
 import { SourceChangeMap } from '../../toolchain/ts/text/source_changes';
 import { StaticSourceError } from '../../toolchain/ts/lua/static/errors';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { materializeCpuCompletionValues, runCompiledLua, runGuestToHalt } from '../helpers/cpu_test_harness';
 
@@ -300,7 +300,7 @@ return register`;
 			assert.throws(compile, /jumps into the scope of local 'first'/);
 		} else {
 			const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compile()));
-			assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+			assert.equal(cpu.run(100000), RunResult.Halted);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 		}
 	}

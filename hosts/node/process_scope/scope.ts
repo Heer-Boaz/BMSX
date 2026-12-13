@@ -102,7 +102,7 @@ export class ProcessScope {
 		try { product = JSON.parse(await readFile(PROCESS_SCOPE_PRODUCT_FILE, 'utf8')); }
 		catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-			throw new Error('Node host tools are not built. Run npm run build:product:node-host-tools before starting the server.', { cause: error });
+			throw new Error('Node host tools are not built. Run npm run build:product -- --target node-host-tools before starting the server.', { cause: error });
 		}
 		const scope = new ProcessScope(join(PROCESS_SCOPE_PRODUCT_DIRECTORY, product.executable), lock, scratch);
 		try { await scope.acquired.promise; return scope; }

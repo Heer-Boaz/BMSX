@@ -1,5 +1,5 @@
 // Real cartlib_test boot-time PLUS acceptance/publication, observed before ordinary Reboot.
-// Run: npm run ide:test -- cartlib_test tests/ide/gte_plus_window_ux.idetest.js
+// Run: npm test -- ide cartlib_test tests/ide/gte_plus_window_ux.idetest.js
 const press = async (...codes) => {
 	t.controlInput(codes.map(code => ({ type: 'key', code, down: true })));
 	await t.frames(2);

@@ -20,12 +20,10 @@ import {
 } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
-import {
-	CPU,
-	RunResult,
-} from '../../machine/ts/machine/cpu/cpu';
+import { CPU } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
-import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
+import type { Value } from '../../machine/ts/spec/blua32/value';
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 import {
 	INSTRUCTION_BYTES,
@@ -38,11 +36,12 @@ import {
 	writeInstructionWord,
 } from '../../machine/ts/spec/blua32/instruction_format';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import type { ProgramConstant, ProgramFunctionConstant, ProgramMetadata, Proto, UpvalueDesc } from '../../toolchain/ts/lua/compiler/program';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
-import { CART_ROM_BASE, DYNAMIC_RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import {
@@ -52,7 +51,7 @@ import {
 	type LinkedSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
 import { buildBlua32Tail } from '../../toolchain/ts/rompack/blua32_tail';
-import { cartridgeSlots } from './cartridge';
+import { cartridgeCard } from './cartridge';
 import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
@@ -61,8 +60,7 @@ import {
 	BLUA32_FUNCTION_FLAGS_OFFSET,
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
-	BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET,
-	BLUA32_FUNCTION_STATIC,
+	BLUA32_FUNCTION_PROGRAM_ENTRY,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 } from '../../machine/ts/spec/blua32/image_format';
@@ -78,7 +76,6 @@ type TestBlua32Vectors = {
 	sectionInitFunctionAddress: number;
 	irqFunctionAddress: number;
 	exceptionFunctionAddress: number;
-	initFunctionAddress: number;
 };
 
 export type TestBlua32Image = {
@@ -105,13 +102,12 @@ export type TestBlua32ImagePair = {
 };
 
 export type TestBlua32Function = {
-	slotLimits?: Proto['slotLimits'];
 	firstWord: number;
 	wordCount: number;
 	numParams?: number;
 	maxStack?: number;
 	isVararg?: boolean;
-	staticClosure?: boolean;
+	programEntry?: boolean;
 	upvalueDescs?: ReadonlyArray<UpvalueDesc>;
 	/** The function's own constant table; defaults to every source constant in pool order. */
 	constants?: ReadonlyArray<ProgramFunctionConstant>;
@@ -125,10 +121,9 @@ export function writeRamFunction(memory: Memory, recordAddress: number, codeAddr
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, code.byteLength);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_NUM_PARAMS_OFFSET, shape.numParams ?? 0);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_MAX_STACK_OFFSET, shape.maxStack ?? 1);
-	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_FLAGS_OFFSET, shape.flags ?? BLUA32_FUNCTION_STATIC);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_FLAGS_OFFSET, shape.flags ?? BLUA32_FUNCTION_PROGRAM_ENTRY);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, 0);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, 0);
-	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, 0);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, 0);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET, 0);
 	memory.writeBytes(codeAddress, code);
@@ -137,12 +132,41 @@ export function writeRamFunction(memory: Memory, recordAddress: number, codeAddr
 /** The function record of the standard RAM-code fixture: code at DYNAMIC_RAM_BASE, record at the fixture's end. */
 export const TEST_RAM_FUNCTION = DYNAMIC_RAM_BASE + RAM_CODE_FIXTURE_BYTES - 0x40;
 
-/** A system image whose startup frame hosts the standard RAM function. */
-export function linkRamFunctionHostImage(maxStack = 256): TestBlua32Image {
-	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstructionWord(text, 0, instructionAD(Bc.HALT, 0, 0));
-	writeInstructionWord(text, 1, instructionAJ(Bc.JMP, 0, -2));
-	return linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack }] }, RAM_CODE_FIXTURE_BYTES);
+/** Words of a startup function that returns a closure to the host (enterFunction): CLOSURE r0, whose closure
+ * relocation names the target, then RET r0. */
+export const HOST_ENTRY_WORD_COUNT = 2;
+
+export function writeHostEntry(text: Uint8Array, wordIndex = 0): void {
+	writeInstructionWord(text, wordIndex, instructionAD(Bc.CLOSURE, 0, 0));
+	writeInstructionWord(text, wordIndex + 1, instructionAD(Bc.RET, 0, 2));
+}
+
+/** A system image whose startup function hands the host the closure of a RAM function (enterFunction). */
+export function linkRamFunctionHostImage(functionAddress = TEST_RAM_FUNCTION): TestBlua32Image {
+	const text = new Uint8Array(HOST_ENTRY_WORD_COUNT * INSTRUCTION_BYTES);
+	writeHostEntry(text);
+	return linkRawTestSystemBlua32({
+		text,
+		functions: [{ firstWord: 0, wordCount: HOST_ENTRY_WORD_COUNT }],
+		closureRelocations: [{ wordIndex: 0, functionAddress }],
+	}, RAM_CODE_FIXTURE_BYTES);
+}
+
+/** Runs the startup function (writeHostEntry) and takes the closure it returns; then a host call enters the closure
+ * as the root thread's only frame, at its first instruction. Returns the closure. */
+export function enterFunction(cpu: CPU): Value {
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	assert.equal(cpu.getFrameDepth(), 0, 'the startup function has returned');
+	const closure = startupResult(cpu);
+	cpu.beginCompletionCall(closure);
+	return closure;
+}
+
+function startupResult(cpu: CPU): Value {
+	const values: Value[] = [];
+	cpu.readCompletionValues(values);
+	assert.equal(values.length, 1);
+	return values[0];
 }
 
 /** Installs `wordCount` words of `code` as the standard RAM function at DYNAMIC_RAM_BASE. */
@@ -213,8 +237,6 @@ export function writeTestBlua32Rom(linked: LinkedBlua32Image, diagnosticSources:
 		blua32StartupFunctionAddress: linked.startupFunctionAddress,
 		blua32IrqFunctionAddress: linked.irqFunctionAddress,
 		blua32ExceptionFunctionAddress: linked.exceptionFunctionAddress,
-		blua32StaticLayoutTokenLo: linked.symbols.staticLayoutToken.lo,
-		blua32StaticLayoutTokenHi: linked.symbols.staticLayoutToken.hi,
 		blua32DiagnosticDirectoryOffset: 0,
 		metadataOffset: 0,
 		metadataLength: 0,
@@ -237,7 +259,6 @@ function testVectors(compiled: CompiledProgram, linked: LinkedBlua32Image): Test
 		sectionInitFunctionAddress: functionAddresses[compiled.sectionInitProtoIndex],
 		irqFunctionAddress: linked.irqFunctionAddress,
 		exceptionFunctionAddress: linked.exceptionFunctionAddress,
-		initFunctionAddress: linked.layout.header.initFunctionAddress,
 	};
 }
 
@@ -308,12 +329,11 @@ function createRawTestBlua32Object(
 		functions[index] = {
 			constants: tables[index],
 			entryPC: functionSource.firstWord * INSTRUCTION_BYTES,
-			slotLimits: functionSource.slotLimits,
 			codeLen: functionSource.wordCount * INSTRUCTION_BYTES,
 			numParams: functionSource.numParams ?? 0,
 			maxStack: functionSource.maxStack ?? 1,
 			isVararg: functionSource.isVararg ?? false,
-			staticClosure: functionSource.staticClosure ?? true,
+			programEntry: functionSource.programEntry ?? true,
 			upvalueDescs: functionSource.upvalueDescs
 				? Array.from(functionSource.upvalueDescs)
 				: [],
@@ -327,6 +347,10 @@ function createRawTestBlua32Object(
 		: new Array<SourceRange | null>(source.text.byteLength / INSTRUCTION_BYTES).fill(null);
 	const globalNames = source.globalNames ? Array.from(source.globalNames) : [];
 	const systemGlobalNames = source.systemGlobalNames ? Array.from(source.systemGlobalNames) : [];
+	// A system image declares the boot primitive slots reset fills, as every compiled system program does.
+	if (domain === 'system') {
+		for (const { name } of LUA_BOOT_PRIMITIVES) if (!systemGlobalNames.includes(name)) systemGlobalNames.push(name);
+	}
 	const metadata: ProgramMetadata = {
 		optLevel: 0,
 		traceStatements: 'erase',
@@ -336,15 +360,14 @@ function createRawTestBlua32Object(
 		protoDisplayNames: functionIds.slice(),
 		globalNames,
 		systemGlobalNames,
-		exportProtoIdBySlot: {},
-		initParticipants: [],
+		constGlobals: {},
+		moduleTable: null,
+		stringIndex: null,
 		debugRanges,
 		debugInlineCallSites: debugRanges.map(() => []),
 		statementPointsByProto: functions.map(() => []),
-		resumePointsByProto: functions.map(() => []),
 		localSlotsByProto: functions.map(() => []),
-		outerBindingsByProto: functions.map(() => []),
-		staticScopes: { declarations: [], globals: [], bindingsByProto: functions.map(() => []) },
+		staticScopes: { declarations: [], globals: [] },
 		functionDefinitionsByProto: functions.map(() => null),
 		lexicalDeclarations: [],
 		upvalueBindingsByProto: functions.map(() => []),
@@ -355,7 +378,6 @@ function createRawTestBlua32Object(
 			sectionInitProtoIndex: source.startupFunctionIndex ?? 0,
 			irqProtoIndex: source.irqFunctionIndex ?? 0,
 			exceptionProtoIndex: source.exceptionFunctionIndex ?? 0,
-			initProtoIndex: null,
 		},
 		sections: {
 			text: {
@@ -364,8 +386,8 @@ function createRawTestBlua32Object(
 			},
 			rodata: {
 				constPool,
+				tableTemplates: [],
 				moduleProtos: [],
-				moduleExports: [],
 				staticModulePaths: [],
 				bytes: new Uint8Array(0),
 				symbols: [],
@@ -410,7 +432,6 @@ function rawTestVectors(source: TestBlua32Source, linked: LinkedBlua32Image): Te
 		sectionInitFunctionAddress: linked.symbols.functionAddresses[startupFunctionIndex],
 		irqFunctionAddress: linked.irqFunctionAddress,
 		exceptionFunctionAddress: linked.exceptionFunctionAddress,
-		initFunctionAddress: linked.layout.header.initFunctionAddress,
 	};
 }
 
@@ -419,9 +440,7 @@ export function linkRawTestSystemBlua32(source: TestBlua32Source, bssByteCount =
 	const linked = linkSystemBlua32Image(
 		raw.object,
 		raw.metadata,
-		SYSTEM_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
-		[],
 	);
 	return testImage(linked, rawTestVectors(source, linked));
 }
@@ -435,9 +454,7 @@ export function linkRawTestBlua32Pair(
 	const system = linkSystemBlua32Image(
 		systemRaw.object,
 		systemRaw.metadata,
-		SYSTEM_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
-		[],
 	);
 	const cartRaw = createRawTestBlua32Object(cartSource, 'cart', bssByteCount, system.symbols.functionAddresses);
 	const cart = linkCartBlua32Image(
@@ -469,9 +486,7 @@ export function linkTestSystemBlua32(
 	const linked = linkSystemBlua32Image(
 		encodeCompiledProgramObject(compiled),
 		compiled.metadata,
-		SYSTEM_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
-		[],
 	);
 	return {
 		image: linked.layout,
@@ -515,17 +530,36 @@ export function disassembleTestBlua32Functions(
 	return lines.join('\n');
 }
 
+// A system program links the same way for every cart it is paired with.
+const linkedSystems = new WeakMap<CompiledSystemProgram, { linked: ReturnType<typeof linkSystemBlua32Image>; romBytes: Uint8Array }>();
+
+/** `cartDiagnostics` gives the cart a debug build's diagnostics directory. */
+function linkTestSystemOnce(systemCompiled: CompiledSystemProgram) {
+	let linkedSystem = linkedSystems.get(systemCompiled);
+	if (linkedSystem === undefined) {
+		const linked = linkSystemBlua32Image(
+			encodeCompiledProgramObject(systemCompiled),
+			systemCompiled.metadata,
+			LINK_TARGET_RAM_BYTES,
+		);
+		linkedSystem = { linked, romBytes: writeTestBlua32Rom(linked) };
+		linkedSystems.set(systemCompiled, linkedSystem);
+	}
+	return linkedSystem;
+}
+
+/** What a cart compiles and links against: the BIOS imports of the linked system program. */
+export function testBiosImports(systemCompiled: CompiledSystemProgram): Blua32BiosImports {
+	return linkTestSystemOnce(systemCompiled).linked.biosImports;
+}
+
 export function linkTestBlua32Pair(
 	systemCompiled: CompiledSystemProgram,
 	cartCompiled: CompiledCartProgram,
+	cartDiagnostics: Blua32DiagnosticSourceMap | null = null,
 ): TestBlua32ImagePair {
-	const system = linkSystemBlua32Image(
-		encodeCompiledProgramObject(systemCompiled),
-		systemCompiled.metadata,
-		SYSTEM_ROM_BASE + TEST_EXECUTABLE_OFFSET,
-		LINK_TARGET_RAM_BYTES,
-		[],
-	);
+	const linkedSystem = linkTestSystemOnce(systemCompiled);
+	const system = linkedSystem.linked;
 	const cart = linkCartBlua32Image(
 		system.biosImports,
 		encodeCompiledProgramObject(cartCompiled),
@@ -543,34 +577,32 @@ export function linkTestBlua32Pair(
 		cartSymbols: cart.symbols,
 		cartVectors: testVectors(cartCompiled, cart),
 		cartStaticModulePaths: cartCompiled.staticModulePaths,
-		systemRomBytes: writeTestBlua32Rom(system),
-		cartRomBytes: writeTestBlua32Rom(cart),
+		systemRomBytes: linkedSystem.romBytes,
+		cartRomBytes: writeTestBlua32Rom(cart, cartDiagnostics),
 	};
 }
 
 export function createTestSystemCpu(
 	finalized: Pick<TestBlua32Image, 'romBytes'>,
-	executionBackend?: CpuExecutionBackend,
 ): { cpu: CPU; memory: Memory; irqController: IrqController; executionAddressSpace: ExecutionAddressSpace } {
-	const memory = new Memory({ systemRom: finalized.romBytes, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: finalized.romBytes, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const irqController = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
-	const cpu = new CPU(memory, irqController, executionAddressSpace, executionBackend);
+	const cpu = new CPU(memory, irqController, executionAddressSpace);
 	cpu.reset();
 	return { cpu, memory, irqController, executionAddressSpace };
 }
 
 export function createTestBlua32PairCpu(
 	finalized: Pick<TestBlua32ImagePair, 'systemRomBytes' | 'cartRomBytes'>,
-	executionBackend?: CpuExecutionBackend,
 ): { cpu: CPU; memory: Memory; irqController: IrqController; executionAddressSpace: ExecutionAddressSpace } {
 	const memory = new Memory({
 		systemRom: finalized.systemRomBytes,
-		cartridgeSlots: cartridgeSlots(finalized.cartRomBytes),
+		cartridge: cartridgeCard(finalized.cartRomBytes),
 	}, PSX_MACHINE_SPEC.ramBytes);
 	const irqController = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
-	const cpu = new CPU(memory, irqController, executionAddressSpace, executionBackend);
+	const cpu = new CPU(memory, irqController, executionAddressSpace);
 	cpu.reset();
 	return { cpu, memory, irqController, executionAddressSpace };
 }
@@ -578,6 +610,6 @@ export function createTestBlua32PairCpu(
 export function runCompiledTestSystem(compiled: CompiledSystemProgram, cycleBudget: number): CPU {
 	const finalized = linkTestSystemBlua32(compiled);
 	const cpu = createTestSystemCpu(finalized).cpu;
-	assert.equal(cpu.runUntilDepth(0, cycleBudget), RunResult.Halted);
+	assert.equal(cpu.run(cycleBudget), RunResult.Halted);
 	return cpu;
 }

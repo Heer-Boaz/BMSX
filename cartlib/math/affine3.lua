@@ -255,11 +255,37 @@ function affine3.compose(destination, left, right)
 	destination.oz = axz * box + ayz * boy + azz * boz + aoz
 end
 
-function affine3.inverse(destination, source)
-	local xx<const>, xy<const>, xz<const> = source.xx, source.xy, source.xz
-	local yx<const>, yy<const>, yz<const> = source.yx, source.yy, source.yz
-	local zx<const>, zy<const>, zz<const> = source.zx, source.zy, source.zz
-	local ox<const>, oy<const>, oz<const> = source.ox, source.oy, source.oz
+-- left × the node's retained world affine; the right operand stays in the
+-- spatial record instead of being staged into a plain affine first.
+function affine3.compose_world(destination, left, node)
+	local axx<const>, axy<const>, axz<const> = left.xx, left.xy, left.xz
+	local ayx<const>, ayy<const>, ayz<const> = left.yx, left.yy, left.yz
+	local azx<const>, azy<const>, azz<const> = left.zx, left.zy, left.zz
+	local aox<const>, aoy<const>, aoz<const> = left.ox, left.oy, left.oz
+	local bxx<const>, bxy<const>, bxz<const> = node.wxx, node.wxy, node.wxz
+	local byx<const>, byy<const>, byz<const> = node.wyx, node.wyy, node.wyz
+	local bzx<const>, bzy<const>, bzz<const> = node.wzx, node.wzy, node.wzz
+	local box<const>, boy<const>, boz<const> = node.wox, node.woy, node.woz
+	destination.xx = axx * bxx + ayx * bxy + azx * bxz
+	destination.xy = axy * bxx + ayy * bxy + azy * bxz
+	destination.xz = axz * bxx + ayz * bxy + azz * bxz
+	destination.yx = axx * byx + ayx * byy + azx * byz
+	destination.yy = axy * byx + ayy * byy + azy * byz
+	destination.yz = axz * byx + ayz * byy + azz * byz
+	destination.zx = axx * bzx + ayx * bzy + azx * bzz
+	destination.zy = axy * bzx + ayy * bzy + azy * bzz
+	destination.zz = axz * bzx + ayz * bzy + azz * bzz
+	destination.ox = axx * box + ayx * boy + azx * boz + aox
+	destination.oy = axy * box + ayy * boy + azy * boz + aoy
+	destination.oz = axz * box + ayz * boy + azz * boz + aoz
+end
+
+-- Inverts a node's retained world affine into a plain affine record.
+function affine3.inverse_world(destination, node)
+	local xx<const>, xy<const>, xz<const> = node.wxx, node.wxy, node.wxz
+	local yx<const>, yy<const>, yz<const> = node.wyx, node.wyy, node.wyz
+	local zx<const>, zy<const>, zz<const> = node.wzx, node.wzy, node.wzz
+	local ox<const>, oy<const>, oz<const> = node.wox, node.woy, node.woz
 	local cxx<const> = yy * zz - zy * yz
 	local cxy<const> = zy * xz - xy * zz
 	local cxz<const> = xy * yz - yy * xz

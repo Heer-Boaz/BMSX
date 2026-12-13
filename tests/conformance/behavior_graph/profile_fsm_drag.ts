@@ -97,7 +97,7 @@ ${Array.from({ length: registrations }, (_, index) => `machines.register('fixtur
 			assert.equal(model.canUndo, false); assert.equal(provider.canUndo, false);
 			console.log(JSON.stringify({ imported, registrations, capabilityMicroseconds, firstCandidateMicroseconds, movingInsideTargetMicroseconds,
 				reviewPreparationProjectionMicroseconds, reviewRows,
-				boundary: 'Actual source index and native-worker geometry retained before timing. Review timing includes captured workspace context, exact retarget edit, immutable evidence, unified proposal/input projection and disposal. 10 warmups / median of 25 batches. No parser, layout-worker timing, retained pane layout/render, quads, complete pointer dispatch, GPU raster, guest, Hot Resume, heap/GC or complete Studio frame.' }));
+				boundary: 'Actual source index and native-worker geometry retained before timing. Review timing includes captured workspace context, exact retarget edit, immutable evidence, unified proposal/input projection and disposal. 10 warmups / median of 25 batches. No parser, layout-worker timing, retained pane layout/render, quads, complete pointer dispatch, GPU raster, guest, heap/GC or complete Studio frame.' }));
 		} finally { input.dispose(); models.clear(); }
 	}
 }

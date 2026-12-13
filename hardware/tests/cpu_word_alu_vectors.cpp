@@ -1,6 +1,6 @@
 // Uses the C++ CPU value owner's actual Number-to-word conversion; JS vector
 // expectations are the existing language/runtime bitwise results.
-#include "machine/cpu/value.h"
+#include "machine/cpu/values/value.h"
 #include <bit>
 #include <cstdint>
 #include <iostream>

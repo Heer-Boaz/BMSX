@@ -16,7 +16,6 @@ export type NodeToolingMode =
 export interface NodeToolingOptions {
 	debug: boolean;
 	romPath: string;
-	slot1Path: string;
 	frameIntervalMs: number;
 	ttlMs: number;
 	systemRomPath: string;
@@ -33,8 +32,7 @@ export const NODE_TOOLING_HELP = `Run BMSX validation tooling in a headless Node
 Usage: node <bundle>.js [options] [romFolder]
 
 Options:
-  --rom, --slot0, -r <path>  Cartridge slot 0 ROM.
-  --slot1 <path>             Cartridge slot 1 ROM.
+  --rom, -r <path>           Cartridge ROM.
   --frame-interval <ms>      Override the host frame interval.
   --debug                    Use debug ROM artifacts.
   --no-debug                 Use release ROM artifacts.
@@ -57,7 +55,6 @@ export function parseNodeToolingOptions(
 	defaultFrameIntervalMs: number,
 ): NodeToolingCommand {
 	let romPath = '';
-	let slot1Path = '';
 	let romFolder = '';
 	let systemRomPath = '';
 	let debug = artifactDebug;
@@ -100,13 +97,8 @@ export function parseNodeToolingOptions(
 				index += 2;
 				continue;
 			case '--rom':
-			case '--slot0':
 			case '-r':
 				romPath = requiredNodeOptionValue(argv, index, argument);
-				index += 2;
-				continue;
-			case '--slot1':
-				slot1Path = requiredNodeOptionValue(argv, index, argument);
 				index += 2;
 				continue;
 			case '--frame-interval':
@@ -218,7 +210,6 @@ export function parseNodeToolingOptions(
 		options: {
 			debug,
 			romPath: resolvedRomPath,
-			slot1Path: slot1Path ? path.resolve(slot1Path) : '',
 			frameIntervalMs,
 			ttlMs,
 			systemRomPath: resolvedSystemRomPath,

@@ -31,6 +31,11 @@ export function isReservedIntrinsicName(name: string): boolean {
 	return RESERVED_LUA_INTRINSIC_NAME_SET.has(name);
 }
 
+/** A name the language gives meaning, not a global: global declarations do not govern it. */
+export function isLanguageFormName(name: string): boolean {
+	return name === 'require' || isReservedMemoryMapName(name) || isReservedIntrinsicName(name);
+}
+
 export function methodPathToPropertyPath(path: string): string | null {
 	const index = path.lastIndexOf(':');
 	if (index === -1) {

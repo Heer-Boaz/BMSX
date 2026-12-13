@@ -1,14 +1,14 @@
 import type { ProjectContentEntry } from '../../../ide/workbench/contrib/resources/content_index';
 import type { QuickPickItem } from '../../../ide/workbench/services/quick_input/provider';
 import { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_editor/primary_client';
-import type { LuaTableConstructorExpression } from '../../../toolchain/ts/lua/syntax/ast';
 import { createLuaSourceRegistry, registerLuaSourceRecord } from '../../../ide/runtime/source_registry';
 import { SceneEditorPane } from '../../../ide/workbench/contrib/scene_editor/editor_pane';
 import { SceneEditorInput } from '../../../ide/workbench/contrib/scene_editor/editor_input';
 import { editorChromeState } from '../../../ide/workbench/ui/chrome_state';
 import { createTestSourceOnlyLuaRecord, createTestToolingPackage } from '../../helpers/runtime_sources';
 import { SCENE_AUTHORING_IMPORTS, SCENE_AUTHORING_SOURCE } from '../../fixtures/studio/scene_authoring';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 const READONLY_SCENE_AUTHORING_SOURCE = SCENE_AUTHORING_SOURCE.replaceAll('fixture.', 'readonly.');
 
@@ -99,7 +99,7 @@ export async function testSceneSourceEdits(test: StudioFixture): Promise<void> {
 	if (!(primary instanceof ScenePrimaryClient)) throw new Error('Scene document must admit its actual companion controls');
 	const x = primary.details.control.controls[0], selected = scene.view.authoring.selection!;
 	if (selected.kind !== 'member' || selected.entry.kind !== 'object') throw new Error('scene: the selected source occurrence owns its authored origin');
-	const range = scene.view.authoring.document!.analysis.chunk.locations.range((selected.entry.position!.value as LuaTableConstructorExpression).fields[0].value.span);
+	const range = scene.view.authoring.document!.analysis.chunk.locations.range(selected.entry.x!.value.span);
 	const start = model.buffer.offsetAt(range.start.line - 1, range.start.column - 1);
 	const end = model.buffer.offsetAt(range.end.line - 1, range.end.column);
 	const grouped = '-( --[[source-owned anchor]]\n\t0)';

@@ -39,5 +39,5 @@ for (const functions of [32, 1024]) {
 	}) / 10;
 	assert.ok(changes > 0);
 	console.log(JSON.stringify({ functions, collectionMicroseconds, destinationMicroseconds, dependencies: analysis.bindings.length,
-		boundary: '1000 collections / 10000 destination checks per sample; 10 warmups, median of 25. No parse/bind, edit, render or Hot Resume; not heap profiling' }));
+		boundary: '1000 collections / 10000 destination checks per sample; 10 warmups, median of 25. No parse/bind, edit or render; not heap profiling' }));
 }

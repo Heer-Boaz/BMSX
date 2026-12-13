@@ -1,4 +1,4 @@
-import type { GcHeap } from '../../machine/ts/machine/cpu/gc_heap';
+import type { GcHeap } from '../../machine/ts/machine/cpu/heap/gc_heap';
 
 type RecordLifetimes = { observed: Map<number, number>; nextId: number };
 const byHeap = new WeakMap<GcHeap, RecordLifetimes>();

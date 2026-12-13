@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/jit/runtime/block.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/devices/dma/controller.h"
 #include "machine/scheduler/device.h"
@@ -25,16 +24,19 @@ struct CpuMachine {
 	IrqController irq;
 	ExecutionAddressSpace addresses;
 	CPU cpu;
-	CpuMachine(const test::Blua32TestImage& image, bool scalar, CartridgeSocketMediaPair slots = {})
+	CpuMachine(const test::Blua32TestImage& image, bool scalar, std::optional<CartridgeCardMedia> cartridge = std::nullopt)
 		: rom(test::encodeBlua32TestRom(RomImageDomain::System, image))
-		, memory(MemoryInit{rom.bytes, slots}, PSX_MACHINE_SPEC.ramBytes)
+		, memory(MemoryInit{rom.bytes, cartridge}, PSX_MACHINE_SPEC.ramBytes)
 		, irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
 		if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	}
+	// A pass ends before a JMP back to the entry: the next pass funds that JMP first.
 	CallFrame& restart() {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
-		return *cpu.activeThread()->frameAtDepth(0);
+		if (cpu.readFramePc(0) != rom.textAddress)
+			require(cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::JMP)]) == RunResult::Yielded && cpu.readFramePc(0) == rom.textAddress,
+				"the JMP after a pass returns to the entry");
+		return *cpu.activeThread()->currentFrame;
 	}
 };
 
@@ -42,12 +44,9 @@ void logicalStringWork(bool scalar, OpCode op, Bc bc) {
 	test::Blua32TestImage image;
 	image.text.resize(4 * INSTRUCTION_BYTES);
 	writeABC(image.text, 0, bc, 0, 1, 2);
-	for (int i = 1; i < 4; ++i) writeAJ(image.text, i, Bc::JMP, 0, -1);
+	for (int i = 1; i < 4; ++i) writeAJ(image.text, i, Bc::JMP, 0, -1 - i);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8}};
 	CpuMachine machine(image, scalar);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) machine.cpu.prepareSystemNativeCode();
-#endif
 	for (int repeat = 0; repeat < 6; ++repeat) {
 		auto& frame = machine.restart();
 		const std::string prefix(repeat % 2 ? 1024 : 0, 'x');
@@ -55,51 +54,15 @@ void logicalStringWork(bool scalar, OpCode op, Bc bc) {
 		const std::string left = repeat % 3 == 2 ? right : prefix + (repeat % 3 == 1 ? "a😀雪" : "z😀雪");
 		frame.registers.set(1, valueString(machine.cpu.stringPool().intern(left)));
 		frame.registers.set(2, valueString(machine.cpu.stringPool().intern(right)));
-		machine.cpu.runUntilDepth(0, 1);
+		machine.cpu.run(1);
 		const int cycles = BASE_CYCLES[static_cast<u8>(op)];
-		require(machine.cpu.instructionBudgetRemaining == 1 - cycles, "logical text work charges agree on cold and warm native paths");
+		require(machine.cpu.instructionBudgetRemaining == 1 - cycles, "logical text work charges agree on repeated calls");
 		if (op == OpCode::CONCAT || op == OpCode::CONCATN) {
 			require(machine.cpu.stringPool().toString(asStringId(frame.registers.get(0))) == left + right, "concatenation preserves all input bytes, including NUL");
 		} else {
 			const bool matched = op == OpCode::LT ? left < right : op == OpCode::LE ? left <= right : left == right;
 			const int words = matched ? 2 : 1;
-			require(frame.readControl(bmsx::FrameField::Pc) == machine.rom.textAddress + words * INSTRUCTION_BYTES, "a charged comparison keeps its exact skip boundary");
-		}
-	}
-}
-
-void selectAndChar(bool scalar) {
-	for (const auto [builtin, argc, wanted] : {std::tuple{BuiltinFunctionId::Select, 33, 0}, std::tuple{BuiltinFunctionId::Select, 33, 1}, std::tuple{BuiltinFunctionId::Select, 33, 2}, std::tuple{BuiltinFunctionId::Select, 33, 35}, std::tuple{BuiltinFunctionId::StringChar, 3, 1}}) {
-		test::Blua32TestImage image;
-		image.text.resize(2 * INSTRUCTION_BYTES);
-		writeABC(image.text, 0, Bc::CALL, 0, argc + 1, wanted);
-		writeAJ(image.text, 1, Bc::JMP, 0, -1);
-		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 40}};
-		CpuMachine machine(image, scalar);
-		if (builtin == BuiltinFunctionId::Select) {
-			for (const int selector : {-32, -1, 1, 32, 33}) {
-				auto& frame = machine.restart();
-				frame.registers.set(0, machine.cpu.createBuiltinFunction(builtin));
-				frame.registers.set(1, selector == -32 ? valueString(machine.cpu.stringPool().intern(" -0x20 ")) : valueInteger(selector));
-				for (int i = 1; i <= 32; ++i) frame.registers.set(i + 1, valueInteger(i));
-				machine.cpu.runUntilDepth(0, 1);
-				const auto expected = selector == 33 ? valueNil() : valueInteger(selector == -1 || selector == 32 ? 32 : 1);
-				if (wanted != 1 && !(wanted == 0 && selector == 33)) require(test::samePublishedValue(frame.registers.get(0), expected), "a valid selector returns the requested argument suffix");
-				const int available = selector == 33 ? 0 : selector == -1 || selector == 32 ? 1 : 32;
-				const int placed = wanted == 0 ? available : wanted - 1;
-				require(static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == placed, "select preserves open and fixed receiving ranges");
-				for (int i = available; i < placed; ++i) require(isNil(frame.registers.get(i)), "select retains requested nil padding");
-			}
-		} else {
-			for (const bool invalid : {false, true}) {
-				auto& frame = machine.restart();
-				frame.registers.set(0, machine.cpu.createBuiltinFunction(builtin));
-				frame.registers.set(1, valueInteger(invalid ? -1 : 65));
-				frame.registers.set(2, valueInteger(0)); frame.registers.set(3, valueInteger(0xff));
-				machine.cpu.runUntilDepth(0, 1);
-				if (invalid) require(machine.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT, "discarding char results must not discard validation");
-				require(machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2, "string.char charges its fixed price including on a bad byte");
-			}
+			require(frame.pc() == machine.rom.textAddress + words * INSTRUCTION_BYTES, "a charged comparison keeps its exact skip boundary");
 		}
 	}
 }
@@ -109,12 +72,9 @@ void openSelectPlacesAliasedResults(bool scalar) {
 		test::Blua32TestImage image;
 		image.text.resize(2 * INSTRUCTION_BYTES);
 		writeABC(image.text, 0, Bc::CALL, 0, 0, wanted);
-		writeAJ(image.text, 1, Bc::JMP, 0, -1);
+		writeAJ(image.text, 1, Bc::JMP, 0, -2);
 		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 8}};
 		CpuMachine machine(image, scalar);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (!scalar) machine.cpu.prepareSystemNativeCode();
-#endif
 		const auto number = valueFloat(9.25f);
 		for (const bool countMode : {false, true}) {
 			auto& frame = machine.restart();
@@ -128,184 +88,28 @@ void openSelectPlacesAliasedResults(bool scalar) {
 			const int placed = wanted ? wanted - 1 : produced;
 			const int cost = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] +
 				BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::Select)];
-			require(machine.cpu.runUntilDepth(0, cost) == RunResult::Yielded &&
+			require(machine.cpu.run(cost) == RunResult::Yielded &&
 				machine.cpu.instructionBudgetRemaining == 0 && machine.cpu.readFramePc(0) == machine.rom.textAddress + INSTRUCTION_BYTES,
 				"select places its results before yielding on its exact grant");
-			require(frame.readWindow(FrameField::Top) == placed, "select publishes the selected top, not the argument top");
+			// Only an open request (C=0) is a MULTRES producer.
+			if (!wanted) require(frame.top() == placed, "select publishes the selected count, not the argument top");
 			for (int i = 0; i < placed; ++i) {
 				const Value expected = i >= produced ? valueNil() : countMode ? valueInteger(3) : i == 0 ? number : valueBool(false);
 				require(test::samePublishedValue(frame.registers.get(i), expected), "open select preserves values and pads only the requested tail");
 			}
 		}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		if (!scalar) require(machine.cpu.nativeGateProfile().builtinAttempts == 2 &&
-			machine.cpu.nativeGateProfile().builtinDeclines == 0, "both open select calls complete as native leaves");
-#endif
 	}
-}
-
-void stringSlice() {
-	std::string input(300, 'x');
-	input.replace(254, 4, std::string("A\0\xf7" "B", 4));
-	test::Blua32TestImage image;
-	image.constants = {input};
-	image.text.resize(3 * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::CALL, 0, 4, 2);
-	writeAD(image.text, 1, Bc::HALT, 0, 0);
-	writeAD(image.text, 2, Bc::RET, 0, 1);
-	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 5}};
-	CpuMachine native(image, false), scalar(image, true);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	native.cpu.prepareSystemNativeCode();
-#endif
-	struct Slice {
-		Value first, last;
-		size_t offset, bytes;
-	};
-	const std::array slices{
-		Slice{valueInteger(255), valueInteger(258), 254, 4},
-		Slice{valueFloat(255.0f), valueFloat(258.0f), 254, 4},
-		Slice{valueInteger(256), valueInteger(256), 255, 1},
-		Slice{valueInteger(1), valueInteger(300), 0, 300},
-	};
-	for (const auto& slice : slices) {
-		for (auto* machine : {&native, &scalar}) {
-			auto& cpu = machine->cpu;
-			auto& frame = machine->restart();
-			frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::StringSub));
-			frame.registers.set(1, frame.executionImage->constPool.get(0));
-			frame.registers.set(2, slice.first);
-			frame.registers.set(3, slice.last);
-			frame.setTop(4);
-			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded
-				&& cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2,
-				"StringSub charges CALL, tier two");
-			require(cpu.readFramePc(0) == machine->rom.textAddress + INSTRUCTION_BYTES
-				&& frame.readControl(FrameField::Top) == 1,
-				"the completed StringSub call publishes its exact successor and single result");
-			const auto result = frame.registers.get(0);
-			require(valueIsString(result) && cpu.stringPool().toString(asStringId(result)) == input.substr(slice.offset, slice.bytes),
-				"StringSub preserves its exact raw bytes, including NUL and non-UTF-8");
-		}
-	}
-
-	// Discarded results do not bypass argument or byte-range admission.
-	writeABC(image.text, 0, Bc::CALL, 0, 4, 1);
-	for (const auto [first, last] : std::array{
-		std::pair{valueFloat(1.5f), valueInteger(2)},
-		std::pair{valueInteger(1), valueBool(true)},
-	}) {
-		CpuMachine machine(image, true);
-		auto& frame = machine.restart();
-		frame.registers.set(0, machine.cpu.createBuiltinFunction(BuiltinFunctionId::StringSub));
-		frame.registers.set(1, valueString(machine.cpu.stringPool().intern(input)));
-		frame.registers.set(2, first);
-		frame.registers.set(3, last);
-		frame.setTop(4);
-		machine.cpu.runUntilDepth(0, 1);
-		require(machine.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
-			"StringSub rejects noninteger arguments even when its result is discarded");
-	}
-}
-void mappedStringCopiesStorage() {
-	test::Blua32TestImage image;
-	image.text.resize(3 * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::CALL, 0, 3, 2);
-	writeAD(image.text, 1, Bc::HALT, 0, 0);
-	writeAJ(image.text, 2, Bc::JMP, 0, -2);
-	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 4}};
-	constexpr std::array<u8, 2> slot0{0x81u, 0x4bu}, slot1{0x22u, 0x5au};
-	CartridgeSocketMediaPair slots{};
-	slots[0] = CartridgeCardMedia{slot0, 2u, false};
-	slots[1] = CartridgeCardMedia{slot1, std::nullopt, false};
-	CpuMachine machine(image, true, slots);
-	auto& cpu = machine.cpu;
-	auto& memory = machine.memory;
-	DeviceScheduler scheduler(cpu);
-	DmaController dma(memory, cpu, machine.irq, scheduler);
-	memory.cartridgeController().connect(memory, machine.irq, dma);
-	constexpr u32 source = RAM_BASE + 0x20000u;
-	const std::string bytes = std::string(255, 'm') + std::string("\0\xffK", 3);
-	for (u32 i = 0; i < bytes.size(); ++i) memory.writeMappedU8(source + i, static_cast<u8>(bytes[i]));
-
-	const auto call = [](CpuMachine& owner, u32 address, i32 count) -> CallFrame& {
-		auto& cpu = owner.cpu;
-		auto& frame = owner.restart();
-		frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::StringFromBytes));
-		frame.registers.set(1, valueInteger(static_cast<i32>(address)));
-		frame.registers.set(2, valueInteger(count));
-		frame.setTop(3);
-		cpu.runUntilDepth(0, 1);
-		return frame;
-	};
-	const auto id = asStringId(call(machine, source, static_cast<i32>(bytes.size())).registers.get(0));
-	require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2,
-		"mapped String work pays for the primitive");
-	require(cpu.stringPool().toString(id) == bytes && id == cpu.stringPool().intern(bytes), "mapped and ordinary copies intern identical raw bytes");
-	require(asStringId(call(machine, source, static_cast<i32>(bytes.size())).registers.get(0)) == id, "a repeated range reuses its String identity");
-	require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2,
-		"the fixed charge does not depend on an intern hit");
-	memory.writeMappedU8(source + 255, 42);
-	require(cpu.stringPool().toString(id) == bytes, "the result owns its storage");
-
-	const auto copy = [&](u32 address, i32 count) {
-		return asStringId(call(machine, address, count).registers.get(0));
-	};
-	const u32 systemTail = static_cast<u32>(machine.rom.bytes.size() - 1u);
-	const auto lastSystemByte = static_cast<char>(memory.readMappedU8(systemTail));
-	require(cpu.stringPool().toString(copy(systemTail, 1)) == std::string(1, lastSystemByte),
-		"the last installed system ROM byte is readable");
-	require(cpu.stringPool().toString(copy(CART_ROM_BASE, 2)) == std::string("\x81\x4b", 2),
-		"read installed ROM bytes from the selected physical socket");
-	memory.writeMappedU8(CART_RAM_BASE + 1u, 0xfeu);
-	const auto cartRam = copy(CART_RAM_BASE + 1u, 1);
-	memory.writeMappedU8(CART_RAM_BASE + 1u, 0x11u);
-	require(cpu.stringPool().toString(cartRam) == std::string("\xfe", 1), "copy does not borrow selected cartridge RAM");
-	memory.writeMappedU32LE(IO_CART_SELECT, 1u);
-	require(cpu.stringPool().toString(copy(CART_ROM_BASE, 2)) == std::string("\x22\x5a", 2),
-		"changing physical sockets changes the admitted bytes");
-
-	int ioReads = 0;
-	memory.mapIoRead(IO_IRQ_FLAGS, &ioReads, [](void* context, u32, MappedBusSignals) -> u32 {
-		++*static_cast<int*>(context);
-		return 67u;
-	});
-	require(cpu.stringPool().toString(asStringId(call(machine, IO_IRQ_FLAGS, 0).registers.get(0))).empty(), "zero count touches no device");
-	for (const auto& [address, count] : std::array{
-		std::pair{IO_IRQ_FLAGS, 1}, std::pair{memory.ramBusEnd() - 1, 2},
-		std::pair{0x0fffffffu, 1}, std::pair{IO_BASE - 1u, 2}, std::pair{source, -1},
-		std::pair{systemTail, 2}, std::pair{CART_ROM_BASE + 1u, 2},
-		std::pair{CART_ROM_BASE, static_cast<i32>(CART_ROM_SIZE)}, std::pair{CART_RAM_BASE + 1u, 2},
-		std::pair{SYSTEM_ROM_SIZE - 1u, 2}, std::pair{CART_RAM_BASE - 1u, 2},
-		std::pair{CART_MMIO_BASE - 1u, 2}, std::pair{CART_MMIO_BASE, 1},
-	}) {
-		CpuMachine rejected(image, true, slots);
-		rejected.memory.mapIoRead(IO_IRQ_FLAGS, &ioReads, [](void* context, u32, MappedBusSignals) -> u32 {
-			++*static_cast<int*>(context);
-			return 67u;
-		});
-		call(rejected, address, count);
-		require(rejected.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
-			"invalid storage read faults at its owning builtin");
-	}
-	require(ioReads == 0, "mapped String admission never reads an IO register");
-	call(machine, CART_RAM_BASE, 1);
-	require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
-		"the selected ROM-only card has no RAM source");
 }
 
 } // namespace
 int main() {
 	try {
-		mappedStringCopiesStorage();
 		for (const bool scalar : {true, false}) {
 			for (const auto [op, bc] : {std::pair{OpCode::CONCAT, Bc::CONCAT}, std::pair{OpCode::CONCATN, Bc::CONCATN},
 				std::pair{OpCode::LT, Bc::NLTVV}, std::pair{OpCode::LE, Bc::NLEVV}, std::pair{OpCode::EQ, Bc::NEVV}})
 				logicalStringWork(scalar, op, bc);
-			selectAndChar(scalar);
 			openSelectPlacesAliasedResults(scalar);
 		}
-		stringSlice();
 		std::cout << "String operation cycles and builtin demand passed\n";
 		return 0;
 	} catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

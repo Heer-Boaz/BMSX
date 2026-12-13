@@ -1,6 +1,6 @@
+import type { Value } from '../../machine/ts/spec/blua32/value';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { FrameField, FRAME_COMPLETION } from '../../machine/ts/machine/cpu/call_state';
-import type { Value } from '../../machine/ts/machine/cpu/value';
+import { FRAME_COMPLETION } from '../../machine/ts/machine/cpu/frames/call_state';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { ALL_EXECUTION_DOMAINS_MASK, type ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
@@ -11,7 +11,7 @@ import type { RuntimeDebuggerSourceStop } from './source_debugger';
 
 export type RuntimeGuestCall = {
 	readonly domain: ExecutionDomainId;
-	readonly closure: number;
+	readonly closure: Value;
 	/** Materialize new guest values only after the mutation has been admitted. */
 	readonly args: () => readonly Value[];
 };
@@ -57,7 +57,7 @@ export class RuntimeGuestCallPlan implements RuntimeDebuggerControlPlan {
 		// A parked caller can accept an IRQ before the next hook. That IRQ may
 		// reuse the returned call's depth, but it is not its completion root.
 		return this.cpu.readThreadFrameDepth(this.thread) <= this.returnDepth
-			|| this.boundary === 'completion' && (this.cpu.readThreadFrameWord(this.thread, this.returnDepth, FrameField.Flags) & FRAME_COMPLETION) === 0;
+			|| this.boundary === 'completion' && (this.cpu.readThreadFrameFlags(this.thread, this.returnDepth) & FRAME_COMPLETION) === 0;
 	}
 	public willExecute(): void {}
 	public didExecute(): RuntimeDebuggerPlanResult {

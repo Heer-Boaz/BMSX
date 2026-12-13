@@ -13,7 +13,7 @@ namespace bmsx::test {
 // Real device-output owners, with disabled display circuits and a fixed background.
 struct GpuOutputFixture {
 	std::array<u8, 1> rom{};
-	Memory memory{MemoryInit{{rom.data(), 0u}, cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes};
+	Memory memory{MemoryInit{{rom.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes};
 	IrqController irq{memory};
 	ExecutionAddressSpace addressSpace{memory};
 	CPU cpu{memory, irq, addressSpace};

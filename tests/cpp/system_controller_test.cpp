@@ -1,4 +1,7 @@
 #include "spec/bmsx/io.h"
+#include "spec/bmsx/cartridge.h"
+#include "spec/blua32/table_format.h"
+#include "common/endian.h"
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
@@ -19,6 +22,7 @@
 #include "machine/runtime/save_state/codec.h"
 #include "machine/scheduler/device.h"
 #include "support/blua32_test_rom.h"
+#include "support/guest_call.h"
 #include "support/cartridge_fixture.h"
 #include "support/bytecode_writer.h"
 
@@ -34,8 +38,6 @@
 
 namespace {
 
-constexpr std::string_view TEST_CARTRIDGE_CLOSURE_GLOBAL = "test_cartridge_closure";
-constexpr std::string_view TEST_CARTRIDGE_VALUE_GLOBAL = "test_cartridge_value";
 constexpr std::array<std::string_view, 2> TEST_EXTERNAL_CLOSURE_GLOBALS{{
 	"test_external_gte",
 	"test_external_return",
@@ -70,6 +72,11 @@ auto makeRuntimeImage(bmsx::Bc startupOpcode) -> bmsx::test::Blua32TestImage {
 	};
 	image.irqFunctionIndex = 1u;
 	image.exceptionFunctionIndex = 1u;
+	return image;
+}
+
+// The BIOS registers the boot primitives' names; a cart appends only its own.
+auto withBootPrimitives(bmsx::test::Blua32TestImage image) -> bmsx::test::Blua32TestImage {
 	for (const bmsx::LuaBootPrimitive& primitive : bmsx::LUA_BOOT_PRIMITIVES) {
 		image.systemGlobalNames.emplace_back(primitive.name);
 	}
@@ -77,7 +84,7 @@ auto makeRuntimeImage(bmsx::Bc startupOpcode) -> bmsx::test::Blua32TestImage {
 }
 
 auto makeSystemTransferImage(bmsx::u32 cartridgeStartupAddress) -> bmsx::test::Blua32TestImage {
-	bmsx::test::Blua32TestImage image = makeRuntimeImage(bmsx::Bc::RFE);
+	bmsx::test::Blua32TestImage image = withBootPrimitives(makeRuntimeImage(bmsx::Bc::RFE));
 	image.text.resize(bmsx::INSTRUCTION_BYTES * 4u);
 	std::span<bmsx::u8> code(image.text);
 	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
@@ -89,65 +96,6 @@ auto makeSystemTransferImage(bmsx::u32 cartridgeStartupAddress) -> bmsx::test::B
 		{.firstWord = 0u, .wordCount = 3u},
 		{.firstWord = 3u, .wordCount = 1u},
 	};
-	return image;
-}
-
-auto makeExecutionSelectorSystemImage() -> bmsx::test::Blua32TestImage {
-	bmsx::test::Blua32TestImage image;
-	image.text.resize(bmsx::INSTRUCTION_BYTES * 4u);
-	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::MTC0, 0, bmsx::COP0_EXEC);
-	bmsx::writeAD(code, 2, bmsx::Bc::RET, 0, 1);
-	bmsx::writeAD(code, 3, bmsx::Bc::RFE, 0, 0);
-	image.functions = {
-		{.firstWord = 0u, .wordCount = 3u},
-		{.firstWord = 3u, .wordCount = 1u},
-	};
-	image.constants = {
-		static_cast<bmsx::i32>(bmsx::test::blua32TestFunctionAddress(
-			bmsx::RomImageDomain::Cartridge,
-			0u
-		)),
-	};
-	image.irqFunctionIndex = 1u;
-	image.exceptionFunctionIndex = 0u;
-	for (const bmsx::LuaBootPrimitive& primitive : bmsx::LUA_BOOT_PRIMITIVES) {
-		image.systemGlobalNames.emplace_back(primitive.name);
-	}
-	return image;
-}
-
-auto makeClosureCartImage(
-	bmsx::i32 value,
-	bool staticClosure
-) -> bmsx::test::Blua32TestImage {
-	bmsx::test::Blua32TestImage image;
-	image.text.resize(9u * bmsx::INSTRUCTION_BYTES);
-	image.constants = {value};
-	image.globalNames.emplace_back(TEST_CARTRIDGE_CLOSURE_GLOBAL);
-	image.globalNames.emplace_back(TEST_CARTRIDGE_VALUE_GLOBAL);
-	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::CLOSURE, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::SETGL, 0, 0);
-	bmsx::writeABC(code, 2, bmsx::Bc::CALL, 0, bmsx::encodeFixedValueCount(0), 2);
-	bmsx::writeAD(code, 3, bmsx::Bc::SETGL, 0, 1);
-	bmsx::writeAD(code, 4, bmsx::Bc::HALT, 0, 0);
-	bmsx::writeAJ(code, 5, bmsx::Bc::JMP, 0, -2);
-	bmsx::writeAD(code, 6, bmsx::Bc::LOADK, 0, 0);
-	bmsx::writeAD(code, 7, bmsx::Bc::RET, 0, 2);
-	bmsx::writeAD(code, 8, bmsx::Bc::RFE, 0, 0);
-	image.functions = {
-		{.firstWord = 0u, .wordCount = 6u},
-		{.firstWord = 6u, .wordCount = 2u, .staticClosure = staticClosure},
-		{.firstWord = 8u, .wordCount = 1u},
-	};
-	image.closureRelocations = {{
-		0u,
-		bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::Cartridge, 1u),
-	}};
-	image.irqFunctionIndex = 2u;
-	image.exceptionFunctionIndex = 2u;
 	return image;
 }
 
@@ -169,8 +117,8 @@ auto makeExternalClosureSystemImage() -> bmsx::test::Blua32TestImage {
 	bmsx::writeAD(code, 11, bmsx::Bc::RFE, 0, 0);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = 5u, .maxStack = 2u},
-		{.firstWord = 5u, .wordCount = 5u, .maxStack = 2u, .staticClosure = true},
-		{.firstWord = 10u, .wordCount = 1u, .staticClosure = true},
+		{.firstWord = 5u, .wordCount = 5u, .maxStack = 2u, .programEntry = true},
+		{.firstWord = 10u, .wordCount = 1u, .programEntry = true},
 		{.firstWord = 11u, .wordCount = 1u},
 	};
 	image.constants = {
@@ -201,44 +149,16 @@ auto makeExternalClosureSystemImage() -> bmsx::test::Blua32TestImage {
 	return image;
 }
 
-auto makeCompletionLatchSystemImage() -> bmsx::test::Blua32TestImage {
-	bmsx::test::Blua32TestImage image;
-	image.text.resize(5u * bmsx::INSTRUCTION_BYTES);
-	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::CLOSURE, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::RET, 0, 2);
-	bmsx::writeABC(code, 2, bmsx::Bc::NEWT, 0, 0, 0);
-	bmsx::writeAD(code, 3, bmsx::Bc::RET, 0, 2);
-	bmsx::writeAD(code, 4, bmsx::Bc::RFE, 0, 0);
-	image.functions = {
-		{.firstWord = 0u, .wordCount = 2u},
-		{.firstWord = 2u, .wordCount = 2u, .maxStack = 1u, .staticClosure = true},
-		{.firstWord = 4u, .wordCount = 1u},
-	};
-	image.closureRelocations = {{
-		0u,
-		bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u),
-	}};
-	image.irqFunctionIndex = 2u;
-	image.exceptionFunctionIndex = 2u;
-	for (const bmsx::LuaBootPrimitive& primitive : bmsx::LUA_BOOT_PRIMITIVES) {
-		image.systemGlobalNames.emplace_back(primitive.name);
-	}
-	return image;
-}
-
 struct SystemRuntimeFixture {
 	bmsx::test::Blua32TestRom systemRom;
 	bmsx::test::Blua32TestRom cartRom;
-	bmsx::test::Blua32TestRom cart1Rom;
 	SystemResetInputSource input;
 	bmsx::Runtime runtime;
 
 	explicit SystemRuntimeFixture(bmsx::u32 systemBssBytes = 0u)
 		: SystemRuntimeFixture(
+			withBootPrimitives(makeRuntimeImage(bmsx::Bc::HALT)),
 			makeRuntimeImage(bmsx::Bc::HALT),
-			makeRuntimeImage(bmsx::Bc::HALT),
-			std::nullopt,
 			systemBssBytes
 		) {
 	}
@@ -246,7 +166,6 @@ struct SystemRuntimeFixture {
 	SystemRuntimeFixture(
 		bmsx::test::Blua32TestImage systemImage,
 		bmsx::test::Blua32TestImage cartImage,
-		std::optional<bmsx::test::Blua32TestImage> cart1Image = std::nullopt,
 		bmsx::u32 systemBssBytes = 0u
 	)
 		: systemRom(bmsx::test::encodeBlua32TestRom(
@@ -256,18 +175,14 @@ struct SystemRuntimeFixture {
 		))
 		, cartRom(bmsx::test::encodeBlua32TestRom(
 			bmsx::RomImageDomain::Cartridge,
-			cartImage
+			cartImage,
+			0u,
+			&systemRom
 		))
-		, cart1Rom(cart1Image
-			? bmsx::test::encodeBlua32TestRom(
-				bmsx::RomImageDomain::Cartridge,
-				*cart1Image
-			)
-			: bmsx::test::Blua32TestRom{})
 		, runtime(
 			bmsx::RuntimeOptions{
 				systemRom.bytes,
-				bmsx::test::cartridgeSlots(cartRom.bytes, cart1Rom.bytes),
+				bmsx::test::cartridge(cartRom.bytes),
 				bmsx::PSX_MACHINE_SPEC,
 			},
 			input
@@ -280,7 +195,7 @@ struct ExternalClosureFixture {
 	SystemRuntimeFixture system;
 	bmsx::Runtime& runtime;
 	bmsx::CPU& cpu;
-	std::array<bmsx::u32, 2> closures{};
+	std::array<bmsx::Value, 2> closures{};
 
 	ExternalClosureFixture()
 		: system(
@@ -291,11 +206,11 @@ struct ExternalClosureFixture {
 		, cpu(runtime.machine.cpu) {
 		const int publicationCycles = 2 * (bmsx::BASE_CYCLES[static_cast<size_t>(bmsx::OpCode::CLOSURE)]
 			+ bmsx::BASE_CYCLES[static_cast<size_t>(bmsx::OpCode::SETGL)]);
-		require(cpu.runUntilDepth(0, publicationCycles) == bmsx::RunResult::Yielded, "system firmware publishes external-call test closures");
+		require(cpu.run(publicationCycles) == bmsx::RunResult::Yielded, "system firmware publishes external-call test closures");
 		for (size_t index = 0; index < closures.size(); ++index) {
 			const bmsx::StringId name =
 				cpu.stringPool().intern(TEST_EXTERNAL_CLOSURE_GLOBALS[index]);
-			closures[index] = bmsx::asClosure(cpu.getGlobalByKey(name), cpu.gcHeap());
+			closures[index] = cpu.getGlobalByKey(name);
 		}
 	}
 };
@@ -303,7 +218,7 @@ struct ExternalClosureFixture {
 void testResetCommandLatch() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -355,7 +270,7 @@ void testSupervisorFaultParksUnreadReadbackAndWireState() {
 	machine.scheduler.advanceTo(readbackDeadline);
 	gpu.onService(readbackDeadline);
 	auto& readback = gpu.readDeviceOutput().readbackPort;
-	require(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.executedCommandCount), "readback backend claims the completed C0 fence");
+	require(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.commandCount), "readback backend claims the completed C0 fence");
 	readback.pixelBytes()[0] = bytes[0];
 	readback.pixelBytes()[1] = bytes[1];
 	readback.completeReadback(readback.token());
@@ -461,7 +376,7 @@ void testNestedSupervisorFaultPreservesExitRequest() {
 void testSystemTimingRegisters() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -510,7 +425,7 @@ void testSystemTimingRegisters() {
 void testSystemFrameMillisecondsQ16WordWidth() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -592,7 +507,7 @@ void testSystemFrameMillisecondsQ16WordWidth() {
 void testSystemPrintRegisters() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -671,328 +586,6 @@ void testRuntimeSystemRebootBoundary() {
 	require(runtime.machine.cpu.isCartridgeExecutionActive(), "rebooted system firmware can execute the original cartridge entry address");
 }
 
-void testUnexecutedSecondCartridgeDoesNotAlterGuestIdentity() {
-	bmsx::test::Blua32TestImage unusedCart = makeClosureCartImage(222, true);
-	unusedCart.constants.emplace_back(std::string("unused-slot-string"));
-	unusedCart.globalNames.emplace_back("unused_slot_global");
-	SystemRuntimeFixture single(
-		makeRuntimeImage(bmsx::Bc::HALT),
-		makeRuntimeImage(bmsx::Bc::HALT)
-	);
-	SystemRuntimeFixture dual(
-		makeRuntimeImage(bmsx::Bc::HALT),
-		makeRuntimeImage(bmsx::Bc::HALT),
-		std::move(unusedCart)
-	);
-
-	bmsx::CPU& singleCpu = single.runtime.machine.cpu;
-	bmsx::CPU& dualCpu = dual.runtime.machine.cpu;
-	require(
-		singleCpu.stringPool().intern("post-boot-probe")
-			== dualCpu.stringPool().intern("post-boot-probe"),
-		"an unexecuted second cartridge does not allocate guest string ids"
-	);
-	require(
-		singleCpu.createTable().address() == dualCpu.createTable().address(),
-		"an unexecuted second cartridge does not allocate guest object ids"
-	);
-
-	dual.cart1Rom.bytes[dual.cart1Rom.boot.imageOffset] ^= 0xffu;
-	dual.runtime.rebootSystem();
-}
-
-void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat() {
-	SystemRuntimeFixture fixture(
-		makeExecutionSelectorSystemImage(),
-		makeClosureCartImage(111, true),
-		makeClosureCartImage(222, true)
-	);
-	bmsx::Runtime& runtime = fixture.runtime;
-	bmsx::CPU& cpu = runtime.machine.cpu;
-	const bmsx::StringId publishedClosureName =
-		cpu.stringPool().intern(TEST_CARTRIDGE_CLOSURE_GLOBAL);
-	const bmsx::StringId publishedValueName =
-		cpu.stringPool().intern(TEST_CARTRIDGE_VALUE_GLOBAL);
-
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system reset firmware enters the selected cartridge through CP0.EXEC");
-	require(cpu.activeCartridgeSlot() == 0, "CP0.EXEC latches physically selected cartridge slot 0");
-	const bmsx::Value slot0ClosureValue = cpu.getGlobalByKey(publishedClosureName);
-	bmsx::u32 slot0Closure = bmsx::asClosure(slot0ClosureValue, cpu.gcHeap());
-	require(cpu.readClosureBinding(slot0Closure).executionDomainId == 0, "slot 0 closure binds its execution domain");
-	require(cpu.getGlobalByKey(publishedValueName) == bmsx::valueInteger(111), "slot 0 startup executes its published closure");
-	const bmsx::StringId savedClosureName = cpu.stringPool().intern("saved_closure");
-	const bmsx::StringId closureTableName = cpu.stringPool().intern("closure_table");
-	bmsx::TableRecord closureTable = cpu.createTable();
-	closureTable.set(slot0ClosureValue, bmsx::valueInteger(77));
-	cpu.setGlobalByKey(savedClosureName, slot0ClosureValue);
-	cpu.setGlobalByKey(closureTableName, bmsx::valueTable(closureTable.address()));
-
-	runtime.machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 1u);
-	require(cpu.readClosureBinding(slot0Closure).executionDomainId == 0, "data selection does not change the closure domain");
-	cpu.requestNonMaskableInterrupt();
-	require(cpu.enterPendingInterrupt(), "physical NMI enters the system execution selector");
-	require(cpu.readClosureBinding(slot0Closure).executionDomainId == 0, "entering a system exception does not change the closure domain");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system NMI handler enters the selected cartridge through CP0.EXEC");
-	require(cpu.activeCartridgeSlot() == 1, "CP0.EXEC latches physically selected cartridge slot 1");
-	const bmsx::Value slot1ClosureValue = cpu.getGlobalByKey(publishedClosureName);
-	bmsx::u32 slot1Closure = bmsx::asClosure(slot1ClosureValue, cpu.gcHeap());
-	require(slot1Closure != slot0Closure, "different execution domains own distinct canonical closures");
-	require(cpu.readClosureBinding(slot1Closure) != cpu.readClosureBinding(slot0Closure)
-		&& cpu.readClosureBinding(slot1Closure).functionAddress == cpu.readClosureBinding(slot0Closure).functionAddress, "same mapped address in different cartridge domains retains separate prototypes");
-	require(cpu.readClosureBinding(slot1Closure).executionDomainId == 1, "slot 1 closure binds its execution domain");
-	require(closureTable.get(slot0ClosureValue) == bmsx::valueInteger(77) && bmsx::isNil(closureTable.get(slot1ClosureValue)),
-		"closure table keys retain their own execution domain");
-	require(cpu.getGlobalByKey(publishedValueName) == bmsx::valueInteger(222), "slot 1 startup executes the canonical closure against slot 1 code");
-	require(runtime.callClosure(slot0Closure).get(0) == bmsx::valueInteger(111), "slot 0 closure executes its bound socket while slot 1 is active");
-	require(runtime.callClosure(slot1Closure).get(0) == bmsx::valueInteger(222), "slot 1 closure executes its bound socket");
-	runtime.machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 0u);
-	require(
-		cpu.activeCartridgeSlot() == 1,
-		"data-bus cartridge selection does not replace the post-unwind execution domain"
-	);
-	require(cpu.readClosureBinding(slot0Closure).executionDomainId == 0, "data and execution selection do not redirect the slot 0 closure");
-
-	const std::vector<bmsx::u8> saveBytes =
-		bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(runtime));
-	cpu.requestNonMaskableInterrupt();
-	require(cpu.enterPendingInterrupt(), "physical NMI re-enters the system execution selector");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system NMI handler can switch execution back to slot 0");
-	require(
-		cpu.getGlobalByKey(publishedValueName) == bmsx::valueInteger(111),
-		"slot 0 supplies the code behind the raw closure address"
-	);
-
-	bmsx::applyRuntimeSaveState(
-		runtime,
-		bmsx::decodeRuntimeSaveState(
-			saveBytes,
-			runtime.machine.memory.ramByteCount(),
-			runtime.machine.gxGpu.readVramSnapshotBytes().size()));
-	const bmsx::Value restoredClosureValue = cpu.getGlobalByKey(savedClosureName);
-	bmsx::TableRecord restoredTable = bmsx::asTable(cpu.getGlobalByKey(closureTableName), cpu.gcHeap());
-	require(bmsx::asClosure(restoredClosureValue, cpu.gcHeap()) == slot0Closure, "wire restore preserves canonical static closure identity");
-	require(restoredTable.get(restoredClosureValue) == bmsx::valueInteger(77), "wire restore preserves closure-keyed table entries");
-	bmsx::u32 restoredPublished = bmsx::asClosure(cpu.getGlobalByKey(publishedClosureName), cpu.gcHeap());
-	require(restoredPublished != slot0Closure && cpu.readClosureBinding(restoredPublished).executionDomainId == 1, "wire restore preserves the distinct slot 1 closure");
-	require(cpu.activeCartridgeSlot() == 1, "wire restore preserves slot 1 as the physical execution source");
-	require(cpu.readClosureBinding(bmsx::asClosure(restoredClosureValue, cpu.gcHeap())).executionDomainId == 0, "wire restore retains the slot 0 closure's domain");
-	require(
-		cpu.getGlobalByKey(publishedValueName) == bmsx::valueInteger(222),
-		"wire restore preserves the slot 1 closure result"
-	);
-	require(runtime.callClosure(bmsx::asClosure(restoredClosureValue, cpu.gcHeap())).get(0) == bmsx::valueInteger(111), "restored slot 0 closure executes slot 0 code");
-	require(runtime.callClosure(restoredPublished).get(0) == bmsx::valueInteger(222), "restored slot 1 closure executes slot 1 code");
-}
-
-void testDistinctNonStaticClosuresRemainDistinctTableKeysThroughTheSaveStateWireFormat() {
-	SystemRuntimeFixture fixture(
-		makeExecutionSelectorSystemImage(),
-		makeClosureCartImage(111, false)
-	);
-	bmsx::Runtime& runtime = fixture.runtime;
-	bmsx::CPU& cpu = runtime.machine.cpu;
-	const bmsx::StringId publishedClosureName =
-		cpu.stringPool().intern(TEST_CARTRIDGE_CLOSURE_GLOBAL);
-
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "cartridge startup publishes the first non-static closure");
-	const bmsx::Value firstClosureValue = cpu.getGlobalByKey(publishedClosureName);
-	bmsx::u32 firstClosure = bmsx::asClosure(firstClosureValue, cpu.gcHeap());
-	cpu.requestNonMaskableInterrupt();
-	require(cpu.enterPendingInterrupt(), "physical NMI re-enters the system execution selector");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "cartridge startup publishes the second non-static closure");
-	const bmsx::Value secondClosureValue = cpu.getGlobalByKey(publishedClosureName);
-	bmsx::u32 secondClosure = bmsx::asClosure(secondClosureValue, cpu.gcHeap());
-	require(firstClosure != secondClosure, "non-static closure creation retains object identity");
-	require(cpu.readClosureBinding(firstClosure) == cpu.readClosureBinding(secondClosure), "distinct non-static closures retain the same published function binding");
-
-	const bmsx::StringId firstName = cpu.stringPool().intern("first_closure");
-	const bmsx::StringId secondName = cpu.stringPool().intern("second_closure");
-	const bmsx::StringId tableName = cpu.stringPool().intern("closure_table");
-	bmsx::TableRecord closureTable = cpu.createTable();
-	closureTable.set(firstClosureValue, bmsx::valueInteger(11));
-	closureTable.set(secondClosureValue, bmsx::valueInteger(22));
-	cpu.setGlobalByKey(firstName, firstClosureValue);
-	cpu.setGlobalByKey(secondName, secondClosureValue);
-	cpu.setGlobalByKey(tableName, bmsx::valueTable(closureTable.address()));
-
-	const std::vector<bmsx::u8> saveBytes =
-		bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(runtime));
-	bmsx::applyRuntimeSaveState(
-		runtime,
-		bmsx::decodeRuntimeSaveState(
-			saveBytes,
-			runtime.machine.memory.ramByteCount(),
-			runtime.machine.gxGpu.readVramSnapshotBytes().size()));
-
-	const bmsx::Value restoredFirstValue = cpu.getGlobalByKey(firstName);
-	const bmsx::Value restoredSecondValue = cpu.getGlobalByKey(secondName);
-	bmsx::u32 restoredFirst = bmsx::asClosure(restoredFirstValue, cpu.gcHeap());
-	bmsx::u32 restoredSecond = bmsx::asClosure(restoredSecondValue, cpu.gcHeap());
-	bmsx::TableRecord restoredTable = bmsx::asTable(cpu.getGlobalByKey(tableName), cpu.gcHeap());
-	require(restoredFirst != restoredSecond, "wire restore retains distinct non-static closure identities");
-	require(cpu.readClosureBinding(restoredFirst) == cpu.readClosureBinding(restoredSecond), "wire restore preserves the common published function binding");
-	require(restoredTable.get(restoredFirstValue) == bmsx::valueInteger(11), "wire restore retains the first closure table key");
-	require(restoredTable.get(restoredSecondValue) == bmsx::valueInteger(22), "wire restore retains the second closure table key");
-}
-
-void testMixedStaticAndNonStaticCartridgeClosuresKeepIdentityAcrossEitherSaveStateLatch() {
-	SystemRuntimeFixture fixture(
-		makeExecutionSelectorSystemImage(),
-		makeClosureCartImage(111, false),
-		makeClosureCartImage(222, true)
-	);
-	bmsx::Runtime& runtime = fixture.runtime;
-	bmsx::CPU& cpu = runtime.machine.cpu;
-	const bmsx::StringId publishedClosureName =
-		cpu.stringPool().intern(TEST_CARTRIDGE_CLOSURE_GLOBAL);
-
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "slot 0 publishes the dynamic closure");
-	const bmsx::Value dynamicClosureValue = cpu.getGlobalByKey(publishedClosureName);
-	bmsx::u32 dynamicClosure = bmsx::asClosure(dynamicClosureValue, cpu.gcHeap());
-	runtime.machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 1u);
-	cpu.requestNonMaskableInterrupt();
-	require(cpu.enterPendingInterrupt(), "physical NMI enters the system execution selector");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "slot 1 publishes the canonical closure");
-	const bmsx::Value canonicalClosureValue = cpu.getGlobalByKey(publishedClosureName);
-	bmsx::u32 canonicalClosure = bmsx::asClosure(canonicalClosureValue, cpu.gcHeap());
-	require(dynamicClosure != canonicalClosure, "mixed cartridge closure modes retain distinct object identities");
-	require(cpu.readClosureBinding(dynamicClosure).functionAddress == cpu.readClosureBinding(canonicalClosure).functionAddress, "mixed cartridge closure modes share one raw address");
-
-	const bmsx::StringId dynamicName = cpu.stringPool().intern("dynamic_closure");
-	const bmsx::StringId canonicalName = cpu.stringPool().intern("canonical_closure");
-	const bmsx::StringId tableName = cpu.stringPool().intern("mixed_closure_table");
-	bmsx::TableRecord closureTable = cpu.createTable();
-	closureTable.set(dynamicClosureValue, bmsx::valueInteger(11));
-	closureTable.set(canonicalClosureValue, bmsx::valueInteger(22));
-	cpu.setGlobalByKey(dynamicName, dynamicClosureValue);
-	cpu.setGlobalByKey(canonicalName, canonicalClosureValue);
-	cpu.setGlobalByKey(tableName, bmsx::valueTable(closureTable.address()));
-
-	bmsx::applyRuntimeSaveState(
-		runtime,
-		bmsx::decodeRuntimeSaveState(
-			bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(runtime)),
-			runtime.machine.memory.ramByteCount(),
-			runtime.machine.gxGpu.readVramSnapshotBytes().size()));
-	bmsx::Value restoredDynamicValue = cpu.getGlobalByKey(dynamicName);
-	bmsx::Value restoredCanonicalValue = cpu.getGlobalByKey(canonicalName);
-	bmsx::TableRecord restoredTable = bmsx::asTable(cpu.getGlobalByKey(tableName), cpu.gcHeap());
-	require(bmsx::asClosure(restoredDynamicValue, cpu.gcHeap()) != bmsx::asClosure(restoredCanonicalValue, cpu.gcHeap()), "slot 1 wire restore retains mixed closure identities");
-	require(restoredTable.get(restoredDynamicValue) == bmsx::valueInteger(11), "slot 1 wire restore retains the dynamic closure key");
-	require(restoredTable.get(restoredCanonicalValue) == bmsx::valueInteger(22), "slot 1 wire restore retains the canonical closure key");
-
-	runtime.machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 0u);
-	cpu.requestNonMaskableInterrupt();
-	require(cpu.enterPendingInterrupt(), "physical NMI re-enters the system execution selector");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system NMI handler switches the execution latch to the non-static cartridge");
-	bmsx::applyRuntimeSaveState(
-		runtime,
-		bmsx::decodeRuntimeSaveState(
-			bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(runtime)),
-			runtime.machine.memory.ramByteCount(),
-			runtime.machine.gxGpu.readVramSnapshotBytes().size()));
-	restoredDynamicValue = cpu.getGlobalByKey(dynamicName);
-	restoredCanonicalValue = cpu.getGlobalByKey(canonicalName);
-	restoredTable = bmsx::asTable(cpu.getGlobalByKey(tableName), cpu.gcHeap());
-	require(bmsx::asClosure(restoredDynamicValue, cpu.gcHeap()) != bmsx::asClosure(restoredCanonicalValue, cpu.gcHeap()), "slot 0 wire restore retains mixed closure identities");
-	require(restoredTable.get(restoredDynamicValue) == bmsx::valueInteger(11), "slot 0 wire restore retains the dynamic closure key");
-	require(restoredTable.get(restoredCanonicalValue) == bmsx::valueInteger(22), "slot 0 wire restore retains the canonical closure key");
-
-	runtime.machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 1u);
-	cpu.requestNonMaskableInterrupt();
-	require(cpu.enterPendingInterrupt(), "physical NMI re-enters the system execution selector");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system NMI handler switches the execution latch back to the static cartridge");
-	const bmsx::Value futureCanonicalValue = cpu.getGlobalByKey(publishedClosureName);
-	require(bmsx::asClosure(futureCanonicalValue, cpu.gcHeap()) == bmsx::asClosure(restoredCanonicalValue, cpu.gcHeap()), "future static closure creation reuses the restored canonical identity");
-	require(restoredTable.get(futureCanonicalValue) == bmsx::valueInteger(22), "future canonical closure remains the restored table key");
-}
-
-void testCompletionCallReturnLatchSurvivesSaveStateAndGc() {
-	SystemRuntimeFixture fixture(
-		makeCompletionLatchSystemImage(),
-		makeRuntimeImage(bmsx::Bc::RET)
-	);
-	bmsx::CPU& cpu = fixture.runtime.machine.cpu;
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "completion-latch startup returns its callable closure");
-	bmsx::u32 closure = bmsx::asClosure(cpu.readCompletionValues().get(0), cpu.gcHeap());
-	const bmsx::StringId closureKey = cpu.stringPool().intern("completion_call");
-	cpu.setGlobalByKey(closureKey, bmsx::valueClosure(closure));
-
-	cpu.beginCompletionCall(closure);
-	require(cpu.runUntilDepth(0, 1) == bmsx::RunResult::Yielded, "completion call remains in flight before RET");
-	const bmsx::CpuRuntimeState state = cpu.captureRuntimeState();
-	require(
-		cpu.getFrameDepth() == 1u && cpu.rootThread()->currentFrame->hasControlFlag(bmsx::FRAME_COMPLETION),
-		"save-state retains the physical completion-latch return route"
-	);
-
-	cpu.restoreRuntimeState(state);
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "restored completion call returns through its retained route");
-	bmsx::TableRecord restoredTable = bmsx::asTable(cpu.readCompletionValues().get(0), cpu.gcHeap());
-	cpu.collectHeap();
-	require(bmsx::valuePayload(cpu.readCompletionValues().get(0)) == restoredTable.address(), "completion latch roots its restored heap result");
-
-	bmsx::u32 restoredClosure = bmsx::asClosure(cpu.getGlobalByKey(closureKey), cpu.gcHeap());
-	const bmsx::ConstValueSpan results = fixture.runtime.callClosure(restoredClosure);
-	const auto latch = cpu.readCompletionValues();
-	require(results.words() == latch.words() && results.tags() == latch.tags(), "Runtime borrows the CPU completion latch without copying");
-	bmsx::TableRecord borrowedTable = bmsx::asTable(results.get(0), cpu.gcHeap());
-	cpu.collectHeap();
-	require(bmsx::valuePayload(results.get(0)) == borrowedTable.address(), "borrowed completion results remain rooted by the CPU latch");
-}
-
-void testCpuAbortsPhysicalCompletionCallAtMarkedRoot() {
-	SystemRuntimeFixture fixture(
-		makeCompletionLatchSystemImage(),
-		makeRuntimeImage(bmsx::Bc::RET)
-	);
-	bmsx::CPU& cpu = fixture.runtime.machine.cpu;
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "completion-latch startup returns its callable closure");
-	bmsx::u32 closure = bmsx::asClosure(cpu.readCompletionValues().get(0), cpu.gcHeap());
-	const int completionFrameIndex = cpu.getFrameDepth();
-	cpu.beginCompletionCall(closure);
-	cpu.beginCompletionCall(closure);
-
-	require(cpu.readFrameReturnsToCompletionLatch(completionFrameIndex), "completion root retains its raw return latch");
-	require(cpu.readFrameReturnsToCompletionLatch(completionFrameIndex + 1), "later completion root retains its raw return latch");
-	require(cpu.completionCallPending(), "completion call is physically pending");
-	cpu.abortCompletionCall(completionFrameIndex);
-	require(cpu.getFrameDepth() == completionFrameIndex, "completion root and later completion frames are discarded");
-	require(!cpu.completionCallPending(), "completion root latch is no longer live");
-	require(cpu.readCompletionValues().size() == 0, "completion value latch is cleared");
-}
-
-void testSuspendedCompletionReturnsAtPhysicalCpuHold() {
-	SystemRuntimeFixture fixture(
-		makeCompletionLatchSystemImage(),
-		makeRuntimeImage(bmsx::Bc::RET)
-	);
-	bmsx::Runtime& runtime = fixture.runtime;
-	bmsx::CPU& cpu = runtime.machine.cpu;
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "completion-latch startup returns its callable closure");
-	bmsx::u32 closure = bmsx::asClosure(cpu.readCompletionValues().get(0), cpu.gcHeap());
-	const bmsx::StringId closureKey = cpu.stringPool().intern("held_completion_call");
-	cpu.setGlobalByKey(closureKey, bmsx::valueClosure(closure));
-
-	runtime.machine.scheduler.reset();
-	bmsx::SystemControllerState systemState = runtime.machine.systemController.captureState();
-	systemState.supervisorPhase = bmsx::SYSTEM_SUPERVISOR_PHASE_BUS_QUIESCE;
-	systemState.supervisorTransitionTarget = bmsx::SYSTEM_SUPERVISOR_TARGET_FAULT;
-	runtime.machine.systemController.restoreState(systemState);
-	runtime.machine.scheduler.scheduleDeviceService(bmsx::DEVICE_SERVICE_SYSTEM, 7);
-	const int baseDepth = cpu.getFrameDepth();
-	cpu.beginCompletionCall(bmsx::asClosure(cpu.getGlobalByKey(closureKey), cpu.gcHeap()));
-
-	require(
-		runtime.cpuExecution.runSuspendedUntilDepth(runtime, baseDepth)
-			== bmsx::CpuSuspendedRunResult::Halted,
-		"suspended completion returns when the physical system controller holds the CPU"
-	);
-	require(runtime.machine.scheduler.nowCycles() == 0, "suspended completion does not advance held hardware deadlines");
-	require(runtime.completionCallPending(), "held suspended completion remains physically pending");
-	require(cpu.getFrameDepth() == baseDepth + 1, "held suspended completion preserves its frame");
-}
-
 void testExternalClosureAdvancesToGteInterlockDeadline() {
 	ExternalClosureFixture fixture;
 	const bmsx::i64 cycleBefore = fixture.runtime.machine.scheduler.nowCycles();
@@ -1010,9 +603,12 @@ void testExternalClosureAdvancesToGteInterlockDeadline() {
 		},
 		.context = &accepted,
 	});
-	const bmsx::ConstValueSpan out = fixture.runtime.callClosure(fixture.closures[0]);
+	const bmsx::ConstValueSpan out = bmsx::test::callGuestClosure(fixture.runtime, fixture.closures[0]);
 	fixture.runtime.machine.gxGte.setPlusObserver({});
-	require(accepted == std::vector<std::array<bmsx::i64, 2>>{{cycleBefore + 7, cycleBefore + 12}, {cycleBefore + 12, cycleBefore + 17}},
+	const bmsx::i64 firstStore = cycleBefore + 2 * bmsx::BASE_CYCLES[static_cast<size_t>(bmsx::OpCode::LOADK)]
+		+ bmsx::BASE_CYCLES[static_cast<size_t>(bmsx::OpCode::STORE_MEM_D)];
+	const bmsx::i64 busy = static_cast<bmsx::i64>(bmsx::GX_GTE_PLUS_CYCLES_VMAD3);
+	require(accepted == std::vector<std::array<bmsx::i64, 2>>{{firstStore, firstStore + busy}, {firstStore + busy, firstStore + 2 * busy}},
 		"both commands are admitted exactly once, with the retained retry accepted at the first completion edge without another store base");
 
 	require(fixture.runtime.machine.scheduler.nowCycles() == cycleBefore + expectedCycles, "external closure advances through the scheduled GTE completion deadline");
@@ -1035,7 +631,7 @@ void testExternalClosureVectorsPendingNmiThroughCpuEntry() {
 	const bmsx::i64 cycleBefore = fixture.runtime.machine.scheduler.nowCycles();
 	fixture.cpu.requestNonMaskableInterrupt();
 
-	const bmsx::ConstValueSpan out = fixture.runtime.callClosure(fixture.closures[1]);
+	const bmsx::ConstValueSpan out = bmsx::test::callGuestClosure(fixture.runtime, fixture.closures[1]);
 
 	require(
 		fixture.runtime.machine.scheduler.nowCycles()
@@ -1055,7 +651,7 @@ void testExternalClosureVectorsPendingNmiThroughCpuEntry() {
 
 void testHostDeltaGrantsOneFractionallyRetainedMachineBudget() {
 	SystemRuntimeFixture fixture(
-		makeRuntimeImage(bmsx::Bc::HALT),
+		withBootPrimitives(makeRuntimeImage(bmsx::Bc::HALT)),
 		makeRuntimeImage(bmsx::Bc::HALT)
 	);
 	bmsx::Runtime& runtime = fixture.runtime;
@@ -1125,10 +721,11 @@ void testRuntimeCodecRestoresBlockedGp0StoreWakeup() {
 	const bmsx::u32 mode = bmsx::gxGpuPcrtcRegisterAddress(bmsx::GX_GPU_PCRTC_SMODE1_LOW);
 	memory.writeMappedU32LE(mode, memory.readMappedU32LE(mode) | bmsx::GX_GPU_PCRTC_SMODE1_SINT);
 	gpu.onService(scheduler.currentNowCycles());
-	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00010001u}) gpu.writeGp0(word);
+	// A 111-cycle fill keeps the following words outside the run-ahead window until cycle 47.
+	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00070130u}) gpu.writeGp0(word);
 	for (bmsx::u32 index = 0; index < bmsx::GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++index) gpu.writeGp0(0xe1000000u);
 	require(!memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "full GP0 FIFO blocks CPU writes");
-	require(scheduler.runCpuSlice(0, 20) == bmsx::RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU blocks on a GP0 store");
+	require(scheduler.runCpuSlice(20) == bmsx::RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU blocks on a GP0 store");
 	scheduler.advanceTo(20 - cpu.instructionBudgetRemaining);
 	const auto saved = bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(runtime));
 	const auto advance = [&](bmsx::i64 cycle) {
@@ -1142,15 +739,15 @@ void testRuntimeCodecRestoresBlockedGp0StoreWakeup() {
 	};
 	for (int iteration = 0; iteration < 2; ++iteration) {
 		if (iteration != 0) bmsx::applyRuntimeSaveState(runtime, bmsx::decodeRuntimeSaveState(saved, memory.ramByteCount(), gpu.readVramSnapshotBytes().size()));
-		advance(28);
-		require(cpu.isMemoryWriteBlocked() && (memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "CPU remains blocked before completion");
-		advance(29);
-		require(!cpu.isMemoryWriteBlocked() && (memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "GPU completion wakes the CPU before the write");
-		for (int attempt = 0; attempt < 4 && cpu.getFrameDepth() > 0; ++attempt) scheduler.runCpuSlice(0, 20);
+		advance(46);
+		require(cpu.isMemoryWriteBlocked() && (memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "CPU remains blocked outside the run-ahead window");
+		advance(47);
+		require(!cpu.isMemoryWriteBlocked() && (memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "the first accepted queued word wakes the CPU before the write");
+		for (int attempt = 0; attempt < 4 && cpu.getFrameDepth() > 0; ++attempt) scheduler.runCpuSlice(20);
 		require(cpu.getFrameDepth() == 0 && !cpu.isMemoryWriteBlocked(), "blocked store and return retire");
-		advance(44);
+		advance(126);
 		require((memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "queued IRQ is not early");
-		advance(45);
+		advance(127);
 		require((memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == bmsx::IRQ_GPU, "queued IRQ fires at its boundary");
 	}
 }
@@ -1212,7 +809,49 @@ void testGeoDmaSameCycleRuntimeRestore() {
 
 } // namespace
 
+// Reset checks the cart once: a cart that fails publishes nothing and the
+// cartridge registers name the check and the failing record.
+void testMalformedCartsReportTheirFault() {
+	using namespace bmsx;
+	const auto bios = test::encodeBlua32TestRom(RomImageDomain::System, withBootPrimitives(makeRuntimeImage(Bc::HALT)));
+	auto image = makeRuntimeImage(Bc::HALT);
+	image.constants = {std::string("cart text"), i32{7}};
+	image.tableTemplates = {{.entries = {{std::string("cart text"), i32{1}}}, .keyedFields = 1}};
+	const auto cart = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image, 0u, &bios);
+	const u8* header = cart.bytes.data() + test::BLUA32_TEST_IMAGE_OFFSET;
+	const u32 constants = readLE32(header + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET);
+	const u32 templates = readLE32(header + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
+	const u32 record = cart.strings.at("cart text");
+	const auto offset = [](u32 address) { return address - CART_ROM_BASE; };
+	struct Corruption { const char* name; u32 at; u32 word; u32 fault; u32 address; };
+	const std::array corruptions{
+		Corruption{"", 0u, 0u, CARTRIDGE_FAULT_NONE, 0u},
+		Corruption{"constant tag", offset(constants) + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(ValueTag::Table),
+			CARTRIDGE_FAULT_CONSTANT, constants},
+		Corruption{"String payload", offset(constants) + BLUA32_CONSTANT_PAYLOAD_OFFSET, record + BLUA32_STRING_RECORD_ALIGNMENT,
+			CARTRIDGE_FAULT_CONSTANT, constants},
+		Corruption{"template link", offset(templates) + BLUA32_TABLE_TEMPLATE_HEADER_SIZE + static_cast<u32>(HashNodeField::Link),
+			0u, CARTRIDGE_FAULT_TEMPLATE, templates},
+		Corruption{"directory chain", offset(record) + BLUA32_STRING_NEXT_OFFSET, record + BLUA32_STRING_RECORD_ALIGNMENT,
+			CARTRIDGE_FAULT_STRING_DIRECTORY, record + BLUA32_STRING_RECORD_ALIGNMENT},
+	};
+	for (const Corruption& corruption : corruptions) {
+		std::vector<u8> bytes = cart.bytes;
+		if (corruption.fault != CARTRIDGE_FAULT_NONE) writeLE32(bytes.data() + corruption.at, corruption.word);
+		SystemResetInputSource input;
+		Runtime runtime(RuntimeOptions{bios.bytes, test::cartridge(bytes), PSX_MACHINE_SPEC}, input);
+		runtime.boot();
+		const std::string name = corruption.fault == CARTRIDGE_FAULT_NONE ? "a valid cart" : std::string("a bad ") + corruption.name;
+		require(runtime.machine.cpu.isExecutionDomainResident(CART_EXECUTION_DOMAIN_ID) == (corruption.fault == CARTRIDGE_FAULT_NONE),
+			(name + " is published exactly when it is valid").c_str());
+		require(runtime.machine.memory.readMappedU32LE(IO_CART_FAULT) == corruption.fault
+			&& runtime.machine.memory.readMappedU32LE(IO_CART_FAULT_ADDRESS) == corruption.address,
+			(name + " names its check and record in the cartridge registers").c_str());
+	}
+}
+
 int main() {
+	testMalformedCartsReportTheirFault();
 	testResetCommandLatch();
 	testSupervisorFaultPublicationBoundary();
 	testSupervisorFaultParksUnreadReadbackAndWireState();
@@ -1221,13 +860,6 @@ int main() {
 	testSystemFrameMillisecondsQ16WordWidth();
 	testSystemPrintRegisters();
 	testRuntimeSystemRebootBoundary();
-	testUnexecutedSecondCartridgeDoesNotAlterGuestIdentity();
-	testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat();
-	testDistinctNonStaticClosuresRemainDistinctTableKeysThroughTheSaveStateWireFormat();
-	testMixedStaticAndNonStaticCartridgeClosuresKeepIdentityAcrossEitherSaveStateLatch();
-	testCompletionCallReturnLatchSurvivesSaveStateAndGc();
-	testCpuAbortsPhysicalCompletionCallAtMarkedRoot();
-	testSuspendedCompletionReturnsAtPhysicalCpuHold();
 	testExternalClosureAdvancesToGteInterlockDeadline();
 	testExternalClosureVectorsPendingNmiThroughCpuEntry();
 	testRuntimeRestorePreservesInFlightFrameBudget();

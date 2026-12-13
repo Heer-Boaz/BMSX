@@ -74,7 +74,7 @@ const profiles: readonly {
 
 // Geometry and native desktop input contracts, not proof of hand comfort or iPhone multitouch.
 test('handheld gamepad keeps controls reachable and transparent across layout families', async t => {
-	const template = await readFile('gamebase.html', 'utf8');
+	const template = await readFile('hosts/browser/gamebase.html', 'utf8');
 	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
 
 	const bundle = await build({
@@ -88,7 +88,7 @@ export { Input } from './hosts/common/input/manager';
 export { createInputControllerSnapshot } from './machine/ts/machine/devices/input/contracts';`, resolveDir: process.cwd() },
 		bundle: true, platform: 'browser', format: 'iife', globalName: 'ergonomicsFixture', write: false, tsconfig: 'tsconfig.base.json',
 	});
-	const css = await readFile('gamebase.css', 'utf8');
+	const css = await readFile('hosts/browser/gamebase.css', 'utf8');
 	const html = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><body class="game-started"><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas></div></body>`;
 	const script = bundle.outputFiles[0].text;
 	const actionIds = actions.map(action => action.id);

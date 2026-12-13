@@ -111,7 +111,7 @@ local icu<const> = require('cartlib/input/icu')
 display.reset_256x192()
 clock.configure_tick_intervals(1, 1)
 fsm_drag_init_count = 0
-local function register_machines<init>()
+local register_machines<const> = function()
 	local choose<const> = ${CART_CALLBACK}
 	local blueprint<const> = {
 		initial = 'idle', data = { retained = 73 },
@@ -143,7 +143,7 @@ fsm_drag_target = fixture_spawn('fsm_drag_target', { id = 'drag-target', allowed
 	end,
 })
 fsm_drag_component = fsm_drag_target.state_machines
-fixture_world:start()
+fixture_world.start()
 fsm_drag_machine = fsm_drag_component:get_machine('fixture.drag.one')
 fsm_drag_second = fsm_drag_component:get_machine('fixture.drag.two')
 local control<const>: *word = icu.control_address
@@ -154,7 +154,7 @@ while true do
 	vblank.wait()
 	local held<const> = (*keyboard & 0x08000000) ~= 0
 	if (*keyboard & 0x20000000) ~= 0 then fsm_drag_target.allowed = true end
-	if held and not previous then fsm_drag_target.events:emit('choose') end
+	if held and not previous then fsm_drag_target:emit('choose') end
 	previous = held
 end
 `;

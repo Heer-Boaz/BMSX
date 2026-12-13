@@ -1,6 +1,5 @@
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
-import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -13,7 +12,7 @@ import { RuntimeDebuggerResumeMode as Mode } from '../../ide/runtime/source_debu
 import { ScenarioResultService } from '../../ide/testing/scenario/result_service';
 import type { ScenarioTestItem } from '../../ide/testing/scenario/test_collection';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { buildFixtureProgram } from '../../ide/testing/fixture_media';
@@ -34,15 +33,14 @@ async function fixture(t: TestContext, source: string, optLevel: 0 | 3, cartSour
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const media = await buildScenarioMediaFixture(directory, [{ path: PATH, source }], {
 		systemSource: "module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]",
-		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable' },
-			...COROUTINE_FIRMWARE_MODULES],
+		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable' }],
 		cartSource, cartModules: [{ path: 'game', source: 'return { after_publication = 0 }' }],
 	});
-	const program = await buildFixtureProgram({ systemRom: media.systemRom, cartridgeSlots: [media.cartRom, null], sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[1], null], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source });
-	const target = new OffscreenMachine(media.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+	const program = await buildFixtureProgram({ systemRom: media.systemRom, cartridgeRom: media.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source });
+	const target = new OffscreenMachine(media.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 	const results = new ScenarioResultService();
 	const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: 'scenario:1:debug-probe', parentId: 'scenario-module:1:debug', label: 'probe', caseName: 'probe',
-		assetId: 'probe', sourceTimestamp: 0, resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: PATH }, range: program.suite.tests[0].range };
+		assetId: 'probe', sourceTimestamp: 0, resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: PATH }, range: program.suite.tests[0].range };
 	const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]), result = results.startItem(run, 0, 0);
 	const execution = new TestExecution(target, program, results, result,
 		{ ...DEFAULT_TEST_BUDGETS, phaseCycles: 100_000, quantumCycles: 2048 }, undefined, 'debug');
@@ -142,7 +140,7 @@ return { kind = 'unit',
  end },
 }`;
 		const f = await fixture(t, source, optLevel), { debug, target, execution } = f;
-		const authoring = new OffscreenMachine(f.media.systemRom, [f.media.cartRom, null], PSX_MACHINE_SPEC, new TestInput());
+		const authoring = new OffscreenMachine(f.media.systemRom, f.media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 		afterTest(t, () => authoring.dispose());
 		let authoringStops = 0;
 		authoring.runtime.machine.cpu.setExecutionHook(() => { authoringStops++; return true; }, ALL_EXECUTION_DOMAINS_MASK, 0);
@@ -154,7 +152,7 @@ return { kind = 'unit',
 		for (let frame = 0; frame < 32; frame++) execution.advance();
 		assert.deepEqual(captureRuntimeMachineState(target.runtime), paused, 'a stopped test gets no guest time or grants');
 		const compiled = debug.sources.catalog.find(entry => entry.path === PATH)!;
-		assert.equal(compiled.domain, 0); assert.equal(compiled.sourceContextId, TEST_CARTRIDGE_CONTEXT_IDS[1]);
+		assert.equal(compiled.domain, 0); assert.equal(compiled.sourceContextId, TEST_CARTRIDGE_CONTEXT_ID);
 		assert.equal(debug.sources.read(compiled.source).text, source);
 		const points = debug.sources.setBreakpoints(compiled.source, [11, 6]);
 		assert.deepEqual(points.map(point => point.status), ['no-statement', 'bound']);
@@ -172,7 +170,7 @@ return { kind = 'unit',
 		assert.equal((await finished).status, 'finished'); assert.equal(execution.active, false);
 		assert.equal(f.result.state, 'passed', JSON.stringify(f.result.failures)); assert.equal(f.result.logs.at(0).text, 'cleanup');
 		assert.deepEqual(captureRuntimeMachineState(authoring.runtime), original);
-		assert.equal(authoringStops, 0); assert.equal(authoring.runtime.machine.cpu.runUntilDepth(0, 1000), RunResult.ExecutionStopped);
+		assert.equal(authoringStops, 0); assert.equal(authoring.runtime.machine.cpu.run(1000), RunResult.ExecutionStopped);
 		assert.equal(authoringStops, 1, 'binding the test debugger never overwrites the authoring hook');
 	});
 
@@ -223,10 +221,10 @@ end`;
 		f.advance(); const compiled = debug.sources.catalog.find(entry => entry.path === PATH)!;
 		assert.equal(debug.sources.setBreakpoints(compiled.source, [cancelAt === 'body' ? 6 : 3])[0].status, 'bound');
 		debug.resume(Mode.Continue); f.advance(); assert.equal(debug.phase, cancelAt);
-		const cpu = f.target.runtime.machine.cpu, thread = cpu.activeThread, frame = thread.currentFrame!, pc = frame.pc;
+		const cpu = f.target.runtime.machine.cpu, thread = cpu.activeThread, frame = thread.currentFrame!, pc = frame.pc, depth = thread.frameDepth;
 		execution.cancel(); const completion = debug.wait();
 		if (cancelAt === 'body') {
-			assert.equal(execution.active, false); assert.equal(frame.pc, pc); assert.ok(thread.frameIndex(frame) >= 0);
+			assert.equal(execution.active, false); assert.equal(frame.pc, pc); assert.equal(thread.frameDepth, depth);
 			assert.match(f.result.failures[0].message, /outside a cooperative phase boundary/);
 		} else {
 			assert.equal(debug.status, 'cancelling'); assert.equal(execution.active, true);
@@ -286,7 +284,7 @@ test('an ordinary run allocates no debugger and an uninstrumented debug Continue
  t:log(value)
 end } }`;
 	const f = await fixture(t, source, 3);
-	const target = new OffscreenMachine(f.media.systemRom, [f.program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+	const target = new OffscreenMachine(f.media.systemRom, f.program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 	const results = new ScenarioResultService(), run = results.beginRun(f.result.test.id, [{ test: f.result.test, source, sourceRevision: 0 }]);
 	const normal = new TestExecution(target, f.program, results, results.startItem(run, 0, 0),
 		{ ...DEFAULT_TEST_BUDGETS, phaseCycles: 100_000, quantumCycles: 2048 });

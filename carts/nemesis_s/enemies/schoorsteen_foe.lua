@@ -99,11 +99,11 @@ function schoorsteen_foe:fire_ray()
 	self.sprite_component:set_imgid(self.firing_image)
 	local pose_x<const>, pose_y<const> = self:get_global_position()
 	self.scene:spawn(ids_schoorsteen_ray_def, {
-		position = { x = pose_x + self.ray_origin_x, y = pose_y + self.ray_origin_y },
+		x = pose_x + self.ray_origin_x, y = pose_y + self.ray_origin_y,
 		stage = self.stage,
 		direction = self.ray_direction,
 	})
-	self.events:emit('enemy.ray_fired')
+	self:emit('enemy.ray_fired')
 	return '/firing'
 end
 
@@ -238,7 +238,7 @@ local register_definition<const> = function(def_id, idle_image, firing_image, ge
 end
 
 function schoorsteen_foe.register()
-	players_view = world:active_definition_view(ids_player_def)
+	players_view = world.active_definition_view(ids_player_def)
 	define_fsm()
 	register_definition(ids_schoorsteen_foe_def,
 		assets_schoorsteen_foe_1, assets_stadsburg_laser_firing, {

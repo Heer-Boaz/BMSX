@@ -1,3 +1,4 @@
+module<const>
 local compiler<const> = require('compiler/compiler')
 local linker<const> = require('compiler/linker')
 local parser<const> = require('compiler/parser')

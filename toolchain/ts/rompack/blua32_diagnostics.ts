@@ -117,6 +117,10 @@ export function encodeBlua32DiagnosticDirectory(
 			referencedRangePaths.add(range.path);
 		}
 	}
+	// An inlined call's position names its caller's source.
+	for (const chain of input.symbols.metadata.debugInlineCallSiteChains) {
+		for (const site of chain) referencedRangePaths.add(site.callRange.path);
+	}
 	const encodedSources: EncodedDiagnosticSource[] = [];
 	for (const [rangePath, source] of input.sources) {
 		if (!referencedRangePaths.has(rangePath)) {
@@ -156,6 +160,12 @@ export function encodeBlua32DiagnosticDirectory(
 		}
 	}
 
+	const lineFile = (range: SourceRange): number => {
+		if (range.start.line > 0xffff) {
+			throw new Error(`BLua32 diagnostic line ${range.start.line} exceeds the 16-bit line field.`);
+		}
+		return ((range.start.line << 16) | fileIndexByRangePath.get(range.path)!) >>> 0;
+	};
 	const ranges: DiagnosticRangeRecord[] = [{
 		pcStart: 0,
 		lineFile: BLUA32_DIAGNOSTIC_NO_SOURCE,
@@ -171,15 +181,7 @@ export function encodeBlua32DiagnosticDirectory(
 		if (!range) {
 			ranges.push({ pcStart, lineFile: BLUA32_DIAGNOSTIC_NO_SOURCE, column: 0 });
 		} else {
-			const fileIndex = fileIndexByRangePath.get(range.path)!;
-			if (range.start.line > 0xffff) {
-				throw new Error(`BLua32 diagnostic line ${range.start.line} exceeds the 16-bit line field.`);
-			}
-			ranges.push({
-				pcStart,
-				lineFile: ((range.start.line << 16) | fileIndex) >>> 0,
-				column: range.start.column,
-			});
+			ranges.push({ pcStart, lineFile: lineFile(range), column: range.start.column });
 		}
 		previousRange = range;
 	}
@@ -193,7 +195,7 @@ export function encodeBlua32DiagnosticDirectory(
 	const fileTableOffset = rangeTableOffset + ranges.length * BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE;
 	const lineOffsetTableOffset = fileTableOffset + encodedSources.length * BLUA32_DIAGNOSTIC_FILE_RECORD_SIZE;
 	const scopeOffset = lineOffsetTableOffset + lineOffsetCount * 4;
-	const scopes = encodeBlua32DiagnosticScopes(input.image, input.symbols, scopeOffset);
+	const scopes = encodeBlua32DiagnosticScopes(input.image, input.symbols, scopeOffset, lineFile);
 	const pathTableOffset = scopeOffset + scopes.bytes.length;
 	const embeddedSourceOffset = pathTableOffset + pathBytesCount;
 	const payload = new Uint8Array(embeddedSourceOffset + embeddedSourceBytesCount);

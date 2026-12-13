@@ -25,7 +25,6 @@ import { HistoryMode } from '../../../machine/ts/machine/runtime/history/history
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../../machine/ts/spec/bmsx/io';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 
-import { preparedCodes } from '../../helpers/cpu_execution';
 function require(condition: boolean, message: string): asserts condition {
 	if (!condition) throw new Error(message);
 }
@@ -36,7 +35,7 @@ export async function runBrowserRewindConformance(canvas: HTMLCanvasElement) {
 	const cart = new Uint8Array(await (await fetch('/cart.rom')).arrayBuffer());
 	const clock = new VirtualHeadlessClock();
 	const input = new Input(clock, new HeadlessInputHub(), -1);
-	const runtime = initializeMachineRuntime(bios, [cart, null], PSX_MACHINE_SPEC, input);
+	const runtime = initializeMachineRuntime(bios, cart, PSX_MACHINE_SPEC, input);
 	const adapter = await navigator.gpu.requestAdapter();
 	const backend = await createWebGPUBackend(canvas, adapter, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	const errors: string[] = [];
@@ -226,16 +225,10 @@ export async function runBrowserRewindConformance(canvas: HTMLCanvasElement) {
 	// Leave a representative multi-second transport preview for visual inspection.
 	const previewEnd = history.latestCycles + runtime.timing.cpuHz * 7;
 	for (let count = 0; count < 4000 && history.latestCycles < previewEnd; count += 1) await frame();
-	const image = runtime.machine.cpu.activeThread.currentFrame!.executionImage;
-	let generatedBlocks = 0;
-	for (const page of preparedCodes(image)) if (page.compiledBlocks !== null) {
-		for (const block of page.compiledBlocks.entries) if (block !== null) ++generatedBlocks;
-	}
-	require(generatedBlocks === 0, 'the unconfigured browser Runtime interprets the running game');
 	await openRewind(); await press('ArrowLeft'); await settle();
 	await testWebGpuReadbackLifetime(runtime, backend);
 	await backend.device.queue.onSubmittedWorkDone();
 	require(errors.length === 0, errors.join('\n'));
-	return { backend: backend.type, generatedBlocks, hostFrames, checkpoint, latest, audioFrames, vramBytes: expectedVram.length,
+	return { backend: backend.type, hostFrames, checkpoint, latest, audioFrames, vramBytes: expectedVram.length,
 		referenceAgeSeconds, minimumSpanSeconds: minimumSpanCycles / runtime.timing.cpuHz, retentionFrames, checkpointEvictions };
 }

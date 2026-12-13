@@ -2,6 +2,7 @@ local bin<const> = {}
 local read_u32le<const> = require('cartlib/memory').read_u32le
 local decode_float<const> = require('string/float/decode')
 local from_bytes<const> = string.from_bytes
+local create<const> = table.create
 
 local tag_null<const> = 0
 local tag_true<const> = 1
@@ -18,206 +19,194 @@ local tag_set<const> = 11
 local tag_int_array<const> = 12
 local metadata_header_size<const> = 12
 
-local new_reader<const> = function(addr, label)
-	return {
-		pos = addr,
-		label = label,
-		prop_names = nil,
-	}
-end
+-- Decoding follows LuaJIT's string.buffer decoder (lj_serialize.c
+-- serialize_get), not a stream object:
+--  * The read position travels as an argument and a second result, so it
+--    stays in a register instead of being a field read and written per byte.
+--  * Every array and object carries its element count, so each table is
+--    created once at its final size (table.create, like lj_tab_new with
+--    narray/nhash) and filling it never rehashes.
+--  * Property names are interned once per payload and then referenced by
+--    index (like SER_TAG_DICT_STR).
+--  * One-byte varints, the common case for counts, property ids and small
+--    integers, are decoded inline without a call.
+-- The decoder runs to completion without calling guest code, so the names
+-- and label of the current payload are plain upvalues.
+local names
+local label
 
-local read_varuint<const> = function(reader)
-	local source: *u8 = reader.pos
+-- Unsigned LEB128, at most five bytes. Returns the value and the next position.
+local read_varuint<const> = function(pos)
+	local source<const>: *u8 = pos
 	local first<const> = *source
-	source = source + 1
 	if first < 0x80 then
-		reader.pos = source
-		return first
+		return first, pos + 1
 	end
 	local value = first & 0x7f
 	local shift = 7
-	for _ = 2, 5 do
-		local byte<const> = *source
-		source = source + 1
+	local index = 1
+	while true do
+		local byte<const> = source[index]
+		index = index + 1
 		value = value | ((byte & 0x7f) << shift)
-		if (byte & 0x80) == 0 then
+		if (byte & 0x80) == 0 or index == 5 then
 			break
 		end
 		shift = shift + 7
 	end
-	reader.pos = source
-	return value
+	return value, pos + index
 end
 
-local read_varint<const> = function(reader)
-	local raw<const> = read_varuint(reader)
-	local value<const> = raw >> 1
+-- Zigzag: even raw values are non-negative, odd ones negative.
+local zigzag<const> = function(raw)
 	if (raw & 1) == 0 then
-		return value
+		return raw >> 1
 	end
-	return -(value + 1)
+	return -((raw >> 1) + 1)
 end
 
-local read_string<const> = function(reader)
-	local length<const> = read_varuint(reader)
+local read_string<const> = function(pos)
+	local length<const>, start<const> = read_varuint(pos)
 	if length == 0 then
-		return ''
+		return '', start
 	end
-	local source<const>: *u8 = reader.pos
-	reader.pos = source + length
-	return from_bytes(source, length)
+	return from_bytes(start, length), start + length
 end
 
-local read_prop_names<const> = function(reader)
-	local count<const> = read_varuint(reader)
-	local names<const> = {}
+local read_names<const> = function(pos)
+	local count<const>, start<const> = read_varuint(pos)
+	local out<const> = create(count)
+	local cursor = start
 	for index = 1, count do
-		names[index] = read_string(reader)
+		out[index], cursor = read_string(cursor)
 	end
-	return names
+	return out, cursor
 end
 
-local read_binary<const> = function(reader)
-	local length<const> = read_varuint(reader)
-	local values<const> = {}
-	local source: *u8 = reader.pos
+local read_binary<const> = function(pos)
+	local length<const>, start<const> = read_varuint(pos)
+	local values<const> = create(length)
+	local source<const>: *u8 = start
 	for index = 1, length do
-		values[index] = *source
-		source = source + 1
+		values[index] = source[index - 1]
 	end
-	reader.pos = source
-	return values
+	return values, start + length
 end
 
 local read_value
 
-local read_int_array<const> = function(reader)
-	local count<const> = read_varuint(reader)
-	local values<const> = {}
-	local source: *u8 = reader.pos
+local read_int_array<const> = function(pos)
+	local count<const>, start<const> = read_varuint(pos)
+	local values<const> = create(count)
+	local cursor = start
 	for index = 1, count do
+		local source<const>: *u8 = cursor
 		local first<const> = *source
 		if first < 0x80 then
-			local magnitude<const> = first >> 1
-			if (first & 1) == 0 then
-				values[index] = magnitude
-			else
-				values[index] = -(magnitude + 1)
-			end
-			source = source + 1
+			values[index] = zigzag(first)
+			cursor = cursor + 1
 		else
-			reader.pos = source
-			values[index] = read_varint(reader)
-			source = reader.pos
+			local raw<const>, next<const> = read_varuint(cursor)
+			values[index] = zigzag(raw)
+			cursor = next
 		end
 	end
-	reader.pos = source
-	return values
+	return values, cursor
 end
 
-local read_array<const> = function(reader)
-	local count<const> = read_varuint(reader)
-	local values<const> = {}
-	local source: *u8 = reader.pos
+local read_array<const> = function(pos)
+	local count<const>, start<const> = read_varuint(pos)
+	local values<const> = create(count)
+	local cursor = start
 	for index = 1, count do
-		if *source == tag_int then
-			local first<const> = source[1]
-			if first < 0x80 then
-				local magnitude<const> = first >> 1
-				if (first & 1) == 0 then
-					values[index] = magnitude
-				else
-					values[index] = -(magnitude + 1)
-				end
-				source = source + 2
-			else
-				reader.pos = source + 1
-				values[index] = read_varint(reader)
-				source = reader.pos
-			end
+		local source<const>: *u8 = cursor
+		if *source == tag_int and source[1] < 0x80 then
+			values[index] = zigzag(source[1])
+			cursor = cursor + 2
 		else
-			reader.pos = source
-			values[index] = read_value(reader)
-			source = reader.pos
+			values[index], cursor = read_value(cursor)
 		end
 	end
-	reader.pos = source
-	return values
+	return values, cursor
 end
 
-local read_object<const> = function(reader)
-	local count<const> = read_varuint(reader)
-	local values<const> = {}
-	local names<const> = reader.prop_names
+local read_object<const> = function(pos)
+	local count<const>, start<const> = read_varuint(pos)
+	local values<const> = create(0, count)
+	local cursor = start
 	for _ = 1, count do
-		local prop_id<const> = read_varuint(reader)
-		values[names[prop_id + 1]] = read_value(reader)
+		local source<const>: *u8 = cursor
+		local prop_id = *source
+		if prop_id < 0x80 then
+			cursor = cursor + 1
+		else
+			prop_id, cursor = read_varuint(cursor)
+		end
+		values[names[prop_id + 1]], cursor = read_value(cursor)
 	end
-	return values
+	return values, cursor
 end
 
-read_value = function(reader)
-	local source<const>: *u8 = reader.pos
+read_value = function(pos)
+	local source<const>: *u8 = pos
 	local tag<const> = *source
-	reader.pos = source + 1
+	local start<const> = pos + 1
 	if tag == tag_int then
-		return read_varint(reader)
-	elseif tag == tag_int_array then
-		return read_int_array(reader)
-	elseif tag == tag_arr then
-		return read_array(reader)
+		local raw<const>, next<const> = read_varuint(start)
+		return zigzag(raw), next
 	elseif tag == tag_obj then
-		return read_object(reader)
+		return read_object(start)
 	elseif tag == tag_str then
-		return read_string(reader)
+		return read_string(start)
+	elseif tag == tag_arr or tag == tag_set then
+		return read_array(start)
+	elseif tag == tag_int_array then
+		return read_int_array(start)
 	elseif tag == tag_null then
-		return nil
+		return nil, start
 	elseif tag == tag_true then
-		return true
+		return true, start
 	elseif tag == tag_false then
-		return false
+		return false, start
 	elseif tag == tag_f64 then
-		local value<const> = decode_float(read_u32le(reader.pos + 4), read_u32le(reader.pos), 8)
-		reader.pos = reader.pos + 8
-		return value
-	elseif tag == tag_ref then
-		return { r = read_varuint(reader) }
-	elseif tag == tag_bin then
-		return read_binary(reader)
+		return decode_float(read_u32le(start + 4), read_u32le(start), 8), start + 8
 	elseif tag == tag_f32 then
-		local value<const> = decode_float(read_u32le(reader.pos), 0, 4)
-		reader.pos = reader.pos + 4
-		return value
-	elseif tag == tag_set then
-		return read_array(reader)
-	else
-		error(reader.label .. ' has unsupported bin tag ' .. tostring(tag) .. '.')
+		return decode_float(read_u32le(start), 0, 4), start + 4
+	elseif tag == tag_ref then
+		local ref<const>, next<const> = read_varuint(start)
+		return { r = ref }, next
+	elseif tag == tag_bin then
+		return read_binary(start)
 	end
+	error(label .. ' has unsupported bin tag ' .. tostring(tag) .. '.')
 end
 
-function bin.decode(addr, label)
-	local reader<const> = new_reader(addr + 1, label)
-	reader.prop_names = read_prop_names(reader)
-	local value<const> = read_value(reader)
+function bin.decode(addr, payload_label)
+	label = payload_label
+	local payload_names<const>, pos<const> = read_names(addr + 1)
+	names = payload_names
+	local value<const> = read_value(pos)
+	names = nil
 	return value
 end
 
-function bin.decode_with_props(addr, prop_names, label)
-	local reader<const> = new_reader(addr, label)
-	reader.prop_names = prop_names
-	local value<const> = read_value(reader)
+function bin.decode_with_props(addr, prop_names, payload_label)
+	label = payload_label
+	names = prop_names
+	local value<const> = read_value(addr)
+	names = nil
 	return value
 end
 
 function bin.read_metadata_prop_names(addr)
 	local header<const>: *word = addr
 	local count<const> = header[2]
-	local reader<const> = new_reader(addr + metadata_header_size, 'ROM metadata')
-	local names<const> = {}
+	local out<const> = create(count)
+	local cursor = addr + metadata_header_size
 	for index = 1, count do
-		names[index] = read_string(reader)
+		out[index], cursor = read_string(cursor)
 	end
-	return names, reader.pos - addr
+	return out, cursor - addr
 end
 
 return bin

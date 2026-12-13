@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { parseSystemRomImage } from '../../machine/ts/rompack/image';
-import { cartridgeMediaFromImages } from '../../hosts/common/cartridge_media';
+import { cartridgeMediaFromImage } from '../../hosts/common/cartridge_media';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
 import { executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
@@ -11,35 +11,39 @@ import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { ActorRenderObservation } from '../../ide/workbench/contrib/actor_lab/render_observation';
-import * as v from '../../machine/ts/machine/cpu/value';
+import * as v from '../../machine/ts/machine/cpu/values/value';
+import { ValueTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { captureInstalledLuaSources, createLuaSourceRegistry, registerLuaSourceRecord } from '../../ide/runtime/source_registry';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import { bindFunctionInstructions } from '../../ide/runtime/instruction_probe';
-import { createLoadedTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { ActorRuntimeTree, findRuntimeActor, runtimeWorld } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { ActorRenderGeometry } from '../../ide/workbench/contrib/actor_lab/render_geometry';
 import { ActorTimelineTransport } from '../../ide/workbench/contrib/actor_lab/timeline';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { readActorMethods } from '../../ide/workbench/contrib/actor_lab/methods';
-import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
+import { linkCart } from '../helpers/machine_program';
+import { cartlibModules } from '../helpers/required_modules';
+import { fakeWorldModules } from '../helpers/fake_world';
 import { eventHistoryRuntime } from '../helpers/event_history';
-import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
 
-const WORLD = `
+const WORLD_MODULES = fakeWorldModules(`
 local fsm<const> = require('cartlib/fsm/fsm_component')
 local timelines<const> = require('cartlib/timeline/timeline_component')
-local child<const> = {definition={is_concurrent=false},states={},state_ids={}}
-local machine<const> = {localdef_id='main',states={[1]=child},state_ids={1},current_id=1.0}
-local states<const> = {id='states',enabled=0,_started=true,_owner_component_index=1,_machines={machine}}
+local child<const> = { definition = { is_concurrent=false, state_ids = {} }, states={} }
+local machine<const> = { definition = { id = 'main', state_ids = {1} }, states={[1]=child}, current_id=1.0 }
+local states<const> = {id_local='states',enabled=0,_started=true,_owner_component_index=1,_machines={machine}}
 local entry<const> = {program={duration_ms=16777217},position_ms=0.25,playing=false}
-local timeline<const> = {id='timelines',enabled=true,_owner_component_index=2,_entries_by_id={intro=entry}}
-local parent<const> = {id='parent',active=true,_components={},_components_by_class={},wxx=1.0,wxy=0,wyx=0,wyy=1}
+local timeline<const> = {id_local='timelines',enabled=true,_owner_component_index=2,_entries_by_id={intro=entry}}
+local parent<const> = {id='parent',active=true,_components={},wxx=1.0,wxy=0,wyx=0,wyy=1}
 local actor<const> = {id=16777217,active=0,parent=parent,ox=16777217,oy=0.25,
- _components={states,timeline},_components_by_class={[fsm]={states},[timelines]={timeline}}}
+ _components={states,timeline}}
+setmetatable(states,fsm); setmetatable(timeline,timelines)
 states.owner=actor; timeline.owner=actor
 function actor:method() return 17 end
 local source<const> = {_texture={source_addr=0x80000000,stream_word_count=4,texture_word_count=8,clut_word_count=0,mode=2,word_width=4,height=6},
@@ -54,23 +58,21 @@ text._layout_empty=false; text._layout_left=0; text._layout_top=0; text._layout_
 text._layout_revision=16777217; text.glyph_line_count=1; text.line_height=6; text.center_block_width=8
 text.layout_line_widths={4}; text.glyph_lines={{source,glyph_count=1,visible_count=1,x_offsets={0.25}}}
 local model<const> = {owner=actor,model_id='mesh',scene_index=0,wxx=1.0,wxy=0,wxz=0,wyx=0,wyy=1,wyz=0,wzx=0,wzy=0,wzz=1,wox=16777217,woy=0.25,woz=-0.0}
-local renderer<const> = {_models={components={model,model}},_visible={false,0}}
-local world<const> = {_objects={parent,actor},_objects_revision=16777217,_spatial_hierarchy={_topology_revision=0},
- rectangle=rectangle,surface=surface,text=text,renderer=renderer}
-function world:mutate() actor.id='changed'; entry.position_ms=2; entry.program.duration_ms=nil end
-return world`;
+local renderer<const> = {_models={components={model,model}},_visible={false,0}}`, '{parent,actor}',
+	"rectangle=rectangle,surface=surface,text=text,renderer=renderer,mutate=function() actor.id='changed'; entry.position_ms=2; entry.program.duration_ms=nil end");
+const WORLD = WORLD_MODULES[0].source;
+const COMPONENT_CLASS_MODULES = ['cartlib/fsm/fsm_component', 'cartlib/timeline/timeline_component'].map(path => ({ path, source: 'return {}' }));
 
 for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, copied geometry, timeline numbers and restored heap`, t => {
-	const { images } = createCartlibProgramHarness("return require('cartlib/world/world')", {
-		optLevel, modules: [{ path: 'cartlib/world/world', source: WORLD }],
-	});
+	const entry = "return require('cartlib/world/world')";
+	const images = linkCart(entry, optLevel, cartlibModules([parseLuaChunk(entry)], [...WORLD_MODULES, ...COMPONENT_CLASS_MODULES]));
 	const { runtime, sources, cpu } = eventHistoryRuntime(images);
 	const registry = createLuaSourceRegistry('', '');
 	registerLuaSourceRecord(registry, { resid: 'world', type: 'lua', src: WORLD, base_src: WORLD, base_update_timestamp: 0,
 		source_path: 'cartlib/world/world.lua', normalized_source_path: 'cartlib/world/world.lua', module_path: 'cartlib/world/world',
 		update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
-	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridgeSlots: [createBlua32SourceImage(images.cartImage, images.cartSymbols,
-		captureInstalledLuaSources(registry, images.cartSymbols!.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_IDS[0]), null] };
+	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridge: createBlua32SourceImage(images.cartImage, images.cartSymbols,
+		captureInstalledLuaSources(registry, images.cartSymbols!.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_ID) };
 	runGuestToHalt(cpu, 10_000_000);
 	const guest = new SuspendedGuestSession(runtime), tree = new ActorRuntimeTree();
 	afterTest(t, () => { tree.dispose(); sources.catalog.dispose(); });
@@ -110,10 +112,10 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 	assert.ok(Object.is(model.world.oz, -0));
 	const owned = new ActorRenderGeometry(); owned.copyFrom(geometry);
 
-	const oldActor = v.valuePayload(actor), saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+	const oldActor = valuePayload(actor), saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	tree.release();
-	assert.equal(root.value, null); assert.equal(v.valueTag(root.key), v.ValueTag.Nil);
-	runCompletionClosure(cpu, v.asClosure(guest.readStringMember(world, 'mutate'), cpu.gc), [world]);
+	assert.equal(root.value, null); assert.equal(valueTag(root.key), ValueTag.Nil);
+	runCompletionClosure(cpu, guest.readStringMember(world, 'mutate'), [world]);
 	tree.update(sources, guest, 0, findRuntimeActor(sources, guest, 0, actorHash));
 	transport.refresh(tree.roots[0].children[1].children[0], false, guest, true, true);
 	assert.equal(transport.slider.enabled, false, 'an unbuilt duration is guest Nil');
@@ -122,7 +124,7 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 	tree.release(); guest.invalidate('history-restored');
 	applyRuntimeSaveState(runtime, decodeRuntimeSaveState(saved, runtime.model.ramBytes, runtime.model.gxGpuVramBytes));
 	const restored = findRuntimeActor(sources, guest, 0, actorHash)!;
-	assert.equal(v.valuePayload(restored), oldActor, 'restore recovers the saved actor address');
+	assert.equal(valuePayload(restored), oldActor, 'restore recovers the saved actor address');
 	tree.update(sources, guest, 0, restored);
 	assert.equal(tree.roots[0].label, '16777217');
 	transport.refresh(tree.roots[0].children[1].children[0], false, guest, true, true);
@@ -138,16 +140,16 @@ test('numberToHost is subtype-preserving observation, not guest Float promotion'
 test('actor32 observes actual cartlib draw returns and command publication with compact registers', async t => {
 	// This exercises the renderer observation owner, not the unrelated Studio contributions.
 	const [system, cart] = await Promise.all([readFile('dist/system/bmsx-bios.debug.rom'), readFile('dist/studio_test.debug.rom')]);
-	const media = await loadRomToolingMedia(system, [cart, null]);
-	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridgeSlots);
+	const media = await loadRomToolingMedia(system, cart);
+	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
 	const runtime = new Runtime({ systemRomBytes: parseSystemRomImage(system).bytes,
-		cartridgeSlots: cartridgeMediaFromImages([cart, null]), machineModel: PSX_MACHINE_SPEC }, {
+		cartridge: cartridgeMediaFromImage(cart), machineModel: PSX_MACHINE_SPEC }, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();
 	const cpu = runtime.machine.cpu, gpu = runtime.machine.gxGpu;
 	const guest = new SuspendedGuestSession(runtime);
-	const observation = new ActorRenderObservation(cpu, sources.currentBlua32Media.cartridgeSlots[0]!, 0, guest, { value: 0 });
+	const observation = new ActorRenderObservation(cpu, sources.currentBlua32Media.cartridge!, 0, guest, { value: 0 });
 	cpu.setInstructionObserver(observation);
 	afterTest(t, () => { cpu.setInstructionObserver(null); sources.catalog.dispose(); });
 	const backend = new HeadlessGPUBackend(256, 212, runtime.model.gxGpuVramBytes);
@@ -176,8 +178,8 @@ test('actor32 observes actual cartlib draw returns and command publication with 
 	page.geometry.clear();
 	assert.ok(owned.quads.length >= 5);
 
-	const returns = bindFunctionInstructions(sources.currentBlua32Media.cartridgeSlots[0]!, 'cartlib/world/world',
-		'world_class._render_single_page', new Set([OpCode.RET]))!;
+	const returns = bindFunctionInstructions(sources.currentBlua32Media.cartridge!, 'cartlib/world/world',
+		'world.render', new Set([OpCode.RET]))!;
 	let stopped = false;
 	cpu.setExecutionHook((_domain, pc) => stopped = returns.has(pc), executionDomainBit(0), 0);
 	for (let attempt = 0; attempt < 64 && !stopped; attempt++) {

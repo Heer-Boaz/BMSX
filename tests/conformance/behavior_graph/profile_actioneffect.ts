@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import type { LuaTableConstructorExpression } from '../../../toolchain/ts/lua/syntax/ast';
 import { LuaSourceReader } from '../../../ide/language/lua/source_reader';
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ import { medianMilliseconds } from '../../helpers/performance';
 for (const registrations of [24, 1024]) {
 	const source = ACTIONEFFECT_SOURCE.slice(0, ACTIONEFFECT_SOURCE.indexOf('effects.register_effect'))
 		+ Array.from({ length: registrations }, (_, index) => `effects.register_effect('profile.${index}', blueprint)`).join('\n');
-	const resource = { contextLabel: 'Profile project', sourceFilePath: 'effect_profile.lua', location: { kind: 'workspace' as const, path: 'effect_profile.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'effect_profile.lua', source: { resid: 'effect_profile', type: 'lua' as const } };
+	const resource = { contextLabel: 'Profile project', sourceFilePath: 'effect_profile.lua', location: { kind: 'workspace' as const, path: 'effect_profile.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'effect_profile.lua', source: { resid: 'effect_profile', type: 'lua' as const } };
 	const semantic = buildResourceLuaSemanticFixtureFile(source, resource);
 	const snapshot = buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([semantic], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects']));
 	const sourceProjectionMs = medianMilliseconds(() => { buildBehaviorSourceDocument(resource, snapshot); });

@@ -26,7 +26,7 @@ fi
 if [ "$MODE" = "build" ]; then
 	(
 		cd "$ROOT_DIR"
-		npm run build:toolchain:host-system-atlas
+		npx tsx scripts/render/generate_host_system_atlas.ts
 	)
 fi
 
@@ -100,14 +100,14 @@ trap 'rm -rf "$STAGING_ROOT" "$INPUT_ROOT"' EXIT
 RUNTIME_ROOT="$ROOT_DIR/.snesmini/rootfs"
 if ! python3 "$ROOT_DIR/scripts/snesmini/runtime_manifest.py" verify "$RUNTIME_ROOT"; then
 	echo "Import an exact SNES Mini root filesystem before building:" >&2
-	echo "  npm run import:snesmini-rootfs -- /path/to/rootfs" >&2
+	echo "  bash scripts/snesmini/import_runtime_root.sh /path/to/rootfs" >&2
 	exit 1
 fi
 if [ "$PUBLISH_KIND" = "core" ]; then
 	(
 		cd "$ROOT_DIR"
-		npm run build:toolchain:bios -- --force --output-dir "$INPUT_ROOT"
-		npm run build:toolchain:cart -- bare_metal_cart --force --output-dir "$INPUT_ROOT"
+		npm run build:bios -- --force --output-dir "$INPUT_ROOT"
+		npm run build:cart -- bare_metal_cart --force --output-dir "$INPUT_ROOT"
 	)
 fi
 docker run --rm \

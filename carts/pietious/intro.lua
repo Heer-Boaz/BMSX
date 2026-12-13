@@ -48,7 +48,7 @@ end
 function intro:finish()
 	self.logo_sprite.visible = false
 	self.logo_background.visible = false
-	self.events:emit('intro_done')
+	self:emit('intro_done')
 	return '/hidden'
 end
 

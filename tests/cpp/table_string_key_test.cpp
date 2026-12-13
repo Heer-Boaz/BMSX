@@ -1,3 +1,4 @@
+#include "support/blua32_test_rom.h"
 #include "support/value_bank.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
@@ -12,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 using namespace bmsx;
@@ -152,7 +154,7 @@ void collisionAndMutationParity(CPU& cpu) {
 		&& chain.getStringKey(keys[1]) == valueInteger(33) && isNil(chain.getStringKey(keys[0])),
 		"a real miss can reuse the home without breaking its live link");
 
-	const auto newIndex = cpu.stringPool().intern("__newindex");
+	const auto newIndex = NEW_INDEX_KEY;
 	auto source = cpu.createTable(0, 2), holder = cpu.createTable(1, 2);
 	auto sourceMeta = cpu.createTable(0, 1), holderMeta = cpu.createTable(0, 2);
 	const int sourceSlot = source.setStringKey(keys[0], valueInteger(11));
@@ -201,43 +203,72 @@ void collisionAndMutationParity(CPU& cpu) {
 		"a metatable-free terminal preserves the live field until its store");
 }
 
-void preparedRecordsPreserveMappingsAcrossNilPatterns(CPU& cpu) {
+// A TDUP template of string keys (lj_parse.c expr_table). A nil value keeps
+// the key's node, as for a field the constructor stores after the copy.
+struct StringTemplate {
+	test::LinkedTableTemplate linked;
+	TableTemplate source;
+	StringTemplate(std::span<const StringId> keys, std::span<const Value> values)
+		: linked(0u, static_cast<u32>(keys.size())) {
+		for (size_t i = 0; i < keys.size(); ++i) linked.set(valueString(keys[i]), values[i]);
+		linked.finish();
+		source = linked.view();
+	}
+};
+
+// TDUP into storage of the template's size (lj_tab_dup).
+TableRecord copyTemplate(CPU& cpu, const StringTemplate& copied) {
+	auto table = cpu.createTable(0, static_cast<int>(copied.source.hashSize));
+	table.initializeFromTemplate(copied.source);
+	return table;
+}
+
+void templateCopiesPreserveMappingsAcrossNilPatterns(CPU& cpu) {
 	// These opaque ROM addresses hash to five home-0 keys followed by
-	// a home-4 key. In the full record, the latter displaces a chain node.
+	// a home-4 key. In the full template, the latter displaces a chain node.
 	constexpr auto step = BLUA32_STRING_RECORD_ALIGNMENT;
 	constexpr std::array<StringId, 6> keys{CART_ROM_BASE, CART_ROM_BASE + 8 * step, CART_ROM_BASE + 16 * step,
 		CART_ROM_BASE + 24 * step, CART_ROM_BASE + 32 * step, CART_ROM_BASE + 4 * step};
-	const auto layout = TableRecord::planStringRecord(keys);
+	// Every field stored after the copy: the template holds six nil nodes.
+	const StringTemplate stored(keys, std::array<Value, keys.size()>{});
 	for (u32 mask = 0; mask < (1u << keys.size()); ++mask) {
 		auto scalar = cpu.createTable(0, keys.size());
-		auto prepared = cpu.createTable(0, keys.size());
 		std::array<Value, keys.size()> values{};
 		for (u32 i = 0; i < keys.size(); ++i) {
 			values[i] = (mask & (1u << i)) != 0u ? valueInteger(i) : valueNil();
 			scalar.setStringKey(keys[i], values[i]);
 		}
-		prepared.fillStringRecord(layout, keys, values);
+		// The same constructor with constant fields, and with every field stored after TDUP.
+		auto constant = copyTemplate(cpu, StringTemplate(keys, values));
+		auto copied = copyTemplate(cpu, stored);
+		const auto copiedBytes = copied.trackedHeapBytes();
+		for (u32 i = 0; i < keys.size(); ++i) copied.setStringKey(keys[i], values[i]);
+		require(copied.trackedHeapBytes() == copiedBytes, "stores into the copied nodes do not grow the table");
 		const auto compare = [&] {
 			for (const auto key : keys)
-				require(prepared.getStringKey(key) == scalar.getStringKey(key), "prepared construction retains every live mapping");
-			require(mappings(prepared) == mappings(scalar), "every nil combination enumerates exactly the live mappings");
+				require(constant.getStringKey(key) == scalar.getStringKey(key) && copied.getStringKey(key) == scalar.getStringKey(key),
+					"a template copy retains every live mapping");
+			require(mappings(constant) == mappings(scalar) && mappings(copied) == mappings(scalar),
+				"every nil combination enumerates exactly the live mappings");
 		};
 		compare();
-		const auto before = prepared.trackedHeapBytes();
+		const auto constantBytes = constant.trackedHeapBytes();
 		for (u32 field = 0; field < keys.size(); ++field) {
-			for (auto table : {prepared, scalar}) table.setStringKey(keys[field], valueInteger(100 + field));
+			for (auto table : {constant, copied, scalar}) table.setStringKey(keys[field], valueInteger(100 + field));
 			compare();
 		}
 		for (u32 field = 6; field < 8; ++field) {
 			const auto key = CART_ROM_BASE + (40u + field) * step;
-			for (auto table : {prepared, scalar}) table.setStringKey(key, valueInteger(100 + field));
+			for (auto table : {constant, copied, scalar}) table.setStringKey(key, valueInteger(100 + field));
 			compare();
 		}
-		require(prepared.trackedHeapBytes() == before, "nil fields leave all reserved slots available to later assignments");
-		for (auto table : {prepared, scalar}) table.setStringKey(CART_ROM_BASE + 49u * step, valueInteger(149));
-		require(prepared.trackedHeapBytes() > before, "a ninth live mapping exercises growth after prepared construction");
+		require(constant.trackedHeapBytes() == constantBytes && copied.trackedHeapBytes() == copiedBytes,
+			"nil fields leave all template nodes available to later assignments");
+		for (auto table : {constant, copied, scalar}) table.setStringKey(CART_ROM_BASE + 49u * step, valueInteger(149));
+		require(constant.trackedHeapBytes() > constantBytes && copied.trackedHeapBytes() > copiedBytes,
+			"a ninth live mapping exercises growth after the copy");
 		compare();
-		for (auto table : {prepared, scalar}) {
+		for (auto table : {constant, copied, scalar}) {
 			table.setStringKey(keys[0], valueNil());
 			table.setStringKey(keys[3], valueBool(false));
 		}
@@ -245,17 +276,20 @@ void preparedRecordsPreserveMappingsAcrossNilPatterns(CPU& cpu) {
 	}
 }
 
-void preparedRecordsRestoreTheirOwnStorage(CPU& cpu, Memory& memory) {
+void templateCopiesRestoreTheirOwnStorage(CPU& cpu, Memory& memory) {
 	const std::array keys{cpu.stringPool().intern("prepared_rewind_head"), cpu.stringPool().intern("prepared_rewind_nil"),
 		cpu.stringPool().intern("prepared_rewind_reference"), cpu.stringPool().intern("prepared_rewind_zero")};
 	auto child = cpu.createTable();
 	child.setInteger(1, valueInteger(73));
+	// {head = false, nil = nil, reference = child, zero = -0.0}: the reference is stored after TDUP.
+	const std::array constants{valueBool(false), valueNil(), valueNil(), valueFloatBits(0x80000000u)};
+	const StringTemplate copied(keys, constants);
 	auto table = cpu.createTable(0, keys.size());
-	const std::array values{valueBool(false), valueNil(), valueTable(child.address()), valueFloatBits(0x80000000u)};
 	RamHistory archive;
 	RamHistory::PageMap before, filled, changed;
 	archive.capture(memory, nullptr, before);
-	table.fillStringRecord(TableRecord::planStringRecord(keys), keys, values);
+	table.initializeFromTemplate(copied.source);
+	table.setStringKey(keys[2], valueTable(child.address()));
 	const auto entries = storedEntries(table);
 	std::vector<u8> bytes(TableRecord::hashStorageBytes(table.hashSlots()));
 	for (u32 at = 0; at < bytes.size(); ++at) bytes[at] = memory.readRamRecordByte(table.hashAddress() + at);
@@ -278,7 +312,7 @@ void preparedRecordsRestoreTheirOwnStorage(CPU& cpu, Memory& memory) {
 }
 
 void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
-	const auto newIndex = cpu.stringPool().intern("__newindex");
+	const auto newIndex = NEW_INDEX_KEY;
 	const auto field = cpu.stringPool().intern("unwritten");
 	auto target = cpu.createTable(1, 0);
 	auto meta = cpu.createTable(0, 1);
@@ -292,7 +326,7 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 		"an empty metatable leaves the write on the receiver");
 	const std::array keys{newIndex};
 	const std::array values{valueBool(false)};
-	meta.fillStringRecord(TableRecord::planStringRecord(keys), keys, values);
+	meta.initializeFromTemplate(StringTemplate(keys, values).source);
 	require(!target.tryAssignIntegerArrayKey(1, valueInteger(38)) && isNil(target.getInteger(1)),
 		"a live non-nil __newindex declines an empty array slot before mutation");
 	target.resolveStringAssignment(field, assignment);
@@ -315,7 +349,7 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 		"raw nil deletion removes the method for integer assignments as well");
 
 	auto weakMode = cpu.createTable(0, 1);
-	weakMode.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	weakMode.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	copy.setMetatableAddress(weakMode.address());
 	auto forwarding = cpu.createTable();
 	copy.set(valueString(newIndex), valueTable(forwarding.address()));
@@ -352,7 +386,7 @@ void rebuildFullCollisionChain(CPU& cpu) {
 
 void collectWeakValues(CPU& cpu, TableRecord& table) {
 	auto meta = cpu.createTable(0, 1);
-	meta.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	meta.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	table.setMetatableAddress(meta.address());
 	cpu.collectHeap(valueTable(table.address()));
 }
@@ -391,28 +425,33 @@ void fullHashGrowsAndRetainsMappings(CPU& cpu) {
 	auto table = cpu.createTable(0, 1);
 	const auto present = cpu.stringPool().intern("full"), missing = cpu.stringPool().intern("new");
 	table.setStringKey(present, valueInteger(73));
-	require(table.hashFree() == 0,
-		"a direct main-bucket insertion has not searched the only free-slot candidate");
 	auto reuse = cpu.createTable(0, 1);
+	// String ids are heap addresses: pick a key that shares the deleted key's
+	// main position, independent of where the strings were allocated.
+	const u32 mask = reuse.hashSlots() - 1u;
+	const u32 home = hashCanonicalTableKey(valueString(present)) & mask;
+	StringId sharing = missing;
+	for (int i = 0; (hashCanonicalTableKey(valueString(sharing)) & mask) != home; ++i)
+		sharing = cpu.stringPool().intern("new" + std::to_string(i));
 	reuse.setStringKey(present, valueInteger(73));
 	reuse.setStringKey(present, valueNil());
-	require(reuse.setStringKey(missing, valueInteger(19)) == 0 && reuse.hashSlots() == 1u,
-		"deleting the only key permits reuse without growing storage");
+	require(reuse.setStringKey(sharing, valueInteger(19)) == static_cast<int>(home) && isNil(reuse.getStringKey(present))
+		&& reuse.getStringKey(sharing) == valueInteger(19), "a deleted key's node is reusable by another key");
 	table.setStringKey(missing, valueInteger(19));
-	require(table.hashSlots() == 2u && table.getStringKey(present) == valueInteger(73)
-		&& table.getStringKey(missing) == valueInteger(19), "a full hash grows once and preserves both raw mappings");
+	require(table.getStringKey(present) == valueInteger(73) && table.getStringKey(missing) == valueInteger(19),
+		"insertion preserves both raw mappings");
 	TableLookupResult assignment;
 	table.resolveStringAssignment(missing, assignment);
 	require(assignment.status == TableLookupStatus::Store && table.getStringKey(missing) == valueInteger(19),
 		"the live own field accepts an overwrite");
 	table.setStringKey(missing, valueInteger(97), assignment.slot);
-	require(table.hashSlots() == 2u && table.getStringKey(missing) == valueInteger(97),
-		"an existing mapping is replaced without growing the full hash again");
+	require(table.getStringKey(missing) == valueInteger(97) && table.getStringKey(present) == valueInteger(73),
+		"an existing mapping is replaced in place");
 }
 
 void inheritedAndDistinctKeys(CPU& cpu) {
 	const auto key = cpu.stringPool().intern("field");
-	const auto indexKey = cpu.stringPool().intern("__index");
+	const auto indexKey = INDEX_KEY;
 	auto parent = cpu.createTable(0, 2);
 	parent.setStringKey(key, valueBool(false));
 	auto metatable = cpu.createTable(0, 1);
@@ -460,8 +499,8 @@ int main() {
 		newIndexAbsenceFollowsTheOwnMapping(cpu);
 		alignedStringHomesDisplaceOnlyCollisions(cpu);
 		collisionAndMutationParity(cpu);
-		preparedRecordsPreserveMappingsAcrossNilPatterns(cpu);
-		preparedRecordsRestoreTheirOwnStorage(cpu, memory);
+		templateCopiesPreserveMappingsAcrossNilPatterns(cpu);
+		templateCopiesRestoreTheirOwnStorage(cpu, memory);
 		inheritedAndDistinctKeys(cpu);
 		fullHashGrowsAndRetainsMappings(cpu);
 		rebuildFullCollisionChain(cpu);

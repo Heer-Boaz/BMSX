@@ -1,5 +1,6 @@
 import { HomeEditorPane } from '../../../ide/workbench/contrib/home/editor_pane';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 /** The real Home catalog remains discoverable while one native command is temporarily unavailable. */
 export async function testStudioHomeDiscovery(test: StudioFixture): Promise<void> {

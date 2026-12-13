@@ -36,13 +36,13 @@ function roodje:on_overlap(_event_type, _emitter, event)
 	if event.other_layer == collision_player_layer then
 		local player<const> = registry:get(event.other_id)
 		player.player_state:advance_powerup_selection()
-		self.events:emit('pickup.powerup')
+		self:emit('pickup.powerup')
 		self:mark_for_disposal()
 	end
 end
 
 function roodje:bind()
-	self.events:on({
+	self:on({
 		event = 'overlap.begin',
 		handler = roodje.on_overlap,
 	})

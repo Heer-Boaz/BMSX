@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import { PointerHoverService } from '../../../ide/input/pointer/hover';
 import { InputFocusService } from '../../../ide/input/focus';
 import assert from 'node:assert/strict';
@@ -29,7 +29,7 @@ class MeasuredEditorFont extends EditorFont {
 
 for (const requirements of [1, 256, 4096]) {
 	const source = ACTIONEFFECT_SOURCE.replace("{ 'ready' }", `{ ${Array.from({ length: requirements }, (_, index) => `'tag.${index}'`).join(', ')} }`);
-	const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'effects.lua', location: { kind: 'workspace' as const, path: 'effects.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'effects.lua', source: { resid: 'effects', type: 'lua' } }, 'lua', source);
+	const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'effects.lua', location: { kind: 'workspace' as const, path: 'effects.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'effects.lua', source: { resid: 'effects', type: 'lua' } }, 'lua', source);
 	const document = buildBehaviorSourceDocument(model.resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, model.resource)], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects'])));
 	const font = new MeasuredEditorFont('tiny');
 	editorViewState.font = font;

@@ -1,4 +1,4 @@
-import { CpuRunKind, RunResult } from '../cpu/cpu';
+import { RunResult } from '../cpu/run_result';
 import { GX_GPU_SERVICE_RUNTIME_EDGE_MASK, GX_GPU_SERVICE_TIMING_PUBLISHED } from '../devices/gx/gpu';
 import { DEVICE_SERVICE_GPU } from '../scheduler/device';
 import {
@@ -13,13 +13,8 @@ export const enum CpuExecutionResult {
 	Halted,
 	Yielded,
 	ExecutionStopped,
-}
-
-export const enum CpuSuspendedRunResult {
-	Completed,
-	Yielded,
-	Halted,
-	ExecutionStopped,
+	/** A completion frame returned to a live caller (RunResult.Returned): the host call is over. */
+	Returned,
 }
 
 const enum ClockRun { Devices, RetiredCpu, RetainedCpu }
@@ -29,9 +24,9 @@ const enum CpuSliceResult {
 	Advanced,
 	InstructionYielded,
 	InstructionHalted,
-	ParkedAllocation,
 	ExecutionStopped,
 	Halted,
+	Returned,
 }
 
 export class CpuExecutionState {
@@ -42,7 +37,6 @@ export class CpuExecutionState {
 		const runtime = this.runtime;
 		const machine = runtime.machine;
 		const cpu = machine.cpu;
-		if (cpu.allocationParked()) return false;
 		const gxGpu = machine.gxGpu;
 		let tickCompleted = runDueRuntimeTimers(runtime);
 		if (gxGpu.backendServiceBlocksMachine()) {
@@ -92,6 +86,7 @@ export class CpuExecutionState {
 		}
 	}
 
+	/** Runs until the budget, a halt, an execution stop or the return of a completion frame. */
 	public runWithBudget(state: FrameState): CpuExecutionResult {
 		let result = CpuExecutionResult.Yielded;
 		const cpu = this.runtime.machine.cpu;
@@ -114,11 +109,14 @@ export class CpuExecutionState {
 					result = CpuExecutionResult.ExecutionStopped;
 					running = false;
 					continue;
+				case CpuSliceResult.Returned:
+					result = CpuExecutionResult.Returned;
+					running = false;
+					continue;
 				case CpuSliceResult.Halted:
 					result = CpuExecutionResult.Halted;
 					running = false;
 					continue;
-				case CpuSliceResult.ParkedAllocation:
 				case CpuSliceResult.Blocked:
 					running = false;
 					continue;
@@ -134,152 +132,20 @@ export class CpuExecutionState {
 				return InstructionStepResult.Advanced;
 			case CpuSliceResult.InstructionYielded:
 			case CpuSliceResult.InstructionHalted:
+			case CpuSliceResult.Returned:
 				return InstructionStepResult.Executed;
 			case CpuSliceResult.ExecutionStopped:
 				return InstructionStepResult.ExecutionStopped;
-			case CpuSliceResult.ParkedAllocation:
 			case CpuSliceResult.Blocked:
 			case CpuSliceResult.Halted:
 				return InstructionStepResult.Blocked;
 		}
 	}
 
-	public runSuspendedUntilDepth(targetDepth: number, cycleBudget = MAX_CPU_SLICE_CYCLES, targetThread: number = this.runtime.machine.cpu.activeThread.address): CpuSuspendedRunResult {
-		const runtime = this.runtime;
-		const machine = runtime.machine;
-		const cpu = machine.cpu;
-		const scheduler = machine.scheduler;
-		if (cpu.allocationParked()) return CpuSuspendedRunResult.Halted;
-		// Scheduled work still owes physical edges to the frame owner.
-		if (scheduler.acceptedCpuCycles !== 0) return CpuSuspendedRunResult.Yielded;
-		const endCycle = scheduler.nowCycles + cycleBudget;
-		if (cpu.gc.finalMarkPending()) cpu.gc.finishFinalMark();
-		runDueRuntimeTimers(runtime);
-		while (cpu.readThreadFrameDepth(targetThread) > targetDepth) {
-			if (scheduler.nowCycles >= endCycle) return CpuSuspendedRunResult.Yielded;
-			if (machine.gxGpu.backendServiceBlocksMachine()
-				|| machine.systemController.cpuHeld()) {
-				return CpuSuspendedRunResult.Halted;
-			}
-			if (cpu.isMemoryWriteBlocked() || machine.dmaController.cpuBusHeld()) {
-				const nextDeadline = scheduler.nextDeadline();
-				if (nextDeadline === Number.MAX_SAFE_INTEGER) {
-					return CpuSuspendedRunResult.Halted;
-				}
-				const waitBudget = Math.min(nextDeadline, endCycle) - scheduler.nowCycles;
-				if (waitBudget <= 0) {
-					runDueRuntimeTimers(runtime);
-					continue;
-				}
-				const waitCycles = waitBudget < MAX_CPU_SLICE_CYCLES
-					? waitBudget
-					: MAX_CPU_SLICE_CYCLES;
-				advanceRuntimeTime(runtime, waitCycles);
-				continue;
-			}
-			// Like the C++ int slice, a budget derived from absolute cycles stays a small integer.
-			let sliceBudget = Math.min(MAX_CPU_SLICE_CYCLES, endCycle - scheduler.nowCycles) | 0;
-			const nextDeadline = scheduler.nextDeadline();
-			if (nextDeadline !== Number.MAX_SAFE_INTEGER) {
-				const deadlineBudget = nextDeadline - scheduler.nowCycles;
-				if (deadlineBudget <= 0) {
-					runDueRuntimeTimers(runtime);
-					continue;
-				}
-				if (deadlineBudget < sliceBudget) {
-					sliceBudget = deadlineBudget | 0;
-				}
-			}
-			const result = scheduler.runCpuSlice(targetDepth, sliceBudget, targetThread);
-			const consumed = sliceBudget - cpu.instructionBudgetRemaining;
-			if (consumed > 0) {
-				advanceRuntimeTime(runtime, consumed);
-				if (machine.systemController.cpuHeld()) {
-					return CpuSuspendedRunResult.Halted;
-				}
-			}
-			if (cpu.gc.finalMarkPending()) cpu.gc.finishFinalMark();
-			if (cpu.readThreadFrameDepth(targetThread) <= targetDepth) {
-				return CpuSuspendedRunResult.Completed;
-			}
-			if (result === RunResult.ExecutionStopped) {
-				return CpuSuspendedRunResult.ExecutionStopped;
-			}
-			if (cpu.isMemoryWriteBlocked()) {
-				continue;
-			}
-			if (result === RunResult.Halted) {
-				if (!cpu.isHaltedUntilIrq()) {
-					return CpuSuspendedRunResult.Halted;
-				}
-				let advancedDeadline = false;
-				while (cpu.isHaltedUntilIrq()) {
-					if (scheduler.nowCycles >= endCycle) return CpuSuspendedRunResult.Yielded;
-					if (machine.gxGpu.backendServiceBlocksMachine()) {
-						return CpuSuspendedRunResult.Halted;
-					}
-					const cpuHeld = machine.systemController.cpuHeld() || machine.dmaController.cpuBusHeld();
-					if (!cpuHeld && cpu.enterPendingInterrupt()) {
-						break;
-					}
-					if (!cpuHeld && advancedDeadline) {
-						return CpuSuspendedRunResult.Halted;
-					}
-					const haltedDeadline = scheduler.nextDeadline();
-					if (haltedDeadline === Number.MAX_SAFE_INTEGER) {
-						return CpuSuspendedRunResult.Halted;
-					}
-					const cyclesToDeadline = Math.min(haltedDeadline, endCycle) - scheduler.nowCycles;
-					if (cyclesToDeadline <= 0) {
-						if (runDueRuntimeTimers(runtime)) {
-							return CpuSuspendedRunResult.Halted;
-						}
-						continue;
-					}
-					const idleCycles = cyclesToDeadline < MAX_CPU_SLICE_CYCLES
-						? cyclesToDeadline
-						: MAX_CPU_SLICE_CYCLES;
-					advanceRuntimeTime(runtime, idleCycles);
-					advancedDeadline = idleCycles === cyclesToDeadline;
-				}
-				continue;
-			}
-			if (consumed <= 0) {
-				runDueRuntimeTimers(runtime);
-			}
-		}
-		return CpuSuspendedRunResult.Completed;
-	}
-
-	private runSlice(
-		state: FrameState,
-		maximumCpuCycles: number,
-	): CpuSliceResult {
+	private runSlice(state: FrameState, maximumCpuCycles: number): CpuSliceResult {
 		const runtime = this.runtime;
 		const scheduler = runtime.machine.scheduler;
 		const cpu = runtime.machine.cpu;
-		if (cpu.allocationParked()) {
-			if (!cpu.allocationReady()) return CpuSliceResult.ParkedAllocation;
-			const deferred = state.deferredAllocationCycles;
-			cpu.instructionBudgetRemaining = 0;
-			scheduler.beginCpuSlice(deferred);
-			try {
-				cpu.resumeAllocation();
-			} finally {
-				scheduler.endCpuSlice();
-			}
-			const consumed = deferred - cpu.instructionBudgetRemaining;
-			if (cpu.allocationParked()) {
-				state.deferredAllocationCycles = consumed;
-				return CpuSliceResult.ParkedAllocation;
-			}
-			state.deferredAllocationCycles = 0;
-			state.cycleBudgetRemaining -= consumed;
-			state.activeCpuUsedCycles += consumed;
-			scheduler.acceptedCpuCycles = consumed;
-			settleTime(runtime, scheduler.nowCycles + consumed, ClockRun.RetiredCpu);
-			return cpu.getFrameDepth() !== 0 ? CpuSliceResult.InstructionYielded : CpuSliceResult.InstructionHalted;
-		}
 		let advanced = scheduler.hasDueTimer();
 		let tickCompleted = runDueRuntimeTimers(runtime);
 		while (state.cycleBudgetRemaining > 0
@@ -317,12 +183,8 @@ export class CpuExecutionState {
 					sliceBudget = deadlineBudget | 0;
 				}
 			}
-			const result = scheduler.runCpuSlice(0, sliceBudget, undefined, CpuRunKind.Scheduled);
+			const result = scheduler.runCpuSlice(sliceBudget);
 			const consumed = sliceBudget - cpu.instructionBudgetRemaining;
-			if (result === RunResult.ParkedAllocation) {
-				state.deferredAllocationCycles = consumed;
-				return CpuSliceResult.ParkedAllocation;
-			}
 			if (consumed > 0) {
 				// Device timers publish this frame's remainder at the VBlank edge.
 				state.cycleBudgetRemaining -= consumed;
@@ -337,6 +199,11 @@ export class CpuExecutionState {
 			}
 			if (result === RunResult.ExecutionStopped) {
 				return CpuSliceResult.ExecutionStopped;
+			}
+			// The boundary frame of a host call returned (LuaJIT's ->vm_return to a C frame):
+			// the caller of this driver decides whether the frame below continues.
+			if (result === RunResult.Returned) {
+				return CpuSliceResult.Returned;
 			}
 			if (cpu.isMemoryWriteBlocked()) {
 				if (consumed > 0) {

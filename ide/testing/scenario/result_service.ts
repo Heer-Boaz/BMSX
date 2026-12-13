@@ -72,7 +72,7 @@ export type ScenarioFsmTransitionRecord = {
 };
 
 export type ScenarioFsmTransitionTrace = {
-	readonly executionDomain: 0 | 1;
+	readonly executionDomain: 0;
 	readonly sourceContextId: string;
 	readonly instanceId: string;
 	readonly machineId: string;
@@ -106,7 +106,7 @@ export type ScenarioActionEffectFact =
 	| ScenarioActionEffectActivityFact;
 
 export type ScenarioActionEffectTrace = {
-	readonly executionDomain: 0 | 1;
+	readonly executionDomain: 0;
 	readonly sourceContextId: string;
 	readonly ownerId: string;
 	readonly ownerDefinitionId: string;
@@ -133,7 +133,6 @@ export type ScenarioTestResult = {
 export type ScenarioRunMode = 'run' | 'debug';
 
 export type ScenarioRun = {
-	readonly companionContextId: string | null;
 	readonly mode: ScenarioRunMode;
 	readonly id: string;
 	readonly sequence: number;
@@ -180,7 +179,6 @@ export class ScenarioResultService {
 		scopeId: ScenarioTestNodeId,
 		sources: readonly ScenarioRunItemSource[],
 		mode: ScenarioRunMode = 'run',
-		companionContextId: string | null = null,
 	): ScenarioRun {
 		if (this._liveRun !== null) {
 			throw new Error('A scenario run is already active.');
@@ -206,7 +204,6 @@ export class ScenarioResultService {
 			};
 		}
 		const run: ScenarioRun = {
-			companionContextId,
 			mode,
 			id: runId,
 			sequence: this.nextRunSequence,

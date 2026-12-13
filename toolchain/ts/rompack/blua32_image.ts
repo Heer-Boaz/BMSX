@@ -1,9 +1,11 @@
 import { byteStringFromBytes, byteStringToText } from '../../../machine/ts/common/byte_string';
-import type { ProgramConstant } from '../lua/compiler/program';
+import type { ProgramConstant, ProgramLinkedReference } from '../lua/compiler/program';
 import { integerConstant } from '../lua/number';
 import { readLE32 } from '../../../machine/ts/common/endian';
+import { ValueTag } from '../../../machine/ts/spec/blua32/value';
+import { HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD } from '../../../machine/ts/spec/blua32/table_format';
 import {
-	Blua32ConstantTag,
+	BLUA32_CONSTANT_ALIGNMENT,
 	BLUA32_CONSTANT_PAYLOAD_OFFSET,
 	BLUA32_CONSTANT_RECORD_SIZE,
 	BLUA32_CONSTANT_TAG_OFFSET,
@@ -16,12 +18,16 @@ import {
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
-	BLUA32_FUNCTION_STATIC,
+	BLUA32_FUNCTION_PROGRAM_ENTRY,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_VARARG,
+	BLUA32_GLOBAL_CONST,
+	BLUA32_GLOBAL_LINKED,
 	BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
+	BLUA32_GLOBAL_NAME_FLAGS_OFFSET,
 	BLUA32_GLOBAL_NAME_RECORD_SIZE,
+	BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET,
 	BLUA32_IMAGE_BSS_ADDRESS_OFFSET,
 	BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_BYTE_COUNT_OFFSET,
@@ -36,7 +42,6 @@ import {
 	BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_HEADER_SIZE,
-	BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET,
 	BLUA32_IMAGE_MAGIC,
 	BLUA32_IMAGE_MAGIC_OFFSET,
 	BLUA32_IMAGE_RODATA_ADDRESS_OFFSET,
@@ -48,10 +53,21 @@ import {
 	BLUA32_STRING_RECORD_KIND,
 	BLUA32_STRING_RECORD_ROM_FLAG,
 	BLUA32_STRING_LENGTH_OFFSET,
+	BLUA32_STRING_NEXT_OFFSET,
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
+	BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET,
+	BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET,
+	BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
+	BLUA32_TABLE_TEMPLATE_ALIGNMENT,
+	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET,
+	BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET,
+	BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
+	BLUA32_TABLE_TEMPLATE_NODE_SIZE,
+	BLUA32_TABLE_TEMPLATE_VALUE_SIZE,
+	blua32TableTemplateBytes,
 	BLUA32_UPVALUE_INDEX_MASK,
 	BLUA32_UPVALUE_IN_STACK_MASK,
 	BLUA32_UPVALUE_IMMUTABLE_MASK,
@@ -65,8 +81,6 @@ import {
 	BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET,
-	BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_HI_OFFSET,
-	BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_LO_OFFSET,
 } from '../../../machine/ts/spec/bmsx/rom_header';
 
 export const BLUA32_IMAGE_ID = '__blua32__';
@@ -77,8 +91,6 @@ export type Blua32BootHeader = {
 	startupFunctionAddress: number;
 	irqFunctionAddress: number;
 	exceptionFunctionAddress: number;
-	staticLayoutTokenLo: number;
-	staticLayoutTokenHi: number;
 };
 
 export function decodeBlua32BootHeader(payload: Uint8Array): Blua32BootHeader {
@@ -93,12 +105,10 @@ export function decodeBlua32BootHeader(payload: Uint8Array): Blua32BootHeader {
 		startupFunctionAddress: view.getUint32(BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET, true),
 		irqFunctionAddress: view.getUint32(BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET, true),
 		exceptionFunctionAddress: view.getUint32(BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET, true),
-		staticLayoutTokenLo: view.getUint32(BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_LO_OFFSET, true),
-		staticLayoutTokenHi: view.getUint32(BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_HI_OFFSET, true),
 	};
 }
 
-export function decodeBlua32RomImage(payload: Uint8Array, romBaseAddress: number): Blua32ImageLayout | null {
+export function decodeBlua32RomImage(payload: Uint8Array, romBaseAddress: number, base: Blua32ImageBase = BLUA32_SYSTEM_IMAGE_BASE): Blua32ImageLayout | null {
 	const boot = decodeBlua32BootHeader(payload);
 	if (boot.imageOffset === 0) {
 		return null;
@@ -106,7 +116,49 @@ export function decodeBlua32RomImage(payload: Uint8Array, romBaseAddress: number
 	return decodeBlua32Image(
 		payload.subarray(boot.imageOffset, boot.imageOffset + boot.imageByteCount),
 		romBaseAddress + boot.imageOffset,
+		base,
 	);
+}
+
+/**
+ * What an image links against: the Strings it uses without owning them and the
+ * bank names before its own. A cart is linked against its BIOS; the system image
+ * links against nothing.
+ */
+export type Blua32ImageBase = {
+	readonly globalNames: readonly string[];
+	readonly systemGlobalNames: readonly string[];
+	/** The id of a String the image can use without a record of its own. */
+	findString(value: string): number | undefined;
+	/** The bytes of such a String. */
+	stringAt(id: number): string;
+};
+
+export const BLUA32_SYSTEM_IMAGE_BASE: Blua32ImageBase = {
+	globalNames: [],
+	systemGlobalNames: [],
+	findString: () => undefined,
+	stringAt: id => { throw new Error(`BLua32 String ${id.toString(16)} is not part of the system image.`); },
+};
+
+/**
+ * `base` with an image linked against it: the image's names follow the
+ * base's, and its own Strings join the base's.
+ */
+export function extendBlua32ImageBase(base: Blua32ImageBase, image: Blua32ImageLayout): Blua32ImageBase {
+	const ids = new Map<string, number>();
+	for (const [id, value] of image.strings) ids.set(value, id);
+	return {
+		globalNames: image.globalNames,
+		systemGlobalNames: image.systemGlobalNames,
+		findString: value => ids.get(value) ?? base.findString(value),
+		stringAt: id => image.strings.get(id) ?? base.stringAt(id),
+	};
+}
+
+/** The base of a cart linked against this system image. */
+export function blua32ImageBase(system: Blua32ImageLayout): Blua32ImageBase {
+	return extendBlua32ImageBase(BLUA32_SYSTEM_IMAGE_BASE, system);
 }
 
 export type Blua32ImageHeader = {
@@ -131,7 +183,9 @@ export type Blua32ImageHeader = {
 	bssByteCount: number;
 	textAddress: number;
 	textByteCount: number;
-	initFunctionAddress: number;
+	tableTemplateAddress: number;
+	tableTemplateCount: number;
+	moduleTableAddress: number;
 };
 
 export type Blua32FunctionRecord = {
@@ -146,11 +200,22 @@ export type Blua32FunctionRecord = {
 	constantBase: number;
 	constantCount: number;
 	isVararg: boolean;
-	staticClosure: boolean;
+	programEntry: boolean;
 	upvalues: UpvalueDesc[];
 };
 
-export type Blua32EncodedConstant = ProgramConstant;
+export type Blua32EncodedConstant = ProgramConstant | ProgramLinkedReference;
+
+/** A static table record (a TDUP template or a ROM table): positions 1..n, then
+ * the key/value pairs of its occupied nodes in node order. */
+export type Blua32TableTemplate = {
+	address: number;
+	array: Blua32EncodedConstant[];
+	entries: Blua32EncodedConstant[];
+	hashSize: number;
+};
+
+export type Blua32ConstGlobal = { name: string; linked: boolean; value: Blua32EncodedConstant };
 
 export type Blua32ImageLayout = {
 	address: number;
@@ -158,8 +223,14 @@ export type Blua32ImageLayout = {
 	header: Blua32ImageHeader;
 	functions: Blua32FunctionRecord[];
 	constants: Blua32EncodedConstant[];
+	tableTemplates: Blua32TableTemplate[];
+	/** The image's own String records by id. */
+	strings: Map<number, string>;
+	/** Bank names by slot, those of the image's base first. */
 	globalNames: string[];
 	systemGlobalNames: string[];
+	/** The image's own const global names, with their value when it is linked. */
+	constGlobals: Blua32ConstGlobal[];
 	rodataBytes: Uint8Array;
 	dataLoadBytes: Uint8Array;
 	textBytes: Uint8Array;
@@ -190,7 +261,7 @@ function imageOffset(address: number, byteCount: number, imageAddress: number, i
 	return address - imageAddress;
 }
 
-export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua32ImageLayout {
+export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base: Blua32ImageBase = BLUA32_SYSTEM_IMAGE_BASE): Blua32ImageLayout {
 	if (bytes.byteLength < BLUA32_IMAGE_HEADER_SIZE) {
 		throw new Error('BLua32 image is smaller than its header.');
 	}
@@ -219,7 +290,9 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 		bssByteCount: readLE32(bytes, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET),
 		textAddress: readLE32(bytes, BLUA32_IMAGE_TEXT_ADDRESS_OFFSET),
 		textByteCount: readLE32(bytes, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET),
-		initFunctionAddress: readLE32(bytes, BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET),
+		tableTemplateAddress: readLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET),
+		tableTemplateCount: readLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET),
+		moduleTableAddress: readLE32(bytes, BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET),
 	};
 	if (header.imageByteCount !== bytes.byteLength) {
 		throw new Error('BLua32 image byte count does not match its ROM record.');
@@ -236,6 +309,10 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 		imageAddress,
 		header.imageByteCount,
 	);
+	if ((header.constantTableAddress & (BLUA32_CONSTANT_ALIGNMENT - 1)) !== 0
+		|| (header.tableTemplateAddress & (BLUA32_TABLE_TEMPLATE_ALIGNMENT - 1)) !== 0) {
+		throw new Error('BLua32 constant or template table is not aligned.');
+	}
 	imageOffset(header.constantTableAddress, header.constantCount * BLUA32_CONSTANT_RECORD_SIZE, imageAddress, header.imageByteCount);
 	imageOffset(header.globalNameTableAddress, header.globalNameCount * BLUA32_GLOBAL_NAME_RECORD_SIZE, imageAddress, header.imageByteCount);
 	imageOffset(header.systemGlobalNameTableAddress, header.systemGlobalNameCount * BLUA32_GLOBAL_NAME_RECORD_SIZE, imageAddress, header.imageByteCount);
@@ -294,60 +371,93 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 			constantBase,
 			constantCount,
 			isVararg: (flags & BLUA32_FUNCTION_VARARG) !== 0,
-			staticClosure: (flags & BLUA32_FUNCTION_STATIC) !== 0,
+			programEntry: (flags & BLUA32_FUNCTION_PROGRAM_ENTRY) !== 0,
 			upvalues,
 		};
 	}
 
-	const decodeString = (address: number): string => {
-		const offset = imageOffset(address, BLUA32_STRING_RECORD_HEADER_SIZE, imageAddress, header.imageByteCount);
-		if ((address & (BLUA32_STRING_RECORD_ALIGNMENT - 1)) !== 0
-			|| readLE32(bytes, offset) !== (BLUA32_STRING_RECORD_KIND | BLUA32_STRING_RECORD_ROM_FLAG)) {
-			throw new Error('BLua32 ROM String header is invalid.');
+	const strings = new Map<number, string>();
+	const bucketOffset = header.stringBucketAddress - imageAddress;
+	for (let bucket = 0; bucket < header.stringBucketCount; bucket += 1) {
+		for (let address = readLE32(bytes, bucketOffset + 4 * bucket); address !== 0;) {
+			const offset = imageOffset(address, BLUA32_STRING_RECORD_HEADER_SIZE, imageAddress, header.imageByteCount);
+			if ((address & (BLUA32_STRING_RECORD_ALIGNMENT - 1)) !== 0
+				|| readLE32(bytes, offset) !== (BLUA32_STRING_RECORD_KIND | BLUA32_STRING_RECORD_ROM_FLAG)) {
+				throw new Error('BLua32 ROM String header is invalid.');
+			}
+			const count = readLE32(bytes, offset + BLUA32_STRING_LENGTH_OFFSET);
+			imageOffset(address, BLUA32_STRING_RECORD_HEADER_SIZE + count, imageAddress, header.imageByteCount);
+			strings.set(address, byteStringFromBytes(bytes, offset + BLUA32_STRING_RECORD_HEADER_SIZE, count));
+			const next = readLE32(bytes, offset + BLUA32_STRING_NEXT_OFFSET);
+			if (next >= address) throw new Error('BLua32 String chain does not run toward lower addresses.');
+			address = next;
 		}
-		const count = readLE32(bytes, offset + BLUA32_STRING_LENGTH_OFFSET);
-		imageOffset(address, BLUA32_STRING_RECORD_HEADER_SIZE + count, imageAddress, header.imageByteCount);
-		return byteStringFromBytes(bytes, offset + BLUA32_STRING_RECORD_HEADER_SIZE, count);
+	}
+	const decodeString = (id: number): string => strings.get(id) ?? base.stringAt(id);
+
+	const decodeConstant = (offset: number): Blua32EncodedConstant => {
+		const payload = view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true);
+		switch (view.getUint32(offset + BLUA32_CONSTANT_TAG_OFFSET, true)) {
+			case ValueTag.Nil: return null;
+			case ValueTag.False: return false;
+			case ValueTag.True: return true;
+			case ValueTag.Integer: return integerConstant(payload);
+			case ValueTag.Float: return { kind: 'float', word: payload };
+			case ValueTag.String: return decodeString(payload);
+			case ValueTag.BuiltinFunction: return { kind: 'builtin', id: payload };
+			case ValueTag.RomFunction: return { kind: 'rom_function', address: payload };
+			case ValueTag.RomTable: return { kind: 'rom_table', address: payload };
+		}
+		throw new Error('BLua32 constant tag is invalid.');
 	};
 
 	const constantTableOffset = header.constantTableAddress - imageAddress;
 	const constants = new Array<Blua32EncodedConstant>(header.constantCount);
 	for (let index = 0; index < constants.length; index += 1) {
-		const offset = constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE;
-		const tag = view.getUint32(offset + BLUA32_CONSTANT_TAG_OFFSET, true);
-		switch (tag) {
-			case Blua32ConstantTag.Nil:
-				constants[index] = null;
-				break;
-			case Blua32ConstantTag.False:
-				constants[index] = false;
-				break;
-			case Blua32ConstantTag.True:
-				constants[index] = true;
-				break;
-			case Blua32ConstantTag.Integer:
-				constants[index] = integerConstant(view.getInt32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true));
-				break;
-			case Blua32ConstantTag.Float:
-				constants[index] = { kind: 'float', word: view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true) };
-				break;
-			case Blua32ConstantTag.String:
-				constants[index] = decodeString(view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true));
-				break;
-			default:
-				throw new Error('BLua32 constant tag is invalid.');
-		}
+		constants[index] = decodeConstant(constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE);
 	}
 
-	const decodeNames = (tableAddress: number, count: number): string[] => {
-		const tableOffset = tableAddress - imageAddress;
-		const names = new Array<string>(count);
+	const tableTemplates = new Array<Blua32TableTemplate>(header.tableTemplateCount);
+	let templateAddress = header.tableTemplateAddress;
+	for (let index = 0; index < tableTemplates.length; index += 1) {
+		const headerOffset = imageOffset(templateAddress, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, imageAddress, header.imageByteCount);
+		const arraySize = readLE32(bytes, headerOffset + BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET);
+		const hashSize = readLE32(bytes, headerOffset + BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET);
+		const byteCount = blua32TableTemplateBytes(arraySize, hashSize);
+		let offset = imageOffset(templateAddress, byteCount, imageAddress, header.imageByteCount) + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
+		const array = new Array<Blua32EncodedConstant>(arraySize);
+		for (let slot = 0; slot < arraySize; slot += 1, offset += BLUA32_TABLE_TEMPLATE_VALUE_SIZE) array[slot] = decodeConstant(offset);
+		const entries: Blua32EncodedConstant[] = [];
+		for (let node = 0; node < hashSize; node += 1, offset += BLUA32_TABLE_TEMPLATE_NODE_SIZE) {
+			if (view.getUint32(offset + HASH_NODE_KEY_TAG, true) === ValueTag.Nil) continue;
+			entries.push(decodeConstant(offset + HASH_NODE_KEY_WORD), decodeConstant(offset));
+		}
+		tableTemplates[index] = { address: templateAddress, array, entries, hashSize };
+		templateAddress += byteCount;
+	}
+
+	const decodeNames = (tableAddress: number, count: number, baseNames: readonly string[]): string[] => {
+		const tableOffset = imageOffset(tableAddress, count * BLUA32_GLOBAL_NAME_RECORD_SIZE, imageAddress, header.imageByteCount);
+		const names = baseNames.slice();
 		for (let index = 0; index < count; index += 1) {
 			const offset = tableOffset + index * BLUA32_GLOBAL_NAME_RECORD_SIZE;
-			names[index] = byteStringToText(decodeString(view.getUint32(offset + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, true)));
+			names.push(byteStringToText(decodeString(view.getUint32(offset + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, true))));
 		}
 		return names;
 	};
+
+	const globalTableOffset = imageOffset(header.globalNameTableAddress, header.globalNameCount * BLUA32_GLOBAL_NAME_RECORD_SIZE, imageAddress, header.imageByteCount);
+	const constGlobals: Blua32ConstGlobal[] = [];
+	for (let index = 0; index < header.globalNameCount; index += 1) {
+		const offset = globalTableOffset + index * BLUA32_GLOBAL_NAME_RECORD_SIZE;
+		const flags = view.getUint32(offset + BLUA32_GLOBAL_NAME_FLAGS_OFFSET, true);
+		if ((flags & BLUA32_GLOBAL_CONST) === 0) continue;
+		constGlobals.push({
+			name: byteStringToText(decodeString(view.getUint32(offset + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, true))),
+			linked: (flags & BLUA32_GLOBAL_LINKED) !== 0,
+			value: decodeConstant(offset + BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET),
+		});
+	}
 
 	return {
 		address: imageAddress,
@@ -355,8 +465,11 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 		header,
 		functions,
 		constants,
-		globalNames: decodeNames(header.globalNameTableAddress, header.globalNameCount),
-		systemGlobalNames: decodeNames(header.systemGlobalNameTableAddress, header.systemGlobalNameCount),
+		tableTemplates,
+		strings,
+		globalNames: decodeNames(header.globalNameTableAddress, header.globalNameCount, base.globalNames),
+		systemGlobalNames: decodeNames(header.systemGlobalNameTableAddress, header.systemGlobalNameCount, base.systemGlobalNames),
+		constGlobals,
 		rodataBytes: bytes.subarray(rodataOffset, rodataOffset + header.rodataByteCount),
 		dataLoadBytes: bytes.subarray(dataLoadOffset, dataLoadOffset + header.dataByteCount),
 		textBytes: bytes.subarray(textOffset, textOffset + header.textByteCount),

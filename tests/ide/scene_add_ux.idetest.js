@@ -1,6 +1,6 @@
 // Dedicated Studio fixture: real Add toolbar, prefab picker and authored canvas.
 // Run after building tooling, BIOS and studio_test:
-// npm run ide:test -- studio_test tests/ide/scene_add_ux.idetest.js --ttl 180
+// npm test -- ide studio_test tests/ide/scene_add_ux.idetest.js --ttl 180
 const press = async (...codes) => {
 	t.controlInput(codes.map(code => ({ type: 'key', code, down: true })));
 	await t.frames(2);

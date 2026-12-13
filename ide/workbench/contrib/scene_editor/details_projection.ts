@@ -1,6 +1,5 @@
 import { stringLiteralValue } from '../../../../toolchain/ts/lua/syntax/literals';
 import { LuaSyntaxKind } from '../../../../toolchain/ts/lua/syntax/ast';
-import { findNamedLuaTableField } from '../../../../toolchain/ts/lua/syntax/table_fields';
 import { readLuaExpressionPreview, readLuaSourceRange } from '../../../language/lua/source_edits';
 import type { SceneAuthoredSelection, SceneAuthoringContext } from './authoring_context';
 import type { SceneSourceDocument, SceneSourceDefinition } from './model';
@@ -74,14 +73,14 @@ export class SceneDetailsProjection {
 				optionProperties = collectSceneOptionProperties(buffer, locations, entry);
 			} else { detail = 'Dynamic Lua composition'; preserveDetailCase = false; }
 			const local = this.authoring.selectedLocalTransform;
-			if (entry.kind === 'object' && entry.position !== null && entry.position.value.kind !== LuaSyntaxKind.NilLiteralExpression
-				&& (entry.position.value.kind !== LuaSyntaxKind.TableConstructorExpression || local === undefined)) {
-				positionExpression = readLuaSourceRange(buffer, locations.range(entry.position.value.span));
-			} else if (entry.kind === 'object' && local !== undefined) {
-				const position = entry.position?.value;
+			if (entry.kind === 'object' && local === undefined) {
+				// An unresolved pose still shows its authored axis fields as code.
+				const axes = [entry.x, entry.y, entry.z].filter(field => field !== null && field.value.kind !== LuaSyntaxKind.NilLiteralExpression);
+				if (axes.length > 0) positionExpression = axes.map(field => readLuaSourceRange(buffer, locations.range(field!.span))).join(', ');
+			} else if (entry.kind === 'object') {
 				const property = (axis: ScenePositionProperty['axis'], value: number): ScenePositionProperty => {
 					const editable = scenePositionAxisEditable(entry, axis);
-					const field = position?.kind === LuaSyntaxKind.TableConstructorExpression ? findNamedLuaTableField(position, axis) : null;
+					const field = entry[axis];
 					return { axis, family: local.family, value, editable,
 						preview: !editable && field !== null ? readLuaExpressionPreview(buffer, locations, field.value) : undefined };
 				};

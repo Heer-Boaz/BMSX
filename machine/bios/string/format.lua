@@ -1,4 +1,5 @@
-local stringify<const> = require('base').tostring
+module<const>
+local stringify<const> = require('base/tostring')
 local string<const> = require('string/base')
 local table<const> = require('table')
 local parse<const> = require('number/parse')

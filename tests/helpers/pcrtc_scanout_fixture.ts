@@ -26,7 +26,6 @@ import {
 	GX_GPU_PCRTC_SMODE2_LOW,
 	gxGpuPcrtcRegisterAddress,
 } from '../../machine/ts/spec/gx/pcrtc';
-import { cartridgeSlots } from './cartridge';
 
 export async function renderPcrtcBlendCases(canvas: HTMLCanvasElement) {
 	const width = 2;
@@ -46,7 +45,7 @@ export async function renderPcrtcBlendCases(canvas: HTMLCanvasElement) {
 	});
 	const state = { width, height, targetColorTex: target };
 	library.setState('gx_gpu', state);
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const machine = new Machine(memory, {
 		sampleInputControllerSnapshot() {},
 		supervisorRequestLineHigh() { return false; },

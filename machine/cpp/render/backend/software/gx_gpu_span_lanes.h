@@ -200,6 +200,26 @@ inline void storeColorLanes(u16* target, PixelLanes output, PixelLanes destinati
 #endif
 }
 
+// True when none of the eight texels is the transparent word.
+inline bool allTexelsOpaque(PixelLanes sample) {
+#if defined(__ARM_NEON)
+	return vget_lane_u64(vreinterpret_u64_u8(vmovn_u16(vceqq_u16(sample, vdupq_n_u16(0)))), 0) == 0u;
+#else
+	return _mm_movemask_epi8(_mm_cmpeq_epi16(sample, _mm_setzero_si128())) == 0;
+#endif
+}
+
+// Eight opaque texels on unprotected destinations: every word is replaced, so
+// the destination is never read.
+inline void storeOpaqueTexturedLanes(u16* target, PixelLanes sample, PixelLanes color, bool setMaskBit) {
+#if defined(__ARM_NEON)
+	vst1q_u16(target, vorrq_u16(color, setMaskBit ? vdupq_n_u16(0x8000) : vandq_u16(sample, vdupq_n_u16(0x8000))));
+#else
+	const auto mask = _mm_set1_epi16(-32768);
+	_mm_storeu_si128(reinterpret_cast<__m128i*>(target), _mm_or_si128(color, setMaskBit ? mask : _mm_and_si128(sample, mask)));
+#endif
+}
+
 inline void storeTexturedLanes(u16* target, PixelLanes sample, PixelLanes color, PixelLanes destination, bool checkMaskBit, bool setMaskBit) {
 #if defined(__ARM_NEON)
 	const auto output = vorrq_u16(color, setMaskBit ? vdupq_n_u16(0x8000) : vandq_u16(sample, vdupq_n_u16(0x8000)));

@@ -9,7 +9,6 @@ import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { GEO_FAULT_DST_RANGE, GEO_FAULT_CLIP_CAPACITY, GEO_STATUS_DONE, GEO_STATUS_ERROR } from '../../../machine/ts/machine/devices/geometry/contracts';
 import { IO_GEO_STATUS, IRQ_GEO_ERROR } from '../../../machine/ts/spec/bmsx/io';
 import { IO_GEO_DST1, IO_GEO_PROCESSED } from '../../../machine/ts/spec/bmsx/io';
-import { cartridgeSlots } from '../../helpers/cartridge';
 import { GEO_VECTOR_RAM_END, geometryVectors } from './vectors';
 
 const command = process.argv.slice(2);
@@ -29,7 +28,7 @@ const native = spawnSync(command[0], [...command.slice(1), path], { encoding: 'u
 assert.equal(native.status, 0, native.stderr);
 const rows = native.stdout.trim().split('\n').map(line => line.trim().split(/\s+/).map(Number));
 assert.equal(rows.length, vectors.length);
-const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 const machine = new Machine(memory, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {} }, PSX_MACHINE_SPEC);
 assert.ok(machine.cpu.heapAllocator.setFloor(GEO_VECTOR_RAM_END), 'GEO vectors own their mapped fixture RAM');
 // Exercise the actual timer edges. A partial paid interval cannot commit a

@@ -17,7 +17,7 @@ References studied before implementation:
 
 Live owners were inspected: `TestRun` retains one failed execution,
 `TestExecution` receives the actual failed phase thread, and guest
-`testlib/execution.lua` retains phase threads. Teardown runs in a different
+`cartlib/testing/execution.lua` retains phase threads. Teardown runs in a different
 thread; the author's CPU and its active frame indices cannot describe these
 values. Historical `ScenarioResultService` records must not retain guest values.
 
@@ -49,7 +49,6 @@ phase/thread, failure cycles and trace PC separately. A quarantined active CPU
 uses its next/current PC, not a fabricated throw instruction. Failed threads
 have their failure trace PC. Prepare/runner failures without a retained guest
 activation explicitly have no such thread.
-
 
 ## Shared attachment and UI
 
@@ -99,39 +98,3 @@ Receipts identify `role: retained-test`, `mode: post-mortem`,
 `canResume/canStep/canEvaluate: false`. Budget/fault quarantine can end a case
 without completing cleanup. Test image pixels, live stop/step/debug-rerun,
 selected-frame evaluation and semantic builder tools remain explicitly open.
-
-## Validation (2026-09-24)
-
-- Real compiled tests inspect separate body/teardown locals (including identical
-  names), closure captures, shared/cyclic tables, BIOS source and authored source
-  domains in **both cartridge sockets**. Dirty newer source never replaces the
-  compiled source. Actual authoring and retained-target state are compared before
-  and after reads. O0/O3 quarantine tests check the current PC rather than PC-4.
-- Guest cleanup explicitly closing the failed coroutine produces `thread-closed`.
-  Replacement, foreign handles, prompt retirement, multiple attachments, new-run
-  disposal and single immediate disposal notification are covered. Borrowers
-  release guest references before the physical target is disposed.
-- Full Lua suite: **2465 passed, 1 skipped**. Full rompacker suite: **162 passed**;
-  final attachment/lifetime checks: **3 passed**. Full assistant suite:
-  **36 passed**. The final expanded inspection workflow separately passes on
-  **software, WebGL2 and WebGPU**, including ordinary inspection, Close and rerun
-  invalidation. Each uses **10 model requests, 1 explicit prompt, 1 connection**.
-- Those browser tests use the real authorized HTTP transport and native Codex
-  app-server with a deterministic offline Responses fixture. This proves the
-  tool round trip, not live-model reasoning or account sign-in. The visible
-  ordinary tree and read-only compiled source were exercised with keyboard
-  input; final WebGL2/WebGPU screenshots were visually inspected. Source setup
-  was automated: this is not a UI-only authoring claim.
-- The full ordinary Studio workflow passes on WebGL2 (**8981 host frames**),
-  including manual tests, debugger, rewind and authoring controls.
-- Browser Studio and Node tooling builds and IDE/common/browser/Node typechecks
-  pass. The tests project retains **96 baseline diagnostics**, with zero added
-  or removed diagnostics after normalizing source line positions.
-- Strict architecture audit: zero issues. Core parity audit, indentation checks
-  and `git diff --check` pass. No TS/C++ machine or BIOS semantics changed; this
-  does not claim a native Scenario Lab adapter or a throughput benchmark.
-
-Logs: `/tmp/test-inspection-{lua,rompacker,products,tests,build,audits}-final.log`,
-`/tmp/test-inspection-assistant.log`, `/tmp/test-inspection-browser-final.log`,
-`/tmp/test-inspection-lifetimes-final.log`, `/tmp/test-inspection-studio-final.log`. Browser request bodies and screenshots:
-`/tmp/bmsx-studio-chat/test-inspection-*`.

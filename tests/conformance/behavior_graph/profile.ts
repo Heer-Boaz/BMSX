@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import { medianMilliseconds } from '../../helpers/performance';
 import { Font } from '../../../machine/ts/render/shared/bmsx_font';
 import { HostOverlayQuadStream } from '../../../machine/ts/render/host_overlay/quad_stream';
@@ -22,7 +22,7 @@ for (const [siblings, opaqueChild] of [[24, false], [1024, false], [24, true], [
 	const source = `local trees<const> = require('cartlib/behaviour_tree/library')
 local shared<const> = { type = 'sequence', children = { { type = 'wait', duration_ticks = 2 }, ${opaqueChild ? 'make_node()' : "{ type = 'task', task = actions.move }"} } }
 trees.register('profile', { root = { type = 'sequence', children = { ${'shared,'.repeat(siblings)} } } })`;
-	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'profile.lua' };
+	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'profile.lua' };
 	const semantic = buildResourceLuaSemanticFixtureFile(source, resource);
 	const sourceProjectionMs = medianMilliseconds(() => { buildBehaviorSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([semantic], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects']))); });
 	const definition = buildBehaviorSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([semantic], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects']))).definitions[0];

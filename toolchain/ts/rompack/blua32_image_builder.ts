@@ -9,7 +9,6 @@ import { selectLuaProgramModules } from '../lua/compiler/module_graph';
 import type { LuaChunk } from '../lua/syntax/ast';
 import { toLuaModulePath } from '../lua/module_path';
 import type {
-	Blua32BiosFunctionExport,
 	Blua32BiosImports,
 } from './blua32_bios_imports';
 import type { RomAsset } from './assets';
@@ -24,18 +23,12 @@ import type {
 	Blua32DiagnosticSource,
 	Blua32DiagnosticSourceMap,
 } from './blua32_diagnostics';
-import {
-	mapLuaSourcePosition,
-	type ComposedLuaSource,
-	type LuaSourceMap,
-} from '../lua/compiler/source_map';
 import { LuaSyntaxError } from '../lua/errors';
 import type { TraceStatementSelection } from '../lua/compiler/trace_statement';
 
 export type GeneratedLuaModule = {
 	path: string;
 	source: string;
-	sourceMap?: LuaSourceMap;
 	linkValues?: ReadonlyMap<string, number>;
 };
 
@@ -44,15 +37,12 @@ export type Blua32SourceModule = {
 	readonly displayPath: string;
 	readonly chunk: LuaChunk;
 	readonly source: string;
-	readonly sourceMap?: LuaSourceMap;
 	readonly linkValues?: ReadonlyMap<string, number>;
 };
 
 type Blua32ImageBuildOptionsBase = {
 	luaModules: ReadonlyArray<Blua32SourceModule>;
 	generatedLuaModules: ReadonlyArray<GeneratedLuaModule>;
-	entryComposition?: ComposedLuaSource;
-	loadAddress: number;
 	ramByteCount: number;
 	optLevel: 0 | 1 | 2 | 3;
 	traceStatements: TraceStatementSelection;
@@ -61,11 +51,15 @@ type Blua32ImageBuildOptionsBase = {
 
 type SystemBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
 	domain: 'system';
-	biosExports: ReadonlyArray<Blua32BiosFunctionExport>;
+	/** The const modules a cart may require, by path. */
+	publicModules: readonly string[];
+	/** The const module whose table indexes every string value's methods. */
+	stringIndexModule?: string;
 };
 
 type CartBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
 	domain: 'cart';
+	loadAddress: number;
 	biosImports: Blua32BiosImports;
 };
 
@@ -108,32 +102,11 @@ export function parseBlua32SourceModules(assets: ReadonlyArray<RomAsset>): Blua3
 	return modules;
 }
 
-function parseMappedLuaChunk(
-	source: string,
-	path: string,
-	sourceMaps: ReadonlyMap<string, LuaSourceMap>,
-): LuaChunk {
-	try {
-		return parseLuaChunk(source, path).chunk!;
-	} catch (error) {
-		if (!(error instanceof LuaSyntaxError)) {
-			throw error;
-		}
-		const mapped = mapLuaSourcePosition(
-			sourceMaps,
-			error.path,
-			{ line: error.line, column: error.column },
-		);
-		throw new LuaSyntaxError(error.message, mapped.displayPath, mapped.line, mapped.column);
-	}
-}
-
 export function buildBlua32Image(options: SystemBlua32ImageBuildOptions): BuiltBlua32Image<LinkedSystemBlua32Image>;
 export function buildBlua32Image(options: CartBlua32ImageBuildOptions): BuiltBlua32Image<LinkedCartBlua32Image>;
 export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32Image {
 	const modulePaths = new Set<string>();
 	const modules = options.luaModules.slice();
-	const generatedSourceMaps = new Map<string, LuaSourceMap>();
 	for (let index = 0; index < modules.length; index += 1) {
 		const module = modules[index];
 		if (modulePaths.has(module.path)) {
@@ -142,44 +115,18 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		modulePaths.add(module.path);
 	}
 	const entryIndex = resolveLuaEntryModuleIndex(modules);
-	let entry = modules[entryIndex];
-	const entryOrigin = entry.chunk.locations.range(entry.chunk.span);
-	if (options.entryComposition !== undefined) {
-		const composition = options.entryComposition;
-		if (modulePaths.has(composition.sourceMap.generatedPath)) {
-			throw new Error(`Generated Lua entry '${composition.sourceMap.generatedPath}' conflicts with a ROM Lua asset.`);
-		}
-		modulePaths.add(composition.sourceMap.generatedPath);
-		generatedSourceMaps.set(composition.sourceMap.generatedPath, composition.sourceMap);
-		entry = {
-			path: composition.sourceMap.generatedPath,
-			displayPath: `${composition.sourceMap.generatedPath}.lua`,
-			chunk: parseMappedLuaChunk(
-				composition.source,
-				composition.sourceMap.generatedPath,
-				generatedSourceMaps,
-			),
-			source: composition.source,
-			sourceMap: composition.sourceMap,
-		};
-		modules[entryIndex] = entry;
-	}
+	const entry = modules[entryIndex];
 	for (let index = 0; index < options.generatedLuaModules.length; index += 1) {
 		const generated = options.generatedLuaModules[index];
 		if (modulePaths.has(generated.path)) {
 			throw new Error(`Generated Lua module '${generated.path}' conflicts with a ROM Lua asset.`);
 		}
-		const sourcePath = `${generated.path}.lua`;
-		if (generated.sourceMap !== undefined) {
-			generatedSourceMaps.set(generated.path, generated.sourceMap);
-		}
 		modulePaths.add(generated.path);
 		modules.push({
 			path: generated.path,
-			displayPath: sourcePath,
-			chunk: parseMappedLuaChunk(generated.source, generated.path, generatedSourceMaps),
+			displayPath: `${generated.path}.lua`,
+			chunk: parseLuaChunk(generated.source, generated.path).chunk!,
 			source: generated.source,
-			sourceMap: generated.sourceMap,
 			linkValues: generated.linkValues,
 		});
 	}
@@ -189,7 +136,8 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 	modules.length -= 1;
 	const moduleRoots = [...(options.preloadModules ?? []), ...options.generatedLuaModules.map(module => module.path)];
 	if (options.domain === 'system') {
-		for (const exported of options.biosExports) moduleRoots.push(exported.path);
+		for (const path of options.publicModules) moduleRoots.push(path);
+		if (options.stringIndexModule !== undefined) moduleRoots.push(options.stringIndexModule);
 	}
 	const programModules = selectLuaProgramModules(entry.chunk, modules, moduleRoots);
 	const diagnosticSources = new Map<string, Blua32DiagnosticSource>();
@@ -199,23 +147,13 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			displayPath: module.displayPath,
 			source: module.source,
 		});
-		if (module.sourceMap !== undefined) {
-			for (const mapped of module.sourceMap.sources) {
-				diagnosticSources.set(mapped.rangePath, {
-					displayPath: mapped.displayPath,
-					source: mapped.source,
-				});
-			}
-		}
 	}
 
 	if (options.domain === 'cart') {
 		const compiled = compileLuaChunkToProgram(entry.chunk, programModules, {
-			entryOrigin,
 			optLevel: options.optLevel,
 			entrySource: entry.source,
-			entrySourceMap: entry.sourceMap,
-			biosFunctions: options.biosImports.functions,
+			system: options.biosImports.system,
 			programDomain: 'cart',
 			traceStatements: options.traceStatements,
 			preloadModules: options.preloadModules,
@@ -230,17 +168,17 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		);
 		return {
 			linked,
-			entryCodeAddress: linked.layout.functions[linked.functionProtoIndices.indexOf(compiled.entryProtoIndex)].codeAddress,
+			entryCodeAddress: linked.layout.functions[compiled.entryProtoIndex].codeAddress,
 			object,
 			diagnosticSources,
 		};
 	}
 	const compiled = compileLuaChunkToProgram(entry.chunk, programModules, {
-		entryOrigin,
 		optLevel: options.optLevel,
 		entrySource: entry.source,
-		entrySourceMap: entry.sourceMap,
 		programDomain: 'system',
+		publicModules: options.publicModules,
+		stringIndexModule: options.stringIndexModule,
 		traceStatements: options.traceStatements,
 		preloadModules: options.preloadModules,
 	});
@@ -248,13 +186,11 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 	const linked = linkSystemBlua32Image(
 			object,
 			compiled.metadata,
-			options.loadAddress,
 			options.ramByteCount,
-			options.biosExports,
 	);
 	return {
 		linked,
-		entryCodeAddress: linked.layout.functions[linked.functionProtoIndices.indexOf(compiled.entryProtoIndex)].codeAddress,
+		entryCodeAddress: linked.layout.functions[compiled.entryProtoIndex].codeAddress,
 		object,
 		diagnosticSources,
 	};

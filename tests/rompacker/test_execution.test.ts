@@ -1,6 +1,6 @@
+import { advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
-import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -27,24 +27,6 @@ import { GX_GPU_GP0_FILL_RECTANGLE } from '../../machine/ts/spec/gx/gp0';
 import { DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { CPU_CAUSE_CODE_DATA_BUS_ERROR } from '../../machine/ts/spec/blua32/cop0';
 import { readSupervisorFaultReport } from '../../ide/runtime/fault_state';
-import { afterTest } from '../helpers/test_cleanup';
-
-const source = `
-return {
- kind = 'unit',
- phase_cycles = { long_budget = 200000 },
- setup = function(t, fixture) fixture.count = 9 end,
- teardown = function(t, fixture) assert(fixture.count == 10); t:log('cleanup') end,
- tests = {
-   success = function(t, fixture) fixture.count = fixture.count + 1; t:log('body'); return false end,
-   failure = function(t, fixture) fixture.count = 10; error('authored failure') end,
-   cleanup_failure = function(t, fixture) error('body failure') end,
-   timeout = function(t, fixture) while true do fixture.count = 10 end end,
-   unit_wait = function(t, fixture) fixture.count = 10; t:wait_ticks(1) end,
-   short_budget = function(t, fixture) for i=1,5000 do fixture.count = 10 end end,
-   long_budget = function(t, fixture) for i=1,5000 do fixture.count = 10 end end,
- },
-}`;
 
 for (const optLevel of [3] as const) {
 for (const workload of ['GEO', 'GPU'] as const)
@@ -70,7 +52,6 @@ end
 cop0.exec = mem[0x10000028]`,
 			systemModules: [
 				{ path: 'base', source: `setmetatable = __bmsx_setmetatable` },
-				...COROUTINE_FIRMWARE_MODULES,
 			],
 			cartSource: `module<entry>
 bss fault_workspace: word[${workspaceWords}]
@@ -80,14 +61,14 @@ mem[${IO_GX_GPU_GP0}] = ${(512 << 16) | 1024}`}
 local fault = mem[0x07000000]
 fault_workspace[0] = 2`,
 		});
-		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeSlots: [fixture.cartRom, null],
-			sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0], null],
+		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom,
+			sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID],
 			machineModel: PSX_MACHINE_SPEC, optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
-		const target = new OffscreenMachine(fixture.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+		const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 		const results = new ScenarioResultService();
 		const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: 'scenario:0:fault', caseName: 'ready',
 			parentId: 'scenario-module:0:fixture', label: 'ready', assetId: 'fixture', sourceTimestamp: 0,
-			resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
+			resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
 		const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]);
 		const result = results.startItem(run, 0, 0);
 		const execution = new TestExecution(target, program, results, result);
@@ -111,13 +92,13 @@ fault_workspace[0] = 2`,
 			// must quiesce before the exception handler can publish the fault.
 			for (let grant = 0; execution.active && !machine.systemController.cpuHeld() && grant < 1000; grant++) {
 				target.serviceBackend();
-				runtime.cpuExecution.runSuspendedUntilDepth(0, DEFAULT_TEST_BUDGETS.quantumCycles, cpu.rootThread.address);
+				advanceGuest(runtime, createGuestGrant(), DEFAULT_TEST_BUDGETS.quantumCycles);
 			}
 			assert.equal(machine.systemController.cpuHeld(), true);
 			assert.notEqual(cpu.readExceptionReturnFrameDepth(), -1);
 			assert.equal(readSupervisorFaultReport(runtime), undefined);
 			const frameState = runtime.frameLoop.captureState(), pc = cpu.readCurrentInstructionPc();
-			const gpuCommands = machine.gxGpu.readDeviceOutput().commandBuffer.executedCommandCount;
+			const gpuCommands = machine.gxGpu.readDeviceOutput().commandBuffer.commandCount;
 			let advanced = 0;
 			for (let grant = 0; execution.active && machine.systemController.cpuHeld() && grant < 1000; grant++) {
 				target.serviceBackend();
@@ -148,91 +129,6 @@ fault_workspace[0] = 2`,
 	} finally { await rm(directory, { recursive: true, force: true }); }
 });
 
-test(`O${optLevel}: named cases preserve fixture hooks, failure inspection and budgets across reboots`, async t => {
-	const directory = await mkdtemp(join(tmpdir(), 'bmsx-test-runner-'));
-	try {
-		const testSource = { path: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source };
-		const fixture = await buildScenarioMediaFixture(directory, [testSource], {
-			systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
-			systemModules: [
-				{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable` },
-				...COROUTINE_FIRMWARE_MODULES,
-			],
-			cartSource: `module<entry>\nerror('game entry must never run in a unit target')`,
-		});
-		const program = await buildFixtureProgram({ ...fixture, systemRom: fixture.systemRom, cartridgeSlots: [fixture.cartRom, null], sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0], null], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: testSource.path, source });
-		const results = new ScenarioResultService();
-		const items: ScenarioTestItem[] = program.suite.tests.map(test => ({
-			kind: 'test', membership: Symbol(), id: `scenario:0:${test.name}`, parentId: 'scenario-module:0:fixture', label: test.name,
-			caseName: test.name, resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: testSource.path }, assetId: 'fixture', sourceTimestamp: 0, range: test.range,
-		}));
-		const run = results.beginRun('scenario-root:0', items.map(test => ({ test, source, sourceRevision: 0 })));
-		const target = new OffscreenMachine(fixture.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
-		afterTest(t, () => target.dispose());
-		Object.defineProperties(target, {
-			backend: { get() { assert.fail('source-only unit cases must not initialize a renderer'); } },
-			presenter: { get() { assert.fail('source-only unit cases must not initialize a presenter'); } },
-		});
-		for (let index = 0; index < items.length; index += 1) {
-			if (index !== 0) target.reboot();
-			const result = results.startItem(run, index, 0);
-			const execution = new TestExecution(target, program, results, result, { ...DEFAULT_TEST_BUDGETS, phaseCycles: 20000 });
-			for (let grant = 0; execution.active && grant < 10000; grant += 1) execution.advance();
-			assert.equal(execution.active, false);
-			assert.equal(target.runtime.frameScheduler.lastTickSequence, 0, 'unit execution requires no game ticks');
-			if (index === 0 || index === 6) {
-				assert.equal(result.state, 'passed', JSON.stringify(result.failures));
-				if (index === 0) assert.deepEqual([result.logs.at(0).text, result.logs.at(1).text], ['body', 'cleanup']);
-			} else {
-				assert.equal(result.state, 'failed');
-				assert.equal(result.failures[0].phase, 'body');
-				assert.equal(result.failures[0].location?.resource.path, index === 4 ? 'testlib/context.lua' : testSource.path);
-				assert.ok(result.failures[0].stackTrace!.includes(testSource.path));
-				if (index === 1) {
-					assert.equal(result.logs.at(0).text, 'cleanup');
-					const inspection = execution.inspect();
-					const failure = inspection.state.failures[0];
-					assert.equal(failure.origin, 'failed-thread');
-					assert.ok(inspection.readStack(failure.reference!, 0, 1).frames.length > 0);
-					inspection.dispose();
-				} else if (index === 2) assert.deepEqual(result.failures.map(failure => failure.phase), ['body', 'teardown']);
-				else if (index === 3 || index === 5) {
-					assert.match(result.failures[0].message, /cycle budget/);
-					const inspection = execution.inspect();
-					const failure = inspection.state.failures[0];
-					assert.equal(failure.origin, 'quarantined-cpu');
-					const frame = inspection.readStack(failure.reference!, 0, 1).frames[0];
-					assert.equal(frame.pc, target.runtime.machine.cpu.readFramePc(frame.physicalFrameIndex), 'quarantine describes next/current PC, not a throw');
-					const scopes = inspection.frameScopes(frame.reference).scopes;
-					assert.ok(scopes.some(scope => scope.status === 'available'));
-					inspection.dispose();
-				}
-				else assert.match(result.failures[0].message, /requires an integration test/);
-			}
-			execution.dispose();
-		}
-		results.completeRun(run);
-		assert.equal(run.passedCount, 2);
-		assert.equal(run.failedCount, 5);
-		const setupSource = `return { kind = 'unit',
- setup = function(t, fixture) fixture.started = true; error('setup failed') end,
- teardown = function(t, fixture) assert(fixture.started); error('cleanup failed') end,
- tests = { never = function() error('body must not run') end }
-}`;
-		const setupProgram = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeSlots: [fixture.cartRom, null], sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0], null], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: testSource.path, source: setupSource });
-		const setupTarget = new OffscreenMachine(fixture.systemRom, [setupProgram.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
-		const setupItem = { ...items[0], caseName: 'never' };
-		const setupRun = results.beginRun(setupItem.id, [{ test: setupItem, source: setupSource, sourceRevision: 1 }]);
-		const setupResult = results.startItem(setupRun, 0, 0);
-		const setupExecution = new TestExecution(setupTarget, setupProgram, results, setupResult);
-		for (let grant = 0; setupExecution.active && grant < 1000; grant++) setupExecution.advance();
-		assert.equal(setupExecution.active, false);
-		assert.deepEqual(setupResult.failures.map(failure => [failure.phase, failure.message]),
-			[['setup', 'setup failed'], ['teardown', 'cleanup failed']]);
-		setupExecution.dispose();
-		setupTarget.dispose();
-	} finally { await rm(directory, { recursive: true, force: true }); }
-});
 
 test(`O${optLevel}: integration code waits sequentially, injects ICU samples, stops at publication and captures an accepted frame`, async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-integration-runner-'));
@@ -257,7 +153,6 @@ return { kind = 'integration', tests = {
 			systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
 			systemModules: [
 				{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable` },
-				...COROUTINE_FIRMWARE_MODULES,
 			],
 			cartModules: [{ path: 'game', source: `return { updates = 0, down_samples = 0, after_publication = 0 }` }],
 			cartSource: `module<entry>
@@ -278,12 +173,12 @@ while true do
  halt_until_irq
 end`,
 		});
-		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeSlots: [fixture.cartRom, null], sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0], null], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
-		const target = new OffscreenMachine(fixture.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 		const results = new ScenarioResultService();
 		const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: 'scenario:0:integration', caseName: 'input_and_boundary',
 			parentId: 'scenario-module:0:fixture', label: 'input_and_boundary', assetId: 'fixture', sourceTimestamp: 0,
-			resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
+			resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
 		const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]);
 		const result = results.startItem(run, 0, 0);
 		let captures = 0;
@@ -322,7 +217,6 @@ test(`O${optLevel}: cooperative and uncooperative cancellation have bounded, ind
 			systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
 			systemModules: [
 				{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable` },
-				...COROUTINE_FIRMWARE_MODULES,
 			], cartSource: `module<entry>
 function irq(flags) mem[0x08000004] = flags end
 mem[0x08000008] = 4
@@ -331,14 +225,14 @@ while true do
  halt_until_irq
 end`,
 		});
-		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeSlots: [fixture.cartRom, null], sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0], null], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
 		for (const caseName of ['waiting', 'spinning']) {
-			const target = new OffscreenMachine(fixture.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+			const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 			const results = new ScenarioResultService();
 			const declaration = program.suite.tests.find(test => test.name === caseName)!;
 			const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: `scenario:0:${caseName}`, caseName,
 				parentId: 'scenario-module:0:fixture', label: caseName, assetId: 'fixture', sourceTimestamp: 0,
-				resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: declaration.range };
+				resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: declaration.range };
 			const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]);
 			const result = results.startItem(run, 0, 0);
 			const execution = new TestExecution(target, program, results, result);

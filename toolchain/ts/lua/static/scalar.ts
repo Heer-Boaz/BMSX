@@ -30,8 +30,6 @@ export function evaluateStaticUnaryOperator(operator: LuaUnaryOperator, operand:
 			return { kind: 'boolean', value: isStaticFalsey(operand) };
 		case LuaUnaryOperator.Length:
 			return operand.kind === 'string' ? { kind: 'number', value: integerConstant(operand.value.length) } : undefined;
-		case LuaUnaryOperator.StringId:
-			return operand.kind === 'string' ? operand : undefined;
 		default: return undefined;
 	}
 }

@@ -11,11 +11,11 @@ bss overlap_workspace: word[32]
 collision.use_workspace(overlap_workspace, sizeof(word[32]))
 local pool<const> = geometry_pool.new(geometry, 64, 2)
 prefab.define({ def_id = 'cartlib_test.flipped_sprite', class = object_2d,
-	position = { x = 10, y = 20 },
+	x = 10, y = 20,
 	components = { sprite.factory({ imgid = 'collision_asymmetric' }), collider.factory_for_sprite({ geometry_pool = pool, sprite_id_local = 'sprite' }) },
 })
 prefab.define({ def_id = 'cartlib_test.flip_probe', class = object_2d,
-	position = { x = 12.25, y = 20.25 },
+	x = 12.25, y = 20.25,
 	components = { collider.factory({ geometry_pool = pool, local_area = { left=0,top=0,right=0.5,bottom=0.5 } }) },
 })
 
@@ -23,11 +23,8 @@ return {
 	kind = 'unit',
 	tests = {
 		image_reflection_and_world_affine_share_their_real_geometry = function()
-			local owner<const> = getmetatable(world).new()
-			owner:configure({ framebuffer_count=1,gameplay_interval_vblanks=1,frame_interval_vblanks=1,
-				spaces={'test'},systems={} })
-			local actor<const> = owner:spawn('cartlib_test.flipped_sprite', {})
-			local probe<const> = owner:spawn('cartlib_test.flip_probe', {})
+			local actor<const> = world.spawn('cartlib_test.flipped_sprite', {})
+			local probe<const> = world.spawn('cartlib_test.flip_probe', {})
 			local body<const>, target<const> = actor:get_component(collider), probe:get_component(collider)
 			local visual<const> = actor:get_component(sprite)
 			assert(collision.collides(body,target) == nil, 'original pixels unexpectedly cover the reflected side')
@@ -45,7 +42,7 @@ return {
 			probe:set_global_position(22.25,20.25)
 			assert(collision.collides(body,target) ~= nil,
 				'world reflection did not transform the selected prebuilt image geometry')
-			owner:clear()
+			world.clear()
 		end,
 	},
 }

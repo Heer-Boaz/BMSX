@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { medianMilliseconds } from '../../helpers/performance';
 import { buildBehaviorSourceDocument } from '../../../ide/workbench/contrib/behavior_lens/recognizer';
@@ -10,7 +10,7 @@ for (const registrations of [32, 1024]) {
 	const source = `local machines<const> = require('cartlib/fsm/library')
 local shared<const> = { on={go=function() return 'idle' end}, initial='idle', states={idle={},active={}} }
 ${Array.from({ length: registrations }, (_, index) => `machines.register('fixture.${index}',shared)`).join('\n')}`;
-	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'profile.lua' };
+	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'profile.lua' };
 	const semantic = buildResourceLuaSemanticFixtureFile(source, resource);
 	const document = buildBehaviorSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([semantic], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects'])));
 	const definition = document.definitions[0];
@@ -37,5 +37,5 @@ ${Array.from({ length: registrations }, (_, index) => `machines.register('fixtur
 	assert.ok(observed > 0);
 	console.log(JSON.stringify({ registrations, sourceUtf16: source.length, uses: result.uses.length,
 		constructionAndFirstCheckMicroseconds, retainedCheckMicroseconds, projectionMilliseconds,
-		boundary: 'retained semantic source; 10 warmups/median of 25, batches of 100 construction+first check, 10000 cached checks, 10 projections. No parser, layout, pointer routing, GPU, guest, Hot Resume, total frame or heap/GC profiling.' }));
+		boundary: 'retained semantic source; 10 warmups/median of 25, batches of 100 construction+first check, 10000 cached checks, 10 projections. No parser, layout, pointer routing, GPU, guest, total frame or heap/GC profiling.' }));
 }

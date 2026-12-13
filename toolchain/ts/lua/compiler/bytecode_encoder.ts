@@ -17,6 +17,7 @@ import {
 	MAX_FUNCTION_SLOTS,
 	MAX_INSTRUCTION_C,
 	MAX_INSTRUCTION_D,
+	MAX_FUNCTION_INSTRUCTIONS,
 	MAX_INSTRUCTION_J,
 	MAX_INSTRUCTION_SD,
 	MAX_SHORT_CONSTANT,
@@ -65,9 +66,13 @@ function functionConstantKey(constant: ProgramFunctionConstant): string {
 	switch (constant.kind) {
 		case 'value': return `v${constant.constIndex}`;
 		case 'proto': return `p${constant.protoIndex}`;
+		case 'template': return `t${constant.templateIndex}`;
 		case 'module_init': return `m${constant.symbol}`;
-		case 'export_proto': return `e${constant.path}\0${constant.exportPathKey}`;
-		case 'bios_function': return `b${constant.importIndex}`;
+		case 'rom_function': return `f${constant.protoId}`;
+		case 'builtin': return `n${constant.id}`;
+		case 'system_function': return `s${constant.address}`;
+		case 'rom_table': return `r${constant.templateIndex}`;
+		case 'system_table': return `u${constant.address}`;
 	}
 }
 
@@ -76,16 +81,21 @@ function closureConstant(instruction: Instruction): ProgramFunctionConstant {
 	if (reloc === undefined) return { kind: 'proto', protoIndex: instruction.b };
 	switch (reloc.kind) {
 		case 'module_init': return { kind: 'module_init', symbol: reloc.symbol };
-		case 'export_proto': return { kind: 'export_proto', path: reloc.path, exportPathKey: reloc.exportPathKey };
-		case 'bios_function': return { kind: 'bios_function', importIndex: reloc.importIndex };
+		default: return reloc;
 	}
 }
 
-// LOADK with a symbolic target is the IR's static function load (a CLOSURE).
+// A function value or a ROM table: LOADK of the linked constant itself.
+function isFunctionValueLoad(instruction: Instruction): boolean {
+	const reloc = instruction.symbolicReloc;
+	return reloc !== undefined && reloc.kind !== 'module_init';
+}
+
+// LOADK with another symbolic target is the IR's static function load (a CLOSURE).
 function isClosureLoad(instruction: Instruction): boolean {
 	return instruction.op === OpCode.CLOSURE
 		? instruction.closureAddressRegister !== true
-		: instruction.op === OpCode.LOADK && instruction.symbolicReloc !== undefined;
+		: instruction.op === OpCode.LOADK && instruction.symbolicReloc !== undefined && !isFunctionValueLoad(instruction);
 }
 
 function isRkConstant(instruction: Instruction, operand: number): boolean {
@@ -94,7 +104,7 @@ function isRkConstant(instruction: Instruction, operand: number): boolean {
 }
 
 function isSkipOperation(op: OpCode): boolean {
-	return op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE || op === OpCode.ITERN;
+	return op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE;
 }
 
 function isArithmetic(op: OpCode): boolean {
@@ -218,7 +228,7 @@ export function encodeFunctionBytecode(
 					break;
 				}
 				case OpCode.LOADK:
-					emit(index, instructionAD(Bc.LOADK, register(a), value(b)));
+					emit(index, instructionAD(Bc.LOADK, register(a), isFunctionValueLoad(instruction) ? local(closureConstant(instruction)) : value(b)));
 					break;
 				case OpCode.KSMI:
 					if (b < MIN_INSTRUCTION_SD || b > MAX_INSTRUCTION_SD) {
@@ -293,6 +303,7 @@ export function encodeFunctionBytecode(
 					break;
 				}
 				case OpCode.NEWT: emit(index, instructionABC(Bc.NEWT, register(a), b, c)); break;
+				case OpCode.TDUP: emit(index, instructionAD(Bc.TDUP, register(a), local({ kind: 'template', templateIndex: b }))); break;
 				case OpCode.SETLIST: emit(index, instructionAD(Bc.SETLIST, register(a), b)); break;
 				case OpCode.UNM: emit(index, instructionAD(Bc.UNM, register(a), register(b))); break;
 				case OpCode.NOT: emit(index, instructionAD(Bc.NOT, register(a), register(b))); break;
@@ -310,20 +321,22 @@ export function encodeFunctionBytecode(
 				case OpCode.JMPIFNOT:
 				case OpCode.FORPREP:
 				case OpCode.FORLOOP:
-				case OpCode.ISNEXT: {
+				case OpCode.ISNEXT:
+				case OpCode.ITERL: {
 					if (instruction.target === null) {
 						throw new Error('[BytecodeEncoder] Unpatched jump instruction.');
 					}
 					const bc = op === OpCode.JMP ? Bc.JMP : op === OpCode.JMPIF ? Bc.JMPIF : op === OpCode.JMPIFNOT ? Bc.JMPIFNOT
-						: op === OpCode.FORPREP ? Bc.FORPREP : op === OpCode.FORLOOP ? Bc.FORLOOP : Bc.ISNEXT;
+						: op === OpCode.FORPREP ? Bc.FORPREP : op === OpCode.FORLOOP ? Bc.FORLOOP : op === OpCode.ISNEXT ? Bc.ISNEXT : Bc.ITERL;
 					emit(index, instructionAD(bc, a, 0), instruction.target);
 					break;
 				}
-				case OpCode.ITERN: emit(index, instructionABC(Bc.ITERN, register(a), register(b), c)); break;
+				case OpCode.ITERN: emit(index, instructionABC(Bc.ITERN, register(a), b, c)); break;
 				case OpCode.CALL: emit(index, instructionABC(Bc.CALL, register(a), b, c)); break;
 				case OpCode.RET: emit(index, instructionAD(Bc.RET, register(a), b)); break;
 				case OpCode.VARARG: emit(index, instructionAD(Bc.VARARG, register(a), b)); break;
 				case OpCode.TBC: emit(index, instructionAD(Bc.TBC, register(a), 0)); break;
+				case OpCode.ERRNNIL: emit(index, instructionAD(Bc.ERRNNIL, register(a), 0)); break;
 				case OpCode.CLOSURE:
 					emit(index, instructionAD(Bc.CLOSUREREG, register(a), register(b)));
 					break;
@@ -353,6 +366,9 @@ export function encodeFunctionBytecode(
 		scratchUsed = Math.max(scratchUsed, scratch);
 	}
 	instructionStart[instructions.length] = words.length;
+	if (words.length > MAX_FUNCTION_INSTRUCTIONS) {
+		throw new Error('function too long');
+	}
 
 	const code = new Uint8Array(words.length * INSTRUCTION_BYTES);
 	const wordInstruction = new Uint32Array(words.length);

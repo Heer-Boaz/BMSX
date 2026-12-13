@@ -1,7 +1,8 @@
+import type { Value } from '../../../../machine/ts/spec/blua32/value';
 import { OffscreenMachine } from '../../../../hosts/common/offscreen_machine';
-import type { Value } from '../../../../machine/ts/machine/cpu/value';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../../../machine/ts/spec/blua32/execution_domain';
 import { captureActiveRuntimeFault, RuntimeGuestFault } from '../../../runtime/fault_state';
+import { advanceGuest, createGuestGrant } from '../../../runtime/guest_advance';
 import { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { TestInput } from '../../../testing/input';
 import { PlayFixture } from '../../../testing/play_fixture';
@@ -18,9 +19,10 @@ export class OffscreenExecution {
 	private closing = false;
 	private failed = false;
 	private pending: Promise<void> = Promise.resolve();
+	private readonly callGrant = createGuestGrant();
 	private closeOperation: Promise<void> | undefined;
 	public constructor(public readonly media: ExecutionMedia) {
-		this.machine = new OffscreenMachine(media.systemRom, media.cartridgeSlots, media.machineModel, new TestInput());
+		this.machine = new OffscreenMachine(media.systemRom, media.cartridgeRom, media.machineModel, new TestInput());
 		this.guest = new SuspendedGuestSession(this.runtime);
 		if (media.fixture !== undefined) {
 			this.evidence = new PlayEvidence(this.runtime, () => this.fixture!.readContext());
@@ -48,17 +50,17 @@ export class OffscreenExecution {
 		});
 	}
 
-	public async call(closure: number, args: readonly Value[]): Promise<readonly Value[]> {
+	public async call(closure: Value, args: readonly Value[]): Promise<readonly Value[]> {
 		const values: Value[] = [];
 		await this.execute(async () => {
 			const runtime = this.runtime;
 			if (!runtime.admitExternalCpuMutation()) {
 				throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
 			}
-			const cpu = runtime.machine.cpu, thread = cpu.activeThread.address, depth = cpu.readThreadFrameDepth(thread);
+			const cpu = runtime.machine.cpu;
 			cpu.beginCompletionCall(closure, args);
 			await this.pump(() => !cpu.completionCallPending(), () => {
-				runtime.cpuExecution.runSuspendedUntilDepth(depth, runtime.timing.cpuCyclesPerMillisecond * 8, thread);
+				advanceGuest(runtime, this.callGrant, runtime.timing.cpuCyclesPerMillisecond * 8);
 			}, 5000);
 			cpu.readCompletionValues(values);
 		});

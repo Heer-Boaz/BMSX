@@ -3,7 +3,7 @@ import { HostExecutionIntent } from '../../hosts/common/execution_control';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
 import type { RuntimeSourceState } from './sources';
-import { RuntimeBreakpoints, type RuntimeBreakpointBindings } from './breakpoints';
+import { RuntimeBreakpoints } from './breakpoints';
 import { SourceDebugger, RuntimeDebuggerResumeMode, type RuntimeDebuggerSourceStop } from './source_debugger';
 import { RuntimeDebuggerPlanManager, type RuntimeDebuggerControlPlan, type RuntimeDebuggerExecutionContext } from './debugger_plans';
 import type { Blua32InstalledMedia } from './sources';
@@ -47,7 +47,7 @@ export function createSourceExecutionState(runtime: Runtime, media: Blua32Instal
 	state = {
 		source: new SourceDebugger(runtime.machine.cpu, media, points, () => updateExecutionHookBinding(state)),
 		executionRevision: 0, executionContext: undefined, executionHook,
-		plans: new RuntimeDebuggerPlanManager(runtime.machine.cpu), runtime, stopPresentationPending: false,
+		plans: new RuntimeDebuggerPlanManager(), runtime, stopPresentationPending: false,
 	};
 	updateExecutionHookBinding(state);
 	return state;
@@ -141,16 +141,4 @@ export function didFaultRuntimeDebuggerPlan(state: SourceExecutionState): void {
 	}
 }
 
-export function discardRuntimeDebuggerFramesFrom(state: SourceExecutionState, frameIndex: number): void {
-	state.source.discardFrames(state.runtime.machine.cpu.activeThread.address, frameIndex);
-}
 
-export function applyRuntimeDebuggerHotResume(state: RuntimeDebuggerState, breakpoints: RuntimeBreakpointBindings): void {
-	state.executionRevision++;
-	state.executionContext = undefined;
-	state.plans.setControlSuspended(false);
-	const wasStopped = state.source.stop !== undefined;
-	state.stopPresentationPending = false;
-	state.breakpoints.install(breakpoints);
-	state.source.resumeAfterRecompile(wasStopped);
-}

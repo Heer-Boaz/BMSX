@@ -28,7 +28,7 @@ function explosion:finish()
 	local drop_definition_id<const> = self.drop_definition_id
 	if drop_definition_id ~= nil then
 		self.scene:spawn(drop_definition_id, {
-			position = { x = pose_x, y = pose_y },
+			x = pose_x, y = pose_y,
 			stage = self.stage,
 		})
 	end

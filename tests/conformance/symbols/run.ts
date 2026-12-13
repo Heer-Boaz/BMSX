@@ -34,7 +34,7 @@ function* symbolImages(): Generator<Blua32SymbolsImage> {
 	// Exercise the compact wire independently of optimizer choices: full word
 	// patterns, long PC runs, gaps, equivalent chain entries and distinct inline contexts.
 	const range = base!.metadata.debugRanges.find(value => value !== null)!;
-	yield { ...base!, imageAddress: 0xf0000010, staticLayoutToken: { lo: 0xffffffff, hi: 0x80000000 },
+	yield { ...base!, imageAddress: 0xf0000010,
 		metadata: { ...base!.metadata,
 			debugRanges: [...new Array(1024).fill(range), null, { ...range, end: { ...range.end, column: range.end.column + 1 } }],
 			debugInlineCallSiteChains: [[], []], debugInlineCallSiteChainIds: [...new Array(1024).fill(0), 0, 1],

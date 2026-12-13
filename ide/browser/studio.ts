@@ -6,7 +6,6 @@ import { openBrowserWorkspaceSession } from './workspace_session';
 import { importWorkspaceFiles } from './file_import';
 import { loadPublishedBuild, openPublishedBuild } from './published_media';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
-import type { StudioSourceContext } from '../../hosts/common/studio_projects';
 import { createLoadedProjectSourceCatalog } from '../runtime/sources';
 import { showEditorMessage } from '../common/feedback_state';
 import { HttpConversationObserver } from './conversation_observer';
@@ -77,11 +76,11 @@ async function startBrowserStudio(): Promise<void> {
 			? await loadBrowserMedia(document.body.dataset.systemRom, document.body.dataset.defaultRom)
 			: published!.media;
 		const options = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, media, 'fit');
-		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeSlots);
+		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeRom);
 		const workspace = configuration.workspace;
 		// A raw-media open admits its selected source folder. Only a build receipt
 		// can supply the named project's identity; matching filesystem roots cannot.
-		const workspaceCartridge = sourceMedia.cartridgeSlots[0] ?? sourceMedia.cartridgeSlots[1];
+		const workspaceCartridge = sourceMedia.cartridge;
 		const sourceRoot = (workspaceCartridge ?? sourceMedia.system).index.projectRootPath;
 		const workspaceContext = buildRequest !== null ? published!.project.cartridge
 			: workspace.kind === 'browser' ? await resolveBrowserSourceContext(sourceRoot)
@@ -89,22 +88,10 @@ async function startBrowserStudio(): Promise<void> {
 		const resolveSource = (root: string) => workspace.kind === 'browser' ? resolveBrowserSourceContext(root)
 			: new HttpWorkspaceProjects(httpSession(workspace.baseUrl)).resolveSource(root);
 		const systemContext = published === undefined ? await resolveSource(sourceMedia.system.index.projectRootPath) : published.project.system;
-		const cartridgeContexts: [StudioSourceContext | null, StudioSourceContext | null] = [null, null];
 		const sourceSeeds = workspaceCartridge === null ? [] : [{ admission: workspaceContext, layer: workspaceCartridge }];
-		for (const slot of [0, 1] as const) {
-			const layer = sourceMedia.cartridgeSlots[slot];
-			if (layer === null) continue;
-			const admission = published !== undefined ? published.project.cartridge : layer.index.projectRootPath === workspaceContext.projectRoot
-				? workspaceContext : await resolveSource(layer.index.projectRootPath);
-			cartridgeContexts[slot] = admission;
-			// The opened workspace owns its authoring seed; another installation
-			// of that context contributes no second mutable source namespace.
-			if (!sourceSeeds.some(seed => seed.admission.id === admission.id)) sourceSeeds.push({ admission, layer });
-		}
 		const catalog = createLoadedProjectSourceCatalog({ admission: systemContext, layer: sourceMedia.system }, sourceSeeds);
 		const sourceBindings = { catalog, systemContextId: systemContext.id,
-			cartridgeContextIds: [cartridgeContexts[0] === null ? null : cartridgeContexts[0].id,
-				cartridgeContexts[1] === null ? null : cartridgeContexts[1].id] as const };
+			cartridgeContextId: workspaceCartridge === null ? null : workspaceContext.id };
 		const browserSession = await openBrowserWorkspaceSession();
 		if (workspace.kind === 'browser') browserFiles = await IndexedDbWorkspaceRecordProvider.open();
 		const workspaceFiles = workspace.kind === 'browser' ? browserFiles! : new HttpWorkspaceRecordProvider(httpSession(workspace.baseUrl));
@@ -112,7 +99,7 @@ async function startBrowserStudio(): Promise<void> {
 			? new ScopedKeyValueStorage(window.localStorage, 'bmsx.standalone:') : window.localStorage;
 		const runtime = initializeMachineRuntime(
 			options.systemRom,
-			options.cartridgeSlots,
+			options.cartridgeRom,
 			options.machineModel,
 			options.input,
 		);

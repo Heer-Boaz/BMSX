@@ -149,7 +149,8 @@ export class ResourcePanelController implements PointerHoverTarget {
 	) {
 		this.files = new ResourceFilesModel(editor.directories);
 		this.unbindDirectories = editor.directories?.onDidChange(() => {
-			this.content.sync();
+			// The directory owner's last publication, on close, reads no new source.
+			if (editor.directories!.acceptingRequests) this.content.sync();
 			this.files.sync(this.catalog, this.filterMode, this.content.entriesByResource, this.content.revision);
 			this.updateFilesMetrics(); this.resolveExpandedDirectories(); this.changed();
 		});

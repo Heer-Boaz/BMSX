@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { medianMilliseconds } from '../../helpers/performance';
 import { EditorTextModel } from '../../../ide/editor/model/text_model';
@@ -12,7 +12,7 @@ for (const states of [32, 1024]) {
 	for (const initial of ["initial='state0',", '']) {
 		const source = `local machines<const> = require('cartlib/fsm/library')
 machines.register('profile',{${initial}states={${Array.from({ length: states }, (_, index) => `state${index}={}`).join(',')}}})`;
-		const resource = { contextLabel: 'Profile project', sourceFilePath: 'profile.lua', location: { kind: 'workspace' as const, path: 'profile.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'profile.lua', source: { type: 'lua' as const, resid: 'profile' } };
+		const resource = { contextLabel: 'Profile project', sourceFilePath: 'profile.lua', location: { kind: 'workspace' as const, path: 'profile.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'profile.lua', source: { type: 'lua' as const, resid: 'profile' } };
 		const model = new EditorTextModel(resource, 'lua', source);
 		const document = buildBehaviorSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, resource)], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects'])));
 		const index = indexStateMachineSource(document);
@@ -33,7 +33,7 @@ machines.register('profile',{${initial}states={${Array.from({ length: states }, 
 		assert.equal(model.canUndo, false);
 		console.log(JSON.stringify({ states, sourceUtf16: source.length, insertion: initial.length === 0,
 			indexMicroseconds, retainedLookupMicroseconds, editAndUndoMicroseconds,
-			boundary: 'retained source document; 10 warmups/median of 25; 100 indexes, 10000 lookups or 100 edits+Undo per sample. No parse/layout, focus routing, GPU, Hot Resume, complete frame or heap/GC measurement.' }));
+			boundary: 'retained source document; 10 warmups/median of 25; 100 indexes, 10000 lookups or 100 edits+Undo per sample. No parse/layout, focus routing, GPU, complete frame or heap/GC measurement.' }));
 		model.dispose();
 	}
 }

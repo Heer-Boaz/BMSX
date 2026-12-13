@@ -1,4 +1,5 @@
-import { asInteger, canonicalTableKey, isNil, valueTag, ValueTag, valueTypeNameForLuaTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { canonicalTableKey, valueTag, ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
+import { asInteger, isNil, valueTypeNameForLuaTag } from '../../../../machine/ts/machine/cpu/values/value';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
@@ -38,7 +39,7 @@ export function readProgramInstances(sources: RuntimeSourceState, guest: Suspend
 			});
 		}
 	} else visitRuntimeComponents(sources, guest, domain, 'cartlib/input/actioneffect/actioneffect_component', component => {
-		items.push({ label: guest.formatValue(guest.readStringMember(component, 'id')), description: 'INPUT COMPONENT',
+		items.push({ label: guest.formatValue(guest.readStringMember(component, 'id_local')), description: 'INPUT COMPONENT',
 			detail: `Owner ${guest.formatValue(guest.readStringMember(guest.readStringMember(component, 'owner'), 'id'))}`, identity: guest.identity(component) });
 	});
 	return items;
@@ -59,7 +60,7 @@ export class LuaProgramRuntimeProjection {
 		if (!reconcileBookmark && (!input.liveVisible || !input.liveDirty)) return;
 		input.liveDirty = false;
 		const identity = input.instance, domain = input.runtimeDomain;
-		if (domain !== undefined && (domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain]) !== input.runtimeImage) {
+		if (domain !== undefined && (domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge) !== input.runtimeImage) {
 			input.instance = undefined;
 			input.live.roots.length = 0;
 			rebuildWorkbenchTreeRows(input.live, null);

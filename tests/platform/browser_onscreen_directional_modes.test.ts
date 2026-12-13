@@ -18,9 +18,9 @@ function expectedStickAxes(geometry: { padX: number; padY: number; stickTravelRa
 // Trusted Chromium contacts prove browser ownership and the real sampled ABI,
 // not physical iPhone delivery or Safari's native touchscreen implementation.
 test('native switchable directional units preserve contact leases, action chords and sampled L-stick axes', async t => {
-	const template = await readFile('gamebase.html', 'utf8');
+	const template = await readFile('hosts/browser/gamebase.html', 'utf8');
 	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
-	const css = await readFile('gamebase.css', 'utf8');
+	const css = await readFile('hosts/browser/gamebase.css', 'utf8');
 	const bundle = await build({
 		stdin: { contents: `export { BrowserOnscreenGamepad } from './hosts/browser/onscreen_gamepad';
 export { BrowserOnscreenGamepadView } from './hosts/browser/onscreen_gamepad_view';
@@ -66,7 +66,7 @@ export { INP_CTRL_ARM, IO_INP_CTRL, IO_INP_PADS, IO_INP_PAD_BUTTONS_OFFSET, IO_I
 				}
 				const input = new api.Input(clock, hub, pad.gamepadIndex);
 				const snapshot = api.createInputControllerSnapshot();
-				const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, api.PSX_MACHINE_SPEC.ramBytes);
+				const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridge: null }, api.PSX_MACHINE_SPEC.ramBytes);
 				const controller = new api.InputController(memory, input, { supervisorContextActive() { return false; }, requestSupervisorLineEdge() {} });
 				controller.reset();
 				let cycle = 0;

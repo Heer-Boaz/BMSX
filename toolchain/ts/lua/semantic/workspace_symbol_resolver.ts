@@ -4,6 +4,7 @@ import { LuaSemanticQueryStore, type LuaSemanticQueryMetrics } from './query_sto
 import {
 	appendValueMember,
 	declarationValueSource,
+	globalValueSource,
 	type SemanticValueSource,
 	type FunctionValueFlowEntry,
 } from './value_graph';
@@ -296,7 +297,9 @@ export class WorkspaceSymbolResolver {
 		if (cached) {
 			return cached;
 		}
-		const facts = this.getQueryStore().incoming(symbolId, this.declarations.get(symbolId).name);
+		const declaration = this.declarations.get(symbolId);
+		const facts = this.getQueryStore().incoming(symbolId, declaration.name,
+			declaration.isGlobal && declaration.namePath.length === 1 ? globalValueSource(declaration.symbolKey) : undefined);
 		const references = new Array<Ref>(facts.length);
 		for (let factIndex = 0; factIndex < facts.length; factIndex += 1) {
 			references[factIndex] = facts[factIndex].reference;

@@ -22,7 +22,7 @@ all-return-lane modeling and source-edit completeness are separate contracts.
 The profiler uses the same pre-existing public owners on baseline and current
 code: retained-parse binding, fresh identities/summaries, fresh workspace plus
 first member query, and retained lookups. Run it without other tests. It does not
-measure parsing, rendering, guest execution, Hot Resume or heap allocations.
+measure parsing, rendering, guest execution or heap allocations.
 Evidence and remaining boundaries: `docs/lua_function_source_ownership.md`.
 The profiler now reports both explicit-parameter functions and implicit-receiver
 methods; group results by `declarationStyle` as well as body count.
@@ -55,14 +55,13 @@ answers are may-provenance, not authoring completeness certificates; see
 
 `semantic_receiver_binding.test.ts` extends the binding contract to implicit
 parameters, including O0/O3 compiled execution and receiver-dependent forwarding
-chains. `capture_retention.test.ts` exercises rebinding a real captured receiver
-cell before and after Hot Resume. See `docs/lua_receiver_binding.md`.
+chains. See `docs/lua_receiver_binding.md`.
 
 ## Structural transfer
 
 ```sh
 npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/lua_table_transfer.test.ts tests/studio/fsm_hot_resume.test.ts
+  tests/studio/lua_table_transfer.test.ts tests/studio/behavior_definition_rebind.test.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/lua_source/transfers.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
@@ -81,12 +80,6 @@ sources, including named/array fields, shared spellings, nested constructors,
 comments, empty targets, CRLF/Unicode, grouping and literals. Actual compiled
 BLua checks order and a deliberately changed lexical capture. The cartlib
 oracle checks actual BT composition, not a simulated host evaluator.
-
-`studio_table_transfer.ts` is included in both browser Studio workflows. It
-applies the language operation to the normal Lua working copy, consumes its
-result through ordinary source navigation, and exercises actual palette Undo
-and keyboard Redo. It must neither stall the IDE nor change the paused machine.
-It intentionally does **not** pretend that a graph reparent gesture exists.
 
 `profile_transfer.ts` separates construction, prebuilt PieceTree apply/Undo and
 the full transfer entrypoint/Undo. Run it without other tests. Timings include
@@ -118,8 +111,8 @@ independent compiled BLua tests of ordinary captures, implicit `self` and `...`.
 The profiler separates binder production from dependency collection and retained
 destination queries. `--binder-only` skips relocation queries for comparison
 with a bundle using the previous binder owner. Use identical bundling/settings
-and run without other tests. No result is a guest, renderer, Hot Resume or
-complete-frame performance claim; see `docs/lua_relocation_bindings_design.md`.
+and run without other tests. No result is a guest, renderer or complete-frame
+performance claim; see `docs/lua_relocation_bindings_design.md`.
 
 ## Recursive value propagation
 
@@ -134,9 +127,7 @@ owner contracts and validation: `docs/lua_recursive_inputs.md`.
 ## Edit-associated selection
 
 The independent `editor_edit_state.test.ts` and `behavior_source_bookmark.test.ts`
-gates exercise before/after selection on the same document Undo record. The
-actual Studio suites additionally run `studio_source_bookmarks.ts` against
-physical source navigation, hidden Lens refresh and normal history commands.
+gates exercise before/after selection on the same document Undo record.
 `profile_bookmarks.ts` measures retained source-path capture/resolution and
 typed-state history production separately from parsing/rendering. Contract,
 primary references and commands: `docs/editor_edit_bookmarks_design.md`.

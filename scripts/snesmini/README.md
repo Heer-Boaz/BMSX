@@ -4,7 +4,7 @@ Install completed Release carts, the accepted libretro core and the custom host
 directly over SSH:
 
 ```sh
-npm run deploy:snesmini -- --ssh root@169.254.13.37
+npx tsx scripts/snesmini/deploy.ts -- --ssh root@169.254.13.37
 ```
 
 This does not require the Windows Hakchi application or its PC collection. The
@@ -14,13 +14,13 @@ files are installed with checksums; existing saves and unrelated games remain
 untouched, and the Clover menu is restarted after installation.
 
 Add `--build` to build the Release carts, core and host first. The default
-`deploy/snesmini.json` selects games, stable menu IDs, folder and artwork;
+`scripts/snesmini/deploy_profile.json` selects games, stable menu IDs, folder and artwork;
 `--profile <file>` selects another profile.
 
 Optionally keep a PC Hakchi collection in sync too:
 
 ```sh
-npm run deploy:snesmini -- --ssh root@169.254.13.37 \
+npx tsx scripts/snesmini/deploy.ts -- --ssh root@169.254.13.37 \
   --hakchi-dir /mnt/c/Users/boazp/apps/hakchi2
 ```
 
@@ -36,13 +36,13 @@ proxy alongside the host; no service runs while it is not in use. Controller
 commands require the corresponding physical Clovercon to be connected.
 
 ```sh
-npm run control:snesmini -- --ssh root@169.254.13.37 button start
-npm run control:snesmini -- --ssh root@169.254.13.37 button left
-npm run control:snesmini -- --ssh root@169.254.13.37 button select start
-npm run control:snesmini -- --ssh root@169.254.13.37 button a --player 2
-npm run control:snesmini -- --ssh root@169.254.13.37 button reset
-npm run control:snesmini -- --ssh root@169.254.13.37 reset
-npm run control:snesmini -- --ssh root@169.254.13.37 keyboard
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 button start
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 button left
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 button select start
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 button a --player 2
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 button reset
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 reset
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 keyboard
 ```
 
 Buttons are named by the SNES controller labels: `a`, `b`, `x`, `y`, `l`, `r`,
@@ -108,21 +108,16 @@ compatibility across different core, BIOS or cartridge builds is not guaranteed.
 
 ## Core build defaults
 
-The standard SNES Mini core build explicitly enables native CPU execution,
-background native compilation and hybrid rendering. GX drawing and scanout use
-the exact software renderer; GLES2 uploads that frame and runs CRT postprocessing
-and presentation. Selecting GLES2 in the host therefore still enables GPU CRT
-effects, not CPU CRT processing.
+The SNES Mini core uses the CPU interpreter and hybrid rendering.
+GX drawing and scanout use the exact software renderer; GLES2 uploads that frame
+and runs CRT postprocessing and presentation. Selecting GLES2 in the host
+therefore still enables GPU CRT effects, not CPU CRT processing.
 
-The compiler has one bounded background job. Only the emulation thread publishes
-completed code and handles invalidation. The separate emulation/render submission
-worker described below remains opt-in; it is not required by background compilation
-or hybrid rendering.
+The separate emulation/render submission worker described below remains opt-in;
+it is not required by hybrid rendering.
 
-Other platform builds keep synchronous compilation and hardware GLES2 drawing by
-default. Direct CMake builds can select `BMSX_NATIVE_COMPILER_WORKER` and
-`BMSX_GLES2_SOFTWARE_GX` independently. Set the latter to `OFF` when comparing the
-hardware drawing modes below. This is a build choice, not an automatic fallback.
+Other platform builds use hardware GLES2 drawing by default. Set
+`BMSX_GLES2_SOFTWARE_GX=OFF` when comparing the hardware drawing modes below.
 
 Rebuild the BIOS and cartridges with the current toolchain when updating the core:
 the shared activation-stack call ABI requires matching program images. The deploy
@@ -173,9 +168,11 @@ screenshots synchronize GPU readback and distort frame times. These integrated
 modes remain available independently of the synthetic experiment below; an
 unfavorable result on one workload does not remove another representation.
 
-## Experimental threaded GLES2 submission
+## Threaded GLES2 submission
 
-`BMSX_GLES2_THREADED=1` enables the C++ libretro emulation worker. The frontend
+The `bmsx_gles2_threaded` core option (the custom host's
+`--core-option bmsx_gles2_threaded on|off`) enables the C++ libretro emulation
+worker. It defaults to on on SNES Mini and off elsewhere. The frontend
 thread keeps its GL context, input polling, audio/video callbacks, menu and rewind.
 The worker publishes completed GX command prefixes into two bounded, owned raw-word
 buffers while the frontend submits earlier work. An ordered Present packet owns
@@ -191,8 +188,7 @@ restore or context teardown. The TypeScript execution route is unchanged.
 For the 2 MiB VRAM model, the command buffers plus snapshot/readback transport
 scratch use approximately 7.28 MiB of additional host RAM, excluding the worker
 stack and renderer resources. Guest VRAM capacity and device timing do not change.
-The route is opt-in for controlled comparisons; local correctness coverage is not
-a claim of faster SNES Mini frame times.
+SNES Mini measurements are in `plans/mini-host-budget-20261209.md`.
 
 ## Independent GLES2 VRAM experiment
 

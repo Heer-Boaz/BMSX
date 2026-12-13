@@ -1,5 +1,5 @@
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
-import type { ValueSlots } from '../../../../machine/ts/machine/cpu/value_slots';
+import type { ValueSlots } from '../../../../machine/ts/machine/cpu/values/value_slots';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { ExecutionDomainId } from '../../../../machine/ts/spec/blua32/execution_domain';
 import type { Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
@@ -20,7 +20,7 @@ const PLAN_STORES = new Set([OpCode.SETT, OpCode.SETFIELD, OpCode.SETI]);
  * function-entry guesses or registration-name identity survive this boundary. */
 export class SceneRegistrationProvenance implements InstructionObserverBinding {
 	private readonly stores: ReadonlyMap<number, DecodedInstruction> | undefined;
-	public readonly points = [new Set<number>(), new Set<number>(), new Set<number>()] as const;
+	public readonly points = [new Set<number>(), new Set<number>()] as const;
 	public readonly plans = new Map<number, ScenePlanRegistration>();
 	public constructor(private readonly cpu: CPU, private readonly image: Blua32ToolingImage, private readonly domain: ExecutionDomainId) {
 		this.stores = bindFunctionInstructions(image, 'cartlib/world/scene_library', 'scene_library.register', PLAN_STORES);

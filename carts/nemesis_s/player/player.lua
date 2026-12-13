@@ -17,6 +17,7 @@ local registry<const> = require('cartlib/registry')
 local timeline<const> = require('cartlib/timeline/timeline')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 require('constants')
+local world<const> = require('cartlib/world/world')
 local player_actioneffects<const> = require('player/actioneffects')
 local player_state_module<const> = require('player/player_state')
 local collision_storage<const> = require('collision_storage')
@@ -540,7 +541,7 @@ function player:activate_force_field()
 	local visual<const> = self.force_field_visual
 	visual:set_animation(force_field_animation_strong)
 	visual:activate()
-	visual:set_playback_position(self.world.gameplay_time_ms - clock.gameplay_delta_milliseconds())
+	visual:set_playback_position(world.gameplay_time_ms() - clock.gameplay_delta_milliseconds())
 end
 
 function player:deactivate_force_field()
@@ -577,7 +578,7 @@ function player:apply_force_field_hit(hit)
 	if remaining == 1 then
 		local visual<const> = self.force_field_visual
 		visual:set_animation(force_field_animation_weak)
-		visual:set_playback_position(self.world.gameplay_time_ms - clock.gameplay_delta_milliseconds())
+		visual:set_playback_position(world.gameplay_time_ms() - clock.gameplay_delta_milliseconds())
 	elseif remaining == 0 then
 		self.player_state:remove_powerup(powerup_slot_shield)
 	end
@@ -625,12 +626,12 @@ function player:on_powerup_loadout_changed()
 end
 
 function player:bind()
-	self.events:on({
+	self:on({
 		event = player_state_module.events.powerup_level_changed,
 		emitter = self.player_state.id,
 		handler = player.on_powerup_level_changed,
 	})
-	self.events:on({
+	self:on({
 		event = player_state_module.events.powerup_loadout_changed,
 		emitter = self.player_state.id,
 		handler = player.on_powerup_loadout_changed,
@@ -645,7 +646,7 @@ function player:spawn_bullet(vessel_id, vessel_x, vessel_y, bullet)
 	bullet.y = (vessel_y + player_bullet_spawn_offset_y) // 1
 	set_projectile_collider(pose_x, pose_y, bullet, 8, 2)
 	bullet.collider:set_enabled(true)
-	self.events:emit('player.bullet_fired')
+	self:emit('player.bullet_fired')
 	if telemetry_enabled then
 		local active_count = 0
 		if self.primary_projectiles[vessel_id].type == projectile_type_bullet then
@@ -692,9 +693,9 @@ function player:spawn_laser(vessel_id, vessel_x, vessel_y, source_vessel, level)
 	set_projectile_collider(pose_x, pose_y, laser, 0, level_config.height)
 	laser.collider:set_enabled(true)
 	if extended then
-		self.events:emit('player.extended_laser_fired')
+		self:emit('player.extended_laser_fired')
 	else
-		self.events:emit('player.laser_fired')
+		self:emit('player.laser_fired')
 	end
 	if telemetry_enabled then
 		self:emit_event(
@@ -770,7 +771,7 @@ function player:spawn_uplaser(vessel_id, vessel_x, vessel_y, level)
 		8
 	)
 	uplaser.collider:set_enabled(true)
-	self.events:emit('player.uplaser_fired')
+	self:emit('player.uplaser_fired')
 	if telemetry_enabled then
 		self:emit_event(
 			'weapon_spawn',
@@ -1212,7 +1213,7 @@ function player:update_runtime()
 	if self.player_state.current_powerup_slot ~= no_powerup_slot
 	and input.is_action_just_pressed(player_index, gameplay_clock, 'powerup')
 	and self.player_state:activate_selected_powerup() ~= nil then
-		self.events:emit('player.powerup_activated')
+		self:emit('player.powerup_activated')
 	end
 	local fire_effect_id<const> = player_actioneffects.effect_ids.fire_salvo
 	if self.fire_held ~= fire_was_held then
@@ -1263,7 +1264,7 @@ function player:enter_dying()
 			pickup_x = playfield_width
 		end
 		self.scene:spawn(ids_option_pickup_def, {
-			position = { x = pickup_x, y = option.y },
+			x = pickup_x, y = option.y,
 			frames = animation_frames,
 			animation_owner = self,
 			order = 70,
@@ -1279,13 +1280,13 @@ function player:enter_dying()
 	self.down_held = false
 	self.fire_held = false
 	self.fire_pressed = false
-	self.events:emit('player.death')
+	self:emit('player.death')
 end
 
 function player:finish_dying()
 	self.death_visual:set_enabled(false)
 	if self.player_state.lives < 0 then
-		self.events:emit('player.exhausted')
+		self:emit('player.exhausted')
 		return '/exhausted'
 	end
 	local start<const> = self.start_point

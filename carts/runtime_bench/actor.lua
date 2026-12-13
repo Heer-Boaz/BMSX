@@ -9,7 +9,7 @@ function actor:ctor()
 end
 
 function actor:bind()
-	self.events:on({ event = 'bench.pulse', emitter = 'bench.clock', handler = self.on_pulse })
+	self:on({ event = 'bench.pulse', emitter = 'bench.clock', handler = self.on_pulse })
 end
 
 function actor:on_pulse(_event, _emitter, payload)

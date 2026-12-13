@@ -10,7 +10,7 @@ import type { InputControllerSnapshot } from '../../machine/ts/machine/devices/i
 
 const input = readFileSync('tests/imgdec_payload_vectors.hex', 'utf8').trim().split(/\s+/).map((v) => parseInt(v, 16));
 const packet = process.argv.includes('--packet');
-const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes);
+const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 const machine = new Machine(memory, {
 	sampleInputControllerSnapshot(_snapshot: InputControllerSnapshot): void {},
 	supervisorRequestLineHigh(): boolean { return false; },

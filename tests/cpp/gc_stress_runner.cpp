@@ -1,5 +1,5 @@
 #include "machine/runtime/runtime.h"
-#include "machine/cpu/upvalue.h"
+#include "machine/cpu/frames/upvalue.h"
 #include "machine/runtime/history/ram_history.h"
 #include "spec/bmsx/model.h"
 
@@ -41,7 +41,7 @@ int runPressureStage(bmsx::CPU& cpu) {
 	int finalSteps = 0;
 	for (int call = 0; call < 12000; ++call) {
 		if (cpu.gcHeap().finalMarkPending()) { cpu.gcHeap().finishFinalMark(); ++finalSteps; continue; }
-		const auto result = cpu.runUntilDepth(0, call % 3 == 0 ? 1 : call % 3 == 1 ? 17 : 2048);
+		const auto result = cpu.run(call % 3 == 0 ? 1 : call % 3 == 1 ? 17 : 2048);
 		require(cpu.readExceptionReturnFrameDepth() == -1 && cpu.readLuaFaultReasonWord() == 0, "unexpected guest fault in allocation pressure fixture");
 		if (result != bmsx::RunResult::Yielded) {
 			require(result == bmsx::RunResult::Halted && cpu.isHaltedUntilIrq(), "the guest reaches its actual phase barrier");
@@ -51,14 +51,11 @@ int runPressureStage(bmsx::CPU& cpu) {
 	throw std::runtime_error("allocation pressure fixture exceeded its bounded grants");
 }
 
-void exercisePressure(bmsx::CPU& cpu, bool compiled) {
+void exercisePressure(bmsx::CPU& cpu) {
 	using namespace bmsx;
 	auto& memory = cpu.memory();
 	const auto global = [&](std::string_view name) { return cpu.getGlobalByKey(*cpu.stringPool().find(name)); };
 	runPressureStage(cpu);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (compiled) require(cpu.readNativeCompilationProfile().codeBytes != 0, "the pressure fixture exercises generated code");
-#endif
 	constexpr std::array<std::string_view, 7> names{"owner", "array_owner", "change", "read", "weak", "entries", "old_text"};
 	std::array<Value, names.size()> oldValues{};
 	for (size_t i = 0; i < names.size(); ++i) oldValues[i] = global(names[i]);
@@ -101,7 +98,7 @@ void exercisePressure(bmsx::CPU& cpu, bool compiled) {
 	require(observe() == parked, "collector frontier, retained values and allocation target rewind together");
 	cpu.clearHaltUntilIrq();
 	for (int step = 0; global("pressure") == std::get<2>(parked) && step < 16; ++step)
-		require(cpu.runUntilDepth(0, 2048) == RunResult::Yielded, "the uncaptured suffix has not completed");
+		require(cpu.run(2048) == RunResult::Yielded, "the uncaptured suffix has not completed");
 	require(global("pressure") != std::get<2>(parked), "the uncaptured prefix writes a fresh pressure object");
 	history.restore(memory, midPages, midPages); cpu.restoreRuntimeState(state);
 	require(observe() == parked, "same-map seek restores the uncaptured allocation");
@@ -111,14 +108,14 @@ void exercisePressure(bmsx::CPU& cpu, bool compiled) {
 	require(observe() == finished && cpu.instructionBudgetRemaining == remaining,
 		"replaying the automatic collection suffix reproduces the observed heap, caller and grant remainder");
 	cpu.clearHaltUntilIrq();
-	require(cpu.runUntilDepth(0, 2048) == RunResult::Halted, "the final phase returns normally");
+	require(cpu.run(2048) == RunResult::Halted, "the final phase returns normally");
 }
 }
 
 int main(int argc, char** argv) {
 	try {
-		if (argc != 4) throw std::runtime_error("expected ROM, scalar/native, and stress/pressure");
-		const std::string_view mode = argv[3];
+		if (argc != 3) throw std::runtime_error("expected ROM, and stress/pressure");
+		const std::string_view mode = argv[2];
 		if (mode != "stress" && mode != "pressure") throw std::runtime_error("invalid GC fixture mode");
 		std::ifstream file(argv[1], std::ios::binary);
 		if (!file) throw std::runtime_error("cannot open GC fixture");
@@ -127,17 +124,8 @@ int main(int argc, char** argv) {
 		bmsx::Runtime runtime({rom, {}, bmsx::PSX_MACHINE_SPEC}, input);
 		runtime.boot();
 		auto& cpu = runtime.machine.cpu;
-		if (std::string_view(argv[2]) == "scalar") {
-			cpu.setExecutionHook({[](void*, bmsx::ExecutionDomainId, bmsx::u32) { return false; }, nullptr, bmsx::ALL_EXECUTION_DOMAINS_MASK, 0});
-		} else {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			cpu.prepareSystemNativeCode();
-#else
-			throw std::runtime_error("native GC stress requires native blocks");
-#endif
-		}
 		if (mode == "pressure") {
-			exercisePressure(cpu, std::string_view(argv[2]) == "native");
+			exercisePressure(cpu);
 			const auto values = runtime.readCompletionValues();
 			require(cpu.readLuaFaultReasonWord() == 0 && values.size() == 1 && bmsx::valueTag(values.get(0)) == bmsx::ValueTag::True,
 				"GC pressure fixture must complete without a fault");
@@ -148,7 +136,7 @@ int main(int argc, char** argv) {
 		auto result = bmsx::RunResult::Yielded;
 		bool restored = false;
 		for (int call = 0; call < 50000 && result == bmsx::RunResult::Yielded; ++call) {
-			result = cpu.runUntilDepth(0, call % 3 == 0 ? 1 : call % 3 == 1 ? 17 : 2048);
+			result = cpu.run(call % 3 == 0 ? 1 : call % 3 == 1 ? 17 : 2048);
 			require(cpu.readLuaFaultReasonWord() == 0, "unexpected guest fault during GC stress");
 			if (cpu.isHaltedUntilIrq()) {
 				cpu.collectHeap();
@@ -161,7 +149,7 @@ int main(int argc, char** argv) {
 				const auto pc = cpu.readFramePc(depth - 1);
 				const auto ram = cpu.memory().captureSaveState();
 				const auto state = cpu.captureRuntimeState();
-				cpu.runUntilDepth(0, 2048);
+				cpu.run(2048);
 				require(cpu.readLuaFaultReasonWord() == 0, "unexpected fault in the rewind suffix");
 				require(cpu.gcHeap().phase() != phase || cpu.getFrameDepth() != depth || cpu.readFramePc(depth - 1) != pc,
 					"the live collector or program counter must advance before rewind");

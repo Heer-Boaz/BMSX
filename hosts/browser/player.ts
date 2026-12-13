@@ -36,7 +36,7 @@ async function startBrowserPlayer(): Promise<void> {
 		);
 		const runtime = initializeMachineRuntime(
 			options.systemRom,
-			options.cartridgeSlots,
+			options.cartridgeRom,
 			options.machineModel,
 			options.input,
 		);

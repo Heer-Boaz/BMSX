@@ -460,12 +460,12 @@ local emit_event_flush<const> = function(statements)
 		nil,
 		block({
 			call_statement(call_expression(
-				member_expression(member_expression(reference(symbols.owner), 'events'), 'emit'),
+				reference(symbols.owner),
 				{
-					member_expression(reference(symbols.owner), 'events'),
 					index_expression(reference(symbols.event_types), reference(symbols.index)),
 					index_expression(reference(symbols.event_payloads), reference(symbols.index)),
-				}
+				},
+				'emit'
 			)),
 			assignment_statement(
 				index_expression(reference(symbols.event_types), reference(symbols.index)),

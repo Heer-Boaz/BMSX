@@ -64,6 +64,7 @@ export function visitInstructionUses<T>(
 			break;
 
 		case OpCode.SETGL:
+		case OpCode.ERRNNIL:
 		case OpCode.SETUP:
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:
@@ -136,11 +137,15 @@ export function visitInstructionUses<T>(
 			break;
 		case OpCode.FORLOOP:
 		case OpCode.FORPREP:
-		case OpCode.ISNEXT:
 			visitRegisterRange(state, visitor, instruction.a, 3);
 			break;
+		// A generic for's iterator, state and closing value lie below its control A.
+		case OpCode.ISNEXT:
 		case OpCode.ITERN:
-			visitRegisterRange(state, visitor, instruction.a + 1, 2);
+			visitRegisterRange(state, visitor, instruction.a - 3, 4);
+			break;
+		case OpCode.ITERL:
+			visitRegister(state, visitor, instruction.a);
 			break;
 		case OpCode.CLOSURE:
 			visitInstructionOpenUpvalueRegisters(
@@ -193,6 +198,7 @@ export function visitInstructionDefs<T>(
 		case OpCode.GETFIELD:
 		case OpCode.GETT:
 		case OpCode.NEWT:
+		case OpCode.TDUP:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
@@ -221,11 +227,11 @@ export function visitInstructionDefs<T>(
 			visitRegisterRange(state, visitor, instruction.a, 2);
 			break;
 		case OpCode.ISNEXT:
-			visitRegister(state, visitor, instruction.a + 2);
+			visitRegisterRange(state, visitor, instruction.a - 1, 2);
 			break;
+		// A traversal position advances; any other iterator is CALL A,3,C.
 		case OpCode.ITERN:
-			visitRegister(state, visitor, instruction.a + 2);
-			visitRegisterRange(state, visitor, instruction.b, instruction.c);
+			visitRegisterRange(state, visitor, instruction.a - 1, maxRegister - instruction.a + 2);
 			break;
 		case OpCode.FORPREP:
 			visitRegisterRange(state, visitor, instruction.a, 3);
@@ -269,19 +275,20 @@ export function collectInstructionDefs(instruction: Instruction, maxRegister: nu
 }
 
 type BlockUseState = {
+	base: number;
 	use: Uint32Array;
 	def: Uint32Array;
 };
 
 function markBlockUse(state: BlockUseState, register: number): void {
-	const group = register >>> 5, bit = 1 << (register & 31);
+	const group = state.base + (register >>> 5), bit = 1 << (register & 31);
 	if ((state.def[group] & bit) === 0) {
 		state.use[group] |= bit;
 	}
 }
 
 function markBlockDef(state: BlockUseState, register: number): void {
-	state.def[register >>> 5] |= 1 << (register & 31);
+	state.def[state.base + (register >>> 5)] |= 1 << (register & 31);
 }
 
 function markRegisterBit(bits: Uint32Array, register: number): void {
@@ -309,26 +316,16 @@ export function computeBlockLiveOut(
 	{ predecessors, successors }: BlockGraph,
 	maxRegister: number,
 	resolveClosureUpvalues: ClosureUpvalueResolver,
-): Uint8Array[] {
-	if (blocks.length === 0) {
-		return [];
-	}
-	const registerCount = maxRegister + 1;
-	const wordCount = (registerCount + 31) >>> 5;
-	const blockUse: Uint32Array[] = new Array(blocks.length);
-	const blockDef: Uint32Array[] = new Array(blocks.length);
-	const liveIn: Uint32Array[] = new Array(blocks.length);
-
-	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
-		blockUse[blockIndex] = new Uint32Array(wordCount);
-		blockDef[blockIndex] = new Uint32Array(wordCount);
-		liveIn[blockIndex] = new Uint32Array(wordCount);
-	}
-	const blockState: BlockUseState = { use: blockUse[0], def: blockDef[0] };
+): Uint32Array {
+	const wordCount = (maxRegister + 32) >>> 5;
+	const size = wordCount * blocks.length;
+	const use = new Uint32Array(size);
+	const def = new Uint32Array(size);
+	const liveIn = new Uint32Array(size);
+	const blockState: BlockUseState = { use, def, base: 0 };
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
 		const block = blocks[blockIndex];
-		blockState.use = blockUse[blockIndex];
-		blockState.def = blockDef[blockIndex];
+		blockState.base = blockIndex * wordCount;
 		for (let index = block.start; index < block.end; index += 1) {
 			visitInstructionUses(
 				instructions[index],
@@ -337,10 +334,7 @@ export function computeBlockLiveOut(
 				blockState,
 				markBlockUse,
 			);
-			// ITERN can fall through without writing, retaining its input values.
-			if (instructions[index].op !== OpCode.ITERN) {
-				visitInstructionDefs(instructions[index], maxRegister, blockState, markBlockDef);
-			}
+			visitInstructionDefs(instructions[index], maxRegister, blockState, markBlockDef);
 		}
 	}
 
@@ -351,30 +345,40 @@ export function computeBlockLiveOut(
 	while (pending.length !== 0) {
 		const blockIndex = pending.pop()!;
 		queued[blockIndex] = 0;
-		const use = blockUse[blockIndex], def = blockDef[blockIndex], inSet = liveIn[blockIndex];
+		const base = blockIndex * wordCount;
 		const nextBlocks = successors[blockIndex];
 		let changed = false;
 		for (let group = 0; group < wordCount; ++group) {
 			let out = 0;
-			for (const successor of nextBlocks) out |= liveIn[successor][group];
-			const next = (use[group] | (out & ~def[group])) >>> 0;
-			if (inSet[group] !== next) { inSet[group] = next; changed = true; }
+			for (const successor of nextBlocks) out |= liveIn[successor * wordCount + group];
+			const at = base + group;
+			const next = (use[at] | (out & ~def[at])) >>> 0;
+			if (liveIn[at] !== next) { liveIn[at] = next; changed = true; }
 		}
 		if (changed) for (const predecessor of predecessors[blockIndex]) {
 			if (!queued[predecessor]) { queued[predecessor] = 1; pending.push(predecessor); }
 		}
 	}
-	const liveOut: Uint8Array[] = new Array(blocks.length);
-	const out = new Uint32Array(wordCount);
-	for (let blockIndex = 0; blockIndex < blocks.length; ++blockIndex) {
-		out.fill(0);
-		for (const successor of successors[blockIndex]) {
-			const incoming = liveIn[successor];
-			for (let group = 0; group < wordCount; ++group) out[group] |= incoming[group];
+	// The fixed point no longer needs use. Reuse its packed rows for live-out.
+	const liveOut = use;
+	liveOut.fill(0);
+	for (let block = 0; block < blocks.length; ++block) {
+		for (const successor of successors[block]) {
+			for (let group = 0; group < wordCount; ++group) {
+				liveOut[block * wordCount + group] |= liveIn[successor * wordCount + group];
+			}
 		}
-		liveOut[blockIndex] = expandRegisterBits(out, registerCount);
 	}
 	return liveOut;
+}
+
+export function loadBlockLiveOut(bits: Uint32Array, block: number, live: Uint8Array): void {
+	live.fill(0);
+	const first = block * ((live.length + 31) >>> 5) * 32;
+	const end = first + live.length;
+	for (let bit = nextSetBit(bits, first, end); bit < end; bit = nextSetBit(bits, bit + 1, end)) {
+		live[bit - first] = 1;
+	}
 }
 
 export function computeBlockOpenUpvaluesIn(
@@ -383,7 +387,6 @@ export function computeBlockOpenUpvaluesIn(
 	{ predecessors, successors }: BlockGraph,
 	maxRegister: number,
 	resolveClosureUpvalues: ClosureUpvalueResolver,
-	retainedCaptureSlots?: ReadonlySet<number>,
 ): Uint8Array[] {
 	if (blocks.length === 0) {
 		return [];
@@ -435,12 +438,19 @@ export function computeBlockOpenUpvaluesIn(
 			if (!queued[successor]) { queued[successor] = 1; pending.push(successor); }
 		}
 	}
-	return openIn.map(bits => {
-		const open = expandRegisterBits(bits, registerCount);
-		// Replacement can enter at any admitted continuation, not just at function entry.
-		if (retainedCaptureSlots) for (const slot of retainedCaptureSlots) open[slot] = 1;
-		return open;
-	});
+	return openIn.map(bits => expandRegisterBits(bits, registerCount));
+}
+
+export type BlockLiveness = { blocks: Block[]; liveOut: Uint32Array };
+
+export function computeBlockLiveness(
+	instructions: Instruction[],
+	maxRegister: number,
+	resolveClosure: ClosureUpvalueResolver,
+	blocks = buildBasicBlocks(instructions),
+	graph = buildBlockGraph(instructions, blocks),
+): BlockLiveness {
+	return { blocks, liveOut: computeBlockLiveOut(instructions, blocks, graph, maxRegister, resolveClosure) };
 }
 
 /** The optional visitor borrows each live set in descending instruction order. */
@@ -450,36 +460,28 @@ export function computeInstructionLivenessAt(
 	instructionIndices: ReadonlyArray<number>,
 	resolveClosureUpvalues: ClosureUpvalueResolver,
 	position: 'in' | 'out',
+	liveness?: BlockLiveness,
 	visit?: (instructionIndex: number, live: Uint8Array) => void,
-	visitOut?: (instructionIndex: number, liveOut: Uint8Array) => void,
 ): Uint8Array[] {
-	if (instructionIndices.length === 0 && visit === undefined && visitOut === undefined) {
+	if (instructionIndices.length === 0 && visit === undefined) {
 		return [];
 	}
-	const blocks = buildBasicBlocks(instructions);
-	const graph = buildBlockGraph(instructions, blocks);
-	const blockLiveOut = computeBlockLiveOut(
-		instructions,
-		blocks,
-		graph,
-		maxRegister,
-		resolveClosureUpvalues,
-	);
+	const { blocks, liveOut } = liveness ?? computeBlockLiveness(instructions, maxRegister, resolveClosureUpvalues);
+	const live = new Uint8Array(maxRegister + 1);
 	const result: Uint8Array[] = new Array(instructionIndices.length);
 	const captureBeforeTransfer = position === 'out';
 	let candidateIndex = instructionIndices.length - 1;
 	for (let blockIndex = blocks.length - 1; blockIndex >= 0; blockIndex -= 1) {
 		const block = blocks[blockIndex];
-		const live = blockLiveOut[blockIndex];
+		loadBlockLiveOut(liveOut, blockIndex, live);
 		for (let index = block.end - 1; index >= block.start; index -= 1) {
 			const capture = candidateIndex >= 0 && instructionIndices[candidateIndex] === index;
-			visitOut?.(index, live);
 			if (captureBeforeTransfer) visit?.(index, live);
 			if (capture && captureBeforeTransfer) {
 				result[candidateIndex] = live.slice();
 			}
 			const instruction = instructions[index];
-			if (instruction.op !== OpCode.ITERN) visitInstructionDefs(instruction, maxRegister, live, clearLiveRegister);
+			visitInstructionDefs(instruction, maxRegister, live, clearLiveRegister);
 			visitInstructionUses(
 				instruction,
 				maxRegister,

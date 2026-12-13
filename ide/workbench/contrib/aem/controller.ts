@@ -4,13 +4,7 @@ import { showEditorWarningBanner } from '../../../common/feedback_state';
 import { aemDocumentFormat } from '../../../../toolchain/ts/rompack/aem';
 import { createStructuredInsertionEdit, createStructuredRemovalEdit, type StructuredCollection, type StructuredValueEdit } from '../../../language/yaml/structured_edits';
 import { editorTextModelService } from '../../../editor/model/model_service';
-import { CARTRIDGE_RESOURCE_DOMAINS, SYSTEM_RESOURCE_DOMAIN, type ResourceDomain, type RuntimeResource } from '../../../common/resource';
-import type { Blua32SourceImage } from '../../../runtime/sources';
-import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
-import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
-import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_queue';
-import { applyAemSourceRevision } from '../../../runtime/aem';
-import { getTextSnapshot } from '../../../editor/text/source_text';
+import { SYSTEM_RESOURCE_DOMAIN, type RuntimeResource } from '../../../common/resource';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import { resolveTextFileModel } from '../../services/working_copy/text_file_model';
@@ -32,8 +26,6 @@ export async function resolveAemEditorInput(catalog: WorkspaceSourceCatalog, res
 
 export class AemEditorController {
 	public constructor(private readonly sources: RuntimeSourceState,
-		private readonly guest: SuspendedGuestSession,
-		private readonly runtime: Runtime, private readonly tasks: RuntimeTaskQueue,
 		private readonly actorLab: ActorLabController) {}
 	public open(group: EditorGroupView, quickInput: QuickInputController): void {
 		quickInput.pick('AUDIO EVENT MAPS', 'Canonical YAML / JSON', (_origin, lifetime) => {
@@ -99,39 +91,12 @@ export class AemEditorController {
 			return provider;
 		}, choice => {
 			if (!isCurrent()) return;
-			const image = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[choice.domain];
-			const rom = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.systemRom.bytes : this.sources.cartridgeSlots[choice.domain]?.rom.bytes;
+			const image = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
+			const rom = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.systemRom.bytes : this.sources.cartridge?.rom.bytes;
 			if (image !== choice.image || rom !== choice.rom || !this.actorLab.canInteract(choice.domain) || !isCurrent()) return;
 			this.actorLab.auditionEvent(group, choice.domain, name);
 		});
 	}
-	public apply(input: AemEditorInput, quickInput: QuickInputController): void {
-		const resource = input.workingCopy.resource;
-		const choices: Array<{ label: string; description: string; detail: string; domain: ResourceDomain; image: Blua32SourceImage }> = [];
-		for (const domain of [SYSTEM_RESOURCE_DOMAIN, ...CARTRIDGE_RESOURCE_DOMAINS] as const) {
-			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
-			if (image === null || image.sourceContextId !== resource.contextId) continue;
-			choices.push({ label: `Physical ${domain}`, description: resource.path, detail: 'Apply the current source buffer to this installed attachment', domain, image });
-		}
-		quickInput.pick('APPLY AUDIO EVENT MAP', 'Choose the actual installed execution attachment; Save only writes source', (_origin, lifetime) => {
-			lifetime.add({ dispose: this.guest.onDidInvalidate(() => quickInput.hide()) });
-			lifetime.add({ dispose: input.onWillDispose(() => quickInput.hide()) });
-			return new TextQuickPickProvider(choices);
-		}, async choice => {
-			const installed = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[choice.domain];
-			if (installed !== choice.image) { input.applyStatus = 'Selected execution attachment was replaced; choose Apply again.'; return; }
-			const source = getTextSnapshot(input.workingCopy.buffer), version = input.workingCopy.version;
-			input.applying = true;
-			input.applyStatus = `Applying source v${version} to physical ${choice.domain}`;
-			try {
-				const result = await applyAemSourceRevision(this.sources, this.guest, this.runtime, this.tasks, resource, choice.domain, choice.image, source);
-				input.applyStatus = result.status === 'applied' ? `Applied source v${version} to physical ${choice.domain}`
-					: result.status === 'not-applied' ? `Not applied to physical ${choice.domain}: ${result.reason}`
-						: `Apply failed in ${result.phase}: ${result.error instanceof Error ? result.error.message : String(result.error)}`;
-			} finally { input.applying = false; }
-		});
-	}
-
 	public audioIds(input: AemEditorInput): readonly string[] {
 		return [...this.sources.catalog.getAssetBindings(input.workingCopy.resource.contextId, 'audio').keys()];
 	}

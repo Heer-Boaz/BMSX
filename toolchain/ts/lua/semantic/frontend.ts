@@ -129,6 +129,7 @@ export type LuaSemanticFrontendFile = {
 	readonly locations: LuaSourceLocations;
 	diagnostics: readonly LuaStaticDiagnostic[];
 	getDeclaration(identifier: LuaIdentifierExpression): Decl | undefined;
+	/** The name binding an identifier reads or writes; a member or method name binds no name. */
 	getReference(identifier: LuaIdentifierExpression): LuaBoundReference | undefined;
 	getVisibleDeclarationsAt(line: number, column: number): readonly Decl[];
 	findMemberCompletionContextAt(line: number, memberStartColumn: number): LuaMemberCompletionContext | null;
@@ -440,7 +441,7 @@ function createBoundFile(
 		},
 		getReference(identifier: LuaIdentifierExpression): LuaBoundReference | undefined {
 			const ref = source.referencesBySyntax.get(identifier);
-			return ref === undefined ? undefined : bindReference(ref);
+			return ref === undefined || ref.referenceKind === 'member' || ref.referenceKind === 'method' ? undefined : bindReference(ref);
 		},
 		// disable-next-line single_line_method_pattern -- the bound file owns its source while lexical scope traversal remains a shared semantic query.
 		getVisibleDeclarationsAt(line: number, column: number): readonly Decl[] {
@@ -586,9 +587,11 @@ function classifyReference(
 	snapshot: LuaSemanticWorkspaceSnapshot,
 	knownGlobalNames: ReadonlySet<string>,
 ): LuaBoundReference {
+	// Inside a global declaration a free name is global only by a collective one (Lua 5.5 §2.2).
+	const undeclared = ref.freeAccess === 'undeclared';
 	const target = snapshot.symbolResolver.resolveReference(ref);
 	const decl = target ? snapshot.symbolResolver.getDeclaration(target) : null;
-	if (decl && isReferenceInsideDeclScope(ref, decl, source)) {
+	if (decl && !undeclared && isReferenceInsideDeclScope(ref, decl, source)) {
 		return {
 			kind: decl.isGlobal ? 'global' : 'lexical',
 			ref,
@@ -621,7 +624,7 @@ function classifyReference(
 				isImplicitGlobal: false,
 			};
 		}
-		if (ref.isWrite || knownGlobalNames.has(ref.name)) {
+		if (!undeclared && (ref.isWrite || knownGlobalNames.has(ref.name) || ref.freeAccess === 'declared' || ref.freeAccess === 'const')) {
 			return {
 				kind: 'global',
 				ref,

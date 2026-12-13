@@ -41,78 +41,17 @@ denying a 128 MiB untouched commit. The denial test fails explicitly if its
 notification is missing; it does not claim that Windows guarantees delivery.
 No 8 GiB allocation or BMSX runtime is needed for these gate checks.
 
-## CPU backend conformance
+## Identical-ROM interpreter comparison
 
-### ROM-backed FSM evaluator adoption
-
-```sh
-npm run test:firmware-fsm-parity
-```
-
-This diagnostic builds Debug native-ON and native-OFF runners, then executes
-the same system/cartridge ROM pair through those binaries and both TS backends.
-The cartlib test BIOS enters the cartridge normally. `cartlib/fsm/frame_program`
-binds immutable topology and update functions into evaluators already compiled
-in the cartridge ROM. This is not the complete stock BIOS or a device/frame-scheduler
-test. O0/O3 selects compilation of the fixture and firmware/cartlib ROMs.
-
-Nine checkpoints cover initial setup, binding, a warm batch and a short repeated batch,
-three same-shape bindings, a different topology warmed and repeated, and
-completion. The guest checks transition, update and child dispatch at every
-stage, and the four backends agree on cycles, remaining budget and evaluator
-layout. Ordinary guest HALTs stop execution without an instruction hook
-or restoring state. The specific ROM evaluator entry must become compiled;
-its executable owner and dispatch entry must survive subsequent execution
-and binding. C++ uses weak owner identity so observing retention does not
-keep retired code alive. Different topology binds the same evaluator function;
-input evaluation and child order remain properties of each binding.
-
-The printed temporary evidence directory retains the ROMs and C++ JSONL
-profiles, not whole machine states. Phase deltas describe **all CPU native
-compilation**, including firmware, caller loops and binding factories, not just
-the evaluator. Per-evaluator records give function/code addresses, bytecode
-extent, entry adoption and the entry's shared native-region size. A region size
-is not a whole-function size. Retention and normal repeated dispatch prove
-adoption, not an exact native instruction/entry execution count; this diagnostic
-does not establish real-game coverage, cache-churn rates or throughput.
-
-Existing matching runner binaries can be supplied without rebuilding:
+Build the C++ runner in a Release tree with `BMSX_BUILD_TESTS=ON`. Run the
+same workloads through both interpreters:
 
 ```sh
-npm run test:firmware-fsm-parity -- \
-  /path/native/bmsx_firmware_fsm_runner /path/interpreter/bmsx_firmware_fsm_runner
+npm run test:exec -- cmake --build build-cpp-tests --target bmsx_cpu_execution_benchmark
+npm run test:exec -- node --import tsx tests/benchmarks/cpu_execution.ts 100000 3 \
+  --interpreter build-cpp-tests/bmsx_cpu_execution_benchmark
 ```
 
-### Identical-ROM workload matrix
-
-Run identical ROM bytes through the TS interpreter, generated JavaScript, the
-C++ interpreter and native codegen. C++ comparison uses **two actual binaries**;
-an observer hook forcing scalar execution in a native-enabled binary is not the
-interpreter reference.
-
-Production defaults to generated JS and C++ native execution. The gate selects
-both reference and generated modes explicitly so a default change or reused
-CMake cache cannot silently turn an interpreter comparison into codegen/codegen.
-
-```sh
-cmake -S machine/cpp -B build-native-cpu-default -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DBMSX_BUILD_TESTS=ON \
-  -DBMSX_ENABLE_NATIVE_BLOCKS=ON -DBMSX_ENABLE_GLES2=OFF -DBMSX_ENABLE_ZLIB=OFF
-cmake -S machine/cpp -B build-native-cpu-default-scalar -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DBMSX_BUILD_TESTS=ON \
-  -DBMSX_ENABLE_NATIVE_BLOCKS=OFF -DBMSX_ENABLE_GLES2=OFF -DBMSX_ENABLE_ZLIB=OFF
-cmake --build build-native-cpu-default --target bmsx_cpu_execution_benchmark --parallel 4
-cmake --build build-native-cpu-default-scalar --target bmsx_cpu_execution_benchmark --parallel 4
-
-npm run test:exec -- npx tsx --tsconfig tsconfig.base.json \
-  tests/benchmarks/cpu_execution.ts 1000000 3 \
-  --native build-native-cpu-default/bmsx_cpu_execution_benchmark \
-  --interpreter build-native-cpu-default-scalar/bmsx_cpu_execution_benchmark \
-  --output /tmp/bmsx-cpu-gate > /tmp/bmsx-cpu-gate.jsonl
-```
-
-Use matching compiler/build options for the two C++ builds. Use `Release` for
-production throughput; `Debug` also retains assertions and is a distinct gate.
 Record the compiler, CPU and build flags alongside results. Do not compare Debug
 with Release, or treat QEMU throughput as hardware throughput.
 
@@ -126,9 +65,9 @@ guest MHz on the target device; this isolates CPU time, not whole-frame cost.
 
 The default compiler optimization level is O3; `--opt-level 0` tests unoptimized
 Lua. Optional `--filter 'math|concat|closure'` selects workloads and
-`--grants 256,4096` selects CPU slice sizes. Omitting both C++ paths runs only the
-two TS routes. Each JSON line contains the workload, backend, grants, actual
-guest cycles, wall time, code-cache size and ROM/state SHA-256 provenance.
+`--grants 256,4096` selects CPU slice sizes. Omit `--interpreter` for TS alone.
+Each JSON line records workload, backend, grant, actual guest cycles, wall
+time and ROM/state SHA-256 provenance.
 
 `dynamic_calls_32` and `dynamic_calls_128` traverse distinct function bodies
 through table-selected calls, with three nested activations per iteration.
@@ -136,33 +75,22 @@ They retain real CALL/RET traffic at O3 and vary the executable working set,
 rather than reusing one closure body at many table entries. For the small direct
 `calls`/`closures` fixtures, also run `--opt-level 0`: O3 may inline those helpers.
 `mixed_mmio` alternates RAM and the IRQ mask register at the same load/store
-sites, exercising native/helper transitions without running device time or
+sites, exercising memory dispatch without running device time or
 raising interrupts. It does not measure IRQ delivery, DMA or scheduler costs.
-
-The default `--warmup-passes 0` includes cold translation in the measured pass.
-Use `--warmup-passes 1` for a second, measured invocation on the same machine,
-retaining its code cache and guest heap. Larger values perform more invocations
-before the final measured pass. `firstPassMilliseconds` always records the first,
-cold invocation; `milliseconds` records the final pass. These are separate
-measurements, not interchangeable results. V8 tiering and cache regeneration may
-still occur during a warm pass.
 
 ## Measurement and verification
 
-- Each sample has a fresh process and machine. The default measured pass starts
-  with a **cold BMSX code cache**; explicit warmup passes retain that machine and
-  its code cache. Code generation and guest GC occurring within the measured
-  pass are included. V8 itself can optimize while the sample runs.
+- Each sample starts with a fresh process and machine. `--warmup-passes`
+  (default 0) re-enters the function on the same machine before the measured
+  invocation. `firstPassMilliseconds` records the first invocation and
+  `milliseconds` the final one. The timer includes guest GC. V8 may optimize
+  during a pass.
 - Setup, process startup, Lua compilation/linking, serialization, file IO and
   verification are outside the CPU timer. Repetitions reverse backend order.
 - Workloads run to a normal root return, without HALT/wait or idle-cycle credit.
   Total consumed guest cycles and the completion PC must match exactly across
-  all four routes. A positive host grant admits an atomic instruction or bounded
-  generated segment, so individual grant overruns, the number of host slices
-  and the final grant's remaining budget may differ. All remain in the output;
-  no debt is discarded or normalized before recording it. Per-boundary CPU
-  regressions separately advance the interpreter to the generated route's
-  actually consumed guest-cycle boundary and compare state there.
+  both interpreters. An instruction can exceed the remaining grant. The
+  runner records the maximum overrun, slice count and final budget.
 - Every sample is compared with the complete decoded existing runtime save
   state, including RAM, roots, object graph and device state, across backends,
   repetitions and grant sizes. Snapshots are deleted after comparison; an
@@ -182,15 +110,13 @@ Separate baseline executables and repeated comparisons are also used by
 
 ## Real BIOS/cartridge execution with rendering
 
-`runtime_execution.ts` compares two C++ binaries booting the stock BIOS and a
-real cartridge. Build `bmsx_runtime_execution_benchmark` in separate native-ON
-and native-OFF Release trees with `BMSX_ENABLE_GLES2=ON` and
+`runtime_execution.ts` boots the stock BIOS and a real cartridge. Build
+`bmsx_runtime_execution_benchmark` in a Release tree with `BMSX_ENABLE_GLES2=ON` and
 `BMSX_BUILD_TESTS=ON`. This target currently requires Linux/EGL. For example:
 
 ```sh
 GALLIUM_DRIVER=d3d12 EGL_PLATFORM=surfaceless npm run test:exec -- \
   npx tsx --tsconfig tsconfig.base.json tests/benchmarks/runtime_execution.ts \
-  --native build-runtime-native/bmsx_runtime_execution_benchmark \
   --interpreter build-runtime-interpreter/bmsx_runtime_execution_benchmark \
   --system-rom dist/system/bmsx-bios.rom --rom dist/2025.rom \
   --timeline /path/to/keyboard-timeline.json \
@@ -223,37 +149,23 @@ Verification records actual GPU emissions, separately from untraced timed runs:
 - Final CPU/heap/RAM/device state and cached VRAM bytes must match across all
   modes. This does **not** compare GPU-rendered VRAM contents.
 - Raw command words and latched draw state must match across all modes.
-- Command timestamps must match across renderers for each CPU mode.
-- Every interpreter/native timestamp difference is retained in
-  `command-timing.json` and stdout. Positive segment admission can change device
-  service boundaries; equal final state does not establish equal event timing.
-  Use `--strict-command-timing` to fail on any such difference. There is no
-  tolerance band or timestamp normalization.
-- The final captured image must match between CPU modes using the same
-  renderer. Captures are retained as raw RGBA with dimensions in stdout; this
-  neither proves every intermediate frame nor software/GLES pixel parity.
+- Command timestamps must match across renderers.
+- Final captures are retained as raw RGBA with dimensions in stdout. This
+  does not establish software/GLES pixel parity.
 
 Timed repetitions reverse order and verify final state again. `schedulerMs`
-includes CPU execution, JIT preparation and devices, but excludes the separately
+includes CPU execution and devices, but excludes the separately
 timed rendering scopes. `renderMs` includes driver work and GLES completion,
 not pure GPU time. `totalMs` additionally includes presentation selection and
 audio output servicing. Timings exclude warmup; tick/command/presentation counts
 cover the whole run. ROM, binary and input hashes are recorded in provenance.
 
-For a separate diagnostic pass, `--profile-compilation` enables the existing
-native compilation counters. `compilation.prepareMs` covers the same post-warmup
-window as the timing totals, while `coldPrefixPrepareMs` covers its preceding
-warmup. These runs are labelled `compilation-profile`, not ordinary measurement;
-the extra clocks have overhead. Code size is the final live cache size, not
-bytes emitted only during the measured window.
-
 The direct executable accepts the same inputs positionally:
 `BIOS CART INPUT_WORDS RENDERER WARMUP FRAMES STATE TRACE_PREFIX_OR_DASH
-[--profile-compilation]`. Run profilers through `npm run test:exec` too.
+[--profile-steps JSONL]`. Run profilers through `npm run test:exec` too.
 Sampling profiles describe on-CPU time, not blocked GPU waits. Callgrind counts
 instructions under instrumentation; its wall time and simulated caches are not
-hardware performance measurements. Keep compilation inside/outside the selected
-scope explicit and do not drop unidentified generated-code samples.
+hardware performance measurements.
 
 The separate render ablation follows
 [MAME's benchmark video/sound controls](https://github.com/mamedev/mame/blob/master/src/osd/modules/lib/osdobj_common.cpp);

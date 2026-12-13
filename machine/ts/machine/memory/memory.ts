@@ -18,7 +18,7 @@ import { CartridgeController } from '../devices/cartridge/controller';
 import { bindDlmalloc, DLMALLOC_WASM_PAGE_COUNT, type DlmallocArena } from './dlmalloc_wasm';
 import { RomStorage } from './rom_storage';
 import type { MemoryWordCounters } from './word_counters';
-import type { CartridgeSocketMediaPair } from '../devices/cartridge/contracts';
+import type { CartridgeCardMedia } from '../devices/cartridge/contracts';
 import {
 	DMA_BURST_WORD_CAPACITY,
 	BUS_FAULT_ACCESS_READ,
@@ -196,7 +196,7 @@ export type MemoryByteView = {
 
 export type MemoryInit = {
 	systemRom: Uint8Array;
-	cartridgeSlots: CartridgeSocketMediaPair;
+	cartridge: CartridgeCardMedia | null;
 };
 
 export const NO_BLOCKED_MAPPED_WRITE = 0xffffffff;
@@ -242,7 +242,7 @@ export class Memory {
 	public constructor(init: MemoryInit, ramByteCount: number) {
 		this.systemRom = new RomStorage(init.systemRom);
 		this.dmaRomView = { bytes: init.systemRom, byteOffset: 0, byteLength: 0 };
-		this.cartridgeController = new CartridgeController(init.cartridgeSlots);
+		this.cartridgeController = new CartridgeController(init.cartridge);
 		// The allocator and CPU view the same fixed backing. The tail is only
 		// for host write watches and Wasm execution, never part of guest RAM.
 		this.ramBacking = new WebAssembly.Memory({ initial: DLMALLOC_WASM_PAGE_COUNT, maximum: DLMALLOC_WASM_PAGE_COUNT });
@@ -358,7 +358,7 @@ export class Memory {
 		if (old !== end) this.mappedPageInvalidator?.invalidateMappedRange(Math.min(old, end), Math.max(old, end));
 	}
 
-	public bindMappedPage(addr: number, busSignals: MappedBusSignals, out: MappedPageBinding): void {
+	public bindMappedPage(addr: number, out: MappedPageBinding): void {
 		out.key = addr;
 		out.readBytes = null;
 		out.readByteOffset = 0;
@@ -391,7 +391,7 @@ export class Memory {
 			return;
 		}
 		if (addr < CART_BUS_END) {
-			this.cartridgeController.bindMappedPage(addr, busSignals, out);
+			this.cartridgeController.bindMappedPage(addr, out);
 			return;
 		}
 		out.cacheable = false;
@@ -521,7 +521,7 @@ export class Memory {
 				return this.ram[offset];
 			}
 		} else if (addr < CART_BUS_END) {
-			const value = this.cartridgeController.readU8(addr, MAPPED_BUS_MASTER_CPU);
+			const value = this.cartridgeController.readU8(addr);
 			if (value !== null) return value;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
@@ -623,7 +623,7 @@ export class Memory {
 				return;
 			}
 		} else if (addr < CART_BUS_END) {
-			if (this.cartridgeController.writeU8(addr, value, MAPPED_BUS_MASTER_CPU)) return;
+			if (this.cartridgeController.writeU8(addr, value)) return;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U8);
 	}
@@ -638,7 +638,7 @@ export class Memory {
 				return;
 			}
 		} else if (addr < CART_BUS_END) {
-			if (this.cartridgeController.writeU8(addr, value, MAPPED_BUS_MASTER_CPU)) return;
+			if (this.cartridgeController.writeU8(addr, value)) return;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U8);
 	}
@@ -660,7 +660,7 @@ export class Memory {
 				return readLE32(this.ram, offset);
 			}
 		} else if (addr <= CART_BUS_END - 4) {
-			const value = this.cartridgeController.readU32(addr, MAPPED_BUS_MASTER_CPU);
+			const value = this.cartridgeController.readU32(addr);
 			if (value !== null) {
 				if (counters !== null) counters.cartridgeWords = (counters.cartridgeWords + 1) >>> 0;
 				return value;
@@ -686,7 +686,7 @@ export class Memory {
 				return readLE16(this.ram, ramOffset);
 			}
 		} else if (addr <= CART_BUS_END - 2) {
-			const value = this.cartridgeController.readU16(addr, MAPPED_BUS_MASTER_CPU);
+			const value = this.cartridgeController.readU16(addr);
 			if (value !== null) return value;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_READ_U16);
@@ -728,7 +728,7 @@ export class Memory {
 				this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 				return 0;
 			}
-			const value = this.cartridgeController.readU32(addr, busSignals);
+			const value = this.cartridgeController.readU32(addr);
 			if (value !== null) return value;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
@@ -759,7 +759,7 @@ export class Memory {
 				return;
 			}
 		} else if (addr <= CART_BUS_END - 4) {
-			if (this.cartridgeController.writeU32(addr, value, MAPPED_BUS_MASTER_CPU)) return;
+			if (this.cartridgeController.writeU32(addr, value)) return;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U32);
 	}
@@ -785,7 +785,7 @@ export class Memory {
 				return;
 			}
 		} else if (addr <= CART_BUS_END - 2) {
-			if (this.cartridgeController.writeU16(addr, value, MAPPED_BUS_MASTER_CPU)) return;
+			if (this.cartridgeController.writeU16(addr, value)) return;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U16);
 	}
@@ -802,7 +802,7 @@ export class Memory {
 			const view = this.dmaRomView;
 			if (writeAddress >= IO_BASE + this.ioByteLength
 				&& this.isRamRange(writeAddress, bytes)
-				&& this.bindMappedReadView(readAddress, bytes, readBusSignals, view)) {
+				&& this.bindMappedReadView(readAddress, bytes, view)) {
 				const destination = writeAddress - RAM_BASE;
 				for (let offset = 0; offset < bytes; offset += IO_WORD_SIZE) {
 					writeLE32(this.ram, destination + offset, readLE32(view.bytes, view.byteOffset + offset));
@@ -819,7 +819,7 @@ export class Memory {
 			const context = this.ioWriteContexts[writeSlot];
 			let accepted = false;
 			if (writePrefix.mappedWrite !== null && readStep === IO_WORD_SIZE
-				&& this.bindMappedReadView(readAddress, prefix * IO_WORD_SIZE, readBusSignals, this.dmaRomView)) {
+				&& this.bindMappedReadView(readAddress, prefix * IO_WORD_SIZE, this.dmaRomView)) {
 				writePrefix.mappedWrite(context, this.dmaRomView);
 				accepted = true;
 			} else if (writePrefix.write !== null) {
@@ -837,7 +837,7 @@ export class Memory {
 					if (readAddress >= IO_BASE + this.ioByteLength && this.isRamRange(readAddress, byteCount)) {
 						for (let i = 0; i < prefix; ++i) words[i] = readLE32(this.ram, readAddress - RAM_BASE + i * readStep);
 						prefixRead = true;
-					} else if (this.bindRomByteView(readAddress, byteCount, this.cartridgeController.selectedSlot(readBusSignals), this.dmaRomView)) {
+					} else if (this.bindRomByteView(readAddress, byteCount, this.dmaRomView)) {
 						const view = this.dmaRomView;
 						for (let i = 0; i < prefix; ++i) words[i] = readLE32(view.bytes, view.byteOffset + i * readStep);
 						prefixRead = true;
@@ -906,7 +906,7 @@ export class Memory {
 				return;
 			}
 		} else if (addr <= CART_BUS_END - 4) {
-			if (this.cartridgeController.writeU32(addr, value, busSignals)) return;
+			if (this.cartridgeController.writeU32(addr, value)) return;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 	}
@@ -929,7 +929,7 @@ export class Memory {
 	public readBytesInto(addr: number, out: Uint8Array, length: number, dstOffset = 0): void {
 		if (length === 0) return;
 		const view = { bytes: out, byteOffset: 0, byteLength: 0 };
-		if (this.bindMappedReadView(addr, length, MAPPED_BUS_MASTER_CPU, view)) {
+		if (this.bindMappedReadView(addr, length, view)) {
 			out.set(view.bytes.subarray(view.byteOffset, view.byteOffset + view.byteLength), dstOffset);
 			return;
 		}
@@ -942,7 +942,7 @@ export class Memory {
 		return addr < CART_BUS_END && this.cartridgeController.isReadableRange(addr, length);
 	}
 
-	public bindRomByteView(addr: number, length: number, cartridgeSlot: number, out: MemoryByteView): boolean {
+	public bindRomByteView(addr: number, length: number, out: MemoryByteView): boolean {
 		if (length > 0 && this.isRangeWithinRegion(addr, length, SYSTEM_ROM_BASE, this.systemRom.bytes.byteLength)) {
 			out.bytes = this.systemRom.bytes;
 			out.byteOffset = addr - SYSTEM_ROM_BASE;
@@ -950,7 +950,7 @@ export class Memory {
 			return true;
 		}
 		if (this.isRangeWithinRegion(addr, length, CART_ROM_BASE, CART_ROM_SIZE)) {
-			return this.cartridgeController.bindRomByteView(cartridgeSlot, addr, length, out);
+			return this.cartridgeController.bindRomByteView(addr, length, out);
 		}
 		return false;
 	}
@@ -963,8 +963,8 @@ export class Memory {
 		return addr >= RAM_BASE && addr + length <= this.busEnd;
 	}
 
-	public bindMappedReadView(addr: number, length: number, busSignals: MappedBusSignals, out: MemoryByteView): boolean {
-		if (addr < RAM_BASE) return this.bindRomByteView(addr, length, 0, out);
+	public bindMappedReadView(addr: number, length: number, out: MemoryByteView): boolean {
+		if (addr < RAM_BASE) return this.bindRomByteView(addr, length, out);
 		if (addr < CART_ROM_BASE) {
 			const offset = addr - RAM_BASE;
 			if (length === 0 || !this.isMappedRamRange(addr, length)) return false;
@@ -973,7 +973,7 @@ export class Memory {
 			out.byteLength = length;
 			return true;
 		}
-		return addr < CART_BUS_END && this.cartridgeController.bindMappedReadView(addr, length, busSignals, out);
+		return addr < CART_BUS_END && this.cartridgeController.bindMappedReadView(addr, length, out);
 	}
 
 	public mappedRegion(addr: number): MemoryRegionKind {

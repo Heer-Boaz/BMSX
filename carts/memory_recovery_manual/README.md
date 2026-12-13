@@ -1,21 +1,18 @@
 # Repair a retained address and retry
 
-Complete BLua cartridge for Memory's BIOS-monitor recovery lesson. The initial
-word read intentionally faults. In the monitor, run `FRAMES`, select the entry
-frame at depth 0, then type `LUA --FRAME <index> 0 source = safe_words` and `CONT`.
-Prefix the displayed hexadecimal frame index with `0x`; do not copy a linked
-address from another build. This changes the live pointer, not ROM or its DATA
-initializer. The program advances the repaired pointer, reads two words and
-acknowledges the old Memory report only after the reads have succeeded.
+The first word read uses a pointer that holds an unmapped address and stops
+in the BIOS monitor. Repair the pointer from the monitor and continue; build
+the debug ROM, because the monitor needs its source and variable names.
 
-```sh
-npm run build:product:node-headless-tooling -- --debug
-npm run build:toolchain:cart -- memory_recovery_manual --debug
-npm run ide:test -- memory_recovery_manual tests/ide/memory_recovery_manual.idetest.js
-```
+1. `FRAMES` lists the active functions. Note the index of the entry frame.
+2. `LUA --FRAME <index> 0 source = safe_words` changes the live pointer.
+   Write the index in hexadecimal with a `0x` prefix, as displayed.
+3. `CONT` repeats the read.
 
-The scenario types real ICU keyboard events into the BIOS and checks the
-ordinary debug ROM's diagnostic lines and physical fault latches. Runtime
-observations are read-only. It does not call a host evaluator, patch a handler,
-write guest memory or bypass the exception return. The diagnostic result is
-`WORDS 12345678 9ABCDEF0` and `FAULT 00000001 -> 00000000`.
+The program then reads two words, acknowledges the bus fault and prints
+`RECOVERED`, `WORDS 12345678 9ABCDEF0` and `FAULT 00000001 -> 00000000`.
+
+Manual: [Example: repairing a load](../../docs/book1/bios-monitor.md#sec-memory-repair-a-word-load-and-retry)
+
+IDE test: `tests/ide/memory_recovery_manual.idetest.js`, which types these
+commands. See [Building and running a cart](../README.md).

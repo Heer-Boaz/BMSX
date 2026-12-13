@@ -19,8 +19,6 @@ const EMPTY_CART_HEADER: CartRomHeader = {
 	blua32StartupFunctionAddress: 0,
 	blua32IrqFunctionAddress: 0,
 	blua32ExceptionFunctionAddress: 0,
-	blua32StaticLayoutTokenLo: 0,
-	blua32StaticLayoutTokenHi: 0,
 	blua32DiagnosticDirectoryOffset: 0,
 	metadataOffset: 0,
 	metadataLength: 0,
@@ -44,8 +42,6 @@ test('ROM header carries raw BLua32 image and vector words', () => {
 		blua32StartupFunctionAddress: 0x01000300,
 		blua32IrqFunctionAddress: 0x01000320,
 		blua32ExceptionFunctionAddress: 0x01000340,
-		blua32StaticLayoutTokenLo: 0x11223344,
-		blua32StaticLayoutTokenHi: 0x55667788,
 	});
 	const header = parseCartHeader(rom);
 	assert.deepEqual({
@@ -54,16 +50,12 @@ test('ROM header carries raw BLua32 image and vector words', () => {
 		startupFunctionAddress: header.blua32StartupFunctionAddress,
 		irqFunctionAddress: header.blua32IrqFunctionAddress,
 		exceptionFunctionAddress: header.blua32ExceptionFunctionAddress,
-		staticLayoutTokenLo: header.blua32StaticLayoutTokenLo,
-		staticLayoutTokenHi: header.blua32StaticLayoutTokenHi,
 	}, {
 		imageOffset: 0x100,
 		imageByteCount: 0x200,
 		startupFunctionAddress: 0x01000300,
 		irqFunctionAddress: 0x01000320,
 		exceptionFunctionAddress: 0x01000340,
-		staticLayoutTokenLo: 0x11223344,
-		staticLayoutTokenHi: 0x55667788,
 	});
 });
 

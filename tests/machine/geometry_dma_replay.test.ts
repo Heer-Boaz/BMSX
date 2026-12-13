@@ -7,7 +7,6 @@ import { linkRawTestSystemBlua32, writeAD, writeAJ } from '../helpers/blua32';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IO_GEO_STATUS, IO_GEO_FAULT, IO_IRQ_FLAGS, IRQ_GEO_DONE, IRQ_DMA0_DONE, IO_DMA0_READ_ADDR, IO_DMA0_WRITE_ADDR, IO_DMA0_TRANSFER_COUNT, IO_DMA0_CONTROL, IO_DMA0_TRIGGER, DMA_ROUTE_COPY, DMA_TRIGGER_START, IO_GEO_SRC0, IO_GEO_SRC1, IO_GEO_SRC2, IO_GEO_DST0, IO_GEO_DST1, IO_GEO_COUNT, IO_GEO_PARAM0, IO_GEO_PARAM1, IO_GEO_STRIDE0, IO_GEO_STRIDE1, IO_GEO_STRIDE2, IO_GEO_CMD } from '../../machine/ts/spec/bmsx/io';
@@ -45,7 +44,7 @@ test('booted runtime: equal-deadline GEO sampling precedes DMA across a snapshot
 	writeAJ(code, 1, Bc.JMP, 0, -2);
 	writeAD(code, 2, Bc.RFE, 0, 0);
 	const system = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 2 }, { firstWord: 2, wordCount: 1 }], systemGlobalNames: LUA_BOOT_PRIMITIVES.map(p => p.name), startupFunctionIndex: 0, irqFunctionIndex: 1, exceptionFunctionIndex: 1 }, 0x3000);
-	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {} });
+	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {} });
 	runtime.boot();
 	const machine = runtime.machine, memory = machine.memory;
 	const jobBase = DYNAMIC_RAM_BASE + 0x1000, source = DYNAMIC_RAM_BASE + 0x2000;

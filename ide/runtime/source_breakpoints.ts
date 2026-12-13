@@ -6,7 +6,7 @@ export type SourceBreakpoint = {
 	status: 'bound' | 'no-statement' | 'image-unavailable' | 'symbols-unavailable' | 'source-unavailable';
 	locations: { pc: number; column: number; inlineDepth: number }[];
 };
-export type SourceLocationPcs = readonly [ReadonlyMap<number, number>, ReadonlyMap<number, number>, ReadonlyMap<number, number>];
+export type SourceLocationPcs = readonly [ReadonlyMap<number, number>, ReadonlyMap<number, number>];
 
 /** Bind exact module/line requests to one installed physical image, including inlined statements. */
 export function bindSourceBreakpoints(image: Blua32ToolingImage,

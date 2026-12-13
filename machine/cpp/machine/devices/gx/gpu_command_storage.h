@@ -24,7 +24,6 @@ constexpr u8 GX_GPU_READBACK_READY = 3u;
 struct GxGpuCommandStorage {
 	u32 serial = 0u;
 	size_t commandCount = 0u;
-	size_t executedCommandCount = 0u;
 	size_t presentCommandCount = 0u;
 	size_t wordHead = 0u;
 	size_t wordCount = 0u;
@@ -76,7 +75,7 @@ struct GxGpuCommandStorage {
 
 	void copyPrefix(const GxGpuCommandStorage& source, size_t count) {
 		serial = source.serial;
-		commandCount = executedCommandCount = count;
+		commandCount = count;
 		presentCommandCount = std::min(source.presentCommandCount, count);
 		wordHead = 0u;
 		wordCount = count == 0u ? 0u

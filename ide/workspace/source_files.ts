@@ -1,4 +1,4 @@
-import { LUA_SOURCE_EXCLUDED_DIRECTORIES, isProjectSourcePath, isRuntimeLuaSourcePath } from '../../toolchain/ts/lua/source_paths';
+import { PROJECT_EXCLUDED_DIRECTORIES, isProjectSourcePath, isRuntimeLuaSourcePath } from '../../toolchain/ts/lua/source_paths';
 import type { WorkspaceRecordProvider } from './record_provider';
 import { joinWorkspacePaths, stripProjectRootPrefix } from './path';
 import { structuredTextAssetFromPath, type StructuredTextAsset } from '../../toolchain/ts/rompack/assets';
@@ -32,7 +32,7 @@ export async function discoverWorkspaceSourceFiles(provider: WorkspaceRecordProv
 		for (const entry of entries) {
 			const path = joinWorkspacePaths(directory, entry.name);
 			if (entry.type === 'directory') {
-				if (!LUA_SOURCE_EXCLUDED_DIRECTORIES.has(entry.name)) pending.push(path);
+				if (!PROJECT_EXCLUDED_DIRECTORIES.has(entry.name)) pending.push(path);
 			} else if (entry.type === 'file') {
 				if (isRuntimeLuaSourcePath(path)) files.push(path);
 				else if (structured && workspaceTextAssetFromPath(stripProjectRootPrefix(path, root)) !== undefined) files.push(path);

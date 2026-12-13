@@ -5,18 +5,13 @@ import {
 	SCENARIO_TEST_SOURCE_SUFFIX,
 	scenarioTestAssetId,
 } from '../../toolchain/ts/rompack/scenario_test';
-import { collectSourceFiles } from '../lib/file_scan';
+import { collectCartSourceFiles } from './cart_source_files';
 import type { RomInputFile } from './build_inputs';
 import { normalizeVirtualRootPath, resolveVirtualSourcePath } from './rombuilder';
-import { isRuntimeLuaSourcePath } from '../../toolchain/ts/lua/source_paths';
-
-const LUA_SOURCE_EXTENSIONS = new Set(['.lua']);
 
 export function collectScenarioTestSourceFiles(projectRootPath: string): string[] {
-	return collectSourceFiles(
-		[projectRootPath, join('tests', projectRootPath)],
-		LUA_SOURCE_EXTENSIONS,
-	).filter(path => isRuntimeLuaSourcePath(path) && path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX)).sort();
+	return collectCartSourceFiles([projectRootPath, join('tests', projectRootPath)])
+		.filter(path => path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
 }
 
 export function buildScenarioTestSourceAssets(sources: readonly RomInputFile[], projectRootPath?: string): RomAsset[] {

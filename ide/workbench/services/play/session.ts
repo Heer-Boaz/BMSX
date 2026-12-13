@@ -51,5 +51,5 @@ export interface PlaySession extends RuntimeInstalledSourceState {
 	dispose(): Promise<void>;
 }
 
-export type PlaySessionFactory = (systemRom: Uint8Array, cartridgeSlots: readonly [Uint8Array | null, Uint8Array | null],
+export type PlaySessionFactory = (systemRom: Uint8Array, cartridgeRom: Uint8Array,
 	machineModel: MachineModelSpec, input: PlayInput, program: BuiltFixtureProgram) => PlaySession;

@@ -91,7 +91,6 @@ export class AudioController {
 		this.commandIngress = new ApuCommandIngress(this.commandLatch, this.commandFifo, this.fault, this.serviceClock, scheduler);
 		this.queueStatusRegisters = new ApuQueueStatusRegisters(this.commandFifo);
 		this.commandExecutor = new ApuCommandExecutor(
-			memory,
 			this.audioOutput,
 			scheduler,
 			this.commandFifo,

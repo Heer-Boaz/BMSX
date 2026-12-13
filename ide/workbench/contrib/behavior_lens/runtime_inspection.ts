@@ -1,8 +1,8 @@
+import type { Value } from '../../../../machine/ts/spec/blua32/value';
 import type { HostRewind } from '../../../../hosts/common/rewind';
 import type { ResourceDomain } from '../../../common/resource';
 import type { Blua32SourceImage, RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
-import type { Value } from '../../../../machine/ts/machine/cpu/value';
 import { findActionEffectInstance, inspectActionEffectInstance, type ActionEffectInstance } from './action_effect_runtime';
 import { inspectBehaviorTreeInstance } from './behavior_tree_runtime';
 import type { BehaviorInspectionProperty } from './inspection';
@@ -66,7 +66,7 @@ export class BehaviorRuntimeInspection {
 				this.retired === undefined ? 'SELECTION RETAINED WHILE REVIEWING HISTORY.'
 					: 'SELECT A RUNTIME INSTANCE AGAIN. NO OTHER INSTANCE WAS SUBSTITUTED.', true);
 		} else switch (resolved.kind) {
-			case 'action_effect': inspectActionEffectInstance(this.sources, this.guest, resolved.choice, properties); break;
+			case 'action_effect': inspectActionEffectInstance(this.sources, this.guest, this.domain, resolved.choice, properties); break;
 			case 'state_machine': inspectStateMachineState(this.sources, this.guest, resolved.machine, resolved.state, properties); break;
 			case 'behavior_tree': inspectBehaviorTreeInstance(this.sources, this.guest, resolved.component, properties); break;
 		}
@@ -79,7 +79,7 @@ export class BehaviorRuntimeInspection {
 	}
 
 	private resolve(): ResolvedBehavior | undefined {
-		const installed = this.domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[this.domain];
+		const installed = this.domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 		if (installed !== this.image) return undefined;
 		const selection = this.selection;
 		if (selection === undefined) return undefined;

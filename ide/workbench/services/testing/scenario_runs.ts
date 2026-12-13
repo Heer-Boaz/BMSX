@@ -63,7 +63,7 @@ export class ScenarioRunService {
 	}
 
 	/** Resolve the selection and capture all working copies before any asynchronous build. */
-	public start(scopeId: ScenarioTestNodeId, mode: ScenarioRunMode = 'run', companionContextId: string | null = null): ScenarioRun {
+	public start(scopeId: ScenarioTestNodeId, mode: ScenarioRunMode = 'run'): ScenarioRun {
 		if (this.closed) throw new ScenarioRunAdmissionError('The workspace test service has closed.');
 		if (this.active) throw new ScenarioRunAdmissionError('A test run is already active.');
 		this.refreshSources();
@@ -79,7 +79,7 @@ export class ScenarioRunService {
 		const programSources = captureLuaTextModelSources(this.models, this.sources.catalog, true);
 		this.session?.dispose();
 		this.session = null;
-		const run = this.results.beginRun(scopeId, tests, mode, companionContextId);
+		const run = this.results.beginRun(scopeId, tests, mode);
 		this.preparing = run;
 		this.emit({ type: 'started', run });
 		void this.prepare(run, programSources);
@@ -89,7 +89,7 @@ export class ScenarioRunService {
 	private async prepare(run: ScenarioRun, programSources: readonly LuaTextModelSourceSnapshot[]): Promise<void> {
 		try {
 			const media = await buildFixtureMedia(this.sources, this.dirtyRecords, programSources,
-				run.items[0].test.resource.contextId, this.model, run.companionContextId);
+				run.items[0].test.resource.contextId, this.model);
 			if (this.preparing !== run) return; // Cancelled while the workspace build was pending.
 			this.session = new TestRun(run, media, this.results, this.createTarget, () => this.emit({ type: 'complete', run }),
 				undefined, undefined, debug => this.emit({ type: 'debugger', run, debugger: debug }));

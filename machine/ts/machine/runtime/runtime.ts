@@ -1,4 +1,4 @@
-import { EMPTY_CALL_ARGS, type Value } from '../cpu/value';
+import type { Value } from '../../spec/blua32/value';
 import type { RuntimeOptions } from './options';
 import { FrameLoopState } from './frame/loop';
 import { FrameSchedulerState } from '../scheduler/frame';
@@ -43,7 +43,6 @@ export class Runtime {
 	public onStateRestored: ((origin: RuntimeRestoreOrigin) => void) | null = null;
 	public onStateReset: (() => void) | null = null;
 	private readonly completionValues: Value[] = [];
-	private videoBoundaryWaiters: Set<() => void> | undefined;
 
 	public resetHardwareState(): void {
 		this.history.stop();
@@ -61,21 +60,17 @@ export class Runtime {
 		this.completionValues.length = 0;
 		this.machine.memory.clearIoSlots();
 		this.resetHardwareState();
-		// History observers reconcile the reviewed heap before its registers are cleared.
-		this.machine.cpu.clearExecutionEnvironment();
 	}
 
 	public boot(): void {
 		this.completionValues.length = 0;
 		this.machine.cpu.reset();
-		this.machine.cpu.installBootPrimitives();
 		this.finishSystemBoot();
 	}
 
 	public rebootSystem(): void {
 		this.resetForSystemBoot();
 		this.machine.cpu.reset();
-		this.machine.cpu.installBootPrimitives();
 		this.finishSystemBoot();
 	}
 
@@ -96,56 +91,9 @@ export class Runtime {
 		return scheduler.acceptedCpuCycles === 0 && !scheduler.isCpuSliceActive() && !gxGpu.backendServiceBlocksMachine();
 	}
 
-	/** UI mutation waits for a completed video tick; explicit published debugger/fault stops are quiescent. */
-	public admitVideoBoundaryMutation(stoppedFrame = false): boolean {
-		return (!this.frameLoop.frameActive || stoppedFrame) && this.admitExternalCpuMutation();
-	}
-
-	public get videoBoundaryPending(): boolean { return this.videoBoundaryWaiters !== undefined && this.videoBoundaryWaiters.size !== 0; }
-
-	/** Wait outside the mutation queue; a published stop cannot finish an unsettled frontier. */
-	public async waitForVideoBoundary(signal: AbortSignal, stoppedFrame: () => boolean): Promise<'ready' | 'stopped'> {
-		signal.throwIfAborted();
-		const stopped = stoppedFrame();
-		if (this.admitVideoBoundaryMutation(stopped)) return 'ready';
-		if (stopped) return 'stopped';
-		const waiters = this.videoBoundaryWaiters ??= new Set();
-		let publish!: () => void;
-		let abort!: () => void;
-		try {
-			return await new Promise<'ready' | 'stopped'>((resolve, reject) => {
-				publish = () => {
-					const stopped = stoppedFrame();
-					if (this.admitVideoBoundaryMutation(stopped)) resolve('ready');
-					else if (stopped) resolve('stopped');
-				};
-				abort = () => reject(signal.reason);
-				waiters.add(publish);
-				signal.addEventListener('abort', abort, { once: true });
-			});
-		} finally {
-			waiters.delete(publish);
-			signal.removeEventListener('abort', abort);
-		}
-	}
-
-	/** Called after scheduled execution and device settlement, never from a guest instruction. */
-	public publishCpuBoundary(): void {
-		if (this.videoBoundaryWaiters !== undefined) for (const publish of this.videoBoundaryWaiters) publish();
-	}
-
-	/** The borrowed result view is invalidated by subsequent CPU execution, call entry, reset, or state restore. */
-	public callClosure(fn: number, args: ReadonlyArray<Value> = EMPTY_CALL_ARGS): ReadonlyArray<Value> {
-		if (!this.admitExternalCpuMutation()) {
-			throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
-		}
-		const cpu = this.machine.cpu;
-		this.history.stop();
-		const depth = cpu.getFrameDepth();
-		this.completionValues.length = 0;
-		cpu.beginCompletionCall(fn, args);
-		this.cpuExecution.runSuspendedUntilDepth(depth);
-		return this.readCompletionValues();
+	/** A pause holds only once the video tick in progress has completed. */
+	public admitVideoBoundaryMutation(): boolean {
+		return !this.frameLoop.frameActive && this.admitExternalCpuMutation();
 	}
 
 	/** The borrowed result view is invalidated by subsequent result reads. */
@@ -172,11 +120,10 @@ export class Runtime {
 		this.machine = new Machine(
 			new Memory({
 				systemRom: options.systemRomBytes,
-				cartridgeSlots: options.cartridgeSlots,
+				cartridge: options.cartridge,
 			}, options.machineModel.ramBytes),
 			this.history.input,
 			options.machineModel,
-			options.cpuExecutionBackend,
 		);
 		this.machine.memory.clearIoSlots();
 		this.machine.resetDevices();

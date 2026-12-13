@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { medianMilliseconds } from '../../helpers/performance';
 import { EditorTextModel } from '../../../ide/editor/model/text_model';
@@ -16,7 +16,7 @@ import { createLuaTableFieldsInsertionEdits } from '../../../ide/language/lua/ta
 Object.assign(editorViewState, { font: new EditorFont('tiny'), viewportWidth: 384, viewportHeight: 288, lineHeight: 6, editorAreaTop: 24, editorAreaBottom: 276 });
 for (const siblings of [24, 1024]) {
 	const source = `local trees<const> = require('cartlib/behaviour_tree/library')\nlocal child<const> = { type = 'wait', duration_ticks = 2 }\ntrees.register('profile', { root = { type = 'sequence', children = {\n${'child, -- independent source occurrence\n'.repeat(siblings)} } } })`;
-	const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'edit.lua', location: { kind: 'workspace' as const, path: 'edit.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'edit.lua', source: { type: 'lua', resid: 'edit' } }, 'lua', source);
+	const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'edit.lua', location: { kind: 'workspace' as const, path: 'edit.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'edit.lua', source: { type: 'lua', resid: 'edit' } }, 'lua', source);
 	const analysis = buildResourceLuaSemanticFixtureFile(source, model.resource);
 	const document = buildBehaviorSourceDocument(model.resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([analysis], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects'])));
 	const state = createBehaviorLensViewState(document, model, 'graph', assert.fail);
@@ -87,8 +87,8 @@ for (const siblings of [24, 1024]) {
 	assert.equal(viewport.model, graph);
 	console.log(JSON.stringify({ siblings, sourceUtf16: source.length, admissionMicroseconds, constructMicroseconds,
 		applyUndoMicroseconds, removeUndoMicroseconds, editCount: edits.length, deletedUtf16: edits.reduce((sum, edit) => sum + edit.deleteLength, 0),
-		boundary: '1000-operation batches; 10 warmups, median of 25; retained syntax. Remove+Undo uses retained syntax, not semantic refresh, graph rebuilding, save/Hot Resume, rendering or total frames; not allocation profiling' }));
+		boundary: '1000-operation batches; 10 warmups, median of 25; retained syntax. Remove+Undo uses retained syntax, not semantic refresh, graph rebuilding, save, rendering or total frames; not allocation profiling' }));
 	console.log(JSON.stringify({ siblings, sourceUtf16: source.length, duplicateConstructMicroseconds, duplicateApplyUndoMicroseconds,
 		duplicateUndoMicroseconds, editCount: duplicateEdits.length, insertedUtf16: duplicateEdits[0].text.length,
-		boundary: '100-operation construction/entrypoint batches, 1000-operation apply+Undo batches; 10 warmups, median of 25. Includes the insertion owner lexer, not semantic refresh, graph rebuilding, save/Hot Resume, rendering or total frames; not allocation profiling' }));
+		boundary: '100-operation construction/entrypoint batches, 1000-operation apply+Undo batches; 10 warmups, median of 25. Includes the insertion owner lexer, not semantic refresh, graph rebuilding, save, rendering or total frames; not allocation profiling' }));
 }

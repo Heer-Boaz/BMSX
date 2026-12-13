@@ -1,3 +1,4 @@
+module<const>
 local table<const> = require('table')
 local matcher<const> = require('string/pattern_match')
 local search<const> = matcher.search

@@ -7,8 +7,7 @@ import { saveLuaResourceSource } from '../../../workspace/workspace';
 import type { WorkspaceRecordPersistence } from '../../../workspace/records';
 
 export type TextFileSaveResult = { readonly snapshot: EditorTextModelSnapshot } & (
-	| { readonly status: 'saved'; readonly persistence: WorkspaceRecordPersistence;
-		readonly application: { readonly status: 'not-requested' } }
+	| { readonly status: 'saved'; readonly persistence: WorkspaceRecordPersistence }
 	| { readonly status: 'failed'; readonly error: unknown }
 );
 
@@ -108,6 +107,6 @@ export class TextFileSaveService {
 			return { status: 'failed', snapshot, error };
 		}
 		model.completeSave(snapshot);
-		return { status: 'saved', snapshot, persistence, application: { status: 'not-requested' } };
+		return { status: 'saved', snapshot, persistence };
 	}
 }

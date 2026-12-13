@@ -24,13 +24,13 @@ return {
 	tests = {
 		room_music_transition = function(t)
 			local director<const> = fixture.start_game(t)
-			director.events:emit('lithograph_exit_done', world_room_music)
+			director:emit('lithograph_exit_done', world_room_music)
 			t:wait_until('world music', function() *apu_slot = 1; return *selected_apu_source == world_source end, 500)
 			local targets<const> = { {seal_room_music, seal_stinger_source}, {world_room_music, world_source} }
 			local previous_source = world_source
 			for index = 1, #targets do
 				local target<const> = targets[index]
-				director.events:emit('room.enter', target[1])
+				director:emit('room.enter', target[1])
 				*apu_slot = 1
 				assert(*selected_apu_source == previous_source, 'room change cut off current music before fade')
 				local transition_ticks = 0
@@ -43,10 +43,10 @@ return {
 				assert(transition_ticks > 20, 'room music changed before physical fade completed')
 				previous_source = target[2]
 			end
-			director.events:emit('world_leave_transition_start')
+			director:emit('world_leave_transition_start')
 			*apu_slot = 1
 			assert(*selected_apu_source == world_source, 'world-leave music did not enter physical fade')
-			director.events:emit('world_emerge_start')
+			director:emit('world_emerge_start')
 			*apu_slot = 1
 			assert(*selected_apu_source == world_source, 'world emergence cut off in-flight fade')
 

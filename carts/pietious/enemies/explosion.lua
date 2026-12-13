@@ -48,7 +48,7 @@ function enemy_explosion:spawn_loot()
 	loot_spawn_sequence = loot_spawn_sequence + 1
 	local loot_id<const> = string.format('%s.loot.%d', self.id, loot_spawn_sequence)
 	self.room.scene:spawn('loot_drop', {
-		position = { x = pose_x, y = pose_y },
+		x = pose_x, y = pose_y,
 		imgid = self.loot_type == 'life' and 'item_health' or 'ammo',
 		id = loot_id,
 		room = self.room,

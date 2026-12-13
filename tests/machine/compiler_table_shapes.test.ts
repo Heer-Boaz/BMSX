@@ -1,36 +1,39 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueBuiltinFunction, valueInteger, valueIsTable, valueNil } from '../../machine/ts/machine/cpu/value';
-import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
+import { compileCoroutineTest } from '../helpers/coroutine';
 import { compileLuaSource, materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 
-test('forwarded writes and numeric keys preserve table contents', () => {
+// lj_parse.c expr_table / lj_tab_dup: constant fields come from the template,
+// a nil constant leaves no mapping, and every evaluation yields its own table.
+// A store into a key the template holds with a nil value still reaches __newindex.
+test('constructors with constant parts yield independent tables with Lua field semantics', () => {
 	const source = `
-local forwarded<const> = {}
-local mt<const> = { __newindex = forwarded }
-local receiver<const> = setmetatable({}, mt)
-receiver.x = 31
-receiver["x"] = 32
-receiver.z = nil
-local plain = {}
-plain.alpha = 41
-plain["beta"] = 42
-plain[1] = 51
-plain[2.0] = 52
-plain[10] = 60
-return receiver.x, forwarded.x, plain.alpha, plain.beta, plain[1], plain[2], plain[10], plain
-`;
-	for (const optLevel of [0, 3] as const) {
-		const image = linkTestSystemBlua32(compileLuaSource(source, 'table_shapes.lua', optLevel));
-		const { cpu } = createTestSystemCpu(image);
-		cpu.setGlobalByKey(cpu.stringPool.find('setmetatable')!, valueBuiltinFunction(BuiltinFunctionId.SetMetatable));
-		assert.equal(cpu.runUntilDepth(0, 1_000), RunResult.Halted);
+local function id(value) return value end
+local function make(i) return { kind = 1, hole = nil, count = i, flag = true, 10, 20, 30 } end
+local first<const>, second<const> = make(4), make(5)
+first.kind = 7
+first[2] = 99
+local fields, key = 0, next(second)
+while key ~= nil do fields = fields + 1; key = next(second, key) end
+local log, backing = {}, {}
+local guarded<const> = setmetatable({ present = 1, hole = nil, late = id(3) }, {
+	__newindex = function(_, k, v) log[#log + 1] = k; backing[k] = v end,
+})
+guarded.hole = 5
+guarded.present = 2
+return second.kind, second[2], #second, second.count, first.count, second.hole == nil, fields,
+	#log, log[1] == "hole", backing.hole, guarded.hole == nil, guarded.present, guarded.late`;
+	for (const level of [0, 3] as const) {
+		const { cpu } = createTestSystemCpu(compileCoroutineTest(source, level));
+		assert.equal(cpu.run(1_000_000), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
-		const results = materializeCpuCompletionValues(cpu);
-		assert.deepEqual(results.slice(0, -1), [valueNil(), ...[32, 41, 42, 51, 52, 60].map(valueInteger)]);
-		assert.ok(valueIsTable(results.at(-1)!));
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [
+			valueInteger(1), valueInteger(20), valueInteger(3), valueInteger(5), valueInteger(4), valueBool(true), valueInteger(6),
+			valueInteger(1), valueBool(true), valueInteger(5), valueBool(true), valueInteger(2), valueInteger(3),
+		], `level ${level}`);
 	}
 });
 
@@ -56,7 +59,7 @@ return result.original, result.one, result.two, result.three, result.four, statu
 	for (const level of [0, 3] as const) {
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'table_growth_request.lua', level));
 		const { cpu } = createTestSystemCpu(image);
-		assert.equal(cpu.runUntilDepth(0, 10_000), RunResult.Halted);
+		assert.equal(cpu.run(10_000), RunResult.Halted);
 		const results = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(results.slice(0, -1), [7, 13, 12, 14, 15, 20].map(valueInteger));
 	}

@@ -10,6 +10,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 using namespace bmsx;
@@ -47,7 +48,7 @@ struct Fixture {
 				table.setStringKey(keys[k], valueInteger(k + 1));
 			}
 		}
-		indexKey = cpu.stringPool().intern("__index");
+		indexKey = INDEX_KEY;
 		inherited = tables[0];
 		for (int depth = 0; depth < 4; ++depth) {
 			auto metatable = cpu.createTable(0, 1);

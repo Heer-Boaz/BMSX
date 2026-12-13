@@ -1,10 +1,10 @@
 // Rebuilt Node Studio composition, using the same queued Reboot command as the GUI.
-// Run: npm run ide:test -- hot_resume_test tests/ide/boot_operations.idetest.js
+// Run: npm test -- ide edit_restart_test tests/ide/boot_operations.idetest.js
 await t.waitForCart();
 await t.frames(20);
 const runtime = t.runtime();
 const sources = t.sourceState();
-const cart = sources.cartridgeSlots[0];
+const cart = sources.cartridge;
 const source = cart.luaSources.path2lua['entry.lua'].base_src;
 t.openLuaSource('entry.lua');
 const model = t.activeEditorDocument().model;

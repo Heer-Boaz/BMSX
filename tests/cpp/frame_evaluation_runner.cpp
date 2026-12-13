@@ -4,7 +4,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <string_view>
-#include "machine/cpu/table.h"
+#include "machine/cpu/values/table.h"
 #include "machine/runtime/runtime.h"
 #include "machine/runtime/save_state.h"
 #include "machine/runtime/save_state/codec.h"
@@ -41,13 +41,15 @@ void restoreSuspended(Runtime& runtime, bool inspectFrame) {
 	}
 	if (valueTag(cpu.getGlobalByKey(*cpu.stringPool().find("fixture_inject_completion"))) != ValueTag::True) return;
 	const auto argument = valueInteger(depth - 1);
-	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(*cpu.stringPool().find("stopped_probe")), cpu.gcHeap()), {&argument, 1});
-	require(cpu.runUntilDepth(depth, 1000000) == RunResult::Halted && cpu.readLuaFaultReasonWord() == 0,
+	cpu.beginCompletionCall(cpu.getGlobalByKey(*cpu.stringPool().find("stopped_probe")), {&argument, 1});
+	// The completion frame returns to the parked activation below it.
+	require(cpu.run(1000000) == RunResult::Returned && cpu.readLuaFaultReasonWord() == 0,
 		"the named completion call must finish without a fault");
 	const auto values = runtime.readCompletionValues();
 	require(values.size() == 4 && valueTag(values.get(0)) == ValueTag::True && values.get(1) == valueInteger(43)
 		&& isNil(values.get(2)) && valueTag(values.get(3)) == ValueTag::False, "completion returns the live scope values");
-	require(cpu.isHaltedUntilIrq() && cpu.getFrameDepth() == depth && cpu.readFramePc(depth - 1) == pc,
+	// Injection takes over the HALT wait; the activation itself stays put.
+	require(!cpu.isHaltedUntilIrq() && cpu.getFrameDepth() == depth && cpu.readFramePc(depth - 1) == pc,
 		"completion must not advance the selected activation");
 }
 }
@@ -67,7 +69,7 @@ int main(int argc, char** argv) {
 		auto& cpu = runtime.machine.cpu;
 		int suspensions = 0;
 		for (int grant = 0; grant < maxGrants; ++grant) {
-			const auto result = cpu.runUntilDepth(0, 1000000);
+			const auto result = cpu.run(1000000);
 			require(cpu.readLuaFaultReasonWord() == 0 && cpu.readExceptionReturnFrameDepth() == -1,
 				"guest case faulted");
 			if (result == bmsx::RunResult::Yielded) continue;

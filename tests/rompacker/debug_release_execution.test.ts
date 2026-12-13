@@ -1,4 +1,4 @@
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -36,7 +36,7 @@ return count`);
 			recipe: { domain: 'cart', debug, optLevel, projectRoot: root, toolchain: 'execution-equivalence' },
 		}, join(root, 'out'), 'fixture', system.romBytes, () => {});
 		const rom = new Uint8Array(await readFile(join(root, 'out', `fixture${debug ? '.debug' : ''}.rom`)));
-		const image = decodeBlua32RomImage(rom, CART_ROM_BASE)!;
+		const image = decodeBlua32RomImage(rom, CART_ROM_BASE, system.biosImports.base)!;
 		const { cpu } = createTestBlua32PairCpu({ systemRomBytes: system.romBytes, cartRomBytes: rom });
 		runGuestToHalt(cpu, 100_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(5050)]);
@@ -61,7 +61,7 @@ return value`;
 	for (const includeDiagnostics of [false, true]) for (const includeSymbols of [false, true]) {
 		const options = { generatedLuaModules: [], ramByteCount: 0x00400000, optLevel, includeDiagnostics, includeSymbols };
 		const image = domain === 'system'
-			? buildRomBlua32Tail(assets, { ...options, domain: 'system', biosExports: [], includeSources: true })
+			? buildRomBlua32Tail(assets, { ...options, domain: 'system', publicModules: [], includeSources: true })
 			: buildRomBlua32Tail(assets, { ...options, domain: 'cart', biosImports, imageOffset: 0x100 });
 		assert.equal(image.diagnostics !== null, includeDiagnostics);
 		assert.equal(image.layout.entries.some(entry => entry.resid === BLUA32_SYMBOLS_IMAGE_ID), includeSymbols);

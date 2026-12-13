@@ -7,7 +7,7 @@ import { createLuaSourceRegistry, registerLuaSourceRecord, type LuaSourceRecord 
 import { LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
 import { buildPossibleRomAssetAddressLinkExports, type RomAssetSymbol } from '../../toolchain/ts/rompack/asset_symbols';
 import { createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
-import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 test('the asset producer classifies address relocations in either ROM domain, never payload lengths', () => {
@@ -49,12 +49,12 @@ test('editor snapshots replace generated export metadata on registry changes and
 	registerLuaSourceRecord(cart, record('entry.lua', "return require('asset').address"));
 	const source = 'module<const>\nreturn { address = 1, length = 2 }';
 	registerLuaSourceRecord(cart, record('asset.lua', source, new Set(['address'])));
-	const catalog = createTestRuntimeSourceState(system, [cart, null], 0).catalog;
+	const catalog = createTestRuntimeSourceState(system, cart, 0).catalog;
 	const models = new EditorTextModelService();
-	const project = new EditorLuaSemanticProject(TEST_CARTRIDGE_CONTEXT_IDS[0], models);
+	const project = new EditorLuaSemanticProject(TEST_CARTRIDGE_CONTEXT_ID, models);
 	afterTest(t, () => { project.dispose(); models.clear(); catalog.dispose(); });
 	project.synchronizeSources(catalog);
-	const identity = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'asset.lua' };
+	const identity = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'asset.lua' };
 	const address = resourceIdentityKey(identity);
 	const first = project.getSnapshot();
 	assert.deepEqual([...first.linkExports.get(address)!], ['address']);

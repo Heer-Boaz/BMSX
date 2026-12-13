@@ -1,25 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
-import { BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET } from '../../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
 import { linkTestSystemBlua32 } from '../../helpers/blua32';
 import { buildPublicBiosFixture, PUBLIC_BIOS_PROBE_SOURCE } from '../../helpers/bios_linkage';
 import { parseLuaChunk } from '../../helpers/cpu_test_harness';
+import { biosModules } from '../../helpers/required_modules';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 import { runSystemCaseRom, SINGLE_SYSTEM_CASE_GRANTS } from '../../helpers/system_case_rom';
 
 const nativeRunner = nativeConformanceRunner('bmsx_frame_evaluation_runner', { parallel: '2' });
 
-const modules = ['base', 'number/parse', 'table', 'string/base', 'string/pack', 'string/float/encode', 'string/float/decode'].map(path => {
-	const source = readFileSync(`machine/bios/${path}.lua`, 'utf8');
-	return { path, source, chunk: parseLuaChunk(source, `${path}.lua`) };
-});
-const consoleSource = 'return { write = function() end, end_line = function() end }';
-modules.push({ path: 'tty/console', source: consoleSource, chunk: parseLuaChunk(consoleSource) });
 const values = [0, -0, Number.MIN_VALUE, -Number.MIN_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE,
 	2 ** -150, -(2 ** -150), 2 ** -149, 3 * 2 ** -150, 2 ** -126,
 	(2 ** 23 - 1) * 2 ** -149, (2 ** 23 - 0.5) * 2 ** -149,
@@ -86,34 +79,18 @@ local nan = *numbers[3]
 return ('' .. value) == *rounded
     and ('' .. zero) == *negative_zero,
     ('' .. inf) == *infinity and ('' .. nan) == *not_a_number`;
-const participantSource = `data carried: word = 7
-bss runs: word
-local captured = 4
-local function prepare<init>()
- *carried = *carried + captured
- captured = captured + 1
- *runs = *runs + 1
- return 99
-end
-local initialize<const> = blua32.closure(mem32le[mem32le[${BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET}] + ${BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET}])
-local cold<const> = *carried == 7 and *runs == 0
-local first_result<const> = initialize()
-local first<const> = first_result == nil and *carried == 11 and *runs == 1
-local second_result<const> = initialize()
-return cold and first, second_result == nil and *carried == 16 and *runs == 2 and captured == 6`;
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-bios-float-'));
 try {
 	for (const optLevel of [0, 3] as const) {
-		const image = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source), modules,
-			{ entrySource: source, optLevel, programDomain: 'system' }));
+		const entry = parseLuaChunk(source);
+		const modules = biosModules([entry], [{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' }]);
+		const image = linkTestSystemBlua32(compileLuaChunkToProgram(entry, modules, { entrySource: source, optLevel, programDomain: 'system' }));
 		const publicBios = buildPublicBiosFixture(PUBLIC_BIOS_PROBE_SOURCE, optLevel);
 		const numberText = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(numberTextSource), [],
 			{ entrySource: numberTextSource, optLevel, programDomain: 'system' }));
-		const participants = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(participantSource), [],
-			{ entrySource: participantSource, optLevel, programDomain: 'system' }));
 		for (const [name, rom] of [
 			['float', image.romBytes], ['public-bios', publicBios.rom],
-			['number-text', numberText.romBytes], ['participants', participants.romBytes],
+			['number-text', numberText.romBytes],
 		] as const) {
 			const path = join(directory, `${name}-O${optLevel}.rom`);
 			writeFileSync(path, rom);
@@ -122,5 +99,5 @@ try {
 		}
 	}
 	rmSync(directory, { recursive: true });
-	console.log(`BIOS-FLOAT-PARITY:PASS (${rows.length} field vectors, Number text, BIOS lookup and participants at O0/O3, exact guest results)`);
+	console.log(`BIOS-FLOAT-PARITY:PASS (${rows.length} field vectors, Number text and BIOS lookup at O0/O3, exact guest results)`);
 } catch (error) { console.error(`Evidence retained: ${directory}`); throw error; }

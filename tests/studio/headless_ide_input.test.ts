@@ -23,7 +23,7 @@ import { afterTest } from '../helpers/test_cleanup';
 test('headless IDE scenario keeps physical postInput separate from ordered authored control input', async t => {
 	const host = createHostFrameFixture(), directory = await mkdtemp(join(tmpdir(), 'bmsx-ide-input-'));
 	const sources = createTestRuntimeSourceState({ records: [], path2lua: {}, module2lua: {}, entrySourcePath: '',
-		projectRootPath: '', can_boot_from_source: false, revision: 0 }, [null, null], SYSTEM_RESOURCE_DOMAIN);
+		projectRootPath: '', can_boot_from_source: false, revision: 0 }, null, SYSTEM_RESOURCE_DOMAIN);
 	const unused = (): never => { throw new Error('Input producer regression cannot execute unrelated domain work.'); };
 	const log = new RecordingLogOutput({ log() {} });
 	const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: unused }, unused,

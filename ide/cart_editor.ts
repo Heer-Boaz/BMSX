@@ -426,7 +426,7 @@ export class RuntimeCartEditor implements CartEditor {
 		observeConversation?: ConversationObserverFactory,
 	) {
 		const { runtime, sources, fault, guest, debugger: debuggerState, events, gte, gpu, runtimeTasks, execution,
-			rewind, scenarioRuns, play: playSessions, textFileSaves, hotResumes, boots, diagnostics, luaEvaluation,
+			rewind, scenarioRuns, play: playSessions, textFileSaves, boots, diagnostics, luaEvaluation,
 			actorExecution, frameNavigation } = workbench;
 		this.events = events; this.gte = gte; this.gpu = gpu;
 		this.diagnostics = diagnostics;
@@ -467,7 +467,6 @@ export class RuntimeCartEditor implements CartEditor {
 			sources,
 			fault,
 			debuggerState,
-			hotResumes,
 			boots,
 			runtimeTasks,
 			execution,
@@ -647,7 +646,7 @@ export class RuntimeCartEditor implements CartEditor {
 			scenarioRuns,
 			this.play,
 		);
-		this.aemEditor = new AemEditorController(sources, guest, runtime, runtimeTasks, this.actorLab);
+		this.aemEditor = new AemEditorController(sources, this.actorLab);
 		this.luaPrograms = new LuaProgramController(sources, guest, rewind, workbench.transport);
 		this.actionStrings = new ActionStringTester(sources.catalog, clock, scenarioRuns, this.scenarioLab);
 		this.editorInputSerializers = {
@@ -831,7 +830,7 @@ export class RuntimeCartEditor implements CartEditor {
 		this.menubar.cancelAlt();
 		const wasActive = this.isActive;
 		const runtime = this.runtime;
-		const activeSlot = runtime.machine.cpu.activeCartridgeSlot();
+		const activeSlot = runtime.machine.cpu.activeExecutionDomain();
 		if (!this.isAvailable || !blua32ToolingImageForDomain(this.sources.currentBlua32Media, activeSlot)?.symbols) {
 			return;
 		}

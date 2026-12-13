@@ -3,7 +3,8 @@ import { inputFocus } from '../../../ide/input/focus';
 import { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_editor/primary_client';
 import type { ResourceQuickPickItem } from '../../../ide/workbench/contrib/resources/quick_access';
 import type { EditorGroupView } from '../../../ide/workbench/services/editor/editor_group';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 import { openSceneFixture } from './studio_scene_source';
 
 /** Resolve one synthetic resource through ordinary Go to File in its receiving native group. */

@@ -7,7 +7,6 @@ export type EditorActionPresentation = { isCurrent(): boolean };
 /** Capture command context before a save prompt or asynchronous build changes focus. */
 export type EditorActionRequest =
 	| { readonly action: 'close' | 'theme-toggle' }
-	| { readonly action: 'hot-resume'; readonly presentation?: EditorActionPresentation }
 	| { readonly action: 'reboot'; readonly presentation?: EditorActionPresentation }
 	| { readonly action: 'run'; readonly entry: Blua32CartridgeEntry; readonly expectedImage: Blua32SourceImage;
 		readonly selectionRequest: number; readonly presentation?: EditorActionPresentation };

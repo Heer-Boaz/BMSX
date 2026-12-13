@@ -44,7 +44,7 @@ binary; compiling it from source needs the additional dependencies in its
 [versioned installation guide](https://github.com/Automattic/node-canvas/blob/v3.2.3/Readme.md#installation).
 
 Run the remaining commands from the repository root. The cartridge build
-supplies its matching BIOS automatically. `serve:dist` also builds its native
+supplies its matching BIOS automatically. `npm run serve` also builds its native
 server helper automatically; that is why the C++ toolchain and systemd
 headers/library are needed. Do not add separate BIOS, Studio or headless-tooling
 builds to the first-picture route.
@@ -61,9 +61,9 @@ external image preparation is required for this example.
 From the repository root, run:
 
 ```sh
-npm run build:product:browser-player -- --debug
-npm run build:toolchain:cart -- gpu_manual --debug
-npm run serve:dist
+npm run build:product -- --target browser-player --debug
+npm run build:cart -- gpu_manual --debug
+npm run serve
 ```
 
 The player build supplies `dist/index.html` and `dist/engine.debug.js`.
@@ -140,9 +140,9 @@ resources separate from fixtures under `tests/carts/<folder>`.
 To inspect the typed-storage example through the supplied test runner:
 
 ```sh
-npm run build:product:node-headless-tooling -- --debug
-npm run build:toolchain:cart -- memory_manual --debug
-npm run headless:test -- memory_manual tests/carts/memory_manual/memory_manual_assert.lua
+npm run build:product -- --target node-headless-tooling --debug
+npm run build:cart -- memory_manual --debug
+npm test -- cart memory_manual tests/carts/memory_manual/memory_manual_assert.lua
 ```
 
 The tooling product is needed for this test route, not for the first-picture
@@ -153,13 +153,14 @@ suite checks its selected results, not all hardware behavior or every backend.
 Run an ordinary debug cartridge separately with the player:
 
 ```sh
-npm run headless:game -- memory_manual --ttl 2
+npm run headless -- memory_manual --ttl 2
 ```
 
-`headless:game` runs existing debug artifacts. To rebuild the host, BIOS and
-selected cartridge explicitly, use `headless:forcebuildallrun`. TTL is virtual
+`npm run headless` runs existing debug artifacts; it does not rebuild the
+host, BIOS or cartridge. TTL is virtual
 host time in seconds; reaching it does not assert output. Captures and input
-timelines use `headless:tooling -- --debug --input-timeline <file> <cart>`.
+timelines use
+`npm run headless -- --tooling --debug --input-timeline <file> <cart>`.
 Use the supplied timeline under the matching `tests/carts` directory rather
 than creating another observer or copying recorded frame numbers into code.
 
@@ -201,9 +202,9 @@ The two-card project additionally needs `cartridge_manual_data` installed in
 socket 1. Build both projects, then use the existing `--slot1` argument:
 
 ```sh
-npm run build:toolchain:cart -- cartridge_manual --debug
-npm run build:toolchain:cart -- cartridge_manual_data --debug
-npm run headless:test -- cartridge_manual tests/carts/cartridge_manual/cartridge_manual_assert.lua --slot1 dist/cartridge_manual_data.debug.rom
+npm run build:cart -- cartridge_manual --debug
+npm run build:cart -- cartridge_manual_data --debug
+npm test -- cart cartridge_manual tests/carts/cartridge_manual/cartridge_manual_assert.lua --slot1 dist/cartridge_manual_data.debug.rom
 ```
 
 ## BIOS monitor and frame selection
@@ -220,24 +221,6 @@ rows and source-scope names. Select the desired pair with
 copied words with `0x` because bare command counts are decimal. The BIOS-consumed
 diagnostic directory supplies these names and availability intervals. Private
 host symbols are a different artifact.
-
-## Development invocation of `<init>`
-
-IDE Hot Resume explicitly prepares calls to the public executable header's
-`initFunctionAddress` vectors for selected cartridge or system images, omitting
-zero addresses. Linked tooling reads `linked.layout.header.initFunctionAddress`.
-When media was rebuilt,
-it installs the revision before beginning the prepared completion calls in their
-selected execution domains. Initial selection includes the active cartridge when
-source-edited or when resuming without rebuilt media, and the system for a system
-source edit. This is a specific development route, not automatic invocation on
-every image replacement. Normal startup still omits the participant vector;
-`<init>` declarations register closures without calling their bodies.
-
-See the [BLua participant reference](../book1/blua-programs.md#sec-blua-programs-init-registers-a-participant-it-does-not-call-it-at-startup)
-for the declaration restrictions and explicit ordinary-startup call. This bounded
-route description is not a guarantee about every source edit, replacement,
-reset or IDE scheduling state.
 
 ## Trace selection in the supplied build routes
 

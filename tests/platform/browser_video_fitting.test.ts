@@ -30,7 +30,7 @@ const FRAMEBUFFERS = [256, 257, 320, 321];
 const cssTolerance = 1 / 32;
 
 const fixture = (async () => {
-	const template = await readFile('gamebase.html', 'utf8');
+	const template = await readFile('hosts/browser/gamebase.html', 'utf8');
 	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
 	const bundle = await build({
 		stdin: { contents: `export { BrowserOnscreenGamepad } from './hosts/browser/onscreen_gamepad';
@@ -46,7 +46,7 @@ export { workbenchPixelsPerUnit } from './ide/workbench/common/display_scale';
 export { mapDisplayPointToViewport } from './machine/ts/render/video_output';`, resolveDir: process.cwd() },
 		bundle: true, platform: 'browser', format: 'iife', globalName: 'videoFixture', write: false, tsconfig: 'tsconfig.base.json',
 	});
-	return { controls, css: await readFile('gamebase.css', 'utf8'), script: bundle.outputFiles[0].text };
+	return { controls, css: await readFile('hosts/browser/gamebase.css', 'utf8'), script: bundle.outputFiles[0].text };
 })();
 
 async function openFixture(t: TestContext, dpr: number, viewport: { width: number; height: number }, controls: boolean, insets: number[], screenFit: 'fit' | 'overscan', observeResolution = false): Promise<Page> {

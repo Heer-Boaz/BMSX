@@ -7,7 +7,6 @@ import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../../machine/ts/render/backend/tex
 import { crtNoiseTextureBytes, CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT } from '../../machine/ts/render/post/crt/noise';
 import { VideoPresenter } from '../../machine/ts/render/video_presenter';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from './cartridge';
 
 /** Exercise the real final-pass bindings, including changing frame phases. */
 export async function renderCrtNoiseCases(canvas: HTMLCanvasElement, kind: 'webgl2' | 'webgpu') {
@@ -33,7 +32,7 @@ export async function renderCrtNoiseCases(canvas: HTMLCanvasElement, kind: 'webg
 		source[at + 3] = 255;
 	}
 	state.colorTex = backend.createTexture(source, width, height, RGBA8_LINEAR_TEXTURE_PARAMS);
-	const machine = new Machine(new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes), {
+	const machine = new Machine(new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes), {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	}, PSX_MACHINE_SPEC);
 	machine.resetDevices();

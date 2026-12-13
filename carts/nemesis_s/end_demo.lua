@@ -153,7 +153,7 @@ local presentation_timeline<const> = {
 }
 
 local finish<const> = function(self)
-	self.events:emit('end_demo_done')
+	self:emit('end_demo_done')
 	return '/hidden'
 end
 

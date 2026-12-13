@@ -21,8 +21,6 @@ function sprite_component.new(owner, configuration, id_local, defaults, default_
 	self.flip_v = flip_v or false
 	self.imgid = nil
 	self._source = nil
-	self.source_width = 0
-	self.source_height = 0
 	local imgid = input.imgid
 	local source
 	if imgid ~= nil then
@@ -56,8 +54,6 @@ function sprite_component:_set_resolved_imgid(imgid, source)
 	self.imgid = imgid
 	if source then
 		self._source = source
-		self.source_width = source.width
-		self.source_height = source.height
 		if self.region_width ~= nil then
 			self:set_draw_function(self.draw_region_visual)
 		else
@@ -65,11 +61,20 @@ function sprite_component:_set_resolved_imgid(imgid, source)
 		end
 	else
 		self._source = nil
-		self.source_width = 0
-		self.source_height = 0
 		self:set_draw_function(nil)
 	end
 	return true
+end
+
+-- The current image's size in source pixels; 0 while no image is set.
+function sprite_component:source_width()
+	local source<const> = self._source
+	return source and source.width or 0
+end
+
+function sprite_component:source_height()
+	local source<const> = self._source
+	return source and source.height or 0
 end
 
 function sprite_component:set_imgid(imgid)
@@ -139,8 +144,8 @@ function sprite_component:draw_visual(draw)
 	source:draw_affine(
 		draw,
 		x, y,
-		self.source_width * self.wxx, self.source_width * self.wxy,
-		self.source_height * self.wyx, self.source_height * self.wyy,
+		source.width * self.wxx, source.width * self.wxy,
+		source.height * self.wyx, source.height * self.wyy,
 		flip_flags,
 		color,
 		gp0.draw_mode_blend_half)

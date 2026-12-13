@@ -422,13 +422,13 @@ return {
 
 			local event_count = 0
 			local backward_count = 0
-			owner.events:on({
+			owner:on({
 				event = 'child.zero',
 				handler = function()
 					event_count = event_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'child.backward',
 				handler = function()
 					backward_count = backward_count + 1
@@ -512,27 +512,27 @@ return {
 			timelines:play('parent', { bindings = { camera = camera } })
 			assert(camera.value == 0 and event_count == 0)
 			timelines:tick_gameplay(50)
-			assert(camera.value == 10 and event_count == 1 and owner.tags.child_active == nil)
+			assert(camera.value == 10 and event_count == 1 and not owner:has_tag('child_active'))
 			timelines:tick_gameplay(25)
-			assert(camera.value == 10 and owner.tags.child_active == true and owner.nested_value == 7)
+			assert(camera.value == 10 and owner:has_tag('child_active') and owner.nested_value == 7)
 			timelines:tick_gameplay(30)
-			assert(camera.value == 20 and owner.tags.child_active == true)
+			assert(camera.value == 20 and owner:has_tag('child_active'))
 			timelines:tick_gameplay(45)
-			assert(camera.value == 20 and owner.tags.child_active == nil)
+			assert(camera.value == 20 and not owner:has_tag('child_active'))
 			timelines:seek_time('parent', 75)
-			assert(camera.value == 10 and owner.tags.child_active == true and event_count == 1)
+			assert(camera.value == 10 and owner:has_tag('child_active') and event_count == 1)
 			timelines:scrub_time('parent', 150)
-			assert(camera.value == 20 and owner.tags.child_active == nil and event_count == 1)
+			assert(camera.value == 20 and not owner:has_tag('child_active') and event_count == 1)
 			timelines:stop('parent')
 			camera.value = 0
 			timelines:play('parent', { bindings = { camera = camera } })
 			timelines:advance_time_to('parent', 75)
-			assert(camera.value == 10 and owner.tags.child_active == true and owner.nested_value == 7 and event_count == 2)
+			assert(camera.value == 10 and owner:has_tag('child_active') and owner.nested_value == 7 and event_count == 2)
 			timelines:stop('parent')
 			camera.value = 0
 			timelines:play('parent', { bindings = { camera = camera } })
 			timelines:tick_gameplay(200)
-			assert(camera.value == 20 and owner.tags.child_active == nil and owner.nested_value == 7 and event_count == 3)
+			assert(camera.value == 20 and not owner:has_tag('child_active') and owner.nested_value == 7 and event_count == 3)
 			timelines:stop('parent')
 			timelines:register('reverse_parent', {
 				continuous = true, phase = 'presentation',
@@ -551,13 +551,13 @@ return {
 			timelines:play('reverse_parent', { bindings = { camera = camera } })
 			timelines:tick_gameplay(200)
 			timelines:tick_gameplay(51)
-			assert(backward_count == 0 and owner.tags.child_active == nil)
+			assert(backward_count == 0 and not owner:has_tag('child_active'))
 			timelines:tick_gameplay(20)
-			assert(backward_count == 1 and owner.tags.child_active == true and camera.value == 20)
+			assert(backward_count == 1 and owner:has_tag('child_active') and camera.value == 20)
 			timelines:tick_gameplay(60)
-			assert(owner.tags.child_active == nil and camera.value == 10)
+			assert(not owner:has_tag('child_active') and camera.value == 10)
 			timelines:tick_gameplay(20)
-			assert(owner.tags.child_active == nil)
+			assert(not owner:has_tag('child_active'))
 			timelines:stop('reverse_parent')
 			local events_before_scaled<const> = event_count
 			timelines:register('scaled_parent', {
@@ -574,9 +574,9 @@ return {
 				},
 			})
 			timelines:play('scaled_parent', { bindings = { camera = camera } })
-			assert(camera.value == 10 and owner.tags.child_active == true and event_count == events_before_scaled)
+			assert(camera.value == 10 and owner:has_tag('child_active') and event_count == events_before_scaled)
 			timelines:tick_gameplay(25)
-			assert(camera.value == 20 and owner.tags.child_active == nil and event_count == events_before_scaled)
+			assert(camera.value == 20 and not owner:has_tag('child_active') and event_count == events_before_scaled)
 
 			local position_value<const> = function(target, value)
 				target.value = value
@@ -662,10 +662,10 @@ return {
 			})
 			timelines:seek_time('positioned_parent', 100)
 			assert(ending_target.value == 15 and layered_target.value == 30)
-			assert(owner.tags.ending_active == nil)
-			assert(owner.tags.starting_active == true and owner.tags.overlay_active == true)
+			assert(not owner:has_tag('ending_active'))
+			assert(owner:has_tag('starting_active') and owner:has_tag('overlay_active'))
 			timelines:scrub_time('positioned_parent', 225)
-			assert(owner.tags.starting_active == nil and owner.tags.overlay_active == nil)
+			assert(not owner:has_tag('starting_active') and not owner:has_tag('overlay_active'))
 			timelines:stop('positioned_parent')
 		end,
 		time_warp = function()
@@ -689,25 +689,25 @@ return {
 			local backward_count = 0
 			local nested_forward_count = 0
 			local nested_backward_count = 0
-			owner.events:on({
+			owner:on({
 				event = 'child.zero',
 				handler = function()
 					zero_count = zero_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'child.backward',
 				handler = function()
 					backward_count = backward_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'nested.forward',
 				handler = function()
 					nested_forward_count = nested_forward_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'nested.backward',
 				handler = function()
 					nested_backward_count = nested_backward_count + 1
@@ -830,10 +830,10 @@ return {
 			assert(zero_count == 1 and camera.value == 10)
 			timelines:tick_gameplay(225)
 			assert(zero_count == 3 and nested_forward_count == 2)
-			assert(camera.value == 10 and owner.nested_value == 1 and owner.tags.child_active == true)
+			assert(camera.value == 10 and owner.nested_value == 1 and owner:has_tag('child_active'))
 			assert(loop_count == 2 and loop_finished_count == 0)
 			timelines:tick_gameplay(25)
-			assert(nested_forward_count == 3 and camera.value == 20 and owner.tags.child_active == nil)
+			assert(nested_forward_count == 3 and camera.value == 20 and not owner:has_tag('child_active'))
 			assert(loop_count == 2 and loop_finished_count == 1)
 
 			local crossed_finished_count = 0
@@ -888,12 +888,12 @@ return {
 			timelines:seek_time('seek_parent', 225)
 			assert(zero_count == zero_before_seek + 1 and nested_forward_count == nested_before_seek)
 			assert(seek_loop_count == 0 and seek_finished_count == 0)
-			assert(camera.value == 10 and owner.nested_value == 1 and owner.tags.child_active == true)
+			assert(camera.value == 10 and owner.nested_value == 1 and owner:has_tag('child_active'))
 			timelines:scrub_time('seek_parent', 125)
 			assert(zero_count == zero_before_seek + 1 and nested_forward_count == nested_before_seek)
 			assert(seek_loop_count == 0 and seek_finished_count == 0 and camera.value == 10)
 			timelines:seek_time('seek_parent', 250)
-			assert(seek_loop_count == 0 and seek_finished_count == 0 and owner.tags.child_active == nil)
+			assert(seek_loop_count == 0 and seek_finished_count == 0 and not owner:has_tag('child_active'))
 			timelines:stop('seek_parent')
 
 			local backward_before_reverse<const> = backward_count
@@ -915,13 +915,13 @@ return {
 				},
 			})
 			timelines:play('reverse_loop_parent', { bindings = { camera = camera } })
-			assert(camera.value == 20 and owner.tags.child_active == true)
+			assert(camera.value == 20 and owner:has_tag('child_active'))
 			timelines:tick_gameplay(225)
 			assert(backward_count == backward_before_reverse + 2)
 			assert(nested_backward_count == nested_backward_before_reverse + 3)
-			assert(camera.value == 10 and owner.nested_value == 1 and owner.tags.child_active == true)
+			assert(camera.value == 10 and owner.nested_value == 1 and owner:has_tag('child_active'))
 			timelines:tick_gameplay(25)
-			assert(owner.tags.child_active == nil)
+			assert(not owner:has_tag('child_active'))
 
 			local zero_before_pingpong<const> = zero_count
 			local backward_before_pingpong<const> = backward_count
@@ -956,36 +956,36 @@ return {
 			assert(backward_count == backward_before_pingpong + 1)
 			assert(nested_forward_count == nested_forward_before_pingpong + 1)
 			assert(nested_backward_count == nested_backward_before_pingpong + 1)
-			assert(camera.value == 10 and owner.nested_value == 1 and owner.tags.child_active == true)
+			assert(camera.value == 10 and owner.nested_value == 1 and owner:has_tag('child_active'))
 			assert(pingpong_turn_count == 2 and pingpong_finished_count == 0)
 			timelines:tick_gameplay(25)
 			assert(nested_forward_count == nested_forward_before_pingpong + 2)
-			assert(camera.value == 20 and owner.tags.child_active == nil)
+			assert(camera.value == 20 and not owner:has_tag('child_active'))
 			assert(pingpong_turn_count == 2 and pingpong_finished_count == 1)
 
 			local frame_last_count = 0
 			local frame_backward_count = 0
 			local frame_tag_start_count = 0
 			local frame_tag_end_count = 0
-			owner.events:on({
+			owner:on({
 				event = 'frame.last',
 				handler = function()
 					frame_last_count = frame_last_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'frame.backward',
 				handler = function()
 					frame_backward_count = frame_backward_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'timeline.tag.frame_active.start',
 				handler = function()
 					frame_tag_start_count = frame_tag_start_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'timeline.tag.frame_active.end',
 				handler = function()
 					frame_tag_end_count = frame_tag_end_count + 1
@@ -1027,13 +1027,13 @@ return {
 				},
 			})
 			timelines:play('frame_reverse_parent')
-			assert(owner.tags.frame_active == true)
+			assert(owner:has_tag('frame_active'))
 			timelines:tick_gameplay(225)
 			assert(frame_last_count == 2 and frame_backward_count == 2)
 			assert(frame_tag_start_count == 2 and frame_tag_end_count == 2)
-			assert(owner.tags.frame_active == true)
+			assert(owner:has_tag('frame_active'))
 			timelines:tick_gameplay(25)
-			assert(owner.tags.frame_active == nil)
+			assert(not owner:has_tag('frame_active'))
 
 			local zero_before_crossed<const> = zero_count
 			local nested_before_crossed<const> = nested_forward_count
@@ -1055,7 +1055,7 @@ return {
 			timelines:tick_gameplay(250)
 			assert(zero_count == zero_before_crossed + 3)
 			assert(nested_forward_count == nested_before_crossed + 2)
-			assert(owner.tags.child_active == nil)
+			assert(not owner:has_tag('child_active'))
 
 			local zero_before_active_source<const> = zero_count
 			local nested_before_active_source<const> = nested_forward_count
@@ -1078,24 +1078,24 @@ return {
 			timelines:tick_gameplay(150)
 			assert(zero_count == zero_before_active_source + 1)
 			assert(nested_forward_count == nested_before_active_source + 1)
-			assert(owner.tags.child_active == nil)
+			assert(not owner:has_tag('child_active'))
 
 			local initial_backward_count = 0
 			local turn_backward_count = 0
 			local origin_forward_count = 0
-			owner.events:on({
+			owner:on({
 				event = 'direction.initial_backward',
 				handler = function()
 					initial_backward_count = initial_backward_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'direction.turn_backward',
 				handler = function()
 					turn_backward_count = turn_backward_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'direction.origin_forward',
 				handler = function()
 					origin_forward_count = origin_forward_count + 1
@@ -1171,19 +1171,19 @@ return {
 			local play_policy_count = 0
 			local seek_policy_count = 0
 			local scrub_policy_count = 0
-			owner.events:on({
+			owner:on({
 				event = 'policy.play',
 				handler = function()
 					play_policy_count = play_policy_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'policy.seek',
 				handler = function()
 					seek_policy_count = seek_policy_count + 1
 				end,
 			})
-			owner.events:on({
+			owner:on({
 				event = 'policy.scrub',
 				handler = function()
 					scrub_policy_count = scrub_policy_count + 1
@@ -1255,7 +1255,7 @@ return {
 			world_object._initialize(mutation_owner)
 			local mutation_timelines<const> = timeline_component.new(mutation_owner,{clock_mode='manual'})
 			mutation_timelines:on_attach()
-			mutation_owner.events:on({
+			mutation_owner:on({
 				event = 'timeline.replace_peer',
 				handler = function()
 					mutation_timelines:stop('peer')

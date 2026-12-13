@@ -10,9 +10,9 @@ const LB = 1 << 4;
 const CONTROLLER_BUTTONS = { a_knop: InputControllerGamepadButtonBit.A, b_knop: InputControllerGamepadButtonBit.B, x_knop: InputControllerGamepadButtonBit.X, y_knop: InputControllerGamepadButtonBit.Y, ls_knop: InputControllerGamepadButtonBit.LeftStick, rs_knop: InputControllerGamepadButtonBit.RightStick, select_knop: InputControllerGamepadButtonBit.Select, start_knop: InputControllerGamepadButtonBit.Start, lb_knop: InputControllerGamepadButtonBit.LeftBumper, rb_knop: InputControllerGamepadButtonBit.RightBumper, lt_knop: InputControllerGamepadButtonBit.LeftTrigger, rt_knop: InputControllerGamepadButtonBit.RightTrigger };
 
 test('bitmap keyboard composition acquires foreground contacts without changing existing canvas/gamepad leases', async t => {
-	const template = await readFile('gamebase.html', 'utf8');
+	const template = await readFile('hosts/browser/gamebase.html', 'utf8');
 	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
-	const css = await readFile('gamebase.css', 'utf8');
+	const css = await readFile('hosts/browser/gamebase.css', 'utf8');
 	const bundle = await build({
 		stdin: { contents: `
 export { BrowserOnscreenGamepad } from './hosts/browser/onscreen_gamepad';
@@ -81,7 +81,7 @@ export { hidKeyUsageForCode } from './hosts/common/input/hid_keys';`, resolveDir
 				let admissionCalls = 0;
 				hub.setForegroundPointerCapture((x: number, y: number) => { admissionCalls += 1; return interaction.capturesPointer(x, y); });
 				const snapshot = api.createInputControllerSnapshot();
-				const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, api.PSX_MACHINE_SPEC.ramBytes);
+				const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridge: null }, api.PSX_MACHINE_SPEC.ramBytes);
 				const controller = new api.InputController(memory, input, { supervisorContextActive() { return false; }, requestSupervisorLineEdge() {} });
 				controller.reset();
 				const display = {

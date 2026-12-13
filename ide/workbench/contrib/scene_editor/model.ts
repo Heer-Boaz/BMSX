@@ -18,10 +18,9 @@ export type SceneSourceObject = {
 	readonly definitionId: LuaExpression;
 	readonly options: LuaTableField | null;
 	readonly parent: LuaTableField | null;
-	readonly position: LuaTableField | null;
-	readonly rotation: LuaTableField | null;
-	readonly scale: LuaTableField | null;
-	readonly skew: LuaTableField | null;
+	readonly x: LuaTableField | null;
+	readonly y: LuaTableField | null;
+	readonly z: LuaTableField | null;
 	readonly transform: LuaTableField | null;
 };
 

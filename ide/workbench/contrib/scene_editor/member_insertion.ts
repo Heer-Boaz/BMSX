@@ -15,7 +15,7 @@ export type SceneAddMemberPlan = {
 export function createSceneMemberInsertionEdits(buffer: TextBuffer, document: SceneSourceDocument, scene: SceneSourceDefinition,
 	memberId: string, definition: SceneAddMemberChoice, x: number, y: number, z: number): readonly EditorTextEdit[] {
 	const source = '{ member_id = ' + quoteLuaByteString(memberId) + ', definition_id = ' + quoteLuaByteString(definition.id)
-		+ ', position = { x = ' + formatLuaNumberExpression(x) + ', y = ' + formatLuaNumberExpression(y)
-		+ (definition.family === '3d' ? ', z = ' + formatLuaNumberExpression(z) : '') + ' } }';
+		+ ', x = ' + formatLuaNumberExpression(x) + ', y = ' + formatLuaNumberExpression(y)
+		+ (definition.family === '3d' ? ', z = ' + formatLuaNumberExpression(z) : '') + ' }';
 	return createLuaTableFieldsInsertionEdits(buffer, document.analysis.chunk, scene.objectsTable, scene.objectsTable.fields.length, [source]);
 }

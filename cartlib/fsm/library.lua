@@ -5,8 +5,7 @@
 --
 -- 1. PUBLISH ONCE PER EXPLICIT CART INITIALIZATION, ATTACH MANY TIMES.
 --    A 'machine_name' maps to a single compiled state_definition. The cart's
---    explicitly called entry initialization registers each blueprint; its
---    <init> marker exposes that same closure to Hot Resume tooling. A
+--    explicitly called entry initialization registers each blueprint. A
 --    replacement rebinds retained runtime trees without resetting live state.
 --
 -- 2. PREFABS ATTACH THE CONCRETE COMPONENT.
@@ -31,7 +30,7 @@ function fsm_library.register(machine_name, blueprint)
 	end
 	fsm_component.set_definition(machine_name, replacement)
 	if previous == nil then return end
-	world:visit_admitted_components(fsm_component, function(state_machines)
+	world.visit_admitted_components(fsm_component, function(state_machines)
 		state_machines:rebind_state_machine(machine_name, replacement)
 	end)
 end

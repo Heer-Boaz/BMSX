@@ -1,4 +1,5 @@
-import { isNil, numberToHost, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
+import { isNil, numberToHost } from '../../../../machine/ts/machine/cpu/values/value';
 import type { LuaTableConstructorExpression } from '../../../../toolchain/ts/lua/syntax/ast';
 import { staticLuaTableFieldName } from '../../../../toolchain/ts/lua/syntax/table_fields';
 import type { ResourceDomain } from '../../../common/resource';
@@ -11,6 +12,8 @@ import type { ActorExecutionOperation, ActorExecutionService } from '../actor_la
 import { SceneAuthoringContext } from './authoring_context';
 import type { SceneLiveIdentity, SceneLiveService, SceneLiveSource } from './live';
 import type { SceneSourceDocuments } from './source_documents';
+
+const SCENE_POSITION_FIELDS: ReadonlySet<string> = new Set(['x', 'y', 'z']);
 
 /** One retained source occurrence and its last acknowledged local position.
  * This is correspondence, not another editable Scene or a runtime-to-source decoder. */
@@ -34,7 +37,7 @@ export class SceneLivePosition {
 		if (selection?.kind !== 'member' || selection.entry.kind !== 'object' || selection.index !== this.member.memberIndex - 1) return;
 		const fields = (selection.entry.field.value as LuaTableConstructorExpression).fields;
 		const locations = this.authoring.document!.analysis.chunk.locations, buffer = this.authoring.workingCopy.buffer;
-		return fields.filter(field => staticLuaTableFieldName(field) !== 'position')
+		return fields.filter(field => !SCENE_POSITION_FIELDS.has(staticLuaTableFieldName(field)!))
 			.map(field => readLuaSourceRange(buffer, locations.range(field.span))).join('\n');
 	}
 	public dispose(): void {

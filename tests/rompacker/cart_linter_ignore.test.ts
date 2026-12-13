@@ -11,10 +11,10 @@ import { collectCartSourceFiles } from '../../scripts/rompacker/cart_source_file
 test('cart linter ignores non-runtime source files', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-cart-linter-ignore-'));
 	try {
-		await mkdir(join(root, '_ignore'), { recursive: true });
+		await mkdir(join(root, 'dev'), { recursive: true });
 		await mkdir(join(root, 'test'), { recursive: true });
 		await writeFile(join(root, 'entry.lua'), 'return 1\n');
-		await writeFile(join(root, '_ignore', 'bad.lua'), 'local floor<const> = math.floor\nreturn floor(1.5)\n');
+		await writeFile(join(root, 'dev', 'bad.lua'), 'local floor<const> = math.floor\nreturn floor(1.5)\n');
 		await writeFile(join(root, 'test', 'host_assert.lua'), 'return host.press("ArrowDown", 2)\n');
 
 		const files = collectCartSourceFiles([root]);

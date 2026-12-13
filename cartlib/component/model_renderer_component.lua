@@ -6,6 +6,7 @@ local model_component<const> = require('cartlib/component/static_model_component
 local model_batch<const> = require('cartlib/gx/model_batch')
 local affine3<const> = require('cartlib/math/affine3')
 local hierarchy<const> = require('cartlib/world/spatial_hierarchy')
+local world<const> = require('cartlib/world/world')
 local shallow_copy<const> = table.copy
 local empty_configuration<const> = {}
 
@@ -16,16 +17,16 @@ setmetatable(renderer, { __index = visual_component })
 function renderer.new(owner, configuration, id_local, defaults)
 	local self<const>, input<const> = visual_component.new(owner, configuration, id_local or 'camera', defaults)
 	setmetatable(self, renderer)
-	self._models = owner.world:active_component_view(model_component)
+	self._models = world.active_component_view(model_component)
 	self._batch = model_batch.new()
-	self._view, self._world, self._instance_view, self._part_view = {}, {}, {}, {}
+	self._view, self._instance_view, self._part_view = {}, {}, {}
 	self._seen, self._revisions, self._visible = {}, {}, {}
 	self._seen_count = 0
 	self._basis_revision, self._origin_revision = -1, -1
 	self._projection_revision, self._observed_projection_revision = 0, -1
 	local definition<const> = defaults or empty_configuration
-	local width<const> = input.width or definition.width or (owner.world._page_size & 0x0000ffff)
-	local height<const> = input.height or definition.height or (owner.world._page_size >> 16)
+	local width<const> = input.width or definition.width or (world.page_size() & 0x0000ffff)
+	local height<const> = input.height or definition.height or (world.page_size() >> 16)
 	self:set_projection(width, height,
 		input.focal_length or definition.focal_length or width*0.5, input.near or definition.near or 0.1,
 		input.center_x or definition.center_x, input.center_y or definition.center_y)
@@ -55,20 +56,8 @@ function renderer:draw_models(draw)
 	local changed = basis_revision ~= self._basis_revision or origin_revision ~= self._origin_revision
 		or self._projection_revision ~= self._observed_projection_revision
 	if changed then
-		self.xx = spatial.wxx
-		self.xy = spatial.wxy
-		self.xz = spatial.wxz
-		self.yx = spatial.wyx
-		self.yy = spatial.wyy
-		self.yz = spatial.wyz
-		self.zx = spatial.wzx
-		self.zy = spatial.wzy
-		self.zz = spatial.wzz
-		self.ox = spatial.wox
-		self.oy = spatial.woy
-		self.oz = spatial.woz
 		local view<const> = self._view
-		if not affine3.inverse(view, self) then error('model camera world affine is singular') end
+		if not affine3.inverse_world(view, spatial) then error('model camera world affine is singular') end
 		-- Publish camera coordinates directly in the projection's right/down/
 		-- forward frame; retain full Number coefficients until GP0 encoding.
 		view.xy,view.yy,view.zy,view.oy = -view.xy,-view.yy,-view.zy,-view.oy
@@ -95,23 +84,11 @@ function renderer:draw_models(draw)
 	local batch<const> = self._batch
 	if changed then
 		batch:begin(self)
-		local world<const>, instance_view<const>, part_view<const> = self._world,self._instance_view,self._part_view
+		local view<const>, instance_view<const>, part_view<const> = self._view,self._instance_view,self._part_view
 		for index = 1, count do
 			if visibility[index] then
 				local model<const> = models[index]
-				world.xx = model.wxx
-				world.xy = model.wxy
-				world.xz = model.wxz
-				world.yx = model.wyx
-				world.yy = model.wyy
-				world.yz = model.wyz
-				world.zx = model.wzx
-				world.zy = model.wzy
-				world.zz = model.wzz
-				world.ox = model.wox
-				world.oy = model.woy
-				world.oz = model.woz
-				affine3.compose(instance_view, self._view, world)
+				affine3.compose_world(instance_view, view, model)
 				local parts<const> = model._source.parts
 				for part_index = 1, #parts do
 					local part<const> = parts[part_index]
@@ -122,7 +99,7 @@ function renderer:draw_models(draw)
 					local primitives<const> = part.primitives
 					for primitive_index = 1, #primitives do
 						local primitive<const> = primitives[primitive_index]
-						primitive.queue(batch, primitive, part_view, model.id, reflected)
+						primitive.queue(batch, primitive, part_view, model._sequence, reflected)
 					end
 				end
 			end

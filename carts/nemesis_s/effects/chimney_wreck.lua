@@ -14,10 +14,7 @@ local wreck_height<const> = 16
 function chimney_wreck.spawn(weapon, hanging)
 	local x<const>, y<const> = weapon:get_global_position()
 	weapon.scene:spawn(ids_chimney_wreck_def, {
-		position = {
-			x = x + (weapon.body_width - wreck_width) // 2,
-			y = y + (hanging and 0 or weapon.body_height - wreck_height),
-		},
+		x = x + (weapon.body_width - wreck_width) // 2,y = y + (hanging and 0 or weapon.body_height - wreck_height),
 		stage = weapon.stage,
 		flip_v = hanging,
 	})

@@ -1,13 +1,14 @@
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
 import { luaSourceRangeToTextRange } from '../../ide/language/lua/source_edits';
 import { ActorLabEditorPane } from '../../ide/workbench/contrib/actor_lab/editor_pane';
-import { findRuntimeActor, runtimeWorld } from '../../ide/workbench/contrib/actor_lab/runtime';
+import { findRuntimeActor, runtimeWorld, runtimeWorldObjects } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { SceneEditorInput } from '../../ide/workbench/contrib/scene_editor/editor_input';
 import { SceneEditorPane } from '../../ide/workbench/contrib/scene_editor/editor_pane';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
-import { valueTag, asInteger, isNil, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asInteger, isNil } from '../../machine/ts/machine/cpu/values/value';
 import { createLiveStudioFixture } from '../helpers/live_studio';
 
 async function fixture(t: TestContext, path = 'scenes/live.lua') {
@@ -59,7 +60,7 @@ test('Scene Inspect opens the exact normally initialized member in the existing 
 
 test('Inspect never constructs a registered Scene which normal gameplay has not initialized', async t => {
 	const f = await fixture(t, 'scenes/text.lua');
-	const world = runtimeWorld(f.sources, f.ide.guest, 0)!, objects = valuePayload(f.ide.guest.readStringMember(world, '_objects'));
+	const world = runtimeWorld(f.sources, f.ide.guest, 0)!, objects = runtimeWorldObjects(f.sources, f.ide.guest, 0, world)!;
 	const count = f.runtime.machine.cpu.gc.tables.length(objects), identity = f.ide.guest.identityScalar(world, ValueTag.Table);
 	assert.equal(f.ide.sceneLive.select(f.authoring).status, 'not-live');
 	f.inspect();
@@ -96,7 +97,7 @@ test('repeated live instances are chosen by runtime identity; edits dismiss the 
 	f.editor.interaction.setActive(false); f.ide.transport.resumeHere();
 	// Ready can be visible during a BIOS interrupt. Capture the actor command
 	// from the cartridge execution bank, not from a suspended system frame.
-	await f.until(() => f.runtime.machine.cpu.activeCartridgeSlot() === 0 && valueTag(f.ide.guest.global('studio_test_ready')) === ValueTag.True);
+	await f.until(() => f.runtime.machine.cpu.activeExecutionDomain() === 0 && valueTag(f.ide.guest.global('studio_test_ready')) === ValueTag.True);
 	f.ide.transport.pause(); f.editor.interaction.setActive(true);
 	assert.equal(f.ide.sceneLive.isCurrent(old), false, 'a new heap cannot resurrect the old instance receipt');
 	const instances = f.ide.sceneLive.select(f.authoring);

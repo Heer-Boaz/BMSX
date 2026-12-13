@@ -1,4 +1,5 @@
-import { CodexProtocolError, type Json, type RpcMessage } from './protocol';
+import type { Json } from '../assistant/provider';
+import { CodexProtocolError, type RpcMessage } from './protocol';
 
 type PendingRequest = { resolve: (result: Json) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
 

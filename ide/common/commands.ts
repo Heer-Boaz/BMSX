@@ -59,7 +59,6 @@ export type EditorResourceCreationCommandId =
 
 export type EditorWorkspaceCommandId =
 	| EditorResourceCreationCommandId
-	| 'hot-resume'
 	| 'reboot'
 	| 'runCurrentFile'
 	| 'runProject'
@@ -79,12 +78,9 @@ export type EditorDebugCommandId =
 
 export type EditorScenarioLabCommandId =
 	| 'scenarioLab.play'
-	| 'scenarioLab.playWithCompanion'
 	| 'scenarioLab.debug'
-	| 'scenarioLab.debugWithCompanion'
 	| 'scenarioLab.continue' | 'scenarioLab.stepInto' | 'scenarioLab.stepOver' | 'scenarioLab.stepOut' | 'scenarioLab.pause' | 'scenarioLab.breakpoints'
 	| 'scenarioLab.run'
-	| 'scenarioLab.runWithCompanion'
 	| 'scenarioLab.revealRun'
 	| 'scenarioLab.rerun'
 	| 'scenarioLab.cancel';
@@ -166,7 +162,7 @@ export type EditorCommandId =
 	| 'window.showAll' | 'window.restoreMinimized' | 'window.focusMain' | 'window.newEditor'
 	| 'luaProgram.edit' | 'luaProgram.add' | 'luaProgram.remove' | 'luaProgram.live' | 'luaProgram.authoring' | 'luaProgram.selectInstance' | 'luaProgram.more' | 'luaProgram.testInput'
 	| 'editors.closeAll'
-	| 'aem.edit' | 'aem.add' | 'aem.remove' | 'aem.apply' | 'aem.testEvent'
+	| 'aem.edit' | 'aem.add' | 'aem.remove' | 'aem.testEvent'
 	| 'animation.addTrack' | 'animation.addKey'
 	| 'animation.edit' | 'animation.remove' | 'animation.producerSource' | 'animation.producerSourceToSide'
 	| 'animation.fit' | 'animation.snap' | 'animation.addClip' | 'animation.addFrame' | 'animation.addProperty'

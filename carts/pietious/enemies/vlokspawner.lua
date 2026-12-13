@@ -15,7 +15,7 @@ function vlokspawner.spawn_vlok(self)
 	local room<const> = self.room
 	local random_x<const> = math.random(-5, 4)
 	self.room.scene:spawn('enemy.vlokfoe', {
-		position = { x = math.random(2, 29) * room.tile_size, y = room.world_top },
+		x = math.random(2, 29) * room.tile_size, y = room.world_top,
 		speed_x_num = random_x * 2,
 		speed_y_num = 5,
 		speed_den = 10,

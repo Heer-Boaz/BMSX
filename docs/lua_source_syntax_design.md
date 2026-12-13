@@ -9,11 +9,8 @@ scanning source text for commas or comments.
 
 The lexical slice removes the formatter's second comment recognizer. The field-
 range slice adds one conservative language-owned deletion primitive. Neither
-claims a full-fidelity syntax tree. The initial Remove trial exposed a separate
-closure-layout dependency, recorded below as historical failed evidence.
-The [capture owner](lua_capture_identity_design.md) now supplies correspondence
-and live slot retention, and the subsequent Scene Editor Remove slice passes
-the actual three-backend source-application workflow. Its current evidence is
+claims a full-fidelity syntax tree. The Scene Editor Remove slice passes the
+actual three-backend source-application workflow. Its current evidence is
 in [scene authoring](scene_lifetimes.md).
 
 ## Production references and decisions
@@ -149,49 +146,9 @@ the enclosing Lua brace and each field/separator have explicit token ownership.
 Required gate: exact trivia/punctuation and CPU evaluation-order tests, shared
 document history, real Up/Down hit targets, pending valid/invalid properties,
 same-definition endpoints, partial/recovered/readonly admission, repeated names,
-and Save & Hot Resume with the same living actors on all three browser backends.
+and Save & Reboot on all three browser backends.
 This does not supply insertion, reparenting, live-instance moves or error-tree
 editing.
-
-### Original adjacent-replacement evidence and cost
-
-All **312 tracked Lua sources** under cartlib, BIOS and carts participate:
-2,147,679 source bytes, 5,272 tables and 624,837 lossless tokens. The attachment
-spans partition each entire token stream, including file/EOF trivia. Every
-adjacent field pair (**9,777 moves**) was exchanged through the actual language
-primitive and reparsed. The complete AST, excluding source-coordinate metadata,
-matches the original with exactly that field pair reversed; no files or errors
-were excluded. This checks grammar/tree preservation, not runtime equivalence
-of intentionally changed evaluation order.
-
-Repository regressions separately prove actual BLua32 evaluation/array order,
-keyed/nested fields, duplicate names, grouping, comment-looking strings, `\z`,
-Unicode, CRLF, long-comment newline attachment, absent separators, repeated
-moves and byte-exact Undo/Redo. The Scene Editor product workflow supplies the
-real command/focus/source-installation proof, not a synthetic scene ROM.
-
-An isolated Node 22.23.1 measurement of **edit construction only** used eight
-warmups and 31 samples, GC before each sample, and the already retained source
-snapshot/parse. Median per explicit language operation:
-
-| Actual source | Source bytes | Repetitions per sample | Median |
-| --- | ---: | ---: | ---: |
-| `carts/nemesis_s/scenes/root.lua` | 1,129 | 1,000 | 0.024 ms |
-| `carts/pietious/player/player.lua` (largest corpus file) | 100,446 | 20 | 2.16 ms |
-
-These times include the opt-in lexical scan, token navigation and replacement
-construction; they exclude document application, semantic refresh, painting
-and compilation/Hot Resume. They are not a whole-IDE or target-hardware frame
-budget. The default lexer/parser/AST representation is unchanged, and no
-trivia/token-reference tree is retained between commands. The scene view adds
-its actual parent-definition reference and scene-local index for admission;
-it does not rescan source during menu enablement or stable renders.
-
-Validation/evidence artifacts: `/tmp/bmsx-scene-order/`. The initial browser
-attempt caught a malformed hand-authored test fixture; the corrected fixture
-uses its actual parser field bounds, and the complete product run was repeated
-on software, WebGL2 and WebGPU. No product parser recovery or mutation bypass
-was added to make that failed fixture pass.
 
 ### Retained-source movement (2026-09-09)
 
@@ -278,58 +235,8 @@ Gate: exact source/trivia tests, every insertion boundary in the real Lua corpus
 unchanged AST except the new fields, real BLua evaluation/array order, single
 document history and a real Nemesis remove/reinsert/source-application trial.
 The latter invokes the language primitive on the actual working copy, then
-uses ordinary Studio input/Save/Hot Resume; it is **not proof of an Add UI**.
+uses ordinary Studio input/Save; it is **not proof of an Add UI**.
 No scene construction defaults, runtime heap reader or new capture bypass.
-
-### Insertion evidence and cost
-
-The reproducible corpus gate is
-`tests/conformance/lua_source/insertion.ts`, deliberately separate from the fast
-unit suite:
-
-```sh
-node --import tsx --import ./tests/helpers/test_setup.ts tests/conformance/lua_source/insertion.ts
-```
-
-All **312 tracked Lua sources**, 2,147,679 bytes and **5,272 tables** participate,
-including **972 empty tables**. Each table's `0..fields.length` boundaries
-produced **19,349 insertions**. Every result parses without recovery; its entire
-AST matches the original with exactly the new field inserted, excluding only
-source coordinates. No file or failed syntax is excluded. This is structural
-proof, not a claim that insertion preserves intentional evaluation semantics.
-Nine targeted tests separately cover field interiors, all field kinds, trivia,
-padding, grouping, LF/CRLF, separators, actual BLua evaluation/array order and
-one-batch Undo/Redo. The full Lua suite passes **951 tests**, with one skip.
-
-`studio_scene_insertion.ts` removes the actual Nemesis title member through the
-Remove hit target, installs that contraction, reinserts the captured authored
-field through the language primitive, and restores the original via history.
-Ordinary Save & Hot Resume installs all three revisions. The director selection
-survives insertion before it; actual pointer focus binds the restored position
-field; Undo/Redo uses the shared document. The six installed capture cells and
-the living actor/position are retained. Software, WebGL2 and WebGPU pass the
-whole Studio workflow, including the subsequent position edit and cold boot.
-This tests source application, **not a visual Add command or new prefab input**.
-The final screenshots were inspected and have identical bytes across backends.
-
-Isolated Node 22.23.1 edit-construction measurements used the retained source
-snapshot/parse, eight warmups, 31 samples and GC before each sample:
-
-| Actual source | Source bytes | Repetitions per sample | Before sibling | Append |
-| --- | ---: | ---: | ---: | ---: |
-| `carts/nemesis_s/scenes/root.lua` | 1,129 | 1,000 | 0.025 ms | 0.025 ms |
-| `carts/pietious/player/player.lua` (largest corpus file) | 100,446 | 20 | 2.20 ms | 2.16 ms |
-
-These medians include the opt-in lexical scan and insertion construction, not
-model application, semantic refresh, drawing or compilation. There is no new
-guest, compiler or idle-frame callsite. Build, IDE typecheck, strict boundaries,
-core parity, indentation and diff checks pass. The tests-wide typecheck has the
-same 52 pre-existing diagnostics, with no additions.
-
-Artifacts: `/tmp/bmsx-field-insertion/`. Initial probes caught two incorrect new
-test expectations: stock-Lua tail-result expansion and the director's export
-name. Both were corrected against their live owners, without a compiler change,
-runtime recovery path or weakened product assertion.
 
 ## Complete-field deletion primitive
 
@@ -372,10 +279,9 @@ first operation takes that explicit, conservative policy:
   text before selecting syntax, return focus to document history after
   deletion and clear a deleted selection. Dynamic entries, recovered source
   and read-only documents do not admit that action.
-- Source removal is not actor disposal. Registration/Hot Resume still affects
-  future instantiations only; there is no heap walk, cartlib hook or automatic
-  reboot. The initial product integration hit the closure gate below and
-  was withdrawn; the subsequent capture-owner and Remove slices closed it.
+- Source removal is not actor disposal. Registration still affects future
+  instantiations only; there is no heap walk, cartlib hook or automatic
+  reboot.
 
 There are no new AST properties, serialized syntax records or default trivia
 arrays. Corrected field source ranges can change encoded AST resource bytes;
@@ -424,165 +330,3 @@ Before adding field-construction UI, reparenting or edits on recovered syntax:
   delimiters or discarded error suffix.
 
 The deletion primitive proves syntax edits, not an end-to-end scene product.
-
-## Historical Hot Resume dependency discovered by the first product trial
-
-This records the failed trial at the complete-field slice, not the current
-capture implementation. Capture provenance, cross-revision correspondence and
-pre-lowering slot retention subsequently closed this gate. The original failed
-evidence remains here; current proof is in `lua_capture_identity_design.md`
-and `studio_scene_authoring_design.md`.
-
-On the actual debug Nemesis ROM, delete only the third `objects` field in
-`scenes/root.lua` (the `title_screen` entry) and use ordinary Save & Hot Resume.
-No grouping/comment fixture was needed. That revision builder rejected:
-
-```text
-Hot resume cannot change closure identity for
-'module:scenes/root/module/decl:root_scene.register'.
-```
-
-Recompiling the 179 actual program/generated modules confirms the exact change
-at O3; the original rebuild reproduces the installed layout:
-
-| Capture slot | Installed / unchanged rebuild | After deleting the title member |
-| ---: | --- | --- |
-| 0 | `scene_library`, parent register 0 | unchanged |
-| 1 | `root_scene`, parent register 5 | unchanged |
-| 2 | `intro`, parent register 2 | unchanged |
-| 3 | `story`, parent register 3 | unchanged |
-| 4 | `title_screen`, parent register 4 | `director`, parent register 1 |
-| 5 | `director`, parent register 1 | absent |
-
-All descriptors are `inStack=true`; `staticClosure=false` before and after.
-The compiler allocated captures by use and compacted unused slots. The linker
-kept function-record identity across revisions but did not preserve capture
-layout. An old live closure still has six cells: installing the new code
-without mapping them would read the title cell as `director`. The guard in
-`blua32_revision.ts` is therefore necessary, not a UI inconvenience.
-
-The reference is Roslyn's actual
-[`EncVariableSlotAllocator.TryGetPreviousClosure` / `TryGetPreviousLambda`](https://github.com/dotnet/roslyn/blob/ca7d6c1a040cda9fecd1ffe3720fb971251ace67/src/Compilers/Core/Portable/Emit/EditAndContinue/EncVariableSlotAllocator.cs#L302-L354):
-it maps prior syntax and checks closure compatibility rather than equating
-a method's name with its captured environment. Its
-[closure lowering](https://github.com/dotnet/roslyn/blob/ca7d6c1a040cda9fecd1ffe3720fb971251ace67/src/Compilers/CSharp/Portable/Lowering/ClosureConversion/ClosureConversion.cs#L350-L418)
-separates environment identity from captured fields. This is an ownership
-reference, not a request to copy CLR display classes into BLua32 or defer an
-unsupported edit to a runtime exception.
-
-The required compiler/linker prerequisite was lexical capture correspondence
-across revisions before stable capture slots or explicit cell
-relocation. Debug names and numeric parent descriptors alone are not a
-sufficient general identity for shadowed/reordered declarations. Required
-proof includes capture contraction/permutation, parent-register movement,
-nested captures, shared open/closed cells, repeated remove/undo/reapply and
-static/dynamic closure transitions. New captures whose original value no
-longer exists require an explicit supported/unsupported contract, not invented
-values. No blanket de-optimization, scene-specific dummy capture, guessed
-name match, skipped guard or rebuild/restart fallback. Any runtime changes
-require the TS/C++ representation/callsite table first.
-
-The attempted software-browser trial passed actual pointer Remove, pending
-valid/invalid property acceptance, grouped field/comment preservation and
-separate field/document Undo/Redo. It then failed the installed-source check
-after the error above. That is **failed product evidence**, not a pass or a
-skipped acceptance requirement. No Remove command, menu entry or half-enabled
-contribution was included in that slice. The later Remove implementation,
-not a reclassification of this failure, supplies its product proof.
-
-## Lexical-slice evidence
-
-Measured against `899f36690`, Node 22.23.1, on the 312 tracked Lua sources under
-`cartlib`, `machine/bios` and `carts` (2,147,679 UTF-8 bytes). All 312 parse;
-there is no excluded-error subset. Separately bundled baseline/current owners
-ran in one process, with eight warmups and 31 alternating sample pairs per
-operation, explicit GC before each timed sample and no concurrent test/build.
-Times below are medians for the **entire corpus**, not a frame budget:
-
-| Operation | Baseline | This slice |
-| --- | ---: | ---: |
-| Significant-token scan | 33.34 ms | 34.03 ms |
-| Scan + parse | 66.32 ms | 67.47 ms |
-| Format Document | 53.05 ms | 51.25 ms |
-
-The opt-in branch is not claimed to be free: token-only scanning was about 2%
-slower in this run. Formatting replaces the old token buckets, comment regex,
-line-start lookup and preserved-line set with one token pass. There is no
-guest-frame or idle-render callsite. The existing
-`scripts/dev/profile_lua_semantics.ts carts/nemesis_s/scenes/root.lua cartlib carts/nemesis_s`
-profile (191 files) measured the root's per-edit parse median at 0.103 ms before
-and 0.101 ms after. These are measurements, not a global speed guarantee.
-
-Keeping every corpus token array alive across GC measured 37.33 MiB with the
-default scan in both versions (365,464 tokens). Opt-in trivia measured 60.23
-MiB (624,837 tokens). Seven retained-heap samples per variant were taken. This
-is an artificial all-files-retained measurement: the actual formatter scans
-one document per command. It is concrete evidence **against** imposing the
-extra trivia objects on every retained semantic/compiler parse by default;
-future syntax-storage work must measure its own representation.
-
-Correctness and product evidence:
-
-- Every corpus source reconstructs exactly from trivia-scan lexemes; projecting
-  significant tokens and the resulting AST matches the baseline exactly.
-- Formatting is idempotent and preserves all non-whitespace token lexemes and
-  decoded literals across the corpus. Its existing formatted output is also
-  unchanged on those files; adversarial comment-looking strings and multiline
-  boundary whitespace are covered by explicit regressions.
-- `test:lua`: 887 pass, one existing skip; `test:rompacker`: 119 pass.
-- The actual Studio Format Document chord, repeat-without-mutation, Undo and
-  Redo run before the existing scene/edit/Hot Resume/reboot workflows on
-  software, WebGL2 and WebGPU. All three product runs pass, and their final
-  scene screenshots have identical decoded pixels.
-- Forced debug BIOS/Nemesis rebuilds are SHA-256-identical to the baseline.
-- IDE typecheck, strict architecture boundaries, core parity, indentation and
-  `git diff --check` pass. The broad tests typecheck has exactly the same 52
-  pre-existing diagnostics, not a clean-tests-typecheck claim.
-
-## Complete-field slice evidence
-
-Measured against `bbf772bc1`, Node 22.23.1, on the same 312 tracked Lua files
-(2,147,679 source bytes). The complete default token arrays match exactly.
-Of 14,077 fields, 1,020 acquire corrected ranges; every other AST property and
-all child-expression ranges match. All files participate, including compiler,
-BIOS and game sources; no error cases are excluded.
-
-Separately bundled owners, eight warmups, 31 alternating timing pairs with GC
-before each sample, and seven retained-heap samples per version. No concurrent
-build/browser/test during measurement:
-
-| Operation, whole corpus | Baseline | Complete fields |
-| --- | ---: | ---: |
-| Scan + parse median | 73.25 ms | 74.84 ms |
-| Retained complete parses after GC, median | 95.92 MiB | 95.97 MiB |
-
-This run was about 2% slower; it does not establish a speedup or a frame-budget
-guarantee. The observed retained-heap difference is about 51 KiB and is small
-relative to heap-measurement variance. The first implementation allocated
-every field range/endpoint afresh and measured about 0.86 MiB extra; sharing
-unchanged immutable ranges/endpoints removes that unnecessary representation
-duplication. No AST properties, punctuation records or default trivia arrays
-were added. The existing 191-file semantic profile measured the Nemesis-root
-per-edit parse median at 0.124 ms before and 0.128 ms after.
-
-Validation of the landed language slice:
-
-- Six new regressions cover complete key/grouping spans, nested syntax,
-  comment-looking strings, CRLF/exterior comments, first/middle/last/sole
-  removal, reparse, repeated edits, one content event and one document
-  Undo/Redo batch. Changed sources also execute on the actual BLua32 CPU.
-- `test:lua`: **893 pass**, one existing skip; `test:rompacker`: **119 pass**.
-  No new skipped/todo test substitutes for the failed Remove product trial.
-- Forced BIOS/Nemesis debug rebuilds preserve the complete decoded executable
-  layouts/bytes (294,780 and 634,580 bytes respectively) and debug symbols
-  exactly. Whole ROMs differ because encoded AST ranges are corrected;
-  Nemesis has the same byte count and BIOS is four bytes smaller.
-- The **existing shipped** Studio workflows pass on software, WebGL2 and
-  WebGPU, including Format Document, source/property editing, concrete focus
-  and history, Save, ordinary Hot Resume and explicit cold instantiation.
-  Final Scene Editor captures have identical decoded pixels across backends.
-  This is regression evidence, not a claim that the withheld Remove action
-  or changed closure layouts work.
-- Lua-toolchain/IDE typechecks, strict architecture boundaries, core parity,
-  indentation and `git diff --check` pass. The tests-project typecheck output
-  is byte-for-byte identical to the 52-diagnostic baseline.

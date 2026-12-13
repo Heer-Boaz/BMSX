@@ -6,7 +6,8 @@ import { LuaTableFieldKind } from '../../../toolchain/ts/lua/syntax/ast';
 import { createTestToolingPackage } from '../../helpers/runtime_sources';
 import { createScenarioTestSourceRecord } from '../../helpers/scenario_sources';
 import { chooseBehavior, revealLensOccurrence } from './studio_behavior_picker';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 const ANIMATION_SOURCE = `return {
     playback_mode = 'once',

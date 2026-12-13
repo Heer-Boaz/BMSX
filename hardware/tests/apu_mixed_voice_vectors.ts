@@ -20,7 +20,7 @@ for(let v=0;v<voices;v++){
  regs[APU_PARAMETER_FILTER_B0_B1_INDEX]=0x20002000;regs[APU_PARAMETER_FILTER_B2_A1_INDEX]=0;regs[APU_PARAMETER_FILTER_A2_INDEX]=0;
  mixer.playVoice(v,{sourceAddr:0x40000000+base,sourceBytes:128,sampleRateHz:44100,channels:ch,bitsPerSample:bits[v]!,frameCount:8,
   dataOffset:offset[v]!,dataBytes:64,loopStartSample:1,loopEndSample:7,generatorKind:0,generatorDutyQ12:0},
-  {bytes,byteOffset:base,byteLength:128,cartridgeSlot:0},regs);
+  {bytes,byteOffset:base,byteLength:128},regs);
 }
 process.stdout.write(`${frames} ${voices} ${bytes.length/4}\n`);
 for(let off=0;off<bytes.length;off+=4)process.stdout.write(`${readLE32(bytes,off).toString(16).padStart(8,'0')}\n`);

@@ -15,6 +15,8 @@ import {
 	type LuaFunctionExpression,
 	type LuaLocalAssignmentStatement,
 	type LuaLocalFunctionStatement,
+	type LuaGlobalDeclarationStatement,
+	type LuaGlobalFunctionStatement,
 	type LuaNilLiteralExpression,
 	type LuaNumericLiteralExpression,
 	type LuaReturnStatement,
@@ -85,6 +87,7 @@ export type DeclarationValueEntry = {
 	readonly source: SemanticValueSource;
 	readonly relation: DeclarationValueRelation;
 	readonly syntax: LuaLocalAssignmentStatement | LuaAssignmentStatement | LuaLocalFunctionStatement
+		| LuaGlobalDeclarationStatement | LuaGlobalFunctionStatement
 		| LuaFunctionDeclarationStatement | LuaTableConstructorExpression | LuaForGenericStatement | LuaForNumericStatement;
 	/** Target/field/iteration-variable index in the actual syntax, including implicit result lanes. */
 	readonly index: number;
@@ -127,6 +130,10 @@ export type FunctionValueFlowEntry = {
 	readonly receiverProjection?: SemanticValueSource;
 	readonly implicitReceiver: boolean;
 	readonly completion: LuaCompletion;
+	/** Lexical references crossing this function boundary, including those of its children. */
+	readonly outer?: ReadonlySet<SymbolID>;
+	/** Fixed result arity across every exit. An expanding tail or disagreement leaves it unknown. */
+	readonly resultCount?: number;
 	readonly declarationIds: readonly SymbolID[];
 	readonly ownedValues: readonly OwnedSemanticValueSource[];
 	readonly members: readonly MemberValueEntry[];

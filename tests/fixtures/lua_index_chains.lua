@@ -1,5 +1,4 @@
--- Pass the actual string library; Lua installs it as the string type's __index.
-return function(n, strings)
+return function(n)
     local leaf, root = {}, nil
     local reads, writes = 0, 0
     local methods = {
@@ -115,13 +114,9 @@ return function(n, strings)
     end
     assert(calls == 96 and left.field == 17 and right.field == 96 and right.other == 95)
 
+    -- A string as __index reads the string library, a static table without a metatable.
     local proxy = setmetatable({}, {__index = "a string"})
-    setmetatable(strings, {__index = function(t, k)
-        assert(t == strings)
-        return k == "missing" and 99
-    end})
-    assert(("x").missing == 99 and proxy.missing == 99)
-    setmetatable(strings, nil)
+    assert(proxy.missing == nil and proxy.upper == ("x").upper)
 
     local a, b = {}, {}
     setmetatable(a, {__index = b, __newindex = b})

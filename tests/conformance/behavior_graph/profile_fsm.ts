@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import type { LuaTableConstructorExpression } from '../../../toolchain/ts/lua/syntax/ast';
 import { LuaSourceReader } from '../../../ide/language/lua/source_reader';
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ local shared<const> = { initial = 'idle', on = { reset = 'idle' }, states = {
 	idle = { update = callback, on = { go = '../active' } }, active = {},
 } }
 machines.register('profile', { initial = 'lane0', states = { ${Array.from({ length: siblings }, (_, index) => `lane${index} = shared`).join(',')} } })`;
-	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'fsm_profile.lua' };
+	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'fsm_profile.lua' };
 	const semantic = buildResourceLuaSemanticFixtureFile(source, resource);
 	const snapshot = buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([semantic], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects']));
 	const sourceProjectionMs = medianMilliseconds(() => { buildBehaviorSourceDocument(resource, snapshot); });

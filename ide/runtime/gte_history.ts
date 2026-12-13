@@ -177,7 +177,7 @@ export class RuntimeGteHistory implements GxGteCommandObserver, GxGtePlusObserve
 		if (kind !== 'plus-published' && (busSignals & MAPPED_BUS_MASTER_DMA) === 0 && this.runtime.machine.scheduler.isCpuSliceActive()) {
 			record.domain = cpu.readLastExecutionDomain(); record.pc = cpu.readCurrentInstructionPc();
 			const image = record.domain === -1 ? this.sources.currentBlua32Media.system
-				: this.sources.currentBlua32Media.cartridgeSlots[record.domain];
+				: this.sources.currentBlua32Media.cartridge;
 			// Domain ownership also covers dynamically loaded RAM code, not just installed text.
 			record.image = image !== null && record.pc >= image.layout.header.textAddress
 				&& record.pc < image.layout.header.textAddress + image.layout.header.textByteCount ? image : null;

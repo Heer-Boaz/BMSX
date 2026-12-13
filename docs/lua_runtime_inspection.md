@@ -39,7 +39,7 @@ uit een literal denkt te kunnen reconstrueren.
    de registerwrite terwijl de oude symbolen nog de oorspronkelijke localslot
    noemden. Een debugger mag dat register niet als actuele `value` lezen.
 3. PC en framediepte kunnen zich herhalen. Zij zijn geen volledige cachekey
-   voor een waarde die tijdens uitvoering of `<init>` verandert.
+   voor een waarde die tijdens uitvoering verandert.
 4. De bestaande memberpad-reader gaf ook `nil` terug bij dereferencing van een
    niet-tabel. De read-owner onderscheidt nu een echt nil-member van een pad
    dat niet gelezen kan worden, zonder iets in de guest uit te voeren.
@@ -82,7 +82,7 @@ bron/snapshot, PC/diepte, scheduler-cycles, geïnstalleerd mediaobject en de
 faultsnapshot. De bestaande view-deactivation en `Runtime.onStateRestored`
 beëindigen de query. Geen per-feature stopcounter, heapcopy of retained gast-
 tabellen. De verwijderde native-membercache heeft ook geen clear-facade meer
-op `CartEditor`, AEM-installatie of Hot Resume nodig.
+op `CartEditor` of AEM-installatie nodig.
 
 De vervolgreader consumeert ook compiler-owned module-exportslots en kan
 opgeslagen tabelentries bezoeken zonder numerieke/referencekeys naar strings
@@ -107,11 +107,10 @@ De compiler reserveert named registers zonder lokale recycling; de inliner
 remapt registers en scopes voordat de definitieve locaties berekend worden.
 Een scope of declaratie alleen bewijst geen registerbeschikbaarheid.
 
-`buildProgramDebugPoints` consumeert de bestaande CFG-livenesspass ook voor
+`buildProgramSlotMaps` consumeert de bestaande CFG-livenesspass ook voor
 locaties. De streaming visitor leent het actuele bitmap; alleen aaneengesloten
 wordintervallen blijven behouden, geen bitmap per instructie en geen tweede
-fixed-point-run naast resume-points. De bestaande resume-points houden hun
-betekenis voor Hot Resume. Dit verandert geen instructies of registertoewijzing.
+fixed-point-run. Dit verandert geen instructies of registertoewijzing.
 
 Callsites: compilerfinalisatie, sourcemapping/linker, symbolcodec en hover/member-
 query. CPU dispatch, MMIO, scheduler, GC, cartlib-register/rebind/tick, snapshots
@@ -120,68 +119,6 @@ tooling, niet in een native Studio- of gameplayprotocol.
 
 Debug-ROMs/sidecars moeten na formaatwijzigingen opnieuw worden gebouwd; writer
 en reader veranderen samen. Geen schemaversie, migratie of compatibility reader.
-
-## Bewijs en kosten
-
-- Onafhankelijke Lua-proeven op O0/O3: inactive local versus gelijknamige
-  global, shadowing, echt nil versus interpreterwaarde, methodreceiver,
-  pending initializer, folded local en WIDE-locaties met halfopen grenzen.
-  Bestaande inline- en vastgelegde fault/capture-proeven blijven behouden.
-- TS/C++-symbolproeven bewaren dezelfde ranges, gaps en lege locatieverzameling
-  door encode/decode. De publieke parity-audit bewaakt ook deze velden en API.
-  Een aanvullende TS → C++ → TS-proef op de echte BIOS- en Nemesis-symbolen
-  behoudt de volledige gedecodeerde metadata: respectievelijk 4004/12167 locals
-  en 18067/37482 wordintervallen.
-- `--studio-runtime-inspection` gebruikt het bestaande Studio-harnas, de echte
-  file-API en Save/Reboot. Een onafhankelijke entry gebruikt gewone cartlib-
-  ActionEffects, twee echte componenten met afzonderlijke owners/clocks, één
-  gedeelde definitie en een niet-uitgevoerde registratie met dezelfde effect-id.
-  Dit is geen bewijs van een algemene world/actorpicker.
-- De bestaande hover leest periode, cooldown en active count. De proef stopt
-  midden in de echte rebind: eerst beide perioden 20, daarna één 30 en één 20.
-  No-change `<init>` behoudt de media-identiteit maar verandert de definitie;
-  gewijzigde bron/Hot Resume levert 48. Compilefout verandert geen guesttijd
-  of installatie. Rewind leest een eerdere tick met de juiste definitie.
-  Lezen verandert geen bronversie, guestheapbytes, clock of callbackteller.
-- Deze inspectieflow, de volledige bestaande Studio-workflow en de afzonderlijke
-  FSM initial/Hot-Resume-flow zijn uitgevoerd op software, WebGL2 en WebGPU.
-  Functionele workflowasserties zijn geen algemene pixel-/UX-certificering.
-
-Validatie: `compile:toolchain`, IDE-typecheck, 1760 Lua-tests (1 bestaande skip),
-123 rompacker-tests, `bmsx_rompack_format_tests`, beide architecture/core-parity-
-audits, indentationcheck en `git diff --check`. De tests-projecttypecheck heeft
-dezelfde 51 bestaande diagnostics als de schone baseline; geen nieuwe.
-
-De nieuwe live proef is reproduceerbaar met de bestaande driver:
-
-```sh
-node tests/conformance/runtime_replay/browser.mjs --studio-runtime-inspection \
-  dist/bmsx-bios.debug.rom dist/nemesis_s.debug.rom /tmp/runtime-inspection.png
-```
-
-Zoals bij de overige browserproeven wijst `BMSX_PLAYWRIGHT_MODULE` indien nodig
-naar de geïnstalleerde Playwright-tooling. De driver kiest drie renderers en
-maakt geïsoleerde workspaces; hij wijzigt geen gebruikersbestanden of storage.
-
-Kostenvergelijking op dezelfde machine/Node 22, twee afzonderlijke processen per
-variant, ieder twee warmups en acht gemeten compilaties; geen gelijktijdige builds
-of browserproeven tijdens de meting. Dezelfde 179 Nemesis-programmodules en
-vooraf geparste ASTs, O3:
-
-| Meting | Voor | Na |
-| --- | ---: | ---: |
-| Compiler mediaan (16 samples) | 2421,67 ms | 2514,05 ms |
-| Spreiding | 2337,99–2577,80 ms | 2417,16–2614,81 ms |
-| BIOS executable image | 294780 bytes | identiek, inclusief SHA-256 |
-| Nemesis executable image | 634588 bytes | identiek, inclusief SHA-256 |
-| BIOS encoded symbols | 2723740 bytes | 2900998 bytes |
-| Nemesis encoded symbols | 11090597 bytes | 11463054 bytes |
-
-Dit kost hier circa 92 ms (+3,8%) bij een volledige compiler-run en extra
-debugmetadata; **niet gratis**. Het is geen meting van interactieve workspace-
-querylatentie en geen framebenchmark. De bytegelijke executables en ongewijzigde
-runtime/cartlib-owners bewijzen dat deze patch geen extra guest-tickwerk of
-guest-objectvelden toevoegt. Debug-ROMretentie op de host groeit wel.
 
 ## Open, niet als voltooid claimen
 

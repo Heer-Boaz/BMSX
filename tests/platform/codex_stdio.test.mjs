@@ -1,22 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { execFile, spawn } from 'node:child_process';
-import { createServer } from 'node:net';
+import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readFile, readdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, writeFile, rm } from 'node:fs/promises';
 import { constants, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 import { setTimeout } from 'node:timers/promises';
 import { CodexStdio } from '../../hosts/node/codex/stdio.ts';
 import { parseRpcMessage } from '../../hosts/node/codex/protocol.ts';
 import { CodexProfile } from '../../hosts/node/codex/profile.ts';
-import { CodexPolicy } from '../../hosts/node/codex/policy.ts';
+import { assertProcessExited, backgroundObserver } from '../helpers/codex_process_observer.mjs';
 
 const peer = fileURLToPath(new URL('../helpers/codex_stdio_peer.mjs', import.meta.url));
-const execute = promisify(execFile);
 async function connect(t, mode, receive = () => {}, timeout = 1000, args = []) {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-stdio-'));
 	const profile = await CodexProfile.acquire(root);
@@ -84,37 +81,6 @@ test('host SIGKILL before workload startup releases the kernel lock and recovers
 	} finally { await next.release(); }
 });
 
-async function backgroundObserver(t) {
-	const connected = Promise.withResolvers();
-	const sockets = new Set();
-	const server = createServer(socket => {
-		sockets.add(socket);
-		const lines = createInterface({ input: socket });
-		lines.once('line', data => { lines.close(); connected.resolve({ socket, ...JSON.parse(data) }); });
-		// TerminateJobObject can reset an active TCP connection instead of FIN.
-		socket.on('error', error => assert.equal(error.code, 'ECONNRESET'));
-		socket.once('close', () => sockets.delete(socket));
-	});
-	t.after(async () => {
-		// Release peers when an assertion fails too; a failing lifecycle test must not leak them.
-		for (const socket of sockets) socket.end();
-		await new Promise(resolve => server.close(resolve));
-	});
-	server.listen(0, '127.0.0.1'); await once(server, 'listening');
-	return { port: server.address().port, connected: connected.promise };
-}
-
-async function assertProcessExited(pid) {
-	// OS exit is the contract. TCP's close callback can still be queued after it.
-	if (process.platform === 'win32') {
-		assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
-		return;
-	}
-	const { stdout } = await execute('ps', ['-A', '-o', 'pid=,stat=']);
-	const member = stdout.split('\n').map(line => line.trim().split(/\s+/)).find(fields => Number(fields[0]) === pid);
-	assert.ok(member === undefined || member[1][0] === 'Z' || member[1][0] === 'X', `process ${pid} still executes after closed`);
-}
-
 for (const mode of ['scope-eof', 'scope-crash', 'scope-group', 'scope-hang', 'scope-detached', 'scope-orphan']) {
 	test(`${mode}: shutdown joins background children, including children that inherit the RPC pipes`,
 		{ timeout: 10000, skip: mode === 'scope-group' && process.platform === 'win32' }, async t => {
@@ -174,38 +140,6 @@ for (const phase of ['running', 'drained']) test(`supervisor loss while ${phase}
 		assert.equal(await readFile(join(next.cwd, 'new-owner'), 'utf8'), 'keep');
 	} finally { await next.release(); }
 });
-
-test('native plugin checkout has exited before its profile is removed, even after graceful App Server EOF',
-	{ skip: process.platform === 'win32', timeout: 15000 }, async t => {
-		const root = await mkdtemp(join(tmpdir(), 'bmsx-codex-plugin-'));
-		const observer = await backgroundObserver(t);
-		const repo = join(root, 'plugins');
-		await mkdir(repo);
-		const git = (...args) => execute('git', args, { cwd: repo,
-			env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1' } });
-		await git('init', '-q');
-		await writeFile(join(repo, '.gitattributes'), 'payload filter=held-checkout\n');
-		await writeFile(join(repo, 'payload'), 'Local plugin checkout fixture\n');
-		await git('add', '.');
-		await git('-c', 'user.name=BMSX fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Fixture');
-		const profile = await CodexProfile.acquire(join(root, 'profile'));
-		// Real Git and real native plugin startup, with a local repository and a
-		// controlled smudge process. No credentials or network clone are needed.
-		const filter = `${JSON.stringify(process.execPath)} ${JSON.stringify(peer)} background ${observer.port}`;
-		await writeFile(join(profile.env.HOME, '.gitconfig'), `[url "file://${repo}"]\n`
-			+ '\tinsteadOf = https://github.com/openai/plugins.git\n'
-			+ `[filter "held-checkout"]\n\tsmudge = ${JSON.stringify(filter)}\n\trequired = true\n`);
-		const policy = new CodexPolicy({ name: 'No inference', model: 'mock-model', baseUrl: 'http://127.0.0.1:1/v1' });
-		const rpc = new CodexStdio(profile.scope, 'codex', policy.args, profile.cwd, profile.env, () => {});
-		t.after(async () => { await rpc.stop(); await profile.release(); await rm(root, { recursive: true }); });
-		await rpc.request('initialize', { clientInfo: { name: 'bmsx_process_fixture', version: '1' },
-			capabilities: { experimentalApi: true } });
-		rpc.send({ method: 'initialized', params: {} });
-		const background = await observer.connected;
-		const exit = await rpc.stop();
-		assert.equal(exit.code, 0); assert.equal(exit.forced, false);
-		await assertProcessExited(background.pid);
-	});
 
 for (const killed of [false, true]) test(`${killed ? 'SIGKILL' : 'abrupt exit'} of Node joins detached orphans before profile reacquisition`,
 	{ timeout: 10000 }, async t => {

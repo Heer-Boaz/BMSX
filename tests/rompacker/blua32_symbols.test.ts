@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import {
 	blua32InlineCallSitesAtPc,
 	blua32SlotLiveAtPc,
@@ -31,8 +30,6 @@ function fixture(): Blua32SymbolsImage {
 		imageAddress: 0x1000,
 		functionAddresses: [],
 		moduleFunctions: [],
-		initParticipants: [],
-		staticLayoutToken: { lo: 0, hi: 0 },
 		metadata: {
 			optLevel: 2,
 			traceStatements: ['fixture.compile', 'fixture.bind'],
@@ -43,45 +40,30 @@ function fixture(): Blua32SymbolsImage {
 			functionDefinitions: [structuredClone(innerCallRange)],
 			globalNames: [],
 			systemGlobalNames: [],
-			staticFunctionIdBySlot: {},
 			debugRanges: [innerCallRange, null],
 			debugInlineCallSiteChains: [[], inlineCallSites],
 			debugInlineCallSiteChainIds: [1, 0],
 			statementPointsByFunction: [[{ wordOffset: 2, range: structuredClone(innerCallRange), inlineCallSites: structuredClone(inlineCallSites) }]],
-			resumePointsByFunction: [[
-				{ wordOffset: 3, range: innerCallRange, op: OpCode.MOV, liveRegisters: [0, 1], uses: [0], defs: [1], inlineCallSites },
-				{ wordOffset: 4, range: innerCallRange, op: OpCode.RET, liveRegisters: [0], uses: [0], defs: [], inlineCallSites: [], resumeId: 'startup.entry.return' },
-			]],
 			localSlotsByFunction: [[{ argumentIndex: 2, name: 'value', isConst: true, registerIndex: 1, definition: innerCallRange,
 				scope: outerCallRange, inlineCallSites, liveWordRanges: [{ start: 2, end: 4 }, { start: 6, end: 8 }] }]],
-			outerBindingsByFunction: [[
-				{ declarationIndex: 0, location: { inStack: true, index: 17 }, inlineCallSites, liveWordRanges: [{ start: 2, end: 4 }] },
-				{ declarationIndex: 0, location: { inStack: false, index: 0 }, inlineCallSites: [], liveWordRanges: [{ start: 0, end: 8 }] },
-				{ declarationIndex: 0, location: null, inlineCallSites, liveWordRanges: [] },
-				{ declarationIndex: 1, location: null, inlineCallSites: [], liveWordRanges: [] },
-			]],
 			lexicalDeclarations: [{
 				kind: LexicalDeclarationKind.Local,
 				isConst: true,
 				functionId: 'module:cart/module', name: 'value',
-				definition: innerCallRange,
+				definition: innerCallRange, scope: outerCallRange,
 			}, {
 				kind: LexicalDeclarationKind.Local, isConst: true,
-				functionId: 'module:cart/module', name: 'unused', definition: outerCallRange,
+				functionId: 'module:cart/module', name: 'unused', definition: outerCallRange, scope: outerCallRange,
 			}],
 			upvalueBindingsByFunction: [[0]],
 			staticScopes: {
 				declarations: [
-					{ name: 'shape', definition: outerCallRange, kind: StaticDeclarationKind.Type },
-					{ name: 'buffer', definition: innerCallRange, kind: StaticDeclarationKind.Bss, address: 0x00400010 },
-					{ name: 'buffer', definition: outerCallRange, kind: StaticDeclarationKind.Data, address: 0x00400020 },
-					{ name: 'frozen', definition: innerCallRange, kind: StaticDeclarationKind.Rodata, address: 0x1fc00100 },
+					{ name: 'shape', definition: outerCallRange, scope: outerCallRange, kind: StaticDeclarationKind.Type },
+					{ name: 'buffer', definition: innerCallRange, scope: outerCallRange, kind: StaticDeclarationKind.Bss, address: 0x00400010 },
+					{ name: 'buffer', definition: outerCallRange, scope: outerCallRange, kind: StaticDeclarationKind.Data, address: 0x00400020 },
+					{ name: 'frozen', definition: innerCallRange, scope: innerCallRange, kind: StaticDeclarationKind.Rodata, address: 0x1fc00100 },
 				],
 				globals: [0, 2],
-				bindingsByFunction: [[
-					{ declarationIndex: 1, inlineDepth: 2, visibleWordRanges: [{ start: 2, end: 4 }, { start: 6, end: 8 }] },
-					{ declarationIndex: 3, inlineDepth: 0, visibleWordRanges: [{ start: 0, end: 8 }] },
-				]],
 			},
 		},
 	};
@@ -98,9 +80,6 @@ test('BLua32 function names and inline call-site chains round-trip through the s
 	assert.equal(metadata.statementPointsByFunction[0][0].range, metadata.debugRanges[0]);
 	assert.equal(metadata.localSlotsByFunction[0][0].definition, metadata.debugRanges[0]);
 	assert.equal(metadata.statementPointsByFunction[0][0].inlineCallSites, metadata.debugInlineCallSiteChains[1]);
-	assert.equal(metadata.resumePointsByFunction[0][0].inlineCallSites, metadata.debugInlineCallSiteChains[1]);
-	assert.equal(metadata.localSlotsByFunction[0][0].liveWordRanges, metadata.staticScopes.bindingsByFunction[0][0].visibleWordRanges);
-	assert.equal(metadata.resumePointsByFunction[0][0].uses, metadata.resumePointsByFunction[0][1].liveRegisters);
 	assert.equal(Object.hasOwn(decoded, 'version'), false, 'wire-format identity is separate from the decoded symbol graph');
 	assert.equal(decoded.metadata.optLevel, 2);
 	assert.deepEqual(decoded.metadata.traceStatements, ['fixture.compile', 'fixture.bind']);
@@ -118,7 +97,6 @@ test('BLua32 function names and inline call-site chains round-trip through the s
 			lexicalDeclarations: symbols.metadata.lexicalDeclarations.map(local => ({ ...local, isConst })) };
 		assert.deepEqual(decodeBlua32SymbolsImage(encodeBlua32SymbolsImage({ ...symbols, metadata })).metadata, metadata);
 	}
-	assert.deepEqual(decoded.metadata.resumePointsByFunction, symbols.metadata.resumePointsByFunction);
 	const slot = decoded.metadata.localSlotsByFunction[0][0];
 	for (let word = 0; word <= 9; word += 1) {
 		assert.equal(blua32SlotLiveAtPc(slot.liveWordRanges, 0x2000, 0x2000 + word * INSTRUCTION_BYTES),
@@ -179,8 +157,7 @@ test('a repeated source and inline context has bounded serialized cost as emitte
 
 test('compact symbol words retain full addresses, signed sentinel fields', () => {
 	const symbols = fixture();
-	const expected: Blua32SymbolsImage = { ...symbols, imageAddress: 0xf0000010,
-		staticLayoutToken: { lo: 0xffffffff, hi: 0x80000000 }, functionAddresses: [0xfffffffc],
+	const expected: Blua32SymbolsImage = { ...symbols, imageAddress: 0xf0000010, functionAddresses: [0xfffffffc],
 		metadata: { ...symbols.metadata,
 			localSlotsByFunction: [[{ ...symbols.metadata.localSlotsByFunction[0][0], argumentIndex: -1 }]],
 		},

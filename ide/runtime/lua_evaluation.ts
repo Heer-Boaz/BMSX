@@ -1,8 +1,9 @@
+import { type Value } from '../../machine/ts/spec/blua32/value';
 import { type RuntimeStackTraceFrame } from './stack_trace';
 import type { HostExecutionControl } from '../../hosts/common/execution_control';
 import type { HostRewind } from '../../hosts/common/rewind';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import { asClosure, isTruthy, valueInteger, valueString, type Value } from '../../machine/ts/machine/cpu/value';
+import { isTruthy, valueInteger, valueString } from '../../machine/ts/machine/cpu/values/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../machine/ts/spec/bmsx/io';
 import { resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type RuntimeDebuggerState } from './debugger_state';
@@ -65,9 +66,9 @@ export class RuntimeLuaEvaluation {
 
 	public get canEvaluate(): boolean {
 		return !this.closed && this.active === undefined && this.debuggerState.executionContext === undefined && this.tasks.mutationReady && !this.execution.launchPending
-			&& !this.debuggerState.plans.mutationActive && !this.rewind.active && !this.execution.frameStepPending
+			&& !this.debuggerState.plans.controlActive && !this.rewind.active && !this.execution.frameStepPending
 			&& this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
-			&& this.runtime.machine.cpu.activeCartridgeSlot() !== -1
+			&& this.runtime.machine.cpu.activeExecutionDomain() !== -1
 			&& (this.runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) === 0;
 	}
 	public frameContext(frame: RuntimeStackTraceFrame): LuaFrameContext {
@@ -171,7 +172,7 @@ export class RuntimeLuaEvaluation {
 			prepare: () => {
 				const module = readRuntimeLuaModuleExport(this.sources, this.guest, -1, 'shell/repl');
 				if (module.kind !== 'value') throw new Error('The installed BIOS does not contain shell/repl. Rebuild and reboot the BIOS.');
-				return { domain: -1, closure: asClosure(this.guest.readStringMember(module.value, selected === undefined ? 'evaluate' : 'evaluate_frame'), this.runtime.machine.cpu.gc),
+				return { domain: -1, closure: this.guest.readStringMember(module.value, selected === undefined ? 'evaluate' : 'evaluate_frame'),
 					args: () => {
 						const pool = this.runtime.machine.cpu.stringPool;
 						const args: Value[] = [valueString(pool.intern(source)), valueString(pool.intern(`=evaluation:${operation.id}`))];

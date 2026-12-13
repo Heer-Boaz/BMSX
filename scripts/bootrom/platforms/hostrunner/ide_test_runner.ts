@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import { extractErrorMessage } from '../../../../ide/common/errors';
 import type { HeadlessIdeHarness } from '../../../../ide/testing/headless_harness';
-import * as value from '../../../../machine/ts/machine/cpu/value';
+import * as value from '../../../../machine/ts/machine/cpu/values/value';
 import type { HostClock } from '../../../../hosts/common/clock';
 import type { InputEventWriter, InputEvt } from '../../../../hosts/common/input/contracts';
 import type { HostControlInputEvent } from '../../../../hosts/common/control/protocol';
@@ -97,7 +97,6 @@ export async function runIdeTest(options: IdeTestRunnerOptions): Promise<void> {
 		postInput: (event: InputEvt) => options.input.post(event),
 		controlInput: (events: readonly HostControlInputEvent[]) => options.controlInput.apply(events),
 		capture: (description: string) => options.capture.captureNow(description, `ide:${label}`),
-		performHotResume: () => options.ide.performHotResume(),
 		toggleBreakpoint: (path: string, line: number) => options.ide.toggleLuaBreakpoint(path, line),
 		debuggerStopped: () => options.ide.isDebuggerStopped(),
 		reboot: () => options.ide.reboot(),

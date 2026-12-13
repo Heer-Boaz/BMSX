@@ -1,8 +1,9 @@
+import type { Value } from '../../machine/ts/spec/blua32/value';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import assert from 'node:assert/strict';
-import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import type { Value } from '../../machine/ts/machine/cpu/value';
+import { type CPU } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import { publishedValue } from './cpu_execution';
@@ -35,10 +36,10 @@ export function materializeCpuCompletionValues(cpu: CPU): Value[] {
 	return values;
 }
 
-/** Run to the requested depth and require a clean halt. A guest error also ends in
- * Halted, so the Lua fault reason has to stay clear as well. */
-export function runGuestToHalt(cpu: CPU, budget: number, depth = 0): void {
-	assert.equal(cpu.runUntilDepth(depth, budget), RunResult.Halted);
+/** Run and require a clean halt. A guest error also ends in Halted, so the Lua fault
+ * reason has to stay clear as well. */
+export function runGuestToHalt(cpu: CPU, budget: number): void {
+	assert.equal(cpu.run(budget), RunResult.Halted);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0, 'the guest halted without a Lua fault');
 }
 
@@ -57,7 +58,7 @@ export function runWithHostCollections(cpu: CPU, budget: number): number {
 }
 
 /** Complete one actual guest call and report its machine-cycle charge. */
-export function runCompletionClosure(cpu: CPU, closure: number, args: Value[], budget = 10_000_000): number {
+export function runCompletionClosure(cpu: CPU, closure: Value, args: Value[], budget = 10_000_000): number {
 	cpu.beginCompletionCall(closure, args);
 	runGuestToHalt(cpu, budget);
 	return budget - cpu.instructionBudgetRemaining;

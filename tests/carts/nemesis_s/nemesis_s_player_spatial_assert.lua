@@ -52,7 +52,7 @@ return {
 			local pose<const> = player
 			-- A descendant makes origin writes invalidate derived world state;
 			-- gameplay still consumes the root's current committed authority.
-			player.scene:spawn(player_start.definition_id, { position = { x = 0, y = 0 }, parent = pose })
+			player.scene:spawn(player_start.definition_id, { x = 0, y = 0, parent = pose })
 			pose:set_global_position(41, 25)
 			local visual<const> = player.sprite_component
 			local body<const> = player.body_collider

@@ -20,7 +20,6 @@ import type {
 } from './view_model';
 import { createWorkbenchActionBar } from '../../ui/action_bar';
 import { WorkbenchMenu } from '../../ui/menu/model';
-import { WORKBENCH_MENUS } from '../../ui/menu/registry';
 import { SCENARIO_LAB_TITLE_ACTIONS } from './menus';
 import type { TestDebugger } from '../../../testing/debugger';
 import { ScenarioLabTestSelection } from './test_selection';
@@ -58,7 +57,7 @@ class ScenarioLabView implements ScenarioLabViewState {
 	public readonly split = new WorkbenchSplitView(5 / 12);
 	public splitRevision = -1;
 	public readonly layout = createScenarioLabLayout();
-	public readonly actionBar = createWorkbenchActionBar(new WorkbenchMenu(SCENARIO_LAB_TITLE_ACTIONS, this), true, WORKBENCH_MENUS['scenarioLab.context']);
+	public readonly actionBar = createWorkbenchActionBar(new WorkbenchMenu(SCENARIO_LAB_TITLE_ACTIONS, this), true);
 	public readonly status = {
 		info: '',
 	};

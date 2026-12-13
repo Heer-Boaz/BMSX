@@ -13,7 +13,7 @@ Runtime::Runtime(
 	, history(*this, input)
 	, m_memory(MemoryInit{
 		options.systemRomBytes,
-		options.cartridgeSlots
+		options.cartridge
 	}, options.machineModel.ramBytes)
 	, machine(m_memory, history.input, options.machineModel)
 {
@@ -26,19 +26,6 @@ Runtime::Runtime(
 }
 
 Runtime::~Runtime() = default;
-
-auto Runtime::callClosure(u32 fn, BuiltinArgsView args) -> ConstValueSpan {
-	const auto& scheduler = machine.scheduler;
-	if (scheduler.acceptedCpuCycles() != 0 || scheduler.isCpuSliceActive() || machine.gxGpu.backendServiceBlocksMachine()) {
-		throw std::runtime_error("External Lua closure execution requires a settled CPU and device frontier.");
-	}
-	history.stop();
-	CPU& cpu = machine.cpu;
-	const int depth = cpu.getFrameDepth();
-	cpu.beginCompletionCall(fn, args);
-	cpuExecution.runSuspendedUntilDepth(*this, depth);
-	return readCompletionValues();
-}
 
 auto Runtime::readCompletionValues() const -> ConstValueSpan {
 	return machine.cpu.readCompletionValues();
@@ -76,7 +63,6 @@ void Runtime::applyPublishedGxGpuPcrtcTiming(const GxGpuPcrtcTiming& pcrtcTiming
 
 void Runtime::boot() {
 	machine.cpu.reset();
-	machine.cpu.installBootPrimitives();
 	finishSystemBoot();
 }
 
@@ -88,7 +74,6 @@ void Runtime::finishSystemBoot() {
 void Runtime::rebootSystem() {
 	resetForSystemBoot();
 	machine.cpu.reset();
-	machine.cpu.installBootPrimitives();
 	finishSystemBoot();
 }
 
@@ -103,8 +88,6 @@ void Runtime::resetForSystemBoot() {
 	m_pendingCall = PendingCall::None;
 	machine.memory.clearIoSlots();
 	resetHardwareState();
-	// History observers reconcile the reviewed heap before its registers are cleared.
-	machine.cpu.clearExecutionEnvironment();
 }
 
 void Runtime::resetHardwareState() {

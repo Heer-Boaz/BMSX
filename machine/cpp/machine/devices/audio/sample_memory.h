@@ -16,7 +16,7 @@ public:
 	explicit ApuSampleMemory(const Memory& memory);
 
 	void reset();
-	bool bindSource(u32 address, u32 byteLength, u32 cartridgeSlot, ApuSourceByteView& out) const;
+	bool bindSource(u32 address, u32 byteLength, ApuSourceByteView& out) const;
 	[[nodiscard]] auto readWord(u32 address) const -> u32;
 	void writeWord(u32 address, u32 word);
 	[[nodiscard]] auto captureState(std::vector<u8> bytes = {}) const -> std::vector<u8>;

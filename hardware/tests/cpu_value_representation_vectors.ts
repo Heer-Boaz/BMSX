@@ -1,6 +1,6 @@
 // Probe the actual TS Number producer; these fixtures do not encode an ASIC ABI.
 // Type identity, object handles and all other CPU operations remain unqualified.
-import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
 
 const numbers = [
   0n, 0x8000000000000000n, 1n, 0x7fefffffffffffffn,

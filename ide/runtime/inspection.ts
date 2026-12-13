@@ -28,6 +28,7 @@ export type InspectionScope = {
 /** A physical authoring target, not the currently visible pane or selected source. */
 export class RuntimeInspectionService {
 	public readonly target = generateUuid();
+	private readonly pauseWaiters = new Set<() => void>();
 	public constructor(
 		private readonly runtime: Runtime,
 		private readonly sources: RuntimeSourceState,
@@ -45,9 +46,13 @@ export class RuntimeInspectionService {
 		return this.tasks.ready && this.suspended;
 	}
 
+	/** A debugger, fault or control stop publishes the machine where it stands, also mid-frame. */
+	private get stoppedFrame(): boolean {
+		return hasActiveRuntimeFault(this.fault, this.runtime) || this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended;
+	}
+
 	private get suspended(): boolean {
-		return (!this.runtime.frameLoop.frameActive || hasActiveRuntimeFault(this.fault, this.runtime)
-			|| this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended)
+		return (!this.runtime.frameLoop.frameActive || this.stoppedFrame)
 			&& !this.runtime.machine.scheduler.isCpuSliceActive()
 			&& this.debuggerExecution.active === undefined && this.navigation.active === undefined && !this.execution.launchPending && !this.execution.frameStepPending
 			&& !this.rewind.seeking && !this.rewind.playing && this.fault.hostFrameFailure === undefined
@@ -62,7 +67,7 @@ export class RuntimeInspectionService {
 		} : undefined;
 		const fault = this.fault.faultSnapshot;
 		return { target: this.target, role: 'authoring' as const,
-			activeCartridge: this.runtime.machine.cpu.activeCartridgeSlot(),
+			activeCartridge: this.runtime.machine.cpu.activeExecutionDomain(),
 			cycles: this.runtime.machine.scheduler.currentNowCycles(), videoTick: this.runtime.frameScheduler.lastTickSequence,
 			paused: this.execution.paused, userPaused: this.execution.userPaused, debuggerStopped: this.debuggerState.source.stop !== undefined,
 			stop, fault: fault === null ? undefined : { message: fault.message, resource: fault.resource, line: fault.line, column: fault.column },
@@ -72,14 +77,36 @@ export class RuntimeInspectionService {
 			rewindActive: this.rewind.active, canInspect: this.canInspect };
 	}
 
-	/** Does not resume a debugger, cancel a guest call or change any other pause reason. */
-	public pause(): ReturnType<RuntimeInspectionService['status']> {
+	/**
+	 * Requests the user pause and returns its published stop. The guest runs to the end of the active
+	 * video frame, or to an earlier debugger, fault or control stop. Does not resume a debugger, cancel
+	 * a guest call or change any other pause reason.
+	 */
+	public async pause(signal: AbortSignal): Promise<ReturnType<RuntimeInspectionService['status']>> {
 		if (this.debuggerExecution.active !== undefined || this.navigation.active !== undefined || !this.tasks.ready || this.execution.launchPending || this.execution.frameStepPending
 			|| this.rewind.active || this.debuggerState.plans.controlActive || runtimeDebuggerExecutionRequested(this.debuggerState)) {
 			throw new Error('Finish or interrupt the active machine operation before pausing for inspection.');
 		}
+		signal.throwIfAborted();
 		this.execution.setPauseReason(HostPauseReason.Requested, true);
+		if (!this.pauseSettled) await new Promise<void>((resolve, reject) => {
+			const settle = () => { if (this.pauseSettled) { detach(); resolve(); } };
+			const abort = () => { detach(); reject(signal.reason); };
+			const detach = () => { this.pauseWaiters.delete(settle); signal.removeEventListener('abort', abort); };
+			this.pauseWaiters.add(settle);
+			signal.addEventListener('abort', abort, { once: true });
+		});
 		return this.status();
+	}
+
+	/** The requested pause holds at a completed video tick or an earlier published stop; a resume also ends the wait. */
+	private get pauseSettled(): boolean {
+		return !this.execution.userPaused || this.stoppedFrame || this.runtime.admitVideoBoundaryMutation();
+	}
+
+	/** Settles pause requests once the host frame has published its stop. */
+	public afterHostFrame(): void {
+		for (const settle of this.pauseWaiters) settle();
 	}
 
 	/** Observe the same stopped target after its pending history readback, without borrowing its heap. */
@@ -135,7 +162,7 @@ export class RuntimeInspection {
 		this.unbind = guest.onDidInvalidate(() => this.dispose());
 		this.addScope(-1, sources.currentBlua32Media.system);
 		const slot = this.state.activeCartridge;
-		if (slot !== -1) this.addScope(slot, sources.currentBlua32Media.cartridgeSlots[slot]);
+		if (slot !== -1) this.addScope(slot, sources.currentBlua32Media.cartridge);
 	}
 
 	public readStack(start: number, count: number) {

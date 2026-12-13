@@ -30,7 +30,7 @@ function intro:begin()
 	local logo<const> = self.presentation.members.logo
 	logo.visible = false
 	local visual<const> = logo.sprite_component
-	visual:set_region(0, 0, visual.source_width, 1)
+	visual:set_region(0, 0, visual:source_width(), 1)
 end
 
 function intro:release_presentation()
@@ -49,7 +49,7 @@ function intro:reveal_row(frame)
 end
 
 function intro:finish()
-	self.events:emit('intro_done')
+	self:emit('intro_done')
 	return '/hidden'
 end
 

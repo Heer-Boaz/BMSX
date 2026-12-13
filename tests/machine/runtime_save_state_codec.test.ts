@@ -1,5 +1,4 @@
-import { AllocationRecovery, PendingAllocationKind, type PendingAllocation } from '../../machine/ts/machine/cpu/cpu';
-import { PendingMemoryKind } from '../../machine/ts/machine/cpu/memory_operation';
+import { PendingMemoryKind } from '../../machine/ts/machine/cpu/interpreter/memory_operation';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -39,7 +38,7 @@ import {
 	decodeRuntimeSaveState,
 	encodeRuntimeSaveState,
 } from '../../machine/ts/machine/runtime/save_state/codec';
-import { valueBuiltinFunction, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueBuiltinFunction, valueFloatBits, valueInteger, valueTable } from '../../machine/ts/machine/cpu/values/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { CPU_STATUS_CART_ENTRY } from '../../machine/ts/spec/blua32/cop0';
 import { DMA_STATUS_BUSY } from '../../machine/ts/spec/bmsx/io';
@@ -80,21 +79,16 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					busFaultAccess: 0x400,
 				},
 				cartridge: {
-					selectionWord: 0xa5a50001,
-					slots: [
-						{
-							ram: new Uint8Array([1, 3, 5, 7]),
-							mailbox: {
-								dataWord: 0x11223344,
-								controlWord: 2,
-								irqPending: true,
-							},
+					card: {
+						ram: new Uint8Array([1, 3, 5, 7]),
+						mailbox: {
+							dataWord: 0x11223344,
+							controlWord: 2,
+							irqPending: true,
 						},
-						{
-							ram: null,
-							mailbox: null,
-						},
-					],
+					},
+					imageFault: 7,
+					imageFaultAddress: 0x00012340,
 				},
 				dma: {
 					channels: [
@@ -233,7 +227,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					gp0IngressPolylineWordsPerVertex: 2,
 					gp0IngressPolylinePayloadPhase: 1,
 					pendingCommandCycles: 17,
-					pendingCommandTargetCount: 2,
 					gp0ImageLoadWordsRemaining: 3,
 					gp0ImageLoadCommandWordStart: 4,
 					gp0ImageLoadCommandWordCount: 5,
@@ -334,7 +327,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					},
 					commandBuffer: {
 						commandCount: 2,
-						executedCommandCount: 1,
 						presentCommandCount: 1,
 						wordCount: 7,
 						commandKind: [1, 5],
@@ -419,7 +411,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 						voices: [
 							{
 								slot: 1,
-								sourceCartridgeSlot: 1,
 								cursorQ16: 2 * APU_RATE_STEP_Q16_ONE,
 								phaseRemainder: 22050,
 								gainQ12: 1954,
@@ -521,7 +512,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					cycleBudgetGranted: 23_456,
 					cycleCarryGranted: 34_567,
 					activeCpuUsedCycles: 45_678,
-					deferredAllocationCycles: 0,
 				},
 				frameActive: true,
 			},
@@ -530,16 +520,12 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			},
 			cpuState: {
 				executionResidencyMask: 3,
-				constantPoolBases: [0x08080000, 0x08090000, 0],
-				globalMapBases: [0x08080010, 0x08090010, 0],
-
 				hardHalted: true,
 
-				executionCartridgeSlot: 0,
+				activeExecutionDomainId: 0,
 				programExecutionDomainId: 0,
 				systemGlobals: { base: 0x08340000, capacity: 16, count: 11 },
 				globals: { base: 0x08340400, capacity: 32, count: 19 },
-				stringIndexTable: valueNil(),
 			rootThreadAddress: 0x08300000,
 			activeThreadAddress: 0x08300040,
 			completionThreadAddress: 0x08300080,
@@ -547,12 +533,10 @@ function createRuntimeSaveState(): RuntimeSaveState {
 
 			lastExecutionDomainId: 0,
 			lastPc: 0,
-			haltedUntilIrqFrameDepth: -1,
-			haltedUntilIrqThreadAddress: 0,
+			waitingForInterrupt: false,
 			interruptEventPending: false,
 			memoryWriteBlocked: false,
 			memoryWriteBlockedAddress: 0,
-			pendingAllocation: null,
 			pendingMemory: { kind: PendingMemoryKind.WordStores, instructionPc: 0xfffffffc, nextPc: 0, address: 0x12345678, accessKind: MemoryAccessKind.Word, registerIndex: 7, wordCount: 9 },
 			statusWord: CPU_STATUS_CART_ENTRY,
 			causeWord: 0,
@@ -572,13 +556,13 @@ function createRuntimeSaveState(): RuntimeSaveState {
 	};
 }
 
-for (const domain of [-1, 0, 1] as const) test(`runtime save-state codec preserves independent program domain ${domain}`, () => {
+for (const domain of [-1, 0] as const) test(`runtime save-state codec preserves independent program domain ${domain}`, () => {
 	const state = createRuntimeSaveState();
 	state.cpuState.programExecutionDomainId = domain;
-	state.cpuState.executionCartridgeSlot = domain === -1 ? 1 : -1;
+	state.cpuState.activeExecutionDomainId = domain === -1 ? 0 : -1;
 	const restored = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	assert.equal(restored.cpuState.programExecutionDomainId, domain);
-	assert.equal(restored.cpuState.executionCartridgeSlot, state.cpuState.executionCartridgeSlot);
+	assert.equal(restored.cpuState.activeExecutionDomainId, state.cpuState.activeExecutionDomainId);
 });
 
 test('runtime save-state codec preserves RAM, device, scheduler and CPU state', () => {
@@ -667,21 +651,6 @@ test('runtime save-state codec preserves builtin VM primitive ids', () => {
 	assert.deepEqual(decoded.cpuState.completionValues, state.cpuState.completionValues);
 });
 
-test('typed pending allocations preserve their issued instruction and active operands', () => {
-	const state = createRuntimeSaveState();
-	const frontier = { recovery: AllocationRecovery.RetryCurrent, instructionPc: 0x2000, lastPc: 0x2004, nextPc: 0x2008 };
-	const requests: PendingAllocation[] = [
-		{ ...frontier, kind: PendingAllocationKind.TableCreation, destination: 17, arraySize: 1024, hashSize: 5 },
-		{ ...frontier, kind: PendingAllocationKind.TableAssignment, receiver: 0x12345678,
-			key: valueString(0x01023458), value: valueFloatBits(0xffc12345) },
-	];
-	for (const pending of requests) {
-		state.cpuState.pendingAllocation = pending;
-		const encoded = encodeRuntimeSaveState(state);
-		assert.deepEqual(decodeRuntimeSaveState(encoded, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes).cpuState.pendingAllocation, pending);
-	}
-});
-
 test('runtime save-state codec retains the USER ingress bank', () => {
 	const state = createRuntimeSaveState();
 	const decoded = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
@@ -701,8 +670,7 @@ test('runtime save-state codec rejects other formats, incomplete fields and trai
 test('CPU latches retain raw addresses, object words and all float payload bits', () => {
 	const state = createRuntimeSaveState();
 	state.cpuState.activeThreadAddress = 0xfffffffc;
-	state.cpuState.stringIndexTable = valueTable(0x083fdf20);
-	state.cpuState.completionValues = [valueInteger(-1), valueFloatBits(0x80000000), valueFloatBits(0x7f801234), valueFloatBits(0xffc12345)];
+	state.cpuState.completionValues = [valueTable(0x083fdf20), valueInteger(-1), valueFloatBits(0x80000000), valueFloatBits(0x7f801234), valueFloatBits(0xffc12345)];
 	const decoded = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	assert.deepEqual(decoded.cpuState, state.cpuState);
 });

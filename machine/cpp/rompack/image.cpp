@@ -36,9 +36,7 @@ void assertCartridgePackageFitsHardware(
 				|| header.blua32ImageByteCount != 0u
 				|| header.blua32StartupFunctionAddress != 0u
 				|| header.blua32IrqFunctionAddress != 0u
-				|| header.blua32ExceptionFunctionAddress != 0u
-				|| header.blua32StaticLayoutTokenLo != 0u
-				|| header.blua32StaticLayoutTokenHi != 0u)) {
+				|| header.blua32ExceptionFunctionAddress != 0u)) {
 		throw BMSX_RUNTIME_ERROR(
 			"Cartridge BLua32 metadata requires an installed ROM device."
 		);

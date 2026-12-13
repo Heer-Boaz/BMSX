@@ -90,6 +90,7 @@ constexpr BytecodeRows makeRows() {
 	row(Bc::SETI, OpCode::SETI, BcFormat::ABC);
 	row(Bc::SETIK, OpCode::SETI, BcFormat::ABC);
 	row(Bc::NEWT, OpCode::NEWT, BcFormat::ABC);
+	row(Bc::TDUP, OpCode::TDUP, BcFormat::AD);
 	row(Bc::SETLIST, OpCode::SETLIST, BcFormat::AD);
 	for (uint8_t i = 0; i < BC_ARITH_COUNT; ++i) {
 		row(static_cast<Bc>(BC_ARITH_FIRST_VK + i), BC_ARITH_OPERATIONS[i], BcFormat::ABC);
@@ -114,10 +115,12 @@ constexpr BytecodeRows makeRows() {
 	row(Bc::FORLOOP, OpCode::FORLOOP, BcFormat::AJ);
 	row(Bc::ISNEXT, OpCode::ISNEXT, BcFormat::AJ);
 	row(Bc::ITERN, OpCode::ITERN, BcFormat::ABC);
+	row(Bc::ITERL, OpCode::ITERL, BcFormat::AJ);
 	row(Bc::CALL, OpCode::CALL, BcFormat::ABC);
 	row(Bc::RET, OpCode::RET, BcFormat::AD);
 	row(Bc::VARARG, OpCode::VARARG, BcFormat::AD);
 	row(Bc::TBC, OpCode::TBC, BcFormat::AD);
+	row(Bc::ERRNNIL, OpCode::ERRNNIL, BcFormat::AD);
 	row(Bc::CLOSURE, OpCode::CLOSURE, BcFormat::AD);
 	row(Bc::CLOSUREREG, OpCode::CLOSURE, BcFormat::AD);
 	for (uint8_t i = 0; i < BC_MEMORY_KIND_COUNT; ++i) {
@@ -148,7 +151,7 @@ inline constexpr std::array<OpCode, BC_COUNT> BC_OPERATION = detail::BC_ROWS.ope
 inline constexpr std::array<BcFormat, BC_COUNT> BC_FORMAT = detail::BC_ROWS.format;
 // Issue tariff per executable opcode. This table is constexpr and lives in
 // the header ON PURPOSE: the scalar interpreter charges it at each handler
-// label as BC_CYCLES[Bc::X] (cpu.cpp DISPATCH_CHARGE), which only folds to an
+// label as BC_CYCLES[Bc::X] (interpreter/dispatch.cpp DISPATCH_CHARGE), which only folds to an
 // immediate operand when the table is a compile-time constant visible in that
 // translation unit. Moving it back into a .cpp (an extern array) turns every
 // charge into a table load on the hot path.
@@ -157,19 +160,19 @@ inline constexpr std::array<uint8_t, BC_COUNT> BC_CYCLES = detail::makeCycles();
 constexpr bool bcHasJump(uint8_t bc) {
 	return bc == static_cast<uint8_t>(Bc::JMP) || bc == static_cast<uint8_t>(Bc::JMPIF)
 		|| bc == static_cast<uint8_t>(Bc::JMPIFNOT) || bc == static_cast<uint8_t>(Bc::FORPREP)
-		|| bc == static_cast<uint8_t>(Bc::FORLOOP) || bc == static_cast<uint8_t>(Bc::ISNEXT);
+		|| bc == static_cast<uint8_t>(Bc::FORLOOP) || bc == static_cast<uint8_t>(Bc::ISNEXT)
+		|| bc == static_cast<uint8_t>(Bc::ITERL);
 }
 
-// Comparisons and ITERN skip their successor when taken.
+// Comparisons skip their successor when taken.
 constexpr bool bcSkipsNext(uint8_t bc) {
-	return bc == static_cast<uint8_t>(Bc::ITERN)
-		|| (bc >= BC_COMPARE_FIRST_VK && bc < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT);
+	return bc >= BC_COMPARE_FIRST_VK && bc < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT;
 }
 
 // Operations that never continue at their successor.
 constexpr bool bcEndsFlow(uint8_t bc) {
-	return bc == static_cast<uint8_t>(Bc::JMP) || bc == static_cast<uint8_t>(Bc::RET)
-		|| bc == static_cast<uint8_t>(Bc::RFE);
+	return bc == static_cast<uint8_t>(Bc::JMP) || bc == static_cast<uint8_t>(Bc::ISNEXT)
+		|| bc == static_cast<uint8_t>(Bc::RET) || bc == static_cast<uint8_t>(Bc::RFE);
 }
 
 // One instruction in the semantic operand model of opcode.h. Constants are

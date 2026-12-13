@@ -56,7 +56,7 @@ bool FrameLoopState::prepareScheduledFrame(Runtime& runtime) {
 	if (!frameActive) {
 		return runtime.frameScheduler.startScheduledFrame(runtime);
 	}
-	if (runtime.machine.scheduler.acceptedCpuCycles() != 0 || runtime.machine.cpu.allocationReady()) return true;
+	if (runtime.machine.scheduler.acceptedCpuCycles() != 0) return true;
 	if (frameState.cycleBudgetRemaining <= 0) {
 		return runtime.frameScheduler.refillFrameBudget(runtime, frameState);
 	}
@@ -120,7 +120,11 @@ bool FrameLoopState::runUpdatePhase(Runtime& runtime) {
 		if (consumeSystemReset(runtime)) {
 			return false;
 		}
-		if (result == CpuExecutionResult::Halted && cpu.getFrameDepth() == 0) {
+		// A completion call returned inside the frame: the cart below it continues.
+		if (result == CpuExecutionResult::Returned) {
+			continue;
+		}
+		if (result == CpuExecutionResult::Halted && !cpu.hasFrame()) {
 			runtime.m_pendingCall = Runtime::PendingCall::None;
 			runtime.frameScheduler.clearQueuedTime();
 			abandonFrameState(runtime);
@@ -148,7 +152,7 @@ InstructionStepResult FrameLoopState::runUpdateInstruction(Runtime& runtime) {
 		return InstructionStepResult::Blocked;
 	}
 	const InstructionStepResult result = runtime.cpuExecution.runInstruction(runtime, frameState);
-	if (cpu.getFrameDepth() == 0) {
+	if (!cpu.hasFrame()) {
 		runtime.m_pendingCall = Runtime::PendingCall::None;
 		runtime.frameScheduler.clearQueuedTime();
 		abandonFrameState(runtime);

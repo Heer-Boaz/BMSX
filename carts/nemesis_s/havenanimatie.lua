@@ -175,7 +175,7 @@ function haven:hit_tile(x, y, projectile)
     if (frame->flags & cargo) == 0 then return end
 
     if live == nil then live = cargo_state(self, address) end
-    local tick<const> = world.gameplay_time_ms
+    local tick<const> = world.gameplay_time_ms()
     local hits = live.blast_hits
     if hits == nil then hits = {}; live.blast_hits = hits end
     if projectile.continuous_damage and hits[projectile] == tick then return end

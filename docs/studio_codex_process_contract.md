@@ -17,7 +17,7 @@ The installed executable supplies its own current TypeScript protocol with:
 ```sh
 codex --version
 codex app-server generate-ts --experimental --out /tmp/bmsx-codex-protocol
-npm run test:codex-contract
+npm test -- codex-contract
 ```
 
 The original audit used an exact version gate; that gate has been removed.
@@ -155,7 +155,7 @@ other server request. There is no OS-wide protection against a hostile same-user
 altering the binary or directories; this is process/capability ownership, not an
 OS sandbox certification.
 
-`npm run test:codex-session` covers the real adapter against local Responses SSE,
+`npm test -- codex-session` covers the real adapter against local Responses SSE,
 unowned MCP and changed config, version metadata, profile exclusivity,
 turn interruption/admission/disconnect and late replies. Faulty stdio peers also
 cover out-of-order responses amid 10,000 notifications, nested requests, malformed
@@ -321,8 +321,7 @@ format needs offline recovery: establish that its old workloads have stopped
 unlinking it. Crashes of the new implementation do not produce this condition.
 
 The helper is an optional Node-host product, built by
-`npm run build:product:node-host-tools`. Existing `serve:dist` and
-`serve:dist:wsl` pre-lifecycles prepare it automatically. Direct server execution
+`npm run build:product -- --target node-host-tools`. The `npm run serve` pre-lifecycle prepares it automatically. Direct server execution
 and Connect never invoke a compiler. Immutable executable generations and an
 atomic publication keep running binaries separate from builds.
 
@@ -342,36 +341,3 @@ This is process/resource lifetime ownership, not a hostile-code sandbox. It does
 not claim ownership of pre-existing external services or tasks deliberately
 moved out of the scope through a service manager. A stuck kernel task can prevent
 safe reuse; no timeout converts that into permission to erase its files.
-
-### References and validation
-
-Production implementations studied before this revision:
-
-- [systemd transient-scope launch](https://github.com/systemd/systemd/blob/main/src/run/run.c),
-  [job-completion observation](https://github.com/systemd/systemd/blob/main/src/shared/bus-wait-for-jobs.c)
-  and [unit collection rules](https://github.com/systemd/systemd/blob/main/src/core/unit.c).
-- [runc/cgroups user-manager connection](https://github.com/opencontainers/cgroups/blob/main/systemd/user.go)
-  and [scope lifecycle](https://github.com/opencontainers/cgroups/blob/main/systemd/common.go).
-- [Microsoft hcsshim job ownership](https://github.com/microsoft/hcsshim/blob/main/internal/jobobject/jobobject.go)
-  and [atomic process/job startup](https://github.com/microsoft/hcsshim/blob/main/internal/exec/exec.go).
-- [Windows Job Object lifetime](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects),
-  [startup attributes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute)
-  and [Node exit versus stream closure](https://nodejs.org/api/child_process.html#event-exit).
-
-Evidence for this revision is retained under
-`.bmsx/authoring/codex-kernel-ownership-20261003/`. Linux/WSL and native Windows
-checks exercise real OS processes, detached grandchildren, paused/inherited RPC
-pipes, shutdown, host/controller SIGKILL, and profile reuse after recovery.
-The actual existing server and installed Codex were exercised with a deliberately
-held **local** plugin Git checkout: controller SIGKILL, explicit stream error,
-server still available, successful reconnect, old checkout confirmed stopped,
-and account sentinel retained. No account login, token copy or paid inference
-was used. This is host/process evidence, not a visual Studio or model-quality
-claim. The separate runtime-product probe uses a relocated bundle without build
-sources/compiler and with an empty PATH.
-
-On 2026-10-03, 84 Linux/WSL integration checks and 20 native Windows checks passed
-(three POSIX-only cases skipped on Windows). A separate 250-cycle immediate-exit/
-reacquisition probe reused the same kernel-scope identity successfully. A missing
-user-manager probe rejected admission explicitly without a fallback or unfinished
-marker. Node/tests/scripts typechecks and the architecture-boundary audit passed.

@@ -1,28 +1,13 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
-import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import { linkTestSystemBlua32 } from './blua32';
-import { STRING_FIRMWARE_PATHS } from './firmware_modules';
+import { BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
+import { biosModules } from './required_modules';
 import { systemCaseSource } from './system_case_rom';
 
 /** Actual firmware compiler/REPL and the production packed diagnostic directory. */
 function compileFrameEvaluationProgram(execution: string, optLevel: 0 | 3, includeDiagnostics = true) {
-	const modules = [
-		...['base', 'number/parse', 'table', 'coroutine', ...STRING_FIRMWARE_PATHS, 'debug/scopes', 'debug/frame_scopes', 'debug/frame', 'shell/repl'],
-		...readdirSync('machine/bios/compiler').filter(name => name.endsWith('.lua')).sort().map(name => `compiler/${name.slice(0, -4)}`),
-	].map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
-	modules.push({ path: 'bmsx/blua32', source: BLUA32_FIRMWARE_MODULE_SOURCE },
-		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
-		{ path: 'frame_test/primitives', source: `frame_count = __bmsx_frame_count
-running_thread = __bmsx_coroutine_running
-frame_header = __bmsx_frame_header
-get_frame_register = __bmsx_get_frame_register
-set_frame_register = __bmsx_set_frame_register
-get_frame_upvalue = __bmsx_get_frame_upvalue
-set_frame_upvalue = __bmsx_set_frame_upvalue
-create_thread = __bmsx_coroutine_create
-yield_thread = __bmsx_coroutine_yield` });
 	const source = `require('base')
 table = require('table')
 string = require('string')
@@ -35,9 +20,20 @@ require('frame_test/primitives')
 escaped = false
 optimization_level = ${optLevel}
 ${execution}`;
-	return linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source, 'frame_test').chunk!,
-		modules.map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path).chunk! })),
-		{ entrySource: source, optLevel, programDomain: 'system' }),
+	const { chunk } = parseLuaChunk(source, 'frame_test');
+	const modules = biosModules([chunk], [
+		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
+		{ path: 'frame_test/primitives', source: `frame_count = __bmsx_frame_count
+running_thread = __bmsx_coroutine_running
+frame_header = __bmsx_frame_header
+get_frame_register = __bmsx_get_frame_register
+set_frame_register = __bmsx_set_frame_register
+get_frame_upvalue = __bmsx_get_frame_upvalue
+set_frame_upvalue = __bmsx_set_frame_upvalue
+create_thread = __bmsx_coroutine_create
+yield_thread = __bmsx_coroutine_yield` },
+	]);
+	return linkTestSystemBlua32(compileLuaChunkToProgram(chunk, modules, { entrySource: source, optLevel, programDomain: 'system', stringIndexModule: BIOS_STRING_INDEX_MODULE }),
 		includeDiagnostics ? new Map([{ path: 'frame_test', source }, ...modules].map(module => [module.path, { displayPath: `${module.path}.lua`, source: module.source }])) : null);
 }
 
@@ -85,11 +81,11 @@ export const frameEvaluationCases = {
 local function rom()
 ${indexChains}
 end
-assert(rom()(64, string))
+assert(rom()(64))
 local loaded = assert(load([=[
 ${indexChains}
 ]=]))
-assert(loaded()(128, string))
+assert(loaded()(128))
 return true`,
 	pattern_matches: `
 local function rom()
@@ -200,6 +196,12 @@ assert(coroutine.resume(co) and count==2 and coroutine.status(co)=='dead')
 return true`,
 	generic_for: `
 assert(assert(load([=[${genericFor}]=]))())
+-- Reuse the compiler's stack after unwinding through nested calls, including on hot paths.
+for i = 1, 10 do
+ assert(load('local x <const> = 1; x = 2') == nil)
+ assert(load('return 1 +') == nil)
+ assert(assert(load('return 1'))() == 1)
+end
 local invalid = load('for k,v in next,{} do k = 1 end')
 assert(invalid == nil)
 local visit = assert(load('local s=0; for k,v in next,... do v=v+1; s=s+v end; return s'))
@@ -417,10 +419,10 @@ return exercise(42)
 	physical_header: `
 local thread<const> = running_thread()
 local index<const> = frame_count(thread) - 1
-local address<const>, pc<const>, site<const>, completion<const>, domain<const>, exception<const> = frame_header(thread, index)
-assert(select('#', frame_header(thread, index)) == 6)
+local address<const>, pc<const>, site<const>, completion<const>, domain<const>, exception<const>, protected<const> = frame_header(thread, index)
+assert(select('#', frame_header(thread, index)) == 7)
 assert(address > 0 and pc > 0 and site > 0)
-assert(not completion and domain == 0xffffffff and not exception)
+assert(not completion and domain == 0xffffffff and not exception and protected)
 return true`,
 	retired_scope_metadata: `
 local weak<const> = setmetatable({}, { __mode = 'v' })
@@ -648,7 +650,7 @@ local nested = function(...)
  assert(sizeof(cell) == 20 and offsetof(cell.tail) == 16)
  return inner.words[3], inner.tail, &inner.tail - inner
 end
-local exercise = function(...)
+local exercise = function(nested, ...)
  local index<const> = frame_count(running_thread()) - 1
  local names<const> = frame_bindings.resolve(index, 0)
  local ok, a, b, offset = repl.evaluate('return nested()', '=scoped-types', 'frame', index, names)
@@ -660,7 +662,7 @@ local exercise = function(...)
  assert(sizeof(cell) == 12 and offsetof(cell.tail) == 8)
  return true
 end
-return exercise()`,
+return exercise(nested)`,
 	static_storage_identity: `
 bss buffered: word
 data writable: word = 11
@@ -672,7 +674,7 @@ local nested = function(...)
  *buffered = *buffered + 1
  return { buffered = buffered, writable = writable, frozen = frozen }
 end
-local exercise = function(...)
+local exercise = function(nested, ...)
  local index<const> = frame_count(running_thread()) - 1
  local names<const> = frame_bindings.resolve(index, 0)
  local ok, cells = repl.evaluate('return nested()', '=static-identity', 'frame', index, names)
@@ -685,7 +687,7 @@ local exercise = function(...)
  return true
 end
 *buffered = 40
-return exercise()`,
+return exercise(nested)`,
 	call_results: `
 local exercise = function(tuple, spread, receiver, wide, ...)
  local index<const> = frame_count(running_thread()) - 1
@@ -714,11 +716,14 @@ local exercise = function(tuple, spread, receiver, wide, ...)
  assert(tuple() == 7 and spread(true) == true and receiver.value == 40 and wide() == 0)
  return true
 end
+-- More results than a function has register slots (LJ_MAX_SLOTS).
+local wide_values<const> = {}
+for i = 0, 259 do wide_values[i + 1] = i end
 return exercise(
  function(...) return 7, nil, false, 9, nil end,
  function(...) return ... end,
  { value = 40, spread = function(self, ...) return self.value, ... end },
- function(...) return ${Array.from({ length: 260 }, (_, index) => index).join(',')} end)`,
+ function(...) return table.unpack(wide_values, 1, 260) end)`,
 	lexical_names: `
 setglobal('folded', 999)
 setglobal('unreferenced', 999)
@@ -749,7 +754,7 @@ return callback(3)`,
 local make = function(seed)
  local captured = seed
  local exercise = function(value, ...)
-  local object<const> = { answer = 10 }
+  local object<const> = { answer = captured }
   local shadow = { answer = 20 }
   local folded = 17
   local index<const> = frame_count(running_thread()) - 1
@@ -801,13 +806,13 @@ local run = function(seed, ...)
  end
  local names, label, total = inspect(2)
  assert(label == 'inspect' and total == 42)
- assert(names.captured.available and names.value.available == (optimization_level == 0))
+ assert(names.captured.available and names.value.available)
  assert(names.captured.upvalue == (optimization_level == 0))
  assert(names.seed ~= nil and not names.seed.available)
  assert(names.inspect ~= nil and not names.inspect.available, 'const function declarations are recursive in BLua')
  assert(names.total == nil and names.names == nil, 'later caller locals are outside the definition scope')
  local names, label, total = inspect(3)
- assert(label == 'inspect' and total == 43 and names.value.available == (optimization_level == 0))
+ assert(label == 'inspect' and total == 43 and names.value.available)
  return true
 end
 return run(40)`,
@@ -913,7 +918,10 @@ local create = function(...)
  weak[1] = co
  assert(coroutine.resume(co, 17))
 end
-create()
+-- A live frame's dead registers stay marked up to its framesize, as in
+-- LuaJIT (lj_gc.c gc_traverse_frames). Run create on a thread that ends, so
+-- only the escaped accessor could still reach the completed coroutine.
+assert(coroutine.resume(coroutine.create(create)))
 halt_until_irq
 assert(weak[1] == nil, 'an escaped accessor must not retain the completed thread')
 local ok, message = pcall(escaped)
@@ -923,8 +931,7 @@ return true`,
 local exercise = function(value, ...)
  local index<const> = frame_count(running_thread()) - 1
  local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
- local loader<const>, protected<const> = lua_compiler.load, pcall
- lua_compiler.load = false
+ local protected<const> = pcall
  pcall = false
  local ok, result = repl.evaluate('value = value + 1; return value', '=private-loader', 'frame', index, names)
  assert(ok and result == 18 and value == 18)
@@ -932,7 +939,6 @@ local exercise = function(value, ...)
  assert(not ok and message == 'private protection' and value == 19)
  ok, message = protected(escaped)
  assert(not ok and message == 'Selected frame evaluation has ended.')
- lua_compiler.load = loader
  pcall = protected
  return true
 end

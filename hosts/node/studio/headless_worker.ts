@@ -71,8 +71,8 @@ class HeadlessStudioRuntime {
 	private closing = false;
 	private disposal: Promise<void> | undefined;
 
-	public constructor(systemRom: Uint8Array, cartridgeSlots: readonly [Uint8Array | null, Uint8Array | null]) {
-		this.runtime = initializeMachineRuntime(systemRom, cartridgeSlots, PSX_MACHINE_SPEC, this.input);
+	public constructor(systemRom: Uint8Array, cartridgeRom: Uint8Array) {
+		this.runtime = initializeMachineRuntime(systemRom, cartridgeRom, PSX_MACHINE_SPEC, this.input);
 		this.backend = new HeadlessGPUBackend(256, 212, this.runtime.model.gxGpuVramBytes);
 		this.presenter = initializeMachineVideoPresenter(this.runtime, this.videoOutput, this.backend);
 		this.presenter.crt_postprocessing_enabled = false;
@@ -89,15 +89,15 @@ class HeadlessStudioRuntime {
 	}
 
 	public async initialize(options: HeadlessStudioOptions, systemRom: Uint8Array,
-		cartridgeSlots: readonly [Uint8Array | null, Uint8Array | null]): Promise<void> {
-		const media = await loadRomToolingMedia(systemRom, cartridgeSlots);
+		cartridgeRom: Uint8Array): Promise<void> {
+		const media = await loadRomToolingMedia(systemRom, cartridgeRom);
 		const catalog = createLoadedProjectSourceCatalog({ admission: options.project.system, layer: media.system },
-			[{ admission: options.project.cartridge, layer: media.cartridgeSlots[0]! }]);
+			[{ admission: options.project.cartridge, layer: media.cartridge! }]);
 		this.catalog = catalog;
 		this.workbench = await prepareWorkbenchRuntime(media, this.runtime, this.presenter, this.presentation,
 			encodePngImage, decodeImage, this.videoOutput, new WorkbenchPreferences(new MemoryStorage()), this.input, this.audioOutput, this.tasks, this.execution,
 			this.rewind, this.hostMenu, new MemoryStorage(), options.project.cartridge, { catalog,
-				systemContextId: options.project.system.id, cartridgeContextIds: [options.project.cartridge.id, null] },
+				systemContextId: options.project.system.id, cartridgeContextId: options.project.cartridge.id },
 			options.recoveryIdentity, new WorkerWorkspaceRecordProvider(parentPort!), this.clock, new HeadlessClipboard(),
 			new IdeMicrotaskQueue(), this.log,
 			() => new NodeGraphLayoutEngine(new Worker(new URL('../../../ide/node/graph_layout_worker.cjs', import.meta.url))),
@@ -195,12 +195,9 @@ async function main(): Promise<void> {
 	const options: HeadlessStudioOptions = workerData;
 	let studio: HeadlessStudioRuntime | undefined;
 	try {
-		const [systemRom, slot0, slot1] = await Promise.all([readFile(options.systemRomPath),
-			options.cartridgeSlots[0] === null ? null : readFile(options.cartridgeSlots[0]),
-			options.cartridgeSlots[1] === null ? null : readFile(options.cartridgeSlots[1])]);
-		const cartridgeSlots = [slot0, slot1] as const;
-		studio = new HeadlessStudioRuntime(systemRom, cartridgeSlots);
-		await studio.initialize(options, systemRom, cartridgeSlots);
+		const [systemRom, cartridgeRom] = await Promise.all([readFile(options.systemRomPath), readFile(options.cartridgeRomPath)]);
+		studio = new HeadlessStudioRuntime(systemRom, cartridgeRom);
+		await studio.initialize(options, systemRom, cartridgeRom);
 		parentPort!.on('message', (message: HeadlessStudioRequest) => {
 			void studio!.handle(message).catch(async error => {
 				parentPort!.postMessage({ type: 'failed', error });

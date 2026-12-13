@@ -1,3 +1,4 @@
+module<const>
 local create<const> = __bmsx_coroutine_create
 local resume<const> = __bmsx_coroutine_resume
 local yield<const> = __bmsx_coroutine_yield

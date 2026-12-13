@@ -10,11 +10,10 @@ import * as io from '../../machine/ts/spec/bmsx/io';
 import { IO_WORD_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { geometryVectors } from '../conformance/geometry/vectors';
-import { cartridgeSlots } from '../helpers/cartridge';
 
 function overlapCase() {
 	const vector = geometryVectors().find(vector => vector.name === 'overlap-overlap')!;
-	const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	for (const [address, word] of vector.writes) memory.writeMappedWord(address, word);
 	const read = (address: number) => memory.readMappedWord(address);
 	const job: GeometryJobState = {

@@ -56,7 +56,7 @@ function createInputControllerFixture() {
 	const source: InputSource = { devices: () => [pad], subscribe: sink => pad.subscribe(sink) };
 	const input = new Input(clock, source, pad.gamepadIndex);
 	const snapshot = createInputControllerSnapshot();
-	const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const supervisorPort = { supervisorContextActive: () => false, requestSupervisorLineEdge() {} } as SystemController;
 	const controller = new InputController(memory, input, supervisorPort);
 	controller.reset();

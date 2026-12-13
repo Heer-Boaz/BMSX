@@ -41,5 +41,5 @@ for (const receivers of [32, 256]) {
 	assert.ok(retainedCount > 0);
 	console.log(JSON.stringify({ receivers, sourceUtf16: source.length, queryMilliseconds, retainedQueryMicroseconds,
 		metrics: snapshot.symbolResolver.getSemanticQueryMetrics(),
-		boundary: 'retained file facts; fresh workspace plus every uncalled receiver-field query; retained lookups separately; no parsing, rendering, guest execution, Hot Resume or heap-allocation measurement' }));
+		boundary: 'retained file facts; fresh workspace plus every uncalled receiver-field query; retained lookups separately; no parsing, rendering, guest execution or heap-allocation measurement' }));
 }

@@ -184,6 +184,9 @@ test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool
 	script.gp0({0xe1000118u, 0x65000000u, 0x00200000u, 0u, 0x00010004u});
 	script.gp0({0x80000000u, 0x00200000u, 0x00300000u, 0x00010004u});
 	script.gp0({0xc0000000u, 0x00300000u, 0x00010003u});
+	// GPUREAD holds pixels only once the queued drawing has finished; the
+	// guest spends that time on unrelated stores.
+	for (unsigned store = 0; store < 96; ++store) script.write(ReadbackTail, 0u);
 	script.constant(1, IO_GX_GPU_GP0);
 	script.code.push_back(instructionABC(u8(Bc::LDU32), 2, 1, 0));
 	script.constant(1, ReadbackResult);
@@ -242,7 +245,7 @@ Result runStream(const test::Blua32TestRom& rom, bool threaded, GxGpuDrawTargetM
 		++observation->rumbleCalls;
 		return observation->acceptRumble;
 	}});
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	if (largeUpload) {
 		runtime.machine.memory.writeU32(UploadPacket, 0xa0000000u);
@@ -407,7 +410,7 @@ void testSubmissionFailure(const test::Blua32TestRom& rom, FailedSubmissionOwner
 	observed.throwOnEmission = failedOwner == FailedSubmissionOwner::Producer;
 	observation = &observed;
 	LibretroInput input([]() -> bool { return false; });
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto ownedBackend = std::make_unique<OpenGLES2Backend>(256, 256, false, PSX_MACHINE_SPEC.gxGpuVramBytes, GxGpuDrawTargetMode::FullVram);
 	auto& backend = *ownedBackend;
@@ -500,12 +503,12 @@ retro_hw_render_callback frontendHardware{};
 std::thread::id frontendThread;
 unsigned frontendFrames = 0;
 bool frontendShutdown = false;
-BmsxGuestProgressInterfaceV1 frontendGuestProgress{};
+BmsxGuestProgressInterface frontendGuestProgress{};
 retro_game_geometry frontendGeometry{};
 GLuint frontendFramebuffer = 0u, frontendTexture = 0u;
 unsigned frontendTargetWidth = 0u, frontendTargetHeight = 0u;
 unsigned frontendSequence = 0u, frontendGeometrySequence = 0u, frontendFramebufferSequence = 0u;
-bool frontendInsideRun = false, frontendCapture = false;
+bool frontendInsideRun = false, frontendCapture = false, frontendThreaded = false;
 unsigned frontendVideoWidth = 0u, frontendVideoHeight = 0u;
 std::vector<u8> frontendPixels;
 
@@ -530,10 +533,10 @@ uintptr_t frontendGetFramebuffer() {
 bool frontendEnvironment(unsigned command, void* data) {
 	require(std::this_thread::get_id() == frontendThread, "libretro environment callbacks remain on the frontend thread");
 	switch (command) {
-	case BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE_V1:
-		frontendGuestProgress = *static_cast<BmsxGuestProgressInterfaceV1*>(data);
+	case BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE:
+		frontendGuestProgress = *static_cast<BmsxGuestProgressInterface*>(data);
 		return true;
-	case BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK_V1:
+	case BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK:
 		*static_cast<bool*>(data) = true;
 		return true;
 	case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
@@ -545,6 +548,7 @@ bool frontendEnvironment(unsigned command, void* data) {
 		if (std::strcmp(variable.key, "bmsx_render_backend") == 0) variable.value = "gles2";
 		else if (std::strcmp(variable.key, "bmsx_rewind_recording") == 0) variable.value = "off";
 		else if (std::strcmp(variable.key, "bmsx_crt_postprocessing") == 0) variable.value = "off";
+		else if (std::strcmp(variable.key, "bmsx_gles2_threaded") == 0) variable.value = frontendThreaded ? "on" : "off";
 		else return false;
 		return true;
 	}
@@ -587,7 +591,7 @@ void testLibretroEntry(const test::Blua32TestRom& rom, bool threaded) {
 		std::ofstream file(cartPath, std::ios::binary);
 		file.write(reinterpret_cast<const char*>(cart.data()), cart.size());
 	}
-	setenv("BMSX_GLES2_THREADED", threaded ? "1" : "0", 1);
+	frontendThreaded = threaded;
 	glGenFramebuffers(1, &frontendFramebuffer);
 	glGenTextures(1, &frontendTexture);
 	retro_set_environment(frontendEnvironment);
@@ -704,7 +708,6 @@ void testLibretroEntry(const test::Blua32TestRom& rom, bool threaded) {
 	require(sceneBytes != 0u, "the saved raw scanout fits the existing libretro envelope");
 	writeLE32(envelope.data() + 4u, static_cast<u32>(sceneBytes));
 	{
-		setenv("BMSX_GLES2_THREADED", threaded ? "1" : "0", 1);
 		retro_init();
 		retro_get_system_av_info(&av);
 		frontendGeometry = av.geometry;
@@ -714,7 +717,7 @@ void testLibretroEntry(const test::Blua32TestRom& rom, bool threaded) {
 		frontendSequence = frontendGeometrySequence = frontendFramebufferSequence = 0u;
 		require(retro_unserialize(envelope.data(), envelope.size()), "a fresh core restores the saved 256x192 scene");
 		require(frontendSequence == 0u, "restore neither acquires a frontend target nor publishes video parameters");
-		BmsxGuestProgressV1 before, after;
+		BmsxGuestProgress before, after;
 		frontendGuestProgress.read_progress(&before);
 		require(before.tick_sequence == scene.machineState.frameScheduler.lastTickSequence,
 			"progress reports the restored machine tick rather than a host call count");
@@ -742,7 +745,6 @@ void testLibretroEntry(const test::Blua32TestRom& rom, bool threaded) {
 	glBindFramebuffer(GL_FRAMEBUFFER, 0u);
 	glDeleteFramebuffers(1, &frontendFramebuffer);
 	glDeleteTextures(1, &frontendTexture);
-	unsetenv("BMSX_GLES2_THREADED");
 	std::filesystem::remove_all(directory);
 	std::cout << "GX-WORKER:PASS libretro-entry lifecycle\n";
 }

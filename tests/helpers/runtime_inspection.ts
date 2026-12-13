@@ -2,7 +2,6 @@ import { RuntimeInstructionObservers } from '../../ide/runtime/instruction_obser
 import { RuntimeEventHistory } from '../../ide/runtime/event_history';
 import { RuntimeGpuHistory } from '../../ide/runtime/gpu_history';
 import { RuntimeGteHistory } from '../../ide/runtime/gte_history';
-import { HotResumeService } from '../../ide/workbench/services/execution/hot_resume';
 import { Input } from '../../hosts/common/input/manager';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
 import { HeadlessInputHub } from '../../hosts/node/headless/input';
@@ -55,10 +54,7 @@ export function createRuntimeInspectionFixture(runtime: Runtime, sources: Runtim
 	const actorExecution = new ActorExecutionService(runtime, sources, guest, debuggerState, fault, tasks, execution, rewind);
 	const boots = new BootService(models, sources, fault, runtime, tasks, execution, audio, new Map());
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
-	const hotResumes = new HotResumeService(models, sources, guest, fault, debuggerState,
-		input, runtime, tasks, execution, new Map());
-	hotResumes.onDidApply(() => events.beginTimeline());
 	// This fixture attaches inspection to an already reset runtime, not cold startup.
 	boots.didReplaceMachine();
-	return { observers, events, gteHistory, gpuHistory, hotResumes, boots, models, storage, input, actorExecution, debuggerExecution, luaEvaluation, audio, frameNavigation, gameCapture, presenter, presentation, backend, inspection, runtime, sources, guest, debuggerState, execution, tasks, rewind, fault };
+	return { observers, events, gteHistory, gpuHistory, boots, models, storage, input, actorExecution, debuggerExecution, luaEvaluation, audio, frameNavigation, gameCapture, presenter, presentation, backend, inspection, runtime, sources, guest, debuggerState, execution, tasks, rewind, fault };
 }

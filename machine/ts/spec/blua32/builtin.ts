@@ -11,7 +11,7 @@ export const enum BuiltinFunctionId {
 	Error = 9,
 	PCall = 10,
 	XPCall = 11,
-	SetStringIndex = 12,
+	RawLen = 12,
 	CoroutineCreate = 13,
 	CoroutineResume = 14,
 	CoroutineYield = 15,
@@ -44,17 +44,18 @@ export const enum BuiltinFunctionId {
 	Metafield = 42,
 	TableJoin = 43,
 	StringReplacement = 44,
+	TableCreate = 45,
 }
 
-export const BUILTIN_FUNCTION_COUNT = 45;
+export const BUILTIN_FUNCTION_COUNT = 46;
 
 export const BUILTIN_CYCLES = new Uint8Array([
-	2, 2, 1, 1, 1, 1, 1, 1, // GetMetatable .. Type
-	2, 2, 4, 4, 1, 4, 4, 4, // StringChar .. CoroutineYield
-	4, 4, 4, 4, 1, 1, 1, 1, // CoroutineStatus .. GetFrameRegister
-	1, 1, 1, 1, 1, 2, 2, 2, // SetFrameRegister .. TableCopy
-	2, 1, 4, 16 * 4, 1, 1, 1, 1, // StringFromBytes .. ScalarLiteral (RandomSeed warms up sixteen rounds)
-	4, 2, 2, 2, 1, // ParseNumber, TablePack, Metafield, TableJoin, StringReplacement
+	52, 39, 48, 66, 66, 67, 75, 118,
+	100, 48, 44, 44, 48, 160, 64, 64,
+	48, 48, 64, 48, 48, 48, 48, 48,
+	48, 48, 48, 48, 48, 32, 111, 255,
+	128, 48, 48, 96, 48, 48, 64, 64,
+	128, 128, 48, 255, 128, 160,
 ]);
 
 export interface LuaBootPrimitive {
@@ -75,7 +76,6 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_error', id: BuiltinFunctionId.Error },
 	{ name: '__bmsx_pcall', id: BuiltinFunctionId.PCall },
 	{ name: '__bmsx_xpcall', id: BuiltinFunctionId.XPCall },
-	{ name: '__bmsx_set_string_index', id: BuiltinFunctionId.SetStringIndex },
 	{ name: '__bmsx_coroutine_create', id: BuiltinFunctionId.CoroutineCreate },
 	{ name: '__bmsx_coroutine_resume', id: BuiltinFunctionId.CoroutineResume },
 	{ name: '__bmsx_coroutine_yield', id: BuiltinFunctionId.CoroutineYield },
@@ -96,6 +96,7 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_string_sub', id: BuiltinFunctionId.StringSub },
 	{ name: '__bmsx_table_copy', id: BuiltinFunctionId.TableCopy },
 	{ name: '__bmsx_table_pack', id: BuiltinFunctionId.TablePack },
+	{ name: '__bmsx_table_create', id: BuiltinFunctionId.TableCreate },
 	{ name: '__bmsx_table_join', id: BuiltinFunctionId.TableJoin },
 	{ name: '__bmsx_string_replacement', id: BuiltinFunctionId.StringReplacement },
 	{ name: '__bmsx_string_from_bytes', id: BuiltinFunctionId.StringFromBytes },
@@ -104,6 +105,7 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_randomseed', id: BuiltinFunctionId.RandomSeed },
 	{ name: '__bmsx_asstring', id: BuiltinFunctionId.AsString },
 	{ name: '__bmsx_rawequal', id: BuiltinFunctionId.RawEqual },
+	{ name: '__bmsx_rawlen', id: BuiltinFunctionId.RawLen },
 	{ name: '__bmsx_presentation', id: BuiltinFunctionId.Presentation },
 	{ name: '__bmsx_metafield', id: BuiltinFunctionId.Metafield },
 	{ name: '__bmsx_parsenumber', id: BuiltinFunctionId.ParseNumber },

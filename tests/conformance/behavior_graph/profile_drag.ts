@@ -1,7 +1,7 @@
 import { KeyModifier } from '../../../hosts/common/input/text';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import { PointerHoverService } from '../../../ide/input/pointer/hover';
 import { PointerButton } from '../../../hosts/common/input/pointer_event';
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ import { HostOverlayQuadStream } from '../../../machine/ts/render/host_overlay/q
 Object.assign(editorViewState, { font: new EditorFont('tiny'), viewportWidth: 384, viewportHeight: 288, lineHeight: 6, editorAreaTop: 24, editorAreaBottom: 276 });
 for (const siblings of [24, 1024]) {
 	const source = `local trees<const> = require('cartlib/behaviour_tree/library')\nlocal child<const> = { type = 'wait', duration_ticks = 2 }\ntrees.register('profile', { root = { type = 'sequence', children = { ${'child,'.repeat(siblings)} } } })`;
-	const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'drag.lua', location: { kind: 'workspace' as const, path: 'drag.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'drag.lua', source: { type: 'lua', resid: 'drag' } }, 'lua', source);
+	const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'drag.lua', location: { kind: 'workspace' as const, path: 'drag.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'drag.lua', source: { type: 'lua', resid: 'drag' } }, 'lua', source);
 	const analysis = buildResourceLuaSemanticFixtureFile(source, model.resource);
 	const document = buildBehaviorSourceDocument(model.resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([analysis], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects'])));
 	const state = createBehaviorLensViewState(document, model, 'graph', assert.fail);

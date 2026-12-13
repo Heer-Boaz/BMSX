@@ -4,7 +4,7 @@ import { OpCode, decodeValueCount } from '../../../machine/ts/spec/blua32/opcode
 import { Bc, decodeOperation, type DecodedOperation } from '../../../machine/ts/spec/blua32/bytecode';
 import { BC_NAMES, OPCODE_NAMES } from '../lua/opcode_metadata';
 import { formatInteger } from '../../../machine/ts/common/number_format';
-import { numberConstantText } from '../lua/number';
+import { numberConstantText, type NumberConstant } from '../lua/number';
 import {
 	type Blua32EncodedConstant,
 	type Blua32ImageLayout,
@@ -90,7 +90,13 @@ const formatBlua32Value = (constant: Blua32EncodedConstant): string => {
 		case true:
 			return 'true';
 	}
-	return typeof constant === 'string' ? JSON.stringify(constant) : numberConstantText(constant);
+	if (typeof constant === 'string') return JSON.stringify(constant);
+	switch (constant.kind) {
+		case 'builtin': return `builtin#${constant.id}`;
+		case 'rom_function': return `function@${constant.address.toString(16).padStart(8, '0')}`;
+		case 'rom_table': return `table@${constant.address.toString(16).padStart(8, '0')}`;
+		default: return numberConstantText(constant);
+	}
 };
 
 const formatSourceConst = (
@@ -224,7 +230,7 @@ const formatSourceGlobalSlotOperand = (
 
 const formatSourceFunctionOperand = (source: Blua32DisassemblySource, constantIndex: number, options: DisassemblyOptions): string => {
 	const constant = source.image.constants[constantIndex];
-	if (typeof constant !== 'object' || constant === null) {
+	if (typeof constant !== 'object' || constant === null || constant.kind !== 'integer') {
 		return formatSourceConst(source, constantIndex, options);
 	}
 	const address = constant.word >>> 0;
@@ -236,6 +242,18 @@ const formatSourceFunctionOperand = (source: Blua32DisassemblySource, constantIn
 		text += ` (${source.symbols.metadata.functionIds[functionIndex]})`;
 	}
 	return text;
+};
+
+// TDUP's constant is its template's ordinal (LuaJIT's KGC table).
+const formatSourceTemplateOperand = (source: Blua32DisassemblySource, constantIndex: number, options: DisassemblyOptions): string => {
+	const ordinal = (source.image.constants[constantIndex] as NumberConstant).word;
+	if (!options.showConsts) return `template${ordinal}`;
+	const template = source.image.tableTemplates[ordinal];
+	const fields = template.array.map(formatBlua32Value);
+	for (let index = 0; index < template.entries.length; index += 2) {
+		fields.push(`[${formatBlua32Value(template.entries[index])}]=${formatBlua32Value(template.entries[index + 1])}`);
+	}
+	return `template${ordinal}{${fields.join(', ')}}`;
 };
 
 const sourceRangeAtPc = (source: Blua32DisassemblySource, pc: number): SourceRange | null => {
@@ -256,12 +274,14 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'src', b)];
 		case OpCode.TBC:
 			return [registerOperand('a', 'closing value', a)];
+		case OpCode.ERRNNIL:
+			return [registerOperand('a', 'global value', a)];
 		case OpCode.KBOOL:
 			return [registerOperand('a', 'dst', a), plainOperand('b', 'value', String(b !== 0))];
 		case OpCode.SETLIST:
 			return [registerOperand('a', 'table', a), plainOperand('bx', 'first key', formatInteger(bx + 1))];
 		case OpCode.ITERN:
-			return [registerOperand('a', 'iterator base', a), registerOperand('b', 'result base', b), plainOperand('c', 'count', c.toString())];
+			return [registerOperand('a', 'control', a), plainOperand('c', 'results', (c - 1).toString())];
 		case OpCode.KSMI:
 			return [registerOperand('a', 'dst', a), plainOperand('bx', 'imm', formatInteger(bx))];
 		case OpCode.LOADK:
@@ -290,6 +310,8 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'table', a), registerOperand('b', 'key', b), sourceRkOperand('c', 'value', source, c, options)];
 		case OpCode.NEWT:
 			return [registerOperand('a', 'dst', a), plainOperand('b', 'array', b.toString()), plainOperand('c', 'hash', c.toString())];
+		case OpCode.TDUP:
+			return [registerOperand('a', 'dst', a), plainOperand('bx', 'template', formatSourceTemplateOperand(source, bx, options))];
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
@@ -326,7 +348,9 @@ const buildInstructionOperands = (
 			const jump = plainOperand('bx', 'jump', formatJump(pc, bx, pcWidth, options));
 			return a === 0 ? [jump] : [registerOperand('a', 'close from', a - 1), jump];
 		}
-		case OpCode.ISNEXT: return [registerOperand('a', 'iterator', a), plainOperand('bx', 'jump', formatJump(pc, bx, pcWidth, options))];
+		case OpCode.ISNEXT:
+		case OpCode.ITERL:
+			return [registerOperand('a', 'control', a), plainOperand('bx', 'jump', formatJump(pc, bx, pcWidth, options))];
 		case OpCode.FORPREP:
 		case OpCode.FORLOOP:
 		case OpCode.JMPIF:

@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import { hidKeyUsageForCode } from '../../../hosts/common/input/hid_keys';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 import { runTerminalFixture } from './ts_runner';
+import { readLE32, writeLE32 } from '../../../machine/ts/common/endian';
+import { parseCartHeader } from '../../../machine/ts/rompack/format';
+import { BLUA32_CONSTANT_TAG_OFFSET, BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
+import { ValueTag } from '../../../machine/ts/spec/blua32/value';
+import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 
 function run(command: string, args: string[]): string {
 	const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -13,8 +18,8 @@ function run(command: string, args: string[]): string {
 	assert.equal(result.status, 0, `${command} ${args.join(' ')} (${result.signal ?? result.status})\n${result.stdout}\n${result.stderr}`);
 	return result.stdout;
 }
-run('npm', ['run', 'build:toolchain:bios', '--', '--debug']);
-run('npm', ['run', 'build:toolchain:cart', '--', 'hot_resume_test', '--debug']);
+run('npm', ['run', 'build:bios', '--', '--debug']);
+run('npm', ['run', 'build:cart', '--', 'edit_restart_test', '--debug']);
 const nativeRunner = nativeConformanceRunner('bmsx_terminal_conformance_runner', { parallel: '2' });
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-terminal-parity-'));
 const events = ['200 0 0 0', '2 0 0 1', '20 0 0 0'];
@@ -34,10 +39,10 @@ const commands = [
 	'lua load("return counter+1")()',
 	'lua local x=;',
 	'lua print("GLOBALS-BEGIN")',
-	'lua getglobal("hot_resume_new_game_count")',
-	'lua setglobal("hot_resume_new_game_count",40)',
-	'lua getglobal("new_game")();return getglobal("hot_resume_new_game_count")',
-	'lua hot_resume_new_game_count',
+	'lua getglobal("edit_restart_new_game_count")',
+	'lua setglobal("edit_restart_new_game_count",40)',
+	'lua getglobal("new_game")();return getglobal("edit_restart_new_game_count")',
+	'lua edit_restart_new_game_count',
 	'lua object=table.pack(12);setglobal("shared",object)',
 	'lua local live=getglobal("shared");live.x=23;return object.x',
 	'lua setglobal("fresh",false);return getglobal("fresh")',
@@ -48,9 +53,9 @@ const commands = [
 	'lua setglobal(false,1)',
 	'lua print("CART-BEGIN")',
 	'lua counter',
-	'lua hot_resume_new_game_count',
-	'lua hot_resume_new_game_count=50;return hot_resume_new_game_count',
-	'lua new_game();return hot_resume_new_game_count',
+	'lua edit_restart_new_game_count',
+	'lua edit_restart_new_game_count=50;return edit_restart_new_game_count',
+	'lua new_game();return edit_restart_new_game_count',
 	'lua counter=80;return counter',
 	'lua --session counter',
 	'lua load("return counter+1")()',
@@ -73,7 +78,7 @@ const commands = [
 	'lua return string.find("abcd","bc")',
 	'lua print("FRAMES-BEGIN")',
 	'frames',
-	'lua local name="frame";return &name',
+	'lua local name="frame";return load("return &name")==nil,name',
 	'lua --frame 0 0 vblank_count=37;return vblank_count,nil,false',
 	'lua --frame 0 0 vblank_count=38;error("frame error")',
 	'lua --frame 0 0 return vblank_count',
@@ -86,7 +91,7 @@ const commands = [
 for (let index = 0; index < commands.indexOf('lua print("GLOBALS-BEGIN")'); index++) {
 	commands[index] = commands[index].replace('lua ', 'lua --session ');
 }
-commands[commands.indexOf('lua hot_resume_new_game_count')] = 'lua --session hot_resume_new_game_count';
+commands[commands.indexOf('lua edit_restart_new_game_count')] = 'lua --session edit_restart_new_game_count';
 const punctuation: Record<string, [string, boolean]> = {
 	' ': ['Space', false], '(': ['Digit9', true], ')': ['Digit0', true],
 	'"': ['Quote', true], '=': ['Equal', false], '+': ['Equal', true],
@@ -108,27 +113,41 @@ const input = join(directory, 'input.txt');
 const inputText = events.join('\n');
 writeFileSync(input, inputText);
 try {
-	const bios = 'dist/system/bmsx-bios.debug.rom', cart = 'dist/hot_resume_test.debug.rom';
+	const bios = 'dist/system/bmsx-bios.debug.rom', cart = 'dist/edit_restart_test.debug.rom';
 	const ts = runTerminalFixture(readFileSync(bios), readFileSync(cart), inputText);
 	writeFileSync(join(directory, 'typescript.txt'), ts);
 	const cpp = run(nativeRunner, [bios, cart, input]);
 	writeFileSync(join(directory, 'cpp.txt'), cpp);
 	assert.equal(cpp, ts, 'same physical HID input must produce byte-identical firmware Terminal output');
+	assert.match(ts.slice(0, ts.indexOf('TERMINAL-BEGIN\n')), /\nCARTRIDGE READY\n/, 'the BIOS boots a valid cart');
+	// Reset's cart validation reaches the boot screen: a malformed constant
+	// names its check and record on both machines, and nothing boots.
+	const cartBytes = readFileSync(cart);
+	const constants = readLE32(cartBytes, parseCartHeader(cartBytes).blua32ImageOffset + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET);
+	writeLE32(cartBytes, constants - CART_ROM_BASE + BLUA32_CONSTANT_TAG_OFFSET, ValueTag.Table);
+	const malformed = join(directory, 'malformed.rom'), bootInput = join(directory, 'boot.txt');
+	const bootEvents = '100 0 0 0\n2 0 0 1\n20 0 0 0';
+	writeFileSync(malformed, cartBytes);
+	writeFileSync(bootInput, bootEvents);
+	const verdict = runTerminalFixture(readFileSync(bios), cartBytes, bootEvents);
+	assert.equal(run(nativeRunner, [bios, malformed, bootInput]), verdict, 'both machines show the same boot verdict');
+	assert.match(verdict, new RegExp(`\\nCARTRIDGE NOT BOOTABLE\\nCONSTANT FAULT AT 0x${constants.toString(16).toUpperCase().padStart(8, '0')}\\n`));
+	assert.doesNotMatch(verdict, /CARTRIDGE READY/);
 	const result = ts.slice(ts.indexOf('TERMINAL-BEGIN\n'));
-	// A chunk that falls through without return has no results and prints nothing.
-	assert.match(result, /^TERMINAL-BEGIN\nnil\n3\n40\tnil\tfalse\n42\n12\n/);
+	// A chunk that falls through without return, and print, have no results and print nothing.
+	assert.match(result, /^TERMINAL-BEGIN\n3\n40\tnil\tfalse\n42\n12\n/);
 	assert.match(result, /upper-case identifiers are not allowed/, 'Shift reaches the case-sensitive firmware compiler');
 	assert.match(result, /\nMiXeD\t42\n9\nnil\nbefore error\nterminal error\n43\n44\n/);
 	assert.match(result, /\[load:/, 'syntax errors are protected by the shared firmware loader');
 	// setglobal has no results; expression evaluation must not manufacture nil.
-	assert.match(result, /GLOBALS-BEGIN\nnil\n1\n41\nnil\n23\nfalse\nnil\nglobal error\n42\nInvalid argument\.\nInvalid argument\.\n/);
-	assert.match(result, /CART-BEGIN\nnil\nnil\n41\n50\n51\n80\n43\n81\n7\n80\n85\n95\ncart error\n91\n/);
-	assert.match(result, /TUPLES-BEGIN\nnil\n7\tnil\tfalse\t9\tnil\n1\t7\tnil\tfalse\t9\tnil\n7\n5\n6\ntrue\t7\tnil\tfalse\t9\tnil\n0\n2\t3\n/);
+	assert.match(result, /GLOBALS-BEGIN\n1\n41\nnil\n23\nfalse\nnil\nglobal error\n42\nInvalid argument\.\nInvalid argument\.\n/);
+	assert.match(result, /CART-BEGIN\nnil\n41\n50\n51\n80\n43\n81\n7\n80\n85\n95\ncart error\n91\n/);
+	assert.match(result, /TUPLES-BEGIN\n7\tnil\tfalse\t9\tnil\n1\t7\tnil\tfalse\t9\tnil\n7\n5\n6\ntrue\t7\tnil\tfalse\t9\tnil\n0\n2\t3\n/);
 	assert.match(result, /INDEX    FUNCTION PC \(HEX\)/);
 	assert.match(result, /  DEPTH [0-9A-F]{8} .+/, 'FRAMES exposes selectable active source scopes');
-	assert.match(result, /\nframe\n37\tnil\tfalse/, 'computed String-ID evaluates through the physical BIOS compiler');
+	assert.match(result, /\ntrue\tframe\n37\tnil\tfalse/, 'the BIOS rejects address-of on a loaded local and returns the string unchanged');
 	assert.match(result, /37\tnil\tfalse\nframe error\n38\nFrame source scope is unavailable/, 'selected native frame writes and pre-error side effects are real');
-	assert.ok(result.endsWith('TERMINAL-END\nnil\n'), 'syntax error does not kill the physical monitor');
+	assert.ok(result.endsWith('TERMINAL-END\n'), 'syntax error does not kill the physical monitor');
 	console.log('TERMINAL-PARITY:PASS (real BIOS monitor, HID input, TypeScript and native C++)');
 	rmSync(directory, { recursive: true });
 } catch (error) { console.error(`Evidence retained: ${directory}`); throw error; }

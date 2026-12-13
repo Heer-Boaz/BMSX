@@ -1,3 +1,4 @@
+module<const>
 -- Exact binary32 decimal construction, followed by one decimal rounding.
 -- Like musl's fmt_fp, large coefficients use decimal limbs; base 10000 and
 -- bounded multipliers keep every product and carry inside a signed word.

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { valueBool, valueInteger, valueIsString } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import {
 	INP_CTRL_ARM,
 	IO_INP_CTRL,
@@ -11,12 +11,6 @@ import {
 	IO_INP_OUTPUT_PORT,
 } from '../../machine/ts/spec/bmsx/io';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import type { Instruction } from '../../toolchain/ts/lua/compiler/optimizer';
-import {
-	collectInstructionDefs,
-	computeInstructionLivenessAt,
-} from '../../toolchain/ts/lua/compiler/optimizer/liveness';
 import { runCompiledLua } from '../helpers/cpu_test_harness';
 
 function parseChunk(source: string, path: string = 'value_flow.lua') {
@@ -45,18 +39,6 @@ return a, b, c, d, e, f
 	}
 });
 
-test('ITERN keeps incoming results live on the guard-miss edge', () => {
-	const instructions: Instruction[] = [
-		{ op: OpCode.ITERN, a: 0, b: 4, c: 3, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.RET, a: 6, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.RET, a: 4, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
-	];
-	assert.deepEqual(collectInstructionDefs(instructions[0], 6), [2, 4, 5, 6]);
-	const [live] = computeInstructionLivenessAt(instructions, 6, [0], () => [], 'in');
-	assert.deepEqual(live.slice(0, 3), Uint8Array.of(0, 1, 1));
-	assert.equal(live[6], 1, 'the fallback returns the old value of the third result');
-});
-
 test('ProgramCompiler pairs specialization retains its generic call for a shadowed iterator', () => {
 	const path = 'shadowed_pairs.lua';
 	const source = `
@@ -76,21 +58,6 @@ return sum, calls
 	for (const optLevel of [0, 1, 2, 3] as const) {
 		assert.deepEqual(Array.from(runCompiledLua(source, path, optLevel)), [valueInteger(26), valueInteger(2)]);
 	}
-});
-
-test('ProgramCompiler still emits & expression as a single string-id result expression', () => {
-	const returned = runCompiledLua("return &'left'", 'string_id_return.lua');
-	assert.equal(returned.length, 1);
-	assert.equal(valueIsString(returned[0]), true);
-
-	const passed = runCompiledLua([
-		'local function echo(value)',
-		'\treturn value',
-		'end',
-		"return echo(&'right')",
-	].join('\n'), 'string_id_argument.lua');
-	assert.equal(passed.length, 1);
-	assert.equal(valueIsString(passed[0]), true);
 });
 
 test('ProgramCompiler -O3 folds a conditional increment after reusing the register for a string', () => {

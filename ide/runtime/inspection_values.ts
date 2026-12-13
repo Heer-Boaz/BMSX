@@ -1,5 +1,4 @@
-import { FrameField } from '../../machine/ts/machine/cpu/call_state';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import { Blua32GlobalRegisterFile } from './sources';
 import type { RuntimeLuaFrameBinding, RuntimeLuaFrameScope } from './lua_inspection';
@@ -95,7 +94,7 @@ export class InspectionValues {
 						: binding.kind === 'address' ? { kind: 'address', address: binding.address, display: `0x${binding.address.toString(16).padStart(8, '0')}` }
 						: binding.location !== null
 						? this.describe(binding.location.inStack ? guest.cpu.readThreadRegister(container.thread, container.frameIndex, binding.location.index)
-							: guest.cpu.readClosureUpvalue(guest.cpu.readThreadFrameWord(container.thread, container.frameIndex, FrameField.Closure), binding.location.index))
+							: guest.cpu.readClosureUpvalue(guest.cpu.readThreadFrameFunction(container.thread, container.frameIndex), binding.location.index))
 						: { kind: 'unavailable', reason: 'no-live-location', display: '<no live location>' } });
 			}
 		}

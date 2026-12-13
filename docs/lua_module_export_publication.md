@@ -36,27 +36,3 @@ leaving its slot nil. That is **not** a reason to merge every module `return`
 as if BMSX had Lua's runtime loader. The future source-query producer must retain
 the actual module-export boundary and publication uncertainty. That broader
 source-evidence work, B03 reparenting and B06 authoring remain open.
-
-## Validation
-
-The two new independent CPU tests cover a local factory returning one, multiple
-or no values, repeated import identity, exactly-once initialization and a factory
-in another runtime API module. O0/O3 pass. The initial imported fixture used a
-root static-function export with heap/global operations, which the existing
-static ISA correctly rejects; it was corrected to the actual runtime-API owner,
-not accommodated with a new static-function exception.
-
-- Module export suite: **22 passed**; full Lua suite: **1,472 passed, one existing
-  skip**; rompacker suite: **123 passed**.
-- Toolchain build and IDE typecheck passed. Tests-project diagnostics are exactly
-  the existing 51, unchanged. Strict architecture boundary, core parity and
-  indentation audits plus `git diff --check` passed.
-- Forced headless-tooling, BIOS and Nemesis builds passed. The actual headless
-  Nemesis cinematic-flow scenario passed. The rebuilt Studio's full workflow
-  passed on **software, WebGL2 and WebGPU**, including the existing source-edit/
-  Undo/Hot Resume routes. No new Studio authoring feature is claimed here.
-
-The change emits the previously omitted export store at module initialization;
-it introduces no per-frame work. No new cold-workspace latency benchmark is
-claimed: semantic-query implementation and facts are unchanged by this compiler
-fix. Artifacts and the baseline CPU probe are in `/tmp/bmsx-written-sources/`.

@@ -1,14 +1,15 @@
-import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import {
 	buildBasicBlocks,
 	buildBlockGraph,
 	isSkipInstruction,
 	remapInstructions,
 } from '../control_flow';
-import type { InstructionSet, OptimizationContext } from './index';
+import type { InstructionSet } from './index';
 import { computeMaxRegister, isPureInstruction } from './instructions';
 import {
+	type ClosureUpvalueResolver,
 	computeBlockLiveOut,
+	loadBlockLiveOut,
 	computeBlockOpenUpvaluesIn,
 	visitInstructionDefs,
 	visitInstructionOpenUpvalueRegisters,
@@ -32,7 +33,6 @@ type DeadStoreState = {
 	firstOpen: Int32Array;
 	hasDefs: boolean;
 	observed: boolean;
-	killDefs: boolean;
 };
 
 const observeAndKillDefinition = (state: DeadStoreState, register: number): void => {
@@ -41,7 +41,7 @@ const observeAndKillDefinition = (state: DeadStoreState, register: number): void
 	// An eliminated instruction has only dead definitions, so these clears
 	// leave its incoming live set unchanged. Keep observation monotone even
 	// if a register is visited more than once.
-	if (state.killDefs) state.live[register] = 0;
+	state.live[register] = 0;
 };
 
 const markLiveUse = (live: Uint8Array, register: number): void => {
@@ -50,7 +50,7 @@ const markLiveUse = (live: Uint8Array, register: number): void => {
 
 export const eliminateDeadStores = (
 	set: InstructionSet,
-	context: OptimizationContext,
+	resolveClosureUpvalues: ClosureUpvalueResolver,
 ): InstructionSet => {
 	const { instructions, ranges } = set;
 	const count = instructions.length;
@@ -61,7 +61,6 @@ export const eliminateDeadStores = (
 	const registerCount = maxRegister + 1;
 	const blocks = buildBasicBlocks(instructions);
 	const graph = buildBlockGraph(instructions, blocks);
-	const resolveClosureUpvalues = context.getClosureUpvalues;
 	const liveOut = computeBlockLiveOut(
 		instructions,
 		blocks,
@@ -75,7 +74,6 @@ export const eliminateDeadStores = (
 		graph,
 		maxRegister,
 		resolveClosureUpvalues,
-		context.retainedCaptureSlots,
 	);
 	// A CLOSURE makes every in-stack capture live at this instruction and leaves
 	// later writes externally observable until a closing jump or frame return.
@@ -89,7 +87,8 @@ export const eliminateDeadStores = (
 	const keep = new Array<boolean>(count).fill(true);
 	const firstOpen = new Int32Array(registerCount);
 	const firstOpenState: FirstOpenState = { index: 0, registers: firstOpen };
-	const backward: DeadStoreState = { index: 0, live: liveOut[0], firstOpen, hasDefs: false, observed: false, killDefs: true };
+	const live = new Uint8Array(registerCount);
+	const backward: DeadStoreState = { index: 0, live, firstOpen, hasDefs: false, observed: false };
 	let removed = 0;
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
 		const block = blocks[blockIndex];
@@ -111,14 +110,12 @@ export const eliminateDeadStores = (
 			);
 		}
 
-		const live = liveOut[blockIndex].slice();
-		backward.live = live;
+		loadBlockLiveOut(liveOut, blockIndex, live);
 		for (let index = block.end - 1; index >= block.start; index -= 1) {
 			const instruction = instructions[index];
 			backward.index = index;
 			backward.hasDefs = false;
 			backward.observed = false;
-			backward.killDefs = instruction.op !== OpCode.ITERN;
 			visitInstructionDefs(instruction, maxRegister, backward, observeAndKillDefinition);
 			if (pinned[index] === 0
 				&& backward.hasDefs

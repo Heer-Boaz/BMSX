@@ -1,6 +1,6 @@
 #pragma once
 
-#include "machine/cpu/upvalue.h"
+#include "machine/cpu/frames/upvalue.h"
 #include "value_bank.h"
 #include <algorithm>
 #include <chrono>
@@ -14,55 +14,13 @@
 #include <vector>
 
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/execution_image.h"
+#include "machine/cpu/image/execution_image.h"
 #include "common/endian.h"
 #include "spec/blua32/image_format.h"
 #include "spec/bmsx/memory_map.h"
 
 namespace bmsx::test {
 
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-template<class Visit> void forEachPreparedCode(const Blua32ExecutionImage& image, Visit visit) {
-	for (const auto& code : image.romFunctions.prepared) if (code) visit(*code);
-	for (const auto& [record, versions] : image.ramCode)
-		for (const auto& code : versions) visit(*code);
-}
-
-// The preceding warm grant must have returned Yielded with no positive budget.
-// A zero-instruction grant lets the CPU owner publish its pending worker result
-// without changing the guest PC, registers, bus effects or remaining budget.
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-// These fixtures enable profiling before running decoded, supported, fault-free
-// code: each preparation request in them submits one worker job. prepareRequests
-// is generally a preparation-attempt counter, not a universal submission counter.
-// Publish their outstanding jobs without executing another guest instruction.
-inline void waitForFixtureWorkerRequests(CPU& cpu) {
-	if (cpu.instructionBudgetRemaining > 0) throw std::runtime_error("native publication requires an exhausted warm grant");
-	const auto submitted = cpu.readNativeCompilationProfile().prepareRequests;
-	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-	while (cpu.readNativeCompilationProfile().backgroundCompleted < submitted) {
-		if (cpu.runUntilDepth(0, cpu.instructionBudgetRemaining) != RunResult::Yielded)
-			throw std::runtime_error("native publication requires a runnable exhausted CPU");
-		if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("submitted native compilation was not published");
-		std::this_thread::yield();
-	}
-}
-#endif
-template<class Ready> void waitForNativePublication(CPU& cpu, Ready ready) {
-	if (cpu.instructionBudgetRemaining > 0) throw std::runtime_error("native publication requires an exhausted warm grant");
-	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-	while (!ready()) {
-		if (cpu.runUntilDepth(0, cpu.instructionBudgetRemaining) != RunResult::Yielded)
-			throw std::runtime_error("native publication requires a runnable exhausted CPU");
-		if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("requested native entry was not published");
-		std::this_thread::yield();
-	}
-}
-inline void waitForNativeEntry(CPU& cpu, const PreparedCode& code, u32 pc) {
-	waitForNativePublication(cpu, [&] { return code.compiledEntry(pc); });
-}
-
-#endif
 
 // These CPU fixtures start with identical object identities. Compare their
 // published logical records without imposing an allocator/backing-byte layout.
@@ -84,19 +42,10 @@ public:
 			|| !reference(ValueTag::Thread, a.rootThreadAddress, b.rootThreadAddress)
 			|| !reference(ValueTag::Thread, a.activeThreadAddress, b.activeThreadAddress)
 			|| !reference(ValueTag::Thread, a.completionThreadAddress, b.completionThreadAddress)
-			|| !reference(ValueTag::Thread, a.haltedUntilIrqThreadAddress, b.haltedUntilIrqThreadAddress)
-			|| !value(a.stringIndexTable, b.stringIndexTable)
 			|| !globals(a.systemGlobals, b.systemGlobals) || !globals(a.globals, b.globals)
 			|| a.completionValues.size() != b.completionValues.size()) return false;
 		for (size_t i = 0; i < a.completionValues.size(); ++i)
 			if (!value(a.completionValues[i], b.completionValues[i])) return false;
-		if (a.pendingAllocation.recovery != AllocationRecovery::None || b.pendingAllocation.recovery != AllocationRecovery::None) {
-			const auto* x = std::get_if<PendingTableAssignment>(&a.pendingAllocation.operands);
-			const auto* y = std::get_if<PendingTableAssignment>(&b.pendingAllocation.operands);
-			if ((x == nullptr) != (y == nullptr)) return false;
-			if (x && (!reference(ValueTag::Table, x->receiver, y->receiver)
-				|| !value(x->key, y->key) || !value(x->value, y->value))) return false;
-		}
 
 		for (size_t i = 0; i < pending.size(); ++i) if (!record(pending[i])) return false;
 		return true;
@@ -120,30 +69,9 @@ private:
 		for (size_t i = 0; i < count; ++i) if (!value(a.get(i), b.get(i))) return false;
 		return true;
 	}
+	// Published images are ROM views: residency is the whole image state.
 	bool installedImageBanks(const CpuRuntimeState& a, const CpuRuntimeState& b) {
-		if (a.executionResidencyMask != b.executionResidencyMask) return false;
-		ExecutionAddressSpace x(left.memory()), y(right.memory());
-		for (u32 index = 0; index < EXECUTION_DOMAIN_COUNT; ++index) {
-			if ((a.executionResidencyMask & (1u << index)) == 0u) continue;
-			// Use the same resident-image metadata as restoreRuntimeState. A
-			// retained image owns these live banks even without an active frame.
-			const auto domain = static_cast<ExecutionDomainId>(index) - 1;
-			const auto ab = x.resolveDomain(domain), bb = y.resolveDomain(domain);
-			if (!ab || !bb) return false;
-			Span<const u8> ah, bh;
-			x.bindReadOnlyView(domain, ab->imageAddress, BLUA32_IMAGE_HEADER_SIZE, ah);
-			y.bindReadOnlyView(domain, bb->imageAddress, BLUA32_IMAGE_HEADER_SIZE, bh);
-			for (u32 offset : {BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
-				BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET})
-				if (readLE32(ah.data() + offset) != readLE32(bh.data() + offset)) return false;
-			const u32 count = readLE32(ah.data() + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET);
-			const u32 names = readLE32(ah.data() + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET)
-				+ readLE32(ah.data() + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET);
-			if (!slots(ConstValueSpan(left.memory(), a.constantPoolBases[index], a.constantPoolBases[index] + 4u * count, count),
-				ConstValueSpan(right.memory(), b.constantPoolBases[index], b.constantPoolBases[index] + 4u * count, count), count)
-				|| !words(a.globalMapBases[index], b.globalMapBases[index], 4u * names)) return false;
-		}
-		return true;
+		return a.executionResidencyMask == b.executionResidencyMask;
 	}
 	bool globals(GlobalBankState a, GlobalBankState b) {
 		if (a.count != b.count) return false;
@@ -184,30 +112,56 @@ private:
 	bool thread(u32 address) {
 		auto& a = left.memory(); auto& b = right.memory();
 		for (const auto field : {ThreadField::Status, ThreadField::CallBase,
-			ThreadField::ReturnCount, ThreadField::FrameDepth, ThreadField::ProtectedDepth})
+			ThreadField::ReturnCount, ThreadField::ProtectedDepth, ThreadField::Pc})
 			if (ThreadRecord::read(a, address, field) != ThreadRecord::read(b, address, field)) return false;
 		if (!reference(ValueTag::Thread, ThreadRecord::read(a, address, ThreadField::Resumer), ThreadRecord::read(b, address, ThreadField::Resumer))
 			|| !reference(ValueTag::Closure, ThreadRecord::read(a, address, ThreadField::Entry), ThreadRecord::read(b, address, ThreadField::Entry))
 			|| !value(ThreadRecord::error(a, address), ThreadRecord::error(b, address))) return false;
 		const auto x = ThreadRecord::storageLayout(a, address), y = ThreadRecord::storageLayout(b, address);
-		const u32 depth = ThreadRecord::count(a, address, ThreadField::FrameDepth);
-		for (u32 i = 0; i < depth; ++i) {
-			const u32 af = x.frameAddress(i), bf = y.frameAddress(i);
-			// These controls describe the activation and its continuation. Window
-			// bases and reservation capacities only locate each owner's storage.
-			for (const auto field : {FrameField::Function, FrameField::CallSite, FrameField::Protected,
-				FrameField::Pc, FrameField::ReturnBase, FrameField::ReturnCount})
-				if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
-			constexpr u32 status = FRAME_COMPLETION | FRAME_EXCEPTION | FRAME_NMI | FRAME_BANK_MASK | FRAME_EXTEND_RESULT_TOP;
-			if ((a.readRamRecordWord(af + u32(FrameField::Flags)) ^ b.readRamRecordWord(bf + u32(FrameField::Flags))) & status) return false;
-			if (!reference(ValueTag::Closure, a.readRamRecordWord(af + static_cast<u32>(FrameField::Closure)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::Closure)))) return false;
-			for (const auto& [baseField, countField] : {std::pair{FrameField::StackBase, FrameField::Top}, std::pair{FrameField::VarargBase, FrameField::VarargCount}}) {
-				const u32 count = a.readRamRecordWord(af + static_cast<u32>(countField));
-				if (count != b.readRamRecordWord(bf + static_cast<u32>(countField))) return false;
-				const u32 abase = a.readRamRecordWord(af + static_cast<u32>(baseField));
-				const u32 bbase = b.readRamRecordWord(bf + static_cast<u32>(baseField));
-				if (!slots(x.slots(a).subspan(abase, count), y.slots(b).subspan(bbase, count), count)) return false;
-			}
+		const bool framed = ThreadRecord::read(a, address, ThreadField::Base) != 0u;
+		if (framed != (ThreadRecord::read(b, address, ThreadField::Base) != 0u)) return false;
+		// Both threads are walked from their running frames down. Window bases
+		// only locate each owner's storage; the running frame's position is the
+		// thread's Pc, a suspended frame resumes at the link of the activation
+		// above it.
+		FrameCursor fa = framed ? ThreadRecord::runningFrame(a, address) : FrameCursor{}, fb = framed ? ThreadRecord::runningFrame(b, address) : FrameCursor{};
+		// Both walks end at the thread's first frame, one step before base 0.
+		while (fa.base != 0u || fb.base != 0u) {
+			if (!fa.base || !fb.base) return false;
+			FrameCursor callerA = fa, callerB = fb;
+			callerA.toCaller(); callerB.toCaller();
+			// How the activation was entered is its link's kind. A frame entered
+			// by a CALL has no stored receiver: it is the caller's CALL word,
+			// which the Pc comparison covers (CPU::callReceiver). A detached
+			// frame keeps its receiver, or a protected target its record index,
+			// in the slots below its link.
+			const Value* al = fa.linkSlot(); const Value* bl = fb.linkSlot();
+			if ((callerA.base != 0u) != (callerB.base != 0u) || (callerA.base != 0u && fa.callerResumeIndex() != fb.callerResumeIndex())) return false;
+			const u32 flags = frameLinkFlags(*al);
+			if (flags != frameLinkFlags(*bl) || ((valueHeader(*al) ^ valueHeader(*bl)) & FRAME_TYPE_MASK) != 0u) return false;
+			if ((valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED
+				&& al[-FrameControlSlot::ProtectedIndex] != bl[-FrameControlSlot::ProtectedIndex]) return false;
+			if ((flags & (FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION | FRAME_PROTECTED)) != 0u && (valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
+				&& (al[-FrameControlSlot::ReceiverBase] != bl[-FrameControlSlot::ReceiverBase]
+					|| ((flags & FRAME_PROTECTED) == 0u && al[-FrameControlSlot::ReceiverWord] != bl[-FrameControlSlot::ReceiverWord]))) return false;
+			const Value af = fa.function(), bf = fb.function();
+			if (af != bf || !value(af, bf)
+				|| functionPrototype(a, valueTag(af), valuePayload(af)) != functionPrototype(b, valueTag(bf), valuePayload(bf))
+				|| functionDomain(a, valueTag(af), valuePayload(af)) != functionDomain(b, valueTag(bf), valuePayload(bf))) return false;
+			// A frame's register roots are its whole window, as the GC scans them
+			// (gc_heap.cpp). MULTRES is not an extent and is not compared:
+			// outside an open producer/consumer pair its value is unspecified.
+			// No frame stores an extent: the running frame ends at StackTop, a
+			// suspended one below the activation above it.
+			const u32 capacity = fa.end - fa.base;
+			if (capacity != fb.end - fb.base
+				|| !slots(x.slots(a).subspan(fa.base, capacity), y.slots(b).subspan(fb.base, capacity), capacity)) return false;
+			// A variadic window's supplied arguments lie between its real frame
+			// slot and the slot below the window (frameVarargDistance).
+			const u32 distance = fa.varargDistance();
+			if (distance != fb.varargDistance()) return false;
+			if (distance != 0u && !slots(x.slots(a).subspan(fa.base - distance, distance - 1u), y.slots(b).subspan(fb.base - distance, distance - 1u), distance - 1u)) return false;
+			fa = callerA; fb = callerB;
 		}
 		const u32 protectedDepth = ThreadRecord::count(a, address, ThreadField::ProtectedDepth);
 		for (u32 i = 0; i < protectedDepth; ++i) {
@@ -251,24 +205,23 @@ private:
 // only their retained operation and eventual result placement belong here.
 // A suspended guest metamethod retains its actual caller/result placement.
 inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeState& b) {
-	if (std::tie(a.executionCartridgeSlot, a.programExecutionDomainId, a.executionResidencyMask,
+	if (std::tie(a.activeExecutionDomainId, a.programExecutionDomainId, a.executionResidencyMask,
 		a.systemGlobals.count, a.globals.count, a.hardHalted,
 		a.rootThreadAddress, a.activeThreadAddress, a.completionThreadAddress,
-		a.lastExecutionDomainId, a.lastPc, a.haltedUntilIrqFrameDepth, a.haltedUntilIrqThreadAddress,
+		a.lastExecutionDomainId, a.lastPc, a.waitingForInterrupt,
 		a.interruptEventPending, a.memoryWriteBlocked, a.statusWord, a.causeWord, a.epcWord,
 		a.badAddressWord, a.luaFaultReasonWord, a.exceptionDomainWord, a.nmiReturnCauseWord,
 		a.nmiReturnEpcWord, a.nmiReturnBadAddressWord, a.nmiReturnLuaFaultReasonWord,
 		a.nmiReturnExceptionDomainWord, a.nonMaskableInterruptPending, a.yieldRequested)
-		!= std::tie(b.executionCartridgeSlot, b.programExecutionDomainId, b.executionResidencyMask,
+		!= std::tie(b.activeExecutionDomainId, b.programExecutionDomainId, b.executionResidencyMask,
 		b.systemGlobals.count, b.globals.count, b.hardHalted,
 		b.rootThreadAddress, b.activeThreadAddress, b.completionThreadAddress,
-		b.lastExecutionDomainId, b.lastPc, b.haltedUntilIrqFrameDepth, b.haltedUntilIrqThreadAddress,
+		b.lastExecutionDomainId, b.lastPc, b.waitingForInterrupt,
 		b.interruptEventPending, b.memoryWriteBlocked, b.statusWord, b.causeWord, b.epcWord,
 		b.badAddressWord, b.luaFaultReasonWord, b.exceptionDomainWord, b.nmiReturnCauseWord,
 		b.nmiReturnEpcWord, b.nmiReturnBadAddressWord, b.nmiReturnLuaFaultReasonWord,
 		b.nmiReturnExceptionDomainWord, b.nonMaskableInterruptPending, b.yieldRequested)) return false;
-	if (!samePublishedValue(a.stringIndexTable, b.stringIndexTable)
-		|| !std::equal(a.completionValues.begin(), a.completionValues.end(),
+	if (!std::equal(a.completionValues.begin(), a.completionValues.end(),
 			b.completionValues.begin(), b.completionValues.end(), samePublishedValue)) return false;
 	if (a.memoryWriteBlocked && a.memoryWriteBlockedAddress != b.memoryWriteBlockedAddress) return false;
 	const auto& am = a.pendingMemory; const auto& bm = b.pendingMemory;
@@ -276,21 +229,6 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 	if (am.kind != PendingMemoryKind::None
 		&& std::tie(am.instructionPc, am.nextPc, am.address, am.accessKind, am.registerIndex, am.wordCount)
 			!= std::tie(bm.instructionPc, bm.nextPc, bm.address, bm.accessKind, bm.registerIndex, bm.wordCount)) return false;
-	const auto& aa = a.pendingAllocation; const auto& ba = b.pendingAllocation;
-	if ((aa.recovery != AllocationRecovery::None) != (ba.recovery != AllocationRecovery::None)) return false;
-	if (aa.recovery != AllocationRecovery::None) {
-		if (std::tie(aa.instructionPc, aa.lastPc, aa.nextPc) != std::tie(ba.instructionPc, ba.lastPc, ba.nextPc)
-			|| aa.operands.index() != ba.operands.index()) return false;
-		if (const auto* x = std::get_if<PendingTableAssignment>(&aa.operands)) {
-			const auto& y = std::get<PendingTableAssignment>(ba.operands);
-			if (x->receiver != y.receiver || !samePublishedValue(x->key, y.key) || !samePublishedValue(x->value, y.value)) return false;
-		} else {
-			const auto& createA = std::get<PendingTableCreation>(aa.operands);
-			const auto& createB = std::get<PendingTableCreation>(ba.operands);
-			if (std::tie(createA.destination, createA.arraySize, createA.hashSize)
-				!= std::tie(createB.destination, createB.arraySize, createB.hashSize)) return false;
-		}
-	}
 	return true;
 }
 
@@ -316,9 +254,9 @@ inline u32 allocatedObjectRecords(CPU& cpu) {
 // For fixtures with an explicitly chosen common endpoint. Each CPU receives
 // exactly the stated offer. Tests own their expected charges and observations;
 // this helper neither advances either CPU again nor changes published state.
-inline RunResult runFixedOffer(CPU& generated, CPU& reference, int grant, int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
-	const auto result = generated.runUntilDepth(depth, grant, 0u, kind);
-	const auto referenceResult = reference.runUntilDepth(depth, grant, 0u, kind);
+inline RunResult runFixedOffer(CPU& normal, CPU& reference, int grant) {
+	const auto result = normal.run(grant);
+	const auto referenceResult = reference.run(grant);
 	if (referenceResult != result)
 		throw std::runtime_error("the fixed fixture offer reaches different outcomes");
 	return result;
@@ -332,24 +270,22 @@ struct FixtureExecution {
 // The fixture declares funding before either backend runs. Carry this CPU's
 // actual credit/debt between offers, just as its caller must; never derive an
 // offer or a stopping point from another CPU's reported work.
-inline FixtureExecution runFixtureSchedule(CPU& cpu, std::span<const int> funding,
-	int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
+inline FixtureExecution runFixtureSchedule(CPU& cpu, std::span<const int> funding) {
 	int supplied = 0, remaining = 0;
 	RunResult result = RunResult::Yielded;
 	for (const int offer : funding) {
 		supplied += offer;
 		remaining += offer;
 		if (remaining <= 0) continue;
-		result = cpu.runUntilDepth(depth, remaining, 0u, kind);
+		result = cpu.run(remaining);
 		remaining = cpu.instructionBudgetRemaining;
 		if (result != RunResult::Yielded) break;
 	}
 	return {result, supplied - remaining};
 }
 
-inline FixtureExecution runFixtureSchedule(CPU& cpu, std::initializer_list<int> funding,
-	int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
-	return runFixtureSchedule(cpu, std::span<const int>{funding.begin(), funding.size()}, depth, kind);
+inline FixtureExecution runFixtureSchedule(CPU& cpu, std::initializer_list<int> funding) {
+	return runFixtureSchedule(cpu, std::span<const int>{funding.begin(), funding.size()});
 }
 
 } // namespace bmsx::test

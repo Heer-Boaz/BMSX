@@ -49,5 +49,8 @@ constexpr uint32_t LUA_FAULT_REASON_OUT_OF_MEMORY = 9u;
 constexpr uint32_t LUA_FAULT_REASON_INVALID_ARGUMENT = 10u;
 constexpr uint32_t LUA_FAULT_REASON_INVALID_NEXT_KEY = 11u;
 constexpr uint32_t LUA_FAULT_REASON_INDEX_NAN = 12u;
+constexpr uint32_t LUA_FAULT_REASON_GLOBAL_DEFINED = 13u;
+constexpr uint32_t LUA_FAULT_REASON_ASSIGN_CONST = 14u;
+constexpr uint32_t LUA_FAULT_REASON_READ_ONLY_TABLE = 15u;
 
 } // namespace bmsx

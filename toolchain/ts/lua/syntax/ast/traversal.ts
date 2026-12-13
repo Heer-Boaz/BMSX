@@ -47,8 +47,13 @@ export function walkLuaAst(
 			walkLuaExpressions(node.values, visit);
 			return;
 		case LuaSyntaxKind.LocalFunctionStatement:
+		case LuaSyntaxKind.GlobalFunctionStatement:
 			walkLuaAst(node.name, visit);
 			walkLuaAst(node.functionExpression, visit);
+			return;
+		case LuaSyntaxKind.GlobalDeclarationStatement:
+			walkLuaExpressions(node.names, visit);
+			walkLuaExpressions(node.values, visit);
 			return;
 		case LuaSyntaxKind.FunctionDeclarationStatement:
 			walkLuaExpressions(node.name.path, visit);

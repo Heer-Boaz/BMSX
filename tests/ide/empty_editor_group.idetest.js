@@ -1,5 +1,5 @@
 // Headless IDE test: an editor group without inputs is an ordinary workbench state.
-// Run: npm run ide:test -- <gameromname> tests/ide/empty_editor_group.idetest.js
+// Run: npm test -- ide <gameromname> tests/ide/empty_editor_group.idetest.js
 const LOG_LEVEL_ERROR = 3;
 
 const press = async (...codes) => {

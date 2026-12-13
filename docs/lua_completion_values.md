@@ -21,7 +21,7 @@ Production code studied:
   give different exits actual control-flow edges. A loop break is not a function
   return; alternatives meet at the enclosing continuation.
 
-BMSX supports `goto` whereas Luau does not. Its live compiler binds labels per
+BMSX supports `goto` whereas Luau does not. Its compiler binds labels per
 function, including labels inside nested blocks, and `HALT_UNTIL_IRQ` resumes.
 Therefore a last-statement heuristic, a recursive `hasBreak` scan or assuming
 ordinary Lua lexical label scope is not a correct implementation here. Nor may
@@ -119,6 +119,6 @@ Final validation also passes IDE typecheck, debug Studio build, strict
 architecture audit (zero issues), core parity, indentation and diff checks.
 The tests-project typecheck has the same 51 baseline diagnostics, not a clean
 result. Actual full Studio and Pietious navigation workflows pass separately on
-software, WebGL2 and WebGPU, including Source/Back, Undo and Save/Hot Resume.
+software, WebGL2 and WebGPU, including Source/Back, Undo and Save.
 These protect existing workflows; B04's stronger source query and B03/B06
 authoring remain open.

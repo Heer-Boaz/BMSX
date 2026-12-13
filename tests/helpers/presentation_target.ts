@@ -6,7 +6,6 @@ import type { GPUBackend } from '../../machine/ts/render/backend/backend';
 import { RenderPassLibrary } from '../../machine/ts/render/backend/pass/library';
 import { VideoPresenter } from '../../machine/ts/render/video_presenter';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from './cartridge';
 import { OverlayRenderer } from '../../ide/runtime/overlay_renderer';
 
 /** Real browser presentation and workspace sizing, without a cart or UI model. */
@@ -24,7 +23,7 @@ export async function renderPresentationTarget(canvas: HTMLCanvasElement, kind: 
 	const presenter = new VideoPresenter(video, backend, 16, 12);
 	presenter.initialize(new RenderPassLibrary(backend, presenter));
 	presenter.crt_postprocessing_enabled = false;
-	const machine = new Machine(new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes), {
+	const machine = new Machine(new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes), {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	}, PSX_MACHINE_SPEC);
 	machine.resetDevices();

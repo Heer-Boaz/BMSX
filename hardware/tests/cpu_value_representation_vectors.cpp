@@ -1,6 +1,6 @@
 // Probe the actual C++ Number and tag owner, not host pointer identity.
 // The synthetic tag payload below is not a proposed ASIC object handle ABI.
-#include "machine/cpu/value.h"
+#include "machine/cpu/values/value.h"
 #include <bit>
 #include <cstdint>
 #include <iostream>

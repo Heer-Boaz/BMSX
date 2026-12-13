@@ -1,6 +1,6 @@
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/heap_allocator.h"
+#include "machine/cpu/heap/heap_allocator.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/execution_address_space.h"
 #include "machine/memory/memory.h"
@@ -54,20 +54,13 @@ struct Machine {
 
 	Machine(test::Blua32TestRom systemRom, test::Blua32TestRom cartRom)
 		: system(std::move(systemRom)), cart(std::move(cartRom)),
-		memory(MemoryInit{system.bytes, test::cartridgeSlots(cart.bytes)}, PSX_MACHINE_SPEC.ramBytes),
+		memory(MemoryInit{system.bytes, test::cartridge(cart.bytes)}, PSX_MACHINE_SPEC.ramBytes),
 		irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
 	}
 };
 
-Machine bootPair() {
-	test::Blua32TestImage boot;
-	boot.constants = {static_cast<i32>(test::blua32TestFunctionAddress(RomImageDomain::Cartridge, 0))};
-	boot.text.resize(3u * INSTRUCTION_BYTES);
-	writeAD(boot.text, 0, Bc::LOADK, 0, 0);
-	writeAD(boot.text, 1, Bc::MTC0, 0, COP0_EXEC);
-	writeAD(boot.text, 2, Bc::RET, 0, 1);
-	boot.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 1}};
+Machine machineWith(const test::Blua32TestImage& boot) {
 	test::Blua32TestImage cart;
 	cart.text.resize(2u * INSTRUCTION_BYTES);
 	writeAD(cart.text, 0, Bc::HALT, 0, 0);
@@ -80,6 +73,17 @@ Machine bootPair() {
 	return Machine(std::move(systemRom), std::move(cartRom));
 }
 
+Machine bootPair() {
+	test::Blua32TestImage boot;
+	boot.constants = {static_cast<i32>(test::blua32TestFunctionAddress(RomImageDomain::Cartridge, 0))};
+	boot.text.resize(3u * INSTRUCTION_BYTES);
+	writeAD(boot.text, 0, Bc::LOADK, 0, 0);
+	writeAD(boot.text, 1, Bc::MTC0, 0, COP0_EXEC);
+	writeAD(boot.text, 2, Bc::RET, 0, 1);
+	boot.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 1}};
+	return machineWith(boot);
+}
+
 void capacityFollowsTheFloorAcrossResetExecAndRestore() {
 	Machine machine = bootPair();
 	constexpr u32 limit = RAM_BASE + MAIN_RAM_SIZE - RUNTIME_MANAGEMENT_SIZE;
@@ -89,7 +93,7 @@ void capacityFollowsTheFloorAcrossResetExecAndRestore() {
 	require(machine.cpu.luaHeap().capacity() == limit - systemFloor, "the BIOS has the system heap extent");
 	const auto savedMemory = machine.memory.captureSaveState();
 	const auto savedCpu = machine.cpu.captureRuntimeState();
-	machine.cpu.runUntilDepth(0, 100);
+	machine.cpu.run(100);
 	require(machine.cpu.isCartridgeExecutionActive(), "EXEC entered the cartridge");
 	require(machine.cpu.heapAllocator().floorAddress() == cartFloor, "EXEC takes the cartridge static end");
 	require(machine.cpu.luaHeap().capacity() == limit - cartFloor, "the cartridge has its own heap extent");
@@ -99,7 +103,13 @@ void capacityFollowsTheFloorAcrossResetExecAndRestore() {
 }
 
 void instructionFetchFollowsTheLiveFloor() {
-	Machine machine = bootPair();
+	// The startup returns a closure of the RAM record that R1 names.
+	test::Blua32TestImage boot;
+	boot.text.resize(2u * INSTRUCTION_BYTES);
+	writeAD(boot.text, 0, Bc::CLOSUREREG, 0, 1);
+	writeAD(boot.text, 1, Bc::RET, 0, 2);
+	boot.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 2}};
+	Machine machine = machineWith(boot);
 	auto& cpu = machine.cpu;
 	auto& memory = machine.memory;
 	const u32 pc = cpu.heapAllocator().floorAddress();
@@ -109,24 +119,22 @@ void instructionFetchFollowsTheLiveFloor() {
 	writeAJ(text, 1, Bc::JMP, 0, -2);
 	require(cpu.heapAllocator().setFloor(pc + HEAP_PAGE_SIZE), "the test code occupies reserved static storage");
 	test::writeRamFunction(memory, prototypeAddress, pc, text, {.maxStack = 2});
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, prototypeAddress, pc);
+	cpu.rootThread()->currentFrame->registers.set(1, valueInteger(prototypeAddress));
+	test::enterFunction(cpu);
 	const int loop = BC_CYCLES[static_cast<u8>(Bc::KSMI)] + BC_CYCLES[static_cast<u8>(Bc::JMP)];
-	cpu.runUntilDepth(0, 300 * loop);
+	cpu.run(300 * loop);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(1), "RAM below the floor supplies instructions");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	test::waitForNativeEntry(cpu, *cpu.rootThread()->currentFrame->code, pc);
-#endif
 	const auto saved = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
 	require(cpu.heapAllocator().setFloor(pc), "lowering the floor covers the old code page");
-	cpu.runUntilDepth(0, 1);
+	cpu.run(1);
 	require(cpu.readCauseWord() == CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR && cpu.readEpcWord() == pc, "the next warm entry faults on fetch, not execution");
 
 	memory.restoreSaveState(ram);
 	cpu.restoreRuntimeState(saved);
 	writeAD(text, 0, Bc::KSMI, 0, 0);
 	memory.writeBytes(pc, text.data(), text.size());
-	cpu.runUntilDepth(0, loop);
+	cpu.run(loop);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(0), "the restored boundary admits the new contents");
 }
 
@@ -139,7 +147,7 @@ void execRefusesLiveChunksBelowTheFloor() {
 	do { claimed = heap.allocate(4088u, true); } while (claimed >= cartFloor);
 	require(claimed >= CART_BSS, "the new static region overlaps a live allocation");
 	machine.memory.writeRamRecordWord(claimed, 0x5eed5eedu);
-	machine.cpu.runUntilDepth(0, 100);
+	machine.cpu.run(100);
 	require(machine.cpu.captureRuntimeState().hardHalted, "EXEC hard-halts over a live chunk");
 	require(heap.floorAddress() == floor, "the refused floor is not applied");
 	require(machine.memory.readRamRecordWord(claimed) == 0x5eed5eedu, "the overlapping BSS payload stays untouched");

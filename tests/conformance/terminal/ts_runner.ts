@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { parseSystemRomImage } from '../../../machine/ts/rompack/image';
-import { cartridgeMediaFromImages } from '../../../hosts/common/cartridge_media';
+import { cartridgeMediaFromImage } from '../../../hosts/common/cartridge_media';
 import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE, IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../../machine/ts/spec/bmsx/io';
@@ -19,7 +19,7 @@ export function runTerminalFixture(bios: Uint8Array, cart: Uint8Array, events: s
 		applyInputControllerVibrationEffect() {},
 	};
 	const runtime = new Runtime({ systemRomBytes: parseSystemRomImage(bios).bytes,
-		cartridgeSlots: cartridgeMediaFromImages([cart, null]), machineModel: PSX_MACHINE_SPEC }, input);
+		cartridge: cartridgeMediaFromImage(cart), machineModel: PSX_MACHINE_SPEC }, input);
 	const backend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes), gpu = runtime.machine.gxGpu;
 	runtime.boot();
 	let transcript = '';

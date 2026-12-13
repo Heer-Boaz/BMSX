@@ -3176,7 +3176,7 @@ function completeGxGpuReadback(gx: WebGLGxGpuState, commandLimit: number, readba
 }
 
 export function captureRenderedVramSnapshot(gx: WebGLGxGpuState, gxGpu: GxGpu, output: GxGpuVramSource): void {
-	executeGxGpuVramCommands(gx, output, output.commandBuffer.executedCommandCount);
+	executeGxGpuVramCommands(gx, output, output.commandBuffer.commandCount);
 	const dirty = gx.snapshotDirtyRect;
 	if (dirty.right > dirty.left && dirty.bottom > dirty.top) {
 		const gl = gx.gl;

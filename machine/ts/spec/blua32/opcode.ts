@@ -1,10 +1,17 @@
 // KBOOL A,B writes (B != 0). SETLIST A,Bx copies A+1..top-1 into table A
 // at zero-based array offset Bx, then closes the open results at top = A+1.
-// ISNEXT A,sBx seeds A+2 and branches only for (builtin next, table, nil).
-// ITERN A,B,C advances that cursor and skips the next instruction after placing C results at B.
+// A generic for keeps its iterator, state and closing value in A-3..A-1;
+// its control variable is its first variable A (Lua 5.5 OP_TFORPREP).
+// ISNEXT A,sBx swaps the initial control and closing values into place,
+// marks the closing value to be closed, seeds a traversal position in A-1
+// for (builtin next, table, nil, no closing value) and branches.
+// ITERN A,B,C steps that position or, otherwise, is CALL A,B,C on the
+// iterator, state and control (B is always 3). ITERL A,sBx loops while A is not nil.
+// ERRNNIL A faults unless A is nil: a global declaration's initialization
+// meets a defined global (Lua 5.5 OP_ERRNNIL).
 export const enum ValueMoveKind { Copy = 0, FloatBits = 1, FloatFromBits = 2 }
 
-// Semantic operations: the compiler IR and the native compiler's operand model.
+// Semantic operations: the compiler and disassembler operand model.
 // Decoded value references name a register when nonnegative and a constant
 // -1-x when negative. bytecode.ts owns the executable encoding.
 export const enum OpCode {
@@ -67,14 +74,16 @@ export const enum OpCode {
 	SETFIELD,
 	SELF,
 	HALT,
+	TDUP,
+	ERRNNIL,
+	ITERL,
 }
 
-export const OPCODE_COUNT = 59;
 
 // These AsBx operands name an instruction relative to the successor PC.
 export function opcodeHasBranchTarget(op: OpCode): boolean {
 	return op === OpCode.JMP || op === OpCode.JMPIF || op === OpCode.JMPIFNOT
-		|| op === OpCode.ISNEXT || op === OpCode.FORPREP || op === OpCode.FORLOOP;
+		|| op === OpCode.ISNEXT || op === OpCode.FORPREP || op === OpCode.FORLOOP || op === OpCode.ITERL;
 }
 
 export const encodeFixedValueCount = (count: number): number => count + 1;
@@ -85,14 +94,14 @@ export const decodeValueCount = (operand: number, openCount: number): number =>
 // The base prices include a uniform cycle allowance for instruction supply.
 // Every executable encoding of an operation (bytecode.ts) shares its price.
 export const BASE_CYCLES = new Uint8Array([
-	2, 2, 2, 3, 2, 2, 8, 8,
-	2, 3, 2, 16, 16, 24, 2, 2,
-	2, 32, 34, 33, 128, 2, 2, 2,
-	2, 2, 2, 3, 2, 2, 3, 2,
-	2, 2, 2, 2, 2, 2, 2, 2,
-	8, 3, 4, 3, 32, 16, 3, 2,
-	2, 4, 2, 3, 4, 8, 8, 16,
-	16, 17, 2,
+	1, 1, 1, 2, 1, 2, 32, 30,
+	1, 2, 1, 8, 16, 160, 2, 2,
+	2, 6, 6, 6, 24, 2, 2, 2,
+	2, 2, 120, 160, 2, 2, 8, 2,
+	2, 2, 2, 1, 1, 2, 2, 2,
+	120, 3, 8, 12, 12, 12, 2, 1,
+	1, 4, 3, 2, 3, 8, 16, 8,
+	16, 8, 1, 187, 2, 2,
 ]);
 
 // Scalar register operands only; register/count ranges are interpreted by their operation.
@@ -107,7 +116,7 @@ export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 	6, 6, 6, 0, 1, 0, 1, 1,
 	0, 0, 1, 0, 1, 0, 2, 0,
 	2, 0, 0, 0, 1, 2, 5, 2,
-	5, 2, 0,
+	5, 2, 0, 0, 1, 1,
 ]);
 
 export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
@@ -118,5 +127,5 @@ export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
 	0, 0, 0, 1, 0, 0, 0, 0,
 	1, 1, 0, 0, 0, 0, 0, 0,
 	1, 0, 0, 1, 0, 1, 0, 1,
-	0, 1, 0,
+	0, 1, 0, 1, 0, 0,
 ]);

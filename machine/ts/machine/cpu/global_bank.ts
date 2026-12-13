@@ -1,9 +1,10 @@
+import { hashCanonicalTableKey, valuePayload, valueTag, ValueTag, type Value } from '../../spec/blua32/value';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
-import type { GcHeap } from './gc_heap';
-import type { StringId } from './string_pool';
-import { hashCanonicalTableKey, valueInteger, valueNil, valuePayload, valueString, valueTag, valueTagHasGcEdge, ValueTag, type Value } from './value';
-import { ValueSlots } from './value_slots';
+import type { GcHeap } from './heap/gc_heap';
+import type { StringId } from './values/string_pool';
+import { valueInteger, valueNil, valueString, valueTagHasGcEdge } from './values/value';
+import { ValueSlots } from './values/value_slots';
 
 export type GlobalBankState = { base: number; capacity: number; count: number };
 const GLOBAL_NAME_BUDGET_BYTES = 9;
@@ -79,7 +80,7 @@ export class GlobalBank {
 		let oldBase = 0;
 		if (this.count === this.capacity) {
 			const capacity = this.capacity === 0 ? 8 : 2 * this.capacity;
-			const base = this.gc.budget.reserveBacking(17 * capacity, GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
+			const base = this.gc.budget.reserveBacking(20 * capacity, GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
 			oldBase = this.base;
 			this.grow(base, capacity);
 		} else {

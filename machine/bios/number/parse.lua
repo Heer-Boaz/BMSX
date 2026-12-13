@@ -1,3 +1,4 @@
+module<const>
 local byte<const> = __bmsx_string_byte
 local parse<const> = {}
 local integer_value<const> = __bmsx_tointeger

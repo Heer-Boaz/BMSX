@@ -70,32 +70,6 @@ disposal. Actual shutdown releases semantic/model owners only after source and
 workspace persistence drain. No capture/restore, path-based resurrection or
 second undo service was introduced.
 
-## Validation
-
-- Three new lifetime probes failed against the pre-fix implementation; all pass
-  now. Eight resource-diagnostics cases cover visual-only models, coverage,
-  dependency/system/socket changes, unopened source discovery/overrides,
-  failure, hide/resume, queued disposal and retained-result reuse. One obsolete
-  tab-cache ownership test was replaced by resource-level coverage.
-- Full Lua suite: **2290 passed, 1 skipped**. ROM packer: **158 passed**. IDE,
-  browser and Node typechecks/product builds pass; strict architecture audit
-  remains **0 issues**. The full tests-project baseline remains 112 diagnostics;
-  this is still known validation debt, not a passing check.
-- Actual WebGL2 browser scenario `--studio-resource-context` passes: Scene Editor
-  without a code input -> background error -> Problems keyboard navigation ->
-  shared model -> tab close -> Undo -> actual workbench shutdown with queued
-  diagnostics. YAML coverage remains unsupported. Guest actor, installed media
-  and cycles remain unchanged throughout analysis. Both visual/source screenshots
-  were inspected. This is automated browser evidence, not UI-only authoring.
-- Actual WebGL2 `--studio-session` passes cold page reload. Rebuilt Node boot
-  workflow passes 9 assertions; Hot Resume heap workflow passes 47 assertions.
-- A 100-cycle unchanged-result probe adds no parses/publications and preserves
-  result/marker-array identity. Retained Problems painter profile: 16 vs 1024
-  markers takes about **12.0/12.2 us** (tiny font) and **9.3/9.2 us** (MSX), with
-  equal visible command counts. This measures painter work, not whole-frame or
-  semantic-query performance, and is not a before/after performance claim.
-- Changed-file indentation and `git diff --check` pass.
-
 ## Production references studied before implementation
 
 - VS Code's [model service subscribes to document disposal](https://github.com/microsoft/vscode/blob/1.104.0/src/vs/editor/common/services/modelService.ts#L30-L45).

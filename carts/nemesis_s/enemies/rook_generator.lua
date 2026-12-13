@@ -51,11 +51,11 @@ end
 function rook_generator:spawn_rook(_state, rise_distance)
 	local pose_x<const>, pose_y<const> = self:get_global_position()
 	self.scene:spawn(ids_rook_def, {
-		position = { x = pose_x + rook_spawn_offset_x, y = pose_y + rook_spawn_offset_y },
+		x = pose_x + rook_spawn_offset_x, y = pose_y + rook_spawn_offset_y,
 		stage = self.stage,
 		rise_distance = rise_distance,
 	})
-	self.events:emit('enemy.spawned')
+	self:emit('enemy.spawned')
 end
 
 function rook_generator:on_destroyed(projectile)
@@ -165,7 +165,7 @@ local register_definition<const> = function()
 end
 
 function rook_generator.register()
-	players_view = world:active_definition_view(ids_player_def)
+	players_view = world.active_definition_view(ids_player_def)
 	define_fsm()
 	register_definition()
 end

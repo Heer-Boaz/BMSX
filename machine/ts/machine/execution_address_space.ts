@@ -1,8 +1,8 @@
 import { readLE32 } from '../common/endian';
 import { MemoryRegionKind, type Memory, type MemoryByteView } from './memory/memory';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../spec/bmsx/memory_map';
-import type { MappedBusSignals } from './memory/bus_signals';
 import {
+	CART_EXECUTION_DOMAIN_ID,
 	SYSTEM_EXECUTION_DOMAIN_ID,
 	type ExecutionDomainId,
 } from '../spec/blua32/execution_domain';
@@ -47,27 +47,19 @@ export class ExecutionAddressSpace {
 	public constructor(private readonly memory: Memory) {
 	}
 
-	public domainIdOnBus(address: number, busSignals: MappedBusSignals): ExecutionDomainId | null {
+	public domainIdOf(address: number): ExecutionDomainId | null {
 		switch (this.memory.mappedRegion(address)) {
 			case MemoryRegionKind.SystemRom:
 				return SYSTEM_EXECUTION_DOMAIN_ID;
 			case MemoryRegionKind.Cartridge:
-				return this.memory.cartridgeController.selectedSlot(busSignals);
+				return CART_EXECUTION_DOMAIN_ID;
 			default:
 				return null;
 		}
 	}
 
-	public bindReadOnlyView(
-		executionDomainId: ExecutionDomainId,
-		address: number,
-		byteLength: number,
-		out: MemoryByteView,
-	): void {
-		const cartridgeSlot = executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID
-			? 0
-			: executionDomainId;
-		if (!this.memory.bindRomByteView(address, byteLength, cartridgeSlot, out)) {
+	public bindReadOnlyView(address: number, byteLength: number, out: MemoryByteView): void {
+		if (!this.memory.bindRomByteView(address, byteLength, out)) {
 			throw new Error('BLua32 execution read is not backed by the installed ROM.');
 		}
 	}
@@ -84,15 +76,7 @@ export class ExecutionAddressSpace {
 		const romBaseAddress = executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID
 			? SYSTEM_ROM_BASE
 			: CART_ROM_BASE;
-		const cartridgeSlot = executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID
-			? 0
-			: executionDomainId;
-		if (!this.memory.bindRomByteView(
-			romBaseAddress,
-			BMSX_ROM_BOOT_HEADER_SIZE,
-			cartridgeSlot,
-			this.headerView,
-		)) {
+		if (!this.memory.bindRomByteView(romBaseAddress, BMSX_ROM_BOOT_HEADER_SIZE, this.headerView)) {
 			return null;
 		}
 		const bytes = this.headerView.bytes;
@@ -107,7 +91,7 @@ export class ExecutionAddressSpace {
 		const imageAddress = (romBaseAddress + imageOffset) >>> 0;
 		// An unbacked program header leaves the failure to image activation.
 		let staticEnd = 0;
-		if (this.memory.bindRomByteView(imageAddress, BLUA32_IMAGE_HEADER_SIZE, cartridgeSlot, this.programHeaderView)) {
+		if (this.memory.bindRomByteView(imageAddress, BLUA32_IMAGE_HEADER_SIZE, this.programHeaderView)) {
 			const program = this.programHeaderView.bytes;
 			const programOffset = this.programHeaderView.byteOffset;
 			const dataEnd = (readLE32(program, programOffset + BLUA32_IMAGE_DATA_ADDRESS_OFFSET)

@@ -4,7 +4,7 @@ import type { RomTocEntry } from '../../machine/ts/rompack/toc';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { decodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import { loadModelFromBuffer } from '../../toolchain/ts/rompack/model_asset';
-import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
+import { BLUA32_IMAGE_ID, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
 import {
 	BLUA32_SYMBOLS_IMAGE_ID,
 	decodeBlua32SymbolsImage,
@@ -47,6 +47,7 @@ export type AssetModalView = {
 
 type BuildAssetModalViewContext = {
 	rombin: Uint8Array;
+	imageBase: Blua32ImageBase;
 	assetList: RomAsset[];
 	tocEntries: readonly RomTocEntry[];
 	decodedTexture: RomTextureDecodeCache;
@@ -293,7 +294,7 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 			break;
 		case 'code':
 			if (selected.resid === BLUA32_IMAGE_ID) {
-				const { image, symbols, sourceTextByPath, missingSourcePaths } = loadBlua32ImageFromAssets(ctx.rombin, ctx.tocEntries);
+				const { image, symbols, sourceTextByPath, missingSourcePaths } = loadBlua32ImageFromAssets(ctx.rombin, ctx.tocEntries, ctx.imageBase);
 				disassembly = disassembleBlua32Image(image, symbols, sourceTextByPath);
 				metadataLines.push(`BLua32 image address: ${image.address.toString(16).toUpperCase()}h`);
 				metadataLines.push(`BLua32 functions: ${image.functions.length}`);

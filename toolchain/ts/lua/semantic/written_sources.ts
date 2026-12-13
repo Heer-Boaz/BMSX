@@ -33,10 +33,12 @@ export function writtenSourceExpression(source: LuaWrittenSource): LuaExpression
 		case 'declaration-write': {
 			const { syntax, index } = source.write;
 			switch (syntax.kind) {
-				case LuaSyntaxKind.LocalAssignmentStatement: return syntax.values[index];
+				case LuaSyntaxKind.LocalAssignmentStatement:
+				case LuaSyntaxKind.GlobalDeclarationStatement: return syntax.values[index];
 				case LuaSyntaxKind.AssignmentStatement: return syntax.right[index];
 				case LuaSyntaxKind.TableConstructorExpression: return syntax.fields[index].value;
 				case LuaSyntaxKind.LocalFunctionStatement:
+				case LuaSyntaxKind.GlobalFunctionStatement:
 				case LuaSyntaxKind.FunctionDeclarationStatement: return syntax.functionExpression;
 				case LuaSyntaxKind.ForNumericStatement:
 				case LuaSyntaxKind.ForGenericStatement: return undefined;
@@ -45,8 +47,10 @@ export function writtenSourceExpression(source: LuaWrittenSource): LuaExpression
 		case 'value-transfer': {
 			const { syntax, index } = source.write;
 			switch (syntax.kind) {
-				case LuaSyntaxKind.LocalAssignmentStatement: return syntax.values[index];
-				case LuaSyntaxKind.LocalFunctionStatement: return syntax.functionExpression;
+				case LuaSyntaxKind.LocalAssignmentStatement:
+				case LuaSyntaxKind.GlobalDeclarationStatement: return syntax.values[index];
+				case LuaSyntaxKind.LocalFunctionStatement:
+				case LuaSyntaxKind.GlobalFunctionStatement: return syntax.functionExpression;
 				case LuaSyntaxKind.ForNumericStatement:
 				case LuaSyntaxKind.ForGenericStatement: return undefined;
 				case LuaSyntaxKind.AssignmentStatement: return syntax.right[index];
@@ -326,7 +330,7 @@ export class LuaWrittenSourceQuery {
 					case LuaSyntaxKind.IndexExpression:
 						selected = true; expression = expression.base; break;
 					case LuaSyntaxKind.UnaryExpression:
-						if (expression.operator === LuaUnaryOperator.StringId) {
+						if (expression.operator === LuaUnaryOperator.AddressOf) {
 							if (selected) return false;
 						} else if (expression.operator !== LuaUnaryOperator.Dereference) return false;
 						selected = true; expression = expression.operand; break;

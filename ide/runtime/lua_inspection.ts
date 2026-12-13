@@ -1,18 +1,21 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
-import { buildModuleExportSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
+import { buildModuleSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { UpvalueLocation } from '../../machine/ts/spec/blua32/image_format';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
 import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
-import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc, blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
-import { resolveInlineLocalContextRange } from '../../toolchain/ts/lua/compiler/inline_debug';
+import {
+	blua32CaptureLocation, blua32InlineCallSitesAtPc, blua32OuterDeclarationInScope, blua32SourceRangeAtPc, blua32SlotLiveAtPc,
+	type Blua32LocalSlotDebug, type Blua32StaticDeclarationDebug,
+} from '../../toolchain/ts/rompack/blua32_symbols';
+import { inlineCallSiteChainStartsWith, resolveInlineLocalContextRange } from '../../toolchain/ts/lua/compiler/inline_debug';
 import { StaticDeclarationKind } from '../../toolchain/ts/lua/compiler/declaration_kind';
 import type { FileSemanticData } from '../../toolchain/ts/lua/semantic/model';
 import { findLuaSemanticOccurrenceAt } from '../../toolchain/ts/lua/semantic/position_query';
 import { findLuaLexicalBindingAt } from '../../toolchain/ts/lua/semantic/scope_query';
 import { isLuaStaticDeclaration } from '../../toolchain/ts/lua/semantic/static_declarations';
-import { sourcePositionInRange } from '../../toolchain/ts/lua/semantic/source_range';
-import { sourceRangesEqual, type SourceRange } from '../../toolchain/ts/lua/source_range';
+import { compareSourcePosition, sourcePositionInRange } from '../../toolchain/ts/lua/semantic/source_range';
+import { sourceRangesEqual, type SourcePosition, type SourceRange } from '../../toolchain/ts/lua/source_range';
 import { SYSTEM_RESOURCE_DOMAIN, type ResourceDomain, type ResourceIdentity } from '../common/resource';
 import type { ValueSnapshot } from './value_snapshot';
 import type { RuntimeCpuFaultFrame, RuntimeFaultState } from './fault_state';
@@ -37,6 +40,9 @@ export type RuntimeLuaFrameScope = {
 	| { readonly status: 'symbols-unavailable' | 'function-unmapped' | 'source-unmapped' }
 );
 
+// A global static loses to every declaration in scope.
+const GLOBAL_SCOPE_START: SourcePosition = { line: -1, column: -1 };
+
 /** Installed locations for one logical frame, not a name lookup across recursive invocations. */
 export function runtimeLuaFrameScopes(frame: RuntimeStackFrame, inlineDepth: number): RuntimeLuaFrameScope[] {
 	const image = frame.toolingImage, symbols = image.symbols, functionIndex = frame.functionIndex;
@@ -44,53 +50,64 @@ export function runtimeLuaFrameScopes(frame: RuntimeStackFrame, inlineDepth: num
 		const status = symbols === null ? 'symbols-unavailable' : 'function-unmapped';
 		return [{ kind: 'locals', status }, { kind: 'upvalues', status }, { kind: 'statics', status }];
 	}
+	const metadata = symbols.metadata;
+	const codeAddress = image.layout.functions[functionIndex].codeAddress;
 	const scopes: RuntimeLuaFrameScope[] = [];
 	const range = blua32SourceRangeAtPc(symbols, image.layout.header.textAddress, frame.tracePc);
 	const inlineSites = blua32InlineCallSitesAtPc(symbols, image.layout.header.textAddress, frame.tracePc);
-	if (range === null) scopes.push({ kind: 'locals', status: 'source-unmapped' });
+	const functionId = inlineDepth === 0 ? metadata.functionIds[functionIndex] : inlineSites[inlineDepth - 1].calleeFunctionId;
+	const context = range === null ? null : inlineDepth === inlineSites.length ? range : inlineSites[inlineDepth].callRange;
+	const locals: Blua32LocalSlotDebug[] = [];
+	if (context === null) scopes.push({ kind: 'locals', status: 'source-unmapped' });
 	else {
 		const bindings: RuntimeLuaFrameBinding[] = [];
-		for (const slot of symbols.metadata.localSlotsByFunction[functionIndex]) {
-			if (slot.inlineCallSites.length !== inlineDepth) continue;
-			const context = resolveInlineLocalContextRange(slot, range, inlineSites);
-			if (context === null || context.path !== slot.scope.path
-				|| !sourcePositionInRange(context.start.line, context.start.column, slot.scope)) continue;
+		for (const slot of metadata.localSlotsByFunction[functionIndex]) {
+			if (slot.inlineCallSites.length !== inlineDepth || !inlineCallSiteChainStartsWith(inlineSites, slot.inlineCallSites)
+				|| context.path !== slot.scope.path || !sourcePositionInRange(context.start.line, context.start.column, slot.scope)) continue;
+			locals.push(slot);
 			bindings.push({ kind: 'slot', name: slot.name, isConst: slot.isConst, definition: slot.definition,
-				location: blua32SlotLiveAtPc(slot.liveWordRanges, image.layout.functions[functionIndex].codeAddress, frame.tracePc)
+				location: blua32SlotLiveAtPc(slot.liveWordRanges, codeAddress, frame.tracePc)
 					? { inStack: true, index: slot.registerIndex } : null });
 		}
 		scopes.push({ kind: 'locals', status: 'available', bindings });
 	}
-	if (range === null && inlineDepth !== 0) scopes.push({ kind: 'upvalues', status: 'source-unmapped' });
+	if (context === null && inlineDepth !== 0) scopes.push({ kind: 'upvalues', status: 'source-unmapped' });
 	else {
 		const bindings: RuntimeLuaFrameBinding[] = [];
-		for (const slot of symbols.metadata.outerBindingsByFunction[functionIndex]) {
-			if (slot.inlineCallSites.length !== inlineDepth) continue;
-			if (range !== null && resolveInlineLocalContextRange(slot, range, inlineSites) === null) continue;
-			const local = symbols.metadata.lexicalDeclarations[slot.declarationIndex];
+		const captures = metadata.upvalueBindingsByFunction[inlineDepth === 0 ? functionIndex : metadata.functionIds.indexOf(functionId)];
+		for (const declarationIndex of captures) {
+			const local = metadata.lexicalDeclarations[declarationIndex];
+			const capture = blua32CaptureLocation(metadata, functionIndex, declarationIndex, inlineSites, inlineDepth);
 			bindings.push({ kind: 'slot', name: local.name, isConst: local.isConst, definition: local.definition,
-				location: blua32SlotLiveAtPc(slot.liveWordRanges, image.layout.functions[functionIndex].codeAddress, frame.tracePc) ? slot.location : null });
+				location: capture === null ? null : capture.kind === 'upvalue' ? { inStack: false, index: capture.index }
+					: blua32SlotLiveAtPc(capture.slot.liveWordRanges, codeAddress, frame.tracePc)
+						? { inStack: true, index: capture.slot.registerIndex } : null });
 		}
 		scopes.push({ kind: 'upvalues', status: 'available', bindings });
 	}
-	if (range === null) scopes.push({ kind: 'statics', status: 'source-unmapped' });
+	if (context === null) scopes.push({ kind: 'statics', status: 'source-unmapped' });
 	else {
-		const statics = symbols.metadata.staticScopes;
-		const names = new Map(statics.globals.map(index => {
-			const declaration = statics.declarations[index];
-			return [declaration.name, declaration];
-		}));
-		for (const scope of scopes) if (scope.status === 'available') {
-			for (const binding of scope.bindings) names.delete(binding.name);
+		// A name resolves to the declaration in scope that became visible last.
+		const statics = metadata.staticScopes;
+		const winners = new Map<string, { start: SourcePosition; declaration: Blua32StaticDeclarationDebug | null }>();
+		const consider = (name: string, start: SourcePosition, declaration: Blua32StaticDeclarationDebug | null): void => {
+			const current = winners.get(name);
+			if (current === undefined || compareSourcePosition(start.line, start.column, current.start.line, current.start.column) >= 0) {
+				winners.set(name, { start, declaration });
+			}
+		};
+		for (const index of statics.globals) consider(statics.declarations[index].name, GLOBAL_SCOPE_START, statics.declarations[index]);
+		for (const declaration of statics.declarations) {
+			if (declaration.scope.path === context.path
+				&& sourcePositionInRange(context.start.line, context.start.column, declaration.scope)) consider(declaration.name, declaration.scope.start, declaration);
 		}
-		for (const binding of statics.bindingsByFunction[functionIndex]) {
-			if (binding.inlineDepth !== inlineDepth
-				|| !blua32SlotLiveAtPc(binding.visibleWordRanges, image.layout.functions[functionIndex].codeAddress, frame.tracePc)) continue;
-			const declaration = statics.declarations[binding.declarationIndex];
-			names.set(declaration.name, declaration);
+		for (const local of metadata.lexicalDeclarations) {
+			if (blua32OuterDeclarationInScope(local, functionId, context)) consider(local.name, local.scope.start, null);
 		}
+		for (const slot of locals) consider(slot.name, slot.scope.start, null);
 		const bindings: RuntimeLuaFrameBinding[] = [];
-		for (const declaration of names.values()) {
+		for (const { declaration } of winners.values()) {
+			if (declaration === null) continue;
 			const common = { name: declaration.name, definition: declaration.definition, isConst: true };
 			bindings.push(declaration.kind === StaticDeclarationKind.Type ? { ...common, kind: 'type' }
 				: { ...common, kind: 'address', address: declaration.address! });
@@ -114,12 +131,51 @@ const NOT_RUNTIME_VALUE: RuntimeLuaInspectionValue = { kind: 'unavailable', reas
 export function readRuntimeLuaModuleExport(
 	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, modulePath: string,
 ): RuntimeLuaInspectionValue {
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (image === null) return NOT_LOADED;
-	const name = buildModuleExportSlotName(modulePath, []);
+	const name = buildModuleSlotName(modulePath);
 	const registerFile = image.globalRegisterFileByName.get(name);
 	if (registerFile === undefined) return NOT_LOADED;
 	return { kind: 'value', value: registerFile === Blua32GlobalRegisterFile.System ? guest.systemGlobal(name) : guest.global(name) };
+}
+
+// Module statics and module-local capture slots are fixed for an installed
+// image. Studio reads them on every visible frame, so each image resolves a
+// binding once instead of scanning its symbol tables per read.
+const CAPTURE_NOT_IN_SCOPE = -1, CAPTURE_NOT_LOADED = -2;
+type ModuleBindings = {
+	statics: ReadonlyMap<string, ReadonlyMap<string, number>> | undefined;
+	readonly captures: Map<string, Map<number, Map<string, number>>>;
+};
+const moduleBindings = new WeakMap<Blua32SourceImage, ModuleBindings>();
+const captureLocation: RuntimeFunctionLocationBuffer = { domain: null, address: 0 };
+
+function moduleBindingsOf(image: Blua32SourceImage): ModuleBindings {
+	let bindings = moduleBindings.get(image);
+	if (bindings === undefined) moduleBindings.set(image, bindings = { statics: undefined, captures: new Map() });
+	return bindings;
+}
+
+/** A module's storage word by its static declaration in the installed image; type declarations have no word. */
+export function readRuntimeLuaModuleStaticWord(
+	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, modulePath: string, name: string,
+): number | undefined {
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
+	if (image === null || image.symbols === null) return undefined;
+	const bindings = moduleBindingsOf(image);
+	if (bindings.statics === undefined) {
+		const statics = new Map<string, Map<string, number>>();
+		for (const declaration of image.symbols.metadata.staticScopes.declarations) {
+			if (declaration.address === undefined) continue;
+			const path = toLuaModulePath(declaration.definition.path);
+			let names = statics.get(path);
+			if (names === undefined) statics.set(path, names = new Map());
+			names.set(declaration.name, declaration.address);
+		}
+		bindings.statics = statics;
+	}
+	const address = bindings.statics.get(modulePath)?.get(name);
+	return address === undefined ? undefined : guest.cpu.memory.readMappedU32LE(address);
 }
 
 export type RuntimeLuaFunctionSource = {
@@ -146,34 +202,45 @@ export function capturedLuaSourceAtPc(image: Blua32SourceImage, pc: number): Cap
 		range: { path: source.displayPath, start: range.start, end: range.end }, installedSource: readBlua32CompiledSource(source) };
 }
 
+function resolveModuleCaptureSlot(image: Blua32SourceImage, modulePath: string, functionAddress: number, name: string): number {
+	const symbols = image.symbols!;
+	const module = symbols.moduleFunctions.find(entry => entry.path === modulePath);
+	if (module === undefined) return CAPTURE_NOT_LOADED;
+	const functionIndex = blua32FunctionIndexAtAddress(image.layout, functionAddress);
+	if (functionIndex < 0) return CAPTURE_NOT_IN_SCOPE;
+	const moduleId = symbols.metadata.functionIds[blua32FunctionIndexAtAddress(image.layout, module.address)];
+	const bindings = symbols.metadata.upvalueBindingsByFunction[functionIndex];
+	let upvalueIndex = CAPTURE_NOT_IN_SCOPE;
+	for (let index = 0; index < bindings.length; index += 1) {
+		const local = symbols.metadata.lexicalDeclarations[bindings[index]];
+		if (local.functionId !== moduleId || local.name !== name) continue;
+		// A name query cannot choose between distinct same-name bindings of the
+		// defining function.
+		if (upvalueIndex !== CAPTURE_NOT_IN_SCOPE) return CAPTURE_NOT_IN_SCOPE;
+		upvalueIndex = index;
+	}
+	return upvalueIndex;
+}
+
 /** Read a module-scoped local retained by this closure, not a same-name local in a factory. */
 export function readRuntimeLuaModuleCapture(
 	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain,
 	modulePath: string, closure: SuspendedGuestValue, name: string,
 ): RuntimeLuaInspectionValue {
-	const location = guest.linkedFunctionLocation(closure);
-	if (location === undefined || location.domain !== domain) return NOT_IN_SCOPE;
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const location = guest.functionLocation(closure, captureLocation);
+	if (location === undefined || location.domain === null || location.domain !== domain) return NOT_IN_SCOPE;
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (image === null || image.symbols === null) return NOT_LOADED;
-	const symbols = image.symbols;
-	const module = symbols.moduleFunctions.find(entry => entry.path === modulePath);
-	if (module === undefined) return NOT_LOADED;
-	const functionIndex = blua32FunctionIndexAtAddress(image.layout, location.address);
-	if (functionIndex < 0) return NOT_IN_SCOPE;
-	const moduleIndex = blua32FunctionIndexAtAddress(image.layout, module.address);
-	const moduleId = symbols.metadata.functionIds[moduleIndex];
-	const bindings = symbols.metadata.upvalueBindingsByFunction[functionIndex];
-	let upvalueIndex = -1;
-	for (let index = 0; index < bindings.length; index += 1) {
-		const local = symbols.metadata.lexicalDeclarations[bindings[index]];
-		if (local.functionId !== moduleId || local.name !== name || local.definition === null) continue;
-		// Preserved capture slots can outlive their use after Hot Resume. A name
-		// query cannot choose between distinct bindings in the defining function.
-		if (upvalueIndex !== -1) return NOT_IN_SCOPE;
-		upvalueIndex = index;
-	}
-	return upvalueIndex === -1 ? NOT_IN_SCOPE : {
-		kind: 'value', value: guest.cpu.readClosureUpvalue(asClosure(closure, guest.cpu.gc), upvalueIndex),
+	const captures = moduleBindingsOf(image).captures;
+	let functions = captures.get(modulePath);
+	if (functions === undefined) captures.set(modulePath, functions = new Map());
+	let names = functions.get(location.address);
+	if (names === undefined) functions.set(location.address, names = new Map());
+	let upvalueIndex = names.get(name);
+	if (upvalueIndex === undefined) names.set(name, upvalueIndex = resolveModuleCaptureSlot(image, modulePath, location.address, name));
+	if (upvalueIndex === CAPTURE_NOT_LOADED) return NOT_LOADED;
+	return upvalueIndex === CAPTURE_NOT_IN_SCOPE ? NOT_IN_SCOPE : {
+		kind: 'value', value: guest.cpu.readClosureUpvalue(closure, upvalueIndex),
 	};
 }
 
@@ -182,7 +249,7 @@ export function runtimeLuaFunctionSource(sources: RuntimeInstalledSourceState, g
 	const location = guest.linkedFunctionLocation(value);
 	if (location === undefined) return undefined;
 	const { domain, address } = location;
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (image === null || image.symbols === null) return undefined;
 	const index = blua32FunctionIndexAtAddress(image.layout, address);
 	if (index < 0) return undefined;
@@ -240,11 +307,11 @@ export function readRuntimeLuaValue(
 	line: number,
 	column: number,
 ): RuntimeLuaInspectionValue | CapturedRead {
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (image === null || image.sourceContextId !== identity.contextId) return NOT_LOADED;
 	const record = sources.catalog.resolveLuaSource(identity)!.record;
 	const installed = domain === SYSTEM_RESOURCE_DOMAIN
-		? sources.systemInstalledBlua32Sources : sources.cartridgeSlots[domain]!.installedBlua32Sources;
+		? sources.systemInstalledBlua32Sources : sources.cartridge!.installedBlua32Sources;
 	const installedSource = installed.get(record.module_path);
 	if (installedSource === undefined) return NOT_LOADED;
 	if (analysis.source !== installedSource) return SOURCE_CHANGED;
@@ -255,7 +322,7 @@ export function readRuntimeLuaValue(
 		&& occurrence.declaration.name === name
 		? { kind: 'declaration' as const, declaration: occurrence.declaration }
 		: findLuaLexicalBindingAt(analysis, name, line, column);
-	const installedImage = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const installedImage = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (binding.kind === 'declaration' && isLuaStaticDeclaration(binding.declaration)) {
 		if (binding.declaration.kind === 'type') return NOT_RUNTIME_VALUE;
 		if (installedImage === null || installedImage.symbols === null) return NOT_LOADED;
@@ -318,17 +385,22 @@ export function readRuntimeLuaValue(
 			if (captured !== undefined) return readCapturedPath(captured, captured.registers[slot.registerIndex], parts);
 			return guest.readStringPath(cpu.readFrameRegister(frameIndex, slot.registerIndex), parts, 1);
 		}
-		for (const slot of symbols.metadata.outerBindingsByFunction[functionIndex]) {
-			const local = symbols.metadata.lexicalDeclarations[slot.declarationIndex];
-			if (local.definition === null || !sourceRangesEqual(local.definition, definition)) continue;
-			if (slot.inlineCallSites.length !== 0 && (range === null || resolveInlineLocalContextRange(slot, range, inlineSites) === null)) continue;
-			const location = slot.location;
-			if (location === null || !blua32SlotLiveAtPc(slot.liveWordRanges, image.layout.functions[functionIndex].codeAddress, pc)) return NOT_IN_SCOPE;
-			if (captured !== undefined) return readCapturedPath(captured,
-				location.inStack ? captured.registers[location.index] : captured.upvalues[location.index], parts);
-			const value = location.inStack ? cpu.readFrameRegister(frameIndex, location.index) : cpu.readFrameUpvalue(frameIndex, location.index);
-			return guest.readStringPath(value, parts, 1);
+		// An enclosing function's declaration in scope here belongs to this invocation:
+		// read its capture or nothing, never an older recursive call's register.
+		if (range === null) continue;
+		const outer = symbols.metadata.lexicalDeclarations.findIndex(local => sourceRangesEqual(local.definition, definition));
+		if (outer < 0) continue;
+		const scope = symbols.metadata.lexicalDeclarations[outer].scope;
+		let inScope = false;
+		for (let depth = 0; depth <= inlineSites.length && !inScope; depth += 1) {
+			const context = depth === inlineSites.length ? range : inlineSites[depth].callRange;
+			inScope = context.path === scope.path && sourcePositionInRange(context.start.line, context.start.column, scope);
 		}
+		if (!inScope) continue;
+		const upvalue = symbols.metadata.upvalueBindingsByFunction[functionIndex].indexOf(outer);
+		if (upvalue < 0) return NOT_IN_SCOPE;
+		if (captured !== undefined) return readCapturedPath(captured, captured.upvalues[upvalue], parts);
+		return guest.readStringPath(cpu.readFrameUpvalue(frameIndex, upvalue), parts, 1);
 	}
 	return NOT_IN_SCOPE;
 }

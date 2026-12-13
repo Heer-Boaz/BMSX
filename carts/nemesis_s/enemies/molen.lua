@@ -122,7 +122,7 @@ function molen:turn()
         if self.blade_hp[blade]>0 and (dir==6 or dir==10) then
             local tip<const> = art.tips[dir+1]
             self.scene:spawn(ids_enemy_bullet_def,{
-                position={x=x+tip[1]-2,y=y+tip[2]-2},stage=self.stage,
+                x=x+tip[1]-2,y=y+tip[2]-2,stage=self.stage,
                 imgid='molen_ijs',order=enemy_bullet_draw_z,
                 velocity_x=-400,velocity_y=dir==6 and 400 or -400,
             })
@@ -149,7 +149,7 @@ end
 
 function molen:receive_player_projectile(projectile)
     if not self.vulnerable then return false end
-    if projectile.continuous_damage and self.blast_hits[projectile]==world.gameplay_time_ms then return true end
+    if projectile.continuous_damage and self.blast_hits[projectile]==world.gameplay_time_ms() then return true end
     local x<const>,y<const> = self:get_global_position()
     local left<const> = projectile.x-x
     local top<const> = projectile.y-y
@@ -170,7 +170,7 @@ function molen:receive_player_projectile(projectile)
         end
     end
     if not hit_x then return false end
-    if projectile.continuous_damage then self.blast_hits[projectile]=world.gameplay_time_ms end
+    if projectile.continuous_damage then self.blast_hits[projectile]=world.gameplay_time_ms() end
     if target==0 then return ground_foe.receive_player_projectile(self,projectile) end
     self.blade_hp[target]=math.max(0,self.blade_hp[target]-projectile.damage)
     if self.blade_hp[target]==0 then
@@ -179,7 +179,7 @@ function molen:receive_player_projectile(projectile)
         self:show_pose()
     end
     self.scene:spawn(ids_small_explosion_def,{
-        position={x=x+hit_x-3,y=y+top-3},stage=self.stage,
+        x=x+hit_x-3,y=y+top-3,stage=self.stage,
     })
     return true
 end
@@ -196,15 +196,15 @@ function molen:on_destroyed()
     for _,cell in ipairs(art.wreck) do self.tile_ids[cell[1]]=cell[2] end
     local x<const>,y<const> = self:get_global_position()
     self.scene:spawn(ids_large_explosion_def,{
-        position={x=x+art.hub_x-8,y=y+art.hub_y-8},stage=self.stage,
+        x=x+art.hub_x-8,y=y+art.hub_y-8,stage=self.stage,
     })
-    self.events:emit(wreck_event)
+    self:emit(wreck_event)
     self.stage.starfield.mill_arena=false
     self.stage:release_scroll_stop(self.stage.scroll_stop_columns[1])
 end
 
 function molen.register()
-    players=world:active_definition_view(ids_player_def)
+    players=world.active_definition_view(ids_player_def)
     tile_sheet=image.resolve('molen_tegels')
     fsm_library.register(mill_fsm_id,{
         initial='turning',on={[wreck_event]='/wreck'},

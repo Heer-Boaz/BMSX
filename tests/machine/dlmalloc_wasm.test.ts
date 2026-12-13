@@ -1,4 +1,3 @@
-import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAPPED_PAGE_BYTE_SHIFT, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
@@ -11,7 +10,7 @@ test('Wasm allocator uses the installed RAM extent and the normal rewind watches
 	const floor = DYNAMIC_RAM_BASE - RAM_BASE;
 	const limit = (ramBytes & -HEAP_PAGE_SIZE) - RUNTIME_MANAGEMENT_SIZE;
 	const state = limit + 0x400;
-	const init = { systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() };
+	const init = { systemRom: new Uint8Array(0), cartridge: null };
 	const source = new Memory(init, ramBytes);
 	const watches = source.ramWriteWatches();
 	assert.equal(source.ramData().byteLength, ramBytes);

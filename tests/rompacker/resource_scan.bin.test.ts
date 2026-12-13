@@ -183,7 +183,7 @@ test('ROM writer materializes word-aligned payload ranges', async () => {
 			includeSources: false,
 			domain: 'system',
 			ramByteCount: 0x00400000,
-			biosExports: [],
+			publicModules: [],
 		});
 		const ranges = blua32.publicAssets.ranges;
 		await finalizeRompack('aligned', {

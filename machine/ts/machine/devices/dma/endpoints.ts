@@ -5,9 +5,7 @@ export const enum DmaEndpoint {
 	ApuRead = 3,
 	ImgDecWrite = 4,
 	ImgDecRead = 5,
-	Cartridge0Write = 6,
-	Cartridge0Read = 7,
-	Cartridge1Write = 8,
-	Cartridge1Read = 9,
-	Memory = 10,
+	CartridgeWrite = 6,
+	CartridgeRead = 7,
+	Memory = 8,
 }

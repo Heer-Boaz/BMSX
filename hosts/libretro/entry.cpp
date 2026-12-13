@@ -24,15 +24,13 @@
 #include "bmsx_libretro.h"
 #include "content.h"
 #include "host_frame.h"
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-#include "native_gate_profile.h"
-#endif
 #if BMSX_ENABLE_GLES2
 #include "gles_frame_worker.h"
 #endif
 #include "host_overlay_menu.h"
 #include "input.h"
 #include "libretro_state.h"
+#include "platform_profile.h"
 #include "presentation_state.h"
 #include "rewind.h"
 #include "runtime_error.h"
@@ -54,20 +52,6 @@
 static constexpr const char* CORE_NAME = "BMSX";
 static constexpr const char* CORE_VERSION = "1.0.0";
 static constexpr const char* VALID_EXTENSIONS = "rom|bmsx";
-static retro_subsystem_rom_info CARTRIDGE_SUBSYSTEM_ROMS[] = {
-	{ "Cartridge slot 0", VALID_EXTENSIONS, true, false, true, nullptr, 0 },
-	{ "Cartridge slot 1", VALID_EXTENSIONS, true, false, false, nullptr, 0 },
-};
-static retro_subsystem_info CARTRIDGE_SUBSYSTEMS[] = {
-	{
-		"BMSX Dual Cartridge",
-		"dualcart",
-		CARTRIDGE_SUBSYSTEM_ROMS,
-		bmsx::CARTRIDGE_SLOT_COUNT,
-		BMSX_SUBSYSTEM_DUAL_CARTRIDGE,
-	},
-	{},
-};
 
 // Libretro callbacks
 static retro_environment_t environ_cb = nullptr;
@@ -112,24 +96,6 @@ static std::unique_ptr<bmsx::VideoPresenter> g_video_presenter;
 static std::unique_ptr<bmsx::Font> g_default_font;
 static const bmsx::SoftwarePresentationTarget* g_software_target = nullptr;
 static std::unique_ptr<bmsx::LibretroContent> g_content;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-static bool g_profile_native_compilation = false;
-
-static void RETRO_CALLCONV read_native_compilation_profile(BmsxNativeCompilationProfileV2* output) {
-	const auto profile = g_content->runtime.machine.cpu.readNativeCompilationProfile();
-	*output = {
-		{
-			profile.prepareRequests, profile.regionsPublished, profile.entriesPublished,
-			profile.sourceInstructions, profile.emittedCodeBytes, profile.codeBytes, profile.peakCodeBytes,
-			profile.prepareNanoseconds, profile.maxPrepareNanoseconds, profile.discoveryNanoseconds,
-			profile.retirementNanoseconds, profile.compilationNanoseconds, profile.mergedRegions,
-			profile.mergedCodeBytes, profile.capacityEvictedRegions, profile.capacityRetiredCodeBytes,
-			profile.maxPrepareDomain, profile.maxPrepareCartridgeSlot, profile.maxPrepareRootPc, profile.maxPreparePagePc,
-		},
-		profile.backgroundCompleted, profile.backgroundCancelled, profile.backgroundNanoseconds,
-	};
-}
-#endif
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 static void RETRO_CALLCONV read_execution_profile(BmsxExecutionProfile* output) {
 	const auto& machine = g_content->runtime.machine;
@@ -140,10 +106,6 @@ static void RETRO_CALLCONV read_execution_profile(BmsxExecutionProfile* output) 
 		gc.collections, gc.totalNanoseconds, gc.rootsNanoseconds, gc.traceNanoseconds,
 		gc.weakNanoseconds, gc.sweepNanoseconds, gc.stringReclaimNanoseconds,
 		gc.fullCollections, gc.steps, gc.maxStepNanoseconds, gc.stepsOver2ms, gc.stepsOver8ms, gc.markAgainNanoseconds, gc.atomicNanoseconds,
-		machine.scheduler.diagnosticNativeOriginCycles, machine.scheduler.diagnosticInterpreterRuntimeCycles,
-		machine.scheduler.diagnosticNativeOpcodes.newt, machine.scheduler.diagnosticNativeOpcodes.call,
-		machine.scheduler.diagnosticNativeOpcodes.setfield, machine.scheduler.diagnosticNativeOpcodes.concat,
-		machine.scheduler.diagnosticNativeOpcodes.concatn,
 		machine.scheduler.diagnosticInterpreterOpcodes.newt, machine.scheduler.diagnosticInterpreterOpcodes.call,
 		machine.scheduler.diagnosticInterpreterOpcodes.setfield, machine.scheduler.diagnosticInterpreterOpcodes.concat,
 		machine.scheduler.diagnosticInterpreterOpcodes.concatn,
@@ -165,14 +127,12 @@ static double g_frame_time_sec =
 static double g_total_time = 0.0;
 static int64_t g_runtime_ufps_scaled = 0;
 static bool g_single_guest_tick = false;
-static bool g_run_cadence_accepted = false;
-static BmsxRunCadenceV1 g_run_cadence{};
 
 static int32_t RETRO_CALLCONV read_active_execution_domain_id(void) {
-	return g_content->runtime.machine.cpu.activeCartridgeSlot();
+	return g_content->runtime.machine.cpu.activeExecutionDomain();
 }
 
-static void RETRO_CALLCONV read_guest_progress(BmsxGuestProgressV1* progress) {
+static void RETRO_CALLCONV read_guest_progress(BmsxGuestProgress* progress) {
 	const auto& runtime = g_content->runtime;
 	*progress = {runtime.frameScheduler.lastTickSequence, runtime.machine.scheduler.currentNowCycles()};
 }
@@ -190,14 +150,14 @@ static int64_t g_current_ufps_scaled = bmsx::GX_GPU_PCRTC_RESET_REFRESH_UFPS_SCA
 #if BMSX_ENABLE_GLES2
 static bool RETRO_CALLCONV read_gx_upload_profile_frame(
 		uint64_t afterRenderFrameSerial,
-	BmsxGxUploadProfileFrameV2* frame) {
+	BmsxGxUploadProfileFrame* frame) {
 	auto* backend = &static_cast<bmsx::OpenGLES2Backend&>(
 		g_video_presenter->backend());
 	bmsx::GxUploadProfileFrame profile;
 	if (!backend->readGxUploadProfileFrame(afterRenderFrameSerial, profile)) {
 		return false;
 	}
-	*frame = BmsxGxUploadProfileFrameV2{
+	*frame = BmsxGxUploadProfileFrame{
 		profile.renderFrameSerial,
 		profile.commands,
 		profile.logicalBytes,
@@ -230,6 +190,7 @@ static void RETRO_CALLCONV keyboard_event(bool down, unsigned keycode, uint32_t 
 }
 
 static constexpr const char* kOptionRewindRecording = "bmsx_rewind_recording";
+static constexpr const char* kOptionGlesThreaded = "bmsx_gles2_threaded";
 static constexpr const char* kOptionGamepadHoldAction = "bmsx_gamepad_hold_action";
 static constexpr const char* kGamepadHoldRewind = "rewind";
 static constexpr const char* kGamepadHoldExit = "exit";
@@ -250,12 +211,6 @@ static constexpr const char* kOptionDither = "bmsx_dither";
 static constexpr const char* kOptionHostShowUsageGizmo = "bmsx_host_show_usage_gizmo";
 static constexpr const char* kToggleOff = "off";
 static constexpr const char* kToggleOn = "on";
-#if defined(BMSX_PLATFORM_SNESMINI)
-static constexpr bool kDefaultRewindRecording = false;
-#else
-static constexpr bool kDefaultRewindRecording = true;
-#endif
-static constexpr const char* kDefaultRewindRecordingName = kDefaultRewindRecording ? kToggleOn : kToggleOff;
 static constexpr const char* kDitherOff = "off";
 static constexpr const char* kDitherRGB565 = "rgb565";
 static constexpr const char* kDitherMSX10 = "msx10";
@@ -267,14 +222,15 @@ enum class RenderBackendPreference {
 };
 
 static RenderBackendPreference g_backend_preference = RenderBackendPreference::Auto;
-static bool g_crt_postprocessing_enabled = true;
-static bool g_crt_noise_enabled = true;
-static bool g_crt_color_bleed_enabled = true;
-static bool g_crt_scanlines_enabled = true;
-static bool g_crt_blur_enabled = true;
-static bool g_crt_glow_enabled = true;
-static bool g_crt_fringing_enabled = true;
-static bool g_crt_aperture_enabled = false;
+// Read from the options in retro_init.
+static bool g_crt_postprocessing_enabled;
+static bool g_crt_noise_enabled;
+static bool g_crt_color_bleed_enabled;
+static bool g_crt_scanlines_enabled;
+static bool g_crt_blur_enabled;
+static bool g_crt_glow_enabled;
+static bool g_crt_fringing_enabled;
+static bool g_crt_aperture_enabled;
 static bmsx::DeviceQuantizeMode g_device_quantize_mode = bmsx::DeviceQuantizeMode::None;
 static bool g_resource_usage_gizmo_enabled = false;
 
@@ -292,12 +248,20 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Select the renderer backend. Requires restart.",
 		"Select the renderer backend. Requires restart.",
 		"video",
+#if BMSX_ENABLE_GLES2
+		{
+			{kRenderBackendGLES2, "GLES2"},
+			{kRenderBackendSoftware, "Software"},
+			{nullptr, nullptr},
+		},
+		kRenderBackendGLES2
+#else
 		{
 			{kRenderBackendSoftware, "Software"},
-			{kRenderBackendGLES2, "GLES2"},
 			{nullptr, nullptr},
 		},
 		kRenderBackendSoftware
+#endif
 	},
 	{
 		kOptionCrtPostprocessing,
@@ -307,8 +271,8 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Enable CRT post-processing.",
 		"video",
 		{
-			{kCrtPostprocessingOn, "On"},
 			{kCrtPostprocessingOff, "Off"},
+			{kCrtPostprocessingOn, "On"},
 			{nullptr, nullptr},
 		},
 		kCrtPostprocessingOn
@@ -321,8 +285,8 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Toggle CRT noise/grain.",
 		"video",
 		{
-			{kToggleOn, "On"},
 			{kToggleOff, "Off"},
+			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
 		kToggleOn
@@ -335,11 +299,11 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Toggle CRT color bleed.",
 		"video",
 		{
-			{kToggleOn, "On"},
 			{kToggleOff, "Off"},
+			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::PLATFORM_CRT_COLOR_BLEED ? kToggleOn : kToggleOff
 	},
 	{
 		kOptionCrtScanlines,
@@ -349,11 +313,11 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Toggle CRT scanlines.",
 		"video",
 		{
-			{kToggleOn, "On"},
 			{kToggleOff, "Off"},
+			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::PLATFORM_CRT_SCANLINES ? kToggleOn : kToggleOff
 	},
 	{
 		kOptionCrtBlur,
@@ -363,11 +327,11 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Toggle CRT blur.",
 		"video",
 		{
-			{kToggleOn, "On"},
 			{kToggleOff, "Off"},
+			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::PLATFORM_CRT_BLUR ? kToggleOn : kToggleOff
 	},
 	{
 		kOptionCrtGlow,
@@ -377,11 +341,11 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Toggle CRT glow.",
 		"video",
 		{
-			{kToggleOn, "On"},
 			{kToggleOff, "Off"},
+			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::PLATFORM_CRT_GLOW ? kToggleOn : kToggleOff
 	},
 	{
 		kOptionCrtFringing,
@@ -391,11 +355,11 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Toggle CRT fringing.",
 		"video",
 		{
-			{kToggleOn, "On"},
 			{kToggleOff, "Off"},
+			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		kToggleOn
+		bmsx::PLATFORM_CRT_FRINGING ? kToggleOn : kToggleOff
 	},
 	{
 		kOptionCrtAperture,
@@ -448,7 +412,17 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Record periodic checkpoints for rewind. Disabling recording does not disable save states.",
 		"host",
 		{{kToggleOff, "Off"}, {kToggleOn, "On"}, {nullptr, nullptr}},
-		kDefaultRewindRecordingName
+		bmsx::PLATFORM_REWIND_RECORDING ? kToggleOn : kToggleOff
+	},
+	{
+		kOptionGlesThreaded,
+		"Threaded GLES2 Submission",
+		"Threaded GLES2 Submission",
+		"Run the machine on a worker thread while the frontend thread submits GX work. GLES2 only. Requires restart.",
+		"Run the machine on a worker thread while the frontend thread submits GX work. GLES2 only. Requires restart.",
+		"video",
+		{{kToggleOff, "Off"}, {kToggleOn, "On"}, {nullptr, nullptr}},
+		bmsx::PLATFORM_GLES_THREADED_SUBMISSION ? kToggleOn : kToggleOff
 	},
 	{
 		kOptionGamepadHoldAction,
@@ -468,180 +442,11 @@ static retro_core_options_v2 g_options_us = {
 	g_option_defs_us
 };
 
-static retro_core_option_definition g_option_defs_v1_us[] = {
-	{
-		kOptionRenderBackend,
-		"Render Backend",
-		"Select the renderer backend. Requires restart.",
-		{
-			{kRenderBackendSoftware, "Software"},
-			{kRenderBackendGLES2, "GLES2"},
-			{nullptr, nullptr},
-		},
-		kRenderBackendSoftware
-	},
-	{
-		kOptionCrtPostprocessing,
-		"CRT Post-processing",
-		"Enable CRT post-processing.",
-		{
-			{kCrtPostprocessingOff, "Off"},
-			{kCrtPostprocessingOn, "On"},
-			{nullptr, nullptr},
-		},
-		kCrtPostprocessingOff
-	},
-	{
-		kOptionCrtNoise,
-		"CRT Noise",
-		"Toggle CRT noise/grain.",
-		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
-			{nullptr, nullptr},
-		},
-		kToggleOff
-	},
-	{
-		kOptionCrtColorBleed,
-		"CRT Color Bleed",
-		"Toggle CRT color bleed.",
-		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
-			{nullptr, nullptr},
-		},
-		kToggleOff
-	},
-	{
-		kOptionCrtScanlines,
-		"CRT Scanlines",
-		"Toggle CRT scanlines.",
-		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
-			{nullptr, nullptr},
-		},
-		kToggleOff
-	},
-	{
-		kOptionCrtBlur,
-		"CRT Blur",
-		"Toggle CRT blur.",
-		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
-			{nullptr, nullptr},
-		},
-		kToggleOff
-	},
-	{
-		kOptionCrtGlow,
-		"CRT Glow",
-		"Toggle CRT glow.",
-		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
-			{nullptr, nullptr},
-		},
-		kToggleOff
-	},
-	{
-		kOptionCrtFringing,
-		"CRT Fringing",
-		"Toggle CRT fringing.",
-		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
-			{nullptr, nullptr},
-		},
-		kToggleOff
-	},
-	{
-		kOptionCrtAperture,
-		"CRT Aperture",
-		"Toggle CRT aperture grille.",
-		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
-			{nullptr, nullptr},
-		},
-		kToggleOff
-	},
-	{
-		kOptionDither,
-		"Output Dither",
-		"Select host output color quantization.",
-		{
-			{kDitherOff, "Off"},
-			{kDitherRGB565, "RGB565"},
-			{kDitherMSX10, "MSX10 3:4:3"},
-			{nullptr, nullptr},
-		},
-		kDitherOff
-	},
-	{
-		kOptionHostShowUsageGizmo,
-		"Show Usage Gizmo",
-		"Toggle the CPU/RAM/VRAM usage overlay.",
-		{
-			{kToggleOff, "Off"},
-			{kToggleOn, "On"},
-			{nullptr, nullptr},
-		},
-		kToggleOff
-	},
-	{
-		kOptionRewindRecording,
-		"Rewind Recording",
-		"Record periodic checkpoints for rewind. Disabling recording does not disable save states.",
-		{{kToggleOff, "Off"}, {kToggleOn, "On"}, {nullptr, nullptr}},
-		kDefaultRewindRecordingName
-	},
-	{
-		kOptionGamepadHoldAction,
-		"Select + Start Hold",
-		"Choose the action for holding Select and Start on a controller.",
-		{{kGamepadHoldRewind, "Rewind"}, {kGamepadHoldExit, "Exit Game"}, {nullptr, nullptr}},
-		kGamepadHoldRewind
-	},
-	{nullptr, nullptr, nullptr, {{nullptr, nullptr}}, nullptr}
-};
-
-static char g_option_rewind_recording_var[128] = {};
-static char g_option_render_backend_var[128] = {};
-static char g_option_crt_postprocessing_var[128] = {};
-static char g_option_crt_noise_var[128] = {};
-static char g_option_crt_color_bleed_var[128] = {};
-static char g_option_crt_scanlines_var[128] = {};
-static char g_option_crt_blur_var[128] = {};
-static char g_option_crt_glow_var[128] = {};
-static char g_option_crt_fringing_var[128] = {};
-static char g_option_crt_aperture_var[128] = {};
-static char g_option_dither_var[128] = {};
-static char g_option_host_show_usage_gizmo_var[128] = {};
-static retro_variable g_option_vars[] = {
-	{kOptionRenderBackend, nullptr},
-	{kOptionCrtPostprocessing, nullptr},
-	{kOptionCrtNoise, nullptr},
-	{kOptionCrtColorBleed, nullptr},
-	{kOptionCrtScanlines, nullptr},
-	{kOptionCrtBlur, nullptr},
-	{kOptionCrtGlow, nullptr},
-	{kOptionCrtFringing, nullptr},
-	{kOptionCrtAperture, nullptr},
-	{kOptionDither, nullptr},
-	{kOptionHostShowUsageGizmo, nullptr},
-	{kOptionRewindRecording, nullptr},
-	{kOptionGamepadHoldAction, "Select + Start Hold; rewind|exit"},
-	{nullptr, nullptr}
-};
-
 // Forward declarations
 static void fallback_log(enum retro_log_level level, const char* fmt, ...);
 static void hw_context_reset();
 static void hw_context_destroy();
-static void set_core_options(bool default_gles2);
+static void set_core_options();
 static RenderBackendPreference read_backend_preference();
 #if BMSX_ENABLE_GLES2
 static RenderBackendPreference parse_backend_preference(const char* value);
@@ -659,7 +464,7 @@ static bool read_crt_glow_enabled();
 static bool read_crt_fringing_enabled();
 static bool read_crt_aperture_enabled();
 static bmsx::DeviceQuantizeMode read_device_quantize_mode();
-static bool read_toggle_option(const char* key, const char* label, bool default_value);
+static bool read_toggle_option(const char* key, const char* label);
 static bool read_resource_usage_gizmo_enabled();
 static bmsx::HostMenuShortcutAction read_gamepad_hold_action();
 
@@ -721,11 +526,11 @@ static bool isHardwareBackendActive() {
 static bool offerGxUploadProfileInterface(retro_environment_t environment) {
 #if BMSX_ENABLE_GLES2
 	if (isHardwareBackendActive()) {
-		BmsxGxUploadProfileInterfaceV2 gxUploadProfileInterface{
+		BmsxGxUploadProfileInterface gxUploadProfileInterface{
 			read_gx_upload_profile_frame,
 		};
 		return environment(
-			BMSX_ENVIRONMENT_SET_GX_UPLOAD_PROFILE_INTERFACE_V2,
+			BMSX_ENVIRONMENT_SET_GX_UPLOAD_PROFILE_INTERFACE,
 			&gxUploadProfileInterface);
 	}
 #else
@@ -734,187 +539,26 @@ static bool offerGxUploadProfileInterface(retro_environment_t environment) {
 	return false;
 }
 
-static void set_crt_option_values(bool enabled) {
-	const char* const value_off = kToggleOff;
-	const char* const value_on = kToggleOn;
-	const char* const label_off = "Off";
-	const char* const label_on = "On";
-
-	const auto set_toggle = [&](int idx, bool allow_on) {
-		if (allow_on) {
-			g_option_defs_us[idx].values[0] = {value_off, label_off};
-			g_option_defs_us[idx].values[1] = {value_on, label_on};
-			g_option_defs_us[idx].values[2] = {nullptr, nullptr};
-			g_option_defs_v1_us[idx].values[0] = {value_off, label_off};
-			g_option_defs_v1_us[idx].values[1] = {value_on, label_on};
-			g_option_defs_v1_us[idx].values[2] = {nullptr, nullptr};
-			return;
-		}
-
-		g_option_defs_us[idx].values[0] = {value_off, label_off};
-		g_option_defs_us[idx].values[1] = {nullptr, nullptr};
-		g_option_defs_us[idx].values[2] = {nullptr, nullptr};
-		g_option_defs_v1_us[idx].values[0] = {value_off, label_off};
-		g_option_defs_v1_us[idx].values[1] = {nullptr, nullptr};
-		g_option_defs_v1_us[idx].values[2] = {nullptr, nullptr};
-	};
-
-	const auto set_default = [&](int idx, const char* value) {
-		g_option_defs_us[idx].default_value = value;
-		g_option_defs_v1_us[idx].default_value = value;
-	};
-
-	const bool allow_crt = enabled;
-	set_toggle(1, allow_crt);
-	set_toggle(2, allow_crt);
-	set_toggle(3, allow_crt);
-	set_toggle(4, allow_crt);
-	set_toggle(5, allow_crt);
-	set_toggle(6, allow_crt);
-	set_toggle(7, allow_crt);
-	set_toggle(8, allow_crt);
-
-	set_default(1, kCrtPostprocessingOff);
-	set_default(2, kToggleOff);
-	set_default(3, kToggleOff);
-	set_default(4, kToggleOff);
-	set_default(5, kToggleOff);
-	set_default(6, kToggleOff);
-	set_default(7, kToggleOff);
-	set_default(8, kToggleOff);
+static void set_core_options() {
+	environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &g_options_us);
 }
 
-static void set_core_options(bool default_gles2) {
-#if BMSX_ENABLE_GLES2
-	const char* default_backend = default_gles2 ? kRenderBackendGLES2 : kRenderBackendSoftware;
-#else
-	(void)default_gles2;
-	const char* default_backend = kRenderBackendSoftware;
-#endif
-	g_option_defs_us[0].default_value = default_backend;
-	g_option_defs_v1_us[0].default_value = default_backend;
+// The option table is the one statement of each option's default: a frontend
+// that registered no options reads the same values the table declares.
+static const char* option_default(const char* key) {
+	const retro_core_option_v2_definition* option = g_option_defs_us;
+	while (std::strcmp(option->key, key) != 0) ++option;
+	return option->default_value;
+}
 
-#if BMSX_ENABLE_GLES2
-	g_option_defs_us[0].values[0] = {kRenderBackendGLES2, "GLES2"};
-	g_option_defs_us[0].values[1] = {kRenderBackendSoftware, "Software"};
-	g_option_defs_us[0].values[2] = {nullptr, nullptr};
-	g_option_defs_v1_us[0].values[0] = {kRenderBackendGLES2, "GLES2"};
-	g_option_defs_v1_us[0].values[1] = {kRenderBackendSoftware, "Software"};
-	g_option_defs_v1_us[0].values[2] = {nullptr, nullptr};
-#else
-	g_option_defs_us[0].values[0] = {kRenderBackendSoftware, "Software"};
-	g_option_defs_us[0].values[1] = {nullptr, nullptr};
-	g_option_defs_us[0].values[2] = {nullptr, nullptr};
-	g_option_defs_v1_us[0].values[0] = {kRenderBackendSoftware, "Software"};
-	g_option_defs_v1_us[0].values[1] = {nullptr, nullptr};
-	g_option_defs_v1_us[0].values[2] = {nullptr, nullptr};
-#endif
-	g_option_defs_us[1].values[0] = {kCrtPostprocessingOff, "Off"};
-	g_option_defs_us[1].values[1] = {kCrtPostprocessingOn, "On"};
-	g_option_defs_us[1].values[2] = {nullptr, nullptr};
-	g_option_defs_v1_us[1].values[0] = {kCrtPostprocessingOff, "Off"};
-	g_option_defs_v1_us[1].values[1] = {kCrtPostprocessingOn, "On"};
-	g_option_defs_v1_us[1].values[2] = {nullptr, nullptr};
-	const bool crt_readonly = false;
-	set_crt_option_values(true);
-
-	g_option_defs_us[9].default_value = kDitherOff;
-	g_option_defs_v1_us[9].default_value = kDitherOff;
-	g_option_defs_us[9].values[0] = {kDitherOff, "Off"};
-	g_option_defs_us[9].values[1] = {kDitherRGB565, "RGB565"};
-	g_option_defs_us[9].values[2] = {kDitherMSX10, "MSX10 3:4:3"};
-	g_option_defs_us[9].values[3] = {nullptr, nullptr};
-	g_option_defs_v1_us[9].values[0] = {kDitherOff, "Off"};
-	g_option_defs_v1_us[9].values[1] = {kDitherRGB565, "RGB565"};
-	g_option_defs_v1_us[9].values[2] = {kDitherMSX10, "MSX10 3:4:3"};
-	g_option_defs_v1_us[9].values[3] = {nullptr, nullptr};
-
-	g_option_defs_us[10].default_value = kToggleOff;
-	g_option_defs_v1_us[10].default_value = kToggleOff;
-	g_option_defs_us[10].values[0] = {kToggleOff, "Off"};
-	g_option_defs_us[10].values[1] = {kToggleOn, "On"};
-	g_option_defs_us[10].values[2] = {nullptr, nullptr};
-	g_option_defs_v1_us[10].values[0] = {kToggleOff, "Off"};
-	g_option_defs_v1_us[10].values[1] = {kToggleOn, "On"};
-	g_option_defs_v1_us[10].values[2] = {nullptr, nullptr};
-
-#if BMSX_ENABLE_GLES2
-	if (default_gles2) {
-		std::snprintf(g_option_render_backend_var, sizeof(g_option_render_backend_var),
-						"Render Backend; %s|%s", kRenderBackendGLES2, kRenderBackendSoftware);
-	} else {
-		std::snprintf(g_option_render_backend_var, sizeof(g_option_render_backend_var),
-						"Render Backend; %s|%s", kRenderBackendSoftware, kRenderBackendGLES2);
-	}
-#else
-	std::snprintf(g_option_render_backend_var, sizeof(g_option_render_backend_var),
-					"Render Backend; %s", kRenderBackendSoftware);
-#endif
-	g_option_vars[0].value = g_option_render_backend_var;
-	std::snprintf(g_option_crt_postprocessing_var, sizeof(g_option_crt_postprocessing_var),
-					crt_readonly ? "CRT Post-processing; %s" : "CRT Post-processing; %s|%s",
-					kCrtPostprocessingOn, kCrtPostprocessingOff);
-	g_option_vars[1].value = g_option_crt_postprocessing_var;
-	std::snprintf(g_option_crt_noise_var, sizeof(g_option_crt_noise_var),
-					crt_readonly ? "CRT Noise; %s" : "CRT Noise; %s|%s",
-					kToggleOn, kToggleOff);
-	g_option_vars[2].value = g_option_crt_noise_var;
-	std::snprintf(g_option_crt_color_bleed_var, sizeof(g_option_crt_color_bleed_var),
-					crt_readonly ? "CRT Color Bleed; %s" : "CRT Color Bleed; %s|%s",
-					kToggleOn, kToggleOff);
-	g_option_vars[3].value = g_option_crt_color_bleed_var;
-	std::snprintf(g_option_crt_scanlines_var, sizeof(g_option_crt_scanlines_var),
-					crt_readonly ? "CRT Scanlines; %s" : "CRT Scanlines; %s|%s",
-					kToggleOn, kToggleOff);
-	g_option_vars[4].value = g_option_crt_scanlines_var;
-	std::snprintf(g_option_crt_blur_var, sizeof(g_option_crt_blur_var),
-					crt_readonly ? "CRT Blur; %s" : "CRT Blur; %s|%s",
-					kToggleOn, kToggleOff);
-	g_option_vars[5].value = g_option_crt_blur_var;
-	std::snprintf(g_option_crt_glow_var, sizeof(g_option_crt_glow_var),
-					crt_readonly ? "CRT Glow; %s" : "CRT Glow; %s|%s",
-					kToggleOn, kToggleOff);
-	g_option_vars[6].value = g_option_crt_glow_var;
-	std::snprintf(g_option_crt_fringing_var, sizeof(g_option_crt_fringing_var),
-					crt_readonly ? "CRT Fringing; %s" : "CRT Fringing; %s|%s",
-					kToggleOn, kToggleOff);
-	g_option_vars[7].value = g_option_crt_fringing_var;
-	std::snprintf(g_option_crt_aperture_var, sizeof(g_option_crt_aperture_var),
-					crt_readonly ? "CRT Aperture; %s" : "CRT Aperture; %s|%s",
-					kToggleOff, kToggleOn);
-	g_option_vars[8].value = g_option_crt_aperture_var;
-	std::snprintf(g_option_dither_var, sizeof(g_option_dither_var),
-					"Output Dither; %s|%s|%s", kDitherOff, kDitherRGB565, kDitherMSX10);
-	g_option_vars[9].value = g_option_dither_var;
-	std::snprintf(g_option_host_show_usage_gizmo_var, sizeof(g_option_host_show_usage_gizmo_var),
-					"Show Usage Gizmo; %s|%s", kToggleOff, kToggleOn);
-	g_option_vars[10].value = g_option_host_show_usage_gizmo_var;
-	std::snprintf(g_option_rewind_recording_var, sizeof(g_option_rewind_recording_var),
-		"Rewind Recording; %s|%s", kDefaultRewindRecordingName,
-		kDefaultRewindRecording ? kToggleOff : kToggleOn);
-	g_option_vars[11].value = g_option_rewind_recording_var;
-
-	unsigned version = 0;
-	if (environ_cb(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, &version) && version >= 2) {
-		environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &g_options_us);
-		return;
-	}
-	if (version >= 1) {
-		retro_core_options_intl options_intl;
-		options_intl.us = g_option_defs_v1_us;
-		options_intl.local = nullptr;
-		if (!environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL, &options_intl)) {
-			environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS, g_option_defs_v1_us);
-		}
-		return;
-	}
-
-	environ_cb(RETRO_ENVIRONMENT_SET_VARIABLES, g_option_vars);
+static const char* read_option(const char* key) {
+	retro_variable var{key, nullptr};
+	return environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ? var.value : option_default(key);
 }
 
 #if BMSX_ENABLE_GLES2
 static RenderBackendPreference parse_backend_preference(const char* value) {
-	if (!value || !value[0]) return RenderBackendPreference::Auto;
+	if (!value[0]) return RenderBackendPreference::Auto;
 	if (std::strcmp(value, kRenderBackendSoftware) == 0 || std::strcmp(value, "Software") == 0) {
 		return RenderBackendPreference::Software;
 	}
@@ -929,7 +573,7 @@ static RenderBackendPreference parse_backend_preference(const char* value) {
 #endif
 
 static bool parse_toggle_option(const char* value, const char* label, bool default_value) {
-	if (!value || !value[0]) return default_value;
+	if (!value[0]) return default_value;
 	if (std::strcmp(value, kToggleOn) == 0 || std::strcmp(value, "On") == 0) {
 		return true;
 	}
@@ -946,78 +590,61 @@ static RenderBackendPreference read_backend_preference() {
 #if !BMSX_ENABLE_GLES2
 	return RenderBackendPreference::Software;
 #else
-	retro_variable var;
-	var.key = kOptionRenderBackend;
-	var.value = nullptr;
-	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
-		return parse_backend_preference(var.value);
-	}
-	return RenderBackendPreference::Auto;
+	return parse_backend_preference(read_option(kOptionRenderBackend));
 #endif
 }
 
 static bool read_crt_postprocessing_enabled() {
-	return read_toggle_option(kOptionCrtPostprocessing, "CRT post-processing", true);
+	return read_toggle_option(kOptionCrtPostprocessing, "CRT post-processing");
 }
 
 static bool read_resource_usage_gizmo_enabled() {
-	return read_toggle_option(kOptionHostShowUsageGizmo, "Show Usage Gizmo", false);
+	return read_toggle_option(kOptionHostShowUsageGizmo, "Show Usage Gizmo");
 }
 
 static bmsx::HostMenuShortcutAction read_gamepad_hold_action() {
-	retro_variable var{kOptionGamepadHoldAction, nullptr};
-	return environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value
-		&& std::strcmp(var.value, kGamepadHoldExit) == 0
+	return std::strcmp(read_option(kOptionGamepadHoldAction), kGamepadHoldExit) == 0
 		? bmsx::HostMenuShortcutAction::ExitGame
 		: bmsx::HostMenuShortcutAction::Rewind;
 }
 
-static bool read_toggle_option(const char* key, const char* label, bool default_value) {
-	retro_variable var;
-	var.key = key;
-	var.value = nullptr;
-	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
-		return parse_toggle_option(var.value, label, default_value);
-	}
-	return default_value;
+static bool read_toggle_option(const char* key, const char* label) {
+	const bool default_value = std::strcmp(option_default(key), kToggleOn) == 0;
+	return parse_toggle_option(read_option(key), label, default_value);
 }
 
 static bool read_crt_noise_enabled() {
-	return read_toggle_option(kOptionCrtNoise, "CRT Noise", true);
+	return read_toggle_option(kOptionCrtNoise, "CRT Noise");
 }
 
 static bool read_crt_color_bleed_enabled() {
-	return read_toggle_option(kOptionCrtColorBleed, "CRT Color Bleed", true);
+	return read_toggle_option(kOptionCrtColorBleed, "CRT Color Bleed");
 }
 
 static bool read_crt_scanlines_enabled() {
-	return read_toggle_option(kOptionCrtScanlines, "CRT Scanlines", true);
+	return read_toggle_option(kOptionCrtScanlines, "CRT Scanlines");
 }
 
 static bool read_crt_blur_enabled() {
-	return read_toggle_option(kOptionCrtBlur, "CRT Blur", true);
+	return read_toggle_option(kOptionCrtBlur, "CRT Blur");
 }
 
 static bool read_crt_glow_enabled() {
-	return read_toggle_option(kOptionCrtGlow, "CRT Glow", true);
+	return read_toggle_option(kOptionCrtGlow, "CRT Glow");
 }
 
 static bool read_crt_fringing_enabled() {
-	return read_toggle_option(kOptionCrtFringing, "CRT Fringing", true);
+	return read_toggle_option(kOptionCrtFringing, "CRT Fringing");
 }
 
 static bool read_crt_aperture_enabled() {
-	return read_toggle_option(kOptionCrtAperture, "CRT Aperture", false);
+	return read_toggle_option(kOptionCrtAperture, "CRT Aperture");
 }
 
 static bmsx::DeviceQuantizeMode read_device_quantize_mode() {
-	retro_variable var;
-	var.key = kOptionDither;
-	var.value = kDitherOff;
-	if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
-		if (std::strcmp(var.value, kDitherRGB565) == 0) return bmsx::DeviceQuantizeMode::Rgb565;
-		if (std::strcmp(var.value, kDitherMSX10) == 0) return bmsx::DeviceQuantizeMode::Msx10Rgb343;
-	}
+	const char* value = read_option(kOptionDither);
+	if (std::strcmp(value, kDitherRGB565) == 0) return bmsx::DeviceQuantizeMode::Rgb565;
+	if (std::strcmp(value, kDitherMSX10) == 0) return bmsx::DeviceQuantizeMode::Msx10Rgb343;
 	return bmsx::DeviceQuantizeMode::None;
 }
 
@@ -1069,23 +696,21 @@ void retro_set_environment(retro_environment_t cb) {
 	environ_cb = cb;
 	g_video_output.setEnvironment(cb);
 	if (g_input) {
-		BmsxInputLifecycleInterfaceV1 lifecycle{cancel_keyboard_input, cancel_gamepad_input};
-		cb(BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE_V1, &lifecycle);
+		BmsxInputLifecycleInterface lifecycle{cancel_keyboard_input, cancel_gamepad_input};
+		cb(BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE, &lifecycle);
 	}
 	offerGxUploadProfileInterface(cb);
-	BmsxExecutionDomainInterfaceV1 executionDomainInterface{
+	BmsxExecutionDomainInterface executionDomainInterface{
 		read_active_execution_domain_id,
 	};
-	cb(BMSX_ENVIRONMENT_SET_EXECUTION_DOMAIN_INTERFACE_V1,
+	cb(BMSX_ENVIRONMENT_SET_EXECUTION_DOMAIN_INTERFACE,
 		&executionDomainInterface);
-	BmsxGuestProgressInterfaceV1 guestProgressInterface{read_guest_progress};
-	cb(BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE_V1, &guestProgressInterface);
-	g_run_cadence = {};
-	g_run_cadence_accepted = cb(BMSX_ENVIRONMENT_SET_RUN_CADENCE_V1, &g_run_cadence);
-	BmsxSupervisorRequestInterfaceV1 supervisorRequestInterface{
+	BmsxGuestProgressInterface guestProgressInterface{read_guest_progress};
+	cb(BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE, &guestProgressInterface);
+	BmsxSupervisorRequestInterface supervisorRequestInterface{
 		supervisor_request_line_low,
 	};
-	if (cb(BMSX_ENVIRONMENT_GET_SUPERVISOR_REQUEST_INTERFACE_V1,
+	if (cb(BMSX_ENVIRONMENT_GET_SUPERVISOR_REQUEST_INTERFACE,
 			&supervisorRequestInterface)) {
 		g_supervisor_request_line_cb =
 			supervisorRequestInterface.request_line_high;
@@ -1107,10 +732,9 @@ void retro_set_environment(retro_environment_t cb) {
 	logging.log = fallback_log;
 	}
 
-	// System firmware can run with both physical cartridge sockets empty.
+	// System firmware can run with the cartridge socket empty.
 	bool no_game = true;
 	cb(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_game);
-	cb(RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO, CARTRIDGE_SUBSYSTEMS);
 
 	uint64_t serialization_quirks = RETRO_SERIALIZATION_QUIRK_MUST_INITIALIZE;
 	cb(RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS, &serialization_quirks);
@@ -1140,7 +764,7 @@ void retro_set_environment(retro_environment_t cb) {
 	}();
 	cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*)descriptors.data());
 
-	set_core_options(BMSX_ENABLE_GLES2);
+	set_core_options();
 }
 
 void retro_set_video_refresh(retro_video_refresh_t cb) {
@@ -1181,15 +805,15 @@ static void sync_runtime_timing(bmsx::Runtime& runtime) {
 static void activate_runtime(bmsx::Runtime& runtime) {
 #if BMSX_ENABLE_GLES2
 	g_gles_frame_worker.reset();
-	const char* threaded = std::getenv("BMSX_GLES2_THREADED");
-	if (g_active_backend == bmsx::BackendType::OpenGLES2 && threaded != nullptr && std::strcmp(threaded, "1") == 0) {
+	if (g_active_backend == bmsx::BackendType::OpenGLES2
+		&& read_toggle_option(kOptionGlesThreaded, "Threaded GLES2 submission")) {
 		g_gles_frame_worker = std::make_unique<bmsx::GlesFrameWorker>(runtime,
 			*g_video_presenter, *g_input, *g_presentation, *g_overlay_menu, g_single_guest_tick);
 		logging.log(RETRO_LOG_INFO, "[BMSX] Threaded GLES submission enabled\n");
 	}
 #endif
 	g_rewind.emplace(runtime, *g_video_presenter, *g_presentation);
-	const bool recordRewind = read_toggle_option(kOptionRewindRecording, "Rewind Recording", kDefaultRewindRecording);
+	const bool recordRewind = read_toggle_option(kOptionRewindRecording, "Rewind Recording");
 	g_rewind->setRecordingEnabled(recordRewind);
 	g_input->setGamepadHoldAction(read_gamepad_hold_action());
 	logging.log(RETRO_LOG_INFO, "[BMSX] Rewind recording %s\n", recordRewind ? "enabled" : "disabled");
@@ -1226,27 +850,19 @@ static bool load_default_content() {
 		*g_input,
 		logging);
 	if (!g_content) return false;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	g_content->runtime.machine.cpu.setNativeCompilationProfiling(g_profile_native_compilation);
-#endif
 	activate_runtime(g_content->runtime);
 	logging.log(RETRO_LOG_INFO, "[BMSX] Booted system ROM firmware\n");
 	return true;
 }
 
-static bool load_content_from_paths(
-	const std::array<std::string, bmsx::CARTRIDGE_SLOT_COUNT>& paths
-) {
+static bool load_content_from_path(const std::string& path) {
 	unload_content();
 	g_content = bmsx::loadLibretroContent(
 		g_system_dir,
-		paths,
+		path,
 		*g_input,
 		logging);
 	if (!g_content) return false;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	g_content->runtime.machine.cpu.setNativeCompilationProfiling(g_profile_native_compilation);
-#endif
 	activate_runtime(g_content->runtime);
 	return true;
 }
@@ -1303,17 +919,9 @@ static void lose_hardware_context() {
  */
 
 void retro_init(void) {
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	bmsx::resetLibretroNativeGateProfile();
-#endif
 	logging.log(RETRO_LOG_INFO, "[BMSX] retro_init\n");
 	g_single_guest_tick = false;
-	environ_cb(BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK_V1, &g_single_guest_tick);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	BmsxNativeCompilationProfileInterfaceV2 nativeCompilationProfile{read_native_compilation_profile};
-	g_profile_native_compilation = environ_cb(BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE_V2,
-		&nativeCompilationProfile);
-#endif
+	environ_cb(BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK, &g_single_guest_tick);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	BmsxExecutionProfileInterface executionProfile{read_execution_profile};
 	environ_cb(BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE, &executionProfile);
@@ -1337,7 +945,7 @@ void retro_init(void) {
 	const bool profile_gx_uploads =
 		offerGxUploadProfileInterface(environ_cb);
 #endif
-	set_core_options(BMSX_ENABLE_GLES2);
+	set_core_options();
 
 	const char* system_dir = nullptr;
 	if (environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir) && system_dir && system_dir[0]) {
@@ -1368,8 +976,8 @@ void retro_init(void) {
 	g_input = std::make_unique<bmsx::LibretroInput>(g_supervisor_request_line_cb);
 	g_input->setInputPollCallback(input_poll_cb);
 	g_input->setInputStateCallback(input_state_cb);
-	BmsxInputLifecycleInterfaceV1 lifecycle{cancel_keyboard_input, cancel_gamepad_input};
-	environ_cb(BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE_V1, &lifecycle);
+	BmsxInputLifecycleInterface lifecycle{cancel_keyboard_input, cancel_gamepad_input};
+	environ_cb(BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE, &lifecycle);
 	retro_rumble_interface rumbleInterface{};
 	environ_cb(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE, &rumbleInterface);
 	g_input->installRumbleInterface(rumbleInterface);
@@ -1384,18 +992,14 @@ void retro_init(void) {
 	switch (g_active_backend) {
 		case bmsx::BackendType::OpenGLES2: {
 #if BMSX_ENABLE_GLES2
-#if defined(BMSX_PLATFORM_SNESMINI)
-			auto targetMode = bmsx::GxGpuDrawTargetMode::SmallNibbles;
-#else
-			auto targetMode = bmsx::GxGpuDrawTargetMode::FullVram;
-#endif
+			auto targetMode = bmsx::PLATFORM_GLES_DRAW_TARGETS;
 			if (const char* target = std::getenv("BMSX_GLES2_TARGETS")) {
-				if (std::strcmp(target, "nibbles") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallNibbles;
+				if (std::strcmp(target, "full") == 0) targetMode = bmsx::GxGpuDrawTargetMode::FullVram;
+				else if (std::strcmp(target, "nibbles") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallNibbles;
 				else if (std::strcmp(target, "rgb5") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallRgb5;
-#if defined(BMSX_PLATFORM_SNESMINI)
-				else if (std::strcmp(target, "rgb5-mali") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallRgb5Mali;
-#endif
-				else if (std::strcmp(target, "full") != 0) throw std::runtime_error("Unknown BMSX_GLES2_TARGETS mode");
+				else if (bmsx::PLATFORM_GLES_MALI_BLENDING && std::strcmp(target, "rgb5-mali") == 0)
+					targetMode = bmsx::GxGpuDrawTargetMode::SmallRgb5Mali;
+				else throw std::runtime_error("Unknown BMSX_GLES2_TARGETS mode");
 			}
 			backend = std::make_unique<bmsx::OpenGLES2Backend>(
 				viewportWidth,
@@ -1480,8 +1084,8 @@ void retro_init(void) {
 
 void retro_deinit(void) {
 	logging.log(RETRO_LOG_INFO, "[BMSX] retro_deinit\n");
-	BmsxInputLifecycleInterfaceV1 lifecycle{};
-	environ_cb(BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE_V1, &lifecycle);
+	BmsxInputLifecycleInterface lifecycle{};
+	environ_cb(BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE, &lifecycle);
 
 	unload_content();
 	g_presentation.reset();
@@ -1563,8 +1167,7 @@ bool retro_load_game(const struct retro_game_info* game) {
 			RETRO_LOG_INFO,
 			"[BMSX] Loading game: %s\n",
 			game->path);
-		loaded_ok = load_content_from_paths(
-			{ std::string(game->path), std::string{} });
+		loaded_ok = load_content_from_path(std::string(game->path));
 	} else {
 		logging.log(
 			RETRO_LOG_ERROR,
@@ -1579,29 +1182,8 @@ bool retro_load_game(const struct retro_game_info* game) {
 	return true;
 }
 
-bool retro_load_game_special(unsigned game_type,
-								const struct retro_game_info* info,
-								size_t num_info) {
-	if (game_type != BMSX_SUBSYSTEM_DUAL_CARTRIDGE
-			|| !info
-			|| num_info != bmsx::CARTRIDGE_SLOT_COUNT) {
-		return false;
-	}
-	if (!begin_content_load()) {
-		return false;
-	}
-	if (!info[0].path) {
-		return false;
-	}
-	const std::array<std::string, bmsx::CARTRIDGE_SLOT_COUNT> paths{
-		info[0].path,
-		info[1].path ? info[1].path : "",
-	};
-	if (!load_content_from_paths(paths)) {
-		return false;
-	}
-	complete_content_load();
-	return true;
+bool retro_load_game_special(unsigned, const struct retro_game_info*, size_t) {
+	return false;
 }
 
 void retro_unload_game(void) {
@@ -1623,9 +1205,6 @@ void retro_reset(void) {
 	logging.log(RETRO_LOG_INFO, "[BMSX] Reset\n");
 	if (g_content) {
 		g_content->runtime.rebootSystem();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		g_content->runtime.machine.cpu.prepareSystemNativeCode();
-#endif
 		activate_runtime(g_content->runtime);
 	} else if (!load_default_content()) {
 		logging.log(
@@ -1637,17 +1216,10 @@ void retro_reset(void) {
 }
 
 void retro_run(void) {
-	const bool retainFrameGrant = g_run_cadence_accepted && g_run_cadence.retain_frame_grant;
-	g_run_cadence = {};
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	bmsx::NativeGateProfileFrame gateProfile(
-		g_content ? &g_content->runtime.machine.cpu : nullptr, logging.log);
-#endif
 	// Libretro video notifications belong to retro_run. Publishing a change that
 	// was queued by reset/state work first lets a synchronous frontend context
 	// reset enter the lifecycle switch below in this same frame.
-	const auto initialAvInfoNotification = g_video_output.publishPendingAvInfo();
-	const bool restoringHardwareContext = g_hw_context_lifecycle == HardwareContextLifecycle::ResetPending;
+	g_video_output.publishPendingAvInfo();
 	switch (g_hw_context_lifecycle) {
 		case HardwareContextLifecycle::Software:
 		case HardwareContextLifecycle::Ready:
@@ -1702,7 +1274,7 @@ void retro_run(void) {
 			logging.log(RETRO_LOG_WARN,
 						"[BMSX] Render backend change detected; restart required\n");
 		}
-		const bool recordRewind = read_toggle_option(kOptionRewindRecording, "Rewind Recording", kDefaultRewindRecording);
+		const bool recordRewind = read_toggle_option(kOptionRewindRecording, "Rewind Recording");
 		if (!recordRewind && g_overlay_menu->executionMode() == bmsx::HostMenuExecution::Rewind)
 			g_overlay_menu->resetInputState(*g_input, *g_rewind);
 		g_rewind->setRecordingEnabled(recordRewind);
@@ -1784,7 +1356,6 @@ void retro_run(void) {
 #if defined(BMSX_DIAGNOSTIC_GEO)
 	const auto geoBefore = runtime.machine.geometryController.overlapProfile();
 	const auto tickBefore = runtime.frameScheduler.lastTickSequence;
-	const auto maintenanceBefore = runtime.frameScheduler.maintenancePulseSequence();
 #endif
 	bmsx::LibretroFrameResult frameResult = bmsx::LibretroFrameResult::NotPresented;
 	try {
@@ -1797,22 +1368,16 @@ void retro_run(void) {
 			*g_video_presenter,
 			g_total_time,
 			deltaTime,
-			g_single_guest_tick,
+			g_single_guest_tick
 #if BMSX_ENABLE_GLES2
-			g_gles_frame_worker.get(),
-#else
-			nullptr,
+			, g_gles_frame_worker.get()
 #endif
-			retainFrameGrant,
-			g_run_cadence_accepted && !vars_updated && !restoringHardwareContext
-				&& initialAvInfoNotification == bmsx::LibretroAvInfoNotification::None
 		);
 #if defined(BMSX_DIAGNOSTIC_GEO)
 		const auto geo = runtime.machine.geometryController.overlapProfile();
 		logging.log(RETRO_LOG_INFO,
-			"[GEO] tick=%lld->%lld maintenance=%llu passes=%llu instances=%llu services=%llu pairs=%llu mask_pass=%llu exact=%llu service_cpu_ns=%llu\n",
+			"[GEO] tick=%lld->%lld passes=%llu instances=%llu services=%llu pairs=%llu mask_pass=%llu exact=%llu service_cpu_ns=%llu\n",
 			static_cast<long long>(tickBefore), static_cast<long long>(runtime.frameScheduler.lastTickSequence),
-			static_cast<unsigned long long>(runtime.frameScheduler.maintenancePulseSequence() - maintenanceBefore),
 			static_cast<unsigned long long>(geo.passes - geoBefore.passes),
 			static_cast<unsigned long long>(geo.instances - geoBefore.instances),
 			static_cast<unsigned long long>(geo.services - geoBefore.services),
@@ -1824,36 +1389,32 @@ void retro_run(void) {
 		switch (frameResult) {
 			case bmsx::LibretroFrameResult::RebootRequested:
 				runtime.rebootSystem();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				runtime.machine.cpu.prepareSystemNativeCode();
-#endif
 				activate_runtime(runtime);
 				break;
 			case bmsx::LibretroFrameResult::ExitRequested:
 			case bmsx::LibretroFrameResult::SuspendRequested: {
-				BmsxShutdownReasonV1 reason = frameResult == bmsx::LibretroFrameResult::ExitRequested
+				BmsxShutdownReason reason = frameResult == bmsx::LibretroFrameResult::ExitRequested
 					? BMSX_SHUTDOWN_REASON_EXIT_GAME : BMSX_SHUTDOWN_REASON_SUSPEND;
-				environ_cb(BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON_V1, &reason);
+				environ_cb(BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON, &reason);
 				environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
 				break;
 			}
 			case bmsx::LibretroFrameResult::NotPresented:
 			case bmsx::LibretroFrameResult::Presented:
-			case bmsx::LibretroFrameResult::Maintenance:
 				break;
 		}
 	} catch (const std::exception& error) {
 		bmsx::reportLibretroRuntimeError(
 			runtime,
 			g_content->systemRomImage,
-			g_content->cartridgePackages,
+			g_content->cartridgePackage,
 			error.what(),
 			logging);
 	} catch (...) {
 		bmsx::reportLibretroRuntimeError(
 			runtime,
 			g_content->systemRomImage,
-			g_content->cartridgePackages,
+			g_content->cartridgePackage,
 			"Unhandled host frame exception.",
 			logging);
 	}
@@ -1888,27 +1449,20 @@ void retro_run(void) {
 	// Output video
 	const bool publish_video_frame =
 		video_frame_presented && !suppress_hardware_frame;
-	g_run_cadence.maintenance_only = g_run_cadence_accepted
-		&& frameResult == bmsx::LibretroFrameResult::Maintenance
-		&& !vars_updated && !restoringHardwareContext && !timing_changed
-		&& initialAvInfoNotification == bmsx::LibretroAvInfoNotification::None
-		&& av_info_notification == bmsx::LibretroAvInfoNotification::None;
-	if (!g_run_cadence.maintenance_only) {
-		if (hardware_frame) {
-			const auto& geometry = g_video_output.avInfo().geometry;
-			video_cb(
-				publish_video_frame ? RETRO_HW_FRAME_BUFFER_VALID : nullptr,
-				geometry.base_width,
-				geometry.base_height,
-				0);
-		} else {
-			const auto& framebuffer = *g_software_target;
-			video_cb(
-				publish_video_frame ? framebuffer.data() : nullptr,
-				static_cast<unsigned>(framebuffer.width()),
-				static_cast<unsigned>(framebuffer.height()),
-				static_cast<size_t>(framebuffer.pitch()));
-		}
+	if (hardware_frame) {
+		const auto& geometry = g_video_output.avInfo().geometry;
+		video_cb(
+			publish_video_frame ? RETRO_HW_FRAME_BUFFER_VALID : nullptr,
+			geometry.base_width,
+			geometry.base_height,
+			0);
+	} else {
+		const auto& framebuffer = *g_software_target;
+		video_cb(
+			publish_video_frame ? framebuffer.data() : nullptr,
+			static_cast<unsigned>(framebuffer.width()),
+			static_cast<unsigned>(framebuffer.height()),
+			static_cast<size_t>(framebuffer.pitch()));
 	}
 
 	// Output audio

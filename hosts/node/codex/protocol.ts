@@ -1,7 +1,6 @@
-import type { AssistantQueuedMessage, AssistantThread, AssistantToolResult, AssistantConfiguration, AssistantUsage } from '../../common/assistant_protocol';
+import type { Json } from '../assistant/provider';
 
 /** The small subset of the external protocol that the Studio process owner consumes. */
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type RpcId = string | number;
 export type RpcMessage = {
 	id?: RpcId;
@@ -36,30 +35,10 @@ export function parseRpcMessage(line: string): RpcMessage {
 	return message;
 }
 
-export type CodexTool = { name: string; description: string; inputSchema: Json };
 export type CodexToolCall = { threadId: string; turnId: string; callId: string; namespace: string | null; tool: string; arguments: Json };
-export type CodexToolResult = AssistantToolResult;
 export type CodexTurn = { id: string; status: 'inProgress' | 'completed' | 'interrupted' | 'failed'; error: { message: string } | null };
 export type CodexAccount = { account: { type: string; email?: string; planType?: string } | null; requiresOpenaiAuth: boolean };
 /** The login variants Studio admits, named as the external app-server tags them. */
 export type CodexLogin =
 	| { type: 'chatgptDeviceCode'; loginId: string; verificationUrl: string; userCode: string }
 	| { type: 'chatgpt'; loginId: string; authUrl: string };
-export type CodexSessionEvent =
-	| { type: 'thread'; thread: AssistantThread }
-	| { type: 'configuration'; configuration: AssistantConfiguration }
-	| { type: 'usage'; usage: AssistantUsage }
-	| { type: 'activity'; turnId: string; label: string }
-	| { type: 'queue'; messages: AssistantQueuedMessage[] }
-	| { type: 'user-message'; turnId: string; itemId: string; text: string }
-	| { type: 'turn-started'; turnId: string }
-	| { type: 'turn-completed'; turn: CodexTurn }
-	| { type: 'text-delta'; turnId: string; itemId: string; text: string }
-	| { type: 'message'; turnId: string; itemId: string; text: string }
-	| { type: 'account-refreshing' }
-	| { type: 'account-changed'; account: CodexAccount }
-	// A non-fatal observation from the process owner, shown as an ordinary status line.
-	| { type: 'notice'; text: string }
-	| { type: 'login-started'; url: string; code?: string }
-	| { type: 'login-completed'; success: boolean; error?: string }
-	| { type: 'closed'; error?: Error };

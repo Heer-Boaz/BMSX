@@ -156,13 +156,16 @@ async function generateHostSystemAtlasArtifacts(): Promise<boolean> {
 	return writeHostSystemAtlasArtifacts(buildHostAtlasFromResources(resources));
 }
 
+// Every product that compiles the machine embeds these generated sources.
+export async function generateHostAtlases(): Promise<boolean> {
+	const changes = await Promise.all([generateHostSystemAtlasArtifacts(), generateScalableFontAtlas()]);
+	return changes.some(Boolean);
+}
+
 if (require.main === module) {
-	Promise.all([generateHostSystemAtlasArtifacts(), generateScalableFontAtlas()])
-		.then(changes => {
-			console.log(
-				`Host image and font atlases generated`
-				+ `${changes.some(Boolean) ? '' : ' (up-to-date)'}`,
-			);
+	generateHostAtlases()
+		.then(changed => {
+			console.log(`Host image and font atlases generated${changed ? '' : ' (up-to-date)'}`);
 		})
 		.catch(error => {
 			console.error(error);

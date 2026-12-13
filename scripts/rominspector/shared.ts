@@ -3,6 +3,7 @@ import { formatNumberAsHex } from '../../machine/ts/common/byte_hex_string';
 export { formatNumberAsHex, formatByteSize } from '../../machine/ts/common/byte_hex_string';
 import {
 	BLUA32_IMAGE_ID,
+	type Blua32ImageBase,
 	type Blua32ImageLayout,
 } from '../../toolchain/ts/rompack/blua32_image';
 import {
@@ -78,7 +79,8 @@ export type InspectedBlua32Image = {
 	missingSourcePaths: string[];
 };
 
-export function loadBlua32ImageFromAssets(rombin: Uint8Array, tocEntries: readonly RomTocEntry[]): InspectedBlua32Image {
+/** `imageBase` is what the image links against: nothing for a BIOS, the BIOS for a cart. */
+export function loadBlua32ImageFromAssets(rombin: Uint8Array, tocEntries: readonly RomTocEntry[], imageBase: Blua32ImageBase): InspectedBlua32Image {
 	const header = parseCartHeader(rombin);
 	if (header.blua32ImageByteCount === 0) {
 		throw new Error('ROM has no BLua32 executable image.');
@@ -86,7 +88,7 @@ export function loadBlua32ImageFromAssets(rombin: Uint8Array, tocEntries: readon
 	const romBaseAddress = header.blua32StartupFunctionAddress < CART_ROM_BASE
 		? SYSTEM_ROM_BASE
 		: CART_ROM_BASE;
-	const { layout: image, symbols } = loadBlua32ToolingImage({ bytes: rombin, header }, romBaseAddress, tocEntries);
+	const { layout: image, symbols } = loadBlua32ToolingImage({ bytes: rombin, header }, romBaseAddress, tocEntries, imageBase)!;
 	const sourceMap = symbols ? buildLuaSourceLookup(rombin, tocEntries) : null;
 	const missingSourcePaths = new Set<string>();
 	if (symbols && sourceMap && sourceMap.size > 0) {

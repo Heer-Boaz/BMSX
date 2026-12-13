@@ -10,8 +10,9 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
 
 - **Fourth generic-for result / generated scope exit (implemented).** PUC Lua
   5.5 `luaF_newtbcupval` ignores nil/false; only a real value needs closing
-  registration. On ARM32 the native empty TBC is a byte tag load, compare and
-  branch; the JavaScript backend checks the same tag. A closing JMP checks the
+  registration. `ISNEXT`, which starts every generic for, tests that tag: on
+  ARM32 a byte tag load, compare and branch; the JavaScript backend checks the
+  same tag, and both leave a real value to the interpreter. A closing JMP checks the
   existing thread open-head and protected-depth record, not a second shadow
   stack. A possible close leaves via the owning activation; it closes captures
   and runs the existing pending-close/metamethod machinery, including faults.
@@ -1021,7 +1022,9 @@ register a real value, pop it before calling the live method, and supply an
 error argument only when unwinding an error. BMSX follows that lifetime.
 
 **Actual interpreter/JIT cost.**
-- A possible fourth value costs one `TBC` at entry (fixed two-cycle issue).
+- The fourth value costs no instruction of its own: `ISNEXT` (one-cycle
+  issue), which starts every generic for, tests its tag (see
+  [the forlist layout](#generic-for-lua-55-forlist-layout-itern-is-call)).
   Nil/false require only their tag: no metafield lookup, heap reservation or
   continuation. A real resource costs an entry lookup and one **20-byte**
   live entry in the thread's existing protected-control block (capacity grows
@@ -1094,9 +1097,11 @@ baseline at `19bae15d4`, before changing iterator admission.
 
 ### Generic for: admit next at loop entry
 
-This removes repeated work, **not** a new Lua 5.5 cost. The compiler may
-predict the spelling `next` or `pairs`; it cannot use that spelling as
-proof of the iterator's identity. In the pinned LuaJIT,
+This removes repeated work, **not** a new Lua 5.5 cost. The first version
+emitted the entry only when the source spelled `next` or `pairs`; the
+[forlist layout below](#generic-for-lua-55-forlist-layout-itern-is-call)
+dropped that prediction, and every generic for now starts with `ISNEXT`,
+which tests the actual values. In the pinned LuaJIT,
 [`predict_next` / `parse_for_iter`](../third_party/luajit/src/lj_parse.c)
 choose `ISNEXT`; [ARM `BC_ISNEXT`](../third_party/luajit/src/vm_arm.dasc)
 tests the actual builtin, table and nil key and initializes `LJ_KEYINDEX`.
@@ -1116,7 +1121,7 @@ LuaJIT can patch its prototype to fall back to `ITERC`; its
 [`lj_tab_keyindex`](../third_party/luajit/src/lj_tab.c) even handles an
 already active cursor after such a change. BMSX executes immutable ROM and
 keeps the cursor **per activation**, not a shared mode for a PC. Its raw
-`ITERN` is independently addressable, with explicit result registers;
+`ITERN` is independently addressable;
 a standalone entry checks the cursor and table before treating the payload
 as a table address. That explains a check at independent entry, **not** a
 requirement to repeat both checks on the backedge of a proven trace.
@@ -1136,6 +1141,73 @@ still cross the frame, and the grant checks remain. LuaJIT guards table
 and cursor at trace entry and carries the index across `lj_vm_next` in
 its hot lap. The totals include the scan and entry/exit code; the reported
 body sizes do not. This is not equal throughput or a game timing claim.
+
+### Generic for: Lua 5.5 forlist layout, ITERN is CALL
+
+**What changed (2026-12-12).** The loop follows PUC 5.5
+[`forlist`](https://github.com/lua/lua/blob/v5.5.1/lparser.c) and
+`OP_TFORPREP`/`OP_TFORCALL`/`OP_TFORLOOP` in
+[`lvm.c`](https://github.com/lua/lua/blob/v5.5.1/lvm.c). R[A−3] iterator,
+R[A−2] state, R[A−1] closing value (or the private traversal position),
+R[A] the control and first variable, R[A+1]… the others.
+
+- `ISNEXT A,J` (TFORPREP): swaps the initial control and the closing value,
+  registers a closing value that is not nil/false, and jumps to `ITERN`.
+  Without a closing value it admits builtin `next` over a table, a nil
+  control, by writing `KeyIndex(0)`: LuaJIT's `BC_ISNEXT` test on the actual
+  values, emitted for every generic for. No spelling prediction, no `TBC`.
+- `ITERN A,3,C` (TFORCALL): steps a position in place; otherwise copies
+  iterator, state and control to R[A], R[A+1], R[A+2] and executes
+  `CALL A,3,C` through the shared call path (Lua frame entry, builtins,
+  `__call`, yields). Its word has CALL's A/C layout, so a return into it
+  places results exactly as into CALL.
+- `ITERL A,J` (TFORLOOP): jumps back while R[A] is not nil.
+
+The old shape was an `ITERN` with explicit result registers that skipped its
+successor, then a compiler-emitted fallback per loop (three moves, CALL, a
+nil test and the backjump), an entry `ISNEXT` only for a spelled `next` or
+`pairs`, and a `TBC` for a possible fourth value. That duplicated CALL's job
+in every loop body and cost three dispatches per lap; now there is one call
+implementation, two dispatches per lap in both modes, and no TBC.
+
+**Ownership findings.**
+- A call-mode `ITERN` at A owns every register above A, as CALL does: the
+  callee window starts at A+1. Frame-slot allocation treats it as a call band
+  and fixes R[A−3] … R[A+max(3,C−1)−1]. The BIOS compiler kept constants above
+  the locals, so a `load`-compiled generic for overwrote them; constants now
+  sit below the locals. PUC has no analog (its constants are not registers).
+- A `return` inside a generic for with a possible closing value must close
+  it (PUC `needclose`). The ROM compiler had inferred that from an emitted
+  TBC; it now records the loop's closing scope directly.
+- The read-only control variable was already enforced by both semantic
+  passes (the first generic variable binds as a constant), as Lua 5.5 requires.
+- The JIT recorder expands a call-mode `ITERN` into its guard, the three
+  moves and the CALL, so the recorded iterator call inlines like any CALL.
+  Native `ISNEXT` side-exits only for a real closing value. The cursor step
+  keeps the shared scan; `ITERL` is a truth branch.
+
+**Not done.** LuaJIT's `BC_ITERN` reads the following `ITERL`'s offset and
+jumps itself, one dispatch per lap on the cursor path. Fusing it here would
+reinstate a successor rule (image validation of the pair, a price that
+includes the successor, single-step stops) to save one dispatch on one path;
+the Mini measurement below gave no reason to. The Cortex-A7 QEMU instruction
+capture above was not repeated: the plugin build is no longer installed.
+
+**Measured.** Mini, production interpreter-only core installed with
+`deploy.ts --build`, Clover stopped, three rounds, `core_without_present`
+average ms:
+
+| Cart (frames, timeline) | Before (cf88ca19a) | After |
+|---|---|---|
+| pietious (2100, nocap) | 5.505 / 5.499 / 5.505 | 5.505 / 5.521 / 5.495 |
+| nemesis_s (950, nocap) | 4.807 / 4.813 / 4.804 | 4.772 / 4.799 / 4.787 |
+| 2025 (900, empty) | 3.263 / 3.263 / 3.238 | 3.255 / 3.291 / 3.315 |
+
+Neutral. Desktop x86 (WSL, JIT and interpreter cores, same carts) stays
+within run-to-run noise; five repeat interpreter pietious runs gave
+0.583–0.621 ms against 0.581–0.604 before. ROM bytes, before → after: BIOS
+329,186 → 328,126; pietious 23,003,098 → 22,999,206; nemesis_s
+20,747,055 → 20,743,887; 2025 11,849,331 → 11,846,943.
 
 ### Standalone lexical blocks in BIOS `load`
 
@@ -2198,6 +2270,175 @@ guards, mapped address selection, credit exits and cold branches. Generated
 JS also executes guest blocks; it does not have a compiled pattern fast
 function. These counts include callees; they do not predict a Mini frametime.
 
+### Arithmetic events: a non-Number operand leaves the fast path
+
+Lua 5.5 coerces a String numeral for arithmetic (lstrlib `arith`, not for
+bitwise operators) and otherwise calls the first operand's event metamethod,
+then the second's (`luaT_trybinTM`, LuaJIT `lj_meta_arith`).
+
+- **Actual interpreter cost.** Each arithmetic handler first tests that both
+  operands are Numbers (C++ one combined compare of the adjacent tags,
+  `valuesAreNumbers`), then runs the unchanged numeric body; the numeric
+  helpers no longer test or throw for non-Numbers. Everything else goes to one
+  cold `executeArithmetic` (coercion, event lookup, `invokeImplicit`), behind
+  the published scalar frontier. The fused SHL/ADD/SHR pairs test each half.
+- **Actual JIT cost.** No new native code: a kernel, dynamic-number or
+  dynamic-word miss that was a throwing `InvalidOperand` exit is now a scalar
+  replay of the instruction; a proven non-Number operand turns the row into
+  `NativeReplay`. The interpreter then owns the event. Metamethod calls are not
+  recorded into a trace (LuaJIT does record them).
+- **Actual compiler cost.** The SSA optimizer proves Numbers and Strings
+  (constants, numeric `for` control registers, copies, phis, and arithmetic
+  or `..` on proven operands) and hoists only arithmetic and concatenation
+  with proven operands out of loops. Integer `//`, `%` and the bitwise
+  operations stay in place, since they can fault. Arithmetic on a parameter,
+  field or call result is unproven and stays in the loop; only a JIT can
+  speculate there (LuaJIT's parser does no CSE or LICM either). CSE was never
+  lost: value-numbering copies only ever resolved constants and branches.
+  Value-flow facts give an operator a Number result only for Number/String
+  operands, and a possible event degrades closure-written locals, as `..`
+  already did. Constant folding is unchanged.
+- **LICM fixed alongside.** A single-block loop (most numeric `for` bodies)
+  was never optimized: the loop walk pulled the blocks before a self loop into
+  it, FORPREP was refused as a preheader, and the first body instruction was
+  pinned as a jump target. A numeric `for` now hoists into its FORPREP block,
+  where a hoisted operation also runs for a skipped loop.
+
+### `error` positions from debug ROMs
+
+`error` is a BIOS function (`luaB_error`/`luaL_where`): it walks the running
+thread with `__bmsx_frame_header` (which now also reports the protected-call
+flag, so a `pcall`/`xpcall` target's C caller counts as a level without a
+line) and reads the line from the ROM diagnostics directory through
+`debug/lines` (shared with the monitor). Release ROMs, RAM chunks from `load`
+and BIOS frames (Lua's C library) give no position. Cost: a frame walk only
+when a String message is raised with level > 0; nothing on the success path.
+The BIOS's own `error` calls stay level 1, so unlike `luaL_error` they do not
+name the caller's line.
+
+### `global` declarations: scope at compile time, one check per initialization
+
+Lua 5.5 `global` (§3.3.7, lparser.c `globalstatflag`) is implemented in both
+compilers as Lua defines it. Every rule is decided at compile time:
+
+- `global` is contextual: it starts a declaration only before `<`, a Name, `*`
+  or `function`. The BIOS lexer gets a one-token `lookahead`, which only a
+  statement that starts with that name asks for.
+- A free name in the scope of a global declaration is "not declared" unless a
+  collective declaration is in scope, and the innermost collective declaration
+  decides whether the name is `<const>`. The scope chain crosses enclosing
+  functions.
+- Writes to a `<const>` global are compile errors. Jumps into a declaration's
+  scope follow the rule for locals.
+- `local` also takes a prefix attribute.
+
+The one run-time cost is `ERRNNIL A`, a new instruction. An initialization
+(`global x = v`, `global function f`) reads each global back after the values
+are evaluated and faults with `global already defined` unless it is still nil.
+It checks and stores from the last name to the first, as `initglobal` does.
+Fault messages are fixed reason strings, so the name is not in the message.
+A declaration without values emits nothing.
+
+Neither compiler gives a declared global storage of its own: it is the same
+GETGL/SETGL slot, or the environment table in `load`. BLua's link-time
+`require`, the memory maps and the reserved intrinsics are language forms,
+not globals, so declarations do not govern them. Generated JS leaves the
+block through a `GlobalDefined` exit when the check fails. The C++ JIT hands
+the instruction back to the interpreter (`NativeReplay`): it runs once per
+declaration, so it gets no native lowering.
+
+The BIOS declares the library it defines as `global<const>` in `base.lua` and
+`library.lua`, so the BIOS cannot assign these names itself. Lua scopes such
+a declaration to its chunk. Carts still see ordinary globals: they can
+assign them, and initializing one again with `global` faults. Making a BIOS
+`global<const>` a ROM symbol that no program can write is a separate step.
+It would let the compiler resolve the value at link time.
+
+### Function identity: a capture-free ROM function is its record
+
+Lua 5.5 (§3.4.4) leaves open whether two evaluations of a function
+expression give the same function. PUC 5.2-5.3 cached closures, and 5.4
+dropped the cache. BLua32 fixes it: a published ROM record with no upvalues
+is a light value, `ValueTag.RomFunction` (12), whose payload is the record
+address. It is Lua's `LUA_VLCF` for Lua code.
+
+- `CLOSURE` on such a record writes the value and allocates nothing. Every
+  evaluation gives the same function: `==`, `rawequal` and table keys compare
+  the address. It has no GC edge.
+- A record with upvalues, or one in RAM (`load`), still gets a closure. Program
+  and exception entries enter a RomFunction when the record is ROM-backed,
+  and a closure with no captures otherwise.
+- A frame slot holds a Closure or a RomFunction. The tag byte selects how to
+  read the domain, prototype and capture count (`functionDomain`,
+  `functionPrototype`, `functionCaptureCount`). A RomFunction's domain follows
+  from the ROM range. A coroutine's entry is a full Value: a thread record
+  gained an `EntryTag` word (84 bytes).
+- JIT: a fixed call plan or an inline target records whether its callee was a
+  RomFunction. The guard is then tag + payload == prototype: no closure
+  record read, no captured-closure snapshot word. The fixed-call gate and the
+  return gate carry the callee as a Value (`pendingNativeFunction`).
+
+Cost: one extra tag in function predicates (`valueTagIsFunction`,
+`valueTagIsLuaFunction`) and one tag test where a frame's function is read.
+Deleted in exchange: the canonical static-closure index, its sweep/retire and
+restore re-indexing, and one closure allocation per evaluation of a
+capture-free function expression.
+
+Constant folding (phase B of `plans/bios-rom-symbols-20261211.md`) adds no
+machine cost. A local that is never written and holds a capture-free function
+or a builtin is read by nested functions as a pool constant (LOADK of a
+RomFunction or BuiltinFunction) instead of a GETUP. This is transitive, so a
+function that only uses such locals becomes capture-free in turn. The
+validators accept the two function tags in the constant pool.
+
+BIOS `global<const>` across images (phase C) is a BLua32 extension: in Lua 5.5
+`global<const>` is per chunk. Cost: global name records grow from 4 to 16
+bytes (flags and a linked value), and `setglobal` does one ROM read for the
+const flag. The interpreter and the JIT pay nothing: SETGL has no check because
+the compiler refuses the write, and a linked read is a LOADK instead of a GETGL.
+
+`error(msg, level)` counts inlined calls as levels (Lua 5.5 §6.1, luaL_where;
+LuaJIT also keeps inlining invisible to levels). Before this fix an inlined
+`<const>` closure had no frame, so level 2 named the wrong function at O3.
+Cost: debug-ROM frame records grow from 28 to 36 bytes (the inlined call's
+line/file and column), and the BIOS error walk does a scope lookup (binary
+search for the function plus a scan of its frame records) per physical frame
+it passes. All of this is on the error path. Release ROMs have no diagnostics
+directory, so the depth is 0 and positions are absent as before. The
+interpreter and the JIT pay nothing.
+
+### Library namespaces: static tables in ROM
+
+In Lua 5.5 the standard library tables are ordinary tables. A program may add,
+replace or remove fields (`string.trim = ...`, `math.floor = nil`), and the
+string metatable's `__index` names the same mutable `string` table. BLua32
+deviates on purpose. The BIOS library modules are const modules, and each
+namespace (`math`, `string`, `table`, `utf8`, `coroutine`, `os` and the
+compiler API) is a RomTable: a static table record in the BIOS image. A write,
+including `rawset`, faults with the read-only reason. A RomTable has no
+metatable, so `setmetatable(string, ...)` faults as well, and a missing method
+on a string value is nil rather than a fall-through to a metatable. A cart that
+needs a helper writes its own table, for example `local strings = { trim = ... }`.
+String values index the BIOS `string` table, which header word 100 names.
+
+What this buys:
+
+- A namespace read with a known key folds at compile time: `math.floor(x)` is
+  LOADK + CALL instead of GETGL + GETFIELD + CALL.
+- Boot does not build these tables, and the collector never marks them.
+- The string index needs no CPU state, no GC root, no save-state field and no
+  builtin to install it.
+
+Cost:
+
+- A dynamic read of a RomTable is a hash probe over the ROM view, like a RAM
+  table. RAM table fast paths test `tag === Table` first and are unchanged.
+- `s:m()`: the C++ JIT records the ROM entry as a constant probe, so a trace
+  pays nothing. The TS generated code and both interpreters do one ROM
+  lookup per call.
+- The measurement on the SNES Mini (string-method loop, dynamic ROM reads)
+  is open; see phase 6 of `plans/rom-tables-20261211.md`.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
@@ -2205,6 +2446,11 @@ function. These counts include callees; they do not predict a Mini frametime.
   None is a guest clock. Before keeping both, separate the actual memory
   capacity promise from the choice of when to collect; do not silently
   change capacity or give a cart a way to depend on this pacing.
+  [Mini frame measurements and replay counts](runtime-architecture-20261213.md#1-allocation-and-collection)
+  now separate these triggers. Host call 57 takes about 10 ms of GC in both
+  games. Logical debt dominates the step count there. Physical reservation
+  pressure accounts for all 73 ordinary steps in Pietious call 69. The split
+  is implementation policy. No Lua 5.5 feature cost is inferred from it.
 
 - **Generated string operations.** The library join no longer recursively
   invokes `..`. The native call still goes through the BIOS/builtin boundary;

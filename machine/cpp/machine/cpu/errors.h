@@ -2,7 +2,7 @@
 
 #include "common/primitives.h"
 #include "spec/blua32/cop0.h"
-#include "machine/cpu/value.h"
+#include "machine/cpu/values/value.h"
 
 namespace bmsx {
 

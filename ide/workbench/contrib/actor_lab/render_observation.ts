@@ -1,8 +1,9 @@
-import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../../machine/ts/machine/cpu/closure';
+import { valueTagIsLuaFunction } from '../../../../machine/ts/spec/blua32/value';
+import { functionPrototype } from '../../../../machine/ts/machine/cpu/frames/closure';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
-import { numberToHost, ValueTag } from '../../../../machine/ts/machine/cpu/value';
-import type { ValueSlots } from '../../../../machine/ts/machine/cpu/value_slots';
+import { numberToHost } from '../../../../machine/ts/machine/cpu/values/value';
+import type { ValueSlots } from '../../../../machine/ts/machine/cpu/values/value_slots';
 import { INSTRUCTION_BYTES } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { ResourceDomain } from '../../../common/resource';
@@ -33,7 +34,7 @@ type Store = { instruction: DecodedInstruction; inBuild: boolean };
 /** Real CALL/return and command-list publication boundaries, not function-entry
  * guesses. All instruction/inline ownership is resolved once for this image. */
 export class ActorRenderObservation implements InstructionObserverBinding {
-	public readonly points = [new Set<number>(), new Set<number>(), new Set<number>()] as const;
+	public readonly points = [new Set<number>(), new Set<number>()] as const;
 	public readonly pages: RenderPage[] = [];
 	private readonly calls: ReadonlyMap<number, DecodedInstruction>;
 	private readonly stores = new Map<number, Store>();
@@ -44,7 +45,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 	private buildingPage: RenderPage | undefined;
 	public constructor(private readonly cpu: CPU, image: Blua32ToolingImage, private readonly domain: ResourceDomain,
 		private readonly guest: SuspendedGuestSession, private readonly order: { value: number }) {
-		this.calls = bindFunctionInstructions(image, 'cartlib/world/world', 'world_class._build_render_commands', CALLS) ?? new Map();
+		this.calls = bindFunctionInstructions(image, 'cartlib/world/world', 'build_render_commands', CALLS) ?? new Map();
 		if (this.calls.size === 0) return;
 		const symbols = image.symbols!, metadata = symbols.metadata;
 		for (const [pc, instruction] of this.calls) {
@@ -56,7 +57,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 			const definition = metadata.functionDefinitions[i];
 			if (definition === null) continue;
 			const path = toLuaModulePath(definition.path), name = metadata.functionDisplayNames[i];
-			if (path === 'cartlib/world/world' && name === 'world_class._build_render_commands') buildId = metadata.functionIds[i];
+			if (path === 'cartlib/world/world' && name === 'build_render_commands') buildId = metadata.functionIds[i];
 			for (const [module, draw, kind] of VISUALS) if (path === module && name === draw) this.visualKinds.set(symbols.functionAddresses[i], kind);
 		}
 		const stores = bindFunctionInstructions(image, 'cartlib/gx/command_list', 'command_list.begin', STORES)!;
@@ -66,13 +67,10 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 			this.stores.set(pc, { instruction, inBuild: chain.some(site => site.calleeFunctionId === buildId) });
 			this.points[domain + 1].add(pc);
 		}
-		// These are the concrete, dynamically dispatched World.render methods.
-		// Their physical RET follows every streamed submission, including an empty
-		// final buffer. A word_count store is not a render-completion boundary.
-		for (const name of ['world_class._render_single_page', 'world_class._render_double_page']) {
-			const returns = bindFunctionInstructions(image, 'cartlib/world/world', name, RETURNS)!;
-			for (const pc of returns.keys()) { this.completions.add(pc); this.points[domain + 1].add(pc); }
-		}
+		// World.render's physical RET follows every streamed submission, including
+		// an empty final buffer. A word_count store is not a render-completion boundary.
+		const returns = bindFunctionInstructions(image, 'cartlib/world/world', 'world.render', RETURNS)!;
+		for (const pc of returns.keys()) { this.completions.add(pc); this.points[domain + 1].add(pc); }
 	}
 	public reset(): void {
 		this.buildingPage = undefined;
@@ -90,7 +88,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 	public observe(_domain: ResourceDomain, pc: number, registers: ValueSlots): void {
 		const building = this.buildingPage;
 		if (this.completions.has(pc)) {
-			// Restore or Hot Resume can reach this RET without having observed
+			// Restore can reach this RET without having observed
 			// the command-list begin. Only publish pages observed from the start.
 			if (building !== undefined) building.ready = true;
 			this.buildingPage = undefined;
@@ -104,8 +102,9 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 			}
 			const call = this.calls.get(pc);
 			if (call !== undefined) {
-				if (registers.getTag(call.a) !== ValueTag.Closure) return;
-				pending.kind = this.visualKinds.get(this.cpu.memory.readRamRecordWord(registers.getClosure(call.a, this.cpu.gc) + CLOSURE_PROTOTYPE_ADDRESS));
+				const tag = registers.getTag(call.a);
+				if (!valueTagIsLuaFunction(tag)) return;
+				pending.kind = this.visualKinds.get(functionPrototype(this.cpu.memory, tag, registers.getPayload(call.a)));
 				pending.pc = call.pc + INSTRUCTION_BYTES; pending.thread = this.cpu.activeThread.address; pending.register = call.a + 1;
 				return;
 			}

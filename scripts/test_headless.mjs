@@ -4,16 +4,17 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const buildPaths = process.argv.slice(2);
-if (buildPaths.length !== 3) {
-	console.error('Usage: npm run test:headless -- <native-release-build> <native-debug-build> <interpreter-build>');
+if (buildPaths.length !== 2) {
+	console.error('Usage: npm test -- headless <native-release-build> <native-debug-build>');
 	process.exit(2);
 }
-const [release, debug, interpreter] = buildPaths.map(path => resolve(root, path));
+const [release, debug] = buildPaths.map(path => resolve(root, path));
 // Share the workspace artifact directory between stage reports and inputs.
 const artifacts = join(root, '.bmsx');
 mkdirSync(artifacts, { recursive: true });
 const directory = mkdtempSync(join(artifacts, 'headless-tests-'));
 const reports = [];
+const suites = 'scripts/test_suites.mjs';
 
 async function run(name, command, args, env = process.env) {
 	const filename = join(directory, `${reports.length}.log`);
@@ -37,7 +38,7 @@ async function run(name, command, args, env = process.env) {
 async function conformance(tests) {
 	for (const [name, args = [], build] of tests) {
 		const env = build === undefined ? process.env : { ...process.env, BMSX_TEST_NATIVE_BUILD_DIR: build };
-		await run(name, 'npm', ['run', `test:${name}`, ...(args.length === 0 ? [] : ['--', ...args])], env);
+		await run(name, process.execPath, [suites, name, ...args], env);
 	}
 }
 
@@ -45,13 +46,13 @@ try {
 	const ctest = run('Debug CTest', 'ctest', ['--test-dir', debug, '-j4', '--output-on-failure', '--no-tests=error']);
 	// The cart builders all consume this BIOS. On a miss, don't compile it
 	// independently in the Studio and replay lanes.
-	const bios = run('Debug BIOS', 'npm', ['run', 'build:toolchain:bios', '--', '--debug']);
-	const builtinRom = bios.then(ready => ready && run('BIOS builtins test ROM', 'npm', ['run', 'build:toolchain:cart', '--', 'emptycart', '--debug']));
+	const bios = run('Debug BIOS', 'npm', ['run', 'build:bios', '--', '--debug']);
+	const builtinRom = bios.then(ready => ready && run('BIOS builtins test ROM', 'npm', ['run', 'build:cart', '--', 'emptycart', '--debug']));
 	const units = bios.then(async ready => {
-		if (ready && await run('Studio ROM', 'npm', ['run', 'build:toolchain:cart', '--', 'studio_test', '--debug'])) {
+		if (ready && await run('Studio ROM', 'npm', ['run', 'build:cart', '--', 'studio_test', '--debug'])) {
 			await run('Node test areas', 'bash', ['scripts/test_node_areas.sh', 'headless'], {
 				...process.env,
-				BMSX_CPU32_RUNNER: join(interpreter, 'bmsx_cpu32_tests'),
+				BMSX_CPU32_RUNNER: join(release, 'bmsx_cpu32_tests'),
 				BMSX_NUMERIC32_RUNNER: join(release, 'bmsx_numeric32_tests'),
 				BMSX_VALUE32_RUNNER: join(release, 'bmsx_value32_tests'),
 				BMSX_VALUE_STORAGE_RUNNER: join(release, 'bmsx_value_storage_tests'),
@@ -76,7 +77,7 @@ try {
 			if (ready) return run('Headless presentation scenarios', process.execPath, [presentations, 'run']);
 		}),
 		Promise.all([units, presentationInputs, builtinRom]).then(([, toolingReady, romReady]) => {
-			if (toolingReady && romReady) return run('BIOS Lua builtins', 'npm', ['run', 'headless:test', '--',
+			if (toolingReady && romReady) return run('BIOS Lua builtins', process.execPath, [suites, 'cart',
 				'emptycart', 'tests/carts/emptycart/bios_runtime_assert.lua']);
 		}),
 		// Start the long compiler lane once CTest releases its workers.
@@ -87,7 +88,6 @@ try {
 		])),
 		// Don't stack the remaining conformance jobs on replay's live machines.
 		nativeWorkersReleased.then(() => conformance([
-			['firmware-fsm-parity', [join(debug, 'bmsx_firmware_fsm_runner'), join(interpreter, 'bmsx_firmware_fsm_runner'), directory]],
 			['geometry-parity', [join(debug, 'bmsx_geometry_conformance_runner')]],
 			['geometry-runtime-migration', [join(debug, 'bmsx_geometry_runtime_migration_runner')]],
 			['heap-allocator-parity', [join(debug, 'bmsx_heap_allocator_conformance_runner')]],
@@ -96,14 +96,12 @@ try {
 			['host-shortcuts-parity', [join(debug, 'bmsx_host_shortcuts_conformance_runner')]],
 		])),
 		nativeWorkersReleased.then(() => conformance([
-			['coroutines', [], interpreter],
-			['coroutines', ['--compiled'], debug],
+			['coroutines', [], release],
 			['table-iteration', [], release],
 			['symbols-parity', [], debug],
 		])),
 		replay.then(() => conformance([
 			['terminal-parity', [], release],
-			['cartridge-conformance', [], debug],
 			['gc-pressure', [], release],
 		])),
 	]);

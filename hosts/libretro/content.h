@@ -7,9 +7,7 @@
 #include "machine/devices/input/contracts.h"
 #include "machine/runtime/runtime.h"
 #include "rompack/image.h"
-#include "spec/bmsx/cartridge.h"
 
-#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -20,12 +18,12 @@ namespace bmsx {
 class LibretroContent final {
 private:
 	MmapFile m_systemRomFile;
-	std::array<MmapFile, CARTRIDGE_SLOT_COUNT> m_cartridgePackageFiles;
+	MmapFile m_cartridgePackageFile;
 	std::optional<LibretroMediaIdentity> m_mediaIdentity;
 
 public:
 	RomImage systemRomImage;
-	std::array<std::optional<CartridgePackage>, CARTRIDGE_SLOT_COUNT> cartridgePackages;
+	std::optional<CartridgePackage> cartridgePackage;
 	Runtime runtime;
 
 	const LibretroMediaIdentity& mediaIdentity();
@@ -34,20 +32,20 @@ private:
 	LibretroContent(
 		MmapFile&& systemRomFile,
 		RomImage systemRomImage,
-		std::array<MmapFile, CARTRIDGE_SLOT_COUNT>&& cartridgePackageFiles,
-		std::array<std::optional<CartridgePackage>, CARTRIDGE_SLOT_COUNT>&& cartridgePackages,
+		MmapFile&& cartridgePackageFile,
+		std::optional<CartridgePackage> cartridgePackage,
 		InputControllerInputSource& input);
 
 	friend std::unique_ptr<LibretroContent> loadLibretroContent(
 		std::string_view systemDirectory,
-		const std::array<std::string, CARTRIDGE_SLOT_COUNT>& cartridgePaths,
+		const std::string& cartridgePath,
 		InputControllerInputSource& input,
 		const retro_log_callback& logging);
 };
 
 std::unique_ptr<LibretroContent> loadLibretroContent(
 	std::string_view systemDirectory,
-	const std::array<std::string, CARTRIDGE_SLOT_COUNT>& cartridgePaths,
+	const std::string& cartridgePath,
 	InputControllerInputSource& input,
 	const retro_log_callback& logging);
 

@@ -1,4 +1,4 @@
-import { valueInteger, valueBool, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueBool, valueNil } from '../../machine/ts/machine/cpu/values/value';
 import { createPathModuleProjectFixture, createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -164,7 +164,6 @@ return original:change(), original:read()`;
 			{ path: 'test_boot', source: bootSource, chunk: parseLuaChunk(bootSource, 'test_boot.lua') },
 		], { entrySource, optLevel: level, programDomain: 'system' });
 		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compiled));
-		cpu.installBootPrimitives();
 		runGuestToHalt(cpu, 100000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [33, 11].map(valueInteger));
 	}

@@ -47,7 +47,7 @@ local build_director_fsm<const> = function()
 			entering_state = function(self)
 				local node<const> = story[self.session.node_id]
 				local just_finished_combat<const> = self.just_finished_combat
-				self.events:emit('story.node.enter', { node_id = self.session.node_id, node_kind = node.kind, bg = node.bg, label = node.label, just_finished_combat = just_finished_combat, last_combat_monster_imgid = self.last_combat_monster_imgid })
+				self:emit('story.node.enter', { node_id = self.session.node_id, node_kind = node.kind, bg = node.bg, label = node.label, just_finished_combat = just_finished_combat, last_combat_monster_imgid = self.last_combat_monster_imgid })
 				self.just_finished_combat = false
 				if node.kind == 'transition' then
 					return '/transition'
@@ -69,7 +69,7 @@ local build_director_fsm<const> = function()
 				end
 				if node.kind == 'combat' then
 					self.combat_director:start_combat(self.session.node_id, self.skip_combat_fade_in)
-					self.events:emit('combat.start', { node_id = self.session.node_id, monster_imgid = node.monster_imgid, skip_fade_in = self.skip_combat_fade_in })
+					self:emit('combat.start', { node_id = self.session.node_id, monster_imgid = node.monster_imgid, skip_fade_in = self.skip_combat_fade_in })
 					self.skip_combat_fade_in = false
 					return '/combat_wait'
 				end

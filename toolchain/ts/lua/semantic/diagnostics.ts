@@ -63,6 +63,7 @@ function walkLuaStatementTree(statements: LuaStatementSequence, visitStatement: 
 function walkLuaStatementChildren(statement: LuaStatement, visitStatement: (statement: LuaStatement) => void): void {
 	switch (statement.kind) {
 		case LuaSyntaxKind.LocalFunctionStatement:
+		case LuaSyntaxKind.GlobalFunctionStatement:
 			walkLuaStatementTree(statement.functionExpression.body.body, visitStatement);
 			return;
 		case LuaSyntaxKind.FunctionDeclarationStatement:
@@ -250,15 +251,21 @@ function addIdentifierDiagnosticsFromSemantic(
 		if (ref.referenceKind !== 'identifier' || ref.namePath.length !== 1) {
 			continue;
 		}
-		const target = symbolResolver.resolveReference(ref);
-		const isType = target !== undefined && symbolResolver.getDeclaration(target).kind === 'type';
-		if (!isType && (ref.isWrite || target !== undefined || globalKnownNames.has(ref.name))) {
-			continue;
-		}
 		const start = analysis.chunk.locations.position(ref.span.unit, ref.span.start);
 		const row = start.line - 1;
 		const startColumn = start.column - 1;
 		const endColumn = startColumn + ref.name.length;
+		// Inside a global declaration, a free name needs a collective one (Lua 5.5 §2.2).
+		if (ref.freeAccess === 'undeclared') {
+			pushDiagnostic(diagnostics, row, startColumn, endColumn, `variable '${ref.name}' not declared`, 'error');
+			continue;
+		}
+		const target = symbolResolver.resolveReference(ref);
+		const isType = target !== undefined && symbolResolver.getDeclaration(target).kind === 'type';
+		if (!isType && (ref.isWrite || target !== undefined || globalKnownNames.has(ref.name)
+			|| ref.freeAccess === 'declared' || ref.freeAccess === 'const')) {
+			continue;
+		}
 		const message = isType
 			? `Struct type '${ref.name}' is not a runtime value.`
 			: `'${ref.name}' is not defined.`;
@@ -277,14 +284,17 @@ function addConstLocalWriteDiagnosticsFromSemantic(
 			continue;
 		}
 		const decl = symbolResolver.getDeclaration(ref.target);
-		if (decl.kind !== 'constant') {
+		const global = ref.freeAccess === 'const' || decl.readOnly === true;
+		if (decl.kind !== 'constant' && !global) {
 			continue;
 		}
 		const start = analysis.chunk.locations.position(ref.span.unit, ref.span.start);
 		const row = start.line - 1;
 		const startColumn = start.column - 1;
 		const endColumn = startColumn + ref.name.length;
-		pushDiagnostic(diagnostics, row, startColumn, endColumn, `Cannot assign to constant local '${ref.name}'.`, 'error');
+		pushDiagnostic(diagnostics, row, startColumn, endColumn, global
+			? `attempt to assign to const variable '${ref.name}'`
+			: `Cannot assign to constant local '${ref.name}'.`, 'error');
 	}
 }
 

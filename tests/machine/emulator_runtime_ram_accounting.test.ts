@@ -1,5 +1,6 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import { logicalThreadBytes } from '../helpers/guest_kernel';
-import { ValueTag, valueBuiltinFunction, valueInteger, valueNil, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueBuiltinFunction, valueInteger, valueNil, valueTable } from '../../machine/ts/machine/cpu/values/value';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -71,7 +72,7 @@ test('builtin primitive save-state uses VM id instead of stable global path', ()
 	const words = bank.base + 12 * bank.capacity;
 	assert.equal(bank.count, 1);
 	assert.equal(cpu.memory.readRamRecordWord(words), BuiltinFunctionId.Next);
-	assert.equal(cpu.memory.readRamRecordByte(words + 4 * bank.capacity), ValueTag.BuiltinFunction);
+	assert.equal(cpu.memory.readRamRecordWord(words + 4), ValueTag.BuiltinFunction);
 
 	const restoredCpu = createTestSystemCpu(EMPTY_TEST_IMAGE).cpu;
 	restoredCpu.memory.restoreSaveState(cpu.memory.captureSaveState());
@@ -133,7 +134,7 @@ test('non-capturing const functions materialize as static proto references', () 
 		logicalThreadBytes(cpu) - backingBefore);
 });
 
-test('restored static closures reuse the static proto cache', () => {
+test('a function without captures is the same value after a restore and allocates nothing', () => {
 	const cpu = createCpuWithProgram([
 		'local f<const> = function()',
 		'	return 7',
@@ -150,7 +151,7 @@ test('restored static closures reuse the static proto cache', () => {
 	assert.equal(cpu.collectTrackedHeapBytes(), before);
 });
 
-test('non-const function materialization allocates a runtime closure', () => {
+test('a function without captures is its function record and allocates no closure', () => {
 	const heap = collectHeapDeltaAfterRun([
 		'local f = function()',
 		'	return 7',
@@ -158,7 +159,7 @@ test('non-const function materialization allocates a runtime closure', () => {
 		'saved = f',
 	].join('\n'));
 
-	assert.ok(heap.after > heap.before);
+	assert.equal(heap.after, heap.before);
 });
 
 test('captured closures allocate tracked closure and upvalue state', () => {

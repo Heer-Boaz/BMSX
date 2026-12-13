@@ -7,6 +7,7 @@
 
 #include "render/backend/backend.h"
 #include "render/backend/gles2/draw_state.h"
+#include "render/backend/gles2/gx_gpu_draw_target_mode.h"
 #include "render/backend/gx_gpu_upload_profile.h"
 #include <array>
 #include <cstdint>
@@ -16,8 +17,6 @@
 #include <GLES2/gl2.h>
 
 namespace bmsx {
-
-enum class GxGpuDrawTargetMode { FullVram, SmallNibbles, SmallRgb5, SmallRgb5Mali };
 
 void applyGLES2TextureParams(const TextureParams& params);
 

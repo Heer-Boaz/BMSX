@@ -64,11 +64,11 @@ function enemy:on_overlap(_event_type, _emitter, event)
 end
 
 function enemy:bind()
-	self.events:on({
+	self:on({
 		event = 'overlap.begin',
 		handler = enemy.on_overlap,
 	})
-	self.events:on({
+	self:on({
 		event = 'overlap.stay',
 		handler = enemy.on_overlap,
 	})

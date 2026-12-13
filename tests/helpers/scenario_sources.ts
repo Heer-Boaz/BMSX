@@ -44,7 +44,7 @@ export function createScenarioTestSourceState(
 ): RuntimeSourceState {
 	return createTestRuntimeSourceState(
 		scenarioSourceRegistry('machine/bios', []),
-		[scenarioSourceRegistry('carts/nemesis_s', records), null],
+		scenarioSourceRegistry('carts/nemesis_s', records),
 		0,
 	);
 }

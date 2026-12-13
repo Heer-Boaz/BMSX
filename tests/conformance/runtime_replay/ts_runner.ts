@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
-import { CompiledCodeCache } from '../../../machine/ts/machine/cpu/compiled_code_cache';
-import { CALL_RESULT_EXTEND_TOP } from '../../../machine/ts/machine/cpu/call_state';
+import { FRAME_IMPLICIT_RESULT } from '../../../machine/ts/machine/cpu/frames/call_state';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { parseSystemRomImage, parseCartridgePackage } from '../../../machine/ts/rompack/image';
 import { cartridgeMediaFromPackage } from '../../../hosts/common/cartridge_media';
@@ -16,20 +14,7 @@ import { observeReplay } from './observation';
 import { type InputControllerSnapshot as Snapshot } from '../../../machine/ts/machine/devices/input/contracts';
 
 async function main(): Promise<void> {
-	const [systemPath, cartPath, outputPrefix, cpuBackend = 'default'] = process.argv.slice(2);
-	assert.ok(cpuBackend === 'default' || cpuBackend === 'interpreter' || cpuBackend === 'javascript', 'CPU backend must be default, interpreter or javascript');
-	// This runner owns its Node process. Observe executed generated bodies, not
-	// which decoded pages happen to survive a seek or remain on the root stack.
-	let generatedEntries = 0;
-	const install = CompiledCodeCache.prototype.install;
-	CompiledCodeCache.prototype.install = function(region, replaced) {
-		const execute = region.execute;
-		Object.assign(region, { execute(...args: Parameters<typeof execute>) {
-			++generatedEntries;
-			return execute(...args);
-		} });
-		return install.call(this, region, replaced);
-	};
+	const [systemPath, cartPath, outputPrefix] = process.argv.slice(2);
 	let inputTick = 0;
 	let rejectLiveInput = false;
 	let branched = false;
@@ -46,9 +31,8 @@ async function main(): Promise<void> {
 	};
 	const runtime = new Runtime({
 		systemRomBytes: parseSystemRomImage(readFileSync(systemPath)).bytes,
-		cartridgeSlots: [cartridgeMediaFromPackage(parseCartridgePackage(readFileSync(cartPath))), null],
+		cartridge: cartridgeMediaFromPackage(parseCartridgePackage(readFileSync(cartPath))),
 		machineModel: PSX_MACHINE_SPEC,
-		cpuExecutionBackend: cpuBackend === 'default' ? undefined : cpuBackend === 'javascript' ? CpuExecutionBackend.JavaScript : CpuExecutionBackend.Interpreter,
 	}, input);
 	const gpu = runtime.machine.gxGpu;
 	const backend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
@@ -87,10 +71,10 @@ async function main(): Promise<void> {
 	const booted = observe();
 	assert.equal(booted.domain, 0);
 	assert.equal(booted.voices, 1 << 4, 'fixture has started the APU voice');
-	let pendingLookup = runtime.machine.cpu.rootThread.currentFrame;
-	while (pendingLookup !== null && (pendingLookup.returnCount & CALL_RESULT_EXTEND_TOP) === 0)
-		pendingLookup = pendingLookup.previous;
-	assert.ok(pendingLookup !== null, 'the checkpoint includes a suspended implicit table read');
+	let pendingLookup = false;
+	runtime.machine.cpu.forEachThreadFrame(runtime.machine.cpu.rootThread.address,
+		(_index, frame) => { pendingLookup ||= (frame.flags & FRAME_IMPLICIT_RESULT) !== 0; });
+	assert.ok(pendingLookup, 'the checkpoint includes a suspended implicit table read');
 	const anchor = capture();
 	const bytes = encodeRuntimeSaveState(anchor);
 	for (let frame = 0; frame < 6; frame += 1) tick();
@@ -120,7 +104,6 @@ async function main(): Promise<void> {
 	const retainedEnd = history.latestCycles;
 	rejectLiveInput = true;
 	const replay = [];
-	const beforeReplay = generatedEntries;
 	for (const [index, playback] of [[22, false], [16, false], [22, true], [19, false]] as const) {
 		const expected = references.get(index)!;
 		if (playback) history.beginPlayback();
@@ -142,9 +125,6 @@ async function main(): Promise<void> {
 		assert.deepEqual(actual, expected, `recorded input and output at boundary ${index}`);
 		replay.push(actual);
 	}
-	const replayEntries = generatedEntries - beforeReplay;
-	if (cpuBackend === 'javascript') assert.ok(replayEntries > 0, 'at least one generated body ran during replay');
-	else assert.equal(replayEntries, 0, 'the scalar replay interprets');
 	const reviewCycles = runtime.machine.scheduler.nowCycles;
 	runtime.frameScheduler.run(80);
 	assert.equal(runtime.machine.scheduler.nowCycles, reviewCycles, 'review does not advance on host time');
@@ -162,7 +142,6 @@ async function main(): Promise<void> {
 	assert.equal(branch.buttons, 2, 'live branch samples new input instead of retaining the recording');
 	assert.notEqual(branch.background, references.get(22)!.background);
 	writeFileSync(outputPrefix, JSON.stringify({ booted, forward, replay, branch }));
-	console.log(JSON.stringify({ cpuBackend, replayEntries }));
 	applyRuntimeSaveState(runtime, capture());
 	assert.equal(history.mode, HistoryMode.Disabled, 'external load ends history');
 	console.log('RUNTIME-REPLAY:PASS');

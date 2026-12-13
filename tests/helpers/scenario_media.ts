@@ -2,7 +2,10 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
-import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
+import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
+import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
+import { biosModules } from './required_modules';
+import { SYSTEM_ASSET_SYMBOL_MODULE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
@@ -61,15 +64,19 @@ export async function buildScenarioMediaFixture(
 		cartAssets?: readonly RomAsset[];
 	},
 ): Promise<ScenarioMediaFixture> {
-	const systemAssets = [luaEntry(options === undefined ? 'module<entry>\nreturn true' : options.systemSource,
-		`${SYSTEM_PROJECT_ROOT}/entry.lua`)];
-	// These isolated firmware doubles still provide the public fixed-slot ABI.
-	const systemModules = new Map(BIOS_FUNCTION_EXPORTS.map(exported => [exported.path, {
-		path: exported.path,
-		source: 'module<const>\nreturn function(value) return value end',
-	}]));
-	for (const module of options?.systemModules ?? []) systemModules.set(module.path, module);
-	for (const module of systemModules.values()) {
+	const systemSource = options === undefined ? 'module<entry>\nreturn true' : options.systemSource;
+	const systemAssets = [luaEntry(systemSource, `${SYSTEM_PROJECT_ROOT}/entry.lua`)];
+	// The BIOS modules the entry requires, with the test's own in place of files of the same path,
+	// and doubles of the other public BIOS modules, which a BIOS rebuild publishes; the string
+	// index module's double exports a table, as the string index requires. The build writes the
+	// system asset symbols from the ROM's own assets.
+	const systemModules: { path: string; source: string }[] = biosModules([parseLuaChunk(systemSource, 'entry').chunk], options?.systemModules ?? [])
+		.filter(module => module.path !== SYSTEM_ASSET_SYMBOL_MODULE_PATH);
+	for (const path of BIOS_PUBLIC_MODULES) if (!systemModules.some(module => module.path === path)) {
+		systemModules.push({ path, source: path === BIOS_STRING_INDEX_MODULE
+			? 'module<const>\nreturn {}' : 'module<const>\nreturn function(value) return value end' });
+	}
+	for (const module of systemModules) {
 		systemAssets.push({ resid: module.path, type: 'lua', buffer: Buffer.from(module.source), program_module: true,
 			source_path: `${module.path}.lua`, normalized_source_path: `${SYSTEM_PROJECT_ROOT}/${module.path}.lua` });
 	}
@@ -82,7 +89,8 @@ export async function buildScenarioMediaFixture(
 		ramByteCount: 0x00400000,
 		domain: 'system',
 		includeSources: true,
-		biosExports: BIOS_FUNCTION_EXPORTS,
+		publicModules: BIOS_PUBLIC_MODULES,
+		stringIndexModule: BIOS_STRING_INDEX_MODULE,
 	});
 	await finalizeRompack('system', {
 		projectRootPath: SYSTEM_PROJECT_ROOT,
@@ -96,19 +104,19 @@ export async function buildScenarioMediaFixture(
 		resid: 'source-only-module',
 		type: 'lua',
 		buffer: Buffer.from(SCENARIO_FIXTURE_SOURCE_ONLY_MODULE_SOURCE),
-		source_path: 'testlib/fixture.lua',
-		normalized_source_path: 'testlib/fixture.lua',
+		source_path: 'cartlib/testing/fixture.lua',
+		normalized_source_path: 'cartlib/testing/fixture.lua',
 	};
 	const unselectedSourceOnlyModule: RomAsset = {
 		resid: 'unselected-source-only-module',
 		type: 'lua',
 		buffer: Buffer.from(SCENARIO_FIXTURE_UNSELECTED_MODULE_SOURCE),
-		source_path: 'testlib/unselected.lua',
-		normalized_source_path: 'testlib/unselected.lua',
+		source_path: 'cartlib/testing/unselected.lua',
+		normalized_source_path: 'cartlib/testing/unselected.lua',
 	};
 	const frameworkAssets: RomAsset[] = [];
 	for (const name of ['context', 'execution']) {
-		frameworkAssets.push({ resid: `testlib/${name}`, type: 'lua', buffer: await readFile(`testlib/${name}.lua`), source_path: `testlib/${name}.lua`, normalized_source_path: `testlib/${name}.lua` });
+		frameworkAssets.push({ resid: `cartlib/testing/${name}`, type: 'lua', buffer: await readFile(`cartlib/testing/${name}.lua`), source_path: `cartlib/testing/${name}.lua`, normalized_source_path: `cartlib/testing/${name}.lua` });
 	}
 	const cartAssets = [
 		...frameworkAssets,

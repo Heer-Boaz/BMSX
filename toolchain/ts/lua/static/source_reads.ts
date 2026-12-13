@@ -74,7 +74,7 @@ export class LuaStaticSourceReads {
 		if (reads.has(expression)) return reads.get(expression);
 		let result: LuaStaticSourceRead | undefined;
 		try {
-			const addressOf = expression.kind === LuaSyntaxKind.UnaryExpression && expression.operator === LuaUnaryOperator.StringId;
+			const addressOf = expression.kind === LuaSyntaxKind.UnaryExpression && expression.operator === LuaUnaryOperator.AddressOf;
 			const address = this.typedAddress(file, addressOf ? expression.operand : expression);
 			if (address !== undefined) {
 				const load = !addressOf && expression.kind !== LuaSyntaxKind.IdentifierExpression;
@@ -210,7 +210,7 @@ export class LuaStaticSourceReads {
 	private addressExpression(file: FileSemanticData, expression: LuaExpression): StaticAddress | undefined {
 		const storage = this.directStorage(file, expression);
 		if (storage !== undefined) return { storage, byteOffset: 0 };
-		if (expression.kind === LuaSyntaxKind.UnaryExpression && expression.operator === LuaUnaryOperator.StringId) {
+		if (expression.kind === LuaSyntaxKind.UnaryExpression && expression.operator === LuaUnaryOperator.AddressOf) {
 			const selected = this.typedAddress(file, expression.operand);
 			return selected?.storage === undefined || selected.byteOffset === undefined ? undefined
 				: { storage: selected.storage, byteOffset: selected.byteOffset };

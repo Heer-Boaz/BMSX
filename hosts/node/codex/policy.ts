@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
-import { CodexAdmissionError, type Json } from './protocol';
+import type { Json } from '../assistant/provider';
+import { CodexAdmissionError } from './protocol';
 
 /**
  * The Codex build whose app-server protocol this adapter was last audited against. It is a

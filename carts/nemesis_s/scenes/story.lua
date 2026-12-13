@@ -31,13 +31,13 @@ function story_scene.register()
 			{
 				member_id = 'primary_caption',
 				definition_id = caption.definition_id,
-				position = { x = 0, y = 144 },
+				x = 0, y = 144,
 				options = { order = 1 },
 			},
 			{
 				member_id = 'secondary_caption',
 				definition_id = caption.definition_id,
-				position = { x = 0, y = 136 },
+				x = 0, y = 136,
 				options = {
 					text = game_text[0].story_piet_text,
 					order = 2,

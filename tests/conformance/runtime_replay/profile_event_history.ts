@@ -27,11 +27,11 @@ async function main(): Promise<void> {
 	const { createRuntimeSourceState, createLoadedProjectSourceCatalog } = await import('../../../ide/runtime/sources');
 	const { loadRomToolingMedia } = await import('../../../toolchain/ts/rompack/media');
 	const system = readFileSync(systemPath), cart = readFileSync(cartPath);
-	const media = await loadRomToolingMedia(system, [cart, null]);
+	const media = await loadRomToolingMedia(system, cart);
 	const systemContext = { id: 'event-profile-system', projectRoot: media.system.index.projectRootPath };
-	const primaryContext = { id: 'event-profile-primary', projectRoot: media.cartridgeSlots[0]!.index.projectRootPath };
-	const catalog = createLoadedProjectSourceCatalog({ admission: systemContext, layer: media.system }, [{ admission: primaryContext, layer: media.cartridgeSlots[0]! }]);
-	const sources = createRuntimeSourceState(media.system, media.cartridgeSlots, { catalog, systemContextId: systemContext.id, cartridgeContextIds: [primaryContext.id, null] });
+	const primaryContext = { id: 'event-profile-primary', projectRoot: media.cartridge!.index.projectRootPath };
+	const catalog = createLoadedProjectSourceCatalog({ admission: systemContext, layer: media.system }, [{ admission: primaryContext, layer: media.cartridge! }]);
+	const sources = createRuntimeSourceState(media.system, media.cartridge, { catalog, systemContextId: systemContext.id, cartridgeContextId: primaryContext.id });
 	let inputTick = 0;
 	const input = {
 		sampleInputControllerSnapshot(snapshot: import('../../../machine/ts/machine/devices/input/contracts').InputControllerSnapshot): void {
@@ -43,7 +43,7 @@ async function main(): Promise<void> {
 	};
 	const runtime = new Runtime({
 		systemRomBytes: parseSystemRomImage(system).bytes,
-		cartridgeSlots: [cartridgeMediaFromPackage(parseCartridgePackage(cart)), null],
+		cartridge: cartridgeMediaFromPackage(parseCartridgePackage(cart)),
 		machineModel: PSX_MACHINE_SPEC,
 	}, input);
 	const gpu = runtime.machine.gxGpu;

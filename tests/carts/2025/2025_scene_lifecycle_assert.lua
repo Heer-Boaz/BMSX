@@ -18,18 +18,18 @@ return {
 			session.node_id = 'combat_wekker'
 			combat:start_combat('combat_wekker', true)
 			combat.state_machines:transition_to('/combat_round')
-			assert(combat.combat_monster_base_x == monster.attachment_ox - monster.source_width / 2,
+			assert(combat.combat_monster_base_x == monster.attachment_ox - monster:source_width() / 2,
 				'combat ignores the authored visual anchor')
 			combat:start_combat('combat_wekker', true)
 			combat.state_machines:transition_to('/combat_round')
-			assert(combat.combat_monster_base_x == monster.attachment_ox - monster.source_width / 2,
+			assert(combat.combat_monster_base_x == monster.attachment_ox - monster:source_width() / 2,
 				'combat reentry accumulated an animated offset into its baseline')
 			assert(monster.owner == old_owner and monster.attachment_ox == 208 and monster.attachment_oy == 60,
 				'combat mutated its retained spatial binding or immutable attachment')
 			director.state_machines:transition_to('/boot')
 			assert(director.session == session and session.stats.planning == 7
 				and session.node_id == 'combat_wekker', 'controller reentry reset story progress')
-			world:clear()
+			world.clear()
 			assert(registry:get('p3.combat.monster') == nil, 'clear retains old scene members')
 
 			-- Authored placement belongs to spatial and explicit primary visual options.
@@ -38,11 +38,11 @@ return {
 				{ member_id = 'monster', definition_id = presentation.sprite,
 					options = { id = 'p3.test.monster', imgid = 'monster_snoozer', order = 205,
 						attachment_affine = { 1, 0, 0, 1, 208, 60 } },
-					position = { x = 8, y = 8 } },
+					x = 8, y = 8 },
 				{ member_id = 'main', definition_id = presentation.text,
 					options = { id = 'p3.test.text', attachment_affine = { 1, 0, 0, 1, 32, 96 },
 						layout_rect = { left = 0, right = 256, top = 0, bottom = 64 } },
-					position = { x = 8, y = 8 } },
+					x = 8, y = 8 },
 			} })
 			local edited<const> = scene_library.instantiate('p3.test.placement')
 			local edited_monster<const> = edited.members.monster.sprite_component

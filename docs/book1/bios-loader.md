@@ -277,7 +277,6 @@ A field or index must start at a name: `items[i].value` is allowed,
 | `-x` | Negation |
 | `not x` | Logical not |
 | `#x` | Length |
-| `&x` | String ID: x as a string, unchanged |
 
 Binary operators, from highest to lowest precedence, all left-associative:
 
@@ -503,9 +502,8 @@ A descriptor may hold further fields for its read and write functions.
 | Constant | Value | Operator |
 |---|---:|---|
 | `unary_negate` | 1 | `-` |
-| `unary_string_id` | 2 | `&` |
-| `unary_not` | 3 | `not` |
-| `unary_length` | 4 | `#` |
+| `unary_not` | 2 | `not` |
+| `unary_length` | 3 | `#` |
 
 ### Binary operators {#sec-bios-loader-exported-binary-operators}
 

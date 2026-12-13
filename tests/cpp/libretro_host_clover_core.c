@@ -50,9 +50,9 @@ void retro_run(void) {
 	const char* shutdown = getenv("BMSX_TEST_CLOVER_SHUTDOWN");
 	if (frames == 2 && shutdown) {
 		if (strcmp(shutdown, "standard") != 0) {
-			BmsxShutdownReasonV1 reason = strcmp(shutdown, "suspend") == 0
+			BmsxShutdownReason reason = strcmp(shutdown, "suspend") == 0
 				? BMSX_SHUTDOWN_REASON_SUSPEND : BMSX_SHUTDOWN_REASON_EXIT_GAME;
-			environment(BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON_V1, &reason);
+			environment(BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON, &reason);
 		}
 		environment(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
 		if (strcmp(shutdown, "exit_signal") == 0) raise(SIGTERM);

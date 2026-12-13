@@ -90,7 +90,7 @@ function track_evaluator.emit_event_range(lane, owner, previous, current, direct
 		local finish<const> = first_frame_after(keys, count, current) - 1
 		for index = first, finish do
 			local key<const> = keys[index]
-			owner.events:emit(key.event, key.payload)
+			owner:emit(key.event, key.payload)
 		end
 	else
 		local first
@@ -102,7 +102,7 @@ function track_evaluator.emit_event_range(lane, owner, previous, current, direct
 		local finish<const> = first_frame_at(keys, count, current)
 		for index = first, finish, -1 do
 			local key<const> = keys[index]
-			owner.events:emit(key.event, key.payload)
+			owner:emit(key.event, key.payload)
 		end
 	end
 end
@@ -125,7 +125,7 @@ function track_evaluator.emit_time_event_range(lane, owner, previous, current, d
 		local finish<const> = first_time_after(keys, count, current) - 1
 		for index = first, finish do
 			local key<const> = keys[index]
-			owner.events:emit(key.event, key.payload)
+			owner:emit(key.event, key.payload)
 		end
 	elseif direction < 0 then
 		if previous < keys[1].time_ms
@@ -142,7 +142,7 @@ function track_evaluator.emit_time_event_range(lane, owner, previous, current, d
 		local finish<const> = first_time_at(keys, count, current)
 		for index = first, finish, -1 do
 			local key<const> = keys[index]
-			owner.events:emit(key.event, key.payload)
+			owner:emit(key.event, key.payload)
 		end
 	end
 end
@@ -163,9 +163,9 @@ local apply_tag_boundary<const> = function(tags, entry, owner, boundary, directi
 		owner:_release_tag(tag)
 	end
 	if delta > 0 then
-		owner.events:emit(interval.start_event, interval.start_payload)
+		owner:emit(interval.start_event, interval.start_payload)
 	else
-		owner.events:emit(interval.end_event, interval.end_payload)
+		owner:emit(interval.end_event, interval.end_payload)
 	end
 end
 

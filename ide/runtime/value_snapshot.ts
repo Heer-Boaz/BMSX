@@ -1,8 +1,8 @@
-import type { StringPool } from '../../machine/ts/machine/cpu/string_pool';
-import type { GcHeap } from '../../machine/ts/machine/cpu/gc_heap';
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
+import type { StringPool } from '../../machine/ts/machine/cpu/values/string_pool';
+import type { GcHeap } from '../../machine/ts/machine/cpu/heap/gc_heap';
 import { formatInteger, formatFloatBits } from '../../machine/ts/common/number_format';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
-import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
 import type { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 
 /** Detached data, not UI text or live inspection handles. Also lossless across JSON transport. */
@@ -62,7 +62,7 @@ export class GuestValueSnapshot {
 				for (let offset = 0; offset < length; offset++) units[offset] = text.charCodeAt(offset);
 				return { kind: 'string', value: String.fromCharCode(...units), omitted: length < text.length };
 			}
-			case ValueTag.Closure: return { kind: 'function', id: values.getPayload(index) };
+			case ValueTag.Closure: case ValueTag.RomFunction: return { kind: 'function', id: values.getPayload(index) };
 			case ValueTag.Thread: return { kind: 'thread', id: values.getPayload(index) };
 			case ValueTag.Buffer: case ValueTag.KeyIndex: return { kind: 'userdata', id: values.getPayload(index) };
 			case ValueTag.BuiltinFunction: return { kind: 'builtin', id: values.getBuiltinFunctionId(index) };

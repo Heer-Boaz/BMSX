@@ -1,4 +1,6 @@
--- Studio read-only layout contract: docs/cartlib_inspection_contract.md.
+-- Studio reads id, active, parent and _components in place and classifies each
+-- component by its metatable chain (ide/workbench/contrib/actor_lab/runtime.ts,
+-- behavior_lens/runtime_components.ts).
 -- world_object.lua
 -- base class for all world objects (game entities)
 --
@@ -22,16 +24,16 @@
 --
 -- 2. bind() / unbind() — event subscription lifecycle.
 --    All external event subscriptions must be registered inside bind(), not
---    in ctor / new(). The object's event port retains self as the subscriber,
+--    in ctor / new(). self:on() retains self as the subscriber,
 --    so WorldObject teardown can remove them through remove_subscriber(self).
 --
 --    WRONG — subscribing in ctor (fires before object is active/ready):
 --      function myobj:ctor()
---          self.events:on({ event = 'something', handler = self.on_something })
+--          self:on({ event = 'something', handler = self.on_something })
 --      end
 --    RIGHT — subscribing in bind():
 --      function myobj:bind()
---          self.events:on({ event = 'something', emitter = 'src',
+--          self:on({ event = 'something', emitter = 'src',
 --              handler = self.on_something })
 --      end
 --    A one-shot connection to an emitter created after bind() belongs at that
@@ -50,7 +52,7 @@
 --    let the other object respond, or use component activation for
 --    initialisation that must happen on activate.
 --
--- 4. DISPOSAL THROUGH THE OBJECT'S WORLD.
+-- 4. DISPOSAL THROUGH THE WORLD.
 --    self:mark_for_disposal() is the public terminal-lifecycle command. The
 --    world commits the removal at the current tick-group barrier, or directly
 --    when no group is active. `ondespawn()` remains the removal lifecycle hook;
@@ -62,8 +64,11 @@
 --    space's retained system views without destroying it. Components and
 --    subscriptions persist until the object's space is selected again.
 local component_class_chain<const> = require('cartlib/component/component_class').chain
+local is_instance<const> = require('cartlib/component/component_class').is_instance
 local event_emitter<const> = require('cartlib/event_emitter')
-local shallow_copy<const> = table.copy
+local explicit_tag<const> = 1
+local retained_tag<const> = 2
+local world<const> = require('cartlib/world/world')
 
 local world_object<const> = {}
 world_object.__index = world_object
@@ -71,22 +76,30 @@ world_object.__index = world_object
 function world_object._initialize(self)
 	self.visible = self.visible == nil or self.visible
 	self.active = false
-	self.tags = self.tags and shallow_copy(self.tags) or {}
-	self._explicit_tags = nil
-	self._retained_tag_counts = nil
+	local declared_tags<const> = self.tags
+	if declared_tags ~= nil then
+		local tags<const> = {}
+		for tag in pairs(declared_tags) do
+			tags[tag] = explicit_tag
+		end
+		self.tags = tags
+	end
 	self._components = {}
-	self._components_by_class = {}
 	self._bound = false
 	self._constructed = false
-	self.events = event_emitter.events_of(self)
 end
+
+-- on(spec) subscribes with self as subscriber and default emitter filter;
+-- emit(event_name, payload) announces an event from self (cartlib/event_emitter).
+world_object.on = event_emitter.on_as
+world_object.emit = event_emitter.emit_as
 
 -- set_space(space_id): moves this object into the named world space.
 --   The object stays alive and subscribed. Its components and definition stop
 --   appearing in retained views while another space is selected, then reappear
 --   when its own space becomes active again.
 function world_object:set_space(space_id)
-	return self.world:set_object_space(self, space_id)
+	return world.set_object_space(self, space_id)
 end
 
 -- add_component(comp): requests one component attachment. During a system
@@ -95,7 +108,7 @@ end
 function world_object:add_component(comp)
 	comp.owner = self
 	if self._world_object_index ~= nil then
-		return self.world:attach_component(comp)
+		return world.attach_component(comp)
 	end
 	self:_attach_component(comp)
 	if self.active then
@@ -105,15 +118,14 @@ function world_object:add_component(comp)
 end
 
 function world_object:_attach_component(comp)
-	local component_class<const> = getmetatable(comp)
-	local classes<const> = component_class_chain(component_class)
-	local components_by_class<const> = self._components_by_class
+	local classes<const> = component_class_chain(getmetatable(comp))
+	local components<const> = self._components
 	for class_index = 1, #classes do
 		local class<const> = classes[class_index]
-		local bucket<const> = components_by_class[class]
-		if rawget(class, 'unique') and bucket ~= nil then
-			for component_index = 1, #bucket do
-				if bucket[component_index]._attached then
+		if rawget(class, 'unique') then
+			for component_index = 1, #components do
+				local attached<const> = components[component_index]
+				if attached._attached and is_instance(attached, class) then
 					error('unique component already attached to "' .. self.id .. '"')
 				end
 			end
@@ -121,40 +133,22 @@ function world_object:_attach_component(comp)
 	end
 	comp._attached = true
 	comp._attach_notified = false
-	local components<const> = self._components
 	local component_index<const> = #components + 1
 	components[component_index] = comp
 	comp._owner_component_index = component_index
-	for class_index = 1, #classes do
-		local class<const> = classes[class_index]
-		local bucket = components_by_class[class]
-		if bucket == nil then
-			bucket = {}
-			components_by_class[class] = bucket
-		end
-		local bucket_index<const> = #bucket + 1
-		bucket[bucket_index] = comp
-		if class_index == 1 then
-			comp._owner_class_index = bucket_index
-		end
-	end
+	-- _attach_notified marks a completed attach hook: World admission and the
+	-- matching on_detach both start from it.
 	if not self.marked_for_disposal then
-		comp._attach_notified = true
 		comp:on_attach()
+		comp._attach_notified = true
 	end
 end
 
-function world_object:get_component(component_class, id_local)
-	local list<const> = self._components_by_class[component_class]
-	if list == nil then
-		return
-	end
-	if id_local == nil then
-		return list[1]
-	end
-	for index = 1, #list do
-		local component<const> = list[index]
-		if component.id_local == id_local then
+function world_object:get_component(class, id_local)
+	local components<const> = self._components
+	for index = 1, #components do
+		local component<const> = components[index]
+		if (id_local == nil or component.id_local == id_local) and is_instance(component, class) then
 			return component
 		end
 	end
@@ -163,45 +157,13 @@ end
 function world_object:remove_component(comp)
 	comp._attached = false
 	if self._world_object_index ~= nil then
-		self.world:detach_component(comp)
+		world.detach_component(comp)
 	else
 		self:_detach_component(comp)
 	end
 end
 
 function world_object:_detach_component(comp)
-	local component_class<const> = getmetatable(comp)
-	local classes<const> = component_class_chain(component_class)
-	local components_by_class<const> = self._components_by_class
-	for chain_index = 1, #classes do
-		local class<const> = classes[chain_index]
-		local list<const> = components_by_class[class]
-		local class_index
-		if chain_index == 1 then
-			class_index = comp._owner_class_index
-		else
-			for index = 1, #list do
-				if list[index] == comp then
-					class_index = index
-					break
-				end
-			end
-		end
-		local last_class_index<const> = #list
-		if class_index < last_class_index then
-			local moved<const> = list[last_class_index]
-			list[class_index] = moved
-			if getmetatable(moved) == class then
-				moved._owner_class_index = class_index
-			end
-		end
-		list[last_class_index] = nil
-		if last_class_index == 1 then
-			components_by_class[class] = nil
-		end
-	end
-	comp._owner_class_index = nil
-
 	local components<const> = self._components
 	local component_index<const> = comp._owner_component_index
 	local last_component_index<const> = #components
@@ -220,88 +182,65 @@ function world_object:_detach_component(comp)
 	comp:unbind()
 end
 
--- Explicit tags and retained tags share one aggregate lookup. FSM states,
--- timeline intervals and other scoped producers retain their contributions;
--- the tag remains present until every producer releases it and cart code has
--- removed its explicit contribution.
+-- Tags live in one table, created by the first tag. Each entry counts its
+-- contributions: bit 0 is the cart's explicit add/remove, every scoped producer
+-- (FSM states, timeline intervals) retains two. The tag stays present until the
+-- cart has removed its explicit contribution and every producer has released.
 function world_object:has_tag(tag)
-	return (self.tags[tag])
+	local tags<const> = self.tags
+	return tags ~= nil and tags[tag] ~= nil
 end
 
 function world_object:add_tag(tag)
-	local explicit_tags<const> = self._explicit_tags
-	if explicit_tags ~= nil then
-		if explicit_tags[tag] then
-			return
-		end
-		explicit_tags[tag] = true
-	end
 	local tags<const> = self.tags
-	if not tags[tag] then tags[tag] = true end
+	if tags == nil then
+		self.tags = { [tag] = explicit_tag }
+		return
+	end
+	local count<const> = tags[tag]
+	if count == nil then
+		tags[tag] = explicit_tag
+	elseif count & explicit_tag == 0 then
+		tags[tag] = count + explicit_tag
+	end
 end
 
 function world_object:remove_tag(tag)
-	local explicit_tags<const> = self._explicit_tags
-	if explicit_tags ~= nil then
-		if not explicit_tags[tag] then
-			return
-		end
-		explicit_tags[tag] = nil
-		local retained<const> = self._retained_tag_counts[tag]
-		if retained ~= nil then
-			return
-		end
-	end
 	local tags<const> = self.tags
-	if tags[tag] then tags[tag] = nil end
-end
-
--- Scoped cartlib producers use retain/release instead of explicit add/remove.
--- The first retained tag snapshots the existing explicit set once.
-function world_object:_retain_tag(tag)
-	local counts = self._retained_tag_counts
-	if counts == nil then
-		local explicit_tags<const> = {}
-		for explicit_tag in pairs(self.tags) do
-			explicit_tags[explicit_tag] = true
-		end
-		self._explicit_tags = explicit_tags
-		counts = {}
-		self._retained_tag_counts = counts
-	end
-	local count<const> = counts[tag]
-	if count ~= nil then
-		counts[tag] = count + 1
+	local count<const> = tags and tags[tag]
+	if count == nil or count & explicit_tag == 0 then
 		return
 	end
-	counts[tag] = 1
+	if count == explicit_tag then
+		tags[tag] = nil
+	else
+		tags[tag] = count - explicit_tag
+	end
+end
+
+function world_object:_retain_tag(tag)
 	local tags<const> = self.tags
-	if not tags[tag] then tags[tag] = true end
+	if tags == nil then
+		self.tags = { [tag] = retained_tag }
+		return
+	end
+	tags[tag] = (tags[tag] or 0) + retained_tag
 end
 
 function world_object:_release_tag(tag)
-	local counts<const> = self._retained_tag_counts
-	local count<const> = counts[tag]
-	if count > 1 then
-		counts[tag] = count - 1
-		return
+	local tags<const> = self.tags
+	local count<const> = tags[tag] - retained_tag
+	if count == 0 then
+		tags[tag] = nil
+	else
+		tags[tag] = count
 	end
-	counts[tag] = nil
-	if self._explicit_tags[tag] then
-		return
-	end
-	self.tags[tag] = nil
 end
 
 function world_object:toggle_tag(tag)
-	local explicit_tags<const> = self._explicit_tags
-	if explicit_tags ~= nil then
-		if explicit_tags[tag] then
-			self:remove_tag(tag)
-		else
-			self:add_tag(tag)
-		end
-	elseif self.tags[tag] then
+	local tags<const> = self.tags
+	local count<const> = tags and tags[tag]
+	if count ~= nil and count & explicit_tag ~= 0 then
 		self:remove_tag(tag)
 	else
 		self:add_tag(tag)
@@ -337,7 +276,7 @@ function world_object:_activate()
 	local component_count<const> = #components
 	self.active = true
 	if self._world_object_index ~= nil then
-		self.world:reconcile_object(self)
+		world.reconcile_object(self)
 	end
 	for i = 1, component_count do
 		if self.marked_for_disposal or not self.active then
@@ -359,8 +298,8 @@ function world_object:on_activate()
 end
 
 -- bind(): override in subclasses to register event subscriptions.
--- Called once by World before any batch object's components activate. The object
--- event port retains self so common teardown owns subscription cleanup.
+-- Called once by World before any batch object's components activate. self:on()
+-- retains self so common teardown owns subscription cleanup.
 function world_object:bind()
 end
 
@@ -371,7 +310,7 @@ end
 function world_object:deactivate()
 	self.active = false
 	if self._world_object_index ~= nil then
-		self.world:reconcile_object(self)
+		world.reconcile_object(self)
 	end
 end
 
@@ -385,15 +324,13 @@ end
 -- been removed, while components and event state are still intact. Override
 -- for despawn-specific cleanup; call the supermethod to emit 'despawn'.
 function world_object:ondespawn()
-	self.events:emit('despawn')
+	self:emit('despawn')
 end
 
 -- mark_for_disposal(): requests terminal removal from the world and deactivates
 -- the object before the structural removal commit. The world owns that commit,
 -- so this remains safe from update and event code.
-function world_object:mark_for_disposal()
-	self.world:mark_for_disposal(self)
-end
+world_object.mark_for_disposal = world.mark_for_disposal
 
 -- _dispose(): object teardown invoked only after world has removed Registry,
 -- space, and active membership. Cart code requests that transition through

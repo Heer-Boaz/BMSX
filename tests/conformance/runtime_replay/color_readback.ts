@@ -2,7 +2,7 @@ import type { GPUBackend, TextureFormat } from '../../../machine/ts/render/backe
 import type { WebGLBackend } from '../../../machine/ts/render/backend/webgl/backend';
 import type { WebGPUBackend } from '../../../machine/ts/render/backend/webgpu/backend';
 import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../../../machine/ts/render/backend/texture_params';
-import { check } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 /** Independent asymmetric pixel oracle, including WebGPU's padded staging rows. */
 export async function verifyColorReadback(backend: GPUBackend): Promise<void> {

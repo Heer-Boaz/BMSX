@@ -1,3 +1,4 @@
+module<const>
 local isa<const> = require('bmsx/blua32')
 
 local bytecode<const> = {}

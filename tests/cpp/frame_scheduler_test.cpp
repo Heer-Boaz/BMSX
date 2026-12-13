@@ -1,6 +1,5 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/jit/runtime/block.h"
-#include "machine/cpu/execution_image.h"
+#include "machine/cpu/image/execution_image.h"
 #include "common/endian.h"
 #include "spec/audio/apu.h"
 #include "machine/devices/input/contracts.h"
@@ -34,6 +33,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <vector>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 
@@ -80,11 +80,11 @@ struct TickRuntimeFixture {
 	TickInputSource input;
 	bmsx::Runtime runtime;
 
-	TickRuntimeFixture(const bmsx::CartridgeSocketMediaPair& slots = bmsx::test::cartridgeSlots())
+	TickRuntimeFixture(const std::optional<bmsx::CartridgeCardMedia>& cartridge = std::nullopt)
 		: runtime(
 			bmsx::RuntimeOptions{
 				systemRom,
-				slots,
+				cartridge,
 				bmsx::PSX_MACHINE_SPEC,
 			},
 			input
@@ -147,53 +147,6 @@ void testOneDeadlinePerDevice() {
 		"each service occurs precisely once");
 }
 
-void testMappedStringCompletesBeforeVblank() {
-	using namespace bmsx;
-	TickRuntimeFixture reference;
-	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches first display edge");
-	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
-	test::Blua32TestImage image;
-	image.text.resize(3u * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::CALL, 0, 3, 2);
-	writeAD(image.text, 1, Bc::HALT, 0, 0);
-	writeAD(image.text, 2, Bc::RET, 0, 1);
-	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 3}};
-	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
-	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
-	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
-	runtime.boot();
-	auto& machine = runtime.machine;
-	auto& cpu = machine.cpu;
-	const u32 entry = cpu.readFramePc(0);
-	constexpr u32 source = RAM_BASE + 0x20000u;
-	constexpr std::string_view bytes("ab\0\xffz", 5);
-	for (u32 i = 0; i < bytes.size(); ++i) machine.memory.writeMappedU8(source + i, static_cast<u8>(bytes[i]));
-	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::StringFromBytes));
-	frame.registers.set(1, valueInteger(static_cast<i32>(source)));
-	frame.registers.set(2, valueInteger(bytes.size()));
-	frame.setTop(3);
-	machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
-	input.observeSample = [&] {
-		const auto value = cpu.readFrameRegister(0, 0);
-		require(machine.scheduler.nowCycles() == edge && cpu.readFramePc(0) == entry + INSTRUCTION_BYTES && valueIsString(value)
-			&& cpu.stringPool().toString(asStringId(value)) == bytes, "the observer at VBlank sees the complete call before another instruction");
-		machine.memory.writeMappedU8(source, 0);
-	};
-	advanceRuntimeTime(runtime, static_cast<int>(edge - 1 - machine.scheduler.nowCycles()));
-	require(runtime.frameScheduler.advanceLogicalTick(runtime, 1) == LogicalTickResult::Completed
-		&& input.sampleCount == 1, "the completed String is published to the real input sample at VBlank");
-	const auto result = cpu.readFrameRegister(0, 0);
-	require(valueIsString(result) && cpu.stringPool().toString(asStringId(result)) == bytes,
-		"the result does not alias source storage modified at the observation edge");
-	const auto cycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2;
-	require(machine.scheduler.nowCycles() == edge - 1 + static_cast<i64>(cycles)
-		&& machine.scheduler.acceptedCpuCycles() == 0
-		&& runtime.frameScheduler.lastTickCpuUsedCycles == static_cast<i64>(cycles),
-		"the scheduler charges the full completed call once and settles ordinary sub-frame overshoot");
-}
-
 void testAcceptedTimeAcrossVblanks(bool withReadback) {
 	using namespace bmsx;
 	TickRuntimeFixture reference;
@@ -222,9 +175,6 @@ void testAcceptedTimeAcrossVblanks(bool withReadback) {
 		&& scheduler.nowCycles() == firstVblank && scheduler.acceptedCpuCycles() == total - 1
 		&& frameScheduler.lastTickSequence == 1 && frameScheduler.lastTickCpuUsedCycles == 0 && fixture.input.sampleCount == 1,
 		"settling retired time crosses one VBlank without running or charging the CPU again");
-	require(runtime.cpuExecution.runSuspendedUntilDepth(runtime, 0, static_cast<int>(total)) == CpuSuspendedRunResult::Yielded
-		&& scheduler.nowCycles() == firstVblank && cpu.readFramePc(0) == pc,
-		"suspended execution cannot consume scheduled device time between ticks");
 	const auto saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	const auto run = [&] {
 		if (withReadback) {
@@ -235,7 +185,7 @@ void testAcceptedTimeAcrossVblanks(bool withReadback) {
 			const auto& output = runtime.machine.gxGpu.readDeviceOutput();
 			auto& readback = output.readbackPort;
 			require(fence > firstVblank && scheduler.acceptedCpuCycles() == end - fence
-				&& readback.claimReadback(output.commandBuffer.executedCommandCount),
+				&& readback.claimReadback(output.commandBuffer.commandCount),
 				"the real GPU readback edge retains all unelapsed work");
 			require(offer() == LogicalTickResult::Incomplete && scheduler.nowCycles() == fence,
 				"no accepted clock or guest progress while readback is submitted");
@@ -267,148 +217,29 @@ void testAcceptedTimeAcrossVblanks(bool withReadback) {
 	require(run() == restored, "two restored runs reproduce exact CPU, device and clock state");
 }
 
-void testParkedNewTableRetiresBeforeVblank(bool native) {
-	using namespace bmsx;
-	TickRuntimeFixture reference;
-	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches first display edge");
-	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
-	test::Blua32TestImage image;
-	image.text.resize(4u * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::NEWT, 0, 0, 2);
-	writeABC(image.text, 1, Bc::SETFIELD, 0, 0, 1);
-	writeABC(image.text, 2, Bc::SETFIELD, 0, 1, 2);
-	writeAD(image.text, 3, Bc::RET, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 3}};
-	image.constants = {std::string("x"), std::string("y")};
-	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
-	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
-	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
-	runtime.boot();
-	auto& machine = runtime.machine;
-	auto& cpu = machine.cpu;
-	auto& scheduler = runtime.frameScheduler;
-	const u32 entry = cpu.readFramePc(0);
-	const auto keyX = cpu.stringPool().intern("x"), keyY = cpu.stringPool().intern("y");
-	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (native) {
-		cpu.prepareSystemNativeCode();
-		const auto& frame = *cpu.rootThread()->currentFrame;
-		const auto version = frame.executionImage->romFunctions.versionIndex(rom.functionAddresses[0]);
-		const auto& code = frame.executionImage->romFunctions.prepared[version];
-		require(code->compiledEntry(entry), "the allocation fixture has a native path");
-	}
-#endif
-	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueInteger(73));
-	frame.registers.set(1, valueInteger(31));
-	frame.registers.set(2, valueInteger(57));
-	frame.setTop(3);
-
-	auto& budget = cpu.luaHeap();
-	auto& arena = cpu.heapAllocator();
-	budget.setCollectionTarget(budget.capacity());
-	cpu.createTable(1024, 0); // Its unreachable backing supplies a replacement after collection.
-	constexpr u32 header = TableRecord::HEADER_BYTES + GC_OBJECT_PREFIX;
-	const u32 spare = arena.allocate(header, true);
-	require(spare != 0u, "one real temporary header-sized hole");
-	while (arena.allocate(4088u, true)) {}
-	while (arena.allocate(header, true)) {}
-	const u32 backing = TableRecord::storageBytes(0, TableRecord::hashCapacity(2));
-	while (arena.allocate(backing, true)) {}
-	arena.free(spare);
-	const u32 partial = arena.allocate(header, false);
-	require(partial && arena.allocate(backing, true) == 0,
-		"physical NEWT admits the header but declines the initial backing");
-	arena.free(partial);
-	const auto occupied = arena.occupiedBytes();
-	const auto charged = budget.usedBytes();
-	require(charged + TableRecord::HEADER_BYTES + TableRecord::storageBytes(0, 2) < budget.capacity(),
-		"logical capacity can admit both allocations");
-	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
-	machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
-	input.observeSample = [&] {
-		require(valueIsTable(cpu.readFrameRegister(0, 0)), "VBlank samples after the allocation retires");
-	};
-	advanceRuntimeTime(runtime, static_cast<int>(edge - 1 - machine.scheduler.nowCycles()));
-	runtime.frameLoop.beginFrameState(runtime, 1, 0);
-	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
-		"backing refusal suspends NEWT before the device deadline");
-	const auto pending = cpu.captureRuntimeState().pendingAllocation;
-	const auto* creation = std::get_if<PendingTableCreation>(&pending.operands);
-	require(creation && creation->destination == 0 && creation->arraySize == 0 && creation->hashSize == 2
-		&& pending.instructionPc == entry && pending.lastPc == entry
-		&& pending.nextPc == entry + INSTRUCTION_BYTES && pending.recovery == AllocationRecovery::Current,
-		"issued instruction and actual following field are persisted, not a native constructor address");
-	require(arena.occupiedBytes() == occupied && budget.usedBytes() == charged && cpu.readFrameRegister(0, 0) == valueInteger(73),
-		"the staged header was returned and no table, destination or logical byte charge was published");
-	const int cycles = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
-	require(runtime.frameLoop.frameState.deferredAllocationCycles == cycles, "refusal defers only the issuing opcode cost");
-	const auto parked = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	const auto finish = [&] {
-		for (int step = 0; !cpu.allocationReady() && step < 120; ++step) {
-			require(scheduler.advanceLogicalTick(runtime, 31) == LogicalTickResult::Maintenance,
-				"the existing collector advances only through maintenance");
-			require(machine.scheduler.nowCycles() == edge - 1 && input.sampleCount == 0
-				&& cpu.readFramePc(0) == entry && cpu.readFrameRegister(0, 0) == valueInteger(73),
-				"scheduled input, PC and destination stay on the original issue frontier");
-		}
-		require(cpu.allocationReady(), "collection makes room for retry");
-		const auto beforeCommit = budget.usedBytes();
-		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed && !cpu.allocationParked(),
-			"the saved operation retires, without re-running NEWT itself");
-		const Value result = cpu.readFrameRegister(0, 0);
-		require(valueIsTable(result) && cpu.readFramePc(0) == entry + INSTRUCTION_BYTES && cpu.lastPc == entry
-			&& budget.usedBytes() == beforeCommit + TableRecord::HEADER_BYTES + TableRecord::storageBytes(0, 2)
-			&& machine.scheduler.nowCycles() == edge - 1 + cycles && scheduler.lastTickCpuUsedCycles == cycles && input.sampleCount == 1,
-			"one complete table, one instruction charge and one VBlank sample retire together");
-		auto updated = asTable(result, cpu.gcHeap());
-		require(isNil(updated.getStringKey(keyX)) && isNil(updated.getStringKey(keyY)),
-			"neither following field executes during retry");
-		cpu.runUntilDepth(0, 1);
-		require(updated.getStringKey(keyX) == valueInteger(31) && isNil(updated.getStringKey(keyY)),
-			"the first original field executes at its normal following instruction");
-		cpu.runUntilDepth(0, 1);
-		require(updated.getStringKey(keyY) == valueInteger(57), "the second field executes exactly at its own frontier");
-		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	};
-	finish();
-	const auto decoded = decodeRuntimeSaveState(parked, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
-	applyRuntimeSaveState(runtime, decoded);
-	input.sampleCount = 0;
-	const auto expected = finish();
-	applyRuntimeSaveState(runtime, decoded);
-	input.sampleCount = 0;
-	require(finish() == expected, "checkpoint decodes and retires the same allocation identically");
-}
-
-void testParkedTableWriteRetiresBeforeVblank(bool native) {
+void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	using namespace bmsx;
 	TickRuntimeFixture reference;
 	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches its first real display edge");
 	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
 
-	test::Blua32TestImage image;
-	image.text.resize(3u * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::SETT, 0, 1, 2);
-	writeAD(image.text, 1, Bc::KSMI, 3, 1);
-	writeAJ(image.text, 2, Bc::JMP, 0, -3);
-	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 4}};
+	const u32 function = DYNAMIC_RAM_BASE + 0x9000u, entry = function + 0x40u;
+	test::Blua32TestImage image = test::ramFunctionHostImage(function);
+	std::array<u8, 3u * INSTRUCTION_BYTES> loop{};
+	writeABC(loop, 0, Bc::SETT, 0, 1, 2);
+	writeAD(loop, 1, Bc::KSMI, 3, 1);
+	writeAJ(loop, 2, Bc::JMP, 0, -3);
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
 	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& machine = runtime.machine;
 	auto& cpu = machine.cpu;
 	auto& scheduler = runtime.frameScheduler;
 	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	if (native) cpu.setNativeCompilationProfiling(true);
-#endif
-	const u32 function = DYNAMIC_RAM_BASE + 0x9000u, entry = function + 0x40u;
-	test::writeRamFunction(machine.memory, function, entry, image.text, {.maxStack = 4});
+	test::writeRamFunction(machine.memory, function, entry, loop, {.maxStack = 4});
+	test::enterFunction(cpu);
 	auto& frame = *cpu.rootThread()->currentFrame;
 	auto& budget = cpu.luaHeap();
 	budget.setCollectionTarget(budget.capacity());
@@ -420,25 +251,18 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	frame.registers.set(1, valueInteger(1));
 	frame.registers.set(2, valueTable(payload.address()));
 	frame.setTop(4);
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entry);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (native) {
-		cpu.runUntilDepth(0, 4096);
-		test::waitForNativeEntry(cpu, *frame.code, entry);
-	}
-#endif
 	owner.setInteger(1, valueInteger(1));
-	// Only the pending semantic operation makes the final receiver strong.
+	// Only the store's own recovery roots keep the forwarded receiver alive.
 	auto receiver = cpu.createTable();
 	auto forwarding = cpu.createTable(0, 1);
 	auto weakMode = cpu.createTable(0, 1);
-	weakMode.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	weakMode.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	forwarding.setMetatableAddress(weakMode.address());
-	forwarding.setStringKey(cpu.stringPool().intern("__newindex"), valueTable(owner.address()));
+	forwarding.setStringKey(NEW_INDEX_KEY, valueTable(owner.address()));
 	receiver.setMetatableAddress(forwarding.address());
 	frame.registers.set(0, valueTable(receiver.address()));
 	frame.registers.set(1, valueInteger(513));
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entry);
+	require(frame.pc() == entry, "whole loop iterations end at the loop head");
 
 	frame.registers.set(3, valueTable(cpu.createTable(225280, 0).address()));
 	cpu.createTable(1024, 0); // Unreachable, with room for the replacement backing.
@@ -459,106 +283,33 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	runtime.frameLoop.beginFrameState(runtime, 1, 0);
 
 	const auto beforeWrite = captureRuntimeSaveState(runtime);
-	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
-		"the physically refused SETT parks before the scheduled edge");
-
 	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
-	i64 accepted = 1;
-	const auto unchanged = [&] {
-		require(machine.scheduler.nowCycles() == edge - 1 && machine.scheduler.nextDeadline() == edge
-			&& scheduler.lastTickSequence == 0 && input.sampleCount == 0 && cpu.readFramePc(0) == entry
-			&& runtime.frameLoop.frameState.cycleBudgetRemaining == accepted && runtime.frameLoop.frameState.cycleBudgetGranted == accepted
-			&& runtime.frameLoop.frameState.activeCpuUsedCycles == 0
-			&& isNil(owner.getInteger(513)), "pending write, accepted grant and device frontier are unchanged");
-	};
-	unchanged();
-	require(!scheduler.runDevicesToNextLogicalTick(runtime, 0), "device-only offer cannot outrun the write");
-	require(!scheduler.runCyclesToNextLogicalTick(runtime, 7), "raw offer advances maintenance, not guest time");
-	accepted += 7;
-	unchanged();
-
-	for (int n = 0; n < 120 && !cpu.gcHeap().finalMarkPending(); ++n)
-		require(scheduler.advanceLogicalTick(runtime, 31) == LogicalTickResult::Maintenance, "only a real collector quantum advances");
-	require(cpu.gcHeap().finalMarkPending(), "snapshot is inside parked final remark");
-	unchanged();
-	const auto checkpoint = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	const auto finish = [&] {
-		for (int n = 0; n < 120 && !cpu.allocationReady(); ++n) {
-			require(scheduler.advanceLogicalTick(runtime, 31) == LogicalTickResult::Maintenance, "recovery keeps the offered grant unspent");
-			unchanged();
-		}
-		require(cpu.allocationReady(), "collector drained before retry");
-		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed, "a ready retry retires the original instruction");
-		require(!cpu.allocationParked()
-			&& owner.getInteger(512) == valueInteger(512) && payload.getInteger(1) == valueInteger(73)
+	const auto write = [&] {
+		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed,
+			"the physically refused SETT recovers inside its own instruction");
+		require(owner.getInteger(512) == valueInteger(512) && owner.getInteger(513) == valueTable(payload.address())
+			&& payload.getInteger(1) == valueInteger(73)
 			&& cpu.readFramePc(0) == entry + INSTRUCTION_BYTES && cpu.lastPc == entry,
-			"only the saved instruction and its one growth retired");
+			"the weakly forwarded receiver survives recovery and the store retires once");
 		require(machine.scheduler.nowCycles() == edge - 1 + charge && scheduler.lastTickSequence == 1
-			&& scheduler.lastTickBudgetGranted == accepted && scheduler.lastTickCpuUsedCycles == charge
-			&& scheduler.lastTickBudgetRemaining == accepted - charge && input.sampleCount == 1
+			&& scheduler.lastTickBudgetGranted == 1 && scheduler.lastTickCpuUsedCycles == charge
+			&& scheduler.lastTickBudgetRemaining == 1 - charge && input.sampleCount == 1
 			&& (machine.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_VBLANK) != 0u,
 			"one debit advances the clock, VBlank samples once, and the IRQ remains queued");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
-	finish(); // Compare observable ordering first without performing an external load.
-	const auto decoded = decodeRuntimeSaveState(checkpoint, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
+	write(); // Compare observable ordering first without performing an external load.
 	// External loads republish the VRAM snapshot. Compare two equally restored
 	// states for byte equality, separate from the guest timing assertions above.
 	input.sampleCount = 0;
-	applyRuntimeSaveState(runtime, decoded);
-	const auto expected = finish();
-	input.sampleCount = 0;
-	applyRuntimeSaveState(runtime, decoded);
-	require(finish() == expected, "serialized checkpoint restores the write, roots, collector cursor and exact grant");
-	// A history capture may legitimately be requested while a store is parked.
-	auto& history = runtime.history;
-	const HistoryOptions options{.checkpointCapacity = 3, .inputCapacity = 4, .checkpointIntervalCycles = 10'000'000};
-	input.sampleCount = 0;
-	applyRuntimeSaveState(runtime, decoded);
-	history.start(options);
-	history.captureCheckpoint();
-	finish();
-	require(history.latestCycles() == edge, "the real parked checkpoint precedes a recorded input boundary");
-	history.beginSeek(edge - 1);
-	require(history.mode == HistoryMode::Reviewing && cpu.allocationParked(), "seek restores the pending store with its accepted frame");
-	history.beginPlayback();
-	const int liveSamples = input.sampleCount;
-	for (int n = 0; n < 120 && history.mode == HistoryMode::Replaying; ++n) history.advancePlayback(0.0);
-	require(history.mode == HistoryMode::Reviewing && !cpu.allocationParked() && scheduler.lastTickSequence == 1
-		&& owner.getInteger(513) == valueTable(payload.address()) && input.sampleCount == liveSamples,
-		"playback retires the retained grant before the recorded edge without polling live input again");
-
-	history.beginSeek(edge - 1);
-	history.beginPlayback();
-	history.cancelSeek();
-	history.resumeRecording();
-	require(runtime.frameLoop.frameActive && history.mode == HistoryMode::Recording && history.checkpointPending,
-		"cancel and branch preserve the parked machine and its accepted grant");
-	history.captureCheckpoint();
-	input.sampleCount = 0;
-	finish();
-
-	// Start an actual seek before the opcode: the first failed allocation
-	// must signal progress even though neither the clock nor budget moves.
+	applyRuntimeSaveState(runtime, beforeWrite);
+	const auto expected = write();
 	input.sampleCount = 0;
 	applyRuntimeSaveState(runtime, beforeWrite);
-	history.start(options);
-	history.captureCheckpoint();
-	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
-		"pre-instruction checkpoint goes through actual physical refusal");
-	require(!scheduler.runCyclesToNextLogicalTick(runtime, accepted - 1), "explicit extra raw cycles are retained");
-	finish();
-	history.beginSeek(history.latestCycles());
-	require(history.mode == HistoryMode::Replaying && !cpu.allocationParked(), "seek begins before the failed table allocation");
-	require(history.advanceSeek(accepted) == HistorySeekResult::Progressed && cpu.allocationParked()
-		&& machine.scheduler.nowCycles() == edge - 1, "the first deferred CPU result keeps the rewind seek alive");
-	for (int n = 0; n < 120 && history.mode == HistoryMode::Replaying; ++n)
-		require(history.advanceSeek(accepted) != HistorySeekResult::Stopped, "the recovery seek continues to the recorded edge");
-	require(history.mode == HistoryMode::Reviewing && scheduler.lastTickSequence == 1 && !cpu.allocationParked()
-		&& owner.getInteger(513) == valueTable(payload.address()), "seek retires the one pending operation exactly once");
+	require(write() == expected, "restoring before the store repeats its recovery, roots and exact debit");
 }
 
-void testParkedTableWriteExhaustsInProtectedCall() {
+void testRefusedTableWriteFaultsInProtectedCall() {
 	using namespace bmsx;
 	test::Blua32TestImage image;
 	image.text.resize(6u * INSTRUCTION_BYTES);
@@ -575,12 +326,12 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 		if (primitive.name != std::string_view("pcall")) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& cpu = runtime.machine.cpu;
 	auto& scheduler = runtime.frameScheduler;
 	cpu.setSystemGlobalByKey(cpu.stringPool().intern("pcall"), cpu.createBuiltinFunction(BuiltinFunctionId::PCall));
-	for (int n = 0; n < 3; ++n) cpu.runUntilDepth(0, 1);
+	for (int n = 0; n < 3; ++n) cpu.run(1);
 	require(cpu.getFrameDepth() == 2 && cpu.rootThread()->protectedDepth() == 1, "real pcall owns the waiting write");
 	const auto callerPc = cpu.readFramePc(0);
 	const auto writePc = cpu.readFramePc(1);
@@ -601,55 +352,33 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	require(!arena.allocate(5120u, true), "the replacement cannot fit before entering its real recovery path");
 	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
 	const auto before = captureRuntimeSaveState(runtime);
-	cpu.runUntilDepth(0, 1); // The direct CPU owner deliberately retains synchronous recovery.
-	const int inlineCharge = 1 - cpu.instructionBudgetRemaining;
 	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
-
-	require(cpu.getFrameDepth() == 1 && inlineCharge == charge,
-		"protected OOM returns at the same fixed store tariff");
-	applyRuntimeSaveState(runtime, before);
-	runtime.frameLoop.beginFrameState(runtime, 1, 0);
-	const i64 clock = runtime.machine.scheduler.nowCycles();
-	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
-		"physical failure parks rather than exiting the protected frame");
-	require(runtime.frameLoop.frameState.deferredAllocationCycles == charge,
-		"only the issued store and its actual assist are deferred, not result placement");
-	const auto drain = [&] {
-		for (int n = 0; n < 80 && !cpu.allocationReady(); ++n)
-			require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked,
-				"each maintenance pulse is not an executed guest instruction");
-		require(cpu.allocationReady() && cpu.readFramePc(1) == writePc
-			&& runtime.machine.scheduler.nowCycles() == clock && runtime.frameLoop.frameState.cycleBudgetRemaining == 1
-			&& isNil(owner.getInteger(513)), "recovery does not mutate or charge the pending operation");
-	};
-	drain();
-	require(cpu.captureRuntimeState().pendingAllocation.recovery == AllocationRecovery::RetryCurrent,
-		"try the current epoch before starting a fresh one");
-	require(scheduler.advanceLogicalTick(runtime, 0) == LogicalTickResult::DeferredCpu
-		&& cpu.captureRuntimeState().pendingAllocation.recovery == AllocationRecovery::Fresh,
-		"a failed retry admits one fresh epoch, not a completed instruction");
-	require(runtime.frameLoop.frameState.deferredAllocationCycles == charge, "the retry does not charge the store again");
-	const auto checkpoint = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	const auto finish = [&] {
-		drain();
-		require(cpu.captureRuntimeState().pendingAllocation.recovery == AllocationRecovery::RetryFresh,
-			"the fresh epoch gets its own final reservation");
-		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed && !cpu.allocationParked(),
-			"one failed guest instruction is finally retired to pcall");
+	const auto protectedFault = [&] {
 		require(cpu.getFrameDepth() == 1 && cpu.rootThread()->protectedDepth() == 0 && cpu.readFramePc(0) == callerPc
 			&& cpu.lastPc == writePc && isNil(owner.getInteger(513)),
 			"pcall restores the original caller at the original fault frontier, without a store");
 		const auto regs = cpu.rootThread()->currentFrame->registers;
 		require(valueTag(regs.get(0)) == ValueTag::False && valueIsString(regs.get(1)),
 			"the real protected call observes a single ordinary Lua memory fault");
+	};
+	cpu.run(1);
+	require(1 - cpu.instructionBudgetRemaining == charge, "protected OOM returns at the same fixed store tariff");
+	protectedFault();
+	const auto scheduled = [&] {
+		applyRuntimeSaveState(runtime, before);
+		runtime.frameLoop.beginFrameState(runtime, 1, 0);
+		const i64 clock = runtime.machine.scheduler.nowCycles();
+		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed,
+			"the current and fresh recovery attempts fail inside the one guest instruction");
+		protectedFault();
 		require(runtime.machine.scheduler.nowCycles() == clock + charge
 			&& runtime.frameLoop.frameState.cycleBudgetRemaining == 1 - charge
 			&& runtime.frameLoop.frameState.activeCpuUsedCycles == charge,
-			"failed current and fresh attempts charged the guest once");
+			"the failed store charges the guest once");
+		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
-	finish();
-	applyRuntimeSaveState(runtime, decodeRuntimeSaveState(checkpoint, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
-	finish();
+	const auto expected = scheduled();
+	require(scheduled() == expected, "restoring before the store repeats the same recovery and fault");
 }
 
 void testUnissuedWriteResolvesAfterFinalRemark() {
@@ -663,7 +392,7 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
 	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& cpu = runtime.machine.cpu;
 	auto& heap = cpu.gcHeap();
@@ -679,9 +408,9 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	auto receiver = cpu.createTable();
 	auto forwarding = cpu.createTable(0, 1);
 	auto mode = cpu.createTable(0, 1);
-	mode.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	mode.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	forwarding.setMetatableAddress(mode.address());
-	forwarding.setStringKey(cpu.stringPool().intern("__newindex"), valueTable(owner.address()));
+	forwarding.setStringKey(NEW_INDEX_KEY, valueTable(owner.address()));
 	receiver.setMetatableAddress(forwarding.address());
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(receiver.address()));
@@ -704,8 +433,8 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	const auto before = captureRuntimeSaveState(runtime);
 	const auto run = [&] {
 		require(!scheduler.runCyclesToNextLogicalTick(runtime, BASE_CYCLES[u8(OpCode::NEWT)] + BASE_CYCLES[u8(OpCode::SETT)])
-			&& !heap.finalMarkPending() && !cpu.allocationParked() && cpu.readFramePc(0) == writePc + INSTRUCTION_BYTES
-			&& isNil(forwarding.getStringKey(cpu.stringPool().intern("__newindex"))),
+			&& !heap.finalMarkPending() && cpu.readFramePc(0) == writePc + INSTRUCTION_BYTES
+			&& isNil(forwarding.getStringKey(NEW_INDEX_KEY)),
 			"NEWT enters Atomic; the same grant finishes final remark before SETT resolves its receiver");
 		require(receiver.getInteger(513) == valueInteger(23), "the store resolves the receiver after final remark");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -726,7 +455,7 @@ void testScheduledAdmissionFinishesFinalRemark() {
 	constexpr int slots = 8192;
 	auto weak = cpu.createTable(slots, 0);
 	auto meta = cpu.createTable(0, 1);
-	meta.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	meta.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	weak.setMetatableAddress(meta.address());
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(weak.address()));
@@ -739,10 +468,9 @@ void testScheduledAdmissionFinishesFinalRemark() {
 	const i64 clock = runtime.machine.scheduler.nowCycles();
 	const auto checkpoint = captureRuntimeSaveState(runtime);
 	const auto finish = [&] {
-		const auto pulse = scheduler.maintenancePulseSequence();
 		scheduler.run(runtime, 1.0);
-		require(!heap.finalMarkPending() && isNil(weak.getInteger(slots)) && scheduler.maintenancePulseSequence() == pulse,
-			"the next scheduled admission completes final remark in one pass, without a maintenance pulse");
+		require(!heap.finalMarkPending() && isNil(weak.getInteger(slots)),
+			"the next scheduled admission completes final remark in one pass");
 		require(runtime.machine.scheduler.nowCycles() == clock + 127 + static_cast<i64>(runtime.timing.cpuCyclesPerMillisecond),
 			"the same host offer funds guest execution after final remark");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -810,7 +538,7 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	TickInputSource input;
-	Runtime runtime(RuntimeOptions{rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime(RuntimeOptions{rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& memory = runtime.machine.memory;
 	auto& scheduler = runtime.machine.scheduler;
@@ -819,23 +547,24 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	const u32 mode = gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_SMODE1_LOW);
 	memory.writeMappedU32LE(mode, memory.readMappedU32LE(mode) | GX_GPU_PCRTC_SMODE1_SINT);
 	gpu.onService(scheduler.currentNowCycles());
-	for (u32 word : {0x020000ffu, 0u, 0x00010001u}) gpu.writeGp0(word);
+	// A 573-cycle fill keeps the queued state commands outside the run-ahead window until cycle 509.
+	for (u32 word : {0x020000ffu, 0u, 0x006e0040u}) gpu.writeGp0(word);
 	for (u32 i = 0; i < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) gpu.writeGp0(0xe1000000u);
-	require(scheduler.runCpuSlice(0, 20) == RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU is blocked at GP0 before checkpoint");
+	require(scheduler.runCpuSlice(20) == RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU is blocked at GP0 before checkpoint");
 	scheduler.advanceTo(20 - cpu.instructionBudgetRemaining);
 	const auto state = captureRuntimeSaveState(runtime);
-	scheduler.advanceTo(29);
-	require(scheduler.popDueTimer() == DEVICE_SERVICE_GPU, "original wait has GPU completion");
-	gpu.onService(29);
-	require(!cpu.isMemoryWriteBlocked(), "original GPU completion releases CPU");
+	scheduler.advanceTo(509);
+	require(scheduler.popDueTimer() == DEVICE_SERVICE_GPU, "original wait has GPU admission");
+	gpu.onService(509);
+	require(!cpu.isMemoryWriteBlocked(), "original GPU admission releases CPU");
 	applyRuntimeSaveState(runtime, state);
 	require(cpu.isMemoryWriteBlocked(), "CPU wait restored after device state");
-	require(scheduler.nextDeadline() == 29, "restored CPU dependency rearms GPU completion deadline");
-	scheduler.advanceTo(29);
-	require(scheduler.popDueTimer() == DEVICE_SERVICE_GPU, "restored wait schedules GPU completion");
-	gpu.onService(29);
-	require(!cpu.isMemoryWriteBlocked(), "restored GPU completion releases CPU");
-	for (int i = 0; i < 4 && cpu.getFrameDepth() > 0; ++i) scheduler.runCpuSlice(0, 20);
+	require(scheduler.nextDeadline() == 509, "restored CPU dependency rearms GPU admission deadline");
+	scheduler.advanceTo(509);
+	require(scheduler.popDueTimer() == DEVICE_SERVICE_GPU, "restored wait schedules GPU admission");
+	gpu.onService(509);
+	require(!cpu.isMemoryWriteBlocked(), "restored GPU admission releases CPU");
+	for (int i = 0; i < 4 && cpu.getFrameDepth() > 0; ++i) scheduler.runCpuSlice(20);
 	require(cpu.getFrameDepth() == 0, "restored GP0 store and return retire");
 }
 
@@ -873,26 +602,23 @@ void testSupervisorGpuServiceAtDeviceBoundaries() {
 			require(!dma.hasAdmittedWriteBlock(IO_GX_GPU_GP0), "the last bus cycle releases the admitted burst");
 		}
 		const auto completion = gpu.captureState().pendingCommandCycles;
-		require(completion > 1, "the fill has a future command deadline");
+		require(completion > 1, "the accepted fill has remaining drawing time");
+		const auto acceptedAt = runtime.machine.scheduler.nowCycles();
+		const auto serviceBackend = [&] {
+			for (unsigned pass = 0; pass < 4; ++pass) {
+				while (gpu.backendServicePending()) backend.executeGxGpuCommandDrain(gpu);
+				scheduler.synchronizeBackendService(runtime);
+				scheduler.runDevicesToNextLogicalTick(runtime, 0);
+			}
+		};
 		scheduler.runDevicesToNextLogicalTick(runtime, completion - 1);
-		require(!gpu.backendServicePending() && system.cpuHeld(), "accepted drawing does not complete early at quiescence");
+		serviceBackend();
+		require(runtime.machine.scheduler.nowCycles() == acceptedAt + completion - 1 && system.cpuHeld(),
+			"supervisor entry waits for the accepted drawing's time");
 		scheduler.runDevicesToNextLogicalTick(runtime, 1);
-		const auto completedAt = runtime.machine.scheduler.nowCycles();
-		require(gpu.readDeviceOutput().commandBuffer.commandCount == 1 && gpu.backendCommandDrainPending(),
-			"one completed command is sufficient at the GPU boundary");
-		scheduler.runDevicesToNextLogicalTick(runtime, 19);
-		require(runtime.machine.scheduler.nowCycles() == completedAt, "backend latency does not spend guest cycles");
-		unsigned drains = 0;
-		while (gpu.backendServicePending()) {
-			require(gpu.backendCommandDrainPending(), "the live host service loop selects the completed command prefix");
-			backend.executeGxGpuCommandDrain(gpu);
-			++drains;
-		}
-		require(drains == 1, "the completed subcapacity prefix is submitted once");
-		scheduler.synchronizeBackendService(runtime);
-		scheduler.runDevicesToNextLogicalTick(runtime, 0);
-		require(!system.cpuHeld() && system.supervisorContextActive(), "service releases supervisor context entry");
-		require(runtime.machine.scheduler.nowCycles() == completedAt + 19, "only the retained grant resumes");
+		serviceBackend();
+		require(runtime.machine.scheduler.nowCycles() == acceptedAt + completion && !system.cpuHeld() && system.supervisorContextActive(),
+			"the end of the accepted drawing releases supervisor context entry");
 		require(scheduler.lastTickSequence == 0, "supervisor entry does not wait for presentation");
 		backend.captureGxGpuVramSnapshot(gpu);
 		require(gpu.readVramSnapshotBytes()[0] == 31, "the actual backend executes the completed fill before takeover");
@@ -930,23 +656,14 @@ void testSupervisorServiceBanksUnreadReadback() {
 	memory.writeMappedU32LE(IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_FAULT);
 	scheduler.runDevicesToNextLogicalTick(runtime, completion + 9);
 	auto& readback = gpu.readDeviceOutput().readbackPort;
-	require(readback.phase() == GX_GPU_READBACK_PENDING && !gpu.backendCommandDrainPending(),
-		"readback must produce its bytes before retirement");
-	unsigned readbacks = 0, drains = 0;
-	while (gpu.backendServicePending()) {
-		if (gpu.backendCommandDrainPending()) {
-			require(readback.phase() == GX_GPU_READBACK_READY && readback.pixelCursor() == 0,
-				"retirement must not consume guest pixels");
-			backend.executeGxGpuCommandDrain(gpu);
-			++drains;
-		} else {
-			backend.executeGxGpuReadback(gpu);
-			++readbacks;
+	for (unsigned pass = 0; pass < 8 && system.cpuHeld(); ++pass) {
+		while (gpu.backendServicePending()) {
+			if (gpu.backendCommandDrainPending()) backend.executeGxGpuCommandDrain(gpu);
+			else backend.executeGxGpuReadback(gpu);
 		}
+		scheduler.synchronizeBackendService(runtime);
+		scheduler.runDevicesToNextLogicalTick(runtime, 0);
 	}
-	require(readbacks == 1 && drains == 1, "the ordinary service loop completes and retires the readback fence once");
-	scheduler.synchronizeBackendService(runtime);
-	scheduler.runDevicesToNextLogicalTick(runtime, 0);
 	require(!system.cpuHeld() && readback.phase() == GX_GPU_READBACK_IDLE, "supervisor starts with empty active readback");
 	const auto state = gpu.captureState();
 	require(state.userIngressContext.readbackPhase == GX_GPU_READBACK_READY && state.userIngressContext.readbackPixelCursor == 0,
@@ -969,7 +686,7 @@ void testBusyCpuBudgetAtVblank() {
 	for (const auto& primitive : bmsx::LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = bmsx::test::encodeBlua32TestRom(bmsx::RomImageDomain::System, image);
 	TickInputSource input;
-	bmsx::Runtime runtime({system.bytes, bmsx::test::cartridgeSlots(), bmsx::PSX_MACHINE_SPEC}, input);
+	bmsx::Runtime runtime({system.bytes, std::nullopt, bmsx::PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& scheduler = runtime.frameScheduler;
 	require(scheduler.runToNextLogicalTick(runtime), "busy execution reaches VBlank");
@@ -1016,7 +733,7 @@ void testDmaSharedBusStopsCpu() {
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	TickInputSource input;
-	Runtime runtime({system.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({system.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& memory = runtime.machine.memory;
 	auto& cpu = runtime.machine.cpu;
@@ -1045,95 +762,15 @@ void testDmaSharedBusStopsCpu() {
 	runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 1);
 	require(cpu.readFramePc(depth) != pc, "CPU instruction execution resumes after the burst");
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-	std::fprintf(stderr, "DMA boundary CPU diagnostics: slices=%llu consumed=%lld native_origin=%lld interpreter_runtime=%lld\n",
+	std::fprintf(stderr, "DMA boundary CPU diagnostics: slices=%llu consumed=%lld\n",
 		static_cast<unsigned long long>(runtime.machine.scheduler.diagnosticCpuSliceCount),
-		static_cast<long long>(runtime.machine.scheduler.diagnosticCpuSliceConsumedCycles),
-		static_cast<long long>(runtime.machine.scheduler.diagnosticNativeOriginCycles),
-		static_cast<long long>(runtime.machine.scheduler.diagnosticInterpreterRuntimeCycles));
+		static_cast<long long>(runtime.machine.scheduler.diagnosticCpuSliceConsumedCycles));
 	require(runtime.machine.scheduler.diagnosticCpuSliceCount == 1
 		&& runtime.machine.scheduler.diagnosticCpuSliceConsumedCycles == BASE_CYCLES[static_cast<size_t>(OpCode::JMP)],
 		"CPU-slice diagnostics count only the resumed instruction");
-	require(runtime.machine.scheduler.diagnosticNativeOriginCycles
-		+ runtime.machine.scheduler.diagnosticInterpreterRuntimeCycles
-		== runtime.machine.scheduler.diagnosticCpuSliceConsumedCycles,
-		"the resumed instruction's backend charges exclude all DMA-held time");
 #endif
 }
 
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-void testWarmedGeneratedDmaSharedBus() {
-	using namespace bmsx;
-	test::Blua32TestImage image;
-	image.text.resize(9 * INSTRUCTION_BYTES);
-	// The trigger itself must run from generated code, not just occupy a
-	// cold MMIO suffix after four runtime stores. Make it the real loop head.
-	writeAJ(image.text, 0, Bc::JMP, 0, 3); // configure the first burst
-	writeABC(image.text, 1, Bc::STU32, 4, 5, 5);
-	writeABC(image.text, 2, Bc::LDU32, 7, 1, 0);
-	writeABC(image.text, 3, Bc::ADDVV, 6, 6, 4);
-	for (u8 reg = 0; reg < 4; ++reg)
-		writeABC(image.text, 4 + reg, Bc::STU32, reg, 5, reg);
-	writeAJ(image.text, 8, Bc::JMP, 0, -8);
-	image.functions.push_back({.firstWord = 0, .wordCount = 9, .maxStack = 8});
-	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
-	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	TickInputSource generatedInput, referenceInput;
-	Runtime generated({system.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, generatedInput);
-	Runtime reference({system.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, referenceInput);
-	generated.boot(); reference.boot();
-	// The existing observation route is the scalar C++ reference, not another native cache.
-	reference.machine.cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; },
-		nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-	const std::array<Runtime*, 2> runtimes{&generated, &reference};
-	const u32 source = RAM_BASE + 0x20000, target = RAM_BASE + 0x21000;
-	const u32 triggerPc = system.textAddress + INSTRUCTION_BYTES;
-	constexpr int warmBursts = NativeTraceHotCounts::HotLoop + 7;
-	const int programBurst = 4 * BASE_CYCLES[u8(OpCode::STORE_MEM_D)];
-	for (auto* runtime : runtimes) {
-		auto& frame = *runtime->machine.cpu.activeThread()->frameAtDepth(0);
-		const std::array<u32, 8> values{source, target, 256, 0, 1, IO_DMA0_READ_ADDR, 0, 0};
-		for (size_t index = 0; index < values.size(); ++index) frame.registers.set(index, valueInteger(values[index]));
-		for (u32 word = 0; word < 256; ++word) runtime->machine.memory.writeMappedU32LE(source + word * 4, 0x12340000 + word);
-		// Five MMIO stores, 514 bus cycles, then load/add/backedge.
-		const int loopCycles = 5 * BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM_D)] + 514
-			+ BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM_D)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
-			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-		runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, 2 * BASE_CYCLES[u8(OpCode::JMP)] + programBurst + warmBursts * loopCycles);
-		require(frame.readControl(bmsx::FrameField::Pc) == triggerPc && frame.registers.get(6) == valueInteger(warmBursts), "the real DMA loop warms through its admitted bursts");
-	}
-	auto& generatedFrame = *generated.machine.cpu.activeThread()->frameAtDepth(0);
-	test::waitForNativeEntry(generated.machine.cpu, *generatedFrame.code, triggerPc);
-	require(generatedFrame.code->compiledEntry(triggerPc), "the real DMA trigger has a warmed generated path");
-	const auto run = [&](i64 grant) {
-		for (auto* runtime : runtimes) runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, grant);
-		require(encodeRuntimeSaveState(captureRuntimeSaveState(generated)) == encodeRuntimeSaveState(captureRuntimeSaveState(reference)),
-			"generated and scalar machines agree at the same DMA boundary");
-	};
-	for (u32 iteration = 0; iteration < 2; ++iteration) {
-		for (auto* runtime : runtimes) for (u32 word = 0; word < 256; ++word) {
-			runtime->machine.memory.writeMappedU32LE(source + word * 4, 0x43210000 + iteration * 256 + word);
-			runtime->machine.memory.writeMappedU32LE(target + word * 4, 0);
-		}
-		run(BASE_CYCLES[u8(OpCode::STORE_MEM_D)] + 1); // TRIGGER yields before the following load.
-		auto& memory = generated.machine.memory;
-		auto& dma = generated.machine.dmaController;
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == triggerPc + INSTRUCTION_BYTES && generatedFrame.registers.get(6) == valueInteger(warmBursts + iteration),
-			"the generated DMA-trigger store yields before its following load or counter update");
-		require(dma.cpuBusHeld() && dma.captureState().scheduledBlockCycles == 513, "the real DMA owns the remaining bus interval");
-		run(512);
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == triggerPc + INSTRUCTION_BYTES && dma.cpuBusHeld(), "native execution stays excluded until burst completion");
-		for (u32 word = 0; word < 256; ++word) require(memory.readMappedU32LE(target + word * 4) == 0, "no DMA word is published early");
-		run(1);
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == triggerPc + INSTRUCTION_BYTES && !dma.cpuBusHeld(), "the final DMA cycle cannot also execute the continuation");
-		for (u32 word = 0; word < 256; ++word) require(memory.readMappedU32LE(target + word * 4) == 0x43210000 + iteration * 256 + word,
-			"the completed burst publishes every raw source word");
-		run(programBurst + BASE_CYCLES[u8(OpCode::LOAD_MEM_D)] + BASE_CYCLES[u8(OpCode::ADD)]
-			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == triggerPc && generatedFrame.registers.get(6) == valueInteger(warmBursts + 1 + iteration), "generated execution resumes exactly once after bus release");
-		require(generatedFrame.registers.get(7) == valueInteger(0x43210000 + iteration * 256), "the resumed load observes DMA output");
-	}
-}
-#endif
 
 void testDeviceSettlementRetainsCpuStop() {
 	TickRuntimeFixture fixture;
@@ -1145,14 +782,14 @@ void testDeviceSettlementRetainsCpuStop() {
 	auto* thread = cpu.activeThread();
 	const bmsx::u32 threadAddress = thread->address;
 	const auto depth = thread->frameDepth();
-	const auto pc = thread->currentFrame->readControl(bmsx::FrameField::Pc);
+	const auto pc = thread->currentFrame->pc();
 	const auto stackTop = thread->stackTop();
 	require(!scheduler.runDevicesToNextLogicalTick(runtime, 19), "partial device grant stops before VBlank");
 	require(runtime.machine.scheduler.nowCycles() == 19, "devices consume the exact partial grant");
 	require(scheduler.runDevicesToNextLogicalTick(runtime, runtime.timing.cycleBudgetPerFrame), "device timers reach the real video edge");
 	require(scheduler.lastTickSequence == 1 && fixture.input.sampleCount == 1, "VBlank publishes its ordinary tick and input sample");
 	require((runtime.machine.memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_VBLANK) != 0, "VBlank latches its pending IRQ");
-	require(cpu.activeThread()->address == threadAddress && thread->frameDepth() == depth && thread->currentFrame->readControl(bmsx::FrameField::Pc) == pc && thread->stackTop() == stackTop,
+	require(cpu.activeThread()->address == threadAddress && thread->frameDepth() == depth && thread->currentFrame->pc() == pc && thread->stackTop() == stackTop,
 		"device settlement neither executes the stopped CPU nor enters its pending interrupt");
 	require(scheduler.lastTickCpuUsedCycles == 0, "device cycles are not CPU execution");
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
@@ -1172,7 +809,7 @@ void testDeviceSettlementBackendFence() {
 	require(!scheduler.runDevicesToNextLogicalTick(runtime, 55), "device settlement suspends at the backend fence");
 	const auto& output = gpu.readDeviceOutput();
 	auto& readback = output.readbackPort;
-	require(readback.claimReadback(output.commandBuffer.executedCommandCount), "backend claims readback");
+	require(readback.claimReadback(output.commandBuffer.commandCount), "backend claims readback");
 	const auto blockedAt = runtime.machine.scheduler.nowCycles();
 	require(!scheduler.runDevicesToNextLogicalTick(runtime, 149), "admission retains a second split grant during service");
 	require(runtime.machine.scheduler.nowCycles() == blockedAt && runtime.frameLoop.frameState.cycleBudgetGranted == 204, "backend latency consumes no granted cycles");
@@ -1236,6 +873,7 @@ void testBoundedLogicalTickResumesBackendFenceWithoutAnotherGrant() {
 	bmsx::Runtime& runtime = fixture.runtime;
 	bmsx::FrameSchedulerState& scheduler = runtime.frameScheduler;
 	bmsx::GxGpu& gpu = runtime.machine.gxGpu;
+	gpu.writeGp0(0xe1000000u);
 	gpu.writeGp0(bmsx::GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24u);
 	gpu.writeGp0(0u);
 	gpu.writeGp0((1u << 16u) | 1u);
@@ -1254,7 +892,7 @@ void testBoundedLogicalTickResumesBackendFenceWithoutAnotherGrant() {
 	const bmsx::GxGpuDeviceOutput& output = gpu.readDeviceOutput();
 	bmsx::GxGpuReadbackPort& readback = output.readbackPort;
 	require(
-		readback.claimReadback(output.commandBuffer.executedCommandCount),
+		readback.claimReadback(output.commandBuffer.commandCount),
 		"backend claims the readback fence"
 	);
 	readback.completeReadback(readback.token());
@@ -1329,7 +967,7 @@ void testRawCycleAdmissionRetainsSplitGrantsDuringSubmittedReadback() {
 	require(!scheduler.runCyclesToNextLogicalTick(runtime, 55), "readback suspends raw execution");
 	const auto& output = gpu.readDeviceOutput();
 	auto& readback = output.readbackPort;
-	require(readback.claimReadback(output.commandBuffer.executedCommandCount), "backend submits the readback");
+	require(readback.claimReadback(output.commandBuffer.commandCount), "backend submits the readback");
 	const auto blockedAt = runtime.machine.scheduler.nowCycles();
 	require(!scheduler.runCyclesToNextLogicalTick(runtime, 149), "new admission does not complete blocked execution");
 	require(runtime.machine.scheduler.nowCycles() == blockedAt, "admission does not advance blocked hardware");
@@ -1422,6 +1060,7 @@ void testScheduledBoundedTickResumesBackendFenceWithAcceptedHostGrant() {
 	bmsx::Runtime& runtime = fixture.runtime;
 	bmsx::FrameSchedulerState& scheduler = runtime.frameScheduler;
 	bmsx::GxGpu& gpu = runtime.machine.gxGpu;
+	gpu.writeGp0(0xe1000000u);
 	gpu.writeGp0(bmsx::GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24u);
 	gpu.writeGp0(0u);
 	gpu.writeGp0((1u << 16u) | 1u);
@@ -1435,7 +1074,7 @@ void testScheduledBoundedTickResumesBackendFenceWithAcceptedHostGrant() {
 	const bmsx::GxGpuDeviceOutput& output = gpu.readDeviceOutput();
 	bmsx::GxGpuReadbackPort& readback = output.readbackPort;
 	require(
-		readback.claimReadback(output.commandBuffer.executedCommandCount),
+		readback.claimReadback(output.commandBuffer.commandCount),
 		"backend claims the scheduled readback fence"
 	);
 	readback.completeReadback(readback.token());
@@ -1459,13 +1098,14 @@ void testBackendCompletionAtVblankDoesNotExecuteAnotherTick() {
 	auto& scheduler = runtime.frameScheduler;
 	require(!scheduler.runScheduledToNextLogicalTick(runtime, (edge - 1) / runtime.timing.cpuCyclesPerMillisecond), "partial grant stops before VBlank");
 	auto& gpu = runtime.machine.gxGpu;
+	gpu.writeGp0(0xe1000000u);
 	gpu.writeGp0(bmsx::GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24u);
 	gpu.writeGp0(0u);
 	gpu.writeGp0(0x00010001u);
-	require(gpu.captureState().pendingCommandCycles == 1, "readback has a one-cycle command deadline");
+	require(gpu.captureState().pendingCommandCycles == 1, "readback waits one cycle for the accepted state command");
 	require(scheduler.runScheduledToNextLogicalTick(runtime, 1.0 / runtime.timing.cpuCyclesPerMillisecond), "readback and VBlank share a deadline");
 	auto& readback = gpu.readDeviceOutput().readbackPort;
-	require(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.executedCommandCount), "backend claims the request");
+	require(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.commandCount), "backend claims the request");
 	scheduler.synchronizeBackendService(runtime);
 	require(!scheduler.runScheduledToNextLogicalTick(runtime, 1000.0 / runtime.timing.cpuCyclesPerMillisecond), "submitted work remains suspended");
 	require(runtime.machine.scheduler.nowCycles() == edge, "submitted backend work consumes no machine time");
@@ -1653,10 +1293,7 @@ void testGpuRawExtensionWordCodec() {
 }
 
 void testRuntimeCheckpointStorage() {
-	TickRuntimeFixture fixture(bmsx::CartridgeSocketMediaPair{{
-		bmsx::CartridgeCardMedia{std::nullopt, 12u, true},
-		bmsx::CartridgeCardMedia{std::nullopt, 20u, true},
-	}});
+	TickRuntimeFixture fixture(bmsx::CartridgeCardMedia{std::nullopt, 12u, true});
 	auto& runtime = fixture.runtime;
 	auto& memory = runtime.machine.memory;
 	auto& gpu = runtime.machine.gxGpu;
@@ -1664,18 +1301,15 @@ void testRuntimeCheckpointStorage() {
 	const auto anchorBytes = bmsx::encodeRuntimeSaveState(anchor);
 	auto storage = bmsx::captureRuntimeSaveState(runtime);
 	const auto& machine = storage.machineState.machine;
-	const std::array<const bmsx::u8*, 5> regions{
+	const std::array<const bmsx::u8*, 4> regions{
 		storage.ram.data(), machine.gxGpu.vramBytes.data(), machine.audio.sampleRam.data(),
-		machine.cartridge.slots[0]->ram->data(), machine.cartridge.slots[1]->ram->data(),
+		machine.cartridge.card->ram->data(),
 	};
 	std::vector<bmsx::u8> vram(bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 	for (bmsx::u32 pass = 1; pass <= 4; ++pass) {
 		const bmsx::u32 word = 0xfedcba00u | pass;
 		memory.writeRamRecordWord(bmsx::PSX_MACHINE_SPEC.ramBytes - 4, word);
-		for (bmsx::u32 slot = 0; slot < 2; ++slot) {
-			memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 0x80000000u | slot);
-			memory.writeMappedU32LE(bmsx::CART_RAM_BASE + machine.cartridge.slots[slot]->ram->size() - 4, word ^ slot);
-		}
+		memory.writeMappedU32LE(bmsx::CART_RAM_BASE + machine.cartridge.card->ram->size() - 4, word);
 		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_ADDRESS, bmsx::APU_SAMPLE_RAM_BYTES - 4);
 		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_CONTROL, bmsx::APU_TRANSFER_MODE_MANUAL_WRITE);
 		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_DATA, word);
@@ -1688,11 +1322,9 @@ void testRuntimeCheckpointStorage() {
 		require(machine.gxGpu.vramBytes.data() == regions[1], "VRAM buffer is reused");
 		require(machine.audio.sampleRam.data() == regions[2], "sample RAM buffer is reused");
 		require(bmsx::readLE32(machine.audio.sampleRam.data() + bmsx::APU_SAMPLE_RAM_BYTES - 4) == word, "APU transfer captured");
-		for (size_t slot = 0; slot < 2; ++slot) {
-			const auto& ram = *machine.cartridge.slots[slot]->ram;
-			require(ram.data() == regions[3 + slot], "both cartridge RAM buffers are reused");
-			require(bmsx::readLE32(ram.data() + ram.size() - 4) == (word ^ slot), "mapped cartridge bytes captured");
-		}
+		const auto& cartridgeRam = *machine.cartridge.card->ram;
+		require(cartridgeRam.data() == regions[3], "the cartridge RAM buffer is reused");
+		require(bmsx::readLE32(cartridgeRam.data() + cartridgeRam.size() - 4) == word, "mapped cartridge bytes captured");
 		require(bmsx::encodeRuntimeSaveState(storage) == expected, "reused state equals independent capture");
 		require(bmsx::encodeRuntimeSaveState(anchor) == anchorBytes, "independent snapshot remains intact");
 	}
@@ -1709,9 +1341,7 @@ void testRuntimeCheckpointStorage() {
 	require(restored.ram == anchor.ram, "original main RAM restores intact");
 	require(restoredMachine.audio.sampleRam == anchorMachine.audio.sampleRam, "original sample RAM restores intact");
 	require(restoredMachine.gxGpu.vramBytes == anchorMachine.gxGpu.vramBytes, "original VRAM restores intact");
-	for (size_t slot = 0; slot < 2; ++slot) {
-		require(restoredMachine.cartridge.slots[slot]->ram == anchorMachine.cartridge.slots[slot]->ram, "original cartridge RAM restores intact");
-	}
+	require(restoredMachine.cartridge.card->ram == anchorMachine.cartridge.card->ram, "original cartridge RAM restores intact");
 	require(restoredMachine.gxGpu.vramPresentationPending, "restore requests host redraw");
 }
 
@@ -2084,12 +1714,12 @@ void testHistoryAwaitingBackendCompletion() {
 	history.captureCheckpoint();
 	require(!runtime.frameScheduler.runToNextLogicalTick(runtime), "recording suspends on readback");
 	const auto& output = gpu.readDeviceOutput();
-	require(output.readbackPort.claimReadback(output.commandBuffer.executedCommandCount), "recording backend claims the request");
+	require(output.readbackPort.claimReadback(output.commandBuffer.commandCount), "recording backend claims the request");
 	output.readbackPort.completeReadback(output.readbackPort.token());
 	require(runtime.frameScheduler.runToNextLogicalTick(runtime), "recording reaches VBlank after readback");
 	history.beginSeek(history.latestCycles());
 	require(history.advanceSeek(16384) == bmsx::HistorySeekResult::BackendPending, "replay exposes backend work");
-	require(output.readbackPort.claimReadback(output.commandBuffer.executedCommandCount), "replay backend claims the request");
+	require(output.readbackPort.claimReadback(output.commandBuffer.commandCount), "replay backend claims the request");
 	const auto cycles = runtime.machine.scheduler.nowCycles();
 	const auto grant = runtime.frameLoop.frameState.cycleBudgetGranted;
 	require(!gpu.backendServicePending(), "readback has already been submitted");
@@ -2103,7 +1733,7 @@ void testHistoryAwaitingBackendCompletion() {
 	history.beginSeek(history.earliestCycles());
 	history.beginPlayback();
 	history.advancePlayback(runtime.timing.frameDurationMs);
-	require(output.readbackPort.claimReadback(output.commandBuffer.executedCommandCount), "paced replay exposes the same backend request");
+	require(output.readbackPort.claimReadback(output.commandBuffer.commandCount), "paced replay exposes the same backend request");
 	const auto playbackBlocked = runtime.machine.scheduler.nowCycles();
 	const auto playbackGrant = runtime.frameLoop.frameState.cycleBudgetGranted;
 	history.advancePlayback(600000);
@@ -2133,17 +1763,11 @@ void testRuntimeResetNotification() {
 
 int main() {
 	testPublishedRuntimeCheckpointBoundary();
-	testMappedStringCompletesBeforeVblank();
 	testAcceptedTimeAcrossVblanks(false);
 	testAcceptedTimeAcrossVblanks(true);
 	testOneDeadlinePerDevice();
-	testParkedTableWriteExhaustsInProtectedCall();
-	testParkedNewTableRetiresBeforeVblank(false);
-	testParkedTableWriteRetiresBeforeVblank(false);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	testParkedNewTableRetiresBeforeVblank(true);
-	testParkedTableWriteRetiresBeforeVblank(true);
-#endif
+	testRefusedTableWriteFaultsInProtectedCall();
+	testRefusedTableWriteRecoversBeforeVblank(false);
 	testUnissuedWriteResolvesAfterFinalRemark();
 	testScheduledAdmissionFinishesFinalRemark();
 	testPhysicalCollectionUsesCompletedVblank();
@@ -2152,9 +1776,6 @@ int main() {
 	testSupervisorGpuServiceAtDeviceBoundaries();
 	testSupervisorServiceBanksUnreadReadback();
 	testDmaSharedBusStopsCpu();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	testWarmedGeneratedDmaSharedBus();
-#endif
 	testDeviceSettlementRetainsCpuStop();
 	testDeviceSettlementBackendFence();
 	testBusyCpuBudgetAtVblank();

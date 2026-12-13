@@ -9,13 +9,12 @@ import { Memory } from '../../machine/ts/machine/memory/memory';
 import { Machine } from '../../machine/ts/machine/machine';
 import { DEVICE_SERVICE_GEO } from '../../machine/ts/machine/scheduler/device';
 import * as io from '../../machine/ts/spec/bmsx/io';
-import { cartridgeSlots } from '../helpers/cartridge';
 
 // Public fixture RAM for GEO operands and results.
 const GEO_BUFFERS = DYNAMIC_RAM_BASE + 0x10000;
 
 function fixture() {
-	const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const record = GEO_BUFFERS, descriptors = record + 0x100, vertices = record + 0x200, result = record + 0x400;
 	const job: GeometryJobState = { cmd: 0, src0: record, src1: descriptors, src2: vertices, dst0: result, dst1: 0,
 		count: 1, param0: 0, param1: 0, stride0: 20, stride1: 16, stride2: 0,

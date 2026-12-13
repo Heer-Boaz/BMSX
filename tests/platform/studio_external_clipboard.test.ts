@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { PNG } from 'pngjs';
-import { createAssistantStudioFixture } from '../helpers/studio_assistant_fixture';
+import { createStudioBrowserFixture } from '../helpers/studio_browser_fixture';
 
 /** Explicit desktop test: requires an X11 display and xclip, not browser clipboard injection. */
 test('Studio accepts external OS text and PNG on HTTP without Clipboard API access', { timeout: 120000 }, async t => {
 	const xclip = process.env.BMSX_XCLIP || 'xclip';
-	const f = await createAssistantStudioFixture(t, 'clipboard-external', {}, { headless: false, permissions: [] });
+	const f = await createStudioBrowserFixture(t, 'clipboard-external', { headless: false, permissions: [] });
 	const page = f.page;
 	await page.goto(page.url().replace('127.0.0.1', '0.0.0.0'));
 	assert.deepEqual(await page.evaluate(() => [isSecureContext, navigator.clipboard !== undefined]), [false, false]);

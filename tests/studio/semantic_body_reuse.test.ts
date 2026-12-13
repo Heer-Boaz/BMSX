@@ -1,3 +1,4 @@
+import { BindingEffect } from '../../toolchain/ts/lua/semantic/binding_uses';
 import { createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -208,4 +209,96 @@ test('nested member publications invalidate when their external lexical scope ch
 	assert.equal(current.bindingWork.reusedFunctions, 0);
 	const field = current.decls.find(decl => decl.name === 'field')!;
 	assert.notEqual(field.scope, old.decls.find(decl => decl.name === 'field')!.scope);
+});
+
+test('reused captures contribute to this revision only, including through a non-reading parent', () => {
+	const workspace = new LuaSemanticWorkspace(createPathModuleBindingsFixture(['reuse.lua']));
+	const writer = 'item = 5';
+	const source = `local item = 1\n${padding}local function parent()\n${padding}return function() ${writer} end end\n${padding}return item`;
+	const initial = workspace.updateFile('reuse.lua', source);
+	const current = edit(workspace, source.indexOf('do end') + 50, 0, ' ');
+	assert.equal(current.bindingWork.reusedFunctions, 2);
+	const id = current.decls[0].id;
+	for (const flow of current.functionValueFlows) assert.deepEqual([...flow.outer!], [id]);
+	const updated = edit(workspace, current.source.indexOf(writer), writer.length, 'return item');
+	assert.equal(updated.bindingUses.effects.get(id), BindingEffect.Exposed);
+	assert.equal(initial.bindingUses.effects.get(id), BindingEffect.Written | BindingEffect.NestedWrite | BindingEffect.Exposed);
+	const cold = buildLuaFileSemanticData(updated.source, updated.file);
+	assert.equal(cold.bindingUses.effects.get(cold.decls[0].id), updated.bindingUses.effects.get(id));
+});
+
+test('a shadowing edit redirects transitive nested writes without changing retained syntax', () => {
+	const workspace = new LuaSemanticWorkspace(createPathModuleBindingsFixture(['reuse.lua']));
+	const source = `local x = 1\n${padding}local function parent() return function() x = 2 end end\n${padding}`;
+	const first = workspace.updateFile('reuse.lua', source);
+	const updated = edit(workspace, source.indexOf('do end'), 0, 'local x = 3\n');
+	assert.equal(updated.functionValueFlows[0].expression, first.functionValueFlows[0].expression);
+	assert.equal(updated.bindingUses.effects.has(first.decls[0].id), false);
+	assert.equal(updated.bindingUses.effects.get(updated.decls[1].id), BindingEffect.Written | BindingEffect.NestedWrite);
+	for (const flow of updated.functionValueFlows) assert.deepEqual([...flow.outer!], [updated.decls[1].id]);
+});
+
+test('method receivers have distinct lexical homes and only the enclosing method captures its writer', () => {
+	const file = buildLuaFileSemanticData(`
+		local t = {}
+		function t:outer()
+			function t:inner() return self end
+			return function() self = nil end
+		end
+	`, 'method.lua');
+	const [inner, writer, outer] = file.functionValueFlows;
+	const uses = file.bindingUses;
+	assert.equal(uses.effects.get(outer.id), BindingEffect.Written | BindingEffect.NestedWrite);
+	assert.equal(uses.effects.get(inner.id), BindingEffect.Exposed);
+	assert.deepEqual([...writer.outer!], [outer.id]);
+	assert.deepEqual([...outer.outer!], [file.decls[0].id]);
+	assert.equal(inner.outer, undefined);
+});
+
+test('only complete forward groups suppress their initial writes', () => {
+	const file = buildLuaFileSemanticData(`
+		local a,b
+		function a() return b() end
+		b = function() a = nil end
+		b = nil
+		local c,d
+		function c() return d() end
+		do end
+		function d() end
+	`, 'forward.lua');
+	const uses = file.bindingUses;
+	assert.equal(uses.forwardGroups.size, 1);
+	assert.deepEqual([...uses.forwardDefinitions.values()].map(fn => fn.name), ['a', 'b']);
+	const [a,b,c,d] = file.decls;
+	assert.equal(uses.effects.get(a.id), BindingEffect.Written | BindingEffect.NestedWrite);
+	assert.equal(uses.effects.get(b.id), BindingEffect.Written | BindingEffect.Exposed);
+	assert.equal(uses.effects.get(c.id), BindingEffect.Written);
+	assert.equal(uses.effects.get(d.id), BindingEffect.Written | BindingEffect.Exposed);
+	assert.equal(file.refs.filter(ref => ref.isWrite).length, 6);
+});
+
+test('entry reads and length preserve a private table, stores and receiver arguments expose it', () => {
+	const file = buildLuaFileSemanticData(`
+		local a,b,c,d,e = {},{},{},{},{}
+		a.f()
+		b.f = 1
+		c[1] = 2
+		d:f()
+		return function() return #a, a[1], e end
+	`, 'tables.lua');
+	const [a,...others] = file.decls.slice(0, 5);
+	assert.equal(file.bindingUses.effects.has(a.id), false);
+	for (const decl of others) assert.equal(file.bindingUses.effects.get(decl.id), BindingEffect.Exposed);
+});
+
+test('function bindings distinguish fixed, expanding and conditional returns', () => {
+	const file = buildLuaFileSemanticData(`
+		local function zero() end
+		local function one(p) if p then return nil end return (zero()) end
+		local function two(p) if p then return 1,2 else return 3,4 end end
+		local function mixed(p) if p then return 1 end end
+		local function open(...) return 1, ... end
+		local function last(p) if p then return zero() end return 1 end
+	`, 'arity.lua');
+	assert.deepEqual(file.functionValueFlows.map(flow => flow.resultCount), [0, 1, 2, undefined, undefined, undefined]);
 });

@@ -41,7 +41,6 @@ AudioController::AudioController(Memory& memory, ApuOutputMixer& audioOutput, Dm
 	, m_commandIngress(m_commandLatch, m_commandFifo, m_fault, m_serviceClock, scheduler)
 	, m_queueStatusRegisters(m_commandFifo)
 	, m_commandExecutor(
-		memory,
 		m_audioOutput,
 		scheduler,
 		m_commandFifo,

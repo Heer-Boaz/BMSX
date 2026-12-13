@@ -63,7 +63,7 @@ local check_gpustat<const> = function(label)
 	return status
 end
 
-local function init<init>()
+local init<const> = function()
 	local status<const> = check_gpustat('init')
 	if (status & gpustat_interlace_field) == 0 then
 		fail('init: GPUSTAT interlace field bit clear in progressive mode')

@@ -10,7 +10,7 @@ pipeline. No cart ROM, asset packer or current game-source location is needed.
 ## Browser backends
 
 ```sh
-npm run build:product:browser-studio -- --debug --force
+npm run build:product -- --target browser-studio --debug --force
 node tests/conformance/graph_viewport/run.mjs /tmp/bmsx-graph-viewport/screenshots
 ```
 
@@ -118,16 +118,6 @@ AST, cart ABI or graph-authoring model crosses the layout engine boundary.
 Node geometry tests remain explicitly in-process; actual headless Studio uses
 a native thread and a separately bundled worker asset, with its own tests.
 
-The existing full Studio runner additionally exercises capture interruption
-through the **actual** dispatcher and Command Palette in
-`runtime_replay/studio_pointer_capture.ts`; closing the palette while held must
-not restart a drag:
-
-```sh
-node tests/conformance/runtime_replay/browser.mjs --studio \
-  dist/system/bmsx-bios.debug.rom dist/nemesis_s.debug.rom /tmp/studio.png
-```
-
 ## Shared connection control
 
 `connections.ts` mounts an independent third graph input with the same pane,
@@ -145,7 +135,7 @@ new wire is visible, only the dragged old route disappears (parallel routes stay
 and opaque header interiors/text stay unchanged even where the wire crosses
 another node. Software/WebGL2/WebGPU use the same control, not backend-specific
 test admission. The concrete FSM pane now consumes these controls; its separate
-source-review/Save/Hot Resume proof is in the behavior-graph suite.
+source-review/Save proof is in the behavior-graph suite.
 
 ```sh
 npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \

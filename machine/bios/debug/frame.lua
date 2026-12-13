@@ -9,7 +9,6 @@ local frame_header<const> = __bmsx_frame_header
 local frame_count<const> = __bmsx_frame_count
 local scopes<const> = require('debug/scopes')
 local lifetimes<const> = require('debug/frame_scopes')
-local cart_select<const>: *word = 0x08010420
 local raise<const> = __bmsx_error
 
 local frame<const> = {}
@@ -26,9 +25,6 @@ local suspension<const> = function(frame_index)
 	end
 	local rom_base = 0
 	if domain ~= 0xffffffff then
-		if *cart_select & 1 ~= domain then
-			return nil, 'Frame cartridge is not mapped on the data bus.'
-		end
 		rom_base = 0x10000000
 	end
 	return rom_base, function_address, pc

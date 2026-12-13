@@ -1,6 +1,7 @@
+import { type Value, valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asClosure, asStringId, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asStringId, valueString } from '../../machine/ts/machine/cpu/values/value';
 import { prepareLuaLiteral } from '../../ide/runtime/lua_literal';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -46,7 +47,7 @@ for (const optLevel of [3] as const) {
 			runGuestToHalt(cpu, 100000);
 			const completion: Value[] = [];
 			cpu.readCompletionValues(completion);
-			const closure = asClosure(completion[0], cpu.gc);
+			const closure = completion[0];
 			const args: Value[] = [];
 			const strings = Array.from({ length: 24 }, (_, index) => `host-argument-${index}`);
 			const roots = cpu.acquireLocalRoots();

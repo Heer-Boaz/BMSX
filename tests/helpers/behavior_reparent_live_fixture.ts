@@ -15,7 +15,7 @@ display.reset_256x192()
 clock.configure_tick_intervals(1, 1)
 local retained_key<const> = blackboard.key('retained', 0)
 bt_live_init_count = 0
-local function register_tree<init>()
+local register_tree<const> = function()
 	local first<const> = { type = 'task', task = { execute = function(owner)
 		owner.order = owner.order * 10 + 1
 		return result.success

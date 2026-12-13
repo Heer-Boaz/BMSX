@@ -1,5 +1,4 @@
 #include <unordered_set>
-#include "machine/cpu/jit/runtime/block.h"
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
@@ -24,6 +23,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 using namespace bmsx;
@@ -199,7 +199,7 @@ test::Blua32TestImage program(Workload workload) {
 			writeAD(text, callee + 3, Bc::RET, 0, 2);
 		}
 		image.functions = {{.firstWord = 0, .wordCount = call + 2, .maxStack = 8},
-			{.firstWord = callee, .wordCount = captures ? 6u : 4u, .maxStack = 5, .isVararg = !captures, .staticClosure = !captures,
+			{.firstWord = callee, .wordCount = captures ? 6u : 4u, .maxStack = 5, .isVararg = !captures, .programEntry = !captures,
 				.upvalues = captures ? std::vector<Blua32UpvalueRecord>{{true, 1}} : std::vector<Blua32UpvalueRecord>{}}};
 		image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 		break;
@@ -210,17 +210,21 @@ test::Blua32TestImage program(Workload workload) {
 
 void measure(Workload workload, const char* name, int grant, int round, bool fullyBacked, int fieldNodes = 0) {
 	const auto image = program(workload);
-	auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
+	// Code writes run in RAM: the startup returns the RAM function's closure for a host call.
+	const u32 codeAddress = DYNAMIC_RAM_BASE + 0x1000;
+	const u32 codeRecord = codeAddress + static_cast<u32>(image.text.size());
+	auto rom = test::encodeBlua32TestRom(RomImageDomain::System,
+		workload == Workload::CodeWrites ? test::ramFunctionHostImage(codeRecord) : image);
 	if (fullyBacked || workload == Workload::CallsBacked || workload == Workload::CallsRamRecord) {
 		// The same program with a fully backed final page complements the ROM-tail case.
 		rom.bytes.resize((rom.bytes.size() + MAPPED_PAGE_BYTE_MASK) & ~static_cast<size_t>(MAPPED_PAGE_BYTE_MASK));
 	}
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory);
 	ExecutionAddressSpace addresses(memory);
 	CPU cpu(memory, irq, addresses);
 	cpu.reset();
-	ValueSpan registers = cpu.activeThread()->frameAtDepth(0)->registers;
+	ValueSpan registers = cpu.activeThread()->currentFrame->registers;
 	registers.set(0, valueInteger(1)); registers.set(1, valueInteger(3));
 	registers.set(2, valueInteger(7)); registers.set(3, valueInteger(65535));
 	std::optional<TableRecord> retained;
@@ -269,7 +273,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 				auto meta = cpu.createTable(0, 1);
 				table.setMetatableAddress(meta.address());
 				auto parent = cpu.createTable(0, 1);
-				meta.setStringKey(cpu.stringPool().intern("__index"), valueTable(parent.address()));
+				meta.setStringKey(INDEX_KEY, valueTable(parent.address()));
 				parent.setStringKey(field, valueInteger(i + 1));
 				continue;
 			}
@@ -319,14 +323,14 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		test::writeRamFunction(memory, RAM_RECORD_ADDRESS, RAM_RECORD_ADDRESS + BLUA32_FUNCTION_RECORD_SIZE,
 			std::span<const u8>(image.text).subspan(callee.firstWord * INSTRUCTION_BYTES, callee.wordCount * INSTRUCTION_BYTES));
 	} else if (workload == Workload::CodeWrites) {
-		const u32 codeAddress = DYNAMIC_RAM_BASE + 0x1000;
+		test::writeRamFunction(memory, codeRecord, codeAddress, image.text, {.maxStack = 8});
+		test::enterFunction(cpu);
+		registers = cpu.activeThread()->currentFrame->registers;
 		registers.set(0, valueInteger(readLE32(image.text.data() + INSTRUCTION_BYTES)));
 		registers.set(1, valueInteger(codeAddress + INSTRUCTION_BYTES));
+		registers.set(2, valueInteger(7));
 		registers.set(4, valueInteger(readLE32(image.text.data() + INSTRUCTION_BYTES)
 			^ readLE32(image.text.data() + 8 * INSTRUCTION_BYTES)));
-		const u32 record = codeAddress + static_cast<u32>(image.text.size());
-		test::writeRamFunction(memory, record, codeAddress, image.text, {.maxStack = 8});
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, record, codeAddress);
 	} else if (workload == Workload::Fractions) {
 		registers.set(0, valueFloat(0.125));
 		registers.set(1, valueFloat(0.125));
@@ -340,7 +344,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 	const i64 measuredCycles = 2000000 * static_cast<i64>(cyclesPerWorkUnit);
 	u32 codeOutcomes = 0;
 	for (int warmup = 0; warmup < 64; ++warmup) {
-		const auto result = cpu.runUntilDepth(0, cycleGrant);
+		const auto result = cpu.run(cycleGrant);
 		if (result != RunResult::Yielded || cpu.readCauseWord() != 0u) {
 			std::cerr << "Invalid benchmark workload " << name << " cause=" << cpu.readCauseWord()
 				<< " epc=" << cpu.readEpcWord() << " bus_address=" << memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) << '\n';
@@ -377,7 +381,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 	const auto start = std::chrono::steady_clock::now();
 	while (cycles < measuredCycles) {
 		const int budget = static_cast<int>(std::min<i64>(cycleGrant, measuredCycles - cycles));
-		if (cpu.runUntilDepth(0, budget) != RunResult::Yielded) throw std::runtime_error("Runnable CPU benchmark stopped.");
+		if (cpu.run(budget) != RunResult::Yielded) throw std::runtime_error("Runnable CPU benchmark stopped.");
 		cycles += budget - cpu.instructionBudgetRemaining;
 	}
 	const auto nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
@@ -389,21 +393,6 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		}
 	}
 	const double mhz = static_cast<double>(cycles) * 1000.0 / static_cast<double>(nanoseconds);
-	size_t nativeBlocks = 0;
-	size_t nativeCodeBytes = 0;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	std::unordered_set<const NativeCodeRegion*> regions;
-	test::forEachPreparedCode(*cpu.activeThread()->frameAtDepth(0)->executionImage, [&](const PreparedCode& code) {
-		if (!code.native) return;
-		for (auto* use = code.native->users; use; use = use->next) {
-			const auto* region = use->region;
-			if (regions.insert(region).second) nativeCodeBytes += region->codeBytes;
-			if (const auto* block = code.compiledEntry(region->traceStartPc); block && block->region.get() == region) ++nativeBlocks;
-		}
-	});
-	if (fullyBacked && (workload == Workload::Registers || workload == Workload::Fractions || workload == Workload::CallsArithmetic)
-		&& !nativeBlocks) throw std::runtime_error("Backed arithmetic benchmarks must exercise native code.");
-#endif
 	std::cout << "[cpu-throughput] workload=" << name << " grant=" << cycleGrant
 		<< " grant_work_units=" << grant << " round=" << round
 		<< " active_cycles=" << cycles << " idle_cycles=0 wall_ms=" << static_cast<double>(nanoseconds) / 1000000.0
@@ -413,8 +402,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		<< " rom_bytes=" << rom.bytes.size()
 		<< " guest_mhz=" << mhz << " target_mhz=" << static_cast<double>(PSX_MACHINE_SPEC.cpuFreqHz) / 1000000.0
 		<< " realtime=" << mhz * 1000000.0 / static_cast<double>(PSX_MACHINE_SPEC.cpuFreqHz)
-		<< " last_pc=" << cpu.lastPc << " fully_backed=" << fullyBacked
-		<< " native_blocks=" << nativeBlocks << " native_code_bytes=" << nativeCodeBytes << std::endl;
+		<< " last_pc=" << cpu.lastPc << " fully_backed=" << fullyBacked << std::endl;
 }
 }
 

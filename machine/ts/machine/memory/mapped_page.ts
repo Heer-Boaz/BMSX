@@ -1,16 +1,11 @@
-import { CART_ROM_BASE, CART_BUS_END } from '../../spec/bmsx/memory_map';
-
 export const MAPPED_PAGE_BYTE_SHIFT = 10;
 export const MAPPED_PAGE_BYTE_SIZE = 1 << MAPPED_PAGE_BYTE_SHIFT;
 export const MAPPED_PAGE_BYTE_MASK = MAPPED_PAGE_BYTE_SIZE - 1;
 
-// The high lane identifies the mapped ROM aperture (system, cartridge 0, cartridge 1).
+// The high lane identifies the mapped ROM aperture (system, cartridge).
 const MAPPED_PAGE_DOMAIN_KEY_STRIDE = 0x100000000;
 export function mappedPageDomainKey(imageIndex: number): number { return imageIndex * MAPPED_PAGE_DOMAIN_KEY_STRIDE; }
 export function mappedPageDomainIndex(key: number): number { return (key / MAPPED_PAGE_DOMAIN_KEY_STRIDE) >>> 0; }
-export function mappedPageAddressKey(address: number, cartridgeSlot: number): number {
-	return address >= CART_ROM_BASE && address < CART_BUS_END ? mappedPageDomainKey(1 + cartridgeSlot) + address : address;
-}
 const MAPPED_PAGE_WATCH_GROUP_COUNT = MAPPED_PAGE_BYTE_SIZE / (4 * 32);
 // Match the native page word: code groups followed by history clean.
 const CODE_GROUPS = (1 << MAPPED_PAGE_WATCH_GROUP_COUNT) - 1;
@@ -116,16 +111,9 @@ export class MappedPageWriteWatches {
 		this.epoch = (this.epoch & ~1) >>> 0;
 	}
 	public historyEpoch(): number { return this.epoch; }
-	// A private slot has one aligned word and one tag; neither can be code.
-	public recordPrivateValueWrites(word: number, tag: number, count: number, tags = count): void {
-		if (!(this.epoch & 1)) return;
-		if (tags === 1) {
-			this.values[word >>> MAPPED_PAGE_BYTE_SHIFT] &= CODE_GROUPS;
-			this.values[tag >>> MAPPED_PAGE_BYTE_SHIFT] &= CODE_GROUPS;
-		} else {
-			this.consumeHistoryWrites(word, count * 4);
-			this.consumeHistoryWrites(tag, tags);
-		}
+	// A private slot is one aligned 8-byte Value: it cannot straddle a page and is never code.
+	public recordPrivateValueWrite(offset: number): void {
+		if (this.epoch & 1) this.values[offset >>> MAPPED_PAGE_BYTE_SHIFT] &= CODE_GROUPS;
 	}
 	public consumeHistoryWrites(offset: number, byteLength: number): void {
 		if (byteLength === 0) return;

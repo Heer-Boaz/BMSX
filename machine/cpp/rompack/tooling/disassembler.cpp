@@ -13,6 +13,7 @@
 #include <span>
 #include <sstream>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 namespace bmsx {
@@ -48,10 +49,7 @@ std::string formatValueCountLiteral(int value) {
 	return value == 0 ? "*" : std::to_string(decodeValueCount(value, 0));
 }
 
-std::string formatConstValue(const Blua32ImageLayout& image, int index) {
-	const Blua32EncodedConstant& value = image.constants[static_cast<size_t>(index)];
-	std::ostringstream text;
-	text << 'k' << index << '(';
+void appendConstant(std::ostringstream& text, const Blua32EncodedConstant& value) {
 	if (std::holds_alternative<std::monostate>(value)) {
 		text << "nil";
 	} else if (const bool* boolean = std::get_if<bool>(&value)) {
@@ -60,10 +58,43 @@ std::string formatConstValue(const Blua32ImageLayout& image, int index) {
 		text << formatInteger(*number);
 	} else if (const auto* number = std::get_if<Blua32FloatConstant>(&value)) {
 		text << formatFloatBits(number->bits);
+	} else if (const auto* builtin = std::get_if<Blua32BuiltinConstant>(&value)) {
+		text << "builtin#" << builtin->id;
+	} else if (const auto* function = std::get_if<Blua32RomFunctionConstant>(&value)) {
+		text << "function@" << std::hex << std::setw(8) << std::setfill('0') << function->address << std::dec;
+	} else if (const auto* table = std::get_if<Blua32RomTableConstant>(&value)) {
+		text << "table@" << std::hex << std::setw(8) << std::setfill('0') << table->address << std::dec;
 	} else {
 		text << std::quoted(std::get<std::string>(value));
 	}
+}
+
+std::string formatConstValue(const Blua32ImageLayout& image, int index) {
+	std::ostringstream text;
+	text << 'k' << index << '(';
+	appendConstant(text, image.constants[static_cast<size_t>(index)]);
 	text << ')';
+	return text.str();
+}
+
+// TDUP's constant is its template's ordinal (LuaJIT's KGC table).
+std::string formatTemplateOperand(const Blua32ImageLayout& image, u32 constantIndex) {
+	const u32 ordinal = static_cast<u32>(std::get<i32>(image.constants[constantIndex]));
+	const Blua32TableTemplate& tableTemplate = image.tableTemplates[ordinal];
+	std::ostringstream text;
+	text << "template" << ordinal << '{';
+	const char* separator = "";
+	for (const Blua32EncodedConstant& value : tableTemplate.array) {
+		text << std::exchange(separator, ", ");
+		appendConstant(text, value);
+	}
+	for (size_t index = 0; index < tableTemplate.entries.size(); index += 2) {
+		text << std::exchange(separator, ", ") << '[';
+		appendConstant(text, tableTemplate.entries[index]);
+		text << "]=";
+		appendConstant(text, tableTemplate.entries[index + 1]);
+	}
+	text << '}';
 	return text.str();
 }
 
@@ -134,12 +165,14 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("dst", decoded.a), registerOperand("src", decoded.b)};
 		case OpCode::TBC:
 			return {registerOperand("closing value", decoded.a)};
+		case OpCode::ERRNNIL:
+			return {registerOperand("global value", decoded.a)};
 		case OpCode::KBOOL:
 			return {registerOperand("dst", decoded.a), plainOperand("value", decoded.b ? "true" : "false")};
 		case OpCode::SETLIST:
 			return {registerOperand("table", decoded.a), plainOperand("first key", formatInteger(decoded.bx + 1))};
 		case OpCode::ITERN:
-			return {registerOperand("iterator base", decoded.a), registerOperand("result base", decoded.b), plainOperand("count", std::to_string(decoded.c))};
+			return {registerOperand("control", decoded.a), plainOperand("results", std::to_string(decoded.c - 1))};
 		case OpCode::KSMI:
 			return {registerOperand("dst", decoded.a), plainOperand("imm", formatInteger(static_cast<i32>(decoded.bx)))};
 		case OpCode::LOADK:
@@ -171,6 +204,8 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("table", decoded.a), registerOperand("key", decoded.b), rkOperand("value", image, decoded.c)};
 		case OpCode::NEWT:
 			return {registerOperand("dst", decoded.a), plainOperand("array", std::to_string(decoded.b)), plainOperand("hash", std::to_string(decoded.c))};
+		case OpCode::TDUP:
+			return {registerOperand("dst", decoded.a), plainOperand("template", formatTemplateOperand(image, decoded.bx))};
 		case OpCode::ADD:
 		case OpCode::SUB:
 		case OpCode::MUL:
@@ -202,7 +237,8 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("close from", decoded.a - 1), std::move(jump)};
 		}
 		case OpCode::ISNEXT:
-			return {registerOperand("iterator", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.bx, pcWidth))};
+		case OpCode::ITERL:
+			return {registerOperand("control", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.bx, pcWidth))};
 		case OpCode::JMPIF:
 		case OpCode::FORPREP:
 		case OpCode::FORLOOP:

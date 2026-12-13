@@ -40,7 +40,7 @@ program supplies only the memory-side address.
 | 6 TO_APU | Memory | APU transfer input | READ_ADDR |
 | 7 FROM_APU | APU transfer output | Memory | WRITE_ADDR |
 
-DMA can address system ROM, main RAM and the ROM, RAM and devices of either
+DMA can address system ROM, main RAM and the ROM, RAM and devices of the
 cartridge. It cannot address the I/O area or main RAM from
 [`RAM_END`](memory.md#sec-memory-language-heap) up; an address in either
 area causes a bus fault. An address register that the route does not use
@@ -153,13 +153,10 @@ while the channel is BUSY. Writing STATUS causes a bus fault.
 | Bits | Name | Function |
 |---|---|---|
 | 2–0 | ROUTE | Route number (see the route table) |
-| 3 | READ_SLOT | Cartridge slot for the source: 0 or 1 |
-| 4 | WRITE_SLOT | Cartridge slot for the destination: 0 or 1 |
-| 31–5 | — | Stored; no function |
+| 31–3 | — | Stored; no function |
 
-The slot bits apply only to cartridge addresses and are independent of the
-CPU's slot selection. To copy from the ROM in slot 0 to the RAM in slot 1,
-set CONTROL to `00000010H`; for the opposite direction use `00000008H`. See
+A transfer to or from the cartridge's device area (`30F00000H`–`30FFFFFFH`)
+waits for the cartridge's DMA request. See
 [cartridge DMA](../book3/cartridge.md#sec-cartridge-dma-between-sockets).
 
 ### STATUS and TRIGGER {#sec-dma-status-and-trigger}

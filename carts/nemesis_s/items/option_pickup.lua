@@ -72,13 +72,13 @@ function option_pickup:on_overlap(_event_type, _emitter, event)
 	end
 	local player<const> = registry:get(event.other_id)
 	if player.player_state:grant_powerup(player_state.powerup_slot.option) then
-		self.events:emit('pickup.option')
+		self:emit('pickup.option')
 		self:mark_for_disposal()
 	end
 end
 
 function option_pickup:bind()
-	self.events:on({
+	self:on({
 		event = 'overlap.begin',
 		handler = option_pickup.on_overlap,
 	})

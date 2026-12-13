@@ -9,11 +9,11 @@ type DebugSource = { domain: ExecutionDomainId; module: string; image: Blua32Too
 /** Requests bind only to this derived test's immutable images, never the authoring gutter or working copy. */
 export class TestDebuggerSources {
 	public readonly catalog: { source: string; domain: ExecutionDomainId; sourceContextId: string; path: string; symbols: boolean }[] = [];
-	public readonly pcs: [Map<number, number>, Map<number, number>, Map<number, number>] = [new Map(), new Map(), new Map()];
+	public readonly pcs: [Map<number, number>, Map<number, number>] = [new Map(), new Map()];
 	private readonly entries = new Map<string, DebugSource>();
 	public constructor(id: string, program: BuiltFixtureProgram, private readonly changed: () => void) {
-		for (const domain of [-1, 0, 1] as const) {
-			const image = domain === -1 ? program.sourceMedia.system : program.sourceMedia.cartridgeSlots[domain];
+		for (const domain of [-1, 0] as const) {
+			const image = domain === -1 ? program.sourceMedia.system : program.sourceMedia.cartridge;
 			if (image === null) continue;
 			for (const [module, record] of image.sources) {
 				const source = `${id}/source/${this.entries.size}`;

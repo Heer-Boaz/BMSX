@@ -39,38 +39,3 @@ Independent tests must cover direct and aliased exports, reexports, factories,
 missing and newly-added modules, non-export returns, bypasses and source-owner
 identity. CPU tests use the actual BMSX compiler at O0/O3, not a host evaluator.
 The stronger module/callee proof and B03/B06 authoring remain open.
-
-## Evidence
-
-The six new independent written-source tests fail against `7a3681262` while its
-original fifteen still pass. They pass with the new owner; the full Lua suite
-has **1,494 pass, one existing skip, zero failures**. The module CPU test confirms
-the actual unshaped/early-return/nil behavior at O0/O3. All 123 ROM-packer tests,
-the toolchain build and IDE typecheck pass. The tests project still has exactly
-the same 51 baseline diagnostics, not a clean typecheck. Boundary/parity/indent
-audits pass.
-
-Four alternating isolated baseline/current process pairs, Node v22.23.1 on
-Core Ultra 7 265KF; all five changed existing language owners substituted in
-baseline bundles. Same real 191 files / 1,217,268 bytes and target as the preceding
-slice, with no concurrent builds or browser probes:
-
-| Boundary | Baseline | Current |
-| --- | ---: | ---: |
-| Cold workspace symbol query | 265.617 ms | 266.666 ms |
-| Initial bind | 269.071 ms | 262.974 ms |
-| Edited-file bind | 4.874 ms | 4.582 ms |
-
-Cold query ranges overlap (256.299–278.103 / 254.724–278.250 ms); every reported
-solver work count is unchanged. This is no broad latency improvement claim.
-The independent module-chain probe includes a fresh source-query owner and its
-module index over retained binder facts: 1/64/256/1,024 links take median
-0.002/0.027/0.062/0.189 ms in one process. Repeated expression+trace lookup is
-about 0.008 microseconds, measured in 10,000-lookup batches. It does not activate
-the may-call engine, measure a full UI operation or prove lower-end performance.
-Artifacts are in `/tmp/bmsx-module-sources/`.
-
-The forced browser-Studio build and actual Studio plus Pietious Source/navigation
-workflows pass on software, WebGL2 and WebGPU, including their uncaught-error
-gates. These are regression proofs for existing Source/Undo/Hot Resume routes,
-not a claim that an imported-origin authoring UI is already implemented.

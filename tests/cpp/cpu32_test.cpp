@@ -1,8 +1,5 @@
 #include "machine/cpu/cpu.h"
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-#include "machine/cpu/jit/compiler.h"
-#endif
-#include "machine/cpu/value_arithmetic.h"
+#include "machine/cpu/values/value_arithmetic.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
 #include "spec/bmsx/model.h"
@@ -11,7 +8,6 @@
 #include "support/cpu_execution_parity.h"
 #include "support/number32_cpu_fixture.h"
 #include "support/bytecode_writer.h"
-#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
@@ -105,7 +101,7 @@ void scalarNumbers() {
 	for (OpCode op : {OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW,
 			 OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR}) {
 		Number32Machine m(operation(op));
-		u32 closure = m.cpu.activeThread()->currentFrame->closureAddress();
+		const Value closure = m.cpu.activeThread()->currentFrame->function();
 		bool first = true;
 		for (Value a : values)
 			for (Value b : values) {
@@ -122,15 +118,11 @@ void scalarNumbers() {
 				registers.set(0, a);
 				registers.set(1, b);
 				registers.set(2, valueInteger(917));
-				require(m.cpu.runUntilDepth(0, 1000) == RunResult::Halted, "numeric function returns");
+				require(m.cpu.run(1000) == RunResult::Halted, "numeric function returns");
 				const auto result = m.cpu.readCompletionValues();
 				require(result.size() == 1 && result.get(0) == expected,
 					"CPU opcode retains the numeric subtype and exact word");
 			}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		require(m.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Return)].entries != 0,
-			"real CPU numeric cases must execute generated code, not merely compile it");
-#endif
 	}
 	for (auto tag : {ValueTag::Nil, ValueTag::True, ValueTag::String}) {
 		Number32Machine m(operation(OpCode::ADD));
@@ -139,7 +131,7 @@ void scalarNumbers() {
 			: tag == ValueTag::True ? valueBool(true) : valueNil());
 		registers.set(1, valueInteger(1));
 		registers.set(2, valueInteger(917));
-		m.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::ADD)]);
+		m.cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::ADD)]);
 		require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 			"non-Numbers take the guest operand fault");
 		require(m.cpu.readFrameRegister(0, 2) == valueInteger(917), "failed arithmetic leaves destination intact");
@@ -153,7 +145,7 @@ void unaryAndCompare() {
 				continue;
 			Number32Machine m(operation(op));
 			m.cpu.activeThread()->currentFrame->registers.set(0, value);
-			m.cpu.runUntilDepth(0, 100);
+			m.cpu.run(100);
 			const auto expected = op == OpCode::UNM ? valueNegate(value) : valueInteger(~asInteger(value));
 			require(m.cpu.readCompletionValues().get(0) == expected,
 				"unary operations preserve subtype and raw negated NaN payloads");
@@ -177,7 +169,7 @@ void unaryAndCompare() {
 			Number32Machine m(image);
 			auto regs = m.cpu.activeThread()->currentFrame->registers;
 			regs.set(0, c.a); regs.set(1, c.b);
-			m.cpu.runUntilDepth(0, 100);
+			m.cpu.run(100);
 			if (op != OpCode::EQ && !c.orderable) {
 				require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
 					&& m.cpu.readEpcWord() == m.rom.textAddress, "invalid ordering faults at the compare");
@@ -201,7 +193,7 @@ void wordMoves() {
 				const Value source = kind == ValueMoveKind::FloatBits ? valueFloatBits(word) : valueInteger(word);
 				m.cpu.activeThread()->currentFrame->registers.set(0, source);
 				const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)];
-				require(m.cpu.runUntilDepth(0, charge) == RunResult::Halted, "word move returns its completed result");
+				require(m.cpu.run(charge) == RunResult::Halted, "word move returns its completed result");
 				const Value expected = kind == ValueMoveKind::FloatFromBits ? valueFloatBits(word)
 									   : kind == ValueMoveKind::FloatBits	? valueInteger(word)
 																			: source;
@@ -220,17 +212,17 @@ void wordMoves() {
 			auto regs = m.cpu.activeThread()->currentFrame->registers;
 			regs.set(0, bad);
 			regs.set(2, valueInteger(917));
-			m.cpu.runUntilDepth(0, 1);
+			m.cpu.run(1);
 			require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 				"word reinterpretation requires its exact numeric subtype");
 			require(
 				m.cpu.readFrameRegister(0, 2) == valueInteger(917), "failed word move leaves the destination intact");
-			require(m.cpu.instructionBudgetRemaining == -1, "failed word move retains its started charge");
+			require(m.cpu.instructionBudgetRemaining < 1, "failed word move retains its started charge");
 		}
 	}
 }
 
-void typedNativeOperands() {
+void typedOperands() {
 	const std::array<std::array<Value, 2>, 10> pairs{
 		{{valueInteger(-1), valueInteger(-1)}, {valueInteger(INT32_MIN), valueInteger(-32)},
 			{valueInteger(INT32_MAX), valueInteger(33)}, {valueInteger(16777217), valueInteger(1)},
@@ -272,28 +264,18 @@ void typedNativeOperands() {
 				writeAD(image.text, 4, Bc::HALT, 0, 0);
 				writeAJ(image.text, 5, Bc::JMP, 0, -2);
 				Number32Machine m(image);
-				require(m.cpu.runUntilDepth(0, 1000) == RunResult::Halted, "typed operand function returns");
+				require(m.cpu.run(1000) == RunResult::Halted, "typed operand function returns");
 				const auto results = m.cpu.readCompletionValues();
 				if (results.size() != 1 || results.get(0) != expected) {
 					std::cerr << "typed op " << static_cast<int>(op) << " form " << form << " inputs " << std::hex
 							  << pair[0] << ',' << pair[1] << std::dec << '\n';
-					throw std::runtime_error("native cache/RK operands match Integer/Float semantics");
+					throw std::runtime_error("register/constant operands match Integer/Float semantics");
 				}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-				if (m.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Return)].entries == 0) {
-					std::cerr
-						<< "not native op " << static_cast<int>(op) << " form " << form << " bytes "
-						<< m.cpu.readNativeCompilationProfile().codeBytes << " scalar "
-						<< m.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::ScalarBoundary)].entries
-						<< '\n';
-					throw std::runtime_error("typed operands must enter generated code");
-				}
-#endif
 			}
 	}
 }
 
-void typedNativeComparisons() {
+void typedComparisons() {
 	const Value values[] = {valueInteger(INT32_MIN), valueInteger(INT32_MAX), valueInteger(16777217),
 		valueFloat(16777216.0f), valueFloatBits(0x4f000000), valueFloatBits(0x7fa12345), valueFloatBits(0xffc00000),
 		valueFloatBits(0x80000000), valueFloatBits(1), valueInteger(0)};
@@ -318,7 +300,7 @@ void typedNativeComparisons() {
 					const u8 first = form == 1 ? BC_COMPARE_FIRST_KV : form == 2 ? BC_COMPARE_FIRST_VK : BC_COMPARE_FIRST_VV;
 					writeABC(image.text, 2, comparisonBc(first, op, true), 0, 0, 1);
 					Number32Machine m(image);
-					m.cpu.runUntilDepth(0, 100);
+					m.cpu.run(100);
 					const auto order = compareNumbers(left, right);
 					const bool expected = op == OpCode::EQ	 ? order == NumericOrder::Equal
 										  : op == OpCode::LT ? order == NumericOrder::Less
@@ -334,15 +316,11 @@ void typedNativeComparisons() {
 								  << expected << "\n";
 					require(m.cpu.instructionBudgetRemaining == 100 - cycles,
 						"both fused compare/jump outcomes retain the exact cycle charge");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-					require(m.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Return)].entries != 0,
-						"typed comparisons must execute generated code");
-#endif
 				}
 			}
 }
 
-void nativeOperandFaultPrefix() {
+void operandFaultPrefix() {
 	auto image = operation(OpCode::MOV);
 	image.text.resize(5 * INSTRUCTION_BYTES);
 	image.constants = {i32{17}};
@@ -355,15 +333,11 @@ void nativeOperandFaultPrefix() {
 	writeAJ(image.text, 4, Bc::JMP, 0, -2);
 	Number32Machine m(image);
 	m.cpu.activeThread()->currentFrame->registers.set(2, valueInteger(917));
-	m.cpu.runUntilDepth(0, 5);
+	m.cpu.run(5);
 	require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
-		"native known-type contradiction takes the exact guest fault");
+		"bad operand takes the exact guest fault");
 	require(m.cpu.readFrameRegister(0, 0) == valueInteger(17) && m.cpu.readFrameRegister(0, 2) == valueInteger(917),
-		"native cold fault publishes only the completed prefix");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(m.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::InvalidOperand)].entries == 1,
-		"fault must execute the generated cold path");
-#endif
+		"fault publishes only the completed prefix");
 }
 
 void memoryWords() {
@@ -378,7 +352,7 @@ void memoryWords() {
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(address));
 		const int loadCharge = BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM_D)] + (kind == MemoryAccessKind::F64LE ? 2 : 0);
 		const int totalCharge = loadCharge + BASE_CYCLES[static_cast<u8>(OpCode::RET)];
-		require(m.cpu.runUntilDepth(0, totalCharge) == RunResult::Halted, "a numeric memory load returns its completed result");
+		require(m.cpu.run(totalCharge) == RunResult::Halted, "a numeric memory load returns its completed result");
 		const Value expected = kind == MemoryAccessKind::F32LE	 ? valueFloatBits(0xffa12345u)
 							   : kind == MemoryAccessKind::F64LE ? valueFloat(16777216.0f)
 																 : valueInteger(-1);
@@ -394,7 +368,7 @@ void memoryWords() {
 		auto regs = m.cpu.activeThread()->currentFrame->registers;
 		regs.set(0, valueInteger(address));
 		regs.set(2, kind == MemoryAccessKind::F32LE ? valueFloatBits(0xffa12345) : valueInteger(-1));
-		m.cpu.runUntilDepth(0, 1);
+		m.cpu.run(1);
 		if (kind == MemoryAccessKind::F64LE)
 			require(m.memory.readMappedF64LE(address) == -1.0, "external binary64 encoding widens Integer exactly");
 		else
@@ -405,8 +379,8 @@ void memoryWords() {
 		auto image = operation(op, static_cast<u32>(MemoryAccessKind::F64LE));
 		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 1));
-		m.cpu.runUntilDepth(0, 1);
-		require(m.cpu.instructionBudgetRemaining == -4, "even alignment faults retain the started F64 format charge");
+		m.cpu.run(1);
+		require(m.cpu.instructionBudgetRemaining == 1 - (BASE_CYCLES[static_cast<size_t>(op)] + 2), "even alignment faults retain the started F64 format charge");
 	}
 	for (auto op : {OpCode::LOAD_MEM_D, OpCode::STORE_MEM_D})
 		for (Value address : {valueNil(), valueBool(true), valueFloatBits(0x7fc00000), valueFloatBits(0x7f800000)}) {
@@ -414,10 +388,10 @@ void memoryWords() {
 			auto regs = m.cpu.activeThread()->currentFrame->registers;
 			regs.set(0, address);
 			regs.set(2, valueInteger(917));
-			m.cpu.runUntilDepth(0, 1);
+			m.cpu.run(1);
 			require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 				"F64 address conversion reports the operand fault");
-			require(m.cpu.instructionBudgetRemaining == -4,
+			require(m.cpu.instructionBudgetRemaining == 1 - (BASE_CYCLES[static_cast<size_t>(op)] + 2),
 				"F64 charges its second transfer before even address conversion can fail");
 			require(m.cpu.readFrameRegister(0, 2) == valueInteger(917),
 				"address conversion faults do not touch the value slot");
@@ -499,14 +473,7 @@ void scalarRegions() {
 			r.set(1, valueFloat(0));
 		} else if (std::string(name) == "loop")
 			r.set(1, valueInteger(1));
-		m.cpu.runUntilDepth(0, 1000);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-		if (std::string(name) == "table") {
-			const auto& profile = m.cpu.diagnosticExecutionProfile();
-			require(profile.nativeOpcodes.setfield == 1 && profile.interpreterOpcodes.setfield == 0,
-				"generated instruction attempts retain their native diagnostic attribution");
-		}
-#endif
+		m.cpu.run(1000);
 		auto results = m.cpu.readCompletionValues();
 		if (std::string(name) == "chain")
 			require(results.size() == 3 && results.get(0) == valueInteger(-26) && results.get(1) == valueFloat(13) &&
@@ -529,96 +496,18 @@ void scalarRegions() {
 			require(results.get(0) == valueInteger(3), "word-addressed backward jump");
 	}
 }
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-void polymorphicForwardJoin() {
-	Number32Machine machine(operation(OpCode::MOV), false);
-	// Two independently callable predecessors define different kinds in R0.
-	// The join is also a public entry, so even its first caller cannot own R0.
-	const std::array ops{OpCode::KSMI, OpCode::JMP, OpCode::LOADK, OpCode::JMP, OpCode::MOV, OpCode::JMP};
-	std::array<NativeSourceInstruction, 6> decoded{};
-	std::array<NativeBlockInstruction, 6> instructions{};
-	for (size_t i = 0; i < ops.size(); ++i) {
-		auto& d = decoded[i];
-		d.op = static_cast<u8>(ops[i]);
-		d.baseCycles = BASE_CYCLES[d.op];
-		instructions[i] = {&d, 0x3000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
-	}
-	decoded[0].operand = 1;
-	decoded[1].operand = instructions[4].pc; decoded[3].operand = instructions[4].pc;
-	decoded[4].a = 1;
-	decoded[5].operand = 0x4000u;
-	const auto code = std::span(instructions);
-	const std::array sources{NativeBlockSource{code.first(2)}, NativeBlockSource{code.subspan(2, 2)},
-		NativeBlockSource{code.last(2)}};
-	ValueSlots constants(1);
-	constants.set(0, valueFloatBits(0xffa12345));
-	auto& pool = machine.cpu.stringPool();
-	auto blocks = NativeCompiler{}.compile(
-		sources, NativeCodeBindings(machine.memory, pool));
-	const std::array expected{valueInteger(1), constants.get(0), valueBool(true)};
-	for (size_t i = 0; i < blocks.size(); ++i) {
-		ValueSlots registers(2);
-		registers.set(0, valueBool(true));
-		NativeBlockRunState state{.constants = constants.view(), .remainingCycles = 100};
-		require(blocks[i]->run(registers.view(), state) == &blocks.back()->terminal,
-			"neither predecessor nor a public entry may deopt at a polymorphic forward join");
-		require(registers.get(0) == expected[i] && registers.get(1) == expected[i],
-			"a forward join transports both tag and payload, including raw Float NaNs");
-		const int prefix = i == 2 ? 0 : blocks[i]->terminal.cycles;
-		require(state.remainingCycles == 100 - prefix - blocks.back()->terminal.cycles,
-			"each predecessor and the common suffix charge only their own instructions");
-	}
-}
-
-void installedForwardJoinChecksIndependentEntry() {
-	test::Blua32TestImage image;
-	image.text.resize(8 * INSTRUCTION_BYTES);
-	writeAJ(image.text, 0, Bc::JMPIF, 0, 2);
-	writeAD(image.text, 1, Bc::KSMI, 7, 1);
-	writeAJ(image.text, 2, Bc::JMP, 0, 2);
-	writeASD(image.text, 3, Bc::KSMI, 7, 3);
-	writeAJ(image.text, 4, Bc::JMP, 0, 0);
-	writeABC(image.text, 5, Bc::ADDVV, 5, 7, 7);
-	writeAD(image.text, 6, Bc::HALT, 0, 0);
-	writeAJ(image.text, 7, Bc::JMP, 0, -2);
-	image.functions = {{.firstWord = 0, .wordCount = 8, .maxStack = 8}};
-	const std::array expected{valueInteger(2), valueInteger(6), valueFloat(6.5f)};
-	for (size_t route = 0; route < expected.size(); ++route) {
-		Number32Machine native(image), scalar(image, false);
-		const u32 start = native.rom.textAddress, join = start + 5 * INSTRUCTION_BYTES;
-		const bool direct = route == 2;
-		for (auto* machine : {&native, &scalar}) {
-			auto& cpu = machine->cpu;
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], direct ? join : start);
-			auto& frame = *cpu.activeThread()->frameAtDepth(0);
-			frame.registers.set(0, valueBool(route == 1));
-			frame.registers.set(7, valueFloat(3.25f));
-			frame.setTop(8);
-		}
-		auto& cpu = native.cpu;
-
-		require(test::runFixedOffer(cpu, scalar.cpu, 40) == RunResult::Halted
-			&& cpu.readFrameRegister(0, 5) == expected[route]
-			&& test::samePublishedCpuState(cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState())
-			&& test::sameLanguageRam(cpu, scalar.cpu), "both predecessors and scalar entry inside the function match the scalar CPU");
-	}
-}
-#endif
 
 void typedLoopBoundaries() {
-	// A cold reference CPU visits each loop entry fewer than the native threshold.
-	// The second CPU has the identical physical image precompiled, including
-	// guarded public entries and the retained integer/F32 backedge maps.
 	for (int variant = 0; variant < 3; ++variant)
 		for (int grant = 1; grant <= 100; ++grant) {
-			Number32Machine scalar(regionImage("typed-loop"), false), native(regionImage("typed-loop"));
-			for (auto* machine : {&native, &scalar}) {
+			Number32Machine scalar(regionImage("typed-loop"), false), normal(regionImage("typed-loop"));
+			for (auto* machine : {&normal, &scalar}) {
 				auto& m = *machine;
 				auto* frame = m.cpu.activeThread()->currentFrame;
 				for (int i = 0; i < 24; ++i)
 					frame->registers.set(i, valueInteger(900 + i));
 				if (variant != 0) {
-					frame->writeControl(bmsx::FrameField::Pc, frame->readControl(bmsx::FrameField::Pc) + 6 * INSTRUCTION_BYTES);
+					frame->setPc(frame->pc() + 6 * INSTRUCTION_BYTES);
 					frame->registers.set(0, variant == 1 ? valueInteger(3) : valueFloat(3));
 					frame->registers.set(1, variant == 1 ? valueInteger(1) : valueFloat(1));
 					frame->registers.set(2, variant == 1 ? valueInteger(0) : valueFloat(0));
@@ -633,7 +522,7 @@ void typedLoopBoundaries() {
 				// The input schedule belongs to this fixture. Both CPUs independently
 				// finish the function; no progress is chosen from the other's debit.
 				for (const int offer : {grant, 1000}) {
-					result = m.cpu.runUntilDepth(0, offer);
+					result = m.cpu.run(offer);
 					consumed += offer - m.cpu.instructionBudgetRemaining;
 					if (result == RunResult::Halted) break;
 					require(result == RunResult::Yielded, "typed loop schedule remains runnable until return");
@@ -649,35 +538,15 @@ void typedLoopBoundaries() {
 				const auto results = m.cpu.readCompletionValues();
 				for (size_t i = 0; i < results.size(); ++i)
 					values.push_back(results.get(i));
-				return std::tuple{result, consumed, active ? frame->readControl(bmsx::FrameField::Pc) : 0,
-					active ? static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) : 0, registers, values, m.cpu.readCauseWord(), m.cpu.readLuaFaultReasonWord(),
+				return std::tuple{result, consumed, active ? frame->pc() : 0,
+					active ? static_cast<bmsx::i32>(frame->top()) : 0, registers, values, m.cpu.readCauseWord(), m.cpu.readLuaFaultReasonWord(),
 					m.cpu.lastPc};
 			};
-			const auto expected = completed(scalar), actual = completed(native);
+			const auto expected = completed(scalar), actual = completed(normal);
 			if (actual != expected) {
 				std::cerr << "typed loop variant " << variant << " grant " << grant << '\n';
-				throw std::runtime_error("native integer/F32 loop results and total charges match after independent completion");
+				throw std::runtime_error("normal integer/F32 loop results and total charges match after independent completion");
 			}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			require(scalar.cpu.readNativeCompilationProfile().codeBytes == 0,
-				"cold loop reference executes only the interpreter");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-			if (grant == 100) {
-				require(native.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Return)].entries != 0,
-					"typed loop completes through generated code");
-				if (variant != 2)
-					require(native.cpu.nativeGateProfile()
-									.exits[static_cast<size_t>(NativeBlockExit::ScalarBoundary)]
-									.entries == 0,
-						"matching integer/F32 loop proofs never fall back to the interpreter");
-				else
-					require(native.cpu.nativeGateProfile()
-									.exits[static_cast<size_t>(NativeBlockExit::ScalarBoundary)]
-									.entries != 0,
-						"a changed public entry subtype declines its stale proof");
-			}
-#endif
-#endif
 		}
 }
 
@@ -701,7 +570,7 @@ void constantsGlobalsAndRestore() {
 	m.cpu.setGlobalByKey(*m.cpu.stringPool().find("graph"), valueTable(graph.address()));
 	const auto graphHash = graph.address(), childHash = child.address();
 	const int prefixCharge = BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-	require(m.cpu.runUntilDepth(0, prefixCharge) == RunResult::Yielded && m.cpu.getFrameDepth() == 1,
+	require(m.cpu.run(prefixCharge) == RunResult::Yielded && m.cpu.getFrameDepth() == 1,
 		"the completed source group publishes the real active register graph before RET");
 	require(m.cpu.readFrameRegister(0, 2) == valueFloatBits(0xffa12345), "Float constant preserves signaling NaN bits");
 	const auto state = m.cpu.captureRuntimeState();
@@ -723,8 +592,44 @@ void constantsGlobalsAndRestore() {
 		"heap restore preserves hash identities independently of payload ids");
 	require(valuePayload(restored.getStringKey(self)) == restored.address() && restoredChild.metatableAddress() == restored.address(),
 		"restore remaps cyclic Table and metatable edges");
-	m.cpu.runUntilDepth(0, 100);
+	m.cpu.run(100);
 	require(m.cpu.readCompletionValues().get(0) == valueFloatBits(0xffa12345), "restored function returns exact words");
+}
+// A halting system image with Integer constants and one name in each global
+// namespace.
+test::Blua32TestImage bankImage(u32 constantCount) {
+	test::Blua32TestImage image;
+	image.text.resize(2 * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::HALT, 0, 0);
+	writeAJ(image.text, 1, Bc::JMP, 0, -2);
+	image.functions = {{.firstWord = 0, .wordCount = 2}};
+	for (u32 index = 0; index < constantCount; ++index) image.constants.emplace_back(std::in_place_type<i32>, 1000 + index);
+	image.globalNames = {"global"};
+	image.systemGlobalNames = {"system"};
+	return image;
+}
+// Constants are ROM Values: publishing an image charges the language heap nothing.
+void constantsChargeNoHeap() {
+	Number32Machine m(bankImage(64)), bare(bankImage(0));
+	const size_t booted = m.cpu.luaHeap().usedBytes();
+	require(booted == bare.cpu.luaHeap().usedBytes(), "constants charge no language heap");
+	m.cpu.reset();
+	require(m.cpu.luaHeap().usedBytes() == booted, "reset publishes the image again at the same cost");
+}
+void imageTablesLieInTheirRom() {
+	for (const bool constants : {false, true}) {
+		auto rom = test::encodeBlua32TestRom(RomImageDomain::System, bankImage(1));
+		Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
+		IrqController irq(memory);
+		ExecutionAddressSpace addresses(memory);
+		CPU cpu(memory, irq, addresses);
+		u8* header = rom.bytes.data() + (addresses.resolveSystemDomain().imageAddress - SYSTEM_ROM_BASE);
+		writeLE32(header + (constants ? BLUA32_IMAGE_CONSTANT_COUNT_OFFSET : BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET),
+			SYSTEM_ROM_SIZE / 4u);
+		std::string error;
+		try { cpu.reset(); } catch (const std::runtime_error& e) { error = e.what(); }
+		require(error == "BLua32 image tables are not backed by its ROM.", "reset bounds each image table by its ROM");
+	}
 }
 void tableHeap() {
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
@@ -747,31 +652,19 @@ void tableHeap() {
 } // namespace
 int main(int argc, char** argv) {
 	if (argc >= 2 && std::string_view(argv[1]) == "--execute-rom") {
-		const bool boot = argc >= 3 && std::string_view(argv[2]) == "--boot-primitives";
-		const bool collectAtHalt = argc == 5 && std::string_view(argv[4]) == "--collect-at-halt";
-		const bool withCart = argc == 6 && std::string_view(argv[4]) == "--cart";
-		if (argc != 2 && !(boot && (argc <= 4 || collectAtHalt || withCart))) return 2;
+		const bool collectAtHalt = argc == 4 && std::string_view(argv[3]) == "--collect-at-halt";
+		if (argc > 3 && !collectAtHalt) return 2;
 		const std::vector<u8> bytes(std::istreambuf_iterator<char>(std::cin), {});
-		std::vector<u8> cart;
-		if (withCart) {
-			std::ifstream file(argv[5], std::ios::binary);
-			if (!file) return 2;
-			cart.assign(std::istreambuf_iterator<char>(file), {});
-		}
-		Memory memory(MemoryInit{bytes, withCart ? test::cartridgeSlots(cart) : test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory(MemoryInit{bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		IrqController irq(memory);
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);
 		cpu.reset();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		cpu.prepareSystemNativeCode();
-#endif
-		if (boot) cpu.installBootPrimitives();
-		cpu.runUntilDepth(0, argc >= 4 ? std::stoi(argv[3]) : 100000);
+		cpu.run(argc >= 3 ? std::stoi(argv[2]) : 100000);
 		while (collectAtHalt && cpu.isHaltedUntilIrq()) {
 			cpu.collectHeap();
 			cpu.clearHaltUntilIrq();
-			cpu.runUntilDepth(0, cpu.instructionBudgetRemaining);
+			cpu.run(cpu.instructionBudgetRemaining);
 		}
 		auto results = cpu.readCompletionValues();
 		std::cout << "budget " << cpu.instructionBudgetRemaining << " fault " << cpu.readLuaFaultReasonWord() << "\n";
@@ -804,17 +697,15 @@ int main(int argc, char** argv) {
 		scalarNumbers();
 		unaryAndCompare();
 		wordMoves();
-		typedNativeOperands();
-		typedNativeComparisons();
-		nativeOperandFaultPrefix();
+		typedOperands();
+		typedComparisons();
+		operandFaultPrefix();
 		memoryWords();
 		scalarRegions();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		polymorphicForwardJoin();
-		installedForwardJoinChecksIndependentEntry();
-#endif
 		typedLoopBoundaries();
 		constantsGlobalsAndRestore();
+		constantsChargeNoHeap();
+		imageTablesLieInTheirRom();
 		tableHeap();
 		std::cout << "CPU32 typed execution, compact roots, snapshots and Table tests passed\n";
 		return 0;

@@ -141,6 +141,8 @@ export interface InputControllerInputSource {
 export const INPUT_CONTROLLER_OUTPUT_INTENSITY_Q16_ONE = FIX16_ONE;
 export const INP_OUTPUT_CTRL_APPLY = 1;
 
+/** The motor drive from 0 to 1: a register value above full drives at full. */
 export function decodeInputOutputIntensityQ16(value: number): number {
-	return (value >>> 0) / INPUT_CONTROLLER_OUTPUT_INTENSITY_Q16_ONE;
+	const raw = value >>> 0;
+	return raw >= INPUT_CONTROLLER_OUTPUT_INTENSITY_Q16_ONE ? 1 : raw / INPUT_CONTROLLER_OUTPUT_INTENSITY_Q16_ONE;
 }

@@ -13,7 +13,6 @@ export const enum NodeDebugMode {
 
 export interface NodeLaunchOptions {
 	romPath: string;
-	slot1Path: string;
 	romFolder: string;
 	frameIntervalMs: number;
 	debugMode: NodeDebugMode;
@@ -28,7 +27,6 @@ export function parseNodeLaunchOptions(
 ): NodeLaunchOptions {
 	const options: NodeLaunchOptions = {
 		romPath: '',
-		slot1Path: '',
 		romFolder: '',
 		frameIntervalMs: defaultFrameIntervalMs,
 		debugMode: NodeDebugMode.Artifact,
@@ -41,13 +39,8 @@ export function parseNodeLaunchOptions(
 		const argument = argv[index];
 		switch (argument) {
 			case '--rom':
-			case '--slot0':
 			case '-r':
 				options.romPath = requiredNodeOptionValue(argv, index, argument);
-				index += 2;
-				continue;
-			case '--slot1':
-				options.slot1Path = requiredNodeOptionValue(argv, index, argument);
 				index += 2;
 				continue;
 			case '--frame-interval':
@@ -93,8 +86,7 @@ export function parseNodeLaunchOptions(
 }
 
 export function printNodeLaunchOptionsHelp(): void {
-	console.log('  --rom, --slot0, -r <path>  Cartridge slot 0 ROM.');
-	console.log('  --slot1 <path>             Cartridge slot 1 ROM.');
+	console.log('  --rom, -r <path>           Cartridge ROM.');
 	console.log('  --frame-interval <ms>      Override the host frame interval.');
 	console.log('  --debug                    Require debug ROM artifacts.');
 	console.log('  --no-debug                 Require release ROM artifacts.');

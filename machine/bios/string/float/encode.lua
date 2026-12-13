@@ -1,3 +1,4 @@
+module<const>
 local number_type<const> = __bmsx_number_type
 
 return function(value, byte_count)

@@ -1,7 +1,8 @@
-import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { valueTag, ValueTag, asClosure, asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
+import { biosModules } from '../helpers/required_modules';
+import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
+import { asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,11 +42,7 @@ end
 return probe_target(41)`;
 const assets = [
 	{ path: 'diagnostic_probe', source },
-	...BASE_FIRMWARE_MODULES,
-	...['table', 'string/base', 'debug/scopes', 'shell/source_location'].map(path => ({
-		path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
-	})),
-	{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
+	...biosModules([parseLuaChunk(source, 'diagnostic_probe').chunk], [{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' }]),
 ].map(module => ({ resid: module.path, type: 'lua' as const, source_path: `${module.path}.lua`,
 	program_module: true, buffer: Buffer.from(module.source) }));
 
@@ -54,7 +51,7 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const executables: Uint8Array[] = [];
 	for (const includeDiagnostics of [false, true]) for (const includeSymbols of [false, true]) {
-		const tail = buildRomBlua32Tail(assets, { domain: 'system', generatedLuaModules: [], biosExports: [],
+		const tail = buildRomBlua32Tail(assets, { domain: 'system', generatedLuaModules: [], publicModules: [],
 			ramByteCount: 0x00400000, optLevel: 0, includeDiagnostics, includeSymbols, includeSources: true });
 		const name = `diagnostics-${+includeDiagnostics}-symbols-${+includeSymbols}`;
 		const outputs = await finalizeRompack(name, { debug: false, blua32: tail, outputDirectory: directory });
@@ -65,7 +62,6 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 		assert.equal(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET) !== 0, includeDiagnostics);
 		executables.push(image.layout.bytes);
 		const { cpu, memory } = createTestSystemCpu({ romBytes: bytes });
-		cpu.installBootPrimitives();
 		runGuestToHalt(cpu, 100_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(42)]);
 		if (!includeDiagnostics || includeSymbols) continue;
@@ -73,11 +69,11 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 		const metadata = tail.diagnostics!.symbols.metadata;
 		const target = image.layout.functions[metadata.functionDisplayNames.indexOf('probe_target')];
 		assert.ok(target, 'the fixture contains the named diagnostic target');
-		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_scope')), cpu.gc),
+		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_scope')),
 			[valueInteger(target.address), valueInteger(target.codeAddress)]);
 		runGuestToHalt(cpu, 100_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueString(cpu.stringPool.intern('probe_target')), valueBool(true), valueBool(true)]);
-		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), cpu.gc), [valueInteger(target.codeAddress)]);
+		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), [valueInteger(target.codeAddress)]);
 		runGuestToHalt(cpu, 100_000);
 		const [complete, locationAddress, sourceAddress] = materializeCpuCompletionValues(cpu);
 		assert.equal(valueTag(complete), ValueTag.True);

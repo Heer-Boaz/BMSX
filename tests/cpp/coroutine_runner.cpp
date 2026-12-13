@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>
-#include "machine/cpu/thread_record.h"
+#include "machine/cpu/frames/thread_record.h"
 #include "machine/runtime/runtime.h"
 #include "machine/runtime/history/ram_history.h"
 #include "machine/runtime/save_state.h"
@@ -20,13 +20,13 @@ public:
 };
 
 static void exerciseCompletionBoundary(bmsx::CPU& cpu, bool fault) {
-	if (cpu.runUntilDepth(0, 100000) != bmsx::RunResult::Halted || !cpu.isHaltedUntilIrq()) throw std::runtime_error("completion fixture did not HALT");
+	if (cpu.run(100000) != bmsx::RunResult::Halted || !cpu.isHaltedUntilIrq()) throw std::runtime_error("completion fixture did not HALT");
 	const bmsx::u32 thread = cpu.activeThread()->address;
 	const int depth = cpu.getFrameDepth();
 	const auto protectedDepth = bmsx::ThreadRecord::count(cpu.memory(), thread, bmsx::ThreadField::ProtectedDepth);
-	cpu.beginCompletionCall(bmsx::asClosure(cpu.getGlobalByKey(cpu.stringPool().intern("probe")), cpu.gcHeap()));
+	cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool().intern("probe")));
 	for (int grant = 0; grant < 10000 && cpu.completionCallPending() && cpu.readExceptionReturnFrameDepth() == -1; ++grant) {
-		cpu.runUntilDepth(depth, 1, thread);
+		cpu.run(1);
 	}
 	if (cpu.activeThread()->address != thread
 		|| bmsx::ThreadRecord::read(cpu.memory(), thread, bmsx::ThreadField::Status) != static_cast<bmsx::u32>(bmsx::ThreadStatus::Running)
@@ -46,11 +46,6 @@ static void exerciseNestedHistory(bmsx::Runtime& runtime) {
 	auto& cpu = runtime.machine.cpu;
 	auto& memory = runtime.machine.memory;
 	const u32 root = cpu.rootThread()->address;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	cpu.setNativeCompilationProfiling(true);
-	cpu.prepareSystemNativeCode();
-	if (cpu.readNativeCompilationProfile().entriesPublished == 0) throw std::runtime_error("nested history has no prepared native entries");
-#endif
 	RamHistory history;
 	RamHistory::PageMap initialPages, midPages, finalPages;
 	history.capture(memory, nullptr, initialPages);
@@ -62,7 +57,7 @@ static void exerciseNestedHistory(bmsx::Runtime& runtime) {
 	};
 	int grants = 0;
 	const auto step = [&] {
-		const auto result = cpu.runUntilDepth(0, 17);
+		const auto result = cpu.run(17);
 		if (cpu.readLuaFaultReasonWord() != 0 || ++grants >= 10000) throw std::runtime_error("nested history failed to progress");
 		if (cpu.isHaltedUntilIrq()) {
 			cpu.collectHeap();
@@ -111,9 +106,6 @@ static void exerciseNestedHistory(bmsx::Runtime& runtime) {
 	history.restore(memory, midPages, midPages);
 	applyRuntimeCheckpointState(runtime, midState, RuntimeRestoreOrigin::HistorySeek);
 	if (observe() != middle) throw std::runtime_error("same-map rewind must restore the uncaptured guest write");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	cpu.prepareSystemNativeCode();
-#endif
 	result = RunResult::Yielded;
 	finish();
 	if (observe() != final || cpu.instructionBudgetRemaining != remaining) throw std::runtime_error("the replayed suffix must retain the same boundary and grant remainder");
@@ -140,19 +132,19 @@ int main(int argc, char** argv) {
 				continue;
 			}
 			if (mode == "halted_tooling_call") {
-				if (cpu.runUntilDepth(0, 100000) != RunResult::Halted || !cpu.isHaltedUntilIrq()) throw std::runtime_error("root did not HALT");
+				if (cpu.run(100000) != RunResult::Halted || !cpu.isHaltedUntilIrq()) throw std::runtime_error("root did not HALT");
 				const int depth = cpu.getFrameDepth();
 				const auto pc = cpu.readFramePc(depth - 1);
-				cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(*cpu.stringPool().find("probe")), cpu.gcHeap()));
-				if (cpu.runUntilDepth(depth, 100000) != RunResult::Halted || cpu.readLuaFaultReasonWord() != 0
-					|| !cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread() || cpu.getFrameDepth() != depth
+				cpu.beginCompletionCall(cpu.getGlobalByKey(*cpu.stringPool().find("probe")));
+				// A host call ends the root's wait: the root re-tests its condition afterwards.
+				if (cpu.run(100000) != RunResult::Returned || cpu.readLuaFaultReasonWord() != 0
+					|| cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread() || cpu.getFrameDepth() != depth
 					|| cpu.readFramePc(depth - 1) != pc || valueTag(cpu.getGlobalByKey(*cpu.stringPool().find("entered"))) != ValueTag::True)
-					throw std::runtime_error("tooling must not consume the root HALT");
+					throw std::runtime_error("the tooling call did not return to the root where it stopped");
 				const auto bytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 				runtime.rebootSystem();
 				applyRuntimeSaveState(runtime, decodeRuntimeSaveState(bytes, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
-				if (!cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread()) throw std::runtime_error("codec lost the HALT owner");
-				cpu.clearHaltUntilIrq();
+				if (cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread()) throw std::runtime_error("codec changed the resumed root");
 			}
 			auto result = RunResult::Yielded;
 			if (mode == "interrupted") {
@@ -164,17 +156,17 @@ int main(int argc, char** argv) {
 						if (!cpu.enterPendingInterrupt()) throw std::runtime_error("NMI was not admitted");
 						admitted = true;
 					}
-					result = cpu.runUntilDepth(0, 17);
+					result = cpu.run(17);
 					if (cpu.readLuaFaultReasonWord() != 0) throw std::runtime_error("guest fault during NMI");
 				}
 				if (!admitted) throw std::runtime_error("NMI must interrupt the live coroutine");
 			} else {
-				result = cpu.runUntilDepth(0, 1000000);
+				result = cpu.run(1000000);
 				if (mode == "suite") for (int stop = 0; stop < 4; ++stop) {
 					if (!cpu.isHaltedUntilIrq()) throw std::runtime_error("missing coroutine collection checkpoint");
 					cpu.collectHeap();
 					cpu.clearHaltUntilIrq();
-					result = cpu.runUntilDepth(0, 1000000);
+					result = cpu.run(1000000);
 				}
 			}
 			const auto values = runtime.readCompletionValues();

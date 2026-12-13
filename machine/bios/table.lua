@@ -1,8 +1,10 @@
-require('base')
+module<const>
 local table<const> = {}
 table.copy = __bmsx_table_copy
 
 table.pack = __bmsx_table_pack
+
+table.create = __bmsx_table_create
 
 local check_integer<const> = require('number/parse').checkinteger
 local fail<const> = __bmsx_error
@@ -40,6 +42,31 @@ table.remove = function(target, position_arg)
 	end
 	target[position] = nil
 	return removed
+end
+
+
+-- ltablib.c tmove: the element reads and writes respect __index and __newindex.
+local max_integer<const> = 0x7fffffff
+table.move = function(source, first_arg, last_arg, target_arg, destination_arg)
+	local first<const> = check_integer(first_arg)
+	local last<const> = check_integer(last_arg)
+	local target<const> = check_integer(target_arg)
+	local destination<const> = destination_arg == nil and source or destination_arg
+	if last >= first then
+		if first <= 0 and last >= max_integer + first then fail('too many elements to move') end
+		local count<const> = last - first + 1
+		if target > max_integer - count + 1 then fail('destination wrap around') end
+		if target > last or target <= first or destination_arg ~= nil and source ~= destination then
+			for offset = 0, count - 1 do
+				destination[target + offset] = source[first + offset]
+			end
+		else
+			for offset = count - 1, 0, -1 do
+				destination[target + offset] = source[first + offset]
+			end
+		end
+	end
+	return destination
 end
 
 

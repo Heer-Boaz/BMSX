@@ -1,6 +1,6 @@
+import { valueTag, ValueTag } from '../../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
-import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
+import { RunResult } from '../../../machine/ts/machine/cpu/run_result';
 import type { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, RuntimeRestoreOrigin } from '../../../machine/ts/machine/runtime/save_state';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';
@@ -19,7 +19,7 @@ export function exerciseNestedHistory(runtime: Runtime): void {
 	const threads = new Set<number>();
 	let result = RunResult.Yielded, grants = 0;
 	const step = () => {
-		const status = cpu.runUntilDepth(0, 17);
+		const status = cpu.run(17);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		assert.ok(++grants < 10000, 'the nested fixture must finish within its cycle grants');
 		if (cpu.isHaltedUntilIrq()) {

@@ -5,13 +5,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { LuaSyntaxError } from '../../toolchain/ts/lua/errors';
-import { buildModuleExportSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import { buildModuleSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { discoverGuestTestSuite } from '../../toolchain/ts/rompack/test_suite';
 import { buildTestCartridge, UNIT_TEST_ENTRY_MODULE_PATH } from '../../toolchain/ts/rompack/test_cartridge';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../helpers/scenario_media';
 
 const path = SCENARIO_FIXTURE_TEST_SOURCE_PATH;
-const source = `local fixture<const> = require('testlib/fixture')
+const source = `local fixture<const> = require('cartlib/testing/fixture')
 return {
 	kind = 'unit',
 	setup = function(t, fixture) fixture.value = 17 end,
@@ -80,7 +80,7 @@ test('unit and integration images use linked suite modules, not authored globals
 			});
 			assert.equal(built.suite.kind, kind);
 			assert.equal(built.suite.tests.length, 2);
-			assert.ok(built.linked.layout.globalNames.includes(buildModuleExportSlotName(toLuaModulePath(path), [])));
+			assert.ok(built.linked.layout.globalNames.includes(buildModuleSlotName(toLuaModulePath(path))));
 			assert.ok(built.linked.symbols.moduleFunctions.some(module => module.path === toLuaModulePath(path)));
 			assert.equal(built.linked.layout.globalNames.some(name => name.startsWith('__bmsx_host_')), false);
 			assert.equal(built.linked.layout.constants.includes('source only'), true);

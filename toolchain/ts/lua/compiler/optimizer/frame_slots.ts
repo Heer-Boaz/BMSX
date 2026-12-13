@@ -5,7 +5,7 @@ import {
 import type { Instruction } from './index';
 import {
 	computeInstructionLivenessAt, visitInstructionDefs, visitInstructionOpenUpvalueRegisters,
-	type ClosureUpvalueResolver,
+	type BlockLiveness, type ClosureUpvalueResolver,
 } from './liveness';
 
 export type FrameSlotAllocation = {
@@ -40,12 +40,11 @@ export function allocateFrameSlots(
 	maxStack: number,
 	numParams: number,
 	resolveClosure: ClosureUpvalueResolver,
-	retainedCaptureSlots?: ReadonlySet<number>,
+	liveness: BlockLiveness,
 ): FrameSlotAllocation | undefined {
 	if (maxStack - numParams < 2) return undefined;
 	const pinned = new Uint8Array(maxStack);
 	pinned.fill(1, 0, numParams);
-	if (retainedCaptureSlots) for (const slot of retainedCaptureSlots) pinned[slot] = 1;
 	// ABI operands cannot move, but a dead ABI slot can hold an ordinary
 	// value. An open window or a captured cell cannot lend out its slot.
 	const fixed = new Uint8Array(maxStack);
@@ -83,14 +82,21 @@ export function allocateFrameSlots(
 			case OpCode.TBC:
 				pinned[a] = 1;
 				break;
-			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 				fixed.fill(1, a, a + 3);
 				break;
+			// A generic for's iterator, state and closing value lie below its control A.
+			case OpCode.ISNEXT:
+				fixed.fill(1, a - 3, a + 1);
+				break;
+			case OpCode.ITERL:
+				fixed[a] = 1;
+				break;
+			// CALL A,3,C on the iterator, state and control.
 			case OpCode.ITERN:
-				fixed.fill(1, a + 1, a + 3);
-				fixed.fill(1, b, b + c);
+				bands[a] = 1;
+				fixed.fill(1, a - 3, a + Math.max(3, decodeValueCount(c, 0)));
 				break;
 			case OpCode.CONCATN:
 				fixed[a] = 1;
@@ -127,7 +133,7 @@ export function allocateFrameSlots(
 		at: 0,
 	};
 	const liveAcrossDiscard = new Map<number, Set<number>>();
-	computeInstructionLivenessAt(instructions, maxStack - 1, [], resolveClosure, 'in', (index, live) => {
+	computeInstructionLivenessAt(instructions, maxStack - 1, [], resolveClosure, 'in', liveness, (index, live) => {
 		// The CALL tail is a liveness kill rather than a set of actual writes.
 		// Only fixed results write actual slots; open windows are pinned.
 		const instruction = instructions[index];
@@ -146,10 +152,15 @@ export function allocateFrameSlots(
 				for (let register = numParams; register < base; register += 1)
 					if (live[register] !== 0 || pinned[register] !== 0) kept.add(register);
 			}
+		} else if (instruction.op === OpCode.ITERN) {
+			// The position, the call window and the results are busy for the whole operation.
+			ends.at -= 1;
+			const end = instruction.a + Math.max(3, decodeValueCount(instruction.c, 0));
+			for (let register = instruction.a - 1; register < end; register += 1) markInterval(ends, register);
 		} else {
 			// These instructions own an implicit register range. Treat the
 			// destination as busy for the whole operation.
-			if (instruction.op === OpCode.SELF || instruction.op === OpCode.CONCATN || instruction.op === OpCode.ITERN) ends.at -= 1;
+			if (instruction.op === OpCode.SELF || instruction.op === OpCode.CONCATN) ends.at -= 1;
 			visitInstructionDefs(instruction, maxStack - 1, ends, markInterval);
 		}
 		ends.at = index * 2;

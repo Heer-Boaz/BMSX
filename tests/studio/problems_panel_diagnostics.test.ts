@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import * as colors from '../../ide/common/constants';
@@ -26,8 +26,8 @@ function diagnostic(model: TextModel, row = 13, column = 5): EditorDiagnostic {
 function fixture(t: TestContext, variant: 'tiny' | 'msx' = 'tiny', width = 240) {
 	const f = createProblemsPanelFixture(t, variant, { left: 0, top: 160, right: width, bottom: 274 });
 	const { controller, surfaces } = f;
-	const models = [new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'scenes/intro.lua', location: { kind: 'workspace' as const, path: 'scenes/intro.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'scenes/intro.lua', source: { type: 'lua', resid: 'intro' } }, 'lua', source),
-		new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'scenes/cart.lua', location: { kind: 'workspace' as const, path: 'scenes/cart.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'scenes/cart.lua', source: { type: 'lua', resid: 'cart' } }, 'lua', source)];
+	const models = [new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'scenes/intro.lua', location: { kind: 'workspace' as const, path: 'scenes/intro.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'scenes/intro.lua', source: { type: 'lua', resid: 'intro' } }, 'lua', source),
+		new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'scenes/cart.lua', location: { kind: 'workspace' as const, path: 'scenes/cart.lua' }, contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'scenes/cart.lua', source: { type: 'lua', resid: 'cart' } }, 'lua', source)];
 	controller.setDiagnostics(models.map(model => diagnostic(model)), { ready: 2, pending: 0, unsupported: 0, failed: 0 });
 	controller.setSelectionIndex(-1);
 	const overlay = createHostOverlayFixture(384, 288);
@@ -150,7 +150,7 @@ test('intrinsic activity height stops materializing additional diagnostics at it
 });
 
 test('qualified feedback distinguishes duplicate basenames and retires on replacement, modality, hide and detach', t => {
-	const f = fixture(t), duplicate = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'other/intro.lua', location: { kind: 'workspace' as const, path: 'other/intro.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'other/intro.lua', source: { type: 'lua', resid: 'other' } }, 'lua', source);
+	const f = fixture(t), duplicate = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'other/intro.lua', location: { kind: 'workspace' as const, path: 'other/intro.lua' }, contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'other/intro.lua', source: { type: 'lua', resid: 'other' } }, 'lua', source);
 	afterTest(t, () => duplicate.dispose());
 	f.controller.setDiagnostics([diagnostic(f.models[0]), diagnostic(duplicate)], { ready: 2, pending: 0, unsupported: 0, failed: 0 });
 	f.controller.focus(); f.press('Home'); f.paint();
@@ -190,8 +190,8 @@ test('new row heights govern Home/End/Page and wheel hit geometry without changi
 test('Enter preserves the diagnostic model/version and exact source selection rather than the displayed basename', t => {
 	const f = fixture(t); editorTextModelService.clear(); f.group.model.clear();
 	afterTest(t, initializeNavigationState(f.group));
-	const a = editorTextModelService.retain({ contextLabel: 'Fixture project', sourceFilePath: 'a/shared.lua', location: { kind: 'workspace' as const, path: 'a/shared.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'a/shared.lua', source: { type: 'lua', resid: 'a' } }, 'lua', source);
-	const b = editorTextModelService.retain({ contextLabel: 'Fixture project', sourceFilePath: 'b/shared.lua', location: { kind: 'workspace' as const, path: 'b/shared.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'b/shared.lua', source: { type: 'lua', resid: 'b' } }, 'lua', source);
+	const a = editorTextModelService.retain({ contextLabel: 'Fixture project', sourceFilePath: 'a/shared.lua', location: { kind: 'workspace' as const, path: 'a/shared.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'a/shared.lua', source: { type: 'lua', resid: 'a' } }, 'lua', source);
+	const b = editorTextModelService.retain({ contextLabel: 'Fixture project', sourceFilePath: 'b/shared.lua', location: { kind: 'workspace' as const, path: 'b/shared.lua' }, contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'b/shared.lua', source: { type: 'lua', resid: 'b' } }, 'lua', source);
 	afterTest(t, () => { f.group.model.clear(); resetNavigationHistoryState(); editorTextModelService.clear(); });
 	f.controller.setDiagnostics([diagnostic(a), diagnostic(b, 7, 3)], { ready: 2, pending: 0, unsupported: 0, failed: 0 });
 	f.controller.focus(); f.paint(); f.press('End'); f.press('Enter');

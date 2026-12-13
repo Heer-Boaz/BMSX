@@ -1,11 +1,12 @@
+import type { Value } from '../../machine/ts/spec/blua32/value';
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareLuaArguments, prepareLuaLiteral } from '../../ide/runtime/lua_literal';
-import { valueTag, ValueTag, valueString, valueInteger, valueFloat, valueNil, valueBool, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueString, valueInteger, valueFloat, valueNil, valueBool } from '../../machine/ts/machine/cpu/values/value';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { publishedValue } from '../helpers/cpu_execution';
-import type { Value } from '../../machine/ts/machine/cpu/value';
 
 test('literal submission parses without guest execution, then materializes real values', () => {
 	const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource('return 0', 'literal.lua')));
@@ -19,7 +20,7 @@ test('literal submission parses without guest execution, then materializes real 
 	assert.equal(cpu.gc.tables.getInteger(nested, 2), valueFloat(-2.5));
 	assert.equal(cpu.gc.tables.getInteger(result, 4), valueString(cpu.stringPool.find('event')!));
 	assert.deepEqual(prepareLuaArguments('nil, false, 1, -2').map(literal => publishedValue(literal(cpu))), [valueNil(), valueBool(false), valueInteger(1), valueInteger(-2)]);
-	for (const text of ['', '1, 2', 'world:spawn("actor")', 'function() end', '1; print(2)', '{ value = actor }', '{ [nil] = 1 }']) {
+	for (const text of ['', '1, 2', 'world.spawn("actor")', 'function() end', '1; print(2)', '{ value = actor }', '{ [nil] = 1 }']) {
 		assert.throws(() => prepareLuaLiteral(text));
 	}
 });

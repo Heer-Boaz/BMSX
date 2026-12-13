@@ -1,9 +1,8 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
-import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -24,7 +23,7 @@ import { TestTargetInspectionModel } from '../../ide/workbench/contrib/scenario_
 import { decodeTestToolRequest } from '../../ide/workbench/services/assistant/test_tool_protocol';
 import { afterTest } from '../helpers/test_cleanup';
 
-for (const slot of [0, 1] as const) test(`socket ${slot}: post-mortem tools read the failed phase threads, accepted sources and after-cleanup heap`, async t => {
+test('post-mortem tools read the failed phase threads, accepted sources and after-cleanup heap', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-test-inspection-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const source = `local shared = { answer = 10 }
@@ -48,22 +47,21 @@ return { kind = 'unit',
 		systemSource: "module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]",
 		systemModules: [
 			{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = function(message) raise(message) end\nsetmetatable = __bmsx_setmetatable' },
-			...COROUTINE_FIRMWARE_MODULES,
 		], cartSource: 'module<entry>\nwhile true do halt_until_irq end',
 	});
-	const loaded = await loadRomToolingMedia(media.systemRom, [media.cartRom, media.cartRom]);
-	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridgeSlots), models = new EditorTextModelService();
-	enterCartridgeSources(sources, slot);
-	const authoring = new OffscreenMachine(media.systemRom, [media.cartRom, media.cartRom], PSX_MACHINE_SPEC, new TestInput());
+	const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge), models = new EditorTextModelService();
+	enterCartridgeSources(sources);
+	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 	const initial = captureRuntimeMachineState(authoring.runtime), installed = sources.currentBlua32Media;
-	const service = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (bios, carts, model, input) => new OffscreenMachine(bios, carts, model, input));
+	const service = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (bios, cartridge, model, input) => new OffscreenMachine(bios, cartridge, model, input));
 	const connection = new AbortController(), tools = new WorkspaceTestTools(service, connection.signal);
 	afterTest(t, () => { tools.dispose(); service.dispose(); models.clear(); authoring.dispose(); });
 	async function finish() {
 		for (let grant = 0; service.active && grant < 10000; grant++) { service.advance(); await setImmediate(); }
 		assert.equal(service.active, false);
 	}
-	const document = models.retain(sources.catalog.luaResources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_IDS[slot] && resource.path === SCENARIO_FIXTURE_TEST_SOURCE_PATH)!, 'lua', source);
+	const document = models.retain(sources.catalog.luaResources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_ID && resource.path === SCENARIO_FIXTURE_TEST_SOURCE_PATH)!, 'lua', source);
 	const discovered = await tools.execute('studio_list_tests', {}); assert.ok(discovered.kind === 'tests');
 	const module = discovered.data.roots.find(root => root.contextId === document.resource.contextId)!
 		.modules.find(module => module.resource.path === SCENARIO_FIXTURE_TEST_SOURCE_PATH)!;
@@ -92,7 +90,7 @@ return { kind = 'unit',
 		const bios = stack.data.frames.find(frame => frame.domain === -1)!;
 		const biosSource = await tools.execute('studio_read_test_frame_source', { frame: bios.reference }); assert.ok(biosSource.kind === 'test-frame-source');
 		assert.equal(biosSource.data.status, 'available'); assert.match(biosSource.data.text!, /raise\(message\)/);
-		let foundSame = false, uncapturedShared = 0;
+		let foundSame = false;
 		for (const frame of frames) {
 			const compiled = await tools.execute('studio_read_test_frame_source', { frame: frame.reference }); assert.ok(compiled.kind === 'test-frame-source');
 			assert.equal(compiled.data.text, source);
@@ -102,14 +100,7 @@ return { kind = 'unit',
 				const values = await tools.execute('studio_read_test_values', { reference: scope.reference, start: 0, count: 100 }); assert.ok(values.kind === 'test-values');
 				for (const entry of values.data.entries) {
 					if (entry.key.display !== 'same' && entry.key.display !== 'shared') continue;
-					if (entry.value.kind === 'unavailable') {
-						assert.equal(entry.key.display, 'shared');
-						assert.equal(scope.kind, 'upvalues');
-						assert.equal(entry.definition!.start.line, 1);
-						assert.equal(entry.value.reason, 'no-live-location');
-						uncapturedShared++;
-						continue;
-					}
+					// An enclosing local the frame does not capture is not shown.
 					assert.equal(entry.value.kind, 'table');
 					const table = await tools.execute('studio_read_test_values', { reference: entry.value.reference, start: 0, count: 100 }); assert.ok(table.kind === 'test-values');
 					if (entry.key.display === 'same') {
@@ -123,11 +114,10 @@ return { kind = 'unit',
 			}
 		}
 		assert.ok(foundSame, `inspect ${failure.phase} own locals, not CPU's active root`);
-		assert.equal(uncapturedShared, failure.phase === 'body' ? 1 : 0, 'the body callback knows shared lexically but owns no physical cell for it');
 	}
 	assert.equal(new Set(sameTables).size, 2);
 	const globals = attached.data.globals.find(scope => scope.domain === 0)!;
-	assert.equal(globals.sourceContextId, TEST_CARTRIDGE_CONTEXT_IDS[slot]);
+	assert.equal(globals.sourceContextId, TEST_CARTRIDGE_CONTEXT_ID);
 	const globalValues = await tools.execute('studio_read_test_values', { reference: globals.reference, start: 0, count: globals.count }); assert.ok(globalValues.kind === 'test-values');
 	assert.equal(globalValues.data.entries.find(e => e.key.display === 'test_global')!.value.kind, 'table');
 	assert.deepEqual(captureRuntimeMachineState(runtime), before, 'inspection never executes, allocates guest objects, or changes CPU/media');
@@ -155,7 +145,7 @@ return { kind = 'unit',
 	assert.equal(service.canInspect(result), false); assert.throws(() => service.inspect(result), /no longer/);
 	assert.equal(result.source, source, 'historical accepted evidence remains independent of target disposal');
 	service.cancel(next); await service.wait(next);
-	const closedSource = `local execution<const> = require('testlib/execution')
+	const closedSource = `local execution<const> = require('cartlib/testing/execution')
 return { kind = 'unit', teardown = function() execution.cancel('body') end,
  tests = { closed = function() error('closed by cleanup') end } }`;
 	document.pushEditOperations([{ offset: 0, deleteLength: document.buffer.length, text: closedSource }]);

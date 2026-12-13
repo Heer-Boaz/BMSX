@@ -1,10 +1,9 @@
 #include "frame_timing.h"
-#include "native_compilation_profile.h"
 
 #include <stddef.h>
 #include <stdio.h>
 
-static void print_gx_upload_fields(const BmsxGxUploadProfileFrameV2* frame) {
+static void print_gx_upload_fields(const BmsxGxUploadProfileFrame* frame) {
 	fprintf(stderr,
 		" render_frame=%llu upload_commands=%llu upload_bytes=%llu upload_elapsed_ns=%llu upload_host_calls=%llu upload_host_bytes=%llu"
 		" gx_software_scanout_pixels=%llu gx_software_scanout_ns=%llu gx_scanout_upload_calls=%llu gx_scanout_upload_bytes=%llu gx_scanout_upload_ns=%llu",
@@ -89,16 +88,11 @@ void bmsx_frame_timing_record(BmsxFrameTimingReport* report,
 		bool swap_ran,
 		bool dropped,
 		bool presented,
-		const BmsxGxUploadProfileFrameV2* gx_upload,
-		const BmsxNativeCompilationProfileV2* native_compilation,
+		const BmsxGxUploadProfileFrame* gx_upload,
 		const BmsxExecutionProfileInterval* execution,
 		uint64_t host_main_thread_cpu_ns,
 		uint64_t host_process_cpu_ns,
 		const BmsxGuestProgressInterval* guest) {
-	if (native_compilation != NULL) {
-		++report->native_profiled_frames;
-		bmsx_native_compilation_profile_accumulate(&report->native_compilation, native_compilation);
-	}
 	record_histogram(&report->retro_run, retro_run_ns);
 	const uint64_t core_without_present_ns = retro_run_ns - final_blit_ns - swap_ns;
 	record_histogram(&report->core_without_present, core_without_present_ns);
@@ -168,11 +162,9 @@ void bmsx_frame_timing_record(BmsxFrameTimingReport* report,
 		.dropped = dropped,
 		.presented = presented,
 		.has_gx_upload = gx_upload != NULL,
-		.has_native_compilation = native_compilation != NULL,
 		.has_execution = execution != NULL,
 	};
 	if (gx_upload != NULL) report->slow_frames[index].gx_upload = *gx_upload;
-	if (native_compilation != NULL) report->slow_frames[index].native_compilation = *native_compilation;
 	if (execution != NULL) report->slow_frames[index].execution = *execution;
 	if (guest != NULL) report->slow_frames[index].guest = *guest;
 }
@@ -185,7 +177,7 @@ static void print_guest_positions(const BmsxGuestProgressInterval* guest) {
 
 void bmsx_frame_timing_record_gx_upload(
 		BmsxFrameTimingReport* report,
-		const BmsxGxUploadProfileFrameV2* frame) {
+		const BmsxGxUploadProfileFrame* frame) {
 	report->gx_profiled_frames += 1u;
 	report->gx_cpu_to_vram_commands += frame->cpu_to_vram_commands;
 	report->gx_logical_bytes += frame->logical_bytes;
@@ -208,8 +200,7 @@ void bmsx_frame_timing_record_gx_upload(
 void bmsx_frame_timing_print(
 		const BmsxFrameTimingReport* report,
 		uint64_t warmup_frames,
-		bool include_gx_upload,
-		unsigned native_profile_version) {
+		bool include_gx_upload) {
 	print_histogram("retro_run", &report->retro_run);
 	print_histogram("core_without_present", &report->core_without_present);
 	print_histogram("final_blit", &report->final_blit);
@@ -251,23 +242,13 @@ void bmsx_frame_timing_print(
 	for (unsigned index = 0u; index < report->slow_frame_count; ++index) {
 		const BmsxSlowFrameSample* sample = &report->slow_frames[index];
 		fprintf(stderr,
-			"[libretro-host][slow-frame] host_frame=%llu run_ms=%.3f blit_ms=%.3f swap_ms=%.3f presented=%u dropped=%u gx_profile=%u native_profile=%u prepares=%llu prepare_ms=%.3f discovery_ms=%.3f retirement_ms=%.3f compilation_ms=%.3f merged_regions=%llu live_code_bytes=%llu execution_profile=%u native_profile_version=%u",
+			"[libretro-host][slow-frame] host_frame=%llu run_ms=%.3f blit_ms=%.3f swap_ms=%.3f presented=%u dropped=%u gx_profile=%u execution_profile=%u",
 			(unsigned long long)sample->host_frame, (double)sample->retro_run_ns / 1000000.0,
 			(double)sample->final_blit_ns / 1000000.0, (double)sample->swap_ns / 1000000.0,
 			(unsigned)sample->presented, (unsigned)sample->dropped, (unsigned)sample->has_gx_upload,
-			(unsigned)sample->has_native_compilation,
-			(unsigned long long)sample->native_compilation.counters.prepare_requests,
-			(double)sample->native_compilation.counters.prepare_nanoseconds / 1000000.0,
-			(double)sample->native_compilation.counters.discovery_nanoseconds / 1000000.0,
-			(double)sample->native_compilation.counters.retirement_nanoseconds / 1000000.0,
-			(double)sample->native_compilation.counters.compilation_nanoseconds / 1000000.0,
-			(unsigned long long)sample->native_compilation.counters.merged_regions,
-			(unsigned long long)sample->native_compilation.counters.code_bytes,
-			(unsigned)sample->has_execution, sample->has_native_compilation ? native_profile_version : 0u);
+			(unsigned)sample->has_execution);
 		if (report->guest_progress_runs != 0u) print_guest_positions(&sample->guest);
 		if (sample->has_gx_upload) print_gx_upload_fields(&sample->gx_upload);
-		if (sample->has_native_compilation)
-			bmsx_native_compilation_profile_print_versioned_fields(stderr, native_profile_version, &sample->native_compilation);
 		if (sample->has_execution) bmsx_execution_profile_print(stderr, &sample->execution);
 		fprintf(stderr, " host_run_start_monotonic_ns=%llu host_run_duration_ns=%llu host_main_thread_cpu_ns=%llu host_process_cpu_ns=%llu",
 			(unsigned long long)sample->host_run_start_monotonic_ns,
@@ -276,8 +257,6 @@ void bmsx_frame_timing_print(
 			(unsigned long long)sample->host_process_cpu_ns);
 		fputc('\n', stderr);
 	}
-	if (report->native_profiled_frames != 0u)
-		bmsx_native_compilation_profile_print(stderr, report->native_profiled_frames, native_profile_version, &report->native_compilation);
 	if (!include_gx_upload) {
 		return;
 	}

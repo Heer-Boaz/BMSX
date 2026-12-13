@@ -1,6 +1,6 @@
 -- Cold declaration admission. Runtime Scenes consume these retained bindings,
 -- never resolving a member's prefab name again during staged construction.
-local prefab<const> = require('cartlib/world/prefab')
+local world<const> = require('cartlib/world/world')
 local shallow_copy<const> = table.copy
 
 local scene_plan<const> = {}
@@ -17,7 +17,7 @@ function scene_plan.compile(declaration)
 		if members_by_id[member_id] ~= nil then
 			error('scene member already declared: ' .. member_id)
 		end
-		local definition<const> = prefab.definition(source.definition_id)
+		local definition<const> = world.definition(source.definition_id)
 		if definition == nil then
 			error('scene prefab is not registered: ' .. source.definition_id)
 		end

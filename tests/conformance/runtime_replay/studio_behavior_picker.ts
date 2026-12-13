@@ -3,10 +3,10 @@ import type { BehaviorLensViewState } from '../../../ide/workbench/contrib/behav
 import type { EffectPropertyElement } from '../../../ide/workbench/contrib/behavior_lens/action_effect_properties';
 import type { WorkbenchTreeNode } from '../../../ide/workbench/ui/tree_view';
 import { inputFocus } from '../../../ide/input/focus';
-import { check, type StudioFixture } from './studio_fixture';
+import { check, type StudioDriver } from '../../helpers/studio_driver';
 
 /** Accept a unique behavior through the actual shared query field and keyboard. */
-export async function chooseBehavior(test: StudioFixture, label: string): Promise<void> {
+export async function chooseBehavior(test: StudioDriver, label: string): Promise<void> {
 	const picker = test.ide.editor.editorParts.activePart.quickInput;
 	check(picker.visible, 'behavior picker: the command offers registrations');
 	await test.clipboard.writeText(label);
@@ -16,7 +16,7 @@ export async function chooseBehavior(test: StudioFixture, label: string): Promis
 	await test.press('Enter');
 }
 
-export async function revealLensOccurrence(test: StudioFixture, view: BehaviorLensViewState, key: string): Promise<void> {
+export async function revealLensOccurrence(test: StudioDriver, view: BehaviorLensViewState, key: string): Promise<void> {
 	if (view.presentation.kind === 'properties') {
 		const properties = view.presentation;
 		const target = properties.nodesBySource.get(key)!;
@@ -98,7 +98,7 @@ export async function revealLensOccurrence(test: StudioFixture, view: BehaviorLe
 }
 
 
-export async function testStudioBehaviorPicker(test: StudioFixture): Promise<void> {
+export async function testStudioBehaviorPicker(test: StudioDriver): Promise<void> {
 	const { ide, harness, press, click, clipboard, cycles, runPaletteCommand } = test;
 	console.info('STUDIO: behavior-level selection of unsaved FSMs sharing a Lua file and initializer');
 	const position = cycles();

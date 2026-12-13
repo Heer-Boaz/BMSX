@@ -5,7 +5,9 @@
 namespace bmsx {
 namespace {
 
-i64 lineTicks(i32 x0, i32 y0, i32 x1, i32 y1, u32 drawingAreaTopLeftWord, u32 drawingAreaBottomRightWord, u32 vramYAddressExtensionWord, u8 skippedLineParity) {
+// The tick formulas are DuckStation's costs measured on the v2 GPU, with
+// textures assumed cached.
+i64 lineTicks(i32 x0, i32 y0, i32 x1, i32 y1, bool shaded, bool semiTransparent, u32 drawingAreaTopLeftWord, u32 drawingAreaBottomRightWord, u32 vramYAddressExtensionWord, u8 skippedLineParity) {
 	const i32 sourceLeft = x0 < x1 ? x0 : x1;
 	const i32 sourceRight = x0 > x1 ? x0 : x1;
 	const i32 sourceTop = y0 < y1 ? y0 : y1;
@@ -19,14 +21,18 @@ i64 lineTicks(i32 x0, i32 y0, i32 x1, i32 y1, u32 drawingAreaTopLeftWord, u32 dr
 	const i32 top = sourceTop > areaTop ? sourceTop : areaTop;
 	const i32 right = sourceRight + 1 < areaRight ? sourceRight + 1 : areaRight;
 	const i32 bottom = sourceBottom + 1 < areaBottom ? sourceBottom + 1 : areaBottom;
-	if (left >= right || top >= bottom) return 0;
+	const i64 setupTicks = shaded ? 124 : 60;
+	if (left >= right || top >= bottom) return setupTicks;
 	const i32 width = right - left;
 	i32 height = bottom - top;
+	i32 major = width > height ? width : height;
 	if (skippedLineParity != GX_GPU_SKIPPED_LINE_NONE) {
-		height >>= 1;
-		if (height == 0) height = 1;
+		const i32 fieldHeight = height >> 1 == 0 ? 1 : height >> 1;
+		major = major * fieldHeight / height;
+		height = fieldHeight;
 	}
-	return width > height ? width : height;
+	// One tick per pixel of the major axis, and 4 (6.5 semi-transparent) per row crossed.
+	return setupTicks + ((major * 4 + height * (semiTransparent ? 26 : 16) + 3) >> 2);
 }
 
 i64 triangleTicks(
@@ -36,7 +42,7 @@ i64 triangleTicks(
 	i32 y1,
 	i32 x2,
 	i32 y2,
-	bool textured,
+	bool flat,
 	bool semiTransparent,
 	u32 drawingAreaTopLeftWord,
 	u32 drawingAreaBottomRightWord,
@@ -69,10 +75,19 @@ i64 triangleTicks(
 		- static_cast<i64>(x0) * y2 - static_cast<i64>(x1) * y0 - static_cast<i64>(x2) * y1;
 	if (doubleArea < 0) doubleArea = -doubleArea;
 	i64 pixels = doubleArea >> 1u;
-	if (textured) pixels += pixels;
-	if (semiTransparent || (maskBitModeWord & 0x02u) != 0u) pixels += (pixels + 1) >> 1u;
-	if (skippedLineParity != GX_GPU_SKIPPED_LINE_NONE) pixels >>= 1u;
-	return pixels;
+	const i32 min12 = y1 < y2 ? y1 : y2;
+	const i32 max12 = y1 > y2 ? y1 : y2;
+	i64 rows = (y0 > max12 ? y0 : max12) - (y0 < min12 ? y0 : min12);
+	if (skippedLineParity != GX_GPU_SKIPPED_LINE_NONE) {
+		pixels >>= 1u;
+		rows >>= 1u;
+	}
+	// Flat pixels are drawn two per tick, or in 0.75 ticks when semi-transparent;
+	// shaded and textured pixels take one tick. Every row adds its own cost.
+	const bool semi = semiTransparent || (maskBitModeWord & 0x02u) != 0u;
+	const i64 pixelQuarters = flat ? (semi ? 3 : 2) : 4;
+	const i64 rowTicks = 2 + (semi ? (flat ? 3 : 1) : 0);
+	return ((pixels * pixelQuarters + 3) >> 2u) + rows * rowTicks;
 }
 
 i64 polygonTicks(
@@ -90,7 +105,9 @@ i64 polygonTicks(
 	const bool textured = packetTextured;
 	const bool quad = (opcode & 0x08u) != 0u;
 	const bool gouraud = (opcode & 0x10u) != 0u;
-	i64 ticks = (quad ? 82 : 46) + (gouraud ? 288 : 0) + (textured ? (gouraud ? 162 : 180) : 0);
+	static constexpr u16 kSetupTicks[2][2][2] = {{{50, 130}, {200, 295}}, {{50, 215}, {335, 495}}};
+	i64 ticks = kSetupTicks[quad ? 1 : 0][gouraud ? 1 : 0][textured ? 1 : 0];
+	const bool flat = !gouraud && !textured;
 	const i32 offsetX = gxGpuSigned11(drawingOffsetWord);
 	const i32 offsetY = gxGpuSigned11(drawingOffsetWord >> 11u);
 	const u32 vertex0 = words[wordStart + 1u];
@@ -103,12 +120,12 @@ i64 polygonTicks(
 	const i32 x2 = gxGpuSigned11(vertex2) + offsetX;
 	const i32 y2 = gxGpuSigned11(vertex2 >> 16u) + offsetY;
 	const bool semiTransparent = (opcode & 0x02u) != 0u;
-	ticks += triangleTicks(x0, y0, x1, y1, x2, y2, textured, semiTransparent, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, maskBitModeWord, skippedLineParity);
+	ticks += triangleTicks(x0, y0, x1, y1, x2, y2, flat, semiTransparent, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, maskBitModeWord, skippedLineParity);
 	if (quad) {
 		const u32 vertex3 = words[wordStart + 1u + stride * 3u];
 		const i32 x3 = gxGpuSigned11(vertex3) + offsetX;
 		const i32 y3 = gxGpuSigned11(vertex3 >> 16u) + offsetY;
-		ticks += triangleTicks(x2, y2, x1, y1, x3, y3, textured, semiTransparent, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, maskBitModeWord, skippedLineParity);
+		ticks += triangleTicks(x2, y2, x1, y1, x3, y3, flat, semiTransparent, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, maskBitModeWord, skippedLineParity);
 	}
 	return ticks;
 }
@@ -149,43 +166,49 @@ i64 rectangleTicks(
 	const i32 top = y > areaTop ? y : areaTop;
 	const i32 right = x + static_cast<i32>(width) < areaRight ? x + static_cast<i32>(width) : areaRight;
 	const i32 bottom = y + static_cast<i32>(height) < areaBottom ? y + static_cast<i32>(height) : areaBottom;
-	if (left >= right || top >= bottom) return 16;
+	const i64 setupTicks = 50;
+	if (left >= right || top >= bottom) return setupTicks;
 	const u32 drawnWidth = static_cast<u32>(right - left);
 	u32 drawnHeight = static_cast<u32>(bottom - top);
-	u32 ticksPerRow = drawnWidth;
-	const bool textured = (opcode & 0x04u) != 0u;
-	if (textured) {
+	// Costs per row in eighths of a tick. Opaque rectangles are drawn in pixel
+	// pairs at two pixels per tick; semi-transparency adds a quarter tick per pixel.
+	const bool semi = (opcode & 0x02u) != 0u || (maskBitModeWord & 0x02u) != 0u;
+	const u32 pixelsPerRow = semi ? drawnWidth : drawnWidth & ~1u;
+	u32 eighthsPerRow = (semi ? 64u : 16u) + pixelsPerRow * (semi ? 6u : 4u);
+	if ((opcode & 0x04u) != 0u) {
+		// Texels that miss the texture cache; rows narrower than 128 pixels hit it between rows.
 		switch ((drawModeWord >> 7u) & 0x3u) {
 			case GX_GPU_TEXTURE_MODE_PALETTE4:
-				ticksPerRow += drawnWidth;
+				eighthsPerRow += drawnWidth * 6u;
 				break;
 			case GX_GPU_TEXTURE_MODE_PALETTE8:
 				if (drawnWidth > 128u) {
-					ticksPerRow += (drawnWidth >> 2u) * 8u;
+					eighthsPerRow += drawnWidth * 11u;
 				} else if (drawnWidth * drawnHeight > 2048u) {
-					ticksPerRow += (drawnWidth >> 2u) * (4u * (128u / drawnWidth));
+					eighthsPerRow += ((drawnWidth >> 2u) * (4u * (128u / drawnWidth))) * 11u / 2u;
 				} else {
-					ticksPerRow += drawnWidth;
+					eighthsPerRow += drawnWidth * 11u / 2u;
 				}
 				break;
 			case GX_GPU_TEXTURE_MODE_DIRECT16:
 			default:
 				if (drawnWidth > 128u) {
-					ticksPerRow += (drawnWidth >> 1u) * 8u;
+					eighthsPerRow += drawnWidth * 20u;
 				} else if (drawnWidth * drawnHeight > 1024u) {
-					ticksPerRow += (drawnWidth >> 2u) * (8u * (128u / drawnWidth));
+					eighthsPerRow += ((drawnWidth >> 2u) * (8u * (128u / drawnWidth))) * 5u;
 				} else {
-					ticksPerRow += drawnWidth;
+					eighthsPerRow += drawnWidth * 5u;
 				}
 				break;
 		}
 	}
-	if ((opcode & 0x02u) != 0u || (maskBitModeWord & 0x02u) != 0u) ticksPerRow += (drawnWidth + 1u) >> 1u;
+	// A rectangle narrower than 8 pixels costs at least 4.5 ticks per row.
+	if (drawnWidth < 8u && eighthsPerRow < 36u) eighthsPerRow = 36u;
 	if (skippedLineParity != GX_GPU_SKIPPED_LINE_NONE) {
 		drawnHeight >>= 1u;
 		if (drawnHeight == 0u) drawnHeight = 1u;
 	}
-	return 16 + static_cast<i64>(ticksPerRow) * drawnHeight;
+	return setupTicks + ((static_cast<i64>(eighthsPerRow) * drawnHeight + 7) >> 3u);
 }
 
 i64 polylineTicks(
@@ -193,6 +216,9 @@ i64 polylineTicks(
 	size_t wordStart,
 	u32 vertexCount,
 	u8 stride,
+	i64 setupTicks,
+	bool shaded,
+	bool semiTransparent,
 	u32 drawingAreaTopLeftWord,
 	u32 drawingAreaBottomRightWord,
 	u32 vramYAddressExtensionWord,
@@ -204,13 +230,13 @@ i64 polylineTicks(
 	u32 positionWord = words[positionIndex];
 	i32 x0 = gxGpuSigned11(positionWord) + offsetX;
 	i32 y0 = gxGpuSigned11(positionWord >> 16u) + offsetY;
-	i64 ticks = 16;
+	i64 ticks = setupTicks;
 	positionIndex += stride;
 	for (u32 vertex = 1u; vertex < vertexCount; ++vertex) {
 		positionWord = words[positionIndex];
 		const i32 x1 = gxGpuSigned11(positionWord) + offsetX;
 		const i32 y1 = gxGpuSigned11(positionWord >> 16u) + offsetY;
-		ticks += lineTicks(x0, y0, x1, y1, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, skippedLineParity);
+		ticks += lineTicks(x0, y0, x1, y1, shaded, semiTransparent, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, skippedLineParity);
 		x0 = x1;
 		y0 = y1;
 		positionIndex += stride;
@@ -233,28 +259,27 @@ i64 gxGpuPacketTicks(u8 kind, u8 opcode, const u32* words, size_t wordStart,
 	switch (kind) {
 		case GX_GPU_COMMAND_DRAW_POLYGON:
 			return polygonTicks(opcode, words, wordStart, positionStride, vramYAddressExtensionWord, drawingAreaTopLeftWord, drawingAreaBottomRightWord, drawingOffsetWord, maskBitModeWord, skippedLineParity);
-		case GX_GPU_COMMAND_DRAW_LINE: {
-			const i32 offsetX = gxGpuSigned11(drawingOffsetWord);
-			const i32 offsetY = gxGpuSigned11(drawingOffsetWord >> 11u);
-			const u32 first = words[wordStart + 1u];
-			const u32 second = words[wordStart + 1u + positionStride];
-			return lineTicks(gxGpuSigned11(first) + offsetX, gxGpuSigned11(first >> 16u) + offsetY, gxGpuSigned11(second) + offsetX, gxGpuSigned11(second >> 16u) + offsetY, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, skippedLineParity);
-		}
+		case GX_GPU_COMMAND_DRAW_LINE:
 		case GX_GPU_COMMAND_DRAW_POLYLINE:
-			return polylineTicks(words, wordStart, vertexCount, positionStride, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, drawingOffsetWord, skippedLineParity);
+			// A polyline pays its setup once, in the packet that carries its first segment.
+			return polylineTicks(words, wordStart, vertexCount, positionStride,
+				kind == GX_GPU_COMMAND_DRAW_LINE && (opcode & 0x08u) != 0u ? 0 : 16, (opcode & 0x10u) != 0u,
+				(opcode & 0x02u) != 0u || (maskBitModeWord & 0x02u) != 0u,
+				drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, drawingOffsetWord, skippedLineParity);
 		case GX_GPU_COMMAND_DRAW_RECTANGLE:
 			return rectangleTicks(opcode, words, wordStart, sizeOffset, drawModeWord, vramYAddressExtensionWord, drawingAreaTopLeftWord, drawingAreaBottomRightWord, drawingOffsetWord, maskBitModeWord, skippedLineParity);
 		case GX_GPU_COMMAND_FILL_RECTANGLE: {
 			const u32 sizeWord = words[wordStart + 2u];
 			const u32 width = ((sizeWord & 0x3ffu) + 0x0fu) & ~0x0fu;
 			const u32 height = (sizeWord >> 16u) & 0x1ffu;
-			return 46 + static_cast<i64>((width >> 3u) + 9u) * height;
+			return 10 + static_cast<i64>(5u * height + width * height / 12u);
 		}
 		case GX_GPU_COMMAND_COPY_VRAM_TO_VRAM: {
 			const u32 sizeWord = words[wordStart + 3u];
 			const u32 width = (((sizeWord & 0xffffu) - 1u) & 0x3ffu) + 1u;
 			const u32 height = ((((sizeWord >> 16u) & 0xffffu) - 1u) & 0x1ffu) + 1u;
-			return static_cast<i64>(width) * height * 2;
+			// 1.25 ticks per pixel, and 21 for each VRAM page a row opens.
+			return 50 + static_cast<i64>(21u * height * ((width + 127u) >> 7u) + width * height * 5u / 4u);
 		}
 		case GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM:
 		case GX_GPU_COMMAND_READ_VRAM_TO_CPU:

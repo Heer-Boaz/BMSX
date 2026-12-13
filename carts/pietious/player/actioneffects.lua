@@ -3,7 +3,7 @@ require('constants')
 local actioneffects<const> = require('cartlib/actioneffects')
 
 local player_actioneffects<const> = {}
-local _pepernoot_projectiles<const> = world:active_definition_view('pepernoot_projectile')
+local _pepernoot_projectiles<const> = world.active_definition_view('pepernoot_projectile')
 
 player_actioneffects.tags = {
 	sword_activation_allowed = 'g.sa',
@@ -50,7 +50,7 @@ actioneffects.register_effect('pepernoot', {
 		local spawn_y = pose_y + secondary_weapon_pepernoot_spawn_offset_y
 		spawn_x, spawn_y = room:snap_world_to_tile(spawn_x, spawn_y)
 		owner.room.scene:spawn('pepernoot_projectile', {
-			position = { x = spawn_x, y = spawn_y },
+			x = spawn_x, y = spawn_y,
 			id = projectile_id,
 			room = room,
 			room_number = owner.castle.current_room_number,
@@ -59,7 +59,7 @@ actioneffects.register_effect('pepernoot', {
 		})
 		-- owner.status.weapon_level = owner.status.weapon_level - secondary_weapon_pepernoot_weapon_level_cost
 		owner:emit_weapon_changed()
-		owner.events:emit('fire_pepernoot')
+		owner:emit('fire_pepernoot')
 	end,
 })
 
@@ -70,7 +70,7 @@ actioneffects.register_effect('spyglass', {
 	end,
 	handler = function(owner)
 		local lithograph<const> = owner.room:find_near_lithograph(owner)
-		owner.events:emit('lithograph.request', {
+		owner:emit('lithograph.request', {
 			text_line = lithograph.text,
 		})
 	end,
@@ -94,12 +94,12 @@ actioneffects.register_effect('halo', {
 		if from_world then
 			castle:halo_teleport_to_room_1(false)
 			owner:begin_waiting_halo_banner()
-			owner.events:emit('halo_resolved_from_world')
+			owner:emit('halo_resolved_from_world')
 			return
 		end
 		local switch<const> = castle:halo_teleport_to_room_1(true)
 		owner:apply_halo_teleport_arrival(switch)
-		owner.events:emit('halo_resolved_in_castle')
+		owner:emit('halo_resolved_in_castle')
 	end,
 })
 

@@ -1,4 +1,4 @@
-#include "machine/cpu/numeral.h"
+#include "machine/cpu/values/numeral.h"
 
 #include <cstdio>
 #include <cstdlib>

@@ -71,7 +71,7 @@ export class StudioSessions {
 			await this.builds.artifacts.retain(`sessions/${info.id}`, artifact.id);
 			try {
 				const host = await HeadlessStudio.open({ workspaceRoot: this.builds.workspace, project: job.project, systemRomPath,
-					cartridgeSlots: [cartridgeRomPath, null], sourceAccess: request.sourceAccess, recoveryIdentity: request.requestId });
+					cartridgeRomPath, sourceAccess: request.sourceAccess, recoveryIdentity: request.requestId });
 				if (this.closing) { await host.shutdown(); throw new Error('Studio sessions are shutting down'); }
 				if (host.closed) throw new Error('Headless Studio exited during startup');
 				const session: HostedSession = { info, host, unlisten: undefined };

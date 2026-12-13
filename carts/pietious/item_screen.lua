@@ -100,7 +100,7 @@ function item_screen:shift_secondary_weapon_selection(direction)
 		end
 	end
 	if self.secondary_weapon_selection_index ~= previous_index then
-		self.events:emit('select')
+		self:emit('select')
 	end
 	self:apply_selected_secondary_weapon()
 end

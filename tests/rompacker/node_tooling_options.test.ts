@@ -17,7 +17,6 @@ test('node tooling resolves artifact-owned ROM paths and mode defaults', () => {
 	assert.deepEqual(command.options, {
 		debug: true,
 		romPath: path.resolve('dist/game.debug.rom'),
-		slot1Path: '',
 		frameIntervalMs: 20,
 		ttlMs: 60_000,
 		systemRomPath: path.resolve('dist/system/bmsx-bios.debug.rom'),
@@ -47,8 +46,6 @@ test('node tooling explicit paths and TTL are authoritative', () => {
 		'custom/cart.bin',
 		'--system-rom',
 		'custom/system.bin',
-		'--slot1',
-		'custom/data.bin',
 		'--ttl',
 		'2.5',
 	], true, 20);
@@ -57,7 +54,6 @@ test('node tooling explicit paths and TTL are authoritative', () => {
 	assert.equal(command.options.debug, false);
 	assert.equal(command.options.romPath, path.resolve('custom/cart.bin'));
 	assert.equal(command.options.systemRomPath, path.resolve('custom/system.bin'));
-	assert.equal(command.options.slot1Path, path.resolve('custom/data.bin'));
 	assert.equal(command.options.ttlMs, 2_500);
 	assert.deepEqual(command.options.mode, { kind: 'plain' });
 });

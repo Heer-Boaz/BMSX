@@ -60,7 +60,7 @@ export async function prepareWorkbenchRuntime(
 ): Promise<RuntimeIdeState> {
 	const sources = createRuntimeSourceState(
 		media.system,
-		media.cartridgeSlots,
+		media.cartridge,
 		sourceBindings,
 	);
 	const viewport = presenter.viewportSize;
@@ -87,9 +87,9 @@ export async function prepareWorkbenchRuntime(
 		{ width: viewport.x, height: viewport.y },
 		sources,
 		createGraphLayoutEngine,
-		(systemRom, cartridgeSlots, model, input) => new OffscreenMachine(systemRom, cartridgeSlots, model, input),
-		(systemRom, cartridgeSlots, model, input, program) => new PlayRuntimeSession(
-			new OffscreenMachine(systemRom, cartridgeSlots, model, input), program, audioOutput.device, logOutput),
+		(systemRom, cartridgeRom, model, input) => new OffscreenMachine(systemRom, cartridgeRom, model, input),
+		(systemRom, cartridgeRom, model, input, program) => new PlayRuntimeSession(
+			new OffscreenMachine(systemRom, cartridgeRom, model, input), program, audioOutput.device, logOutput),
 		connectAssistant,
 		observeConversation,
 	);

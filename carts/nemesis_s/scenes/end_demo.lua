@@ -23,7 +23,7 @@ function end_demo_scene.register()
 			{
 				member_id = 'caption',
 				definition_id = caption.definition_id,
-				position = { x = 0, y = 8 },
+				x = 0, y = 8,
 				options = { order = 1 },
 			},
 			{

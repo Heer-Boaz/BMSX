@@ -1,62 +1,10 @@
 import { OpCode, ValueMoveKind, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
-import type { SourceRange } from '../../source_range';
-import { cloneSourceRange } from '../source_range';
 import type { Instruction } from './index';
 
 export const isRegisterOperand = (instruction: Instruction, rkBit: number, operand: number): boolean =>
 	(instruction.rkMask & rkBit) === 0 || operand >= 0;
 
 const lastRegisterInRange = (base: number, count: number): number => base + Math.max(count - 1, 0);
-
-export const cloneInstruction = (instruction: Instruction): Instruction => ({
-	op: instruction.op,
-	a: instruction.a,
-	b: instruction.b,
-	c: instruction.c,
-	disp: instruction.disp,
-	format: instruction.format,
-	rkMask: instruction.rkMask,
-	target: instruction.target,
-	callProtoIndex: instruction.callProtoIndex,
-	closureAddressRegister: instruction.closureAddressRegister,
-	symbolicReloc: instruction.symbolicReloc,
-	statementRange: instruction.statementRange,
-	resumeRange: instruction.resumeRange,
-	resumeId: instruction.resumeId,
-	inlineCallSites: instruction.inlineCallSites,
-});
-
-export function duplicateStatementRange(
-	range: SourceRange,
-	statementRanges: Map<SourceRange, SourceRange>,
-): SourceRange {
-	let duplicate = statementRanges.get(range);
-	if (duplicate === undefined) {
-		duplicate = cloneSourceRange(range);
-		statementRanges.set(range, duplicate);
-	}
-	return duplicate;
-}
-
-export function cloneDuplicatedInstruction(
-	instruction: Instruction,
-	statementRanges: Map<SourceRange, SourceRange>,
-): Instruction {
-	const duplicate = cloneInstruction(instruction);
-	if (duplicate.statementRange !== undefined) {
-		duplicate.statementRange = duplicateStatementRange(
-			duplicate.statementRange,
-			statementRanges,
-		);
-	}
-	if (duplicate.resumeRange !== undefined) {
-		duplicate.resumeRange = duplicateStatementRange(
-			duplicate.resumeRange,
-			statementRanges,
-		);
-	}
-	return duplicate;
-}
 
 export const computeMaxRegister = (instructions: Instruction[]): number => {
 	let maxRegister = 0;
@@ -75,6 +23,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 
 			case OpCode.GETGL:
 			case OpCode.NEWT:
+			case OpCode.TDUP:
 			case OpCode.CLOSURE:
 			case OpCode.GETUP:
 			case OpCode.MFC0:
@@ -89,6 +38,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				break;
 
 			case OpCode.SETGL:
+			case OpCode.ERRNNIL:
 			case OpCode.SETUP:
 			case OpCode.MTC0:
 			case OpCode.JMPIF:
@@ -162,14 +112,18 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.TBC:
 				updateMax(instruction.a);
 				break;
-			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 				updateMax(instruction.a + 2);
 				break;
+			case OpCode.ISNEXT:
+			case OpCode.ITERL:
+				updateMax(instruction.a);
+				break;
+			// CALL A,3,C on the iterator, state and control: A..A+2 and the results.
 			case OpCode.ITERN:
 				updateMax(instruction.a + 2);
-				updateMax(lastRegisterInRange(instruction.b, instruction.c));
+				updateMax(instruction.a + decodeValueCount(instruction.c, 0) - 1);
 				break;
 			case OpCode.VARARG:
 				updateMax(instruction.a);
@@ -204,6 +158,7 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 		case OpCode.LOADKR:
 		case OpCode.LOADNIL:
 		case OpCode.NEWT:
+		case OpCode.TDUP:
 		case OpCode.NOT:
 		case OpCode.CLOSURE:
 		case OpCode.GETUP:
@@ -211,17 +166,5 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 			return true;
 		default:
 			return false;
-	}
-};
-
-export const pushRegister = (registers: number[], register: number): void => {
-	if (register >= 0) {
-		registers.push(register);
-	}
-};
-
-export const pushRegisterRange = (registers: number[], base: number, count: number): void => {
-	for (let offset = 0; offset < count; offset += 1) {
-		pushRegister(registers, base + offset);
 	}
 };

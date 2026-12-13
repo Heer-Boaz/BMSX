@@ -18,13 +18,11 @@ function tile_collision_component.new(owner, configuration, id_local)
 	self.previous_collision_key = nil
 	self.current_payload = {
 		phase = false,
-		component_id = false,
 		component_local_id = false,
 		collision_key = false,
 	}
 	self.previous_payload = {
 		phase = false,
-		component_id = false,
 		component_local_id = false,
 		collision_key = false,
 	}

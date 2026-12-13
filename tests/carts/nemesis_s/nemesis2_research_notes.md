@@ -14,9 +14,9 @@
 - Decoder: the Z80 decoder from the pinned `.external/py-msx-emulator`
   checkout (`c509f70076d5309dead6617362cb926014f53ff7`). The generic ROM-window,
   mapper-bank and byte-search primitives live in
-  `scripts/research/msx/z80_rom.py`.
+  `carts/nemesis_s/dev/tools/msx_research/z80_rom.py`.
 - Nemesis 2 address profile:
-  - `scripts/nemesis_s/disassemble_nemesis2.py`
+  - `carts/nemesis_s/dev/tools/disassemble_nemesis2.py`
   - Run with: `python3 -m scripts.nemesis_s.disassemble_nemesis2`
 - Entry disassembly output:
   - `.external/nemesis2rom/disasm_entry_0x4090.txt`
@@ -29,7 +29,7 @@
 - Mapper-window formula used by the stage-4 dump:
   - physical ROM offset = `bank * 0x2000 + (cpu_address & 0x1fff)`
 - Runtime branch/state traces and screenshots use the same pinned emulator:
-  - `scripts/nemesis_s/trace_nemesis2.py`
+  - `carts/nemesis_s/dev/tools/trace_nemesis2.py`
   - `python3 -m scripts.nemesis_s.trace_nemesis2 stage1_sodom`
   - `python3 -m scripts.nemesis_s.trace_nemesis2 stage4_ray_open`
   - `python3 -m scripts.nemesis_s.trace_nemesis2 stage4_ray_lifecycle`
@@ -226,7 +226,7 @@ timeline frame boundaries, and the ray remains an independent world object.
   throughout the active presentation rather than to an opaque black image.
 - `DrawTileList` saves each row origin and applies `0xFE` offsets cumulatively
   to that retained origin. The checked PNG is rebuilt by
-  `scripts/nemesis_s/extract_metal_gear_konami_logo.mjs`; treating every offset
+  `carts/nemesis_s/dev/tools/extract_metal_gear_konami_logo.mjs`; treating every offset
   as relative to the first row misaligns the lower four tile rows.
 - `DrawKonamiLogo` initializes counters `60` and `49`, consumes the first
   VBlank without a copy, and then exposes one scanline every two VBlanks. The
@@ -371,7 +371,7 @@ timeline frame boundaries, and the ray remains an independent world object.
   the normal laser, `0x0E` for up-laser and `0x1A` for Extended Laser. The
   extracted AEM assets retain their corresponding priority order: bullet,
   normal laser, up-laser, Extended Laser.
-- `scripts/nemesis_s/rebuild_nemesis2_weapon_pngs.mjs` rebuilds the exact TMS
+- `carts/nemesis_s/dev/tools/rebuild_nemesis2_weapon_pngs.mjs` rebuilds the exact TMS
   sprite and Graphic-2 source records. `extract_nemesis2_weapon_audio.py`
   reproduces the source-machine fire paths and captures only their dedicated
   PSG/SCC effect channel, excluding the retained stage-music channels.

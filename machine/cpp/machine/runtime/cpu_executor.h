@@ -15,21 +15,17 @@ enum class CpuExecutionResult {
 	Halted,
 	Yielded,
 	ExecutionStopped,
-};
-
-enum class CpuSuspendedRunResult {
-	Completed,
-	Yielded,
-	Halted,
-	ExecutionStopped,
+	// A completion frame returned to a live caller (RunResult::Returned): the host call is over.
+	Returned,
 };
 
 class CpuExecutionState {
 public:
 	bool runStoppedCpu(Runtime& runtime, FrameState& frameState);
+	// Runs until the budget, a halt, an execution stop or the return of a
+	// completion frame.
 	CpuExecutionResult runWithBudget(Runtime& runtime, FrameState& frameState);
 	InstructionStepResult runInstruction(Runtime& runtime, FrameState& frameState);
-	CpuSuspendedRunResult runSuspendedUntilDepth(Runtime& runtime, int targetDepth, int cycleBudget = MAX_CPU_SLICE_CYCLES, u32 targetThread = 0u);
 
 private:
 	enum class CpuSliceResult : uint8_t {
@@ -37,9 +33,9 @@ private:
 		Advanced,
 		InstructionYielded,
 		InstructionHalted,
-		ParkedAllocation,
 		ExecutionStopped,
 		Halted,
+		Returned,
 	};
 
 	CpuSliceResult runSlice(

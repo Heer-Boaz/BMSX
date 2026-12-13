@@ -1,7 +1,6 @@
 import type { ScenarioRun } from '../../../testing/scenario/result_service';
 import type { PublishedBuildOpenResult } from '../builds';
 import { decodeWorkspaceToolRequest } from './workspace_tool_protocol';
-import type { HotResumeService } from '../execution/hot_resume';
 import type { RuntimeEventHistory } from '../../../runtime/event_history';
 import type { RuntimeGpuHistory } from '../../../runtime/gpu_history';
 import type { RuntimeGteHistory } from '../../../runtime/gte_history';
@@ -36,7 +35,7 @@ export class WorkspaceToolService {
 		private readonly navigation: RuntimeFrameNavigation, private readonly capture: GameImageCapture,
 		private readonly luaEvaluation: RuntimeLuaEvaluation, private readonly debuggerExecution: RuntimeDebuggerExecution,
 		private readonly actors: ActorExecutionService, private readonly behaviors: BehaviorSourceDocuments,
-		private readonly saves: TextFileSaveService, private readonly boots: BootService, private readonly hotResumes: HotResumeService,
+		private readonly saves: TextFileSaveService, private readonly boots: BootService,
 		private readonly events: RuntimeEventHistory, private readonly gte: RuntimeGteHistory, private readonly gpu: RuntimeGpuHistory,
 		private readonly clock: HostClock, public revealTestRun?: (run: ScenarioRun) => void) {
 		this.unbindWorkspace = models.onWillClear(() => this.clear());
@@ -48,7 +47,7 @@ export class WorkspaceToolService {
 		const context = new WorkspaceToolContext(
 			new WorkspaceSourceTools(this.models, this.sources.catalog, this.diagnostics, connection, this.behaviors, this.saves, this.clock, this.sources),
 			new WorkspaceTestTools(this.testRuns, connection, this.revealTestRun),
-			new WorkspaceRuntimeTools(this.inspection, this.navigation, this.capture, this.luaEvaluation, this.debuggerExecution, this.actors, this.boots, this.hotResumes, this.events, this.gte, this.gpu, connection),
+			new WorkspaceRuntimeTools(this.inspection, this.navigation, this.capture, this.luaEvaluation, this.debuggerExecution, this.actors, this.boots, this.events, this.gte, this.gpu, connection),
 			connection, () => this.contexts.delete(context), this.openBuild);
 		this.contexts.add(context);
 		return context;

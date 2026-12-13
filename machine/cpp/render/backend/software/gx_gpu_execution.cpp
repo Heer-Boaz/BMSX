@@ -53,7 +53,7 @@ void executeGxGpuSoftwareVramCommands(GxGpuSoftwareState& software, const GxGpuD
 
 void captureGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, GxGpu& gxGpu, GxUploadProfileFrame* profile) {
 	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
-	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.executedCommandCount, profile);
+	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.commandCount, profile);
 	auto* snapshotBytes = reinterpret_cast<u8*>(software.textureLatchScratch.data());
 	for (size_t wordIndex = 0u; wordIndex < software.vram.size(); ++wordIndex) {
 		const u16 word = software.vram[wordIndex];

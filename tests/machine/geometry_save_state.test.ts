@@ -1,5 +1,4 @@
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -104,7 +103,7 @@ import type { GeometryController } from '../../machine/ts/machine/devices/geomet
 import type { GeometryControllerState } from '../../machine/ts/machine/devices/geometry/save_state';
 
 function makeMachine(): Machine {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const input = {
 		getPlayerInput: () => ({
 			checkActionTriggered: () => false,

@@ -62,12 +62,12 @@ local build_scroll_timeline<const> = function(line_count, reached_end_event)
 end
 
 local request_story_finish<const> = function(self)
-	self.events:emit('story_finish')
+	self:emit('story_finish')
 	return '/story/requested'
 end
 
 local request_epilogue_finish<const> = function(self)
-	self.events:emit('epilogue_finish')
+	self:emit('epilogue_finish')
 	return '/epilogue/requested'
 end
 
