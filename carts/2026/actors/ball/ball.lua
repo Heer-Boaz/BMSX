@@ -1,15 +1,21 @@
+local world_object<const> = require('cartlib/world/world_object')
+local prefab<const> = require('cartlib/world/prefab')
 local ball_flags<const> = require('rules/ball_flags')
 local effects<const> = require('game/field_effects')
 local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 local ball_actor<const> = {}
-ball_actor.__index=ball_actor
+setmetatable(ball_actor, { __index = world_object })
 
 -- x/y/z are signed 16.16; these are the live registers, not the truncated
 -- actor-record words. Their integer half is exposed by the original stores.
-function ball_actor.new()
-	return setmetatable({parked=false,kicks=0,land_x=0,land_y=0,land_ticks=0,x=0,y=0xe80<<16,z=0,vx=0,vy=0,vz=0,speed=0,heading=0xc0,flags=0,
-		old_speed=0,old_heading=0xc0,last_x=0,last_y=0,radius=0xe0,inner=0x58,spin=0},ball_actor)
+function ball_actor.register()
+	prefab.define({
+		def_id = 'ball',
+		class = ball_actor,
+		defaults = {parked=false,kicks=0,land_x=0,land_y=0,land_ticks=0,x=0,y=0xe80<<16,z=0,vx=0,vy=0,vz=0,speed=0,heading=0xc0,flags=0,
+		old_speed=0,old_heading=0xc0,last_x=0,last_y=0,radius=0xe0,inner=0x58,spin=0},
+	})
 end
 
 -- 83a6..845e: leave the fractional halves alone when pulling the ball

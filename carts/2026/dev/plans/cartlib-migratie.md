@@ -16,7 +16,7 @@ en vervolgens `world.update` en `world.render`. De verdeling daarachter verschil
 | Referentie | Bruikbaar voor 2026 | Niet kopiëren |
 |---|---|---|
 | `pietious` | Expliciete volgorde van input, AEM, beweging, BT, action effects, FSM, eigen systemen, fysieke timelines, botsingen en visuele updates. Zie ook `enemies/paperfoe.lua` en `intro.lua`. | Een algemeen overlapresultaat beslist niet wie bij gelijktijdig balcontact wint. |
-| `nemesis_s` | Zeven spaces van intro t/m einddemo; eigen vluchtgedrag naast gedeelde systemen. Zie `stage.lua` en `enemies/sint_pop_flight_system.lua`. Framewerk en gameplay hebben eigen ritmes. | De verhouding 5/12 geeft hoogstens één gamestap per update. Dat past niet bij onze klok. |
+| `nemesis_s` | Zeven spaces van intro t/m einddemo; eigen vluchtgedrag naast gedeelde systemen. Zie `stage.lua` en `enemies/sint_pop_flight_system.lua`. Framewerk en gameplay hebben eigen ritmes. | De verhouding 5/12 geeft hoogstens één gamestap per update. Niet nodig bij één VBlank per voetbalstap. |
 | `2025` | Eén main-space; `director.lua` en `combat.lua` definiëren WorldObjects met prefabs en components. `presentation.lua` scheidt presentatie van regie. Geschikt voor beker, uitslagen en films. | Geen noodzaak voor een space per scène, een BT per speler of twee VBlanks per voetbalstap. |
 
 Controleer voor implementatie de actuele eigenaars in `cartlib/world/`:
@@ -25,38 +25,34 @@ Controleer voor implementatie de actuele eigenaars in `cartlib/world/`:
 voor het concrete probleem (bijvoorbeeld Google Research Football voor
 balcontact en teamcontrole). Externe voorbeelden bepalen geen spelregels.
 
-## Eerst bewijzen: drie klokken, één invoermonster
+## Gekozen klok en wereld
 
-Dit is de eerste ontwerpbeslissing, **vóór** het invoeren van een WorldObject.
-`cart.lua` wacht nu op VBlank, bemonstert de twee poorten één keer, en bepaalt
-op de APU-sampleklok hoeveel stappen vervallen zijn. `game/tick_clock.lua`
-levert voor stap n de deadline origin + ceil(n × 28296 × samplefrequentie /
-1667875), met gehele stappen en rest. De 320×224 actieve weergave binnen de
-320×240-modus van circa 50 Hz is geen klok van circa 58,944 spelticks/s.
+De veronderstelling dat de world-scheduler uitgebreid moet worden vervalt.
+Net als bij `nemesis_s` is de VBlank de bron. Die cart kiest 5/12 om
+minder vaak te simuleren. Hier programmeert `display.reset_320x240_arcade()`
+de bestaande PCRTC op 27 MHz × 40 / (9 × 3201 × 636) = 58,9438442 Hz.
+Dat wijkt ongeveer één stap per 21 dagen af van 1667875 / 28296 Hz.
+De wereld krijgt één frame- én gameplaystap per VBlank. Er is geen
+APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
 
-* Leg voor nul, één, twee en meer vervallen stappen vast: bemonsterde maskers,
-  flank van munt/start, aantal stappen, restfase, resultaat en presentatie.
-  Gebruik binnen één inhaalreeks hetzelfde masker. Een ingedrukte knop blijft
-  ingedrukt; een flank is geen tweede munt. Test ook telleromloop, pauze,
-  scèneovergang op de eerste van twee stappen en wachten op de GPU.
-* In de huidige `world.lua` kiest `run_gameplay_at_rate` hoogstens eenmaal
-  gameplay of alleen framewerk. De gameplayroute bevat óók framewerk.
-  Herhaald `world.update()` aanroepen zou die verantwoordelijkheden herhalen.
-  Controleer eerst of de actuele cartlib dit inmiddels zelfstandig kan.
-* Zo niet: ontwerp en test **bij de world-scheduler** een contract voor één
-  framebemonstering, N afzonderlijke gameplaystappen en één presentatiebesluit.
-  De cart bepaalt het voetbalritme, world de uitvoering van groepen. Behoud de
-  bestaande ritmes van alle drie referentiecarts. Geen tweede wereldloop in de
-  cart, geen kunstmatig ophogen van de tickdelta, geen gemiste stappen wissen.
-  Als het contract niet past, eerst dit knelpunt voorleggen en oplossen.
-* Behoud de twee meetmomenten: tribunes vóór de inhaalreeks, band en zo nodig
-  omroeper op de actuele sampletijd erna. Een wijziging in één stap volstaat
-  voor één presentatie van de laatste toestand. Geen bufferwissel zonder
-  presentatie. Controleer GPU-fence, VRAM-indeling en beeldherkomst.
-* `run_groups` publiceert structurele wijzigingen op groepsgrenzen. Een
-  klokwijziging of clear kan de resterende groepen afbreken. Maak expliciet in
-  welke stap nieuwe objecten meedoen. Laat een vervangende wedstrijd de
-  volgende verschuldigde stap ontvangen, niet de vorige of pas het volgende frame.
+* `vblank.wait(frame)` telt ook de interrupts die tijdens de vorige update of
+  GPU-fence plaatsvonden. De cart werkt bij tot de waargenomen grens en
+  presenteert hoogstens één pagina. Een langzame transfer kan dus nog
+  beelden kosten, maar schuift de simulatieklok niet blijvend op.
+* De inputsystemen van cartlib beheren de ICU. Een gemist hardwaremonster is
+  niet te reconstrueren: bij een lang geblokkeerde gast blijft het gelatchte
+  niveau staan. De munt- en startflanken komen uit de twee schakelbanken.
+  Tribunes blijven vóór de spelsimulatie, band en omroeper erna, op APU-tijd.
+* De sessie is een persistent WorldObject met een cabinet-FSM en een
+  CustomVisualComponent. De negatieve fasecodes zijn voor beeld en replay,
+  niet voor de besturing van de FSM. De wedstrijd is een scène van 25
+  WorldObjects. De 22 spelersslots zijn vaste scèneleden. Bij vervanging
+  verdwijnt de oude scène als geheel. De koppelingen van de nieuwe wedstrijd
+  worden in `onspawn` gepubliceerd, vóór de volgende speltick.
+* `dev/tools/replay_cup_ticks.lua` levert uitsluitend de opgenomen
+  schakelstanden aan de sessie en draait de echte gameplay-FSM via
+  `world.update()`. De proef controleert geen presentatie of PCM. Historische
+  hostinvoer bij circa 50 Hz is geen speltickreplay bij de nieuwe frequentie.
 
 ## Waar komen beslissingen te liggen?
 

@@ -1,3 +1,4 @@
+require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local match<const> = require('game/match')
 local cup<const> = require('game/cup')

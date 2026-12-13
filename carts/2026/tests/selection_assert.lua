@@ -1,15 +1,18 @@
+require('tests/football_world')
+local world<const> = require('cartlib/world/world')
+local step<const> = require('tests/cabinet_start').step
 local cabinet<const> = require('game/cabinet')
 
 -- Same relative switch edges as capture_selection.lua, starting the clock
 -- on the first paid Start. Nothing writes the RNG, timer, teams or score.
 local run<const> = function(t,route)
-	local m=cabinet.enter(0,0,0,0)
-	cabinet.advance(m,64);cabinet.advance(m,0)
-	if route==2 or route==3 or route==4 or route==5 or route==7 then cabinet.advance(m,0x4000);cabinet.advance(m,0) end
-	for i=1,3 do cabinet.advance(m,0) end
+	local m=world.spawn('session')
+	step(m,64);step(m,0)
+	if route==2 or route==3 or route==4 or route==5 or route==7 then step(m,0x4000);step(m,0) end
+	for i=1,3 do step(m,0) end
 	local keys=128
 	if route==2 or route==3 then keys=0x8080 elseif route==5 then keys=0x8000 end
-	cabinet.advance(m,keys)
+	step(m,keys)
 	assert(m.phase==cabinet.choose)
 	for tick=1,2600 do
 		keys=0
@@ -30,8 +33,9 @@ local run<const> = function(t,route)
 			if tick>=920 and tick<=968 and (tick-920)%12==0 then keys=8
 			elseif tick==1000 or tick==1015 then keys=2 end
 		end
-		local _,next<const> = cabinet.advance(m,keys)
-		if next then
+		step(m,keys)
+		local next<const> = m.current
+		if next~=m then
 			t:log('field at '..tick..' rng '..next.rng..' teams '..next.teams[0].id..'/'..next.teams[1].id)
 			return next
 		end

@@ -1,3 +1,5 @@
+local world_object<const> = require('cartlib/world/world_object')
+local prefab<const> = require('cartlib/world/prefab')
 local discipline<const> = require('actors/footballer/discipline')
 local timing<const> = require('content/action_timing')
 local ball_flags<const> = require('rules/ball_flags')
@@ -24,24 +26,47 @@ local footballer_actor<const> = {
 	enter_formation=movement.approach, set_ready_stance=movement.ready,
 	animate=movement.animate, publish_pose=movement.publish, stand=movement.stand,
 }
-footballer_actor.__index=footballer_actor
+setmetatable(footballer_actor, { __index = world_object })
 
-function footballer_actor.new(team,side,slot)
+function footballer_actor.register()
+	prefab.define({
+		def_id = 'footballer',
+		class = footballer_actor,
+		defaults = {
+			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face=0,
+			z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0,
+			new_turn=true, last_receiver=-1, play=0, aerial=0, place=0, pose_stride=8, kick_graphic=0,
+			plain=0, gait=0, side_gait=0, idle=0, stride=0, overlay=0, graphic=field_kit.ready,
+			layer2=0, layer3=0, moving=false, action=0, pose_next=0, pose_wait=0, approach=false,
+			bearing=0, distance=0, scan_left=1, work_dist=0xff000000, mark_dist=0xff000000,
+			lane=0, aim_x=0, aim_y=0, turn_sign=0, last_face=0, command=63, last_command=63,
+			turn_graphic=0, turn_hold=0, pivot_left=0, pivot_frames=0, pivot_base=0, pivot_face=0,
+			turn_command=0, task=0, remaining=0, switch_wait=0, pursuing=false, defending=false,
+			slide_speed=0, sliding=false, reaction=false, hit_step=0, hit_flags=0, hit_speed=0,
+			hit_dz=0, hit_heading=0,
+		},
+	})
+end
+
+function footballer_actor:initialize()
+	local team<const> = self.scene.members.match.teams[self.side]
 	local rows<const>: *u16 = team.formation
-	local idx<const> = slot*3
-	-- dc54 selects the ROM starting eleven, mirroring the X word for team 2.
-	local x<const> = s16(side==0 and rows[idx+1] or -rows[idx+1])
-	local footballer<const> = setmetatable({is_goalkeeper=false,slot=slot,last_port=0,goals=0,fouls=0,face=0,role=rows[idx],lanes=team.lanes+12*rows[idx],receivers=team.receivers+8*rows[idx],
-		attack_bonus=team.attack,defend_bonus=team.defend,side=side,x=x,y=rows[idx+2],z=0,home_x=x,home_y=rows[idx+2],
-		facing=0,target=0,walk=team.walk,dribble=team.dribble,challenge_skill=team.challenge,boost=0,has_ball=false,held_ticks=0,new_turn=true,receiver=nil,last_receiver=-1,play=0,aerial=0,place=0,pose_stride=8,kick_graphic=0,
-		plain=0,gait=0,side_gait=0,idle=0,stride=0,overlay=0,graphic=field_kit.ready,layer2=0,layer3=0,moving=false,action=0,pose_next=0,pose_wait=0,kit=side,approach=false,
-		bearing=0,distance=0,scan_left=1,work_dist=0xff000000,mark_dist=0xff000000,
-		work_mark=nil,mark=nil,lane=0,aim_x=0,aim_y=0,turn_sign=0,last_face=0,
-		command=63,last_command=63,turn_graphic=0,turn_hold=0,pivot_left=0,pivot_frames=0,pivot_base=0,pivot_face=0,turn_command=0,task=0,remaining=0,switch_wait=0,pursuing=false,defending=false,slide_speed=0,sliding=false,reaction=false,hit_step=0,hit_flags=0,hit_speed=0,hit_dz=0,hit_heading=0,draw_z=0,attacker=nil},footballer_actor)
-	-- 9d2c..9d7e: the players nearest the spot walk in, not a loaded frame.
-	if x>=0 and x<0x600 then footballer.x=x+0x600;footballer.target=128;footballer.approach=true
-	elseif x<0 and x > -0x600 then footballer.x=x-0x600;footballer.target=0;footballer.approach=true end
-	return footballer
+	local idx<const> = self.slot*3
+	local x<const> = s16(self.side==0 and rows[idx+1] or -rows[idx+1])
+	self.role = rows[idx]
+	self.lanes = team.lanes+12*self.role
+	self.receivers = team.receivers+8*self.role
+	self.attack_bonus,self.defend_bonus = team.attack,team.defend
+	self.walk,self.dribble,self.challenge_skill = team.walk,team.dribble,team.challenge
+	self.kit = self.side
+	self.home_x,self.home_y = x,rows[idx+2]
+	self.x,self.y = x,self.home_y
+	-- The two players nearest the spot walk in from outside the circle.
+	if x>=0 and x<0x600 then
+		self.x=x+0x600;self.target=128;self.approach=true
+	elseif x<0 and x > -0x600 then
+		self.x=x-0x600;self.approach=true
+	end
 end
 
 -- Yielding actions already in flight still own the actor at a stoppage.

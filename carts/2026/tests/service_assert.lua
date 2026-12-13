@@ -1,3 +1,4 @@
+require('tests/football_world')
 local state<const> = require('actors/goalkeeper/states')
 local assign<const> = require('game/controls').assign
 local field_entry<const> = require('tests/field_entry').players

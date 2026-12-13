@@ -1,3 +1,6 @@
+require('tests/football_world')
+local world<const> = require('cartlib/world/world')
+local step<const> = require('tests/cabinet_start').step
 local field_entry<const> = require('tests/field_entry').players
 local cabinet<const> = require('game/cabinet')
 local cup<const> = require('game/cup')
@@ -89,20 +92,26 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		assert(m.result.scene==finish.game_over)
 	end,
 	credits_end_without_input_and_return_unspent_coins=function()
+		local director<const> = world.spawn('session',{credits=1})
+		for i=1,3 do step(director,0) end
+		step(director,128)
+		while director.current==director do step(director,0) end
+		director.current.scene:dispose()
 		local m=field_entry(cup.new(0x13,0,0),0xb,7,21,2)
+		director.current=m
 		m.credits=2;m.rng=0x2a2f
 		full_time(m,1,0)
-		for t=1,480+338 do cabinet.advance(m,0) end
+		for t=1,480+338 do step(director,0) end
 		assert(m.result.ending==3 and m.result.scene==finish.credits_roll)
 		local presented=false
 		for t=1,5809 do
-			cabinet.advance(m,0)
+			step(director,0)
 			if m.result.publisher then presented=true end
 			if t==5808 then assert(m.result.scene==finish.credits_roll) end
 		end
 		assert(presented and m.result.scene==finish.game_over)
-		for t=1,368 do local _,next<const> = cabinet.advance(m,0);assert(not next) end
-		local _,next<const> = cabinet.advance(m,0);m=next
+		for t=1,368 do step(director,0);assert(director.current==m) end
+		step(director,0);m=director.current
 		assert(m.phase==cabinet.start and m.credits==2)
 	end,
 	roulette_times_out_without_player_and_continue_keeps_country=function()

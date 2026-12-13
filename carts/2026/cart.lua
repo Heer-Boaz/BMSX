@@ -19,8 +19,9 @@ input.push_context(1,'cabinet',{move_up={'ArrowUp'},move_down={'ArrowDown'},move
 input.add_player(2)
 input.push_context(2,'cabinet',{move_up={'KeyW'},move_down={'KeyS'},move_left={'KeyA'},move_right={'KeyD'},
 	shoot={'KeyF'},pass={'KeyG'},coin={'Digit6'},join={'Digit2'}},pads)
-tournament = world.spawn('session')
+local director<const> = world.spawn('session')
 world.start()
+tournament = director
 world.render()
 
 -- Each physical frame is one world tick. A long transfer can span
@@ -31,7 +32,7 @@ while true do
 	local redraw = false
 	repeat
 		world.update()
-		redraw = redraw or tournament.redraw
+		redraw = redraw or director.redraw
 		frame = frame + 1
 	until frame == edge
 	if redraw then world.render() end

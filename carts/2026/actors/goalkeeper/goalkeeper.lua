@@ -1,3 +1,5 @@
+local world_object<const> = require('cartlib/world/world_object')
+local prefab<const> = require('cartlib/world/prefab')
 local ball_flags<const> = require('rules/ball_flags')
 local penalties<const> = require('actors/goalkeeper/penalties')
 local possession<const> = require('services/possession')
@@ -20,7 +22,7 @@ local goalkeeper_actor<const> = {
 	take_goal_kick=distribution.take_goal_kick,
 	prepare_penalty=penalties.prepare, defend_penalty=penalties.defend, try_save_penalty=penalties.try_save,
 }
-goalkeeper_actor.__index=goalkeeper_actor
+setmetatable(goalkeeper_actor, { __index = world_object })
 
 -- A captain entering or leaving changes the team stats, not the actor.
 function goalkeeper_actor:apply_team_skills(team,difficulty,has_controller)
@@ -30,16 +32,32 @@ function goalkeeper_actor:apply_team_skills(team,difficulty,has_controller)
 	self.arc_x,self.arc_y=0x340+reach*8,0x600+reach*4
 end
 
-function goalkeeper_actor.new(team,side,difficulty)
+function goalkeeper_actor.register()
+	prefab.define({
+		def_id = 'goalkeeper',
+		class = goalkeeper_actor,
+		defaults = {
+			is_goalkeeper=true, visible=false, slot=10, goals=0, fouls=0, face=0, z=0, draw_z=0, fz=0,
+			walking=false, closing=false, break_left=0, break_frame=0, break_cell=0, gait=0,
+			graphic=kit.ready_outer_layer, layer2=0, layer3=0, layer4=0, has_ball=false,
+			distribution_stage=state.distribution.none, distribution_ticks=0, plain=0, boost=0,
+			command=63, last_command=63, distance=65535, seen_kick=0, flight=false,
+			save_stage=state.save.tracking, movement=state.movement.action_pose, line_x=0, line_y=0,
+		},
+	})
+end
+
+function goalkeeper_actor:initialize()
+	local match<const> = self.scene.members.match
+	local team<const> = match.teams[self.side]
 	local rows<const>: *u16 = team.formation+60
-	local x<const>,y<const> = s16(side==0 and rows[1] or -rows[1]),rows[2]
-	local keeper<const> = setmetatable({is_goalkeeper=true,side=side,slot=10,role=rows[0],goals=0,fouls=0,face=0,x=x,y=y,z=0,draw_z=0,fx=(x<<16)|(x<0 and 65535 or 0),fy=y<<16,fz=0,
-		facing=side==0 and 128 or 0,kit=side,
-		walking=false,closing=false,
-		break_left=0,break_frame=0,break_cell=0,gait=0,graphic=kit.ready_outer_layer,layer2=0,layer3=0,has_ball=false,
-		distribution_stage=state.distribution.none,distribution_ticks=0,layer4=0,plain=0,boost=0,command=63,last_command=63,distance=65535,seen_kick=0,flight=false,save_stage=state.save.tracking,movement=state.movement.action_pose,line_x=0,line_y=0},goalkeeper_actor)
-	keeper:apply_team_skills(team,difficulty,false)
-	return keeper
+	local x<const>,y<const> = s16(self.side==0 and rows[1] or -rows[1]),rows[2]
+	self.role = rows[0]
+	self.x,self.y = x,y
+	self.fx,self.fy = (x<<16)|(x<0 and 65535 or 0),y<<16
+	self.facing = self.side==0 and 128 or 0
+	self.kit = self.side
+	self:apply_team_skills(team,match.difficulty,false)
 end
 
 -- 13368 / 12c34: the ready pose and the keeper on his arc both submit

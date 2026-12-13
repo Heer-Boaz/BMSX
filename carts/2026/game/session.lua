@@ -1,3 +1,4 @@
+local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local custom_visual<const> = require('cartlib/component/custom_visual_component')
@@ -14,16 +15,14 @@ local pitch<const> = require('video/pitch')
 local session<const> = {}
 setmetatable(session, { __index = world_object })
 
-function session:initialize()
-	self.current = cabinet.enter(0,0,0,0)
-	self.redraw = true
-end
-
 function session.register()
+	cabinet.register()
 	prefab.define({
 		def_id = 'session',
 		class = session,
+		defaults = {buttons=0, keys=0, credits=0, rng=0, clock=0},
 		components = {
+			fsm_component.factory({'cabinet'}),
 			custom_visual.factory({ id_local = 'screen', draw = pitch.draw }),
 		},
 	})
@@ -44,12 +43,6 @@ local read_switches<const> = function()
 	if tournament.current.phase >= phase.field_entry then stands.update(apu.sample_sequence()) end
 end
 
-local play<const> = function()
-	local changed<const>, replacement<const> = cabinet.advance(tournament.current, tournament.buttons)
-	if replacement then tournament.current = replacement end
-	tournament.redraw = changed
-end
-
 local play_audio<const> = function()
 	local now<const> = apu.sample_sequence()
 	music.band.update(now)
@@ -57,7 +50,6 @@ local play_audio<const> = function()
 end
 
 session.controls_tick = { group = group.input, clock_source = clock.gameplay, update = read_switches }
-session.gameplay_tick = { group = group.gameplay, clock_source = clock.gameplay, update = play }
 session.audio_tick = { group = group.animation, clock_source = clock.frame, update = play_audio }
 
 return session

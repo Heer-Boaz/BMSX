@@ -62,6 +62,7 @@ local runs<const> = {
 }
 
 local compare<const> = function(t,f,kind,prior)
+	t:wait_until('world started',function() return tournament~=nil end,100)
 	local e<const> = runs[kind]
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local b<const>,s<const>,c<const> = m.ball,m.score,m.tracking

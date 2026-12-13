@@ -1,5 +1,5 @@
 -- Offline regression entry, not cart code. Replay the paid cup by arcade
--- tick, with no scheduler, renderer, pilot decisions or state injections.
+-- tick, through the gameplay FSM, without host input, rendering or state injections.
 -- The input asset is one cabinet button mask per tick. The reference words
 -- below are observations only, never inputs to the cabinet.
 module<entry>
@@ -23,11 +23,22 @@ rodata expected: u32[] = {
 	0x3520a46a, 0xdb1ea183, 0x4c0edd83, 0x49617aae,
 }
 
-local match=cabinet.enter(0,0,0,0)
+local world<const> = require('cartlib/world/world')
+local fsm_system<const> = require('cartlib/fsm/fsm_system')
+require('cartlib/gx/display').reset_320x240_arcade()
+world.configure({
+	framebuffer_count=2, gameplay_interval_vblanks=1, frame_interval_vblanks=1,
+	spaces={'main'}, ticks={fsm_system.gameplay_tick},
+})
+require('game/session').register()
+local director<const> = world.spawn('session')
+world.start()
+local match
 local digest,checkpoint,wins=0x811c9dc5,0,0
 for tick=1,tape.len do
-	local _<const>,next_match<const> = cabinet.advance(match,buttons[tick-1])
-	if next_match then match=next_match end
+	director.buttons=buttons[tick-1]
+	world.update()
+	match=director.current
 	digest=(((digest~match.tick)*16777619~match.phase)*16777619~match.rng)*16777619
 	if match.phase>=0 then
 		local ball<const>,score<const> = match.ball,match.score

@@ -1,3 +1,4 @@
+local step<const> = require('tests/cabinet_start').step
 local start<const> = require('tests/cabinet_start').start
 local cabinet<const> = require('game/cabinet')
 local finish<const> = require('game/full_time')
@@ -19,10 +20,10 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 			m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=1
 			if round==1 then m.rng=0x409 end
 			if round~=7 then
-				for tick=1,480 do cabinet.advance(m,0) end
+				for tick=1,480 do step(tournament,0) end
 				t:wait_until('opponent roulette',function()
 					local f<const> = m.result
-					-- The cabinet wheel ticks faster than the BMSX display. A
+					-- A long presentation may span several VBlanks. A
 					-- lap transition can be skipped entirely by presentation.
 					-- Compare with MAME at the observed transition and countdown.
 					return f and f.scene==finish.opponent_select and f.stage==1 and f.timer<=640 and
@@ -36,11 +37,11 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 				end
 				t:press('KeyX',3)
 				for tick=1,300 do
-					local _,next<const> = cabinet.advance(m,0)
-					if next then tournament.current=next;break end
+					step(tournament,0)
+					if tournament.current~=m then break end
 				end
 				assert(tournament.current~=m)
-				for tick=1,300 do cabinet.advance(tournament.current,0) end
+				for tick=1,300 do step(tournament,0) end
 			else
 				t:wait_until('World championship picture',function()
 					local f<const> = m.result

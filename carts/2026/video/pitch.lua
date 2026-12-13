@@ -22,7 +22,7 @@ local ball_spin<const>: *u8 = rom.resource('ic_ball_spin').addr
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 
 local turf<const> = require('video/field').draw
-local bound_teams,bound_revision
+local bound_match,bound_revision
 
 -- The World owns the page clear, command storage, fence and flip. Only
 -- the inner 224 lines accept field and cabinet graphics.
@@ -33,8 +33,8 @@ local draw<const> = function(component,batch)
 	if game.phase<match_phase.field_entry then
 		art.lighting(128);title.draw(batch,game);return
 	end
-	if bound_teams~=game.teams or bound_revision~=game.roster_revision then
-		art.bind_teams(game);bound_teams=game.teams;bound_revision=game.roster_revision
+	if bound_match~=game.id or bound_revision~=game.roster_revision then
+		art.bind_teams(game);bound_match=game.id;bound_revision=game.roster_revision
 	end
 	art.cycle(game.chroma)
 	local f<const> = game.result

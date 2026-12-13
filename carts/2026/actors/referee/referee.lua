@@ -1,3 +1,5 @@
+local world_object<const> = require('cartlib/world/world_object')
+local prefab<const> = require('cartlib/world/prefab')
 local ball_flags<const> = require('rules/ball_flags')
 local cues<const> = require('audio/field_cues')
 local match_phase<const> = require('rules/match_phase')
@@ -11,7 +13,7 @@ local strips<const> = require('content/referee_poses')
 local info<const> = require('game/player_info')
 local wait<const> = coroutine.yield
 local referee_actor<const> = {}
-referee_actor.__index=referee_actor
+setmetatable(referee_actor, { __index = world_object })
 
 -- A cue and a measured step belong to entering the pose, including the
 -- first one. Neither the decision nor its duration depends on the artwork.
@@ -23,8 +25,12 @@ end
 
 -- Referee task 20bc8/20bee. This US-FRA field entry already has the
 -- official facing the centre. The presentation releases him before P1.
-function referee_actor.new()
-	return setmetatable({x=0,y=0x1000<<16,facing=192,aim=192,busy=true,activity=state.watching,remaining=0,cell=0,pose=0,cycle=0,vx=0},referee_actor)
+function referee_actor.register()
+	prefab.define({
+		def_id = 'referee',
+		class = referee_actor,
+		defaults = {x=0,y=0x1000<<16,facing=192,aim=192,busy=true,activity=state.watching,remaining=0,cell=0,pose=0,cycle=0,vx=0},
+	})
 end
 
 -- 2071a: only a foul-producing contact asks the official. His view

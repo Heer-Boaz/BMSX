@@ -1,3 +1,4 @@
+require('tests/football_world')
 local grapple<const> = require('actors/footballer/grappling')
 local combat<const> = require('actors/footballer/duels')
 local hit<const> = require('actors/footballer/hit_reactions').hit

@@ -1,3 +1,6 @@
+local world_object<const> = require('cartlib/world/world_object')
+local prefab<const> = require('cartlib/world/prefab')
+local scene_library<const> = require('cartlib/world/scene_library')
 local ball_actor<const> = require('actors/ball/ball')
 local ball_flags<const> = require('rules/ball_flags')
 local possession<const> = require('services/possession')
@@ -26,36 +29,87 @@ local controls<const> = require('game/controls')
 local teams<const> = require('game/teams')
 local random<const> = require('game/random').advance
 
-local new<const> = function(cup,away,round,difficulty,turf,rng,field_clock)
-	local squads<const> = {[0]=teams.select(cup.side==0 and cup.country or away,0,difficulty),teams.select(cup.side==1 and cup.country or away,1,difficulty)}
-	local match<const> = {tick=-69,field_clock=field_clock,stand_zone=-1,credits=0,keys=0,players={},ball=ball_actor.new(),score=score.new(),net=net.new(),owner=nil,roster_revision=0,phase=match_phase.field_entry,line_pending=false,stop_x=0,stop_y=0,
-		scroll_x=0,scroll_y=160,spectators=0,crowd_frame=0,cheer=-1,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
-		bench=touchline.new(),goal_line=goal_line.new(),referee=referee.new(),cup=cup,teams=squads,turf=turf,rng=rng,round=round,difficulty=difficulty,skill=0,chroma=0,foot_sound_phase=0}
+local fixture<const> = {}
+setmetatable(fixture, { __index = world_object })
+
+function fixture.register()
+	ball_actor.register()
+	referee.register()
+	footballer_actor.register()
+	goalkeeper_actor.register()
+	prefab.define({
+		def_id = 'match',
+		class = fixture,
+		defaults = {
+			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0, phase=match_phase.field_entry,
+			line_pending=false, stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,
+			crowd_frame=0, cheer=-1, history=0, skill=0, chroma=0, foot_sound_phase=0,
+		},
+	})
+	-- Field order is independent of the World's active-object order. Even
+	-- a sent-off player keeps the same scene member until the final whistle.
+	local objects<const> = {
+		{member_id='match', definition_id='match'},
+		{member_id='ball', definition_id='ball'},
+		{member_id='referee', definition_id='referee'},
+	}
 	for side=0,1 do
-		match.score.panels[side].coach=squads[side].coach
-		for i=0,9 do
-			match.players[side*11+i+1]=footballer_actor.new(squads[side],side,i)
+		for slot=0,10 do
+			objects[#objects+1] = {
+				member_id = 11*side+slot+1,
+				definition_id = slot==10 and 'goalkeeper' or 'footballer',
+				options = {side=side, slot=slot},
+			}
 		end
-		local goalkeeper<const> = goalkeeper_actor.new(squads[side],side,match.difficulty)
-		squads[side].goalkeeper=goalkeeper
-		match.players[side*11+11]=goalkeeper
+	end
+	scene_library.register('fixture', {objects=objects})
+end
+
+function fixture.new(cup,away,round,difficulty,turf,rng,field_clock)
+	local scene<const> = scene_library.instantiate('fixture', {
+		match={cup=cup,away=away,round=round,difficulty=difficulty,turf=turf,rng=rng,field_clock=field_clock},
+	})
+	return scene.members.match
+end
+
+-- Construct the teams before the slot initializers read their formation.
+function fixture:initialize()
+	local cup<const> = self.cup
+	self.teams = {
+		[0]=teams.select(cup.side==0 and cup.country or self.away,0,self.difficulty),
+		[1]=teams.select(cup.side==1 and cup.country or self.away,1,self.difficulty),
+	}
+	self.players = {}
+	self.score,self.net,self.tracking = score.new(),net.new(),camera.new()
+	self.bench,self.goal_line = touchline.new(),goal_line.new()
+	self.ranks,self.landing = {[0]={},[1]={}},{[0]={},[1]={}}
+	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
+end
+
+function fixture:onspawn()
+	local members<const>,cup<const> = self.scene.members,self.cup
+	self.ball,self.referee = members.ball,members.referee
+	for i=1,22 do self.players[i]=members[i] end
+	for side=0,1 do
+		local team<const> = self.teams[side]
+		self.score.panels[side].coach=team.coach
+		team.goalkeeper=self.players[side*11+11]
 	end
 	for i=1,22 do
-		local footballer<const> = match.players[i]
-		if not footballer.is_goalkeeper then footballer.work_mark=match.players[(1-footballer.side)*11+1] end
-		footballer.scale,footballer.screen_x,footballer.screen_y=camera.project(match,footballer.x,footballer.y,footballer.draw_z)
+		local footballer<const> = self.players[i]
+		if not footballer.is_goalkeeper then footballer.work_mark=self.players[(1-footballer.side)*11+1] end
+		footballer.scale,footballer.screen_x,footballer.screen_y=camera.project(self,footballer.x,footballer.y,footballer.draw_z)
 	end
 	cup.pads[0].actor=nil;cup.pads[1].actor=nil
 	for port=0,1 do
 		local controller<const> = cup.pads[port]
 		controller.captain=nil;controller.stage=0;controller.goals=0;controller.fouls=0
-		if controller.side>=0 then controls.attach(match,controller,controller.side) end
+		if controller.side>=0 then controls.attach(self,controller,controller.side) end
 	end
-	if cup.pads[0].actor and cup.pads[1].actor then match.score.minutes=3;match.score.seconds=0 end
-	return match
+	if cup.pads[0].actor and cup.pads[1].actor then self.score.minutes=3;self.score.seconds=0 end
 end
 
-local advance<const> = function(match,keys)
+function fixture.advance(match,keys)
 	local pressed<const> = switches.sample(match,keys)
 	if match.phase~=match_phase.full_time and (match.cup.pads[0].side<0 or match.cup.pads[1].side<0) then controls.join(match,pressed) end
 	if match.ball.effects and (match.ball.effects.used~=0 or match.ball.effects.visible~=0) then effects.advance(match) end
@@ -85,7 +139,8 @@ local advance<const> = function(match,keys)
 				level=math.min(32,level+2+math.min(8,math.abs(match.score.goals[0]-match.score.goals[1])))
 				turf=random(match)%3;if turf==match.turf then turf=(turf+1)%3 end
 			else level=math.max(3+2*(round-1),level-4) end
-			local next<const> = new(match.cup,away,round,level,turf,match.rng,(match.field_clock+match.tick+69)&65535)
+			match.scene:dispose()
+			local next<const> = fixture.new(match.cup,away,round,level,turf,match.rng,(match.field_clock+match.tick+69)&65535)
 			next.credits=match.credits;next.keys=keys
 			return true,next
 		end
@@ -243,4 +298,4 @@ local advance<const> = function(match,keys)
 	elseif match.phase==match_phase.foul then discipline.advance(match) end
 	match.tick=match.tick+1;return true
 end
-return {new=new,advance=advance}
+return fixture
