@@ -1,18 +1,25 @@
 -- Visual placement is object-world * attachment-local * presentation-local.
--- The actual component owns every coefficient and cache; no matrix views or
--- second spatial nodes are allocated for geometry placement or animation.
+-- Identity inputs live on the class. A visual only stores authored or edited
+-- channels and the corresponding parts of their product. World coefficients
+-- remain directly readable by draw batches and the suspended inspector.
 local affine2<const> = require('cartlib/math/affine2')
 local hierarchy<const> = require('cartlib/world/spatial_hierarchy')
 local visual_component<const> = require('cartlib/component/visual_component')
 
-local visual_2d_component<const> = {}
+local visual_2d_component<const> = {
+	attachment_xx = 1, attachment_xy = 0, attachment_yx = 0, attachment_yy = 1,
+	attachment_ox = 0, attachment_oy = 0,
+	presentation_xx = 1, presentation_xy = 0, presentation_yx = 0, presentation_yy = 1,
+	presentation_ox = 0, presentation_oy = 0,
+}
 visual_2d_component.__index = visual_2d_component
 setmetatable(visual_2d_component, { __index = visual_component })
 
 local basis_dirty<const> = 1
 local origin_dirty<const> = 2
 local all_dirty<const> = basis_dirty | origin_dirty
-local identity<const> = affine2.identity
+local has_local_basis<const> = 4
+local has_local_origin<const> = 8
 
 function visual_2d_component.new(owner, configuration, id_local, defaults)
 	local self<const>, input<const> = visual_component.new(owner, configuration, id_local, defaults)
@@ -20,35 +27,21 @@ function visual_2d_component.new(owner, configuration, id_local, defaults)
 	if owner._family ~= affine2 then
 		error('2D visual requires its owner\'s Object2D')
 	end
-	local attachment<const> = input.attachment_affine
-		or (defaults and defaults.attachment_affine) or identity
-	local presentation<const> = input.presentation_affine
-		or (defaults and defaults.presentation_affine) or identity
-	self.attachment_xx = attachment[1]
-	self.attachment_xy = attachment[2]
-	self.attachment_yx = attachment[3]
-	self.attachment_yy = attachment[4]
-	self.attachment_ox = attachment[5]
-	self.attachment_oy = attachment[6]
-	self.presentation_xx = presentation[1]
-	self.presentation_xy = presentation[2]
-	self.presentation_yx = presentation[3]
-	self.presentation_yy = presentation[4]
-	self.presentation_ox = presentation[5]
-	self.presentation_oy = presentation[6]
-	self._local_xx = 0
-	self._local_xy = 0
-	self._local_yx = 0
-	self._local_yy = 0
-	self._local_ox = 0
-	self._local_oy = 0
+	self._pose_flags = 0
+	local attachment<const> = input.attachment_affine or (defaults and defaults.attachment_affine)
+	if attachment then
+		self:set_attachment_affine(attachment[1], attachment[2], attachment[3], attachment[4], attachment[5], attachment[6])
+	end
+	local presentation<const> = input.presentation_affine or (defaults and defaults.presentation_affine)
+	if presentation then
+		self:set_presentation_affine(presentation[1], presentation[2], presentation[3], presentation[4], presentation[5], presentation[6])
+	end
 	self.wxx = 0
 	self.wxy = 0
 	self.wyx = 0
 	self.wyy = 0
 	self.wox = 0
 	self.woy = 0
-	self._pose_flags = all_dirty
 	self._owner_basis_revision = -1
 	self._owner_origin_revision = -1
 	self._visual_basis_revision = 0
@@ -116,7 +109,7 @@ end
 function visual_2d_component:resolve_pose()
 	local spatial<const> = self.owner
 	hierarchy.resolve(spatial)
-	local flags<const> = self._pose_flags
+	local flags = self._pose_flags
 	local owner_basis<const> = spatial._basis_revision
 	local owner_origin<const> = spatial._origin_revision
 	local owner_basis_changed<const> = owner_basis ~= self._owner_basis_revision
@@ -124,10 +117,11 @@ function visual_2d_component:resolve_pose()
 	local origin_changed<const> = owner_basis_changed or owner_origin ~= self._owner_origin_revision
 		or (flags & origin_dirty) ~= 0
 	if not basis_changed and not origin_changed then return self end
-	if flags ~= 0 then
+	if (flags & all_dirty) ~= 0 then
 		local axx<const>, axy<const> = self.attachment_xx, self.attachment_xy
 		local ayx<const>, ayy<const> = self.attachment_yx, self.attachment_yy
 		if (flags & basis_dirty) ~= 0 then
+			flags = flags | has_local_basis
 			local pxx<const>, pxy<const> = self.presentation_xx, self.presentation_xy
 			local pyx<const>, pyy<const> = self.presentation_yx, self.presentation_yy
 			self._local_xx = axx * pxx + ayx * pxy
@@ -136,20 +130,25 @@ function visual_2d_component:resolve_pose()
 			self._local_yy = axy * pyx + ayy * pyy
 		end
 		if (flags & origin_dirty) ~= 0 then
+			flags = flags | has_local_origin
 			local px<const>, py<const> = self.presentation_ox, self.presentation_oy
 			self._local_ox = axx * px + ayx * py + self.attachment_ox
 			self._local_oy = axy * px + ayy * py + self.attachment_oy
 		end
+		self._pose_flags = flags & ~all_dirty
 	end
 	local xx<const>, xy<const> = spatial.wxx, spatial.wxy
 	local yx<const>, yy<const> = spatial.wyx, spatial.wyy
 	if basis_changed then
-		local lxx<const>, lxy<const> = self._local_xx, self._local_xy
-		local lyx<const>, lyy<const> = self._local_yx, self._local_yy
-		local wxx<const> = xx * lxx + yx * lxy
-		local wxy<const> = xy * lxx + yy * lxy
-		local wyx<const> = xx * lyx + yx * lyy
-		local wyy<const> = xy * lyx + yy * lyy
+		local wxx, wxy, wyx, wyy = xx, xy, yx, yy
+		if (flags & has_local_basis) ~= 0 then
+			local lxx<const>, lxy<const> = self._local_xx, self._local_xy
+			local lyx<const>, lyy<const> = self._local_yx, self._local_yy
+			wxx = xx * lxx + yx * lxy
+			wxy = xy * lxx + yy * lxy
+			wyx = xx * lyx + yx * lyy
+			wyy = xy * lyx + yy * lyy
+		end
 		self.wxx = wxx
 		self.wxy = wxy
 		self.wyx = wyx
@@ -158,13 +157,16 @@ function visual_2d_component:resolve_pose()
 		self._visual_basis_revision = self._visual_basis_revision + 1
 	end
 	if origin_changed then
-		local ox<const>, oy<const> = self._local_ox, self._local_oy
-		self.wox = xx * ox + yx * oy + spatial.wox
-		self.woy = xy * ox + yy * oy + spatial.woy
+		if (flags & has_local_origin) ~= 0 then
+			local ox<const>, oy<const> = self._local_ox, self._local_oy
+			self.wox = xx * ox + yx * oy + spatial.wox
+			self.woy = xy * ox + yy * oy + spatial.woy
+		else
+			self.wox, self.woy = spatial.wox, spatial.woy
+		end
 	end
 	self._owner_basis_revision = owner_basis
 	self._owner_origin_revision = owner_origin
-	self._pose_flags = 0
 	return self
 end
 

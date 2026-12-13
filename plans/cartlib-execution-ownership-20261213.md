@@ -418,3 +418,50 @@ The manual-prefix test exercises independent lengths, resume and subsequent
 full playback. An isolated 2026 build with the keeper migration from
 2a7608e76 passed keeper, restart, celebration and special scenarios. No
 changes to that worktree were required.
+
+### Why the P4 Nemesis S peak rose
+
+The trigger is the next **logical** heap charge versus the collection
+target, not the physical allocator high-water mark. After collection two
+the target was 1,844,220 B before P4 and 1,855,464 B after P4. At step 3396
+the respective charges were 1,845,377 B (already crossed) and 1,841,693 B
+(13,771 B below target). At 3471 the P4 charge was still only 1,847,661 B;
+the allocation burst at 3472 took it to 1,867,047 B. This accounts for
+the extra unswept garbage at peak despite lower retained bytes. The target
+depends on the preceding live estimate and physical headroom; see
+[LuaHeap](../machine/cpp/machine/cpu/heap/lua_heap.cpp) and its
+[TS counterpart](../machine/ts/machine/cpu/heap/lua_heap.ts).
+
+## P3 follow-up: 2D visuals and colliders
+
+[Defold sprite transforms](https://github.com/defold/defold/blob/9b39425f5a208cce92dd7e0982461c3b2a43efb0/engine/gamesys/src/gamesys/components/comp_sprite.cpp#L1886-L1903)
+skip local composition for identity placement. Here attachment and
+presentation are independently editable. Identity coefficients are class
+defaults; writes belong to the instance. Without an authored or edited
+local basis or origin the corresponding world coefficients come directly
+from the owner. Once needed, the local product survives owner motion.
+Editing can grow the component table, not a second transform object.
+
+A collider invalidates its consumed owner revision on local edits. Its one
+geometry writer consumes a dirty bit rather than comparing two pairs of
+revisions. Sprite source changes and the strip's own source revision remain
+independent. Origin-only changes never rewrite transformed geometry.
+
+| Native sample | Pietious | Nemesis S |
+|---|---:|---:|
+| Direct visual bytes, before → after | 79,528 → 47,280 | 33,384 → 21,096 |
+| Visuals using 32 hash slots | 38/48 | 14/20 |
+| Direct collider bytes, before → after | 12,760 → 7,392 | 41,416 → 21,456 |
+| Colliders using 32 hash slots | 7/8 | 26/26 |
+
+Same 3,600-step native comparison against dcd22979d. Both carts matched
+all 3,599 software frame hashes. No GC changes or physical Mini measurement.
+
+| Cart | Retained B | Peak B | Volume B | CPU cycles | Collections / steps |
+|---|---:|---:|---:|---:|---:|
+| Pietious | 2,098,488 | 2,793,168 | 3,982,304 | 100,870,392 | 3 / 149 |
+| Nemesis S | 1,517,944 | 2,030,312 | 3,345,256 | 111,719,688 | 2 / 56 |
+
+Nemesis S did not start its third collection within this input window;
+this is not evidence that the game no longer needs it. Retained bytes
+are still measured after a forced collection.

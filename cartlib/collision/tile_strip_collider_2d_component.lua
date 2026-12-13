@@ -30,15 +30,12 @@ function tile_strip_collider_2d_component:resolve_shape()
 	local first<const>, last<const> = strip.first_tile, strip.last_tile
 	if last < first then return nil end
 	self:resolve_pose()
-	local source_changed<const> = strip._source_revision ~= self._strip_revision
-		or self._geometry_revision ~= self._consumed_geometry_revision
-	if source_changed or self._geometry_basis_revision ~= self._basis_revision then
+	if strip._source_revision ~= self._strip_revision or self._geometry_dirty then
 		shape_geometry.write_strip(self._geometry_address, first, last, strip.step_x, strip.step_y,
 			self.local_left, self.local_top, self.local_right, self.local_bottom,
 			self.wxx, self.wxy, self.wyx, self.wyy, self._strip_collapsed)
 		self._strip_revision = strip._source_revision
-		self._geometry_basis_revision = self._basis_revision
-		self._consumed_geometry_revision = self._geometry_revision
+		self._geometry_dirty = false
 	end
 	return self._geometry_address
 end

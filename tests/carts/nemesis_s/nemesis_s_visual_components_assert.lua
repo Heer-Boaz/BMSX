@@ -1,4 +1,5 @@
 local is_component_instance<const> = require('cartlib/component/component_class').is_instance
+local collision<const> = require('cartlib/collision/collision_2d')
 local fixture<const> = require('tests/carts/nemesis_s/fixture')
 local test<const> = {}
 local clock<const> = require('cartlib/clock')
@@ -26,6 +27,8 @@ return {
 	tests = {
 		visual_components = function(t)
 			local director<const>, stage<const>, player<const> = fixture.start_game(t)
+			-- Start outside the running tick so this update cannot already advance the flash.
+			t:at_boundary(world.request_mutation_boundary(), 30)
 
 			do
 				stage.actor_cue_index = stage.actor_cue_count
@@ -63,7 +66,12 @@ return {
 				local x<const> = ray.ox
 				local y<const> = ray.oy
 				local first_tile<const> = strip.first_tile
+				local dx<const>, dy<const> = x - player.ox, y - player.oy
+				assert(collision.collides(player.body_collider, ray.ray_collider, dx, dy) ~= nil,
+				'the expanded ray missed its first tile')
 				ray:apply_contraction_frame(1)
+				assert(collision.collides(player.body_collider, ray.ray_collider, dx, dy) == nil,
+				'the contracted ray retained its old collision geometry')
 				assert(strip.first_tile == first_tile + sneeuwpop_ray_growth_tiles,
 				'ray contraction did not trim its retained tile range')
 				assert(ray.ox == x and ray.oy == y,
