@@ -49,6 +49,16 @@ local play_audio<const> = function()
 	if tournament.current.phase == phase.goal_celebration then music.announcer.update(now) end
 end
 
+-- The cabinet drives a field turn, not a simultaneous update of all FSMs.
+-- A receiver may already have taken his turn when the pass reaches him.
+local sessions<const> = require('cartlib/world/world').active_definition_view('session')
+session.gameplay_tick = {
+	group = group.gameplay, clock_source = clock.gameplay,
+	update = function()
+		local directors<const> = sessions.objects
+		for i=1,#directors do directors[i].state_machines:update_clock(clock.gameplay) end
+	end,
+}
 session.controls_tick = { group = group.input, clock_source = clock.gameplay, update = read_switches }
 session.audio_tick = { group = group.animation, clock_source = clock.frame, update = play_audio }
 

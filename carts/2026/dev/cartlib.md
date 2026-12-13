@@ -70,3 +70,45 @@ zonder eigen selectielogica en met behoud van inspectie in Studio.
   tegelijk vast en liepen bij het aanmelden van listeners uit het geheugen.
   Ze sluiten nu elke onafhankelijke variant met `m.scene:dispose()`. Dit
   bewijst geen lek in de emitter; het is een levensduurkwestie bij de aanroeper.
+
+## 4. Toestand, tags en veldbeurten — drie verschillende taken
+
+De actieve FSM-toestand **doet** het werk via `update`. Een opdracht als
+`goal_kick` wijst de keeper één keer aan. Hij krijgt daarna geen herhaalde
+opdracht om zijn eigen toestand op te zoeken. De actieve deelstaat verzorgt
+de aanloop en de Timeline-overgang naar de uitzwaai geeft de bal vrij.
+
+Tags **beschrijven** die toestand aan andere systemen. Bij het betreden en
+verlaten houdt cartlib ze vanzelf bij. Zo kan de bal bij een naderende
+keeper nog worden opgepakt, maar tijdens de sprong, het afweren of de
+doeltrap niet: de bezitservice leest alleen `pickup_locked`. Een afgeleide
+tag roept zelf geen update aan. Ook `required_tags` en `blocked_tags` bij
+Action Effects bepalen toelating, niet wanneer een veldbeurt plaatsvindt.
+
+De **volgorde** is van de wedstrijd. Net als het vluchtsysteem in
+`nemesis_s` selecteert `game/session.lua` met `active_definition_view` de
+objecten die de wereld rechtstreeks moet bijwerken. Alleen de sessie start
+een simulatiestap. De wedstrijd geeft de spelers in hun eigen beurt dezelfde
+gameplayklok. Registreer niet ook `fsm_system.gameplay_tick` of
+`bt_system.tick`: dan bewegen spelers buiten hun beurt, ook bij stilstaand
+spel. De bekerreplay gebruikt hetzelfde sessiesysteem.
+
+## Twee wijzigingen zonder de keepercode te bewerken
+
+* **Eerder uitkomen:** in `content/goalkeeper_tactics.lua` bepaalt
+  `challenge.start` vanaf welke afstand tot de middenlijn de keeper de
+  baldrager aanvalt. De Behaviour Tree houdt de taak actief binnen het
+  ruimere gebied `pursuit`. Bij verlies van de baldrager kiest de selector
+  nog in dezelfde beurt tussen de pass afdekken en de doelboog bewaken.
+  Bij de reeks x = 0x1600, 0x1700, 0x1600, 0x1100, 0x1600 was het tempo
+  1×, 2×, 2×, 1×, 1×. Met alleen de grens van 0x1700 naar 0x1500 werd
+  dat 2×, 2×, 2×, 1×, 2×.
+* **Aarzelen vóór de doeltrap:** zet in `content/goalkeeper_actions.lua`
+  vooraan in `goal_kick.run_up` een extra pose
+  `{hold=7,value={pose=0,stride=false}},`. Bij de bestaande uitbal uit
+  `wide_shot` veranderde het schotmoment van 3820 naar 3827. De keeper
+  stond bij beide schoten op (−6033, 2496) en de balsnelheid bleef 48.
+  `stride=true` zou de keeper juist ook tijdens die extra poses verplaatsen.
+
+Beide varianten zijn alleen in het geheugen opgebouwd en in de native
+speler gedraaid. De cart bevat de oorspronkelijke spelkeuzes.

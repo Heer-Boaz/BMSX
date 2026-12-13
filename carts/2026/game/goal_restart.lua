@@ -1,3 +1,4 @@
+local clock<const> = require('cartlib/clock')
 local match_phase<const> = require('rules/match_phase')
 local sound<const> = require('game/sound')
 local music<const> = require('game/music')
@@ -49,7 +50,7 @@ local advance<const> = function(match)
 		tracking.angle,tracking.focal=math.max(128,tracking.angle-2),math.max(344,tracking.focal-8)
 		if tracking.angle==128 and tracking.focal==344 then celebration.wide=0 end
 	end
-	if match.shake then match.shake() else camera.follow(match) end
+	camera.follow(match)
 	-- 16c3e uses the previous line table. By 2221a the new pan and
 	-- 68e4 coefficients are visible to the bench and field actors.
 	camera.latch(tracking)
@@ -60,8 +61,10 @@ local advance<const> = function(match)
 		local footballer<const> = match.players[index]
 		if footballer.sent_off then goto next_slot end
 		if footballer.is_goalkeeper then
-			local taking_restart<const> = footballer:update_after_goal(match)
-			if footballer==owner then busy=taking_restart end
+			footballer.state_machines:update_clock(clock.gameplay)
+			if footballer:has_tag('finishing_action') then footballer:publish_pose() end
+			if footballer==owner then busy=footballer:has_tag('taking_goal_kick') end
+			if footballer.goal_task then footballer.goal_task() end
 		elseif footballer.set_task then
 			footballer.set_task()
 			if footballer==owner then busy=footballer.set_task~=nil end
@@ -95,7 +98,7 @@ local advance<const> = function(match)
 			local footballer<const> = match.players[index]
 			if footballer.is_goalkeeper and footballer.side~=scoreboard.side then
 				-- 12eb0 retains the stripped keeper on the pitch until play resumes.
-				footballer:concede_goal()
+				footballer.state_machines:dispatch('conceded')
 			elseif not footballer.sent_off and (not footballer.is_goalkeeper or footballer==owner) then
 				footballer.goal_task=coroutine.wrap(actors.run);footballer.goal_queued=true;celebration.pending=celebration.pending+1
 			end
@@ -151,7 +154,7 @@ local advance<const> = function(match)
 		stands.resume();match.stand_zone=-1
 		ball.flags=ball.flags&0xf7fd
 		relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
-		match.teams[1-scoreboard.side].goalkeeper.hyper_landed=nil
+		for team=0,1 do match.teams[team].goalkeeper.state_machines:dispatch('kickoff') end
 		match.phase=match_phase.open_play
 	end
 	match.tick=match.tick+1

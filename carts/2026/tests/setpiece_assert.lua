@@ -40,7 +40,7 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 	for t=out+31,release+5 do
 		m.tick=t-0x94e
 		if ci<=#commands and commands[ci]==t then a.command=commands[ci+1];ci=ci+2 end
-		a.set_task(a,m,g)
+		if kind==set.goal_kick then a:update() else a.set_task(a,m,g) end
 		if m.phase==3 then set.advance(m) end
 		if not b.parked then b:advance(m.tick) end
 		if t<placed then

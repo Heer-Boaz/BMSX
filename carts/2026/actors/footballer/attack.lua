@@ -128,7 +128,7 @@ local decide<const> = function(match,striker,t)
 		local h<const> = geo.polar((striker.side==0 and -0x1ac0 or 0x1ac0)-striker.x,y-striker.y)
 		local bearing<const>,d<const> = geo.polar(k.x-striker.x,k.y-striker.y)
 		local middle<const> = striker.y>0x800 and striker.y<0x1200
-		local committed<const> = k:committed_to_save()
+		local committed<const> = k:has_tag('committed')
 		if committed or ((bearing-h+16)&255)>32 or d<0x400 or
 			(middle and ((x>=0x1380 and striker.held_ticks==0) or (t&127)>=0x70)) then
 			local weight=d

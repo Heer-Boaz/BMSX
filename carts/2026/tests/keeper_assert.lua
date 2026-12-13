@@ -28,7 +28,7 @@ local replay<const> = function(t,e,last,fx,fy,face,gait,x,y,z,vz,heading,r,ek,eb
 	b.kicks=1;b.flags=0x5001;b.x,b.y,b.z,b.vz=x,y,z,vz;b.speed=54;b.heading=heading
 	local hk,hb=0x811c9dc5,0x811c9dc5
 	for i=t+1,last do
-		m.tick=i-0x94e;a:update(m);a:publish_pose();b:advance(m.tick)
+		m.tick=i-0x94e;a:update();a:publish_pose();b:advance(m.tick)
 		hk=pose(hk,a)
 		if i<=e then
 			hb=(hb~b.x)*16777619;hb=(hb~b.y)*16777619;hb=(hb~b.z)*16777619;hb=(hb~b.vz)*16777619

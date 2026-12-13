@@ -101,7 +101,7 @@ local plan_save<const> = function(goalkeeper,match,ball)
 	if not near_axis then goalkeeper.save_style=(dive_in_motion or low) and state.style.reaching_catch or state.style.upright_catch
 	elseif ((match.field_clock+match.tick)&1)==0 then goalkeeper.save_style=dive_in_motion and (low and state.style.low_diving_catch or state.style.high_diving_catch) or state.style.upright_catch
 	else goalkeeper.save_style=dive_in_motion and low and state.style.low_parry or state.style.high_parry end
-	goalkeeper.save_stage=state.save.approach
+	return '/saving/approach'
 end
 
 local skill<const>: *u8 = geo.keeper_skill
@@ -130,98 +130,147 @@ local contact<const> = function(match,goalkeeper,parry_only)
 end
 
 
--- 11af0..12160. Separate run-to-intercept, set, airborne and recovery
--- counters. Neither camera visibility nor a missing opponent changes time.
-local advance_save<const> = function(goalkeeper,match)
-	local ball<const> = match.ball
-	local style<const> = goalkeeper.save_style
-	goalkeeper.layer2=0;goalkeeper.layer3=0
-	if goalkeeper.save_stage==state.save.approach then
-		if ball.flags&ball_flags.held~=0 or (ball.vz<=0 and ball.z>>16==0) then goalkeeper.save_stage=state.save.tracking;return false end
-		if goalkeeper.run_ticks>0 then
-			goalkeeper.run_ticks=goalkeeper.run_ticks-1
-			motion.step(goalkeeper,goalkeeper.vx,goalkeeper.vy);goalkeeper.gait=(goalkeeper.gait+8)&65535
-			if ((ball.heading+32)&127)<64 then
-				goalkeeper.move_heading=geo.polar(ball.x//65536-goalkeeper.x,ball.y//65536-goalkeeper.y)
-				goalkeeper.facing=geo.turn_toward(goalkeeper.facing,goalkeeper.move_heading);goalkeeper.movement=state.movement.shuffling
-			else goalkeeper.movement=state.movement.running end
-			return true
-		end
-		if goalkeeper.jump_ticks==0 and not goalkeeper.diving then
-			goalkeeper.facing=(ball.heading+128)&255
-			if goalkeeper.wait_ticks<=0 then goalkeeper.save_stage=state.save.tracking;return false end
-			goalkeeper.save_stage=state.save.wait_on_line
-		end
-		if goalkeeper.diving then goalkeeper.vx,goalkeeper.vy=geo.vector(goalkeeper.jump_heading,goalkeeper.jump_stride) end
-		if style==state.style.low_diving_catch then goalkeeper.base=kit.low_diving_catch+(goalkeeper.jump_heading>=128 and 6 or 0)+(goalkeeper.side==0 and 12 or 0)
-		elseif style==state.style.high_diving_catch then goalkeeper.base=kit.high_diving_catch+(goalkeeper.jump_heading>=128 and 8 or 0)+(goalkeeper.side==0 and 16 or 0)
-		elseif style==state.style.reaching_catch then goalkeeper.base=kit.reaching_catch+15*(((goalkeeper.facing+16)&255)>>5)
-		elseif style==state.style.upright_catch then goalkeeper.base=kit.upright_catch+8*(((goalkeeper.facing+16)&255)>>5)
-		else goalkeeper.base=(style==state.style.low_parry and kit.low_parry or kit.high_parry)+(goalkeeper.jump_heading>=128 and 6 or 0)+(goalkeeper.side==0 and 12 or 0) end
-		if goalkeeper.save_stage~=state.save.wait_on_line then goalkeeper.save_stage=state.save.set end
+-- 11AF0: until take-off the prediction can be overtaken by play. Both
+-- approaching and standing on the line still allow an ordinary pickup.
+local approach<const> = function(self)
+	local ball<const> = self.scene.members.match.ball
+	if ball.flags&ball_flags.held~=0 or (ball.vz<=0 and ball.z>>16==0) then return '/tracking' end
+	if self.run_ticks>0 then
+		self.run_ticks=self.run_ticks-1
+		motion.step(self,self.vx,self.vy)
+		self.gait=(self.gait+8)&65535
+		if ((ball.heading+32)&127)<64 then
+			self.move_heading=geo.polar(ball.x//65536-self.x,ball.y//65536-self.y)
+			self.facing=geo.turn_toward(self.facing,self.move_heading)
+			self.movement=state.movement.shuffling
+		else self.movement=state.movement.running end
+		return
 	end
-	if goalkeeper.save_stage==state.save.wait_on_line then
-		if goalkeeper.wait_ticks==0 or ball.flags&ball_flags.held~=0 or (ball.vz<=0 and ball.z>>16==0) then goalkeeper.save_stage=state.save.tracking;return false end
-		goalkeeper.wait_ticks=goalkeeper.wait_ticks-1
-		goalkeeper.movement=state.movement.guarding
-		return true
+	if self.jump_ticks==0 and not self.diving then
+		self.facing=(ball.heading+128)&255
+		if self.wait_ticks<=0 then return '/tracking' end
+		return '/saving/on_line'
 	end
-	if goalkeeper.save_stage==state.save.set then
-		if goalkeeper.wait_ticks>0 and match.phase==match_phase.super_shot_cutaway then goalkeeper.save_stage=state.save.tracking;return false end -- 11cd0
-		if goalkeeper.wait_ticks>0 then
-			goalkeeper.wait_ticks=goalkeeper.wait_ticks-1;goalkeeper.graphic=goalkeeper.base+(style==state.style.reaching_catch and 0 or 1)
-			return true
-		end
-		goalkeeper.base=goalkeeper.base+(style==state.style.reaching_catch and 1 or 2);goalkeeper.apex=false;goalkeeper.save_stage=state.save.airborne
-	end
-	if goalkeeper.save_stage==state.save.airborne then
-		if goalkeeper.diving then motion.step(goalkeeper,goalkeeper.vx,goalkeeper.vy);motion.stay_in_penalty_area(goalkeeper) end
-		goalkeeper.jump_vz=goalkeeper.jump_vz+goalkeeper.gravity;goalkeeper.fz=goalkeeper.fz+goalkeeper.jump_vz
-		-- 11da2 and 11dc4 both step on the transition into descent.
-		if style==state.style.reaching_catch and not goalkeeper.apex and goalkeeper.jump_vz<0 and goalkeeper.fz>0 then
-			goalkeeper.apex=true
-			if goalkeeper.diving then motion.step(goalkeeper,goalkeeper.vx,goalkeeper.vy);motion.stay_in_penalty_area(goalkeeper) end
-			goalkeeper.jump_vz=goalkeeper.jump_vz+goalkeeper.gravity;goalkeeper.fz=goalkeeper.fz+goalkeeper.jump_vz
-		end
-		goalkeeper.z=goalkeeper.fz//65536;goalkeeper.draw_z=goalkeeper.z
-		if goalkeeper.z>0 then
-			contact(match,goalkeeper,style==state.style.high_parry or style==state.style.low_parry)
-			goalkeeper.graphic=goalkeeper.base
-			if style==state.style.high_parry and math.abs(goalkeeper.jump_vz)<=65536 then goalkeeper.graphic=goalkeeper.base+1 end
-			if style==state.style.reaching_catch and goalkeeper.jump_vz<0 then goalkeeper.graphic=goalkeeper.base+1 end
-			if goalkeeper.has_ball then pose.airborne(goalkeeper,style==state.style.reaching_catch and goalkeeper.apex and 1 or 0) end
-			return true
-		end
-		goalkeeper.z=0;goalkeeper.fz=0;goalkeeper.draw_z=0;goalkeeper.save_stage=state.save.landing;goalkeeper.landing_ticks=0
-	end
-	local landing_tick<const> = goalkeeper.landing_ticks
-	local facing_octant<const> = (goalkeeper.facing>>5)&7
-	if style==state.style.low_diving_catch or style==state.style.reaching_catch then
-		if landing_tick<8 then goalkeeper.graphic=goalkeeper.base+(style==state.style.low_diving_catch and 1 or 2)
-		elseif landing_tick<24 then
-			local base<const> = style==state.style.low_diving_catch and kit.dive_recovery+15*facing_octant or goalkeeper.base+3
-			goalkeeper.graphic=base+((landing_tick-8)>>2)
-		else goalkeeper.save_stage=state.save.tracking;return false end
-	elseif style==state.style.high_diving_catch then
-		if landing_tick>=16 then goalkeeper.save_stage=state.save.tracking;return false end
-		goalkeeper.graphic=goalkeeper.base+1+(landing_tick>>3)
-	elseif style==state.style.low_parry then
-		if landing_tick>=24 then goalkeeper.save_stage=state.save.tracking;return false end
-		goalkeeper.graphic=goalkeeper.base+1+(landing_tick>>3)
-	else
-		if landing_tick>=12 then goalkeeper.save_stage=state.save.tracking;return false end
-		goalkeeper.graphic=goalkeeper.base+(style==state.style.high_parry and 2 or 1)+(style==state.style.upright_catch and landing_tick>=6 and 1 or 0)
-	end
-	if style<=state.style.low_diving_catch then contact(match,goalkeeper,false) end
-	if goalkeeper.has_ball then
-		local stage
-		if style==state.style.low_diving_catch then stage=landing_tick<8 and 1 or 2+((landing_tick-8)>>2)
-		elseif style==state.style.reaching_catch then stage=landing_tick<8 and 2 or 3+((landing_tick-8)>>2)
-		elseif style==state.style.high_diving_catch then stage=1+(landing_tick>>3)
-		else stage=landing_tick<6 and 1 or 2 end
-		pose.airborne(goalkeeper,stage)
-	end
-	goalkeeper.landing_ticks=landing_tick+1
-	return true
+	return '/saving/set'
 end
-return {plan=plan_save,advance=advance_save}
+
+local wait_on_line<const> = function(self)
+	local ball<const> = self.scene.members.match.ball
+	if self.wait_ticks==0 or ball.flags&ball_flags.held~=0 or (ball.vz<=0 and ball.z>>16==0) then return '/tracking' end
+	self.wait_ticks=self.wait_ticks-1
+	self.movement=state.movement.guarding
+end
+
+local hold_set<const> = function(self)
+	if self.wait_ticks<=0 then return '/saving/airborne' end
+	if self.scene.members.match.phase==match_phase.super_shot_cutaway then return '/tracking' end
+	self.wait_ticks=self.wait_ticks-1
+	self.graphic=self.base+(self.save_style==state.style.reaching_catch and 0 or 1)
+end
+
+local prepare_jump<const> = function(self)
+	self.movement=state.movement.action_pose
+	self.layer2,self.layer3=0,0
+	local style<const> = self.save_style
+	if self.diving then self.vx,self.vy=geo.vector(self.jump_heading,self.jump_stride) end
+	if style==state.style.low_diving_catch then
+		self.base=kit.low_diving_catch+(self.jump_heading>=128 and 6 or 0)+(self.side==0 and 12 or 0)
+	elseif style==state.style.high_diving_catch then
+		self.base=kit.high_diving_catch+(self.jump_heading>=128 and 8 or 0)+(self.side==0 and 16 or 0)
+	elseif style==state.style.reaching_catch then self.base=kit.reaching_catch+15*(((self.facing+16)&255)>>5)
+	elseif style==state.style.upright_catch then self.base=kit.upright_catch+8*(((self.facing+16)&255)>>5)
+	else self.base=(style==state.style.low_parry and kit.low_parry or kit.high_parry)+(self.jump_heading>=128 and 6 or 0)+(self.side==0 and 12 or 0) end
+	return hold_set(self)
+end
+
+local flight_step<const> = function(self)
+	if self.diving then
+		motion.step(self,self.vx,self.vy)
+		motion.stay_in_penalty_area(self)
+	end
+	self.jump_vz=self.jump_vz+self.gravity
+	self.fz=self.fz+self.jump_vz
+end
+
+local landing<const> = {
+	[state.style.upright_catch]='/saving/upright',
+	[state.style.reaching_catch]='/saving/reaching',
+	[state.style.high_diving_catch]='/saving/high_dive',
+	[state.style.low_diving_catch]='/saving/low_dive',
+	[state.style.high_parry]='/saving/high_parry',
+	[state.style.low_parry]='/saving/low_parry',
+}
+
+local airborne<const> = function(self)
+	local style<const> = self.save_style
+	flight_step(self)
+	-- 11DA2 and 11DC4 both step on the transition into descent.
+	if style==state.style.reaching_catch and not self.apex and self.jump_vz<0 and self.fz>0 then
+		self.apex=true
+		flight_step(self)
+	end
+	self.z=self.fz//65536
+	if self.z<=0 then
+		self.z,self.fz,self.draw_z=0,0,0
+		return landing[style]
+	end
+	self.draw_z=self.z
+	contact(self.scene.members.match,self,style==state.style.high_parry or style==state.style.low_parry)
+	self.graphic=self.base
+	if style==state.style.high_parry and math.abs(self.jump_vz)<=65536 then self.graphic=self.base+1 end
+	if style==state.style.reaching_catch and self.jump_vz<0 then self.graphic=self.base+1 end
+	if self.has_ball then pose.airborne(self,style==state.style.reaching_catch and self.apex and 1 or 0) end
+end
+
+local take_off<const> = function(self)
+	self.base=self.base+(self.save_style==state.style.reaching_catch and 1 or 2)
+	self.apex=false
+	return airborne(self)
+end
+
+local landing_pose<const> = function(self,stage)
+	if self.save_style==state.style.low_diving_catch and stage>=2 then
+		self.graphic=kit.dive_recovery+15*((self.facing>>5)&7)+stage-2
+	else
+		self.graphic=self.base+stage
+	end
+	if self.has_ball then pose.airborne(self,stage) end
+end
+
+local finish_save<const> = function(self)
+	if self.has_ball and self.scene.members.match.phase==match_phase.keeper_possession then return '/service/turn' end
+	return '/tracking'
+end
+
+-- A catch remains possible on every landing sample, but not on the
+-- completion boundary. The last displayed frame still owns a field turn.
+local try_catch<const> = function(self)
+	contact(self.scene.members.match,self,false)
+end
+local landing_turn<const> = function(self)
+	local playback<const> = self.timelines:get('handling')
+	if playback.head<playback.last_frame then contact(self.scene.members.match,self,false) end
+	self.timelines:advance('handling')
+end
+
+local strips<const> = require('content/goalkeeper_actions')
+local states<const> = function(strip,play_pose)
+	local phases<const> = {
+		approach={entering_state=approach,update=approach},
+		on_line={entering_state=wait_on_line,update=wait_on_line},
+		set={tags={'committed'},entering_state=prepare_jump,update=hold_set},
+		airborne={tags={'committed'},entering_state=take_off,update=airborne},
+	}
+	for _,name in ipairs({'upright','reaching','low_dive','high_dive'}) do
+		phases[name]={
+			tags={'committed'},entering_state=try_catch,update=landing_turn,
+			timelines=strip(strips[name],landing_pose,finish_save),
+		}
+	end
+	for _,name in ipairs({'high_parry','low_parry'}) do
+		phases[name]={tags={'committed'},update=play_pose,timelines=strip(strips[name],landing_pose,finish_save)}
+	end
+	return phases
+end
+
+return {plan=plan_save,states=states}

@@ -96,9 +96,40 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   was dat 4,833 / 5 / 10,933 ms en eveneens nul overschrijdingen. Dit meet
   hostkosten, geen unieke gastbeelden of gelijkheid van de oude invoerroute.
 * [Cartlib-bevindingen: lokale dispatch, gedeelde Timelines en levensduur](../cartlib.md).
-* Vervolg: wedstrijdfasen, keeper en spelregels. Beoordeel daarna de echte
-  prioriteitskeuzes in `off_ball_ai.lua` voor een Behaviour Tree. De geordende
-  veldbeurt, het aantal beslissingen en het verbruik van toeval blijven leidend.
+
+## Keeper op het veld
+
+* De wedstrijd geeft de keeper zijn veldbeurt. De actieve deelstaat van
+  `goalkeeping` beheert die beurt. De directe opdrachten komen van de
+  bal, de spelhervatting en het scorebord. De spelregels lezen afgeleide
+  tags, geen lokale stappen van een redding.
+* 11360–1157e: de keuze tussen uitkomen, de pass afdekken en de doelboog
+  bewaken staat in `content/goalkeeper_tactics.lua`. De selector bewaart een
+  lopende achtervolging. 116d0–12044: `saves.lua` kiest de onderschepping en
+  test het echte contact, ook gedurende de landing.
+* 1217e–128dc en 1303c: de keeper vangt, draait, gooit of trapt en neemt de
+  doeltrap. `content/goalkeeper_actions.lua` bevat de poses op één gedeeld
+  kanaal per keeper. 12ec2–13004 en 1324c: botsing, nasleep en reactie op
+  een tegendoelpunt zitten niet meer in coroutines. De nettrilling heeft een
+  eigen Timeline op de wedstrijd omdat die de botsing kan overleven.
+* [Bewerkproeven voor de doeltrap en het uitkomen](../cartlib.md).
+  De strafschoppen achter het doel en de gedeelde viering van de maker van
+  een doelpunt vallen nog onder de eigen regie van die scènes.
+* 142 gastcases in 38 suites geslaagd. Native bekerreplay: 85.819 ticks,
+  zeven zeges, checksum 1231125166. Voor drie varianten (platgedrukt,
+  losse bal, Hyper) kwamen alle 18 meetpunten over 300 beurten per variant
+  overeen met de voorgaande implementatie. Bij een afzonderlijke vergelijking
+  met tekenwerk kwamen ook 54 tussenstanden overeen: per variant 180 beelden,
+  cumulatief per tien beelden inclusief volgorde, grafiek, palet, positie
+  en schaal bij `video/indexed.draw`. Geen vergelijking van eindpixels of PCM.
+* Release: TS OffscreenMachine, eerste 6.000 fysieke frames met toetsen:
+  piek op het veld 1.527.304 van 3.571.712 bytes, per beeld bemonsterd.
+  Native WSL-softwarehost, `contact-field-input`, 500 opwarmframes plus 5.970
+  metingen zonder audio of pacing: 4,807 ms gemiddeld, p99 5 ms, maximum
+  10,923 ms, nul periodeoverschrijdingen. Dit is geen Mini-meting.
+* Vervolg: wedstrijdfasen en spelregels, de resterende actie- en
+  reactievelden bij veldspelers en de prioriteitskeuzes in
+  `off_ball_ai.lua`. De veldvolgorde en het verbruik van toeval blijven leidend.
 
 ## Waar komen beslissingen te liggen?
 

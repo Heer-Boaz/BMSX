@@ -1,3 +1,6 @@
+local clock<const> = require('cartlib/clock')
+local timeline_component<const> = require('cartlib/timeline/timeline_component')
+local net_shake<const> = require('video/net_shake')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local scene_library<const> = require('cartlib/world/scene_library')
@@ -40,6 +43,7 @@ function fixture.register()
 	prefab.define({
 		def_id = 'match',
 		class = fixture,
+		components = {timeline_component.new},
 		defaults = {
 			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0, phase=match_phase.field_entry,
 			line_pending=false, stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,
@@ -84,6 +88,11 @@ function fixture:initialize()
 	self.bench,self.goal_line = touchline.new(),goal_line.new()
 	self.ranks,self.landing = {[0]={},[1]={}},{[0]={},[1]={}}
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
+end
+
+function fixture:bind()
+	self.net_shake=self.timelines:register('net_shake',net_shake.definition)
+	self:on({event='net_debris',handler=net_shake.debris})
 end
 
 function fixture:onspawn()
@@ -165,15 +174,15 @@ function fixture.advance(match,keys)
 	if match.special then special.advance(match) end
 	if match.phase==match_phase.goal_celebration then return restart.advance(match) end
 	if match.phase==match_phase.super_shot_cutaway or match.phase==match_phase.keeper_impact then
-		if match.shake then match.shake() else camera.follow(match) end
+		camera.follow(match)
 		camera.latch(match.tracking)
-		if match.phase==match_phase.keeper_impact then match.impact.impact()
+		if match.phase==match_phase.keeper_impact then match.impact.state_machines:update_clock(clock.gameplay)
 		else
 			-- 11360/113a0: existing keeper actions can finish, but no
 			-- new intercept is planned during the receiver's cutaway.
 			for side=0,1 do
 				local goalkeeper<const> = match.teams[side].goalkeeper
-				goalkeeper:update(match);goalkeeper:publish_pose()
+				goalkeeper:update();goalkeeper:publish_pose()
 			end
 			special.publish(match)
 		end

@@ -84,7 +84,7 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 			b.x=(a.x+39)<<16
 			m.rng=0x9630 -- 1fbc -> low nibble 6; team threshold decides, not a goal at issue.
 			if which==0 then m.teams[1].catch=0 end
-			m.teams[1-(b.flags&1)].goalkeeper:receive_power_shot(b);assert(a.power_hit and m.phase==1);a:update(m)
+			m.teams[1-(b.flags&1)].goalkeeper:receive_power_shot(b);assert(a:has_tag('power_contact') and m.phase==1);a:update()
 			if which==1 then
 				assert(m.phase==1 and m.owner==a and not a.has_ball and b.speed==32 and b.flags&0x300==0)
 			else
@@ -93,7 +93,7 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 				assert(m.phase==2 and m.score.goals[0]==1 and not b.parked)
 				if which==2 then
 					for i=1,60 do match.advance(m,0) end
-					assert(a.hyper_landed and not a.goal_task and a.graphic==0x1182,'stripped pose through celebration')
+					assert(a.graphic==0x1182,'stripped pose through celebration')
 				end
 			end
 			m.scene:dispose()

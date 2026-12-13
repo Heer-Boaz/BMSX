@@ -110,6 +110,7 @@ local award<const> = function(match,tick)
 	match.restart={active=false,pending=0,back=0,wide=0,raised=false,barrier=0,row=0,
 		x=0,y=0,delay=-2,spotted=false,partner=nil,pair_ready=false,pair_wait=true,paired=false}
 	s.zoom=-1;s.last_zoom=-1;s.large=false
+	for team=0,1 do match.teams[team].goalkeeper.state_machines:dispatch('goal') end
 end
 
 -- 17310/17348. Both panels have their OWN four-duration program

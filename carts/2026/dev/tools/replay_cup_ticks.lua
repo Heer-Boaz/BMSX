@@ -5,6 +5,7 @@
 module<entry>
 local rom<const> = require('cartlib/rom_dir')
 local vblank<const> = require('cartlib/gx/vblank')
+local session<const> = require('game/session')
 local cabinet<const> = require('game/cabinet')
 local results<const> = require('game/full_time')
 local tape<const> = rom.resource('ic_test_buttons')
@@ -24,13 +25,12 @@ rodata expected: u32[] = {
 }
 
 local world<const> = require('cartlib/world/world')
-local fsm_system<const> = require('cartlib/fsm/fsm_system')
 require('cartlib/gx/display').reset_320x240_arcade()
 world.configure({
 	framebuffer_count=2, gameplay_interval_vblanks=1, frame_interval_vblanks=1,
-	spaces={'main'}, ticks={fsm_system.gameplay_tick},
+	spaces={'main'}, ticks={session.gameplay_tick},
 })
-require('game/session').register()
+session.register()
 local director<const> = world.spawn('session')
 world.start()
 local match

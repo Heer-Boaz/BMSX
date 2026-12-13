@@ -30,14 +30,14 @@ local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
 		camera.follow(m)
 		local pad<const> = i>=key_at and i<key_at+5 and keys or 0
 		a.last_command=a.command;a.command=(~pad)&63
-		a:update(m)
+		a:update()
 		local sc<const>,sx<const>,sy<const> = camera.project(m,a.x,a.y,a.draw_z)
 		a.visible=sc>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256;a:publish_pose()
 		if not b.parked then b:advance(m.tick) end
 		hk=(hk~a.fx)*16777619;hk=(hk~a.fy)*16777619;hk=(hk~a.fz)*16777619
 		hk=(hk~a.facing)*16777619;hk=(hk~(m.phase==4 and 4 or 0))*16777619
 		hk=(hk~(m.scroll_x&65535))*16777619;hk=(hk~(m.scroll_y&65535))*16777619
-		if not a.visible and (a.movement~=state.movement.action_pose or a.distribution_stage==state.distribution.turn_upfield) then hk=hk*16777619
+		if not a.visible and (a.movement~=state.movement.action_pose or a.layer4~=0) then hk=hk*16777619
 		else
 			local n<const> = 1+(a.layer2~=0 and 1 or 0)+(a.layer3~=0 and 1 or 0)+(a.layer4~=0 and 1 or 0)
 			hk=(hk~n)*16777619;hk=(hk~a.graphic)*16777619
@@ -49,7 +49,7 @@ local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
 		hb=(hb~b.speed)*16777619;hb=(hb~b.heading)*16777619;hb=(hb~b.flags)*16777619;hb=(hb~(b.parked and 1 or 0))*16777619
 	end
 	assert(hk==ek and hb==eb,'service: keeper '..hk..' ball '..hb)
-	m.tick=e+1-0x94e;a:update(m)
+	m.tick=e+1-0x94e;a:update()
 	assert(m.phase==1 and not a.has_ball and not b.parked,'distribution did not return to open play')
 end
 local high<const> = {keeper=11,0xe21,0x17be391a,0xcbd6ffa,0x9a,0x0,0x17bcde8a,0xceb4226,0x125a000,0x192000,0x36,0x1a,0x8000,0x17,0x16d,0x74,0x8,0x1a,0x7}

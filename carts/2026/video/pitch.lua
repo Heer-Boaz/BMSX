@@ -134,6 +134,7 @@ local draw<const> = function(component,batch)
 	end
 	for j=1,count do
 		local i<const> = order[j]
+		local torn_kit<const> = i<=22 and game.players[i].is_goalkeeper and game.players[i]:has_tag('torn_kit')
 		local sc=scales[i]
 		local x<const>,y<const> = xs[i],ys[i]
 		local lod=0
@@ -174,14 +175,14 @@ local draw<const> = function(component,batch)
 				art.draw(batch,ref_kit.stand_back+facing_octant+lod,0,x,y,unit,unit)
 			end
 		elseif i==26 then art.draw(batch,game.net.graphic,0,x,y,unit,unit,game.net.mirror)
-		elseif i<=22 and (game.phase==match_phase.keeper_impact and game.impact==game.players[i] or game.players[i].is_goalkeeper and game.players[i].after_impact) then
+		elseif i<=22 and (game.phase==match_phase.keeper_impact and game.impact==game.players[i] or torn_kit) then
 			local a<const> = game.players[i]
 			local kit<const> = 2*a.kit
 			if a.squeeze then
 				art.draw(batch,a.graphic,kit,x,y,unit,math.max(1,unit-a.squeeze))
 				local u<const> = 256-math.min(255,((256-unit)*a.dust)>>8)
 				art.draw(batch,a.layer2,0,x,y,u,u)
-			elseif a.after_impact then
+			elseif torn_kit then
 				art.draw(batch,a.graphic,kit,x,y,unit,unit);art.draw(batch,a.layer2,0,x,y,unit,unit)
 				if a.layer3~=0 then
 					local u<const> = 256-math.min(255,((256-unit)*a.dust3)>>8)

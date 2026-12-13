@@ -34,8 +34,13 @@ local advance<const> = function(match)
 	if restart.age==30 then
 		if restart.kind==throw_in then restart.y=restart.y>0xe80 and 0x1980 or 0x80 end
 		match.stop_x,match.stop_y=restart.x,restart.y
-		restart.taker=restart.kind==goal_kick and match.teams[restart.side].goalkeeper or actor.pick(match,restart.side,restart.x,restart.y)
-		restart.taker.set_task=coroutine.wrap(restart.kind==goal_kick and restart.taker.take_goal_kick or field)
+		if restart.kind==goal_kick then
+			restart.taker=match.teams[restart.side].goalkeeper
+			restart.taker.state_machines:dispatch('goal_kick')
+		else
+			restart.taker=actor.pick(match,restart.side,restart.x,restart.y)
+			restart.taker.set_task=coroutine.wrap(field)
+		end
 		for i=1,22 do
 			local footballer<const> = match.players[i]
 			if footballer~=restart.taker and not footballer.is_goalkeeper then footballer.place=1 end

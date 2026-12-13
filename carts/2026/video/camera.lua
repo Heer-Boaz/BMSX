@@ -87,6 +87,10 @@ local settle<const> = function(c,angle,height,focal)
 end
 
 local follow<const> = function(match)
+	if match.net_shake.playing then
+		match.timelines:advance('net_shake')
+		return
+	end
 	local c<const>,b<const> = match.tracking,match.ball
 	local a,x,y
 	if c.lock then a=c.lock elseif b.flags&ball_flags.held==0 then a=b else a=match.owner end

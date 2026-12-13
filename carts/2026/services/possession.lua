@@ -15,11 +15,15 @@ local find_contact<const> = function(match,first,count)
 	for index=first,first+count-1 do
 		local footballer<const> = actors[index]
 		if ((x-footballer.x+half_width)&65535)<width and ((y-footballer.y+half_depth)&65535)<height and ((z-footballer.z)&65535)<0x1c0 then
-			-- 8210 checks the busy bit only of possible contacts. A
-			-- keeper already committed to the jump/parry is unavailable.
-			local can_take_ball<const> = footballer.action==0 or (footballer.is_goalkeeper and not footballer:committed_to_save())
-			if can_take_ball and not footballer.sent_off and not footballer.duel and not footballer.reaction and not footballer.set_task and not footballer.parry
-				and (footballer~=match.owner or ball.flags&0x1000==0) then return footballer end
+			-- Only eligible contacts compete, in field order. An approaching
+			-- keeper can pick up a loose ball until he commits to the save.
+			if not footballer.sent_off and (footballer~=match.owner or ball.flags&0x1000==0) then
+				if footballer.is_goalkeeper then
+					if not footballer:has_tag('pickup_locked') then return footballer end
+				elseif footballer.action==0 and not footballer.duel and not footballer.reaction and not footballer.set_task then
+					return footballer
+				end
+			end
 		end
 	end
 end
