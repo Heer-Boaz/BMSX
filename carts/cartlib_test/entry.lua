@@ -37,7 +37,7 @@ local result_z<const> = gx_gte_plus[gx_gte.plus_result_z]
 cartlib_test_gte_plus_x = (result_xy & 0x00007fff) - (result_xy & 0x00008000)
 cartlib_test_gte_plus_y = ((result_xy >> 16) & 0x00007fff) - ((result_xy >> 16) & 0x00008000)
 cartlib_test_gte_plus_z = (result_z & 0x00007fff) - (result_z & 0x00008000)
-assert(cartlib_test_gte_plus_x == 6 and cartlib_test_gte_plus_y == -26 and cartlib_test_gte_plus_z == 32, 'GTE+ firmware VMAD3 result mismatch')
+assert(cartlib_test_gte_plus_x == 6 and cartlib_test_gte_plus_y == -26 and cartlib_test_gte_plus_z == 32, 'GTE+ VMAD3 result mismatch')
 assert(
 	gx_gte_plus[gx_gte.plus_result_xy] == gx_gte.pack_i16_pair(6, -26)
 		and gx_gte_plus[gx_gte.plus_result_z] == 32,

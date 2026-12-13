@@ -1,6 +1,6 @@
 [
 	{
-		"description": "GTE+ firmware runtime completed",
+		"description": "GTE+ command completed",
 		"frame": 20,
 		"capture": true
 	}

@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { cartOutcome, compileProgram, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
 
 // A const module's value is known before the program runs: its tables are ROM
@@ -24,7 +23,7 @@ local function make(count)
 	return made
 end
 return { math = { clamp = clamp }, sizes = { 8, 16, 32 }, [true] = 'yes', name = 'api', make = make, answer = 7 }`,
-	clamp: readFileSync('cartlib/util/clamp.lua', 'utf8'),
+	increment: 'module<const> return function(n) return n + 1 end',
 	dyn: 'return { make = function() return {} end }',
 };
 
@@ -33,17 +32,18 @@ const check = (title: string, cases: readonly Case[]) => test(title, async t => 
 });
 
 check('const module values', [
-	['a const module function is a value with one identity', `local required = require('clamp')
-local clamp<const> = require('clamp')
-local aliased = clamp
-local easing<const> = { clamp = clamp }
-return required(-1, 0, 1), aliased(5, 0, 1), easing.clamp(1, 0, 1), required == clamp, type(aliased)`,
-	[0, 1, 1, true, 'function']],
+	['a const module function is a value with one identity', `local required = require('increment')
+local increment<const> = require('increment')
+local aliased = increment
+local api<const> = { next = increment }
+return required(0), aliased(1), api.next(2), required == increment, type(aliased)`,
+	[1, 2, 3, true, 'function']],
 	['a function of a const module may allocate tables and closures', `local made = require('api').make(3)
 return #made, made[2]()`, [3, 2]],
 	['a module whose body runs keeps a mutable table', `local dyn<const> = require('dyn')
 dyn.added = 5
-return dyn.added`, [5]],
+dyn.make = function() return dyn.added end
+return require('dyn').make()`, [5]],
 ]);
 
 check('ROM table reads', [

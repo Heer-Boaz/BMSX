@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import { createLoadedProjectSourceCatalog } from '../../../../ide/runtime/sources';
+import { stripProjectRootPrefix } from '../../../../ide/workspace/path';
 import { WorkspaceProjects } from '../../../../hosts/node/workspace/projects';
 import type { StudioSourceContext } from '../../../../hosts/common/studio_projects';
 import { ScenarioTestCollection } from '../../../../ide/testing/scenario/test_collection';
@@ -15,7 +16,7 @@ import { OffscreenMachine } from '../../../../hosts/common/offscreen_machine';
 
 /** The CLI and Studio drive the same isolated run owner, not separate guest protocols. */
 export async function runGuestTests(systemRom: Uint8Array, cartridgeRom: Uint8Array, testPath: string, outputDir: string, ttlMs: number, caseName?: string): Promise<void> {
-	const sourcePath = path.relative(process.cwd(), path.resolve(testPath)).split(path.sep).join('/');
+	const workspacePath = path.relative(process.cwd(), path.resolve(testPath)).split(path.sep).join('/');
 	const source = await readFile(testPath, 'utf8');
 	const media = await loadRomToolingMedia(systemRom, cartridgeRom);
 	const projects = new WorkspaceProjects(process.cwd(), path.join(process.cwd(), '.bmsx/studio'));
@@ -29,6 +30,7 @@ export async function runGuestTests(systemRom: Uint8Array, cartridgeRom: Uint8Ar
 	const catalog = createLoadedProjectSourceCatalog({ admission: systemContext, layer: media.system },
 		[{ admission: cartridgeContext, layer: media.cartridge! }]);
 	const collection = new ScenarioTestCollection(catalog);
+	const sourcePath = stripProjectRootPrefix(workspacePath, cartridgeContext.projectRoot);
 	const module = collection.findModuleBySourcePath(cartridgeContext.id, sourcePath);
 	collection.updateSource(module, source, 0);
 	const cases = collection.resolveNode(module);

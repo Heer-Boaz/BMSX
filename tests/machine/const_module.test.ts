@@ -1,4 +1,4 @@
-import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -11,11 +11,6 @@ import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimize
 import { runCompiledTestSystem } from '../helpers/blua32';
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 
-const BOOL01_PATH = 'cartlib/util/bool01';
-const DIV_TOWARD_ZERO_PATH = 'cartlib/util/div_toward_zero';
-const ROL8_PATH = 'cartlib/util/rol8';
-const CLAMP_PATH = 'cartlib/util/clamp';
-const RECT_OVERLAPS_PATH = 'cartlib/util/rect_overlaps';
 const SIN_TURN32_PATH = 'math/sin';
 
 const buildExpectedSineQuarter = (): number[] => {
@@ -44,22 +39,6 @@ function runColdCompiled(compiled: CompiledSystemProgram) {
 	const cpu = runCompiledTestSystem(compiled, 100000);
 	return materializeCpuCompletionValues(cpu);
 }
-
-test('cartlib helper modules are const module functions', () => {
-	const cases = [
-		{ path: RECT_OVERLAPS_PATH, entry: 'return f(0, 0, 10, 10, 5, 5, 1, 1), f(0, 0, 2, 2, 3, 3, 1, 1)', expected: [true, false].map(valueBool) },
-		{ path: CLAMP_PATH, entry: 'return f(-2, 0, 10), f(7, 0, 10), f(12, 0, 10)', expected: [0, 7, 10].map(valueInteger) },
-		{ path: BOOL01_PATH, entry: 'return f(true), f(false)', expected: [1, 0].map(valueInteger) },
-		{ path: DIV_TOWARD_ZERO_PATH, entry: 'return f(7, 3), f(-7, 3)', expected: [2, -2].map(valueInteger) },
-		{ path: ROL8_PATH, entry: 'return f(5), f(128)', expected: [10, 1].map(valueInteger) },
-	];
-	for (const optLevel of [0, 3] as const) {
-		for (const { path, entry, expected } of cases) {
-			const compiled = compileWithModule(`local f<const> = require("${path}")\n${entry}`, path, readFileSync(`${path}.lua`, 'utf8'), optLevel);
-			assert.deepEqual(runColdCompiled(compiled), expected, `${path}, O${optLevel}`);
-		}
-	}
-});
 
 test('sin_turn32 is a const module function backed by visible rodata', () => {
 	const moduleSource = readFileSync('machine/bios/math/sin.lua', 'utf8');
