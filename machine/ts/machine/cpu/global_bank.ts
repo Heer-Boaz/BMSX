@@ -84,7 +84,7 @@ export class GlobalBank {
 			oldBase = this.base;
 			this.grow(base, capacity);
 		} else {
-			this.gc.budget.admit(GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
+			this.gc.budget.admit(GLOBAL_NAME_BUDGET_BYTES, 0, valueString(key), pending);
 		}
 		const slot = this.count, bucket = this.bucketFor(key);
 		this.memory.writeRamRecordWord(this.base + 4 * slot, key);

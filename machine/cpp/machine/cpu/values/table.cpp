@@ -71,8 +71,7 @@ std::span<Value> TableRecord::writableArray(u32 end) {
 	if (end > capacity) {
 		const u32 hash = hashSlots(), previous = storageBytes(capacity, hash), requested = storageBytes(end, hash);
 		const Value owner = valueTable(m_address);
-		auto recovery = m_heap->budget.admit(requested - previous, owner);
-		if (GcHeap::pacedPhase(m_heap->phase())) m_heap->assistBeforeReservation(storageBytes(end, hash), owner);
+		auto recovery = m_heap->budget.admit(requested - previous, requested, owner);
 		while (resize(end, hash, hash == 0, valueNil(), previous, requested) == HASH_STORE_DECLINED)
 			recovery = m_heap->recoverAllocation(recovery, owner);
 	}

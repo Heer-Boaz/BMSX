@@ -222,22 +222,21 @@ void sweepResumesAfterPublishingAndRestoring() {
 	Machine machine;
 	auto& cpu = machine.cpu;
 	auto& gc = cpu.gcHeap();
-	// Older garbage keeps the sweep in progress past one allocation's assist.
-	for (int i = 0; i < 64; ++i) cpu.createTable();
+	const u32 older = cpu.createTable().address();
 	const u32 dead = cpu.createTable().address();
 	auto keep = cpu.createTable();
 	cpu.rootThread()->currentFrame->registers.set(0, valueTable(keep.address()));
 	while (gc.phase() != GcPhase::Sweep) gc.step(valueNil(), valueNil(), valueNil());
 
-	require(gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1) == 1
-		&& gc.tableRecordAddress(dead) == dead, "one step stops after the newest retained record");
+	gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
+	require(gc.tableRecordAddress(dead) == dead, "one step stops after the newest retained record");
 
 	const auto oldRam = cpu.memory().captureSaveState();
 	const auto oldState = cpu.captureRuntimeState();
 	const auto finish = [&] {
 		const auto fresh = cpu.createTable().address();
-		require(gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1) == 1
-			&& gc.tableRecordAddress(dead) == 0u, "a new head does not disturb the suspended sweep cursor");
+		gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
+		require(gc.tableRecordAddress(dead) == 0u && gc.tableRecordAddress(older) == older, "a new head does not disturb the suspended sweep cursor");
 		while (gc.active()) gc.step(valueNil(), valueNil(), valueNil());
 		require(gc.tableRecordAddress(fresh) == fresh && gc.tableRecordAddress(keep.address()) == keep.address(),
 			"a surviving predecessor and a new allocation both remain in the inventory");

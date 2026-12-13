@@ -76,7 +76,7 @@ u32 GlobalBank::registerName(StringId key, Value pending) {
 		oldBase = m_state.base;
 		grow(base, capacity);
 	} else {
-		m_heap.budget.admit(GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
+		m_heap.budget.admit(GLOBAL_NAME_BUDGET_BYTES, 0, valueString(key), pending);
 	}
 	const u32 slot = m_state.count;
 	const u32 bucket = bucketFor(key);
