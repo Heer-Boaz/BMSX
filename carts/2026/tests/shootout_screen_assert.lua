@@ -3,8 +3,8 @@ local finish<const> = require('game/full_time')
 return {kind='integration',tests={
 	paid_kicks_and_keeper=function(t)
 		start(t)
-		t:wait_until('live game',function() return live_game and live_game.phase==1 end,600)
-		local m<const> = live_game
+		t:wait_until('live game',function() return tournament and tournament.current.phase==1 end,600)
+		local m<const> = tournament.current
 		m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=1;m.score.goals[1]=1
 		t:wait_until('continue',function() return m.result and m.result.sign end,350)
 		t:press('Digit5',3);t:press('Digit1',3)

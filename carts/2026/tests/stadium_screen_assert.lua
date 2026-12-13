@@ -3,8 +3,8 @@ local camera<const> = require('video/camera')
 return {kind='integration',tests={
 	stadium_views=function(t)
 		start(t)
-		t:wait_until('field actors',function() return live_game.tick>=60 end,100)
-		local m<const> = live_game
+		t:wait_until('field actors',function() return tournament.current.tick>=60 end,100)
+		local m<const> = tournament.current
 		-- Stable camera inputs from independent World 2.2O captures. The
 		-- cart still runs its field tasks and draws the scene from ROM pens.
 		m.scroll_x,m.scroll_y=386,129;t:wait_ticks(4);t:capture('left goal')

@@ -5,10 +5,10 @@ local finish<const> = require('game/full_time')
 return {kind='integration',phase_cycles={single_paid_cup_to_championship=406425600},tests={
 	single_paid_cup_to_championship=function(t)
 		start(t,true)
-		local played={[live_game.cup.country]=true}
+		local played={[tournament.current.cup.country]=true}
 		for round=1,7 do
-			t:wait_until('live kickoff',function() return live_game.phase==1 and live_game.tick>248 end,520)
-			local m<const> = live_game
+			t:wait_until('live kickoff',function() return tournament.current.phase==1 and tournament.current.tick>248 end,520)
+			local m<const> = tournament.current
 			local opponent<const> = m.teams[1].id
 			assert(m.round==round and not played[opponent] and m.credits==0)
 			played[opponent]=true
@@ -37,10 +37,10 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 				t:press('KeyX',3)
 				for tick=1,300 do
 					local _,next<const> = cabinet.advance(m,0)
-					if next then live_game=next;break end
+					if next then tournament.current=next;break end
 				end
-				assert(live_game~=m)
-				for tick=1,300 do cabinet.advance(live_game,0) end
+				assert(tournament.current~=m)
+				for tick=1,300 do cabinet.advance(tournament.current,0) end
 			else
 				t:wait_until('World championship picture',function()
 					local f<const> = m.result
@@ -53,7 +53,7 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 				t:capture('International Cup 94 staff')
 				t:press('KeyC',4)
 				t:wait_until('stadium',function() return m.result.scene==finish.game_over end,100)
-				t:wait_until('back to cabinet',function() return live_game.phase==cabinet.title end,500)
+				t:wait_until('back to cabinet',function() return tournament.current.phase==cabinet.title end,500)
 			end
 		end
 	end,

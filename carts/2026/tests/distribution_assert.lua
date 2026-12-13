@@ -6,8 +6,8 @@ local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','
 -- rather than assuming a host input on a particular vblank must be caught.
 -- Only change physical key levels; never seed the ball, clock or keeper.
 local catch<const> = function(t,side)
-	start(t)
-	local m<const> = live_game
+	start(t,true)
+	local m<const> = tournament.current
 	local prior=0
 	for i=1,13000 do
 		if m.phase==4 and m.players[side*11+11].has_ball then
@@ -16,7 +16,10 @@ local catch<const> = function(t,side)
 		end
 		if m.phase==5 then break end
 		local keys=play(m)
-		if side==0 and m.phase==1 then keys=0 end
+		if side==0 and m.phase==1 then
+			-- Push up the wing until France gets the ball.
+			keys=m.owner and m.owner.side==0 and 9 or 0
+		end
 		for k=1,6 do
 			local bit<const> = 1<<(k-1)
 			if (keys~prior)&bit~=0 then
@@ -31,26 +34,26 @@ end
 return {kind='integration',tests={
 	us_keeper_returns_a_french_shot=function(t)
 		catch(t,0)
-		t:wait_until('keeper receives 1P',function() return live_game.cup.pads[0].actor==live_game.players[11] end,8)
+		t:wait_until('keeper receives 1P',function() return tournament.current.cup.pads[0].actor==tournament.current.players[11] end,8)
 		t:down('ArrowUp');t:down('KeyC')
 		t:wait_until('directional throw',function()
-			local b<const> = live_game.ball
+			local b<const> = tournament.current.ball
 			return b.flags&0x8000==0 and b.speed==36 and b.z>0
 		end,450)
-		local x<const> = live_game.ball.x
-		assert(live_game.ball.heading>64 and live_game.ball.heading<128,'not upfield towards P1’s chosen side')
+		local x<const> = tournament.current.ball.x
+		assert(tournament.current.ball.heading>64 and tournament.current.ball.heading<128,'not upfield towards P1’s chosen side')
 		t:up('KeyC');t:up('ArrowUp')
-		t:wait_until('field receives control',function() return live_game.phase==1 and live_game.cup.pads[0].actor.slot~=10 end,250)
-		assert(live_game.ball.x<x,'the throw did not travel')
+		t:wait_until('field receives control',function() return tournament.current.phase==1 and tournament.current.cup.pads[0].actor.slot~=10 end,250)
+		assert(tournament.current.ball.x<x,'the throw did not travel')
 	end,
 	french_keeper_distributes_unassisted=function(t)
 		catch(t,1)
-		assert(live_game.cup.pads[0].actor.side==0,'CPU keeper took the human pad')
+		assert(tournament.current.cup.pads[0].actor.side==0,'CPU keeper took the human pad')
 		t:wait_until('French distribution',function()
-			local b<const> = live_game.ball
+			local b<const> = tournament.current.ball
 			return b.flags&0x8001==1 and (b.speed==36 or b.speed==40) and b.z>0
 		end,750)
-		t:wait_until('next open play',function() return live_game.phase==1 end,300)
-		assert(not live_game.players[22].has_ball,'keeper still owns the delivery')
+		t:wait_until('next open play',function() return tournament.current.phase==1 end,300)
+		assert(not tournament.current.players[22].has_ball,'keeper still owns the delivery')
 	end,
 }}

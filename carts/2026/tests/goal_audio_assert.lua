@@ -7,9 +7,9 @@ local active<const>: *word = 0x08000190 -- APU active voices, not a cart event l
 local goal<const> = function(t,previous,powered,own)
 	start(t,true)
 	t:wait_until('live field, previous PA clear',function()
-		return live_game.phase==1 and (*active&0xf00)==0
+		return tournament.current.phase==1 and (*active&0xf00)==0
 	end,580)
-	local m<const> = live_game
+	local m<const> = tournament.current
 	local s<const>,b<const> = m.score,m.ball
 	s.goals[1]=previous;m.owner=m.players[own and 1 or 16]
 	b.x=0x1a10<<16;b.flags=powered and 0x1101 or 0x1001

@@ -7,9 +7,9 @@ return {kind='integration',tests={
 		-- Score in live play. A keeper is allowed to stop the first attempt;
 		-- it is the ensuing goal and French restart that this scenario tests.
 		local keys=0
-		while live_game.phase~=2 do
-			assert(live_game.phase~=5,'regulation ended before P1 scored')
-			local next<const> = play(live_game)
+		while tournament.current.phase~=2 do
+			assert(tournament.current.phase~=5,'regulation ended before P1 scored')
+			local next<const> = play(tournament.current)
 			for i=1,5 do
 				local bit<const> = 1<<(i-1)
 				if (keys~next)&bit~=0 then
@@ -18,22 +18,22 @@ return {kind='integration',tests={
 			end
 			keys=next;t:wait_ticks(1)
 		end
-		assert(live_game.ball.flags&0x80~=0 and live_game.ball.x<0,'goal flag outside P1 attack')
+		assert(tournament.current.ball.flags&0x80~=0 and tournament.current.ball.x<0,'goal flag outside P1 attack')
 		for i=1,5 do if keys&(1<<(i-1))~=0 then t:up(controls[i]) end end
 		t:wait_until('American and French coach reactions',function()
-			return live_game.score.panels[0].frame~=-1 and live_game.score.panels[1].frame~=-1
+			return tournament.current.score.panels[0].frame~=-1 and tournament.current.score.panels[1].frame~=-1
 		end,260)
-		assert(live_game.score.goals[0]==1 and live_game.score.goals[1]==0)
+		assert(tournament.current.score.goals[0]==1 and tournament.current.score.goals[1]==0)
 		t:wait_until('one-nil on the sliding scoreboard',function()
-			return live_game.score.large and live_game.score.slide==0
+			return tournament.current.score.large and tournament.current.score.slide==0
 		end,300)
-		local game<const>,seconds<const>,minutes<const> = live_game,live_game.score.seconds,live_game.score.minutes
+		local game<const>,seconds<const>,minutes<const> = tournament.current,tournament.current.score.seconds,tournament.current.score.minutes
 		t:wait_until('players ready for the conceding kickoff',function()
 			return game.score.command==5 and game.score.caption==2
 		end,2600)
 		assert(game.ball.x//65536==0 and game.ball.y//65536==0xe80 and game.score.seconds==seconds and game.score.minutes==minutes)
 		t:wait_until('France plays the first ball',function() return game.phase==1 and game.ball.flags&0x8000~=0 end,430)
-		assert(live_game==game and game.owner.side==1 and game.owner.slot==0 and game.score.goals[0]==1 and game.score.goals[1]==0,
+		assert(tournament.current==game and game.owner.side==1 and game.owner.slot==0 and game.score.goals[0]==1 and game.score.goals[1]==0,
 			'wrong first touch after 1-0')
 		local tick<const> = game.tick
 		t:wait_until('live match and clock',function() return game.tick>=tick+56 end,220)
@@ -41,28 +41,28 @@ return {kind='integration',tests={
 	end,
 	from_kickoff_to_touchline=function(t)
 		start(t,true)
-		t:wait_until('kickoff',function() return live_game~=nil and live_game.phase==1 end,600)
+		t:wait_until('kickoff',function() return tournament~=nil and tournament.current.phase==1 end,600)
 		t:down('ArrowDown')
-		t:wait_until('touchline',function() return live_game.phase==3 end,700)
-		assert(live_game.ball.flags&0x40~=0 and live_game.ball.y//65536<0x100,'not over the near line')
+		t:wait_until('touchline',function() return tournament.current.phase==3 end,700)
+		assert(tournament.current.ball.flags&0x40~=0 and tournament.current.ball.y//65536<0x100,'not over the near line')
 		t:up('ArrowDown')
-		local game<const>,seconds<const>,fraction<const> = live_game,live_game.score.seconds,live_game.score.fraction
+		local game<const>,seconds<const>,fraction<const> = tournament.current,tournament.current.score.seconds,tournament.current.score.fraction
 		t:wait_until('France holds the ball overhead',function() return game.ball.parked and game.owner.throw_pose end,500)
 		assert(game.owner.side==1 and game.score.seconds==seconds and game.score.fraction==fraction,'throw-in changed time or team')
 		t:wait_until('whistle before the throw',function() return game.phase==1 end,450)
 		assert(game.ball.parked and game.owner.has_ball,'ball already free at the whistle')
 		t:wait_until('throw back into play',function() return game.ball.flags&0x8000==0 and game.ball.speed==32 end,55)
 		t:wait_until('first legal receipt',function() return game.ball.flags&0x80e0==0x8000 end,320)
-		assert(live_game==game and game.score.goals[0]==0 and game.score.goals[1]==0 and game.score.fraction~=fraction)
+		assert(tournament.current==game and game.score.goals[0]==0 and game.score.goals[1]==0 and game.score.fraction~=fraction)
 	end,
 	controlled_pass=function(t)
 		start(t,true)
-		t:wait_until('kickoff',function() return live_game~=nil and live_game.phase==1 end,600)
+		t:wait_until('kickoff',function() return tournament~=nil and tournament.current.phase==1 end,600)
 		t:down('ArrowRight')
-		t:wait_until('right with ball',function() return live_game.ball.heading==128 and live_game.ball.speed==26 end,50)
+		t:wait_until('right with ball',function() return tournament.current.ball.heading==128 and tournament.current.ball.speed==26 end,50)
 		t:down('KeyC')
-		t:wait_until('airborne pass',function() return live_game.ball.flags&0x3000==0x3000 and live_game.ball.z>0 end,50)
-		assert(live_game.ball.speed==35 and not live_game.cup.pads[0].actor.has_ball,'pass did not release')
+		t:wait_until('airborne pass',function() return tournament.current.ball.flags&0x3000==0x3000 and tournament.current.ball.z>0 end,50)
+		assert(tournament.current.ball.speed==35 and not tournament.current.cup.pads[0].actor.has_ball,'pass did not release')
 		t:up('KeyC');t:up('ArrowRight')
 	end,
 }}

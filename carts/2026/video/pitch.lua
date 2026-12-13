@@ -2,8 +2,8 @@ local activity<const> = require('actors/referee/states')
 local ref_kit<const> = require('content/referee_poses')
 local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
+local gp0<const> = require('cartlib/gx/gp0')
 local gpu<const> = require('cartlib/gx/gpu')
-local list<const> = require('cartlib/gx/command_list')
 local camera<const> = require('video/camera')
 local title<const> = require('video/title')
 local finish<const> = require('game/full_time')
@@ -17,21 +17,21 @@ local stadium<const> = require('video/stadium')
 local goal_mesh<const> = require('video/stadium_planes').goal_mesh
 local art<const> = require('video/indexed')
 local special<const> = require('video/special_shot')
-bss pitch_packets: word[3072]
 local rom<const> = require('cartlib/rom_dir')
 local ball_spin<const>: *u8 = rom.resource('ic_ball_spin').addr
-local batch<const> = list.new(&pitch_packets[0],3072)
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 
 local turf<const> = require('video/field').draw
 local bound_teams,bound_revision
 
-local present<const> = function(game,target)
-	local viewport<const> = target+(8<<16)
-	gpu.draw_target(viewport,320|(224<<16))
-	list.begin(batch,0,viewport)
+-- The World owns the page clear, command storage, fence and flip. Only
+-- the inner 224 lines accept field and cabinet graphics.
+local draw<const> = function(component,batch)
+	local game<const> = component.owner.current
+	gpu.draw_target(gp0.pair16(batch.target_x,batch.target_y+8),320|(224<<16))
+	art.begin_frame()
 	if game.phase<match_phase.field_entry then
-		art.lighting(128);title.draw(batch,game);art.submit(batch);return
+		art.lighting(128);title.draw(batch,game);return
 	end
 	if bound_teams~=game.teams or bound_revision~=game.roster_revision then
 		art.bind_teams(game);bound_teams=game.teams;bound_revision=game.roster_revision
@@ -42,10 +42,9 @@ local present<const> = function(game,target)
 	art.lighting(g and g.light or (f and f.portrait>=0 and 80 or 128))
 	if f and (f.scene==finish.game_over or f.scene==finish.attract) then
 		film.release();art.lighting(128)
-		result_screen.stadium(batch,game.score);art.submit(batch);return
+		result_screen.stadium(batch,game.score);return
 	end
 	if f and f.scene==finish.credits_roll then
-		batch:rect(0,0,320,224,0xff000000)
 		if f.age>=19 and not f.dark and not f.retired then
 			local level<const> = math.min(8,15-((f.mixer>>8)&15))<<4
 			if level~=0 then
@@ -54,23 +53,22 @@ local present<const> = function(game,target)
 		end
 		art.lighting(math.min(8,15-(f.mixer>>12))<<4)
 		if not f.retired then credits_scene.draw(batch,f) end
-		art.submit(batch);return
+		return
 	end
 	if f and (f.scene==finish.qualified and f.age>=65 or f.scene==finish.opponent_select or f.scene==finish.champion) then
-		card.draw(batch,game);art.submit(batch);return
+		card.draw(batch,game);return
 	end
-	batch:rect(0,0,320,224,0xff000000)
 	if game.shootout and not (f and f.scene==finish.qualified and f.age>=65) then
 		turf(game,batch,true);shootout.draw(batch,game);scoreboard.draw(batch,game)
 		if f and f.portrait>=0 then result_screen.on_pitch(batch,f) end
-		art.submit(batch);return
+		return
 	end
 	if g and g.light==0 then
-		art.lighting(128);special.draw(batch,g);scoreboard.draw(batch,game);art.submit(batch);return
+		art.lighting(128);special.draw(batch,g);scoreboard.draw(batch,game);return
 	end
 	turf(game,batch,false)
 	if game.tick<0 then
-		scoreboard.draw(batch,game);art.submit(batch);return
+		scoreboard.draw(batch,game);return
 	end
 	local b<const> = game.ball
 	local bx,by,bs,bcol,brow,ball_lod
@@ -248,6 +246,5 @@ local present<const> = function(game,target)
 		if f.scene==finish.qualified then card.draw(batch,game)
 		else result_screen.on_pitch(batch,f) end
 	end
-	art.submit(batch)
 end
-return {init=art.init,present=present}
+return {init=art.init,draw=draw}

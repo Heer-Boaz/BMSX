@@ -6,9 +6,9 @@ local finish<const> = require('game/full_time')
 
 local screen<const> = function(t,seed,kind)
 	start(t,true)
-	t:wait_until('live field',function() return live_game.phase==1 end,460)
+	t:wait_until('live field',function() return tournament.current.phase==1 end,460)
 	local m<const> = field(cup.new(0x13,0,0),0xb,7,21,2)
-	m.phase=5;m.rng=seed;live_game=m
+	m.phase=5;m.rng=seed;tournament.current=m
 	local f<const> = {age=0,scene=finish.credits_roll,paid=0,portrait=-1}
 	m.result=f;staff.begin(m,f)
 	assert(f.ending==kind)

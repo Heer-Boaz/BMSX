@@ -50,7 +50,7 @@ local field_pages<const> = {}
 local field_modes<const>,tile_modes<const>,tile_origins<const>,banks<const> = {},{},{},{}
 bss tile_tags: word[1024]
 bss queued_tile: word[1024]
-local generation=1
+local generation=0
 
 -- e6aa's line coefficients keep 5/8 of the playfield intensity.
 -- GP0 modulates the sampled texture directly: no framebuffer copy, second
@@ -285,8 +285,13 @@ local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror
 		end
 	end
 end
+-- The previous page has been fenced by world.render. Tiles referenced
+-- by that batch may now be replaced without flushing this page.
+local begin_frame<const> = function()
+	generation=generation+1
+end
 local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,banks=banks,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,face=face,banner=banner,draw=draw,submit=submitted}
+return {init=init,begin_frame=begin_frame,banks=banks,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,face=face,banner=banner,draw=draw,submit=submitted}
