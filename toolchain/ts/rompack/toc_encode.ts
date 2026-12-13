@@ -1,5 +1,5 @@
 import type { RomAsset } from './assets';
-import { hashAssetId } from '../../../machine/ts/rompack/tokens';
+import { compareAssetTokens, hashAssetId } from '../../../machine/ts/rompack/tokens';
 import { assetTypeToId } from '../../../machine/ts/rompack/toc';
 import {
 	ROM_TOC_ENTRY_ASSET_TYPE_OFFSET,
@@ -80,7 +80,7 @@ export function encodeRomToc(params: { entries: RomAsset[]; projectRootPath?: st
 			}
 			return { entry, lo, hi };
 		})
-		.sort((a, b) => (a.hi - b.hi) || (a.lo - b.lo));
+		.sort(compareAssetTokens);
 
 	const intern = (value: string | null | undefined): TocStringSlice => {
 		if (!value || value.length === 0) {

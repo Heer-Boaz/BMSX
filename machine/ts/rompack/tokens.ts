@@ -2,6 +2,10 @@ const assetIdEncoder = new TextEncoder();
 
 export type AssetToken = { lo: number; hi: number };
 
+export function compareAssetTokens(a: AssetToken, b: AssetToken): number {
+	return (a.hi - b.hi) || (a.lo - b.lo);
+}
+
 export function hashAssetId(id: string): AssetToken {
 	const bytes = assetIdEncoder.encode(id);
 	let lo = 0x84222325;

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { buildRomAssetSymbolModuleSource, collectRomAssetSymbols } from '../../toolchain/ts/rompack/asset_symbols';
+import { collectRomAssetSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import { layoutRomAssetPayloads } from '../../toolchain/ts/rompack/asset_layout';
 import {
 	CART_ROM_HEADER_SIZE,
@@ -132,11 +132,8 @@ test('ROM asset symbols expose concrete memory addresses without runtime lookup'
 		['bin_raw_bin', CART_ROM_BASE + 0x200, 8],
 	]);
 
-	const source = buildRomAssetSymbolModuleSource(entries);
-	assert.match(source, new RegExp(`local data_stage_1_addr <const> = ${CART_ROM_BASE + CART_ROM_HEADER_SIZE + 4}`));
-	assert.match(source, /local data_stage_1_len <const> = 3/);
-	assert.match(source, new RegExp(`local bin_raw_bin_addr <const> = ${CART_ROM_BASE + 0x200}`));
-	assert.doesNotMatch(source, /romlabel/);
+	entries.push({ type: 'data', resid: 'stage_1', start: 0x210, end: 0x218 });
+	assert.throws(() => collectRomAssetSymbols(entries, 'cart'), /stage-1.*stage_1/);
 });
 
 test('ROM asset layout produces the final TOC entries consumed by symbols', () => {

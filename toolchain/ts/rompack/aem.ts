@@ -30,6 +30,7 @@ import {
 	AEM_EMPTY_ACTION_KEYS,
 	AEM_SYNC_MODE_SET,
 } from './aem_contract';
+import { audioStreamIndices } from './assets';
 import { cookAemFilter, type AemFilterDefinition, type AemFilterWords } from './aem_filter';
 
 // Authoring-time AEM schema and validation. AEM may describe audio behavior,
@@ -117,7 +118,7 @@ type CookedModulation = AemFilterWords & {
 
 type CookedPlayAction = {
 	kind: 'play';
-	audio_id: string;
+	source_index: number;
 	priority?: number;
 	cooldown_ms?: number;
 	modulation?: CookedModulation;
@@ -158,8 +159,8 @@ type CookedRandomWeightedAction = {
 
 type CookedMusicTransitionAction = {
 	kind: 'music_transition';
-	target_audio_id: string;
-	stinger_audio_id?: string;
+	target_index: number;
+	stinger_index?: number;
 	fade_samples: number;
 	crossfade_samples: number;
 	wait_for_current: boolean;
@@ -194,7 +195,7 @@ export type AemValidationDataRecord = {
 };
 
 export type AemValidationLookup = {
-	audioIds: ReadonlySet<string>;
+	audioIds: ReadonlyMap<string, number>;
 	dataRecordNames: ReadonlySet<string>;
 	dataQualifiedKeys: ReadonlySet<string>;
 	dataRecordValues: Readonly<Record<string, unknown>>;
@@ -268,12 +269,7 @@ export function buildAemValidationLookup(params: {
 	dataRecords: Iterable<AemValidationDataRecord>;
 	keyDepth?: number;
 }): AemValidationLookup {
-	const audioIds = new Set<string>();
-	for (const audioId of params.audioIds) {
-		if (typeof audioId === 'string' && audioId.length > 0) {
-			audioIds.add(audioId);
-		}
-	}
+	const audioIds = audioStreamIndices(params.audioIds);
 	const dataRecordNames = new Set<string>();
 	const dataQualifiedKeys = new Set<string>();
 	const dataRecordValues: Record<string, unknown> = {};
@@ -516,7 +512,7 @@ function cookAction(action: Record<string, unknown>, lookup: AemValidationLookup
 	if (action.audio_id !== undefined) {
 		const cooked: CookedPlayAction = {
 			kind: 'play',
-			audio_id: action.audio_id as string,
+			source_index: lookup.audioIds.get(action.audio_id as string)!,
 		};
 		if (action.priority !== undefined) {
 			cooked.priority = action.priority as number;
@@ -606,7 +602,7 @@ function cookAction(action: Record<string, unknown>, lookup: AemValidationLookup
 	const stinger = typeof sync === 'object' ? sync : undefined;
 	const cooked: CookedMusicTransitionAction = {
 		kind: 'music_transition',
-		target_audio_id: (stinger?.return_to ?? transition.audio_id)!,
+		target_index: lookup.audioIds.get((stinger?.return_to ?? transition.audio_id)!)!,
 		fade_samples: (transition.fade_ms ?? 0) * APU_SAMPLE_RATE_HZ / 1000,
 		crossfade_samples: (transition.crossfade_ms ?? 0) * APU_SAMPLE_RATE_HZ / 1000,
 		wait_for_current: sync === 'loop',
@@ -614,7 +610,7 @@ function cookAction(action: Record<string, unknown>, lookup: AemValidationLookup
 		start_fresh: transition.start_fresh === true,
 	};
 	if (stinger !== undefined) {
-		cooked.stinger_audio_id = stinger.stinger!;
+		cooked.stinger_index = lookup.audioIds.get(stinger.stinger!)!;
 	}
 	return cooked;
 }

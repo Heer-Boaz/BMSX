@@ -1,6 +1,5 @@
 local bin<const> = require('cartlib/bin')
 local string_lib<const> = string
-local from_bytes<const> = string.from_bytes
 
 local rom_dir<const> = {}
 
@@ -15,8 +14,6 @@ local toc_entry_token_lo_index<const> = 0
 local toc_entry_token_hi_index<const> = 1
 local toc_entry_kind_index<const> = 2
 local toc_entry_op_index<const> = 3
-local toc_entry_resid_index<const> = 4
-local toc_entry_resid_length_index<const> = 5
 local toc_entry_data_start_index<const> = 10
 local toc_entry_data_end_index<const> = 11
 local toc_entry_metadata_start_index<const> = 13
@@ -28,28 +25,8 @@ local hash_prime<const> = 0x1b3
 local cart_rom_base<const> = 0x10000000
 
 local kind_image<const> = 1
-local kind_audio<const> = 2
-local kind_data<const> = 3
-local kind_bin<const> = 4
-local kind_collision_shape<const> = 5
 local kind_model<const> = 7
-local kind_aem<const> = 8
-local kind_lua<const> = 9
-local kind_code<const> = 10
 local kind_texture<const> = 11
-
-local kind_name_by_id<const> = {
-	[kind_image] = 'image',
-	[kind_audio] = 'audio',
-	[kind_data] = 'data',
-	[kind_bin] = 'bin',
-	[kind_collision_shape] = 'collision_shape',
-	[kind_model] = 'model',
-	[kind_aem] = 'aem',
-	[kind_lua] = 'lua',
-	[kind_code] = 'code',
-	[kind_texture] = 'texture',
-}
 
 local read_header<const> = function(rom_base)
 	local header<const>: *word = rom_base
@@ -90,14 +67,6 @@ local entry_span<const> = function(rom_base, start, finish)
 	return rom_base + start, finish - start, start, finish
 end
 
--- One builtin call copies and interns the name (lj_str_new over a byte range).
-local read_toc_string<const> = function(toc_base, string_table_offset, offset, length)
-	if length == 0 then
-		return ''
-	end
-	return from_bytes(toc_base + string_table_offset + offset, length)
-end
-
 local parse_metadata_header<const> = function(header)
 	if header.metadata_len == 0 then
 		return
@@ -116,15 +85,16 @@ local parse_rom<const> = function(header)
 	local rom<const> = {
 		header = header,
 		toc_base = toc_base,
-		entry_count = entry_count,
-		string_table_offset = toc_header_size + entry_count * toc_entry_size,
 		entry_base_by_token_lo = {},
 		record_by_entry_base = {},
 	}
 	for index = 0, entry_count - 1 do
 		local entry_base<const> = toc_base + toc_header_size + index * toc_entry_size
 		local packed_entry<const>: *word = entry_base
-		register_entry_base(rom, packed_entry[toc_entry_token_lo_index], entry_base)
+		local kind<const> = packed_entry[toc_entry_kind_index]
+		if kind == kind_image or kind == kind_texture or kind == kind_model then
+			register_entry_base(rom, packed_entry[toc_entry_token_lo_index], entry_base)
+		end
 	end
 	return rom
 end
@@ -172,7 +142,7 @@ end
 local entry_matches<const> = function(entry_base, token_hi, kind)
 	local entry<const>: *word = entry_base
 	return entry[toc_entry_token_hi_index] == token_hi
-		and (kind == nil or entry[toc_entry_kind_index] == kind)
+		and entry[toc_entry_kind_index] == kind
 end
 
 local find_by_token<const> = function(rom, token_lo, token_hi, kind)
@@ -188,9 +158,6 @@ local find_by_token<const> = function(rom, token_lo, token_hi, kind)
 			for index = 1, #collision_entries do
 				local collision_entry_base<const> = collision_entries[index]
 				if entry_matches(collision_entry_base, token_hi, kind) then
-					if found ~= nil and kind == nil then
-						error('ROM lookup is ambiguous; pass a TOC kind.')
-					end
 					found = collision_entry_base
 				end
 			end
@@ -213,15 +180,6 @@ local find_in_roms<const> = function(roms, id, kind)
 		end
 	end
 	return nil
-end
-
-local decode_payload<const> = function(record)
-	if record.payload_loaded then
-		return record.payload_value
-	end
-	record.payload_loaded = true
-	record.payload_value = bin.decode(record.addr, record.resid)
-	return record.payload_value
 end
 
 local decode_meta<const> = function(rom, id, meta_addr, meta_len, meta_start, meta_finish)
@@ -259,16 +217,11 @@ local record_for_entry<const> = function(rom, entry_base, id)
 	)
 	local kind<const> = entry[toc_entry_kind_index]
 	local record<const> = {
-		resid = id,
-		type = kind_name_by_id[kind],
 		addr = addr,
 		len = len,
 	}
 	rom.record_by_entry_base[entry_base] = record
 	local meta<const> = decode_meta(rom, id, meta_addr, meta_len, meta_start, meta_finish)
-	if meta ~= nil then
-		record.meta = meta
-	end
 	if kind == kind_image then
 		record.imgmeta = meta
 		record.collision_addr = entry_span(
@@ -278,75 +231,13 @@ local record_for_entry<const> = function(rom, entry_base, id)
 		)
 	elseif kind == kind_texture then
 		record.texturemeta = meta
-	elseif kind == kind_audio then
-		record.audiometa = meta
 	end
 	return record
 end
 
-local list_entries<const> = function(roms, kind)
-	local out<const> = {}
-	local blocked<const> = {}
-	for rom_index = 1, #roms do
-		local rom<const> = roms[rom_index]
-		for entry_index = 0, rom.entry_count - 1 do
-			local entry_base<const> = rom.toc_base + toc_header_size + entry_index * toc_entry_size
-			local entry<const>: *word = entry_base
-			if kind == nil or entry[toc_entry_kind_index] == kind then
-				local id<const> = read_toc_string(
-					rom.toc_base,
-					rom.string_table_offset,
-					entry[toc_entry_resid_index],
-					entry[toc_entry_resid_length_index]
-				)
-				if not blocked[id] then
-					blocked[id] = true
-					if entry[toc_entry_op_index] ~= op_delete then
-						out[#out + 1] = record_for_entry(rom, entry_base, id)
-					end
-				end
-			end
-		end
-	end
-	return out
-end
-
-local active_roms<const> = {}
-local active_plus_system_roms<const> = {}
-local system_roms<const> = {}
-
-function rom_dir.reload_cartridge_directory()
-	local cart_rom<const> = parse_rom(read_header(cart_rom_base))
-	active_roms[1] = cart_rom
-	active_plus_system_roms[1] = cart_rom
-end
-
-local init<const> = function()
-	-- Source reload moves the TOC. Renew its address indices and decoded records
-	-- before dependent modules prepare, while retaining their live game objects.
-	local system_rom<const> = parse_rom(read_header(0x00000000))
-	system_roms[1] = system_rom
-	active_plus_system_roms[2] = system_rom
-	rom_dir.reload_cartridge_directory()
-end
-
-init()
-
-function rom_dir.resource(id)
-	local rom<const>, entry_base<const> = find_in_roms(active_plus_system_roms, id)
-	if rom == nil then
-		error('ROM resource "' .. tostring(id) .. '" was not found.')
-	end
-	return record_for_entry(rom, entry_base, id)
-end
-
-function rom_dir.lookup(id)
-	local rom<const>, entry_base<const> = find_in_roms(active_plus_system_roms, id)
-	if rom == nil then
-		return nil
-	end
-	return record_for_entry(rom, entry_base, id)
-end
+local system_rom<const> = parse_rom(read_header(0x00000000))
+local system_roms<const> = { system_rom }
+local active_plus_system_roms<const> = { parse_rom(read_header(cart_rom_base)), system_rom }
 
 function rom_dir.image(id)
 	local rom<const>, entry_base<const> = find_in_roms(active_plus_system_roms, id, kind_image)
@@ -378,24 +269,6 @@ function rom_dir.system_image(id)
 		return nil
 	end
 	return record_for_entry(rom, entry_base, id)
-end
-
-function rom_dir.audio(id)
-	local rom<const>, entry_base<const> = find_in_roms(active_roms, id, kind_audio)
-	if rom == nil then
-		return nil
-	end
-	return record_for_entry(rom, entry_base, id)
-end
-
-
-function rom_dir.aem_event_maps()
-	local entries<const> = list_entries(active_roms, kind_aem)
-	local out<const> = {}
-	for index = 1, #entries do
-		out[index] = decode_payload(entries[index])
-	end
-	return out
 end
 
 return rom_dir

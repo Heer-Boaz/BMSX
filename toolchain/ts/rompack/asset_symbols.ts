@@ -1,4 +1,5 @@
-import type { RomAsset } from './assets';
+import { hashAssetId, compareAssetTokens, type AssetToken } from '../../../machine/ts/rompack/tokens';
+import { audioStreamIndices, type AudioMeta, type RomAsset } from './assets';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 
@@ -10,6 +11,7 @@ export type RomAssetSymbol = {
 	offset: number;
 	address: number;
 	byteLength: number;
+	audio?: AudioMeta;
 };
 
 export type RomAssetSymbolModule = {
@@ -54,14 +56,20 @@ export function collectRomAssetSymbols(
 	defaultPayloadId: RomImageDomain,
 ): RomAssetSymbol[] {
 	const symbols: RomAssetSymbol[] = [];
+	const names = new Map<string, string>();
 	for (let index = 0; index < assetList.length; index += 1) {
 		const asset = assetList[index];
 		if (!assetIsPublicRomPayload(asset)) {
 			continue;
 		}
 		const payloadId = asset.payload_id === undefined ? defaultPayloadId : asset.payload_id;
+		const name = buildAssetSymbolName(asset);
+		const previous = names.get(name);
+		if (previous !== undefined) throw new Error(`ROM assets '${previous}' and '${asset.resid}' both export '${name}'.`);
+		names.set(name, asset.resid);
 		symbols.push({
-			name: buildAssetSymbolName(asset),
+			name,
+			audio: asset.audiometa,
 			assetId: asset.resid,
 			assetType: asset.type,
 			payloadId,
@@ -74,22 +82,37 @@ export function collectRomAssetSymbols(
 }
 
 export function buildRomAssetSymbolModuleSourceFromSymbols(symbols: ReadonlyArray<RomAssetSymbol>): string {
-	const decls: string[] = [];
-	const exports: string[] = [];
-	for (let index = 0; index < symbols.length; index += 1) {
-		const symbol = symbols[index];
-		decls.push(`local ${symbol.name}_addr <const> = ${symbol.address}`);
-		decls.push(`local ${symbol.name}_len <const> = ${symbol.byteLength}`);
-		exports.push(`${symbol.name}_addr`);
-		exports.push(`${symbol.name}_len`);
-	}
-	const lines = ['module<const>', '', ...decls];
-	lines.push('return {');
-	for (let index = 0; index < exports.length; index += 1) {
-		const name = exports[index];
-		lines.push(`\t${name} = ${name},`);
+	const lines = ['module<const>', 'local assets<const> = {'];
+	// A source relink sees TOC order, not scan order. Keep the same indices
+	// as AEM cooking; event merge precedence follows the physical TOC.
+	const audio = new Map<string, RomAssetSymbol>();
+	const maps: Array<AssetToken & { name: string }> = [];
+	for (const symbol of symbols) {
+		const name = symbol.name;
+		lines.push(`	${name}_addr = ${symbol.address},`, `	${name}_len = ${symbol.byteLength},`);
+		if (symbol.assetType === 'aem') maps.push({ ...hashAssetId(symbol.assetId), name });
+		if (symbol.assetType === 'audio') audio.set(symbol.assetId, symbol);
 	}
 	lines.push('}');
+	// References go through the exported table so the same link expression
+	// patches both ordinary operands and words in these spans.
+	if (maps.length) {
+		const addresses = maps.sort(compareAssetTokens).map(m => `assets.${m.name}_addr`);
+		lines.push(`rodata event_maps: word[] = { ${addresses.join(', ')} }`);
+		if (audio.size) {
+			const slots = { sfx: 0, music: 1, ui: 3 };
+			lines.push('rodata streams: word[] = {');
+			for (const id of audioStreamIndices(audio.keys()).keys()) {
+				const symbol = audio.get(id)!;
+				const meta = symbol.audio!;
+				lines.push(`	assets.${symbol.name}_addr, assets.${symbol.name}_len, ${meta.priority}, ${slots[meta.audiotype]},`);
+			}
+			lines.push('}');
+		}
+	}
+	lines.push(`assets.event_map_count = ${maps.length}`,
+		`assets.event_maps = ${maps.length ? 'event_maps' : '0'}`,
+		`assets.audio_streams = ${maps.length && audio.size ? 'streams' : '0'}`, 'return assets');
 	return lines.join('\n');
 }
 
@@ -136,8 +159,8 @@ export function buildRelocatableRomAssetSymbolModule(
 
 	- This is a generated build/link product, not a hand-written cartlib module. Every
 		symbol is a per-asset ROM address/length resolved at pack/link time.
-	- The emitted BLua source declares `module<const>`, then top-level `local <const>`
-		declarations and one `return` table that exports them by name.
+	- The generated module exports addresses and lengths by name. Ordered
+		collections are raw linked spans, not runtime tables.
 	- The compiler therefore treats `bmsx/assets` as a const module: the
 		return table is a compile-time export descriptor, never a runtime table. Stable
 		values and all payload lengths are folded normally; addresses in the current

@@ -100,42 +100,14 @@ function apu.elapsed_milliseconds(start_sample, current_sample)
 	return elapsed * output_sample_milliseconds
 end
 
-function apu.source(record)
-	local source_addr<const> = record.addr
-	local source_bytes<const> = record.len
+function apu.loop_start(source_addr)
 	local header<const>: *badp_header = source_addr
-	local data_offset<const> = header->data_offset
-	local loop_start_sample = header->loop_start_sample
-	local loop_end_sample = header->loop_end_sample
-	if loop_start_sample == badp_no_loop then
-		loop_start_sample = 0
-		loop_end_sample = 0
-	end
-	return {
-		source_addr = source_addr,
-		source_bytes = source_bytes,
-		sample_rate_hz = header->sample_rate_hz,
-		channels = header->channels,
-		bits_per_sample = 4,
-		frame_count = header->frame_count,
-		data_offset = data_offset,
-		data_bytes = source_bytes - data_offset,
-		loop_start_sample = loop_start_sample,
-		loop_end_sample = loop_end_sample,
-	}
+	local start<const> = header->loop_start_sample
+	if start == badp_no_loop then return 0 end
+	return start
 end
 
-function apu.play(source, slot, rate_step_q16, gain_q12, start_sample, filter_control, filter_b0_b1, filter_b2_a1, filter_a2)
-	command_registers->source_addr = source.source_addr
-	command_registers->source_bytes = source.source_bytes
-	command_registers->sample_rate_hz = source.sample_rate_hz
-	command_registers->channels = source.channels
-	command_registers->bits_per_sample = source.bits_per_sample
-	command_registers->frame_count = source.frame_count
-	command_registers->data_offset = source.data_offset
-	command_registers->data_bytes = source.data_bytes
-	command_registers->loop_start_sample = source.loop_start_sample
-	command_registers->loop_end_sample = source.loop_end_sample
+local issue_play<const> = function(source_addr, source_bytes, slot, rate_step_q16, gain_q12, start_sample, filter_control, filter_b0_b1, filter_b2_a1, filter_a2)
 	command_registers->slot = slot
 	command_registers->rate_step_q16 = rate_step_q16
 	command_registers->gain_q12 = gain_q12
@@ -149,11 +121,11 @@ function apu.play(source, slot, rate_step_q16, gain_q12, start_sample, filter_co
 	command_registers->generator_duty_q12 = 0x00001000
 	command_registers->cmd = 0x00000001
 	if apu.trace_commands then
-		print('cartlib.apu.play', os.clock(), slot, source.source_addr, source.source_bytes, start_sample)
+		print('cartlib.apu.play', os.clock(), slot, source_addr, source_bytes, start_sample)
 	end
 end
 
-function apu.play_plain(source, slot)
+function apu.play(source, slot, rate_step_q16, gain_q12, start_sample, filter_control, filter_b0_b1, filter_b2_a1, filter_a2)
 	command_registers->source_addr = source.source_addr
 	command_registers->source_bytes = source.source_bytes
 	command_registers->sample_rate_hz = source.sample_rate_hz
@@ -164,21 +136,25 @@ function apu.play_plain(source, slot)
 	command_registers->data_bytes = source.data_bytes
 	command_registers->loop_start_sample = source.loop_start_sample
 	command_registers->loop_end_sample = source.loop_end_sample
-	command_registers->slot = slot
-	command_registers->rate_step_q16 = 0x00010000
-	command_registers->gain_q12 = 0x00001000
-	command_registers->start_sample = 0
-	command_registers->filter_control = 0x00000000
-	command_registers->filter_b0_b1 = filter_coefficient_one
-	command_registers->filter_b2_a1 = 0x00000000
-	command_registers->filter_a2 = 0x00000000
-	command_registers->fade_samples = 0
-	command_registers->generator_kind = 0
-	command_registers->generator_duty_q12 = 0x00001000
-	command_registers->cmd = 0x00000001
-	if apu.trace_commands then
-		print('cartlib.apu.play', os.clock(), slot, source.source_addr, source.source_bytes, 0)
-	end
+	issue_play(source.source_addr, source.source_bytes, slot, rate_step_q16, gain_q12, start_sample, filter_control, filter_b0_b1, filter_b2_a1, filter_a2)
+end
+
+function apu.play_badp(source_addr, source_bytes, slot, rate_step_q16, gain_q12, start_sample, filter_control, filter_b0_b1, filter_b2_a1, filter_a2)
+	local header<const>: *badp_header = source_addr
+	local data_offset<const> = header->data_offset
+	local first, last = header->loop_start_sample, header->loop_end_sample
+	if first == badp_no_loop then first, last = 0, 0 end
+	command_registers->source_addr = source_addr
+	command_registers->source_bytes = source_bytes
+	command_registers->sample_rate_hz = header->sample_rate_hz
+	command_registers->channels = header->channels
+	command_registers->bits_per_sample = 4
+	command_registers->frame_count = header->frame_count
+	command_registers->data_offset = data_offset
+	command_registers->data_bytes = source_bytes - data_offset
+	command_registers->loop_start_sample = first
+	command_registers->loop_end_sample = last
+	issue_play(source_addr, source_bytes, slot, rate_step_q16, gain_q12, start_sample, filter_control, filter_b0_b1, filter_b2_a1, filter_a2)
 end
 
 function apu.stop_slot(slot, fade_samples)

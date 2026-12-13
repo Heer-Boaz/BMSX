@@ -12,7 +12,7 @@ local tile_strip_component<const> = require('cartlib/component/tile_strip_compon
 
 local registry<const> = require('cartlib/registry')
 
-local rom_dir<const> = require('cartlib/rom_dir')
+local assets<const> = require('bmsx/assets')
 
 local world<const> = require('cartlib/world/world')
 
@@ -20,7 +20,7 @@ require('constants')
 
 local selected_apu_source<const>: *word = 0x0800018c
 
-local ray_audio_source<const> = rom_dir.audio('nemesis2_foe_laser').addr
+local ray_audio_source<const> = assets.audio_nemesis2_foe_laser_addr
 
 return {
 	kind = 'integration',

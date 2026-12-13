@@ -1,10 +1,10 @@
 local registry<const> = require('cartlib/registry')
-local rom_dir<const> = require('cartlib/rom_dir')
+local assets<const> = require('bmsx/assets')
 local world<const> = require('cartlib/world/world')
 local apu_slot<const>: *word = 0x08000148
 local selected_apu_source<const>: *word = 0x0800018c
-local world_source<const> = rom_dir.audio('music_world').addr
-local seal_stinger_source<const> = rom_dir.audio('music_seal_1').addr
+local world_source<const> = assets.audio_music_world_addr
+local seal_stinger_source<const> = assets.audio_music_seal_1_addr
 local world_room_music<const> = {
 	world_number = 1,
 	has_active_seal = false,

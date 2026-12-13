@@ -38,6 +38,13 @@ export function structuredTextAssetFromPath(path: string): StructuredTextAsset |
 	return { type: name.includes('.aem') ? 'aem' : 'data', resid: name.replace(/\..*$/, ''), format };
 }
 
+// AEM operands must address the same stream after a TOC-ordered relink.
+export function audioStreamIndices(ids: Iterable<string>): ReadonlyMap<string, number> {
+	const indices = new Map<string, number>();
+	for (const id of [...ids].sort()) indices.set(id, indices.size);
+	return indices;
+}
+
 export interface AudioMeta {
 	audiotype: AudioType;
 	priority: number;
