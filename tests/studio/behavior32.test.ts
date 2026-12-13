@@ -91,7 +91,7 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 	const machineId = guest.identityScalar(choice.machine, ValueTag.Table);
 	const states = readStateMachineStates(guest, choice.machine);
 	assert.equal(states.length, 3);
-	const leaves = states.filter(state => isNil(guest.readStringMember(state.state, 'current_id')));
+	const leaves = states.filter(state => isNil(guest.readStringMember(state.state, 'slot')));
 	assert.equal(leaves.length, 2);
 	assert.ok(leaves.every(state => state.description === ''), 'leaf current-child Nil must not be displayed as an encoded payload');
 	for (const state of states) {

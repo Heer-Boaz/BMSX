@@ -41,9 +41,10 @@ function transition_recorder:record(lane, previous, target, committed)
 	-- A changed slot generation also exposes overwrite before publication.
 	record[1] = sequence
 	record[2] = clock.milliseconds()
-	record[3] = lane.definition.def_id
-	record[4] = previous.definition.def_id
-	record[5] = target.definition.def_id
+	record[3] = lane.def_id
+	-- A direct descendant entry starts at the region before a child is selected.
+	record[4] = previous and previous.def_id or lane.def_id
+	record[5] = target.def_id
 	record[6] = committed
 	self[4] = sequence
 end

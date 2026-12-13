@@ -8,6 +8,7 @@ return {
 	tests = {
 		shared_state_playback = function()
 			local fsm<const> = require('cartlib/fsm/fsm')
+			local execution<const> = require('cartlib/fsm/execution')
 			local definition<const> = function(finish)
 				return fsm.state_definition.new('shared', {
 					initial = 'playing',
@@ -27,7 +28,7 @@ return {
 				local owner<const> = setmetatable({ id = id, sprite = { frame = 0 } }, world_object)
 				world_object._initialize(owner)
 				timeline_component.new(owner, { clock_mode = 'manual' }):on_attach()
-				local machine<const> = fsm.state.new(shared, owner)
+				local machine<const> = execution.new(shared, owner)
 				machine:resolve_timeline_targets()
 				return machine
 			end

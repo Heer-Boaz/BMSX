@@ -1,13 +1,11 @@
--- Studio reads _machines and _started, and each machine's definition (its id
--- names the machine), states, state_ids, current_id and data, in place
+-- Studio walks the shared definition and reads current_id and data from
+-- the selected machine's execution slots
 -- (ide/workbench/contrib/behavior_lens/state_machine_runtime.ts, actor_lab/runtime.ts).
 local base_component<const> = require('cartlib/component/base_component')
 local event_emitter<const> = require('cartlib/event_emitter')
 local fsm<const> = require('cartlib/fsm/fsm')
-local state<const> = fsm.state
+local execution<const> = require('cartlib/fsm/execution')
 local bind_machine_state_path<const> = fsm.bind_state_path
-local machine_matches_state_path<const> = fsm.matches_state_path
-local transition_machine_state_path<const> = fsm.transition_state_path
 
 local fsm_component<const> = {}
 fsm_component.__index = fsm_component
@@ -53,10 +51,9 @@ function fsm_component.new(owner, machine_ids)
 	for i = 1, #machine_ids do
 		local machine_id<const> = machine_ids[i]
 		local definition<const> = definitions_by_id[machine_id]
-		local machine<const> = state.new(
+		local machine<const> = execution.new(
 			definition,
 			self.owner,
-			nil,
 			self,
 			fsm_component.machine_frame_work_changed
 		)
@@ -270,7 +267,7 @@ end
 
 function fsm_component:matches_state(bound)
 	for i = 1, bound.count do
-		if machine_matches_state_path(bound[i * 2 - 1], bound[i * 2]) then
+		if bound[i * 2 - 1]:matches_state_path(bound[i * 2]) then
 			return true
 		end
 	end
@@ -278,7 +275,7 @@ function fsm_component:matches_state(bound)
 end
 
 -- fsm_component:transition_to(path): directly navigate to a state
--- by absolute path, bypassing guard conditions and without requiring an event.
+-- by path without requiring an event. Normal transition guards still apply.
 -- In cart code, prefer returning a path string from an `on`-handler or
 -- `entering_state`; only call transition_to() for imperative external control
 -- (e.g. a debug command or test harness).
@@ -286,7 +283,7 @@ end
 -- machine.
 function fsm_component:transition_to(path)
 	local bound<const> = self:bind_state_path(path)
-	transition_machine_state_path(bound[1], bound[2])
+	bound[1]:queue_transition(bound[1].definition, bound[2])
 end
 
 function fsm_component:dispose()
