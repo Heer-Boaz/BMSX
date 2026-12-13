@@ -1,21 +1,18 @@
 local gp0<const> = require('cartlib/gx/gp0')
 local list<const> = require('cartlib/gx/command_list')
+local image<const> = require('cartlib/gx/image')
+local art<const> = require('video/indexed')
 local labels<const> = require('game/player_info').labels
--- 61c532/436/332/230: 10+13+9+8 FIX cells. Their printable glyphs
--- occupy 20 columns at (96,192) on the shared field HUD page.
+-- One 20-column FIX sheet. Retain the command tape only while both
+-- the published stats and the admitted texture placement are unchanged.
 bss tape: word[121]
-local mode,gold,white
+local mode,gold,white,origin
 local bound,issue,count
-local init<const> = function(page,legend,name)
-	mode,gold,white=page,legend,name
-	tape[0]=gp0.draw_mode|mode
-	bound=nil
-end
 local cell<const> = function(x,y,c,clut)
 	local k<const> = c-32
 	tape[count]=gp0.draw_raw_textured_rectangle_8x8|0x808080
 	tape[count+1]=gp0.pair16(x,y)
-	tape[count+2]=clut|gp0.uv(96+8*(k%20),192+8*(k//20))
+	tape[count+2]=clut|(origin+gp0.uv(8*(k%20),8*(k//20)))
 	count=count+3
 end
 local line<const> = function(x,y,addr,n,clut)
@@ -32,7 +29,11 @@ local byte_at<const> = function(right,y,n)
 	cell(right,y,48+n%10,gold)
 end
 local draw<const> = function(batch,p)
-	if bound~=p or issue~=p.issue then
+	local sheet<const> = image.acquire(batch,'hud_font')
+	if bound~=p or issue~=p.issue or mode~=sheet._blit_draw_mode or gold~=sheet.clut then
+		mode,gold,white=sheet._blit_draw_mode,sheet.clut,art.banks[0x14a]
+		origin=gp0.uv(sheet.source_x,sheet.source_y)
+		tape[0]=gp0.draw_mode|mode
 		bound,issue,count=p,p.issue,1
 		line(120,152,p.country,3,gold);line(160,152,labels,3,gold)
 		byte_at(192,152,p.shirt)
@@ -43,4 +44,4 @@ local draw<const> = function(batch,p)
 	if batch.word_count+count>batch.word_capacity then list.submit(batch) end
 	list.append_fixed_tile_tape(batch,&tape[0],count,mode,0,0)
 end
-return {init=init,draw=draw}
+return {draw=draw}

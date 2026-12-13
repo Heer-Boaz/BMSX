@@ -4,12 +4,10 @@ import struct
 from itertools import chain
 
 from selection_art import selection_cluts
-from field_hud import station_pens
 from title_art import title_cluts
 from powergoal.assets import decode_tile
 from f3_palette import packed_color
 from playfield_tiles import tile_rectangle
-from staff_roll import compile_roll, staff_blue
 from indexed_art import Composites, sprite_record
 from team_colors import pack_colors
 
@@ -39,12 +37,10 @@ def pack_players(program, regions, out):
     ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
     ids.update(range(0x1550,0x1596))  # 18612 / 18824: shootout actors, neither uses field LOD
-    fixed = set(range(0x15cc,0x15ec))  # meter, names and the two rows of attempts
-    fixed.update([0x15f1,0x15f2,0x15f3,0x1618,0x1619,0x161c,0x161d])
     ids.update(range(0x51,0x70));ids.update(range(0x9d,0xa1))
     # 10858, 10bfc: big actors do NOT use the 6e6 field LOD. World
     # stores four adjacent costume strips for each of the two pose programs.
-    fixed.update(range(0x1642,0x16af))
+    fixed = set(range(0x1642,0x16af))
     fixed.update(range(0x70,0x9d))  # 802c/8056 powered ball, three sizes
     fixed.update(range(0x136f,0x138f))  # 8658: ground spray in eight directions
     fixed.update(range(0x16af,0x16bf))  # 10d08/10d10/10dd8: torn goalmouth equipment
@@ -80,20 +76,15 @@ def pack_players(program, regions, out):
             banks_used.add((bank + 4) & 255)
         atlas.record(graphic,left,top,bank,flips,seq)
     pf_cache={}
-    script,staff=compile_roll(program)
-    (out/"ic_staff.bin").write_bytes(script)
-    nets = ((0x1a30+i,0x143,*tile_rectangle(program,ptr))
-            for i,ptr in enumerate(struct.unpack_from('>14I',program,0x2d0aa)))
-    for ident,bank,w,h,tiles in chain(nets,staff):
+    for index,ptr in enumerate(struct.unpack_from('>14I',program,0x2d0aa)):
+        w,_,tiles = tile_rectangle(program,ptr)
         seq = bytearray()
         for i, t in enumerate(tiles):
             slot = tile(t, pf_cache, 'tilemap', 31)
             if slot is not None:
                 x = i % w
                 seq.extend(atlas.cell.pack(x, i // w, slot))
-        atlas.record(ident,0,0,bank,0,seq)
-    for ident,bank,w,h,pixels in station_pens(program):
-        atlas.bitmap(ident,bank,w,h,pixels)
+        atlas.record(0x1a30+index,0,0,0x143,0,seq)
     size=max(atlas.records)+1
     raw = bytearray(size * atlas.pose.size)
     for ident, row in atlas.records.items():
@@ -124,14 +115,7 @@ def pack_players(program, regions, out):
     # The two coach rows and their 15 fade steps receive the active teams.
     for bank in (0x166,0x100,0x101,*range(0x110,0x12e)):
         palettes+=struct.pack('<I64H',bank,*([0]*64))
-    for i,slot in enumerate((0x58,0x6e,0x70,6,8)):
-        row=[packed_color(program,0x33356+32*slot+2*p,levels) for p in range(1,32)]
-        palettes+=struct.pack('<I64H',0x102+i,0,*row,*([0]*32))
-    # 13ad2 and the P1 portrait palette publish skin/hair, gradient and
-    # the seven USA kit colours separately. These are ROM words, not pixels
-    # sampled from a captured player face.
-    palettes+=struct.pack('<I64H',0x160,0,*staff_blue(program),*([0]*32))
-    for bank,base in ((0x10b,0x33356+32),(0x161,0x34096),(0x162,0x34056),(0x163,0x341d6+0x58*32),(0x143,0x33356+0x54*32),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
+    for bank,base in ((0x143,0x33356+0x54*32),(0x10f,0x13b50)):
         addrs=[base+2*i for i in range(32)]
         if bank==0x10f:
             addrs[16:25]=[0x33496+2*i for i in range(16,25)]

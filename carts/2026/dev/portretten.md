@@ -35,6 +35,10 @@ van Git. Voeg alleen eigen bestanden die je wilt delen expliciet toe.
 | `finish` | kampioenstekst, stadion en GAME OVER | 256×192, 320×224 en 288×48 |
 | [announcements](../res/img/announcements/) | rondetitels, spelhervattingen, kaarten, hattricks, speciale schoten en strafschoppen | meestal 48 hoog |
 | `announcements/score` | grote tussenstand en scheidingsteken | 64×80 |
+| [hud](../res/img/hud/) | score, klok, spelerkaders, munten, letterblad en de inzoomende GOAL | score 32×48, klok 16×16, GOAL 240×96 |
+| `hud/flags/0` t/m `hud/flags/39` | drie wapperende vlaggen per team | 48×16 per beeld |
+| [shootout](../res/img/shootout/) | krachtmeter, spelerslabels, schiet- en keepershulp, pogingenbord | meter 32×144, vulling 16×112, bord 112×48 |
+| [credits](../res/img/credits/) | aftiteling: koppen, namenblokken en uitgeverslogo | kop 256×32, namen 320 breed, logo 112×32 |
 
 De portretkaders staan in [selection.lua](../video/selection.lua),
 [scoreboard.lua](../video/scoreboard.lua), [full_time.lua](../video/full_time.lua)
@@ -57,8 +61,20 @@ van de kampioenstekst. De tweede speler krijgt dezelfde beweging, iets later.
 Een tekst die als geheel beweegt, zoals de gele kaart met twee regels, is
 één PNG. De woorden van een speciaal schot bewegen los en zijn dus aparte
 bestanden. Zie [content/announcements.lua](../content/announcements.lua)
-voor de kaders van de spelmeldingen. De inzoomende GOAL op het gewone veld
-hoort nog bij de vaste HUD; `announce_goal` is de tekst bij strafschoppen.
+voor de kaders van de spelmeldingen. De inzoomende
+[GOAL op het veld](../res/img/hud/hud_goal@palette8@atlas=goal_zoom.png)
+is een andere tekening dan `announce_goal` bij strafschoppen. Bij de krachtmeter
+schuift `pk_power` van onderen in beeld. Je tekent dus één volle balk, niet
+een reeks afzonderlijke standen.
+
+Voor de aftiteling kun je bijvoorbeeld [de kop voor geluid](../res/img/credits/credit_sound@palette8@atlas=staff_headings_0.png)
+en [de namen eronder](../res/img/credits/credit_sound_names@palette8@atlas=staff_sound_names.png)
+afzonderlijk vervangen. Een namenblok is één PNG, ook als het meerdere regels
+heeft. In [content/credits.lua](../content/credits.lua) bepaalt `section` welke
+blokken bij een kop horen. Per blok zijn `y` en `h` de bovenkant en hoogte
+op het scherm, `hold` de duur in spelticks en `gap` een eventuele pauze
+vóór het blok. De eindfilm en muziek hebben een eigen looptijd; bij langere
+teksten moet je daar dus ook rekening mee houden.
 
 Voor de landenkeuze: [vlag en naam van team 19](../res/img/selection/teams/19/)
 worden ook in de loting gebruikt. Het teamnummer is de sleutel, niet de
@@ -90,7 +106,11 @@ kleur in de editor:
 - De vlaggen gebruiken hun eigen PNG-palet tot de speler bevestigt. Tijdens
   het donker worden schakelt het menu voor indices 1–31 naar de gedeelde
   vlagkleuren. Behoud dus de volgorde van de kleuren. De bewegende vlaggen
-  op het scorebord zijn andere tekeningen.
+  op het scorebord zijn [drie andere tekeningen](../res/img/hud/flags/19/)
+  met hun eigen PNG-paletten.
+- `hud_font` is een vast letterblad van 160×32, met twintig kolommen van
+  8×8. Houd de indeling en indices 0–15 vast. De statistieken gebruiken
+  het PNG-palet, de spelersnaam gebruikt dezelfde letters in wit.
 - De overige afbeeldingen, inclusief de scheidsrechter, gebruiken hun eigen
   PNG-palet. Bij deze beelden kun je ook de kleuren direct in de PNG veranderen.
 
@@ -116,7 +136,7 @@ dan volstaat met de project-Python en de eigen World-ROM:
 ```
 
 De export maakt een **nieuwe** map `res/img` en overschrijft geen bestaande
-map. Bij een oude installatie is `dev/generated/ic_faces.bin` niet meer in
-gebruik. De speler- en veldsprites, de andere opgebouwde spelgegevens en audio
-staan nog in `dev/generated`; voor het bewerken van de PNG's hoef je die
-niet opnieuw te maken.
+map. De oude bestanden `ic_faces.bin`, `ic_goal.bin`, `ic_flags.bin` en
+`ic_staff.bin` zijn niet meer in gebruik. De speler- en veldsprites, de andere
+opgebouwde spelgegevens en audio staan nog in `dev/generated`. Voor het
+bewerken van de PNG's hoef je die niet opnieuw te maken.

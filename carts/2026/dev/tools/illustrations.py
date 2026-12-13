@@ -6,6 +6,8 @@ from PIL import Image
 from f3_palette import packed_color
 from finish_art import picture, export_finish
 from cup_art import export_announcements
+from score_art import export_hud, export_shootout
+from staff_roll import export_credits
 from playfield_tiles import tile_rectangle
 from powergoal.assets import decode_tile
 from indexed_art import sprite_record
@@ -83,6 +85,12 @@ class Illustrations:
 
 def export_images(root, rom, regions, banks):
     art = Illustrations(root, rom, regions, banks)
+    # Source-only palettes travel in the PNGs, not in the live kit table.
+    for bank,addr in ((0x103,0x33356+32*0x6e), (0x105,0x33356+32*6),
+                      (0x106,0x33356+32*8), (0x10b,0x33356+32),
+                      (0x140,0x336d6), (0x141,0x33356+32*4)):
+        banks[bank] = art.palette(addr)
+    banks[0x149] = art.palette(0x336f6)[:16]
 
     def pointer(table, index):
         return struct.unpack_from('>I', rom, table+4*index)[0]
@@ -136,3 +144,6 @@ def export_images(root, rom, regions, banks):
         art.save('result', f'card_{name}', f'result_{name}', (320,224), b''.join(bands), art.palette(addr))
     export_finish(art)
     export_announcements(art)
+    export_hud(art)
+    export_shootout(art)
+    export_credits(art)

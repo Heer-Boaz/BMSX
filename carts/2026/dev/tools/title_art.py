@@ -33,8 +33,8 @@ def pack_start(rom,out):
 
 def title_cluts(rom):
     levels=rom[0x336e:0x338e]
-    for bank,p in ((0x149,0x336f6),(0x14a,0x33356)):
-        yield bank,[0]+[packed_color(rom,p+2*i,levels) for i in range(1,16)]
+    # The player information font also uses this white ink at runtime.
+    yield 0x14a,[0]+[packed_color(rom,0x33356+2*i,levels) for i in range(1,16)]
     for weight in range(2,9):
         # Alpha is applied to eight-bit DAC channels before BMSX BGR555.
         dac=bytes(v*weight//8 for v in levels)

@@ -52,7 +52,7 @@ local begin<const> = function(match,side)
 	local first<const> = match.cup.pads[0].actor and match.cup.pads[0] or match.cup.pads[1]
 	local top<const>,bottom<const> = match.teams[first.side],match.teams[1-first.side]
 	local shootout<const> = {kicks=0,us=0,fr=0,marks={},winner=0,single_side=side,first_side=first.side,
-		top_name=top.count==2 and 8 or first.port,bottom_name=bottom.first and 2 or 3}
+		first_port=first.port,paired=top.count==2,versus=bottom.first~=nil}
 	match.shootout=shootout;setup(match,shootout)
 	-- 2cee4: only a first regulation kick waits 45 ticks for the field
 	-- transition. A paid series enters with bit 6 set and skips that wait.

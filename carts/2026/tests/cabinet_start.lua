@@ -1,4 +1,5 @@
 local clock<const> = require('cartlib/clock')
+local world<const> = require('cartlib/world/world')
 -- Deliver a recorded switch bank to one director, without advancing any
 -- other match, the physical inputs, or the renderer.
 local step<const> = function(director,buttons)
@@ -24,12 +25,14 @@ local start<const> = function(t,step_idle)
 	-- requiring an intermediate display publication for each; both boards
 	-- are exercised at display speed by selection_screen and native replays.
 	if step_idle then
+		t:at_boundary(world.request_mutation_boundary(),30)
 		while tournament.current.stage~=select.members or tournament.current.timer>270 do step(tournament,0) end
 	else
 		t:wait_until('member confirmation',function() return tournament.current.stage==select.members and tournament.current.timer<=270 end,570)
 	end
 	t:press('KeyX',4)
 	if step_idle then
+		t:at_boundary(world.request_mutation_boundary(),30)
 		while tournament.current.stage~=select.countries or tournament.current.timer>484 do step(tournament,0) end
 	else
 		t:wait_until('team confirmation',function() return tournament.current.stage==select.countries and tournament.current.timer<=484 end,780)

@@ -22,7 +22,7 @@ from title_art import pack_start
 from sound_bank import pack_effects
 from stadium_sound import pack_stands
 from en_music import pack_music
-from score_art import pack_goal
+from score_art import pack_net
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('rom', type=Path)
@@ -47,7 +47,7 @@ if images:
     images.mkdir()
 print('players: records, unique pen tiles, component cells, kit banks:',
       pack_players(program, regions, out))
-pack_goal(program, regions, out)
+pack_net(program, out)
 pack_stadium(program,regions,out)
 pack_start(program,out)
 if images:

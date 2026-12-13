@@ -14,7 +14,7 @@ local burst_pose<const>: *u8 = burst_zoom+39
 local frame<const> = function(batch,id,x,y,w,h,unit,flip,clut)
 	local left = 160+((x-160)*unit)//256
 	if flip==1 then left=left+(-w*unit)//256 end
-	images.panel(batch,id,left,112+((y-112)*unit)//256,(w*unit)//256,(h*unit)//256,flip,clut)
+	images.panel(batch,id,left,112+((y-112)*unit)//256,(w*unit)//256,(h*unit)//256,flip,nil,clut)
 end
 
 local count<const> = function(batch,cabinet,y,unit)

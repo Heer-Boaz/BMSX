@@ -1,11 +1,11 @@
 """Compare the two machines' captured output in the BMSX's 5-bit RGB space."""
 from argparse import ArgumentParser
 from pathlib import Path
-import struct
-from PIL import Image
+from PIL import Image, ImageChops
 
 p=ArgumentParser(description=__doc__)
-for name in ('loss','win','native_end','guest_result','hud'): p.add_argument(name,type=Path)
+for name in ('loss','win','native_end','guest_result'): p.add_argument(name,type=Path)
+p.add_argument('--images',type=Path,default=Path(__file__).resolve().parents[2]/'res/img')
 p.add_argument('--credit-panels',nargs=2,type=Path,metavar=('MAME','NATIVE'),
                help='Original coin-without-Start route and the native credit_panel_frames timeline.')
 args=p.parse_args()
@@ -27,28 +27,20 @@ def check(label,a,b,box,mask=None):
 def native(frame): return picture(args.native_end/'screenshots'/f'frame_{frame:05d}.png',True)
 def original(frame): return picture(args.loss/f'{frame:05d}.png')
 # Count all opaque pens, but not the different pitches underneath the two HUDs.
-hud=args.hud.read_bytes()
-atlas=hud[-65536:]
-def panel(ids,count,face=False):
-    mask=bytearray(48*32)
-    if face:
-        captain = Path(__file__).resolve().parents[2]/'res/img/captains/0'
-        idle, = captain.glob('captain_0_idle@*.png')
-        with Image.open(idle) as portrait:
-            mask[:]=portrait.convert('RGBA').getchannel('A').tobytes()
-        mask[:]=bytes(bool(alpha) for alpha in mask)
-    for id,y0 in ids:
-        uv,_,size=struct.unpack_from('<HHI',hud,8*id)
-        w,h=size&65535,size>>16
-        for y in range(h):
-            start=uv+y*256
-            for x,pen in enumerate(atlas[start:start+w]):
-                if pen: mask[(y+y0)*48+x]=1
-    assert sum(mask)==count
-    return mask
+def panel(*layers):
+    mask=Image.new('L',(48,32))
+    for group,name,y in layers:
+        path,=(args.images/group).glob(name+'@*.png')
+        with Image.open(path) as png:
+            layer=Image.new('L',mask.size)
+            layer.paste(png.convert('RGBA').getchannel('A'),(0,y))
+            mask=ImageChops.lighter(mask,layer)
+    return mask.tobytes()
 
-check('P1 face and border',original(3050),native(325),(0,16,48,48),panel([(28,0)],1380,face=True))
-check('P2 panel and INSERT COIN',original(3050),native(325),(272,16,320,48),panel([(27,0),(29,8)],1468))
+check('P1 face and border',original(3050),native(325),(0,16,48,48),
+      panel(('captains/0','captain_0_idle',0),('hud','hud_seat_1',0)))
+check('P2 panel and INSERT COIN',original(3050),native(325),(272,16,320,48),
+      panel(('hud','hud_vacant',0),('hud','hud_insert',8)))
 check('waiting referee, inner panel',original(10920),native(7400),(112,64,208,128))
 check('full PIC coin sign',original(10920),native(7400),(69,137,256,150))
 check('watch bezel',original(10920),native(7400),(136,161,184,172))

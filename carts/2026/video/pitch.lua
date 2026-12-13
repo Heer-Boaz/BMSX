@@ -44,7 +44,9 @@ local draw<const> = function(component,batch)
 	art.cycle(game.chroma)
 	local f<const> = game.result
 	local g<const> = game.special
-	local ink<const> = art.lighting(g and g.light or (f and f.portrait>=0 and 80 or 128))
+	local dimmed<const> = f and f.portrait>=0
+	local ink<const> = art.lighting(g and g.light or (dimmed and 80 or 128))
+	local hud_tint<const> = dimmed and 0xffa0a0a0 or 0xffffffff
 	if f and (f.scene==finish.game_over or f.scene==finish.attract) then
 		film.release();art.lighting(128)
 		result_screen.stadium(batch,game.score);return
@@ -57,15 +59,14 @@ local draw<const> = function(component,batch)
 				film.draw(batch,game,f,level)
 			end
 		end
-		art.lighting(math.min(8,15-(f.mixer>>12))<<4)
-		if not f.retired then credits_scene.draw(batch,f) end
+		if f.roll and not f.retired then credits_scene.draw(batch,f,math.min(8,15-(f.mixer>>12))) end
 		return
 	end
 	if f and (f.scene==finish.qualified and f.reveal==224 or f.scene==finish.opponent_select or f.scene==finish.champion) then
 		card.draw(batch,game);return
 	end
 	if game.shootout then
-		field.draw(game,batch,true,ink);shootout.draw(batch,game);scoreboard.draw(batch,game)
+		field.draw(game,batch,true,ink);shootout.draw(batch,game,hud_tint);scoreboard.draw(batch,game,hud_tint)
 		if f and f.portrait>=0 then result_screen.on_pitch(batch,f) end
 		return
 	end
@@ -248,7 +249,7 @@ local draw<const> = function(component,batch)
 		end
 	end
 	if g then art.lighting(128);special.draw(batch,g) end
-	scoreboard.draw(batch,game)
+	scoreboard.draw(batch,game,hud_tint)
 	if f then
 		if f.scene==finish.qualified then card.draw(batch,game)
 		else result_screen.on_pitch(batch,f) end

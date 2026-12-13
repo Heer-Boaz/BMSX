@@ -43,7 +43,7 @@ local draw<const> = function(batch,match)
 	local result<const> = f.scene==finish.qualified
 	local reveal<const> = f.reveal
 	if reveal>0 then
-		images.panel(batch,(round==1 or round==5) and 'result_opening' or 'result_round',0,0,320,224,0,nil,reveal)
+		images.panel(batch,(round==1 or round==5) and 'result_opening' or 'result_round',0,0,320,224,0,nil,nil,reveal)
 	end
 	local figure<const> = figures[(round-1)%4+1]
 	images.panel(batch,figure.image,figure.x-f.player_x//65536,0,figure.w,figure.h,0)

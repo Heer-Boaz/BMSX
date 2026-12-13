@@ -4,7 +4,6 @@ local s16<const> = require('game/words').signed16
 local gp0<const> = require('cartlib/gx/gp0')
 local upload<const> = require('cartlib/gx/upload').packed16
 local list<const> = require('cartlib/gx/command_list')
-local player_info<const> = require('video/player_info')
 
 struct ic_pose
 	left: u16
@@ -13,13 +12,6 @@ struct ic_pose
 	count: u16
 	material: u16
 end
-struct ic_hud
-	uv: u16
-	bank: u16
-	size: word
-end
-local goal<const> = rom.resource('ic_goal')
-local glyphs<const>: *ic_hud = goal.addr
 struct ic_cell
 	x: u8
 	y: u8
@@ -33,11 +25,10 @@ struct ic_color_patch
 	source: u16
 	offset: word
 end
-local flags<const> = rom.resource('ic_flags').addr
 local colors<const> = rom.resource('ic_colors').addr
 local patch_count<const>: *word = colors
 local patches<const>: *ic_color_patch = colors+4
-local directory,cells,pens,hud_mode,hud,cluts
+local directory,cells,pens,cluts
 local sources<const> = {}
 local previous<const> = {[0]=-1,-1,-1,-1,-1,-1}
 local chroma_row,chroma_phase
@@ -50,19 +41,15 @@ local generation=0
 -- e6aa's line coefficients keep 5/8 of the playfield intensity.
 -- GP0 modulates the sampled texture directly: no framebuffer copy, second
 -- palette set or full-screen alpha pass. FIX and the unshaded PF use raw texels.
-local quad_color,rect_color,cell_color
+local quad_color,cell_color
 local lighting<const> = function(level)
 	local ink<const> = level==128 and 0x01808080 or level*0x010101
 	quad_color=gp0.draw_textured_quad|ink
-	rect_color=gp0.draw_textured_rectangle|ink
 	cell_color=(gp0.draw_raw_textured_rectangle_16x16&~0x01000000)|ink
 	return quad_color
 end
 
 local init<const> = function()
-	hud=vram.allocate(128,256,128,256)
-	hud_mode=gp0.palette8_draw_mode(hud.x,0,hud.y,0)
-	upload(goal.addr+goal.len-65536,hud.x,hud.y,128,256)
 	local atlas<const> = rom.resource('ic_players').addr
 	local header<const>: *word = atlas
 	directory=atlas+12
@@ -84,11 +71,8 @@ local init<const> = function()
 		upload(p+4,cluts.x,cluts.y+row,64,1)
 		p=p+132
 	end
-	player_info.init(hud_mode,banks[0x10b],banks[0x14a])
 end
 
--- Only replace the CLUT segments and the three resident HUD flags owned
--- by the changed team. All other sprite/PF rows survive field entry.
 local cycle<const> = function(phase)
 	if chroma_phase==phase then return end
 	upload(cycles+64*phase,cluts.x,chroma_row,32,1);chroma_phase=phase
@@ -110,7 +94,7 @@ local apply_colors<const> = function(mask)
 end
 
 -- Member/country preview writes the same face and fabric CLUTs used on
--- the pitch. It does not own the active field flags or a second set of kits.
+-- the pitch without creating a second set of kits.
 local select_colors<const> = function(port,member,dye,kit)
 	if sources[2+port]==member*2+dye and sources[4+port]==kit then return end
 	sources[2+port]=member*2+dye;sources[4+port]=kit
@@ -123,9 +107,6 @@ local bind_teams<const> = function(match)
 		local p<const> = match.cup.pads[port]
 		if p.side<0 then sources[2+port]=16+p.member;sources[4+port]=40+p.member
 		else sources[2+port]=2*p.member+p.dye;sources[4+port]=match.teams[p.side].id end
-	end
-	for side=0,1 do
-		if sources[side]~=previous[side] then upload(flags+2304*sources[side],hud.x+32,hud.y+160+16*side,72,16) end
 	end
 	apply_colors(63)
 end
@@ -140,30 +121,6 @@ local quad<const> = function(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,clut,mode)
 	p[5]=(x2&65535)|(y1<<16);p[6]=gp0.uv(u0,v1)
 	p[7]=(x3&65535)|(y1<<16);p[8]=gp0.uv(u1,v1)
 	batch.word_count=batch.word_count+9
-end
-
--- 1dbee and 1dc36: one 1:1 rectangle reads a complete live HUD glyph.
-local hud_glyph<const> = function(batch,id,x,y,flip)
-	local glyph<const>: *ic_hud = &glyphs[id]
-	if batch.word_count+5>batch.word_capacity then list.submit(batch);generation=generation+1 end
-	local uv,mode=glyph->uv,hud_mode
-	if flip then uv=uv+(glyph->size&65535)-1;mode=mode|gp0.draw_mode_texture_rectangle_x_flip end
-	batch:mode(mode)
-	local p<const>: *word = batch.words+batch.word_count*4
-	p[0]=rect_color;p[1]=gp0.pair16(x,y)
-	p[2]=banks[glyph->bank]|uv;p[3]=glyph->size
-	batch.word_count=batch.word_count+4
-end
-
--- PF0 zoom: geometry stays inside the visible raster even at 128x.
--- sx/sy are the source pixel (Q8) at screen origin; step is source
--- pixels per output pixel, not the sprite unit used below.
-local banner<const> = function(batch,sx,sy,step)
-	local x0<const>,y0<const> = math.max(0,-(sx//step)),math.max(0,-(sy//step))
-	local x1<const>,y1<const> = math.min(320,-((sx-(240<<8))//step)),math.min(224,-((sy-(96<<8))//step))
-	if x1<=x0 or y1<=y0 then return end
-	quad(batch,x0,x1,y0,x0,x1,y1,(sx+x0*step)>>8,(sx+(x1-1)*step)>>8,
-		(sy+y0*step)>>8,(sy+(y1-1)*step)>>8,banks[0x102],hud_mode)
 end
 
 local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror,clut)
@@ -228,4 +185,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,begin_frame=begin_frame,banks=banks,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,lighting=lighting,quad=quad,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}
+return {init=init,begin_frame=begin_frame,banks=banks,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,lighting=lighting,quad=quad,draw=draw,submit=submitted}

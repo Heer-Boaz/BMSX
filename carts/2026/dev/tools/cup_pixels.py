@@ -11,7 +11,7 @@ args.add_argument('cart',type=Path,help='cup_screen_assert captures')
 args.add_argument('--roulette-tick',type=int,help='Exact timer printed by cup_screen_assert; use capture_cup.py --roulette-timeout as the reference.')
 args.add_argument('--replay',type=Path,help='native world-cup-input screenshots')
 args.add_argument('--route',default='wereldbeker',help='Cup input name in replays/cup-results.json')
-args.add_argument('--generated',type=Path,default=Path(__file__).resolve().parents[1]/'generated')
+args.add_argument('--images',type=Path,default=Path(__file__).resolve().parents[2]/'res/img')
 args=args.parse_args()
 
 
@@ -36,27 +36,17 @@ board('ring1' if args.roulette_tick is None else f'wheel-{args.roulette_tick}',a
 board('champion',args.cart/'frame_00003.png')
 
 if args.replay:
-    # Read the prepared original HUD, not the trace, PNG labels, text OCR or
-    # guest result object. Only opaque pens have a defined colour over the field.
-    hud=(args.generated/'ic_goal.bin').read_bytes()
-    atlas=hud[-65536:]
-    cluts={row[0]:row[1:] for row in struct.iter_unpack('<I64H',(args.generated/'ic_cluts.bin').read_bytes())}
-    flags=(args.generated/'ic_flags.bin').read_bytes()
-
-    def match(frame,x,y,w,h,texture,offset,stride,bank):
-        palette=cluts[bank]
-        for j in range(h):
-            for i,pen in enumerate(texture[offset+j*stride:offset+j*stride+w]):
-                if pen and (palette[pen]&0x7fff)!=frame[(y+j)*320+x+i]:
+    # Each source owns both the opaque silhouette and its palette.
+    def match(frame,group,name,x,y):
+        path, = (args.images/group).glob(name+'@*.png')
+        with Image.open(path) as image:
+            for i,(r,g,b,a) in enumerate(struct.iter_unpack('4B',image.convert('RGBA').tobytes())):
+                if a and (r>>3 | (g>>3)<<5 | (b>>3)<<10)!=frame[(y+i//image.width)*320+x+i%image.width]:
                     return False
         return True
 
-    def glyph(frame,index,x,y):
-        uv,bank,w,h=struct.unpack_from('<4H',hud,8*index)
-        return match(frame,x,y,w,h,atlas,uv,256,bank)
-
     def flag(frame,team,x):
-        return any(match(frame,x,0,48,16,flags,2304*team+48*stage,144,0x106) for stage in range(3))
+        return any(match(frame,f'hud/flags/{team}',f'hud_flag_{team}_{stage}',x,0) for stage in range(3))
 
     # Capture on each whistle (end of 00:00). The digits and flags have
     # different backgrounds on every field. The shootout isn't used in this run.
@@ -65,13 +55,11 @@ if args.replay:
     for i,(index,team,name,home,away) in enumerate(replay['whistles'],1):
         field=pixels(args.replay/f'frame_{index:05}.png',True)
         assert flag(field,19,0) and flag(field,team,272),(i,name)
-        # 1f67c displays two independent score glyphs from ten onwards.
-        # Ten is not glyph ten (the separate clock alphabet starts there).
         us,them=min(home,99),min(away,99)
-        if us>=10: assert glyph(field,us//10,48,0) and glyph(field,us%10,80,0),(i,home)
-        else: assert glyph(field,us,48,0),(i,home)
-        if them>=10: assert glyph(field,them//10,208,0),(i,away)
-        assert glyph(field,them%10,240,0),(i,away)
-        assert all(glyph(field,10,x,16) for x in (128,160,176)),i
+        for place,digit in enumerate(str(us)):
+            assert match(field,'hud','hud_score_'+digit,48+32*place,0),(i,home)
+        for place,digit in enumerate(reversed(str(them))):
+            assert match(field,'hud','hud_score_'+digit,240-32*place,0),(i,away)
+        assert all(match(field,'hud','hud_clock_0',x,16) for x in (128,160,176)),i
         print(f'{i}: USA {home}-{away} {name} at 0:00')
     board('champion',args.replay/f"frame_{replay['champion_frame']:05}.png")

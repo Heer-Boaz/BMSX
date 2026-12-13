@@ -2,6 +2,7 @@ local step<const> = require('tests/cabinet_start').step
 local start<const> = require('tests/cabinet_start').start
 local cabinet<const> = require('game/cabinet')
 local finish<const> = require('game/full_time')
+local world<const> = require('cartlib/world/world')
 
 return {kind='integration',phase_cycles={single_paid_cup_to_championship=406425600},tests={
 	single_paid_cup_to_championship=function(t)
@@ -15,12 +16,15 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 			played[opponent]=true
 			t:press('ArrowRight',8)
 			if round==2 then t:capture('round two: live teams, flags and field') end
+			t:at_boundary(world.request_mutation_boundary(),30)
 			-- Same accelerated matches as the original test. No injection
 			-- into the roulette or construction of subsequent match objects.
 			m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=1
 			if round==1 then m.rng=0x409 end
+			-- Run the same whistle and result card in all seven rounds.
+			local next_scene<const> = round==7 and finish.champion or finish.opponent_select
+			repeat step(tournament,0) until m.result and m.result.scene==next_scene
 			if round~=7 then
-				for tick=1,480 do step(tournament,0) end
 				t:wait_until('opponent roulette',function()
 					local f<const> = m.result
 					-- A long presentation may span several VBlanks. A
@@ -36,6 +40,9 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 					t:log('Roulette timer after presentation: '..m.result.timer)
 				end
 				t:press('KeyX',3)
+				-- An input sample can interrupt a World group. Outside that
+				-- group, each accelerated scene change commits its own spawns.
+				t:at_boundary(world.request_mutation_boundary(),30)
 				for tick=1,300 do
 					step(tournament,0)
 					if tournament.current~=m then break end
