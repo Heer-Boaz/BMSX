@@ -1,3 +1,4 @@
+local effects<const> = require('combat_effects')
 local custom_visual_component<const> = require('cartlib/component/custom_visual_component')
 local primitives<const> = require('cartlib/gx/primitives')
 local gp0<const> = require('cartlib/gx/gp0')
@@ -29,6 +30,9 @@ function slash_component:draw_visual(draw)
 	local pose<const> = self.monster:resolve_pose()
 	local xx<const>, xy<const>, yx<const>, yy<const> = pose.wxx, pose.wxy, pose.wyx, pose.wyy
 	local ox<const>, oy<const> = pose.wox, pose.woy
+	local cx<const> = (self.slash_x0+self.slash_x1)/2
+	local cy<const> = (self.slash_y0+self.slash_y1)/2
+	effects.rays(draw,ox+xx*cx+yx*cy,oy+xy*cx+yy*cy,self.age,46,22,p3_gold_color)
 	draw:semitransparent_quad(
 		ox + xx*x0 + yx*y0, oy + xy*x0 + yy*y0,
 		ox + xx*x1 + yx*y1, oy + xy*x1 + yy*y1,

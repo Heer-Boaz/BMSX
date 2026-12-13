@@ -1,9 +1,7 @@
 local transition<const> = {}
 require('globals')
-local surface_component<const> = require('cartlib/component/surface_component')
 local gp0<const> = require('cartlib/gx/gp0')
-local atlas<const> = require('cartlib/gx/atlas')
-local image<const> = require('cartlib/gx/image')
+local layout<const> = require('pietsona_font').layout
 local story<const> = require('story')
 local timeline<const> = require('cartlib/timeline/timeline')
 local timelinebuilders<const> = require('timelinebuilders')
@@ -102,22 +100,22 @@ function transition.register_states(states)
 			self.text_main:clear_text()
 			self.text_choice:clear_text()
 			self.text_prompt:clear_text()
-			self.text_transition:set_text({ node.label }, { typed = false, snap = true })
 			reset_text_colors(self)
-			local transition_text<const> = self.text_transition
-			self.transition_center_x = 0
+			local card<const> = self.transition_visual.calendar
+			card.previous = self.session.time
+			card.slot = node
+			card.new_day = node.day ~= nil and (card.previous == nil or card.previous.day ~= node.day)
+			if not node.day then card.ending = layout(node.label) end
+			card.frame = 0
+			card.owner.visible = true
 			local next_node<const> = story[node.next]
-			self.transition_target_bg = next_node.bg
-			transition_text.text_component:set_presentation_origin(screen_width - transition_text.text_component.layout_x, transition_text.text_component.presentation_oy)
-			if not self.skip_transition_fade and self.transition_target_bg ~= nil then
-				atlas.load(image.atlas_id(next_node.bg))
-			end
 			local style<const> = resolve_transition_style(node, next_node.kind)
 			self.transition_style = style
 			self.transition_palette = build_transition_palette(style)
 			self.transition_panels, self.transition_accent = build_transition_layout(self.transition_visual, self.transition_palette)
-			local frames<const> = node.new_day and transition_new_day_frames or transition_daypart_frames
+			local frames<const> = card.new_day and transition_new_day_frames or transition_daypart_frames
 			local fade_in_start<const> = next_node.kind == 'combat' and frames or frames - overgang_fade_in_frames
+			card.dock = fade_in_start - 1 - transition_text_out_frames
 			show_background(self.background, nil)
 			local overlay<const> = self.transition_visual.overlay
 			local background<const> = self.background
@@ -137,18 +135,17 @@ function transition.register_states(states)
 			accent:set_presentation_origin(self.transition_accent.x_in - accent.attachment_ox, 0)
 			accent.color = 0
 			if self.skip_transition_fade then
-				apply_background(self.background, self.transition_target_bg)
+				apply_background(self.background, next_node.bg)
 				background.color = p3_black_color
 			else
 				background.color = p3_white_color
 			end
-			local w<const> = screen_width
 			local target<const> = {
 				bg = background,
 				overlay = overlay,
 				panels = self.transition_visual.panels,
 				accent = accent,
-				text = transition_text,
+				calendar = card,
 			}
 			local transition_params<const> = {
 				fade_out_frames = overgang_fade_out_frames,
@@ -158,19 +155,16 @@ function transition.register_states(states)
 				palette = self.transition_palette,
 				panels = self.transition_panels,
 				accent = self.transition_accent,
-				center_x = self.transition_center_x,
-				start_x = w - transition_text.text_component.layout_x,
-				end_x = -w - transition_text.text_component.layout_x,
 			}
 			local tracks<const> = {}
-			if self.transition_target_bg ~= nil then
+			if not self.skip_transition_fade and next_node.bg ~= nil then
 				tracks[1] = {
 					kind = 'value',
 					interpolation = 'step',
 					binding = 'background',
-					apply = surface_component.set_imgid,
+					apply = apply_background,
 					keys = {
-						{ frame = overgang_fade_out_frames - 1, value = self.transition_target_bg },
+						{ frame = overgang_fade_out_frames - 1, value = next_node.bg },
 					},
 				}
 			end
@@ -203,7 +197,11 @@ function transition.register_states(states)
 		},
 		exiting_state = function(self)
 			self.timelines:stop(overgang_timeline_id)
-			self.text_transition:clear_text()
+			local card<const> = self.transition_visual.calendar
+			card.frame = nil
+			card.previous = nil
+			card.owner.visible = card.slot.day ~= nil
+			self.session.time = card.slot
 			hide_transition_layers(self.transition_visual)
 		end,
 	}
@@ -222,14 +220,6 @@ function transition.register_states(states)
 			end
 			self.fade_style = resolve_transition_style(next_node, target_kind)
 			self.fade_palette = build_transition_palette(self.fade_style)
-			local target_node = next_node
-			if next_kind == 'transition' then
-				target_node = story[next_node.next]
-			end
-			self.fade_target_bg = target_node.bg
-			if self.fade_target_bg ~= nil then
-				atlas.load(image.atlas_id(target_node.bg))
-			end
 			show_background(self.background, nil)
 			hide_transition_layers(self.transition_visual)
 			local overlay<const> = self.transition_visual.overlay
@@ -250,9 +240,9 @@ function transition.register_states(states)
 					kind = 'value',
 					interpolation = 'step',
 					binding = 'background',
-					apply = surface_component.set_imgid,
+					apply = apply_background,
 					keys = {
-						{ frame = fade_out_frames - 1, value = self.fade_target_bg },
+						{ frame = fade_out_frames + fade_hold_frames // 2, value = next_node.bg },
 					},
 				}
 			end

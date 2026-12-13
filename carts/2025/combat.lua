@@ -27,22 +27,11 @@ local immediate_text_opts<const> = { typed = false, snap = true }
 local prompt_select<const> = { '(A) select' }
 local prompt_attack<const> = { '(A) ATTACK' }
 
-local stat_label<const> = function(stat_id)
-	if stat_id == 'planning' then
-		return 'Planning'
-	end
-	if stat_id == 'opdekin' then
-		return 'Op-de-kin'
-	end
-	if stat_id == 'rust' then
-		return 'Rust'
-	end
-	if stat_id == 'makeup' then
-		return 'Make-up'
-	end
-end
+local results<const> = require('results')
+local effects<const> = require('combat_effects')
+local ease_out_back<const> = require('cartlib/easing').ease_out_back
 
-combat.all_out_shake = timelinebuilders.build_all_out_shake(combat_all_out_frame_count)
+local all_out_shake<const> = timelinebuilders.build_all_out_shake(combat_all_out_frame_count)
 local combat_all_out_prompt_timeline_id<const> = 'combat_all_out_prompt'
 
 local apply_all_out_prompt_portrait<const> = function(target, frame_index, params)
@@ -62,13 +51,23 @@ local apply_all_out_prompt_portrait<const> = function(target, frame_index, param
 	target:set_presentation_affine(scale, 0, 0, scale, x - target.attachment_ox, y - target.attachment_oy)
 end
 
-local apply_all_out_screen_shake<const> = function(target, frame_index, params)
-	local dx<const>, dy<const> = combat.all_out_shake(frame_index)
-	target.bg:set_presentation_origin(params.bg_x + dx - target.bg.attachment_ox, params.bg_y + dy - target.bg.attachment_oy)
-	target.all_out:set_presentation_origin(params.all_out_x + dx - target.all_out.attachment_ox, params.all_out_y + dy - target.all_out.attachment_oy)
-	target.monster:set_presentation_origin(params.monster_x + dx - target.monster.attachment_ox, params.monster_y + dy - target.monster.attachment_oy)
-	target.maya_a:set_presentation_origin(params.maya_a_x + dx - target.maya_a.attachment_ox, params.maya_a_y + dy - target.maya_a.attachment_oy)
-	target.maya_b:set_presentation_origin(params.maya_b_x + dx - target.maya_b.attachment_ox, params.maya_b_y + dy - target.maya_b.attachment_oy)
+local apply_burst<const> = function(target, frame)
+	local dx<const>, dy<const> = all_out_shake(frame)
+	local scale
+	local remaining<const> = combat_all_out_frame_count - frame
+	if frame < 8 then
+		scale = 0.3 + 0.7*ease_out_back(frame/8)
+	elseif remaining <= 8 then
+		scale = 0.2 + 0.8*smoothstep((remaining-1)/7)
+	else
+		scale = 1 + 0.10*sin((frame-8)*pi/4)
+	end
+	local cloud<const> = target.all_out
+	cloud:set_presentation_affine(scale,0,0,scale,dx+160*(1-scale),dy+120*(1-scale))
+	local layer<const> = target.effects
+	layer.frame = frame
+	layer.x = 160+dx
+	layer.y = 120+dy
 end
 
 local combat_director<const> = {}
@@ -209,15 +208,11 @@ function combat.define_fsm()
 	end
 
 	local finish_combat_results_fade_in<const> = function(self)
-		local bg<const> = self.combat_results_visual
-		bg.owner.visible = true
-		bg.color = combat_results_bg_visible_color
+		local panel<const> = self.combat_results_visual
+		panel.open = 1
+		panel.frame = combat_results_fade_in_frames - 1
 		local maya_b<const> = self.maya_b
-		maya_b.color = p3_white_color
-		maya_b:set_presentation_origin(self.combat_results_maya_target_x - maya_b.attachment_ox, maya_b.presentation_oy)
-		local results<const> = self.text_results
-		results.text_component.color = p3_white_color
-		results.text_component:set_presentation_origin(self.combat_results_text_target_x, results.text_component.presentation_oy)
+		maya_b:set_presentation_origin(-maya_b:source_width(), maya_b.presentation_oy)
 		return '/combat_results'
 	end
 
@@ -225,15 +220,11 @@ function combat.define_fsm()
 		local maya_b<const> = self.maya_b
 		maya_b.owner.visible = false
 		maya_b:set_presentation_order(0)
-		self.text_results:clear_text()
 		local bg<const> = self.combat_results_visual
 		bg.owner.visible = false
-		bg.color = p3_black_color
 		hide_combat_visuals(self.combat_visuals)
 		local next_kind<const> = story[self.node_id].kind
 		if next_kind == 'transition' then
-			local target_node<const> = story[story[self.node_id].next]
-			atlas.load(image.atlas_id(target_node.bg))
 			self.skip_transition_fade = true
 			return '/combat_done'
 		end
@@ -244,7 +235,6 @@ function combat.define_fsm()
 			target_node = story[self.node_id]
 		end
 		self.combat_exit_target_bg = target_node.bg
-		atlas.load(image.atlas_id(target_node.bg))
 		return '/combat_exit_fade_in'
 	end
 
@@ -295,7 +285,7 @@ function combat.define_fsm()
 			},
 		},
 		entering_state = function(self)
-			clear_texts(self.story_texts)
+			clear_texts(self.texts)
 			local transition_visual<const> = self.transition_visual
 			hide_transition_layers(transition_visual)
 			local overlay<const> = transition_visual.overlay
@@ -314,7 +304,7 @@ function combat.define_fsm()
 	states.combat_init = {
 		entering_state = function(self)
 			local node<const> = story[self.node_id]
-			clear_texts(self.transition_result_texts)
+			clear_texts(self.texts)
 			reset_text_colors(self)
 			hide_transition_layers(self.transition_visual)
 
@@ -385,7 +375,10 @@ function combat.define_fsm()
 			local monster<const> = self.monster
 			local maya_a<const> = self.maya_a
 			local maya_b<const> = self.maya_b
+			self.effects:set_draw_function(effects.intro)
+			self.effects.owner.visible = true
 			local targets<const> = {
+				effects = self.effects,
 				monster = monster,
 				maya_a = maya_a,
 				maya_b = maya_b,
@@ -428,6 +421,7 @@ function combat.define_fsm()
 			{ pattern = 'b[jp]', go = '/combat_round' },
 		},
 		exiting_state = function(self)
+			self.effects.owner.visible = false
 			local monster<const> = self.monster
 			monster:set_presentation_affine(1, 0, 0, 1, self.combat_monster_base_x - monster.attachment_ox, self.combat_monster_base_y - monster.attachment_oy)
 			monster.owner.visible = true
@@ -446,7 +440,6 @@ function combat.define_fsm()
 	states.combat_round = {
 		entering_state = function(self)
 			local node<const> = story[self.node_id]
-			clear_texts(self.transition_result_texts)
 			local bg<const> = self.background
 			bg.owner.visible = false
 			local monster<const> = self.monster
@@ -919,69 +912,22 @@ function combat.define_fsm()
 			local all_out<const> = self.all_out
 			atlas.load('all_out')
 			all_out.owner.visible = true
-			all_out:set_presentation_origin(0, 0)
-			all_out:set_presentation_order(0)
-			local monster<const> = self.monster
-			local maya_a<const> = self.maya_a
-			local maya_b<const> = self.maya_b
-			local bg<const> = self.background
-			self.all_out_shake_all_out_x = (all_out.attachment_ox + all_out.presentation_ox)
-			self.all_out_shake_all_out_y = (all_out.attachment_oy + all_out.presentation_oy)
-			self.all_out_shake_monster_x = (monster.attachment_ox + monster.presentation_ox)
-			self.all_out_shake_monster_y = (monster.attachment_oy + monster.presentation_oy)
-			self.all_out_shake_maya_a_x = (maya_a.attachment_ox + maya_a.presentation_ox)
-			self.all_out_shake_maya_a_y = (maya_a.attachment_oy + maya_a.presentation_oy)
-			self.all_out_shake_maya_b_x = (maya_b.attachment_ox + maya_b.presentation_ox)
-			self.all_out_shake_maya_b_y = (maya_b.attachment_oy + maya_b.presentation_oy)
-			self.all_out_shake_bg_x = (bg.attachment_ox + bg.presentation_ox)
-			self.all_out_shake_bg_y = (bg.attachment_oy + bg.presentation_oy)
-			monster.owner.visible = false
-			maya_a.owner.visible = false
-			maya_b.owner.visible = false
+			self.monster.owner.visible = false
+			self.maya_a.owner.visible = false
+			self.maya_b.owner.visible = false
+			self.effects:set_draw_function(effects.burst)
+			self.effects.owner.visible = true
 			self.timelines:play(combat_all_out_timeline_id, {
-				rewind = true,
-				snap_to_start = true,
-				target = {
-					bg = bg,
-					all_out = all_out,
-					monster = monster,
-					maya_a = maya_a,
-					maya_b = maya_b,
-				},
-				params = {
-
-					bg_x = self.all_out_shake_bg_x,
-					bg_y = self.all_out_shake_bg_y,
-					all_out_x = self.all_out_shake_all_out_x,
-					all_out_y = self.all_out_shake_all_out_y,
-					monster_x = self.all_out_shake_monster_x,
-					monster_y = self.all_out_shake_monster_y,
-					maya_a_x = self.all_out_shake_maya_a_x,
-					maya_a_y = self.all_out_shake_maya_a_y,
-					maya_b_x = self.all_out_shake_maya_b_x,
-					maya_b_y = self.all_out_shake_maya_b_y,
-				},
+				rewind = true, snap_to_start = true, target = self,
 			})
 		end,
 		input_eval = 'first',
 		input_event_handlers = {
-			{
-				pattern = 'b[jp]',
-				go = '/combat_focus',
-			},
+			{ pattern = 'b[jp]', go = '/combat_focus' },
 		},
 		exiting_state = function(self)
-			local all_out<const> = self.all_out
-			local monster<const> = self.monster
-			local maya_a<const> = self.maya_a
-			local maya_b<const> = self.maya_b
-			local bg<const> = self.background
-			all_out:set_presentation_origin(self.all_out_shake_all_out_x - all_out.attachment_ox, self.all_out_shake_all_out_y - all_out.attachment_oy)
-			all_out.owner.visible = false
-			monster:set_presentation_origin(self.all_out_shake_monster_x - monster.attachment_ox, self.all_out_shake_monster_y - monster.attachment_oy)
-			maya_a:set_presentation_origin(self.all_out_shake_maya_a_x - maya_a.attachment_ox, self.all_out_shake_maya_a_y - maya_a.attachment_oy)
-			maya_b:set_presentation_origin(self.all_out_shake_maya_b_x - maya_b.attachment_ox, self.all_out_shake_maya_b_y - maya_b.attachment_oy)
-			bg:set_presentation_origin(self.all_out_shake_bg_x - bg.attachment_ox, self.all_out_shake_bg_y - bg.attachment_oy)
+			self.effects.owner.visible = false
+			self.all_out.owner.visible = false
 		end,
 	}
 
@@ -1052,29 +998,14 @@ function combat.define_fsm()
 				monster_imgid = self.combat_monster_imgid,
 			})
 
-			clear_texts(self.story_texts)
+			clear_texts(self.texts)
 
-			local bg<const> = self.combat_results_visual
-			bg.owner.visible = true
-			bg.color = p3_black_color
-
+			local panel<const> = self.combat_results_visual
+			panel.owner.visible = true
+			panel.rewards = rewards
 			local maya_b<const> = self.maya_b
 			maya_b:set_presentation_order(combat_results_maya_order - maya_b.order)
-			self.combat_results_maya_target_x = maya_b.attachment_ox - maya_b:source_width()
-			self.combat_results_maya_start_x = (screen_width - maya_b:source_width()) / 2
-			maya_b:set_presentation_affine(1, 0, 0, 1, self.combat_results_maya_start_x - maya_b.attachment_ox, -maya_b:source_height())
-
-			local lines<const> = { 'Combat Results:' }
-			for i = 1, #rewards do
-				local effect<const> = rewards[i]
-				lines[#lines + 1] = stat_label(effect.stat) .. ' +' .. effect.add
-			end
-			self.text_results:set_text(lines, { typed = false, snap = true })
-			local results<const> = self.text_results
-			results.text_component.color = p3_black_color
-			self.combat_results_text_target_x = -results.text_component.layout_x / 2 + results.results_offset_x
-			self.combat_results_text_start_x = -screen_width - results.text_component.layout_x
-			results.text_component:set_presentation_origin(self.combat_results_text_start_x, results.text_component.presentation_oy)
+			maya_b:set_presentation_affine(1, 0, 0, 1, (screen_width - maya_b:source_width()) / 2 - maya_b.attachment_ox, -maya_b:source_height())
 			return '/combat_results_fade_in'
 		end,
 	}
@@ -1096,16 +1027,11 @@ function combat.define_fsm()
 				rewind = true,
 				snap_to_start = true,
 				target = {
-					bg = self.combat_results_visual,
+					director = self,
+					panel = self.combat_results_visual,
 					maya_b = self.maya_b,
-					results = self.text_results,
-				},
-				params = {
-
-					maya_start_x = self.combat_results_maya_start_x,
-					maya_target_x = self.combat_results_maya_target_x,
-					text_start_x = self.combat_results_text_start_x,
-					text_target_x = self.combat_results_text_target_x,
+					start_x = self.maya_b.attachment_ox + self.maya_b.presentation_ox,
+					end_x = self.maya_b.attachment_ox - self.maya_b:source_width(),
 				},
 			})
 		end,
@@ -1147,14 +1073,13 @@ function combat.define_fsm()
 			},
 		},
 		entering_state = function(self)
-			clear_texts(self.story_texts)
+			clear_texts(self.texts)
 			self.timelines:play(combat_results_fade_out_timeline_id, {
 				rewind = true,
 				snap_to_start = true,
 				target = {
 					bg = self.combat_results_visual,
 					maya_b = self.maya_b,
-					results = self.text_results,
 				},
 			})
 		end,
@@ -1316,7 +1241,7 @@ function combat.define_fsm()
 					phase = 'presentation',
 					frames = timeline.range(combat_all_out_frame_count),
 					playback_mode = 'once',
-					apply = apply_all_out_screen_shake,
+					apply = apply_burst,
 				},
 				autoplay = false,
 			},
@@ -1336,7 +1261,7 @@ function combat.define_fsm()
 					phase = 'presentation',
 					frames = timeline.range(combat_results_fade_in_frames),
 					playback_mode = 'once',
-					apply = timelinebuilders.apply_combat_results_fade_in_frames,
+					apply = results.enter,
 				},
 				autoplay = false,
 			},
@@ -1397,21 +1322,7 @@ function combat.register_director()
 			combat_maya_b_start_right_x = 0,
 			combat_maya_b_exit_right_x = 0,
 			combat_dodge_dir = 1,
-			all_out_shake_all_out_x = 0,
-			all_out_shake_all_out_y = 0,
-			all_out_shake_monster_x = 0,
-			all_out_shake_monster_y = 0,
-			all_out_shake_maya_a_x = 0,
-			all_out_shake_maya_a_y = 0,
-			all_out_shake_maya_b_x = 0,
-			all_out_shake_maya_b_y = 0,
-			all_out_shake_bg_x = 0,
-			all_out_shake_bg_y = 0,
 			combat_exit_target_bg = nil,
-			combat_results_maya_target_x = 0,
-			combat_results_maya_start_x = 0,
-			combat_results_text_target_x = 0,
-			combat_results_text_start_x = 0,
 			combat_parallax_momentum_steps = 0,
 			combat_parallax_offset_base_y = 0,
 			skip_combat_fade_in = false,

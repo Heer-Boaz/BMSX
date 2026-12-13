@@ -227,6 +227,7 @@ function builders.apply_combat_focus_frames(target, frame_index, params)
 end
 
 function builders.apply_combat_intro_frames(target, frame_index, params)
+	target.effects.frame = frame_index
 
 	local monster_width<const> = params.monster_width
 	local monster_height<const> = params.monster_height
@@ -551,6 +552,7 @@ function builders.apply_combat_hit_frames(target, frame_index, params)
 
 	target.monster.color = monster_flash and 0xffff3333 or p3_white_color
 
+	target.slash_frame.age = frame_index - combat_hit_stop_frames
 	target.slash_frame.slash_active = slash_active
 
 	target.slash_frame.slash_x0, target.slash_frame.slash_y0 = slash_x0, slash_y0
@@ -571,32 +573,14 @@ function builders.apply_combat_victory_frames(target, frame_index, params)
 	target:set_presentation_affine(scale, 0, 0, scale, x - target.attachment_ox, y - target.attachment_oy)
 end
 
-function builders.apply_combat_results_fade_in_frames(target, frame_index, params)
-	local maya_start_x<const> = params.maya_start_x
-	local maya_target_x<const> = params.maya_target_x
-	local text_start_x<const> = params.text_start_x
-	local text_target_x<const> = params.text_target_x
-
-	local u<const> = frame_index / (combat_results_fade_in_frames - 1)
-	local a<const> = smoothstep(u)
-	local level<const> = round_number(a * 255)
-	local brightness<const> = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
-	target.bg.color = color.mix_rgb_with_alpha(p3_black_color, combat_results_bg_visible_color, level, 1)
-	target.maya_b:set_presentation_origin(maya_start_x + (maya_target_x - maya_start_x) * a - target.maya_b.attachment_ox, target.maya_b.presentation_oy)
-	target.results.text_component:set_presentation_origin(text_start_x + (text_target_x - text_start_x) * a, target.results.text_component.presentation_oy)
-	target.results.text_component.color = brightness
-
-end
-
 function builders.apply_combat_results_fade_out_frames(target, frame_index, params)
 
 	local u<const> = frame_index / (combat_results_fade_out_frames - 1)
 	local a<const> = 1 - smoothstep(u)
 	local level<const> = round_number(a * 255)
 	local brightness<const> = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
-	target.bg.color = color.mix_rgb_with_alpha(p3_black_color, combat_results_bg_visible_color, level, 1)
+	target.bg.open = a
 	target.maya_b.color = brightness
-	target.results.text_component.color = brightness
 
 end
 
@@ -617,10 +601,7 @@ function builders.apply_transition_frame(target, frame_index, params)
 	local palette<const> = params.palette
 	local panels<const> = params.panels
 	local accent_panel<const> = params.accent
-	local center_x<const> = params.center_x
-	local start_x<const> = params.start_x
-	local end_x<const> = params.end_x
-	local text_out_start<const> = fade_in_start - transition_text_out_frames
+	target.calendar.frame = math.min(frame_index, fade_in_start - 1)
 	local base<const> = palette.overlay
 	local overlay_fade_out_start<const> = fade_in_start - transition_panel_out_frames
 	local overlay_color = base
@@ -660,19 +641,6 @@ function builders.apply_transition_frame(target, frame_index, params)
 	target.accent.owner.visible = aa > 0
 	target.accent:set_presentation_origin(ax - target.accent.attachment_ox, ay - target.accent.attachment_oy)
 	target.accent.color = aa > 0 and accent_panel.color or 0
-
-	local text_x = end_x
-	if frame_index < transition_text_in_frames then
-		local u<const> = frame_index / (transition_text_in_frames - 1)
-		text_x = start_x + (center_x - start_x) * smoothstep(u)
-	elseif frame_index < text_out_start then
-		text_x = center_x
-	elseif frame_index < fade_in_start then
-		local out_index<const> = frame_index - text_out_start
-		local u<const> = out_index / (transition_text_out_frames - 1)
-		text_x = center_x + (end_x - center_x) * smoothstep(u)
-	end
-	target.text.text_component:set_presentation_origin(text_x, target.text.text_component.presentation_oy)
 end
 
 function builders.apply_fade_frames(target, frame_index, params)

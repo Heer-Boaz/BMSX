@@ -1,20 +1,11 @@
 local dialogue<const> = {}
 require('globals')
 local story<const> = require('story')
-local atlas<const> = require('cartlib/gx/atlas')
-local image<const> = require('cartlib/gx/image')
 local stagger<const> = require('stagger')
 local input<const> = require('cartlib/input/input')
 local gameplay_clock<const> = require('cartlib/clock').gameplay
 local immediate_text_opts<const> = { typed = false, snap = true }
 
-local background_node_at_or_after<const> = function(node_id)
-	local node = story[node_id]
-	while node.bg == nil do
-		node = story[node.next]
-	end
-	return node
-end
 local prompt_skip<const> = { '(B) skip' }
 local prompt_next<const> = { '(A) Next' }
 local prompt_continue<const> = { '(A) Continue' }
@@ -103,13 +94,8 @@ function dialogue.register_states(states)
 					if node.extended_pages then self.pages = node.extended_pages end
 					if node.extended_next then self.dialogue_next = node.extended_next end
 				end
-				local next_node<const> = background_node_at_or_after(self.dialogue_next)
-				if next_node.bg ~= node.bg then
-					atlas.load(image.atlas_id(next_node.bg))
-				end
 			end
 			self.page_index = 1
-			self.text_transition:clear_text()
 			local prompt_lines<const> = node.typed and prompt_skip or dialogue_completion_prompt(self)
 			self:show_dialogue_page(node.typed, prompt_lines)
 		end,
@@ -168,7 +154,6 @@ function dialogue.register_states(states)
 			hide_transition_layers(self.transition_visual)
 			show_background(self.background, node.bg)
 			reset_text_colors(self)
-			self.text_transition:clear_text()
 			local total<const> = self.session.stats.planning + self.session.stats.opdekin + self.session.stats.rust + self.session.stats.makeup
 			local title = nil
 			local total_line = nil
@@ -316,10 +301,6 @@ function dialogue.register_states(states)
 						self.session.edition = option.edition
 						self.session.node_id = node.next
 						return '/run_node'
-					end
-					local next_node<const> = background_node_at_or_after(option.next)
-					if next_node.bg ~= node.bg then
-						atlas.load(image.atlas_id(next_node.bg))
 					end
 					self:apply_effects(option.effects)
 					self.session.inline_pages = option.result_pages

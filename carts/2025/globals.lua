@@ -1,6 +1,9 @@
 screen_width = 320
 screen_height = 240
 
+local atlas<const> = require('cartlib/gx/atlas')
+local image<const> = require('cartlib/gx/image')
+
 -- Transition/overgang timing is authored as a ROM data asset and read back via
 -- the build/link `bmsx/assets` symbols: the addresses inline to constants at this
 -- use site and `bin.decode` reads the packed bytes (no PICO-style runtime lookup).
@@ -156,6 +159,7 @@ combat_parallax_momentum_step = 1
 combat_parallax_momentum_limit_steps = 5
 combat_parallax_scale_delta = 245 / 65536
 
+p3_gold_color = 0xffffce59
 p3_blue_color = 0xff1247cc
 p3_cyan_color = 0xff52dbfa
 p3_ink_color = 0xff00183e
@@ -182,7 +186,6 @@ p3_transition_palette_ending = {
 }
 p3_transition_palette_choice = p3_transition_palette_dialogue
 
-combat_results_bg_visible_color = p3_blue_color
 
 function clear_texts(texts)
 	for i = 1, #texts do
@@ -194,13 +197,13 @@ function apply_background(background, id)
 	if id == nil then
 		return
 	end
+	-- Loading the next atlas can evict the visible one. Admit it at the image swap.
+	atlas.load(image.atlas_id(id))
 	background:set_imgid(id)
 end
 
 function show_background(background, id)
-	if id ~= nil then
-		background:set_imgid(id)
-	end
+	apply_background(background, id)
 	background.owner.visible = true
 	background.color = p3_white_color
 	return background
@@ -210,8 +213,6 @@ function reset_text_colors(owner)
 	owner.text_main.text_component.color = p3_white_color
 	owner.text_choice.text_component.color = p3_white_color
 	owner.text_prompt.text_component.color = p3_white_color
-	owner.text_transition.text_component.color = p3_ink_color
-	owner.text_results.text_component.color = p3_white_color
 end
 
 function hide_transition_layers(transition_visual)

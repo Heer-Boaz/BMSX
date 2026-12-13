@@ -55,13 +55,13 @@
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local clock<const> = require('cartlib/clock')
 local tick_group<const> = require('cartlib/world/tick_group')
-local world<const> = require('cartlib/world/world')
+local component_work<const> = require('cartlib/world/component_work')
 local clear_map<const> = require('cartlib/util/clear_map')
 local collision_2d<const> = require('cartlib/collision/collision_2d')
 local scratch_record_batch<const> = require('cartlib/util/scratch_record_batch')
 
 local overlap_2d_system<const> = {}
-local component_view<const> = world.active_component_view(collider_2d_component)
+local component_view<const> = component_work.active_view(collider_2d_component)
 -- The previous and next pair histories swap roles after every update.
 local prev_pairs = {}
 local next_pairs = {}

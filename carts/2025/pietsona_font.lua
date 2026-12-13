@@ -52,13 +52,25 @@ for codepoint = string.byte('a'), string.byte('z') do
 	glyphs[upper] = 'msx_6b_font_' .. lower
 end
 
-local register_fonts<const> = function()
-	font.define('default', {
-		glyphs = glyphs,
-		line_height = 8,
-	})
+font.define('default', { glyphs = glyphs, line_height = 8 })
+local face<const> = font.get('default')
+
+-- Retain the layout, not the current atlas placement. The span binding tracks
+-- residency changes while HUD ribbons move without re-laying out their text.
+local label<const> = {}
+label.__index = label
+
+function label:draw(draw, x, y, color)
+	local binding<const> = self.binding
+	binding.writer(draw, self, self.x_offsets, 1, self.glyph_count, x, y, color, binding.uniform_draw_mode_source)
+end
+
+local layout<const> = function(text)
+	local run<const> = setmetatable({ binding = face.span_binding }, label)
+	run.width = font.write_glyph_range(face, text, 1, #text, run)
+	return run
 end
 
 return {
-	register_fonts = register_fonts,
+	layout = layout,
 }

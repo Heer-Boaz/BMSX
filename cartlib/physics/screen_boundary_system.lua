@@ -1,10 +1,10 @@
 local screen_boundary_component<const> = require('cartlib/physics/screen_boundary_component')
 local clock<const> = require('cartlib/clock')
 local tick_group<const> = require('cartlib/world/tick_group')
-local world<const> = require('cartlib/world/world')
+local component_work<const> = require('cartlib/world/component_work')
 
 local screen_boundary_system<const> = {}
-local component_view<const> = world.active_component_view(screen_boundary_component)
+local component_view<const> = component_work.active_view(screen_boundary_component)
 -- Boundary payloads are synchronous system scratch, like overlap payloads.
 -- Handlers consume their fields during dispatch rather than retaining them.
 local event_payload<const> = { direction = false, previous_position = 0, correction_committed = true }

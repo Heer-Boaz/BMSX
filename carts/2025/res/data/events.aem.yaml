@@ -158,3 +158,10 @@ events:
                       audio_id: m17
                       sync: immediate
                       fade_ms: 150
+
+    combat.stat.up:
+        channel: ui
+        rules:
+            - go:
+                  audio_id: stat_ping
+                  priority: 1

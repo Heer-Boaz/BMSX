@@ -1,3 +1,4 @@
+local calendar<const> = require('calendar')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')
 
@@ -77,15 +78,10 @@ function scene.register()
 				},
 			},
 			{
-				member_id = 'caption', definition_id = presentation.text,
+				member_id = 'calendar', definition_id = presentation.graphic,
 				options = {
-					blank_lines = 1,
-					layout_rect = { left = 0, right = 320, top = 0, bottom = 64 },
-					color = 0xff00183e,
-					background_color = 0xffffffff,
-					order = 900,
-					attachment_affine = { 1, 0, 0, 1, 0, 88 },
-					id = 'p3.text.transition',
+					id = 'p3.calendar', visible = false, order = 1100,
+					draw = calendar.draw,
 				},
 			},
 		},

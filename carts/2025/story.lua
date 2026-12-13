@@ -25,7 +25,7 @@ story = {
 	-- =====================
 	overgang_monday = {
 		kind = 'transition',
-		new_day = true,
+		day = 1, period = 'MORNING',
 		label = 'MONDAY',
 		next = 'klas',
 	},
@@ -43,6 +43,7 @@ story = {
 
 	overgang_monday_middag = {
 		kind = 'transition',
+		day = 1, period = 'AFTERNOON',
 		label = 'MONDAY AFTERNOON',
 		next = 'schoolplein',
 	},
@@ -89,6 +90,7 @@ story = {
 
 	overgang_monday_evening = {
 		kind = 'transition',
+		day = 1, period = 'EVENING',
 		label = 'MONDAY EVENING',
 		next = 'monday_evening',
 	},
@@ -108,6 +110,7 @@ story = {
 
 	overgang_monday_night = {
 		kind = 'transition',
+		day = 1, period = 'NIGHT',
 		label = 'MONDAY NIGHT',
 		next = 'monday_night',
 	},
@@ -172,7 +175,7 @@ story = {
 	-- =====================
 	overgang_tuesday_morning = {
 		kind = 'transition',
-		new_day = true,
+		day = 2, period = 'MORNING',
 		label = 'TUESDAY MORNING',
 		next = 'ochtendpijn',
 	},
@@ -236,12 +239,18 @@ story = {
 		pages = {
 			{ 'De wekker is verslagen...', 'Tijd voor de volgende uitdaging.' },
 		},
-		next = 'spiegel',
+		next = 'overgang_spiegel',
 		extended_next = 'overgang_tuesday_afternoon',
+	},
+
+	overgang_spiegel = {
+		kind = 'fade',
+		next = 'spiegel',
 	},
 
 	overgang_tuesday_afternoon = {
 		kind = 'transition',
+		day = 2, period = 'AFTERNOON',
 		label = 'TUESDAY AFTERNOON',
 		next = 'tuesday_schoolday',
 	},
@@ -260,6 +269,7 @@ story = {
 
 	overgang_tuesday_evening = {
 		kind = 'transition',
+		day = 2, period = 'EVENING',
 		label = 'TUESDAY EVENING',
 		next = 'tuesday_evening_choice',
 	},
@@ -281,7 +291,7 @@ story = {
 					{ 'Maya:', '"Oké. School eerst."', '"Ik neem het op de kin."' },
 					{ 'Planning +2', 'Opdekin +1', 'Rust +1' },
 				},
-				next = 'tuesday_evening_study',
+				next = 'overgang_tuesday_evening_study',
 			},
 			{
 				label = '\"Ik ga even Persona 4 spelen. Dat is ook sociale vorming.\"',
@@ -295,7 +305,7 @@ story = {
 					{ '...en de planning ook.', 'Maar ja.', 'Prioriteiten.' },
 					{ 'Rust +2', 'Planning -1', 'Opdekin -1' },
 				},
-				next = 'tuesday_evening_gamen',
+				next = 'overgang_tuesday_evening_gamen',
 			},
 			{
 				label = '\"Ik optimaliseer mijn make-up. Getimed. Geen twijfel-lus.\"',
@@ -309,9 +319,14 @@ story = {
 					{ 'Maya:', '"Glow, maar getimed."', '"Ik ben geen spiegel-slachtoffer."' },
 					{ 'Make-up +1', 'Planning +1', 'Rust +1' },
 				},
-				next = 'tuesday_evening_makeup',
+				next = 'overgang_tuesday_evening_makeup',
 			},
 		},
+	},
+
+	overgang_tuesday_evening_study = {
+		kind = 'fade',
+		next = 'tuesday_evening_study',
 	},
 
 	tuesday_evening_study = {
@@ -326,6 +341,11 @@ story = {
 		next = 'overgang_tuesday_night',
 	},
 
+	overgang_tuesday_evening_gamen = {
+		kind = 'fade',
+		next = 'tuesday_evening_gamen',
+	},
+
 	tuesday_evening_gamen = {
 		kind = 'dialogue',
 		bg = 'gamen',
@@ -336,6 +356,11 @@ story = {
 			{ 'Dan kijk je op de klok.', 'Oei.' },
 		},
 		next = 'overgang_tuesday_night',
+	},
+
+	overgang_tuesday_evening_makeup = {
+		kind = 'fade',
+		next = 'tuesday_evening_makeup',
 	},
 
 	tuesday_evening_makeup = {
@@ -352,6 +377,7 @@ story = {
 
 	overgang_tuesday_night = {
 		kind = 'transition',
+		day = 2, period = 'NIGHT',
 		label = 'TUESDAY NIGHT',
 		next = 'tuesday_night',
 	},
@@ -370,7 +396,7 @@ story = {
 
 	overgang_wednesday_morning = {
 		kind = 'transition',
-		new_day = true,
+		day = 3, period = 'MORNING',
 		label = 'WEDNESDAY MORNING',
 		next = 'spiegel',
 	},
@@ -452,6 +478,7 @@ story = {
 
 	overgang_toets = {
 		kind = 'transition',
+		day = 2, period = 'AFTERNOON',
 		label = 'TUESDAY AFTERNOON',
 		next = 'toets',
 	},
@@ -472,6 +499,7 @@ story = {
 
 	overgang_wednesday_afternoon = {
 		kind = 'transition',
+		day = 3, period = 'AFTERNOON',
 		label = 'WEDNESDAY AFTERNOON',
 		next = 'wednesday_schoolday',
 	},
@@ -490,6 +518,7 @@ story = {
 
 	overgang_wednesday_evening = {
 		kind = 'transition',
+		day = 3, period = 'EVENING',
 		label = 'WEDNESDAY EVENING',
 		next = 'wednesday_evening_choice',
 	},
@@ -511,7 +540,7 @@ story = {
 					{ 'Je brein:', '"SAAI!"', 'Jij:', '"NEIN."' },
 					{ 'Planning +2', 'Opdekin +1', 'Rust +1' },
 				},
-				next = 'wednesday_evening_study',
+				next = 'overgang_wednesday_evening_study',
 			},
 			{
 				label = '\"Ik verdien ontspanning. Persona 4, kom mij halen.\"',
@@ -525,7 +554,7 @@ story = {
 					{ 'Tot je denkt:', '"Morgen… is morgen."', 'En morgen is… morgen.' },
 					{ 'Rust +2', 'Planning -2', 'Opdekin -1' },
 				},
-				next = 'wednesday_evening_gamen',
+				next = 'overgang_wednesday_evening_gamen',
 			},
 			{
 				label = '\"Outfit klaar. Haar oké. Morgen geen spiegel-paniek.\"',
@@ -539,9 +568,14 @@ story = {
 					{ 'Geen twijfel-lus.', 'Geen kleding-crisis.', 'Geen haar-paniek.' },
 					{ 'Make-up +1', 'Planning +1', 'Rust +1' },
 				},
-				next = 'wednesday_evening_makeup',
+				next = 'overgang_wednesday_evening_makeup',
 			},
 		},
+	},
+
+	overgang_wednesday_evening_study = {
+		kind = 'fade',
+		next = 'wednesday_evening_study',
 	},
 
 	wednesday_evening_study = {
@@ -556,6 +590,11 @@ story = {
 		next = 'overgang_wednesday_night',
 	},
 
+	overgang_wednesday_evening_gamen = {
+		kind = 'fade',
+		next = 'wednesday_evening_gamen',
+	},
+
 	wednesday_evening_gamen = {
 		kind = 'dialogue',
 		bg = 'gamen',
@@ -566,6 +605,11 @@ story = {
 			{ 'Je stopt.', 'Te laat.', 'Maar je stopt.' },
 		},
 		next = 'overgang_wednesday_night',
+	},
+
+	overgang_wednesday_evening_makeup = {
+		kind = 'fade',
+		next = 'wednesday_evening_makeup',
 	},
 
 	wednesday_evening_makeup = {
@@ -582,6 +626,7 @@ story = {
 
 	overgang_wednesday_night = {
 		kind = 'transition',
+		day = 3, period = 'NIGHT',
 		label = 'WEDNESDAY NIGHT',
 		next = 'wednesday_night',
 	},
@@ -600,7 +645,7 @@ story = {
 
 	overgang_thursday_morning = {
 		kind = 'transition',
-		new_day = true,
+		day = 4, period = 'MORNING',
 		label = 'THURSDAY MORNING',
 		next = 'thursday_morning',
 	},
@@ -615,6 +660,11 @@ story = {
 			{ 'Make-up: buff.', 'Planning: weapon.', 'Opdekin: armor.' },
 			{ 'Tijd om naar school te gaan.' },
 		},
+		next = 'overgang_schoolpoort',
+	},
+
+	overgang_schoolpoort = {
+		kind = 'fade',
 		next = 'schoolpoort',
 	},
 
