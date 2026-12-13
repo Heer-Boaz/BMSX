@@ -53,7 +53,6 @@ combat_focus_timeline_id = 'combat_focus'
 combat_hover_timeline_id = 'combat_hover'
 combat_focus_zoom_frames = 8
 	combat_focus_vanish_frames = 12
-	combat_focus_frame_duration = 24
 	combat_focus_zoom_scale = 1.22
 	combat_focus_vanish_scale_x = 2.0
 	combat_focus_vanish_scale_y = 0.08
@@ -140,22 +139,20 @@ combat_exchange_miss_dodge_scale_x = -0.05
 combat_exchange_miss_dodge_scale_y = 0.08
 
 combat_all_out_timeline_id = 'combat_all_out'
-combat_all_out_frame_count = 150
-combat_all_out_frame_duration = 1
+-- Finale timelines use one sample per world update (25 Hz).
+combat_all_out_frame_count = 60
 combat_all_out_pulse_period_frames = 16
 combat_all_out_pulse_amp = 0.14
 
 combat_results_fade_out_timeline_id = 'combat_results_fade_out'
-combat_results_fade_out_frames = 18
-combat_results_fade_out_frame_duration = 32
+combat_results_fade_out_frames = 20
 
 combat_exit_fade_in_timeline_id = 'combat_exit_fade_in'
 combat_exit_fade_in_frames = 18
 combat_exit_fade_in_frame_duration = 32
 
 combat_results_fade_in_timeline_id = 'combat_results_fade_in'
-combat_results_fade_in_frames = 18
-combat_results_fade_in_frame_duration = 32
+combat_results_fade_in_frames = 30
 
 combat_monster_hover_period_seconds = 1.8
 combat_monster_hover_amp = 3

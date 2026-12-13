@@ -1234,7 +1234,6 @@ function combat.define_fsm()
 				def = {
 					phase = 'presentation',
 					frames = timeline.range(combat_focus_zoom_frames + combat_focus_vanish_frames),
-					frame_duration = combat_focus_frame_duration,
 					playback_mode = 'once',
 					apply = timelinebuilders.apply_combat_focus_frames,
 					tracks = {
@@ -1293,7 +1292,6 @@ function combat.define_fsm()
 				def = {
 					phase = 'presentation',
 					frames = timeline.range(16),
-					frame_duration = 16,
 					playback_mode = 'once',
 					apply = apply_all_out_prompt_portrait,
 				},
@@ -1313,7 +1311,6 @@ function combat.define_fsm()
 				def = {
 					phase = 'presentation',
 					frames = timeline.range(combat_all_out_frame_count),
-					frame_duration = combat_all_out_frame_duration,
 					playback_mode = 'once',
 					apply = apply_all_out_screen_shake,
 				},
@@ -1334,7 +1331,6 @@ function combat.define_fsm()
 				def = {
 					phase = 'presentation',
 					frames = timeline.range(combat_results_fade_in_frames),
-					frame_duration = combat_results_fade_in_frame_duration,
 					playback_mode = 'once',
 					apply = timelinebuilders.apply_combat_results_fade_in_frames,
 				},
@@ -1344,7 +1340,6 @@ function combat.define_fsm()
 				def = {
 					phase = 'presentation',
 					frames = timeline.range(combat_results_fade_out_frames),
-					frame_duration = combat_results_fade_out_frame_duration,
 					playback_mode = 'once',
 					apply = timelinebuilders.apply_combat_results_fade_out_frames,
 				},
