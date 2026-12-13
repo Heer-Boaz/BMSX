@@ -253,9 +253,15 @@ return read(), alias(), alias == read, made.label == "enemy", made_count, entrie
 	]);
 });
 
-test('a const module body never runs, so its top level holds only declarations', () => {
-	for (const moduleSource of [
+test('a const module binds static locals but cannot run top-level code', () => {
+	const compiled = compileWithConstModule(
+		'local state<const> = require("state")\nreturn state.read()',
+		'state',
 		'local value = 7\nlocal function read() return value end\nreturn { read = read }',
+	);
+	assert.deepEqual(runColdCompiled(compiled).values, [valueInteger(7)]);
+	for (const moduleSource of [
+		'local function read() return 7 end\nlocal value = read()\nreturn { value = value }',
 		'counter_calls = 0\nreturn {}',
 		'local function read() return 1 end\nread()\nreturn { read = read }',
 	]) {
