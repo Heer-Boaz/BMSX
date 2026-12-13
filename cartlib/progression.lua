@@ -366,7 +366,7 @@ function progression.mount(ctx, program, state)
 	return rt
 end
 
--- Cold program replacement, outside event dispatch. Like blackboard:rebind,
+-- Cold program replacement, outside event dispatch. Always
 -- remap dense storage by authored identity, never by yesterday's slot order.
 -- Removed keys/rule ids are forgotten; a rename starts with fresh state. A
 -- retained apply_once id keeps its receipt even if the rule's code changed.

@@ -108,6 +108,59 @@ return { kind = 'unit', tests = {
 		assert(m.current_id == 'idle')
 		m:dispose()
 	end,
+	registration_preserves_running_behaviour = function()
+		local trees<const> = require('cartlib/behaviour_tree/library')
+		local tree<const> = require('cartlib/behaviour_tree/bt_component')
+		local board<const> = require('cartlib/behaviour_tree/blackboard')
+		local result<const> = require('cartlib/behaviour_tree/result')
+		local effects<const> = require('cartlib/actioneffects')
+		local effect<const> = require('cartlib/actioneffects/actioneffect_component')
+		require('cartlib/gx/display').reset_320x240()
+		world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
+			frame_interval_vblanks = 1, ticks = {}, spaces = { 'stage' } })
+		local count<const>, flag<const> = board.key('count', 0), board.key('flag', false)
+		trees.register('work', { blackboard = { count, flag }, root = { type = 'sequence', children = {
+			{ type = 'wait', duration_ticks = 1, decorators = {
+				{ type = 'blackboard', key = flag, operation = 'equal', value = false, observer_aborts = 'self' },
+			} },
+			{ type = 'add_blackboard', key = count, value = 1 },
+		} } })
+		effects.register_effect('use', { cooldown_ms = 100, period_ms = 1, handler = function(o) o.used = 'old' end })
+		prefab.define({ def_id = 'worker', components = { tree.factory('work'), effect.factory({ 'use' }) } })
+		local a<const> = world.spawn('worker', {})
+		world.start()
+		local first<const> = a:get_component(tree)
+		first.blackboard:set(count, 7)
+		assert(first.evaluate(a, first, first.operand) == result.running)
+		local granted<const> = a.actioneffects
+		assert(granted:trigger('use') and a.used == 'old')
+		granted:activate('use')
+
+		trees.register('work', { blackboard = { flag, count }, root = { type = 'set_blackboard', key = count, value = 42 } })
+		effects.register_effect('use', { handler = function(o) o.used = 'new' end })
+		local b<const> = world.spawn('worker', {})
+		local second<const> = b:get_component(tree)
+		assert(first.evaluate(a, first, first.operand) == result.success)
+		assert(first.blackboard:get(count) == 8 and first.blackboard:get(flag) == false)
+		assert(second.evaluate(b, second, second.operand) == result.success)
+		assert(second.blackboard:get(count) == 42 and second.blackboard:get(flag) == false)
+		assert(first.evaluate(a, first, first.operand) == result.running)
+		first.blackboard:set(flag, true)
+		assert(first.evaluate(a, first, first.operand) == result.failure and not second.blackboard:get(flag))
+		a:remove_component(granted)
+		a:add_component(granted)
+		assert(not granted:trigger('use'))
+		a.used = nil
+		world.update()
+		granted:tick_periodic()
+		assert(a.used == 'old')
+		granted:deactivate('use')
+		assert(b.actioneffects:trigger('use') and b.used == 'new')
+		granted:revoke_effect('use')
+		granted:grant_effect('use')
+		assert(granted:trigger('use') and a.used == 'new')
+		world.clear()
+	end,
 	component_membership = function()
 		local class<const> = setmetatable({}, { __index = base })
 		class.__index = class

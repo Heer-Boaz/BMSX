@@ -494,3 +494,30 @@ whole change, not isolated counters. No physical Mini timing.
 
 Empty receiver lists fell from 16 and 14 to zero. This does not resolve
 the three stale receiver references in stopped Nemesis S title/story clips.
+
+## Follow-up: BT programs and ActionEffect grants
+
+Publishing a BT or effect no longer enumerates world components. A BT keeps
+its evaluator, memory and blackboard for the component lifetime. A grant
+keeps its definition and cooldown through detach/attach; state paths belong
+to the attached owner. A new grant uses the current definition.
+
+The BT compiler previously wrote slot numbers into authored key descriptors.
+That could retarget an old blackboard without touching the old component.
+Slot resolution now belongs to the compiled layout; evaluators and observers
+still capture dense indices. Studio resolves shadowed watch names when
+inspecting a suspended board, not in the guest.
+
+Native O3, same 3,600 steps against 119bb577c, all 3,599 frame hashes matched
+per cart. No measured Mini result or material CPU speedup.
+
+| Cart | Retained B | Peak B | Volume B | CPU cycles | Collections / steps |
+|---|---:|---:|---:|---:|---:|
+| Pietious | 2,090,968 | 2,784,496 | 3,988,880 | 100,846,648 | 3 / 148 |
+| Nemesis S | 1,515,664 | 2,028,040 | 3,345,376 | 111,700,395 | 2 / 56 |
+
+Volume increased by 38,048 and 20,880 B respectively. A temporary native
+allocator probe grouped by caller attributed +38,184 and +20,904 B to hash
+storage in TableRecord::resize (+293 and +205 allocations respectively).
+It did not identify which Lua keys caused the resizes. Pietious already
+showed +37,128 B net volume by step 67. No allocator changes.

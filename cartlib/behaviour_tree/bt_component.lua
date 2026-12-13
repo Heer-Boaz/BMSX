@@ -12,16 +12,24 @@ setmetatable(bt_component, { __index = base_component })
 local programs_by_id<const> = {}
 
 function bt_component.install_program(program)
-	local previous<const> = programs_by_id[program.id]
 	programs_by_id[program.id] = program
-	return previous ~= nil
 end
 
 function bt_component.new(owner, tree_id)
 	local self<const> = setmetatable(base_component.new(owner), bt_component)
 	local program<const> = programs_by_id[tree_id]
 	self.tree_id = tree_id
-	self:rebind_program(program)
+	if program.blackboard_layout then
+		self.blackboard = blackboard.new(program.blackboard_layout, self)
+	end
+	self.evaluate = program.evaluate
+	self.operand = program.operand
+	self.reset = program.reset
+	self._execution_request_pending = false
+	self._execution_waiting = false
+	self._execution_state, self._active_services = program.create_execution_state()
+	self._active_service_count = 0
+	blua32.trace(bt_component, 'bt.bind.complete', self, program)
 	return self
 end
 
@@ -29,32 +37,6 @@ function bt_component.factory(tree_id)
 	return function(owner)
 		return bt_component.new(owner, tree_id)
 	end
-end
-
-function bt_component:rebind_program(program)
-	self:abort()
-	local blackboard_layout<const> = program.blackboard_layout
-	if blackboard_layout == nil then
-		self.blackboard = nil
-	else
-		local blackboard_instance = self.blackboard
-		if blackboard_instance == nil then
-			blackboard_instance = blackboard.new()
-			self.blackboard = blackboard_instance
-		end
-		blackboard_instance:rebind(blackboard_layout, self)
-	end
-	self.evaluate = program.evaluate
-	self.operand = program.operand
-	self.reset = program.reset
-	self._execution_request_pending = false
-	self._execution_waiting = false
-	-- A program replacement restarts task/service memory while the blackboard
-	-- remaps retained values by semantic key. Runtime slot numbers belong only
-	-- to the installed program and never become cart-visible state keys.
-	self._execution_state, self._active_services = program.create_execution_state()
-	self._active_service_count = 0
-	blua32.trace(bt_component, 'bt.bind.complete', self, program)
 end
 
 -- Aborting a tree clears compiler-owned execution paths and halts every

@@ -63,8 +63,7 @@ function completion_recorder:record(compiled)
 	self.owner.programs[compiled] = record
 end
 
--- This is the last completed bind, not a claim about the coherence of fields
--- while a later rebind is writing them or has failed part way through.
+-- Associate the instance with the program it was constructed from.
 function binding_recorder:record(component, compiled)
 	component[bound_program] = compiled
 	self.completed_bindings[component] = compiled

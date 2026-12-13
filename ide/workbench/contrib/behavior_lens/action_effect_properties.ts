@@ -12,7 +12,7 @@ import type { BehaviorSourceNode, BehaviorSourceRowKey } from './model';
 import type { BehaviorLensViewState } from './view_model';
 
 const GROUPS: Readonly<Record<EffectPropertyGroup, { label: string; description: string }>> = {
-	grant: { label: 'GRANT', description: 'INITIAL COOLDOWN STARTS WHEN THIS EFFECT IS GRANTED. REBIND DOES NOT APPLY IT AGAIN.' },
+	grant: { label: 'GRANT', description: 'INITIAL COOLDOWN STARTS WHEN THIS EFFECT IS GRANTED.' },
 	requirements: { label: 'TRIGGER REQUIREMENTS', description: 'CHECKED BY TRIGGER AFTER COOLDOWN, NOT BY PERIODIC EXECUTION. VALUES BELOW ARE AUTHORED LUA.' },
 	cooldown: { label: 'COOLDOWN', description: 'TRIGGER CALCULATES A DURATION. COMMIT STARTS IT AT THE CURRENT GAMEPLAY TIME; PERIODIC EXECUTION DOES NOT COMMIT IT.' },
 	periodic: { label: 'PERIODIC', description: 'ACTIVE EFFECTS EXECUTE DIRECTLY WHEN DUE. THIS PATH BYPASSES TRIGGER REQUIREMENTS AND COOLDOWN.' },
