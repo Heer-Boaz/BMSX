@@ -55,7 +55,8 @@
 --    Every state's update handler is wrapped by wrap_state_update(), which
 --    runs common-frame housekeeping (collision state, room switches, hit
 --    overlap, presentation, invulnerability) after the state-specific logic.
---    input_event_handlers are also attached to every state via the loop.
+--    Sample held actions once before the state update; there are no
+--    transition edges to consume for held movement.
 --
 -- 6. NO bind() — EVENTS VIA FSM `on` BLOCK.
 --    The player does not have a bind() function.  All event subscriptions are
@@ -80,7 +81,6 @@ local sprite_object<const> = require('cartlib/sprite')
 local timeline_clock_source<const> = require('cartlib/timeline/clock_source')
 local timeline<const> = require('cartlib/timeline/timeline')
 local velocity<const> = require('cartlib/velocity')
-local clamp<const> = require('cartlib/util/clamp')
 local abs<const> = math.abs
 require('constants')
 local terrain<const> = require('room/terrain')
@@ -392,7 +392,6 @@ function player:clear_input_state()
 	self.up_held = false
 	self.down_held = false
 	self.attack_held = false
-	self.up_input_sources = 0
 end
 
 function player:sync_input_state()
@@ -402,25 +401,7 @@ function player:sync_input_state()
 	self.attack_held = input.is_action_pressed(self.player_index, gameplay_clock, 'x')
 	local up_primary_held<const> = input.is_action_pressed(self.player_index, gameplay_clock, 'up')
 	local up_alt_held<const> = input.is_action_pressed(self.player_index, gameplay_clock, 'a')
-	local up_sources = 0
-	if up_primary_held then
-		up_sources = up_sources + 1
-	end
-	if up_alt_held then
-		up_sources = up_sources + 1
-	end
-	self.up_input_sources = up_sources
-	self.up_held = up_sources > 0
-end
-
-function player:on_up_input_pressed()
-	self.up_input_sources = self.up_input_sources + 1
-	self.up_held = self.up_input_sources > 0
-end
-
-function player:on_up_input_released()
-	self.up_input_sources = clamp(self.up_input_sources - 1, 0, 2)
-	self.up_held = self.up_input_sources > 0
+	self.up_held = up_primary_held or up_alt_held
 end
 
 function player:zero_motion()
@@ -2722,80 +2703,6 @@ function player:update_common_frame()
 end
 
 local define_player_fsm<const> = function()
-	local input_event_handlers<const> = {
-		{
-			pattern = 'left[jp]',
-			go = function(self)
-				self.left_held = true
-			end,
-		},
-		{
-			pattern = 'left[jr]',
-			go = function(self)
-				self.left_held = false
-			end,
-		},
-		{
-			pattern = 'right[jp]',
-			go = function(self)
-				self.right_held = true
-			end,
-		},
-		{
-			pattern = 'right[jr]',
-			go = function(self)
-				self.right_held = false
-			end,
-		},
-		{
-			pattern = 'down[jp]',
-			go = function(self)
-				self.down_held = true
-			end,
-		},
-		{
-			pattern = 'down[jr]',
-			go = function(self)
-				self.down_held = false
-			end,
-		},
-		{
-			pattern = 'up[jp]',
-			go = function(self)
-				self:on_up_input_pressed()
-			end,
-		},
-		{
-			pattern = 'up[jr]',
-			go = function(self)
-				self:on_up_input_released()
-			end,
-		},
-		{
-			pattern = 'a[jp]',
-			go = function(self)
-				self:on_up_input_pressed()
-			end,
-		},
-		{
-			pattern = 'a[jr]',
-			go = function(self)
-				self:on_up_input_released()
-			end,
-		},
-		{
-			pattern = '?(x[jp])',
-			go = function(self)
-				self.attack_held = true
-			end,
-		},
-		{
-			pattern = '?(x[jr])',
-			go = function(self)
-				self.attack_held = false
-			end,
-		},
-	}
 	-- wrap_state_update: wraps every state's update handler with common per-frame
 	-- logic (collision state, room switching, presentation,
 	-- invulnerability updates).  This avoids duplicating the same trailing calls
@@ -3187,10 +3094,7 @@ local define_player_fsm<const> = function()
 			end
 		end
 		state.update = wrap_state_update(update_handler)
-		state.input_event_handlers = input_event_handlers
 	end
-	states.daemon_defeated.input_event_handlers = {}
-	states.victory_dance.input_event_handlers = {}
 
 	-- SWORD CONCURRENT REGION.
 	-- is_concurrent = true means this state machine runs in parallel with the
@@ -3417,7 +3321,6 @@ local register_player_definition<const> = function()
 			right_held = false,
 			up_held = false,
 			down_held = false,
-			up_input_sources = 0,
 			attack_held = false,
 			last_dx = 0,
 			last_dy = 0,
