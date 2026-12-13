@@ -1,22 +1,131 @@
+local timing<const> = require('transition_config')
 local transition<const> = {}
 require('globals')
 local gp0<const> = require('cartlib/gx/gp0')
 local heading<const> = require('pietsona_font').heading
 local story<const> = require('story')
 local timeline<const> = require('cartlib/timeline/timeline')
-local builders<const> = require('timelinebuilders')
+local smoothstep<const> = require('cartlib/easing').smoothstep
+local color<const> = require('cartlib/color')
+local round_number<const> = math.round
+local fade_timeline_id<const> = 'fade'
+local fade_out_frames<const> = 18
+local fade_hold_frames<const> = 12
+local fade_in_frames<const> = 18
+local fade_frame_count<const> = fade_out_frames + fade_hold_frames + fade_in_frames
+local fade_frame_duration<const> = 20
+local combat_exit_fade_in_frames<const> = 18
+local combat_exit_fade_in_frame_duration<const> = 32
+
+local panel_motion<const> = function(visual, frame, in_frames, out_frames, transition)
+	local panel<const> = visual.owner
+	local t<const> = frame - panel.delay
+	local exit<const> = frame - (transition.fade_in_start - panel.delay - out_frames)
+	if t <= 0 or exit >= out_frames-1 then
+		panel.visible = false
+		return
+	end
+	local x = 0
+	if t < in_frames then
+		x = (panel.enter_x-visual.attachment_ox)*(1-smoothstep(t/(in_frames-1)))
+	elseif exit >= 0 then
+		x = (panel.exit_x-visual.attachment_ox)*smoothstep(exit/(out_frames-1))
+	end
+	panel.visible = true
+	visual:set_presentation_origin(x, 0)
+	visual.color = transition.palette[panel.palette_key]
+end
+
+local apply_transition_frame<const> = function(director, frame_index)
+	local target<const> = director.transition_visual
+	local fade_in_start<const> = target.fade_in_start
+	target.calendar.frame = math.min(frame_index, fade_in_start - 1)
+	local base<const> = target.palette.overlay
+	local overlay_fade_out_start<const> = fade_in_start - timing.transition_panel_out_frames
+	local overlay_color = base
+	local overlay_blend_color = 0
+	local background_color = p3_black_color
+	if not director.skip_transition_fade and frame_index < timing.overgang_fade_out_frames then
+		local u<const> = frame_index / (timing.overgang_fade_out_frames - 1)
+		local level<const> = round_number(smoothstep(u) * 255)
+		overlay_color = 0
+		overlay_blend_color = level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+		background_color = p3_white_color
+	elseif frame_index >= fade_in_start then
+		local u<const> = (frame_index - fade_in_start) / (timing.overgang_fade_in_frames - 1)
+		local level<const> = round_number(smoothstep(u) * 255)
+		overlay_color = 0
+		background_color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+	end
+	if frame_index >= overlay_fade_out_start and frame_index < fade_in_start then
+		local u<const> = (frame_index - overlay_fade_out_start) / (timing.transition_panel_out_frames - 1)
+		local level<const> = round_number(smoothstep(u) * 255)
+		overlay_color = color.mix_rgb_with_alpha(base, p3_black_color, level, 1)
+	end
+
+	director.background.color = background_color
+	target.overlay.color = overlay_color
+	target.overlay.blend_color = overlay_blend_color
+	for i = 1, #target.panels do
+		panel_motion(target.panels[i], frame_index, timing.transition_panel_in_frames, timing.transition_panel_out_frames, target)
+	end
+	panel_motion(target.accent, frame_index, timing.transition_accent_in_frames, timing.transition_accent_out_frames, target)
+end
+
+local apply_fade_frames<const> = function(director, frame_index)
+	local target<const> = director.transition_visual
+	local hold_black<const> = target.hold_black
+	local fade_in_start<const> = fade_out_frames + fade_hold_frames
+
+	local blend_level
+	local background_color = p3_white_color
+	if frame_index < fade_out_frames then
+		blend_level = round_number(smoothstep(frame_index / (fade_out_frames - 1)) * 255)
+	else
+		if hold_black or frame_index < fade_in_start then
+			blend_level = 255
+		else
+			blend_level = 0
+			local level<const> = round_number(smoothstep((frame_index - fade_in_start) / (fade_in_frames - 1)) * 255)
+			background_color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+		end
+	end
+
+	director.background.color = background_color
+	target.overlay.blend_color = blend_level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, blend_level, 1)
+
+end
+
+local dialogue_palette<const> = {
+	overlay = p3_ink_color,
+	panel_primary = p3_blue_color,
+	panel_secondary = p3_black_color,
+	accent = p3_cyan_color,
+}
+local combat_palette<const> = {
+	overlay = p3_black_color,
+	panel_primary = p3_black_color,
+	panel_secondary = p3_blue_color,
+	accent = p3_cyan_color,
+}
+local ending_palette<const> = {
+	overlay = p3_blue_color,
+	panel_primary = p3_blue_color,
+	panel_secondary = p3_ink_color,
+	accent = p3_cyan_color,
+}
 
 local palettes<const> = {
-	dialogue = p3_transition_palette_dialogue,
-	choice = p3_transition_palette_choice,
-	combat = p3_transition_palette_combat,
-	ending = p3_transition_palette_ending,
+	dialogue = dialogue_palette,
+	choice = dialogue_palette,
+	combat = combat_palette,
+	ending = ending_palette,
 }
 
 -- Select a prefix of each static program. The calendar deliberately starts
 -- at -1 so that the first scheduled tick, not state entry, presents frame 0.
 local new_day<const> = { snap_to_start = false }
-local daypart<const> = { snap_to_start = false, frame_count = transition_daypart_frames }
+local daypart<const> = { snap_to_start = false, frame_count = timing.transition_daypart_frames }
 local fade_options<const> = { transition = { frame_count = fade_out_frames }, combat = {} }
 
 -- A step key is evaluated on seek as well as playback. Only the time is
@@ -61,9 +170,9 @@ local enter_card<const> = function(self)
 	if not node.day then card.ending = heading(node.label) end
 	card.frame = 0
 	card.owner.visible = true
-	local frames<const> = card.new_day and transition_new_day_frames or transition_daypart_frames
-	visual.fade_in_start = destination.kind == 'combat' and frames or frames - overgang_fade_in_frames
-	card.dock = visual.fade_in_start - 1 - transition_text_out_frames
+	local frames<const> = card.new_day and timing.transition_new_day_frames or timing.transition_daypart_frames
+	visual.fade_in_start = destination.kind == 'combat' and frames or frames - timing.overgang_fade_in_frames
+	card.dock = visual.fade_in_start - 1 - timing.transition_text_out_frames
 	visual.palette = palettes[node.transition_style or destination.kind]
 	if self.skip_transition_fade then
 		apply_background(self.background, destination.bg)
@@ -72,7 +181,7 @@ local enter_card<const> = function(self)
 	else
 		visual.next_bg = destination.bg
 	end
-	self.timelines:play(overgang_timeline_id, card.new_day and new_day or daypart)
+	self.timelines:play(timing.overgang_timeline_id, card.new_day and new_day or daypart)
 end
 
 local enter_fade<const> = function(self)
@@ -103,7 +212,16 @@ function transition.register_states(states)
 				def = {
 					phase = 'presentation', frames = timeline.range(combat_exit_fade_in_frames),
 					frame_duration = combat_exit_fade_in_frame_duration,
-					apply = builders.apply_combat_exit_fade_in_frames,
+					tracks = {{
+						kind = 'value', interpolation = 'cubic',
+						keys = {
+							{ frame = 0, value = 0, leave_tangent = 0 },
+							{ frame = combat_exit_fade_in_frames - 1, value = 255, arrive_tangent = 0 },
+						},
+						apply = function(self, level)
+							self.background.color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, round_number(level), 1)
+						end,
+					}},
 				},
 				on_finished = finish_return,
 			},
@@ -117,12 +235,12 @@ function transition.register_states(states)
 
 	states.transition = {
 		timelines = {
-			[overgang_timeline_id] = {
+			[timing.overgang_timeline_id] = {
 				def = {
 					phase = 'presentation',
-					frames = timeline.range(transition_new_day_frames),
-					apply = builders.apply_transition_frame,
-					tracks = { background_track(overgang_fade_out_frames - 1) },
+					frames = timeline.range(timing.transition_new_day_frames),
+					apply = apply_transition_frame,
+					tracks = { background_track(timing.overgang_fade_out_frames - 1) },
 				},
 				autoplay = false, on_finished = finish,
 			},
@@ -130,7 +248,7 @@ function transition.register_states(states)
 		entering_state = enter_card,
 		input_event_handlers = {
 			{ pattern = 'b[jp]', go = function(self)
-				self.timelines:seek_to_end(overgang_timeline_id)
+				self.timelines:seek_to_end(timing.overgang_timeline_id)
 				return finish(self)
 			end },
 		},
@@ -150,7 +268,7 @@ function transition.register_states(states)
 					phase = 'presentation',
 					frames = timeline.range(fade_frame_count),
 					frame_duration = fade_frame_duration,
-					apply = builders.apply_fade_frames,
+					apply = apply_fade_frames,
 					tracks = { background_track(fade_out_frames + fade_hold_frames // 2) },
 				},
 				autoplay = false, on_finished = finish,

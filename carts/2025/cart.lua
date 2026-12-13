@@ -41,22 +41,14 @@ function new_game()
 	local text_main<const> = dialogue.main
 	local text_choice<const> = dialogue.choice
 	local text_prompt<const> = dialogue.prompt
-	local monster<const> = combat.monster.sprite_component
-	local maya_a<const> = combat.maya_a.sprite_component
-	local maya_b<const> = combat.maya_b.sprite_component
-	local all_out<const> = combat.all_out:get_component(surface_component)
-	local all_out_portrait<const> = combat.portrait.sprite_component
 	local texts<const> = { text_main, text_choice, text_prompt }
 	local choice_lines<const> = {}
-	local choice_prompt_texts<const> = { text_choice, text_prompt }
-	local combat_visuals<const> = { monster, maya_a, maya_b, all_out, all_out_portrait }
 	local transition_visual<const> = {
 		calendar = transition.calendar.visual,
 		overlay = transition.overlay:get_component(overlay_component),
 		panels = { transition.upper:get_component(rectangle_component), transition.middle:get_component(rectangle_component), transition.lower:get_component(rectangle_component) },
 		accent = transition.accent:get_component(rectangle_component),
 	}
-	local combat_results_visual<const> = combat.results.visual
 	local combat_director_instance<const> = combat_instance:spawn(combat_module.director_definition_id, {
 		id = combat_module.director_definition_id,
 		background = background,
@@ -65,16 +57,16 @@ function new_game()
 		choice_lines = choice_lines,
 		text_prompt = text_prompt,
 		texts = texts,
-		choice_prompt_texts = choice_prompt_texts,
-		monster = monster,
-		maya_a = maya_a,
-		maya_b = maya_b,
-		effects = combat.effects.visual,
-		all_out = all_out,
-		all_out_portrait = all_out_portrait,
-		combat_visuals = combat_visuals,
-		transition_visual = transition_visual,
-		combat_results_visual = combat_results_visual,
+		stage = {
+			monster = combat.monster.sprite_component,
+			maya_a = combat.maya_a.sprite_component,
+			maya_b = combat.maya_b.sprite_component,
+			effects = combat.effects.visual,
+			all_out = combat.all_out:get_component(surface_component),
+			all_out_portrait = combat.portrait.sprite_component,
+			overlay = transition_visual.overlay,
+			results = combat.results.visual,
+		},
 	})
 	world.spawn(director_module.definition_id, {
 		id = director_module.definition_id,
@@ -88,7 +80,6 @@ function new_game()
 		choice_lines = choice_lines,
 		text_prompt = text_prompt,
 		texts = texts,
-		combat_visuals = combat_visuals,
 		transition_visual = transition_visual,
 	})
 end

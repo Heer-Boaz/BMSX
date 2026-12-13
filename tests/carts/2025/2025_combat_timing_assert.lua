@@ -25,10 +25,10 @@ return {
 		skip_results = function(t)
 			local director<const> = registry:get('p3.director')
 			local combat<const> = director.combat_director
-			local panel<const> = combat.combat_results_visual
+			local panel<const> = combat.stage.results
 			local stats<const> = director.session.stats
 			t:press('KeyX', 2)
-			t:wait_until('attack visible', function() return combat.all_out.owner.visible end, 20)
+			t:wait_until('attack visible', function() return combat.stage.all_out.owner.visible end, 20)
 			for i = 1, 3 do
 				t:press('KeyC', 2)
 				t:wait_ticks(2)
@@ -44,7 +44,7 @@ return {
 			t:wait_until('reply', function() return director.dialogue_box.owner.visible end, 12)
 			assert(director.session.node_id == 'after_combat_wekker')
 			assert(stats.rust == 1 and stats.planning == 1 and stats.makeup == 1 and stats.opdekin == 0)
-			assert(not combat.maya_b.owner.visible and not combat.effects.owner.visible)
+			assert(not combat.stage.maya_b.owner.visible and not combat.stage.effects.owner.visible)
 		end,
 		combat_finale = function(t)
 			local director<const> = registry:get('p3.director')
@@ -57,21 +57,21 @@ return {
 				handler = function() gains = gains + 1 end,
 			})
 			t:down('KeyX')
-			t:wait_until('attack visible', function() return combat.all_out.owner.visible end, 20)
+			t:wait_until('attack visible', function() return combat.stage.all_out.owner.visible end, 20)
 			local attack_start<const> = clock.milliseconds()
 			t:up('KeyX')
-			t:wait_until('attack finished', function() return not combat.all_out.owner.visible end, 180)
+			t:wait_until('attack finished', function() return not combat.stage.all_out.owner.visible end, 180)
 			local attack_ms<const> = clock.elapsed_milliseconds(attack_start, clock.milliseconds())
 			t:log('All-out: ' .. attack_ms .. ' ms')
 			assert(attack_ms >= 2200 and attack_ms <= 2600)
-			assert(not combat.effects.owner.visible, 'attack effects survived the attack')
+			assert(not combat.stage.effects.owner.visible, 'attack effects survived the attack')
 			local focus_start<const> = clock.milliseconds()
-			t:wait_until('victory pose', function() return combat.maya_b.owner.visible end, 100)
+			t:wait_until('victory pose', function() return combat.stage.maya_b.owner.visible end, 100)
 			local victory_start<const> = clock.milliseconds()
 			local focus_ms<const> = clock.elapsed_milliseconds(focus_start, victory_start)
 			t:log('Monster defeat: ' .. focus_ms .. ' ms')
-			assert(focus_ms >= 1100 and focus_ms <= 1300 and not combat.monster.owner.visible)
-			t:wait_until('results visible', function() return combat.combat_results_visual.owner.visible end, 100)
+			assert(focus_ms >= 1100 and focus_ms <= 1300 and not combat.stage.monster.owner.visible)
+			t:wait_until('results visible', function() return combat.stage.results.owner.visible end, 100)
 			local slide_start<const> = clock.milliseconds()
 			local victory_ms<const> = clock.elapsed_milliseconds(victory_start, slide_start)
 			t:log('Victory: ' .. victory_ms .. ' ms')
@@ -89,7 +89,7 @@ return {
 			t:wait_until('leaving results', function() return not states:matches_state(results) end, 20)
 			local exit_start<const> = clock.milliseconds()
 			t:up('KeyX')
-			t:wait_until('results hidden', function() return not combat.combat_results_visual.owner.visible end, 40)
+			t:wait_until('results hidden', function() return not combat.stage.results.owner.visible end, 40)
 			local exit_ms<const> = clock.elapsed_milliseconds(exit_start, clock.milliseconds())
 			t:log('Results exit: ' .. exit_ms .. ' ms')
 			assert(exit_ms >= 300 and exit_ms <= 500)
@@ -97,7 +97,7 @@ return {
 			assert(director.session.node_id == 'after_combat_wekker')
 			assert(director.background.imgid == 'ochtendpijn' and director.background.color == p3_white_color)
 			assert(stats.rust == 1 and stats.planning == 1 and stats.makeup == 1 and stats.opdekin == 0)
-			assert(gains == 3 and not combat.maya_b.owner.visible)
+			assert(gains == 3 and not combat.stage.maya_b.owner.visible)
 		end,
 	},
 }

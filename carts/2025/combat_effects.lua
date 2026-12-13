@@ -3,6 +3,7 @@ local affine_batch<const> = require('cartlib/gx/affine_batch')
 local easing<const> = require('cartlib/easing')
 local layout<const> = require('pietsona_font').heading
 local effects<const> = {}
+
 local banner<const> = layout('DE STRIJD BEGINT!')
 local cream<const> = 0xffffe2ad
 local orange<const> = 0xffed803b
@@ -26,11 +27,10 @@ function effects.intro(layer, draw)
 	local frame<const> = layer.frame
 	effects.rays(draw,160,120,frame,176,48,p3_cyan_color)
 	local offset = 0
-	local departure<const> = combat_intro_maya_b_frames + combat_intro_reveal_frames - 12
 	if frame < 8 then
 		offset = 320*(1-easing.ease_out_quad(frame/8))
-	elseif frame > departure then
-		offset = -320*easing.smoothstep((frame-departure)/11)
+	elseif layer.remaining < 12 then
+		offset = -320*easing.smoothstep((12-layer.remaining)/11)
 	end
 	draw:quad(offset,139,offset+320,83,offset,177,offset+320,121,p3_blue_color)
 	draw:quad(offset,133,offset+320,77,offset,137,offset+320,81,p3_gold_color)
@@ -43,7 +43,7 @@ local flash<const> = { 0xff303030, 0xff969696, 0xffffffff, 0xffcccccc, 0xff77777
 
 function effects.burst(layer, draw)
 	local frame<const> = layer.frame
-	local remaining<const> = combat_all_out_frame_count - frame
+	local remaining<const> = layer.remaining
 	local x<const>, y<const> = layer.x, layer.y
 	if remaining > 3 then
 		for i = 1, #dx do
