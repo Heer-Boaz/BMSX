@@ -1,5 +1,8 @@
+import { registerClosingSlot, closeJump } from './close';
 import type { CPU, InstructionObserverBinding } from '../cpu';
-import { finishTableRead, loadTableIndex, storeTableIndex, storeTableFieldIndex } from './table_ops';
+import { executeConcat, executeConcatRange } from './concat';
+import { executeMemoryLoad, executeMemoryStore, executeWordStores } from './memory';
+import { executeLength, executeSetList, finishTableRead, loadTableIndex, storeTableIndex, storeTableFieldIndex } from './table_ops';
 import { EQUAL_KEY, LESS_EQUAL_KEY, LESS_KEY, arithmeticEventKey } from '../../../spec/blua32/machine_strings';
 import { ValueTag, valuePayload, valueFromTag, tableKeyIsGcIdentity, valueTag, type Value } from '../../../spec/blua32/value';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
@@ -7,10 +10,10 @@ import { valueAdd, valueArithmetic, integerOperand, wordOperand } from '../value
 import { OpCode } from '../../../spec/blua32/opcode';
 import {
 	BC_ARITH_FIRST_KV, BC_ARITH_FIRST_VV, BC_COMPARE_EXPECTED, BC_COMPARE_FIRST_KV, BC_COMPARE_FIRST_VK, BC_COMPARE_FIRST_VV,
-	BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_CYCLES, Bc,
+	BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST, BC_STORE_FIRST, Bc,
 } from '../../../spec/blua32/bytecode';
-import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, LUA_FAULT_REASON_GLOBAL_DEFINED, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
-import { INSTRUCTION_BYTES, instructionB, instructionC, instructionJ } from '../../../spec/blua32/instruction_format';
+import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, LUA_FAULT_REASON_GLOBAL_DEFINED, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
+import { INSTRUCTION_BYTES, instructionB, instructionC, instructionD, instructionJ } from '../../../spec/blua32/instruction_format';
 import { luaShiftLeft, luaShiftRight, NumericOrder } from '../../../spec/blua32/numeric';
 import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import {
@@ -102,6 +105,66 @@ function singleStepOp(code: PreparedCode, index: number, op: number): number {
 	return op === DispatchOp.Observe || op === DispatchOp.Refresh ? op : code.base[index] & 0xff;
 }
 
+/** Instructions that can transfer control, stall on the bus or replace
+ * the active frame execute with the CPU state published. */
+function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: number, op: number, a: number): void {
+	const registers = frame.registers;
+	switch (op) {
+		case DispatchOp.ReservedInstruction:
+			cpu.enterSynchronousException(frame, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
+			return;
+		case Bc.TBC:
+			registerClosingSlot(cpu, frame, a);
+			return;
+		case Bc.HALT: cpu.haltUntilIrq(); return;
+		case Bc.SETLIST:
+			executeSetList(cpu, frame, a, instructionD(word)); return;
+		case Bc.NEWT:
+			registers.setTable(a, cpu.createTable(instructionB(word), instructionC(word))); return;
+		// vm_arm.dasc BC_TDUP: copy the template that the constant names.
+		case Bc.TDUP: {
+			const ordinal = frame.executionImage.constSlots[2 * (code.constantBase + instructionD(word))];
+			registers.setTable(a, cpu.allocateTemplateTable(frame.executionImage.tableTemplates[ordinal]));
+			return;
+		}
+		case Bc.CONCAT:
+			executeConcat(cpu, frame, a, instructionB(word), instructionC(word)); return;
+		case Bc.CONCATN:
+			executeConcatRange(cpu, frame, a, instructionB(word), instructionC(word)); return;
+		case Bc.LEN:
+			executeLength(cpu, frame, a, instructionD(word)); return;
+		case Bc.MFC0: cpu.executeControlRead(frame, a, instructionD(word)); return;
+		case Bc.MTC0: cpu.executeControlWrite(frame, a, instructionD(word)); return;
+		case Bc.RFE:
+			cpu.returnFromException(frame);
+			return;
+		case Bc.CLOSURE:
+			cpu.executeClosure(frame, a, frame.executionImage.constSlots[2 * (code.constantBase + instructionD(word))]); return;
+		case Bc.CLOSUREREG:
+			cpu.executeClosure(frame, a, wordOperand(registers.get(instructionD(word)))); return;
+		case Bc.VARARG:
+			cpu.executeVararg(frame, a, instructionD(word));
+			return;
+		case Bc.CALL:
+			cpu.executeCall(frame, a, instructionB(word), instructionC(word));
+			return;
+		case Bc.RET:
+			cpu.executeReturn(frame, a, instructionD(word));
+			return;
+		case Bc.LDW: case Bc.LDU8: case Bc.LDU16: case Bc.LDU32: case Bc.LDF32: case Bc.LDF64:
+		case Bc.STW: case Bc.STU8: case Bc.STU16: case Bc.STU32: case Bc.STF32: case Bc.STF64: {
+			const kind = BC_MEMORY_KINDS[(op - BC_LOAD_FIRST) % BC_MEMORY_KINDS.length];
+			const address = (wordOperand(registers.get(instructionB(word))) + (instructionC(word) << 2)) >>> 0;
+			if (op < BC_STORE_FIRST) executeMemoryLoad(cpu, frame, a, kind, address);
+			else executeMemoryStore(cpu, frame, a, kind, address);
+			return;
+		}
+		case Bc.STWORDS:
+			executeWordStores(cpu, frame, wordOperand(registers.get(instructionB(word))), a, instructionC(word));
+			return;
+	}
+}
+
 // Run prepared words until a grant ends or an operation needs the published
 // CPU state. A debugger step uses the same handlers and issues one guest word.
 export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firstPc: number, singleStep: boolean,
@@ -161,7 +224,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
 					if (valueTag(closing) > ValueTag.False) {
 						cpu.publishScalarFrontier(frame, pc, nextPc); pending = false;
-						cpu.registerClosingSlot(frame, a - 1);
+						registerClosingSlot(cpu, frame, a - 1);
 						return;
 					}
 					// Without a closing value, its slot can hold a traversal position.
@@ -181,7 +244,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 						cpu.publishScalarFrontier(frame, pc, nextPc); pending = false;
 						frame.thread.closeUpvalues(frame.stackBase + a - 1);
 						const closing = frame.thread.closingIndex(a - 1);
-						if (closing >= 0) cpu.closeJump(frame, closing, a - 1);
+						if (closing >= 0) closeJump(cpu, frame, closing, a - 1);
 						return;
 					}
 					break;
@@ -272,7 +335,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					if (stepTableIterator(cpu, registers, a, ((word >>> 16) & 0xff) - 1)) break;
 					placeIteratorCall(registers, a);
 					cpu.publishScalarFrontier(frame, pc, nextPc); pending = false;
-					return cpu.executeBoundary(frame, code, word, Bc.CALL);
+					cpu.executeCall(frame, a, instructionB(word), instructionC(word)); return;
 				case Bc.EQVK: case Bc.NEVK: case Bc.LTVK: case Bc.NLTVK: case Bc.LEVK: case Bc.NLEVK:
 				case Bc.EQKV: case Bc.NEKV: case Bc.LTKV: case Bc.NLTKV: case Bc.LEKV: case Bc.NLEKV:
 				case Bc.EQVV: case Bc.NEVV: case Bc.LTVV: case Bc.NLTVV: case Bc.LEVV: case Bc.NLEVV: {
@@ -383,7 +446,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				}
 				default:
 					cpu.publishScalarFrontier(frame, pc, nextPc); pending = false;
-					return cpu.executeBoundary(frame, code, word, op);
+					return executeBoundary(cpu, frame, code, word, op, a);
 				}
 				break;
 			}

@@ -390,12 +390,6 @@ private:
 	void executeMemoryLoad(CallFrame& frame, int destination, MemoryAccessKind kind, u32 address);
 	bool executeMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address);
 	bool continueMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address);
-	static Value readRK(const Blua32ExecutionImage& image, const ValueSpan& registers, int rk) {
-		if (rk < 0) {
-			return image.constPool.get(static_cast<size_t>(-1 - rk));
-		}
-		return registers.get(static_cast<size_t>(rk));
-	}
 	bool invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
 		int continuation, bool adjacent);
 	bool invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);

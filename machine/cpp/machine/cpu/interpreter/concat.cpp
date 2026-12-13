@@ -68,7 +68,7 @@ void CPU::finishConcatReturns() {
 }
 
 bool CPU::executeConcat(CallFrame& frame, int dest, int b, int c) {
-	if (!concatOperands(frame, dest, 0, 0, readRK(*frame.executionImage, frame.registers, b), readRK(*frame.executionImage, frame.registers, c))) return false;
+	if (!concatOperands(frame, dest, 0, 0, frame.registers.get(b), frame.registers.get(c))) return false;
 	finishConcatReturns(); return true;
 }
 

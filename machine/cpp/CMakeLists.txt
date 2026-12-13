@@ -291,6 +291,7 @@ add_library(bmsx_core STATIC
 	machine/cpu/heap/lua_heap.cpp
 	machine/cpu/image/execution_image.cpp
 	machine/cpu/image/image_validation.cpp
+	machine/cpu/image/prepared_code.cpp
 	machine/cpu/interpreter/close.cpp
 	machine/cpu/interpreter/concat.cpp
 	machine/cpu/interpreter/dispatch.cpp

@@ -1,11 +1,12 @@
 import type { CPU } from '../cpu';
+import { LENGTH_KEY } from '../../../spec/blua32/machine_strings';
 import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
 import type { StringId } from '../values/string_pool';
 import {
 	LUA_FAULT_REASON_ASSIGN_NON_TABLE, LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INDEX_NON_TABLE,
-	LUA_FAULT_REASON_METATABLE_LOOP,
+	LUA_FAULT_REASON_METATABLE_LOOP, LUA_FAULT_REASON_UNKNOWN, LUA_FAULT_REASON_INVALID_ARGUMENT,
 } from '../../../spec/blua32/cop0';
-import { valueTable, valueString } from '../values/value';
+import { isNil, valueTable, valueString } from '../values/value';
 import { LuaExecutionError } from '../errors';
 import { TableLookupStatus, type TableLookupResult } from '../values/table';
 import { SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, type CallFrame } from '../frames/call_state';
@@ -57,4 +58,38 @@ export function storeTableFieldIndex(cpu: CPU, frame: CallFrame, base: Value, ke
 	tables.resolveAssignment(base, field, assignment, true, ownSlot);
 	if (finishTableAssignment(cpu, frame, field, value, assignment)) return;
 	tables.storeStringKey(assignment.receiver, key, tag, word, assignment.slot);
+}
+
+export function executeSetList(cpu: CPU, frame: CallFrame, a: number, offset: number): void {
+	const registers = frame.registers;
+	if (registers.getTag(a) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const count = frame.top - a - 1;
+	// An open SETLIST consumes MULTRES; it does not produce one, so Top is
+	// left as is (C++ CPU::executeSetList).
+	if (count > 0) cpu.gc.tables.writeArrayRange(registers.getPayload(a), offset, registers, a + 1, count);
+}
+
+export function executeLength(cpu: CPU, frame: CallFrame, destination: number, source: number): boolean {
+	const registers = frame.registers;
+	switch (registers.getTag(source)) {
+		case ValueTag.String:
+			registers.setInteger(destination, cpu.stringPool.byteLength(registers.getStringId(source)));
+			return false;
+		case ValueTag.Table: {
+			const record = registers.getPayload(source);
+			const method = cpu.gc.tables.metafield(record, LENGTH_KEY);
+			if (!isNil(method)) {
+				const operand = valueTable(record);
+				if (cpu.invokeImplicit(frame, method, destination, SINGLE_CALL_RESULT, operand, operand)) cpu.finishConcatReturns();
+				return true;
+			}
+			const boundary = cpu.gc.tables.length(record);
+			registers.setInteger(destination, boundary);
+			return false;
+		}
+		case ValueTag.RomTable:
+			registers.setInteger(destination, cpu.gc.tables.rom.length(registers.getPayload(source)));
+			return false;
+		default: throw new LuaExecutionError(LUA_FAULT_REASON_UNKNOWN);
+	}
 }
