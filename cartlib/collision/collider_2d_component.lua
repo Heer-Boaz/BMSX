@@ -8,11 +8,12 @@ local geometry_pool<const> = require('cartlib/collision/geometry_pool')
 local shape_geometry<const> = require('cartlib/collision/shape_geometry')
 local shallow_copy<const> = table.copy
 
-local collider_2d_component<const> = {}
+local collider_2d_component<const> = {
+	xx = 1, xy = 0, yx = 0, yy = 1, ox = 0, oy = 0,
+}
 collider_2d_component.__index = collider_2d_component
 setmetatable(collider_2d_component, { __index = base_component })
 local empty_input<const> = {}
-local identity<const> = affine2.identity
 
 function collider_2d_component:reserve_geometry(required)
 	local pool<const> = self.geometry_pool
@@ -20,26 +21,25 @@ function collider_2d_component:reserve_geometry(required)
 	if self._geometry_address == nil then
 		self._geometry_address = geometry_pool.acquire(pool)
 	end
-	self._geometry_basis_revision = -1
+	self._geometry_dirty = true
 end
 
+-- Local edits invalidate the consumed owner revision. Only this collider
+-- consumes its transformed geometry; a dirty bit suffices between queries.
 function collider_2d_component:resolve_pose()
 	local spatial<const> = self.owner
 	hierarchy.resolve(spatial)
-	local flags<const> = self._local_flags
 	local owner_basis<const>, owner_origin<const> = spatial._basis_revision, spatial._origin_revision
-	local changed_basis<const> = owner_basis ~= self._owner_basis_revision
-	local basis_changed<const> = changed_basis or (flags & 1) ~= 0
-	local origin_changed<const> = changed_basis or owner_origin ~= self._owner_origin_revision or (flags & 2) ~= 0
+	local basis_changed<const> = owner_basis ~= self._owner_basis_revision
+	local origin_changed<const> = basis_changed or owner_origin ~= self._owner_origin_revision
 	if basis_changed or origin_changed then
 		affine2.evaluate(self, spatial, basis_changed, origin_changed)
 		if basis_changed then
-			self._basis_revision = self._basis_revision + 1
+			self._geometry_dirty = true
 			self._translation_only = self.wxx == 1 and self.wxy == 0 and self.wyx == 0 and self.wyy == 1
 		end
 		self._owner_basis_revision = owner_basis
 		self._owner_origin_revision = owner_origin
-		self._local_flags = 0
 	end
 	return self
 end
@@ -47,10 +47,10 @@ end
 local resolve_asset<const> = function(self)
 	local source<const> = self.shape_ref
 	if self._translation_only then return source end
-	if self._geometry_source ~= source or self._geometry_basis_revision ~= self._basis_revision then
+	if self._geometry_source ~= source or self._geometry_dirty then
 		shape_geometry.write(source, self._geometry_address, self.wxx, self.wxy, self.wyx, self.wyy)
 		self._geometry_source = source
-		self._geometry_basis_revision = self._basis_revision
+		self._geometry_dirty = false
 	end
 	return self._geometry_address
 end
@@ -58,22 +58,20 @@ end
 local resolve_sprite<const> = function(self)
 	local source<const> = sprite_shape.select(self, self.sprite)
 	if self._translation_only then return source end
-	if self._geometry_source ~= source or self._geometry_basis_revision ~= self._basis_revision then
+	if self._geometry_source ~= source or self._geometry_dirty then
 		shape_geometry.write(source, self._geometry_address, self.wxx, self.wxy, self.wyx, self.wyy)
 		self._geometry_source = source
-		self._geometry_basis_revision = self._basis_revision
+		self._geometry_dirty = false
 	end
 	return self._geometry_address
 end
 
 local resolve_area<const> = function(self)
-	if self._geometry_revision ~= self._consumed_geometry_revision
-	or self._geometry_basis_revision ~= self._basis_revision then
+	if self._geometry_dirty then
 		shape_geometry.write_area(self._geometry_address,
 			self.local_left, self.local_top, self.local_right, self.local_bottom,
 			self.wxx, self.wxy, self.wyx, self.wyy)
-		self._geometry_basis_revision = self._basis_revision
-		self._consumed_geometry_revision = self._geometry_revision
+		self._geometry_dirty = false
 	end
 	return self._geometry_address
 end
@@ -86,13 +84,13 @@ end
 function collider_2d_component:set_local_affine(xx, xy, yx, yy, ox, oy)
 	self.xx, self.xy, self.yx, self.yy = xx, xy, yx, yy
 	self.ox, self.oy = ox, oy
-	self._local_flags = self._local_flags | 3
+	self._owner_basis_revision = -1
 	return self
 end
 
 function collider_2d_component:set_local_origin(x, y)
 	self.ox, self.oy = x, y
-	self._local_flags = self._local_flags | 2
+	self._owner_origin_revision = -1
 	return self
 end
 
@@ -101,7 +99,7 @@ function collider_2d_component:set_local_area(left, top, right, bottom)
 	and self.local_right == right and self.local_bottom == bottom then return self end
 	self.local_left, self.local_top = left, top
 	self.local_right, self.local_bottom = right, bottom
-	self._geometry_revision = self._geometry_revision + 1
+	self._geometry_dirty = true
 	return self
 end
 
@@ -132,17 +130,14 @@ function collider_2d_component.construct(owner, configuration, id_local, default
 	if enabled == nil then enabled = definition.enabled end
 	self.enabled = enabled == nil or enabled
 	self._activation_revision = 0
-	local local_transform<const> = input.local_affine or definition.local_affine or identity
-	self.xx, self.xy, self.yx, self.yy = local_transform[1], local_transform[2], local_transform[3], local_transform[4]
-	self.ox, self.oy = local_transform[5], local_transform[6]
+	local transform<const> = input.local_affine or definition.local_affine
+	if transform then
+		self.xx, self.xy, self.yx, self.yy = transform[1], transform[2], transform[3], transform[4]
+		self.ox, self.oy = transform[5], transform[6]
+	end
 	self.wxx, self.wxy, self.wyx, self.wyy, self.wox, self.woy = 0, 0, 0, 0, 0, 0
 	self._owner_basis_revision = -1
 	self._owner_origin_revision = -1
-	self._basis_revision = 0
-	self._local_flags = 3
-	self._geometry_revision = 0
-	self._consumed_geometry_revision = -1
-	self._geometry_basis_revision = -1
 	self._translation_only = false
 	return self, input, definition
 end

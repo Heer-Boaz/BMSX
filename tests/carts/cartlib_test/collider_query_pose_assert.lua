@@ -30,7 +30,6 @@ return { kind = 'unit', tests = {
 		pose:get_global_transform()
 		local shape<const> = body:resolve_shape()
 		local basis_revision<const>, origin_revision<const> = pose._basis_revision, pose._origin_revision
-		local geometry_revision<const> = body._geometry_basis_revision
 		assert(collision.collides(body, probe) == nil, 'current pose unexpectedly intersects the candidate target')
 		local candidate<const> = collision.collides(body, probe, 40, 20)
 		assert(candidate ~= nil, 'world displacement lost the actual collider attachment or shear')
@@ -42,7 +41,7 @@ return { kind = 'unit', tests = {
 		end
 		assert(pose.ox == 10 and pose.oy == 10 and pose.wox == 10 and pose.woy == 10
 			and pose._basis_revision == basis_revision and pose._origin_revision == origin_revision
-			and body._geometry_basis_revision == geometry_revision and body:resolve_shape() == shape
+			and body:resolve_shape() == shape
 			and body.wox == 13 and body.woy == 11,
 			'candidate query published or restored actor/collider authority or invalidated geometry')
 		assert(collision.collides(body, probe) == nil, 'a candidate displacement leaked into the next query')
@@ -55,6 +54,12 @@ return { kind = 'unit', tests = {
 		assert(committed ~= nil and committed.normal.x == normal_x and committed.normal.y == normal_y
 			and committed.depth == depth and committed.point.x == point_x and committed.point.y == point_y,
 			'candidate contact differs from the same actual committed world displacement')
+		body:set_local_origin(20, 1)
+		assert(collision.collides(body, probe) == nil)
+		body:set_local_affine(1, 0, 0, 1, 2, 1)
+		assert(collision.collides(body, probe) ~= nil)
+		body:set_local_area(0, 0, 1, 1)
+		assert(collision.collides(body, probe) == nil)
 		world.clear()
 	end,
 } }

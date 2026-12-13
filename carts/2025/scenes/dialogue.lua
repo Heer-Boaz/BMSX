@@ -1,3 +1,4 @@
+local box<const> = require('dialogue_box')
 local verdict<const> = require('verdict')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')
@@ -7,6 +8,10 @@ local scene<const> = { id = 'p3.dialogue.scene' }
 function scene.register()
 	scene_library.register(scene.id, {
 		objects = {
+			{
+				member_id = 'box', definition_id = presentation.graphic,
+				options = { id = 'p3.dialogue.box', visible = false, order = 990, draw = box.draw },
+			},
 			{
 				member_id = 'verdict', definition_id = presentation.graphic,
 				options = { id = 'p3.verdict', visible = false, order = 850, draw = verdict.draw },
@@ -22,9 +27,9 @@ function scene.register()
 				member_id = 'main', definition_id = presentation.text,
 				options = {
 					blank_lines = 1,
-					layout_rect = { left = 0, right = 256, top = 0, bottom = 64 },
+					layout_rect = { left = 0, right = 270, top = 0, bottom = 64 },
 					order = 1000,
-					attachment_affine = { 1, 0, 0, 1, 32, 94 },
+					attachment_affine = { 1, 0, 0, 1, 25, 94 },
 					id = 'p3.text.main',
 				},
 			},

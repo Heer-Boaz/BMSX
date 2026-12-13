@@ -1,5 +1,6 @@
 local dialogue<const> = {}
 require('globals')
+local box<const> = require('dialogue_box')
 local story<const> = require('story')
 local stagger<const> = require('stagger')
 local input<const> = require('cartlib/input/input')
@@ -31,6 +32,7 @@ function dialogue.register_methods(director)
 			text_typed = typed,
 			text_prompt_lines = prompt_lines,
 		})
+		box.open(self, page.speaker or story[self.session.node_id].speaker, false)
 	end
 
 	function director:skip_typing()
@@ -67,6 +69,7 @@ function dialogue.register_methods(director)
 			text_choice_lines = choice_lines,
 			text_typed = true,
 		})
+		box.open(self, node.prompt.speaker or 'choice', true)
 	end
 end
 
@@ -93,6 +96,7 @@ function dialogue.register_states(states)
 			local prompt_lines<const> = node.typed and prompt_skip or dialogue_completion_prompt(self)
 			self:show_dialogue_page(node.typed, prompt_lines)
 		end,
+		exiting_state = box.close,
 		update = function(self)
 			if self.stagger_blocked then
 				return
@@ -150,6 +154,7 @@ function dialogue.register_states(states)
 			reset_text_colors(self)
 			self:setup_choice_menu(node)
 		end,
+		exiting_state = box.close,
 		update = function(self)
 			if self.stagger_blocked then
 				return

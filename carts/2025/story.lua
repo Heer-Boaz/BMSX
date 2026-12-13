@@ -54,11 +54,11 @@ story = {
 		typed = true,
 		pages = {
 			schoolplein,
-			{ 'Morgen is er een belangrijke toets.', 'Je moet goed voorbereid zijn.' },
+			{ speaker = 'vriendin', 'Morgen is er een belangrijke toets.', 'Je moet goed voorbereid zijn.' },
 		},
 		extended_pages = {
 			schoolplein,
-			{ 'Donderdag is er een belangrijke toets.', 'Je moet goed voorbereid zijn.' },
+			{ speaker = 'vriendin', 'Donderdag is er een belangrijke toets.', 'Je moet goed voorbereid zijn.' },
 		},
 		next = 'vriendin_choice',
 	},
@@ -138,9 +138,9 @@ story = {
 		typed = true,
 		pages = {
 			{ 'Een mysterieuze figuur verschijnt.', 'Hij noemt zichzelf Sintigor.' },
-			{ 'Sintigor: "Welkom, Maya.', 'Ik zie dat je van goede spellen houdt."' },
-			{ 'Sintigor: "Maar je zal moeten beseffen dat', 'je keuzes gevolgen hebben."' },
-			{ 'Maya: "Wat bedoel je?"' },
+			{ speaker = 'sintigor', '"Welkom, Maya.', 'Ik zie dat je van goede spellen houdt."' },
+			{ speaker = 'sintigor', '"Maar je zal moeten beseffen dat', 'je keuzes gevolgen hebben."' },
+			{ speaker = 'maya', '"Wat bedoel je?"' },
 		},
 		next = 'igor_choice',
 	},
@@ -148,7 +148,7 @@ story = {
 	igor_choice = {
 		kind = 'choice',
 		bg = 'igor',
-		prompt = { 'Sintigor: "Je zult het snel genoeg ontdekken."',},
+		prompt = { speaker = 'sintigor', '"Je zult het snel genoeg ontdekken."',},
 		options = {
 			{
 				label = 'Uh ja, whatever.',
@@ -162,7 +162,7 @@ story = {
 				label = 'Nogal verontrustend dat Sinterklaas in de dromen van kinderen verschijnt.',
 				effects = { { stat = 'makeup', add = 1 } },
 				result_pages = {
-					{ 'Sintigor: "Ik ben Sintigor, niet Sinterklaas.' },
+					{ speaker = 'sintigor', '"Ik ben Sintigor, niet Sinterklaas.' },
 					{ 'Jouw opmerking is wel scherp en laat je er beter uitzien."', 'Make-up +1' },
 				},
 				next = 'overgang_tuesday_morning',
@@ -277,7 +277,7 @@ story = {
 	tuesday_evening_choice = {
 		kind = 'choice',
 		bg = 'kamer_avond',
-		prompt = { 'Dinsdagavond.', 'Wat doe je?' },
+		prompt = { 'Dinsdagavond. Wat doe je?' },
 		options = {
 			{
 				label = '\"Ik studeer. Met timer. Ik ben volwassen.\"',
@@ -288,7 +288,7 @@ story = {
 				},
 				result_pages = {
 					{ 'Je zet een timer.', '45 minuten.', 'Niet meer, niet minder.' },
-					{ 'Maya:', '"Oké. School eerst."', '"Ik neem het op de kin."' },
+					{ speaker = 'maya', '"Oké. School eerst."', '"Ik neem het op de kin."' },
 					{ 'Planning +2', 'Opdekin +1', 'Rust +1' },
 				},
 				next = 'overgang_tuesday_evening_study',
@@ -316,7 +316,7 @@ story = {
 				},
 				result_pages = {
 					{ 'Je legt alles klaar.', 'Timer aan.', 'Geen "nog even".' },
-					{ 'Maya:', '"Glow, maar getimed."', '"Ik ben geen spiegel-slachtoffer."' },
+					{ speaker = 'maya', '"Glow, maar getimed."', '"Ik ben geen spiegel-slachtoffer."' },
 					{ 'Make-up +1', 'Planning +1', 'Rust +1' },
 				},
 				next = 'overgang_tuesday_evening_makeup',
@@ -336,7 +336,7 @@ story = {
 		pages = {
 			{ 'Je kijkt naar je planning.', 'Het is saai.', 'Dat is het punt.' },
 			{ 'Je doet een paar oefeningen.', 'Niet perfect.', 'Wel gedaan.' },
-			{ 'Maya:', '"Awel."', '"Dat was eigenlijk... oké."' },
+			{ speaker = 'maya', '"Awel."', '"Dat was eigenlijk... oké."' },
 		},
 		next = 'overgang_tuesday_night',
 	},
@@ -526,7 +526,7 @@ story = {
 	wednesday_evening_choice = {
 		kind = 'choice',
 		bg = 'kamer_avond',
-		prompt = { 'Laatste avond voor de ubertoets.', 'Wat doe je?' },
+		prompt = { 'Laatste avond voor de ubertoets. Wat doe je?' },
 		options = {
 			{
 				label = '\"Microtaken. Checklist. Ik ga full nerd.\"',
@@ -585,7 +585,7 @@ story = {
 		pages = {
 			{ 'Je herhaalt nog eens.', 'Niet alles.', 'Maar genoeg.' },
 			{ 'Je maakt een mini-plan voor morgen.', 'Vraag 1 eerst.', 'Altijd.' },
-			{ 'Maya:', '"Oké."', '"Ik ben klaar. Klaar is klaar."' },
+			{ speaker = 'maya', '"Oké."', '"Ik ben klaar. Klaar is klaar."' },
 		},
 		next = 'overgang_wednesday_night',
 	},
@@ -619,7 +619,7 @@ story = {
 		pages = {
 			{ 'Je checkt je outfit.', 'Je checkt je haar.', 'Eén keer.' },
 			{ 'Je legt alles klaar.', 'En je spreekt jezelf streng toe:' },
-			{ 'Maya:', '"Morgen geen vergelijkings-olympics."', '"Ik ben geen spreadsheet."' },
+			{ speaker = 'maya', '"Morgen geen vergelijkings-olympics."', '"Ik ben geen spreadsheet."' },
 		},
 		next = 'overgang_wednesday_night',
 	},
@@ -677,7 +677,7 @@ story = {
 			{ 'En het zijn geen kerkklokken!' },
 			{ 'Het lijkt meer symbolisch,', 'alsof je wordt veroordeeld!' },
 			{ 'Papier ritselt in de lucht.', 'Alsof de toets al bestaat vóór je binnen bent.' },
-			{ 'Een stem:', '"Welkom, Maya."'},
+			{ speaker = 'stem', '"Welkom, Maya."'},
 			{ '"Ik ben Heer Later..."', '"En ik BEN de Eindtoets!!"' },
 		},
 		next = 'combat_heer_later',
@@ -746,7 +746,7 @@ story = {
 		typed = true,
 		pages = {
 			{ 'Heer Later wankelt.', 'De klokken vallen op de grond.' },
-			{ 'Maya:', '"Awel."', '"Dat was dus de toets."' },
+			{ speaker = 'maya', '"Awel."', '"Dat was dus de toets."' },
 			{ 'Ze levert in.', 'Met trillende hand, maar ze levert in.' },
 			{ 'En nu wachten op de...' },
 		},
@@ -764,6 +764,7 @@ story = {
 	},
 
 	ending = {
+		speaker = 'sint',
 		kind = 'dialogue',
 		bg = 'sint_blij',
 		typed = true,

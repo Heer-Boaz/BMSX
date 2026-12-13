@@ -123,6 +123,7 @@ local stagger_track<const> = function(target, params, _event, time_seconds)
 	end
 
 	local text_u<const> = tween_u(t, cfg.text_start, cfg.text_duration, text_ease)
+	if target.dialogue_box then target.dialogue_box.accent = text_u end
 	local text_brightness<const> = cfg.text_from + ((cfg.text_to - cfg.text_from) * text_u)
 	local text_level<const> = round_number(text_brightness * 255)
 	if text_main then

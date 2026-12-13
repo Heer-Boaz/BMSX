@@ -8,6 +8,8 @@ return {
 			t:wait_until('title', function() return registry:get('p3.director') ~= nil end, 120)
 			local director<const> = registry:get('p3.director')
 			local session<const> = director.session
+			local panel<const> = director.dialogue_box
+			assert(not panel.owner.visible)
 			t:press('KeyX', 4)
 			t:wait_until('new day', function() return session.node_id == 'overgang_monday' end, 120)
 			local day_start<const> = clock.milliseconds()
@@ -25,6 +27,8 @@ return {
 				t:wait_until('page ready', function()
 					return not director.stagger_blocked and not director.text_main:is_typing()
 				end, 260)
+				assert(panel.owner.visible and panel.page == i and panel.page_count == #director.pages)
+				assert(director.text_main.text_component.background_color == nil)
 				t:down('KeyX')
 				t:wait_until('advance', function()
 					return director.page_index ~= i or session.node_id ~= 'klas'
@@ -32,6 +36,7 @@ return {
 				t:up('KeyX')
 			end
 			assert(session.node_id == 'overgang_monday_middag')
+			assert(not panel.owner.visible, 'dialogue survived the scene change')
 			local afternoon_start<const> = clock.milliseconds()
 			t:wait_until('schoolyard', function() return session.node_id == 'schoolplein' end, 160)
 			assert(session.time.day == 1 and session.time.period == 'AFTERNOON')

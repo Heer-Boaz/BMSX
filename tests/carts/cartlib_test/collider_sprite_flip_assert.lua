@@ -42,6 +42,18 @@ return {
 			probe:set_global_position(22.25,20.25)
 			assert(collision.collides(body,target) ~= nil,
 				'world reflection did not transform the selected prebuilt image geometry')
+			visual:resolve_pose()
+			assert(visual.wxx == -1 and visual.wox == 25 and visual.woy == 20)
+			visual:set_presentation_origin(2, 3):resolve_pose()
+			assert(visual.wox == 23 and visual.woy == 23)
+			visual:set_attachment_basis(1, 0, 1, 1):resolve_pose()
+			assert(visual.wox == 20 and visual.woy == 23 and visual.wyx == -1)
+			visual:set_presentation_basis(2, 0, 0, 2):resolve_pose()
+			assert(visual.wxx == -2 and visual.wyx == -2 and visual.wox == 20)
+			assert(collision.collides(body,target) ~= nil, 'presentation changed the physical shape')
+			actor:set_global_position(30, 40)
+			visual:resolve_pose()
+			assert(visual.wox == 25 and visual.woy == 43 and visual.wyy == 2)
 			world.clear()
 		end,
 	},
