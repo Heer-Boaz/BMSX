@@ -98,18 +98,19 @@ end
 
 -- Keep the torn kit until the keeper leaves the camera. The projected
 -- size controls when the dust disappears, independently of the score call.
-local dust<const> = function(self,active)
+local dust<const> = function(self)
 	if not self.visible then
 		self.dust3=nil
 		self.layer2,self.layer3,self.plain=0,0,0
 		return self.scene.members.match.score.command~=0 and '/conceding/appointed' or '/spectator'
 	end
-	local size<const> = active.data.size
+	-- The plume grows from its last displayed size, not elapsed time:
+	-- a zoomed-out turn can hide it without advancing the expansion.
+	local size<const> = self.dust3==nil and 256 or self.dust3+4
 	local zoom<const> = math.min(255,((256-math.min(256,(self.scale+1023)//1024))*size)>>8)
 	if zoom<192 then
 		self.layer3=self.graphic-3+((size>>4)%3)
 		self.plain,self.dust3=6,size
-		active.data.size=size+4
 	else self.layer3=0 end
 end
 
@@ -187,8 +188,8 @@ local states<const> = function(strip,play_pose)
 		stripped={on={conceded='no_op'}},
 		dust={
 			tags={'torn_kit'},
-			on={conceded='no_op'},data={},
-			entering_state=function(_,active) active.data.size=256 end,
+			on={conceded='no_op'},
+			entering_state=function(self) self.dust3=nil end,
 			update=dust,
 		},
 		parry={

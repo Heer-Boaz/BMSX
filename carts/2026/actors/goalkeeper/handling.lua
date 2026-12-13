@@ -102,6 +102,12 @@ local register<const> = function()
 			goal_kick='/goal_kick/assigned',
 		},
 		timelines={
+			-- A keeper can only wait for one restart or reaction at a time.
+			-- Shorter waits choose a prefix on their own playhead.
+			pause={autoplay=false,def={
+				phase='physical', clock_source=clock_source.manual, playback_mode='once',
+				frames=timeline.range(360),
+			}},
 			handling={autoplay=false,def={
 				phase='physical', clock_source=clock_source.manual, playback_mode='once',
 				frames=timeline.range(duration), apply=sample,

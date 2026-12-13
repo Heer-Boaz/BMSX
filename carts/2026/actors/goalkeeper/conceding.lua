@@ -5,17 +5,16 @@ local kit<const> = require('content/goalkeeper_poses')
 
 -- The scorer's restart waits for an own goal. Otherwise the keeper only
 -- reacts while in shot and never joins the outfield formation barrier.
-local begin<const> = function(self,active)
+local begin<const> = function(self)
 	local match<const> = self.scene.members.match
 	if match.owner==self then match.tracking.lock,match.tracking.locked=self,true end
 	self.layer4,self.plain=0,0
 	self:stand(true)
-	active.data.delay=12+(rng(match)&31)
+	self.timelines:play('pause'):set_frame_count(12+(rng(match)&31))
 end
 
-local hesitate<const> = function(self,active)
-	active.data.delay=active.data.delay-1
-	if active.data.delay==0 then return '/conceding/reaction' end
+local wait<const> = function(self)
+	self.timelines:advance('pause')
 end
 
 local sink<const> = function(self,offset)
@@ -33,7 +32,10 @@ local definition<const> = function(strip,play_pose)
 	return {
 		states={
 			appointed={update=function() return '/conceding/pause' end},
-			pause={data={},entering_state=begin,update=hesitate},
+			pause={
+				entering_state=begin,update=wait,
+				timelines={pause={autoplay=false,on_finished='/conceding/reaction'}},
+			},
 			reaction={
 				entering_state=function(self)
 					self.base=kit.conceded+15*(self.facing>>5)
@@ -45,15 +47,11 @@ local definition<const> = function(strip,play_pose)
 				if not self.visible then return '/conceding/done' end
 			end},
 			own_goal={
-				data={},
-				entering_state=function(_,active) active.data.remaining=360 end,
-				update=function(self,active)
-					active.data.remaining=active.data.remaining-1
-					if active.data.remaining==0 then
-						self.scene.members.match.restart.active=false
-						return '/conceding/done'
-					end
-				end,
+				update=wait,
+				timelines={pause={on_finished=function(self)
+					self.scene.members.match.restart.active=false
+					return '/conceding/done'
+				end}},
 			},
 			done={entering_state=function(self)
 				self.movement=movement.ready
