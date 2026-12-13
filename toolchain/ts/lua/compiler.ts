@@ -99,6 +99,8 @@ import {
 	type StaticKey,
 	type StaticReference,
 	type StaticTable,
+	storageAddress,
+	type StaticAddress,
 	type StaticValue,
 } from './compiler/static_value';
 import {
@@ -311,6 +313,13 @@ const enum OperandUse {
 
 type LocalBindingKind = 'local' | 'const' | 'parameter' | 'receiver';
 
+type InitializerReloc = ProgramStorageReloc | {
+	kind: 'address';
+	section: '.data' | '.rodata';
+	byteOffset: number;
+	target: StaticAddress;
+};
+
 type RelocatableStaticValue = Extract<StaticConstant, {
 	kind: 'bss_addr' | 'data_addr' | 'rodata_addr' | 'link_value';
 }>;
@@ -396,7 +405,7 @@ type RodataBinding = {
 
 type StaticStorageInitializer = {
 	bytes: Uint8Array;
-	storageRelocs: ProgramStorageReloc[];
+	storageRelocs: InitializerReloc[];
 };
 
 type StructAddress = {
@@ -492,7 +501,7 @@ class ProgramBuilder {
 	public readonly dataBindingsBySymbolHandle = new Map<string, DataBinding>();
 	public readonly rodataBindingsBySymbolHandle = new Map<string, RodataBinding>();
 	private readonly constValueRelocs: ProgramConstValueReloc[] = [];
-	private readonly storageRelocs: ProgramStorageReloc[] = [];
+	private readonly storageRelocs: InitializerReloc[] = [];
 	private readonly linkValueRelocSlotByKey = new Map<string, number>();
 	private bssByteCount = 0;
 	private dataByteCount = 0;
@@ -1015,7 +1024,14 @@ class ProgramBuilder {
 			metadata,
 			globalSlotRelocs,
 			constValueRelocs: this.constValueRelocs.slice(),
-			storageRelocs: this.storageRelocs.slice(),
+			// A referenced module can follow its consumer in declaration order.
+			storageRelocs: this.storageRelocs.map(reloc => {
+				if (reloc.kind !== 'address') return reloc;
+				const { target, section, byteOffset } = reloc;
+				const bindings = target.kind === 'rodata_addr' ? this.rodataBindingsBySymbolHandle
+					: target.kind === 'bss_addr' ? this.bssBindingsBySymbolHandle : this.dataBindingsBySymbolHandle;
+				return { kind: target.kind, section, byteOffset, symbolIndex: bindings.get(target.symbolHandle)!.symbolIndex, addend: 0 };
+			}),
 			data: this.buildDataSection(),
 			bss: this.buildBssSection(),
 			rodataBytes: this.rodataBytes,
@@ -3000,14 +3016,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private encodeStorageInitializer(type: StructResolvedType, expression: LuaExpression, sectionName: '.data' | '.rodata'): StaticStorageInitializer {
 		const bytes = new Uint8Array(type.size);
-		const storageRelocs: ProgramStorageReloc[] = [];
+		const storageRelocs: InitializerReloc[] = [];
 		const out = new DataView(bytes.buffer);
 		visitStaticStorageShape(this.frontend.snapshot.getFileData(this.environment.moduleId)!, type, expression, sectionName,
 			(byteOffset, scalar, initializer) => this.writeStorageScalar(out, storageRelocs, byteOffset, scalar, initializer, sectionName));
 		return { bytes, storageRelocs };
 	}
 
-	private writeStorageScalar(out: DataView, storageRelocs: ProgramStorageReloc[], byteOffset: number, type: StructResolvedType, expression: LuaExpression, sectionName: '.data' | '.rodata'): void {
+	private writeStorageScalar(out: DataView, storageRelocs: InitializerReloc[], byteOffset: number, type: StructResolvedType, expression: LuaExpression, sectionName: '.data' | '.rodata'): void {
 		const access = type.access!;
 		if (access.kind === 'const_pool') {
 			if (sectionName !== '.rodata') {
@@ -3022,9 +3038,18 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			return;
 		}
 		const numeric = evaluateStaticNumeric(this, undefined, expression);
-		if (numeric?.kind === 'link_value' && (access.memoryKind === MemoryAccessKind.Word || access.memoryKind === MemoryAccessKind.U32LE)) {
-			storageRelocs.push({ kind: 'word', section: sectionName, byteOffset, modulePath: numeric.modulePath, expression: numeric.expression });
-			return;
+		if (numeric?.kind !== 'number' && (access.memoryKind === MemoryAccessKind.Word || access.memoryKind === MemoryAccessKind.U32LE)) {
+			if (numeric?.kind === 'link_value') {
+				storageRelocs.push({ kind: 'word', section: sectionName, byteOffset, modulePath: numeric.modulePath, expression: numeric.expression });
+				return;
+			}
+			const target = expression.kind === LuaSyntaxKind.IdentifierExpression
+				? storageAddress(getResolvedIdentifierReference(this.environment.semantics, expression)) ?? this.resolveStaticValue(expression)
+				: this.resolveStaticValue(expression);
+			if (target?.kind === 'rodata_addr' || target?.kind === 'bss_addr' || target?.kind === 'data_addr') {
+				storageRelocs.push({ kind: 'address', section: sectionName, byteOffset, target });
+				return;
+			}
 		}
 		if (numeric?.kind !== 'number') throw new Error(`${sectionName} primitive initializer must be a compile-time number.`);
 		const value = numberConstantValue(numeric.value);

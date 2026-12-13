@@ -93,6 +93,7 @@ import {
 import type {
 	ProgramBssSymbol,
 	ProgramConstValueReloc,
+	ProgramStorageAddress,
 	ProgramCartObjectImage,
 	ProgramDataSymbol,
 	ProgramRodataSymbol,
@@ -244,7 +245,7 @@ function assertStaticRamFits(baseAddress: number, byteCount: number, ramByteCoun
 }
 
 function resolveConstValueRelocation(
-	reloc: ProgramConstValueReloc,
+	reloc: ProgramConstValueReloc | ProgramStorageAddress,
 	dataSymbols: ReadonlyArray<ProgramDataSymbol>,
 	dataAddress: number,
 	dataLoadAddress: number,
@@ -718,9 +719,15 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			writeLE32(bytes, rodataOffset + reloc.byteOffset, rodataConstantIndex.get(reloc.constIndex)!);
 		} else {
 			const valueOffset = (reloc.section === '.data' ? dataLoadOffset : rodataOffset) + reloc.byteOffset;
-			const word: LinkedValueReloc = { kind: 'word', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression };
-			linkValueRelocs.push(word);
-			writeLinkValue(bytes, word);
+			if (reloc.kind === 'word') {
+				const word: LinkedValueReloc = { kind: 'word', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression };
+				linkValueRelocs.push(word);
+				writeLinkValue(bytes, word);
+			} else {
+				const address = resolveConstValueRelocation(reloc, data.symbols, input.dataAddress, dataLoadAddress,
+					bss.symbols, input.bssAddress, rodata.symbols, rodataAddress);
+				writeLE32(bytes, valueOffset, address.word);
+			}
 		}
 	}
 	bytes.set(code, textOffset);

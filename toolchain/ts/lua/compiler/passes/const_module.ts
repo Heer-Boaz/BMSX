@@ -26,6 +26,7 @@ import {
 	type ProgramSystemView,
 	type StaticKey,
 	type StaticReference,
+	storageAddress,
 	type StaticValue,
 } from '../static_value';
 
@@ -376,12 +377,9 @@ class ConstModuleEvaluator {
 
 	private identifier(expression: LuaIdentifierExpression, frame?: Invocation): StaticValue | undefined {
 		const reference = getBoundIdentifierReference(this.semantics, expression);
-		const declaration = reference.kind === 'global_access' ? reference.decl : reference;
-		// A storage declaration binds as a global name of the module; an implicit global has no declaration.
-		if (declaration && this.staticStorage
-			&& (declaration.kind === 'bss' || declaration.kind === 'data' || declaration.kind === 'rodata')) {
-			const kind = declaration.kind === 'bss' ? 'bss_addr' : declaration.kind === 'data' ? 'data_addr' : 'rodata_addr';
-			return { kind, symbolHandle: declaration.id };
+		if (this.staticStorage) {
+			const address = storageAddress(reference);
+			if (address) return address;
 		}
 		if (reference.kind === 'global_access') return this.scope.globalValue(reference.name);
 		if (reference.kind === 'parameter') {

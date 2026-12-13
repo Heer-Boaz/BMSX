@@ -300,6 +300,24 @@ return *ap, *bp, a.counter, b.counter
 	assert.deepEqual(result.values, [11, 22, RAM_BASE, RAM_BASE + 4].map(valueInteger));
 });
 
+test('raw storage references point at linked module records and live RAM, not tagged constants', () => {
+	const compiled = compileWithConstModule(`
+local assets<const> = require("assets")
+rodata frames: word[] = { assets.first, assets.second, assets.first }
+bss page: word
+data live: word[] = { page, frames }
+local destination<const>: *word = live[0]
+*destination = 17
+local selected<const>: *word = frames[1]
+return *page, *selected, frames[0] - frames[2], live[1] - frames
+`, 'assets', `
+rodata first: word[1] = { 7 }
+rodata second: word[1] = { 13 }
+return { first = first, second = second }
+`);
+	assert.deepEqual(runColdCompiled(compiled).values, [valueInteger(17), valueInteger(13), valueInteger(0), valueInteger(0)]);
+});
+
 test('linked system and cart const-module .bss symbols resolve against their own VMA bases', () => {
 	const systemSource = 'local s<const> = require("sys_state")\nreturn s.counter';
 	const systemCompiled = compileLuaChunkToProgram(
