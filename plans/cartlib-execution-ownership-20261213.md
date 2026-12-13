@@ -166,3 +166,152 @@ Keep BT and effects intact. Reassess transforms, shared definitions and
 playback storage against measurements before proposing a VM representation
 change. No mandatory typing, new graph format or shared execution engine
 follows from these measurements.
+
+## Implementation and measurements (2026-12-13)
+
+**P0 (5cac517a2)** — Class and clock interests share the structural
+[component work owner](../cartlib/world/component_work.lua). A selected
+unpopulated view points to an empty sequence. Admission, not iteration,
+allocates its first bucket. Switching spaces publishes existing arrays.
+Empty buckets with prior use keep their capacity. At step 3,600 after P1
+there were 13 and 21 buckets (6 and 8 populated); no empty bucket had
+zero item capacity. Previously there were 210 and 147 buckets.
+
+**P1 (514bd054a)** — One [definition](../cartlib/fsm/fsm.lua) carries
+topology, registrations, paths, event handlers and frame evaluators.
+[Execution](../cartlib/fsm/execution.lua) numbers only the root, regions,
+declared data and owner-bound inputs/targets. The root is slot 1, not a
+second object. A visit never adds a state record. A region owns its current
+child and bounded history; a queued request retains its origin, not a
+cursor. An explicit descendant suppresses intermediate defaults. The main
+branch enters before concurrent branches and leaves after them.
+
+Identity for observation is (machine, definition), not a different table
+for every leaf on every actor. Stateless callbacks can receive a shared
+definition. Per-actor writes belong in declared `state.data`, not arbitrary
+fields of the callback argument. A retained data record keeps its identity
+across sibling visits and compatible rebind by authored path; entering a
+compound resets its interval. The recorder, Actor Lab and Behavior Lens
+follow that model. Rebind releases active bindings, not playback, and does
+not replay entry. Inspector suspension partway through rebind was not
+tested. No VM, BT or ActionEffects representation changes.
+
+### Native runs
+
+Same C++ interpreter and BIOS, O3 carts. From boot, 3,600 steps / 3,599 ticks,
+input word stream SHA-256 prefixes `fd9e74e0aaa4b45e` and `2430eae69a7d6ed0`.
+Commands mode, three runs per row; timings are medians, not device estimates.
+Temporary instrumentation of the native runtime execution benchmark and
+heap allocator, not a production counter. Peak is the high-water occupied
+guest heap after allocations/resizes. Volume counts successful allocation
+block sizes plus positive size deltas on resize, not internal allocator
+copies. Cycles are consumed CPU slice cycles, not scheduled wall cycles.
+Sample GC counters **before** the final forced collection for retained bytes.
+
+| Cart / revision | Retained B | Peak B | Volume B | CPU cycles | GC steps | GC ms | Scheduler ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Pietious baseline | 2,303,672 | 2,883,392 | 4,361,632 | 103,897,528 | 160 | 1.471 | 196.77 |
+| P0 | 2,249,496 | 2,869,000 | 4,309,680 | 103,719,657 | 155 | 1.290 | 203.17 |
+| P0 + P1 | 2,182,776 | 2,869,824 | 4,198,672 | 103,597,270 | 155 | 1.358 | 192.54 |
+| Nemesis S baseline | 1,630,304 | 2,222,608 | 3,780,496 | 112,814,597 | 100 | 1.250 | 149.81 |
+| P0 | 1,598,256 | 2,107,688 | 3,740,288 | 112,637,394 | 92 | 1.318 | 150.87 |
+| P0 + P1 | 1,561,816 | 2,101,152 | 3,634,240 | 112,618,939 | 92 | 1.276 | 151.48 |
+
+Three collections throughout. No convincing general GC-time or frame-time
+win. Pietious peak even rose 824 B relative to P0. Final ROM files were
+4,268 B smaller each. The physical SNES Mini did not respond over SSH:
+p99, maximum frame time, budget overruns and missed deadlines remain open.
+
+Separate software-rendered replays: P0 matched all 3,599 hashes per
+cart. P1 still matched all of Nemesis S. For Pietious the presentation at
+step 71 first appeared at step 70; 922/3,599 hashes matched at equal times.
+The first 92 distinct consecutive images matched in order, then gameplay
+also diverged. No-input control: 3,554/3,599 same-time matches, all 57
+images in order after collapsing repeats. At step 3,600 the gameplay
+runs agreed on the multiset of all 22 machine IDs and root selections,
+including director/room and player/quiet. This is not pixel equivalence;
+neither randomness nor a timing shift alone was proven to explain gameplay.
+
+### 2026: cost of another constructed match
+
+Same [captured cartridge, BIOS and scene constructor](blua32-managed-fields-20261213.md).
+Recompile the test dependency closure in the separate 2026 worktree with
+the P0 cartlib sources including the prior FSM, then with P1. No cart
+branch edits. These are simultaneous resident scenes, not live matches
+all advancing gameplay. The paired P0 number supersedes the earlier
+393,360 B comparison for this experiment.
+
+| TS guest probe | P0 | P0 + P1 |
+|---|---:|---:|
+| After collection before any match, B | 539,320 | 521,304 |
+| After one / two / three, B | 949,664 / 1,343,576 / 1,742,240 | 793,144 / 1,048,496 / 1,308,416 |
+| Increment one → two, B | 393,912 | 255,352 |
+| Of that, direct state record tables incl. backing, B | 125,648 | 11,896 |
+| State records including 22 roots | 714 | 30 |
+| All additional live tables | 1,662 | 844 |
+| After disposing three and eight serial create/dispose cycles, B | 549,056 | 531,048 |
+| Warm constructor, median host ms | 7.25 | 4.26 |
+| Simultaneous creations completed before OOM, automatic GC | 7 | 11 |
+
+Constructor timing brackets the cup and scene call in the TS headless
+runner; discard six warmups, measure 24 creations, collect outside timing
+at the checkpoints, exclude disposal. Separate capacity run with normal GC
+and no disposal: the eighth / twelfth construction ran out of heap. Even
+collecting after every construction, P1 failed on the twelfth with
+3,366,672 of 3,571,712 B occupied after eleven. This is a working-set
+limit, not evidence that a different collector would fit another match.
+The 12 contact and 5 special cases passed with the replacement.
+
+### P2: where ROM works
+
+A TS guest probe used a `module<const>` returning a two-state nested table,
+a string transition and a capture-free entry function incrementing the
+actor's counter. Compiling it with `state_definition.new` and dispatching
+to just one of two machines succeeded. The existing
+[const module pass](../toolchain/ts/lua/compiler/passes/const_module.ts)
+can supply read-only blueprint tables and ROM functions. This does **not**
+put the compiled definition in ROM. Registration creates parent/root
+links, execution layouts, closures over bindings and the mutable path
+cache. For example, Nemesis S's kerk blueprint takes its update from
+a runtime enemy class. Moving its literal wholesale into a const module
+is not a static evaluation of that class. Prefer static blueprints where
+the inputs already qualify; do not retain another ROM copy of every
+runtime plan or introduce a second authored format. No ROM migration
+or ROM-related heap saving is counted here.
+
+### P3/P4: physical field census after both changes
+
+Post-GC, direct tables including their real array/hash blocks, not
+recursive sizes. Counts exclude inspection annotations.
+
+| Sample | Pietious | Nemesis S |
+|---|---:|---:|
+| Visuals | 48 / 79,544 B | 20 / 33,392 B |
+| Visual hash slots 64 / 128 | 46 / 2 | 19 / 1 |
+| Both visual inputs identity | 45 | 17 |
+| Colliders, all 64 slots | 8 / 12,768 B | 26 / 41,408 B |
+| Collider occupied fields | 40–41 | 38–41 |
+| Timeline entries, all 32 slots | 46 / 37,936 B | 32 / 26,384 B |
+| Playing entries only | 0 / 0 B | 4 / 3,304 B |
+| Evaluation contexts | 22 / 2,248 B | 18 / 4,032 B |
+| Output receiver tables | 17 / 856 B | 20 / 1,136 B |
+| Distinct program tables referenced | 39 / 32,136 B | 32 / 26,376 B |
+
+* Visuals have 39 common fields including 12 authored/mutable attachment
+  and presentation coefficients and 12 derived local/world coefficients.
+  A 48-field sprite still needs more than 32 slots after removing just
+  the two input transforms. Identity at one instant is not lifetime proof.
+* Colliders carry 12 local/world coefficients, revisions for invalidation,
+  lifecycle flags, owner/index, geometry references, layer and mask. All
+  26 Nemesis colliders include 34 common fields; 23 have local bounds and
+  three have sprite-specific references and flips. Measure a whole shape
+  crossing the 32-slot boundary, not a few boolean deletions. Retain the
+  derived geometry needed by collision queries.
+* All transports share 18 fields before optional context and output binding.
+  Separate program-derived timing/evaluator selection from independently
+  mutable position, direction, rate, completion and bindings. An inactive
+  transport still has identity and seek/resume semantics. Removing only
+  evaluation context does not reach 16 slots. A future change must measure
+  direct dispatch cost too: rate changes currently select an updater.
+  The program totals are not extra per-instance storage to add to each
+  entry. No transform or playback implementation was changed here.
