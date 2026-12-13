@@ -1,3 +1,4 @@
+local verdict<const> = require('verdict')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')
 
@@ -6,6 +7,10 @@ local scene<const> = { id = 'p3.dialogue.scene' }
 function scene.register()
 	scene_library.register(scene.id, {
 		objects = {
+			{
+				member_id = 'verdict', definition_id = presentation.graphic,
+				options = { id = 'p3.verdict', visible = false, order = 850, draw = verdict.draw },
+			},
 			{
 				member_id = 'background', definition_id = presentation.surface,
 				options = {

@@ -6,6 +6,7 @@ local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local story<const> = require('story')
 local combat_module<const> = require('combat')
 local dialogue_module<const> = require('dialogue')
+local verdict<const> = require('verdict')
 local transition_module<const> = require('transition')
 local combat_director_definition_id<const> = combat_module.director_definition_id
 require('globals')
@@ -89,6 +90,7 @@ local build_director_fsm<const> = function()
 		},
 	}
 
+	states.ending = verdict.state
 	transition_module.register_states(states)
 	dialogue_module.register_states(states)
 
