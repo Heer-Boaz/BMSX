@@ -382,6 +382,7 @@ type BssBinding = {
 };
 
 type DataBinding = {
+	initialBytes: Uint8Array;
 	symbolHandle: string;
 	name: string;
 	symbol: string;
@@ -393,6 +394,7 @@ type DataBinding = {
 };
 
 type RodataBinding = {
+	initialBytes: Uint8Array;
 	symbolHandle: string;
 	name: string;
 	symbol: string;
@@ -505,9 +507,7 @@ class ProgramBuilder {
 	private readonly linkValueRelocSlotByKey = new Map<string, number>();
 	private bssByteCount = 0;
 	private dataByteCount = 0;
-	private dataBytes = new Uint8Array(0);
 	private rodataByteCount = 0;
-	private rodataBytes = new Uint8Array(0);
 	private readonly protoIndexById = new Map<string, number>();
 	private readonly duplicateProtoOrdinals = new Map<string, number>();
 	private readonly moduleProtoEntries: ProgramModuleProto[] = [];
@@ -686,15 +686,12 @@ class ProgramBuilder {
 		const offset = this.alignStorageOffset(this.dataByteCount, type.alignment);
 		const { bytes } = initializer;
 		const nextByteCount = this.alignStorageOffset(offset + bytes.byteLength, 4);
-		const nextBytes = new Uint8Array(nextByteCount);
-		nextBytes.set(this.dataBytes, 0);
-		nextBytes.set(bytes, offset);
-		this.dataBytes = nextBytes;
 		for (const reloc of initializer.storageRelocs) {
 			reloc.byteOffset += offset;
 			this.storageRelocs.push(reloc);
 		}
 		const binding: DataBinding = {
+			initialBytes: initializer.bytes,
 			symbolHandle,
 			name,
 			symbol: `${buildModuleRootId(moduleId)}/data:${name}`,
@@ -716,15 +713,12 @@ class ProgramBuilder {
 		}
 		const offset = this.alignStorageOffset(this.rodataByteCount, type.alignment);
 		const nextByteCount = this.alignStorageOffset(offset + initializer.bytes.byteLength, 4);
-		const nextBytes = new Uint8Array(nextByteCount);
-		nextBytes.set(this.rodataBytes, 0);
-		nextBytes.set(initializer.bytes, offset);
-		this.rodataBytes = nextBytes;
 		for (const reloc of initializer.storageRelocs) {
 			reloc.byteOffset += offset;
 			this.storageRelocs.push(reloc);
 		}
 		const binding: RodataBinding = {
+			initialBytes: initializer.bytes,
 			symbolHandle,
 			name,
 			symbol: `${buildModuleRootId(moduleId)}/rodata:${name}`,
@@ -739,22 +733,13 @@ class ProgramBuilder {
 		return binding;
 	}
 
-	public buildRodataSymbols(): ProgramRodataSymbol[] {
-		const symbols: ProgramRodataSymbol[] = [];
-		for (const binding of this.rodataBindingsBySymbolHandle.values()) {
-			symbols.push({
-				name: binding.symbol,
-				offset: binding.offset,
-				byteCount: binding.byteCount,
-				alignment: binding.alignment,
-			});
-		}
-		return symbols;
-	}
-
-	public buildDataSection(): ProgramObjectDataSection {
+	// Lay out the declarations first. Copying the prefix at every declaration
+	// makes linking a collection of small records quadratic in its size.
+	private buildStorageSection(bindings: Iterable<DataBinding | RodataBinding>, byteCount: number): ProgramObjectDataSection {
+		const bytes = new Uint8Array(byteCount);
 		const symbols: ProgramDataSymbol[] = [];
-		for (const binding of this.dataBindingsBySymbolHandle.values()) {
+		for (const binding of bindings) {
+			bytes.set(binding.initialBytes, binding.offset);
 			symbols.push({
 				name: binding.symbol,
 				offset: binding.offset,
@@ -762,10 +747,7 @@ class ProgramBuilder {
 				alignment: binding.alignment,
 			});
 		}
-		return {
-			bytes: this.dataBytes,
-			symbols,
-		};
+		return { bytes, symbols };
 	}
 
 	public buildBssSection(): ProgramObjectBssSection {
@@ -1012,6 +994,7 @@ class ProgramBuilder {
 			const entry = this.moduleProtoEntries[index];
 			moduleProtoMap.set(entry.path, entry.protoIndex);
 		}
+		const rodata = this.buildStorageSection(this.rodataBindingsBySymbolHandle.values(), this.rodataByteCount);
 		return {
 			program: {
 				code: fullCode,
@@ -1032,10 +1015,10 @@ class ProgramBuilder {
 					: target.kind === 'bss_addr' ? this.bssBindingsBySymbolHandle : this.dataBindingsBySymbolHandle;
 				return { kind: target.kind, section, byteOffset, symbolIndex: bindings.get(target.symbolHandle)!.symbolIndex, addend: 0 };
 			}),
-			data: this.buildDataSection(),
+			data: this.buildStorageSection(this.dataBindingsBySymbolHandle.values(), this.dataByteCount),
 			bss: this.buildBssSection(),
-			rodataBytes: this.rodataBytes,
-			rodataSymbols: this.buildRodataSymbols(),
+			rodataBytes: rodata.bytes,
+			rodataSymbols: rodata.symbols,
 			staticModulePaths: this.staticModulePaths.slice(),
 		};
 	}
