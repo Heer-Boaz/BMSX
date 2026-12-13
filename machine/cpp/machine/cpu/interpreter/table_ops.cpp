@@ -158,15 +158,6 @@ bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) 
 	return false;
 }
 
-bool CPU::storeTableIntegerIndex(CallFrame& frame, Value base, int index, Value value) {
-	if (!valueIsTable(base)) throwNonTableStore(base);
-	TableLookupResult result;
-	TableRecord(m_heap, valuePayload(base)).resolveAssignment(valueInteger(index), result);
-	if (finishTableAssignment(frame, valueInteger(index), value, result)) return true;
-	TableRecord(m_heap, result.receiver).set(valueInteger(index), value);
-	return false;
-}
-
 bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value value, i32 ownSlot) {
 	if (!valueIsTable(base)) throwNonTableStore(base);
 	TableLookupResult result;

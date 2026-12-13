@@ -1,7 +1,7 @@
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
 import { BLUA32_FUNCTION_VARARG } from '../../../spec/blua32/image_format';
 import { INSTRUCTION_BYTES, instructionA, instructionB, instructionC } from '../../../spec/blua32/instruction_format';
-import { decodeValueCount, encodeFixedValueCount } from '../../../spec/blua32/opcode';
+import { decodeValueCount } from '../../../spec/blua32/opcode';
 import { ValueTag, valueTagIsLuaFunction } from '../../../spec/blua32/value';
 import { type CPU, RunSignal } from '../cpu';
 import { LuaExecutionError } from '../errors';
@@ -17,7 +17,7 @@ import { closureVersionLane, RomFunctionLane, DispatchOp, type PreparedCode } fr
 import { valueNil } from '../values/value';
 import { finishUnwindMethod } from './close';
 import { finishConcatReturns } from './concat';
-import { refreshWord } from './dispatch';
+import { refreshCallWord } from './dispatch';
 import { invokeCallableTable } from './table_ops';
 
 export function executeClosure(cpu: CPU, frame: CallFrame, a: number, functionAddress: number): void {
@@ -224,7 +224,7 @@ function callReceiver(cpu: CPU, caller: CallFrame, code: PreparedCode, resume: n
 	const index = resume - 1;
 	const word = code.words[index];
 	if ((word & 0xff) !== DispatchOp.Refresh) return word;
-	return refreshWord(cpu, caller.executionImage, code, index, false) ? code.base[index] : encodeFixedValueCount(0) << 16;
+	return refreshCallWord(cpu, caller, code, index);
 }
 
 /** A receiver may discard part or all of the produced range without reading it. */

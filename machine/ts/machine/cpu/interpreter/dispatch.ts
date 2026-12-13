@@ -5,9 +5,9 @@ import {
 	LUA_FAULT_REASON_OUT_OF_MEMORY,
 } from '../../../spec/blua32/cop0';
 import { executionDomainBit } from '../../../spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES, instructionOp } from '../../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionABC, instructionOp } from '../../../spec/blua32/instruction_format';
 import { luaFaultMessageString } from '../../../spec/blua32/machine_strings';
-import { OpCode } from '../../../spec/blua32/opcode';
+import { OpCode, encodeFixedValueCount } from '../../../spec/blua32/opcode';
 import { ValueTag, type Value } from '../../../spec/blua32/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SHIFT } from '../../memory/mapped_page';
 import { type CPU, RunSignal, AcceptedInterruptKind } from '../cpu';
@@ -60,6 +60,13 @@ function selectDispatchOp(cpu: CPU, image: Blua32ExecutionImage, code: PreparedC
 		case FusionFirst.Add: return second === OpCode.SHL ? DispatchOp.FusedAddShl : op;
 		default: return second === OpCode.BXOR ? DispatchOp.FusedShrBxor : op;
 	}
+}
+
+// A store may have invalidated the CALL while its callee ran. A word no
+// longer backed selects zero results; the caller's next fetch takes the fault.
+export function refreshCallWord(cpu: CPU, caller: CallFrame, code: PreparedCode, index: number): number {
+	if (!refreshWord(cpu, caller.executionImage, code, index, false)) return instructionABC(0, 0, 0, encodeFixedValueCount(0));
+	return code.base[index];
 }
 
 // Verification keeps a skipped successor inside the function.
@@ -118,6 +125,23 @@ function handleRunLoopError(cpu: CPU, error: unknown): void {
 	}
 }
 
+// Only an admitted grant may finish a blocked store or start a new word.
+function admitGrant(cpu: CPU): RunResult | null {
+	const stops = cpu.runSignals & (RunSignal.HardHalted | RunSignal.MemoryBlocked | RunSignal.Returned | RunSignal.WaitingInterrupt);
+	if (stops !== 0) {
+		cpu.runSignals &= ~RunSignal.Returned;
+		return stops === RunSignal.Returned ? RunResult.Returned : RunResult.Halted;
+	}
+	if (cpu.runSignals & RunSignal.Yield) {
+		cpu.runSignals &= ~RunSignal.Yield;
+		return RunResult.Yielded;
+	}
+	if (cpu.instructionBudgetRemaining <= 0) return RunResult.Yielded;
+	// Finish any pending atomic remark with the stack published, before issuing guest work.
+	cpu.gc.finishFinalMark();
+	return null;
+}
+
 export function runLoop(cpu: CPU, instructionBudget: number): RunResult {
 	cpu.instructionBudgetRemaining = instructionBudget;
 	const thread = cpu.activeThread;
@@ -126,15 +150,8 @@ export function runLoop(cpu: CPU, instructionBudget: number): RunResult {
 	const preIrqMask = cpu.preMaskableInterruptExecutionHookDomainMask;
 	while (thread.currentFrame !== null) {
 		try {
-			const stops = cpu.runSignals & (RunSignal.HardHalted | RunSignal.MemoryBlocked | RunSignal.Returned | RunSignal.WaitingInterrupt);
-			if (stops !== 0) {
-				cpu.runSignals &= ~RunSignal.Returned;
-				return stops === RunSignal.Returned ? RunResult.Returned : RunResult.Halted;
-			}
-			if (cpu.runSignals & RunSignal.Yield) { cpu.runSignals &= ~RunSignal.Yield; return RunResult.Yielded; }
-			if (cpu.instructionBudgetRemaining <= 0) return RunResult.Yielded;
-			// Finish any pending atomic remark with the stack published, before issuing guest work.
-			cpu.gc.finishFinalMark();
+			const stop = admitGrant(cpu);
+			if (stop !== null) return stop;
 			if (cpu.pendingMemory.kind !== PendingMemoryKind.None) {
 				resumePendingMemoryOperation(cpu);
 				continue;

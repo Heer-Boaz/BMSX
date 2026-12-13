@@ -401,7 +401,6 @@ private:
 	u32 allocateTemplateTable(const TableTemplate&);
 	void executeSetList(CallFrame& frame, int table, u32 offset);
 	bool storeTableIndex(CallFrame&, Value base, Value key, Value value);
-	bool storeTableIntegerIndex(CallFrame&, Value base, int index, Value value);
 	bool storeTableFieldIndex(CallFrame&, Value base, StringId key, Value value, i32 ownSlot = TABLE_HASH_UNPROBED);
 	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);
 	void executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]);

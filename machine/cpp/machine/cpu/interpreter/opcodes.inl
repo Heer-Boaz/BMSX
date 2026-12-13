@@ -278,7 +278,7 @@ DISPATCH_LABEL(GETI) {
 			DISPATCH_NEXT(); \
 		} \
 		PUBLISH_SCALAR_FRONTIER(); \
-		if (storeTableIntegerIndex(FRAME, tableValue, b, value)) { \
+		if (storeTableIndex(FRAME, tableValue, valueInteger(b), value)) { \
 			DISPATCH_CONTINUE(); \
 		} \
 		RESUME_SCALAR_FRONTIER(); \
