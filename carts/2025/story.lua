@@ -239,8 +239,13 @@ story = {
 		pages = {
 			{ 'De wekker is verslagen...', 'Tijd voor de volgende uitdaging.' },
 		},
-		next = 'spiegel',
+		next = 'overgang_spiegel',
 		extended_next = 'overgang_tuesday_afternoon',
+	},
+
+	overgang_spiegel = {
+		kind = 'fade',
+		next = 'spiegel',
 	},
 
 	overgang_tuesday_afternoon = {
@@ -286,7 +291,7 @@ story = {
 					{ 'Maya:', '"Oké. School eerst."', '"Ik neem het op de kin."' },
 					{ 'Planning +2', 'Opdekin +1', 'Rust +1' },
 				},
-				next = 'tuesday_evening_study',
+				next = 'overgang_tuesday_evening_study',
 			},
 			{
 				label = '\"Ik ga even Persona 4 spelen. Dat is ook sociale vorming.\"',
@@ -300,7 +305,7 @@ story = {
 					{ '...en de planning ook.', 'Maar ja.', 'Prioriteiten.' },
 					{ 'Rust +2', 'Planning -1', 'Opdekin -1' },
 				},
-				next = 'tuesday_evening_gamen',
+				next = 'overgang_tuesday_evening_gamen',
 			},
 			{
 				label = '\"Ik optimaliseer mijn make-up. Getimed. Geen twijfel-lus.\"',
@@ -314,9 +319,14 @@ story = {
 					{ 'Maya:', '"Glow, maar getimed."', '"Ik ben geen spiegel-slachtoffer."' },
 					{ 'Make-up +1', 'Planning +1', 'Rust +1' },
 				},
-				next = 'tuesday_evening_makeup',
+				next = 'overgang_tuesday_evening_makeup',
 			},
 		},
+	},
+
+	overgang_tuesday_evening_study = {
+		kind = 'fade',
+		next = 'tuesday_evening_study',
 	},
 
 	tuesday_evening_study = {
@@ -331,6 +341,11 @@ story = {
 		next = 'overgang_tuesday_night',
 	},
 
+	overgang_tuesday_evening_gamen = {
+		kind = 'fade',
+		next = 'tuesday_evening_gamen',
+	},
+
 	tuesday_evening_gamen = {
 		kind = 'dialogue',
 		bg = 'gamen',
@@ -341,6 +356,11 @@ story = {
 			{ 'Dan kijk je op de klok.', 'Oei.' },
 		},
 		next = 'overgang_tuesday_night',
+	},
+
+	overgang_tuesday_evening_makeup = {
+		kind = 'fade',
+		next = 'tuesday_evening_makeup',
 	},
 
 	tuesday_evening_makeup = {
@@ -520,7 +540,7 @@ story = {
 					{ 'Je brein:', '"SAAI!"', 'Jij:', '"NEIN."' },
 					{ 'Planning +2', 'Opdekin +1', 'Rust +1' },
 				},
-				next = 'wednesday_evening_study',
+				next = 'overgang_wednesday_evening_study',
 			},
 			{
 				label = '\"Ik verdien ontspanning. Persona 4, kom mij halen.\"',
@@ -534,7 +554,7 @@ story = {
 					{ 'Tot je denkt:', '"Morgen… is morgen."', 'En morgen is… morgen.' },
 					{ 'Rust +2', 'Planning -2', 'Opdekin -1' },
 				},
-				next = 'wednesday_evening_gamen',
+				next = 'overgang_wednesday_evening_gamen',
 			},
 			{
 				label = '\"Outfit klaar. Haar oké. Morgen geen spiegel-paniek.\"',
@@ -548,9 +568,14 @@ story = {
 					{ 'Geen twijfel-lus.', 'Geen kleding-crisis.', 'Geen haar-paniek.' },
 					{ 'Make-up +1', 'Planning +1', 'Rust +1' },
 				},
-				next = 'wednesday_evening_makeup',
+				next = 'overgang_wednesday_evening_makeup',
 			},
 		},
+	},
+
+	overgang_wednesday_evening_study = {
+		kind = 'fade',
+		next = 'wednesday_evening_study',
 	},
 
 	wednesday_evening_study = {
@@ -565,6 +590,11 @@ story = {
 		next = 'overgang_wednesday_night',
 	},
 
+	overgang_wednesday_evening_gamen = {
+		kind = 'fade',
+		next = 'wednesday_evening_gamen',
+	},
+
 	wednesday_evening_gamen = {
 		kind = 'dialogue',
 		bg = 'gamen',
@@ -575,6 +605,11 @@ story = {
 			{ 'Je stopt.', 'Te laat.', 'Maar je stopt.' },
 		},
 		next = 'overgang_wednesday_night',
+	},
+
+	overgang_wednesday_evening_makeup = {
+		kind = 'fade',
+		next = 'wednesday_evening_makeup',
 	},
 
 	wednesday_evening_makeup = {
@@ -625,6 +660,11 @@ story = {
 			{ 'Make-up: buff.', 'Planning: weapon.', 'Opdekin: armor.' },
 			{ 'Tijd om naar school te gaan.' },
 		},
+		next = 'overgang_schoolpoort',
+	},
+
+	overgang_schoolpoort = {
+		kind = 'fade',
 		next = 'schoolpoort',
 	},
 

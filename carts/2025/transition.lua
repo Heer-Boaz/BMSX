@@ -242,7 +242,7 @@ function transition.register_states(states)
 					binding = 'background',
 					apply = apply_background,
 					keys = {
-						{ frame = fade_out_frames - 1, value = next_node.bg },
+						{ frame = fade_out_frames + fade_hold_frames // 2, value = next_node.bg },
 					},
 				}
 			end

@@ -15,9 +15,24 @@ local play<const> = function(t, extended)
 	t:press('KeyX', 4)
 	t:wait_until('intro', function() return session.node_id ~= 'title' end, 30)
 	local visited<const> = {}
+	local previous_bg
 	for i = 1, 1000 do
 		local id<const> = session.node_id
-		local bg<const> = story[id].bg
+		local node<const> = story[id]
+		local bg<const> = node.bg
+		if id == 'overgang_spiegel' then
+			local target<const> = story[node.next].bg
+			assert(director.background.imgid == previous_bg)
+			t:wait_until('background swap', function() return director.background.imgid == target end, 100)
+			assert(director.transition_visual.overlay.blend_color == p3_white_color, 'uncovered swap at ' .. id)
+			t:wait_until('fade complete', function() return session.node_id == node.next end, 100)
+			previous_bg = target
+		elseif node.kind == 'fade' or node.kind == 'transition' or node.kind == 'combat' then
+			previous_bg = nil
+		elseif bg then
+			assert(not previous_bg or previous_bg == bg, 'abrupt background change at ' .. id)
+			previous_bg = bg
+		end
 		if bg and not visited[id] then
 			assert(director.background.imgid == bg, 'wrong background at ' .. id)
 			assert(atlas.resolve(image.atlas_id(bg))._allocation ~= nil, 'background evicted at ' .. id)
