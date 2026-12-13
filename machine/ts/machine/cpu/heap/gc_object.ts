@@ -7,6 +7,3 @@ export const GC_RECORD_MASK = MAIN_RAM_SIZE - GC_RECORD_ALIGNMENT;
 export const GC_RECORD_LINK = 4;
 export const GC_OBJECT_PREFIX = GC_RECORD_ALIGNMENT;
 export const GC_OBJECT_LINK_BEFORE = 4;
-// A four-MiB RAM bank has 19 index bits at eight-byte record alignment.
-export const GC_GRAY_INDEX_BITS = 19;
-export const GC_GRAY_INDEX_MASK = (1 << GC_GRAY_INDEX_BITS) - 1;

@@ -32,6 +32,11 @@ struct RuntimeStepBoundary {
 	i64 cpuSliceConsumedCycles;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	DiagnosticGcProfile gc;
+	size_t ramBytes;
+	u32 heapCapacity;
+	u32 occupiedBytes;
+	size_t logicalBytes;
+	GcPhase phase;
 #endif
 
 	static RuntimeStepBoundary capture(const Runtime& runtime) {
@@ -48,6 +53,9 @@ struct RuntimeStepBoundary {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 			deviceScheduler.diagnosticCpuSliceCount, deviceScheduler.diagnosticCpuSliceConsumedCycles,
 			runtime.machine.cpu.diagnosticGcProfile(),
+			runtime.machine.memory.ramByteCount(), runtime.machine.cpu.heapAllocator().capacityBytes(),
+			runtime.machine.cpu.heapAllocator().occupiedBytes(), runtime.machine.cpu.luaHeap().usedBytes(),
+			runtime.machine.cpu.gcHeap().phase(),
 #else
 			0u, 0,
 #endif
@@ -105,7 +113,16 @@ inline void writeRuntimeStepRecords(const char* path, std::span<const RuntimeSte
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 		const auto& gcBefore = record.before.gc;
 		const auto& gcAfter = record.after.gc;
-		output << "{\"collections\":" << gcAfter.collections - gcBefore.collections
+		output << "{\"ramBytes\":" << record.after.ramBytes
+			<< ",\"heapCapacity\":" << record.after.heapCapacity
+			<< ",\"occupiedBytes\":" << record.after.occupiedBytes
+			<< ",\"logicalBytes\":" << record.after.logicalBytes
+			<< ",\"phase\":" << static_cast<u32>(record.after.phase)
+			<< ",\"collections\":" << gcAfter.collections - gcBefore.collections
+			<< ",\"fullCollections\":" << gcAfter.fullCollections - gcBefore.fullCollections
+			<< ",\"steps\":" << gcAfter.steps - gcBefore.steps
+			<< ",\"markAgainNanoseconds\":" << gcAfter.markAgainNanoseconds - gcBefore.markAgainNanoseconds
+			<< ",\"atomicNanoseconds\":" << gcAfter.atomicNanoseconds - gcBefore.atomicNanoseconds
 			<< ",\"totalNanoseconds\":" << gcAfter.totalNanoseconds - gcBefore.totalNanoseconds
 			<< ",\"rootsNanoseconds\":" << gcAfter.rootsNanoseconds - gcBefore.rootsNanoseconds
 			<< ",\"traceNanoseconds\":" << gcAfter.traceNanoseconds - gcBefore.traceNanoseconds

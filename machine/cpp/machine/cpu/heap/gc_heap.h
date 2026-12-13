@@ -21,20 +21,11 @@ enum class GcPhase : u32 { Pause, Mark, MarkAgain, Atomic, Sweep, Strings };
 // Bank numbers are stored in the RAM root cursor.
 enum class GcRootBank : u32 { None, SystemGlobals, Globals, Completion, End };
 
-static_assert(GC_GRAY_INDEX_MASK == GC_RECORD_MASK >> GC_RECORD_SHIFT);
 inline constexpr u32 GC_TRACE_HEAD = 4u;
 inline constexpr u32 GC_CHANGED_HEAD = 8u;
-// The visit lists are GC-owned, head-inserted chains. A remark keeps its own cursor.
-inline constexpr u32 GC_THREAD_VISITS = 12u;
-inline constexpr u32 GC_WEAK_VISITS = GC_THREAD_VISITS + sizeof(u32);
-inline constexpr u32 GC_TRACE_RECORD = GC_WEAK_VISITS + sizeof(u32);
+inline constexpr u32 GC_TRACE_RECORD = GC_CHANGED_HEAD + sizeof(u32);
 inline constexpr u32 GC_TRACE_CURSOR = GC_TRACE_RECORD + sizeof(u32);
-inline constexpr u32 GC_OPEN_REMARK_LINK = GC_TRACE_CURSOR + sizeof(u32);
-inline constexpr u32 GC_OPEN_REMARK_CELL = GC_OPEN_REMARK_LINK + sizeof(u32);
-// Independent of the weak-list head: remark revisits without consuming it.
-inline constexpr u32 GC_REMARK_VISIT_INDEX = GC_OPEN_REMARK_CELL + sizeof(u32);
-inline constexpr u32 GC_REMARK_STAGE = GC_REMARK_VISIT_INDEX + sizeof(u32);
-inline constexpr u32 GC_MODE_META = GC_REMARK_STAGE + sizeof(u32);
+inline constexpr u32 GC_MODE_META = GC_TRACE_CURSOR + sizeof(u32);
 inline constexpr u32 GC_ROOT_CURSOR = GC_MODE_META + sizeof(u32);
 inline constexpr u32 GC_EPOCH_WORK = GC_ROOT_CURSOR + sizeof(u32);
 inline constexpr u32 GC_LAST_EPOCH_WORK = GC_EPOCH_WORK + sizeof(u32);
@@ -51,17 +42,13 @@ inline constexpr u32 GC_PACE_PAID = GC_PACE_RUNWAY + sizeof(u32);
 inline constexpr u32 GC_PACE_PAY_AT = GC_PACE_PAID + sizeof(u32);
 inline constexpr u32 GC_OPEN_THREADS = GC_PACE_PAY_AT + sizeof(u32);
 inline constexpr u32 GC_EPHEMERON_HEAD = GC_OPEN_THREADS + sizeof(u32);
-inline constexpr u32 GC_EPHEMERON_PASS = GC_EPHEMERON_HEAD + sizeof(u32);
+inline constexpr u32 GC_WEAK_KEYS = GC_EPHEMERON_HEAD + sizeof(u32);
+inline constexpr u32 GC_WEAK_VALUES = GC_WEAK_KEYS + sizeof(u32);
 // lj_gc.c gc.estimate: logical bytes at the final mark, less what the sweep reclaimed.
-inline constexpr u32 GC_LIVE_ESTIMATE = GC_EPHEMERON_PASS + sizeof(u32);
+inline constexpr u32 GC_LIVE_ESTIMATE = GC_WEAK_VALUES + sizeof(u32);
 static_assert(HEAP_GC_CONTROL_OFFSET + GC_LIVE_ESTIMATE + sizeof(u32) <= HEAP_LOGICAL_OCCUPIED_OFFSET);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD) % (2 * sizeof(u32)) == 0u);
-static_assert((HEAP_GC_CONTROL_OFFSET + GC_OPEN_REMARK_LINK) % (2 * sizeof(u32)) == 0u);
-static_assert((HEAP_GC_CONTROL_OFFSET + GC_REMARK_VISIT_INDEX) % (2 * sizeof(u32)) == 0u);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_EPOCH_WORK) % (2 * sizeof(u32)) == 0u);
-inline constexpr u32 GC_VISIT_HEADER_BYTE = 3u;
-inline constexpr u8 GC_VISIT_MEMBER = 0x40u, GC_VISIT_WEAK_VALUES = 0x80u;
-
 class GcHeap {
 public:
 	GcHeap(CPU& cpu, LuaHeap& budget, Memory& memory, HeapAllocator& arena, StringPool& strings);
@@ -128,7 +115,6 @@ public:
 private:
 	void writeBlackTableValue(u32 table, Value value, Value key = valueNil());
 	void writeBlackClosedValue(u32 cell, Value value);
-	enum class RemarkStage : u32 { None, Threads, Weak, Roots, OpenValues, Trace, Ephemerons, ClearWeak };
 	u8 markColor(u32 address) const { return memory.readRamRecordByte(address + GC_COLOR_OFFSET); }
 	void color(u32 address, u8 mark) {
 		const u32 lane = address + GC_COLOR_OFFSET;
@@ -138,14 +124,11 @@ private:
 	void creditBarrierMarks();
 	bool markTable(u32 address, u32 queue = GC_TRACE_HEAD);
 	size_t traceTable(u32 address, size_t limit, i32 modeNode = -1);
-	size_t convergeEphemerons(size_t work, size_t limit);
+	size_t convergeEphemerons();
+	u8 traceEphemeronNodes(const TableRecord& table, u32 first, u32 end, bool reverse);
 	void traceTableEdges(const TableRecord&, u8 mode, u32 first = 0u, u32 end = UINT32_MAX);
 	size_t traceTableEntries(const TableRecord&, u8 mode, u32 next, size_t work, size_t limit);
-	u32 indexWord(u32 queue) const { return memory.readRamRecordWord(m_controlOffset + queue) & GC_GRAY_INDEX_MASK; }
 	void enqueue(u32 address, u32 link, u32 queue);
-	void linkVisit(u32 list, u32 address, u8 flags = 0u);
-	template<bool Drain, class Visitor> size_t visitList(u32 cursor, Visitor&& visitor, size_t allowance);
-	void requeueVisited(u32 address);
 	size_t markCell(u32 cell);
 	size_t trace(u32 address, bool atomic, size_t limit);
 	size_t traceRootBanks(size_t limit, size_t work);
@@ -153,20 +136,13 @@ private:
 	size_t traceThread(u32 thread, bool atomic, size_t limit, u32 cursor, bool resumed);
 	size_t resumeTrace(u32 record, bool atomic, size_t limit);
 	size_t traceQuantum(bool atomic, size_t limit, size_t work);
-	void prefetchGrayAhead(u32 index);
-	size_t remarkVisits(size_t allowance);
-	size_t remarkRoots(Value root0, Value root1, Value root2, size_t limit, size_t work, bool final);
+	void prefetchGrayAhead(u32 address);
+	void beginRemark();
+	size_t drainGray();
 	size_t accountEpochWork(size_t work);
 	size_t stepWork(Value root0, Value root1, Value root2, u32 growingThread, bool compactThreads, size_t limit);
-	size_t finalMarkWork(Value root0, Value root1, Value root2, bool scopedRoots, size_t limit);
-	RemarkStage remarkStage() const {
-		return static_cast<RemarkStage>(memory.readRamRecordWord(m_controlOffset + GC_REMARK_STAGE));
-	}
-	void setRemarkStage(RemarkStage stage) {
-		memory.writeRamRecordWord(m_controlOffset + GC_REMARK_STAGE, static_cast<u32>(stage));
-	}
-	size_t remarkOpenValues(size_t limit);
-	size_t clearWeakQuantum(size_t limit);
+	size_t remarkOpenValues();
+	size_t clearWeak(u32 queue);
 	u32 objectRecordAddress(u32 address, u8 kind) const;
 	bool markRecord(u32 address, u8 kind, u32 queue);
 	size_t sweepObjects(size_t allowance, u32 growingThread, bool compactThreads);
