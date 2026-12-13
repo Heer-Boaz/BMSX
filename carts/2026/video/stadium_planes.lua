@@ -107,7 +107,8 @@ local goal_mesh<const> = function(batch,variant,near_x,near_y,near_sc,far_x,far_
 		local l<const>,r<const> = math.max(0,-((-start)//step)),math.min(320,-((-start-4096)//step))
 		if l<r then
 			local a,b=(l*step-start)>>5,(r*step-start)>>5
-			if variant==0 then a,b=143-a,143-b else a,b=16+a,16+b end
+			-- The 128 mesh samples occupy U=8..135 between transparent ends.
+			if variant==0 then a,b=135-a,135-b else a,b=8+a,8+b end
 			local y<const>,ty<const> = near_y-1-j,255-((v>>16)&15)
 			quad(batch,l,r,y,l,r,y+1,a,b,ty,ty,stand_clut,stand_mode)
 		end

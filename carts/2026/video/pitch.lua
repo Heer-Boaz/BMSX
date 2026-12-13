@@ -21,7 +21,7 @@ local rom<const> = require('cartlib/rom_dir')
 local ball_spin<const>: *u8 = rom.resource('ic_ball_spin').addr
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 
-local turf<const> = require('video/field').draw
+local field<const> = require('video/field')
 local bound_match,bound_revision
 
 -- The World owns the page clear, command storage, fence and flip. Only
@@ -31,6 +31,11 @@ local draw<const> = function(component,batch)
 	gpu.draw_target(gp0.pair16(batch.target_x,batch.target_y+8),320|(224<<16))
 	art.begin_frame()
 	if game.phase<match_phase.field_entry then
+		if bound_match then
+			field.release()
+			film.release()
+			bound_match=nil
+		end
 		art.lighting(128);title.draw(batch,game);return
 	end
 	if bound_match~=game.id or bound_revision~=game.roster_revision then
@@ -39,7 +44,7 @@ local draw<const> = function(component,batch)
 	art.cycle(game.chroma)
 	local f<const> = game.result
 	local g<const> = game.special
-	art.lighting(g and g.light or (f and f.portrait>=0 and 80 or 128))
+	local ink<const> = art.lighting(g and g.light or (f and f.portrait>=0 and 80 or 128))
 	if f and (f.scene==finish.game_over or f.scene==finish.attract) then
 		film.release();art.lighting(128)
 		result_screen.stadium(batch,game.score);return
@@ -48,7 +53,8 @@ local draw<const> = function(component,batch)
 		if f.age>=19 and not f.dark and not f.retired then
 			local level<const> = math.min(8,15-((f.mixer>>8)&15))<<4
 			if level~=0 then
-				art.lighting(level);turf(game,batch,false);film.draw(batch,game,f,level)
+				field.draw(game,batch,false,art.lighting(level))
+				film.draw(batch,game,f,level)
 			end
 		end
 		art.lighting(math.min(8,15-(f.mixer>>12))<<4)
@@ -59,14 +65,14 @@ local draw<const> = function(component,batch)
 		card.draw(batch,game);return
 	end
 	if game.shootout and not (f and f.scene==finish.qualified and f.age>=65) then
-		turf(game,batch,true);shootout.draw(batch,game);scoreboard.draw(batch,game)
+		field.draw(game,batch,true,ink);shootout.draw(batch,game);scoreboard.draw(batch,game)
 		if f and f.portrait>=0 then result_screen.on_pitch(batch,f) end
 		return
 	end
 	if g and g.light==0 then
 		art.lighting(128);special.draw(batch,g);scoreboard.draw(batch,game);return
 	end
-	turf(game,batch,false)
+	field.draw(game,batch,false,ink)
 	if game.tick<0 then
 		scoreboard.draw(batch,game);return
 	end

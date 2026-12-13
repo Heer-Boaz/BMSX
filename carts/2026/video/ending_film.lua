@@ -8,6 +8,9 @@ local material<const> = require('cartlib/rom_dir').resource('ic_confetti').addr
 local strips<const>: *u8 = material+11*3584+32
 local phase_mode<const>,phase_uv<const> = {},{}
 local order<const>,xs<const>,ys<const>,scales<const> = {},{},{},{}
+-- These CLUTs live in the film workspace, never in the persistent
+-- palette directory used by the next cabinet session.
+local traded_kits<const> = {}
 local area,bound,confetti_bank
 
 local bind<const> = function(batch,match,f)
@@ -36,7 +39,7 @@ local bind<const> = function(batch,match,f)
 			p[0]=gp0.vram_to_vram;p[1]=gp0.pair16((own>>12)&1008,own>>22);p[2]=dest;p[3]=0x10020
 			p[4]=gp0.vram_to_vram;p[5]=gp0.pair16(((away>>12)&1008)+1,away>>22)
 			p[6]=dest+1;p[7]=0x10005;p=p+32
-			art.banks[0x180+i]=gp0.uv_clut(0,0,tx,ty)
+			traded_kits[i]=gp0.uv_clut(0,0,tx,ty)
 		end
 		batch.word_count=batch.word_count+176
 	end
@@ -70,25 +73,25 @@ local draw<const> = function(batch,match,f,level)
 	for j=1,count do
 		local i<const> = order[j]
 		local a<const> = i==23 and f.marshal or match.players[i]
-		local sc,lod,kit=scales[i],0,a.kit*2
+		local sc,lod,kit<const> = scales[i],0,a.kit*2
 		local goal<const>,model<const> = a.is_goalkeeper,a.film_model
 		if not goal and model<3 and sc<=0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		local x<const>,y<const> = xs[i],ys[i]
 		local id=a.graphic+lod
 		if goal and model==2 then id=id+0xf0d-0xb9 end
-		local swapped=kit
+		local shirt,body
 		if model==3 and f.ending==3 and f.traded[a.slot] then
-			swapped=0x180+i-(goal and 14 or 8)
-			if id>=0x16e9+(a.side==0 and 14 or 0)+(goal and 28 or 0)+11 then kit=swapped end
+			shirt=traded_kits[i]
+			if id>=0x16e9+(a.side==0 and 14 or 0)+(goal and 28 or 0)+11 then body=shirt end
 		end
-		art.draw(batch,id,kit,x,y,unit,unit)
+		art.draw(batch,id,kit,x,y,unit,unit,false,body)
 		if model==1 then
 			art.draw(batch,a.layer2+lod,kit,x,y,unit,unit)
 			art.draw(batch,a.layer3+lod,kit,x,y,unit,unit)
 		elseif model==3 and i~=23 then
 			if a.film_prop~=0 then art.draw(batch,a.film_prop,0,x,y,unit,unit) end
-			if a.film_shirt~=0 then art.draw(batch,a.film_shirt,swapped,x,y,unit,unit) end
+			if a.film_shirt~=0 then art.draw(batch,a.film_shirt,kit,x,y,unit,unit,false,shirt) end
 		end
 	end
 	-- 273a6: indexed confetti in front of the brigades and behind PF0.

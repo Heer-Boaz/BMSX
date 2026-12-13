@@ -37,13 +37,12 @@ local flags<const> = rom.resource('ic_flags').addr
 local colors<const> = rom.resource('ic_colors').addr
 local patch_count<const>: *word = colors
 local patches<const>: *ic_color_patch = colors+4
-local directory,cells,pens,grass_bank,grass_clut,hud_mode,active_pitch,hud,cluts
+local directory,cells,pens,hud_mode,hud,cluts
 local sources<const> = {}
 local previous<const> = {[0]=-1,-1,-1,-1,-1,-1}
 local chroma_row,chroma_phase
 local cycles<const> = rom.resource('ic_chroma').addr
-local field_pages<const> = {}
-local field_modes<const>,tile_modes<const>,tile_origins<const>,banks<const> = {},{},{},{}
+local tile_modes<const>,tile_origins<const>,banks<const> = {},{},{}
 bss tile_tags: word[1024]
 bss queued_tile: word[1024]
 local generation=0
@@ -57,17 +56,10 @@ local lighting<const> = function(level)
 	quad_color=gp0.draw_textured_quad|ink
 	rect_color=gp0.draw_textured_rectangle|ink
 	cell_color=(gp0.draw_raw_textured_rectangle_16x16&~0x01000000)|ink
+	return quad_color
 end
 
 local init<const> = function()
-	local clut<const> = vram.allocate(256,1,16,1)
-	grass_clut=clut
-	grass_bank=gp0.uv_clut(0,0,clut.x,clut.y)
-	for i=0,9 do
-		local page<const> = vram.allocate(128,256,128,256)
-		field_modes[i]=gp0.palette8_draw_mode(page.x,0,page.y,0)
-		field_pages[i]=page
-	end
 	hud=vram.allocate(128,256,128,256)
 	hud_mode=gp0.palette8_draw_mode(hud.x,0,hud.y,0)
 	upload(goal.addr+goal.len-65536,hud.x,hud.y,128,256)
@@ -138,22 +130,6 @@ local bind_teams<const> = function(match)
 	apply_colors(63)
 end
 
--- 6c12 selects the tile-strip descriptor. A pitch change replaces the
--- indexed VRAM pages; both pitches never need to be resident together.
-local active_shade
-local select_pitch<const> = function(pk,shade)
-	if active_pitch==pk and active_shade==shade then return grass_bank,quad_color end
-	local src=rom.resource(pk and 'ic_pk_pitch' or 'ic_pitch').addr
-	upload(src+512*shade,grass_clut.x,grass_clut.y,256,1);active_shade=shade
-	if active_pitch==pk then return grass_bank,quad_color end
-	active_pitch=pk;src=src+(pk and 512 or 2048)
-	for i=0,(pk and 5 or 9) do
-		local page<const> = field_pages[i]
-		upload(src,page.x,page.y,128,256);src=src+65536
-	end
-	return grass_bank,quad_color
-end
-
 local quad<const> = function(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,clut,mode)
 	if batch.word_count+10>batch.word_capacity then list.submit(batch);generation=generation+1 end
 	batch:mode(mode)
@@ -190,13 +166,13 @@ local banner<const> = function(batch,sx,sy,step)
 		(sy+y0*step)>>8,(sy+(y1-1)*step)>>8,banks[0x102],hud_mode)
 end
 
-local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror)
+local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror,clut)
 	local poses<const>: *ic_pose = directory
 	local pose<const>: *ic_pose = &poses[graphic]
 	local parts<const>: *ic_cell = cells
 	local left<const>,top<const> = s16(pose->left),s16(pose->top)
 	local material<const> = pose->material
-	local clut<const> = banks[(material&0x3fff)+palette_offset]
+	clut=clut or banks[(material&0x3fff)+palette_offset]
 	local flip_x<const> = (material&0x4000~=0)~=(not not mirror)
 	local flip_y<const> = material&0x8000~=0
 	for n=pose->first,pose->first+pose->count-1 do
@@ -252,4 +228,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,begin_frame=begin_frame,banks=banks,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}
+return {init=init,begin_frame=begin_frame,banks=banks,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,lighting=lighting,quad=quad,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}

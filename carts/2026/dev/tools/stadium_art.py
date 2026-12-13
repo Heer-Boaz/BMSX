@@ -61,8 +61,10 @@ def pack_stadium(rom, regions, out):
     assert net == [net[0]]*6
     assert (len(indices),len(ordinary),len(cheering)) == (96,15*4096,40*4096)
     # Give the 8-bit GP0 U coordinate three fractional F3 bits. Eight
-    # identical samples per pen, with space for the exclusive right vertex
-    # in either mirror direction. Only this one 16x16 mesh is expanded.
+    # identical samples per pen. The exclusive right vertex can reach
+    # seven samples beyond the mesh (step <= 256, U = step >> 5).
+    # Reserve one transparent pen on each side for both orientations.
     pens = tile(0xc534, net[0])
-    mesh = b''.join(bytes(16) + b''.join(bytes([p])*8 for p in pens[y:y+16]) for y in range(0,256,16))
+    mesh = b''.join(bytes(8) + b''.join(bytes([p])*8 for p in pens[y:y+16]) + bytes(8)
+                    for y in range(0,256,16))
     (out/'ic_stadium.bin').write_bytes(indices + palette + ordinary + ads + mesh + cheering)

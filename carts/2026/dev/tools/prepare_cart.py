@@ -48,6 +48,7 @@ if images:
 print('players: records, unique pen tiles, component cells, kit banks:',
       pack_players(program, regions, out))
 pack_goal(program, regions, out)
+pack_stadium(program,regions,out)
 pack_start(program,out)
 if images:
     from illustrations import export_images
@@ -73,7 +74,6 @@ pack_film(program,out)
 pack_confetti(program,regions,out)
 for stage in (1,8):
     print('field',stage,'texture pages, colours:',pack_pitch(program,regions,out,stage))
-pack_stadium(program,regions,out)
 env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy', QT_QPA_PLATFORM='offscreen')
 machine=[args.mame,'intcup94','-rompath',str(args.rom.resolve().parent),'-video','none','-nothrottle','-nosleep',
              '-frameskip','0','-skip_gameinfo','-noplugins','-autoboot_delay','0','-inipath','.',

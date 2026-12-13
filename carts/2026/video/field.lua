@@ -3,7 +3,10 @@ local gp0<const> = require('cartlib/gx/gp0')
 local dma<const> = require('cartlib/dma')
 local planes<const> = require('video/stadium_planes')
 local camera<const> = require('video/camera')
-local art<const> = require('video/indexed')
+local atlas<const> = require('cartlib/gx/atlas')
+local vram<const> = require('cartlib/gx/vram')
+local upload<const> = require('cartlib/gx/upload').packed16
+local rom<const> = require('cartlib/rom_dir')
 local divu<const> = require('game/words').divu
 
 -- 69b0 changes horizontal scroll only when the quantised zoom changes;
@@ -22,10 +25,53 @@ bss field_packets: word[224*3*10]
 local raster_x,raster_y,raster_pk,raster_ink,word_count,last_mode
 local previous_angle,previous_height,previous_focal,built
 
-local draw<const> = function(match,batch,pk)
+-- Field strips and their packet addresses have the same lifetime. The
+-- cabinet needs none of these pages, and penalties need just six of ten.
+local pages<const>,modes<const> = {},{}
+local palette,bank,active_pitch,active_shade
+
+local release_after<const> = function(count)
+	for i=#pages,count+1,-1 do
+		vram.release(pages[i])
+		pages[i]=nil
+	end
+end
+
+local release<const> = function()
+	release_after(0)
+	if palette then vram.release(palette) end
+	palette,active_pitch,raster_x=nil,nil,nil
+end
+
+local select_pitch<const> = function(pk,shade)
+	local src=rom.resource(pk and 'ic_pk_pitch' or 'ic_pitch').addr
+	if not palette then
+		palette=atlas.allocate(256,1,16,1)
+		bank=gp0.uv_clut(0,0,palette.x,palette.y)
+	end
+	upload(src+512*shade,palette.x,palette.y,256,1)
+	active_shade=shade
+	if active_pitch==pk then return end
+	active_pitch=pk
+	local count<const> = pk and 6 or 10
+	release_after(count)
+	for i=#pages+1,count do
+		local page<const> = atlas.allocate(128,256,128,256)
+		pages[i]=page
+		modes[i-1]=gp0.palette8_draw_mode(page.x,0,page.y,0)
+	end
+	src=src+(pk and 512 or 2048)
+	for i=0,count-1 do
+		local page<const> = pages[i+1]
+		upload(src+i*65536,page.x,page.y,128,256)
+	end
+end
+
+local draw<const> = function(match,batch,pk,ink)
 	local c<const>,rim<const> = match.tracking,pk and 496 or 432
 	if not previous_angle then planes.init() end
-	local bank<const>,ink<const> = art.select_pitch(pk,(pk or match.round==1) and 0 or match.turf+1)
+	local shade<const> = (pk or match.round==1) and 0 or match.turf+1
+	if active_pitch~=pk or active_shade~=shade then select_pitch(pk,shade) end
 	local edge<const> = camera.field_edge(c,match.scroll_y,rim)
 	if previous_angle~=c.projected_angle or previous_height~=c.projected_height or previous_focal~=c.projected_focal then
 		previous_angle,previous_height,previous_focal=c.projected_angle,c.projected_height,c.projected_focal
@@ -53,7 +99,6 @@ local draw<const> = function(match,batch,pk)
 	end
 	if raster_x~=match.scroll_x or raster_y~=match.scroll_y or raster_pk~=pk or raster_ink~=ink then
 		raster_x,raster_y,raster_pk,raster_ink=match.scroll_x,match.scroll_y,pk,ink
-		local modes<const> = art.field_modes
 		local p: *word = &field_packets[0]
 		last_mode=-1
 		local mid<const> = (pk and 0x10000 or 0x18000)-(match.scroll_x<<8)
@@ -110,4 +155,4 @@ local draw<const> = function(match,batch,pk)
 	batch.draw_mode=last_mode
 	if edge<223 then planes.terrace(batch,match,pk,223-edge,rays[edge].dx,0x6c000+rays[edge].x-(match.scroll_x<<8)) end
 end
-return {draw=draw}
+return {draw=draw,release=release}
