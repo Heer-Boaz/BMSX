@@ -1,3 +1,4 @@
+local image<const> = require('cartlib/gx/image')
 local object_2d<const> = require('cartlib/world/object_2d')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local visual_2d<const> = require('cartlib/component/visual_2d_component')
@@ -35,13 +36,15 @@ setmetatable(option_visual, { __index = visual_2d })
 
 function option_visual:draw_option(draw)
 	self:resolve_pose()
-	local source<const> = self.frames[self.animation_owner.option_anim_index]
+	local owner<const> = self.animation_owner
+	local frames<const>: *word = owner.option_frames
+	local source<const>: *gx_image = frames[owner.option_anim_index - 1]
 	if self._translation_only then
-		source:blit(draw, self.wox, self.woy)
+		image.blit(source, draw, self.wox, self.woy)
 	else
-		source:draw_affine(draw, self.wox, self.woy,
-			self.wxx * source.width, self.wxy * source.width,
-			self.wyx * source.height, self.wyy * source.height,
+		image.draw_affine(source, draw, self.wox, self.woy,
+			self.wxx * (source.size & 0xffff), self.wxy * (source.size & 0xffff),
+			self.wyx * (source.size >> 16), self.wyy * (source.size >> 16),
 			0, 0xffffffff, gp0.draw_mode_blend_half)
 	end
 end
@@ -49,7 +52,6 @@ end
 function option_visual.new(owner)
 	local self<const>, input<const> = visual_2d.new(owner, owner, 'option_visual')
 	setmetatable(self, option_visual)
-	self.frames = input.frames
 	self.animation_owner = input.animation_owner
 	self:set_draw_function(option_visual.draw_option)
 	return self

@@ -1,4 +1,3 @@
-local image<const> = require('cartlib/gx/image')
 local command_list<const> = require('cartlib/gx/command_list')
 local gp0<const> = require('cartlib/gx/gp0')
 local tile_layer_row<const> = require('cartlib/component/tile_layer_row')
@@ -8,16 +7,6 @@ local affine_batch<const> = require('cartlib/gx/affine_batch')
 local tile_layer_component<const> = {}
 tile_layer_component.__index = tile_layer_component
 setmetatable(tile_layer_component, { __index = visual_2d_component })
-
-local resolve_source<const> = function(self, imgid)
-	local sources_by_imgid<const> = self._sources_by_imgid
-	local source = sources_by_imgid[imgid]
-	if source == nil then
-		source = image.resolve(imgid)
-		sources_by_imgid[imgid] = source
-	end
-	return source
-end
 
 local configure_rows<const> = function(self, previous_tile_count)
 	local slots_by_tile_index<const> = self._slots_by_tile_index
@@ -54,10 +43,6 @@ function tile_layer_component.new(owner, configuration, id_local)
 	local self<const>, input<const> = visual_2d_component.new(owner, configuration, id_local or 'tile_layer')
 	setmetatable(self, tile_layer_component)
 	self._sources = {}
-	-- Semantic image ids resolve once. Ordered row views retain the source
-	-- records themselves, so texture admission may publish live VRAM placement
-	-- independently of IMGDEC or DMA completion.
-	self._sources_by_imgid = {}
 	self._slots_by_tile_index = {}
 	self._rows = { placement_revision = 0 }
 	self._row_count = 0
@@ -85,10 +70,7 @@ end
 function tile_layer_component:set_tile(index, imgid)
 	local sources<const> = self._sources
 	local previous<const> = sources[index]
-	local source
-	if imgid then
-		source = resolve_source(self, imgid)
-	end
+	local source<const> = imgid
 	if previous == source then
 		return
 	end
@@ -153,7 +135,7 @@ end
 
 function tile_layer_component:fill(imgid, tile_count, columns)
 	self:resize(tile_count, columns)
-	local source<const> = resolve_source(self, imgid)
+	local source<const> = imgid
 	local sources<const> = self._sources
 	for index = 1, tile_count do
 		sources[index] = source
@@ -163,7 +145,7 @@ end
 -- Animated tile families replace already-populated cells. This intentionally
 -- avoids structural mutation checks and preserves each row's dense ordering.
 function tile_layer_component:replace_indexed_tiles(indices, index_count, imgid)
-	local source<const> = resolve_source(self, imgid)
+	local source<const> = imgid
 	local sources<const> = self._sources
 	local rows<const> = self._rows
 	local slots_by_tile_index<const> = self._slots_by_tile_index

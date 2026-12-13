@@ -1,3 +1,4 @@
+import { SceneAssetSources } from './asset_sources';
 import type { ResourceIdentity } from '../../../common/resource';
 import { resourceIdentityKey } from '../../../common/resource';
 import type { EditorTextModel } from '../../../editor/model/text_model';
@@ -85,7 +86,9 @@ export class SceneSourceDocuments {
 		const snapshot = generation.snapshot;
 		let projection = this.visualProjections.get(snapshot);
 		if (projection === undefined) {
-			projection = new SceneVisualProjection(this.getPrefabSources(snapshot), this.getSpatialProjection(model, document)!);
+			const prefabs = this.getPrefabSources(snapshot);
+			const assets = new SceneAssetSources(prefabs.reader, this.catalog.getSourceContexts(model.resource.contextId));
+			projection = new SceneVisualProjection(prefabs, this.getSpatialProjection(model, document)!, assets);
 			this.visualProjections.set(snapshot, projection);
 		}
 		return projection;

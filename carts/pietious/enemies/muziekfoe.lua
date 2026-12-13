@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 local div_toward_zero<const> = require('cartlib/util/div_toward_zero')
 local velocity<const> = require('cartlib/velocity')
@@ -158,7 +159,7 @@ function muziekfoe.register()
 		},
 		defaults = {
 			order = 250,
-			imgid = 'muziekfoe',
+			imgid = rom.image_muziekfoe_addr,
 			damage = 4,
 			max_health = 3,
 			health = 3,

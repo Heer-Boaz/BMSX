@@ -1,29 +1,29 @@
+local assets<const> = require('bmsx/assets')
 -- Pietious owns bounded retained collision output storage. Source geometry is
 -- measured once from this cart's actual ROM bindings, never from live visuals.
 local pool<const> = require('cartlib/collision/geometry_pool')
 local collision_2d<const> = require('cartlib/collision/collision_2d')
 local sprite_shape<const> = require('cartlib/collision/sprite_shape')
 local shape<const> = require('cartlib/collision/collision_shape')
-local assets<const> = require('bmsx/assets')
 
-local sprite_sources<const> = {
-	'pietolon_stand_r', 'pietolon_walk_r', 'pietolon_jump_r', 'sword_r',
-	'pietolon_hit_r', 'pietolon_slash_r', 'pietolon_jumpslash_r',
-	'pietolon_stairs_up_1', 'pietolon_stairs_up_2',
-	'pietolon_stairs_down_1', 'pietolon_stairs_down_2',
-	'pietolon_pause_seated', 'pietolon_pause_stuck_1', 'pietolon_pause_stuck_2',
-	'pietolon_recover_r', 'pietolon_dying_1', 'pietolon_dying_2',
-	'pietolon_dying_3', 'pietolon_dying_4', 'pietolon_dying_5',
-	'boekfoe_closed', 'boekfoe_open',
-	'boekfoe_paper', 'cloud_1', 'cloud_2', 'crossfoe', 'crossfoe_turned',
-	'marspeinenaardappel', 'meijter_r', 'meijter_dr', 'meijter_up',
-	'muziekfoe', 'muzieknootfoe', 'stafffoe', 'staffspawn', 'vlok',
-	'zakfoe_stand', 'zakfoe_jump', 'zakfoe_recover', 'stone', 'stone_broken',
-	'ammo', 'item_health', 'world_key', 'map', 'halo', 'pepernoot_16',
-	'spyglass', 'item_lamp', 'schoentjes', 'item_greenvase', 'elevator_platform',
+rodata sprite_sources: word[] = {
+	assets.image_pietolon_stand_r_addr, assets.image_pietolon_walk_r_addr, assets.image_pietolon_jump_r_addr, assets.image_sword_r_addr,
+	assets.image_pietolon_hit_r_addr, assets.image_pietolon_slash_r_addr, assets.image_pietolon_jumpslash_r_addr,
+	assets.image_pietolon_stairs_up_1_addr, assets.image_pietolon_stairs_up_2_addr,
+	assets.image_pietolon_stairs_down_1_addr, assets.image_pietolon_stairs_down_2_addr,
+	assets.image_pietolon_pause_seated_addr, assets.image_pietolon_pause_stuck_1_addr, assets.image_pietolon_pause_stuck_2_addr,
+	assets.image_pietolon_recover_r_addr, assets.image_pietolon_dying_1_addr, assets.image_pietolon_dying_2_addr,
+	assets.image_pietolon_dying_3_addr, assets.image_pietolon_dying_4_addr, assets.image_pietolon_dying_5_addr,
+	assets.image_boekfoe_closed_addr, assets.image_boekfoe_open_addr,
+	assets.image_boekfoe_paper_addr, assets.image_cloud_1_addr, assets.image_cloud_2_addr, assets.image_crossfoe_addr, assets.image_crossfoe_turned_addr,
+	assets.image_marspeinenaardappel_addr, assets.image_meijter_r_addr, assets.image_meijter_dr_addr, assets.image_meijter_up_addr,
+	assets.image_muziekfoe_addr, assets.image_muzieknootfoe_addr, assets.image_stafffoe_addr, assets.image_staffspawn_addr, assets.image_vlok_addr,
+	assets.image_zakfoe_stand_addr, assets.image_zakfoe_jump_addr, assets.image_zakfoe_recover_addr, assets.image_stone_addr, assets.image_stone_broken_addr,
+	assets.image_ammo_addr, assets.image_item_health_addr, assets.image_world_key_addr, assets.image_map_addr, assets.image_halo_addr, assets.image_pepernoot_16_addr,
+	assets.image_spyglass_addr, assets.image_item_lamp_addr, assets.image_schoentjes_addr, assets.image_item_greenvase_addr, assets.image_elevator_platform_addr,
 }
 local sprite_slot_bytes = 0
-for index = 1, #sprite_sources do
+for index = 0, #sprite_sources - 1 do
 	local bytes<const> = sprite_shape.image(sprite_sources[index]).bytes
 	if bytes > sprite_slot_bytes then sprite_slot_bytes = bytes end
 end

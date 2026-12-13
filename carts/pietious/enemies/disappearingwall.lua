@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local prefab<const> = require('cartlib/world/prefab')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
@@ -39,7 +40,7 @@ function disappearingwall.register()
 			direction = nil,
 			width_tiles = 1,
 			height_tiles = 1,
-			tiletype = 'frontworld_l',
+			tiletype = rom.image_frontworld_l_addr,
 			enemy_kind = 'disappearingwall',
 		},
 	})

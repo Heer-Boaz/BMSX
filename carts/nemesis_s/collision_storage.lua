@@ -1,10 +1,10 @@
+local assets<const> = require('bmsx/assets')
 -- Cart-owned retained collision storage. Area/projectile slots are exact
 -- four-vertex outputs; packed actor slots use this cart's actual source bound.
 local pool<const> = require('cartlib/collision/geometry_pool')
 local collision_2d<const> = require('cartlib/collision/collision_2d')
 local sprite_shape<const> = require('cartlib/collision/sprite_shape')
 local shape<const> = require('cartlib/collision/collision_shape')
-local assets<const> = require('bmsx/assets')
 require('constants')
 
 local actor_sources<const> = {
@@ -57,7 +57,7 @@ for index = 1, #actor_sources do
 	if bytes > actor_slot_bytes then actor_slot_bytes = bytes end
 end
 
-local sprite_slot_bytes<const> = sprite_shape.image(assets_enemy_bullet).bytes
+local sprite_slot_bytes<const> = sprite_shape.image(assets.image_enemy_bullet_addr).bytes
 bss sprite_geometry: word[4096]
 bss area_geometry: word[4096]
 bss actor_geometry: word[16384]

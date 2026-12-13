@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
@@ -17,7 +18,7 @@ setmetatable(sneeuwpop_ray, { __index = object_2d })
 local sneeuwpop_ray_expand_timeline_id<const> = 'nemesis_s.enemy.sneeuwpop_ray.expand'
 local sneeuwpop_ray_contract_timeline_id<const> = 'nemesis_s.enemy.sneeuwpop_ray.contract'
 local new_ray_strip<const> = tile_strip_component.factory({
-	imgid = assets_sneeuwpop_ray,
+	imgid = rom.image_sneeuwpop_ray_addr,
 	step_x = -sneeuwpop_ray_tile_size,
 	step_y = -sneeuwpop_ray_tile_size,
 	first_tile = 0,

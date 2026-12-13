@@ -166,24 +166,19 @@ end
 function collider_2d_component:admit_sprite_image(image_id)
 	local binding<const> = sprite_shape.image(image_id)
 	if binding.bytes > self.geometry_pool.slot_bytes then error('sprite image exceeds the admitted collider geometry slot') end
-	self._sprite_images[image_id] = binding
 	self._sprite_image_id = nil
 end
 
 function collider_2d_component:set_sprite(sprite)
 	if self.sprite == sprite then return self end
-	local images
-	local required
 	if sprite ~= nil then
 		if sprite._collider ~= nil and sprite._collider ~= self then error('sprite geometry already belongs to another collider binding') end
-		images, required = sprite_shape.admit(sprite)
-		self:reserve_geometry(required)
+		self:reserve_geometry(sprite_shape.admit(sprite))
 	end
 	local previous<const> = self.sprite
 	if previous ~= nil then previous._collider = nil end
 	self.sprite = sprite
 	self._sprite_image_id = nil
-	self._sprite_images = images
 	if sprite == nil then return self end
 	sprite._collider = self
 	self._shape_asset = nil

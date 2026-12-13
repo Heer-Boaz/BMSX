@@ -1,3 +1,4 @@
+local assets<const> = require('bmsx/assets')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
@@ -5,7 +6,6 @@ local prefab<const> = require('cartlib/world/prefab')
 local velocity<const> = require('cartlib/velocity')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local world<const> = require('cartlib/world/world')
-local assets<const> = require('bmsx/assets')
 local enemy<const> = require('enemies/enemy')
 local stage_scroll_follower_component<const> = require('stage_scroll_follower_component')
 require('constants')
@@ -27,7 +27,7 @@ end
 
 function bel:center()
 	local sprite<const> = self.sprite_component
-	self.sprite_component:set_imgid(assets_bel_middle)
+	self.sprite_component:set_imgid(assets.image_bel_middle_addr)
 	sprite.flip_h = false
 	sprite:set_attachment_origin(0, 0)
 	self.collider:set_local_origin(0, 0)
@@ -72,7 +72,7 @@ end
 
 function bel:enter_left()
 	local sprite<const> = self.sprite_component
-	self.sprite_component:set_imgid(assets_bel_side)
+	self.sprite_component:set_imgid(assets.image_bel_side_addr)
 	sprite.flip_h = false
 	sprite:set_attachment_origin(-bel_side_offset_x, bel_side_offset_y)
 	self.collider:set_local_origin(-bel_side_offset_x, bel_side_offset_y)
@@ -83,7 +83,7 @@ end
 
 function bel:enter_right()
 	local sprite<const> = self.sprite_component
-	self.sprite_component:set_imgid(assets_bel_side)
+	self.sprite_component:set_imgid(assets.image_bel_side_addr)
 	sprite.flip_h = true
 	sprite:set_attachment_origin(bel_side_offset_x, bel_side_offset_y)
 	self.collider:set_local_origin(bel_side_offset_x, bel_side_offset_y)
@@ -203,7 +203,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_bel_fsm }),
 		},
 		defaults = {
-			imgid = assets_bel_middle,
+			imgid = assets.image_bel_middle_addr,
 			order = bel_draw_z,
 			max_health = bel_health,
 			small_fry = false,

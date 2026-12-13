@@ -295,9 +295,9 @@ function model_batch:submit(draw)
 		if texture == nil then
 			draw:triangle_words_batch(self.commands, self.xy0, self.xy1, self.xy2, sorted_order, last, first)
 		else
-			atlas.admit(texture._texture)
+			atlas.admit(texture)
 			draw:textured_triangle_words_batch(self.commands, self.xy0, self.xy1, self.xy2,
-				self.uv0, self.uv1, self.uv2, sorted_order, first, last, texture._blit_draw_mode)
+				self.uv0, self.uv1, self.uv2, sorted_order, first, last, gp0.direct16_draw_mode(texture.x, texture.y, gp0.draw_mode_blend_half))
 		end
 		first = last+1
 	end

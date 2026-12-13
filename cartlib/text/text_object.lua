@@ -404,7 +404,10 @@ function text_object.initialize(self)
 	local font<const> = component.font
 	self.char_width_uses_font = input.char_width == nil
 	self.char_width = input.char_width
-	if self.char_width == nil then self.char_width = font.items[0x61].width end
+	if self.char_width == nil then
+		local glyph<const>: *gx_image = font.items[0x61]
+		self.char_width = glyph.size & 0xffff
+	end
 	self.blank_lines = input.blank_lines
 	if self.blank_lines == nil then self.blank_lines = 0 end
 	local line_height<const> = line_advance(font, self.blank_lines)
@@ -633,7 +636,8 @@ function text_object:set_font(font)
 	self.text_component.font = font
 	self.text_component.line_height = line_advance(font, self.blank_lines)
 	if self.char_width_uses_font then
-		self.char_width = font.items[0x61].width
+		local glyph<const>: *gx_image = font.items[0x61]
+		self.char_width = glyph.size & 0xffff
 	end
 	local rect<const> = self.text_component.layout_rect
 	self.maximum_characters_per_line = self.text_component.wrap_chars

@@ -1,3 +1,4 @@
+local assets<const> = require('bmsx/assets')
 local sprite_component<const> = require('cartlib/component/sprite_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
@@ -5,7 +6,6 @@ local prefab<const> = require('cartlib/world/prefab')
 local timeline<const> = require('cartlib/timeline/timeline')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local world<const> = require('cartlib/world/world')
-local assets<const> = require('bmsx/assets')
 local enemy<const> = require('enemies/enemy')
 local ground_foe<const> = require('enemies/ground_foe')
 local chimney_wreck<const> = require('effects/chimney_wreck')
@@ -19,7 +19,7 @@ setmetatable(rook_generator, { __index = ground_foe })
 local generation_started_event<const> = 'rook_generator.generation.started'
 local spawn_event<const> = 'rook_generator.spawn'
 local opening_frames<const> = timeline.build_frame_sequence({
-	{ value = assets_rook_generator_open, hold = rook_generator_opening_updates },
+	{ value = assets.image_rook_generator_open_addr, hold = rook_generator_opening_updates },
 })
 local spawn_keys<const> = {}
 for spawn_index = 1, rook_generator_spawn_count do
@@ -40,12 +40,12 @@ end
 
 function rook_generator:enter_closed()
 	self.vulnerable = false
-	self.sprite_component:set_imgid(assets_rook_generator_closed)
+	self.sprite_component:set_imgid(assets.image_rook_generator_closed_addr)
 end
 
 function rook_generator:enter_generating()
 	self.vulnerable = true
-	self.sprite_component:set_imgid(assets_rook_generator_open)
+	self.sprite_component:set_imgid(assets.image_rook_generator_open_addr)
 end
 
 function rook_generator:spawn_rook(_state, rise_distance)
@@ -153,7 +153,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_rook_generator_fsm }),
 		},
 		defaults = {
-			imgid = assets_rook_generator_closed,
+			imgid = assets.image_rook_generator_closed_addr,
 			order = rook_generator_draw_z,
 			max_health = rook_generator_health,
 			body_width = rook_generator_width,

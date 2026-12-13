@@ -64,14 +64,18 @@ function tile_layer_row.set_source(row, slot, source)
 	if source == nil then
 		write_packet(row, slot, nil, nil, nil, nil)
 	else
-		write_packet(row, slot, source, source._blit_draw_mode, source._size_word, source._blit_uv_word)
+		local item<const>: *gx_image = source
+		local page<const>: *gx_page = item.page
+		write_packet(row, slot, source, page.mode, item.size, item.uv0 | page.clut)
 	end
 end
 
 -- A page-local cell shares its sheet's placement. The row already stores the
 -- cell's UV and extent; there is no separate drawable object per cell.
 function tile_layer_row.set_cell(row, slot, sheet, u, v)
-	write_packet(row, slot, sheet, sheet._blit_draw_mode, row.cell_size_word, gp0.uv(u, v) | (sheet._blit_uv_word & 0xffff0000))
+	local item<const>: *gx_image = sheet
+	local page<const>: *gx_page = item.page
+	write_packet(row, slot, sheet, page.mode, row.cell_size_word, gp0.uv(u, v) | page.clut)
 end
 
 function tile_layer_row.configure(row, row_index, cell_size_word, mirror_stride)
@@ -113,9 +117,10 @@ function tile_layer_row.refresh_packets(rows, row_count)
 			local primary = slot
 			if stride ~= 0 and slot > stride then primary = slot - stride end
 			-- A move changes the page and CLUT, not the selected rectangle.
-			local source<const> = sources[primary]
-			write_packet(row, primary, source, source._blit_draw_mode, row.size_words[primary],
-				(row.uv_words[primary] & 0xffff) | (source._blit_uv_word & 0xffff0000))
+			local source<const>: *gx_image = sources[primary]
+			local page<const>: *gx_page = source.page
+			write_packet(row, primary, source, page.mode, row.size_words[primary],
+				(row.uv_words[primary] & 0xffff) | page.clut)
 		end
 	end
 	rows.placement_revision = revision

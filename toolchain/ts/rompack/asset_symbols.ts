@@ -1,5 +1,6 @@
+import { emitGxRecords } from './gx_link';
 import { hashAssetId, compareAssetTokens, type AssetToken } from '../../../machine/ts/rompack/tokens';
-import { audioStreamIndices, type AudioMeta, type RomAsset } from './assets';
+import { audioStreamIndices, type ImgMeta, type TextureMeta, type AudioMeta, type RomAsset } from './assets';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 
@@ -12,6 +13,9 @@ export type RomAssetSymbol = {
 	address: number;
 	byteLength: number;
 	audio?: AudioMeta;
+	image?: ImgMeta;
+	imageName?: string;
+	texture?: TextureMeta;
 };
 
 export type RomAssetSymbolModule = {
@@ -40,8 +44,8 @@ function sanitizeAssetSymbolSegment(value: string): string {
 	return first >= 48 && first <= 57 ? `_${out}` : out;
 }
 
-function buildAssetSymbolName(asset: RomAsset): string {
-	return `${sanitizeAssetSymbolSegment(asset.type)}_${sanitizeAssetSymbolSegment(asset.resid)}`;
+export function romAssetSymbolName(type: string, id: string): string {
+	return `${sanitizeAssetSymbolSegment(type)}_${sanitizeAssetSymbolSegment(id)}`;
 }
 
 function assetIsPublicRomPayload(asset: RomAsset): asset is RomAsset & { start: number; end: number } {
@@ -59,23 +63,31 @@ export function collectRomAssetSymbols(
 	const names = new Map<string, string>();
 	for (let index = 0; index < assetList.length; index += 1) {
 		const asset = assetList[index];
-		if (!assetIsPublicRomPayload(asset)) {
+		if (!asset.imgmeta && !assetIsPublicRomPayload(asset)) {
 			continue;
 		}
 		const payloadId = asset.payload_id === undefined ? defaultPayloadId : asset.payload_id;
-		const name = buildAssetSymbolName(asset);
+		const base = romAssetSymbolName(asset.type, asset.resid);
+		// An image's payload is its collision data. The image address itself
+		// belongs to a different section, assigned by the BLua linker.
+		const name = asset.imgmeta ? 'collision_' + base : base;
 		const previous = names.get(name);
 		if (previous !== undefined) throw new Error(`ROM assets '${previous}' and '${asset.resid}' both export '${name}'.`);
 		names.set(name, asset.resid);
+		const start = asset.imgmeta ? asset.collision_bin_start : asset.start!;
+		const end = asset.imgmeta ? asset.collision_bin_end! : asset.end!;
 		symbols.push({
 			name,
 			audio: asset.audiometa,
+			image: asset.imgmeta,
+			imageName: asset.imgmeta ? base : undefined,
+			texture: asset.texturemeta,
 			assetId: asset.resid,
 			assetType: asset.type,
 			payloadId,
-			offset: asset.start,
-			address: romBaseByPayloadId[payloadId] + asset.start,
-			byteLength: asset.end - asset.start,
+			offset: start === undefined ? 0 : start,
+			address: start === undefined ? 0 : romBaseByPayloadId[payloadId] + start,
+			byteLength: start === undefined ? 0 : end - start,
 		});
 	}
 	return symbols;
@@ -94,6 +106,7 @@ export function buildRomAssetSymbolModuleSourceFromSymbols(symbols: ReadonlyArra
 		if (symbol.assetType === 'audio') audio.set(symbol.assetId, symbol);
 	}
 	lines.push('}');
+	emitGxRecords(symbols, lines);
 	// References go through the exported table so the same link expression
 	// patches both ordinary operands and words in these spans.
 	if (maps.length) {

@@ -1,7 +1,8 @@
+local image<const> = require('cartlib/gx/image')
+local rom<const> = require('bmsx/assets')
 local fixture<const> = require('tests/carts/nemesis_s/fixture')
 local command_list<const> = require('cartlib/gx/command_list')
 local gp0<const> = require('cartlib/gx/gp0')
-local image<const> = require('cartlib/gx/image')
 local sprite_component<const> = require('cartlib/component/sprite_component')
 local player_state_module<const> = require('player/player_state')
 local player_start<const> = require('player/player_start')
@@ -68,7 +69,7 @@ return {
 			player.options[1].x, player.options[1].y = 25, 50
 			player.options[2].x, player.options[2].y = 33, 60
 
-			visual:set_imgid(assets_player_u)
+			visual:set_imgid(rom.image_metallion_u_addr)
 			visual:set_presentation_origin(-4, 2)
 			pose:set_global_position(57, 33)
 			local body_pose<const> = body:resolve_pose()
@@ -88,10 +89,11 @@ return {
 			command_list.begin(actual, gp0.draw_mode_blend_half, 0)
 			command_list.begin(expected, gp0.draw_mode_blend_half, 0)
 			visual:draw(actual)
-			local option_source<const> = player.option_sources[player.option_anim_index]
-			option_source:blit(expected, 25, 50)
-			option_source:blit(expected, 33, 60)
-			image.resolve(assets_player_u):blit(expected, 53, 35)
+			local frames<const>: *word = player.option_frames
+			local option_source<const> = frames[player.option_anim_index - 1]
+			image.blit(option_source, expected, 25, 50)
+			image.blit(option_source, expected, 33, 60)
+			image.blit(rom.image_metallion_u_addr, expected, 53, 35)
 			assert(actual.word_count == expected.word_count,
 			'changing the vessel image dropped its retained option draw batch')
 			for index = 0, expected.word_count - 1 do

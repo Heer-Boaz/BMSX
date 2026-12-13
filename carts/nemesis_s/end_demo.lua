@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local world_object<const> = require('cartlib/world/world_object')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
@@ -158,8 +159,8 @@ local finish<const> = function(self)
 end
 
 function end_demo:begin()
-	atlas.load('font')
-	atlas.load('end_demo')
+	atlas.load(rom.texture_font)
+	atlas.load(rom.texture_end_demo)
 	self.presentation = scene_library.instantiate(end_demo_scene.id)
 end
 

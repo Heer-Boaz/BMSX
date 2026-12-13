@@ -1,3 +1,4 @@
+import { GX_IMAGE_BYTES, GX_IMAGE_TILES_OFFSET, readGxImage } from '../../../../toolchain/ts/rompack/gx_link';
 import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
 import { isNil, numberToHost } from '../../../../machine/ts/machine/cpu/values/value';
 import { luaFloorDivide } from '../../../../machine/ts/spec/blua32/numeric';
@@ -19,7 +20,7 @@ type Appearance = { readonly generation: number; readonly domain: ResourceDomain
 	readonly x: number; readonly y: number; readonly flipH: boolean; readonly flipV: boolean;
 	readonly rows: readonly GlyphRow[]; readonly packets: readonly WorldPacket[] };
 export type WorldCanvasVisual = { readonly actor: WorldActor; readonly pose: Affine2; appearance: Appearance | undefined };
-export type WorldModelKey = { readonly domain: ResourceDomain; readonly id: string };
+export type WorldModelKey = { readonly domain: ResourceDomain; readonly address: number };
 export type WorldModelVisual = { readonly entry: WorldActor; readonly world: Affine3; readonly attachment: Readonly<Affine3>; readonly presentation: Readonly<Affine3>;
 	model: WorldModelKey; sceneIndex: number | undefined };
 const IDENTITY: Readonly<Affine3> = { xx: 1, xy: 0, xz: 0, yx: 0, yy: 1, yz: 0, zx: 0, zy: 0, zz: 1, ox: 0, oy: 0, oz: 0 };
@@ -33,7 +34,7 @@ export class ActorWorldGeometry {
 	public readonly canvas = new ScratchBuffer<WorldCanvasVisual>(() => ({ actor: { domain: 0, hashId: 0, label: '' },
 		pose: { xx: 1, xy: 0, yx: 0, yy: 1, ox: 0, oy: 0 }, appearance: undefined }));
 	public readonly models = new ScratchBuffer<WorldModelVisual>(() => ({ entry: { domain: 0, hashId: 0, label: '' },
-		world: { ...IDENTITY }, attachment: IDENTITY, presentation: IDENTITY, model: { domain: 0, id: '' }, sceneIndex: undefined }));
+		world: { ...IDENTITY }, attachment: IDENTITY, presentation: IDENTITY, model: { domain: 0, address: 0 }, sceneIndex: undefined }));
 	public clear(): void { this.canvas.clear(); this.models.clear(); }
 	public copyFrom(source: ActorWorldGeometry): void {
 		this.clear();
@@ -54,47 +55,39 @@ export class ActorWorldGeometry {
 		if (kind === 'text') { this.captureText(item, visual, color, guest); return; }
 		if (kind === 'surface') { this.captureSurface(item, visual, color, guest); return; }
 		const component = guest.identityScalar(visual, ValueTag.Table);
-		const source = kind === 'rectangle' ? null : guest.readStringMember(visual, '_source');
+		const source = kind === 'rectangle' ? 0 : numberToHost(guest.readStringMember(visual, 'imgid')) >>> 0;
 		const x = kind === 'region' ? numberToHost(guest.readStringMember(visual, 'region_x')) : 0;
 		const y = kind === 'region' ? numberToHost(guest.readStringMember(visual, 'region_y')) : 0;
 		const flipH = kind !== 'rectangle' && guest.isTruthy(guest.readStringMember(visual, 'flip_h'));
 		const flipV = kind !== 'rectangle' && guest.isTruthy(guest.readStringMember(visual, 'flip_v'));
-		const hash = source === null ? 0 : guest.identityScalar(source, ValueTag.Table);
-		if (old?.component === component && old.source === hash && old.color === color && old.width === width && old.height === height
+		if (old?.component === component && old.source === source && old.color === color && old.width === width && old.height === height
 			&& old.x === x && old.y === y && old.flipH === flipH && old.flipV === flipV) return;
-		const image = source === null ? undefined : this.image(source, actor.domain, guest);
-		item.appearance = { generation: this.generation, domain: item.actor.domain, component, source: hash, color, background: null, width, height, x, y, flipH, flipV, revision: 0, rows: [],
+		const image = source === 0 ? undefined : this.image(source, actor.domain, guest);
+		item.appearance = { generation: this.generation, domain: item.actor.domain, component, source, color, background: null, width, height, x, y, flipH, flipV, revision: 0, rows: [],
 			packets: [{ image: image === undefined ? undefined : { ...image, x: image.x + x, y: image.y + y, width, height }, x: 0, y: 0, width, height, color, flipH, flipV }] };
 	}
 	private captureSurface(item: WorldCanvasVisual, visual: Value, color: number, guest: SuspendedGuestSession): void {
 		const component = guest.identityScalar(visual, ValueTag.Table);
-		const source = guest.readStringMember(visual, '_source'), sourceId = guest.identityScalar(source, ValueTag.Table), old = item.appearance;
-		if (old?.generation === this.generation && old.domain === item.actor.domain && old.component === component && old.source === sourceId && old.color === color) return;
-		const tiles = guest.readStringMember(source, '_tiles'), packets: WorldPacket[] = [];
-		if (isNil(tiles)) {
+		const source = numberToHost(guest.readStringMember(visual, 'imgid')) >>> 0, old = item.appearance;
+		if (old?.generation === this.generation && old.domain === item.actor.domain && old.component === component && old.source === source && old.color === color) return;
+		const memory = guest.cpu.memory, tiles = memory.readU32(source + GX_IMAGE_TILES_OFFSET), packets: WorldPacket[] = [];
+		if (tiles === 0) {
 			const image = this.image(source, item.actor.domain, guest);
 			packets.push({ image, x: 0, y: 0, width: image.width, height: image.height, color, flipH: false, flipV: false });
 		} else {
-			const tileArray = valuePayload(tiles);
-			for (let i = 1, length = guest.cpu.gc.tables.length(tileArray); i <= length; i++) {
-				const tile = guest.cpu.gc.tables.getInteger(tileArray, i), image = this.image(tile, item.actor.domain, guest);
-				packets.push({ image, x: numberToHost(guest.readStringMember(tile, 'offset_x')), y: numberToHost(guest.readStringMember(tile, 'offset_y')),
+			const count = memory.readU32(tiles);
+			for (let i = 0, tile = tiles + 4; i < count; i++, tile += GX_IMAGE_BYTES + 4) {
+				const image = this.image(tile, item.actor.domain, guest), offset = memory.readU32(tile + GX_IMAGE_BYTES);
+				packets.push({ image, x: offset & 0xffff, y: offset >>> 16,
 					width: image.width, height: image.height, color, flipH: false, flipV: false });
 			}
 		}
-		item.appearance = { generation: this.generation, domain: item.actor.domain, component, source: sourceId, color, background: null,
+		item.appearance = { generation: this.generation, domain: item.actor.domain, component, source, color, background: null,
 			width: 0, height: 0, x: 0, y: 0, flipH: false, flipV: false, revision: 0, rows: [], packets };
 	}
-	private image(source: Value, domain: ResourceDomain, guest: SuspendedGuestSession): Image {
-		const texture = guest.readStringMember(source, '_texture'), addressValue = guest.readStringMember(texture, 'source_addr');
-		const address = isNil(addressValue) ? null : numberToHost(addressValue) >>> 0;
-		return { texture: { domain, address, bytes: address === null ? 0 : numberToHost(guest.readStringMember(texture, 'stream_word_count')) * 4,
-			decodedWords: address === null ? 0 : (numberToHost(guest.readStringMember(texture, 'texture_word_count')) + numberToHost(guest.readStringMember(texture, 'clut_word_count'))) >>> 0,
-			mode: numberToHost(guest.readStringMember(texture, 'mode')),
-			wordWidth: address === null ? 0 : numberToHost(guest.readStringMember(texture, 'word_width')),
-			height: address === null ? 0 : numberToHost(guest.readStringMember(texture, 'height')) },
-			x: numberToHost(guest.readStringMember(source, 'source_x')), y: numberToHost(guest.readStringMember(source, 'source_y')),
-			width: numberToHost(guest.readStringMember(source, 'width')), height: numberToHost(guest.readStringMember(source, 'height')) };
+	private image(source: number, domain: ResourceDomain, guest: SuspendedGuestSession): Image {
+		const image = readGxImage(guest.cpu.memory, source);
+		return { ...image, texture: { ...image.texture, domain } };
 	}
 	private captureText(item: WorldCanvasVisual, visual: Value, color: number, guest: SuspendedGuestSession): void {
 		const component = guest.identityScalar(visual, ValueTag.Table);
@@ -124,7 +117,7 @@ export class ActorWorldGeometry {
 			const glyphLine = valuePayload(line);
 			const length = numberToHost(guest.readStringMember(line, 'glyph_count')), positions = valuePayload(guest.readStringMember(line, 'x_offsets'));
 			const glyphs: Image[] = [], advances: number[] = [];
-			for (let g = 1; g <= length; g++) { glyphs.push(this.image(guest.cpu.gc.tables.getInteger(glyphLine, g), item.actor.domain, guest)); advances.push(numberToHost(guest.cpu.gc.tables.getInteger(positions, g))); }
+			for (let g = 1; g <= length; g++) { glyphs.push(this.image(numberToHost(guest.cpu.gc.tables.getInteger(glyphLine, g)) >>> 0, item.actor.domain, guest)); advances.push(numberToHost(guest.cpu.gc.tables.getInteger(positions, g))); }
 			rows.push({ glyphs, offsets: advances, visible, x: xOffsets !== null ? numberToHost(guest.cpu.gc.tables.getInteger(xOffsets, i + 1))
 				: center === null ? 0 : luaFloorDivide(center - numberToHost(guest.cpu.gc.tables.getInteger(widths, i + 1)), 2), y: offsets === null ? i * lineHeight : numberToHost(guest.cpu.gc.tables.getInteger(offsets, i + 1)) });
 		}
@@ -147,8 +140,8 @@ export class ActorWorldGeometry {
 			const item = this.models.get(this.models.length), actor = item.entry, world = item.world;
 			if (actor.hashId !== ownerId || actor.domain !== domain) actor.label = guest.formatValue(guest.readStringMember(owner, 'id'));
 			actor.domain = domain; actor.hashId = ownerId;
-			const id = guest.stringText(guest.readStringMember(model, 'model_id'));
-			if (item.model.domain !== domain || item.model.id !== id) item.model = { domain, id };
+			const address = numberToHost(guest.readStringMember(model, 'model_id')) >>> 0;
+			if (item.model.domain !== domain || item.model.address !== address) item.model = { domain, address };
 			const sceneValue = guest.readStringMember(model, 'scene_index');
 			const scene = isNil(sceneValue) ? null : numberToHost(sceneValue);
 			item.sceneIndex = scene === null ? undefined : scene;

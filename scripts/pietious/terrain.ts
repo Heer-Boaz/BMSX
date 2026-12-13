@@ -1,3 +1,4 @@
+import { romAssetSymbolName } from '../../toolchain/ts/rompack/asset_symbols';
 import { decodeBinary, encodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 
@@ -99,7 +100,7 @@ function tileArtAt(rows: readonly string[], subtype: string, x: number, y: numbe
 /** Compile the captured authored map. The runtime reads one aligned word per
  * row and then its implicit-position u8 spans; only the atlas art projection
  * depends on where the GPU admitted the texture. */
-export function cookPietiousTerrain(assets: RomAsset[]): void {
+export function cookPietiousTerrain(assets: RomAsset[]): readonly string[] {
 	const mapAsset = assets.find(asset => asset.type === 'data' && asset.resid === 'castle_map')!;
 	const rooms = decodeBinary(mapAsset.buffer!) as Record<string, RoomSource & { terrain: RoomTerrain }>;
 	const images = new Map(assets.filter(asset => asset.type === 'image').map(asset => [asset.resid, asset.imgmeta]));
@@ -183,15 +184,17 @@ export function cookPietiousTerrain(assets: RomAsset[]): void {
 		}
 	}
 	mapAsset.buffer = encodeBinary(rooms);
+	const palette = [...ordinals.keys()];
 	assets.push(
-		{ resid: 'pietious_terrain_art', type: 'data', buffer: encodeBinary([...ordinals.keys()]) },
 		{ resid: 'pietious_terrain_tape', type: 'bin', buffer: Buffer.concat(chunks, size) },
 		{ resid: 'pietious_terrain_layout', type: 'lua', program_module: true,
 			source_path: 'room/terrain_layout.lua', normalized_source_path: 'carts/pietious/room/terrain_layout.lua',
 			buffer: Buffer.from(`module<const>
-local body_words<const> = ${bodyCapacity}
-return { body_words = body_words }
+local assets<const> = require('bmsx/assets')
+rodata art: word[] = { ${palette.map(id => `assets.${romAssetSymbolName('image', id)}_addr`).join(', ')} }
+return { body_words = ${bodyCapacity}, art = art }
 `),
 		},
 	);
+	return palette;
 }

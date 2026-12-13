@@ -11,6 +11,7 @@ export const BIOS_PUBLIC_MODULES: readonly string[] = [
 	'compiler/api',
 	'coroutine',
 	'gpu/system_vram_region',
+	'gpu/system_glyphs',
 	'math',
 	'math/sin',
 	'os',

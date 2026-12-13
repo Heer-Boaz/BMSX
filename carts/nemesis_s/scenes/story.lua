@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')
 local caption<const> = require('presentation/caption')
@@ -7,17 +8,17 @@ local game_text_module<const> = require('game_text')
 local game_text<const>: *game_text_record = game_text_module.game_text
 local story_scene<const> = {
 	id = 'nemesis_s.story.presentation',
-	portrait_imgid = 'story_piet2',
+	portrait_imgid = rom.image_story_piet2_addr,
 	panels = {
-		{ imgid = 'story_coup', text = game_text[0].story_1_text, text_y = 0 },
-		{ imgid = 'story_piet1', text = game_text[0].story_2_text, text_y = -16 },
-		{ imgid = 'story_escape', text = game_text[0].story_3_text, text_y = 0 },
-		{ imgid = 'story_boot', text = game_text[0].story_4_text, text_y = 8 },
-		{ imgid = 'story_winterstad', text = game_text[0].story_5_text, text_y = 16 },
+		{ imgid = rom.image_story_coup_addr, text = game_text[0].story_1_text, text_y = 0 },
+		{ imgid = rom.image_story_piet1_addr, text = game_text[0].story_2_text, text_y = -16 },
+		{ imgid = rom.image_story_escape_addr, text = game_text[0].story_3_text, text_y = 0 },
+		{ imgid = rom.image_story_boot_addr, text = game_text[0].story_4_text, text_y = 8 },
+		{ imgid = rom.image_story_winterstad_addr, text = game_text[0].story_5_text, text_y = 16 },
 		{ text = game_text[0].story_6_text, text_y = -16 },
-		{ imgid = 'story_map', text = game_text[0].story_7_text, text_y = 0 },
-		{ imgid = 'story_metalion', text = game_text[0].story_8_text, text_y = 0 },
-		{ imgid = 'story_pilot', text = game_text[0].story_9_text, text_y = -16 },
+		{ imgid = rom.image_story_map_addr, text = game_text[0].story_7_text, text_y = 0 },
+		{ imgid = rom.image_story_metalion_addr, text = game_text[0].story_8_text, text_y = 0 },
+		{ imgid = rom.image_story_pilot_addr, text = game_text[0].story_9_text, text_y = -16 },
 	},
 }
 

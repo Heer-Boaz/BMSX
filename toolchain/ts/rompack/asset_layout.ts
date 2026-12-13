@@ -58,6 +58,8 @@ export function layoutRomAssetPayloads(
 		if (source.normalized_source_path !== undefined) entry.normalized_source_path = source.normalized_source_path;
 		if (source.update_timestamp !== undefined) entry.update_timestamp = source.update_timestamp;
 		if (source.program_module !== undefined) entry.program_module = source.program_module;
+		if (source.imgmeta) entry.imgmeta = source.imgmeta;
+		if (source.texturemeta) entry.texturemeta = source.texturemeta;
 		if (source.audiometa) entry.audiometa = source.audiometa;
 		entries.push(entry);
 

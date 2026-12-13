@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local collision_storage<const> = require('collision_storage')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -69,7 +70,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_roodje_fsm }),
 		},
 		defaults = {
-			imgid = assets_roodje,
+			imgid = rom.image_roodje_addr,
 			order = roodje_draw_z,
 		},
 	})

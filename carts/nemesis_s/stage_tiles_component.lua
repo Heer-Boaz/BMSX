@@ -42,7 +42,8 @@ end
 -- The tape numbers 8x8 cells consecutively across 256x256 direct16 pages.
 local project_cell<const> = function(self, row, slot, art)
     local cell<const> = art - 1
-    tile_layer_row.set_cell(row, slot, self.banks[(cell >> 10) + 1], (cell & 31) << 3, ((cell >> 5) & 31) << 3)
+    local banks<const>: *word = self.banks
+    tile_layer_row.set_cell(row, slot, banks[cell >> 10], (cell & 31) << 3, ((cell >> 5) & 31) << 3)
 end
 
 local write_slot<const> = function(self, row, slot, column, source)

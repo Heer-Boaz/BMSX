@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local scene_library<const> = require('cartlib/world/scene_library')
 local scene<const> = { id = 'pietious.shrine' }
 
@@ -9,7 +10,7 @@ function scene.register()
 				definition_id = 'pietious.sprite',
 				x = 0, y = 32,
 				options = {
-					imgid = 'shrine_inside',
+					imgid = rom.image_shrine_inside_addr,
 					id = 'shrine.background',
 					space_id = 'shrine',
 				},

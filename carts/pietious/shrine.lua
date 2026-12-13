@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local world_object<const> = require('cartlib/world/world_object')
 local scene_library<const> = require('cartlib/world/scene_library')
 local scene<const> = require('scenes/shrine')
@@ -66,7 +67,7 @@ local register_room_shrine_definition<const> = function()
 		def_id = 'room_shrine',
 		class = room_shrine,
 		defaults = {
-			imgid = 'shrine',
+			imgid = rom.image_shrine_addr,
 			order = 22,
 		},
 	})

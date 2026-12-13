@@ -1,3 +1,10 @@
+local rom<const> = require('bmsx/assets')
+rodata strong_frames: word[] = {
+	rom.image_force_field_1_addr, rom.image_force_field_2_addr,
+}
+rodata weak_frames: word[] = {
+	rom.image_force_field_3_addr, rom.image_force_field_4_addr,
+}
 local actioneffects<const> = require('cartlib/actioneffects')
 local actioneffect_component<const> = require('cartlib/actioneffects/actioneffect_component')
 local bool01<const> = require('cartlib/util/bool01')
@@ -55,7 +62,7 @@ local new_player_collider<const> = collider_2d_component.factory({
 })
 local new_death_visual<const> = sprite_component.factory({
 	id_local = player_death_visual_id,
-	imgid = assets_player_death_3,
+	imgid = rom.image_player_death_3_addr,
 	attachment_affine = { 1, 0, 0, 1, -8, 0 },
 	order = player_draw_z + 1,
 	enabled = false,
@@ -65,12 +72,12 @@ local new_force_field_visual<const> = sprite_animation_component.factory({
 	animation = force_field_animation_strong,
 	animations = {
 		strong = {
-			frames = { assets_force_field_1, assets_force_field_2 },
+			frames = strong_frames, frame_count = #strong_frames,
 			frame_duration_ms = player_force_field_animation_frame_ms,
 			loop = true,
 		},
 		weak = {
-			frames = { assets_force_field_3, assets_force_field_4 },
+			frames = weak_frames, frame_count = #weak_frames,
 			frame_duration_ms = player_force_field_animation_frame_ms,
 			loop = true,
 		},
@@ -80,10 +87,10 @@ local new_force_field_visual<const> = sprite_animation_component.factory({
 	enabled = false,
 })
 local player_death_frames<const> = timeline.build_frame_sequence({
-	{ value = assets_player_death_3, hold = 3 },
-	{ value = assets_player_death_1, hold = 5 },
-	{ value = assets_player_death_2, hold = 4 },
-	{ value = assets_player_death_3, hold = 4 },
+	{ value = rom.image_player_death_3_addr, hold = 3 },
+	{ value = rom.image_player_death_1_addr, hold = 5 },
+	{ value = rom.image_player_death_2_addr, hold = 4 },
+	{ value = rom.image_player_death_3_addr, hold = 4 },
 })
 local player_respawn_frames<const> = {
 	{ visible = true },
@@ -136,70 +143,56 @@ local powerup_slot_shield<const> = powerup_slot.shield
 local player_vessel_source_sets<const> = {
 	{
 		standard = {
-			neutral = assets_player_n,
-			neutral_shield = assets_player_n_shield,
-			up = assets_player_u,
-			down = assets_player_d,
-			down_shield = assets_player_d_shield,
+			neutral = rom.image_metallion_n_addr,
+			neutral_shield = rom.image_metallion_n_shield_addr,
+			up = rom.image_metallion_u_addr,
+			down = rom.image_metallion_d_addr,
+			down_shield = rom.image_metallion_d_shield_addr,
 		},
 		cheat = {
-			neutral = assets_player_cheat_n,
-			neutral_shield = assets_player_cheat_n_shield,
-			up = assets_player_cheat_u,
-			down = assets_player_cheat_d,
-			down_shield = assets_player_cheat_d_shield,
+			neutral = rom.image_metallion_n_cheat_addr,
+			neutral_shield = rom.image_metallion_n_shield_cheat_addr,
+			up = rom.image_metallion_u_cheat_addr,
+			down = rom.image_metallion_d_cheat_addr,
+			down_shield = rom.image_metallion_d_shield_cheat_addr,
 		},
 	},
 	{
 		standard = {
-			neutral = assets_player_2_n,
-			neutral_shield = assets_player_n_shield_p2,
-			up = assets_player_2_u,
-			down = assets_player_2_d,
-			down_shield = assets_player_d_shield_p2,
+			neutral = rom.image_metallion_n_p2_addr,
+			neutral_shield = rom.image_metallion_n_shield_p2_addr,
+			up = rom.image_metallion_u_p2_addr,
+			down = rom.image_metallion_d_p2_addr,
+			down_shield = rom.image_metallion_d_shield_p2_addr,
 		},
 		cheat = {
-			neutral = assets_player_2_cheat_n,
-			neutral_shield = assets_player_2_cheat_n_shield,
-			up = assets_player_2_cheat_u,
-			down = assets_player_2_cheat_d,
-			down_shield = assets_player_2_cheat_d_shield,
+			neutral = rom.image_metallion_n_cheat_p2_addr,
+			neutral_shield = rom.image_metallion_n_shield_cheat_p2_addr,
+			up = rom.image_metallion_u_cheat_p2_addr,
+			down = rom.image_metallion_d_cheat_p2_addr,
+			down_shield = rom.image_metallion_d_shield_cheat_p2_addr,
 		},
 	},
 }
--- Resolve the fixed tilt/shield/cheat image set at admission. The gameplay
--- selector retains imgids, not a second source DTO or a first-use allocation.
-for player_index = 1, #player_vessel_source_sets do
-	for _, variant in pairs(player_vessel_source_sets[player_index]) do
-		for _, imgid in pairs(variant) do image.resolve(imgid) end
-	end
-end
-local player_option_sources<const> = {
-	{
-		image.resolve(assets_option1),
-		image.resolve(assets_option2),
-		image.resolve(assets_option3),
-		image.resolve(assets_option4),
-	},
-	{
-		image.resolve(assets_player_2_option_1),
-		image.resolve(assets_player_2_option_2),
-		image.resolve(assets_player_2_option_3),
-		image.resolve(assets_player_2_option_4),
-	},
+rodata option_frames_p1: word[] = {
+	rom.image_option1_addr, rom.image_option2_addr, rom.image_option3_addr, rom.image_option4_addr,
 }
+rodata option_frames_p2: word[] = {
+	rom.image_option1_p2_addr, rom.image_option2_p2_addr, rom.image_option3_p2_addr, rom.image_option4_p2_addr,
+}
+rodata player_option_frames: word[] = { option_frames_p1, option_frames_p2 }
 local no_powerup_slot<const> = player_state_module.no_powerup_slot
 local weapon_sources<const> = {
-	bullet = image.resolve(assets_projectile),
-	laser = image.resolve(assets_laser),
-	extended_laser = image.resolve(assets_extended_laser),
-	missile_falling = image.resolve(assets_missile1),
-	missile_flying = image.resolve(assets_missile2),
-	napalm_missile_falling = image.resolve(assets_napalm_missile_falling),
-	napalm_missile_flying = image.resolve(assets_napalm_missile_flying),
+	bullet = rom.image_kogeltje_addr,
+	laser = rom.image_laser_addr,
+	extended_laser = rom.image_extended_laser_addr,
+	missile_falling = rom.image_missile1_addr,
+	missile_flying = rom.image_missile2_addr,
+	napalm_missile_falling = rom.image_napalm_missile_falling_addr,
+	napalm_missile_flying = rom.image_napalm_missile_flying_addr,
 	napalm_blast = {
-		image.resolve(assets_napalm_blast_1),
-		image.resolve(assets_napalm_blast_2),
+		rom.image_napalm_blast_1_addr,
+		rom.image_napalm_blast_2_addr,
 	},
 }
 
@@ -405,7 +398,7 @@ local draw_player_name_table_weapons<const> = function(component, draw)
 		if projectile.type ~= projectile_type_none
 		and projectile.type ~= projectile_type_bullet then
 			for tile_index = 0, projectile.length_tiles - 1 do
-				projectile.source:blit(
+				image.blit(projectile.source,
 					draw,
 					projectile.x + tile_index * weapons_laser.tile_width,
 					projectile.y
@@ -416,7 +409,7 @@ local draw_player_name_table_weapons<const> = function(component, draw)
 		if secondary.type ~= projectile_type_none
 		and secondary.type ~= projectile_type_bullet then
 			for tile_index = 0, secondary.length_tiles - 1 do
-				weapon_sources.laser:blit(
+				image.blit(weapon_sources.laser,
 					draw,
 					secondary.x + tile_index * weapons_uplaser.tile_width,
 					secondary.y
@@ -436,25 +429,25 @@ local draw_player_sprite_projectiles<const> = function(component, draw)
 	for vessel_id = 1, player_vessel_capacity do
 		local primary<const> = self.primary_projectiles[vessel_id]
 		if primary.type == projectile_type_bullet then
-			weapon_sources.bullet:blit(draw, primary.x, primary.y)
+			image.blit(weapon_sources.bullet, draw, primary.x, primary.y)
 		end
 		local secondary<const> = self.secondary_projectiles[vessel_id]
 		if secondary.type == projectile_type_bullet then
-			weapon_sources.bullet:blit(draw, secondary.x, secondary.y)
+			image.blit(weapon_sources.bullet, draw, secondary.x, secondary.y)
 		end
 		local missile<const> = self.missile_projectiles[vessel_id]
 		if missile.type == projectile_type_napalm_blast then
 			local source<const> = weapon_sources.napalm_blast[missile.blast_frame]
-			source:blit(draw, missile.x, missile.y)
+			image.blit(source, draw, missile.x, missile.y)
 			if missile.fragment_ticks > 0 then
-				source:blit(
+				image.blit(source,
 					draw,
 					missile.x + missile.fragment_offset_x,
 					missile.y + missile.fragment_offset_y
 				)
 			end
 		elseif missile.type ~= projectile_type_none then
-			missile.sprite:blit(draw, missile.x, missile.y)
+			image.blit(missile.sprite, draw, missile.x, missile.y)
 		end
 	end
 end
@@ -470,10 +463,11 @@ setmetatable(vessel_visual, { __index = sprite_component })
 
 function vessel_visual:draw_visual(draw)
 	local owner<const> = self.owner
-	local option_source<const> = owner.option_sources[owner.option_anim_index]
+	local frames<const>: *word = owner.option_frames
+	local option_source<const> = frames[owner.option_anim_index - 1]
 	for i = 1, #owner.options do
 		local option<const> = owner.options[i]
-		option_source:blit(draw, option.x, option.y)
+		image.blit(option_source, draw, option.x, option.y)
 	end
 	sprite_component.draw_visual(self, draw)
 end
@@ -1256,7 +1250,6 @@ function player:enter_dying()
 		self.actioneffects:deactivate(player_actioneffects.effect_ids.fire_salvo)
 	end
 	local options<const> = self.options
-	local animation_frames<const> = self.option_sources
 	for index = 1, #options do
 		local option<const> = options[index]
 		local pickup_x = option.x + player_option_pickup_offset_x
@@ -1265,7 +1258,6 @@ function player:enter_dying()
 		end
 		self.scene:spawn(ids_option_pickup_def, {
 			x = pickup_x, y = option.y,
-			frames = animation_frames,
 			animation_owner = self,
 			order = 70,
 		})
@@ -1335,7 +1327,7 @@ function player:ctor()
 	self.vessel_sources = self.metalion_cheat_active
 		and vessel_source_set.cheat
 		or vessel_source_set.standard
-	self.option_sources = player_option_sources[self.player_index]
+	self.option_frames = player_option_frames[self.player_index - 1]
 	self.powerup_levels = self.player_state.powerup_levels
 	self.primary_projectiles = {}
 	self.missile_projectiles = {}
@@ -1477,7 +1469,7 @@ local register_player_definition<const> = function()
 			actioneffect_component.factory({ player_actioneffects.effect_ids.fire_salvo }),
 		},
 		defaults = {
-			imgid = assets_player_n,
+			imgid = rom.image_metallion_n_addr,
 			order = player_draw_z,
 			player_index = 1,
 			frame = 0,

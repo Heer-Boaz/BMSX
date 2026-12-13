@@ -1,3 +1,4 @@
+local image<const> = require('cartlib/gx/image')
 local font_catalog<const> = require('cartlib/text/font_catalog')
 local gp0<const> = require('cartlib/gx/gp0')
 local gx_vram<const> = require('cartlib/gx/vram')
@@ -307,9 +308,9 @@ function text_component:draw_visual(draw)
 				end
 				local x_offsets<const> = line.x_offsets
 				for glyph_index = 1, line_length do
-					local glyph<const> = line[glyph_index]
+					local glyph<const>: *gx_image = line[glyph_index]
 					local glyph_x<const> = line_x + x_offsets[glyph_index]
-					draw:rect(glyph_x, line_y, glyph_x + glyph.width, line_y + glyph.height, background_color)
+					draw:rect(glyph_x, line_y, glyph_x + (glyph.size & 0xffff), line_y + (glyph.size >> 16), background_color)
 				end
 			end
 			if line_offsets == nil then
@@ -466,11 +467,11 @@ function text_component:render_visible_glyph_rows(draw, x, y, first_line, last_l
 			end
 			local x_offsets<const> = line.x_offsets
 			for glyph_index = 1, line_length do
-				local glyph<const> = line[glyph_index]
-				glyph:draw_source_rect(
+				local glyph<const>: *gx_image = line[glyph_index]
+				image.draw_source_rect(glyph,
 					draw,
 					0, 0,
-					glyph.width, visible_height,
+					(glyph.size & 0xffff), visible_height,
 					line_x + x_offsets[glyph_index], line_y,
 					color,
 					0,

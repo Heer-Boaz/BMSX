@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local fixture<const> = require('tests/carts/pietious/fixture')
 local sprite_shape<const> = require('cartlib/collision/sprite_shape')
 require('constants')
@@ -19,14 +20,14 @@ return {
 			assert(player.collider.id_local == 'body' and player.sword_collider.id_local == 'sword'
 			and player.sword_sprite.id_local == 'sword_visual',
 			'sword visual construction input replaced a gameplay collider identity')
-			local stand<const> = sprite_shape.image('pietolon_stand_r')
+			local stand<const> = sprite_shape.image(rom.image_pietolon_stand_r_addr)
 			assert(player.collider:resolve_shape() == stand.original,
 			'player body did not retain its actual sprite geometry')
 
 			assert(player:activate_sword(), 'quiet player could not activate its sword')
 			player:apply_presentation_state()
 			player:update_collision_state()
-			local sword<const> = sprite_shape.image('sword_r')
+			local sword<const> = sprite_shape.image(rom.image_sword_r_addr)
 			assert(player.sword_collider.enabled and player.sword_sprite.enabled,
 			'sword activation did not publish both the physical and visual components')
 			assert(player.sword_collider:resolve_shape() == sword.original,
@@ -46,7 +47,7 @@ return {
 			assert(sword_pose.wox == x + sword_ground_offset_left
 			and sword_visual.wox == sword_pose.wox and sword_visual.woy == sword_pose.woy,
 			'left sword stance did not move the visual and physical blade together')
-			local slash<const> = sprite_shape.image('pietolon_slash_r')
+			local slash<const> = sprite_shape.image(rom.image_pietolon_slash_r_addr)
 			assert(player.collider:resolve_shape() == slash.fliph,
 			'sword body animation did not update its exact mirrored collision source')
 

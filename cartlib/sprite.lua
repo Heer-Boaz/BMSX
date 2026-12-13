@@ -21,7 +21,7 @@ function sprite_object.initialize(self)
 	self.sprite_component = sprite
 	-- Whole-object visibility belongs to WorldObject, not this component's
 	-- independently writable visibility. Project only primary visual inputs.
-	if sprite.frame_sources == nil and self.imgid ~= nil then
+	if sprite.frames == nil and self.imgid ~= nil then
 		sprite:set_imgid(self.imgid)
 	end
 	if sprite.animations ~= nil and self.animation ~= nil then

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local visual_2d<const> = require('cartlib/component/visual_2d_component')
 local font<const> = require('cartlib/font')
@@ -24,34 +25,34 @@ local row_height<const> = 8
 local description_x<const> = 160
 local life_x<const> = 240
 local ship_x<const> = 248
-local speed_description<const> = image.resolve('status_description_speed')
-local option_description<const> = image.resolve('status_description_option')
+local speed_description<const> = rom.image_status_description_speed_addr
+local option_description<const> = rom.image_status_description_option_addr
 local sources<const> = {
-	empty = image.resolve('status_powerup_empty'),
-	filled = image.resolve('status_powerup_filled'),
-	taken = image.resolve('status_powerup_taken'),
-	taken_current = image.resolve('status_powerup_taken_current'),
+	empty = rom.image_status_powerup_empty_addr,
+	filled = rom.image_status_powerup_filled_addr,
+	taken = rom.image_status_powerup_taken_addr,
+	taken_current = rom.image_status_powerup_taken_current_addr,
 	description = {
 		{ speed_description, speed_description, speed_description },
 		{
-			image.resolve('status_description_missile_1'),
-			image.resolve('status_description_missile_2'),
-			image.resolve('status_description_napalm'),
+			rom.image_status_description_missile_1_addr,
+			rom.image_status_description_missile_2_addr,
+			rom.image_status_description_napalm_addr,
 		},
 		{
-			image.resolve('status_description_laser_1'),
-			image.resolve('status_description_laser_2'),
-			image.resolve('status_description_extended_laser'),
+			rom.image_status_description_laser_1_addr,
+			rom.image_status_description_laser_2_addr,
+			rom.image_status_description_extended_laser_addr,
 		},
 		{
-			image.resolve('status_description_uplaser_1'),
-			image.resolve('status_description_uplaser_2'),
+			rom.image_status_description_uplaser_1_addr,
+			rom.image_status_description_uplaser_2_addr,
 		},
 		{ option_description, option_description, option_description, option_description },
-		{ image.resolve('status_description_shield') },
+		{ rom.image_status_description_shield_addr },
 	},
-	enabled = image.resolve('status_description_enabled'),
-	ship = image.resolve('status_ship'),
+	enabled = rom.image_status_description_enabled_addr,
+	ship = rom.image_status_ship_addr,
 }
 
 local draw_status_bar<const> = function(component, draw)
@@ -66,18 +67,18 @@ local draw_status_bar<const> = function(component, draw)
 			local y<const> = bar_y + (player_index - 1) * row_height
 			if row.powerups_visible then
 				for slot_index = 1, slot_count do
-					local source<const> = row.powerup_sources[slot_index]
+					local source<const>: *gx_image = row.powerup_sources[slot_index]
 					local local_x<const> = bar_x + (slot_index - 1) * bar_stride_x
-					source:draw_affine(draw, x + xx * local_x + yx * y, origin_y + xy * local_x + yy * y,
-						xx * source.width, xy * source.width, yx * source.height, yy * source.height, 0, 0xffffffff, 0)
+					image.draw_affine(source, draw, x + xx * local_x + yx * y, origin_y + xy * local_x + yy * y,
+						xx * (source.size & 0xffff), xy * (source.size & 0xffff), yx * (source.size >> 16), yy * (source.size >> 16), 0, 0xffffffff, 0)
 				end
-				local source<const> = row.description_source
-				source:draw_affine(draw, x + xx * description_x + yx * y, origin_y + xy * description_x + yy * y,
-					xx * source.width, xy * source.width, yx * source.height, yy * source.height, 0, 0xffffffff, 0)
+				local source<const>: *gx_image = row.description_source
+				image.draw_affine(source, draw, x + xx * description_x + yx * y, origin_y + xy * description_x + yy * y,
+					xx * (source.size & 0xffff), xy * (source.size & 0xffff), yx * (source.size >> 16), yy * (source.size >> 16), 0, 0xffffffff, 0)
 			end
-			local source<const> = sources.ship
-			source:draw_affine(draw, x + xx * ship_x + yx * y, origin_y + xy * ship_x + yy * y,
-				xx * source.width, xy * source.width, yx * source.height, yy * source.height, 0, 0xffffffff, 0)
+			local source<const>: *gx_image = sources.ship
+			image.draw_affine(source, draw, x + xx * ship_x + yx * y, origin_y + xy * ship_x + yy * y,
+				xx * (source.size & 0xffff), xy * (source.size & 0xffff), yx * (source.size >> 16), yy * (source.size >> 16), 0, 0xffffffff, 0)
 		end
 		return
 	end
@@ -87,11 +88,11 @@ local draw_status_bar<const> = function(component, draw)
 		if row.powerups_visible then
 			local powerup_sources<const> = row.powerup_sources
 			for slot_index = 1, slot_count do
-				powerup_sources[slot_index]:blit(draw, x + bar_x + (slot_index - 1) * bar_stride_x, y)
+				image.blit(powerup_sources[slot_index], draw, x + bar_x + (slot_index - 1) * bar_stride_x, y)
 			end
-			row.description_source:blit(draw, x + description_x, y)
+			image.blit(row.description_source, draw, x + description_x, y)
 		end
-		sources.ship:blit(draw, x + ship_x, y)
+		image.blit(sources.ship, draw, x + ship_x, y)
 	end
 end
 local status_visual<const> = {}

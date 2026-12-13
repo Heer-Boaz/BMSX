@@ -21,11 +21,10 @@ test('Pietious cooks door cutouts, neighbour shadows and authored stage variants
 		{ resid: 'castle_map', type: 'data', buffer: encodeBinary(source), sourcemeta: { text: 'authored' } },
 		...ids.map((resid): RomAsset => ({ resid, type: 'image', imgmeta: { width: 8, height: 8, texture_u: 0, texture_v: 0 } })),
 	];
-	cookPietiousTerrain(assets);
+	const palette = cookPietiousTerrain(assets);
 	const rooms = decodeBinary(assets[0].buffer!);
 	assert.equal(assets[0].sourcemeta!.text, 'authored');
 	assert.deepEqual(rooms[109].map, source[109].map, 'source roles remain available to room authoring');
-	const palette = decodeBinary(assets.find(asset => asset.resid === 'pietious_terrain_art')!.buffer!);
 	const tape = assets.find(asset => asset.resid === 'pietious_terrain_tape')!.buffer!;
 	const data = new DataView(tape.buffer, tape.byteOffset, tape.byteLength);
 	const rowTiles = (directory: number, row: number, width: number) => {

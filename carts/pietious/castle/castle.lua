@@ -1,3 +1,8 @@
+local rom<const> = require('bmsx/assets')
+rodata seal_images: word[] = {
+	rom.image_seal_addr, rom.image_seal_dissolve_1_addr, rom.image_seal_dissolve_2_addr,
+	rom.image_seal_dissolve_3_addr, rom.image_seal_dissolve_4_addr, rom.image_seal_dissolve_5_addr,
+}
 local world_object<const> = require('cartlib/world/world_object')
 local fsm_library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -327,12 +332,7 @@ function castle:sync_current_room_seal_instance()
 		return
 	end
 	local dissolve_step<const> = room.seal_dissolve_step
-	local sprite_id
-	if dissolve_step > 0 then
-		sprite_id = 'seal_dissolve_' .. tostring(dissolve_step)
-	else
-		sprite_id = 'seal'
-	end
+	local sprite_id<const> = seal_images[dissolve_step]
 
 	if seal_instance == nil then
 		seal_instance = room.scene:spawn_member(seal.member_id, {

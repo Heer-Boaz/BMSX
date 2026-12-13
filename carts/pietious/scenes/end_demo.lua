@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local scene_library<const> = require('cartlib/world/scene_library')
 local game_text_module<const> = require('game_text')
 local game_text<const>: *game_text_record = game_text_module.game_text
@@ -10,7 +11,7 @@ function scene.register()
 				member_id = 'background',
 				definition_id = 'pietious.sprite',
 				options = {
-					imgid = 'end_demo',
+					imgid = rom.image_end_demo_addr,
 					id = 'end_demo.background',
 					space_id = 'end_demo',
 				},

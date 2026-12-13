@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
@@ -14,7 +15,7 @@ moon_small_ray.__index = moon_small_ray
 setmetatable(moon_small_ray, { __index = object_2d })
 
 local new_ray_strip<const> = tile_strip_component.factory({
-	imgid = assets_schoorsteen_ray,
+	imgid = rom.image_schoorsteen_ray_addr,
 	step_x = 0,
 	step_y = 0,
 	first_tile = 0,

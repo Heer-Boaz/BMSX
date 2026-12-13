@@ -1,5 +1,4 @@
 local clock<const> = require('cartlib/clock')
-local image<const> = require('cartlib/gx/image')
 local sprite_component<const> = require('cartlib/component/sprite_component')
 local shallow_copy<const> = table.copy
 
@@ -15,18 +14,13 @@ setmetatable(sprite_animation_component, { __index = sprite_component })
 -- instance and the animation-system hot loop then retain direct milliseconds.
 function sprite_animation_component.factory(definition)
 	local defaults<const> = shallow_copy(definition)
-	local default_source<const> = defaults.imgid and image.resolve(defaults.imgid)
 	local animation_definitions<const> = definition.animations
 	if animation_definitions == nil then
 		-- Single-sequence sprites retain the original compact instance shape.
 		-- Named selection is compiled into the other factory below, never into
 		-- the animation system's per-component update path.
-		local frames<const> = definition.frames
-		local frame_count<const> = #frames
-		local frame_sources<const> = {}
-		for frame_index = 1, frame_count do
-			frame_sources[frame_index] = image.resolve(frames[frame_index])
-		end
+		local frames<const>: *word = definition.frames
+		local frame_count<const> = definition.frame_count
 		local frame_duration_ms = definition.frame_duration_ms
 		local frame_run<const> = definition.frame_run or 1
 		local loop<const> = definition.loop
@@ -35,16 +29,15 @@ function sprite_animation_component.factory(definition)
 			if frame_duration_ms == nil then
 				frame_duration_ms = frame_run * clock.gameplay_delta_milliseconds()
 			end
-			local self<const> = sprite_component.new(owner, configuration, id_local or default_id, defaults, default_source)
+			local self<const> = sprite_component.new(owner, configuration, id_local or default_id, defaults)
 			setmetatable(self, sprite_animation_component)
 			self.frames = frames
-			self.frame_sources = frame_sources
 			self.frame_count = frame_count
 			self.frame_duration_ms = frame_duration_ms
 			self.loop = loop
 			self.frame_index = 1
 			self.elapsed_ms = 0
-			self:_set_resolved_imgid(frames[1], frame_sources[1])
+			self:_bind_image(frames[0])
 			self:set_tick_clock_enabled(clock.gameplay, true)
 			return self
 		end
@@ -52,15 +45,10 @@ function sprite_animation_component.factory(definition)
 
 	local animations<const> = {}
 	for name, animation_definition in pairs(animation_definitions) do
-		local frames<const> = animation_definition.frames
-		local frame_count<const> = #frames
-		local frame_sources<const> = {}
-		for frame_index = 1, frame_count do
-			frame_sources[frame_index] = image.resolve(frames[frame_index])
-		end
+		local frames<const>: *word = animation_definition.frames
+		local frame_count<const> = animation_definition.frame_count
 		animations[name] = {
 			frames = frames,
-			frame_sources = frame_sources,
 			frame_count = frame_count,
 			frame_duration_ms = animation_definition.frame_duration_ms,
 			frame_run = animation_definition.frame_run or 1,
@@ -80,23 +68,20 @@ function sprite_animation_component.factory(definition)
 			end
 			durations_resolved = true
 		end
-		local self<const>, input<const> = sprite_component.new(owner, configuration, id_local or default_id, defaults, default_source)
+		local self<const>, input<const> = sprite_component.new(owner, configuration, id_local or default_id, defaults)
 		setmetatable(self, sprite_animation_component)
 		local animation_name<const> = input.animation or initial_animation_name
 		local initial_animation<const> = animations[animation_name]
 		self.animations = animations
 		self.animation = animation_name
 		self.frames = initial_animation.frames
-		self.frame_sources = initial_animation.frame_sources
 		self.frame_count = initial_animation.frame_count
 		self.frame_duration_ms = initial_animation.frame_duration_ms
 		self.loop = initial_animation.loop
 		self.frame_index = 1
 		self.elapsed_ms = 0
-		self:_set_resolved_imgid(
-			initial_animation.frames[1],
-			initial_animation.frame_sources[1]
-		)
+		local frames<const>: *word = self.frames
+		self:_bind_image(frames[0])
 		self:set_tick_clock_enabled(clock.gameplay, true)
 		return self
 	end
@@ -110,13 +95,13 @@ function sprite_animation_component:set_animation(name)
 		local animation<const> = self.animations[name]
 		self.animation = name
 		self.frames = animation.frames
-		self.frame_sources = animation.frame_sources
 		self.frame_count = animation.frame_count
 		self.frame_duration_ms = animation.frame_duration_ms
 		self.loop = animation.loop
 		self.frame_index = 1
 		self.elapsed_ms = 0
-		self:_set_resolved_imgid(animation.frames[1], animation.frame_sources[1])
+		local frames<const>: *word = self.frames
+		self:_bind_image(frames[0])
 	end
 	return self
 end
@@ -131,10 +116,11 @@ function sprite_animation_component:set_playback_position(time_ms)
 	if self.loop then
 		position_ms = position_ms % (self.frame_count * frame_duration_ms)
 	end
-	local frame_index<const> = position_ms // frame_duration_ms + 1
+	local frame_index<const> = ((position_ms // frame_duration_ms) | 0) + 1
 	self.frame_index = frame_index
 	self.elapsed_ms = position_ms - (frame_index - 1) * frame_duration_ms
-	self:_set_resolved_imgid(self.frames[frame_index], self.frame_sources[frame_index])
+	local frames<const>: *word = self.frames
+	self:_bind_image(frames[frame_index - 1])
 	return self
 end
 
@@ -144,7 +130,8 @@ end
 function sprite_animation_component:activate()
 	self.frame_index = 1
 	self.elapsed_ms = 0
-	self:_set_resolved_imgid(self.frames[1], self.frame_sources[1])
+	local frames<const>: *word = self.frames
+	self:_bind_image(frames[0])
 	self:set_enabled(true)
 end
 

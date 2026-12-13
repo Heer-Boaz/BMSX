@@ -1,3 +1,4 @@
+local banks<const> = require('stage_banks').banks
 local object_2d<const> = require('cartlib/world/object_2d')
 local clamp<const> = require('cartlib/util/clamp')
 local rol8<const> = require('cartlib/util/rol8')
@@ -5,7 +6,6 @@ local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local prefab<const> = require('cartlib/world/prefab')
 local stage_tiles_component<const> = require('stage_tiles_component')
-local image<const> = require('cartlib/gx/image')
 local component_work<const> = require('cartlib/world/component_work')
 local stage_scroll_follower_component<const> = require('stage_scroll_follower_component')
 require('constants')
@@ -48,7 +48,7 @@ end
 
 function stage:build_background(background, tape)
 	local tiles<const> = self.background_tiles
-	tiles:configure(tape.width,tape.background_rows,self.tile_size,self.banks)
+	tiles:configure(tape.width,tape.background_rows,self.tile_size,banks)
 	stage_tape.bind_rows(tape,tape.background,tape.background_rows,tiles)
 	self.star_spans = background.star_spans
 	self.night_sky_height = background.night_sky_height
@@ -60,16 +60,11 @@ function stage:build_tape()
 	print('nemesis_s.stage.data.decoded', os.clock())
 	local tape<const> = stage_tape.open(assets.bin_nemesis_s_stage_tape_addr)
 	self:apply_stage_config(stage_data)
-	local banks<const> = stage_data.tile_banks.assets
-	for index, id in ipairs(banks) do
-		banks[index] = image.resolve(id)
-	end
-	self.banks = banks
 	self.tile_rows = tape.height
 	self.tape_length_tiles = tape.width
 	self:build_background(stage_data.background,tape)
 	local stage_tiles<const> = self.stage_tiles
-	stage_tiles:configure(tape.width,tape.height,self.tile_size,self.banks)
+	stage_tiles:configure(tape.width,tape.height,self.tile_size,banks)
 	stage_tape.bind_rows(tape,tape.foreground,tape.height,stage_tiles)
 	self.solid_tape = stage_tape.collision_rows(tape)
 	self.harbor=havenanimatie.new(tape,stage_tiles,self.solid_tape)

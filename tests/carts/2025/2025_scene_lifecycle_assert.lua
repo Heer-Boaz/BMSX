@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local game<const> = require('game')
 local registry<const> = require('cartlib/registry')
 local world<const> = require('cartlib/world/world')
@@ -38,7 +39,7 @@ return {
 			-- Text keeps its own layout inputs; these are not another object pose.
 			scene_library.register('p3.test.placement', { objects = {
 				{ member_id = 'monster', definition_id = presentation.sprite,
-					options = { id = 'p3.test.monster', imgid = 'monster_snoozer', order = 205,
+					options = { id = 'p3.test.monster', imgid = rom.image_monster_snoozer_addr, order = 205,
 						attachment_affine = { 1, 0, 0, 1, 208, 60 } },
 					x = 8, y = 8 },
 				{ member_id = 'main', definition_id = presentation.text,

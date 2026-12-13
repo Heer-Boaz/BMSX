@@ -62,10 +62,8 @@ function static_model.resolve(id, scene_index)
 						texture = texture_cache[material->texture_index]
 						if texture == nil then
 							local image<const>: *model_texture = asset.textures + material->texture_index * sizeof(model_texture)
-							local allocation<const> = atlas.create(asset.addr + image->stream_offset, image->stream_word_count,
+							texture = atlas.create(asset.addr + image->stream_offset, image->stream_word_count,
 								2, image->width, image->height, (image->width * image->height + 1) >> 1, 0)
-							texture = { _texture = allocation, source_x = 0, source_y = 0, width = image->width, height = image->height }
-							atlas.bind_source(allocation, texture)
 							texture_cache[material->texture_index] = texture
 						end
 					end

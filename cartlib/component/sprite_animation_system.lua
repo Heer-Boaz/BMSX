@@ -12,7 +12,8 @@ function sprite_animation_system.update(delta_time)
 		local component<const> = components[component_index]
 		local elapsed<const> = component.elapsed_ms + delta_time
 		local frame_duration<const> = component.frame_duration_ms
-		local elapsed_frames<const> = elapsed // frame_duration
+		-- Clock durations may be Float. The frame counter is an Integer, not a time.
+		local elapsed_frames<const> = (elapsed // frame_duration) | 0
 		if elapsed_frames == 0 then
 			component.elapsed_ms = elapsed
 		else
@@ -27,10 +28,8 @@ function sprite_animation_system.update(delta_time)
 				end
 			end
 			component.frame_index = frame_index
-			component:_set_resolved_imgid(
-				component.frames[frame_index],
-				component.frame_sources[frame_index]
-			)
+			local frames<const>: *word = component.frames
+			component:_bind_image(frames[frame_index - 1])
 		end
 	end
 end

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local collision_storage<const> = require('collision_storage')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local fixed_point_velocity_component<const> = require('cartlib/physics/fixed_point_velocity_component')
@@ -138,7 +139,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_enemy_bullet_fsm }),
 		},
 		defaults = {
-			imgid = assets_enemy_bullet,
+			imgid = rom.image_enemy_bullet_addr,
 			order = enemy_bullet_draw_z,
 			force_field_hit = player_force_field_hit_standard,
 		},

@@ -1,6 +1,5 @@
 -- Immutable image geometry bindings are shared by their actual ROM address.
 -- A collider admits the complete image set before normal animation samples.
-local rom_dir<const> = require('cartlib/rom_dir')
 local collision_shape<const> = require('cartlib/collision/collision_shape')
 local sprite_shape<const> = {}
 
@@ -8,7 +7,8 @@ function sprite_shape.image(image_id)
 	if image_id == nil then
 		error('sprite-derived collider requires an admitted image geometry source')
 	end
-	return collision_shape.bind(rom_dir.image(image_id).collision_addr)
+	local source<const>: *gx_image = image_id
+	return collision_shape.bind(source.collision)
 end
 
 function sprite_shape.select(collider, sprite)
@@ -18,7 +18,8 @@ function sprite_shape.select(collider, sprite)
 	and collider._sprite_flip_h == flip_h and collider._sprite_flip_v == flip_v then
 		return collider._sprite_shape_ref
 	end
-	local binding<const> = collider._sprite_images[image_id]
+	local source<const>: *gx_image = image_id
+	local binding<const> = collision_shape.bind(source.collision)
 	local shape_ref
 	if flip_h then
 		shape_ref = flip_v and binding.fliphv or binding.fliph
@@ -32,31 +33,26 @@ function sprite_shape.select(collider, sprite)
 	return shape_ref
 end
 
-function sprite_shape.admit(sprite)
-	local images<const> = {}
-	local maximum = 0
-	if sprite.animations ~= nil then
-		for _, animation in pairs(sprite.animations) do
-			for index = 1, animation.frame_count do
-				local id<const> = animation.frames[index]
-				local binding<const> = sprite_shape.image(id)
-				images[id] = binding
-				if binding.bytes > maximum then maximum = binding.bytes end
-			end
-		end
-	elseif sprite.frames ~= nil then
-		for index = 1, sprite.frame_count do
-			local id<const> = sprite.frames[index]
-			local binding<const> = sprite_shape.image(id)
-			images[id] = binding
-			if binding.bytes > maximum then maximum = binding.bytes end
-		end
-	else
-		local binding<const> = sprite_shape.image(sprite.imgid)
-		images[sprite.imgid] = binding
-		maximum = binding.bytes
+local sequence_capacity<const> = function(animation, maximum)
+	local frames<const>: *word = animation.frames
+	for index = 0, animation.frame_count - 1 do
+		local bytes<const> = sprite_shape.image(frames[index]).bytes
+		if bytes > maximum then maximum = bytes end
 	end
-	return images, maximum
+	return maximum
+end
+
+function sprite_shape.admit(sprite)
+	if sprite.animations ~= nil then
+		local maximum = 0
+		for _, animation in pairs(sprite.animations) do
+			maximum = sequence_capacity(animation, maximum)
+		end
+		return maximum
+	elseif sprite.frames ~= nil then
+		return sequence_capacity(sprite, 0)
+	end
+	return sprite_shape.image(sprite.imgid).bytes
 end
 
 return sprite_shape

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local art<const> = require('enemies/molenpatronen')
 local image<const> = require('cartlib/gx/image')
 local gp0<const> = require('cartlib/gx/gp0')
@@ -38,7 +39,7 @@ local draw_mill_tiles<const> = function(component, draw)
         for column=first_col,last_col do
             local pattern<const> = grid[row*art.columns+column+1]-1
             if pattern~=0 then
-                tile_sheet:draw_source_rect(draw,(pattern%art.sheet_columns)*8,(pattern//art.sheet_columns)*8,8,8,
+                image.draw_source_rect(tile_sheet, draw,(pattern%art.sheet_columns)*8,(pattern//art.sheet_columns)*8,8,8,
                     left+column*8,top+row*8,0xffffffff,0,gp0.draw_mode_blend_half)
             end
         end
@@ -123,7 +124,7 @@ function molen:turn()
             local tip<const> = art.tips[dir+1]
             self.scene:spawn(ids_enemy_bullet_def,{
                 x=x+tip[1]-2,y=y+tip[2]-2,stage=self.stage,
-                imgid='molen_ijs',order=enemy_bullet_draw_z,
+                imgid=rom.image_molen_ijs_addr,order=enemy_bullet_draw_z,
                 velocity_x=-400,velocity_y=dir==6 and 400 or -400,
             })
         end
@@ -205,7 +206,7 @@ end
 
 function molen.register()
     players=world.active_definition_view(ids_player_def)
-    tile_sheet=image.resolve('molen_tegels')
+    tile_sheet=rom.image_molen_tegels_addr
     fsm_library.register(mill_fsm_id,{
         initial='turning',on={[wreck_event]='/wreck'},
         states={turning={update=molen.turn},wreck={update=enemy.update_stage_follower}},

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 require('constants')
 local bt_result<const> = require('cartlib/behaviour_tree/result')
@@ -23,7 +24,7 @@ function zakfoe.execute_jump(self, node_memory)
 	local _<const>, ground_y<const> = self:get_global_position()
 	node_memory.ground_y = ground_y
 	node_memory.remaining_ticks = enemy_zak_jump_steps
-	self.sprite_component:set_imgid('zakfoe_jump')
+	self.sprite_component:set_imgid(rom.image_zakfoe_jump_addr)
 	self.sprite_component.flip_h = self.direction == 'left'
 	return bt_running
 end
@@ -62,13 +63,13 @@ function zakfoe.tick_jump(self, node_memory)
 		node_memory.remaining_ticks = remaining_ticks
 		return bt_running
 	end
-	self.sprite_component:set_imgid('zakfoe_recover')
+	self.sprite_component:set_imgid(rom.image_zakfoe_recover_addr)
 	self.sprite_component.flip_h = self.direction == 'left'
 	return bt_success
 end
 
 function zakfoe.finish_recovery(self)
-	self.sprite_component:set_imgid('zakfoe_stand')
+	self.sprite_component:set_imgid(rom.image_zakfoe_stand_addr)
 	self.sprite_component.flip_h = self.direction == 'left'
 	return bt_success
 end
@@ -142,7 +143,7 @@ function zakfoe.register()
 		},
 		defaults = {
 			order = 250,
-			imgid = 'zakfoe_stand',
+			imgid = rom.image_zakfoe_stand_addr,
 			damage = 2,
 			max_health = 2,
 			health = 2,

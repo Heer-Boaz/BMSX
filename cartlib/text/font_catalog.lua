@@ -1,25 +1,13 @@
-local string_lib<const> = string
-local image<const> = require('cartlib/gx/image')
+local system_glyphs<const> = require('gpu/system_glyphs')
 local command_list<const> = require('cartlib/gx/command_list')
 local atlas<const> = require('cartlib/gx/atlas')
-local byte<const> = string_lib.byte
+local byte<const> = string.byte
 local read_utf8<const> = utf8.read
 
 local font_catalog<const> = {}
 
 local definitions<const> = {}
 local resolved_fonts<const> = {}
-
-local build_default_definition<const> = function()
-	local glyphs<const> = {}
-	for codepoint = 0x20, 0x7e do
-		glyphs[string_lib.char(codepoint)] = string_lib.format('tiny_3b_font_code_0x%02x', codepoint)
-	end
-	return {
-		glyphs = glyphs,
-		line_height = 6,
-	}
-end
 
 local build_resolved_font<const> = function(id, definition)
 	local advance_padding<const> = definition.advance_padding or 0
@@ -30,15 +18,15 @@ local build_resolved_font<const> = function(id, definition)
 	local uniform_size = true
 	local uniform_size_word
 	for glyph, imgid in pairs(definition.glyphs) do
-		local source<const> = image.resolve(imgid)
+		local source<const>: *gx_image = imgid
 		local codepoint<const> = read_utf8(glyph, 1, #glyph)
 		items[codepoint] = source
-		advances[codepoint] = source.width + advance_padding
+		advances[codepoint] = (source.size & 0xffff) + advance_padding
 		source_count = source_count + 1
 		sources[source_count] = source
 		if uniform_size_word == nil then
-			uniform_size_word = source._size_word
-		elseif source._size_word ~= uniform_size_word then
+			uniform_size_word = source.size
+		elseif source.size ~= uniform_size_word then
 			uniform_size = false
 		end
 	end
@@ -47,7 +35,7 @@ local build_resolved_font<const> = function(id, definition)
 		items[0x09] = space
 		advances[0x09] = advances[0x20] * 4
 	end
-	local line_glyph<const> = items[0x41] or items[0x61] or items[0x3f]
+	local line_glyph<const>: *gx_image = items[0x41] or items[0x61] or items[0x3f]
 	local per_source_writer, uniform_writer = command_list.span_writers(sources[1])
 	if not uniform_size then
 		per_source_writer = command_list.blit_span
@@ -64,7 +52,7 @@ local build_resolved_font<const> = function(id, definition)
 		id = id,
 		items = items,
 		advances = advances,
-		line_height = definition.line_height or line_glyph.height,
+		line_height = definition.line_height or (line_glyph.size >> 16),
 		span_binding = span_binding,
 	}
 end
@@ -88,7 +76,7 @@ function font_catalog.get(id)
 	if resolved_font == nil then
 		local definition = definitions[id]
 		if definition == nil and id == 'default' then
-			definition = build_default_definition()
+			definition = { glyphs = system_glyphs, line_height = 6 }
 			definitions[id] = definition
 		end
 		resolved_font = build_resolved_font(id, definition)
@@ -122,13 +110,13 @@ function font_catalog.write_glyph_range(resolved_font, text, first_byte, last_by
 		end
 		length = length + 1
 		local index<const> = length
-		local glyph<const> = items[codepoint] or fallback
+		local glyph<const>: *gx_image = items[codepoint] or fallback
 		target[index] = glyph
 		x_offsets[index] = width
 		if width < geometry_left then geometry_left = width end
-		local right<const> = width + glyph.width
+		local right<const> = width + (glyph.size & 0xffff)
 		if right > geometry_right then geometry_right = right end
-		if glyph.height > geometry_bottom then geometry_bottom = glyph.height end
+		if (glyph.size >> 16) > geometry_bottom then geometry_bottom = (glyph.size >> 16) end
 		width = width + (advances[codepoint] or fallback_advance)
 	end
 	for index = length + 1, #target do

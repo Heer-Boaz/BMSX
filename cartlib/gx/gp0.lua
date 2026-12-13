@@ -1,5 +1,25 @@
 module<const>
 
+-- Physical records emitted by rompack/gx_link. The page address is stable
+-- across moves. Split surfaces store a count, then image / XY pairs.
+struct gx_image
+	texture: word
+	page: word
+	command: word
+	size: word
+	collision: word
+	tiles: word
+	uv0: u16
+	uv1: u16
+	uv2: u16
+	uv3: u16
+end
+
+struct gx_page
+	mode: word
+	clut: word
+end
+
 local drawing_offset<const> = 0xe5000000
 local signed_coordinate_extent<const> = 0x400
 

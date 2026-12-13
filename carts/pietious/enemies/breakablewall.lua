@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local fsm_library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -77,7 +78,7 @@ function breakablewall.register()
 			direction = nil,
 			width_tiles = 1,
 			height_tiles = 1,
-			tiletype = 'castle_front_blue_1',
+			tiletype = rom.image_castle_front_blue_1_addr,
 			enemy_kind = 'breakablewall',
 		},
 	})

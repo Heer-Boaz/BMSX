@@ -115,7 +115,7 @@ def compile_stage_tape(stage):
 def stage_runtime_config(stage):
     """Small control data derived from the same map; no second authored map."""
     config = {key: value for key, value in stage.items() if key not in {
-        'source', 'tile_ids', 'tile_assets', 'tile_roles', 'sky_actor_ids', 'actor_cells',
+        'source', 'tile_ids', 'tile_assets', 'tile_banks', 'tile_roles', 'sky_actor_ids', 'actor_cells',
         'harbor_animation', 'water_animation',
     }}
     config['background'] = {key: value for key, value in stage['background'].items()

@@ -23,7 +23,7 @@ return {
 			local image<const> = source.parts[1].primitives[1].texture
 			assert(image == source.parts[2].primitives[1].texture)
 			t:wait_ticks(4)
-			assert(image._texture._allocation ~= nil and camera._batch.has_textures and camera._batch.count == 6)
+			assert(image._allocation ~= nil and camera._batch.has_textures and camera._batch.count == 6)
 			t:capture('textured-model-flat-affine')
 			local uv<const> = camera._batch.uv0
 			t:at_boundary(world.request_mutation_boundary(), 120)

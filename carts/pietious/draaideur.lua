@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local fsm_library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local prefab<const> = require('cartlib/world/prefab')
@@ -8,16 +9,16 @@ local rect_overlaps<const> = require('cartlib/util/rect_overlaps')
 require('constants')
 local sprite_id_by_kind<const> = {
 	[1] = {
-		closed = 'draaideur_1_closed',
-		open_1 = 'draaideur_1_open_1',
-		open_2 = 'draaideur_1_open_2',
-		open_3 = 'draaideur_1_open_3',
+		closed = rom.image_draaideur_1_closed_addr,
+		open_1 = rom.image_draaideur_1_open_1_addr,
+		open_2 = rom.image_draaideur_1_open_2_addr,
+		open_3 = rom.image_draaideur_1_open_3_addr,
 	},
 	[2] = {
-		closed = 'draaideur_2_closed',
-		open_1 = 'draaideur_2_open_1',
-		open_2 = 'draaideur_2_open_2',
-		open_3 = 'draaideur_2_open_3',
+		closed = rom.image_draaideur_2_closed_addr,
+		open_1 = rom.image_draaideur_2_open_1_addr,
+		open_2 = rom.image_draaideur_2_open_2_addr,
+		open_3 = rom.image_draaideur_2_open_3_addr,
 	},
 }
 

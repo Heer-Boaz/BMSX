@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local prefab<const> = require('cartlib/world/prefab')
@@ -15,14 +16,14 @@ setmetatable(mijter_foe, { __index = foe })
 
 local images_by_type<const> = {
 	[mijter_foe_type_blue] = {
-		neutral = assets_mijter_foe_blue_neutral,
-		up = assets_mijter_foe_blue_up,
-		down = assets_mijter_foe_blue_down,
+		neutral = rom.image_mijter_foe_blue_neutral_addr,
+		up = rom.image_mijter_foe_blue_up_addr,
+		down = rom.image_mijter_foe_blue_down_addr,
 	},
 	[mijter_foe_type_red] = {
-		neutral = assets_mijter_foe_red_neutral,
-		up = assets_mijter_foe_red_up,
-		down = assets_mijter_foe_red_down,
+		neutral = rom.image_mijter_foe_red_neutral_addr,
+		up = rom.image_mijter_foe_red_up_addr,
+		down = rom.image_mijter_foe_red_down_addr,
 	},
 }
 
@@ -98,7 +99,7 @@ function mijter_foe.register()
 			fsm_component.factory({ ids_mijter_foe_fsm }),
 		},
 		defaults = {
-			imgid = assets_mijter_foe_blue_neutral,
+			imgid = rom.image_mijter_foe_blue_neutral_addr,
 			order = mijter_foe_draw_z,
 			mijter_type = mijter_foe_type_blue,
 			max_health = 1,

@@ -44,9 +44,3 @@ background:
     - 144
   - - 829
     - 930
-tile_banks:
-  assets:
-  - achtergrond_bank_0
-  - achtergrond_bank_1
-  - achtergrond_bank_2
-  tile_count: 2378

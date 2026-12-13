@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local scene_library<const> = require('cartlib/world/scene_library')
 require('constants')
 local scene<const> = { id = 'pietious.inventory' }
@@ -10,7 +11,7 @@ function scene.register()
 				definition_id = 'pietious.sprite',
 				x = 0, y = 32,
 				options = {
-					imgid = 'f1_screen',
+					imgid = rom.image_f1_screen_addr,
 					id = 'inventory.background',
 					space_id = 'item',
 				},
@@ -109,7 +110,7 @@ function scene.register()
 				x = 112, y = 163,
 				options = {
 					order = 2,
-					imgid = 'f1_selector_white',
+					imgid = rom.image_f1_selector_white_addr,
 					id = 'inventory.selector',
 					space_id = 'item',
 				},
@@ -120,7 +121,7 @@ function scene.register()
 				x = 49, y = 135,
 				options = {
 					order = 3,
-					imgid = 'f1_map_title',
+					imgid = rom.image_f1_map_title_addr,
 					id = 'inventory.map_title',
 					space_id = 'item',
 				},

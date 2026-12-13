@@ -17,21 +17,28 @@ end
 
 -- One native primitive, using the central GP0
 -- coordinate conversion. UV/page/CLUT words are published by atlas admission.
-local emit_quad<const> = function(draw, source, x, y, ax, ay, bx, by, command)
-	local draw_mode<const> = source._blit_draw_mode
-	if draw_mode ~= draw.draw_mode then draw:mode(draw_mode) end
+local write_quad<const> = function(draw, x, y, ax, ay, bx, by, command, uv0, uv1, uv2, uv3)
 	local index<const> = draw.word_count
 	local packet<const>: *affine_textured_quad_packet = draw.words + index * sizeof(word)
 	packet.command = command
 	packet.position0 = gp0.pair16(x, y)
-	packet.uv0 = source._blit_uv_word
+	packet.uv0 = uv0
 	packet.position1 = gp0.pair16(x + ax, y + ay)
-	packet.uv1 = source._quad_uv1
+	packet.uv1 = uv1
 	packet.position2 = gp0.pair16(x + bx, y + by)
-	packet.uv2 = source._quad_uv2
+	packet.uv2 = uv2
 	packet.position3 = gp0.pair16(x + ax + bx, y + ay + by)
-	packet.uv3 = source._quad_uv3
+	packet.uv3 = uv3
 	draw.word_count = index + 9
+end
+
+local emit_quad<const> = function(draw, address, x, y, ax, ay, bx, by, command)
+	local source<const>: *gx_image = address
+	local page<const>: *gx_page = source.page
+	local draw_mode<const> = page.mode
+	if draw_mode ~= draw.draw_mode then draw:mode(draw_mode) end
+	write_quad(draw, x, y, ax, ay, bx, by, command,
+		source.uv0 | page.clut, source.uv1 | (draw_mode << 16), source.uv2, source.uv3)
 end
 
 local emit_color_quad<const> = function(draw, command, x, y, ax, ay, bx, by)
@@ -48,21 +55,25 @@ end
 
 function affine_batch.offset_span(draw, sources, xx, xy, yx, yy, ox, oy, color)
 	local command<const> = texture_command(color)
-	for index = 1, #sources do
-		local source<const> = sources[index]
-		local x<const>, y<const> = source.offset_x, source.offset_y
+	local count<const>: *word = sources
+	local cursor = sources + sizeof(word)
+	for _ = 1, *count do
+		local source<const>: *gx_image = cursor
+		local offset<const>: *word = cursor + sizeof(gx_image)
+		cursor = cursor + sizeof(gx_image) + sizeof(word)
+		local x<const>, y<const> = *offset & 0xffff, *offset >> 16
 		emit_quad(draw, source, ox + xx*x + yx*y, oy + xy*x + yy*y,
-			xx*source.width, xy*source.width, yx*source.height, yy*source.height, command)
+			xx*(source.size & 0xffff), xy*(source.size & 0xffff), yx*(source.size >> 16), yy*(source.size >> 16), command)
 	end
 end
 
 function affine_batch.glyph_span(draw, glyphs, x_offsets, first, last, xx, xy, yx, yy, ox, oy, color)
 	local command<const> = texture_command(color)
 	for index = first, last do
-		local source<const> = glyphs[index]
+		local source<const>: *gx_image = glyphs[index]
 		local x<const> = x_offsets[index]
 		emit_quad(draw, source, ox + xx*x, oy + xy*x,
-			xx*source.width, xy*source.width, yx*source.height, yy*source.height, command)
+			xx*(source.size & 0xffff), xy*(source.size & 0xffff), yx*(source.size >> 16), yy*(source.size >> 16), command)
 	end
 end
 
@@ -72,24 +83,25 @@ function affine_batch.glyph_rows(draw, glyphs, x_offsets, first, last, visible_h
 	local command<const> = texture_command(color)
 	local bx<const>, by<const> = yx*visible_height, yy*visible_height
 	for glyph_index = first, last do
-		local source<const> = glyphs[glyph_index]
-		local draw_mode<const> = source._blit_draw_mode
+		local source<const>: *gx_image = glyphs[glyph_index]
+		local page<const>: *gx_page = source.page
+		local draw_mode<const> = page.mode
 		if draw_mode ~= draw.draw_mode then draw:mode(draw_mode) end
 		local index<const> = draw.word_count
 		local packet<const>: *affine_textured_quad_packet = draw.words + index * sizeof(word)
 		local offset<const> = x_offsets[glyph_index]
 		local x<const>, y<const> = ox + xx*offset, oy + xy*offset
-		local ax<const>, ay<const> = xx*source.width, xy*source.width
-		local bottom_v<const> = (((source._blit_uv_word >> 8) & 0xff) + visible_height - 1) & 0xff
+		local ax<const>, ay<const> = xx*(source.size & 0xffff), xy*(source.size & 0xffff)
+		local bottom_v<const> = (((source.uv0 >> 8) & 0xff) + visible_height - 1) & 0xff
 		packet.command = command
 		packet.position0 = gp0.pair16(x,y)
-		packet.uv0 = source._blit_uv_word
+		packet.uv0 = source.uv0 | page.clut
 		packet.position1 = gp0.pair16(x+ax,y+ay)
-		packet.uv1 = source._quad_uv1
+		packet.uv1 = source.uv1 | (draw_mode << 16)
 		packet.position2 = gp0.pair16(x+bx,y+by)
-		packet.uv2 = (source._blit_uv_word & 0xff) | (bottom_v << 8)
+		packet.uv2 = (source.uv0 & 0xff) | (bottom_v << 8)
 		packet.position3 = gp0.pair16(x+ax+bx,y+ay+by)
-		packet.uv3 = (source._quad_uv1 & 0xff) | (bottom_v << 8)
+		packet.uv3 = (source.uv1 & 0xff) | (bottom_v << 8)
 		draw.word_count = index + 9
 	end
 end
@@ -97,21 +109,28 @@ end
 function affine_batch.glyph_rect_span(draw, glyphs, x_offsets, first, last, xx, xy, yx, yy, ox, oy, color)
 	local command<const> = gp0.draw_quad | gp0.argb_to_rgb(color)
 	for index = first, last do
-		local source<const> = glyphs[index]
+		local source<const>: *gx_image = glyphs[index]
 		local x<const> = x_offsets[index]
 		emit_color_quad(draw,command,ox+xx*x,oy+xy*x,
-			xx*source.width,xy*source.width,yx*source.height,yy*source.height)
+			xx*(source.size & 0xffff),xy*(source.size & 0xffff),yx*(source.size >> 16),yy*(source.size >> 16))
 	end
 end
 
-function affine_batch.repeated_image(draw, source, first, last, step_x, step_y, xx, xy, yx, yy, ox, oy, color)
+function affine_batch.repeated_image(draw, address, first, last, step_x, step_y, xx, xy, yx, yy, ox, oy, color)
+	if first > last then return end
 	local command<const> = texture_command(color)
+	local source<const>: *gx_image = address
 	local dx<const>, dy<const> = xx*step_x + yx*step_y, xy*step_x + yy*step_y
-	local ax<const>, ay<const> = xx*source.width, xy*source.width
-	local bx<const>, by<const> = yx*source.height, yy*source.height
+	local ax<const>, ay<const> = xx*(source.size & 0xffff), xy*(source.size & 0xffff)
+	local bx<const>, by<const> = yx*(source.size >> 16), yy*(source.size >> 16)
 	local x, y = ox + first*dx, oy + first*dy
+	local page<const>: *gx_page = source.page
+	local mode<const> = page.mode
+	if mode ~= draw.draw_mode then draw:mode(mode) end
+	local uv0<const>, uv1<const> = source.uv0 | page.clut, source.uv1 | (mode << 16)
+	local uv2<const>, uv3<const> = source.uv2, source.uv3
 	for _ = first, last do
-		emit_quad(draw, source, x, y, ax, ay, bx, by, command)
+		write_quad(draw, x, y, ax, ay, bx, by, command, uv0, uv1, uv2, uv3)
 		x, y = x + dx, y + dy
 	end
 end
@@ -124,10 +143,10 @@ function affine_batch.tile_layer(draw, rows, row_count, first_column, tile_size,
 		local base_x<const>, base_y<const> = ox + yx*y, oy + yy*y
 		local sources<const>, columns<const> = row.sources, row.columns
 		for index = row.first_visible_source, row.last_visible_source do
-			local source<const> = sources[index]
+			local source<const>: *gx_image = sources[index]
 			local x<const> = (columns[index] - first_column) * tile_size
 			emit_quad(draw, source, base_x + xx*x, base_y + xy*x,
-				xx*source.width, xy*source.width, yx*source.height, yy*source.height, command)
+				xx*(source.size & 0xffff), xy*(source.size & 0xffff), yx*(source.size >> 16), yy*(source.size >> 16), command)
 		end
 	end
 end

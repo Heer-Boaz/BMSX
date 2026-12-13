@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local fsm_library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local prefab<const> = require('cartlib/world/prefab')
@@ -92,7 +93,7 @@ local register_elevator_definition<const> = function()
 		},
 		defaults = {
 			order = 21,
-			imgid = 'elevator_platform',
+			imgid = rom.image_elevator_platform_addr,
 			path = nil,
 			vertical_to_point = nil,
 			going_to = 1,

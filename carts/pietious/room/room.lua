@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local fsm_library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -13,16 +14,35 @@ local terrain<const> = require('room/terrain')
 
 local room<const> = {}
 local water_surface_timeline_id<const> = 'r.ws'
-local water_surface_frame_imgids<const> = {
-	'water_surface_msx',
+rodata water_surface_frame_imgids: word[] = {
+	rom.image_water_surface_msx_addr, rom.image_water_surface_msx_01_addr, rom.image_water_surface_msx_02_addr,
+	rom.image_water_surface_msx_03_addr, rom.image_water_surface_msx_04_addr, rom.image_water_surface_msx_05_addr,
+	rom.image_water_surface_msx_06_addr, rom.image_water_surface_msx_07_addr, rom.image_water_surface_msx_08_addr,
+	rom.image_water_surface_msx_09_addr, rom.image_water_surface_msx_10_addr, rom.image_water_surface_msx_11_addr,
+	rom.image_water_surface_msx_12_addr, rom.image_water_surface_msx_13_addr, rom.image_water_surface_msx_14_addr,
+	rom.image_water_surface_msx_15_addr, rom.image_water_surface_msx_16_addr, rom.image_water_surface_msx_17_addr,
+	rom.image_water_surface_msx_18_addr, rom.image_water_surface_msx_19_addr, rom.image_water_surface_msx_20_addr,
+	rom.image_water_surface_msx_21_addr, rom.image_water_surface_msx_22_addr, rom.image_water_surface_msx_23_addr,
+	rom.image_water_surface_msx_24_addr, rom.image_water_surface_msx_25_addr, rom.image_water_surface_msx_26_addr,
+	rom.image_water_surface_msx_27_addr, rom.image_water_surface_msx_28_addr, rom.image_water_surface_msx_29_addr,
+	rom.image_water_surface_msx_30_addr, rom.image_water_surface_msx_31_addr, rom.image_water_surface_msx_32_addr,
+	rom.image_water_surface_msx_33_addr, rom.image_water_surface_msx_34_addr, rom.image_water_surface_msx_35_addr,
+	rom.image_water_surface_msx_36_addr, rom.image_water_surface_msx_37_addr, rom.image_water_surface_msx_38_addr,
+	rom.image_water_surface_msx_39_addr, rom.image_water_surface_msx_40_addr, rom.image_water_surface_msx_41_addr,
+	rom.image_water_surface_msx_42_addr, rom.image_water_surface_msx_43_addr, rom.image_water_surface_msx_44_addr,
+	rom.image_water_surface_msx_45_addr, rom.image_water_surface_msx_46_addr, rom.image_water_surface_msx_47_addr,
+	rom.image_water_surface_msx_48_addr, rom.image_water_surface_msx_49_addr, rom.image_water_surface_msx_50_addr,
+	rom.image_water_surface_msx_51_addr, rom.image_water_surface_msx_52_addr, rom.image_water_surface_msx_53_addr,
+	rom.image_water_surface_msx_54_addr, rom.image_water_surface_msx_55_addr, rom.image_water_surface_msx_56_addr,
+	rom.image_water_surface_msx_57_addr, rom.image_water_surface_msx_58_addr, rom.image_water_surface_msx_59_addr,
+	rom.image_water_surface_msx_60_addr, rom.image_water_surface_msx_61_addr, rom.image_water_surface_msx_62_addr,
+	rom.image_water_surface_msx_63_addr,
 }
-local water_body_imgid<const> = 'water_body_msx'
+local water_body_imgid<const> = rom.image_water_body_msx_addr
 local water_surface_timeline_frame_defs<const> = {
 	{ value = 1, hold = 1 },
 }
 for i = 1, 63 do
-	local suffix<const> = string.format('%02d', i)
-	water_surface_frame_imgids[i + 1] = 'water_surface_msx_' .. suffix
 	water_surface_timeline_frame_defs[i + 1] = { value = i + 1, hold = 1 }
 end
 local room_hidden_mode_events<const> = {
@@ -395,7 +415,7 @@ function room_object:rebuild_room_tiles()
 		return
 	end
 	local prev_water_surface_tile_count<const> = self.water_surface_tile_count
-	local water_surface_imgid<const> = water_surface_frame_imgids[1]
+	local water_surface_imgid<const> = water_surface_frame_imgids[0]
 	local water_rows<const> = self.tile_rows - self.water.surface_row + 1
 	local water_tile_count<const> = self.tile_columns * water_rows
 	local water_surface_tile_indices<const> = self.water_surface_tile_indices
@@ -434,7 +454,7 @@ local sync_water_surface_frame<const> = function(self, water_surface_frame)
 	if self.last_water_surface_frame == water_surface_frame then
 		return
 	end
-	local water_surface_imgid<const> = water_surface_frame_imgids[water_surface_frame]
+	local water_surface_imgid<const> = water_surface_frame_imgids[water_surface_frame - 1]
 	local water_tile_layer<const> = self.water_tile_layer
 	local water_surface_tile_indices<const> = self.water_surface_tile_indices
 	water_tile_layer:replace_indexed_tiles(water_surface_tile_indices, self.water_surface_tile_count, water_surface_imgid)

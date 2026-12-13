@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local collision_storage<const> = require('collision_storage')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -45,7 +46,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_kerk_fsm }),
 		},
 		defaults = {
-			imgid = assets_kerk,
+			imgid = rom.image_kerk_addr,
 			order = kerk_draw_z,
 			max_health = 0,
 			small_fry = false,

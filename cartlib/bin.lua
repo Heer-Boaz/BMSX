@@ -17,7 +17,6 @@ local tag_int<const> = 9
 local tag_f32<const> = 10
 local tag_set<const> = 11
 local tag_int_array<const> = 12
-local metadata_header_size<const> = 12
 
 -- Decoding follows LuaJIT's string.buffer decoder (lj_serialize.c
 -- serialize_get), not a stream object:
@@ -188,25 +187,6 @@ function bin.decode(addr, payload_label)
 	local value<const> = read_value(pos)
 	names = nil
 	return value
-end
-
-function bin.decode_with_props(addr, prop_names, payload_label)
-	label = payload_label
-	names = prop_names
-	local value<const> = read_value(addr)
-	names = nil
-	return value
-end
-
-function bin.read_metadata_prop_names(addr)
-	local header<const>: *word = addr
-	local count<const> = header[2]
-	local out<const> = create(count)
-	local cursor = addr + metadata_header_size
-	for index = 1, count do
-		out[index], cursor = read_string(cursor)
-	end
-	return out, cursor - addr
 end
 
 return bin

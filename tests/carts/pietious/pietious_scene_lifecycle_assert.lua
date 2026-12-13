@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local registry<const> = require('cartlib/registry')
 local world<const> = require('cartlib/world/world')
 local scene_library<const> = require('cartlib/world/scene_library')
@@ -104,7 +105,7 @@ return {
 				rock:emit('overlap.begin', contact)
 			end
 			t:at_boundary(world.request_mutation_boundary(), 30)
-			assert(rock.breaking and not rock.collider.enabled and rock.sprite_component.imgid == 'stone_broken'
+			assert(rock.breaking and not rock.collider.enabled and rock.sprite_component.imgid == rom.image_stone_broken_addr
 				and room.progress.destroyed_rocks.rock_002_02, 'terminal contact must publish the broken rock')
 			local transport<const> = rock.timelines
 			assert(transport ~= nil, 'broken scenery must enter its one-shot playback')

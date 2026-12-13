@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local collision_storage<const> = require('collision_storage')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local fixed_point_velocity_component<const> = require('cartlib/physics/fixed_point_velocity_component')
@@ -51,7 +52,7 @@ function sint_pop.register()
 			fixed_point_velocity_component.new,
 		},
 		defaults = {
-			imgid = assets_sint_pop,
+			imgid = rom.image_sint_pop_addr,
 			order = sint_pop_draw_z,
 			group_type = sint_pop_group_up,
 			flight_phase = sint_pop_flight_approach,

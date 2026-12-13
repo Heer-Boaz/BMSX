@@ -1,3 +1,7 @@
+local rom<const> = require('bmsx/assets')
+rodata rook_frames: word[] = {
+	rom.image_rook_1_addr, rom.image_rook_2_addr, rom.image_rook_3_addr,
+}
 local collision_storage<const> = require('collision_storage')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local sprite_animation_component<const> = require('cartlib/component/sprite_animation_component')
@@ -15,11 +19,7 @@ local rook<const> = {}
 rook.__index = rook
 setmetatable(rook, { __index = foe })
 rook.primary_sprite_factory = sprite_animation_component.factory({
-	frames = {
-		assets_rook_1,
-		assets_rook_2,
-		assets_rook_3,
-	},
+	frames = rook_frames, frame_count = #rook_frames,
 	frame_run = rook_animation_frame_updates,
 	loop = true,
 })
@@ -111,7 +111,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_rook_fsm }),
 		},
 		defaults = {
-			imgid = assets_rook_1,
+			imgid = rom.image_rook_1_addr,
 			order = rook_draw_z,
 			max_health = rook_health,
 			small_fry = true,

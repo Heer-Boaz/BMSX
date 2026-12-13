@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 require('constants')
 local bt_result<const> = require('cartlib/behaviour_tree/result')
@@ -90,7 +91,7 @@ function stafffoe.register()
 		components = { enemy_base.new_collider, bt_component.factory(tree_id) },
 		defaults = {
 			order = 250,
-			imgid = 'stafffoe',
+			imgid = rom.image_stafffoe_addr,
 			damage = 4,
 			max_health = 10,
 			health = 10,

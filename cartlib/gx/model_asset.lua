@@ -1,7 +1,4 @@
--- Mesh streams stay in ROM. The resource directory owns each loaded generation;
--- preparing that record binds addresses once, without per-mesh/vertex tables.
--- A binding belongs to that generation; reacquire it after directory reload.
-local rom_dir<const> = require('cartlib/rom_dir')
+local prepared_models<const> = {}
 local model_asset<const> = {}
 
 -- Matches toolchain/ts/rompack/model_asset_layout.ts. All offsets are relative
@@ -81,11 +78,9 @@ struct model_position
 	z: f32
 end
 
-function model_asset.resolve(id)
-	local resource<const> = rom_dir.model(id)
-	local prepared = resource._model_asset
+function model_asset.resolve(address)
+	local prepared = prepared_models[address]
 	if prepared ~= nil then return prepared end
-	local address<const> = resource.addr
 	local header<const>: *model_asset_header = address
 	prepared = {
 		addr = address,
@@ -102,7 +97,7 @@ function model_asset.resolve(id)
 		textures = address + header->texture_directory_offset,
 		texture_count = header->texture_count,
 	}
-	resource._model_asset = prepared
+	prepared_models[address] = prepared
 	return prepared
 end
 

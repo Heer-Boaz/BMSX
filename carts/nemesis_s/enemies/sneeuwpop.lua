@@ -1,9 +1,12 @@
+local rom<const> = require('bmsx/assets')
+rodata flash_frames: word[] = {
+	rom.image_schoorsteen_flash_1_addr, rom.image_schoorsteen_flash_2_addr,
+}
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local prefab<const> = require('cartlib/world/prefab')
 local sprite_animation_component<const> = require('cartlib/component/sprite_animation_component')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
-local assets<const> = require('bmsx/assets')
 local enemy<const> = require('enemies/enemy')
 local ground_foe<const> = require('enemies/ground_foe')
 local stage_scroll_follower_component<const> = require('stage_scroll_follower_component')
@@ -14,10 +17,7 @@ sneeuwpop.__index = sneeuwpop
 setmetatable(sneeuwpop, { __index = ground_foe })
 
 local new_flash_animation<const> = sprite_animation_component.factory({
-	frames = {
-		assets_schoorsteen_flash_1,
-		assets_schoorsteen_flash_2,
-	},
+	frames = flash_frames, frame_count = #flash_frames,
 	loop = true,
 	attachment_affine = { 1, 0, 0, 1, sneeuwpop_flash_offset_x, sneeuwpop_flash_offset_y },
 	order = sneeuwpop_draw_z,
@@ -113,14 +113,14 @@ local register_definition<const> = function()
 		def_id = ids_sneeuwpop_def,
 		class = sneeuwpop,
 		components = {
-			enemy.collider_factory(assets.collision_shape_sneeuwpop_body_addr),
+			enemy.collider_factory(rom.collision_shape_sneeuwpop_body_addr),
 			new_flash_animation,
 			stage_scroll_follower_component.new,
 			timeline_component.new,
 			fsm_component.factory({ ids_sneeuwpop_fsm }),
 		},
 		defaults = {
-			imgid = assets_sneeuwpop,
+			imgid = rom.image_sneeuwpop_addr,
 			order = sneeuwpop_draw_z,
 			max_health = sneeuwpop_health,
 			small_fry = false,

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local tile_strip_collider_2d_component<const> = require('cartlib/collision/tile_strip_collider_2d_component')
@@ -20,7 +21,7 @@ local expansion_timeline_id<const> = 'nemesis_s.enemy.moon_death_ray.expansion'
 local hold_timeline_id<const> = 'nemesis_s.enemy.moon_death_ray.hold'
 local new_ray_strip<const> = tile_strip_component.factory({
 	id_local = moon_death_ray_strip_id,
-	imgid = assets_moon_death_ray,
+	imgid = rom.image_moon_death_ray_addr,
 	step_x = -moon_death_ray_tile_size,
 	step_y = 0,
 	first_tile = 1,
@@ -38,7 +39,7 @@ local new_ray_strip_collider<const> = tile_strip_collider_2d_component.factory({
 })
 local new_ray_cap<const> = sprite_component.factory({
 	id_local = moon_death_ray_cap_id,
-	imgid = assets_moon_death_ray_start,
+	imgid = rom.image_moon_death_ray_start_addr,
 	order = name_table_weapon_draw_z,
 })
 local new_ray_cap_collider<const> = collider_2d_component.factory({

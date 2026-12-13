@@ -6,7 +6,7 @@ import { parse } from 'yaml';
 import { encodeDirect16GxTexture, encodePalette4GxTexture, gxTextureFitsPalette4 } from '../../../toolchain/ts/rompack/gx_texture_codec';
 
 test('stage bank cells preserve native RGB555 words, zero transparency and STP across texture formats', async () => {
-    const stage = parse(readFileSync('carts/nemesis_s/res/data/nemesis_s_stage_runtime.yaml', 'utf8'));
+    const stage = parse(readFileSync('carts/nemesis_s/res/data/nemesis_s_stage.yaml', 'utf8'));
     let tested = 0, transparent = 0, opaqueBlack = 0;
     for (const name of stage.tile_banks.assets) {
         const image = await loadImage(`carts/nemesis_s/res/img/${name}@atlas=gameplay.png`);

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')
 local hangar_ship<const> = require('hangar_ship')
@@ -11,7 +12,7 @@ function hangar_scene.register()
 				member_id = 'background',
 				definition_id = presentation.sprite_definition_id,
 				options = {
-					images = { 'title_hangar_1', 'title_hangar_2' },
+					images = { rom.image_title_hangar_1_addr, rom.image_title_hangar_2_addr },
 				},
 			},
 			{
@@ -24,7 +25,7 @@ function hangar_scene.register()
 				definition_id = presentation.sprite_definition_id,
 				x = 0, y = 128,
 				options = {
-					imgid = 'title_hangar_bottom_hider',
+					imgid = rom.image_title_hangar_bottom_hider_addr,
 					order = 4,
 				},
 			},

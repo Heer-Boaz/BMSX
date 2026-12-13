@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local theme<const> = require('theme')
 local registry<const> = require('cartlib/registry')
 local clock<const> = require('cartlib/clock')
@@ -96,7 +97,7 @@ return {
 			assert(exit_ms >= 300 and exit_ms <= 500)
 			t:wait_until('back to story', function() return director.dialogue_box.owner.visible end, 80)
 			assert(director.session.node_id == 'after_combat_wekker')
-			assert(director.background.imgid == 'ochtendpijn' and director.background.color == theme.white)
+			assert(director.background.imgid == rom.image_ochtendpijn_addr and director.background.color == theme.white)
 			assert(stats.rust == 1 and stats.planning == 1 and stats.makeup == 1 and stats.opdekin == 0)
 			assert(gains == 3 and not combat.stage.maya_b.owner.visible)
 		end,

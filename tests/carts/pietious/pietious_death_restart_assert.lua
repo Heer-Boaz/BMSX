@@ -1,13 +1,14 @@
+local rom<const> = require('bmsx/assets')
 local progression<const> = require('cartlib/progression')
 local registry<const> = require('cartlib/registry')
 local world<const> = require('cartlib/world/world')
 local castle_map<const> = require('castle/map')
 local dying_imgids<const> = {
-	'pietolon_dying_1',
-	'pietolon_dying_2',
-	'pietolon_dying_3',
-	'pietolon_dying_4',
-	'pietolon_dying_5',
+	rom.image_pietolon_dying_1_addr,
+	rom.image_pietolon_dying_2_addr,
+	rom.image_pietolon_dying_3_addr,
+	rom.image_pietolon_dying_4_addr,
+	rom.image_pietolon_dying_5_addr,
 }
 local fixture<const> = require('tests/carts/pietious/fixture')
 

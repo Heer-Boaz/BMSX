@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')
 local caption<const> = require('presentation/caption')
@@ -8,8 +9,8 @@ local game_text<const>: *game_text_record = game_text_module.game_text
 local end_demo_scene<const> = {
 	id = 'nemesis_s.end_demo.presentation',
 	panels = {
-		{ imgid = 'end_demo_sint_duim', text = game_text[0].end_demo_sint_text, text_x = 0 },
-		{ imgid = 'end_demo_boaz', text = game_text[0].end_demo_boaz_text, text_x = 128 },
+		{ imgid = rom.image_end_demo_sint_duim_addr, text = game_text[0].end_demo_sint_text, text_x = 0 },
+		{ imgid = rom.image_end_demo_boaz_addr, text = game_text[0].end_demo_boaz_text, text_x = 128 },
 	},
 }
 

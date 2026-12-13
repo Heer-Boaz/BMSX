@@ -40,7 +40,8 @@ return {
 				assert(not animation.enabled,
 				'the dormant flash animation entered retained render or tick storage')
 				snowman.state_machines:transition_to('/ready_to_fire')
-				assert(animation.enabled and animation.frame_index == 1,
+				assert(animation.enabled and animation.frame_index == 1 and animation.frame_count == 2
+					and animation.imgid == assets.image_schoorsteen_flash_1_addr,
 				'flash activation did not restart and admit its animated sprite')
 				test.snowman = snowman
 				test.animation = animation
@@ -50,7 +51,7 @@ return {
 			do
 				t:wait_until('flash gameplay update', function() return world.gameplay_time_ms() ~= test.gameplay_time_ms end, 120)
 				t:at_boundary(world.request_mutation_boundary(), 30)
-				assert(test.animation.frame_index == 2,
+				assert(test.animation.frame_index == 2 and test.animation.imgid == assets.image_schoorsteen_flash_2_addr,
 				'the retained sprite-animation lane did not advance one frame')
 				test.snowman.state_machines:transition_to('/firing')
 				assert(not test.animation.enabled,

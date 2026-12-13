@@ -1,3 +1,4 @@
+local assets<const> = require('bmsx/assets')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local sprite_component<const> = require('cartlib/component/sprite_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -5,7 +6,6 @@ local fsm_library<const> = require('cartlib/fsm/library')
 local prefab<const> = require('cartlib/world/prefab')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local world<const> = require('cartlib/world/world')
-local assets<const> = require('bmsx/assets')
 local enemy<const> = require('enemies/enemy')
 local ground_foe<const> = require('enemies/ground_foe')
 local chimney_wreck<const> = require('effects/chimney_wreck')
@@ -20,32 +20,32 @@ local fire_event<const> = 'schoorsteen.fire'
 local closed_event<const> = 'schoorsteen.closed'
 -- The same chamber remains luminous through charging, focusing and discharge.
 local roof_opening<const> = {
-	assets_schoorsteen_foe_1,
-	assets_schoorsteen_foe_2,
-	assets_schoorsteen_foe_3,
-	assets_stadsburg_laser_fill,
-	assets_stadsburg_laser_fill,
-	assets_stadsburg_laser_pulse,
-	assets_stadsburg_laser_charged,
-	assets_stadsburg_laser_pulse,
-	assets_stadsburg_laser_charged,
-	assets_stadsburg_laser_pulse,
-	assets_stadsburg_laser_pulse,
-	assets_stadsburg_laser_charged,
-	assets_stadsburg_laser_channel,
-	assets_stadsburg_laser_channel,
+	assets.image_schoorsteen_foe_1_addr,
+	assets.image_schoorsteen_foe_2_addr,
+	assets.image_schoorsteen_foe_3_addr,
+	assets.image_stadsburg_laser_fill_addr,
+	assets.image_stadsburg_laser_fill_addr,
+	assets.image_stadsburg_laser_pulse_addr,
+	assets.image_stadsburg_laser_charged_addr,
+	assets.image_stadsburg_laser_pulse_addr,
+	assets.image_stadsburg_laser_charged_addr,
+	assets.image_stadsburg_laser_pulse_addr,
+	assets.image_stadsburg_laser_pulse_addr,
+	assets.image_stadsburg_laser_charged_addr,
+	assets.image_stadsburg_laser_channel_addr,
+	assets.image_stadsburg_laser_channel_addr,
 }
 local roof_closing<const> = {
-	assets_stadsburg_laser_charged,
-	assets_schoorsteen_foe_2,
-	assets_schoorsteen_foe_1,
+	assets.image_stadsburg_laser_charged_addr,
+	assets.image_schoorsteen_foe_2_addr,
+	assets.image_schoorsteen_foe_1_addr,
 }
 local quay_opening<const> = {
-    'kade_idle', 'kade_idle', 'kade_idle', 'kade_fill', 'kade_fill',
-    'kade_pulse', 'kade_charged', 'kade_pulse', 'kade_charged', 'kade_pulse',
-    'kade_pulse', 'kade_charged', 'kade_channel', 'kade_channel',
+    assets.image_kade_idle_addr, assets.image_kade_idle_addr, assets.image_kade_idle_addr, assets.image_kade_fill_addr, assets.image_kade_fill_addr,
+    assets.image_kade_pulse_addr, assets.image_kade_charged_addr, assets.image_kade_pulse_addr, assets.image_kade_charged_addr, assets.image_kade_pulse_addr,
+    assets.image_kade_pulse_addr, assets.image_kade_charged_addr, assets.image_kade_channel_addr, assets.image_kade_channel_addr,
 }
-local quay_closing<const> = { 'kade_charged', 'kade_fill', 'kade_idle' }
+local quay_closing<const> = { assets.image_kade_charged_addr, assets.image_kade_fill_addr, assets.image_kade_idle_addr }
 local players_view
 
 function schoorsteen_foe:onspawn()
@@ -241,12 +241,12 @@ function schoorsteen_foe.register()
 	players_view = world.active_definition_view(ids_player_def)
 	define_fsm()
 	register_definition(ids_schoorsteen_foe_def,
-		assets_schoorsteen_foe_1, assets_stadsburg_laser_firing, {
+		assets.image_schoorsteen_foe_1_addr, assets.image_stadsburg_laser_firing_addr, {
 			width = schoorsteen_foe_width, height = schoorsteen_foe_height,
 			collision = assets.collision_shape_schoorsteen_foe_body_addr,
 			direction = -1, ray_origin_y = schoorsteen_ray_offset_y,
 		}, roof_opening, roof_closing)
-	register_definition(ids_kadekanon_def, 'kade_idle', 'kade_firing', {
+	register_definition(ids_kadekanon_def, assets.image_kade_idle_addr, assets.image_kade_firing_addr, {
 		width = kadekanon_width, height = kadekanon_height,
 		collision = assets.collision_shape_kadekanon_body_addr,
 		direction = 1, ray_origin_y = kadekanon_ray_offset_y,

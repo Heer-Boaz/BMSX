@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local fsm_library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local prefab<const> = require('cartlib/world/prefab')
@@ -7,11 +8,11 @@ local timeline_component<const> = require('cartlib/timeline/timeline_component')
 require('constants')
 
 local world_entrance_sprite_ids<const> = {
-	closed = 'world_entrance',
-	opening_1 = 'world_entrance',
-	opening_2 = 'world_entrance_half_open',
-	opening_3 = 'world_entrance_open',
-	open = 'world_entrance_open',
+	closed = rom.image_world_entrance_addr,
+	opening_1 = rom.image_world_entrance_addr,
+	opening_2 = rom.image_world_entrance_half_open_addr,
+	opening_3 = rom.image_world_entrance_open_addr,
+	open = rom.image_world_entrance_open_addr,
 }
 
 local opening_timeline_id<const> = 'world_entrance.opening'

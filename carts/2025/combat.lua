@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local theme<const> = require('theme')
 local game_text<const> = require('game_text')
 local world_object<const> = require('cartlib/world/world_object')
@@ -350,7 +351,7 @@ function combat.define_fsm()
 		entering_state = function(self)
 			game_text.clear(self)
 			local all_out<const> = self.stage.all_out
-			atlas.load('all_out')
+			atlas.load(rom.texture_all_out)
 			all_out.owner.visible = true
 			self.stage.monster.owner.visible = false
 			self.stage.maya_a.owner.visible = false

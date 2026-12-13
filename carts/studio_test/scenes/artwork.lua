@@ -1,3 +1,4 @@
+local system_glyphs<const> = require('gpu/system_glyphs')
 local scenes<const> = require('cartlib/world/scene_library')
 local prefab<const> = require('cartlib/world/prefab')
 local object_2d<const> = require('cartlib/world/object_2d')
@@ -12,7 +13,7 @@ function artwork_scene.register()
 		components = { function(owner) return rectangle.new(owner, owner) end } })
 	prefab.define({ def_id = 'studio_test.artwork_glyph', class = object_2d,
 		scale_x = 6, scale_y = 6,
-		components = { sprite.factory({ imgid = 'tiny_3b_font_code_0x41', color = 0xffffffff }) } })
+		components = { sprite.factory({ imgid = system_glyphs['A'], color = 0xffffffff }) } })
 	prefab.define({ def_id = 'studio_test.artwork_text', class = object_2d,
 		scale_x = 2, scale_y = 2,
 		defaults = { text = 'WHITE', color = 0xffffffff },

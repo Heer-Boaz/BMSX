@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local world_object<const> = require('cartlib/world/world_object')
 local clock<const> = require('cartlib/clock')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -25,7 +26,7 @@ local logo_height<const> = 48
 local logo_hold_frames<const> = 256
 
 function intro:begin()
-	atlas.load('intro')
+	atlas.load(rom.texture_intro)
 	self.presentation = scene_library.instantiate(intro_scene.id)
 	local logo<const> = self.presentation.members.logo
 	logo.visible = false

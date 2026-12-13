@@ -1,3 +1,4 @@
+import type { SceneAssetSources } from './asset_sources';
 import { byteStringToText } from '../../../../machine/ts/common/byte_string';
 import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression } from '../../../../toolchain/ts/lua/syntax/ast';
 import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from '../../../../toolchain/ts/lua/semantic/module_bindings';
@@ -28,7 +29,7 @@ export class SceneFontSources {
 	private readonly defaults = new WeakMap<FileSemanticData, SceneFontSource | undefined>();
 	private readonly resolved = new WeakMap<LuaWrittenExpression, SceneFontSource | undefined>();
 	private readonly forwarding = new WeakMap<FileSemanticData, CallValueEntry | undefined>();
-	public constructor(public readonly reader: LuaSourceReader) {}
+	public constructor(public readonly reader: LuaSourceReader, private readonly assets: SceneAssetSources) {}
 
 	/** Null proves nil/absence and selects the actual default identity. An
 	 * unresolved font value never authorizes that default. */
@@ -157,7 +158,7 @@ export class SceneFontSources {
 		for (const field of glyphSource.expression.fields) {
 			if (field.kind === LuaTableFieldKind.Array) return;
 			const key = field.kind === LuaTableFieldKind.IdentifierKey ? field.name : reader.stringValue(glyphSource.file, field.key);
-			const image = reader.stringValue(glyphSource.file, field.value);
+			const image = this.assets.image(reader.expression(glyphSource.file, field.value));
 			if (key === undefined || key.length === 0 || image === undefined) return;
 			entries.set(key, image);
 		}

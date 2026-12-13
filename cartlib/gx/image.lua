@@ -1,268 +1,75 @@
-local rom_dir<const> = require('cartlib/rom_dir')
-local command_list<const> = require('cartlib/gx/command_list')
 local gp0<const> = require('cartlib/gx/gp0')
-local atlas<const> = require('cartlib/gx/atlas')
-
+local command_list<const> = require('cartlib/gx/command_list')
 local image<const> = {}
-local image_by_id<const> = {}
 
--- Packed image metadata owns atlas membership. Admission boundaries query that
--- relationship here instead of repeating an atlas id beside every image id.
-function image.atlas_id(id)
-	return rom_dir.image(id).imgmeta.gx_atlas_id
+function image.atlas_id(address)
+	local source<const>: *gx_image = address
+	return source.texture
 end
 
--- Image resolution selects transformed packet writers and binds ordinary blit
--- packet words once. Ordinary draws never redispatch on texture mode or scan
--- page tiles; explicitly producer-split large surfaces are handled by
--- surface_component instead.
-
-local direct16_draw<const> = function(source, draw, x, y, color, flip_flags, blend_mode)
-	local texture<const> = source._texture
-	draw:direct16_rect(
-		texture.x + source.source_x, texture.y + source.source_y,
-		x, y, source.width, source.height, color, flip_flags << 12, blend_mode)
-end
-
-local direct16_draw_source_rect<const> = function(source, draw, source_x, source_y, width, height, x, y, color, flip_flags, blend_mode)
-	local texture<const> = source._texture
-	draw:direct16_rect(
-		texture.x + source.source_x + source_x, texture.y + source.source_y + source_y,
-		x, y, width, height, color, flip_flags << 12, blend_mode)
-end
-
-local direct16_draw_affine<const> = function(
-	source, draw,
-	origin_x, origin_y,
-	axis_xx, axis_xy,
-	axis_yx, axis_yy,
-	flip_flags,
-	color,
-	blend_mode)
-	local texture<const> = source._texture
-	local source_x<const> = texture.x + source.source_x
-	local source_y<const> = texture.y + source.source_y
-	local u0 = source_x
-	local u1 = source_x + source.width - 1
-	local v0 = source_y
-	local v1 = source_y + source.height - 1
-	if (flip_flags & 1) ~= 0 then
-		u0 = u1
-		u1 = source_x
-	end
-	if (flip_flags & 2) ~= 0 then
-		v0 = v1
-		v1 = source_y
-	end
-	draw:direct16_quad(
-		source_x, source_y,
-		u0, v0,
-		u1, v0,
-		u0, v1,
-		u1, v1,
-		origin_x, origin_y,
-		origin_x + axis_xx, origin_y + axis_xy,
-		origin_x + axis_yx, origin_y + axis_yy,
-		origin_x + axis_xx + axis_yx, origin_y + axis_xy + axis_yy,
-		color,
-		blend_mode)
-end
-
-local direct16_draw_quad<const> = function(
-	source, draw,
-	source_x0, source_y0,
-	source_x1, source_y1,
-	source_x2, source_y2,
-	source_x3, source_y3,
-	x0, y0,
-	x1, y1,
-	x2, y2,
-	x3, y3,
-	color,
-	blend_mode)
-	local texture<const> = source._texture
-	local source_x<const> = texture.x + source.source_x
-	local source_y<const> = texture.y + source.source_y
-	draw:direct16_quad(
-		source_x, source_y,
-		source_x + source_x0, source_y + source_y0,
-		source_x + source_x1, source_y + source_y1,
-		source_x + source_x2, source_y + source_y2,
-		source_x + source_x3, source_y + source_y3,
-		x0, y0,
-		x1, y1,
-		x2, y2,
-		x3, y3,
-		color,
-		blend_mode)
-end
-
-local palette4_draw<const> = function(source, draw, x, y, color, flip_flags, blend_mode)
-	local texture<const> = source._texture
-	draw:palette4_rect(
-		texture.x, texture.clut_x, texture.clut_y,
-		source.source_x, texture.y + source.source_y,
-		x, y, source.width, source.height, color, flip_flags << 12, blend_mode)
-end
-
-local palette4_draw_source_rect<const> = function(source, draw, source_x, source_y, width, height, x, y, color, flip_flags, blend_mode)
-	local texture<const> = source._texture
-	draw:palette4_rect(
-		texture.x, texture.clut_x, texture.clut_y,
-		source.source_x + source_x, texture.y + source.source_y + source_y,
-		x, y, width, height, color, flip_flags << 12, blend_mode)
-end
-
-local palette4_draw_affine<const> = function(
-	source, draw,
-	origin_x, origin_y,
-	axis_xx, axis_xy,
-	axis_yx, axis_yy,
-	flip_flags,
-	color,
-	blend_mode)
-	local texture<const> = source._texture
-	local source_x<const> = source.source_x
-	local source_y<const> = texture.y + source.source_y
-	local u0 = source_x
-	local u1 = source_x + source.width - 1
-	local v0 = source_y
-	local v1 = source_y + source.height - 1
-	if (flip_flags & 1) ~= 0 then
-		u0 = u1
-		u1 = source_x
-	end
-	if (flip_flags & 2) ~= 0 then
-		v0 = v1
-		v1 = source_y
-	end
-	draw:palette4_quad(
-		texture.x, texture.clut_x, texture.clut_y,
-		source_x, source_y,
-		u0, v0,
-		u1, v0,
-		u0, v1,
-		u1, v1,
-		origin_x, origin_y,
-		origin_x + axis_xx, origin_y + axis_xy,
-		origin_x + axis_yx, origin_y + axis_yy,
-		origin_x + axis_xx + axis_yx, origin_y + axis_xy + axis_yy,
-		color,
-		blend_mode)
-end
-
-local palette4_draw_quad<const> = function(
-	source, draw,
-	source_x0, source_y0,
-	source_x1, source_y1,
-	source_x2, source_y2,
-	source_x3, source_y3,
-	x0, y0,
-	x1, y1,
-	x2, y2,
-	x3, y3,
-	color,
-	blend_mode)
-	local texture<const> = source._texture
-	local source_x<const> = source.source_x
-	local source_y<const> = texture.y + source.source_y
-	draw:palette4_quad(
-		texture.x, texture.clut_x, texture.clut_y,
-		source_x, source_y,
-		source_x + source_x0, source_y + source_y0,
-		source_x + source_x1, source_y + source_y1,
-		source_x + source_x2, source_y + source_y2,
-		source_x + source_x3, source_y + source_y3,
-		x0, y0,
-		x1, y1,
-		x2, y2,
-		x3, y3,
-		color,
-		blend_mode)
-end
-
--- Format behavior is shared by admitted images. Placement-dependent packet
--- words and the selected blit writer remain on each source for batch drawing.
-local direct16_source<const> = {
-	draw = direct16_draw,
-	draw_source_rect = direct16_draw_source_rect,
-	draw_affine = direct16_draw_affine,
-	draw_quad = direct16_draw_quad,
-}
-direct16_source.__index = direct16_source
-
-local palette4_source<const> = {
-	draw = palette4_draw,
-	draw_source_rect = palette4_draw_source_rect,
-	draw_affine = palette4_draw_affine,
-	draw_quad = palette4_draw_quad,
-}
-palette4_source.__index = palette4_source
-
-function image.resolve(id)
-	local cached<const> = image_by_id[id]
-	if cached then
-		return cached
-	end
-	local resource<const> = rom_dir.image(id)
-	local meta<const> = resource.imgmeta
-	local texture
-	local bind_source
-	local source_x
-	local source_y
-	if meta.gx_source_x then
-		texture = atlas.fixed_direct16
-		bind_source = atlas.bind_fixed_source
-		source_x = meta.gx_source_x
-		source_y = meta.gx_source_y
+-- Regions are relative to the image's page-local top left. The linked page
+-- already contains the mode and palette for either supported texture format.
+function image.draw_source_rect(address, draw, source_x, source_y, width, height, x, y, color, flip_flags, blend_mode)
+	local source<const>: *gx_image = address
+	local page<const>: *gx_page = source.page
+	local u = (source.uv0 & 255) + source_x
+	local v = (source.uv0 >> 8) + source_y
+	if (flip_flags & 1) ~= 0 then u = u + width - 1 end
+	if (flip_flags & 2) ~= 0 then v = v + height - 1 end
+	draw:mode(page.mode | blend_mode | (flip_flags << 12))
+	local index<const> = draw.word_count
+	local words<const>: *word = draw.words
+	if (color & 0x00ffffff) == 0x00ffffff then
+		words[index] = gp0.draw_raw_textured_rectangle | 0x00808080
 	else
-		texture = atlas.resolve(meta.gx_atlas_id)
-		bind_source = atlas.bind_source
-		source_x = meta.texture_u
-		source_y = meta.texture_v
+		words[index] = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
 	end
-	local source_type
-	if texture.mode == gp0.texture_mode_palette4 then
-		source_type = palette4_source
-	else
-		source_type = direct16_source
-	end
-	local source<const> = {
-		_texture = texture,
-		_size_word = meta.width | (meta.height << 16),
-		source_x = source_x,
-		source_y = source_y,
-		width = meta.width,
-		height = meta.height,
-	}
-	local page_tiles<const> = meta.gx_page_tiles
-	if page_tiles then
-		local tiles<const> = {}
-		for index = 1, #page_tiles do
-			local tile<const> = page_tiles[index]
-			local tile_source<const> = {
-				_texture = texture,
-				source_x = tile.u,
-				source_y = tile.v,
-				width = tile.w,
-				height = tile.h,
-				_size_word = tile.w | (tile.h << 16),
-				offset_x = tile.x,
-				offset_y = tile.y,
-				draw = source_type.draw,
-			}
-			command_list.bind_blit(tile_source)
-			bind_source(texture, tile_source)
-			tiles[index] = tile_source
-		end
-		source._tiles = tiles
-	else
-		bind_source(texture, source)
-		setmetatable(source, source_type)
-		command_list.bind_blit(source)
-	end
-	image_by_id[id] = source
-	return source
+	words[index + 1] = gp0.pair16(x, y)
+	words[index + 2] = gp0.uv(u, v) | page.clut
+	words[index + 3] = gp0.pair16(width, height)
+	draw.word_count = index + 4
 end
 
+function image.draw(address, draw, x, y, color, flip_flags, blend_mode)
+	local source<const>: *gx_image = address
+	image.draw_source_rect(address, draw, 0, 0, source.size & 0xffff, source.size >> 16, x, y, color, flip_flags, blend_mode)
+end
+
+function image.draw_quad(address, draw,
+	u0, v0, u1, v1, u2, v2, u3, v3,
+	x0, y0, x1, y1, x2, y2, x3, y3, color, blend_mode)
+	local source<const>: *gx_image = address
+	local page<const>: *gx_page = source.page
+	local u<const>, v<const> = source.uv0 & 255, source.uv0 >> 8
+	local mode<const> = page.mode | blend_mode
+	draw:mode(mode)
+	local index<const> = draw.word_count
+	local words<const>: *word = draw.words
+	if (color & 0x00ffffff) == 0x00ffffff then
+		words[index] = gp0.draw_raw_textured_quad | 0x00808080
+	else
+		words[index] = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
+	end
+	words[index + 1] = gp0.pair16(x0, y0)
+	words[index + 2] = gp0.uv(u + u0, v + v0) | page.clut
+	words[index + 3] = gp0.pair16(x1, y1)
+	words[index + 4] = gp0.uv_texpage(u + u1, v + v1, mode)
+	words[index + 5] = gp0.pair16(x2, y2)
+	words[index + 6] = gp0.uv(u + u2, v + v2)
+	words[index + 7] = gp0.pair16(x3, y3)
+	words[index + 8] = gp0.uv(u + u3, v + v3)
+	draw.word_count = index + 9
+end
+
+function image.draw_affine(address, draw, x, y, ax, ay, bx, by, flip_flags, color, blend_mode)
+	local source<const>: *gx_image = address
+	local u0, u1 = 0, (source.size & 0xffff) - 1
+	local v0, v1 = 0, (source.size >> 16) - 1
+	if (flip_flags & 1) ~= 0 then u0, u1 = u1, 0 end
+	if (flip_flags & 2) ~= 0 then v0, v1 = v1, 0 end
+	image.draw_quad(address, draw, u0, v0, u1, v0, u0, v1, u1, v1,
+		x, y, x + ax, y + ay, x + bx, y + by, x + ax + bx, y + ay + by, color, blend_mode)
+end
+
+image.blit = command_list.blit
 return image

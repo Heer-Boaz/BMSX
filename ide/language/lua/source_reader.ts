@@ -239,6 +239,18 @@ export class LuaSourceReader {
 		// Closed scalar proofs retain their actual written expression; they do
 		// not manufacture literal AST nodes or admit another editing owner.
 		if (trace.terminals.length === 0) {
+			// Static storage has an address even though there is no Lua assignment
+			// to its binding. Keep the actual reference, not the initializer table.
+			if (trace.boundaries.length === 1) {
+				const boundary = trace.boundaries[0], binding = boundary.source;
+				if (boundary.reason === 'unwritten-binding' && binding.kind === 'binding-input' && binding.declaration.kind === 'rodata') {
+					for (const source of trace.sources) {
+						const syntax = writtenSourceExpression(source);
+						if (syntax?.kind === LuaSyntaxKind.IdentifierExpression && source.file.referencesBySyntax.get(syntax)?.target === binding.declaration.id)
+							return this.snapshot.symbolResolver.writtenSources.expression(source.file, syntax);
+					}
+				}
+			}
 			let source: LuaWrittenSource | undefined;
 			let typedAccess = false;
 			for (const boundary of trace.boundaries) {

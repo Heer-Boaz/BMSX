@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_3d<const> = require('cartlib/world/object_3d')
 local prefab<const> = require('cartlib/world/prefab')
 local scenes<const> = require('cartlib/world/scene_library')
@@ -6,7 +7,7 @@ local camera<const> = require('cartlib/component/model_renderer_component')
 
 prefab.define({ def_id = 'model_pass.group', class = object_3d })
 prefab.define({ def_id = 'model_pass.mesh', class = object_3d,
-	components = { model.factory({ model_id = 'fixture' }) } })
+	components = { model.factory({ model_id = rom.model_fixture_addr }) } })
 prefab.define({ def_id = 'model_pass.camera', class = object_3d,
 	components = { camera.new } })
 

@@ -1,7 +1,7 @@
+local assets<const> = require('bmsx/assets')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local prefab<const> = require('cartlib/world/prefab')
-local assets<const> = require('bmsx/assets')
 local enemy<const> = require('enemies/enemy')
 local stage_scroll_follower_component<const> = require('stage_scroll_follower_component')
 require('constants')
@@ -35,7 +35,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_destroyed_sneeuwpop_fsm }),
 		},
 		defaults = {
-			imgid = assets_sneeuwpop_destroyed,
+			imgid = assets.image_sneeuwpop_destroyed_addr,
 			order = sneeuwpop_draw_z,
 			max_health = 0,
 			small_fry = false,

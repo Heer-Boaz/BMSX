@@ -75,7 +75,8 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 					height: 1,
 					texture_u: 0,
 					texture_v: 0,
-					gx_atlas_id: 'texture',
+					gx_source_x: 768,
+					gx_source_y: 960,
 				},
 			},
 			{

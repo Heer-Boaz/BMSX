@@ -47,18 +47,21 @@ local actor<const> = {id=16777217,active=0,parent=parent,ox=16777217,oy=0.25,
 setmetatable(states,fsm); setmetatable(timeline,timelines)
 states.owner=actor; timeline.owner=actor
 function actor:method() return 17 end
-local source<const> = {_texture={source_addr=0x80000000,stream_word_count=4,texture_word_count=8,clut_word_count=0,mode=2,word_width=4,height=6},
- source_x=1,source_y=2,width=4,height=6,offset_x=1.5,offset_y=-2}
+rodata page: word[] = { 256, 0 }
+rodata texture_record: word[] = { 0x80000000, 4, 2, 4, 6, 8, 0, 1, page, 0, 0 }
+rodata source: word[] = { texture_record, page, 0, 0x60004, 0, 0, 0x201, 0 }
+rodata tiles: word[] = { 1, texture_record, page, 0, 0x60004, 0, 0, 0x201, 0, 0x20001 }
+rodata surface_record: word[] = { texture_record, 0, 0, 0x60004, 0, tiles, 0, 0 }
 local function visual()
  return {owner=actor,wxx=0.5,wxy=0,wyx=0,wyy=2.0,wox=16777217,woy=0.25,color=0xffffffff,width=4,height=6}
 end
 local rectangle<const> = visual()
-local surface<const> = visual(); surface._source={_tiles={source},width=4,height=6}
+local surface<const> = visual(); surface.imgid=surface_record
 local text<const> = visual()
 text._layout_empty=false; text._layout_left=0; text._layout_top=0; text._layout_right=4; text._layout_bottom=6
 text._layout_revision=16777217; text.glyph_line_count=1; text.line_height=6; text.center_block_width=8
 text.layout_line_widths={4}; text.glyph_lines={{source,glyph_count=1,visible_count=1,x_offsets={0.25}}}
-local model<const> = {owner=actor,model_id='mesh',scene_index=0,wxx=1.0,wxy=0,wxz=0,wyx=0,wyy=1,wyz=0,wzx=0,wzy=0,wzz=1,wox=16777217,woy=0.25,woz=-0.0}
+local model<const> = {owner=actor,model_id=0x80000040,scene_index=0,wxx=1.0,wxy=0,wxz=0,wyx=0,wyy=1,wyz=0,wzx=0,wzy=0,wzz=1,wox=16777217,woy=0.25,woz=-0.0}
 local renderer<const> = {_models={components={model,model}},_visible={false,0}}`, '{parent,actor}',
 	"rectangle=rectangle,surface=surface,text=text,renderer=renderer,mutate=function() actor.id='changed'; entry.position_ms=2; entry.program.duration_ms=nil end");
 const WORLD = WORLD_MODULES[0].source;
@@ -102,14 +105,14 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 	assert.equal(geometry.world.canvas.peek(0).appearance!.color, 0xffffffff);
 	geometry.capture(guest.readStringMember(world, 'surface'), 'surface', 0, guest);
 	const tile = geometry.world.canvas.peek(1).appearance!.packets[0];
-	assert.deepEqual([tile.x, tile.y, tile.image!.texture.address, tile.image!.texture.bytes], [1.5, -2, 0x80000000, 16]);
+	assert.deepEqual([tile.x, tile.y, tile.image!.texture.address, tile.image!.texture.bytes], [1, 2, 0x80000000, 16]);
 	geometry.capture(guest.readStringMember(world, 'text'), 'text', 0, guest);
 	const glyph = geometry.world.canvas.peek(2).appearance!.packets[0];
 	assert.deepEqual([glyph.x, glyph.y, glyph.width, glyph.height], [2.25, 0, 4, 6], 'guest Nil selects layout widths without treating zero as absence');
 	geometry.capture(guest.readStringMember(world, 'renderer'), 'models', 0, guest);
 	assert.equal(geometry.world.models.length, 1, 'False hides, Integer zero does not');
 	const model = geometry.world.models.peek(0);
-	assert.deepEqual([model.world.ox, model.world.oy, model.sceneIndex, model.model.id], [16777217, 0.25, 0, 'mesh']);
+	assert.deepEqual([model.world.ox, model.world.oy, model.sceneIndex, model.model.address], [16777217, 0.25, 0, 0x80000040]);
 	assert.ok(Object.is(model.world.oz, -0));
 	const owned = new ActorRenderGeometry(); owned.copyFrom(geometry);
 
@@ -173,7 +176,7 @@ test('actor32 observes actual cartlib draw returns and command publication with 
 	assert.ok(page, 'real World.render return must publish geometry from all initialized rectangle draws');
 	const quad = Array.from(page.geometry.quads).find(item => item.label.includes('runner'))!;
 	assert.ok(quad);
-	assert.deepEqual([quad.ax, quad.ay, quad.bx, quad.by], [12, 0, 0, 12]);
+	assert.deepEqual([quad.ax, quad.ay, quad.bx, quad.by], [12, 0, -0, 12]);
 	assert.ok(quad.hashId > 0);
 	const owned = new ActorRenderGeometry(); owned.copyFrom(page.geometry);
 	page.geometry.clear();

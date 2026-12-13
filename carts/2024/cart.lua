@@ -1,4 +1,5 @@
 module<entry>
+local rom<const> = require('bmsx/assets')
 
 local gx_display<const> = require('cartlib/gx/display')
 local atlas<const> = require('cartlib/gx/atlas')
@@ -65,9 +66,9 @@ function new_game()
 end
 
 init()
-atlas.load('quiz')
-atlas.load('font')
-atlas.load('ui')
+atlas.load(rom.texture_quiz)
+atlas.load(rom.texture_font)
+atlas.load(rom.texture_ui)
 new_game()
 world.start()
 vblank.wait()

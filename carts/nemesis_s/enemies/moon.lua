@@ -1,3 +1,7 @@
+local rom<const> = require('bmsx/assets')
+rodata flash_frames: word[] = {
+	rom.image_schoorsteen_flash_1_addr, rom.image_schoorsteen_flash_2_addr,
+}
 local behaviour_tree_component<const> = require('cartlib/behaviour_tree/bt_component')
 local behaviour_tree_result<const> = require('cartlib/behaviour_tree/result')
 local collision_storage<const> = require('collision_storage')
@@ -8,7 +12,6 @@ local fsm_library<const> = require('cartlib/fsm/library')
 local prefab<const> = require('cartlib/world/prefab')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local world<const> = require('cartlib/world/world')
-local assets<const> = require('bmsx/assets')
 local enemy<const> = require('enemies/enemy')
 require('constants')
 
@@ -28,33 +31,27 @@ local roodjes_view
 local new_core_collider<const> = collider_2d_component.factory({
 	id_local = moon_core_collider_id,
 	geometry_pool = collision_storage.actor,
-	shape_asset = assets.collision_shape_moon_down_right_core_addr,
+	shape_asset = rom.collision_shape_moon_down_right_core_addr,
 	layer = collision_enemy_layer,
 	mask = collision_enemy_mask,
 })
 local new_armor_collider<const> = collider_2d_component.factory({
 	id_local = moon_armor_collider_id,
 	geometry_pool = collision_storage.actor,
-	shape_asset = assets.collision_shape_moon_down_right_armor_addr,
+	shape_asset = rom.collision_shape_moon_down_right_armor_addr,
 	layer = collision_enemy_layer,
 	mask = collision_enemy_mask,
 })
 local new_flash_left<const> = sprite_animation_component.factory({
 	id_local = moon_flash_left_id,
-	frames = {
-		assets_schoorsteen_flash_1,
-		assets_schoorsteen_flash_2,
-	},
+	frames = flash_frames, frame_count = #flash_frames,
 	loop = true,
 	order = moon_draw_z + 1,
 	enabled = false,
 })
 local new_flash_right<const> = sprite_animation_component.factory({
 	id_local = moon_flash_right_id,
-	frames = {
-		assets_schoorsteen_flash_1,
-		assets_schoorsteen_flash_2,
-	},
+	frames = flash_frames, frame_count = #flash_frames,
 	loop = true,
 	order = moon_draw_z + 1,
 	enabled = false,
@@ -62,58 +59,58 @@ local new_flash_right<const> = sprite_animation_component.factory({
 
 local rotation_poses<const> = {
 	{
-		imgid = assets_moon_up,
-		armor = assets.collision_shape_moon_up_armor_addr,
-		core = assets.collision_shape_moon_up_core_addr,
+		imgid = rom.image_moon_up_addr,
+		armor = rom.collision_shape_moon_up_armor_addr,
+		core = rom.collision_shape_moon_up_core_addr,
 		flip_h = false,
 		flip_v = false,
 	},
 	{
-		imgid = assets_moon_up_right,
-		armor = assets.collision_shape_moon_up_right_armor_addr,
-		core = assets.collision_shape_moon_up_right_core_addr,
+		imgid = rom.image_moon_up_right_addr,
+		armor = rom.collision_shape_moon_up_right_armor_addr,
+		core = rom.collision_shape_moon_up_right_core_addr,
 		flip_h = false,
 		flip_v = false,
 	},
 	{
-		imgid = assets_moon_right,
-		armor = assets.collision_shape_moon_right_armor_addr,
-		core = assets.collision_shape_moon_right_core_addr,
+		imgid = rom.image_moon_right_addr,
+		armor = rom.collision_shape_moon_right_armor_addr,
+		core = rom.collision_shape_moon_right_core_addr,
 		flip_h = false,
 		flip_v = false,
 	},
 	{
-		imgid = assets_moon_down_right,
-		armor = assets.collision_shape_moon_down_right_armor_addr,
-		core = assets.collision_shape_moon_down_right_core_addr,
+		imgid = rom.image_moon_down_right_addr,
+		armor = rom.collision_shape_moon_down_right_armor_addr,
+		core = rom.collision_shape_moon_down_right_core_addr,
 		flip_h = false,
 		flip_v = false,
 	},
 	{
-		imgid = assets_moon_up,
-		armor = assets.collision_shape_moon_down_armor_addr,
-		core = assets.collision_shape_moon_down_core_addr,
+		imgid = rom.image_moon_up_addr,
+		armor = rom.collision_shape_moon_down_armor_addr,
+		core = rom.collision_shape_moon_down_core_addr,
 		flip_h = true,
 		flip_v = true,
 	},
 	{
-		imgid = assets_moon_up_right,
-		armor = assets.collision_shape_moon_down_left_armor_addr,
-		core = assets.collision_shape_moon_down_left_core_addr,
+		imgid = rom.image_moon_up_right_addr,
+		armor = rom.collision_shape_moon_down_left_armor_addr,
+		core = rom.collision_shape_moon_down_left_core_addr,
 		flip_h = true,
 		flip_v = true,
 	},
 	{
-		imgid = assets_moon_right,
-		armor = assets.collision_shape_moon_left_armor_addr,
-		core = assets.collision_shape_moon_left_core_addr,
+		imgid = rom.image_moon_right_addr,
+		armor = rom.collision_shape_moon_left_armor_addr,
+		core = rom.collision_shape_moon_left_core_addr,
 		flip_h = true,
 		flip_v = true,
 	},
 	{
-		imgid = assets_moon_down_right,
-		armor = assets.collision_shape_moon_up_left_armor_addr,
-		core = assets.collision_shape_moon_up_left_core_addr,
+		imgid = rom.image_moon_down_right_addr,
+		armor = rom.collision_shape_moon_up_left_armor_addr,
+		core = rom.collision_shape_moon_up_left_core_addr,
 		flip_h = true,
 		flip_v = true,
 	},
@@ -493,7 +490,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_moon_fsm }),
 		},
 		defaults = {
-			imgid = assets_moon_down_right,
+			imgid = rom.image_moon_down_right_addr,
 			order = moon_draw_z,
 			max_health = moon_health,
 			facing = moon_rotation_down_right,

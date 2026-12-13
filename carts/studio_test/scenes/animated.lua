@@ -1,3 +1,15 @@
+local rom<const> = require('bmsx/assets')
+local system_glyphs<const> = require('gpu/system_glyphs')
+rodata idle_frames: word[] = { rom.image_studio_test_marker_addr, system_glyphs['A'] }
+rodata alternate_frames: word[] = {
+	system_glyphs['B'], system_glyphs['C'],
+}
+rodata hidden_frames: word[] = {
+	system_glyphs['D'],
+}
+rodata sequence_frames: word[] = {
+	system_glyphs['E'], system_glyphs['F'],
+}
 local scenes<const> = require('cartlib/world/scene_library')
 local prefab<const> = require('cartlib/world/prefab')
 local object_2d<const> = require('cartlib/world/object_2d')
@@ -10,8 +22,8 @@ setmetatable(actor, { __index = sprite })
 actor.primary_sprite_factory = animation.factory({
 	animation = 'idle',
 	animations = {
-		idle = { frames = { 'studio_test_marker', 'tiny_3b_font_code_0x41' }, frame_duration_ms = 40 },
-		alternate = { frames = { 'tiny_3b_font_code_0x42', 'tiny_3b_font_code_0x43' }, frame_duration_ms = 40 },
+		idle = { frames = idle_frames, frame_count = #idle_frames, frame_duration_ms = 40 },
+		alternate = { frames = alternate_frames, frame_count = #alternate_frames, frame_duration_ms = 40 },
 	},
 })
 
@@ -22,9 +34,9 @@ end
 
 function animated_scene.register()
 	prefab.define({ def_id = 'studio_test.animated', class = actor,
-		components = { animation.factory({ frames = { 'tiny_3b_font_code_0x44' }, frame_duration_ms = 40, enabled = false }) } })
+		components = { animation.factory({ frames = hidden_frames, frame_count = #hidden_frames, frame_duration_ms = 40, enabled = false }) } })
 	prefab.define({ def_id = 'studio_test.sequence', class = object_2d,
-		components = { animation.factory({ frames = { 'tiny_3b_font_code_0x45', 'tiny_3b_font_code_0x46' },
+		components = { animation.factory({ frames = sequence_frames, frame_count = #sequence_frames,
 			frame_duration_ms = 40, color = 0xffbd7841 }) } })
 	scenes.register('studio_test.animated', { objects = {
 		{ member_id = 'actor', definition_id = 'studio_test.animated', x = 32, y = 48,
