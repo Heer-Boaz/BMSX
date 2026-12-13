@@ -7,40 +7,40 @@ return {
 	kind = 'unit',
 	tests = {
 		shared_state_playback = function()
-			local fsm<const> = require('cartlib/fsm/fsm')
-			local execution<const> = require('cartlib/fsm/execution')
-			local definition<const> = function(finish)
-				return fsm.state_definition.new('shared', {
-					initial = 'playing',
-					states = {
-						playing = { timelines = { pose = {
-							def = { frames = { { frame = 7 } }, apply = true, playback_mode = 'once' },
-							target_path = { 'sprite' },
-							on_finished = finish,
-						} } },
-						done = {},
-						replaced = {},
-					},
-				})
-			end
-			local shared<const> = definition('/done')
-			local make_player<const> = function(id)
-				local owner<const> = setmetatable({ id = id, sprite = { frame = 0 } }, world_object)
-				world_object._initialize(owner)
-				timeline_component.new(owner, { clock_mode = 'manual' }):on_attach()
-				local machine<const> = execution.new(shared, owner)
-				machine:resolve_timeline_targets()
-				return machine
-			end
-			local a<const>, b<const> = make_player('a'), make_player('b')
-			a:start()
-			assert(a.target.sprite.frame == 7 and b.target.sprite.frame == 0)
-			b:start()
-			a:rebind_definition(definition(function() return '/replaced' end))
-			a.target.timelines:advance('pose')
-			assert(a.current_id == 'replaced' and b.current_id == 'playing')
-			b.target.timelines:advance('pose')
-			assert(b.current_id == 'done')
+			local library<const> = require('cartlib/fsm/library')
+			local component<const> = require('cartlib/fsm/fsm_component')
+			local world<const> = require('cartlib/world/world')
+			local prefab<const> = require('cartlib/world/prefab')
+			require('cartlib/gx/display').reset_320x240()
+			world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
+				frame_interval_vblanks = 1, ticks = {}, spaces = { 'stage' } })
+			library.register('shared', {
+				initial = 'playing',
+				states = {
+					playing = { timelines = { pose = {
+						def = { frames = { { frame = 7 }, { frame = 8 } }, apply = true, clock_source = timeline_clock_source.manual },
+						target_path = { 'sprite' },
+						on_finished = '/done',
+					} } },
+					done = {},
+				},
+			})
+			prefab.define({ def_id = 'actor', components = { timeline_component.new, component.factory({ 'shared' }) } })
+			local a<const> = world.spawn('actor', { sprite = { frame = 0 } })
+			local b<const> = world.spawn('actor', { sprite = { frame = 0 } })
+			world.start()
+			a.timelines:get('pose'):set_frame_count(1)
+			library.register('shared', { initial = 'new', states = { new = {} } })
+			local c<const> = world.spawn('actor', {})
+			assert(c.state_machines:get_machine('shared').current_id == 'new')
+			a.timelines:advance('pose')
+			assert(a.state_machines:get_machine('shared').current_id == 'done' and a.sprite.frame == 7)
+			assert(b.state_machines:get_machine('shared').current_id == 'playing' and b.sprite.frame == 7)
+			b.timelines:advance('pose')
+			assert(b.sprite.frame == 8 and a.sprite.frame == 7)
+			b.timelines:advance('pose')
+			assert(b.state_machines:get_machine('shared').current_id == 'done')
+			world.clear()
 		end,
 		manual_prefix_playback = function()
 			local owner<const> = setmetatable({ id = 'manual' }, world_object)
@@ -84,6 +84,16 @@ return {
 			apply.compile_step_apply({}, nil, 1, 1)(entry, 10)
 			apply.compile_step_apply({}, nil, 2, 1)(entry, 20)
 			assert(out.visible == false and out.count == 10 and entry.bindings[2].count == 20)
+
+			-- A second build must not resolve the first play's paths on the new target.
+			local owner<const> = setmetatable({ id = 'builder' }, world_object)
+			world_object._initialize(owner)
+			local clips<const> = timeline_component.new(owner, { clock_mode = 'manual' })
+			clips:register('pose', { frames = function(p) return { p } end, apply = true })
+			local a<const>, b<const> = { sprite = {} }, { label = {} }
+			clips:play('pose', { target = a, params = { sprite = { frame = 2 } } })
+			clips:play('pose', { target = b, params = { label = { value = 3 } } })
+			assert(a.sprite.frame == 2 and b.label.value == 3)
 		end,
 		linear_value = function()
 
@@ -283,35 +293,18 @@ return {
 			assert(manual_schedule:value() == 0)
 			timelines:advance('manual_schedule')
 			assert(manual_schedule:value() == 1)
-			timelines:register('manual_schedule', {
+			local fresh<const> = timelines:register('manual_schedule', {
 				frames = timeline_module.range(5),
 				frame_duration = 20,
 				clock_source = timeline_clock_source.gameplay,
 			})
+			assert(not manual_schedule.playing and not fresh.playing)
+			timelines:play('manual_schedule')
 			timelines:tick_gameplay(20)
-			assert(manual_schedule:value() == 2)
-			timelines:register('manual_schedule', {
-				frames = timeline_module.range(5),
-				frame_duration = 20,
-				clock_source = timeline_clock_source.manual,
-			})
+			assert(fresh:value() == 1)
+			timelines:register('manual_schedule', { frames = timeline_module.range(2) })
 			timelines:tick_gameplay(20)
-			assert(manual_schedule:value() == 2)
-			timelines:register('manual_schedule', {
-				frames = timeline_module.range(1),
-				continuous = true, phase = 'presentation',
-				clock_source = timeline_clock_source.gameplay,
-			})
-			timelines:tick_gameplay(7)
-			assert(manual_schedule.position_ms == 47)
-			timelines:register('manual_schedule', {
-				frames = timeline_module.range(5),
-				frame_duration = 10,
-				clock_source = timeline_clock_source.gameplay,
-			})
-			timelines:tick_gameplay(10)
-			assert(manual_schedule:value() == 3)
-			timelines:stop('manual_schedule')
+			assert(not fresh.playing and fresh:value() == 1)
 
 			timelines:register('platform_schedule', {
 				frames = timeline_module.range(1),

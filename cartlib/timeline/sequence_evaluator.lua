@@ -1,6 +1,5 @@
 local channel_binding<const> = require('cartlib/timeline/channel_binding')
 local clamp<const> = require('cartlib/util/clamp')
-local timeline_frame_program<const> = require('cartlib/timeline/frame_program')
 local timeline_module<const> = require('cartlib/timeline/timeline')
 local timeline_playback<const> = require('cartlib/timeline/playback')
 local timeline_track_evaluator<const> = require('cartlib/timeline/track_evaluator')
@@ -210,8 +209,7 @@ function sequence_evaluator.bind_entry(entry, owner)
 				clear_child(child_entry, owner)
 				remove_active_clip(state, child_entry)
 			end
-			child_entry:rebind_program(timeline_frame_program.build(clip.program, child_entry.params))
-			child_entry:rewind()
+			child_entry:build(child_entry.params)
 			timeline_track_evaluator.init_entry(child_entry)
 			sequence_evaluator.init_entry(child_entry)
 		end

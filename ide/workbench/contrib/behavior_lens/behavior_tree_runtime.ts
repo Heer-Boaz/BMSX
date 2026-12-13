@@ -1,5 +1,5 @@
 import { canonicalTableKey, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
-import { asInteger, isNil, valueInteger } from '../../../../machine/ts/machine/cpu/values/value';
+import { isNil, valueInteger } from '../../../../machine/ts/machine/cpu/values/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
@@ -44,29 +44,24 @@ export function inspectBehaviorTreeInstance(
 		properties.field('component', 'blackboard', 'BLACKBOARD', board, 'THIS COMPONENT HAS NO BLACKBOARD.');
 	} else {
 		const layout = guest.readStringMember(board, '_layout');
-		const values = guest.readStringMember(board, '_values');
-		// new()/rebind() publish separate fields. At a stop before binding, show
-		// their actual nil/table values; do not manufacture named slot values.
-		if (isNil(layout) || isNil(values)) {
-			properties.field('blackboard', '_layout', 'BLACKBOARD LAYOUT', layout);
-			properties.field('blackboard', '_values', 'BLACKBOARD STORAGE', values);
-		} else {
-			const keys = valuePayload(guest.readStringMember(layout, 'keys'));
-			const defaults = valuePayload(guest.readStringMember(layout, 'initial_values'));
-			const slotsByKey = valuePayload(guest.readStringMember(layout, 'slots_by_key'));
-			const valueSlots = valuePayload(values);
-			const keyCount = guest.cpu.gc.tables.length(keys);
-			if (keyCount === 0) properties.text('BLACKBOARD', '{}', 'NO DECLARED KEYS.');
-			for (let slot = 1; slot <= keyCount; slot += 1) {
-				// Logical names use slots_by_key's table-key equality, not raw subtype identity.
-				const key = canonicalTableKey(guest.cpu.gc.tables.getInteger(keys, slot));
-				// compile/rebind resolve semantic keys through slots_by_key. Earlier
-				// duplicate declarations remain visible, but are not independent watches.
-				const watchable = asInteger(guest.cpu.gc.tables.get(slotsByKey, key)) === slot;
-				properties.entry(watchable ? 'blackboard' : 'blackboard-slot', watchable ? key : valueInteger(slot),
-					guest.cpu.gc.tables.getInteger(valueSlots, slot), BLACKBOARD_PRESENTATION, `STORED SLOT ${slot}\nLOADED DEFAULT: `,
-					guest.cpu.gc.tables.getInteger(defaults, slot), key, watchable);
-			}
+		const keys = valuePayload(guest.readStringMember(layout, 'keys'));
+		const defaults = valuePayload(guest.readStringMember(layout, 'initial_values'));
+		const valueSlots = valuePayload(guest.readStringMember(board, '_values'));
+		const tables = guest.cpu.gc.tables;
+		const keyCount = tables.length(keys);
+		if (keyCount === 0) properties.text('BLACKBOARD', '{}', 'NO DECLARED KEYS.');
+		// Selectors are distinct even when their display names coincide. Only
+		// the last declaration owns the named watch, using Lua key equality.
+		const lastSlot = new Map<Value, number>();
+		for (let slot = 1; slot <= keyCount; slot++) {
+			lastSlot.set(canonicalTableKey(tables.getInteger(keys, slot)), slot);
+		}
+		for (let slot = 1; slot <= keyCount; slot++) {
+			const key = canonicalTableKey(tables.getInteger(keys, slot));
+			const watchable = lastSlot.get(key) === slot;
+			properties.entry(watchable ? 'blackboard' : 'blackboard-slot', watchable ? key : valueInteger(slot),
+				tables.getInteger(valueSlots, slot), BLACKBOARD_PRESENTATION, `STORED SLOT ${slot}\nLOADED DEFAULT: `,
+				tables.getInteger(defaults, slot), key, watchable);
 		}
 	}
 	for (const [field, label] of EXECUTION_FIELDS) {

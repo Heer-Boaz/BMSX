@@ -50,10 +50,13 @@ function frame_program.compile(program, frame_source)
 		compiled.duration_ms
 	)
 	if program.apply_frames then
+		-- A builder can produce different fields per play. Start from the
+		-- authored tracks, never the outputs of the previous frame set.
+		local track_paths<const> = program.prepared_tracks.output_paths
 		local frame_paths
-		compiled.frame_appliers, frame_paths = timeline_apply.compile_frames(compiled.frames, #program.output_paths)
+		compiled.frame_appliers, frame_paths = timeline_apply.compile_frames(compiled.frames, #track_paths)
 		local output_paths<const> = {}
-		for index = 1, #program.output_paths do output_paths[index] = program.output_paths[index] end
+		for index = 1, #track_paths do output_paths[index] = track_paths[index] end
 		for index = 1, #frame_paths do output_paths[#output_paths + 1] = frame_paths[index] end
 		compiled.output_paths = output_paths
 	else

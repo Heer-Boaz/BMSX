@@ -38,12 +38,9 @@ Form: one corpus of programs with their expected outcome.
    same corpus. Language help may use its own analysis; only its answer is
    checked.
 10. A built cart boots on the BIOS it was linked against.
-
-## Cartlib
-
-Form: cases in test carts.
-
-11. The public contract of each part, not every variant of its implementation.
+11. Cartlib is cartridge code, not firmware. Machine and compiler tests use
+    self-contained programs or the BIOS. Test cartlib behaviour separately
+    in `carts/cartlib_test/tests/`, outside the emulator suites.
 
 ## Studio
 

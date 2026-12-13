@@ -14,7 +14,6 @@ local image<const> = require('cartlib/gx/image')
 local timeline<const> = require('cartlib/timeline/timeline')
 local timelinebuilders<const> = require('timelinebuilders')
 local combat_pose<const> = require('combat_pose')
-local stagger<const> = require('stagger')
 local input<const> = require('cartlib/input/input')
 local gameplay_clock<const> = require('cartlib/clock').gameplay
 local slash_component<const> = require('slash_component')
@@ -25,6 +24,10 @@ local sin<const> = math.sin
 local pi<const> = math.pi
 local immediate_text_opts<const> = { typed = false, snap = true }
 local prompt_select<const> = { '(A) select' }
+local hit_text<const> = { 'RAAK!' }
+local dodge_text<const> = { 'ONTWIJKT!' }
+local all_out_text<const> = { 'Het monster lijkt rijp voor de sloop!' }
+local all_out_choice<const> = { 'ALL-OUT-ATTACK!!' }
 local prompt_attack<const> = { '(A) ATTACK' }
 
 local results<const> = require('results')
@@ -78,13 +81,13 @@ function combat_director:ctor()
 	self.slash_visual = self:get_component(slash_component)
 end
 
-local combat_hover_track<const> = function(target, params, _event, time_seconds)
+local combat_hover_track<const> = function(target, _params, _event, time_seconds)
 	local w<const> = pingpong01((time_seconds / combat_monster_hover_period_seconds) + 0.25)
 	local hover<const> = (smoothstep(w) - 0.5) * 2 * combat_monster_hover_amp
 	local momentum<const> = target.combat_parallax_momentum_steps
 	local camera_y<const> = (11 - momentum) / 10 - hover
 	target.combat_parallax_offset_base_y = camera_y
-	combat_pose.write(params.monster, target.combat_monster_base_x, params.monster_base_y + hover,
+	combat_pose.write(target.monster, target.combat_monster_base_x, target.combat_monster_base_y + hover,
 	1, 1, -(10 + momentum) / 15, camera_y)
 	combat_pose.write(target.maya_a, target.combat_maya_a_base_x, target.combat_maya_a_base_y,
 	1, 1, (10 - momentum) / 15, camera_y)
@@ -99,29 +102,6 @@ function combat_director:start_combat(node_id, skip_fade_in)
 	self.skip_transition_fade = false
 	self.skip_combat_fade_in = skip_fade_in
 	self:emit('combat.start')
-end
-
-function combat_director:apply_combat_round(node)
-	local round<const> = node.rounds[self.combat_round_index]
-	local choice_lines<const> = {}
-	for i = 1, #round.options do
-		choice_lines[i] = round.options[i].label
-	end
-	stagger.play(self, 'combat', {
-		bg = self.background,
-		bg_dim = false,
-		pose_targets = {
-			self.maya_a,
-		},
-		text_main = self.text_main,
-		text_choice = self.text_choice,
-		text_prompt = self.text_prompt,
-		text_lines = round.prompt,
-		text_choice_lines = choice_lines,
-		text_typed = true,
-	})
-	self.choice_index = 1
-	self.text_prompt:clear_text()
 end
 
 function combat_director:push_combat_momentum(side, power)
@@ -438,6 +418,15 @@ function combat.define_fsm()
 	}
 
 	states.combat_round = {
+		timelines = {
+			[combat_hover_timeline_id] = {},
+			round_text = {
+				def = {
+					phase = 'presentation', duration_ms = combat_round_text_ms,
+					tracks = { { kind = 'sample', apply = timelinebuilders.round_text } },
+				},
+			},
+		},
 		entering_state = function(self)
 			local node<const> = story[self.node_id]
 			local bg<const> = self.background
@@ -451,23 +440,11 @@ function combat.define_fsm()
 			self.all_out.owner.visible = false
 			local maya_b<const> = self.maya_b
 			maya_b.owner.visible = false
-			self:apply_combat_round(node)
-			self.timelines:play(combat_hover_timeline_id, {
-				rewind = true,
-				snap_to_start = true,
-				target = self,
-				params = {
-
-					monster = monster,
-					monster_base_y = self.combat_monster_base_y,
-				},
-			})
-
+			local round<const> = node.rounds[self.combat_round_index]
+			self.text_main:set_text(round.prompt)
+			set_choice_options(self, round.options)
 		end,
 		update = function(self)
-			if self.stagger_blocked then
-				return
-			end
 			local main<const> = self.text_main
 			if main:is_typing() then
 				main:type_next()
@@ -483,7 +460,6 @@ function combat.define_fsm()
 			{
 				pattern = 'up[jp]',
 				go = function(self)
-					if self.stagger_blocked then return end
 					self.choice_index = math.max(1, self.choice_index - 1)
 					if not self.text_main:is_typing() then
 						self.text_choice:set_highlighted_line(self.choice_index - 1)
@@ -493,7 +469,6 @@ function combat.define_fsm()
 			{
 				pattern = 'down[jp]',
 				go = function(self)
-					if self.stagger_blocked then return end
 					local node<const> = story[self.node_id]
 					local round<const> = node.rounds[self.combat_round_index]
 					self.choice_index = math.min(#round.options, self.choice_index + 1)
@@ -505,7 +480,6 @@ function combat.define_fsm()
 			{
 				pattern = 'b[jp]',
 				go = function(self)
-					if self.stagger_blocked then return end
 					if self:skip_typing() then
 						self.text_prompt:set_text(prompt_select, immediate_text_opts)
 						self.text_choice:set_highlighted_line(self.choice_index - 1)
@@ -515,7 +489,6 @@ function combat.define_fsm()
 			{
 				pattern = 'confirm[jp]',
 				go = function(self)
-					if self.stagger_blocked then return end
 					if self.text_main:is_typing() then return end
 					local node<const> = story[self.node_id]
 					local round<const> = node.rounds[self.combat_round_index]
@@ -530,8 +503,7 @@ function combat.define_fsm()
 			},
 		},
 		exiting_state = function(self)
-			self.timelines:stop(combat_hover_timeline_id)
-
+			reset_text_colors(self)
 			self.combat_parallax_offset_base_y = (11 - self.combat_parallax_momentum_steps) / 10
 		end,
 	}
@@ -550,7 +522,7 @@ function combat.define_fsm()
 		},
 		entering_state = function(self)
 			clear_texts(self.choice_prompt_texts)
-			self.text_main:set_text({ 'RAAK!' }, { typed = false, snap = true })
+			self.text_main:set_text(hit_text, immediate_text_opts)
 			self:push_combat_momentum('hero', combat_parallax_momentum_step)
 			local monster<const> = self.monster
 			local maya_a<const> = self.maya_a
@@ -603,7 +575,7 @@ function combat.define_fsm()
 		},
 		entering_state = function(self)
 			clear_texts(self.choice_prompt_texts)
-			self.text_main:set_text({ 'ONTWIJKT!' }, { typed = false, snap = true })
+			self.text_main:set_text(dodge_text, immediate_text_opts)
 			local monster<const> = self.monster
 			local maya_a<const> = self.maya_a
 			monster:set_presentation_affine(1, 0, 0, 1, monster.presentation_ox, monster.presentation_oy)
@@ -650,7 +622,6 @@ function combat.define_fsm()
 			local monster<const> = self.monster
 			local maya_a<const> = self.maya_a
 			local overlay<const> = self.transition_visual.overlay
-			clear_texts(self.choice_prompt_texts)
 			self:push_combat_momentum('monster', combat_parallax_momentum_step)
 			monster.owner.visible = true
 			maya_a.owner.visible = true
@@ -739,7 +710,6 @@ function combat.define_fsm()
 			local monster<const> = self.monster
 			local maya_a<const> = self.maya_a
 			local overlay<const> = self.transition_visual.overlay
-			clear_texts(self.choice_prompt_texts)
 			monster.owner.visible = true
 			maya_a.owner.visible = true
 			monster:set_presentation_affine(1, 0, 0, 1, self.combat_monster_base_x - monster.attachment_ox, self.combat_monster_base_y - monster.attachment_oy)
@@ -812,14 +782,15 @@ function combat.define_fsm()
 	}
 
 	states.combat_all_out_prompt = {
+		timelines = {
+			[combat_hover_timeline_id] = {},
+			[combat_all_out_prompt_timeline_id] = { autoplay = false },
+		},
 		entering_state = function(self)
-			clear_texts(self.choice_prompt_texts)
-			self.text_main:set_text({ 'Het monster lijkt rijp voor de sloop!' }, { typed = true, snap = false })
-			self.text_choice:set_text({ 'ALL-OUT-ATTACK!!' }, { typed = false, snap = true })
+			self.text_main:set_text(all_out_text)
+			self.text_choice:set_text(all_out_choice, immediate_text_opts)
 			self.choice_index = 1
 			self.text_choice:set_highlight_jitter_enabled(true)
-			local monster<const> = self.monster
-			local maya_a<const> = self.maya_a
 			local portrait<const> = self.all_out_portrait
 			portrait:set_imgid('maya_v_s')
 			portrait.owner.visible = true
@@ -845,17 +816,6 @@ function combat.define_fsm()
 					settle_bob = 6,
 				},
 			})
-			self.timelines:play(combat_hover_timeline_id, {
-				rewind = true,
-				snap_to_start = true,
-				target = self,
-				params = {
-
-					monster = monster,
-					monster_base_y = self.combat_monster_base_y,
-				},
-			})
-
 		end,
 		update = function(self)
 			local main<const> = self.text_main
@@ -888,9 +848,6 @@ function combat.define_fsm()
 			},
 		},
 		exiting_state = function(self)
-			self.timelines:stop(combat_hover_timeline_id)
-			self.timelines:stop(combat_all_out_prompt_timeline_id)
-
 			local portrait<const> = self.all_out_portrait
 			portrait.owner.visible = false
 			portrait:set_presentation_affine(1, 0, 0, 1, portrait.presentation_ox, portrait.presentation_oy)
@@ -998,8 +955,6 @@ function combat.define_fsm()
 				monster_imgid = self.combat_monster_imgid,
 			})
 
-			clear_texts(self.texts)
-
 			local panel<const> = self.combat_results_visual
 			panel.owner.visible = true
 			panel.rewards = rewards
@@ -1073,7 +1028,6 @@ function combat.define_fsm()
 			},
 		},
 		entering_state = function(self)
-			clear_texts(self.texts)
 			self.timelines:play(combat_results_fade_out_timeline_id, {
 				rewind = true,
 				snap_to_start = true,

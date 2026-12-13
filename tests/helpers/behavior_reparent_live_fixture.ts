@@ -1,6 +1,6 @@
 import { WORLD_ACTOR_FIXTURE } from './world_actor_fixture';
 
-/** Ordinary cartridge source: real BT registration/rebind and ICU input, independent of game content. */
+/** Ordinary cartridge source: real BT registration and ICU input, independent of game content. */
 export const BT_REPARENT_LIVE_SOURCE = `module<entry>
 local display<const> = require('cartlib/gx/display')
 local vblank<const> = require('cartlib/gx/vblank')

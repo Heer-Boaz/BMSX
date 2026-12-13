@@ -32,13 +32,13 @@ return {
 			player.left_wall_collision = true
 			player:update_slowdoorpass()
 			assert(player:get_global_position() == start_x)
-			player.left_wall_collision = false
+			local movement<const> = player.state_machines:get_machine('player')
 			for i = 2, draaideur_pass_steps - 1 do
-				player:update_slowdoorpass()
+				movement:update()
 				assert(player.walk_frame == ((i // draaideur_walk_pose_steps) & 1))
 			end
 			assert(player:has_tag('v.sdp'))
-			player:update_slowdoorpass()
+			movement:update()
 			assert(player:get_global_position() == start_x - (draaideur_pass_steps - 1) * draaideur_pass_dx)
 			assert(player.walk_frame == 0 and player:has_tag('v.q'))
 		end,

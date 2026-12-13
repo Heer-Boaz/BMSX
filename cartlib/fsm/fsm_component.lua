@@ -14,10 +14,6 @@ setmetatable(fsm_component, { __index = base_component })
 
 local definitions_by_id<const> = {}
 
-function fsm_component.definition(machine_id)
-	return definitions_by_id[machine_id]
-end
-
 function fsm_component.set_definition(machine_id, definition)
 	definitions_by_id[machine_id] = definition
 end
@@ -120,11 +116,13 @@ local auto_dispatch<const> = function(self, event_type, emitter, payload, emitte
 	self:dispatch(event_type, payload, emitter, emitter_id)
 end
 
-local bind_machines<const> = function(self)
+-- World binds aliases and subscriptions before any machine enters its first state.
+function fsm_component:on_bind()
 	local filters_by_event<const> = {}
 	local list<const> = self._machines
 	for i = 1, self._machine_count do
 		local machine<const> = list[i]
+		machine:resolve_timeline_targets()
 		local events<const> = machine.definition.event_list
 		for j = 1, #events do
 			local event<const> = events[j]
@@ -163,29 +161,6 @@ local bind_machines<const> = function(self)
 				})
 			end
 		end
-	end
-end
-
--- World prepares every admitted component's subscriptions before activation.
--- Entering states and autoplay remain part of machine startup, not binding.
-function fsm_component:on_bind()
-	local list<const> = self._machines
-	for i = 1, self._machine_count do
-		list[i]:resolve_timeline_targets()
-	end
-	bind_machines(self)
-end
-
-function fsm_component:rebind_state_machine(id, definition)
-	local machine<const> = find_machine(self, id)
-	if machine == nil then
-		return
-	end
-	machine:rebind_definition(definition)
-	self._state_paths = nil
-	if self._bound then
-		self:unbind()
-		bind_machines(self)
 	end
 end
 

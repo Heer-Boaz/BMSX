@@ -4,7 +4,6 @@ local shallow_copy<const> = table.copy
 local channel_binding<const> = require('cartlib/timeline/channel_binding')
 local base_component<const> = require('cartlib/component/base_component')
 local timeline_clock_source<const> = require('cartlib/timeline/clock_source')
-local timeline_frame_program<const> = require('cartlib/timeline/frame_program')
 local timeline_program<const> = require('cartlib/timeline/program')
 local timeline_module<const> = require('cartlib/timeline/timeline')
 local timeline_sequence_evaluator<const> = require('cartlib/timeline/sequence_evaluator')
@@ -87,19 +86,15 @@ end
 -- Each playing entry is admitted directly to its program's clock lane. A
 -- component may therefore own gameplay animation and an independently running
 -- modal sequence without either lane inspecting the other on every frame.
-local reconcile_timeline_schedule<const> = function(self, entry, admit)
-	if not entry.playing or not entry.program.auto_tick then
-		remove_timeline_schedule(self, entry)
-		return
+local schedule_timeline<const> = function(self, entry)
+	if not entry.program.auto_tick then return end
+	if self._clock_mode == 'manual' then
+		entry.eligible_revision = 0
+	else
+		local group<const> = world.executing_tick_group()
+		entry.eligible_revision = world.update_revision() + ((group == nil or group >= tick_group.prephysics) and 1 or 0)
 	end
-	if admit then
-		if self._clock_mode == 'manual' then
-			entry.eligible_revision = 0
-		else
-			local group<const> = world.executing_tick_group()
-			entry.eligible_revision = world.update_revision() + ((group == nil or group >= tick_group.prephysics) and 1 or 0)
-		end
-	end
+	if entry.tick_lane or entry.pending_tick_lane then return end
 	local clock_source<const> = entry.program.clock_source
 	local physical<const> = entry.program.phase == 'physical'
 	local lane_member<const> = physical and physical_lane_members[clock_source] or tick_lane_member_by_clock_source[clock_source]
@@ -116,10 +111,6 @@ local reconcile_timeline_schedule<const> = function(self, entry, admit)
 		}
 		self[lane_member] = lane
 	end
-	if entry.tick_lane == lane or entry.pending_tick_lane == lane then
-		return
-	end
-	remove_timeline_schedule(self, entry)
 	if lane.ticking then
 		local pending_count<const> = lane.pending_count + 1
 		lane.pending_count = pending_count
@@ -173,7 +164,7 @@ local finish_entry<const> = function(self, entry)
 	local owner<const> = self.owner
 	clear_entry_state(entry, owner)
 	entry.playing = false
-	reconcile_timeline_schedule(self, entry, false)
+	remove_timeline_schedule(self, entry)
 	local on_finished = entry.play_on_finished
 	local finished_context = entry.play_finished_context
 	if on_finished == nil then
@@ -207,83 +198,22 @@ end
 -- playback will animate. FSM construction registers these before prefab
 -- constructors publish aliases or state entry creates presentation objects.
 -- Registration never walks output paths on a stopped transport.
+-- Defining another clip under the same name starts a new transport. A
+-- scheduled predecessor must leave its lane before the new entry is published.
 function timeline_component:register(id, definition, bindings)
-	local program = timeline_program.compile(definition)
-	local entry = self._entries_by_id[id]
-	if entry == nil then
-		entry = timeline.new(id, program)
-		if bindings ~= nil then self:set_default_bindings(entry, bindings) end
-		entry.primary_binding = default_target(entry, self.owner)
-		entry.params = program.default_params
-		entry.playing = false
-		if program.has_evaluation_callbacks then
-			entry.evaluation_context = {}
-		end
-		self._entries_by_id[id] = entry
-		timeline_track_evaluator.init_entry(entry)
-		timeline_sequence_evaluator.init_entry(entry)
-		return entry
-	end
-	local previous_program<const> = entry.program
-	local playing<const> = entry.playing
-	if playing then
-		clear_entry_state(entry, self.owner)
-		remove_timeline_schedule(self, entry)
-	end
-	if playing and program.frame_builder ~= nil then
-		program = timeline_frame_program.build(program, entry.params)
-	end
-	entry:rebind_program(program)
-	self:set_default_bindings(entry, bindings)
+	local program<const> = timeline_program.compile(definition)
+	if self._entries_by_id[id] then self:stop(id) end
+	local entry<const> = timeline.new(id, program)
+	if bindings ~= nil then self:set_default_bindings(entry, bindings) end
+	entry.primary_binding = default_target(entry, self.owner)
+	entry.params = program.default_params
+	entry.playing = false
 	if program.has_evaluation_callbacks then
-		if entry.evaluation_context == nil then
-			entry.evaluation_context = {}
-		end
-	else
-		entry.evaluation_context = nil
+		entry.evaluation_context = {}
 	end
-	if playing then
-		if bindings ~= nil then
-			local primary_binding = bindings.target
-			if primary_binding == nil then primary_binding = entry.primary_binding end
-			resolve_timeline_bindings(entry, program, primary_binding, entry.default_bindings)
-		elseif program.binding_count > 1 then
-			local previous_bindings<const> = entry.bindings
-			local bindings<const> = {}
-			bindings[1] = entry.primary_binding
-			for index = 2, program.binding_count do
-				local previous_index<const> = previous_program.binding_index_by_id[program.binding_ids[index]]
-				bindings[index] = previous_bindings[previous_index]
-			end
-			entry.bindings = bindings
-		else
-			entry.bindings = nil
-		end
-	else
-		entry.primary_binding = default_target(entry, self.owner)
-		entry.bindings = nil
-		entry.params = program.default_params
-	end
+	self._entries_by_id[id] = entry
 	timeline_track_evaluator.init_entry(entry)
 	timeline_sequence_evaluator.init_entry(entry)
-	if playing then
-		channel_binding.resolve(entry)
-		reconcile_timeline_schedule(self, entry, true)
-		timeline_sequence_evaluator.bind_entry(entry, self.owner)
-		if entry.head >= 0 then
-			timeline_track_evaluator.sync_tags(
-				entry,
-				self.owner,
-				entry.head,
-				entry.position_ms
-			)
-			timeline_sequence_evaluator.sync_entry(
-				entry,
-				self.owner,
-				entry.position_ms
-			)
-		end
-	end
 	return entry
 end
 
@@ -306,11 +236,9 @@ end
 -- direct seek immediately consumes those captured receivers.
 function timeline_component:define(id, definition, bindings)
 	local entry<const> = self:register(id, definition, bindings)
-	if not entry.playing then
-		resolve_timeline_bindings(entry, entry.program, entry.primary_binding, entry.default_bindings)
-		channel_binding.resolve(entry)
-		timeline_sequence_evaluator.resolve_entry(entry)
-	end
+	resolve_timeline_bindings(entry, entry.program, entry.primary_binding, entry.default_bindings)
+	channel_binding.resolve(entry)
+	timeline_sequence_evaluator.resolve_entry(entry)
 	return entry
 end
 
@@ -443,7 +371,7 @@ function timeline_component:play(id, opts, on_finished, finished_context)
 	end
 	entry:set_play_rate(play_rate)
 	entry.playing = true
-	reconcile_timeline_schedule(self, entry, true)
+	schedule_timeline(self, entry)
 	return entry
 end
 
@@ -451,7 +379,7 @@ function timeline_component:stop(id)
 	local entry<const> = self._entries_by_id[id]
 	clear_entry_state(entry, self.owner)
 	entry.playing = false
-	reconcile_timeline_schedule(self, entry, false)
+	remove_timeline_schedule(self, entry)
 end
 
 -- Playback completion may start another timeline on the same clock lane. The

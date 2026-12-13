@@ -24,6 +24,7 @@ transition_accent_out_frames = transition_config.transition_accent_out_frames
 transition_text_in_frames = transition_config.transition_text_in_frames
 transition_text_out_frames = transition_config.transition_text_out_frames
 
+combat_round_text_ms = 160
 combat_fade_timeline_id = 'combat_fade'
 combat_fade_out_frames = 10
 combat_fade_hold_frames = 4
@@ -186,6 +187,15 @@ p3_transition_palette_ending = {
 }
 p3_transition_palette_choice = p3_transition_palette_dialogue
 
+
+local instant_choice_text<const> = { typed = false, snap = true }
+function set_choice_options(self, options)
+	local lines<const> = self.choice_lines
+	for i = 1, #options do lines[i] = options[i].label end
+	for i = #lines, #options+1, -1 do lines[i] = nil end
+	self.choice_index = 1
+	self.text_choice:set_text(lines, instant_choice_text)
+end
 
 function clear_texts(texts)
 	for i = 1, #texts do

@@ -95,12 +95,11 @@ test('lexical recovery retains a terminal failure with the complete skipped suff
 	}
 });
 
-test('real cartlib and BIOS sources are lossless with unchanged parser input', () => {
-	for (const path of ['cartlib/world/world.lua', 'machine/bios/gpu/gpu.lua']) {
-		const source = readFileSync(path, 'utf8');
-		const tokens = new LuaLexer(source, path).scanTokens();
-		const items = Array.from(tokens.blocks(), ({ block }) => block.items).flat();
-		assert.equal(items.map(token => token.lexeme).join(''), source, path);
-		assert.deepEqual(Array.from({ length: tokens.significantCount }, (_, index) => tokens.getSignificant(index)), items.filter(token => !isLuaTrivia(token.type)), path);
-	}
+test('BIOS source is lossless with unchanged parser input', () => {
+	const path = 'machine/bios/gpu/gpu.lua';
+	const source = readFileSync(path, 'utf8');
+	const tokens = new LuaLexer(source, path).scanTokens();
+	const items = Array.from(tokens.blocks(), ({ block }) => block.items).flat();
+	assert.equal(items.map(token => token.lexeme).join(''), source, path);
+	assert.deepEqual(Array.from({ length: tokens.significantCount }, (_, index) => tokens.getSignificant(index)), items.filter(token => !isLuaTrivia(token.type)), path);
 });

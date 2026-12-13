@@ -250,35 +250,6 @@ local compile_tag_derivations<const> = function(raw)
 	return compiled
 end
 
-local assert_rebind_compatible
-assert_rebind_compatible = function(previous, replacement)
-	if previous.clock_source ~= replacement.clock_source then
-		error('cannot rebind state definition "' .. previous.def_id .. '": clock source changed.')
-	end
-	local previous_states<const> = previous.states
-	local previous_state_ids<const> = previous.state_ids
-	for i = 1, previous.state_count do
-		local state_id<const> = previous_state_ids[i]
-		local previous_child<const> = previous_states[state_id]
-		local replacement_child<const> = replacement.states[state_id]
-		if replacement_child == nil then
-			error('cannot rebind state definition "' .. previous.def_id .. '": state "' .. state_id .. '" was removed.')
-		end
-		if previous_child.is_concurrent ~= replacement_child.is_concurrent then
-			error('cannot rebind state definition "' .. previous_child.def_id .. '": concurrent role changed.')
-		end
-		assert_rebind_compatible(previous_child, replacement_child)
-	end
-	local replacement_states<const> = replacement.states
-	local replacement_state_ids<const> = replacement.state_ids
-	for i = 1, replacement.state_count do
-		local state_id<const> = replacement_state_ids[i]
-		if previous_states[state_id] == nil and replacement_states[state_id].is_concurrent then
-			error('cannot rebind state definition "' .. previous.def_id .. '": concurrent state "' .. state_id .. '" was added.')
-		end
-	end
-end
-
 local resolve_state_key<const> = function(definition, state_id)
 	local states<const> = definition.states
 	if states[state_id] then
@@ -607,7 +578,6 @@ function state_definition.new(id, def, root, parent)
 end
 
 return {
-	assert_rebind_compatible = assert_rebind_compatible,
 	bind_state_path = get_definition_path_plan,
 	state_definition = state_definition,
 	transition_path = transition_path,

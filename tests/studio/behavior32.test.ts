@@ -35,7 +35,6 @@ local definition<const> = {cooldown_ms=16777217,initial_cooldown_ms=0,
  handler=function() callbacks=callbacks+1 end,
  calculate_cooldown_ms=function() callbacks=callbacks+1; return 0 end}
 effects.set_definition('live',definition); effects.set_definition('alias',definition)
-local tree
 local owner<const> = fixture_spawn('inspection.actor', { id = 16777217 }, {
  function(target)
   local instance<const> = machines.new(target, { 'live' })
@@ -43,7 +42,7 @@ local owner<const> = fixture_spawn('inspection.actor', { id = 16777217 }, {
   return instance
  end,
  function(target)
-  tree = trees.new(target, 'board')
+  local tree<const> = trees.new(target, 'board')
   tree.id = 'tree'
   return tree
  end,
@@ -60,7 +59,6 @@ local owner<const> = fixture_spawn('inspection.actor', { id = 16777217 }, {
 })
 local effect<const> = owner.actioneffects
 effect:grant_effect('live')
-function unbuild() tree.blackboard=blackboard.new() end
 function drop()
  effect:revoke_effect('live'); owner:mark_for_disposal()
  machines.set_definition('live',nil); machines.set_definition('unused',nil)
@@ -144,13 +142,6 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 	assert.deepEqual([cpu.luaHeap.usedBytes(), runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining], before,
 		'inspection neither allocates guest storage nor executes the guest');
 
-	guest.invalidate();
-	runCompletionClosure(cpu, guest.global('unbuild'), []);
-	const rebound = readBehaviorTreeInstances(sources, guest, 0).items.find(item => item.label === 'board')!;
-	const unbound = inspectBehaviorTreeInstance(sources, guest, rebound.component);
-	for (const field of ['_layout', '_values'])
-		assert.equal(unbound.find(item => item.identity?.section === 'blackboard' && item.identity.field === field)!.value, 'nil',
-			'an actual unbound blackboard exposes its stored Nil values, not invented named slots');
 	guest.invalidate();
 	runCompletionClosure(cpu, guest.global('drop'), []);
 	assert.equal(readStateMachineInstances(sources, guest, 0).items.length, 0);

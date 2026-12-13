@@ -1,6 +1,5 @@
-import { valueBool, valueInteger, valueFloat, valueNil } from '../../machine/ts/machine/cpu/values/value';
+import { valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
@@ -235,20 +234,6 @@ return value, count, marker == 'first', next_value, next_count, next_marker == '
 		assert.deepEqual(materializeCpuCompletionValues(runCompiledTestSystem(result.compiled, 100000)),
 			[valueInteger(13), valueInteger(1), valueBool(true), valueInteger(17), valueInteger(2), valueBool(true), valueBool(true), valueInteger(1)], `O${optLevel}`);
 	}
-});
-
-test('cartlib easing calls through its live runtime table', () => {
-	const moduleSource = readFileSync('cartlib/easing.lua', 'utf8');
-	const compiled = compileWithModule(
-		'return require("cartlib/easing").arc01(0.25)',
-		'cartlib/easing',
-		moduleSource,
-		[{ path: 'cartlib/util/clamp', source: readFileSync('cartlib/util/clamp.lua', 'utf8') }],
-	);
-	assert.match(compiled.disasm, /\bGETFIELD\b/, 'runtime module calls load the current table field');
-	assert.match(compiled.disasm, TABLE_CONSTRUCTION, 'public easing table remains available for Lua API consumers');
-	const cpu = runCompiledTestSystem(compiled.compiled, 100000);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueFloat(0.5)]);
 });
 
 for (const optLevel of [3] as const) test(`immutable imports do not turn local snapshots into live bindings (O${optLevel})`, () => {

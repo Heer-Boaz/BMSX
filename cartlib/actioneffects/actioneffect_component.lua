@@ -41,9 +41,7 @@ local commit_effect_cooldown<const> = function(effect, cooldown_ms)
 end
 
 function actioneffect_component.set_definition(id, definition)
-	local previous<const> = definitions_by_id[id]
 	definitions_by_id[id] = definition
-	return previous ~= nil
 end
 
 function actioneffect_component.new(owner)
@@ -71,14 +69,19 @@ function actioneffect_component:on_attach()
 		for i = 1, #initial_effect_ids do
 			self:grant_effect(initial_effect_ids[i])
 		end
-		return
 	end
-	for id in pairs(self.effects) do
-		self:rebind_effect(id, definitions_by_id[id])
+	-- Reattaching starts a new period without changing the existing grants.
+	for i = 1, self.periodic_effect_count do
+		local effect<const> = self.periodic_effects[i]
+		effect.next_execution_ms = world.gameplay_time_ms() + effect.definition.period_ms
 	end
 end
 
 function actioneffect_component:on_detach()
+	for _, effect in pairs(self.effects) do
+		effect.required_states = nil
+		effect.blocked_states = nil
+	end
 	self._state_paths_ready = false
 	if self.owner.actioneffects == self then
 		self.owner.actioneffects = nil
@@ -145,24 +148,6 @@ function actioneffect_component:grant_effect(id)
 		effect.cooldown_until_ms = world.gameplay_time_ms() + initial_cooldown_ms
 	end
 	self.effects[id] = effect
-end
-
-function actioneffect_component:rebind_effect(id, definition)
-	local effect<const> = self.effects[id]
-	local owner<const> = self.owner
-	remove_periodic_effect(self, effect)
-	effect.definition = definition
-	if self._state_paths_ready then
-		effect.required_states = bind_state_paths(owner, definition.required_state_paths)
-		effect.blocked_states = bind_state_paths(owner, definition.blocked_state_paths)
-	else
-		effect.required_states = nil
-		effect.blocked_states = nil
-	end
-	if effect.active_count ~= 0 and definition.period_ms ~= nil then
-		add_periodic_effect(self, effect)
-		effect.next_execution_ms = world.gameplay_time_ms() + definition.period_ms
-	end
 end
 
 function actioneffect_component:revoke_effect(id)

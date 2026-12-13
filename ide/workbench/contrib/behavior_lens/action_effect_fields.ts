@@ -2,7 +2,7 @@ export type EffectPropertyGroup = 'grant' | 'requirements' | 'cooldown' | 'perio
 
 /** Editor display metadata only; this is not an executable phase table. */
 export const ACTION_EFFECT_FIELDS: ReadonlyMap<string, { group: EffectPropertyGroup; label: string; description: string }> = new Map([
-	['initial_cooldown_ms', { group: 'grant', label: 'INITIAL COOLDOWN', description: 'initial_cooldown_ms: DURATION APPLIED ON GRANT, NOT ON REBIND.' }],
+	['initial_cooldown_ms', { group: 'grant', label: 'INITIAL COOLDOWN', description: 'initial_cooldown_ms: DURATION APPLIED ON GRANT.' }],
 	['required_tags', { group: 'requirements', label: 'REQUIRED TAGS', description: 'required_tags: ALL MUST BE PRESENT FOR TRIGGER ADMISSION.' }],
 	['blocked_tags', { group: 'requirements', label: 'BLOCKED TAGS', description: 'blocked_tags: NONE MAY BE PRESENT FOR TRIGGER ADMISSION.' }],
 	['required_state_paths', { group: 'requirements', label: 'REQUIRED STATES', description: 'required_state_paths: ALL BOUND PATHS MUST MATCH FOR TRIGGER ADMISSION.' }],
