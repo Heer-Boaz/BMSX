@@ -2,6 +2,7 @@ local rom_dir<const> = require('cartlib/rom_dir')
 local command_list<const> = require('cartlib/gx/command_list')
 local gp0<const> = require('cartlib/gx/gp0')
 local atlas<const> = require('cartlib/gx/atlas')
+local dma<const> = require('cartlib/dma')
 
 local image<const> = {}
 local image_by_id<const> = {}
@@ -97,30 +98,30 @@ local direct16_draw_quad<const> = function(
 		blend_mode)
 end
 
-local palette4_draw<const> = function(source, draw, x, y, color, flip_flags, blend_mode)
+local indexed_draw<const> = function(source, draw, x, y, color, flip_flags, blend_mode, clut)
 	local texture<const> = source._texture
-	draw:palette4_rect(
-		texture.x, texture.clut_x, texture.clut_y,
+	draw:indexed_rect(
+		source._blit_draw_mode, clut or source.clut,
 		source.source_x, texture.y + source.source_y,
 		x, y, source.width, source.height, color, flip_flags << 12, blend_mode)
 end
 
-local palette4_draw_source_rect<const> = function(source, draw, source_x, source_y, width, height, x, y, color, flip_flags, blend_mode)
+local indexed_draw_source_rect<const> = function(source, draw, source_x, source_y, width, height, x, y, color, flip_flags, blend_mode, clut)
 	local texture<const> = source._texture
-	draw:palette4_rect(
-		texture.x, texture.clut_x, texture.clut_y,
+	draw:indexed_rect(
+		source._blit_draw_mode, clut or source.clut,
 		source.source_x + source_x, texture.y + source.source_y + source_y,
 		x, y, width, height, color, flip_flags << 12, blend_mode)
 end
 
-local palette4_draw_affine<const> = function(
+local indexed_draw_affine<const> = function(
 	source, draw,
 	origin_x, origin_y,
 	axis_xx, axis_xy,
 	axis_yx, axis_yy,
 	flip_flags,
 	color,
-	blend_mode)
+	blend_mode, clut)
 	local texture<const> = source._texture
 	local source_x<const> = source.source_x
 	local source_y<const> = texture.y + source.source_y
@@ -136,9 +137,8 @@ local palette4_draw_affine<const> = function(
 		v0 = v1
 		v1 = source_y
 	end
-	draw:palette4_quad(
-		texture.x, texture.clut_x, texture.clut_y,
-		source_x, source_y,
+	draw:indexed_quad(
+		source._blit_draw_mode, clut or source.clut,
 		u0, v0,
 		u1, v0,
 		u0, v1,
@@ -151,7 +151,7 @@ local palette4_draw_affine<const> = function(
 		blend_mode)
 end
 
-local palette4_draw_quad<const> = function(
+local indexed_draw_quad<const> = function(
 	source, draw,
 	source_x0, source_y0,
 	source_x1, source_y1,
@@ -162,13 +162,12 @@ local palette4_draw_quad<const> = function(
 	x2, y2,
 	x3, y3,
 	color,
-	blend_mode)
+	blend_mode, clut)
 	local texture<const> = source._texture
 	local source_x<const> = source.source_x
 	local source_y<const> = texture.y + source.source_y
-	draw:palette4_quad(
-		texture.x, texture.clut_x, texture.clut_y,
-		source_x, source_y,
+	draw:indexed_quad(
+		source._blit_draw_mode, clut or source.clut,
 		source_x + source_x0, source_y + source_y0,
 		source_x + source_x1, source_y + source_y1,
 		source_x + source_x2, source_y + source_y2,
@@ -191,13 +190,13 @@ local direct16_source<const> = {
 }
 direct16_source.__index = direct16_source
 
-local palette4_source<const> = {
-	draw = palette4_draw,
-	draw_source_rect = palette4_draw_source_rect,
-	draw_affine = palette4_draw_affine,
-	draw_quad = palette4_draw_quad,
+local indexed_source<const> = {
+	draw = indexed_draw,
+	draw_source_rect = indexed_draw_source_rect,
+	draw_affine = indexed_draw_affine,
+	draw_quad = indexed_draw_quad,
 }
-palette4_source.__index = palette4_source
+indexed_source.__index = indexed_source
 
 function image.resolve(id)
 	local cached<const> = image_by_id[id]
@@ -222,13 +221,14 @@ function image.resolve(id)
 		source_y = meta.texture_v
 	end
 	local source_type
-	if texture.mode == gp0.texture_mode_palette4 then
-		source_type = palette4_source
+	if texture.mode ~= gp0.texture_mode_direct16 then
+		source_type = indexed_source
 	else
 		source_type = direct16_source
 	end
 	local source<const> = {
 		_texture = texture,
+		clut_row = meta.gx_clut_row,
 		_size_word = meta.width | (meta.height << 16),
 		source_x = source_x,
 		source_y = source_y,
@@ -242,6 +242,7 @@ function image.resolve(id)
 			local tile<const> = page_tiles[index]
 			local tile_source<const> = {
 				_texture = texture,
+				clut_row = meta.gx_clut_row,
 				source_x = tile.u,
 				source_y = tile.v,
 				width = tile.w,
@@ -249,8 +250,8 @@ function image.resolve(id)
 				_size_word = tile.w | (tile.h << 16),
 				offset_x = tile.x,
 				offset_y = tile.y,
-				draw = source_type.draw,
 			}
+			setmetatable(tile_source, source_type)
 			command_list.bind_blit(tile_source)
 			bind_source(texture, tile_source)
 			tiles[index] = tile_source
@@ -262,6 +263,20 @@ function image.resolve(id)
 		command_list.bind_blit(source)
 	end
 	image_by_id[id] = source
+	return source
+end
+
+-- Immediate rendering can interleave cached images and raw GP0 uploads.
+-- Before an admission can evict a page, enqueue any pending readers. The
+-- outgoing IMGDEC transfer must finish before the caller writes GP0 again.
+function image.acquire(draw, id)
+	local source<const> = image.resolve(id)
+	local texture<const> = source._texture
+	if texture == atlas.fixed_direct16 then return source end
+	local upload<const> = not texture._allocation
+	if upload then command_list.submit(draw) end
+	atlas.admit(texture)
+	if upload then dma.wait1_idle() end
 	return source
 end
 

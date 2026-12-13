@@ -28,13 +28,17 @@ local refresh_direct16_source<const> = function(texture, source)
 	source._quad_uv3 = gp0.uv(source_x + source.width - 1, source_y + source.height - 1)
 end
 
-local refresh_palette4_source<const> = function(texture, source)
+local refresh_indexed_source<const> = function(texture, source)
 	local source_x<const> = source.source_x
 	local source_y<const> = texture.y + source.source_y
-	source._blit_draw_mode = gp0.palette4_draw_mode(
-		texture.x, source_x, source_y, gp0.draw_mode_blend_half)
-	source._blit_uv_word = gp0.uv_clut(
-		source_x, source_y, texture.clut_x, texture.clut_y)
+	if texture.mode == gp0.texture_mode_palette8 then
+		source._blit_draw_mode = gp0.palette8_draw_mode(texture.x, source_x, source_y, gp0.draw_mode_blend_half)
+		source.clut = gp0.uv_clut(0, 0, texture.clut_x, texture.clut_y + source.clut_row)
+	else
+		source._blit_draw_mode = gp0.palette4_draw_mode(texture.x, source_x, source_y, gp0.draw_mode_blend_half)
+		source.clut = gp0.uv_clut(0, 0, texture.clut_x, texture.clut_y)
+	end
+	source._blit_uv_word = gp0.uv(source_x, source_y) | source.clut
 	source._quad_uv1 = gp0.uv_texpage(source_x + source.width - 1, source_y, source._blit_draw_mode)
 	source._quad_uv2 = gp0.uv(source_x, source_y + source.height - 1)
 	source._quad_uv3 = gp0.uv(source_x + source.width - 1, source_y + source.height - 1)
@@ -70,6 +74,8 @@ function atlas.create(source_addr, stream_word_count, mode, word_width, height, 
 		end
 		allocation_height = allocation_height + 1
 		x_alignment = palette4_page_word_span
+	elseif mode == gp0.texture_mode_palette8 then
+		x_alignment = texture_page_span >> 1
 	end
 	local resolved<const> = {
 		source_addr = source_addr,
@@ -113,8 +119,8 @@ function atlas.bind_source(texture, source)
 	local source_count<const> = texture._source_count + 1
 	texture._source_count = source_count
 	texture._sources[source_count] = source
-	if texture.mode == gp0.texture_mode_palette4 then
-		refresh_palette4_source(texture, source)
+	if texture.mode ~= gp0.texture_mode_direct16 then
+		refresh_indexed_source(texture, source)
 	else
 		refresh_direct16_source(texture, source)
 	end
@@ -172,7 +178,7 @@ local load_texture<const> = function(texture, allocation)
 	local moved = texture.x ~= allocation.x or texture.y ~= allocation.y
 	texture.x = allocation.x
 	texture.y = allocation.y
-	local clut = 0
+	local clut, clut_size = 0, 0
 	local refresh_source = refresh_direct16_source
 	if texture.mode == gp0.texture_mode_palette4 then
 		local clut_destination<const> = allocation.x | ((allocation.y + texture.height) << 16)
@@ -181,7 +187,16 @@ local load_texture<const> = function(texture, allocation)
 		texture.clut_x = allocation.x
 		texture.clut_y = clut_y
 		clut = clut_destination
-		refresh_source = refresh_palette4_source
+		clut_size = gp0.pair16(palette4_clut_word_count, 1)
+		refresh_source = refresh_indexed_source
+	elseif texture.mode == gp0.texture_mode_palette8 then
+		local rows<const> = texture._clut_allocation
+		moved = moved or texture.clut_x ~= rows.x or texture.clut_y ~= rows.y
+		texture.clut_x = rows.x
+		texture.clut_y = rows.y
+		clut = rows.x | (rows.y << 16)
+		clut_size = gp0.pair16(rows.width, rows.height)
+		refresh_source = refresh_indexed_source
 	end
 	local sources<const> = texture._sources
 	for source_index = 1, texture._source_count do
@@ -206,7 +221,7 @@ local load_texture<const> = function(texture, allocation)
 		texture.clut_word_count,
 		destination,
 		texture.word_width | (texture.height << 16),
-		clut)
+		clut, clut_size)
 end
 
 local unlink_resident<const> = function(texture)
@@ -240,30 +255,34 @@ local retain_recently_used<const> = function(texture)
 	newest_resident = texture
 end
 
+local retire<const> = function(texture)
+	unlink_resident(texture)
+	texture._allocation = nil
+	if texture._clut_allocation then
+		vram.release(texture._clut_allocation)
+		texture._clut_allocation = nil
+	end
+end
+
 local evict_oldest<const> = function()
 	local texture<const> = oldest_resident
 	if texture == nil then
 		error('GX texture does not fit the installed 1024x1024 word store.')
 	end
-	unlink_resident(texture)
 	vram.release(texture._allocation)
-	texture._allocation = nil
+	retire(texture)
 end
 
-local replace_resident_allocation<const> = function(replacement)
+local replace_resident_allocation<const> = function(width, height, align_x, align_y)
 	local texture = oldest_resident
 	while texture ~= nil do
 		local next_texture<const> = texture._resident_next
 		local allocation<const> = vram.replace(
 			texture._allocation,
-			replacement._allocation_width,
-			replacement._allocation_height,
-			replacement._x_alignment,
-			texture_page_span
+			width, height, align_x, align_y
 		)
 		if allocation ~= nil then
-			unlink_resident(texture)
-			texture._allocation = nil
+			retire(texture)
 			return allocation
 		end
 		texture = next_texture
@@ -271,32 +290,36 @@ local replace_resident_allocation<const> = function(replacement)
 	return nil
 end
 
+-- A scene's non-evictable working storage competes with named images
+-- for the same VRAM. Drop cached images only on an actual placement miss.
+-- The caller releases its own workspace via vram.release.
+function atlas.allocate(width, height, align_x, align_y)
+	local allocation = vram.allocate(width, height, align_x, align_y)
+	while allocation == nil do
+		allocation = replace_resident_allocation(width, height, align_x, align_y)
+		if allocation == nil then
+			evict_oldest()
+			allocation = vram.allocate(width, height, align_x, align_y)
+		end
+	end
+	return allocation
+end
+
 -- Embedded model images and named atlas assets share residency and eviction.
 function atlas.admit(texture)
-	local allocation = texture._allocation
-	if allocation ~= nil then
+	if texture._allocation then
 		retain_recently_used(texture)
 		return
 	end
-	allocation = vram.allocate(
-		texture._allocation_width,
-		texture._allocation_height,
-		texture._x_alignment,
-		texture_page_span
-	)
-	while allocation == nil do
-		allocation = replace_resident_allocation(texture)
-		if allocation == nil then
-			evict_oldest()
-			allocation = vram.allocate(
-				texture._allocation_width,
-				texture._allocation_height,
-				texture._x_alignment,
-				texture_page_span
-			)
-		end
-	end
+	local allocation<const> = atlas.allocate(texture._allocation_width, texture._allocation_height,
+		texture._x_alignment, texture_page_span)
 	texture._allocation = allocation
+	-- A 256-colour row is wider than a whole 8-bit texture page. Place
+	-- rows independently in VRAM gaps, but evict them with their owner.
+	if texture.mode == gp0.texture_mode_palette8 then
+		local height<const> = texture.clut_word_count >> 7
+		texture._clut_allocation = atlas.allocate(256, height, 16, 1)
+	end
 	retain_recently_used(texture)
 	load_texture(texture, allocation)
 end

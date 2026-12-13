@@ -19,7 +19,7 @@ export async function addHostFontResources(resources: Resource[]): Promise<void>
 	const count = resources.length;
 	for (let index = 0; index < count; index++) {
 		const resource = resources[index];
-		if (resource.type !== 'image' || !(resource.name.startsWith('msx_6b_font_') || resource.name.startsWith('tiny_3b_font_'))) continue;
+		if (resource.type !== 'image' || 'indices' in resource.img || !(resource.name.startsWith('msx_6b_font_') || resource.name.startsWith('tiny_3b_font_'))) continue;
 		const image = resource.img!;
 		const source = createCanvas(image.width, image.height);
 		source.getContext('2d').drawImage(image, 0, 0);

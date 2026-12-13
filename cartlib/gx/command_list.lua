@@ -421,10 +421,10 @@ function command_list.blit_offset_span(draw, sources, x, y, color)
 	draw.draw_mode = draw_mode
 end
 
-function draw_list:palette4_rect(texture_x, clut_x, clut_y, source_x, source_y, x, y, width, height, color, rectangle_flip_mode, blend_mode)
+function draw_list:indexed_rect(page, clut, source_x, source_y, x, y, width, height, color, rectangle_flip_mode, blend_mode)
 	local texture_source_x<const> = (rectangle_flip_mode & gp0.draw_mode_texture_rectangle_x_flip) ~= 0 and source_x + width - 1 or source_x
 	local texture_source_y<const> = (rectangle_flip_mode & gp0.draw_mode_texture_rectangle_y_flip) ~= 0 and source_y + height - 1 or source_y
-	local draw_mode<const> = gp0.palette4_draw_mode(texture_x, texture_source_x, texture_source_y, blend_mode) | rectangle_flip_mode
+	local draw_mode<const> = page | blend_mode | rectangle_flip_mode
 	self:mode(draw_mode)
 	local index<const> = self.word_count
 	local words<const>: *word = self.words
@@ -434,7 +434,7 @@ function draw_list:palette4_rect(texture_x, clut_x, clut_y, source_x, source_y, 
 		words[index] = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
 	end
 	words[index + 1] = gp0.pair16(x, y)
-	words[index + 2] = gp0.uv_clut(texture_source_x, texture_source_y, clut_x, clut_y)
+	words[index + 2] = gp0.uv(texture_source_x, texture_source_y) | clut
 	words[index + 3] = gp0.pair16(width, height)
 	self.word_count = index + 4
 end
@@ -892,9 +892,8 @@ function draw_list:direct16_quad(
 	self.word_count = index + 9
 end
 
-function draw_list:palette4_quad(
-	texture_x, clut_x, clut_y,
-	page_source_x, page_source_y,
+function draw_list:indexed_quad(
+	page, clut,
 	source_x0, source_y0,
 	source_x1, source_y1,
 	source_x2, source_y2,
@@ -905,7 +904,7 @@ function draw_list:palette4_quad(
 	x3, y3,
 	color,
 	blend_mode)
-	local draw_mode<const> = gp0.palette4_draw_mode(texture_x, page_source_x, page_source_y, blend_mode)
+	local draw_mode<const> = page | blend_mode
 	self:mode(draw_mode)
 	local index<const> = self.word_count
 	local words<const>: *word = self.words
@@ -915,7 +914,7 @@ function draw_list:palette4_quad(
 		words[index] = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
 	end
 	words[index + 1] = gp0.pair16(x0, y0)
-	words[index + 2] = gp0.uv_clut(source_x0, source_y0, clut_x, clut_y)
+	words[index + 2] = gp0.uv(source_x0, source_y0) | clut
 	words[index + 3] = gp0.pair16(x1, y1)
 	words[index + 4] = gp0.uv_texpage(source_x1, source_y1, draw_mode)
 	words[index + 5] = gp0.pair16(x2, y2)

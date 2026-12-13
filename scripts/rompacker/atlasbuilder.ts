@@ -1,7 +1,8 @@
 import { resolve as resolvePath, sep as pathSep } from 'node:path';
-import { createCanvas, type Canvas, type CanvasRenderingContext2D } from 'canvas';
+import { createCanvas, type Canvas } from 'canvas';
 import type { GxTexturePageTile } from '../../toolchain/ts/rompack/assets';
 import type { ImageResource } from './rompacker.rompack';
+import { encodeGxClut8, encodePalette8GxTexture } from '../../toolchain/ts/rompack/gx_texture_codec';
 import {
 	GX_SYSTEM_TEXTURE_ATLAS_NAME,
 	GX_TEXTURE_PAGE_PIXEL_SHIFT,
@@ -298,16 +299,13 @@ function packImages(images: ImageResource[], bounds: TexturePackingBounds): Pack
 	return selected;
 }
 
-export function createTextureAtlas(images: ImageResource[], bounds: TexturePackingBounds): Canvas {
+function layoutAtlas(images: ImageResource[], bounds: TexturePackingBounds): PackedAtlas {
 	if (images.length === 0) {
 		throw new Error('[RomPacker] GX texture packing group has no images.');
 	}
 	const packed = packImages(images, bounds);
-	const canvas: Canvas = createCanvas(packed.width, packed.height);
-	const context: CanvasRenderingContext2D = canvas.getContext('2d');
 	for (let index = 0; index < packed.images.length; index += 1) {
 		const item = packed.images[index];
-		context.drawImage(item.image.img!, item.x, item.y);
 		item.image.textureU = item.x;
 		item.image.textureV = item.y;
 		const imageWidth = item.image.img!.width;
@@ -320,5 +318,32 @@ export function createTextureAtlas(images: ImageResource[], bounds: TexturePacki
 			delete item.image.gxPageTiles;
 		}
 	}
+	return packed;
+}
+
+export function createTextureAtlas(images: ImageResource[], bounds: TexturePackingBounds): Canvas {
+	const packed = layoutAtlas(images, bounds);
+	const canvas = createCanvas(packed.width, packed.height);
+	const context = canvas.getContext('2d');
+	for (const { image, x, y } of packed.images) {
+		const img = image.img!;
+		if ('indices' in img) throw new Error(`Atlas '${image.targetAtlasName}' mixes @palette8 and automatic images.`);
+		context.drawImage(img, x, y);
+	}
 	return canvas;
+}
+
+export function createPalette8Atlas(images: ImageResource[], bounds: TexturePackingBounds) {
+	const rows: Buffer[] = [];
+	const packed = layoutAtlas(images, bounds);
+	const regions = packed.images.map(({ image, x, y }) => {
+		const img = image.img!;
+		if (!('indices' in img)) throw new Error(`Atlas '${image.targetAtlasName}' mixes @palette8 and automatic images.`);
+		const row = encodeGxClut8(img.palette);
+		let index = rows.findIndex(existing => existing.equals(row));
+		if (index < 0) index = rows.push(row) - 1;
+		image.clutRow = index;
+		return { textureU: x, textureV: y, width: img.width, height: img.height, indices: img.indices };
+	});
+	return encodePalette8GxTexture(packed.width, packed.height, rows, regions);
 }

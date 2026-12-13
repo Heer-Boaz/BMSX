@@ -57,7 +57,8 @@ while true do
   local atlas_x<const> = 512 + (slot & 1) * config.word_width
   local atlas_y<const> = 256 + (slot >> 1) * config.height
   imgdec.upload(frame_sources[image], frame_words[image], config.texture_words, config.clut_words,
-   gp0.pair16(atlas_x, atlas_y), gp0.pair16(config.word_width, config.height), gp0.pair16(512 + slot * 16, 768))
+   gp0.pair16(atlas_x, atlas_y), gp0.pair16(config.word_width, config.height),
+   gp0.pair16(512 + slot * 16, 768), gp0.pair16(16, 1))
   dma.wait1_idle()
   stream_uploads = stream_uploads + 1
  end
