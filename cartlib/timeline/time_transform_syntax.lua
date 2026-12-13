@@ -1,3 +1,5 @@
+module<const>
+
 -- Admission-only lowering for clip time transforms. The compiled function maps
 -- parent time and commits the child transport in one datapath; authored modes,
 -- child timing and boundary capabilities never branch in the 50 Hz dispatcher.

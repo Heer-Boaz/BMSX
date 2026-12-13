@@ -1,3 +1,5 @@
+module<const>
+
 -- Admission-only lowering for nested child transport commits. Time transforms
 -- compose these statements directly, so playback has no writer dispatch and
 -- authored child timing/callback capabilities do not branch in the hot path.

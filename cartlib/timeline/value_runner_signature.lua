@@ -1,3 +1,5 @@
+module<const>
+
 -- The value-runner signature is owned once at admission. Evaluation programs
 -- and generated runners consume the same ordered operand list, so absent track
 -- domains never cross the 50 Hz call boundary. Callback-bearing runners receive

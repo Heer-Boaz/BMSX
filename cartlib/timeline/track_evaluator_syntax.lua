@@ -1,3 +1,5 @@
+module<const>
+
 -- Admission-only lowering from cooked track capabilities to canonical firmware
 -- syntax. Runtime evaluation contains only the selected traversal phases.
 -- Authored wave scalars become literal operands; equal callback and easing

@@ -1,3 +1,5 @@
+module<const>
+
 -- Admission-only lowering from a cooked timeline shape to its method-specific
 -- evaluator. Playback does not branch over absent track families.
 local syntax_factory<const> = lua_compiler.syntax_factory

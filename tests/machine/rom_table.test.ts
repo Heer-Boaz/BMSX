@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, compileProgram, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
 
 // A const module's value is known before the program runs: its tables are ROM
 // tables and its functions capture nothing. A ROM table reads like any table, in
@@ -88,5 +88,40 @@ check('ROM table writes', [
 return (pcall(function() api.answer = 8 end)), (pcall(function() api.sizes[4] = 64 end)), (pcall(rawset, api, 'x', 1)),
 	(pcall(setmetatable, api, {})), getmetatable(api), api.answer`, [false, false, false, false, null, 7]],
 ]);
+
+test('static factory calls create distinct ROM records; runtime calls stay mutable', () => {
+	const modules = {
+		factory: `module<const>
+local symbol<const> = lua_compiler.syntax_factory.generated_symbol
+return function(name)
+	return { key = symbol(name), fields = { name } }
+end`,
+		definitions: `module<const>
+local make<const> = require('factory')
+local first = make('value')
+first.alias = first.key
+return { first, make('value') }`,
+	};
+	const source = `local records = require('definitions')
+local a, b = records[1], records[2]
+local lookup = { [a.key] = 11, [b.key] = 22 }
+local dynamic = require('factory')('value')
+dynamic.key.name = 'changed'
+return lookup[a.alias], lookup[b.key], a.key.name, a.fields[1], a.fields == b.fields,
+	(pcall(rawset, a.key, 'name', 'changed')), (pcall(rawset, a.fields, 1, 'changed')), dynamic.key.name`;
+	assert.deepEqual(cartOutcome('static record identity', source, modules),
+		{ values: [11, 22, 'value', 'value', false, false, false, 'changed'] });
+});
+
+test('a const module cannot run a side effect or a recursive constructor', () => {
+	for (const body of ['counter = counter + 1; return {}', 'return { nested = make() }']) {
+		assert.throws(() => compileProgram("return require('records')", 3, {
+			records: `module<const>
+local counter = 0
+local function make() ${body} end
+return make()`,
+		}));
+	}
+});
 
 sameOnNativeMachine();

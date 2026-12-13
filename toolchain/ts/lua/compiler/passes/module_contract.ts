@@ -4,8 +4,8 @@ import { findLuaModuleExport } from '../../semantic/module_bindings';
 import { collectStaticStorageDeclarations } from './static_storage';
 import { buildModuleSlotName, toLuaModulePath } from '../../module_path';
 import { collectLuaModuleDependencies } from '../module_graph';
-import type { StaticReference, StaticValue } from '../static_value';
-import { evaluateConstModule, type ConstModule } from './const_module';
+import type { ProgramSystemView, StaticReference, StaticValue } from '../static_value';
+import { evaluateConstModule, type ConstModule, type ConstModuleScope } from './const_module';
 
 export type ProgramModule = {
 	path: string;
@@ -34,8 +34,8 @@ export type ModuleCompileContext = {
 export type ModuleCompileEnvironment = {
 	/** A global that holds a known function or ROM table from reset. */
 	globalValue(name: string): StaticReference | undefined;
-	/** The value of a public const module of the system image (cart programs). */
-	externalModuleValue(path: string): StaticValue | undefined;
+	/** The linked system image supplies public modules and static constructors. */
+	system: ProgramSystemView;
 };
 
 export const buildModuleRootId = (moduleId: string): string => `module:${moduleId}`;
@@ -90,10 +90,12 @@ export const buildModuleCompileContext = (
 		modulesByPath.set(module.path, result);
 		return result;
 	};
-	const scope = {
+	const scope: ConstModuleScope = {
+		system: environment.system,
+		constructors: new Map(),
 		moduleValue(name: string): StaticValue | undefined {
 			const path = resolveProgramModulePath(modulePaths, name);
-			if (path === undefined) return environment.externalModuleValue(toLuaModulePath(name));
+			if (path === undefined) return environment.system.module(toLuaModulePath(name));
 			return info(moduleByPath.get(path)!)?.constModule?.value;
 		},
 		runtimeModule(name: string): string | undefined {

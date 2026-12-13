@@ -1,3 +1,5 @@
+module<const>
+
 -- Admission-only lowering for stable nested-clip traversal. Each generated
 -- factory captures one published active snapshot into direct child references;
 -- steady playback therefore pays no array indexing or loop control per clip.

@@ -273,7 +273,7 @@ type CartCompileOptions = CompileOptionsBase & {
 	system?: ProgramSystemView;
 };
 
-const EMPTY_SYSTEM_VIEW: ProgramSystemView = { constGlobals: new Map(), module: () => undefined };
+const EMPTY_SYSTEM_VIEW: ProgramSystemView = { constGlobals: new Map(), module: () => undefined, construct: () => undefined };
 
 type CompileOptions =
 	| SystemCompileOptions
@@ -5761,7 +5761,7 @@ export function compileLuaChunkToProgram(
 	const system = options.system ?? EMPTY_SYSTEM_VIEW;
 	const moduleCompileContext = buildModuleCompileContext(canonicalModules, frontend, {
 		globalValue: name => globalStaticValue(programDomain, system, name),
-		externalModuleValue: path => system.module(path),
+		system,
 	});
 	const compileErrors: CompileError[] = [];
 	const programBuilder = new ProgramBuilder(
