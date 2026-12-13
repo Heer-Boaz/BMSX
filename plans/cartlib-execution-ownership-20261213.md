@@ -385,3 +385,36 @@ interruption and collision cases; a guest probe visited all nine panels.
 This is an ownership change, not a blanket memory saving. Pietious retained
 640 B more and peaked 1,760 B higher; Nemesis S retained 3,240 B less.
 These replays do not measure the SNES Mini.
+
+## P4: separate frame dispatch from playback
+
+The compiled program selects frame traversal once and owns frame duration
+and playback evaluation. Generated child transports capture the evaluator
+from that same program. Keep the direct scheduled updater and the effective
+last frame and duration on each playback: rate, initial positioning and a
+shorter prefix can differ between two users of one program. A stopped
+entry retains its identity and position. Only explicit target and rate
+overrides need storage beyond the current binding and the unit-rate default.
+
+The minimum component entry now has 13 fields instead of 18. At the end
+of the native replays 35/47 Pietious and 12/32 Nemesis S entries occupied
+16 hash slots instead of 32. The others still needed or had grown to 32.
+Direct entry storage went from 38,760 to 25,304 B and from 26,384 to
+21,792 B respectively. These are not whole-heap savings.
+
+| Cart, same native runs vs f1f6d7699 | Retained B | Peak B | Volume B | CPU cycles | GC steps |
+|---|---:|---:|---:|---:|---:|
+| Pietious | 2,136,272 | 2,824,128 | 4,057,480 | 101,284,995 | 152 |
+| Nemesis S | 1,551,864 | 2,117,376 | 3,620,776 | 112,622,751 | 94 |
+
+Both replays matched 3,599/3,599 software frame hashes. CPU cycle changes
+were below 0.03%, not a measured device speedup. Nemesis S peak increased
+24,304 B. The per-step trace showed collection three starting at step 3472
+instead of 3396. By 3430 the baseline had swept down to 1,508,648 B;
+the new run still held 2,090,920 B before the allocation burst at 3472.
+Both completed three collections. No GC policy changes.
+
+The manual-prefix test exercises independent lengths, resume and subsequent
+full playback. An isolated 2026 build with the keeper migration from
+2a7608e76 passed keeper, restart, celebration and special scenarios. No
+changes to that worktree were required.

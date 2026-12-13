@@ -1,6 +1,7 @@
 local clock<const> = require('cartlib/clock')
 local timeline_clock_source<const> = require('cartlib/timeline/clock_source')
 local timeline_evaluation_program<const> = require('cartlib/timeline/evaluation_program')
+local frame_advance<const> = require('cartlib/timeline/frame_advance')
 local timeline_frame_program<const> = require('cartlib/timeline/frame_program')
 local timeline_playback<const> = require('cartlib/timeline/playback')
 local timeline_sequence_program<const> = require('cartlib/timeline/sequence_program')
@@ -115,6 +116,7 @@ function timeline_program.compile(definition)
 		frame_builder = frame_builder,
 		frame_duration = frame_duration,
 		playback_mode = playback_mode,
+		advance_frame = frame_advance[playback_mode],
 		continuous = continuous,
 		auto_tick = auto_tick,
 		clock_source = clock_source,
