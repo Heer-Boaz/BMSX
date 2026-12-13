@@ -46,7 +46,6 @@ import { parseLuaChunkWithRecovery, updateLuaChunk, type ParsedLuaChunk } from '
 import { LuaCompletionAnalysis, LuaCompletion } from '../analysis/completion';
 import type { LuaSyntaxError } from '../errors';
 import { createSymbolId, type SemanticSymbolKind, type SymbolID } from './symbols';
-import type { SemanticTokenFact, SemanticRole } from './tokens';
 import type { LuaModuleLinkExports, LuaProjectModuleBindings } from './module_resolution';
 import { LUA_BUILTIN_TABLE_ITERATOR_ARGUMENTS } from '../builtin_descriptors';
 import {
@@ -160,7 +159,6 @@ export type FileSemanticData = LuaFileSemanticRevision & {
 	readonly source: string;
 	readonly syntaxError: LuaSyntaxError | null;
 	readonly chunk: LuaChunk;
-	readonly annotationFacts: readonly SemanticTokenFact[];
 	readonly decls: readonly Decl[];
 	/** Binder order and multiplicity, for snapshot global enumeration. */
 	readonly globalDecls: readonly Decl[];
@@ -171,9 +169,8 @@ export type FileSemanticData = LuaFileSemanticRevision & {
 	readonly scopeParents: ReadonlyMap<ScopeID, ScopeID>;
 	readonly refs: readonly Ref[];
 	readonly memberAccesses: readonly MemberAccessEntry[];
-	readonly declarationIdsBySyntax: ReadonlyMap<LuaIdentifierExpression, SymbolID>;
+	readonly declarationIdsBySyntax: ReadonlyMap<LuaIdentifierExpression | LuaTableIdentifierField, SymbolID>;
 	readonly referencesBySyntax: ReadonlyMap<LuaIdentifierExpression, Ref>;
-	readonly referencesByName: ReadonlyMap<string, readonly Ref[]>;
 	readonly moduleReferences: readonly { value: string; span: LuaSyntaxSpan }[];
 	readonly callSites: readonly LuaCallSite[];
 	readonly declarationValues: readonly DeclarationValueEntry[];
@@ -411,12 +408,6 @@ export function buildLuaFileSemanticData(
 	const scopesById = new Map<ScopeID, SemanticScope>();
 	for (const scope of scopes) scopesById.set(scope.id, scope);
 	const scopeParents = result.scopeParents;
-	const referencesByName = new Map<string, Ref[]>();
-	for (const ref of result.refs) {
-		const bucket = referencesByName.get(ref.name);
-		if (bucket === undefined) referencesByName.set(ref.name, [ref]);
-		else bucket.push(ref);
-	}
 	const values = composeLuaBuiltinOperations(result.builtinOperations, globalStorageDecls,
 		result.declarationValues, result.functionValueFlows, result.valueAssignments);
 	const refs = result.refs;
@@ -428,7 +419,6 @@ export function buildLuaFileSemanticData(
 		source,
 		syntaxError: retainedChunk.syntaxError,
 		chunk: retainedChunk,
-		annotationFacts: result.annotationFacts,
 		decls,
 		globalDecls,
 		globalStorageDecls,
@@ -439,7 +429,6 @@ export function buildLuaFileSemanticData(
 		memberAccesses: result.memberAccesses,
 		declarationIdsBySyntax: result.declarationIdsBySyntax,
 		referencesBySyntax: result.referencesBySyntax,
-		referencesByName,
 		moduleReferences: result.moduleReferences,
 		callSites: result.callSites,
 		declarationValues: values.declarationValues,
@@ -686,7 +675,6 @@ class SemanticBuilder {
 	private readonly chunk: LuaChunk;
 	private readonly path: string;
 	private readonly documentEndExclusive: LuaSyntaxPoint;
-	private readonly annotationFacts: SemanticTokenFact[] = [];
 	private readonly scopeStack: Scope[] = [];
 	private fileScope: Scope;
 	private readonly scopes: Scope[] = [];
@@ -694,7 +682,7 @@ class SemanticBuilder {
 	private readonly declById: Map<SymbolID, InternalDecl> = new Map();
 	private readonly refs: Ref[] = [];
 	private readonly memberAccesses: MemberAccessEntry[] = [];
-	private readonly declarationIdsBySyntax: Map<LuaIdentifierExpression, SymbolID> = new Map();
+	private readonly declarationIdsBySyntax: Map<LuaIdentifierExpression | LuaTableIdentifierField, SymbolID> = new Map();
 	private readonly referencesBySyntax: Map<LuaIdentifierExpression, Ref> = new Map();
 	private readonly moduleReferences: { value: string; span: LuaSyntaxSpan }[] = [];
 	private readonly callSites: LuaCallSite[] = [];
@@ -767,7 +755,6 @@ class SemanticBuilder {
 			memberAccesses: this.memberAccesses,
 			declarationIdsBySyntax: this.declarationIdsBySyntax,
 			referencesBySyntax: this.referencesBySyntax,
-			annotationFacts: this.annotationFacts,
 			callSites: this.callSites,
 			declarationValues: this.declarationValues,
 			builtinOperations: this.builtinOperations,
@@ -1567,7 +1554,7 @@ class SemanticBuilder {
 		}
 		this.bodyInsertions.push({ contribution, fileScope, parentScope, attachedParent: this.currentScope().id, offsets: {
 			decls: this.decls.length, scopes: this.scopes.length, refs: this.refs.length,
-			memberAccesses: this.memberAccesses.length, annotationFacts: this.annotationFacts.length,
+			memberAccesses: this.memberAccesses.length,
 			callSites: this.callSites.length, declarationValues: this.declarationValues.length,
 			builtinOperations: this.builtinOperations.length, moduleValues: this.moduleValue === undefined ? 0 : 1,
 			memberValues: this.memberValues.length, functionValueFlows: this.functionValueFlows.length,
@@ -1874,7 +1861,6 @@ class SemanticBuilder {
 		if (activate) {
 			scope.bindings.set(decl.name, decl);
 		}
-		this.recordDefinitionAnnotation(decl);
 		return decl;
 	}
 
@@ -1891,7 +1877,6 @@ class SemanticBuilder {
 			lexical: true,
 		});
 		scope.bindings.set(decl.name, decl);
-		this.recordDefinitionAnnotation(decl);
 		return decl;
 	}
 
@@ -1908,7 +1893,6 @@ class SemanticBuilder {
 			lexical: true,
 		});
 		scope.bindings.set(decl.name, decl);
-		this.recordDefinitionAnnotation(decl);
 		return decl;
 	}
 
@@ -1925,7 +1909,6 @@ class SemanticBuilder {
 			lexical: true,
 		});
 		scope.bindings.set(decl.name, decl);
-		this.recordDefinitionAnnotation(decl);
 		return decl;
 	}
 
@@ -1942,7 +1925,6 @@ class SemanticBuilder {
 			lexical: true,
 		});
 		scope.bindings.set(decl.name, decl);
-		this.recordDefinitionAnnotation(decl);
 		return decl;
 	}
 
@@ -1959,7 +1941,6 @@ class SemanticBuilder {
 			lexical: true,
 		});
 		scope.bindings.set(decl.name, decl);
-		this.recordDefinitionAnnotation(decl);
 		return decl;
 	}
 
@@ -1976,7 +1957,6 @@ class SemanticBuilder {
 		});
 		decl.globalDeclaration = true;
 		if (attribute === 'const') decl.readOnly = true;
-		this.recordDefinitionAnnotation(decl);
 		return decl;
 	}
 
@@ -2018,9 +1998,6 @@ class SemanticBuilder {
 			active: true,
 			lexical: false,
 		});
-		// Constructor keys have no separate reference. Identifier writes are
-		// annotated by recordReference; quoted keys remain string tokens.
-		if (syntax.kind === LuaTableFieldKind.IdentifierKey) this.recordDefinitionAnnotation(decl);
 		this.recordMemberValue({ declId: decl.id, name: decl.name, owner });
 		return decl;
 	}
@@ -2068,7 +2045,7 @@ class SemanticBuilder {
 		}
 		this.decls.push(decl);
 		this.declById.set(id, decl);
-		if (syntax.kind === LuaSyntaxKind.IdentifierExpression) {
+		if (syntax.kind !== LuaSyntaxKind.StringLiteralExpression) {
 			this.declarationIdsBySyntax.set(syntax, id);
 		}
 		const flow = this.functionValueFlowStack[this.functionValueFlowStack.length - 1];
@@ -2076,10 +2053,6 @@ class SemanticBuilder {
 			flow.declarationIds.push(id);
 		}
 		return decl;
-	}
-
-	private recordDefinitionAnnotation(decl: InternalDecl): void {
-		this.annotate(decl.span, decl.name.length, decl.kind, 'definition');
 	}
 
 	private recordReference(options: {
@@ -2115,12 +2088,6 @@ class SemanticBuilder {
 		this.refs.push(ref);
 		if (options.syntax.kind === LuaSyntaxKind.IdentifierExpression) {
 			this.referencesBySyntax.set(options.syntax, ref);
-			const targetDecl = options.target ? this.findDeclaration(options.target) : null;
-			const kind = targetDecl ? targetDecl.kind : inferReferenceKind(ref);
-			const role = ref.isWrite && (ref.referenceKind === 'member' || ref.referenceKind === 'method'
-				|| (ref.referenceKind === 'identifier' && options.binding === undefined && options.target !== undefined))
-				? 'definition' : 'usage';
-			this.annotate(ref.span, options.syntax.name.length, kind, role);
 		}
 		return ref;
 	}
@@ -2272,10 +2239,6 @@ class SemanticBuilder {
 	}
 
 
-	private annotate(span: LuaSyntaxSpan, length: number, kind: SemanticSymbolKind, role: SemanticRole): void {
-		this.annotationFacts.push({ span, width: Math.max(length, 1), kind, role });
-	}
-
 	private activateDecl(decl: InternalDecl, visibleFrom: LuaSyntaxPoint): void {
 		if (decl.active) {
 			return;
@@ -2327,13 +2290,6 @@ class SemanticBuilder {
 	private leaveScope(): void {
 		this.scopeStack.pop();
 	}
-}
-
-function inferReferenceKind(ref: Ref): SemanticSymbolKind {
-	if (ref.symbolKey.includes('.')) {
-		return 'property';
-	}
-	return 'global';
 }
 
 function joinNamePath(namePath: readonly string[]): string {

@@ -19,7 +19,6 @@ import {
 } from './diagnostics';
 import {
 	compareSourcePosition,
-	findOrderedSourceRangeEntryAtPosition,
 	findOrderedSourceSpanEntryAtPosition,
 } from './source_range';
 import { collectVisibleDeclarationsAt, getLuaCallHierarchyCallers } from './scope_query';
@@ -419,7 +418,6 @@ function createBoundFile(
 	knownGlobalNames: ReadonlySet<string>,
 	snapshot: LuaSemanticWorkspaceSnapshot,
 ): LuaSemanticFrontendFile {
-	const requireTargetsByStart = collectRequireNavigationTargets(source, snapshot);
 	const boundReferences = new Map<Ref, LuaBoundReference>();
 	const bindReference = (ref: Ref): LuaBoundReference => {
 		let reference = boundReferences.get(ref);
@@ -477,19 +475,18 @@ function createBoundFile(
 					targets,
 				};
 			}
-			const target = findOrderedSourceRangeEntryAtPosition(requireTargetsByStart, line, column);
-			if (target) {
-				return {
-					origin: target.range,
-					label: target.moduleName,
-					targets: [{
-						kind: 'require_module',
-						range: target.target,
-						moduleName: target.moduleName,
-					}],
-				};
-			}
-			return null;
+			const reference = findOrderedSourceSpanEntryAtPosition(source.moduleReferences, source.chunk.locations, line, column);
+			if (reference === undefined) return null;
+			const moduleName = reference.value;
+			const path = snapshot.resolveModule(source.file, moduleName);
+			if (path === undefined) return null;
+			const target = snapshot.getFileData(path);
+			if (!target) return null;
+			return {
+				origin: source.chunk.locations.range(reference.span),
+				label: moduleName,
+				targets: [{ kind: 'require_module', moduleName, range: target.chunk.locations.range(target.chunk.span) }],
+			};
 		},
 	};
 }
@@ -548,37 +545,6 @@ function semanticOccurrenceLabel(
 	}
 	const separator = symbolKey.lastIndexOf('.');
 	return separator === -1 ? name : `${symbolKey.slice(0, separator)}:${name}`;
-}
-
-type LuaRequireNavigationTarget = {
-	range: LuaSourceRange;
-	moduleName: string;
-	target: LuaSourceRange;
-};
-
-function collectRequireNavigationTargets(
-	source: FileSemanticData,
-	snapshot: LuaSemanticWorkspaceSnapshot,
-): LuaRequireNavigationTarget[] {
-	const targets: LuaRequireNavigationTarget[] = [];
-	for (let index = 0; index < source.moduleReferences.length; index += 1) {
-		const reference = source.moduleReferences[index];
-		const moduleName = reference.value;
-		const targetPath = snapshot.resolveModule(source.file, moduleName);
-		if (targetPath === undefined) {
-			continue;
-		}
-		const targetSource = snapshot.getFileData(targetPath);
-		if (!targetSource) {
-			continue;
-		}
-		targets.push({
-			range: source.chunk.locations.range(reference.span),
-			moduleName,
-			target: targetSource.chunk.locations.range(targetSource.chunk.span),
-		});
-	}
-	return targets;
 }
 
 function classifyReference(
