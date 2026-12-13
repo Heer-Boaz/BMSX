@@ -6,6 +6,41 @@ local world_object<const> = require('cartlib/world/world_object')
 return {
 	kind = 'unit',
 	tests = {
+		shared_state_playback = function()
+			local fsm<const> = require('cartlib/fsm/fsm')
+			local definition<const> = function(finish)
+				return fsm.state_definition.new('shared', {
+					initial = 'playing',
+					states = {
+						playing = { timelines = { pose = {
+							def = { frames = { { frame = 7 } }, apply = true, playback_mode = 'once' },
+							target_path = { 'sprite' },
+							on_finished = finish,
+						} } },
+						done = {},
+						replaced = {},
+					},
+				})
+			end
+			local shared<const> = definition('/done')
+			local make_player<const> = function(id)
+				local owner<const> = setmetatable({ id = id, sprite = { frame = 0 } }, world_object)
+				world_object._initialize(owner)
+				timeline_component.new(owner, { clock_mode = 'manual' }):on_attach()
+				local machine<const> = fsm.state.new(shared, owner)
+				machine:resolve_timeline_targets()
+				return machine
+			end
+			local a<const>, b<const> = make_player('a'), make_player('b')
+			a:start()
+			assert(a.target.sprite.frame == 7 and b.target.sprite.frame == 0)
+			b:start()
+			a:rebind_definition(definition(function() return '/replaced' end))
+			a.target.timelines:advance('pose')
+			assert(a.current_id == 'replaced' and b.current_id == 'playing')
+			b.target.timelines:advance('pose')
+			assert(b.current_id == 'done')
+		end,
 		frame_and_step_outputs = function()
 			local apply<const> = require('cartlib/timeline/apply')
 			local frame<const> = { nested = { [300] = 7 } }
