@@ -25,7 +25,7 @@ local tape_source<const> = function(self, selector)
     if (selector & water_cell_bit) ~= 0 then
         selector = self.water:art_at(selector & (water_cell_bit - 1))
     end
-    return self.art:resolve(selector)
+    return selector
 end
 
 function stage_tiles:source_at(column, y)
@@ -39,6 +39,12 @@ function stage_tiles:source_at(column, y)
     end
 end
 
+-- The tape numbers 8x8 cells consecutively across 256x256 direct16 pages.
+local project_cell<const> = function(self, row, slot, art)
+    local cell<const> = art - 1
+    tile_layer_row.set_cell(row, slot, self.banks[(cell >> 10) + 1], (cell & 31) << 3, ((cell >> 5) & 31) << 3)
+end
+
 local write_slot<const> = function(self, row, slot, column, source)
     local capacity<const> = self._window_capacity
     local copy<const> = slot + capacity
@@ -48,7 +54,7 @@ local write_slot<const> = function(self, row, slot, column, source)
         (row.row_index - 1) * self._tile_size)
     row.columns[slot], row.columns[copy] = column, column
     row.coordinate_domains[slot], row.coordinate_domains[copy] = domain, domain
-    tile_layer_row.set_source(row, slot, source)
+    project_cell(self, row, slot, source)
     row.position_words[slot], row.position_words[copy] = position, position
 end
 
@@ -96,8 +102,8 @@ function stage_tiles.new(owner, configuration, id_local)
     return self
 end
 
-function stage_tiles:configure(columns, row_count, tile_size, art)
-    self.art = art
+function stage_tiles:configure(columns, row_count, tile_size, banks)
+    self.banks = banks
     self.columns = columns
     self.tile_count = columns * row_count
     self._row_count = row_count
@@ -133,7 +139,7 @@ function stage_tiles:refresh_water_cell(x, y, art)
     local row<const> = self._rows[y]
     if row.overrides[x] ~= nil then return end
     local slot<const> = visible_slot(row, x, self._window_capacity)
-    tile_layer_row.set_source(row, slot, self.art:resolve(art))
+    project_cell(self, row, slot, art)
 end
 
 -- Scenery changes persist independently of whether their world column is in
@@ -152,7 +158,7 @@ function stage_tiles:set_tile_source(x, y, source)
     end
     local slot<const> = visible_slot(row, x, self._window_capacity)
     if slot then
-        tile_layer_row.set_source(row, slot, source)
+        project_cell(self, row, slot, source)
     else
         rebuild_row(self, row, self._first_visible_column, self._last_visible_column)
     end

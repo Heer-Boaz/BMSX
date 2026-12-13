@@ -1,7 +1,15 @@
 local registry<const> = require('cartlib/registry')
 local world<const> = require('cartlib/world/world')
 
+local gp0<const> = require('cartlib/gx/gp0')
 local fixture<const> = {}
+
+function fixture.check_cell(tiles, row, slot, art)
+	local bank<const> = tiles.banks[(art - 1) // 1024 + 1]
+	local cell<const> = (art - 1) % 1024
+	assert(row.draw_modes[slot] == bank._blit_draw_mode and row.uv_words[slot] == gp0.uv(cell % 32 * 8, cell // 32 * 8)
+		and row.size_words[slot] == gp0.pair16(8, 8), 'visible cell differs from the selected bank rectangle')
+end
 
 function fixture.start_game(t, player_count)
 	t:wait_until('director construction', function()

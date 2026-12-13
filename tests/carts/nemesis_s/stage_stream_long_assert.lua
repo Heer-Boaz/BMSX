@@ -27,8 +27,8 @@ local check_layer<const> = function(tiles, first, count)
                 index=index+1
             end
             if source~=nil then
-                assert(slot<=row.last_visible_source and row.columns[slot]==column
-                    and row.sources[slot]==source, 'visible ring differs from the ROM row')
+                assert(slot<=row.last_visible_source and row.columns[slot]==column, 'visible ring differs from the ROM row')
+                fixture.check_cell(tiles, row, slot, source)
                 slot=slot+1
             end
         end

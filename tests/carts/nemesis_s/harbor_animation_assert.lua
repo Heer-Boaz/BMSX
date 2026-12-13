@@ -16,7 +16,7 @@ return {kind='integration', tests={
         assert(clip ~= nil)
         local harbor<const>, tiles<const> = stage.harbor, stage.stage_tiles
         local size<const> = stage.tile_size
-        local empty<const> = tiles.art:resolve(spec.empty)
+        local empty<const> = spec.empty
         local origin_x<const>, origin_y<const> = stage:get_global_position()
         local left<const> = clip.start
         local width<const> = stage.tile_columns + 2

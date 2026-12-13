@@ -37,14 +37,14 @@ local check_layer<const> = function(tiles, original_rows, assets, invisible, har
                         art = water.frames[family][pose]
                     end
                 end
-                source = tiles.art:resolve(art)
+                source = art
             end
             if source ~= nil then
                 if slot > row.last_visible_source or row.columns[slot] ~= x then
                     error('visible row lost or reordered an authored column: layer='..tostring(background)
                         ..' row='..y..' expected='..x..' got='..tostring(row.columns[slot])..' first='..first)
                 end
-                assert(row.sources[slot] == source, 'visible tile differs from authored or animated source')
+                fixture.check_cell(tiles, row, slot, source)
                 assert(row.coordinate_domains[slot] == ((x - 1) // domains) + 1)
                 assert(row.position_words[slot] == gp0.pair16(((x - 1) % domains) * size, (y - 1) * size))
                 slot = slot + 1
@@ -62,14 +62,14 @@ return {kind='integration',phase_cycles={bounded_window_preserves_authored_tiles
         local original<const> = bin.decode(assets.data_nemesis_s_stage_addr,'window regression source')
         local foreground<const>, background<const> = stage.stage_tiles, stage.background_tiles
         local harbor<const> = original.harbor_animation
-        local empty<const> = foreground.art:resolve(harbor.empty)
+        local empty<const> = harbor.empty
         local initial<const> = {}
         for y=1,#original.tile_ids do initial[y] = {} end
         for _,clip in ipairs(harbor.clips) do
             for index,cell in ipairs(clip.cells) do
                 if clip.visuals then
                     local tile<const> = clip.visuals[index][1]
-                    initial[cell[2]][cell[1]] = tile ~= 0 and foreground.art:resolve(tile) or empty
+                    initial[cell[2]][cell[1]] = tile ~= 0 and tile or empty
                 elseif cell[4] == 0 then initial[cell[2]][cell[1]] = empty end
             end
         end
