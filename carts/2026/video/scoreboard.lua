@@ -3,9 +3,8 @@ local portraits<const> = require('content/portraits')
 local art<const> = require('video/indexed')
 local player_info<const> = require('video/player_info')
 local reactions<const> = require('content/coach_reactions')
--- X starts at 16 times the original PF program column.
-rodata caption_x: u8[] = {32,48,32,0,48,48,16}
-local big<const> = 0x1880
+local announcements<const> = require('content/announcements')
+local digits<const> = announcements.digits
 
 local finish<const> = require('game/full_time')
 
@@ -76,17 +75,12 @@ local draw<const> = function(batch,match)
 			images.panel(batch,portraits.coaches[p.frame],x,y,width,height,side,art.banks[0x100+side+delta])
 		end
 	end
-	if s.caption>=10 then
-		-- 233bc programs give the row and column of EACH printed line.
-		local n<const> = s.caption-10
-		local x<const> = (n==0 or n==3) and 96 or 32
-		art.draw(batch,0x1b90+2*n,0,x+s.slide,n==1 and 64 or 96,256,256)
-		if n==1 then art.draw(batch,0x1b93,0,160+s.slide,112,256,256) end
+	if s.caption==1 then
+		local final<const> = match.round==7
+		images.panel(batch,announcements.rounds[match.round],(final and 0 or 32)+s.slide,96,final and 288 or 256,48,0)
 	elseif s.caption~=0 then
-		local x<const> = caption_x[s.caption-1]
-		if s.caption==1 and match.round~=1 then
-			art.draw(batch,0x1b40+match.round-2,0,(match.round==7 and 0 or x)+s.slide,96,256,256)
-		else art.draw(batch,0x189f+s.caption,0,x+s.slide,96,256,256) end
+		local c<const> = announcements.captions[s.caption]
+		images.panel(batch,c.image,c.x+s.slide,c.y,c.w,c.h,0)
 	elseif s.last_zoom>=0 and s.zoom>=0 then
 		-- 61e/6cc: X scroll is explicitly a publication behind Y. The
 		-- line zoom travels with X. 1d236: X=(342-149)*zoom; MAME F3
@@ -94,14 +88,15 @@ local draw<const> = function(batch,match)
 		local d<const> = s.last_zoom
 		art.banner(batch,183*d-(47<<8),96*s.zoom-(47<<8),256-d)
 	elseif (s.command==0x13 or s.command==0x14) and s.age>=3 and s.age<=124 then
-		art.draw(batch,0x1ba0+(s.command-0x13),0,s.slide,0,256,256)
+		if s.command==0x13 then images.panel(batch,'announce_hat_trick',32+s.slide,96,272,48,0)
+		else images.panel(batch,'announce_double_hat_trick',32+s.slide,48,256,144,0) end
 	elseif s.large then
 		local x<const> = s.slide
-		if us>=10 then art.draw(batch,big+us//10,0,x,64,256,256) end
-		art.draw(batch,big+us%10,0,x+64,64,256,256);art.draw(batch,big+10,0,x+128,64,256,256)
+		if us>=10 then images.panel(batch,digits[us//10],x,64,64,80,0) end
+		images.panel(batch,digits[us%10],x+64,64,64,80,0);images.panel(batch,'score_separator',x+128,64,64,80,0)
 		if fr>=10 then
-			art.draw(batch,big+fr//10,0,x+192,64,256,256);art.draw(batch,big+fr%10,0,x+256,64,256,256)
-		else art.draw(batch,big+fr,0,x+192,64,256,256) end
+			images.panel(batch,digits[fr//10],x+192,64,64,80,0);images.panel(batch,digits[fr%10],x+256,64,64,80,0)
+		else images.panel(batch,digits[fr],x+192,64,64,80,0) end
 	end
 end
 return {draw=draw}

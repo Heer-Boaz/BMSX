@@ -38,6 +38,20 @@ end
 local advance<const> = function(match,pressed)
 	local f<const>,s<const> = match.result,match.score
 	if f.scene==attract then return false end
+	if f.scene==qualified then
+		if card.advance(f,match.timelines) then
+			if match.round==7 then f.scene=champion;card.champion(match)
+			else f.scene=opponent_select;cup.enter(match,f) end
+		elseif f.reveal<224 then flags(s) end
+		return true
+	elseif f.scene==champion then
+		if match.timelines:advance('champion').ended then
+			music.band.stop();sound.use_slots(0,11)
+			f.scene=credits_roll;f.age=0
+			staff.begin(match,f)
+		end
+		return true
+	end
 	f.age=f.age+1
 	local age<const> = f.age
 	local was_paid<const> = f.paid
@@ -53,7 +67,7 @@ local advance<const> = function(match,pressed)
 			if (f.scene~=choice or f.paid&(1<<port)~=0) and (f.scene~=credits_roll or p.actor) then keys=keys|edge end
 		end
 	end
-	if f.scene<=accepted or f.scene==qualified and age<65 or f.scene==penalties or f.scene==choice then flags(s) end
+	if f.scene<=accepted or f.scene==penalties or f.scene==choice then flags(s) end
 	if f.scene==penalties then
 		local decision<const> = shootout.advance(match,match.keys,(match.field_clock+match.tick)&65535)
 		if decision==shootout.both_out or decision~=0 and not match.teams[2-decision].first then -- 3f24: carry set, another continue on the shootout field
@@ -146,25 +160,8 @@ local advance<const> = function(match,pressed)
 		elseif f.confirmed and age==f.confirmed+16 then
 			accept(match)
 		end
-	elseif f.scene==qualified then
-		-- 1f932 transfers a win to the score/opponent-selection task.
-		-- Its following opponent is not the first-round French team.
-		if card.advance(f,match.timelines) then
-			if match.round==7 then f.scene=champion;f.age=0
-			else f.scene=opponent_select;cup.enter(match,f) end
-		end
 	elseif f.scene==opponent_select then
 		if cup.advance(match,f,keys) then f.scene=next_game end
-	elseif f.scene==champion then
-		-- 20092: no eighth opponent. 128 ticks to command 0f, 120
-		-- before the fade and a final 90 before the staff-roll controller.
-		if age==128 then sound.play(0x49) end -- 200b8
-		if age==248 then music.band.fade(apu.sample_sequence()) end -- 200de, after the voice
-		if age==338 then
-			music.band.stop();sound.use_slots(0,11) -- 200f6, before control passes to 25c90
-			f.scene=credits_roll;f.age=0
-			staff.begin(match,f)
-		end
 	elseif f.scene==credits_roll then
 		if staff.advance(match,f,keys) then f.scene=over;f.age=0;s.caption=0 end
 	end

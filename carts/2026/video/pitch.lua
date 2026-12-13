@@ -61,10 +61,10 @@ local draw<const> = function(component,batch)
 		if not f.retired then credits_scene.draw(batch,f) end
 		return
 	end
-	if f and (f.scene==finish.qualified and f.age>=65 or f.scene==finish.opponent_select or f.scene==finish.champion) then
+	if f and (f.scene==finish.qualified and f.reveal==224 or f.scene==finish.opponent_select or f.scene==finish.champion) then
 		card.draw(batch,game);return
 	end
-	if game.shootout and not (f and f.scene==finish.qualified and f.age>=65) then
+	if game.shootout then
 		field.draw(game,batch,true,ink);shootout.draw(batch,game);scoreboard.draw(batch,game)
 		if f and f.portrait>=0 then result_screen.on_pitch(batch,f) end
 		return

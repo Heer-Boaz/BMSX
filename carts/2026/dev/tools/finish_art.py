@@ -51,19 +51,42 @@ def picture(rom, p):
                 pens[follow]=pen
 
 
-def finish_rects(rom):
-    # 29c30 uses the same three strips a second time, mirrored about midfield.
-    for i,addr in enumerate((0x39348,0x39358,0x39360)):
-        yield 0x18b8+i,addr,0x108+i
+def export_finish(art):
+    rom = art.rom
+    # The two choice animations use different pivots but the same letters.
+    for name, graphic in (('pk',0x15ec), ('normal',0x15ed), ('watch',0x15f0)):
+        art.save('finish', 'continue_ui', 'continue_'+name, *art.sprite(graphic))
+    w, h, pixels = char_panel(rom, [[0x18]+[0x1c]*11+[0x19],
+        [0x1e]+[0]*11+[0x1f], [0x1b]+[0x1d]*11+[0x1a]], 0x8800)
+    art.save('finish', 'continue_ui', 'continue_border', (w,h), pixels, art.banks[0x141])
+    # Each column includes a different part of the dial.
+    for column, base in zip(('tens', 'seconds', 'tenths', 'hundredths'), (0x5f, 0x62, 0x6c, 0x76)):
+        for digit in (range(1,3) if column=='tens' else range(10)):
+            tile = base+digit
+            w, h, pixels = char_panel(rom, [[tile],[tile-32]], 0x8300, watch_font=True)
+            art.save('finish/watch', 'continue_ui', f'watch_{column}_{digit}', (w,h), pixels, art.banks[0x10b])
 
-    yield 0x1a0e,0x37a16,0x105  # SCORE / FOUL and TOTAL
-    yield 0x1a0f,0x37a1e,0x105
+    # The three strips have independent palettes and mirror at midfield.
+    # Crop the cabinet overscan, not the source of a future replacement.
+    stadium, palette = bytearray(), []
+    for i, ptr in enumerate((0x39348, 0x39358, 0x39360)):
+        (w,h), pens = art.rectangle(ptr)
+        strip = bytes(p+len(palette) if p else 0 for p in pens)
+        palette.extend(art.palette(0x33356+32*(0x36+2*i)))
+        for y in range(h):
+            row = strip[y*w:(y+1)*w]
+            stadium.extend(row+row[::-1])
+    art.save('finish', 'stadium', 'game_over_stadium', (320,224), stadium[8*320:-8*320], palette)
 
-
-def finish_pens(rom):
-    # Four digit positions use bases 5f,62,6c,76; most share cells.
-    for tile in range(0x5f,0x80):
-        yield 0x18c0+tile-0x5f,0x10b,*char_panel(rom,[[tile],[tile-32]],0x8300,watch_font=True)
-    # e8a6 / ea18: the original FIX selection rectangle around PK / NORMAL.
-    yield 0x18f2,0x141,*char_panel(rom,[[0x18]+[0x1c]*11+[0x19],
-        [0x1e]+[0]*11+[0x1f], [0x1b]+[0x1d]*11+[0x1a]],0x8800)
+    for i, (first, end) in enumerate(((0x18,0x1e), (0x1e,0x21), (0x21,0x24), (0x24,0x27))):
+        name = f'result_player_{i+1}'
+        art.save('finish', f'figure_{i+1}', name, *art.sprite_group(first, end))
+    colors = art.banks[0x105]
+    for name, ptr in (('stats',0x37a16), ('total',0x37a1e)):
+        art.save('finish', 'card_scores', 'result_'+name, *art.rectangle(ptr), colors)
+    for port in range(2):
+        art.save('finish', 'card_scores', f'result_seat_{port+1}', *art.sprite(0x11+port))
+    for i in range(10):
+        for name, rows in (('stat', (0x37732,)), ('total', (0x377ae,0x377c2))):
+            tiles = [struct.unpack_from('>H',rom,p+2*i)[0] for p in rows]
+            art.save('finish/scores', 'card_scores', f'result_{name}_{i}', *art.playfield(1,len(rows),tiles), colors)

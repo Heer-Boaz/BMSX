@@ -1,3 +1,4 @@
+local images<const> = require('video/illustrations')
 local art<const> = require('video/indexed')
 -- 10bfc/10858/10ca6 use HALF the ordinary actor zoom and no field
 -- LOD. The black field and the white-lit actor are separate F3 layers.
@@ -29,8 +30,8 @@ local draw<const> = function(batch,g)
 		-- 23986 submits these bands with line scroll. Their settled
 		-- PF origin in the active display is 1 pixel past the tile grid.
 		local out<const> = math.max(0,n-98)*16
-		art.draw(batch,g.variant==2 and 0x1b9b or 0x1b9a,0,33+math.max(0,18-n)*16-out,64,256,256)
-		art.draw(batch,0x1b9c,0,129-math.max(0,18-math.max(0,n-28))*16+out,112,256,256)
+		images.panel(batch,g.variant==2 and 'announce_hyper' or 'announce_super',33+math.max(0,18-n)*16-out,64,160,48,0)
+		images.panel(batch,'announce_shoot',129-math.max(0,18-math.max(0,n-28))*16+out,112,160,48,0)
 	end
 end
 return {draw=draw}

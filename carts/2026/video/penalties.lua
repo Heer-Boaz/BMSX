@@ -1,3 +1,4 @@
+local images<const> = require('video/illustrations')
 local camera<const> = require('video/camera')
 local art<const> = require('video/indexed')
 local slide<const> = require('game/score').slide
@@ -41,8 +42,8 @@ local draw<const> = function(batch,match)
 		art.draw(batch,0x1a30+2*shootout.net,0,160-sx,240-sy-168*unit//256,unit,unit)
 	end
 	local a<const> = shootout.age
-	if shootout.kicks==0 and a>=31 and a<152 then art.draw(batch,0x18a7,0,112+(shootout.single_side==0 and 1 or -1)*slide(a-31),96,256,256) end
-	if shootout.resolved==3 and shootout.after>=1 and shootout.after<=121 then art.draw(batch,0x18a8,0,96+(shooting_side==0 and 1 or -1)*slide(shootout.after-1),96,256,256) end
+	if shootout.kicks==0 and a>=31 and a<152 then images.panel(batch,'announce_pk',112+(shootout.single_side==0 and 1 or -1)*slide(a-31),96,96,48,0) end
+	if shootout.resolved==3 and shootout.after>=1 and shootout.after<=121 then images.panel(batch,'announce_goal',96+(shooting_side==0 and 1 or -1)*slide(shootout.after-1),96,128,48,0) end
 	-- 2d1d6: fill the column in sixteenths over its fixed printed scale.
 	art.draw(batch,0x15cc,0,304,208,256,256)
 	for i=0,(shootout.power>>4)-1 do art.draw(batch,0x15dc,0,304,208-16*i,256,256) end

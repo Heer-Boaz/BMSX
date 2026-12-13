@@ -8,11 +8,10 @@ from field_hud import station_pens
 from title_art import title_cluts
 from powergoal.assets import decode_tile
 from f3_palette import packed_color
-from score_art import score_shapes
+from playfield_tiles import tile_rectangle
 from staff_roll import compile_roll, staff_blue
 from indexed_art import Composites, sprite_record
 from team_colors import pack_colors
-from finish_art import finish_pens
 
 
 def pack_players(program, regions, out):
@@ -39,9 +38,8 @@ def pack_players(program, regions, out):
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
     ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
-    fixed = {0x11,0x12,*range(0x18,0x27),*range(0x15ec,0x15f1)}  # result card, continue choices and watch
     ids.update(range(0x1550,0x1596))  # 18612 / 18824: shootout actors, neither uses field LOD
-    fixed.update(range(0x15cc,0x15ec))  # meter, names and the two rows of attempts
+    fixed = set(range(0x15cc,0x15ec))  # meter, names and the two rows of attempts
     fixed.update([0x15f1,0x15f2,0x15f3,0x1618,0x1619,0x161c,0x161d])
     ids.update(range(0x51,0x70));ids.update(range(0x9d,0xa1))
     # 10858, 10bfc: big actors do NOT use the 6e6 field LOD. World
@@ -84,7 +82,9 @@ def pack_players(program, regions, out):
     pf_cache={}
     script,staff=compile_roll(program)
     (out/"ic_staff.bin").write_bytes(script)
-    for ident,bank,w,h,tiles in score_shapes(program,staff):
+    nets = ((0x1a30+i,0x143,*tile_rectangle(program,ptr))
+            for i,ptr in enumerate(struct.unpack_from('>14I',program,0x2d0aa)))
+    for ident,bank,w,h,tiles in chain(nets,staff):
         seq = bytearray()
         for i, t in enumerate(tiles):
             slot = tile(t, pf_cache, 'tilemap', 31)
@@ -92,7 +92,7 @@ def pack_players(program, regions, out):
                 x = i % w
                 seq.extend(atlas.cell.pack(x, i // w, slot))
         atlas.record(ident,0,0,bank,0,seq)
-    for ident,bank,w,h,pixels in chain(finish_pens(program),station_pens(program)):
+    for ident,bank,w,h,pixels in station_pens(program):
         atlas.bitmap(ident,bank,w,h,pixels)
     size=max(atlas.records)+1
     raw = bytearray(size * atlas.pose.size)
@@ -127,14 +127,11 @@ def pack_players(program, regions, out):
     for i,slot in enumerate((0x58,0x6e,0x70,6,8)):
         row=[packed_color(program,0x33356+32*slot+2*p,levels) for p in range(1,32)]
         palettes+=struct.pack('<I64H',0x102+i,0,*row,*([0]*32))
-    for i,slot in enumerate((0x36,0x38,0x3a,0x01),1):
-        row=[packed_color(program,0x33356+32*slot+2*p,levels) for p in range(1,32)]
-        palettes+=struct.pack('<I64H',0x107+i,0,*row,*([0]*32))
     # 13ad2 and the P1 portrait palette publish skin/hair, gradient and
     # the seven USA kit colours separately. These are ROM words, not pixels
     # sampled from a captured player face.
     palettes+=struct.pack('<I64H',0x160,0,*staff_blue(program),*([0]*32))
-    for bank,base in ((0x161,0x34096),(0x162,0x34056),(0x163,0x341d6+0x58*32),(0x143,0x33356+0x54*32),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
+    for bank,base in ((0x10b,0x33356+32),(0x161,0x34096),(0x162,0x34056),(0x163,0x341d6+0x58*32),(0x143,0x33356+0x54*32),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
         addrs=[base+2*i for i in range(32)]
         if bank==0x10f:
             addrs[16:25]=[0x33496+2*i for i in range(16,25)]

@@ -1,49 +1,60 @@
 local images<const> = require('video/illustrations')
 local portraits<const> = require('content/portraits')
-local art<const> = require('video/indexed')
+local captions<const> = require('content/announcements').captions
 local finish<const> = require('game/full_time')
+local tens<const> = {'watch_tens_1','watch_tens_2'}
+local seconds<const>,tenths<const>,hundredths<const> = {},{},{}
+for i=0,9 do
+	seconds[i]='watch_seconds_'..i
+	tenths[i]='watch_tenths_'..i
+	hundredths[i]='watch_hundredths_'..i
+end
 local clock<const> = function(batch,watch)
 	local sec<const>,cent<const> = watch//10000,(watch//100)%100
-	if sec>=10 then art.draw(batch,0x18c0+sec//10,0,144,176,256,256) end
-	art.draw(batch,0x18c3+sec%10,0,152,176,256,256)
-	art.draw(batch,0x18cd+cent//10,0,160,176,256,256)
-	art.draw(batch,0x18d7+cent%10,0,168,176,256,256)
+	images.panel(batch,'continue_watch',128,152,64,64,0)
+	if sec>=10 then images.panel(batch,tens[sec//10],144,176,8,16,0) end
+	images.panel(batch,seconds[sec%10],152,176,8,16,0)
+	images.panel(batch,tenths[cent//10],160,176,8,16,0)
+	images.panel(batch,hundredths[cent%10],168,176,8,16,0)
 end
+
+local choices<const> = {[0]='continue_pk','continue_normal'}
+-- The choices arrive from the centre of the menu. The rejected label
+-- folds back onto its own centre without moving the selected row.
+local label<const> = function(batch,index,scale,pivot)
+	local left<const> = 164+(-48*scale)//256
+	local top<const> = 164+24*index-pivot
+	local y<const> = pivot+(top*scale)//256
+	images.panel(batch,choices[index],left,y,164+(48*scale)//256-left,pivot+((top+16)*scale)//256-y,0)
+end
+
 local on_pitch<const> = function(batch,f)
 	if f.portrait<0 then return end
 	-- The cabinet keeps the last pitch and sprite positions behind the
 	-- continue overlay. ea62 changes the PF rectangle, not those actors.
 	images.panel(batch,portraits.referee[f.portrait],96,48,128,96,0)
 	if f.sign then images.panel(batch,'continue_sign',69,137,187,13,0) end
-	if f.watch_on then
-		art.draw(batch,0x15f0,0,160,216,256,256)
-		clock(batch,f.watch)
-	end
+	if f.watch_on then clock(batch,f.watch) end
 	if f.scene==finish.choice or f.confirmed then
-		-- e860 scales both choices in; after confirmation only the
-		-- unselected label shrinks (e912). The selected FIX border stays.
 		if f.confirmed then
-			art.draw(batch,0x15ec+f.choice,0,164,184,256,256)
+			images.panel(batch,choices[f.choice],116,164+24*f.choice,96,16,0)
 			if f.scene==finish.choice then
-				local unit<const> = 241-16*(f.age-f.confirmed)
-				art.draw(batch,0x15ee+1-f.choice,0,164,f.choice==0 and 196 or 172,unit,unit)
+				label(batch,1-f.choice,241-16*(f.age-f.confirmed),196-24*f.choice)
 			end
 		else
-			local unit<const> = math.min(256,16*(f.age+1))
-			art.draw(batch,0x15ec,0,164,184,unit,unit)
-			art.draw(batch,0x15ed,0,164,184,unit,unit)
+			local scale<const> = math.min(256,16*(f.age+1))
+			label(batch,0,scale,184)
+			label(batch,1,scale,184)
 		end
-		if f.age>=16 or f.confirmed then art.draw(batch,0x18f2,0,112,f.choice==0 and 160 or 184,256,256) end
+		if f.age>=16 or f.confirmed then images.panel(batch,'continue_border',112,160+24*f.choice,104,24,0) end
 	end
 end
 
 local stadium<const> = function(batch,s)
-	-- 29c30: two halves of each independently paletted tile strip.
-	for i=0,2 do
-		local y<const> = i==0 and -8 or (i==1 and 72 or 136)
-		art.draw(batch,0x18b8+i,0,0,y,256,256)
-		art.draw(batch,0x18b8+i,0,320,y,256,256,true)
+	images.panel(batch,'game_over_stadium',0,0,320,224,0)
+	if s.caption==7 then
+		local c<const> = captions[s.caption]
+		images.panel(batch,c.image,c.x+s.slide,c.y,c.w,c.h,0)
 	end
-	if s.caption==7 then art.draw(batch,0x18a6,0,16+s.slide,96,256,256) end
 end
 return {on_pitch=on_pitch,stadium=stadium}

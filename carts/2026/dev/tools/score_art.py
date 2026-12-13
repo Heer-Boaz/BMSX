@@ -1,73 +1,9 @@
-"""Original 2.2O playfield rectangles for the score and announcements."""
+"""World 2.2O in-play HUD, animated goal banner and goal net."""
 import struct
 
 from powergoal.assets import decode_tile
-from playfield_tiles import tile_words, tile_rectangle
-from finish_art import finish_rects
-from cup_art import caption_line, cup_shapes
+from playfield_tiles import tile_words
 from field_hud import hud_pens, char_panel
-
-# Synthetic display-list indices AFTER the 2.2O sprite table. The packed cells
-# and cached pens use the same presentation format; their palette is the F3 PF
-# palette, not the sprite palette with the same bank number.
-BIG = 0x1880
-CAPTION = 0x18a0
-
-
-def score_shapes(rom,staff_shapes):
-    # 2d0fc uses two halves. Only the left half carries F3 X-flip clear.
-    for i,ptr in enumerate(struct.unpack_from('>14I',rom,0x2d0aa)):
-        yield 0x1a30+i,0x143,*tile_rectangle(rom,ptr)
-    yield from cup_shapes(rom)
-    yield from staff_shapes
-    # 1db5c: big score glyphs are four columns read from a 24-word stride.
-    for i,k in enumerate(struct.unpack_from('>11H',rom,0x1dba0)):
-        tiles=[struct.unpack_from('>H',rom,0x371e6+2*(4*k+24*y+x))[0] for y in range(5) for x in range(4)]
-        yield BIG+i,0x103,4,5,tiles
-
-    # 23b70: a caption is a line of 1dae8 matrix glyphs. Space and I
-    # consume a single column; the other letters consume two. Keep the
-    # original line, including internal spaces, as one sparse PF rectangle.
-    for i,program in enumerate((0x23726,0x23430,0x2344C,0x2349A,0x2369C,0x2362a,0x2367c,0x23488,0x23556)):
-        w,tiles,_=caption_line(rom,program+6)
-        yield CAPTION+i,0x105,w,3,tiles
-
-    # 233bc: position each line independently; YELLOW / CARD is two
-    # staggered rows in the World game, not a single centered string.
-    for n,code in enumerate((6,7,8,9,3)):
-        ptr,=struct.unpack_from('>I',rom,0x233bc+4*code)
-        lines=struct.unpack_from('>H',rom,ptr+2)[0]+1
-        ptr+=4
-        for line in range(lines):
-            w,tiles,ptr=caption_line(rom,ptr+2)
-            yield 0x1b90+2*n+line,0x105,w,3,tiles
-
-    # 1711e / 233bc: one PF scroll register moves all the lines together.
-    # Preserve the World row/column for each word in one sparse composite.
-    for i,code in enumerate((0x13,0x14)):
-        ptr,=struct.unpack_from('>I',rom,0x233bc+4*code)
-        lines=struct.unpack_from('>H',rom,ptr+2)[0]+1
-        ptr+=4
-        field=[0]*(20*14)
-        for _ in range(lines):
-            row,col=rom[ptr:ptr+2]
-            w,tiles,ptr=caption_line(rom,ptr+2)
-            for y in range(3):
-                k=20*(13-row+y)+col
-                field[k:k+w]=tiles[w*y:w*(y+1)]
-        yield 0x1ba0+i,0x105,20,14,field
-
-    # 239c0/239d6 print two independently scrolling rows without a header.
-    for ident,p in ((0x1b9a,0x23526),(0x1b9b,0x2353e),(0x1b9c,0x23532)):
-        w,tiles,_=caption_line(rom,p)
-        yield ident,0x105,w,3,tiles
-
-    for ident,p,bank in finish_rects(rom):
-        yield ident,bank,*tile_rectangle(rom,p)
-    # 1ff26/1ff46 use 1da42. TOTAL uses its separate double-height font.
-    for i in range(10):
-        yield 0x1a10+i,0x105,1,1,[struct.unpack_from('>H',rom,0x37732+2*i)[0]]
-        yield 0x1a20+i,0x105,1,2,[struct.unpack_from('>H',rom,p+2*i)[0] for p in (0x377ae,0x377c2)]
 
 
 def pack_goal(rom, regions, out):

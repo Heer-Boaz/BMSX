@@ -28,7 +28,13 @@ van Git. Voeg alleen eigen bestanden die je wilt delen expliciet toe.
 | `menu` | startteksten, credits, cijfers, selectiekoppen en bewegende achtergrond | achtergrondstrook 512×32 |
 | `selection` | cursors, 1P/2P, vonken, aftellen, teksten voor de tweede speler en de loting | keuzevak 32×48, vlagcursor 48×32, vonk 32×32 |
 | `selection/teams/0` t/m `selection/teams/39` | vlag en korte landnaam, gedeeld door de landenkeuze en de bekerloting | vlag 32×32, naam 32×8 |
-| `result` | `opening` voor ronde 1 en 5, `round` voor de andere rondes | 320×224 |
+| `result` | achtergronden: `opening` voor ronde 1 en 5, `round` voor de andere rondes | 320×224 |
+| [finish](../res/img/finish/) | `result_player_1` t/m `4`: de grote voorgrondfiguren per ronde | 208×208, 240×224, 208×224, 144×224 |
+| `finish` en `finish/scores` | spelersmarkeringen, SCORE/FOUL, TOTAL en de twee cijferreeksen | cijfers 16×16 en 16×32 |
+| `finish` en `finish/watch` | PK/NORMAL, keuzerand, stopwatch en cijfers per kolom | keuze 96×16, klok 64×64 |
+| `finish` | kampioenstekst, stadion en GAME OVER | 256×192, 320×224 en 288×48 |
+| [announcements](../res/img/announcements/) | rondetitels, spelhervattingen, kaarten, hattricks, speciale schoten en strafschoppen | meestal 48 hoog |
+| `announcements/score` | grote tussenstand en scheidingsteken | 64×80 |
 
 De portretkaders staan in [selection.lua](../video/selection.lua),
 [scoreboard.lua](../video/scoreboard.lua), [full_time.lua](../video/full_time.lua)
@@ -37,7 +43,22 @@ naar het kader. Een aanvoerder van 128×192 past dus in 64×96. Bij een afwijken
 verhouding wordt de afbeelding uitgerekt: gebruik transparante marges als je dat
 niet wilt. De rechter speler gebruikt dezelfde bron gespiegeld. Houd de twee
 scrollpatronen op hun aangegeven afmetingen: de bewegingsprogramma's bemonsteren
-die stroken. De uitslagkaart is één afbeelding, ook tijdens het onthullen per band.
+die stroken. De achtergrond van de uitslagkaart is één afbeelding, ook tijdens
+het onthullen per band.
+
+Voor de uitslag van ronde 1 en 5 bewerk je bijvoorbeeld
+[de voorgrondfiguur](../res/img/finish/result_player_1@palette8@atlas=figure_1.png).
+De figuur schuift als geheel voor de achtergrond. De combinatie van ronde en
+figuur en de kaders staan in [video/result_card.lua](../video/result_card.lua).
+De gedeelde [Timelines van de uitslag](../content/result_card.lua) bepalen
+het onthullen, de beweging van de figuur en de scorepanelen, en de intrede
+van de kampioenstekst. De tweede speler krijgt dezelfde beweging, iets later.
+
+Een tekst die als geheel beweegt, zoals de gele kaart met twee regels, is
+één PNG. De woorden van een speciaal schot bewegen los en zijn dus aparte
+bestanden. Zie [content/announcements.lua](../content/announcements.lua)
+voor de kaders van de spelmeldingen. De inzoomende GOAL op het gewone veld
+hoort nog bij de vaste HUD; `announce_goal` is de tekst bij strafschoppen.
 
 Voor de landenkeuze: [vlag en naam van team 19](../res/img/selection/teams/19/)
 worden ook in de loting gebruikt. Het teamnummer is de sleutel, niet de
@@ -77,7 +98,8 @@ Een groter bestand kost ruimte in de atlas, ook als het schermkader klein
 blijft. De hele atlas moet tegelijk in het videogeheugen passen. Gebruik
 voor een grote, incidenteel getoonde tekening desgewenst een eigen atlas:
 verander alleen het deel na `@atlas=`, niet de beeldnaam. Houd animaties
-bij elkaar en zet niet alle schermen in één atlas.
+bij elkaar en zet niet alle schermen in één atlas. De zeven rondetitels
+hebben ieder een eigen atlas: er is steeds maar één titel nodig naast het veld.
 Pas voor de timing de gedeelde Timelines aan:
 [aanvoerders](../content/captain_reactions.lua), [trainers](../content/coach_reactions.lua)
 en [scheidsrechter](../content/continue_referee.lua).

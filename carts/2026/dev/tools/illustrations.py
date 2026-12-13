@@ -4,7 +4,8 @@ import struct
 from PIL import Image
 
 from f3_palette import packed_color
-from finish_art import picture
+from finish_art import picture, export_finish
+from cup_art import export_announcements
 from playfield_tiles import tile_rectangle
 from powergoal.assets import decode_tile
 from indexed_art import sprite_record
@@ -49,8 +50,32 @@ class Illustrations:
 
     def sprite(self, graphic):
         _, _, bank, flips, w, h, cells = sprite_record(self.rom, graphic)
-        colors = [0]+[packed_color(self.rom, 0x341d6+2*((bank<<4) | pen), self.levels) for pen in range(1, 64)]
-        return (*self._tile_grid(w, h, cells, 'sprites', 63, flips), colors)
+        return (*self._tile_grid(w, h, cells, 'sprites', 63, flips), self.sprite_palette(bank))
+
+    def sprite_group(self, first, end):
+        # A painted figure can span several overlapping hardware sprites.
+        # Keep distinct ink slots even if their preview colours coincide.
+        layers = [sprite_record(self.rom, i) for i in range(first, end)]
+        x0 = min(x for x, *_ in layers)
+        y0 = min(y for _, y, *_ in layers)
+        width = max(x+w*16 for x, _, _, _, w, _, _ in layers)-x0
+        height = max(y+h*16 for _, y, _, _, _, h, _ in layers)-y0
+        pixels = bytearray(width*height)
+        palette, offsets = [], {}
+        for x, y, bank, flips, w, h, cells in layers:
+            _, pens = self._tile_grid(w, h, cells, 'sprites', 63, flips)
+            if bank not in offsets:
+                offsets[bank] = len(palette)
+                palette.extend(self.sprite_palette(bank))
+            offset = offsets[bank]
+            for i, pen in enumerate(pens):
+                if pen:
+                    row, col = divmod(i, w*16)
+                    pixels[(y-y0+row)*width+x-x0+col] = offset+pen
+        return (width, height), pixels, palette
+
+    def sprite_palette(self, bank):
+        return [0]+[packed_color(self.rom, 0x341d6+2*((bank<<4) | pen), self.levels) for pen in range(1, 64)]
 
     def palette(self, addr):
         return [0]+[packed_color(self.rom, addr+2*i, self.levels) for i in range(1,32)]
@@ -109,3 +134,5 @@ def export_images(root, rom, regions, banks):
     for name, first, addr in (('opening',0,0x34dd6),('round',28,0x34f16)):
         bands = [art.rectangle(pointer(0x1faae,first+i))[1] for i in reversed(range(14))]
         art.save('result', f'card_{name}', f'result_{name}', (320,224), b''.join(bands), art.palette(addr))
+    export_finish(art)
+    export_announcements(art)
