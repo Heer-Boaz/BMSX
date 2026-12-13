@@ -4,55 +4,15 @@ events:
         rules:
             - when:
                   equals:
-                      last_combat_monster_imgid: monster_heer_later
+                      node_id: after_combat_heer_later
               go:
                   music_transition:
                       audio_id: m11
                       sync: immediate
                       fade_ms: 250
             - when:
-                  equals:
-                      last_combat_monster_imgid: monster_spiegel
-              go:
-                  music_transition:
-                      audio_id: m05
-                      sync: immediate
-                      fade_ms: 250
-            - when:
-                  equals:
-                      bg: titel
-              go:
-                  music_transition:
-                      audio_id: m02
-                      sync: immediate
-                      fade_ms: 250
-            - when:
-                  equals:
-                      bg: igor
-              go:
-                  music_transition:
-                      audio_id: m02
-                      sync: immediate
-                      fade_ms: 250
-            - when:
-                  equals:
-                      bg: sint_blij
-              go:
-                  music_transition:
-                      audio_id: m02
-                      sync: immediate
-                      fade_ms: 250
-            - when:
-                  equals:
-                      label: 'ORDEEL DES SINTS'
-              go:
-                  music_transition:
-                      audio_id: m02
-                      sync: immediate
-                      fade_ms: 250
-            - when:
-                  equals:
-                      node_id: intro
+                  in:
+                      node_id: [after_combat_spiegel, intro, overgang_monday]
               go:
                   music_transition:
                       audio_id: m05
@@ -60,23 +20,23 @@ events:
                       fade_ms: 250
             - when:
                   in:
-                      label: ['MONDAY']
+                      node_id: [title, igor, igor_choice, overgang_ordeel_des_sints, ending, theend]
               go:
                   music_transition:
-                      audio_id: m05
+                      audio_id: m02
                       sync: immediate
                       fade_ms: 250
             - when:
                   in:
-                      label: ['MONDAY AFTERNOON']
+                      node_id: [overgang_monday_middag, overgang_tuesday_afternoon, overgang_toets]
               go:
                   music_transition:
                       audio_id: m12
                       sync: immediate
                       fade_ms: 250
             - when:
-                  equals:
-                      label: 'MONDAY EVENING'
+                  in:
+                      node_id: [overgang_monday_evening, overgang_monday_night]
               go:
                   music_transition:
                       audio_id: m04
@@ -84,32 +44,15 @@ events:
                       fade_ms: 250
             - when:
                   equals:
-                      label: 'MONDAY NIGHT'
-              go:
-                  music_transition:
-                      audio_id: m04
-                      sync: immediate
-                      fade_ms: 250
-            - when:
-                  equals:
-                      label: 'TUESDAY MORNING'
+                      node_id: overgang_tuesday_morning
               go:
                   music_transition:
                       audio_id: m06
                       sync: immediate
                       fade_ms: 250
-
             - when:
                   equals:
-                      label: 'TUESDAY AFTERNOON'
-              go:
-                  music_transition:
-                      audio_id: m12
-                      sync: immediate
-                      fade_ms: 250
-            - when:
-                  equals:
-                      label: 'THURSDAY MORNING'
+                      node_id: overgang_thursday_morning
               go:
                   music_transition:
                       audio_id: m08
@@ -121,7 +64,7 @@ events:
         rules:
             - when:
                   equals:
-                      monster_imgid: monster_snoozer
+                      node_id: combat_wekker
               go:
                   music_transition:
                       audio_id: m16
@@ -129,7 +72,7 @@ events:
                       fade_ms: 50
             - when:
                   equals:
-                      monster_imgid: monster_spiegel
+                      node_id: combat_spiegel
               go:
                   music_transition:
                       audio_id: m35
@@ -137,7 +80,7 @@ events:
                       fade_ms: 50
             - when:
                   equals:
-                      monster_imgid: monster_heer_later
+                      node_id: combat_heer_later
               go:
                   music_transition:
                       audio_id: m10

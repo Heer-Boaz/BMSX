@@ -1,3 +1,4 @@
+local theme<const> = require('theme')
 local registry<const> = require('cartlib/registry')
 local story<const> = require('story')
 local atlas<const> = require('cartlib/gx/atlas')
@@ -24,7 +25,7 @@ local play<const> = function(t, extended)
 			local target<const> = story[node.next].bg
 			assert(director.background.imgid == previous_bg)
 			t:wait_until('background swap', function() return director.background.imgid == target end, 100)
-			assert(director.transition_visual.overlay.blend_color == p3_white_color, 'uncovered swap at ' .. id)
+			assert(director.transition_visual.overlay.blend_color == theme.white, 'uncovered swap at ' .. id)
 			t:wait_until('fade complete', function() return session.node_id == node.next end, 100)
 			previous_bg = target
 		elseif node.kind == 'fade' or node.kind == 'transition' or node.kind == 'combat' then

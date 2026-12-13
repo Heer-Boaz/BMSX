@@ -9,7 +9,6 @@ local dialogue_module<const> = require('dialogue')
 local verdict<const> = require('verdict')
 local transition_module<const> = require('transition')
 local combat_director_definition_id<const> = combat_module.director_definition_id
-require('globals')
 
 local routes<const> = {
 	dialogue = '/dialogue', dialogue_inline = '/dialogue', choice = '/dialogue',
@@ -34,21 +33,15 @@ local build_director_fsm<const> = function()
 	local states<const> = {
 		boot = {
 			entering_state = function(self)
-				self.last_combat_monster_imgid = nil
 				self.skip_combat_fade_in = false
 				self.skip_transition_fade = false
-				clear_texts(self.texts)
 				return '/run_node'
 			end,
 		},
 		run_node = {
 			entering_state = function(self)
 				local node<const> = story[self.session.node_id]
-				self:emit('story.node.enter', {
-					node_id = self.session.node_id, bg = node.bg, label = node.label,
-					last_combat_monster_imgid = self.last_combat_monster_imgid,
-				})
-				self.last_combat_monster_imgid = nil
+				self:emit('story.node.enter', { node_id = self.session.node_id })
 				if node.kind == 'combat' then
 					self.combat_director:start_combat(self.session.node_id, self.skip_combat_fade_in)
 					self.skip_combat_fade_in = false

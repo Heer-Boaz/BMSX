@@ -1,3 +1,4 @@
+local theme<const> = require('theme')
 local gp0<const> = require('cartlib/gx/gp0')
 local affine_batch<const> = require('cartlib/gx/affine_batch')
 local easing<const> = require('cartlib/easing')
@@ -25,18 +26,18 @@ end
 
 function effects.intro(layer, draw)
 	local frame<const> = layer.frame
-	effects.rays(draw,160,120,frame,176,48,p3_cyan_color)
+	effects.rays(draw,160,120,frame,176,48,theme.cyan)
 	local offset = 0
 	if frame < 8 then
 		offset = 320*(1-easing.ease_out_quad(frame/8))
 	elseif layer.remaining < 12 then
 		offset = -320*easing.smoothstep((12-layer.remaining)/11)
 	end
-	draw:quad(offset,139,offset+320,83,offset,177,offset+320,121,p3_blue_color)
-	draw:quad(offset,133,offset+320,77,offset,137,offset+320,81,p3_gold_color)
-	draw:quad(offset,177,offset+320,121,offset,179,offset+320,123,p3_cyan_color)
+	draw:quad(offset,139,offset+320,83,offset,177,offset+320,121,theme.blue)
+	draw:quad(offset,133,offset+320,77,offset,137,offset+320,81,theme.gold)
+	draw:quad(offset,177,offset+320,121,offset,179,offset+320,123,theme.cyan)
 	affine_batch.glyph_span(draw,banner,banner.x_offsets,1,banner.glyph_count,
-		2,-0.35,0,2,offset+160-banner.width,122+banner.width*0.175,p3_white_color)
+		2,-0.35,0,2,offset+160-banner.width,122+banner.width*0.175,theme.white)
 end
 
 local flash<const> = { 0xff303030, 0xff969696, 0xffffffff, 0xffcccccc, 0xff777777, 0xff303030 }
@@ -57,8 +58,8 @@ function effects.burst(layer, draw)
 				draw:quad(px-r/2,py-r,px+r/2,py-r,px-r,py-r/2,px+r,py-r/2,cream)
 				draw:quad(px-r,py+r/2,px+r,py+r/2,px-r/2,py+r,px+r/2,py+r,orange)
 			else
-				draw:quad(px,py-r*2,px+2,py,px-2,py,px,py+r*2,p3_gold_color)
-				draw:quad(px-r,py,px,py-2,px,py+2,px+r,py,p3_white_color)
+				draw:quad(px,py-r*2,px+2,py,px-2,py,px,py+r*2,theme.gold)
+				draw:quad(px-r,py,px,py-2,px,py+2,px+r,py,theme.white)
 			end
 		end
 		effects.rays(draw,x,y,frame,128,26,cream)

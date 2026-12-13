@@ -3,7 +3,7 @@ local wekker<const> = { 'De wekker gaat af.', 'Maya wordt semi-wakker.' }
 local rotwekker<const> = { '"Die rotwekker ook!" denkt ze bij zichzelf.' }
 local verleiding<const> = { '"Kan Maya weerstand bieden aan de verleiding?"' }
 
-story = {
+return {
 	title = {
 		kind = 'title',
 		bg = 'titel',
@@ -786,5 +786,3 @@ story = {
 		typed = true,
 	},
 }
-
-return story

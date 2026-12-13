@@ -1,3 +1,6 @@
+local theme<const> = require('theme')
+local background<const> = require('background')
+local game_text<const> = require('game_text')
 local timeline<const> = require('cartlib/timeline/timeline')
 local typography<const> = require('pietsona_font')
 local layout<const> = typography.layout
@@ -66,8 +69,8 @@ verdict.state = {
 		} },
 	},
 	entering_state = function(self)
-		clear_texts(self.texts)
-		show_background(self.background, story[self.session.node_id].bg)
+		game_text.clear(self)
+		background.show(self.background, story[self.session.node_id].bg)
 		local book<const> = self.verdict
 		local stats<const> = self.session.stats
 		local total = 0
@@ -121,10 +124,10 @@ local seal<const> = function(draw, age, letter)
 	local r<const> = 26+22*(1-land)
 	draw:quad(x-16,y+12,x,y+12,x-24,y+42,x-6,y+36,wax)
 	draw:quad(x,y+12,x+16,y+12,x+6,y+36,x+24,y+42,wax)
-	draw:triangle(x-16,y+18,x-7,y+18,x-17,y+38,p3_gold_color)
-	draw:triangle(x+7,y+18,x+16,y+18,x+17,y+38,p3_gold_color)
+	draw:triangle(x-16,y+18,x-7,y+18,x-17,y+38,theme.gold)
+	draw:triangle(x+7,y+18,x+16,y+18,x+17,y+38,theme.gold)
 	octagon(draw,x,y+3,r+2,shadow)
-	octagon(draw,x,y,r+2,p3_gold_color)
+	octagon(draw,x,y,r+2,theme.gold)
 	octagon(draw,x,y,r,wax)
 	octagon(draw,x,y,r-4,shadow)
 	local size<const> = r/5.5
@@ -133,7 +136,7 @@ local seal<const> = function(draw, age, letter)
 		for col = 1, 5 do
 			if letter[row] & (1 << (5-col)) ~= 0 then
 				local left<const> = x+(col-3.5)*size
-				draw:rect(left,top,left+size,top+size,p3_gold_color)
+				draw:rect(left,top,left+size,top+size,theme.gold)
 			end
 		end
 	end
@@ -143,7 +146,7 @@ local seal<const> = function(draw, age, letter)
 			local angle<const> = i*math.pi/4
 			local dx<const> = math.cos(angle)
 			local dy<const> = math.sin(angle)
-			draw:line(x+dx*(28+24*burst),y+dy*(28+24*burst),x+dx*(42+10*burst),y+dy*(42+10*burst),p3_gold_color)
+			draw:line(x+dx*(28+24*burst),y+dy*(28+24*burst),x+dx*(42+10*burst),y+dy*(42+10*burst),theme.gold)
 		end
 	end
 end
@@ -153,23 +156,23 @@ function verdict.draw(book, draw)
 	local ending<const> = endings[book.rank]
 	local x<const> = -208*(1-smoothstep(frame/18))
 	draw:quad(x,0,x+206,0,x,187,x+186,187,shadow)
-	draw:quad(x+6,4,x+200,4,x+6,184,x+180,184,p3_gold_color)
+	draw:quad(x+6,4,x+200,4,x+6,184,x+180,184,theme.gold)
 	draw:quad(x+9,7,x+197,7,x+9,181,x+177,181,paper)
 	draw:rect(x+14,7,x+16,181,0xffdbac74)
 	draw:quad(x,16,x+186,16,x,37,x+177,37,wax)
 	heading:draw(draw,x+85-heading.width//2,23,paper)
-	draw:rect(x+134,26,x+149,27,p3_gold_color)
-	draw:rect(x+163,26,x+173,27,p3_gold_color)
-	draw:quad(x+156,20,x+160,26,x+152,26,x+156,32,p3_gold_color)
-	draw:rect(x+20,26,x+35,27,p3_gold_color)
+	draw:rect(x+134,26,x+149,27,theme.gold)
+	draw:rect(x+163,26,x+173,27,theme.gold)
+	draw:quad(x+156,20,x+160,26,x+152,26,x+156,32,theme.gold)
+	draw:rect(x+20,26,x+35,27,theme.gold)
 	for i = 1, #rows do
 		local age<const> = frame-16-(i-1)*10
 		if age >= 0 then
 			local score<const> = book.stats[rows[i]]
 			local left<const> = x+24-184*(1-smoothstep(age/6))
 			local y<const> = 48+23*(i-1)
-			local tint<const> = score < 0 and wax or p3_blue_color
-			names[i]:draw(draw,left,y,p3_ink_color)
+			local tint<const> = score < 0 and wax or theme.blue
+			names[i]:draw(draw,left,y,theme.ink)
 			draw:rect(left+62,y+2,left+110,y+6,0xffd9be98)
 			draw:rect(left+62,y+2,left+62+math.abs(score)*book.scale*smoothstep(age/10),y+6,tint)
 			local amount<const> = book.values[i]
@@ -178,24 +181,24 @@ function verdict.draw(book, draw)
 	end
 	if frame >= 61 then
 		local left<const> = x+18-180*(1-smoothstep((frame-61)/9))
-		draw:quad(left,141,left+156,141,left,166,left+148,166,p3_ink_color)
-		total_label:draw(draw,left+9,150,p3_cyan_color)
-		book.total:draw(draw,left+144-book.total.width,150,p3_gold_color)
+		draw:quad(left,141,left+156,141,left,166,left+148,166,theme.ink)
+		total_label:draw(draw,left+9,150,theme.cyan)
+		book.total:draw(draw,left+144-book.total.width,150,theme.gold)
 	end
 	local y<const> = 240-61*smoothstep(frame/18)
-	draw:rect(0,y,320,y+61,p3_ink_color)
-	draw:rect(0,y,320,y+2,p3_gold_color)
+	draw:rect(0,y,320,y+61,theme.ink)
+	draw:rect(0,y,320,y+2,theme.gold)
 	if frame >= stamp_frame then seal(draw,frame-stamp_frame,ending.letter) end
 	if frame >= stamp_frame+8 then
-		ending.title:draw(draw,12,187,p3_gold_color)
+		ending.title:draw(draw,12,187,theme.gold)
 		if book.epilogue then
-			for i = 1, #ending.lines do ending.lines[i]:draw(draw,12,190+i*10,p3_white_color) end
+			for i = 1, #ending.lines do ending.lines[i]:draw(draw,12,190+i*10,theme.white) end
 		else
 			ending.range:draw(draw,12,204,paper)
 		end
 	end
 	local prompt<const> = frame < last_frame and skip or book.epilogue and done or more
-	prompt:draw(draw,308-prompt.width,y+49,p3_cyan_color)
+	prompt:draw(draw,308-prompt.width,y+49,theme.cyan)
 end
 
 return verdict

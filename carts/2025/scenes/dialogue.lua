@@ -1,3 +1,4 @@
+local theme<const> = require('theme')
 local box<const> = require('dialogue_box')
 local verdict<const> = require('verdict')
 local scene_library<const> = require('cartlib/world/scene_library')
@@ -37,7 +38,7 @@ function scene.register()
 				member_id = 'choice', definition_id = presentation.text,
 				options = {
 					blank_lines = 1,
-					highlight_bg_color = p3_blue_color,
+					highlight_bg_color = theme.blue,
 					highlight_move_enabled = true,
 					highlight_pulse_enabled = true,
 					layout_rect = { left = 0, right = 256, top = 0, bottom = 64 },

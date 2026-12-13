@@ -1,5 +1,6 @@
+local background<const> = require('background')
+local game_text<const> = require('game_text')
 local dialogue<const> = {}
-require('globals')
 local box<const> = require('dialogue_box')
 local story<const> = require('story')
 local input<const> = require('cartlib/input/input')
@@ -16,10 +17,9 @@ end
 
 local enter_dialogue<const> = function(self)
 	local node<const> = story[self.session.node_id]
-	hide_transition_layers(self.transition_visual)
-	show_background(self.background, node.bg)
+	background.show(self.background, node.bg)
 	if node.kind == 'choice' then
-		set_choice_options(self, node.options)
+		game_text.set_choices(self, node.options)
 		self.text_main:set_text(node.prompt, typing)
 		box.layout(self, node.prompt.speaker, self.text_choice)
 		return
@@ -86,8 +86,8 @@ function dialogue.register_states(states)
 	states.title = {
 		entering_state = function(self)
 			local node<const> = story.title
-			show_background(self.background, node.bg)
-			set_choice_options(self, node.options)
+			background.show(self.background, node.bg)
+			game_text.set_choices(self, node.options)
 			self.text_choice:set_highlighted_line(0)
 			self.text_prompt:set_text(prompt_select, immediate)
 		end,

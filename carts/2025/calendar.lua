@@ -1,3 +1,4 @@
+local theme<const> = require('theme')
 local timing<const> = require('transition_config')
 local layout<const> = require('pietsona_font').heading
 local smoothstep<const> = require('cartlib/easing').smoothstep
@@ -14,11 +15,11 @@ local slate<const> = 0xff245894
 -- The same badge travels from the center of the time card to the HUD.
 local badge<const> = function(draw, slot, x, y)
 	local period<const> = periods[slot.period]
-	draw:quad(x-10,y, x+94,y, x-20,y+18, x+94,y+18, p3_ink_color)
-	draw:quad(x-12,y, x+26,y, x-22,y+18, x+16,y+18, p3_cyan_color)
-	draw:rect(x+19,y+16,x+94,y+18,p3_gold_color)
-	weekdays[slot.day]:draw(draw, x+2-weekdays[slot.day].width//2,y+5,p3_ink_color)
-	period:draw(draw, x+56-period.width//2,y+4,p3_white_color)
+	draw:quad(x-10,y, x+94,y, x-20,y+18, x+94,y+18, theme.ink)
+	draw:quad(x-12,y, x+26,y, x-22,y+18, x+16,y+18, theme.cyan)
+	draw:rect(x+19,y+16,x+94,y+18,theme.gold)
+	weekdays[slot.day]:draw(draw, x+2-weekdays[slot.day].width//2,y+5,theme.ink)
+	period:draw(draw, x+56-period.width//2,y+4,theme.white)
 end
 
 local draw_week<const> = function(draw, card, frame)
@@ -37,13 +38,13 @@ local draw_week<const> = function(draw, card, frame)
 	for i = 1, #days do
 		local x<const> = left + (i-1)*50
 		local active<const> = i == highlighted
-		draw:rect(x-22,y,x+22,y+38,active and p3_blue_color or slate)
-		draw:rect(x-22,y,x+22,y+15,active and p3_gold_color or p3_ink_color)
-		weekdays[i]:draw(draw,x-weekdays[i].width//2,y+4,active and p3_ink_color or p3_white_color)
-		days[i]:draw(draw,x-days[i].width//2,y+22,active and p3_white_color or p3_cyan_color)
+		draw:rect(x-22,y,x+22,y+38,active and theme.blue or slate)
+		draw:rect(x-22,y,x+22,y+15,active and theme.gold or theme.ink)
+		weekdays[i]:draw(draw,x-weekdays[i].width//2,y+4,active and theme.ink or theme.white)
+		days[i]:draw(draw,x-days[i].width//2,y+22,active and theme.white or theme.cyan)
 	end
-	draw:rect(cursor-22,y+38,cursor+22,y+41,p3_gold_color)
-	draw:triangle(cursor-5,y-9,cursor+5,y-9,cursor,y-3,p3_gold_color)
+	draw:rect(cursor-22,y+38,cursor+22,y+41,theme.gold)
+	draw:triangle(cursor-5,y-9,cursor+5,y-9,cursor,y-3,theme.gold)
 end
 
 local tick_x<const> = { 0,10,17,20,17,10,0,-10,-17,-20,-17,-10 }
@@ -55,11 +56,11 @@ local draw_midnight<const> = function(draw, frame)
 	for i = 1, 12 do
 		local x<const> = 160 + tick_x[i]
 		local top<const> = y + tick_y[i]
-		draw:rect(x-1,top-1,x+1,top+1,p3_cyan_color)
+		draw:rect(x-1,top-1,x+1,top+1,theme.cyan)
 	end
-	draw:line(160,y,160+17*math.sin(angle),y-17*math.cos(angle),p3_white_color)
-	draw:line(160,y,160-6*(1-u),y-10,p3_gold_color)
-	draw:rect(158,y-2,162,y+2,p3_gold_color)
+	draw:line(160,y,160+17*math.sin(angle),y-17*math.cos(angle),theme.white)
+	draw:line(160,y,160-6*(1-u),y-10,theme.gold)
+	draw:rect(158,y-2,162,y+2,theme.gold)
 end
 
 function calendar.draw(card, draw)
@@ -78,8 +79,8 @@ function calendar.draw(card, draw)
 		elseif frame >= dock then
 			x = x - 320*smoothstep((frame-dock)/timing.transition_text_out_frames)
 		end
-		draw:rect(x-8,87,x+label.width+8,104,p3_cyan_color)
-		label:draw(draw,x,91,p3_ink_color)
+		draw:rect(x-8,87,x+label.width+8,104,theme.cyan)
+		label:draw(draw,x,91,theme.ink)
 		return
 	end
 	if card.new_day and frame < 74 then
