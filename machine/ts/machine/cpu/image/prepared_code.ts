@@ -1,6 +1,10 @@
 import type { FunctionEntry } from '../frames/closure';
-import { RAM_BASE } from '../../../spec/bmsx/memory_map';
-import type { Memory } from '../../memory/memory';
+import { RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
+import * as Upvalue from '../frames/upvalue';
+import type { GcHeap } from '../heap/gc_heap';
+import { LuaExecutionError } from '../errors';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
+import { ValueTag, valueTag, valuePayload } from '../../../spec/blua32/value';
 import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
 import { BLUA32_FUNCTION_RECORD_SIZE } from '../../../spec/blua32/image_format';
 import { DispatchOp, createPreparedCode, RomFunctionLane, type Blua32ExecutionImage, type PreparedCode } from './execution_image';
@@ -11,9 +15,10 @@ export function romCode(image: Blua32ExecutionImage, lane: number): PreparedCode
 	const existing = directory.prepared[index];
 	if (existing !== null) return existing;
 	const v = directory.versions, firstPc = v[lane + RomFunctionLane.FirstPc];
+	const start = v[lane + RomFunctionLane.ConstantBase], count = v[lane + RomFunctionLane.ConstantCount];
 	const code = createPreparedCode(directory.tableAddress + index * BLUA32_FUNCTION_RECORD_SIZE,
 		firstPc, v[lane + RomFunctionLane.EndPc], v[lane + RomFunctionLane.NumParams], v[lane + RomFunctionLane.MaxStack],
-		v[lane + RomFunctionLane.Flags], v[lane + RomFunctionLane.ConstantBase], v[lane + RomFunctionLane.ConstantCount], lane,
+		v[lane + RomFunctionLane.Flags], start, count, image.constSlots.subarray(2 * start, 2 * (start + count)), 0, lane,
 		directory.textBytes, directory.textByteOffset + firstPc - directory.textAddress);
 	directory.prepared[index] = code;
 	return code;
@@ -23,16 +28,28 @@ export function romCode(image: Blua32ExecutionImage, lane: number): PreparedCode
  * Prepared code of a latched RAM function. Its words stay writable: the
  * write watch sends a store to them to invalidateMappedWords.
  */
-export function ramCode(memory: Memory, image: Blua32ExecutionImage, functionAddress: number, entry: Readonly<FunctionEntry>): PreparedCode {
+export function ramCode(heap: GcHeap, image: Blua32ExecutionImage, functionAddress: number, entry: Readonly<FunctionEntry>, poolCell: number): PreparedCode {
+	const memory = heap.memory;
+	const { constantBase, constantCount } = entry;
 	const { codeAddress, codeByteCount, numParams, maxStack, flags } = entry, endPc = codeAddress + codeByteCount;
 	let list = image.ramCode.get(functionAddress);
 	if (list !== undefined) {
 		for (const code of list) if (code.firstPc === codeAddress && code.endPc === endPc
-			&& code.numParams === numParams && code.maxStack === maxStack && code.flags === flags) return code;
+			&& code.numParams === numParams && code.maxStack === maxStack && code.flags === flags
+			&& code.constantBase === constantBase && code.constantCount === constantCount && code.poolCell === poolCell) return code;
 	} else image.ramCode.set(functionAddress, list = []);
 	const offset = codeAddress - RAM_BASE;
-	// Latched RAM functions have no function-local constant table.
-	const code = createPreparedCode(functionAddress, codeAddress, endPc, numParams, maxStack, flags, 0, 0, -1, memory.ramData(), offset);
+	let start = 0;
+	if (constantCount) {
+		if (!poolCell) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		const owner = Upvalue.load(memory, poolCell);
+		if (valueTag(owner) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		const pool = valuePayload(owner);
+		if (constantBase + constantCount > heap.tables.arrayCapacity(pool)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		start = ((heap.tables.arrayAddress(pool) & RAM_RECORD_WORD_MASK) >>> 2) + 2 * constantBase;
+	}
+	const code = createPreparedCode(functionAddress, codeAddress, endPc, numParams, maxStack, flags,
+		constantBase, constantCount, memory.ramWords.subarray(start, start + 2 * constantCount), poolCell, -1, memory.ramData(), offset);
 	memory.ramWriteWatches().armCodeRange(offset, codeByteCount);
 	list.push(code);
 	return code;

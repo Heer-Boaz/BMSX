@@ -338,7 +338,8 @@ private:
 		return prepared ? *prepared : prepareRomCode(image, version);
 	}
 	PreparedCode& prepareRomCode(Blua32ExecutionImage& image, u32 version);
-	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const FunctionEntry& entry);
+	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const LatchedEntry& binding);
+	void retireDeadRamCode();
 	PreparedCode& codeForFrame(CallFrame& frame);
 	PreparedCode& codeForFunction(Blua32ExecutionImage& image, Value function);
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse);

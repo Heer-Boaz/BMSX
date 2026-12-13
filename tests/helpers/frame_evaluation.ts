@@ -41,7 +41,7 @@ export function compileFrameEvaluationTest(body: string, optLevel: 0 | 3, includ
 	return compileFrameEvaluationProgram(`return pcall(function()\n${body}\nend)`, optLevel, includeDiagnostics);
 }
 
-export const suspendedScopeCases = new Set(['coroutine', 'completion_injection', 'for_close_restore', 'table_join', 'error_objects', 'pattern_matches']);
+export const suspendedScopeCases = new Set(['capture_exits', 'coroutine', 'completion_injection', 'for_close_restore', 'table_join', 'error_objects', 'pattern_matches']);
 
 /** Run the physical scopes and firmware compiler in one installed image. */
 export function compileFrameEvaluationCaseRom(cases: readonly [string, string][], optLevel: 0 | 3) {
@@ -249,17 +249,23 @@ for _, run in ipairs({rom, ram}) do
  local first, second, before, after = run()
  assert(first == 110 and second == 220 and before == 3 and after == 23)
 end
--- Only the innermost RAM function survives; both its code and constants must survive.
+-- Only the innermost RAM function survives the collection and restore.
+-- Its local pool crosses the 8-bit field/operand limit, not the register limit.
 local leaf = assert(load([=[
 return function(value)
  return function()
-  return function() return value, 'needle', 3.25 end
+  return function()
+   local t = { ${Array.from({ length: 130 }, (_, i) => `k${i}='v${i}'`).join(', ')} }
+   t.wide = t.k129
+   return value, t.k0, t.wide, 100000 - value, value + 3.25
+  end
  end
 end
 ]=]))()(41)()
+assert(leaf() == 41)
 halt_until_irq
-local v, text, fraction = leaf()
-assert(v == 41 and text == 'needle' and fraction == 3.25)
+local v, first, last, difference, fraction = leaf()
+assert(v == 41 and first == 'v0' and last == 'v129' and difference == 99959 and fraction == 44.25)
 -- The early RETURN can be reached after the first closure, via goto.
 local function factory(x)
  local read

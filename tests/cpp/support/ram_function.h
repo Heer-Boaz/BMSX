@@ -19,7 +19,7 @@ struct TestRamFunction {
 	u32 flags = BLUA32_FUNCTION_PROGRAM_ENTRY;
 };
 
-// Writes a function record and its code to main RAM. A RAM function owns no constants.
+// Writes a function record and its code to main RAM. This fixture has no constant pool.
 inline void writeRamFunction(Memory& memory, u32 recordAddress, u32 codeAddress, std::span<const u8> code,
 	TestRamFunction shape = {}) {
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, codeAddress);

@@ -15,10 +15,22 @@ function bytecode.emit_ad(instruction_words, op, a, d)
 	instruction_words[#instruction_words + 1] = op | (a << 8) | ((d & 0xffff) << 16)
 end
 
+-- The operand kinds are contiguous VK, KV and VV opcode groups.
+function bytecode.emit_binary(words, op, target, left, right, stride)
+	if right < 0 then
+		op = op - 2 * stride
+		right = -1 - right
+	elseif left < 0 then
+		op = op - stride
+		left = -1 - left
+	end
+	bytecode.emit_abc(words, op, target, left, right)
+end
+
 -- A comparison skips its successor unless the result equals expected; the
 -- negated variant directly follows each comparison opcode.
 function bytecode.emit_compare(instruction_words, op, expected, left, right)
-	bytecode.emit_abc(instruction_words, expected ~= 0 and op or op + 1, 0, left, right)
+	bytecode.emit_binary(instruction_words, expected ~= 0 and op or op + 1, 0, left, right, isa.comparison_kind_stride)
 end
 
 function bytecode.emit_jump(instruction_words, op, a, j)
@@ -31,10 +43,6 @@ end
 function bytecode.patch_branch(instruction_words, instruction_index, j)
 	local word<const> = instruction_words[instruction_index]
 	instruction_words[instruction_index] = (word & 0xffff) | ((j + isa.jump_bias) << 16)
-end
-
-function bytecode.emit_closure_address_register(instruction_words, target, address_register)
-	bytecode.emit_ad(instruction_words, isa.op_closurereg, target, address_register)
 end
 
 function bytecode.write_instruction_words(instruction_words, address)

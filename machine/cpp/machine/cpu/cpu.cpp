@@ -362,7 +362,7 @@ PreparedCode& CPU::codeForFunction(Blua32ExecutionImage& image, Value function) 
 	else {
 		if (!readFunctionRecord(image, functionAddress))
 			throw BMSX_RUNTIME_ERROR("A frame names a function record that is no longer published.");
-		code = &ramCode(image, functionAddress, m_functionRecordLatch.entry);
+		code = &ramCode(image, functionAddress, {m_functionRecordLatch.entry, 0u});
 	}
 	return *code;
 }
@@ -389,8 +389,7 @@ bool CPU::readFunctionRecord(Blua32ExecutionImage& image, u32 address) {
 	// BIOS load() compiler). Its words are verified as they are prepared.
 	if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1u)) != 0u || !m_memory.isMappedRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
 	const u8* record = m_memory.ramData() + (address - RAM_BASE);
-	if (readLE32(record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET) != 0u) return false;
-	latch.entry = FunctionEntry::fromRom(record);
+	latch.entry = FunctionEntry::fromRecord(record);
 	latch.upvalueTableAddress = readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
 	latch.upvalueCount = readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 	const u32 codeAddress = latch.entry.codeAddress, codeByteCount = latch.entry.codeByteCount;
@@ -1161,7 +1160,7 @@ const Blua32RomFunctionVersion* CPU::publishedFunction(Value function) const {
 // The first word of a function: a closure's latched entry, or the published
 // ROM record of its domain. 0 when that record is no longer published.
 u32 CPU::functionCodeAddress(Value function) const {
-	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).codeAddress;
+	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).entry.codeAddress;
 	const auto* version = publishedFunction(function);
 	return version ? version->entry.codeAddress : 0u;
 }
@@ -1169,7 +1168,7 @@ u32 CPU::functionCodeAddress(Value function) const {
 // The registers a function runs in (FunctionEntry::registerCapacity), without
 // preparing its code; 0 for a function no image publishes any more.
 u32 CPU::functionValueRegisterCapacity(Value function) const {
-	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).registerCapacity();
+	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).entry.registerCapacity();
 	const auto* version = publishedFunction(function);
 	return version ? version->entry.registerCapacity() : 0u;
 }

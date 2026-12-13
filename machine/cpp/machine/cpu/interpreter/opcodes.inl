@@ -24,7 +24,7 @@
 #define OP_B static_cast<int>(instructionB(word))
 #define OP_C static_cast<int>(instructionC(word))
 #define OP_D instructionD(word)
-#define KVALUE(index) IMAGE.constPool.get(static_cast<size_t>(CODE.constantBase + static_cast<u32>(index)))
+#define KVALUE(index) CODE.constants[index]
 // Operands of an arithmetic word by its kind: VK, KV or VV.
 #define ARITH_LEFT(bc, w) ((bc) >= BC_ARITH_FIRST_KV && (bc) < BC_ARITH_FIRST_VV \
 	? KVALUE(instructionB(w)) : REG(instructionB(w)))

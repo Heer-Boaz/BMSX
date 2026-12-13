@@ -19,7 +19,7 @@ import * as Closure from '../frames/closure';
 import * as Upvalue from '../frames/upvalue';
 import type { GlobalBank } from '../global_bank';
 import {
-	DispatchOp, arithmeticOperation, type Blua32ExecutionImage, type PreparedCode, DISPATCH_CYCLES,
+	DispatchOp, arithmeticOperation, type PreparedCode, DISPATCH_CYCLES,
 	preparedWordCycles,
 } from '../image/execution_image';
 import { TableLookupStatus } from '../values/table';
@@ -49,17 +49,17 @@ function placeIteratorCall(registers: ValueSlots, a: number): void {
 	registers.copySlot(a, a - 3);
 }
 
-function constantValue(image: Blua32ExecutionImage, index: number): Value {
-	return valueFromTag(image.constSlots[2 * index + 1], image.constSlots[2 * index]);
+function constantValue(code: PreparedCode, index: number): Value {
+	return valueFromTag(code.constSlots[2 * index + 1], code.constSlots[2 * index]);
 }
 
 // Operand kinds are part of the opcode (lj_bc.h ADDVN/ADDNV/ADDVV): VK, KV, VV.
-function arithmeticLeft(registers: ValueSlots, image: Blua32ExecutionImage, code: PreparedCode, op: number, word: number): Value {
-	return op >= BC_ARITH_FIRST_KV && op < BC_ARITH_FIRST_VV ? constantValue(image, code.constantBase + instructionB(word)) : registers.get(instructionB(word));
+function arithmeticLeft(registers: ValueSlots, code: PreparedCode, op: number, word: number): Value {
+	return op >= BC_ARITH_FIRST_KV && op < BC_ARITH_FIRST_VV ? constantValue(code, instructionB(word)) : registers.get(instructionB(word));
 }
 
-function arithmeticRight(registers: ValueSlots, image: Blua32ExecutionImage, code: PreparedCode, op: number, word: number): Value {
-	return op < BC_ARITH_FIRST_KV ? constantValue(image, code.constantBase + instructionC(word)) : registers.get(instructionC(word));
+function arithmeticRight(registers: ValueSlots, code: PreparedCode, op: number, word: number): Value {
+	return op < BC_ARITH_FIRST_KV ? constantValue(code, instructionC(word)) : registers.get(instructionC(word));
 }
 
 /** Instructions that can transfer control, stall on the bus or replace
@@ -80,7 +80,7 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 			registers.setTable(a, cpu.createTable(instructionB(word), instructionC(word))); return;
 		// vm_arm.dasc BC_TDUP: copy the template that the constant names.
 		case Bc.TDUP: {
-			const ordinal = frame.executionImage.constSlots[2 * (code.constantBase + instructionD(word))];
+			const ordinal = code.constSlots[2 * instructionD(word)];
 			registers.setTable(a, allocateTemplateTable(cpu, frame.executionImage.tableTemplates[ordinal]));
 			return;
 		}
@@ -105,7 +105,7 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 			cpu.returnFromException(frame);
 			return;
 		case Bc.CLOSURE:
-			executeClosure(cpu, frame, a, frame.executionImage.constSlots[2 * (code.constantBase + instructionD(word))]); return;
+			executeClosure(cpu, frame, a, code.constSlots[2 * instructionD(word)]); return;
 		case Bc.CLOSUREREG:
 			executeClosure(cpu, frame, a, wordOperand(registers.get(instructionD(word)))); return;
 		case Bc.VARARG:
@@ -130,7 +130,7 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firstPc: number, singleStep: boolean,
 	globals: GlobalBank, systemGlobals: GlobalBank, observer: InstructionObserverBinding | null): void {
 	const registers = frame.registers, image = frame.executionImage;
-	let words = code.words, base = code.firstPc, k = code.constantBase;
+	let words = code.words, base = code.firstPc, k = code.constSlots;
 	let nextPc = firstPc, pc = firstPc, previousPc = firstPc;
 	// No register extent is tracked per store (C++ CPU::runLoop rule 7):
 	// ThreadField.Multres is MULTRES, and the GC scans this frame to its capacity.
@@ -155,8 +155,8 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					break;
 				}
 				case Bc.LOADK: {
-					const index = k + (word >>> 16);
-					registers.setEncoded(a, image.constSlots[2 * index + 1], image.constSlots[2 * index]);
+					const index = word >>> 16;
+					registers.setEncoded(a, k[2 * index + 1], k[2 * index]);
 					break;
 				}
 				case Bc.LOADKR: {
@@ -234,7 +234,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				case Bc.ADDVV: case Bc.SUBVV: case Bc.MULVV: case Bc.DIVVV: case Bc.MODVV: case Bc.IDIVVV: case Bc.POWVV:
 				case Bc.BANDVV: case Bc.BORVV: case Bc.BXORVV: case Bc.SHLVV: case Bc.SHRVV:
 				{
-					const left = arithmeticLeft(registers, image, code, op, word), right = arithmeticRight(registers, image, code, op, word);
+					const left = arithmeticLeft(registers, code, op, word), right = arithmeticRight(registers, code, op, word);
 					if (valueIsNumber(left) && valueIsNumber(right)) { registers.set(a, valueArithmetic(arithmeticOperation(op), left, right)); break; }
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 					executeArithmetic(cpu, frame, arithmeticOperation(op), a, left, right); return;
@@ -277,7 +277,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				}
 				case Bc.SETI: case Bc.SETIK: case Bc.SETT: case Bc.SETTK: {
 					const b = word >>> 24, c = (word >>> 16) & 0xff, base = registers.get(a);
-					const value = op === Bc.SETIK || op === Bc.SETTK ? constantValue(image, k + c) : registers.get(c);
+					const value = op === Bc.SETIK || op === Bc.SETTK ? constantValue(code, c) : registers.get(c);
 					const indexed = op === Bc.SETI || op === Bc.SETIK;
 					const key = indexed ? valueInteger(b) : registers.get(b);
 					const integer = indexed ? b : valueToInteger(key);
@@ -315,7 +315,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					// Like dispatch_enter_window, keep the issuing CALL/RET as predecessor.
 					cpu.lastPc = pc;
 					code = frame.code!;
-					words = code.words; base = code.firstPc; k = code.constantBase;
+					words = code.words; base = code.firstPc; k = code.constSlots;
 					nextPc = (base + enteredIndex * INSTRUCTION_BYTES) >>> 0;
 					break;
 				}
@@ -324,8 +324,8 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				case Bc.EQVV: case Bc.NEVV: case Bc.LTVV: case Bc.NLTVV: case Bc.LEVV: case Bc.NLEVV: {
 					const variant = (op - BC_COMPARE_FIRST_VK) % BC_COMPARE_COUNT, operation = BC_COMPARE_OPERATIONS[variant];
 					const expected = BC_COMPARE_EXPECTED[variant] !== 0, b = word >>> 24, c = (word >>> 16) & 0xff;
-					const left = op >= BC_COMPARE_FIRST_KV && op < BC_COMPARE_FIRST_VV ? constantValue(image, k + b) : registers.get(b);
-					const right = op < BC_COMPARE_FIRST_KV ? constantValue(image, k + c) : registers.get(c);
+					const left = op >= BC_COMPARE_FIRST_KV && op < BC_COMPARE_FIRST_VV ? constantValue(code, b) : registers.get(b);
+					const right = op < BC_COMPARE_FIRST_KV ? constantValue(code, c) : registers.get(c);
 					let ok: boolean;
 					if (operation === OpCode.EQ) {
 						ok = valuesEqual(left, right);
@@ -350,7 +350,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				}
 				case Bc.GETFIELD:
 				case Bc.SELF: {
-					const b = word >>> 24, base = registers.get(b), key = image.constSlots[2 * (k + ((word >>> 16) & 0xff))];
+					const b = word >>> 24, base = registers.get(b), key = k[2 * ((word >>> 16) & 0xff)];
 					if (op === Bc.SELF) {
 						registers.copySlot(a + 1, b);
 					}
@@ -370,8 +370,8 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					return;
 				}
 				case Bc.SETFIELD: case Bc.SETFIELDK: {
-					const c = (word >>> 16) & 0xff, base = registers.get(a), key = image.constSlots[2 * (k + (word >>> 24))];
-					const value = op === Bc.SETFIELDK ? constantValue(image, k + c) : registers.get(c);
+					const c = (word >>> 16) & 0xff, base = registers.get(a), key = k[2 * (word >>> 24)];
+					const value = op === Bc.SETFIELDK ? constantValue(code, c) : registers.get(c);
 					const tables = cpu.gc.tables;
 					if (valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), key, value, tables.lookup)) break;
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
@@ -404,7 +404,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				case DispatchOp.FusedShlBxor: case DispatchOp.FusedShrBxor: case DispatchOp.FusedAddShl: {
 					const add = op === DispatchOp.FusedAddShl, first = code.base[index] & 0xff;
 					cpu.instructionBudgetRemaining -= BC_CYCLES[first];
-					const left = arithmeticLeft(registers, image, code, first, word), right = arithmeticRight(registers, image, code, first, word);
+					const left = arithmeticLeft(registers, code, first, word), right = arithmeticRight(registers, code, first, word);
 					if (!valueIsNumber(left) || !valueIsNumber(right)) {
 						// The successor then dispatches on its own.
 						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
@@ -416,8 +416,8 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					const second = code.base[index + 1], secondOp = second & 0xff;
 					pc = nextPc; nextPc = (pc + INSTRUCTION_BYTES) >>> 0; pending = true;
 					cpu.instructionBudgetRemaining -= BC_CYCLES[secondOp];
-					const secondLeft = arithmeticLeft(registers, image, code, secondOp, second);
-					const secondRight = arithmeticRight(registers, image, code, secondOp, second);
+					const secondLeft = arithmeticLeft(registers, code, secondOp, second);
+					const secondRight = arithmeticRight(registers, code, secondOp, second);
 					const destination = (second >>> 8) & 0xff;
 					if (!valueIsNumber(secondLeft) || !valueIsNumber(secondRight)) {
 						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
