@@ -93,6 +93,26 @@ gameplayklok. Registreer niet ook `fsm_system.gameplay_tick` of
 `bt_system.tick`: dan bewegen spelers buiten hun beurt, ook bij stilstaand
 spel. De bekerreplay gebruikt hetzelfde sessiesysteem.
 
+## 5. Schotkeuze van de spits — open in de cart
+
+In `actors/footballer/attack.lua` leest de spits met `k:has_tag('committed')`
+een interne naam van de keeper. Die ene test beslist nu zowel **of** hij
+schiet als **hoe** hij een bal bij de eerste aanraking speelt. De tweede
+keuze is nog uitgedrukt in termen van een achtergebleven registerwaarde.
+
+`WorldObject:has_tag` is een bestaande query. In `nemesis_s/director.lua`
+leest de director bijvoorbeeld de door de speler gepubliceerde
+`player_module.active_state_tag`. Een tag afleiden en een schotkans beoordelen
+zijn verschillende verantwoordelijkheden. Er is hier nog geen aanwijzing
+dat cartlib een nieuwe functie nodig heeft.
+
+Bij de aanvalsmigratie: maak de beoordeling van de schotlijn en de keuze
+van de trap afzonderlijk bewerkbaar. Geen kopie van de keeperfase op de
+spits en geen nieuwe methode die alleen de tag opvraagt. Controleer bij
+gelijke balpositie de keuze vóór en na het inzetten van de redding, zowel
+bij direct schieten als na een dribbel. Behoud de veldvolgorde en het
+toevalsverbruik.
+
 ## Twee wijzigingen zonder de keepercode te bewerken
 
 * **Eerder uitkomen:** in `content/goalkeeper_tactics.lua` bepaalt
