@@ -34,7 +34,7 @@
 - **Stem:** sample-ROM `D49-04.38` noemt instrument 28 in de tweede directory letterlijk `SUPER HERO`. Het gemeten fragment is 2,00 s vanaf 50 ms na de aanzet, geen vergelijking met de door de cart zelf gegenereerde WAV. Genormaliseerde correlatie met de originele MAME-DAC: **0,9989**, gain 1,006. De vijf aankondigingen tijdens de wedstrijd zijn op dezelfde manier over 420 ms teruggevonden: FOUL 0,9471, FREE KICK 0,9991, YELLOW CARD 0,9996, RED CARD 0,9990, EXIT 0,9983. De aparte probe observeert de publieke core-callback vóór de SDL-wachtrij; de luidspreker en de totale mix zijn hiermee niet getest.
 - **Kosten:** de release is 10.974.204 bytes. De 32.034 unieke 16×16-tegels blijven in cart-ROM; bestaande vier cachepagina’s van 64 KiB, niet de hele atlas, blijven in VRAM. Voor de twee kleurvarianten van de official komen er 256 bytes VRAM bij. Geen nieuwe per-tick scan voor een speler die géén greep uitvoert; de uitgebreide tegenstanderscan gebeurt op de knopflank. Er is geen nieuwe Mini- of browsertijdmeting gedaan.
 
-Alle runs, hashes, oorspronkelijke events, frames en PCM-vensters staan in [de meting](2026-12-06-kaarten-meting.json). Dit zijn geen BMSX-afhankelijkheden. Er staan geen ROMs, screenshots, stemmen of muziek in Git.
+Alle runs, hashes, oorspronkelijke events, frames en PCM-vensters staan in [de meting](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-06-kaarten-meting.json). Dit zijn geen BMSX-afhankelijkheden. Er staan geen ROMs, screenshots, stemmen of muziek in Git.
 
 ## Afbakening en hervatpunten
 
@@ -71,7 +71,7 @@ npm run test:exec -- env SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software IC94_P
   gdb -batch -x "$S/libretro_pcm.gdb" --args "${H[@]}" --input-timeline "$O/cup/input.json"
 npm run test:exec -- "$PY" "$S/capture_cup.py" --mame "$MAME" --rom-dir "$ROMS" --out "$O/f3-cup"
 npm run test:exec -- "$PY" "$S/cup_pixels.py" "$O/f3-cup" "$O/guest-cup_screen" \
-  --measurement "$T/dev/plans/2026-12-06-kaarten-meting.json" --replay "$O/cup/screenshots"
+  --route kaarten --replay "$O/cup/screenshots"
 npm run test:exec -- env SDL_AUDIODRIVER=dummy IC94_OUT="$O/voice49" IC94_COMMANDS=49 "$MAME" intcup94 \
   -rompath "$ROMS" -inipath "$O/voice49" -cfg_directory "$O/voice49" -nvram_directory "$O/voice49" \
   -video none -sound sdl -wavwrite "$O/voice49/original.wav" -nothrottle -nosleep -frameskip 0 \

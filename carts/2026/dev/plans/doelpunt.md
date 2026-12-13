@@ -22,7 +22,7 @@ De native portretten bij 1–0 (frames 11/0F) en 0–1 (1F/01) zijn rechtstreeks
 
 ## Kosten en herhalen
 
-Stand, klok en flagrames staan samen met het zoomvlak op één geïndexeerde pagina van 256×192 bytes. Per huidig cijfer/vlag volstaat één rechthoek. De twee portretten gebruiken de bestaande cache van 1.024 tegels; niet de hele atlas wordt in RAM/VRAM geladen. De expliciete VRAM-toewijzingen (twee framebuffers, veld + veldpalet, tegelcache, HUD-pagina en 61 paletrijen) tellen op tot **1.282.176 bytes**, exclusief uitlijngaten en andere BIOS-resources. Dat is geen meting van piek-RAM of prestatie op een SNES Mini. De [meetstaat](2026-12-05-doelpunt-meting.json) bevat de exacte bestandsmetingen, testnamen, hosttijden en opnamevingerafdrukken. De bronstanden daarin zijn alleen voor deze meting.
+Stand, klok en flagrames staan samen met het zoomvlak op één geïndexeerde pagina van 256×192 bytes. Per huidig cijfer/vlag volstaat één rechthoek. De twee portretten gebruiken de bestaande cache van 1.024 tegels; niet de hele atlas wordt in RAM/VRAM geladen. De expliciete VRAM-toewijzingen (twee framebuffers, veld + veldpalet, tegelcache, HUD-pagina en 61 paletrijen) tellen op tot **1.282.176 bytes**, exclusief uitlijngaten en andere BIOS-resources. Dat is geen meting van piek-RAM of prestatie op een SNES Mini. De [meetstaat](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-05-doelpunt-meting.json) bevat de exacte bestandsmetingen, testnamen, hosttijden en opnamevingerafdrukken. De bronstanden daarin zijn alleen voor deze meting.
 
 Met een eigen ROM, beschikbare MAME en de gewone BMSX-build:
 

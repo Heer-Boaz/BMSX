@@ -26,7 +26,7 @@ bestaande cache blijft 1.024 tegels / 256 KiB. Per beeld sorteert de
 renderer maximaal één extra diepte-item voor de handbal. Geen grote
 previewatlas of nieuwe framebuffer. Een tweede generatie uit dezelfde
 ROM is voor alle zeven bestanden bytegelijk; kosten, hashes en tests
-staan in de [meetstaat](2026-12-05-uitworp-meting.json).
+staan in de [meetstaat](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-05-uitworp-meting.json).
 
 ## Welke vergelijking wat bewijst
 

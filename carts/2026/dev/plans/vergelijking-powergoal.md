@@ -32,7 +32,7 @@ adres terug in het ’94-programma. Dat is een strenge zoekregel, **geen**
 percentage herbruikbare logica: alleen al een andere veld-offset maakt een
 verder identieke routine onvindbaar. De bewezen draairoutine hierboven is
 daarvan een voorbeeld. De vier treffers en hun C-eigenaars staan in de
-[meetpunten](2026-12-05-meetpunten.json).
+[meetpunten](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-05-meetpunten.json).
 
 Twee treffers maken het onderscheid concreet:
 
@@ -141,7 +141,7 @@ andere maten: de positieve doelvlaktest van ’94 begint bij X `0x1a00`
 
 ## Herhalen
 
-[Meetpunten en checksums](2026-12-05-meetpunten.json). Gemeten op de
+[Meetpunten en checksums](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-05-meetpunten.json). Gemeten op de
 `cart/intcup94`-werklijn vanuit Power Goal-controlepunt `6350d0272` met
 BMSX-master `96d6eafe8`. De twee archieven zijn lokaal gecontroleerd op
 grootte, CRC en SHA-1 van alle geladen chips (17/17 en 20/20). De Git-tree

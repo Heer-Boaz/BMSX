@@ -10,8 +10,7 @@ args.add_argument('mame',type=Path)
 args.add_argument('cart',type=Path,help='cup_screen_assert captures')
 args.add_argument('--roulette-tick',type=int,help='Exact timer printed by cup_screen_assert; use capture_cup.py --roulette-timeout as the reference.')
 args.add_argument('--replay',type=Path,help='native world-cup-input screenshots')
-args.add_argument('--measurement',type=Path,default=Path(__file__).resolve().parents[1]/'plans/2026-12-06-wereldbeker-meting.json',
-                  help='Frames, teams and both expected scores for the recorded input')
+args.add_argument('--route',default='wereldbeker',help='Cup input name in replays/cup-results.json')
 args.add_argument('--generated',type=Path,default=Path(__file__).resolve().parents[1]/'generated')
 args=args.parse_args()
 
@@ -61,7 +60,8 @@ if args.replay:
 
     # Capture on each whistle (end of 00:00). The digits and flags have
     # different backgrounds on every field. The shootout isn't used in this run.
-    replay=json.loads(args.measurement.read_bytes())['native_replay']
+    expected=Path(__file__).resolve().parents[1]/'replays/cup-results.json'
+    replay=json.loads(expected.read_bytes())[args.route]
     for i,(index,team,name,home,away) in enumerate(replay['whistles'],1):
         field=pixels(args.replay/f'frame_{index:05}.png',True)
         assert flag(field,19,0) and flag(field,team,272),(i,name)

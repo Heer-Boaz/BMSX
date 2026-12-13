@@ -19,7 +19,7 @@ In de gast blijven partituur, stereo-instrumenten en seekposities in cart-ROM. D
 
 ### Wat werkelijk op de releasecore draaide
 
-[Meetstaat: builds, bronklokken, instrumenten, beelden, APU- en stereometingen](2026-12-07-aftiteling-meting.json). Na de overstap van BMSX op functiegebonden bytecode zijn de BIOS, cart, core en testhost opnieuw gebouwd. Op de nieuwe release doorloopt [één munt met alleen gewone knoppen](../replays/aftiteling-beker-input.json.gz) vanaf aanzetten zeven wedstrijden, de winstkaart, de aftiteling en GAME OVER tot aan de titel. De onderstaande aantallen komen van de APU tijdens het spelen. De drie bekeropnamen **in MAME** versnellen alleen de wedstrijdklok en zetten de uitslag bij de fluit; de aparte MAME-verliesroute en de native replays doen dat niet.
+[Meetstaat: builds, bronklokken, instrumenten, beelden, APU- en stereometingen](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-07-aftiteling-meting.json). Na de overstap van BMSX op functiegebonden bytecode zijn de BIOS, cart, core en testhost opnieuw gebouwd. Op de nieuwe release doorloopt [één munt met alleen gewone knoppen](../replays/aftiteling-beker-input.json.gz) vanaf aanzetten zeven wedstrijden, de winstkaart, de aftiteling en GAME OVER tot aan de titel. De onderstaande aantallen komen van de APU tijdens het spelen. De drie bekeropnamen **in MAME** versnellen alleen de wedstrijdklok en zetten de uitslag bij de fluit; de aparte MAME-verliesroute en de native replays doen dat niet.
 
 | Route | Aftiteling op de native core | Daarna |
 |---|---|---|

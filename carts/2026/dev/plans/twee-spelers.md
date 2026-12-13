@@ -32,7 +32,7 @@ De Libretro-core meldt vier RetroPads; de Custom Host koppelt ze alle vier aan. 
 * **Van pad tot beeld:** gewone releasecart + WSL-host/core, zowel versus als coöp. [De externe driver](../tools/two_sdl_pads.c) bedient uitsluitend virtuele SDL-schakelaars. P3 en P4 houden tijdens het bewegen van P1 en P2 eigen knoppen ingedrukt. De hosttijdlijn vraagt alleen screenshots aan; niets schrijft of leest wedstrijdstate.
 * **Mini:** ARMhf-host gebouwd, dynamische afhankelijkheden tegen de doel-rootfs gecontroleerd en de CLI met de ARM-lader gestart. Geen speelsessie met vier fysieke controllers of meting van de frametijd op een echte Mini.
 
-[Meetbestand: bronstanden, artefacten, originele veldrecords en beeldproeven](2026-12-06-twee-spelers-meting.json). Commits identificeren metingen, geen vereiste engineversie.
+[Meetbestand: bronstanden, artefacten, originele veldrecords en beeldproeven](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-06-twee-spelers-meting.json). Commits identificeren metingen, geen vereiste engineversie.
 
 ## Opnieuw uitvoeren
 

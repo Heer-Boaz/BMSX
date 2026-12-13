@@ -104,7 +104,7 @@ commando vast te leggen.
 
 ## Geteste stand
 
-De [meetstaat](2026-12-06-titel-strafschoppen-geluid.json) registreert de
+De [meetstaat](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-06-titel-strafschoppen-geluid.json) registreert de
 geteste bronnen en uitvoerbestanden, niet een voorgeschreven engineversie.
 Alle **69 gastcontroles** in 20 suites slaagden. De 15 fysieke
 Libretro-tijdlijnen zijn vanaf de nieuwe koude kast met munt en Start gedraaid.

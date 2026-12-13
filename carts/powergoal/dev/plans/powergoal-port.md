@@ -53,7 +53,7 @@ Addresses are main 68020 addresses. The offline M19 `build/pwrgoal/m19-host/next
 | `1717c / 177fa / 17a3a / 17368`; `4580 / 45fa / 4716 / 4730` | original runs to body/shadow submissions `31a0/3220`; native comparison separately stops at render-helper entry | `game/actor_draw.lua` body/shadow, `game/projection.lua`, `video/sprites.lua` | Cache words, graphic IDs, body/ground anchors and zoom every interval in the original oracle; BMSX physical captures separately |
 | `1886` | original call and ordered native sound request | `cart.lua`, `cartlib/apu` | Command and source PCM hash; not an original-audio mix comparison |
 
-`dev/tools/victim_oracle.py` and `tests/reaction_assert.lua` own observable comparisons; `tests/boot_assert.lua` owns ordinary boot/input/resume, not correctness of the 68020 oracle. See [measurements](measurements/2026-12-05-victim.json) and [handoff](powergoal-status.md) for reproduction and limits.
+`dev/tools/victim_oracle.py` and `tests/reaction_assert.lua` own observable comparisons; `tests/boot_assert.lua` owns ordinary boot/input/resume, not correctness of the 68020 oracle. See [measurements](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/powergoal/_ignore/plans/measurements/2026-12-05-victim.json) and [handoff](powergoal-status.md) for reproduction and limits.
 
 ## Assembly → reference → cartridge → proof (human possession action)
 
@@ -64,7 +64,7 @@ Addresses are main 68020 addresses. The offline M19 `build/pwrgoal/m19-host/next
 | `179c4 / 177fa; 31a0 / 3220` | native draw/ground-shadow requests; original helpers run in the full submission cut | `game/actor_draw.lua`, `video/sprites.lua` | Draw helpers stop before the F3 sprite list. BLua submits actual tiled quads. This actor does not submit a ball sprite; the full game's independent ball task is still missing. |
 | `15eb4 → 16042..16060 RTS → 14c10 BRA 14bf0` | roster human slot redispatches in the **same update** | exposed handoff at `14c10` in the named cart scenario | An actual BSR frame survives all 42 waits and is popped by RTS. Do not equate this with the victim's tail JMP. |
 
-The [second measurement](measurements/2026-12-05-possession.json) records ROM and source revisions, both headless runs, original comparisons and the two new roster boundaries. `dev/tools/special_oracle.py` and `tests/possession_assert.lua` compare 34 fields per interval on two inputs: the M19 held-right state and a directed possession loss before resume 7. Drawing and sound results are outputs, never a game input.
+The [second measurement](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/powergoal/_ignore/plans/measurements/2026-12-05-possession.json) records ROM and source revisions, both headless runs, original comparisons and the two new roster boundaries. `dev/tools/special_oracle.py` and `tests/possession_assert.lua` compare 34 fields per interval on two inputs: the M19 held-right state and a directed possession loss before resume 7. Drawing and sound results are outputs, never a game input.
 
 ## Completion gates — all remain in scope
 
@@ -73,3 +73,20 @@ The [second measurement](measurements/2026-12-05-possession.json) records ROM an
 - Used tiles, composites, fonts, palettes, camera, scrolling, effects, animation, text and layering. Compare actual displayed frames at matched source states; a correct graphic submission is not pixel equality.
 - Sound **and music**, including command timing, ROM CPU sequencing, voice ownership, loops and pitch. Compare output independently of graphics and host refresh.
 - Extend the address map and report (a) unexamined, (b) translated, (c) differential-tested, (d) integrated in a real match. Original instruction comparisons, matched MAME runs and ordinary BMSX runs with costs on target hardware serve different purposes. Record all still-reachable unknowns. Green tests on one route do not close any other route.
+
+## Local M19 reference data
+
+The BMSX tree keeps the active source, not a second copy of the M19 distribution. A normal 2026 extraction uses the checked-in Python modules and MAME definitions; it does not need the M19 ZIP. For Power Goal or the cross-ROM comparisons that read M19 evidence, use the original private `powergoal-pilot.zip`. Its checkpoints, captured RAM, evidence catalogues, historical sources and disassembly reports are local inputs. They are **not** all derivable from a ROM. Do not overwrite the current C or Python sources with the pilot versions.
+
+From the repo root, restore only the offline files after a fresh clone:
+
+```bash
+ref=carts/powergoal/dev/reference
+unzip -n "$PILOT_ZIP" 'powergoal-pilot/build/*' 'powergoal-pilot/captures/*' \
+  'powergoal-pilot/data/rebuild/*' 'powergoal-pilot/evidence/*' \
+  'powergoal-pilot/reference/native-m*' 'powergoal-pilot/reference/m16-assembly-export/*' \
+  -d .bmsx/pilot-import
+cp -an .bmsx/pilot-import/powergoal-pilot/. "$ref/"
+```
+
+These files do not belong in a commit. Keep them out of the index using the local Git exclude file, not a shared cart-specific ignore rule. The pilot's own bundle verification applies to its unmodified ZIP extraction only. For analysis and media regeneration follow `dev/reference/docs/rebuild-from-rom.md`. BMSX measurement links refer to the historical run, not to an engine dependency.

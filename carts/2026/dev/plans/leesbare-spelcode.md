@@ -31,7 +31,7 @@ Als structuurreferentie zijn [de beurt van een speler in Google Research Footbal
 
 ## Hoe is gedragsbehoud gecontroleerd?
 
-De [meetstaat](2026-12-07-leesbare-spelcode-meting.json) onderscheidt drie verschillende proeven:
+De [meetstaat](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-07-leesbare-spelcode-meting.json) onderscheidt drie verschillende proeven:
 
 - **Pas één regel aan.** In een aparte testcart is de eerste oostelijke greephouding zeven ticks verlengd. De ongewijzigde referentietest werd alleen voor oost rood. Met tick 22 als nieuwe verwachting slaagden alle acht contactproeven, inclusief vlucht, landing en de ongewijzigde westelijke worp. De spelcart heeft nog steeds de oorspronkelijke duur.
 - **Speel zeven wedstrijden met dezelfde knoppen op dezelfde gameticks.** Van munt tot terugkeer naar de titel waren alle 85.819 knopmaskers en alle 85.819 lopende controlesommen gelijk vóór en na de omzetting. Na elke voltooide tick tellen wedstrijdklok, fase, toevalswoord, balpositie en -vlaggen, stand, en voor alle 22 spelers positie op het veld, kijkrichting en drie beeldlagen mee. De finale van díe route eindigde 3–0. Dit is een vergelijking met de voorgaande BLua32-cart, niet 85.819 nieuwe MAME-metingen en niet een vergelijking van alle geluidssamples. De stock-cart slaagt daarnaast voor alle 138 bestaande en toegevoegde gastcases in 38 suites.
@@ -41,7 +41,7 @@ Het nieuwe [offline tick-replayprogramma](../tools/replay_cup_ticks.lua) neemt a
 
 ### De speltickproef herhalen
 
-Vanuit de repo-root met de normaal gegenereerde `intcup94`-resources en een gebouwde WSL-host/core. Gebruik een nog niet bestaande proefmap; niets hieronder vervangt de ingang van de echte cart.
+Vanuit de repo-root met de normaal gegenereerde `2026`-resources en een gebouwde WSL-host/core. Gebruik een nog niet bestaande proefmap; niets hieronder vervangt de ingang van de echte cart.
 
 ```bash
 set -eu

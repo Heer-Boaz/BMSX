@@ -31,7 +31,7 @@ Bij de shirtwissel zijn bovendien alle 22 gewijzigde World-paletrijen gecontrole
 
 ## Eén munt op de release
 
-[Meetstaat](2026-12-07-eindfilms-meting.json) · [reproduceerbare knoppeninvoer](../replays/eindfilms-beker-input.json.gz)
+[Meetstaat](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-07-eindfilms-meting.json) · [reproduceerbare knoppeninvoer](../replays/eindfilms-beker-input.json.gz)
 
 De software-Libretro-core doorloopt met één munt en 3.836 opgenomen knopgebeurtenissen zeven volledige wedstrijden (finale 2–0). Daarna volgen de originele winstkaart met stem, de **medailleceremonie**, GAME OVER en de terugkeer naar de titel; er is geen score-, klok- of RNG-injectie in deze replay. Gebruik voor vroeg of laat overslaan `ending_inputs.py "$W" --paid .../eindfilms-beker-input.json.gz --film 2`. De oorspronkelijke schermafbeeldingen en PCM blijven privaat.
 

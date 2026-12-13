@@ -61,7 +61,7 @@ basisprogramma en de grafische tabellen komen uitsluitend uit de lokale
   speelde via de WSL-libretrohost met softwarevideo. Beelden van sliding,
   schot, doelpunt en de volgende opstelling zijn apart bekeken.
 
-[Meetstaat, controlesommen en hostkosten](2026-12-05-onderschepping-meting.json).
+[Meetstaat, controlesommen en hostkosten](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-05-onderschepping-meting.json).
 De drie native tijdlijnen gebruiken een ongepaceerde SDL-dummyhost zonder
 audio, finale blit of swap: geen bewijs voor een echte schermdeadline, de
 browser of de SNES Mini. De 11.730 verschillende originele pentegels staan

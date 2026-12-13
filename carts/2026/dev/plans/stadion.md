@@ -50,7 +50,7 @@ De [nieuwe invoeropname](../replays/stadium-cup-input.json.gz) speelt de release
 
 ## Hervatten / herhalen
 
-[Meetbestand](2026-12-06-stadion-meting.json): bronstand, uitvoerchecksums, beide eindstanden en opnamenummers. Dit zijn meetgegevens; de cart neemt de actuele BIOS en cartlib uit de repository. Begin met een nieuwe uitvoermap. `PY` is Python met Pillow en NumPy; `ROMS` wijst naar de map met de eigen World-set en `MAME` naar de werkende MAME-binary. Gebruik de gebruikelijke librarymap en headless SDL/Qt-omgeving als MAME die op de host nodig heeft.
+[Meetbestand](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-06-stadion-meting.json): bronstand, uitvoerchecksums, beide eindstanden en opnamenummers. Dit zijn meetgegevens; de cart neemt de actuele BIOS en cartlib uit de repository. Begin met een nieuwe uitvoermap. `PY` is Python met Pillow en NumPy; `ROMS` wijst naar de map met de eigen World-set en `MAME` naar de werkende MAME-binary. Gebruik de gebruikelijke librarymap en headless SDL/Qt-omgeving als MAME die op de host nodig heeft.
 
 ```sh
 S=carts/2026/dev/tools; T=carts/2026/tests
@@ -75,5 +75,5 @@ npm run test:exec -- env SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   --video sdl --hidden-window --system-dir dist/system --no-audio --rewind off \
   --crt-postprocessing off --dither off --input-timeline "$O/replay/input.json"
 npm run test:exec -- "$PY" "$S/cup_pixels.py" "$O/arcade-cup" "$O/guest-cup_screen" \
-  --measurement carts/2026/dev/plans/2026-12-06-stadion-meting.json --replay "$O/replay/screenshots"
+  --route stadion --replay "$O/replay/screenshots"
 ```

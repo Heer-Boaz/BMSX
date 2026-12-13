@@ -22,7 +22,7 @@ De release beslaat 12.429.780 bytes, 162.030 meer dan bij de vorige meting. De s
 
 Open zijn onder meer de overige **neutrale** B-technieken op middellange afstand (`b6ea/b822/b980/b9d8/bada`), hun specifieke slachtoffers, verdere AI-ingangen en de afzonderlijke blessurebeslissing na herhaalde incidenten. Deze zijn niet vervangen door een universele overtreding. Voor een afwijkende passgoal: leg doellijn, laatst aangeraakte speler en ploeg, cameradoel en wel/geen GOAL-letters op de oorspronkelijke én de BMSX-tick vast; een losse kniepose onderscheidt de situaties niet.
 
-[Meetgegevens met bronstand, beeldvensters en replayhashes](2026-12-06-contact-en-pass-meting.json). Codebasis voor de onafhankelijke uitvoering: [MAME: Taito F3 en World-ROM-definitie](https://github.com/mamedev/mame/blob/master/src/mame/taito/taito_f3.cpp). De beslissingen hierboven komen uit de uitvoering van het eigen World-programma, niet uit de driver.
+[Meetgegevens met bronstand, beeldvensters en replayhashes](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-06-contact-en-pass-meting.json). Codebasis voor de onafhankelijke uitvoering: [MAME: Taito F3 en World-ROM-definitie](https://github.com/mamedev/mame/blob/master/src/mame/taito/taito_f3.cpp). De beslissingen hierboven komen uit de uitvoering van het eigen World-programma, niet uit de driver.
 
 ### Herhalen
 

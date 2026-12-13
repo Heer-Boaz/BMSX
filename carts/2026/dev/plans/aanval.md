@@ -87,7 +87,7 @@ python3 carts/2026/dev/tools/keeper_digests.py "$O"
 ```
 
 Voer de native opdracht uit [zoals bij de onderschepping](onderschepping.md),
-ook met `opposition_frames.json`. Voor de [meetstaat](2026-12-05-aanval-meting.json)
+ook met `opposition_frames.json`. Voor de [meetstaat](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-05-aanval-meting.json)
 is bij alle vier routes een warm-up van 285 hostframes gebruikt. Bewaar
 opnamen en ROMs privé in `.bmsx` of buiten Git. Bronstanden in de meetstaat
 identificeren deze runs en zijn geen afhankelijkheden.
