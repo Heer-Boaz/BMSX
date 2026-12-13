@@ -30,7 +30,6 @@ function director:apply_effects(effects)
 	end
 end
 
-dialogue_module.register_methods(director)
 
 local build_director_fsm<const> = function()
 	local states<const> = {

@@ -39,8 +39,8 @@ local play<const> = function(t, extended)
 		end
 		visited[id] = true
 		if id == 'theend' then break end
-		t:press('KeyC', 3)
-		t:press('KeyX', 3)
+		t:press('KeyC', 2)
+		t:press('KeyX', 2)
 	end
 	assert(visited.theend, 'story stalled at ' .. session.node_id)
 	t:wait_until('verdict', function() return director.verdict.owner.visible end, 30)

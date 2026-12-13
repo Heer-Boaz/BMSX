@@ -12,19 +12,6 @@ local stagger_timelineprefix<const> = 'p3.stagger.'
 local immediate_text_opts<const> = { typed = false, snap = true }
 
 local presets<const> = {
-	calm = {
-		offset = 0.15,
-		bg_duration = 0.18,
-		pose_duration = 0.2,
-		text_duration = 0.18,
-		bg_brightness = 0.75,
-		pose_from = 0.98,
-		pose_to = 1.0,
-		pose_text_nudge = 1,
-		bg_ease = 'quad',
-		pose_ease = 'quad',
-		text_ease = 'quad',
-	},
 	combat = {
 		offset = 0.2,
 		bg_duration = 0.16,
@@ -116,14 +103,10 @@ local stagger_track<const> = function(target, params, _event, time_seconds)
 		if params.text_choice_lines then
 			text_choice:set_text(params.text_choice_lines, immediate_text_opts)
 		end
-		if params.text_prompt_lines then
-			text_prompt:set_text(params.text_prompt_lines, immediate_text_opts)
-		end
 		params.text_started = true
 	end
 
 	local text_u<const> = tween_u(t, cfg.text_start, cfg.text_duration, text_ease)
-	if target.dialogue_box then target.dialogue_box.accent = text_u end
 	local text_brightness<const> = cfg.text_from + ((cfg.text_to - cfg.text_from) * text_u)
 	local text_level<const> = round_number(text_brightness * 255)
 	if text_main then
@@ -244,7 +227,6 @@ function stagger.play(owner, preset_id, opts)
 			text_prompt = text_prompt,
 			text_lines = opts.text_lines,
 			text_choice_lines = opts.text_choice_lines,
-			text_prompt_lines = opts.text_prompt_lines,
 			text_typed = opts.text_typed,
 			text_options = { typed = opts.text_typed, snap = not opts.text_typed },
 			text_started = false,

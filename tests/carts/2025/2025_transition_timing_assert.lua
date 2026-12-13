@@ -23,11 +23,15 @@ return {
 				t:wait_until('page typing', function()
 					return director.page_index == i and director.text_main:is_typing()
 				end, 120)
-				t:press('KeyC', 4)
+				assert(panel.arrow_tick == 0, 'advance arrow during typing')
+				if i == 1 then t:press('KeyC', 4) end
 				t:wait_until('page ready', function()
-					return not director.stagger_blocked and not director.text_main:is_typing()
+					return panel.arrow_tick > 0 and not director.text_main:is_typing()
 				end, 260)
-				assert(panel.owner.visible and panel.page == i and panel.page_count == #director.pages)
+				assert(panel.owner.visible and #director.text_prompt.text == 0)
+				local tick<const> = panel.arrow_tick
+				t:wait_ticks(6)
+				assert(panel.arrow_tick ~= tick, 'advance arrow stopped')
 				assert(director.text_main.text_component.background_color == nil)
 				t:down('KeyX')
 				t:wait_until('advance', function()
