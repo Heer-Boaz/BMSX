@@ -1,10 +1,9 @@
 import type { BindingEffect, BindingUses, BodyUses, ForwardFunction } from './binding_uses';
-import type { LuaExpression, LuaFunctionExpression, LuaIdentifierExpression, LuaLocalAssignmentStatement, LuaStatement } from '../syntax/ast';
+import type { LuaExpression, LuaFunctionExpression, LuaIdentifierExpression, LuaLocalAssignmentStatement, LuaStatement, LuaTableIdentifierField } from '../syntax/ast';
 import type { LuaSyntaxSpan } from '../syntax/source_locations';
 import type { LuaBuiltinOperationSite } from './builtin_operations';
 import type { Decl, LuaCallSite, MemberAccessEntry, Ref, SymbolID } from './model';
 import type { ScopeID, SemanticScope } from './scope_facts';
-import type { SemanticTokenFact } from './tokens';
 import type { CallValueEntry, DeclarationValueEntry, FunctionValueFlowEntry, MemberValueEntry, ModuleValueEntry, OwnedSemanticValueSource, SemanticValueSource, ValueAssignmentEntry } from './value_graph';
 
 /** Finished, pre-projection facts. No traversal scope or enclosing builder survives here. */
@@ -14,9 +13,8 @@ export type LuaBindingFacts = {
 	scopeParents: ReadonlyMap<ScopeID, ScopeID>;
 	refs: readonly Ref[];
 	memberAccesses: readonly MemberAccessEntry[];
-	declarationIdsBySyntax: ReadonlyMap<LuaIdentifierExpression, SymbolID>;
+	declarationIdsBySyntax: ReadonlyMap<LuaIdentifierExpression | LuaTableIdentifierField, SymbolID>;
 	referencesBySyntax: ReadonlyMap<LuaIdentifierExpression, Ref>;
-	annotationFacts: readonly SemanticTokenFact[];
 	callSites: readonly LuaCallSite[];
 	declarationValues: readonly DeclarationValueEntry[];
 	builtinOperations: readonly LuaBuiltinOperationSite[];
@@ -38,7 +36,7 @@ export type LuaBindingWork = {
 };
 
 const LUA_BINDING_ARRAYS = [
-	'decls', 'scopes', 'refs', 'memberAccesses', 'annotationFacts', 'callSites',
+	'decls', 'scopes', 'refs', 'memberAccesses', 'callSites',
 	'declarationValues', 'builtinOperations', 'moduleValues', 'memberValues',
 	'functionValueFlows', 'callValues', 'valueAssignments', 'moduleReferences',
 ] as const;
@@ -92,7 +90,7 @@ export function composeLuaBindingFacts(root: LuaBindingContribution): LuaBinding
 	const referencesBySyntax = new Map(root.own.referencesBySyntax);
 	const readValuesBySyntax = new Map(root.own.readValuesBySyntax);
 	const ownedValuesBySyntax = new Map(root.own.ownedValuesBySyntax);
-	const addDeclaration = (id: SymbolID, syntax: LuaIdentifierExpression) => { declarationIdsBySyntax.set(syntax, id); };
+	const addDeclaration = (id: SymbolID, syntax: LuaIdentifierExpression | LuaTableIdentifierField) => { declarationIdsBySyntax.set(syntax, id); };
 	const addReference = (ref: Ref, syntax: LuaIdentifierExpression) => { referencesBySyntax.set(syntax, ref); };
 	const addRead = (value: SemanticValueSource, syntax: LuaExpression) => { readValuesBySyntax.set(syntax, value); };
 	const addOwned = (value: OwnedSemanticValueSource, syntax: LuaExpression) => { ownedValuesBySyntax.set(syntax, value); };

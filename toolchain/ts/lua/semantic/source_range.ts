@@ -33,32 +33,6 @@ export function sourcePositionInRange(line: number, column: number, range: Sourc
 // The producer orders non-overlapping semantic occurrences by source start.
 // Position queries can therefore descend the retained array without scanning
 // every declaration or reference in the file.
-export function findOrderedSourceRangeEntryAtPosition<T extends { readonly range: SourceRange }>(
-	entries: readonly T[],
-	line: number,
-	column: number,
-): T | undefined {
-	let low = 0;
-	let high = entries.length;
-	while (low < high) {
-		const middle = (low + high) >>> 1;
-		const start = entries[middle].range.start;
-		if (compareSourcePosition(start.line, start.column, line, column) <= 0) {
-			low = middle + 1;
-		} else {
-			high = middle;
-		}
-	}
-	const index = low - 1;
-	if (index < 0) {
-		return undefined;
-	}
-	const entry = entries[index];
-	return compareSourcePosition(line, column, entry.range.end.line, entry.range.end.column) <= 0
-		? entry
-		: undefined;
-}
-
 // Binder occurrences stay relative; only the query position crosses the source boundary.
 export function findOrderedSourceSpanEntryAtPosition<T extends { readonly span: LuaSyntaxSpan }>(
 	entries: readonly T[],

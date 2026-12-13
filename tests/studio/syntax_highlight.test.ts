@@ -118,8 +118,7 @@ test('semantic annotations project relative facts through their own source gener
 	assert.equal(shifted[80], undefined);
 	assert.deepEqual(shifted[81], annotations[80]);
 	assert.deepEqual(shifted[82], annotations[81]);
-	assert.ok(old.annotationFacts.length > 0);
-	assert.deepEqual(current.annotationFacts, old.annotationFacts);
+	assert.ok(annotations[80].some(token => token.role === 'definition'));
 	const fresh = buildLuaFileSemanticData('\n' + source, 'annotations.lua');
 	assert.deepEqual(shifted, getLuaSemanticAnnotations(fresh));
 });

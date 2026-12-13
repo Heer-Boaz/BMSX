@@ -20,6 +20,23 @@ import type { LuaProjectModuleBindings } from './module_resolution';
 
 const EMPTY_SYMBOLS: readonly SymbolID[] = [];
 
+// A find-references index belongs to the immutable file, not each
+// workspace snapshot. ROM builds never request it.
+const referenceIndices = new WeakMap<FileSemanticData, Map<string, Ref[]>>();
+
+function referencesByName(file: FileSemanticData): ReadonlyMap<string, readonly Ref[]> {
+	let index = referenceIndices.get(file);
+	if (index !== undefined) return index;
+	index = new Map();
+	for (const ref of file.refs) {
+		const bucket = index.get(ref.name);
+		if (bucket === undefined) index.set(ref.name, [ref]);
+		else bucket.push(ref);
+	}
+	referenceIndices.set(file, index);
+	return index;
+}
+
 function sortMembers(members: Decl[], files: ReadonlyMap<string, FileSemanticData>): Decl[] {
 	return members.sort((left, right) => {
 		const name = left.name.localeCompare(right.name);
@@ -362,9 +379,9 @@ export class WorkspaceSymbolResolver {
 		}
 		const candidates: Ref[] = [];
 		for (let fileIndex = 0; fileIndex < this.files.length; fileIndex += 1) {
-			const referencesByName = this.files[fileIndex].referencesByName;
+			const index = referencesByName(this.files[fileIndex]);
 			for (const name of names) {
-				const references = referencesByName.get(name);
+				const references = index.get(name);
 				if (references) {
 					for (let referenceIndex = 0; referenceIndex < references.length; referenceIndex += 1) {
 						candidates.push(references[referenceIndex]);

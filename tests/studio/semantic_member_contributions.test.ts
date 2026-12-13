@@ -1,3 +1,4 @@
+import { getLuaSemanticAnnotations } from '../../toolchain/ts/lua/semantic/tokens';
 import { createPathModuleProjectFixture, createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -152,7 +153,8 @@ function object.run() end
 function object:step() end
 object['quoted'] = 3`, 'annotations.lua');
 	for (const declaration of file.decls.filter(decl => decl.namePath.length > 1)) {
-		const facts = file.annotationFacts.filter(fact => fact.span.unit === declaration.span.unit && fact.span.start === declaration.span.start);
+		const position = file.chunk.locations.position(declaration.span.unit, declaration.span.start);
+		const facts = getLuaSemanticAnnotations(file)[position.line - 1].filter(token => token.start === position.column - 1);
 		if (declaration.name === 'quoted') assert.deepEqual(facts, []);
 		else {
 			assert.equal(facts.length, 1, declaration.name);
