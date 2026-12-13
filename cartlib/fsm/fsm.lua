@@ -129,15 +129,9 @@
 --    queued and processed after the section ends.  This prevents re-entrant
 --    state changes that would corrupt the state tree.
 --
--- 11. POP_AND_TRANSITION (history stack).
---     Each region maintains a bounded history stack (max 10 entries).  When a
---     state transitions away, the previous state_id is pushed.  Calling
---     pop_and_transition() restores the most recent state — used for temporary
---     interruptions like player freeze (seal dissolution → pop back to
---     previous movement state).  If the local stack is empty, it delegates
---     to the parent state.
---
--- 12. EVENT DISPATCH AND BUBBLING.
+-- 11. EVENT DISPATCH AND BUBBLING.
+--     One event observes one selection. Its transitions run in request
+--     order afterwards. Leaving a branch retires its outstanding requests.
 --     dispatch_event() delivers an event depth-first: current child first,
 --     then concurrent siblings.  If no child handles it, the event bubbles
 --     up to the parent, then grandparent, etc.  Root-level `on` handlers
@@ -149,7 +143,6 @@ local clock<const> = require('cartlib/clock')
 local frame_program<const> = require('cartlib/fsm/frame_program')
 
 local state_definition<const> = {}
-state_definition.__index = state_definition
 
 local no_op<const> = 'no_op'
 local ignored_relative_segments<const> = { [''] = true, ['.'] = true }
@@ -161,9 +154,6 @@ local empty_definition_lane<const> = {}
 local transition_no_op<const> = 0
 local transition_path<const> = 1
 local transition_callback<const> = 2
-local compile_definition_transitions
-
-local assert_rebind_compatible
 
 local make_def_id<const> = function(id, parent)
 	if not parent then
@@ -196,7 +186,8 @@ local compile_event_handlers<const> = function(actions)
 	return handlers
 end
 
-local collect_event_list<const> = function(def, list, seen)
+local collect_event_list
+collect_event_list = function(def, list, seen)
 	for name, handler in pairs(def.on) do
 		local emitter<const> = handler.emitter
 		local unfiltered<const> = handler.unfiltered
@@ -260,8 +251,263 @@ local compile_tag_derivations<const> = function(raw)
 	return compiled
 end
 
+local assert_rebind_compatible
+assert_rebind_compatible = function(previous, replacement)
+	if previous.clock_source ~= replacement.clock_source then
+		error('cannot rebind state definition "' .. previous.def_id .. '": clock source changed.')
+	end
+	local previous_states<const> = previous.states
+	local previous_state_ids<const> = previous.state_ids
+	for i = 1, previous.state_count do
+		local state_id<const> = previous_state_ids[i]
+		local previous_child<const> = previous_states[state_id]
+		local replacement_child<const> = replacement.states[state_id]
+		if replacement_child == nil then
+			error('cannot rebind state definition "' .. previous.def_id .. '": state "' .. state_id .. '" was removed.')
+		end
+		if previous_child.is_concurrent ~= replacement_child.is_concurrent then
+			error('cannot rebind state definition "' .. previous_child.def_id .. '": concurrent role changed.')
+		end
+		assert_rebind_compatible(previous_child, replacement_child)
+	end
+	local replacement_states<const> = replacement.states
+	local replacement_state_ids<const> = replacement.state_ids
+	for i = 1, replacement.state_count do
+		local state_id<const> = replacement_state_ids[i]
+		if previous_states[state_id] == nil and replacement_states[state_id].is_concurrent then
+			error('cannot rebind state definition "' .. previous.def_id .. '": concurrent state "' .. state_id .. '" was added.')
+		end
+	end
+end
+
+local resolve_state_key<const> = function(definition, state_id)
+	local states<const> = definition.states
+	if states[state_id] then
+		return state_id
+	end
+	local underscore<const> = '_' .. state_id
+	if states[underscore] then
+		return underscore
+	end
+	local hash<const> = '#' .. state_id
+	if states[hash] then
+		return hash
+	end
+	return nil
+end
+
+local append_definition_path_segment<const> = function(plan, ctx, segment, path)
+	if ignored_relative_segments[segment] then
+		return ctx
+	end
+	if segment == '..' then
+		local count<const> = plan.count
+		if count > 0 then
+			plan[count * 2 - 1] = nil
+			plan[count * 2] = nil
+			plan.count = count - 1
+			return ctx.parent
+		end
+		if not ctx.parent then
+			error('path "' .. path .. '" attempts to go above root.')
+		end
+		plan.start = ctx.parent
+		return ctx.parent
+	end
+	local key<const> = resolve_state_key(ctx, segment)
+	if not key then
+		local states<const> = ctx.states
+		local children<const> = {}
+		for child_id in pairs(states) do
+			children[#children + 1] = child_id
+		end
+		error('no state "' .. segment .. '" under "' .. tostring(ctx.def_id) .. '". children: ' .. table.concat(children, ', '))
+	end
+	local child<const> = ctx.states[key]
+	local count<const> = plan.count + 1
+	plan.count = count
+	plan[count * 2 - 1] = key
+	plan[count * 2] = child.is_concurrent
+	return child
+end
+
+local compile_definition_path_plan<const> = function(origin_definition, path)
+	local len<const> = #path
+	if len == 0 then
+		error('empty path is invalid.')
+	end
+	local i = 1
+	local absolute<const> = string.byte(path, 1) == 47
+	local ctx = absolute and origin_definition.root or origin_definition
+	local plan<const> = { origin = origin_definition, start = ctx, count = 0 }
+	while i <= len do
+		local byte<const> = string.byte(path, i)
+		if byte == 47 then
+			i = i + 1
+		elseif byte == 91 and string.byte(path, i + 1) == 39 then
+			i = i + 2
+			local segment = ''
+			local closed
+			while i <= len do
+				local character<const> = string.byte(path, i)
+				i = i + 1
+				if character == 92 then
+					if i <= len then
+						segment = segment .. string.char(string.byte(path, i))
+						i = i + 1
+					end
+				elseif character == 39 then
+					if string.byte(path, i) ~= 93 then
+						error('unterminated quoted segment in path "' .. path .. '".')
+					end
+					i = i + 1
+					closed = true
+					break
+				else
+					segment = segment .. string.char(character)
+				end
+			end
+			if not closed then
+				error('unterminated quoted segment in path "' .. path .. '".')
+			end
+			ctx = append_definition_path_segment(plan, ctx, segment, path)
+		else
+			local start<const> = i
+			while i <= len and string.byte(path, i) ~= 47 do
+				i = i + 1
+			end
+			ctx = append_definition_path_segment(plan, ctx, string.sub(path, start, i - 1), path)
+		end
+	end
+	if not absolute and plan.start == origin_definition and plan.count == 0 then
+		error('empty path is invalid.')
+	end
+	return plan
+end
+
+local get_definition_path_plan<const> = function(origin_definition, path)
+	local cache = origin_definition.path_plans
+	if cache then
+		local cached<const> = cache[path]
+		if cached then
+			return cached
+		end
+	else
+		cache = {}
+		origin_definition.path_plans = cache
+	end
+	local plan<const> = compile_definition_path_plan(origin_definition, path)
+	cache[path] = plan
+	return plan
+end
+
+local compile_transition<const> = function(definition, spec)
+	local action = spec
+	if type(action) == 'table' then
+		action = action.go
+	end
+	if type(action) == 'string' then
+		if action == no_op then
+			return transition_no_op
+		end
+		return transition_path, get_definition_path_plan(definition, action)
+	end
+	return transition_callback, action
+end
+
+-- Number the mutable records in preorder. A compound's interval covers only
+-- its own execution storage and that of descendants, not its stateless leaves.
+local compile_definition_transitions
+compile_definition_transitions = function(definition)
+	local root<const> = definition.root
+	local needs_slot = definition == root or definition.state_count ~= 0
+		or definition.data ~= nil or definition.input_handler_count ~= 0
+	for _, handler in pairs(definition.on) do
+		handler.kind, handler.transition = compile_transition(definition, handler.source)
+		handler.source = nil
+	end
+	local timelines<const> = definition.timelines
+	if timelines ~= nil then
+		local bindings<const> = {}
+		for key, config in pairs(timelines) do
+			local on_finished
+			if config.on_finished ~= nil then
+				local kind<const>, transition<const> = compile_transition(definition, config.on_finished)
+				on_finished = function(_target, machine)
+					machine:enter_critical_section()
+					machine:execute_transition(definition, kind, transition)
+					machine:leave_critical_section()
+				end
+			end
+			local binding<const> = {
+				id = config.id or key,
+				def = config.def,
+				autoplay = config.autoplay == nil or config.autoplay,
+				stop_on_exit = config.stop_on_exit == nil or config.stop_on_exit,
+				target_path = config.target_path,
+				play_options = config.play_options,
+				on_finished = on_finished,
+			}
+			bindings[#bindings + 1] = binding
+			if config.def then
+				if root.registrations == nil then root.registrations = {} end
+				local registrations<const> = root.registrations
+				registrations[#registrations + 1] = binding
+			end
+			if config.target_path ~= nil then
+				needs_slot = true
+				definition.has_target_paths = true
+			end
+		end
+		definition.timelines = bindings
+	end
+	local input_handlers<const> = definition.input_event_handlers
+	local input_count<const> = definition.input_handler_count
+	if input_count ~= 0 then
+		local patterns<const> = {}
+		local player_indices
+		local kinds<const> = {}
+		local transitions<const> = {}
+		for i = 1, input_count do
+			local entry<const> = input_handlers[i]
+			patterns[i] = entry.pattern
+			local entry_player_index<const> = entry.player_index
+			if entry_player_index ~= nil then
+				if player_indices == nil then
+					player_indices = {}
+				end
+				player_indices[i] = entry_player_index
+			end
+			kinds[i], transitions[i] = compile_transition(definition, entry)
+		end
+		definition.input_patterns = patterns
+		definition.input_player_indices = player_indices
+		definition.input_transition_kinds = kinds
+		definition.input_transitions = transitions
+	end
+	definition.input_event_handlers = nil
+	local layout<const> = root.execution_layout
+	if needs_slot then
+		local slot<const> = #layout + 1
+		definition.slot = slot
+		layout[slot] = definition
+	end
+	if definition.tags or definition.tag_derivations then root.has_tags = true end
+	if definition.state_count ~= 0 then
+		local ids<const> = definition.state_ids
+		local states<const> = definition.states
+		for i = 1, definition.state_count do
+			compile_definition_transitions(states[ids[i]])
+		end
+		definition.last_slot = #layout
+	end
+	if definition.has_subtree_frame_work then
+		definition.frame_evaluator = frame_program.bind_state_evaluator(definition, no_op)
+	end
+end
+
 function state_definition.new(id, def, root, parent)
-	local self<const> = setmetatable({}, state_definition)
+	local self<const> = {}
 	self.id = id
 	self.parent = parent
 	self.root = root or self
@@ -360,276 +606,6 @@ function state_definition.new(id, def, root, parent)
 		self.event_list = list
 	end
 	return self
-end
-
-assert_rebind_compatible = function(previous, replacement)
-	if previous.clock_source ~= replacement.clock_source then
-		error('cannot rebind state definition "' .. previous.def_id .. '": clock source changed.')
-	end
-	local previous_states<const> = previous.states
-	local previous_state_ids<const> = previous.state_ids
-	for i = 1, previous.state_count do
-		local state_id<const> = previous_state_ids[i]
-		local previous_child<const> = previous_states[state_id]
-		local replacement_child<const> = replacement.states[state_id]
-		if replacement_child == nil then
-			error('cannot rebind state definition "' .. previous.def_id .. '": state "' .. state_id .. '" was removed.')
-		end
-		if previous_child.is_concurrent ~= replacement_child.is_concurrent then
-			error('cannot rebind state definition "' .. previous_child.def_id .. '": concurrent role changed.')
-		end
-		assert_rebind_compatible(previous_child, replacement_child)
-	end
-	local replacement_states<const> = replacement.states
-	local replacement_state_ids<const> = replacement.state_ids
-	for i = 1, replacement.state_count do
-		local state_id<const> = replacement_state_ids[i]
-		if previous_states[state_id] == nil and replacement_states[state_id].is_concurrent then
-			error('cannot rebind state definition "' .. previous.def_id .. '": concurrent state "' .. state_id .. '" was added.')
-		end
-	end
-end
-
-local resolve_state_key<const> = function(definition, state_id)
-	local states<const> = definition.states
-	if states[state_id] then
-		return state_id
-	end
-	local underscore<const> = '_' .. state_id
-	if states[underscore] then
-		return underscore
-	end
-	local hash<const> = '#' .. state_id
-	if states[hash] then
-		return hash
-	end
-	return nil
-end
-
-local append_definition_path_segment<const> = function(plan, ctx, segment, path)
-	if ignored_relative_segments[segment] then
-		return ctx
-	end
-	if segment == '..' then
-		local count<const> = plan.count
-		if count > 0 then
-			plan[count * 2 - 1] = nil
-			plan[count * 2] = nil
-			plan.count = count - 1
-			return ctx.parent
-		end
-		if not ctx.parent then
-			error('path "' .. path .. '" attempts to go above root.')
-		end
-		plan.up = plan.up + 1
-		return ctx.parent
-	end
-	local key<const> = resolve_state_key(ctx, segment)
-	if not key then
-		local states<const> = ctx.states
-		if not states then
-			error('state "' .. tostring(ctx.id) .. '" does not define substates.')
-		end
-		local children<const> = {}
-		for child_id in pairs(states) do
-			children[#children + 1] = child_id
-		end
-		error('no state "' .. segment .. '" under "' .. tostring(ctx.def_id) .. '". children: ' .. table.concat(children, ', '))
-	end
-	local child<const> = ctx.states[key]
-	local count<const> = plan.count + 1
-	plan.count = count
-	plan[count * 2 - 1] = key
-	plan[count * 2] = child.is_concurrent
-	return child
-end
-
-local compile_definition_path_plan<const> = function(origin_definition, path)
-	local len<const> = #path
-	if len == 0 then
-		error('empty path is invalid.')
-	end
-	local i = 1
-	local absolute<const> = string.byte(path, 1) == 47
-	local plan<const> = { abs = absolute, up = 0, count = 0 }
-	local ctx = absolute and origin_definition.root or origin_definition
-	if absolute then
-		i = 2
-	elseif string.byte(path, 1) == 46 and string.byte(path, 2) == 47 then
-		i = 3
-	else
-		while string.byte(path, i) == 46 and string.byte(path, i + 1) == 46 and string.byte(path, i + 2) == 47 do
-			if not ctx.parent then
-				error('path "' .. path .. '" attempts to go above root.')
-			end
-			plan.up = plan.up + 1
-			ctx = ctx.parent
-			i = i + 3
-		end
-	end
-	while i <= len do
-		local byte<const> = string.byte(path, i)
-		if byte == 47 then
-			i = i + 1
-		elseif byte == 91 and string.byte(path, i + 1) == 39 then
-			i = i + 2
-			local segment = ''
-			local closed
-			while i <= len do
-				local character<const> = string.byte(path, i)
-				i = i + 1
-				if character == 92 then
-					if i <= len then
-						segment = segment .. string.char(string.byte(path, i))
-						i = i + 1
-					end
-				elseif character == 39 then
-					if string.byte(path, i) ~= 93 then
-						error('unterminated quoted segment in path "' .. path .. '".')
-					end
-					i = i + 1
-					closed = true
-					break
-				else
-					segment = segment .. string.char(character)
-				end
-			end
-			if not closed then
-				error('unterminated quoted segment in path "' .. path .. '".')
-			end
-			ctx = append_definition_path_segment(plan, ctx, segment, path)
-		else
-			local start<const> = i
-			while i <= len and string.byte(path, i) ~= 47 do
-				i = i + 1
-			end
-			ctx = append_definition_path_segment(plan, ctx, string.sub(path, start, i - 1), path)
-		end
-	end
-	if not absolute and plan.up == 0 and plan.count == 0 then
-		error('empty path is invalid.')
-	end
-	return plan
-end
-
-local get_definition_path_plan<const> = function(origin_definition, path)
-	local cache = origin_definition.path_plans
-	if cache then
-		local cached<const> = cache[path]
-		if cached then
-			return cached
-		end
-	else
-		cache = {}
-		origin_definition.path_plans = cache
-	end
-	local plan<const> = compile_definition_path_plan(origin_definition, path)
-	cache[path] = plan
-	return plan
-end
-
-local compile_transition<const> = function(definition, spec)
-	local action = spec
-	if type(action) == 'table' then
-		action = action.go
-	end
-	if type(action) == 'string' then
-		if action == no_op then
-			return transition_no_op
-		end
-		return transition_path, get_definition_path_plan(definition, action)
-	end
-	return transition_callback, action
-end
-
--- Number the mutable records in preorder. A compound's interval covers only
--- its own execution storage and that of descendants, not its stateless leaves.
-compile_definition_transitions = function(definition)
-	local root<const> = definition.root
-	local needs_slot = definition == root or definition.state_count ~= 0
-		or definition.data ~= nil or definition.input_handler_count ~= 0
-	for _, handler in pairs(definition.on) do
-		handler.kind, handler.transition = compile_transition(definition, handler.source)
-		handler.source = nil
-	end
-	local timelines<const> = definition.timelines
-	if timelines ~= nil then
-		local bindings<const> = {}
-		for key, config in pairs(timelines) do
-			local on_finished
-			if config.on_finished ~= nil then
-				local kind<const>, transition<const> = compile_transition(definition, config.on_finished)
-				on_finished = function(_target, machine)
-					machine:enter_critical_section()
-					machine:execute_transition(definition, kind, transition)
-					machine:leave_critical_section()
-				end
-			end
-			local binding<const> = {
-				id = config.id or key,
-				def = config.def,
-				autoplay = config.autoplay == nil or config.autoplay,
-				stop_on_exit = config.stop_on_exit == nil or config.stop_on_exit,
-				target_path = config.target_path,
-				play_options = config.play_options,
-				on_finished = on_finished,
-			}
-			bindings[#bindings + 1] = binding
-			if config.def then
-				if root.registrations == nil then root.registrations = {} end
-				local registrations<const> = root.registrations
-				registrations[#registrations + 1] = binding
-			end
-			if config.target_path ~= nil then
-				needs_slot = true
-				definition.has_target_paths = true
-			end
-		end
-		definition.timelines = bindings
-	end
-	local input_handlers<const> = definition.input_event_handlers
-	local input_count<const> = definition.input_handler_count
-	if input_count ~= 0 then
-		local patterns<const> = {}
-		local player_indices
-		local kinds<const> = {}
-		local transitions<const> = {}
-		for i = 1, input_count do
-			local entry<const> = input_handlers[i]
-			patterns[i] = entry.pattern
-			local entry_player_index<const> = entry.player_index
-			if entry_player_index ~= nil then
-				if player_indices == nil then
-					player_indices = {}
-				end
-				player_indices[i] = entry_player_index
-			end
-			kinds[i], transitions[i] = compile_transition(definition, entry)
-		end
-		definition.input_patterns = patterns
-		definition.input_player_indices = player_indices
-		definition.input_transition_kinds = kinds
-		definition.input_transitions = transitions
-	end
-	definition.input_event_handlers = nil
-	local layout<const> = root.execution_layout
-	if needs_slot then
-		local slot<const> = #layout + 1
-		definition.slot = slot
-		layout[slot] = definition
-	end
-	if definition.tags or definition.tag_derivations then root.has_tags = true end
-	if definition.state_count ~= 0 then
-		local ids<const> = definition.state_ids
-		local states<const> = definition.states
-		for i = 1, definition.state_count do
-			compile_definition_transitions(states[ids[i]])
-		end
-		definition.last_slot = #layout
-	end
-	if definition.has_subtree_frame_work then
-		definition.frame_evaluator = frame_program.bind_state_evaluator(definition, no_op)
-	end
 end
 
 return {

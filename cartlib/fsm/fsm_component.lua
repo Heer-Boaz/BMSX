@@ -283,7 +283,7 @@ end
 -- machine.
 function fsm_component:transition_to(path)
 	local bound<const> = self:bind_state_path(path)
-	bound[1]:queue_transition(bound[1].definition, bound[2])
+	bound[1]:queue_transition(bound[2])
 end
 
 function fsm_component:dispose()

@@ -9,18 +9,14 @@ local frame_program<const> = require('cartlib/fsm/frame_program')
 
 local execution<const> = { active_frame_work = false }
 execution.__index = execution
-local history_capacity<const> = 10
 
 -- Callbacks receive (actor, state, ...). Stateless identity is the shared
 -- definition in that actor's machine. A declared mutable state gets a stable
 -- record, never a cursor reused for another child on the next transition.
 local bind_record<const> = function(self, def, record)
-	if def.state_count ~= 0 and record._hist == nil then
-		record.current_id = def.initial
-		record._hist = {}
-		record._hist_head = 0
-		record._hist_size = 0
-	end
+	-- Rebinding preserves the live selection. A former leaf has no
+	-- selected child until explicit navigation or ordinary re-entry.
+	if not self.started and def.state_count ~= 0 then record.current_id = def.initial end
 	if def.data == nil then
 		record.data = nil
 	elseif record.data == nil then
@@ -59,9 +55,7 @@ function execution.new(definition, target, frame_work_owner, frame_work_changed)
 		target = target,
 		frame_work_owner = frame_work_owner,
 		frame_work_changed = frame_work_changed,
-		transition_queue_origins = { false },
-		transition_queue_plans = { false },
-		transition_queue_count = 0,
+		transition_queue = {},
 		critical_section_counter = 0,
 	}, execution)
 	local layout<const> = definition.execution_layout
@@ -156,7 +150,7 @@ end
 
 function execution:leave_critical_section()
 	self.critical_section_counter = self.critical_section_counter - 1
-	if self.critical_section_counter == 0 and self.transition_queue_count ~= 0 then
+	if self.critical_section_counter == 0 and self.transition_queue[1] ~= nil then
 		self:process_transition_queue()
 		return true
 	end
@@ -164,7 +158,7 @@ end
 
 function execution:execute_transition(def, kind, transition, payload, emitter, event_type)
 	if kind == fsm.transition_path then
-		self:queue_transition(def, transition)
+		self:queue_transition(transition)
 	elseif kind == fsm.transition_callback then
 		local next_state<const> = transition(self.target, def.slot and self[def.slot] or def, payload, emitter, event_type)
 		if next_state and next_state ~= fsm.no_op then self:transition_to(next_state, def) end
@@ -179,8 +173,6 @@ local reset_region<const> = function(self, def)
 		local child<const>, record<const> = layout[i], self[i]
 		if child.state_count ~= 0 then
 			record.current_id = child.initial
-			record._hist_head = 0
-			record._hist_size = 0
 		end
 		if child.data then
 			clear_map(record.data)
@@ -195,9 +187,8 @@ local enter_children
 enter_children = function(self, def, plan, index)
 	local key
 	if plan and index <= plan.count then key = plan[index * 2 - 1] end
-	local entered = true
 	if key ~= nil and not plan[index * 2] then
-		entered = self:transition_to_state(def, key, plan, index + 1)
+		self:transition_to_state(def, key, plan, index + 1)
 	else
 		local child<const> = def.states[self[def.slot].current_id]
 		if child then
@@ -210,13 +201,12 @@ enter_children = function(self, def, plan, index)
 		enter(self, child)
 		if child.state_count ~= 0 then
 			if child.id == key then
-				if not enter_children(self, child, plan, index + 1) then entered = false end
+				enter_children(self, child, plan, index + 1)
 			else
 				enter_children(self, child)
 			end
 		end
 	end
-	return entered
 end
 
 function execution:start()
@@ -244,25 +234,28 @@ leave = function(self, def, exiting, stop)
 	deactivate(self, def, stop)
 end
 
-function execution:transition_to_state(parent, id, plan, index)
+function execution:transition_to_state(parent, id, plan, index, request)
 	local region<const> = self[parent.slot]
 	local previous_id<const> = region.current_id
-	if previous_id == id then return true end
 	local previous<const>, child<const> = parent.states[previous_id], parent.states[id]
 	if (previous and previous.can_exit and not previous.can_exit(self.target, region))
 		or (child.can_enter and not child.can_enter(self.target, child.slot and self[child.slot] or child)) then
 		blua32.trace(self, 'fsm.transition', parent, previous, child, false)
-		return false
+		return
 	end
-	self:enter_critical_section()
 	if previous then
 		leave(self, previous, true, true)
-		local tail<const> = (region._hist_head + region._hist_size) % history_capacity
-		region._hist[tail + 1] = previous_id
-		if region._hist_size < history_capacity then
-			region._hist_size = region._hist_size + 1
-		else
-			region._hist_head = (region._hist_head + 1) % history_capacity
+		-- The first changed region owns the exit. Descendant entries on
+		-- this plan have no previous selection. Retire only competing
+		-- requests from the exited branch, not independent regions.
+		local queue<const> = self.transition_queue
+		for i = request + 1, #queue do
+			local pending<const> = queue[i]
+			if pending then
+				local source = pending.origin
+				while source and source ~= previous do source = source.parent end
+				if source then queue[i] = false end
+			end
 		end
 		if self.definition.has_tags then tags.adjust(self, previous, -1) end
 	end
@@ -270,89 +263,50 @@ function execution:transition_to_state(parent, id, plan, index)
 	blua32.trace(self, 'fsm.transition', parent, previous, child, true)
 	if child.state_count ~= 0 then
 		reset_region(self, child)
-		if plan then
-			local ctx = child
-			for i = index, plan.count do
-				if not plan[i * 2] then self[ctx.slot].current_id = nil end
-				ctx = ctx.states[plan[i * 2 - 1]]
-			end
+		local ctx = child
+		for i = index, plan.count do
+			if not plan[i * 2] then self[ctx.slot].current_id = nil end
+			ctx = ctx.states[plan[i * 2 - 1]]
 		end
 	end
 	if self.definition.has_tags then tags.adjust(self, child, 1) end
 	enter(self, child)
-	local entered = true
-	if child.state_count ~= 0 then entered = enter_children(self, child, plan, index) end
-	self:leave_critical_section()
-	return entered
-end
-
-function execution:pop_and_transition(origin)
-	local def = origin or self.definition
-	while def do
-		if def.state_count ~= 0 then
-			local region<const> = self[def.slot]
-			if region._hist_size ~= 0 then
-				region._hist_size = region._hist_size - 1
-				local index<const> = (region._hist_head + region._hist_size) % history_capacity + 1
-				self:queue_transition(def.states[region._hist[index]], false)
-				return
-			end
-		end
-		def = def.parent
-	end
-end
-
-function execution:get_history_snapshot()
-	local out<const> = {}
-	if self._hist then
-		for i = 1, self._hist_size do
-			out[i] = self._hist[(self._hist_head + i - 1) % history_capacity + 1]
-		end
-	end
-	return out
+	if child.state_count ~= 0 then enter_children(self, child, plan, index) end
 end
 
 function execution:transition_to(path, origin)
-	local def<const> = origin or self.definition
-	self:queue_transition(def, fsm.bind_state_path(def, path))
+	self:queue_transition(fsm.bind_state_path(origin or self.definition, path))
 end
 
--- Retain the definition at the point of request, not a cursor that might
--- already point elsewhere when a nested callback returns. History names a
--- direct child (no path plan), so it needs no prebuilt plan per state.
-function execution:queue_transition(origin, plan)
-	local index<const> = self.transition_queue_count + 1
-	self.transition_queue_count = index
-	self.transition_queue_origins[index] = origin
-	self.transition_queue_plans[index] = plan
+-- Plans already belong to a source definition. Append references, never
+-- per-request records. A cancelled request keeps its position until drain.
+function execution:queue_transition(plan)
+	local queue<const> = self.transition_queue
+	queue[#queue + 1] = plan
 	if self.critical_section_counter == 0 then self:process_transition_queue() end
 end
 
 function execution:process_transition_queue()
-	self.critical_section_counter = self.critical_section_counter + 1
-	local origins<const>, plans<const> = self.transition_queue_origins, self.transition_queue_plans
+	self.critical_section_counter = 1
+	local queue<const> = self.transition_queue
 	local i = 1
-	while i <= self.transition_queue_count do
-		local origin<const>, plan<const> = origins[i], plans[i]
-		origins[i], plans[i] = false, false
+	while queue[i] ~= nil do
+		local plan<const> = queue[i]
 		if plan then
-			local ctx = plan.abs and self.definition or origin
-			for n = 1, plan.up do ctx = ctx.parent end
+			local ctx = plan.start
 			for n = 1, plan.count do
 				local key<const> = plan[n * 2 - 1]
 				if not plan[n * 2] and self[ctx.slot].current_id ~= key then
-					self:transition_to_state(ctx, key, plan, n + 1)
+					self:transition_to_state(ctx, key, plan, n + 1, i)
 					break
 				end
 				ctx = ctx.states[key]
 			end
-		else
-			self:transition_to_state(origin.parent, origin.id)
 		end
 		i = i + 1
 	end
-	self.transition_queue_count = 0
-	self.critical_section_counter = self.critical_section_counter - 1
+	for j = i - 1, 1, -1 do queue[j] = nil end
+	self.critical_section_counter = 0
 	frame_program.refresh(self)
 	if self.definition.has_tags then tags.sync(self) end
 end
@@ -382,21 +336,22 @@ dispatch = function(self, def, name, payload, emitter, emitter_id)
 	if not handler or (not handler.unfiltered and emitter_id ~= (handler.emitter or self.target.id)) then
 		return false
 	end
-	self:enter_critical_section()
 	self:execute_transition(def, handler.kind, handler.transition, payload, emitter, name)
-	self:leave_critical_section()
 	return true
 end
 
 function execution:dispatch_event(name, payload, emitter, emitter_id)
-	return dispatch(self, self.definition, name, payload, emitter, emitter_id)
+	self:enter_critical_section()
+	local handled<const> = dispatch(self, self.definition, name, payload, emitter, emitter_id)
+	self:leave_critical_section()
+	return handled
 end
 
 function execution:update()
 	self.critical_section_counter = 1
 	self.definition.frame_evaluator(self)
 	self.critical_section_counter = 0
-	if self.transition_queue_count ~= 0 then self:process_transition_queue() end
+	if self.transition_queue[1] ~= nil then self:process_transition_queue() end
 end
 
 -- Slots are private to a compiled layout. Match retained records by the
