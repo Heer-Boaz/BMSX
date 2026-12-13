@@ -7,7 +7,6 @@ local syntax<const> = syntax_factory.syntax
 local block<const> = syntax_factory.block
 local identifier<const> = syntax_factory.identifier
 local generated_symbol<const> = syntax_factory.generated_symbol
-local reference<const> = syntax_factory.reference
 local numeric_literal<const> = syntax_factory.number_literal
 local member_expression<const> = syntax_factory.member_expression
 local index_expression<const> = syntax_factory.index_expression
@@ -75,97 +74,97 @@ local track_families<const> = {
 }
 
 local evaluator_parameters<const> = function(channels, analysis)
-	local parameters<const> = { reference(symbols.entry) }
+	local parameters<const> = { symbols.entry }
 	if #channels.linear_tracks > 0 or #channels.cubic_tracks > 0 then
-		parameters[#parameters + 1] = reference(symbols.frame)
+		parameters[#parameters + 1] = symbols.frame
 	end
 	if #channels.linear_time_tracks > 0 or #channels.cubic_time_tracks > 0 then
-		parameters[#parameters + 1] = reference(symbols.time_ms)
+		parameters[#parameters + 1] = symbols.time_ms
 	end
 	if (#channels.linear_tracks > 0 or #channels.cubic_tracks > 0)
 	and analysis.callback_functions == nil then
-		parameters[#parameters + 1] = reference(symbols.flags)
+		parameters[#parameters + 1] = symbols.flags
 	end
 	if (#channels.linear_tracks > 0 or #channels.cubic_tracks > 0)
 	and analysis.callback_functions ~= nil then
-		parameters[#parameters + 1] = reference(symbols.sample)
+		parameters[#parameters + 1] = symbols.sample
 	end
 	if analysis.callback_functions ~= nil then
-		parameters[#parameters + 1] = reference(symbols.evaluation)
+		parameters[#parameters + 1] = symbols.evaluation
 	end
 	return parameters
 end
 
 local emit_locals<const> = function(statements, analysis, has_cubic_tracks)
 	if analysis.has_key_arrays then
-		statements[#statements + 1] = local_statement(reference(symbols.keys), nil, false)
+		statements[#statements + 1] = local_statement(symbols.keys, nil, false)
 	end
-	statements[#statements + 1] = local_statement(reference(symbols.value), nil, false)
+	statements[#statements + 1] = local_statement(symbols.value, nil, false)
 	if analysis.callback_functions ~= nil then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.params),
-			member_expression(reference(symbols.entry), 'params'),
+			symbols.params,
+			member_expression(symbols.entry, 'params'),
 			false
 		)
 	end
 	if analysis.has_primary_binding then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.primary_binding),
-			member_expression(reference(symbols.entry), 'primary_binding'),
+			symbols.primary_binding,
+			member_expression(symbols.entry, 'primary_binding'),
 			false
 		)
 	end
 	if analysis.has_secondary_binding then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.bindings),
-			member_expression(reference(symbols.entry), 'bindings'),
+			symbols.bindings,
+			member_expression(symbols.entry, 'bindings'),
 			false
 		)
 	end
 	if analysis.cached_segment_count > 0 then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.cached_segments),
-			member_expression(reference(symbols.entry), analysis.segment_member),
+			symbols.cached_segments,
+			member_expression(symbols.entry, analysis.segment_member),
 			false
 		)
 	end
 	if analysis.max_key_count > 1 then
-		statements[#statements + 1] = local_statement(reference(symbols.first_key), nil, false)
-		statements[#statements + 1] = local_statement(reference(symbols.last_key), nil, false)
+		statements[#statements + 1] = local_statement(symbols.first_key, nil, false)
+		statements[#statements + 1] = local_statement(symbols.last_key, nil, false)
 	end
 	if analysis.max_key_count > 2 then
-		statements[#statements + 1] = local_statement(reference(symbols.key), nil, false)
-		statements[#statements + 1] = local_statement(reference(symbols.low), nil, false)
-		statements[#statements + 1] = local_statement(reference(symbols.high), nil, false)
-		statements[#statements + 1] = local_statement(reference(symbols.middle), nil, false)
+		statements[#statements + 1] = local_statement(symbols.key, nil, false)
+		statements[#statements + 1] = local_statement(symbols.low, nil, false)
+		statements[#statements + 1] = local_statement(symbols.high, nil, false)
+		statements[#statements + 1] = local_statement(symbols.middle, nil, false)
 	end
 	if has_cubic_tracks then
-		statements[#statements + 1] = local_statement(reference(symbols.u), nil, false)
+		statements[#statements + 1] = local_statement(symbols.u, nil, false)
 	end
 end
 
 local emit_segment_search<const> = function(statements, track, position_key, key_count)
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.key),
+		symbols.key,
 		index_expression(
-			reference(symbols.cached_segments),
+			symbols.cached_segments,
 			numeric_literal(track.cached_segment_index)
 		)
 	)
 	local search_body<const> = {
-		assignment_statement(reference(symbols.low), numeric_literal(1)),
-		assignment_statement(reference(symbols.high), numeric_literal(key_count + 1)),
+		assignment_statement(symbols.low, numeric_literal(1)),
+		assignment_statement(symbols.high, numeric_literal(key_count + 1)),
 		while_statement(
-			binary_expression(syntax.binary_less, reference(symbols.low), reference(symbols.high)),
+			binary_expression(syntax.binary_less, symbols.low, symbols.high),
 			block({
 				assignment_statement(
-					reference(symbols.middle),
+					symbols.middle,
 					binary_expression(
 						syntax.binary_floor_divide,
 						binary_expression(
 							syntax.binary_add,
-							reference(symbols.low),
-							reference(symbols.high)
+							symbols.low,
+							symbols.high
 						),
 						numeric_literal(2)
 					)
@@ -175,45 +174,45 @@ local emit_segment_search<const> = function(statements, track, position_key, key
 						binary_expression(
 							syntax.binary_less_equal,
 							member_expression(
-								index_expression(reference(symbols.keys), reference(symbols.middle)),
+								index_expression(symbols.keys, symbols.middle),
 								position_key
 							),
-							reference(symbols.position)
+							symbols.position
 						),
 						block({
 							assignment_statement(
-								reference(symbols.low),
+								symbols.low,
 								binary_expression(
 									syntax.binary_add,
-									reference(symbols.middle),
+									symbols.middle,
 									numeric_literal(1)
 								)
 							),
 						})
 					),
 					else_clause(block({
-						assignment_statement(reference(symbols.high), reference(symbols.middle)),
+						assignment_statement(symbols.high, symbols.middle),
 					})),
 				}),
 			})
 		),
 		assignment_statement(
-			reference(symbols.key),
+			symbols.key,
 			index_expression(
-				reference(symbols.keys),
+				symbols.keys,
 				binary_expression(
 					syntax.binary_subtract,
-					reference(symbols.low),
+					symbols.low,
 					numeric_literal(1)
 				)
 			)
 		),
 		assignment_statement(
 			index_expression(
-				reference(symbols.cached_segments),
+				symbols.cached_segments,
 				numeric_literal(track.cached_segment_index)
 			),
-			reference(symbols.key)
+			symbols.key
 		),
 	}
 	statements[#statements + 1] = if_statement({
@@ -222,13 +221,13 @@ local emit_segment_search<const> = function(statements, track, position_key, key
 				syntax.binary_or,
 				binary_expression(
 					syntax.binary_less,
-					reference(symbols.position),
-					member_expression(reference(symbols.key), position_key)
+					symbols.position,
+					member_expression(symbols.key, position_key)
 				),
 				binary_expression(
 					syntax.binary_greater_equal,
-					reference(symbols.position),
-					member_expression(reference(symbols.key), 'segment_end')
+					symbols.position,
+					member_expression(symbols.key, 'segment_end')
 				)
 			),
 			block(search_body)
@@ -239,20 +238,20 @@ end
 local emit_interpolation<const> = function(statements, position_key, cubic, key_symbol)
 	local position_delta<const> = binary_expression(
 		syntax.binary_subtract,
-		reference(symbols.position),
-		member_expression(reference(key_symbol), position_key)
+		symbols.position,
+		member_expression(key_symbol, position_key)
 	)
 	if cubic then
 		statements[#statements + 1] = assignment_statement(
-			reference(symbols.u),
+			symbols.u,
 			binary_expression(
 				syntax.binary_multiply,
 				position_delta,
-				member_expression(reference(key_symbol), 'span_inv')
+				member_expression(key_symbol, 'span_inv')
 			)
 		)
 		statements[#statements + 1] = assignment_statement(
-			reference(symbols.value),
+			symbols.value,
 			binary_expression(
 				syntax.binary_add,
 				binary_expression(
@@ -265,34 +264,34 @@ local emit_interpolation<const> = function(statements, position_key, cubic, key_
 								syntax.binary_add,
 								binary_expression(
 									syntax.binary_multiply,
-									member_expression(reference(key_symbol), 'cubic3'),
-									reference(symbols.u)
+									member_expression(key_symbol, 'cubic3'),
+									symbols.u
 								),
-								member_expression(reference(key_symbol), 'cubic2')
+								member_expression(key_symbol, 'cubic2')
 							),
-							reference(symbols.u)
+							symbols.u
 						),
-						member_expression(reference(key_symbol), 'cubic1')
+						member_expression(key_symbol, 'cubic1')
 					),
-					reference(symbols.u)
+					symbols.u
 				),
-				member_expression(reference(key_symbol), 'value')
+				member_expression(key_symbol, 'value')
 			)
 		)
 		return
 	end
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.value),
+		symbols.value,
 		binary_expression(
 			syntax.binary_add,
-			member_expression(reference(key_symbol), 'value'),
+			member_expression(key_symbol, 'value'),
 			binary_expression(
 				syntax.binary_multiply,
-				member_expression(reference(key_symbol), 'value_delta'),
+				member_expression(key_symbol, 'value_delta'),
 				binary_expression(
 					syntax.binary_multiply,
 					position_delta,
-					member_expression(reference(key_symbol), 'span_inv')
+					member_expression(key_symbol, 'span_inv')
 				)
 			)
 		)
@@ -305,26 +304,26 @@ local emit_track_sample<const> = function(statements, track, position_key, cubic
 		local value_source
 		if resolved_track_symbols == nil then
 			value_source = member_expression(
-				index_expression(reference(symbols.keys), numeric_literal(1)),
+				index_expression(symbols.keys, numeric_literal(1)),
 				'value'
 			)
 		else
-			value_source = reference(resolved_track_symbols.value)
+			value_source = resolved_track_symbols.value
 		end
 		statements[#statements + 1] = assignment_statement(
-			reference(symbols.value),
+			symbols.value,
 			value_source
 		)
 		return
 	end
 	local first_key_source
 	if resolved_track_symbols == nil then
-		first_key_source = index_expression(reference(symbols.keys), numeric_literal(1))
+		first_key_source = index_expression(symbols.keys, numeric_literal(1))
 	else
-		first_key_source = reference(resolved_track_symbols.first_key)
+		first_key_source = resolved_track_symbols.first_key
 	end
 	statements[#statements + 1] = assignment_statement(
-		reference(symbols.first_key),
+		symbols.first_key,
 		first_key_source
 	)
 	local final_segment<const> = {}
@@ -334,47 +333,47 @@ local emit_track_sample<const> = function(statements, track, position_key, cubic
 		interpolation_key_symbol = symbols.key
 	end
 	if track.interpolation == 'step' then
-		final_segment[#final_segment + 1] = assignment_statement(reference(symbols.value),
-			member_expression(reference(interpolation_key_symbol), 'value'))
+		final_segment[#final_segment + 1] = assignment_statement(symbols.value,
+			member_expression(interpolation_key_symbol, 'value'))
 	else
 		emit_interpolation(final_segment, position_key, cubic, interpolation_key_symbol)
 	end
 	local last_key_source
 	if resolved_track_symbols == nil then
-		last_key_source = index_expression(reference(symbols.keys), numeric_literal(key_count))
+		last_key_source = index_expression(symbols.keys, numeric_literal(key_count))
 	else
-		last_key_source = reference(resolved_track_symbols.last_key)
+		last_key_source = resolved_track_symbols.last_key
 	end
 	statements[#statements + 1] = if_statement({
 		if_clause(
 			binary_expression(
 				syntax.binary_less_equal,
-				reference(symbols.position),
-				member_expression(reference(symbols.first_key), position_key)
+				symbols.position,
+				member_expression(symbols.first_key, position_key)
 			),
 			block({
 				assignment_statement(
-					reference(symbols.value),
-					member_expression(reference(symbols.first_key), 'value')
+					symbols.value,
+					member_expression(symbols.first_key, 'value')
 				),
 			})
 		),
 		else_clause(block({
 			assignment_statement(
-				reference(symbols.last_key),
+				symbols.last_key,
 				last_key_source
 			),
 			if_statement({
 				if_clause(
 					binary_expression(
 						syntax.binary_greater_equal,
-						reference(symbols.position),
-						member_expression(reference(symbols.last_key), position_key)
+						symbols.position,
+						member_expression(symbols.last_key, position_key)
 					),
 					block({
 						assignment_statement(
-							reference(symbols.value),
-							member_expression(reference(symbols.last_key), 'value')
+							symbols.value,
+							member_expression(symbols.last_key, 'value')
 						),
 					})
 				),
@@ -395,36 +394,36 @@ local emit_track<const> = function(
 )
 	if source_keys ~= nil then
 		statements[#statements + 1] = assignment_statement(
-			reference(symbols.keys),
+			symbols.keys,
 			source_keys
 		)
 	end
 	emit_track_sample(statements, track, position_key, cubic, resolved_track_symbols)
 	local binding
 	if track.binding_index == 1 then
-		binding = reference(symbols.primary_binding)
+		binding = symbols.primary_binding
 	else
-		binding = index_expression(reference(symbols.bindings), numeric_literal(track.binding_index))
+		binding = index_expression(symbols.bindings, numeric_literal(track.binding_index))
 	end
 	if track.writer_index ~= nil then
 		statements[#statements + 1] = call_statement(call_expression(
-			index_expression(member_expression(reference(symbols.entry), 'channel_writers'), numeric_literal(track.writer_index)),
-			{ binding, reference(symbols.value) }))
+			index_expression(member_expression(symbols.entry, 'channel_writers'), numeric_literal(track.writer_index)),
+			{ binding, symbols.value }))
 	elseif track.apply ~= nil then
 		statements[#statements + 1] = call_statement(call_expression(
-			reference(callback_symbols[track.callback_index]),
+			callback_symbols[track.callback_index],
 			{
 				binding,
-				reference(symbols.value),
-				reference(symbols.params),
-				reference(symbols.evaluation),
+				symbols.value,
+				symbols.params,
+				symbols.evaluation,
 			}
 		))
 	else
 		statements[#statements + 1] = assignment_statement(
-			index_path(index_expression(member_expression(reference(symbols.entry), 'output_receivers'),
+			index_path(index_expression(member_expression(symbols.entry, 'output_receivers'),
 				numeric_literal(track.output_index)), { track.path[#track.path] }),
-			reference(symbols.value)
+			symbols.value
 		)
 	end
 end
@@ -446,11 +445,11 @@ local emit_tracks<const> = function(
 			if #track.keys <= 2 then
 				resolved_track_symbols = family.single_symbols
 			else
-				source_keys = reference(family.single_symbols.keys)
+				source_keys = family.single_symbols.keys
 			end
 		else
 			source_keys = index_expression(
-				reference(family.track_list_symbol),
+				family.track_list_symbol,
 				numeric_literal(track_index)
 			)
 		end
@@ -479,8 +478,8 @@ local emit_frame_lane<const> = function(
 	local body<const> = {}
 	if analysis.frame_max_key_count > 1 then
 		body[#body + 1] = local_statement(
-			reference(symbols.position),
-			reference(symbols.frame),
+			symbols.position,
+			symbols.frame,
 			true
 		)
 	end
@@ -488,13 +487,13 @@ local emit_frame_lane<const> = function(
 	emit_tracks(body, cubic_frame_family, channels.cubic_tracks, 'frame', true, callback_symbols)
 	local sample_condition
 	if analysis.callback_functions ~= nil then
-		sample_condition = reference(symbols.sample)
+		sample_condition = symbols.sample
 	else
 		sample_condition = binary_expression(
 			syntax.binary_not_equal,
 			binary_expression(
 				syntax.binary_bitwise_and,
-				reference(symbols.flags),
+				symbols.flags,
 				numeric_literal(sample_flag)
 			),
 			numeric_literal(0)
@@ -511,8 +510,8 @@ local emit_time_lane<const> = function(statements, channels, analysis, callback_
 	end
 	if analysis.time_max_key_count > 1 then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.position),
-			reference(symbols.time_ms),
+			symbols.position,
+			symbols.time_ms,
 			true
 		)
 	end
@@ -537,9 +536,9 @@ end
 local emit_single_track_captures<const> = function(statements, family, track)
 	local single_symbols<const> = family.single_symbols
 	statements[#statements + 1] = local_statement(
-		reference(single_symbols.keys),
+		single_symbols.keys,
 		member_expression(
-			reference(symbols.source_channels),
+			symbols.source_channels,
 			family.single_track_member
 		),
 		true
@@ -547,22 +546,22 @@ local emit_single_track_captures<const> = function(statements, family, track)
 	local key_count<const> = #track.keys
 	if key_count == 1 then
 		statements[#statements + 1] = local_statement(
-			reference(single_symbols.value),
+			single_symbols.value,
 			member_expression(
-				index_expression(reference(single_symbols.keys), numeric_literal(1)),
+				index_expression(single_symbols.keys, numeric_literal(1)),
 				'value'
 			),
 			true
 		)
 	elseif key_count == 2 then
 		statements[#statements + 1] = local_statement(
-			reference(single_symbols.first_key),
-			index_expression(reference(single_symbols.keys), numeric_literal(1)),
+			single_symbols.first_key,
+			index_expression(single_symbols.keys, numeric_literal(1)),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			reference(single_symbols.last_key),
-			index_expression(reference(single_symbols.keys), numeric_literal(2)),
+			single_symbols.last_key,
+			index_expression(single_symbols.keys, numeric_literal(2)),
 			true
 		)
 	end
@@ -574,7 +573,7 @@ function scalar_channel_syntax.build(channels, analysis, sample_flag)
 	local callback_symbols<const> = {}
 	if callback_functions ~= nil then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.scalar_callbacks),
+			symbols.scalar_callbacks,
 			identifier('scalar_callbacks'),
 			true
 		)
@@ -582,8 +581,8 @@ function scalar_channel_syntax.build(channels, analysis, sample_flag)
 			local callback_symbol<const> = generated_symbol('scalar_callback')
 			callback_symbols[index] = callback_symbol
 			statements[#statements + 1] = local_statement(
-				reference(callback_symbol),
-				index_expression(reference(symbols.scalar_callbacks), numeric_literal(index)),
+				callback_symbol,
+				index_expression(symbols.scalar_callbacks, numeric_literal(index)),
 				true
 			)
 		end
@@ -609,9 +608,9 @@ function scalar_channel_syntax.build(channels, analysis, sample_flag)
 			)
 		elseif track_count > 1 then
 			factory_body[#factory_body + 1] = local_statement(
-				reference(family.track_list_symbol),
+				family.track_list_symbol,
 				member_expression(
-					reference(symbols.source_channels),
+					symbols.source_channels,
 					family.track_list_member
 				),
 				true
@@ -626,7 +625,7 @@ function scalar_channel_syntax.build(channels, analysis, sample_flag)
 	})
 	statements[#statements + 1] = return_statement({
 		function_expression(
-			{ reference(symbols.source_channels) },
+			{ symbols.source_channels },
 			block(factory_body)
 		),
 	})
@@ -641,48 +640,48 @@ function scalar_channel_syntax.build_spatial(group, analysis)
 	local body<const> = {}
 	if analysis.max_key_count > 0 then
 		emit_locals(body, analysis, analysis.has_cubic_tracks)
-		body[#body + 1] = local_statement(reference(symbols.position), nil, false)
+		body[#body + 1] = local_statement(symbols.position, nil, false)
 	end
 	local target
 	if group.binding_index == 1 then
-		target = member_expression(reference(symbols.entry), 'primary_binding')
+		target = member_expression(symbols.entry, 'primary_binding')
 	else
-		target = index_expression(member_expression(reference(symbols.entry), 'bindings'), numeric_literal(group.binding_index))
+		target = index_expression(member_expression(symbols.entry, 'bindings'), numeric_literal(group.binding_index))
 	end
-	body[#body + 1] = local_statement(reference(state), target, true)
-	local arguments<const> = { reference(state) }
+	body[#body + 1] = local_statement(state, target, true)
+	local arguments<const> = { state }
 	for index = 1, #group.fields do
 		local output<const> = generated_symbol('coefficient')
 		local channel<const> = group.channels[index]
 		if channel == nil then
-			body[#body + 1] = local_statement(reference(output),
-				member_expression(reference(state), group.members[index]), false)
+			body[#body + 1] = local_statement(output,
+				member_expression(state, group.members[index]), false)
 		elseif channel.keys == nil then
-			body[#body + 1] = local_statement(reference(output), numeric_literal(channel.constant), false)
+			body[#body + 1] = local_statement(output, numeric_literal(channel.constant), false)
 		else
 			local samples<const> = {}
-			samples[#samples + 1] = assignment_statement(reference(symbols.keys), index_expression(reference(source), numeric_literal(index)))
+			samples[#samples + 1] = assignment_statement(symbols.keys, index_expression(source, numeric_literal(index)))
 			local position_key<const> = channel.time_domain and 'time_ms' or 'frame'
-			samples[#samples + 1] = assignment_statement(reference(symbols.position),
-				reference(channel.time_domain and symbols.time_ms or symbols.frame))
+			samples[#samples + 1] = assignment_statement(symbols.position,
+				channel.time_domain and symbols.time_ms or symbols.frame)
 			emit_track_sample(samples, channel, position_key, channel.interpolation == 'cubic', nil)
 			if group.mixed_domain and not channel.time_domain then
-				body[#body + 1] = local_statement(reference(output),
-					member_expression(reference(state), group.members[index]), false)
-				samples[#samples + 1] = assignment_statement(reference(output), reference(symbols.value))
-				body[#body + 1] = if_statement({ if_clause(reference(symbols.sample), block(samples)) })
+				body[#body + 1] = local_statement(output,
+					member_expression(state, group.members[index]), false)
+				samples[#samples + 1] = assignment_statement(output, symbols.value)
+				body[#body + 1] = if_statement({ if_clause(symbols.sample, block(samples)) })
 			else
 				for sample_index = 1, #samples do body[#body + 1] = samples[sample_index] end
-				body[#body + 1] = local_statement(reference(output), reference(symbols.value), false)
+				body[#body + 1] = local_statement(output, symbols.value, false)
 			end
 		end
-		arguments[#arguments + 1] = reference(output)
+		arguments[#arguments + 1] = output
 	end
 	body[#body + 1] = call_statement(call_expression(
-		index_expression(member_expression(reference(symbols.entry), 'channel_writers'), numeric_literal(group.writer_index)), arguments))
-	local parameters<const> = { reference(symbols.entry), reference(symbols.frame), reference(symbols.time_ms) }
-	if group.mixed_domain then parameters[#parameters + 1] = reference(symbols.sample) end
-	return syntax_factory.chunk(block({ return_statement({ function_expression({ reference(source) }, block({
+		index_expression(member_expression(symbols.entry, 'channel_writers'), numeric_literal(group.writer_index)), arguments))
+	local parameters<const> = { symbols.entry, symbols.frame, symbols.time_ms }
+	if group.mixed_domain then parameters[#parameters + 1] = symbols.sample end
+	return syntax_factory.chunk(block({ return_statement({ function_expression({ source }, block({
 		return_statement({ function_expression(parameters, block(body)) }),
 	})) }) }))
 end

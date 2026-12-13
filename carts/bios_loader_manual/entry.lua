@@ -110,16 +110,16 @@ observations.syntax_chunk = lua_compiler.compile_syntax(
 result.factory_value = observations.syntax_chunk()
 print('Load syntax factory', result.factory_value)
 
--- Share a symbol key, but create a fresh node for every syntax occurrence.
+-- One symbol denotes the same lexical name at each use.
 local symbol<const> = factory.generated_symbol('value')
 observations.symbol_chunk = lua_compiler.compile_syntax(
 	factory.chunk(factory.block({
-		factory.local_statement(factory.reference(symbol),
+		factory.local_statement(symbol,
 			factory.number_literal(5), false),
-		factory.assignment_statement(factory.reference(symbol),
+		factory.assignment_statement(symbol,
 			factory.binary_expression(syntax.binary_add,
-				factory.reference(symbol), factory.number_literal(2))),
-		factory.return_statement({ factory.reference(symbol) }),
+				symbol, factory.number_literal(2))),
+		factory.return_statement({ symbol }),
 	})), 'manual.symbol')
 result.symbol_value = observations.symbol_chunk()
 print('Load generated symbol', result.symbol_value)

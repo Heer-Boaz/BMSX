@@ -23,7 +23,6 @@ local else_clause<const> = syntax_factory.else_clause
 local if_statement<const> = syntax_factory.if_statement
 local numeric_for_statement<const> = syntax_factory.numeric_for_statement
 local generated_symbol<const> = syntax_factory.generated_symbol
-local reference<const> = syntax_factory.reference
 local include_previous_never<const> = 0
 local include_previous_always<const> = 1
 local include_previous_initial<const> = 2
@@ -70,7 +69,7 @@ local flag_set_expression<const> = function(flag, evaluation_symbols)
 		syntax.binary_not_equal,
 		binary_expression(
 			syntax.binary_bitwise_and,
-			reference(evaluation_symbols.flags),
+			evaluation_symbols.flags,
 			numeric_literal(flag)
 		),
 		numeric_literal(0)
@@ -85,9 +84,9 @@ local event_range_statement<const> = function(
 	direction,
 	include_previous
 )
-	return call_statement(call_expression(reference(symbols.emit_event_range), {
-		reference(lane_symbols.lane),
-		reference(evaluation_symbols.owner),
+	return call_statement(call_expression(symbols.emit_event_range, {
+		lane_symbols.lane,
+		evaluation_symbols.owner,
 		previous,
 		current,
 		direction,
@@ -101,7 +100,7 @@ local time_operand<const> = function(symbol)
 	if symbol == nil then
 		return numeric_literal(0)
 	end
-	return reference(symbol)
+	return symbol
 end
 
 local include_previous_expression<const> = function(mode, initial_flag, evaluation_symbols)
@@ -130,7 +129,7 @@ local singleton_time_intersection<const> = function(
 	local previous_intersects = binary_expression(
 		previous_operator,
 		time_operand(previous_symbol),
-		reference(lane_symbols.time_ms)
+		lane_symbols.time_ms
 	)
 	if include_previous == include_previous_initial then
 		previous_intersects = binary_expression(
@@ -141,7 +140,7 @@ local singleton_time_intersection<const> = function(
 				binary_expression(
 					syntax.binary_equal,
 					time_operand(previous_symbol),
-					reference(lane_symbols.time_ms)
+					lane_symbols.time_ms
 				),
 				flag_set_expression(initial_flag, evaluation_symbols)
 			)
@@ -152,7 +151,7 @@ local singleton_time_intersection<const> = function(
 		binary_expression(
 			forward and syntax.binary_greater_equal or syntax.binary_less_equal,
 			time_operand(current_symbol),
-			reference(lane_symbols.time_ms)
+			lane_symbols.time_ms
 		),
 		previous_intersects
 	)
@@ -171,14 +170,14 @@ local time_event_range_statement<const> = function(
 )
 	local direction_expression
 	if dynamic_direction then
-		direction_expression = reference(evaluation_symbols.direction)
+		direction_expression = evaluation_symbols.direction
 	else
 		direction_expression = numeric_literal(forward and 1 or -1)
 	end
 	if not singleton then
-		return call_statement(call_expression(reference(symbols.emit_time_event_range), {
-			reference(lane_symbols.lane),
-			reference(evaluation_symbols.owner),
+		return call_statement(call_expression(symbols.emit_time_event_range, {
+			lane_symbols.lane,
+			evaluation_symbols.owner,
 			time_operand(previous_symbol),
 			time_operand(current_symbol),
 			direction_expression,
@@ -204,7 +203,7 @@ local time_event_range_statement<const> = function(
 			syntax.binary_and,
 			binary_expression(
 				syntax.binary_less,
-				reference(evaluation_symbols.direction),
+				evaluation_symbols.direction,
 				numeric_literal(0)
 			),
 			intersection
@@ -215,10 +214,10 @@ local time_event_range_statement<const> = function(
 			condition,
 			block({
 				call_statement(call_expression(
-					reference(evaluation_symbols.owner),
+					evaluation_symbols.owner,
 					{
-						member_expression(reference(lane_symbols.time_key), 'event'),
-						member_expression(reference(lane_symbols.time_key), 'payload'),
+						member_expression(lane_symbols.time_key, 'event'),
+						member_expression(lane_symbols.time_key, 'payload'),
 					},
 					'emit'
 				)),
@@ -229,21 +228,21 @@ end
 
 local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, reverse)
 	local start_expression<const> = reverse
-		and unary_expression(syntax.unary_length, reference(symbols.bucket))
+		and unary_expression(syntax.unary_length, symbols.bucket)
 		or numeric_literal(1)
 	local limit_expression<const> = reverse
 		and numeric_literal(1)
-		or unary_expression(syntax.unary_length, reference(symbols.bucket))
+		or unary_expression(syntax.unary_length, symbols.bucket)
 	local step_expression = nil
 	if reverse then
 		step_expression = numeric_literal(-1)
 	end
 	return {
 		local_statement(
-			reference(symbols.bucket),
+			symbols.bucket,
 			index_expression(
-				member_expression(reference(lane_symbols.lane), 'by_frame'),
-				reference(evaluation_symbols.frame)
+				member_expression(lane_symbols.lane, 'by_frame'),
+				evaluation_symbols.frame
 			),
 			true
 		),
@@ -251,33 +250,33 @@ local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, re
 			if_clause(
 				binary_expression(
 					syntax.binary_not_equal,
-					reference(symbols.bucket),
+					symbols.bucket,
 					nil_literal()
 				),
 				block({
 					local_statement(
-						reference(symbols.emit),
-						member_expression(reference(evaluation_symbols.owner), 'emit'),
+						symbols.emit,
+						member_expression(evaluation_symbols.owner, 'emit'),
 						true
 					),
 					numeric_for_statement(
-						reference(symbols.index),
+						symbols.index,
 						start_expression,
 						limit_expression,
 						step_expression,
 						block({
 							local_statement(
-								reference(symbols.key),
+								symbols.key,
 								index_expression(
-									reference(symbols.bucket),
-									reference(symbols.index)
+									symbols.bucket,
+									symbols.index
 								),
 								true
 							),
-							call_statement(call_expression(reference(symbols.emit), {
-								reference(evaluation_symbols.owner),
-								member_expression(reference(symbols.key), 'event'),
-								member_expression(reference(symbols.key), 'payload'),
+							call_statement(call_expression(symbols.emit, {
+								evaluation_symbols.owner,
+								member_expression(symbols.key, 'event'),
+								member_expression(symbols.key, 'payload'),
 							})),
 						})
 					),
@@ -298,13 +297,13 @@ local frame_direction_statements<const> = function(
 	local adjacent_condition
 	if forward then
 		wrapped_ranges = {
-			local_statement(reference(symbols.last_frame),
-				member_expression(reference(evaluation_symbols.entry), 'last_frame'), true),
+			local_statement(symbols.last_frame,
+				member_expression(evaluation_symbols.entry, 'last_frame'), true),
 			event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
-				reference(evaluation_symbols.previous_frame),
-				reference(symbols.last_frame),
+				evaluation_symbols.previous_frame,
+				symbols.last_frame,
 				numeric_literal(1),
 				flag_set_expression(initial_flag, evaluation_symbols)
 			),
@@ -312,28 +311,28 @@ local frame_direction_statements<const> = function(
 				lane_symbols,
 				evaluation_symbols,
 				numeric_literal(0),
-				reference(evaluation_symbols.frame),
+				evaluation_symbols.frame,
 				numeric_literal(1),
 				boolean_literal(true)
 			),
 		}
 		adjacent_condition = binary_expression(
 			syntax.binary_equal,
-			reference(evaluation_symbols.frame),
+			evaluation_symbols.frame,
 			binary_expression(
 				syntax.binary_add,
-				reference(evaluation_symbols.previous_frame),
+				evaluation_symbols.previous_frame,
 				numeric_literal(1)
 			)
 		)
 	else
 		wrapped_ranges = {
-			local_statement(reference(symbols.last_frame),
-				member_expression(reference(evaluation_symbols.entry), 'last_frame'), true),
+			local_statement(symbols.last_frame,
+				member_expression(evaluation_symbols.entry, 'last_frame'), true),
 			event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
-				reference(evaluation_symbols.previous_frame),
+				evaluation_symbols.previous_frame,
 				numeric_literal(0),
 				numeric_literal(-1),
 				flag_set_expression(initial_flag, evaluation_symbols)
@@ -341,8 +340,8 @@ local frame_direction_statements<const> = function(
 			event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
-				reference(symbols.last_frame),
-				reference(evaluation_symbols.frame),
+				symbols.last_frame,
+				evaluation_symbols.frame,
 				numeric_literal(-1),
 				boolean_literal(true)
 			),
@@ -351,15 +350,15 @@ local frame_direction_statements<const> = function(
 			syntax.binary_and,
 			binary_expression(
 				syntax.binary_less,
-				reference(evaluation_symbols.direction),
+				evaluation_symbols.direction,
 				numeric_literal(0)
 			),
 			binary_expression(
 				syntax.binary_equal,
-				reference(evaluation_symbols.frame),
+				evaluation_symbols.frame,
 				binary_expression(
 					syntax.binary_subtract,
-					reference(evaluation_symbols.previous_frame),
+					evaluation_symbols.previous_frame,
 					numeric_literal(1)
 				)
 			)
@@ -377,9 +376,9 @@ local frame_direction_statements<const> = function(
 					event_range_statement(
 						lane_symbols,
 						evaluation_symbols,
-						reference(evaluation_symbols.previous_frame),
-						reference(evaluation_symbols.frame),
-						reference(evaluation_symbols.direction),
+						evaluation_symbols.previous_frame,
+						evaluation_symbols.frame,
+						evaluation_symbols.direction,
 						boolean_literal(true)
 					),
 				})
@@ -387,8 +386,8 @@ local frame_direction_statements<const> = function(
 			if_clause(
 				binary_expression(
 					syntax.binary_not_equal,
-					reference(evaluation_symbols.previous_frame),
-					reference(evaluation_symbols.frame)
+					evaluation_symbols.previous_frame,
+					evaluation_symbols.frame
 				),
 				block({
 					if_statement({
@@ -404,9 +403,9 @@ local frame_direction_statements<const> = function(
 							event_range_statement(
 								lane_symbols,
 								evaluation_symbols,
-								reference(evaluation_symbols.previous_frame),
-								reference(evaluation_symbols.frame),
-								reference(evaluation_symbols.direction),
+								evaluation_symbols.previous_frame,
+								evaluation_symbols.frame,
+								evaluation_symbols.direction,
 								boolean_literal(false)
 							),
 						})),
@@ -428,8 +427,8 @@ local time_direction_statements<const> = function(
 	local wrapped_ranges
 	if forward then
 		wrapped_ranges = {
-			local_statement(reference(symbols.duration_ms),
-				member_expression(reference(evaluation_symbols.entry), 'duration_ms'), true),
+			local_statement(symbols.duration_ms,
+				member_expression(evaluation_symbols.entry, 'duration_ms'), true),
 			time_event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
@@ -455,8 +454,8 @@ local time_direction_statements<const> = function(
 		}
 	else
 		wrapped_ranges = {
-			local_statement(reference(symbols.duration_ms),
-				member_expression(reference(evaluation_symbols.entry), 'duration_ms'), true),
+			local_statement(symbols.duration_ms,
+				member_expression(evaluation_symbols.entry, 'duration_ms'), true),
 			time_event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
@@ -559,7 +558,7 @@ local emit_directional_domain<const> = function(
 		clauses[1] = if_clause(
 			binary_expression(
 				syntax.binary_greater,
-				reference(evaluation_symbols.direction),
+				evaluation_symbols.direction,
 				numeric_literal(0)
 			),
 			forward_block
@@ -571,7 +570,7 @@ local emit_directional_domain<const> = function(
 		clauses[1] = if_clause(
 			binary_expression(
 				syntax.binary_less_equal,
-				reference(evaluation_symbols.direction),
+				evaluation_symbols.direction,
 				numeric_literal(0)
 			),
 			backward_block
@@ -608,14 +607,14 @@ end
 function event_evaluator_syntax.capture_dependencies(statements, values)
 	if any_frame_domain(values) then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.emit_event_range),
+			symbols.emit_event_range,
 			identifier('emit_event_range'),
 			true
 		)
 	end
 	if any_multi_time_domain(values) then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.emit_time_event_range),
+			symbols.emit_time_event_range,
 			identifier('emit_time_event_range'),
 			true
 		)
@@ -635,22 +634,22 @@ local capture_direction_lane<const> = function(
 	end
 	local member_name<const> = forward and 'forward' or 'backward'
 	statements[#statements + 1] = local_statement(
-		reference(lane_symbols.lane),
-		member_expression(reference(lanes_symbol), member_name),
+		lane_symbols.lane,
+		member_expression(lanes_symbol, member_name),
 		true
 	)
 	if single_time then
 		statements[#statements + 1] = local_statement(
-			reference(lane_symbols.time_key),
+			lane_symbols.time_key,
 			index_expression(
-				member_expression(reference(lane_symbols.lane), 'time_keys'),
+				member_expression(lane_symbols.lane, 'time_keys'),
 				numeric_literal(1)
 			),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			reference(lane_symbols.time_ms),
-			member_expression(reference(lane_symbols.time_key), 'time_ms'),
+			lane_symbols.time_ms,
+			member_expression(lane_symbols.time_key, 'time_ms'),
 			true
 		)
 	end
@@ -663,8 +662,8 @@ local capture_event_lanes<const> = function(
 	shape
 )
 	statements[#statements + 1] = local_statement(
-		reference(method_symbols.lanes),
-		index_expression(reference(symbols.events), numeric_literal(method + 1)),
+		method_symbols.lanes,
+		index_expression(symbols.events, numeric_literal(method + 1)),
 		true
 	)
 	capture_direction_lane(
@@ -692,9 +691,9 @@ function event_evaluator_syntax.capture_program(statements, values, evaluation_s
 		return
 	end
 	statements[#statements + 1] = local_statement(
-		reference(symbols.events),
+		symbols.events,
 		member_expression(
-			member_expression(reference(evaluation_symbols.program), 'tracks'),
+			member_expression(evaluation_symbols.program, 'tracks'),
 			'events'
 		),
 		true

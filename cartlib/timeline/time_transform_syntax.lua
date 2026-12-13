@@ -8,7 +8,6 @@ local time_transform_syntax<const> = {}
 local syntax<const> = syntax_factory.syntax
 local block<const> = syntax_factory.block
 local generated_symbol<const> = syntax_factory.generated_symbol
-local reference<const> = syntax_factory.reference
 local numeric_literal<const> = syntax_factory.number_literal
 local boolean_literal<const> = syntax_factory.boolean_literal
 local nil_literal<const> = syntax_factory.nil_literal
@@ -66,66 +65,66 @@ local symbols<const> = {
 }
 
 local target_member<const> = function(name)
-	return member_expression(reference(symbols.target), name)
+	return member_expression(symbols.target, name)
 end
 
 local clip_member<const> = function(name)
-	return member_expression(reference(symbols.clip), name)
+	return member_expression(symbols.clip, name)
 end
 
 local mapped_time_expression<const> = function(parent_time_symbol, affine)
 	if affine == affine_identity then
-		return reference(parent_time_symbol)
+		return parent_time_symbol
 	end
 	if affine == affine_translation then
 		return binary_expression(
 			syntax.binary_add,
-			reference(parent_time_symbol),
-			reference(symbols.time_offset_ms)
+			parent_time_symbol,
+			symbols.time_offset_ms
 		)
 	end
 	return binary_expression(
 		syntax.binary_add,
 		binary_expression(
 			syntax.binary_multiply,
-			reference(parent_time_symbol),
-			reference(symbols.time_scale)
+			parent_time_symbol,
+			symbols.time_scale
 		),
-		reference(symbols.time_offset_ms)
+		symbols.time_offset_ms
 	)
 end
 
 local emit_once_time_mapping<const> = function(statements, values)
 	if values.affine == affine_translation then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.time_offset_ms),
+			symbols.time_offset_ms,
 			member_expression(target_member('clip'), 'time_offset_ms'),
 			true
 		)
 	elseif values.affine ~= affine_identity then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.clip),
+			symbols.clip,
 			target_member('clip'),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			reference(symbols.time_scale),
+			symbols.time_scale,
 			clip_member('time_scale'),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			reference(symbols.time_offset_ms),
+			symbols.time_offset_ms,
 			clip_member('time_offset_ms'),
 			true
 		)
 	end
 	statements[#statements + 1] = local_statement(
-		reference(symbols.previous_time_ms),
+		symbols.previous_time_ms,
 		mapped_time_expression(symbols.previous_parent_time_ms, values.affine),
 		not values.bounded
 	)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.time_ms),
+		symbols.time_ms,
 		mapped_time_expression(symbols.parent_time_ms, values.affine),
 		not values.bounded
 	)
@@ -133,26 +132,26 @@ end
 
 local emit_cyclic_captures<const> = function(statements, values)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.clip),
+		symbols.clip,
 		target_member('clip'),
 		true
 	)
 	if values.affine ~= affine_identity then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.time_offset_ms),
+			symbols.time_offset_ms,
 			clip_member('time_offset_ms'),
 			true
 		)
 	end
 	if values.affine ~= affine_identity and values.affine ~= affine_translation then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.time_scale),
+			symbols.time_scale,
 			clip_member('time_scale'),
 			true
 		)
 	end
 	statements[#statements + 1] = local_statement(
-		reference(symbols.duration_ms),
+		symbols.duration_ms,
 		target_member('duration_ms'),
 		true
 	)
@@ -163,19 +162,19 @@ local clamp_time_statement<const> = function(time_symbol)
 		if_clause(
 			binary_expression(
 				syntax.binary_less,
-				reference(time_symbol),
+				time_symbol,
 				numeric_literal(0)
 			),
-			block({ assignment_statement(reference(time_symbol), numeric_literal(0)) })
+			block({ assignment_statement(time_symbol, numeric_literal(0)) })
 		),
 		if_clause(
 			binary_expression(
 				syntax.binary_greater,
-				reference(time_symbol),
-				reference(symbols.duration_ms)
+				time_symbol,
+				symbols.duration_ms
 			),
 			block({
-				assignment_statement(reference(time_symbol), reference(symbols.duration_ms)),
+				assignment_statement(time_symbol, symbols.duration_ms),
 			})
 		),
 	})
@@ -186,7 +185,7 @@ local emit_bounds<const> = function(statements, bounded)
 		return
 	end
 	statements[#statements + 1] = local_statement(
-		reference(symbols.duration_ms),
+		symbols.duration_ms,
 		target_member('duration_ms'),
 		true
 	)
@@ -194,7 +193,7 @@ local emit_bounds<const> = function(statements, bounded)
 		if_clause(
 			binary_expression(
 				syntax.binary_not_equal,
-				reference(symbols.duration_ms),
+				symbols.duration_ms,
 				nil_literal()
 			),
 			block({
@@ -207,7 +206,7 @@ end
 
 local emit_direction<const> = function(statements)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.direction),
+		symbols.direction,
 		numeric_literal(0),
 		false
 	)
@@ -215,18 +214,18 @@ local emit_direction<const> = function(statements)
 		if_clause(
 			binary_expression(
 				syntax.binary_greater,
-				reference(symbols.time_ms),
-				reference(symbols.previous_time_ms)
+				symbols.time_ms,
+				symbols.previous_time_ms
 			),
-			block({ assignment_statement(reference(symbols.direction), numeric_literal(1)) })
+			block({ assignment_statement(symbols.direction, numeric_literal(1)) })
 		),
 		if_clause(
 			binary_expression(
 				syntax.binary_less,
-				reference(symbols.time_ms),
-				reference(symbols.previous_time_ms)
+				symbols.time_ms,
+				symbols.previous_time_ms
 			),
-			block({ assignment_statement(reference(symbols.direction), numeric_literal(-1)) })
+			block({ assignment_statement(symbols.direction, numeric_literal(-1)) })
 		),
 	})
 end
@@ -235,16 +234,16 @@ local emit_transport_captures<const> = child_transport_syntax.emit_captures
 local emit_child_range<const> = child_transport_syntax.emit_range
 local transform_parameters<const> = function(position, active)
 	local parameters<const> = {
-		reference(symbols.target),
-		reference(symbols.owner),
-		reference(symbols.previous_parent_time_ms),
-		reference(symbols.parent_time_ms),
+		symbols.target,
+		symbols.owner,
+		symbols.previous_parent_time_ms,
+		symbols.parent_time_ms,
 	}
 	if position then
-		parameters[#parameters + 1] = reference(symbols.evaluate)
+		parameters[#parameters + 1] = symbols.evaluate
 	end
 	if not active then
-		parameters[#parameters + 1] = reference(symbols.initial)
+		parameters[#parameters + 1] = symbols.initial
 	end
 	return parameters
 end
@@ -286,20 +285,20 @@ local emit_loop_position<const> = function(statements, values)
 		boolean_literal(false)
 	)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.previous_time_ms),
+		symbols.previous_time_ms,
 		binary_expression(
 			syntax.binary_modulus,
 			mapped_time_expression(symbols.previous_parent_time_ms, values.affine),
-			reference(symbols.duration_ms)
+			symbols.duration_ms
 		),
 		true
 	)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.time_ms),
+		symbols.time_ms,
 		binary_expression(
 			syntax.binary_modulus,
 			mapped_time_expression(symbols.parent_time_ms, values.affine),
-			reference(symbols.duration_ms)
+			symbols.duration_ms
 		),
 		true
 	)
@@ -321,14 +320,14 @@ local loop_delta_expression<const> = function(values)
 	if values.direction > 0 then
 		delta = binary_expression(
 			syntax.binary_subtract,
-			reference(symbols.parent_time_ms),
-			reference(symbols.previous_parent_time_ms)
+			symbols.parent_time_ms,
+			symbols.previous_parent_time_ms
 		)
 	else
 		delta = binary_expression(
 			syntax.binary_subtract,
-			reference(symbols.previous_parent_time_ms),
-			reference(symbols.parent_time_ms)
+			symbols.previous_parent_time_ms,
+			symbols.parent_time_ms
 		)
 	end
 	if values.affine == affine_identity or values.affine == affine_translation then
@@ -337,7 +336,7 @@ local loop_delta_expression<const> = function(values)
 	return binary_expression(
 		syntax.binary_multiply,
 		delta,
-		reference(symbols.time_scale)
+		symbols.time_scale
 	)
 end
 
@@ -350,35 +349,35 @@ local emit_loop_play<const> = function(statements, values)
 	)
 	if values.active then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.previous_time_ms),
+			symbols.previous_time_ms,
 			target_member('position_ms'),
 			false
 		)
 	else
-		statements[#statements + 1] = local_statement(reference(symbols.previous_time_ms), nil, false)
+		statements[#statements + 1] = local_statement(symbols.previous_time_ms, nil, false)
 		statements[#statements + 1] = if_statement({
-			if_clause(reference(symbols.initial), block({
+			if_clause(symbols.initial, block({
 				assignment_statement(
-					reference(symbols.previous_time_ms),
+					symbols.previous_time_ms,
 					binary_expression(
 						syntax.binary_modulus,
 						mapped_time_expression(symbols.previous_parent_time_ms, values.affine),
-						reference(symbols.duration_ms)
+						symbols.duration_ms
 					)
 				),
 			})),
 			else_clause(block({
-				assignment_statement(reference(symbols.previous_time_ms), target_member('position_ms')),
+				assignment_statement(symbols.previous_time_ms, target_member('position_ms')),
 			})),
 		})
 	end
 	statements[#statements + 1] = local_statement(
-		reference(symbols.remaining_ms),
+		symbols.remaining_ms,
 		loop_delta_expression(values),
 		false
 	)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.evaluated),
+		symbols.evaluated,
 		boolean_literal(false),
 		false
 	)
@@ -386,24 +385,24 @@ local emit_loop_play<const> = function(statements, values)
 	if values.direction > 0 then
 		initial_distance = binary_expression(
 			syntax.binary_subtract,
-			reference(symbols.duration_ms),
-			reference(symbols.previous_time_ms)
+			symbols.duration_ms,
+			symbols.previous_time_ms
 		)
 	else
-		initial_distance = reference(symbols.previous_time_ms)
+		initial_distance = symbols.previous_time_ms
 	end
 	statements[#statements + 1] = local_statement(
-		reference(symbols.distance_ms),
+		symbols.distance_ms,
 		initial_distance,
 		false
 	)
 	local loop_body<const> = {
 		assignment_statement(
-			reference(symbols.remaining_ms),
+			symbols.remaining_ms,
 			binary_expression(
 				syntax.binary_subtract,
-				reference(symbols.remaining_ms),
-				reference(symbols.distance_ms)
+				symbols.remaining_ms,
+				symbols.distance_ms
 			)
 		),
 		assignment_statement(target_member('wrapped'), boolean_literal(true)),
@@ -412,10 +411,10 @@ local emit_loop_play<const> = function(statements, values)
 	if values.direction > 0 then
 		boundary_time = numeric_literal(0)
 	else
-		boundary_time = reference(symbols.duration_ms)
+		boundary_time = symbols.duration_ms
 	end
 	loop_body[#loop_body + 1] = local_statement(
-		reference(symbols.time_ms),
+		symbols.time_ms,
 		boundary_time,
 		true
 	)
@@ -430,16 +429,16 @@ local emit_loop_play<const> = function(statements, values)
 		values.loop_boundary_flags
 	)
 	if not values.active then
-		loop_body[#loop_body + 1] = assignment_statement(reference(symbols.initial), boolean_literal(false))
+		loop_body[#loop_body + 1] = assignment_statement(symbols.initial, boolean_literal(false))
 	end
-	loop_body[#loop_body + 1] = assignment_statement(reference(symbols.evaluated), boolean_literal(true))
+	loop_body[#loop_body + 1] = assignment_statement(symbols.evaluated, boolean_literal(true))
 	loop_body[#loop_body + 1] = assignment_statement(
-		reference(symbols.previous_time_ms),
-		reference(symbols.time_ms)
+		symbols.previous_time_ms,
+		symbols.time_ms
 	)
 	loop_body[#loop_body + 1] = assignment_statement(
-		reference(symbols.distance_ms),
-		reference(symbols.duration_ms)
+		symbols.distance_ms,
+		symbols.duration_ms
 	)
 	local loop_operator<const> = values.direction > 0
 		and syntax.binary_greater_equal
@@ -447,8 +446,8 @@ local emit_loop_play<const> = function(statements, values)
 	statements[#statements + 1] = while_statement(
 		binary_expression(
 			loop_operator,
-			reference(symbols.remaining_ms),
-			reference(symbols.distance_ms)
+			symbols.remaining_ms,
+			symbols.distance_ms
 		),
 		block(loop_body)
 	)
@@ -457,17 +456,17 @@ local emit_loop_play<const> = function(statements, values)
 	if values.direction > 0 then
 		final_time = binary_expression(
 			syntax.binary_add,
-			reference(symbols.previous_time_ms),
-			reference(symbols.remaining_ms)
+			symbols.previous_time_ms,
+			symbols.remaining_ms
 		)
 	else
 		final_time = binary_expression(
 			syntax.binary_subtract,
-			reference(symbols.previous_time_ms),
-			reference(symbols.remaining_ms)
+			symbols.previous_time_ms,
+			symbols.remaining_ms
 		)
 	end
-	final_body[#final_body + 1] = local_statement(reference(symbols.time_ms), final_time, true)
+	final_body[#final_body + 1] = local_statement(symbols.time_ms, final_time, true)
 	emit_child_range(
 		final_body,
 		values,
@@ -484,10 +483,10 @@ local emit_loop_play<const> = function(statements, values)
 				syntax.binary_or,
 				binary_expression(
 					syntax.binary_greater,
-					reference(symbols.remaining_ms),
+					symbols.remaining_ms,
 					numeric_literal(0)
 				),
-				unary_expression(syntax.unary_not, reference(symbols.evaluated))
+				unary_expression(syntax.unary_not, symbols.evaluated)
 			),
 			block(final_body)
 		),
@@ -512,31 +511,31 @@ local emit_pingpong_time<const> = function(
 	time_symbol
 )
 	statements[#statements + 1] = local_statement(
-		reference(phase_symbol),
+		phase_symbol,
 		binary_expression(
 			syntax.binary_modulus,
 			mapped_time_expression(parent_time_symbol, values.affine),
-			reference(symbols.period_ms)
+			symbols.period_ms
 		),
 		true
 	)
-	statements[#statements + 1] = local_statement(reference(time_symbol), nil, false)
+	statements[#statements + 1] = local_statement(time_symbol, nil, false)
 	statements[#statements + 1] = if_statement({
 		if_clause(
 			binary_expression(
 				syntax.binary_less_equal,
-				reference(phase_symbol),
-				reference(symbols.duration_ms)
+				phase_symbol,
+				symbols.duration_ms
 			),
-			block({ assignment_statement(reference(time_symbol), reference(phase_symbol)) })
+			block({ assignment_statement(time_symbol, phase_symbol) })
 		),
 		else_clause(block({
 			assignment_statement(
-				reference(time_symbol),
+				time_symbol,
 				binary_expression(
 					syntax.binary_subtract,
-					reference(symbols.period_ms),
-					reference(phase_symbol)
+					symbols.period_ms,
+					phase_symbol
 				)
 			),
 		})),
@@ -547,10 +546,10 @@ local emit_pingpong_position<const> = function(statements, values)
 	emit_cyclic_captures(statements, values)
 	emit_transport_captures(statements, values, symbols)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.period_ms),
+		symbols.period_ms,
 		binary_expression(
 			syntax.binary_multiply,
-			reference(symbols.duration_ms),
+			symbols.duration_ms,
 			numeric_literal(2)
 		),
 		true
@@ -584,34 +583,34 @@ end
 
 local emit_pingpong_initial_segment<const> = function(statements, backward)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.cursor_ms),
-		reference(symbols.previous_time_ms),
+		symbols.cursor_ms,
+		symbols.previous_time_ms,
 		false
 	)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.segment),
+		symbols.segment,
 		binary_expression(
 			syntax.binary_floor_divide,
-			reference(symbols.cursor_ms),
-			reference(symbols.duration_ms)
+			symbols.cursor_ms,
+			symbols.duration_ms
 		),
 		not backward
 	)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.segment_start_ms),
+		symbols.segment_start_ms,
 		binary_expression(
 			syntax.binary_multiply,
-			reference(symbols.segment),
-			reference(symbols.duration_ms)
+			symbols.segment,
+			symbols.duration_ms
 		),
 		not backward
 	)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.segment_offset_ms),
+		symbols.segment_offset_ms,
 		binary_expression(
 			syntax.binary_subtract,
-			reference(symbols.cursor_ms),
-			reference(symbols.segment_start_ms)
+			symbols.cursor_ms,
+			symbols.segment_start_ms
 		),
 		not backward
 	)
@@ -620,33 +619,33 @@ local emit_pingpong_initial_segment<const> = function(statements, backward)
 			if_clause(
 				binary_expression(
 					syntax.binary_equal,
-					reference(symbols.segment_offset_ms),
+					symbols.segment_offset_ms,
 					numeric_literal(0)
 				),
 				block({
 					assignment_statement(
-						reference(symbols.segment),
+						symbols.segment,
 						binary_expression(
 							syntax.binary_subtract,
-							reference(symbols.segment),
+							symbols.segment,
 							numeric_literal(1)
 						)
 					),
 					assignment_statement(
-						reference(symbols.segment_start_ms),
+						symbols.segment_start_ms,
 						binary_expression(
 							syntax.binary_subtract,
-							reference(symbols.segment_start_ms),
-							reference(symbols.duration_ms)
+							symbols.segment_start_ms,
+							symbols.duration_ms
 						)
 					),
-					assignment_statement(reference(symbols.segment_offset_ms), reference(symbols.duration_ms)),
+					assignment_statement(symbols.segment_offset_ms, symbols.duration_ms),
 				})
 			),
 		})
 	end
-	statements[#statements + 1] = local_statement(reference(symbols.previous_local_ms), nil, false)
-	statements[#statements + 1] = local_statement(reference(symbols.direction), nil, false)
+	statements[#statements + 1] = local_statement(symbols.previous_local_ms, nil, false)
+	statements[#statements + 1] = local_statement(symbols.direction, nil, false)
 	local even_direction<const> = backward and -1 or 1
 	local odd_direction<const> = -even_direction
 	statements[#statements + 1] = if_statement({
@@ -655,26 +654,26 @@ local emit_pingpong_initial_segment<const> = function(statements, backward)
 				syntax.binary_equal,
 				binary_expression(
 					syntax.binary_bitwise_and,
-					reference(symbols.segment),
+					symbols.segment,
 					numeric_literal(1)
 				),
 				numeric_literal(0)
 			),
 			block({
-				assignment_statement(reference(symbols.previous_local_ms), reference(symbols.segment_offset_ms)),
-				assignment_statement(reference(symbols.direction), numeric_literal(even_direction)),
+				assignment_statement(symbols.previous_local_ms, symbols.segment_offset_ms),
+				assignment_statement(symbols.direction, numeric_literal(even_direction)),
 			})
 		),
 		else_clause(block({
 			assignment_statement(
-				reference(symbols.previous_local_ms),
+				symbols.previous_local_ms,
 				binary_expression(
 					syntax.binary_subtract,
-					reference(symbols.duration_ms),
-					reference(symbols.segment_offset_ms)
+					symbols.duration_ms,
+					symbols.segment_offset_ms
 				)
 			),
-			assignment_statement(reference(symbols.direction), numeric_literal(odd_direction)),
+			assignment_statement(symbols.direction, numeric_literal(odd_direction)),
 		})),
 	})
 end
@@ -684,42 +683,42 @@ local emit_pingpong_play<const> = function(statements, values)
 	emit_cyclic_captures(statements, values)
 	emit_transport_captures(statements, values, symbols)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.previous_time_ms),
+		symbols.previous_time_ms,
 		mapped_time_expression(symbols.previous_parent_time_ms, values.affine),
 		true
 	)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.time_ms),
+		symbols.time_ms,
 		mapped_time_expression(symbols.parent_time_ms, values.affine),
 		true
 	)
 	emit_pingpong_initial_segment(statements, backward)
 	local boundary_initial
 	if backward then
-		boundary_initial = reference(symbols.segment_start_ms)
+		boundary_initial = symbols.segment_start_ms
 	else
 		boundary_initial = binary_expression(
 			syntax.binary_add,
-			reference(symbols.segment_start_ms),
-			reference(symbols.duration_ms)
+			symbols.segment_start_ms,
+			symbols.duration_ms
 		)
 	end
 	statements[#statements + 1] = local_statement(
-		reference(symbols.boundary_ms),
+		symbols.boundary_ms,
 		boundary_initial,
 		false
 	)
 	local loop_body<const> = {
-		local_statement(reference(symbols.local_time_ms), numeric_literal(0), false),
+		local_statement(symbols.local_time_ms, numeric_literal(0), false),
 		if_statement({
 			if_clause(
 				binary_expression(
 					syntax.binary_greater,
-					reference(symbols.direction),
+					symbols.direction,
 					numeric_literal(0)
 				),
 				block({
-					assignment_statement(reference(symbols.local_time_ms), reference(symbols.duration_ms)),
+					assignment_statement(symbols.local_time_ms, symbols.duration_ms),
 				})
 			),
 		}),
@@ -735,35 +734,35 @@ local emit_pingpong_play<const> = function(statements, values)
 		values.boundary_turn
 	)
 	if not values.active then
-		loop_body[#loop_body + 1] = assignment_statement(reference(symbols.initial), boolean_literal(false))
+		loop_body[#loop_body + 1] = assignment_statement(symbols.initial, boolean_literal(false))
 	end
 	loop_body[#loop_body + 1] = assignment_statement(
-		reference(symbols.cursor_ms),
-		reference(symbols.boundary_ms)
+		symbols.cursor_ms,
+		symbols.boundary_ms
 	)
 	loop_body[#loop_body + 1] = assignment_statement(
-		reference(symbols.previous_local_ms),
-		reference(symbols.local_time_ms)
+		symbols.previous_local_ms,
+		symbols.local_time_ms
 	)
 	loop_body[#loop_body + 1] = assignment_statement(
-		reference(symbols.direction),
-		unary_expression(syntax.unary_negate, reference(symbols.direction))
+		symbols.direction,
+		unary_expression(syntax.unary_negate, symbols.direction)
 	)
 	local boundary_step_operator<const> = backward and syntax.binary_subtract or syntax.binary_add
 	loop_body[#loop_body + 1] = assignment_statement(
-		reference(symbols.boundary_ms),
+		symbols.boundary_ms,
 		binary_expression(
 			boundary_step_operator,
-			reference(symbols.boundary_ms),
-			reference(symbols.duration_ms)
+			symbols.boundary_ms,
+			symbols.duration_ms
 		)
 	)
 	local loop_comparison<const> = backward and syntax.binary_greater_equal or syntax.binary_less_equal
 	statements[#statements + 1] = while_statement(
 		binary_expression(
 			loop_comparison,
-			reference(symbols.boundary_ms),
-			reference(symbols.time_ms)
+			symbols.boundary_ms,
+			symbols.time_ms
 		),
 		block(loop_body)
 	)
@@ -772,25 +771,25 @@ local emit_pingpong_play<const> = function(statements, values)
 	if backward then
 		distance = binary_expression(
 			syntax.binary_subtract,
-			reference(symbols.cursor_ms),
-			reference(symbols.time_ms)
+			symbols.cursor_ms,
+			symbols.time_ms
 		)
 	else
 		distance = binary_expression(
 			syntax.binary_subtract,
-			reference(symbols.time_ms),
-			reference(symbols.cursor_ms)
+			symbols.time_ms,
+			symbols.cursor_ms
 		)
 	end
 	final_body[#final_body + 1] = local_statement(
-		reference(symbols.local_time_ms),
+		symbols.local_time_ms,
 		binary_expression(
 			syntax.binary_add,
-			reference(symbols.previous_local_ms),
+			symbols.previous_local_ms,
 			binary_expression(
 				syntax.binary_multiply,
 				distance,
-				reference(symbols.direction)
+				symbols.direction
 			)
 		),
 		true
@@ -812,13 +811,13 @@ local emit_pingpong_play<const> = function(statements, values)
 				syntax.binary_or,
 				binary_expression(
 					final_comparison,
-					reference(symbols.cursor_ms),
-					reference(symbols.time_ms)
+					symbols.cursor_ms,
+					symbols.time_ms
 				),
 				binary_expression(
 					syntax.binary_equal,
-					reference(symbols.cursor_ms),
-					reference(symbols.previous_time_ms)
+					symbols.cursor_ms,
+					symbols.previous_time_ms
 				)
 			),
 			block(final_body)

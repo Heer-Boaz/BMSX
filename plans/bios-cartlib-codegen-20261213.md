@@ -347,3 +347,68 @@ on TS, native and QEMU Cortex-A7 (37 cases, seven restores), including a
 directly emitted root retaining a table and function; BIOS load, RAM
 instruction watches, firmware frame evaluation, GC pressure/stress and
 runtime replay including cross-core and libretro rewind.
+
+## One binding per declaration — against 695bb05bc
+
+The remaining work was not specific to one generator. In Pietious the
+syntax factory allocated 172,544 bytes at the reference constructor alone;
+the subsequent assignment of local bindings to occurrences cost a further
+126,416 bytes. These include backing storage and growth, not just objects.
+The timeline evaluation factory accounted for 224,760 bytes at semantic
+binding PCs and its own syntax generator for 149,472 bytes at syntax
+factory PCs, excluding helpers like the event evaluator.
+
+All eleven remaining cartlib generators now use the symbol itself as an
+immutable key. The frontend consumes the tree, replacing each operand with
+the actual declaration or the capturing function's upvalue descriptor.
+A generated symbol is **not** a declaration: a nested parameter can shadow
+it, and an unrelated symbol with the same spelling remains distinct.
+Generated locations belong to the chunk. The parser still provides the
+actual source locations of text errors. Literal and member operands enter
+binding with their final values, not another field to fill later.
+
+[Binding](../machine/bios/compiler/semantic.lua) uses one active name index
+and declaration stack across nested functions, following var_add, var_remove
+and var_lookup in [LuaJIT](../third_party/luajit/src/lj_parse.c). A scope
+remembers stack depth, active slots and global declaration policy. Exiting
+restores the outer bindings and slot frontier. Max simultaneous local slots,
+not total declarations, determine the frame. The emitter consumes the same
+descriptor for every use and stores the hoisted register on the upvalue
+itself. There is no per-use table or separate immutable-upvalue register map.
+
+### Same O3 native demos, 3,600 host steps
+
+| Metric | Pietious before → after | Nemesis S before → after |
+| --- | ---: | ---: |
+| Syntax factory allocator bytes | 527,680 → 227,336 | 286,808 → 130,176 |
+| Semantic binding allocator bytes | 456,176 → 216,008 | 230,616 → 107,912 |
+| All BIOS compiler allocator bytes | 1,218,584 → 684,912 | 603,920 → 327,616 |
+| BIOS compiler object reservations | 5,698 → 4,103 | 2,846 → 2,040 |
+| All allocation PCs | 4,980,288 → 4,470,856 | 4,082,560 → 3,830,776 |
+| BIOS compiler PC observations | 247,903 → 235,855 | 114,174 → 108,025 |
+| CPU slice consumed cycles, first 100 steps | 12,497,076 → 12,138,492 | 6,014,811 → 5,858,564 |
+| CPU slice consumed cycles, whole run | 104,455,854 → 104,079,411 | 113,148,119 → 112,963,363 |
+| Highest end-of-step occupied heap | 2,763,960 → 2,835,648 | 2,346,272 → 2,218,760 |
+| Occupied after forced collection at end | 2,383,104 → 2,390,896 | 1,698,936 → 1,697,016 |
+
+The same 68 / 20 roots produced 2,030 / 694 words and used 14,544 / 5,008
+arena bytes. No arena saving. Summed prototype maxStack changed from 841 to
+839 / 390 to 390. Release BIOS size fell by 3,164 bytes and each cart by
+9,608. This reduces transient allocation, not necessarily live memory:
+Pietious had two collections instead of three and a higher heap peak.
+
+Debug/release executable text matched. The allocation probe reproduced the
+normal commands, cycle stream and state exactly. Across builds Nemesis S
+commands matched; Pietious commands differed and 129 pixels differed in
+the final software image. A separate observer at the native RandomSeed and
+RandomDraw primitives reproduced the normal command, cycle and state files
+for **each** of d410292e2, 695bb05bc and this build. All three Pietious runs
+seeded with (4, 0) and produced the same 262 raw draws (including the draw
+before seeding) and draw modes. This rules out a different raw sequence,
+not different consumers, timing or game state. No physical Mini timing claim.
+
+Validation: O0/O3 frame evaluation on TS, native and QEMU Cortex-A7 (37
+cases, seven restores), including nested shadowing and forwarding of a
+generated symbol, BIOS base/load, RAM watches, firmware frame evaluation,
+GC pressure and stress, runtime replay and rewind; 2025 event matcher,
+input and timeline plus cartlib_test progression on the TS tooling host.

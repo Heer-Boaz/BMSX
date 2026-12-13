@@ -9,7 +9,6 @@ local syntax<const> = syntax_factory.syntax
 local block<const> = syntax_factory.block
 local identifier<const> = syntax_factory.identifier
 local generated_symbol<const> = syntax_factory.generated_symbol
-local reference<const> = syntax_factory.reference
 local numeric_literal<const> = syntax_factory.number_literal
 local member_expression<const> = syntax_factory.member_expression
 local index_expression<const> = syntax_factory.index_expression
@@ -72,14 +71,14 @@ local symbol_by_operand<const> = {
 
 local evaluator_parameters<const> = function()
 	return {
-		reference(symbols.entry),
-		reference(symbols.owner),
-		reference(symbols.previous_frame),
-		reference(symbols.frame),
-		reference(symbols.previous_time_ms),
-		reference(symbols.time_ms),
-		reference(symbols.direction),
-		reference(symbols.flags),
+		symbols.entry,
+		symbols.owner,
+		symbols.previous_frame,
+		symbols.frame,
+		symbols.previous_time_ms,
+		symbols.time_ms,
+		symbols.direction,
+		symbols.flags,
 	}
 end
 
@@ -87,24 +86,24 @@ local build_dependency_captures<const> = function(values)
 	local statements<const> = {}
 	if values.has_tags then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.bind_play_tags),
+			symbols.bind_play_tags,
 			identifier('bind_play_tags'),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			reference(symbols.bind_position_tags),
+			symbols.bind_position_tags,
 			identifier('bind_position_tags'),
 			true
 		)
 	end
 	if values.has_subsequences then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.bind_play_sequences),
+			symbols.bind_play_sequences,
 			identifier('bind_play_sequences'),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			reference(symbols.bind_position_sequences),
+			symbols.bind_position_sequences,
 			identifier('bind_position_sequences'),
 			true
 		)
@@ -112,13 +111,13 @@ local build_dependency_captures<const> = function(values)
 	event_evaluator_syntax.capture_dependencies(statements, values)
 	if values.has_evaluation_context then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.write_evaluation_context),
+			symbols.write_evaluation_context,
 			identifier('write_evaluation_context'),
 			true
 		)
 	elseif values.has_frame_appliers then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.frame_value),
+			symbols.frame_value,
 			identifier('frame_value'),
 			true
 		)
@@ -131,18 +130,18 @@ local build_program_captures<const> = function(values)
 	event_evaluator_syntax.capture_program(statements, values, symbols)
 	if values.has_values then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.play_value_runner),
+			symbols.play_value_runner,
 			member_expression(
-				member_expression(reference(symbols.program), 'tracks'),
+				member_expression(symbols.program, 'tracks'),
 				'play_value_runner'
 			),
 			true
 		)
 		if values.has_position_values then
 			statements[#statements + 1] = local_statement(
-				reference(symbols.position_value_runner),
+				symbols.position_value_runner,
 				member_expression(
-					member_expression(reference(symbols.program), 'tracks'),
+					member_expression(symbols.program, 'tracks'),
 					'position_value_runner'
 				),
 				true
@@ -151,48 +150,48 @@ local build_program_captures<const> = function(values)
 	end
 	if values.has_apply_function then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.apply_function),
-			member_expression(reference(symbols.program), 'apply_function'),
+			symbols.apply_function,
+			member_expression(symbols.program, 'apply_function'),
 			true
 		)
 	end
 	if values.has_frame_appliers then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.frame_appliers),
-			member_expression(reference(symbols.program), 'frame_appliers'),
+			symbols.frame_appliers,
+			member_expression(symbols.program, 'frame_appliers'),
 			true
 		)
 	end
 	if values.has_tags then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.evaluate_play_tags),
-			call_expression(reference(symbols.bind_play_tags), { reference(symbols.program) }),
+			symbols.evaluate_play_tags,
+			call_expression(symbols.bind_play_tags, { symbols.program }),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			reference(symbols.evaluate_position_tags),
-			call_expression(reference(symbols.bind_position_tags), { reference(symbols.program) }),
+			symbols.evaluate_position_tags,
+			call_expression(symbols.bind_position_tags, { symbols.program }),
 			true
 		)
 	end
 	if values.has_subsequences then
 		statements[#statements + 1] = local_statement(
-			reference(symbols.evaluate_play_sequences),
-			call_expression(reference(symbols.bind_play_sequences), { reference(symbols.program) }),
+			symbols.evaluate_play_sequences,
+			call_expression(symbols.bind_play_sequences, { symbols.program }),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			reference(symbols.evaluate_jump_sequences),
-			call_expression(reference(symbols.bind_position_sequences), {
-				reference(symbols.program),
+			symbols.evaluate_jump_sequences,
+			call_expression(symbols.bind_position_sequences, {
+				symbols.program,
 				numeric_literal(values.jump_method),
 			}),
 			true
 		)
 		statements[#statements + 1] = local_statement(
-			reference(symbols.evaluate_scrub_sequences),
-			call_expression(reference(symbols.bind_position_sequences), {
-				reference(symbols.program),
+			symbols.evaluate_scrub_sequences,
+			call_expression(symbols.bind_position_sequences, {
+				symbols.program,
 				numeric_literal(values.scrub_method),
 			}),
 			true
@@ -203,12 +202,12 @@ end
 
 local emit_evaluation_context<const> = function(statements, values, update_method)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.sample),
+		symbols.sample,
 		binary_expression(
 			syntax.binary_not_equal,
 			binary_expression(
 				syntax.binary_bitwise_and,
-				reference(symbols.flags),
+				symbols.flags,
 				numeric_literal(values.sample_flag)
 			),
 			numeric_literal(0)
@@ -216,18 +215,18 @@ local emit_evaluation_context<const> = function(statements, values, update_metho
 		true
 	)
 	statements[#statements + 1] = local_statement(
-		reference(symbols.evaluation),
-		call_expression(reference(symbols.write_evaluation_context), {
-			member_expression(reference(symbols.entry), 'evaluation_context'),
-			reference(symbols.program),
+		symbols.evaluation,
+		call_expression(symbols.write_evaluation_context, {
+			member_expression(symbols.entry, 'evaluation_context'),
+			symbols.program,
 			numeric_literal(update_method),
-			reference(symbols.previous_frame),
-			reference(symbols.frame),
-			reference(symbols.previous_time_ms),
-			reference(symbols.time_ms),
-			reference(symbols.direction),
-			reference(symbols.sample),
-			reference(symbols.flags),
+			symbols.previous_frame,
+			symbols.frame,
+			symbols.previous_time_ms,
+			symbols.time_ms,
+			symbols.direction,
+			symbols.sample,
+			symbols.flags,
 		}),
 		true
 	)
@@ -236,26 +235,26 @@ end
 local emit_tags<const> = function(statements, evaluator_name)
 	if evaluator_name == 'play' then
 		statements[#statements + 1] = call_statement(call_expression(
-			reference(symbols.evaluate_play_tags),
+			symbols.evaluate_play_tags,
 			{
-				reference(symbols.entry),
-				reference(symbols.owner),
-				reference(symbols.previous_frame),
-				reference(symbols.frame),
-				reference(symbols.previous_time_ms),
-				reference(symbols.time_ms),
-				reference(symbols.direction),
-				reference(symbols.flags),
+				symbols.entry,
+				symbols.owner,
+				symbols.previous_frame,
+				symbols.frame,
+				symbols.previous_time_ms,
+				symbols.time_ms,
+				symbols.direction,
+				symbols.flags,
 			}
 		))
 	else
 		statements[#statements + 1] = call_statement(call_expression(
-			reference(symbols.evaluate_position_tags),
+			symbols.evaluate_position_tags,
 			{
-				reference(symbols.entry),
-				reference(symbols.owner),
-				reference(symbols.frame),
-				reference(symbols.time_ms),
+				symbols.entry,
+				symbols.owner,
+				symbols.frame,
+				symbols.time_ms,
 			}
 		))
 	end
@@ -268,7 +267,7 @@ local value_runner_arguments<const> = function(values, position)
 	end
 	local arguments<const> = {}
 	for index = 1, #operands do
-		arguments[index] = reference(symbol_by_operand[operands[index]])
+		arguments[index] = symbol_by_operand[operands[index]]
 	end
 	return arguments
 end
@@ -279,7 +278,7 @@ local emit_values<const> = function(statements, values, evaluator_name)
 		and symbols.position_value_runner
 		or symbols.play_value_runner
 	statements[#statements + 1] = call_statement(call_expression(
-		reference(runner_symbol),
+		runner_symbol,
 		value_runner_arguments(values, position)
 	))
 end
@@ -288,49 +287,49 @@ local emit_sample<const> = function(statements, values)
 	local sample_statements<const> = {}
 	if values.has_apply_function then
 		sample_statements[#sample_statements + 1] = call_statement(call_expression(
-			reference(symbols.apply_function),
+			symbols.apply_function,
 			{
-				member_expression(reference(symbols.entry), 'primary_binding'),
-				member_expression(reference(symbols.evaluation), 'value'),
-				member_expression(reference(symbols.entry), 'params'),
-				reference(symbols.evaluation),
+				member_expression(symbols.entry, 'primary_binding'),
+				member_expression(symbols.evaluation, 'value'),
+				member_expression(symbols.entry, 'params'),
+				symbols.evaluation,
 			}
 		))
 	end
 	if values.has_frame_appliers then
 		local frame_value
 		if values.has_evaluation_context then
-			frame_value = member_expression(reference(symbols.evaluation), 'value')
+			frame_value = member_expression(symbols.evaluation, 'value')
 		else
-			frame_value = call_expression(reference(symbols.frame_value), {
-				reference(symbols.program),
-				reference(symbols.frame),
+			frame_value = call_expression(symbols.frame_value, {
+				symbols.program,
+				symbols.frame,
 			})
 		end
 		sample_statements[#sample_statements + 1] = call_statement(call_expression(
 			index_expression(
-				reference(symbols.frame_appliers),
+				symbols.frame_appliers,
 				binary_expression(
 					syntax.binary_add,
-					reference(symbols.frame),
+					symbols.frame,
 					numeric_literal(1)
 				)
 			),
 			{
-				reference(symbols.entry),
+				symbols.entry,
 				frame_value,
 			}
 		))
 	end
 	local sample_condition
 	if values.has_evaluation_context then
-		sample_condition = reference(symbols.sample)
+		sample_condition = symbols.sample
 	else
 		sample_condition = binary_expression(
 			syntax.binary_not_equal,
 			binary_expression(
 				syntax.binary_bitwise_and,
-				reference(symbols.flags),
+				symbols.flags,
 				numeric_literal(values.sample_flag)
 			),
 			numeric_literal(0)
@@ -344,14 +343,14 @@ end
 local emit_sequences<const> = function(statements, values, evaluator_name, update_method)
 	if evaluator_name == 'play' then
 		statements[#statements + 1] = call_statement(call_expression(
-			reference(symbols.evaluate_play_sequences),
+			symbols.evaluate_play_sequences,
 			{
-				reference(symbols.entry),
-				reference(symbols.owner),
-				reference(symbols.previous_time_ms),
-				reference(symbols.time_ms),
-				reference(symbols.direction),
-				reference(symbols.flags),
+				symbols.entry,
+				symbols.owner,
+				symbols.previous_time_ms,
+				symbols.time_ms,
+				symbols.direction,
+				symbols.flags,
 			}
 		))
 		return
@@ -359,11 +358,11 @@ local emit_sequences<const> = function(statements, values, evaluator_name, updat
 	local evaluator_symbol<const> = update_method == values.jump_method
 		and symbols.evaluate_jump_sequences
 		or symbols.evaluate_scrub_sequences
-	statements[#statements + 1] = call_statement(call_expression(reference(evaluator_symbol), {
-		reference(symbols.entry),
-		reference(symbols.owner),
-		reference(symbols.previous_time_ms),
-		reference(symbols.time_ms),
+	statements[#statements + 1] = call_statement(call_expression(evaluator_symbol, {
+		symbols.entry,
+		symbols.owner,
+		symbols.previous_time_ms,
+		symbols.time_ms,
 	}))
 end
 
@@ -390,7 +389,7 @@ end
 
 local build_evaluator_declaration<const> = function(symbol, body)
 	return local_statement(
-		reference(symbol),
+		symbol,
 		function_expression(evaluator_parameters(), block(body)),
 		true
 	)
@@ -405,8 +404,8 @@ function evaluation_program_syntax.build(values)
 	)
 	if not values.has_evaluation_context and values.jump_evaluator == 'play' then
 		factory_body[#factory_body + 1] = local_statement(
-			reference(symbols.evaluate_jump),
-			reference(symbols.evaluate_play),
+			symbols.evaluate_jump,
+			symbols.evaluate_play,
 			true
 		)
 	else
@@ -417,14 +416,14 @@ function evaluation_program_syntax.build(values)
 	end
 	if not values.has_evaluation_context and values.scrub_evaluator == 'play' then
 		factory_body[#factory_body + 1] = local_statement(
-			reference(symbols.evaluate_scrub),
-			reference(symbols.evaluate_play),
+			symbols.evaluate_scrub,
+			symbols.evaluate_play,
 			true
 		)
 	elseif not values.has_evaluation_context and values.scrub_evaluator == values.jump_evaluator then
 		factory_body[#factory_body + 1] = local_statement(
-			reference(symbols.evaluate_scrub),
-			reference(symbols.evaluate_jump),
+			symbols.evaluate_scrub,
+			symbols.evaluate_jump,
 			true
 		)
 	else
@@ -434,12 +433,12 @@ function evaluation_program_syntax.build(values)
 		)
 	end
 	factory_body[#factory_body + 1] = return_statement({
-		reference(symbols.evaluate_play),
-		reference(symbols.evaluate_jump),
-		reference(symbols.evaluate_scrub),
+		symbols.evaluate_play,
+		symbols.evaluate_jump,
+		symbols.evaluate_scrub,
 	})
 	statements[#statements + 1] = return_statement({
-		function_expression({ reference(symbols.program) }, block(factory_body)),
+		function_expression({ symbols.program }, block(factory_body)),
 	})
 	return syntax_factory.chunk(block(statements))
 end

@@ -11,7 +11,6 @@ local syntax<const> = syntax_factory.syntax
 local block<const> = syntax_factory.block
 local identifier<const> = syntax_factory.identifier
 local generated_symbol<const> = syntax_factory.generated_symbol
-local reference<const> = syntax_factory.reference
 local numeric_literal<const> = syntax_factory.number_literal
 local string_literal<const> = syntax_factory.string_literal
 local member_expression<const> = syntax_factory.member_expression
@@ -68,27 +67,27 @@ local runner_symbol_by_operand<const> = {
 local operand_references<const> = function(operands)
 	local parameters<const> = {}
 	for index = 1, #operands do
-		parameters[index] = reference(runner_symbol_by_operand[operands[index]])
+		parameters[index] = runner_symbol_by_operand[operands[index]]
 	end
 	return parameters
 end
 
 local scalar_runner_arguments<const> = function(values)
-	local arguments<const> = { reference(runner_symbols.entry) }
+	local arguments<const> = { runner_symbols.entry }
 	if values.has_scalar_frame_channels then
-		arguments[#arguments + 1] = reference(runner_symbols.frame)
+		arguments[#arguments + 1] = runner_symbols.frame
 	end
 	if values.has_scalar_time_channels then
-		arguments[#arguments + 1] = reference(runner_symbols.time_ms)
+		arguments[#arguments + 1] = runner_symbols.time_ms
 	end
 	if values.has_scalar_frame_channels and not values.value_has_evaluation_context then
-		arguments[#arguments + 1] = reference(runner_symbols.flags)
+		arguments[#arguments + 1] = runner_symbols.flags
 	end
 	if values.has_scalar_frame_channels and values.value_has_evaluation_context then
-		arguments[#arguments + 1] = reference(runner_symbols.sample)
+		arguments[#arguments + 1] = runner_symbols.sample
 	end
 	if values.value_has_evaluation_context then
-		arguments[#arguments + 1] = reference(runner_symbols.evaluation)
+		arguments[#arguments + 1] = runner_symbols.evaluation
 	end
 	return arguments
 end
@@ -97,21 +96,21 @@ local emit_dependency_captures<const> = function(statements, values)
 	step_track_syntax.emit_dependency_captures(statements, values)
 	if values.sample_functions ~= nil then
 		statements[#statements + 1] = local_statement(
-			reference(runner_symbols.sample_functions),
+			runner_symbols.sample_functions,
 			identifier('sample_functions'),
 			true
 		)
 	end
 	if values.has_pingpong_tracks then
 		statements[#statements + 1] = local_statement(
-			reference(runner_symbols.pingpong01),
+			runner_symbols.pingpong01,
 			identifier('pingpong01'),
 			true
 		)
 	end
 	if values.has_sin_tracks then
 		statements[#statements + 1] = local_statement(
-			reference(runner_symbols.sin),
+			runner_symbols.sin,
 			identifier('sin'),
 			true
 		)
@@ -120,30 +119,30 @@ end
 
 local sample_target<const> = function(track)
 	if track.binding_index == 1 then
-		return reference(runner_symbols.primary_binding)
+		return runner_symbols.primary_binding
 	end
-	return index_expression(reference(runner_symbols.bindings), numeric_literal(track.binding_index))
+	return index_expression(runner_symbols.bindings, numeric_literal(track.binding_index))
 end
 
 local emit_sample_track<const> = function(statements, track, tau, sample_function_symbols, sample_condition)
 	if track.kind == 'spatial' then
-		local arguments<const> = { reference(runner_symbols.entry),
-			track.has_frame and reference(runner_symbols.frame) or numeric_literal(0),
-			track.has_time and reference(runner_symbols.time_ms) or numeric_literal(0) }
+		local arguments<const> = { runner_symbols.entry,
+			track.has_frame and runner_symbols.frame or numeric_literal(0),
+			track.has_time and runner_symbols.time_ms or numeric_literal(0) }
 		if track.mixed_domain then arguments[#arguments + 1] = sample_condition end
 		statements[#statements + 1] = call_statement(call_expression(
-			index_expression(member_expression(reference(runner_symbols.tracks), 'spatial_runners'), numeric_literal(track.group_index)), arguments))
+			index_expression(member_expression(runner_symbols.tracks, 'spatial_runners'), numeric_literal(track.group_index)), arguments))
 		return
 	end
 	local target<const> = sample_target(track)
 	if track.kind == 'sample' then
 		statements[#statements + 1] = call_statement(call_expression(
-			reference(sample_function_symbols[track.function_index]),
+			sample_function_symbols[track.function_index],
 			{
 				target,
-				reference(runner_symbols.params),
-				reference(runner_symbols.evaluation),
-				reference(runner_symbols.time_seconds),
+				runner_symbols.params,
+				runner_symbols.evaluation,
+				runner_symbols.time_seconds,
 			}
 		))
 		return
@@ -152,24 +151,24 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 		syntax.binary_add,
 		binary_expression(
 			syntax.binary_multiply,
-			reference(runner_symbols.time_seconds),
+			runner_symbols.time_seconds,
 			numeric_literal(track.period_inv)
 		),
 		numeric_literal(track.phase)
 	)
 	if track.wave == 'pingpong' then
 		statements[#statements + 1] = assignment_statement(
-			reference(runner_symbols.wave_value),
-			call_expression(reference(runner_symbols.pingpong01), { wave_position })
+			runner_symbols.wave_value,
+			call_expression(runner_symbols.pingpong01, { wave_position })
 		)
 	else
 		statements[#statements + 1] = assignment_statement(
-			reference(runner_symbols.wave_value),
+			runner_symbols.wave_value,
 			binary_expression(
 				syntax.binary_multiply,
 				binary_expression(
 					syntax.binary_add,
-					call_expression(reference(runner_symbols.sin), {
+					call_expression(runner_symbols.sin, {
 						binary_expression(
 							syntax.binary_multiply,
 							wave_position,
@@ -184,10 +183,10 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 	end
 	if track.ease ~= nil then
 		statements[#statements + 1] = assignment_statement(
-			reference(runner_symbols.wave_value),
+			runner_symbols.wave_value,
 			call_expression(
-				reference(sample_function_symbols[track.function_index]),
-				{ reference(runner_symbols.wave_value) }
+				sample_function_symbols[track.function_index],
+				{ runner_symbols.wave_value }
 			)
 		)
 	end
@@ -195,7 +194,7 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 	if track.base_param == nil then
 		base = numeric_literal(track.base)
 	else
-		base = index_expression(reference(runner_symbols.params), string_literal(track.base_param))
+		base = index_expression(runner_symbols.params, string_literal(track.base_param))
 	end
 	local value<const> = binary_expression(
 			syntax.binary_add,
@@ -206,7 +205,7 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 					syntax.binary_multiply,
 					binary_expression(
 						syntax.binary_subtract,
-						reference(runner_symbols.wave_value),
+						runner_symbols.wave_value,
 						numeric_literal(0.5)
 					),
 					numeric_literal(2)
@@ -216,10 +215,10 @@ local emit_sample_track<const> = function(statements, track, tau, sample_functio
 		)
 	if track.writer_index ~= nil then
 		statements[#statements + 1] = call_statement(call_expression(index_expression(
-			member_expression(reference(runner_symbols.entry), 'channel_writers'), numeric_literal(track.writer_index)), { target, value }))
+			member_expression(runner_symbols.entry, 'channel_writers'), numeric_literal(track.writer_index)), { target, value }))
 	else
 		statements[#statements + 1] = assignment_statement(index_path(index_expression(
-			member_expression(reference(runner_symbols.entry), 'output_receivers'), numeric_literal(track.output_index)),
+			member_expression(runner_symbols.entry, 'output_receivers'), numeric_literal(track.output_index)),
 			{ track.path[#track.path] }), value)
 	end
 end
@@ -231,45 +230,45 @@ local emit_sample<const> = function(statements, values, sample_function_symbols)
 	local body<const> = {}
 	if values.has_sample_params and not values.has_frame_steps and not values.has_time_steps then
 		body[#body + 1] = local_statement(
-			reference(runner_symbols.params),
-			member_expression(reference(runner_symbols.entry), 'params'),
+			runner_symbols.params,
+			member_expression(runner_symbols.entry, 'params'),
 			true
 		)
 	end
 	if values.has_primary_sample_binding then
 		body[#body + 1] = local_statement(
-			reference(runner_symbols.primary_binding),
-			member_expression(reference(runner_symbols.entry), 'primary_binding'),
+			runner_symbols.primary_binding,
+			member_expression(runner_symbols.entry, 'primary_binding'),
 			true
 		)
 	end
 	if values.has_secondary_sample_binding then
 		body[#body + 1] = local_statement(
-			reference(runner_symbols.bindings),
-			member_expression(reference(runner_symbols.entry), 'bindings'),
+			runner_symbols.bindings,
+			member_expression(runner_symbols.entry, 'bindings'),
 			true
 		)
 	end
 	if values.has_time_sample_tracks then
 		body[#body + 1] = local_statement(
-		reference(runner_symbols.time_seconds),
+		runner_symbols.time_seconds,
 		binary_expression(
 			syntax.binary_multiply,
-			reference(runner_symbols.time_ms),
+			runner_symbols.time_ms,
 			numeric_literal(0.001)
 		),
 		true
 	)
 	end
 	if values.has_wave_tracks then
-		body[#body + 1] = local_statement(reference(runner_symbols.wave_value), nil, false)
+		body[#body + 1] = local_statement(runner_symbols.wave_value, nil, false)
 	end
 	local sample_condition
 	if values.value_has_evaluation_context then
-		sample_condition = reference(runner_symbols.sample)
+		sample_condition = runner_symbols.sample
 	else
 		sample_condition = binary_expression(syntax.binary_not_equal,
-			binary_expression(syntax.binary_bitwise_and, reference(runner_symbols.flags), numeric_literal(values.sample_flag)), numeric_literal(0))
+			binary_expression(syntax.binary_bitwise_and, runner_symbols.flags, numeric_literal(values.sample_flag)), numeric_literal(0))
 	end
 	if values.has_time_spatial_tracks then
 		for index = 1, #body do statements[#statements + 1] = body[index] end
@@ -307,8 +306,8 @@ local emit_value_runner<const> = function(
 		and (values.has_frame_steps or values.has_time_steps)
 	) then
 		statements[#statements + 1] = local_statement(
-			reference(runner_symbols.params),
-			member_expression(reference(runner_symbols.entry), 'params'),
+			runner_symbols.params,
+			member_expression(runner_symbols.entry, 'params'),
 			true
 		)
 	end
@@ -319,7 +318,7 @@ local emit_value_runner<const> = function(
 	end
 	if values.has_scalar_channels then
 		statements[#statements + 1] = call_statement(call_expression(
-			reference(runner_symbols.scalar_runner),
+			runner_symbols.scalar_runner,
 			scalar_runner_arguments(values)
 		))
 	end
@@ -336,8 +335,8 @@ function track_evaluator_syntax.build(values)
 			local sample_function_symbol<const> = generated_symbol('sample_function')
 			sample_function_symbols[index] = sample_function_symbol
 			statements[#statements + 1] = local_statement(
-				reference(sample_function_symbol),
-				index_expression(reference(runner_symbols.sample_functions), numeric_literal(index)),
+				sample_function_symbol,
+				index_expression(runner_symbols.sample_functions, numeric_literal(index)),
 				true
 			)
 		end
@@ -345,15 +344,15 @@ function track_evaluator_syntax.build(values)
 	local factory_body<const> = {}
 	if values.has_frame_steps or values.has_time_steps then
 		factory_body[#factory_body + 1] = local_statement(
-			reference(runner_symbols.steps),
-			member_expression(reference(runner_symbols.tracks), 'steps'),
+			runner_symbols.steps,
+			member_expression(runner_symbols.tracks, 'steps'),
 			true
 		)
 	end
 	local play_body<const> = {}
 	emit_value_runner(play_body, values, false, sample_function_symbols)
 	factory_body[#factory_body + 1] = local_statement(
-		reference(runner_symbols.play_runner),
+		runner_symbols.play_runner,
 		function_expression(
 			operand_references(values.play_value_operands),
 			block(play_body)
@@ -364,7 +363,7 @@ function track_evaluator_syntax.build(values)
 		local position_body<const> = {}
 		emit_value_runner(position_body, values, true, sample_function_symbols)
 		factory_body[#factory_body + 1] = local_statement(
-			reference(runner_symbols.position_runner),
+			runner_symbols.position_runner,
 			function_expression(
 				operand_references(values.position_value_operands),
 				block(position_body)
@@ -372,17 +371,17 @@ function track_evaluator_syntax.build(values)
 			true
 		)
 		factory_body[#factory_body + 1] = return_statement({
-			reference(runner_symbols.play_runner),
-			reference(runner_symbols.position_runner),
+			runner_symbols.play_runner,
+			runner_symbols.position_runner,
 		})
 	else
-		factory_body[#factory_body + 1] = return_statement({ reference(runner_symbols.play_runner) })
+		factory_body[#factory_body + 1] = return_statement({ runner_symbols.play_runner })
 	end
 	statements[#statements + 1] = return_statement({
 		function_expression(
 			{
-				reference(runner_symbols.tracks),
-				reference(runner_symbols.scalar_runner),
+				runner_symbols.tracks,
+				runner_symbols.scalar_runner,
 			},
 			block(factory_body)
 		),
