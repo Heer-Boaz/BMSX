@@ -3,6 +3,7 @@ local registry<const> = require('cartlib/registry')
 local judge<const> = function(t, planning, rank, skip)
 	t:wait_until('title', function() return registry:get('p3.director') ~= nil end, 120)
 	local director<const> = registry:get('p3.director')
+	t:wait_until('title menu', function() return #director.text_prompt.text > 0 end, 30)
 	local session<const> = director.session
 	session.stats.planning = planning
 	session.stats.opdekin = -1

@@ -13,6 +13,7 @@ return {
 			local monster<const> = combat.monster
 			local old_owner<const> = monster.owner
 			local director<const> = registry:get('p3.director')
+			t:wait_until('title menu', function() return #director.text_prompt.text > 0 end, 30)
 			local session<const> = director.session
 			session.stats.planning = 7
 			session.node_id = 'combat_wekker'

@@ -1,16 +1,17 @@
 local timeline<const> = require('cartlib/timeline/timeline')
-local layout<const> = require('pietsona_font').layout
+local typography<const> = require('pietsona_font')
+local layout<const> = typography.layout
 local smoothstep<const> = require('cartlib/easing').smoothstep
 local story<const> = require('story')
 local verdict<const> = {}
 
 local rows<const> = { 'planning', 'opdekin', 'rust', 'makeup' }
 local names<const> = { layout('Planning'), layout('Op-de-kin'), layout('Rust'), layout('Make-up') }
-local heading<const> = layout('HET GROTE BOEK')
-local total_label<const> = layout('TOTAAL')
+local heading<const> = typography.heading('HET GROTE BOEK')
+local total_label<const> = typography.heading('TOTAAL')
 local skip<const> = layout('(B) skip')
 local more<const> = layout('(A) Verder')
-local done<const> = layout('EINDE')
+local done<const> = typography.heading('EINDE')
 local paper<const> = 0xffffedc6
 local wax<const> = 0xffb01936
 local shadow<const> = 0xff690f30
@@ -156,7 +157,7 @@ function verdict.draw(book, draw)
 	draw:quad(x+9,7,x+197,7,x+9,181,x+177,181,paper)
 	draw:rect(x+14,7,x+16,181,0xffdbac74)
 	draw:quad(x,16,x+186,16,x,37,x+177,37,wax)
-	heading:draw(draw,x+42,23,paper)
+	heading:draw(draw,x+85-heading.width//2,23,paper)
 	draw:rect(x+134,26,x+149,27,p3_gold_color)
 	draw:rect(x+163,26,x+173,27,p3_gold_color)
 	draw:quad(x+156,20,x+160,26,x+152,26,x+156,32,p3_gold_color)
@@ -194,7 +195,7 @@ function verdict.draw(book, draw)
 		end
 	end
 	local prompt<const> = frame < last_frame and skip or book.epilogue and done or more
-	prompt:draw(draw,308-prompt.width,y+51,p3_cyan_color)
+	prompt:draw(draw,308-prompt.width,y+49,p3_cyan_color)
 end
 
 return verdict

@@ -1,7 +1,7 @@
 local transition<const> = {}
 require('globals')
 local gp0<const> = require('cartlib/gx/gp0')
-local layout<const> = require('pietsona_font').layout
+local layout<const> = require('pietsona_font').heading
 local story<const> = require('story')
 local timeline<const> = require('cartlib/timeline/timeline')
 local timelinebuilders<const> = require('timelinebuilders')
