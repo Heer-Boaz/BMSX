@@ -18,23 +18,23 @@ export function findLuaMemberCompletionContext(
 	line: number,
 	memberStartColumn: number,
 ): LuaMemberCompletionContext | null {
-	const access = findOrderedSourceSpanEntryAtPosition(
-		source.memberAccesses,
-		source.chunk.locations,
-		line,
-		memberStartColumn,
-	);
-	if (access === undefined) {
-		return null;
+	const locations = source.chunk.locations;
+	const ref = findOrderedSourceSpanEntryAtPosition(source.refs, locations, line, memberStartColumn);
+	let receiver: SemanticValueSource;
+	let op: LuaMemberOperator;
+	let namePath: readonly string[] | undefined;
+	if (ref?.memberOperator !== undefined) {
+		receiver = ref.receiverValue!;
+		op = ref.memberOperator;
+		if (ref.namePath.length > 1) namePath = ref.namePath.slice(0, -1);
+	} else {
+		const missing = findOrderedSourceSpanEntryAtPosition(source.missingMembers, locations, line, memberStartColumn);
+		if (missing === undefined) return null;
+		receiver = missing.receiver;
+		op = missing.operator;
+		if (missing.namePath !== null) namePath = missing.namePath;
 	}
-	const receiverKey = semanticValueSourceKey(access.receiver);
-	const operator = access.operator === LuaMemberOperator.Dot
-		? '.'
-		: access.operator === LuaMemberOperator.Colon
-			? ':'
-			: '->';
-	if (access.namePath !== undefined) {
-		return { receiverKey, operator, receiver: access.receiver, namePath: access.namePath };
-	}
-	return { receiverKey, operator, receiver: access.receiver };
+	const receiverKey = semanticValueSourceKey(receiver);
+	const operator = op === LuaMemberOperator.Dot ? '.' : op === LuaMemberOperator.Colon ? ':' : '->';
+	return namePath === undefined ? { receiverKey, operator, receiver } : { receiverKey, operator, receiver, namePath };
 }

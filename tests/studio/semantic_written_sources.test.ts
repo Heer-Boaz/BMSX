@@ -3,6 +3,7 @@ import { createPathModuleProjectFixture, createPathModuleBindingsFixture } from 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildLuaFileSemanticData, buildLuaSemanticWorkspaceSnapshot, LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
+import { findLuaMemberCompletionContext } from '../../toolchain/ts/lua/semantic/completion';
 import { writtenSourceExpression, type LuaWrittenSource } from '../../toolchain/ts/lua/semantic/written_sources';
 import { NIL_VALUE_SOURCE, readLuaExpressionSource } from '../../toolchain/ts/lua/semantic/value_graph';
 import { LuaSyntaxKind, type LuaReturnStatement } from '../../toolchain/ts/lua/syntax/ast';
@@ -413,8 +414,9 @@ test('incomplete member syntax is not a value alias to its receiver', () => {
 	const trace = query.trace(query.expression(file, expression));
 	assert.equal(trace.terminals.length, 0);
 	assert.equal(trace.boundaries[0].reason, 'unknown-value');
-	assert.equal(file.memberAccesses.length, 1, 'completion still owns the actual receiver expression');
-	assert.equal(file.memberAccesses[0].receiver.root.kind, 'declaration');
+	const position = file.chunk.locations.position(expression.member.span.unit, expression.member.span.start);
+	const completion = findLuaMemberCompletionContext(file, position.line, position.column);
+	assert.equal(completion.receiver.root.kind, 'declaration');
 });
 
 test('imports follow the canonical export and ordinary aliases in their original file', () => {

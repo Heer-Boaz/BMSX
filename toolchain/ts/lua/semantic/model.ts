@@ -121,7 +121,7 @@ export type Ref = {
 	/** Identifier storage, independent of a written declaration/navigation target. */
 	binding?: FunctionSemanticValueSource;
 	staticExpressionPath: string | null;
-	receiverSymbolKey?: string;
+	memberOperator?: LuaMemberOperator;
 	receiverValue?: SemanticValueSource;
 	call?: CallValueEntry;
 	/** How a name without a binding reaches its global (Lua 5.5 §2.2). */
@@ -140,11 +140,13 @@ export type LuaCallSite = {
 	readonly directTarget: SymbolID | undefined;
 };
 
-export type MemberAccessEntry = {
+// Only recovered syntax can have a receiver without a member reference.
+const EMPTY_MISSING_MEMBERS: readonly MissingMember[] = [];
+export type MissingMember = {
 	readonly span: LuaSyntaxSpan;
 	readonly receiver: SemanticValueSource;
 	readonly operator: LuaMemberOperator;
-	readonly namePath?: readonly string[];
+	readonly namePath: readonly string[] | null;
 };
 
 /** Identity of immutable binder facts, without retaining their syntax or lookup tables. */
@@ -168,7 +170,7 @@ export type FileSemanticData = LuaFileSemanticRevision & {
 	readonly scopesById: ReadonlyMap<ScopeID, SemanticScope>;
 	readonly scopeParents: ReadonlyMap<ScopeID, ScopeID>;
 	readonly refs: readonly Ref[];
-	readonly memberAccesses: readonly MemberAccessEntry[];
+	readonly missingMembers: readonly MissingMember[];
 	readonly declarationIdsBySyntax: ReadonlyMap<LuaIdentifierExpression | LuaTableIdentifierField, SymbolID>;
 	readonly referencesBySyntax: ReadonlyMap<LuaIdentifierExpression, Ref>;
 	readonly moduleReferences: readonly { value: string; span: LuaSyntaxSpan }[];
@@ -426,7 +428,7 @@ export function buildLuaFileSemanticData(
 		scopesById,
 		scopeParents,
 		refs,
-		memberAccesses: result.memberAccesses,
+		missingMembers: result.missingMembers,
 		declarationIdsBySyntax: result.declarationIdsBySyntax,
 		referencesBySyntax: result.referencesBySyntax,
 		moduleReferences: result.moduleReferences,
@@ -681,7 +683,7 @@ class SemanticBuilder {
 	private readonly decls: InternalDecl[] = [];
 	private readonly declById: Map<SymbolID, InternalDecl> = new Map();
 	private readonly refs: Ref[] = [];
-	private readonly memberAccesses: MemberAccessEntry[] = [];
+	private missingMembers?: MissingMember[];
 	private readonly declarationIdsBySyntax: Map<LuaIdentifierExpression | LuaTableIdentifierField, SymbolID> = new Map();
 	private readonly referencesBySyntax: Map<LuaIdentifierExpression, Ref> = new Map();
 	private readonly moduleReferences: { value: string; span: LuaSyntaxSpan }[] = [];
@@ -752,7 +754,7 @@ class SemanticBuilder {
 			scopeParents,
 			scopes,
 			refs: this.refs,
-			memberAccesses: this.memberAccesses,
+			missingMembers: this.missingMembers ?? EMPTY_MISSING_MEMBERS,
 			declarationIdsBySyntax: this.declarationIdsBySyntax,
 			referencesBySyntax: this.referencesBySyntax,
 			callSites: this.callSites,
@@ -1554,7 +1556,7 @@ class SemanticBuilder {
 		}
 		this.bodyInsertions.push({ contribution, fileScope, parentScope, attachedParent: this.currentScope().id, offsets: {
 			decls: this.decls.length, scopes: this.scopes.length, refs: this.refs.length,
-			memberAccesses: this.memberAccesses.length,
+			missingMembers: this.missingMembers?.length ?? 0,
 			callSites: this.callSites.length, declarationValues: this.declarationValues.length,
 			builtinOperations: this.builtinOperations.length, moduleValues: this.moduleValue === undefined ? 0 : 1,
 			memberValues: this.memberValues.length, functionValueFlows: this.functionValueFlows.length,
@@ -1626,13 +1628,10 @@ class SemanticBuilder {
 
 	private assignMember(member: LuaMemberExpression): AssignmentTargetInfo {
 		const baseInfo = this.visitExpression(member.base, { tableBaseDecl: null, tableBasePath: null });
-		this.recordMemberAccess(
-			member.member.span,
-			baseInfo.valueSource,
-			member.operator,
-			baseInfo.namePath,
-		);
 		if (member.member.kind === LuaSyntaxKind.MissingIdentifier) {
+			(this.missingMembers ??= []).push({
+				span: member.member.span, receiver: baseInfo.valueSource, operator: member.operator, namePath: baseInfo.namePath,
+			});
 			return { decl: null, namePath: null, path: null };
 		}
 		const basePath = resolveReferencedBasePath(baseInfo, member.base);
@@ -1653,7 +1652,7 @@ class SemanticBuilder {
 			isWrite: true,
 			referenceKind: 'member',
 			staticExpressionPath: resolveStaticLuaExpressionPath(member),
-			receiverSymbolKey: baseDecl?.symbolKey || (baseInfo.namePath && joinNamePath(baseInfo.namePath)),
+			memberOperator: member.operator,
 			receiverValue: baseInfo.valueSource,
 		});
 		return {
@@ -1686,7 +1685,6 @@ class SemanticBuilder {
 				isWrite: true,
 				referenceKind: 'member',
 				staticExpressionPath: resolveStaticLuaExpressionPath(indexExpression),
-				receiverSymbolKey: baseInfo.decl?.symbolKey || (baseInfo.namePath && joinNamePath(baseInfo.namePath)),
 				receiverValue: baseInfo.valueSource,
 			});
 			return {
@@ -1707,14 +1705,7 @@ class SemanticBuilder {
 
 	private recordMethodReference(callExpression: LuaCallExpression, calleeInfo: ResolvedNamePath): Ref {
 		const basePath = resolveReferencedBasePath(calleeInfo, callExpression.callee);
-		const receiverSymbolKey = calleeInfo.decl?.symbolKey || (calleeInfo.namePath && joinNamePath(calleeInfo.namePath));
 		const method = callExpression.method;
-		this.recordMemberAccess(
-			method.span,
-			calleeInfo.valueSource,
-			LuaMemberOperator.Colon,
-			calleeInfo.namePath,
-		);
 		const methodName = method.name;
 		const namePath = basePath ? appendToNamePath(basePath, methodName) : [methodName];
 		const receiverExpressionPath = resolveStaticLuaExpressionPath(callExpression.callee);
@@ -1727,7 +1718,7 @@ class SemanticBuilder {
 			staticExpressionPath: receiverExpressionPath === null
 				? null
 				: `${receiverExpressionPath}.${methodName}`,
-			receiverSymbolKey,
+			memberOperator: LuaMemberOperator.Colon,
 			receiverValue: calleeInfo.valueSource,
 			isCall: true,
 		});
@@ -1783,13 +1774,10 @@ class SemanticBuilder {
 
 	private handleMemberExpression(member: LuaMemberExpression, context: ExpressionContext, isWrite: boolean, isCall = false): ResolvedNamePath {
 		const baseInfo = this.visitExpression(member.base, context, true);
-		this.recordMemberAccess(
-			member.member.span,
-			baseInfo.valueSource,
-			member.operator,
-			baseInfo.namePath,
-		);
 		if (member.member.kind === LuaSyntaxKind.MissingIdentifier) {
+			(this.missingMembers ??= []).push({
+				span: member.member.span, receiver: baseInfo.valueSource, operator: member.operator, namePath: baseInfo.namePath,
+			});
 			return UNKNOWN_EXPRESSION_VALUE;
 		}
 		const basePath = resolveReferencedBasePath(baseInfo, member.base);
@@ -1802,7 +1790,7 @@ class SemanticBuilder {
 			isWrite,
 			referenceKind: 'member',
 			staticExpressionPath: resolveStaticLuaExpressionPath(member),
-			receiverSymbolKey: baseInfo.decl?.symbolKey || (baseInfo.namePath && joinNamePath(baseInfo.namePath)),
+			memberOperator: member.operator,
 			receiverValue: baseInfo.valueSource,
 			isCall,
 		});
@@ -1811,19 +1799,6 @@ class SemanticBuilder {
 			decl: undefined,
 			valueSource: appendValueMember(baseInfo.valueSource, memberName),
 		};
-	}
-
-	private recordMemberAccess(
-		span: LuaSyntaxSpan,
-		receiver: SemanticValueSource,
-		operator: LuaMemberOperator,
-		namePath: readonly string[] | null | undefined,
-	): void {
-		if (namePath != null) {
-			this.memberAccesses.push({ span, receiver, operator, namePath });
-			return;
-		}
-		this.memberAccesses.push({ span, receiver, operator });
 	}
 
 	private handleIndexExpression(indexExpression: LuaIndexExpression, context: ExpressionContext): ResolvedNamePath {
@@ -2064,7 +2039,7 @@ class SemanticBuilder {
 		referenceKind: 'identifier' | 'self' | 'member' | 'method';
 		binding?: FunctionSemanticValueSource;
 		staticExpressionPath: string | null;
-		receiverSymbolKey?: string;
+		memberOperator?: LuaMemberOperator;
 		receiverValue?: SemanticValueSource;
 		isCall?: boolean;
 	}): Ref {
@@ -2079,7 +2054,7 @@ class SemanticBuilder {
 			referenceKind: options.referenceKind,
 			binding: options.binding,
 			staticExpressionPath: options.staticExpressionPath,
-			receiverSymbolKey: options.receiverSymbolKey,
+			memberOperator: options.memberOperator,
 			receiverValue: options.receiverValue,
 		};
 		if (options.target) {

@@ -202,8 +202,11 @@ test('LuaSemanticFrontend binds declarations and references to retained syntax i
 	const reference = file.getReference(identifier);
 	assert.ok(declaration);
 	assert.ok(reference);
-	assert.equal(reference.ref.target, declaration.id);
-	assert.equal(reference.ref.isWrite, true);
+	assert.equal(reference.kind, 'global_access');
+	assert.equal(reference.decl, declaration);
+	const occurrence = frontend.snapshot.getFileData(path)!.referencesBySyntax.get(identifier)!;
+	assert.equal(occurrence.target, declaration.id);
+	assert.equal(occurrence.isWrite, true);
 
 	const reparsedAssignment = parseLuaChunk(source, path).chunk.body.get(0)!;
 	assert.equal(reparsedAssignment.kind, LuaSyntaxKind.AssignmentStatement);

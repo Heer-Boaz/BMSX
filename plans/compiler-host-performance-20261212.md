@@ -727,3 +727,43 @@ occurrences at the existing semantic-token boundary rather than adding a
 second binder mode. Preserve constructor identifier keys, quoted keys,
 receiver bindings and incremental source-generation identity. The BIOS
 percentages do not transfer to host compilation.
+
+### 2026-12-13 — Use binder identities directly, project Studio answers on request
+
+Compared the bundled compiler at `9884d7c11` with the implementation, both
+reading the same cart sources at `1d7a46415`. Same six-pass method as above,
+including a fresh parse before each measured compile. Allocation is gross
+V8 traffic, not live memory or guest RAM.
+
+| Cart | Gross V8 allocation | Compile ms |
+| --- | ---: | ---: |
+| Pietious | 391.93 → 371.73 MiB | 510 → 503 |
+| Nemesis S | 366.09 → 348.57 MiB | 503 → 488 |
+
+No separate highlighting stream, eager find-references index, resolved
+require navigation list or parallel list of complete member accesses.
+Incomplete members in recovered syntax have no reference, so only those
+retain a separate receiver. Lexical lowering uses the binder's storage
+declaration; it neither wraps every use nor rechecks scope via offsets.
+Free names still need workspace resolution. The timing samples overlap.
+
+Both O3 cart ROMs matched byte for byte. Compared per-file hashes of
+highlighting plus completion receiver keys, operators and name paths at
+references with receivers: identical for BIOS (63 files), Pietious (222)
+and Nemesis S (215). This checks semantic queries, not the Studio UI.
+
+### Separate guest change — generator locals
+
+Against `acacd85a4`, `1d7a46415` replaces seven private symbol sets with
+locals. Shared and indexed sets stay tables. In the action-state generator
+the O3 source positions of these reads went from 149 GETUP + 158 GETFIELD
+to 149 GETUP + 9 MOV. These are generator instructions, not the generated
+runner. Each release cart shrank by 8,188 bytes.
+
+With the same 3,600 input frames in the native execution benchmark, the
+cart generator group executed 622 fewer instructions in Pietious and 427
+fewer in Nemesis S, but allocated 116 more objects in each. After forced
+collection at frame 3,600, occupied guest bytes rose by 1,272 and 1,144
+respectively. Generated instruction counts stayed at 2,030 and 694.
+Software images at frames 3,598–3,600 matched in both games. This is a
+small startup/ROM trade, not evidence of a frame-time win on the Mini.

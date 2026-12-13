@@ -9,10 +9,7 @@ import {
 import type { LuaBoundReference, LuaSemanticFrontendFile } from '../semantic/frontend';
 import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { getMemoryAccessKindForName } from '../memory_access_syntax';
-import {
-	getBoundIdentifierReference,
-	getReferenceSymbolHandle,
-} from './bound_reference';
+import { getBoundIdentifierReference } from './bound_reference';
 
 export type AssignmentTargetPreparation =
 	| {
@@ -54,9 +51,9 @@ export function classifyAssignmentTargetPreparation(
 			if (expression.base.kind === LuaSyntaxKind.IdentifierExpression) {
 				const baseReference = getBoundIdentifierReference(semantics, expression.base);
 				if (baseReference.kind === 'map') {
-					const accessKind = getMemoryAccessKindForName(baseReference.ref.name);
+					const accessKind = getMemoryAccessKindForName(baseReference.name);
 					if (accessKind === null) {
-						throw new Error(`[LuaTargetSemantics] Unsupported memory access target '${baseReference.ref.name}'.`);
+						throw new Error(`[LuaTargetSemantics] Unsupported memory access target '${baseReference.name}'.`);
 					}
 					return {
 						kind: 'memory',
@@ -111,7 +108,7 @@ export function classifyFunctionDeclarationTarget(
 		const finalReference = getBoundIdentifierReference(semantics, path[0]);
 		return {
 			kind: 'simple',
-			lexicalHandle: getReferenceSymbolHandle(finalReference),
+			lexicalHandle: finalReference.id,
 			finalReference,
 		};
 	}

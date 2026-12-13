@@ -2,7 +2,7 @@ import type { BindingEffect, BindingUses, BodyUses, ForwardFunction } from './bi
 import type { LuaExpression, LuaFunctionExpression, LuaIdentifierExpression, LuaLocalAssignmentStatement, LuaStatement, LuaTableIdentifierField } from '../syntax/ast';
 import type { LuaSyntaxSpan } from '../syntax/source_locations';
 import type { LuaBuiltinOperationSite } from './builtin_operations';
-import type { Decl, LuaCallSite, MemberAccessEntry, Ref, SymbolID } from './model';
+import type { Decl, LuaCallSite, MissingMember, Ref, SymbolID } from './model';
 import type { ScopeID, SemanticScope } from './scope_facts';
 import type { CallValueEntry, DeclarationValueEntry, FunctionValueFlowEntry, MemberValueEntry, ModuleValueEntry, OwnedSemanticValueSource, SemanticValueSource, ValueAssignmentEntry } from './value_graph';
 
@@ -12,7 +12,7 @@ export type LuaBindingFacts = {
 	scopes: readonly SemanticScope[];
 	scopeParents: ReadonlyMap<ScopeID, ScopeID>;
 	refs: readonly Ref[];
-	memberAccesses: readonly MemberAccessEntry[];
+	missingMembers: readonly MissingMember[];
 	declarationIdsBySyntax: ReadonlyMap<LuaIdentifierExpression | LuaTableIdentifierField, SymbolID>;
 	referencesBySyntax: ReadonlyMap<LuaIdentifierExpression, Ref>;
 	callSites: readonly LuaCallSite[];
@@ -36,7 +36,7 @@ export type LuaBindingWork = {
 };
 
 const LUA_BINDING_ARRAYS = [
-	'decls', 'scopes', 'refs', 'memberAccesses', 'callSites',
+	'decls', 'scopes', 'refs', 'missingMembers', 'callSites',
 	'declarationValues', 'builtinOperations', 'moduleValues', 'memberValues',
 	'functionValueFlows', 'callValues', 'valueAssignments', 'moduleReferences',
 ] as const;

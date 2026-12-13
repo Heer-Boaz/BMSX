@@ -130,7 +130,6 @@ import { buildLuaFileSemanticData, type Decl } from './semantic/model';
 import {
 	getBoundDeclaration as getResolvedDeclaration,
 	getBoundIdentifierReference as getResolvedIdentifierReference,
-	getReferenceSymbolHandle as getResolvedReferenceSymbolHandle,
 } from './compiler/bound_reference';
 import {
 	classifyAssignmentTargetPreparation,
@@ -1163,7 +1162,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private isBlua32Intrinsic(expression: LuaExpression): boolean {
 		if (expression.kind !== LuaSyntaxKind.IdentifierExpression) return false;
 		const reference = getResolvedIdentifierReference(this.environment.semantics, expression);
-		return reference.kind === 'reserved_intrinsic' && reference.ref.name === 'blua32';
+		return reference.kind === 'reserved_intrinsic' && reference.name === 'blua32';
 	}
 
 	public compileChunk(chunk: LuaChunk): void {
@@ -1902,12 +1901,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return binding;
 	}
 
-	private getReferenceName(reference: LuaBoundReference): string {
-		return reference.ref.name;
-	}
-
 	private resolveReferenceVisibleBinding(reference: LuaBoundReference): LocalBinding | null {
-		const symbolHandle = getResolvedReferenceSymbolHandle(reference);
+		const symbolHandle = reference.id;
 		if (!symbolHandle) {
 			return null;
 		}
@@ -1915,7 +1910,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private resolveReferenceLocal(reference: LuaBoundReference): number | null {
-		const symbolHandle = getResolvedReferenceSymbolHandle(reference);
+		const symbolHandle = reference.id;
 		if (!symbolHandle) {
 			return null;
 		}
@@ -1923,7 +1918,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private resolveReferenceUpvalue(reference: LuaBoundReference): number | null {
-		const symbolHandle = getResolvedReferenceSymbolHandle(reference);
+		const symbolHandle = reference.id;
 		if (!symbolHandle) {
 			return null;
 		}
@@ -1931,7 +1926,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private resolveReferenceConstBinding(reference: LuaBoundReference): LocalBinding | null {
-		const symbolHandle = getResolvedReferenceSymbolHandle(reference);
+		const symbolHandle = reference.id;
 		if (!symbolHandle) {
 			return null;
 		}
@@ -1939,43 +1934,22 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private resolveReferenceBssBinding(reference: LuaBoundReference): BssBinding | undefined {
-		const decl = reference.decl;
-		if (decl && decl.kind === 'bss') {
-			return this.program.bssBindingsBySymbolHandle.get(decl.id);
-		}
-		const symbolHandle = getResolvedReferenceSymbolHandle(reference);
-		if (!symbolHandle) {
-			return;
-		}
-		return this.program.bssBindingsBySymbolHandle.get(symbolHandle);
+		const id = reference.kind === 'global_access' ? reference.decl?.id : reference.id;
+		if (id) return this.program.bssBindingsBySymbolHandle.get(id);
 	}
 
 	private resolveReferenceDataBinding(reference: LuaBoundReference): DataBinding | undefined {
-		const decl = reference.decl;
-		if (decl && decl.kind === 'data') {
-			return this.program.dataBindingsBySymbolHandle.get(decl.id);
-		}
-		const symbolHandle = getResolvedReferenceSymbolHandle(reference);
-		if (!symbolHandle) {
-			return;
-		}
-		return this.program.dataBindingsBySymbolHandle.get(symbolHandle);
+		const id = reference.kind === 'global_access' ? reference.decl?.id : reference.id;
+		if (id) return this.program.dataBindingsBySymbolHandle.get(id);
 	}
 
 	private resolveReferenceRodataBinding(reference: LuaBoundReference): RodataBinding | undefined {
-		const decl = reference.decl;
-		if (decl && decl.kind === 'rodata') {
-			return this.program.rodataBindingsBySymbolHandle.get(decl.id);
-		}
-		const symbolHandle = getResolvedReferenceSymbolHandle(reference);
-		if (!symbolHandle) {
-			return;
-		}
-		return this.program.rodataBindingsBySymbolHandle.get(symbolHandle);
+		const id = reference.kind === 'global_access' ? reference.decl?.id : reference.id;
+		if (id) return this.program.rodataBindingsBySymbolHandle.get(id);
 	}
 
 	private resolveReferenceConstClosureBinding(reference: LuaBoundReference): LocalBinding | null {
-		const symbolHandle = getResolvedReferenceSymbolHandle(reference);
+		const symbolHandle = reference.id;
 		if (!symbolHandle) {
 			return null;
 		}
@@ -2055,7 +2029,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				const reference = getResolvedIdentifierReference(this.environment.semantics, expression as LuaIdentifierExpression);
 				const binding = this.resolveReferenceVisibleBinding(reference);
 				if (binding !== null) return binding.staticValue ?? undefined;
-				return reference.kind === 'global' ? globalStaticValue(this.program.programDomain, this.program.system, reference.ref.name) : undefined;
+				return reference.kind === 'global_access' ? globalStaticValue(this.program.programDomain, this.program.system, reference.name) : undefined;
 			}
 			case LuaSyntaxKind.CallExpression: {
 				const required = this.resolveRequiredModule(expression);
@@ -2165,7 +2139,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private emitReferenceLoad(reference: LuaBoundReference, target: number): void {
-		const name = this.getReferenceName(reference);
+		const name = reference.name;
 		const binding = this.resolveReferenceVisibleBinding(reference);
 		const constBinding = this.resolveReferenceConstBinding(reference);
 		if (constBinding !== null) {
@@ -2192,7 +2166,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			return;
 		}
-		if (reference.kind === 'global') {
+		if (reference.kind === 'global_access') {
 			const linked = this.program.linkedGlobal(name);
 			if (linked !== null) {
 				this.emitABx(OpCode.LOADK, target, 0, this.program.referenceValue(linked));
@@ -2241,7 +2215,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			throw new Error(`'${name}' is a reserved intrinsic.`);
 		}
 		if (reference.kind === 'unresolved') {
-			throw unresolvedReferenceError(reference, name);
+			throw unresolvedReferenceError(reference);
 		}
 		this.emitABx(OpCode.GETGL, target, this.program.resolveGlobalOperand(name));
 	}
@@ -2255,7 +2229,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private resolveLexicalStore(reference: LuaBoundReference): Extract<AssignmentTarget, { kind: 'local' | 'upvalue' }> | null {
-		const symbol = getResolvedReferenceSymbolHandle(reference);
+		const symbol = reference.id;
 		if (!symbol) return null;
 		const local = this.localBindings.get(symbol);
 		const binding = local ?? this.parent?.resolveVisibleBinding(symbol);
@@ -2268,8 +2242,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	// A boot primitive holds its builtin from reset until the startup clears it;
 	// nothing else assigns it, which is what lets a local alias fold to it.
-	private assertGlobalWritable(reference: LuaBoundReference, name: string): void {
-		if (reference.decl?.readOnly || reference.ref.freeAccess === 'const') {
+	private assertGlobalWritable(reference: LuaBoundReference): void {
+		const name = reference.name;
+		if (reference.kind === 'global_access' && reference.readOnly) {
 			throw new Error(`attempt to assign to const variable '${name}'`);
 		}
 		if (this.program.programDomain === 'system' && SYSTEM_ROM_BOOT_PRIMITIVE_IDS.has(name)) {
@@ -2281,7 +2256,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private emitReferenceStore(reference: LuaBoundReference, valueReg: number): void {
-		const name = this.getReferenceName(reference);
+		const name = reference.name;
 		const target = this.resolveLexicalStore(reference);
 		if (target !== null) {
 			this.assignTarget(target, valueReg);
@@ -2303,9 +2278,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			throw new Error(`'${name}' is a reserved intrinsic.`);
 		}
 		if (reference.kind === 'unresolved') {
-			throw unresolvedReferenceError(reference, name);
+			throw unresolvedReferenceError(reference);
 		}
-		this.assertGlobalWritable(reference, name);
+		this.assertGlobalWritable(reference);
 		this.emitABx(OpCode.SETGL, valueReg, this.program.resolveGlobalOperand(name));
 	}
 
@@ -3261,7 +3236,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					if (fixed && names.length === 1 && values.length === 1 && value.kind === LuaSyntaxKind.IdentifierExpression
 						&& this.reuseScopedRegisters && this.program.optLevel >= 2) {
 						const ref = getResolvedIdentifierReference(this.environment.semantics, value);
-						const symbol = getResolvedReferenceSymbolHandle(ref);
+						const symbol = ref.id;
 						const source = symbol === null ? undefined : this.localBindings.get(symbol);
 						if (source && !(this.environment.bindingUses.effects.get(source.symbolHandle) & BindingEffect.Written)) {
 							declared.readReg = source.readReg;
@@ -3391,7 +3366,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			if (targetPreparation.kind === 'identifier') {
 				const identifier = expr as LuaIdentifierExpression;
 				const reference = getResolvedIdentifierReference(this.environment.semantics, identifier);
-				const name = this.getReferenceName(reference);
+				const name = reference.name;
 				const lexical = this.resolveLexicalStore(reference);
 				if (lexical !== null) {
 					targets.push(lexical);
@@ -3407,9 +3382,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					throw new Error(`'${name}' is a reserved intrinsic.`);
 				}
 				if (reference.kind === 'unresolved') {
-					throw unresolvedReferenceError(reference, name);
+					throw unresolvedReferenceError(reference);
 				}
-				this.assertGlobalWritable(reference, name);
+				this.assertGlobalWritable(reference);
 				targets.push({ kind: 'global', operand: this.program.resolveGlobalOperand(name) });
 				continue;
 			}
@@ -4150,7 +4125,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		let reference: LuaBoundReference | undefined;
 		if (destination < 0 && expression.kind === LuaSyntaxKind.IdentifierExpression) {
 			reference = getResolvedIdentifierReference(this.environment.semantics, expression);
-			const symbol = getResolvedReferenceSymbolHandle(reference);
+			const symbol = reference.id;
 			const binding = symbol === null ? undefined : this.localBindings.get(symbol);
 			// A later operand can run arbitrary guest code, including a nested
 			// writer. Freeze that read now, before the next operand is evaluated.
@@ -4250,7 +4225,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			return undefined;
 		}
 		const reference = getResolvedIdentifierReference(this.environment.semantics, expression.base as LuaIdentifierExpression);
-		if (reference.kind !== 'reserved_intrinsic' || reference.ref.name !== 'cop0') {
+		if (reference.kind !== 'reserved_intrinsic' || reference.name !== 'cop0') {
 			return undefined;
 		}
 		switch (expression.member.name) {
@@ -4307,7 +4282,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			switch (leaf.kind) {
 				case LuaSyntaxKind.IdentifierExpression: {
 					const reference = getResolvedIdentifierReference(this.environment.semantics, leaf);
-					if (reference.kind !== 'lexical' && reference.kind !== 'implicit_self') return undefined;
+					if (reference.id === null) return undefined;
 					if (value.kind === LuaSyntaxKind.MemberExpression && this.resolveStructScalarAddress(value) !== undefined) return undefined;
 					break;
 				}
@@ -4504,8 +4479,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private isIntegerAddressBase(expression: LuaExpression): boolean {
 		if (expression.kind === LuaSyntaxKind.IdentifierExpression) {
 			const reference = getResolvedIdentifierReference(this.environment.semantics, expression);
-			if (reference.kind !== 'lexical') return false;
-			const writes = this.environment.semantics.declarationValuesByDeclaration.get(reference.decl.id);
+			if (reference.id === null || reference.kind === 'implicit_self') return false;
+			const writes = this.environment.semantics.declarationValuesByDeclaration.get(reference.id);
 			if (writes?.length !== 1) return false;
 			const write = writes[0];
 			if (write.syntax.kind !== LuaSyntaxKind.LocalAssignmentStatement) return false;
@@ -5413,8 +5388,9 @@ function canWriteLocalDirectly(value: LuaExpression): boolean {
 	return true;
 }
 
-function unresolvedReferenceError(reference: LuaBoundReference, name: string): Error {
-	return new Error(reference.ref.freeAccess === 'undeclared' ? `variable '${name}' not declared` : `'${name}' is not defined.`);
+function unresolvedReferenceError(reference: Extract<LuaBoundReference, { kind: 'unresolved' }>): Error {
+	const name = reference.name;
+	return new Error(reference.undeclared ? `variable '${name}' not declared` : `'${name}' is not defined.`);
 }
 
 /** A `global<const>` name, declared or by a collective declaration, is read-only (Lua 5.5 §3.3.7). */
