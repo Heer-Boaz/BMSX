@@ -1,3 +1,4 @@
+import { PendingMemoryKind } from '../cpu/interpreter/memory_operation';
 import { RunResult } from '../cpu/run_result';
 import { GX_GPU_SERVICE_RUNTIME_EDGE_MASK, GX_GPU_SERVICE_TIMING_PUBLISHED } from '../devices/gx/gpu';
 import { DEVICE_SERVICE_GPU } from '../scheduler/device';
@@ -183,6 +184,7 @@ export class CpuExecutionState {
 					sliceBudget = deadlineBudget | 0;
 				}
 			}
+			const resumingStore = cpu.pendingMemory.kind !== PendingMemoryKind.None;
 			const result = scheduler.runCpuSlice(sliceBudget);
 			const consumed = sliceBudget - cpu.instructionBudgetRemaining;
 			if (consumed > 0) {
@@ -221,6 +223,9 @@ export class CpuExecutionState {
 			if (cpu.isHaltedUntilIrq() || result === RunResult.Halted) {
 				return advanced ? CpuSliceResult.Advanced : CpuSliceResult.Halted;
 			}
+			// A store charged on issue can finish on a device-ready edge and
+			// schedule an earlier deadline before the next opcode is admitted.
+			if (resumingStore && cpu.pendingMemory.kind === PendingMemoryKind.None) return CpuSliceResult.Advanced;
 			throw new Error('CPU yielded without consuming cycles.');
 		}
 		return advanced ? CpuSliceResult.Advanced : CpuSliceResult.Blocked;

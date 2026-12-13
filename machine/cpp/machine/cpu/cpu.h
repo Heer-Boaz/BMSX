@@ -185,6 +185,7 @@ public:
 	// when an exception is entered or a host call begins, whichever frame
 	// executed it. Guest code re-tests its condition after HALT returns.
 	bool isHaltedUntilIrq() const { return (m_runSignals & RunWaitingInterrupt) != 0u; }
+	bool hasPendingMemoryOperation() const { return m_pendingMemory.kind != PendingMemoryKind::None; }
 	bool isMemoryWriteBlocked() const { return (m_runSignals & RunMemoryBlocked) != 0u; }
 	uint32_t stalledMemoryWriteAddress() const { return m_memoryWriteBlockedAddress; }
 	void resumeMemoryWrite(uint32_t address);
