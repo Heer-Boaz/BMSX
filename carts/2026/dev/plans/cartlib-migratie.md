@@ -101,8 +101,9 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
 
 * De wedstrijd geeft de keeper zijn veldbeurt. De actieve deelstaat van
   `goalkeeping` beheert die beurt. De directe opdrachten komen van de
-  bal, de spelhervatting en het scorebord. De spelregels lezen afgeleide
-  tags, geen lokale stappen van een redding.
+  spelhervatting en het scorebord. De bezitservice probeert bij contact
+  een Action Effect op de keeper. De blokkades staan in de definitie van
+  de actie, niet in de contactscan. Zie [toelating en waarneming](../cartlib.md).
 * 11360–1157e: de keuze tussen uitkomen, de pass afdekken en de doelboog
   bewaken staat in `content/goalkeeper_tactics.lua`. De selector bewaart een
   lopende achtervolging. 116d0–12044: `saves.lua` kiest de onderschepping en
@@ -127,6 +128,10 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   Native WSL-softwarehost, `contact-field-input`, 500 opwarmframes plus 5.970
   metingen zonder audio of pacing: 4,807 ms gemiddeld, p99 5 ms, maximum
   10,923 ms, nul periodeoverschrijdingen. Dit is geen Mini-meting.
+* Na integratie van de gedeelde FSM-instructies uit `644a400da` en de twee
+  keeperacties: veldpiek 1.261.680 bytes in dezelfde TS-proef. Dit vergelijkt
+  twee cart- en bibliotheekversies samen, niet de kosten van Action Effects
+  afzonderlijk. Alle 142 gastcases en de bekerreplay blijven gelijk.
 * Vervolg: wedstrijdfasen en spelregels, de resterende actie- en
   reactievelden bij veldspelers en de prioriteitskeuzes in
   `off_ball_ai.lua`. De veldvolgorde en het verbruik van toeval blijven leidend.

@@ -17,7 +17,7 @@ local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
 	a.walk=s[13] -- live 2c(a2), including the score difference after France's first goal
 	b.x,b.y,b.z,b.vz,b.speed,b.heading,b.flags=s[6],s[7],s[8],s[9],s[10],s[11],s[12]
 	if s.shot_rng then m.phase=1;m.rng=s.shot_rng;b.kicks=1
-	else m.phase=4;m.owner=a;a.has_ball=true;a:receive_ball(m) end
+	else assert(a.actioneffects:trigger(state.effects.pickup,m)) end
 	local cursor=3
 	local hk,hb=0x811c9dc5,0x811c9dc5
 	for i=s[1]+1,e do

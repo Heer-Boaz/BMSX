@@ -1,4 +1,6 @@
 local timing<const> = require('content/action_timing')
+local keeper_tags<const> = require('actors/goalkeeper/states').tags
+local finishing<const> = require('content/finishing')
 local field_kit<const> = require('content/footballer_poses')
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
@@ -63,11 +65,11 @@ local resume<const> = function(match,striker)
 	return true
 end
 
-local shot<const> = function(match,striker,t,h,weight)
+local shot<const> = function(match,striker,t,h,first_touch_bonus)
 	local prev<const> = striker.target
 	local turn<const> = (prev-h)&65535
 	striker.facing=prev;striker.target=h
-	if striker.held_ticks==0 and (t&7)<=weight+match.skill+match.round then
+	if striker.held_ticks==0 and (t&7)<=first_touch_bonus+match.skill+match.round then
 		aerial.begin(match,striker,t,prev,((match.history&3)==0 or (match.history&3)==3) and (match.ball.z>>16)>=24)
 	elseif ((turn&0xff00)|((turn+32)&255))>64 then
 		-- 2fbd4..2fbde: SUB.W, ADDI.B, then CMP.W (the pass uses CMP.B).
@@ -122,23 +124,30 @@ local decide<const> = function(match,striker,t)
 			if dx*dx+dy*dy<=0x640000 and r.distance>0xa00+8*(match.difficulty+match.round+match.skill) then return false end
 		end
 	else
-		local k<const> = match.teams[1-striker.side].goalkeeper
-		local row<const> = (math.max(0xb00,math.min(0x10ff,k.y))-0xb00)>>9
-		local y<const> = ((row==0 or (row==1 and striker.y>=0xe80)) and 0x1004 or 0xbfc)+(match.rng&511)-256
-		local h<const> = geo.polar((striker.side==0 and -0x1ac0 or 0x1ac0)-striker.x,y-striker.y)
-		local bearing<const>,d<const> = geo.polar(k.x-striker.x,k.y-striker.y)
-		local middle<const> = striker.y>0x800 and striker.y<0x1200
-		local committed<const> = k:has_tag('committed')
-		if committed or ((bearing-h+16)&255)>32 or d<0x400 or
-			(middle and ((x>=0x1380 and striker.held_ticks==0) or (t&127)>=0x70)) then
-			local weight=d
-			if committed then
-				-- 733c leaves its octant flag byte in D1 when the keeper
-				-- is committed; 7416 otherwise replaces it with distance.
-				local dx<const>,dy<const> = (striker.side==0 and -0x1ac0 or 0x1ac0)-striker.x,y-striker.y
-				weight=(dx<0 and 16 or 0)|(dy<0 and 8 or 0)|(math.abs(dy)>math.abs(dx) and 4 or 0)
-			end
-			shot(match,striker,t,h,weight);return true
+		local keeper<const> = match.teams[1-striker.side].goalkeeper
+		local aim_low<const> = keeper.y<finishing.keeper_top or
+			(keeper.y<finishing.keeper_bottom and striker.y>=finishing.centre_line)
+		local aim_y<const> = (aim_low and finishing.lower_target or finishing.upper_target)+(match.rng&511)-256
+		local dx<const> = (striker.side==0 and -finishing.goal_depth or finishing.goal_depth)-striker.x
+		local dy<const> = aim_y-striker.y
+		local heading<const> = geo.polar(dx,dy)
+
+		-- A keeper already diving cannot close the shooting lane. On the
+		-- rebound, the angle of the shot sets the first-touch window.
+		if keeper:has_tag(keeper_tags.save_committed) then
+			local bonus<const> = (dx<0 and finishing.westward or 0)+(dy<0 and finishing.northward or 0)
+				+(math.abs(dy)>math.abs(dx) and finishing.steep or 0)
+			shot(match,striker,t,heading,bonus)
+			return true
+		end
+
+		local bearing<const>,distance<const> = geo.polar(keeper.x-striker.x,keeper.y-striker.y)
+		local middle<const> = striker.y>finishing.central_top and striker.y<finishing.central_bottom
+		local open_lane<const> = ((bearing-heading+finishing.cover_angle)&255)>2*finishing.cover_angle
+		if open_lane or distance<finishing.close_range or
+			(middle and ((x>=finishing.first_time_depth and striker.held_ticks==0) or (t&127)>=finishing.shoot_from)) then
+			shot(match,striker,t,heading,distance)
+			return true
 		end
 		if (not middle or (t&127)<32) and x<0x1300+(t&0x2ff) then return false end
 		if not r or (match.rng&3)~=0 or r.role==striker.last_receiver then

@@ -45,6 +45,8 @@ zijn eigen klok. Een gelijktijdig onafhankelijk effect heeft eigen voortgang.
 
 `cartlib/timeline/program.lua` hergebruikt een programma voor dezelfde definitie.
 `timeline_component:register` maakt per eigenaar en id een afspeelinstantie.
+Sinds `644a400da` zijn ook de FSM-instructies en voltooiingsacties gedeeld.
+Dat staat los van de afspeelinstantie per eigenaar en id.
 Een privé-Timeline in iedere FSM-toestand reserveert dus ook ruimte voor
 inactieve toestanden. In `actors/footballer/contact_action.lua` staat één
 definitie op de FSM-root. De toestanden kiezen via `play_options.params` en
@@ -78,12 +80,22 @@ De actieve FSM-toestand **doet** het werk via `update`. Een opdracht als
 opdracht om zijn eigen toestand op te zoeken. De actieve deelstaat verzorgt
 de aanloop en de Timeline-overgang naar de uitzwaai geeft de bal vrij.
 
-Tags **beschrijven** die toestand aan andere systemen. Bij het betreden en
-verlaten houdt cartlib ze vanzelf bij. Zo kan de bal bij een naderende
-keeper nog worden opgepakt, maar tijdens de sprong, het afweren of de
-doeltrap niet: de bezitservice leest alleen `pickup_locked`. Een afgeleide
-tag roept zelf geen update aan. Ook `required_tags` en `blocked_tags` bij
-Action Effects bepalen toelating, niet wanneer een veldbeurt plaatsvindt.
+De FSM beheert de levensduur van een **toestand**. In `saves.lua` heeft
+de ouder van afzet, vlucht en landing één tag: `keeper.save_committed`.
+Een nieuwe landingsvariant valt daar automatisch onder. Naderen en op de
+lijn wachten vallen erbuiten. Een Timeline kan een korter venster binnen
+een animatie met een `tag`-track openen en sluiten. Geen van beide moet
+per tick door de aanroeper worden bijgehouden.
+
+De **toelating van een actie** hoort bij die actie. In `handling.lua` staan
+de twee Action Effects van de keeper. Hun `blocked_tags` verschillen:
+een doeltrap blokkeert oppakken, baluitgifte blokkeert een krachtschot,
+en tijdens een ingezette redding zijn beide geblokkeerd. De bezitservice
+test de contactruimte en probeert de actie, zonder zelf tags te lezen.
+Weigert de keeper de losse bal, dan mag de volgende speler hem nog pakken.
+Bij acceptatie wijzigt de handler eerst het balbezit. Het effect meldt
+`collect` aan de FSM en de keeper verwerkt de vangst op zijn volgende beurt.
+Dit zijn echte emittermeldingen, anders dan de lokale opdrachten in §1.
 
 De **volgorde** is van de wedstrijd. Net als het vluchtsysteem in
 `nemesis_s` selecteert `game/session.lua` met `active_definition_view` de
@@ -93,25 +105,22 @@ gameplayklok. Registreer niet ook `fsm_system.gameplay_tick` of
 `bt_system.tick`: dan bewegen spelers buiten hun beurt, ook bij stilstaand
 spel. De bekerreplay gebruikt hetzelfde sessiesysteem.
 
-## 5. Schotkeuze van de spits — open in de cart
+## 5. Spelsituatie waarnemen is iets anders dan een actie toelaten
 
-In `actors/footballer/attack.lua` leest de spits met `k:has_tag('committed')`
-een interne naam van de keeper. Die ene test beslist nu zowel **of** hij
-schiet als **hoe** hij een bal bij de eerste aanraking speelt. De tweede
-keuze is nog uitgedrukt in termen van een achtergebleven registerwaarde.
+`actioneffect_component:trigger` toetst `required_tags` en `blocked_tags`
+op de **eigenaar** van het effect. De spits mag ook schieten wanneer de
+keeper nog kan reageren. Hier is geen blokkade van een actie: de AI kiest
+tussen een schot, een pass en verder dribbelen. De positie en de ingezette
+redding van de tegenstander zijn waarnemingen bij die keuze. De spits
+leest daarom de openbare tag van de keeper, niet diens deelstaten. Er is
+geen kopie op de spits en geen effect dat alleen een vraag beantwoordt.
 
-`WorldObject:has_tag` is een bestaande query. In `nemesis_s/director.lua`
-leest de director bijvoorbeeld de door de speler gepubliceerde
-`player_module.active_state_tag`. Een tag afleiden en een schotkans beoordelen
-zijn verschillende verantwoordelijkheden. Er is hier nog geen aanwijzing
-dat cartlib een nieuwe functie nodig heeft.
-
-Bij de aanvalsmigratie: maak de beoordeling van de schotlijn en de keuze
-van de trap afzonderlijk bewerkbaar. Geen kopie van de keeperfase op de
-spits en geen nieuwe methode die alleen de tag opvraagt. Controleer bij
-gelijke balpositie de keuze vóór en na het inzetten van de redding, zowel
-bij direct schieten als na een dribbel. Behoud de veldvolgorde en het
-toevalsverbruik.
+In `content/finishing.lua` staan de schothoek, afstand, doelvakken en de
+richtingsvoordelen voor direct schieten na een redding. In de aanvalstest
+lokt een hoog schot de sprong uit. Het oude veld `k.mode` werd niet meer
+gelezen. In een aparte vergelijking met de voorgaande cart gaven 128
+situaties bij elk van drie dribbeltijden dezelfde keuzes en baluitkomsten,
+zowel tegen een vrije keeper als tijdens een redding.
 
 ## Twee wijzigingen zonder de keepercode te bewerken
 

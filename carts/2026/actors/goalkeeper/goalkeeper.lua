@@ -8,7 +8,7 @@ local penalties<const> = require('actors/goalkeeper/penalties')
 local possession<const> = require('services/possession')
 local state<const> = require('actors/goalkeeper/states')
 local kit<const> = require('content/goalkeeper_poses')
-local match_phase<const> = require('rules/match_phase')
+local actioneffect_component<const> = require('cartlib/actioneffects/actioneffect_component')
 local s16<const> = require('game/words').signed16
 local handling<const> = require('actors/goalkeeper/handling')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -37,7 +37,12 @@ function goalkeeper_actor.register()
 	prefab.define({
 		def_id = 'goalkeeper',
 		class = goalkeeper_actor,
-		components = {bt_component.factory('goal_defence'),timeline_component.new,fsm_component.factory({'goalkeeping'})},
+		components = {
+			bt_component.factory('goal_defence'),
+			timeline_component.new,
+			fsm_component.factory({'goalkeeping'}),
+			actioneffect_component.factory({state.effects.pickup,state.effects.power_contact}),
+		},
 		defaults = {
 			is_goalkeeper=true, visible=false, slot=10, goals=0, fouls=0, face=0, z=0, draw_z=0, fz=0,
 			walking=false, gesture=0, gait=0,
@@ -104,21 +109,6 @@ function goalkeeper_actor:update()
 	self.movement=state.movement.action_pose
 	self.layer2,self.layer3,self.layer4,self.plain=0,0,0,0
 	self.state_machines:update_clock(clock.gameplay)
-end
-
--- Ball contact is posted after this keeper's slot. Do not park or advance
--- the ball again here: pickup starts on the keeper's next match tick.
-function goalkeeper_actor:receive_ball(match)
-	self.state_machines:dispatch('collect')
-	match.phase=match_phase.keeper_possession
-end
-
--- 7a8a -> 827e: a powered ball bypasses all outfield contacts. Only
--- the opposing keeper's actual half-open box can take the interrupt.
-function goalkeeper_actor:receive_power_shot(ball)
-	if self:has_tag('power_hit_locked') then return end
-	if ((ball.x//65536-self.x+40)&65535)>=80 or ((ball.y//65536-self.y+32)&65535)>=64 or ((ball.z//65536-self.z)&65535)>=0x1c0 then return end
-	self.state_machines:dispatch('power_contact')
 end
 
 function goalkeeper_actor:receive_missed_penalty(match)

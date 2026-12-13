@@ -261,7 +261,7 @@ function fixture.advance(match,keys)
 	if not ball.parked then
 		if match.tick>=241 then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
 		if match.phase~=match_phase.keeper_possession and ball.flags&0xa000==0x2000 then ball.land_ticks=ball.land_ticks-1 end
-		if ball.flags&ball_flags.powered~=0 then match.teams[1-(ball.flags&1)].goalkeeper:receive_power_shot(ball)
+		if ball.flags&ball_flags.powered~=0 then possession.resolve_power_contact(match)
 		elseif match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul and ball.flags&0xe0==0 then possession.resolve_contacts(match) end
 		if not ball.parked then
 			ball:advance(field_clock_tick)

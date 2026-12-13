@@ -151,7 +151,7 @@ local approach<const> = function(self)
 		if self.wait_ticks<=0 then return '/tracking' end
 		return '/saving/on_line'
 	end
-	return '/saving/set'
+	return '/saving/committed/set'
 end
 
 local wait_on_line<const> = function(self)
@@ -162,7 +162,7 @@ local wait_on_line<const> = function(self)
 end
 
 local hold_set<const> = function(self)
-	if self.wait_ticks<=0 then return '/saving/airborne' end
+	if self.wait_ticks<=0 then return '/saving/committed/airborne' end
 	if self.scene.members.match.phase==match_phase.super_shot_cutaway then return '/tracking' end
 	self.wait_ticks=self.wait_ticks-1
 	self.graphic=self.base+(self.save_style==state.style.reaching_catch and 0 or 1)
@@ -193,12 +193,12 @@ local flight_step<const> = function(self)
 end
 
 local landing<const> = {
-	[state.style.upright_catch]='/saving/upright',
-	[state.style.reaching_catch]='/saving/reaching',
-	[state.style.high_diving_catch]='/saving/high_dive',
-	[state.style.low_diving_catch]='/saving/low_dive',
-	[state.style.high_parry]='/saving/high_parry',
-	[state.style.low_parry]='/saving/low_parry',
+	[state.style.upright_catch]='/saving/committed/upright',
+	[state.style.reaching_catch]='/saving/committed/reaching',
+	[state.style.high_diving_catch]='/saving/committed/high_dive',
+	[state.style.low_diving_catch]='/saving/committed/low_dive',
+	[state.style.high_parry]='/saving/committed/high_parry',
+	[state.style.low_parry]='/saving/committed/low_parry',
 }
 
 local airborne<const> = function(self)
@@ -255,22 +255,24 @@ end
 
 local strips<const> = require('content/goalkeeper_actions')
 local states<const> = function(strip,play_pose)
-	local phases<const> = {
-		approach={entering_state=approach,update=approach},
-		on_line={entering_state=wait_on_line,update=wait_on_line},
-		set={tags={'committed'},entering_state=prepare_jump,update=hold_set},
-		airborne={tags={'committed'},entering_state=take_off,update=airborne},
+	local committed<const> = {
+		set={entering_state=prepare_jump,update=hold_set},
+		airborne={entering_state=take_off,update=airborne},
 	}
 	for _,name in ipairs({'upright','reaching','low_dive','high_dive'}) do
-		phases[name]={
-			tags={'committed'},entering_state=try_catch,update=landing_turn,
+		committed[name]={
+			entering_state=try_catch,update=landing_turn,
 			timelines=strip(strips[name],landing_pose,finish_save),
 		}
 	end
 	for _,name in ipairs({'high_parry','low_parry'}) do
-		phases[name]={tags={'committed'},update=play_pose,timelines=strip(strips[name],landing_pose,finish_save)}
+		committed[name]={update=play_pose,timelines=strip(strips[name],landing_pose,finish_save)}
 	end
-	return phases
+	return {
+		approach={entering_state=approach,update=approach},
+		on_line={entering_state=wait_on_line,update=wait_on_line},
+		committed={tags={state.tags.save_committed},states=committed},
+	}
 end
 
 return {plan=plan_save,states=states}

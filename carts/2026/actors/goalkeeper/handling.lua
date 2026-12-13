@@ -1,3 +1,5 @@
+local actioneffects<const> = require('cartlib/actioneffects')
+local possession<const> = require('services/possession')
 local fsm_library<const> = require('cartlib/fsm/library')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock_source<const> = require('cartlib/timeline/clock_source')
@@ -8,7 +10,7 @@ local power_shots<const> = require('actors/goalkeeper/power_shots')
 
 local conceding<const> = require('actors/goalkeeper/conceding')
 local stoppage<const> = require('actors/goalkeeper/stoppage')
-local movement<const> = require('actors/goalkeeper/states').movement
+local state<const> = require('actors/goalkeeper/states')
 local phase<const> = require('rules/match_phase')
 local flags<const> = require('rules/ball_flags')
 
@@ -26,7 +28,7 @@ local track<const> = function(self)
 	end
 	if current==phase.foul or current==phase.super_shot_cutaway or current==phase.keeper_possession
 		or (current==phase.field_entry and match.tick>=58) then
-		self.movement=movement.ready
+		self.movement=state.movement.ready
 		return
 	end
 	local ball<const> = match.ball
@@ -49,6 +51,18 @@ local sample<const> = function(self,tick,clip)
 end
 
 local register<const> = function()
+	-- Contact arrives after the keeper's turn. The effect grants possession
+	-- before announcing receipt; the FSM parks the ball on the next turn.
+	actioneffects.register_effect(state.effects.pickup,{
+		blocked_tags={state.tags.save_committed,'parrying','taking_goal_kick'},
+		handler=possession.take_contact,
+		event='collect',
+	})
+	actioneffects.register_effect(state.effects.power_contact,{
+		blocked_tags={state.tags.save_committed,'power_contact','serving'},
+		event='power_contact',
+	})
+
 	-- One physical pose channel per keeper. The FSM owns completion;
 	-- the field slot, not the global animation group, owns advancement.
 	local duration=0
@@ -77,8 +91,6 @@ local register<const> = function()
 		initial='ready',
 		tag_derivations={
 			finishing_action={'saving','taking_goal_kick'},
-			pickup_locked={'parrying','committed','taking_goal_kick'},
-			power_hit_locked={'power_contact','committed','serving'},
 		},
 		on={
 			goal='/spectator',
