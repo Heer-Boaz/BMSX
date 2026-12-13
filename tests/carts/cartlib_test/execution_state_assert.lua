@@ -13,15 +13,18 @@ return { kind = 'unit', tests = {
 			tag_derivations = { busy = { 'working' } },
 			states = {
 				idle = {
-					data = { visits = 0 },
 					entering_state = function(owner, state)
 						owner.idle = state
-						state.data.visits = state.data.visits + 1
 					end,
 				},
 				job = {
 					initial = 'default',
-					transition_guards = { can_enter = function(owner) return owner.ready end },
+					transition_guards = {
+						can_enter = function(owner, state)
+							owner.candidate = state
+							return owner.ready
+						end,
+					},
 					states = {
 						default = { entering_state = function() error('entered an intermediate default') end },
 						run = {
@@ -52,21 +55,22 @@ return { kind = 'unit', tests = {
 		local x<const>, y<const> = execution.new(def, a), execution.new(def, b)
 		x:start()
 		y:start()
-		local idle<const> = a.idle
+		assert(a.idle == def.states.idle and b.idle == a.idle)
 		x:transition_to('/job/run')
-		assert(x.current_id == 'idle' and idle.data.visits == 1)
+		assert(x.current_id == 'idle' and a.candidate == def.states.job and not a.order)
 		a.ready = true
 		x:transition_to('/job/run')
 		assert(a.order == 'main,watch,done' and a.working and a.busy)
-		assert(y.current_id == 'idle' and b.idle ~= idle)
+		assert(y.current_id == 'idle' and b.idle == a.idle)
 		x:dispatch_event('finish', nil, a, a.id)
 		assert(a.finished)
-		source.states.extra = { data = {} }
-		x:rebind_definition(fsm.state_definition.new('shared', source))
+		source.states.extra = { initial = 'new', states = { new = {} } }
+		local replacement<const> = fsm.state_definition.new('shared', source)
+		x:rebind_definition(replacement)
 		assert(x.current_id == 'job' and a.order == 'main,watch,done')
 		x:transition_to('/idle')
 		assert(x.current_id == 'idle' and not a.working and not a.busy)
-		assert(a.idle == idle and idle.data.visits == 2 and b.idle.data.visits == 1)
+		assert(a.idle == replacement.states.idle and b.idle == def.states.idle)
 		x:dispose()
 		y:dispose()
 	end,

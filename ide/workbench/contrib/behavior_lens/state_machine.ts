@@ -47,7 +47,6 @@ export function buildStateMachineBody(
 	appendScalarFields(context, file, path, resolved, children, slots);
 	appendFsmEventSection(context, file, appendBehaviorSourcePath(path, 'on'), resolved, activeTables, children, slots);
 	appendFsmTimelines(context, file, appendBehaviorSourcePath(path, 'timelines'), resolved, activeTables, children, slots);
-	appendNamedSection(context, file, appendBehaviorSourcePath(path, 'data'), resolved, activeTables, children, 'data');
 	const guardField = findNamedSourceField(resolved, 'transition_guards');
 	let guards: StateMachineSourceBody['guards'] = null;
 	if (guardField !== null) {
@@ -234,21 +233,6 @@ function appendTableMapSection(
 		resolution: resolved.resolution,
 		children: entryNodes,
 	}));
-}
-
-function appendNamedSection(
-	context: BehaviorRecognizerContext,
-	file: FileSemanticData,
-	path: string,
-	owner: ResolvedSourceTable,
-	activeTables: Set<LuaTableConstructorExpression>,
-	children: BehaviorSourceNode[],
-	fieldName: string,
-): void {
-	const field = findNamedSourceField(owner, fieldName);
-	if (field) {
-		children.push(buildNamedTableSection(context, file, path, fieldName, field.value, activeTables));
-	}
 }
 
 function appendExpressionListSection(

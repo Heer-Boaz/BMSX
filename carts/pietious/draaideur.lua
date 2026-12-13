@@ -27,6 +27,7 @@ local pose<const> = {
 	open_2 = { sprite = 'open_2', offset_x = -room_tile_size },
 	open_3 = { sprite = 'open_3', offset_x = -room_tile_half },
 }
+local push_timeline_id<const> = 'draaideur.push'
 local opening_leftward_timeline_id<const> = 'draaideur.opening_leftward'
 local opening_rightward_timeline_id<const> = 'draaideur.opening_rightward'
 
@@ -76,8 +77,7 @@ function draaideur:set_pose(next_pose)
 	self.sprite_component:set_presentation_origin(next_pose.offset_x, 0)
 end
 
-function draaideur:enter_active(state)
-	state.data.push_steps = 0
+function draaideur:enter_active()
 	self.collision_enabled = true
 	self:set_pose(pose.closed)
 end
@@ -86,7 +86,7 @@ function draaideur:enter_opening()
 	self.collision_enabled = false
 end
 
-function draaideur:update_active(state)
+function draaideur:update_active()
 	local player<const> = self.player
 	local walking_left<const> = player:has_tag('v.wl')
 	local walking_right<const> = player:has_tag('v.wr')
@@ -94,16 +94,17 @@ function draaideur:update_active(state)
 	or (self.kind == 3 and walking_left)
 	or not self:touches_player(player, walking_left, walking_right)
 	then
-		state.data.push_steps = 0
+		local push<const> = self.timelines:get(push_timeline_id)
+		if push.head ~= 0 then push:set_frame(0) end
 		return
 	end
 
-	local push_steps<const> = state.data.push_steps + 1
-	state.data.push_steps = push_steps
-	if push_steps < draaideur_push_steps then
-		return
-	end
+	self.timelines:advance(push_timeline_id)
+end
 
+function draaideur:finish_push()
+	local player<const> = self.player
+	local walking_left<const> = player:has_tag('v.wl')
 	self.castle:emit('rotatedoor')
 	player:start_slow_doorpass()
 	if walking_left then
@@ -161,7 +162,12 @@ local define_draaideur_fsm<const> = function()
 		initial = 'active',
 		states = {
 			active = {
-				data = { push_steps = 0 },
+				timelines = {
+					[push_timeline_id] = {
+						def = { frames = timeline.range(draaideur_push_steps), playback_mode = 'once', auto_tick = false },
+						on_finished = draaideur.finish_push,
+					},
+				},
 				entering_state = draaideur.enter_active,
 				update = draaideur.update_active,
 			},

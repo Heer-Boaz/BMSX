@@ -39,7 +39,7 @@ local choose<const> = function(owner)
 	return ( --[[chosen path]] 'active')
 end
 machines.register('fixture.execution', {
-	initial = 'idle', data = { retained = 73 },
+	initial = 'idle',
 	on = { choose = { emitter = false, go = choose } },
 	states = {
 		idle = { exiting_state = function(owner) owner.exits = owner.exits + 1 end },
@@ -114,7 +114,7 @@ fsm_drag_init_count = 0
 local register_machines<const> = function()
 	local choose<const> = ${CART_CALLBACK}
 	local blueprint<const> = {
-		initial = 'idle', data = { retained = 73 },
+		initial = 'idle',
 		on = { choose = { emitter = false, go = choose } },
 		states = {
 			idle = { exiting_state = function(owner) owner.exits = owner.exits + 1 end },

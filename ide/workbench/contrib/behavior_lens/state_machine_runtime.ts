@@ -85,7 +85,7 @@ const INPUT_PRESENTATION = { prefix: 'INPUT ', suffix: ' / EXECUTION TARGET' };
 const DEFINITION_FIELDS = [
 	['clock_source', 'CLOCK MASK'],
 	['initial', 'INITIAL CHILD'], ['is_concurrent', 'CONCURRENT'], ['state_ids', 'LOADED CHILDREN'],
-	['data', 'LOADED DEFAULTS'], ['tags', 'STATE TAGS'], ['actioneffects', 'ACTIONEFFECTS'],
+	['tags', 'STATE TAGS'], ['actioneffects', 'ACTIONEFFECTS'],
 	['entering_state', 'ENTER'], ['update', 'UPDATE'], ['exiting_state', 'EXIT'],
 	['can_enter', 'ENTER GUARD'], ['can_exit', 'EXIT GUARD'],
 	['input_eval_first', 'INPUT BEFORE UPDATE'],
@@ -104,7 +104,6 @@ export function inspectStateMachineState(
 	if (!isNil(record)) {
 		properties.field('instance', 'current_id', 'CURRENT CHILD', guest.readStringMember(record, 'current_id'),
 			'THE STORED SELECTION, NOT A CLAIM THAT ITS ANCESTORS OR OWNER ARE RUNNING.');
-		properties.field('instance', 'data', 'INSTANCE DATA', guest.readStringMember(record, 'data'));
 	}
 	return inspectStateMachineDefinition(sources, guest, state, properties);
 }

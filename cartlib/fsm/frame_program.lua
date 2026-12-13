@@ -46,7 +46,7 @@ function frame_program.bind_state_evaluator(def, no_op)
 	end
 	if count == 0 and inputs == 0 and not current_work then
 		return function(machine)
-			local next_state<const> = update(machine.target, slot and machine[slot] or def)
+			local next_state<const> = update(machine.target, def)
 			if next_state and next_state ~= no_op then machine:transition_to(next_state, def) end
 		end
 	end
@@ -66,7 +66,7 @@ function frame_program.bind_state_evaluator(def, no_op)
 			end
 		end
 		if update then
-			local next_state<const> = update(machine.target, machine[slot])
+			local next_state<const> = update(machine.target, def)
 			if next_state and next_state ~= no_op then machine:transition_to(next_state, def) end
 		end
 	end

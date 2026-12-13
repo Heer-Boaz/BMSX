@@ -1,8 +1,7 @@
 -- fsm.lua
 -- Compile a shared state hierarchy and execution layout for carts.
--- Callback identity is (actor, state). Only declared state.data is writable
--- per actor. A stateless callback may receive the same definition for many
--- actors; never put actor state on the definition itself.
+-- Callbacks receive the actor and a shared state definition. Treat the
+-- definition as read-only. Independent playback belongs to actor timelines.
 --
 -- DESIGN PRINCIPLES — FSM authoring rules
 --
@@ -421,7 +420,7 @@ local compile_definition_transitions
 compile_definition_transitions = function(definition)
 	local root<const> = definition.root
 	local needs_slot = definition == root or definition.state_count ~= 0
-		or definition.data ~= nil or definition.input_handler_count ~= 0
+		or definition.input_handler_count ~= 0
 	for _, handler in pairs(definition.on) do
 		handler.kind, handler.transition = compile_transition(definition, handler.source)
 		handler.source = nil
@@ -517,7 +516,6 @@ function state_definition.new(id, def, root, parent)
 		self.clock_source = def.clock_source or clock.gameplay
 	end
 	self.def_id = def.def_id or make_def_id(id, parent)
-	self.data = def.data
 	self.initial = def.initial
 	self.on = compile_event_handlers(def.on)
 	self.update = def.update
