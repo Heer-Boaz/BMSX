@@ -111,10 +111,30 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCy
 	return GrantAdmission::Admitted;
 }
 
-// State owned by one uninterrupted run. Keep ip and the remaining grant
-// separate: they change every instruction and must stay in registers.
+// One scalar window, including across Lua-to-Lua transfers. The portable
+// dispatcher keeps ip and budget in locals. ARM exchanges them and the
+// uncharged word only at the boundary with C++ (r4-r6 in layout order).
 struct CPU::ScalarWindow {
+#ifdef BMSX_ARM32_DISPATCH
+	int budget;
+#endif
 	PreparedCode* code;
+#ifdef BMSX_ARM32_DISPATCH
+	const u32* ip;
+	u32 word;
+	u32* last;
+	u8* threadRecord;
+	u8* ram;
+	Value* globals;
+	Value* systemGlobals;
+	u32 table;
+	const std::unique_ptr<PreparedCode>* prepared;
+	size_t count;
+	const Value* stackEnd;
+	u32 history;
+
+	[[gnu::noinline, gnu::noclone]] void execute();
+#endif
 	ValueSpan regs;
 	const u32* runStart;
 	const u32* runSource;
@@ -306,13 +326,33 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 // TRANSFER_WORDS, ip names the target, not the successor).
 #define CURRENT_PC PC_OF(ip - 1)
 #define WORD_INDEX static_cast<u32>(ip - 1 - code->words.get())
+#ifdef BMSX_ARM32_DISPATCH
+	// Rebind storage after helpers: a stack or global bank may have moved,
+	// the active image changed or rewind history started a new epoch.
+	window.last = &lastPc;
+	auto bindRun = [&] {
+		const auto& rom = image->romFunctions;
+		window.ram = m_memory.ramData();
+		window.globals = m_globalBank.values().slots();
+		window.systemGlobals = m_systemGlobalBank.values().slots();
+		window.table = rom.tableAddress;
+		window.prepared = rom.prepared.data();
+		window.count = rom.prepared.size();
+		window.stackEnd = thread.stack.slots() + thread.stackCapacity;
+		window.threadRecord = thread.nativeRecord;
+		window.history = m_memory.ramWriteWatches().historyWritesArmed();
+	};
+#define BIND_RUN() bindRun()
+#else
+#define BIND_RUN() ((void)0)
+#endif
 	// Continue at a published frame PC. The run starts there, and lastPc (the
 	// member) is by contract the instruction issued before it, so it becomes
 	// the branch source. Used at fetch and by every RESUME: a helper may have
 	// changed the frame PC (calls, faults, observers), so ip is re-derived.
 #define ENTER_PUBLISHED_PC() do { \
 	ip = code->words.get() + (frame->pc() - code->firstPc) / INSTRUCTION_BYTES; \
-	if constexpr (!Instrumented) regs = frame->registers; \
+	if constexpr (!Instrumented) { regs = frame->registers; BIND_RUN(); } \
 	window.runStart = ip; \
 	window.runSource = nullptr; \
 } while (0)
@@ -381,11 +421,12 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			}(&&dispatch_exit)
 		};
 #ifdef BMSX_ARM32_DISPATCH
-		// Enter at backedges and calls. Keep the original row for the
+		// Enter on any ARM opcode. Keep the original row for the
 		// first unissued word on leaving ARM, including a general CALL.
 		static constexpr auto armTargets = [](auto row, const void* arm) {
-			row[static_cast<size_t>(Bc::FORLOOP)] = arm;
-			row[static_cast<size_t>(Bc::CALL)] = arm;
+#define ARM_OP(name) row[static_cast<size_t>(Bc::name)] = arm;
+#include "machine/cpu/interpreter/arm32/handlers.inl"
+#undef ARM_OP
 			return row;
 		}(targets[0], &&dispatch_arm);
 		ordinaryTargets = armTargets.data();
@@ -584,27 +625,17 @@ dispatch_select:
 #ifdef BMSX_ARM32_DISPATCH
 dispatch_arm: __attribute__((unused));
 			if constexpr (!Instrumented) {
-				const auto& rom = m_activeExecutionImage->romFunctions;
-				Arm32Run run{
-					budget, code, ip, regs.slots(), regs.size(), word,
-					window.runStart, window.runSource, lastPc,
-					m_memory.ramData(), rom.tableAddress, rom.prepared.data(), rom.prepared.size(),
-					thread.stack.slots() + thread.stackCapacity,
-					thread.stack.slots() + thread.openSlotTop()
-				};
-				run.execute();
-				budget = run.budget;
-				code = run.code;
-				ip = run.ip;
-				regs.rebase(run.base, run.capacity);
-				window.runStart = run.runStart;
-				window.runSource = run.runSource;
-				lastPc = run.lastPc;
+				window.budget = budget;
+				window.ip = ip;
+				window.word = word;
+				window.execute();
+				budget = window.budget;
+				ip = window.ip;
 				if (budget <= 0) {
 					PUBLISH_SCALAR_FRONTIER();
 					goto dispatch_continue;
 				}
-				word = run.word;
+				word = window.word;
 				op = instructionOp(word);
 			}
 #endif
@@ -755,6 +786,7 @@ dispatch_continue:
 #undef RESUME_SCALAR_FRONTIER
 #undef PUBLISH_SCALAR_FRONTIER
 #undef ENTER_PUBLISHED_PC
+#undef BIND_RUN
 #undef WORD_INDEX
 #undef CURRENT_PC
 #undef PC_OF

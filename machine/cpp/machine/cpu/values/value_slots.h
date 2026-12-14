@@ -31,6 +31,8 @@ struct AdmittedValue { Value value; };
 template<bool Constant> class BasicValueSpan {
 	using Slot = std::conditional_t<Constant, const Value, Value>;
 public:
+	static constexpr size_t slotsOffset() { return offsetof(BasicValueSpan, m_slots); }
+	static constexpr size_t sizeOffset() { return offsetof(BasicValueSpan, m_size); }
 	BasicValueSpan() = default;
 	BasicValueSpan(Slot* slots, size_t size) : m_slots(slots), m_size(size) {}
 	// A window of a stack record in guest RAM, by its RAM address.

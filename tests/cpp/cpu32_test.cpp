@@ -138,6 +138,25 @@ void scalarNumbers() {
 	}
 }
 void unaryAndCompare() {
+	// One number crosses the boundary between integer rounding results
+	// and binary32 results without a call to a library function.
+	{
+		test::Blua32TestImage image;
+		image.text.resize(5 * INSTRUCTION_BYTES);
+		writeAD(image.text, 0, Bc::FLOOR, 1, 0);
+		writeAD(image.text, 1, Bc::CEIL, 2, 0);
+		writeAD(image.text, 2, Bc::ROUND, 3, 0);
+		writeAD(image.text, 3, Bc::ABS, 4, 0);
+		writeAD(image.text, 4, Bc::RET, 1, 5);
+		image.functions = {{.firstWord = 0, .wordCount = 5, .numParams = 1, .maxStack = 5}};
+		Number32Machine m(image);
+		m.cpu.activeThread()->currentFrame->registers.set(0, valueFloat(-2.5f));
+		require(m.cpu.run(100) == RunResult::Halted, "numeric transforms return");
+		const auto result = m.cpu.readCompletionValues();
+		require(result.size() == 4 && result.get(0) == valueInteger(-3) && result.get(1) == valueInteger(-2)
+			&& result.get(2) == valueInteger(-3) && result.get(3) == valueFloat(2.5f),
+			"negative ties round away from zero and ABS preserves Float");
+	}
 	for (auto op : {OpCode::UNM, OpCode::BNOT})
 		for (Value value : {valueInteger(INT32_MIN), valueInteger(1), valueFloatBits(0x7fa12345),
 				 valueFloatBits(0xffc00000), valueFloatBits(0x80000000)}) {

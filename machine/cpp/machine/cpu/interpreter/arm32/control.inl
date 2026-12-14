@@ -1,0 +1,178 @@
+R"(
+		// Record only non-sequential predecessors, including a comparison
+		// skipping its successor. A grant can end between comparison and JMP.
+		.macro transfer skip=0
+		sub ip, r6, #4
+		.if \skip
+		add r6, r6, #4
+		.else
+		add r6, r6, r11, lsl #2
+		sub r6, r6, #0x20000
+		.endif
+		str ip, [r8, #run_runSource]
+		str r6, [r8, #run_runStart]
+		.endm
+
+		// BC_ISLT: widening both types to double preserves every binary32
+		// and every int32. Rounding an integer to float first loses bits.
+		.macro widen dreg, sreg, payload, tag
+		vmov \sreg, \payload
+		cmp \tag, #tag_float
+		beq 7f
+		cmp \tag, #tag_int
+		bne .Larm_done
+		vcvt.f64.s32 \dreg, \sreg
+		b 8f
+7:		vcvt.f64.f32 \dreg, \sreg
+8:
+		.endm
+		.macro comparison name, condition, fpcondition, equality=0
+		.irp form,VK,KV,VV
+.Larm_\name\form:
+		operands \form
+		.if \equality
+		// Floats require numeric equality, distinct tables can call __eq.
+		cmp r1, #tag_float
+		cmpne r3, #tag_float
+		beq 6f
+		cmp r1, #tag_true
+		bls 1f
+		cmp r0, r2
+		beq 1f
+		cmp r1, #tag_table
+		cmpeq r3, #tag_table
+		beq .Larm_done
+		b 2f
+1:		cmp r1, r3
+		.else
+		cmp r1, #tag_int
+		cmpeq r3, #tag_int
+		bne 6f
+		cmp r0, r2
+		.endif
+2:		b\condition 3f
+4:		transfer 1
+3:		ins_next cost_\name\form
+6:		.ifdef floating_point
+		widen d0, s0, r0, r1
+		widen d1, s2, r2, r3
+		vcmp.f64 d0, d1
+		vmrs APSR_nzcv, fpscr
+		b\fpcondition 3b
+		b 4b
+		.else
+		b .Larm_done
+		.endif
+		.endr
+		.endm
+		// For unordered operands VFP sets C and V, clears N and Z.
+		comparison EQ, eq, eq, 1
+		comparison NE, ne, ne, 1
+		comparison LT, lt, mi
+		comparison NLT, ge, pl
+		comparison LE, le, ls
+		comparison NLE, gt, hi
+		.purgem widen
+		.purgem comparison
+		.purgem operands
+
+.Larm_JMP:
+		cmp r10, #0
+		bne .Larm_done
+		transfer
+		ins_next cost_JMP
+
+		.macro branch name, limit, untaken
+.Larm_\name:
+		add ip, r9, r10, lsl #3
+		ldrb r0, [ip, #4]
+		cmp r0, #\limit
+		b\untaken 1f
+		transfer
+1:		ins_next cost_\name
+		.endm
+		branch JMPIF, tag_false, ls
+		branch JMPIFNOT, tag_false, hi
+		branch ITERL, 0, eq
+		.purgem branch
+
+		// BC_FORI / BC_IFORL. The sign of the stride selects the order.
+		// Mixed operands need the language conversions in prepareNumericFor.
+.Larm_FORPREP:
+		add r10, r9, r10, lsl #3
+		ldrd r0, [r10]
+		ldrd r2, [r10, #8]
+		ldrb ip, [r10, #20]
+		cmp r1, r3
+		cmpeq r1, ip
+		bne .Larm_done
+		cmp r1, #tag_int
+		bne 4f
+		ldr r1, [r10, #16]
+		cmp r1, #0
+		beq .Larm_done
+		blt 1f
+		cmp r0, r2
+		ble 3f
+		b 2f
+1:		cmp r0, r2
+		bge 3f
+2:		transfer
+3:		ins_next cost_FORPREP
+4:		.ifdef floating_point
+		cmp r1, #tag_float
+		bne .Larm_done
+		vldr s2, [r10, #16]
+		vmov s0, r0
+		vmov s1, r2
+		vcmp.f32 s2, #0
+		vmrs APSR_nzcv, fpscr
+		beq .Larm_done
+		vcmpgt.f32 s1, s0
+		vcmple.f32 s0, s1
+		vmrs APSR_nzcv, fpscr
+		bmi 2b
+		b 3b
+		.else
+		b .Larm_done
+		.endif
+
+		// Integer overflow terminates. BLua has no separate FOR_EXT slot.
+.Larm_FORLOOP:
+		add r10, r9, r10, lsl #3
+		ldrd r0, [r10]
+		ldr r2, [r10, #16]
+		cmp r1, #tag_int
+		bne 4f
+		adds r0, r0, r2
+		ldr r3, [r10, #8]
+		bvs 2f
+		cmp r2, #0
+		ble 1f
+		cmp r0, r3
+		bgt 2f
+		b 3f
+1:		cmp r0, r3
+		blt 2f
+3:		strd r0, [r10]
+		transfer
+2:		ins_next cost_FORLOOP
+4:		.ifdef floating_point
+		vmov s0, r0
+		vmov s2, r2
+		vldr s1, [r10, #8]
+		vcmp.f32 s2, #0
+		vmrs APSR_nzcv, fpscr
+		vadd.f32 s0, s0, s2
+		vcmpgt.f32 s0, s1
+		vcmple.f32 s1, s0
+		vmrs APSR_nzcv, fpscr
+		bhi 2b
+		vmov r0, s0
+		mov r1, #tag_float
+		b 3b
+		.else
+		b .Larm_done
+		.endif
+		.purgem transfer
+)"

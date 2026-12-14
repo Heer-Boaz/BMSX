@@ -1,0 +1,160 @@
+R"(
+		// BC_TGETS / BC_TSETS. Table record in r11, RAM in ip. Never
+		// modify BASE (including SELF's receiver) on a path to the runtime.
+		.macro table_base store
+		.if \store
+		ldr r2, [r8, #run_history]
+		cmp r2, #0
+		bne .Larm_done
+		lsl r11, r10, #3
+		.else
+		lsr r11, lr, #24
+		lsl r11, r11, #3
+		.endif
+		ldrd r0, [r9, r11]
+		ldr ip, [r8, #run_ram]
+		cmp r1, #tag_table
+		bne .Larm_done
+		ubfx r0, r0, #2, #20
+		add r11, ip, r0, lsl #2
+		.endm
+
+		// Find the complete string key, following signed node indices.
+		// r0 = address of the Value, identical for array slots and nodes.
+		.macro field name, store, miss
+		table_base \store
+		ldr r2, [r5, #code_k]
+		.if \store
+		lsr r1, lr, #24
+		.else
+		ubfx r1, lr, #16, #8
+		.endif
+		ldr r1, [r2, r1, lsl #3]
+.Larm_\name\()_key:
+		ldr r0, [r11, #tab_hash]
+		ldr r3, [r11, #tab_nodes]
+		subs r0, r0, #1
+		blo \miss
+		ubfx r3, r3, #2, #20
+		and r0, r0, r1, lsr #string_shift
+		add ip, ip, r3, lsl #2
+1:		add r0, r0, r0, lsl #1
+		add r0, ip, r0, lsl #3
+		ldrd r2, [r0, #node_key]
+		cmp r3, #tag_string
+		cmpeq r2, r1
+		beq 2f
+		ldr r0, [r0, #node_next]
+		cmp r0, #0
+		bge 1b
+		b \miss
+2:
+		.endm
+
+		// BC_TGETV / BC_TSETV. BLua indexes its array from one.
+		.macro array name, store, immediate
+		table_base \store
+		.if \store
+		lsr r1, lr, #24
+		.else
+		ubfx r1, lr, #16, #8
+		.endif
+		.if !\immediate
+		lsl r1, r1, #3
+		ldrd r2, [r9, r1]
+		// BC_TGETV -> BC_TGETS_Z (and the corresponding store).
+		mov r1, r2
+		cmp r3, #tag_string
+		.ifc \name,GETT
+		beq .Larm_GETFIELD_key
+		.endif
+		.ifc \name,SETT
+		beq .Larm_SETFIELD_key
+		.endif
+		.ifc \name,SETTK
+		beq .Larm_SETFIELDK_key
+		.endif
+		cmp r3, #tag_int
+		bne .Larm_done
+		.endif
+		ldr r2, [r11, #tab_array]
+		ldr r3, [r11, #tab_values]
+		sub r1, r1, #1
+		cmp r1, r2
+		bhs .Larm_done
+		ubfx r3, r3, #2, #20
+		add ip, ip, r3, lsl #2
+		add r0, ip, r1, lsl #3
+		.endm
+
+		.macro read_slot name, hash=0, self=0, immediate=0
+.Larm_\name:
+		.if \hash
+		field \name, 0, 3f
+		ldrd r2, [r0]
+		uxtb r3, r3
+		b 4f
+3:		mov r2, #0
+		mov r3, #0
+		.else
+		array \name, 0, \immediate
+		ldrd r2, [r0]
+		.endif
+4:		tst r3, #255
+		bne 5f
+		ldr ip, [r11, #tab_meta]
+		cmp ip, #0
+		bne .Larm_done
+5:		add r10, r9, r10, lsl #3
+		.if \self
+		lsr r11, lr, #24
+		lsl r11, r11, #3
+		ldrd r0, [r9, r11]
+		strd r0, [r10, #8]
+		.endif
+		strd r2, [r10]
+		ins_next cost_\name
+		.endm
+		read_slot GETFIELD, 1
+		read_slot SELF, 1, 1
+		read_slot GETT
+		read_slot GETI, 0, 0, 1
+		.purgem read_slot
+
+		// Only replace live values. Leave insertion, removal, __newindex,
+		// GC edges and rewind write tracking to TableRecord.
+		.macro write_slot name, hash, constant, immediate=0
+.Larm_\name:
+		.if \hash
+		field \name, 1, .Larm_done
+		.else
+		array \name, 1, \immediate
+		.endif
+		ldrb r1, [r0, #4]
+		ubfx r11, lr, #16, #8
+		.if \constant
+		ldr ip, [r5, #code_k]
+		.else
+		mov ip, r9
+		.endif
+		lsl r11, r11, #3
+		ldrd r2, [ip, r11]
+		cmp r1, #0
+		cmpne r3, #0
+		beq .Larm_done
+		cmp r3, #tag_float
+		bhi .Larm_done
+		strd r2, [r0]
+		ins_next cost_\name
+		.endm
+		write_slot SETFIELD, 1, 0
+		write_slot SETFIELDK, 1, 1
+		write_slot SETT, 0, 0
+		write_slot SETTK, 0, 1
+		write_slot SETI, 0, 0, 1
+		write_slot SETIK, 0, 1, 1
+		.purgem write_slot
+		.purgem table_base
+		.purgem field
+		.purgem array
+)"
