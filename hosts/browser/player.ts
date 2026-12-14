@@ -32,7 +32,7 @@ async function startBrowserPlayer(): Promise<void> {
 		const options = await prepareBrowserStartup(
 			BMSX_BROWSER_DEBUG,
 			await loadBrowserMedia(document.body.dataset.systemRom, document.body.dataset.defaultRom),
-			'overscan',
+			window.matchMedia('(pointer: coarse)').matches ? 'overscan' : 'fit',
 		);
 		const runtime = initializeMachineRuntime(
 			options.systemRom,
