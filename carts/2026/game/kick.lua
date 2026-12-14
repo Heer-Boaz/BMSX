@@ -1,8 +1,5 @@
-local timing<const> = require('content/action_timing')
-local field_kit<const> = require('content/footballer_poses')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
-local pose<const> = require('actors/footballer/pose').start
 local geo<const> = require('game/geometry')
 local rank<const> = require('game/relations').rank
 local s16<const> = require('game/words').signed16
@@ -34,7 +31,7 @@ local shoot<const> = function(match,kicker,tick)
 	end
 	-- a66a..a696 / 8520. The contact flag blocks re-capture by the shooter.
 	kicker.target,kicker.facing=h,h
-	ball.z=ball.z&65535;launch(match,kicker,h,63,0x220000);pose(kicker,field_kit.straight_kick,timing.straight_kick)
+	ball.z=ball.z&65535;launch(match,kicker,h,63,0x220000)
 end
 
 -- a91a..a9be and 8460. A pass has a target point, not constant gravity

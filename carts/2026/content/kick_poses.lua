@@ -3,7 +3,7 @@ local kit<const> = require('content/footballer_poses')
 local timing<const> = require('content/action_timing')
 local art<const> = require('content/aerial_poses')
 
--- All first-touch moves use one physical channel per footballer. Expand
+-- All directional kicks use one physical channel per footballer. Expand
 -- the short strips once, not when a player receives the ball.
 local longest = 0
 local strip<const> = function(first, durations, stride)
@@ -48,7 +48,21 @@ local scissors<const> = function(poses, dx)
 	return { frame_count = #frames, params = { poses = frames, dx = dx } }
 end
 
+local running<const> = {}
+for i = 1, #art.running_feint do
+	local pose<const> = art.running_feint[i]
+	running[i] = { value = pose.pose, hold = pose.ticks }
+end
+
 local clips<const> = {
+	running = timeline.build_frame_sequence(running),
+	pass = strip(kit.pass, timing.pass, 8),
+	shot = strip(kit.straight_kick, timing.straight_kick, 8),
+	restart = strip(kit.pass, timing.restart_kick, 8),
+	backheel_west = strip(kit.backheel, timing.backheel_windup, 1),
+	backheel_east = strip(kit.backheel + 4, timing.backheel_windup, 1),
+	backheel_west_follow = strip(kit.backheel + 3, timing.backheel_follow, 1),
+	backheel_east_follow = strip(kit.backheel + 7, timing.backheel_follow, 1),
 	short_windup = strip(kit.short_volley, timing.short_volley_windup, 4),
 	short_follow = strip(kit.short_follow, timing.short_volley_follow, 4),
 	long_windup = strip(kit.long_volley, timing.long_volley_windup, 4),

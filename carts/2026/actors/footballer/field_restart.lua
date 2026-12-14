@@ -1,6 +1,5 @@
 local restart_kind<const> = require('rules/restart_kind')
-local field_kit<const> = require('content/footballer_poses')
-local timing<const> = require('content/action_timing')
+local clips<const> = require('content/kick_poses')
 local possession<const> = require('services/possession')
 local set<const> = require('game/set_piece_actor')
 local pose<const> = require('actors/footballer/pose')
@@ -160,17 +159,6 @@ local corner<const> = function(taker)
 	return '/follow'
 end
 
-local kick_pose<const> = function(self)
-	pose.start(self,field_kit.pass,timing.restart_kick)
-	self:publish_pose()
-end
-
-local follow<const> = function(self)
-	pose.advance(self)
-	if self.action==0 then return '/recover' end
-	self:publish_pose()
-end
-
 local recover<const> = function(self)
 	self:stand(((self.facing+16)&255)>>5)
 	self.remaining=30
@@ -208,7 +196,17 @@ local register<const> = function()
 			align_kick={entering_state=align_kick,update=align_kick},
 			turn_to_target={entering_state=turn_to_target,update=turn_to_target},
 			strike=free_kick.strike,
-			follow={entering_state=kick_pose,update=follow},
+			follow = {
+				timelines = { kick_pose = { autoplay = false, on_finished = '/recover' } },
+				entering_state = function(self)
+					self.timelines:play('kick_pose', clips.restart)
+					self:publish_pose()
+				end,
+				update = function(self)
+					if self.timelines:advance('kick_pose').playing then self:publish_pose() end
+				end,
+				exiting_state = pose.clear,
+			},
 			recover={entering_state=recover,update=resume},
 		},
 	})

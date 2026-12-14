@@ -1,9 +1,8 @@
 local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
 local scan<const> = require('game/relations').scan
-local clips<const> = require('content/first_touch')
-local timeline<const> = require('cartlib/timeline/timeline')
-local clock<const> = require('cartlib/timeline/clock_source')
+local clips<const> = require('content/kick_poses')
+local pose<const> = require('actors/footballer/pose')
 
 -- a2f0: choose the whole move from the incoming direction, not a pose.
 local choose<const> = function(aim, incoming, tick)
@@ -60,77 +59,31 @@ local takeoff<const> = function(self)
 	self.air_dx, self.air_dy = geo.vector(self.target, self.dribble + self.boost)
 end
 
--- CB0C / CB98: the body travels even if another player has won the ball.
--- Contact belongs to the authored frame, not to the sprite number.
-local sample<const> = function(self, frame, clip)
-	local pose<const> = clip.poses[frame + 1]
-	if clip.stride then
-		self.action, self.pose_stride = pose, clip.stride
-		return
-	end
-	if clip.dx then
-		self.x = self.x + clip.dx
-		self.kick_graphic = pose
-		if self.has_ball then
-			local ball<const> = self.scene.members.match.ball
-			ball.x = (self.x << 16) | (ball.x & 65535)
-			ball.y = (self.y << 16) | (ball.y & 65535)
-			ball.z = (0x100 << 16) | (ball.z & 65535)
-		end
-		return
-	end
-	self.draw_z = clip.heights[frame + 1]
-	self.x, self.y = self.x + self.air_dx // 65536, self.y + self.air_dy // 65536
-	local octant<const> = ((self.facing + 16) & 255) >> 5
-	self.kick_graphic = pose.pose + (clip.twisting and octant >> 1 or octant)
-	if not self.has_ball then return end
-	local match<const> = self.scene.members.match
-	local ball<const> = match.ball
-	local x, y = self.x, self.y
-	if clip.twisting then
-		local dx<const>, dy<const> = geo.vector(self.facing, 0x50)
-		x, y = x + dx // 65536, y + dy // 65536
-	end
-	ball.x, ball.y = (x << 16) | (ball.x & 65535), (y << 16) | (ball.y & 65535)
-	ball.z = ((self.draw_z + clip.reach) << 16) | (ball.z & 65535)
-	if pose.kick then kick.launch(match, self, self.target, 63, 0x1a0000) end
-end
-
-local clear_pose<const> = function(self)
-	self.action, self.pose_stride, self.draw_z, self.kick_graphic = 0, 8, 0, 0
-end
-
 local state<const> = {
 	initial = '/aerial/short_volley',
-	timelines = {
-		first_touch = {
-			autoplay = false,
-			def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(clips.duration), apply = sample },
-		},
-	},
-	update = function(self) self.timelines:advance('first_touch') end,
-	exiting_state = clear_pose,
+	update = function(self) self.timelines:advance('kick_pose') end,
+	exiting_state = pose.clear,
 	states = {
 		short_volley = {
-			timelines = { first_touch = { play_options = clips.short_windup, on_finished = '/aerial/short_follow' } },
+			timelines = { kick_pose = { play_options = clips.short_windup, on_finished = '/aerial/short_follow' } },
 		},
 		short_follow = {
 			entering_state = function(self) release(self, 0, 54, 0x2a0000) end,
-			timelines = { first_touch = { play_options = clips.short_follow, on_finished = '/ready' } },
+			timelines = { kick_pose = { play_options = clips.short_follow, on_finished = '/ready' } },
 		},
 		long_volley = {
-			timelines = { first_touch = { play_options = clips.long_windup, on_finished = '/aerial/long_follow' } },
+			timelines = { kick_pose = { play_options = clips.long_windup, on_finished = '/aerial/long_follow' } },
 		},
 		long_follow = {
 			entering_state = function(self) release(self, 0, 54, 0x2a0000) end,
-			timelines = { first_touch = { play_options = clips.long_follow, on_finished = '/ready' } },
+			timelines = { kick_pose = { play_options = clips.long_follow, on_finished = '/ready' } },
 		},
 		header = {
 			entering_state = function(self)
 				lock_ball(self)
 				takeoff(self)
 			end,
-			timelines = { first_touch = { play_options = clips.header, on_finished = '/ready' } },
+			timelines = { kick_pose = { play_options = clips.header, on_finished = '/ready' } },
 		},
 		falling_volley = {
 			entering_state = function(self)
@@ -138,45 +91,45 @@ local state<const> = {
 				local ball<const> = self.scene.members.match.ball
 				ball.vx, ball.vy = 0, 0
 			end,
-			timelines = { first_touch = { play_options = clips.falling_windup, on_finished = '/aerial/falling_follow' } },
+			timelines = { kick_pose = { play_options = clips.falling_windup, on_finished = '/aerial/falling_follow' } },
 		},
 		falling_follow = {
 			entering_state = function(self) release(self, 0xc0, 63, 0x1e0000) end,
-			timelines = { first_touch = { play_options = clips.falling_follow, on_finished = '/aerial/fall' } },
-			exiting_state = clear_pose,
+			timelines = { kick_pose = { play_options = clips.falling_follow, on_finished = '/aerial/fall' } },
+			exiting_state = pose.clear,
 		},
 		fall = {
 			entering_state = takeoff,
-			timelines = { first_touch = { play_options = clips.falling, on_finished = '/aerial/get_up' } },
+			timelines = { kick_pose = { play_options = clips.falling, on_finished = '/aerial/get_up' } },
 		},
 		get_up = {
-			entering_state = clear_pose,
-			timelines = { first_touch = { play_options = clips.get_up, on_finished = '/ready' } },
+			entering_state = pose.clear,
+			timelines = { kick_pose = { play_options = clips.get_up, on_finished = '/ready' } },
 		},
 		overhead = {
 			entering_state = lock_ball,
-			timelines = { first_touch = { play_options = clips.overhead_windup, on_finished = '/aerial/bicycle' } },
-			exiting_state = clear_pose,
+			timelines = { kick_pose = { play_options = clips.overhead_windup, on_finished = '/aerial/bicycle' } },
+			exiting_state = pose.clear,
 		},
 		bicycle = {
 			entering_state = function(self) self.air_dx, self.air_dy = geo.vector(self.target, 24) end,
-			timelines = { first_touch = { play_options = clips.overhead, on_finished = '/aerial/overhead_recovery' } },
+			timelines = { kick_pose = { play_options = clips.overhead, on_finished = '/aerial/overhead_recovery' } },
 		},
 		overhead_recovery = {
-			entering_state = clear_pose,
-			timelines = { first_touch = { play_options = clips.overhead_recovery, on_finished = '/ready' } },
+			entering_state = pose.clear,
+			timelines = { kick_pose = { play_options = clips.overhead_recovery, on_finished = '/ready' } },
 		},
 		turning_volley = {
 			entering_state = lock_ball,
-			timelines = { first_touch = { play_options = clips.turning_windup, on_finished = '/aerial/turn' } },
-			exiting_state = clear_pose,
+			timelines = { kick_pose = { play_options = clips.turning_windup, on_finished = '/aerial/turn' } },
+			exiting_state = pose.clear,
 		},
 		turn = {
 			entering_state = function(self)
 				release(self, 0xc0, 63, 0x1e0000)
 				takeoff(self)
 			end,
-			timelines = { first_touch = { play_options = clips.turning, on_finished = '/aerial/get_up' } },
+			timelines = { kick_pose = { play_options = clips.turning, on_finished = '/aerial/get_up' } },
 		},
 		twisting_volley = {
 			entering_state = function(self)
@@ -184,51 +137,51 @@ local state<const> = {
 				if ((self.target - half + 64) & 255) >= 128 then half = half + 128 end
 				self.facing = half & 255
 			end,
-			timelines = { first_touch = { play_options = clips.twisting_windup, on_finished = '/aerial/twist' } },
-			exiting_state = clear_pose,
+			timelines = { kick_pose = { play_options = clips.twisting_windup, on_finished = '/aerial/twist' } },
+			exiting_state = pose.clear,
 		},
 		twist = {
 			entering_state = function(self)
 				lock_ball(self)
 				takeoff(self)
 			end,
-			timelines = { first_touch = { play_options = clips.twisting, on_finished = '/aerial/get_up' } },
+			timelines = { kick_pose = { play_options = clips.twisting, on_finished = '/aerial/get_up' } },
 		},
 		heel_volley = {
 			entering_state = function(self)
 				align_boot(self)
 				local west<const> = self.facing > 64 and self.facing < 192
-				self.timelines:play('first_touch', west and clips.heel_west or clips.heel_east)
+				self.timelines:play('kick_pose', west and clips.heel_west or clips.heel_east)
 			end,
-			timelines = { first_touch = { autoplay = false, on_finished = '/aerial/heel_follow' } },
+			timelines = { kick_pose = { autoplay = false, on_finished = '/aerial/heel_follow' } },
 		},
 		heel_follow = {
 			entering_state = function(self)
 				release(self, 0x80, 63, 0x200000)
 				local west<const> = self.facing > 64 and self.facing < 192
-				self.timelines:play('first_touch', west and clips.heel_west_follow or clips.heel_east_follow)
+				self.timelines:play('kick_pose', west and clips.heel_west_follow or clips.heel_east_follow)
 			end,
-			timelines = { first_touch = { autoplay = false, on_finished = '/aerial/knee_recovery' } },
+			timelines = { kick_pose = { autoplay = false, on_finished = '/aerial/knee_recovery' } },
 		},
 		knee_recovery = {
-			timelines = { first_touch = { play_options = clips.knee_recovery, on_finished = '/ready' } },
+			timelines = { kick_pose = { play_options = clips.knee_recovery, on_finished = '/ready' } },
 		},
 		scissors = {
 			entering_state = function(self)
 				align_boot(self)
 				local west<const> = self.facing > 64 and self.facing < 192
-				self.timelines:play('first_touch', west and clips.scissors_west or clips.scissors_east)
+				self.timelines:play('kick_pose', west and clips.scissors_west or clips.scissors_east)
 			end,
-			timelines = { first_touch = { autoplay = false, on_finished = '/aerial/scissors_follow' } },
+			timelines = { kick_pose = { autoplay = false, on_finished = '/aerial/scissors_follow' } },
 		},
 		scissors_follow = {
 			entering_state = function(self)
 				local match<const> = self.scene.members.match
 				if match.owner == self then kick.launch(match, self, self.target, 63, 0x1e0000) end
 				local west<const> = self.facing > 64 and self.facing < 192
-				self.timelines:play('first_touch', west and clips.scissors_west_follow or clips.scissors_east_follow)
+				self.timelines:play('kick_pose', west and clips.scissors_west_follow or clips.scissors_east_follow)
 			end,
-			timelines = { first_touch = { autoplay = false, on_finished = '/ready' } },
+			timelines = { kick_pose = { autoplay = false, on_finished = '/ready' } },
 		},
 	},
 }

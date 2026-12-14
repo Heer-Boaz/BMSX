@@ -5,14 +5,13 @@ local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local field_restart<const> = require('actors/footballer/field_restart')
 local discipline<const> = require('actors/footballer/discipline')
-local timing<const> = require('content/action_timing')
+local attack<const> = require('actors/footballer/attack')
 local ball_flags<const> = require('rules/ball_flags')
 local field_kit<const> = require('content/footballer_poses')
 local match_phase<const> = require('rules/match_phase')
 local regroup<const> = require('game/formation').regroup
 local geometry<const> = require('game/geometry')
 local kick<const> = require('game/kick')
-local poses<const> = require('actors/footballer/pose')
 local relations<const> = require('game/relations')
 local outfield<const> = require('actors/footballer/off_ball_ai')
 local footwork<const> = require('actors/footballer/footwork')
@@ -34,20 +33,21 @@ setmetatable(footballer_actor, { __index = world_object })
 function footballer_actor.register()
 	combat.register()
 	footwork.register()
+	attack.register()
 	field_restart.register()
 	prefab.define({
 		def_id = 'footballer',
 		class = footballer_actor,
 		components = {
 			timeline_component.new,
-			fsm_component.factory({'duel','field_restart','celebration','footwork'}),
+			fsm_component.factory({'duel','field_restart','celebration','footwork','attack'}),
 		},
 		defaults = {
 			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face='idle',
 			z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0,
-			new_turn=true, last_receiver=-1, play=0, place=0, pose_stride=8, kick_graphic=0,
+			new_turn=true, last_receiver=-1, place=0, pose_stride=8, kick_graphic=0,
 			plain=0, gait=0, side_gait=0, idle=0, stride=0, overlay=0, graphic=field_kit.ready,
-			layer2=0, layer3=0, moving=false, action=0, pose_next=0, pose_wait=0, approach=false,
+			layer2=0, layer3=0, moving=false, action=0, approach=false,
 			bearing=0, distance=0, scan_left=1, work_dist=0xff000000, mark_dist=0xff000000,
 			lane=0, aim_x=0, aim_y=0, turn_sign=0, last_face=0, command=63, last_command=63,
 			turn_graphic=0,
@@ -59,6 +59,7 @@ function footballer_actor.register()
 end
 
 function footballer_actor:bind()
+	self.attack = self.state_machines:get_machine('attack')
 	self.footwork = self.state_machines:get_machine('footwork')
 	self.restart_director = self.state_machines:get_machine('field_restart')
 end
@@ -91,15 +92,14 @@ end
 
 -- Actions already in flight still own the actor at a stoppage.
 function footballer_actor:resume_action(match)
-	local busy=false
 	if self.held_by then return true
 	elseif self.duel then return contact_action.advance(self,match)
 	elseif self.reaction then return self.state_machines:dispatch('react')
 	elseif self.footwork.active_frame_work then
 		self.footwork:update()
 		return self.footwork.active_frame_work
-	elseif self.action~=0 then poses.advance(self);busy=self.action~=0 end
-	return busy
+	end
+	return false
 end
 
 -- A human and the CPU drive the same player. Only the choice of a new
@@ -113,9 +113,12 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 	footballer.moving=moving
 	if footballer.has_ball then
 		relations.scan(match,footballer,x,y)
-		if keys&16~=0 and stick~=15 then kick.shoot(match,footballer,field_clock)
+		if keys&16~=0 and stick~=15 then
+			kick.shoot(match,footballer,field_clock)
+			footballer.state_machines:dispatch('shot_follow')
 		elseif keys&32~=0 then
-			kick.pass(match,footballer,x,y,stick==15 and 32 or 35,stick==15 and 0x800 or 0x1500);poses.start(footballer,field_kit.pass,timing.pass)
+			kick.pass(match,footballer,x,y,stick==15 and 32 or 35,stick==15 and 0x800 or 0x1500)
+			footballer.state_machines:dispatch('pass_follow')
 		elseif moving then challenge.carry(match,footballer,x,y,previous_facing)
 		else relations.scan(match,footballer,x,y);footballer.x,footballer.y=x,y;ball.radius,ball.inner=0xe0,0x58 end
 	else

@@ -36,7 +36,8 @@ local regroup<const> = function(match,footballer)
 	if footballer.place==1 then
 		choose(match,footballer,match.stop_x,match.stop_y,false)
 		footballer.place=2;footballer.fx=(footballer.x<<16)|(footballer.x<0 and 65535 or 0);footballer.fy=(footballer.y<<16)|(footballer.y<0 and 65535 or 0)
-		footballer.task=0;footballer.remaining=0;footballer.play=0;footballer.pursuing=false;footballer.boost=0
+		if footballer.attack.active_frame_work then footballer.state_machines:dispatch('abandon_attack') end
+		footballer.task=0;footballer.remaining=0;footballer.pursuing=false;footballer.boost=0
 	end
 	if footballer.place==2 then
 		if footballer:run_to_mark(footballer.aim_x,footballer.aim_y,footballer.walk+(footballer.walk>>1)) then return end

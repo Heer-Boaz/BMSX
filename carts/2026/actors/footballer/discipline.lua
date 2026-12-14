@@ -88,8 +88,8 @@ end
 local cautioned<const> = function(footballer,match,restart)
 	-- 1af90 diverts the field task; a positive bb24 pose must not
 	-- resume after the official releases its player at the free kick.
-	if footballer.duel or footballer.footwork.active_frame_work then footballer.state_machines:dispatch('interrupted') end
-	footballer.action=0;footballer.pose_stride=8;footballer.play=0;footballer.z=0
+	if footballer.duel or footballer.footwork.active_frame_work or footballer.attack.active_frame_work then footballer.state_machines:dispatch('interrupted') end
+	footballer.action=0;footballer.pose_stride=8;footballer.z=0
 	local heading<const> = footballer.y<match.referee.y//65536 and 64 or 192
 	footballer.facing=footballer.facing&0xf8
 	while footballer.facing~=heading do

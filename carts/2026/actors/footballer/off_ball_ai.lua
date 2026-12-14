@@ -2,7 +2,7 @@ local ball_flags<const> = require('rules/ball_flags')
 local field_kit<const> = require('content/footballer_poses')
 local geo<const> = require('game/geometry')
 local scan<const> = require('game/relations').scan
-local attack<const> = require('actors/footballer/attack')
+local attack<const> = require('actors/footballer/attack_ai')
 local challenge<const> = require('actors/footballer/challenges')
 local s16<const> = require('game/words').signed16
 local intercept<const>: *u8 = geo.intercept
@@ -83,7 +83,12 @@ end
 
 local advance<const> = function(match,footballer,t)
 	local ball<const> = match.ball
-	if footballer.play~=0 and attack.resume(match,footballer) then return end
+	if footballer.attack.active_frame_work then
+		footballer.attack:update()
+		-- A delivery hands the slot to its follow-through. A completed
+		-- running shot, by contrast, releases it for a new decision.
+		if footballer.attack.active_frame_work or footballer.footwork.active_frame_work then return end
+	end
 	local defending<const> = footballer.side~=(ball.flags&1)
 	footballer.boost=0
 	if footballer.defending~=defending then
