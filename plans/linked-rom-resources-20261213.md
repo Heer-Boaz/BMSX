@@ -1,6 +1,6 @@
 # Link the resource, not its name
 
-Design and feasibility measurements, 2026-12-13. **Partial implementation, 2026-12-14:** see [measured status](#measured-status).
+Design and feasibility measurements, 2026-12-13. **Linked graphics and audio, 2026-12-14:** see [graphics results](#graphics-results).
 Inputs: O3 bundled images from the [post-MMIO replays](guest-ram-inventory-20261213.md).
 This is independent of the lifetime of BIOS-generated code.
 
@@ -225,7 +225,7 @@ Stop when static lookup has gone, placement follows pages, selected
 frames allocate nothing and target costs are satisfactory.
 
 
-## Measured status
+## Measured status before graphics
 
 2026-12-14, through 8183c8d87. The design above describes the target,
 not a list of completed changes.
@@ -287,9 +287,208 @@ CPU runner enabled. Headless Lua checks covered Pietious room music, Nemesis S
 pause, visuals, water, harbor, window and long traversal, and Starcatch.
 No physical Mini timing or full TS replay comparison here.
 
-**Open boundary:** image/texture records, frame vectors, page publication,
-sprite collision, models, authored data and Studio identity still need the
-graphics migration. The guest directory still indexes image, texture and
-model entries. Do not treat this as a measurement of its removal. The
-split/eviction/relocation tests above remain required before switching the
-packet writers.
+## Graphics results
+
+2026-12-14, ce3e9202d versus 1c9162d28. These supersede the proposed
+layout and the earlier feasibility estimates above.
+
+### Shipped boundary
+
+* The ROM builder lays out payloads and supplies the existing compiler and
+  linker with the generated asset module. No second linker. ebc81bc01 lays
+  out static declarations before copying each initializer into its final
+  section once. No copying the entire section prefix per declaration.
+* GX images are 32-byte records. Compared with the proposal, +4 is the
+  **direct address** of two page words, +8 the preselected GP0 rectangle
+  command. Regions use page-local UVs. The rest of the offsets above hold.
+  Split lists contain a count then 36 bytes per piece (image and local XY).
+  Texture descriptors include an address and origin per used page. These
+  origins also let Studio recover atlas coordinates without reading a later
+  VRAM placement. Fixed BIOS pages live in ROM; movable pages in .data.
+* A sprite's imgid is the image address. Sprite animations index linked word
+  vectors. Timelines still own authored timing and events. Collision uses
+  the image's collision pointer and shares the geometry binding, without
+  another per-collider image dictionary. Models use stream addresses.
+  The castle terrain palette and stage banks are linked at their producers.
+  The guest directory and guest TOC metadata decoder are gone; the file
+  TOC still serves tooling. No TS/C++ runtime or ISA changes.
+* Two failures found by replay: emit packed UVs as hexadecimal words (the
+  low half 0xe8dd rounded to 0xe900 via a Float); convert elapsed animation
+  beats to an Integer at the clock boundary. A Float quotient promoted the
+  pointer addition to Float and selected a different ROM word even when the
+  displayed frame index was correct. Raw Lua arithmetic was not changed.
+
+### Replay
+
+Native C++ software presentation, O3 bundled. Same inputs and funding as
+above. Fixed + intra-step high-water occupancy in MiB, not post-collection
+live bytes. GC columns cover the whole run. Fixed remained 452 / 456 KiB.
+
+| Cart / inputs | Mean | p99 | p99.9 | Max | Peak step | GC cycles / steps |
+|---|---:|---:|---:|---:|---:|---:|
+| Pietious before | 2.4058 | 2.4391 | 2.4391 | 2.4393 | 9296 | 3 / 133 |
+| Pietious after | 2.1329 | 2.7436 | 2.7775 | 2.7900 | 783 | 3 / 112 |
+| Nemesis S before | 2.3581 | 2.9760 | 3.0032 | 3.0155 | 20710 | 7 / 255 |
+| Nemesis S after, identical input steps | 2.0848 | 2.7879 | 2.8130 | 2.8257 | 23577 | 7 / 233 |
+| Nemesis S after, matched gameplay | 2.0705 | 2.6246 | 2.6819 | 2.8664 | 18997 | 7 / 233 |
+
+**Pietious regresses in the gameplay tail.** The third collection starts at
+step 773 rather than 66. It now overlaps the gameplay window (601–9600).
+At step 783 the heap alone still occupies 2,461,888 bytes; by step 819
+the GC step count has settled at 112 and fixed + occupied is 2.0879 MiB.
+From 826 onward the peak is 2.1492 MiB. Including startup the previous
+maximum was 2.9994 MiB at step 68, now 2.7900. No forced collections.
+
+A separate command-only run counted positive Lua heap bookings (record
+charges and positive backing growth, not physical block sizes or host
+allocations). The fixed, logical and physical occupancy, peak, GC counters,
+tick and domain matched the software run at every step. Before/after on
+matched gameplay, with the pre-route separated out:
+
+| Guest logical charges | Before bytes / bookings | After bytes / bookings |
+|---|---:|---:|
+| Pietious pre-route | 2,540,297 / 28,995 | 2,292,048 / 26,961 |
+| Pietious gameplay | 113,484 / 1,084 | 107,012 / 1,043 |
+| Nemesis S pre-route | 1,525,065 / 17,517 | 1,379,874 / 16,313 |
+| Nemesis S gameplay | 5,795,954 / 53,977 | 5,714,525 / 53,245 |
+
+Most of the change in allocation volume is before the route. These are
+not measurements of retained roots or elapsed GC time. The frame selector
+loads an address from a word span; it builds no resolved image array.
+
+| Cost | Pietious | Nemesis S |
+|---|---:|---:|
+| Pre-route guest cycles, identical steps | 15,431,277 → 14,178,841 | 16,613,503 → 16,434,334 |
+| Gameplay cycles, identical steps | 250,272,658 → 245,952,408 | 1,121,055,896 → 1,132,995,340 |
+| Gameplay cycles, matched images | −1.73% | 1,121,055,896 → 1,107,025,994 (−1.25%) |
+| Cart ROM bytes | 22,909,622 → 22,886,446 | 20,659,803 → 20,638,343 |
+
+BIOS ROM 301,546 → 308,666 bytes. Pietious differed on 57 startup
+presentations through step 123, not on any of the 9,000 gameplay steps.
+Nemesis S started earlier: unchanged absolute input timing produced a
+different route (24,947 differing presentations, 1,051 vs 1,030 audio
+commands). **Do not use it as an equal-work speed comparison.** A separate
+run removed two idle input snapshots after step 600, repeating the last
+snapshot twice at the end. No processor grant changes. All 25,150 images
+at 849–25,998 matched the old 851–26,000, including both Moon encounters.
+On matched routes, all 72 / 1,030 APU commands matched except timestamps;
+68 / 1,004 PLAY payloads matched byte for byte. Stereo frame counts were
+unchanged, not a claim of identical audio timing or samples.
+
+### Physical SNES Mini
+
+Release ARMhf, software GX with GLES2 presentation, audio on, rewind off,
+paced input, 20.096 ms period. Same short timelines as the previous Mini
+checks. Single runs of the final ROMs. The standard host reports p99 in
+one-ms buckets. These are retro_run costs, not intervals between flips.
+
+| Cart | Warmup / timed ticks | Mean ms | p99 ms | Max ms | Over period / missed deadlines / dropped |
+|---|---:|---:|---:|---:|---:|
+| Pietious | 1700 / 500 | 4.510 | [6,7) | 6.389 | 0 / 0 / 0 |
+| Nemesis S | 600 / 600 | 4.145 | [5,6) | 9.080 | 0 / 0 / 0 |
+
+No ALSA underruns in either measured interval. Both logs also report
+one underrun in the separate shutdown audio statistics. No full-session,
+boot or boss timing claim. Temporary host/core and ROMs removed.
+
+### Verification
+
+237 focused compiler, linker, packer, bank and Studio tests, including
+the native CPU runner; toolchain and Studio typechecks; browser Studio
+build. 23 headless Lua scenarios spanning Pietious, Nemesis S, 2024,
+2025, Studio Test and Starcatch. A temporary 2025 Lua check forced the
+four-piece title texture out of VRAM and back at a different origin.
+Checked the 21-word packet count, page changes, opcodes, UVs, positions
+and extents before/after, and mixed-page span selection.
+Source projection on the built Studio project resolved custom images,
+BIOS glyphs, both named and sequential animations and textured models.
+
+The TS offscreen player ran the same release images and matched the
+native tick sequence at every step and the 256×192 image hash every
+100th step: Pietious 9,600 steps / 96 samples, aligned Nemesis S 26,000 /
+260. No supervisor faults. A separate TS run with unshifted Nemesis S
+input was terminated (SIGTERM) after sample 188; no completion claim for
+that run. The native before/after image comparisons above are per step.
+
+## Release package audit
+
+Removing the Lua directory did **not** remove the directory from the
+file. These are actual release sections, not estimates of RAM savings.
+The metadata column counts only the shared property dictionary and its
+records. It excludes the manifest, game data, AEM and model payloads.
+
+| Image | Entries | TOC bytes | Metadata bytes | Sum |
+|---|---:|---:|---:|---:|
+| System | 111 | 16,362 | 2,521 | 18,883 |
+| Pietious | 455 | 67,862 | 11,019 | 78,881 |
+| Nemesis S | 375 | 49,127 | 8,306 | 57,433 |
+| Bare metal cart | 3 | 413 | 0 | 413 |
+
+* [layoutRomPrefix](../toolchain/ts/rompack/rom_prefix_layout.ts) only
+  gates source metadata on includeSources. Images, textures and audio
+  still get binary object records, not JSON text. [finalizeRompack](../scripts/rompacker/rombuilder.ts)
+  always appends BTOC: 84 bytes per entry plus header and strings,
+  including names, source paths and project root. For example, Pietious
+  ships 371 image metadata records as well as linked GX records.
+* [Browser boot](../hosts/browser/boot.ts) decodes **every** entry to
+  look for the optional romlabel, even when absent. Neither game has one.
+  [Libretro error reporting](../hosts/libretro/runtime_error.cpp) loads
+  [tooling images](../machine/cpp/rompack/tooling/blua32_media.cpp)
+  and searches the TOC for symbols even with no debug symbols. Studio,
+  source relinking, inspectors and test media also use the directory.
+  Normal guest execution does not. The cart linker reads BIOS imports
+  from the linked BLua32 image, not the TOC.
+* Preserve hardware composition and title (54 / 47 bytes of manifest)
+  separately from inspection data. Give the optional boot label a direct
+  range, and resolve debug symbols only on media carrying debug info.
+  Make the full index and source metadata debug/tooling-only at the
+  producer. Omit before assigning linked addresses, not by truncating the
+  output. AEM precedence must still match the builder's token ordering.
+
+### Binary object graphs outside TOC and metadata
+
+* [Audio events](../cartlib/aem.lua) still decode and merge rule trees in
+  Lua (3,996 / 2,297 bytes on ROM, 53 / 38 top-level events). Stream
+  references are linked, but the rules are not executed in place.
+* [Pietious](../carts/pietious/castle/map.lua) decodes 22,226 bytes for all
+  24 rooms, then builds room templates. The terrain tape does not replace
+  all that information. [Nemesis S](../carts/nemesis_s/stage.lua) reads
+  512 bytes of configuration plus the native stage tape. The release
+  also carries the 43,920-byte full authored stage, used by regression
+  scenarios, not by gameplay. 2024 quiz and 2025 transition configuration
+  also use bin.decode. Avoid treating every serialized value as disposable
+  editor data or assuming that a linked address implies zero decoding.
+
+### 3D is a separate format, not a TOC feature
+
+The December 15, 2025 builder
+(a7bd0e9b9, scripts/rompacker/rompacker-core.ts:1384–1416)
+serialized meshes, animations, nodes, skins and texture references with
+separate image bytes. src/bmsx/component/mesh_component.ts sampled clips
+and submitted joint matrices and morph weights. This is historical code
+inspection, not a replay of the old engine.
+
+Today [packModelAsset](../toolchain/ts/rompack/model_asset.ts) emits native
+directories and streams **and** a serialized rich section irrespective
+of debug mode. Positions and indices are shared, not copied into rich.
+The [Lua path](../cartlib/gx/static_model.lua) supports static authored
+poses with opaque flat colors or supported base-color textures; it rejects
+morphing and skinning. The rich section is decoded by host tooling.
+Sprite animation address vectors are unrelated to glTF animation clips.
+
+* In the release bare_metal_cart, animatedmorphsphere is 219,344 bytes:
+  28,496 native and 190,848 rich, despite zero package metadata. Compared
+  the two sampler streams of Globe (217 times, 434 weights) and all six
+  POSITION/NORMAL/TANGENT streams of its two morph targets from the loaded
+  ROM against the original .bin: byte-identical. baremetalmesh also
+  retains a skin and one morph target. The cart's hand-drawn morph demo
+  is not evidence that the game runtime plays either asset.
+* In release studio_test, studio_test_textured has 652 native bytes
+  (including a 24-byte IMGDEC stream), 1,138 rich bytes and 162 separate
+  source PNG bytes. Verified both data URIs in rich reproduce those PNGs
+  exactly. Only the second image has a compiled texture stream.
+* Separate source reconstruction from runtime model features before
+  discarding rich data. Clips, targets, skins and their bindings need
+  explicit runtime layouts if supported, not a general object decoder
+  or a silent conversion to static geometry. Preserve authored data in
+  tooling. Stripping the file TOC alone fixes none of this.
