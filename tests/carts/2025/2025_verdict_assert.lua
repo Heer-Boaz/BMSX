@@ -26,6 +26,15 @@ local judge<const> = function(t, planning, rank, skip)
 	t:press('KeyX', 4)
 	assert(book.epilogue and book.owner.visible)
 	assert(session.stats.planning == planning and session.stats.opdekin == -1)
+	t:press('KeyX', 2)
+	t:wait_until('back to title', function() return director.title_panel.owner.visible end, 30)
+	assert(not book.owner.visible and not director.transition_visual.calendar.owner.visible)
+	assert(director.choice_index == 1 and director.session.time == nil)
+	local stats<const> = director.session.stats
+	assert(stats.planning == 0 and stats.rust == 0 and stats.opdekin == 0 and stats.makeup == 0)
+	t:press('ArrowDown', 2)
+	t:press('KeyX', 2)
+	assert(director.session.edition == 'extended' and not director.title_panel.owner.visible)
 end
 
 return {

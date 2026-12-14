@@ -1,6 +1,6 @@
 local theme<const> = require('theme')
 local typography<const> = require('pietsona_font')
-local layout<const> = typography.layout
+local rows<const> = require('stat_rows')
 local smoothstep<const> = require('cartlib/easing').smoothstep
 local timeline<const> = require('cartlib/timeline/timeline')
 local color<const> = require('cartlib/color')
@@ -11,17 +11,8 @@ local combat_results_fade_out_frames<const> = 10
 local combat_results_fade_in_frames<const> = 15
 
 local title<const> = typography.heading('COMBAT RESULTS')
-local confirm<const> = layout('Ⓐ NEXT')
-local names<const> = {
-	planning = layout('Planning'), rust = layout('Rust'),
-	opdekin = layout('Op-de-kin'), makeup = layout('Make-up'),
-}
-local amounts<const> = {
-	[-1] = layout('-1'), [1] = layout('+1'), [2] = layout('+2'), [3] = layout('+3'),
-}
-local loss<const> = 0xffff866b
+local confirm<const> = typography.layout('Ⓐ NEXT')
 local row_start<const> = 3
-local row_stride<const> = 3
 
 local enter<const> = function(target, frame)
 	local panel<const> = target.stage.results
@@ -30,13 +21,7 @@ local enter<const> = function(target, frame)
 	local slide<const> = smoothstep(frame / (combat_results_fade_in_frames - 1))
 	local maya<const> = target.stage.maya_b
 	maya:set_presentation_origin(panel.start_x + (panel.end_x - panel.start_x)*slide, maya.presentation_oy)
-	local elapsed<const> = frame - row_start
-	if elapsed >= 0 and elapsed % row_stride == 0 then
-		local row<const> = elapsed // row_stride + 1
-		if row <= #panel.rewards and panel.rewards[row].add > 0 then
-			target:emit('combat.stat.up')
-		end
-	end
+	rows.cue(target, panel.rewards, frame - row_start)
 end
 
 local leave<const> = function(stage, open)
@@ -115,19 +100,7 @@ function results.draw(panel, draw)
 	draw:quad(x,27,x+175,27,x-10,52,x+165,52,theme.cyan)
 	draw:quad(x+180,27,x+186,27,x+170,52,x+176,52,theme.gold)
 	title:draw(draw,x+22,36,theme.ink)
-	for i = 1, #panel.rewards do
-		local age<const> = panel.frame - row_start - (i-1)*row_stride
-		if age >= 0 then
-			local left<const> = age >= 2 and x+14 or x+14-150*(1-smoothstep(age/2))
-			local top<const> = 69 + (i-1)*28
-			local effect<const> = panel.rewards[i]
-			local tint<const> = effect.add > 0 and theme.gold or loss
-			draw:quad(left+7,top,left+128,top,left,top+21,left+121,top+21,theme.blue)
-			draw:quad(left+98,top,left+132,top,left+91,top+21,left+125,top+21,tint)
-			names[effect.stat]:draw(draw,left+12,top+7,theme.white)
-			amounts[effect.add]:draw(draw,left+106,top+7,theme.ink)
-		end
-	end
+	rows.draw(draw,panel.rewards,panel.frame-row_start,x+14,69,-150)
 	if open == 1 and panel.frame == combat_results_fade_in_frames - 1 then confirm:draw(draw,22,214,theme.cyan) end
 end
 

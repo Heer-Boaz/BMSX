@@ -5,6 +5,7 @@ local timeline<const> = require('cartlib/timeline/timeline')
 local typography<const> = require('pietsona_font')
 local layout<const> = typography.layout
 local smoothstep<const> = require('cartlib/easing').smoothstep
+local session<const> = require('session')
 local story<const> = require('story')
 local verdict<const> = {}
 
@@ -13,7 +14,7 @@ local names<const> = { layout('Planning'), layout('Op-de-kin'), layout('Rust'), 
 local heading<const> = typography.heading('HET GROTE BOEK')
 local total_label<const> = typography.heading('TOTAAL')
 local more<const> = layout('Ⓐ Verder')
-local done<const> = typography.heading('EINDE')
+local done<const> = layout('Ⓐ Titelscherm')
 local paper<const> = 0xffffedc6
 local wax<const> = 0xffb01936
 local shadow<const> = 0xff690f30
@@ -99,7 +100,14 @@ verdict.state = {
 		{
 			pattern = 'confirm[jp]',
 			go = function(self)
-				if self.verdict.frame == last_frame then self.verdict.epilogue = true end
+				if self.verdict.frame ~= last_frame then return end
+				if not self.verdict.epilogue then
+					self.verdict.epilogue = true
+					return
+				end
+				self:emit('menu.confirm')
+				self.session = session.new()
+				return '/boot'
 			end,
 		},
 	},
@@ -190,16 +198,16 @@ function verdict.draw(book, draw)
 	draw:rect(0,y,320,y+2,theme.gold)
 	if frame >= stamp_frame then seal(draw,frame-stamp_frame,ending.letter) end
 	if frame >= stamp_frame+8 then
-		ending.title:draw(draw,12,187,theme.gold)
+		ending.title:draw(draw,12,185,theme.gold)
 		if book.epilogue then
-			for i = 1, #ending.lines do ending.lines[i]:draw(draw,12,190+i*10,theme.white) end
+			for i = 1, #ending.lines do ending.lines[i]:draw(draw,12,187+i*10,theme.white) end
 		else
 			ending.range:draw(draw,12,204,paper)
 		end
 	end
 	if frame == last_frame then
 		local prompt<const> = book.epilogue and done or more
-		prompt:draw(draw,298-prompt.width,y+46,theme.cyan)
+		prompt:draw(draw,298-prompt.width,y+49,theme.cyan)
 	end
 end
 
