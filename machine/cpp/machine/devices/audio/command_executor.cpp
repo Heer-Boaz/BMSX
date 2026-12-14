@@ -37,6 +37,10 @@ ApuCommandExecutor::ApuCommandExecutor(ApuOutputMixer& audioOutput,
 	, m_commandRegisterWords(commandRegisterWords) {}
 
 void ApuCommandExecutor::drainCommandFifo() {
+#if defined(BMSX_DIAGNOSTIC_APU)
+	DiagnosticAudioBlock drain(m_audioOutput.timing.commandNs);
+	m_audioOutput.timing.commands += m_commandFifo.count();
+#endif
 	while (!m_commandFifo.empty()) {
 		const u32 command = m_commandFifo.popInto(m_commandDispatchRegisterWords);
 		executeCommand(command, m_commandDispatchRegisterWords);

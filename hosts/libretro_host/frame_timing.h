@@ -7,6 +7,8 @@
 #include "bmsx_libretro.h"
 #include "execution_profile.h"
 
+void bmsx_frame_timing_print_apu(const BmsxApuProfile* start, const BmsxApuProfile* end);
+
 enum { BMSX_FRAME_TIMING_BUCKET_COUNT = 4097 };
 enum { BMSX_FRAME_TIMING_SLOW_FRAME_COUNT = 32 };
 enum { BMSX_FRAME_TIMING_OUTLIER_NS = 15000000 };

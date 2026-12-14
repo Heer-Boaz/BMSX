@@ -48,8 +48,12 @@ void LibretroAudioOutput::collectFrame(AudioController& audioController) {
 	m_sampleAccumulator += m_sampleRate * m_frameTimeSec;
 	const size_t requestedFrames = static_cast<size_t>(m_sampleAccumulator);
 	m_sampleAccumulator -= static_cast<f64>(requestedFrames);
+	auto& ring = audioController.synchronizeOutput();
+#if defined(BMSX_DIAGNOSTIC_APU)
+	DiagnosticAudioBlock resample(resampleNs);
+#endif
 	m_frameCount = m_resampler.pull(
-		audioController.synchronizeOutput(),
+		ring,
 		m_samples.data(),
 		requestedFrames,
 		static_cast<i32>(m_sampleRate)

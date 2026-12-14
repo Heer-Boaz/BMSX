@@ -5,6 +5,9 @@
 #include "machine/devices/audio/badp_decoder.h"
 #include "machine/devices/audio/biquad_filter.h"
 #include "machine/devices/audio/contracts.h"
+#if defined(BMSX_DIAGNOSTIC_APU)
+#include "machine/devices/audio/diagnostic_timing.h"
+#endif
 #include "spec/audio/apu.h"
 #include "machine/devices/audio/output_ring.h"
 #include "machine/devices/audio/playback.h"
@@ -19,6 +22,9 @@ class ApuOutputMixer final {
 public:
 	ApuOutputMixer();
 	ApuOutputRing outputRing;
+#if defined(BMSX_DIAGNOSTIC_APU)
+	DiagnosticApuTiming timing;
+#endif
 
 	void resetPlaybackState();
 	[[nodiscard]] auto captureState() const -> ApuOutputState;

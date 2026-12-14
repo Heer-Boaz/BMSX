@@ -31,6 +31,16 @@ public:
 	void dispose();
 	i64 captureSampleCarry() const;
 	i64 captureSampleSequence() const;
+#if defined(BMSX_DIAGNOSTIC_APU)
+	struct Diagnostics {
+		i64 sampleSequence;
+		u64 transferWords;
+		u64 transferNs;
+	};
+	Diagnostics diagnostics() const {
+		return {m_sampleSequence, m_sampleTransfer.m_completedWords, m_sampleTransfer.m_transferNs};
+	}
+#endif
 	[[nodiscard]] auto captureSampleTransferState(i64 nowCycles) const -> ApuSampleTransferState;
 	void restore(
 		i64 sampleCarry,

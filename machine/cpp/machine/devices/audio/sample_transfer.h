@@ -16,6 +16,10 @@ class Memory;
 
 class ApuSampleTransfer final {
 	friend class ApuServiceClock;
+#if defined(BMSX_DIAGNOSTIC_APU)
+	u64 m_completedWords = 0;
+	u64 m_transferNs = 0;
+#endif
 
 private:
 	ApuSampleTransfer(Memory& memory, ApuSampleMemory& sampleMemory, DmaController& dma, DeviceScheduler& scheduler);

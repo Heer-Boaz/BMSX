@@ -38,6 +38,16 @@ public:
 	void onService(int64_t nowCycles);
 	void onTransferService(int64_t nowCycles);
 	[[nodiscard]] auto synchronizeOutput() -> ApuOutputRing&;
+#if defined(BMSX_DIAGNOSTIC_APU)
+	struct Diagnostics {
+		ApuServiceClock::Diagnostics clock;
+		DiagnosticApuTiming mix;
+		size_t queuedFrames;
+	};
+	Diagnostics diagnostics() const {
+		return {m_serviceClock.diagnostics(), m_audioOutput.timing, m_audioOutput.outputRing.queuedFrames()};
+	}
+#endif
 	AudioControllerState captureState(std::vector<u8> sampleRam = {});
 	void restoreState(const AudioControllerState& state, int64_t nowCycles);
 

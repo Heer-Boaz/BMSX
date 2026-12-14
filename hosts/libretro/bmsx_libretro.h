@@ -27,6 +27,8 @@ extern "C" {
 	(RETRO_ENVIRONMENT_PRIVATE | 0x425au)
 #define BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4258u)
+#define BMSX_ENVIRONMENT_SET_APU_PROFILE_INTERFACE \
+	(RETRO_ENVIRONMENT_PRIVATE | 0x425bu)
 /* The frontend writes a bool. When true, retro_run never starts a second
  * guest tick after completing the first; a partial tick remains pending. */
 #define BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK \
@@ -135,6 +137,22 @@ typedef void (RETRO_CALLCONV *bmsx_read_guest_progress_t)(BmsxGuestProgress* pro
 typedef struct BmsxGuestProgressInterface {
 	bmsx_read_guest_progress_t read_progress;
 } BmsxGuestProgressInterface;
+
+/* Offered by diagnostic cores. Read at measurement boundaries only. Sequence
+ * and queued frames are positions, not totals. The three inner mix intervals
+ * are included in render_ns. BADP includes interpolation, filter and gain. */
+typedef struct BmsxApuProfile {
+	int64_t sequence;
+	uint64_t queued_frames;
+	uint64_t frames, voice_frames, channel_frames, badp_voice_frames, filtered_voice_frames;
+	uint64_t commands, plays, transfer_words;
+	uint64_t render_ns, badp_voice_ns, other_voice_ns, output_ns;
+	uint64_t command_ns, transfer_ns, resample_ns, delivery_ns;
+} BmsxApuProfile;
+
+typedef struct BmsxApuProfileInterface {
+	void (RETRO_CALLCONV *read_profile)(BmsxApuProfile*);
+} BmsxApuProfileInterface;
 
 typedef void (RETRO_CALLCONV *bmsx_set_audio_transport_suspended_t)(bool suspended);
 

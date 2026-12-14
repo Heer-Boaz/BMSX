@@ -96,6 +96,19 @@ static std::unique_ptr<bmsx::VideoPresenter> g_video_presenter;
 static std::unique_ptr<bmsx::Font> g_default_font;
 static const bmsx::SoftwarePresentationTarget* g_software_target = nullptr;
 static std::unique_ptr<bmsx::LibretroContent> g_content;
+#if defined(BMSX_DIAGNOSTIC_APU)
+static void RETRO_CALLCONV read_apu_profile(BmsxApuProfile* output) {
+	const auto apu = g_content->runtime.machine.audioController.diagnostics();
+	const auto& mix = apu.mix;
+	*output = {
+		apu.clock.sampleSequence, apu.queuedFrames,
+		mix.frames, mix.voiceFrames, mix.channelFrames, mix.badpVoiceFrames, mix.filteredVoiceFrames,
+		mix.commands, mix.plays, apu.clock.transferWords,
+		mix.renderNs, mix.badpVoiceNs, mix.otherVoiceNs, mix.outputNs,
+		mix.commandNs, apu.clock.transferNs, g_audio_output->resampleNs, g_audio_output->deliveryNs,
+	};
+}
+#endif
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 static void RETRO_CALLCONV read_execution_profile(BmsxExecutionProfile* output) {
 	const auto& machine = g_content->runtime.machine;
@@ -707,6 +720,10 @@ void retro_set_environment(retro_environment_t cb) {
 		&executionDomainInterface);
 	BmsxGuestProgressInterface guestProgressInterface{read_guest_progress};
 	cb(BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE, &guestProgressInterface);
+#if defined(BMSX_DIAGNOSTIC_APU)
+	BmsxApuProfileInterface apuProfile{read_apu_profile};
+	cb(BMSX_ENVIRONMENT_SET_APU_PROFILE_INTERFACE, &apuProfile);
+#endif
 	BmsxSupervisorRequestInterface supervisorRequestInterface{
 		supervisor_request_line_low,
 	};
@@ -1474,6 +1491,9 @@ void retro_run(void) {
 	// Output audio
 	const auto& audio = *g_audio_output;
 	if (audio_batch_cb && audio.frameCount() > 0u) {
+#if defined(BMSX_DIAGNOSTIC_APU)
+		bmsx::DiagnosticAudioBlock delivery(g_audio_output->deliveryNs);
+#endif
 		audio_batch_cb(audio.data(), audio.frameCount());
 	}
 }

@@ -42,6 +42,9 @@ void ApuOutputMixer::playVoice(
 	const ApuSourceByteView& sourceBytes,
 	const ApuParameterRegisterWords& registerWords
 ) {
+#if defined(BMSX_DIAGNOSTIC_APU)
+	++timing.plays;
+#endif
 	VoiceRecord& record = m_voices[slot];
 	record.filter.reset();
 	bindVoiceSource(record, source, sourceBytes, registerWords);
@@ -192,6 +195,10 @@ i64 ApuOutputMixer::samplesUntilNextEvent(i64 limit) const {
 }
 
 u32 ApuOutputMixer::renderMachineFrames(i64 frameCount, i64 startSequence) {
+#if defined(BMSX_DIAGNOSTIC_APU)
+	DiagnosticAudioBlock render(timing.renderNs);
+	timing.frames += frameCount;
+#endif
 	u32 endedMask = 0u;
 	i64 remaining = frameCount;
 	i64 batchSequence = startSequence;
@@ -249,7 +256,14 @@ u32 ApuOutputMixer::renderMachineBatch(size_t frameCount, i64 startSequence) {
 			continue;
 		}
 
+#if defined(BMSX_DIAGNOSTIC_APU)
+		DiagnosticAudioBlock voice(record.usesBadp ? timing.badpVoiceNs : timing.otherVoiceNs);
+		size_t mixed = 0;
+#endif
 		for (size_t frame = 0; frame < frameCount; frame += 1u) {
+#if defined(BMSX_DIAGNOSTIC_APU)
+			mixed = frame + 1;
+#endif
 			i32 leftSample = 0;
 			i32 rightSample = 0;
 			if (record.generatorKind == APU_GENERATOR_SQUARE) {
@@ -332,6 +346,12 @@ u32 ApuOutputMixer::renderMachineBatch(size_t frameCount, i64 startSequence) {
 			}
 		}
 
+#if defined(BMSX_DIAGNOSTIC_APU)
+		timing.voiceFrames += mixed;
+		timing.channelFrames += mixed * (record.generatorKind == APU_GENERATOR_SQUARE ? 1u : record.channels);
+		if (record.usesBadp) timing.badpVoiceFrames += mixed;
+		if (record.filter.enabled) timing.filteredVoiceFrames += mixed;
+#endif
 		record.cursorQ16 = cursorQ16;
 		record.phaseRemainder = phaseRemainder;
 		record.gainQ12 = gainQ12;
@@ -344,6 +364,9 @@ u32 ApuOutputMixer::renderMachineBatch(size_t frameCount, i64 startSequence) {
 		}
 	}
 
+#if defined(BMSX_DIAGNOSTIC_APU)
+	DiagnosticAudioBlock quantizeAndPublish(timing.outputNs);
+#endif
 	i16* output = m_renderBuffer.data();
 	for (size_t index = 0; index < totalSamples; index += 1u) {
 		output[index] = static_cast<i16>(clamp<i64>(

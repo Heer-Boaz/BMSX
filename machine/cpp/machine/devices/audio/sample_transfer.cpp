@@ -1,4 +1,7 @@
 #include "machine/devices/audio/sample_transfer.h"
+#if defined(BMSX_DIAGNOSTIC_APU)
+#include "machine/devices/audio/diagnostic_timing.h"
+#endif
 
 #include "spec/bmsx/io.h"
 #include "machine/devices/audio/sample_memory.h"
@@ -164,6 +167,10 @@ void ApuSampleTransfer::writeControl(u32 word) {
 }
 
 void ApuSampleTransfer::completeService() {
+#if defined(BMSX_DIAGNOSTIC_APU)
+	DiagnosticAudioBlock transfer(m_transferNs);
+	m_completedWords += m_scheduledWords;
+#endif
 	const i64 completedDeadline = m_serviceDeadline;
 	m_scheduler.cancelDeviceService(DEVICE_SERVICE_APU_TRANSFER);
 	completeBatch();

@@ -598,6 +598,13 @@ void testSourceEndAndFadeBatchSubdivision() {
 				frame += count;
 			}
 			require(ends == 1u && harness.output.captureState().voices.empty(), "source/fade completion should end once independently of batch subdivision");
+#if defined(BMSX_DIAGNOSTIC_APU)
+			const auto profile = harness.audio.diagnostics();
+			require(profile.mix.commands == 2 && profile.mix.plays == 1, "count drained PLAY and STOP separately");
+			require(profile.mix.frames == 260 && profile.mix.voiceFrames == c.count
+				&& profile.mix.channelFrames == c.count && profile.mix.badpVoiceFrames == 0,
+				"count only actual mono contributions, not silent batch tails");
+#endif
 			for (bmsx::u32 frame = 0u; frame < 260u; ++frame) {
 				const bmsx::u32 sample = frame < c.count ? 16384u - frame * c.step : 0u;
 				require(harness.output.outputRing.readFramePacked() == ((sample << 16u) | sample), "source/fade subdivision should preserve exact PCM and never read the source sentinel");
@@ -820,6 +827,9 @@ void testSampleBusDmaAndMidTransferRestore() {
 	require(bmsx::readLE32(savedAudio.sampleRam.data() + transferAddress) == 0u, "DMA FIFO words should not reach sample RAM before transfer time elapses");
 	require(savedAudio.sampleTransfer.fifoCount == bmsx::APU_TRANSFER_FIFO_WORD_CAPACITY, "one DMA block should fill the APU transfer FIFO");
 	require(savedAudio.sampleTransfer.scheduledWords == bmsx::APU_TRANSFER_FIFO_WORD_CAPACITY, "the admitted DMA block should establish one complete FIFO transfer batch");
+#if defined(BMSX_DIAGNOSTIC_APU)
+	require(live.audio.diagnostics().clock.transferWords == 0, "queued words are not completed transfers");
+#endif
 
 	AudioHarness restored;
 	restored.audio.setTiming(bmsx::APU_TRANSFER_WORDS_PER_SECOND, 0);
@@ -838,6 +848,10 @@ void testSampleBusDmaAndMidTransferRestore() {
 
 	const bmsx::AudioControllerState liveCompleted = live.audio.captureState();
 	const bmsx::AudioControllerState restoredCompleted = restored.audio.captureState();
+#if defined(BMSX_DIAGNOSTIC_APU)
+	require(live.audio.diagnostics().clock.transferWords == 32 && restored.audio.diagnostics().clock.transferWords == 32,
+		"both batches must count after publication, including the restored batch");
+#endif
 	require(live.memory.readIoU32(bmsx::IO_DMA0_STATUS) == bmsx::DMA_STATUS_DONE, "APU DMA write should complete");
 	require(restored.memory.readIoU32(bmsx::IO_DMA0_STATUS) == bmsx::DMA_STATUS_DONE, "restored APU DMA write should complete");
 	require(restoredCompleted.sampleRam == liveCompleted.sampleRam, "mid-transfer restore should produce identical APU sample RAM");
