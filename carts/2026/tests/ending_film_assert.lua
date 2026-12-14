@@ -29,15 +29,23 @@ local views<const> = {
 	},
 }
 
-local run<const> = function(kind,seed,action,first,dark,last)
+local run<const> = function(kind,seed,action,first,dark,last,expected)
 	local m<const> = field(cup.new(0x13,0,0),0xb,7,21,2)
-	local f<const> = {age=0}
+	m.result = {age=0}
+	local f<const> = m.result
+	local signature = 0
 	m.rng=seed;staff.begin(m,f)
 	assert(f.ending==kind)
 	for t=1,last do
 		f.age=t
 		local done<const> = staff.advance(m,f,t==action and 16 or 0)
 		assert(done==(t==last))
+		if not f.dark then
+			local lens<const> = m.tracking
+			signature = ((signature * 31 + lens.angle) * 31 + lens.height) * 31 + lens.focal
+			signature = ((signature * 31 + lens.offset_y) * 31 + m.scroll_x) * 31 + m.scroll_y
+			signature = (signature * 31 + m.ball.x) * 31 + m.ball.y
+		end
 		local v<const> = views[kind][t]
 		if v then
 			local xy,head=0x811c9dc5,0x811c9dc5
@@ -56,10 +64,11 @@ local run<const> = function(kind,seed,action,first,dark,last)
 		if t==first then assert(f.mixer==(first==action and 0x8808 or 0x7807)) end
 		assert(f.dark==(dark>0 and t>=dark))
 	end
+	assert(signature == expected, 'camera '..signature)
 end
 
 return {kind='unit',phase_cycles={lap=406425600,medals=406425600,exchange=406425600},tests={
-	lap=function() run(1,1,0,2495,2559,5805);run(1,1,2512,2495,0,2584) end,
-	medals=function() run(2,2,0,3625,3689,5805);run(2,2,3602,3602,0,3667) end,
-	exchange=function() run(3,0x2a2f,0,2622,2686,5809);run(3,0x2a2f,5172,2622,2686,5244) end,
+	lap=function() run(1,1,0,2495,2559,5805,-853840129);run(1,1,2512,2495,0,2584,1834692025) end,
+	medals=function() run(2,2,0,3625,3689,5805,-1463333884);run(2,2,3602,3602,0,3667,-384625095) end,
+	exchange=function() run(3,0x2a2f,0,2622,2686,5809,-1537033649);run(3,0x2a2f,5172,2622,2686,5244,-1537033649) end,
 }}

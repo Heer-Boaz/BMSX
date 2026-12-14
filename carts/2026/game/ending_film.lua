@@ -1,5 +1,5 @@
 local actors<const> = require('game/ending_cast')
-local cam<const> = require('game/ending_camera')
+local opening<const> = { 'film_lap', 'film_medals', 'film_exchange' }
 local camera<const> = require('video/camera')
 local begin<const> = function(match,f)
 	local k<const> = f.ending
@@ -7,7 +7,8 @@ local begin<const> = function(match,f)
 	f.waiting=0;f.posing=0;f.go=false;f.fade_request=false;f.dark=false
 	f.mixer=0x7707;f.divider=1;f.exiting=false;f.retired=false
 	match.ball.x,match.ball.y=0,0xe80<<16;f.traded={}
-	f.camera_task=coroutine.wrap(cam.run);f.camera_wake=k==1 and 17 or 19
+	f.camera=match.state_machines:get_machine('ending_camera')
+	f.opening_turn=k==1 and 17 or 19
 	f.marshal={x=0,y=0,slot=0,kit=0,film_model=0}
 	local c<const> = camera.new()
 	match.tracking=c;c.lock=match.ball;c.locked=false
@@ -72,14 +73,16 @@ local step<const> = function(match,f,action)
 	mixer(f,action)
 	if f.dark or f.retired then
 		if not dark then
-			f.camera_task=nil;f.marshal.film_task=nil
+			match.state_machines:dispatch('end_film')
+			f.marshal.film_task=nil
 			for i=1,22 do match.players[i].film_task=nil end
 		end
 		return false
 	end
-	if f.camera_task and age==f.camera_wake then
-		local delay<const> = f.camera_task(match,f)
-		f.camera_wake=age+(delay or 1)
+	if age==f.opening_turn then
+		match.state_machines:dispatch(opening[f.ending])
+	elseif f.camera.current_id~='idle' then
+		f.camera:update()
 	end
 	if age<17 then return false end
 	camera.follow(match);camera.latch(match.tracking)

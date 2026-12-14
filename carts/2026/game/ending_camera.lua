@@ -1,73 +1,143 @@
--- Camera task 7. A key (26608) interpolates four signed registers;
--- 265ba can interpolate the camera subject in the very same loop.
-local keys<const>: *i16 = require('bmsx/assets').bin_ic_ending_lens_addr
+local library<const> = require('cartlib/fsm/library')
+local lens<const> = require('content/ending_lens')
 local cast<const>: *i16 = require('game/ending_cast').rows
-local divs<const> = require('game/words').divs
-local sleep<const> = coroutine.yield
-local travel<const> = function(c,p,k,x,y)
-	local n<const> = keys[k]
-	local a,h,l,b=c.angle<<16,c.height<<16,c.focal<<16,c.offset_y<<16
-	local da<const>,dh<const> = divs((keys[k+1]-c.angle)<<16,n),divs((keys[k+2]-c.height)<<16,n)
-	local dl<const>,db<const> = divs((keys[k+3]-c.focal)<<16,n),divs((keys[k+4]-c.offset_y)<<16,n)
-	local px,py,dx,dy=0,0,0,0
-	if x then
-		c.lock=p;c.locked=true
-		px,py=p.x&~65535,p.y&~65535;dx,dy=divs((x<<16)-px,n),divs((y<<16)-py,n)
-	end
-	for i=1,n do
-		a,h,l,b=a+da,h+dh,l+dl,b+db
-		c.angle,c.height,c.focal,c.offset_y=a//65536,h//65536,l//65536,b//65536
-		if x then px,py=px+dx,py+dy;p.x,p.y=px,py end
-		sleep()
-	end
-end
 
-local run<const> = function(match,f)
-	local c<const>,p<const> = match.tracking,match.ball
-	local side<const> = match.cup.side
-	local first<const> = 1+11*side
-	local sign<const> = side==0 and 1 or -1
-	if f.ending==1 then -- 261c0
-		travel(c,p,0)
-		-- 6c12 then installs stage 2's ordinary lens.
-		c.angle,c.height,c.focal=128,120,344
-		repeat sleep() until f.go
-		c.lock=match.players[first];c.locked=true;c.pan_limit=32
-		travel(c,p,5)
-		for i=1,10 do c.lock=match.players[first+i];sleep(120) end
-		travel(c,p,10)
-		c.lock=match.players[first+5]
-		repeat sleep() until f.waiting==0
-		c.locked=true;travel(c,p,15)
-		repeat sleep() until f.posing==0
-		sleep(65);f.fade_request=true
-		local x<const>,y<const> = c.lock.x,c.lock.y
-		p.x,p.y=x<<16,y<<16;travel(c,p,20,x,-256)
-	elseif f.ending==2 then -- 262d0: track player six, then player three
-		local sixth<const>,third<const> = match.players[first+5],match.players[first+2]
-		c.lock=sixth;c.locked=true;travel(c,p,25)
-		sleep(3)
-		while not f.go or ((sixth.x+0x1800)&65535)>=0x3000 do sleep(4) end
-		travel(c,p,30);sleep(60);travel(c,p,35)
-		repeat sleep() until third.film_ready
-		p.x,p.y=sixth.x<<16,sixth.y<<16
-		travel(c,p,40,third.x,third.y);c.pan_limit=16;f.follow_medals=true
-		repeat sleep() until sixth.film_ready
-		f.follow_medals=false;sleep(180)
-		local x<const>,y<const> = sixth.x,sixth.y
-		p.x,p.y=x<<16,y<<16;travel(c,p,45,x,0);sleep(200)
-		f.posing=255;p.x,p.y=x<<16,-2048<<16;travel(c,p,50,x,y)
-	else -- 26446: paired shirt exchange with a moving camera target
-		c.lock=p;c.locked=true;travel(c,p,55)
-		repeat sleep() until f.go
-		sleep(180)
-		p.x,p.y=(cast[0]*sign)<<16,cast[1]<<16;c.pan_limit=8;travel(c,p,60)
-		sleep(600);c.pan_limit=32;travel(c,p,65,cast[8]*sign,cast[9]);travel(c,p,70)
-		sleep(403);c.locked=false;p.x,p.y=(cast[24]*sign)<<16,cast[25]<<16;travel(c,p,75)
-		sleep(300);travel(c,p,80,p.x//65536,cast[81]);p.x=(cast[80]*sign)<<16
-		sleep(500);travel(c,p,85)
-		f.fade_request=true;travel(c,p,90,p.x//65536,8192)
-	end
-	f.camera_task=nil
+-- 261c0: visit each runner for 120 turns, then wait for the full team
+-- before framing their salute. The lens holds while the players catch up.
+local lap<const> = {
+	initial = 'opening',
+	states = {
+		opening = lens.travel(0, '/lap/lineup'),
+		lineup = {
+			entering_state = function(match)
+				local camera<const> = match.tracking
+				camera.angle, camera.height, camera.focal = 128, 120, 344
+			end,
+			update = function(match) if match.result.go then return '/lap/leader' end end,
+		},
+		leader = lens.travel(1, '/lap/runners', function(match)
+			local camera<const> = match.tracking
+			camera.lock, camera.locked, camera.pan_limit = match.players[1 + 11 * match.cup.side], true, 32
+		end),
+		runners = lens.shot(1200, '/lap/wide', nil, function(match, tick)
+			if tick % 120 == 0 then match.tracking.lock = match.players[2 + 11 * match.cup.side + tick // 120] end
+		end),
+		wide = lens.travel(2, '/lap/assemble'),
+		assemble = {
+			entering_state = function(match) match.tracking.lock = match.players[6 + 11 * match.cup.side] end,
+			update = function(match) if match.result.waiting == 0 then return '/lap/team' end end,
+		},
+		team = lens.travel(3, '/lap/salute', function(match) match.tracking.locked = true end),
+		salute = { update = function(match) if match.result.posing == 0 then return '/lap/hold' end end },
+		hold = lens.shot(65, '/lap/exit'),
+		exit = lens.travel(4, '/idle', nil, function(match)
+			match.result.fade_request = true
+			local player<const> = match.tracking.lock
+			match.ball.x, match.ball.y = player.x << 16, player.y << 16
+			return player.x, -256
+		end),
+	},
+}
+
+-- 262d0: track player six, then player three. Sample entry every four
+-- turns, beginning three turns after the opening key.
+local check_entry<const> = function(match)
+	if match.result.age ~= match.tracking.entry_check then return end
+	local sixth<const> = match.players[6 + 11 * match.cup.side]
+	if match.result.go and ((sixth.x + 0x1800) & 65535) < 0x3000 then return '/medals/approach' end
+	match.tracking.entry_check = match.result.age + 4
 end
-return {run=run}
+local medals<const> = {
+	initial = 'opening',
+	states = {
+		opening = lens.travel(5, '/medals/settle', function(match)
+			match.tracking.lock, match.tracking.locked = match.players[6 + 11 * match.cup.side], true
+		end),
+		settle = {
+			entering_state = function(match) match.tracking.entry_check = match.result.age + 3 end,
+			update = check_entry,
+		},
+		approach = lens.travel(6, '/medals/hold'),
+		hold = lens.shot(60, '/medals/lineup'),
+		lineup = lens.travel(7, '/medals/third'),
+		third = { update = function(match)
+			if match.players[3 + 11 * match.cup.side].film_ready then return '/medals/pan' end
+		end },
+		pan = lens.travel(8, '/medals/presentation', nil, function(match)
+			local base<const> = 11 * match.cup.side
+			local sixth<const>, third<const> = match.players[base + 6], match.players[base + 3]
+			match.ball.x, match.ball.y = sixth.x << 16, sixth.y << 16
+			return third.x, third.y
+		end),
+		presentation = {
+			entering_state = function(match) match.tracking.pan_limit, match.result.follow_medals = 16, true end,
+			update = function(match)
+				if match.players[6 + 11 * match.cup.side].film_ready then return '/medals/portrait' end
+			end,
+			exiting_state = function(match) match.result.follow_medals = false end,
+		},
+		portrait = lens.shot(180, '/medals/rise'),
+		rise = lens.travel(9, '/medals/pause', nil, function(match)
+			local sixth<const> = match.players[6 + 11 * match.cup.side]
+			match.tracking.mark_x, match.tracking.mark_y = sixth.x, sixth.y
+			match.ball.x, match.ball.y = sixth.x << 16, sixth.y << 16
+			return sixth.x, 0
+		end),
+		pause = lens.shot(200, '/medals/return_pan'),
+		return_pan = lens.travel(10, '/idle', nil, function(match)
+			match.result.posing = 255
+			match.ball.x, match.ball.y = match.tracking.mark_x << 16, -2048 << 16
+			return match.tracking.mark_x, match.tracking.mark_y
+		end),
+	},
+}
+
+-- 26446: paired shirt exchange with a moving camera target.
+local exchange<const> = {
+	initial = 'opening',
+	states = {
+		opening = lens.travel(11, '/exchange/lineup', function(match)
+			match.tracking.lock, match.tracking.locked = match.ball, true
+			match.tracking.direction = match.cup.side == 0 and 1 or -1
+		end),
+		lineup = { update = function(match) if match.result.go then return '/exchange/hold' end end },
+		hold = lens.shot(180, '/exchange/first'),
+		first = lens.travel(12, '/exchange/pair', function(match)
+			match.ball.x, match.ball.y = (cast[0] * match.tracking.direction) << 16, cast[1] << 16
+			match.tracking.pan_limit = 8
+		end),
+		pair = lens.shot(600, '/exchange/cross'),
+		cross = lens.travel(13, '/exchange/wide', nil, function(match)
+			match.tracking.pan_limit = 32
+			return cast[8] * match.tracking.direction, cast[9]
+		end),
+		wide = lens.travel(14, '/exchange/group'),
+		group = lens.shot(403, '/exchange/cut'),
+		cut = lens.travel(15, '/exchange/trade', function(match)
+			match.tracking.locked = false
+			match.ball.x, match.ball.y = (cast[24] * match.tracking.direction) << 16, cast[25] << 16
+		end),
+		trade = lens.shot(300, '/exchange/down'),
+		down = lens.travel(16, '/exchange/last', nil, function(match) return match.ball.x // 65536, cast[81] end),
+		last = lens.shot(500, '/exchange/pullback', function(match)
+			match.ball.x = (cast[80] * match.tracking.direction) << 16
+		end),
+		pullback = lens.travel(17, '/exchange/exit'),
+		exit = lens.travel(18, '/idle', nil, function(match)
+			match.result.fade_request = true
+			return match.ball.x // 65536, 8192
+		end),
+	},
+}
+
+local register<const> = function()
+	library.register('ending_camera', {
+		initial = 'idle',
+		on = { end_film = '/idle' },
+		states = {
+			idle = { on = { film_lap = '/lap', film_medals = '/medals', film_exchange = '/exchange' } },
+			lap = lap, medals = medals, exchange = exchange,
+		},
+	})
+end
+return { register = register }
