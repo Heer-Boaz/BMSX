@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { nativeConformanceRunner } from '../helpers/native_conformance.mjs';
 import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { RunResult } from '../../machine/ts/machine/cpu/run_result';
@@ -10,7 +11,7 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import * as v from '../../machine/ts/machine/cpu/values/value';
 import { ValueTag, type Value, valueFromTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-const runner = process.env.BMSX_CPU32_RUNNER;
+const runner = nativeConformanceRunner('bmsx_cpu32_tests');
 
 type Scenario = 'chain' | 'table' | 'memory' | 'words' | 'control' | 'loop';
 function machine(rom: Uint8Array) {
@@ -53,8 +54,8 @@ const grantSchedules = [
 ];
 
 for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] as const) {
-	test(`compact ${scenario}: grant schedules preserve completion and published faults`, { skip: !runner }, () => {
-		const rom = new Uint8Array(execFileSync(runner!, ['--rom-region', scenario]));
+	test(`compact ${scenario}: grant schedules preserve completion and published faults`, () => {
+		const rom = new Uint8Array(execFileSync(runner, ['--rom-region', scenario]));
 		let faults = 0;
 		const values = scenario === 'chain' ? [v.valueInteger(3),v.valueInteger(-2147483648),v.valueFloat(-2.5),v.valueBool(true)]
 			: scenario === 'control' ? [v.valueInteger(0),v.valueInteger(-2147483648),v.valueFloatBits(0xffa12345),valueFromTag(ValueTag.True,37)]

@@ -2,6 +2,7 @@ import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import { readLuaNumberLiteral, formatLuaNumberExpression } from '../../toolchain/ts/lua/syntax/number_expression';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { nativeConformanceRunner } from '../helpers/native_conformance.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LuaSyntaxKind } from '../../toolchain/ts/lua/syntax/ast';
@@ -87,12 +88,12 @@ for (const opt of [3] as const) {
 	});
 }
 
-const nativeRunner = process.env.BMSX_CPU32_RUNNER;
+const nativeRunner = nativeConformanceRunner('bmsx_cpu32_tests');
 const functions = readFileSync('tests/fixtures/compiler32/functions.lua', 'utf8');
-for (const [name, program] of [['numbers', source], ['functions', functions]] as const) for (const opt of [3] as const) test(`O${opt} ${name}: C++ CPU executes the same frontend-produced image`, { skip: !nativeRunner }, () => {
+for (const [name, program] of [['numbers', source], ['functions', functions]] as const) for (const opt of [3] as const) test(`O${opt} ${name}: C++ CPU executes the same frontend-produced image`, () => {
 	const { image, cpu, results } = execute(program, opt);
 	const expected = [`budget ${cpu.instructionBudgetRemaining} fault ${cpu.readLuaFaultReasonWord()}`, ...results.map(value => v.valueIsString(value) ? 'S ' + cpu.stringPool.toString(v.asStringId(value)) : `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n') + '\n';
-	assert.equal(execFileSync(nativeRunner!, ['--execute-rom'], { input: image.romBytes, encoding: 'utf8' }), expected);
+	assert.equal(execFileSync(nativeRunner, ['--execute-rom'], { input: image.romBytes, encoding: 'utf8' }), expected);
 });
 
 for (const opt of [3] as const) test(`O${opt}: invalid constant operations remain guest faults, not fabricated constants`, () => {

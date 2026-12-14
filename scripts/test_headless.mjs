@@ -52,10 +52,7 @@ try {
 		if (ready && await run('Studio ROM', 'npm', ['run', 'build:cart', '--', 'studio_test', '--debug'])) {
 			await run('Node test areas', 'bash', ['scripts/test_node_areas.sh', 'headless'], {
 				...process.env,
-				BMSX_CPU32_RUNNER: join(release, 'bmsx_cpu32_tests'),
-				BMSX_NUMERIC32_RUNNER: join(release, 'bmsx_numeric32_tests'),
-				BMSX_VALUE32_RUNNER: join(release, 'bmsx_value32_tests'),
-				BMSX_VALUE_STORAGE_RUNNER: join(release, 'bmsx_value_storage_tests'),
+				BMSX_TEST_NATIVE_BUILD_DIR: release,
 			});
 		}
 	});
