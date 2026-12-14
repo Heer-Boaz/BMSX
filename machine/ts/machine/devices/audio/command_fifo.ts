@@ -1,108 +1,129 @@
-import {
-	APU_CMD_NONE,
-	APU_COMMAND_FIFO_CAPACITY,
-	APU_COMMAND_FIFO_REGISTER_WORD_COUNT,
-	APU_PARAMETER_REGISTER_COUNT,
-} from '../../../spec/audio/apu';
-import { type ApuParameterRegisterWords } from './contracts';
+import { toSignedWord } from '../../common/numeric';
+import type { Memory } from '../../memory/memory';
+import type { AudioControllerState, ApuQueueState } from './save_state';
+import { bindSource, configureFade, configureRate, seekVoice, type ApuSource } from './voice';
 
-export type ApuCommandFifoState = {
-	commands: number[];
-	registerWords: number[];
-	readIndex: number;
-	writeIndex: number;
-	count: number;
-};
+// Combinational merge of the two due prefixes, cleared after each edge.
+export class ApuChanges {
+	public dirty = 0;
+	public readonly writes = new Uint32Array(32);
+	public readonly actions = new Uint32Array(8);
+}
 
-export class ApuCommandFifo {
-	private readonly commands = new Uint32Array(APU_COMMAND_FIFO_CAPACITY);
-	private readonly registerWords = new Uint32Array(APU_COMMAND_FIFO_REGISTER_WORD_COUNT);
-	private readIndex = 0;
-	private writeIndex = 0;
-	private queuedCount = 0;
-
-	public get count(): number {
-		return this.queuedCount;
+export function pushRecord(s: AudioControllerState, q: ApuQueueState, words: Uint32Array, capacity: number, value: number): void {
+	if (q.count === capacity) {
+		++s.registers[26];
+		s.registers[9] |= 128;
+		return;
 	}
+	const index = ((q.head + q.count) & (capacity - 1)) * 3;
+	words[index] = q.time;
+	words[index + 1] = q.dest;
+	words[index + 2] = value;
+	++q.count;
+}
 
-	public get free(): number {
-		return APU_COMMAND_FIFO_CAPACITY - this.queuedCount;
-	}
+export function publishQueue(s: AudioControllerState, q: ApuQueueState, mask: number, threshold: number, irqBit: number): void {
+	const removed = Math.max(q.purge, q.taken);
+	if (removed === 0) return;
+	const before = q.count;
+	q.head = (q.head + removed) & mask;
+	q.count -= removed;
+	q.taken = 0;
+	q.purge = 0;
+	if (before > threshold && q.count <= threshold) s.raised |= irqBit;
+}
 
-	public get capacity(): number {
-		return APU_COMMAND_FIFO_CAPACITY;
-	}
-
-	public get empty(): boolean {
-		return this.queuedCount === 0;
-	}
-
-	public get full(): boolean {
-		return this.queuedCount === APU_COMMAND_FIFO_CAPACITY;
-	}
-
-	public reset(): void {
-		this.commands.fill(APU_CMD_NONE);
-		this.registerWords.fill(0);
-		this.readIndex = 0;
-		this.writeIndex = 0;
-		this.queuedCount = 0;
-	}
-
-	public enqueue(command: number, source: ApuParameterRegisterWords): void {
-		const entry = this.writeIndex;
-		this.commands[entry] = command;
-		const base = entry * APU_PARAMETER_REGISTER_COUNT;
-		for (let index = 0; index < APU_PARAMETER_REGISTER_COUNT; index += 1) {
-			this.registerWords[base + index] = source[index]!;
-		}
-		this.writeIndex += 1;
-		if (this.writeIndex === APU_COMMAND_FIFO_CAPACITY) {
-			this.writeIndex = 0;
-		}
-		if (this.queuedCount === APU_COMMAND_FIFO_CAPACITY) {
-			this.readIndex = this.writeIndex;
-		} else {
-			this.queuedCount += 1;
+export function takeRecords(s: AudioControllerState, q: ApuQueueState, words: Uint32Array, mask: number, limit: number, changes: ApuChanges): void {
+	const number = Math.min(q.count, limit);
+	while (q.taken < number) {
+		const index = ((q.head + q.taken) & mask) * 3;
+		const delta = toSignedWord(words[index] - s.sampleSequence);
+		if (delta > 0) break;
+		if (delta < 0) ++s.late;
+		++q.taken;
+		const dest = words[index + 1];
+		const data = words[index + 2];
+		const kind = (dest >>> 14) & 3;
+		if (kind === 0) {
+			const slot = (dest >>> 5) & 31;
+			const bank = (dest >>> 5) & 32;
+			const word = dest & 31;
+			if (word > 25) continue;
+			const v = s.voices[slot];
+			v.words[bank + word] = data;
+			if (bank === v.bank && (s.active & (1 << slot))) {
+				changes.dirty |= 1 << slot;
+				changes.writes[slot] |= 1 << word;
+			}
+		} else if (kind === 1 && (dest & 63) < 17) {
+			s.effects.registers[dest & 63] = data;
+		} else if (kind === 2 && (dest & 63) < 8) {
+			changes.actions[dest & 7] |= data;
+			changes.dirty |= data;
 		}
 	}
+}
 
-	public popInto(target: ApuParameterRegisterWords & { [index: number]: number }): number {
-		const entry = this.readIndex;
-		const command = this.commands[entry]!;
-		const base = entry * APU_PARAMETER_REGISTER_COUNT;
-		for (let index = 0; index < APU_PARAMETER_REGISTER_COUNT; index += 1) {
-			target[index] = this.registerWords[base + index]!;
-			this.registerWords[base + index] = 0;
+export function applyRecords(s: AudioControllerState, memory: Memory, sources: ApuSource[], changes: ApuChanges): void {
+	const a = changes.actions;
+	let dirty = changes.dirty;
+	while (dirty !== 0) {
+		const slot = 31 - Math.clz32(dirty);
+		const bit = 1 << slot;
+		dirty ^= bit;
+		const v = s.voices[slot];
+		const source = sources[slot];
+		const writes = changes.writes[slot];
+		changes.writes[slot] = 0;
+		if (a[3] & bit) {
+			s.active &= ~bit;
+			s.paused &= ~bit;
+			continue;
 		}
-		this.commands[entry] = APU_CMD_NONE;
-		this.readIndex += 1;
-		if (this.readIndex === APU_COMMAND_FIFO_CAPACITY) {
-			this.readIndex = 0;
-		}
-		this.queuedCount -= 1;
-		return command;
+		const on = ((a[0] | a[1]) & bit) !== 0;
+		if (on) {
+			s.active |= bit;
+			s.paused &= ~bit;
+			v.bank = (a[1] & bit) ? 32 : 0;
+			v.level = 0;
+			v.stage = 1;
+			v.exitLoop = 0;
+			v.z1 = 0;
+			v.z2 = 0;
+			v.step = toSignedWord(v.words[v.bank + 6]);
+			v.gain = toSignedWord(v.words[v.bank + 9]);
+			v.fadeLeft = 0;
+			seekVoice(v);
+		} else if (s.active & bit) {
+			if (writes & (1 << 6)) v.step = toSignedWord(v.words[v.bank + 6]);
+			if (writes & (1 << 9)) {
+				v.gain = toSignedWord(v.words[v.bank + 9]);
+				if (v.fadeLeft !== 0) configureFade(v, v.fadeLeft);
+			}
+			if (a[2] & bit) {
+				v.stage = 4;
+				if (v.words[v.bank + 0] & (1 << 29)) v.exitLoop = 1;
+			} else if (a[7] & bit) {
+				configureFade(v, v.words[v.bank + 20]);
+				if (!v.fadeLeft) {
+					s.active &= ~bit;
+					s.paused &= ~bit;
+					continue;
+				}
+			} else if (a[6] & bit) seekVoice(v);
+			else if (a[4] & bit) s.paused |= bit;
+			else if (a[5] & bit) s.paused &= ~bit;
+		} else continue;
+		if (on || (writes & ((1 << 23) | 3))) {
+			if (!bindSource(memory, s.sampleRam, v, source, false)) {
+				s.apuFaultCode = 0x102;
+				s.apuFaultDetail = source.address;
+				s.active &= ~bit;
+				s.paused &= ~bit;
+			}
+		} else if (writes & ((1 << 6) | (1 << 19))) configureRate(v, source);
 	}
-
-	public captureState(): ApuCommandFifoState {
-		return {
-			commands: Array.from(this.commands),
-			registerWords: Array.from(this.registerWords),
-			readIndex: this.readIndex,
-			writeIndex: this.writeIndex,
-			count: this.queuedCount,
-		};
-	}
-
-	public restoreState(state: ApuCommandFifoState): void {
-		for (let index = 0; index < APU_COMMAND_FIFO_CAPACITY; index += 1) {
-			this.commands[index] = state.commands[index]! >>> 0;
-		}
-		for (let index = 0; index < APU_COMMAND_FIFO_REGISTER_WORD_COUNT; index += 1) {
-			this.registerWords[index] = state.registerWords[index]! >>> 0;
-		}
-		this.readIndex = state.readIndex >>> 0;
-		this.writeIndex = state.writeIndex >>> 0;
-		this.queuedCount = state.count >>> 0;
-	}
+	changes.dirty = 0;
+	changes.actions.fill(0);
 }

@@ -16,6 +16,7 @@ option(BMSX_BUILD_TESTS "Build unit tests" OFF)
 option(BMSX_BUILD_EGL_TESTS "Build headless EGL renderer conformance tests (requires GLES2 and EGL 1.5)" OFF)
 option(BMSX_DIAGNOSTIC_CPU_SLICES "Measure CPU-run consumption and GC phases in diagnostic builds" OFF)
 option(BMSX_DIAGNOSTIC_GEO "Report overlap work and thread CPU time per libretro run (Linux)" OFF)
+option(BMSX_DIAGNOSTIC_APU "Measure APU and libretro audio blocks for timing reports" OFF)
 option(BMSX_DIAGNOSTIC_CPU_TIMING "Measure Linux CPU-slice wall/thread time without opcode probes" OFF)
 option(BMSX_ENABLE_ZLIB "Enable PNG screenshot output" ON)
 set(BMSX_ENABLE_GLES2_DEFAULT ON)
@@ -255,26 +256,10 @@ endforeach()
 add_library(bmsx_core STATIC
 	common/scratchbuffer.cpp
 
-	machine/devices/audio/active_slots.cpp
-	machine/devices/audio/badp_decoder.cpp
-	machine/devices/audio/biquad_filter.cpp
-	machine/devices/audio/command_executor.cpp
-	machine/devices/audio/command_fifo.cpp
-	machine/devices/audio/command_ingress.cpp
-	machine/devices/audio/command_latch.cpp
-	machine/devices/audio/event_latch.cpp
-	machine/devices/audio/sample_memory.cpp
-	machine/devices/audio/sample_transfer.cpp
-	machine/devices/audio/source.cpp
-	machine/devices/audio/selected_slot_latch.cpp
-	machine/devices/audio/service_clock.cpp
-	machine/devices/audio/slot_bank.cpp
-	machine/devices/audio/status_register.cpp
 	machine/devices/audio/output_ring.cpp
-	machine/devices/audio/queue_status_registers.cpp
 	machine/devices/audio/playback.cpp
 	machine/devices/audio/output.cpp
-	machine/devices/audio/save_state.cpp
+	machine/devices/audio/voice_block.cpp
 
 	machine/cpu/cpu.cpp
 	machine/cpu/global_bank.cpp
@@ -383,6 +368,9 @@ target_include_directories(bmsx_core PUBLIC
 target_include_directories(bmsx_core SYSTEM PRIVATE ../../third_party/fast_float/include)
 target_link_libraries(bmsx_core PUBLIC bmsx_binary_codec bmsx_number_format bmsx_blua32_spec)
 
+if(BMSX_DIAGNOSTIC_APU)
+	target_compile_definitions(bmsx_core PUBLIC BMSX_DIAGNOSTIC_APU=1)
+endif()
 if(BMSX_DIAGNOSTIC_GEO)
 	if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		message(FATAL_ERROR "BMSX_DIAGNOSTIC_GEO requires Linux thread CPU clocks")

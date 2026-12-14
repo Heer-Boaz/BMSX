@@ -10,7 +10,6 @@ return { kind = 'unit', tests = {
 		local preset<const> = {
 			['pitchDelta'] = 2, ['pitchRange'] = {-0.5, 0.5},
 			['volumeDelta'] = -3, ['volumeRange'] = {-1, 2},
-			offset = 0.25, ['offsetRange'] = {0.25, 0.5},
 			['playbackRate'] = 1.25, ['playbackRateRange'] = {-0.25, 0.5},
 			filter = { type = 'lowpass', frequency = 1000, q = 0.707, gain = 0 },
 		}
@@ -21,7 +20,6 @@ return { kind = 'unit', tests = {
 		assert(play.kind == op.play and play.source == shot)
 		assert(play.pitch_delta == 2 and play.pitch_range_min == -0.5 and play.pitch_range_span == 1)
 		assert(play.volume_delta == -3 and play.volume_range_min == -1 and play.volume_range_span == 3)
-		assert(play.start_sample == 11025 and play.start_range_min == 11025 and play.start_range_span == 11025)
 		assert(play.rate == 1.25 and play.rate_range_min == -0.25 and play.rate_range_span == 0.75)
 		assert(play.filter_control == 1 and play.filter_b0_b1 == 0x0097004b)
 		assert(play.filter_b2_a1 == 0x8cdc004b and play.filter_a2 == 0x3452)

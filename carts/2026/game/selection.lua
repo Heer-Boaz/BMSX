@@ -1,6 +1,7 @@
 local rom<const> = require('bmsx/assets')
 local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local random<const> = require('game/random').advance
 local cup<const> = require('game/cup')
 local sound<const> = require('game/sound')
@@ -75,7 +76,7 @@ local advance<const> = function(cabinet,pressed)
 		end
 		return
 	elseif cabinet.stage==outro then
-		if cabinet.age==29 then cabinet.stage=exit_zoom;cabinet.age=0;music.band.fade(apu.sample_sequence()) end
+		if cabinet.age==29 then cabinet.stage=exit_zoom;cabinet.age=0;music.band.fade(*sample_sequence) end
 		return
 	elseif cabinet.stage==exit_zoom then
 		return cabinet.age==95

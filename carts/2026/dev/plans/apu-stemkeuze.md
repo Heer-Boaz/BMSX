@@ -65,3 +65,20 @@ De nieuwe APU heeft 32 BADP-capabele stemmen, geen aparte achtstemmenpool.
 De EN-keuze hoort bij de cart. Meet TIME/DEST/DATA en de druk op MUSIC en
 LIVE pas aan de uitvoerende BMSX-sequencer. De EN-bus is geen schatting van
 die kosten. Stop geen registeropname in de cart.
+
+## Uitvoering op de timed APU
+
+De cart kiest vrij, daarna uitklinkend, daarna op prioriteit en leeftijd.
+Muziek, effecten, omroep en tribunes delen 32 plaatsen. Dit is geen exacte
+reconstructie van de EN-lijsten. De droge mix gebruikt gedeelde PCM8-bronnen
+en per noot gemeten niveaus, niet de volledige filter- en effectautomatisering.
+
+Genereer bij de overstap met prepare_cart.py in een lege uitvoermap: de oude
+WAV-atlassen zijn geen invoer. Twee lokale builds leverden dezelfde 17
+audiobestanden (1.833.437 bytes). De metingen van vaste stereoslots en
+commands.csv horen bij de vorige APU (meetstand 3a661547f). Voor een nieuwe
+opname: compare_music.py capture.raw 2 10 meet tien seconden vanaf seconde
+twee in de stereo Libretro-callback (48 kHz, S16LE). De optionele argumenten
+--original en --original-start vergelijken een gelijk tijdvenster zonder
+noten opnieuw uit te lijnen. Deze signaalmeting bewijst geen stemkeuze of
+volledige scènepariteit.

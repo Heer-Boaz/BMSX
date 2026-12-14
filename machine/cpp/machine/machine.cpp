@@ -17,7 +17,7 @@ Machine::Machine(
 	, scheduler(cpu)
 	, audioOutput()
 	, dmaController(memory, cpu, irqController, scheduler)
-	, audioController(memory, audioOutput, dmaController, irqController, scheduler)
+	, audioController(memory, cpu, audioOutput, dmaController, irqController, scheduler)
 	, geometryController(memory, irqController, scheduler)
 	, gxGpu(memory, cpu, irqController, scheduler, dmaController, model.gxGpuVramBytes)
 	, imgDecController(memory, cpu, irqController, scheduler, dmaController, model.imgDecCyclesPerOutputWord)
@@ -81,9 +81,7 @@ u32 Machine::runDeviceService(uint8_t deviceKind) {
 		case DEVICE_SERVICE_APU:
 			audioController.onService(nowCycles);
 			return 0u;
-		case DEVICE_SERVICE_APU_TRANSFER:
-			audioController.onTransferService(nowCycles);
-			return 0u;
+
 		case DEVICE_SERVICE_GPU:
 			return gxGpu.onService(nowCycles);
 		case DEVICE_SERVICE_GTE:

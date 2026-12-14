@@ -2,11 +2,8 @@
 import csv
 from pathlib import Path
 import struct
-import subprocess
-import tempfile
-import wave
 
-from arcade_hw.es5505 import CLOCK_HZ, render_voice
+from arcade_hw.es5505 import CLOCK_HZ
 from en_score import tracks, events
 
 RATE = CLOCK_HZ // (16 * 32)  # EN firmware enables all 32 voices.
@@ -29,69 +26,26 @@ def instrument(region, en, half, index):
     return tuple(word | ((half&1)<<28) for word in struct.unpack('>3I', region[header+4:header+28:2]))
 
 
-def finite_voice(region, bank, pitch, acc, start, end, k1, k2):
-    frames = (2*(end-acc))//pitch+1
-    pcm, live = render_voice(region, frames, bank=bank, frequency=pitch, control=0,
-                             accumulator=acc, start=start, end=end)
-    assert not live and len(pcm)==2*frames
-    state = [0]*4
-    cutoffs = (k1>>4, k1>>4, k1>>4, k2>>4)
-    for n, (value,) in enumerate(struct.iter_unpack('<h', pcm)):
-        for j,k in enumerate(cutoffs):
-            delta = (value-state[j])*k
-            value = state[j] + ((delta+(4095 if delta<0 else 0))>>12)
-            state[j] = value
-        struct.pack_into('<h', pcm, 2*n, value)
-    return pcm
-
-
-def write_voice(path,pcm,rate,rest=0):
-    with wave.open(str(path), 'wb') as wav:
-        wav.setparams((1,2,rate,0,'NONE','not compressed'))
-        wav.writeframesraw(bytes(2*rest))
-        wav.writeframes(pcm)
-
-
-def released_note(machine,env,cue,gate,pcm):
-    # This PF program always releases the note 82 arcade ticks after key-on.
-    # The longer DOUBLE sample is still speaking at that point. Take the
-    # EN's actual logarithmic volume steps, NOT an arbitrary linear fade or
-    # any DAC audio. Other, shorter one-shots end on their own ES END field.
-    import numpy as np
-    with tempfile.TemporaryDirectory(prefix='intcup94-note-') as name:
-        work=Path(name)
-        subprocess.run([*machine,'-sound','none','-autoboot_script',str(Path(__file__).with_name('probe_sound.lua').resolve()),
-                        '-seconds_to_run','20'],cwd=work,check=True,env={**env,'IC94_OUT':name,'IC94_COMMANDS':f'{cue:x}',
-                        'IC94_NOTE_GATE':str(gate),'IC94_END_FRAME':str(650+gate+32)})
-        steps=list(struct.iter_unpack('<IB',(work/'levels.bin').read_bytes()))
-    assert steps[0][0]==0 and steps[-1][1]==0
-    data=np.frombuffer(pcm,'<i2')[:steps[-1][0]].copy()
-    level=gain_q12(steps[0][1])
-    for (begin,vol),(end,_) in zip(steps,steps[1:]):
-        if vol!=steps[0][1]:
-            data[begin:end]=np.rint(data[begin:end].astype(np.int32)*gain_q12(vol)/level).astype('<i2')
-    return data.tobytes()
-
-
-def pack_effects(program, regions, out, machine, env):
+def pack_effects(program, regions, out, instruments):
     region, en = regions['taito_en:ensoniq'], regions['taito_en:audiocpu']
-    scores, prefixes = {}, {}
+    scores = {}
     with Path(__file__).with_name('effects.csv').open() as stream:
         for row in csv.DictReader(stream):
             cue,half,index,bank,pitch,acc,start,end,control,vol,k1,k2,active = map(int,row.values())
             descriptor, = struct.unpack_from('>I',program,0x7f948+4*cue)
             assert program[descriptor]==2 and control in (0xd04,0xf04) and active==31
             assert instrument(region,en,half,index)==(acc,start,end)
-            wave_key = (bank,pitch,acc,start,end,k1,k2,cue if cue==0x4a else 0)
-            prefixes[wave_key]=0
-            scores[cue]=[(0,wave_key,vol)]
+            patch=instruments.add(bank,pitch,acc,start,end,control)
+            # DOUBLE is released 82 arcade turns after key-on.
+            gate=82*28296*44100//1667875 if cue==0x4a else 0
+            scores[cue]=[(0,patch,gate,gain_q12(vol))]
 
     tones = {}
     with Path(__file__).with_name('score_tones.csv').open() as stream:
         for row in csv.DictReader(stream):
             patch,key,vel,lane_gain,song_gain,volume,pitch,bank,half,index = map(int,row.values())
             tones[patch,key,vel,lane_gain,song_gain] = (
-                (bank,pitch,*instrument(region,en,half,index),0xfbf0,0xfbf0,0), volume)
+                instruments.add(bank,pitch,*instrument(region,en,half,index),0), volume)
     for cue in (*range(0x88,0x8f),0x90,0x91,0x92,0x95,0x96):
         descriptor, = struct.unpack_from('>I',program,0x7f948+4*cue)
         kind,seq,volume = program[descriptor:descriptor+3]
@@ -105,27 +59,12 @@ def pack_effects(program, regions, out, machine, env):
                 elif op!=0xe9:
                     wave_key,gain=tones[patch,op,x,strip[2],volume]
                     notes.append((at,wave_key,gain))
-        # The audio timer, not vblank, determines the gaps. A finite cue
-        # can launch all its voices together, seeking past unused rest in
-        # each source. No polling and no PCM duplication for the echoes.
         first=min(n[0] for n in notes)
-        score=[]
-        for at,wave_key,gain in sorted(notes):
-            ms=(at-first)*60000//(96*tempo)
-            delay=(ms*RATE+500)//1000
-            prefixes[wave_key]=max(prefixes.get(wave_key,0),delay)
-            score.append((delay,wave_key,gain))
-        scores[cue]=score
+        scores[cue]=[((at-first)*60*44100//(96*tempo),patch,0,gain_q12(gain))
+                     for at,patch,gain in sorted(notes,key=lambda note:note[0])]
 
-    wave_ids={}
-    for i,(key,prefix) in enumerate(prefixes.items()):
-        wave_ids[key]=i
-        pcm=finite_voice(region,*key[:-1])
-        if key[-1]: pcm=released_note(machine,env,key[-1],82,pcm)
-        write_voice(out/f'ic_note_{i:02x}.wav',pcm,RATE,prefix)
-    data=bytearray(struct.pack('<H',len(wave_ids)))
-    for cue,notes in sorted(scores.items()):
-        data+=struct.pack('<2H',cue,len(notes))
-        for delay,key,gain in notes:
-            data+=struct.pack('<3H',wave_ids[key],gain_q12(gain),prefixes[key]-delay)
-    (out/'ic_voices.bin').write_bytes(data)
+    with (out/'ic_voices.bin').open('wb') as f:
+        for cue,notes in sorted(scores.items()):
+            f.write(struct.pack('<2I',cue,len(notes)))
+            for note in notes:
+                f.write(struct.pack('<4I',*note))

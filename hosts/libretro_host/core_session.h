@@ -54,6 +54,7 @@ typedef struct BmsxCoreSession {
 	uint64_t frame_period_ns;
 	BmsxGxUploadProfileInterface gx_upload_profile;
 	BmsxExecutionProfileInterface execution_profile;
+	BmsxApuProfileInterface apu_profile;
 	BmsxExecutionDomainInterface execution_domain;
 	BmsxGuestProgressInterface guest_progress;
 	BmsxShutdownReason shutdown_reason;

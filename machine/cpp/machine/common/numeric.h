@@ -16,13 +16,11 @@ constexpr auto toSignedWord(u32 value) -> i32 {
 }
 
 inline auto lowSignedHalfword(u32 value) -> i32 {
-	const u32 halfword = value & 0xffffU;
-	return halfword < 0x8000U ? static_cast<i32>(halfword) : static_cast<i32>(halfword) - 0x10000;
+	return static_cast<i16>(value);
 }
 
 inline auto highSignedHalfword(u32 value) -> i32 {
-	const u32 halfword = value >> 16U;
-	return halfword < 0x8000U ? static_cast<i32>(halfword) : static_cast<i32>(halfword) - 0x10000;
+	return static_cast<i16>(value >> 16);
 }
 
 inline auto wrapI32(i64 value) -> i32 {
@@ -31,10 +29,8 @@ inline auto wrapI32(i64 value) -> i32 {
 }
 
 inline auto shiftRightSigned(i64 value, u32 bits) -> i64 {
-	const i64 divisor = static_cast<i64>(1) << bits;
-	const i64 remainder = value % divisor;
-	const i64 quotient = (value - remainder) / divisor;
-	return remainder < 0 ? quotient - 1 : quotient;
+	// Since C++20 signed right shift rounds toward negative infinity.
+	return value >> bits;
 }
 
 inline auto encodeSignedFix16(f32 value) -> u32 {

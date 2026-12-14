@@ -19,6 +19,7 @@ public:
 	bool hasAssertedMaskableInterruptLine() const { return (m_pendingFlags & m_mask) != 0u; }
 	void raise(uint32_t mask);
 	void raiseUser(uint32_t mask);
+	void setUserLevel(u32 mask, bool asserted);
 	void acknowledge(uint32_t mask);
 	void enterSupervisorContext();
 	void leaveSupervisorContext();
@@ -30,6 +31,7 @@ private:
 	static void onMaskWriteThunk(void* context, uint32_t addr, u32 value, MappedBusSignals busSignals);
 
 	Memory& m_memory;
+	u32 m_userLevels = 0;
 	uint32_t m_pendingFlags = 0;
 	uint32_t m_mask = 0;
 	uint32_t m_userPendingFlags = 0;

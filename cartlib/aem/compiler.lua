@@ -24,7 +24,6 @@ local compile_play<const> = function(action)
 		cooldown_ms = action.cooldown_ms,
 		pitch_delta = params['pitchDelta'] or 0,
 		volume_delta = params['volumeDelta'] or 0,
-		start_sample = apu.seconds_to_samples(params.offset or 0),
 		rate = params['playbackRate'] or 1,
 		filter_control = 0,
 		filter_b0_b1 = apu.filter_coefficient_one,
@@ -33,7 +32,6 @@ local compile_play<const> = function(action)
 	}
 	play.pitch_range_min, play.pitch_range_span = range(params['pitchRange'], 1)
 	play.volume_range_min, play.volume_range_span = range(params['volumeRange'], 1)
-	play.start_range_min, play.start_range_span = range(params['offsetRange'], apu.output_sample_rate_hz)
 	play.rate_range_min, play.rate_range_span = range(params['playbackRateRange'], 1)
 	if params.filter then
 		play.filter_control, play.filter_b0_b1, play.filter_b2_a1, play.filter_a2 = filter_words(params.filter)
@@ -52,7 +50,7 @@ local compile_transition<const> = function(spec)
 		kind = op.music_transition,
 		target_source = target,
 		target_priority = target.priority,
-		start_sample = spec.start_at_loop_start and apu.loop_start(target.addr) or 0,
+		start_sample = spec.start_at_loop_start and target.loop_start or 0,
 		fade_samples = apu.ms_to_samples(spec.fade_ms or 0),
 		crossfade_samples = apu.ms_to_samples(spec.crossfade_ms or 0),
 		wait_for_current = sync == 'loop',

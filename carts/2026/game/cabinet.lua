@@ -2,6 +2,7 @@ local fsm_library<const> = require('cartlib/fsm/library')
 local sound<const> = require('game/sound')
 local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local match<const> = require('game/match')
 local cup<const> = require('game/cup')
 local finish<const> = require('game/full_time')
@@ -23,7 +24,6 @@ local lobby<const> = {
 		self.current = self
 		self.tick = 0
 		self.redraw = true
-		sound.use_slots(music.selection.voices,15)
 		if self.credits~=0 then return '/start' end
 		return '/title'
 	end,
@@ -45,7 +45,7 @@ local start<const> = {
 	entering_state = function(self)
 		self.phase = cabinet.start
 		self.tick = 0
-		music.band.start(music.selection,apu.sample_sequence()+credit_lead)
+		music.band.start(music.selection,*sample_sequence+credit_lead)
 	end,
 	update = function(self)
 		local edge<const> = sample_menu(self)
@@ -66,7 +66,6 @@ local choose<const> = {
 	end,
 	exiting_state = function(self)
 		music.band.stop()
-		sound.use_slots(0,11)
 	end,
 }
 

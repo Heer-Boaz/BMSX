@@ -2,6 +2,7 @@ local progression<const> = require('cartlib/progression')
 local referee<const> = require('content/continue_referee')
 local match_phase<const> = require('rules/match_phase')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local music<const> = require('game/music')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
@@ -48,7 +49,7 @@ local advance<const> = function(match,pressed)
 		return true
 	elseif f.scene==champion then
 		if match.timelines:advance('champion').ended then
-			music.band.stop();sound.use_slots(0,11)
+			music.band.stop()
 			f.scene=credits_roll;f.age=0
 			staff.begin(match,f)
 		end
@@ -125,7 +126,7 @@ local advance<const> = function(match,pressed)
 		-- after 25c90 returns. The banner owns its clock from cue 56.
 		local t<const> = age-(f.ending and 26 or 18)
 		if t==0 then
-			sound.use_slots(music.game_over.voices,15);music.band.start(music.game_over,apu.sample_sequence())
+			music.band.start(music.game_over,*sample_sequence)
 		end
 		if t>=2 and t<=42 then s.caption=7;s.slide=320-8*(t-2) end
 		if t==42 then sound.play(0x88) end -- 23cce: speech over the score

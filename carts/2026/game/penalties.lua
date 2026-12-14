@@ -2,6 +2,7 @@ local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
 local detach<const> = require('game/controls').detach
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local music<const> = require('game/music')
 local stands<const> = require('game/stands')
 local both_out<const> = 3 -- 2cc34: both side pointers become -1, nobody qualifies
@@ -94,7 +95,7 @@ local advance<const> = function(match,keys,tick)
 		end
 		local stop<const> = shootout.winner==both_out and 60 or 112
 		if shootout.after==stop then
-			music.band.stop();sound.use_slots(0,11)
+			music.band.stop()
 			if shootout.winner==both_out then -- 19538, both sides lose their field records
 				for port=0,1 do detach(match,match.cup.pads[port]) end
 			end
@@ -109,7 +110,7 @@ local advance<const> = function(match,keys,tick)
 	end
 	local kick_age<const> = shootout.age
 	if shootout.kicks==0 and kick_age==1 then
-		sound.use_slots(music.penalty.voices,11);music.band.start(music.penalty,apu.sample_sequence()) -- 2c9b2 / 2cade
+		music.band.start(music.penalty,*sample_sequence) -- 2c9b2 / 2cade
 	end
 	if shootout.kicks==0 and kick_age==69 then sound.play(0x0b) end -- 23ce4 on opening PK banner
 	local opening<const> = shootout.kicks==0 and 173 or 49
@@ -174,9 +175,9 @@ local advance<const> = function(match,keys,tick)
 			-- 2ca30 waits 61 ticks after a goal; 1917c/19368 and
 			-- 19246 hold the result and restore the field. No second kick.
 			local release<const> = shootout.resolved==3 and 61 or 1
-			if shootout.after==release then stands.stop(0x2e);music.band.fade(apu.sample_sequence()) end -- 19168
+			if shootout.after==release then stands.stop(0x2e);music.band.fade(*sample_sequence) end -- 19168
 			if shootout.after==release+211 then
-				music.band.stop();sound.use_slots(0,11);stands.resume() -- 19246 -> 17a6c
+				music.band.stop();stands.resume() -- 19246 -> 17a6c
 				return shootout.resolved
 			end
 		elseif shootout.after==(shootout.resolved==3 and 241 or 121) then
@@ -189,7 +190,7 @@ local advance<const> = function(match,keys,tick)
 					local pad<const> = match.cup.pads[port]
 					if pad.actor and pad.side~=2-shootout.winner then detach(match,pad) end -- 194b4
 				end
-				music.band.fade(apu.sample_sequence()) -- 194c6
+				music.band.fade(*sample_sequence) -- 194c6
 			elseif w==255 and shootout.taker and shootout.goalkeeper.penalty.controller then
 				shootout.winner=both_out -- 1952a: whistle and hard stop, no fade, no extra pair
 			else

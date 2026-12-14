@@ -5,6 +5,7 @@ local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local announcements<const> = require('content/announcements')
 local slide<const> = announcements.slide
 local cues<const> = require('audio/field_cues')
@@ -96,16 +97,15 @@ local award<const> = function(match,tick)
 	stands.start(0x3c) -- 16e58
 	if s.kind~=routines.own_goal then
 		-- 16fd2 indexes 16faa with the SCORING TEAM's total modulo 3.
-		sound.use_slots(0,7)
 		stands.start(0x3d)
 		local which<const> = s.goals[side]%3
 		if which==0 then stands.start(0x3f) elseif which==2 then sound.play(0x38) end
 		-- The rear net (26) remains a field effect, not a PA voice.
 		-- 16ff8..17022: even TEAM goals call GOAL GOAL first. A
 		-- Super takes its own branch regardless of team or personal tally.
-		if s.powered then music.band.start(music.super_goal,apu.sample_sequence())
-		elseif s.goals[side]&1==0 then music.band.start(music.even_goal,apu.sample_sequence())
-		else music.announcer.start(music.goal_call,apu.sample_sequence()) end
+		if s.powered then music.band.start(music.super_goal,*sample_sequence)
+		elseif s.goals[side]&1==0 then music.band.start(music.even_goal,*sample_sequence)
+		else music.announcer.start(music.goal_call,*sample_sequence) end
 	end
 	match.net.zone=0x87;match.phase=match_phase.goal_celebration;match.cheer=0 -- 16e4e starts task 35
 	match.restart={net_ticks=30,scorer_ready=false,started=false,active=false,pending=0,back=0,wide=0,raised=false,barrier=0,row=0,

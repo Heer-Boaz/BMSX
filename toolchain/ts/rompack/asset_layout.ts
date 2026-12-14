@@ -69,6 +69,7 @@ export function layoutRomAssetPayloads(
 		if (source.type === 'lua') {
 			entry.buffer = source.buffer;
 		} else if (source.buffer !== undefined) {
+			if (source.audiometa?.format === 'badp') offset = (offset + 15) & ~15;
 			const range = appendPayload(source.buffer);
 			entry.start = range.start;
 			entry.end = range.end;

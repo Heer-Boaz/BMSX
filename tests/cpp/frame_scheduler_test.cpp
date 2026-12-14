@@ -1311,7 +1311,8 @@ void testRuntimeCheckpointStorage() {
 		memory.writeRamRecordWord(bmsx::PSX_MACHINE_SPEC.ramBytes - 4, word);
 		memory.writeMappedU32LE(bmsx::CART_RAM_BASE + machine.cartridge.card->ram->size() - 4, word);
 		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_ADDRESS, bmsx::APU_SAMPLE_RAM_BYTES - 4);
-		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_CONTROL, bmsx::APU_TRANSFER_MODE_MANUAL_WRITE);
+		memory.writeMappedU32LE(bmsx::IO_APU_XFER_COUNT, 1);
+		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_CONTROL, 1);
 		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_DATA, word);
 		require(runtime.frameScheduler.runToNextLogicalTick(runtime), "sample transfer reaches its deadline");
 		std::fill(vram.begin(), vram.end(), static_cast<bmsx::u8>(pass));

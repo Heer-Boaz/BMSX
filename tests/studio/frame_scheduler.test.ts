@@ -18,10 +18,11 @@ import { captureRuntimeSaveState, applyRuntimeSaveState } from '../../machine/ts
 import { encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import type { CartridgeCardMedia } from '../../machine/ts/machine/devices/cartridge/contracts';
 import { readLE32 } from '../../machine/ts/common/endian';
-import { APU_SAMPLE_RAM_BYTES, APU_TRANSFER_MODE_MANUAL_WRITE } from '../../machine/ts/spec/audio/apu';
+import { APU_SAMPLE_RAM_BYTES } from '../../machine/ts/spec/audio/apu';
 import { HistoryMode, HistorySeekResult } from '../../machine/ts/machine/runtime/history/history';
 import {
 	INP_CTRL_ARM,
+	IO_APU_XFER_COUNT,
 	IO_APU_TRANSFER_ADDRESS,
 	IO_APU_TRANSFER_CONTROL,
 	IO_APU_TRANSFER_DATA,
@@ -516,7 +517,8 @@ test('runtime checkpoint storage reuses owner buffers without consuming independ
 		memory.writeRamRecordWord(PSX_MACHINE_SPEC.ramBytes - 4, word);
 		memory.writeMappedU32LE(CART_RAM_BASE + regions[3].byteLength - 4, word);
 		memory.writeMappedU32LE(IO_APU_TRANSFER_ADDRESS, APU_SAMPLE_RAM_BYTES - 4);
-		memory.writeMappedU32LE(IO_APU_TRANSFER_CONTROL, APU_TRANSFER_MODE_MANUAL_WRITE);
+		memory.writeMappedU32LE(IO_APU_XFER_COUNT, 1);
+		memory.writeMappedU32LE(IO_APU_TRANSFER_CONTROL, 1);
 		memory.writeMappedU32LE(IO_APU_TRANSFER_DATA, word);
 		assert.equal(runtime.frameScheduler.runToNextLogicalTick(), true);
 		vram.fill(pass);

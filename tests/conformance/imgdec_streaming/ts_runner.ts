@@ -17,7 +17,8 @@ async function main() {
 	const { cartridgeMediaFromPackage } = await import('../../../hosts/common/cartridge_media');
 	const { HeadlessGPUBackend } = await import('../../../machine/ts/render/headless/backend');
 	const { PSX_MACHINE_SPEC } = await import('../../../machine/ts/spec/bmsx/model');
-	const { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } = await import('../../../machine/ts/spec/bmsx/io');
+	const { asInteger, valueInteger } = await import('../../../machine/ts/machine/cpu/values/value');
+	const { IO_APU_ACTIVE_MASK, IO_SYS_SUPERVISOR_FAULT_SEQUENCE } = await import('../../../machine/ts/spec/bmsx/io');
 	const { configuration }: { configuration: StreamingConfiguration } = JSON.parse(readFileSync(join(directory, 'streaming.json'), 'utf8'));
 	const runtime = new Runtime({
 		systemRomBytes: parseSystemRomImage(readFileSync(bios)).bytes,
@@ -49,11 +50,11 @@ async function main() {
 		const audio = runtime.machine.audioController.synchronizeOutput();
 		while (audio.queuedFrames() !== 0) if (audio.readFramePacked() !== 0) audibleFrames += 1;
 		assert.equal(runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE), 0, 'streaming must not fault');
-		const frame = cpu.getGlobalByKey(cpu.stringPool.intern('stream_completed_frames')) as number;
+		const frame = asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('stream_completed_frames')));
 		if (tick >= 100) {
 			assert.equal(frame, previousFrame + 1, 'each physical VBlank must complete another uploaded image');
-			assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('stream_late_frames')), 0, 'guest work fits in one physical frame');
-			assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('stream_uploads')), frame * configuration.uploads);
+			assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('stream_late_frames')), valueInteger(0), 'guest work fits in one physical frame');
+			assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('stream_uploads')), valueInteger(frame * configuration.uploads));
 			const vram = backend.gxGpuSoftware.vram;
 			let displayed = 0;
 			for (let bit = 0; bit < 16; bit += 1) {
@@ -85,9 +86,9 @@ async function main() {
 	assert.ok(checkedFrames > 8);
 	assert.equal(audibleFrames > 0, configuration.voices > 0,
 		'configured PCM voices must be audible; the zero-voice control must stay silent');
-	assert.equal(runtime.machine.audioController.captureState().output.voices.length,
-		configuration.voices, 'every requested voice must still be active after sustained streaming');
-	assert.equal((cpu.getGlobalByKey(cpu.stringPool.intern('stream_checksum')) as number) > 0, configuration.actors > 0);
+	assert.equal(runtime.machine.memory.readMappedU32LE(IO_APU_ACTIVE_MASK),
+		(1 << configuration.voices) - 1, 'every requested voice must still be active after sustained streaming');
+	assert.equal(asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('stream_checksum'))) > 0, configuration.actors > 0);
 	console.log(JSON.stringify({ host: 'ts-software-reference', ticks: +ticks, configuration, completedFrames: previousFrame,
 		checkedFrames, audibleFrames, elapsedMs: performance.now() - start }));
 }

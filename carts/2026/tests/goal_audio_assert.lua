@@ -1,13 +1,14 @@
 local start<const> = require('tests/cabinet_start').start
 local score<const> = require('game/score')
-local active<const>: *word = 0x08000190 -- APU active voices, not a cart event log
+local music<const> = require('game/music')
+local active<const>: *word = 0x08000154 -- APU active voices, not a cart event log
 
 -- Only goal-entry inputs are seeded. Observe real sequencer starts via the
 -- active APU mask while the ordinary match, letter and audio clocks run.
 local goal<const> = function(t,previous,powered,own)
 	start(t,true)
 	t:wait_until('live field, previous PA clear',function()
-		return tournament.current.phase==1 and (*active&0xf00)==0
+		return tournament.current.phase==1 and (*active&(music.band.mask|music.announcer.mask))==0
 	end,580)
 	local m<const> = tournament.current
 	local s<const>,b<const> = m.score,m.ball
@@ -16,21 +17,21 @@ local goal<const> = function(t,previous,powered,own)
 	score.award(m,0x13b8)
 	t:wait_ticks(4)
 	assert(s.goals[1]==previous+1)
-	local early<const> = *active&0xf00
+	local early<const> = *active&(music.band.mask|music.announcer.mask)
 	if own then
 		assert(early==0 and s.kind==-1)
 		t:wait_until('own-goal score centred',function() return s.large and s.slide==0 end,370)
-		assert((*active&0x3ff)==0)
+		assert((*active&(music.band.mask|music.announcer.mask))==0)
 	elseif powered or previous==1 then
-		assert(early==0x400,'first PA key, no long call yet')
-		t:wait_until('independent echo key',function() return (*active&0xc00)==0xc00 end,20)
+		assert(early~=0 and early==(*active&music.band.mask) and early&(early-1)==0,'first PA key, no long call yet')
+		t:wait_until('independent echo key',function() local keys<const> = *active&music.band.mask;return keys&(keys-1)~=0 end,20)
 		t:wait_until('GOAL zoom',function() return s.zoom>=0 and s.presentation.head>=22 end,210)
-		assert((*active&0x300)==0)
+		assert((*active&music.announcer.mask)==0)
 		t:wait_until('after the 30-tick decision',function() return s.presentation.head>=43 end,40)
-		assert(((*active&0x300)~=0)==not powered,'special never chains the regular shout')
+		assert(((*active&music.announcer.mask)~=0)==not powered,'special never chains the regular shout')
 	else
-		assert(early==0x100,'first long GOAL articulation')
-		t:wait_until('second GOAL articulation',function() return (*active&0x200)~=0 end,250)
+		assert(early~=0 and early==(*active&music.announcer.mask) and early&(early-1)==0,'first long GOAL articulation')
+		t:wait_until('second GOAL articulation',function() return (*active&music.announcer.mask&~early)~=0 end,250)
 	end
 end
 

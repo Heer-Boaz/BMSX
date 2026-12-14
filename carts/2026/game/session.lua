@@ -6,6 +6,8 @@ local group<const> = require('cartlib/world/tick_group')
 local clock<const> = require('cartlib/clock')
 local input<const> = require('cartlib/input/input')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
+local mixer<const> = require('audio/mixer')
 local phase<const> = require('rules/match_phase')
 local music<const> = require('game/music')
 local stands<const> = require('game/stands')
@@ -40,13 +42,15 @@ local read_switches<const> = function()
 		end
 	end
 	tournament.buttons = keys
-	if tournament.current.phase >= phase.field_entry then stands.update(apu.sample_sequence()) end
 end
 
 local play_audio<const> = function()
-	local now<const> = apu.sample_sequence()
-	music.band.update(now)
-	if tournament.current.phase == phase.goal_celebration then music.announcer.update(now) end
+	local now<const> = *sample_sequence
+	local limit<const> = now+mixer.horizon
+	mixer.update(now,limit)
+	if tournament.current.phase >= phase.field_entry then stands.update(limit) end
+	music.announcer.update(now,limit)
+	music.band.update(now,limit)
 end
 
 -- The cabinet drives a field turn, not a simultaneous update of all FSMs.

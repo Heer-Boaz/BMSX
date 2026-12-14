@@ -1,5 +1,6 @@
 local routines<const> = require('rules/celebration')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local sound<const> = require('game/sound')
 local music<const> = require('game/music')
 local info<const> = require('game/player_info')
@@ -45,7 +46,7 @@ end
 local goal_call<const> = function(match)
 	local score<const> = match.score
 	if not score.powered and score.goals[score.side]&1==0 then
-		music.announcer.start(music.goal_call,apu.sample_sequence())
+		music.announcer.start(music.goal_call,*sample_sequence)
 	end
 end
 

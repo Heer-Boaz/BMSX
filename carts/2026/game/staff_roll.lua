@@ -1,6 +1,6 @@
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local music<const> = require('game/music')
-local sound<const> = require('game/sound')
 local credits<const> = require('content/credits')
 local film<const> = require('game/ending_film')
 local random<const> = require('game/random').advance
@@ -16,8 +16,8 @@ local advance<const> = function(match,f,pressed)
 	-- 27494 is a separate task: an action skips the film, it does not
 	-- send 9E. 25db2 stops the score when the film actually retires.
 	if tick==0 then
-		sound.use_slots(music.ending.voices,15);music.band.start(music.ending,apu.sample_sequence())
-	elseif tick==0x1374 then music.band.fade(apu.sample_sequence()) end
+		music.band.start(music.ending,*sample_sequence)
+	elseif tick==0x1374 then music.band.fade(*sample_sequence) end
 	if film.step(match,f,pressed) then music.band.stop();return true end
 	if tick==0 then
 		f.roll=match.timelines:play('credits',{target=f})

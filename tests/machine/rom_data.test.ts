@@ -6,6 +6,9 @@ import { buildRomAssetSymbolModuleSource } from '../../toolchain/ts/rompack/asse
 import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
 import { cartOutcome, sameOnNativeMachine } from '../helpers/machine_program';
 
+const wave = { sampleRate: 44100, frames: 1024, channels: 1, planeBytes: 512, format: 'badp',
+	loopStartFrame: 0, loopEndFrame: 0, loopLeft: 0, loopRight: 0 } as const;
+
 test('immutable resource operands, shared data and group precedence survive source reordering on both machines', () => {
 	const entries: RomAsset[] = [
 		{ type: 'data', resid: 'first', document: parseRomDocument('first.cards.yaml',
@@ -13,7 +16,7 @@ test('immutable resource operands, shared data and group precedence survive sour
 		{ type: 'data', resid: 'other', document: parseRomDocument('other.cards.json',
 			'{"code":22,"item":{"sounds":[{"$asset":"audio:bell"},{"$asset":"audio:bell"}]}}') },
 		{ type: 'bin', resid: 'letters', start: 768, end: 821 },
-		{ type: 'audio', resid: 'bell', start: 256, end: 768, audiometa: { priority: 19, audiotype: 'ui' } },
+		{ type: 'audio', resid: 'bell', start: 256, end: 768, audiometa: { ...wave, priority: 19, audiotype: 'ui' } },
 	];
 	const source = `
 local assets<const> = require('bmsx/assets')
@@ -36,7 +39,7 @@ return first.text, first.item == assets.data_other.item, s.addr, s.bytes, s.prio
 test('references bind by declared asset kind and original id, not a sanitized export name', () => {
 	for (const reference of ['image:snd-1', 'audio:snd_1', 'data:rules']) {
 		assert.throws(() => buildRomAssetSymbolModuleSource([
-			{ type: 'audio', resid: 'snd-1', start: 64, end: 72, audiometa: { priority: 2, audiotype: 'music' } },
+			{ type: 'audio', resid: 'snd-1', start: 64, end: 72, audiometa: { ...wave, priority: 2, audiotype: 'music' } },
 			{ type: 'data', resid: 'rules', document: parseRomDocument('rules.yaml', 'item: { $asset: ' + reference + ' }') },
 		]), /rules.yaml/);
 	}

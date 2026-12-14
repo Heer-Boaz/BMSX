@@ -1,88 +1,94 @@
 #pragma once
-
 #include "common/types.h"
-#include "machine/devices/audio/command_fifo.h"
-#include "machine/devices/audio/contracts.h"
-#include "spec/audio/apu.h"
-
 #include <array>
 #include <vector>
 
 namespace bmsx {
 
-struct ApuBiquadFilterState {
-	i32 l1 = 0;
-	i32 l2 = 0;
-	i32 r1 = 0;
-	i32 r2 = 0;
+struct ApuQueueState {
+	u32 time{};
+	u32 dest{};
+	u32 head{};
+	u32 count{};
+	u32 taken{};
+	u32 purge{};
 };
 
-struct ApuBadpDecoderSaveState {
-	std::array<i32, 2> predictors{};
-	std::array<i32, 2> stepIndices{};
-	u32 nextFrame = 0;
-	u32 blockEnd = 0;
-	u32 blockFrames = 0;
-	u32 blockFrameIndex = 0;
-	u32 payloadOffset = 0;
-	u32 nibbleCursor = 0;
-	i64 decodedFrame = -1;
-	i16 decodedLeft = 0;
-	i16 decodedRight = 0;
-	i64 previousDecodedFrame = -1;
-	i16 previousDecodedLeft = 0;
-	i16 previousDecodedRight = 0;
+struct ApuTransferState {
+	std::array<u32, 48> fifo{};
+	u32 head{};
+	u32 count{};
+	u32 address{};
+	u32 mode{};
+	u32 remaining{};
+	u32 decoder{};
+	u32 reserved{};
+	u32 stop{};
+	std::array<u32, 24> download{};
 };
 
-struct ApuOutputVoiceState {
-	ApuAudioSlot slot = 0;
-	i64 cursorQ16 = 0;
-	i32 phaseRemainder = 0;
-	i32 gainQ12 = APU_GAIN_Q12_ONE;
-	i32 fadeStepQ12 = 0;
-	i32 fadeStepRemainder = 0;
-	u32 fadeError = 0;
-	u32 fadeSamplesRemaining = 0;
-	u32 fadeSamplesTotal = 0;
-	ApuBiquadFilterState filter;
-	ApuBadpDecoderSaveState badp;
+struct ApuEffectsState {
+	std::array<u32, 17> registers{};
+	u32 headA{};
+	u32 headB{};
+	u32 phase{};
+	std::array<i32, 2> previous{};
+	std::array<i32, 4> damped{};
+	std::array<i32, 8> writes{};
 };
 
-struct ApuOutputState {
-	std::vector<ApuOutputVoiceState> voices;
-};
-
-struct ApuSampleTransferState {
-	u32 transferAddressWord = 0;
-	u32 transferDataWord = 0;
-	u32 transferControlWord = 0;
-	u32 currentAddress = 0;
-	std::array<u32, APU_TRANSFER_FIFO_WORD_CAPACITY> fifoWords{};
-	u32 fifoReadIndex = 0;
-	u32 fifoWriteIndex = 0;
-	u32 fifoCount = 0;
-	i64 timingCarry = 0;
-	u32 scheduledWords = 0;
-	i64 scheduledCycles = 0;
+struct ApuVoiceState {
+	std::array<u32, 64> words{};
+	u32 bank{};
+	i64 position{};
+	i32 remainder{};
+	i32 step{};
+	i32 gain{};
+	u32 level{};
+	u32 stage{};
+	u32 reflected{};
+	u32 exitLoop{};
+	u32 fadeLength{};
+	u32 fadeLeft{};
+	i32 fadeStep{};
+	i32 fadeRest{};
+	u32 fadeError{};
+	i32 z1{};
+	i32 z2{};
+	u32 decoder{};
+	u32 nextCode{};
+	u32 publishedPos{};
+	u32 publishedFrac{};
+	u32 publishedEnv{};
+	u32 publishedStep{};
+	u32 endTag{};
+	u32 endTime{};
 };
 
 struct AudioControllerState {
-	std::array<uint32_t, APU_PARAMETER_REGISTER_COUNT> registerWords{};
-	ApuCommandFifoState commandFifo;
-	uint32_t eventSequence = 0;
-	uint32_t eventKind = APU_EVENT_NONE;
-	uint32_t eventSlot = 0;
-	uint32_t eventSourceAddr = 0;
-	std::array<uint32_t, APU_SLOT_COUNT> slotPhases{};
-	std::array<uint32_t, APU_SLOT_REGISTER_WORD_COUNT> slotRegisterWords{};
-	std::vector<u8> sampleRam;
-	ApuSampleTransferState sampleTransfer;
-	ApuOutputState output;
-	int64_t sampleCarry = 0;
-	int64_t sampleSequence = 0;
-	uint32_t apuStatus = 0;
-	uint32_t apuFaultCode = APU_FAULT_NONE;
-	uint32_t apuFaultDetail = 0;
+	std::array<u32, 57> registers{};
+	ApuQueueState music{};
+	ApuQueueState live{};
+	std::array<u32, 768> musicWords{};
+	std::array<u32, 96> liveWords{};
+	ApuTransferState transfer{};
+	ApuEffectsState effects{};
+	std::array<ApuVoiceState, 32> voices{};
+	u32 active{};
+	u32 paused{};
+	u32 ended{};
+	u32 marked{};
+	u32 late{};
+	u32 alarmArmed{};
+	u32 dac{};
+	i64 sampleCarry{};
+	i64 sampleSequence{};
+	u32 apuFaultCode{};
+	u32 apuFaultDetail{};
+	std::vector<u8> sampleRam{};
+	u32 raised{};
+	u32 newEnd{};
+	u32 newMark{};
 };
 
 } // namespace bmsx

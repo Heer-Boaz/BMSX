@@ -1,8 +1,8 @@
 local registry<const> = require('cartlib/registry')
 local assets<const> = require('bmsx/assets')
 local world<const> = require('cartlib/world/world')
-local apu_slot<const>: *word = 0x08000148
-local selected_apu_source<const>: *word = 0x0800018c
+local apu<const> = require('cartlib/apu')
+local sources<const>: *word = apu.route_sources
 local world_source<const> = assets.audio_music_world_addr
 local seal_stinger_source<const> = assets.audio_music_seal_1_addr
 local world_room_music<const> = {
@@ -25,18 +25,16 @@ return {
 		room_music_transition = function(t)
 			local director<const> = fixture.start_game(t)
 			director:emit('lithograph_exit_done', world_room_music)
-			t:wait_until('world music', function() *apu_slot = 1; return *selected_apu_source == world_source end, 500)
+			t:wait_until('world music', function() return sources[1] == world_source end, 500)
 			local targets<const> = { {seal_room_music, seal_stinger_source}, {world_room_music, world_source} }
 			local previous_source = world_source
 			for index = 1, #targets do
 				local target<const> = targets[index]
 				director:emit('room.enter', target[1])
-				*apu_slot = 1
-				assert(*selected_apu_source == previous_source, 'room change cut off current music before fade')
+				assert(sources[1] == previous_source, 'room change cut off current music before fade')
 				local transition_ticks = 0
 				t:wait_until('physical room-music fade', function()
-					*apu_slot = 1
-					if *selected_apu_source == target[2] then return true end
+					if sources[1] == target[2] then return true end
 					transition_ticks = transition_ticks + 1
 					return false
 				end, 500)
@@ -44,11 +42,9 @@ return {
 				previous_source = target[2]
 			end
 			director:emit('world_leave_transition_start')
-			*apu_slot = 1
-			assert(*selected_apu_source == world_source, 'world-leave music did not enter physical fade')
+			assert(sources[1] == world_source, 'world-leave music did not enter physical fade')
 			director:emit('world_emerge_start')
-			*apu_slot = 1
-			assert(*selected_apu_source == world_source, 'world emergence cut off in-flight fade')
+			assert(sources[1] == world_source, 'world emergence cut off in-flight fade')
 
 		end,
 	},

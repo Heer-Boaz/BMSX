@@ -8,6 +8,8 @@ import argparse
 import csv
 from pathlib import Path
 import struct
+from mmap import mmap
+from shutil import copyfile
 import wave
 import numpy as np
 from compare_audio import locate
@@ -16,17 +18,19 @@ RATE=48000
 
 
 def control(cart,out,table):
-    image=bytearray(cart.read_bytes());scores=table.read_bytes()
-    base=image.index(scores);assert image.count(scores)==1 and out.resolve()!=cart.resolve()
-    i=2;changed=set()
-    while i<len(scores):
-        cue,n=struct.unpack_from('<2H',scores,i)
-        if cue in (0x0e,0x4a):
-            assert n==1 and struct.unpack_from('<H',scores,i+6)[0]>0
-            struct.pack_into('<H',image,base+i+6,0);changed.add(cue)
-        i+=4+6*n
-    assert changed=={0xe,0x4a} and i==len(scores)
-    out.write_bytes(image)
+    scores=table.read_bytes()
+    copyfile(cart,out)
+    with out.open('r+b') as f, mmap(f.fileno(),0) as image:
+        base=image.find(scores)
+        assert base>=0 and image.find(scores,base+1)==-1
+        i=0;changed=set()
+        while i<len(scores):
+            cue,n=struct.unpack_from('<2I',scores,i)
+            if cue in (0x0e,0x4a):
+                assert n==1 and struct.unpack_from('<I',scores,i+20)[0]>0
+                struct.pack_into('<I',image,base+i+20,0);changed.add(cue)
+            i+=8+16*n
+        assert changed=={0xe,0x4a} and i==len(scores)
 
 
 def original(probe,cue):

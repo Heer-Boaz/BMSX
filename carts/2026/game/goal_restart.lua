@@ -2,9 +2,9 @@ local routines<const> = require('rules/celebration')
 local ball_flags<const> = require('rules/ball_flags')
 local clock<const> = require('cartlib/clock')
 local match_phase<const> = require('rules/match_phase')
-local sound<const> = require('game/sound')
 local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local stands<const> = require('game/stands')
 local actors<const> = require('game/goal_actors')
 local net<const> = require('game/goal_net')
@@ -136,8 +136,7 @@ local advance<const> = function(match)
 			if celebration.delay==-2 then
 				if scoreboard.kind~=routines.own_goal then
 					stands.stop(0x2e);stands.stop(0x2d);stands.start(0x6b)
-					sound.use_slots(10,11) -- return the PA pair to field effects; eight score voices below
-					music.band.start(music.goals[celebration.tune],apu.sample_sequence())
+					music.band.start(music.goals[celebration.tune],*sample_sequence)
 				end
 				celebration.delay=-1
 			end
@@ -172,7 +171,7 @@ local advance<const> = function(match)
 		-- goal conductors, not the end of GOAL or the last score note.
 		if scoreboard.kind~=routines.own_goal then
 			if not scoreboard.powered then music.announcer.stop() end
-			music.band.stop();sound.use_slots(0,11)
+			music.band.stop()
 		end
 		scoreboard.powered=false
 		stands.resume();match.stand_zone=-1

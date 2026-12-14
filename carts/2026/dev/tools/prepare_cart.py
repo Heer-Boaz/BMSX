@@ -48,8 +48,9 @@ if images:
 if args.art_only:
     sys.exit(0)
 
-# Only the full offline build needs the sound compiler and NumPy.
+# Only the full offline build needs the sound compiler.
 from en_music import pack_music
+from music_bank import Instruments
 from sound_bank import pack_effects
 from stadium_sound import pack_stands
 
@@ -75,9 +76,11 @@ env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy', QT_QPA_
 machine=[args.mame,'intcup94','-rompath',str(args.rom.resolve().parent),'-video','none','-nothrottle','-nosleep',
              '-frameskip','0','-skip_gameinfo','-noplugins','-autoboot_delay','0','-inipath','.',
              '-cfg_directory','.','-nvram_directory','.']
-pack_effects(program,regions,out,machine,env)
-pack_stands(program,regions,out)
-pack_music(program,regions,out,machine,env)
+instruments=Instruments()
+pack_effects(program,regions,out,instruments)
+pack_stands(program,regions,out,instruments)
+pack_music(program,regions,out,machine,env,instruments)
+instruments.write(regions['taito_en:ensoniq'],out)
 # Shared geometry: country-specific tables live in ic_teams.
 geom = bytearray(struct.pack('<256h', *struct.unpack_from('>256h', program, 0x206A)))
 geom += program[0x73D4:0x7415] + bytes(3)

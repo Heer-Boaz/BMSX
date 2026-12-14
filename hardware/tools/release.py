@@ -123,23 +123,7 @@ def collect(destination, *, delivery=None):
         "core-binary64-inputs.json",
         "core-binary64-normalize-inputs.json",
         "core-binary64-muldiv-inputs.json",
-        "apu-workload-inputs.json",
-        "apu-mix-inputs.json",
-        "apu-pan-inputs.json",
-        "apu-command-inputs.json",
-        "apu-slot-bank-inputs.json",
-        "apu-biquad-inputs.json",
-        "apu-badp-coherence-inputs.json",
-        "apu-fixed-block-loop-inputs.json",
-        "apu-pcm-inputs.json",
-        "apu-badp-mix-inputs.json",
-        "apu-voice-cursor-inputs.json",
         "imgdec-payload-ts-inputs.json",
-        "apu-voice-cursor-extremes-inputs.json",
-        "apu-voice-rate-extremes-inputs.json",
-        "apu-mixed-voice-inputs.json",
-        "apu-mixed-snapshot-inputs.json",
-        "apu-badp-filter-inputs.json",
         "system-debug-inputs.json",
         "cart-scalar-inputs.json",
     ):
@@ -149,22 +133,12 @@ def collect(destination, *, delivery=None):
         )
     # The compiler owns the actual header closure too. Consume its generated
     # depfile, including every translation unit, instead of guessing extra
-    # common headers from the audio folder's location.
+    # common headers from the device folder's location.
     dependency_files = []
     for depfile in (
         "imgdec_payload_cpp.d",
-        "apu_workloads.d",
         "cart_scalar_reference_cpp.d",
         "system_debug_cpp.d",
-        "apu_command_fifo_cpp.d",
-        "apu_pcm_frame_cpp.d",
-        "apu_slot_bank_cpp.d",
-        "apu_biquad_cpp.d",
-        "apu_badp_coherence_cpp.d",
-        "apu_voice_cursor_cpp.d",
-        "apu_voice_rate_extremes_cpp.d",
-        "apu_mixed_voice_cpp.d",
-        "apu_mixed_snapshot_cpp.d",
         "gfx_pcrtc_sample_cpp.d",
         "gfx_pcrtc_compositor_cpp.d",
         "gfx_pcrtc_join_cpp.d",
@@ -235,8 +209,6 @@ def collect(destination, *, delivery=None):
         shutil.copytree(cad_input, evidence / "cad")
 
     board = json.loads((reports_input / "mainboard.json").read_text())
-    apu = json.loads((reports_input / "apu-eight-stereo.json").read_text())
-    physical = json.loads((reports_input / "apu-physical.json").read_text())
     (evidence / "engineering-notes.txt").write_text(
         "BMSX — Technical Construction Reference\n\n"
         "Engineering source and native export delivery; no LaTeX book layout.\n\n"
@@ -316,7 +288,7 @@ def collect(destination, *, delivery=None):
         "exports/*.step are native CAD exchange files, including the complete console\n"
         "and the closed, inserting and seated cartridge-door assemblies.\n"
         "source/hardware/ contains editable KiCad projects, mechanical source,\n"
-        "component geometry, memory/scheduler/SYS/CAD/APU-ROM/input/event RTL, tests,\n"
+        "component geometry, memory/scheduler/SYS/CAD/input/event RTL, tests,\n"
         "build rules and pinned dependencies. Cartridge shell/frame/door sources include paired\n"
         "front-offset polarising keys; no connector terminal is removed.\n"
         "evidence/ contains native checks and engineering calculations. The existing\n"
@@ -337,8 +309,8 @@ def collect(destination, *, delivery=None):
         "U7 also includes the read-only physical flash sequencer.\n"
         "The CORE event slice captures supervisor pin edges and retains VBlank\n"
         "source events; it is not the complete SYSTEM/NMI or IRQ-bank controller.\n"
-        "Memory RTL includes the actual DRAM/SRAM waveforms, an APU sample-word\n"
-        "store and independent CORE target/response ownership. Retained I/O has\n"
+        "Memory RTL includes the actual DRAM/SRAM waveforms and independent\n"
+        "CORE target/response ownership. Retained I/O has\n"
         "separate storage from GEO-visible RAM. Board reset does not truncate\n"
         "memory pulses or stop DRAM refresh; ASIC power-on reset is a separate\n"
         "internal cell boundary. make check-memory exercises those owners.\n"
@@ -368,38 +340,7 @@ def collect(destination, *, delivery=None):
         "The real reference-card integration performs immediate successive\n"
         "FLAGS reads through a helper that waits a clock edge between requests;\n"
         "it does not prove zero-gap back-to-back transaction timing.\n"
-        "A single 16x34 signed multiplier supports proposed independent Q2.14\n"
-        "channel levels and sixteen-slot gain/mix. Unity matches the existing\n"
-        "TS/C++ mixer; independent levels are not a published register ABI.\n"
-        "768 proposed gain frames match TS/C++ arithmetic and RTL; the physical\n"
-        "BADP pin fixture includes panned mono, without a full voice pipeline.\n"
-        "A separate 21-word command staging/FIFO slice matches 34 TS/C++ FIFO\n"
-        "outputs; it lacks live slot/source/scheduler integration and keeps the\n"
-        "current published defaults, not the proposed new mono/pan registers.\n"
-        "Source preparation, filtering, scheduling and deadlines remain open.\n"
-        "The physical voice mixer now includes the mono square source through\n"
-        "the shared filter and stereo mix, with no source-memory read. Directed\n"
-        "TS/C++ and slot-bank/playback tests do not qualify the complete APU.\n"
-        "The mixer and playback-frame netlists were regenerated; other APU\n"
-        "netlists and reports may predate this shared-source change and must\n"
-        "be rebuilt before treating them as current implementation evidence.\n"
-        "A separate serial-output trial joins the playback-frame owner and\n"
-        "PCM1754-format I2S transmitter through a one-frame stereo buffer.\n"
-        "The candidate one-frame latency is\n"
-        "not confirmed compatible with public frame timing or live updates.\n"
-        "A missed producer deadline is diagnosed internally; subsequent output\n"
-        "and recovery are not specified by this trial.\n"
-        "A mixed mono PCM/BADP trial connects the sample SRAM, mixer and\n"
-        "serial DAC path for two TS/C++-matched frames, with a PCM upload.\n"
-        "It does not establish all sustained loads or general deadlines.\n"
-        "A separate PLAY-to-binder, local SRAM and I2S-pin trial exercises one\n"
-        "PCM source; it does not establish every bind path or deadline.\n"
-        "The SYS/control candidate connects the SYS endpoint to the existing\n"
-        "command ingress, without a second independent command buffer. One\n"
-        "mono PCM PLAY passes SYS, local binding, sample-SRAM pins and I2S;\n"
-        "DMA/ROM, central IRQ, analog output and other loads remain open.\n"
-        "The former direct-ingress test and older APU reports and netlists may\n"
-        "predate the shared control-source change and require rebuilding.\n"
+        "The current APU is emulator-only; this package contains no APU RTL.\n"
         "The IMGDEC batched trial joins a 32-word input queue, 16-word batch\n"
         "staging and a 64-word output FIFO. Its payload history can advance\n"
         "internally before staged words commit to the output FIFO. Supervisor\n"
@@ -419,22 +360,13 @@ def collect(destination, *, delivery=None):
         "UTF-8 encoding; its output transport and physical memory are open.\n"
         "CORE LOCAL routes its registers to SYSTEM. The owner matches 61,218\n"
         "operations from the actual TS/C++ memory and diagnostic owners.\n"
-        "A BADP-only filter-bypass path joins decoder, interpolation and gain/\n"
-        "mix through SRAM pins for 48-frame 8-mono, 16-mono and 8-stereo cases.\n"
-        "The initial tests include serial resets and have no DAC deadline. Cursor,\n"
-        "other formats, live upload, output cadence and deadlines remain open.\n"
         "exports/rtl/ contains generic Yosys netlists, not mapped silicon,\n"
         "physical timing or a power certificate.\n"
-        "The local APU snapshot test connects mixed PCM/BADP playback and\n"
-        "publication to the actual SRAM owner and a timed ISSI pin model.\n"
-        "It does not qualify ROM binding, modified BADP uploads or full load.\n"
         "CPU slot faults identify the internal owner and retain completed\n"
         "physical writes; VM allocation and fault policy remain open.\n"
         "The PCRTC horizontal sample mapper is a candidate for a latched\n"
         "display epoch; live-beam CDC, divider timing and scanout remain open.\n"
-        "The source-word router retains local/ROM requests and socket strobes;\n"
-        "the slot bank retains per-voice sockets, while the complete binder and\n"
-        "failed-read semantics remain open. An experimental\n"
+        "An experimental\n"
         "display FIFO needs its stated rate assumptions and is not full CDC.\n"
         "A configuration-CDC stress test sends 10,000 consecutive 705-bit\n"
         "snapshots to a 54 MHz receiver at seven phases; this tests the FIFO,\n"
@@ -455,8 +387,6 @@ def collect(destination, *, delivery=None):
         "with a separate chip select for native interpreter code. The private\n"
         "fetch privilege boundary, board ECO, boot, program image, bus loading\n"
         "and physical timing have not been established by the bus trial.\n"
-        "The APU slot bank records the selected socket per voice; the live\n"
-        "update owner still depends on a real binder, playback and timeline.\n"
         "A binary64 service candidate supplies add/subtract/multiply/divide and\n"
         "square root; compound operations, physical timing and client integration\n"
         "remain open. The pinned Dawson reference and MIT license are included.\n"
@@ -466,37 +396,7 @@ def collect(destination, *, delivery=None):
         "A corrected serial divider replaces the original reference in the\n"
         "service; an explicit subnormal rounding counterexample is retained.\n"
         "The optional fast MUL/DIV are tested candidates, not ASIC timing proof.\n"
-        "An APU frame owner joins cursor lanes and mixer to sample snapshots;\n"
-        "binder, generator, fade, real event receiver and complete timing remain open.\n"
-        "These transports do not yet qualify the worst-case sixteen-voice ROM\n"
-        "bandwidth; source binding, burst/cache and the full audio datapath remain open.\n"
-        f"make check-apu compares {apu['actual_mixer_parity_cases']} actual TS/C++ mixer cases, "
-        f"including {apu['actual_eight_stereo_cases']} exact\n"
-        "eight-stereo BADP cases, and measures sample-SRAM capacity at its pins.\n"
-        "make check-apu-eight retains the unchanged-runtime source-demand screen.\n"
-        f"make check-apu-physical tests {physical['coverage']['actual_ts_cpp_stateful_scenarios']} "
-        "stateful TS/C++-matched scenarios\n"
-        "through native BADP, publication/snapshot and SRAM pin circuits. Sixteen\n"
-        "native slot contexts are retained; the tested concurrent load is eight\n"
-        "stereo voices. Exact samples/state do not imply every deadline fits.\n"
-        "exports/figures/APU_execution_organization.svg and its PNG give the\n"
-        "proposed system-level service organization. exports/APU_system_budget.csv\n"
-        "contains closed-form sizing, not measured MAC or full-frame timing.\n"
-        "The proposal separates fixed-rate rendering, variable preparation and\n"
-        "memory publication; no public start delay or workload restriction is applied.\n"
-        "evidence/apu-physical.json and exports/APU_physical_decoder.csv retain\n"
-        "cold/first-output costs, reverse/live-write overruns and the raw x16\n"
-        "cold-prefix lower bound. No new preparation delay is silently granted.\n"
-        "evidence/apu-badp-upload.json includes global admitted-batch arrivals,\n"
-        "rejections, publication edges and actual physical writes. It is not\n"
-        "complete public FIFO/MMIO/SYS admission or full mixer qualification.\n"
-        "exports/rtl/ contains native generic Yosys JSON netlists, not mapped\n"
-        "fabrication artwork. evidence/apu-synthesis.json records resource\n"
-        "counts and limitations; no ASIC cell timing, power or area is certified.\n"
-        "The broader source-demand/ROM-cache comparisons remain in\n"
-        "exports/APU_workload_matrix.csv and evidence/apu-feasibility.json.\n"
-        "No public voice limit or source format has been changed. Programming\n"
-        "specifications and runtime remain unchanged. The mainboard includes\n"
+        "The mainboard includes\n"
         "the revised U62 divider components. The SCART contact board, carrier\n"
         "and R10 DC harness are included in affected native CAD exports. Obsolete\n"
         "DC block fasteners and their underside access features are removed.\n"
@@ -513,8 +413,6 @@ def collect(destination, *, delivery=None):
         "The TypeScript probe needs Node 22 and tsx 4.23.1; in a source-only\n"
         "extraction use TSX='npm exec --yes --package=tsx@4.23.1 -- tsx'.\n"
         "Icarus Verilog 12 provides iverilog/vvp for make check-rtl.\n"
-        "Yosys 0.52 provides the native generic synthesis screen; set YOSYS to\n"
-        "its executable for make check-apu-physical or check-apu-synthesis.\n"
         "Node 22 and esbuild 0.28.1 rebuild make check-resources from the included\n"
         "actual geometry/memory owners. Override ESBUILD for its installed path.\n"
         "Set IVERILOG, IVERILOG_FLAGS and VVP for a nonstandard installation.\n\n"

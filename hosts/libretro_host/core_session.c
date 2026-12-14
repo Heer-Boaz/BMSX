@@ -196,6 +196,9 @@ bool core_session_environment(unsigned command, void* data) {
 		case BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE:
 			session->guest_progress = *(const BmsxGuestProgressInterface*)data;
 			return true;
+		case BMSX_ENVIRONMENT_SET_APU_PROFILE_INTERFACE:
+			session->apu_profile = *(const BmsxApuProfileInterface*)data;
+			return true;
 		case BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK:
 			*(bool*)data = session->single_guest_tick;
 			session->single_guest_tick_bound = true;

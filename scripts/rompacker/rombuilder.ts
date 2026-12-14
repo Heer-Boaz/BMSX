@@ -46,7 +46,7 @@ import {
 	type Blua32BiosImports,
 } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { assertSystemBlua32ImageFits } from '../../toolchain/ts/rompack/system';
-import { encodeAudioAssetToAdpcm } from './adpcm';
+import { encodeAudioAsset } from './adpcm';
 import {
 	buildBlua32Image,
 	parseBlua32SourceModules,
@@ -97,7 +97,6 @@ import {
 import { compileCollisionMap } from './collision_map_compiler';
 
 const ROM_ZERO_FILL_CHUNK = Buffer.alloc(64 * 1024);
-const ADPCM_NO_LOOP = 0xffffffff;
 
 export function normalizeWorkspacePath(input: string): string {
 	const replaced = input.replace(/\\/g, '/').trim();
@@ -679,15 +678,8 @@ export async function generateRomAssets(
 				break;
 			case 'audio': {
 				// Note that the name has already been sanitized in the `getResMetaList` function
-				const { audiometa } = parseAudioMeta(res.filepath);
-				const encoded = await encodeAudioAssetToAdpcm(buffer, audiometa);
-				if ((audiometa.loop === undefined || audiometa.loop === null) && encoded.loopStartFrame !== ADPCM_NO_LOOP) {
-					audiometa.loop = encoded.loopStartFrame / encoded.sampleRate;
-				}
-				if ((audiometa.loopEnd === undefined || audiometa.loopEnd === null) && encoded.loopEndFrame !== ADPCM_NO_LOOP) {
-					audiometa.loopEnd = encoded.loopEndFrame / encoded.sampleRate;
-				}
-				romAssets.push({ resid, type, audiometa, buffer: encoded.buffer, source_path: sourcePath });
+				const { buffer: planes, audiometa } = await encodeAudioAsset(buffer, parseAudioMeta(res.filepath).audiometa);
+				romAssets.push({ resid, type, audiometa, buffer: planes, source_path: sourcePath });
 				break;
 			}
 			case 'lua': {

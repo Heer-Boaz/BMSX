@@ -49,6 +49,12 @@ class HostGuestTimingTest(unittest.TestCase):
         self.assertGreater(int(fields["run_ns"]), 15_000_000)
         self.assertEqual((fields["tick_before"], fields["tick_after"]), ("3", "3"))
         self.assertEqual((fields["cycle_before"], fields["cycle_after"]), ("300", "300"))
+        audio = next(line for line in result.stderr.splitlines() if "[apu]" in line)
+        counters = dict(re.findall(r"(\w+)=(\d+)", audio))
+        self.assertEqual(int(counters["frames"]), 2 * 882)
+        self.assertEqual(int(counters["voice_frames"]), 2 * 1764)
+        self.assertEqual(int(counters["render_ns"]), 4 * 1234)
+        self.assertEqual(int(counters["transfer_words"]), 4 * 16)
 
     def test_multi_tick_and_host_cap_do_not_emit_benchmark_summaries(self):
         for mode, limit, reason in [("multiple", 12, "Invalid guest progress"), ("valid", 6, "max frames reached")]:

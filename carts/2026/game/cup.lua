@@ -1,6 +1,7 @@
 local progression<const> = require('cartlib/progression')
 local tournament_rules<const> = require('rules/tournament')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local music<const> = require('game/music')
 local rolls<const> = require('game/random')
 local random<const> = rolls.advance
@@ -101,11 +102,11 @@ local advance<const> = function(state,f,pressed)
 		if f.hold==60 then sound.play(0x2a) end -- 2031a
 		if f.hold==0 then
 			f.next_team=f.deck[f.cursor];f.stage=5;f.hold=81
-			music.band.fade(apu.sample_sequence()) -- 2036c: the wheel has settled
+			music.band.fade(*sample_sequence) -- 2036c: the wheel has settled
 		end
 	else
 		f.hold=f.hold-1
-		if f.hold==18 then music.band.stop();sound.use_slots(0,11) end -- 203b8, before the next field
+		if f.hold==18 then music.band.stop() end -- 203b8, before the next field
 		if f.hold==0 then return true end -- 203e8 -> 3dd4
 	end
 	return false

@@ -449,6 +449,7 @@ int main(int argc, char** argv) {
 			session.frame_period_ns);
 	bool runloop_quit_requested = false;
 	BmsxExecutionProfile execution_start, execution_end;
+	BmsxApuProfile apu_start;
 
 	while (!g_signal_quit_requested &&
 			!session.shutdown_requested &&
@@ -472,6 +473,7 @@ int main(int argc, char** argv) {
 		frame_timing.record_frame = frame_timing.enabled && warmup_clock >= frame_timing.warmup_frames;
 		if (frame_timing.record_frame && frame_timing.report.retro_run.count == 0u) {
 			alsa_underruns_at_timing_start = audio_output_alsa_underruns();
+			if (session.apu_profile.read_profile) session.apu_profile.read_profile(&apu_start);
 		}
 		if (session.frame_time.callback) {
 			const retro_usec_t frame_time_usec = !unpaced_timeline && pacing.has_elapsed
@@ -591,6 +593,11 @@ int main(int argc, char** argv) {
 				frame_timing.warmup_frames,
 				profile_gx_upload);
 		if (frame_timing.report.retro_run.count != 0u) {
+			if (session.apu_profile.read_profile) {
+				BmsxApuProfile apu_end;
+				session.apu_profile.read_profile(&apu_end);
+				bmsx_frame_timing_print_apu(&apu_start, &apu_end);
+			}
 			if (profile_execution) {
 				const BmsxExecutionProfileInterval execution =
 					bmsx_execution_profile_delta(&execution_start, &execution_end);

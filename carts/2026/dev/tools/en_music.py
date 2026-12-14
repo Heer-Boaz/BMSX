@@ -6,30 +6,20 @@ An independent original EN start measures only the first-attack latency
 where the game issues a cue directly. The score events come from the ROM; no song audio or trace is packed.
 """
 from bisect import bisect_right
-import ctypes
-from itertools import groupby
-import os
 from pathlib import Path
 import struct
 import subprocess
 import tempfile
-import wave
-
-import numpy as np
-from music_bank import write_bank
+from music_bank import write_score
 from en_score import score_header, tracks, events
 from sound_bank import RATE, gain_q12
-from en_board_mix import mix_key, transfer
 
 TOOLS = Path(__file__).parent.resolve()
 PPQ = 96
-PREFIX = 768  # one 49.76 Hz presentation plus the command submission window
-# First two effect slots outside the score on both layouts; the field also
-# retains its four crowd strips. The source program selects the track by cue.
-SCORES = ((0x53, 'selection', 14), (0x65, 'foul', 10), (0x66, 'exit', 10),
-          (0x54, 'goal', 8), (0x79, 'goal2', 8), (0x7d, 'goal_call', 2),
-          (0x7e, 'even_goal', 2), (0x7f, 'super_goal', 2), (0x7a, 'penalty', 10),
-          (0x55, 'round_clear', 14), (0x7b, 'ending', 14), (0x56, 'game_over', 14))
+SCORES = ((0x53,'selection'), (0x65,'foul'), (0x66,'exit'),
+          (0x54,'goal'), (0x79,'goal2'), (0x7d,'goal_call'),
+          (0x7e,'even_goal'), (0x7f,'super_goal'), (0x7a,'penalty'),
+          (0x55,'round_clear'), (0x7b,'ending'), (0x56,'game_over'))
 MASTER_FADES = {0x53:0x97, 0x55:0x98, 0x7a:0x9d, 0x7b:0x9e}
 
 
@@ -101,237 +91,6 @@ def single_key(art):
     return struct.pack('>12I', *dirs)+data
 
 
-def pack_music(program, regions, out, machine, env):
-    en = regions['taito_en:audiocpu']
-    with tempfile.TemporaryDirectory(prefix='intcup94-instruments-') as name:
-        work = Path(name)
-        kernels = transfer(work, machine, env, RATE)
-        synth = compile_oscillator(work)
-        volume_curve = np.array([gain_q12(v) for v in range(256)], dtype=np.uint16)
-        for cue, stem, voices in SCORES:
-            p, = struct.unpack_from('>I', program, 0x7f948+4*cue)
-            kind, seq, volume = program[p:p+3]
-            assert kind == 0
-            fade = b''
-            if cue in MASTER_FADES:
-                release=MASTER_FADES[cue]
-                p, = struct.unpack_from('>I', program, 0x7f948+4*release)
-                assert program[p:p+5] == bytes((3,7,7,0x89,seq))
-                fade = program[p+5:p+9]
-                assert (fade[0],fade[1],fade[3]) == (volume,0,0)
-            tempo,length,repeat,controls,attacks = arrangement(en,seq)
-            pack_score(work, machine, env, kernels, synth, volume_curve, regions['taito_en:ensoniq'], out, stem,
-                       seq, volume, fade, tempo, length, repeat, voices, controls, attacks)
-
-
-def pack_score(work, machine, env, kernels, synth, volume_curve, region, out, stem,
-               seq, volume, fade, tempo, length, repeat, voices, controls, attacks):
-    den = PPQ*tempo
-    # Audition only the slice of each strip that can reach this key. A gate
-    # is not an envelope limit: unfinished keys grow their *own* window.
-    # The physical screen drives bench capture lengths, the EN drives pulses.
-    # Round up and include one original scanout at either dispatch edge.
-    def window(i, pulses):
-        tick, key, cursor, _ = attacks[i]
-        stream = controls[key[0]]
-        end = bisect_right(stream, tick+pulses, lo=cursor, key=lambda e:e[0])
-        return (*key, tuple((at-tick,op,v) for at,op,v in stream[cursor:end]))
-
-    pending = {}
-    def schedule(i, frames):
-        pulses = ((frames+2)*den*28296+60*1667875-1)//(60*1667875)
-        pending.setdefault((window(i,pulses),frames),[]).append(i)
-
-    for i,(_,_,_,gate) in enumerate(attacks):
-        schedule(i, (gate*3600+den-1)//den+120)
-    ids, waves, gates, selected = {}, [], [], [0]*len(attacks)
-    dispatch, probe, slew = 0, stem!='selection', []
-    while pending:
-        batch, pending = pending, {}
-        with (work/'keys.bin').open('wb') as f:
-            f.write(struct.pack('>BBHBB', seq, volume, len(batch), len(fade), probe)+fade)
-            for art,frames in batch:
-                single = single_key(art)
-                f.write(struct.pack('>HH',len(single),frames)+single)
-        limit = 60+sum(frames+10 for _,frames in batch)//58
-        subprocess.run([*machine,'-sound','none','-autoboot_script',str(TOOLS/'en_instrument.lua'),
-                        '-seconds_to_run',str(limit)],cwd=work,env=env,check=True)
-        if probe:
-            first, = struct.unpack('<I',(work/'attack_clock.bin').read_bytes())
-            dispatch = first-attacks[0][0]*60*44100//den
-            probe = False
-        if fade:
-            slew = master_fade(work)
-            fade = b''
-        for ((art,frames),uses),(pcm,stopped) in zip(batch.items(),
-                render_keys(work,region,kernels,synth,volume_curve,len(batch)),strict=True):
-            if pcm is None:
-                for i in uses: schedule(i,2*frames)
-                continue
-            # Beyond the last running ES oscillator, further strip writes
-            # cannot change this key, even if its shared DSP tail is audible.
-            last = (stopped*den+60*RATE-1)//(60*RATE)+(den+59*58)//(60*58)
-            ident = (*art[:6],tuple(c for c in art[6] if c[0]<=last))
-            if ident not in ids:
-                ids[ident] = len(waves)
-                waves.append(pcm)
-                gates.append(0)
-            k = ids[ident]
-            for i in uses:
-                selected[i] = k
-                gates[k] = max(gates[k],min(stopped,attacks[i][3]*60*RATE//den))
-    attacks = [(tick,key[0],idx) for (tick,key,_,_),idx in zip(attacks,selected,strict=True)]
-    # Last-to-next-loop tails compete for the same real voices. Bind all
-    # slot lifetimes once, at build time.
-    key_count = len(attacks)
-    waves, gates, attacks = instrument_chords(tempo, voices, gates, attacks, waves)
-    slots, perm, used = voice_slots(tempo, length, repeat, voices, gates, attacks, waves)
-    gains, boundaries = [], [0]
-    # An instrument atlas in patch order, NOT in playback order. One
-    # shared BADP seek table; the APU frame-count register ends each
-    # independently pitched/gated note before the next key's prefix.
-    with wave.open(str(out/f'ic_{stem}_keys.wav'),'wb') as bank:
-        bank.setparams((2,2,RATE,0,'NONE','not compressed'))
-        for pcm, frames in zip(waves,used,strict=True):
-            pcm=pcm[:frames]
-            peak=int(np.abs(pcm).max())
-            g=(peak+32766)//32767
-            gains.append(g)
-            bank.writeframesraw(bytes(4*PREFIX))
-            bank.writeframesraw((pcm//g).astype('<i2').tobytes())
-            boundaries.append(boundaries[-1]+PREFIX+len(pcm))
-    # Encode differences of exact sample positions, not independently rounded
-    # delays. A long conductor and simultaneous notes still use one word per attack.
-    loop, carry = divmod(length*60*44100, den)
-    if not repeat: loop, carry = 0, 0
-    sequence=((dispatch+tick*60*44100//den,key,role) for (tick,_,key),role in zip(attacks,slots,strict=True))
-    write_bank(out/f'ic_{stem}_music.bin',loop,carry,den,PREFIX,RATE,voices,gains,boundaries,perm,
-               sequence,len(attacks),slew)
-    print(stem, 'music: BPM, pulses, keys, patches, issued attacks, slots, stereo frames:',
-          tempo,length,key_count,len(waves),len(attacks),voices,sum(used)+len(waves)*PREFIX, 'EN dispatch samples:',dispatch)
-
-
-def compile_oscillator(work):
-    # No extra sample-ROM copy; Python owns it for the duration of the build.
-    lib = work/'es_key.so'
-    subprocess.run([os.environ.get('CC','cc'),'-std=c99','-O2','-fPIC','-shared',
-                    str(TOOLS/'es_instrument.c'),'-o',lib],check=True)
-    synth = ctypes.CDLL(str(lib)).es_key
-    synth.argtypes = [ctypes.c_char_p,ctypes.c_uint,ctypes.c_void_p,ctypes.c_char_p,ctypes.c_size_t,ctypes.c_void_p]
-    synth.restype = ctypes.c_uint32
-    return synth
-
-
-def render_keys(work, region, kernels, synth, volume_curve, count):
-    d = (work/'oscillators.bin').read_bytes()
-    records = np.frombuffer(d, dtype=[('at','<u4'),('slot','u1'),('reg','u1'),('word','<u2')])
-    ends, = np.nonzero(records['slot']==255)
-    assert len(ends)==count and ends[-1]==len(records)-1, 'incomplete isolated EN instrument bank'
-    transforms = {}
-    first = 0
-    for last in ends:
-        frames = int(records[last]['at'])
-        ports = np.zeros((frames,8),dtype=np.int32)
-        stopped=synth(region,len(region)//(2<<20)-1,volume_curve.ctypes.data,d[8*first:8*(last+1)],int(last-first+1),ports.ctypes.data)
-        # A non-looping ES layer ends on phase crossing END, even when
-        # the firmware never writes STOP. Include that path as well as key-off.
-        first = last+1
-        if stopped==frames:
-            yield None,stopped
-            continue
-        pcm=mix_key(ports[:stopped],kernels,transforms)
-        # Values below one output PCM unit round to silence at normal bus gain.
-        audible, = np.nonzero(np.any(np.abs(pcm)>=4096, axis=1))
-        yield pcm[:audible[-1]+1].copy(),stopped
-
-
-def instrument_chords(tempo, voices, gates, attacks, waves):
-    # A key may not be stolen while held. The next key must also be able to
-    # occupy a slot during its silent lead. When these intervals don't fit,
-    # render only simultaneous keys of the SAME instrument lane as one
-    # chord before considering any other simultaneous attacks.
-    changes = []
-    for pulse,_,key in attacks:
-        at = pulse*60*RATE//(PPQ*tempo)
-        changes.extend(((at-PREFIX,1),(at+gates[key],-1)))
-    held = 0
-    for _,delta in sorted(changes):
-        held += delta
-        if held > voices: break
-    else:
-        return waves, gates, attacks
-    # First keep instrumental lanes independent. At a goal eight music
-    # slots coexist with the long two-part shout, two PA slots and four
-    # stands. When held attacks still exceed eight, bind only simultaneous
-    # keys crossing that exact pressure point. Never join consecutive notes
-    # or replace a phrase/measure with a recording.
-    strikes=[(pulse,lane,tuple(k for _,_,k in group))
-             for (pulse,lane),group in groupby(attacks,key=lambda a:a[:2])]
-    while True:
-        intervals=[(pulse*60*RATE//(PPQ*tempo)-PREFIX,
-                    pulse*60*RATE//(PPQ*tempo)+max(gates[k] for k in chord))
-                   for pulse,lane,chord in strikes]
-        active=[]
-        for i,(begin,end) in enumerate(intervals):
-            active=[j for j in active if intervals[j][1]>begin]
-            active.append(i)
-            if len(active)>voices:break
-        else:break
-        # Same onset; prefer similar releases to keep independent tails.
-        _,a,b=min((abs(intervals[j][1]-intervals[k][1]),j,k)
-                  for n,j in enumerate(active) for k in active[n+1:] if strikes[j][0]==strikes[k][0])
-        pulse,lane,chord=strikes[a]
-        strikes[a]=(pulse,lane,chord+strikes[b][2])
-        del strikes[b]
-    bank, holds, score, groups = [], [], [], {}
-    for pulse,lane,chord in strikes:
-        if chord not in groups:
-            groups[chord] = len(bank)
-            if len(chord) == 1:
-                bank.append(waves[chord[0]])
-            else:
-                pcm = np.zeros((max(len(waves[k]) for k in chord),2), dtype=np.int32)
-                for k in chord: pcm[:len(waves[k])] += waves[k]
-                bank.append(pcm)
-            holds.append(max(gates[k] for k in chord))
-        score.append((pulse,lane,groups[chord]))
-    return bank, holds, score
-
-
-def voice_slots(tempo, length, repeat, voices, gates, attacks, waves):
-    # Reclaim the quietest released tail, never a held key or chord.
-    starts = [p*60*RATE//(PPQ*tempo) for p,_,_ in attacks]
-    period = length*60*RATE//(PPQ*tempo)
-    tails = [np.maximum.accumulate(np.abs(pcm).max(axis=1)[::-1])[::-1] for pcm in waves]
-    keep = [len(waves[k]) for _,_,k in attacks]
-    active = []
-    for loop in range(3 if repeat else 1):
-        for i, (_,_,key) in enumerate(attacks):
-            at = loop*period+starts[i]-PREFIX
-            active = [(j,s,k) for j,s,k in active if at<s+len(waves[k])]
-            if len(active)==voices:
-                _,j,s,k = min((int(tails[k][at-s]),j,s,k) for j,s,k in active if at>=s+gates[k])
-                if loop>0 or not repeat: keep[j]=min(keep[j], at-s)
-                active.remove((j,s,k))
-            active.append((i,at+PREFIX,key))
-    # Linear coloring is optimal for these intervals. Tails crossing E9
-    # occupy the first slots at the left boundary. Return the permutation
-    # taking those roles to their physical slots at the right boundary.
-    intervals=[(s-PREFIX, s+d) for s,d in zip(starts,keep,strict=True)]
-    left=intervals[0][0]
-    crossing=[i for i,(_,end) in enumerate(intervals) if repeat and end-period>left]
-    busy=[intervals[i][1]-period for i in crossing]+[left]*(voices-len(crossing))
-    slots=[]
-    for begin,end in intervals:
-        slot=next(j for j,t in enumerate(busy) if t<=begin)
-        busy[slot]=end;slots.append(slot)
-    perm=[slots[i] for i in crossing]
-    if repeat: perm.extend(sorted(set(range(voices))-set(perm)))
-    used=[0]*len(waves)
-    for (_,_,k),d in zip(attacks,keep,strict=True): used[k]=max(used[k],d)
-    return slots,perm,used
-
-
 def master_fade(work):
     # Drive 89 on a flat sustained EN strip, not on the music. Its stereo
     # volume latch gives the normalized transfer curve for the APU mixer.
@@ -344,3 +103,84 @@ def master_fade(work):
         if not curve or gain!=curve[-1][1]: curve.append((at,gain))
     assert curve[0]==(0,4096) and curve[-1][1]==0
     return curve
+
+
+def layers(work, instruments):
+    # A quiet attack can open over several updates. Take the peak levels
+    # of each layer during its isolated onset, not just its first write.
+    regs = [0]*13
+    live = {}
+    result = []
+    with (work/'oscillators.bin').open('rb') as f:
+        while record := f.read(8):
+            at,slot,reg,value = struct.unpack('<IBBH',record)
+            if slot==255:
+                yield result
+                result=[]
+                live.clear()
+                continue
+            regs[reg]=value
+            if reg==0:
+                if value&3:
+                    live.pop(slot,None)
+                else:
+                    ident=instruments.add(regs[12],regs[1],regs[10]<<16|regs[11],
+                                          regs[2]<<16|regs[3],regs[4]<<16|regs[5],value)
+                    layer=[at*44100//RATE,ident,regs[8],regs[9],bool(value&8)]
+                    live[slot]=layer
+                    result.append(layer)
+            elif reg in (8,9) and slot in live:
+                layer=live[slot]
+                layer[reg-6]=max(layer[reg-6],value)
+
+
+def score_data(program,en,cue):
+    p,=struct.unpack_from('>I',program,0x7f948+4*cue)
+    kind,seq,volume=program[p:p+3]
+    assert kind==0
+    fade=b''
+    if cue in MASTER_FADES:
+        p,=struct.unpack_from('>I',program,0x7f948+4*MASTER_FADES[cue])
+        assert program[p:p+5]==bytes((3,7,7,0x89,seq))
+        fade=program[p+5:p+9]
+    tempo,length,repeat,_,attacks=arrangement(en,seq)
+    return seq,volume,fade,tempo,length,repeat,attacks
+
+
+def compile_score(work, out, stem, instruments, data):
+    _,_,fade,tempo,length,repeat,attacks=data
+    den=PPQ*tempo
+    dispatch=0
+    if stem!='selection':
+        first,=struct.unpack('<I',(work/'attack_clock.bin').read_bytes())
+        dispatch=first-attacks[0][0]*60*44100//den
+    keys=dict.fromkeys(key for _,key,_,_ in attacks)
+    patches=dict(zip(keys,layers(work,instruments),strict=True))
+    notes=[]
+    for pulse,key,_,gate in attacks:
+        at=dispatch+pulse*60*44100//den
+        for delay,patch,left,right,loop in patches[key]:
+            # Finite percussion and speech end at the waveform boundary.
+            duration=(pulse+gate)*60*44100//den-pulse*60*44100//den if loop else 0
+            levels=gain_q12(left>>8)*4 | (gain_q12(right>>8)*4)<<16
+            notes.append((at+delay,patch,duration,levels))
+    period,carry=divmod(length*60*44100,den) if repeat else (0,0)
+    write_score(out/f'ic_{stem}_music.bin',period,carry,den,notes,master_fade(work) if fade else [])
+
+
+def pack_music(program, regions, out, machine, env, instruments):
+    en=regions['taito_en:audiocpu']
+    for cue,stem in SCORES:
+        data=score_data(program,en,cue)
+        seq,volume,fade,_,_,_,attacks=data
+        keys=dict.fromkeys(key for _,key,_,_ in attacks)
+        with tempfile.TemporaryDirectory(prefix='2026-patches-') as name:
+            work=Path(name)
+            with (work/'keys.bin').open('wb') as f:
+                f.write(struct.pack('>BBHBB',seq,volume,len(keys),len(fade),stem!='selection')+fade)
+                for key in keys:
+                    single=single_key((*key,()))
+                    f.write(struct.pack('>HH',len(single),18)+single)
+            subprocess.run([*machine,'-sound','none','-autoboot_script',str(TOOLS/'en_instrument.lua'),
+                            '-seconds_to_run',str(60+len(keys)*28//58)],cwd=work,env=env,check=True)
+            compile_score(work,out,stem,instruments,data)

@@ -4,6 +4,7 @@ local controls<const> = require('game/controls')
 local available<const> = require('game/relations').available
 local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local slide<const> = require('content/announcements').slide
@@ -72,7 +73,7 @@ end
 -- on the same actor. The two counts have different owners.
 local run<const> = function(match,restart)
 	local offender<const>,c<const> = restart.offender,match.tracking
-	sound.use_slots(music.foul.voices,11);sound.play(0x38)
+	sound.play(0x38)
 	while not available(offender) do wait() end -- 1aca2, before showing the card
 	local team<const> = match.teams[offender.side]
 	offender.fouls=(offender.fouls+1)&255;team.fouls=(team.fouls+1)&255
@@ -83,7 +84,7 @@ local run<const> = function(match,restart)
 	offender.set_task=coroutine.wrap(offender.receive_card)
 	restart.card_requested=true
 	-- 1af9c: FOUL begins on the yellow decision, not on the card pose.
-	if not restart.red then music.band.start(music.foul,apu.sample_sequence()) end
+	if not restart.red then music.band.start(music.foul,*sample_sequence) end
 	announce(restart,10,3);repeat wait() until not restart.banner
 	if not restart.red then
 		-- Task 31: first announcement acknowledged at +124; its second
@@ -107,7 +108,7 @@ local run<const> = function(match,restart)
 		for i=1,281 do if restart.protesters==0 then break end;wait() end
 		for i=1,120 do wait() end
 		-- 1b0f2..1b10c: the protest crowd stops; EXIT begins here.
-		stands.stop(0x2f);music.band.start(music.exit,apu.sample_sequence())
+		stands.stop(0x2f);music.band.start(music.exit,*sample_sequence)
 		team.dismissals=team.dismissals+1
 		restart.release_actor=true;announce(restart,13,0x4d)
 		while not restart.exited do wait() end
@@ -116,7 +117,6 @@ local run<const> = function(match,restart)
 		for i=1,restart.exit_wait+2 do wait() end
 		dismiss(match,offender);music.band.stop() -- 1b186
 	end
-	sound.use_slots(0,11)
 	for i=1,30 do wait() end
 	restart.closeup=false;restart.ready=true
 end

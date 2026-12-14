@@ -17,6 +17,17 @@ public:
 	size_t queuedFrames() const;
 	i64 firstFrameSequence() const;
 	void write(const i16* samples, size_t frameCount, i64 startSequence);
+	void writeFrame(u32 pair, i64 sequence) {
+		if (!m_queuedFrames) m_firstFrameSequence = sequence;
+		const size_t write = (m_readFrame + m_queuedFrames) % APU_OUTPUT_RING_CAPACITY_FRAMES;
+		m_queue[write * 2] = static_cast<i16>(pair);
+		m_queue[write * 2 + 1] = static_cast<i16>(pair >> 16);
+		if (m_queuedFrames < APU_OUTPUT_RING_CAPACITY_FRAMES) ++m_queuedFrames;
+		else {
+			m_readFrame = (write + 1) % APU_OUTPUT_RING_CAPACITY_FRAMES;
+			++m_firstFrameSequence;
+		}
+	}
 	u32 readFramePacked();
 
 private:

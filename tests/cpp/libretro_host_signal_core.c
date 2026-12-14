@@ -15,6 +15,15 @@ static bool content_loaded;
 static unsigned execution_reads;
 
 static void RETRO_CALLCONV read_guest_progress(BmsxGuestProgress* output) { *output = guest_progress; }
+static void RETRO_CALLCONV read_apu_profile(BmsxApuProfile* output) {
+	*output = (BmsxApuProfile){
+		.sequence = guest_progress.tick_sequence * 882,
+		.frames = guest_progress.tick_sequence * 882,
+		.voice_frames = guest_progress.tick_sequence * 1764,
+		.render_ns = frames * 1234,
+		.transfer_words = frames * 16,
+	};
+}
 static int32_t RETRO_CALLCONV read_execution_domain(void) { return frames >= 2u ? 0 : -1; }
 static void RETRO_CALLCONV guest_key_event(bool down, unsigned key, uint32_t character, uint16_t modifiers) {
 	(void)character;
@@ -54,6 +63,8 @@ void retro_init(void) {
 	if (guest_timing != NULL) {
 		BmsxExecutionDomainInterface domain = {read_execution_domain};
 		BmsxGuestProgressInterface progress = {read_guest_progress};
+		BmsxApuProfileInterface apu = {read_apu_profile};
+		environment(BMSX_ENVIRONMENT_SET_APU_PROFILE_INTERFACE, &apu);
 		struct retro_keyboard_callback keyboard = {guest_key_event};
 		environment(BMSX_ENVIRONMENT_SET_EXECUTION_DOMAIN_INTERFACE, &domain);
 		environment(BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE, &progress);

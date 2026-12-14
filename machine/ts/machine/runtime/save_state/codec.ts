@@ -6,8 +6,7 @@ import type { MachineSaveState } from '../../save_state';
 import type { CpuRuntimeState } from '../../cpu/cpu';
 import type { IrqControllerState } from '../../devices/irq/save_state';
 import type { CartridgeCardState, CartridgeControllerState, CartridgeMailboxState } from '../../devices/cartridge/contracts';
-import type { AudioControllerState, ApuBadpDecoderSaveState, ApuBiquadFilterState, ApuOutputState, ApuOutputVoiceState, ApuSampleTransferState } from '../../devices/audio/save_state';
-import type { ApuCommandFifoState } from '../../devices/audio/command_fifo';
+import type { ApuQueueState, ApuTransferState, ApuEffectsState, ApuVoiceState, AudioControllerState } from '../../devices/audio/save_state';
 import type { DmaControllerState } from '../../devices/dma/controller';
 import type { DmaChannelState } from '../../devices/dma/registers';
 import type { GeometryControllerPhase } from '../../devices/geometry/contracts';
@@ -32,7 +31,7 @@ import type { FrameState } from '../frame/state';
 import type { RuntimeSaveMachineState } from '../save_machine_state';
 import type { RuntimeSaveState } from '../save_state';
 import type { ExecutionDomainId } from '../../../spec/blua32/execution_domain';
-import { APU_COMMAND_FIFO_CAPACITY, APU_COMMAND_FIFO_REGISTER_WORD_COUNT, APU_PARAMETER_REGISTER_COUNT, APU_SAMPLE_RAM_BYTES, APU_SLOT_COUNT, APU_SLOT_REGISTER_WORD_COUNT, APU_TRANSFER_FIFO_WORD_CAPACITY } from '../../../spec/audio/apu';
+import { APU_SAMPLE_RAM_BYTES } from '../../../spec/audio/apu';
 import { GEOMETRY_CONTROLLER_REGISTER_COUNT, GEO_OVERLAP2D_INSTANCE_WORDS, GEO_SAT2_MAX_POLY_VERTICES,
 	GEO_SAT2_RESULT_BYTES, GEO_XFORM2_AABB_BYTES, GEO_XFORM2_MAX_VERTICES, GEO_VERTEX2_BYTES } from '../../devices/geometry/contracts';
 import { IO_WORD_SIZE } from '../../../spec/bmsx/memory_map';
@@ -744,173 +743,185 @@ function readGxGteState(reader: BinaryReader): GxGteState {
 	};
 }
 
-function writeApuBiquadFilterState(writer: BinarySink, state: ApuBiquadFilterState): void {
-	writer.i32(state.l1);
-	writer.i32(state.l2);
-	writer.i32(state.r1);
-	writer.i32(state.r2);
-}
-
-function readApuBiquadFilterState(reader: BinaryReader): ApuBiquadFilterState {
-	return {
-		l1: reader.i32(),
-		l2: reader.i32(),
-		r1: reader.i32(),
-		r2: reader.i32(),
-	};
-}
-
-function writeApuBadpDecoderSaveState(writer: BinarySink, state: ApuBadpDecoderSaveState): void {
-	writer.i32s(state.predictors);
-	writer.i32s(state.stepIndices);
-	writer.u32(state.nextFrame);
-	writer.u32(state.blockEnd);
-	writer.u32(state.blockFrames);
-	writer.u32(state.blockFrameIndex);
-	writer.u32(state.payloadOffset);
-	writer.u32(state.nibbleCursor);
-	writer.i64(state.decodedFrame);
-	writer.i16(state.decodedLeft);
-	writer.i16(state.decodedRight);
-	writer.i64(state.previousDecodedFrame);
-	writer.i16(state.previousDecodedLeft);
-	writer.i16(state.previousDecodedRight);
-}
-
-function readApuBadpDecoderSaveState(reader: BinaryReader): ApuBadpDecoderSaveState {
-	return {
-		predictors: reader.i32s(2),
-		stepIndices: reader.i32s(2),
-		nextFrame: reader.u32(),
-		blockEnd: reader.u32(),
-		blockFrames: reader.u32(),
-		blockFrameIndex: reader.u32(),
-		payloadOffset: reader.u32(),
-		nibbleCursor: reader.u32(),
-		decodedFrame: reader.i64(),
-		decodedLeft: reader.i16(),
-		decodedRight: reader.i16(),
-		previousDecodedFrame: reader.i64(),
-		previousDecodedLeft: reader.i16(),
-		previousDecodedRight: reader.i16(),
-	};
-}
-
-function writeApuOutputVoiceState(writer: BinarySink, state: ApuOutputVoiceState): void {
-	writer.u32(state.slot);
-	writer.i64(state.cursorQ16);
-	writer.i32(state.phaseRemainder);
-	writer.i32(state.gainQ12);
-	writer.i32(state.fadeStepQ12);
-	writer.i32(state.fadeStepRemainder);
-	writer.u32(state.fadeError);
-	writer.u32(state.fadeSamplesRemaining);
-	writer.u32(state.fadeSamplesTotal);
-	writeApuBiquadFilterState(writer, state.filter);
-	writeApuBadpDecoderSaveState(writer, state.badp);
-}
-
-function readApuOutputVoiceState(reader: BinaryReader): ApuOutputVoiceState {
-	return {
-		slot: reader.u32(),
-		cursorQ16: reader.i64(),
-		phaseRemainder: reader.i32(),
-		gainQ12: reader.i32(),
-		fadeStepQ12: reader.i32(),
-		fadeStepRemainder: reader.i32(),
-		fadeError: reader.u32(),
-		fadeSamplesRemaining: reader.u32(),
-		fadeSamplesTotal: reader.u32(),
-		filter: readApuBiquadFilterState(reader),
-		badp: readApuBadpDecoderSaveState(reader),
-	};
-}
-
-function writeApuCommandFifoState(writer: BinarySink, state: ApuCommandFifoState): void {
-	writer.u32s(state.commands);
-	writer.u32s(state.registerWords);
-	writer.u32(state.readIndex);
-	writer.u32(state.writeIndex);
+function writeApuQueueState(writer: BinarySink, state: ApuQueueState): void {
+	writer.u32(state.time);
+	writer.u32(state.dest);
+	writer.u32(state.head);
 	writer.u32(state.count);
+	writer.u32(state.taken);
+	writer.u32(state.purge);
 }
 
-function readApuCommandFifoState(reader: BinaryReader): ApuCommandFifoState {
+function readApuQueueState(reader: BinaryReader): ApuQueueState {
 	return {
-		commands: reader.u32s(APU_COMMAND_FIFO_CAPACITY),
-		registerWords: reader.u32s(APU_COMMAND_FIFO_REGISTER_WORD_COUNT),
-		readIndex: reader.u32(),
-		writeIndex: reader.u32(),
+		time: reader.u32(),
+		dest: reader.u32(),
+		head: reader.u32(),
 		count: reader.u32(),
+		taken: reader.u32(),
+		purge: reader.u32(),
 	};
 }
 
-function writeApuSampleTransferState(writer: BinarySink, state: ApuSampleTransferState): void {
-	writer.u32s(state.fifoWords);
-	writer.u32(state.fifoReadIndex);
-	writer.u32(state.fifoWriteIndex);
-	writer.u32(state.fifoCount);
-	writer.u32(state.transferAddressWord);
-	writer.u32(state.transferDataWord);
-	writer.u32(state.transferControlWord);
-	writer.u32(state.currentAddress);
-	writer.i64(state.timingCarry);
-	writer.u32(state.scheduledWords);
-	writer.i64(state.scheduledCycles);
+function writeApuTransferState(writer: BinarySink, state: ApuTransferState): void {
+	writer.u32s(state.fifo);
+	writer.u32(state.head);
+	writer.u32(state.count);
+	writer.u32(state.address);
+	writer.u32(state.mode);
+	writer.u32(state.remaining);
+	writer.u32(state.decoder);
+	writer.u32(state.reserved);
+	writer.u32(state.stop);
+	writer.u32s(state.download);
 }
 
-function readApuSampleTransferState(reader: BinaryReader): ApuSampleTransferState {
+function readApuTransferState(reader: BinaryReader): ApuTransferState {
 	return {
-		fifoWords: reader.u32s(APU_TRANSFER_FIFO_WORD_CAPACITY),
-		fifoReadIndex: reader.u32(),
-		fifoWriteIndex: reader.u32(),
-		fifoCount: reader.u32(),
-		transferAddressWord: reader.u32(),
-		transferDataWord: reader.u32(),
-		transferControlWord: reader.u32(),
-		currentAddress: reader.u32(),
-		timingCarry: reader.i64(),
-		scheduledWords: reader.u32(),
-		scheduledCycles: reader.i64(),
+		fifo: reader.u32Array(48),
+		head: reader.u32(),
+		count: reader.u32(),
+		address: reader.u32(),
+		mode: reader.u32(),
+		remaining: reader.u32(),
+		decoder: reader.u32(),
+		reserved: reader.u32(),
+		stop: reader.u32(),
+		download: reader.u32Array(24),
+	};
+}
+
+function writeApuEffectsState(writer: BinarySink, state: ApuEffectsState): void {
+	writer.u32s(state.registers);
+	writer.u32(state.headA);
+	writer.u32(state.headB);
+	writer.u32(state.phase);
+	for (const value of state.previous) writer.i32(value);
+	for (const value of state.damped) writer.i32(value);
+	for (const value of state.writes) writer.i32(value);
+}
+
+function readApuEffectsState(reader: BinaryReader): ApuEffectsState {
+	return {
+		registers: reader.u32Array(17),
+		headA: reader.u32(),
+		headB: reader.u32(),
+		phase: reader.u32(),
+		previous: Int32Array.from({ length: 2 }, () => reader.i32()),
+		damped: Int32Array.from({ length: 4 }, () => reader.i32()),
+		writes: Int32Array.from({ length: 8 }, () => reader.i32()),
+	};
+}
+
+function writeApuVoiceState(writer: BinarySink, state: ApuVoiceState): void {
+	writer.u32s(state.words);
+	writer.u32(state.bank);
+	writer.i64(state.position);
+	writer.i32(state.remainder);
+	writer.i32(state.step);
+	writer.i32(state.gain);
+	writer.u32(state.level);
+	writer.u32(state.stage);
+	writer.u32(state.reflected);
+	writer.u32(state.exitLoop);
+	writer.u32(state.fadeLength);
+	writer.u32(state.fadeLeft);
+	writer.i32(state.fadeStep);
+	writer.i32(state.fadeRest);
+	writer.u32(state.fadeError);
+	writer.i32(state.z1);
+	writer.i32(state.z2);
+	writer.u32(state.decoder);
+	writer.u32(state.nextCode);
+	writer.u32(state.publishedPos);
+	writer.u32(state.publishedFrac);
+	writer.u32(state.publishedEnv);
+	writer.u32(state.publishedStep);
+	writer.u32(state.endTag);
+	writer.u32(state.endTime);
+}
+
+function readApuVoiceState(reader: BinaryReader): ApuVoiceState {
+	return {
+		words: reader.u32Array(64),
+		bank: reader.u32(),
+		position: reader.i64(),
+		remainder: reader.i32(),
+		step: reader.i32(),
+		gain: reader.i32(),
+		level: reader.u32(),
+		stage: reader.u32(),
+		reflected: reader.u32(),
+		exitLoop: reader.u32(),
+		fadeLength: reader.u32(),
+		fadeLeft: reader.u32(),
+		fadeStep: reader.i32(),
+		fadeRest: reader.i32(),
+		fadeError: reader.u32(),
+		z1: reader.i32(),
+		z2: reader.i32(),
+		decoder: reader.u32(),
+		nextCode: reader.u32(),
+		publishedPos: reader.u32(),
+		publishedFrac: reader.u32(),
+		publishedEnv: reader.u32(),
+		publishedStep: reader.u32(),
+		endTag: reader.u32(),
+		endTime: reader.u32(),
 	};
 }
 
 function writeAudioControllerState(writer: BinarySink, state: AudioControllerState): void {
-	writer.u32s(state.registerWords);
-	writeApuCommandFifoState(writer, state.commandFifo);
-	writer.u32(state.eventSequence);
-	writer.u32(state.eventKind);
-	writer.u32(state.eventSlot);
-	writer.u32(state.eventSourceAddr);
-	writer.u32s(state.slotPhases);
-	writer.u32s(state.slotRegisterWords);
-	writer.bytes(state.sampleRam);
-	writeApuSampleTransferState(writer, state.sampleTransfer);
-	writeApuOutputState(writer, state.output);
+	writer.u32s(state.registers);
+	writeApuQueueState(writer, state.music);
+	writeApuQueueState(writer, state.live);
+	writer.u32s(state.musicWords);
+	writer.u32s(state.liveWords);
+	writeApuTransferState(writer, state.transfer);
+	writeApuEffectsState(writer, state.effects);
+	for (const value of state.voices) writeApuVoiceState(writer, value);
+	writer.u32(state.active);
+	writer.u32(state.paused);
+	writer.u32(state.ended);
+	writer.u32(state.marked);
+	writer.u32(state.late);
+	writer.u32(state.alarmArmed);
+	writer.u32(state.dac);
 	writer.i64(state.sampleCarry);
 	writer.i64(state.sampleSequence);
-	writer.u32(state.apuStatus);
 	writer.u32(state.apuFaultCode);
 	writer.u32(state.apuFaultDetail);
+	writer.bytes(state.sampleRam);
+	writer.u32(state.raised);
+	writer.u32(state.newEnd);
+	writer.u32(state.newMark);
 }
 
 function readAudioControllerState(reader: BinaryReader): AudioControllerState {
 	return {
-		registerWords: reader.u32s(APU_PARAMETER_REGISTER_COUNT),
-		commandFifo: readApuCommandFifoState(reader),
-		eventSequence: reader.u32(),
-		eventKind: reader.u32(),
-		eventSlot: reader.u32(),
-		eventSourceAddr: reader.u32(),
-		slotPhases: reader.u32s(APU_SLOT_COUNT),
-		slotRegisterWords: reader.u32s(APU_SLOT_REGISTER_WORD_COUNT),
-		sampleRam: reader.bytes(APU_SAMPLE_RAM_BYTES),
-		sampleTransfer: readApuSampleTransferState(reader),
-		output: readApuOutputState(reader),
+		registers: reader.u32Array(57),
+		music: readApuQueueState(reader),
+		live: readApuQueueState(reader),
+		musicWords: reader.u32Array(768),
+		liveWords: reader.u32Array(96),
+		transfer: readApuTransferState(reader),
+		effects: readApuEffectsState(reader),
+		voices: Array.from({ length: 32 }, () => readApuVoiceState(reader)),
+		active: reader.u32(),
+		paused: reader.u32(),
+		ended: reader.u32(),
+		marked: reader.u32(),
+		late: reader.u32(),
+		alarmArmed: reader.u32(),
+		dac: reader.u32(),
 		sampleCarry: reader.i64(),
 		sampleSequence: reader.i64(),
-		apuStatus: reader.u32(),
 		apuFaultCode: reader.u32(),
 		apuFaultDetail: reader.u32(),
+		sampleRam: reader.bytes(APU_SAMPLE_RAM_BYTES),
+		raised: reader.u32(),
+		newEnd: reader.u32(),
+		newMark: reader.u32(),
 	};
 }
 
@@ -1229,19 +1240,6 @@ function readInputControllerRegisterState(reader: BinaryReader): InputController
 		outputIntensityQ16: reader.u32(),
 		outputDurationMs: reader.u32(),
 		outputStatus: reader.u32(),
-	};
-}
-
-function writeApuOutputState(writer: BinarySink, state: ApuOutputState): void {
-	writer.u32(state.voices.length);
-	for (const value of state.voices) {
-		writeApuOutputVoiceState(writer, value);
-	}
-}
-
-function readApuOutputState(reader: BinaryReader): ApuOutputState {
-	return {
-		voices: reader.array(readApuOutputVoiceState),
 	};
 }
 

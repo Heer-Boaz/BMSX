@@ -23,10 +23,22 @@ export function emitRomDocuments(symbols: readonly RomAssetSymbol[], lines: stri
 	const pending = new Set<RomAssetSymbol>();
 	const emitted = new Set<RomAssetSymbol>();
 	for (const symbol of symbols) byId.set(`${symbol.assetType}:${symbol.assetId}`, symbol);
-	// Consumers can refer to these types even if a particular cartridge
-	// supplies no matching resources. Only references allocate storage.
-	lines.push('struct rom_audio', 'addr: word', 'bytes: word', 'priority: word', 'category: string', 'end',
+	// Use linked ROM addresses for sample planes; the codec reads only raw bytes.
+	lines.push('struct rom_audio', 'addr: word', 'bytes: word', 'priority: word', 'category: string',
+		'frames: word', 'hz: word', 'channels: word', 'plane_bytes: word', 'badp: word',
+		'loop_start: word', 'loop_end: word', 'loop_left: word', 'loop_right: word', 'end',
 		'struct rom_span', 'addr: word', 'bytes: word', 'end');
+	for (const symbol of symbols) {
+		const audio = symbol.audio;
+		if (!audio) continue;
+		const name = symbol.name;
+		lines.push(`rodata ref_${name}: rom_audio = {`,
+			`addr = assets.${name}_addr, bytes = assets.${name}_len, priority = ${audio.priority}, category = ${quoteLuaString(audio.audiotype)},`,
+			`frames = ${audio.frames}, hz = ${audio.sampleRate}, channels = ${audio.channels}, plane_bytes = ${audio.planeBytes}, badp = ${audio.format === 'badp' ? 1 : 0},`,
+			`loop_start = ${audio.loopStartFrame}, loop_end = ${audio.loopEndFrame}, loop_left = ${audio.loopLeft}, loop_right = ${audio.loopRight} }`,
+			`assets.${name} = ref_${name}`);
+		emitted.add(symbol);
+	}
 	function reference(key: string, path: string): string {
 		const [id, field] = key.split('#');
 		const target = byId.get(id);
@@ -54,11 +66,7 @@ export function emitRomDocuments(symbols: readonly RomAssetSymbol[], lines: stri
 		// reference the final link expressions even when the tail moves.
 		if (!emitted.has(target)) {
 			emitted.add(target);
-			if (target.audio) {
-				lines.push(`rodata ref_${name}: rom_audio = { addr = assets.${name}_addr, bytes = assets.${name}_len, priority = ${target.audio.priority}, category = ${quoteLuaString(target.audio.audiotype)} }`);
-			} else {
-				lines.push(`rodata ref_${name}: rom_span = { addr = assets.${name}_addr, bytes = assets.${name}_len }`);
-			}
+			lines.push(`rodata ref_${name}: rom_span = { addr = assets.${name}_addr, bytes = assets.${name}_len }`);
 		}
 		return 'ref_' + name;
 	}

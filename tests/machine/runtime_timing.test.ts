@@ -6,28 +6,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-	IO_APU_CMD,
-	IO_APU_GAIN_Q12,
-	IO_APU_GENERATOR_DUTY_Q12,
-	IO_APU_GENERATOR_KIND,
-	IO_APU_RATE_STEP_Q16,
-	IO_APU_SLOT,
-	IO_APU_SOURCE_CHANNELS,
-	IO_APU_SOURCE_FRAME_COUNT,
-	IO_APU_SOURCE_LOOP_END_SAMPLE,
-	IO_APU_SOURCE_SAMPLE_RATE_HZ,
+	IO_APU_MUSIC_DEST,
+	IO_APU_MUSIC_DATA,
 	IO_GX_GPU_GP1,
 	IO_INP_CTRL,
 	IO_INP_STATUS,
 	IO_IRQ_FLAGS,
 	IRQ_VBLANK,
 } from '../../machine/ts/spec/bmsx/io';
-import {
-	APU_CMD_PLAY,
-	APU_GAIN_Q12_ONE,
-	APU_GENERATOR_SQUARE,
-	APU_RATE_STEP_Q16_ONE,
-} from '../../machine/ts/spec/audio/apu';
 import {
 	GX_GPU_GP1_DISPLAY_MODE,
 	GX_GPU_GP1_VERTICAL_DISPLAY_RANGE,
@@ -64,7 +50,6 @@ import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
 import {
 	DEVICE_SERVICE_APU,
-	DEVICE_SERVICE_APU_TRANSFER,
 	DEVICE_SERVICE_DMA,
 	DEVICE_SERVICE_GEO,
 	DEVICE_SERVICE_GPU,
@@ -109,7 +94,6 @@ function createTimingRuntime(cpuHz = 5_000_000): Runtime {
 
 function cancelAudioServices(runtime: Runtime): void {
 	runtime.machine.scheduler.cancelDeviceService(DEVICE_SERVICE_APU);
-	runtime.machine.scheduler.cancelDeviceService(DEVICE_SERVICE_APU_TRANSFER);
 }
 
 test('runtime checkpoints require a published CPU and scheduler state before changing any owner', () => {
@@ -810,16 +794,13 @@ test('PCRTC retains frame cycle budgets above a signed 32-bit CPU slice', () => 
 test('VBlank reset and runtime restore preserve the active APU clock domain', () => {
 	const runtime = createTimingRuntime();
 	const memory = runtime.machine.memory;
-	memory.writeMappedU32LE(IO_APU_SOURCE_SAMPLE_RATE_HZ, runtime.timing.cpuHz);
-	memory.writeMappedU32LE(IO_APU_SOURCE_CHANNELS, 1);
-	memory.writeMappedU32LE(IO_APU_SOURCE_FRAME_COUNT, 2);
-	memory.writeMappedU32LE(IO_APU_SOURCE_LOOP_END_SAMPLE, 2);
-	memory.writeMappedU32LE(IO_APU_RATE_STEP_Q16, APU_RATE_STEP_Q16_ONE);
-	memory.writeMappedU32LE(IO_APU_GAIN_Q12, APU_GAIN_Q12_ONE);
-	memory.writeMappedU32LE(IO_APU_GENERATOR_KIND, APU_GENERATOR_SQUARE);
-	memory.writeMappedU32LE(IO_APU_GENERATOR_DUTY_Q12, 0x0800);
-	memory.writeMappedU32LE(IO_APU_SLOT, 1);
-	memory.writeMappedU32LE(IO_APU_CMD, APU_CMD_PLAY);
+	for (const [dest, word] of [
+		[32, 0x8c000000], [33, 2], [36, 2], [38, 65536], [41, 4096], [42, 0x40004000],
+		[45, 0x8000], [48, 0x08000000], [51, runtime.timing.cpuHz], [0x8000, 2],
+	]) {
+		memory.writeMappedU32LE(IO_APU_MUSIC_DEST, dest);
+		memory.writeMappedU32LE(IO_APU_MUSIC_DATA, word);
+	}
 	runtime.machine.audioController.onService(0);
 
 	runtime.machine.scheduler.advanceTo(100_000);

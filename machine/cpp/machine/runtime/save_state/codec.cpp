@@ -754,190 +754,185 @@ GxGteState readGxGteState(BinaryReader& reader) {
 	return state;
 }
 
-template<class Writer> void writeApuBiquadFilterState(Writer& writer, const ApuBiquadFilterState& state) {
-	writer.i32(state.l1);
-	writer.i32(state.l2);
-	writer.i32(state.r1);
-	writer.i32(state.r2);
-}
-
-ApuBiquadFilterState readApuBiquadFilterState(BinaryReader& reader) {
-	ApuBiquadFilterState state;
-	state.l1 = reader.i32();
-	state.l2 = reader.i32();
-	state.r1 = reader.i32();
-	state.r2 = reader.i32();
-	return state;
-}
-
-template<class Writer> void writeApuBadpDecoderSaveState(Writer& writer, const ApuBadpDecoderSaveState& state) {
-	writer.i32s(state.predictors);
-	writer.i32s(state.stepIndices);
-	writer.u32(state.nextFrame);
-	writer.u32(state.blockEnd);
-	writer.u32(state.blockFrames);
-	writer.u32(state.blockFrameIndex);
-	writer.u32(state.payloadOffset);
-	writer.u32(state.nibbleCursor);
-	writer.i64(state.decodedFrame);
-	writer.i16(state.decodedLeft);
-	writer.i16(state.decodedRight);
-	writer.i64(state.previousDecodedFrame);
-	writer.i16(state.previousDecodedLeft);
-	writer.i16(state.previousDecodedRight);
-}
-
-ApuBadpDecoderSaveState readApuBadpDecoderSaveState(BinaryReader& reader) {
-	ApuBadpDecoderSaveState state;
-	reader.i32s(state.predictors);
-	reader.i32s(state.stepIndices);
-	state.nextFrame = reader.u32();
-	state.blockEnd = reader.u32();
-	state.blockFrames = reader.u32();
-	state.blockFrameIndex = reader.u32();
-	state.payloadOffset = reader.u32();
-	state.nibbleCursor = reader.u32();
-	state.decodedFrame = reader.i64();
-	state.decodedLeft = reader.i16();
-	state.decodedRight = reader.i16();
-	state.previousDecodedFrame = reader.i64();
-	state.previousDecodedLeft = reader.i16();
-	state.previousDecodedRight = reader.i16();
-	return state;
-}
-
-template<class Writer> void writeApuOutputVoiceState(Writer& writer, const ApuOutputVoiceState& state) {
-	writer.u32(state.slot);
-	writer.i64(state.cursorQ16);
-	writer.i32(state.phaseRemainder);
-	writer.i32(state.gainQ12);
-	writer.i32(state.fadeStepQ12);
-	writer.i32(state.fadeStepRemainder);
-	writer.u32(state.fadeError);
-	writer.u32(state.fadeSamplesRemaining);
-	writer.u32(state.fadeSamplesTotal);
-	writeApuBiquadFilterState(writer, state.filter);
-	writeApuBadpDecoderSaveState(writer, state.badp);
-}
-
-ApuOutputVoiceState readApuOutputVoiceState(BinaryReader& reader) {
-	ApuOutputVoiceState state;
-	state.slot = reader.u32();
-	state.cursorQ16 = reader.i64();
-	state.phaseRemainder = reader.i32();
-	state.gainQ12 = reader.i32();
-	state.fadeStepQ12 = reader.i32();
-	state.fadeStepRemainder = reader.i32();
-	state.fadeError = reader.u32();
-	state.fadeSamplesRemaining = reader.u32();
-	state.fadeSamplesTotal = reader.u32();
-	state.filter = readApuBiquadFilterState(reader);
-	state.badp = readApuBadpDecoderSaveState(reader);
-	return state;
-}
-
-template<class Writer> void writeApuCommandFifoState(Writer& writer, const ApuCommandFifoState& state) {
-	writer.u32s(state.commands);
-	writer.u32s(state.registerWords);
-	writer.u32(state.readIndex);
-	writer.u32(state.writeIndex);
+template<class Writer> void writeApuQueueState(Writer& writer, const ApuQueueState& state) {
+	writer.u32(state.time);
+	writer.u32(state.dest);
+	writer.u32(state.head);
 	writer.u32(state.count);
+	writer.u32(state.taken);
+	writer.u32(state.purge);
 }
 
-ApuCommandFifoState readApuCommandFifoState(BinaryReader& reader) {
-	ApuCommandFifoState state;
-	reader.u32s(state.commands);
-	reader.u32s(state.registerWords);
-	state.readIndex = reader.u32();
-	state.writeIndex = reader.u32();
+ApuQueueState readApuQueueState(BinaryReader& reader) {
+	ApuQueueState state;
+	state.time = reader.u32();
+	state.dest = reader.u32();
+	state.head = reader.u32();
 	state.count = reader.u32();
+	state.taken = reader.u32();
+	state.purge = reader.u32();
 	return state;
 }
 
-template<class Writer> void writeApuSampleTransferState(Writer& writer, const ApuSampleTransferState& state) {
-	writer.u32s(state.fifoWords);
-	writer.u32(state.fifoReadIndex);
-	writer.u32(state.fifoWriteIndex);
-	writer.u32(state.fifoCount);
-	writer.u32(state.transferAddressWord);
-	writer.u32(state.transferDataWord);
-	writer.u32(state.transferControlWord);
-	writer.u32(state.currentAddress);
-	writer.i64(state.timingCarry);
-	writer.u32(state.scheduledWords);
-	writer.i64(state.scheduledCycles);
+template<class Writer> void writeApuTransferState(Writer& writer, const ApuTransferState& state) {
+	writer.u32s(state.fifo);
+	writer.u32(state.head);
+	writer.u32(state.count);
+	writer.u32(state.address);
+	writer.u32(state.mode);
+	writer.u32(state.remaining);
+	writer.u32(state.decoder);
+	writer.u32(state.reserved);
+	writer.u32(state.stop);
+	writer.u32s(state.download);
 }
 
-ApuSampleTransferState readApuSampleTransferState(BinaryReader& reader) {
-	ApuSampleTransferState state;
-	reader.u32s(state.fifoWords);
-	state.fifoReadIndex = reader.u32();
-	state.fifoWriteIndex = reader.u32();
-	state.fifoCount = reader.u32();
-	state.transferAddressWord = reader.u32();
-	state.transferDataWord = reader.u32();
-	state.transferControlWord = reader.u32();
-	state.currentAddress = reader.u32();
-	state.timingCarry = reader.i64();
-	state.scheduledWords = reader.u32();
-	state.scheduledCycles = reader.i64();
+ApuTransferState readApuTransferState(BinaryReader& reader) {
+	ApuTransferState state;
+	reader.u32s(state.fifo);
+	state.head = reader.u32();
+	state.count = reader.u32();
+	state.address = reader.u32();
+	state.mode = reader.u32();
+	state.remaining = reader.u32();
+	state.decoder = reader.u32();
+	state.reserved = reader.u32();
+	state.stop = reader.u32();
+	reader.u32s(state.download);
 	return state;
 }
 
-template<class Writer> void writeApuOutputState(Writer& writer, const ApuOutputState& state) {
-	writer.u32(static_cast<u32>(state.voices.size()));
-	for (const auto& value : state.voices) {
-		writeApuOutputVoiceState(writer, value);
-	}
+template<class Writer> void writeApuEffectsState(Writer& writer, const ApuEffectsState& state) {
+	writer.u32s(state.registers);
+	writer.u32(state.headA);
+	writer.u32(state.headB);
+	writer.u32(state.phase);
+	for (const auto& value : state.previous) writer.i32(value);
+	for (const auto& value : state.damped) writer.i32(value);
+	for (const auto& value : state.writes) writer.i32(value);
 }
 
-ApuOutputState readApuOutputState(BinaryReader& reader) {
-	ApuOutputState state;
-	const u32 voicesCount = reader.u32();
-	state.voices.reserve(voicesCount);
-	for (u32 index = 0; index < voicesCount; ++index) {
-		state.voices.push_back(readApuOutputVoiceState(reader));
-	}
+ApuEffectsState readApuEffectsState(BinaryReader& reader) {
+	ApuEffectsState state;
+	reader.u32s(state.registers);
+	state.headA = reader.u32();
+	state.headB = reader.u32();
+	state.phase = reader.u32();
+	for (auto& value : state.previous) value = reader.i32();
+	for (auto& value : state.damped) value = reader.i32();
+	for (auto& value : state.writes) value = reader.i32();
+	return state;
+}
+
+template<class Writer> void writeApuVoiceState(Writer& writer, const ApuVoiceState& state) {
+	writer.u32s(state.words);
+	writer.u32(state.bank);
+	writer.i64(state.position);
+	writer.i32(state.remainder);
+	writer.i32(state.step);
+	writer.i32(state.gain);
+	writer.u32(state.level);
+	writer.u32(state.stage);
+	writer.u32(state.reflected);
+	writer.u32(state.exitLoop);
+	writer.u32(state.fadeLength);
+	writer.u32(state.fadeLeft);
+	writer.i32(state.fadeStep);
+	writer.i32(state.fadeRest);
+	writer.u32(state.fadeError);
+	writer.i32(state.z1);
+	writer.i32(state.z2);
+	writer.u32(state.decoder);
+	writer.u32(state.nextCode);
+	writer.u32(state.publishedPos);
+	writer.u32(state.publishedFrac);
+	writer.u32(state.publishedEnv);
+	writer.u32(state.publishedStep);
+	writer.u32(state.endTag);
+	writer.u32(state.endTime);
+}
+
+ApuVoiceState readApuVoiceState(BinaryReader& reader) {
+	ApuVoiceState state;
+	reader.u32s(state.words);
+	state.bank = reader.u32();
+	state.position = reader.i64();
+	state.remainder = reader.i32();
+	state.step = reader.i32();
+	state.gain = reader.i32();
+	state.level = reader.u32();
+	state.stage = reader.u32();
+	state.reflected = reader.u32();
+	state.exitLoop = reader.u32();
+	state.fadeLength = reader.u32();
+	state.fadeLeft = reader.u32();
+	state.fadeStep = reader.i32();
+	state.fadeRest = reader.i32();
+	state.fadeError = reader.u32();
+	state.z1 = reader.i32();
+	state.z2 = reader.i32();
+	state.decoder = reader.u32();
+	state.nextCode = reader.u32();
+	state.publishedPos = reader.u32();
+	state.publishedFrac = reader.u32();
+	state.publishedEnv = reader.u32();
+	state.publishedStep = reader.u32();
+	state.endTag = reader.u32();
+	state.endTime = reader.u32();
 	return state;
 }
 
 template<class Writer> void writeAudioControllerState(Writer& writer, const AudioControllerState& state) {
-	writer.u32s(state.registerWords);
-	writeApuCommandFifoState(writer, state.commandFifo);
-	writer.u32(state.eventSequence);
-	writer.u32(state.eventKind);
-	writer.u32(state.eventSlot);
-	writer.u32(state.eventSourceAddr);
-	writer.u32s(state.slotPhases);
-	writer.u32s(state.slotRegisterWords);
-	writer.bytes(state.sampleRam);
-	writeApuSampleTransferState(writer, state.sampleTransfer);
-	writeApuOutputState(writer, state.output);
+	writer.u32s(state.registers);
+	writeApuQueueState(writer, state.music);
+	writeApuQueueState(writer, state.live);
+	writer.u32s(state.musicWords);
+	writer.u32s(state.liveWords);
+	writeApuTransferState(writer, state.transfer);
+	writeApuEffectsState(writer, state.effects);
+	for (const auto& value : state.voices) writeApuVoiceState(writer, value);
+	writer.u32(state.active);
+	writer.u32(state.paused);
+	writer.u32(state.ended);
+	writer.u32(state.marked);
+	writer.u32(state.late);
+	writer.u32(state.alarmArmed);
+	writer.u32(state.dac);
 	writer.i64(state.sampleCarry);
 	writer.i64(state.sampleSequence);
-	writer.u32(state.apuStatus);
 	writer.u32(state.apuFaultCode);
 	writer.u32(state.apuFaultDetail);
+	writer.bytes(state.sampleRam);
+	writer.u32(state.raised);
+	writer.u32(state.newEnd);
+	writer.u32(state.newMark);
 }
 
 AudioControllerState readAudioControllerState(BinaryReader& reader) {
 	AudioControllerState state;
-	reader.u32s(state.registerWords);
-	state.commandFifo = readApuCommandFifoState(reader);
-	state.eventSequence = reader.u32();
-	state.eventKind = reader.u32();
-	state.eventSlot = reader.u32();
-	state.eventSourceAddr = reader.u32();
-	reader.u32s(state.slotPhases);
-	reader.u32s(state.slotRegisterWords);
-	state.sampleRam = reader.bytes(APU_SAMPLE_RAM_BYTES);
-	state.sampleTransfer = readApuSampleTransferState(reader);
-	state.output = readApuOutputState(reader);
+	reader.u32s(state.registers);
+	state.music = readApuQueueState(reader);
+	state.live = readApuQueueState(reader);
+	reader.u32s(state.musicWords);
+	reader.u32s(state.liveWords);
+	state.transfer = readApuTransferState(reader);
+	state.effects = readApuEffectsState(reader);
+	for (auto& value : state.voices) value = readApuVoiceState(reader);
+	state.active = reader.u32();
+	state.paused = reader.u32();
+	state.ended = reader.u32();
+	state.marked = reader.u32();
+	state.late = reader.u32();
+	state.alarmArmed = reader.u32();
+	state.dac = reader.u32();
 	state.sampleCarry = reader.i64();
 	state.sampleSequence = reader.i64();
-	state.apuStatus = reader.u32();
 	state.apuFaultCode = reader.u32();
 	state.apuFaultDetail = reader.u32();
+	state.sampleRam = reader.bytes(APU_SAMPLE_RAM_BYTES);
+	state.raised = reader.u32();
+	state.newEnd = reader.u32();
+	state.newMark = reader.u32();
 	return state;
 }
 

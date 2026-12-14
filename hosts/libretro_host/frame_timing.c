@@ -1,6 +1,7 @@
 #include "frame_timing.h"
 
 #include <stddef.h>
+#include <inttypes.h>
 #include <stdio.h>
 
 static void print_gx_upload_fields(const BmsxGxUploadProfileFrame* frame) {
@@ -195,6 +196,24 @@ void bmsx_frame_timing_record_gx_upload(
 	if (report->gx_max_command_nanoseconds < frame->max_command_nanoseconds) {
 		report->gx_max_command_nanoseconds = frame->max_command_nanoseconds;
 	}
+}
+
+void bmsx_frame_timing_print_apu(const BmsxApuProfile* start, const BmsxApuProfile* end) {
+	fprintf(stderr, "[libretro-host][apu] sequence=%" PRId64 "->%" PRId64 " queued=%" PRIu64 "->%" PRIu64
+			" frames=%" PRIu64 " voice_frames=%" PRIu64 " channel_frames=%" PRIu64
+			" badp_voice_frames=%" PRIu64 " filtered_voice_frames=%" PRIu64
+			" commands=%" PRIu64 " plays=%" PRIu64 " transfer_words=%" PRIu64
+			" render_ns=%" PRIu64 " badp_voice_ns=%" PRIu64 " other_voice_ns=%" PRIu64 " output_ns=%" PRIu64
+			" command_ns=%" PRIu64 " transfer_ns=%" PRIu64 " resample_ns=%" PRIu64 " delivery_ns=%" PRIu64 "\n",
+			start->sequence, end->sequence, start->queued_frames, end->queued_frames,
+			end->frames - start->frames, end->voice_frames - start->voice_frames,
+			end->channel_frames - start->channel_frames, end->badp_voice_frames - start->badp_voice_frames,
+			end->filtered_voice_frames - start->filtered_voice_frames, end->commands - start->commands,
+			end->plays - start->plays, end->transfer_words - start->transfer_words,
+			end->render_ns - start->render_ns, end->badp_voice_ns - start->badp_voice_ns,
+			end->other_voice_ns - start->other_voice_ns, end->output_ns - start->output_ns,
+			end->command_ns - start->command_ns, end->transfer_ns - start->transfer_ns,
+			end->resample_ns - start->resample_ns, end->delivery_ns - start->delivery_ns);
 }
 
 void bmsx_frame_timing_print(

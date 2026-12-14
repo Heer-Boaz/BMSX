@@ -1,18 +1,18 @@
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local sound<const> = require('game/sound')
 local music<const> = require('game/music')
 local portrait<const> = require('game/score').portrait
 local clips<const> = require('content/result_card')
 
 local round_clear<const> = function()
-	sound.use_slots(music.round_clear.voices,15)
-	music.band.start(music.round_clear,apu.sample_sequence())
+	music.band.start(music.round_clear,*sample_sequence)
 end
 local voice<const> = function()
 	sound.play(0x49)
 end
 local fade<const> = function()
-	music.band.fade(apu.sample_sequence())
+	music.band.fade(*sample_sequence)
 end
 
 -- 1fc3c tests the selected member, not the live field controller. A

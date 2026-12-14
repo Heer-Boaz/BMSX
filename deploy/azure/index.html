@@ -3,29 +3,80 @@
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1">
-		<meta name="theme-color" content="#111827">
-		<title>Games van Boaz</title>
+		<meta name="theme-color" content="#131b32">
+		<title>Games van Boaz · BMSX</title>
+		<link rel="manifest" href="manifest.webmanifest">
+		<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+		<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 		<style>
-			:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #111827; color: #f3f4f6; }
-			body { max-width: 42rem; margin: 0 auto; padding: 3rem 1.5rem; }
-			h1 { margin-bottom: .5rem; }
-			p { color: #cbd5e1; line-height: 1.6; }
-			ul { padding: 0; list-style: none; display: grid; gap: 1rem; margin: 2rem 0; }
-			a { display: block; padding: 1.25rem; border: 1px solid #475569; border-radius: .75rem; color: #f8fafc; text-decoration: none; background: #1e293b; }
-			a:hover, a:focus-visible { border-color: #38bdf8; background: #27354b; }
-			strong { display: block; font-size: 1.2rem; margin-bottom: .25rem; }
-			span { color: #cbd5e1; }
+			:root { color-scheme: dark; font-family: system-ui, sans-serif; color: #f5f6ff; background: #131b32; }
+			* { box-sizing: border-box; }
+			body {
+				margin: 0; min-height: 100svh; display: grid; align-content: center;
+				background: radial-gradient(ellipse at 50% 40%, #31458088, transparent 70%),
+					repeating-linear-gradient(#ffffff04 0 1px, transparent 1px 4px);
+			}
+			main { width: min(94%, 56rem); margin: 2rem auto; padding: 0 1rem; }
+			header { display: flex; align-items: center; gap: 1.2rem; border-bottom: 2px solid #546385; padding-bottom: 1rem; }
+			header strong { font: italic 1000 2.2rem/1 system-ui; letter-spacing: -.08em; }
+			header::after {
+				content: ""; margin-left: auto; width: 3.5rem; height: 1.1rem; transform: skew(-20deg);
+				background: linear-gradient(90deg, #5fdfff 25%, #64e4a4 25% 50%, #ffcf52 50% 75%, #ff796e 75%);
+			}
+			h1 { margin: 0; font-size: 1rem; font-weight: 500; color: #c6d3f0; }
+			ul { list-style: none; padding: 0; margin: 2rem 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.75rem; }
+			a {
+				display: block; padding: .65rem .65rem 0; background: #e5e7ee; color: #17213a; text-decoration: none;
+				border-radius: .7rem; box-shadow: 0 5px #959cba, 0 12px 20px #0005;
+			}
+			img { display: block; width: 100%; height: auto; image-rendering: pixelated; border-radius: .25rem; }
+			.label { display: flex; align-items: center; gap: .75rem; padding: 1rem .25rem; font-size: clamp(1rem, 3vw, 1.3rem); font-weight: 800; }
+			.label::before { content: ""; width: .3rem; height: 1.1em; background: #375ddc; }
+			.label::after { content: ""; margin-left: auto; border: .4em solid transparent; border-right: 0; border-left: .65em solid; }
+			a:is(:focus-visible, :hover) { outline: 3px solid #ffcf52; outline-offset: 6px; }
+			a:is(:focus-visible, :hover) .label::before { background: #ffb320; }
+			p, details { color: #c6d3f0; line-height: 1.55; }
+			p { margin: .5rem 0; }
+			summary { cursor: pointer; width: fit-content; }
+			details { font-size: .9rem; }
+			@media (max-width: 34rem) and (orientation: portrait) {
+				ul { grid-template-columns: 1fr; }
+				header { gap: .8rem; }
+				header::after { width: 2rem; }
+			}
+			@media (max-height: 32rem) and (orientation: landscape) {
+				main { margin: .75rem auto; width: min(98%, 154svh); }
+				header { padding-bottom: .4rem; }
+				header strong { font-size: 1.5rem; }
+				ul { margin: 1rem 0; gap: 1.25rem; }
+				.label { padding: .4rem .1rem; font-size: 1rem; }
+			}
 		</style>
 	</head>
 	<body>
 		<main>
-			<h1>Games van Boaz</h1>
-			<p>Gemaakt voor BMSX. Kies een game om te spelen.</p>
-			<ul>
-				<li><a href="2025/"><strong>Pietsona 2025</strong><span>Speel 2025</span></a></li>
-				<li><a href="nemesis_s/"><strong>Nemesis S</strong><span>Speel Nemesis S</span></a></li>
+			<header><strong>BMSX</strong><h1>Games van Boaz</h1></header>
+			<ul aria-label="Kies een spel">
+				<li><a href="2025/"><img src="2025.png" width="320" height="240" alt=""><span class="label">Pietsona 2025</span></a></li>
+				<li><a href="nemesis_s/"><img src="nemesis_s.png" width="256" height="192" alt=""><span class="label">Nemesis S</span></a></li>
 			</ul>
-			<p>Op je iPhone: open een game in Safari en kies via Delen voor ‘Zet op beginscherm’. Houd je telefoon daarna horizontaal.</p>
+			<details>
+				<summary>Spelen op je iPhone</summary>
+				<p>Open een spel in Safari en kies via Delen voor ‘Zet op beginscherm’. Houd je telefoon daarna horizontaal.</p>
+			</details>
 		</main>
+		<script>
+			const games = [...document.querySelectorAll('li a')];
+			document.addEventListener('keydown', event => {
+				if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+				const index = games.indexOf(document.activeElement);
+				if (index < 0 && document.activeElement !== document.body) return;
+				const previous = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+				if (!previous && event.key !== 'ArrowRight' && event.key !== 'ArrowDown') return;
+				event.preventDefault();
+				const next = previous ? (index <= 0 ? games.length - 1 : index - 1) : (index + 1) % games.length;
+				games[next].focus();
+			});
+		</script>
 	</body>
 </html>

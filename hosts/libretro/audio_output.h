@@ -20,6 +20,10 @@ public:
 	void resetPlayback();
 	bool setMuted(AudioController& audioController, bool muted);
 	void collectFrame(AudioController& audioController);
+#if defined(BMSX_DIAGNOSTIC_APU)
+	u64 resampleNs = 0;
+	u64 deliveryNs = 0;
+#endif
 
 	[[nodiscard]] auto data() const -> const i16* { return m_samples.data(); }
 	[[nodiscard]] auto frameCount() const -> size_t { return m_frameCount; }

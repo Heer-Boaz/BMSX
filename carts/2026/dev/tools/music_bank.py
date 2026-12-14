@@ -1,52 +1,64 @@
-"""ROM layout shared by the EN asset compiler and the offline APU comparisons.
-
-Positions at this boundary are samples of the 44.1 kHz conductor clock.
-The independent instrument atlas and its seek offsets use the ES sample rate.
-"""
+"""Linked PCM8 instruments. Store each reachable ES source byte only once."""
 import struct
 
+from arcade_hw.es5505 import DIR, BLE, LPE, BANK_WORDS, source_window
 
-def write_bank(path,period,carry,den,prefix,rate,voices,gains,ends,perm,attacks,count,slew):
+
+class Instruments:
+    def __init__(self):
+        self.patches = {}
+
+    def add(self, bank, pitch, attack, low, high, control):
+        # The source bus has four physical banks. Loop and attack coordinates
+        # are Q9 words; the BMSX start and loop fractions have twelve bits.
+        key = (bank & 3, pitch, attack, low, high, control & (DIR|BLE|LPE))
+        return self.patches.setdefault(key, len(self.patches))
+
+    def write(self, region, out):
+        windows = []
+        for bank, _, attack, low, high, mode in self.patches:
+            first, last = source_window(mode, attack, low, high)
+            base = bank*BANK_WORDS
+            windows.append((base+first, base+last+1))
+        ranges = []
+        for start, end in sorted(windows):
+            if ranges and start <= ranges[-1][1]:
+                ranges[-1][1] = max(ranges[-1][1], end)
+            else:
+                ranges.append([start,end])
+        from bisect import bisect_right
+        bases, offsets = [], []
+        with (out/'ic_waves.bin').open('wb') as f:
+            for start,end in ranges:
+                bases.append(start)
+                offsets.append(f.tell()-start)
+                raw = memoryview(region)[2*start:2*end]
+                assert not any(raw[1::2])
+                f.write(bytes(raw[::2]))
+        with (out/'ic_patches.bin').open('wb') as f:
+            for (start,end),(_,pitch,attack,low,high,mode) in zip(windows,self.patches,strict=True):
+                offset = start+offsets[bisect_right(bases,start)-1]
+                origin = (start % BANK_WORDS)<<9
+                attack -= origin
+                if mode & LPE:
+                    low -= origin
+                    high -= origin
+                else:
+                    low=high=0
+                loop = (2 if mode & BLE else 1) if mode & LPE else 0
+                step = pitch * (-64 if mode & DIR else 64)
+                f.write(struct.pack('<6Ii2I',offset,0x86000000 | loop<<27,end-start,
+                                    attack>>9,low>>9,high>>9,step,
+                                    ((attack&511)<<3)|((low&511)<<19),(high&511)<<3))
+
+
+def write_score(path, period, carry, denominator, notes, fade):
+    # Absolute output-sample positions avoid drift. Equal times retain track
+    # order. A layer owns neither a physical slot nor a baked stereo waveform.
+    notes.sort(key=lambda note:note[0])
     with path.open('wb') as f:
-        n=len(gains)
-        f.write(struct.pack('<9I',period,carry,den,n,count,prefix,rate,voices,len(slew)))
-        f.write(struct.pack(f'<{n}H',*gains))
-        if n&1:f.write(b'\0\0')
-        f.write(struct.pack(f'<{n+1}I',*ends))
-        f.write(bytes(perm)+bytes((-len(perm))%4))
-        previous=0
-        for sample,key,slot in attacks:
-            delay=sample-previous
-            assert 0<=delay<1<<18 and 0<=key<1<<10 and 0<=slot<voices
-            f.write(struct.pack('<I',delay | key<<18 | slot<<28))
-            previous=sample
-        previous=0
-        for at,level in slew:
-            delay=at-previous
-            assert 0<=delay<1<<19
-            f.write(struct.pack('<I',delay | level<<19))
-            previous=at
-
-
-class MusicBank:
-    """Read the very same stream consumed by game/music_player.lua."""
-    def __init__(self,path):
-        data=path.read_bytes()
-        (self.period,self.carry,self.den,n,count,self.prefix,self.rate,self.voices,nfade)=struct.unpack_from('<9I',data)
-        self.gains=struct.unpack_from(f'<{n}H',data,36)
-        p=36+2*((n+1)&~1)
-        self.ends=struct.unpack_from(f'<{n+1}I',data,p)
-        p+=4*(n+1)
-        self.perm=data[p:p+self.voices] if self.period else b''
-        p+=(len(self.perm)+3)&~3
-        self.attacks=[]
-        at=0
-        for word, in struct.iter_unpack('<I',memoryview(data)[p:p+4*count]):
-            at+=word&0x3ffff
-            self.attacks.append((at,(word>>18)&1023,word>>28))
-        self.slew=[]
-        at=0
-        for word, in struct.iter_unpack('<I',memoryview(data)[p+4*count:]):
-            at+=word&0x7ffff
-            self.slew.append((at,word>>19))
-        assert len(self.slew)==nfade
+        f.write(struct.pack('<5I',period,carry,denominator,len(notes),len(fade)))
+        for note in notes:
+            f.write(struct.pack('<4I',*note))
+        for point in fade:
+            f.write(struct.pack('<2I',*point))

@@ -1,216 +1,320 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { outcome, sameOnNativeMachine, soundOutcome, type ProgramValue } from '../helpers/machine_program';
+import test from 'node:test';
+import { configureFade } from '../../machine/ts/machine/devices/audio/voice';
+import { ApuOutputMixer } from '../../machine/ts/machine/devices/audio/output';
+import { AudioControllerState } from '../../machine/ts/machine/devices/audio/save_state';
+import { Memory } from '../../machine/ts/machine/memory/memory';
+import { APU_SAMPLE_RAM_BYTES } from '../../machine/ts/spec/audio/apu';
+import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { outcome, sameOnNativeMachine, soundOutcome } from '../helpers/machine_program';
 
-// Contract 5, APU: the registers, commands, events and sample RAM as a program sees
-// them, and the sound the host receives (docs/book1, "APU"). A case is a system program
-// with the values it returns; a sound case also looks at the output frames the host took
-// from the APU until the program ended. Every case runs at O0 and O3 on the TypeScript and on the C++ machine, and must agree.
-
-const SETUP = `local irq_flags<const>: *word = 0x08000000
-local dma0<const>: *word = 0x0800000c
-local param<const>: *word = 0x08000120
-local cmd<const>: *word = 0x08000174
-local status<const>: *word = 0x08000178
-local event<const>: *word = 0x0800017c
-local selected_source<const>: *word = 0x0800018c
-local active<const>: *word = 0x08000190
-local slot<const>: *word = 0x08000194
-local transfer<const>: *word = 0x080001e8
-local queue<const>: *word = 0x080001f4
-local sample_sequence<const>: *word = 0x08000200
-local fault<const>: *word = 0x08010218
-local function wait_frames(count)
-	local target<const> = *sample_sequence + count
-	while *sample_sequence < target do end
+const setup = `
+local apu<const>: *word = 0x08000120
+local function wait(n)
+	local target<const> = apu[56] + n
+	while apu[56] < target do end
 end
--- Write a command and wait until the APU has taken it from the queue.
-local function command(code)
-	*cmd = code
-	while (*status & 0x20) == 0 do end
+local function put(dest, value)
+	apu[1] = dest
+	apu[2] = value
+end
+local function live(dest, value)
+	apu[4] = dest
+	apu[5] = value
+end
+local function patch(ctrl, length)
+	put(0, ctrl)
+	put(1, length)
+	put(6, 65536)
+	put(9, 4096)
+	put(10, 0x40004000)
+	put(13, 0x8000)
+	put(19, 44100)
 end
 `;
 
-// The parameter registers, by number.
-const ADDR = 0, BYTES = 1, RATE = 2, CHANNELS = 3, BITS = 4, FRAMES = 5, LOOP_START = 8, LOOP_END = 9, SLOT = 10, RATE_STEP = 11, GAIN = 12, START = 13,
-	FILTER_CONTROL = 14, FILTER_B0_B1 = 15, FADE = 18, GENERATOR = 19, DUTY = 20;
-const PLAY = 1, STOP = 2, SET_GAIN = 3, PAUSE = 4, RESUME = 5;
-
-/** Write parameter registers and a command. */
-const apu = (code: number, parameters: Readonly<Record<number, number | string>>) =>
-	Object.entries(parameters).map(([index, value]) => `param[${index}] = ${typeof value === 'number' ? `0x${(value >>> 0).toString(16)}` : value}\n`).join('') + `command(${code})\n`;
-/** A square wave that is always at +32767, to hear gain by. */
-const level = (slot: number, gain = 0x1000) => apu(PLAY, { [RATE]: 441, [FRAMES]: 1, [LOOP_END]: 1, [SLOT]: slot, [GAIN]: gain, [GENERATOR]: 1, [DUTY]: 0x1000 });
-/** Mono PCM16 data at one source frame per output frame. */
-const pcm = (name: string, frames: number, more: Readonly<Record<number, number | string>> = {}) =>
-	apu(PLAY, { [ADDR]: name, [BYTES]: frames * 2, [RATE]: 44100, [CHANNELS]: 1, [BITS]: 16, [FRAMES]: frames, ...more });
-
-type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
-const check = (title: string, cases: readonly Case[]) => test(title, async t => {
-	for (const [name, source, values] of cases) await t.test(name, () => assert.deepEqual(outcome(name, SETUP + source), { values: values.map(value => typeof value === 'number' ? value | 0 : value) }));
+test('independent timed rows, purge at the write boundary, W1C and a held level interrupt', () => {
+	assert.deepEqual(outcome('queues', setup + `
+local flags<const>: *word = 0x08000000
+apu[0] = apu[56] + 800
+put(0x8000, 1)
+apu[23] = 1
+put(0x8000, 2)
+apu[3] = apu[56] + 12
+live(0x8000, 4)
+apu[10] = 1
+wait(20)
+local ack<const>: *word = 0x08000004
+*ack = 0x20
+local first<const> = *flags & 0x20
+local ended<const> = apu[15]
+apu[15] = ended
+*ack = 0x20
+return apu[6], apu[7], ended, first, *flags & 0x20, apu[53], apu[13]`), {
+		values: [0x00ff0001, 0x00200000, 4, 32, 0, 1, 0],
+	});
 });
 
-check('registers and commands', [
-	['the values after reset', `
-return *status, queue[0], queue[1], queue[2], param[${RATE_STEP}], param[${GAIN}], param[${FILTER_B0_B1}], param[${DUTY}], *cmd, *active`,
-		[0x20, 0, 16, 16, 0x10000, 0x1000, 0x4000, 0x800, 0, 0]],
-	['PLAY starts the voice in its slot; the parameter registers return to their defaults', `rodata tone: i16[4] = { 100, 200, 300, 400 }
-${pcm('tone', 4, { [LOOP_END]: 4, [SLOT]: 2, [GAIN]: 0x800 })}local after<const> = param[${GAIN}]
-local unselected<const> = *status & 0x06
-param[${SLOT}] = 2
-return *active, after, param[${FRAMES}], unselected, *status & 0x06, *selected_source == tone, slot[${RATE}], slot[${GAIN}], slot[${LOOP_END}]`,
-		[4, 0x1000, 0, 0x04, 0x06, true, 44100, 0x800, 4]],
-	['SET_SLOT_GAIN changes the volume; PAUSE keeps the slot active; STOP_SLOT clears it without an event', `
-${level(5)}${apu(SET_GAIN, { [SLOT]: 5, [GAIN]: 0x400 })}param[${SLOT}] = 5
-local gain<const> = slot[${GAIN}]
-${apu(PAUSE, { [SLOT]: 5 })}local paused<const> = *active
-${apu(RESUME, { [SLOT]: 5 })}${apu(STOP, { [SLOT]: 5 })}param[${SLOT}] = 5
-return gain, paused, *active, slot[${RATE}], event[3], *status & 0x04`,
-		[0x400, 0x20, 0, 0, 0, 0]],
-	['a voice without a loop ends by itself: the event registers and IRQ_APU report it', `rodata tone: i16[4] = { 100, 200, 300, 400 }
-${pcm('tone', 4, { [SLOT]: 3 })}wait_frames(40)
-return *active, event[0], event[1], event[2] == tone, event[3], *irq_flags & 0x20`,
-		[0, 1, 3, true, 1, 0x20]],
-	['an unknown command and sample data outside memory are faults; FAULT_ACK clears the fault', `
-${apu(9, {})}local bad<const>, detail<const>, flagged<const> = fault[0], fault[1], *status & 1
-fault[2] = 1
-local cleared<const> = fault[0] | (*status & 1)
-${apu(PLAY, { [ADDR]: 0x4007fff0, [BYTES]: 64, [RATE]: 44100, [CHANNELS]: 1, [BITS]: 16, [FRAMES]: 32, [SLOT]: 1 })}return bad, detail, flagged, cleared, fault[0], fault[1], *active`,
-		[1, 9, 1, 0, 0x102, 0x4007fff0, 0]],
-]);
-
-check('sample RAM', [
-	['the CPU writes sample RAM through the transfer port, and DMA reads it back', `bss received: word[24]
-rodata counts: word[2] = { 20, 4 }
-rodata offsets: word[2] = { 0, 0x40 }
-transfer[2] = 0
-transfer[0] = 0
-transfer[2] = 1
-for index = 0, 39 do transfer[1] = 0x5a000000 | index end
-local last<const> = transfer[1]
-for phase = 0, 1 do
-	transfer[2] = 0
-	transfer[0] = offsets[phase]
-	dma0[1] = received + phase * 80
-	dma0[2] = counts[phase]
-	dma0[3] = 7
-	dma0[5] = 1
-	transfer[2] = 3
-	while (dma0[4] & 1) ~= 0 do end
-	transfer[2] = 0
+test('one strobe starts all 32 oscillators including bit 31; live words win', () => {
+	assert.deepEqual(outcome('32 voices', setup + `
+for i = 0, 31 do
+	put(i * 32, 0x8c000000)
+	put(i * 32 + 1, 1)
+	put(i * 32 + 4, 1)
 end
-local got<const>: *word = received
-return last, got[0], got[19], got[20], got[23], transfer[0]`,
-		[0x5a000027, 0x5a000000, 0x5a000013, 0x5a000010, 0x5a000013, 0x40]],
-]);
+local target<const> = apu[56] + 32
+apu[0] = target
+apu[3] = target
+put(31 * 32 + 6, 100)
+live(31 * 32 + 6, -300)
+put(0x8000, 0xffffffff)
+apu[17] = 31
+wait(40)
+return apu[13], apu[20], apu[53], apu[26]`), { values: [-1, -300, 0, 0] });
+});
 
-type Heard = { left: (count: number) => number[]; right: (count: number) => number[]; all: number[] };
-/**
- * Run a program and judge what the host heard, at each optimisation level: the left and
- * right samples of every output frame from the first one that is not silent.
- */
-const heard = (name: string, source: string, judge: (sound: Heard) => void, values: readonly ProgramValue[] = []) => {
-	const { outcome: ended, sounds } = soundOutcome(name, SETUP + source);
-	assert.deepEqual(ended, { values });
+test('DMA copies the same cart ROM while PCM runs independently of the CPU bus', () => {
+	const { outcome: ended, sounds } = soundOutcome('shared cart ROM', setup + `
+rodata tone: i16[2048] = { ${Array.from({ length: 2048 }, (_, i) => i + 1).join(',')} }
+bss copy: word[1024]
+local dma<const>: *word = 0x0800000c
+patch(0x83000000 | (tone & 0xffffff), 2048)
+put(23, (tone >> 24) & 31)
+put(0x8000, 1)
+wait(4)
+dma[0] = tone
+dma[1] = copy
+dma[2] = 1024
+dma[3] = 0
+local start<const> = apu[56]
+dma[5] = 1
+return apu[56] - start >= 12, copy[0], copy[1023], dma[4], apu[13]`, 'cart');
+	assert.deepEqual(ended, { values: [true, 0x00020001, 0x080007ff, 2, 1] });
 	for (const sound of sounds) {
-		const first = sound.findIndex(sample => sample !== 0) >> 1;
-		assert.ok(first >= 0, 'the host received sound');
-		const channel = (offset: number) => (count: number) => Array.from({ length: count }, (_, frame) => sound[(first + frame) * 2 + offset]);
-		judge({ left: channel(0), right: channel(1), all: Array.from(sound.subarray(first * 2)) });
+		const first = sound.findIndex(sample => sample !== 0);
+		assert.ok(first >= 0 && first + 24 <= sound.length);
+		for (let i = first; i < sound.length; i += 2) {
+			const expected = (i - first) / 2 + 1;
+			assert.equal(sound[i], expected);
+			assert.equal(sound[i + 1], expected);
+		}
 	}
-};
-const repeat = (value: number, count: number) => Array.from({ length: count }, () => value);
+});
 
-test('sound', async t => {
-	await t.test('a square wave at gain 1/4: 441 Hz is 50 frames up and 50 down, on both channels', () => {
-		const wave = [...repeat(8191, 50), ...repeat(-8192, 50), ...repeat(8191, 50)];
-		heard('square', `${apu(PLAY, { [RATE]: 441, [FRAMES]: 1, [LOOP_END]: 1, [SLOT]: 4, [GAIN]: 0x400, [GENERATOR]: 1 })}wait_frames(300)`,
-			sound => assert.deepEqual([sound.left(150), sound.right(150)], [wave, wave]));
-	});
+const vector = (name: string, program: string, expected: number[]) => test(name, () => {
+	const { sounds } = soundOutcome(name, setup + program + '\nwait(80)');
+	for (const sound of sounds) {
+		const first = sound.findIndex(sample => sample !== 0) & ~1;
+		assert.ok(first >= 0);
+		assert.deepEqual(Array.from(sound.subarray(first, first + expected.length)), expected);
+	}
+});
 
-	await t.test('a PCM16 loop repeats its frames, scaled by the gain', () => {
-		heard('loop', `rodata tone: i16[4] = { 1000, 3000, -3001, -1000 }
-${pcm('tone', 4, { [LOOP_END]: 4, [GAIN]: 0x800 })}wait_frames(100)`,
-			sound => assert.deepEqual(sound.left(9), [500, 1500, -1501, -500, 500, 1500, -1501, -500, 500]));
-	});
+vector('forward loop plays the intro once, starting before L', `
+rodata tone: i16[8] = {100,200,300,400,500,600,700,800}
+patch(0x8b000000 | tone, 8)
+put(2, 1)
+put(3, 4)
+put(4, 8)
+put(0x8000, 1)`, [200,300,400,500,600,700,800,500,600,700,800,500].flatMap(x => [x, x]));
 
-	await t.test('forward playback plays the intro from START once, then repeats the loop excluding its end frame', () => {
-		heard('loop start', `rodata tone: i16[8] = { 100, 200, 300, 400, 500, 600, 700, 800 }
-${pcm('tone', 8, { [LOOP_START]: 4, [LOOP_END]: 8, [START]: 1 })}wait_frames(100)`,
-			sound => assert.deepEqual(sound.left(12), [200, 300, 400, 500, 600, 700, 800, 500, 600, 700, 800, 500]));
-	});
+const tone = `
+rodata tone: i16[4] = {1000, 2000, 3000, 4000}
+patch(0x83000000 | tone, 4)
+`;
+vector('pingpong reflects past inclusive endpoints and signed levels invert', tone + `
+put(0, 0x93000000 | tone)
+put(4, 3)
+put(10, 0xc0004000)
+put(0x8000, 1)`, [1000,-1000,2000,-2000,3000,-3000,4000,-4000,3000,-3000,2000,-2000,1000,-1000]);
+vector('fractional reverse interpolates in address order', tone + `
+put(2, 2)
+put(21, 2048)
+put(6, -65536)
+put(0x8000, 1)`, [3500,3500,2500,2500,1500,1500,0,0]);
+vector('pulse, two-sample attack, decay to half and gain slew', `
+patch(0x84000000, 8)
+put(16, 0x08000000)
+put(12, 0xc400)
+put(13, 0x4000)
+put(8, 0x04000000)
+put(18, 0)
+put(0x8000, 1)`, [16383,16383,24575,24575,8191,8191,4095,4095,0,0]);
+vector('high nibble first and continuous BADP in sample RAM', `
+apu[27] = 1
+apu[52] = 1
+apu[51] = 0x11111111
+wait(4)
+patch(0x80000000, 4)
+put(23, 128)
+put(0x8000, 1)`, [1,1,2,2,3,3,4,4,0,0]);
+vector('independent wet returns continue after the source ends', `
+rodata hit: i16[1] = { 8192 }
+patch(0x03000000 | hit, 1)
+put(11, 0x40004000)
+put(0x4001, 0x40004000)
+put(0x4002, 0x40004000)
+put(0x4005, 1024)
+put(0x4006, 2048)
+put(0x4008, 0x00030003)
+put(0x4009, 0x00030003)
+put(0x400a, 0x00010001)
+put(0x400f, 0x4000)
+put(0x4010, 3)
+put(0x8000, 1)`, [8192,0,0,8192,0,0,8192,8192,0,0]);
 
-	await t.test('rate step -1 plays backward, and the voice ends at frame 0', () => {
-		heard('backward', `rodata tone: i16[4] = { 100, 200, 300, 400 }
-${pcm('tone', 4, { [RATE_STEP]: 0xffff0000, [START]: 3 })}wait_frames(100)
-return *active`, sound => assert.deepEqual(sound.left(6), [400, 300, 200, 100, 0, 0]), [0]);
-	});
+vector('BADP jumps back to an odd nibble with the predictor before it', `
+apu[27] = 1
+apu[52] = 1
+apu[51] = 0x11111111
+wait(4)
+patch(0x88000000, 8)
+put(3, 3)
+put(4, 6)
+put(6, 32768)
+put(23, 128)
+put(25, 3)
+put(0x8000, 1)`, [1,1,2,2,3,3,4,4,5,5,6,5,4,4,5,5,6,5,4].flatMap(x => [x, x]));
 
-	await t.test('between two source frames the APU interpolates', () => {
-		heard('interpolation', `rodata tone: i16[4] = { 0, 10000, -10000, 0 }
-${pcm('tone', 4, { [RATE]: 22050 })}wait_frames(100)`,
-			sound => assert.deepEqual(sound.left(6), [5000, 10000, 0, -10000, -5000, 0]));
-	});
+vector('signed biquad delays the previous tap and inverts the current one', tone + `
+put(0, 0xc3000000 | tone)
+put(14, 0x4000e000)
+put(0x8000, 1)`, [-500,-500,0,0,500,500,1000,1000,0,0]);
 
-	await t.test('stereo PCM16 and unsigned PCM8', () => {
-		heard('stereo', `rodata tone: i16[4] = { 1000, -2000, 3000, -4000 }
-${apu(PLAY, { [ADDR]: 'tone', [BYTES]: 8, [RATE]: 44100, [CHANNELS]: 2, [BITS]: 16, [FRAMES]: 2, [LOOP_END]: 2 })}wait_frames(100)`,
-			sound => assert.deepEqual([sound.left(3), sound.right(3)], [[1000, 3000, 1000], [-2000, -4000, -2000]]));
-		heard('PCM8', `rodata tone: u8[4] = { 0x00, 0xff, 0x80, 0x81 }
-${apu(PLAY, { [ADDR]: 'tone', [BYTES]: 4, [RATE]: 44100, [CHANNELS]: 1, [BITS]: 8, [FRAMES]: 4 })}wait_frames(100)`,
-			sound => assert.deepEqual(sound.left(4), [-32768, 32512, 0, 256]));
-	});
+const held = `
+rodata wave: i16[1] = {4096}
+local start<const> = apu[56] + 30
+apu[0] = start
+patch(0x8b000000 | wave, 1)
+put(4, 1)
+put(13, 0xc4008000)
+put(0x8000, 1)
+apu[0] = start + 3
+`;
+vector('OFF wins over pause and releases over two samples', held + `
+put(0x8004, 1)
+put(0x8002, 1)`, [4096,4096,4096,2048,0,0].flatMap(x => [x, x]));
+vector('fade counts contributions, including the first at full gain', held + `
+put(20, 3)
+put(0x8007, 1)`, [4096,4096,4096,4096,2730,1365,0].flatMap(x => [x, x]));
 
-	await t.test('BADP: a block gives its start value changed by each 4-bit code', () => {
-		// Header with one seek table entry (frame 0, block 0) at offset 36; the block of two frames at offset 44.
-		const area = [...Array.from({ length: 28 }, () => 0), 1, 0, 0, 0, 36, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x00, 0x09, 0x00, 0xe8, 0x03, 0x00, 0x00, 0x17, 0, 0, 0];
-		heard('BADP', `rodata tone: u8[${area.length}] = { ${area.join(', ')} }
-${apu(PLAY, { [ADDR]: 'tone', [BYTES]: area.length, [RATE]: 44100, [CHANNELS]: 1, [BITS]: 4, [FRAMES]: 2, 6: 44, 7: 9 })}wait_frames(100)`,
-			sound => assert.deepEqual(sound.left(3), [1001, 1012, 0]));
-	});
+test('multi-wrap MARK and low-water crossing are published independently of END', () => {
+	assert.deepEqual(outcome('mark', setup + `
+local start<const> = apu[56] + 20
+apu[0] = start
+patch(0x8c000000, 6)
+put(3, 2)
+put(4, 6)
+put(5, 3)
+put(6, 11 * 65536)
+put(23, 64)
+put(0x8000, 1)
+apu[0] = start + 3
+put(0x8004, 1)
+wait(36)
+local pending<const> = apu[9]
+apu[16] = 1
+return apu[13], apu[14], apu[15], pending, apu[54], apu[18], apu[9]`),
+		{ values: [1, 1, 0, 6, 3, 5, 4] });
+});
 
-	await t.test('a voice plays from sample RAM at 40000000H', () => {
-		heard('sample RAM', `
-transfer[0] = 0x100
-transfer[2] = 1
-transfer[1] = 0x00c80064
-transfer[2] = 0
-${apu(PLAY, { [ADDR]: 0x40000100, [BYTES]: 4, [RATE]: 44100, [CHANNELS]: 1, [BITS]: 16, [FRAMES]: 2, [LOOP_END]: 2 })}wait_frames(100)`,
-			sound => assert.deepEqual(sound.left(5), [100, 200, 100, 200, 100]));
-	});
+vector('expansion DMA writes 32 PCM16 samples in high-nibble-first order', `
+rodata codes: word[4] = {0x11111111,0x11111111,0x11111111,0x11111111}
+local dma<const>: *word = 0x0800000c
+apu[27] = 4
+apu[52] = 4
+dma[0] = codes
+dma[2] = 4
+dma[3] = 6
+dma[5] = 1
+wait(10)
+patch(0x82000000, 32)
+put(0x8000, 1)`, Array.from({ length: 32 }, (_, i) => i + 1).flatMap(x => [x, x]));
 
-	await t.test('the mixer adds the voices and limits the sum; a negative gain inverts', () => {
-		heard('mix', `${level(0, 0x0a00)}${level(1, 0x0a00)}wait_frames(100)`, sound => {
-			const levels = new Set(sound.all.filter(sample => sample !== 0));
-			assert.ok(levels.has(32767) && [...levels].every(sample => sample === 32767 || sample === 20479), `one voice gives 20479, two are limited to 32767: ${[...levels]}`);
-		});
-		heard('inverted', `${level(0, 0xfffff000)}wait_frames(100)`, sound => assert.deepEqual(sound.left(3), [-32767, -32767, -32767]));
-	});
+vector('fractional echo interpolates down as well as up', `
+rodata hit: i16[1] = {8192}
+patch(0x83000000 | hit, 1)
+put(11, 0x4000)
+put(0x4001, 0x40004000)
+put(0x4005, 1536)
+put(0x4006, 1536)
+put(0x4010, 1)
+put(0x8000, 1)`, [8192,8192,4096,4096,4096,4096,0,0]);
 
-	await t.test('the filter of a voice: b0 = b1 = 1/2 averages two successive samples', () => {
-		heard('filter', `rodata tone: i16[4] = { 8192, 0, -8192, 0 }
-${pcm('tone', 4, { [FILTER_CONTROL]: 1, [FILTER_B0_B1]: 0x20002000 })}wait_frames(100)`,
-			sound => assert.deepEqual(sound.left(4), [4096, 4096, -4096, -4096]));
-	});
+vector('all 32 BADP voices use both anchors and cap the resolved step at eight source frames', `
+apu[27] = 5
+apu[52] = 1
+for i = 1, 5 do apu[51] = 0x11111111 end
+wait(5)
+for slot = 0, 31 do
+	local d<const> = slot * 32
+	while (apu[6] >> 16) < 13 do end
+	put(d, 0xc800000f)
+	put(d + 1, 33)
+	put(d + 4, 33)
+	put(d + 6, slot < 16 and 16 * 65536 or 0x7fffffff)
+	put(d + 9, 4096)
+	put(d + 10, 0x40004000)
+	put(d + 13, 32768)
+	put(d + 14, 0x4000)
+	put(d + 19, 22050)
+	put(d + 21, 2048)
+	put(d + 23, 128)
+	put(d + 24, 10)
+	put(d + 25, 4)
+end
+wait(10)
+put(0x8000, 0xffffffff)`, [11,19,27,35,24,12].flatMap(x => [32 * x, 32 * x]));
 
-	await t.test('STOP_SLOT with a fade lowers the volume in a straight line, and then reports the end', () => {
-		heard('fade', `${level(6)}wait_frames(50)
-${apu(STOP, { [SLOT]: 6, [FADE]: 4 })}wait_frames(50)
-return *active, event[0], event[1], event[3]`, sound => {
-			const left = sound.all.filter((_, index) => index % 2 === 0);
-			assert.deepEqual(left.slice(0, left.findLastIndex(sample => sample !== 0) + 1).slice(-5), [32767, 32767, 24575, 16383, 8191]);
-		}, [0, 1, 6, 1]);
-	});
+vector('unity Q12 pulse duty holds high through the last fractional phase', `
+patch(0x84000000, 1)
+put(6, 32768)
+put(16, 0x10000000)
+put(0x8000, 1)`, [32767,32767,32767,32767,0,0]);
 
-	await t.test('a paused voice is silent and continues when resumed', () => {
-		heard('pause', `${level(7)}wait_frames(50)
-${apu(PAUSE, { [SLOT]: 7 })}wait_frames(50)
-${apu(RESUME, { [SLOT]: 7 })}wait_frames(50)
-${apu(STOP, { [SLOT]: 7 })}wait_frames(10)`, sound => {
-			const left = sound.all.filter((_, index) => index % 2 === 0);
-			assert.equal(left.reduce((count, sample, index) => count + Number(sample !== 0 && (index === 0 || left[index - 1] === 0)), 0), 2, 'sound, silence, sound');
-		});
-	});
+test('block and individual edges agree on fractional BADP, PCM, feedback, fading and wide sends', () => {
+	const systemRom = Uint8Array.from({ length: 1024 }, (_, i) => i * 83 + (i >>> 2));
+	const memory = new Memory({ systemRom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
+	function render(grant: number, step: number, hz: number) {
+		const mixer = new ApuOutputMixer();
+		const s = new AudioControllerState();
+		s.sampleRam = new Uint8Array(APU_SAMPLE_RAM_BYTES);
+		s.effects.registers.set([0x20002000, 0x30003000, 0x20002000, 0, 0, 1536, 3072]);
+		s.effects.registers[16] = 3;
+		s.active = 3;
+		for (let i = 0; i < 2; ++i) {
+			const v = s.voices[i];
+			const w = v.words;
+			w[0] = i ? 0xc3000000 : 0xc1000000;
+			w[1] = i ? 512 : 2048;
+			w[23] = i ? 0 : 128;
+			w[19] = i ? 44100 : hz;
+			w[10] = 0xc0004000;
+			w[11] = 0x80007fff;
+			w[14] = 0x40008000;
+			w[15] = 0xa0006000;
+			v.z1 = 0x7fffffff;
+			v.stage = 3;
+			v.level = 8388608;
+			v.gain = i ? 512 : -0x80000000;
+			if (i) configureFade(v, 77);
+			v.position = 2048;
+			v.step = i ? 0x13013 : step;
+		}
+		mixer.rebind(s, memory);
+		while (s.sampleSequence < 96) {
+			mixer.publish(s);
+			s.sampleSequence += mixer.render(s, memory, Math.min(96 - s.sampleSequence, grant));
+		}
+		const pcm = Array.from({ length: mixer.outputRing.queuedFrames() }, () => mixer.outputRing.readFramePacked());
+		return { pcm, dac: s.dac, voices: s.voices, effects: s.effects };
+	}
+	for (const [step, hz] of [[8 * 65536, 44100], [65536, 44100], [65536, 8000]]) {
+		const single = render(1, step, hz);
+		assert.ok(single.pcm.some(x => x !== 0));
+		assert.equal(single.voices[1].endTime, 76);
+		assert.deepEqual(render(96, step, hz), single);
+	}
 });
 
 sameOnNativeMachine();

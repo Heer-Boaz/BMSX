@@ -3,6 +3,7 @@ import { Memory } from '../../memory/memory';
 import type { IrqControllerState } from './save_state';
 
 export class IrqController {
+	private userLevels = 0;
 	private pendingFlags = 0;
 	private mask = 0;
 	private userPendingFlags = 0;
@@ -17,6 +18,7 @@ export class IrqController {
 	}
 
 	public reset(): void {
+		this.userLevels = 0;
 		this.pendingFlags = 0;
 		this.mask = 0;
 		this.userPendingFlags = 0;
@@ -88,10 +90,17 @@ export class IrqController {
 		this.userPendingFlags = (this.userPendingFlags | (mask >>> 0)) >>> 0;
 	}
 
+	public setUserLevel(mask: number, asserted: boolean): void {
+		if (asserted) {
+			this.userLevels |= mask;
+			this.raiseUser(mask);
+		} else this.userLevels &= ~mask;
+	}
+
 	public acknowledge(mask: number): void {
 		const ack = mask >>> 0;
 		if (ack !== 0) {
-			const next = (this.pendingFlags & ~ack) >>> 0;
+			const next = ((this.pendingFlags & ~ack) | (this.supervisorContextActive ? 0 : this.userLevels)) >>> 0;
 			if (next !== this.pendingFlags) {
 				this.pendingFlags = next;
 			}
@@ -106,13 +115,7 @@ export class IrqController {
 
 	private static onAckWriteThunk(context: IrqController, addr: number, value: number): void {
 		void addr;
-		if (value !== 0) {
-			const next = (context.pendingFlags & ~value) >>> 0;
-			if (next !== context.pendingFlags) {
-				context.pendingFlags = next;
-			}
-		}
-		context.memory.writeIoU32(IO_IRQ_ACK, 0);
+		context.acknowledge(value);
 	}
 
 	private static onMaskReadThunk(context: IrqController, addr: number): number {

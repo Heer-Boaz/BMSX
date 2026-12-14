@@ -1,0 +1,75 @@
+ps period=29525 skew=2000 tx=18000 rx=18000 release=18000 setup=3000 hold=1000 ROM route/access/release=30000/120000/49000
+socket=0 fitted=11 pattern=0 requests=80 beats=320 responses=80 last=717
+socket=0 fitted=11 pattern=1 requests=80 beats=320 responses=80 last=717
+socket=0 fitted=11 pattern=2 requests=48 beats=192 responses=48 last=717
+socket=0 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=0 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=0 fitted=10 pattern=0 requests=80 beats=0 responses=80 last=717
+socket=1 fitted=11 pattern=0 requests=80 beats=320 responses=80 last=717
+socket=1 fitted=11 pattern=1 requests=80 beats=320 responses=80 last=717
+socket=1 fitted=11 pattern=2 requests=48 beats=192 responses=48 last=717
+socket=1 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=1 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=1 fitted=01 pattern=0 requests=80 beats=0 responses=80 last=717
+PASS D20
+tests/apu_d20_tb.sv:225: $finish called at 277728913 (1ps)
+ps period=29525 skew=0 tx=26524 rx=24524 release=27524 setup=3000 hold=1000 ROM route/access/release=54149/120000/49000
+socket=0 fitted=11 pattern=0 requests=80 beats=320 responses=80 last=717
+socket=0 fitted=11 pattern=1 requests=80 beats=320 responses=80 last=717
+socket=0 fitted=11 pattern=2 requests=48 beats=192 responses=48 last=717
+socket=0 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=0 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=0 fitted=10 pattern=0 requests=80 beats=0 responses=80 last=717
+socket=1 fitted=11 pattern=0 requests=80 beats=320 responses=80 last=717
+socket=1 fitted=11 pattern=1 requests=80 beats=320 responses=80 last=717
+socket=1 fitted=11 pattern=2 requests=48 beats=192 responses=48 last=717
+socket=1 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=1 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=1 fitted=01 pattern=0 requests=80 beats=0 responses=80 last=717
+PASS D20
+tests/apu_d20_tb.sv:225: $finish called at 277726913 (1ps)
+ps period=29525 skew=2000 tx=26524 rx=24524 release=27524 setup=3000 hold=1000 ROM route/access/release=54149/120000/49000
+socket=0 fitted=11 pattern=0 requests=80 beats=320 responses=80 last=717
+socket=0 fitted=11 pattern=1 requests=80 beats=320 responses=80 last=717
+socket=0 fitted=11 pattern=2 requests=48 beats=192 responses=48 last=717
+socket=0 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=0 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=0 fitted=10 pattern=0 requests=80 beats=0 responses=80 last=717
+socket=1 fitted=11 pattern=0 requests=80 beats=320 responses=80 last=717
+socket=1 fitted=11 pattern=1 requests=80 beats=320 responses=80 last=717
+socket=1 fitted=11 pattern=2 requests=48 beats=192 responses=48 last=717
+socket=1 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=1 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=1 fitted=01 pattern=0 requests=80 beats=0 responses=80 last=717
+PASS D20
+tests/apu_d20_tb.sv:225: $finish called at 277728913 (1ps)
+ps period=29525 skew=2000 tx=3001 rx=3001 release=3001 setup=3000 hold=1000 ROM route/access/release=54149/120000/49000
+socket=0 fitted=11 pattern=0 requests=80 beats=320 responses=80 last=717
+socket=0 fitted=11 pattern=1 requests=80 beats=320 responses=80 last=717
+socket=0 fitted=11 pattern=2 requests=48 beats=192 responses=48 last=717
+socket=0 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=0 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=0 fitted=10 pattern=0 requests=80 beats=0 responses=80 last=717
+socket=1 fitted=11 pattern=0 requests=80 beats=320 responses=80 last=717
+socket=1 fitted=11 pattern=1 requests=80 beats=320 responses=80 last=717
+socket=1 fitted=11 pattern=2 requests=48 beats=192 responses=48 last=717
+socket=1 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=1 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=1 fitted=01 pattern=0 requests=80 beats=0 responses=80 last=717
+PASS D20
+tests/apu_d20_tb.sv:225: $finish called at 277728913 (1ps)
+ps period=29525 skew=0 tx=1001 rx=1001 release=1001 setup=3000 hold=1000 ROM route/access/release=1001/120000/0
+socket=0 fitted=11 pattern=0 requests=80 beats=320 responses=80 last=717
+socket=0 fitted=11 pattern=1 requests=80 beats=320 responses=80 last=717
+socket=0 fitted=11 pattern=2 requests=48 beats=192 responses=48 last=717
+socket=0 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=0 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=0 fitted=10 pattern=0 requests=80 beats=0 responses=80 last=717
+socket=1 fitted=11 pattern=0 requests=80 beats=320 responses=80 last=717
+socket=1 fitted=11 pattern=1 requests=80 beats=320 responses=80 last=717
+socket=1 fitted=11 pattern=2 requests=48 beats=192 responses=48 last=717
+socket=1 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=1 fitted=11 pattern=3 requests=0 beats=0 responses=0 last=-1
+socket=1 fitted=01 pattern=0 requests=80 beats=0 responses=80 last=717
+PASS D20
+tests/apu_d20_tb.sv:225: $finish called at 277726913 (1ps)

@@ -1,8 +1,7 @@
 """World KANSEI sequencer instruments: a single filtered loop for each stand."""
 import struct
-from arcade_hw.es5505 import render_voice
 from en_score import tracks, events
-from sound_bank import RATE, gain_q12, instrument, write_voice
+from sound_bank import gain_q12, instrument
 
 # EN patch, sample-directory entry, programmed control/K1/K2 and the
 # ES5505 mixer level for each of the World 86h volume operands in this strip.
@@ -15,39 +14,7 @@ MIX = {
 }
 
 
-def crowd_voice(region,en,patch):
-    ix,control,k1,k2,_ = MIX[patch]
-    attack,start,end = instrument(region,en,2,ix)
-    # EN resets the attack phase to a source word; START/END ignore
-    # their low 5 bits. The hardware steps by half of FC in Q9.
-    attack &= ~511
-    start &= ~31
-    end &= ~31
-    step=632//2
-    loop_at=max(0,(start-attack+step//2)//step)
-    count=loop_at+(end-start+step//2)//step
-    pcm,live=render_voice(region,count,bank=5,control=control,frequency=2*step,
-                          accumulator=attack,start=start,end=end)
-    assert live and len(pcm)==count*2
-    # MAME es5506.cpp apply_filters: 030C has TWO high-pass poles.
-    # The other stadium strips select LP4 alone (K2 on the last pair).
-    def trunc(v,shift):
-        return (v+((1<<shift)-1 if v<0 else 0))>>shift
-    poles=[0]*4
-    for n,(x,) in enumerate(struct.iter_unpack('<h',pcm)):
-        prev=0
-        for i,k in enumerate((k1,k1,k2,k2)):
-            old=poles[i]
-            if i<2 or control&0x800:
-                x=old+trunc((x-old)*(k>>4),12)
-            else:
-                x=x-prev+trunc((k>>4)*old,13)+trunc(old,1)
-            prev,poles[i]=old,x
-        struct.pack_into('<h',pcm,2*n,x)
-    return pcm,loop_at
-
-
-def pack_stands(program,regions,out):
+def pack_stands(program,regions,out,instruments):
     en,region=regions['taito_en:audiocpu'],regions['taito_en:ensoniq']
     commands=(*range(0x3c,0x40),*range(0x6a,0x77))
     strips={}
@@ -68,13 +35,11 @@ def pack_stands(program,regions,out):
                 if op==0xe9 or op<0x58:
                     assert op==0xe9 or op==39 and x==125
                     attacks.append(pulse*60*44100//(96*tempo))
-            pcm,loop=crowd_voice(region,en,patch)
-            # Packer reads the loop from its normal filename metadata and
-            # writes a BADP header. Bias INSIDE the integer frame, not onto
-            # a floating-point boundary at the prior address.
-            write_voice(out/f'ic_stand_{seq:02x}@l={(loop+.5)/RATE:.9f}.wav',pcm,RATE)
-            strips[seq]=(patch,attacks)
-        presets+=struct.pack('<HHH',cue,seq,gain_q12(MIX[strips[seq][0]][4][volume]))
+            index,control,_,_,_=MIX[patch]
+            attack,start,end=instrument(region,en,2,index)
+            voice=instruments.add(5,632,attack&~511,start&~31,end&~31,control)
+            strips[seq]=(patch,attacks,voice)
+        presets+=struct.pack('<4H',cue,seq,gain_q12(MIX[strips[seq][0]][4][volume]),strips[seq][2])
     # One mapped program per sequence. Long stretches cost four deadline
     # comparisons a presentation, no PCM transfers and no per-tick tables.
     # At E9 the track is finished; match events can restart it earlier.

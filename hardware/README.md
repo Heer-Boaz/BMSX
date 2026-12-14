@@ -20,7 +20,7 @@ Books I–III remain the programmer-visible product specification.
 | `models/` | Component geometry and catalogue identities |
 | `design/` | Mechanical dimensions and numerical analysis inputs |
 | `cad/` | Parts, assemblies, interference checks and native illustrations |
-| `rtl/`, `tests/` | Memory controllers/schedulers, SYS/CAD arbitration, APU ROM reader, U7 ROM/input, keyboard, pad/accessory, display-context and event circuits and tests |
+| `rtl/`, `tests/` | Memory controllers/schedulers, SYS/CAD transport, U7 ROM/input, keyboard, pad/accessory, display-context and event circuits and tests |
 | `tools/` | Native board metadata, engineering analyses and release packaging |
 | `build/` | Generated geometry, exports, illustrations and test results |
 
@@ -84,9 +84,10 @@ complete event path are not implemented. The private DRAM devices U150/U151
 are on the separate candidate PCBs, not the original board; their presence does
 not qualify a physical runtime capacity. The native CPU/interpreter, complete
 GFX and APU, power and thermal behavior, and connector fit remain unqualified.
-The approved timing and audio directions are collected in
-[the specification proposals](../docs/proposed-specification-changes.md), not
-silently adopted in Books I–III or the emulator.
+The [current APU](../plans/apu-synthesis-and-effects.md) is emulator-only.
+The SYS target select and supervisor hold line are external interfaces, not an
+APU implementation. The [D20 measurements](../plans/apu-d20-qualification.md)
+describe an investigation, not a required cartridge interface.
 
 A diagnostic service-transport candidate uses a U1 user data register in the
 J302 scan chain to expose whether a completed diagnostic byte is available and

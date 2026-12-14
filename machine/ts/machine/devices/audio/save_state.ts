@@ -1,157 +1,171 @@
-import type { ApuAudioSlot } from './contracts';
-import type { BiquadFilterState } from './biquad_filter';
-import type { ApuCommandFifoState } from './command_fifo';
-
-export type ApuSampleTransferState = {
-	transferAddressWord: number;
-	transferDataWord: number;
-	transferControlWord: number;
-	currentAddress: number;
-	fifoWords: number[];
-	fifoReadIndex: number;
-	fifoWriteIndex: number;
-	fifoCount: number;
-	timingCarry: number;
-	scheduledWords: number;
-	scheduledCycles: number;
-};
-
-export type ApuBiquadFilterState = {
-	l1: number;
-	l2: number;
-	r1: number;
-	r2: number;
-};
-
-export type ApuBadpDecoderSaveState = {
-	predictors: number[];
-	stepIndices: number[];
-	nextFrame: number;
-	blockEnd: number;
-	blockFrames: number;
-	blockFrameIndex: number;
-	payloadOffset: number;
-	nibbleCursor: number;
-	decodedFrame: number;
-	decodedLeft: number;
-	decodedRight: number;
-	previousDecodedFrame: number;
-	previousDecodedLeft: number;
-	previousDecodedRight: number;
-};
-
-export type ApuOutputVoiceState = {
-	slot: ApuAudioSlot;
-	cursorQ16: number;
-	phaseRemainder: number;
-	gainQ12: number;
-	fadeStepQ12: number;
-	fadeStepRemainder: number;
-	fadeError: number;
-	fadeSamplesRemaining: number;
-	fadeSamplesTotal: number;
-	filter: ApuBiquadFilterState;
-	badp: ApuBadpDecoderSaveState;
-};
-
-export type ApuOutputState = {
-	voices: ApuOutputVoiceState[];
-};
-
-export type AudioControllerState = {
-	registerWords: number[];
-	commandFifo: ApuCommandFifoState;
-	eventSequence: number;
-	eventKind: number;
-	eventSlot: number;
-	eventSourceAddr: number;
-	slotPhases: number[];
-	slotRegisterWords: number[];
-	sampleRam: Uint8Array;
-	sampleTransfer: ApuSampleTransferState;
-	output: ApuOutputState;
-	sampleCarry: number;
-	sampleSequence: number;
-	apuStatus: number;
-	apuFaultCode: number;
-	apuFaultDetail: number;
-};
-
-export type ApuMutableNumberArrayLike = ArrayLike<number> & { [index: number]: number };
-
-export type ApuBadpDecoderStateAccess = Omit<ApuBadpDecoderSaveState, 'predictors' | 'stepIndices'> & {
-	predictors: ApuMutableNumberArrayLike;
-	stepIndices: ApuMutableNumberArrayLike;
-};
-
-export type ApuOutputVoiceStateAccess = Omit<ApuOutputVoiceState, 'filter' | 'badp'> & {
-	filter: BiquadFilterState;
-	badp: ApuBadpDecoderStateAccess;
-};
-
-export function captureApuOutputVoiceState(record: ApuOutputVoiceStateAccess): ApuOutputVoiceState {
-	return {
-		slot: record.slot,
-		cursorQ16: record.cursorQ16,
-		phaseRemainder: record.phaseRemainder,
-		gainQ12: record.gainQ12,
-		fadeStepQ12: record.fadeStepQ12,
-		fadeStepRemainder: record.fadeStepRemainder,
-		fadeError: record.fadeError,
-		fadeSamplesRemaining: record.fadeSamplesRemaining,
-		fadeSamplesTotal: record.fadeSamplesTotal,
-		filter: {
-			l1: record.filter.l1,
-			l2: record.filter.l2,
-			r1: record.filter.r1,
-			r2: record.filter.r2,
-		},
-		badp: {
-			predictors: Array.from(record.badp.predictors),
-			stepIndices: Array.from(record.badp.stepIndices),
-			nextFrame: record.badp.nextFrame,
-			blockEnd: record.badp.blockEnd,
-			blockFrames: record.badp.blockFrames,
-			blockFrameIndex: record.badp.blockFrameIndex,
-			payloadOffset: record.badp.payloadOffset,
-			nibbleCursor: record.badp.nibbleCursor,
-			decodedFrame: record.badp.decodedFrame,
-			decodedLeft: record.badp.decodedLeft,
-			decodedRight: record.badp.decodedRight,
-			previousDecodedFrame: record.badp.previousDecodedFrame,
-			previousDecodedLeft: record.badp.previousDecodedLeft,
-			previousDecodedRight: record.badp.previousDecodedRight,
-		},
-	};
+export class ApuQueueState {
+	public time = 0;
+	public dest = 0;
+	public head = 0;
+	public count = 0;
+	public taken = 0;
+	public purge = 0;
 }
 
-export function restoreApuOutputVoiceState(record: ApuOutputVoiceStateAccess, state: ApuOutputVoiceState): void {
-	record.cursorQ16 = state.cursorQ16;
-	record.phaseRemainder = state.phaseRemainder;
-	record.gainQ12 = state.gainQ12;
-	record.fadeStepQ12 = state.fadeStepQ12;
-	record.fadeStepRemainder = state.fadeStepRemainder;
-	record.fadeError = state.fadeError;
-	record.fadeSamplesRemaining = state.fadeSamplesRemaining;
-	record.fadeSamplesTotal = state.fadeSamplesTotal;
-	record.filter.l1 = state.filter.l1;
-	record.filter.l2 = state.filter.l2;
-	record.filter.r1 = state.filter.r1;
-	record.filter.r2 = state.filter.r2;
-	record.badp.predictors[0] = state.badp.predictors[0]!;
-	record.badp.predictors[1] = state.badp.predictors[1]!;
-	record.badp.stepIndices[0] = state.badp.stepIndices[0]!;
-	record.badp.stepIndices[1] = state.badp.stepIndices[1]!;
-	record.badp.nextFrame = state.badp.nextFrame;
-	record.badp.blockEnd = state.badp.blockEnd;
-	record.badp.blockFrames = state.badp.blockFrames;
-	record.badp.blockFrameIndex = state.badp.blockFrameIndex;
-	record.badp.payloadOffset = state.badp.payloadOffset;
-	record.badp.nibbleCursor = state.badp.nibbleCursor;
-	record.badp.decodedFrame = state.badp.decodedFrame;
-	record.badp.decodedLeft = state.badp.decodedLeft;
-	record.badp.decodedRight = state.badp.decodedRight;
-	record.badp.previousDecodedFrame = state.badp.previousDecodedFrame;
-	record.badp.previousDecodedLeft = state.badp.previousDecodedLeft;
-	record.badp.previousDecodedRight = state.badp.previousDecodedRight;
+export class ApuTransferState {
+	public fifo: Uint32Array = new Uint32Array(48);
+	public head = 0;
+	public count = 0;
+	public address = 0;
+	public mode = 0;
+	public remaining = 0;
+	public decoder = 0;
+	public reserved = 0;
+	public stop = 0;
+	public download: Uint32Array = new Uint32Array(24);
+}
+
+export class ApuEffectsState {
+	public registers: Uint32Array = new Uint32Array(17);
+	public headA = 0;
+	public headB = 0;
+	public phase = 0;
+	public previous: Int32Array = new Int32Array(2);
+	public damped: Int32Array = new Int32Array(4);
+	public writes: Int32Array = new Int32Array(8);
+}
+
+export class ApuVoiceState {
+	public words: Uint32Array = new Uint32Array(64);
+	public bank = 0;
+	public position = 0;
+	public remainder = 0;
+	public step = 0;
+	public gain = 0;
+	public level = 0;
+	public stage = 0;
+	public reflected = 0;
+	public exitLoop = 0;
+	public fadeLength = 0;
+	public fadeLeft = 0;
+	public fadeStep = 0;
+	public fadeRest = 0;
+	public fadeError = 0;
+	public z1 = 0;
+	public z2 = 0;
+	public decoder = 0;
+	public nextCode = 0;
+	public publishedPos = 0;
+	public publishedFrac = 0;
+	public publishedEnv = 0;
+	public publishedStep = 0;
+	public endTag = 0;
+	public endTime = 0;
+}
+
+export class AudioControllerState {
+	public registers: Uint32Array = new Uint32Array(57);
+	public music = new ApuQueueState();
+	public live = new ApuQueueState();
+	public musicWords: Uint32Array = new Uint32Array(768);
+	public liveWords: Uint32Array = new Uint32Array(96);
+	public transfer = new ApuTransferState();
+	public effects = new ApuEffectsState();
+	public voices = Array.from({ length: 32 }, () => new ApuVoiceState());
+	public active = 0;
+	public paused = 0;
+	public ended = 0;
+	public marked = 0;
+	public late = 0;
+	public alarmArmed = 0;
+	public dac = 0;
+	public sampleCarry = 0;
+	public sampleSequence = 0;
+	public apuFaultCode = 0;
+	public apuFaultDetail = 0;
+	public sampleRam: Uint8Array;
+	public raised = 0;
+	public newEnd = 0;
+	public newMark = 0;
+}
+
+function copyApuQueueState(target: ApuQueueState, state: ApuQueueState): void {
+	target.time = state.time;
+	target.dest = state.dest;
+	target.head = state.head;
+	target.count = state.count;
+	target.taken = state.taken;
+	target.purge = state.purge;
+}
+
+function copyApuTransferState(target: ApuTransferState, state: ApuTransferState): void {
+	target.fifo.set(state.fifo);
+	target.head = state.head;
+	target.count = state.count;
+	target.address = state.address;
+	target.mode = state.mode;
+	target.remaining = state.remaining;
+	target.decoder = state.decoder;
+	target.reserved = state.reserved;
+	target.stop = state.stop;
+	target.download.set(state.download);
+}
+
+function copyApuEffectsState(target: ApuEffectsState, state: ApuEffectsState): void {
+	target.registers.set(state.registers);
+	target.headA = state.headA;
+	target.headB = state.headB;
+	target.phase = state.phase;
+	target.previous.set(state.previous);
+	target.damped.set(state.damped);
+	target.writes.set(state.writes);
+}
+
+function copyApuVoiceState(target: ApuVoiceState, state: ApuVoiceState): void {
+	target.words.set(state.words);
+	target.bank = state.bank;
+	target.position = state.position;
+	target.remainder = state.remainder;
+	target.step = state.step;
+	target.gain = state.gain;
+	target.level = state.level;
+	target.stage = state.stage;
+	target.reflected = state.reflected;
+	target.exitLoop = state.exitLoop;
+	target.fadeLength = state.fadeLength;
+	target.fadeLeft = state.fadeLeft;
+	target.fadeStep = state.fadeStep;
+	target.fadeRest = state.fadeRest;
+	target.fadeError = state.fadeError;
+	target.z1 = state.z1;
+	target.z2 = state.z2;
+	target.decoder = state.decoder;
+	target.nextCode = state.nextCode;
+	target.publishedPos = state.publishedPos;
+	target.publishedFrac = state.publishedFrac;
+	target.publishedEnv = state.publishedEnv;
+	target.publishedStep = state.publishedStep;
+	target.endTag = state.endTag;
+	target.endTime = state.endTime;
+}
+
+export function copyAudioState(target: AudioControllerState, state: AudioControllerState): void {
+	target.registers.set(state.registers);
+	copyApuQueueState(target.music, state.music);
+	copyApuQueueState(target.live, state.live);
+	target.musicWords.set(state.musicWords);
+	target.liveWords.set(state.liveWords);
+	copyApuTransferState(target.transfer, state.transfer);
+	copyApuEffectsState(target.effects, state.effects);
+	for (let i = 0; i < 32; ++i) copyApuVoiceState(target.voices[i], state.voices[i]);
+	target.active = state.active;
+	target.paused = state.paused;
+	target.ended = state.ended;
+	target.marked = state.marked;
+	target.late = state.late;
+	target.alarmArmed = state.alarmArmed;
+	target.dac = state.dac;
+	target.sampleCarry = state.sampleCarry;
+	target.sampleSequence = state.sampleSequence;
+	target.apuFaultCode = state.apuFaultCode;
+	target.apuFaultDetail = state.apuFaultDetail;
+	target.sampleRam.set(state.sampleRam);
+	target.raised = state.raised;
+	target.newEnd = state.newEnd;
+	target.newMark = state.newMark;
 }
