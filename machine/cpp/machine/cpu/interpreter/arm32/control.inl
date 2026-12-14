@@ -9,6 +9,7 @@ R"(
 		add r6, r6, r11, lsl #2
 		sub r6, r6, #0x20000
 		.endif
+		str r5, [r8, #run_sourceCode]
 		str ip, [r8, #run_runSource]
 		str r6, [r8, #run_runStart]
 		.endm

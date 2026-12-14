@@ -311,8 +311,8 @@ bool ExecutionImageValidator::isValue(u32 tag, u32 payload) const {
 		// (CPU::executeClosure) of this image's directory or, for a cart, of
 		// the system directory.
 		case ValueTag::RomFunction: {
-			const auto* version = (m_system || payload >= CART_ROM_BASE ? &*romFunctions : systemRomFunctions)->find(payload);
-			return version && version->upvalueCount == 0u;
+			const auto* record = (m_system || payload >= CART_ROM_BASE ? &*romFunctions : systemRomFunctions)->findRecord(payload);
+			return record && readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET) == 0u;
 		}
 		case ValueTag::RomTable: return isRomTable(payload);
 		default: return false;

@@ -28,8 +28,8 @@
 BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) {
 	// ARM EABI, little endian, libstdc++ single-word unique_ptr with default deleter.
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
-	static_assert(sizeof(PreparedCode::words) == 4 && sizeof(*prepared) == 4);
-	static_assert(BLUA32_FUNCTION_RECORD_SIZE == 40 && RAM_RECORD_WORD_MASK == 0x3ffffc);
+	static_assert(sizeof(PreparedCode::words) == 4 && sizeof(PreparedCode) == BLUA32_FUNCTION_RECORD_SIZE);
+	static_assert(RAM_RECORD_WORD_MASK == 0x3ffffc);
 	static_assert(FRAME_LINK_SLOT_SHIFT == 10 && FRAME_LINK_INDEX_SHIFT == 18);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
 
@@ -42,10 +42,10 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) 
 #define EQU(name, value) asm volatile(".equ " #name ", %c0" :: "i" (value))
 #define FIELD(name) EQU(run_##name, offsetof(ScalarWindow, name))
 	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
-	FIELD(runStart); FIELD(runSource); FIELD(last); FIELD(history); FIELD(threadRecord);
+	FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
 	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
 	FIELD(globals); FIELD(systemGlobals);
-	FIELD(ram); FIELD(table); FIELD(prepared); FIELD(count); FIELD(stackEnd);
+	FIELD(ram); FIELD(table); FIELD(tableBytes); FIELD(prototypes); FIELD(stackEnd);
 #undef FIELD
 #define ARM_OP(name) EQU(cost_##name, BC_CYCLES[static_cast<size_t>(Bc::name)]);
 #include "machine/cpu/interpreter/arm32/handlers.inl"
@@ -58,7 +58,6 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) 
 	EQU(span_data, offsetof(Span<const u8>, data_));
 	EQU(span_length, offsetof(Span<const u8>, size_));
 	EQU(code_words, offsetof(PreparedCode, words));
-	EQU(code_first, offsetof(PreparedCode, firstPc));
 	EQU(code_k, offsetof(PreparedCode, constants));
 	EQU(code_capacity, offsetof(PreparedCode, capacity));
 	EQU(code_flags, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, flags));

@@ -6,21 +6,28 @@ import { LuaExecutionError } from '../errors';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
 import { ValueTag, valueTag, valuePayload } from '../../../spec/blua32/value';
 import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
-import { BLUA32_FUNCTION_RECORD_SIZE } from '../../../spec/blua32/image_format';
-import { DispatchOp, createPreparedCode, RomFunctionLane, type Blua32ExecutionImage, type PreparedCode } from './execution_image';
+import { readLE32 } from '../../../common/endian';
+import {
+	BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
+	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
+	BLUA32_FUNCTION_NUM_PARAMS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_FLAGS_OFFSET,
+} from '../../../spec/blua32/image_format';
+import { DispatchOp, createPreparedCode, type Blua32ExecutionImage, type PreparedCode } from './execution_image';
 
 /** Prepared code of a published ROM function; its words are prepared on first dispatch. */
-export function romCode(image: Blua32ExecutionImage, index: number): PreparedCode {
-	const directory = image.romFunctions;
-	const existing = directory.prepared[index];
+export function romCode(image: Blua32ExecutionImage, address: number): PreparedCode {
+	const directory = image.romFunctions, records = directory.records;
+	const offset = address - directory.tableAddress, index = offset / BLUA32_FUNCTION_RECORD_SIZE;
+	const existing = directory.prototypes[index];
 	if (existing !== null) return existing;
-	const lane = index * RomFunctionLane.Count, v = directory.versions, firstPc = v[lane + RomFunctionLane.FirstPc];
-	const start = v[lane + RomFunctionLane.ConstantBase], count = v[lane + RomFunctionLane.ConstantCount];
-	const code = createPreparedCode(directory.tableAddress + index * BLUA32_FUNCTION_RECORD_SIZE,
-		firstPc, v[lane + RomFunctionLane.EndPc], v[lane + RomFunctionLane.NumParams], v[lane + RomFunctionLane.MaxStack],
-		v[lane + RomFunctionLane.Flags], start, count, image.constSlots.subarray(2 * start, 2 * (start + count)), 0, lane,
+	const firstPc = readLE32(records, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	const start = readLE32(records, offset + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
+	const count = readLE32(records, offset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
+	const code = createPreparedCode(address, firstPc, firstPc + readLE32(records, offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET),
+		readLE32(records, offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET), readLE32(records, offset + BLUA32_FUNCTION_MAX_STACK_OFFSET),
+		readLE32(records, offset + BLUA32_FUNCTION_FLAGS_OFFSET), start, count, image.constSlots.subarray(2 * start, 2 * (start + count)), 0,
 		directory.textBytes, directory.textByteOffset + firstPc - directory.textAddress);
-	directory.prepared[index] = code;
+	directory.prototypes[index] = code;
 	return code;
 }
 
@@ -49,7 +56,7 @@ export function ramCode(heap: GcHeap, image: Blua32ExecutionImage, functionAddre
 		start = ((heap.tables.arrayAddress(pool) & RAM_RECORD_WORD_MASK) >>> 2) + 2 * constantBase;
 	}
 	const code = createPreparedCode(functionAddress, codeAddress, endPc, numParams, maxStack, flags,
-		constantBase, constantCount, memory.ramWords.subarray(start, start + 2 * constantCount), poolCell, -1, memory.ramData(), offset);
+		constantBase, constantCount, memory.ramWords.subarray(start, start + 2 * constantCount), poolCell, memory.ramData(), offset);
 	memory.ramWriteWatches().armCodeRange(offset, codeByteCount);
 	list.push(code);
 	return code;
@@ -61,7 +68,7 @@ function refreshCodeWords(code: PreparedCode, first: number, end: number): void 
 }
 
 export function refreshAllCode(image: Blua32ExecutionImage): void {
-	for (const code of image.romFunctions.prepared) if (code !== null) refreshCodeWords(code, 0, code.words.length);
+	for (const code of image.romFunctions.prototypes) if (code !== null) refreshCodeWords(code, 0, code.words.length);
 	for (const list of image.ramCode.values()) for (const code of list) refreshCodeWords(code, 0, code.words.length);
 }
 

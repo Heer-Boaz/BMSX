@@ -324,11 +324,8 @@ private:
 		if (frame.executionImage != m_activeExecutionImage) switchFrameBank(frame);
 	}
 	void switchFrameBank(CallFrame& frame);
-	PreparedCode& romCode(Blua32ExecutionImage& image, u32 version) {
-		auto& prepared = image.romFunctions.prepared[version];
-		return prepared ? *prepared : prepareRomCode(image, version);
-	}
-	PreparedCode& prepareRomCode(Blua32ExecutionImage& image, u32 version);
+	PreparedCode& romCode(Blua32ExecutionImage& image, u32 address);
+	const u8* instructionSource(const Blua32ExecutionImage& image, u32 pc) const;
 	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const LatchedEntry& binding);
 	void retireDeadRamCode();
 	PreparedCode& codeForFrame(CallFrame& frame);
@@ -349,7 +346,7 @@ private:
 	void executeControlWrite(CallFrame& frame, int source, int field);
 	u32 callerResumeIndex();
 	u32 functionCodeAddress(Value function) const;
-	const Blua32RomFunctionVersion* publishedFunction(Value function) const;
+	const PreparedCode* publishedFunction(Value function) const;
 	u32 readThreadFramePc(u32 thread, u32 index) const;
 	FrameCursor activeFrame(int frameIndex) const;
 	CallFrame* publishCaller(CallFrame& frame, Value link);

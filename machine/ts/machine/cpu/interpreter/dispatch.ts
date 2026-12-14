@@ -9,6 +9,7 @@ import { INSTRUCTION_BYTES, instructionABC, instructionOp } from '../../../spec/
 import { luaFaultMessageString } from '../../../spec/blua32/machine_strings';
 import { encodeFixedValueCount } from '../../../spec/blua32/opcode';
 import { ValueTag, type Value } from '../../../spec/blua32/value';
+import { RAM_BASE, CART_ROM_BASE } from '../../../spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SHIFT } from '../../memory/mapped_page';
 import { type CPU, RunSignal, AcceptedInterruptKind } from '../cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
@@ -34,7 +35,7 @@ import { executeCode } from './opcodes';
 export function refreshWord(cpu: CPU, image: Blua32ExecutionImage, code: PreparedCode, index: number): boolean {
 	const pc = (code.firstPc + index * INSTRUCTION_BYTES) >>> 0;
 	const offset = code.sourceByteOffset + index * INSTRUCTION_BYTES;
-	if (code.lane >= 0) {
+	if (pc < RAM_BASE || pc >= CART_ROM_BASE) {
 		if ((cpu.unpublishedRomMask & executionDomainBit(image.executionDomainId)) !== 0) return false;
 	} else {
 		if (!cpu.memory.isRamRange(pc, INSTRUCTION_BYTES)) return false;

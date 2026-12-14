@@ -16,6 +16,7 @@ import {
 } from '../../spec/blua32/execution_domain';
 import {
 	BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_RECORD_SIZE,
+	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_NUM_PARAMS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_PROGRAM_ENTRY, BLUA32_FUNCTION_VARARG, BLUA32_UPVALUE_INDEX_MASK,
 	BLUA32_UPVALUE_IN_STACK_MASK, BLUA32_UPVALUE_IMMUTABLE_MASK, BLUA32_UPVALUE_RECORD_SIZE, BLUA32_GLOBAL_CONST,
 	BLUA32_GLOBAL_NAME_FLAGS_OFFSET, BLUA32_GLOBAL_NAME_RECORD_SIZE,
@@ -54,7 +55,7 @@ import { GcHeap, GcRootBank } from './heap/gc_heap';
 import { HeapAllocator } from './heap/heap_allocator';
 import { LuaHeap } from './heap/lua_heap';
 import {
-	readFunctionRecord, readPublishedPrototype, romFunctionVersionIndex, romFunctionVersionLane, closureVersion, RomFunctionLane,
+	readFunctionRecord, romFunctionOffset,
 	functionRegisterCapacity, type Blua32ExecutionImage, type Blua32FunctionRecordLatch, type PreparedCode,
 } from './image/execution_image';
 import { ExecutionImageValidator } from './image/image_validation';
@@ -513,9 +514,9 @@ export class CPU implements MappedPageInvalidator {
 	/** @internal */ public codeForFrame(frame: CallFrame): PreparedCode {
 		const image = frame.executionImage, tag = frame.functionTag, word = frame.functionWord;
 		const functionAddress = Closure.functionPrototype(this.memory, tag, word);
-		const index = romFunctionVersionIndex(image.romFunctions, functionAddress);
+		const offset = romFunctionOffset(image.romFunctions, functionAddress);
 		let code: PreparedCode;
-		if (index >= 0) code = romCode(image, index);
+		if (offset >= 0) code = romCode(image, functionAddress);
 		else if (tag === ValueTag.Closure && (this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
 			code = ramCode(this.gc, image, functionAddress, this.latchedCallEntry, this.latchedCallEntry.poolCell);
@@ -591,14 +592,6 @@ export class CPU implements MappedPageInvalidator {
 	private latchesEntry(tag: number, word: number): boolean {
 		return tag === ValueTag.Closure && (this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0;
 	}
-	/** The published record lane of a function, -1 when no image publishes it any more. */
-	private publishedLane(tag: number, word: number): number {
-		const directory = this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]?.romFunctions;
-		return directory === undefined ? -1 : romFunctionVersionLane(directory, Closure.functionPrototype(this.memory, tag, word));
-	}
-	private publishedVersions(tag: number, word: number): Uint32Array {
-		return this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]!.romFunctions.versions;
-	}
 	/** The first word of a function: a closure's latched entry, or the published ROM record of its
 	 * domain. 0 when that record is no longer published (C++ CPU::functionCodeAddress). */
 	private functionCodeAddress(tag: number, word: number): number {
@@ -606,8 +599,10 @@ export class CPU implements MappedPageInvalidator {
 			Closure.readLatchedEntry(this.memory, word, this.positionEntry);
 			return this.positionEntry.codeAddress;
 		}
-		const lane = this.publishedLane(tag, word);
-		return lane < 0 ? 0 : this.publishedVersions(tag, word)[lane + RomFunctionLane.FirstPc];
+		const directory = this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]?.romFunctions;
+		if (!directory) return 0;
+		const offset = romFunctionOffset(directory, Closure.functionPrototype(this.memory, tag, word));
+		return offset < 0 ? 0 : readLE32(directory.records, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	}
 	/** The registers a function runs in, without preparing its code; 0 for a function no image
 	 * publishes any more (C++ CPU::functionValueRegisterCapacity). */
@@ -616,10 +611,11 @@ export class CPU implements MappedPageInvalidator {
 			Closure.readLatchedEntry(this.memory, word, this.positionEntry);
 			return functionRegisterCapacity(this.positionEntry.numParams, this.positionEntry.maxStack);
 		}
-		const lane = this.publishedLane(tag, word);
-		if (lane < 0) return 0;
-		const versions = this.publishedVersions(tag, word);
-		return functionRegisterCapacity(versions[lane + RomFunctionLane.NumParams], versions[lane + RomFunctionLane.MaxStack]);
+		const directory = this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]?.romFunctions;
+		if (!directory) return 0;
+		const offset = romFunctionOffset(directory, Closure.functionPrototype(this.memory, tag, word));
+		return offset < 0 ? 0 : functionRegisterCapacity(readLE32(directory.records, offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET),
+			readLE32(directory.records, offset + BLUA32_FUNCTION_MAX_STACK_OFFSET));
 	}
 	/** A frame's position. The running frame publishes it in its thread; a suspended frame resumes
 	 * at the link of the activation above it, a word index inside its own function (LuaJIT reads a
@@ -718,10 +714,10 @@ export class CPU implements MappedPageInvalidator {
 		latch.executionDomainId = image.executionDomainId;
 		latch.romBacked = false;
 		if ((this.unpublishedRomMask & executionDomainBit(image.executionDomainId)) !== 0) return false;
-		const directory = image.romFunctions, lane = romFunctionVersionLane(directory, address);
-		if (lane >= 0) {
+		const directory = image.romFunctions, record = romFunctionOffset(directory, address);
+		if (record >= 0) {
 			latch.romBacked = true;
-			readPublishedPrototype(directory.versions, lane, latch);
+			readFunctionRecord(directory.records, record, latch);
 			return true;
 		}
 		// A record outside the published directory latches code in main RAM
@@ -1279,7 +1275,7 @@ export class CPU implements MappedPageInvalidator {
 		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
 			code = ramCode(this.gc, image, prototype, this.latchedCallEntry, this.latchedCallEntry.poolCell);
-		} else code = romCode(image, closureVersion(image.romFunctions, prototype));
+		} else code = romCode(image, prototype);
 		const { firstPc: codeAddress, numParams, capacity, flags: functionFlags } = code;
 		const thread = this.activeThread;
 		const fromFrame = args instanceof CallFrame;

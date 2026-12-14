@@ -58,10 +58,10 @@ FunctionPrototype readBinding(const Memory& memory, u32 address, BindingFlags bi
 		record.upvalueTableAddress = memory.readRamRecordWord(tail + 16u);
 		record.recordUpvalueCount = memory.readRamRecordWord(tail + 20u);
 	} else {
-		const auto& version = *directory.find(record.functionAddress);
-		record.entry = version.entry;
-		record.upvalueTableAddress = version.upvalueTableAddress;
-		record.recordUpvalueCount = version.upvalueCount;
+		const u8* bytes = directory.findRecord(record.functionAddress);
+		record.entry = FunctionEntry::fromRecord(bytes);
+		record.upvalueTableAddress = readLE32(bytes + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
+		record.recordUpvalueCount = readLE32(bytes + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 	}
 	return record;
 }

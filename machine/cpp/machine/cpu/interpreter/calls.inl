@@ -181,7 +181,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const int placed = placement.count();
 	if (!frame.registers.containsRange(a, placement.copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	// Only an admitted return may publish the caller position.
-	thread.setPc(code.firstPc + resume * INSTRUCTION_BYTES);
+	thread.setPc(code.entry.codeAddress + resume * INSTRUCTION_BYTES);
 	if (placed > 0) {
 		ValueSpan& registers = static_cast<u32>(result.base + placed) > code.capacity
 			? ensureRegisterCapacity(*caller, result.base + placed - 1) : caller->registers;

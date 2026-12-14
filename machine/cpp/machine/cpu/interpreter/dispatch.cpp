@@ -22,19 +22,26 @@ namespace bmsx {
 
 // start repeated-sequence-acceptable -- CPU interpreter hot paths keep duplicated opcode/register statements inline.
 
+// The guest address identifies the source, including for a refreshed
+// observer word. Only prepared dispatch words are private to a prototype.
+const u8* CPU::instructionSource(const Blua32ExecutionImage& image, u32 pc) const {
+	if (pc >= RAM_BASE && pc < CART_ROM_BASE) return m_memory.ramData() + (pc - RAM_BASE);
+	return image.romFunctions.text + (pc - image.romFunctions.textAddress);
+}
+
 // Prepare one word for dispatch: verify the guest word against its function,
 // then select its dispatch op. Fails when the word's source is no longer
 // backed: unpublished ROM or RAM beyond the bus end.
 bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index) {
-	const u32 pc = code.firstPc + index * INSTRUCTION_BYTES;
-	if (code.version >= 0) {
+	const u32 pc = code.entry.codeAddress + index * INSTRUCTION_BYTES;
+	if (pc < RAM_BASE || pc >= CART_ROM_BASE) {
 		if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
 	} else {
 		if (!m_memory.isRamRange(pc, INSTRUCTION_BYTES)) return false;
 		const u32 offset = pc - RAM_BASE;
 		m_memory.ramWriteWatches().armWord(offset >> MAPPED_PAGE_BYTE_SHIFT, (offset & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	}
-	const u32 word = verifyInstructionWord(image, code, readLE32(code.source + index * INSTRUCTION_BYTES), pc);
+	const u32 word = verifyInstructionWord(image, code, readLE32(instructionSource(image, pc)), pc);
 	const auto& observed = m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)];
 	code.words[index] = observed.contains(pc)
 		? withDispatchOp(word, dispatchByte(instructionOp(word) < BC_COUNT ? DispatchOp::Observe : DispatchOp::ObserveFault))
@@ -100,7 +107,6 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCy
 struct CPU::ScalarWindow {
 	PreparedCode* code;
 #ifdef BMSX_ARM32_DISPATCH
-	u32* last;
 	u8* threadRecord;
 	u8* ram;
 	u32 ramEnd;
@@ -110,8 +116,8 @@ struct CPU::ScalarWindow {
 	Value* globals;
 	Value* systemGlobals;
 	u32 table;
-	const std::unique_ptr<PreparedCode>* prepared;
-	size_t count;
+	u32 tableBytes;
+	const PreparedCode* prototypes;
 	const Value* stackEnd;
 	u32 history;
 
@@ -120,6 +126,7 @@ struct CPU::ScalarWindow {
 	ValueSpan regs;
 	const u32* runStart;
 	const u32* runSource;
+	const PreparedCode* sourceCode;
 };
 
 #ifdef BMSX_ARM32_DISPATCH
@@ -142,10 +149,10 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 		thread.enterFrame(&frame, base + static_cast<i32>(regs.size()));
 	}
 	instructionBudgetRemaining = budget;
-	// A branch source belongs to this function. At a window change
-	// lastPc already names the issuing word in the outgoing function.
+	// Only publication needs a guest PC. CALL/RET can leave a source
+	// in another prototype, just as a jump can leave one in this one.
 	if (ip != window.runStart) lastPc = code->pcOf(ip - 1);
-	else if (window.runSource) lastPc = code->pcOf(window.runSource);
+	else if (window.runSource) lastPc = window.sourceCode->pcOf(window.runSource);
 	m_currentInstructionPc = lastPc;
 	frame.setPc(code->pcOf(ip));
 }
@@ -183,8 +190,8 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 //     issuing word in window.runSource and the first word of the new straight-line
 //     run in window.runStart.
 //     Within a run, the predecessor of word w is w - 1; at the start of a run
-//     it is window.runSource, or lastPc after ENTER_PUBLISHED_PC or a window
-//     change. Every control transfer must start a run in TRANSFER_WORDS,
+//     it is window.runSource, or lastPc after ENTER_PUBLISHED_PC.
+//     Every control transfer must start a run in TRANSFER_WORDS,
 //     ENTER_PUBLISHED_PC or dispatch_enter_window.
 //
 //  3. A per-instruction flag test for leaving the loop (the old
@@ -305,7 +312,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #ifdef BMSX_ARM32_DISPATCH
 	// Rebind storage after helpers: a stack or global bank may have moved,
 	// the active image changed or rewind history started a new epoch.
-	window.last = &lastPc;
 	window.ram = m_memory.ramData();
 	window.watches = m_memory.ramWriteWatches().groupData();
 	window.bios = &m_memory.systemRomStorage();
@@ -316,8 +322,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 		window.globals = m_globalBank.values().slots();
 		window.systemGlobals = m_systemGlobalBank.values().slots();
 		window.table = rom.tableAddress;
-		window.prepared = rom.prepared.data();
-		window.count = rom.prepared.size();
+		window.tableBytes = rom.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE;
+		window.prototypes = rom.prototypes.data();
 		window.stackEnd = thread.stack.slots() + thread.stackCapacity;
 		window.threadRecord = thread.nativeRecord;
 		window.history = m_memory.ramWriteWatches().historyWritesArmed();
@@ -331,7 +337,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// the branch source. Used at fetch and by every RESUME: a helper may have
 	// changed the frame PC (calls, faults, observers), so ip is re-derived.
 #define ENTER_PUBLISHED_PC() do { \
-	ip = code->words.get() + (frame->pc() - code->firstPc) / INSTRUCTION_BYTES; \
+	ip = code->words.get() + (frame->pc() - code->entry.codeAddress) / INSTRUCTION_BYTES; \
 	if constexpr (!Instrumented) { regs = frame->registers; BIND_RUN(); } \
 	window.runStart = ip; \
 	window.runSource = nullptr; \
@@ -554,6 +560,7 @@ dispatch_word: __attribute__((unused));
 // the successor (lj_bc.h), which ip already names, so the target is ip + J.
 // Do not assign ip anywhere else in a handler.
 #define TRANSFER_WORDS(words) do { \
+	window.sourceCode = code; \
 	window.runSource = ip - 1; \
 	ip += (words); \
 	window.runStart = ip; \
@@ -655,8 +662,8 @@ dispatch_enter_window: __attribute__((unused));
 			// frontier stays unpublished and the grant in its register. One
 			// shared block, for the reason given below.
 			if constexpr (!Instrumented) {
-				lastPc = CURRENT_PC;
-				window.runSource = nullptr;
+				window.sourceCode = code;
+				window.runSource = ip - 1;
 				code = enteredCode;
 				ip = code->words.get() + enteredIndex;
 				window.runStart = ip;

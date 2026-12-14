@@ -1,19 +1,17 @@
 R"(
-		// Bound guest record r0 -> PreparedCode r2. No native pointer
-		// in a guest closure. Unsigned /40 as in GCC's preparedFor.
+		// The host prototype and its guest record have the same stride.
+		// A bound record outside the active ROM needs a domain switch
+		// or a latched RAM entry. r2 = prototype, r1 = entry PC.
 		.macro lookup
 		ldr r1, [r8, #run_table]
-		movw ip, #0xcccd
-		movt ip, #0xcccc
+		ldr ip, [r8, #run_tableBytes]
 		sub r0, r0, r1
-		umull r1, r2, ip, r0
-		ldr r1, [r8, #run_count]
-		lsr r2, r2, #5
-		ldr r0, [r8, #run_prepared]
-		cmp r2, r1
+		ldr r2, [r8, #run_prototypes]
+		cmp r0, ip
 		bhs .Larm_done
-		ldr r2, [r0, r2, lsl #2]
-		cmp r2, #0
+		add r2, r2, r0
+		ldr r1, [r2, #code_words]
+		cmp r1, #0
 		beq .Larm_done
 		.endm
 
@@ -188,7 +186,6 @@ R"(
 		ubfx r0, r0, #2, #20
 		ldr r0, [r2, r0, lsl #2]
 1:		lookup
-		ldr r1, [r2, #code_words]
 		lsr ip, r3, #18
 		add r1, r1, ip, lsl #2
 		ldr r0, [r1, #-4]
@@ -295,19 +292,13 @@ R"(
 
 		// The outgoing word is the predecessor of the incoming run.
 .Larm_transfer:
-		ldr r1, [r5, #code_words]
-		ldr ip, [r5, #code_first]
 		sub r6, r6, #4
-		sub r6, r6, r1
-		add r6, r6, ip
-		ldr ip, [r8, #run_last]
-		str r6, [ip]
+		str r5, [r8, #run_sourceCode]
+		str r6, [r8, #run_runSource]
 		mov r5, r2
 		mov r6, r0
-		mov r1, #0
 		str r3, [r8, #run_capacity]
 		str r6, [r8, #run_runStart]
-		str r1, [r8, #run_runSource]
 		ins_next 0
 		.purgem lookup
 )"

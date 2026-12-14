@@ -355,8 +355,8 @@ PreparedCode& CPU::codeForFunction(Blua32ExecutionImage& image, Value function) 
 	const u32 word = valuePayload(function);
 	const u32 functionAddress = functionPrototype(m_memory, tag, word);
 	PreparedCode* code;
-	if (const i32 version = image.romFunctions.versionIndex(functionAddress); version >= 0)
-		code = &romCode(image, static_cast<u32>(version));
+	if (image.romFunctions.findRecord(functionAddress))
+		code = &romCode(image, functionAddress);
 	else if (tag == ValueTag::Closure && ClosureRecord::BindingFlags{m_memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS)}.latched())
 		code = &ramCode(image, functionAddress, ClosureRecord::readLatchedEntry(m_memory, word));
 	else {
@@ -378,20 +378,17 @@ bool CPU::readFunctionRecord(Blua32ExecutionImage& image, u32 address) {
 	latch.address = address;
 	latch.romBacked = false;
 	if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
-	if (const auto* version = image.romFunctions.find(address)) {
-		latch.romBacked = true;
-		latch.entry = version->entry;
-		latch.upvalueTableAddress = version->upvalueTableAddress;
-		latch.upvalueCount = version->upvalueCount;
-		return true;
+	const u8* record = image.romFunctions.findRecord(address);
+	latch.romBacked = record != nullptr;
+	if (!record) {
+		// The BIOS load() compiler publishes writable records outside ROM.
+		if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1u)) != 0u || !m_memory.isRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
+		record = m_memory.ramData() + (address - RAM_BASE);
 	}
-	// A record outside the published directory latches code in main RAM (the
-	// BIOS load() compiler). Its words are verified as they are prepared.
-	if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1u)) != 0u || !m_memory.isRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
-	const u8* record = m_memory.ramData() + (address - RAM_BASE);
 	latch.entry = FunctionEntry::fromRecord(record);
 	latch.upvalueTableAddress = readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
 	latch.upvalueCount = readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+	if (latch.romBacked) return true;
 	const u32 codeAddress = latch.entry.codeAddress, codeByteCount = latch.entry.codeByteCount;
 	return codeByteCount != 0u && ((codeAddress | codeByteCount) & (INSTRUCTION_BYTES - 1u)) == 0u
 		&& m_memory.isRamRange(codeAddress, codeByteCount);
@@ -1148,8 +1145,8 @@ bool latchesEntry(const Memory& memory, Value function) {
 }
 }
 
-// The published version of a function, null when no image publishes it any more.
-const Blua32RomFunctionVersion* CPU::publishedFunction(Value function) const {
+// The published prototype of a function, null when no image publishes it any more.
+const PreparedCode* CPU::publishedFunction(Value function) const {
 	const ValueTag tag = valueTag(function);
 	const u32 word = valuePayload(function);
 	const auto& image = m_executionImagesByDomain[static_cast<size_t>(functionDomain(m_memory, tag, word) + 1)];
@@ -1160,16 +1157,16 @@ const Blua32RomFunctionVersion* CPU::publishedFunction(Value function) const {
 // ROM record of its domain. 0 when that record is no longer published.
 u32 CPU::functionCodeAddress(Value function) const {
 	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).entry.codeAddress;
-	const auto* version = publishedFunction(function);
-	return version ? version->entry.codeAddress : 0u;
+	const auto* prototype = publishedFunction(function);
+	return prototype ? prototype->entry.codeAddress : 0u;
 }
 
 // The registers a function runs in (FunctionEntry::registerCapacity), without
 // preparing its code; 0 for a function no image publishes any more.
 u32 CPU::functionValueRegisterCapacity(Value function) const {
 	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).entry.registerCapacity();
-	const auto* version = publishedFunction(function);
-	return version ? version->entry.registerCapacity() : 0u;
+	const auto* prototype = publishedFunction(function);
+	return prototype ? prototype->capacity : 0u;
 }
 
 // A frame's position. The running frame publishes it in its thread; a
@@ -1363,7 +1360,7 @@ BMSX_ALWAYS_INLINE CPU::ClosureActivation CPU::resolveClosureActivation(Value fu
 	}
 	auto* image = domain == m_activeExecutionDomainId ? m_activeExecutionImage : executionImageForDomain(domain);
 	if (binding.latched()) return {image, &ramCode(*image, prototype, ClosureRecord::readLatchedEntry(m_memory, word))};
-	return {image, &romCode(*image, image->romFunctions.closureVersion(prototype))};
+	return {image, &romCode(*image, prototype)};
 }
 
 // The running frame's published resume position inside its function: the link
@@ -1418,7 +1415,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	frame->executionImage = image;
 	frame->code = code;
-	m_activeThread->setPc(code->firstPc);
+	m_activeThread->setPc(code->entry.codeAddress);
 	frame->bindWindow(placement.stackBase, placement.capacity);
 	const auto [copied, padded] = placement.formals;
 	if (placement.relocatesFormals || !sharedStack)
@@ -1454,7 +1451,7 @@ CallFrame* CPU::pushFrame(Value function, BuiltinArgsView args,
 	frame->code = code;
 	frame->bindWindow(placement.stackBase, placement.capacity);
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
-	m_activeThread->setPc(code->firstPc);
+	m_activeThread->setPc(code->entry.codeAddress);
 	const auto [copied, padded] = placement.formals;
 	for (int i = 0; i < copied; ++i) frame->registers.set(i, args[i]);
 	frame->registers.clear(copied, padded);

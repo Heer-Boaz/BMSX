@@ -78,7 +78,7 @@ DISPATCH_INTERNAL(Refresh) {
 
 DISPATCH_INTERNAL(Observe)
 DISPATCH_INTERNAL(ObserveFault) {
-	const u8 guest = CODE.source[WORD_INDEX * INSTRUCTION_BYTES];
+	const u8 guest = *instructionSource(IMAGE, CURRENT_PC);
 	op = op == dispatchByte(DispatchOp::Observe) ? guest
 		: dispatchByte(guest < BC_COUNT ? DispatchOp::InvalidImageOperand : DispatchOp::ReservedInstruction);
 	PUBLISH_SCALAR_FRONTIER();
@@ -97,7 +97,7 @@ DISPATCH_INTERNAL(ReservedInstruction)
 	DISPATCH_CONTINUE();
 
 DISPATCH_INTERNAL(InvalidImageOperand)
-	CHARGE_BUDGET(BC_CYCLES[CODE.source[WORD_INDEX * INSTRUCTION_BYTES]]);
+	CHARGE_BUDGET(BC_CYCLES[*instructionSource(IMAGE, CURRENT_PC)]);
 	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 
 

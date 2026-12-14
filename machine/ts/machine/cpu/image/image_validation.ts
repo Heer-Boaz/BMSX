@@ -3,7 +3,7 @@ import { hashBytes } from '../../../common/hash';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../spec/blua32/execution_domain';
 import {
 	BLUA32_CONSTANT_ALIGNMENT, BLUA32_CONSTANT_PAYLOAD_OFFSET, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_TAG_OFFSET,
-	BLUA32_GLOBAL_CONST,
+	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_GLOBAL_CONST,
 	BLUA32_GLOBAL_LINKED,
 	BLUA32_GLOBAL_NAME_ALIGNMENT,
 	BLUA32_GLOBAL_NAME_FLAGS_OFFSET,
@@ -35,7 +35,7 @@ import {
 import { CART_ROM_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../../spec/bmsx/memory_map';
 import type { Blua32ExecutionBoot } from '../../execution_address_space';
 import type { Memory, MemoryByteView } from '../../memory/memory';
-import { RomFunctionLane, readRomFunctionDirectory, romFunctionVersionLane, type Blua32RomFunctionDirectory, type ExecutionImageFault } from './execution_image';
+import { readRomFunctionDirectory, romFunctionOffset, type Blua32RomFunctionDirectory, type ExecutionImageFault } from './execution_image';
 import { BUILTIN_FUNCTION_COUNT } from '../../../spec/blua32/builtin';
 import type { GlobalBank } from '../global_bank';
 import type { StringPool } from '../values/string_pool';
@@ -382,8 +382,8 @@ export class ExecutionImageValidator {
 	// system directory.
 	private isRomFunction(record: number): boolean {
 		const directory = this.system || record >= CART_ROM_BASE ? this.romFunctions! : this.systemRomFunctions!;
-		const lane = romFunctionVersionLane(directory, record);
-		return lane >= 0 && directory.versions[lane + RomFunctionLane.UpvalueCount] === 0;
+		const offset = romFunctionOffset(directory, record);
+		return offset >= 0 && readLE32(directory.records, offset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET) === 0;
 	}
 
 	// A static table record of this image or, for a cart, of the system image.
