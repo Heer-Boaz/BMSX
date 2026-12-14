@@ -5,7 +5,7 @@ import { crc32 } from 'node:zlib';
 import { createCanvas, loadImage } from 'canvas';
 import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { quotePosixArgument } from '../lib/cli_arguments';
-import { RomArtifactStore, romBuildKey } from '../rompacker/artifacts';
+import { RomArtifactStore } from '../rompacker/artifacts';
 
 export type MiniGame = { target: string; code: string; title: string; icon: string; artifact?: string };
 export type MiniProfile = { console: string; collection: string; folder: string; games: readonly MiniGame[] };
@@ -36,7 +36,7 @@ export async function prepareMiniPackage(options: {
 	store: RomArtifactStore; coreDirectory: string; hostDirectory: string;
 }): Promise<MiniPackage> {
 	const { repository, directory, profile, store } = options;
-	const current = await Promise.all([...new Set((await store.currentArtifacts()).values())].map(id => store.read(id)));
+	const current = await store.currentArtifacts();
 	const selected: RomArtifact[] = [];
 	for (const game of profile.games) {
 		if (game.artifact !== undefined) { selected.push(await store.read(game.artifact)); continue; }
@@ -93,7 +93,6 @@ export async function prepareMiniPackage(options: {
 			Buffer.from(renderCloverDesktop(game, storage)));
 		result.saves.push(`/var/saves/${game.code}`);
 		receipts.push({ target: game.target, artifact: artifact.id });
-		await store.retain(`publications/snesmini/${romBuildKey([profile.console, game.target])}`, artifact.id);
 	}
 	await writeFile(join(directory, 'package.json'), JSON.stringify({ games: receipts, files: result.files,
 		core: coreAcceptance, host: await readFile(join(host, 'acceptance.txt'), 'utf8') }, null, 2) + '\n');

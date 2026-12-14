@@ -27,7 +27,7 @@ if (args.includes('--help') || args.includes('-h')) {
 	console.log(`Local development server for ./dist
 Usage: node scripts/serve-dist.mjs [options]
 Options:
-  --build-store <path>  Artifact and job store (default: .bmsx/builds/v2)
+  --build-store <path>  Artifact and job store (default: .bmsx/builds)
 	-d, --dir <path>      Directory to serve (default: dist)
 	-p, --port <number>   Port to listen on (default: 8080)
 	-H, --host <address>  Host address (default: 127.0.0.1; use 0.0.0.0 for trusted LAN access)
@@ -100,15 +100,10 @@ const conversationViewers = new CodexObserverHttpApi(process.env.CODEX_HOME ?? p
 const { DEFAULT_BUILD_STORE } = await import('./rompacker/artifacts.ts');
 const { StudioBuildJobs } = await import('../hosts/node/builds/jobs.ts');
 const { handleBuildRequest } = await import('../hosts/node/builds/api.ts');
-const { BuildStoreLockedError } = await import('../hosts/node/builds/errors.ts');
 const { WorkspaceProjects } = await import('../hosts/node/workspace/projects.ts');
 const { handleProjectRequest } = await import('../hosts/node/workspace/projects_api.ts');
 const projects = new WorkspaceProjects(projectRoot, path.resolve(getArg('project-state', null, path.join(projectRoot, '.bmsx', 'studio'))));
-const buildJobs = await StudioBuildJobs.open(projectRoot, path.resolve(getArg('build-store', null, path.join(projectRoot, DEFAULT_BUILD_STORE))), projects).catch(error => {
-	if (!(error instanceof BuildStoreLockedError)) throw error;
-	console.error(`${error.message}\nIs another BMSX server running? Use it, or stop it first (find it with: fuser ${error.database}).`);
-	process.exit(1);
-});
+const buildJobs = await StudioBuildJobs.open(projectRoot, path.resolve(getArg('build-store', null, path.join(projectRoot, DEFAULT_BUILD_STORE))), projects);
 const studioSessions = new StudioSessions(buildJobs);
 const studioMcp = new StudioMcpApi(studioSessions, STUDIO_TOOLS, buildJobs, projects);
 const codexProfile = path.join(process.env.XDG_STATE_HOME ?? path.join(os.homedir(), '.local', 'state'), 'bmsx', 'studio-codex');

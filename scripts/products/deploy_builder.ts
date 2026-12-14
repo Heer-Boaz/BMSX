@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseCartridgePackage } from '../../machine/ts/rompack/image';
-import { DEFAULT_BUILD_STORE, RomArtifactStore, romBuildKey } from '../rompacker/artifacts';
+import { DEFAULT_BUILD_STORE, RomArtifactStore } from '../rompacker/artifacts';
 import { createCliUi } from '../lib/cli_ui';
 import { PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, renderPlayerManifest, renderPlayerPage } from './player_page';
 import { pushPagesMedia } from './pages_media';
@@ -64,7 +64,6 @@ async function main(): Promise<void> {
 			await writeFile(join(stage, 'package.json'), JSON.stringify({ artifact: artifact.id, host: files,
 				media: { system: systemRomUrl, cartridge: cartRomUrl } }, null, 2));
 			await rename(stage, output); // An existing nonempty export is not overwritten piecemeal.
-			await store.retain(`publications/${romBuildKey(output)}`, artifact.id);
 			ui.ok(`Published package → ${output}`); ui.bullet('Artifact', artifact.id);
 			if (mediaBaseUrl !== undefined) ui.bullet('Media', `${mediaOutput} → ${mediaBaseUrl.href}`);
 			if (values['push-media']) ui.bullet('Pages', await pushPagesMedia(mediaOutput, [join(mediaOutput, systemRom), join(mediaOutput, cartRom)],

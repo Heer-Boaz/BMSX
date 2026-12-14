@@ -51,13 +51,13 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 			sourceFiles, scenarioSourceFiles };
 	}
 	const systemKey = romBuildKey({ target: SYSTEM_ROM_NAME, recipe: system.recipe, inputs: system.inputs.identity });
-	const cachedSystem = options.force || observeLinked ? undefined : await store.find(systemKey);
+	const cachedSystem = options.force || observeLinked ? undefined : await store.find(SYSTEM_ROM_NAME, system.recipe, systemKey);
 	const bios = cachedSystem ?? await stageUnit(system, systemStage, SYSTEM_ROM_NAME, systemKey);
 	if (cart === undefined) return { artifact: bios, reused: cachedSystem !== undefined };
 
 	const cartKey = romBuildKey({ target, recipe: cart.recipe, inputs: cart.inputs.identity, systemId: bios.id });
 	if (!options.force && !observeLinked) {
-		const cached = await store.find(cartKey);
+		const cached = await store.find(target, cart.recipe, cartKey);
 		if (cached !== undefined) {
 			progress({ type: 'phase', message: 'Unchanged inputs and recipe' });
 			return { artifact: cached, reused: true };

@@ -82,10 +82,10 @@ async function fixture(t: TestContext) {
 			systemId: system.id, key: target, inputs: target, recipe: {
 				domain: 'cart', debug: false, optLevel: 3, projectRoot: `carts/${target}`, toolchain: 'test',
 			}, outputs: [{ file: `${target}.rom`, digest: digest(bytes) }] };
-		await mkdir(store.directory(artifact.id), { recursive: true });
-		await writeFile(join(store.directory(artifact.id), 'artifact.json'), JSON.stringify(artifact));
-		await writeFile(join(store.directory(artifact.id), `${target}.rom`), bytes);
-		await store.retainCurrent(artifact);
+		const stage = store.staging(target);
+		await mkdir(stage, { recursive: true });
+		await writeFile(join(stage, `${target}.rom`), bytes);
+		await store.publish(stage, artifact);
 		artifacts.push(artifact);
 	}
 	const options = { repository: root, hakchiDirectory, directory, profile, store, coreDirectory, hostDirectory };

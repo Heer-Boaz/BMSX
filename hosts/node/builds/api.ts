@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
@@ -25,17 +25,6 @@ export function buildArtifactId(value: unknown): string {
 	return value;
 }
 
-/** Logs are capped by their writer, fetched on demand, and never carried by the control stream. */
-export async function readBuildLog(jobs: StudioBuildJobs, id: string): Promise<string> {
-	const job = jobs.get(id);
-	if (job === undefined) throw new BuildRequestError(404, 'Build not found');
-	try { return await readFile(join(jobs.root, 'jobs', `${id}.log`), 'utf8'); }
-	catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'ENOENT' && (job.state === 'queued' || job.state === 'cancelled' || job.state === 'interrupted')) return '';
-		throw error;
-	}
-}
-
 export async function handleBuildRequest(jobs: StudioBuildJobs, request: IncomingMessage, response: ServerResponse, url: URL, exportRoot: string): Promise<void> {
 	try {
 		const route = url.pathname.slice('/__bmsx__/builds'.length).split('/').filter(Boolean);
@@ -51,7 +40,7 @@ export async function handleBuildRequest(jobs: StudioBuildJobs, request: Incomin
 				const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
 				result = await jobs.admit(decodeBuildRequest({ ...input, requestId: id }));
 			} else if (request.method === 'POST' && route[2] === 'cancel') result = await jobs.cancel(id);
-			else if (request.method === 'GET' && route[2] === 'log') result = await readBuildLog(jobs, id);
+			else if (request.method === 'GET' && route[2] === 'log') result = jobs.log(id);
 			else if (request.method === 'GET' && route.length === 2) {
 				result = jobs.get(id); if (result === undefined) throw new BuildRequestError(404, 'Build request not admitted');
 			} else throw new BuildRequestError(405, 'Unsupported build operation');

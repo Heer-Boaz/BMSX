@@ -16,20 +16,6 @@ import { StudioSessions } from '../../hosts/node/studio/sessions';
 import type { StudioBuildJobs } from '../../hosts/node/builds/jobs';
 import { afterTest } from '../helpers/test_cleanup';
 
-test('an archived artifact without source admission cannot open an authoring Studio or read media', async t => {
-	let reads = 0;
-	const sessions = new StudioSessions({
-		subscribe() { return () => {}; },
-		get() { return { state: 'completed', artifactAvailable: true, artifact: 'archived-artifact' }; },
-		artifacts: { withSharedAccess: (operation: () => Promise<unknown>) => operation(),
-			async read() { reads++; throw new Error('Media must not be read before source admission'); } },
-	} as unknown as StudioBuildJobs);
-	afterTest(t, () => sessions.close());
-	await assert.rejects(sessions.startHeadless({ requestId: randomUUID(), buildRequestId: randomUUID(), sourceAccess: 'review' }));
-	assert.equal(reads, 0);
-	assert.equal(sessions.list().length, 0);
-});
-
 test('a collected build receipt cannot start headless Studio or attempt to read its retired ROM', async t => {
 	let reads = 0;
 	const sessions = new StudioSessions({
@@ -96,8 +82,6 @@ test('headless Studio workers share save authority, not drafts or MCP lifetimes'
 	const [started, duplicate] = await Promise.all([call('studio_start_headless', request), call('studio_start_headless', request)]);
 	assert.equal(started.status, 'ready'); assert.equal(duplicate.session.id, started.session.id);
 	const first = started.session.id;
-	const mediaReference = (session: string) => join(f.root, DEFAULT_BUILD_STORE, 'refs/sessions', session);
-	assert.equal(await readFile(mediaReference(first), 'utf8'), build.artifact, 'the active Studio retains its exact immutable media');
 	assert.equal(started.session.kind, 'headless'); assert.equal(started.session.sourceAccess, 'edit');
 	assert.equal(started.session.reviewApproval, 'agent');
 	assert.equal((await call('studio_list_sessions')).sessions.length, 1);
@@ -155,7 +139,6 @@ test('headless Studio workers share save authority, not drafts or MCP lifetimes'
 		const status = await call('studio_read_source_status', { toolContext: retained.toolContext, receipt: retained.receipt });
 		assert.equal(status.dirty, index !== winner);
 		assert.equal((await call('studio_close_headless', { session, discardUnsaved: index !== winner })).status, 'closed');
-		await assert.rejects(access(mediaReference(session)), { code: 'ENOENT' });
 		assert.equal((await call('studio_start_headless', workspace)).status, 'closed');
 	}
 	assert.deepEqual((await call('studio_list_sessions')).sessions, []);

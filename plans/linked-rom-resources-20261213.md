@@ -540,8 +540,10 @@ machine state**. Studio interprets that state in terms of **source code**.
   exports only the cart. Export the BIOS explicitly with `build:bios`
   using matching debug and optimization settings. Packaging selects
   both artifacts; the runtime maps the two ROMs separately.
-  The new receipt format uses `.bmsx/builds/v2`; previous build results
-  and running servers are not migrated or deleted.
+  The disposable cache at `.bmsx/builds` holds the latest result per
+  target and build configuration plus their linked BIOSes. Exports,
+  packages and sessions never pin old results. Requests and logs live
+  in memory on the running server only. Rebuild, do not migrate.
 * `FRAMES` shows physical frame number, function address, PC, register
   count and upvalue count. `LUA --frame 0x2 return pc, reg(0)` reads
   register zero if the frame owns one. `setreg`, `upvalue`, `setupvalue`

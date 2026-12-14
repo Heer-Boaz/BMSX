@@ -5,8 +5,6 @@ import { parseArgs } from 'node:util';
 import { createCliUi } from '../lib/cli_ui';
 import { DEFAULT_BUILD_STORE, RomArtifactStore } from './artifacts';
 import { prepareMediaBuild } from './build';
-import { collectOfflineBuilds } from '../../hosts/node/builds/maintenance';
-import { BuildStoreLockedError } from '../../hosts/node/builds/errors';
 
 const ui = createCliUi({ bannerTitle: 'BMSX BUILDER', labelWidth: 14 });
 
@@ -25,7 +23,7 @@ async function main(): Promise<void> {
 	if (values.help) {
 		ui.writeOut('Usage: rompacker --mode bios|rompack -romname <cart> [--debug] [-O0..-O3] [--force]\n'
 			+ '  --output-dir <dir>  Export the exact published files (default: dist)\n'
-			+ '  --store-dir <dir>   Immutable artifact store (default: .bmsx/builds/v2)\n'
+			+ `  --store-dir <dir>   Immutable artifact store (default: ${DEFAULT_BUILD_STORE})\n`
 			+ '  -respath <dir>      Resource root override\n'
 			+ '  -v, --verbose      Print individual assets and build details\n'
 			+ 'BIOS files live under <output-dir>/system; cartridges live directly under <output-dir>.\n'
@@ -41,22 +39,21 @@ async function main(): Promise<void> {
 	ui.printBanner(); ui.bullet('Target', selection.domain === 'cart' ? selection.target : 'system'); ui.bullet('Recipe', `${values.debug ? 'debug' : 'release'} -O${values.opt}`);
 	const progress = ui.createProgress(values.verbose);
 	try {
-		await store.withSharedAccess(async () => {
+		const reused = await store.withSharedAccess(async () => {
 			const result = await prepareMediaBuild({ ...selection, debug: values.debug, optLevel: Number(values.opt) as 0 | 1 | 2 | 3, force: values.force, inputAccess: { kind: 'filesystem' },
 				respath: values.respath ?? process.env.RES_PATH }, store, stage, progress.report);
 			if (!result.reused) {
 				progress.report({ type: 'phase', message: 'Publish artifact' });
 				await store.publishBuild(stage, result);
 			}
-			await store.retainCurrent(result.artifact);
 			progress.report({ type: 'phase', message: 'Export artifact' });
 			await store.export(result.artifact, resolve(values['output-dir']));
-			await store.retainExport(result.artifact, values['output-dir']);
+			await store.recordExport(result.artifact, values['output-dir']);
 			progress.finish(result.reused ? 'Up to date; exact artifact exported' : 'Build published and exported');
 			ui.bullet('Artifact', result.artifact.id);
+			return result.reused;
 		});
-		try { await collectOfflineBuilds(store, true); }
-		catch (error) { if (!(error instanceof BuildStoreLockedError)) throw error; }
+		if (!reused) await store.prune();
 	} catch (error) {
 		progress.fail();
 		throw error;

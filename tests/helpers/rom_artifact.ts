@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { RomArtifactStore, romBuildKey } from '../../scripts/rompacker/artifacts';
 
 /** Small opaque outputs exercise store ownership independently of guest compilation. */
-export async function publishArtifact(store: RomArtifactStore, version: number, target = 'test', unshared = false): Promise<RomArtifact> {
+export async function publishArtifact(store: RomArtifactStore, version: number, target = 'test'): Promise<RomArtifact> {
 	const source = Buffer.from(`cartridge ${target} ${version}`), index = Buffer.from('identical index bytes');
 	const outputs = [source, index].map((bytes, i) => ({ file: i === 0 ? target + '.rom' : 'index.bin',
 		digest: createHash('sha256').update(bytes).digest('hex') }));
@@ -15,12 +15,7 @@ export async function publishArtifact(store: RomArtifactStore, version: number, 
 	const artifact = { id: romBuildKey(contents), ...contents }, stage = store.staging(randomUUID());
 	await mkdir(stage, { recursive: true });
 	await writeFile(join(stage, 'index.bin'), index); await writeFile(join(stage, `${target}.rom`), source);
-	if (unshared) {
-		await mkdir(join(store.root, 'artifacts'), { recursive: true });
-		await writeFile(join(stage, 'artifact.json'), JSON.stringify(artifact)); await rename(stage, store.directory(artifact.id));
-	} else await store.withSharedAccess(() => store.publish(stage, artifact));
-	const path = join(store.directory(artifact.id), 'artifact.json');
-	await utimes(path, new Date(version * 1000), new Date(version * 1000));
+	await store.withSharedAccess(() => store.publish(stage, artifact));
 	return artifact;
 }
 

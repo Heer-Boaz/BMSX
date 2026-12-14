@@ -51,7 +51,7 @@ test('published navigation reports browser policy denial and an allowed gesture 
 
 test('published build admission retains the exact receipt project even when artifact bytes are shared', { timeout: 30000 }, async t => {
 	const firstId = '00000000-0000-4000-8000-000000000001', secondId = '00000000-0000-4000-8000-000000000002';
-	const archiveId = '00000000-0000-4000-8000-000000000003', pendingId = '00000000-0000-4000-8000-000000000004';
+	const pendingId = '00000000-0000-4000-8000-000000000004';
 	const unknownId = '00000000-0000-4000-8000-000000000006';
 	const collectedId = '00000000-0000-4000-8000-000000000005';
 	const firstProject: StudioProjectAdmission = { target: 'cpu_soak',
@@ -73,7 +73,6 @@ test('published build admission retains the exact receipt project even when arti
 	const secondJob: StudioBuildJob = { ...firstJob, request: { ...firstJob.request, requestId: secondId }, project: secondProject };
 	const jobs = new Map<string, StudioBuildJob>([
 		[firstId, firstJob], [secondId, secondJob],
-		[archiveId, { ...firstJob, request: { ...firstJob.request, requestId: archiveId }, project: undefined }],
 		[pendingId, { ...firstJob, request: { ...firstJob.request, requestId: pendingId }, state: 'publishing' }],
 		[collectedId, { ...firstJob, request: { ...firstJob.request, requestId: collectedId }, artifactAvailable: false }],
 	]);
@@ -108,7 +107,7 @@ test('published build admission retains the exact receipt project even when arti
 		assert.deepEqual(requests.slice(2).sort(), [systemPath, `${artifactPath}/cart.rom`, `${systemPath}/system.rom`,
 			`${artifactPath}/index.bin`, `${systemPath}/system/index.bin`].sort());
 	}
-	for (const requestId of [unknownId, pendingId, archiveId, collectedId]) {
+	for (const requestId of [unknownId, pendingId, collectedId]) {
 		requests.length = 0;
 		await assert.rejects(loadPublishedBuild(session, requestId));
 		assert.deepEqual(requests, [`/__bmsx__/builds/jobs/${requestId}`], 'rejected admission never reads artifact metadata or media');
@@ -132,7 +131,9 @@ test('build receipts survive multiple windows and HTTP/stream reordering', { tim
 		if (req.method === 'PUT') {
 			let body = ''; for await (const part of req) body += part;
 			const request = JSON.parse(body) as StudioBuildRequest;
-			jobs.set(id, { artifactAvailable: false, request, state: 'queued', phase: 'Waiting', acceptedAt: sequence, updatedAt: sequence,
+			jobs.set(id, { artifactAvailable: false, request,
+				project: { target: request.target, system: { id: 'bios', projectRoot: 'machine/bios' },
+					cartridge: { id, projectRoot: 'carts/' + request.target } }, state: 'queued', phase: 'Waiting', acceptedAt: sequence, updatedAt: sequence,
 				version: { generation: 1, sequence: ++sequence } });
 			puts++;
 			if (lostAcknowledgement) {

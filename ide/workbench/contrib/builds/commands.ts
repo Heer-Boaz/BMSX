@@ -49,10 +49,10 @@ export function showBuildJobs(editor: CartEditor, reference: EditorGroupView): v
 	const choices = [
 		...builds.pending.map(request => ({ label: request.target, description: 'Acknowledgement unknown; inspect this request', detail: request.requestId, id: request.requestId })),
 		...jobs.map(job => ({ label: `${job.request.target} - ${job.state}`,
-			description: job.state === 'completed' && !job.artifactAvailable ? 'ROM output collected; receipt and log retained' : job.phase,
+			description: job.state === 'completed' && !job.artifactAvailable ? 'Cached ROM replaced; rebuild to open' : job.phase,
 			detail: job.request.requestId, id: job.request.requestId })),
 	];
-	editor.quickInput.pick('Workspace builds', 'Recent jobs; select a request to obtain its current state', () => new TextQuickPickProvider(choices),
+	editor.quickInput.pick('Workspace builds', 'Jobs on this server; select a request to obtain its current state', () => new TextQuickPickProvider(choices),
 		(choice, _modifiers, preserveFocus) => {
 			if (!preserveFocus) showBuildRequest(editor, { builds, outputs, id: choice.id, reference }, signal => builds.get(choice.id, signal));
 		}, undefined, { owner: outputs });
@@ -97,7 +97,7 @@ function showBuildRequest(editor: CartEditor, context: BuildRequestContext,
 function buildRequestActions(editor: CartEditor, context: BuildRequestContext, job: StudioBuildJob | undefined): BuildAction[] {
 	const { builds, outputs, id, reference } = context;
 	if (job === undefined) return [
-		{ label: 'Check request again', description: id, detail: 'No durable receipt; no build was automatically repeated',
+		{ label: 'Check request again', description: id, detail: 'No live request; no build was automatically repeated',
 			run: async preserveFocus => { if (!preserveFocus) showBuildRequest(editor, context, signal => builds.get(id, signal)); } },
 		{ label: 'Copy request ID', description: id, detail: '', run: async () => { await editor.clipboard.writeText(id); } },
 		{ label: 'Dismiss local receipt', description: 'Does not cancel or repeat a build', detail: id,
@@ -105,7 +105,7 @@ function buildRequestActions(editor: CartEditor, context: BuildRequestContext, j
 	];
 	const choices: BuildAction[] = [
 		{ label: `${job.request.target}: ${job.state}`,
-			description: job.state === 'completed' && !job.artifactAvailable ? 'ROM output collected; receipt and log retained' : job.phase,
+			description: job.state === 'completed' && !job.artifactAvailable ? 'Cached ROM replaced; rebuild to open' : job.phase,
 			detail: `${job.request.debug ? 'Debug' : 'Release'} -O${job.request.optLevel}`,
 			run: async preserveFocus => { if (!preserveFocus) showBuildRequest(editor, context, signal => builds.get(id, signal)); } },
 		{ label: 'Refresh status', description: 'Read the original request', detail: '',
@@ -125,7 +125,7 @@ function buildRequestActions(editor: CartEditor, context: BuildRequestContext, j
 	];
 	if (job.artifact !== undefined && job.state === 'completed') {
 		const artifact = job.artifact, openBuild = editor.openPublishedBuild;
-		if (job.artifactAvailable && openBuild !== undefined && job.project !== undefined) choices.unshift({ label: 'Open published build in new Studio window',
+		if (job.artifactAvailable && openBuild !== undefined) choices.unshift({ label: 'Open published build in new Studio window',
 			description: 'Exact cartridge and matching BIOS', detail: 'Current runtime and unsaved files stay in this window. Reboot applies workspace edits.', run: async preserveFocus => {
 				if (preserveFocus) return;
 				const focusRevision = inputFocus.revision, opened = openBuild(id);

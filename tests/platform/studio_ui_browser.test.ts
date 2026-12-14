@@ -20,13 +20,13 @@ for (const backend of ['webgl2', 'webgpu'] as const) test(`${backend}: native UI
 	afterTest(t, () => client.close());
 	afterTest(t, () => browser?.close());
 	const f = await createStudioServer(t);
-	// The server owns a private workspace and ledger, not the developer's build store.
+	// The server owns a private workspace and cache, not the developer's build store.
 	const store = new RomArtifactStore(join(f.root, DEFAULT_BUILD_STORE));
 	for (const rom of ['dist/system/bmsx-bios.debug.rom', 'dist/studio_test.debug.rom']) {
 		const build = await new RomArtifactStore().exportDirectory(rom);
 		const artifact = JSON.parse(await readFile(join(build, 'artifact.json'), 'utf8'));
 		await cp(build, store.directory(artifact.id), { recursive: true });
-		await store.retainExport(artifact, 'dist');
+		await store.recordExport(artifact, 'dist');
 	}
 	transport = new StreamableHTTPClientTransport(new URL(`${f.address}/__bmsx__/mcp`), { requestInit: { headers: f.headers } });
 	browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage', ...(backend === 'webgpu'

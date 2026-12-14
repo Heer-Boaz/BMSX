@@ -100,7 +100,7 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	const [probe] = index.entries;
 	assert.deepEqual(packageBytes.subarray(probe.start!, probe.end!), probeBytes);
 
-	const artifact = (await store.list()).find(artifact => artifact.target === 'system');
+	const artifact = (await store.currentArtifacts()).find(artifact => artifact.target === 'system');
 	assert.ok(artifact);
 	assert.equal(artifact.recipe.domain, 'cart');
 	for (const output of artifact.outputs) {
@@ -129,15 +129,12 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	const cart = parseCartridgePackage(await readFile(join(outputRoot, filename)));
 	assert.ok(cart.header.blua32ImageByteCount > 0);
 	const store = new RomArtifactStore(join(root, 'store'));
-	const artifact = (await store.list()).find(item => item.recipe.domain === 'cart')!;
+	const artifact = (await store.currentArtifacts()).find(item => item.recipe.domain === 'cart')!;
 	assert.deepEqual((await readdir(store.directory(artifact.id))).sort(), ['artifact.json', filename, 'index.bin']);
 	const systemRom = await readFile(join(store.directory(artifact.systemId!), 'system', filename));
 	const imports = readBlua32BiosImports(systemRom);
 	for (const path of BIOS_PUBLIC_MODULES) assert.notEqual(imports.system.module(path), undefined, path);
-	await store.releaseReferences('exports');
-	assert.deepEqual((await store.collect({ apply: true })).removed, []);
-	await store.releaseReferences('current');
-	assert.deepEqual(new Set((await store.collect({ apply: true })).removed), new Set([artifact.id, artifact.systemId]));
+	assert.deepEqual(await store.prune(), new Set([artifact.id, artifact.systemId]));
 });
 
 test('package producer emits a source-free hardware cartridge without a BLua32 tail', async () => {
