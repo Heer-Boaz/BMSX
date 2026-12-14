@@ -15,11 +15,14 @@ public:
 #endif
 	void rebind(AudioControllerState& s, Memory& memory);
 	void publish(AudioControllerState& s);
-	void render(AudioControllerState& s, Memory& memory);
+	u32 render(AudioControllerState& s, Memory& memory, i64 frames);
 private:
+	u32 steadyFrames(const AudioControllerState& s, i64 frames) const;
 	std::array<ApuSource, 32> sources{};
 	ApuChanges changes;
-	ApuMix mix;
+	static constexpr u32 blockSize = 128;
+	std::array<VoiceLevels, 32> levels;
+	template<class T> void renderBlock(AudioControllerState& s, u32 count);
 };
 
 } // namespace bmsx

@@ -45,7 +45,7 @@ private:
 	u32 read(u32 addr, u32 signals);
 	void write(u32 addr, u32 word, u32 signals);
 	bool ready(u32 signals);
-	void edge();
+	u32 edge(i64 frames);
 	void synchronize(i64 now);
 	void schedule(i64 now);
 	Memory& memory;

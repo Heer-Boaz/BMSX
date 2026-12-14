@@ -1,5 +1,5 @@
 import { clamp } from '../../../common/clamp';
-import { badpPredictor, stepBadp } from '../../../common/badp_decoder';
+import { BadpDecoder, badpPredictor, stepBadp } from '../../../common/badp_decoder';
 import { readI16LE } from '../../../common/endian';
 import { lowSignedHalfword, highSignedHalfword, shiftRightSigned, toSignedWord, wrapI32 } from '../../common/numeric';
 import type { Memory } from '../../memory/memory';
@@ -16,17 +16,26 @@ export class ApuSource {
 	public mask = 0;
 	public address = 0;
 	public format = 0;
+	public readonly decoder = new BadpDecoder();
 	public badp = false;
 	public rom = false;
 }
 
+export class VoiceLevels {
+	public left = 0;
+	public right = 0;
+	public a = 0;
+	public b = 0;
+}
+
+// Both the single edge and the block path use the same fixed mixer storage.
+// Signed sums are exact in Float64, even with 32 full-scale voices.
 export class ApuMix {
-	public dryL = 0;
-	public dryR = 0;
-	public sendAL = 0;
-	public sendAR = 0;
-	public sendBL = 0;
-	public sendBR = 0;
+	public readonly levels = new VoiceLevels();
+	public readonly samples = new Int32Array(128);
+	public readonly dry = new Float64Array(256);
+	public readonly a = new Float64Array(256);
+	public readonly b = new Float64Array(256);
 }
 
 export function configureRate(v: ApuVoiceState, source: ApuSource): void {
@@ -75,19 +84,39 @@ export function bindSource(memory: Memory, ram: Uint8Array, slot: number, v: Apu
 	return true;
 }
 
-export function readCode(source: ApuSource, frame: number, state: number): number {
+export function readCode(source: ApuSource, frame: number): number {
 	const offset = (source.offset + (frame >>> 1)) & source.mask;
 	const byte = source.bytes[offset];
-	return stepBadp(state, (frame & 1) ? byte & 15 : byte >>> 4);
+	return (frame & 1) ? byte & 15 : byte >>> 4;
 }
 
-export function pcmTap(source: ApuSource, frame: number): number {
-	if (source.format === 1) {
+export function decodeThrough(decoder: BadpDecoder, src: ApuSource, next: number, frame: number): number {
+	if (next >= frame) {
+		if (next === frame) decoder.advance(readCode(src, next++));
+		return next;
+	}
+	if (next & 1) decoder.advance(readCode(src, next++));
+	while (next < frame) {
+		const p = (src.offset + (next >>> 1)) & src.mask;
+		const bytes = 1 + Math.min((frame - next - 1) >>> 1, src.mask - p);
+		decoder.decodeBytes(src.bytes, p, p + bytes);
+		next += bytes * 2;
+	}
+	if (next === frame) decoder.advance(readCode(src, next++));
+	return next;
+}
+
+export function interpolateVoice(x: number, y: number, f: number): number {
+	return (Math.imul(x, 65536 - f) + Math.imul(y, f)) >> 16;
+}
+
+export function pcmTap(source: ApuSource, frame: number, format: number): number {
+	if (format === 1) {
 		const offset = (source.offset + frame * 2) & source.mask;
 		return readI16LE(source.bytes, offset);
 	}
 	const byte = source.bytes[(source.offset + frame) & source.mask];
-	return ((byte ^ (source.format === 3 ? 128 : 0)) - 128) * 256;
+	return ((byte ^ (format === 3 ? 128 : 0)) - 128) * 256;
 }
 
 export function sampleVoice(v: ApuVoiceState, source: ApuSource, low: number, high: number, wrap: boolean): number {
@@ -100,19 +129,19 @@ export function sampleVoice(v: ApuVoiceState, source: ApuSource, low: number, hi
 	let x = 0;
 	let y = 0;
 	if (source.badp) {
-		while (v.nextCode <= i) {
-			v.decoder = readCode(source, v.nextCode, v.decoder);
-			++v.nextCode;
-		}
-		x = badpPredictor(v.decoder);
+		const decoder = source.decoder;
+		decoder.load(v.decoder);
+		v.nextCode = decodeThrough(decoder, source, v.nextCode, i);
+		v.decoder = decoder.state();
+		x = decoder.predictor;
 		if (f === 0 || (!seam && i === j)) return x;
-		y = badpPredictor(readCode(source, j, seam ? v.words[v.bank + 25] : v.decoder));
+		y = badpPredictor(stepBadp(seam ? v.words[v.bank + 25] : v.decoder, readCode(source, j)));
 	} else {
-		x = pcmTap(source, i);
+		x = pcmTap(source, i, source.format);
 		if (f === 0 || i === j) return x;
-		y = pcmTap(source, j);
+		y = pcmTap(source, j, source.format);
 	}
-	return x + shiftRightSigned((y - x) * f, 16);
+	return interpolateVoice(x, y, f);
 }
 
 export function configureFade(v: ApuVoiceState, length: number): void {
@@ -198,6 +227,52 @@ export function advanceCursor(v: ApuVoiceState, source: ApuSource, low: number, 
 	return hit && (v.words[v.bank + 23] & 64) !== 0;
 }
 
+export function filterVoice(v: ApuVoiceState, samples: Int32Array, count: number): void {
+	const w = v.words;
+	const base = v.bank;
+	const b0 = lowSignedHalfword(w[base + 14]), b1 = highSignedHalfword(w[base + 14]);
+	const b2 = lowSignedHalfword(w[base + 15]), a1 = highSignedHalfword(w[base + 15]), a2 = lowSignedHalfword(w[base + 16]);
+	let z1 = v.z1 | 0, z2 = v.z2 | 0;
+	for (let n = 0; n < count; ++n) {
+		const x = samples[n];
+		// The sum has 33 bits. Add the high halves and the low carry so
+		// the feedback loop stays in integer registers, even on overflow.
+		const p = Math.imul(x, b0);
+		const y = (p >> 14) + (z1 >> 14) + (((p & 16383) + (z1 & 16383)) >> 14);
+		z1 = (Math.imul(x, b1) - Math.imul(a1, y) + z2) | 0;
+		z2 = (Math.imul(x, b2) - Math.imul(a2, y)) | 0;
+		samples[n] = Math.min(32767, Math.max(-32768, y));
+	}
+	v.z1 = z1;
+	v.z2 = z2;
+}
+
+export function voiceLevels(levels: VoiceLevels, v: ApuVoiceState): void {
+	const gain = shiftRightSigned(v.gain * (v.level >>> 8), 15);
+	levels.left = shiftRightSigned(gain * lowSignedHalfword(v.words[v.bank + 10]), 14);
+	levels.right = shiftRightSigned(gain * highSignedHalfword(v.words[v.bank + 10]), 14);
+	levels.a = lowSignedHalfword(v.words[v.bank + 11]);
+	levels.b = highSignedHalfword(v.words[v.bank + 11]);
+}
+
+export function addVoice(levels: VoiceLevels, out: Float64Array, sendA: Float64Array, sendB: Float64Array,
+	k: number, x: number, dry: boolean, sends: boolean): void {
+	const l = x * levels.left;
+	const r = x * levels.right;
+	if (dry) {
+		out[k] += l;
+		out[k + 1] += r;
+	}
+	if (sends) {
+		const left = shiftRightSigned(l, 12);
+		const right = shiftRightSigned(r, 12);
+		sendA[k] += shiftRightSigned(left * levels.a, 14);
+		sendA[k + 1] += shiftRightSigned(right * levels.a, 14);
+		sendB[k] += shiftRightSigned(left * levels.b, 14);
+		sendB[k + 1] += shiftRightSigned(right * levels.b, 14);
+	}
+}
+
 export function renderVoice(s: AudioControllerState, v: ApuVoiceState, source: ApuSource, bit: number, mix: ApuMix): void {
 	const limit = v.words[v.bank + 1] * 65536;
 	if (v.position < 0 || v.position >= limit) {
@@ -208,31 +283,11 @@ export function renderVoice(s: AudioControllerState, v: ApuVoiceState, source: A
 	const high = v.words[v.bank + 4] * 65536 + (source.badp ? 0 : ((v.words[v.bank + 22]) & 4095) * 16);
 	const mode = low < high && !v.exitLoop ? (v.words[v.bank + 0] >>> 27) & 3 : 0;
 	const wrap = mode === 1;
-	let x = sampleVoice(v, source, low, high, wrap);
-	if (v.words[v.bank + 0] & 0x40000000) {
-		const y = shiftRightSigned(x * lowSignedHalfword(v.words[v.bank + 14]) + v.z1, 14);
-		v.z1 = wrapI32(highSignedHalfword(v.words[v.bank + 14]) * x - highSignedHalfword(v.words[v.bank + 15]) * y + v.z2);
-		v.z2 = wrapI32(lowSignedHalfword(v.words[v.bank + 15]) * x - lowSignedHalfword(v.words[v.bank + 16]) * y);
-		x = clamp(y, -32768, 32767);
-	}
+	mix.samples[0] = sampleVoice(v, source, low, high, wrap);
+	if (v.words[v.bank] & 0x40000000) filterVoice(v, mix.samples, 1);
 	advanceEnvelope(v);
-	const gain = shiftRightSigned(v.gain * (v.level >>> 8), 15);
-	const left = x * shiftRightSigned(gain * lowSignedHalfword(v.words[v.bank + 10]), 14);
-	const right = x * shiftRightSigned(gain * highSignedHalfword(v.words[v.bank + 10]), 14);
-	if (v.words[v.bank + 0] & 0x80000000) {
-		mix.dryL += left;
-		mix.dryR += right;
-	}
-	if (v.words[v.bank + 11] !== 0) {
-		const a = lowSignedHalfword(v.words[v.bank + 11]);
-		const b = highSignedHalfword(v.words[v.bank + 11]);
-		const l = shiftRightSigned(left, 12);
-		const r = shiftRightSigned(right, 12);
-		mix.sendAL += shiftRightSigned(l * a, 14);
-		mix.sendAR += shiftRightSigned(r * a, 14);
-		mix.sendBL += shiftRightSigned(l * b, 14);
-		mix.sendBR += shiftRightSigned(r * b, 14);
-	}
+	voiceLevels(mix.levels, v);
+	addVoice(mix.levels, mix.dry, mix.a, mix.b, 0, mix.samples[0], (v.words[v.bank] >>> 31) !== 0, v.words[v.bank + 11] !== 0);
 	if (advanceCursor(v, source, low, high, wrap, mode === 2 && !source.badp)) s.marked |= bit;
 	if (!advanceGain(v) || v.stage === 0 || v.position < 0 || v.position >= limit) s.ended |= bit;
 }

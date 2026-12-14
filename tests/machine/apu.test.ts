@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ApuOutputMixer } from '../../machine/ts/machine/devices/audio/output';
+import { AudioControllerState } from '../../machine/ts/machine/devices/audio/save_state';
+import { Memory } from '../../machine/ts/machine/memory/memory';
+import { APU_SAMPLE_RAM_BYTES } from '../../machine/ts/spec/audio/apu';
+import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { outcome, sameOnNativeMachine, soundOutcome } from '../helpers/machine_program';
 
 const setup = `
@@ -268,5 +273,46 @@ patch(0x84000000, 1)
 put(6, 32768)
 put(16, 0x10000000)
 put(0x8000, 1)`, [32767,32767,32767,32767,0,0]);
+
+test('block and individual edges agree on fractional BADP, PCM, feedback and wide sends', () => {
+	const systemRom = Uint8Array.from({ length: 1024 }, (_, i) => i * 83 + (i >>> 2));
+	const memory = new Memory({ systemRom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
+	function render(grant: number) {
+		const mixer = new ApuOutputMixer();
+		const s = new AudioControllerState();
+		s.sampleRam = new Uint8Array(APU_SAMPLE_RAM_BYTES);
+		s.effects.registers.set([0x20002000, 0x30003000, 0x20002000, 0, 0, 1536, 3072]);
+		s.effects.registers[16] = 3;
+		s.active = 3;
+		for (let i = 0; i < 2; ++i) {
+			const v = s.voices[i];
+			const w = v.words;
+			w[0] = i ? 0xc3000000 : 0xc1000000;
+			w[1] = i ? 512 : 2048;
+			w[23] = i ? 0 : 128;
+			w[19] = 44100;
+			w[10] = 0xc0004000;
+			w[11] = 0x80007fff;
+			w[14] = 0x40008000;
+			w[15] = 0xa0006000;
+			v.z1 = 0x7fffffff;
+			v.stage = 3;
+			v.level = 8388608;
+			v.gain = i ? 512 : -0x80000000;
+			v.position = 2048;
+			v.step = i ? 0x13013 : 17 * 65536;
+		}
+		mixer.rebind(s, memory);
+		while (s.sampleSequence < 96) {
+			mixer.publish(s);
+			s.sampleSequence += mixer.render(s, memory, Math.min(96 - s.sampleSequence, grant));
+		}
+		const pcm = Array.from({ length: mixer.outputRing.queuedFrames() }, () => mixer.outputRing.readFramePacked());
+		return { pcm, dac: s.dac, voices: s.voices, effects: s.effects };
+	}
+	const single = render(1);
+	assert.ok(single.pcm.some(x => x !== 0));
+	assert.deepEqual(render(96), single);
+});
 
 sameOnNativeMachine();

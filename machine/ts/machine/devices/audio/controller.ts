@@ -202,7 +202,7 @@ export class AudioController {
 			&& (t.mode !== 1 || t.remaining + t.reserved === t.count || writeCapacity(t) !== 0);
 	}
 
-	private edge(): void {
+	private edge(frames: number): number {
 		const s = this.state;
 		const r = s.registers;
 		s.raised = 0;
@@ -224,8 +224,9 @@ export class AudioController {
 		r[9] |= s.raised;
 		if (s.raised || s.ended || s.marked) this.updateIrq();
 		if (t.mode) reserveTransfer(s);
-		this.audioOutput.render(s, this.memory);
-		++s.sampleSequence;
+		const count = this.audioOutput.render(s, this.memory, frames);
+		s.sampleSequence += count;
+		return count;
 	}
 
 	private synchronize(now: number): void {
@@ -236,7 +237,7 @@ export class AudioController {
 		const s = this.state;
 		accrueBudgetUnits(this.budget, this.cpuHz, 44100, s.sampleCarry, cycles);
 		s.sampleCarry = this.budget.carry;
-		for (let i = 0; i < this.budget.wholeUnits; ++i) this.edge();
+		for (let left = this.budget.wholeUnits; left > 0;) left -= this.edge(left);
 		if (!this.budget.wholeUnits || s.sampleCarry >= 44100) {
 			s.raised = 0;
 			s.newEnd = 0;

@@ -14,13 +14,11 @@ export function toSignedWord(value: number): number {
 }
 
 export function lowSignedHalfword(value: number): number {
-	const halfword = value & 0xffff;
-	return halfword < 0x8000 ? halfword : halfword - 0x1_0000;
+	return value << 16 >> 16;
 }
 
 export function highSignedHalfword(value: number): number {
-	const halfword = value >>> 16;
-	return halfword < 0x8000 ? halfword : halfword - 0x1_0000;
+	return value >> 16;
 }
 
 export function wrapI32(value: number): number {
@@ -28,10 +26,10 @@ export function wrapI32(value: number): number {
 }
 
 export function shiftRightSigned(value: number, bits: number): number {
+	// Discard the fractional bits of a wide product without narrowing the
+	// product itself. Only the low word participates in the mask.
 	const divisor = 2 ** bits;
-	const remainder = value % divisor;
-	const quotient = (value - remainder) / divisor;
-	return remainder < 0 ? quotient - 1 : quotient;
+	return (value - (value & (divisor - 1))) / divisor;
 }
 
 export function encodeSignedFix16(value: number): number {

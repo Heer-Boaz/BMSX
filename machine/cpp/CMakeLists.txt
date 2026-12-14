@@ -259,6 +259,7 @@ add_library(bmsx_core STATIC
 	machine/devices/audio/output_ring.cpp
 	machine/devices/audio/playback.cpp
 	machine/devices/audio/output.cpp
+	machine/devices/audio/voice_block.cpp
 
 	machine/cpu/cpu.cpp
 	machine/cpu/global_bank.cpp

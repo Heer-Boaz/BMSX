@@ -33,7 +33,7 @@ void require(bool condition, const char* message) {
 }
 
 struct AudioHarness {
-	std::array<bmsx::u8, 4> systemRom{{0xc0u, 0x80u, 0x80u, 0x80u}};
+	std::array<bmsx::u8, 4096> systemRom{{0xc0u, 0x80u, 0x80u, 0x80u}};
 	std::array<bmsx::u8, 4> cartRom{{0x40u, 0x80u, 0x80u, 0x80u}};
 	bmsx::Memory memory;
 	bmsx::IrqController irq;
@@ -116,6 +116,82 @@ void publicationAndReplay() {
 		h.memory.writeMappedU32LE(IO_APU_END_MASK, 1);
 		h.irq.acknowledge(IRQ_APU);
 		require((h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_APU) == 0, "cleared END releases level");
+	}
+}
+
+void endInterruptAfterSustain() {
+	AudioHarness h;
+	command(h, 0, 0x81000000);
+	command(h, 1, 300);
+	command(h, 6, 65536);
+	command(h, 13, 32768);
+	command(h, 19, 44100);
+	command(h, 0x8000, 1);
+	h.memory.writeMappedU32LE(IO_APU_IRQ_ENABLE, 1);
+	edge(h, 1);
+	edge(h, 2);
+	for (i64 n = 3; n <= 300; ++n) {
+		require(h.scheduler.nextDeadline() == n, "active END interrupt preserves CPU service boundaries");
+		edge(h, n);
+	}
+	require(!(h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_APU), "no interrupt before END publication");
+	require(h.scheduler.nextDeadline() == 301, "service on END publication edge");
+	edge(h, 301);
+	require((h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_APU) && h.memory.readIoU32(IO_APU_END_TIME) == 299,
+		"END interrupt and final sample timestamp");
+}
+
+void mixerGrantBoundaries() {
+	AudioHarness single, batch;
+	for (auto* h : {&single, &batch}) {
+		for (u32 i = 0; i < h->systemRom.size(); ++i) h->systemRom[i] = u8(i * 83 + i / 3);
+		for (u32 slot = 0; slot < 2; ++slot) {
+			const auto d = slot << 5;
+			command(*h, d, slot ? 0xcb000000 : 0xc9000000);
+			command(*h, d + 1, slot ? 2048 : 8192);
+			command(*h, d + 3, 5);
+			command(*h, d + 4, slot ? 193 : 4093);
+			command(*h, d + 6, slot ? 0x13013 : 32 * 65536);
+			command(*h, d + 9, 512);
+			command(*h, d + 10, 0xc0004000);
+			command(*h, d + 11, 0x30001800);
+			command(*h, d + 13, 32768);
+			command(*h, d + 14, 0x12003000);
+			command(*h, d + 15, 0xf0000800);
+			command(*h, d + 19, slot ? 32000 : 44100);
+			command(*h, d + 21, 2048);
+			command(*h, d + 23, slot ? 32 : 128);
+		}
+		command(*h, 0x4001, 0x20002000);
+		command(*h, 0x4002, 0x30003000);
+		command(*h, 0x4005, 1536);
+		command(*h, 0x4006, 3072);
+		command(*h, 0x4008, 0x00030005);
+		command(*h, 0x400f, 0x4000);
+		command(*h, 0x4010, 3);
+		command(*h, 0x8000, 3);
+		h->memory.writeMappedU32LE(IO_APU_MUSIC_TIME, 143);
+		command(*h, 9, 0x80000000); // wide products and cancellation
+		h->memory.writeMappedU32LE(IO_APU_LIVE_TIME, 214);
+		h->memory.writeMappedU32LE(IO_APU_LIVE_DEST, 9);
+		h->memory.writeMappedU32LE(IO_APU_LIVE_DATA, 4096);
+		h->memory.writeMappedU32LE(IO_APU_ALARM, 251);
+	}
+	for (i64 n = 1; n <= 300; ++n) edge(single, n);
+	edge(batch, 300);
+	require(batch.output.outputRing.queuedFrames() == 299, "one DAC latch remains unpublished");
+	for (int n = 0; n < 299; ++n)
+		require(single.output.outputRing.readFramePacked() == batch.output.outputRing.readFramePacked(), "stereo mix differs across grants");
+	const auto a = single.audio.captureState();
+	const auto b = batch.audio.captureState();
+	require(a.registers == b.registers && a.dac == b.dac && a.sampleRam == b.sampleRam, "pending DAC, FX or IRQ differs");
+	require((b.registers[9] & 16) && b.registers[25] == 0, "alarm and both command deadlines");
+	for (int i = 0; i < 2; ++i) {
+		const auto& x = a.voices[i];
+		const auto& y = b.voices[i];
+		require(x.publishedPos == y.publishedPos && x.publishedFrac == y.publishedFrac
+			&& x.position == y.position && x.remainder == y.remainder && x.decoder == y.decoder
+			&& x.nextCode == y.nextCode && x.z1 == y.z1 && x.z2 == y.z2, "voice phase, history or publication differs");
 	}
 }
 
@@ -402,6 +478,8 @@ int main() {
 	testResamplerDropsOverwrittenInterpolationEndpoints();
 	testOutputPresentationReachesPalHostAfterOneIdleSecond();
 	publicationAndReplay();
+	endInterruptAfterSustain();
+	mixerGrantBoundaries();
 	fifoBoundaries();
 	transferPublication();
 }

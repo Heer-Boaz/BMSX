@@ -47,9 +47,32 @@ void ApuOutputMixer::publish(AudioControllerState& s) {
 	r[16] |= s.marked;
 }
 
-void ApuOutputMixer::render(AudioControllerState& s, Memory& memory) {
+u32 ApuOutputMixer::render(AudioControllerState& s, Memory& memory, i64 frames) {
 	s.ended = 0;
 	s.marked = 0;
+	if (frames > 1 && !s.transfer.mode && (s.active & ~s.paused)) {
+		const auto count = steadyFrames(s, frames);
+		if (count > 1) {
+			i64 sum = 0;
+			i64 peak = 0;
+			auto slots = s.active & ~s.paused;
+			while (slots) {
+				const auto slot = std::countr_zero(slots);
+				slots &= slots - 1;
+				const auto& v = s.voices[slot];
+				auto& level = levels[slot];
+				voiceLevels(level, v);
+				const auto magnitude = std::max(std::abs(level.left), std::abs(level.right));
+				sum += magnitude;
+				peak = std::max(peak, magnitude);
+			}
+			// |x| <= 32768. Dry needs 32768 * sum; a send product before
+			// shifting needs at most 8 * peak * 32768. No clipping in either path.
+			if (sum < 65536 && peak < 8192) renderBlock<i32>(s, count);
+			else renderBlock<i64>(s, count);
+			return count;
+		}
+	}
 	if (s.music.count || s.live.count) {
 #if defined(BMSX_DIAGNOSTIC_APU)
 		DiagnosticAudioBlock timer(timing.commandNs);
@@ -69,14 +92,9 @@ void ApuOutputMixer::render(AudioControllerState& s, Memory& memory) {
 	u32 active = s.active & ~s.paused;
 	if (!active && !(s.effects.registers[16] & 3)) {
 		s.dac = 0;
-		return;
+		return 1;
 	}
-	mix.dryL = 0;
-	mix.dryR = 0;
-	mix.sendAL = 0;
-	mix.sendAR = 0;
-	mix.sendBL = 0;
-	mix.sendBR = 0;
+	ApuMix frame;
 	while (active != 0) {
 		const auto slot = 31 - std::countl_zero(active);
 		const auto bit = 1u << slot;
@@ -89,13 +107,14 @@ void ApuOutputMixer::render(AudioControllerState& s, Memory& memory) {
 		timing.badpVoiceFrames += sources[slot].badp;
 		timing.filteredVoiceFrames += s.voices[slot].words[s.voices[slot].bank] >> 30 & 1;
 #endif
-		renderVoice(s, s.voices[slot], sources[slot], bit, mix);
+		renderVoice(s, s.voices[slot], sources[slot], bit, frame);
 	}
 #if defined(BMSX_DIAGNOSTIC_APU)
 	DiagnosticAudioBlock timer(timing.outputNs);
 #endif
-	s.dac = renderEffects(s.effects, s.sampleRam.data(), mix.dryL, mix.dryR,
-		mix.sendAL, mix.sendAR, mix.sendBL, mix.sendBR);
+	s.dac = renderEffects(s.effects, s.sampleRam.data(), frame.dry[0], frame.dry[1],
+		frame.a[0], frame.a[1], frame.b[0], frame.b[1]);
+	return 1;
 }
 
 } // namespace bmsx

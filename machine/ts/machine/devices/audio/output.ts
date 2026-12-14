@@ -1,6 +1,8 @@
+import { toSignedWord } from '../../common/numeric';
 import type { Memory } from '../../memory/memory';
 import { ApuChanges, applyRecords, takeRecords } from './command_fifo';
 import { publishEffects, renderEffects } from './effects';
+import { renderBlock } from './voice_block';
 import { ApuOutputRing } from './output_ring';
 import type { AudioControllerState } from './save_state';
 import { ApuMix, ApuSource, bindSource, renderVoice } from './voice';
@@ -17,6 +19,41 @@ export class ApuOutputMixer {
 				bindSource(memory, s.sampleRam, slot, s.voices[slot], this.sources[slot], true);
 			}
 		}
+	}
+
+	private steadyFrames(s: AudioControllerState, frames: number): number {
+		let count = Math.min(frames, 128);
+		if (s.music.count) count = Math.min(count, toSignedWord(s.musicWords[3 * s.music.head] - s.sampleSequence));
+		if (s.live.count) count = Math.min(count, toSignedWord(s.liveWords[3 * s.live.head] - s.sampleSequence));
+		if (s.alarmArmed) count = Math.min(count, toSignedWord(s.registers[12] - s.sampleSequence));
+		if (count < 2) return 1;
+		let active = s.active & ~s.paused;
+		while (active) {
+			const slot = 31 - Math.clz32(active & -active);
+			active &= active - 1;
+			const v = s.voices[slot];
+			const src = this.sources[slot];
+			const w = v.words;
+			const b = v.bank;
+			if (v.stage !== 3 || v.fadeLeft || v.reflected || v.position < 0 || src.phase.wholeQ16 < 0
+				|| src.phase.remainder < 0 || (w[b + 23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
+				|| ((w[b + 8] & 65535) && v.step !== toSignedWord(w[b + 7]))
+				|| ((w[b + 8] >>> 16) && v.gain !== toSignedWord(w[b + 18]))) return 1;
+			let end = w[b + 1] * 65536;
+			const mode = (w[b] >>> 27) & 3;
+			if (!v.exitLoop && (mode === 1 || mode === 2)) {
+				const high = w[b + 4] * 65536 + (src.badp ? 0 : (w[b + 22] & 4095) * 16);
+				end = Math.min(end, high);
+			}
+			const room = Math.min(end - v.position - 65536, 0xffff0000);
+			if (room <= 0) return 1;
+			const stride = src.phase.wholeQ16 + (src.phase.remainder ? 1 : 0);
+			if (count * stride > room) {
+				count = Math.trunc(room / stride);
+				if (count < 2) return 1;
+			}
+		}
+		return count;
 	}
 
 	public publish(s: AudioControllerState): void {
@@ -55,9 +92,16 @@ export class ApuOutputMixer {
 		r[16] |= s.marked;
 	}
 
-	public render(s: AudioControllerState, memory: Memory): void {
+	public render(s: AudioControllerState, memory: Memory, frames: number): number {
 		s.ended = 0;
 		s.marked = 0;
+		if (frames > 1 && !s.transfer.mode && (s.active & ~s.paused)) {
+			const count = this.steadyFrames(s, frames);
+			if (count > 1) {
+				renderBlock(s, this.sources, this.mix, this.outputRing, count);
+				return count;
+			}
+		}
 		const changes = this.changes;
 		if (s.music.count) takeRecords(s, s.music, s.musicWords, 255, 48, changes);
 		if (s.live.count) takeRecords(s, s.live, s.liveWords, 31, 16, changes);
@@ -65,22 +109,20 @@ export class ApuOutputMixer {
 		let active = s.active & ~s.paused;
 		if (!active && !(s.effects.registers[16] & 3)) {
 			s.dac = 0;
-			return;
+			return 1;
 		}
 		const mix = this.mix;
-		mix.dryL = 0;
-		mix.dryR = 0;
-		mix.sendAL = 0;
-		mix.sendAR = 0;
-		mix.sendBL = 0;
-		mix.sendBR = 0;
+		mix.dry[0] = mix.dry[1] = 0;
+		mix.a[0] = mix.a[1] = 0;
+		mix.b[0] = mix.b[1] = 0;
 		while (active !== 0) {
 			const slot = 31 - Math.clz32(active);
 			const bit = 1 << slot;
 			active ^= bit;
 			renderVoice(s, s.voices[slot], this.sources[slot], bit, mix);
 		}
-		s.dac = renderEffects(s.effects, s.sampleRam, mix.dryL, mix.dryR,
-			mix.sendAL, mix.sendAR, mix.sendBL, mix.sendBR);
+		s.dac = renderEffects(s.effects, s.sampleRam, mix.dry[0], mix.dry[1],
+			mix.a[0], mix.a[1], mix.b[0], mix.b[1]);
+		return 1;
 	}
 }

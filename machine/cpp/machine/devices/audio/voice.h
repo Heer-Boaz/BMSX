@@ -20,7 +20,7 @@ struct ApuSource {
 };
 
 struct ApuMix {
-	i64 dryL = 0, dryR = 0, sendAL = 0, sendAR = 0, sendBL = 0, sendBR = 0;
+	i64 dry[2]{}, a[2]{}, b[2]{};
 };
 
 inline void configureRate(const ApuVoiceState& v, ApuSource& source) {
@@ -69,19 +69,37 @@ inline bool bindSource(Memory& memory, const u8* ram, u32 slot, ApuVoiceState& v
 	return true;
 }
 
-inline u32 readCode(const ApuSource& source, u32 frame, u32 state) {
+inline u32 readCode(const ApuSource& source, u32 frame) {
 	const auto offset = (source.offset + (frame >> 1)) & source.mask;
 	const auto byte = source.view.data_[offset];
-	return stepBadp(state, (frame & 1) ? byte & 15 : byte >> 4);
+	return (frame & 1) ? byte & 15 : byte >> 4;
 }
 
-inline i32 pcmTap(const ApuSource& source, u32 frame) {
-	if (source.format == 1) {
+inline void decodeThrough(BadpDecoder& decoder, const ApuSource& src, u32& next, u32 frame) {
+	if (next > frame) return;
+	if (next & 1) decoder.advance(readCode(src, next++));
+	// Consume complete bytes directly up to the tap or local RAM wrap.
+	while (next < frame) {
+		const auto offset = (src.offset + (next >> 1)) & src.mask;
+		const auto bytes = 1 + std::min((frame - next - 1) >> 1, src.mask - offset);
+		decoder.decodeBytes(src.view.data_, offset, offset + bytes);
+		next += bytes * 2;
+	}
+	if (next == frame) decoder.advance(readCode(src, next++));
+}
+
+inline i32 interpolateVoice(i32 x, i32 y, i32 f) {
+	// The weights sum to 65536, so even -32768 at both taps fits s32.
+	return (x * (65536 - f) + y * f) >> 16;
+}
+
+inline i32 pcmTap(const ApuSource& source, u32 frame, u32 format) {
+	if (format == 1) {
 		const auto offset = (source.offset + frame * 2) & source.mask;
 		return readI16LE(source.view.data_ + offset);
 	}
 	const auto byte = source.view.data_[(source.offset + frame) & source.mask];
-	return ((byte ^ (source.format == 3 ? 128 : 0)) - 128) * 256;
+	return ((byte ^ (format == 3 ? 128 : 0)) - 128) * 256;
 }
 
 inline i32 sampleVoice(ApuVoiceState& v, const ApuSource& source, i64 low, i64 high, bool wrap) {
@@ -94,19 +112,19 @@ inline i32 sampleVoice(ApuVoiceState& v, const ApuSource& source, i64 low, i64 h
 	i32 x = 0;
 	i32 y = 0;
 	if (source.badp) {
-		while (v.nextCode <= i) {
-			v.decoder = readCode(source, v.nextCode, v.decoder);
-			++v.nextCode;
-		}
-		x = badpPredictor(v.decoder);
+		BadpDecoder decoder;
+		decoder.load(v.decoder);
+		decodeThrough(decoder, source, v.nextCode, i);
+		v.decoder = decoder.state();
+		x = decoder.predictor;
 		if (f == 0 || (!seam && i == j)) return x;
-		y = badpPredictor(readCode(source, j, seam ? v.words[v.bank + 25] : v.decoder));
+		y = badpPredictor(stepBadp(seam ? v.words[v.bank + 25] : v.decoder, readCode(source, j)));
 	} else {
-		x = pcmTap(source, i);
+		x = pcmTap(source, i, source.format);
 		if (f == 0 || i == j) return x;
-		y = pcmTap(source, j);
+		y = pcmTap(source, j, source.format);
 	}
-	return x + shiftRightSigned(i64(y - x) * f, 16);
+	return interpolateVoice(x, y, f);
 }
 
 inline void configureFade(ApuVoiceState& v, u32 length) {
@@ -192,6 +210,53 @@ inline bool advanceCursor(ApuVoiceState& v, ApuSource& source, i64 low, i64 high
 	return hit && (v.words[v.bank + 23] & 64) != 0;
 }
 
+inline void filterVoice(ApuVoiceState& v, i32* samples, u32 count) {
+	const auto* w = v.words.data() + v.bank;
+	const auto b0 = lowSignedHalfword(w[14]), b1 = highSignedHalfword(w[14]);
+	const auto b2 = lowSignedHalfword(w[15]), a1 = highSignedHalfword(w[15]), a2 = lowSignedHalfword(w[16]);
+	auto z1 = v.z1, z2 = v.z2;
+	for (u32 n = 0; n < count; ++n) {
+		const auto x = samples[n];
+		const i32 y = (i64(x * b0) + z1) >> 14;
+		// The feedback registers wrap, but y is not clipped until the output.
+		z1 = toSignedWord(u32(x * b1) - u32(a1) * u32(y) + u32(z2));
+		z2 = toSignedWord(u32(x * b2) - u32(a2) * u32(y));
+		samples[n] = saturateI16(y);
+	}
+	v.z1 = z1;
+	v.z2 = z2;
+}
+
+struct VoiceLevels {
+	i64 left, right;
+	i32 a, b;
+};
+
+inline void voiceLevels(VoiceLevels& levels, const ApuVoiceState& v) {
+	const auto* w = v.words.data() + v.bank;
+	const auto gain = (i64(v.gain) * (v.level >> 8)) >> 15;
+	levels.left = (gain * lowSignedHalfword(w[10])) >> 14;
+	levels.right = (gain * highSignedHalfword(w[10])) >> 14;
+	levels.a = lowSignedHalfword(w[11]);
+	levels.b = highSignedHalfword(w[11]);
+}
+
+template<class T>
+inline void addVoice(const VoiceLevels& levels, T* out, T* sendA, T* sendB, u32 k, i32 x, bool dry, bool sends) {
+	const auto l = x * T(levels.left);
+	const auto r = x * T(levels.right);
+	if (dry) {
+		out[k] += l;
+		out[k + 1] += r;
+	}
+	if (sends) {
+		sendA[k] += ((l >> 12) * levels.a) >> 14;
+		sendA[k + 1] += ((r >> 12) * levels.a) >> 14;
+		sendB[k] += ((l >> 12) * levels.b) >> 14;
+		sendB[k + 1] += ((r >> 12) * levels.b) >> 14;
+	}
+}
+
 inline void renderVoice(AudioControllerState& s, ApuVoiceState& v, ApuSource& source, u32 bit, ApuMix& mix) {
 	const auto limit = i64(v.words[v.bank + 1]) * 65536;
 	if (v.position < 0 || v.position >= limit) {
@@ -203,30 +268,12 @@ inline void renderVoice(AudioControllerState& s, ApuVoiceState& v, ApuSource& so
 	const auto mode = low < high && !v.exitLoop ? (v.words[v.bank + 0] >> 27) & 3 : 0;
 	const auto wrap = mode == 1;
 	i32 x = sampleVoice(v, source, low, high, wrap);
-	if (v.words[v.bank + 0] & 0x40000000) {
-		const auto y = shiftRightSigned(i64(x) * lowSignedHalfword(v.words[v.bank + 14]) + v.z1, 14);
-		v.z1 = wrapI32(highSignedHalfword(v.words[v.bank + 14]) * x - highSignedHalfword(v.words[v.bank + 15]) * y + v.z2);
-		v.z2 = wrapI32(lowSignedHalfword(v.words[v.bank + 15]) * x - lowSignedHalfword(v.words[v.bank + 16]) * y);
-		x = std::clamp<i64>(y, -32768, 32767);
-	}
+	const auto* w = v.words.data() + v.bank;
+	if (w[0] & 0x40000000) filterVoice(v, &x, 1);
 	advanceEnvelope(v);
-	const auto gain = shiftRightSigned(i64(v.gain) * (v.level >> 8), 15);
-	const auto left = x * shiftRightSigned(gain * lowSignedHalfword(v.words[v.bank + 10]), 14);
-	const auto right = x * shiftRightSigned(gain * highSignedHalfword(v.words[v.bank + 10]), 14);
-	if (v.words[v.bank + 0] & 0x80000000u) {
-		mix.dryL += left;
-		mix.dryR += right;
-	}
-	if (v.words[v.bank + 11] != 0) {
-		const auto a = lowSignedHalfword(v.words[v.bank + 11]);
-		const auto b = highSignedHalfword(v.words[v.bank + 11]);
-		const auto l = shiftRightSigned(left, 12);
-		const auto r = shiftRightSigned(right, 12);
-		mix.sendAL += shiftRightSigned(l * a, 14);
-		mix.sendAR += shiftRightSigned(r * a, 14);
-		mix.sendBL += shiftRightSigned(l * b, 14);
-		mix.sendBR += shiftRightSigned(r * b, 14);
-	}
+	VoiceLevels levels;
+	voiceLevels(levels, v);
+	addVoice(levels, mix.dry, mix.a, mix.b, 0, x, w[0] >> 31, w[11] != 0);
 	if (advanceCursor(v, source, low, high, wrap, mode == 2 && !source.badp)) s.marked |= bit;
 	if (!advanceGain(v) || v.stage == 0 || v.position < 0 || v.position >= limit) s.ended |= bit;
 }

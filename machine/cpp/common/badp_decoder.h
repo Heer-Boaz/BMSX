@@ -1,5 +1,6 @@
 #pragma once
 #include "common/primitives.h"
+#include "common/clamp.h"
 #include <algorithm>
 #include <array>
 
@@ -21,7 +22,7 @@ inline constexpr i32 BADP_INDEX_TABLE[16] = {
 	-1, -1, -1, -1, 2, 4, 6, 8,
 };
 
-// Signed predictor delta in the upper bits, next step index in the low byte.
+// The low 12 bits address the next 16-code row. The signed delta occupies the high bits.
 inline constexpr auto BADP_TRANSITIONS = [] {
 	std::array<i32, 89 * 16> table{};
 	for (i32 index = 0; index < 89; ++index) {
@@ -30,7 +31,7 @@ inline constexpr auto BADP_TRANSITIONS = [] {
 			i32 delta = (step >> 3) + ((code & 4) ? step : 0)
 				+ ((code & 2) ? step >> 1 : 0) + ((code & 1) ? step >> 2 : 0);
 			if (code & 8) delta = -delta;
-			table[index * 16 + code] = delta * 256 + std::clamp(index + BADP_INDEX_TABLE[code], 0, 88);
+			table[index * 16 + code] = delta * 4096 + 16 * std::clamp(index + BADP_INDEX_TABLE[code], 0, 88);
 		}
 	}
 	return table;
@@ -40,9 +41,44 @@ inline i32 badpPredictor(u32 state) {
 	return static_cast<i16>(state);
 }
 
+// Keep the index and predictor live between successive codes. The register
+// index byte only enters the step table when loading the stream state.
+struct BadpDecoder {
+	i32 predictor;
+	u32 row;
+
+	void load(u32 state) {
+		predictor = badpPredictor(state);
+		row = 16 * std::min(88u, (state >> 16) & 255);
+	}
+
+	void advance(u32 code) {
+		const auto transition = BADP_TRANSITIONS[row + code];
+		predictor = saturateI16(predictor + (transition >> 12));
+		row = transition & 0x7f0;
+	}
+
+	void decodeBytes(const u8* data, u32 start, u32 end) {
+		const auto* p = data + start;
+		const auto* limit = data + end;
+		while (p != limit) {
+			const auto byte = *p++;
+			advance(byte >> 4);
+			advance(byte & 15);
+		}
+	}
+
+	i32 neighbour(u32 code) const {
+		return saturateI16(predictor + (BADP_TRANSITIONS[row + code] >> 12));
+	}
+
+	u32 state() const { return (row << 12) | static_cast<u16>(predictor); }
+};
+
 inline u32 stepBadp(u32 state, u32 code) {
-	const auto transition = BADP_TRANSITIONS[std::min(88u, (state >> 16) & 255) * 16 + code];
-	const auto predictor = std::clamp(badpPredictor(state) + (transition >> 8), -32768, 32767);
-	return ((transition & 255) << 16) | static_cast<u16>(predictor);
+	BadpDecoder decoder;
+	decoder.load(state);
+	decoder.advance(code);
+	return decoder.state();
 }
 } // namespace bmsx

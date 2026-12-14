@@ -180,7 +180,7 @@ bool AudioController::ready(u32 signals) {
 		&& (t.mode != 1 || t.remaining + t.reserved == t.count || writeCapacity(t) != 0);
 }
 
-void AudioController::edge() {
+u32 AudioController::edge(i64 frames) {
 	auto& s = state;
 	auto& r = s.registers;
 	s.raised = 0;
@@ -206,8 +206,9 @@ void AudioController::edge() {
 	r[9] |= s.raised;
 	if (s.raised || s.ended || s.marked) updateIrq();
 	if (t.mode) reserveTransfer(s);
-	audioOutput.render(s, memory);
-	++s.sampleSequence;
+	const auto count = audioOutput.render(s, memory, frames);
+	s.sampleSequence += count;
+	return count;
 }
 
 void AudioController::synchronize(i64 now) {
@@ -225,7 +226,7 @@ void AudioController::synchronize(i64 now) {
 	}
 	DiagnosticAudioBlock timer(audioOutput.timing.renderNs);
 #endif
-	for (i64 i = 0; i < budget.wholeUnits; ++i) edge();
+	for (i64 left = budget.wholeUnits; left > 0;) left -= edge(left);
 	if (!budget.wholeUnits || s.sampleCarry >= 44100) {
 		s.raised = 0;
 		s.newEnd = 0;
