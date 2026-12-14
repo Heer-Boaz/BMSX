@@ -48,7 +48,7 @@ local support<const> = function(match, player)
 	local first<const> = order[1]
 	if not first.control then
 		if first == player or order[2] == player then return '/intercept' end
-	elseif (first.reaction or first.distance > 0x380) and order[2] == player then
+	elseif (first.duel.current_id == 'victim' or first.distance > 0x380) and order[2] == player then
 		if player.distance > 0x3c0 then return '/intercept' end
 		stand(player)
 		return

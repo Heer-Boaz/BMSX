@@ -42,7 +42,7 @@ local compare<const> = function(measured)
 			if tick==0xa6e then
 				assert(m.owner==m.players[1] and m.players[12].z==1,'slide took possession before its first resume')
 			elseif tick==0xa6f then
-				assert(m.owner==m.players[12] and m.players[1].reaction and b.x//65536== -305 and b.y//65536==3574,'tackle at wrong foot')
+				assert(m.owner==m.players[12] and m.players[1].attacker==m.players[12] and b.x//65536== -305 and b.y//65536==3574,'tackle at wrong foot')
 			elseif tick==0xa71 then assert(m.cup.pads[0].actor==m.players[2],'downed P1 not released')
 			end
 		end

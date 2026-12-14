@@ -14,7 +14,7 @@ local choose_receiver<const> = function(match, striker)
 		cursor = cursor & 7
 		local slot<const> = choices[cursor]
 		local candidate<const> = match.players[striker.side * 11 + slot + 1]
-		if candidate ~= striker and not candidate.reaction and not candidate.sent_off then
+		if candidate ~= striker and candidate.duel.current_id ~= 'victim' and not candidate.sent_off then
 			striker.receiver = candidate
 			break
 		end
@@ -79,7 +79,7 @@ local decide<const> = function(match, striker, tick)
 		local opponent<const> = match.ranks[1 - striker.side][1]
 		local pressure_range = math.min(0x430, 0x70 + 8 * ((tick & 7) + match.difficulty + 4 * (2 * match.round + match.skill)))
 		if ((opponent.bearing - striker.target + 64) & 255) > 128 then pressure_range = math.min(0x280, pressure_range) end
-		if opponent.reaction or opponent.distance > pressure_range then
+		if opponent.duel.current_id == 'victim' or opponent.distance > pressure_range then
 			if striker.role <= 3 then return false end
 			local dx<const>, dy<const> = striker.aim_x - match.ball.x // 65536, striker.aim_y - match.ball.y // 65536
 			if dx * dx + dy * dy <= 0x640000 and receiver.distance > 0xa00 + 8 * (match.difficulty + match.round + match.skill) then return false end
@@ -143,7 +143,7 @@ local start_carry<const> = function(match, player, tick)
 	local receiver<const> = player.receiver
 	local heading = (receiver and receiver.distance <= 0xe00 and player.role > 3) and (receiver.bearing + 16) & 0xe0 or (player.side == 0 and 0 or 128)
 	local opponent<const> = match.ranks[1 - player.side][1]
-	if not opponent.reaction and opponent.distance <= 0x600 + 8 * (match.difficulty + match.skill) then
+	if opponent.duel.current_id ~= 'victim' and opponent.distance <= 0x600 + 8 * (match.difficulty + match.skill) then
 		local sector<const> = (((opponent.bearing + 16) & 0xe0) - heading) & 255
 		local steer = s16(evade[(sector >> 2) + 4])
 		if steer < 0 then steer = (match.rng & 1) ~= 0 and 64 or 192 end

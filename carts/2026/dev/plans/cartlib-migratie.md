@@ -54,14 +54,18 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   `world.update()`. De proef controleert geen presentatie of PCM. Historische
   hostinvoer bij circa 50 Hz is geen speltickreplay bij de nieuwe frequentie.
 
-## Stand na de duelmigratie (13 december 2026)
+## Duels en slachtofferreacties (14 december 2026)
 
-* De twintig veldspelers hebben elk één `duel`-FSM en één fysieke Timeline
-  `contact`. De FSM bepaalt welke van de 29 actiefasen mag starten, wat die
-  mag onderbreken en welke fase volgt via `on_finished`. `contact_action.lua` bindt iedere fase aan
-  dezelfde handmatige klok met eigen `play_options.params` en `frame_count`.
-  De poses en vluchtbanen zijn gedeelde inhoud, de afspeelpositie hoort bij
-  de individuele veldspeler. Er is geen extra update in de animatiegroep.
+* De `duel`-FSM van elke veldspeler kent naast `ready` vier groepen:
+  `challenge` (onderbreekbaar), `flight`, `grapple` en `victim`. De laatste
+  begint in `pending`. Tijdens een greep wacht die toestand op loslaten.
+  De eigen veldbeurt bepaalt wanneer de reactie begint. Er is geen
+  afzonderlijke actie-interpreter of vlag voor de slachtofferreactie.
+* `duels.lua` registreert één fysieke Timeline `contact` per veldspeler.
+  `contact_pose.lua` bouwt de gedeelde reeksen met hun eigen `frame_count`
+  en `params`. De actieve toestand doet de contactproef vóór het opschuiven
+  van de Timeline. De sample publiceert de pose en beweging; `on_finished`
+  bepaalt de overgang. Er is geen extra update in de animatiegroep.
 * `grappling.lua`: de werper toont beide kits op één anker. De bewegende
   greep controleert de **vorige** reikpose, inclusief de laatste. Na loslaten
   reageert de tegenstander pas op diens eigen veldbeurt. Afbreken geeft

@@ -15,7 +15,7 @@ return {kind='integration',tests={
 		t:wait_until('approaching defender',function() return tournament~=nil and tournament.current.tick>=277 end,600)
 		t:down('ArrowRight')
 		t:wait_until('French tackle',function()
-			return tournament.current.players[1].reaction and tournament.current.owner==tournament.current.players[12]
+			return tournament.current.players[1].attacker==tournament.current.players[12] and tournament.current.owner==tournament.current.players[12]
 		end,70)
 		t:wait_until('1P moves to teammate',function() return tournament.current.cup.pads[0].actor==tournament.current.players[2] end,20)
 		local x<const> = tournament.current.cup.pads[0].actor.x

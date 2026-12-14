@@ -1,3 +1,4 @@
+local pose<const> = require('actors/footballer/contact_pose')
 local grapples<const> = require('content/grapples')
 local moves<const> = require('content/contact_poses')
 local contact<const> = require('rules/contact')
@@ -9,8 +10,9 @@ local s16<const> = require('game/words').signed16
 -- A counter-tackle can interrupt the slide that just won possession.
 -- That action never resumes, even when it had not issued its first pose.
 local interrupt<const> = function(self,challenger)
-	self.attacker,self.reaction=challenger,true
-	if self.duel or self.footwork.active_frame_work or self.attack.active_frame_work or self.positioning.active_frame_work then self.state_machines:dispatch('interrupted') end
+	self.attacker = challenger
+	if self.footwork.active_frame_work or self.attack.active_frame_work or self.positioning.active_frame_work then self.state_machines:dispatch('interrupted') end
+	self.duel:transition_to('/victim')
 	self.action=0
 	self.kick_graphic=0;self.pose_stride=8;self.draw_z=0
 end
@@ -27,6 +29,7 @@ end
 -- The effect is pending until the victim's own slot. In particular a
 -- captain's sweep compares headings here, not on the attacker's turn.
 local react<const> = function(self)
+	if self.held_by then return end
 	local match<const> = self.scene.members.match
 	local effect<const> = self.hit_flags
 	if effect==contact.captain_sweep then
@@ -36,16 +39,16 @@ local react<const> = function(self)
 		self.hit_heading=heading
 		if (self.facing-heading+64)&128~=0 then
 			self.facing,self.hit_speed=(heading+128)&255,48
-			return '/sweep_air'
+			return '/victim/sweep_air'
 		end
 		self.facing,self.hit_speed=heading,112
-		return '/sweep_skid'
+		return '/victim/sweep_skid'
 	end
 	if effect==contact.knockdown then
 		match.ball:drop(match.owner,self)
 		sound.play(cues.body_hit)
 		self.face='knockdown'
-		return '/knockdown'
+		return '/victim/knockdown'
 	end
 	sound.play(cues.body_hit)
 	self.face='hit'
@@ -54,7 +57,7 @@ local react<const> = function(self)
 		self.facing=(self.target+64)&128
 		self.target=self.facing
 		self.hit_direction=self.facing==0 and -1 or 1
-		return '/knocked_back'
+		return '/victim/knocked_back'
 	end
 
 	-- Both releases are judged before the first displacement.
@@ -63,10 +66,10 @@ local react<const> = function(self)
 	self.hit_direction=direction
 	if effect==contact.shoved then
 		self.x=s16(self.x+direction*96)
-		return '/stagger'
+		return '/victim/stagger'
 	end
 	self.release_y=self.y
-	return direction>0 and '/thrown_east' or '/thrown_west'
+	return direction>0 and '/victim/thrown_east' or '/victim/thrown_west'
 end
 
 local recover<const> = function(self)
@@ -75,19 +78,20 @@ local recover<const> = function(self)
 	else
 		self.pursuing=false
 	end
-	self.action,self.reaction,self.face=0,false,'idle'
+	self.action, self.face = 0, 'idle'
 	self.target,self.z=self.facing,0
 	return '/ready'
 end
 
-local sweep_step<const> = function(self)
+local sweep_step<const> = function(self, frame)
+	self.action = frame
 	local dx<const>,dy<const> = geo.vector(self.hit_heading,self.hit_speed)
 	self.x=s16(self.x+dx//0x20000)
 	self.y=s16(self.y+dy//0x20000)
 end
 
-local skid<const> = function(self)
-	sweep_step(self)
+local skid<const> = function(self, frame)
+	sweep_step(self, frame)
 	self.hit_speed=math.max(0,self.hit_speed-4)
 end
 
@@ -116,61 +120,89 @@ local land<const> = function(self)
 	sound.play(cues.body_lands)
 	self.air_x,self.draw_z=nil,0
 	match.referee:judge_contact(self.attacker,self)
-	return '/prone'
+	return '/victim/prone'
 end
 
-local add_states<const> = function(states)
-	states.knockdown={
-		poses=moves.knockdown, finished='/get_up',
-	}
-	states.get_up={
-		poses=moves.get_up, finished=recover,
-	}
-	states.sweep_air={
-		poses=moves.sweep_air, arc=moves.leap_arc, motion=sweep_step,
-		finished='/sweep_landed',
-	}
-	states.sweep_landed={
-		poses=moves.sweep_landed, motion=skid,
-		enter=function(self) self.draw_z=0 end, finished='/skid_recovery',
-	}
-	states.sweep_skid={
-		poses=moves.sweep_skid, motion=skid, finished='/skid_recovery',
-	}
-	states.skid_recovery={
-		poses=moves.skid_recovery, finished=recover,
-	}
-	states.stagger={
-		poses={{hold=grapples.shove_stagger_ticks,value={east=grapples.east.lunge.shoved,west=grapples.west.lunge.shoved}}},
-		apply=function(self,pose) self.kick_graphic=self.hit_direction>0 and pose.east or pose.west end,
-		finished=function(self)
-			self.x=s16(self.x+self.hit_direction*128)
-			self.kick_graphic=0
-			return '/get_up'
-		end,
-	}
-	states.thrown_east={
-		poses=grapples.east.throw.airborne, arc=moves.throw_arc, apply=thrown, finished=land,
-	}
-	states.thrown_west={
-		poses=grapples.west.throw.airborne, arc=moves.throw_arc, apply=thrown, finished=land,
-	}
-	states.knocked_back={
-		poses=moves.knocked_back, arc=moves.knock_arc, apply=knocked_back, finished=land,
-	}
-	local rise<const> = {{hold=moves.prone_ticks,value=0}}
-	for i=1,moves.rise_frames do rise[i+1]={hold=moves.rise_ticks,value=i} end
-	states.prone={
-		poses=rise,
-		apply=function(self,offset)
-			self.kick_graphic=(self.hit_direction>0 and moves.knocked_down_east or moves.knocked_down_west)+offset
-		end,
-		finished=function(self)
-			self.reaction,self.target=false,self.facing
-			self.face,self.z,self.hit_flags='idle',0,0
-			return '/ready'
-		end,
+local stagger<const> = function(self, frame)
+	self.kick_graphic = self.hit_direction > 0 and frame.east or frame.west
+end
+
+local rise<const> = function(self, offset)
+	local base<const> = self.hit_direction > 0 and moves.knocked_down_east or moves.knocked_down_west
+	self.kick_graphic = base + offset
+end
+
+local states<const> = function(clip)
+	local recovery<const> = {{ hold = moves.prone_ticks, value = 0 }}
+	for i = 1, moves.rise_frames do recovery[i + 1] = { hold = moves.rise_ticks, value = i } end
+	local shove<const> = {{ hold = grapples.shove_stagger_ticks,
+		value = { east = grapples.east.lunge.shoved, west = grapples.west.lunge.shoved } }}
+	return {
+		pending = { update = react },
+		knockdown = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(moves.knockdown), on_finished = '/victim/get_up' } },
+		},
+		get_up = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(moves.get_up), on_finished = recover } },
+		},
+		sweep_air = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(moves.sweep_air, sweep_step, moves.leap_arc), on_finished = '/victim/sweep_landed' } },
+		},
+		sweep_landed = {
+			entering_state = function(self) self.draw_z = 0 end,
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(moves.sweep_landed, skid), on_finished = '/victim/skid_recovery' } },
+		},
+		sweep_skid = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(moves.sweep_skid, skid), on_finished = '/victim/skid_recovery' } },
+		},
+		skid_recovery = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(moves.skid_recovery), on_finished = recover } },
+		},
+		stagger = {
+			update = pose.advance,
+			timelines = {
+				contact = {
+					play_options = clip(shove, stagger),
+					on_finished = function(self)
+						self.x = s16(self.x + self.hit_direction * 128)
+						self.kick_graphic = 0
+						return '/victim/get_up'
+					end,
+				},
+			},
+		},
+		thrown_east = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(grapples.east.throw.airborne, thrown, moves.throw_arc), on_finished = land } },
+		},
+		thrown_west = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(grapples.west.throw.airborne, thrown, moves.throw_arc), on_finished = land } },
+		},
+		knocked_back = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(moves.knocked_back, knocked_back, moves.knock_arc), on_finished = land } },
+		},
+		prone = {
+			update = pose.advance,
+			timelines = {
+				contact = {
+					play_options = clip(recovery, rise),
+					on_finished = function(self)
+						self.target, self.face = self.facing, 'idle'
+						self.z, self.hit_flags = 0, 0
+						return '/ready'
+					end,
+				},
+			},
+		},
 	}
 end
 
-return {interrupt=interrupt,hit=hit,react=react,add_states=add_states}
+return { interrupt = interrupt, hit = hit, states = states }

@@ -27,7 +27,8 @@ end
 -- be94 / 76e0 test the sign of the FIELD record, not "currently in a
 -- pose": a sliding opponent is still positive, a paired or airborne one is not.
 local committed<const> = function(footballer)
-	return footballer.reaction or (footballer.duel and not footballer.duel.interruptible)
+	local state<const> = footballer.duel.current_id
+	return state ~= 'ready' and state ~= 'challenge'
 end
 
 local available<const> = function(v)
@@ -89,7 +90,7 @@ local select<const> = function(match,p,nibble)
 				old.distance<0x900 and (old.distance-footballer.distance<0x200 or forward<=-0x1200 and (match.ball.flags&1)==side) then
 				p.rank=1;return
 			end
-		elseif old.reaction then
+		elseif not old.is_goalkeeper and old.duel.current_id == 'victim' then
 			if footballer.distance>=0x400 then p.rank=1;return end
 		elseif not old.is_goalkeeper then
 			if old.distance<0x330 or (forward<= -0x1200 and (match.ball.flags&1)==side) then p.rank=1;return end

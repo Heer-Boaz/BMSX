@@ -32,15 +32,15 @@ return {kind='unit',tests={
 		carrier.x,carrier.y=-32,0xe80;carrier.has_ball=true
 		m.owner=carrier;m.ball.flags=0x8000
 		victim.x,victim.y,victim.target=0,0xe80,128
-		victim.state_machines:dispatch('slide');victim:resume_action(m)
+		victim.state_machines:dispatch('slide');victim:resume_action()
 		assert(m.owner==victim and victim.z==1,'first slide did not win the ball')
 		tackler.x,tackler.y,tackler.target=-130,0xe80,0
-		tackler.state_machines:dispatch('slide');tackler:resume_action(m)
-		assert(m.owner==tackler and victim.reaction,'no counter-tackle')
+		tackler.state_machines:dispatch('slide');tackler:resume_action()
+		assert(m.owner==tackler and victim.attacker==tackler,'no counter-tackle')
 		-- C688/C690 DBRA words: 12 + 108 held ticks, then 9dce clears Z.
-		for i=1,120 do assert(victim:resume_action(m) and victim.z==1,'knockdown duration') end
-		assert(not victim:resume_action(m) and victim.z==0,'field re-entry')
-		assert(not victim:resume_action(m),'abandoned slide ran after the knockdown')
+		for i=1,120 do assert(victim:resume_action() and victim.z==1,'knockdown duration') end
+		assert(not victim:resume_action() and victim.z==0,'field re-entry')
+		assert(not victim:resume_action(),'abandoned slide ran after the knockdown')
 	end,
 	backwards_fall=function() compare(false) end,
 	grounded_skid=function() compare(true) end,

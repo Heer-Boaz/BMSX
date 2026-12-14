@@ -34,20 +34,20 @@ local compare_throw<const> = function(west)
 	assert(grapple.try_throw(thrower,thrower.x))
 	assert(not opponent.has_ball and match.ball.flags&0x8000==0)
 	for tick=0,14 do
-		assert(thrower.gripped==opponent and opponent:resume_action(match))
+		assert(thrower.gripped==opponent and opponent:resume_action())
 		assert(thrower.kick_graphic==(west and 0x306 or 0x301)+tick//5)
 		assert(thrower.pair_graphic==(west and 0x311 or 0x30b)+tick//5)
-		thrower:resume_action(match)
+		thrower:resume_action()
 	end
 	assert(not thrower.gripped and not opponent.held_by and opponent.x==thrower.x)
 	for tick=0,25 do
 		assert(thrower.kick_graphic==(west and 0x309 or 0x304)+(tick>=20 and 1 or 0))
-		opponent:resume_action(match)
+		opponent:resume_action()
 		assert(opponent.x==thrower.x and opponent.air_x==thrower.x+direction*(128+8*(tick+1)))
 		assert(opponent.kick_graphic==(west and 0x314 or 0x30e)+math.min(2,tick//12))
-		thrower:resume_action(match)
+		thrower:resume_action()
 	end
-	assert(not thrower.duel and thrower.kick_graphic==0)
+	assert(not thrower.duel.active_frame_work and thrower.kick_graphic==0)
 end
 
 -- This slot has already taken its turn when the grip ends. Nothing
@@ -61,16 +61,41 @@ local reverse_order<const> = function(move,facing)
 		for i=1,pose.hold do
 			assert(holder.gripped==victim and victim.held_by==holder)
 			assert(holder.kick_graphic==pose.value.holder and holder.pair_graphic==pose.value.opponent)
-			victim:resume_action(match)
-			holder:resume_action(match)
+			victim:resume_action()
+			holder:resume_action()
 		end
 	end
 	assert(not victim.held_by and not holder.gripped and not victim.air_x)
-	victim:resume_action(match)
+	victim:resume_action()
 	assert(victim.air_x and victim.draw_z>0)
 end
 
 return {kind='unit',tests={
+	last_slide_contact = function()
+		local match<const>, defender<const>, carrier<const> = setup()
+		match.owner.has_ball = false
+		match.owner, carrier.has_ball = carrier, true
+		carrier.x = 0x1600
+		defender.state_machines:dispatch('slide')
+		for tick = 2, 24 do defender:resume_action() end
+		assert(match.owner == carrier)
+		carrier.x = defender.x + 32
+		defender:resume_action()
+		assert(match.owner == defender and not carrier.has_ball and carrier.attacker == defender)
+		for tick = 1, 5 do assert(defender:resume_action()) end
+		assert(not defender:resume_action() and defender.z == 0)
+	end,
+	last_reach_contact = function()
+		local match<const>, holder<const>, opponent<const> = setup()
+		opponent.x, opponent.facing = 540, 0
+		assert(combat.try_duel(match, holder, 24, holder.y, 11))
+		opponent.x = 0x1600
+		for tick = 2, 15 do holder:resume_action() end
+		assert(not opponent.held_by)
+		opponent.x = holder.air_x + moves.grab_reach
+		holder:resume_action()
+		assert(opponent.held_by == holder and holder.gripped == opponent)
+	end,
 	paired_throw_east=function() compare_throw(false) end,
 	paired_throw_west=function() compare_throw(true) end,
 	longer_first_hold_only_affects_east=function()
@@ -87,20 +112,20 @@ return {kind='unit',tests={
 		one.x,two.x=64,64
 		assert(grapple.try_throw(first,first.x))
 		local opening<const> = moves.east.throw.paired[1]
-		for i=1,opening.hold do first:resume_action(match) end
+		for i=1,opening.hold do first:resume_action() end
 		assert(grapple.try_throw(second,second.x))
 		assert(first.pair_graphic~=second.pair_graphic and second.pair_graphic==opening.value.opponent)
 		local paired<const> = moves.east.throw.paired
 		for i=2,#paired do
 			for tick=1,paired[i].hold do
-				first:resume_action(match)
-				second:resume_action(match)
+				first:resume_action()
+				second:resume_action()
 			end
 		end
 		assert(not one.held_by and two.held_by==second)
-		one:resume_action(match)
+		one:resume_action()
 		assert(one.air_x and not two.air_x)
-		for i=1,opening.hold do second:resume_action(match) end
+		for i=1,opening.hold do second:resume_action() end
 		assert(not two.held_by and not two.air_x)
 	end,
 	cancel_moving_grip=function()
@@ -109,23 +134,23 @@ return {kind='unit',tests={
 		assert(combat.try_duel(match,holder,24,holder.y,11))
 		for _,pose in ipairs(moves.east.lunge.reach) do
 			local ticks<const> = pose.value.can_grab and 1 or pose.hold
-			for tick=1,ticks do holder:resume_action(match) end
+			for tick=1,ticks do holder:resume_action() end
 		end
 		assert(holder.gripped==victim and holder.air_x>holder.x)
 		local x<const> = victim.x
 		holder.state_machines:dispatch('cancel_grip')
-		assert(not holder.air_x and not holder.pair_graphic and not holder:resume_action(match))
-		assert(not victim.held_by and not victim:resume_action(match) and victim.x==x)
+		assert(not holder.air_x and not holder.pair_graphic and not holder:resume_action())
+		assert(not victim.held_by and not victim:resume_action() and victim.x==x)
 		assert(not match.set_piece)
 	end,
 	cancel_before_release=function()
 		local match<const>,holder<const>,victim<const> = setup()
 		holder.mark=victim;victim.x=64
 		assert(grapple.try_throw(holder,holder.x))
-		holder:resume_action(match)
+		holder:resume_action()
 		holder.state_machines:dispatch('cancel_grip')
-		assert(not holder.gripped and not holder.duel and not victim.held_by)
-		assert(not victim.duel and not victim.reaction and not victim.air_x)
+		assert(not holder.gripped and not holder.duel.active_frame_work and not victim.held_by)
+		assert(not victim.duel.active_frame_work and not victim.air_x)
 		assert(grapple.try_throw(holder,holder.x))
 	end,
 	jump_lands_in_view=function()
@@ -134,10 +159,10 @@ return {kind='unit',tests={
 		a.facing=128;m.referee.x,m.referee.y=-0x540<<16,0xe30<<16
 		hit(v,a,9)
 		for i=0,16 do
-			assert(v:resume_action(m) and v.draw_z==height[i],'World flight tick '..i)
+			assert(v:resume_action() and v.draw_z==height[i],'World flight tick '..i)
 			assert(v.x== -0x380 and v.air_x== -0x380-(i+1)*32 and m.phase==1)
 		end
-		v:resume_action(m)
+		v:resume_action()
 		assert(v.air_x==nil and v.x== -0x5c0 and v.draw_z==0 and v.kick_graphic==0x2fc)
 		assert(m.phase==6 and m.set_piece.offender==a and m.owner==m.players[2])
 	end,
@@ -147,11 +172,11 @@ return {kind='unit',tests={
 		a.last_command=63;a.command=(~20)&63
 		a:update(m,m.tick)
 		assert(a.kick_graphic==0x4c1 and a.draw_z==32 and v.hit_flags==8 and v.facing==a.facing)
-		v:resume_action(m);v:publish_pose()
+		v:resume_action();v:publish_pose()
 		assert(not v.has_ball and m.ball.flags&0x8000==0 and m.owner==v)
 		assert(v.graphic==0x2b1 and m.phase==1)
-		for i=1,130 do a:resume_action(m);v:resume_action(m);assert(m.phase==1) end
-		assert(not a.duel and not v.reaction and m.cup.pads[0].fouls==0)
+		for i=1,130 do a:resume_action();v:resume_action();assert(m.phase==1) end
+		assert(not a.duel.active_frame_work and not v.duel.active_frame_work and m.cup.pads[0].fouls==0)
 	end,
 	neutral_a_uses_original_diagonal_and_fixed_poses=function()
 		local m<const>,a<const>,v<const> = setup()
@@ -159,41 +184,41 @@ return {kind='unit',tests={
 		a:update(m,m.tick)
 		assert(a.kick_graphic==0x433 and a.shadowless and a.x==-17 and a.y==0xfef)
 		assert(a.facing==128 and v.hit_flags==8 and v.facing==128)
-		for i=2,8 do a:resume_action(m) end
+		for i=2,8 do a:resume_action() end
 		assert(a.kick_graphic==0x434 and not a.shadowless and m.phase==1)
 	end,
 	airborne_b_probes_behind_the_boot=function()
 		local m<const>,a<const>,v<const> = setup()
 		v.x=320;v.facing=128
 		assert(combat.try_duel(m,a,24,a.y,11))
-		assert(a.kick_graphic==0x327 and a.x==20 and not v.reaction)
-		for i=2,9 do a:resume_action(m);assert(not v.reaction) end
-		a:resume_action(m)
+		assert(a.kick_graphic==0x327 and a.x==20 and not v.duel.active_frame_work)
+		for i=2,9 do a:resume_action();assert(not v.duel.active_frame_work) end
+		a:resume_action()
 		assert(v.attacker==a and v.hit_flags==9 and m.owner~=v,'signed B reach at x=200')
 		m.referee.facing=128 -- a knockdown behind the official is not awarded
-		for i=1,125 do a:resume_action(m);v:resume_action(m);assert(m.phase==1) end
-		assert(not a.duel and not v.reaction)
+		for i=1,125 do a:resume_action();v:resume_action();assert(m.phase==1) end
+		assert(not a.duel.active_frame_work and not v.duel.active_frame_work)
 	end,
 	standing_strike_tests_slot_order=function()
 		local m<const>,a<const>,v<const> = setup()
 		local v2<const> = m.players[13]
 		v.x,v2.x,v2.y=-280,-250,v.y;a.target=64
 		assert(combat.try_duel(m,a,0,a.y+24,14))
-		assert(v.hit_flags==9 and not v2.reaction and a.action==0x2ad)
-		for i=1,18 do assert(a:resume_action(m)) end
-		assert(not a:resume_action(m) and m.phase==1)
+		assert(v.hit_flags==9 and not v2.duel.active_frame_work and a.action==0x2ad)
+		for i=1,18 do assert(a:resume_action()) end
+		assert(not a:resume_action() and m.phase==1)
 	end,
 	directional_grip_checks_after_the_third_pose=function()
 		local m<const>,a<const>,v<const> = setup()
 		v.x=540;v.facing=0
 		assert(combat.try_duel(m,a,24,a.y,11))
 		assert(a.air_x==48 and a.x==0 and a.kick_graphic==0x317)
-		for i=2,11 do a:resume_action(m);assert(not v.held_by) end
-		a:resume_action(m)
+		for i=2,11 do a:resume_action();assert(not v.held_by) end
+		a:resume_action()
 		assert(v.held_by==a and a.pair_graphic==0x31f and a.x==308)
-		for i=1,15 do a:resume_action(m) end
+		for i=1,15 do a:resume_action() end
 		assert(not v.held_by and v.hit_flags==11)
-		v:resume_action(m)
+		v:resume_action()
 		assert(m.phase==6 and m.set_piece.x==308 and v.x==404 and v.kick_graphic==0x322)
 	end,
 }}

@@ -23,10 +23,12 @@ Ook binnen één FSM moeten beide soorten naast elkaar kunnen bestaan.
   `fsm_component:on_bind` abonneert de eigenaar vervolgens op die lijst.
   Geen emitter opgeven betekent de eigen emitter; `emitter=false` betekent
   ongefilterd, **niet** lokaal.
-* In de duel-FSM zijn dat 11 verschillende namen op elk van 20 spelers:
-  220 abonnementen naast de directe aanroepen. Het gaat om werk bij
-  activeren, geheugen en afmelden, niet om 220 extra aanroepen per tick.
-  Ook een gelijknamige emissie van de eigenaar kan zo een opdracht starten.
+* De duel-FSM declareert negen namen per veldspeler. De component
+  combineert gelijke namen en emitterfilters van verschillende machines
+  op dezelfde speler (bijvoorbeeld `interrupted`). Dit kost werk bij
+  activeren en afmelden en ruimte tijdens de wedstrijd, geen extra
+  dispatch per veldbeurt. Een gelijknamige emissie van de eigenaar kan
+  zo ook een opdracht starten.
 
 **Gewenst bewijs voor een generieke oplossing:** rechtstreeks aanroepen moet
 de actieve deelstaat en daarna zo nodig de ouder bereiken, nog binnen dezelfde
@@ -48,7 +50,7 @@ zijn eigen klok. Een gelijktijdig onafhankelijk effect heeft eigen voortgang.
 Sinds `644a400da` zijn ook de FSM-instructies en voltooiingsacties gedeeld.
 Dat staat los van de afspeelinstantie per eigenaar en id.
 Een privé-Timeline in iedere FSM-toestand reserveert dus ook ruimte voor
-inactieve toestanden. In `actors/footballer/contact_action.lua` staat één
+inactieve toestanden. In `actors/footballer/duels.lua` staat één
 definitie op de FSM-root. De toestanden kiezen via `play_options.params` en
 `frame_count` hun gedeelde poses en eindpunt. `on_finished` bepaalt de overgang.
 Dit werkt zonder wijziging van cartlib, maar de cart moet zelf de langste

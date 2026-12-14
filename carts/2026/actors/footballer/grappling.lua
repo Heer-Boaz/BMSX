@@ -1,3 +1,4 @@
+local pose<const> = require('actors/footballer/contact_pose')
 local reaction<const> = require('actors/footballer/hit_reactions')
 local moves<const> = require('content/grapples')
 local contact<const> = require('rules/contact')
@@ -26,7 +27,7 @@ end
 
 local take_hold<const> = function(self,_,opponent)
 	grip(self,opponent)
-	return self.facing==0 and '/hold_east' or '/hold_west'
+	return self.facing==0 and '/grapple/hold_east' or '/grapple/hold_west'
 end
 
 local release<const> = function(self,effect)
@@ -41,27 +42,27 @@ local publish_pair<const> = function(self,pose)
 	self.kick_graphic,self.pair_graphic=pose.holder,pose.opponent
 end
 
-local slide<const> = function(self)
+local slide<const> = function(self, frame)
+	publish_pair(self, frame)
 	local speed<const> = self.grip_speed
 	self.air_x=signed16(self.air_x+(self.facing==0 and speed or -speed))
 	self.grip_speed=math.max(0,speed-moves.lunge_braking)
 end
 
 -- B566 samples contact AFTER showing the reach, including its final frame.
-local catch_opponent<const> = function(self,match)
-	local tick<const> = self.timelines:get('contact'):value()
-	if not self.duel.frames[tick+1].can_grab then return false end
-	local reach<const> = self.facing==0 and moves.grab_reach or -moves.grab_reach
-	local opponent<const> = opponents.opponent_at(match,self,self.air_x+reach,self.y)
-	if not opponent then return false end
-	return self.state_machines:dispatch('grip',opponent)
-end
-
-local carry<const> = function(self,_,opponent)
-	self.x=self.air_x
-	grip(self,opponent)
-	self.grip_speed=opponent.command&15==15 and 0 or moves.lunge_speed
-	return self.facing==0 and '/carry_east' or '/carry_west'
+local reach_step<const> = function(self)
+	local channel<const> = self.timelines:get('contact')
+	if channel.params.frames[channel:value() + 1].can_grab then
+		local reach<const> = self.facing == 0 and moves.grab_reach or -moves.grab_reach
+		local opponent<const> = opponents.opponent_at(self.scene.members.match, self, self.air_x + reach, self.y)
+		if opponent then
+			self.x = self.air_x
+			grip(self, opponent)
+			self.grip_speed = opponent.command & 15 == 15 and 0 or moves.lunge_speed
+			return self.facing == 0 and '/grapple/carry_east' or '/grapple/carry_west'
+		end
+	end
+	self.timelines:advance('contact')
 end
 
 local begin_reach<const> = function(self)
@@ -71,52 +72,67 @@ end
 local finish_reach<const> = function(self)
 	self.x,self.air_x=self.air_x,nil
 	if self.gripped then release(self,contact.shoved) end
-	return '/lunge_recovery'
+	return '/grapple/lunge_recovery'
 end
 
 local cancel<const> = function(self)
 	local opponent<const> = self.gripped
 	if opponent then
 		self.gripped,opponent.held_by=nil,nil
-		opponent.reaction,opponent.attacker=false,nil
+		opponent.attacker = nil
+		opponent.duel:transition_to('/ready')
 	end
 	self.air_x=nil
 	return '/ready'
 end
 
-local add_states<const> = function(states)
-	for side,move in pairs({east=moves.east,west=moves.west}) do
-		local hold<const>,follow<const> = 'hold_'..side,'follow_'..side
-		local follow_path<const> = '/'..follow
-		local reach<const>,carrying<const> = 'reach_'..side,'carry_'..side
-		states[hold]={
-			poses=move.throw.paired, apply=publish_pair, on={cancel_grip=cancel},
-			finished=function(self)
-				sound.play(cues.grapple_impact)
-				release(self,contact.thrown)
-				return follow_path
-			end,
-		}
-		states[follow]={
-			poses=move.throw.follow_through, apply=publish_pair, finished='/ready',
-		}
-		states[reach]={
-			poses=move.lunge.reach, apply=publish_pair, enter=begin_reach, motion=slide,
-			before=catch_opponent, on={grip=carry,cancel_grip=cancel}, finished=finish_reach,
-		}
-		states[carrying]={
-			poses=move.lunge.carry, apply=publish_pair, motion=slide,
-			on={cancel_grip=cancel}, finished=finish_reach,
-		}
-	end
-	states.lunge_recovery={
-		poses={{hold=moves.lunge_recovery_ticks,value={east=moves.east.lunge.recovery,west=moves.west.lunge.recovery}}},
-		apply=function(self,pose)
-			self.kick_graphic=self.facing==0 and pose.east or pose.west
-			self.pair_graphic=nil
-		end,
-		finished='/ready',
-	}
+local recover<const> = function(self, frame)
+	self.kick_graphic = self.facing == 0 and frame.east or frame.west
+	self.pair_graphic = nil
 end
 
-return {add_states=add_states,try_throw=try_throw,take_hold=take_hold}
+local states<const> = function(clip)
+	local recovery<const> = {{ hold = moves.lunge_recovery_ticks,
+		value = { east = moves.east.lunge.recovery, west = moves.west.lunge.recovery } }}
+	local actions<const> = {
+		lunge_recovery = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(recovery, recover), on_finished = '/ready' } },
+		},
+	}
+	for side, move in pairs({ east = moves.east, west = moves.west }) do
+		local follow<const> = '/grapple/follow_' .. side
+		actions['hold_' .. side] = {
+			on = { cancel_grip = cancel },
+			update = pose.advance,
+			timelines = {
+				contact = {
+					play_options = clip(move.throw.paired, publish_pair),
+					on_finished = function(self)
+						sound.play(cues.grapple_impact)
+						release(self, contact.thrown)
+						return follow
+					end,
+				},
+			},
+		}
+		actions['follow_' .. side] = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(move.throw.follow_through, publish_pair), on_finished = '/ready' } },
+		}
+		actions['reach_' .. side] = {
+			entering_state = begin_reach,
+			on = { cancel_grip = cancel },
+			update = reach_step,
+			timelines = { contact = { play_options = clip(move.lunge.reach, slide), on_finished = finish_reach } },
+		}
+		actions['carry_' .. side] = {
+			on = { cancel_grip = cancel },
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(move.lunge.carry, slide), on_finished = finish_reach } },
+		}
+	end
+	return actions
+end
+
+return { states = states, try_throw = try_throw, take_hold = take_hold }

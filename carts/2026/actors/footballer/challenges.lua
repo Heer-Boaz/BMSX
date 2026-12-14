@@ -1,3 +1,5 @@
+local pose<const> = require('actors/footballer/contact_pose')
+local cues<const> = require('audio/field_cues')
 local ball_flags<const> = require('rules/ball_flags')
 local field_kit<const> = require('content/footballer_poses')
 local committed<const> = require('game/relations').committed
@@ -65,14 +67,15 @@ end
 
 -- B352 issues the first slide sample and moves the feet immediately.
 local begin_slide<const> = function(self)
-	sound.play(0x18)
+	sound.play(cues.slide)
 	self.z,self.facing=1,self.target
 	self.pursuing = false
 	self.state_machines:dispatch('leave_position')
 	self.slide_speed=self.captain and 124 or 94
 end
 
-local drift<const> = function(self)
+local drift<const> = function(self, frame)
+	self.action = frame
 	local dx<const>,dy<const> = geo.vector(self.facing,self.slide_speed)
 	self.x=s16(self.x+dx//0x20000)
 	self.y=s16(self.y+dy//0x20000)
@@ -92,24 +95,43 @@ local tackle<const> = function(self,match)
 	self.new_turn=true
 	local ball<const> = match.ball
 	ball.flags=(ball.flags&0x37fe)|ball_flags.held|(self.side<<14)|self.side
-	sound.play(0x3a)
+	sound.play(cues.boot_lock)
 end
 
-local add_states<const> = function(states)
-	states.slide={
-		poses=moves.slide, enter=begin_slide, before=tackle, motion=drift, interruptible=true,
-		finished=function(self) return self.has_ball and '/slide_rise' or '/slide_miss' end,
-	}
-	states.slide_miss={
-		poses=moves.slide_miss, motion=drift, interruptible=true, finished='/slide_rise',
-	}
-	states.slide_rise={
-		poses=moves.slide_rise, motion=drift, interruptible=true,
-		finished=function(self)
-			self.z, self.action = 0, 0
-			return '/ready'
-		end,
+local states<const> = function(clip)
+	return {
+		slide = {
+			entering_state = begin_slide,
+			update = function(self)
+				tackle(self, self.scene.members.match)
+				self.timelines:advance('contact')
+			end,
+			timelines = {
+				contact = {
+					play_options = clip(moves.slide, drift),
+					on_finished = function(self)
+						return self.has_ball and '/challenge/slide_rise' or '/challenge/slide_miss'
+					end,
+				},
+			},
+		},
+		slide_miss = {
+			update = pose.advance,
+			timelines = { contact = { play_options = clip(moves.slide_miss, drift), on_finished = '/challenge/slide_rise' } },
+		},
+		slide_rise = {
+			update = pose.advance,
+			timelines = {
+				contact = {
+					play_options = clip(moves.slide_rise, drift),
+					on_finished = function(self)
+						self.z, self.action = 0, 0
+						return '/ready'
+					end,
+				},
+			},
+		},
 	}
 end
 
-return {pivot=pivot,carry=carry,shadow=shadow,add_states=add_states}
+return { pivot = pivot, carry = carry, shadow = shadow, states = states }

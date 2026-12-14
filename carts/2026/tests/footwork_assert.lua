@@ -15,7 +15,7 @@ local first_touch<const> = function(heading, incoming, tick, duration, release, 
 	aerial.begin(match, player, tick, incoming, true)
 	local digest, contact = 0x811c9dc5, -1
 	for turn = 0, 150 do
-		if turn > 0 and not player:resume_action(match) then
+		if turn > 0 and not player:resume_action() then
 			assert(turn == duration and contact == release and digest == expected, 'first touch '..turn..'/'..contact..'/'..digest)
 			return
 		end
@@ -38,21 +38,21 @@ return { kind = 'unit', tests = {
 		challenges.pivot(player, 0, true)
 		local start<const> = player.x
 		for turn = 0, 9 do
-			if turn > 0 then assert(player:resume_action(match)) end
+			if turn > 0 then assert(player:resume_action()) end
 			player:publish_pose()
 			assert(player.graphic == 0x235 + (turn // 2) * 8)
 		end
-		assert(not player:resume_action(match) and player.x == start - 9 * player.dribble)
+		assert(not player:resume_action() and player.x == start - 9 * player.dribble)
 	end,
 	pivot_cancel = function()
 		local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
 		local player<const> = match.players[1]
 		player.target, player.command = 0, 59
 		challenges.pivot(player, 64, false)
-		assert(player:resume_action(match))
+		assert(player:resume_action())
 		local x<const> = player.x
 		player.command = 55
-		assert(not player:resume_action(match) and player.x == x and player.turn_graphic == 0)
+		assert(not player:resume_action() and player.x == x and player.turn_graphic == 0)
 	end,
 	shadow_cancel = function()
 		local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
@@ -62,11 +62,11 @@ return { kind = 'unit', tests = {
 		player.mark.x, player.mark.y = player.x - 100, player.y
 		player.facing, player.target, player.command = 32, 0, 59
 		challenges.shadow(player, player.x, player.y)
-		for turn = 1, 5 do assert(player:resume_action(match)) end
+		for turn = 1, 5 do assert(player:resume_action()) end
 		assert(player.turn_graphic == 0x66c)
 		local x<const> = player.x
 		player.command = 55
-		assert(not player:resume_action(match) and player.x == x - player.walk and player.turn_graphic == 0)
+		assert(not player:resume_action() and player.x == x - player.walk and player.turn_graphic == 0)
 	end,
 	short_volley = function() first_touch(0, 32, 0, 32, 8, -780146847) end,
 	long_volley = function() first_touch(0, 32, 1, 41, 12, 1042905985) end,

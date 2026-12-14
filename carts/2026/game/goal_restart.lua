@@ -42,12 +42,12 @@ local advance<const> = function(match)
 			footballer:advance_assignment(match)
 			if footballer==owner then busy=footballer.assignment~=nil end
 		elseif part and part.role then
-			if footballer:resume_action(match) then footballer:publish_pose()
+			if footballer:resume_action() then footballer:publish_pose()
 			else footballer.state_machines:dispatch('perform') end
 		elseif part and part.director.active_frame_work then
 			part.director:update()
 		else
-			local moving<const> = footballer:resume_action(match)
+			local moving<const> = footballer:resume_action()
 			if footballer==owner then busy=moving end
 			if moving then footballer:publish_pose() elseif not (pending and footballer==owner and match:has_tag('scorer_released')) then ready(match,footballer,pending) end
 		end

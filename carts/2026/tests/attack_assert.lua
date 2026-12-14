@@ -68,7 +68,7 @@ return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tes
 		local start<const> = {0x171,0x179,0x181,0x189}
 		for tick=0,24 do
 			assert(kicker.action==start[1+math.min(tick//3,3)],'shot pose at '..tick)
-			assert(kicker:resume_action(game)==(tick~=24),'shot recovery at '..tick)
+			assert(kicker:resume_action()==(tick~=24),'shot recovery at '..tick)
 		end
 		assert(kicker.action==0)
 	end,

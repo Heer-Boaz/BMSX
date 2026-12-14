@@ -1,6 +1,5 @@
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
-local contact_action<const> = require('actors/footballer/contact_action')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local field_restart<const> = require('actors/footballer/field_restart')
@@ -54,13 +53,14 @@ function footballer_actor.register()
 			lane=0, aim_x=0, aim_y=0, turn_sign=0, last_face=0, command=63, last_command=63,
 			turn_graphic=0,
 			turn_command=0, run_left=0, switch_wait=0, pursuing=false, defending=false,
-			slide_speed=0, reaction=false, hit_flags=0, hit_speed=0,
+			slide_speed=0, hit_flags=0, hit_speed=0,
 			hit_heading=0,
 		},
 	})
 end
 
 function footballer_actor:bind()
+	self.duel = self.state_machines:get_machine('duel')
 	self.positioning = self.state_machines:get_machine('positioning')
 	self.attack = self.state_machines:get_machine('attack')
 	self.footwork = self.state_machines:get_machine('footwork')
@@ -94,10 +94,10 @@ function footballer_actor:ondespawn()
 end
 
 -- Actions already in flight still own the actor at a stoppage.
-function footballer_actor:resume_action(match)
-	if self.held_by then return true
-	elseif self.duel then return contact_action.advance(self,match)
-	elseif self.reaction then return self.state_machines:dispatch('react')
+function footballer_actor:resume_action()
+	if self.duel.active_frame_work then
+		self.duel:update()
+		return self.duel.active_frame_work
 	elseif self.footwork.active_frame_work then
 		self.footwork:update()
 		return self.footwork.active_frame_work
@@ -155,7 +155,7 @@ end
 function footballer_actor:update(match,field_clock)
 	local ball<const> = match.ball
 	self.idle=0;self.stride=0;self.overlay=0;self.moving=false
-	if self:resume_action(match) then return true end
+	if self:resume_action() then return true end
 	if self.place~=0 and match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul then
 		self.place, self.target = 0, self.facing
 		self.state_machines:dispatch('leave_position')
