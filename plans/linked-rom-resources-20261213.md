@@ -201,9 +201,8 @@ glyphs and region/flip draws before removing the old writers.
   time. If genuine open-ended name lookup is required, identify that
   specific consumer before designing any index. No compatibility lookup
   on the draw path. Remove rom_dir and redundant metadata decoding with
-  their final consumers. Host inspection and reload read the TOC
-  independently; deciding whether to keep it in release ROM is a separate
-  file-format decision, not a guest heap optimization.
+  their final consumers. Host inspection and reload still read the TOC;
+  see [the package decision](#package-and-monitor-decision) below.
 
 ## Acceptance and stop conditions
 
@@ -441,8 +440,8 @@ records. It excludes the manifest, game data, AEM and model payloads.
 * Preserve hardware composition and title (54 / 47 bytes of manifest)
   separately from inspection data. Give the optional boot label a direct
   range, and resolve debug symbols only on media carrying debug info.
-  Make the full index and source metadata debug/tooling-only at the
-  producer. Omit before assigning linked addresses, not by truncating the
+  Keep the index and source metadata out of both release and debug ROMs.
+  Omit before assigning linked addresses, not by truncating the
   output. AEM precedence must still match the builder's token ordering.
 
 ### Binary object graphs outside TOC and metadata
@@ -492,3 +491,28 @@ Sprite animation address vectors are unrelated to glTF animation clips.
   explicit runtime layouts if supported, not a general object decoder
   or a silent conversion to static geometry. Preserve authored data in
   tooling. Stripping the file TOC alone fixes none of this.
+
+## Package and monitor decision
+
+Target, not yet implemented. The BIOS monitor runs Lua against **physical
+machine state**. Studio interprets that state in terms of **source code**.
+
+* Keep the BIOS REPL. Select a stopped physical frame by number, inspect
+  its PC and access its registers and upvalues by index. Return actual Lua
+  values: a table in a register can be inspected with ordinary Lua. A name
+  introduced in the REPL belongs to the REPL. A slot has no permanent
+  variable identity. Monitor calls must not renumber the stopped frames.
+* No BIOS lookup of local names, lexical scopes or synthetic inline frames.
+  Studio currently calls the same BIOS evaluate_frame entry as the monitor.
+  Move name-to-location resolution to Studio with the matching build's
+  symbols; preserve access to the actual stopped values, not a table copy.
+* Neither ROM contains a project archive, asset TOC, source text or Studio
+  symbols. Use workspace inputs and external build outputs tied to the
+  installed image. Standalone debug information is at most a source map.
+  Preserve Lua error-level semantics across inlining: base.lua also uses
+  inline call sites for error locations. A PC-to-line map that forgets
+  those sites is not equivalent. This does not require local names.
+* Check the monitor without a workspace in both interpreters, including
+  register reuse and calls from the REPL. Separately check source debugging
+  against the installed build after editing the workspace, plus Studio
+  relinking, test compilation, browser boot and native fault reporting.
