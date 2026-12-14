@@ -3,7 +3,7 @@ import { highSignedHalfword, lowSignedHalfword } from '../../common/numeric';
 import { publishEffects, renderEffects } from './effects';
 import type { ApuOutputRing } from './output_ring';
 import type { ApuVoiceState, AudioControllerState } from './save_state';
-import { type ApuMix, type ApuSource, addVoice, decodeThrough, filterVoice, interpolateVoice, pcmTap, readCode, voiceLevels } from './voice';
+import { type ApuMix, type ApuSource, addVoice, advanceGain, decodeThrough, filterVoice, interpolateVoice, pcmTap, readCode, voiceLevels } from './voice';
 
 // steadyFrames bounds the cursor relative to origin to one unsigned word.
 // No command, loop seam, envelope change or RAM alias can occur inside it.
@@ -72,8 +72,17 @@ function readVoice(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count:
 	if (v.words[v.bank] & 0x40000000) filterVoice(v, samples, count);
 }
 
-function mixChannel(mix: ApuMix, count: number, dry: boolean, sends: boolean): void {
+function mixChannel(v: ApuVoiceState, mix: ApuMix, count: number, dry: boolean, sends: boolean): void {
 	const { levels, samples, dry: out, a, b } = mix;
+	if (v.fadeLeft) {
+		for (let n = 0; n < count; ++n) {
+			voiceLevels(levels, v);
+			addVoice(levels, out, a, b, 2 * n, samples[n], dry, sends);
+			advanceGain(v);
+		}
+		return;
+	}
+	voiceLevels(levels, v);
 	// Only the per-voice products must fit i32. Accumulators stay wide.
 	if (dry && sends && Math.max(Math.abs(levels.left), Math.abs(levels.right)) < 8192) {
 		const left = levels.left | 0, right = levels.right | 0;
@@ -108,8 +117,7 @@ export function renderBlock(s: AudioControllerState, sources: ApuSource[], mix: 
 		active &= active - 1;
 		const v = s.voices[slot];
 		readVoice(v, sources[slot], samples, count);
-		voiceLevels(mix.levels, v);
-		mixChannel(mix, count, (v.words[v.bank] >>> 31) !== 0, v.words[v.bank + 11] !== 0);
+		mixChannel(v, mix, count, (v.words[v.bank] >>> 31) !== 0, v.words[v.bank + 11] !== 0);
 	}
 	const ram = s.sampleRam;
 	for (let n = 0; n < count; ++n) {

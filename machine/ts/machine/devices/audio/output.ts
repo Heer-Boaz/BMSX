@@ -35,10 +35,14 @@ export class ApuOutputMixer {
 			const src = this.sources[slot];
 			const w = v.words;
 			const b = v.bank;
-			if (v.stage !== 3 || v.fadeLeft || v.reflected || v.position < 0 || src.phase.wholeQ16 < 0
+			if (v.stage !== 3 || v.reflected || v.position < 0 || src.phase.wholeQ16 < 0
 				|| src.phase.remainder < 0 || (w[b + 23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
-				|| ((w[b + 8] & 65535) && v.step !== toSignedWord(w[b + 7]))
-				|| ((w[b + 8] >>> 16) && v.gain !== toSignedWord(w[b + 18]))) return 1;
+				|| ((w[b + 8] & 65535) && v.step !== toSignedWord(w[b + 7]))) return 1;
+			if (v.fadeLeft) {
+				// Leave the final contribution and END to the edge datapath.
+				count = Math.min(count, v.fadeLeft - 1);
+				if (count < 2) return 1;
+			} else if ((w[b + 8] >>> 16) && v.gain !== toSignedWord(w[b + 18])) return 1;
 			let end = w[b + 1] * 65536;
 			const mode = (w[b] >>> 27) & 3;
 			if (!v.exitLoop && (mode === 1 || mode === 2)) {

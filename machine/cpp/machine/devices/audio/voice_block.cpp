@@ -22,10 +22,14 @@ u32 ApuOutputMixer::steadyFrames(const AudioControllerState& s, i64 frames) cons
 		const auto& v = s.voices[slot];
 		const auto& src = sources[slot];
 		const auto* w = v.words.data() + v.bank;
-		if (v.stage != 3 || v.fadeLeft || v.reflected || v.position < 0 || src.phase.wholeQ16 < 0
+		if (v.stage != 3 || v.reflected || v.position < 0 || src.phase.wholeQ16 < 0
 			|| src.phase.remainder < 0 || (w[23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
-			|| ((w[8] & 65535) && v.step != toSignedWord(w[7]))
-			|| ((w[8] >> 16) && v.gain != toSignedWord(w[18]))) return 1;
+			|| ((w[8] & 65535) && v.step != toSignedWord(w[7]))) return 1;
+		if (v.fadeLeft) {
+			// Leave the final contribution and END to the edge datapath.
+			count = std::min<i64>(count, v.fadeLeft - 1);
+			if (count < 2) return 1;
+		} else if ((w[8] >> 16) && v.gain != toSignedWord(w[18])) return 1;
 		auto end = i64(w[1]) << 16;
 		const auto mode = (w[0] >> 27) & 3;
 		if (!v.exitLoop && (mode == 1 || mode == 2)) {
@@ -116,8 +120,17 @@ void readVoice(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) 
 // Channel buffer and independent, interleaved stereo accumulators as in
 // PCSX-ReARMed dfsound. Keep dry in Q12 and round each send separately.
 template<class T>
-void mixChannel(const VoiceLevels& levels, const i32* samples, u32 count,
+void mixChannel(ApuVoiceState& v, VoiceLevels& levels, const i32* samples, u32 count,
 	T* out, T* sendA, T* sendB, bool dry, bool sends) {
+	if (v.fadeLeft) {
+		// Magnitude only decreases, so the initial accumulator bound holds.
+		for (u32 n = 0; n < count; ++n) {
+			if (n) voiceLevels(levels, v);
+			addVoice(levels, out, sendA, sendB, 2 * n, samples[n], dry, sends);
+			advanceGain(v);
+		}
+		return;
+	}
 	u32 n = 0;
 #if defined(__ARM_NEON)
 	if constexpr (std::is_same_v<T, i32>) {
@@ -169,7 +182,7 @@ void ApuOutputMixer::renderBlock(AudioControllerState& s, u32 count) {
 #endif
 		readVoice(v, src, samples.data(), count);
 		const auto* w = v.words.data() + v.bank;
-		mixChannel(levels[slot], samples.data(), count, dry, a, b, w[0] >> 31, w[11] != 0);
+		mixChannel(v, levels[slot], samples.data(), count, dry, a, b, w[0] >> 31, w[11] != 0);
 	}
 #if defined(BMSX_DIAGNOSTIC_APU)
 	DiagnosticAudioBlock timer(timing.outputNs);

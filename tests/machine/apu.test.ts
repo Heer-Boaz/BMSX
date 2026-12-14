@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { configureFade } from '../../machine/ts/machine/devices/audio/voice';
 import { ApuOutputMixer } from '../../machine/ts/machine/devices/audio/output';
 import { AudioControllerState } from '../../machine/ts/machine/devices/audio/save_state';
 import { Memory } from '../../machine/ts/machine/memory/memory';
@@ -274,7 +275,7 @@ put(6, 32768)
 put(16, 0x10000000)
 put(0x8000, 1)`, [32767,32767,32767,32767,0,0]);
 
-test('block and individual edges agree on fractional BADP, PCM, feedback and wide sends', () => {
+test('block and individual edges agree on fractional BADP, PCM, feedback, fading and wide sends', () => {
 	const systemRom = Uint8Array.from({ length: 1024 }, (_, i) => i * 83 + (i >>> 2));
 	const memory = new Memory({ systemRom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	function render(grant: number) {
@@ -299,6 +300,7 @@ test('block and individual edges agree on fractional BADP, PCM, feedback and wid
 			v.stage = 3;
 			v.level = 8388608;
 			v.gain = i ? 512 : -0x80000000;
+			if (i) configureFade(v, 77);
 			v.position = 2048;
 			v.step = i ? 0x13013 : 17 * 65536;
 		}
@@ -312,6 +314,7 @@ test('block and individual edges agree on fractional BADP, PCM, feedback and wid
 	}
 	const single = render(1);
 	assert.ok(single.pcm.some(x => x !== 0));
+	assert.equal(single.voices[1].endTime, 76);
 	assert.deepEqual(render(96), single);
 });
 

@@ -184,6 +184,8 @@ void mixerGrantBoundaries() {
 		command(*h, 0x8000, 3);
 		h->memory.writeMappedU32LE(IO_APU_MUSIC_TIME, 143);
 		command(*h, 9, 0x80000000); // wide products and cancellation
+		command(*h, 20, 146);
+		command(*h, 0x8007, 1); // gain rewrite at 214 must not move the fade end
 		h->memory.writeMappedU32LE(IO_APU_LIVE_TIME, 214);
 		h->memory.writeMappedU32LE(IO_APU_LIVE_DEST, 9);
 		h->memory.writeMappedU32LE(IO_APU_LIVE_DATA, 4096);
@@ -198,11 +200,13 @@ void mixerGrantBoundaries() {
 	const auto b = batch.audio.captureState();
 	require(a.registers == b.registers && a.dac == b.dac && a.sampleRam == b.sampleRam, "pending DAC, FX or IRQ differs");
 	require((b.registers[9] & 16) && b.registers[25] == 0, "alarm and both command deadlines");
+	require((b.registers[15] & 1) && b.voices[0].endTime == 288, "fade includes its last contribution before END");
 	for (int i = 0; i < 2; ++i) {
 		const auto& x = a.voices[i];
 		const auto& y = b.voices[i];
 		require(x.publishedPos == y.publishedPos && x.publishedFrac == y.publishedFrac
 			&& x.position == y.position && x.remainder == y.remainder && x.decoder == y.decoder
+			&& x.gain == y.gain && x.fadeError == y.fadeError && x.fadeLeft == y.fadeLeft
 			&& x.nextCode == y.nextCode && x.z1 == y.z1 && x.z2 == y.z2, "voice phase, history or publication differs");
 	}
 }
