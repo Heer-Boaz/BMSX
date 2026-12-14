@@ -83,11 +83,11 @@ local remove_timeline_schedule<const> = function(self, entry)
 	end
 end
 
--- Each playing entry is admitted directly to its program's clock lane. A
+-- Each playing entry is admitted directly to its own clock lane. A
 -- component may therefore own gameplay animation and an independently running
 -- modal sequence without either lane inspecting the other on every frame.
 local schedule_timeline<const> = function(self, entry)
-	if not entry.program.auto_tick then return end
+	if not entry.auto_tick then return end
 	if self._clock_mode == 'manual' then
 		entry.eligible_revision = 0
 	else
@@ -95,8 +95,8 @@ local schedule_timeline<const> = function(self, entry)
 		entry.eligible_revision = world.update_revision() + ((group == nil or group >= tick_group.prephysics) and 1 or 0)
 	end
 	if entry.tick_lane or entry.pending_tick_lane then return end
-	local clock_source<const> = entry.program.clock_source
-	local physical<const> = entry.program.phase == 'physical'
+	local clock_source<const> = entry.clock_source
+	local physical<const> = entry.phase == 'physical'
 	local lane_member<const> = physical and physical_lane_members[clock_source] or tick_lane_member_by_clock_source[clock_source]
 	local lane = self[lane_member]
 	if lane == nil then
@@ -145,35 +145,27 @@ end
 
 local resolve_timeline_bindings<const> = function(entry, program, primary_binding, binding_overrides)
 	entry.primary_binding = primary_binding
-	if program.binding_count == 1 then
-		entry.bindings = nil
-		return
-	end
-	local bindings = entry.bindings
-	if bindings == nil then
-		bindings = {}
-		entry.bindings = bindings
-	end
+	local bindings<const> = entry.bindings
+	if not bindings then return end
+	for index = program.binding_count + 1, #bindings do bindings[index] = nil end
 	bindings[1] = primary_binding
 	for index = 2, program.binding_count do
 		bindings[index] = binding_overrides[program.binding_ids[index]]
 	end
 end
 
-local finish_entry<const> = function(self, entry)
-	local owner<const> = self.owner
-	clear_entry_state(entry, owner)
+local end_playback<const> = function(self, entry)
 	entry.playing = false
 	remove_timeline_schedule(self, entry)
-	local on_finished = entry.play_on_finished
-	local finished_context = entry.play_finished_context
-	if on_finished == nil then
-		on_finished = entry.bound_on_finished
-		finished_context = entry.bound_finished_context
-	end
-	if on_finished ~= nil then
-		on_finished(owner, finished_context, entry)
-	end
+	entry.play_on_finished, entry.play_finished_context, entry.playback_owner = nil, nil, nil
+	clear_entry_state(entry, self.owner)
+end
+
+local finish_entry<const> = function(self, entry)
+	local on_finished<const>, context<const> = entry.play_on_finished, entry.play_finished_context
+	end_playback(self, entry)
+	-- The callback may immediately reuse this very record. No writes after it.
+	if on_finished then on_finished(self.owner, context, entry) end
 end
 
 function timeline_component.new(owner, configuration)
@@ -198,22 +190,37 @@ end
 -- playback will animate. FSM construction registers these before prefab
 -- constructors publish aliases or state entry creates presentation objects.
 -- Registration never walks output paths on a stopped transport.
--- Defining another clip under the same name starts a new transport. A
--- scheduled predecessor must leave its lane before the new entry is published.
-function timeline_component:register(id, definition, bindings)
+-- The first registration configures the transport. Later definitions only
+-- reserve storage; they cannot interrupt playback or move it to another lane.
+function timeline_component:register(id, definition, bindings, config)
 	local program<const> = timeline_program.compile(definition)
-	if self._entries_by_id[id] then self:stop(id) end
+	local existing<const> = self._entries_by_id[id]
+	if existing then
+		if existing.default_definition == definition then return existing end
+		local programs<const> = existing.programs or {}
+		existing.programs = programs
+		if not programs[definition] then
+			programs[definition] = program
+			timeline_sequence_evaluator.reserve(existing, program)
+		end
+		return existing
+	end
 	local entry<const> = timeline.new(id, program)
+	entry.default_definition = definition
+	entry.default_program = program
+	entry.phase = (config and config.phase) or definition.phase or 'presentation'
+	entry.clock_source = (config and config.clock_source) or definition.clock_source or timeline_clock_source.gameplay
+	local auto_tick = config and config.auto_tick
+	if auto_tick == nil then auto_tick = definition.auto_tick end
+	if auto_tick == nil then auto_tick = program.continuous or program.frame_duration ~= 0 end
+	entry.auto_tick = auto_tick and entry.clock_source ~= timeline_clock_source.manual
 	if bindings ~= nil then self:set_default_bindings(entry, bindings) end
 	entry.primary_binding = default_target(entry, self.owner)
 	entry.params = program.default_params
 	entry.playing = false
-	if program.has_evaluation_callbacks then
-		entry.evaluation_context = {}
-	end
 	self._entries_by_id[id] = entry
-	timeline_track_evaluator.init_entry(entry)
-	timeline_sequence_evaluator.init_entry(entry)
+	timeline_sequence_evaluator.reserve(entry, program)
+	timeline_sequence_evaluator.select(entry, program)
 	return entry
 end
 
@@ -236,6 +243,17 @@ end
 -- direct seek immediately consumes those captured receivers.
 function timeline_component:define(id, definition, bindings)
 	local entry<const> = self:register(id, definition, bindings)
+	if entry.default_definition ~= definition or entry.program ~= entry.default_program then
+		end_playback(self, entry)
+		local program<const> = timeline_program.compile(definition)
+		entry.default_definition, entry.default_program = definition, program
+		timeline_sequence_evaluator.select(entry, program)
+		entry:rewind()
+		entry.params = program.default_params
+		entry.default_bindings, entry.default_target = nil, nil
+		if bindings then self:set_default_bindings(entry, bindings) end
+		entry.primary_binding = default_target(entry, self.owner)
+	end
 	resolve_timeline_bindings(entry, entry.program, entry.primary_binding, entry.default_bindings)
 	channel_binding.resolve(entry)
 	timeline_sequence_evaluator.resolve_entry(entry)
@@ -296,20 +314,23 @@ function timeline_component:set_play_rate(id, play_rate)
 	return entry
 end
 
--- A state binding outlives an individual play() call so manually started
--- timelines with runtime targets keep the completion owner of the active state.
--- State exit clears the binding even when playback itself is allowed to continue.
-function timeline_component:bind_finished(id, on_finished, finished_context)
-	local entry<const> = self._entries_by_id[id]
-	entry.bound_on_finished = on_finished
-	entry.bound_finished_context = on_finished and finished_context
+-- A compiled state binding can be shared by multiple machines. Only the
+-- exact activation which started playback may retire it on state exit.
+function timeline_component:release(binding, machine)
+	local entry<const> = self._entries_by_id[binding.id]
+	if entry.playback_owner ~= binding or entry.play_finished_context ~= machine then return end
+	if binding.stop_on_exit then
+		end_playback(self, entry)
+	else
+		entry.play_on_finished, entry.play_finished_context, entry.playback_owner = nil, nil, nil
+	end
 end
 
 -- Completion is a retained playback binding, not an event-emitter message.
 -- It runs only after the terminal sample has been evaluated and the entry has
 -- left the active set. Loop wraps and ping-pong turns are transport boundaries,
 -- not playback completion.
-function timeline_component:play(id, opts, on_finished, finished_context)
+function timeline_component:play(id, opts, on_finished, finished_context, binding)
 	local entry<const> = self._entries_by_id[id]
 	local owner<const> = self.owner
 	local rewind
@@ -336,28 +357,31 @@ function timeline_component:play(id, opts, on_finished, finished_context)
 	if snap == nil then
 		snap = true
 	end
-	local program = entry.program
+	local definition<const> = (binding and binding.def) or (opts and opts.def)
+	local program = entry.default_program
+	if definition and definition ~= entry.default_definition then
+		program = entry.programs[definition]
+	end
+	if program ~= entry.program then
+		clear_entry_state(entry, owner)
+		timeline_sequence_evaluator.select(entry, program)
+		rewind = true
+	elseif rewind then
+		clear_entry_state(entry, owner)
+	end
 	if params == nil then
 		params = program.default_params
 	end
 	if target == nil and bindings ~= nil then target = bindings.target end
 	if target == nil then target = default_target(entry, owner) end
 	entry.params = params
+	entry.playback_owner = binding
 	entry.play_on_finished = on_finished
 	entry.play_finished_context = finished_context
 	resolve_timeline_bindings(entry, program, target, bindings or entry.default_bindings)
-	if rewind or program.frame_builder ~= nil then
-		clear_entry_state(entry, owner)
-	end
-	if program.frame_builder ~= nil then
-		entry:build(params)
-		program = entry.program
-		timeline_track_evaluator.init_entry(entry)
-		timeline_sequence_evaluator.init_entry(entry)
-	end
 	entry:set_frame_count(frame_count)
 	channel_binding.resolve(entry)
-	timeline_sequence_evaluator.bind_entry(entry, owner)
+	timeline_sequence_evaluator.resolve_entry(entry)
 	if rewind then
 		entry:rewind()
 	elseif frame_count ~= nil and not snap and entry.head >= frame_count then
@@ -366,20 +390,17 @@ function timeline_component:play(id, opts, on_finished, finished_context)
 		-- this also withdraws tags/children outside the retained range.
 		entry:seek_time(owner, entry.duration_ms)
 	end
-	if snap and (program.length > 0 or program.continuous) then
-		entry:snap_to_start(owner)
-	end
 	entry:set_play_rate(play_rate)
 	entry.playing = true
 	schedule_timeline(self, entry)
+	if snap and (program.length > 0 or program.continuous) then
+		entry:snap_to_start(owner)
+	end
 	return entry
 end
 
 function timeline_component:stop(id)
-	local entry<const> = self._entries_by_id[id]
-	clear_entry_state(entry, self.owner)
-	entry.playing = false
-	remove_timeline_schedule(self, entry)
+	end_playback(self, self._entries_by_id[id])
 end
 
 -- Playback completion may start another timeline on the same clock lane. The

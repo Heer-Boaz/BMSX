@@ -389,13 +389,19 @@ compile_definition_transitions = function(definition, subscriptions)
 					machine:leave_critical_section()
 				end
 			end
+			local options, select_options = config.play_options
+			if type(options) == 'function' then select_options, options = options, nil end
 			local binding<const> = {
 				id = config.id or key,
+				phase = config.phase,
+				clock_source = config.clock_source,
+				auto_tick = config.auto_tick,
 				def = config.def,
 				autoplay = config.autoplay == nil or config.autoplay,
 				stop_on_exit = config.stop_on_exit == nil or config.stop_on_exit,
 				target_path = config.target_path,
-				play_options = config.play_options,
+				play_options = options,
+				select_options = select_options,
 				on_finished = on_finished,
 			}
 			bindings[#bindings + 1] = binding

@@ -1,3 +1,4 @@
+local clock<const> = require('cartlib/clock')
 local assets<const> = require('bmsx/assets')
 local world_object<const> = require('cartlib/world/world_object')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -115,6 +116,7 @@ local build_slide_states<const> = function()
 					def = {
 						phase = 'presentation',
 						frames = timeline.range(length),
+						frame_duration = clock.frame_delta_milliseconds(),
 						clock_source = timeline_clock_source.frame,
 						packed_frame_steps = clip,
 						tracks = venom and venom_tracks or normal_tracks,

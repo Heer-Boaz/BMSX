@@ -220,31 +220,27 @@ local build_wrapped_lines<const> = function(text_or_lines, max_chars)
 	return wrapped_lines, wrapped_line_to_logical_line
 end
 
-local build_highlight_move_frames<const> = function(params)
-	local frames<const> = {}
-	local from_y<const> = params.from_y
-	local to_y<const> = params.to_y
-	local from_h<const> = params.from_h
-	local to_h<const> = params.to_h
-	local overshoot_y<const> = to_y + ((to_y - from_y) * highlight_move_overshoot)
-	local overshoot_h<const> = to_h + ((to_h - from_h) * highlight_move_overshoot)
-	for i = 0, highlight_move_in_frames - 1 do
-		local u<const> = i / (highlight_move_in_frames - 1)
-		local eased<const> = smoothstep(u)
-		frames[#frames + 1] = {
-			highlight_anim_y = from_y + ((overshoot_y - from_y) * eased),
-			highlight_anim_h = from_h + ((overshoot_h - from_h) * eased),
-		}
+-- The motion curve is shared. Retarget from the currently displayed block,
+-- including when a second selection interrupts the overshoot.
+local highlight_move_frames<const> = {}
+for i = 0, highlight_move_in_frames - 1 do
+	highlight_move_frames[i + 1] = { ease = smoothstep(i / (highlight_move_in_frames - 1)) }
+end
+for i = 0, highlight_move_settle_frames - 1 do
+	highlight_move_frames[highlight_move_in_frames + i + 1] = {
+		ease = smoothstep(i / (highlight_move_settle_frames - 1)), settle = true,
+	}
+end
+
+local apply_highlight_move<const> = function(self, frame)
+	local y, h = self.highlight_from_y, self.highlight_from_h
+	local to_y, to_h = self.highlight_over_y, self.highlight_over_h
+	if frame.settle then
+		y, h = to_y, to_h
+		to_y, to_h = self.highlight_target_y, self.highlight_target_h
 	end
-	for i = 0, highlight_move_settle_frames - 1 do
-		local u<const> = i / (highlight_move_settle_frames - 1)
-		local eased<const> = smoothstep(u)
-		frames[#frames + 1] = {
-			highlight_anim_y = overshoot_y + ((to_y - overshoot_y) * eased),
-			highlight_anim_h = overshoot_h + ((to_h - overshoot_h) * eased),
-		}
-	end
-	return frames
+	self.highlight_anim_y = y + (to_y - y) * frame.ease
+	self.highlight_anim_h = h + (to_h - h) * frame.ease
 end
 
 local line_advance<const> = function(font, blank_lines)
@@ -289,10 +285,9 @@ fsm_library.register(text_object_fsm_id, {
 		[highlight_move_timeline_id] = {
 			def = {
 				phase = 'presentation',
-				frames = build_highlight_move_frames,
+				frames = highlight_move_frames,
 				frame_duration = highlight_move_frame_duration,
-				playback_mode = 'once',
-				apply = true,
+				apply = apply_highlight_move,
 			},
 			autoplay = false,
 		},
@@ -534,6 +529,7 @@ end
 function text_object:update_highlight_animation()
 	if self.highlighted_line_index == nil then
 		self.highlight_last_line_index = nil
+		self.timelines:stop(highlight_move_timeline_id)
 		self.highlight_anim_y = nil
 		self.highlight_anim_h = nil
 		self.highlight_target_y = nil
@@ -543,6 +539,7 @@ function text_object:update_highlight_animation()
 	end
 	local target_y<const>, target_h<const> = self:compute_highlight_block()
 	if target_y == nil then
+		self.timelines:stop(highlight_move_timeline_id)
 		self.highlight_anim_y = nil
 		self.highlight_anim_h = nil
 		self.highlight_target_y = nil
@@ -568,16 +565,11 @@ function text_object:update_highlight_animation()
 		self.highlight_target_y = target_y
 		self.highlight_target_h = target_h
 		self.highlight_last_line_index = self.highlighted_line_index
-		self.timelines:play(highlight_move_timeline_id, {
-			rewind = true,
-			snap_to_start = true,
-			params = {
-				from_y = self.highlight_anim_y,
-				to_y = target_y,
-				from_h = self.highlight_anim_h,
-				to_h = target_h,
-			},
-		})
+		local y<const>, h<const> = self.highlight_anim_y, self.highlight_anim_h
+		self.highlight_from_y, self.highlight_from_h = y, h
+		self.highlight_over_y = target_y + (target_y - y) * highlight_move_overshoot
+		self.highlight_over_h = target_h + (target_h - h) * highlight_move_overshoot
+		self.timelines:play(highlight_move_timeline_id)
 	end
 	update_highlight_vibe(self)
 end

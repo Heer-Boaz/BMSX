@@ -431,6 +431,7 @@ local define_director_fsm<const> = function()
 					[game_start_timeline_id] = {
 						def = {
 							duration_frames = game_start_duration_frames,
+							frame_duration = clock.frame_delta_milliseconds(),
 							clock_source = timeline_clock_source.frame,
 						},
 						autoplay = true,
@@ -455,6 +456,7 @@ local define_director_fsm<const> = function()
 									phase = 'presentation',
 									frames = timeline.range(game_over_curtain_columns + 1),
 									playback_mode = 'once',
+									frame_duration = clock.frame_delta_milliseconds(),
 									clock_source = timeline_clock_source.frame,
 									apply = director.apply_game_over_curtain_frame,
 								},

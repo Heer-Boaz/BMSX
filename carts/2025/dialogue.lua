@@ -121,7 +121,10 @@ function dialogue.register_states(states)
 						apply = function(self, y) self.dialogue_box.arrow_y = y end,
 					} },
 				},
-				exiting_state = function(self) self.dialogue_box.arrow_y = nil end,
+				exiting_state = function(self)
+					self.timelines:stop('reply_stats')
+					self.dialogue_box.arrow_y = nil
+				end,
 				input_event_handlers = { { pattern = 'confirm[jp]', go = next_page } },
 			},
 			choosing = game_text.choice_state(choose),
