@@ -507,8 +507,13 @@ DISPATCH_LABEL(NOT) {
 }
 
 DISPATCH_LABEL(LEN) {
+	const Value operand = REG(OP_D);
+	if (valueIsString(operand)) {
+		SET_REGISTER_FAST(OP_A, valueInteger(m_stringPool.byteLength(asStringId(operand))));
+		DISPATCH_NEXT();
+	}
 	PUBLISH_SCALAR_FRONTIER();
-	if (executeLength(FRAME, OP_A, REG(OP_D))) DISPATCH_CONTINUE();
+	if (executeLength(FRAME, OP_A, operand)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -612,14 +617,16 @@ DISPATCH_LABEL(JMPIFNOT) {
 
 DISPATCH_LABEL(CLOSURE) {
 	PUBLISH_SCALAR_FRONTIER();
-	executeClosure(FRAME, OP_A, wordOperand(KVALUE(OP_D)));
-	DISPATCH_CONTINUE();
+	if (!executeClosure(FRAME, OP_A, wordOperand(KVALUE(OP_D)))) DISPATCH_CONTINUE();
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(CLOSUREREG) {
 	PUBLISH_SCALAR_FRONTIER();
-	executeClosure(FRAME, OP_A, wordOperand(REG(OP_D)));
-	DISPATCH_CONTINUE();
+	if (!executeClosure(FRAME, OP_A, wordOperand(REG(OP_D)))) DISPATCH_CONTINUE();
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(GETUP) {

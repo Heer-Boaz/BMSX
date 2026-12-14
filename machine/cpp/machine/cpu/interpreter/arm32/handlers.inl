@@ -1,4 +1,4 @@
-// One set for the entry row in dispatch.cpp and the assembly row and tariffs.
+// The assembly dispatch row uses the same opcode tariffs as the C++ handlers.
 ARM_OP(MOV)
 ARM_OP(MOVFI)
 ARM_OP(MOVIF)
@@ -19,6 +19,7 @@ ARM_OP(ROUND)
 ARM_OP(UNM)
 ARM_OP(BNOT)
 ARM_OP(NOT)
+ARM_OP(LEN)
 #define ARM_BINARY(op) ARM_OP(op##VK) ARM_OP(op##KV) ARM_OP(op##VV)
 ARM_BINARY(ADD)
 ARM_BINARY(SUB)

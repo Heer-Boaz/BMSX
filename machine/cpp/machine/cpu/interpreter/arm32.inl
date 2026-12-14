@@ -74,6 +74,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) 
 	EQU(tag_float, static_cast<int>(ValueTag::Float));
 	EQU(tag_table, static_cast<int>(ValueTag::Table));
 	EQU(tag_string, static_cast<int>(ValueTag::String));
+	EQU(string_length, BLUA32_STRING_LENGTH_OFFSET);
 	EQU(string_shift, BLUA32_STRING_RECORD_ALIGNMENT_SHIFT);
 	EQU(gc_color, GC_COLOR_OFFSET);
 	EQU(gc_black, GC_BLACK);
@@ -148,6 +149,13 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) 
 R"(
 		.purgem slot
 
+		.macro canonical_nan
+		lsl ip, r0, #1
+		cmp ip, #0xff000000
+		movhi r0, #(float_nan >> 22)
+		lslhi r0, r0, #22
+		.endm
+
 		// Memory::recordPrivateValueWrite for non-stack slots at r0.
 		// Consume the history bit without touching code watches.
 		.macro private_write
@@ -171,6 +179,7 @@ R"(
 #include "machine/cpu/interpreter/arm32/memory.inl"
 #include "machine/cpu/interpreter/arm32/calls.inl"
 R"(
+		.purgem canonical_nan
 		.purgem private_write
 		.purgem ins_next
 .Larm_done:

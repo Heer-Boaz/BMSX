@@ -10,6 +10,30 @@ R"(
 		ldrd r0, [r9, r11]
 		result cost_MOV
 
+.Larm_LEN:
+		lsl r11, r11, #3
+		ldrd r0, [r9, r11]
+		cmp r1, #tag_string
+		bne .Larm_done
+		// StringPool::readWord uses the private record port for RAM.
+		cmp r0, #ram_base
+		ldrlo ip, [r8, #run_bios]
+		blo 1f
+		cmp r0, #cart_base
+		ldrhs ip, [r8, #run_cart]
+		subhs r0, r0, #cart_base
+		bhs 1f
+		add r0, r0, #string_length
+		ubfx r0, r0, #2, #20
+		ldr ip, [r8, #run_ram]
+		ldr r0, [ip, r0, lsl #2]
+		b 2f
+1:		ldr ip, [ip, #span_data]
+		add ip, ip, r0
+		ldr r0, [ip, #string_length]
+2:		mov r1, #tag_int
+		result cost_LEN
+
 		.macro retag name, from, to
 .Larm_\name:
 		lsl r11, r11, #3
@@ -268,10 +292,7 @@ R"(
 		v\op\().f32 s0, s0, s1
 		vmov r0, s0
 		mov r1, #tag_float
-		lsl ip, r0, #1
-		cmp ip, #0xff000000
-		movhi r0, #(float_nan >> 22)
-		lslhi r0, r0, #22
+		canonical_nan
 		.else
 		b .Larm_done
 		.endif

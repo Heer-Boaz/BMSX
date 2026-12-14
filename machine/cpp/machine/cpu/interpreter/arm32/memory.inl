@@ -50,10 +50,7 @@ R"(
 		vmov d0, r0, r1
 		vcvt.f32.f64 s0, d0
 		vmov r0, s0
-		lsl ip, r0, #1
-		cmp ip, #0xff000000
-		movhi r0, #(float_nan >> 22)
-		lslhi r0, r0, #22
+		canonical_nan
 		.elseif \width == 4
 		ldr r0, [ip, r0]
 		.elseif \width == 2

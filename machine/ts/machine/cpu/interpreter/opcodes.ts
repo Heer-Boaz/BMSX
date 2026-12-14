@@ -63,7 +63,7 @@ function arithmeticRight(registers: ValueSlots, code: PreparedCode, op: number, 
 
 /** Instructions that can transfer control, stall on the bus or replace
  * the active frame execute with the CPU state published. */
-function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: number, op: number, a: number): void {
+function executeBoundary(cpu: CPU, frame: CallFrame, word: number, op: number, a: number): void {
 	const registers = frame.registers;
 	switch (op) {
 		case DispatchOp.ReservedInstruction:
@@ -75,20 +75,10 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 		case Bc.HALT: cpu.haltUntilIrq(); return;
 		case Bc.SETLIST:
 			executeSetList(cpu, frame, a, instructionD(word)); return;
-		case Bc.NEWT:
-			registers.setTable(a, cpu.createTable(instructionB(word), instructionC(word))); return;
-		// vm_arm.dasc BC_TDUP: copy the template that the constant names.
-		case Bc.TDUP: {
-			const ordinal = code.constSlots[2 * instructionD(word)];
-			registers.setTable(a, allocateTemplateTable(cpu, frame.executionImage.tableTemplates[ordinal]));
-			return;
-		}
 		case Bc.CONCAT:
 			executeConcat(cpu, frame, a, instructionB(word), instructionC(word)); return;
 		case Bc.CONCATN:
 			executeConcatRange(cpu, frame, a, instructionB(word), instructionC(word)); return;
-		case Bc.LEN:
-			executeLength(cpu, frame, a, instructionD(word)); return;
 		case Bc.MFC0: {
 			if (cpu.isUserMode()) {
 				cpu.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
@@ -103,10 +93,6 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 		case Bc.RFE:
 			cpu.returnFromException(frame);
 			return;
-		case Bc.CLOSURE:
-			executeClosure(cpu, frame, a, code.constSlots[2 * instructionD(word)]); return;
-		case Bc.CLOSUREREG:
-			executeClosure(cpu, frame, a, wordOperand(registers.get(instructionD(word)))); return;
 		case Bc.VARARG:
 			executeVararg(cpu, frame, a, instructionD(word));
 			return;
@@ -161,6 +147,30 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					const index = wordOperand(registers.get(word >>> 16));
 					if (index >= (image.constSlots.length >>> 1)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					registers.setEncoded(a, image.constSlots[2 * index + 1], image.constSlots[2 * index]);
+					break;
+				}
+				case Bc.NEWT: case Bc.TDUP: case Bc.CLOSURE: case Bc.CLOSUREREG: {
+					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
+					if (op === Bc.NEWT) {
+						registers.setTable(a, cpu.createTable(instructionB(word), instructionC(word)));
+					} else if (op === Bc.TDUP) {
+						const ordinal = k[2 * instructionD(word)];
+						registers.setTable(a, allocateTemplateTable(cpu, image.tableTemplates[ordinal]));
+					} else {
+						const address = op === Bc.CLOSURE ? k[2 * instructionD(word)] : wordOperand(registers.get(instructionD(word)));
+						if (!executeClosure(cpu, frame, a, address)) return;
+					}
+					if (cpu.gc.finalMarkPending()) return;
+					break;
+				}
+				case Bc.LEN: {
+					const source = instructionD(word);
+					if (registers.getTag(source) === ValueTag.String) {
+						registers.setInteger(a, cpu.stringPool.byteLength(registers.getStringId(source)));
+						break;
+					}
+					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
+					if (executeLength(cpu, frame, a, source)) return;
 					break;
 				}
 				case Bc.KSMI: registers.setInteger(a, word >> 16); break;
@@ -406,7 +416,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				default:
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-					return executeBoundary(cpu, frame, code, word, op, a);
+					return executeBoundary(cpu, frame, word, op, a);
 				}
 				break;
 			}
@@ -416,5 +426,5 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 		if (pending) publishScalarFrontier(cpu, frame, pc, nextPc);
 		throw error;
 	}
-	publishScalarFrontier(cpu, frame, pc, nextPc);
+	if (pending) publishScalarFrontier(cpu, frame, pc, nextPc);
 }

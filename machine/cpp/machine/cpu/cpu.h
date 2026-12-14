@@ -362,7 +362,7 @@ private:
 		CallResultPlacement result, u32 flags = 0u);
 	u32 allocateClosure(const FunctionPrototype&, u32 count);
 	u32 createClosure(CallFrame& frame);
-	void executeClosure(CallFrame& frame, int destination, u32 functionAddress);
+	bool executeClosure(CallFrame& frame, int destination, u32 functionAddress);
 	void finishConcatReturns();
 	bool concatOperands(CallFrame& frame, int dest, int base, int end, Value left, Value right);
 	bool executeConcat(CallFrame& frame, int destination, int left, int right);

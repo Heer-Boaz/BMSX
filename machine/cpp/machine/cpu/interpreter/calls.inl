@@ -1,17 +1,18 @@
-inline void CPU::executeClosure(CallFrame& frame, int destination, u32 functionAddress) {
+inline bool CPU::executeClosure(CallFrame& frame, int destination, u32 functionAddress) {
 	if (!readFunctionRecordOnBus(*m_activeExecutionImage, functionAddress)) {
 		hardHalt();
-		return;
+		return false;
 	}
 	// A published record without captures is its own value: every evaluation of the
 	// expression gives the same function (Lua 5.5 leaves closure identity open).
 	if (m_functionRecordLatch.romBacked && m_functionRecordLatch.upvalueCount == 0u) {
 		frame.registers.set(destination, valueRomFunction(m_functionRecordLatch.address));
-		return;
+		return true;
 	}
 	const u32 closure = createClosure(frame);
-	if (!closure) return;
+	if (!closure) return false;
 	frame.registers.set(destination, valueClosure(closure));
+	return true;
 }
 
 inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requested) {

@@ -102,7 +102,7 @@ R"(
 		mov r1, #0
 		add r10, r10, #16
 8:		strd r0, [r10], #8
-		subs ip, ip, #1
+		sub ip, ip, #1
 		cmp ip, #3
 		bhi 8b
 9:		ins_next cost_ITERN

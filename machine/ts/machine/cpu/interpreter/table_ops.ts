@@ -175,9 +175,6 @@ export function executeSetList(cpu: CPU, frame: CallFrame, a: number, offset: nu
 export function executeLength(cpu: CPU, frame: CallFrame, destination: number, source: number): boolean {
 	const registers = frame.registers;
 	switch (registers.getTag(source)) {
-		case ValueTag.String:
-			registers.setInteger(destination, cpu.stringPool.byteLength(registers.getStringId(source)));
-			return false;
 		case ValueTag.Table: {
 			const record = registers.getPayload(source);
 			const method = cpu.gc.tables.metafield(record, LENGTH_KEY);

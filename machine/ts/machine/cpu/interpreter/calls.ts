@@ -20,23 +20,24 @@ import { finishConcatReturns } from './concat';
 import { refreshCallWord } from './dispatch';
 import { invokeCallableTable } from './table_ops';
 
-export function executeClosure(cpu: CPU, frame: CallFrame, a: number, functionAddress: number): void {
+export function executeClosure(cpu: CPU, frame: CallFrame, a: number, functionAddress: number): boolean {
 	if (!cpu.readFunctionRecordOnBus(cpu.activeExecutionImage, functionAddress)) {
 		cpu.hardHalt();
-		return;
+		return false;
 	}
 	// A published record without captures is its own value: every evaluation of the
 	// expression gives the same function (Lua 5.5 leaves closure identity open).
 	const record = cpu.functionRecordLatch;
 	if (record.romBacked && record.recordUpvalueCount === 0) {
 		frame.registers.setRomFunction(a, record.functionAddress);
-		return;
+		return true;
 	}
 	const closure = cpu.createClosure(frame);
 	if (closure === 0) {
-		return;
+		return false;
 	}
 	frame.registers.setClosure(a, closure);
+	return true;
 }
 
 export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c: number): boolean {
