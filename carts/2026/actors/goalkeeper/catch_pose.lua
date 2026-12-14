@@ -1,6 +1,6 @@
 local state<const> = require('actors/goalkeeper/states')
 local show_pair<const> = require('actors/footballer/ball_pose').show
-local address<const> = require('cartlib/rom_dir').resource('ic_keeper').addr
+local address<const> = require('bmsx/assets').bin_ic_keeper_addr
 local orders<const>: *u8 = address
 local airborne<const> = function(goalkeeper,stage)
 	local seq<const>,oct<const> = goalkeeper.save_style,((goalkeeper.facing+16)&255)>>5

@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import type { StudioBuildJob, StudioBuildRequest } from '../../hosts/common/studio_builds';
 import type { StudioProjectAdmission } from '../../hosts/common/studio_projects';
-import type { RomArtifact, RomBuildUnit } from '../../toolchain/ts/rompack/build_manifest';
+import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { loadPublishedBuild } from '../../ide/browser/published_media';
 import { StudioHttpSession } from '../../ide/browser/http_session';
 import type { PublishedBuildOpenResult } from '../../ide/workbench/services/builds';
@@ -51,7 +51,7 @@ test('published navigation reports browser policy denial and an allowed gesture 
 
 test('published build admission retains the exact receipt project even when artifact bytes are shared', { timeout: 30000 }, async t => {
 	const firstId = '00000000-0000-4000-8000-000000000001', secondId = '00000000-0000-4000-8000-000000000002';
-	const archiveId = '00000000-0000-4000-8000-000000000003', pendingId = '00000000-0000-4000-8000-000000000004';
+	const pendingId = '00000000-0000-4000-8000-000000000004';
 	const unknownId = '00000000-0000-4000-8000-000000000006';
 	const collectedId = '00000000-0000-4000-8000-000000000005';
 	const firstProject: StudioProjectAdmission = { target: 'cpu_soak',
@@ -61,24 +61,23 @@ test('published build admission retains the exact receipt project even when arti
 	const secondProject: StudioProjectAdmission = { target: 'cpu_soak',
 		system: { ...firstProject.system, id: '20000000-0000-4000-8000-000000000001' },
 		cartridge: { ...firstProject.cartridge, id: '20000000-0000-4000-8000-000000000002' } };
-	const system: RomBuildUnit = { key: 'system-key', name: 'bios',
+	const system: RomArtifact = { id: 'b'.repeat(64), key: 'system-key', target: 'bios',
 		recipe: { domain: 'system', debug: true, optLevel: 0, projectRoot: 'bios', toolchain: 'test' },
-		inputs: 'system-inputs', outputs: [{ file: 'system.rom', digest: 'system-digest' }] };
-	const artifact: RomArtifact = { id: 'a'.repeat(64), target: 'cpu_soak', system,
-		cart: { key: 'cart-key', name: 'cpu_soak',
+		inputs: 'system-inputs', outputs: [{ file: 'system.rom', digest: 'system-digest' }, { file: 'system/index.bin', digest: 'bios-index' }] };
+	const artifact: RomArtifact = { id: 'a'.repeat(64), target: 'cpu_soak', systemId: system.id, key: 'cart-key',
 			recipe: { domain: 'cart', debug: true, optLevel: 0, projectRoot: 'carts/cpu_soak', toolchain: 'test' },
-			inputs: 'cart-inputs', outputs: [{ file: 'cart.rom', digest: 'cart-digest' }] } };
+			inputs: 'cart-inputs', outputs: [{ file: 'cart.rom', digest: 'cart-digest' }, { file: 'index.bin', digest: 'cart-index' }] };
 	const firstJob: StudioBuildJob = { artifactAvailable: true, request: { requestId: firstId, target: 'cpu_soak', debug: true, optLevel: 0 },
 		state: 'completed', phase: 'Published', acceptedAt: 1, updatedAt: 2,
 		version: { generation: 1, sequence: 1 }, artifact: artifact.id, project: firstProject };
 	const secondJob: StudioBuildJob = { ...firstJob, request: { ...firstJob.request, requestId: secondId }, project: secondProject };
 	const jobs = new Map<string, StudioBuildJob>([
 		[firstId, firstJob], [secondId, secondJob],
-		[archiveId, { ...firstJob, request: { ...firstJob.request, requestId: archiveId }, project: undefined }],
 		[pendingId, { ...firstJob, request: { ...firstJob.request, requestId: pendingId }, state: 'publishing' }],
 		[collectedId, { ...firstJob, request: { ...firstJob.request, requestId: collectedId }, artifactAvailable: false }],
 	]);
 	const requests: string[] = [];
+	const systemPath = `/__bmsx__/builds/artifacts/${system.id}`;
 	const artifactPath = `/__bmsx__/builds/artifacts/${artifact.id}`;
 	const server = createServer((req, res) => {
 		if (req.url === '/__bmsx__/session') { res.end(JSON.stringify({ workspaceToken: 'test' })); return; }
@@ -89,7 +88,9 @@ test('published build admission retains the exact receipt project even when arti
 			res.end(JSON.stringify(job)); return;
 		}
 		if (req.url === artifactPath) { res.end(JSON.stringify(artifact)); return; }
-		if (req.url === `${artifactPath}/system.rom`) { res.end(Buffer.from([1, 3, 5])); return; }
+		if (req.url === systemPath) { res.end(JSON.stringify(system)); return; }
+		if (req.url === `${systemPath}/system/index.bin` || req.url === `${artifactPath}/index.bin`) { res.end('index'); return; }
+		if (req.url === `${systemPath}/system.rom`) { res.end(Buffer.from([1, 3, 5])); return; }
 		if (req.url === `${artifactPath}/cart.rom`) { res.end(Buffer.from([2, 4, 6])); return; }
 		res.writeHead(404).end();
 	});
@@ -103,9 +104,10 @@ test('published build admission retains the exact receipt project even when arti
 		assert.deepEqual(opened.project, project);
 		assert.deepEqual(opened.media, { systemRom: new Uint8Array([1, 3, 5]), cartridgeRom: new Uint8Array([2, 4, 6]) });
 		assert.deepEqual(requests.slice(0, 2), [`/__bmsx__/builds/jobs/${requestId}`, artifactPath]);
-		assert.deepEqual(requests.slice(2).sort(), [`${artifactPath}/cart.rom`, `${artifactPath}/system.rom`]);
+		assert.deepEqual(requests.slice(2).sort(), [systemPath, `${artifactPath}/cart.rom`, `${systemPath}/system.rom`,
+			`${artifactPath}/index.bin`, `${systemPath}/system/index.bin`].sort());
 	}
-	for (const requestId of [unknownId, pendingId, archiveId, collectedId]) {
+	for (const requestId of [unknownId, pendingId, collectedId]) {
 		requests.length = 0;
 		await assert.rejects(loadPublishedBuild(session, requestId));
 		assert.deepEqual(requests, [`/__bmsx__/builds/jobs/${requestId}`], 'rejected admission never reads artifact metadata or media');
@@ -129,7 +131,9 @@ test('build receipts survive multiple windows and HTTP/stream reordering', { tim
 		if (req.method === 'PUT') {
 			let body = ''; for await (const part of req) body += part;
 			const request = JSON.parse(body) as StudioBuildRequest;
-			jobs.set(id, { artifactAvailable: false, request, state: 'queued', phase: 'Waiting', acceptedAt: sequence, updatedAt: sequence,
+			jobs.set(id, { artifactAvailable: false, request,
+				project: { target: request.target, system: { id: 'bios', projectRoot: 'machine/bios' },
+					cartridge: { id, projectRoot: 'carts/' + request.target } }, state: 'queued', phase: 'Waiting', acceptedAt: sequence, updatedAt: sequence,
 				version: { generation: 1, sequence: ++sequence } });
 			puts++;
 			if (lostAcknowledgement) {

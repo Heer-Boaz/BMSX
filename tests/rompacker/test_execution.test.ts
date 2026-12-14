@@ -24,7 +24,7 @@ import {
 	GEO_VERTEX2_BYTES, GEO_XFORM2_RECORD_DST1_INDEX_OFFSET, GEO_INDEX_NONE,
 } from '../../machine/ts/machine/devices/geometry/contracts';
 import { GX_GPU_GP0_FILL_RECTANGLE } from '../../machine/ts/spec/gx/gp0';
-import { DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { CPU_CAUSE_CODE_DATA_BUS_ERROR } from '../../machine/ts/spec/blua32/cop0';
 import { readSupervisorFaultReport } from '../../ide/runtime/fault_state';
 
@@ -32,7 +32,7 @@ for (const optLevel of [3] as const) {
 for (const workload of ['GEO', 'GPU'] as const)
 test(`O${optLevel}: a fixture drains a held ${workload} fault boundary with bounded device/backend service before reporting the physical fault`, async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-fixture-fault-drain-'));
-	const resumed = DYNAMIC_RAM_BASE;
+	const resumed = RAM_BASE;
 	const jobBase = resumed + HEAP_PAGE_SIZE;
 	// One marker page, then separate GEO records, vertices, matrices and output.
 	const workspaceWords = workload === 'GEO' ? 5 * HEAP_PAGE_SIZE / IO_WORD_SIZE : 1;
@@ -61,7 +61,7 @@ mem[${IO_GX_GPU_GP0}] = ${(512 << 16) | 1024}`}
 local fault = mem[0x07000000]
 fault_workspace[0] = 2`,
 		});
-		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom,
+		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom,
 			sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID],
 			machineModel: PSX_MACHINE_SPEC, optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
 		const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
@@ -183,7 +183,7 @@ while true do
  halt_until_irq
 end`,
 		});
-		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
 		const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 		const results = new ScenarioResultService();
 		const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: 'scenario:0:integration', caseName: 'input_and_boundary',
@@ -235,7 +235,7 @@ while true do
  halt_until_irq
 end`,
 		});
-		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
 		for (const caseName of ['waiting', 'spinning']) {
 			const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 			const results = new ScenarioResultService();

@@ -1,3 +1,4 @@
+local theme<const> = require('theme')
 local layout<const> = require('pietsona_font').layout
 local gp0<const> = require('cartlib/gx/gp0')
 local box<const> = {}
@@ -11,11 +12,7 @@ local names<const> = {
 local ink<const> = 0xff172441
 local burgundy<const> = 0xff871d38
 local glass<const> = 0xffedf1ff
--- Measure the complete page, not the prefix currently revealed by the typewriter.
-local height<const> = function(text)
-	local offsets<const> = text.wrapped_line_y_offsets
-	return offsets[#offsets] + text.text_component.font.line_height
-end
+local height<const> = require('game_text').height
 
 function box.slide(director, fraction)
 	local panel<const> = director.dialogue_box
@@ -47,6 +44,7 @@ function box.layout(director, speaker, choices)
 	panel.top = bottom-space-inset-12
 	panel.text_y = panel.top+inset
 	panel.body = body
+	director.skip_hint.visible = main:is_typing()
 	body.background_color = nil
 	body.color = ink
 	panel.owner.visible = true
@@ -55,14 +53,15 @@ end
 -- Combat and the title menu use the same text objects at their scene anchors.
 function box.close(director)
 	local panel<const> = director.dialogue_box
+	director.skip_hint.visible = false
 	panel.owner.visible = false
 	panel.body:set_presentation_origin(0,0)
-	panel.body.background_color = p3_black_color
-	panel.body.color = p3_white_color
+	panel.body.background_color = theme.black
+	panel.body.color = theme.white
 	if panel.choices then
 		local list<const> = panel.choices.text_component
 		list:set_presentation_origin(0,0)
-		list.background_color = p3_black_color
+		list.background_color = theme.black
 		panel.choices:clear_text()
 	end
 end
@@ -78,7 +77,7 @@ local window<const> = function(draw, top, bottom)
 		draw:semitransparent_quad(95,top,225,top,16,top+4,304,top+4,glass)
 		draw:semitransparent_quad(16,bottom-4,304,bottom-4,95,bottom,225,bottom,glass)
 	end
-	local edge<const> = p3_white_color
+	local edge<const> = theme.white
 	draw:line(16,top+4,95,top,edge)
 	draw:line(95,top,225,top,edge)
 	draw:line(225,top,304,top+4,edge)
@@ -102,11 +101,11 @@ function box.draw(panel, draw)
 	local choices<const> = panel.choices
 	if choices then
 		local y<const> = panel.choice_top+dy
-		draw:quad(18,y,311,y,10,231+dy,303,231+dy,p3_ink_color)
-		draw:rect(20,y,310,y+2,p3_cyan_color)
+		draw:quad(18,y,311,y,10,231+dy,303,231+dy,theme.ink)
+		draw:rect(20,y,310,y+2,theme.cyan)
 		if choices.highlighted_line_index ~= nil then
 			local center<const> = y+8+choices.highlight_anim_y+choices.highlight_anim_h/2
-			draw:triangle(20,center-5,28,center,20,center+5,p3_gold_color)
+			draw:triangle(20,center-5,28,center,20,center+5,theme.gold)
 		end
 	elseif panel.arrow_y then
 		local y<const> = bottom-17+panel.arrow_y

@@ -1,7 +1,6 @@
 local terminal<const> = require('tty/terminal')
 local layout<const> = require('tty/layout')
 local source_location<const> = require('shell/source_location')
-local frame_scopes<const> = require('debug/frame')
 
 local byte<const> = __bmsx_string_byte
 local running<const> = __bmsx_coroutine_running
@@ -71,9 +70,9 @@ rodata command_registry: monitor_command[] = {
 	{ name = 'CLS', usage = 'CLS', description = 'CLEAR TERMINAL OUTPUT', kind = command_clear },
 	{ name = 'CONT', usage = 'CONT', description = 'RESUME CART AT EPC', kind = command_continue },
 	{ name = 'FAULT', usage = 'FAULT [CLEAR]', description = 'SHOW OR CLEAR SAVED FAULT STATE', kind = command_fault },
-	{ name = 'FRAMES', usage = 'FRAMES', description = 'RETAINED FRAMES AND ACTIVE SOURCE DEPTHS', kind = command_frames },
+	{ name = 'FRAMES', usage = 'FRAMES', description = 'STOPPED PHYSICAL FRAMES', kind = command_frames },
 	{ name = 'HELP', usage = 'HELP [COMMAND]', description = 'LIST COMMANDS OR SHOW HELP', kind = command_help },
-	{ name = 'LUA', usage = 'LUA [--SESSION | --FRAME INDEX DEPTH] <SOURCE>', description = 'EVALUATE CART, SESSION OR RETAINED FRAME', kind = command_lua },
+	{ name = 'LUA', usage = 'LUA [--SESSION | --FRAME INDEX] <SOURCE>', description = 'FRAME: pc reg(i) upvalue(i) setreg(i,v) setupvalue(i,v)', kind = command_lua },
 	{ name = 'MEM', usage = 'MEM <HEX ADDRESS> [WORDS]', description = 'READ MEMORY WORDS', kind = command_memory },
 	{ name = 'REBOOT', usage = 'REBOOT', description = 'RESET THE MACHINE', kind = command_reboot },
 	{ name = 'REGS', usage = 'REGS', description = 'SHOW CP0 AND IRQ STATE', kind = command_registers },
@@ -126,8 +125,6 @@ bss monitor_fault_exception: word
 bss monitor_fault_has_bad_address: word
 bss monitor_fault_has_lua_fault_reason: word
 
-local monitor_frame_scopes
-local monitor_frame_scope_error
 local monitor_entry_lua_fault_message
 local monitor_fault_lua_fault_message
 
@@ -352,8 +349,6 @@ local arguments_end<const> = function(line, index, length)
 end
 
 function monitor_commands.open(status, cause, epc, bad_address, lua_fault_reason, irq_mask, error_value, columns, retained_frames)
-	monitor_frame_scopes = nil
-	monitor_frame_scope_error = nil
 	*monitor_command_columns = columns
 	*monitor_retained_frames = retained_frames
 	*monitor_entry_status = status
@@ -519,8 +514,6 @@ function monitor_commands.accept_candidate(line, capacity, selected)
 end
 
 function monitor_commands.start(line, length)
-	monitor_frame_scopes = nil
-	monitor_frame_scope_error = nil
 	local command<const>, argument_index<const> = command_span(line, length)
 	if command == command_not_found then
 		if skip_spaces(line, 0, length) == length then
@@ -536,7 +529,6 @@ function monitor_commands.start(line, length)
 		local first = skip_spaces(line, argument_index, length)
 		local context = 'cart'
 		local frame_index = 0
-		local inline_depth = 0
 		local option_end<const> = first + #'--SESSION'
 		local frame_end<const> = first + #'--FRAME'
 		local source<const>: *u8 = line
@@ -549,13 +541,11 @@ function monitor_commands.start(line, length)
 			local digits
 			frame_index, first, digits = parse_count(line, frame_end, length)
 			if digits == 0 or frame_index >= *monitor_retained_frames then return start_usage(command) end
-			inline_depth, first, digits = parse_count(line, first, length)
-			if digits == 0 then return start_usage(command) end
 			context = 'frame'
 			first = skip_spaces(line, first, length)
 		end
 		if first == length then return start_usage(command) end
-		return action_evaluate, first, context, frame_index, inline_depth
+		return action_evaluate, first, context, frame_index
 	end
 	if entry.kind == command_clear then
 		if not arguments_end(line, argument_index, length) then
@@ -657,8 +647,6 @@ function monitor_commands.start(line, length)
 end
 
 function monitor_commands.cancel()
-	monitor_frame_scopes = nil
-	monitor_frame_scope_error = nil
 	*monitor_command_producer = producer_none
 end
 
@@ -681,7 +669,7 @@ function monitor_commands.next_row(row)
 	if entry.kind == command_frames then
 		local cursor<const> = *monitor_command_cursor
 		if cursor == 0 then
-			write_text(row, 0, 'INDEX    FUNCTION PC (HEX)', palette_accent)
+			write_text(row, 0, 'INDEX      FUNCTION PC       REGS     UPVALUES (HEX)', palette_accent)
 			*monitor_command_cursor = 1
 			if *monitor_retained_frames == 0 then
 				*monitor_command_producer = producer_none
@@ -690,40 +678,24 @@ function monitor_commands.next_row(row)
 			return row_more
 		end
 		local index<const> = *monitor_retained_frames - cursor
-		local list<const> = monitor_frame_scopes
-		if list ~= nil or monitor_frame_scope_error ~= nil then
-			if list ~= nil then
-				local at<const> = *monitor_command_value
-				local column = write_text(row, 0, '  DEPTH ', palette_accent)
-				column = write_hex(row, column, list[at], palette_accent)
-				write_text(row, column + 1, list[at + 1], palette_text)
-				if at + 2 <= #list then
-					*monitor_command_value = at + 2
-					return row_more
-				end
-				monitor_frame_scopes = nil
-			else
-				write_text(row, 2, monitor_frame_scope_error, palette_text)
-				monitor_frame_scope_error = nil
-			end
-			*monitor_command_cursor = cursor + 1
-			if index == 0 then
-				*monitor_command_producer = producer_none
-				return row_done
-			end
-			return row_more
-		end
-		local address<const>, pc<const> = frame_header(running(), index)
-		local column = write_hex(row, 0, index, palette_accent)
+		local address<const>, pc<const>, _<const>, _<const>, _<const>, _<const>, _<const>,
+			registers<const>, upvalues<const> = frame_header(running(), index)
+		local column = write_text(row, 0, '0x', palette_accent)
+		column = write_hex(row, column, index, palette_accent)
 		column = write_hex(row, column + 1, address, palette_text)
-		write_hex(row, column + 1, pc, palette_text)
-		monitor_frame_scopes, monitor_frame_scope_error = frame_scopes.list(index)
-		*monitor_command_value = 1
+		column = write_hex(row, column + 1, pc, palette_text)
+		column = write_hex(row, column + 1, registers, palette_text)
+		write_hex(row, column + 1, upvalues, palette_text)
+		*monitor_command_cursor = cursor + 1
+		if index == 0 then
+			*monitor_command_producer = producer_none
+			return row_done
+		end
 		return row_more
 	end
 	if entry.kind == command_fault or entry.kind == command_registers then
 		if entry.kind == command_fault and *monitor_command_fault_section == fault_section_source then
-			if source_location.next_row(row, *monitor_command_columns, palette_accent, palette_error) then
+			if source_location.next_row(row, *monitor_command_columns, palette_accent) then
 				*monitor_command_producer = producer_none
 				return row_done
 			end

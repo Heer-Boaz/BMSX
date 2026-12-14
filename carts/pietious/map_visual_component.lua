@@ -1,11 +1,12 @@
+local rom<const> = require('bmsx/assets')
 local image<const> = require('cartlib/gx/image')
 local visual_2d<const> = require('cartlib/component/visual_2d_component')
 local gp0<const> = require('cartlib/gx/gp0')
 local castle_map<const> = require('castle/map')
 local sources<const> = {
-	normal = image.resolve('room_proxy'),
-	current = image.resolve('room_proxy_red'),
-	boss = image.resolve('room_proxy_blue'),
+	normal = rom.image_room_proxy_addr,
+	current = rom.image_room_proxy_red_addr,
+	boss = rom.image_room_proxy_blue_addr,
 }
 local map_visual<const> = {}
 map_visual.__index = map_visual
@@ -28,23 +29,23 @@ function map_visual:draw_map(draw)
 	if self._translation_only then
 		for i = 1, #proxies do
 			local proxy<const> = proxies[i]
-			local source = sources.normal
+			local source: *gx_image = sources.normal
 			if self.highlight and proxy.room_number == current_room then source = sources.current
 			elseif show_boss and proxy.is_boss_room then source = sources.boss end
-			source:blit(draw, self.wox + proxy.x * 8, self.woy + proxy.y * 4)
+			image.blit(source, draw, self.wox + proxy.x * 8, self.woy + proxy.y * 4)
 		end
 		return
 	end
 	for i = 1, #proxies do
 		local proxy<const> = proxies[i]
-		local source = sources.normal
+		local source: *gx_image = sources.normal
 		if self.highlight and proxy.room_number == current_room then source = sources.current
 		elseif show_boss and proxy.is_boss_room then source = sources.boss end
 		local x<const>, y<const> = proxy.x * 8, proxy.y * 4
-		source:draw_affine(draw,
+		image.draw_affine(source, draw,
 			self.wox + self.wxx * x + self.wyx * y, self.woy + self.wxy * x + self.wyy * y,
-			self.wxx * source.width, self.wxy * source.width,
-			self.wyx * source.height, self.wyy * source.height,
+			self.wxx * (source.size & 0xffff), self.wxy * (source.size & 0xffff),
+			self.wyx * (source.size >> 16), self.wyy * (source.size >> 16),
 			0, 0xffffffff, gp0.draw_mode_blend_half)
 	end
 end

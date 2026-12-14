@@ -11,7 +11,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../helpers/scenario_media';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { enterCartridgeSources } from '../../ide/runtime/sources';
 import { RuntimeDebuggerResumeMode as Mode } from '../../ide/runtime/source_debugger';
 import { EditorTextModelService } from '../../ide/editor/model/model_service';
@@ -51,7 +50,7 @@ async function fixture(t: TestContext, optLevel: 0 | 3 = 0) {
 		cartOptLevel: optLevel,
 		cartSource: 'module<entry>\nwhile true do halt_until_irq end',
 	});
-	const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const loaded = media.tooling;
 	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge), models = new EditorTextModelService();
 	enterCartridgeSources(sources);
 	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());

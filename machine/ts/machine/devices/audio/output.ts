@@ -321,6 +321,9 @@ export class ApuOutputMixer {
 			const hasLoop = record.loopEndQ16 > record.loopStartQ16;
 			const loopStartFrame = hasLoop ? record.loopStartQ16 / APU_RATE_STEP_Q16_ONE : 0;
 			const loopEndFrame = hasLoop ? record.loopEndQ16 / APU_RATE_STEP_Q16_ONE : 0;
+			// Forward playback includes the intro. Only reverse playback wraps at loop start.
+			const cursorFloorQ16 = record.phaseStepQ16 < 0 || record.phaseStepRemainder < 0
+				? record.loopStartQ16 : 0;
 			let cursorQ16 = record.cursorQ16;
 			let phaseRemainder = record.phaseRemainder;
 			let gainQ12 = record.gainQ12;
@@ -334,7 +337,9 @@ export class ApuOutputMixer {
 				: (record.fadeStepRemainder > 0 ? 1 : 0);
 			let ended = false;
 			if (hasLoop) {
-				cursorQ16 = this.wrapLoopCursor(cursorQ16, record.loopStartQ16, record.loopEndQ16);
+				if (cursorQ16 < cursorFloorQ16 || cursorQ16 >= record.loopEndQ16) {
+					cursorQ16 = this.wrapLoopCursor(cursorQ16, record.loopStartQ16, record.loopEndQ16);
+				}
 			} else if (cursorQ16 < 0 || cursorQ16 >= framesInRecordQ16) {
 				record.active = false;
 				record.resident = false;
@@ -392,7 +397,9 @@ export class ApuOutputMixer {
 				}
 				cursorQ16 += record.phaseStepQ16 + phaseCarry;
 				if (hasLoop) {
-					cursorQ16 = this.wrapLoopCursor(cursorQ16, record.loopStartQ16, record.loopEndQ16);
+					if (cursorQ16 < cursorFloorQ16 || cursorQ16 >= record.loopEndQ16) {
+						cursorQ16 = this.wrapLoopCursor(cursorQ16, record.loopStartQ16, record.loopEndQ16);
+					}
 				} else if (cursorQ16 < 0 || cursorQ16 >= framesInRecordQ16) {
 					ended = true;
 					break;
@@ -534,9 +541,6 @@ export class ApuOutputMixer {
 	}
 
 	private wrapLoopCursor(cursorQ16: number, loopStartQ16: number, loopEndQ16: number): number {
-		if (cursorQ16 >= loopStartQ16 && cursorQ16 < loopEndQ16) {
-			return cursorQ16;
-		}
 		const lengthQ16 = loopEndQ16 - loopStartQ16;
 		let wrapped = (cursorQ16 - loopStartQ16) % lengthQ16;
 		if (wrapped < 0) {

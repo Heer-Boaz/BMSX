@@ -1,13 +1,12 @@
-local rom<const> = require('cartlib/rom_dir')
+local rom<const> = require('bmsx/assets')
 local atlas<const> = require('cartlib/gx/atlas')
 local gp0<const> = require('cartlib/gx/gp0')
 local upload<const> = require('cartlib/gx/upload').packed16
 local quad<const> = require('video/indexed').quad
-local divs<const> = require('game/words').divs
 
 -- PF2/PF3 share 128 pens. Keep normal rows in one page and only the
 -- visible rows of the current goal celebration in five replaceable slots.
-local stadium<const> = rom.resource('ic_stadium').addr
+local stadium<const> = rom.bin_ic_stadium_addr
 local terrace_rows<const>: *u8 = stadium
 local stand,events,stand_mode,event_mode,stand_clut
 local stand_loaded=0
@@ -28,8 +27,7 @@ end
 -- scroll. Source Y then advances linearly. Split only at map-band and
 -- texture-page boundaries; no per-pixel CPU drawing or per-frame atlas.
 local terrace<const> = function(batch,match,pk,height,dx,origin)
-	local c<const> = match.tracking
-	local dy<const> = c.wall_dy
+	local dy<const> = dx<<8
 	local v=(512<<16)-1-0xff00-(height-1)*dy
 	local frame<const> = match.crowd_frame
 	local cheer<const> = frame>=4
@@ -62,57 +60,35 @@ local terrace<const> = function(batch,match,pk,height,dx,origin)
 			end
 			mode=stand_mode;base=16*id
 		end
-		local end_y<const> = y+h
-		while y<end_y do
-			local sy<const> = v>>16
-			local next_y<const> = math.min(end_y,y-((v-((sy+1)<<16))//dy))
-			local x,ux=0,u
-			while x<320 do
-				local col<const> = ux&65535
-				local w<const> = math.min(320-x,-((col-65536)//dx))
-				local ty<const> = base+(row==31 and (((ux>>16)&1)<<4) or 0)+(sy&15)
-				quad(batch,x,x+w,y,x,x+w,next_y,col>>8,math.min(255,(col+w*dx)>>8),
-					ty,ty,stand_clut,mode)
-				x=x+w;ux=ux+w*dx
-			end
-			v=v+(next_y-y)*dy;y=next_y
+		local x=0
+		local first<const> = (v>>16)&15
+		local last<const> = ((v+(h-1)*dy)>>16)&15
+		while x<320 do
+			local col<const> = u&65535
+			local w<const> = math.min(320-x,-((col-65536)//dx))
+			local ty<const> = base+(row==31 and (((u>>16)&1)<<4) or 0)
+			quad(batch,x,x+w,y,x,x+w,y+h,col>>8,math.min(255,(col+w*dx)>>8),
+				ty+first,ty+last,stand_clut,mode)
+			x=x+w;u=u+w*dx
 		end
+		v=v+h*dy;y=y+h
 	end
 end
 
--- e3ee..e5ce, flipped PF3. Each output row has its own horizontal
--- zoom, rowscroll and column scroll. The six repetitions of tile 05ff
--- fill a 16x96 source; transparent holes are not painted field green.
+-- Stretch the six repeats of the net between the projected roof posts.
+-- The transparent weave uses the stadium palette and mirrors with the goal.
 local goal_mesh<const> = function(batch,variant,near_x,near_y,near_sc,far_x,far_y,far_sc)
-	local rows<const> = near_y-far_y
-	if rows<=0 then return end
-	local du<const> = divs((near_x-far_x)<<16,rows)
-	local dz<const> = divs(far_sc-near_sc,rows)
-	local dv<const> = (96<<16)//rows
-	local first<const>,last<const> = math.max(0,near_y-224),math.min(rows,near_y)
-	local xq=((11+near_x)<<16)-first*du
-	local sc=near_sc+first*dz
-	local v=first*dv
-	for j=first,last-1 do
-		local z<const> = 0x1000000//sc
-		local step<const> = ((z-1)&255)+1
-		-- 61e + e572: combining the page base and the two scroll
-		-- registers cancels the 331-pixel bias except in this quotient.
-		local q<const> = divs(xq<<6,sc)
-		-- DIVSL at e596 keeps the negative zoom remainder in D4.
-		-- e5b6 feeds it back into the low six rowscroll bits.
-		local fine<const> = (((0x1000000-z*sc)<<4)-((q>>16)&65535))//65536
-		local start=(4*(q-fine-1)-10*step-4096)&0x1ffff
-		if start>0x1f000 then start=start-0x20000 end
-		local l<const>,r<const> = math.max(0,-((-start)//step)),math.min(320,-((-start-4096)//step))
-		if l<r then
-			local a,b=(l*step-start)>>5,(r*step-start)>>5
-			-- The 128 mesh samples occupy U=8..135 between transparent ends.
-			if variant==0 then a,b=135-a,135-b else a,b=8+a,8+b end
-			local y<const>,ty<const> = near_y-1-j,255-((v>>16)&15)
-			quad(batch,l,r,y,l,r,y+1,a,b,ty,ty,stand_clut,stand_mode)
+	if near_y<=far_y then return end
+	local u0<const>,u1<const> = variant==0 and 135 or 8,variant==0 and 8 or 135
+	local l0,r0,y0=near_x+1-(near_sc>>12),near_x+1,near_y
+	for i=1,6 do
+		local y1<const> = near_y+(far_y-near_y)*i//6
+		local r1<const> = near_x+1+(far_x-near_x)*i//6
+		local l1<const> = r1-((near_sc+(far_sc-near_sc)*i//6)>>12)
+		if y1<224 and y0>0 and y1<y0 then
+			quad(batch,l1,r1,y1,l0,r0,y0,u0,u1,240,255,stand_clut,stand_mode)
 		end
-		xq=xq-du;sc=sc+dz;v=v+dv
+		l0,r0,y0=l1,r1,y1
 	end
 end
 return {init=init,terrace=terrace,goal_mesh=goal_mesh}

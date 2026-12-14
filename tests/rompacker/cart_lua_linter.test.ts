@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
 import { collectCartSourceFiles } from '../../scripts/rompacker/cart_source_files';
-import { lintCartSources } from '../../scripts/rompacker/cart_lua_linter_runtime';
+import { lintCartSources } from '../../scripts/lint/cart_lua_linter';
 
 async function withCartLintFixture(name: string, source: string, run: (root: string) => Promise<void>): Promise<void> {
 	const root = await mkdtemp(join(tmpdir(), `${name}-`));
@@ -102,7 +102,7 @@ test('cart lua linter rejects require inside function bodies in cart and bios pr
 			'return run(2)',
 		].join('\n'),
 		async root => {
-			for (const profile of ['cart', 'bios'] as const) {
+			for (const profile of ['cart', 'general'] as const) {
 				await assert.rejects(
 					lintCartSources({ sources: [...(await prepareRomInputs([], collectCartSourceFiles([root]), { kind: 'filesystem' })).files.values()], profile }),
 					/require\(\) inside function bodies is forbidden\. Hoist module imports to file scope with local <const> require bindings\./,
@@ -120,7 +120,7 @@ test('cart lua linter rejects math.floor references in cart and bios profiles', 
 			'return floor((width + 1) / 2)',
 		].join('\n'),
 		async root => {
-			for (const profile of ['cart', 'bios'] as const) {
+			for (const profile of ['cart', 'general'] as const) {
 				await assert.rejects(
 					lintCartSources({ sources: [...(await prepareRomInputs([], collectCartSourceFiles([root]), { kind: 'filesystem' })).files.values()], profile }),
 					/math\.floor is forbidden\. Use \/\/ instead of floor-based rounding or truncation\./,
@@ -139,7 +139,7 @@ test('cart lua linter rejects custom random helpers in cart and bios profiles', 
 			'end',
 		].join('\n'),
 		async root => {
-			for (const profile of ['cart', 'bios'] as const) {
+			for (const profile of ['cart', 'general'] as const) {
 				await assert.rejects(
 					lintCartSources({ sources: [...(await prepareRomInputs([], collectCartSourceFiles([root]), { kind: 'filesystem' })).files.values()], profile }),
 					/Custom random helper "random_int" is forbidden\. Use math\.random directly instead of inventing a random_int-style wrapper\./,
@@ -203,7 +203,7 @@ test('cart lua linter rejects one-off assignment helpers', async () => {
 			'write_record(0x02000000, 1)',
 		].join('\n'),
 		async root => {
-			for (const profile of ['cart', 'bios'] as const) {
+			for (const profile of ['cart', 'general'] as const) {
 				await assert.rejects(
 					lintCartSources({ sources: [...(await prepareRomInputs([], collectCartSourceFiles([root]), { kind: 'filesystem' })).files.values()], profile }),
 					/Small one-off local helper "write_record" is forbidden\./,

@@ -117,7 +117,7 @@ export function packModelAsset(model: GLTFModel, textures: ModelTextures = NO_TE
 	for (let index = 0; index < textures.length; index++) {
 		const image = textures[index], offset = textureDirectoryOffset + index * MODEL_TEXTURE_BYTE_LENGTH;
 		if (image === undefined) continue;
-		view.setUint32(offset + MODEL_TEXTURE.streamOffset, geometryOffset + streamOffsets.get(image.stream), true);
+		view.setUint32(offset + MODEL_TEXTURE.streamDelta, geometryOffset + streamOffsets.get(image.stream) - offset, true);
 		view.setUint32(offset + MODEL_TEXTURE.streamWordCount, image.stream.byteLength / 4, true);
 		view.setUint32(offset + MODEL_TEXTURE.width, image.width, true); view.setUint32(offset + MODEL_TEXTURE.height, image.height, true);
 	}
@@ -246,7 +246,7 @@ export function loadModelFromBuffer(assetId: string, buffer: Uint8Array, imageBy
 		}),
 		textures: Array.from({ length: view.getUint32(MODEL_ASSET_HEADER.textureCount, true) }, (_, index) => {
 			const offset = textureDirectoryOffset + index * MODEL_TEXTURE_BYTE_LENGTH;
-			const start = view.getUint32(offset + MODEL_TEXTURE.streamOffset, true), count = view.getUint32(offset + MODEL_TEXTURE.streamWordCount, true);
+			const start = offset + view.getUint32(offset + MODEL_TEXTURE.streamDelta, true), count = view.getUint32(offset + MODEL_TEXTURE.streamWordCount, true);
 			if (count === 0) return undefined; // Image slot is not used by a native base-color material.
 			const width = view.getUint32(offset + MODEL_TEXTURE.width, true), height = view.getUint32(offset + MODEL_TEXTURE.height, true);
 			return { width, height, decodedWords: (width * height + 1) >>> 1,

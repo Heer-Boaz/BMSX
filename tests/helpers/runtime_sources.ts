@@ -27,7 +27,6 @@ import type {
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
-import { decodeRomToc } from '../../machine/ts/rompack/toc';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 
 class TestInputSource implements InputControllerInputSource {
@@ -61,7 +60,6 @@ export function createTestToolingPackage(projectRootPath: string): RomToolingPac
 		data: {},
 		bin: {},
 		collision_shape: {},
-		audioevents: {},
 		project_root_path: projectRootPath,
 		cart_manifest: null,
 	};
@@ -87,8 +85,6 @@ function emptyRomHeader(): CartRomHeader {
 		headerSize: CART_ROM_HEADER_SIZE,
 		manifestOffset: CART_ROM_HEADER_SIZE,
 		manifestLength: 0,
-		tocOffset: CART_ROM_HEADER_SIZE,
-		tocLength: 0,
 		dataOffset: CART_ROM_HEADER_SIZE,
 		dataLength: 0,
 		blua32ImageOffset: 0,
@@ -97,8 +93,6 @@ function emptyRomHeader(): CartRomHeader {
 		blua32IrqFunctionAddress: 0,
 		blua32ExceptionFunctionAddress: 0,
 		blua32DiagnosticDirectoryOffset: 0,
-		metadataOffset: CART_ROM_HEADER_SIZE,
-		metadataLength: 0,
 	};
 }
 
@@ -109,11 +103,6 @@ export function createTestRomToolingLayer<TDomain extends RomImageDomain>(
 ): RomToolingLayer<TDomain> {
 	const header = parseCartHeader(payload);
 	const index = cartridgeIndex(projectRootPath);
-	if (header.tocLength !== 0) {
-		index.entries = decodeRomToc(
-			payload.subarray(header.tocOffset, header.tocOffset + header.tocLength),
-		).entries;
-	}
 	return {
 		id,
 		header,

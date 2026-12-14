@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local world_object<const> = require('cartlib/world/world_object')
 local bool01<const> = require('cartlib/util/bool01')
 local clock<const> = require('cartlib/clock')
@@ -151,9 +152,9 @@ function director:populate_game_start()
 	self.players = players
 	self.status_bar = status_bar
 	-- Admit the largest scene texture before the persistent HUD and font.
-	atlas.load('gameplay')
-	atlas.load('status')
-	atlas.load('font')
+	atlas.load(rom.texture_gameplay)
+	atlas.load(rom.texture_status)
+	atlas.load(rom.texture_font)
 	self:emit('game_start')
 end
 

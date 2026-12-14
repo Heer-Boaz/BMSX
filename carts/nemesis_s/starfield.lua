@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local visual_2d<const> = require('cartlib/component/visual_2d_component')
 local image<const> = require('cartlib/gx/image')
@@ -12,8 +13,8 @@ local starfield<const> = {
 }
 setmetatable(starfield, { __index = object_2d })
 local blink_timeline_id<const> = 'nemesis_s.starfield.blink'
-local yellow_source<const> = image.resolve(assets_star_yellow)
-local blue_source<const> = image.resolve(assets_star_blue)
+local yellow_source<const> = rom.image_star_yellow_addr
+local blue_source<const> = rom.image_star_blue_addr
 local yellow_points<const> = {
 	{ x = 4, y = 10 },
 	{ x = 92, y = 10 },
@@ -132,18 +133,19 @@ local visible_in_sky<const> = function(owner, star, allow_night_sky)
 	return allow_night_sky and star.y < owner.night_sky_height
 end
 
-local draw_particles<const> = function(component, draw, stars, source, hidden, allow_night_sky)
+local draw_particles<const> = function(component, draw, stars, address, hidden, allow_night_sky)
+	local source<const>: *gx_image = address
 	if hidden then return end
 	local owner<const> = component.owner
 	if not component._translation_only then
 		local xx<const>, xy<const>, yx<const>, yy<const> = component.wxx, component.wxy, component.wyx, component.wyy
 		local ox<const>, oy<const> = component.wox, component.woy
-		local ax<const>, ay<const> = xx * source.width, xy * source.width
-		local bx<const>, by<const> = yx * source.height, yy * source.height
+		local ax<const>, ay<const> = xx * (source.size & 0xffff), xy * (source.size & 0xffff)
+		local bx<const>, by<const> = yx * (source.size >> 16), yy * (source.size >> 16)
 		for i = 1, #stars do
 			local star<const> = stars[i]
 			if visible_in_sky(owner, star, allow_night_sky) then
-				source:draw_affine(draw, ox + xx * star.x + yx * star.y, oy + xy * star.x + yy * star.y,
+				image.draw_affine(source, draw, ox + xx * star.x + yx * star.y, oy + xy * star.x + yy * star.y,
 					ax, ay, bx, by, 0, 0xffffffff, 0)
 			end
 		end
@@ -152,7 +154,7 @@ local draw_particles<const> = function(component, draw, stars, source, hidden, a
 	for i = 1, #stars do
 		local star<const> = stars[i]
 		if visible_in_sky(owner, star, allow_night_sky) then
-			source:blit(draw, component.wox + star.x, component.woy + star.y)
+			image.blit(source, draw, component.wox + star.x, component.woy + star.y)
 		end
 	end
 end

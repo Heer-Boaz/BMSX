@@ -1,12 +1,12 @@
+local background<const> = require('background')
+local game_text<const> = require('game_text')
 local dialogue<const> = {}
-require('globals')
 local box<const> = require('dialogue_box')
 local story<const> = require('story')
 local input<const> = require('cartlib/input/input')
 local clock<const> = require('cartlib/clock')
 local immediate<const> = { typed = false, snap = true }
 local typing<const> = { typed = true, snap = false }
-local prompt_select<const> = { '(A) select' }
 
 local show_page<const> = function(self, node)
 	local page<const> = self.pages[self.page_index]
@@ -16,10 +16,9 @@ end
 
 local enter_dialogue<const> = function(self)
 	local node<const> = story[self.session.node_id]
-	hide_transition_layers(self.transition_visual)
-	show_background(self.background, node.bg)
+	background.show(self.background, node.bg)
 	if node.kind == 'choice' then
-		set_choice_options(self, node.options)
+		game_text.set_choices(self, node.options)
 		self.text_main:set_text(node.prompt, typing)
 		box.layout(self, node.prompt.speaker, self.text_choice)
 		return
@@ -42,6 +41,7 @@ local enter_dialogue<const> = function(self)
 end
 
 local ready<const> = function(self)
+	self.skip_hint.visible = false
 	return story[self.session.node_id].kind == 'choice' and '/dialogue/choosing' or '/dialogue/reading'
 end
 
@@ -59,6 +59,7 @@ local next_page<const> = function(self)
 end
 
 local choose<const> = function(self)
+	self:emit('menu.confirm')
 	local option<const> = story[self.session.node_id].options[self.choice_index]
 	self:apply_effects(option.effects)
 	self.session.inline_pages = option.result_pages
@@ -67,41 +68,7 @@ local choose<const> = function(self)
 	return '/dialogue/closing'
 end
 
-local menu_inputs<const> = function(confirm)
-	return {
-		{ pattern = 'up[jp]', go = function(self)
-			self.choice_index = math.max(1, self.choice_index-1)
-			self.text_choice:set_highlighted_line(self.choice_index-1)
-		end },
-		{ pattern = 'down[jp]', go = function(self)
-			local options<const> = story[self.session.node_id].options
-			self.choice_index = math.min(#options, self.choice_index+1)
-			self.text_choice:set_highlighted_line(self.choice_index-1)
-		end },
-		{ pattern = 'confirm[jp]', go = confirm },
-	}
-end
-
 function dialogue.register_states(states)
-	states.title = {
-		entering_state = function(self)
-			local node<const> = story.title
-			show_background(self.background, node.bg)
-			set_choice_options(self, node.options)
-			self.text_choice:set_highlighted_line(0)
-			self.text_prompt:set_text(prompt_select, immediate)
-		end,
-		input_eval = 'first',
-		exiting_state = function(self)
-			self.text_choice:clear_text()
-			self.text_prompt:clear_text()
-		end,
-		input_event_handlers = menu_inputs(function(self)
-			self.session.edition = story.title.options[self.choice_index].edition
-			self.session.node_id = story.title.next
-			return '/run_node'
-		end),
-	}
 	states.dialogue = {
 		initial = 'opening',
 		entering_state = enter_dialogue,
@@ -142,13 +109,7 @@ function dialogue.register_states(states)
 				exiting_state = function(self) self.dialogue_box.arrow_y = nil end,
 				input_event_handlers = { { pattern = 'confirm[jp]', go = next_page } },
 			},
-			choosing = {
-				entering_state = function(self)
-					self.text_choice:set_highlighted_line(self.choice_index-1)
-				end,
-				input_eval = 'first',
-				input_event_handlers = menu_inputs(choose),
-			},
+			choosing = game_text.choice_state(choose),
 			closing = {
 				timelines = {
 					dialogue_close = {

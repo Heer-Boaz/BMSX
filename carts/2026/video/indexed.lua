@@ -1,4 +1,4 @@
-local rom<const> = require('cartlib/rom_dir')
+local rom<const> = require('bmsx/assets')
 local vram<const> = require('cartlib/gx/vram')
 local s16<const> = require('game/words').signed16
 local gp0<const> = require('cartlib/gx/gp0')
@@ -25,14 +25,14 @@ struct ic_color_patch
 	source: u16
 	offset: word
 end
-local colors<const> = rom.resource('ic_colors').addr
+local colors<const> = rom.bin_ic_colors_addr
 local patch_count<const>: *word = colors
 local patches<const>: *ic_color_patch = colors+4
 local directory,cells,pens,cluts
 local sources<const> = {}
 local previous<const> = {[0]=-1,-1,-1,-1,-1,-1}
 local chroma_row,chroma_phase
-local cycles<const> = rom.resource('ic_chroma').addr
+local cycles<const> = rom.bin_ic_chroma_addr
 local tile_modes<const>,tile_origins<const>,banks<const> = {},{},{}
 bss tile_tags: word[1024]
 bss queued_tile: word[1024]
@@ -46,11 +46,10 @@ local lighting<const> = function(level)
 	local ink<const> = level==128 and 0x01808080 or level*0x010101
 	quad_color=gp0.draw_textured_quad|ink
 	cell_color=(gp0.draw_raw_textured_rectangle_16x16&~0x01000000)|ink
-	return quad_color
 end
 
 local init<const> = function()
-	local atlas<const> = rom.resource('ic_players').addr
+	local atlas<const> = rom.bin_ic_players_addr
 	local header<const>: *word = atlas
 	directory=atlas+12
 	cells=directory+header[1]*sizeof(ic_pose)
@@ -60,10 +59,9 @@ local init<const> = function()
 		tile_modes[i]=gp0.palette8_draw_mode(page.x,0,page.y,0)
 		tile_origins[i]=gp0.pair16(page.x,page.y)
 	end
-	local kits<const> = rom.resource('ic_cluts')
-	local rows<const> = kits.len//132
+	local rows<const> = rom.bin_ic_cluts_len//132
 	cluts=vram.allocate(64,rows,16,1)
-	local p=kits.addr
+	local p=rom.bin_ic_cluts_addr
 	for row=0,rows-1 do
 		local index<const>: *word = p
 		if *index==0x8a then chroma_row=cluts.y+row;chroma_phase=0 end
@@ -132,13 +130,14 @@ local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror
 	clut=clut or banks[(material&0x3fff)+palette_offset]
 	local flip_x<const> = (material&0x4000~=0)~=(not not mirror)
 	local flip_y<const> = material&0x8000~=0
+	local native_size<const> = unit==256 and height==256
 	for n=pose->first,pose->first+pose->count-1 do
 		local cell<const>: *ic_cell = &parts[n]
 		local dx,dy<const> = left+(cell->x<<4),top+(cell->y<<4)
 		if mirror then dx=-dx-16 end
 		local x0<const>,x1<const> = x+(dx*unit)//256,x+((dx+16)*unit)//256
 		local y0<const>,y1<const> = y+(dy*height)//256,y+((dy+16)*height)//256
-		if x1>0 and x0<320 and y1>0 and y0<224 then
+		if x1>0 and x0<320 and y1>0 and y0<224 and x1>x0 and y1>y0 then
 			local tile<const> = cell->tile
 			local slot<const> = tile&1023
 			local page<const> = slot>>8
@@ -154,7 +153,7 @@ local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror
 			local u0,u1,v0,v1=u,u+15,v,v+15
 			if flip_x then u0,u1=u1,u0 end
 			if flip_y then v0,v1=v1,v0 end
-			if unit==256 and height==256 then
+			if native_size then
 				-- Unscaled F3 cells are exactly one texel per pixel.
 				if batch.word_count+4>batch.word_capacity then list.submit(batch);generation=generation+1 end
 				local mode=tile_modes[page]
@@ -165,13 +164,10 @@ local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror
 				p[0]=cell_color
 				p[1]=gp0.pair16(x0,y0);p[2]=clut|gp0.uv(u0,v0)
 				batch.word_count=batch.word_count+3
-			elseif unit>256 or height>256 then
-				local l<const>,r<const> = math.max(0,x0),math.min(320,x1)
-				local t<const>,b<const> = math.max(0,y0),math.min(224,y1)
-				local du<const>,dv<const> = u1<u0 and -1 or 1,v1<v0 and -1 or 1
-				quad(batch,l,r,t,l,r,b,u0+du*((l-x0)*16//(x1-x0)),u0+du*((r-1-x0)*16//(x1-x0)),
-					v0+dv*((t-y0)*16//(y1-y0)),v0+dv*((b-1-y0)*16//(y1-y0)),clut,tile_modes[page])
-			else quad(batch,x0,x1,y0,x0,x1,y1,u0,u1,v0,v1,clut,tile_modes[page]) end
+			else
+				-- The GPU clips scaled cells to the pitch drawing area.
+				quad(batch,x0,x1,y0,x0,x1,y1,u0,u1,v0,v1,clut,tile_modes[page])
+			end
 			queued_tile[slot]=generation
 		end
 	end

@@ -1,3 +1,5 @@
+import { buildCartridgeToolingLayer, buildSystemToolingLayer } from '../../toolchain/ts/rompack/loader';
+import { parseCartridgePackage, parseSystemRomImage } from '../../machine/ts/rompack/image';
 import { ROM_ASSET_SYMBOL_MODULE_PATH, ROM_ASSET_SYMBOL_SOURCE_PATH, SYSTEM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_SOURCE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import { createRuntimeSourceState } from '../../ide/runtime/sources';
 import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
@@ -8,7 +10,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildScenarioMediaFixture } from '../helpers/scenario_media';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 
 import { buildBlua32Media, layoutBlua32MediaInstallation } from '../../ide/runtime/lua_pipeline';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
@@ -27,12 +28,15 @@ for (const [system, cartridge] of [[2, 0], [1, 3]] as const) {
 			cartSource: 'module<entry>\nlocal value = 2\nreturn value ^ 0.5',
 		};
 		const media = await buildScenarioMediaFixture(root, [], { ...options, cartOptLevel: cartridge });
-		const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+		const loaded = media.tooling;
 		const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge);
 		const rebuilt = buildBlua32Media(sources, 0x00400000, { system: 'workspace', cartridge: 'workspace' });
 		assert.deepEqual([rebuilt.system!, rebuilt.cartridge!].map(image => image.linked.symbols.metadata.optLevel), [system, cartridge]);
 		const published = layoutBlua32MediaInstallation(sources, rebuilt);
-		const reloaded = await loadRomToolingMedia(published.systemLayer!.bytes, published.cartridgeLayer!.bytes);
+		const reloaded = {
+			system: buildSystemToolingLayer(parseSystemRomImage(published.systemLayer!.bytes), published.systemLayer!.index),
+			cartridge: buildCartridgeToolingLayer(parseCartridgePackage(published.cartridgeLayer!.bytes), published.cartridgeLayer!.index),
+		};
 		const next = createLoadedTestRuntimeSourceState(reloaded.system, reloaded.cartridge).currentBlua32Media;
 		assert.deepEqual([next.system!, next.cartridge!].map(image => image.symbols!.metadata.optLevel), [system, cartridge]);
 	});
@@ -49,8 +53,8 @@ test('BIOS-only relinking consumes the installed cartridge generation, not its a
 		cartModules: [{ path: 'generation_a', source: 'return 17' }] });
 	const b = await buildScenarioMediaFixture(join(root, 'b'), [], { ...system, cartSource: sourceB,
 		cartModules: [{ path: 'generation_b', source: 'return 29' }] });
-	const authored = await loadRomToolingMedia(a.systemRom, a.cartRom);
-	const installed = await loadRomToolingMedia(a.systemRom, b.cartRom);
+	const authored = a.tooling;
+	const installed = { system: a.tooling.system, cartridge: b.tooling.cartridge };
 	const seed = createLoadedTestRuntimeSourceState(authored.system, authored.cartridge);
 	const sources = createRuntimeSourceState(installed.system, installed.cartridge, { catalog: seed.catalog,
 		systemContextId: TEST_SYSTEM_CONTEXT_ID, cartridgeContextId: TEST_CARTRIDGE_CONTEXT_ID });

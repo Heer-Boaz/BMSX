@@ -24,12 +24,6 @@ import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import { buildLuaSources, captureInstalledLuaSources } from '../../ide/runtime/source_registry';
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
-import {
-	ROM_TOC_HEADER_SIZE,
-	ROM_TOC_INVALID_U32,
-} from '../../machine/ts/spec/bmsx/rom_toc';
-import { decodeRomToc } from '../../machine/ts/rompack/toc';
-import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
 import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
 import { collectProgramSources } from '../../ide/runtime/program_sources';
 
@@ -219,33 +213,6 @@ test('system source registry retains the BLua32 compile-time firmware module', (
 	assert.equal(gxRegisters.source_path, GX_REGISTER_SOURCE_PATH);
 	assert.equal(gxRegisters.src, GX_REGISTER_MODULE_SOURCE);
 	assert.equal(gxRegisters.generated, true);
-});
-
-test('ROM TOC decode gives Lua assets an explicit zero update timestamp', () => {
-	const toc = encodeRomToc({
-			entries: [
-				{ resid: 'main', type: 'lua', source_path: 'cart.lua' },
-				{ resid: BLUA32_IMAGE_ID, type: 'code' },
-			],
-		projectRootPath: 'carts/test',
-	});
-	const decoded = decodeRomToc(toc);
-
-	assert.equal(decoded.entries[0].update_timestamp, 0);
-	assert.equal(decoded.entries[1].update_timestamp, undefined);
-});
-
-test('ROM TOC decode rejects incomplete payload ranges', () => {
-	const toc = encodeRomToc({
-		entries: [{ resid: 'raw', type: 'bin', start: 0x100, end: 0x120 }],
-	});
-	new DataView(toc.buffer, toc.byteOffset, toc.byteLength).setUint32(
-		ROM_TOC_HEADER_SIZE + 44,
-		ROM_TOC_INVALID_U32,
-		true,
-	);
-
-	assert.throws(() => decodeRomToc(toc), /incomplete payload range/);
 });
 
 test('toLuaModulePath normalizes source paths through the loader contract', () => {

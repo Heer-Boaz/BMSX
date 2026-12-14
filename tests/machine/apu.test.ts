@@ -134,10 +134,10 @@ ${pcm('tone', 4, { [LOOP_END]: 4, [GAIN]: 0x800 })}wait_frames(100)`,
 			sound => assert.deepEqual(sound.left(9), [500, 1500, -1501, -500, 500, 1500, -1501, -500, 500]));
 	});
 
-	await t.test('a start position outside the loop is brought into it; the loop excludes its end frame', () => {
+	await t.test('forward playback plays the intro from START once, then repeats the loop excluding its end frame', () => {
 		heard('loop start', `rodata tone: i16[8] = { 100, 200, 300, 400, 500, 600, 700, 800 }
 ${pcm('tone', 8, { [LOOP_START]: 4, [LOOP_END]: 8, [START]: 1 })}wait_frames(100)`,
-			sound => assert.deepEqual(sound.left(6), [600, 700, 800, 500, 600, 700]));
+			sound => assert.deepEqual(sound.left(12), [200, 300, 400, 500, 600, 700, 800, 500, 600, 700, 800, 500]));
 	});
 
 	await t.test('rate step -1 plays backward, and the voice ends at frame 0', () => {

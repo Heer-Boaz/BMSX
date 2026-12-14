@@ -3,7 +3,7 @@
 local motion<const> = require('game/celebration_motion')
 local rng<const> = require('game/random').advance
 local project<const> = require('video/camera').project
-local rom<const> = require('cartlib/rom_dir').resource('ic_ending_cast').addr
+local rom<const> = require('bmsx/assets').bin_ic_ending_cast_addr
 local rows<const>: *i16 = rom
 local pose<const>: *u8 = rom+204
 local sleep<const> = coroutine.yield

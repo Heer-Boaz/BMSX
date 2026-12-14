@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 local velocity_component<const> = require('cartlib/physics/velocity_component')
 local enemy_base<const> = require('enemies/enemy_base')
@@ -32,7 +33,7 @@ function paperfoe.register()
 			speed_y_num = 0,
 			speed_den = 1,
 			order = 250,
-			imgid = 'boekfoe_paper',
+			imgid = rom.image_boekfoe_paper_addr,
 			damage = 2,
 			max_health = 1,
 			health = 1,

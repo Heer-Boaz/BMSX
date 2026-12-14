@@ -97,14 +97,15 @@ export type ProgramLinkValueExpression =
 		right: ProgramLinkValueExpression;
 	};
 
+export type ProgramStorageAddress = {
+	kind: 'bss_addr' | 'data_addr' | 'data_lma_addr' | 'rodata_addr';
+	/** Declaration identity within the selected section's symbol table. */
+	symbolIndex: number;
+	addend: number;
+};
+
 export type ProgramConstValueReloc =
-	| {
-		constIndex: number;
-		kind: 'bss_addr' | 'data_addr' | 'data_lma_addr' | 'rodata_addr';
-		/** Declaration identity within the selected section's symbol table. */
-		symbolIndex: number;
-		addend: number;
-	}
+	| (ProgramStorageAddress & { constIndex: number })
 	| {
 		constIndex: number;
 		kind: 'link_value';
@@ -112,10 +113,10 @@ export type ProgramConstValueReloc =
 		expression: ProgramLinkValueExpression;
 	};
 
-export type ProgramRodataConstReloc = {
-	byteOffset: number;
-	constIndex: number;
-};
+export type ProgramStorageReloc =
+	| (ProgramStorageAddress & { section: '.data' | '.rodata'; byteOffset: number })
+	| { kind: 'string'; byteOffset: number; constIndex: number }
+	| { kind: 'word'; section: '.data' | '.rodata'; byteOffset: number; modulePath: string; expression: ProgramLinkValueExpression };
 
 type ProgramObjectImageBase = {
 	vectors: ProgramObjectVectorTable;
@@ -125,7 +126,7 @@ type ProgramObjectImageBase = {
 type ProgramObjectLink = {
 	globalSlotRelocs: ProgramGlobalSlotReloc[];
 	constValueRelocs: ProgramConstValueReloc[];
-	rodataConstRelocs: ProgramRodataConstReloc[];
+	storageRelocs: ProgramStorageReloc[];
 	symbols: ProgramRuntimeSymbols;
 };
 

@@ -16,7 +16,6 @@ import type {
 import { INSTRUCTION_BYTES, instructionAD, instructionD, instructionOp, readInstructionWord, writeInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
 import {
 	CART_ROM_BASE,
-	DYNAMIC_RAM_BASE,
 	RAM_BASE,
 	SYSTEM_BLUA32_IMAGE_ADDRESS,
 } from '../../machine/ts/spec/bmsx/memory_map';
@@ -136,7 +135,7 @@ function makeSystemObject(
 			link: {
 				globalSlotRelocs: Array.from(globalSlotRelocs),
 				constValueRelocs: [],
-				rodataConstRelocs: [],
+				storageRelocs: [],
 				symbols: runtimeSymbols(['entry'], [], bootNames),
 			},
 		},
@@ -431,17 +430,17 @@ test('system and cartridge storage relocations resolve against physical ROM and 
 	assert.deepEqual(linkedSystem.layout.constants, [
 		linkedSystem.layout.header.rodataAddress,
 		linkedSystem.layout.header.dataLoadAddress,
-		DYNAMIC_RAM_BASE + 4,
+		RAM_BASE + 4,
 	].map(integerConstant));
 	assert.deepEqual(linkedCart.layout.constants, [
 		linkedCart.layout.header.rodataAddress,
 		linkedCart.layout.header.dataLoadAddress,
-		DYNAMIC_RAM_BASE + 16,
+		RAM_BASE + 16,
 	].map(integerConstant));
-	assert.equal(linkedSystem.layout.header.dataAddress, DYNAMIC_RAM_BASE);
-	assert.equal(linkedSystem.layout.header.bssAddress, DYNAMIC_RAM_BASE + 4);
-	assert.equal(linkedCart.layout.header.dataAddress, DYNAMIC_RAM_BASE + 8);
-	assert.equal(linkedCart.layout.header.bssAddress, DYNAMIC_RAM_BASE + 12);
+	assert.equal(linkedSystem.layout.header.dataAddress, RAM_BASE);
+	assert.equal(linkedSystem.layout.header.bssAddress, RAM_BASE + 4);
+	assert.equal(linkedCart.layout.header.dataAddress, RAM_BASE + 8);
+	assert.equal(linkedCart.layout.header.bssAddress, RAM_BASE + 12);
 	assert.deepEqual(Array.from(linkedSystem.layout.dataLoadBytes), [1, 0, 0, 0]);
 	assert.deepEqual(Array.from(linkedCart.layout.dataLoadBytes), [2, 0, 0, 0]);
 });
@@ -536,7 +535,7 @@ test('BLua32 linker preserves string literals that resemble obsolete relocation 
 
 test('BLua32 linker rejects static storage beyond the declared target RAM region', () => {
 	const source = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
-	source.object.sections.bss.byteCount = RAM_BASE + LINK_TARGET_RAM_BYTES - DYNAMIC_RAM_BASE + 4;
+	source.object.sections.bss.byteCount = LINK_TARGET_RAM_BYTES + 4;
 	assert.throws(
 		() => linkSystemBlua32Image(
 			source.object,

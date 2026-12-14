@@ -3,13 +3,12 @@
 -- The input asset is one cabinet button mask per tick. The reference words
 -- below are observations only, never inputs to the cabinet.
 module<entry>
-local rom<const> = require('cartlib/rom_dir')
+local rom<const> = require('bmsx/assets')
 local vblank<const> = require('cartlib/gx/vblank')
 local session<const> = require('game/session')
 local cabinet<const> = require('game/cabinet')
 local results<const> = require('game/full_time')
-local tape<const> = rom.resource('ic_test_buttons')
-local buttons<const>: *u8 = tape.addr
+local buttons<const>: *u8 = rom.bin_ic_test_buttons_addr
 rodata expected: u32[] = {
 	0x32836b14, 0x03349e8a, 0x90d8ddfc, 0x0ac791af, 0xb2a3c545, 0xe95f7c2c, 0x98e6982f, 0xae723c2a,
 	0x7ca9f652, 0x6f94cc6f, 0xf0be5fff, 0xab3efc29, 0x86141bdb, 0x84f90cc5, 0xe38f4fc9, 0x642fd73c,
@@ -35,7 +34,7 @@ local director<const> = world.spawn('session')
 world.start()
 local match
 local digest,checkpoint,wins=0x811c9dc5,0,0
-for tick=1,tape.len do
+for tick=1,rom.bin_ic_test_buttons_len do
 	director.buttons=buttons[tick-1]
 	world.update()
 	match=director.current
@@ -54,12 +53,12 @@ for tick=1,tape.len do
 			wins=match.round
 		end
 	end
-	if tick%1024==0 or tick==tape.len then
+	if tick%1024==0 or tick==rom.bin_ic_test_buttons_len then
 		assert(digest==expected[checkpoint],'Cup differs at or before arcade tick '..tick)
 		checkpoint=checkpoint+1
 	end
 	if tick%64==0 then vblank.wait() end
 end
 assert(wins==7 and match.phase==cabinet.title)
-print('CUP TICK REPLAY OK',tape.len,wins,digest)
+print('CUP TICK REPLAY OK',rom.bin_ic_test_buttons_len,wins,digest)
 while true do vblank.wait() end

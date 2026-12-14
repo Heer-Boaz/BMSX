@@ -1,6 +1,6 @@
 local fixture<const> = require('tests/carts/nemesis_s/fixture')
 local registry<const> = require('cartlib/registry')
-local rom_dir<const> = require('cartlib/rom_dir')
+local assets<const> = require('bmsx/assets')
 local world<const> = require('cartlib/world/world')
 local transition_recorder<const> = require('cartlib/testing/fsm/transition_recorder')
 require('constants')
@@ -8,8 +8,8 @@ local apu_slot<const>: *word = 0x08000148
 local selected_apu_source<const>: *word = 0x0800018c
 local apu_active_mask<const>: *word = 0x08000190
 local music_slot_mask<const> = 0x00000002
-local stage_music_source<const> = rom_dir.audio('music_stage_intro').addr
-local pause_source<const> = rom_dir.audio('nemesis2_pause').addr
+local stage_music_source<const> = assets.audio_music_stage_intro_addr
+local pause_source<const> = assets.audio_nemesis2_pause_addr
 local read_slot_source<const> = function(slot)
 	*apu_slot = slot
 	return *selected_apu_source

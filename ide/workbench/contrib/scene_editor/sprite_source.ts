@@ -1,3 +1,4 @@
+import type { SceneAssetSources } from './asset_sources';
 import { readLuaNumberExpression } from '../../../../toolchain/ts/lua/syntax/number_expression';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import { readSceneConstructorNumber, type SceneConstructorInputs, type SceneConstructorSource } from './constructor_inputs';
@@ -19,7 +20,7 @@ function selectSpriteInput(reader: LuaSourceReader, inputs: SceneConstructorInpu
 
 /** Initial sprite inputs shared by explicit components and the primary Sprite
  * composition. The animation factory's own initial selection is already proved. */
-export function readSceneSpriteInputs(reader: LuaSourceReader, inputs: SceneConstructorInputs,
+export function readSceneSpriteInputs(reader: LuaSourceReader, assets: SceneAssetSources, inputs: SceneConstructorInputs,
 	owner?: SceneConstructorInputs, animation?: SceneSpriteAnimationSource) {
 	let image: string | undefined;
 	if (animation !== undefined) {
@@ -34,7 +35,7 @@ export function readSceneSpriteInputs(reader: LuaSourceReader, inputs: SceneCons
 		}
 	} else {
 		const source = selectSpriteInput(reader, inputs, owner, 'imgid');
-		image = source == null ? undefined : reader.stringValue(source.file, source.expression);
+		image = source == null ? undefined : assets.image(source);
 	}
 	if (image === undefined) return;
 	const color = readSceneConstructorNumber(reader, selectSpriteInput(reader, inputs, owner, 'color'), 0xffffffff);

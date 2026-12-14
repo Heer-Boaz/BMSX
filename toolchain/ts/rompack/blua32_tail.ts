@@ -1,13 +1,8 @@
 import { BLUA32_IMAGE_ID } from './blua32_image';
 import {
-	BLUA32_SYMBOLS_IMAGE_ID,
-	encodeBlua32SymbolsImage,
-} from './blua32_symbols';
-import {
 	BLUA32_DIAGNOSTICS_IMAGE_ID,
 	encodeBlua32DiagnosticDirectory,
 	type Blua32DiagnosticSourceMap,
-	type PackedBlua32DiagnosticSource,
 } from './blua32_diagnostics';
 import type {
 	LinkedBlua32Image,
@@ -19,7 +14,7 @@ import {
 	parseCartHeader,
 } from '../../../machine/ts/rompack/format';
 import { finalizePackedRomAssets, type RomAsset } from './assets';
-import type { AssetId, AssetType } from '../../../machine/ts/rompack/toc';
+import type { AssetId, AssetType } from './asset_entry';
 import {
 	alignRomAssetOffset,
 	layoutRomAssetPayloads,
@@ -28,7 +23,6 @@ import {
 import type { PackedRomSourceLayer, RomSourceLayer } from './source';
 import { CART_ROM_SIZE, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { writeCartRomHeader } from './header_encode';
-import { encodeRomToc } from './toc_encode';
 import { assertSystemBlua32ImageFits } from './system';
 
 export type RomAssetEdit = readonly [
@@ -60,7 +54,6 @@ export function layoutBlua32PublicAssets(
 	for (let index = 0; index < layer.index.entries.length; index += 1) {
 		const entry = layer.index.entries[index];
 		if (entry.resid === BLUA32_IMAGE_ID
-			|| entry.resid === BLUA32_SYMBOLS_IMAGE_ID
 			|| entry.resid === BLUA32_DIAGNOSTICS_IMAGE_ID) {
 			continue;
 		}
@@ -88,7 +81,7 @@ export function layoutBlua32PublicAssets(
 		}
 		const source: RomAsset = replacement === undefined ? {
 			...entry,
-			buffer: entry.start == null
+			buffer: entry.type === 'lua' ? entry.buffer : entry.start == null
 				? undefined
 				: layer.bytes.subarray(entry.start, entry.end!),
 			model_texture_buffer: entry.model_texture_start == null
@@ -116,16 +109,7 @@ export function layoutBlua32PublicAssets(
 	const layout = layoutRomAssetPayloads(relocatedSources, true, tailOffset);
 	for (let index = 0; index < layout.entries.length; index += 1) {
 		const entryIndex = relocatedEntryIndices[index];
-		const original = entries[entryIndex];
-		const relocated = layout.entries[index];
-		// The metadata section is retained; so is its decoded tooling view.
-		relocated.metabuffer_start = original.metabuffer_start;
-		relocated.metabuffer_end = original.metabuffer_end;
-		relocated.imgmeta = original.imgmeta;
-		relocated.texturemeta = original.texturemeta;
-		relocated.audiometa = original.audiometa;
-		relocated.sourcemeta = original.sourcemeta;
-		entries[entryIndex] = relocated;
+		entries[entryIndex] = layout.entries[index];
 	}
 	if (assetEdits !== undefined && editedAssetCount !== assetEdits.length) {
 		for (let editIndex = 0; editIndex < assetEdits.length; editIndex += 1) {
@@ -181,158 +165,36 @@ export function buildBlua32Tail(
 		changes,
 	);
 	const entries: RomAsset[] = publicAssets.entries;
-	const systemImage = linked.domain === 'system';
-	let metadataOffset = header.metadataOffset;
-	let manifestOffset = header.manifestOffset;
-	let toolingOffset = publicAssets.nextOffset;
-	if (systemImage) {
-		if (header.metadataLength !== 0) {
-			metadataOffset = toolingOffset;
-			const metadataDelta = metadataOffset - header.metadataOffset;
-			for (let index = 0; index < entries.length; index += 1) {
-				const entry = entries[index];
-				if (entry.metabuffer_start != null) {
-					entry.metabuffer_start += metadataDelta;
-					entry.metabuffer_end! += metadataDelta;
-				}
-			}
-			toolingOffset = alignRomAssetOffset(metadataOffset + header.metadataLength);
-		} else {
-			metadataOffset = 0;
-		}
-		if (header.manifestLength !== 0) {
-			manifestOffset = toolingOffset;
-			toolingOffset = alignRomAssetOffset(manifestOffset + header.manifestLength);
-		} else {
-			manifestOffset = 0;
-		}
-	}
-	const symbolsPayload = encodeBlua32SymbolsImage(linked.symbols);
-	const toolingAssets: RomAsset[] = [{
-		resid: BLUA32_SYMBOLS_IMAGE_ID,
-		type: 'code',
-		buffer: symbolsPayload,
-	}];
-	const toolingLayout = layoutRomAssetPayloads(toolingAssets, true, toolingOffset);
-	entries.push({
-		resid: BLUA32_IMAGE_ID,
-		type: 'code',
-		start: imageOffset,
-		end: imageEnd,
-	});
-	entries.push(...toolingLayout.entries);
+	entries.push({ resid: BLUA32_IMAGE_ID, type: 'code', start: imageOffset, end: imageEnd });
+	let payloadByteCount = Math.max(imageEnd, publicAssets.payloadEnd);
 	let diagnosticDirectoryOffset = 0;
-	let toolingPayloadEnd = toolingLayout.payloadEnd;
-	let toolingNextOffset = toolingLayout.nextOffset;
-	let diagnosticLayout: RomAssetPayloadLayout | null = null;
+	let diagnostics: Uint8Array | undefined;
 	if (diagnosticSources) {
-		const packedEntryBySourcePath = new Map<string, RomAsset>();
-		for (let index = 0; index < publicAssets.entries.length; index += 1) {
-			const entry = publicAssets.entries[index];
-			if (entry.type === 'lua' && entry.source_path) {
-				packedEntryBySourcePath.set(entry.source_path, entry);
-			}
-		}
-		const relocatedSourceBytesByOffset = new Map<number, Uint8Array>();
-		for (let index = 0; index < publicAssets.ranges.length; index += 1) {
-			const range = publicAssets.ranges[index];
-			relocatedSourceBytesByOffset.set(range.start, range.buffer);
-		}
-		const packedSources = new Map<string, PackedBlua32DiagnosticSource>();
-		for (const [rangePath, source] of diagnosticSources) {
-			const entry = packedEntryBySourcePath.get(source.displayPath);
-			if (!entry) {
-				continue;
-			}
-			const relocatedBytes = relocatedSourceBytesByOffset.get(entry.start!);
-			packedSources.set(rangePath, {
-				offset: entry.start!,
-				bytes: relocatedBytes
-					? relocatedBytes
-					: layer.bytes.subarray(entry.start!, entry.end!),
-			});
-		}
-		diagnosticDirectoryOffset = toolingNextOffset;
-		const diagnosticPayload = encodeBlua32DiagnosticDirectory({
-			directoryOffset: diagnosticDirectoryOffset,
-			image: linked.layout,
-			symbols: linked.symbols,
-			sources: diagnosticSources,
-			packedSources,
+		diagnosticDirectoryOffset = alignRomAssetOffset(payloadByteCount);
+		diagnostics = encodeBlua32DiagnosticDirectory({
+			image: linked.layout, symbols: linked.symbols, sources: diagnosticSources,
 		});
-		diagnosticLayout = layoutRomAssetPayloads([{
-			resid: BLUA32_DIAGNOSTICS_IMAGE_ID,
-			type: 'code',
-			buffer: diagnosticPayload,
-		}], true, diagnosticDirectoryOffset);
-		entries.push(...diagnosticLayout.entries);
-		toolingPayloadEnd = diagnosticLayout.payloadEnd;
-		toolingNextOffset = diagnosticLayout.nextOffset;
+		payloadByteCount = diagnosticDirectoryOffset + diagnostics.byteLength;
+		entries.push({ resid: BLUA32_DIAGNOSTICS_IMAGE_ID, type: 'code', start: diagnosticDirectoryOffset, end: payloadByteCount });
 	}
-
 	finalizePackedRomAssets(entries);
-	const toc = encodeRomToc({
-		entries,
-		projectRootPath: layer.index.projectRootPath,
-	});
-	const tocOffset = toolingNextOffset;
-	const payloadByteCount = tocOffset + toc.byteLength;
 	const romCapacity = layer.id === 'system' ? SYSTEM_ROM_SIZE : CART_ROM_SIZE;
 	if (payloadByteCount > romCapacity) {
 		throw new Error(`ROM payload exceeds the ${romCapacity}-byte ${layer.id} ROM window.`);
 	}
 
 	const payload = new Uint8Array(payloadByteCount);
-	payload.set(layer.bytes.subarray(
-		0,
-		layer.id === 'system'
-			? payloadByteCount
-			: imageOffset,
-	));
+	payload.set(layer.bytes.subarray(0, imageOffset));
 	payload.set(linked.bytes, imageOffset);
 	for (let index = 0; index < publicAssets.ranges.length; index += 1) {
 		const range = publicAssets.ranges[index];
 		payload.set(range.buffer, range.start);
 	}
-	if (systemImage) {
-		if (header.metadataLength !== 0) {
-			payload.set(
-				layer.bytes.subarray(
-					header.metadataOffset,
-					header.metadataOffset + header.metadataLength,
-				),
-				metadataOffset,
-			);
-		}
-		if (header.manifestLength !== 0) {
-			payload.set(
-				layer.bytes.subarray(
-					header.manifestOffset,
-					header.manifestOffset + header.manifestLength,
-				),
-				manifestOffset,
-			);
-		}
-	}
-	for (let index = 0; index < toolingLayout.ranges.length; index += 1) {
-		const range = toolingLayout.ranges[index];
-		payload.set(range.buffer, range.start);
-	}
-	if (diagnosticLayout) {
-		for (let index = 0; index < diagnosticLayout.ranges.length; index += 1) {
-			const range = diagnosticLayout.ranges[index];
-			payload.set(range.buffer, range.start);
-		}
-	}
-	payload.set(toc, tocOffset);
+	if (diagnostics) payload.set(diagnostics, diagnosticDirectoryOffset);
 	writeCartRomHeader(payload, {
 		...header,
 		headerSize: CART_ROM_HEADER_SIZE,
-		metadataOffset,
-		manifestOffset,
-		tocOffset,
-		tocLength: toc.byteLength,
-		dataLength: toolingPayloadEnd - header.dataOffset,
+		dataLength: payloadByteCount - header.dataOffset,
 		blua32ImageByteCount: linked.bytes.byteLength,
 		blua32StartupFunctionAddress: linked.startupFunctionAddress,
 		blua32IrqFunctionAddress: linked.irqFunctionAddress,
@@ -346,6 +208,7 @@ export function buildBlua32Tail(
 		id: layer.id,
 		index: {
 			...layer.index,
+			symbols: linked.symbols,
 			entries,
 		},
 		bytes: payload,

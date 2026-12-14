@@ -2,7 +2,7 @@ local ball_flags<const> = require('rules/ball_flags')
 local geo<const> = require('game/geometry')
 local words<const> = require('game/words')
 local s16<const> = words.signed16
-local table_base<const>: *u16 = require('cartlib/rom_dir').resource('ic_lens').addr
+local table_base<const>: *u16 = require('bmsx/assets').bin_ic_lens_addr
 -- 68e4..6970: 79d8 indexes the reverse quarter-wave at 255-angle.
 -- Only a change of lens requires new projection coefficients.
 local latch<const> = function(c)
@@ -63,10 +63,6 @@ local field_edge<const> = function(c,y,rim)
 		if d<=0 or words.divu((n*c.projected_height)<<16,d)>=distance then hi=n else lo=n+1 end
 	end
 	c.edge=lo-1
-	if lo<224 then
-		local sc<const> = c.base+c.edge*c.slope
-		c.wall_dy=words.divu(-1,sc+c.slope)
-	end
 	return c.edge
 end
 -- 16b78..16e24: regular play follows the previous tick's holder or the

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
@@ -20,7 +21,7 @@ local max_tiles<const> = schoorsteen_ray_initial_tiles
 	+ schoorsteen_ray_growth_updates * schoorsteen_ray_growth_tiles
 local contraction_updates<const> = schoorsteen_ray_growth_updates + 1
 local new_ray_strip<const> = tile_strip_component.factory({
-	imgid = assets_schoorsteen_ray,
+	imgid = rom.image_schoorsteen_ray_addr,
 	step_x = 0,
 	step_y = -schoorsteen_ray_tile_size,
 	first_tile = initial_first_tile,

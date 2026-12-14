@@ -30,7 +30,7 @@ export function buildLuaSourceAssetChanges(
 		const source = readWorkspaceLuaSourceText(registry, record);
 		const compiledSource = installedSources.get(record.module_path);
 		const installed = compiledSource !== undefined ? compiledSource
-			: packed === undefined ? undefined : utf8FatalDecoder.decode(layer.bytes.subarray(packed.start, packed.end));
+			: packed === undefined ? undefined : utf8FatalDecoder.decode(packed.buffer!);
 		if (source === installed && packed?.program_module === programModule) continue;
 		const asset: RomAsset = {
 			resid: record.resid, type: 'lua',

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local actioneffects<const> = require('cartlib/actioneffects')
 local actioneffect_component<const> = require('cartlib/actioneffects/actioneffect_component')
 local ballistic_movement_component<const> = require('cartlib/physics/ballistic_movement_component')
@@ -64,7 +65,7 @@ function zak_foe:enter_jumping()
 		0,
 		zak_foe_vertical_acceleration_px_per_second_squared
 	)
-	self.sprite_component:set_imgid(assets_zak_foe_jump)
+	self.sprite_component:set_imgid(rom.image_zak_foe_jump_addr)
 end
 
 function zak_foe:update_jumping()
@@ -107,7 +108,7 @@ function zak_foe:enter_recovering()
 	motion.fraction_y = 0
 	local next_y<const> = self.ground_y
 	self:set_global_position(pose_x, next_y)
-	self.sprite_component:set_imgid(assets_zak_foe_recover)
+	self.sprite_component:set_imgid(rom.image_zak_foe_recover_addr)
 end
 
 local define_fsm<const> = function()
@@ -116,7 +117,7 @@ local define_fsm<const> = function()
 		states = {
 			prepare_jump = {
 				entering_state = function(self)
-					self.sprite_component:set_imgid(assets_zak_foe_stand)
+					self.sprite_component:set_imgid(rom.image_zak_foe_stand_addr)
 				end,
 				update = zak_foe.update_stationary,
 				timelines = {
@@ -181,7 +182,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_zak_foe_fsm }),
 		},
 		defaults = {
-			imgid = assets_zak_foe_stand,
+			imgid = rom.image_zak_foe_stand_addr,
 			order = zak_foe_draw_z,
 			max_health = zak_foe_health,
 			small_fry = true,

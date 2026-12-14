@@ -1,11 +1,14 @@
 import { valuePayload, valueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { nativeConformanceRunner } from '../helpers/native_conformance.mjs';
 import { test } from 'node:test';
 import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { compileLuaSource, runCompiledLua, materializeCpuCompletionValues, parseLuaChunk, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+
+const nativeRunner = nativeConformanceRunner('bmsx_cpu32_tests');
 
 test('scoped locals reuse the frame window, and O3 returns an existing argument directly', () => {
 	const source = `local function probe(t)\n${'do local x = 1 end\n'.repeat(256)}return t\nend\nreturn probe`;
@@ -83,13 +86,10 @@ return length, forwarded, other, escaped(), before, after, reads_from_capture(),
 		runGuestToHalt(cpu, budget);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}`);
 		const remaining = cpu.instructionBudgetRemaining;
-		const nativeRunner = process.env.BMSX_CPU32_RUNNER;
-		if (nativeRunner) {
-			const output = execFileSync(nativeRunner, ['--execute-rom', String(budget)],
-				{ input: image.romBytes, encoding: 'utf8' });
-			assert.equal(output, [`budget ${remaining} fault 0`,
-				...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));
-		}
+		const output = execFileSync(nativeRunner, ['--execute-rom', String(budget)],
+			{ input: image.romBytes, encoding: 'utf8' });
+		assert.equal(output, [`budget ${remaining} fault 0`,
+			...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));
 	}
 });
 
@@ -170,13 +170,10 @@ return ok, n, released, captured_ok, doubled, weak[1] ~= nil
 		assert.equal(runWithHostCollections(cpu, budget), 2);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}`);
 		const remaining = cpu.instructionBudgetRemaining;
-		const nativeRunner = process.env.BMSX_CPU32_RUNNER;
-		if (nativeRunner) {
-			const output = execFileSync(nativeRunner, ['--execute-rom', String(budget), '--collect-at-halt'],
-				{ input: image.romBytes, encoding: 'utf8' });
-			assert.equal(output, [`budget ${remaining} fault 0`,
-				...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));
-		}
+		const output = execFileSync(nativeRunner, ['--execute-rom', String(budget), '--collect-at-halt'],
+			{ input: image.romBytes, encoding: 'utf8' });
+		assert.equal(output, [`budget ${remaining} fault 0`,
+			...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));
 	}
 });
 

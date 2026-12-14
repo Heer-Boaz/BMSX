@@ -1,3 +1,7 @@
+local rom<const> = require('bmsx/assets')
+rodata cloud_frames: word[] = {
+	rom.image_cloud_1_addr, rom.image_cloud_2_addr,
+}
 local bt_result<const> = require('cartlib/behaviour_tree/result')
 local bt_running<const> = bt_result.running
 local bt_success<const> = bt_result.success
@@ -14,7 +18,7 @@ local cloud<const> = {}
 cloud.__index = cloud
 setmetatable(cloud, { __index = enemy_base })
 cloud.primary_sprite_factory = sprite_animation_component.factory({
-	frames = { 'cloud_1', 'cloud_2' },
+	frames = cloud_frames, frame_count = #cloud_frames,
 	frame_run = enemy_cloud_anim_switch_steps,
 	loop = true,
 })

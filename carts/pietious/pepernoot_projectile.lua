@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 -- pepernoot_projectile.lua
 -- player thrown projectile (pepernoot) — fires horizontally, disposes on
 -- collision with terrain, room bounds, or enemies.
@@ -80,7 +81,7 @@ local register_pepernoot_projectile_definition<const> = function()
 		},
 		defaults = {
 			order = 140,
-			imgid = 'pepernoot_16',
+			imgid = rom.image_pepernoot_16_addr,
 			owner_id = 'pietolon',
 			direction = 1,
 		},

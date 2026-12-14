@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 flow_room_transition_frames = 8
 flow_banner_prewait_frames = 32
 flow_world_banner_frames = 62
@@ -222,18 +223,18 @@ world_item_inventory = {
 }
 
 world_item_sprite = {
-	ammo = 'ammo',
-	ammofromrock = 'ammo',
-	life = 'item_health',
-	lifefromrock = 'item_health',
-	keyworld1 = 'world_key',
-	map_world1 = 'map',
-	halo = 'halo',
-	pepernoot = 'pepernoot_16',
-	spyglass = 'spyglass',
-	lamp = 'item_lamp',
-	schoentjes = 'schoentjes',
-	greenvase = 'item_greenvase',
+	ammo = rom.image_ammo_addr,
+	ammofromrock = rom.image_ammo_addr,
+	life = rom.image_item_health_addr,
+	lifefromrock = rom.image_item_health_addr,
+	keyworld1 = rom.image_world_key_addr,
+	map_world1 = rom.image_map_addr,
+	halo = rom.image_halo_addr,
+	pepernoot = rom.image_pepernoot_16_addr,
+	spyglass = rom.image_spyglass_addr,
+	lamp = rom.image_item_lamp_addr,
+	schoentjes = rom.image_schoentjes_addr,
+	greenvase = rom.image_item_greenvase_addr,
 }
 
 collision_world_layer = 1

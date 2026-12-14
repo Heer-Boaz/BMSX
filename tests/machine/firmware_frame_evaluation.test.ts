@@ -51,87 +51,29 @@ return exercise(0)
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueBool(true)]);
 });
 
-for (const optLevel of [3] as const) test(`packed names O${optLevel}: completion-call injection retains the selected PC and activation`, () => {
+for (const optLevel of [0, 3] as const) test(`physical O${optLevel}: nested monitor calls do not renumber the stopped stack without symbols`, () => {
 	const image = compileFrameEvaluationTest(`
-function named_completion_probe(index)
- local names, label = frame_bindings.resolve(index, 0)
- assert(names ~= nil and label == 'park' and names.value.available)
- local ok, result = repl.evaluate('value = value + 1; return value', '=completion-frame', 'frame', index, names)
+function probe(index)
+ local ok, pc, result = repl.evaluate('setreg(0, reg(0)+1); return pc, reg(0)', '=monitor', 'frame', index)
  assert(ok and result == 43)
- return true
+ return pc
 end
 local park = function(value, ...)
  halt_until_irq
  return value == 43
 end
 return park(42)
-`, optLevel);
+`, optLevel, false);
 	const { cpu } = createTestSystemCpu(image);
 	runGuestToHalt(cpu, 30_000_000);
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
-	cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.find('named_completion_probe')!), [valueInteger(depth - 1)]);
+	cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.find('probe')!), [valueInteger(depth - 1)]);
 	assert.equal(cpu.run(30_000_000), RunResult.Returned);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
-	assert.equal(cpu.getFrameDepth(), depth);
-	assert.equal(cpu.readFramePc(depth - 1), pc, 'lookup/evaluation did not advance the selected activation');
-	assert.equal(cpu.isHaltedUntilIrq(), false);
-	cpu.clearHaltUntilIrq();
-	runGuestToHalt(cpu, 30_000_000);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueBool(true)]);
-});
-
-for (const optLevel of [3] as const) test(`packed names O${optLevel}: a ROM without diagnostics reports missing coverage`, () => {
-	const { cpu } = createTestSystemCpu(compileFrameEvaluationTest(`
-local index<const> = frame_count(running_thread()) - 1
-local names, message = frame_bindings.resolve(index, 0)
-assert(names == nil and message == 'Frame symbols are unavailable.')
-local choices, message = frame_bindings.list(index)
-assert(choices == nil and message == 'Frame symbols are unavailable.')
-local ok, message = repl.evaluate_frame('unexpected_global_write = 1', '=no-symbols', index, 0)
-assert(not ok and message == 'Frame symbols are unavailable.' and getglobal('unexpected_global_write') == nil)
-return true
-`, optLevel, false));
-	runGuestToHalt(cpu, 30_000_000);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueBool(true)]);
-});
-
-for (const optLevel of [3] as const) test(`packed names O${optLevel}: enumerate active depths and evaluate a discovered stopped scope`, () => {
-	const { cpu } = createTestSystemCpu(compileFrameEvaluationTest(`
-function discover_stopped_scope(index)
- return pcall(function()
- local choices<const>, message<const> = frame_bindings.list(index)
- assert(choices ~= nil, message)
- local depth
- for at = 1, #choices, 2 do
-  if choices[at + 1] == 'inspect' then depth = choices[at] end
- end
- assert(depth ~= nil, 'discover the active source scope')
- local ok<const>, result<const> = repl.evaluate_frame('return offset', '=discovered-scope', index, depth)
- assert(ok and result == 42, 'frame result: ' .. tostring(result))
- return true
- end)
-end
-local exercise = function(value, ...)
- local inspect<const> = function(offset)
-  halt_until_irq
-  return offset + 1
- end
- return inspect(value)
-end
-return exercise(42)
-`, optLevel));
-	runGuestToHalt(cpu, 30_000_000);
-	assert.equal(cpu.isHaltedUntilIrq(), true);
-	const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
-	cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.find('discover_stopped_scope')!), [valueInteger(depth - 1)]);
-	assert.equal(cpu.run(30_000_000), RunResult.Returned);
-	const values = materializeCpuCompletionValues(cpu);
-	assert.deepEqual(values, [valueBool(true), valueBool(true)], values.map(value => valueToString(value, cpu.stringPool)).join('\t'));
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(pc)]);
 	assert.equal(cpu.getFrameDepth(), depth);
 	assert.equal(cpu.readFramePc(depth - 1), pc);
-	assert.equal(cpu.isHaltedUntilIrq(), false);
 	cpu.clearHaltUntilIrq();
 	runGuestToHalt(cpu, 30_000_000);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueInteger(43)]);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueBool(true)]);
 });

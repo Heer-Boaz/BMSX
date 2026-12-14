@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 local velocity_component<const> = require('cartlib/physics/velocity_component')
 local enemy_base<const> = require('enemies/enemy_base')
@@ -25,7 +26,7 @@ function staffspawn.register()
 			speed_y_num = 0,
 			speed_den = 1,
 			order = 250,
-			imgid = 'staffspawn',
+			imgid = rom.image_staffspawn_addr,
 			damage = 2,
 			max_health = 1,
 			health = 1,

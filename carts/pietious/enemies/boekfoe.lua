@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 require('constants')
 local bt_result<const> = require('cartlib/behaviour_tree/result')
@@ -15,7 +16,7 @@ function boekfoe:ctor()
 end
 
 function boekfoe.open_cover(self)
-	self.sprite_component:set_imgid('boekfoe_open')
+	self.sprite_component:set_imgid(rom.image_boekfoe_open_addr)
 	self.sprite_component.flip_h = self.direction == 'left'
 	return bt_success
 end
@@ -40,7 +41,7 @@ function boekfoe.spawn_paper(self)
 end
 
 function boekfoe.close_cover(self)
-	self.sprite_component:set_imgid('boekfoe_closed')
+	self.sprite_component:set_imgid(rom.image_boekfoe_closed_addr)
 	self.sprite_component.flip_h = self.direction == 'left'
 	return bt_success
 end
@@ -115,7 +116,7 @@ function boekfoe.register()
 		components = { enemy_base.new_collider, bt_component.factory(tree_id) },
 		defaults = {
 			order = 250,
-			imgid = 'boekfoe_closed',
+			imgid = rom.image_boekfoe_closed_addr,
 			damage = 4,
 			max_health = 6,
 			health = 6,

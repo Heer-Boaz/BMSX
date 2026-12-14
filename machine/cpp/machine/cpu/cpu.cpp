@@ -387,14 +387,14 @@ bool CPU::readFunctionRecord(Blua32ExecutionImage& image, u32 address) {
 	}
 	// A record outside the published directory latches code in main RAM (the
 	// BIOS load() compiler). Its words are verified as they are prepared.
-	if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1u)) != 0u || !m_memory.isMappedRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
+	if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1u)) != 0u || !m_memory.isRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
 	const u8* record = m_memory.ramData() + (address - RAM_BASE);
 	latch.entry = FunctionEntry::fromRecord(record);
 	latch.upvalueTableAddress = readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
 	latch.upvalueCount = readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 	const u32 codeAddress = latch.entry.codeAddress, codeByteCount = latch.entry.codeByteCount;
 	return codeByteCount != 0u && ((codeAddress | codeByteCount) & (INSTRUCTION_BYTES - 1u)) == 0u
-		&& m_memory.isMappedRamRange(codeAddress, codeByteCount);
+		&& m_memory.isRamRange(codeAddress, codeByteCount);
 }
 
 bool CPU::readFunctionRecordOnBus(Blua32ExecutionImage& ambientExecutionImage, u32 address) {

@@ -5,7 +5,7 @@ import { crc32 } from 'node:zlib';
 import { createCanvas, loadImage } from 'canvas';
 import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { quotePosixArgument } from '../lib/cli_arguments';
-import { RomArtifactStore, romBuildKey } from '../rompacker/artifacts';
+import { RomArtifactStore } from '../rompacker/artifacts';
 
 export type MiniGame = { target: string; code: string; title: string; icon: string; artifact?: string };
 export type MiniProfile = { console: string; collection: string; folder: string; games: readonly MiniGame[] };
@@ -36,20 +36,21 @@ export async function prepareMiniPackage(options: {
 	store: RomArtifactStore; coreDirectory: string; hostDirectory: string;
 }): Promise<MiniPackage> {
 	const { repository, directory, profile, store } = options;
-	const current = await Promise.all([...new Set((await store.currentArtifacts()).values())].map(id => store.read(id)));
+	const current = await store.currentArtifacts();
 	const selected: RomArtifact[] = [];
 	for (const game of profile.games) {
 		if (game.artifact !== undefined) { selected.push(await store.read(game.artifact)); continue; }
-		const artifact = current.find(artifact => artifact.target === game.target && artifact.cart !== undefined
-			&& !artifact.cart.recipe.debug && artifact.cart.recipe.optLevel === 3
-			&& artifact.cart.recipe.projectRoot === `carts/${game.target}`);
+		const artifact = current.find(artifact => artifact.target === game.target && artifact.recipe.domain === 'cart'
+			&& !artifact.recipe.debug && artifact.recipe.optLevel === 3
+			&& artifact.recipe.projectRoot === `carts/${game.target}`);
 		if (artifact === undefined) throw new Error(`Build the Release cartridge ${game.target} first, or use --build.`);
 		selected.push(artifact);
 	}
 	const core = await realpath(options.coreDirectory), host = await realpath(options.hostDirectory);
 	const coreAcceptance = await readFile(join(core, 'acceptance.txt'), 'utf8');
-	const bios = selected[0].system.outputs.find(output => output.file.endsWith('.rom'))!;
-	if (selected.some(artifact => artifact.system.outputs.find(output => output.file.endsWith('.rom'))!.digest !== bios.digest)
+	const systems = await Promise.all([...new Set(selected.map(cart => cart.systemId!))].map(id => store.read(id)));
+	const bios = systems[0].outputs.find(output => output.file.endsWith('.rom'))!;
+	if (systems.some(artifact => artifact.outputs.find(output => output.file.endsWith('.rom'))!.digest !== bios.digest)
 		|| !coreAcceptance.split('\n').includes(`input_sha256=${bios.digest} system/bmsx-bios.rom`)) {
 		throw new Error('The selected carts and accepted core require different BIOS builds. Rebuild them together with --build.');
 	}
@@ -63,12 +64,12 @@ export async function prepareMiniPackage(options: {
 	await stage('root/bmsx_libretro_host', await readFile(join(host, 'bmsx_libretro_host')));
 	await stage('root/bmsx_snesmini_input', await readFile(join(host, 'bmsx_snesmini_input')));
 	await stage('root/bmsx_libretro.so', await readFile(join(core, 'libretro_bmsx.so')));
-	await stage('root/bmsx-bios.rom', await readFile(join(store.directory(selected[0].id), bios.file)));
+	await stage('root/bmsx-bios.rom', await readFile(join(store.directory(systems[0].id), bios.file)));
 	const storage = `/var/lib/hakchi/games/${profile.console}/.storage`;
 	const receipts: { target: string; artifact: string }[] = [];
 	for (let index = 0; index < profile.games.length; ++index) {
 		const game = profile.games[index], artifact = selected[index];
-		const output = artifact.cart!.outputs.find(output => output.file.endsWith('.rom'))!;
+		const output = artifact.outputs.find(output => output.file.endsWith('.rom'))!;
 		const rom = basename(output.file), bytes = await readFile(join(store.directory(artifact.id), output.file));
 		const metadata = Buffer.from(JSON.stringify({ System: 'BMSX', Core: '', OriginalFilename: rom,
 			OriginalCrc32: crc32(bytes), CustomCoverArt: true }, null, 2) + '\n');
@@ -92,7 +93,6 @@ export async function prepareMiniPackage(options: {
 			Buffer.from(renderCloverDesktop(game, storage)));
 		result.saves.push(`/var/saves/${game.code}`);
 		receipts.push({ target: game.target, artifact: artifact.id });
-		await store.retain(`publications/snesmini/${romBuildKey([profile.console, game.target])}`, artifact.id);
 	}
 	await writeFile(join(directory, 'package.json'), JSON.stringify({ games: receipts, files: result.files,
 		core: coreAcceptance, host: await readFile(join(host, 'acceptance.txt'), 'utf8') }, null, 2) + '\n');

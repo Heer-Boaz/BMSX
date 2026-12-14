@@ -17,8 +17,8 @@ local stadium<const> = require('video/stadium')
 local goal_mesh<const> = require('video/stadium_planes').goal_mesh
 local art<const> = require('video/indexed')
 local special<const> = require('video/special_shot')
-local rom<const> = require('cartlib/rom_dir')
-local ball_spin<const>: *u8 = rom.resource('ic_ball_spin').addr
+local rom<const> = require('bmsx/assets')
+local ball_spin<const>: *u8 = rom.bin_ic_ball_spin_addr
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 
 local field<const> = require('video/field')
@@ -45,7 +45,8 @@ local draw<const> = function(component,batch)
 	local f<const> = game.result
 	local g<const> = game.special
 	local dimmed<const> = f and f.portrait>=0
-	local ink<const> = art.lighting(g and g.light or (dimmed and 80 or 128))
+	local light<const> = g and g.light or (dimmed and 80 or 128)
+	art.lighting(light)
 	local hud_tint<const> = dimmed and 0xffa0a0a0 or 0xffffffff
 	if f and (f.scene==finish.game_over or f.scene==finish.attract) then
 		film.release();art.lighting(128)
@@ -55,7 +56,8 @@ local draw<const> = function(component,batch)
 		if f.age>=19 and not f.dark and not f.retired then
 			local level<const> = math.min(8,15-((f.mixer>>8)&15))<<4
 			if level~=0 then
-				field.draw(game,batch,false,art.lighting(level))
+				art.lighting(level)
+				field.draw(game,batch,false,level)
 				film.draw(batch,game,f,level)
 			end
 		end
@@ -66,14 +68,14 @@ local draw<const> = function(component,batch)
 		card.draw(batch,game);return
 	end
 	if game.shootout then
-		field.draw(game,batch,true,ink);shootout.draw(batch,game,hud_tint);scoreboard.draw(batch,game,hud_tint)
+		field.draw(game,batch,true,light);shootout.draw(batch,game,hud_tint);scoreboard.draw(batch,game,hud_tint)
 		if f and f.portrait>=0 then result_screen.on_pitch(batch,f) end
 		return
 	end
 	if g and g.light==0 then
 		art.lighting(128);special.draw(batch,g);scoreboard.draw(batch,game);return
 	end
-	field.draw(game,batch,false,ink)
+	field.draw(game,batch,false,light)
 	if game.tick<0 then
 		scoreboard.draw(batch,game);return
 	end

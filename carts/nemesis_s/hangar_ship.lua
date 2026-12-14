@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 local sprite_component<const> = require('cartlib/component/sprite_component')
 local sprite_object<const> = require('cartlib/sprite')
@@ -19,13 +20,13 @@ function hangar_ship.register()
 		def_id = hangar_ship.definition_id,
 		class = ship,
 		defaults = {
-			imgid = 'title_startup_metalion',
+			imgid = rom.image_title_startup_metalion_addr,
 			order = 3,
 		},
 		components = {
 			-- The ship body is behind the hangar lip; its exhaust is in front.
 			sprite_component.factory({
-				id_local = 'burst', imgid = 'title_startup_metalion', order = 5,
+				id_local = 'burst', imgid = rom.image_title_startup_metalion_addr, order = 5,
 			}),
 		},
 	})

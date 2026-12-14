@@ -5,7 +5,7 @@ local camera<const> = require('video/camera')
 local claim<const> = require('services/possession').claim_for_restart
 local sound<const> = require('game/sound')
 local wait<const> = coroutine.yield
-local data<const> = require('cartlib/rom_dir').resource('ic_special').addr
+local data<const> = require('bmsx/assets').bin_ic_special_addr
 local poses<const>: *u16 = data
 local costumes<const>: *u8 = data+136
 

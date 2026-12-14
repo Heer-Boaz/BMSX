@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local scene_library<const> = require('cartlib/world/scene_library')
 local scene<const> = { id = 'pietious.lithograph' }
 
@@ -9,7 +10,7 @@ function scene.register()
 				definition_id = 'pietious.sprite',
 				x = 32, y = 48,
 				options = {
-					imgid = 'lithograph_mode',
+					imgid = rom.image_lithograph_mode_addr,
 					id = 'lithograph.background',
 					space_id = 'lithograph',
 				},

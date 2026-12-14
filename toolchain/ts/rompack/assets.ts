@@ -1,9 +1,11 @@
+import type { Blua32SymbolsImage } from './blua32_symbols';
 import type {
 	AssetId,
-	RomTocEntry,
-} from '../../../machine/ts/rompack/toc';
+	AssetEntry,
+} from './asset_entry';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
-import { hashAssetId } from '../../../machine/ts/rompack/tokens';
+import { hashAssetId } from './tokens';
+import type { RomDocument } from './rom_data';
 import type { ModelAsset } from './model';
 import type { CartManifest } from '../../../machine/ts/rompack/manifest';
 
@@ -14,7 +16,7 @@ export function assetIdFromSourceName(name: string): AssetId {
 	return name.replace(/\s+/g, '').toLowerCase();
 }
 
-export type StructuredTextAsset = ({ readonly type: 'aem' } | { readonly type: 'data' } | { readonly type: 'collision_map' }) & {
+export type StructuredTextAsset = ({ readonly type: 'data' } | { readonly type: 'collision_map' }) & {
 	readonly resid: AssetId;
 	readonly format: 'yaml' | 'json';
 };
@@ -35,7 +37,7 @@ export function structuredTextAssetFromPath(path: string): StructuredTextAsset |
 	if (format === 'yaml' && name.endsWith('.collision')) {
 		return { type: 'collision_map', resid: name.slice(0, -'.collision'.length), format };
 	}
-	return { type: name.includes('.aem') ? 'aem' : 'data', resid: name.replace(/\..*$/, ''), format };
+	return { type: 'data', resid: name.replace(/\..*$/, ''), format };
 }
 
 export interface AudioMeta {
@@ -79,22 +81,24 @@ export interface SourceMeta {
 	readonly text: string;
 }
 
-export type RomAsset = Omit<RomTocEntry, 'id_token_lo' | 'id_token_hi' | 'program_module'> & {
+export type RomAsset = Omit<AssetEntry, 'id_token_lo' | 'id_token_hi' | 'program_module'> & {
 	id_token_lo?: number;
 	id_token_hi?: number;
 	program_module?: boolean;
 	buffer?: Uint8Array;
 	model_texture_buffer?: Uint8Array;
 	collision_bin_buffer?: Uint8Array;
+	geometryBytes?: number;
 	imgmeta?: ImgMeta;
 	texturemeta?: TextureMeta;
 	audiometa?: AudioMeta;
 	sourcemeta?: SourceMeta;
+	document?: RomDocument;
 	payload_id?: RomImageDomain;
 };
 
-/** A physical TOC entry, enriched in place with tooling metadata. */
-export type PackedRomAsset = RomTocEntry & RomAsset;
+/** An entry in the build index, not part of the installed machine image. */
+export type PackedRomAsset = AssetEntry & RomAsset;
 
 export type RomLuaAsset = RomAsset & {
 	src: string;
@@ -104,6 +108,7 @@ export type RomLuaAsset = RomAsset & {
 };
 
 export type CartridgeIndex = {
+	symbols?: Blua32SymbolsImage;
 	entries: RomAsset[];
 	projectRootPath: string;
 	cart_manifest: CartManifest | null;
@@ -113,7 +118,7 @@ export type PackedCartridgeIndex = Omit<CartridgeIndex, 'entries'> & {
 	entries: PackedRomAsset[];
 };
 
-/** Complete an owned producer directory before publishing its physical TOC. */
+/** Complete an owned producer directory before publishing the tooling index. */
 export function finalizePackedRomAssets(entries: RomAsset[]): asserts entries is PackedRomAsset[] {
 	for (const entry of entries) {
 		if (entry.id_token_lo === undefined || entry.id_token_hi === undefined) {
@@ -132,7 +137,6 @@ export type RomToolingPackage = {
 	data: Record<AssetId, unknown>;
 	bin: Record<AssetId, RomAsset>;
 	collision_shape: Record<AssetId, RomAsset>;
-	audioevents: Record<AssetId, Record<string, unknown>>;
 	project_root_path: string;
 	cart_manifest: CartManifest | null;
 };

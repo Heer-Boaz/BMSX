@@ -1,3 +1,4 @@
+import type { SceneAssetSources } from './asset_sources';
 import { LuaSyntaxKind, LuaTableFieldKind } from '../../../../toolchain/ts/lua/syntax/ast';
 import type { LuaWrittenExpression } from '../../../../toolchain/ts/lua/semantic/written_sources';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
@@ -10,7 +11,7 @@ export type SceneSpriteAnimationSource = {
 /** Factory-captured initial images. No clock, playback or instance is created. */
 export class SceneSpriteAnimationSources {
 	private readonly sources = new WeakMap<LuaWrittenExpression, SceneSpriteAnimationSource | undefined>();
-	public constructor(private readonly reader: LuaSourceReader) {}
+	public constructor(private readonly reader: LuaSourceReader, private readonly assets: SceneAssetSources) {}
 	public read(definition: LuaWrittenExpression): SceneSpriteAnimationSource | undefined {
 		if (this.sources.has(definition)) return this.sources.get(definition);
 		this.sources.set(definition, undefined);
@@ -39,6 +40,6 @@ export class SceneSpriteAnimationSources {
 	}
 	private firstFrame(definition: LuaWrittenExpression): string | undefined {
 		const source = this.reader.member(definition.file, definition.expression, 'frames');
-		return source === undefined ? undefined : this.reader.sequence(source.file, source.expression, 'string')?.[0];
+		return source === undefined ? undefined : this.assets.firstFrame(source);
 	}
 }

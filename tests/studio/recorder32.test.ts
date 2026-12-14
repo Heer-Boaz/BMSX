@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { nativeConformanceRunner } from '../helpers/native_conformance.mjs';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/run_result';
@@ -13,6 +14,8 @@ import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { RECORDER32_BOOT_SOURCE, RECORDER32_INITIALIZE, RECORDER32_MODULES, RECORDER32_ROM_SOURCE } from '../helpers/recorder32';
 import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+
+const nativeRunner = nativeConformanceRunner('bmsx_cpu32_tests');
 
 const sources = RECORDER32_MODULES.map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') }));
 sources.push({ path: 'test/boot', source: RECORDER32_BOOT_SOURCE });
@@ -109,8 +112,6 @@ for(const optLevel of [0,3] as const) test(`recorder32 O${optLevel}: physical RO
 	assert.equal(cpu.run(budget),RunResult.Halted);
 	const results=materializeCpuCompletionValues(cpu);
 	assert.deepEqual(results,[v.valueBool(true),v.valueInteger(24),v.valueInteger(9),v.valueInteger(4),v.valueInteger(9),v.valueInteger(4)]);
-	if(process.env.BMSX_CPU32_RUNNER) {
-		const expected=[`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value=>`${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n')+'\n';
-		assert.equal(execFileSync(process.env.BMSX_CPU32_RUNNER,['--execute-rom',String(budget)],{input:image.romBytes,encoding:'utf8'}),expected);
-	}
+	const expected=[`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value=>`${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n')+'\n';
+	assert.equal(execFileSync(nativeRunner,['--execute-rom',String(budget)],{input:image.romBytes,encoding:'utf8'}),expected);
 });

@@ -1,4 +1,4 @@
-local roster<const> = require('cartlib/rom_dir').resource('ic_player_info').addr
+local roster<const> = require('bmsx/assets').bin_ic_player_info_addr
 -- Each match owns one FIX presentation. 2a148 writes these values once;
 -- a late join, possession switch or change of stats does not edit the text.
 local publish<const> = function(match,footballer)

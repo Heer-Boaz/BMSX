@@ -18,16 +18,14 @@ end
 function surface_component:set_imgid(imgid)
 	self.imgid = imgid
 	if imgid then
-		local source<const> = image.resolve(imgid)
-		self._source = source
-		self._tiles = source._tiles
-		if source._tiles ~= nil then
+		local source<const>: *gx_image = imgid
+		self._tiles = source.tiles
+		if source.tiles ~= 0 then
 			self:set_draw_function(surface_component.draw_visual)
 		else
 			self:set_draw_function(surface_component.draw_image_visual)
 		end
 	else
-		self._source = nil
 		self._tiles = nil
 		self:set_draw_function(nil)
 	end
@@ -35,13 +33,13 @@ end
 
 function surface_component:draw_image_visual(draw)
 	self:resolve_pose()
-	local source<const> = self._source
+	local source<const>: *gx_image = self.imgid
 	if self._translation_only then
-		source:draw(draw, self.wox, self.woy, self.color, 0, 0)
+		image.draw(source, draw, self.wox, self.woy, self.color, 0, 0)
 	else
-		source:draw_affine(draw, self.wox, self.woy,
-			self.wxx*source.width, self.wxy*source.width,
-			self.wyx*source.height, self.wyy*source.height, 0, self.color, 0)
+		image.draw_affine(source, draw, self.wox, self.woy,
+			self.wxx*(source.size & 0xffff), self.wxy*(source.size & 0xffff),
+			self.wyx*(source.size >> 16), self.wyy*(source.size >> 16), 0, self.color, 0)
 	end
 end
 

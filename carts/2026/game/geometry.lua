@@ -1,7 +1,7 @@
-local rom<const> = require('cartlib/rom_dir')
+local rom<const> = require('bmsx/assets')
 local words<const> = require('game/words')
 local s16<const> = words.signed16
-local address<const> = rom.resource('ic_geometry').addr
+local address<const> = rom.bin_ic_geometry_addr
 local cos<const>: *u16 = address
 local octants<const>: *u8 = address+512
 

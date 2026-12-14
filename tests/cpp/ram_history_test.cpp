@@ -31,9 +31,9 @@ int main() {
 	RamHistory::PageMap first, second, branch;
 	archive.capture(memory, nullptr, first);
 	memory.clearMappedPageWriteWatches();
-	constexpr u32 code = DYNAMIC_RAM_BASE - RAM_BASE + 0x80u;
-	constexpr u32 dma = DYNAMIC_RAM_BASE - RAM_BASE + 0x3ffcu;
-	constexpr u32 mirror = DYNAMIC_RAM_BASE - RAM_BASE + 0x71f0u;
+	constexpr u32 code = 0x80u;
+	constexpr u32 dma = 0x3ffcu;
+	constexpr u32 mirror = 0x71f0u;
 	require(!watches.anyWatched() && !watches.anyWatched(code, 4), "history does not act as a code watch");
 	watches.armCodeRange(code, 8);
 	memory.writeU32(RAM_BASE + code + 8, 7);

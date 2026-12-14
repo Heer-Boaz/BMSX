@@ -49,7 +49,7 @@ import { GX_GPU_READBACK_PENDING } from '../../machine/ts/machine/devices/gx/gpu
 import { Machine } from '../../machine/ts/machine/machine';
 import { captureMachineSaveState, captureMachineState, restoreMachineSaveState, restoreMachineState } from '../../machine/ts/machine/save_state';
 import { Memory } from '../../machine/ts/machine/memory/memory';
-import { CART_ROM_BASE, IO_WORD_SIZE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, IO_WORD_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
@@ -958,8 +958,8 @@ test('CPU mapped bus errors enter the system exception vector without committing
 });
 
 test('CPU mapped memory accepts byte addresses and four-byte-aligned f64 addresses', () => {
-	const byteAddress = DYNAMIC_RAM_BASE + 0x101;
-	const f64Address = DYNAMIC_RAM_BASE + 0x104;
+	const byteAddress = RAM_BASE + 0x101;
+	const f64Address = RAM_BASE + 0x104;
 	const code = new Uint8Array(7 * INSTRUCTION_BYTES);
 	writeAD(code, 0, Bc.LOADK, 0, 0);
 	writeABC(code, 1, Bc.LDU8, 1, 0, 0);
@@ -990,7 +990,7 @@ test('CPU mapped memory accepts byte addresses and four-byte-aligned f64 address
 });
 
 test('CPU address errors vector before any mapped-memory bus cycle or destination commit', () => {
-	const alignedAddress = DYNAMIC_RAM_BASE + 0x100;
+	const alignedAddress = RAM_BASE + 0x100;
 	const faultAddress = alignedAddress + 1;
 	const cases = [
 		{ name: 'LOAD_MEM_D u16', op: Bc.LDU16, operandC: 0, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD },

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local portraits<const> = require('content/portraits')
 local art<const> = require('video/indexed')
@@ -7,42 +8,22 @@ local announcements<const> = require('content/announcements')
 local digits<const> = announcements.digits
 local hud<const> = require('content/hud')
 local credits_font<const> = require('content/selection').credits
-local image<const> = require('cartlib/gx/image')
-local list<const> = require('cartlib/gx/command_list')
-
 local finish<const> = require('game/full_time')
 
 local credit_panel<const> = function(batch,x,credits,tick)
-	images.panel(batch,'hud_vacant',x,16,48,32,0)
+	images.panel(batch,rom.image_hud_vacant_addr,x,16,48,32,0)
 	-- 1e38e: the World cabinet alternates CREDIT and INSERT COIN
 	-- on its free-running 128-tick clock. A coin offers PUSH START.
 	if (tick&127)<(credits==0 and 30 or 48) then
-		images.panel(batch,'hud_credit',x,24,48,8,0)
+		images.panel(batch,rom.image_hud_credit_addr,x,24,48,8,0)
 		images.panel(batch,credits_font[0],x+16,32,8,8,0)
 		images.panel(batch,credits_font[credits],x+24,32,8,8,0)
-	else images.panel(batch,credits~=0 and 'hud_start' or 'hud_insert',x,24,48,16,0) end
+	else images.panel(batch,credits~=0 and rom.image_hud_start_addr or rom.image_hud_insert_addr,x,24,48,16,0) end
 end
 
--- The GOAL lens starts at up to 128x. Intersect each texture page with
--- the viewport in lens space before projecting its first and last samples.
+-- The zoom is clipped and split at texture pages by the panel renderer.
 local goal<const> = function(batch,sx,sy,step)
-	local src<const> = image.acquire(batch,'hud_goal')
-	local tiles<const> = src._tiles
-	local w<const>,h<const> = 240<<8,96<<8
-	local dx<const>,dy<const> = step*src.width,step*src.height
-	for i=1,tiles and #tiles or 1 do
-		local page<const> = tiles and tiles[i] or src
-		local x<const> = sx*src.width-(tiles and page.offset_x*w or 0)
-		local y<const> = sy*src.height-(tiles and page.offset_y*h or 0)
-		local left<const>,right<const> = math.max(0,-(x//dx)),math.min(320,-((x-page.width*w)//dx))
-		local top<const>,bottom<const> = math.max(0,-(y//dy)),math.min(224,-((y-page.height*h)//dy))
-		if left<right and top<bottom then
-			local u0<const>,u1<const> = (x+left*dx)//w,(x+(right-1)*dx)//w
-			local v0<const>,v1<const> = (y+top*dy)//h,(y+(bottom-1)*dy)//h
-			if batch.word_count+10>batch.word_capacity then list.submit(batch) end
-			page:draw_quad(batch,u0,v0,u1,v0,u0,v1,u1,v1,left,top,right,top,left,bottom,right,bottom,0xffffffff,0)
-		end
-	end
+	images.panel(batch,rom.image_hud_goal_addr,-(sx//step),-(sy//step),(240<<8)//step,(96<<8)//step,0)
 end
 
 local draw<const> = function(batch,match,tint)
@@ -57,7 +38,7 @@ local draw<const> = function(batch,match,tint)
 		images.panel(batch,hud.score[fr%10],240,0,32,48,0,tint)
 		if not match.shootout then
 			images.panel(batch,hud.clock[s.minutes],128,16,16,16,0,tint)
-			images.panel(batch,'hud_colon',144,16,16,16,0,tint)
+			images.panel(batch,rom.image_hud_colon_addr,144,16,16,16,0,tint)
 			images.panel(batch,hud.clock[s.seconds//10],160,16,16,16,0,tint)
 			images.panel(batch,hud.clock[s.seconds%10],176,16,16,16,0,tint)
 		end
@@ -70,7 +51,7 @@ local draw<const> = function(batch,match,tint)
 		local x<const> = port*272
 		if pad.stage==1 then
 			images.captain(batch,port,pad.member,x,16,port)
-			images.panel(batch,'hud_select',x,40,48,8,0)
+			images.panel(batch,rom.image_hud_select_addr,x,40,48,8,0)
 		elseif pad.stage>=2 then
 			images.panel(batch,home,x,16,48,16,0)
 			images.panel(batch,away,x,32,48,16,0)
@@ -118,12 +99,12 @@ local draw<const> = function(batch,match,tint)
 		local d<const> = s.last_zoom
 		goal(batch,183*d-(47<<8),96*s.zoom-(47<<8),256-d)
 	elseif (s.command==0x13 or s.command==0x14) and s.age>=3 and s.age<=124 then
-		if s.command==0x13 then images.panel(batch,'announce_hat_trick',32+s.slide,96,272,48,0)
-		else images.panel(batch,'announce_double_hat_trick',32+s.slide,48,256,144,0) end
+		if s.command==0x13 then images.panel(batch,rom.image_announce_hat_trick_addr,32+s.slide,96,272,48,0)
+		else images.panel(batch,rom.image_announce_double_hat_trick_addr,32+s.slide,48,256,144,0) end
 	elseif s.large then
 		local x<const> = s.slide
 		if us>=10 then images.panel(batch,digits[us//10],x,64,64,80,0) end
-		images.panel(batch,digits[us%10],x+64,64,64,80,0);images.panel(batch,'score_separator',x+128,64,64,80,0)
+		images.panel(batch,digits[us%10],x+64,64,64,80,0);images.panel(batch,rom.image_score_separator_addr,x+128,64,64,80,0)
 		if fr>=10 then
 			images.panel(batch,digits[fr//10],x+192,64,64,80,0);images.panel(batch,digits[fr%10],x+256,64,64,80,0)
 		else images.panel(batch,digits[fr],x+192,64,64,80,0) end

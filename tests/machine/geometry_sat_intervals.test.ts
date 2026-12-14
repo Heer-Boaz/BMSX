@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { GeometrySat2Phase, GeometrySat2Unit } from '../../machine/ts/machine/devices/geometry/sat2';
 import type { GeometryJobState } from '../../machine/ts/machine/devices/geometry/job';
 import * as geo from '../../machine/ts/machine/devices/geometry/contracts';
-import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { Machine } from '../../machine/ts/machine/machine';
@@ -11,7 +11,7 @@ import { DEVICE_SERVICE_GEO } from '../../machine/ts/machine/scheduler/device';
 import * as io from '../../machine/ts/spec/bmsx/io';
 
 // Public fixture RAM for GEO operands and results.
-const GEO_BUFFERS = DYNAMIC_RAM_BASE + 0x10000;
+const GEO_BUFFERS = RAM_BASE + 0x10000;
 
 function fixture() {
 	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);

@@ -1,10 +1,11 @@
 import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
+import { nativeConformanceRunner } from './native_conformance.mjs';
 import { asFloat, asInteger, asStringId } from '../../machine/ts/machine/cpu/values/value';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { renderGxGpuSoftwareFrame } from '../../machine/ts/render/backend/software/gx_gpu';
@@ -231,13 +232,11 @@ export function debugCartOutcome(name: string, source: string, modules?: Readonl
 
 /**
  * Declare, after the cases of a file, the test that runs the same programs on the C++
- * machine. The runner is built by the `machine` suite; a file run on its own uses the
- * runner that is there.
+ * machine.
  */
 export function sameOnNativeMachine(): void {
 	test('the C++ machine gives the same outcome for every program above', () => {
-		const runner = resolve(process.env.BMSX_TEST_NATIVE_BUILD_DIR ?? 'build-cpp-tests', 'bmsx_program_runner');
-		assert.ok(existsSync(runner), `${runner} is not built: run the machine suite, or build the target bmsx_program_runner`);
+		const runner = nativeConformanceRunner('bmsx_program_runner');
 		assert.ok(ran.length > 0, 'the cases ran first');
 		const directory = mkdtempSync(join(tmpdir(), 'bmsx-programs-'));
 		try {

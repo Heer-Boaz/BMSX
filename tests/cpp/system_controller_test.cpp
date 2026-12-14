@@ -753,10 +753,10 @@ void testRuntimeCodecRestoresBlockedGp0StoreWakeup() {
 }
 
 void testGeoDmaSameCycleRuntimeRestore() {
-	constexpr bmsx::u32 records = bmsx::DYNAMIC_RAM_BASE + 0x1000u;
-	constexpr bmsx::u32 source = bmsx::DYNAMIC_RAM_BASE + 0x2000u;
+	constexpr bmsx::u32 records = bmsx::RAM_BASE + 0x1000u;
+	constexpr bmsx::u32 source = bmsx::RAM_BASE + 0x2000u;
 	constexpr bmsx::u32 transferWords = 23u;
-	SystemRuntimeFixture fixture(source + transferWords * bmsx::IO_WORD_SIZE - bmsx::DYNAMIC_RAM_BASE);
+	SystemRuntimeFixture fixture(source + transferWords * bmsx::IO_WORD_SIZE - bmsx::RAM_BASE);
 	auto& runtime = fixture.runtime;
 	auto& machine = runtime.machine;
 	auto& memory = machine.memory;

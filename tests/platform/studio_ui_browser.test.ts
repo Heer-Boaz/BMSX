@@ -1,5 +1,6 @@
+import { DEFAULT_BUILD_STORE, RomArtifactStore } from '../../scripts/rompacker/artifacts';
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -19,6 +20,14 @@ for (const backend of ['webgl2', 'webgpu'] as const) test(`${backend}: native UI
 	afterTest(t, () => client.close());
 	afterTest(t, () => browser?.close());
 	const f = await createStudioServer(t);
+	// The server owns a private workspace and cache, not the developer's build store.
+	const store = new RomArtifactStore(join(f.root, DEFAULT_BUILD_STORE));
+	for (const rom of ['dist/system/bmsx-bios.debug.rom', 'dist/studio_test.debug.rom']) {
+		const build = await new RomArtifactStore().exportDirectory(rom);
+		const artifact = JSON.parse(await readFile(join(build, 'artifact.json'), 'utf8'));
+		await cp(build, store.directory(artifact.id), { recursive: true });
+		await store.recordExport(artifact, 'dist');
+	}
 	transport = new StreamableHTTPClientTransport(new URL(`${f.address}/__bmsx__/mcp`), { requestInit: { headers: f.headers } });
 	browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage', ...(backend === 'webgpu'
 		? ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader', '--disable-vulkan-surface']

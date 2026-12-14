@@ -22,8 +22,6 @@ void writeCartRomHeader(u8* data, const CartRomHeader& header) {
 	writeLE32(data + CART_ROM_HEADER_SIZE_OFFSET, header.headerSize);
 	writeLE32(data + CART_ROM_HEADER_MANIFEST_OFFSET, header.manifestOffset);
 	writeLE32(data + CART_ROM_HEADER_MANIFEST_LENGTH_OFFSET, header.manifestLength);
-	writeLE32(data + CART_ROM_HEADER_TOC_OFFSET, header.tocOffset);
-	writeLE32(data + CART_ROM_HEADER_TOC_LENGTH_OFFSET, header.tocLength);
 	writeLE32(data + CART_ROM_HEADER_DATA_OFFSET, header.dataOffset);
 	writeLE32(data + CART_ROM_HEADER_DATA_LENGTH_OFFSET, header.dataLength);
 	writeLE32(data + BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET, header.blua32ImageOffset);
@@ -47,8 +45,6 @@ void writeCartRomHeader(u8* data, const CartRomHeader& header) {
 		data + CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET,
 		header.blua32DiagnosticDirectoryOffset
 	);
-	writeLE32(data + CART_ROM_HEADER_METADATA_OFFSET, header.metadataOffset);
-	writeLE32(data + CART_ROM_HEADER_METADATA_LENGTH_OFFSET, header.metadataLength);
 }
 
 CartRomHeader parseCartHeader(const u8* data, size_t size) {
@@ -65,8 +61,6 @@ CartRomHeader parseCartHeader(const u8* data, size_t size) {
 	}
 	header.manifestOffset = readLE32(data + CART_ROM_HEADER_MANIFEST_OFFSET);
 	header.manifestLength = readLE32(data + CART_ROM_HEADER_MANIFEST_LENGTH_OFFSET);
-	header.tocOffset = readLE32(data + CART_ROM_HEADER_TOC_OFFSET);
-	header.tocLength = readLE32(data + CART_ROM_HEADER_TOC_LENGTH_OFFSET);
 	header.dataOffset = readLE32(data + CART_ROM_HEADER_DATA_OFFSET);
 	header.dataLength = readLE32(data + CART_ROM_HEADER_DATA_LENGTH_OFFSET);
 	header.blua32ImageOffset = readLE32(data + BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET);
@@ -85,15 +79,9 @@ CartRomHeader parseCartHeader(const u8* data, size_t size) {
 	header.blua32DiagnosticDirectoryOffset = readLE32(
 		data + CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET
 	);
-	header.metadataOffset = readLE32(data + CART_ROM_HEADER_METADATA_OFFSET);
-	header.metadataLength = readLE32(data + CART_ROM_HEADER_METADATA_LENGTH_OFFSET);
 
 	assertSectionRange(static_cast<size_t>(header.manifestOffset), static_cast<size_t>(header.manifestLength), size, "manifest");
-	assertSectionRange(static_cast<size_t>(header.tocOffset), static_cast<size_t>(header.tocLength), size, "toc");
 	assertSectionRange(static_cast<size_t>(header.dataOffset), static_cast<size_t>(header.dataLength), size, "data");
-	if (header.metadataLength > 0) {
-		assertSectionRange(static_cast<size_t>(header.metadataOffset), static_cast<size_t>(header.metadataLength), size, "metadata");
-	}
 	return header;
 }
 

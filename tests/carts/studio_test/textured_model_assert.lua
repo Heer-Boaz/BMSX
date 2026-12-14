@@ -1,3 +1,4 @@
+local atlas<const> = require('cartlib/gx/atlas')
 local world<const> = require('cartlib/world/world')
 local scenes<const> = require('cartlib/world/scene_library')
 local renderer<const> = require('cartlib/component/model_renderer_component')
@@ -19,17 +20,20 @@ return {
 		textured_pass = function(t)
 			local camera<const> = t.scene.members.camera:get_component(renderer)
 			local visual<const> = t.scene.members.panels:get_component(model)
-			local source<const> = visual._source
-			local image<const> = source.parts[1].primitives[1].texture
-			assert(image == source.parts[2].primitives[1].texture)
+			local source<const> = visual.model_id
 			t:wait_ticks(4)
-			assert(image._texture._allocation ~= nil and camera._batch.has_textures and camera._batch.count == 6)
+			local batch<const> = camera._batch
+			assert(batch.has_textures and batch.count == 6)
+			local image<const> = batch.textures[1]
+			assert(atlas.residents[image] ~= nil)
+			for index = 2, 4 do assert(batch.textures[index] == image) end
+			assert(batch.textures[5] == nil and batch.textures[6] == nil)
 			t:capture('textured-model-flat-affine')
 			local uv<const> = camera._batch.uv0
 			t:at_boundary(world.request_mutation_boundary(), 120)
 			visual:set_presentation_origin(0, 0, 2.5)
 			t:wait_ticks(4)
-			assert(camera._batch.count > 0 and camera._batch.uv0 == uv and visual._source == source)
+			assert(camera._batch.count > 0 and camera._batch.uv0 == uv and visual.model_id == source)
 			t:capture('textured-model-near-clipped')
 		end,
 	},

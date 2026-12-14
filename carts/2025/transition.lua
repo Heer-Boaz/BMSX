@@ -1,6 +1,7 @@
-local timing<const> = require('transition_config')
+local theme<const> = require('theme')
+local background<const> = require('background')
+local timing<const> = require('bmsx/assets').data_transition_config
 local transition<const> = {}
-require('globals')
 local gp0<const> = require('cartlib/gx/gp0')
 local heading<const> = require('pietsona_font').heading
 local story<const> = require('story')
@@ -44,23 +45,23 @@ local apply_transition_frame<const> = function(director, frame_index)
 	local overlay_fade_out_start<const> = fade_in_start - timing.transition_panel_out_frames
 	local overlay_color = base
 	local overlay_blend_color = 0
-	local background_color = p3_black_color
+	local background_color = theme.black
 	if not director.skip_transition_fade and frame_index < timing.overgang_fade_out_frames then
 		local u<const> = frame_index / (timing.overgang_fade_out_frames - 1)
 		local level<const> = round_number(smoothstep(u) * 255)
 		overlay_color = 0
-		overlay_blend_color = level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
-		background_color = p3_white_color
+		overlay_blend_color = level == 0 and 0 or color.mix_rgb_with_alpha(theme.black, theme.white, level, 1)
+		background_color = theme.white
 	elseif frame_index >= fade_in_start then
 		local u<const> = (frame_index - fade_in_start) / (timing.overgang_fade_in_frames - 1)
 		local level<const> = round_number(smoothstep(u) * 255)
 		overlay_color = 0
-		background_color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+		background_color = color.mix_rgb_with_alpha(theme.black, theme.white, level, 1)
 	end
 	if frame_index >= overlay_fade_out_start and frame_index < fade_in_start then
 		local u<const> = (frame_index - overlay_fade_out_start) / (timing.transition_panel_out_frames - 1)
 		local level<const> = round_number(smoothstep(u) * 255)
-		overlay_color = color.mix_rgb_with_alpha(base, p3_black_color, level, 1)
+		overlay_color = color.mix_rgb_with_alpha(base, theme.black, level, 1)
 	end
 
 	director.background.color = background_color
@@ -78,7 +79,7 @@ local apply_fade_frames<const> = function(director, frame_index)
 	local fade_in_start<const> = fade_out_frames + fade_hold_frames
 
 	local blend_level
-	local background_color = p3_white_color
+	local background_color = theme.white
 	if frame_index < fade_out_frames then
 		blend_level = round_number(smoothstep(frame_index / (fade_out_frames - 1)) * 255)
 	else
@@ -87,32 +88,32 @@ local apply_fade_frames<const> = function(director, frame_index)
 		else
 			blend_level = 0
 			local level<const> = round_number(smoothstep((frame_index - fade_in_start) / (fade_in_frames - 1)) * 255)
-			background_color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+			background_color = color.mix_rgb_with_alpha(theme.black, theme.white, level, 1)
 		end
 	end
 
 	director.background.color = background_color
-	target.overlay.blend_color = blend_level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, blend_level, 1)
+	target.overlay.blend_color = blend_level == 0 and 0 or color.mix_rgb_with_alpha(theme.black, theme.white, blend_level, 1)
 
 end
 
 local dialogue_palette<const> = {
-	overlay = p3_ink_color,
-	panel_primary = p3_blue_color,
-	panel_secondary = p3_black_color,
-	accent = p3_cyan_color,
+	overlay = theme.ink,
+	panel_primary = theme.blue,
+	panel_secondary = theme.black,
+	accent = theme.cyan,
 }
 local combat_palette<const> = {
-	overlay = p3_black_color,
-	panel_primary = p3_black_color,
-	panel_secondary = p3_blue_color,
-	accent = p3_cyan_color,
+	overlay = theme.black,
+	panel_primary = theme.black,
+	panel_secondary = theme.blue,
+	accent = theme.cyan,
 }
 local ending_palette<const> = {
-	overlay = p3_blue_color,
-	panel_primary = p3_blue_color,
-	panel_secondary = p3_ink_color,
-	accent = p3_cyan_color,
+	overlay = theme.blue,
+	panel_primary = theme.blue,
+	panel_secondary = theme.ink,
+	accent = theme.cyan,
 }
 
 local palettes<const> = {
@@ -135,14 +136,30 @@ local background_track<const> = function(frame)
 		kind = 'value', interpolation = 'step',
 		keys = { { frame = frame, value = true } },
 		apply = function(self)
-			apply_background(self.background, self.transition_visual.next_bg)
+			background.apply(self.background, self.transition_visual.next_bg)
 		end,
 	}
 end
 
+local hide_transition_layers<const> = function(transition_visual)
+	local overlay<const> = transition_visual.overlay
+	overlay.owner.visible = false
+	overlay.color = 0
+	overlay.blend_color = 0
+	for i = 1, #transition_visual.panels do
+		local panel<const> = transition_visual.panels[i]
+		panel.owner.visible = false
+		panel.color = 0
+	end
+	local accent<const> = transition_visual.accent
+	accent.owner.visible = false
+	accent.color = 0
+end
+
 local begin<const> = function(self)
+	self.skip_hint.visible = true
 	self.text_main:clear_text()
-	show_background(self.background, nil)
+	background.show(self.background, nil)
 	local overlay<const> = self.transition_visual.overlay
 	overlay.owner.visible = true
 	overlay.blend_mode = gp0.draw_mode_blend_subtract
@@ -151,6 +168,7 @@ local begin<const> = function(self)
 end
 
 local finish<const> = function(self)
+	self.skip_hint.visible = false
 	self.session.node_id = story[self.session.node_id].next
 	local kind<const> = story[self.session.node_id].kind
 	self.skip_transition_fade = kind == 'transition'
@@ -175,8 +193,8 @@ local enter_card<const> = function(self)
 	card.dock = visual.fade_in_start - 1 - timing.transition_text_out_frames
 	visual.palette = palettes[node.transition_style or destination.kind]
 	if self.skip_transition_fade then
-		apply_background(self.background, destination.bg)
-		self.background.color = p3_black_color
+		background.apply(self.background, destination.bg)
+		self.background.color = theme.black
 		visual.next_bg = nil
 	else
 		visual.next_bg = destination.bg
@@ -196,12 +214,12 @@ end
 
 -- Keep the encounter current until the story background is visible again.
 local finish_return<const> = function(self)
+	self.skip_hint.visible = false
 	local encounter<const> = story[self.session.node_id]
 	self:apply_effects(self.pending_rewards)
 	self.pending_rewards = nil
-	self.last_combat_monster_imgid = encounter.monster_imgid
 	self.session.node_id = encounter.next
-	self.background.color = p3_white_color
+	self.background.color = theme.white
 	return '/run_node'
 end
 
@@ -219,7 +237,7 @@ function transition.register_states(states)
 							{ frame = combat_exit_fade_in_frames - 1, value = 255, arrive_tangent = 0 },
 						},
 						apply = function(self, level)
-							self.background.color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, round_number(level), 1)
+							self.background.color = color.mix_rgb_with_alpha(theme.black, theme.white, round_number(level), 1)
 						end,
 					}},
 				},
@@ -227,8 +245,9 @@ function transition.register_states(states)
 			},
 		},
 		entering_state = function(self)
+			self.skip_hint.visible = true
 			local encounter<const> = story[self.session.node_id]
-			show_background(self.background, story[encounter.next].bg)
+			background.show(self.background, story[encounter.next].bg)
 		end,
 		input_event_handlers = { { pattern = 'b[jp]', go = finish_return } },
 	}

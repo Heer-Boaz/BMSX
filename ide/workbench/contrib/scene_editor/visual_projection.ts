@@ -1,3 +1,4 @@
+import type { SceneAssetSources } from './asset_sources';
 import { readSceneConstructorNumber, SceneConstructorInputs, type SceneConstructorSource } from './constructor_inputs';
 import { LuaSyntaxKind, LuaTableFieldKind, type LuaFunctionExpression } from '../../../../toolchain/ts/lua/syntax/ast';
 import { readLuaNumberExpression } from '../../../../toolchain/ts/lua/syntax/number_expression';
@@ -104,10 +105,10 @@ export class SceneVisualProjection {
 	private readonly fonts: SceneFontSources;
 	private readonly animations: SceneSpriteAnimationSources;
 	private readonly factories = new WeakMap<LuaWrittenExpression, ComponentProducer | undefined>();
-	public constructor(private readonly prefabs: ScenePrefabSources, private readonly spatial: SceneSpatialProjection) {
+	public constructor(private readonly prefabs: ScenePrefabSources, private readonly spatial: SceneSpatialProjection, private readonly assets: SceneAssetSources) {
 		this.reader = prefabs.reader; this.fields = new SceneConstructorInputs(this.reader, null, null, null);
-		this.fonts = new SceneFontSources(this.reader);
-		this.animations = new SceneSpriteAnimationSources(this.reader);
+		this.fonts = new SceneFontSources(this.reader, assets);
+		this.animations = new SceneSpriteAnimationSources(this.reader, assets);
 	}
 	public readScene(document: SceneSourceDocument, scene: SceneSourceDefinition): SceneVisualReadModel {
 		const retained = this.scenes.get(scene); if (retained !== undefined) return retained;
@@ -161,7 +162,7 @@ export class SceneVisualProjection {
 			else if (producer.input === 'configuration') inputs = new SceneConstructorInputs(reader, producer.defaults, null, null);
 			else inputs = ownerInputs;
 			if (inputs.flag('enabled', true) !== true || inputs.flag('visible', true) !== true) continue;
-			const sprite = producer.kind === 'sprite' ? readSceneSpriteInputs(reader, inputs, primary ? ownerInputs : undefined, producer.animation) : undefined;
+			const sprite = producer.kind === 'sprite' ? readSceneSpriteInputs(reader, this.assets, inputs, primary ? ownerInputs : undefined, producer.animation) : undefined;
 			if (producer.kind === 'sprite' && sprite === undefined) continue;
 			const attachment = this.affine(sprite === undefined ? inputs.value('attachment_affine') : sprite.attachment, world.family);
 			const presentation = this.affine(sprite === undefined ? inputs.value('presentation_affine') : sprite.presentation, world.family);
@@ -169,7 +170,7 @@ export class SceneVisualProjection {
 				if (attachment?.family !== '3d' || presentation?.family !== '3d') continue;
 				const modelSource = inputs.value('model_id'), sceneSource = inputs.value('scene_index');
 				if (modelSource == null || sceneSource === undefined) continue;
-				const model = reader.stringValue(modelSource.file, modelSource.expression);
+				const model = this.assets.model(modelSource);
 				if (model === undefined) continue;
 				const sceneIndex = sceneSource === null ? undefined : readLuaNumberExpression(sceneSource.expression);
 				if (sceneIndex === null) continue;
@@ -187,7 +188,7 @@ export class SceneVisualProjection {
 			const combinedOrder = order + presentationOrder;
 			if (producer.kind === 'surface') {
 				const imageSource = inputs.value('imgid');
-				const image = imageSource == null ? undefined : reader.stringValue(imageSource.file, imageSource.expression);
+				const image = imageSource == null ? undefined : this.assets.image(imageSource);
 				const color = readSceneConstructorNumber(reader, inputs.value('color'), 0xffffffff);
 				if (image === undefined || color == null) continue;
 				canvas.push({ kind: 'sprite', entry, image, world, attachment, presentation, flipH: false, flipV: false,
@@ -308,12 +309,12 @@ export class SceneVisualProjection {
 			if (binding.component.kind === 'model') {
 				// Captured resource admission precedes every instance.
 				const model = fields.member(defaults, 'model_id', 'raw'), scene = fields.member(defaults, 'scene_index', 'raw');
-				if (model == null || reader.stringValue(model.file, model.expression) === undefined
+				if (model == null || this.assets.model(model) === undefined
 					|| scene === undefined || scene !== null && readLuaNumberExpression(scene.expression) === null) return;
 			}
 			if (binding.component.kind === 'sprite') {
 				const image = fields.member(defaults, 'imgid', 'raw');
-				if (reader.truth(image) !== false && (image == null || reader.stringValue(image.file, image.expression) === undefined)) return;
+				if (reader.truth(image) !== false && (image == null || this.assets.image(image) === undefined)) return;
 				// These table receivers are indexed during component construction,
 				// before Sprite.initialize may apply an owner's later setters.
 				const region = fields.member(defaults, 'region', 'raw');

@@ -70,10 +70,10 @@ test('suite declarations diagnose dynamic registration, obsolete phases and dupl
 test('unit and integration images use linked suite modules, not authored globals or entry concatenation', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-test-suite-'));
 	try {
-		const { systemRom, cartRom } = await buildScenarioMediaFixture(directory, [{ path, source }]);
+		const { systemRom, cartRom, tooling } = await buildScenarioMediaFixture(directory, [{ path, source }]);
 		for (const kind of ['unit', 'integration'] as const) {
 			const built = await buildTestCartridge({
-				systemRom, cartridge: cartRom,
+				systemRom, cartridge: cartRom, systemIndex: tooling.system.index, cartridgeIndex: tooling.cartridge!.index,
 				sourceSelection: { kind: 'packaged' },
 				test: { sourcePath: path, source: source.replace("kind = 'unit'", `kind = '${kind}'`) },
 				ramByteCount: 0x00400000, optLevel: 3,

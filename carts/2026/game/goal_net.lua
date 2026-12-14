@@ -1,9 +1,9 @@
 local ball_flags<const> = require('rules/ball_flags')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
-local rom<const> = require('cartlib/rom_dir')
+local rom<const> = require('bmsx/assets')
 local s16<const> = require('game/words').signed16
-local data<const>: *u16 = rom.resource('ic_net').addr
+local data<const>: *u16 = rom.bin_ic_net_addr
 
 local new<const> = function()
 	return {zone=0,active=false,graphic=0,x=0,draw_x=0,mirror=false,recoil=false}

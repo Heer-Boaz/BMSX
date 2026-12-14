@@ -10,7 +10,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { buildScenarioMediaFixture } from '../helpers/scenario_media';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
 import { Input } from '../../hosts/common/input/manager';
 import { HeadlessInputHub } from '../../hosts/node/headless/input';
@@ -34,7 +33,7 @@ async function fixture(t: TestContext) {
 	const media = await buildScenarioMediaFixture(directory, [], {
 		systemSource: 'module<entry>\ncop0.exec = mem[0x10000028]', systemModules: [], cartSource: source,
 	});
-	const decoded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const decoded = media.tooling;
 	const sources = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridge);
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
 	const target = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, input);
@@ -69,7 +68,7 @@ test('rebuilt cart source layers support direct Scenario Lab forks as well as re
 	assert.notEqual(fork.systemRom, f.sources.systemRom);
 	assert.equal(fork.systemRom.bytes, f.sources.systemRom.bytes, 'forking does not duplicate ROM backing bytes');
 	assert.equal(fork.cartridge!.rom.bytes, f.sources.cartridge!.rom.bytes);
-	const decoded = await loadRomToolingMedia(f.sources.systemRom.bytes, f.sources.cartridge!.rom.bytes);
+	const decoded = { system: f.sources.systemRom, cartridge: f.sources.cartridge!.rom };
 	const reopened = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridge);
 	for (const state of [fork, reopened]) {
 		assert.deepEqual(state.systemInstalledBlua32Sources, f.sources.systemInstalledBlua32Sources);
@@ -134,7 +133,7 @@ test('Reboot links a newly imported workspace library without compiling or packi
 	assert.equal((await f.service.reboot().completion).status, 'reset');
 	assert.equal(cart.installedBlua32Sources.get('cartlib/new_module'), 'return { value = 37 }');
 	assert.equal(cart.installedBlua32Sources.has('cartlib/unrelated'), false);
-	const decoded = await loadRomToolingMedia(f.sources.systemRom.bytes, cart.rom.bytes);
+	const decoded = { system: f.sources.systemRom, cartridge: cart.rom };
 	const reopened = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridge).catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID);
 	assert.equal(reopened.luaSources.module2lua['cartlib/new_module'].src, 'return { value = 37 }');
 	assert.equal(reopened.luaSources.module2lua['cartlib/unrelated'], undefined);

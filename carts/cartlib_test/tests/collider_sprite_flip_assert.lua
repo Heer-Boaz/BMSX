@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local collider<const> = require('cartlib/collision/collider_2d_component')
 local collision<const> = require('cartlib/collision/collision_2d')
@@ -12,7 +13,7 @@ collision.use_workspace(overlap_workspace, sizeof(word[32]))
 local pool<const> = geometry_pool.new(geometry, 64, 2)
 prefab.define({ def_id = 'cartlib_test.flipped_sprite', class = object_2d,
 	x = 10, y = 20,
-	components = { sprite.factory({ imgid = 'collision_asymmetric' }), collider.factory_for_sprite({ geometry_pool = pool, sprite_id_local = 'sprite' }) },
+	components = { sprite.factory({ imgid = rom.image_collision_asymmetric_addr }), collider.factory_for_sprite({ geometry_pool = pool, sprite_id_local = 'sprite' }) },
 })
 prefab.define({ def_id = 'cartlib_test.flip_probe', class = object_2d,
 	x = 12.25, y = 20.25,

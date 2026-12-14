@@ -61,7 +61,7 @@ test('a breakpoint stops the cart; stack, locals and stepping show the program a
 			const { entries } = await tool('studio_read_runtime_values', { reference: scope.reference, start: 0, count: 50 });
 			return Object.fromEntries(entries.map((entry: any) => [entry.key.display, entry.value.display]));
 		};
-		return { stack: frames.filter((frame: any) => frame.resource?.path === 'value.lua').map((frame: any) => [frame.functionName, frame.line]), variables };
+		return { innermost: frames[0].reference, stack: frames.filter((frame: any) => frame.resource?.path === 'value.lua').map((frame: any) => [frame.functionName, frame.line]), variables };
 	};
 	const resume = (mode: 'into' | 'over' | 'out' | 'continue') => tool('studio_resume_debugger', { target, mode });
 
@@ -95,12 +95,13 @@ test('a breakpoint stops the cart; stack, locals and stepping show the program a
 	assert.deepEqual(at.stack, [['descend', DOUBLE], ['get', GET]]);
 	let locals = await at.variables(0, 'locals');
 	assert.deepEqual([locals.level, locals.label, 'doubled' in locals], ['1', 'probe', false], 'a local is not in scope before its declaration');
-	const { inspection } = await tool('studio_inspect_runtime', { target });
-	const innermost = (await tool('studio_read_runtime_stack', { inspection, start: 0, count: 1 })).frames[0].reference;
-	assert.deepEqual((await tool('studio_evaluate_frame', { target, frame: innermost, source: 'return level + 10, label' })).values, ['11', 'probe'], 'the Terminal reads the locals of the stopped frame');
+	const liveCalls = (await at.variables(0, 'upvalues')).calls;
+	const evaluation = await tool('studio_evaluate_frame', { target, frame: at.innermost,
+		source: 'local previous = label; label = "live"; return level + 10, previous, label, calls' });
+	assert.deepEqual(evaluation.values, ['11', 'probe', 'live', liveCalls]);
 	await resume('over'); at = await stopped(); assert.deepEqual(at.stack[0], ['descend', TEST]);
 	locals = await at.variables(0, 'locals');
-	assert.deepEqual([locals.level, locals.doubled], ['1', '2']);
+	assert.deepEqual([locals.level, locals.doubled, locals.label], ['1', '2', 'live']);
 	await resume('over'); assert.deepEqual((await stopped()).stack[0], ['descend', DEEPER]);
 	await resume('into');
 	assert.deepEqual((await stopped()).stack, [['descend', ENTER], ['descend', DEEPER], ['get', GET]]);

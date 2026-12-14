@@ -180,7 +180,7 @@ module system_supervisor_integration_tb;
       read_reg(32'h08010228,1);
       repeat(40000) @(negedge clk);
       read_reg(32'h08010228,2);
-      write_reg(32'h080103e4,32'h08020000);write_reg(32'h080103e8,32'h08030000);
+      write_reg(32'h080103e4,32'h0c020000);write_reg(32'h080103e8,32'h0c030000);
       write_reg(32'h080103ec,1);write_reg(32'h080103f0,11<<2);write_reg(32'h080103f8,1);
       write_reg(32'h08000008,4);@(negedge clk);external_irq_raise=4;@(negedge clk);external_irq_raise=0;
       edge_supervisor();repeat(4) @(negedge clk);
@@ -210,7 +210,7 @@ module system_supervisor_integration_tb;
       // LEAVE write. It writes FAULT during BUS quiescence. The redirect must
       // not ENTER the already retained cartridge IRQ/DMA banks a second time.
       memory.words[20'h08000]=8;request_lines[13]=0;
-      write_reg(32'h0800000c,32'h08020000);write_reg(32'h08000010,32'h0801034c);
+      write_reg(32'h0800000c,32'h0c020000);write_reg(32'h08000010,32'h0801034c);
       write_reg(32'h08000014,1);write_reg(32'h08000018,13<<2);write_reg(32'h08000020,1);
       fork
        write_reg(32'h0801034c,4);
@@ -243,7 +243,7 @@ module system_supervisor_integration_tb;
       // Real integrated deadlock case: CPU's TRIGGER is blocked while an
       // already-eligible DMA block still needs LOCAL for its destination.
       memory.words[20'h08000]=32'h55aa0123;request_lines[13]=0;
-      write_reg(32'h0800000c,32'h08020000);write_reg(32'h08000010,32'h08000008);
+      write_reg(32'h0800000c,32'h0c020000);write_reg(32'h08000010,32'h08000008);
       write_reg(32'h08000014,1);write_reg(32'h08000018,(13<<2)|1);write_reg(32'h08000020,1);
       geo_quiescent=0;imgdec_quiescent=0;gpu_quiescent=0;edge_supervisor();
       @(negedge clk);cpu_valid=1;cpu_write=1;cpu_address=32'h080103f8;cpu_wdata=1;cpu_size=4;cpu_access=32'h402;

@@ -1,15 +1,22 @@
-local rom<const> = require('cartlib/rom_dir')
+local rom<const> = require('bmsx/assets')
 local enabled<const> = require('game/sound').enabled
 local apu<const> = require('cartlib/apu')
-local ticks<const>: *u32 = rom.resource('ic_stand_ticks').addr
-local mix<const> = rom.resource('ic_stand_mix')
-local words<const>: *u16 = mix.addr
+local ticks<const>: *u32 = rom.bin_ic_stand_ticks_addr
+local words<const>: *u16 = rom.bin_ic_stand_mix_addr
 local programs<const>,strips<const> = {},{}
+rodata crowd: word[] = {
+	rom.audio_ic_stand_2c_addr, rom.audio_ic_stand_2c_len,
+	rom.audio_ic_stand_2d_addr, rom.audio_ic_stand_2d_len,
+	rom.audio_ic_stand_2e_addr, rom.audio_ic_stand_2e_len,
+	rom.audio_ic_stand_2f_addr, rom.audio_ic_stand_2f_len,
+}
 for seq=0x2c,0x2f do
-	strips[seq]={wave=apu.source(rom.audio(string.format('ic_stand_%02x',seq))),
+	local offset<const> = (seq-0x2c)*2
+	local header<const>: *badp_header = crowd[offset]
+	strips[seq]={wave=crowd[offset],bytes=crowd[offset+1],rate=header.sample_rate_hz,
 		slot=seq-0x20,first=ticks[seq-0x2c],playing=false,gain=0}
 end
-for i=0,mix.len//2-1,3 do programs[words[i]]=i end
+for i=0,rom.bin_ic_stand_mix_len//2-1,3 do programs[words[i]]=i end
 
 -- 1884 -> EN 81/86. Each strip owns a fixed APU voice: a footstep
 -- cannot replace a sustained crowd, and a zone change does not rewind it.
@@ -33,8 +40,8 @@ local update<const> = function(now)
 			else
 				-- VBlank publishes the command; retain the score's sample
 				-- phase even when that edge lands between two presentations.
-				local late<const> = (now-s.due)*s.wave.sample_rate_hz//apu.output_sample_rate_hz
-				apu.play(s.wave,s.slot,0x10000,s.gain,late,0,apu.filter_coefficient_one,0,0)
+				local late<const> = (now-s.due)*s.rate//apu.output_sample_rate_hz
+				apu.play_badp(s.wave,s.bytes,s.slot,0x10000,s.gain,late,0,apu.filter_coefficient_one,0,0)
 				s.pos=s.pos+1;s.due=s.origin+ticks[s.pos]
 			end
 		end

@@ -1,4 +1,4 @@
-import { aemDocumentFormat } from '../../toolchain/ts/rompack/aem';
+import { aemDocumentFormat } from './aem/document';
 
 export type EditorDocumentMode = 'lua' | 'aem' | 'yaml';
 

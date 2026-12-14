@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local prefab<const> = require('cartlib/world/prefab')
@@ -12,15 +13,15 @@ explosion.__index = explosion
 setmetatable(explosion, { __index = sprite_object })
 
 local small_frames<const> = {
-	assets_small_explosion_1,
-	assets_small_explosion_2,
-	assets_small_explosion_3,
-	assets_small_explosion_4,
+	rom.image_small_explosion_1_addr,
+	rom.image_small_explosion_2_addr,
+	rom.image_small_explosion_3_addr,
+	rom.image_small_explosion_4_addr,
 }
 local large_frames<const> = {
-	assets_large_explosion_1,
-	assets_large_explosion_2,
-	assets_large_explosion_3,
+	rom.image_large_explosion_1_addr,
+	rom.image_large_explosion_2_addr,
+	rom.image_large_explosion_3_addr,
 }
 
 function explosion:finish()

@@ -34,14 +34,14 @@ struct Result {
 	i64 now, used, remaining;
 };
 Result runCase(bool normal, bool crossing, bool doorbell = false) {
-	constexpr u32 record = (DYNAMIC_RAM_BASE + 0x10000u) + 0x1000u, vertex = (DYNAMIC_RAM_BASE + 0x10000u) + 0x2000u, matrix = (DYNAMIC_RAM_BASE + 0x10000u) + 0x3000u, output = (DYNAMIC_RAM_BASE + 0x10000u) + 0x4000u;
-	const u32 function = DYNAMIC_RAM_BASE + 0x8000u, entryPc = function + 0x40u;
+	constexpr u32 record = (RAM_BASE + 0x10000u) + 0x1000u, vertex = (RAM_BASE + 0x10000u) + 0x2000u, matrix = (RAM_BASE + 0x10000u) + 0x3000u, output = (RAM_BASE + 0x10000u) + 0x4000u;
+	const u32 function = RAM_BASE + 0x8000u, entryPc = function + 0x40u;
 	test::Blua32TestImage image = test::ramFunctionHostImage(function);
 	std::array<u8, 2u * INSTRUCTION_BYTES> loop{};
 	writeABC(loop, 0, Bc::STU32, 1, 0, 0);
 	writeAJ(loop, 1, Bc::JMP, 0, -2);
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
-	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, output + GEO_OVERLAP2D_SUMMARY_BYTES - DYNAMIC_RAM_BASE);
+	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, output + GEO_OVERLAP2D_SUMMARY_BYTES - RAM_BASE);
 	IdleInput input;
 	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
@@ -52,7 +52,7 @@ Result runCase(bool normal, bool crossing, bool doorbell = false) {
 	test::writeRamFunction(memory, function, entryPc, loop, {.maxStack = 2});
 	test::enterFunction(cpu);
 	auto& frame = *cpu.activeThread()->currentFrame;
-	frame.registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 0x4000u));
+	frame.registers.set(0, valueInteger(RAM_BASE + 0x4000u));
 	frame.registers.set(1, valueInteger(0u));
 	for (int i = 0; i < 30; ++i) cpu.run(128);
 	require(frame.pc() == entryPc, "whole loop iterations end at the loop head");

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')
 
@@ -10,7 +11,7 @@ function title_scene.register()
 				member_id = 'background',
 				definition_id = presentation.sprite_definition_id,
 				options = {
-					images = { 'title_screen_1', 'title_screen_2' },
+					images = { rom.image_title_screen_1_addr, rom.image_title_screen_2_addr },
 				},
 			},
 			{
@@ -18,7 +19,7 @@ function title_scene.register()
 				definition_id = presentation.sprite_definition_id,
 				x = 80, y = 136,
 				options = {
-					imgid = 'title_selector',
+					imgid = rom.image_title_selector_addr,
 					order = 1,
 				},
 			},

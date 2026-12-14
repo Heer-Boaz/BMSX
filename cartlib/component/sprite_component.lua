@@ -7,7 +7,7 @@ local sprite_component<const> = {}
 sprite_component.__index = sprite_component
 setmetatable(sprite_component, { __index = visual_2d_component })
 
-function sprite_component.new(owner, configuration, id_local, defaults, default_source)
+function sprite_component.new(owner, configuration, id_local, defaults)
 	local self<const>, input<const> = visual_2d_component.new(owner, configuration, id_local or 'sprite', defaults)
 	setmetatable(self, sprite_component)
 	local color = input.color
@@ -19,17 +19,9 @@ function sprite_component.new(owner, configuration, id_local, defaults, default_
 	local flip_v = input.flip_v
 	if flip_v == nil then flip_v = defaults and defaults.flip_v end
 	self.flip_v = flip_v or false
-	self.imgid = nil
-	self._source = nil
 	local imgid = input.imgid
-	local source
-	if imgid ~= nil then
-		source = image.resolve(imgid)
-	else
-		imgid = defaults and defaults.imgid
-		source = default_source
-	end
-	self:_set_resolved_imgid(imgid, source)
+	if imgid == nil and defaults then imgid = defaults.imgid end
+	self:set_imgid(imgid)
 	local region<const> = input.region or (defaults and defaults.region)
 	if region ~= nil then
 		self:set_region(region.x, region.y, region.width, region.height)
@@ -39,28 +31,22 @@ end
 
 function sprite_component.factory(definition)
 	local defaults<const> = shallow_copy(definition)
-	local imgid<const> = defaults.imgid
-	local source<const> = imgid and image.resolve(imgid)
 	local default_id<const> = defaults.id_local
 	return function(owner, configuration, id_local)
-		return sprite_component.new(owner, configuration, id_local or default_id, defaults, source)
+		return sprite_component.new(owner, configuration, id_local or default_id, defaults)
 	end
 end
 
--- Resolved images stay inside the visual owner. Animation admission resolves
--- its immutable frame set once and uses this internal binding path; ordinary
--- cart code continues to publish only imgids through set_imgid().
-function sprite_component:_set_resolved_imgid(imgid, source)
+function sprite_component:set_imgid(imgid)
+	if self.imgid == imgid then return false end
 	self.imgid = imgid
-	if source then
-		self._source = source
+	if imgid then
 		if self.region_width ~= nil then
 			self:set_draw_function(self.draw_region_visual)
 		else
 			self:set_draw_function(self.draw_visual)
 		end
 	else
-		self._source = nil
 		self:set_draw_function(nil)
 	end
 	return true
@@ -68,26 +54,13 @@ end
 
 -- The current image's size in source pixels; 0 while no image is set.
 function sprite_component:source_width()
-	local source<const> = self._source
-	return source and source.width or 0
+	local source<const>: *gx_image = self.imgid
+	return source and (source.size & 0xffff) or 0
 end
 
 function sprite_component:source_height()
-	local source<const> = self._source
-	return source and source.height or 0
-end
-
-function sprite_component:set_imgid(imgid)
-	if self.imgid == imgid then
-		return false
-	end
-	local collider<const> = self._collider
-	if collider ~= nil then collider:admit_sprite_image(imgid) end
-	local source
-	if imgid then
-		source = image.resolve(imgid)
-	end
-	return self:_set_resolved_imgid(imgid, source)
+	local source<const>: *gx_image = self.imgid
+	return source and (source.size >> 16) or 0
 end
 
 -- A sprite region retains raw source coordinates on the visual component and
@@ -98,7 +71,7 @@ function sprite_component:set_region(x, y, width, height)
 	self.region_y = y
 	self.region_width = width
 	self.region_height = height
-	if self._source ~= nil then
+	if self.imgid ~= nil then
 		self:set_draw_function(self.draw_region_visual)
 	end
 	return self
@@ -109,7 +82,7 @@ function sprite_component:clear_region()
 	self.region_y = nil
 	self.region_width = nil
 	self.region_height = nil
-	if self._source ~= nil then
+	if self.imgid ~= nil then
 		self:set_draw_function(self.draw_visual)
 	end
 	return self
@@ -125,7 +98,7 @@ function sprite_component:on_detach()
 end
 
 function sprite_component:draw_visual(draw)
-	local source<const> = self._source
+	local source<const>: *gx_image = self.imgid
 	self:resolve_pose()
 	local x<const>, y<const> = self.wox, self.woy
 	local color<const> = self.color
@@ -133,26 +106,26 @@ function sprite_component:draw_visual(draw)
 	if translation_only
 	and not self.flip_h and not self.flip_v
 	and (color & 0x00ffffff) == 0x00ffffff then
-		source:blit(draw, x, y)
+		image.blit(source, draw, x, y)
 		return
 	end
 	local flip_flags<const> = (self.flip_h and 1 or 0) | (self.flip_v and 2 or 0)
 	if translation_only then
-		source:draw(draw, x, y, color, flip_flags, gp0.draw_mode_blend_half)
+		image.draw(source, draw, x, y, color, flip_flags, gp0.draw_mode_blend_half)
 		return
 	end
-	source:draw_affine(
+	image.draw_affine(source,
 		draw,
 		x, y,
-		source.width * self.wxx, source.width * self.wxy,
-		source.height * self.wyx, source.height * self.wyy,
+		(source.size & 0xffff) * self.wxx, (source.size & 0xffff) * self.wxy,
+		(source.size >> 16) * self.wyx, (source.size >> 16) * self.wyy,
 		flip_flags,
 		color,
 		gp0.draw_mode_blend_half)
 end
 
 function sprite_component:draw_region_visual(draw)
-	local source<const> = self._source
+	local source<const>: *gx_image = self.imgid
 	self:resolve_pose()
 	local x<const>, y<const> = self.wox, self.woy
 	local source_x<const> = self.region_x
@@ -162,7 +135,7 @@ function sprite_component:draw_region_visual(draw)
 	local color<const> = self.color
 	local flip_flags<const> = (self.flip_h and 1 or 0) | (self.flip_v and 2 or 0)
 	if self._translation_only then
-		source:draw_source_rect(
+		image.draw_source_rect(source,
 			draw,
 			source_x, source_y,
 			width, height,
@@ -186,7 +159,7 @@ function sprite_component:draw_region_visual(draw)
 	end
 	local ax<const>, ay<const> = width * self.wxx, width * self.wxy
 	local bx<const>, by<const> = height * self.wyx, height * self.wyy
-	source:draw_quad(
+	image.draw_quad(source,
 		draw,
 		source_x0, source_y0,
 		source_x1, source_y0,

@@ -15,7 +15,7 @@ setmetatable(model_component, { __index = base_component })
 -- the order does not follow the active view's swap-removal reordering.
 local next_sequence = 0
 
-function model_component.new(owner, configuration, id_local, defaults, default_source)
+function model_component.new(owner, configuration, id_local, defaults)
 	id_local = id_local or 'model'
 	local self<const>, input<const> = base_component.new(owner, configuration)
 	setmetatable(self, model_component)
@@ -58,28 +58,22 @@ function model_component.new(owner, configuration, id_local, defaults, default_s
 	self._pose_flags = 3
 	self._owner_basis_revision, self._owner_origin_revision = -1, -1
 	self._render_revision = 0
-	if input.model_id ~= nil or input.scene_index ~= nil or default_source == nil then
-		self._source = static_model.resolve(input.model_id or definition.model_id, input.scene_index or definition.scene_index)
-	else
-		self._source = default_source
-	end
 	self.model_id = input.model_id or definition.model_id
-	self.scene_index = self._source.scene_index
+	self._scene, self.scene_index = static_model.resolve(self.model_id, input.scene_index or definition.scene_index)
 	return self
 end
 
 function model_component.factory(definition)
 	local defaults<const> = shallow_copy(definition)
-	local source<const> = static_model.resolve(defaults.model_id, defaults.scene_index)
 	return function(owner, configuration, id_local)
-		return model_component.new(owner, configuration, id_local or defaults.id_local, defaults, source)
+		return model_component.new(owner, configuration, id_local or defaults.id_local, defaults)
 	end
 end
 
 function model_component:set_model(model_id, scene_index)
-	local source<const> = static_model.resolve(model_id, scene_index)
-	if source == self._source then return false end
-	self._source, self.model_id, self.scene_index = source, model_id, source.scene_index
+	local source<const>, index<const> = static_model.resolve(model_id, scene_index)
+	if source == self._scene then return false end
+	self._scene, self.model_id, self.scene_index = source, model_id, index
 	self._render_revision = self._render_revision + 1
 	return true
 end

@@ -25,15 +25,18 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 			local next_scene<const> = round==7 and finish.champion or finish.opponent_select
 			repeat step(tournament,0) until m.result and m.result.scene==next_scene
 			if round~=7 then
+				-- The 15 -> 0 hand-off lasts one gameplay tick, not one
+				-- presentation. Observe it at a committed world boundary even
+				-- when the GPU presents less often than the cabinet advances.
+				local f<const> = m.result
 				t:wait_until('opponent roulette',function()
-					local f<const> = m.result
-					-- A long presentation may span several VBlanks. A
-					-- lap transition can be skipped entirely by presentation.
-					-- Compare with MAME at the observed transition and countdown.
-					return f and f.scene==finish.opponent_select and f.stage==1 and f.timer<=640 and
-						(round~=1 or (f.cursor==0 and f.marker==15))
+					return f.scene==finish.opponent_select and f.stage==1 and f.timer<=640
 				end,700)
 				if round==1 then
+					while f.cursor~=0 or f.marker~=15 do
+						t:at_boundary(world.request_mutation_boundary(),30)
+						assert(f.scene==finish.opponent_select and f.stage==1 and f.timer>0)
+					end
 					-- The host captures the next presentation, not the picture
 					-- at request time. Record both sides of that boundary.
 					t:capture('World opponent roulette requested at timer '..m.result.timer)

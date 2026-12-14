@@ -1,7 +1,8 @@
+import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { biosModules } from '../helpers/required_modules';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
-import { asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/values/value';
+import { asInteger, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,21 +20,12 @@ import { afterTest } from '../helpers/test_cleanup';
 // Real installed BIOS consumers; neither reads the host symbol graph.
 const source = `module<entry>
 local locations<const> = require('shell/source_location')
-local scopes<const> = require('debug/scopes')
 bss stored: word
 bss location_row: u16[128]
-bss source_row: u16[128]
 function inspect_location(pc)
 	locations.resolve(0xffffffff, pc)
 	if not locations.begin_output() then return false end
-	locations.next_row(location_row, 128, 1, 2)
-	local complete<const> = locations.next_row(source_row, 128, 1, 2)
-	return complete, location_row, source_row
-end
-function inspect_scope(address, pc)
-	local names<const>, label<const> = scopes.resolve(0, address, pc, 0)
-	if names == nil then return nil, label end
-	return label, names.value ~= nil, names.stored.is_address
+	return locations.next_row(location_row, 128, 1), location_row
 end
 local probe_target = function(value, ...)
 	local retained = value + 1
@@ -46,18 +38,25 @@ const assets = [
 ].map(module => ({ resid: module.path, type: 'lua' as const, source_path: `${module.path}.lua`,
 	program_module: true, buffer: Buffer.from(module.source) }));
 
-test('public BIOS diagnostics and embedded host symbols are independently selectable', async t => {
+test('public BIOS diagnostics and external Studio symbols are independently selectable', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-diagnostic-payloads-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const executables: Uint8Array[] = [];
+	let withoutSymbols: Uint8Array;
 	for (const includeDiagnostics of [false, true]) for (const includeSymbols of [false, true]) {
 		const tail = buildRomBlua32Tail(assets, { domain: 'system', generatedLuaModules: [], publicModules: [],
 			ramByteCount: 0x00400000, optLevel: 0, includeDiagnostics, includeSymbols, includeSources: true });
 		const name = `diagnostics-${+includeDiagnostics}-symbols-${+includeSymbols}`;
-		const outputs = await finalizeRompack(name, { debug: false, blua32: tail, outputDirectory: directory });
-		assert.deepEqual(outputs.map(output => output.file), [`${name}.rom`], 'no standalone symbol sidecar is published');
-		const bytes = new Uint8Array(await readFile(join(directory, `${name}.rom`)));
-		const image = loadBlua32ToolingImage(parseSystemRomImage(bytes), 0)!;
+		const { rom, index: tooling } = await finalizeRompack(name, { debug: false, blua32: tail, outputDirectory: directory });
+		const bytes = new Uint8Array(await readFile(join(directory, rom.file)));
+		if (includeSymbols) assert.deepEqual(bytes, withoutSymbols!, 'Studio symbols do not change any ROM byte');
+		else withoutSymbols = bytes;
+		const index = await loadRomAssetList(bytes, 'system', tooling);
+		const image = loadBlua32ToolingImage(parseSystemRomImage(bytes), 0, index.symbols)!;
+		assert.equal(Buffer.from(bytes).includes(source), false);
+		const changed = bytes.slice();
+		changed[changed.length - 1] ^= 1;
+		await assert.rejects(loadRomAssetList(changed, 'system', tooling), /does not match/);
 		assert.equal(image.symbols !== null, includeSymbols);
 		assert.equal(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET) !== 0, includeDiagnostics);
 		executables.push(image.layout.bytes);
@@ -69,18 +68,13 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 		const metadata = tail.diagnostics!.symbols.metadata;
 		const target = image.layout.functions[metadata.functionDisplayNames.indexOf('probe_target')];
 		assert.ok(target, 'the fixture contains the named diagnostic target');
-		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_scope')),
-			[valueInteger(target.address), valueInteger(target.codeAddress)]);
-		runGuestToHalt(cpu, 100_000);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueString(cpu.stringPool.intern('probe_target')), valueBool(true), valueBool(true)]);
 		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), [valueInteger(target.codeAddress)]);
 		runGuestToHalt(cpu, 100_000);
-		const [complete, locationAddress, sourceAddress] = materializeCpuCompletionValues(cpu);
+		const [complete, locationAddress] = materializeCpuCompletionValues(cpu);
 		assert.equal(valueTag(complete), ValueTag.True);
-		const rows = [locationAddress, sourceAddress].map(address => String.fromCharCode(...Array.from({ length: 128 },
+		const rows = [locationAddress].map(address => String.fromCharCode(...Array.from({ length: 128 },
 			(_, index) => memory.readU8(asInteger(address) + index * 2))).replace(/\0+$/, ''));
 		assert.match(rows[0], /^diagnostic_probe\.lua:\d+:\d+$/);
-		assert.equal(rows[1], ' local retained = value + 1');
 	}
 	for (const executable of executables) assert.deepEqual(executable, executables[0], 'metadata choices preserve executable bytes');
 });

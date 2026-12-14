@@ -373,10 +373,6 @@ export class Memory {
 			return;
 		}
 		if (addr < CART_ROM_BASE) {
-			if (addr < IO_BASE + this.ioByteLength) {
-				out.cacheable = false;
-				return;
-			}
 			const offset = addr - RAM_BASE;
 			if (offset < this.ram.byteLength) {
 				out.cacheable = true;
@@ -800,8 +796,7 @@ export class Memory {
 		if (wordCount !== 0 && readStep === IO_WORD_SIZE && writeStep === IO_WORD_SIZE) {
 			const bytes = wordCount * IO_WORD_SIZE;
 			const view = this.dmaRomView;
-			if (writeAddress >= IO_BASE + this.ioByteLength
-				&& this.isRamRange(writeAddress, bytes)
+			if (this.isRamRange(writeAddress, bytes)
 				&& this.bindMappedReadView(readAddress, bytes, view)) {
 				const destination = writeAddress - RAM_BASE;
 				for (let offset = 0; offset < bytes; offset += IO_WORD_SIZE) {
@@ -834,7 +829,7 @@ export class Memory {
 					wordView.words = words;
 					wordView.first = 0;
 					const byteCount = readStep === 0 ? IO_WORD_SIZE : prefix * IO_WORD_SIZE;
-					if (readAddress >= IO_BASE + this.ioByteLength && this.isRamRange(readAddress, byteCount)) {
+					if (this.isRamRange(readAddress, byteCount)) {
 						for (let i = 0; i < prefix; ++i) words[i] = readLE32(this.ram, readAddress - RAM_BASE + i * readStep);
 						prefixRead = true;
 					} else if (this.bindRomByteView(readAddress, byteCount, this.dmaRomView)) {
@@ -955,10 +950,6 @@ export class Memory {
 		return false;
 	}
 
-	public isMappedRamRange(addr: number, length: number): boolean {
-		return this.isRamRange(addr, length) && (addr >= IO_BASE + this.ioByteLength || addr + length <= IO_BASE);
-	}
-
 	public isRamRange(addr: number, length: number): boolean {
 		return addr >= RAM_BASE && addr + length <= this.busEnd;
 	}
@@ -967,7 +958,7 @@ export class Memory {
 		if (addr < RAM_BASE) return this.bindRomByteView(addr, length, out);
 		if (addr < CART_ROM_BASE) {
 			const offset = addr - RAM_BASE;
-			if (length === 0 || !this.isMappedRamRange(addr, length)) return false;
+			if (length === 0 || !this.isRamRange(addr, length)) return false;
 			out.bytes = this.ram;
 			out.byteOffset = offset;
 			out.byteLength = length;
@@ -1016,8 +1007,8 @@ export class Memory {
 						? IO_BASE
 						: addr < ioEnd
 							? ioEnd
-							: addr < ramEnd
-								? ramEnd
+							: addr < RAM_BASE
+								? RAM_BASE
 								: addr < CART_ROM_BASE
 									? CART_ROM_BASE
 									: addr < CART_BUS_END ? CART_BUS_END : 0x100000000;

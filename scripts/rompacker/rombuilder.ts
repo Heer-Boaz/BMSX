@@ -1,3 +1,4 @@
+import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
@@ -17,11 +18,6 @@ import type {
 	RomAsset,
 	TextureMeta,
 } from '../../toolchain/ts/rompack/assets';
-import type { LuaChunk } from '../../toolchain/ts/lua/syntax/ast';
-import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
-import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compiler/module_graph';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { packModelAsset } from '../../toolchain/ts/rompack/model_asset';
 import {
 	assertCartridgePackageFitsHardware,
@@ -45,7 +41,7 @@ import { layoutRomPrefix, type RomPrefixLayout } from '../../toolchain/ts/rompac
 import { buildRelocatableRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
 import { applyBlua32LinkValues, type LinkedBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { SYSTEM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_SOURCE_PATH } from '../../toolchain/ts/rompack/generated_modules';
-import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
+import { finalizePackedRomAssets } from '../../toolchain/ts/rompack/assets';
 import {
 	type Blua32BiosImports,
 } from '../../toolchain/ts/rompack/blua32_bios_imports';
@@ -80,7 +76,6 @@ import { loadGLTFModel } from './gltfloader';
 import { prepareModelTextures } from './model_textures';
 import { reportBuildDiagnostics, type BuildReporter } from '../lib/build_reporter';
 import type { RomBuildInputs } from './build_inputs';
-import type { RomBuildOutput } from '../../toolchain/ts/rompack/build_manifest';
 import type { TextureAtlasResource, ImageResource, Resource, resourcetype } from './rompacker.rompack';
 import { CART_ROM_BASE, SYSTEM_BLUA32_IMAGE_OFFSET, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import {
@@ -88,14 +83,12 @@ import {
 	type Blua32BootHeader,
 } from '../../toolchain/ts/rompack/blua32_image';
 import {
-	BLUA32_SYMBOLS_IMAGE_ID,
 	encodeBlua32SymbolsImage,
 } from '../../toolchain/ts/rompack/blua32_symbols';
 import {
 	BLUA32_DIAGNOSTICS_IMAGE_ID,
 	encodeBlua32DiagnosticDirectory,
 	type Blua32DiagnosticImage,
-	type PackedBlua32DiagnosticSource,
 } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import {
 	convexCollisionPiece,
@@ -369,13 +362,7 @@ export function getResMetaByFilename(filepath: string): { name: string, ext: str
 			type = 'atlas';
 			break;
 		case '.png':
-			if (name === 'romlabel') {
-				// Special case for romlabel, which is a PNG file with a specific name
-				type = 'romlabel';
-			}
-			else {
-				type = 'image';
-			}
+			type = 'image';
 			break;
 		case '.obj':
 			throw new Error(`Unsupported model format: "${filepath}". Export the model as glTF or GLB.`);
@@ -402,72 +389,7 @@ export type ResourceScanOptions = {
 	domain: RomImageDomain;
 	extraLuaFiles?: readonly string[];
 	virtualRoot?: string;
-	libraryLuaFiles?: readonly string[];
-	/** Derived-build roots whose reachable library modules remain source-only in the base image. */
-	sourceOnlyLuaRootFiles: readonly string[];
-	sourceOnlyLuaModuleRoots: readonly string[];
 };
-
-type LibraryLuaClosure = {
-	files: string[];
-	sourceOnlyFiles: ReadonlySet<string>;
-};
-
-function collectLibraryLuaClosure(
-	inputs: RomBuildInputs,
-	programRootFiles: readonly string[],
-	sourceOnlyRootFiles: readonly string[],
-	sourceOnlyModuleRoots: readonly string[],
-	libraryFiles: readonly string[],
-	virtualRoot: string,
-): LibraryLuaClosure {
-	const moduleFileByPath = new Map<string, string>();
-	for (const file of libraryFiles) {
-		const sourcePath = resolveVirtualSourcePath(file, virtualRoot) ?? toWorkspaceRelativePath(file);
-		moduleFileByPath.set(toLuaModulePath(sourcePath), file);
-	}
-	const chunksByFile = new Map<string, LuaChunk>();
-	const loadFileChunk = (file: string): LuaChunk => {
-		const key = resolve(file);
-		const cached = chunksByFile.get(key);
-		if (cached !== undefined) {
-			return cached;
-		}
-		const source = inputs.files.get(key)!.text;
-		const lexer = new LuaLexer(source, file);
-		const tokens = lexer.scanTokens();
-		const chunk = new LuaParser(tokens, file, source).parseChunk();
-		chunksByFile.set(key, chunk);
-		return chunk;
-	};
-	const modulePaths = new Set(moduleFileByPath.keys());
-	const collectClosure = (rootFiles: readonly string[]): string[] => {
-		const rootChunks = new Array<LuaChunk>(rootFiles.length);
-		for (let index = 0; index < rootFiles.length; index += 1) {
-			rootChunks[index] = loadFileChunk(rootFiles[index]);
-		}
-		return collectLuaModuleDependencyClosure(
-			rootChunks, modulePaths, modulePath => loadFileChunk(moduleFileByPath.get(modulePath)!),
-		);
-	};
-	const programModulePaths = collectClosure(programRootFiles);
-	const programModules = new Set(programModulePaths);
-	const sourceOnlyModulePaths = [...new Set([...sourceOnlyModuleRoots,
-		...collectClosure([...sourceOnlyRootFiles, ...sourceOnlyModuleRoots.map(path => moduleFileByPath.get(path)!)])])].filter(
-		modulePath => !programModules.has(modulePath),
-	);
-	const includedModulePaths = new Set(programModulePaths);
-	for (let index = 0; index < sourceOnlyModulePaths.length; index += 1) {
-		includedModulePaths.add(sourceOnlyModulePaths[index]);
-	}
-	const files = Array.from(includedModulePaths, modulePath => moduleFileByPath.get(modulePath)!)
-		.sort((left, right) => left.localeCompare(right));
-	const sourceOnlyFiles = new Set<string>();
-	for (let index = 0; index < sourceOnlyModulePaths.length; index += 1) {
-		sourceOnlyFiles.add(resolve(moduleFileByPath.get(sourceOnlyModulePaths[index])!));
-	}
-	return { files, sourceOnlyFiles };
-}
 
 export async function getResMetaList(
 	inputs: RomBuildInputs,
@@ -495,22 +417,9 @@ export async function getResMetaList(
 			pushFile(extraLuaFiles[index]);
 		}
 	}
-	const programRootFiles = arrayOfFiles.filter(file => file.toLowerCase().endsWith('.lua'));
-	let sourceOnlyLibraryFiles: ReadonlySet<string> = new Set();
-	const libraryLuaFiles = options.libraryLuaFiles;
-	if (libraryLuaFiles) {
-		const libraryClosure = collectLibraryLuaClosure(
-			inputs,
-			programRootFiles,
-			options.sourceOnlyLuaRootFiles,
-			options.sourceOnlyLuaModuleRoots,
-			libraryLuaFiles,
-			virtualRoot,
-		);
-		sourceOnlyLibraryFiles = libraryClosure.sourceOnlyFiles;
-		for (let index = 0; index < libraryClosure.files.length; index += 1) {
-			pushFile(libraryClosure.files[index]);
-		}
+	if (inputs.libraries) {
+		for (const file of inputs.libraries.program) pushFile(file);
+		for (const file of inputs.libraries.sourceOnly) pushFile(file);
 	}
 	const resourceFiles = arrayOfFiles.filter(file => parse(file).ext.toLowerCase() !== '.bin' || !inputs.modelBufferFiles.has(resolve(file)));
 	resourceFiles.sort((a, b) => a.localeCompare(b));
@@ -583,23 +492,8 @@ export async function getResMetaList(
 				result.push({ filepath, name, ext, type, id: sndid, sourcePath });
 				++sndid;
 				break;
-			case 'romlabel':
-				result.push({ filepath, name, ext, type, id: undefined, sourcePath });
-				break;
 			case 'data':
 				result.push({ filepath, name, ext, type, id: dataid, datatype: meta.datatype, sourcePath });
-				++dataid;
-				break;
-			case 'aem':
-				result.push({
-					filepath,
-					name,
-					ext,
-					type,
-					id: dataid,
-					datatype: ext === '.json' ? 'json' : 'yaml',
-					sourcePath,
-				});
 				++dataid;
 				break;
 			case 'collision_map':
@@ -614,7 +508,7 @@ export async function getResMetaList(
 					ext,
 					type,
 					id: luaid,
-					programModule: !sourceOnlyLibraryFiles.has(resolve(filepath)),
+					programModule: !inputs.libraries?.sourceOnly.has(resolve(filepath)),
 					sourcePath,
 					update_timestamp: inputs.files.get(resolve(filepath))!.modifiedMs,
 				});
@@ -704,9 +598,7 @@ export async function getResourcesList(resMetaList: Resource[]): Promise<Resourc
 			}
 			case 'audio':
 			case 'data':
-			case 'aem':
 			case 'model':
-			case 'romlabel':
 			case 'atlas':
 			case 'bin':
 			case 'collision_map':
@@ -748,6 +640,7 @@ export async function generateRomAssets(
 	report?: BuildReporter,
 ) {
 	const romAssets: RomAsset[] = [];
+	const executable = resources.some(resource => resource.type === 'lua' && resource.programModule);
 	const systemAtlas = resources.find((resource): resource is TextureAtlasResource =>
 		resource.type === 'atlas' && resource.name === GX_SYSTEM_TEXTURE_ATLAS_NAME);
 	if (systemAtlas) {
@@ -772,9 +665,6 @@ export async function generateRomAssets(
 		report?.({ type: 'item', message: `asset ${res.type}:${resid}`, current: index + 1, total: resources.length });
 
 			switch (type) {
-			case 'romlabel':
-				romAssets.push({ resid, type, buffer, source_path: sourcePath });
-				break;
 			case 'image': {
 				const imgmeta = buildImgMeta(res);
 				const baseAsset: RomAsset = {
@@ -820,25 +710,16 @@ export async function generateRomAssets(
 				break;
 			}
 			case 'data': {
-				const source = res.datatype === 'bin' ? undefined : res.buffer.toString('utf8');
-				switch (res.datatype) {
-					case 'yaml':
-						buffer = Buffer.from(encodeBinary(parseYaml(source)));
-						break;
-					case 'json':
-						buffer = Buffer.from(encodeBinary(JSON.parse(source)));
-						break;
-					case 'bin':
-						break;
+				if (res.datatype === 'bin') {
+					romAssets.push({ resid, type, buffer, source_path: sourcePath });
+					break;
 				}
-				romAssets.push({ resid, type, buffer, source_path: sourcePath,
-					sourcemeta: source === undefined ? undefined : { text: source } });
-				break;
-			}
-			case 'aem': {
-				buffer = Buffer.from(encodeBinary(res.eventMap));
-				romAssets.push({ resid, type, buffer, source_path: sourcePath,
-					sourcemeta: { text: res.buffer.toString('utf8') } });
+				const text = res.buffer.toString('utf8');
+				const document = parseRomDocument(sourcePath, text);
+				// Without a program there is no BLua image to own static values.
+				romAssets.push({ resid, type, source_path: sourcePath, sourcemeta: { text },
+					document: executable ? document : undefined,
+					buffer: executable ? undefined : encodeBinary(document.value) });
 				break;
 			}
 			case 'bin':
@@ -926,6 +807,7 @@ type BuildCartRomBlua32TailOptions = Extract<
 >;
 
 type RomBlua32TailCommon = {
+	symbols?: Uint8Array;
 	boot: Blua32BootHeader;
 	layout: RomAssetPayloadLayout;
 	diagnostics: Blua32DiagnosticImage | null;
@@ -989,26 +871,9 @@ export function buildRomBlua32Tail(
 				linked.bytes.byteLength,
 			),
 		}], true, imageOffset);
-		const tailAssets: RomAsset[] = [];
-		if (options.includeSymbols) {
-			const symbolsPayload = encodeBlua32SymbolsImage(linked.symbols);
-			tailAssets.push({
-				resid: BLUA32_SYMBOLS_IMAGE_ID,
-				type: 'code',
-				buffer: Buffer.from(
-					symbolsPayload.buffer,
-					symbolsPayload.byteOffset,
-					symbolsPayload.byteLength,
-				),
-			});
-		}
-		const tailLayout = layoutRomAssetPayloads(
-			tailAssets,
-			true,
-			publicAssets.nextOffset,
-		);
 		return {
 			domain: 'system',
+			symbols: options.includeSymbols ? encodeBlua32SymbolsImage(linked.symbols) : undefined,
 			publicAssets,
 			boot: {
 				imageOffset,
@@ -1017,12 +882,7 @@ export function buildRomBlua32Tail(
 				irqFunctionAddress: linked.irqFunctionAddress,
 				exceptionFunctionAddress: linked.exceptionFunctionAddress,
 			},
-			layout: {
-				entries: imageLayout.entries.concat(tailLayout.entries),
-				ranges: imageLayout.ranges.concat(tailLayout.ranges),
-				payloadEnd: Math.max(imageLayout.payloadEnd, tailLayout.payloadEnd),
-				nextOffset: tailLayout.nextOffset,
-			},
+			layout: imageLayout,
 			diagnostics: options.includeDiagnostics ? {
 				image: linked.layout,
 				symbols: linked.symbols,
@@ -1052,20 +912,9 @@ export function buildRomBlua32Tail(
 			linked.bytes.byteLength,
 		),
 	}];
-	if (options.includeSymbols) {
-		const symbolsPayload = encodeBlua32SymbolsImage(linked.symbols);
-		executableAssets.push({
-			resid: BLUA32_SYMBOLS_IMAGE_ID,
-			type: 'code',
-			buffer: Buffer.from(
-				symbolsPayload.buffer,
-				symbolsPayload.byteOffset,
-				symbolsPayload.byteLength,
-			),
-		});
-	}
 	return {
 		domain: 'cart',
+		symbols: options.includeSymbols ? encodeBlua32SymbolsImage(linked.symbols) : undefined,
 		boot: {
 			imageOffset: options.imageOffset,
 			imageByteCount: linked.bytes.byteLength,
@@ -1169,7 +1018,6 @@ export async function finalizeRompack(
 ) {
 	const outfileBasename = `${rom_name}${options.debug ? '.debug' : ''}.rom`;
 	const outputPath = join(options.outputDirectory, outfileBasename);
-	const outputs: RomBuildOutput[] = [];
 	const romDigest = createHash('sha256');
 	const status = options.status;
 	const blua32 = options.blua32;
@@ -1186,35 +1034,8 @@ export async function finalizeRompack(
 		: layout.entries.concat(blua32.layout.entries);
 	let diagnosticDirectoryOffset = 0;
 	if (blua32 !== null && blua32.diagnostics) {
-		const entryBySourcePath = new Map<string, RomAsset>();
-		for (let index = 0; index < entries.length; index += 1) {
-			const entry = entries[index];
-			if (entry.type === 'lua' && entry.source_path) {
-				entryBySourcePath.set(entry.source_path, entry);
-			}
-		}
-		const spanByStart = new Map<number, Uint8Array>();
-		for (let index = 0; index < physicalSpans.length; index += 1) {
-			const span = physicalSpans[index];
-			spanByStart.set(span.start, span.buffer);
-		}
-		const packedSources = new Map<string, PackedBlua32DiagnosticSource>();
-		for (const [rangePath, source] of blua32.diagnostics.sources) {
-			const entry = entryBySourcePath.get(source.displayPath);
-			if (!entry) {
-				continue;
-			}
-			packedSources.set(rangePath, {
-				offset: entry.start!,
-				bytes: spanByStart.get(entry.start!)!,
-			});
-		}
 		diagnosticDirectoryOffset = alignRomAssetOffset(dataEnd);
-		const diagnosticPayload = encodeBlua32DiagnosticDirectory({
-			...blua32.diagnostics,
-			directoryOffset: diagnosticDirectoryOffset,
-			packedSources,
-		});
+		const diagnosticPayload = encodeBlua32DiagnosticDirectory(blua32.diagnostics);
 		const diagnosticLayout = layoutRomAssetPayloads([{
 			resid: BLUA32_DIAGNOSTICS_IMAGE_ID,
 			type: 'code',
@@ -1231,19 +1052,11 @@ export async function finalizeRompack(
 	physicalSpans.sort((left, right) => left.start - right.start);
 
 	const dataOffset = physicalSpans[0].start;
-	const tocBuffer = Buffer.from(encodeRomToc({
-		entries,
-		projectRootPath: options.projectRootPath,
-	}));
-	const tocOffset = alignRomAssetOffset(dataEnd);
-	const tocLength = tocBuffer.length;
-	const packageByteCount = tocOffset + tocLength;
+	const packageByteCount = dataEnd;
 	const header = {
 		headerSize: CART_ROM_HEADER_SIZE,
 		manifestOffset: layout.manifestOffset,
 		manifestLength: layout.manifestLength,
-		tocOffset,
-		tocLength,
 		dataOffset,
 		dataLength: dataEnd - dataOffset,
 		blua32ImageOffset: blua32 === null ? 0 : blua32.boot.imageOffset,
@@ -1252,8 +1065,6 @@ export async function finalizeRompack(
 		blua32IrqFunctionAddress: blua32 === null ? 0 : blua32.boot.irqFunctionAddress,
 		blua32ExceptionFunctionAddress: blua32 === null ? 0 : blua32.boot.exceptionFunctionAddress,
 		blua32DiagnosticDirectoryOffset: diagnosticDirectoryOffset,
-		metadataOffset: layout.metadataOffset,
-		metadataLength: layout.metadataLength,
 	};
 	const manifest = layout.manifest;
 	if (manifest === null) {
@@ -1305,18 +1116,17 @@ export async function finalizeRompack(
 				await writePaddingTo(span.start);
 				await writeBuffer(span.buffer);
 			}
-			status?.({ type: 'detail', message: 'Write table of contents' });
-			await writePaddingTo(tocOffset);
-			await writeBuffer(tocBuffer);
 		} finally {
 			writer.end();
 		}
 
 		await finished(writer);
 		await rename(tempFile, outputPath);
-		outputs.push({ file: outfileBasename, digest: romDigest.digest('hex') });
+		const digest = romDigest.digest('hex');
+		finalizePackedRomAssets(entries);
+		const index = encodeBinary({ digest, entries, projectRootPath: options.projectRootPath, symbols: blua32?.symbols });
+		return { rom: { file: outfileBasename, digest }, index };
 	} finally {
 		await rm(tempDirectory, { recursive: true, force: true });
 	}
-	return outputs;
 }

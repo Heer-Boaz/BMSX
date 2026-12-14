@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local fixture<const> = require('tests/carts/nemesis_s/fixture')
 
 require('constants')
@@ -23,8 +24,8 @@ return {
 			end
 
 			t:wait_until('both startup waits finish', function() return both_in('/idle') end, 120)
-			assert(roof.sprite_component.imgid == assets_schoorsteen_foe_1
-				and quay.sprite_component.imgid == 'kade_idle')
+			assert(roof.sprite_component.imgid == rom.image_schoorsteen_foe_1_addr
+				and quay.sprite_component.imgid == rom.image_kade_idle_addr)
 			assert(not roof.vulnerable and not quay.vulnerable)
 
 			local roof_fires, quay_fires = 0, 0
@@ -34,28 +35,28 @@ return {
 			quay.state_machines:transition_to('/opening')
 			assert(roof.vulnerable and quay.vulnerable)
 			t:wait_until('own opening frames', function()
-				return roof.sprite_component.imgid == assets_stadsburg_laser_charged
-					and quay.sprite_component.imgid == 'kade_charged'
+				return roof.sprite_component.imgid == rom.image_stadsburg_laser_charged_addr
+					and quay.sprite_component.imgid == rom.image_kade_charged_addr
 			end, 20)
 			assert(roof_fires == 0 and quay_fires == 0)
 			t:wait_until('both opening clips emit their final-frame event',
 				function() return both_in('/firing') end, 20)
 			assert(roof_fires == 1 and quay_fires == 1
-				and roof.sprite_component.imgid == assets_stadsburg_laser_firing
-				and quay.sprite_component.imgid == 'kade_firing')
+				and roof.sprite_component.imgid == rom.image_stadsburg_laser_firing_addr
+				and quay.sprite_component.imgid == rom.image_kade_firing_addr)
 			t:wait_until('firing waits start both closing clips',
 				function() return both_in('/closing') end, 40)
 			t:wait_until('own closing frames', function()
-				return roof.sprite_component.imgid == assets_schoorsteen_foe_2
-					and quay.sprite_component.imgid == 'kade_fill'
+				return roof.sprite_component.imgid == rom.image_schoorsteen_foe_2_addr
+					and quay.sprite_component.imgid == rom.image_kade_fill_addr
 			end, 6)
 			t:wait_until('both closing clips emit their final-frame event',
 				function() return both_in('/cooldown') end, 6)
 			t:wait_until('both cooldown waits finish', function() return both_in('/idle') end, 120)
 			assert(roof_fires == 1 and quay_fires == 1
 				and not roof.vulnerable and not quay.vulnerable
-				and roof.sprite_component.imgid == assets_schoorsteen_foe_1
-				and quay.sprite_component.imgid == 'kade_idle')
+				and roof.sprite_component.imgid == rom.image_schoorsteen_foe_1_addr
+				and quay.sprite_component.imgid == rom.image_kade_idle_addr)
 		end,
 	},
 }

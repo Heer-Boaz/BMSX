@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 local sprite_object<const> = require('cartlib/sprite')
 local input_actioneffect_component<const> = require('cartlib/input/actioneffect/actioneffect_component')
@@ -24,7 +25,7 @@ local register_seal_definition<const> = function()
 		components = { new_input },
 		defaults = {
 			order = 23,
-			imgid = 'seal',
+			imgid = rom.image_seal_addr,
 		},
 	})
 end

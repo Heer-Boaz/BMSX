@@ -18,7 +18,7 @@ import { editorViewState } from '../../../editor/ui/view/state';
 import { measureText, measureTextRange } from '../../../editor/common/text/layout';
 import { executeTextHistoryCommand } from '../../../editor/editing/history_commands';
 import { createStructuredValueEdit, type StructuredValueEdit } from '../../../language/yaml/structured_edits';
-import { aemDocumentFormat } from '../../../../toolchain/ts/rompack/aem';
+import { aemDocumentFormat } from '../../../language/aem/document';
 import { WorkbenchViewEditorPane } from '../../ui/editor_pane/workbench_view_pane';
 import { updateFullWidthWorkbenchLayout } from '../../common/layout';
 import { layoutWorkbenchPropertyTree } from '../../ui/property_tree';

@@ -15,8 +15,6 @@ const EMPTY_HEADER: CartRomHeader = {
 	headerSize: CART_ROM_HEADER_SIZE,
 	manifestOffset: 0,
 	manifestLength: 0,
-	tocOffset: 0,
-	tocLength: 0,
 	dataOffset: 0,
 	dataLength: 0,
 	blua32ImageOffset: 0,
@@ -25,8 +23,6 @@ const EMPTY_HEADER: CartRomHeader = {
 	blua32IrqFunctionAddress: 0,
 	blua32ExceptionFunctionAddress: 0,
 	blua32DiagnosticDirectoryOffset: 0,
-	metadataOffset: 0,
-	metadataLength: 0,
 };
 
 test('cartridge manifest parses concrete hardware devices in declaration order', () => {

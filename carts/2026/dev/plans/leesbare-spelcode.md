@@ -60,7 +60,10 @@ const tape=resolve(projectRoot+'/res/ic_test_buttons.bin'),main=resolve(projectR
 inputs.resourceFiles.push(tape);inputs.resourceFiles.sort()
 inputs.files.set(tape,new RomInputFile(tape,gunzipSync(read(projectRoot+'/dev/replays/beker-spelticks.bin.gz')),0));
 inputs.files.set(main,new RomInputFile(main,read(projectRoot+'/dev/tools/replay_cup_ticks.lua'),0));
-await compileCart({inputs,sourceFiles,allLibraryFiles,librarySourceFiles:allLibraryFiles,testLibraryFiles:[],scenarioSourceFiles:[],recipe:{debug:false,optLevel:3,projectRoot}},'dist','ictickprobe',read("dist/system/bmsx-bios.rom"),()=>{});
+const {captureLuaLibraries,indexLuaLibraryFiles}=require('./scripts/rompacker/lua_inputs.ts')
+const modules=indexLuaLibraryFiles(allLibraryFiles,process.cwd())
+const libraries=captureLuaLibraries(sourceFiles,{modules,scenarios:[],testRoots:[]},file=>inputs.files.get(resolve(file)))
+await compileCart({inputs:{...inputs,libraries},sourceFiles,scenarioSourceFiles:[],recipe:{debug:false,optLevel:3,projectRoot}},'dist','ictickprobe',read("dist/system/bmsx-bios.rom"),()=>{});
 })();
 JS
 npm run test:exec -- python - <<'PY' 2>&1 | grep 'CUP TICK REPLAY OK'

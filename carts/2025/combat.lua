@@ -1,9 +1,12 @@
+local rom<const> = require('bmsx/assets')
+local theme<const> = require('theme')
+local menu<const> = require('combat_menu')
+local game_text<const> = require('game_text')
 local world_object<const> = require('cartlib/world/world_object')
 local combat<const> = {}
 local director_definition_id<const> = 'p3.combat.director'
 local combat_director_fsm_id<const> = 'p3.combat.director.fsm'
 combat.director_definition_id = director_definition_id
-require('globals')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local gp0<const> = require('cartlib/gx/gp0')
@@ -23,12 +26,12 @@ local gameplay_clock<const> = require('cartlib/clock').gameplay
 local slash_component<const> = require('slash_component')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local immediate_text_opts<const> = { typed = false, snap = true }
-local prompt_select<const> = { '(A) select' }
+local prompt_select<const> = { 'Ⓐ select' }
 local hit_text<const> = { 'RAAK!' }
 local dodge_text<const> = { 'ONTWIJKT!' }
 local all_out_text<const> = { 'Het monster lijkt rijp voor de sloop!' }
 local all_out_choice<const> = { 'ALL-OUT-ATTACK!!' }
-local prompt_attack<const> = { '(A) ATTACK' }
+local prompt_attack<const> = { 'Ⓐ ATTACK' }
 
 local results<const> = require('results')
 local effects<const> = require('combat_effects')
@@ -41,19 +44,10 @@ function combat_director:ctor()
 end
 
 function combat_director:start_combat(node_id, skip_fade_in)
-	self.encounter = story[node_id]
-	self.skip_combat_fade_in = skip_fade_in
-	self:emit('combat.start', { monster_imgid = self.encounter.monster_imgid })
-end
-
--- Navigation can preselect a response while typing, but confirmation is
--- only bound once the complete question is visible.
-local previous_choice<const> = function(self)
-	self.choice_index = math.max(1, self.choice_index - 1)
-end
-
-local next_choice<const> = function(self)
-	self.choice_index = math.min(#self.choice_lines, self.choice_index + 1)
+	local request<const> = { node_id = node_id, skip_fade_in = skip_fade_in }
+	if self.state_machines:dispatch('combat.request', request) then
+		self:emit('combat.start', request)
+	end
 end
 
 local reveal_prompt<const> = function(self)
@@ -61,10 +55,10 @@ local reveal_prompt<const> = function(self)
 	input.consume(1, gameplay_clock, 'b')
 end
 
-local typing<const> = function(destination, inputs)
+local typing<const> = function(destination)
 	return {
-		input_eval = 'first',
-		input_event_handlers = inputs,
+		exiting_state = function(self) self.skip_hint.visible = false end,
+		input_event_handlers = { { pattern = 'b[jp]', go = reveal_prompt } },
 		update = function(self)
 			local main<const> = self.text_main
 			if main:is_typing() then main:type_next() end
@@ -74,6 +68,8 @@ local typing<const> = function(destination, inputs)
 end
 
 local choose_answer<const> = function(self)
+	self.skip_hint.visible = true
+	self:emit('combat.confirm')
 	local round<const> = self.encounter.rounds[self.combat_round_index]
 	local option<const> = round.options[self.choice_index]
 	self.combat_points = self.combat_points + option.points
@@ -86,15 +82,18 @@ function combat.define_fsm()
 
 	states.idle = {
 		on = {
-			['combat.start'] = {
-				go = function(self)
+			['combat.request'] = {
+				go = function(self, _state, request)
+					self.skip_hint.visible = true
+					self.encounter = story[request.node_id]
 					self.text_main:clear_text()
+					self.text_main:set_wrap_chars(26)
 					self.text_choice:clear_text()
 					-- The same prompt serves every round. Revealing it changes only
 					-- visibility, never the glyph layout on the confirmation tick.
 					self.text_prompt.visible = false
 					self.text_prompt:set_text(prompt_select, immediate_text_opts)
-					if self.skip_combat_fade_in then
+					if request.skip_fade_in then
 						return '/combat_init'
 					end
 					return '/combat_fade_in'
@@ -157,8 +156,6 @@ function combat.define_fsm()
 	states.combat_init = {
 		entering_state = function(self)
 			local node<const> = self.encounter
-			reset_text_colors(self)
-
 			self.background.owner.visible = false
 
 			self.combat_round_index = 1
@@ -167,8 +164,8 @@ function combat.define_fsm()
 			local stage<const> = self.stage
 			atlas.load(image.atlas_id(node.monster_imgid))
 			stage.monster:set_imgid(node.monster_imgid)
-			stage.monster.color = p3_white_color
-			stage.maya_b.color = p3_white_color
+			stage.monster.color = theme.white
+			stage.maya_b.color = theme.white
 			motion.prepare(stage)
 			finale.prepare(stage)
 			return '/combat_intro'
@@ -208,38 +205,18 @@ function combat.define_fsm()
 			local node<const> = self.encounter
 			local round<const> = node.rounds[self.combat_round_index]
 			self.text_main:set_text(round.prompt)
-			set_choice_options(self, round.options)
+			game_text.set_choices(self, round.options)
+			menu.open(self, false)
 		end,
 		initial = 'typing',
 		states = {
-			typing = typing('/combat_round/choosing', {
-				{ pattern = 'up[jp]', go = previous_choice },
-				{ pattern = 'down[jp]', go = next_choice },
-				{ pattern = 'b[jp]', go = reveal_prompt },
-			}),
-			choosing = {
-				entering_state = function(self)
-					self.text_prompt.visible = true
-					self.text_choice:set_highlighted_line(self.choice_index - 1)
-				end,
-				input_eval = 'first',
-				input_event_handlers = {
-					{ pattern = 'up[jp]', go = function(self)
-						previous_choice(self)
-						self.text_choice:set_highlighted_line(self.choice_index - 1)
-					end },
-					{ pattern = 'down[jp]', go = function(self)
-						next_choice(self)
-						self.text_choice:set_highlighted_line(self.choice_index - 1)
-					end },
-					{ pattern = 'confirm[jp]', go = choose_answer },
-				},
-			},
+			typing = typing('/combat_round/choosing'),
+			choosing = game_text.choice_state(choose_answer, true),
 		},
 		exiting_state = function(self)
 			self.text_prompt.visible = false
 			self.text_choice:clear_text()
-			reset_text_colors(self)
+			menu.close(self)
 		end,
 	}
 
@@ -257,8 +234,8 @@ function combat.define_fsm()
 		end,
 		input_event_handlers = { { pattern = 'b[jp]', go = '/combat_exchange_miss' } },
 		exiting_state = function(self)
-			self.stage.slash_visual.slash_active = false
-			self.stage.monster.color = p3_white_color
+			self.stage.slash_visual:set_draw_function(nil)
+			self.stage.monster.color = theme.white
 		end,
 	}
 
@@ -296,7 +273,7 @@ function combat.define_fsm()
 	end
 	states.combat_exchange_hit.exiting_state = function(self)
 		local stage<const> = self.stage
-		stage.maya_a.color = p3_white_color
+		stage.maya_a.color = theme.white
 		stage.overlay.owner.visible = false
 		stage.overlay.blend_color = 0
 	end
@@ -315,13 +292,13 @@ function combat.define_fsm()
 			self.text_main:set_text(all_out_text)
 			self.text_choice:set_text(all_out_choice, immediate_text_opts)
 			self.text_choice:set_highlight_jitter_enabled(true)
+			menu.open(self, true)
+			self.stage.maya_a.owner.visible = false
 			finale.show_portrait(self.stage)
 		end,
 		initial = 'typing',
 		states = {
-			typing = typing('/combat_all_out_prompt/awaiting_confirmation', {
-				{ pattern = 'b[jp]', go = reveal_prompt },
-			}),
+			typing = typing('/combat_all_out_prompt/awaiting_confirmation'),
 			awaiting_confirmation = {
 				entering_state = function(self)
 					self.text_prompt.visible = true
@@ -333,6 +310,7 @@ function combat.define_fsm()
 		exiting_state = function(self)
 			self.stage.all_out_portrait.owner.visible = false
 			self.text_choice:set_highlight_jitter_enabled(false)
+			menu.close(self)
 		end,
 	}
 
@@ -345,12 +323,14 @@ function combat.define_fsm()
 			},
 		},
 		entering_state = function(self)
-			clear_texts(self.texts)
+			self.skip_hint.visible = true
+			self:emit('combat.all_out.confirm')
+			game_text.clear(self)
+			self.text_main:set_wrap_chars(nil)
 			local all_out<const> = self.stage.all_out
-			atlas.load('all_out')
+			atlas.load(rom.texture_all_out)
 			all_out.owner.visible = true
 			self.stage.monster.owner.visible = false
-			self.stage.maya_a.owner.visible = false
 			self.stage.effects:set_draw_function(effects.burst)
 			self.stage.effects.owner.visible = true
 		end,
@@ -390,7 +370,7 @@ function combat.define_fsm()
 			self.stage.monster.owner.visible = false
 			local maya<const> = self.stage.maya_b
 			maya.owner.visible = true
-			maya.color = p3_white_color
+			maya.color = theme.white
 		end,
 		input_eval = 'first',
 		input_event_handlers = {

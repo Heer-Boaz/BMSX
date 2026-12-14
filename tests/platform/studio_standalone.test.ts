@@ -1,3 +1,4 @@
+import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createServer } from 'node:http';
@@ -9,14 +10,14 @@ import { chromium } from 'playwright';
 import { pressStudioChord, waitForBrowserFrame } from '../helpers/browser_test_pages';
 import { afterTest } from '../helpers/test_cleanup';
 
-/** Only packaged assets, deliberately no BMSX APIs or HTML rewriting. */
-async function standalone(t: TestContext) {
+/** Static product and its read-only workspace build, no BMSX APIs or HTML rewriting. */
+async function standalone(t: TestContext, indexes?: Record<string, Uint8Array>) {
 	const requests: string[] = [], errors: string[] = [];
 	const server = createServer(async (request, response) => {
 		const path = new URL(request.url!, 'http://local').pathname;
 		if (path.startsWith('/__bmsx__/')) requests.push(path);
 		try {
-			const content = path === '/' ? '<!doctype html><link rel="icon" href="data:,">' : await readFile(join('dist', path));
+			const content = path === '/' ? '<!doctype html><link rel="icon" href="data:,">' : indexes?.[path] ?? await readFile(join('dist', path));
 			response.writeHead(200, { 'Content-Type': path === '/' || path.endsWith('.html') ? 'text/html' : path.endsWith('.js') ? 'text/javascript' : 'application/octet-stream',
 				'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }).end(content);
 		} catch { response.writeHead(404).end(); }
@@ -166,7 +167,10 @@ test('browser workspace: empty directories commit exclusively without records an
 });
 
 test('standalone product: source creation, Save, reload and offline editing without server requests', { timeout: 20_000 }, async t => {
-	const { page, address, requests, errors } = await standalone(t);
+	const files = await new RomArtifactStore().readExportIndexes('dist/system/bmsx-bios.debug.rom', 'dist/edit_restart_test.debug.rom');
+	const { page, address, requests, errors } = await standalone(t, {
+		'/build/system/index.bin': files.system, '/build/index.bin': files.cartridge,
+	});
 	page.setDefaultTimeout(8_000);
 	await page.clock.install();
 	const press = (keys: string) => pressStudioChord(page, keys);

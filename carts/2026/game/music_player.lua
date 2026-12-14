@@ -7,7 +7,7 @@ local new<const> = function(capacity)
 	local levels<const> = {}
 	local slots,next_slots={},{}
 	for i=0,capacity-1 do levels[i]=0;slots[i]=i;next_slots[i]=i end
-	local active,bank,first
+	local active,score,first
 	local period,fraction,den,voices,notes,fade_count,prefix,rate,ahead
 	local gains: *u16
 	local ends: *u32
@@ -30,7 +30,7 @@ local new<const> = function(capacity)
 		perm=map
 		local sequence<const> = period==0 and map or map+((voices+3)&~3)
 		attacks=sequence;fader=sequence+4*notes
-		bank,first=s.bank,s.first;ahead=prefix*output//rate
+		score,first=s,s.first;ahead=prefix*output//rate
 		base=at;carry=0;pos=0;due=base+(attacks[0]&0x3ffff)
 		for i=0,voices-1 do slots[i]=i;levels[i]=0 end
 		master=4096;fade_pos=-1;active=true
@@ -61,9 +61,8 @@ local new<const> = function(capacity)
 			local event<const> = attacks[pos]
 			local id<const>,slot<const> = (event>>18)&1023,slots[event>>28]
 			levels[slot]=gains[id]
-			bank.frame_count=ends[id+1]
-			apu.play(bank,first+slot,0x10000,(levels[slot]*master)>>12,
-				ends[id]+prefix+(now-due)*rate//output,0,apu.filter_coefficient_one,0,0)
+			apu.play_badp(score.bank,score.bytes,first+slot,0x10000,(levels[slot]*master)>>12,
+				ends[id]+prefix+(now-due)*rate//output,0,apu.filter_coefficient_one,0,0,ends[id+1])
 			pos=pos+1
 			if pos==notes then
 				if period==0 then

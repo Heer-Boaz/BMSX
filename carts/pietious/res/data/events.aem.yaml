@@ -12,7 +12,7 @@ events:
                       suppress_room_music: false
               go:
                   music_transition:
-                      audio_id: music_daemonfight
+                      audio: { $asset: audio:music_daemonfight }
                       fade_ms: &room_music_fade_ms 1600
             - when:
                   equals:
@@ -20,24 +20,24 @@ events:
                       suppress_room_music: false
               go:
                   music_transition:
-                      audio_id: music_seal_2
+                      audio: { $asset: audio:music_seal_2 }
                       fade_ms: *room_music_fade_ms
                       sync:
-                          stinger: music_seal_1
+                          stinger: { $asset: audio:music_seal_1 }
             - when:
                   equals:
                       world_number: 0
                       suppress_room_music: false
               go:
                   music_transition:
-                      audio_id: music_castle
+                      audio: { $asset: audio:music_castle }
                       fade_ms: *room_music_fade_ms
             - when:
                   equals:
                       suppress_room_music: false
               go:
                   music_transition:
-                      audio_id: music_world
+                      audio: { $asset: audio:music_world }
                       fade_ms: *room_music_fade_ms
 
     shrine_exit_done:
@@ -49,29 +49,29 @@ events:
                       suppress_room_music: false
               go:
                   music_transition:
-                      audio_id: music_daemonfight
+                      audio: { $asset: audio:music_daemonfight }
             - when:
                   equals:
                       has_active_seal: true
                       suppress_room_music: false
               go:
                   music_transition:
-                      audio_id: music_seal_2
+                      audio: { $asset: audio:music_seal_2 }
                       sync:
-                          stinger: music_seal_1
+                          stinger: { $asset: audio:music_seal_1 }
             - when:
                   equals:
                       world_number: 0
                       suppress_room_music: false
               go:
                   music_transition:
-                      audio_id: music_castle
+                      audio: { $asset: audio:music_castle }
             - when:
                   equals:
                       suppress_room_music: false
               go:
                   music_transition:
-                      audio_id: music_world
+                      audio: { $asset: audio:music_world }
 
     lithograph_exit_done:
         channel: music
@@ -89,7 +89,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_story
+                      audio: { $asset: audio:music_story }
                       start_fresh: true
 
     story_finish:
@@ -105,27 +105,27 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_shrine_2
+                      audio: { $asset: audio:music_shrine_2 }
                       sync:
-                          stinger: music_shrine_1
+                          stinger: { $asset: audio:music_shrine_1 }
 
     lithograph:
         channel: music
         rules:
             - go:
                   music_transition:
-                      audio_id: music_lithograph2
+                      audio: { $asset: audio:music_lithograph2 }
                       sync:
-                          stinger: music_lithograph1
+                          stinger: { $asset: audio:music_lithograph1 }
 
     epilogue:
         channel: music
         rules:
             - go:
                   music_transition:
-                      audio_id: music_epilogue
+                      audio: { $asset: audio:music_epilogue }
                       sync:
-                          stinger: music_epiloguestart
+                          stinger: { $asset: audio:music_epiloguestart }
 
     epilogue_finish:
         channel: music
@@ -140,7 +140,7 @@ events:
         on_finished: end_demo_done
         rules:
             - go:
-                  audio_id: enddemo
+                  audio: { $asset: audio:enddemo }
 
     victory_dance:
         channel: sfx
@@ -152,8 +152,8 @@ events:
                       - stop:
                             channel: music
                             fade_ms: 0
-                      - audio_id: pickupkey
-                      - audio_id: danceofjoy
+                      - audio: { $asset: audio:pickupkey }
+                      - audio: { $asset: audio:danceofjoy }
 
     # The director owns the summon phase boundaries. Audio clips do not advance
     # gameplay; each phase starts its cue immediately at the matching event.
@@ -162,7 +162,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: seal_breakdown
+                      audio: { $asset: audio:seal_breakdown }
                       sync: immediate
                       start_fresh: true
 
@@ -171,7 +171,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_daemonappears
+                      audio: { $asset: audio:music_daemonappears }
                       sync: immediate
                       start_fresh: true
 
@@ -180,7 +180,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_daemonfight
+                      audio: { $asset: audio:music_daemonfight }
                       sync: immediate
                       start_fresh: true
 
@@ -189,7 +189,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_daemonfight_2
+                      audio: { $asset: audio:music_daemonfight_2 }
                       sync: immediate
                       start_fresh: true
 
@@ -198,7 +198,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_daemonfight_3
+                      audio: { $asset: audio:music_daemonfight_3 }
                       sync: immediate
                       start_fresh: true
 
@@ -210,14 +210,14 @@ events:
                       - stop:
                             channel: music
                             fade_ms: 0
-                      - audio_id: daemondeath
+                      - audio: { $asset: audio:daemondeath }
 
     daemon.death_complete:
         channel: music
         rules:
             - go:
                   music_transition:
-                      audio_id: music_keyonfloor
+                      audio: { $asset: audio:music_keyonfloor }
                       sync: immediate
                       start_fresh: true
 
@@ -225,44 +225,44 @@ events:
         channel: sfx
         rules:
             - go:
-                  audio_id: daemon_spawn2
+                  audio: { $asset: audio:daemon_spawn2 }
 
     daemon.landed:
         channel: sfx
         rules:
             - go:
-                  audio_id: daemonlandonfloor
+                  audio: { $asset: audio:daemonlandonfloor }
 
     # --- SFX routing ---
     jump:
         channel: sfx
         rules:
             - go:
-                  audio_id: jump
+                  audio: { $asset: audio:jump }
 
     fall:
         channel: sfx
         rules:
             - go:
-                  audio_id: fall
+                  audio: { $asset: audio:fall }
 
     water_transition:
         channel: sfx
         rules:
             - go:
-                  audio_id: watersplash
+                  audio: { $asset: audio:watersplash }
 
     hit:
         channel: sfx
         rules:
             - go:
-                  audio_id: hit
+                  audio: { $asset: audio:hit }
 
     approachingdeath:
         channel: sfx
         rules:
             - go:
-                  audio_id: approachingdeath
+                  audio: { $asset: audio:approachingdeath }
 
     dying:
         channel: sfx
@@ -272,7 +272,7 @@ events:
                       - stop:
                             channel: music
                             fade_ms: 0
-                      - audio_id: dying
+                      - audio: { $asset: audio:dying }
 
     enter_world_start:
         channel: sfx
@@ -282,7 +282,7 @@ events:
                       - stop:
                             channel: music
                             fade_ms: 0
-                      - audio_id: enterleave
+                      - audio: { $asset: audio:enterleave }
 
     enter_shrine_start:
         channel: sfx
@@ -292,7 +292,7 @@ events:
                       - stop:
                             channel: music
                             fade_ms: 0
-                      - audio_id: enterleave
+                      - audio: { $asset: audio:enterleave }
 
     player.shrine_overlay_exit:
         channel: music
@@ -305,38 +305,38 @@ events:
         channel: sfx
         rules:
             - go:
-                  audio_id: enterleave
+                  audio: { $asset: audio:enterleave }
 
     world_emerge_start:
         channel: sfx
         rules:
             - go:
-                  audio_id: enterleave
+                  audio: { $asset: audio:enterleave }
 
     world_emerge_done:
         channel: music
         rules:
             - go:
                   music_transition:
-                      audio_id: music_castle
+                      audio: { $asset: audio:music_castle }
 
     worlddooropen:
         channel: sfx
         rules:
             - go:
-                  audio_id: worlddooropen
+                  audio: { $asset: audio:worlddooropen }
 
     sword_start:
         channel: sfx
         rules:
             - go:
-                  audio_id: slice
+                  audio: { $asset: audio:slice }
 
     fire_pepernoot:
         channel: sfx
         rules:
             - go:
-                  audio_id: pepernoot
+                  audio: { $asset: audio:pepernoot }
 
     item.picked:
         channel: sfx
@@ -345,15 +345,15 @@ events:
                   in:
                       item_type: [life, lifefromrock]
               go:
-                  audio_id: healing
+                  audio: { $asset: audio:healing }
             - go:
-                  audio_id: pickupitem
+                  audio: { $asset: audio:pickupitem }
 
     f1:
         channel: sfx
         rules:
             - go:
-                  audio_id: f1
+                  audio: { $asset: audio:f1 }
 
     pause_entered:
         channel: sfx
@@ -361,7 +361,7 @@ events:
             - go:
                   sequence:
                       - pause_music: {}
-                      - audio_id: f2
+                      - audio: { $asset: audio:f2 }
 
     pause_exited:
         channel: music
@@ -373,26 +373,26 @@ events:
         channel: sfx
         rules:
             - go:
-                  audio_id: select
+                  audio: { $asset: audio:select }
 
     title_start:
         channel: sfx
         rules:
             - go:
-                  audio_id: gamestart
+                  audio: { $asset: audio:gamestart }
 
     d.bw.s:
         channel: sfx
         rules:
             - go:
-                  audio_id: gamestart
+                  audio: { $asset: audio:gamestart }
 
     halo_resolved_from_world:
         channel: music
         rules:
             - go:
                   music_transition:
-                      audio_id: music_castle
+                      audio: { $asset: audio:music_castle }
                       fade_ms: 2480
 
     world_leave_transition_start:
@@ -411,7 +411,7 @@ events:
                       target_kind: world1_daemon
                       destroyed: false
               go:
-                  audio_id: daemondamage
+                  audio: { $asset: audio:daemondamage }
             - when:
                   and:
                       - equals:
@@ -424,52 +424,52 @@ events:
                                     - disappearingwall
                                     - world1_daemon
               go:
-                  audio_id: foeexplosion
+                  audio: { $asset: audio:foeexplosion }
             - when:
                   equals:
                       status: applied
                       destroyed: false
               go:
-                  audio_id: foedamage
+                  audio: { $asset: audio:foedamage }
 
     paperspawn:
         channel: sfx
         rules:
             - go:
-                  audio_id: paperspawn
+                  audio: { $asset: audio:paperspawn }
 
     muzieknootspawn:
         channel: sfx
         rules:
             - go:
-                  audio_id: muzieknootspawn
+                  audio: { $asset: audio:muzieknootspawn }
 
     cross:
         channel: sfx
         rules:
             - go:
-                  audio_id: cross
+                  audio: { $asset: audio:cross }
 
     crossland:
         channel: sfx
         rules:
             - go:
-                  audio_id: crossland
+                  audio: { $asset: audio:crossland }
 
     rotatedoor:
         channel: sfx
         rules:
             - go:
-                  audio_id: rotatedoor
+                  audio: { $asset: audio:rotatedoor }
 
     appearance:
         channel: sfx
         rules:
             - go:
-                  audio_id: appearance
+                  audio: { $asset: audio:appearance }
 
     staffspawn:
         channel: sfx
         rules:
             - go:
-                  audio_id: daemonfire
+                  audio: { $asset: audio:daemonfire }

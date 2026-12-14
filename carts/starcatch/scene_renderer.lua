@@ -1,7 +1,6 @@
 local meshes<const> = require('scene_meshes')
 local gte<const> = require('cartlib/gx/gte')
 local gte_transform<const> = require('cartlib/gx/gte_transform')
-local gp0<const> = require('cartlib/gx/gp0')
 local affine3<const> = require('cartlib/math/affine3')
 local affine_batch<const> = require('cartlib/gx/affine_batch')
 local data<const>: *word = gte.data
@@ -11,8 +10,6 @@ local cycles<const>: *word = gte.cycles
 local projection_command<const> = gte.command_sf_shift_12 | gte.opcode_rtps
 
 local renderer<const> = {}
-local prepared_meshes<const> = {}
-local palette_commands<const> = {}
 local projected_sxy<const> = {}
 local projected_z<const> = {}
 local face_sxy0<const> = {}
@@ -43,11 +40,7 @@ local place_model<const> = function(object, yaw, roll)
 	if yaw ~= 0 then cy, sy = math.cos(yaw), math.sin(yaw) end
 	if roll ~= 0 then cr, sr = math.cos(roll), math.sin(roll) end
 	local model<const> = model_affine
-	model.xx, model.xy, model.xz = cr*cy, sr*cy, -sy
-	model.yx, model.yy, model.yz = -sr, cr, 0
-	model.zx, model.zy, model.zz = cr*sy, sr*sy, cy
-	model.ox, model.oy, model.oz = 0, 0, 0
-	affine3.compose(model, object_pose, model)
+	affine3.compose(model, object_pose, cr*cy, sr*cy, -sy, -sr, cr, 0, cr*sy, sr*sy, cy, 0, 0, 0)
 	model_reflected = model.xx*(model.yy*model.zz-model.zy*model.yz)
 		+ model.yx*(model.zy*model.xz-model.xy*model.zz)
 		+ model.zx*(model.xy*model.yz-model.yy*model.xz) < 0
@@ -55,25 +48,22 @@ local place_model<const> = function(object, yaw, roll)
 		model.zx,model.zy,model.zz,model.ox-160,model.oy-120,model.oz)
 end
 
-local queue_mesh<const> = function(mesh_id, palette_id)
-    local mesh<const> = prepared_meshes[mesh_id]
-    local xy<const> = mesh.xy
-    local zs<const> = mesh.z
+local queue_mesh<const> = function(mesh, palette)
+    local vertices<const>: *word = mesh.vertices
     for index = 1, mesh.vertex_count do
-        data[gte.data_vxy0] = xy[index]
-        data[gte.data_vz0] = zs[index]
+        data[gte.data_vxy0] = vertices[index * 2 - 2]
+        data[gte.data_vz0] = vertices[index * 2 - 1]
         *command = projection_command
         while (*cycles & 0x80000000) ~= 0 do end
         projected_sxy[index] = data[gte.data_sxy2]
         projected_z[index] = data[gte.data_sz3]
     end
-    local faces<const> = mesh.faces
-    local commands<const> = palette_commands[palette_id]
-    for index = 1, #faces do
-        local face<const> = faces[index]
-        local a<const> = face[1]
-        local b<const> = face[2]
-        local c<const> = face[3]
+    local faces<const>: *u8 = mesh.faces
+    local commands<const>: *word = palette
+    for index = 0, mesh.face_count * 4 - 1, 4 do
+        local a<const> = faces[index]
+        local b<const> = faces[index + 1]
+        local c<const> = faces[index + 2]
         local s0<const> = projected_sxy[a]
         local s1<const> = projected_sxy[b]
         local s2<const> = projected_sxy[c]
@@ -90,7 +80,7 @@ local queue_mesh<const> = function(mesh_id, palette_id)
             face_sxy0[face_count] = s0
             face_sxy1[face_count] = s1
             face_sxy2[face_count] = s2
-            face_commands[face_count] = commands[face[4]]
+            face_commands[face_count] = commands[faces[index + 3] - 1]
             face_depth[face_count] = projected_z[a] + projected_z[b] + projected_z[c]
             face_order[face_count] = face_count
         end
@@ -119,22 +109,6 @@ function renderer.setup()
 	control[gte.control_h] = 512
 	control[gte.control_dqa] = 0
 	control[gte.control_dqb] = 0
-	for index = 1, #meshes.definitions do
-		local definition<const> = meshes.definitions[index]
-		local mesh<const> = { xy = {}, z = {}, vertex_count = #definition.vertices, faces = definition.faces }
-		for vertex_index = 1, mesh.vertex_count do
-			local vertex<const> = definition.vertices[vertex_index]
-			mesh.xy[vertex_index] = gte.pack_i16_pair(vertex[1], vertex[2])
-			mesh.z[vertex_index] = vertex[3]
-		end
-		prepared_meshes[index] = mesh
-	end
-	for index = 1, #meshes.palettes do
-		local palette<const> = meshes.palettes[index]
-		local commands<const> = {}
-		for shade = 1, #palette do commands[shade] = gp0.draw_triangle | gp0.argb_to_rgb(palette[shade]) end
-		palette_commands[index] = commands
-	end
 	-- Two articulated ships submit at most forty faces. All work tables are retained.
 	for index = 1, 64 do
 		projected_sxy[index] = 0

@@ -3,11 +3,26 @@ import { test } from 'node:test';
 import { MAPPED_PAGE_BYTE_SHIFT, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
-import { DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { HEAP_PAGE_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+
+test('a heap without BSS can free and reuse its lowest large chunk', () => {
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, 2 * HEAP_PAGE_SIZE);
+	const arena = memory.bindDlmalloc(HEAP_PAGE_SIZE);
+	arena.reset(0, HEAP_PAGE_SIZE);
+	// Keep the next chunk live so freeing the lowest one must use a tree bin.
+	const next = arena.allocate(60, 0);
+	const available = next - 8;
+	assert.equal(arena.allocate(available - 4, 0), 0, 'offset zero is the null tree link');
+	const bytes = available - 8 - 4;
+	const first = arena.allocate(bytes, 0);
+	assert.notEqual(first, 0);
+	arena.free(first);
+	assert.equal(arena.allocate(bytes, 0), first);
+});
 
 test('Wasm allocator uses the installed RAM extent and the normal rewind watches', () => {
 	const ramBytes = 0x50000 + 16;
-	const floor = DYNAMIC_RAM_BASE - RAM_BASE;
+	const floor = 0;
 	const limit = (ramBytes & -HEAP_PAGE_SIZE) - RUNTIME_MANAGEMENT_SIZE;
 	const state = limit + 0x400;
 	const init = { systemRom: new Uint8Array(0), cartridge: null };

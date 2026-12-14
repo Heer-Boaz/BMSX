@@ -1,3 +1,4 @@
+import { indexLuaLibraryFiles } from '../../scripts/rompacker/lua_inputs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -19,7 +20,7 @@ export async function buildSourceCartridgeFixture(
 	systemRom: Uint8Array,
 	modules: readonly { path: string; source: string }[],
 	options: { traceStatements: TraceStatementSelection; preloadModules: readonly string[]; resourceRoots?: readonly string[] },
-): Promise<Uint8Array> {
+) {
 	const root = join(workspace, projectRootPath);
 	for (const module of modules) {
 		const path = join(root, `${module.path}.lua`);
@@ -28,11 +29,10 @@ export async function buildSourceCartridgeFixture(
 	}
 	const programFiles = collectCartSourceFiles([root]);
 	const libraryFiles = collectCartSourceFiles(['cartlib']);
-	const inputs = await prepareRomInputs(options.resourceRoots ?? [], [...programFiles, ...libraryFiles], { kind: 'filesystem' });
+	const inputs = await prepareRomInputs(options.resourceRoots ?? [], programFiles, { kind: 'filesystem' },
+		{ modules: indexLuaLibraryFiles(libraryFiles, process.cwd()), scenarios: [], testRoots: [] });
 	const metadata = await getResMetaList(inputs, {
 		domain: 'cart', extraLuaFiles: programFiles, virtualRoot: root,
-		libraryLuaFiles: libraryFiles, sourceOnlyLuaRootFiles: [],
-		sourceOnlyLuaModuleRoots: [],
 	});
 	const assets = await generateRomAssets(await getResourcesList(metadata));
 	const layout = layoutRomPrefix(assets, true, { hardware: [{ type: 'rom' }] });
@@ -47,6 +47,6 @@ export async function buildSourceCartridgeFixture(
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		],
 	});
-	await finalizeRompack('fixture', { projectRootPath, debug: true, layout, blua32, outputDirectory: workspace });
-	return new Uint8Array(await readFile(join(workspace, 'fixture.debug.rom')));
+	const { index } = await finalizeRompack('fixture', { projectRootPath, debug: true, layout, blua32, outputDirectory: workspace });
+	return { bytes: new Uint8Array(await readFile(join(workspace, 'fixture.debug.rom'))), index };
 }

@@ -15,7 +15,7 @@ import {
 	AEM_RULE_KEYS,
 	AEM_STINGER_SYNC_KEYS,
 	AEM_STOP_KEYS,
-} from '../../../toolchain/ts/rompack/aem_contract';
+} from './contract';
 
 const BLOCK_INDENT = 4;
 const SEQUENCE_ITEM_KEY_OFFSET = 2;

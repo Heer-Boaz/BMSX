@@ -320,69 +320,24 @@ function draw_list:gouraud_triangle(x0, y0, color0, x1, y1, color1, x2, y2, colo
 	self.word_count = index + 6
 end
 
-function draw_list:direct16_rect(source_x, source_y, x, y, width, height, color, rectangle_flip_mode, blend_mode)
-	local texture_x<const> = (rectangle_flip_mode & gp0.draw_mode_texture_rectangle_x_flip) ~= 0 and source_x + width - 1 or source_x
-	local texture_y<const> = (rectangle_flip_mode & gp0.draw_mode_texture_rectangle_y_flip) ~= 0 and source_y + height - 1 or source_y
-	local draw_mode<const> = gp0.direct16_draw_mode(texture_x, texture_y, blend_mode) | rectangle_flip_mode
-	self:mode(draw_mode)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	if (color & 0x00ffffff) == 0x00ffffff then
-		words[index] = gp0.draw_raw_textured_rectangle | 0x00808080
+-- The producer chooses the opcode. Only variable rectangles carry a size.
+function command_list.blit(address, draw, x, y)
+	local source<const>: *gx_image = address
+	local page<const>: *gx_page = source.page
+	local mode<const> = page.mode
+	if mode ~= draw.draw_mode then draw:mode(mode) end
+	local at<const> = draw.word_count
+	local packet<const>: *gp0_textured_rectangle_packet = draw.words + at * sizeof(word)
+	local command<const> = source.command
+	packet.command = command
+	packet.position = gp0.pair16(x, y)
+	packet.uv = source.uv0 | page.clut
+	if command == (gp0.draw_raw_textured_rectangle | neutral_texture_color) then
+		packet.size = source.size
+		draw.word_count = at + 4
 	else
-		words[index] = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
+		draw.word_count = at + 3
 	end
-	words[index + 1] = gp0.pair16(x, y)
-	words[index + 2] = gp0.uv(texture_x, texture_y)
-	words[index + 3] = gp0.pair16(width, height)
-	self.word_count = index + 4
-end
-
--- An admitted image source is itself the ordinary unflipped raw packet
--- binding. Modulated draws use the source's draw datapath instead; raw blits
--- never decode a color merely to rediscover the GP0 raw-texture opcode.
-function command_list.blit(source, draw, x, y)
-	local words<const>: *word = draw.words
-	local target: *word = words + draw.word_count * sizeof(word)
-	local draw_mode<const> = source._blit_draw_mode
-	if draw_mode ~= draw.draw_mode then
-		*target = gp0.draw_mode | draw_mode
-		target = target + sizeof(word)
-		draw.draw_mode = draw_mode
-	end
-	local packet<const>: *gp0_textured_rectangle_packet = target
-	packet.command = gp0.draw_raw_textured_rectangle | neutral_texture_color
-	packet.position = gp0.pair16(x, y)
-	packet.uv = source._blit_uv_word
-	packet.size = source._size_word
-	target = target + textured_rectangle_packet_size
-	draw.word_count = (target - words) >> 2
-end
-
-local blit_fixed<const> = function(source, draw, x, y)
-	local words<const>: *word = draw.words
-	local target: *word = words + draw.word_count * sizeof(word)
-	local draw_mode<const> = source._blit_draw_mode
-	if draw_mode ~= draw.draw_mode then
-		*target = gp0.draw_mode | draw_mode
-		target = target + sizeof(word)
-		draw.draw_mode = draw_mode
-	end
-	local packet<const>: *gp0_fixed_textured_rectangle_packet = target
-	packet.command = source._blit_command
-	packet.position = gp0.pair16(x, y)
-	packet.uv = source._blit_uv_word
-	target = target + fixed_textured_rectangle_packet_size
-	draw.word_count = (target - words) >> 2
-end
-
--- Image admission selects the native GP0 packet shape once. Ordinary frame
--- rendering therefore writes the hardware's three-word fixed-size sprite
--- packets without rechecking image dimensions at every draw.
-function command_list.bind_blit(source)
-	local command<const> = fixed_blit_commands[source._size_word]
-	source._blit_command = command
-	source.blit = command == nil and command_list.blit or blit_fixed
 end
 
 -- Producer-split surfaces retain one ordered source list with integral offsets.
@@ -401,9 +356,14 @@ function command_list.blit_offset_span(draw, sources, x, y, color)
 	else
 		command = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
 	end
-	for source_index = 1, #sources do
-		local source<const> = sources[source_index]
-		local next_draw_mode<const> = source._blit_draw_mode
+	local count<const>: *word = sources
+	local cursor = sources + sizeof(word)
+	for _ = 1, *count do
+		local source<const>: *gx_image = cursor
+		local offset<const>: *word = cursor + sizeof(gx_image)
+		cursor = cursor + sizeof(gx_image) + sizeof(word)
+		local page<const>: *gx_page = source.page
+		local next_draw_mode<const> = page.mode
 		if next_draw_mode ~= draw_mode then
 			*target = gp0.draw_mode | next_draw_mode
 			target = target + sizeof(word)
@@ -411,39 +371,21 @@ function command_list.blit_offset_span(draw, sources, x, y, color)
 		end
 		local packet<const>: *gp0_textured_rectangle_packet = target
 		packet.command = command
-		packet.position = ((base_x + source.offset_x) & 0x0000ffff)
-			| (((base_y + source.offset_y) & 0x0000ffff) << 16)
-		packet.uv = source._blit_uv_word
-		packet.size = source._size_word
+		packet.position = ((base_x + (*offset & 0xffff)) & 0x0000ffff)
+			| (((base_y + (*offset >> 16)) & 0x0000ffff) << 16)
+		packet.uv = source.uv0 | page.clut
+		packet.size = source.size
 		target = target + textured_rectangle_packet_size
 	end
 	draw.word_count = (target - words) >> 2
 	draw.draw_mode = draw_mode
 end
 
-function draw_list:indexed_rect(page, clut, source_x, source_y, x, y, width, height, color, rectangle_flip_mode, blend_mode)
-	local texture_source_x<const> = (rectangle_flip_mode & gp0.draw_mode_texture_rectangle_x_flip) ~= 0 and source_x + width - 1 or source_x
-	local texture_source_y<const> = (rectangle_flip_mode & gp0.draw_mode_texture_rectangle_y_flip) ~= 0 and source_y + height - 1 or source_y
-	local draw_mode<const> = page | blend_mode | rectangle_flip_mode
-	self:mode(draw_mode)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	if (color & 0x00ffffff) == 0x00ffffff then
-		words[index] = gp0.draw_raw_textured_rectangle | 0x00808080
-	else
-		words[index] = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
-	end
-	words[index + 1] = gp0.pair16(x, y)
-	words[index + 2] = gp0.uv(texture_source_x, texture_source_y) | clut
-	words[index + 3] = gp0.pair16(width, height)
-	self.word_count = index + 4
-end
-
--- Resolved image sources carry placement-dependent draw-mode and UV words.
 -- Text layout retains their dense source view and integral x offsets. Round the
 -- translated span origin once; adding an integral glyph offset preserves the
 -- exact GP0 coordinate word without repeating coordinate conversion per glyph.
-function command_list.blit_span(draw, glyphs, x_offsets, first_index, last_index, x, y, color)
+function command_list.blit_span(glyphs, draw, x, y, color)
+	local x_offsets<const> = glyphs.x_offsets
 	local words<const>: *word = draw.words
 	local target: *word = words + draw.word_count * sizeof(word)
 	local draw_mode = draw.draw_mode
@@ -456,9 +398,10 @@ function command_list.blit_span(draw, glyphs, x_offsets, first_index, last_index
 	else
 		command = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
 	end
-	for glyph_index = first_index, last_index do
-		local source<const> = glyphs[glyph_index]
-		local next_draw_mode<const> = source._blit_draw_mode
+	for glyph_index = 1, glyphs.visible_count do
+		local source<const>: *gx_image = glyphs[glyph_index]
+		local page<const>: *gx_page = source.page
+		local next_draw_mode<const> = page.mode
 		if next_draw_mode ~= draw_mode then
 			*target = gp0.draw_mode | next_draw_mode
 			target = target + sizeof(word)
@@ -467,22 +410,24 @@ function command_list.blit_span(draw, glyphs, x_offsets, first_index, last_index
 		local packet<const>: *gp0_textured_rectangle_packet = target
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
-		packet.uv = source._blit_uv_word
-		packet.size = source._size_word
+		packet.uv = source.uv0 | page.clut
+		packet.size = source.size
 		target = target + textured_rectangle_packet_size
 	end
 	draw.word_count = (target - words) >> 2
 	draw.draw_mode = draw_mode
 end
 
-local blit_fixed_span<const> = function(draw, glyphs, x_offsets, first_index, last_index, x, y, color)
+local blit_fixed_span<const> = function(glyphs, draw, x, y, color)
+	local x_offsets<const> = glyphs.x_offsets
 	local words<const>: *word = draw.words
 	local target: *word = words + draw.word_count * sizeof(word)
 	local draw_mode = draw.draw_mode
 	local base_position<const> = gp0.pair16(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position & 0xffff0000
-	local raw_command<const> = glyphs[first_index]._blit_command
+	local first<const>: *gx_image = glyphs[1]
+	local raw_command<const> = first.command
 	local command
 	if (color & 0x00ffffff) == 0x00ffffff then
 		command = raw_command
@@ -490,9 +435,10 @@ local blit_fixed_span<const> = function(draw, glyphs, x_offsets, first_index, la
 		command = (raw_command & gp0.modulated_texture_opcode_mask)
 			| gp0.argb_to_texture_rgb(color)
 	end
-	for glyph_index = first_index, last_index do
-		local source<const> = glyphs[glyph_index]
-		local next_draw_mode<const> = source._blit_draw_mode
+	for glyph_index = 1, glyphs.visible_count do
+		local source<const>: *gx_image = glyphs[glyph_index]
+		local page<const>: *gx_page = source.page
+		local next_draw_mode<const> = page.mode
 		if next_draw_mode ~= draw_mode then
 			*target = gp0.draw_mode | next_draw_mode
 			target = target + sizeof(word)
@@ -501,7 +447,7 @@ local blit_fixed_span<const> = function(draw, glyphs, x_offsets, first_index, la
 		local packet<const>: *gp0_fixed_textured_rectangle_packet = target
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
-		packet.uv = source._blit_uv_word
+		packet.uv = source.uv0 | page.clut
 		target = target + fixed_textured_rectangle_packet_size
 	end
 	draw.word_count = (target - words) >> 2
@@ -511,10 +457,14 @@ end
 -- Fonts with variable glyph dimensions still retain one draw mode per span.
 -- Keep that shape separate so fixed-size fonts do not reload size state for
 -- every packet and variable-size fonts do not gain a per-glyph mode branch.
-function command_list.blit_uniform_draw_mode_span(draw, glyphs, x_offsets, first_index, last_index, x, y, color, uniform_draw_mode_source)
+function command_list.blit_uniform_draw_mode_span(glyphs, draw, x, y, color)
+	local x_offsets<const> = glyphs.x_offsets
 	local words<const>: *word = draw.words
 	local target: *word = words + draw.word_count * sizeof(word)
-	local draw_mode<const> = uniform_draw_mode_source._blit_draw_mode
+	local uniform<const>: *gx_image = glyphs[1]
+	local page<const>: *gx_page = uniform.page
+	local clut<const> = page.clut
+	local draw_mode<const> = page.mode
 	if draw_mode ~= draw.draw_mode then
 		*target = gp0.draw_mode | draw_mode
 		target = target + sizeof(word)
@@ -529,25 +479,28 @@ function command_list.blit_uniform_draw_mode_span(draw, glyphs, x_offsets, first
 	else
 		command = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
 	end
-	for glyph_index = first_index, last_index do
-		local source<const> = glyphs[glyph_index]
+	for glyph_index = 1, glyphs.visible_count do
+		local source<const>: *gx_image = glyphs[glyph_index]
 		local packet<const>: *gp0_textured_rectangle_packet = target
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
-		packet.uv = source._blit_uv_word
-		packet.size = source._size_word
+		packet.uv = source.uv0 | clut
+		packet.size = source.size
 		target = target + textured_rectangle_packet_size
 	end
 	draw.word_count = (target - words) >> 2
 end
 
--- Uniform font runs retain both draw mode and packet size at admission. Texture
--- relocation updates the representative source before selecting this writer;
--- the packet loop therefore consumes only per-glyph position and UV state.
-function command_list.blit_uniform_span(draw, glyphs, x_offsets, first_index, last_index, x, y, color, uniform_draw_mode_source)
+-- All glyphs in this span point at the same live page. Eviction and
+-- relocation change that page's words, never its identity.
+function command_list.blit_uniform_span(glyphs, draw, x, y, color)
+	local x_offsets<const> = glyphs.x_offsets
 	local words<const>: *word = draw.words
 	local target: *word = words + draw.word_count * sizeof(word)
-	local draw_mode<const> = uniform_draw_mode_source._blit_draw_mode
+	local uniform<const>: *gx_image = glyphs[1]
+	local page<const>: *gx_page = uniform.page
+	local clut<const> = page.clut
+	local draw_mode<const> = page.mode
 	if draw_mode ~= draw.draw_mode then
 		*target = gp0.draw_mode | draw_mode
 		target = target + sizeof(word)
@@ -556,29 +509,33 @@ function command_list.blit_uniform_span(draw, glyphs, x_offsets, first_index, la
 	local base_position<const> = gp0.pair16(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position & 0xffff0000
-	local size_word<const> = uniform_draw_mode_source._size_word
+	local size_word<const> = uniform.size
 	local command
 	if (color & 0x00ffffff) == 0x00ffffff then
 		command = gp0.draw_raw_textured_rectangle | 0x00808080
 	else
 		command = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
 	end
-	for glyph_index = first_index, last_index do
-		local source<const> = glyphs[glyph_index]
+	for glyph_index = 1, glyphs.visible_count do
+		local source<const>: *gx_image = glyphs[glyph_index]
 		local packet<const>: *gp0_textured_rectangle_packet = target
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
-		packet.uv = source._blit_uv_word
+		packet.uv = source.uv0 | clut
 		packet.size = size_word
 		target = target + textured_rectangle_packet_size
 	end
 	draw.word_count = (target - words) >> 2
 end
 
-local blit_fixed_uniform_span<const> = function(draw, glyphs, x_offsets, first_index, last_index, x, y, color, uniform_draw_mode_source)
+local blit_fixed_uniform_span<const> = function(glyphs, draw, x, y, color)
+	local x_offsets<const> = glyphs.x_offsets
 	local words<const>: *word = draw.words
 	local target: *word = words + draw.word_count * sizeof(word)
-	local draw_mode<const> = uniform_draw_mode_source._blit_draw_mode
+	local uniform<const>: *gx_image = glyphs[1]
+	local page<const>: *gx_page = uniform.page
+	local clut<const> = page.clut
+	local draw_mode<const> = page.mode
 	if draw_mode ~= draw.draw_mode then
 		*target = gp0.draw_mode | draw_mode
 		target = target + sizeof(word)
@@ -587,7 +544,7 @@ local blit_fixed_uniform_span<const> = function(draw, glyphs, x_offsets, first_i
 	local base_position<const> = gp0.pair16(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position & 0xffff0000
-	local raw_command<const> = uniform_draw_mode_source._blit_command
+	local raw_command<const> = uniform.command
 	local command
 	if (color & 0x00ffffff) == 0x00ffffff then
 		command = raw_command
@@ -595,25 +552,26 @@ local blit_fixed_uniform_span<const> = function(draw, glyphs, x_offsets, first_i
 		command = (raw_command & gp0.modulated_texture_opcode_mask)
 			| gp0.argb_to_texture_rgb(color)
 	end
-	for glyph_index = first_index, last_index do
-		local source<const> = glyphs[glyph_index]
+	for glyph_index = 1, glyphs.visible_count do
+		local source<const>: *gx_image = glyphs[glyph_index]
 		local packet<const>: *gp0_fixed_textured_rectangle_packet = target
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
-		packet.uv = source._blit_uv_word
+		packet.uv = source.uv0 | clut
 		target = target + fixed_textured_rectangle_packet_size
 	end
 	draw.word_count = (target - words) >> 2
 end
 
--- Font admission consumes the same retained packet classification as ordinary
--- image blits. Variable glyph dimensions keep the four-word rectangle writers;
--- native fixed sizes share the three-word sprite writers above.
-function command_list.span_writers(source)
-	if source.blit == command_list.blit then
-		return command_list.blit_span, command_list.blit_uniform_span
+function command_list.span_writer(address, uniform_size, uniform_page)
+	if not uniform_size then
+		return uniform_page and command_list.blit_uniform_draw_mode_span or command_list.blit_span
 	end
-	return blit_fixed_span, blit_fixed_uniform_span
+	local source<const>: *gx_image = address
+	if source.command == (gp0.draw_raw_textured_rectangle | neutral_texture_color) then
+		return uniform_page and command_list.blit_uniform_span or command_list.blit_span
+	end
+	return uniform_page and blit_fixed_uniform_span or blit_fixed_span
 end
 
 -- Retained tile rows preserve authored row-major order. The common single
@@ -859,70 +817,5 @@ function command_list.append_fixed_tile_tape(draw, body, count, final_draw_mode,
 	draw.word_count = (cursor - words) >> 2
 	draw.drawing_offset = base_drawing_offset
 end
-
-function draw_list:direct16_quad(
-	page_source_x, page_source_y,
-	source_x0, source_y0,
-	source_x1, source_y1,
-	source_x2, source_y2,
-	source_x3, source_y3,
-	x0, y0,
-	x1, y1,
-	x2, y2,
-	x3, y3,
-	color,
-	blend_mode)
-	local draw_mode<const> = gp0.direct16_draw_mode(page_source_x, page_source_y, blend_mode)
-	self:mode(draw_mode)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	if (color & 0x00ffffff) == 0x00ffffff then
-		words[index] = gp0.draw_raw_textured_quad | 0x00808080
-	else
-		words[index] = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
-	end
-	words[index + 1] = gp0.pair16(x0, y0)
-	words[index + 2] = gp0.uv(source_x0, source_y0)
-	words[index + 3] = gp0.pair16(x1, y1)
-	words[index + 4] = gp0.uv_texpage(source_x1, source_y1, draw_mode)
-	words[index + 5] = gp0.pair16(x2, y2)
-	words[index + 6] = gp0.uv(source_x2, source_y2)
-	words[index + 7] = gp0.pair16(x3, y3)
-	words[index + 8] = gp0.uv(source_x3, source_y3)
-	self.word_count = index + 9
-end
-
-function draw_list:indexed_quad(
-	page, clut,
-	source_x0, source_y0,
-	source_x1, source_y1,
-	source_x2, source_y2,
-	source_x3, source_y3,
-	x0, y0,
-	x1, y1,
-	x2, y2,
-	x3, y3,
-	color,
-	blend_mode)
-	local draw_mode<const> = page | blend_mode
-	self:mode(draw_mode)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	if (color & 0x00ffffff) == 0x00ffffff then
-		words[index] = gp0.draw_raw_textured_quad | 0x00808080
-	else
-		words[index] = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
-	end
-	words[index + 1] = gp0.pair16(x0, y0)
-	words[index + 2] = gp0.uv(source_x0, source_y0) | clut
-	words[index + 3] = gp0.pair16(x1, y1)
-	words[index + 4] = gp0.uv_texpage(source_x1, source_y1, draw_mode)
-	words[index + 5] = gp0.pair16(x2, y2)
-	words[index + 6] = gp0.uv(source_x2, source_y2)
-	words[index + 7] = gp0.pair16(x3, y3)
-	words[index + 8] = gp0.uv(source_x3, source_y3)
-	self.word_count = index + 9
-end
-
 
 return command_list

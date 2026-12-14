@@ -43,6 +43,7 @@ function run(command, args) {
 
 if (phase !== 'run') {
 	await run('npm', ['run', 'build:product', '--', '--target', 'node-headless-tooling', '--debug']);
+	await run('npm', ['run', 'build:bios', '--', '--debug']);
 	for (const { cart } of selected.values()) {
 		await run('npm', ['run', 'build:cart', '--', cart, '--debug']);
 	}

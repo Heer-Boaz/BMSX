@@ -384,6 +384,10 @@ def main():
     out=ROOT/'res/data';out.mkdir(parents=True,exist_ok=True)
     (out/'nemesis_s_stage.yaml').write_text(yaml.dump(runtime,Dumper=Dumper,sort_keys=False,width=100000,allow_unicode=True))
     (out/'nemesis_s_stage_tape.bin').write_bytes(compile_stage_tape(runtime))
+    banks = ''.join(f'\tassets.image_{name}_addr,\n' for name in runtime['tile_banks']['assets'])
+    (ROOT/'stage_banks.lua').write_text(
+        "module<const>\nlocal assets<const> = require('bmsx/assets')\n"
+        "rodata banks: word[] = {\n" + banks + "}\nreturn { banks = banks }\n")
     (out/'nemesis_s_stage_runtime.yaml').write_text(yaml.dump(stage_runtime_config(runtime),Dumper=Dumper,sort_keys=False,width=100000,allow_unicode=True))
     (ROOT/'dev/authoring/tileset.yaml').write_text(yaml.safe_dump(catalog,sort_keys=False,allow_unicode=True,width=120))
     image=Image.new('RGB',(width*8,height*8),'black')

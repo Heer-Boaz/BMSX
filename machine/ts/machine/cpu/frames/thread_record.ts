@@ -157,6 +157,8 @@ export class ThreadRecords {
 			out.push(valueInteger(Closure.functionDomain(memory, tag, word) >>> 0));
 			out.push(valueBool((flags & FRAME_EXCEPTION) !== 0));
 			out.push(valueBool((flags & FRAME_PROTECTED) !== 0));
+			out.push(valueInteger(frame.end - frame.base));
+			out.push(valueInteger(Closure.functionCaptureCount(memory, tag, word)));
 			return;
 		}
 

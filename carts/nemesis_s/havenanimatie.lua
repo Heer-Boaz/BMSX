@@ -58,7 +58,7 @@ local paint<const> = function(self, live, pose, force)
     local cells<const> = clip->cell_count
     local coordinate: *harbor_cell = self.base + clip->cells
     local frame: *harbor_pose_cell = self.base + clip->poses + pose * cells * sizeof(harbor_pose_cell)
-    local tiles<const>, art<const> = self.tiles, self.tiles.art
+    local tiles<const> = self.tiles
     local destroyed<const> = live.health == 0
     for _ = 1, cells do
         local x<const>, y<const> = coordinate->x, coordinate->y
@@ -68,7 +68,7 @@ local paint<const> = function(self, live, pose, force)
             tile = self.empty_art
             flags = flags & ~solid
         end
-        tiles:set_tile_source(x, y, art:resolve(tile))
+        tiles:set_tile_source(x, y, tile)
         if (flags & owns_collision) ~= 0 then
             local row<const> = self.solid_rows[y]
             local lane<const> = ((x - 1) >> 5) + 1

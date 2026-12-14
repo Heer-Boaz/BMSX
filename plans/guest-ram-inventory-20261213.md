@@ -160,3 +160,40 @@ running at capture end.
   F1 661–663 and 811–813. Up 851–878, 15601–15631, 18701–18731,
   19501–19531. Hold Space five frames every ten starting at 901 through
   the last press at 25991–25995.
+
+## Follow-up: independent RAM window (9f9ffb0b8)
+
+The census above is the **before** measurement. MMIO stays at 0x08000000;
+4 MiB of RAM now starts at 0x0c000000. Rebuild both system and cart images.
+The BIOS compiler arena still occupies 256 KiB of BSS. This change does
+not reduce the size of Lua objects or change the GC policy.
+
+Same native software-rendered O3 routes and gameplay intervals as above,
+natural GC only. Each sample is fixed bytes plus the maximum physical
+allocator occupancy within the step, not the live set. MiB, nearest-rank
+percentiles. All presented-image hashes matched at corresponding host
+steps (9,599 and 25,999 comparisons, including both Moon encounters).
+
+| Route | Fixed KiB | Mean | p99 | p99.9 | Max | Peak step |
+|---|---:|---:|---:|---:|---:|---:|
+| Pietious before | 708 | 2.737 | 2.770 | 2.770 | 2.770 | 9,287 |
+| Pietious after | 452 | 2.489 | 2.522 | 2.522 | 2.522 | 9,287 |
+| Nemesis S before | 712 | 2.717 | 3.247 | 3.280 | 3.291 | 8,752 |
+| Nemesis S after | 456 | 2.530 | 3.145 | 3.174 | 3.187 | 18,844 |
+
+The fixed reduction is exactly 262,144 B. Peak reductions were 260,072 B
+and 109,040 B. Collection counts at the end of the runs were 3 → 3 and
+9 → 8 respectively. Occupancy between collections need not be constant
+when heap capacity changes. These are not measurements of SNES Mini RAM.
+
+### ROM directory ownership
+
+The TOC is not copied wholesale. At startup cartlib/rom_dir.lua indexes
+entry addresses by token in Lua. Lookups then cache resource records and
+decode metadata via cartlib/bin. GX image, atlas and model loading, sprite
+collision and audio still use the directory. AEM also enumerates entries.
+The host media tools read the TOC independently. Removing the ROM bytes
+alone would not free guest RAM. The baseline charged 107,720 / 87,232 B
+of retained tables to rom_dir, **including** records, not just its index.
+Any replacement must preserve dynamic lookup and enumeration while keeping
+immutable fields in ROM and mutable device bindings separate.

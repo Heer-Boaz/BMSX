@@ -1,14 +1,60 @@
-local score<const>,clock<const>,flags<const> = {},{},{}
-for digit=0,9 do
-	score[digit]='hud_score_'..digit
-	clock[digit]='hud_clock_'..digit
-end
-for team=0,39 do
-	for phase=0,2 do flags[3*team+phase]='hud_flag_'..team..'_'..phase end
-end
-
+local rom<const> = require('bmsx/assets')
+local score<const> = {
+	[0]=rom.image_hud_score_0_addr, rom.image_hud_score_1_addr, rom.image_hud_score_2_addr,
+	rom.image_hud_score_3_addr, rom.image_hud_score_4_addr, rom.image_hud_score_5_addr,
+	rom.image_hud_score_6_addr, rom.image_hud_score_7_addr, rom.image_hud_score_8_addr,
+	rom.image_hud_score_9_addr,
+}
+local clock<const> = {
+	[0]=rom.image_hud_clock_0_addr, rom.image_hud_clock_1_addr, rom.image_hud_clock_2_addr,
+	rom.image_hud_clock_3_addr, rom.image_hud_clock_4_addr, rom.image_hud_clock_5_addr,
+	rom.image_hud_clock_6_addr, rom.image_hud_clock_7_addr, rom.image_hud_clock_8_addr,
+	rom.image_hud_clock_9_addr,
+}
+local flags<const> = {
+	[0]=rom.image_hud_flag_0_0_addr, rom.image_hud_flag_0_1_addr, rom.image_hud_flag_0_2_addr,
+	rom.image_hud_flag_1_0_addr, rom.image_hud_flag_1_1_addr, rom.image_hud_flag_1_2_addr,
+	rom.image_hud_flag_2_0_addr, rom.image_hud_flag_2_1_addr, rom.image_hud_flag_2_2_addr,
+	rom.image_hud_flag_3_0_addr, rom.image_hud_flag_3_1_addr, rom.image_hud_flag_3_2_addr,
+	rom.image_hud_flag_4_0_addr, rom.image_hud_flag_4_1_addr, rom.image_hud_flag_4_2_addr,
+	rom.image_hud_flag_5_0_addr, rom.image_hud_flag_5_1_addr, rom.image_hud_flag_5_2_addr,
+	rom.image_hud_flag_6_0_addr, rom.image_hud_flag_6_1_addr, rom.image_hud_flag_6_2_addr,
+	rom.image_hud_flag_7_0_addr, rom.image_hud_flag_7_1_addr, rom.image_hud_flag_7_2_addr,
+	rom.image_hud_flag_8_0_addr, rom.image_hud_flag_8_1_addr, rom.image_hud_flag_8_2_addr,
+	rom.image_hud_flag_9_0_addr, rom.image_hud_flag_9_1_addr, rom.image_hud_flag_9_2_addr,
+	rom.image_hud_flag_10_0_addr, rom.image_hud_flag_10_1_addr, rom.image_hud_flag_10_2_addr,
+	rom.image_hud_flag_11_0_addr, rom.image_hud_flag_11_1_addr, rom.image_hud_flag_11_2_addr,
+	rom.image_hud_flag_12_0_addr, rom.image_hud_flag_12_1_addr, rom.image_hud_flag_12_2_addr,
+	rom.image_hud_flag_13_0_addr, rom.image_hud_flag_13_1_addr, rom.image_hud_flag_13_2_addr,
+	rom.image_hud_flag_14_0_addr, rom.image_hud_flag_14_1_addr, rom.image_hud_flag_14_2_addr,
+	rom.image_hud_flag_15_0_addr, rom.image_hud_flag_15_1_addr, rom.image_hud_flag_15_2_addr,
+	rom.image_hud_flag_16_0_addr, rom.image_hud_flag_16_1_addr, rom.image_hud_flag_16_2_addr,
+	rom.image_hud_flag_17_0_addr, rom.image_hud_flag_17_1_addr, rom.image_hud_flag_17_2_addr,
+	rom.image_hud_flag_18_0_addr, rom.image_hud_flag_18_1_addr, rom.image_hud_flag_18_2_addr,
+	rom.image_hud_flag_19_0_addr, rom.image_hud_flag_19_1_addr, rom.image_hud_flag_19_2_addr,
+	rom.image_hud_flag_20_0_addr, rom.image_hud_flag_20_1_addr, rom.image_hud_flag_20_2_addr,
+	rom.image_hud_flag_21_0_addr, rom.image_hud_flag_21_1_addr, rom.image_hud_flag_21_2_addr,
+	rom.image_hud_flag_22_0_addr, rom.image_hud_flag_22_1_addr, rom.image_hud_flag_22_2_addr,
+	rom.image_hud_flag_23_0_addr, rom.image_hud_flag_23_1_addr, rom.image_hud_flag_23_2_addr,
+	rom.image_hud_flag_24_0_addr, rom.image_hud_flag_24_1_addr, rom.image_hud_flag_24_2_addr,
+	rom.image_hud_flag_25_0_addr, rom.image_hud_flag_25_1_addr, rom.image_hud_flag_25_2_addr,
+	rom.image_hud_flag_26_0_addr, rom.image_hud_flag_26_1_addr, rom.image_hud_flag_26_2_addr,
+	rom.image_hud_flag_27_0_addr, rom.image_hud_flag_27_1_addr, rom.image_hud_flag_27_2_addr,
+	rom.image_hud_flag_28_0_addr, rom.image_hud_flag_28_1_addr, rom.image_hud_flag_28_2_addr,
+	rom.image_hud_flag_29_0_addr, rom.image_hud_flag_29_1_addr, rom.image_hud_flag_29_2_addr,
+	rom.image_hud_flag_30_0_addr, rom.image_hud_flag_30_1_addr, rom.image_hud_flag_30_2_addr,
+	rom.image_hud_flag_31_0_addr, rom.image_hud_flag_31_1_addr, rom.image_hud_flag_31_2_addr,
+	rom.image_hud_flag_32_0_addr, rom.image_hud_flag_32_1_addr, rom.image_hud_flag_32_2_addr,
+	rom.image_hud_flag_33_0_addr, rom.image_hud_flag_33_1_addr, rom.image_hud_flag_33_2_addr,
+	rom.image_hud_flag_34_0_addr, rom.image_hud_flag_34_1_addr, rom.image_hud_flag_34_2_addr,
+	rom.image_hud_flag_35_0_addr, rom.image_hud_flag_35_1_addr, rom.image_hud_flag_35_2_addr,
+	rom.image_hud_flag_36_0_addr, rom.image_hud_flag_36_1_addr, rom.image_hud_flag_36_2_addr,
+	rom.image_hud_flag_37_0_addr, rom.image_hud_flag_37_1_addr, rom.image_hud_flag_37_2_addr,
+	rom.image_hud_flag_38_0_addr, rom.image_hud_flag_38_1_addr, rom.image_hud_flag_38_2_addr,
+	rom.image_hud_flag_39_0_addr, rom.image_hud_flag_39_1_addr, rom.image_hud_flag_39_2_addr,
+}
 return {
 	score=score,clock=clock,flags=flags,
-	seats={[0]='hud_seat_1','hud_seat_2'},
-	cursor={[0]='hud_cursor_0','hud_cursor_1'},
+	seats={[0]=rom.image_hud_seat_1_addr,rom.image_hud_seat_2_addr},
+	cursor={[0]=rom.image_hud_cursor_0_addr,rom.image_hud_cursor_1_addr},
 }

@@ -1,4 +1,4 @@
-local rom<const> = require('cartlib/rom_dir')
+local rom<const> = require('bmsx/assets')
 local vram<const> = require('cartlib/gx/vram')
 local gp0<const> = require('cartlib/gx/gp0')
 local dma<const> = require('cartlib/dma')
@@ -21,7 +21,7 @@ local directory, count
 local modes<const>, banks<const> = {}, {}
 
 local init<const> = function()
-	local source<const> = rom.resource('pg_sprites').addr
+	local source<const> = rom.bin_pg_sprites_addr
 	local header<const>: *word = source
 	directory, count = source+16, header[0]
 	local pixels = source+header[2]
@@ -35,7 +35,7 @@ local init<const> = function()
 		pixels = pixels+65536
 	end
 	local cluts<const> = vram.allocate(64, header[3], 16, 1)
-	local p = rom.resource('pg_palette').addr
+	local p = rom.bin_pg_palette_addr
 	for row = 0, header[3]-1 do
 		local index<const>: *word = p
 		banks[*index] = gp0.uv_clut(0, 0, cluts.x, cluts.y+row)

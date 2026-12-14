@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
-import { copyFile, cp, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { execFileSync, spawn } from 'node:child_process';
+import { copyFile, cp, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, parse, resolve } from 'node:path';
 
@@ -46,14 +46,13 @@ async function runBrowserProject(backend) {
 		await writeFile(join(directory, 'test.js'), bundle.contents);
 		await writeFile(join(directory, 'index.html'), '<!doctype html><link rel="icon" href="data:,"><style>body{margin:0;background:#000}#player-surface{position:fixed;inset:0}canvas{position:absolute;image-rendering:pixelated}</style><div id="player-surface"><canvas width="256" height="212"></canvas></div>');
 		await copyFile(bios, join(directory, 'bios.rom'));
-		if (preload) {
-			const built = spawnSync('npx', ['tsx', resolve(import.meta.dirname, 'build_cartridges.ts'), directory, resolve(bios)], { stdio: 'inherit' });
-			if (built.error) throw built.error;
-			assert.equal(built.status, 0, 'preload fixture uses the production ROM builder');
-		} else {
-			await copyFile(cart, join(directory, 'cart.rom'));
-		}
 		if (studio) {
+			await import('tsx');
+			const { RomArtifactStore } = await import('../../../scripts/rompacker/artifacts.ts');
+			const store = new RomArtifactStore();
+			await mkdir(join(directory, 'build/system'), { recursive: true });
+			await writeFile(join(directory, 'build/system/index.bin'), await store.readExportIndex(bios, 'system'));
+			if (!preload) await writeFile(join(directory, 'build/index.bin'), await store.readExportIndex(cart, 'cart'));
 			await copyFile('dist/graph-layout.worker.js', join(directory, 'graph-layout.worker.js'));
 			const sourceRoots = preload ? ['cartlib', 'machine/bios']
 				: ['carts/edit_restart_test', 'cartlib', 'machine/bios'];
@@ -61,6 +60,14 @@ async function runBrowserProject(backend) {
 				await cp(root, join(directory, root), { recursive: true,
 					filter: async path => (await stat(path)).isDirectory() || path.endsWith('.lua') || /\.ya?ml$/.test(path) });
 			}
+		}
+		if (preload) {
+			// Source identities must be relative to the workspace that Studio opens.
+			execFileSync('git', ['init', '--quiet'], { cwd: directory });
+			execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'),
+				resolve(import.meta.dirname, 'build_cartridges.ts'), directory, resolve(bios)], { cwd: directory, stdio: 'inherit' });
+		} else {
+			await copyFile(cart, join(directory, 'cart.rom'));
 		}
 		if (session) await writeFile(join(directory, 'carts/edit_restart_test/session_assert.lua'),
 			"return { kind = 'unit', tests = { session = function() end } }\n");

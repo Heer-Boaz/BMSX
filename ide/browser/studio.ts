@@ -22,7 +22,7 @@ import { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import {
 	completeBrowserBoot,
 	prepareBrowserStartup,
-	loadBrowserMedia,
+	browserCartridgePath, fetchBuffer,
 	showBrowserBootError,
 } from '../../hosts/browser/boot';
 import { BrowserClipboard } from '../../hosts/browser/clipboard';
@@ -56,6 +56,21 @@ import { runWorkbenchHostFrame } from '../workbench/host_frame';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
+async function loadRawStudioMedia(system: string, cartridge: string, session?: StudioHttpSession) {
+	const buildFile = async (path: string, index: string) => {
+		// Static workspaces can mount one immutable build without a build service.
+		if (!session) return fetchBuffer('build/' + index);
+		const url = new URL(path, document.baseURI);
+		const response = await session.request('/__bmsx__/builds/exports' + url.pathname);
+		if (!response.ok) throw new Error(`No workspace build for ${url.pathname}. Rebuild it before opening Studio.`);
+		return new Uint8Array(await response.arrayBuffer());
+	};
+	const [systemRom, cartridgeRom, biosIndex, cartIndex] = await Promise.all([
+		fetchBuffer(system), fetchBuffer(cartridge), buildFile(system, 'system/index.bin'), buildFile(cartridge, 'index.bin'),
+	]);
+	return { media: { systemRom, cartridgeRom }, files: { system: biosIndex, cartridge: cartIndex } };
+}
+
 async function startBrowserStudio(): Promise<void> {
 	let browserFiles: IndexedDbWorkspaceRecordProvider | undefined;
 	try {
@@ -72,11 +87,12 @@ async function startBrowserStudio(): Promise<void> {
 		const buildRequest = parameters.get('build');
 		if (buildRequest !== null && !configuration.server?.builds) throw new Error('Opening a published build requires the workspace build service.');
 		const published = buildRequest === null ? undefined : await loadPublishedBuild(httpSession(configuration.server!.baseUrl), buildRequest);
-		const media = buildRequest === null
-			? await loadBrowserMedia(document.body.dataset.systemRom, document.body.dataset.defaultRom)
-			: published!.media;
+		const { media, files } = published === undefined
+			? await loadRawStudioMedia(document.body.dataset.systemRom, browserCartridgePath(document.body.dataset.defaultRom),
+				configuration.workspace.kind === 'http' ? httpSession(configuration.workspace.baseUrl) : undefined)
+			: published;
 		const options = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, media, 'fit');
-		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeRom);
+		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeRom, files);
 		const workspace = configuration.workspace;
 		// A raw-media open admits its selected source folder. Only a build receipt
 		// can supply the named project's identity; matching filesystem roots cannot.
@@ -248,7 +264,6 @@ async function startBrowserStudio(): Promise<void> {
 					signal?.throwIfAborted();
 					if (job === undefined || job.state !== 'completed') throw new Error('Only a completed workspace build can be opened.');
 					if (!job.artifactAvailable) throw new Error('This build output has been collected. Build the project again before opening Studio.');
-					if (job.project === undefined) throw new Error('This build has no source project admission. Rebuild the project before opening Studio.');
 					return openPublishedBuild(job.request.requestId);
 				};
 			}

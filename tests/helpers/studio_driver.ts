@@ -58,6 +58,7 @@ export function check(condition: boolean, message: string): void {
 /** The platform owners one Studio host supplies; the workbench composition is shared. */
 export type StudioHost = {
 	readonly bios: Uint8Array;
+	readonly files: import('../../toolchain/ts/rompack/media').RomBuildFiles;
 	readonly cart: Uint8Array;
 	readonly clock: VirtualHeadlessClock;
 	readonly input: Input;
@@ -105,7 +106,7 @@ export async function createStudioDriver(host: StudioHost) {
 	const keyboardView = new HostOnScreenKeyboard(presenter, keyboardModel);
 	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, keyboardView);
 	const menu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction);
-	const media = await loadRomToolingMedia(bios, cart);
+	const media = await loadRomToolingMedia(bios, cart, host.files);
 	const context = { id: TEST_STUDIO_CARTRIDGE_CONTEXT_ID, projectRoot: media.cartridge!.index.projectRootPath };
 	const system = { id: TEST_STUDIO_SYSTEM_CONTEXT_ID, projectRoot: media.system.index.projectRootPath };
 	const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system }, [{ admission: context, layer: media.cartridge! }]);

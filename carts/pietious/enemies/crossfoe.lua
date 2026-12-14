@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 require('constants')
 local bt_result<const> = require('cartlib/behaviour_tree/result')
@@ -32,7 +33,7 @@ local apply_spin_state<const> = function(self)
 	local collision_right
 	local collision_bottom
 	if self.cross_spin_direction == 'left' then
-		imgid = 'crossfoe_turned'
+		imgid = rom.image_crossfoe_turned_addr
 		flip_h = false
 		flip_v = false
 		collision_left = turned_collision_left
@@ -40,7 +41,7 @@ local apply_spin_state<const> = function(self)
 		collision_right = turned_collision_right
 		collision_bottom = turned_collision_bottom
 	elseif self.cross_spin_direction == 'right' then
-		imgid = 'crossfoe_turned'
+		imgid = rom.image_crossfoe_turned_addr
 		flip_h = true
 		flip_v = false
 		collision_left = turned_collision_left
@@ -48,7 +49,7 @@ local apply_spin_state<const> = function(self)
 		collision_right = turned_collision_right
 		collision_bottom = turned_collision_bottom
 	elseif self.cross_spin_direction == 'up' then
-		imgid = 'crossfoe'
+		imgid = rom.image_crossfoe_addr
 		flip_h = false
 		flip_v = true
 		collision_left = upright_collision_left
@@ -56,7 +57,7 @@ local apply_spin_state<const> = function(self)
 		collision_right = upright_collision_right
 		collision_bottom = upright_collision_bottom
 	else
-		imgid = 'crossfoe'
+		imgid = rom.image_crossfoe_addr
 		flip_h = false
 		flip_v = false
 		collision_left = upright_collision_left
@@ -240,7 +241,7 @@ function crossfoe.register()
 		},
 		defaults = {
 			order = 250,
-			imgid = 'crossfoe',
+			imgid = rom.image_crossfoe_addr,
 			damage = 4,
 			max_health = 3,
 			health = 3,

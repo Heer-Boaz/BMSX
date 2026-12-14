@@ -200,7 +200,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 		case BuiltinFunctionId.RandomDraw: {
 			const { registers, base, length } = args;
 			const address = integerOperand(length ? registers.get(base) : valueNil()) >>> 0;
-			if ((address & 3) || !cpu.memory.isMappedRamRange(address, LUA_RANDOM_STATE_BYTES))
+			if ((address & 3) || !cpu.memory.isRamRange(address, LUA_RANDOM_STATE_BYTES))
 				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const offset = address - RAM_BASE, word = offset >>> 2;
 			if (id === BuiltinFunctionId.RandomSeed) {

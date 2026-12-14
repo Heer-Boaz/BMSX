@@ -12,23 +12,23 @@ import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32, wri
 import { compileLuaSource, materializeCpuCompletionValues, runCompiledLua, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
-const TEST_RAM_BASE = RAM_BASE + 0x20000;
 
 for (const optLevel of [3] as const) {
 	test(`raw memory adds before converting a Float address at O${optLevel}`, () => {
 		const source = `
+bss words: word[2]
 local function write(base) mem[base + 4] = 17 end
 local function read(base) return mem[4 + base], mem[base - 4] end
-mem[0x08020004] = 33
-write(0x08020000.0p0)
-local a, b = read(0x08020000.0p0)
-local base = 0x08020000
-local function change() base = 0x08020000.0p0 end
+mem[${RAM_BASE + 4}] = 33
+write(${RAM_BASE}.0)
+local a, b = read(${RAM_BASE}.0)
+local base = ${RAM_BASE}
+local function change() base = ${RAM_BASE}.0 end
 change()
 mem[base + 4] += 2
-local int = 0x08020000
+local int = ${RAM_BASE}
 mem[int + 4.0] += 4
-return a, b, mem[0x08020000], mem[0x08020004]`;
+return a, b, mem[${RAM_BASE}], mem[${RAM_BASE + 4}]`;
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'rounded-address.lua', optLevel));
 		const { cpu } = createTestSystemCpu(image);
 		runGuestToHalt(cpu, 100000);
@@ -84,7 +84,7 @@ return first, second, count`;
 
 	test(`typed pointer scaling preserves wrapped word addresses at O${optLevel}`, () => {
 		const source = `
-local pointer<const>: *u16 = ${TEST_RAM_BASE}
+bss pointer: u16[1]
 return function(index)
     pointer[index * 2] = 4660
     return pointer[index * 2]
@@ -96,7 +96,7 @@ end`;
 		for (const index of [0, 2 ** 30, -(2 ** 30)]) {
 			runCompletionClosure(cpu, closure, [valueInteger(index)]);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [4660].map(valueInteger));
-			assert.equal(memory.readMappedU16LE(TEST_RAM_BASE), 4660);
+			assert.equal(memory.readMappedU16LE(RAM_BASE), 4660);
 		}
 	});
 }
@@ -131,19 +131,19 @@ test('CPU executes displaced memory load/store opcodes', () => {
 	const finalized = linkRawTestSystemBlua32({
 		text: makeDisplacedMemoryCode(),
 		functions: [{ firstWord: 0, wordCount: 7, maxStack: 3 }],
-		constants: [TEST_RAM_BASE, 0x11111111, 0x22222222].map(integerConstant),
-	});
+		constants: [RAM_BASE, 0x11111111, 0x22222222].map(integerConstant),
+	}, 52);
 	const { cpu, memory } = createTestSystemCpu(finalized);
 
 	runGuestToHalt(cpu, 1000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [0x22222222].map(valueInteger));
-	assert.equal(memory.readMappedU32LE(TEST_RAM_BASE), 0x11111111);
-	assert.equal(memory.readMappedU32LE(TEST_RAM_BASE + 48), 0x22222222);
+	assert.equal(memory.readMappedU32LE(RAM_BASE), 0x11111111);
+	assert.equal(memory.readMappedU32LE(RAM_BASE + 48), 0x22222222);
 });
 
 test('compiled memory accesses use the requested aligned and unaligned byte addresses', () => {
 	const source = `
-local base = ${TEST_RAM_BASE}
+bss base: word[257]
 mem[base + 48] = 7
 mem[base + 1024] = 19
 mem8[base + 2] = 31
@@ -159,7 +159,7 @@ struct tri
 	xy: word[3]
 	color: word
 end
-local base<const> = ${TEST_RAM_BASE}
+bss base: word[10]
 local packets<const>: *tri[2] = base
 packets[0].header = 0x11111111
 packets[0].xy[2] = 0x22222222
@@ -167,7 +167,7 @@ packets[1].color = 0x33333333
 return mem[base], mem[base + 12], mem[base + sizeof(tri) + offsetof(tri.color)], &packets[1], sizeof(tri), offsetof(tri.color)
 `);
 
-	assert.deepEqual(result, [0x11111111, 0x22222222, 0x33333333, TEST_RAM_BASE + 20, 20, 16].map(valueInteger));
+	assert.deepEqual(result, [0x11111111, 0x22222222, 0x33333333, RAM_BASE + 20, 20, 16].map(valueInteger));
 });
 
 test('struct views support nested records and row-major multi-dimensional arrays', () => {
@@ -180,13 +180,13 @@ struct draw
 	header: word
 	constants: camera
 end
-local base<const> = ${TEST_RAM_BASE}
+bss base: word[54]
 local scene<const>: *draw[2][3] = base
 scene[1][2].constants.view[3] = 0x12345678
 return mem[base + 196], &scene[1][0], sizeof(draw), offsetof(draw.constants.eye)
 `);
 
-	assert.deepEqual(result, [0x12345678, TEST_RAM_BASE + 108, 36, 20].map(valueInteger));
+	assert.deepEqual(result, [0x12345678, RAM_BASE + 108, 36, 20].map(valueInteger));
 });
 
 test('pointer arrow fields read and write scalar members', () => {
@@ -197,7 +197,7 @@ struct tri
 	joint: word
 	weight: word
 end
-local base<const> = ${TEST_RAM_BASE}
+bss base: word[10]
 local packet<const>: *tri = base + sizeof(tri)
 packet->xy[0] = 1.0
 packet->xy[1] = 2.0
@@ -215,7 +215,7 @@ test('pointer dereference and indexed fields store into their own records', () =
 struct q16_matrix
 	m: word[4]
 end
-local base<const> = ${TEST_RAM_BASE}
+bss base: word[8]
 local matrices<const>: *q16_matrix = base
 matrices->m[0] = 1
 matrices->m[1] = 2
@@ -236,7 +236,7 @@ test('compiler rejects whole-struct assignment targets', () => {
 struct q16_matrix
 	m: word[4]
 end
-local base<const> = ${TEST_RAM_BASE}
+local base<const> = ${RAM_BASE}
 local matrices<const>: *q16_matrix = base
 *matrices = 1
 `),
@@ -246,11 +246,11 @@ local matrices<const>: *q16_matrix = base
 
 test('compiler pointer diagnostics retain their source location', () => {
 	assert.throws(
-		() => compileSource(`local address = ${TEST_RAM_BASE}\n*address = 1`),
+		() => compileSource(`local address = ${RAM_BASE}\n*address = 1`),
 		/entry struct_addressing\.lua: 2:1: Pointer dereference assignment requires a typed pointer\./,
 	);
 	assert.throws(
-		() => compileSource(`local address = ${TEST_RAM_BASE}\nreturn *address`),
+		() => compileSource(`local address = ${RAM_BASE}\nreturn *address`),
 		/entry struct_addressing\.lua: 2:8: Pointer dereference requires a typed pointer\./,
 	);
 });

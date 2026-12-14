@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 require('constants')
 local bt_result<const> = require('cartlib/behaviour_tree/result')
@@ -27,14 +28,14 @@ local visual_index_by_direction<const> = {
 	5, 6, 6, 7, 7, 8, 8, 1,
 }
 local direction_visuals<const> = {
-	{ imgid = 'meijter_r', flip_h = false, flip_v = false },
-	{ imgid = 'meijter_dr', flip_h = false, flip_v = true },
-	{ imgid = 'meijter_up', flip_h = false, flip_v = false },
-	{ imgid = 'meijter_dr', flip_h = true, flip_v = true },
-	{ imgid = 'meijter_r', flip_h = true, flip_v = false },
-	{ imgid = 'meijter_dr', flip_h = true, flip_v = false },
-	{ imgid = 'meijter_up', flip_h = false, flip_v = true },
-	{ imgid = 'meijter_dr', flip_h = false, flip_v = false },
+	{ imgid = rom.image_meijter_r_addr, flip_h = false, flip_v = false },
+	{ imgid = rom.image_meijter_dr_addr, flip_h = false, flip_v = true },
+	{ imgid = rom.image_meijter_up_addr, flip_h = false, flip_v = false },
+	{ imgid = rom.image_meijter_dr_addr, flip_h = true, flip_v = true },
+	{ imgid = rom.image_meijter_r_addr, flip_h = true, flip_v = false },
+	{ imgid = rom.image_meijter_dr_addr, flip_h = true, flip_v = false },
+	{ imgid = rom.image_meijter_up_addr, flip_h = false, flip_v = true },
+	{ imgid = rom.image_meijter_dr_addr, flip_h = false, flip_v = false },
 }
 
 local set_direction_sprite<const> = function(self, direction_index)
@@ -247,7 +248,7 @@ function mijterfoe.register()
 		},
 		defaults = {
 			order = 250,
-			imgid = 'meijter_up',
+			imgid = rom.image_meijter_up_addr,
 			damage = 2,
 			max_health = 1,
 			health = 1,

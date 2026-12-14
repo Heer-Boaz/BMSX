@@ -13,7 +13,6 @@ import {
 	IO_GEO_PARAM0,
 	IO_GEO_PARAM1,
 	IO_GEO_PROCESSED,
-	IO_GEO_REGISTER_ADDRS,
 	IO_GEO_SRC0,
 	IO_GEO_SRC1,
 	IO_GEO_SRC2,
@@ -31,7 +30,6 @@ import {
 	GEOMETRY_CONTROLLER_PHASE_ERROR,
 	GEOMETRY_CONTROLLER_PHASE_IDLE,
 	GEOMETRY_CONTROLLER_PHASE_REJECTED,
-	GEOMETRY_CONTROLLER_REGISTER_COUNT,
 	GEO_FAULT_BAD_VERTEX_COUNT,
 	GEO_FAULT_CODE_SHIFT,
 	GEO_INDEX_NONE,
@@ -98,41 +96,20 @@ import {
 import { Machine } from '../../machine/ts/machine/machine';
 import { captureMachineSaveState, restoreMachineSaveState } from '../../machine/ts/machine/save_state';
 import { Memory } from '../../machine/ts/machine/memory/memory';
-import { IO_WORD_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { HEAP_PAGE_SIZE, IO_WORD_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { GeometryController } from '../../machine/ts/machine/devices/geometry/controller';
 import type { GeometryControllerState } from '../../machine/ts/machine/devices/geometry/save_state';
 
 function makeMachine(): Machine {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
-	const input = {
-		getPlayerInput: () => ({
-			checkActionTriggered: () => false,
-			consumeAction: () => {},
-			popContext: () => {},
-			pushContext: () => {},
-		}),
-		beginFrame: () => {},
-	};
-	const machine = new Machine(
-		memory,
-		input as never,
-		PSX_MACHINE_SPEC,
-	);
+	const machine = new Machine(memory, {
+		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
+	}, PSX_MACHINE_SPEC);
 	machine.resetDevices();
+	// This fixture has no program image to declare the page holding the GEO records.
+	assert.ok(machine.cpu.heapAllocator.setFloor(RAM_BASE + HEAP_PAGE_SIZE));
 	return machine;
 }
-
-test('GEO registerfile address bank matches the device contract', () => {
-	assert.equal(GEOMETRY_CONTROLLER_REGISTER_COUNT, 16);
-	assert.equal(IO_GEO_REGISTER_ADDRS.length, GEOMETRY_CONTROLLER_REGISTER_COUNT);
-	assert.equal(IO_GEO_REGISTER_ADDRS[0], IO_GEO_SRC0);
-	assert.equal(IO_GEO_REGISTER_ADDRS[15], IO_GEO_FAULT);
-	assert.equal(GEOMETRY_CONTROLLER_PHASE_IDLE, 0);
-	assert.equal(GEOMETRY_CONTROLLER_PHASE_BUSY, 1);
-	assert.equal(GEOMETRY_CONTROLLER_PHASE_DONE, 2);
-	assert.equal(GEOMETRY_CONTROLLER_PHASE_ERROR, 3);
-	assert.equal(GEOMETRY_CONTROLLER_PHASE_REJECTED, 4);
-});
 
 function writeNoopXform2Record(memory: Memory, addr: number): void {
 	memory.writeU32(addr + GEO_XFORM2_RECORD_FLAGS_OFFSET, 0);

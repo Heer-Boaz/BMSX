@@ -1,5 +1,6 @@
+import { studioTestMedia } from './rom_artifact';
 import type { TestContext } from 'node:test';
-import { cp, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { cp, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
@@ -27,8 +28,6 @@ import { afterTest } from './test_cleanup';
 const WINDOW_WIDTH = 768, WINDOW_HEIGHT = 576;
 const AUTHORED_SOURCES = ['carts/studio_test', 'cartlib', 'machine/bios', 'tests/carts/studio_test'];
 
-let roms: Promise<[Uint8Array, Uint8Array]> | undefined;
-
 type NodeStudioOptions = {
 	assistant?: ScriptedAssistant;
 	/** Authored inputs written into the private workspace before Studio boots from it. */
@@ -50,13 +49,12 @@ export async function createNodeStudioFixture(t: TestContext, { assistant, prepa
 			filter: async path => (await stat(path)).isDirectory() || /\.(lua|yaml|yml)$/.test(path) });
 	}
 	await prepare?.(root);
-	const [bios, cart] = await (roms ??= Promise.all([readFile('dist/system/bmsx-bios.debug.rom'), readFile('dist/studio_test.debug.rom')]));
 	const clock = new VirtualHeadlessClock();
 	const input = new Input(clock, new HeadlessInputHub(), -1);
 	const display = new OffscreenVideoOutput(256, 212);
 	const storage = new MemoryStorage();
 	const driver = await createStudioDriver({
-		bios, cart, clock, input, display, backend: new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes),
+		...await studioTestMedia(), clock, input, display, backend: new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes),
 		clipboard: new HeadlessClipboard(), storage, workspace: workspace(root), encodePngImage, decodeImage,
 		connectAssistant: assistant?.connect,
 		createGraphLayoutEngine: () => {

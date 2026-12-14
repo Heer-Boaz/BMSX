@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local image<const> = require('cartlib/gx/image')
 local list<const> = require('cartlib/gx/command_list')
 local art<const> = require('video/indexed')
@@ -10,50 +11,55 @@ local piece<const> = function(batch,src,x,y,w,h,flip,clut,limit,color)
 	local top<const>,bottom<const> = math.max(0,y),math.min(limit,y+h)
 	if left>=right or top>=bottom then return end
 	if batch.word_count+10>batch.word_capacity then list.submit(batch) end
-	if w==src.width and h==src.height then
+	local tile<const>: *gx_image = src
+	local width<const>,height<const> = tile.size&65535,tile.size>>16
+	if w==width and h==height then
 		if y+h>limit then
-			src:draw_source_rect(batch,0,0,w,limit-y,x,y,color,flip,0,clut)
+			image.draw_source_rect(src,batch,0,0,w,limit-y,x,y,color,flip,0,clut)
 		else
-			src:draw(batch,x,y,color,flip,0,clut)
+			image.draw(src,batch,x,y,color,flip,0,clut)
 		end
 	else
-		local u0<const>,u1<const> = (left-x)*src.width//w,(right-1-x)*src.width//w
-		local v0<const>,v1<const> = (top-y)*src.height//h,(bottom-1-y)*src.height//h
-		local a<const> = flip==1 and src.width-1-u0 or u0
-		local b<const> = flip==1 and src.width-1-u1 or u1
-		src:draw_quad(batch,a,v0,b,v0,a,v1,b,v1,left,top,right,top,left,bottom,right,bottom,color,0,clut)
+		local u0<const>,u1<const> = (left-x)*width//w,(right-1-x)*width//w
+		local v0<const>,v1<const> = (top-y)*height//h,(bottom-1-y)*height//h
+		local a<const> = flip==1 and width-1-u0 or u0
+		local b<const> = flip==1 and width-1-u1 or u1
+		image.draw_quad(src,batch,a,v0,b,v0,a,v1,b,v1,left,top,right,top,left,bottom,right,bottom,color,0,clut)
 	end
 end
 
 local panel<const> = function(batch,id,x,y,w,h,flip,tint,clut,reveal)
 	if x>=320 or x+w<=0 or y>=224 or y+h<=0 then return end
-	local src<const> = image.acquire(batch,id)
-	local tiles<const> = src._tiles
+	local src<const>: *gx_image = image.acquire(batch,id)
+	local width<const>,height<const> = src.size&65535,src.size>>16
 	local limit<const> = reveal or 224
 	local color<const> = tint or 0xffffffff
-	if flip==0 and not clut and w==src.width and h==src.height and y+h<=limit then
-		if tiles then
-			if batch.word_count+5*#tiles>batch.word_capacity then list.submit(batch) end
-			list.blit_offset_span(batch,tiles,x,y,color)
-			return
-		elseif color==0xffffffff then
+	if src.tiles==0 then
+		if not clut and color==0xffffffff and flip==0 and w==width and h==height and y+h<=limit then
 			if batch.word_count+5>batch.word_capacity then list.submit(batch) end
-			src:blit(batch,x,y)
+			image.blit(id,batch,x,y)
 			return
 		end
-	end
-	if not tiles then
-		piece(batch,src,x,y,w,h,flip,clut,limit,color)
+		piece(batch,id,x,y,w,h,flip,clut,limit,color)
 		return
 	end
-	-- Project adjoining edges from the same origin: no cracks when a
-	-- replacement spans texture pages, including mirrored portraits.
-	for i=1,#tiles do
-		local tile<const> = tiles[i]
-		local u<const> = flip==1 and src.width-tile.offset_x-tile.width or tile.offset_x
-		local v<const> = tile.offset_y
-		local dx<const>,dy<const> = u*w//src.width,v*h//src.height
-		piece(batch,tile,x+dx,y+dy,(u+tile.width)*w//src.width-dx,(v+tile.height)*h//src.height-dy,flip,clut,limit,color)
+	local count<const>: *word = src.tiles
+	if flip==0 and not clut and w==width and h==height and y+h<=limit then
+		if batch.word_count+5*(*count)>batch.word_capacity then list.submit(batch) end
+		list.blit_offset_span(batch,src.tiles,x,y,color)
+		return
+	end
+	-- Project shared edges only once in the parent's coordinate system.
+	local cursor=src.tiles+sizeof(word)
+	for i=1,*count do
+		local tile<const>: *gx_image = cursor
+		local offset<const>: *word = cursor+sizeof(gx_image)
+		local tw<const>,th<const> = tile.size&65535,tile.size>>16
+		local ox<const>,v<const> = (*offset)&65535,(*offset)>>16
+		local u<const> = flip==1 and width-ox-tw or ox
+		local dx<const>,dy<const> = u*w//width,v*h//height
+		piece(batch,cursor,x+dx,y+dy,(u+tw)*w//width-dx,(v+th)*h//height-dy,flip,clut,limit,color)
+		cursor=cursor+sizeof(gx_image)+sizeof(word)
 	end
 end
 
@@ -61,31 +67,39 @@ local captain<const> = function(batch,port,pose,x,y,flip)
 	panel(batch,portraits.captains[pose],x,y,48,32,flip,nil,art.banks[port==0 and 0x10f or 0x166])
 end
 
--- The two pages are a single scrolling ribbon. The line program owns
--- the distortion and the shade, not a row of pre-rendered pictures.
+-- Bend the scrolling ribbon with a mesh. A strip ends at a texture
+-- repeat or a mesh ring; the GPU interpolates between the two edges.
 struct ic_start_line
 	step: u16
 	offset: u16
 	bank: u16
 end
-local lines<const>: *ic_start_line = require('cartlib/rom_dir').resource('ic_start').addr
+local lines<const>: *ic_start_line = rom.bin_ic_start_addr
 local background<const> = function(batch,tick)
-	local pages<const> = image.acquire(batch,'menu_background')._tiles
-	for y=0,223 do
-		local line<const>: *ic_start_line = &lines[y]
+	local ribbon<const>: *gx_image = image.acquire(batch,rom.image_menu_background_addr)
+	local first<const> = ribbon.tiles+sizeof(word)
+	local y=0
+	while y<224 do
 		local v<const> = y-32-tick
 		local row<const> = v&31
-		local step<const>,ink<const> = line->step,art.banks[line->bank]
-		local u=((63+tick+((v//32)%6)*64)<<8)+line->offset
-		local x=0
-		while x<320 do
-			local col<const> = u&65535
-			local count<const> = math.min(320-x,-((col-65536)//step))
-			local page<const> = pages[1+((u>>16)&1)]
-			art.quad(batch,x,x+count,y,x,x+count,y+1,col>>8,(col+(count-1)*step)>>8,row,row,
-				ink,page._blit_draw_mode)
-			u=u+count*step;x=x+count
+		local bottom<const> = math.min(224,(y|7)+1,y+32-row)
+		local upper<const>: *ic_start_line = &lines[y]
+		local lower<const>: *ic_start_line = &lines[math.min(223,bottom)]
+		local middle<const>: *ic_start_line = &lines[(y+bottom)>>1]
+		local phase<const> = (63+tick+((v//32)%6)*64)<<8
+		local a<const>,b<const> = phase+upper.offset,phase+lower.offset
+		local du<const>,dv<const> = upper.step,lower.step
+		local u=math.min(a,b)
+		local stop<const> = math.max(a+320*du,b+320*dv)
+		while u<stop do
+			local edge<const> = math.min(stop,(u|65535)+1)
+			local tile<const>: *gx_image = first+((u>>16)&1)*(sizeof(gx_image)+sizeof(word))
+			local page<const>: *gx_page = tile.page
+			art.quad(batch,(u-a)//du,(edge-a)//du,y,(u-b)//dv,(edge-b)//dv,bottom,
+				(u>>8)&255,((edge-1)>>8)&255,row,row+bottom-y-1,art.banks[middle.bank],page.mode)
+			u=edge
 		end
+		y=bottom
 	end
 end
 return {panel=panel,captain=captain,background=background}

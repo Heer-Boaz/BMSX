@@ -13,7 +13,6 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { registerLuaSourceRecord } from '../../ide/runtime/source_registry';
 import { createRuntimeSourceState } from '../../ide/runtime/sources';
 import { installBlua32Media, prepareBlua32MediaBoot } from '../../ide/runtime/lua_pipeline';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { readBlua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import { buildScenarioMediaFixture } from '../helpers/scenario_media';
 import { afterTest } from '../helpers/test_cleanup';
@@ -22,7 +21,7 @@ test('program entry selection is prepared without mutation and survives admissio
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-program-entry-'));
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
 	const fixture = await buildScenarioMediaFixture(root, []);
-	const media = await loadRomToolingMedia(fixture.systemRom, fixture.cartRom);
+	const media = fixture.tooling;
 	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
 	afterTest(t, () => input.dispose());
@@ -46,7 +45,7 @@ test('program entry selection is prepared without mutation and survives admissio
 	assert.equal(registry.entrySourcePath, 'entry.lua', 'installing an entry selection does not change source-context build configuration');
 	assert.equal(sources.currentBlua32Media.cartridge!.symbols!.metadata.compiledModulePaths[0], 'experiments/actor');
 
-	const reloaded = await loadRomToolingMedia(fixture.systemRom, sources.cartridge!.rom.bytes);
+	const reloaded = { system: sources.systemRom, cartridge: sources.cartridge!.rom };
 	const reattached = createRuntimeSourceState(reloaded.system, reloaded.cartridge, {
 		catalog: sources.catalog, systemContextId: sources.systemContextId, cartridgeContextId: sources.cartridge!.contextId,
 	});

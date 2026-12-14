@@ -79,11 +79,10 @@ const commands = [
 	'lua print("FRAMES-BEGIN")',
 	'frames',
 	'lua local name="frame";return load("return &name")==nil,name',
-	'lua --frame 0 0 vblank_count=37;return vblank_count,nil,false',
-	'lua --frame 0 0 vblank_count=38;error("frame error")',
-	'lua --frame 0 0 return vblank_count',
-	'lua --frame 0 999 return vblank_count',
-	'lua --frame 999 0 return 999',
+	'lua --frame 2 setreg(0,37);return reg(0),nil,false',
+	'lua --frame 2 setreg(0,38);error("frame error")',
+	'lua --frame 2 return (function() return reg(0),pc end)()',
+	'lua --frame 999 return 999',
 	'lua print("TERMINAL-END")',
 ];
 // Earlier cases exercise the explicitly isolated session; the same physical
@@ -143,10 +142,9 @@ try {
 	assert.match(result, /GLOBALS-BEGIN\n1\n41\nnil\n23\nfalse\nnil\nglobal error\n42\nInvalid argument\.\nInvalid argument\.\n/);
 	assert.match(result, /CART-BEGIN\nnil\n41\n50\n51\n80\n43\n81\n7\n80\n85\n95\ncart error\n91\n/);
 	assert.match(result, /TUPLES-BEGIN\n7\tnil\tfalse\t9\tnil\n1\t7\tnil\tfalse\t9\tnil\n7\n5\n6\ntrue\t7\tnil\tfalse\t9\tnil\n0\n2\t3\n/);
-	assert.match(result, /INDEX    FUNCTION PC \(HEX\)/);
-	assert.match(result, /  DEPTH [0-9A-F]{8} .+/, 'FRAMES exposes selectable active source scopes');
+	assert.match(result, /^0x00000002 [0-9A-F]{8} [0-9A-F]{8} (?!00000000)[0-9A-F]{8} [0-9A-F]{8}$/m);
 	assert.match(result, /\ntrue\tframe\n37\tnil\tfalse/, 'the BIOS rejects address-of on a loaded local and returns the string unchanged');
-	assert.match(result, /37\tnil\tfalse\nframe error\n38\nFrame source scope is unavailable/, 'selected native frame writes and pre-error side effects are real');
+	assert.match(result, /frame error\n38\t[0-9]+/, 'nested calls still access the stopped activation');
 	assert.ok(result.endsWith('TERMINAL-END\n'), 'syntax error does not kill the physical monitor');
 	console.log('TERMINAL-PARITY:PASS (real BIOS monitor, HID input, TypeScript and native C++)');
 	rmSync(directory, { recursive: true });

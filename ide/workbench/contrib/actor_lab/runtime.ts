@@ -3,7 +3,7 @@ import { INDEX_KEY } from '../../../../machine/ts/spec/blua32/machine_strings';
 import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
 import { isNil, numberToHost, valueInteger, valueIsTable, valueNil, valuesEqual } from '../../../../machine/ts/machine/cpu/values/value';
 import { TABLE_INDEX_CHAIN_LIMIT } from '../../../../machine/ts/machine/cpu/values/table';
-import { createFsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
+import { createFsmStatePath } from '../../../language/cartlib/fsm_state_path';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';

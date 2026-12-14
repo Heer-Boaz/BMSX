@@ -5,7 +5,7 @@ import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { MAPPED_PAGE_BYTE_SHIFT, MAPPED_PAGE_BYTE_SIZE, MappedPageWriteWatches } from '../../machine/ts/machine/memory/mapped_page';
 import { Memory } from '../../machine/ts/machine/memory/memory';
-import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE, IO_SYS_BUS_FAULT_ADDR } from '../../machine/ts/spec/bmsx/io';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { integerConstant } from '../../toolchain/ts/lua/number';
@@ -20,7 +20,7 @@ test('shrinking public RAM retires code watches without disarming history', () =
 		invalidateMappedWords: () => { ++codeWrites; },
 		invalidateMappedRange: (first, end) => { ranges.push([first, end]); },
 	});
-	const watches = memory.ramWriteWatches(), first = DYNAMIC_RAM_BASE - RAM_BASE;
+	const watches = memory.ramWriteWatches(), first = 0;
 	const retired = first + MAPPED_PAGE_BYTE_SIZE;
 	watches.armCodeRange(first, 4); watches.armCodeRange(retired, 8); watches.armHistoryWrites();
 	memory.setRamBusEnd(RAM_BASE + retired);

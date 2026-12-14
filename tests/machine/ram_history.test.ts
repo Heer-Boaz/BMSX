@@ -6,7 +6,7 @@ import { MAPPED_BUS_MASTER_DMA } from '../../machine/ts/machine/memory/bus_signa
 import { MAPPED_PAGE_BYTE_SHIFT, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
-import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 
 test('rewind shares clean pages, tracks DMA and mirrors, and branches from the installed version', () => {
@@ -20,9 +20,9 @@ test('rewind shares clean pages, tracks DMA and mirrors, and branches from the i
 	archive.start(memory);
 	const first = archive.capture(memory, null);
 	memory.clearMappedPageWriteWatches();
-	const code = DYNAMIC_RAM_BASE - RAM_BASE + 0x80;
-	const dma = DYNAMIC_RAM_BASE - RAM_BASE + 0x3ffc;
-	const mirror = DYNAMIC_RAM_BASE - RAM_BASE + 0x71f0;
+	const code = 0x80;
+	const dma = 0x3ffc;
+	const mirror = 0x71f0;
 	assert.equal(watches.anyWatched(code, 4), false, 'history does not act as a code watch');
 	watches.armCodeRange(code, 8);
 	memory.writeU32(RAM_BASE + code + 8, 7);

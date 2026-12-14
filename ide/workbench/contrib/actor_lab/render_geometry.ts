@@ -1,3 +1,4 @@
+import { GX_IMAGE_SIZE_OFFSET } from '../../../../toolchain/ts/rompack/gx_link';
 import { valueTag, ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
 import type { Affine2 } from '../../../common/affine2';
 import { ActorWorldGeometry } from './world_geometry';
@@ -32,12 +33,13 @@ export class ActorRenderGeometry {
 			top = numberToHost(guest.readStringMember(visual, '_layout_top'));
 			width = numberToHost(guest.readStringMember(visual, '_layout_right')) - left;
 			height = numberToHost(guest.readStringMember(visual, '_layout_bottom')) - top;
-		} else if (kind === 'surface') {
-			const source = guest.readStringMember(visual, '_source');
-			width = numberToHost(guest.readStringMember(source, 'width')); height = numberToHost(guest.readStringMember(source, 'height'));
+		} else if (kind === 'surface' || kind === 'sprite') {
+			const image = numberToHost(guest.readStringMember(visual, 'imgid')) >>> 0;
+			const size = guest.cpu.memory.readU32(image + GX_IMAGE_SIZE_OFFSET);
+			width = size & 0xffff; height = size >>> 16;
 		} else {
-			width = numberToHost(guest.readStringMember(visual, kind === 'sprite' ? 'source_width' : kind === 'region' ? 'region_width' : 'width'));
-			height = numberToHost(guest.readStringMember(visual, kind === 'sprite' ? 'source_height' : kind === 'region' ? 'region_height' : 'height'));
+			width = numberToHost(guest.readStringMember(visual, kind === 'region' ? 'region_width' : 'width'));
+			height = numberToHost(guest.readStringMember(visual, kind === 'region' ? 'region_height' : 'height'));
 		}
 		const pose = this.pose;
 		const xx = pose.xx = numberToHost(guest.readStringMember(visual, 'wxx')), xy = pose.xy = numberToHost(guest.readStringMember(visual, 'wxy'));

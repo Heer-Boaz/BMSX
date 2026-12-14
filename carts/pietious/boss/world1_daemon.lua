@@ -1,3 +1,4 @@
+local assets<const> = require('bmsx/assets')
 local behaviour_tree_component<const> = require('cartlib/behaviour_tree/bt_component')
 local behaviour_tree_result<const> = require('cartlib/behaviour_tree/result')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
@@ -10,7 +11,6 @@ local timeline<const> = require('cartlib/timeline/timeline')
 local timeline_clock_source<const> = require('cartlib/timeline/clock_source')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local world_object<const> = require('cartlib/world/world_object')
-local assets<const> = require('bmsx/assets')
 local combat_damage<const> = require('combat/damage')
 local enemy_base<const> = require('enemies/enemy_base')
 local world_item<const> = require('world/item').world_item
@@ -40,31 +40,31 @@ local death_image_count<const> = 8
 local keep_current_pose<const> = false
 local poses<const> = {
 	walk_1 = {
-		imgid = 'world1_daemon_walk_1',
+		imgid = assets.image_world1_daemon_walk_1_addr,
 		shape_asset = assets.collision_shape_world1_daemon_walk_1_body_addr,
 	},
 	walk_2 = {
-		imgid = 'world1_daemon_walk_2',
+		imgid = assets.image_world1_daemon_walk_2_addr,
 		shape_asset = assets.collision_shape_world1_daemon_walk_2_body_addr,
 	},
 	spawn_prepare_1 = {
-		imgid = 'world1_daemon_spawn_prepare_1',
+		imgid = assets.image_world1_daemon_spawn_prepare_1_addr,
 		shape_asset = assets.collision_shape_world1_daemon_spawn_prepare_1_body_addr,
 	},
 	spawn_prepare_2 = {
-		imgid = 'world1_daemon_spawn_prepare_2',
+		imgid = assets.image_world1_daemon_spawn_prepare_2_addr,
 		shape_asset = assets.collision_shape_world1_daemon_spawn_prepare_2_body_addr,
 	},
 	pounce_prepare_1 = {
-		imgid = 'world1_daemon_pounce_prepare_1',
+		imgid = assets.image_world1_daemon_pounce_prepare_1_addr,
 		shape_asset = assets.collision_shape_world1_daemon_pounce_prepare_1_body_addr,
 	},
 	pounce_prepare_2 = {
-		imgid = 'world1_daemon_pounce_prepare_2',
+		imgid = assets.image_world1_daemon_pounce_prepare_2_addr,
 		shape_asset = assets.collision_shape_world1_daemon_pounce_prepare_2_body_addr,
 	},
 	pounce = {
-		imgid = 'world1_daemon_pounce',
+		imgid = assets.image_world1_daemon_pounce_addr,
 		shape_asset = assets.collision_shape_world1_daemon_pounce_body_addr,
 	},
 }
@@ -630,7 +630,7 @@ local register_world1_daemon_definition<const> = function()
 		def_id = 'world1_daemon_key',
 		class = world1_daemon_key,
 		defaults = {
-			imgid = 'world_key',
+			imgid = assets.image_world_key_addr,
 			order = 142,
 		},
 		components = {
@@ -649,7 +649,7 @@ local register_world1_daemon_definition<const> = function()
 			fsm_component.factory({ 'world1_daemon' }),
 		},
 		defaults = {
-			imgid = 'world1_daemon_walk_1',
+			imgid = assets.image_world1_daemon_walk_1_addr,
 			order = 250,
 			damage = boss_world1_contact_damage,
 			max_health = boss_world1_max_health,

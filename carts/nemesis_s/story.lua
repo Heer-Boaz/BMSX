@@ -82,7 +82,7 @@ local finish_story<const> = function(self)
 end
 
 function story:begin()
-	atlas.load('font')
+	atlas.load(assets.texture_font)
 	self.presentation = scene_library.instantiate(story_scene.id)
 end
 

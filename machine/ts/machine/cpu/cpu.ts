@@ -726,12 +726,12 @@ export class CPU implements MappedPageInvalidator {
 		}
 		// A record outside the published directory latches code in main RAM
 		// (the BIOS load() compiler). Its words are verified as they are prepared.
-		if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1)) !== 0 || !this.memory.isMappedRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
+		if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1)) !== 0 || !this.memory.isRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
 		const bytes = this.memory.ramData(), offset = address - RAM_BASE;
 		readFunctionRecord(bytes, offset, latch);
 		const { codeAddress, codeByteCount } = latch;
 		return codeByteCount !== 0 && ((codeAddress | codeByteCount) & (INSTRUCTION_BYTES - 1)) === 0
-			&& this.memory.isMappedRamRange(codeAddress, codeByteCount);
+			&& this.memory.isRamRange(codeAddress, codeByteCount);
 	}
 
 	/** @internal */ public readFunctionRecordOnBus(ambientExecutionImage: Blua32ExecutionImage, address: number): boolean {

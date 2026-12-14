@@ -179,7 +179,7 @@ for (const kind of ['AEM', 'Map'] as const) test(`${kind} generic Source to Side
 	await openWorkspaceRecords(new MemoryWorkspaceFiles());
 	const f = fixture(t); afterTest(t, async () => { await closeWorkspaceRecords(); clearWorkspaceSourceCaches(); });
 	const path = kind === 'AEM' ? 'res/data/events.aem.yaml' : 'res/data/castle_map.yaml';
-	f.sources.catalog.registerTextSources(f.sources.systemContextId, [{ type: kind === 'AEM' ? 'aem' : 'data', resid: kind, source_path: path,
+	f.sources.catalog.registerTextSources(f.sources.systemContextId, [{ type: 'data', resid: kind, source_path: path,
 		sourcemeta: { text: kind === 'AEM' ? 'events: {}\n' : '1: { map: [".."], objects: [] }\n' } }]);
 	const resource = f.sources.catalog.resolveResource({ contextId: f.sources.systemContextId, path })!;
 	await f.editor.navigation.openResource(f.firstGroup, resource);

@@ -2,6 +2,7 @@ local load_chunk<const> = require('compiler/api').load
 local protect<const> = __bmsx_pcall
 local frame_bindings<const> = require('debug/frame')
 local frame_count<const> = __bmsx_frame_count
+local frame_header<const> = __bmsx_frame_header
 local running<const> = __bmsx_coroutine_running
 
 -- A firmware-owned Lua session. Its environment is ordinary saved guest state,
@@ -51,16 +52,17 @@ local evaluate_frame<const> = function(source, chunk_name, frame_index, names)
 		scope.close()
 		return ...
 	end
-	return complete(evaluate(source, chunk_name, nil, scope))
-end
-
--- An admission owner supplies a pinned activation, not a host-built namespace.
-function repl.evaluate_frame(source, chunk_name, frame_index, inline_depth)
-	local names<const>, message<const> = frame_bindings.resolve(frame_index, inline_depth)
-	if names == nil then
-		return false, message
+	if names ~= nil then
+		return complete(evaluate(source, chunk_name, nil, scope))
 	end
-	return evaluate_frame(source, chunk_name, frame_index, names)
+	local bindings<const> = create_environment()
+	local _<const>, pc<const> = frame_header(running(), frame_index)
+	bindings.pc = pc
+	bindings.reg = scope.reg
+	bindings.upvalue = scope.upvalue
+	bindings.setreg = scope.setreg
+	bindings.setupvalue = scope.setupvalue
+	return complete(evaluate(source, chunk_name, bindings))
 end
 
 function repl.evaluate(source, chunk_name, context, frame_index, names)

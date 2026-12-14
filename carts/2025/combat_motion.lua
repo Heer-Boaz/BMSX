@@ -1,4 +1,4 @@
-require('globals')
+local theme<const> = require('theme')
 local round_number<const> = math.round
 local smoothstep<const> = require('cartlib/easing').smoothstep
 local pingpong01<const> = require('cartlib/easing').pingpong01
@@ -67,7 +67,7 @@ local motion<const> = {}
 
 local round_text<const> = function(director, _params, _event, time_seconds)
 	local level<const> = round_number(ease_out_quad(time_seconds * 1000 / combat_round_text_ms)*255)
-	local tint<const> = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+	local tint<const> = color.mix_rgb_with_alpha(theme.black, theme.white, level, 1)
 	director.text_main.text_component.color = tint
 	director.text_choice.text_component.color = tint
 	director.text_prompt.text_component.color = tint
@@ -84,9 +84,9 @@ function motion.prepare(actor)
 	actor.maya_b_height = actor.maya_b:source_height()
 	actor.monster_base_x = actor.monster.attachment_ox - actor.monster_width / 2
 	actor.monster_base_y = actor.monster.attachment_oy - actor.monster_height / 3
-	actor.monster_start_x = screen_width * 0.2 - actor.monster_width / 2
+	actor.monster_start_x = theme.width * 0.2 - actor.monster_width / 2
 	actor.monster_start_y = actor.monster_base_y + combat_intro_monster_start_y_offset
-	actor.monster_start_scale = math.max(1, screen_width / actor.monster_width, screen_height / actor.monster_height)
+	actor.monster_start_scale = math.max(1, theme.width / actor.monster_width, theme.height / actor.monster_height)
 	actor.maya_a_base_x = actor.maya_a.attachment_ox
 	actor.maya_a_base_y = actor.maya_a.attachment_oy - actor.maya_a_height
 	actor.maya_b_base_y = actor.maya_b.attachment_oy - actor.maya_b_height
@@ -145,7 +145,7 @@ local apply_combat_intro_frames<const> = function(target, frame_index)
 	local monster_base_x<const> = target.monster_base_x
 	local monster_base_y<const> = target.monster_base_y
 	local maya_a_start_scale<const> = combat_intro_maya_a_scale_ratio
-	local maya_a_start_x<const> = screen_width
+	local maya_a_start_x<const> = theme.width
 	local maya_a_base_x<const> = target.maya_a_base_x
 	local maya_a_base_y<const> = target.maya_a_base_y
 	local i<const> = frame_index - (combat_intro_maya_b_frames)
@@ -166,8 +166,6 @@ local apply_combat_intro_frames<const> = function(target, frame_index)
 	local maya_a_y<const> = maya_a_base_y - (maya_a_height * (maya_a_scale - 1)) + (combat_intro_maya_a_arc_y * turn)
 
 	combat_pose.monster(target, monster_x, monster_y, monster_scale, monster_scale, target.camera_y)
-
-
 	combat_pose.maya(target, maya_a_x, maya_a_y, maya_a_scale, maya_a_scale, target.camera_y)
 end
 
@@ -243,9 +241,9 @@ local apply_combat_hit_frames<const> = function(target, frame_index)
 	local slash<const> = target.slash_visual
 	local age<const> = frame_index - combat_hit_stop_frames
 	local active<const> = age >= 0 and frame_index < recover_start
-	target.monster.color = active and age % 2 == 1 and 0xffff3333 or p3_white_color
-	if not active then
-		slash.slash_active = false
+	target.monster.color = active and age % 2 == 1 and 0xffff3333 or theme.white
+	if age <= 0 or frame_index >= slash_end then
+		slash:set_draw_function(nil)
 		return
 	end
 	local u<const> = age / (slash_end - combat_hit_stop_frames)
@@ -258,7 +256,7 @@ local apply_combat_hit_frames<const> = function(target, frame_index)
 	slash.slash_x0, slash.slash_y0 = center_x - sx, center_y - sy
 	slash.slash_x1, slash.slash_y1 = center_x + sx, center_y + sy
 	slash.slash_thickness = target.slash_thickness * (combat_hit_slash_taper_floor + (1 - combat_hit_slash_taper_floor) * arc) * (combat_hit_slash_visibility * arc)
-	slash.slash_active = slash.slash_thickness > 0
+	slash:set_draw_function(slash.draw_visual)
 end
 
 local combat_hover_track<const> = function(target, _params, _event, time_seconds)
@@ -282,7 +280,7 @@ motion.fade = {
 		},
 		apply = function(stage, value)
 			local level<const> = round_number(value)
-			stage.overlay.blend_color = level == 0 and 0 or color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+			stage.overlay.blend_color = level == 0 and 0 or color.mix_rgb_with_alpha(theme.black, theme.white, level, 1)
 		end,
 	}},
 }
@@ -309,12 +307,20 @@ motion.hit = {
 	frames = timeline.range(combat_hit_frame_count),
 	frame_duration = combat_hit_frame_duration,
 	apply = apply_combat_hit_frames,
+	tracks = {{
+		kind = 'event',
+		keys = { { frame = combat_hit_stop_frames, direction = 'forward', event = 'combat.monster.hit' } },
+	}},
 }
 motion.dodge = {
 	phase = 'presentation',
 	frames = timeline.range(combat_dodge_frame_count),
 	frame_duration = combat_dodge_frame_duration,
 	apply = apply_combat_dodge_frames,
+	tracks = {{
+		kind = 'event',
+		keys = { { frame = combat_dodge_anticipation_frames, direction = 'forward', event = 'combat.miss' } },
+	}},
 }
 motion.hover = {
 	phase = 'presentation', playback_mode = 'loop',

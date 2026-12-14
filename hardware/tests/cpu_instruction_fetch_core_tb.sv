@@ -66,10 +66,10 @@ module cpu_instruction_fetch_core_tb;
  initial begin
   memory.words[20'h08000]=32'h7b040123;memory.words[20'h08002]=32'h99000123;memory.words[20'h08003]=32'hcc005678;
   #100;power_reset_n=1;#300000;reset_n=1;wait(memory_ready);
-  submit(32'h08020000,0);wait(fetch_rsp_valid);
-  if(out_pc!==32'h08020000||out_next!==32'h08020004||out_body!==32'h7b040123||fetch_wide||fetch_fault||fetch_misaligned)$fatal(1,"DRAM normal");consume();
-  submit(32'h08020008,0);wait(fetch_rsp_valid);
-  if(out_pc!==32'h08020008||out_next!==32'h08020010||out_prefix!==32'h99000123||out_body!==32'hcc005678||!fetch_wide||fetch_fault)$fatal(1,"DRAM WIDE");consume();
+  submit(32'h0c020000,0);wait(fetch_rsp_valid);
+  if(out_pc!==32'h0c020000||out_next!==32'h0c020004||out_body!==32'h7b040123||fetch_wide||fetch_fault||fetch_misaligned)$fatal(1,"DRAM normal");consume();
+  submit(32'h0c020008,0);wait(fetch_rsp_valid);
+  if(out_pc!==32'h0c020008||out_next!==32'h0c020010||out_prefix!==32'h99000123||out_body!==32'hcc005678||!fetch_wide||fetch_fault)$fatal(1,"DRAM WIDE");consume();
   submit(32'h00000000,0);wait(fetch_rsp_valid);
   if(out_pc!==0||out_next!==4||out_body!==32'h7b040123||fetch_wide||fetch_fault)$fatal(1,"SYS flash normal");consume();
   submit(32'h00000008,0);wait(fetch_rsp_valid);

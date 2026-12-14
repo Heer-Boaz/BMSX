@@ -9,13 +9,13 @@ import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import * as io from '../../machine/ts/spec/bmsx/io';
-import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { linkRawTestSystemBlua32, writeABC, writeAJ } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 // Public BSS following the fixture's RAM code, for GEO operands and results.
-const GEO_BUFFERS = DYNAMIC_RAM_BASE + 0x10000;
+const GEO_BUFFERS = RAM_BASE + 0x10000;
 
 // The first record costs six cycles and has no vertices. The second samples
 // the vertex at its own start; this places the competing STORE one cycle
@@ -39,7 +39,7 @@ function observe(crossing: boolean, doorbell = false) {
 	const { memory, scheduler, cpu, geometryController: geoController } = runtime.machine;
 	const frame = cpu.activeThread.currentFrame!;
 	const entry = frame.pc;
-	frame.registers.setInteger(0, DYNAMIC_RAM_BASE + 0x4000);
+	frame.registers.setInteger(0, RAM_BASE + 0x4000);
 	frame.registers.setInteger(1, 0);
 	const loopCharge = BASE_CYCLES[OpCode.STORE_MEM_D] + BASE_CYCLES[OpCode.JMP];
 	runtime.frameScheduler.runCyclesToNextLogicalTick(Math.ceil(512 / loopCharge) * loopCharge);

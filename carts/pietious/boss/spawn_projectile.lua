@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local velocity_component<const> = require('cartlib/physics/velocity_component')
 local collision_storage<const> = require('collision_storage')
@@ -9,10 +10,10 @@ local spawn_projectile<const> = {}
 spawn_projectile.__index = spawn_projectile
 setmetatable(spawn_projectile, { __index = enemy_base })
 
-local projectile_images<const> = {
-	'world1_daemon_spawn_cadeau',
-	'world1_daemon_spawn_letter',
-	'world1_daemon_spawn_kruidnoten',
+rodata projectile_images: word[] = {
+	rom.image_world1_daemon_spawn_cadeau_addr,
+	rom.image_world1_daemon_spawn_letter_addr,
+	rom.image_world1_daemon_spawn_kruidnoten_addr,
 }
 local projectile_hit_area<const> = {
 	left = 2,
@@ -30,7 +31,7 @@ local new_collider<const> = collider_2d_component.factory({
 
 function spawn_projectile:ctor()
 	local velocity<const> = self:add_component(velocity_component.new(self, self))
-	self.sprite_component:set_imgid(projectile_images[math.random(1, #projectile_images)])
+	self.sprite_component:set_imgid(projectile_images[math.random(0, #projectile_images - 1)])
 	self.sprite_component.flip_h = velocity.speed_x_num < 0
 end
 

@@ -11,7 +11,7 @@ import { toLuaModulePath } from '../module_path';
 
 export function collectLuaModuleDependencies(
 	chunk: LuaChunk,
-	modulePaths: ReadonlySet<string>,
+	modulePaths: Pick<ReadonlySet<string>, 'has'>,
 ): string[] {
 	const dependencies: string[] = [];
 	const seen = new Set<string>();
@@ -36,7 +36,7 @@ export function collectLuaModuleDependencies(
 
 export function collectLuaModuleDependencyClosure(
 	rootChunks: ReadonlyArray<LuaChunk>,
-	modulePaths: ReadonlySet<string>,
+	modulePaths: Pick<ReadonlySet<string>, 'has'>,
 	loadModuleChunk: (path: string) => LuaChunk,
 ): string[] {
 	const queuedModules: string[] = [];

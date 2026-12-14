@@ -30,8 +30,8 @@ void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);
 }
 
-constexpr u32 SYSTEM_BSS = DYNAMIC_RAM_BASE + 0x00010000u;
-constexpr u32 CART_BSS = DYNAMIC_RAM_BASE + 0x00040000u;
+constexpr u32 SYSTEM_BSS = RAM_BASE + 0x00010000u;
+constexpr u32 CART_BSS = RAM_BASE + 0x00040000u;
 constexpr u32 CART_BSS_BYTES = 0x00020001u;
 
 u32 pageRound(u32 address) {

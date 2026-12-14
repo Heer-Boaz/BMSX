@@ -1,4 +1,4 @@
-import type { FsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
+import type { FsmStatePath } from '../../../language/cartlib/fsm_state_path';
 import { LuaSyntaxKind } from '../../../../toolchain/ts/lua/syntax/ast';
 import type { BehaviorSourceRowKey } from './model';
 import type { StateMachineScope, StateMachineSourceBody, StateMachineSourcePath, StateMachineSourceUnknown } from './state_machine_model';

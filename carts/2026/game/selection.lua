@@ -1,10 +1,10 @@
-local rom<const> = require('cartlib/rom_dir')
+local rom<const> = require('bmsx/assets')
 local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local random<const> = require('game/random').advance
 local cup<const> = require('game/cup')
 local sound<const> = require('game/sound')
-local cells<const>: *u8 = rom.resource('ic_select').addr
+local cells<const>: *u8 = rom.bin_ic_select_addr
 local offsets<const>: *u8 = cells+30
 local flares<const>: *u8 = cells+38
 local opening<const>,members<const>,scroll<const>,countries<const>,outro<const>,exit_zoom<const> = -1,0,1,2,3,4

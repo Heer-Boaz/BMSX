@@ -1,6 +1,6 @@
-local rom<const> = require('cartlib/rom_dir')
-local base<const> = rom.resource('ic_teams').addr
-local cup<const> = rom.resource('ic_cup').addr
+local rom<const> = require('bmsx/assets')
+local base<const> = rom.bin_ic_teams_addr
+local cup<const> = rom.bin_ic_cup_addr
 
 -- daaa / db54 / db5c: replace CPU tuning with the sum of the admitted
 -- member rows. Recompute only when the roster changes, never per actor tick.

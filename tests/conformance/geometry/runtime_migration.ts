@@ -15,7 +15,7 @@ import { LUA_BOOT_PRIMITIVES } from '../../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
 import * as io from '../../../machine/ts/spec/bmsx/io';
 import { IO_GEO_DST0, IO_GEO_DST1, IO_GEO_FAULT, IO_GEO_PROCESSED, IO_GEO_STATUS, IO_IRQ_FLAGS, IRQ_GEO_DONE } from '../../../machine/ts/spec/bmsx/io';
-import { DYNAMIC_RAM_BASE, IO_WORD_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE, IO_WORD_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { GEO_OVERLAP2D_RESULT_BYTES, GEO_OVERLAP2D_SUMMARY_BYTES, GEO_STATUS_DONE, IO_CMD_GEO_XFORM2_BATCH } from '../../../machine/ts/machine/devices/geometry/contracts';
 import { linkRawTestSystemBlua32, writeAD, writeAJ } from '../../helpers/blua32';
@@ -35,7 +35,7 @@ const system = linkRawTestSystemBlua32({
 	startupFunctionIndex: 0,
 	irqFunctionIndex: 1,
 	exceptionFunctionIndex: 1,
-}, GEO_VECTOR_RAM_END - DYNAMIC_RAM_BASE);
+}, GEO_VECTOR_RAM_END - RAM_BASE);
 
 function createRuntime(): Runtime {
 	const runtime = new Runtime({

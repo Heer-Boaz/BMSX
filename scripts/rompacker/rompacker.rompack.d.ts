@@ -5,8 +5,7 @@ import { Buffer } from 'buffer';
 import type { Canvas, Image as NodeCanvasImage } from 'canvas';
 import type { NativeGxTexture } from '../../toolchain/ts/rompack/gx_texture_codec';
 import type { GxTexturePageTile } from '../../toolchain/ts/rompack/assets';
-import type { AssetType } from '../../machine/ts/rompack/toc';
-import type { CookedAemEvent } from '../../toolchain/ts/rompack/aem';
+import type { AssetType } from '../../toolchain/ts/rompack/asset_entry';
 import type { GLTFDocument } from './gltfloader';
 import type { IndexedImage } from './indexed_png';
 
@@ -52,12 +51,6 @@ export interface DataResource extends BaseResource<'data'> {
 	datatype: datatype;
 }
 
-export interface AemResource extends BaseResource<'aem'> {
-	id: number;
-	datatype: 'json' | 'yaml';
-	eventMap?: Record<string, CookedAemEvent>;
-}
-
 export interface ModelResource extends BaseResource<'model'> {
 	id: number;
 	document: GLTFDocument;
@@ -67,10 +60,6 @@ export interface LuaResource extends BaseResource<'lua'> {
 	id: number;
 	programModule: boolean;
 	update_timestamp: number; // Timestamp of the last update to this Lua asset, used for caching and reloading during development.
-}
-
-export interface RomLabelResource extends BaseResource<'romlabel'> {
-	id?: number;
 }
 
 // Raw binary asset: owner-authored packed bytes (struct arrays) emitted as-is.
@@ -89,9 +78,7 @@ export type Resource =
 	| TextureAtlasResource
 	| AudioResource
 	| DataResource
-	| AemResource
 	| ModelResource
 	| LuaResource
-	| RomLabelResource
 	| BinResource
 	| CollisionMapResource;

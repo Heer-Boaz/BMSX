@@ -49,8 +49,8 @@ void require(bool condition, const char* message) {
 
 
 void exactGrant(bool store) {
-	constexpr u32 address = DYNAMIC_RAM_BASE + 0x20000u;
-	constexpr u32 bssByteCount = address - DYNAMIC_RAM_BASE + sizeof(u32);
+	constexpr u32 address = RAM_BASE + 0x20000u;
+	constexpr u32 bssByteCount = address - RAM_BASE + sizeof(u32);
 	// Each grant ends inside the first pass of the five-instruction loop.
 	for (int grant : {1, 2, 3, 4}) {
 		test::Blua32TestImage image;
@@ -100,8 +100,8 @@ void exactGrant(bool store) {
 }
 
 void exactGrantSweep() {
-	constexpr u32 address = DYNAMIC_RAM_BASE + 0x20000u;
-	constexpr u32 bssByteCount = address - DYNAMIC_RAM_BASE + sizeof(u32);
+	constexpr u32 address = RAM_BASE + 0x20000u;
+	constexpr u32 bssByteCount = address - RAM_BASE + sizeof(u32);
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeAD(image.text, 0, Bc::KSMI, 0, 1);
@@ -291,7 +291,7 @@ void rewriteAndObserveAfterShortGrant() {
 			test::enterFunction(machine->cpu);
 			for (int n = 0; n < 30; ++n) machine->cpu.run(25 * loopCycles);
 			[[maybe_unused]] auto* frame = machine->cpu.activeThread()->currentFrame;
-			require(machine->cpu.readFramePc(0) == DYNAMIC_RAM_BASE, "whole loop iterations end at the loop head");
+			require(machine->cpu.readFramePc(0) == RAM_BASE, "whole loop iterations end at the loop head");
 		}
 		require(test::runFixedOffer(normal.cpu, scalar.cpu, 1) == RunResult::Yielded,
 			"the first bounded grant publishes a settled frontier");
@@ -299,17 +299,17 @@ void rewriteAndObserveAfterShortGrant() {
 			if (restore) machine->cpu.restoreRuntimeState(machine->cpu.captureRuntimeState());
 			// A short grant ends wherever its optimized group ended; one-cycle grants finish that
 			// iteration. Rewriting and adding an observer must then see this state.
-			for (int grants = 8; grants > 0 && machine->cpu.readFramePc(0) != DYNAMIC_RAM_BASE; --grants) machine->cpu.run(1);
-			require(machine->cpu.readFramePc(0) == DYNAMIC_RAM_BASE, "the rest of the iteration returns to the loop head");
+			for (int grants = 8; grants > 0 && machine->cpu.readFramePc(0) != RAM_BASE; --grants) machine->cpu.run(1);
+			require(machine->cpu.readFramePc(0) == RAM_BASE, "the rest of the iteration returns to the loop head");
 			std::array<u8, INSTRUCTION_BYTES> replacement{};
 			writeAD(replacement, 0, Bc::KSMI, 1, 1);
-			machine->memory.writeBytes(DYNAMIC_RAM_BASE + INSTRUCTION_BYTES, replacement.data(), replacement.size());
+			machine->memory.writeBytes(RAM_BASE + INSTRUCTION_BYTES, replacement.data(), replacement.size());
 			InstructionObserverBinding observer;
-			observer.points[0].insert(DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
+			observer.points[0].insert(RAM_BASE + INSTRUCTION_BYTES);
 			observer.context = machine == &normal ? &seenNormal : &seenScalar;
 			observer.observe = [](void* context, ExecutionDomainId domain, u32 pc, ConstValueSpan registers) {
 				++*static_cast<int*>(context);
-				require(domain == SYSTEM_EXECUTION_DOMAIN_ID && pc == DYNAMIC_RAM_BASE + INSTRUCTION_BYTES
+				require(domain == SYSTEM_EXECUTION_DOMAIN_ID && pc == RAM_BASE + INSTRUCTION_BYTES
 					&& registers.get(0) == valueInteger(1), "late observer sees the admitted prefix");
 			};
 			machine->cpu.setInstructionObserver(std::move(observer));

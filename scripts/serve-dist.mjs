@@ -97,17 +97,13 @@ const { StudioMcpApi } = await import('../hosts/node/studio/mcp.ts');
 const { openUrlInBrowser } = await import('../hosts/node/common/open_url.ts');
 const { STUDIO_TOOLS } = await import('../ide/workbench/services/assistant/tool_catalog.ts');
 const conversationViewers = new CodexObserverHttpApi(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'));
+const { DEFAULT_BUILD_STORE } = await import('./rompacker/artifacts.ts');
 const { StudioBuildJobs } = await import('../hosts/node/builds/jobs.ts');
 const { handleBuildRequest } = await import('../hosts/node/builds/api.ts');
-const { BuildStoreLockedError } = await import('../hosts/node/builds/errors.ts');
 const { WorkspaceProjects } = await import('../hosts/node/workspace/projects.ts');
 const { handleProjectRequest } = await import('../hosts/node/workspace/projects_api.ts');
 const projects = new WorkspaceProjects(projectRoot, path.resolve(getArg('project-state', null, path.join(projectRoot, '.bmsx', 'studio'))));
-const buildJobs = await StudioBuildJobs.open(projectRoot, path.resolve(getArg('build-store', null, path.join(projectRoot, '.bmsx', 'builds'))), projects).catch(error => {
-	if (!(error instanceof BuildStoreLockedError)) throw error;
-	console.error(`${error.message}\nIs another BMSX server running? Use it, or stop it first (find it with: fuser ${error.database}).`);
-	process.exit(1);
-});
+const buildJobs = await StudioBuildJobs.open(projectRoot, path.resolve(getArg('build-store', null, path.join(projectRoot, DEFAULT_BUILD_STORE))), projects);
 const studioSessions = new StudioSessions(buildJobs);
 const studioMcp = new StudioMcpApi(studioSessions, STUDIO_TOOLS, buildJobs, projects);
 const codexProfile = path.join(process.env.XDG_STATE_HOME ?? path.join(os.homedir(), '.local', 'state'), 'bmsx', 'studio-codex');
@@ -220,7 +216,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (requestUrl.pathname === '/__bmsx__/builds' || requestUrl.pathname.startsWith('/__bmsx__/builds/')) {
 			workspaceSession.authorize(req);
-			await handleBuildRequest(buildJobs, req, res, requestUrl);
+			await handleBuildRequest(buildJobs, req, res, requestUrl, dir);
 			return;
 		}
 		if (requestUrl.pathname.startsWith('/__bmsx__/studio/')) {

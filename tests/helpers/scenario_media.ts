@@ -1,3 +1,4 @@
+import { loadRomToolingMedia, type RomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -31,6 +32,7 @@ export const SCENARIO_FIXTURE_CART_ENTRY_SOURCE = [
 export type ScenarioMediaFixture = {
 	readonly systemRom: Uint8Array;
 	readonly cartRom: Uint8Array;
+	readonly tooling: RomToolingMedia;
 };
 
 export type ScenarioMediaTestSource = {
@@ -92,7 +94,7 @@ export async function buildScenarioMediaFixture(
 		publicModules: BIOS_PUBLIC_MODULES,
 		stringIndexModule: BIOS_STRING_INDEX_MODULE,
 	});
-	await finalizeRompack('system', {
+	const system = await finalizeRompack('system', {
 		projectRootPath: SYSTEM_PROJECT_ROOT,
 		debug: true,
 		outputDirectory,
@@ -116,7 +118,7 @@ export async function buildScenarioMediaFixture(
 	};
 	const frameworkAssets: RomAsset[] = [];
 	for (const name of ['context', 'execution']) {
-		frameworkAssets.push({ resid: `cartlib/testing/${name}`, type: 'lua', buffer: await readFile(`cartlib/testing/${name}.lua`), source_path: `cartlib/testing/${name}.lua`, normalized_source_path: `cartlib/testing/${name}.lua` });
+		frameworkAssets.push({ resid: `tests/guest/${name}`, type: 'lua', buffer: await readFile(`tests/guest/${name}.lua`), source_path: `tests/guest/${name}.lua`, normalized_source_path: `tests/guest/${name}.lua` });
 	}
 	const cartAssets = [
 		...frameworkAssets,
@@ -151,7 +153,7 @@ export async function buildScenarioMediaFixture(
 		imageOffset: cartLayout.nextOffset,
 		biosImports: readBlua32BiosImports(systemRom),
 	});
-	await finalizeRompack('cart', {
+	const cartridge = await finalizeRompack('cart', {
 		projectRootPath: 'carts/example',
 		debug: true,
 		layout: cartLayout,
@@ -159,8 +161,9 @@ export async function buildScenarioMediaFixture(
 		blua32: cartBlua32,
 	});
 
-	return {
-		systemRom,
-		cartRom: new Uint8Array(await readFile(join(outputDirectory, 'cart.debug.rom'))),
-	};
+	const cartRom = new Uint8Array(await readFile(join(outputDirectory, 'cart.debug.rom')));
+	const tooling = await loadRomToolingMedia(systemRom, cartRom, {
+		system: system.index, cartridge: cartridge.index,
+	});
+	return { systemRom, cartRom, tooling };
 }

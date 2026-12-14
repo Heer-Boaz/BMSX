@@ -1,3 +1,4 @@
+local image<const> = require('cartlib/gx/image')
 local font_catalog<const> = require('cartlib/text/font_catalog')
 local gp0<const> = require('cartlib/gx/gp0')
 local gx_vram<const> = require('cartlib/gx/vram')
@@ -307,9 +308,9 @@ function text_component:draw_visual(draw)
 				end
 				local x_offsets<const> = line.x_offsets
 				for glyph_index = 1, line_length do
-					local glyph<const> = line[glyph_index]
+					local glyph<const>: *gx_image = line[glyph_index]
 					local glyph_x<const> = line_x + x_offsets[glyph_index]
-					draw:rect(glyph_x, line_y, glyph_x + glyph.width, line_y + glyph.height, background_color)
+					draw:rect(glyph_x, line_y, glyph_x + (glyph.size & 0xffff), line_y + (glyph.size >> 16), background_color)
 				end
 			end
 			if line_offsets == nil then
@@ -402,9 +403,6 @@ end
 
 function text_component:render_glyphs(draw, x, y, first_line, last_line)
 	local glyphs<const> = self.glyph_lines
-	local span_binding<const> = self.font.span_binding
-	local blit_span<const> = span_binding.writer
-	local uniform_draw_mode_source<const> = span_binding.uniform_draw_mode_source
 	local cursor_y = y + (first_line - 1) * self.line_height
 	local line_offsets<const> = self.line_offsets
 	local line_widths<const> = self.line_widths or self.layout_line_widths
@@ -422,16 +420,7 @@ function text_component:render_glyphs(draw, x, y, first_line, last_line)
 				local line_width<const> = line_widths[i]
 				line_x = x + ((self.center_block_width - line_width) // 2)
 			end
-			blit_span(
-				draw,
-				line,
-				line.x_offsets,
-				1,
-				line_length,
-				line_x,
-				line_y,
-				color,
-				uniform_draw_mode_source)
+			line:draw(draw, line_x, line_y, color)
 		end
 		if line_offsets == nil then
 			cursor_y = cursor_y + self.line_height
@@ -466,11 +455,11 @@ function text_component:render_visible_glyph_rows(draw, x, y, first_line, last_l
 			end
 			local x_offsets<const> = line.x_offsets
 			for glyph_index = 1, line_length do
-				local glyph<const> = line[glyph_index]
-				glyph:draw_source_rect(
+				local glyph<const>: *gx_image = line[glyph_index]
+				image.draw_source_rect(glyph,
 					draw,
 					0, 0,
-					glyph.width, visible_height,
+					(glyph.size & 0xffff), visible_height,
 					line_x + x_offsets[glyph_index], line_y,
 					color,
 					0,

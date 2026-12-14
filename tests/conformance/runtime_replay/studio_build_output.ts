@@ -17,6 +17,8 @@ const DIAGNOSTIC = 'Build failed: fixture compiler diagnostic\r\n'
 /** Controlled build-service boundary, not a replacement editor or an ordinary-cart build. */
 class BuildOutputFixture implements WorkspaceBuilds {
 	public job: StudioBuildJob = { artifactAvailable: false,
+		project: { target: 'build_output_fixture', system: { id: 'bios', projectRoot: 'machine/bios' },
+			cartridge: { id: 'fixture', projectRoot: 'carts/build_output_fixture' } },
 		request: { requestId: 'build-output-ui-request', target: 'build_output_fixture', debug: true, optLevel: 3 },
 		state: 'failed', phase: 'compile', acceptedAt: 1, updatedAt: 2,
 		version: { generation: 1, sequence: 1 }, error: DIAGNOSTIC,

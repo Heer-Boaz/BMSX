@@ -1,3 +1,5 @@
+import { readLE32 } from '../../../machine/ts/common/endian';
+import { GEO_COLLISION_OUTPUT_BYTES_OFFSET } from './collision_shape_codec';
 import {
 	CART_ROM_HEADER_SIZE,
 	CART_ROM_WORD_ALIGNMENT,
@@ -21,13 +23,9 @@ export function alignRomAssetOffset(offset: number): number {
 	return (offset + CART_ROM_WORD_ALIGNMENT - 1) & ~(CART_ROM_WORD_ALIGNMENT - 1);
 }
 
-export function romAssetIsPacked(asset: RomAsset, includeLuaAssets: boolean): boolean {
-	return asset.type !== 'lua' || includeLuaAssets;
-}
-
 export function layoutRomAssetPayloads(
 	assetList: ReadonlyArray<RomAsset>,
-	includeLuaAssets: boolean,
+	includeSources: boolean,
 	initialOffset = CART_ROM_HEADER_SIZE,
 ): RomAssetPayloadLayout {
 	const entries: RomAsset[] = [];
@@ -44,7 +42,7 @@ export function layoutRomAssetPayloads(
 	};
 	for (let index = 0; index < assetList.length; index += 1) {
 		const source = assetList[index];
-		if (!romAssetIsPacked(source, includeLuaAssets)) {
+		if (source.type === 'lua' && !includeSources) {
 			continue;
 		}
 		const entry: RomAsset = {
@@ -58,10 +56,19 @@ export function layoutRomAssetPayloads(
 		if (source.normalized_source_path !== undefined) entry.normalized_source_path = source.normalized_source_path;
 		if (source.update_timestamp !== undefined) entry.update_timestamp = source.update_timestamp;
 		if (source.program_module !== undefined) entry.program_module = source.program_module;
+		if (source.type === 'collision_shape') entry.geometryBytes = readLE32(source.buffer!, GEO_COLLISION_OUTPUT_BYTES_OFFSET);
+		if (source.imgmeta && source.collision_bin_buffer) entry.geometryBytes = readLE32(source.collision_bin_buffer, GEO_COLLISION_OUTPUT_BYTES_OFFSET);
+		if (source.document) entry.document = source.document;
+		if (source.imgmeta) entry.imgmeta = source.imgmeta;
+		if (source.texturemeta) entry.texturemeta = source.texturemeta;
+		if (source.audiometa) entry.audiometa = source.audiometa;
 		entries.push(entry);
 
 		// Buffer presence owns the extent. Empty data retains start == end.
-		if (source.buffer !== undefined) {
+		if (source.sourcemeta && includeSources) entry.sourcemeta = source.sourcemeta;
+		if (source.type === 'lua') {
+			entry.buffer = source.buffer;
+		} else if (source.buffer !== undefined) {
 			const range = appendPayload(source.buffer);
 			entry.start = range.start;
 			entry.end = range.end;

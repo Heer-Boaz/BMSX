@@ -39,7 +39,7 @@ void loopChangesPath(bool scalar, bool inRam) {
 	CPU cpu(memory, irq, addresses);
 	cpu.reset();
 	if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
-	const u32 pc = inRam ? DYNAMIC_RAM_BASE : rom.textAddress;
+	const u32 pc = inRam ? RAM_BASE : rom.textAddress;
 	if (inRam) {
 		test::installRamFunction(memory, image.text, 8, {.maxStack=6});
 		test::enterFunction(cpu);

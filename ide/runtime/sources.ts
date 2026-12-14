@@ -11,7 +11,7 @@ import {
 import { CARTRIDGE_RESOURCE_DOMAIN, SYSTEM_RESOURCE_DOMAIN, type ResourceDomain } from '../common/resource';
 import { WorkspaceSourceCatalog } from '../workspace/source_catalog';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
-import { CART_LIBRARY_ROOT } from '../../toolchain/ts/lua/source_paths';
+import libraryRoots from '../../lua-libraries.json' with { type: 'json' };
 import {
 	loadBlua32ToolingImage, type Blua32ToolingImage,
 } from '../../toolchain/ts/rompack/blua32_media';
@@ -108,16 +108,21 @@ export function createLoadedProjectSourceCatalog(
 	for (const { admission, layer } of seeds) {
 		const source = new RomSourceStack([{ id: layer.id, index: layer.index, bytes: layer.bytes }]);
 		// A cart decodes against the BIOS it was built with.
-		const image = layer.id === 'system' ? loadBlua32ToolingImage(layer, SYSTEM_ROM_BASE)
-			: loadBlua32ToolingImage(layer, CART_ROM_BASE, undefined, readBlua32BiosImports(system.layer.bytes).base);
+		const image = layer.id === 'system' ? loadBlua32ToolingImage(layer, SYSTEM_ROM_BASE, layer.index.symbols)
+			: loadBlua32ToolingImage(layer, CART_ROM_BASE, layer.index.symbols, readBlua32BiosImports(system.layer.bytes).base);
 		const sourceRoots: LuaSourceRoot[] = [{ path: admission.projectRoot, resourcePathPrefix: '', modulePathPrefix: '', structured: true, sourceKind: 'project' }];
-		if (layer.id === 'cart') sourceRoots.push({ path: CART_LIBRARY_ROOT, resourcePathPrefix: CART_LIBRARY_ROOT,
-			modulePathPrefix: CART_LIBRARY_ROOT, structured: false, sourceKind: 'library' });
+		if (layer.id === 'cart') {
+			for (const path of libraryRoots) {
+				if (layer.index.entries.some(entry => entry.type === 'lua' && entry.normalized_source_path!.startsWith(path + '/'))) {
+					sourceRoots.push({ path, resourcePathPrefix: path, modulePathPrefix: path, structured: false, sourceKind: 'library' });
+				}
+			}
+		}
 		const registry = buildLuaSources(source, source, layer.index, layer.id,
 			image === null || image.symbols === null ? undefined : image.symbols.metadata.compiledModulePaths[0], sourceRoots);
 		const previewPackage = { ...layer.package, img: { ...layer.package.img }, audio: { ...layer.package.audio },
 			model: { ...layer.package.model }, data: { ...layer.package.data }, bin: { ...layer.package.bin },
-			collision_shape: { ...layer.package.collision_shape }, audioevents: { ...layer.package.audioevents } };
+			collision_shape: { ...layer.package.collision_shape } };
 		catalog.admitContext({ admission, programDomain: layer.id, systemContextId: layer.id === 'cart' ? system.admission.id : null, luaSources: registry, sourceRoots,
 			dependencyContextIds: layer.id === 'cart' ? [system.admission.id] : [], previewPackage,
 			previewRom: { ...layer, package: previewPackage }, assetSources: source.list() });
@@ -131,7 +136,7 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 	bindings: RuntimeSourceBindings): RuntimeSourceState {
 	const { catalog, systemContextId } = bindings;
 	const systemSource = new RomSourceStack([{ id: systemLayer.id, index: systemLayer.index, bytes: systemLayer.bytes }]);
-	const systemImage = loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE);
+	const systemImage = loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE, systemLayer.index.symbols);
 	const biosImports = systemImage === null ? null : readBlua32BiosImports(systemLayer.bytes);
 	const systemLuaSources = buildLuaSources(systemSource, systemSource, systemLayer.index, 'system',
 		systemImage === null || systemImage.symbols === null ? undefined : systemImage.symbols.metadata.compiledModulePaths[0], catalog.getContext(systemContextId).sourceRoots);
@@ -141,7 +146,7 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 		const contextId = bindings.cartridgeContextId!;
 		const source = new RomSourceStack([{ id: cartridgeLayer.id, index: cartridgeLayer.index, bytes: cartridgeLayer.bytes }]);
 		// A BIOS without an image gives its cart nothing to link against.
-		const image = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE, undefined,
+		const image = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE, cartridgeLayer.index.symbols,
 			biosImports === null ? BLUA32_SYSTEM_IMAGE_BASE : biosImports.base);
 		const registry = buildLuaSources(source, source, cartridgeLayer.index, 'cart',
 			image === null || image.symbols === null ? undefined : image.symbols.metadata.compiledModulePaths[0], catalog.getContext(contextId).sourceRoots);

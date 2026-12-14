@@ -20,7 +20,7 @@
 namespace {
 using namespace bmsx;
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
-constexpr u32 DmaPacket = DYNAMIC_RAM_BASE + 0x1000u;
+constexpr u32 DmaPacket = RAM_BASE + 0x1000u;
 constexpr std::array<u32, 12> gouraudTexturedQuad{
 	0x3c0000ffu, 0u, 0u, 0x0000ff00u, 8u, 0x01000008u,
 	0x00ff0000u, 0x00080000u, 0x00080000u, 0x00ffffffu, 0x00080008u, 0x00080008u,

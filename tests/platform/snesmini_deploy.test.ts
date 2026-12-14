@@ -69,21 +69,23 @@ async function fixture(t: TestContext) {
 	await writeFile(join(hostDirectory, 'acceptance.txt'), 'build_type=Release\n');
 	await writeFile(join(coreDirectory, 'libretro_bmsx.so'), 'selected core');
 	await writeFile(join(hostDirectory, 'bmsx_libretro_host'), 'selected host');
+	const system: RomArtifact = { id: 'f'.repeat(64), target: 'bios', key: 'bios', inputs: 'bios', recipe: {
+		domain: 'system', debug: false, optLevel: 3, projectRoot: 'machine/bios', toolchain: 'test',
+	}, outputs: [{ file: 'system/bmsx-bios.rom', digest: digest(bios) }] };
+	await mkdir(join(store.directory(system.id), 'system'), { recursive: true });
+	await writeFile(join(store.directory(system.id), 'artifact.json'), JSON.stringify(system));
+	await writeFile(join(store.directory(system.id), 'system/bmsx-bios.rom'), bios);
 	const artifacts: RomArtifact[] = [];
 	for (let index = 0; index < profile.games.length; ++index) {
 		const target = profile.games[index].target, bytes = Buffer.from(`Release ROM ${target}`);
 		const artifact: RomArtifact = { id: String(index + 1).repeat(64), target,
-			system: { key: 'bios', name: 'bios', inputs: 'bios', recipe: {
-				domain: 'system', debug: false, optLevel: 3, projectRoot: 'machine/bios', toolchain: 'test',
-			}, outputs: [{ file: 'system/bmsx-bios.rom', digest: digest(bios) }] },
-			cart: { key: target, name: target, inputs: target, recipe: {
+			systemId: system.id, key: target, inputs: target, recipe: {
 				domain: 'cart', debug: false, optLevel: 3, projectRoot: `carts/${target}`, toolchain: 'test',
-			}, outputs: [{ file: `${target}.rom`, digest: digest(bytes) }] } };
-		await mkdir(join(store.directory(artifact.id), 'system'), { recursive: true });
-		await writeFile(join(store.directory(artifact.id), 'artifact.json'), JSON.stringify(artifact));
-		await writeFile(join(store.directory(artifact.id), 'system/bmsx-bios.rom'), bios);
-		await writeFile(join(store.directory(artifact.id), `${target}.rom`), bytes);
-		await store.retainCurrent(artifact);
+			}, outputs: [{ file: `${target}.rom`, digest: digest(bytes) }] };
+		const stage = store.staging(target);
+		await mkdir(stage, { recursive: true });
+		await writeFile(join(stage, `${target}.rom`), bytes);
+		await store.publish(stage, artifact);
 		artifacts.push(artifact);
 	}
 	const options = { repository: root, hakchiDirectory, directory, profile, store, coreDirectory, hostDirectory };

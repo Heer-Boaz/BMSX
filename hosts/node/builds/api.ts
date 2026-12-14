@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
@@ -25,18 +25,7 @@ export function buildArtifactId(value: unknown): string {
 	return value;
 }
 
-/** Logs are capped by their writer, fetched on demand, and never carried by the control stream. */
-export async function readBuildLog(jobs: StudioBuildJobs, id: string): Promise<string> {
-	const job = jobs.get(id);
-	if (job === undefined) throw new BuildRequestError(404, 'Build not found');
-	try { return await readFile(join(jobs.root, 'jobs', `${id}.log`), 'utf8'); }
-	catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'ENOENT' && (job.state === 'queued' || job.state === 'cancelled' || job.state === 'interrupted')) return '';
-		throw error;
-	}
-}
-
-export async function handleBuildRequest(jobs: StudioBuildJobs, request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
+export async function handleBuildRequest(jobs: StudioBuildJobs, request: IncomingMessage, response: ServerResponse, url: URL, exportRoot: string): Promise<void> {
 	try {
 		const route = url.pathname.slice('/__bmsx__/builds'.length).split('/').filter(Boolean);
 		let result: unknown;
@@ -51,18 +40,23 @@ export async function handleBuildRequest(jobs: StudioBuildJobs, request: Incomin
 				const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
 				result = await jobs.admit(decodeBuildRequest({ ...input, requestId: id }));
 			} else if (request.method === 'POST' && route[2] === 'cancel') result = await jobs.cancel(id);
-			else if (request.method === 'GET' && route[2] === 'log') result = await readBuildLog(jobs, id);
+			else if (request.method === 'GET' && route[2] === 'log') result = jobs.log(id);
 			else if (request.method === 'GET' && route.length === 2) {
 				result = jobs.get(id); if (result === undefined) throw new BuildRequestError(404, 'Build request not admitted');
 			} else throw new BuildRequestError(405, 'Unsupported build operation');
+		} else if (request.method === 'GET' && route[0] === 'exports') {
+			const file = route.slice(1).join('/');
+			if (!/^(system\/)?[a-z0-9_-]+(\.debug)?\.rom$/.test(file)) throw new BuildRequestError(400, 'Invalid ROM export');
+			const index = await jobs.artifacts.readExportIndex(join(exportRoot, file), route[1] === 'system' ? 'system' : 'cart');
+			response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }).end(index);
+			return;
 		} else if (request.method === 'GET' && route[0] === 'artifacts') {
 			await jobs.artifacts.withSharedAccess(async () => {
 				const id = buildArtifactId(route[1]), artifact = await jobs.artifacts.read(id);
 				if (route.length === 2) response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(artifact));
 				else {
-					const outputs = [...artifact.system.outputs, ...(artifact.cart?.outputs ?? [])];
 					const path = route.slice(2).join('/');
-					const output = outputs.find(output => output.file === path);
+					const output = artifact.outputs.find(output => output.file === path);
 					if (output === undefined) throw new BuildRequestError(404, 'Artifact file not found');
 					const file = join(jobs.artifacts.directory(id), output.file), metadata = await stat(file);
 					response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': metadata.size,

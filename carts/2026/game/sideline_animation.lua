@@ -1,6 +1,6 @@
 -- The bench and both rows of attendants execute the same 22422/223f6
 -- byte programs. ROM offsets, timers and relative jumps stay in this owner.
-local frames<const>: *u8 = require('cartlib/rom_dir').resource('ic_touchline').addr+252
+local frames<const>: *u8 = require('bmsx/assets').bin_ic_touchline_addr+252
 
 -- 22422 / 223f6: the first pair lasts one extra call. A zero duration
 -- ends this part of the program and leaves the cursor just after the pair.

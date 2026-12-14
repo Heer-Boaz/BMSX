@@ -69,7 +69,7 @@ export async function buildStreamingCartridge(directory: string, systemRom: Uint
 	await writeFile(join(resources, 'tone.bin'), tone);
 	const values = { ...configuration, word_width: wordWidth, texture_words: textureWords, clut_words: clutWords };
 	const config = `module<const>\nreturn { ${Object.entries(values).map(([key, value]) => `${key} = ${value}`).join(', ')} }\n`;
-	const cart = await buildSourceCartridgeFixture(directory, project, systemRom, [
+	const { bytes: cart } = await buildSourceCartridgeFixture(directory, project, systemRom, [
 		{ path: 'cart', source: await readFile('tests/carts/imgdec_streaming/cart.lua', 'utf8') },
 		{ path: 'config', source: config },
 	], { traceStatements: 'erase', preloadModules: [], resourceRoots: [resources] });

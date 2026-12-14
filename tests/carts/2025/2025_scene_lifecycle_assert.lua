@@ -1,3 +1,5 @@
+local rom<const> = require('bmsx/assets')
+local game<const> = require('game')
 local registry<const> = require('cartlib/registry')
 local world<const> = require('cartlib/world/world')
 local scene_library<const> = require('cartlib/world/scene_library')
@@ -17,19 +19,17 @@ return {
 			local session<const> = director.session
 			session.stats.planning = 7
 			session.node_id = 'combat_wekker'
-			combat:start_combat('combat_wekker', true)
-			combat.state_machines:transition_to('/combat_round')
+			director.state_machines:transition_to('/run_node')
+			t:wait_until('first question', function() return combat.text_main:is_typing() end, 220)
 			assert(monster.presentation_ox == -monster:source_width() / 2,
 				'combat ignores the authored visual anchor')
-			combat:start_combat('combat_wekker', true)
-			combat.state_machines:transition_to('/combat_round')
-			assert(monster.presentation_ox == -monster:source_width() / 2,
-				'combat reentry accumulated an animated offset into its baseline')
 			assert(monster.owner == old_owner and monster.attachment_ox == 208 and monster.attachment_oy == 60,
 				'combat mutated its retained spatial binding or immutable attachment')
 			director.state_machines:transition_to('/boot')
 			assert(director.session == session and session.stats.planning == 7
 				and session.node_id == 'combat_wekker', 'controller reentry reset story progress')
+			assert(combat.text_main.text == combat.encounter.rounds[1].prompt and combat.text_main:is_typing(),
+				'story controller cleared a question owned by the active combat')
 			world.clear()
 			local cleared<const> = world.request_mutation_boundary()
 			t:wait_until('scene disposal', function() return cleared.reached end, 30)
@@ -39,7 +39,7 @@ return {
 			-- Text keeps its own layout inputs; these are not another object pose.
 			scene_library.register('p3.test.placement', { objects = {
 				{ member_id = 'monster', definition_id = presentation.sprite,
-					options = { id = 'p3.test.monster', imgid = 'monster_snoozer', order = 205,
+					options = { id = 'p3.test.monster', imgid = rom.image_monster_snoozer_addr, order = 205,
 						attachment_affine = { 1, 0, 0, 1, 208, 60 } },
 					x = 8, y = 8 },
 				{ member_id = 'main', definition_id = presentation.text,
@@ -67,7 +67,7 @@ return {
 			assert(fresh.members.monster.sprite_component.attachment_ox == 208
 				and fresh.members.monster.sprite_component.attachment_oy == 60,
 				'runtime placement mutated the authored definition')
-			new_game()
+			game.new()
 			assert(registry:get('p3.director').session ~= session
 				and registry:get('p3.director').session.stats.planning == 0
 				and session.stats.planning == 7, 'New Game did not create independent story progress')

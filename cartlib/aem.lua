@@ -5,26 +5,17 @@ local apu<const> = require('cartlib/apu')
 local apu_event<const> = require('cartlib/apu/event')
 local clock<const> = require('cartlib/clock')
 local event_emitter<const> = require('cartlib/event_emitter')
-local compile_matcher<const> = require('cartlib/event_matcher').compile
+local compile<const> = require('cartlib/aem/compiler')
+local op<const> = require('cartlib/aem/program')
 local irq<const> = require('cartlib/irq')
 local irq_source<const> = require('cartlib/irq/source')
-local rom_dir<const> = require('cartlib/rom_dir')
+local assets<const> = require('bmsx/assets')
 local tick_group<const> = require('cartlib/world/tick_group')
 
 local aem<const> = {}
-local slot_sfx<const> = 0
-local slot_music_a<const> = 1
-local slot_music_b<const> = 2
-local slot_ui<const> = 3
 local apu_event_kind<const>: *word = apu_event.kind_address
 local apu_event_slot<const>: *word = apu_event.slot_address
 local apu_event_source_addr<const>: *word = apu_event.source_address
-local route_slot<const> = {
-	sfx = slot_sfx,
-	music = slot_music_a,
-	ui = slot_ui,
-}
-
 -- Request, source, slot and per-slot active-priority latches are raw words in
 -- cart RAM. Tables retain authored event programs and only those prepared plays
 -- that are actually queued behind an active slot; an admitted play that can
@@ -62,184 +53,6 @@ local finished_emitter_queue
 local finished_queue_head
 local finished_queue_tail
 
-local action_kind_play<const> = 1
-local action_kind_stop<const> = 2
-local action_kind_sequence<const> = 3
-local action_kind_music_transition<const> = 4
-local action_kind_random_uniform<const> = 5
-local action_kind_random_weighted<const> = 6
-local action_kind_pause_music<const> = 7
-local action_kind_resume_music<const> = 8
-local source_action_play<const> = 'play'
-local source_action_stop<const> = 'stop'
-local source_action_pause_music<const> = 'pause_music'
-local source_action_resume_music<const> = 'resume_music'
-local source_action_sequence<const> = 'sequence'
-local source_action_random_uniform<const> = 'random_uniform'
-local source_action_random_weighted<const> = 'random_weighted'
-local emitter_state_metatable<const> = { __mode = 'k' }
-local default_modulation<const> = {
-	pitch_delta = 0,
-	pitch_range_min = 0,
-	pitch_range_span = 0,
-	volume_delta = 0,
-	volume_range_min = 0,
-	volume_range_span = 0,
-	start_sample = 0,
-	start_range_min = 0,
-	start_range_span = 0,
-	rate = 1,
-	rate_range_min = 0,
-	rate_range_span = 0,
-	filter_control = 0x00000000,
-	filter_b0_b1 = apu.filter_coefficient_one,
-	filter_b2_a1 = 0x00000000,
-	filter_a2 = 0x00000000,
-}
-
-local resolve_audio<const> = function(audio_cache, audio_id)
-	local audio = audio_cache[audio_id]
-	if audio ~= nil then
-		return audio
-	end
-	local record<const> = rom_dir.audio(audio_id)
-	local meta<const> = record.audiometa
-	audio = {
-		source = apu.source(record),
-		priority = meta.priority,
-		slot = route_slot[meta.audiotype],
-	}
-	audio_cache[audio_id] = audio
-	return audio
-end
-
-local compile_play_action<const> = function(action, audio_cache)
-	local audio<const> = resolve_audio(audio_cache, action.audio_id)
-	local modulation<const> = action.modulation or default_modulation
-	local compiled<const> = {
-		kind = action_kind_play,
-		source = audio.source,
-		priority = action.priority or audio.priority,
-		cooldown_ms = action.cooldown_ms,
-		pitch_delta = modulation.pitch_delta,
-		pitch_range_min = modulation.pitch_range_min,
-		pitch_range_span = modulation.pitch_range_span,
-		volume_delta = modulation.volume_delta,
-		volume_range_min = modulation.volume_range_min,
-		volume_range_span = modulation.volume_range_span,
-		start_sample = modulation.start_sample,
-		start_range_min = modulation.start_range_min,
-		start_range_span = modulation.start_range_span,
-		rate = modulation.rate,
-		rate_range_min = modulation.rate_range_min,
-		rate_range_span = modulation.rate_range_span,
-		filter_control = modulation.filter_control,
-		filter_b0_b1 = modulation.filter_b0_b1,
-		filter_b2_a1 = modulation.filter_b2_a1,
-		filter_a2 = modulation.filter_a2,
-	}
-	if action.cooldown_ms ~= nil and action.cooldown_ms > 0 then
-		compiled.cooldown_by_emitter = setmetatable({}, emitter_state_metatable)
-	end
-	return compiled
-end
-
-local compile_music_transition<const> = function(action, audio_cache)
-	local target<const> = resolve_audio(audio_cache, action.target_audio_id)
-	local start_sample = 0
-	if action.start_at_loop_start then
-		start_sample = target.source.loop_start_sample
-	end
-	local compiled<const> = {
-		kind = action_kind_music_transition,
-		target_source = target.source,
-		target_priority = target.priority,
-		start_sample = start_sample,
-		fade_samples = action.fade_samples,
-		crossfade_samples = action.crossfade_samples,
-		wait_for_current = action.wait_for_current,
-		start_fresh = action.start_fresh,
-	}
-	local stinger_audio_id<const> = action.stinger_audio_id
-	if stinger_audio_id ~= nil then
-		local stinger<const> = resolve_audio(audio_cache, stinger_audio_id)
-		compiled.stinger_source = stinger.source
-		compiled.stinger_priority = stinger.priority
-		compiled.stinger_slot = stinger.slot
-	end
-	return compiled
-end
-
-local compile_action
-compile_action = function(action, audio_cache, default_route)
-	local kind<const> = action.kind
-	if kind == source_action_play then
-		return compile_play_action(action, audio_cache)
-	end
-	if kind == source_action_stop then
-		local route = default_route
-		local channel<const> = action.channel
-		if channel ~= nil then
-			route = route_slot[channel]
-		end
-		local compiled<const> = {
-			kind = action_kind_stop,
-			fade_samples = action.fade_samples,
-			route = route,
-		}
-		return compiled
-	end
-	if kind == source_action_pause_music then
-		return { kind = action_kind_pause_music }
-	end
-	if kind == source_action_resume_music then
-		return { kind = action_kind_resume_music }
-	end
-	if kind == source_action_sequence then
-		local source_actions<const> = action.actions
-		local actions<const> = {}
-		for i = 1, #source_actions do
-			actions[i] = compile_action(source_actions[i], audio_cache, default_route)
-		end
-		return {
-			kind = action_kind_sequence,
-			actions = actions,
-		}
-	end
-	if kind == source_action_random_uniform or kind == source_action_random_weighted then
-		local source_actions<const> = action.actions
-		local actions<const> = {}
-		for i = 1, #source_actions do
-			actions[i] = compile_action(source_actions[i], audio_cache, default_route)
-		end
-		local compiled<const> = {
-			kind = kind == source_action_random_uniform and action_kind_random_uniform or action_kind_random_weighted,
-			actions = actions,
-		}
-		if kind == source_action_random_weighted then
-			compiled.weights = action.weights
-			compiled.weight_total = action.weight_total
-		end
-		if action.avoid_repeat then
-			compiled.last_pick_by_emitter = setmetatable({}, emitter_state_metatable)
-		end
-		return compiled
-	end
-	return compile_music_transition(action, audio_cache)
-end
-
-local compile_rules<const> = function(rules, audio_cache, default_route)
-	local compiled<const> = {}
-	for i = 1, #rules do
-		local rule<const> = rules[i]
-		compiled[i] = {
-			predicate = compile_matcher(rule.when),
-			action = compile_action(rule.action, audio_cache, default_route),
-		}
-	end
-	return compiled
-end
-
 local pick_uniform_index<const> = function(count, avoid_index)
 	if avoid_index ~= nil then
 		local idx<const> = math.random(count - 1)
@@ -252,7 +65,7 @@ local pick_uniform_index<const> = function(count, avoid_index)
 end
 
 local pick_weighted_index<const> = function(weights, total, avoid_index)
-	-- ROM production admits only positive weights and, for avoid-repeat pools,
+	-- Admission selects only positive weights and, for avoid-repeat pools,
 	-- at least two choices. The final dense interval therefore owns the tail.
 	local count<const> = #weights
 	if avoid_index ~= nil then
@@ -272,45 +85,6 @@ local pick_weighted_index<const> = function(weights, total, avoid_index)
 	return last_index
 end
 
-local merge_events<const> = function(event_maps)
-	local merged<const> = {}
-	local audio_cache<const> = {}
-
-	local add_or_merge<const> = function(event_name, entry)
-		local slot<const> = route_slot[entry.channel]
-		local compiled_rules<const> = compile_rules(entry.rules, audio_cache, slot)
-		local cur<const> = merged[event_name]
-		if not cur then
-			merged[event_name] = {
-				slot = slot,
-				queued = entry.queued,
-				on_finished = entry.on_finished,
-				rules = compiled_rules,
-			}
-			return
-		end
-		cur.slot = slot
-		cur.queued = entry.queued
-		cur.on_finished = entry.on_finished
-		local old_count<const> = #cur.rules
-		local new_count<const> = #compiled_rules
-		for i = old_count, 1, -1 do
-			cur.rules[i + new_count] = cur.rules[i]
-		end
-		for i = 1, new_count do
-			cur.rules[i] = compiled_rules[i]
-		end
-	end
-
-	for map_index = 1, #event_maps do
-		for event_name, entry in pairs(event_maps[map_index]) do
-			add_or_merge(event_name, entry)
-		end
-	end
-
-	return merged
-end
-
 local apply_cooldown<const> = function(action, emitter)
 	local cooldowns<const> = action.cooldown_by_emitter
 	if not cooldowns then
@@ -327,31 +101,31 @@ local apply_cooldown<const> = function(action, emitter)
 end
 
 local reset_slot_state<const> = function()
-	slot_active_source_addr[slot_sfx] = 0
-	slot_active_source_addr[slot_music_a] = 0
-	slot_active_source_addr[slot_music_b] = 0
-	slot_active_source_addr[slot_ui] = 0
-	slot_active_priority[slot_sfx] = 0
-	slot_active_priority[slot_music_a] = 0
-	slot_active_priority[slot_music_b] = 0
-	slot_active_priority[slot_ui] = 0
+	slot_active_source_addr[op.sfx] = 0
+	slot_active_source_addr[op.music_a] = 0
+	slot_active_source_addr[op.music_b] = 0
+	slot_active_source_addr[op.ui] = 0
+	slot_active_priority[op.sfx] = 0
+	slot_active_priority[op.music_a] = 0
+	slot_active_priority[op.music_b] = 0
+	slot_active_priority[op.ui] = 0
 	slot_play_queue = {
-		[slot_sfx] = {},
-		[slot_music_a] = {},
-		[slot_music_b] = {},
-		[slot_ui] = {},
+		[op.sfx] = {},
+		[op.music_a] = {},
+		[op.music_b] = {},
+		[op.ui] = {},
 	}
 	slot_queue_head = {
-		[slot_sfx] = 1,
-		[slot_music_a] = 1,
-		[slot_music_b] = 1,
-		[slot_ui] = 1,
+		[op.sfx] = 1,
+		[op.music_a] = 1,
+		[op.music_b] = 1,
+		[op.ui] = 1,
 	}
 	slot_queue_tail = {
-		[slot_sfx] = 0,
-		[slot_music_a] = 0,
-		[slot_music_b] = 0,
-		[slot_ui] = 0,
+		[op.sfx] = 0,
+		[op.music_a] = 0,
+		[op.music_b] = 0,
+		[op.ui] = 0,
 	}
 	slot_finished_event = {}
 	slot_finished_emitter = {}
@@ -406,18 +180,18 @@ local clear_pending_stop<const> = function(route)
 	pending_stop_remaining[route] = 0
 	pending_stop_finished_event[route] = nil
 	pending_stop_emitter[route] = nil
-	if route == slot_music_a then
-		slot_stop_seq[slot_music_a] = 0
-		slot_stop_seq[slot_music_b] = 0
+	if route == op.music_a then
+		slot_stop_seq[op.music_a] = 0
+		slot_stop_seq[op.music_b] = 0
 		return
 	end
 	slot_stop_seq[route] = 0
 end
 
 local clear_all_pending_stops<const> = function()
-	clear_pending_stop(slot_sfx)
-	clear_pending_stop(slot_music_a)
-	clear_pending_stop(slot_ui)
+	clear_pending_stop(op.sfx)
+	clear_pending_stop(op.music_a)
+	clear_pending_stop(op.ui)
 end
 
 local enqueue_finished_event<const> = function(finished_event, emitter)
@@ -452,15 +226,16 @@ local dequeue_prepared_play<const> = function(slot)
 end
 
 local run_prepared_play<const> = function(play)
+	local source<const>: *rom_audio = play.source
 	mark_slot_active(
 		play.slot,
-		play.source.source_addr,
+		source->addr,
 		play.priority,
 		play.finished_event,
 		play.finished_emitter
 	)
-	apu.play(
-		play.source,
+	apu.play_badp(
+		source->addr, source->bytes,
 		play.slot,
 		play.rate_step_q16,
 		play.gain_q12,
@@ -491,7 +266,7 @@ local complete_slot_play<const> = function(slot, source_addr, drain_queue)
 end
 
 local submit_play<const> = function(
-	source,
+	stream,
 	slot,
 	priority,
 	queued,
@@ -505,6 +280,7 @@ local submit_play<const> = function(
 	finished_event,
 	finished_emitter
 )
+	local source<const>: *rom_audio = stream
 	if queued then
 		if slot_is_busy(slot) or has_queued_play(slot) then
 			local play<const> = {
@@ -533,9 +309,9 @@ local submit_play<const> = function(
 		clear_pending_stop(slot)
 		clear_slot_queue(slot)
 	end
-	mark_slot_active(slot, source.source_addr, priority, finished_event, finished_emitter)
-	apu.play(
-		source,
+	mark_slot_active(slot, source->addr, priority, finished_event, finished_emitter)
+	apu.play_badp(
+		source->addr, source->bytes,
 		slot,
 		rate_step_q16,
 		gain_q12,
@@ -595,10 +371,10 @@ local dispatch_audio_play<const> = function(entry, action, emitter, finished_eve
 end
 
 local alternate_music_slot<const> = function()
-	if *current_music_slot == slot_music_a then
-		return slot_music_b
+	if *current_music_slot == op.music_a then
+		return op.music_b
 	end
-	return slot_music_a
+	return op.music_a
 end
 
 local clear_pending_music<const> = function()
@@ -624,25 +400,25 @@ local begin_music_request<const> = function()
 		*current_music_source_addr = *stinger_source_addr
 		*current_music_slot = *stinger_slot
 	end
-	clear_slot_queue(slot_music_a)
-	clear_slot_queue(slot_music_b)
+	clear_slot_queue(op.music_a)
+	clear_slot_queue(op.music_b)
 	clear_stinger()
 	clear_pending_music()
-	clear_pending_stop(slot_music_a)
+	clear_pending_stop(op.music_a)
 	return *music_request_seq
 end
 
 local play_music_now<const> = function(transition, gain_q12, slot)
 	local target_slot = slot or *current_music_slot
 	if target_slot == 0 then
-		target_slot = slot_music_a
+		target_slot = op.music_a
 	end
-	local source<const> = transition.target_source
-	*current_music_source_addr = source.source_addr
+	local source<const>: *rom_audio = transition.target_source
+	*current_music_source_addr = source->addr
 	*current_music_slot = target_slot
-	mark_slot_active(target_slot, source.source_addr, transition.target_priority, nil, nil)
-	apu.play(
-		source,
+	mark_slot_active(target_slot, source->addr, transition.target_priority, nil, nil)
+	apu.play_badp(
+		source->addr, source->bytes,
 		target_slot,
 		0x00010000,
 		gain_q12 or 0x00001000,
@@ -692,23 +468,23 @@ local play_transition_apu<const> = function(transition)
 end
 
 local play_stinger_now<const> = function(transition)
-	local source<const> = transition.stinger_source
+	local source<const>: *rom_audio = transition.stinger_source
 	local slot<const> = transition.stinger_slot
 	*stinger_seq = *music_request_seq
-	*stinger_source_addr = source.source_addr
+	*stinger_source_addr = source->addr
 	*stinger_slot = slot
 	stinger_music_transition = transition
-	mark_slot_active(slot, source.source_addr, transition.stinger_priority, nil, nil)
-	apu.play_plain(source, slot)
+	mark_slot_active(slot, source->addr, transition.stinger_priority, nil, nil)
+	apu.play_badp(source->addr, source->bytes, slot, 0x10000, 0x1000, 0, 0, apu.filter_coefficient_one, 0, 0)
 end
 
 local dispatch_music_transition<const> = function(transition)
 	local request_seq<const> = begin_music_request()
-	local target_source<const> = transition.target_source
+	local target_source<const>: *rom_audio = transition.target_source
 	local stinger_source<const> = transition.stinger_source
 	if stinger_source == nil
 		and not transition.start_fresh
-		and *current_music_source_addr == target_source.source_addr then
+		and *current_music_source_addr == target_source->addr then
 		return
 	end
 	if stinger_source ~= nil then
@@ -735,20 +511,20 @@ end
 local dispatch_action
 dispatch_action = function(entry, action, emitter, finished_event)
 	local kind<const> = action.kind
-	if kind == action_kind_play then
+	if kind == op.play then
 		dispatch_audio_play(entry, action, emitter, finished_event)
 		return
 	end
-	if kind == action_kind_stop then
+	if kind == op.stop then
 		local route<const> = action.route
 		*stop_request_seq = *stop_request_seq + 1
 		local request_seq<const> = *stop_request_seq
-		if route == slot_music_a then
+		if route == op.music_a then
 			begin_music_request()
 			*current_music_source_addr = 0
 			*current_music_slot = 0
-			discard_slot_completion(slot_music_a)
-			discard_slot_completion(slot_music_b)
+			discard_slot_completion(op.music_a)
+			discard_slot_completion(op.music_b)
 		else
 			clear_pending_stop(route)
 			clear_slot_queue(route)
@@ -757,16 +533,16 @@ dispatch_action = function(entry, action, emitter, finished_event)
 		local fade_samples<const> = action.fade_samples
 		local stopped_slot_count = 0
 		if finished_event ~= nil and fade_samples > 0 then
-			if route == slot_music_a then
-				if slot_is_busy(slot_music_a) then
+			if route == op.music_a then
+				if slot_is_busy(op.music_a) then
 					stopped_slot_count = stopped_slot_count + 1
-					slot_stop_seq[slot_music_a] = request_seq
-					slot_stop_route[slot_music_a] = route
+					slot_stop_seq[op.music_a] = request_seq
+					slot_stop_route[op.music_a] = route
 				end
-				if slot_is_busy(slot_music_b) then
+				if slot_is_busy(op.music_b) then
 					stopped_slot_count = stopped_slot_count + 1
-					slot_stop_seq[slot_music_b] = request_seq
-					slot_stop_route[slot_music_b] = route
+					slot_stop_seq[op.music_b] = request_seq
+					slot_stop_route[op.music_b] = route
 				end
 			elseif slot_is_busy(route) then
 				stopped_slot_count = 1
@@ -780,12 +556,12 @@ dispatch_action = function(entry, action, emitter, finished_event)
 				pending_stop_emitter[route] = emitter
 			end
 		end
-		if route == slot_music_a then
-			apu.stop_slot(slot_music_a, fade_samples)
-			apu.stop_slot(slot_music_b, fade_samples)
+		if route == op.music_a then
+			apu.stop_slot(op.music_a, fade_samples)
+			apu.stop_slot(op.music_b, fade_samples)
 			if fade_samples == 0 then
-				clear_slot_active(slot_music_a)
-				clear_slot_active(slot_music_b)
+				clear_slot_active(op.music_a)
+				clear_slot_active(op.music_b)
 			end
 		else
 			apu.stop_slot(route, fade_samples)
@@ -798,17 +574,17 @@ dispatch_action = function(entry, action, emitter, finished_event)
 		end
 		return
 	end
-	if kind == action_kind_pause_music then
-		apu.pause_slot(slot_music_a)
-		apu.pause_slot(slot_music_b)
+	if kind == op.pause_music then
+		apu.pause_slot(op.music_a)
+		apu.pause_slot(op.music_b)
 		return
 	end
-	if kind == action_kind_resume_music then
-		apu.resume_slot(slot_music_a)
-		apu.resume_slot(slot_music_b)
+	if kind == op.resume_music then
+		apu.resume_slot(op.music_a)
+		apu.resume_slot(op.music_b)
 		return
 	end
-	if kind == action_kind_sequence then
+	if kind == op.sequence then
 		local actions<const> = action.actions
 		local last_index<const> = #actions
 		for i = 1, last_index - 1 do
@@ -817,7 +593,7 @@ dispatch_action = function(entry, action, emitter, finished_event)
 		dispatch_action(entry, actions[last_index], emitter, finished_event)
 		return
 	end
-	if kind == action_kind_random_uniform then
+	if kind == op.random_uniform then
 		local actions<const> = action.actions
 		local last_picks<const> = action.last_pick_by_emitter
 		local avoid<const> = last_picks and last_picks[emitter]
@@ -828,7 +604,7 @@ dispatch_action = function(entry, action, emitter, finished_event)
 		dispatch_action(entry, actions[index], emitter, finished_event)
 		return
 	end
-	if kind == action_kind_random_weighted then
+	if kind == op.random_weighted then
 		local actions<const> = action.actions
 		local last_picks<const> = action.last_pick_by_emitter
 		local avoid<const> = last_picks and last_picks[emitter]
@@ -847,14 +623,8 @@ local handle_event<const> = function(_subscriber, event_type, emitter, payload)
 	if entry == nil then
 		return
 	end
-	local rules<const> = entry.rules
-	for i = 1, #rules do
-		local rule<const> = rules[i]
-		if rule.predicate(payload) then
-			dispatch_action(entry, rule.action, emitter, entry.on_finished)
-			return
-		end
-	end
+	local action<const> = entry.action or entry.select(payload)
+	if action then dispatch_action(entry, action, emitter, entry.on_finished) end
 end
 
 local reset_audio_state<const> = function()
@@ -872,7 +642,7 @@ reset_audio_state()
 
 local rebind<const> = function()
 	event_emitter:remove_subscriber(aem)
-	events = merge_events(rom_dir.aem_event_maps())
+	events = compile(assets.groups.aem)
 	for event_name in pairs(events) do
 		event_emitter:on({
 			event = event_name,
@@ -880,11 +650,6 @@ local rebind<const> = function()
 			subscriber = aem,
 		})
 	end
-end
-
-local reload_from_rom<const> = function()
-	rom_dir.reload_cartridge_directory()
-	rebind()
 end
 
 local on_apu_irq<const> = function()
@@ -975,7 +740,7 @@ function aem.clear()
 	end
 	finished_queue_head = 1
 	finished_queue_tail = 0
-	for slot = slot_sfx, slot_ui do
+	for slot = op.sfx, op.ui do
 		discard_slot_completion(slot)
 		clear_slot_queue(slot)
 	end
@@ -991,6 +756,6 @@ aem.tick = {
 
 rebind()
 
-aem.reload_from_rom = reload_from_rom
+aem.reload_from_rom = rebind
 
 return aem

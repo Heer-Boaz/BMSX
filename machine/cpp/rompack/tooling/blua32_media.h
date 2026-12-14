@@ -1,12 +1,10 @@
 #pragma once
 
-#include "rompack/toc.h"
 #include "rompack/tooling/blua32_image.h"
 #include "spec/blua32/execution_domain.h"
 #include "rompack/tooling/blua32_symbols.h"
 
 #include <optional>
-#include <span>
 #include <string_view>
 
 namespace bmsx {
@@ -23,12 +21,10 @@ struct Blua32ToolingMedia {
 	std::optional<Blua32ToolingImage> cartridge;
 };
 
-// Omitted entries decode the ROM TOC; supplied entries (including empty) are
-// authoritative. A cart decodes against its BIOS image, `base`.
 auto loadBlua32ToolingImage(
 	const RomImage& rom,
 	u32 romBaseAddress,
-	std::optional<std::span<const RomTocEntry>> tocEntries = std::nullopt,
+	std::optional<Blua32SymbolsImage> symbols,
 	const Blua32ImageLayout* base = nullptr
 ) -> std::optional<Blua32ToolingImage>;
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import { createCliUi } from '../lib/cli_ui';
-import { RomArtifactStore } from '../rompacker/artifacts';
+import { DEFAULT_BUILD_STORE, RomArtifactStore } from '../rompacker/artifacts';
 import { deployMiniPackage } from './device';
 import { updateHakchiCollection } from './hakchi';
 import { prepareMiniPackage, type MiniProfile } from './package';
@@ -15,7 +15,7 @@ async function main(): Promise<void> {
 	const { values } = parseArgs({ options: {
 		'hakchi-dir': { type: 'string' }, ssh: { type: 'string' },
 		profile: { type: 'string', default: 'scripts/snesmini/deploy_profile.json' },
-		'store-dir': { type: 'string', default: '.bmsx/builds' },
+		'store-dir': { type: 'string', default: DEFAULT_BUILD_STORE },
 		'core-dir': { type: 'string', default: 'dist/snesmini/core/current' },
 		'host-dir': { type: 'string', default: 'dist/snesmini/host/current' },
 		build: { type: 'boolean', default: false },

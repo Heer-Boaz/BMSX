@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local results<const> = require('results')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')
@@ -10,7 +11,7 @@ function scene.register()
 			{
 				member_id = 'monster', definition_id = presentation.sprite,
 				options = {
-					imgid = 'monster_snoozer',
+					imgid = rom.image_monster_snoozer_addr,
 					visible = false,
 					order = 200,
 					attachment_affine = { 1, 0, 0, 1, 208, 60 },
@@ -20,7 +21,7 @@ function scene.register()
 			{
 				member_id = 'maya_a', definition_id = presentation.sprite,
 				options = {
-					imgid = 'maya_a',
+					imgid = rom.image_maya_a_addr,
 					visible = false,
 					order = 300,
 					attachment_affine = { 1, 0, 0, 1, 0, 240 },
@@ -30,7 +31,7 @@ function scene.register()
 			{
 				member_id = 'maya_b', definition_id = presentation.sprite,
 				options = {
-					imgid = 'maya_b',
+					imgid = rom.image_maya_b_addr,
 					visible = false,
 					order = 300,
 					attachment_affine = { 1, 0, 0, 1, 320, 240 },
@@ -40,7 +41,7 @@ function scene.register()
 			{
 				member_id = 'all_out', definition_id = presentation.surface,
 				options = {
-					imgid = 'all_out',
+					imgid = rom.image_all_out_addr,
 					visible = false,
 					order = 800,
 					id = 'p3.combat.all_out',
@@ -49,7 +50,7 @@ function scene.register()
 			{
 				member_id = 'portrait', definition_id = presentation.sprite,
 				options = {
-					imgid = 'maya_v_s',
+					imgid = rom.image_maya_v_s_addr,
 					visible = false,
 					order = 750,
 					attachment_affine = { 1, 0, 0, 1, 25, 240 },

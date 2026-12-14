@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local world_object<const> = require('cartlib/world/world_object')
 local scene_library<const> = require('cartlib/world/scene_library')
 local scene<const> = require('scenes/intro')
@@ -38,7 +39,7 @@ function intro:begin()
 	local logo<const> = self.logo_sprite
 	logo.visible = false
 	logo:set_region(0, 0, 168, 1)
-	atlas.load('intro')
+	atlas.load(rom.texture_intro)
 end
 
 function intro:begin_reveal()

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local board<const> = require('content/selection')
 local faces<const> = require('content/portraits')
@@ -27,18 +28,18 @@ end
 local empty<const> = function(batch,cabinet,p,port)
 	local x<const> = port*256
 	if p.blink>=48 then
-		images.panel(batch,'prompt_credit',x,168,56,8,0)
+		images.panel(batch,rom.image_prompt_credit_addr,x,168,56,8,0)
 		images.panel(batch,board.credits[cabinet.credits],x+56,168,8,8,0)
 	elseif cabinet.stage~=select.members then
-		images.panel(batch,'prompt_just',x+8,152,48,8,0)
-		images.panel(batch,'prompt_a',x-8,160,64,8,0)
-		images.panel(batch,'prompt_minutes',x,168,64,8,0)
+		images.panel(batch,rom.image_prompt_just_addr,x+8,152,48,8,0)
+		images.panel(batch,rom.image_prompt_a_addr,x-8,160,64,8,0)
+		images.panel(batch,rom.image_prompt_minutes_addr,x,168,64,8,0)
 	elseif cabinet.credits>0 then
-		images.panel(batch,'prompt_push',x+8,152,56,8,0)
-		images.panel(batch,'prompt_select',x,168,64,8,0)
+		images.panel(batch,rom.image_prompt_push_addr,x+8,152,56,8,0)
+		images.panel(batch,rom.image_prompt_select_addr,x,168,64,8,0)
 	else
-		images.panel(batch,'prompt_insert',x+8,152,48,8,0)
-		images.panel(batch,'prompt_coins',x,168,48,8,0)
+		images.panel(batch,rom.image_prompt_insert_addr,x+8,152,48,8,0)
+		images.panel(batch,rom.image_prompt_coins_addr,x,168,48,8,0)
 	end
 end
 
@@ -63,7 +64,7 @@ local portraits<const> = function(batch,cabinet,unit,dy)
 end
 
 local people<const> = function(batch,cabinet,dy,unit)
-	frame(batch,'select_members',64,32+dy,192,16,unit,0)
+	frame(batch,rom.image_select_members_addr,64,32+dy,192,16,unit,0)
 	for i=0,7 do frame(batch,faces.icons[i],32+32*i,96+dy,32,48,unit,0) end
 	if cabinet.stage==select.opening then return end
 	for n=0,1 do
@@ -83,7 +84,7 @@ local people<const> = function(batch,cabinet,dy,unit)
 end
 
 local flags<const> = function(batch,cabinet,dy,unit)
-	frame(batch,'select_teams',64,32+dy,192,16,unit,0)
+	frame(batch,rom.image_select_teams_addr,64,32+dy,192,16,unit,0)
 	local a<const>,b<const> = cabinet.ports[0],cabinet.ports[1]
 	for i=0,29 do
 		local id<const> = data[i]

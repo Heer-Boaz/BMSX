@@ -1,158 +1,63 @@
-import type {
-	AudioMeta,
-	ImgMeta,
-	RomAsset,
-	PackedRomAsset,
-	RomToolingPackage,
-	CartridgeIndex,
-	PackedCartridgeIndex,
-	TextureMeta,
-	SourceMeta,
-} from './assets';
-import { decodeBinary, decodeBinaryWithPropTable } from '../../../machine/ts/common/serializer/binencoder';
-import { parseCartHeader, type CartRomHeader } from '../../../machine/ts/rompack/format';
-import { parseRomMetadataSection } from './metadata';
+import { decodeBinary } from '../../../machine/ts/common/serializer/binencoder';
+import { parseCartridgePackage, type CartridgePackage, type RomImage, type RomImageDomain } from '../../../machine/ts/rompack/image';
+import { decodeBlua32SymbolsImage } from './blua32_symbols';
 import { RomSourceStack, type RawRomSource } from './source';
-import { decodeRomToc } from '../../../machine/ts/rompack/toc';
-import {
-	parseCartridgePackage,
-	type CartridgePackage,
-	type RomImage,
-	type RomImageDomain,
-} from '../../../machine/ts/rompack/image';
+import type { RomAsset, PackedRomAsset, RomToolingPackage, CartridgeIndex, PackedCartridgeIndex } from './assets';
 import { loadModelFromBuffer } from './model_asset';
 
-type RomAssetList = {
-	entries: PackedRomAsset[];
-	projectRootPath: string;
-};
-
-function decodedProjectRootPath(path: string | null): string {
-	return path === null ? '' : path;
-}
-
-
-async function loadRomAssetListFromHeader(
-	rom: Uint8Array,
-	header: CartRomHeader,
-	domain: RomImageDomain,
-): Promise<RomAssetList> {
-	const sliced = rom.subarray(header.tocOffset, header.tocOffset + header.tocLength);
-	const decoded = decodeRomToc(sliced);
-	const entryList: PackedRomAsset[] = decoded.entries;
-	const projectRootPath = decodedProjectRootPath(decoded.projectRootPath);
-	const sharedMetadata = header.metadataLength > 0
-		? parseRomMetadataSection(rom.subarray(header.metadataOffset, header.metadataOffset + header.metadataLength))
-		: null;
-
-	for (const asset of entryList) {
-		asset.payload_id = domain;
-		if (asset.metabuffer_start != null && asset.metabuffer_end != null) {
-			const metaStart = asset.metabuffer_start;
-			const metaEnd = asset.metabuffer_end;
-			const metaSlice = rom.subarray(metaStart, metaEnd);
-			const decodedMeta = sharedMetadata && metaStart >= (header.metadataOffset + sharedMetadata.payloadOffset) && metaEnd <= (header.metadataOffset + header.metadataLength)
-				? decodeBinaryWithPropTable(metaSlice, sharedMetadata.propNames)
-				: decodeBinary(metaSlice);
-			switch (asset.type) {
-				case 'image':
-					asset.imgmeta = decodedMeta as ImgMeta;
-					break;
-				case 'texture':
-					asset.texturemeta = decodedMeta as TextureMeta;
-					break;
-				case 'audio':
-					asset.audiometa = decodedMeta as AudioMeta;
-					break;
-				case 'data':
-				case 'aem':
-					asset.sourcemeta = decodedMeta as SourceMeta;
-					break;
-				case 'bin':
-					break;
-				case 'model':
-					break;
-				default:
-					break;
-			}
-		}
+/** Only the tooling host admits a build index. Never pair a working copy or
+ * another build's symbols with the installed instruction addresses. */
+export async function loadRomAssetList(rom: Uint8Array, domain: RomImageDomain, tooling: Uint8Array) {
+	const { entries, projectRootPath, symbols, digest } = decodeBinary(tooling) as {
+		entries: PackedRomAsset[]; projectRootPath: string; symbols?: Uint8Array; digest: string;
+	};
+	const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', rom as Uint8Array<ArrayBuffer>));
+	if (Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('') !== digest) {
+		throw new Error('Studio build index does not match the installed ' + domain + ' ROM.');
 	}
-	return {
-		entries: entryList,
-		projectRootPath,
-	};
+	for (const entry of entries) entry.payload_id = domain;
+	return { entries, projectRootPath, symbols: symbols === undefined ? undefined : decodeBlua32SymbolsImage(symbols) };
 }
 
-export async function loadRomAssetList(
-	rom: Uint8Array,
-	domain: RomImageDomain,
-): Promise<RomAssetList> {
-	const header = parseCartHeader(rom);
-	return loadRomAssetListFromHeader(rom, header, domain);
+export async function parseCartridgeIndex(payload: Uint8Array, tooling: Uint8Array): Promise<PackedCartridgeIndex> {
+	const image = parseCartridgePackage(payload);
+	return { ...await loadRomAssetList(payload, 'cart', tooling), cart_manifest: image.manifest };
 }
 
-export async function parseCartridgeIndex(payload: Uint8Array): Promise<PackedCartridgeIndex> {
-	return buildCartridgeIndex(parseCartridgePackage(payload));
-}
-
-async function buildCartridgeIndex(image: CartridgePackage): Promise<PackedCartridgeIndex> {
-	const { entries, projectRootPath } = await loadRomAssetListFromHeader(
-		image.bytes,
-		image.header,
-		'cart',
-	);
-	return {
-		entries,
-		projectRootPath,
-		cart_manifest: image.manifest,
-	};
-}
-
-async function loadDataFromBuffer(buffer: Uint8Array): Promise<any> {
-	return decodeBinary(new Uint8Array(buffer));
-}
-
-async function load(source: RawRomSource, res: RomAsset, romPackage: RomToolingPackage) {
+function load(source: RawRomSource, res: RomAsset, romPackage: RomToolingPackage) {
 	if (res.op === 'delete') {
 		return;
 	}
-	const baseAsset = res;
-	const assetKey = baseAsset.resid;
+	const assetKey = res.resid;
 	switch (res.type) {
 		case 'image': {
-			romPackage.img[assetKey] = baseAsset;
+			romPackage.img[assetKey] = res;
 			break;
 		}
 		case 'texture':
 			break;
 		case 'audio':
-			romPackage.audio[assetKey] = baseAsset;
+			romPackage.audio[assetKey] = res;
 			break;
 		case 'model': {
-			const texBuf = baseAsset.model_texture_start !== undefined
-				? source.getBytesView({ ...baseAsset, start: baseAsset.model_texture_start, end: baseAsset.model_texture_end! })
+			const texBuf = res.model_texture_start !== undefined
+				? source.getBytesView({ ...res, start: res.model_texture_start, end: res.model_texture_end! })
 				: undefined;
-			romPackage.model[assetKey] = loadModelFromBuffer(res.resid, source.getBytesView(baseAsset), texBuf);
+			romPackage.model[assetKey] = loadModelFromBuffer(res.resid, source.getBytesView(res), texBuf);
 			break;
 		}
 		case 'data':
-			romPackage.data[assetKey] = await loadDataFromBuffer(source.getBytes(baseAsset));
+			if (res.document) romPackage.data[assetKey] = res.document.value;
+			else if (res.start !== undefined) romPackage.data[assetKey] = decodeBinary(source.getBytesView(res));
 			break;
 		case 'bin':
-			romPackage.bin[assetKey] = baseAsset;
+			romPackage.bin[assetKey] = res;
 			break;
 		case 'collision_shape':
-			romPackage.collision_shape[assetKey] = baseAsset;
+			romPackage.collision_shape[assetKey] = res;
 			break;
-		case 'aem': {
-			const u8 = source.getBytes(baseAsset);
-			const audioevents = decodeBinary(u8);
-			romPackage.audioevents[assetKey] = audioevents;
-			break;
-		}
 		case 'lua':
 		case 'code':
-		case 'romlabel':
 			break;
 		default:
 			throw new Error(`Unrecognised resource type in ROM: ${res.type}, while decoding runtime ROM package.`);
@@ -165,7 +70,7 @@ export type RomToolingLayer<TDomain extends RomImageDomain = RomImageDomain> = R
 	package: RomToolingPackage;
 };
 
-async function loadRomToolingPackageFromSource(source: RawRomSource, index: CartridgeIndex): Promise<RomToolingPackage> {
+function loadRomToolingPackageFromSource(source: RawRomSource, index: CartridgeIndex): RomToolingPackage {
 	const romPackage: RomToolingPackage = {
 		img: {},
 		audio: {},
@@ -173,30 +78,21 @@ async function loadRomToolingPackageFromSource(source: RawRomSource, index: Cart
 		data: {},
 		bin: {},
 		collision_shape: {},
-		audioevents: {},
 		project_root_path: index.projectRootPath,
 		cart_manifest: index.cart_manifest,
 	};
-	const entries = source.list();
-	await Promise.all(entries.map(entry => load(source, entry, romPackage)));
+	for (const entry of source.list()) load(source, entry, romPackage);
 	return romPackage;
 }
 
-export async function buildCartridgeToolingLayer(image: CartridgePackage): Promise<RomToolingLayer<'cart'>> {
-	const index = await buildCartridgeIndex(image);
+export function buildCartridgeToolingLayer(image: CartridgePackage, index: PackedCartridgeIndex): RomToolingLayer<'cart'> {
 	const source = new RomSourceStack([{ id: 'cart', index, bytes: image.bytes }]);
-	const toolingPackage = await loadRomToolingPackageFromSource(source, index);
+	const toolingPackage = loadRomToolingPackageFromSource(source, index);
 	return { ...image, id: 'cart', index, package: toolingPackage };
 }
 
-export async function buildSystemToolingLayer(image: RomImage): Promise<RomToolingLayer<'system'>> {
-	const { entries, projectRootPath } = await loadRomAssetListFromHeader(image.bytes, image.header, 'system');
-	const index: PackedCartridgeIndex = {
-		entries,
-		projectRootPath,
-		cart_manifest: null,
-	};
+export function buildSystemToolingLayer(image: RomImage, index: PackedCartridgeIndex): RomToolingLayer<'system'> {
 	const source = new RomSourceStack([{ id: 'system', index, bytes: image.bytes }]);
-	const toolingPackage = await loadRomToolingPackageFromSource(source, index);
+	const toolingPackage = loadRomToolingPackageFromSource(source, index);
 	return { ...image, id: 'system', index, package: toolingPackage };
 }

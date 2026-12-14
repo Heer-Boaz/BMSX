@@ -51,7 +51,7 @@ export type LuaSourceRecord = RomLuaAsset & {
 	generated: boolean;
 	/** Producer-known export paths whose values may change at link time. */
 	readonly linkExports?: ReadonlySet<string>;
-	/** Membership in the packed source directory, not the current executable. */
+	/** Membership in the build index, not the current executable. */
 	readonly program_module: boolean;
 };
 type PackedLuaSourceAsset = RomLuaAsset & {
@@ -152,8 +152,8 @@ export function buildLuaSources(
 			continue;
 		}
 		const baseEntry = cartSource.getEntry(entry.resid);
-		const src = utf8FatalDecoder.decode(romSource.getBytes(entry));
-		const baseSrc = baseEntry ? utf8FatalDecoder.decode(cartSource.getBytes(baseEntry)) : src;
+		const src = utf8FatalDecoder.decode(romSource.getBytesView(entry));
+		const baseSrc = baseEntry && baseEntry !== entry ? utf8FatalDecoder.decode(cartSource.getBytesView(baseEntry)) : src;
 		const modulePath = toLuaModulePath(entry.source_path);
 		const sourceRoot = sourceRoots.find(root => entry.normalized_source_path === root.path
 			|| entry.normalized_source_path.startsWith(`${root.path}/`));

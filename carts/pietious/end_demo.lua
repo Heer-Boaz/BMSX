@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local world_object<const> = require('cartlib/world/world_object')
 local scene_library<const> = require('cartlib/world/scene_library')
 local scene<const> = require('scenes/end_demo')
@@ -22,7 +23,7 @@ local define_end_demo_fsm<const> = function()
 			['end_demo'] = {
 				emitter = 'd',
 				go = function()
-					atlas.load('end_demo')
+					atlas.load(rom.texture_end_demo)
 				end,
 			},
 		},

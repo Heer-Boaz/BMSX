@@ -1,4 +1,4 @@
-require('globals')
+local theme<const> = require('theme')
 local round_number<const> = math.round
 local smoothstep<const> = require('cartlib/easing').smoothstep
 local pingpong01<const> = require('cartlib/easing').pingpong01
@@ -104,8 +104,8 @@ local all_out_shake<const> = function(frame_index)
 end
 
 function finale.prepare(actor)
-	actor.zoom_target_x = (screen_width - actor.monster_width * combat_focus_zoom_scale) / 2
-	actor.zoom_target_y = (screen_height - actor.monster_height * combat_focus_zoom_scale) / 2
+	actor.zoom_target_x = (theme.width - actor.monster_width * combat_focus_zoom_scale) / 2
+	actor.zoom_target_y = (theme.height - actor.monster_height * combat_focus_zoom_scale) / 2
 	actor.vanish_bottom_y = actor.zoom_target_y + actor.monster_height * combat_focus_zoom_scale
 end
 
@@ -120,7 +120,7 @@ local apply_combat_focus_frames<const> = function(actor, frame_index)
 	local zoom_target_x<const> = actor.zoom_target_x
 	local zoom_target_y<const> = actor.zoom_target_y
 
-	local vanish_center_x<const> = screen_width / 2
+	local vanish_center_x<const> = theme.width / 2
 	local vanish_bottom_y<const> = actor.vanish_bottom_y
 
 	if frame_index < combat_focus_zoom_frames then
@@ -136,7 +136,7 @@ local apply_combat_focus_frames<const> = function(actor, frame_index)
 
 		target.owner.visible = true
 
-		target.color = p3_white_color
+		target.color = theme.white
 		return
 	end
 
@@ -157,7 +157,7 @@ local apply_combat_focus_frames<const> = function(actor, frame_index)
 
 	target.owner.visible = level > 0
 
-	target.color = color.mix_rgb_with_alpha(p3_black_color, p3_white_color, level, 1)
+	target.color = color.mix_rgb_with_alpha(theme.black, theme.white, level, 1)
 
 end
 
@@ -166,8 +166,8 @@ local apply_combat_victory_frames<const> = function(actor, frame_index)
 	local target<const> = actor.maya_b
 	local u<const> = frame_index / (combat_victory_frames - 1)
 	local scale<const> = 1 + 0.25 * (1 - ease_out_quad(u))
-	local x<const> = (screen_width - actor.maya_b_width * scale) / 2
-	local y<const> = (screen_height - actor.maya_b_height * scale) / 2
+	local x<const> = (theme.width - actor.maya_b_width * scale) / 2
+	local y<const> = (theme.height - actor.maya_b_height * scale) / 2
 	target:set_presentation_affine(scale, 0, 0, scale, x - target.attachment_ox, y - target.attachment_oy)
 end
 

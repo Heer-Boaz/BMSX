@@ -10,7 +10,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../helpers/scenario_media';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { enterCartridgeSources } from '../../ide/runtime/sources';
 import { EditorTextModelService } from '../../ide/editor/model/model_service';
 import { ScenarioRunService } from '../../ide/workbench/services/testing/scenario_runs';
@@ -49,7 +48,7 @@ return { kind = 'unit',
 			{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = function(message) raise(message) end\nsetmetatable = __bmsx_setmetatable' },
 		], cartSource: 'module<entry>\nwhile true do halt_until_irq end',
 	});
-	const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const loaded = media.tooling;
 	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge), models = new EditorTextModelService();
 	enterCartridgeSources(sources);
 	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
@@ -145,7 +144,7 @@ return { kind = 'unit',
 	assert.equal(service.canInspect(result), false); assert.throws(() => service.inspect(result), /no longer/);
 	assert.equal(result.source, source, 'historical accepted evidence remains independent of target disposal');
 	service.cancel(next); await service.wait(next);
-	const closedSource = `local execution<const> = require('cartlib/testing/execution')
+	const closedSource = `local execution<const> = require('tests/guest/execution')
 return { kind = 'unit', teardown = function() execution.cancel('body') end,
  tests = { closed = function() error('closed by cleanup') end } }`;
 	document.pushEditOperations([{ offset: 0, deleteLength: document.buffer.length, text: closedSource }]);

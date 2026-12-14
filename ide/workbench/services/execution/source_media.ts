@@ -80,13 +80,13 @@ export async function buildFixtureMedia(
 	const sources = snapshot.sources, context = sources.catalog.getContext(contextId);
 	try {
 		const primaryRom = context.previewRom!.bytes;
-		const primaryImage = loadBlua32ToolingImage(context.previewRom!, CART_ROM_BASE, undefined,
+		const primaryImage = loadBlua32ToolingImage(context.previewRom!, CART_ROM_BASE, context.previewRom!.index.symbols,
 			sources.currentBlua32Media.system!.biosImports.base)!;
-		let systemRom = sources.systemRom.bytes;
+		let system: Pick<typeof sources.systemRom, 'bytes' | 'index'> = sources.systemRom;
 		if (blua32MediaRequiresRebuild(sources)) {
 			const media = layoutBlua32MediaInstallation(sources, buildBlua32Media(sources,
 				machineModel.ramBytes, prepareBlua32SourceBuildRequest(sources)));
-			if (media.systemLayer !== null) systemRom = media.systemLayer.bytes;
+			if (media.systemLayer !== null) system = media.systemLayer;
 		}
 		const registry = sources.catalog.getContext(contextId).luaSources;
 		const modules = new Map<string, TestCartridgeSourceInput>();
@@ -95,7 +95,7 @@ export async function buildFixtureMedia(
 			displayPath: record.source_path, content: { kind: 'text', text: readWorkspaceLuaSourceText(registry, record) },
 		});
 		const entry = registry.path2lua[registry.entrySourcePath];
-		return { systemRom, cartridgeRom: primaryRom, sourceContexts: [sources.systemContextId, contextId],
+		return { systemRom: system.bytes, systemIndex: system.index, cartridgeIndex: context.previewRom!.index, cartridgeRom: primaryRom, sourceContexts: [sources.systemContextId, contextId],
 			sourceSelection: { kind: 'authored', entryModulePath: entry?.module_path, modules },
 			machineModel, optLevel: primaryImage.symbols!.metadata.optLevel };
 	} finally { snapshot.dispose(); }

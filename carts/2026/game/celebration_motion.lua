@@ -4,7 +4,7 @@ local s16<const> = require('game/words').signed16
 local divs<const> = require('game/words').divs
 local project<const> = require('video/camera').project
 local wait<const> = coroutine.yield
-local blob<const> = require('cartlib/rom_dir').resource('ic_scene').addr
+local blob<const> = require('bmsx/assets').bin_ic_scene_addr
 local offsets<const>: *u16 = blob
 local cosine<const>: *u16 = geo.cosine
 

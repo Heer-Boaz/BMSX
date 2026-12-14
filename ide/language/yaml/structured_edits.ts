@@ -2,7 +2,8 @@ import { changedTextRange } from '../../common/text';
 import { CST, Document, Pair, YAMLMap, YAMLSeq, isMap, parseDocument, type Node } from 'yaml';
 import type { EditorTextEdit } from '../../editor/model/text_model';
 import type { TrackedTextRange } from '../../editor/text/text_change';
-import type { StructuredTextDocumentFormat } from '../../../toolchain/ts/rompack/aem';
+
+type StructuredTextDocumentFormat = 'yaml' | 'json';
 
 export type StructuredCollection = YAMLMap<unknown, Node | null> | YAMLSeq<Node | null>;
 

@@ -1,5 +1,4 @@
 local assets<const> = require('bmsx/assets')
-local bin<const> = require('cartlib/bin')
 local fixture<const> = require('tests/carts/nemesis_s/fixture')
 
 local check_water_window<const> = function(tiles, authored, phase, first, count, paint_x, paint_y, paint)
@@ -19,8 +18,9 @@ local check_water_window<const> = function(tiles, authored, phase, first, count,
                 local offset<const> = spec.phase_offsets[(strip & 7) + 1]
                 local pose<const> = ((phase + offset) & 7) + 1
                 local expected<const> = x == paint_x and y == paint_y and paint
-                    or tiles.art:resolve(spec.frames[family][pose])
-                assert(tiles:source_at(x, y) == expected and row.sources[i] == expected,
+                    or spec.frames[family][pose]
+                fixture.check_cell(tiles, row, i, expected)
+                assert(tiles:source_at(x, y) == expected,
                     'the admitted and sampled water sources must share the authored pose')
                 assert(row.overrides[x] == (x == paint_x and y == paint_y and paint or nil),
                     'water animation must not publish a persistent change to terrain')
@@ -37,7 +37,7 @@ return { kind='integration', tests={
         pilot.body_collider:set_enabled(false)
         stage.state_machines:set_enabled(false)
         local tiles<const>, water<const> = stage.stage_tiles, stage.water
-        local authored<const> = bin.decode(assets.data_nemesis_s_stage_addr,'authored water test')
+        local authored<const> = assets.data_nemesis_s_stage
         local spec<const> = authored.water_animation
         local count<const> = stage.tile_columns + 2
         local first_wet, first_row = tiles.columns, spec.first_row
@@ -56,7 +56,7 @@ return { kind='integration', tests={
         tiles:set_visible_columns(leading, count)
         assert(check_water_window(tiles, authored, phase, leading, count) > 0,
             'the first wet column must enter even when its module is partially visible')
-        local paint<const> = tiles.art:resolve(authored.harbor_animation.empty)
+        local paint<const> = authored.harbor_animation.empty
         tiles:set_tile_source(first_wet, first_row, paint)
         for pose=1,8 do
             for _=1,spec.ticks_per_pose do water:tick(tiles) end

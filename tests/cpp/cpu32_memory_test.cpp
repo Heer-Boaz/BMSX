@@ -13,7 +13,7 @@ namespace {
 using namespace bmsx;
 using test::Number32Machine;
 constexpr u32 MEMORY_BSS_BYTES = 2 * MAPPED_PAGE_BYTE_SIZE;
-constexpr u32 LAST_STATIC_WORD = DYNAMIC_RAM_BASE + MEMORY_BSS_BYTES - sizeof(u32);
+constexpr u32 LAST_STATIC_WORD = RAM_BASE + MEMORY_BSS_BYTES - sizeof(u32);
 // A memory access names its format family and word displacement C.
 struct Access { Bc first; u8 displacement; };
 constexpr Access LOAD{Bc::LDW, 0}, LOAD_DISPLACED{Bc::LDW, 255}, STORE{Bc::STW, 0}, STORE_DISPLACED{Bc::STW, 255},
@@ -27,7 +27,7 @@ void require(bool condition, const char* message) {
 }
 test::Blua32TestImage program(Access access, u8 kind, bool known = false, bool alias = false) {
 	test::Blua32TestImage image;
-	image.constants = {Blua32FloatConstant{0xffa12345}, i32{DYNAMIC_RAM_BASE + 0x400}, i32{16777217}};
+	image.constants = {Blua32FloatConstant{0xffa12345}, i32{RAM_BASE + 0x400}, i32{16777217}};
 	image.text.resize(7 * INSTRUCTION_BYTES);
 	writeAD(image.text, 0, Bc::LOADK, 7, 0);
 	writeAD(image.text, 1, known ? Bc::LOADK : Bc::MOV, 0, known ? 1 : 0);
@@ -62,14 +62,14 @@ void parity(Number32Machine& normal, Number32Machine& scalar) {
 void setup(Number32Machine& m, Value address, Value value) {
 	auto r = m.cpu.activeThread()->currentFrame->registers;
 	r.set(0, address); r.set(2, value); r.set(3, valueInteger(-1)); r.set(4, valueBool(true));
-	m.memory.writeMappedWord(DYNAMIC_RAM_BASE + 0x400, 0x7fa12345);
-	m.memory.writeMappedWord(DYNAMIC_RAM_BASE + 0x404, 0xffa12345);
+	m.memory.writeMappedWord(RAM_BASE + 0x400, 0x7fa12345);
+	m.memory.writeMappedWord(RAM_BASE + 0x404, 0xffa12345);
 	m.memory.writeMappedWord(LAST_STATIC_WORD, 0x3ff00000);
 }
 void scalarFormats(Access access) {
-	const Value addresses[] = {valueInteger(DYNAMIC_RAM_BASE+0x400), valueInteger(DYNAMIC_RAM_BASE+0x401),
-		valueInteger(DYNAMIC_RAM_BASE+0x402), valueInteger(LAST_STATIC_WORD),
-		valueInteger(IO_SYS_TIME_MS), valueInteger(0xfffffffcu), valueInteger(0), valueFloat(DYNAMIC_RAM_BASE+0x400),
+	const Value addresses[] = {valueInteger(RAM_BASE+0x400), valueInteger(RAM_BASE+0x401),
+		valueInteger(RAM_BASE+0x402), valueInteger(LAST_STATIC_WORD),
+		valueInteger(IO_SYS_TIME_MS), valueInteger(0xfffffffcu), valueInteger(0), valueFloat(RAM_BASE+0x400),
 		valueFloatBits(0x7fc00000), valueBool(true)};
 	for (u8 kind=0; kind<=5; ++kind)
 		for (Value address : addresses)
@@ -92,7 +92,7 @@ void directValuesAndAliases() {
 				valueFloatBits(0xffa12345),valueFloat(-2.75f),valueBool(true)}) {
 				const auto image=program(access,kind,known,alias);
 				Number32Machine normal(image, true, MEMORY_BSS_BYTES), scalar(image, false, MEMORY_BSS_BYTES);
-				setup(normal,valueInteger(DYNAMIC_RAM_BASE+0x400),value);setup(scalar,valueInteger(DYNAMIC_RAM_BASE+0x400),value);
+				setup(normal,valueInteger(RAM_BASE+0x400),value);setup(scalar,valueInteger(RAM_BASE+0x400),value);
 				test::runFixedOffer(normal.cpu,scalar.cpu,32);parity(normal,scalar);
 			}
 }
@@ -101,7 +101,7 @@ void watchedAndCounted() {
 		const bool words = access.first == Bc::STWORDS, displaced = access.displacement != 0;
 		const auto image=program(access,words?3:5);
 		Number32Machine normal(image, true, MEMORY_BSS_BYTES), scalar(image, false, MEMORY_BSS_BYTES);
-		const u32 address=DYNAMIC_RAM_BASE+MAPPED_PAGE_BYTE_SIZE-4;
+		const u32 address=RAM_BASE+MAPPED_PAGE_BYTE_SIZE-4;
 		for (auto* m : {&normal,&scalar}) {
 			setup(*m,valueInteger(address-(displaced?1020u:0)),valueInteger(16777217));
 			MappedPageBinding binding;

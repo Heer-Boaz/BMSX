@@ -10,7 +10,6 @@ import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { decodeBlua32RomImage } from '../../toolchain/ts/rompack/blua32_image';
-import { BLUA32_SYMBOLS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_symbols';
 import { createTestBlua32PairCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
@@ -32,7 +31,7 @@ return count`);
 	const system = linkTestSystemBlua32(compileLuaSource(`cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]`));
 	const builds = [];
 	for (const debug of [false, true]) {
-		await compileCart({ inputs, sourceFiles: [entry], librarySourceFiles: [], testLibraryFiles: [], allLibraryFiles: [], scenarioSourceFiles: [],
+		await compileCart({ inputs, sourceFiles: [entry], scenarioSourceFiles: [],
 			recipe: { domain: 'cart', debug, optLevel, projectRoot: root, toolchain: 'execution-equivalence' },
 		}, join(root, 'out'), 'fixture', system.romBytes, () => {});
 		const rom = new Uint8Array(await readFile(join(root, 'out', `fixture${debug ? '.debug' : ''}.rom`)));
@@ -64,11 +63,10 @@ return value`;
 			? buildRomBlua32Tail(assets, { ...options, domain: 'system', publicModules: [], includeSources: true })
 			: buildRomBlua32Tail(assets, { ...options, domain: 'cart', biosImports, imageOffset: 0x100 });
 		assert.equal(image.diagnostics !== null, includeDiagnostics);
-		assert.equal(image.layout.entries.some(entry => entry.resid === BLUA32_SYMBOLS_IMAGE_ID), includeSymbols);
+		assert.equal(image.symbols !== undefined, includeSymbols);
 		images.push(image);
 	}
-	// Symbols/source packaging may relocate images. With placement held equal,
-	// every executable byte (not only opcode counts or return values) must match.
+	// Every executable byte (not only opcode counts or return values) must match.
 	for (const image of images) {
 		assert.deepEqual(image.layout.ranges[0].buffer, images[0].layout.ranges[0].buffer);
 		assert.deepEqual(image.boot, images[0].boot);

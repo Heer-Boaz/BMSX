@@ -12,12 +12,8 @@ import {
 	CART_ROM_HEADER_MANIFEST_LENGTH_OFFSET,
 	CART_ROM_HEADER_MANIFEST_OFFSET,
 	CART_ROM_HEADER_MAGIC_OFFSET,
-	CART_ROM_HEADER_METADATA_LENGTH_OFFSET,
-	CART_ROM_HEADER_METADATA_OFFSET,
 	CART_ROM_HEADER_SIZE,
 	CART_ROM_HEADER_SIZE_OFFSET,
-	CART_ROM_HEADER_TOC_LENGTH_OFFSET,
-	CART_ROM_HEADER_TOC_OFFSET,
 	CART_ROM_MAGIC,
 } from '../spec/bmsx/rom_package';
 import { formatNumberAsHex } from '../common/byte_hex_string';
@@ -26,8 +22,6 @@ export type CartRomHeader = {
 	headerSize: number;
 	manifestOffset: number;
 	manifestLength: number;
-	tocOffset: number;
-	tocLength: number;
 	dataOffset: number;
 	dataLength: number;
 	blua32ImageOffset: number;
@@ -36,8 +30,6 @@ export type CartRomHeader = {
 	blua32IrqFunctionAddress: number;
 	blua32ExceptionFunctionAddress: number;
 	blua32DiagnosticDirectoryOffset: number;
-	metadataOffset: number;
-	metadataLength: number;
 };
 
 function assertRomSectionRange(offset: number, length: number, total: number, label: string): void {
@@ -60,26 +52,16 @@ export function parseCartHeader(payload: Uint8Array): CartRomHeader {
 	}
 	const manifestOffset = view.getUint32(CART_ROM_HEADER_MANIFEST_OFFSET, true);
 	const manifestLength = view.getUint32(CART_ROM_HEADER_MANIFEST_LENGTH_OFFSET, true);
-	const tocOffset = view.getUint32(CART_ROM_HEADER_TOC_OFFSET, true);
-	const tocLength = view.getUint32(CART_ROM_HEADER_TOC_LENGTH_OFFSET, true);
 	const dataOffset = view.getUint32(CART_ROM_HEADER_DATA_OFFSET, true);
 	const dataLength = view.getUint32(CART_ROM_HEADER_DATA_LENGTH_OFFSET, true);
-	const metadataOffset = view.getUint32(CART_ROM_HEADER_METADATA_OFFSET, true);
-	const metadataLength = view.getUint32(CART_ROM_HEADER_METADATA_LENGTH_OFFSET, true);
 
 	assertRomSectionRange(manifestOffset, manifestLength, payload.byteLength, 'manifest');
-	assertRomSectionRange(tocOffset, tocLength, payload.byteLength, 'toc');
 	assertRomSectionRange(dataOffset, dataLength, payload.byteLength, 'data');
-	if (metadataLength > 0) {
-		assertRomSectionRange(metadataOffset, metadataLength, payload.byteLength, 'metadata');
-	}
 
 	return {
 		headerSize,
 		manifestOffset,
 		manifestLength,
-		tocOffset,
-		tocLength,
 		dataOffset,
 		dataLength,
 		blua32ImageOffset: view.getUint32(BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET, true),
@@ -88,7 +70,5 @@ export function parseCartHeader(payload: Uint8Array): CartRomHeader {
 		blua32IrqFunctionAddress: view.getUint32(BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET, true),
 		blua32ExceptionFunctionAddress: view.getUint32(BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET, true),
 		blua32DiagnosticDirectoryOffset: view.getUint32(CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET, true),
-		metadataOffset,
-		metadataLength,
 	};
 }

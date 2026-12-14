@@ -1,15 +1,15 @@
 import { type Value } from '../../machine/ts/spec/blua32/value';
-import { type RuntimeStackTraceFrame } from './stack_trace';
+import { readRuntimeStackFrames, type RuntimeStackTraceFrame } from './stack_trace';
 import type { HostExecutionControl } from '../../hosts/common/execution_control';
 import type { HostRewind } from '../../hosts/common/rewind';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import { isTruthy, valueInteger, valueString } from '../../machine/ts/machine/cpu/values/value';
+import { isTruthy, valueBool, valueInteger, valueString, valueTable } from '../../machine/ts/machine/cpu/values/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../machine/ts/spec/bmsx/io';
 import { resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type RuntimeDebuggerState } from './debugger_state';
 import type { RuntimeFaultState } from './fault_state';
 import { scheduleRuntimeGuestCall } from './guest_call';
-import { readRuntimeLuaModuleExport } from './lua_inspection';
+import { readRuntimeLuaModuleExport, runtimeLuaFrameScopes, type RuntimeLuaFrameBinding } from './lua_inspection';
 import type { RuntimeSourceState } from './sources';
 import type { SuspendedGuestSession } from './suspended_guest';
 
@@ -172,12 +172,38 @@ export class RuntimeLuaEvaluation {
 			prepare: () => {
 				const module = readRuntimeLuaModuleExport(this.sources, this.guest, -1, 'shell/repl');
 				if (module.kind !== 'value') throw new Error('The installed BIOS does not contain shell/repl. Rebuild and reboot the BIOS.');
-				return { domain: -1, closure: this.guest.readStringMember(module.value, selected === undefined ? 'evaluate' : 'evaluate_frame'),
+				return { domain: -1, closure: this.guest.readStringMember(module.value, 'evaluate'),
 					args: () => {
 						const pool = this.runtime.machine.cpu.stringPool;
 						const args: Value[] = [valueString(pool.intern(source)), valueString(pool.intern(`=evaluation:${operation.id}`))];
-						if (selected === undefined) args.push(valueString(pool.intern(name)));
-						else args.push(valueInteger(selected.frame.physicalFrameIndex), valueInteger(selected.frame.inlineDepth));
+						args.push(valueString(pool.intern(name)));
+						if (selected !== undefined) {
+							const { physicalFrameIndex, inlineDepth } = selected.frame;
+							const cpu = this.runtime.machine.cpu;
+							const visible = new Map<string, RuntimeLuaFrameBinding>();
+							const scopes = runtimeLuaFrameScopes(readRuntimeStackFrames(cpu, this.sources)[physicalFrameIndex], inlineDepth, visible);
+							if (scopes.some(scope => scope.status !== 'available')) throw new Error('Selected frame has no source scope.');
+							const names = cpu.createTable(0, visible.size);
+							const key = (text: string) => valueString(pool.intern(text));
+							const tables = cpu.gc.tables;
+							for (const [name, binding] of visible) {
+								const location = cpu.createTable(0, 4);
+								const slot = binding.kind === 'slot' ? binding.location : null;
+								tables.set(location, key('is_const'), valueBool(binding.isConst));
+								tables.set(location, key('available'), valueBool(binding.kind === 'address' || slot !== null));
+								if (binding.kind === 'type') tables.set(location, key('is_type'), valueBool(true));
+								if (binding.kind === 'address') {
+									tables.set(location, key('is_address'), valueBool(true));
+									tables.set(location, key('index'), valueInteger(binding.address));
+								}
+								if (slot !== null) {
+									tables.set(location, key('upvalue'), valueBool(!slot.inStack));
+									tables.set(location, key('index'), valueInteger(slot.index));
+								}
+								tables.set(names, key(name), valueTable(location));
+							}
+							args.push(valueInteger(physicalFrameIndex), valueTable(names));
+						}
 						return args;
 					} };
 			},

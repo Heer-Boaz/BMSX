@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 -- player.lua
 -- player character FSM, physics, and presentation.
 --
@@ -185,7 +186,7 @@ function player:activate_sword()
 end
 
 local player_hit_fall_frames<const> = {
-	{ imgid = 'pietolon_hit_r' },
+	{ imgid = rom.image_pietolon_hit_r_addr },
 }
 local player_sword_end_event<const> = 'sword.end'
 local player_world_enter_timeline_id<const> = 'p.tl.we'
@@ -263,7 +264,7 @@ local apply_victory_dance_frame<const> = function(self, frame, _params, evaluati
 		self.sprite_component.flip_h = self.facing < 0
 		return
 	end
-	self.sprite_component:set_imgid('pietolon_stand_r')
+	self.sprite_component:set_imgid(rom.image_pietolon_stand_r_addr)
 end
 
 local set_tag_flag<const> = function(owner, tag, enabled)
@@ -367,23 +368,23 @@ end
 
 local world_enter_animation_keys<const> = build_transition_animation_keys(
 	#player_world_enter_frames,
-	'pietolon_stairs_up_1',
-	'pietolon_stairs_up_2'
+	rom.image_pietolon_stairs_up_1_addr,
+	rom.image_pietolon_stairs_up_2_addr
 )
 local world_emerge_animation_keys<const> = build_transition_animation_keys(
 	#player_world_emerge_frames,
-	'pietolon_stairs_down_1',
-	'pietolon_stairs_down_2'
+	rom.image_pietolon_stairs_down_1_addr,
+	rom.image_pietolon_stairs_down_2_addr
 )
 local shrine_enter_animation_keys<const> = build_transition_animation_keys(
 	#player_shrine_enter_frames,
-	'pietolon_stairs_up_1',
-	'pietolon_stairs_up_2'
+	rom.image_pietolon_stairs_up_1_addr,
+	rom.image_pietolon_stairs_up_2_addr
 )
 local shrine_exit_animation_keys<const> = build_transition_animation_keys(
 	#player_shrine_exit_frames,
-	'pietolon_stairs_down_1',
-	'pietolon_stairs_down_2'
+	rom.image_pietolon_stairs_down_1_addr,
+	rom.image_pietolon_stairs_down_2_addr
 )
 
 function player:clear_input_state()
@@ -490,8 +491,8 @@ function player:define_runtime_timelines()
 				apply = sprite_component.set_imgid,
 				binding = 'sprite',
 				keys = {
-					{ frame = 0, value = 'pietolon_pause_stuck_1' },
-					{ frame = flow_pause_stuck_frame_hold, value = 'pietolon_pause_stuck_2' },
+					{ frame = 0, value = rom.image_pietolon_pause_stuck_1_addr },
+					{ frame = flow_pause_stuck_frame_hold, value = rom.image_pietolon_pause_stuck_2_addr },
 				},
 			},
 		},
@@ -583,7 +584,7 @@ function player:begin_pause_presentation()
 	self.sprite_component.flip_h = false
 	self.sprite_component:set_presentation_origin(player_pause_offset_x, player_pause_offset_y)
 	self.sprite_component.visible = true
-	self.sprite_component:set_imgid('pietolon_pause_seated')
+	self.sprite_component:set_imgid(rom.image_pietolon_pause_seated_addr)
 	self.timelines:play(player_pause_wait_timeline_id, nil, begin_pause_animation)
 end
 
@@ -600,18 +601,18 @@ function player:begin_victory_dance()
 	self:zero_motion()
 	self.sword_sprite:set_enabled(false)
 	self.sprite_component.flip_h = self.facing < 0
-	self.sprite_component:set_imgid('pietolon_jump_r')
+	self.sprite_component:set_imgid(rom.image_pietolon_jump_r_addr)
 end
 
 function player:finish_victory_dance()
 	self.sprite_component:set_presentation_origin(self.sprite_component.presentation_ox, 0)
 	self.sprite_component.flip_h = self.facing < 0
-	self.sprite_component:set_imgid('pietolon_stand_r')
+	self.sprite_component:set_imgid(rom.image_pietolon_stand_r_addr)
 	self:emit('victory_dance_visual_done')
 	return '/quiet'
 end
 
-local sword_profile<const> = { imgid = 'sword_r', order = 251, enabled = false }
+local sword_profile<const> = { imgid = rom.image_sword_r_addr, order = 251, enabled = false }
 
 function player:ctor()
 	self:add_component(actioneffect_component.new(self))
@@ -696,48 +697,48 @@ function player:apply_presentation_state()
 		imgid = damage_sprite_id
 	elseif self:has_tag(state_tags.variant.up_stairs) then
 		if self.stairs_anim_frame == 0 then
-			imgid = 'pietolon_stairs_up_1'
+			imgid = rom.image_pietolon_stairs_up_1_addr
 		else
-			imgid = 'pietolon_stairs_up_2'
+			imgid = rom.image_pietolon_stairs_up_2_addr
 		end
 	elseif self:has_tag(state_tags.variant.down_stairs) then
 		if self.stairs_anim_frame == 0 then
-			imgid = 'pietolon_stairs_down_1'
+			imgid = rom.image_pietolon_stairs_down_1_addr
 		else
-			imgid = 'pietolon_stairs_down_2'
+			imgid = rom.image_pietolon_stairs_down_2_addr
 		end
 	elseif self:has_tag(state_tags.group.movement_walk) then
 		if self.walk_frame == 0 then
-			imgid = 'pietolon_stand_r'
+			imgid = rom.image_pietolon_stand_r_addr
 		else
-			imgid = 'pietolon_walk_r'
+			imgid = rom.image_pietolon_walk_r_addr
 		end
 	elseif self:has_tag(state_tags.group.movement_jump) then
-		imgid = 'pietolon_jump_r'
+		imgid = rom.image_pietolon_jump_r_addr
 	elseif self:has_tag(state_tags.variant.uncontrolled_fall) then
 		if self.walk_frame == 0 then
-			imgid = 'pietolon_stand_r'
+			imgid = rom.image_pietolon_stand_r_addr
 		else
-			imgid = 'pietolon_walk_r'
+			imgid = rom.image_pietolon_walk_r_addr
 		end
 	else
-		imgid = 'pietolon_stand_r'
+		imgid = rom.image_pietolon_stand_r_addr
 	end
 	local body_x = 0
 	local sword_x = self.sword_collider.ox
 	local sword_y = self.sword_collider.oy
 	if self:has_tag(state_tags.visual.jump_sword) then
-		imgid = 'pietolon_jumpslash_r'
+		imgid = rom.image_pietolon_jumpslash_r_addr
 		body_x = flip_h and sword_jump_body_offset_left or sword_jump_body_offset_right
 		sword_x = flip_h and sword_jump_offset_left or sword_jump_offset_right
 		sword_y = sword_jump_offset_y
 	elseif self:has_tag(state_tags.visual.ground_sword) then
-		imgid = 'pietolon_slash_r'
+		imgid = rom.image_pietolon_slash_r_addr
 		body_x = flip_h and sword_ground_body_offset_left or sword_ground_body_offset_right
 		sword_x = flip_h and sword_ground_offset_left or sword_ground_offset_right
 		sword_y = sword_ground_offset_y
 	elseif self:has_tag(state_tags.visual.stairs_sword) then
-		imgid = 'pietolon_slash_r'
+		imgid = rom.image_pietolon_slash_r_addr
 		body_x = flip_h and sword_stairs_body_offset_left or sword_stairs_body_offset_right
 		sword_x = flip_h and sword_stairs_offset_left or sword_stairs_offset_right
 		sword_y = sword_stairs_offset_y
@@ -1012,7 +1013,7 @@ function player:begin_entering_world(world_entrance)
 	local target_pose_x<const> = world_entrance:get_global_position()
 	self:set_global_position(target_pose_x + world_entrance_trigger_x_offset, pose_y)
 	self:reset_enter_leave_animation()
-	self.sprite_component:set_imgid('pietolon_stairs_up_1')
+	self.sprite_component:set_imgid(rom.image_pietolon_stairs_up_1_addr)
 	local sprite<const> = self.sprite_component
 	sprite.flip_h = self.facing < 0
 	sprite:set_region(0, 0, player_width, player_height)
@@ -1030,7 +1031,7 @@ function player:begin_entering_shrine(shrine)
 	local target_pose_x<const> = shrine:get_global_position()
 	self:set_global_position(target_pose_x, pose_y)
 	self:reset_enter_leave_animation()
-	self.sprite_component:set_imgid('pietolon_stairs_up_1')
+	self.sprite_component:set_imgid(rom.image_pietolon_stairs_up_1_addr)
 	local sprite<const> = self.sprite_component
 	sprite.flip_h = self.facing < 0
 	sprite:set_region(0, 0, player_width, player_height)
@@ -1042,7 +1043,7 @@ function player:begin_world_emerge()
 	self:cancel_sword()
 	self:clear_input_state()
 	self:reset_enter_leave_animation()
-	self.sprite_component:set_imgid('pietolon_stairs_down_1')
+	self.sprite_component:set_imgid(rom.image_pietolon_stairs_down_1_addr)
 	local sprite<const> = self.sprite_component
 	sprite.flip_h = self.facing < 0
 	sprite:set_region(0, player_height, player_width, 0)
@@ -1101,7 +1102,7 @@ end
 
 function player:leave_shrine_overlay()
 	self:reset_enter_leave_animation()
-	self.sprite_component:set_imgid('pietolon_stairs_down_1')
+	self.sprite_component:set_imgid(rom.image_pietolon_stairs_down_1_addr)
 	local sprite<const> = self.sprite_component
 	sprite.flip_h = self.facing < 0
 	sprite:set_region(0, 0, player_width, 0)
@@ -3009,7 +3010,7 @@ local define_player_fsm<const> = function()
 					def = {
 						frames = timeline.build_frame_sequence({
 							{
-								value = 'pietolon_recover_r',
+								value = rom.image_pietolon_recover_r_addr,
 								hold = damage_hit_recovery_frames,
 							},
 						}),
@@ -3029,11 +3030,11 @@ local define_player_fsm<const> = function()
 				[player_dying_timeline_id] = {
 					def = {
 						frames = timeline.build_frame_sequence({
-							{ value = 'pietolon_dying_1', hold = damage_death_pose_frames },
-							{ value = 'pietolon_dying_2', hold = damage_death_pose_frames },
-							{ value = 'pietolon_dying_3', hold = damage_death_pose_frames },
-							{ value = 'pietolon_dying_4', hold = damage_death_pose_frames },
-							{ value = 'pietolon_dying_5', hold = damage_death_pose_frames },
+							{ value = rom.image_pietolon_dying_1_addr, hold = damage_death_pose_frames },
+							{ value = rom.image_pietolon_dying_2_addr, hold = damage_death_pose_frames },
+							{ value = rom.image_pietolon_dying_3_addr, hold = damage_death_pose_frames },
+							{ value = rom.image_pietolon_dying_4_addr, hold = damage_death_pose_frames },
+							{ value = rom.image_pietolon_dying_5_addr, hold = damage_death_pose_frames },
 						}),
 						playback_mode = 'once',
 					},
@@ -3301,7 +3302,7 @@ local register_player_definition<const> = function()
 			fsm_component.factory({ 'player' }),
 		},
 		defaults = {
-			imgid = 'pietolon_stand_r',
+			imgid = rom.image_pietolon_stand_r_addr,
 			order = 250,
 			player_index = 1,
 			width = player_width,

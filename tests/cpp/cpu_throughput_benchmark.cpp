@@ -29,7 +29,7 @@ namespace {
 using namespace bmsx;
 
 enum class Workload { Registers, Tables, FieldMiss, FieldHitInheritedHome, FieldHitStableSlot, FieldHitAlternatingSlot, Builtin, Ram, Calls, CallsBacked, CallsArithmetic, CallsRamRecord, CodeWrites, Fractions, Comparisons, TableChurn, TableChurnLive, Globals, Upvalues, Varargs };
-constexpr u32 RAM_RECORD_ADDRESS = DYNAMIC_RAM_BASE + 0x18000;
+constexpr u32 RAM_RECORD_ADDRESS = RAM_BASE + 0x18000;
 
 test::Blua32TestImage program(Workload workload) {
 	test::Blua32TestImage image;
@@ -211,7 +211,7 @@ test::Blua32TestImage program(Workload workload) {
 void measure(Workload workload, const char* name, int grant, int round, bool fullyBacked, int fieldNodes = 0) {
 	const auto image = program(workload);
 	// Code writes run in RAM: the startup returns the RAM function's closure for a host call.
-	const u32 codeAddress = DYNAMIC_RAM_BASE + 0x1000;
+	const u32 codeAddress = RAM_BASE + 0x1000;
 	const u32 codeRecord = codeAddress + static_cast<u32>(image.text.size());
 	auto rom = test::encodeBlua32TestRom(RomImageDomain::System,
 		workload == Workload::CodeWrites ? test::ramFunctionHostImage(codeRecord) : image);
@@ -315,9 +315,9 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		registers.set(1, valueString(cpu.stringPool().intern(std::string(1024, 'x'))));
 		registers.set(2, valueInteger(1024));
 	} else if (workload == Workload::Ram) {
-		registers.set(1, valueInteger(DYNAMIC_RAM_BASE + 0x100));
+		registers.set(1, valueInteger(RAM_BASE + 0x100));
 		registers.set(2, valueInteger(1));
-		memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 0x100, 1);
+		memory.writeMappedU32LE(RAM_BASE + 0x100, 1);
 	} else if (workload == Workload::CallsRamRecord) {
 		const auto& callee = image.functions[1];
 		test::writeRamFunction(memory, RAM_RECORD_ADDRESS, RAM_RECORD_ADDRESS + BLUA32_FUNCTION_RECORD_SIZE,

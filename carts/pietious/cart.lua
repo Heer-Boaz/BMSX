@@ -1,4 +1,5 @@
 module<entry>
+local rom<const> = require('bmsx/assets')
 local gx_display<const> = require('cartlib/gx/display')
 local atlas<const> = require('cartlib/gx/atlas')
 local apu<const> = require('cartlib/apu')
@@ -231,9 +232,9 @@ local init<const> = function()
 end
 
 init()
-atlas.load('gameplay')
-atlas.load('font')
-atlas.load('world1_daemon')
+atlas.load(rom.texture_gameplay)
+atlas.load(rom.texture_font)
+atlas.load(rom.texture_world1_daemon)
 -- The cart entry owns cold boot. In-game restart requests are committed by
 -- the loop after World update and enter gameplay directly.
 create_world('intro')

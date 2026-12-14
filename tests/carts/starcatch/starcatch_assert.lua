@@ -1,11 +1,10 @@
 local progression<const> = require('cartlib/progression')
-local rom_dir<const> = require('cartlib/rom_dir')
+local assets<const> = require('bmsx/assets')
 local apu_slot<const>: *word = 0x08000148
 local apu_status<const>: *word = 0x08000178
 local apu_selected_source<const>: *word = 0x0800018c
 local apu_active<const>: *word = 0x08000190
 local renderer<const> = require('scene_renderer')
-local meshes<const> = require('scene_meshes')
 local prefab<const> = require('cartlib/world/prefab')
 local object_3d<const> = require('cartlib/world/object_3d')
 local gte<const> = require('cartlib/gx/gte')
@@ -32,10 +31,10 @@ return {
 			local game<const> = { player=ship,phase='title',frame=0,scene={definition={}},player_bolts={},enemy_bolts={} }
 			local component<const> = { owner={game=game} }
 			local body_colors<const>, head_colors<const> = {}, {}
-			for _, color in ipairs(meshes.palettes[meshes.cyan]) do
+			for _, color in ipairs({0xff19465e, 0xff287f9c, 0xff55c7db, 0xffa5f5ef}) do
 				body_colors[gp0.draw_triangle | gp0.argb_to_rgb(color)] = true
 			end
-			for _, color in ipairs(meshes.palettes[meshes.gold]) do
+			for _, color in ipairs({0xff765125, 0xffbc842f, 0xffffce53, 0xfffff0a2}) do
 				head_colors[gp0.draw_triangle | gp0.argb_to_rgb(color)] = true
 			end
 			-- Inspect the actual command producer and real GTE winding, not a host
@@ -115,7 +114,7 @@ return {
 			assert(starcatch.scene.definition.name == 'won' and #starcatch.player_bolts == 0)
 			t:wait_until('victory audio', function()
 				*apu_slot = 3
-				return (*apu_active & 8) ~= 0 and *apu_selected_source == rom_dir.audio('victory').addr
+				return (*apu_active & 8) ~= 0 and *apu_selected_source == assets.audio_victory_addr
 			end, 6)
 			t:capture('sector-clear')
 			t:wait_ticks(75)
@@ -131,13 +130,13 @@ return {
 			assert(starcatch.lives == 0 and starcatch.shots_fired == 0)
 			t:wait_until('defeat audio', function()
 				*apu_slot = 3
-				return (*apu_active & 8) ~= 0 and *apu_selected_source == rom_dir.audio('defeat').addr
+				return (*apu_active & 8) ~= 0 and *apu_selected_source == assets.audio_defeat_addr
 			end, 6)
 			assert(play.closed and #play.objects.items == 0, 'all scene-owned bolts must be disposed')
 			t:press('Space', 1)
 			t:wait_until('retry arrival audio', function()
 				*apu_slot = 3
-				return (*apu_active & 8) ~= 0 and *apu_selected_source == rom_dir.audio('arrival').addr
+				return (*apu_active & 8) ~= 0 and *apu_selected_source == assets.audio_arrival_addr
 			end, 8)
 			t:wait_until('fresh gameplay', function() return starcatch.phase == 'play' end, 200)
 			assert(starcatch.player ~= ship and starcatch.score == 0 and starcatch.lives == 3)

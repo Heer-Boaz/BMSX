@@ -17,11 +17,11 @@ HeapAllocator::HeapAllocator(Memory& memory)
 	: m_memory(memory)
 	, m_management((static_cast<u32>(memory.ramByteCount()) & ~PAGE_MASK) - RUNTIME_MANAGEMENT_SIZE)
 	, m_arena{memory.ramData(), m_management + BMSX_DLMALLOC_STATE_OFFSET, memory.ramWriteWatches().groupData()} {
-	reset(DYNAMIC_RAM_BASE);
+	reset(RAM_BASE);
 }
 
 u32 HeapAllocator::floorOffset(u32 address) const {
-	const u32 offset = std::min(std::max(address, DYNAMIC_RAM_BASE) - RAM_BASE, m_management);
+	const u32 offset = std::min(std::max(address, RAM_BASE) - RAM_BASE, m_management);
 	return (offset + PAGE_MASK) & ~PAGE_MASK;
 }
 

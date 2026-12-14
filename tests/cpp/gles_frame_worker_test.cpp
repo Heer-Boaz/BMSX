@@ -123,12 +123,12 @@ struct Script {
 	}
 };
 
-constexpr u32 ReadbackResult = DYNAMIC_RAM_BASE + 0x100;
+constexpr u32 ReadbackResult = RAM_BASE + 0x100;
 constexpr u32 Finished = ReadbackResult + 4;
 constexpr u32 ResetMarker = Finished + 4;
 constexpr u32 DmaResult = ResetMarker + 4;
 constexpr u32 ReadbackTail = DmaResult + 8u;
-constexpr u32 UploadPacket = DYNAMIC_RAM_BASE + 0x10000u;
+constexpr u32 UploadPacket = RAM_BASE + 0x10000u;
 
 test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool largeUpload = false) {
 	Script script;
@@ -215,7 +215,7 @@ test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool
 	script.write(Finished, 1u);
 	const u32 staticEnd = largeUpload ? UploadPacket + GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT * IO_WORD_SIZE
 		: ReadbackTail + IO_WORD_SIZE;
-	return script.finish(staticEnd - DYNAMIC_RAM_BASE);
+	return script.finish(staticEnd - RAM_BASE);
 }
 
 class TestVideoOutput final : public VideoOutput {

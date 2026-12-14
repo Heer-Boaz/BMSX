@@ -71,7 +71,7 @@ module core_ram_scalar (
                 address_word<=req_address;data_word<=req_wdata;
                 size_bytes<=req_size_bytes;writing<=req_write;private_latch<=req_private;
                 rsp_rdata<=0;rsp_fault_code<=0;
-                if(!req_private && (req_address<32'h08000000 || req_end>33'h008400000)) begin
+                if(!req_private && (req_address<32'h0c000000 || req_end>33'h00c400000)) begin
                     rsp_fault_code<=1;state<=RESPONSE;
                 end else state<=FIRST_ISSUE;
             end

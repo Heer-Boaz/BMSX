@@ -1,3 +1,4 @@
+local world<const> = require('cartlib/world/world')
 local start<const> = require('tests/cabinet_start').start
 local play<const> = require('tests/field_driver').play
 local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX'}
@@ -16,7 +17,10 @@ return {kind='integration',tests={
 					if next&bit==0 then t:up(controls[i]) else t:down(controls[i]) end
 				end
 			end
-			keys=next;t:wait_ticks(1)
+			keys=next
+			-- Never read the score, ownership or ball half-way through
+			-- a field turn. Keep using the actual keyboard input path.
+			t:at_boundary(world.request_mutation_boundary(),30)
 		end
 		assert(tournament.current.ball.flags&0x80~=0 and tournament.current.ball.x<0,'goal flag outside P1 attack')
 		for i=1,5 do if keys&(1<<(i-1))~=0 then t:up(controls[i]) end end

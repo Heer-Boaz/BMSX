@@ -2,7 +2,7 @@ local cam<const> = require('video/camera')
 local s16<const> = require('game/words').signed16
 local rng<const> = require('game/random').advance
 local anim<const> = require('game/sideline_animation')
-local records<const>: *u16 = require('cartlib/rom_dir').resource('ic_touchline').addr+156
+local records<const>: *u16 = require('bmsx/assets').bin_ic_touchline_addr+156
 local frames<const>: *u8 = anim.frames
 
 -- 21ca6 slots 35..50. One set of objects serves both ends. 22b14

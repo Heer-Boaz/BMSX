@@ -5,14 +5,13 @@ import type { RuntimeSourceState } from '../../../runtime/sources';
 import { decodeImgDecStream } from '../../../../toolchain/ts/rompack/imgdec_codec';
 import { decodeGxTextureImage } from '../../../../toolchain/ts/rompack/gx_texture_codec';
 import { decodeRomAssetImage } from '../../../../toolchain/ts/rompack/asset_image';
-import type { ModelAsset } from '../../../../toolchain/ts/rompack/model';
 import type { WorldModelKey, WorldTexture } from './world_geometry';
 
 /** Exact installed media, never the workspace's possibly newer preview assets.
  * Decoding is once per used immutable resource, not once per frame or camera move. */
 export class ActorWorldAssets {
 	private readonly textures = [new Map<number, HostBitmap>(), new Map<number, HostBitmap>()];
-	private readonly models = new Map<ModelAsset, ModelRenderResources>();
+	private readonly models = new Map<number, ModelRenderResources>();
 	private fixed: HostBitmap | undefined;
 	public revision = 0;
 	public constructor(private readonly sources: RuntimeSourceState) {}
@@ -36,10 +35,16 @@ export class ActorWorldAssets {
 		return bitmap;
 	}
 	public get(key: WorldModelKey): ModelRenderResources {
-		const model = key.domain === -1 ? this.sources.systemPackage.model[key.id]
-			: this.sources.cartridge!.package.model[key.id] ?? this.sources.systemPackage.model[key.id];
-		let resources = this.models.get(model);
-		if (resources === undefined) { resources = new ModelRenderResources(model); this.models.set(model, resources); }
+		let resources = this.models.get(key.address);
+		if (resources === undefined) {
+			const system = key.address < CART_ROM_BASE;
+			const rom = system ? this.sources.systemRom : this.sources.cartridge!.rom;
+			const offset = system ? key.address : key.address - CART_ROM_BASE;
+			const entry = rom.index.entries.find(asset => asset.type === 'model' && asset.start === offset)!;
+			const assets = system ? this.sources.systemPackage : this.sources.cartridge!.package;
+			resources = new ModelRenderResources(assets.model[entry.resid]);
+			this.models.set(key.address, resources);
+		}
 		return resources;
 	}
 	public dispose(): void {

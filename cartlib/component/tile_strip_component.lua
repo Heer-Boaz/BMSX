@@ -36,7 +36,7 @@ function tile_strip_component:draw_visual(draw)
 	if self._translation_only then
 		local x, y = self.wox + first*step_x, self.woy + first*step_y
 		for _ = first, last do
-			source:blit(draw, x, y)
+			image.blit(source, draw, x, y)
 			x, y = x + step_x, y + step_y
 		end
 	else
@@ -50,15 +50,15 @@ end
 -- derived world coordinates or rebuilding draw commands.
 function tile_strip_component.factory(definition)
 	local defaults<const> = shallow_copy(definition)
-	local source<const> = image.resolve(defaults.imgid)
+	local source<const> = defaults.imgid
 	local id_local<const> = defaults.id_local or 'tile_strip'
 	return function(owner, configuration)
 		local self<const>, input<const> = visual_2d_component.new(owner, configuration, id_local, defaults)
 		setmetatable(self, tile_strip_component)
-		local selected_source<const> = input.imgid and image.resolve(input.imgid) or source
+		local selected_source<const>: *gx_image = input.imgid or source
 		self._source = selected_source
-		self.tile_width = selected_source.width
-		self.tile_height = selected_source.height
+		self.tile_width = (selected_source.size & 0xffff)
+		self.tile_height = (selected_source.size >> 16)
 		self.maximum_tiles = input.maximum_tiles or defaults.maximum_tiles
 		self.step_x = input.step_x or defaults.step_x
 		self.step_y = input.step_y or defaults.step_y

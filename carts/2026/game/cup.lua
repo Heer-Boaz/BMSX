@@ -3,7 +3,7 @@ local music<const> = require('game/music')
 local rolls<const> = require('game/random')
 local random<const> = rolls.advance
 local sound<const> = require('game/sound')
-local world<const>: *u8 = require('cartlib/rom_dir').resource('ic_cup').addr
+local world<const>: *u8 = require('bmsx/assets').bin_ic_cup_addr
 
 local controls<const> = require('game/controls')
 local new<const> = function(country,member,port)

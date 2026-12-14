@@ -1,7 +1,7 @@
 local camera<const> = require('video/camera')
 local rng<const> = require('game/random').advance
 local s16<const> = require('game/words').signed16
-local records<const>: *u16 = require('cartlib/rom_dir').resource('ic_touchline').addr+120
+local records<const>: *u16 = require('bmsx/assets').bin_ic_touchline_addr+120
 local animation<const> = require('game/sideline_animation')
 local frames<const>: *u8 = animation.frames
 local start<const>,playing<const> = animation.start,animation.playing

@@ -26,16 +26,12 @@ end
 
 -- Maintain the GP0 projection when a source changes, not on every draw.
 -- Mirrored rows count each logical cell once, even across the ring boundary.
-function tile_layer_row.set_source(row, slot, source)
+local write_packet<const> = function(row, slot, source, draw_mode, size_word, uv_word)
 	local size_words<const> = row.size_words
 	local uv_words<const> = row.uv_words
 	local draw_modes<const> = row.draw_modes
 	local previous_mode<const> = draw_modes[slot]
 	local previous_size<const> = size_words[slot]
-	local draw_mode, size_word, uv_word
-	if source ~= nil then
-		draw_mode, size_word, uv_word = source._blit_draw_mode, source._size_word, source._blit_uv_word
-	end
 	if previous_mode ~= draw_mode then
 		local counts<const> = row.draw_mode_counts
 		if previous_mode ~= nil then
@@ -62,6 +58,24 @@ function tile_layer_row.set_source(row, slot, source)
 		local copy<const> = slot + stride
 		sources[copy], draw_modes[copy], size_words[copy], uv_words[copy] = source, draw_mode, size_word, uv_word
 	end
+end
+
+function tile_layer_row.set_source(row, slot, source)
+	if source == nil then
+		write_packet(row, slot, nil, nil, nil, nil)
+	else
+		local item<const>: *gx_image = source
+		local page<const>: *gx_page = item.page
+		write_packet(row, slot, source, page.mode, item.size, item.uv0 | page.clut)
+	end
+end
+
+-- A page-local cell shares its sheet's placement. The row already stores the
+-- cell's UV and extent; there is no separate drawable object per cell.
+function tile_layer_row.set_cell(row, slot, sheet, u, v)
+	local item<const>: *gx_image = sheet
+	local page<const>: *gx_page = item.page
+	write_packet(row, slot, sheet, page.mode, row.cell_size_word, gp0.uv(u, v) | page.clut)
 end
 
 function tile_layer_row.configure(row, row_index, cell_size_word, mirror_stride)
@@ -102,7 +116,11 @@ function tile_layer_row.refresh_packets(rows, row_count)
 		for slot = first, first + row.source_count - 1 do
 			local primary = slot
 			if stride ~= 0 and slot > stride then primary = slot - stride end
-			tile_layer_row.set_source(row, primary, sources[primary])
+			-- A move changes the page and CLUT, not the selected rectangle.
+			local source<const>: *gx_image = sources[primary]
+			local page<const>: *gx_page = source.page
+			write_packet(row, primary, source, page.mode, row.size_words[primary],
+				(row.uv_words[primary] & 0xffff) | page.clut)
 		end
 	end
 	rows.placement_revision = revision

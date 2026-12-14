@@ -16,7 +16,8 @@ import {
 	encodePalette4GxTexture,
 	gxTextureFitsPalette4,
 } from '../../toolchain/ts/rompack/gx_texture_codec';
-import { GX_GPU_TEXTURE_MODE_PALETTE4 } from '../../machine/ts/spec/gx/gp0';
+import { gxImagePage } from '../../toolchain/ts/rompack/gp0_encode';
+import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../machine/ts/spec/gx/gp0';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { buildAssetModalView } from '../../scripts/rominspector/asset_modal_view';
 import { resolveTextureAtlasName } from '../../scripts/rompacker/atlasbuilder';
@@ -319,14 +320,14 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 			ramByteCount: 0x00400000,
 			biosImports,
 		});
-		await finalizeRompack('texture-contract', {
+		const { index: indexBytes } = await finalizeRompack('texture-contract', {
 			debug: false,
 			blua32: cartBlua32,
 			layout: cartPrefix,
 			outputDirectory: PACKED_TEXTURE_ROM_ROOT,
 		});
 		const rom = await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract.rom'));
-		const loaded = await loadRomAssetList(rom, 'cart');
+		const loaded = await loadRomAssetList(rom, 'cart', indexBytes);
 		const loadedTexture = loaded.entries.find(asset => asset.type === 'texture')!;
 		const loadedFirst = loaded.entries.find(asset => asset.resid === first.name)!;
 		const loadedSecond = loaded.entries.find(asset => asset.resid === second.name)!;
@@ -342,7 +343,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 			rombin: rom,
 			imageBase: biosImports.base,
 			assetList: loaded.entries,
-			tocEntries: loaded.entries,
+			index: { ...loaded, cart_manifest: null },
 			decodedTexture,
 			manifest: null,
 			projectRootPath: null,
@@ -363,4 +364,10 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 	} finally {
 		await rm(PACKED_TEXTURE_ROM_ROOT, { recursive: true, force: true });
 	}
+});
+
+test('GX image pages address the second column in units of 64 VRAM words', () => {
+	assert.equal(gxImagePage(GX_GPU_TEXTURE_MODE_PALETTE4, 256, 768), 0x811);
+	assert.equal(gxImagePage(GX_GPU_TEXTURE_MODE_PALETTE8, 256, 768), 0x892);
+	assert.equal(gxImagePage(GX_GPU_TEXTURE_MODE_DIRECT16, 256, 768), 0x914);
 });

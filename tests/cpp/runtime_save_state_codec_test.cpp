@@ -34,14 +34,14 @@ int main() {
 	machine.cartridge.card = CartridgeCardState{std::vector<u8>{}, CartridgeMailboxState{}};
 	auto& xform = machine.geometry.xform;
 	xform.phase = static_cast<u32>(GeometryXform2Phase::Publish);
-	xform.dstAddress = 0x080d0100u; xform.boundsAddress = 0x080d0200u;
+	xform.dstAddress = 0x0c0d0100u; xform.boundsAddress = 0x0c0d0200u;
 	xform.vertexCount = 7u; xform.hasBounds = true;
 	for (u32 i = 0; i < xform.vertices.size(); ++i) xform.vertices[i] = i + 1u;
 	xform.bounds = {0x80000000u, 0xffffffffu, 1u, 0x7fffffffu};
 	xform.pendingMemory = {2u, 0u, 0u, 0u}; xform.pendingWorkUnits = 1u;
 	auto& sat = machine.geometry.sat;
 	sat.phase = static_cast<u32>(GeometrySat2Phase::Compute);
-	sat.vertexAddressA = 0x080d1000u; sat.vertexAddressB = 0x080d1200u; sat.resultAddress = 0x080d1400u;
+	sat.vertexAddressA = 0x0c0d1000u; sat.vertexAddressB = 0x0c0d1200u; sat.resultAddress = 0x0c0d1400u;
 	sat.countA = 64u; sat.countB = 63u;
 	for (u32 i = 0; i < sat.verticesA.size(); ++i) sat.verticesA[i] = i + 1u;
 	sat.verticesB.fill(0xffffffffu);
@@ -67,8 +67,8 @@ int main() {
 	machine.memory.busFaultAddr = 0xffffffff;
 	state.machineState.schedulerNowCycles = (i64{1} << 40) + 17;
 	state.cpuState.pendingMemory = {PendingMemoryKind::WordStores, 0xfffffffcu, 0u, 0x12345678u, MemoryAccessKind::Word, 7, 9};
-	state.cpuState.rootThreadAddress = 0x083fa000u;
-	state.cpuState.activeThreadAddress = 0x083fa040u;
+	state.cpuState.rootThreadAddress = 0x0c3fa000u;
+	state.cpuState.activeThreadAddress = 0x0c3fa040u;
 	state.cpuState.completionValues = {valueInteger(INT32_MIN), valueFloatBits(0xffc12345u), valueBuiltinFunction(BuiltinFunctionId::Next)};
 	const size_t beforeOwned = allocations;
 	const auto expected = encodeRuntimeSaveState(state);

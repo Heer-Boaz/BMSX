@@ -1,8 +1,8 @@
-local rom<const> = require('cartlib/rom_dir')
+local rom<const> = require('bmsx/assets')
 local camera<const> = require('video/camera')
 local art<const> = require('video/indexed')
 local s16<const> = require('game/words').signed16
-local records<const>: *u16 = rom.resource('ic_touchline').addr
+local records<const>: *u16 = rom.bin_ic_touchline_addr
 
 local boards<const> = function(match,batch)
 	-- 21b30: boards span 0x480 world units. The sprite is anchored at the

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local world_object<const> = require('cartlib/world/world_object')
 local fsm_library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -21,12 +22,12 @@ local hud_hidden_events<const> = {
 	'title',
 }
 local sources<const> = {
-	header = image.resolve('game_header'),
-	health_stripe = image.resolve('energybar_stripe_blue'),
-	weapon_stripe = image.resolve('energybar_stripe_red'),
+	header = rom.image_game_header_addr,
+	health_stripe = rom.image_energybar_stripe_blue_addr,
+	weapon_stripe = rom.image_energybar_stripe_red_addr,
 	secondary_weapon = {
-		pepernoot = image.resolve('pepernoot_16'),
-		spyglass = image.resolve('spyglass'),
+		pepernoot = rom.image_pepernoot_16_addr,
+		spyglass = rom.image_spyglass_addr,
 	},
 }
 local health_animation_timeline_id<const> = 'ui.tl.health'
@@ -55,16 +56,16 @@ end
 local draw_ui<const> = function(component, draw)
 	local owner<const> = component.owner
 	local player<const> = owner.player
-	sources.header:blit(draw, 0, 0)
+	image.blit(sources.header, draw, 0, 0)
 	for i = 0, (owner.hud_health_level - 1) do
-		sources.health_stripe:blit(draw, hud_health_bar_x + i, hud_health_bar_y)
+		image.blit(sources.health_stripe, draw, hud_health_bar_x + i, hud_health_bar_y)
 	end
 	for i = 0, (owner.hud_weapon_level - 1) do
-		sources.weapon_stripe:blit(draw, hud_weapon_bar_x + i, hud_weapon_bar_y)
+		image.blit(sources.weapon_stripe, draw, hud_weapon_bar_x + i, hud_weapon_bar_y)
 	end
 	local equipped_source<const> = sources.secondary_weapon[player.status.secondary_weapon]
 	if equipped_source ~= nil then
-		equipped_source:blit(draw, hud_equipped_item_x * room_tile_size, hud_equipped_item_y * room_tile_size)
+		image.blit(equipped_source, draw, hud_equipped_item_x * room_tile_size, hud_equipped_item_y * room_tile_size)
 	end
 end
 

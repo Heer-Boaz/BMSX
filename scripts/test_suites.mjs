@@ -1,3 +1,4 @@
+import { buildNativeTestTargets } from '../tests/helpers/native_conformance.mjs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 
@@ -12,7 +13,7 @@ const product = (target, ...flags) => ['npm', 'run', 'build:product', '--', '--t
 const bios = ['npm', 'run', 'build:bios', '--', '--debug'];
 const cart = (name, ...flags) => ['npm', 'run', 'build:cart', '--', name, ...flags];
 const debugCart = name => cart(name, '--debug');
-const nativeRunners = [node, 'scripts/build_native_test_runner.mjs', 'bmsx_program_runner'];
+const machineTargets = ['bmsx_program_runner', 'bmsx_cpu32_tests'];
 const areas = area => ['bash', 'scripts/test_node_areas.sh', area];
 const selected = files => ['bash', 'scripts/test_node_areas.sh', 'selected', ...files];
 const source = entry => [join(root, 'node_modules/.bin/tsx'), '--tsconfig', 'tsconfig.base.json', entry];
@@ -31,11 +32,11 @@ function operands(usage, count, args) {
 // last step, unless the suite places them itself.
 const suites = {
 	// Node test areas
-	lua: { about: 'all four Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), nativeRunners, areas('all')] },
-	machine: { about: 'tests/machine', steps: [nativeRunners, areas('machine')] },
+	lua: { about: 'all four Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('all')], native: machineTargets },
+	machine: { about: 'tests/machine', steps: [areas('machine')], native: machineTargets },
 	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')] },
 	hosts: { about: 'tests/hosts', steps: [areas('hosts')] },
-	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')] },
+	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')], native: ['bmsx_cpu32_tests'] },
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [areas('browser-platform')] },
 
@@ -59,7 +60,7 @@ const suites = {
 	},
 	'ide-authoring': {
 		about: 'headless Studio authoring',
-		steps: [product('node-headless-tooling', '--debug'), debugCart('edit_restart_test'),
+		steps: [product('node-headless-tooling', '--debug'), bios, debugCart('edit_restart_test'),
 			[node, '--test', '--test-concurrency=1', 'tests/ide/user_io_authoring.mjs']],
 	},
 
@@ -87,7 +88,7 @@ const suites = {
 	'render-parity': {
 		about: 'native against headless pixels',
 		steps: [product('node-headless-tooling'), product('libretro-wsl'), ['make', 'libretro-host-wsl'],
-			cart('renderhwtest'), cart('bare_metal_cart'), pixelParity('renderhwtest'),
+			['npm', 'run', 'build:bios'], cart('renderhwtest'), cart('bare_metal_cart'), pixelParity('renderhwtest'),
 			pixelParity('bare_metal_cart', '--timeline', 'tests/carts/bare_metal_cart/parity.json')],
 	},
 
@@ -124,6 +125,7 @@ if (name === undefined) {
 let steps;
 if (Object.hasOwn(suites, name)) {
 	const suite = suites[name];
+	if (suite.native) process.env.BMSX_TEST_NATIVE_BUILD_DIR = buildNativeTestTargets(suite.native);
 	if (typeof suite.steps === 'function') {
 		steps = suite.steps(args);
 	} else {

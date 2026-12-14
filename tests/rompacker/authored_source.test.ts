@@ -14,10 +14,10 @@ test('workspace and packer classify the same authored filenames and asset ids', 
 		['res/data/Stage Map.yaml', { type: 'data', resid: 'stagemap', format: 'yaml' }],
 		['res/data/settings.YML', { type: 'data', resid: 'settings', format: 'yaml' }],
 		['configuration.json', { type: 'data', resid: 'configuration', format: 'json' }],
-		['events.aem.yaml', { type: 'aem', resid: 'events', format: 'yaml' }],
-		['res/sound/EVENTS.AEM.JSON', { type: 'aem', resid: 'events', format: 'json' }],
-		['events.aem.extra.yml', { type: 'aem', resid: 'events', format: 'yaml' }],
-		['events.aem_backup.yaml', { type: 'aem', resid: 'events', format: 'yaml' }],
+		['events.aem.yaml', { type: 'data', resid: 'events', format: 'yaml' }],
+		['res/sound/EVENTS.AEM.JSON', { type: 'data', resid: 'events', format: 'json' }],
+		['events.aem.extra.yml', { type: 'data', resid: 'events', format: 'yaml' }],
+		['events.aem_backup.yaml', { type: 'data', resid: 'events', format: 'yaml' }],
 		['stage.extra.yaml', { type: 'data', resid: 'stage', format: 'yaml' }],
 		['stage.aem.collision.yaml', { type: 'collision_map', resid: 'stage.aem', format: 'yaml' }],
 		['Stage.Extra.Collision.YML', { type: 'collision_map', resid: 'stage.extra', format: 'yaml' }],
@@ -44,18 +44,18 @@ test('debug packages retain exact authored text independently of cooked bytes; r
 	const assets = await generateRomAssets([
 		{ type: 'data', name: 'stage', id: 1, datatype: 'yaml', sourcePath: 'res/stage.yaml', buffer: Buffer.from(yaml) },
 		{ type: 'data', name: 'json', id: 2, datatype: 'json', sourcePath: 'res/value.json', buffer: Buffer.from(json) },
-		{ type: 'aem', name: 'events', id: 3, datatype: 'yaml', sourcePath: 'res/events.aem.yaml', buffer: Buffer.from(aem), eventMap: {} },
+		{ type: 'data', name: 'events', id: 3, datatype: 'yaml', sourcePath: 'res/events.aem.yaml', buffer: Buffer.from(aem) },
 		{ type: 'bin', name: 'binary', id: 4, buffer: Buffer.from([0xff, 0x00, 0x01]) },
 	]);
 	const authored = new Map([['stage', yaml], ['json', json], ['events', aem]]);
 	for (const debug of [true, false]) {
-		await finalizeRompack('authored', { debug, blua32: null, outputDirectory: directory,
+		const { index: indexBytes } = await finalizeRompack('authored', { debug, blua32: null, outputDirectory: directory,
 			layout: layoutRomPrefix(assets, debug, { hardware: [{ type: 'rom' }] }) });
 		const bytes = await readFile(join(directory, `authored${debug ? '.debug' : ''}.rom`));
-		const { entries } = await loadRomAssetList(bytes, 'cart');
+		const { entries } = await loadRomAssetList(bytes, 'cart', indexBytes);
 		for (const entry of entries) {
 			const asset = assets.find(asset => asset.resid === entry.resid)!;
-			assert.deepEqual(bytes.subarray(entry.start!, entry.end!), asset.buffer);
+			assert.ok(bytes.subarray(entry.start!, entry.end!).equals(asset.buffer!));
 			assert.equal(entry.sourcemeta?.text, debug ? authored.get(entry.resid) : undefined);
 		}
 	}

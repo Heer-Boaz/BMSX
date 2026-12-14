@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local prefab<const> = require('cartlib/world/prefab')
@@ -33,7 +34,7 @@ function chimney_wreck.register()
 			fsm_component.factory({ ids_chimney_wreck_fsm }),
 		},
 		defaults = {
-			imgid = assets_chimney_wreck,
+			imgid = rom.image_stadsburg_geschut_wrak_addr,
 			order = large_explosion_draw_z - 1,
 			stage_scroll_width = wreck_width,
 		},

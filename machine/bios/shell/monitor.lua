@@ -164,7 +164,7 @@ local print_evaluation<const> = function(succeeded, ...)
 	end
 end
 
-local handle_command_action<const> = function(action, source_first, context, frame_index, inline_depth)
+local handle_command_action<const> = function(action, source_first, context, frame_index)
 	if action == monitor_commands.action_clear then
 		terminal.clear()
 		write_prompt()
@@ -173,11 +173,7 @@ local handle_command_action<const> = function(action, source_first, context, fra
 	elseif action == monitor_commands.action_continue then
 		return true
 	elseif action == monitor_commands.action_evaluate then
-		if context == 'frame' then
-			print_evaluation(repl.evaluate_frame(monitor_editor.source(source_first), '=terminal:monitor', frame_index, inline_depth))
-		else
-			print_evaluation(repl.evaluate(monitor_editor.source(source_first), '=terminal:monitor', context))
-		end
+		print_evaluation(repl.evaluate(monitor_editor.source(source_first), '=terminal:monitor', context, frame_index))
 		console_display.flush()
 		write_prompt()
 	else

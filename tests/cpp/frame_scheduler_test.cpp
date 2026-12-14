@@ -75,7 +75,7 @@ public:
 
 struct TickRuntimeFixture {
 	std::vector<bmsx::u8> systemRom = bmsx::test::makeMinimalBootRom(
-		bmsx::RomImageDomain::System
+		bmsx::RomImageDomain::System, {}, 3 * sizeof(bmsx::u32)
 	);
 	TickInputSource input;
 	bmsx::Runtime runtime;
@@ -223,7 +223,7 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches its first real display edge");
 	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
 
-	const u32 function = DYNAMIC_RAM_BASE + 0x9000u, entry = function + 0x40u;
+	const u32 function = RAM_BASE + 0x9000u, entry = function + 0x40u;
 	test::Blua32TestImage image = test::ramFunctionHostImage(function);
 	std::array<u8, 3u * INSTRUCTION_BYTES> loop{};
 	writeABC(loop, 0, Bc::SETT, 0, 1, 2);
@@ -581,7 +581,7 @@ void testSupervisorGpuServiceAtDeviceBoundaries() {
 		SoftwareBackend backend(16, 2, PSX_MACHINE_SPEC.gxGpuVramBytes);
 		const std::array<u32, 3> words{0x020000ffu, 0u, 0x00020010u};
 		if (dmaUpload) {
-			const u32 source = RAM_BASE + 0x20000;
+			const u32 source = RAM_BASE;
 			memory.writeMappedU32LE(IO_GX_GPU_GP1, 0x04000002);
 			for (size_t index = 0; index < words.size(); ++index) memory.writeMappedU32LE(source + index * 4, words[index]);
 			memory.writeMappedU32LE(IO_DMA0_READ_ADDR, source);
@@ -731,14 +731,14 @@ void testDmaSharedBusStopsCpu() {
 	writeAD(image.text, 2, Bc::RET, 0, 1);
 	image.functions.push_back({.firstWord = 0, .wordCount = 3});
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
-	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image);
+	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image, 2 * 256 * sizeof(u32));
 	TickInputSource input;
 	Runtime runtime({system.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& memory = runtime.machine.memory;
 	auto& cpu = runtime.machine.cpu;
 	auto& dma = runtime.machine.dmaController;
-	const u32 source = RAM_BASE + 0x20000, target = RAM_BASE + 0x21000;
+	const u32 source = RAM_BASE, target = source + 256 * sizeof(u32);
 	memory.writeMappedU32LE(source, 0x12345678);
 	memory.writeMappedU32LE(IO_DMA0_READ_ADDR, source);
 	memory.writeMappedU32LE(IO_DMA0_WRITE_ADDR, target);

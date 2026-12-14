@@ -1,3 +1,4 @@
+local system_glyphs<const> = require('gpu/system_glyphs')
 local scenes<const> = require('cartlib/world/scene_library')
 local prefab<const> = require('cartlib/world/prefab')
 local object_2d<const> = require('cartlib/world/object_2d')
@@ -31,10 +32,10 @@ end
 function text_scene.register()
 	font.define('studio_test.caption', {
 		glyphs = {
-			['S'] = 'tiny_3b_font_code_0x53', ['T'] = 'tiny_3b_font_code_0x54',
-			['U'] = 'tiny_3b_font_code_0x55', ['D'] = 'tiny_3b_font_code_0x44',
-			['I'] = 'tiny_3b_font_code_0x49', ['O'] = 'tiny_3b_font_code_0x4f',
-			['?'] = 'tiny_3b_font_code_0x3f', [' '] = 'tiny_3b_font_code_0x20',
+			['S'] = system_glyphs['S'], ['T'] = system_glyphs['T'],
+			['U'] = system_glyphs['U'], ['D'] = system_glyphs['D'],
+			['I'] = system_glyphs['I'], ['O'] = system_glyphs['O'],
+			['?'] = system_glyphs['?'], [' '] = system_glyphs[' '],
 		},
 		line_height = 10, advance_padding = 2,
 	})

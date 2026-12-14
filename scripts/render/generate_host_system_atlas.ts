@@ -147,8 +147,6 @@ async function generateHostSystemAtlasArtifacts(): Promise<boolean> {
 	const inputs = await prepareRomInputs(resourceRoots, [], { kind: 'filesystem' });
 	const resMeta = await getResMetaList(inputs, {
 		domain: 'system',
-		sourceOnlyLuaRootFiles: [],
-		sourceOnlyLuaModuleRoots: [],
 		virtualRoot: biosVirtualRoot,
 	});
 	const resources = await getResourcesList(resMeta);

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local collision_storage<const> = require('collision_storage')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local fixed_point_velocity_component<const> = require('cartlib/physics/fixed_point_velocity_component')
@@ -77,7 +78,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_noot_fsm }),
 		},
 		defaults = {
-			imgid = assets_noot,
+			imgid = rom.image_noot_addr,
 			order = noot_draw_z,
 			max_health = 1,
 			small_fry = true,

@@ -416,37 +416,23 @@ local loaded = assert(load('return (pair())'))
 setglobal('pair', pair)
 assert(select('#', loaded()) == 1 and loaded() == 17)
 return true`,
-	inline_scope_enumeration: `
+	physical_frame: `
+local shared = { count = 10 }
 local exercise = function(value, ...)
- local inspect<const> = function(offset)
-  local thread<const> = running_thread()
-  local choices<const> = frame_bindings.list(frame_count(thread) - 1)
-  return choices, offset
- end
- local choices, result = inspect(value)
- assert(result == 42)
- local found = false
- for at = 1, #choices, 2 do
-  if choices[at + 1] == 'inspect' then
-   assert(choices[at] == (optimization_level == 3 and 1 or 0), 'inline depth from installed records')
-   found = true
-  end
- end
- assert(found)
- local thread<const> = running_thread()
- choices = frame_bindings.list(frame_count(thread) - 1)
- for at = 1, #choices, 2 do
-  assert(choices[at + 1] ~= 'inspect', 'completed inline occurrences are not listed')
- end
+ local index<const> = frame_count(running_thread()) - 1
+ local ok, r, u, p, reader = repl.evaluate('return (function() return reg(0), upvalue(0), pc, reg end)()', '=physical', 'frame', index)
+ assert(ok and r == value and u == shared and p > 0)
+ assert(not pcall(reader, 0))
+ assert(repl.evaluate('reg(0).answer = 42; upvalue(0).count = 11', '=physical', 'frame', index))
+ assert(value.answer == 42 and shared.count == 11)
  return true
 end
-return exercise(42)
-`,
+return exercise({})`,
 	physical_header: `
 local thread<const> = running_thread()
 local index<const> = frame_count(thread) - 1
 local address<const>, pc<const>, site<const>, completion<const>, domain<const>, exception<const>, protected<const> = frame_header(thread, index)
-assert(select('#', frame_header(thread, index)) == 7)
+assert(select('#', frame_header(thread, index)) == 9)
 assert(address > 0 and pc > 0 and site > 0)
 assert(not completion and domain == 0xffffffff and not exception and protected)
 return true`,
@@ -473,7 +459,7 @@ local weak<const> = setmetatable({}, { __mode = 'v' })
 local exercise = function(...)
  local co = coroutine.create(function(value, ...)
   local index<const> = frame_count(running_thread()) - 1
-  local ok, message = repl.evaluate_frame('coroutine.yield(42)', '=abandoned-scope', index, 0)
+  local ok, message = repl.evaluate('coroutine.yield(42)', '=abandoned-scope', 'frame', index, { value = { index = 0, available = true } })
   assert(ok, message)
   return value
  end)
@@ -494,7 +480,7 @@ writers = {}
 local create = function(...)
  return coroutine.create(function(slot, value, ...)
   local index<const> = frame_count(running_thread()) - 1
-  local ok, message = repl.evaluate_frame('readers[slot] = function() return value end; writers[slot] = function(v) value = v end; coroutine.yield(42)', '=isolated-scope', index, 0)
+  local ok, message = repl.evaluate('readers[slot] = function() return value end; writers[slot] = function(v) value = v end; coroutine.yield(42)', '=isolated-scope', 'frame', index, { slot = { index = 0, available = true }, value = { index = 1, available = true } })
   assert(ok, message)
   return slot, value
  end)
@@ -525,7 +511,7 @@ return true`,
 	close_running_coroutine: `
 local exercise = function(value, ...)
  local index<const> = frame_count(running_thread()) - 1
- local ok, result = repl.evaluate_frame('local closed = pcall(coroutine.close, coroutine.running()); assert(not closed); value = value + 1; return value', '=cannot-close-running', index, 0)
+ local ok, result = repl.evaluate('local closed = pcall(coroutine.close, coroutine.running()); assert(not closed); value = value + 1; return value', '=cannot-close-running', 'frame', index, { value = { index = 0, available = true } })
  assert(ok and result == 18 and value == 18)
  assert(next(require('debug/frame_scopes').active) == nil)
  return true
@@ -536,7 +522,7 @@ local weak<const> = setmetatable({}, { __mode = 'v' })
 local exercise = function(...)
  local co = coroutine.create(function(value, ...)
   local index<const> = frame_count(running_thread()) - 1
-  local ok, message = repl.evaluate_frame('escaped = function() return value end; coroutine.yield(42)', '=close-scope', index, 0)
+  local ok, message = repl.evaluate('escaped = function() return value end; coroutine.yield(42)', '=close-scope', 'frame', index, { value = { index = 0, available = true } })
   assert(ok, message)
   return value
  end)
@@ -556,168 +542,28 @@ return true`,
 	named_entry: `
 local exercise = function(value, ...)
  local index<const> = frame_count(running_thread()) - 1
- local ok, a, b, c = repl.evaluate_frame('value = value + 1; return value, nil, false', '=named-entry', index, 0)
+ local ok, a, b, c = repl.evaluate('value = value + 1; return value, nil, false', '=named-entry', 'frame', index, { value = { index = 0, available = true } })
  assert(ok and a == 42 and b == nil and c == false and value == 42)
- ok, a = repl.evaluate_frame('value = value + 1; escaped = function() return value end; error("named failure")', '=named-error', index, 0)
+ ok, a = repl.evaluate('value = value + 1; escaped = function() return value end; error("named failure")', '=named-error', 'frame', index, { value = { index = 0, available = true } })
  assert(not ok and a == 'named failure' and value == 43)
  ok, a = pcall(escaped)
  assert(not ok and a == 'Selected frame evaluation has ended.')
- ok, a = repl.evaluate_frame('value = 900', '=wrong-depth', index, 999)
- assert(not ok and a == 'Frame source scope is unavailable at this PC and inline depth.' and value == 43)
  return true
 end
 return exercise(41)`,
 	completion_injection: `
 stopped_probe = function(index)
- return repl.evaluate_frame('value = value + 1; return value, nil, false', '=completion-entry', index, 0)
+ return repl.evaluate('value = value + 1; return value, nil, false', '=completion-entry', 'frame', index, { value = { index = 0, available = true } })
 end
 local park = function(value, ...)
  halt_until_irq
  return value == 43
 end
 return park(42)`,
-	inline_static_names: `
-local run = function(seed, ...)
- data buffer: word = 17
- local inspect<const> = function(value)
-  bss seed: word
-  rodata frozen: word = 23
-  struct shape
-   field: word
-  end
-  local thread<const> = running_thread()
-  local names, label = frame_bindings.resolve(frame_count(thread) - 1, optimization_level == 3 and 1 or 0)
-  return names, label, seed + frozen
- end
- local names, label, address_sum = inspect(2)
- assert(label == 'inspect' and names.seed.is_address and names.frozen.is_address, 'inlined static names')
- assert(names.seed.index + names.frozen.index == address_sum and mem[names.frozen.index] == 23)
- assert(names.buffer.is_address and names.buffer.index == buffer and mem[buffer] == 17)
- assert(names.shape.is_type and not names.shape.available)
- local names, label, address_sum = inspect(3)
- assert(label == 'inspect' and names.seed.index + names.frozen.index == address_sum, 'second inline occurrence')
- local thread<const> = running_thread()
- local names, label = frame_bindings.resolve(frame_count(thread) - 1, 0)
- assert(label == 'run' and not names.seed.is_address and names.shape == nil and names.frozen == nil)
- return seed == 40
-end
-return run(40)`,
-	static_names: `
-setglobal('buffered', 999)
-setglobal('shape', 999)
-bss published: word
-local make = function(...)
- data buffered: word = 17
- rodata frozen: word = 23
- struct shape
-  words: word[3]
- end
- local exercise = function(value, ...)
-  local index<const> = frame_count(running_thread()) - 1
-  local names<const> = frame_bindings.resolve(index, 0)
-  assert(names.buffered.available and names.buffered.is_address and names.buffered.is_const)
-  assert(names.shape.is_type and not names.shape.available)
-  local ok, a, b, c = repl.evaluate('return buffered, frozen, published', '=static-names', 'frame', index, names)
-  assert(ok and a == buffered and b == frozen and c == published)
-  assert(mem[a] == 17 and mem[b] == 23 and mem[c] == 40)
-  ok, a = repl.evaluate('buffered = 123', '=static-write', 'frame', index, names)
-  assert(not ok and string.find(a, 'cannot assign to const local') ~= nil)
-  ok, a = repl.evaluate('return shape', '=type-name', 'frame', index, names)
-  assert(not ok and string.find(a, 'is not a runtime value') ~= nil)
-  ok, a = repl.evaluate('local shape = 3; return shape', '=type-shadow', 'frame', index, names)
-  assert(ok and a == 3 and getglobal('shape') == 999 and getglobal('buffered') == 999)
-  do
-   bss value: word
-   *value = 31
-   local names<const> = frame_bindings.resolve(index, 0)
-   assert(names.value.is_address)
-   local ok, address = repl.evaluate('return value', '=static-over-local', 'frame', index, names)
-   assert(ok and address == value and mem[address] == 31)
-  end
-  do
-   local buffered = value + 1
-   local names<const> = frame_bindings.resolve(index, 0)
-   assert(not names.buffered.is_address)
-   local ok, result = repl.evaluate('return buffered', '=local-over-static', 'frame', index, names)
-   assert(ok and result == buffered and result == 8)
-  end
-  local names<const> = frame_bindings.resolve(index, 0)
-  local ok, result = repl.evaluate('return buffered', '=restored-static', 'frame', index, names)
-  assert(ok and result == buffered)
-  return true
- end
- return exercise
-end
-*published = 40
-return make()(7)`,
-	scoped_types: `
-local width<const> = 2
-struct cell
- words: word[width]
- tail: word
-end
-data outer: cell = { words = { 11, 12 }, tail = 13 }
-local nested = function(...)
- local width<const> = 4
- struct cell
-  words: word[width]
-  tail: word
- end
- bss inner: cell
- inner.words[3] = 41
- inner.tail = 42
- do
-  struct cell
-   tail: word
-  end
-  rodata smallest: cell = { tail = 7 }
-  assert(sizeof(cell) == 4 and smallest.tail == 7)
- end
- assert(sizeof(cell) == 20 and offsetof(cell.tail) == 16)
- return inner.words[3], inner.tail, &inner.tail - inner
-end
-local exercise = function(nested, ...)
- local index<const> = frame_count(running_thread()) - 1
- local names<const> = frame_bindings.resolve(index, 0)
- local ok, a, b, offset = repl.evaluate('return nested()', '=scoped-types', 'frame', index, names)
- assert(ok and a == 41 and b == 42 and offset == 16)
- local direct_a, direct_b, direct_offset = nested()
- assert(a == direct_a and b == direct_b and offset == direct_offset)
- local pointer: *cell = outer
- assert(pointer.words[0] == 11 and pointer.words[1] == 12 and pointer.tail == 13)
- assert(sizeof(cell) == 12 and offsetof(cell.tail) == 8)
- return true
-end
-return exercise(nested)`,
-	static_storage_identity: `
-bss buffered: word
-data writable: word = 11
-rodata frozen: word = 17
-local nested = function(...)
- bss buffered: word
- data writable: word = 22
- rodata frozen: word = 23
- *buffered = *buffered + 1
- return { buffered = buffered, writable = writable, frozen = frozen }
-end
-local exercise = function(nested, ...)
- local index<const> = frame_count(running_thread()) - 1
- local names<const> = frame_bindings.resolve(index, 0)
- local ok, cells = repl.evaluate('return nested()', '=static-identity', 'frame', index, names)
- assert(ok and cells.buffered ~= buffered and cells.writable ~= writable and cells.frozen ~= frozen)
- assert(mem[cells.buffered] == 1 and mem[cells.writable] == 22 and mem[cells.frozen] == 23)
- assert(*buffered == 40 and *writable == 11 and *frozen == 17)
- local again = nested()
- assert(again.buffered == cells.buffered and again.writable == cells.writable and again.frozen == cells.frozen)
- assert(mem[cells.buffered] == 2)
- return true
-end
-*buffered = 40
-return exercise(nested)`,
 	call_results: `
 local exercise = function(tuple, spread, receiver, wide, ...)
  local index<const> = frame_count(running_thread()) - 1
- local names<const> = frame_bindings.resolve(index, 0)
+ local names<const> = { tuple = { index = 0, available = true }, spread = { index = 1, available = true }, receiver = { index = 2, available = true }, wide = { index = 3, available = true } }
  local verify<const> = function(source, ...)
   local values<const> = table.pack(repl.evaluate(source, '=frame-results', 'frame', index, names))
   assert(values[1] == true, source)
@@ -750,98 +596,6 @@ return exercise(
  function(...) return ... end,
  { value = 40, spread = function(self, ...) return self.value, ... end },
  function(...) return table.unpack(wide_values, 1, 260) end)`,
-	lexical_names: `
-setglobal('folded', 999)
-setglobal('unreferenced', 999)
-local make = function(seed, ...)
- local folded<const> = 17
- local unreferenced = seed + 1
- local captured = seed
- return function(value, ...)
-  local index<const> = frame_count(running_thread()) - 1
-  local names = frame_bindings.resolve(index, 0)
-  assert(names.folded ~= nil and names.folded.is_const and not names.folded.available)
-  assert(names.unreferenced ~= nil and not names.unreferenced.is_const and not names.unreferenced.available)
-  assert(names.seed ~= nil and not names.seed.available)
-  assert(names.captured.available and names.captured.upvalue)
-  local ok, message = repl.evaluate('return folded', '=uncaptured-const', 'frame', index, names)
-  assert(not ok and string.find(message, 'no live location') ~= nil)
-  ok, message = repl.evaluate('unreferenced = 123', '=uncaptured-write', 'frame', index, names)
-  assert(not ok and string.find(message, 'no live location') ~= nil)
-  assert(getglobal('folded') == 999 and getglobal('unreferenced') == 999)
-  local ok, result = repl.evaluate('local folded = 2; return folded + captured + value', '=new-local', 'frame', index, names)
-  assert(ok and result == 45 and captured == 40 and value == 3)
-  return true
- end
-end
-local callback<const> = make(40)
-return callback(3)`,
-	named_scopes: `
-local make = function(seed)
- local captured = seed
- local exercise = function(value, ...)
-  local object<const> = { answer = captured }
-  local shadow = { answer = 20 }
-  local folded = 17
-  local index<const> = frame_count(running_thread()) - 1
-  do
-   local shadow = 9
-   local names, label = frame_bindings.resolve(index, 0)
-   assert(names ~= nil and label == 'exercise')
-   assert(names.value.available and not names.value.upvalue and not names.value.is_const)
-   assert(names.captured.available and names.captured.upvalue)
-   assert(names.object.available and names.object.is_const)
-   assert(names.shadow ~= nil and names.shadow.available == (optimization_level == 0))
-   assert(names.folded ~= nil and names.folded.available == (optimization_level == 0))
-   local ok, a, b = repl.evaluate('value = value + 2; captured = captured + 3; object.answer = value; return value, captured', '=named-frame', 'frame', index, names)
-   assert(ok and a == 42 and b == 13 and value == 42 and captured == 13 and object.answer == 42)
-   ok, a = repl.evaluate('object = false', '=named-const', 'frame', index, names)
-   assert(not ok and string.find(a, 'cannot assign to const local') ~= nil)
-   setglobal('shadow', 999)
-   ok, a = repl.evaluate('return shadow', '=named-shadow', 'frame', index, names)
-   if optimization_level == 0 then assert(ok and a == 9)
-   else assert(not ok and string.find(a, 'no live location') ~= nil) end
-   assert(shadow == 9)
-   local absent, message = frame_bindings.resolve(index, 999)
-   assert(absent == nil and string.find(message, 'inline depth') ~= nil)
-  end
-  assert(shadow.answer == 20 and folded == 17)
-  local names = frame_bindings.resolve(index, 0)
-  assert(names.shadow.available)
-  local ok, result = repl.evaluate('return shadow.answer', '=outer-shadow', 'frame', index, names)
-  assert(ok and result == 20)
-  return shadow.answer == 20
- end
- return exercise
-end
-assert(make(10)(40))
-function verify_ram_frame(index)
- local missing, message = frame_bindings.resolve(index, 0)
- assert(missing == nil and message == 'Frame function has no installed symbols.')
-end
-local ram<const> = assert(load('verify_ram_frame(frame_count(running_thread()) - 1); return true'))
-assert(ram())
-return true`,
-	named_inline: `
-local run = function(seed, ...)
- local captured = { answer = seed }
- local inspect<const> = function(value)
-  local thread<const> = running_thread()
-  local names, label = frame_bindings.resolve(frame_count(thread) - 1, optimization_level == 3 and 1 or 0)
-  return names, label, captured.answer + value
- end
- local names, label, total = inspect(2)
- assert(label == 'inspect' and total == 42)
- assert(names.captured.available and names.value.available)
- assert(names.captured.upvalue == (optimization_level == 0))
- assert(names.seed ~= nil and not names.seed.available)
- assert(names.inspect ~= nil and not names.inspect.available, 'const function declarations are recursive in BLua')
- assert(names.total == nil and names.names == nil, 'later caller locals are outside the definition scope')
- local names, label, total = inspect(3)
- assert(label == 'inspect' and total == 43 and names.value.available)
- return true
-end
-return run(40)`,
 	bindings: `
 local make = function(seed, open)
  local captured = seed

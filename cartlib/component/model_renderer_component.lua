@@ -89,19 +89,29 @@ function renderer:draw_models(draw)
 		for index = 1, count do
 			if visibility[index] then
 				local model<const> = models[index]
-				affine3.compose_world(instance_view, view, model)
-				local parts<const> = model._source.parts
-				for part_index = 1, #parts do
-					local part<const> = parts[part_index]
-					affine3.compose(part_view, instance_view, part)
+				affine3.compose(instance_view, view,
+					model.wxx, model.wxy, model.wxz, model.wyx, model.wyy, model.wyz,
+					model.wzx, model.wzy, model.wzz, model.wox, model.woy, model.woz)
+				local id<const> = model.model_id
+				local asset<const>: *model_asset_header = id
+				local scene<const>: *model_scene = model._scene
+				local meshes<const> = id + asset.mesh_directory_offset
+				local primitives<const> = id + asset.primitive_directory_offset
+				local part: *model_part = id + asset.part_directory_offset + scene.first_part * sizeof(model_part)
+				for _ = 1, scene.part_count do
+					affine3.compose(part_view, instance_view,
+						part.xx, part.xy, part.xz, part.yx, part.yy, part.yz,
+						part.zx, part.zy, part.zz, part.ox, part.oy, part.oz)
 					local reflected<const> = part_view.xx*(part_view.yy*part_view.zz-part_view.zy*part_view.yz)
 						+part_view.yx*(part_view.zy*part_view.xz-part_view.xy*part_view.zz)
 						+part_view.zx*(part_view.xy*part_view.yz-part_view.yy*part_view.xz) < 0
-					local primitives<const> = part.primitives
-					for primitive_index = 1, #primitives do
-						local primitive<const> = primitives[primitive_index]
-						primitive.queue(batch, primitive, part_view, model._sequence, reflected)
+					local mesh<const>: *model_mesh = meshes + part.mesh * sizeof(model_mesh)
+					local primitive = primitives + mesh.first_primitive * sizeof(model_primitive)
+					for _ = 1, mesh.primitive_count do
+						batch:queue(id, primitive, part_view, model._sequence, reflected)
+						primitive = primitive + sizeof(model_primitive)
 					end
+					part = part + sizeof(model_part)
 				end
 			end
 		end

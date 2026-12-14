@@ -1,6 +1,6 @@
 -- Camera task 7. A key (26608) interpolates four signed registers;
 -- 265ba can interpolate the camera subject in the very same loop.
-local keys<const>: *i16 = require('cartlib/rom_dir').resource('ic_ending_lens').addr
+local keys<const>: *i16 = require('bmsx/assets').bin_ic_ending_lens_addr
 local cast<const>: *i16 = require('game/ending_cast').rows
 local divs<const> = require('game/words').divs
 local sleep<const> = coroutine.yield

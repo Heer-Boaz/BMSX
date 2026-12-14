@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local gp0<const> = require('cartlib/gx/gp0')
 local list<const> = require('cartlib/gx/command_list')
 local image<const> = require('cartlib/gx/image')
@@ -29,10 +30,11 @@ local byte_at<const> = function(right,y,n)
 	cell(right,y,48+n%10,gold)
 end
 local draw<const> = function(batch,p)
-	local sheet<const> = image.acquire(batch,'hud_font')
-	if bound~=p or issue~=p.issue or mode~=sheet._blit_draw_mode or gold~=sheet.clut then
-		mode,gold,white=sheet._blit_draw_mode,sheet.clut,art.banks[0x14a]
-		origin=gp0.uv(sheet.source_x,sheet.source_y)
+	local sheet<const>: *gx_image = image.acquire(batch,rom.image_hud_font_addr)
+	local page<const>: *gx_page = sheet.page
+	if bound~=p or issue~=p.issue or mode~=page.mode or gold~=page.clut then
+		mode,gold,white=page.mode,page.clut,art.banks[0x14a]
+		origin=sheet.uv0
 		tape[0]=gp0.draw_mode|mode
 		bound,issue,count=p,p.issue,1
 		line(120,152,p.country,3,gold);line(160,152,labels,3,gold)

@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local prefab<const> = require('cartlib/world/prefab')
 require('constants')
 local bouncing_movement_component<const> = require('cartlib/physics/bouncing_movement_component')
@@ -51,7 +52,7 @@ function marspeinenaardappel.register()
 			speed_x_num = 0,
 			speed_y_num = 0,
 			order = 250,
-			imgid = 'marspeinenaardappel',
+			imgid = rom.image_marspeinenaardappel_addr,
 			damage = 2,
 			max_health = 1,
 			health = 1,

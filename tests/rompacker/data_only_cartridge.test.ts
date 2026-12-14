@@ -41,8 +41,6 @@ const EMPTY_HEADER: CartRomHeader = {
 	headerSize: CART_ROM_HEADER_SIZE,
 	manifestOffset: 0,
 	manifestLength: 0,
-	tocOffset: 0,
-	tocLength: 0,
 	dataOffset: 0,
 	dataLength: 0,
 	blua32ImageOffset: 0,
@@ -51,8 +49,6 @@ const EMPTY_HEADER: CartRomHeader = {
 	blua32IrqFunctionAddress: 0,
 	blua32ExceptionFunctionAddress: 0,
 	blua32DiagnosticDirectoryOffset: 0,
-	metadataOffset: 0,
-	metadataLength: 0,
 };
 
 test('cartridge package bounds and executable metadata follow declared hardware', () => {
@@ -99,17 +95,18 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	const image = parseCartridgePackage(packageBytes);
 	assert.deepEqual(image.manifest.hardware, MANIFEST.hardware);
 	assert.equal(image.header.blua32ImageByteCount, 0);
-	const index = await parseCartridgeIndex(packageBytes);
+	const index = await parseCartridgeIndex(packageBytes, await store.readExportIndex(join(outputRoot, 'system.rom'), 'cart'));
 	assert.deepEqual(index.entries.map(entry => [entry.type, entry.resid]), [['bin', 'probe']]);
 	const [probe] = index.entries;
 	assert.deepEqual(packageBytes.subarray(probe.start!, probe.end!), probeBytes);
 
-	const artifact = (await store.list()).find(artifact => artifact.target === 'system');
-	assert.ok(artifact?.cart);
-	for (const unit of [artifact.system, artifact.cart]) for (const output of unit.outputs) {
+	const artifact = (await store.currentArtifacts()).find(artifact => artifact.target === 'system');
+	assert.ok(artifact);
+	assert.equal(artifact.recipe.domain, 'cart');
+	for (const output of artifact.outputs) {
 		const published = await readFile(join(store.directory(artifact.id), output.file));
 		assert.equal(createHash('sha256').update(published).digest('hex'), output.digest);
-		assert.deepEqual(await readFile(join(outputRoot, output.file)), published);
+		if (output.file.endsWith('.rom')) assert.deepEqual(await readFile(join(outputRoot, output.file)), published);
 	}
 });
 
@@ -128,12 +125,16 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	const filename = 'bmsx-bios.debug.rom';
+	assert.deepEqual(await readdir(outputRoot), [filename]);
 	const cart = parseCartridgePackage(await readFile(join(outputRoot, filename)));
 	assert.ok(cart.header.blua32ImageByteCount > 0);
-	const systemRom = await readFile(join(outputRoot, 'system', filename));
+	const store = new RomArtifactStore(join(root, 'store'));
+	const artifact = (await store.currentArtifacts()).find(item => item.recipe.domain === 'cart')!;
+	assert.deepEqual((await readdir(store.directory(artifact.id))).sort(), ['artifact.json', filename, 'index.bin']);
+	const systemRom = await readFile(join(store.directory(artifact.systemId!), 'system', filename));
 	const imports = readBlua32BiosImports(systemRom);
 	for (const path of BIOS_PUBLIC_MODULES) assert.notEqual(imports.system.module(path), undefined, path);
-	assert.deepEqual(await readdir(join(outputRoot, 'system')), [filename]);
+	assert.deepEqual(await store.prune(), new Set([artifact.id, artifact.systemId]));
 });
 
 test('package producer emits a source-free hardware cartridge without a BLua32 tail', async () => {
@@ -146,7 +147,7 @@ test('package producer emits a source-free hardware cartridge without a BLua32 t
 			buffer: data,
 		}];
 		const layout = layoutRomPrefix(assets, true, MANIFEST);
-		await finalizeRompack('data-only', {
+		const { index: indexBytes } = await finalizeRompack('data-only', {
 			debug: true,
 			blua32: null,
 			layout,
@@ -173,7 +174,7 @@ test('package producer emits a source-free hardware cartridge without a BLua32 t
 			() => parseCartridgePackage(contradictory),
 			/requires an installed ROM device/,
 		);
-		const index = await parseCartridgeIndex(rom);
+		const index = await parseCartridgeIndex(rom, indexBytes);
 		assert.equal(index.entries.some(entry => entry.type === 'code'), false);
 		const payload = index.entries.find(entry => entry.resid === 'payload')!;
 		assert.deepEqual(rom.subarray(payload.start!, payload.end!), data);

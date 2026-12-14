@@ -28,7 +28,7 @@ void testController(bool abort) {
 	Machine machine(memory, input, PSX_MACHINE_SPEC);
 	machine.resetDevices(); machine.scheduler.reset();
 	machine.geometryController.setTiming(PSX_MACHINE_SPEC.cpuFreqHz, PSX_MACHINE_SPEC.geoWorkUnitsPerSec);
-	const u32 record = (DYNAMIC_RAM_BASE + 0x10000u), descriptors = record + 0x100u, vertices = record + 0x200u, result = record + 0x400u;
+	const u32 record = (RAM_BASE + 0x10000u), descriptors = record + 0x100u, vertices = record + 0x200u, result = record + 0x400u;
 	require(machine.cpu.heapAllocator().setFloor(result + GEO_SAT2_RESULT_BYTES),
 		"GEO SAT operands and result occupy public static RAM");
 	const std::array<u32, 5> pair = {0u, 0u, 0u, 1u, 0u};
@@ -90,7 +90,7 @@ int main() {
 	testController(false);
 	testController(true);
 	Memory memory({{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
-	const u32 record = (DYNAMIC_RAM_BASE + 0x10000u), descriptors = record + 0x100u, vertices = record + 0x200u, result = record + 0x400u;
+	const u32 record = (RAM_BASE + 0x10000u), descriptors = record + 0x100u, vertices = record + 0x200u, result = record + 0x400u;
 	GeometryJobState job;
 	job.src0 = record; job.src1 = descriptors; job.src2 = vertices; job.dst0 = result;
 	job.count = 1u; job.stride0 = 20u; job.stride1 = 16u;

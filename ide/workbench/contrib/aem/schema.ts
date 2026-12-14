@@ -1,10 +1,10 @@
 import type { YAMLMap } from 'yaml';
-import { AEM_PLAY_ACTION_KEYS, AEM_CHOICE_ACTION_KEYS, AEM_RANDOM_ACTION_KEYS, AEM_SEQUENCE_ACTION_KEYS, AEM_MUSIC_TRANSITION_ACTION_KEYS, AEM_STOP_ACTION_KEYS, AEM_PAUSE_MUSIC_ACTION_KEYS, AEM_RESUME_MUSIC_ACTION_KEYS, AEM_ACTION_KEYS, AEM_EVENT_KEYS, AEM_RULE_KEYS, AEM_MODULATION_KEYS, AEM_FILTER_KEYS, AEM_MUSIC_TRANSITION_KEYS, AEM_STOP_KEYS, AEM_MATCHER_KEYS } from '../../../../toolchain/ts/rompack/aem_contract';
+import { AEM_PLAY_ACTION_KEYS, AEM_CHOICE_ACTION_KEYS, AEM_RANDOM_ACTION_KEYS, AEM_SEQUENCE_ACTION_KEYS, AEM_MUSIC_TRANSITION_ACTION_KEYS, AEM_STOP_ACTION_KEYS, AEM_PAUSE_MUSIC_ACTION_KEYS, AEM_RESUME_MUSIC_ACTION_KEYS, AEM_ACTION_KEYS, AEM_EVENT_KEYS, AEM_RULE_KEYS, AEM_MODULATION_KEYS, AEM_FILTER_KEYS, AEM_MUSIC_TRANSITION_KEYS, AEM_STOP_KEYS, AEM_MATCHER_KEYS } from '../../../language/aem/contract';
 
 type Template = { readonly name: string; readonly value: string };
 const VALUES: Readonly<Record<string, string>> = {
-	channel: '"sfx"', policy: '"replace"', rules: '[]', on_finished: '"game.audio.finished"', when: '{}', go: '{}', audio_id: '""',
-	priority: '0', cooldown_ms: '0', modulation_preset: '""', modulation_params: '{}', stop: '{}', pause_music: '{}', resume_music: '{}',
+	channel: '"sfx"', policy: '"replace"', rules: '[]', on_finished: '"game.audio.finished"', when: '{}', go: '{}', audio: '""',
+	priority: '0', cooldown_ms: '0', modulation_params: '{}', stop: '{}', pause_music: '{}', resume_music: '{}',
 	sequence: '[]', music_transition: '{}', one_of: '[]', weight: '1', pick: '"uniform"', avoid_repeat: 'true',
 	sync: '"immediate"', fade_ms: '0', crossfade_ms: '0', start_at_loop_start: 'false', start_fresh: 'true',
 	pitchDelta: '0', volumeDelta: '0', offset: '0', playbackRate: '1', pitchRange: '[0, 0]', volumeRange: '[0, 0]', offsetRange: '[0, 0]', playbackRateRange: '[1, 1]',
@@ -18,7 +18,7 @@ export function aemFieldTemplates(path: readonly (string | number)[], collection
 	else if (path[path.length - 2] === 'rules') keys = AEM_RULE_KEYS;
 	else if (path[path.length - 2] === 'one_of') keys = AEM_CHOICE_ACTION_KEYS;
 	else if (path[path.length - 2] === 'sequence' || path[path.length - 1] === 'go') {
-		if (collection.has('audio_id')) keys = AEM_PLAY_ACTION_KEYS;
+		if (collection.has('audio')) keys = AEM_PLAY_ACTION_KEYS;
 		else if (collection.has('one_of')) keys = AEM_RANDOM_ACTION_KEYS;
 		else if (collection.has('sequence')) keys = AEM_SEQUENCE_ACTION_KEYS;
 		else if (collection.has('music_transition')) keys = AEM_MUSIC_TRANSITION_ACTION_KEYS;
@@ -38,7 +38,8 @@ export function aemFieldTemplates(path: readonly (string | number)[], collection
 	return [...keys].map(name => ({ name, value: VALUES[name] }));
 }
 export function aemSequenceTemplate(path: readonly (string | number)[], audioId: string): string {
-	return path[path.length - 1] === 'rules' ? JSON.stringify({ go: { audio_id: audioId } }) : JSON.stringify({ audio_id: audioId });
+	const action = { audio: { $asset: 'audio:' + audioId } };
+	return JSON.stringify(path[path.length - 1] === 'rules' ? { go: action } : action);
 }
 
 export function aemSequenceValueTemplate(path: readonly (string | number)[]): string | undefined {
