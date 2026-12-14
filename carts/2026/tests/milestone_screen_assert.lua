@@ -13,14 +13,17 @@ local show<const> = function(t,prior)
 	a.goals=prior;m.owner=a;m.ball.x=0x1a10<<16;score.award(m,0x13b8)
 	local kind<const> = prior==2 and rom.image_announce_hat_trick_addr or rom.image_announce_double_hat_trick_addr
 	t:wait_until('milestone at rest',function() return s.banner and s.banner.image==kind and s.slide==0 end,480)
-	-- Finish the in-flight group before watching the next World page
-	-- flip. The sign can be centred in gameplay before it reaches scanout.
+	-- Check the gameplay state now. By the time the centred page reaches
+	-- scanout the next gameplay group may already be sliding the sign out.
+	assert(not s.large,'score replaced milestone')
+	assert(s.info.goals==prior+1,'personal total '..s.info.goals)
+	assert(s.goals[1]==1,'team total '..s.goals[1])
+	assert(s.info.shirt==7,'scorer shirt '..s.info.shirt)
 	t:at_boundary(world.request_mutation_boundary(),30)
 	local page<const>,offset<const> = framebuffer[0],framebuffer[1]
 	t:wait_until('centred page submitted',function()
 		return framebuffer[0]~=page or framebuffer[1]~=offset
 	end,40)
-	assert(s.banner.image==kind and s.slide==0 and not s.large and s.info.goals==prior+1 and s.goals[1]==1 and s.info.shirt==7)
 	t:capture(prior==2 and 'HAT-TRICK' or 'DOUBLE HAT-TRICK')
 	t:wait_until('normal score follows',function() return s.large and s.slide==0 end,260)
 	assert(s.info.name and not s.banner and s.goals[1]==1)
