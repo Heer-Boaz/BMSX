@@ -80,17 +80,6 @@ export function buildResourceViewerContent(catalog: WorkspaceSourceCatalog, reso
 			appendResourceViewerLine(lines, `Keys: ${Object.keys(model).join(', ')}`);
 			break;
 		}
-		case 'aem': {
-			const events = resourcePackage.audioevents?.[asset.resid];
-			if (!events) {
-				error = `Audio event map '${asset.resid}' not found.`;
-				break;
-			}
-			appendResourceViewerLine(lines, '-- Audio Events --');
-			lines.push('');
-			appendTextLines(lines, safeJsonStringify(events));
-			break;
-		}
 		default: {
 			appendResourceViewerLine(lines, '<no preview available for this asset type>');
 			break;

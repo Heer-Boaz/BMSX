@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rompack/toc.h"
+#include "rompack/tooling/toc.h"
 
 namespace bmsx {
 

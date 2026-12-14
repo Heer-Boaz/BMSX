@@ -5,7 +5,7 @@ import {
 	AEM_POLICIES,
 	AEM_SELECTION_MODES,
 	AEM_SYNC_MODES,
-} from '../../../toolchain/ts/rompack/aem_contract';
+} from './contract';
 
 const AEM_VALUE_KEYWORDS = new Set([
 	...AEM_CHANNELS,

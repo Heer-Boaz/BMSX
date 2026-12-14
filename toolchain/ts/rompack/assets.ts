@@ -1,9 +1,10 @@
 import type {
 	AssetId,
 	RomTocEntry,
-} from '../../../machine/ts/rompack/toc';
+} from './toc';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
-import { hashAssetId } from '../../../machine/ts/rompack/tokens';
+import { hashAssetId } from './tokens';
+import type { RomDocument } from './rom_data';
 import type { ModelAsset } from './model';
 import type { CartManifest } from '../../../machine/ts/rompack/manifest';
 
@@ -14,7 +15,7 @@ export function assetIdFromSourceName(name: string): AssetId {
 	return name.replace(/\s+/g, '').toLowerCase();
 }
 
-export type StructuredTextAsset = ({ readonly type: 'aem' } | { readonly type: 'data' } | { readonly type: 'collision_map' }) & {
+export type StructuredTextAsset = ({ readonly type: 'data' } | { readonly type: 'collision_map' }) & {
 	readonly resid: AssetId;
 	readonly format: 'yaml' | 'json';
 };
@@ -35,14 +36,7 @@ export function structuredTextAssetFromPath(path: string): StructuredTextAsset |
 	if (format === 'yaml' && name.endsWith('.collision')) {
 		return { type: 'collision_map', resid: name.slice(0, -'.collision'.length), format };
 	}
-	return { type: name.includes('.aem') ? 'aem' : 'data', resid: name.replace(/\..*$/, ''), format };
-}
-
-// AEM operands must address the same stream after a TOC-ordered relink.
-export function audioStreamIndices(ids: Iterable<string>): ReadonlyMap<string, number> {
-	const indices = new Map<string, number>();
-	for (const id of [...ids].sort()) indices.set(id, indices.size);
-	return indices;
+	return { type: 'data', resid: name.replace(/\..*$/, ''), format };
 }
 
 export interface AudioMeta {
@@ -97,6 +91,7 @@ export type RomAsset = Omit<RomTocEntry, 'id_token_lo' | 'id_token_hi' | 'progra
 	texturemeta?: TextureMeta;
 	audiometa?: AudioMeta;
 	sourcemeta?: SourceMeta;
+	document?: RomDocument;
 	payload_id?: RomImageDomain;
 };
 
@@ -139,7 +134,6 @@ export type RomToolingPackage = {
 	data: Record<AssetId, unknown>;
 	bin: Record<AssetId, RomAsset>;
 	collision_shape: Record<AssetId, RomAsset>;
-	audioevents: Record<AssetId, Record<string, unknown>>;
 	project_root_path: string;
 	cart_manifest: CartManifest | null;
 };

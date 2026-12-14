@@ -1,3 +1,4 @@
+import { isAemPath } from '../../../../language/aem/document';
 import type { QuickInputController } from '../../../services/quick_input/controller';
 import type { EditorGroupView } from '../../../services/editor/editor_group';
 import { getOrCreateSemanticProject } from '../../../../editor/contrib/intellisense/semantic/workspace/state';
@@ -64,7 +65,7 @@ function showNewSourceInput(
 			let contents: string;
 			if (kind === 'aem') {
 				const asset = structuredTextAssetFromPath(request.path);
-				if (asset?.type !== 'aem') throw new Error('Use .aem.yaml or .aem.json.');
+				if (asset?.type !== 'data' || !isAemPath(request.path)) throw new Error('Use .aem.yaml or .aem.json.');
 				contents = NEW_AEM_SOURCE[asset.format];
 			} else contents = newLuaSource(kind, request.path);
 			return createPreparedTextResource(clock, catalog, { ...request, contents });

@@ -27,8 +27,8 @@ import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import {
 	ROM_TOC_HEADER_SIZE,
 	ROM_TOC_INVALID_U32,
-} from '../../machine/ts/spec/bmsx/rom_toc';
-import { decodeRomToc } from '../../machine/ts/rompack/toc';
+} from '../../toolchain/ts/rompack/toc_format';
+import { decodeRomToc } from '../../toolchain/ts/rompack/toc';
 import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
 import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
 import { collectProgramSources } from '../../ide/runtime/program_sources';

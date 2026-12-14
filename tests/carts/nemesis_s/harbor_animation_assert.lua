@@ -1,13 +1,12 @@
 local fixture<const> = require('tests/carts/nemesis_s/fixture')
 local assets<const> = require('bmsx/assets')
-local bin<const> = require('cartlib/bin')
 
 return {kind='integration', tests={
     moving_cargo_keeps_art_collision_and_damage_in_step = function(t)
         local _, stage<const>, pilot<const> = fixture.start_game(t)
         stage.scrolling = false
         pilot.body_collider:set_enabled(false)
-        local original<const> = bin.decode(assets.data_nemesis_s_stage_addr, 'harbor regression source')
+        local original<const> = assets.data_nemesis_s_stage
         local spec<const> = original.harbor_animation
         local clip
         for _, authored in ipairs(spec.clips) do

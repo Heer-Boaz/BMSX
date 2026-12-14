@@ -303,9 +303,9 @@
 			"reason": "rom_package_header_wire_layout_contract"
 		},
 		{
-			"ts": "machine/ts/spec/bmsx/rom_toc.ts",
+			"ts": "toolchain/ts/rompack/toc_format.ts",
 			"cpp": [
-				"machine/cpp/spec/bmsx/rom_toc.h"
+				"machine/cpp/rompack/tooling/toc_format.h"
 			],
 			"reason": "rom_toc_header_entry_and_asset_type_wire_layout_contract"
 		},
@@ -1364,6 +1364,29 @@
 			"reason": "blua32_tooling_source_range_filename_parity"
 		},
 		{
+			"ts": "toolchain/ts/rompack/toc.ts",
+			"cpp": [
+				"machine/cpp/rompack/tooling/toc.h",
+				"machine/cpp/rompack/tooling/toc.cpp"
+			],
+			"reason": "rom_tooling_toc_filename_parity"
+		},
+		{
+			"ts": "toolchain/ts/rompack/tokens.ts",
+			"cpp": [
+				"machine/cpp/rompack/tooling/tokens.h",
+				"machine/cpp/rompack/tooling/tokens.cpp"
+			],
+			"reason": "rom_tooling_tokens_filename_parity"
+		},
+		{
+			"ts": "toolchain/ts/rompack/toc_format.ts",
+			"cpp": [
+				"machine/cpp/rompack/tooling/toc_format.h"
+			],
+			"reason": "rom_tooling_toc_format_filename_parity"
+		},
+		{
 			"ts": "toolchain/ts/rompack/toc_encode.ts",
 			"cpp": [
 				"machine/cpp/rompack/tooling/toc_encode.h",
@@ -1381,9 +1404,9 @@
 	],
 	"public_symbol_parity": [
 		{
-			"ts": "machine/ts/rompack/toc.ts",
+			"ts": "toolchain/ts/rompack/toc.ts",
 			"cpp_headers": [
-				"machine/cpp/rompack/toc.h"
+				"machine/cpp/rompack/tooling/toc.h"
 			]
 		},
 		{
@@ -1493,9 +1516,9 @@
 			]
 		},
 		{
-			"ts": "machine/ts/rompack/tokens.ts",
+			"ts": "toolchain/ts/rompack/tokens.ts",
 			"cpp_headers": [
-				"machine/cpp/rompack/tokens.h"
+				"machine/cpp/rompack/tooling/tokens.h"
 			]
 		},
 		{

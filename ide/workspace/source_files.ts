@@ -1,3 +1,4 @@
+import { isAemPath } from '../language/aem/document';
 import { PROJECT_EXCLUDED_DIRECTORIES, isProjectSourcePath, isRuntimeLuaSourcePath } from '../../toolchain/ts/lua/source_paths';
 import type { WorkspaceRecordProvider } from './record_provider';
 import { joinWorkspacePaths, stripProjectRootPrefix } from './path';
@@ -15,10 +16,10 @@ export function workspaceSourceDirectoryAccepts(directory: string, kind: Workspa
 }
 
 /** Editable asset admission is identical for new files and workspace reopening. */
-export function workspaceTextAssetFromPath(path: string): Extract<StructuredTextAsset, { type: 'aem' | 'data' }> | undefined {
+export function workspaceTextAssetFromPath(path: string): Extract<StructuredTextAsset, { type: 'data' }> | undefined {
 	if (!path.startsWith('res/') || !isProjectSourcePath(path)) return;
 	const asset = structuredTextAssetFromPath(path);
-	if (asset?.type === 'aem' || asset?.type === 'data' && asset.format === 'yaml') return asset;
+	if (asset?.type === 'data' && (asset.format === 'yaml' || isAemPath(path))) return asset;
 }
 
 /** Filesystem admission runs at workspace opening, never from frame/query paths. */

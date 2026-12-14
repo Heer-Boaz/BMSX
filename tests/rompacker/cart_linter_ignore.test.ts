@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
-import { lintCartSources } from '../../scripts/rompacker/cart_lua_linter_runtime';
+import { lintCartSources } from '../../scripts/lint/cart_lua_linter';
 import { collectCartSourceFiles } from '../../scripts/rompacker/cart_source_files';
 
 test('cart linter ignores non-runtime source files', async () => {

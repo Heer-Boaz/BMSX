@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
-import { lintCartSources } from '../../scripts/rompacker/cart_lua_linter_runtime';
+import { lintCartSources } from '../../scripts/lint/cart_lua_linter';
 import { loadGLTFModel } from '../../scripts/rompacker/gltfloader';
 import { generateRomAssets, getResMetaList, getResourcesList } from '../../scripts/rompacker/rombuilder';
 import { afterTest } from '../helpers/test_cleanup';
@@ -17,8 +17,7 @@ test('discovery, lint and packaged source consume captured bytes after disk chan
 	await writeFile(path, source);
 	const inputs = await prepareRomInputs([root], [path], { kind: 'filesystem' });
 	await writeFile(path, 'module<entry>\nreturn (');
-	const metadata = await getResMetaList(inputs, { domain: 'cart', virtualRoot: root,
-		sourceOnlyLuaRootFiles: [], sourceOnlyLuaModuleRoots: [] });
+	const metadata = await getResMetaList(inputs, { domain: 'cart', virtualRoot: root });
 	const assets = await generateRomAssets(await getResourcesList(metadata));
 	await lintCartSources({ sources: [inputs.files.get(path)!], profile: 'cart' });
 	assert.equal(assets[0].buffer!.toString(), source);

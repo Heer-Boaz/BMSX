@@ -8,7 +8,6 @@ import {
 	SYSTEM_ROM_NAME,
 } from '../../toolchain/ts/rompack/system';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { compileAudioEventResources } from './audioeventcompiler';
 import type { CartRomBlua32Tail, LinkedImageObserver } from './rombuilder';
 import { buildRomAssetSymbolModuleSourceFromSymbols, collectRomAssetSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import {
@@ -24,25 +23,15 @@ import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { buildScenarioTestSourceAssets } from './scenario_test_sources';
 import { getRomManifest } from './build_inputs';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 
 export async function compileSystem(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<readonly RomBuildOutput[]> {
 	const { inputs, sourceFiles, recipe: { debug, optLevel, projectRoot: virtualRoot } } = prepared;
 	const { buildRomBlua32Tail, createTextureAtlases, finalizeRompack, generateRomAssets,
 		getResMetaList, getResourcesList } = await import('./rombuilder');
-	const { lintCartSources } = await import('./cart_lua_linter_runtime');
-
-	progress({ type: 'phase', message: 'Lint system' });
-	await lintCartSources({
-		sources: sourceFiles.map(file => inputs.files.get(resolve(file))!),
-		profile: 'bios',
-	});
 
 	progress({ type: 'phase', message: 'Scan system resources' });
 	const BIOSResMetaList = await getResMetaList(inputs, {
 		domain: 'system',
-		sourceOnlyLuaRootFiles: [],
-		sourceOnlyLuaModuleRoots: [],
 		extraLuaFiles: sourceFiles,
 		virtualRoot,
 	}, progress);
@@ -50,8 +39,6 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 	const BIOSResources = await getResourcesList(BIOSResMetaList);
 	progress({ type: 'phase', message: 'Build system textures' });
 	await createTextureAtlases(BIOSResources, progress);
-	progress({ type: 'phase', message: 'Compile system audio events' });
-	compileAudioEventResources(BIOSResources);
 	progress({ type: 'phase', message: 'Build system assets' });
 	const BIOSRomAssets = await generateRomAssets(BIOSResources, progress);
 	progress({ type: 'phase', message: 'Compile system Lua' });
@@ -85,24 +72,17 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 }
 
 export async function compileCart(prepared: PreparedUnit, outputDirectory: string, name: string, systemRom: Uint8Array, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<readonly RomBuildOutput[]> {
-	const { inputs, sourceFiles: cartSourceFiles, librarySourceFiles, testLibraryFiles, scenarioSourceFiles,
+	const { inputs, sourceFiles: cartSourceFiles, scenarioSourceFiles,
 		recipe: { debug, optLevel, projectRoot: virtualRoot } } = prepared;
-	const allLibraryFiles = prepared.allLibraryFiles;
 	const romManifest = getRomManifest(inputs);
 	if (romManifest === null) throw new Error(`ROM manifest missing in ${virtualRoot}`);
 	const biosImports = cartSourceFiles.length === 0 ? undefined : readBlua32BiosImports(systemRom);
 	const { buildRomBlua32Tail, createTextureAtlases, finalizeRompack, generateRomAssets,
-		getResMetaList, getResourcesList, resolveVirtualSourcePath } = await import('./rombuilder');
-	const { lintCartSources } = await import('./cart_lua_linter_runtime');
+		getResMetaList, getResourcesList } = await import('./rombuilder');
 	progress({ type: 'phase', message: 'Scan resources' });
 	const romResMetaList = await getResMetaList(inputs, {
 		domain: 'cart',
 		extraLuaFiles: cartSourceFiles,
-		libraryLuaFiles: allLibraryFiles,
-		sourceOnlyLuaRootFiles: scenarioSourceFiles,
-		// Debug media supports authoring the first scenario, not only replaying packed suites.
-		// The runner and recorders remain source-only: no gameplay initialization or code cost.
-		sourceOnlyLuaModuleRoots: testLibraryFiles.map(file => toLuaModulePath(resolveVirtualSourcePath(file, virtualRoot))),
 		virtualRoot,
 	}, progress);
 	// Build resources
@@ -112,16 +92,8 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 	progress({ type: 'phase', message: 'Generate GX textures' });
 	await createTextureAtlases(resources, progress);
 
-	// Compile AEM resources against the loaded audio and data resources.
-	progress({ type: 'phase', message: 'Compile audio events' });
-	compileAudioEventResources(resources);
-
 	progress({ type: 'phase', message: 'Generate ROM assets' });
 	const romAssets = await generateRomAssets(resources, progress);
-	if (name === 'pietious') {
-		const { cookPietiousTerrain } = await import('../pietious/terrain');
-		cookPietiousTerrain(romAssets);
-	}
 	romAssets.push(...buildScenarioTestSourceAssets(scenarioSourceFiles.map(file => inputs.files.get(resolve(file))!), virtualRoot));
 	const romLayout = layoutRomPrefix(romAssets, debug, romManifest);
 	let blua32: CartRomBlua32Tail | null = null;
@@ -154,12 +126,6 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 			],
 		});
 	}
-	if (biosImports !== undefined) {
-		progress({ type: 'phase', message: 'Lint cart + shared Lua' });
-			await lintCartSources({ sources: cartSourceFiles.map(file => inputs.files.get(resolve(file))!), profile: 'cart' });
-			await lintCartSources({ sources: librarySourceFiles.map(file => inputs.files.get(resolve(file))!), profile: 'bios' });
-	}
-
 	progress({ type: 'phase', message: 'Write cartridge ROM' });
 	return finalizeRompack(name, { projectRootPath: virtualRoot, status: progress, debug, blua32, layout: romLayout, outputDirectory });
 }

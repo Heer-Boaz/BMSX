@@ -1,6 +1,6 @@
 local theme<const> = require('theme')
 local background<const> = require('background')
-local timing<const> = require('transition_config')
+local timing<const> = require('bmsx/assets').data_transition_config
 local transition<const> = {}
 local gp0<const> = require('cartlib/gx/gp0')
 local heading<const> = require('pietsona_font').heading

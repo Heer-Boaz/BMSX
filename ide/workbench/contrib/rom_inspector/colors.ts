@@ -1,4 +1,4 @@
-import type { AssetType } from '../../../../machine/ts/rompack/toc';
+import type { AssetType } from '../../../../toolchain/ts/rompack/toc';
 import type { RomAsset } from '../../../../toolchain/ts/rompack/assets';
 import { BLUA32_SYMBOLS_IMAGE_ID } from '../../../../toolchain/ts/rompack/blua32_symbols';
 import type { RomInspectionSection } from '../../../../toolchain/ts/rompack/inspection';
@@ -19,9 +19,7 @@ export const ROM_CATEGORIES: Readonly<Record<RomInspectionCategoryId, RomInspect
 	data: { id: 'data', label: 'Data', color: palette.THEME_TOKEN_ASSET_DATA },
 	bin: { id: 'bin', label: 'Binary', color: palette.THEME_TOKEN_ASSET_BINARY },
 	collision_shape: { id: 'collision_shape', label: 'Collision', color: palette.THEME_TOKEN_ASSET_COLLISION },
-	romlabel: { id: 'romlabel', label: 'ROM label', color: palette.THEME_TOKEN_ASSET_ROMLABEL },
 	model: { id: 'model', label: 'Model', color: palette.THEME_TOKEN_ASSET_MODEL },
-	aem: { id: 'aem', label: 'Event map', color: palette.THEME_TOKEN_ASSET_AEM },
 	lua: { id: 'lua', label: 'Lua', color: palette.THEME_TOKEN_ASSET_LUA },
 	code: { id: 'code', label: 'Code', color: palette.THEME_TOKEN_ASSET_CODE },
 	header: { id: 'header', label: 'Header', color: palette.THEME_TOKEN_ROM_HEADER },

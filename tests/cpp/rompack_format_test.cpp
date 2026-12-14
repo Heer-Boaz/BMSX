@@ -5,7 +5,7 @@
 #include "spec/bmsx/memory_map.h"
 #include "rompack/format.h"
 #include "rompack/image.h"
-#include "rompack/tokens.h"
+#include "rompack/tooling/tokens.h"
 #include "rompack/tooling/toc_encode.h"
 #include "rompack/tooling/blua32_image.h"
 #include "rompack/tooling/blua32_symbols.h"

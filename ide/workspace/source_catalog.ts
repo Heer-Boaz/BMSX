@@ -16,10 +16,10 @@ import { resolveWorkspacePath, stripProjectRootPrefix } from './path';
 
 export type WorkspaceTextSource = {
 	readonly contextId: string;
-	readonly source: RuntimeResource['source'] & { readonly type: 'aem' | 'data'; readonly source_path: string };
+	readonly source: RuntimeResource['source'] & { readonly type: 'data'; readonly source_path: string };
 };
 
-export type WorkspaceAssetKind = 'img' | 'audio' | 'model' | 'data' | 'bin' | 'collision_shape' | 'audioevents';
+export type WorkspaceAssetKind = 'img' | 'audio' | 'model' | 'data' | 'bin' | 'collision_shape';
 export type WorkspaceAssetBinding<K extends WorkspaceAssetKind> = {
 	readonly contextId: string;
 	readonly value: RomToolingPackage[K][string];
@@ -252,7 +252,7 @@ export class WorkspaceSourceCatalog {
 			const sourcePackage = context.previewPackage;
 			const previewPackage = { ...sourcePackage, img: { ...sourcePackage.img }, audio: { ...sourcePackage.audio },
 				model: { ...sourcePackage.model }, data: { ...sourcePackage.data }, bin: { ...sourcePackage.bin },
-				collision_shape: { ...sourcePackage.collision_shape }, audioevents: { ...sourcePackage.audioevents } };
+				collision_shape: { ...sourcePackage.collision_shape } };
 			fork.admitContext({ ...context, luaSources: registry, previewPackage,
 				assetSources: context.assetSources.map(source => ({ ...source })),
 				previewRom: context.previewRom === null ? null : { ...context.previewRom, package: previewPackage } }).programRevision = context.programRevision;

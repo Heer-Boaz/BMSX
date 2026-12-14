@@ -1,6 +1,6 @@
 import { emitGxRecords } from './gx_link';
-import { hashAssetId, compareAssetTokens, type AssetToken } from '../../../machine/ts/rompack/tokens';
-import { audioStreamIndices, type ImgMeta, type TextureMeta, type AudioMeta, type RomAsset } from './assets';
+import { emitRomDocuments, type RomDocument } from './rom_data';
+import { type ImgMeta, type TextureMeta, type AudioMeta, type RomAsset } from './assets';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 
@@ -14,6 +14,7 @@ export type RomAssetSymbol = {
 	byteLength: number;
 	geometryBytes?: number;
 	audio?: AudioMeta;
+	document?: RomDocument;
 	image?: ImgMeta;
 	imageName?: string;
 	texture?: TextureMeta;
@@ -52,8 +53,7 @@ export function romAssetSymbolName(type: string, id: string): string {
 function assetIsPublicRomPayload(asset: RomAsset): asset is RomAsset & { start: number; end: number } {
 	return asset.start !== undefined
 		&& asset.type !== 'lua'
-		&& asset.type !== 'code'
-		&& asset.type !== 'romlabel';
+		&& asset.type !== 'code';
 }
 
 export function collectRomAssetSymbols(
@@ -64,7 +64,7 @@ export function collectRomAssetSymbols(
 	const names = new Map<string, string>();
 	for (let index = 0; index < assetList.length; index += 1) {
 		const asset = assetList[index];
-		if (!asset.imgmeta && !assetIsPublicRomPayload(asset)) {
+		if (!asset.document && !asset.imgmeta && !assetIsPublicRomPayload(asset)) {
 			continue;
 		}
 		const payloadId = asset.payload_id === undefined ? defaultPayloadId : asset.payload_id;
@@ -81,6 +81,7 @@ export function collectRomAssetSymbols(
 			name,
 			geometryBytes: asset.geometryBytes,
 			audio: asset.audiometa,
+			document: asset.document,
 			image: asset.imgmeta,
 			imageName: asset.imgmeta ? base : undefined,
 			texture: asset.texturemeta,
@@ -97,42 +98,20 @@ export function collectRomAssetSymbols(
 
 export function buildRomAssetSymbolModuleSourceFromSymbols(symbols: ReadonlyArray<RomAssetSymbol>): string {
 	const lines = ['module<const>', 'local assets<const> = {'];
-	// A source relink sees TOC order, not scan order. Keep the same indices
-	// as AEM cooking; event merge precedence follows the physical TOC.
 	let imageGeometryBytes = 0, shapeGeometryBytes = 0;
-	const audio = new Map<string, RomAssetSymbol>();
-	const maps: Array<AssetToken & { name: string }> = [];
 	for (const symbol of symbols) {
+		if (symbol.document) continue;
 		const name = symbol.name;
 		if (symbol.geometryBytes !== undefined) {
 			if (symbol.image) imageGeometryBytes = Math.max(imageGeometryBytes, symbol.geometryBytes);
 			else shapeGeometryBytes = Math.max(shapeGeometryBytes, symbol.geometryBytes);
 		}
 		lines.push(`	${name}_addr = ${symbol.address},`, `	${name}_len = ${symbol.byteLength},`);
-		if (symbol.assetType === 'aem') maps.push({ ...hashAssetId(symbol.assetId), name });
-		if (symbol.assetType === 'audio') audio.set(symbol.assetId, symbol);
 	}
 	lines.push(`	image_geometry_bytes = ${imageGeometryBytes},`, `	shape_geometry_bytes = ${shapeGeometryBytes},`, '}');
 	emitGxRecords(symbols, lines);
-	// References go through the exported table so the same link expression
-	// patches both ordinary operands and words in these spans.
-	if (maps.length) {
-		const addresses = maps.sort(compareAssetTokens).map(m => `assets.${m.name}_addr`);
-		lines.push(`rodata event_maps: word[] = { ${addresses.join(', ')} }`);
-		if (audio.size) {
-			const slots = { sfx: 0, music: 1, ui: 3 };
-			lines.push('rodata streams: word[] = {');
-			for (const id of audioStreamIndices(audio.keys()).keys()) {
-				const symbol = audio.get(id)!;
-				const meta = symbol.audio!;
-				lines.push(`	assets.${symbol.name}_addr, assets.${symbol.name}_len, ${meta.priority}, ${slots[meta.audiotype]},`);
-			}
-			lines.push('}');
-		}
-	}
-	lines.push(`assets.event_map_count = ${maps.length}`,
-		`assets.event_maps = ${maps.length ? 'event_maps' : '0'}`,
-		`assets.audio_streams = ${maps.length && audio.size ? 'streams' : '0'}`, 'return assets');
+	emitRomDocuments(symbols, lines);
+	lines.push('return assets');
 	return lines.join('\n');
 }
 
@@ -142,7 +121,7 @@ export function buildRomAssetAddressLinkValuesFromSymbols(
 	const values = new Map<string, number>();
 	for (let index = 0; index < symbols.length; index += 1) {
 		const symbol = symbols[index];
-		values.set(`${symbol.name}_addr`, symbol.address);
+		if (!symbol.document) values.set(`${symbol.name}_addr`, symbol.address);
 	}
 	return values;
 }
@@ -150,7 +129,7 @@ export function buildRomAssetAddressLinkValuesFromSymbols(
 /** Before image layout, payload addresses in either domain may belong to the relocatable tail. */
 export function buildPossibleRomAssetAddressLinkExports(symbols: ReadonlyArray<RomAssetSymbol>): ReadonlySet<string> {
 	const exports = new Set<string>();
-	for (const symbol of symbols) exports.add(`${symbol.name}_addr`);
+	for (const symbol of symbols) if (!symbol.document) exports.add(`${symbol.name}_addr`);
 	return exports;
 }
 
@@ -174,19 +153,9 @@ export function buildRelocatableRomAssetSymbolModule(
 	};
 }
 
-/*
-	ROM asset-symbol module (the `bmsx/assets` const module ABI)
-
-	- This is a generated build/link product, not a hand-written cartlib module. Every
-		symbol is a per-asset ROM address/length resolved at pack/link time.
-	- The generated module exports addresses and lengths by name. Ordered
-		collections are raw linked spans, not runtime tables.
-	- The compiler therefore treats `bmsx/assets` as a const module: the
-		return table is a compile-time export descriptor, never a runtime table. Stable
-		values and all payload lengths are folded normally; addresses in the current
-		image's tail are relocated after executable layout in either ROM domain. The
-		module emits no proto, global slots, `require` call or runtime table construction.
-*/
+/** The export descriptor is compile-time only. Escaping tables and typed
+ * storage live in the BLua image; relocatable payload addresses are bound
+ * after executable layout. No module initializer runs in the guest. */
 export function buildRomAssetSymbolModuleSource(assetList: ReadonlyArray<RomAsset>): string {
 	const symbols = collectRomAssetSymbols(assetList, 'cart');
 	return buildRomAssetSymbolModuleSourceFromSymbols(symbols);

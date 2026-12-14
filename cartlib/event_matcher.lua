@@ -1,5 +1,5 @@
 -- Matcher definitions are admission data. Each definition compiles into one
--- short-circuit firmware closure so event dispatch never walks its structure or
+-- short-circuit guest closure so event dispatch never walks its structure or
 -- calls a tree of predicate closures.
 local emit<const> = lua_compiler.function_builder
 
@@ -116,6 +116,8 @@ emit_matcher = function(fn, matcher)
 	end
 	emit.join(fn, exits)
 end
+
+event_matcher.emit = emit_matcher
 
 function event_matcher.compile(matcher)
 	if not matcher then return always_matches end

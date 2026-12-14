@@ -1,6 +1,5 @@
 local world_object<const> = require('cartlib/world/world_object')
 local assets<const> = require('bmsx/assets')
-local bin<const> = require('cartlib/bin')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local gameplay_clock<const> = require('cartlib/clock').gameplay
@@ -38,7 +37,7 @@ local preserve_line_spacing<const> = function(text)
 	return string.gsub(text, source_line_break, rendered_line_break)
 end
 
-local quiz_data<const> = bin.decode(assets.data_quiz_addr, 'quiz')
+local quiz_data<const> = assets.data_quiz
 controller.intro_text = preserve_line_spacing(table.concat(quiz_data.intro, source_line_break))
 controller.complete_text = preserve_line_spacing(table.concat(quiz_data.complete, source_line_break))
 

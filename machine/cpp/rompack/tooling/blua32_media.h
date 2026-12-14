@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rompack/toc.h"
+#include "rompack/tooling/toc.h"
 #include "rompack/tooling/blua32_image.h"
 #include "spec/blua32/execution_domain.h"
 #include "rompack/tooling/blua32_symbols.h"

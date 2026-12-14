@@ -27,7 +27,7 @@ import {
 	type CartRomHeader,
 } from '../../machine/ts/rompack/format';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import type { RomTocEntry } from '../../machine/ts/rompack/toc';
+import type { RomTocEntry } from '../../toolchain/ts/rompack/toc';
 
 export const ROM_MANIFEST_ASSET_ID = '__rom_manifest__';
 export const ROM_MANIFEST_SOURCE_PATH = 'manifest.rommanifest';

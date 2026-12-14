@@ -1,5 +1,5 @@
 import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
-import { createFsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
+import { createFsmStatePath } from '../../../language/cartlib/fsm_state_path';
 import { LuaSyntaxKind, type LuaStringLiteralExpression } from '../../../../toolchain/ts/lua/syntax/ast';
 import type { BehaviorSourceDocument } from './model';
 import type { StateMachineScope, StateMachineSourceDefinition, StateMachineSourceOutcome,

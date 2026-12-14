@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/primitives.h"
-#include "spec/bmsx/rom_toc.h"
+#include "rompack/tooling/toc_format.h"
 #include <optional>
 #include <span>
 #include <string>
@@ -18,9 +18,7 @@ enum class AssetType : u32 {
 	Data = ROM_TOC_ASSET_TYPE_DATA,
 	Bin = ROM_TOC_ASSET_TYPE_BIN,
 	CollisionShape = ROM_TOC_ASSET_TYPE_COLLISION_SHAPE,
-	Romlabel = ROM_TOC_ASSET_TYPE_ROMLABEL,
 	Model = ROM_TOC_ASSET_TYPE_MODEL,
-	Aem = ROM_TOC_ASSET_TYPE_AEM,
 	Lua = ROM_TOC_ASSET_TYPE_LUA,
 	Code = ROM_TOC_ASSET_TYPE_CODE,
 };

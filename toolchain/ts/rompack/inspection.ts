@@ -1,5 +1,5 @@
 import type { CartRomHeader } from '../../../machine/ts/rompack/format';
-import type { AssetType } from '../../../machine/ts/rompack/toc';
+import type { AssetType } from './toc';
 import type { RomAsset } from './assets';
 import { BLUA32_IMAGE_ID } from './blua32_image';
 

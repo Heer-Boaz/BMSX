@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { LuaSyntaxError } from '../../toolchain/ts/lua/errors';
-import { decodeRomToc } from '../../machine/ts/rompack/toc';
+import { decodeRomToc } from '../../toolchain/ts/rompack/toc';
 import { layoutRomAssetPayloads } from '../../toolchain/ts/rompack/asset_layout';
 import { parseBlua32SourceModules } from '../../toolchain/ts/rompack/blua32_image_builder';
 import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';

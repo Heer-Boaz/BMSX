@@ -3,7 +3,7 @@ import type { ModuleAliasTarget } from '../../../../../../toolchain/ts/lua/seman
 import { type CartLintContext } from '../../../../lua_rule';
 import { type LintRuleName } from '../../../../rule';
 
-export type CartLintProfile = 'cart' | 'bios';
+export type CartLintProfile = 'cart' | 'general';
 
 export type CartLintSuppressionRange = {
 	readonly startLine: number;

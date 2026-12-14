@@ -1,5 +1,4 @@
 local assets<const> = require('bmsx/assets')
-local bin<const> = require('cartlib/bin')
 local fixture<const> = require('tests/carts/nemesis_s/fixture')
 
 local check_water_window<const> = function(tiles, authored, phase, first, count, paint_x, paint_y, paint)
@@ -38,7 +37,7 @@ return { kind='integration', tests={
         pilot.body_collider:set_enabled(false)
         stage.state_machines:set_enabled(false)
         local tiles<const>, water<const> = stage.stage_tiles, stage.water
-        local authored<const> = bin.decode(assets.data_nemesis_s_stage_addr,'authored water test')
+        local authored<const> = assets.data_nemesis_s_stage
         local spec<const> = authored.water_animation
         local count<const> = stage.tile_columns + 2
         local first_wet, first_row = tiles.columns, spec.first_row

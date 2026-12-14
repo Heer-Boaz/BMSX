@@ -7,7 +7,7 @@ events:
                       node_id: after_combat_heer_later
               go:
                   music_transition:
-                      audio_id: m11
+                      audio: { $asset: audio:m11 }
                       sync: immediate
                       fade_ms: 250
             - when:
@@ -15,7 +15,7 @@ events:
                       node_id: [after_combat_wekker, after_combat_huiswerkberg, after_combat_spiegel, intro, overgang_monday]
               go:
                   music_transition:
-                      audio_id: m05
+                      audio: { $asset: audio:m05 }
                       sync: immediate
                       fade_ms: 250
             - when:
@@ -23,7 +23,7 @@ events:
                       node_id: [title, igor, igor_choice, overgang_ordeel_des_sints, ending, theend]
               go:
                   music_transition:
-                      audio_id: m02
+                      audio: { $asset: audio:m02 }
                       sync: immediate
                       fade_ms: 250
             - when:
@@ -31,7 +31,7 @@ events:
                       node_id: [overgang_monday_middag, overgang_tuesday_afternoon, overgang_wednesday_morning, overgang_wednesday_afternoon, overgang_toets, overgang_thursday_afternoon]
               go:
                   music_transition:
-                      audio_id: m12
+                      audio: { $asset: audio:m12 }
                       sync: immediate
                       fade_ms: 250
             - when:
@@ -39,7 +39,7 @@ events:
                       node_id: [overgang_monday_evening, overgang_monday_night, overgang_tuesday_evening, overgang_tuesday_night, overgang_wednesday_evening, overgang_wednesday_night, overgang_thursday_evening]
               go:
                   music_transition:
-                      audio_id: m04
+                      audio: { $asset: audio:m04 }
                       sync: immediate
                       fade_ms: 250
             - when:
@@ -47,7 +47,7 @@ events:
                       node_id: overgang_tuesday_morning
               go:
                   music_transition:
-                      audio_id: m06
+                      audio: { $asset: audio:m06 }
                       sync: immediate
                       fade_ms: 250
             - when:
@@ -55,7 +55,7 @@ events:
                       node_id: [overgang_thursday_morning, overgang_classic_toetsdag]
               go:
                   music_transition:
-                      audio_id: m08
+                      audio: { $asset: audio:m08 }
                       sync: immediate
                       fade_ms: 100
 
@@ -67,7 +67,7 @@ events:
                       node_id: [combat_wekker, combat_huiswerkberg]
               go:
                   music_transition:
-                      audio_id: m16
+                      audio: { $asset: audio:m16 }
                       sync: immediate
                       fade_ms: 50
             - when:
@@ -75,7 +75,7 @@ events:
                       node_id: combat_spiegel
               go:
                   music_transition:
-                      audio_id: m35
+                      audio: { $asset: audio:m35 }
                       sync: immediate
                       fade_ms: 50
             - when:
@@ -83,7 +83,7 @@ events:
                       node_id: combat_heer_later
               go:
                   music_transition:
-                      audio_id: m10
+                      audio: { $asset: audio:m10 }
                       sync: immediate
                       fade_ms: 50
 
@@ -92,7 +92,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: m17
+                      audio: { $asset: audio:m17 }
                       sync: immediate
                       fade_ms: 150
 
@@ -100,5 +100,5 @@ events:
         channel: ui
         rules:
             - go:
-                  audio_id: stat_ping
+                  audio: { $asset: audio:stat_ping }
                   priority: 1

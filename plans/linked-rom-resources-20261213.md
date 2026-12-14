@@ -561,3 +561,44 @@ snapshot at step 590 and dropping the last input produced identical images
 for **all 600** old steps 600–1,199 vs new 601–1,200. No CPU grant changes.
 The third Pietious collection occurred at step 124 instead of 773 on the
 original inputs: do not interpret the lower mean as retained savings.
+
+## Separation of resource linking and guest policy, 2026-12-14
+
+The original path mixed several owners: the packer cooked AEM and
+Pietious, linted library code as BIOS, and shipped the scenario runner
+from cartlib. The symbol generator assigned stream indices and slots;
+the guest decoded object graphs and rebuilt references. Browser boot
+decoded the directory just to look for an optional label.
+
+* BLua32 and the machine need no new instruction, service, object kind or
+  directory lookup. Executable YAML/JSON inputs become static values in
+  the existing asset module. An escaping table uses immutable ROM storage.
+  A cartridge without an executable still has ordinary binary payloads.
+  As in [Butano](https://github.com/GValiente/butano/blob/master/butano/include/bn_sprite_item.h)
+  and [FlatBuffers](https://github.com/google/flatbuffers/blob/master/include/flatbuffers/table.h),
+  the live object need not reconstruct an owned copy of its description.
+* Strings stay strings. A singleton `{ $asset: audio:shot }` binds by kind
+  and original ID. A preset can be shared as
+  `modulation_params: { $asset: "data:presets#filter.soft" }`.
+  Image/texture references select the GX record, other binary resources
+  use a linked span. The linker resolves addresses inside typed storage.
+  `name.group.yaml` contributes to `assets.groups.group` in token order.
+* Only the Lua library interprets the `aem` group. It compiles conditional
+  selection at admission through the BIOS function builder. Routing,
+  modulation, filters and mutable playback state stay in the guest.
+  Studio recognizes the editor by suffix. The packer checks references,
+  not the former AEM-specific authoring rules.
+* The workspace lists optional Lua roots in `lua-libraries.json`. Literal
+  imports select build inputs. Debug test dependencies stay source-only
+  unless reached by the program. Lint is independent:
+  `npm run lint:lua -- general cartlib` or `npm run lint:lua -- cart carts/pietious`.
+* Pietious owns its generated art palette, variants and row tape. After
+  editing castle_map.yaml run `npx tsx carts/pietious/dev/tools/terrain.ts`;
+  verify both outputs with
+  `npm run test:exec -- tsx carts/pietious/dev/tools/terrain.ts --check`.
+  Room templates still implement gameplay; the stage tape remains separate
+  from stage configuration.
+* BTOC is tooling, not a machine specification. Neither AEM nor cartridge
+  labels are asset kinds. No PNG prefix, browser label scan or replacement
+  metadata. Studio, relinking and native diagnostics still use the packaged
+  index. The separate package/monitor decision remains open.

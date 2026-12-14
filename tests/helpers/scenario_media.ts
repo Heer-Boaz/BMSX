@@ -116,7 +116,7 @@ export async function buildScenarioMediaFixture(
 	};
 	const frameworkAssets: RomAsset[] = [];
 	for (const name of ['context', 'execution']) {
-		frameworkAssets.push({ resid: `cartlib/testing/${name}`, type: 'lua', buffer: await readFile(`cartlib/testing/${name}.lua`), source_path: `cartlib/testing/${name}.lua`, normalized_source_path: `cartlib/testing/${name}.lua` });
+		frameworkAssets.push({ resid: `tests/guest/${name}`, type: 'lua', buffer: await readFile(`tests/guest/${name}.lua`), source_path: `tests/guest/${name}.lua`, normalized_source_path: `tests/guest/${name}.lua` });
 	}
 	const cartAssets = [
 		...frameworkAssets,
