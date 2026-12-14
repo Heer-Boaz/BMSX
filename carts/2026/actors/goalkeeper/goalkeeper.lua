@@ -40,7 +40,7 @@ function goalkeeper_actor.register()
 		components = {
 			bt_component.factory('goal_defence'),
 			timeline_component.new,
-			fsm_component.factory({'goalkeeping'}),
+			fsm_component.factory({'goalkeeping','celebration'}),
 			actioneffect_component.factory({state.effects.pickup,state.effects.power_contact}),
 		},
 		defaults = {

@@ -1,5 +1,4 @@
 local clock<const> = require('cartlib/clock')
-local actors<const> = require('game/goal_actors')
 local net<const> = require('game/goal_net')
 local geo<const> = require('game/geometry')
 local camera<const> = require('video/camera')
@@ -38,13 +37,15 @@ local advance<const> = function(match)
 			footballer.state_machines:update_clock(clock.gameplay)
 			if footballer:has_tag('finishing_action') then footballer:publish_pose() end
 			if footballer==owner then busy=footballer:has_tag('taking_goal_kick') end
-			if part and part.update then part.update(footballer,match,part) end
+			if part and part.role then footballer.state_machines:dispatch('perform') end
 		elseif footballer.assignment then
 			footballer:advance_assignment(match)
 			if footballer==owner then busy=footballer.assignment~=nil end
-		elseif part and part.update then
-			if part.update==actors.begin and footballer:resume_action(match) then footballer:publish_pose()
-			else part.update(footballer,match,part) end
+		elseif part and part.role then
+			if footballer:resume_action(match) then footballer:publish_pose()
+			else footballer.state_machines:dispatch('perform') end
+		elseif part and part.director.active_frame_work then
+			part.director:update()
 		else
 			local moving<const> = footballer:resume_action(match)
 			if footballer==owner then busy=moving end

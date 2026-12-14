@@ -40,7 +40,7 @@ function footballer_actor.register()
 		class = footballer_actor,
 		components = {
 			timeline_component.new,
-			fsm_component.factory({'duel','field_restart'}),
+			fsm_component.factory({'duel','field_restart','celebration'}),
 		},
 		defaults = {
 			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face='idle',
