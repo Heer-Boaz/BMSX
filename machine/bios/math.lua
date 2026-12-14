@@ -83,8 +83,14 @@ local min<const> = function(first, ...)
 	if first == nil then
 		error('min expects at least one argument.')
 	end
+	local count<const> = select('#', ...)
+	if count == 1 then
+		local second<const> = ...
+		if second < first then return second end
+		return first
+	end
 	local result = first
-	for index = 1, select('#', ...) do
+	for index = 1, count do
 		local value<const> = select(index, ...)
 		if value < result then
 			result = value
@@ -97,8 +103,14 @@ local max<const> = function(first, ...)
 	if first == nil then
 		error('max expects at least one argument.')
 	end
+	local count<const> = select('#', ...)
+	if count == 1 then
+		local second<const> = ...
+		if second > first then return second end
+		return first
+	end
 	local result = first
-	for index = 1, select('#', ...) do
+	for index = 1, count do
 		local value<const> = select(index, ...)
 		if value > result then
 			result = value

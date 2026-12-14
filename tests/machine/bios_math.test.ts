@@ -19,8 +19,10 @@ const NEAR = 'local function near(a, b) return math.abs(a - b) <= 1e-5 * math.ma
 check('integers and rounding', [
 	['floor and ceil give an Integer when it fits', `return math.floor(3.7), math.floor(-3.7), math.ceil(3.2), math.ceil(-3.2), math.floor(5), math.floor(1e20), math.ceil(-0.5) == 0`,
 		[3, -4, 4, -3, 5, float(1e20), true]],
-	['abs, max and min keep the type of their result', `return math.abs(-5), math.abs(-2.5), math.abs(3), math.max(1, 5, 3), math.max(1, 2.5), math.min(4, -1, 2), math.min(1.5, 2), (pcall(math.max))`,
-		[5, float(2.5), 3, 5, float(2.5), -1, float(1.5), false]],
+	['abs, max and min keep the type of their result', `return math.abs(-5), math.abs(-2.5), math.abs(3),
+		math.max(1, 5, 3), math.max(1, 2.5), math.min(4, -1, 2), math.min(1.5, 2),
+		math.max(2, 2.0), math.min(2.0, 2), math.min(3), (pcall(math.max)), (pcall(math.min, 3, nil))`,
+		[5, float(2.5), 3, 5, float(2.5), -1, float(1.5), 2, float(2), 3, false, false]],
 	['fmod rounds toward zero, unlike %', `return math.fmod(7, 3), math.fmod(-7, 3), math.fmod(7, -3), -7 % 3, math.fmod(5.5, 2), math.fmod(-5.5, 2), (pcall(math.fmod, 1, 0)), math.fmod(1, 0.0) ~= math.fmod(1, 0.0)`,
 		[1, -1, 1, 2, float(1.5), float(-1.5), false, true]],
 	['modf splits a number into its whole part and its fraction', `local whole, fraction = math.modf(3.75)
