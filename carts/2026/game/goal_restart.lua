@@ -114,20 +114,7 @@ local advance<const> = function(match)
 		ball.parked=false
 		if not celebration.spotted then ball:advance(match.tick+match.field_clock);net.advance(match.net,ball) end
 	end
-	if advance_sequence(match,busy) then
-		celebration.active=true
-		celebration.barrier=scoreboard.kind==routines.quartet and -1 or 0
-		for index=1,22 do
-			local footballer<const> = match.players[index]
-			if footballer.is_goalkeeper and footballer.side~=scoreboard.side then
-				-- 12eb0 retains the stripped keeper on the pitch until play resumes.
-				footballer.state_machines:dispatch('conceded')
-			elseif not footballer.sent_off and (not footballer.is_goalkeeper or footballer==owner) then
-				actors.queue(footballer,match)
-			end
-		end
-		if scoreboard.kind~=routines.own_goal then actors.begin(owner,match,owner.celebration) end
-	end
+	if advance_sequence(match,busy) then actors.cast(match) end
 	local clip<const> = scoreboard.presentation
 	if clip and clip.ended and clip.id~='kickoff' and not celebration.active then
 		if not celebration.spotted then

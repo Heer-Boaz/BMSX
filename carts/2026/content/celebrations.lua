@@ -1,11 +1,19 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
+local motion<const> = require('game/celebration_motion')
 local kit<const> = require('content/footballer_poses')
 
 -- Discrete poses: {turns, offset within the chosen strip}. Compile the
 -- holds to keyframes once; every participant has an independent playhead.
-local pose_path<const> = {'celebration','pose'}
-local strip<const> = function(poses,first)
+local body<const> = function(player,offset)
+	player.graphic=player.celebration.base+offset
+end
+
+local prop<const> = function(player,offset)
+	player.prop=player.celebration.prop+offset
+end
+
+local strip<const> = function(poses,first,show,move)
 	local keys<const> = {}
 	local duration=0
 	for i=first or 1,#poses do
@@ -14,7 +22,50 @@ local strip<const> = function(poses,first)
 		duration=duration+pose[1]
 	end
 	return {phase='physical',clock_source=clock.manual,frames=timeline.range(duration),
-		tracks={{kind='value',interpolation='step',path=pose_path,keys=keys}}}
+		apply=move,tracks={{kind='value',interpolation='step',apply=show or body,keys=keys}}}
+end
+
+-- 247b6/248ac: the prop is a separate track. The body follows a
+-- distance-based stride or a ballistic arc, not the prop's frame rate.
+local wave_step<const> = function(player)
+	motion.stride(player,28,kit.lap,80)
+	player.x=player.x+player.celebration.dx
+end
+
+local jump_speed<const> = 16
+local jump_turns<const> = 2*jump_speed+1
+local jump_step<const> = function(player,frame)
+	local turn<const> = frame+1
+	local height<const> = turn*(jump_turns-turn)//2
+	local pose<const> = turn>jump_speed+1 and 16 or 8
+	player.z,player.draw_z=height,height
+	player.graphic=kit.lap+pose+(((player.facing+16)&255)>>5)
+	player.x=player.x+player.celebration.dx
+end
+
+-- The horizontal step is truncated once, at takeoff. The final snap
+-- to the partner's mark belongs to the landing, not to the airborne clip.
+local leap_turns<const> = 24
+local leap<const> = function(player,frame)
+	local part<const>,turn<const> = player.celebration,frame+1
+	player.x=(part.launch_x+part.vx*turn)//65536
+	player.y=(part.launch_y+part.vy*turn)//65536
+	local height<const> = (0xd0000*turn-0xe000*(turn*(turn-1)//2))//65536
+	player.z,player.draw_z,player.graphic=height,height,part.base
+end
+
+-- 24dde: retain the subpixel velocity from the run. Only the sliding
+-- part moves the mark chased by the other players.
+local slide_drag_turns<const> = 48
+local slide_step<const> = function(player,frame)
+	if frame>slide_drag_turns then return end
+	local group<const> = player.scene.members.match.restart
+	if frame==slide_drag_turns then group.raised=true;return end
+	local route<const> = player.route
+	route.fx,route.fy=route.fx+route.vx,route.fy+route.vy
+	route.vx,route.vy=route.vx-route.vx//32,route.vy-route.vy//32
+	player.x,player.y=route.fx//65536,route.fy//65536
+	group.x,group.y=player.x,player.y
 end
 
 -- 2498a: the scorer already held the opening pose at the meeting point.
@@ -31,9 +82,10 @@ rodata pace_variation: i16[] = {-2,-1,0,1,2,-2,-1,0,1,2,-2,-1,0,1,2,0}
 return {
 	lineup_x=lineup_x,quartet_xy=quartet_xy,pace_variation=pace_variation,
 	lineup_y=0x100,lineup_hold=68,own_goal_hold=420,
-	slide_drag_turns=48,slide_lift=0x24d92, -- 24e0a: the latched animation PC is the initial vertical velocity
+	slide_lift=0x24d92, -- 24e0a: the latched animation PC is the initial vertical velocity
 	jumping_laps=3,running_laps=4,
-	partner_x=0x1100,partner_y=0x1500,leap_turns=24,leap_speed=0xd0000,gravity=0xe000,
+	partner_x=0x1100,partner_y=0x1500,leap_turns=leap_turns,
+	leap={phase='physical',clock_source=clock.manual,frames=timeline.range(leap_turns),apply=leap},
 	-- 24eae: DBRA counts include the turn that issues the pose.
 	late_lead=strip({{9,0},{61,1},{16,2},{16,3},{16,4},{16,5},{16,6},{106,7},{8,8},{8,9},{8,10}}),
 	-- 24954 and 249d2
@@ -48,11 +100,12 @@ return {
 	slide=strip({
 		{8,0},{88,1},{7,2},{34,3},{4,4},{4,5},{18,6},{4,5},{4,4},{18,3},
 		{4,4},{4,5},{18,6},{4,5},{4,4},{18,3},{4,4},{4,5},{70,6},{4,5},{4,4},{20,3},
-		{7,2},{7,7},{7,8},{7,9},
-	}),
-	-- 24894 and 247ac: the jumping prop is cut short on landing.
-	wave=strip({{1,0},{1,1},{1,2},{1,3},{1,4},{27,5},{1,4},{1,3},{1,2},{1,1},{10,0}}),
-	jump=strip({{5,0},{5,1},{5,2},{5,3},{127,4}}),
+		-- 24dde consumes the seventh turn of the last cel on the run home.
+		{7,2},{7,7},{7,8},{6,9},
+	},1,body,slide_step),
+	-- 24894 and 247ac: the last prop drawing lasts until landing.
+	wave=strip({{1,0},{1,1},{1,2},{1,3},{1,4},{27,5},{1,4},{1,3},{1,2},{1,1},{10,0}},1,prop,wave_step),
+	jump=strip({{5,0},{5,1},{5,2},{5,3},{jump_turns-20,4}},1,prop,jump_step),
 	-- 173d4: the kneeling hold between these two strips ends on team release.
 	sink=strip({{16,kit.skid_recovery}}),
 	rise=strip({{8,kit.skid_recovery},{8,kit.skid_recovery+8}}),

@@ -109,7 +109,7 @@ local award<const> = function(match,tick)
 	end
 	match.net.zone=0x87;match.phase=match_phase.goal_celebration;match.cheer=0 -- 16e4e starts task 35
 	match.restart={net_ticks=30,scorer_ready=false,started=false,active=false,pending=0,back=0,wide=0,raised=false,barrier=0,row=0,
-		x=0,y=0,delay=-2,spotted=false,partner=nil,pair_ready=false,pair_wait=true,paired=false}
+		x=0,y=0,delay=-2,spotted=false,partner_ready=false}
 	s.zoom=-1;s.last_zoom=-1;s.large=false
 	for team=0,1 do match.teams[team].goalkeeper.state_machines:dispatch('goal') end
 end

@@ -1,3 +1,4 @@
+local goal_clips<const> = require('content/goal_presentation')
 local world<const> = require('cartlib/world/world')
 local start<const> = require('tests/cabinet_start').start
 local play<const> = require('tests/field_driver').play
@@ -39,9 +40,14 @@ return {kind='integration',tests={
 			return tournament.current.score.panels[0].frame~=-1 and tournament.current.score.panels[1].frame~=-1
 		end,260)
 		assert(tournament.current.score.goals[0]==1 and tournament.current.score.goals[1]==0)
+		t:wait_until('coach portraits past the fade',function()
+			return tournament.current.score.presentation.head>=goal_clips.coaches_at+48
+		end,120)
+		t:capture('goal celebration with both coaches')
 		t:wait_until('one-nil on the sliding scoreboard',function()
 			return tournament.current.score.large and tournament.current.score.slide==0
 		end,300)
+		t:capture('scorer and teammates at one-nil')
 		local game<const>,seconds<const>,minutes<const> = tournament.current,tournament.current.score.seconds,tournament.current.score.minutes
 		t:wait_until('players ready for the conceding kickoff',function()
 			return game.score.presentation.id=='kickoff' and game.score.caption==2

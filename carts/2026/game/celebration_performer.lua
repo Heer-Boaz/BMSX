@@ -23,26 +23,29 @@ local chase<const> = function(player,match,part,arrive,heading,control,speed,orb
 	motion.advance(player,match)
 end
 
--- Keep only one pose transport per performer. Shared definitions compile
--- once; repeated laps rewind the same transport.
-local play<const> = function(player,part,clip)
+-- The completion runs in the player's slot. A transition may start a
+-- second clip here; only its first sample belongs to this turn.
+local clip_finished<const> = function(player,next_action)
+	next_action(player,player.scene.members.match,player.celebration)
+end
+
+local advance_clip<const> = function(player)
+	player.timelines:advance('celebration')
+end
+
+local play<const> = function(player,part,clip,after)
 	if part.clip~=clip then
 		player.timelines:register('celebration',clip)
 		part.clip=clip
 	end
-	return player.timelines:play('celebration')
+	part.update=advance_clip
+	player.timelines:play('celebration',nil,clip_finished,after)
 end
 
-local posing<const> = function(player,match,part)
-	if player.timelines:advance('celebration').ended then part.after_pose(player,match,part)
-	else player.graphic=part.base+part.pose end
-end
-
-local pose<const> = function(player,part,clip,base,after_pose)
+local pose<const> = function(player,part,clip,base,after)
 	player.layer2,player.layer3=0,0
-	part.update,part.base,part.after_pose=posing,base,after_pose
-	play(player,part,clip)
-	player.graphic=base+part.pose
+	part.base=base
+	play(player,part,clip,after)
 end
 
 -- 9d9e: re-enter the player's field task, not a new exhibition record.
@@ -74,6 +77,21 @@ local return_home<const> = function(player,match,part)
 	player.scene_step,player.scene_frac=0,0
 	local lineup<const> = match.score.kind==routines.lineup
 	travel(player,match,part,at_home,x,y,28,not lineup and 0x308,true,not lineup and player~=match.owner)
+end
+
+-- 2505c / 2501c: release the group; task 7 now moves the ball record
+-- (the camera subject) towards the centre while the players run home.
+local finish<const> = function(player,match,part)
+	local group<const>,camera<const> = match.restart,match.tracking
+	group.active=false;group.back=64;group.wide=0
+	if match.score.kind~=routines.lineup then camera.angle,camera.focal=192,600 end
+	match.ball.parked=true
+	group.from_angle,group.from_focal=camera.angle<<16,camera.focal<<16
+	group.from_x,group.from_y=player.x<<16,player.y<<16
+	group.step_x,group.step_y=(-player.x)<<10,(0xe80-player.y)<<10
+	group.step_angle,group.step_focal=(128-camera.angle)<<10,(344-camera.focal)<<10
+	camera.lock=match.ball;camera.locked=true
+	return_home(player,match,part)
 end
 
 -- 173d4..174d0: the conceding side steers towards its formation with
@@ -151,4 +169,4 @@ local defeated<const> = function(player,match,part)
 	end
 end
 
-return {travel=travel,chase=chase,play=play,pose=pose,return_home=return_home,defeated=defeated}
+return {finish=finish,travel=travel,chase=chase,play=play,pose=pose,return_home=return_home,defeated=defeated}

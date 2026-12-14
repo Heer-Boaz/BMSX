@@ -3,6 +3,7 @@ local assign<const> = require('game/controls').assign
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
+local routines<const> = require('rules/celebration')
 local restart<const> = require('game/goal_restart')
 local score<const> = require('game/score')
 local net<const> = require('game/goal_net')
@@ -105,10 +106,21 @@ local compare<const> = function(t,f,kind,prior)
 	m.rng=f.rng;m.tick=f.start-0x94e
 	local run,pose,lens,pan,centre,homes=0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5
 	local active,spot,display=0,0,0
+	local prop_turns,airborne,top,joined=0,0,0,0
 	local bench,staff=0x811c9dc5,0x811c9dc5
 	for tick=f.start,e[4]+150 do
 		if (tick-f.start)%40==0 then t:wait_ticks(1) end
 		match.advance(m,0)
+		if kind==routines.jumping or kind==routines.running then
+			if owner.prop then
+				prop_turns=prop_turns+1
+				top=math.max(top,owner.draw_z)
+			elseif owner.draw_z>0 then airborne=airborne+1 end
+			local partner<const> = m.restart.partner
+			if partner and owner.x==partner.x and owner.y==partner.y and owner.draw_z==0 then
+				joined=joined+1
+			end
+		end
 		if f==france and kind==4 then
 			-- 17118 / 171da on a paid World game. Neither boundary
 			-- coincides with starting or stopping the large score slide.
@@ -158,6 +170,15 @@ local compare<const> = function(t,f,kind,prior)
 				local a<const> = m.players[i]
 				if a.slot~=10 then homes=(homes~(a.x&65535))*16777619;homes=(homes~(a.y&65535))*16777619 end
 			end
+			if kind==routines.jumping or kind==routines.running then
+				if kind==routines.jumping then
+					assert(prop_turns==3*33 and top==136,'jumping laps or prop duration')
+				else
+					assert(prop_turns==4*46 and top==0,'running laps or prop duration')
+				end
+				assert(airborne==24 and joined==260,'partner flight or landing hold')
+				assert(not owner.prop and owner.draw_z==0,'prop or altitude left after celebration')
+			end
 			assert(run==e[7] and pose==e[8],'scorer movement or gesture')
 			assert(lens==e[9] and pan==e[10],'camera tilt, focal distance or scroll')
 			assert(centre==e[11] and homes==e[12],'centre return or formation')
@@ -176,7 +197,30 @@ local compare<const> = function(t,f,kind,prior)
 	error('no kickoff')
 end
 return {kind='integration',phase_cycles={usa_row=203212800,french_touchline=203212800,third_personal_goal=203212800,sixth_personal_goal=203212800,late_lead=203212800,slide=203212800,
-	solo=203212800,jumping_pair=203212800,running_pair=203212800,own_goal=203212800},tests={
+	solo=203212800,jumping_pair=203212800,running_pair=203212800,unpaired_scorer=203212800,own_goal=203212800},tests={
+	unpaired_scorer=function(t)
+		t:wait_until('world started',function() return tournament~=nil end,100)
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0,t)
+		-- The last outfielder has no eligible teammate in a later slot.
+		local scorer<const> = m.players[10]
+		m.owner=scorer
+		m.ball.x,m.ball.y,m.ball.z=-0x1a03<<16,0xe00<<16,10<<16
+		m.ball.flags,m.ball.speed,m.ball.vz,m.ball.heading=0x3880,35,0xa9000,128
+		score.award(m,4)
+		assert(m.score.kind==routines.running)
+		local waving=0
+		for i=1,1800 do
+			if i%40==0 then t:wait_ticks(1) end
+			match.advance(m,0)
+			if scorer.prop then waving=waving+1 end
+			assert(not m.restart.partner and scorer.draw_z==0,'leap without a partner')
+			if m.phase==1 then
+				assert(waving==4*46 and not scorer.prop and m.restart.pending==0)
+				return
+			end
+		end
+		error('unpaired scorer did not release play')
+	end,
 	own_goal=function(t)
 		t:wait_until('world started',function() return tournament~=nil end,100)
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0,t)

@@ -2,7 +2,7 @@ local lead<const> = require('game/celebration_lead')
 local actor<const> = require('game/celebration_performer')
 local routines<const> = require('rules/celebration')
 local clips<const> = require('content/celebrations')
-local kit<const> = require('content/footballer_poses')
+local duet<const> = require('actors/celebration/duet')
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
 local s16<const> = require('game/words').signed16
@@ -70,40 +70,21 @@ end
 local function follow(player,match,part)
 	local group<const> = match.restart
 	if not group.active then actor.return_home(player,match,part)
-	elseif group.pair_wait and group.pair_ready then
+	elseif group.partner_ready then
 		local roll<const> = rng(match)
 		orbit(player,match,part,false,(((roll&255)~128)-128)*2,(((roll>>7)&511)~256)-256)
 	else pursue(player,match,part,follow,group.x+part.dx,group.y+part.dy,0x307,part.speed) end
 end
 
-local wait_pair<const> = function(player,match,part)
-	if not match.restart.paired and not match.restart.active then actor.return_home(player,match,part) end
-end
-
-local meet_partner<const> = function(player,match,part)
+local quartet_member<const> = function(player,match,part)
 	local group<const> = match.restart
-	if not group.pair_wait then actor.return_home(player,match,part);return end
-	group.pair_ready=true
-	group.x,group.y=player.x,player.y
-	player.graphic=player.x<0 and kit.pair_left+1 or kit.pair_right+1
-	part.update=wait_pair
+	local i<const> = 2*(3-player.role//3)
+	group.barrier=group.barrier-1
+	actor.travel(player,match,part,lead.quartet_arrival,quartet[i]*part.sign,quartet[i+1],25)
 end
 
--- 251c6: roles are assigned before sampling any variation. Each runner
--- completes its first bend before observing the scorer's signals.
 local teammate<const> = function(player,match,part)
 	local group<const>,kind<const> = match.restart,match.score.kind
-	if kind==routines.lineup then lead.lineup(player,match,part);return end
-	if player==group.partner then
-		actor.travel(player,match,part,meet_partner,clips.partner_x*part.sign,clips.partner_y,32)
-		return
-	end
-	if kind==routines.quartet and player.role%3==0 then
-		local i<const> = 2*(3-player.role//3)
-		group.barrier=group.barrier-1
-		actor.travel(player,match,part,lead.quartet_arrival,quartet[i]*part.sign,quartet[i+1],25)
-		return
-	end
 	local roll<const> = rng(match)
 	local dx<const> = ((roll&255)~128)-128
 	if kind==routines.late_lead then
@@ -122,22 +103,51 @@ local teammate<const> = function(player,match,part)
 	end
 end
 
+local own_goal_runner<const> = function(player,match,part)
+	part.runs=0
+	wander(player,match,part)
+end
+
+-- Assign roles before anyone rolls a movement variation. A queued
+-- player still finishes the contact action occupying his field slot.
+local role<const> = function(player,match)
+	local kind<const> = match.score.kind
+	if player.side~=match.score.side then return actor.defeated end
+	if kind==routines.own_goal then return own_goal_runner end
+	if player==match.owner then return lead.begin end
+	if player==match.restart.partner then return duet.partner end
+	if kind==routines.lineup then return lead.lineup end
+	if kind==routines.quartet and player.role%3==0 then return quartet_member end
+	return teammate
+end
+
 local begin<const> = function(player,match,part)
 	player.scene_frac,player.scene_step,player.layer2,player.layer3,player.draw_z=0,0,0,0,0
-	if player.side~=match.score.side then actor.defeated(player,match,part)
-	elseif match.score.kind==routines.own_goal then
-		part.runs=0
-		wander(player,match,part)
-	elseif match.owner==player then lead.begin(player,match,part)
-	else teammate(player,match,part) end
+	part.role(player,match,part)
 end
 
-local queue<const> = function(player,match)
-	if not player.celebration then player.celebration={} end
-	local part<const> = player.celebration
-	part.sign=player.side==0 and 1 or -1
-	part.update=begin
-	match.restart.pending=match.restart.pending+1
+local cast<const> = function(match)
+	local group<const>,score<const> = match.restart,match.score
+	group.active=true
+	group.barrier=score.kind==routines.quartet and -1 or 0
+	if score.kind==routines.running or score.kind==routines.jumping then
+		group.partner=duet.choose_partner(match)
+	end
+	for index=1,22 do
+		local player<const> = match.players[index]
+		if player.is_goalkeeper and player.side~=score.side then
+			-- 12eb0 retains the stripped keeper on the pitch until play resumes.
+			player.state_machines:dispatch('conceded')
+		elseif not player.sent_off and (not player.is_goalkeeper or player==match.owner) then
+			if not player.celebration then player.celebration={} end
+			local part<const> = player.celebration
+			part.sign=player.side==0 and 1 or -1
+			part.role=role(player,match)
+			part.update=begin
+			group.pending=group.pending+1
+		end
+	end
+	if score.kind~=routines.own_goal then begin(match.owner,match,match.owner.celebration) end
 end
 
-return {queue=queue,begin=begin}
+return {cast=cast,begin=begin}
