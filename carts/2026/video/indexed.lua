@@ -111,7 +111,7 @@ end
 
 local quad<const> = function(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,clut,mode)
 	if batch.word_count+10>batch.word_capacity then list.submit(batch);generation=generation+1 end
-	batch:mode(mode)
+	gp0.polygon_mode(batch,mode)
 	local p<const>: *word = batch.words+batch.word_count*4
 	p[0]=quad_color
 	p[1]=(x0&65535)|(y0<<16);p[2]=clut|gp0.uv(u0,v0)
@@ -159,7 +159,7 @@ local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror
 				local mode=tile_modes[page]
 				if u0>u1 then mode=mode|gp0.draw_mode_texture_rectangle_x_flip end
 				if v0>v1 then mode=mode|gp0.draw_mode_texture_rectangle_y_flip end
-				batch:mode(mode)
+				if mode ~= batch.draw_mode then batch:mode(mode) end
 				local p<const>: *word = batch.words+batch.word_count*4
 				p[0]=cell_color
 				p[1]=gp0.pair16(x0,y0);p[2]=clut|gp0.uv(u0,v0)
