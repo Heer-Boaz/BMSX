@@ -1,3 +1,4 @@
+local clips<const> = require('content/goal_presentation')
 local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local portraits<const> = require('content/portraits')
@@ -80,7 +81,7 @@ local draw<const> = function(batch,match,tint)
 				elseif p.coach==0 then y=y-32;height=112
 				else y=y-48;height=128 end
 			end
-			local fade<const> = (s.age-34)//3
+			local fade<const> = (s.presentation.head-clips.coaches_at)//3
 			-- The final coach frame can overlap the first tick of the next PF command.
 			local delta<const> = fade>=0 and fade<15 and 16+fade*2 or 0
 			images.panel(batch,portraits.coaches[p.frame],x,y,width,height,side,nil,art.banks[0x100+side+delta])
@@ -98,9 +99,9 @@ local draw<const> = function(batch,match,tint)
 		-- starts its line fetch ten samples early. Y=(224-128)*zoom.
 		local d<const> = s.last_zoom
 		goal(batch,183*d-(47<<8),96*s.zoom-(47<<8),256-d)
-	elseif (s.command==0x13 or s.command==0x14) and s.age>=3 and s.age<=124 then
-		if s.command==0x13 then images.panel(batch,rom.image_announce_hat_trick_addr,32+s.slide,96,272,48,0)
-		else images.panel(batch,rom.image_announce_double_hat_trick_addr,32+s.slide,48,256,144,0) end
+	elseif s.banner then
+		local banner<const> = s.banner
+		images.panel(batch,banner.image,banner.x+s.slide,banner.y,banner.w,banner.h,0)
 	elseif s.large then
 		local x<const> = s.slide
 		if us>=10 then images.panel(batch,digits[us//10],x,64,64,80,0) end

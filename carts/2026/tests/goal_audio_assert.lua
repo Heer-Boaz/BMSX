@@ -24,9 +24,9 @@ local goal<const> = function(t,previous,powered,own)
 	elseif powered or previous==1 then
 		assert(early==0x400,'first PA key, no long call yet')
 		t:wait_until('independent echo key',function() return (*active&0xc00)==0xc00 end,20)
-		t:wait_until('GOAL zoom',function() return s.command==1 and s.age>=22 end,210)
+		t:wait_until('GOAL zoom',function() return s.zoom>=0 and s.presentation.head>=22 end,210)
 		assert((*active&0x300)==0)
-		t:wait_until('after the 30-tick decision',function() return s.age>=43 end,40)
+		t:wait_until('after the 30-tick decision',function() return s.presentation.head>=43 end,40)
 		assert(((*active&0x300)~=0)==not powered,'special never chains the regular shout')
 	else
 		assert(early==0x100,'first long GOAL articulation')

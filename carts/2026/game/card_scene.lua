@@ -6,7 +6,7 @@ local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
-local slide<const> = require('game/score').slide
+local slide<const> = require('content/announcements').slide
 local wait<const> = coroutine.yield
 -- Task 31 runs concurrently with the protesting actors and the exit.
 -- Its signed playfield motion and its voice have their own issue tick.

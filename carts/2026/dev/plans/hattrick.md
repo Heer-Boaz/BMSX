@@ -2,12 +2,19 @@
 
 **HAT-TRICK** en **DOUBLE HAT-TRICK** zijn twee verschillende gebeurtenissen in de World-ROM. Het is niet de backheel-stem “FINE PLAY” en ook niet iedere derde goal van de ploeg. De cart laat het gewone GOAL zien, publiceert het [spelerspaneel](spelerspaneel.md), schuift de bijbehorende letters over het veld, spreekt de aankondiging uit en laat dán de grote stand volgen.
 
+**Een nieuwe mijlpaal maken.** In [announcements.lua](../../content/announcements.lua)
+koppelt `milestones` een persoonlijk doelpuntenaantal aan een afbeelding, plaatsing,
+afmetingen en stem. Een extra rij gebruikt dezelfde viering zonder een extra tak
+in de renderer of de wedstrijdlogica. De [timeline](../../content/goal_presentation.lua)
+bepaalt wanneer de spelerskaart, de stem en de stand volgen. De ploeg moet nog
+steeds op het veld klaarstaan voordat de aftrapclip mag starten.
+
 | Origineel | Directe vertaling en bewijs |
 |---|---|
 | `16fae..16fc6` | `game/score.award`: de byte `+18` van de maker verhogen, dan op precies 3 en 6 testen. Geen herhaling bij 9. Geen joystick- of teamtotaal. De normale eigen-doelpuntprocedure komt hier niet. |
 | `17118..17144`, `172e6..1730c` | Na GOAL verschijnt eerst de kleine spelerskaart. De controller geeft opdracht `13` of `14`, met het teken van de scorende kant. Taak 31 moet die bevestigen vóór opdracht `12` (de grote stand). De bestaande actorviering gaat ondertussen door. |
 | `233bc`, `236b8`, `236d6`, `23b70` | `score_art.py` zet de originele regels en posities per aankondiging in één sparse tegelcomposiet. De cart schuift de werkelijke tegels; er wordt geen screenshot afgespeeld. Bij zes goals bedekt de onderste regel een deel van de gouden/witte letters van de spelerskaart: de PF-aankondiging ligt vóór die FIX-tekst. |
-| `23cd2 / 23dd2`, `23d64 / 23e66`, `1ac4` | `game/score.advance`, `sound_bank.py`: pas wanneer de letters midden op het veld staan, speelt cue `0e` of `4a`. In beide richtingen geeft de kast 82 ticks later KEY OFF. De eerste sample is dan klaar; de tweede nog niet. De langere uitspraak gebruikt een eindige articulatie: de originele EN-firmware ontvangt de noot en zijn vaste release in afzondering. Alleen de ES-volumestappen verlaten die bouwproef; de PCM komt uit de originele sample-ROM. Geen veronderstelde lineaire fade of opgenomen wedstrijdgeluid. |
+| `23cd2 / 23dd2`, `23d64 / 23e66`, `1ac4` | `content/goal_presentation.lua` → `milestone_voice` → `game/goal_presentation.lua`, `sound_bank.py`: pas wanneer de letters midden op het veld staan, speelt cue `0e` of `4a`. In beide richtingen geeft de kast 82 ticks later KEY OFF. De eerste sample is dan klaar; de tweede nog niet. De langere uitspraak gebruikt een eindige articulatie: de originele EN-firmware ontvangt de noot en zijn vaste release in afzondering. Alleen de ES-volumestappen verlaten die bouwproef; de PCM komt uit de originele sample-ROM. Geen veronderstelde lineaire fade of opgenomen wedstrijdgeluid. |
 
 **Kast en cart onafhankelijk.** In de capture is alleen het aantal eerdere persoonlijke goals vóór de increment op twee of vijf gezet. Voor Frankrijk ziet de originele trace: paneel/opdracht `145b`, PF-letters `145e`, stem `1486`, bevestiging en grote-scoreopdracht `14d8`, grote-scoreletters `14db`, opnieuw vrij `1555`. Voor de VS zijn de overeenkomstige eerste vier ticks `ec4/ec7/eef/f41`, met de tegengestelde schuifrichting. De gecontroleerde Franse gastproeven verifiëren ook de oorspronkelijke beweging, camerabaan, aftrap en het verwijderen van de naam op `1686`. De samples in halfbank 1 heten in de oorspronkelijke directory `HAT TRICK` (13) en `DOUBLE HAT` (29). Referentie voor pen- en ES-registergedrag: [MAME F3](https://github.com/mamedev/mame/blob/master/src/mame/taito/taito_f3_v.cpp) en [MAME ES5505](https://github.com/mamedev/mame/blob/master/src/devices/sound/es5506.cpp).
 

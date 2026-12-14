@@ -11,7 +11,7 @@ local staff<const> = require('game/staff_roll')
 local cup<const> = require('game/cup')
 local controls<const> = require('game/controls')
 local card<const> = require('game/result_card')
-local slide<const> = require('game/score').slide
+local slide<const> = require('content/announcements').slide
 
 -- The main match controller, not the HUD clock, observes 00:00 at 3c76.
 -- 972 stops the pitch tasks. Task 31 and the continue controller have

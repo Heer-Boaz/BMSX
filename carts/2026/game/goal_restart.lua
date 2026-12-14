@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local clock<const> = require('cartlib/clock')
 local match_phase<const> = require('rules/match_phase')
 local sound<const> = require('game/sound')
@@ -9,7 +10,7 @@ local net<const> = require('game/goal_net')
 local geo<const> = require('game/geometry')
 local camera<const> = require('video/camera')
 local relations<const> = require('game/relations')
-local score<const> = require('game/score')
+local presentation<const> = require('game/goal_presentation')
 local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
 
@@ -29,7 +30,7 @@ local claim<const> = require('game/controls').claim
 local ready<const> = function(match,footballer)
 	footballer.moving=false;footballer.stride=0;footballer.overlay=0
 	local heading<const>,distance<const> = geo.polar(match.ball.x//65536-footballer.x,match.ball.y//65536-footballer.y)
-	if match.score.command==0 and not footballer.control then
+	if not match.restart.started and not footballer.control then
 		-- 2e346 -> 2e712: a CPU field task already waiting at the
 		-- whistle faces the nearest octant, NOT the joystick's 8-way step.
 		relations.scan(match,footballer,footballer.x,footballer.y)
@@ -37,6 +38,31 @@ local ready<const> = function(match,footballer)
 		footballer.idle=0;if distance<=0x400 then footballer:set_ready_stance() end
 	else footballer.target=heading;footballer:turn_toward(heading);footballer:set_ready_stance() end
 	footballer:publish_pose()
+end
+
+-- The net gets thirty turns of flight. For a regular goal the scorer
+-- must finish the current action, then starts celebrating on the next
+-- slot pass. An own goal releases both teams on the last net turn.
+local advance_sequence<const> = function(match,busy)
+	local restart<const> = match.restart
+	if restart.started then
+		presentation.advance(match)
+		return
+	end
+	local own_goal<const> = match.score.kind==-1
+	if restart.net_ticks>0 then
+		restart.net_ticks=restart.net_ticks-1
+		if restart.net_ticks>0 then return end
+		if not own_goal then match.ball.flags=match.ball.flags&~ball_flags.power_mask end
+	end
+	if not own_goal and not restart.scorer_ready then
+		restart.scorer_ready=not busy
+		return
+	end
+	restart.scorer_ready=false
+	restart.started=true
+	presentation.begin(match)
+	return true
 end
 
 -- Original tasks 1f (camera), 09..1e (players), 22 (ball), then
@@ -76,7 +102,7 @@ local advance<const> = function(match)
 		else
 			local moving<const> = footballer:resume_action(match)
 			if footballer==owner then busy=moving end
-			if moving then footballer:publish_pose() elseif not (footballer==owner and scoreboard.command==0 and scoreboard.wait==-1) then ready(match,footballer) end
+			if moving then footballer:publish_pose() elseif not (footballer==owner and celebration.scorer_ready) then ready(match,footballer) end
 		end
 		camera.publish_actor(match,footballer)
 		::next_slot::
@@ -89,9 +115,7 @@ local advance<const> = function(match)
 		ball.parked=false
 		if not celebration.spotted then ball:advance(match.tick+match.field_clock);net.advance(match.net,ball) end
 	end
-	local before<const> = scoreboard.command
-	score.advance(match,busy)
-	if before==0 and scoreboard.command~=0 then
+	if advance_sequence(match,busy) then
 		celebration.active=true
 		celebration.barrier=scoreboard.kind==4 and -1 or 0
 		for index=1,22 do
@@ -105,7 +129,8 @@ local advance<const> = function(match)
 		end
 		if scoreboard.kind~=-1 then owner.goal_queued=false;owner.goal_task(owner,match) end
 	end
-	if scoreboard.command==4 and not celebration.active then
+	local clip<const> = scoreboard.presentation
+	if clip and clip.ended and clip.id~='kickoff' and not celebration.active then
 		if not celebration.spotted then
 			-- 17176..171c2 is before the wait for the scorer behind
 			-- the line and before the 60-tick hold. Own goals bypass it.
@@ -138,9 +163,9 @@ local advance<const> = function(match)
 			end
 		end
 		if celebration.spotted and celebration.pending==0 then
-			if celebration.extra>0 then celebration.extra=celebration.extra-1 else score.kickoff(scoreboard) end
+			if celebration.extra>0 then celebration.extra=celebration.extra-1 else presentation.kickoff(match) end
 		end
-	elseif scoreboard.command==6 then
+	elseif clip and clip.ended and clip.id=='kickoff' then
 		-- 17a6c clears the stop at the END of this game tick. Let the
 		-- existing contact scan award the first live touch on the next.
 		tracking.lock=nil;tracking.locked=false;tracking.offset_x,tracking.offset_y=0,0
@@ -160,4 +185,4 @@ local advance<const> = function(match)
 	match.tick=match.tick+1
 	return true
 end
-return {advance=advance}
+return {advance=advance,advance_sequence=advance_sequence}

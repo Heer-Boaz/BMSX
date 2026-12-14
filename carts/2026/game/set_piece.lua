@@ -3,7 +3,7 @@ local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local actor<const> = require('game/set_piece_actor')
 local field<const> = require('game/field_restart').take
-local slide<const> = require('game/score').slide
+local slide<const> = require('content/announcements').slide
 local goal_kick<const>,corner<const>,throw_in<const> = 0,1,actor.throw_in
 
 -- 17578: remember where the ball went OUT, not where it rolls to later.

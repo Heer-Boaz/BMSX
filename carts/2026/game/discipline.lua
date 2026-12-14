@@ -8,7 +8,7 @@ local relations<const> = require('game/relations')
 local geo<const> = require('game/geometry')
 local formation_home<const> = require('game/celebration_motion').home
 local set<const> = require('game/set_piece_actor')
-local slide<const> = require('game/score').slide
+local slide<const> = require('content/announcements').slide
 local pk<const> = require('game/penalties')
 
 -- The foul controller is independent of the ball and of task 28 (the

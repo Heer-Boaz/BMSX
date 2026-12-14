@@ -2,7 +2,7 @@ local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local camera<const> = require('video/camera')
 local art<const> = require('video/indexed')
-local slide<const> = require('game/score').slide
+local slide<const> = require('content/announcements').slide
 
 local seats<const> = {[0]=rom.image_pk_first_addr,rom.image_pk_second_addr}
 local markers<const> = {[0]=rom.image_pk_player_1_addr,rom.image_pk_player_2_addr}

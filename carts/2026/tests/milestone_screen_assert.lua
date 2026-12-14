@@ -1,3 +1,6 @@
+local world<const> = require('cartlib/world/world')
+local framebuffer<const>: *word = 0x0801035c -- PCRTC DISPFB1
+local rom<const> = require('bmsx/assets')
 local start<const> = require('tests/cabinet_start').start
 local score<const> = require('game/score')
 
@@ -8,12 +11,19 @@ local show<const> = function(t,prior)
 	local m<const> = tournament.current
 	local s<const>,a<const> = m.score,m.players[16]
 	a.goals=prior;m.owner=a;m.ball.x=0x1a10<<16;score.award(m,0x13b8)
-	local kind<const> = prior==2 and 0x13 or 0x14
-	t:wait_until('milestone at rest',function() return s.command==kind and s.age>=54 end,480)
-	assert(s.slide==0 and not s.large and s.info.goals==prior+1 and s.goals[1]==1 and s.info.shirt==7)
+	local kind<const> = prior==2 and rom.image_announce_hat_trick_addr or rom.image_announce_double_hat_trick_addr
+	t:wait_until('milestone at rest',function() return s.banner and s.banner.image==kind and s.slide==0 end,480)
+	-- Finish the in-flight group before watching the next World page
+	-- flip. The sign can be centred in gameplay before it reaches scanout.
+	t:at_boundary(world.request_mutation_boundary(),30)
+	local page<const>,offset<const> = framebuffer[0],framebuffer[1]
+	t:wait_until('centred page submitted',function()
+		return framebuffer[0]~=page or framebuffer[1]~=offset
+	end,40)
+	assert(s.banner.image==kind and s.slide==0 and not s.large and s.info.goals==prior+1 and s.goals[1]==1 and s.info.shirt==7)
 	t:capture(prior==2 and 'HAT-TRICK' or 'DOUBLE HAT-TRICK')
 	t:wait_until('normal score follows',function() return s.large and s.slide==0 end,260)
-	assert(s.info.name and s.command==3 and s.goals[1]==1)
+	assert(s.info.name and not s.banner and s.goals[1]==1)
 end
 
 return {kind='integration',tests={

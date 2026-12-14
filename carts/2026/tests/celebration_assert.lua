@@ -1,7 +1,9 @@
+local rom<const> = require('bmsx/assets')
 local assign<const> = require('game/controls').assign
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
+local restart<const> = require('game/goal_restart')
 local score<const> = require('game/score')
 local net<const> = require('game/goal_net')
 
@@ -75,9 +77,9 @@ local compare<const> = function(t,f,kind,prior)
 	assert(s.kind==f.kind)
 	if kind~=f.kind then s.kind=kind end
 	for i=f.goal+1,f.start-1 do
-		b:advance(i);net.advance(m.net,b);score.advance(m,false)
+		b:advance(i);net.advance(m.net,b);restart.advance_sequence(m,false)
 	end
-	assert(s.wait==-1)
+	assert(m.restart.scorer_ready and not m.restart.started)
 	local k<const> = f.camera
 	c.subject=b;m.scroll_x,m.scroll_y=k[1],k[2]
 	c.x,c.y,c.heading,c.lead,c.delay,c.last_dx,c.last_dy=k[3],k[4],k[5],k[6],k[7],k[8],k[9]
@@ -112,9 +114,9 @@ local compare<const> = function(t,f,kind,prior)
 			-- coincides with starting or stopping the large score slide.
 			assert((s.info.name~=nil)==(tick>=0x145b and tick<0x1686),'French scorer FIX at '..tick)
 			if prior then
-				assert((s.command==0x13 or s.command==0x14)==(tick>=0x145b and tick<0x14d8),'milestone task cycle')
+				assert((s.banner~=nil)==(tick>=0x145e and tick<0x14d8),'milestone visibility')
 				assert(s.large==(tick>=0x14db and tick<0x1555),'large result overlaps milestone')
-				if tick==0x1486 then assert(s.age==43 and s.slide==0 and s.command==(prior==2 and 0x13 or 0x14)) end
+				if tick==0x1486 then assert(s.slide==0 and s.banner.image==(prior==2 and rom.image_announce_hat_trick_addr or rom.image_announce_double_hat_trick_addr)) end
 			end
 			if tick==0x145b then
 				assert(string.from_bytes(s.info.country,3)=='FRA' and string.from_bytes(s.info.name,13)=='   N.MONLO   ')
@@ -134,7 +136,7 @@ local compare<const> = function(t,f,kind,prior)
 		local g<const> = m.restart
 		if g.back==63 then active=tick end
 		if g.spotted and spot==0 then spot=tick end
-		if s.command==5 and display==0 then display=tick end
+		if s.presentation and s.presentation.id=='kickoff' and display==0 then display=tick end
 		for i=1,6,3 do
 			local coach<const> = m.bench[i]
 			if coach.visible then

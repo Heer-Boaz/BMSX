@@ -10,7 +10,14 @@ return {kind='integration',tests={
 		local keys=0
 		while tournament.current.phase~=2 do
 			assert(tournament.current.phase~=5,'regulation ended before P1 scored')
-			local next<const> = play(tournament.current)
+			-- Cut towards the near post before the shot. Straight shots
+			-- from midfield exercise the catch rather than the restart.
+			local game<const> = tournament.current
+			local striker<const> = game.cup.pads[0].actor
+			local next=play(game)
+			if game.phase==1 and striker.has_ball and striker.x< -0x700 and striker.x>= -0xd00 then
+				next=striker.y>0xc80 and 10 or 8
+			end
 			for i=1,5 do
 				local bit<const> = 1<<(i-1)
 				if (keys~next)&bit~=0 then
@@ -33,7 +40,7 @@ return {kind='integration',tests={
 		end,300)
 		local game<const>,seconds<const>,minutes<const> = tournament.current,tournament.current.score.seconds,tournament.current.score.minutes
 		t:wait_until('players ready for the conceding kickoff',function()
-			return game.score.command==5 and game.score.caption==2
+			return game.score.presentation.id=='kickoff' and game.score.caption==2
 		end,2600)
 		assert(game.ball.x//65536==0 and game.ball.y//65536==0xe80 and game.score.seconds==seconds and game.score.minutes==minutes)
 		t:wait_until('France plays the first ball',function() return game.phase==1 and game.ball.flags&0x8000~=0 end,430)

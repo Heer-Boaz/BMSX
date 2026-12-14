@@ -23,6 +23,7 @@ local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
 local discipline<const> = require('game/discipline')
 local referee<const> = require('actors/referee/referee')
+local presentation<const> = require('game/goal_presentation')
 local score<const> = require('game/score')
 local restart<const> = require('game/goal_restart')
 local finish<const> = require('game/full_time')
@@ -100,6 +101,7 @@ function fixture:unbind()
 end
 
 function fixture:bind()
+	presentation.bind(self)
 	local format<const> = self.cup.format
 	progression.mount(self,format.program,self.cup.progression)
 	if not progression.get(self,'round') then progression.set(self,'round',self.round) end

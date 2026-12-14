@@ -9,7 +9,7 @@ local pose<const> = require('actors/footballer/pose')
 local pass<const> = require('game/kick').pass_to
 local random<const> = require('game/random').advance
 local sound<const> = require('game/sound')
-local slide<const> = require('game/score').slide
+local slide<const> = require('content/announcements').slide
 local wait<const> = coroutine.yield
 local directions<const>: *u16 = require('rules/field_input').directions
 
