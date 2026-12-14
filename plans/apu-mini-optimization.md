@@ -1,6 +1,6 @@
 # Blokmixer — fysieke Mini en geïsoleerde kosten, 14 december 2026
 
-**`cb6fe9135`, geen verandering van stemmen, effecten, registercontract of CPU-timing.** De volgende cijfers vervangen de [eerste fysieke 32-stemmenmeting](apu-mini-32.md) als beoordeling van de huidige code. Uitgangspunt: gemiddeld maximaal 4 ms **boven rust** per gasttick, zowel op 1× als op 32×. Dit is strenger dan de deadline van 16,9653 ms van de scène.
+**`cb6fe9135`, geen verandering van stemmen, effecten, registercontract of CPU-timing.** De volgende cijfers vervangen de [eerste fysieke 32-stemmenmeting](apu-mini-32.md) voor deze versie. Zie de [nameting](apu-synthesis-and-effects.md#fysieke-mini-na-optimalisatie) voor de huidige versie. Uitgangspunt: gemiddeld maximaal 4 ms **boven rust** per gasttick, zowel op 1× als op 32×. Dit is strenger dan de deadline van 16,9653 ms van de scène.
 
 ## SNES Mini
 
@@ -22,7 +22,7 @@ Per cel **gemiddelde / p99 / max-frametime** van retro_run in ms. [Alle vensters
 Alle 3600 calls voltooiden één gasttick. Nul boven periode, nul gemiste einddeadlines, nul gedropte presentaties en nul ALSA-underruns in de meetvensters. Met beide effecten ging het gemiddelde bij 1× van 21,176 naar 5,195 ms en bij 32× van 26,303 naar 7,185 ms. Deze vroegere, overbelaste runs presenteerden minder beelden. Het verschil met rust is geen exclusieve APU-timer.
 
 - 1× boven eigen rust: 2,483 en 2,405 ms. **Gemiddeld 2,444 ms, doel gehaald.**
-- 32× boven eigen rust: 4,472 en 4,396 ms. **Gemiddeld 4,434 ms, doel met 0,434 ms gemist.** Dit is een andere build dan de tussentijdse meting van 4,169 ms met gewijzigde IRQ-timing.
+- 32× boven eigen rust: 4,472 en 4,396 ms. **Gemiddeld 4,434 ms, doel met 0,434 ms gemist.** Dit is een andere build dan de tussentijdse meting van 4,169 ms met samengevoegde APU-servicemomenten.
 - Alleen galm B in plaats van A+B bespaarde bij 32× 0,286 en 0,278 ms. **Met alleen B blijft 4,152 ms boven rust over.** Dit schakelt alleen het vertragingsnetwerk A uit. Beide sends worden nog berekend. Een ander registercontract met slechts één bus is niet gemeten. In B was zelfs dry duurder dan alleen galm; twee vensters geven geen betrouwbare marginale prijs voor elk effect.
 - De proef heeft een effen beeld. Er is geen bewijs dat een volledige wedstrijd met deze mix op de Mini past. Noch de stemlimiet noch het aantal effectbussen is verlaagd.
 
@@ -39,7 +39,7 @@ Alle 3600 calls voltooiden één gasttick. Nul boven periode, nul gemiste eindde
 
 Geen verloren presentaties of ALSA-underruns in deze vier vensters. De routes haalden alle deadlines, maar **pietious kost gemiddeld 1,214 ms meer en nemesis_s 1,323 ms meer** dan met de oude APU. De starts missen nog deadlines. Er is per spel één route gemeten, geen volledige speldoorloop.
 
-Met dezelfde nieuwe ROM's maar samengevoegde APU-servicemomenten waren de routegemiddelden 4,182 en 4,155 ms. De timingcorrectie kost dus in deze twee metingen respectievelijk 1,218 en 1,228 ms. Dat is een aanwijzing voor vervolgonderzoek naar de scheduler, niet een reden de gewijzigde CPU-timing terug te zetten. Zie de afwijkende 2025-uitvoer hieronder.
+Met samengevoegde APU-servicemomenten waren de routegemiddelden 4,182 en 4,155 ms. De aanvankelijke reden om dat niet te doen bleek een meetfout bij een reset (zie hieronder).
 
 ## Waarom de kosten daalden
 
@@ -79,5 +79,5 @@ De PCM-bytes zijn gelijk, de snelheid niet. TS kost nog 2,08× respectievelijk 1
 - Directe proef: beide snelheden vergeleken met de oorspronkelijke TS-mixer en de nieuwe C++-mixer. Ook voor de vijf oorspronkelijke meet-ROM's is de libretro-uitvoer vóór en na optimalisatie per platform bytegelijk (ARM/QEMU 24 calls en x86-64 240 calls na de aanloop).
 - De twee complete x86-64-routes met de herbouwde carts zijn vóór en na de optimalisatie bytegelijk, inclusief boot: 2.172.476 stereoframes voor pietious en 2.944.945 voor nemesis_s. Geen luisteroordeel.
 - Korte regressies voor blokken tegenover losse flanken, brede niveaus, decoderstand, filterfeedback, commando's, alarm en END-publicatie. Geen belasting- of muziekruns in de testsuite.
-- De headless TS-uitvoer is ook per stereoframe vergeleken met eerdere opnamen: pietious room_music_transition (202.695), nemesis_s pause (178.226), 2025 menu_audio (484.095) en combat_round (657.726). Allemaal gelijk. Een eerdere optimalisatie die APU-servicemomenten samenvoegde bij actieve IRQ's week in combat_round vanaf frame 173.686 af. Met dezelfde blokmixer en oorspronkelijke CPU-servicemomenten verdween het verschil; met losse mixerflanken maar samengevoegde service bleef het bestaan. Daarom geen wijzigingen aan de CPU-grants.
+- Correctie: in `2025 combat_round` telde de vergelijking na frame 173.686 nog 86 niet-afgenomen frames vóór de reset tussen twee tests. Op alle 6.205 hostopvragen waren tijdstippen en PCM wél identiek, ook met samengevoegde service.
 - 89 tests via `npm test -- tests/machine/apu.test.ts tests/machine/gte.test.ts tests/machine/runtime_timing.test.ts tests/machine/runtime_save_state_codec.test.ts tests/rompacker/adpcm.test.ts tests/machine/rom_data.test.ts`; ook `npm test -- runtime-replay`, de native audio_controller- (ook met diagnostiek) en gx_gte-tests, typecheck en de Mini-ABI-controle slaagden. De parity- en architectuuraudits blijven rood met dezelfde lijsten als vóór deze optimalisatie (146 en 13). Geen vrijstelling toegevoegd.
