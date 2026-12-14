@@ -161,13 +161,14 @@ end
 
 local recover<const> = function(self)
 	self:stand(((self.facing+16)&255)>>5)
-	self.remaining=30
+	self.recovery_turns=30
 end
 
 local resume<const> = function(self)
-	self.remaining=self.remaining-1
-	if self.remaining==0 then
-		self.place,self.task,self.target=0,0,self.facing
+	self.recovery_turns=self.recovery_turns-1
+	if self.recovery_turns==0 then
+		self.place, self.target = 0, self.facing
+		self.state_machines:dispatch('leave_position')
 		return '/available'
 	end
 end

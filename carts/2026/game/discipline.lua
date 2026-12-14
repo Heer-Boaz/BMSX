@@ -71,7 +71,8 @@ local penalty<const> = function(match)
 			local footballer<const> = match.players[i]
 			if not footballer.is_goalkeeper then
 				footballer.x,footballer.y=formation_home(match,footballer);footballer.facing=geo.polar(-footballer.x,0xe80-footballer.y)
-				footballer.target=footballer.facing;footballer.task=0;footballer.place=0;footballer.has_ball=false
+				footballer.target=footballer.facing;footballer.place=0;footballer.has_ball=false
+				footballer.state_machines:dispatch('leave_position')
 				footballer:stand(((footballer.facing+16)&255)>>5)
 			end
 			footballer.scale,footballer.screen_x,footballer.screen_y=camera.project(match,footballer.x,footballer.y,0)

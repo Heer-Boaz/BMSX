@@ -104,6 +104,7 @@ local select<const> = function(match,p,nibble)
 	end
 	controls.assign(p,footballer)
 	old.switch_wait=(match.owner and match.owner.side~=side) and 0x22 or 0
-	footballer.boost=0;footballer.task=0;footballer.remaining=0;footballer.pursuing=false
+	footballer.boost, footballer.pursuing = 0, false
+	footballer.state_machines:dispatch('leave_position')
 end
 return {rank=rank,scan=scan,select=select,committed=committed,available=available,opponent_at=opponent_at}

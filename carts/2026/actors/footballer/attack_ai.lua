@@ -124,4 +124,34 @@ local decide<const> = function(match, striker, tick)
 	pass(match, striker, tick, (receiver.bearing + 0x90) & 0xe0, math.max(0x600, math.min(0x1400, receiver.distance * 2)))
 	return true
 end
-return { decide = decide }
+local s16<const> = require('game/words').signed16
+local evade<const>: *u16 = geo.evade
+
+local attack_heading<const> = function(player, heading)
+	if (player.y <= 0x2a0 and heading > 128) or (player.y >= 0x1760 and heading < 128) then
+		if (heading & 127) == 64 then heading = player.side == 0 and 128 or 0 else heading = (heading + 63) & 128 end
+	end
+	if (player.side == 0 and player.x >= 0x1860 and (heading < 64 or heading > 192)) or
+		(player.side ~= 0 and player.x <= -0x1860 and heading > 64 and heading < 192) then heading = heading < 128 and 64 or 192 end
+	return heading
+end
+
+-- 2f964 / 2ec14, first-round carrier. The nearest opponent influences
+-- the chosen direction via the ROM's signed octant adjustment.
+local start_carry<const> = function(match, player, tick)
+	player.last_receiver = -1
+	local receiver<const> = player.receiver
+	local heading = (receiver and receiver.distance <= 0xe00 and player.role > 3) and (receiver.bearing + 16) & 0xe0 or (player.side == 0 and 0 or 128)
+	local opponent<const> = match.ranks[1 - player.side][1]
+	if not opponent.reaction and opponent.distance <= 0x600 + 8 * (match.difficulty + match.skill) then
+		local sector<const> = (((opponent.bearing + 16) & 0xe0) - heading) & 255
+		local steer = s16(evade[(sector >> 2) + 4])
+		if steer < 0 then steer = (match.rng & 1) ~= 0 and 64 or 192 end
+		heading = (heading + steer) & 255
+	end
+	player.target = attack_heading(player, (heading + 128) & 255)
+	player.run_left = math.max(5, 19 - ((((tick & 7) + match.difficulty) // 2 + match.skill + match.round) // 2))
+	return '/carry'
+end
+
+return { decide = decide, start_carry = start_carry }

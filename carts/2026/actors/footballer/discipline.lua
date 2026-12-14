@@ -38,7 +38,8 @@ local protest<const> = function(footballer,match,restart)
 			footballer.timelines:advance(id)
 		until clip.ended
 	until restart.leave_group
-	footballer.protest=nil;footballer.assignment,footballer.card_task=nil,nil;footballer.place=0;footballer.task=0;footballer.target=footballer.facing
+	footballer.protest=nil;footballer.assignment,footballer.card_task=nil,nil;footballer.place=0;footballer.target=footballer.facing
+	footballer.state_machines:dispatch('leave_position')
 end
 
 local stumble<const> = function(footballer,restart,dx)
@@ -111,6 +112,7 @@ local cautioned<const> = function(footballer,match,restart)
 		while not restart.release_actor do wait() end
 	end
 	if restart.red then leave_pitch(footballer,match,restart) end
-	footballer.assignment,footballer.card_task=nil,nil;footballer.place=0;footballer.task=0;footballer.target=footballer.facing
+	footballer.assignment,footballer.card_task=nil,nil;footballer.place=0;footballer.target=footballer.facing
+	footballer.state_machines:dispatch('leave_position')
 end
 return {receive_card=cautioned,protest_card=protest}

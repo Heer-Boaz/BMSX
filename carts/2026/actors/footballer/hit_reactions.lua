@@ -10,8 +10,8 @@ local s16<const> = require('game/words').signed16
 -- That action never resumes, even when it had not issued its first pose.
 local interrupt<const> = function(self,challenger)
 	self.attacker,self.reaction=challenger,true
-	if self.duel or self.footwork.active_frame_work or self.attack.active_frame_work then self.state_machines:dispatch('interrupted') end
-	self.task=0;self.remaining=0;self.action=0
+	if self.duel or self.footwork.active_frame_work or self.attack.active_frame_work or self.positioning.active_frame_work then self.state_machines:dispatch('interrupted') end
+	self.action=0
 	self.kick_graphic=0;self.pose_stride=8;self.draw_z=0
 end
 
@@ -167,7 +167,6 @@ local add_states<const> = function(states)
 		end,
 		finished=function(self)
 			self.reaction,self.target=false,self.facing
-			self.task,self.remaining=0,0
 			self.face,self.z,self.hit_flags='idle',0,0
 			return '/ready'
 		end,

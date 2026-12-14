@@ -13,6 +13,7 @@ local regroup<const> = require('game/formation').regroup
 local geometry<const> = require('game/geometry')
 local kick<const> = require('game/kick')
 local relations<const> = require('game/relations')
+local positioning<const> = require('actors/footballer/positioning')
 local outfield<const> = require('actors/footballer/off_ball_ai')
 local footwork<const> = require('actors/footballer/footwork')
 local challenge<const> = require('actors/footballer/challenges')
@@ -34,13 +35,14 @@ function footballer_actor.register()
 	combat.register()
 	footwork.register()
 	attack.register()
+	positioning.register()
 	field_restart.register()
 	prefab.define({
 		def_id = 'footballer',
 		class = footballer_actor,
 		components = {
 			timeline_component.new,
-			fsm_component.factory({'duel','field_restart','celebration','footwork','attack'}),
+			fsm_component.factory({'duel','field_restart','celebration','footwork','attack','positioning'}),
 		},
 		defaults = {
 			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face='idle',
@@ -51,7 +53,7 @@ function footballer_actor.register()
 			bearing=0, distance=0, scan_left=1, work_dist=0xff000000, mark_dist=0xff000000,
 			lane=0, aim_x=0, aim_y=0, turn_sign=0, last_face=0, command=63, last_command=63,
 			turn_graphic=0,
-			turn_command=0, task=0, remaining=0, switch_wait=0, pursuing=false, defending=false,
+			turn_command=0, run_left=0, switch_wait=0, pursuing=false, defending=false,
 			slide_speed=0, reaction=false, hit_flags=0, hit_speed=0,
 			hit_heading=0,
 		},
@@ -59,6 +61,7 @@ function footballer_actor.register()
 end
 
 function footballer_actor:bind()
+	self.positioning = self.state_machines:get_machine('positioning')
 	self.attack = self.state_machines:get_machine('attack')
 	self.footwork = self.state_machines:get_machine('footwork')
 	self.restart_director = self.state_machines:get_machine('field_restart')
@@ -153,7 +156,10 @@ function footballer_actor:update(match,field_clock)
 	local ball<const> = match.ball
 	self.idle=0;self.stride=0;self.overlay=0;self.moving=false
 	if self:resume_action(match) then return true end
-	if self.place~=0 and match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul then self.place=0;self.target=self.facing;self.task=0;self.remaining=0 end
+	if self.place~=0 and match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul then
+		self.place, self.target = 0, self.facing
+		self.state_machines:dispatch('leave_position')
+	end
 	if match.phase==match_phase.foul and not match.set_piece.restart then
 		self.target=geometry.polar(match.stop_x-self.x,match.stop_y-self.y);self:turn_toward(self.target);self:set_ready_stance()
 	elseif (match.phase==match_phase.keeper_possession or match.phase==match_phase.ball_out or match.phase==match_phase.foul) and (self.place==1 or self.place==2 or match.phase==match_phase.keeper_possession and self.place==3) then regroup(match,self)

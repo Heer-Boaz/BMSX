@@ -67,7 +67,8 @@ end
 local begin_slide<const> = function(self)
 	sound.play(0x18)
 	self.z,self.facing=1,self.target
-	self.remaining,self.pursuing=0,false
+	self.pursuing = false
+	self.state_machines:dispatch('leave_position')
 	self.slide_speed=self.captain and 124 or 94
 end
 
@@ -105,7 +106,7 @@ local add_states<const> = function(states)
 	states.slide_rise={
 		poses=moves.slide_rise, motion=drift, interruptible=true,
 		finished=function(self)
-			self.z,self.action,self.task=0,0,0
+			self.z, self.action = 0, 0
 			return '/ready'
 		end,
 	}
