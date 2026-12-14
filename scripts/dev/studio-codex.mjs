@@ -6,16 +6,16 @@ import { fileURLToPath } from 'node:url';
 // Studio is a native Codex MCP dependency, not another model or server process.
 const args = process.argv.slice(2);
 if (args[0] === '--help') {
-	console.log('Usage: node scripts/dev/studio-codex.mjs -- [--server http://127.0.0.1:8080] [-- <codex arguments>]\n'
+	console.log('Usage: node scripts/dev/studio-codex.mjs -- [--server https://127.0.0.1:8080] [-- <codex arguments>]\n'
 		+ 'Start the existing BMSX server first. Use -- resume <thread-id> to continue a conversation.');
 } else {
 	try {
-		const server = new URL(args[0] === '--server' ? args[1] : 'http://127.0.0.1:8080');
+		const server = new URL(args[0] === '--server' ? args[1] : 'https://127.0.0.1:8080');
 		if (args[0] === '--server') args.splice(0, 2);
 		if (args[0] === '--') args.shift();
-		if ((server.protocol !== 'http:' && server.protocol !== 'https:') || server.username !== '' || server.password !== ''
+		if (server.protocol !== 'https:' || server.username !== '' || server.password !== ''
 			|| server.pathname !== '/' || server.search !== '' || server.hash !== '') {
-			throw new Error('--server requires an HTTP(S) server origin, without credentials, path, query or fragment.');
+			throw new Error('--server requires an HTTPS server origin, without credentials, path, query or fragment.');
 		}
 		const root = await realpath(fileURLToPath(new URL('../../', import.meta.url)));
 		const endpoint = new URL('/__bmsx__/mcp', server).href;

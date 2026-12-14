@@ -1,13 +1,14 @@
+import { testConfig } from '../helpers/https_fixture.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { mkdtemp, mkdir, readFile, writeFile, symlink, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { hostname, tmpdir } from 'node:os';
 
-async function fixture(t, host) {
+async function fixture(t, host, site = false) {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-http-boundary-'));
 	const root = join(directory, 'workspace'), dist = join(root, 'dist');
 	await mkdir(dist, { recursive: true });
@@ -17,8 +18,14 @@ async function fixture(t, host) {
 	await writeFile(join(directory, 'outside.lua'), 'outside');
 	await symlink(directory, join(root, 'escape'));
 	await symlink(join(directory, 'outside.lua'), join(dist, 'escape.lua'));
+	if (site) {
+		await mkdir(join(dist, 'site/game'), { recursive: true });
+		await writeFile(join(dist, 'site/index.html'), '<a href="game/">Library</a>');
+		await writeFile(join(dist, 'site/game/index.html'), '<body data-default-rom="cart.rom">');
+		await writeFile(join(dist, 'site/game/manifest.webmanifest'), '{"start_url":"./"}');
+	}
 	const child = spawn(process.execPath, [resolve('scripts/serve-dist.mjs'), '--dir', dist, '--port', '0',
-		...(host === undefined ? [] : ['--host', host])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+		...(site ? ['--site', join(dist, 'site')] : []), ...(host === undefined ? [] : ['--host', host])], { cwd: root, env: { ...process.env, XDG_CONFIG_HOME: testConfig }, stdio: ['ignore', 'pipe', 'pipe'] });
 	t.after(async () => {
 		const exited = once(child, 'exit'); child.kill(); await exited;
 		await rm(directory, { recursive: true, force: true });
@@ -30,7 +37,7 @@ async function fixture(t, host) {
 		child.stderr.on('data', bytes => { output += bytes; });
 		child.stdout.on('data', bytes => {
 			output += bytes;
-			const match = (host === '0.0.0.0' ? /On your LAN:\n\s+(http:\/\/[\d.]+:\d+)/ : /(http:\/\/localhost:\d+)/).exec(output);
+			const match = (host === '0.0.0.0' ? /On your LAN:\n\s+(https:\/\/[\d.]+:\d+)/ : /(https:\/\/localhost:\d+)/).exec(output);
 			if (match) resolveAddress(match[1].replace('localhost', '127.0.0.1'));
 		});
 	});
@@ -43,6 +50,19 @@ async function fixture(t, host) {
 	};
 	return { root, directory, address, request, session };
 }
+
+test('the site owns library and game URLs while explicit ROM launches retain the development player', async t => {
+	const { request } = await fixture(t, '127.0.0.1', true);
+	for (const path of ['/', '/index.html']) assert.match(await (await request(path)).text(), /href="game\/"/);
+	assert.match(await (await request('/index.html?rom=cart.rom')).text(), /Studio/);
+	const game = await request('/game');
+	assert.equal(new URL(game.url).pathname, '/game/');
+	assert.match(await game.text(), /data-default-rom="cart.rom"/);
+	const manifest = await request('/game/manifest.webmanifest');
+	assert.equal(manifest.headers.get('content-type'), 'application/manifest+json');
+	assert.equal(new URL((await manifest.json()).start_url, manifest.url).href, game.url);
+	assert.equal((await request('/game/cart.rom')).status, 404);
+});
 
 test('workspace API rejects unauthenticated reads, enumeration and writes before touching files', async t => {
 	const { request, root } = await fixture(t);
@@ -113,13 +133,13 @@ test('concurrent Studio Saves compare the acknowledged source, not the latest fi
 test('cross-origin, opaque-origin, rebinding and preflight requests cannot acquire or use workspace authority', async t => {
 	const { request, session, address, root } = await fixture(t);
 	const authorized = await session();
-	for (const origin of ['https://untrusted.example', 'null', address.replace('127.0.0.1', 'localhost')]) {
+	for (const origin of ['https://untrusted.example', address.replace('https:', 'http:'), 'null', address.replace('127.0.0.1', 'localhost')]) {
 		assert.equal((await request('/__bmsx__/session', { headers: { 'X-BMSX-Client': 'studio', Origin: origin } })).status, 403);
 		assert.equal((await request('/__bmsx__/lua?path=source.lua', { headers: { ...authorized, Origin: origin } })).status, 403);
 		assert.equal((await request('/__bmsx__/lua?path=source.lua', { method: 'DELETE', headers: { ...authorized, Origin: origin } })).status, 403);
 	}
 	const rebindingStatus = await new Promise((resolveStatus, reject) => {
-		const req = httpRequest(address + '/__bmsx__/session', { headers: { 'X-BMSX-Client': 'studio', Host: `rebinding.example:${new URL(address).port}` } }, res => {
+		const req = httpsRequest(address + '/__bmsx__/session', { servername: 'localhost', headers: { 'X-BMSX-Client': 'studio', Host: `rebinding.example:${new URL(address).port}` } }, res => {
 			res.resume(); resolveStatus(res.statusCode);
 		});
 		req.on('error', reject); req.end();
@@ -165,7 +185,7 @@ test('server host admission accepts literal LAN/IPv6 addresses and its machine n
 	for (const [host, status] of [[`192.0.2.10:${port}`, 200], [`[2001:db8::10]:${port}`, 200], [`${hostname().toLowerCase()}:${port}`, 200], [`${hostname().toLowerCase()}.local:${port}`, 200],
 		[`rebinding.example:${port}`, 403], ['192.0.2.10:1', 403]]) {
 		const actual = await new Promise((resolveStatus, reject) => {
-			const req = httpRequest(address + '/__bmsx__/session', { headers: { 'X-BMSX-Client': 'studio', Host: host, Origin: `http://${host}` } }, res => {
+			const req = httpsRequest(address + '/__bmsx__/session', { servername: 'localhost', headers: { 'X-BMSX-Client': 'studio', Host: host, Origin: `https://${host}` } }, res => {
 				res.resume(); resolveStatus(res.statusCode);
 			});
 			req.on('error', reject); req.end();

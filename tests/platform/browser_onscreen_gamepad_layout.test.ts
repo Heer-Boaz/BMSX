@@ -44,56 +44,35 @@ export { BrowserHostClock } from './hosts/browser/timing';`, resolveDir: process
 		};
 	});
 	const measure = () => page.evaluate(() => (globalThis as any).layoutProbe.measure());
-	const nemesis = await measure();
-	assert.equal(nemesis[0].width, 480);
-	assert.equal(nemesis[0].height, 360);
-	assert.equal(nemesis[0].left, (852 - 480) / 2, 'landscape presentation remains horizontally centred');
-	assert.equal(nemesis[0].top, (393 - 360) / 2, 'landscape presentation remains vertically centred');
-	await page.evaluate(() => {
-		(globalThis as any).layoutProbe.video.setDisplaySize(256, 192, 256, 192);
-		(globalThis as any).layoutProbe.video.refreshLayout();
-	});
-	const pietsona = await measure();
-	assert.equal(pietsona[0].width, 512);
-	assert.equal(pietsona[0].height, 384);
-	assert.equal(pietsona[0].left, (852 - 512) / 2);
-	assert.equal(pietsona[0].top, (393 - 384) / 2);
-	assert.deepEqual(pietsona.slice(1), nemesis.slice(1), 'control geometry is not derived from ROM framebuffer size');
-	for (const [renderWidth, expectedWidth, expectedHeight] of [[321, 481.5, 361.125], [257, 514, 385.5]]) {
-		await page.evaluate(width => {
-			(globalThis as any).layoutProbe.video.setDisplaySize(width, 240, width, 240);
-			(globalThis as any).layoutProbe.video.refreshLayout();
-		}, renderWidth);
-		const odd = await measure();
-		assert.equal(odd[0].width, expectedWidth);
-		assert.equal(odd[0].height, expectedHeight);
-		assert.deepEqual(odd.slice(1), nemesis.slice(1), 'odd framebuffer width does not alter control geometry');
+	const initial = await measure();
+	assert.equal(initial[0].width, 524);
+	assert.equal(initial[0].height, 393);
+	assert.equal(initial[0].left, (852 - 524) / 2);
+	assert.equal(initial[0].top, 0);
+	for (const [width, height] of [[256, 192], [321, 240], [257, 240]]) {
+		await page.evaluate(([width, height]) => {
+			const video = (globalThis as any).layoutProbe.video;
+			video.setDisplaySize(width, height, width, height);
+			video.refreshLayout();
+		}, [width, height]);
+		assert.deepEqual(await measure(), initial, 'phone picture and controls are independent of framebuffer resolution');
 	}
 
-	for (const [width, height, expectedWidth, expectedHeight] of [
-		[640, 480, 640, 480], [480, 360, 480, 360], [320, 240, 320, 240], [319, 239, 160, 120],
-	]) {
+	for (const [width, height] of [[640, 480], [480, 360], [320, 240], [319, 239]]) {
 		await page.setViewportSize({ width, height });
 		await page.evaluate(() => {
 			(globalThis as any).layoutProbe.video.setDisplaySize(320, 240, 320, 240);
 			(globalThis as any).layoutProbe.video.refreshLayout();
 		});
 		const bounds = await measure();
-		assert.equal(bounds[0].width, expectedWidth, `canvas width at ${width}x${height}`);
-		assert.equal(bounds[0].height, expectedHeight, `canvas height at ${width}x${height}`);
+		assert.ok(Math.abs(bounds[0].width - height * 4 / 3) < 0.02, `canvas width at ${width}x${height}`);
+		assert.equal(bounds[0].height, height, `canvas height at ${width}x${height}`);
 		assert.ok(bounds[1].left >= 0 && bounds[1].top >= 0);
 		assert.ok(bounds[2].left >= 0 && bounds[2].top >= 0);
 		assert.ok(bounds[1].left + bounds[1].width <= width);
 		assert.ok(bounds[2].left + bounds[2].width <= width);
 	}
 
-	await page.evaluate(() => {
-		(globalThis as any).layoutProbe.video.setDisplaySize(321, 240, 321, 240);
-		(globalThis as any).layoutProbe.video.refreshLayout();
-	});
-	const halfInteger = await measure();
-	assert.equal(halfInteger[0].width, 160.5);
-	assert.equal(halfInteger[0].height, 120.375);
 	await page.setViewportSize({ width: 852, height: 393 });
 	await page.evaluate(() => {
 		const probe = (globalThis as any).layoutProbe;
@@ -157,11 +136,11 @@ export { BrowserHostClock } from './hosts/browser/timing';`, resolveDir: process
 			const safeLeft = profile.player.left + profile.insets[3];
 			const safeWidth = profile.player.width - profile.insets[1] - profile.insets[3];
 			const maximumScale = Math.min(safeWidth / renderWidth, (deckTop - safeTop) / (renderWidth * 3 / 4));
-			const fittedScale = Math.trunc(maximumScale * 2) / 2;
+			const fittedScale = profile.player.width < 600 ? maximumScale : Math.trunc(maximumScale * 2) / 2;
 			assert.equal(canvas.top, safeTop, 'portrait canvas is top-aligned inside the actual player safe area');
-			assert.equal(canvas.left, safeLeft + (safeWidth - canvas.width) / 2, 'portrait canvas remains horizontally centred');
-			assert.equal(canvas.width, renderWidth * fittedScale, 'portrait fit uses the largest available integer/half-integer scale');
-			assert.equal(canvas.width / canvas.height, 4 / 3, 'portrait fit keeps the hardware presentation aspect');
+			assert.ok(Math.abs(canvas.left - safeLeft - (safeWidth - canvas.width) / 2) < 0.03, 'portrait canvas remains horizontally centred');
+			assert.ok(Math.abs(canvas.width - renderWidth * fittedScale) < 0.03, 'portrait fit uses the largest permitted scale');
+			assert.ok(Math.abs(canvas.height - canvas.width * 0.75) < 0.03, 'portrait fit keeps the hardware presentation aspect');
 			assert.ok(canvas.bottom <= deckTop, 'portrait canvas ends before the authored control deck boundary');
 			assert.ok(controlTops.every((controlTop: number) => canvas.bottom <= controlTop), 'every control surface remains below the portrait screen');
 		}

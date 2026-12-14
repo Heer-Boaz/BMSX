@@ -1,3 +1,4 @@
+import { testConfig } from './https_fixture.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -18,7 +19,7 @@ export async function createAssistantEntryFixture(t, host = '127.0.0.1') {
 	// Exercise the actual production entry without touching an account or opening a model connection.
 	await writeFile(join(bin, 'codex'), `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(trace)}\n[ "$1" = "--version" ] || exit 4\necho codex-cli 0.0.0\n`, { mode: 0o700 });
 	const child = spawn(process.execPath, [resolve('scripts/serve-dist.mjs'), '--dir', dist, '--port', '0', '--host', host],
-		{ cwd: root, env: { ...process.env, NODE_OPTIONS: '', XDG_STATE_HOME: state, PATH: `${bin}:${process.env.PATH}` }, stdio: ['ignore', 'pipe', 'pipe'] });
+		{ cwd: root, env: { ...process.env, XDG_CONFIG_HOME: testConfig, NODE_OPTIONS: '', XDG_STATE_HOME: state, PATH: `${bin}:${process.env.PATH}` }, stdio: ['ignore', 'pipe', 'pipe'] });
 	const exited = once(child, 'exit');
 	t.after(async () => { child.kill(); await exited; await rm(root, { recursive: true }); });
 	let output = '';
@@ -28,7 +29,7 @@ export async function createAssistantEntryFixture(t, host = '127.0.0.1') {
 		child.stderr.on('data', bytes => { output += bytes; });
 		child.stdout.on('data', bytes => {
 			output += bytes;
-			const match = (host === '0.0.0.0' ? /On your LAN:\n\s+(http:\/\/[\d.]+:\d+)/ : /(http:\/\/localhost:\d+)/).exec(output);
+			const match = (host === '0.0.0.0' ? /On your LAN:\n\s+(https:\/\/[\d.]+:\d+)/ : /(https:\/\/localhost:\d+)/).exec(output);
 			if (match) resolveAddress(match[1].replace('localhost', '127.0.0.1'));
 		});
 	});

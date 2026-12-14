@@ -49,19 +49,20 @@ export { mapDisplayPointToViewport } from './machine/ts/render/video_output';`, 
 	return { controls, css: await readFile('hosts/browser/gamebase.css', 'utf8'), script: bundle.outputFiles[0].text };
 })();
 
-async function openFixture(t: TestContext, dpr: number, viewport: { width: number; height: number }, controls: boolean, insets: number[], screenFit: 'fit' | 'overscan', observeResolution = false): Promise<Page> {
+async function openFixture(t: TestContext, dpr: number, viewport: { width: number; height: number }, controls: boolean, insets: number[], screenFit: 'fit' | 'overscan', mode: 'browser' | 'observe-resolution' | 'standalone' = 'browser'): Promise<Page> {
 	const resources = await fixture;
 	const page = await openBrowserTestPage(t, { viewport, deviceScaleFactor: dpr, isMobile: true, hasTouch: true });
-	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${resources.css}</style><body class="game-started"><div id="player-surface" style="padding:${insets.map(inset => `${inset}px`).join(' ')}">${controls ? resources.controls : ''}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas></div></body>`);
+	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>${resources.css}</style><body class="game-started"><div id="player-surface" style="padding:${insets.map(inset => `${inset}px`).join(' ')}">${controls ? resources.controls : ''}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas></div></body>`);
 	await page.addScriptTag({ content: resources.script });
-	await page.evaluate(({ controls, screenFit, observeResolution }) => {
+	await page.evaluate(({ controls, screenFit, mode }) => {
 		const api = (globalThis as any).videoFixture;
 		const resolutionQueries: MediaQueryList[] = [];
-		if (observeResolution) {
+		if (mode !== 'browser') {
 			const browserMatchMedia = window.matchMedia;
 			const observer = { query(query: string) {
+				if (query === '(display-mode: standalone)') return browserMatchMedia.call(window, mode === 'standalone' ? 'all' : 'not all');
 				const source = browserMatchMedia.call(window, query);
-				resolutionQueries.push(source);
+				if (query.startsWith('(resolution:')) resolutionQueries.push(source);
 				return source;
 			} };
 			window.matchMedia = observer.query;
@@ -124,7 +125,7 @@ async function openFixture(t: TestContext, dpr: number, viewport: { width: numbe
 			},
 			dispose() { frames.stop(); input.dispose(); video.dispose(); },
 		};
-	}, { controls, screenFit, observeResolution });
+	}, { controls, screenFit, mode });
 	return page;
 }
 
@@ -137,7 +138,6 @@ function assertPresentation(presentation: Presentation, nativeWidth: number, ove
 	assert.ok(image.width > 0 && image.height > 0, 'the selected composition always gives the game a positive picture');
 	// CSSOM serializes authored fractional lengths with finite decimal
 	// precision; the DOM additionally quantizes layout to 1/64 CSS pixels.
-	assert.ok(Math.abs(factor * 2 - Math.round(factor * 2)) < 1e-5, `scale is an integer/half step in physical display pixels: ${JSON.stringify({ factor, dpr, width: image.width, nativeWidth })}`);
 	assert.ok(Math.abs(image.width / image.height - 4 / 3) < 1e-5, 'hardware display aspect remains 4:3 through CSSOM serialization');
 	const cropLeft = Math.max(0, frame.left - image.left);
 	const cropTop = Math.max(0, frame.top - image.top);
@@ -149,12 +149,15 @@ function assertPresentation(presentation: Presentation, nativeWidth: number, ove
 	assert.ok(Math.abs(image.left + image.width / 2 - frame.left - frame.width / 2) < cssTolerance, 'image is horizontally centred');
 	if (!presentation.portrait || image.height > frame.height + cssTolerance) assert.ok(Math.abs(image.top + image.height / 2 - frame.top - frame.height / 2) < cssTolerance, 'landscape and height-overflow cropping are vertically centred');
 	else assert.equal(image.top, frame.top, 'portrait begins at the safe top whenever the complete image height fits');
-	// Independent maximality oracle: the next half step exceeds at least one
-	// allowed axis. Do not duplicate the production truncation expression.
-	const nextWidth = nativeWidth * (factor + 0.5) / dpr;
-	const nextHeight = nextWidth * 3 / 4;
 	const visibleFraction = overscan ? 0.9 : 1;
-	assert.ok(nextWidth * visibleFraction > frame.width || nextHeight * visibleFraction > frame.height, 'the largest permitted half step was selected');
+	if (presentation.controls.length && Math.min(frame.width, frame.height) < 600) {
+		assert.ok(Math.abs(image.width * visibleFraction - frame.width) < cssTolerance
+			|| Math.abs(image.height * visibleFraction - frame.height) < cssTolerance, 'phone picture fills the limiting axis');
+	} else {
+		assert.ok(Math.abs(factor * 2 - Math.round(factor * 2)) < 1e-5, `scale is an integer/half step in physical display pixels: ${JSON.stringify({ factor, dpr, width: image.width, nativeWidth })}`);
+		const nextWidth = nativeWidth * (factor + 0.5) / dpr;
+		assert.ok(nextWidth * visibleFraction > frame.width || nextWidth * 0.75 * visibleFraction > frame.height, 'largest permitted half step');
+	}
 	for (const field of ['left', 'top', 'width', 'height'] as const) assert.ok(Math.abs(presentation.canvas[field] - image[field]) <= cssTolerance, `painted ${field} follows authored presentation`);
 	if (!overscan) assert.equal(presentation.clip, 'none');
 	else {
@@ -182,7 +185,69 @@ function assertVisibleViewport(presentation: Presentation, nativeWidth: number, 
 	assert.equal(presentation.visibleIsRetained, true, 'layout publication retains one central rectangle object across all changes');
 }
 
-test('browser video fitting uses physical half steps, bounded selected policy and independent controller geometry', async t => {
+test('installed touch player keeps canvas and controls aligned when the status bar shifts viewport origins', async t => {
+	const portrait = { width: 390, height: 844 };
+	const page = await openFixture(t, 3, portrait, true, [47, 0, 34, 0], 'fit', 'standalone');
+	const initial = await measure(page);
+	await page.setViewportSize({ width: 844, height: 390 });
+	await settle(page);
+	await page.setViewportSize(portrait);
+	await settle(page);
+	assert.deepEqual((await measure(page)).canvas, initial.canvas);
+	// Model the opposite one-status-bar offsets inferred from the iPhone captures.
+	// Neither the fixed surface size nor the safe-area padding changes.
+	await page.evaluate(() => {
+		document.getElementById('controller-viewport')!.style.top = '-47px';
+		Object.defineProperty(visualViewport!, 'offsetTop', { value: 47 });
+		visualViewport!.dispatchEvent(new Event('resize'));
+		window.dispatchEvent(new Event('resize'));
+	});
+	await settle(page);
+	const late = await measure(page);
+	assert.deepEqual(late.canvas, initial.canvas);
+	assert.deepEqual(late.controls, initial.controls);
+});
+
+test('phone startup and return to portrait agree after scanout and late safe-area changes', async t => {
+	const portrait = { width: 390, height: 844 };
+	const page = await openFixture(t, 3, portrait, true, [], 'fit');
+	const cdp = await page.context().newCDPSession(page);
+	const upright = { top: 47, bottom: 34, left: 0, right: 0 };
+	await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: upright });
+	await settle(page);
+	const initial = await measure(page);
+	assert.equal(initial.canvas.top, upright.top);
+	await page.evaluate(() => {
+		const canvas = document.querySelector('canvas')!;
+		canvas.width = 256;
+		canvas.height = 192;
+		(globalThis as any).videoProbe.video.setDisplaySize(256, 192, 256, 192);
+	});
+	await settle(page);
+	assert.deepEqual((await measure(page)).canvas, initial.canvas);
+	await page.setViewportSize({ width: 844, height: 390 });
+	await settle(page);
+	await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 21, left: 47, right: 47 } });
+	await settle(page);
+	assert.equal((await measure(page)).canvas.height, 369);
+	await page.setViewportSize(portrait);
+	await settle(page);
+	await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: upright });
+	await settle(page);
+	const returned = await measure(page);
+	assert.deepEqual(returned.canvas, initial.canvas);
+	assert.deepEqual(returned.controls, initial.controls);
+});
+
+test('one less CSS pixel costs phone Fit one pixel, not half a framebuffer step', async t => {
+	const page = await openFixture(t, 2, { width: 400, height: 900 }, true, [0, 0, 0, 0], 'fit');
+	assert.equal((await measure(page)).canvas.width, 400);
+	await page.setViewportSize({ width: 399, height: 900 });
+	await settle(page);
+	assert.equal((await measure(page)).canvas.width, 399);
+});
+
+test('browser video fitting respects crop limits and independent controller geometry', async t => {
 	const errors: string[] = [];
 	for (const dpr of DPR_PROFILES) for (const orientation of ['portrait', 'landscape'] as const) await t.test(`${orientation} at native DPR ${dpr}`, async p => {
 		const page = await openFixture(p, dpr, orientation === 'portrait' ? { width: 393, height: 852 } : { width: 852, height: 393 }, true,
@@ -233,7 +298,7 @@ test('browser video fitting uses physical half steps, bounded selected policy an
 	assert.deepEqual(errors, []);
 });
 
-test('short portrait players retain a full-frame quantized picture rather than an impossible reserved deck', async t => {
+test('short portrait players retain a full-frame picture rather than an impossible reserved deck', async t => {
 
 	for (const viewport of [{ width: 320, height: 321 }, { width: 320, height: 360 }, { width: 393, height: 394 }, { width: 600, height: 601 }]) {
 		for (const dpr of [1, 2.625]) await t.test(`${viewport.width}x${viewport.height} at DPR ${dpr}`, async p => {
@@ -325,8 +390,7 @@ test('portrait overscan uses spare vertical space without cropping source top or
 	const enlarged = await measure(page);
 	assertPresentation(enlarged, 320, true);
 	assertVisibleViewport(enlarged, 320, 240);
-	assert.ok(Math.abs(enlarged.style.width - 1280 / 3) < 0.001, 'the next physical integer scale is 426.667 CSS pixels, not the excessive 480 CSS step');
-	assert.equal(enlarged.style.height, 320);
+	assert.ok(Math.abs(enlarged.style.width * 0.9 - enlarged.frame.width) < cssTolerance);
 	assert.ok(enlarged.frame.height >= enlarged.style.height, 'portrait video allocation reserves legitimate spare height before positioning the deck');
 	assert.equal(enlarged.style.top, enlarged.frame.top);
 	assert.ok(enlarged.style.top + enlarged.style.height <= enlarged.frame.top + enlarged.frame.height);
@@ -367,7 +431,7 @@ test('portrait overscan uses spare vertical space without cropping source top or
 });
 
 test('resolution observer rearms after native DPR samples and explicitly test-generated media-query notifications', async t => {
-	const page = await openFixture(t, 1, { width: 393, height: 852 }, true, [47, 0, 34, 0], 'fit', true);
+	const page = await openFixture(t, 1, { width: 393, height: 852 }, true, [47, 0, 34, 0], 'fit', 'observe-resolution');
 	const cdp = await page.context().newCDPSession(page);
 	const initial = await measure(page);
 	assert.deepEqual(await page.evaluate(() => (globalThis as any).videoProbe.resolutionQueries()), [{ media: '(resolution: 1dppx)', matches: true }]);

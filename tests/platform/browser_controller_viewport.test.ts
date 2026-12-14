@@ -121,8 +121,8 @@ export { createInputControllerSnapshot } from './machine/ts/machine/devices/inpu
 			assert.ok(resized.canvas.top + resized.canvas.height <= resized.deckTop, 'portrait fitting never crosses the control deck boundary');
 			assert.ok(resized.controls.every((control: { top: number }) => resized.canvas.top + resized.canvas.height <= control.top), 'portrait controls do not occlude the screen');
 		}
-		assert.equal(resized.canvas.width / resized.canvas.height, 4 / 3);
-		assert.equal(resized.canvas.width / 320 * 2 % 1, 0, 'canvas fitting retains integer/half-integer scaling');
+		assert.ok(Math.abs(resized.canvas.width - resized.canvas.height * 4 / 3) < 0.04);
+		if (profile.name === 'wide-portrait') assert.equal(resized.canvas.width / 320 * 2 % 1, 0, 'canvas fitting retains integer/half-integer scaling');
 		for (const finger of fingers) finger.x += 1;
 		await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers });
 		await settle();

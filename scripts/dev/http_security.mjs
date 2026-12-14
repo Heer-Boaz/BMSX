@@ -22,11 +22,11 @@ export class WorkspaceHttpSession {
 	admitOrigin(req) {
 		const port = req.socket.localPort;
 		const host = req.headers.host;
-		const origin = new URL(`http://${host}`);
+		const origin = new URL(`https://${host}`);
 		const name = origin.hostname;
 		// Literal addresses support LAN/WSL forwarding without admitting arbitrary DNS names.
 		if ((!this.#hostnames.has(name) && isIP(name[0] === '[' ? name.slice(1, -1) : name) === 0)
-			|| (host !== `${name}:${port}` && !(port === 80 && host === name))) {
+			|| (host !== `${name}:${port}` && !(port === 443 && host === name))) {
 			throw new HttpError(403, 'Workspace Host is not an admitted server address.');
 		}
 		if (req.headers.origin !== undefined && req.headers.origin !== origin.origin) {

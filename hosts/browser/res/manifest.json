@@ -2,7 +2,7 @@
 	"name": "#title",
 	"short_name": "#short_name",
 	"display": "standalone",
-	"orientation": "landscape",
+	"orientation": "#orientation",
 	"background_color": "#2020ff",
 	"start_url": "#start_url",
 	"scope": "./",

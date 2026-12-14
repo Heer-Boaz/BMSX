@@ -2,7 +2,8 @@
 // Development server for the player and Studio, including workspace and Codex access over the LAN.
 // Usage: node scripts/serve-dist.mjs [--dir dist] [--port 8080] [--host 127.0.0.1] [--spa] [--cache <seconds|no-store>]
 
-import { createServer } from 'node:http';
+import { createServer } from 'node:https';
+import { getLocalIPs, serverCredentials } from './dev/https.mjs';
 import { stat, access, readdir, realpath } from 'node:fs/promises';
 import { createReadStream, constants } from 'node:fs';
 import path from 'node:path';
@@ -24,9 +25,10 @@ function getArg(name, short, def) {
 }
 
 if (args.includes('--help') || args.includes('-h')) {
-	console.log(`Local development server for ./dist
+	console.log(`HTTPS development server for ./dist
 Usage: node scripts/serve-dist.mjs [options]
 Options:
+  --site <path>         Mount the packaged game library at / alongside development files
   --build-store <path>  Artifact and job store (default: .bmsx/builds)
 	-d, --dir <path>      Directory to serve (default: dist)
 	-p, --port <number>   Port to listen on (default: 8080)
@@ -59,6 +61,7 @@ const MIME = new Map(Object.entries({
 	'.cjs': 'text/javascript; charset=utf-8',
 	'.css': 'text/css; charset=utf-8',
 	'.json': 'application/json; charset=utf-8',
+	'.webmanifest': 'application/manifest+json',
 	'.map': 'application/json; charset=utf-8',
 	'.svg': 'image/svg+xml',
 	'.png': 'image/png',
@@ -144,33 +147,19 @@ function getType(p) {
 	return MIME.get(ext) || 'application/octet-stream';
 }
 
-function getLocalIPs() {
-	const nets = os.networkInterfaces();
-	const addrs = [];
-	for (const name of Object.keys(nets)) {
-		for (const net of nets[name] || []) {
-			if (net.family === 'IPv4' && !net.internal) addrs.push(net.address);
-		}
-	}
-	return addrs;
-}
-
 async function fileExists(p) {
 	try { await access(p); return true; } catch { return false; }
 }
 
 const root = await realpath(dir);
 
-// Decide default file to open/redirect when path is '/'
-const defaultCandidates = ['index.html'];
-let defaultFile = null;
-for (const c of defaultCandidates) {
-	if (await fileExists(path.join(root, c))) { defaultFile = c; break; }
-}
+const site = getArg('site', null, undefined);
+const siteRoot = site && await realpath(site);
+const siteEntries = siteRoot && new Set(await readdir(siteRoot));
 
-const server = createServer(async (req, res) => {
+const server = createServer(serverCredentials(), async (req, res) => {
 	try {
-		const requestUrl = new URL(req.url || '/', 'http://x');
+		const requestUrl = new URL(req.url || '/', 'https://localhost');
 
 		// Always enable cross-origin isolation (required for SharedArrayBuffer)
 		for (const [k, v] of Object.entries(COOP_COEP_HEADERS)) {
@@ -238,20 +227,24 @@ const server = createServer(async (req, res) => {
 			return;
 		}
 
-		// Redirect root to preferred default file if available
-		if (urlPath === '/' || urlPath === '') {
-			if (defaultFile) {
-				res.writeHead(302, { 'Location': `/${defaultFile}` }).end();
-				return;
-			}
-		}
+		// The package owns its entire subtree, including manifests, artwork
+		// and media. Explicit ROM launches use the development player.
+		const relative = decodeURIComponent(urlPath.slice(1));
+		const entry = relative.split('/', 1)[0];
+		const library = siteEntries && (entry === '' || siteEntries.has(entry))
+			&& !(urlPath === '/index.html' && requestUrl.searchParams.has('rom'));
+		const staticRoot = library ? siteRoot : root;
 		let target;
 		let st;
 		try {
-			target = await resolveRootedPath(root, decodeURIComponent(urlPath).slice(1));
+			target = await resolveRootedPath(staticRoot, relative);
 			st = await stat(target);
 			if (st.isDirectory()) {
-				const idx = await resolveRootedPath(root, path.relative(root, path.join(target, 'index.html')));
+				if (!urlPath.endsWith('/')) {
+					res.writeHead(301, { Location: `${urlPath}/${requestUrl.search}` }).end();
+					return;
+				}
+				const idx = await resolveRootedPath(staticRoot, path.relative(staticRoot, path.join(target, 'index.html')));
 				if (await fileExists(idx)) {
 					target = idx;
 					st = await stat(target);
@@ -262,7 +255,7 @@ const server = createServer(async (req, res) => {
 			}
 		} catch (error) {
 			if (error.code !== 'ENOENT') throw error;
-			if (spa) {
+			if (spa && !library) {
 				const idx = await resolveRootedPath(root, 'index.html');
 				try {
 					st = await stat(idx);
@@ -295,24 +288,17 @@ const server = createServer(async (req, res) => {
 server.listen(port, host, () => {
 	const port = server.address().port;
 	const ips = getLocalIPs();
-	console.log(`Serving ${root}\n  http://localhost:${port}/\n`);
-	if (defaultFile) {
-		console.log(`Default file: /${defaultFile}`);
-	}
+	console.log(`Serving ${root}\n  https://localhost:${port}/\n`);
 	console.log(`Studio APIs: same-origin, session-authorized; ${PROCESS_SCOPE_SUPPORTED ? 'Codex starts on Connect' : `embedded Codex unavailable on ${process.platform}`}`);
-	console.log(`Studio MCP: http://127.0.0.1:${port}/__bmsx__/mcp (existing CLI conversations; no Studio login required)`);
+	console.log(`Studio MCP: https://127.0.0.1:${port}/__bmsx__/mcp (existing CLI conversations; no Studio login required)`);
 	console.log('Studio MCP can explicitly start isolated headless Studios from completed workspace builds; no browser window required.');
-	console.log(`Studio Codex: node scripts/dev/studio-codex.mjs -- --server http://127.0.0.1:${port} (requires native Studio tools)`);
+	console.log(`Studio Codex: node scripts/dev/studio-codex.mjs -- --server https://127.0.0.1:${port} (requires native Studio tools)`);
 	if ((host === '0.0.0.0' || host === '::') && ips.length) {
 		console.log('On your LAN:');
-		for (const ip of ips) console.log(`  http://${ip}:${port}/`);
+		for (const ip of ips) console.log(`  https://${ip}:${port}/`);
 		console.log('LAN clients can access workspace sources and the Studio Codex profile.');
 	}
-	if (defaultFile) {
-		console.log(`\nTip: open http://localhost:${port}/${defaultFile}`);
-	} else {
-		console.log('\nTip: open your HTML file, e.g. /index.html?rom=<your-rom>.rom');
-	}
+
 });
 
 let shutdown;

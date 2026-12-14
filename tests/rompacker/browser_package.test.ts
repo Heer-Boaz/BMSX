@@ -81,6 +81,20 @@ for (const target of ['2025', 'nemesis_s']) {
 	});
 }
 
+test('local library game and iOS page launch their linked media relative to their own install scope', async t => {
+	const { root, host, artifact, store, cart, system } = await fixture(t);
+	const output = join(root, 'site', 'game');
+	await packageBrowserGame(new RomArtifactStore(store), artifact, { host, output, variant: 'player-with-ios' });
+	for (const directory of [output, join(output, 'ios')]) {
+		const manifest = JSON.parse(await readFile(join(directory, PLAYER_MANIFEST), 'utf8'));
+		const start = join(directory, manifest.start_url);
+		assert.equal(join(directory, manifest.scope), start);
+		const page = await readFile(join(start, 'index.html'), 'utf8');
+		assert.deepEqual(await readFile(join(start, /data-default-rom="([^"]+)"/.exec(page)![1])), Buffer.from(cart));
+		assert.deepEqual(await readFile(join(start, /data-system-rom="([^"]+)"/.exec(page)![1])), system);
+	}
+});
+
 test('Azure player and iOS trace share one published cartridge and its linked BIOS', async t => {
 	const { root, host, artifact, store, system } = await fixture(t);
 	const output = join(root, 'site'), directory = join(root, 'media');

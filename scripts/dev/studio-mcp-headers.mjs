@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { realpath } from 'node:fs/promises';
-import { get as getHttp } from 'node:http';
-import { get as getHttps } from 'node:https';
+import { readFile, realpath } from 'node:fs/promises';
+import { get } from 'node:https';
+import { join } from 'node:path';
+import { httpsDirectory } from './https.mjs';
 import { json } from 'node:stream/consumers';
 
 // Codex's native http_headers_helper: obtain the existing trusted-server capability.
@@ -9,12 +10,12 @@ import { json } from 'node:stream/consumers';
 try {
 	const server = new URL(process.argv[2]);
 	const expectedWorkspace = process.argv[3] ?? await realpath(process.cwd());
-	const get = server.protocol === 'https:' ? getHttps : getHttp;
+	const ca = await readFile(join(httpsDirectory, 'rootCA.pem'));
 	// This one-shot helper owns its connection. Abort must destroy the pending socket,
 	// not leave a global fetch connector alive after the admission deadline.
 	const response = await new Promise((resolve, reject) => {
 		get(new URL('/__bmsx__/session', server), {
-			headers: { 'X-BMSX-Client': 'studio' }, agent: false, signal: AbortSignal.timeout(5000),
+			headers: { 'X-BMSX-Client': 'studio' }, ca, rejectUnauthorized: true, agent: false, signal: AbortSignal.timeout(5000),
 		}, resolve).once('error', reject);
 	});
 	try {

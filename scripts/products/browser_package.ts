@@ -20,8 +20,8 @@ export async function packageBrowserGame(store: RomArtifactStore, artifact: RomA
 	const cartRom = artifact.outputs.find(output => output.file.endsWith('.rom'))!.file;
 	const stage = join(dirname(output), `.bmsx-package-${randomUUID()}`);
 	const mediaOutput = media ? media.directory : stage;
-	const systemRomUrl = media ? new URL(systemRom, media.base).href : systemRom;
-	const cartRomUrl = media ? new URL(cartRom, media.base).href : cartRom;
+	const systemUrl = media ? new URL(systemRom, media.base).href : systemRom;
+	const cartUrl = media ? new URL(cartRom, media.base).href : cartRom;
 	const script = javascriptProductFilename('browser-player', debug);
 	const iconDir = CARTRIDGE_ICONS.get(artifact.target) ?? host;
 	await mkdir(stage, { recursive: true });
@@ -39,9 +39,11 @@ export async function packageBrowserGame(store: RomArtifactStore, artifact: RomA
 			await writePage(ios, true);
 		}
 		await rename(stage, output);
-		return { title, files: [join(media ? media.directory : output, systemRom), join(media ? media.directory : output, cartRom)], urls: [systemRomUrl, cartRomUrl] };
+		return { title, files: [join(media ? media.directory : output, systemRom), join(media ? media.directory : output, cartRom)], urls: [systemUrl, cartUrl] };
 
 		async function writePage(directory: string, trace: boolean) {
+			const prefix = !media && directory !== stage ? '../' : '';
+			const systemRomUrl = prefix + systemUrl, cartRomUrl = prefix + cartUrl;
 			const template = `player${trace ? '.input-trace' : ''}${debug ? '.debug' : ''}.template.html`;
 			const hostFiles = [...shared, { file: template, bytes: await readFile(join(host, template)) }];
 			if (trace) hostFiles.push({ file: PLAYER_INPUT_TRACE_SCRIPT, bytes: await readFile(join(host, PLAYER_INPUT_TRACE_SCRIPT)) });
