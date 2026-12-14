@@ -60,6 +60,7 @@ snesmini-sysroot:
 libretro-snesmini-build-inner:
 	cmake -S machine/cpp -B "$(SNESMINI_BUILD_DIR)" \
 		$(SNESMINI_MACHINE_CMAKE_ARGS) \
+		-DBMSX_ARM32_DISPATCH="$(if $(filter Release,$(SNESMINI_BUILD_TYPE)),ON,OFF)" \
 		-DBMSX_BUILD_LIBRETRO=ON \
 		-DBMSX_BUILD_LIBRETRO_HOST=OFF \
 		-DBMSX_ENABLE_GLES2=ON \
