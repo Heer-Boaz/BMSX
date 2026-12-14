@@ -342,13 +342,13 @@
 			}
 		},
 		{
-			"label": "DEPLOY · browser player + BIOS + cart (release)",
+			"label": "BUILD · browser player + BIOS + cart (release)",
 			"type": "shell",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
-				"id": "cloud-upload",
-				"color": "terminal.ansiRed"
+				"id": "globe",
+				"color": "terminal.ansiCyan"
 			},
 			"presentation": {
 				"echo": false,
@@ -357,9 +357,19 @@
 				"panel": "shared",
 				"showReuseMessage": false,
 				"clear": true,
-				"group": "DEPLOY"
+				"group": "BUILD"
 			},
 			"command": "npm run build:product -- --target browser-player && npm run build:bios && npm run build:cart -- ${input:romtobuild}"
+		},
+		{
+			"label": "DEPLOY · Azure Static Web Apps (production)",
+			"detail": "Build player, BIOS and both games. Push changed media to GitHub Pages and publish bmsx.boazpatel.com.",
+			"type": "process",
+			"command": "bash",
+			"args": ["scripts/products/deploy_azure.sh"],
+			"problemMatcher": [],
+			"icon": { "id": "cloud-upload", "color": "terminal.ansiRed" },
+			"presentation": { "reveal": "always", "clear": true, "group": "DEPLOY" }
 		},
 		{
 			"label": "SERVE · dist on :8080 (background)",
