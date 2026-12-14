@@ -78,10 +78,10 @@ function ball_actor:advance(tick)
 	end
 	-- 7cb4..7cf6: on service re-entry clear only the out flags
 	-- whose plane is actually back in bounds.
-	if self.flags&0x400~=0 then
+	if self.flags&ball_flags.reentering~=0 then
 		if math.abs(self.x//65536)<0x1a00 then self.flags=self.flags&0xff5f end
 		if ((self.y//65536-0x100)&65535)<0x1801 then self.flags=self.flags&0xffbf end
-		if self.flags&0xe0==0 then self.flags=self.flags&0xfbff end
+		if self.flags&0xe0==0 then self.flags=self.flags&~ball_flags.reentering end
 	end
 	self.spin=(self.spin+self.speed)&65535
 	if self.flags&ball_flags.power_mask~=0 and tick&1==0 then effects.emit(self,0,self.x//65536,self.y//65536,self.z//65536) end

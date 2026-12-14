@@ -44,7 +44,7 @@ local choose_delivery<const> = function(match,goalkeeper,by_hand)
 	ball.parked=true
 	goalkeeper.facing,goalkeeper.gait=delivery_heading,goalkeeper.timeout&65535
 	if by_hand then return '/service/throw_windup' end
-	ball.flags=(ball.flags|0x400)&0xff5f
+	ball.flags=(ball.flags|ball_flags.reentering)&0xff5f
 	goalkeeper.vx,goalkeeper.vy=geo.vector(delivery_heading,goalkeeper.walk)
 	return '/service/punt_hold'
 end
@@ -194,7 +194,7 @@ local throw_ball<const> = function(self)
 	ball.z=((self.z+strips.throw.height)<<16)|(ball.z&65535)
 	ball.parked=false
 	deliver(match,self,strips.throw)
-	ball.flags=(ball.flags|0x400)&0xff5f
+	ball.flags=(ball.flags|ball_flags.reentering)&0xff5f
 end
 
 local punt_pose<const> = function(self,offset)

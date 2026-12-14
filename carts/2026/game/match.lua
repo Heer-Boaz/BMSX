@@ -18,6 +18,7 @@ local switches<const> = require('game/credit')
 local relations<const> = require('game/relations')
 local effects<const> = require('game/field_effects')
 local special<const> = require('game/special_shot')
+local restart_clips<const> = require('content/restart_presentation')
 local restart_kind<const> = require('rules/restart_kind')
 local set_piece<const> = require('game/set_piece')
 local goal_line<const> = require('game/goal_line')
@@ -98,6 +99,10 @@ local continue_whistle<const> = function()
 	sound.play(cues.whistle)
 end
 
+local restart_voice<const> = function(match,event,emitter,cue)
+	sound.play(cue)
+end
+
 function fixture:unbind()
 	progression.unmount(self)
 end
@@ -105,6 +110,8 @@ end
 function fixture:bind()
 	presentation.bind(self)
 	card_scene.bind(self)
+	self:on({event='restart_voice',handler=restart_voice})
+	self:on({event='appoint_taker',handler=set_piece.appoint})
 	local format<const> = self.cup.format
 	progression.mount(self,format.program,self.cup.progression)
 	if not progression.get(self,'round') then progression.set(self,'round',self.round) end
@@ -143,6 +150,14 @@ function fixture:stop_for_restart(phase,restart)
 	self.phase,self.set_piece=phase,restart
 	self.ball.flags=self.ball.flags|ball_flags.stopped
 	self.line_pending=false
+end
+
+-- One active announcement per restart. Keep the transport on the
+-- fixture so subsequent calls of the same kind rewind the existing clip.
+function fixture:present_restart(id)
+	local timelines<const> = self.timelines
+	if not timelines:get(id) then timelines:register(id,restart_clips[id]) end
+	self.set_piece.presentation=timelines:play(id)
 end
 
 function fixture:award_foul(offender,opponent,heading)

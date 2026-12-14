@@ -50,7 +50,7 @@ end
 
 local aim<const> = function(self)
 	self.movement=state.movement.ready
-	if self.scene.members.match.set_piece.age<action.aim_from then return end
+	if not self.scene.members.match.set_piece.presentation.ended then return end
 	if self.human_kick then self.kick_command=self.command end
 	if self.kick_command&48==48 then
 		self.input_ticks_left=self.input_ticks_left-1

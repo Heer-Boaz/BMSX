@@ -4,15 +4,7 @@ local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local sample_sequence<const>: *word = apu.sample_sequence
 local stands<const> = require('game/stands')
-local sound<const> = require('game/sound')
-local clips<const> = require('content/card_presentation')
 local wait<const> = coroutine.yield
-
-local play<const> = function(match,id)
-	local timelines<const> = match.timelines
-	if not timelines:get(id) then timelines:register(id,clips[id]) end
-	match.set_piece.presentation=timelines:play(id)
-end
 
 -- d0c6: the first two records have fixed kickoff jobs. Dismiss their
 -- player, NOT the kickoff job: move a surviving player's record there.
@@ -62,10 +54,6 @@ local gather_protesters<const> = function(match)
 	end
 end
 
-local card_voice<const> = function(match,event,emitter,cue)
-	sound.play(cue)
-end
-
 local clear_offender<const> = function(match)
 	match.score.info.name=nil
 end
@@ -76,7 +64,6 @@ local release_cautioned_player<const> = function(match)
 end
 
 local bind<const> = function(match)
-	match:on({event='card_voice',handler=card_voice})
 	match:on({event='clear_offender',handler=clear_offender})
 	match:on({event='release_cautioned_player',handler=release_cautioned_player})
 	match:on({event='protest_card',handler=gather_protesters})
@@ -94,7 +81,7 @@ local send_off<const> = function(match,restart)
 	local team<const> = match.teams[offender.side]
 	team.dismissals=team.dismissals+1
 	restart.release_actor=true
-	play(match,'send_off')
+	match:present_restart('send_off')
 	while not restart.exited do wait() end
 	clear_offender(match)
 	restart.leave_group=true
@@ -111,10 +98,10 @@ local begin<const> = function(match,restart)
 	match.referee.state_machines:dispatch('card_decided')
 	-- 1af9c: FOUL begins on the yellow decision, not on the card pose.
 	if restart.red then
-		play(match,'red_card')
+		match:present_restart('red_card')
 	else
 		music.band.start(music.foul,*sample_sequence)
-		play(match,'yellow_card')
+		match:present_restart('yellow_card')
 	end
 end
 

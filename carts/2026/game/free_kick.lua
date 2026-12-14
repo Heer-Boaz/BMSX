@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local field_kit<const> = require('content/footballer_poses')
 local timing<const> = require('content/action_timing')
 local possession<const> = require('services/possession')
@@ -8,8 +9,7 @@ local set<const> = require('game/set_piece_actor')
 local pose<const> = require('actors/footballer/pose')
 local pass<const> = require('game/kick').pass_to
 local random<const> = require('game/random').advance
-local sound<const> = require('game/sound')
-local slide<const> = require('content/announcements').slide
+local set_piece<const> = require('game/set_piece')
 local wait<const> = coroutine.yield
 local directions<const>: *u16 = require('rules/field_input').directions
 
@@ -65,12 +65,11 @@ local take<const> = function(footballer,match,restart)
 	ball.heading=restart.base;ball.x=(restart.x<<16)|(ball.x&65535);ball.y=(restart.y<<16)|(ball.y&65535)
 	ball.z=ball.z&65535;ball.speed,ball.vz=0,0
 	footballer:stand(((footballer.facing+16)&255)>>5)
-	for n=0,120 do
-		match.score.caption=14;match.score.slide=(footballer.side==0 and 1 or -1)*slide(n)
-		if n==40 then sound.play(4) end
+	match:present_restart('free_kick')
+	repeat
 		wait()
-	end
-	match.score.caption=0
+		set_piece.advance(match)
+	until restart.presentation.ended
 	local h=restart.base
 	if footballer.control then
 		local left=239
@@ -90,7 +89,7 @@ local take<const> = function(footballer,match,restart)
 	local kx<const>,ky<const> = geo.vector(h,long and 0xb00 or 0x400)
 	pass(match,footballer,math.max(-0x1980,math.min(0x1980,restart.x+kx//65536)),
 		math.max(0x180,math.min(0x1880,restart.y+ky//65536)),long and 44 or 32)
-	ball.flags=ball.flags|0x400
+	ball.flags=ball.flags|ball_flags.reentering
 	set.whistle(match);match.referee.busy=false;c.regular=true
 	pose.start(footballer,field_kit.pass,timing.restart_kick)
 	repeat footballer:publish_pose();wait();pose.advance(footballer) until footballer.action==0

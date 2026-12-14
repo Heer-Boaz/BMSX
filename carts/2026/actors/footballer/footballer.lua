@@ -3,6 +3,7 @@ local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local contact_action<const> = require('actors/footballer/contact_action')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
+local field_restart<const> = require('actors/footballer/field_restart')
 local discipline<const> = require('actors/footballer/discipline')
 local timing<const> = require('content/action_timing')
 local ball_flags<const> = require('rules/ball_flags')
@@ -22,6 +23,7 @@ local s16<const> = require('game/words').signed16
 
 -- The twenty outfield slots share these methods, not mutable actor state.
 local footballer_actor<const> = {
+	take_restart=field_restart.take,
 	receive_card=discipline.receive_card, protest_card=discipline.protest_card,
 	turn_toward=movement.turn, step_for_input=movement.move, step_for_ai=movement.run,
 	run_to_mark=movement.run_to_mark, face_restart=movement.face_restart,

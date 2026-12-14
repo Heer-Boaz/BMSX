@@ -27,6 +27,12 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 	m.line_x,m.line_y=s16(spot>>16),s16(spot);m.owner=m.players[owner+1]
 	b.flags=flags;m.owner.has_ball=flags&0x8000~=0
 	b.x,b.y,b.z=entry[5],entry[6],entry[7];m.rng=entry[4]
+	local calls<const> = {[0]=0x0c,0x0a,0x09}
+	local voices=0
+	m:on({event='restart_voice',handler=function(owner,event,emitter,cue)
+		assert(cue==calls[kind] and m.tick+0x94e==out+41)
+		voices=voices+1
+	end})
 	set.begin(m)
 	local g<const> = m.set_piece
 	assert(g.kind==kind and g.side==a.side)
@@ -62,6 +68,7 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 			hb=(hb~b.vz)*16777619;hb=(hb~b.speed)*16777619;hb=(hb~b.heading)*16777619;hb=(hb~b.flags)*16777619
 		end
 	end
+	assert(voices==1 and m.score.caption==0)
 	assert(ha==flight[6],'approach '..ha)
 	assert(b.land_x==s16(flight[4]) and b.land_y==s16(flight[5]),'land '..b.land_x..' '..b.land_y)
 	assert(hs==flight[9],'placing, aiming and release stance '..hs)
@@ -87,7 +94,7 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 			elseif i==0xac5 then
 				thrower=m.set_piece.taker;assert(thrower==m.players[20] and not b.parked)
 			end
-			if i==0xaec then assert(b.parked and m.owner==thrower and thrower.throw_pose) end
+			if i==0xaec then assert(b.parked and m.owner==thrower and thrower.throw_strip) end
 			if old==3 and m.phase==1 then assert(i==0xb5f and b.parked);whistled=true end
 			if whistled and not released and not b.parked then
 				assert(i==0xb68 and b.speed==32 and b.flags&0x40~=0);released=true

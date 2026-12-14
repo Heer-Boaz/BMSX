@@ -124,11 +124,11 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local before,pending,prev,decision=0,0,0,0
 		local info<const> = m.score.info
 		local shown,cleared=0,0
-		local voices<const> = {3,5,3,5,3,6,0x4d}
+		local voices<const> = {3,5,4,3,5,4,3,6,0x4d,4}
 		local spoken,sign_started=0,0
-		m:on({event='card_voice',handler=function(owner,event,emitter,cue)
+		m:on({event='restart_voice',handler=function(owner,event,emitter,cue)
 			spoken=spoken+1
-			assert(cue==voices[spoken] and m.tick+1-sign_started==40,'wrong or mistimed card voice')
+			assert(cue==voices[spoken] and m.tick+1-sign_started==40,'wrong or mistimed restart voice')
 		end})
 		local whistles=0
 		m.referee:on({event='blow_whistle',handler=function()

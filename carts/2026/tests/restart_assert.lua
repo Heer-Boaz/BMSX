@@ -62,7 +62,7 @@ return {kind='integration',tests={
 		assert(tournament.current.ball.flags&0x40~=0 and tournament.current.ball.y//65536<0x100,'not over the near line')
 		t:up('ArrowDown')
 		local game<const>,seconds<const>,fraction<const> = tournament.current,tournament.current.score.seconds,tournament.current.score.fraction
-		t:wait_until('France holds the ball overhead',function() return game.ball.parked and game.owner.throw_pose end,500)
+		t:wait_until('France holds the ball overhead',function() return game.ball.parked and game.owner.throw_strip end,500)
 		assert(game.owner.side==1 and game.score.seconds==seconds and game.score.fraction==fraction,'throw-in changed time or team')
 		t:wait_until('whistle before the throw',function() return game.phase==1 end,450)
 		assert(game.ball.parked and game.owner.has_ball,'ball already free at the whistle')

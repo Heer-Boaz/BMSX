@@ -149,7 +149,7 @@ local draw<const> = function(component,batch)
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
 		elseif i==23 then sc=ball_lod<0 and 0x40000 or (sc>>ball_lod)
-		elseif i<23 and i~=11 and i~=22 and not (i<=22 and game.players[i].throw_pose) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		elseif i<23 and i~=11 and i~=22 and not (i<=22 and game.players[i].throw_strip) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i==27 or i==28 then
 			art.draw(batch,0x1472+variant,0,x,y,unit,posts[i-26].h)

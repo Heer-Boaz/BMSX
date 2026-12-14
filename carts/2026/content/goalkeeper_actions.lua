@@ -25,7 +25,7 @@ return {
 	-- Finishing the run-up releases the ball and sounds the whistle.
 	-- A pose with stride=false adds anticipation without moving the boot.
 	goal_kick = {
-		aim_from=124, human_wait=239, cpu_wait=59, speed=48,
+		human_wait=239, cpu_wait=59, speed=48,
 		run_up = {
 			{hold=4,value={pose=0,stride=true}},
 			{hold=4,value={pose=1,stride=true}},
