@@ -12,6 +12,7 @@ import { parseCartHeader, type CartRomHeader } from '../../machine/ts/rompack/fo
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { collectRomAssetSymbols } from '../../toolchain/ts/rompack/asset_symbols';
+import { RomArtifactStore } from '../rompacker/artifacts';
 import { loadRomAssetList, parseCartridgeIndex } from '../../toolchain/ts/rompack/loader';
 import {
 	buildManifestAsset,
@@ -125,6 +126,7 @@ async function main() {
 			'blua32-symbols': { type: 'boolean' },
 			'cycle-cost': { type: 'boolean' },
 			bios: { type: 'string' },
+			'store-dir': { type: 'string' },
 		},
 	});
 	const uiFlag = values.ui === true;
@@ -140,6 +142,7 @@ async function main() {
 	if (!romfile) {
 		console.error('Usage: npx tsx scripts/rominspector/rominspector.ts <romfile> [--bios <path>] [--ui] [--ui-native] [--list-assets] [--asset-symbols] [--blua32-asm] [--blua32-symbols] [--cycle-cost]');
 		console.error('Options:');
+		console.error('  --store-dir <dir>   Build cache used by the ROM exporter (default: .bmsx/builds)');
 		console.error('  --bios <path>   BIOS ROM a cart links against (default: system/bmsx-bios[.debug].rom beside the cart)');
 		console.error('  --ui            Open the native interactive UI');
 		console.error('  --ui-native     Alias for the native interactive UI');
@@ -174,7 +177,7 @@ async function main() {
 		`exception=${formatNumberAsHex(header.blua32ExceptionFunctionAddress, 8)}`
 	);
 
-	const tooling = await fs.readFile(romfile + '.studio');
+	const tooling = await new RomArtifactStore(values['store-dir']).readExportIndex(romfile, header.manifestLength === 0 ? 'system' : 'cart');
 	const index = header.manifestLength === 0
 		? { ...await loadRomAssetList(rombin, 'system', tooling), cart_manifest: null }
 		: await parseCartridgeIndex(rombin, tooling);

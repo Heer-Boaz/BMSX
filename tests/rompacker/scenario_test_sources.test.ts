@@ -66,8 +66,8 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const system = await readFile(join(first, 'system/bmsx-bios.debug.rom'));
 	const cartridge = await readFile(join(first, 'fresh.debug.rom'));
 	const media = await loadRomToolingMedia(system, cartridge, {
-		system: await readFile(join(first, 'system/bmsx-bios.debug.rom.studio')),
-		cartridge: await readFile(join(first, 'fresh.debug.rom.studio')),
+		system: await readFile(join(first, 'system/index.bin')),
+		cartridge: await readFile(join(first, 'index.bin')),
 	});
 	const index = media.cartridge!.index;
 	assert.equal(index.entries.some(entry => entry.source_path?.endsWith('_assert.lua')), false);
@@ -102,7 +102,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	for (const debug of [true, false]) {
 		const output = await compile(debug);
 		const filename = join(output, debug ? 'fresh.debug.rom' : 'fresh.rom');
-		const rebuilt = await parseCartridgeIndex(await readFile(filename), await readFile(filename + '.studio'));
+		const rebuilt = await parseCartridgeIndex(await readFile(filename), await readFile(join(output, 'index.bin')));
 		for (const path of ['first_assert.lua', 'res/second_assert.lua']) {
 			const suite = rebuilt.entries.find(entry => entry.source_path === path);
 			if (debug) { assert.ok(suite, path); assert.equal(suite.resid, scenarioTestAssetId(path)); assert.equal(suite.program_module, false); }

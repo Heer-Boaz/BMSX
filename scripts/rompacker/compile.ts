@@ -1,5 +1,4 @@
 import { resolve } from 'node:path';
-import type { RomBuildOutput } from '../../toolchain/ts/rompack/build_manifest';
 import type { PreparedUnit } from './build';
 import type { BuildReporter } from '../lib/build_reporter';
 import {
@@ -24,7 +23,7 @@ import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_im
 import { buildScenarioTestSourceAssets } from './scenario_test_sources';
 import { getRomManifest } from './build_inputs';
 
-export async function compileSystem(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<readonly RomBuildOutput[]> {
+export async function compileSystem(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter, observeLinked?: LinkedImageObserver) {
 	const { inputs, sourceFiles, recipe: { debug, optLevel, projectRoot: virtualRoot } } = prepared;
 	const { buildRomBlua32Tail, createTextureAtlases, finalizeRompack, generateRomAssets,
 		getResMetaList, getResourcesList } = await import('./rombuilder');
@@ -71,7 +70,7 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 	return finalizeRompack(SYSTEM_ROM_NAME, { projectRootPath: virtualRoot, status: progress, debug, blua32: BIOSBlua32, outputDirectory });
 }
 
-export async function compileCart(prepared: PreparedUnit, outputDirectory: string, name: string, systemRom: Uint8Array, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<readonly RomBuildOutput[]> {
+export async function compileCart(prepared: PreparedUnit, outputDirectory: string, name: string, systemRom: Uint8Array, progress: BuildReporter, observeLinked?: LinkedImageObserver) {
 	const { inputs, sourceFiles: cartSourceFiles, scenarioSourceFiles,
 		recipe: { debug, optLevel, projectRoot: virtualRoot } } = prepared;
 	const romManifest = getRomManifest(inputs);

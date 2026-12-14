@@ -1,3 +1,4 @@
+import { studioTestMedia } from './rom_artifact';
 import type { TestContext } from 'node:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -33,7 +34,6 @@ const CARTS = {
 
 // Read once per process: every flow starts from the same authored files and ROMs.
 const authored = new Map<string, readonly [string, WorkspaceRecord][]>();
-const roms = new Map<string, Uint8Array>();
 
 function authoredSources(directory: string): readonly [string, WorkspaceRecord][] {
 	let records = authored.get(directory);
@@ -47,12 +47,6 @@ function authoredSources(directory: string): readonly [string, WorkspaceRecord][
 		authored.set(directory, records);
 	}
 	return records;
-}
-
-function rom(path: string): Uint8Array {
-	let bytes = roms.get(path);
-	if (bytes === undefined) roms.set(path, bytes = readFileSync(path));
-	return bytes;
 }
 
 /** The headless backend with the Studio overlay pass off: its frames are published and never drawn. */
@@ -89,8 +83,7 @@ export async function startStudio(t: TestContext, {
 	const input = new Input(clock, new HeadlessInputHub(), -1);
 	const display = new OffscreenVideoOutput(256, 212);
 	const driver = await createStudioDriver({
-		files: { system: rom('dist/system/bmsx-bios.debug.rom.studio'), cartridge: rom(CARTS[cart].rom + '.studio') },
-		bios: rom('dist/system/bmsx-bios.debug.rom'), cart: rom(CARTS[cart].rom), clock, input, display,
+		...await studioTestMedia(CARTS[cart].rom), clock, input, display,
 		backend: new (picture ? HeadlessGPUBackend : PictureFreeBackend)(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes),
 		clipboard: new HeadlessClipboard(), storage, workspace: files, encodePngImage, decodeImage,
 		connectAssistant: assistant?.connect,

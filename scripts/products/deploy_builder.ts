@@ -47,8 +47,7 @@ async function main(): Promise<void> {
 			...(values['input-trace'] ? [PLAYER_INPUT_TRACE_SCRIPT] : [])].map(async file => ({ file, bytes: await readFile(join(host, file)) })));
 		await mkdir(stage, { recursive: true });
 		try {
-			// Browsers download only the two ROMs; build sidecars such as BLua32 symbols stay in the store.
-			await store.export(artifact, mediaOutput, file => file === systemRom || file === cartRom);
+			await store.export(artifact, mediaOutput);
 			// The cartridge names its package: one title for the page, the manifest and the home-screen label.
 			const title = parseCartridgePackage(await readFile(join(store.directory(artifact.id), cartRom))).manifest.title ?? artifact.target;
 			const files: { file: string; digest: string }[] = [];

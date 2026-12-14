@@ -53,8 +53,8 @@ test('real worker builds, idempotent admission, cancellation and restart reconci
 	assert.notEqual(result.project.system.id, result.project.cartridge.id);
 	assert.equal(result.project.system.projectRoot, artifact.system.recipe.projectRoot);
 	assert.equal(result.project.cartridge.projectRoot, artifact.cart!.recipe.projectRoot);
-	assert.deepEqual(artifact.system.outputs.map(output => output.file), ['system/bmsx-bios.debug.rom', 'system/bmsx-bios.debug.rom.studio']);
-	assert.deepEqual(artifact.cart!.outputs.map(output => output.file), ['cpu_soak.debug.rom', 'cpu_soak.debug.rom.studio']);
+	assert.deepEqual(artifact.system.outputs.map(output => output.file), ['system/bmsx-bios.debug.rom', 'system/index.bin']);
+	assert.deepEqual(artifact.cart!.outputs.map(output => output.file), ['cpu_soak.debug.rom', 'index.bin']);
 	// The cart links against this BIOS: its constants name the BIOS Strings.
 	const bios = readBlua32BiosImports(parseSystemRomImage(await readFile(join(jobs.artifacts.directory(artifact.id), artifact.system.outputs[0].file))).bytes);
 	for (const unit of [artifact.system, artifact.cart!]) {
@@ -64,7 +64,7 @@ test('real worker builds, idempotent admission, cancellation and restart reconci
 			const bytes = await readFile(join(jobs.artifacts.directory(artifact.id), output.file));
 			assert.equal(createHash('sha256').update(bytes).digest('hex'), output.digest);
 			if (!output.file.endsWith('.rom')) continue;
-			const files = await readFile(join(jobs.artifacts.directory(artifact.id), output.file + '.studio'));
+			const files = await readFile(join(jobs.artifacts.directory(artifact.id), unit.outputs[1].file));
 			const { symbols } = await loadRomAssetList(bytes, unit === artifact.system ? 'system' : 'cart', files);
 			const image = unit === artifact.system ? parseSystemRomImage(bytes) : parseCartridgePackage(bytes);
 			assert.ok(image.header.blua32ImageByteCount > 0);

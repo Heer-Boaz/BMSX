@@ -1,3 +1,4 @@
+import { studioTestMedia } from './rom_artifact';
 import type { TestContext } from 'node:test';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -13,12 +14,11 @@ import { afterTest } from './test_cleanup';
 let assets: ReturnType<typeof loadAssets> | undefined;
 
 async function loadAssets() {
-	const [{ outputFiles: [entry] }, bios, cart, worker] = await Promise.all([
+	const [{ outputFiles: [entry] }, { bios, cart, files }, worker] = await Promise.all([
 		build({ entryPoints: ['tests/conformance/runtime_replay/studio_clipboard.ts'], bundle: true,
 			platform: 'browser', format: 'esm', target: 'es2020', write: false, tsconfig: 'tsconfig.base.json',
 			loader: { '.rgba': 'binary', '.glsl': 'text', '.wgsl': 'text', '.png': 'dataurl' } }),
-		readFile('dist/system/bmsx-bios.debug.rom'),
-		readFile('dist/studio_test.debug.rom'),
+		studioTestMedia(),
 		readFile('dist/graph-layout.worker.js'),
 	]);
 	const html = '<!doctype html><link rel="icon" href="data:,"><style>body{margin:0;background:#000}#player-surface{position:fixed;inset:0}canvas{position:absolute;image-rendering:pixelated}</style><div id="player-surface"><canvas width="256" height="212"></canvas></div>';
@@ -26,8 +26,8 @@ async function loadAssets() {
 		['/', { type: 'text/html', body: html }],
 		['/test.js', { type: 'text/javascript', body: entry.contents }],
 		['/graph-layout.worker.js', { type: 'text/javascript', body: worker }],
-		['/bios.rom.studio', { type: 'application/octet-stream', body: await readFile('dist/system/bmsx-bios.debug.rom.studio') }],
-		['/cart.rom.studio', { type: 'application/octet-stream', body: await readFile('dist/studio_test.debug.rom.studio') }],
+		['/build/system/index.bin', { type: 'application/octet-stream', body: files.system }],
+		['/build/index.bin', { type: 'application/octet-stream', body: files.cartridge }],
 		['/bios.rom', { type: 'application/octet-stream', body: bios }],
 		['/cart.rom', { type: 'application/octet-stream', body: cart }],
 	]);

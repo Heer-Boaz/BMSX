@@ -94,7 +94,7 @@ export async function buildScenarioMediaFixture(
 		publicModules: BIOS_PUBLIC_MODULES,
 		stringIndexModule: BIOS_STRING_INDEX_MODULE,
 	});
-	await finalizeRompack('system', {
+	const system = await finalizeRompack('system', {
 		projectRootPath: SYSTEM_PROJECT_ROOT,
 		debug: true,
 		outputDirectory,
@@ -153,7 +153,7 @@ export async function buildScenarioMediaFixture(
 		imageOffset: cartLayout.nextOffset,
 		biosImports: readBlua32BiosImports(systemRom),
 	});
-	await finalizeRompack('cart', {
+	const cartridge = await finalizeRompack('cart', {
 		projectRootPath: 'carts/example',
 		debug: true,
 		layout: cartLayout,
@@ -163,8 +163,7 @@ export async function buildScenarioMediaFixture(
 
 	const cartRom = new Uint8Array(await readFile(join(outputDirectory, 'cart.debug.rom')));
 	const tooling = await loadRomToolingMedia(systemRom, cartRom, {
-		system: await readFile(join(outputDirectory, 'system.debug.rom.studio')),
-		cartridge: await readFile(join(outputDirectory, 'cart.debug.rom.studio')),
+		system: system.index, cartridge: cartridge.index,
 	});
 	return { systemRom, cartRom, tooling };
 }

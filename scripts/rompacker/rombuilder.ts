@@ -2,7 +2,7 @@ import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { join, parse, relative, resolve, sep } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { loadImage } from 'canvas';
@@ -75,7 +75,6 @@ import { loadGLTFModel } from './gltfloader';
 import { prepareModelTextures } from './model_textures';
 import { reportBuildDiagnostics, type BuildReporter } from '../lib/build_reporter';
 import type { RomBuildInputs } from './build_inputs';
-import type { RomBuildOutput } from '../../toolchain/ts/rompack/build_manifest';
 import type { TextureAtlasResource, ImageResource, Resource, resourcetype } from './rompacker.rompack';
 import { CART_ROM_BASE, SYSTEM_BLUA32_IMAGE_OFFSET, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import {
@@ -1002,7 +1001,6 @@ export async function finalizeRompack(
 ) {
 	const outfileBasename = `${rom_name}${options.debug ? '.debug' : ''}.rom`;
 	const outputPath = join(options.outputDirectory, outfileBasename);
-	const outputs: RomBuildOutput[] = [];
 	const romDigest = createHash('sha256');
 	const status = options.status;
 	const blua32 = options.blua32;
@@ -1108,16 +1106,10 @@ export async function finalizeRompack(
 		await finished(writer);
 		await rename(tempFile, outputPath);
 		const digest = romDigest.digest('hex');
-		outputs.push({ file: outfileBasename, digest });
-		// The build store publishes these together; only the ROM is machine media.
 		finalizePackedRomAssets(entries);
-		const tooling = encodeBinary({ digest, entries, projectRootPath: options.projectRootPath, symbols: blua32?.symbols });
-		const file = outfileBasename + '.studio';
-		await writeFile(join(tempDirectory, file), tooling);
-		await rename(join(tempDirectory, file), join(options.outputDirectory, file));
-		outputs.push({ file, digest: createHash('sha256').update(tooling).digest('hex') });
+		const index = encodeBinary({ digest, entries, projectRootPath: options.projectRootPath, symbols: blua32?.symbols });
+		return { rom: { file: outfileBasename, digest }, index };
 	} finally {
 		await rm(tempDirectory, { recursive: true, force: true });
 	}
-	return outputs;
 }

@@ -95,7 +95,7 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	const image = parseCartridgePackage(packageBytes);
 	assert.deepEqual(image.manifest.hardware, MANIFEST.hardware);
 	assert.equal(image.header.blua32ImageByteCount, 0);
-	const index = await parseCartridgeIndex(packageBytes, await readFile(join(outputRoot, 'system.rom.studio')));
+	const index = await parseCartridgeIndex(packageBytes, await store.readExportIndex(join(outputRoot, 'system.rom'), 'cart'));
 	assert.deepEqual(index.entries.map(entry => [entry.type, entry.resid]), [['bin', 'probe']]);
 	const [probe] = index.entries;
 	assert.deepEqual(packageBytes.subarray(probe.start!, probe.end!), probeBytes);
@@ -105,7 +105,7 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	for (const unit of [artifact.system, artifact.cart]) for (const output of unit.outputs) {
 		const published = await readFile(join(store.directory(artifact.id), output.file));
 		assert.equal(createHash('sha256').update(published).digest('hex'), output.digest);
-		assert.deepEqual(await readFile(join(outputRoot, output.file)), published);
+		if (output.file.endsWith('.rom')) assert.deepEqual(await readFile(join(outputRoot, output.file)), published);
 	}
 });
 
@@ -124,12 +124,13 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	const filename = 'bmsx-bios.debug.rom';
+	assert.deepEqual((await readdir(outputRoot)).sort(), [filename, 'system']);
 	const cart = parseCartridgePackage(await readFile(join(outputRoot, filename)));
 	assert.ok(cart.header.blua32ImageByteCount > 0);
 	const systemRom = await readFile(join(outputRoot, 'system', filename));
 	const imports = readBlua32BiosImports(systemRom);
 	for (const path of BIOS_PUBLIC_MODULES) assert.notEqual(imports.system.module(path), undefined, path);
-	assert.deepEqual(await readdir(join(outputRoot, 'system')), [filename, filename + '.studio']);
+	assert.deepEqual(await readdir(join(outputRoot, 'system')), [filename]);
 });
 
 test('package producer emits a source-free hardware cartridge without a BLua32 tail', async () => {
@@ -142,7 +143,7 @@ test('package producer emits a source-free hardware cartridge without a BLua32 t
 			buffer: data,
 		}];
 		const layout = layoutRomPrefix(assets, true, MANIFEST);
-		await finalizeRompack('data-only', {
+		const { index: indexBytes } = await finalizeRompack('data-only', {
 			debug: true,
 			blua32: null,
 			layout,
@@ -169,7 +170,7 @@ test('package producer emits a source-free hardware cartridge without a BLua32 t
 			() => parseCartridgePackage(contradictory),
 			/requires an installed ROM device/,
 		);
-		const index = await parseCartridgeIndex(rom, await readFile(join(ROOT, 'data-only.debug.rom.studio')));
+		const index = await parseCartridgeIndex(rom, indexBytes);
 		assert.equal(index.entries.some(entry => entry.type === 'code'), false);
 		const payload = index.entries.find(entry => entry.resid === 'payload')!;
 		assert.deepEqual(rom.subarray(payload.start!, payload.end!), data);

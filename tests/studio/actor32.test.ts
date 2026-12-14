@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { studioTestMedia } from '../helpers/rom_artifact';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { parseSystemRomImage } from '../../machine/ts/rompack/image';
 import { cartridgeMediaFromImage } from '../../hosts/common/cartridge_media';
@@ -143,10 +143,8 @@ test('numberToHost is subtype-preserving observation, not guest Float promotion'
 
 test('actor32 observes actual cartlib draw returns and command publication with compact registers', async t => {
 	// This exercises the renderer observation owner, not the unrelated Studio contributions.
-	const [system, cart] = await Promise.all([readFile('dist/system/bmsx-bios.debug.rom'), readFile('dist/studio_test.debug.rom')]);
-	const media = await loadRomToolingMedia(system, cart, {
-		system: await readFile('dist/system/bmsx-bios.debug.rom.studio'), cartridge: await readFile('dist/studio_test.debug.rom.studio'),
-	});
+	const { bios: system, cart, files } = await studioTestMedia();
+	const media = await loadRomToolingMedia(system, cart, files);
 	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
 	const runtime = new Runtime({ systemRomBytes: parseSystemRomImage(system).bytes,
 		cartridge: cartridgeMediaFromImage(cart), machineModel: PSX_MACHINE_SPEC }, {

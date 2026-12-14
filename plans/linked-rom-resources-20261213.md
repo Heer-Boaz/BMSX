@@ -524,9 +524,13 @@ machine state**. Studio interprets that state in terms of **source code**.
   The PC ranges record path, line, column and shared inline call sites.
   Neither runtime parses a build index. The native reporter reads the map
   directly and reports physical addresses on a release build.
-* The builder writes a separate `.rom.studio` file with the ROM SHA-256,
-  asset index, project root and, for debug builds, sources and symbols.
-  Studio and the inspector check the digest before using the index.
+* Only ROMs are exported. The existing immutable build store keeps the
+  project root, asset index, ROM SHA-256 and (for debug builds) sources
+  and symbols. The export reference belongs to the ROM path. Studio and
+  the inspector check the digest before using the index. A loose ROM
+  runs without any workspace; it does not supply source-level tooling.
+  The workspace server serves the retained index. A static Studio site
+  needs the selected workspace artifact mounted read-only at `build/`.
   In-memory rebuilds publish the new image and its compiler data together.
   Changing symbol inclusion with the same map produces byte-identical ROMs.
 * `FRAMES` shows physical frame number, function address, PC, register

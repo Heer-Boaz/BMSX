@@ -2,7 +2,7 @@ import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { MemoryStorage } from '../../ide/workspace/memory_storage';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { studioTestMedia } from './rom_artifact';
 import type { TestContext } from 'node:test';
 import { HostAudioDevice } from '../../hosts/common/audio_device';
 import { HostAudioOutput } from '../../hosts/common/audio_output';
@@ -45,10 +45,8 @@ import { MemoryWorkspaceFiles } from './workspace_files';
 import { afterTest } from './test_cleanup';
 
 async function loadLiveStudioSourceSeed() {
-	const [system, cart] = await Promise.all([readFile('dist/system/bmsx-bios.debug.rom'), readFile('dist/studio_test.debug.rom')]);
-	const media = await loadRomToolingMedia(system, cart, {
-		system: await readFile('dist/system/bmsx-bios.debug.rom.studio'), cartridge: await readFile('dist/studio_test.debug.rom.studio'),
-	});
+	const { bios: system, cart, files } = await studioTestMedia();
+	const media = await loadRomToolingMedia(system, cart, files);
 	return { system, cart, sources: createLoadedTestRuntimeSourceState(media.system, media.cartridge) };
 }
 

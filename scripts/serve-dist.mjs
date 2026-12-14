@@ -220,7 +220,7 @@ const server = createServer(async (req, res) => {
 		}
 		if (requestUrl.pathname === '/__bmsx__/builds' || requestUrl.pathname.startsWith('/__bmsx__/builds/')) {
 			workspaceSession.authorize(req);
-			await handleBuildRequest(buildJobs, req, res, requestUrl);
+			await handleBuildRequest(buildJobs, req, res, requestUrl, dir);
 			return;
 		}
 		if (requestUrl.pathname.startsWith('/__bmsx__/studio/')) {

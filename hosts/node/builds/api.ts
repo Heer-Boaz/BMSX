@@ -36,7 +36,7 @@ export async function readBuildLog(jobs: StudioBuildJobs, id: string): Promise<s
 	}
 }
 
-export async function handleBuildRequest(jobs: StudioBuildJobs, request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
+export async function handleBuildRequest(jobs: StudioBuildJobs, request: IncomingMessage, response: ServerResponse, url: URL, exportRoot: string): Promise<void> {
 	try {
 		const route = url.pathname.slice('/__bmsx__/builds'.length).split('/').filter(Boolean);
 		let result: unknown;
@@ -55,6 +55,12 @@ export async function handleBuildRequest(jobs: StudioBuildJobs, request: Incomin
 			else if (request.method === 'GET' && route.length === 2) {
 				result = jobs.get(id); if (result === undefined) throw new BuildRequestError(404, 'Build request not admitted');
 			} else throw new BuildRequestError(405, 'Unsupported build operation');
+		} else if (request.method === 'GET' && route[0] === 'exports') {
+			const file = route.slice(1).join('/');
+			if (!/^(system\/)?[a-z0-9_-]+(\.debug)?\.rom$/.test(file)) throw new BuildRequestError(400, 'Invalid ROM export');
+			const index = await jobs.artifacts.readExportIndex(join(exportRoot, file), route[1] === 'system' ? 'system' : 'cart');
+			response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }).end(index);
+			return;
 		} else if (request.method === 'GET' && route[0] === 'artifacts') {
 			await jobs.artifacts.withSharedAccess(async () => {
 				const id = buildArtifactId(route[1]), artifact = await jobs.artifacts.read(id);

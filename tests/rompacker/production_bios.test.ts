@@ -26,7 +26,7 @@ test('the full production debug BIOS fits its ROM window and retains both source
 		domain: 'system', debug: true, optLevel: 3, force: false, inputAccess: { kind: 'filesystem' },
 	}, store, stage, reportBuildDiagnostics));
 	assert.equal(prepared.reused, false, 'the production gate must compile all current BIOS inputs');
-	assert.deepEqual(prepared.artifact.system.outputs.map(output => output.file), [`system/${SYSTEM_ROM_NAME}.debug.rom`, `system/${SYSTEM_ROM_NAME}.debug.rom.studio`]);
+	assert.deepEqual(prepared.artifact.system.outputs.map(output => output.file), [`system/${SYSTEM_ROM_NAME}.debug.rom`, 'system/index.bin']);
 	const bytes = new Uint8Array(await readFile(join(stage, prepared.artifact.system.outputs[0].file)));
 	assert.ok(bytes.byteLength <= SYSTEM_ROM_SIZE, 'the complete debug package must fit the hardware window');
 

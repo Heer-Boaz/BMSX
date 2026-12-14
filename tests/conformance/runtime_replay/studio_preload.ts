@@ -10,7 +10,7 @@ import { check } from '../../helpers/studio_driver';
 
 /** Tool-selected initialization survives the ordinary Studio source/install workflow. */
 export async function runStudioPreload(test: StudioFixture) {
-	const { runtime, ide, tasks, harness, guest, press, until, cycles, runMenuCommand, runPaletteCommand, rewind, history, settle } = test;
+	const { runtime, ide, harness, guest, press, until, cycles, runMenuCommand, runPaletteCommand, rewind, history, settle } = test;
 	await until(() => cycles() > runtime.timing.cpuHz * 13, 'preload: normal BIOS and independent source cart boot');
 	await press('ControlRight', 'ShiftRight'); await runMenuCommand('pause');
 	const moduleValue = (path: string) => guest.global(buildModuleSlotName(path));
@@ -52,16 +52,20 @@ export async function runStudioPreload(test: StudioFixture) {
 	model.pushEditOperations([{ offset: model.buffer.length, deleteLength: 0, text: '\nlocal =\n' }]);
 	const beforeFailure = ide.sources.currentBlua32Media, failurePosition = cycles();
 	await runPaletteCommand('Run: Reboot'); await press('Enter');
-	await until(() => tasks.ready, 'preload: invalid source is rejected by the normal compiler');
+	await until(() => ide.boots.latestOperation?.status === 'rejected', 'preload: invalid source is rejected by the normal compiler');
 	check(ide.sources.currentBlua32Media === beforeFailure && cycles() === failurePosition && registrations() === valueInteger(1)
 		&& moduleValue('observation') === observation, 'preload: failed compilation neither installs settings nor resets observation');
 	recorded('sequence');
 	model.undo();
 	const reboot = async (expectedType: string, previousObservation: ReturnType<typeof moduleValue>) => {
+		const previous = ide.boots.latestOperation;
 		await runPaletteCommand('Run: Reboot');
 		check(test.ide.editor.actionPrompt.visible, 'preload: changed source goes through Save/Reboot');
 		await press('Enter');
-		await until(() => tasks.ready && cycles() > runtime.timing.cpuHz * 13, 'preload: reboot completes');
+		await until(() => ide.boots.latestOperation !== previous && ide.boots.latestOperation?.result != null, 'preload: reboot completes');
+		const result = ide.boots.latestOperation!.result!;
+		check(result.status === 'reset', 'preload: ' + ('error' in result ? String(result.error) : result.status));
+		await until(() => cycles() > runtime.timing.cpuHz * 13, 'preload: new cart runs');
 		await press('ControlRight', 'ShiftRight'); await runMenuCommand('pause');
 		check(registrations() === valueInteger(1) && moduleValue('observation') !== previousObservation,
 			'preload: cold startup creates a new recorder before registration');
@@ -73,10 +77,12 @@ export async function runStudioPreload(test: StudioFixture) {
 	const rebootedObservation = moduleValue('observation');
 	harness.openLuaSource('game.lua'); await press('ControlLeft', 'KeyZ');
 	await reboot('sequence', rebootedObservation);
+	// The first BIOS checkpoint can predate registration of the tree.
+	const registered = cycles();
 	await runMenuCommand('pause');
-	await until(() => history.latestCycles > history.earliestCycles + runtime.timing.cpuHz * 2, 'preload: snapshots include the observation tables');
+	await until(() => history.latestCycles > registered + runtime.timing.cpuHz * 2, 'preload: snapshots include the observation tables');
 	await press('ControlRight', 'ShiftRight'); await runMenuCommand('pause');
-	rewind.seekTo(history.earliestCycles); await settle(); recorded('sequence');
+	rewind.seekTo(registered); await settle(); recorded('sequence');
 	rewind.seekTo(history.latestCycles); await settle(); recorded('sequence');
 	check(getTextFileRuntimeSourceStatus(ide.sources, model) === 'applied', 'preload: rewind retains the installed source revision');
 	console.info('STUDIO: preloaded BT compilation, late instance inspection, source Reboot and rewind PASS');

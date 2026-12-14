@@ -18,7 +18,7 @@ export function romBuildConfigurationKey(artifact: RomArtifact): string {
 
 /** Immutable bundles commit by directory rename. Mutable exports are never the publication catalog. */
 export class RomArtifactStore {
-	public constructor(public readonly root: string) {}
+	public constructor(public readonly root = '.bmsx/builds') {}
 	public directory(id: string): string { return join(this.root, 'artifacts', id); }
 	public staging(id: string): string { return join(this.root, 'staging', id); }
 	public withSharedAccess<T>(operation: () => Promise<T>): Promise<T> { return withArtifactStoreLock(this.root, 'shared', operation); }
@@ -74,10 +74,10 @@ export class RomArtifactStore {
 		}
 	}
 
-	public async export(artifact: RomArtifact, outputDirectory: string, include: (file: string) => boolean = () => true): Promise<void> {
+	public async export(artifact: RomArtifact, outputDirectory: string): Promise<void> {
 		for (const unit of artifact.cart === undefined ? [artifact.system] : [artifact.system, artifact.cart]) {
 			for (const output of unit.outputs) {
-				if (!include(output.file)) continue;
+				if (!output.file.endsWith('.rom')) continue;
 				const destination = join(outputDirectory, output.file);
 				try { if (await this.digest(destination) === output.digest) continue; }
 				catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
@@ -93,8 +93,31 @@ export class RomArtifactStore {
 	}
 
 	public async retainExport(artifact: RomArtifact, outputDirectory: string): Promise<void> {
-		const unit = artifact.cart ?? artifact.system;
-		await this.retain(`exports/${romBuildKey([resolve(outputDirectory), artifact.target, unit.recipe.debug])}`, artifact.id);
+		for (const unit of artifact.cart === undefined ? [artifact.system] : [artifact.system, artifact.cart]) {
+			const rom = unit.outputs.find(output => output.file.endsWith('.rom'))!;
+			await this.retain(`exports/${romBuildKey(resolve(outputDirectory, rom.file))}`, artifact.id);
+		}
+	}
+
+	/** Read the exact build retained by the export, never a project's newest build. */
+	public async exportDirectory(path: string): Promise<string> {
+		const ref = join(this.root, 'refs/exports', romBuildKey(resolve(path)));
+		try { return this.directory(await readFile(ref, 'utf8')); }
+		catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+			throw new Error(`No cached build for ${path}. Rebuild the ROM in this workspace to inspect it.`);
+		}
+	}
+
+	public async readExportIndex(path: string, domain: 'cart' | 'system'): Promise<Uint8Array> {
+		return readFile(join(await this.exportDirectory(path), domain === 'system' ? 'system/index.bin' : 'index.bin'));
+	}
+
+	public async readExportIndexes(systemPath: string, cartridgePath: string) {
+		const [system, cartridge] = await Promise.all([
+			this.readExportIndex(systemPath, 'system'), this.readExportIndex(cartridgePath, 'cart'),
+		]);
+		return { system, cartridge };
 	}
 
 	/** Admit pre-existing mutable exports by their complete media bytes, not their names alone. */
@@ -103,18 +126,22 @@ export class RomArtifactStore {
 		entries.sort((a, b) => b.published - a.published || a.artifact.id.localeCompare(b.artifact.id));
 		const digests = new Map<string, Promise<string | undefined>>();
 		for (const { artifact } of entries) {
-			const unit = artifact.cart ?? artifact.system;
-			const owner = romBuildKey([resolve(outputDirectory), artifact.target, unit.recipe.debug]);
-			if (selected.has(owner)) continue;
-			const output = unit.outputs.find(output => output.file.endsWith('.rom'))!, path = join(outputDirectory, output.file);
-			let digest = digests.get(path);
-			if (digest === undefined) {
-				digest = this.digest(path).catch(error => { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw error; });
-				digests.set(path, digest);
+			// A cart export owns its BIOS too, but another export may have replaced it.
+			const primary = artifact.cart ?? artifact.system;
+			for (const unit of artifact.cart === undefined ? [primary] : [primary, artifact.system]) {
+				const output = unit.outputs.find(output => output.file.endsWith('.rom'))!, path = resolve(outputDirectory, output.file);
+				const owner = romBuildKey(path);
+				if (selected.has(owner)) break;
+				let digest = digests.get(path);
+				if (digest === undefined) {
+					digest = this.digest(path).catch(error => { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw error; });
+					digests.set(path, digest);
+				}
+				if (await digest !== output.digest) break;
+				selected.add(owner);
+				if (unit === primary) retained.push(artifact.id);
+				if (apply) await this.retain(`exports/${owner}`, artifact.id);
 			}
-			if (await digest !== output.digest) continue;
-			selected.add(owner); retained.push(artifact.id);
-			if (apply) await this.retain(`exports/${owner}`, artifact.id);
 		}
 		return retained;
 	}

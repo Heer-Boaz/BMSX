@@ -95,14 +95,14 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 			ramByteCount: LINK_RAM_BYTES,
 			publicModules: [],
 		});
-		await finalizeRompack('tail', {
+		const { index: indexBytes } = await finalizeRompack('tail', {
 			debug: true,
 			outputDirectory: ROOT,
 			blua32,
 		});
 
 		const initialPayload = new Uint8Array(await readFile(join(ROOT, 'tail.debug.rom')));
-		const index = { ...await loadRomAssetList(initialPayload, 'system', await readFile(join(ROOT, 'tail.debug.rom.studio'))), cart_manifest: null };
+		const index = { ...await loadRomAssetList(initialPayload, 'system', indexBytes), cart_manifest: null };
 		for (const id of [BLUA32_IMAGE_ID, BLUA32_DIAGNOSTICS_IMAGE_ID])
 			assert.equal(index.entries.find(entry => entry.resid === id)!.source_path, undefined, 'generated records have identity, not a fabricated source file');
 		const imageEntry = index.entries.find(entry => entry.resid === BLUA32_IMAGE_ID)!;

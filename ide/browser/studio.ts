@@ -56,14 +56,17 @@ import { runWorkbenchHostFrame } from '../workbench/host_frame';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
-async function loadRawStudioMedia(system: string, cartridge: string) {
-	const buildFile = (path: string) => {
+async function loadRawStudioMedia(system: string, cartridge: string, session?: StudioHttpSession) {
+	const buildFile = async (path: string, index: string) => {
+		// Static workspaces can mount one immutable build without a build service.
+		if (!session) return fetchBuffer('build/' + index);
 		const url = new URL(path, document.baseURI);
-		url.pathname += '.studio';
-		return fetchBuffer(url.href);
+		const response = await session.request('/__bmsx__/builds/exports' + url.pathname);
+		if (!response.ok) throw new Error(`No workspace build for ${url.pathname}. Rebuild it before opening Studio.`);
+		return new Uint8Array(await response.arrayBuffer());
 	};
 	const [systemRom, cartridgeRom, biosIndex, cartIndex] = await Promise.all([
-		fetchBuffer(system), fetchBuffer(cartridge), buildFile(system), buildFile(cartridge),
+		fetchBuffer(system), fetchBuffer(cartridge), buildFile(system, 'system/index.bin'), buildFile(cartridge, 'index.bin'),
 	]);
 	return { media: { systemRom, cartridgeRom }, files: { system: biosIndex, cartridge: cartIndex } };
 }
@@ -85,7 +88,8 @@ async function startBrowserStudio(): Promise<void> {
 		if (buildRequest !== null && !configuration.server?.builds) throw new Error('Opening a published build requires the workspace build service.');
 		const published = buildRequest === null ? undefined : await loadPublishedBuild(httpSession(configuration.server!.baseUrl), buildRequest);
 		const { media, files } = published === undefined
-			? await loadRawStudioMedia(document.body.dataset.systemRom, browserCartridgePath(document.body.dataset.defaultRom))
+			? await loadRawStudioMedia(document.body.dataset.systemRom, browserCartridgePath(document.body.dataset.defaultRom),
+				configuration.workspace.kind === 'http' ? httpSession(configuration.workspace.baseUrl) : undefined)
 			: published;
 		const options = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, media, 'fit');
 		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeRom, files);

@@ -256,14 +256,14 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 			ramByteCount: 0x00400000,
 			biosImports,
 		});
-		await finalizeRompack('texture-contract', {
+		const { index: indexBytes } = await finalizeRompack('texture-contract', {
 			debug: false,
 			blua32: cartBlua32,
 			layout: cartPrefix,
 			outputDirectory: PACKED_TEXTURE_ROM_ROOT,
 		});
 		const rom = await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract.rom'));
-		const loaded = await loadRomAssetList(rom, 'cart', await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract.rom.studio')));
+		const loaded = await loadRomAssetList(rom, 'cart', indexBytes);
 		const loadedTexture = loaded.entries.find(asset => asset.type === 'texture')!;
 		const loadedFirst = loaded.entries.find(asset => asset.resid === first.name)!;
 		const loadedSecond = loaded.entries.find(asset => asset.resid === second.name)!;

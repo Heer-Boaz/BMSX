@@ -47,11 +47,10 @@ test('public BIOS diagnostics and external Studio symbols are independently sele
 		const tail = buildRomBlua32Tail(assets, { domain: 'system', generatedLuaModules: [], publicModules: [],
 			ramByteCount: 0x00400000, optLevel: 0, includeDiagnostics, includeSymbols, includeSources: true });
 		const name = `diagnostics-${+includeDiagnostics}-symbols-${+includeSymbols}`;
-		const outputs = await finalizeRompack(name, { debug: false, blua32: tail, outputDirectory: directory });
-		const bytes = new Uint8Array(await readFile(join(directory, outputs[0].file)));
+		const { rom, index: tooling } = await finalizeRompack(name, { debug: false, blua32: tail, outputDirectory: directory });
+		const bytes = new Uint8Array(await readFile(join(directory, rom.file)));
 		if (includeSymbols) assert.deepEqual(bytes, withoutSymbols!, 'Studio symbols do not change any ROM byte');
 		else withoutSymbols = bytes;
-		const tooling = await readFile(join(directory, outputs[1].file));
 		const index = await loadRomAssetList(bytes, 'system', tooling);
 		const image = loadBlua32ToolingImage(parseSystemRomImage(bytes), 0, index.symbols)!;
 		assert.equal(Buffer.from(bytes).includes(source), false);

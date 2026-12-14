@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { WorkbenchPreferences } from '../../../ide/workbench/services/preferences/preferences';
 import { readFile } from 'node:fs/promises';
 import { parentPort, workerData, Worker } from 'node:worker_threads';
@@ -91,8 +92,8 @@ class HeadlessStudioRuntime {
 	public async initialize(options: HeadlessStudioOptions, systemRom: Uint8Array,
 		cartridgeRom: Uint8Array): Promise<void> {
 		const media = await loadRomToolingMedia(systemRom, cartridgeRom, {
-			system: await readFile(options.systemRomPath + '.studio'),
-			cartridge: await readFile(options.cartridgeRomPath + '.studio'),
+			system: await readFile(join(dirname(options.systemRomPath), 'index.bin')),
+			cartridge: await readFile(join(dirname(options.cartridgeRomPath), 'index.bin')),
 		});
 		const catalog = createLoadedProjectSourceCatalog({ admission: options.project.system, layer: media.system },
 			[{ admission: options.project.cartridge, layer: media.cartridge! }]);

@@ -29,7 +29,7 @@ export async function loadPublishedBuild(session: StudioHttpSession, requestId: 
 	};
 	const [systemRom, cart, system, cartridge] = await Promise.all([
 		load(artifact.system, '.rom'), load(artifact.cart!, '.rom'),
-		load(artifact.system, '.studio'), load(artifact.cart!, '.studio'),
+		load(artifact.system, 'index.bin'), load(artifact.cart!, 'index.bin'),
 	]);
 	return { media: { systemRom, cartridgeRom: cart }, files: { system, cartridge }, project: job.project };
 }

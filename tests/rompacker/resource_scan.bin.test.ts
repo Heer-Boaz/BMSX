@@ -176,13 +176,13 @@ test('ROM writer materializes word-aligned payload ranges', async () => {
 			publicModules: [],
 		});
 		const ranges = blua32.publicAssets.ranges;
-		await finalizeRompack('aligned', {
+		const { index: indexBytes } = await finalizeRompack('aligned', {
 			debug: false,
 			blua32,
 			outputDirectory,
 		});
 		const rom = await readFile(join(outputDirectory, 'aligned.rom'));
-		const index = await loadRomAssetList(rom, 'cart', await readFile(join(outputDirectory, 'aligned.rom.studio')));
+		const index = await loadRomAssetList(rom, 'cart', indexBytes);
 		const model = index.entries.find(entry => entry.resid === 'model')!;
 		const sprite = index.entries.find(entry => entry.resid === 'sprite')!;
 		assert.equal(model.model_texture_start, ranges[1].start);

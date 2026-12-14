@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, rename, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RomArtifact, RomBuildUnit } from '../../toolchain/ts/rompack/build_manifest';
 import { RomArtifactStore, romBuildKey } from '../../scripts/rompacker/artifacts';
@@ -21,4 +21,17 @@ export async function publishArtifact(store: RomArtifactStore, version: number, 
 	const path = join(store.directory(artifact.id), 'artifact.json');
 	await utimes(path, new Date(version * 1000), new Date(version * 1000));
 	return artifact;
+}
+
+// A suite installs its media before starting the workers. Share only the immutable inputs.
+const media = new Map<string, Promise<{ bios: Uint8Array; cart: Uint8Array; files: { system: Uint8Array; cartridge: Uint8Array } }>>();
+export function studioTestMedia(path = 'dist/studio_test.debug.rom') {
+	let inputs = media.get(path);
+	if (!inputs) {
+		const system = 'dist/system/bmsx-bios.debug.rom';
+		inputs = Promise.all([readFile(system), readFile(path), new RomArtifactStore().readExportIndexes(system, path)])
+			.then(([bios, cart, files]) => ({ bios, cart, files }));
+		media.set(path, inputs);
+	}
+	return inputs;
 }

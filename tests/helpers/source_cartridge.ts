@@ -20,7 +20,7 @@ export async function buildSourceCartridgeFixture(
 	systemRom: Uint8Array,
 	modules: readonly { path: string; source: string }[],
 	options: { traceStatements: TraceStatementSelection; preloadModules: readonly string[]; resourceRoots?: readonly string[] },
-): Promise<Uint8Array> {
+) {
 	const root = join(workspace, projectRootPath);
 	for (const module of modules) {
 		const path = join(root, `${module.path}.lua`);
@@ -47,6 +47,6 @@ export async function buildSourceCartridgeFixture(
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		],
 	});
-	await finalizeRompack('fixture', { projectRootPath, debug: true, layout, blua32, outputDirectory: workspace });
-	return new Uint8Array(await readFile(join(workspace, 'fixture.debug.rom')));
+	const { index } = await finalizeRompack('fixture', { projectRootPath, debug: true, layout, blua32, outputDirectory: workspace });
+	return { bytes: new Uint8Array(await readFile(join(workspace, 'fixture.debug.rom'))), index };
 }

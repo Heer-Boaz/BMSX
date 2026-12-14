@@ -10,12 +10,13 @@ async function main() {
 		const cartridge = await buildSourceCartridgeFixture(directory, 'carts/preload_fixture',
 			system, PRELOAD_SOURCE_MODULES,
 			{ traceStatements: PRELOAD_TRACE_CHANNELS, preloadModules: ['observation'] });
-		await writeFile(join(directory, 'cart.rom'), cartridge);
+		await writeFile(join(directory, 'cart.rom'), cartridge.bytes);
+		await writeFile(join(directory, 'build/index.bin'), cartridge.index);
 	} else {
 		const cartridge = await buildSourceCartridgeFixture(directory, 'carts/rewind_fixture', system,
 			[{ path: 'entry', source: await readFile(hostRewindSource, 'utf8') }],
 			{ traceStatements: 'erase', preloadModules: [] });
-		await writeFile(join(directory, 'cart.rom'), cartridge);
+		await writeFile(join(directory, 'cart.rom'), cartridge.bytes);
 	}
 }
 void main();

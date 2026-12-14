@@ -1,12 +1,12 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /** Process-owned SQLite reader/writer locks: process death releases the lease,
  * without stale PID files. Normal build/read IO shares access; collection is exclusive. */
 export async function withArtifactStoreLock<T>(root: string, mode: 'shared' | 'exclusive', operation: () => Promise<T>): Promise<T> {
 	await mkdir(root, { recursive: true });
+	const { DatabaseSync } = await import('node:sqlite');
 	const database = new DatabaseSync(join(root, 'store-lock.sqlite'));
 	let initialized = false, transaction = false;
 	try {

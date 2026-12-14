@@ -80,6 +80,8 @@ test('pre-existing exports retain the matching older artifact rather than assumi
 	const output = join(store.root, 'export'); await store.withSharedAccess(() => store.export(old, output));
 	assert.deepEqual(await store.withSharedAccess(() => store.retainExistingExports(output, false)), [old.id]);
 	await store.withSharedAccess(() => store.retainExistingExports(output, true));
+	assert.equal(await store.exportDirectory(join(output, 'test.rom')), store.directory(old.id));
+	assert.equal(await store.exportDirectory(join(output, 'system/bios.rom')), store.directory(old.id));
 	assert.deepEqual((await store.collect({ apply: true })).removed, [latest.id]);
 	const replacement = await publish(store, 2);
 	await store.withSharedAccess(async () => { await store.export(replacement, output); await store.retainExport(replacement, output); });

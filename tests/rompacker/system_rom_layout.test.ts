@@ -39,9 +39,9 @@ for (const optLevel of [3] as const) for (const debug of [false, true])
 			source_path: 'entry.lua', buffer: Buffer.from(entry) }], { domain: 'system',
 			generatedLuaModules: [], publicModules: [], ramByteCount: RAM_BYTES, optLevel,
 			includeSources: debug, includeSymbols: debug, includeDiagnostics: debug });
-		await finalizeRompack('system', { debug, blua32: built, outputDirectory: directory });
+		const { index: indexBytes } = await finalizeRompack('system', { debug, blua32: built, outputDirectory: directory });
 		const bytes = new Uint8Array(await readFile(join(directory, `system${debug ? '.debug' : ''}.rom`)));
-		const header = parseCartHeader(bytes), index = await loadRomAssetList(bytes, 'system', await readFile(join(directory, `system${debug ? '.debug' : ''}.rom.studio`)));
+		const header = parseCartHeader(bytes), index = await loadRomAssetList(bytes, 'system', indexBytes);
 		const payload = index.entries.find(entry => entry.resid === probe.resid)!;
 		assert.equal(header.blua32ImageOffset, SYSTEM_BLUA32_IMAGE_OFFSET);
 		assert.equal(payload.start, alignRomAssetOffset(header.blua32ImageOffset + header.blua32ImageByteCount));
