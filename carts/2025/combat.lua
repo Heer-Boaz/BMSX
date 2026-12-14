@@ -1,5 +1,6 @@
 local rom<const> = require('bmsx/assets')
 local theme<const> = require('theme')
+local menu<const> = require('combat_menu')
 local game_text<const> = require('game_text')
 local world_object<const> = require('cartlib/world/world_object')
 local combat<const> = {}
@@ -82,6 +83,7 @@ function combat.define_fsm()
 				go = function(self, _state, request)
 					self.encounter = story[request.node_id]
 					self.text_main:clear_text()
+					self.text_main:set_wrap_chars(26)
 					self.text_choice:clear_text()
 					-- The same prompt serves every round. Revealing it changes only
 					-- visibility, never the glyph layout on the confirmation tick.
@@ -200,6 +202,7 @@ function combat.define_fsm()
 			local round<const> = node.rounds[self.combat_round_index]
 			self.text_main:set_text(round.prompt)
 			game_text.set_choices(self, round.options)
+			menu.open(self, false)
 		end,
 		initial = 'typing',
 		states = {
@@ -209,9 +212,7 @@ function combat.define_fsm()
 		exiting_state = function(self)
 			self.text_prompt.visible = false
 			self.text_choice:clear_text()
-			self.text_main.text_component.color = theme.white
-			self.text_choice.text_component.color = theme.white
-			self.text_prompt.text_component.color = theme.white
+			menu.close(self)
 		end,
 	}
 
@@ -287,6 +288,8 @@ function combat.define_fsm()
 			self.text_main:set_text(all_out_text)
 			self.text_choice:set_text(all_out_choice, immediate_text_opts)
 			self.text_choice:set_highlight_jitter_enabled(true)
+			menu.open(self, true)
+			self.stage.maya_a.owner.visible = false
 			finale.show_portrait(self.stage)
 		end,
 		initial = 'typing',
@@ -303,6 +306,7 @@ function combat.define_fsm()
 		exiting_state = function(self)
 			self.stage.all_out_portrait.owner.visible = false
 			self.text_choice:set_highlight_jitter_enabled(false)
+			menu.close(self)
 		end,
 	}
 
@@ -316,11 +320,11 @@ function combat.define_fsm()
 		},
 		entering_state = function(self)
 			game_text.clear(self)
+			self.text_main:set_wrap_chars(nil)
 			local all_out<const> = self.stage.all_out
 			atlas.load(rom.texture_all_out)
 			all_out.owner.visible = true
 			self.stage.monster.owner.visible = false
-			self.stage.maya_a.owner.visible = false
 			self.stage.effects:set_draw_function(effects.burst)
 			self.stage.effects.owner.visible = true
 		end,

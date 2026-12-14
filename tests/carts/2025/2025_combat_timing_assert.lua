@@ -22,6 +22,8 @@ return {
 		end
 		assert(states:matches_state(prompt))
 		t:wait_until('attack ready', function() return not combat.text_main:is_typing() end, 150)
+		assert(combat.stage.all_out_portrait.owner.visible and not combat.stage.maya_a.owner.visible,
+			'finish portrait must replace the battle pose')
 	end,
 	tests = {
 		skip_results = function(t)

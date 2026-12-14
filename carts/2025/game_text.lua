@@ -1,3 +1,9 @@
+-- Measure the complete page, not the prefix currently revealed by the typewriter.
+local height<const> = function(text)
+	local offsets<const> = text.wrapped_line_y_offsets
+	return offsets[#offsets] + text.text_component.font.line_height
+end
+
 local instant_choice_text<const> = { typed = false, snap = true }
 local set_choices<const> = function(self, options)
 	local lines<const> = self.choice_lines
@@ -46,4 +52,4 @@ local choice_state<const> = function(confirm, show_prompt)
 	}
 end
 
-return { set_choices = set_choices, clear = clear, menu_inputs = menu_inputs, choice_state = choice_state }
+return { height = height, set_choices = set_choices, clear = clear, menu_inputs = menu_inputs, choice_state = choice_state }

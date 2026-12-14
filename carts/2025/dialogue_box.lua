@@ -12,11 +12,7 @@ local names<const> = {
 local ink<const> = 0xff172441
 local burgundy<const> = 0xff871d38
 local glass<const> = 0xffedf1ff
--- Measure the complete page, not the prefix currently revealed by the typewriter.
-local height<const> = function(text)
-	local offsets<const> = text.wrapped_line_y_offsets
-	return offsets[#offsets] + text.text_component.font.line_height
-end
+local height<const> = require('game_text').height
 
 function box.slide(director, fraction)
 	local panel<const> = director.dialogue_box
