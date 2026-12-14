@@ -39,13 +39,14 @@ R"(
 
 		// BC_ITERN: the cursor spans the array followed by the hash
 		// nodes. ITERL is a separate issue and may get the next grant.
-		// ROM traversal and the general iterator CALL stay in the runtime.
+		// ROM traversal uses its own layout. A Lua iterator uses BC_CALL.
 .Larm_ITERN:
 		add r10, r9, r10, lsl #3
 		ldrd r0, [r10, #-8]
 		ldrd r2, [r10, #-16]
 		cmp r1, #tag_key
-		cmpeq r3, #tag_table
+		bne .Larm_iterator_call
+		cmp r3, #tag_table
 		bne .Larm_done
 		ldr ip, [r8, #run_ram]
 		ubfx r2, r2, #2, #20
@@ -106,4 +107,12 @@ R"(
 		cmp ip, #3
 		bhi 8b
 9:		ins_next cost_ITERN
+
+		// BC_ITERC: the function lives below the state, closing slot
+		// and control variable. Leave all three in place until admission.
+.Larm_iterator_call:
+		mov r11, r10
+		ubfx r10, lr, #8, #8
+		ldrd r0, [r11, #-24]
+		b .Larm_check_call
 )"

@@ -259,6 +259,13 @@ template <bool Instrumented>
 BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	instructionBudgetRemaining = instructionBudget;
 	Thread& thread = *m_activeThread;
+	// CALL, iterator calls and RET already attempted native admission
+	// before an ARM handoff. Observed words require the published path.
+#ifdef BMSX_ARM32_DISPATCH
+	constexpr bool PortableTransfers = false;
+#else
+	constexpr bool PortableTransfers = !Instrumented;
+#endif
 	ExecutionHookBinding hookBinding;
 	if constexpr (Instrumented) {
 		hookBinding = m_executionHookBinding;

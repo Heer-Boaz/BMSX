@@ -24,6 +24,7 @@ R"(
 		bhs .Larm_done
 		add r11, r9, r10, lsl #3
 		ldrd r0, [r11]
+.Larm_check_call:
 		uxtb ip, r1
 		cmp ip, #tag_rom
 		beq 1f
@@ -63,9 +64,14 @@ R"(
 		cmp ip, r0
 		bhi .Larm_done
 
+		mov r9, r1
+		uxtb ip, lr
+		cmp ip, #iter_call
+		beq .Larm_place_iterator
+		sub r4, r4, #cost_CALL
+.Larm_link:
 		// The link in the real slot holds the caller's return index.
 		ldr ip, [r5, #code_words]
-		mov r9, r1
 		ldr r0, [r11, #4]
 		sub r1, r6, ip
 		orr r0, r0, r10, lsl #10
@@ -112,8 +118,19 @@ R"(
 .Larm_enter:
 		ldr r3, [r2, #code_capacity]
 		ldr r0, [r2, #code_words]
-		sub r4, r4, #cost_CALL
 		b .Larm_transfer
+
+.Larm_place_iterator:
+		// ITERN owns A..A+2 and supplies two arguments. Copy control
+		// before overwriting it with the iterator, then link as usual.
+		ldrd r0, [r11]
+		strd r0, [r11, #16]
+		ldrd r0, [r11, #-16]
+		strd r0, [r11, #8]
+		ldrd r0, [r11, #-24]
+		strd r0, [r11]
+		sub r4, r4, #cost_ITERN
+		b .Larm_link
 
 		// BC_VARG: r3 is the end of the extras; r2 their first slot.
 		// An open producer sets MULTRES even when it copies no values.

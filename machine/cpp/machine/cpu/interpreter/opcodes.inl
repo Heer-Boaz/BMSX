@@ -30,7 +30,7 @@
 // CALL A,B,C. ITERN calls an iterator that is not a traversal through the
 // same path: its word has CALL's operand layout.
 #define DISPATCH_CALL() do { \
-	if constexpr (!Instrumented) { \
+	if constexpr (PortableTransfers) { \
 		enteredCode = enterLuaCall(thread, regs, word, static_cast<u32>(ip - code->words.get())); \
 		if (enteredCode) [[likely]] { \
 			enteredIndex = 0u; \
@@ -665,7 +665,7 @@ DISPATCH_LABEL(CALL) {
 }
 
 DISPATCH_LABEL(RET) {
-	if constexpr (!Instrumented) {
+	if constexpr (PortableTransfers) {
 		enteredCode = leaveLuaCall(thread, regs, word, enteredIndex);
 		if (enteredCode) [[likely]] goto dispatch_enter_window;
 	}

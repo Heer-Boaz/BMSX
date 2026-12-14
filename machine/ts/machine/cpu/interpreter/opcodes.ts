@@ -73,8 +73,6 @@ function executeBoundary(cpu: CPU, frame: CallFrame, word: number, op: number, a
 			registerClosingSlot(cpu, frame, a);
 			return;
 		case Bc.HALT: cpu.haltUntilIrq(); return;
-		case Bc.SETLIST:
-			executeSetList(cpu, frame, a, instructionD(word)); return;
 		case Bc.CONCAT:
 			executeConcat(cpu, frame, a, instructionB(word), instructionC(word)); return;
 		case Bc.CONCATN:
@@ -92,9 +90,6 @@ function executeBoundary(cpu: CPU, frame: CallFrame, word: number, op: number, a
 		case Bc.MTC0: executeControlWrite(cpu, frame, a, instructionD(word)); return;
 		case Bc.RFE:
 			cpu.returnFromException(frame);
-			return;
-		case Bc.VARARG:
-			executeVararg(cpu, frame, a, instructionD(word));
 			return;
 		case Bc.LDW: case Bc.LDU8: case Bc.LDU16: case Bc.LDU32: case Bc.LDF32: case Bc.LDF64:
 		case Bc.STW: case Bc.STU8: case Bc.STU16: case Bc.STU32: case Bc.STF32: case Bc.STF64: {
@@ -149,6 +144,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					registers.setEncoded(a, image.constSlots[2 * index + 1], image.constSlots[2 * index]);
 					break;
 				}
+				case Bc.SETLIST: case Bc.VARARG:
 				case Bc.NEWT: case Bc.TDUP: case Bc.CLOSURE: case Bc.CLOSUREREG: {
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 					if (op === Bc.NEWT) {
@@ -156,6 +152,10 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					} else if (op === Bc.TDUP) {
 						const ordinal = k[2 * instructionD(word)];
 						registers.setTable(a, allocateTemplateTable(cpu, image.tableTemplates[ordinal]));
+					} else if (op === Bc.SETLIST) {
+						executeSetList(cpu, frame, a, instructionD(word));
+					} else if (op === Bc.VARARG) {
+						executeVararg(cpu, frame, a, instructionD(word));
 					} else {
 						const address = op === Bc.CLOSURE ? k[2 * instructionD(word)] : wordOperand(registers.get(instructionD(word)));
 						if (!executeClosure(cpu, frame, a, address)) return;
