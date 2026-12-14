@@ -7,11 +7,6 @@ local verleiding<const> = { '"Kan Maya weerstand bieden aan de verleiding?"' }
 return {
 	title = {
 		kind = 'title',
-		bg = rom.image_titel_addr,
-		options = {
-			{ label = 'Classic', edition = 'classic' },
-			{ label = 'Extended', edition = 'extended' },
-		},
 		next = 'intro',
 	},
 

@@ -1,0 +1,101 @@
+local rom<const> = require('bmsx/assets')
+local theme<const> = require('theme')
+local background<const> = require('background')
+local story<const> = require('story')
+local atlas<const> = require('cartlib/gx/atlas')
+local commands<const> = require('cartlib/gx/command_list')
+local affine<const> = require('cartlib/gx/affine_batch')
+local heading<const> = require('pietsona_font').heading
+local smoothstep<const> = require('cartlib/easing').smoothstep
+local timeline<const> = require('cartlib/timeline/timeline')
+
+local title<const> = {}
+local pages<const> = {
+	{ edition = 'classic', bg = rom.image_titel_addr, label = heading('CLASSIC') },
+	{ edition = 'extended', bg = rom.image_titel_extended_addr, label = heading('EXTENDED') },
+}
+local prompt<const> = { '(A) Start' }
+local immediate<const> = { typed = false, snap = true }
+
+local draw_page<const> = function(draw, page, y)
+	local image<const>: *gx_image = page.bg
+	commands.blit_offset_span(draw, image.tiles, 0, y, theme.white)
+	local label<const> = page.label
+	local x<const> = 312-2*label.width
+	draw:quad(x-6,y+130,320,y+130,x-14,y+152,320,y+152,theme.blue)
+	draw:quad(x-12,y+130,x-9,y+130,x-20,y+152,x-17,y+152,theme.cyan)
+	affine.glyph_span(draw,label,label.x_offsets,1,label.glyph_count,2,0,0,2,x,y+133,theme.white)
+end
+
+function title.draw(panel, draw)
+	local offset<const> = panel.offset
+	if offset < theme.height then draw_page(draw,pages[1],-offset) end
+	if offset > 0 then draw_page(draw,pages[2],theme.height-offset) end
+
+	-- The navigation strip stays fixed while the two title plates travel.
+	draw:quad(0,214,119,214,0,234,109,234,theme.ink)
+	draw:quad(0,214,32,214,0,234,22,234,theme.cyan)
+	if panel.target == 0 then
+		draw:triangle(7,221,19,221,13,228,theme.ink)
+		pages[2].label:draw(draw,36,220,theme.white)
+	else
+		draw:triangle(7,227,19,227,13,220,theme.ink)
+		pages[1].label:draw(draw,36,220,theme.white)
+	end
+	draw:quad(239,214,320,214,229,234,320,234,theme.blue)
+	draw:quad(233,214,236,214,223,234,226,234,theme.cyan)
+end
+
+local slide<const> = {
+	phase = 'presentation', frames = timeline.range(19), frame_duration = 20,
+	apply = function(self, frame)
+		local panel<const> = self.title_panel
+		panel.offset = math.round(panel.start + (panel.target-panel.start)*smoothstep(frame/18))
+	end,
+}
+
+local select_page<const> = function(self, index)
+	if self.choice_index == index then return end
+	self.choice_index = index
+	local panel<const> = self.title_panel
+	panel.start = panel.offset
+	panel.target = (index-1)*theme.height
+	self.timelines:play('title_slide')
+end
+
+title.state = {
+	timelines = { title_slide = { def = slide, autoplay = false } },
+	entering_state = function(self)
+		atlas.load(rom.texture_title)
+		self.choice_index = 1
+		local panel<const> = self.title_panel
+		panel.target = 0
+		panel.offset = 0
+		panel.owner.visible = true
+		local hint<const> = self.text_prompt.text_component
+		hint.background_color = nil
+		hint:set_presentation_origin(278-theme.width/2,219-hint.attachment_oy)
+		self.text_prompt:set_text(prompt, immediate)
+	end,
+	input_eval = 'first',
+	input_event_handlers = {
+		{ pattern = 'down[jp]', go = function(self) select_page(self, 2) end },
+		{ pattern = 'up[jp]', go = function(self) select_page(self, 1) end },
+		{ pattern = 'confirm[jp]', go = function(self)
+			local page<const> = pages[self.choice_index]
+			self.session.edition = page.edition
+			self.session.node_id = story.title.next
+			background.show(self.background, page.bg)
+			return '/run_node'
+		end },
+	},
+	exiting_state = function(self)
+		self.title_panel.owner.visible = false
+		local hint<const> = self.text_prompt.text_component
+		hint:set_presentation_origin(0,0)
+		hint.background_color = theme.black
+		self.text_prompt:clear_text()
+	end,
+}
+
+return title

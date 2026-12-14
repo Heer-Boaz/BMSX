@@ -7,7 +7,6 @@ local input<const> = require('cartlib/input/input')
 local clock<const> = require('cartlib/clock')
 local immediate<const> = { typed = false, snap = true }
 local typing<const> = { typed = true, snap = false }
-local prompt_select<const> = { '(A) select' }
 
 local show_page<const> = function(self, node)
 	local page<const> = self.pages[self.page_index]
@@ -68,25 +67,6 @@ local choose<const> = function(self)
 end
 
 function dialogue.register_states(states)
-	states.title = {
-		entering_state = function(self)
-			local node<const> = story.title
-			background.show(self.background, node.bg)
-			game_text.set_choices(self, node.options)
-			self.text_choice:set_highlighted_line(0)
-			self.text_prompt:set_text(prompt_select, immediate)
-		end,
-		input_eval = 'first',
-		exiting_state = function(self)
-			self.text_choice:clear_text()
-			self.text_prompt:clear_text()
-		end,
-		input_event_handlers = game_text.menu_inputs(function(self)
-			self.session.edition = story.title.options[self.choice_index].edition
-			self.session.node_id = story.title.next
-			return '/run_node'
-		end),
-	}
 	states.dialogue = {
 		initial = 'opening',
 		entering_state = enter_dialogue,
