@@ -34,6 +34,18 @@ R"(
 2:
 		.endm
 
+		// r1 = string, ip = RAM base.
+		.macro string_node index, miss, table=r11
+		ldr \index, [\table, #tab_hash]
+		ldr r3, [\table, #tab_nodes]
+		subs \index, \index, #1
+		blo \miss
+		ubfx r3, r3, #2, #20
+		and \index, \index, r1, lsr #string_shift
+		add ip, ip, r3, lsl #2
+		string_chain \index, \miss
+		.endm
+
 		// Find the complete string key, following signed node indices.
 		// r0 = address of the Value, identical for array slots and nodes.
 		// Reads can consume the index. Stores keep it in r10 for
@@ -48,14 +60,7 @@ R"(
 		.endif
 		ldr r1, [r2, r1, lsl #3]
 .Larm_\name\()_key:
-		ldr \index, [r11, #tab_hash]
-		ldr r3, [r11, #tab_nodes]
-		subs \index, \index, #1
-		blo \miss
-		ubfx r3, r3, #2, #20
-		and \index, \index, r1, lsr #string_shift
-		add ip, ip, r3, lsl #2
-		string_chain \index, \miss
+		string_node \index, \miss
 		.endm
 
 		// BC_TGETV / BC_TSETV. BLua indexes its array from one.
@@ -227,7 +232,6 @@ R"(
 		.purgem write_slot
 		.purgem table_base
 		.purgem field
-		.purgem string_chain
 		.purgem array
 
 		// BC_TSETM: copy the open results without consuming MULTRES.

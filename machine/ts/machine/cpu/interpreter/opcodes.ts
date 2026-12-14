@@ -316,12 +316,17 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					if (op === Bc.CALL && registers.getTag(a) === ValueTag.BuiltinFunction) {
 						const id = registers.getBuiltinFunctionId(a), b = instructionB(word), c = instructionC(word);
 						const scalar = SCALAR_BUILTINS[id];
-						if (scalar && b && c <= 2 && a + b <= registers.capacity()) {
-							cpu.instructionBudgetRemaining -= BUILTIN_CYCLES[id];
-							const result = scalar(cpu, registers, a + 1, b - 1);
-							if (c !== 1) registers.set(a, result);
-							if (!c) frame.top = a + 1;
-							break;
+						if (scalar) {
+							const first = a + 1, argc = b ? b - 1 : Math.max(frame.top - first, 0);
+							const pad = Math.max(c - 2, 0);
+							if (first + Math.max(argc, pad) <= registers.capacity()) {
+								cpu.instructionBudgetRemaining -= BUILTIN_CYCLES[id];
+								const result = scalar(cpu, registers, first, argc);
+								if (c !== 1) registers.set(a, result);
+								if (!c) frame.top = first;
+								if (pad) registers.clear(pad, first);
+								break;
+							}
 						}
 					}
 					let enteredIndex = 0;

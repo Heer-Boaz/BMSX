@@ -661,16 +661,22 @@ DISPATCH_LABEL(CALL) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	++m_diagnosticOpcodeCounts.call;
 #endif
-	// Like fff_restv, return straight to the callee slot. Open
-	// arguments or a result range requiring padding use normal placement.
-	if (REGS.tag(OP_A) == ValueTag::BuiltinFunction && OP_B && OP_C <= 2 && REGS.containsRange(OP_A, OP_B)) {
+	// fff_restv / fff_res: the result replaces the function. Growth
+	// needs the published stack; ordinary padding stays in this window.
+	if (REGS.tag(OP_A) == ValueTag::BuiltinFunction) {
 		const auto id = asBuiltinFunctionId(REG(OP_A));
 		if (auto scalar = SCALAR_BUILTINS[static_cast<size_t>(id)]) {
-			CHARGE_BUDGET(BUILTIN_CYCLES[static_cast<size_t>(id)]);
-			const Value result = scalar(*this, {REGS.slots() + OP_A + 1, OP_B - 1u});
-			if (OP_C != 1u) SET_REGISTER_FAST(OP_A, result);
-			if (!OP_C) FRAME.setTop(OP_A + 1);
-			DISPATCH_NEXT();
+			const int base = OP_A + 1;
+			const int argc = OP_B ? OP_B - 1 : std::max(FRAME.top() - base, 0);
+			const int pad = std::max(OP_C - 2, 0);
+			if (REGS.containsRange(base, std::max(argc, pad))) {
+				CHARGE_BUDGET(BUILTIN_CYCLES[static_cast<size_t>(id)]);
+				const Value result = scalar(*this, {REGS.slots() + base, static_cast<size_t>(argc)});
+				if (OP_C != 1) SET_REGISTER_FAST(OP_A, result);
+				if (!OP_C) FRAME.setTop(base);
+				if (pad) REGS.clear(base, pad);
+				DISPATCH_NEXT();
+			}
 		}
 	}
 	DISPATCH_CALL();

@@ -26,44 +26,6 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		case BuiltinFunctionId::Next:
 			runBuiltinNextValue(args[0], args[1], out);
 			break;
-		case BuiltinFunctionId::Metafield: {
-			const Value key = args[0], target = args[1];
-			if (args.size() < 2 || !valueIsString(key)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push_back(valueIsTable(target) ? TableRecord(m_heap, valuePayload(target)).metatableField(asStringId(key)) : valueNil());
-			break;
-		}
-		case BuiltinFunctionId::SetMetatable: {
-			const Value target = args[0], metatable = args[1];
-			if (valueTag(target) == ValueTag::RomTable) throw LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
-			if (args.size() < 2 || !valueIsTable(target) || (!valueIsTable(metatable) && !isNil(metatable)))
-				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			TableRecord table(m_heap, valuePayload(target));
-			if (!isNil(table.metatableField(METATABLE_KEY))) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			table.setMetatableAddress(valueIsTable(metatable) ? valuePayload(metatable) : 0u);
-			out.push_back(target);
-			break;
-		}
-		case BuiltinFunctionId::GetMetatable: {
-			if (args.empty()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const Value target = args[0];
-			const u32 mt = valueIsTable(target) ? TableRecord(m_heap, valuePayload(target)).metatableAddress() : 0;
-			if (!mt) { out.push_back(valueNil()); break; }
-			const Value protection = TableRecord(m_heap, mt).getStringKey(METATABLE_KEY);
-			out.push_back(isNil(protection) ? valueTable(mt) : protection);
-			break;
-		}
-		case BuiltinFunctionId::RawGet: {
-			if (args.size() < 2) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const Value target = args[0];
-			if (valueTag(target) == ValueTag::RomTable) {
-				const Value key = canonicalTableKey(args[1]);
-				out.push_back(isNil(key) || valueIsNaN(key) ? valueNil() : m_heap.romTables.get(valuePayload(target), key));
-				break;
-			}
-			if (!valueIsTable(target)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push_back(TableRecord(m_heap, valuePayload(target)).get(args[1]));
-			break;
-		}
 		case BuiltinFunctionId::RawSet:
 			runBuiltinRawSet(args, out);
 			break;
@@ -104,10 +66,6 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			out.push_back(valueTable(asTable(source, m_heap).copyOwn().address()));
 			break;
 		}
-		case BuiltinFunctionId::GetGlobal:
-			if (!valueIsString(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push_back(getGlobalByKey(asStringId(args[0])));
-			break;
 		case BuiltinFunctionId::SetGlobal: {
 			if (!valueIsString(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const auto slot = m_globalBank.find(asStringId(args[0]));

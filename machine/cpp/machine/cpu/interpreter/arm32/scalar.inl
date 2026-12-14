@@ -34,7 +34,7 @@ R"(
 1:		rom_record r0, ip
 		ldr r0, [ip, #string_length]
 2:		mov r1, #tag_int
-		result r11
+		b .Larm_unary_result
 
 		.macro retag name, from, to
 .Larm_\name:
@@ -193,7 +193,7 @@ R"(
 1:		cmp r1, #tag_float
 		bne .Larm_done
 		bic r0, r0, #0x80000000
-2:		result r11
+2:		b .Larm_unary_result
 
 		// LuaJIT math_round: integers are already the result. For
 		// binary32 use truncation and the sign of the discarded fraction.
@@ -232,7 +232,7 @@ R"(
 		.else
 		b .Larm_done
 		.endif
-2:		result r11
+2:		b .Larm_unary_result
 		.endm
 		rounding FLOOR
 		rounding CEIL

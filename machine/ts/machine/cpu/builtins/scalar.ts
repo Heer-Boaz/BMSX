@@ -1,12 +1,12 @@
 import type { CPU } from '../cpu';
 import type { ValueSlots } from '../values/value_slots';
-import { type Value, ValueTag, valueTag, valuePayload } from '../../../spec/blua32/value';
-import { MachineString, luaTypeName, machineString } from '../../../spec/blua32/machine_strings';
+import { type Value, ValueTag, canonicalTableKey, valueTag, valuePayload } from '../../../spec/blua32/value';
+import { MachineString, METATABLE_KEY, luaTypeName, machineString } from '../../../spec/blua32/machine_strings';
 import { OpCode } from '../../../spec/blua32/opcode';
 import { BuiltinFunctionId as Id, BUILTIN_FUNCTION_COUNT } from '../../../spec/blua32/builtin';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
 import { LuaExecutionError } from '../errors';
-import { valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
+import { isNil, valueTable, valueIsNaN, valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
 import { valueUnaryMath } from '../values/value_arithmetic';
 import { libraryToInteger } from './string_library';
 
@@ -15,6 +15,43 @@ import { libraryToInteger } from './string_library';
 type ScalarBuiltin = (cpu: CPU, registers: ValueSlots, base: number, length: number) => Value;
 export const SCALAR_BUILTINS = new Array<ScalarBuiltin | undefined>(BUILTIN_FUNCTION_COUNT);
 
+SCALAR_BUILTINS[Id.SetMetatable] = (cpu, registers, base, length) => {
+	if (length !== 0 && registers.getTag(base) === ValueTag.RomTable) throw new LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
+	if (length < 2 || registers.getTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const tag = registers.getTag(base + 1);
+	if (tag !== ValueTag.Table && tag !== ValueTag.Nil) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const address = registers.getPayload(base), tables = cpu.gc.tables;
+	if (!isNil(tables.metafield(address, METATABLE_KEY))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	tables.setMetatableAddress(address, tag === ValueTag.Table ? registers.getPayload(base + 1) : 0);
+	return valueTable(address);
+};
+SCALAR_BUILTINS[Id.GetMetatable] = (cpu, registers, base, length) => {
+	if (!length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const tables = cpu.gc.tables;
+	const mt = registers.getTag(base) === ValueTag.Table ? tables.metatableAddress(registers.getPayload(base)) : 0;
+	if (!mt) return valueNil();
+	const protectedValue = tables.getStringKey(mt, METATABLE_KEY);
+	return isNil(protectedValue) ? valueTable(mt) : protectedValue;
+};
+SCALAR_BUILTINS[Id.Metafield] = (cpu, registers, base, length) => {
+	if (length < 2 || registers.getTag(base) !== ValueTag.String) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	return registers.getTag(base + 1) === ValueTag.Table
+		? cpu.gc.tables.metafield(registers.getPayload(base + 1), registers.getStringId(base)) : valueNil();
+};
+SCALAR_BUILTINS[Id.RawGet] = (cpu, registers, base, length) => {
+	if (length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const tag = registers.getTag(base), address = registers.getPayload(base);
+	if (tag === ValueTag.RomTable) {
+		const key = canonicalTableKey(registers.get(base + 1));
+		return isNil(key) || valueIsNaN(key) ? valueNil() : cpu.gc.tables.rom.get(address, key);
+	}
+	if (tag !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	return cpu.gc.tables.get(address, registers.get(base + 1));
+};
+SCALAR_BUILTINS[Id.GetGlobal] = (cpu, registers, base, length) => {
+	if (!length || registers.getTag(base) !== ValueTag.String) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	return cpu.getGlobalByKey(registers.getPayload(base));
+};
 SCALAR_BUILTINS[Id.Type] = (_cpu, registers, base, length) =>
 	valueString(machineString(luaTypeName(length ? registers.getTag(base) : ValueTag.Nil)));
 SCALAR_BUILTINS[Id.NumberType] = (_cpu, registers, base, length) => {

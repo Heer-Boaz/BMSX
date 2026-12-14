@@ -96,6 +96,8 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(tag_builtin, static_cast<int>(ValueTag::BuiltinFunction));
 	EQU(name_integer, machineString(MachineString::TypeInteger));
 	EQU(name_float, machineString(MachineString::TypeFloat));
+	EQU(op_call, static_cast<int>(Bc::CALL));
+	EQU(meta_key, METATABLE_KEY);
 	EQU(next_builtin, static_cast<int>(BuiltinFunctionId::Next));
 	EQU(get_index, u8(Bc::GETT));
 	EQU(get_immediate, u8(Bc::GETI));
@@ -216,10 +218,10 @@ R"(
 		.endm
 )"
 #include "machine/cpu/interpreter/arm32/scalar.inl"
-#include "machine/cpu/interpreter/arm32/fast_functions.inl"
 #include "machine/cpu/interpreter/arm32/control.inl"
 #include "machine/cpu/interpreter/arm32/iteration.inl"
 #include "machine/cpu/interpreter/arm32/tables.inl"
+#include "machine/cpu/interpreter/arm32/fast_functions.inl"
 #include "machine/cpu/interpreter/arm32/memory.inl"
 #include "machine/cpu/interpreter/arm32/calls.inl"
 R"(

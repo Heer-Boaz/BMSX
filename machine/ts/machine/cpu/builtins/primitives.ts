@@ -2,11 +2,11 @@ import { allocateTemplateTable } from '../interpreter/table_ops';
 import { SCALAR_BUILTINS } from './scalar';
 import type { CPU } from '../cpu';
 import {
-	EMPTY_STRING, METATABLE_KEY, NAME_KEY, PACK_COUNT_KEY, TO_STRING_KEY,
+	EMPTY_STRING, NAME_KEY, PACK_COUNT_KEY, TO_STRING_KEY,
 } from '../../../spec/blua32/machine_strings';
 import { HASH_NODE_BYTES } from '../../../spec/blua32/table_format';
 import {
-	VALUE_BYTES, ValueTag, canonicalTableKey, valuePayload, valueTag, valueTagIsFunction, valueTagIsLuaFunction,
+	VALUE_BYTES, ValueTag, valuePayload, valueTag, valueTagIsFunction, valueTagIsLuaFunction,
 } from '../../../spec/blua32/value';
 import { formatFloatLiteral } from '../../../common/number_format';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
@@ -18,7 +18,7 @@ import { LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LU
 import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import {
 	valueTable, valueNil, valueInteger, valueToByteString, valueString, valueBool, valueThread, isNil,
-	valueIsNaN, valueToInteger, valueTypeNameForLuaTag,
+	valueToInteger, valueTypeNameForLuaTag,
 } from '../values/value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
 import type { BuiltinArgsView, BuiltinResults } from './builtin_values';
@@ -34,38 +34,6 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 	switch (id) {
 		case BuiltinFunctionId.Next:
 			runBuiltinNextValue(cpu, args, out);
-			break;
-		case BuiltinFunctionId.SetMetatable: {
-			const { registers, base, length } = args;
-			if (length !== 0 && registers.getTag(base) === ValueTag.RomTable) throw new LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
-			if (length < 2 || registers.getTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const tag = registers.getTag(base + 1);
-			if (tag !== ValueTag.Table && tag !== ValueTag.Nil) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const address = registers.getPayload(base), tables = cpu.gc.tables;
-			if (!isNil(tables.metafield(address, METATABLE_KEY))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			tables.setMetatableAddress(address, tag === ValueTag.Table ? registers.getPayload(base + 1) : 0);
-			out.push(valueTable(address));
-			break;
-		}
-		case BuiltinFunctionId.GetMetatable: {
-			const { registers, base, length } = args;
-			if (!length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const tables = cpu.gc.tables;
-			const mt = registers.getTag(base) === ValueTag.Table ? tables.metatableAddress(registers.getPayload(base)) : 0;
-			if (!mt) { out.push(valueNil()); break; }
-			const protectedValue = tables.getStringKey(mt, METATABLE_KEY);
-			out.push(isNil(protectedValue) ? valueTable(mt) : protectedValue);
-			break;
-		}
-		case BuiltinFunctionId.Metafield: {
-			const { registers, base, length } = args;
-			if (length < 2 || registers.getTag(base) !== ValueTag.String) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push(registers.getTag(base + 1) === ValueTag.Table
-				? cpu.gc.tables.metafield(registers.getPayload(base + 1), registers.getStringId(base)) : valueNil());
-			break;
-		}
-		case BuiltinFunctionId.RawGet:
-			runBuiltinRawGet(cpu, args, out);
 			break;
 		case BuiltinFunctionId.RawSet:
 			runBuiltinRawSet(cpu, args, out);
@@ -102,13 +70,6 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			}
 			if (tag !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push(valueTable(cpu.gc.tables.copyOwn(registers.getPayload(base))));
-			break;
-		}
-		case BuiltinFunctionId.GetGlobal: {
-			if (args.length === 0 || args.registers.getTag(args.base) !== ValueTag.String) {
-				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			}
-			out.push(cpu.getGlobalByKey(args.registers.getPayload(args.base)));
 			break;
 		}
 		case BuiltinFunctionId.SetGlobal: {
@@ -253,17 +214,6 @@ function runBuiltinNextValue(cpu: CPU, args: BuiltinArgsView, out: BuiltinResult
 	else throw new LuaExecutionError(LUA_FAULT_REASON_ITERATE_NON_TABLE);
 }
 
-function runBuiltinRawGet(cpu: CPU, args: BuiltinArgsView, out: BuiltinResults): void {
-	const registers = args.registers, base = args.base;
-	if (args.length >= 2 && registers.getTag(base) === ValueTag.RomTable) {
-		const key = canonicalTableKey(registers.get(base + 1));
-		out.push(isNil(key) || valueIsNaN(key) ? valueNil() : cpu.gc.tables.rom.get(registers.getPayload(base), key));
-		return;
-	}
-	if (args.length < 2 || registers.getTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const address = registers.getPayload(base);
-	cpu.gc.tables.load(address, registers.getTag(base + 1), registers.getPayload(base + 1), out, 0);
-}
 function runBuiltinRawSet(cpu: CPU, args: BuiltinArgsView, out: BuiltinResults): void {
 	const registers = args.registers, base = args.base;
 	if (args.length !== 0 && registers.getTag(base) === ValueTag.RomTable) throw new LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
