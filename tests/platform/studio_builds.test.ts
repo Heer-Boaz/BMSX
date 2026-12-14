@@ -47,34 +47,34 @@ test('real worker builds, idempotent admission, cancellation and restart reconci
 	const artifact = await jobs.artifacts.read(result.artifact!);
 	assert.equal(artifact.id, result.artifact);
 	assert.equal(artifact.target, request.target);
-	assert.equal(artifact.system.name, 'bmsx-bios');
-	assert.equal(artifact.cart!.name, request.target);
+	const system = await jobs.artifacts.read(artifact.systemId!);
+	assert.equal(system.target, 'bmsx-bios');
 	assert.ok(result.project !== undefined);
 	assert.notEqual(result.project.system.id, result.project.cartridge.id);
-	assert.equal(result.project.system.projectRoot, artifact.system.recipe.projectRoot);
-	assert.equal(result.project.cartridge.projectRoot, artifact.cart!.recipe.projectRoot);
-	assert.deepEqual(artifact.system.outputs.map(output => output.file), ['system/bmsx-bios.debug.rom', 'system/index.bin']);
-	assert.deepEqual(artifact.cart!.outputs.map(output => output.file), ['cpu_soak.debug.rom', 'index.bin']);
+	assert.equal(result.project.system.projectRoot, system.recipe.projectRoot);
+	assert.equal(result.project.cartridge.projectRoot, artifact.recipe.projectRoot);
+	assert.deepEqual(system.outputs.map(output => output.file), ['system/bmsx-bios.debug.rom', 'system/index.bin']);
+	assert.deepEqual(artifact.outputs.map(output => output.file), ['cpu_soak.debug.rom', 'index.bin']);
 	// The cart links against this BIOS: its constants name the BIOS Strings.
-	const bios = readBlua32BiosImports(parseSystemRomImage(await readFile(join(jobs.artifacts.directory(artifact.id), artifact.system.outputs[0].file))).bytes);
-	for (const unit of [artifact.system, artifact.cart!]) {
-		assert.equal(unit.recipe.domain, unit === artifact.system ? 'system' : 'cart');
+	const bios = readBlua32BiosImports(parseSystemRomImage(await readFile(join(jobs.artifacts.directory(system.id), system.outputs[0].file))).bytes);
+	for (const unit of [system, artifact]) {
+		assert.equal(unit.recipe.domain, unit === system ? 'system' : 'cart');
 		assert.equal(unit.recipe.debug, request.debug); assert.equal(unit.recipe.optLevel, request.optLevel);
 		for (const output of unit.outputs) {
-			const bytes = await readFile(join(jobs.artifacts.directory(artifact.id), output.file));
+			const bytes = await readFile(join(jobs.artifacts.directory(unit.id), output.file));
 			assert.equal(createHash('sha256').update(bytes).digest('hex'), output.digest);
 			if (!output.file.endsWith('.rom')) continue;
-			const files = await readFile(join(jobs.artifacts.directory(artifact.id), unit.outputs[1].file));
-			const { symbols } = await loadRomAssetList(bytes, unit === artifact.system ? 'system' : 'cart', files);
-			const image = unit === artifact.system ? parseSystemRomImage(bytes) : parseCartridgePackage(bytes);
+			const files = await readFile(join(jobs.artifacts.directory(unit.id), unit.outputs[1].file));
+			const { symbols } = await loadRomAssetList(bytes, unit === system ? 'system' : 'cart', files);
+			const image = unit === system ? parseSystemRomImage(bytes) : parseCartridgePackage(bytes);
 			assert.ok(image.header.blua32ImageByteCount > 0);
 			assert.ok(image.header.blua32DiagnosticDirectoryOffset > 0, 'debug diagnostics are embedded, not standalone output files');
-			const tooling = unit === artifact.system ? loadBlua32ToolingImage(image, SYSTEM_ROM_BASE, symbols)
+			const tooling = unit === system ? loadBlua32ToolingImage(image, SYSTEM_ROM_BASE, symbols)
 				: loadBlua32ToolingImage(image, CART_ROM_BASE, symbols, bios.base);
 			assert.notEqual(tooling!.symbols, null, 'Studio symbols match the published ROM');
 		}
 	}
-	const cartridge = parseCartridgePackage(await readFile(join(jobs.artifacts.directory(artifact.id), artifact.cart!.outputs[0].file)));
+	const cartridge = parseCartridgePackage(await readFile(join(jobs.artifacts.directory(artifact.id), artifact.outputs[0].file)));
 	assert.deepEqual(cartridge.manifest, { title: 'CPU Soak', hardware: [{ type: 'rom' }] });
 	assert.equal((await jobs.admit(reordered)).artifact, result.artifact);
 	const interrupted = { ...request, requestId: randomUUID(), target: 'studio_test' };
@@ -132,8 +132,8 @@ test('real worker builds, idempotent admission, cancellation and restart reconci
 	assert.equal(aliased.state, 'completed', aliased.error);
 	assert.equal(aliased.project!.cartridge.id, contextId);
 	const aliasArtifact = await jobs.artifacts.read(aliased.artifact!);
-	assert.equal(aliasArtifact.cart!.recipe.projectRoot, result.project.cartridge.projectRoot);
-	console.log('artifact', result.artifact, 'system outputs', artifact.system.outputs.length, 'cart outputs', artifact.cart!.outputs.length);
+	assert.equal(aliasArtifact.recipe.projectRoot, result.project.cartridge.projectRoot);
+	console.log('artifact', result.artifact, 'system outputs', system.outputs.length, 'cart outputs', artifact.outputs.length);
 });
 
 test('ledger upgrades existing receipts and orders lifetimes without persisting progress ticks', async t => {
@@ -200,8 +200,9 @@ test('existing server exposes the same durable jobs to HTTP and MCP without a br
 	const snapshot = await (await fetch(`${address}/__bmsx__/builds`, { headers })).json();
 	assert.equal(snapshot.jobs.length, 1);
 	const artifact = await (await fetch(`${address}/__bmsx__/builds/artifacts/${job.artifact}`, { headers })).json();
-	for (const unit of [artifact.system, artifact.cart]) for (const output of unit.outputs) {
-		const media = await fetch(`${address}/__bmsx__/builds/artifacts/${job.artifact}/${output.file}`, { headers });
+	const system = await (await fetch(`${address}/__bmsx__/builds/artifacts/${artifact.systemId}`, { headers })).json();
+	for (const unit of [system, artifact]) for (const output of unit.outputs) {
+		const media = await fetch(`${address}/__bmsx__/builds/artifacts/${unit.id}/${output.file}`, { headers });
 		assert.equal(media.status, 200); assert.ok((await media.arrayBuffer()).byteLength > 0);
 	}
 	const malformed = await fetch(`${address}/__bmsx__/builds/jobs/${randomUUID()}`, { method: 'PUT', headers, body: JSON.stringify({ ...request, target: '../outside' }) });

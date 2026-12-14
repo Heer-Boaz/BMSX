@@ -60,7 +60,7 @@ const suites = {
 	},
 	'ide-authoring': {
 		about: 'headless Studio authoring',
-		steps: [product('node-headless-tooling', '--debug'), debugCart('edit_restart_test'),
+		steps: [product('node-headless-tooling', '--debug'), bios, debugCart('edit_restart_test'),
 			[node, '--test', '--test-concurrency=1', 'tests/ide/user_io_authoring.mjs']],
 	},
 
@@ -88,7 +88,7 @@ const suites = {
 	'render-parity': {
 		about: 'native against headless pixels',
 		steps: [product('node-headless-tooling'), product('libretro-wsl'), ['make', 'libretro-host-wsl'],
-			cart('renderhwtest'), cart('bare_metal_cart'), pixelParity('renderhwtest'),
+			['npm', 'run', 'build:bios'], cart('renderhwtest'), cart('bare_metal_cart'), pixelParity('renderhwtest'),
 			pixelParity('bare_metal_cart', '--timeline', 'tests/carts/bare_metal_cart/parity.json')],
 	},
 

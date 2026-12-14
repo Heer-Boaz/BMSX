@@ -21,7 +21,9 @@ async function fixture(t: TestContext) {
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
 	const id = 'a'.repeat(64), store = join(root, 'store'), host = join(root, 'host');
 	const artifactDir = join(store, 'artifacts', id);
-	await mkdir(join(artifactDir, 'system'), { recursive: true });
+	const systemId = 'b'.repeat(64), systemDir = join(store, 'artifacts', systemId);
+	await mkdir(artifactDir, { recursive: true });
+	await mkdir(join(systemDir, 'system'), { recursive: true });
 	await mkdir(host);
 	const title = 'Piet & "Test" $& {{BMSX_SYSTEM_ROM}}';
 	const manifest = encodeBinary({ title, hardware: [{ type: 'rom' }] });
@@ -36,16 +38,18 @@ async function fixture(t: TestContext) {
 	cart.set(manifest, CART_ROM_HEADER_SIZE);
 	const system = Buffer.from([1, 2, 3, 4]);
 	await writeFile(join(artifactDir, 'cart.rom'), cart);
-	await writeFile(join(artifactDir, 'system/bios.rom'), system);
-	const artifact: RomArtifact = {
-		id, target: 'cart',
-		system: { key: 'system', name: 'bios', inputs: 'system-inputs',
-			recipe: { domain: 'system', debug: false, optLevel: 3, projectRoot: 'machine/bios', toolchain: 'test' },
-			outputs: [{ file: 'system/bios.rom', digest: createHash('sha256').update(system).digest('hex') }] },
-		cart: { key: 'cart', name: 'cart', inputs: 'cart-inputs',
-			recipe: { domain: 'cart', debug: false, optLevel: 3, projectRoot: 'carts/cart', toolchain: 'test' },
-			outputs: [{ file: 'cart.rom', digest: createHash('sha256').update(cart).digest('hex') }] },
+	await writeFile(join(systemDir, 'system/bios.rom'), system);
+	const bios: RomArtifact = {
+		id: systemId, key: 'system', target: 'bios', inputs: 'system-inputs',
+		recipe: { domain: 'system', debug: false, optLevel: 3, projectRoot: 'machine/bios', toolchain: 'test' },
+		outputs: [{ file: 'system/bios.rom', digest: createHash('sha256').update(system).digest('hex') }],
 	};
+	const artifact: RomArtifact = {
+		id, systemId, target: 'cart', key: 'cart', inputs: 'cart-inputs',
+		recipe: { domain: 'cart', debug: false, optLevel: 3, projectRoot: 'carts/cart', toolchain: 'test' },
+		outputs: [{ file: 'cart.rom', digest: createHash('sha256').update(cart).digest('hex') }],
+	};
+	await writeFile(join(systemDir, 'artifact.json'), JSON.stringify(bios));
 	await writeFile(join(artifactDir, 'artifact.json'), JSON.stringify(artifact));
 	await writeFile(join(host, 'engine.js'), '/* selected host */');
 	await writeFile(join(host, 'bmsx_icon.png'), Buffer.from([9]));

@@ -7,7 +7,9 @@ export type RomBuildRecipe = {
 };
 /** file is relative to the receipt's output root, not necessarily a basename. */
 export type RomBuildOutput = { file: string; digest: string };
-export type RomBuildRecord = { recipe: RomBuildRecipe; inputs: string; outputs: readonly RomBuildOutput[] };
-
-export type RomBuildUnit = RomBuildRecord & { key: string; name: string };
-export type RomArtifact = { id: string; target: string; system: RomBuildUnit; cart?: RomBuildUnit };
+// One target, one immutable result. A cartridge references the system it linked against.
+export type RomArtifact = {
+	id: string; key: string; target: string; recipe: RomBuildRecipe; inputs: string;
+	outputs: readonly RomBuildOutput[];
+	systemId?: string;
+};

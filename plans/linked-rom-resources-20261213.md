@@ -530,9 +530,18 @@ machine state**. Studio interprets that state in terms of **source code**.
   the inspector check the digest before using the index. A loose ROM
   runs without any workspace; it does not supply source-level tooling.
   The workspace server serves the retained index. A static Studio site
-  needs the selected workspace artifact mounted read-only at `build/`.
+  needs both workspace indexes mounted read-only at `build/index.bin`
+  and `build/system/index.bin`.
   In-memory rebuilds publish the new image and its compiler data together.
   Changing symbol inclusion with the same map produces byte-identical ROMs.
+* Each target has its own immutable receipt. A cart receipt references
+  the BIOS artifact by ID, never by copied outputs. Collection follows
+  this one dependency. A cart build resolves the BIOS for linking but
+  exports only the cart. Export the BIOS explicitly with `build:bios`
+  using matching debug and optimization settings. Packaging selects
+  both artifacts; the runtime maps the two ROMs separately.
+  The new receipt format uses `.bmsx/builds/v2`; previous build results
+  and running servers are not migrated or deleted.
 * `FRAMES` shows physical frame number, function address, PC, register
   count and upvalue count. `LUA --frame 0x2 return pc, reg(0)` reads
   register zero if the frame owns one. `setreg`, `upvalue`, `setupvalue`

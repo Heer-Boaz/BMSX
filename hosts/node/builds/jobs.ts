@@ -186,7 +186,7 @@ export class StudioBuildJobs {
 			running.publishing = true;
 			job = this.transition(job, { state: 'publishing', phase: 'Publish complete artifact', artifact: result.artifact.id });
 			// No await between cancellation arbitration and entering publication; publication wins from here.
-			if (!result.reused) await this.artifacts.publish(stage, result.artifact);
+			await this.artifacts.publishBuild(stage, result);
 			await this.artifacts.retainCurrent(result.artifact);
 			this.setArtifactAvailability(result.artifact.id, true);
 			this.transition(job, { state: 'completed', artifactAvailable: true, phase: result.reused ? 'Unchanged artifact available' : 'New artifact available' });

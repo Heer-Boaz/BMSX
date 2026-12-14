@@ -2,12 +2,12 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { collectOfflineBuilds } from '../../hosts/node/builds/maintenance';
-import { RomArtifactStore, romBuildKey } from './artifacts';
+import { DEFAULT_BUILD_STORE, RomArtifactStore, romBuildKey } from './artifacts';
 
 /** Explicit maintenance never scans or removes authored workspaces, exports or recovery data. */
 async function main(): Promise<void> {
 	const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-		'store-dir': { type: 'string', default: '.bmsx/builds' },
+		'store-dir': { type: 'string', default: DEFAULT_BUILD_STORE },
 		'publication-root': { type: 'string', multiple: true }, apply: { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h' },
 		'export-root': { type: 'string', multiple: true },
 	} });

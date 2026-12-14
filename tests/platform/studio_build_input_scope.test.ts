@@ -106,7 +106,7 @@ test('Studio build input authority contains GLTF references and filesystem symli
 	const admitted = await build();
 	assert.equal(admitted.state, 'completed', admitted.error);
 	const artifact = await jobs.artifacts.read(admitted.artifact!);
-	assert.ok((await readFile(join(jobs.artifacts.directory(artifact.id), artifact.cart!.outputs[0].file))).length > 0);
+	assert.ok((await readFile(join(jobs.artifacts.directory(artifact.id), artifact.outputs[0].file))).length > 0);
 
 	// Cache identity must not authorize a changed location, even with identical bytes.
 	const geometry = join(cart, 'geometry.bin');

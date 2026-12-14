@@ -56,17 +56,18 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	let build = 0;
 	const compile = (debug: boolean) => store.withSharedAccess(async () => {
 		const stage = store.staging(`scenario-${build++}`);
-		const { artifact, reused } = await prepareMediaBuild({
+		const result = await prepareMediaBuild({
 			domain: 'cart', target: 'fresh', debug, optLevel: 0, force: false, respath: resources, inputAccess: { kind: 'filesystem' },
 		}, store, stage, () => {});
-		if (!reused) await store.publish(stage, artifact);
-		return store.directory(artifact.id);
+		await store.publishBuild(stage, result);
+		return result.artifact;
 	});
-	const first = await compile(true);
-	const system = await readFile(join(first, 'system/bmsx-bios.debug.rom'));
+	const receipt = await compile(true);
+	const first = store.directory(receipt.id), bios = store.directory(receipt.systemId!);
+	const system = await readFile(join(bios, 'system/bmsx-bios.debug.rom'));
 	const cartridge = await readFile(join(first, 'fresh.debug.rom'));
 	const media = await loadRomToolingMedia(system, cartridge, {
-		system: await readFile(join(first, 'system/index.bin')),
+		system: await readFile(join(bios, 'system/index.bin')),
 		cartridge: await readFile(join(first, 'index.bin')),
 	});
 	const index = media.cartridge!.index;
@@ -100,7 +101,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	// res/ is also a resource-scan root: assertions there must not become gameplay code.
 	await writeFile(join(resources, 'second_assert.lua'), source);
 	for (const debug of [true, false]) {
-		const output = await compile(debug);
+		const output = store.directory((await compile(debug)).id);
 		const filename = join(output, debug ? 'fresh.debug.rom' : 'fresh.rom');
 		const rebuilt = await parseCartridgeIndex(await readFile(filename), await readFile(join(output, 'index.bin')));
 		for (const path of ['first_assert.lua', 'res/second_assert.lua']) {

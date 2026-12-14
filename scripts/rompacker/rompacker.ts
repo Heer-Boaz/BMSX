@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createCliUi } from '../lib/cli_ui';
-import { RomArtifactStore } from './artifacts';
+import { DEFAULT_BUILD_STORE, RomArtifactStore } from './artifacts';
 import { prepareMediaBuild } from './build';
 import { collectOfflineBuilds } from '../../hosts/node/builds/maintenance';
 import { BuildStoreLockedError } from '../../hosts/node/builds/errors';
@@ -19,17 +19,17 @@ async function main(): Promise<void> {
 		opt: { type: 'string', default: '3' }, debug: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
 		verbose: { type: 'boolean', short: 'v', default: false },
 		'output-dir': { type: 'string', default: process.env.ROM_OUTPUT_DIR ?? './dist' },
-		'store-dir': { type: 'string', default: './.bmsx/builds' },
+		'store-dir': { type: 'string', default: DEFAULT_BUILD_STORE },
 		help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
 		ui.writeOut('Usage: rompacker --mode bios|rompack -romname <cart> [--debug] [-O0..-O3] [--force]\n'
 			+ '  --output-dir <dir>  Export the exact published files (default: dist)\n'
-			+ '  --store-dir <dir>   Immutable artifact store (default: .bmsx/builds)\n'
+			+ '  --store-dir <dir>   Immutable artifact store (default: .bmsx/builds/v2)\n'
 			+ '  -respath <dir>      Resource root override\n'
 			+ '  -v, --verbose      Print individual assets and build details\n'
 			+ 'BIOS files live under <output-dir>/system; cartridges live directly under <output-dir>.\n'
-			+ 'Cart builds resolve and build their BIOS dependency automatically. No server is required.\n');
+			+ 'Cart builds resolve the BIOS in the cache. Use --mode bios to export it separately.\n');
 		return;
 	}
 	if (values.mode !== 'bios' && values.mode !== 'rompack') throw new Error('Expected --mode bios or rompack');
@@ -46,7 +46,7 @@ async function main(): Promise<void> {
 				respath: values.respath ?? process.env.RES_PATH }, store, stage, progress.report);
 			if (!result.reused) {
 				progress.report({ type: 'phase', message: 'Publish artifact' });
-				await store.publish(stage, result.artifact);
+				await store.publishBuild(stage, result);
 			}
 			await store.retainCurrent(result.artifact);
 			progress.report({ type: 'phase', message: 'Export artifact' });

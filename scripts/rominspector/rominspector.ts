@@ -142,7 +142,7 @@ async function main() {
 	if (!romfile) {
 		console.error('Usage: npx tsx scripts/rominspector/rominspector.ts <romfile> [--bios <path>] [--ui] [--ui-native] [--list-assets] [--asset-symbols] [--blua32-asm] [--blua32-symbols] [--cycle-cost]');
 		console.error('Options:');
-		console.error('  --store-dir <dir>   Build cache used by the ROM exporter (default: .bmsx/builds)');
+		console.error('  --store-dir <dir>   Build cache used by the ROM exporter (default: .bmsx/builds/v2)');
 		console.error('  --bios <path>   BIOS ROM a cart links against (default: system/bmsx-bios[.debug].rom beside the cart)');
 		console.error('  --ui            Open the native interactive UI');
 		console.error('  --ui-native     Alias for the native interactive UI');

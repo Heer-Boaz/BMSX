@@ -27,7 +27,7 @@ if (args.includes('--help') || args.includes('-h')) {
 	console.log(`Local development server for ./dist
 Usage: node scripts/serve-dist.mjs [options]
 Options:
-  --build-store <path>  Artifact and job store (default: .bmsx/builds)
+  --build-store <path>  Artifact and job store (default: .bmsx/builds/v2)
 	-d, --dir <path>      Directory to serve (default: dist)
 	-p, --port <number>   Port to listen on (default: 8080)
 	-H, --host <address>  Host address (default: 127.0.0.1; use 0.0.0.0 for trusted LAN access)
@@ -97,13 +97,14 @@ const { StudioMcpApi } = await import('../hosts/node/studio/mcp.ts');
 const { openUrlInBrowser } = await import('../hosts/node/common/open_url.ts');
 const { STUDIO_TOOLS } = await import('../ide/workbench/services/assistant/tool_catalog.ts');
 const conversationViewers = new CodexObserverHttpApi(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'));
+const { DEFAULT_BUILD_STORE } = await import('./rompacker/artifacts.ts');
 const { StudioBuildJobs } = await import('../hosts/node/builds/jobs.ts');
 const { handleBuildRequest } = await import('../hosts/node/builds/api.ts');
 const { BuildStoreLockedError } = await import('../hosts/node/builds/errors.ts');
 const { WorkspaceProjects } = await import('../hosts/node/workspace/projects.ts');
 const { handleProjectRequest } = await import('../hosts/node/workspace/projects_api.ts');
 const projects = new WorkspaceProjects(projectRoot, path.resolve(getArg('project-state', null, path.join(projectRoot, '.bmsx', 'studio'))));
-const buildJobs = await StudioBuildJobs.open(projectRoot, path.resolve(getArg('build-store', null, path.join(projectRoot, '.bmsx', 'builds'))), projects).catch(error => {
+const buildJobs = await StudioBuildJobs.open(projectRoot, path.resolve(getArg('build-store', null, path.join(projectRoot, DEFAULT_BUILD_STORE))), projects).catch(error => {
 	if (!(error instanceof BuildStoreLockedError)) throw error;
 	console.error(`${error.message}\nIs another BMSX server running? Use it, or stop it first (find it with: fuser ${error.database}).`);
 	process.exit(1);

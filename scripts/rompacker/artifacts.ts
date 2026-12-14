@@ -5,20 +5,21 @@ import { basename, dirname, join, resolve } from 'node:path';
 import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { withArtifactStoreLock } from './artifact_lock';
 
-export type PreparedRomArtifact = { artifact: RomArtifact; reused: boolean };
+export const DEFAULT_BUILD_STORE = '.bmsx/builds/v2';
+export type PreparedRomArtifact = { artifact: RomArtifact; reused: boolean; dependency?: RomArtifact };
 export type ArtifactDeduplication = { artifacts: number; files: number; uniqueFiles: number; storedBytes: number; uniqueBytes: number; linkedFiles: number };
 export type ArtifactCollection = { retained: number; removed: string[]; removedBlobs: number; reclaimedBlobBytes: number };
 type ArtifactEntry = { artifact: RomArtifact; published: number };
 
 export function romBuildKey(value: unknown): string { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
 export function romBuildConfigurationKey(artifact: RomArtifact): string {
-	const recipe = (artifact.cart ?? artifact.system).recipe;
+	const recipe = artifact.recipe;
 	return romBuildKey([artifact.target, recipe.domain, recipe.projectRoot, recipe.debug, recipe.optLevel]);
 }
 
 /** Immutable bundles commit by directory rename. Mutable exports are never the publication catalog. */
 export class RomArtifactStore {
-	public constructor(public readonly root = '.bmsx/builds') {}
+	public constructor(public readonly root = DEFAULT_BUILD_STORE) {}
 	public directory(id: string): string { return join(this.root, 'artifacts', id); }
 	public staging(id: string): string { return join(this.root, 'staging', id); }
 	public withSharedAccess<T>(operation: () => Promise<T>): Promise<T> { return withArtifactStoreLock(this.root, 'shared', operation); }
@@ -57,11 +58,17 @@ export class RomArtifactStore {
 		return this.read(id);
 	}
 
+	public async publishBuild(stage: string, result: PreparedRomArtifact): Promise<void> {
+		if (result.reused) return;
+		// Commit the dependency before exposing a receipt referencing it.
+		if (result.dependency) await this.publish(join(stage, 'dependency'), result.dependency);
+		await this.publish(stage, result.artifact);
+	}
+
 	public async publish(stage: string, artifact: RomArtifact): Promise<void> {
 		await mkdir(join(this.root, 'artifacts'), { recursive: true });
 		await mkdir(join(this.root, 'blobs'), { recursive: true });
-		for (const unit of artifact.cart === undefined ? [artifact.system] : [artifact.system, artifact.cart])
-			for (const output of unit.outputs) await this.internOutput(join(stage, output.file), output.digest);
+		for (const output of artifact.outputs) await this.internOutput(join(stage, output.file), output.digest);
 		await writeFile(join(stage, 'artifact.json'), JSON.stringify(artifact));
 		await chmod(join(stage, 'artifact.json'), 0o444 & ~process.umask());
 		try { await rename(stage, this.directory(artifact.id)); }
@@ -69,34 +76,28 @@ export class RomArtifactStore {
 			if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY' && (error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
 			await rm(stage, { recursive: true }); // Concurrent publication of the identical content-addressed bundle.
 		}
-		for (const unit of artifact.cart === undefined ? [artifact.system] : [artifact.system, artifact.cart]) {
-			await this.publishReference(join(this.root, 'actions', unit.key), artifact.id);
-		}
+		await this.publishReference(join(this.root, 'actions', artifact.key), artifact.id);
 	}
 
 	public async export(artifact: RomArtifact, outputDirectory: string): Promise<void> {
-		for (const unit of artifact.cart === undefined ? [artifact.system] : [artifact.system, artifact.cart]) {
-			for (const output of unit.outputs) {
-				if (!output.file.endsWith('.rom')) continue;
-				const destination = join(outputDirectory, output.file);
-				try { if (await this.digest(destination) === output.digest) continue; }
-				catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-				await mkdir(dirname(destination), { recursive: true });
-				const temporary = `${destination}.${randomUUID()}.tmp`;
-				try {
-					await copyFile(join(this.directory(artifact.id), output.file), temporary);
-					await chmod(temporary, 0o666 & ~process.umask()); // Exports are mutable files, never aliases of immutable store content.
-					await rename(temporary, destination);
-				} finally { await rm(temporary, { force: true }); }
-			}
+		for (const output of artifact.outputs) {
+			if (!output.file.endsWith('.rom')) continue;
+			const destination = join(outputDirectory, output.file);
+			try { if (await this.digest(destination) === output.digest) continue; }
+			catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+			await mkdir(dirname(destination), { recursive: true });
+			const temporary = `${destination}.${randomUUID()}.tmp`;
+			try {
+				await copyFile(join(this.directory(artifact.id), output.file), temporary);
+				await chmod(temporary, 0o666 & ~process.umask()); // Exports are mutable files, never aliases of immutable store content.
+				await rename(temporary, destination);
+			} finally { await rm(temporary, { force: true }); }
 		}
 	}
 
 	public async retainExport(artifact: RomArtifact, outputDirectory: string): Promise<void> {
-		for (const unit of artifact.cart === undefined ? [artifact.system] : [artifact.system, artifact.cart]) {
-			const rom = unit.outputs.find(output => output.file.endsWith('.rom'))!;
-			await this.retain(`exports/${romBuildKey(resolve(outputDirectory, rom.file))}`, artifact.id);
-		}
+		const rom = artifact.outputs.find(output => output.file.endsWith('.rom'))!;
+		await this.retain(`exports/${romBuildKey(resolve(outputDirectory, rom.file))}`, artifact.id);
 	}
 
 	/** Read the exact build retained by the export, never a project's newest build. */
@@ -126,22 +127,18 @@ export class RomArtifactStore {
 		entries.sort((a, b) => b.published - a.published || a.artifact.id.localeCompare(b.artifact.id));
 		const digests = new Map<string, Promise<string | undefined>>();
 		for (const { artifact } of entries) {
-			// A cart export owns its BIOS too, but another export may have replaced it.
-			const primary = artifact.cart ?? artifact.system;
-			for (const unit of artifact.cart === undefined ? [primary] : [primary, artifact.system]) {
-				const output = unit.outputs.find(output => output.file.endsWith('.rom'))!, path = resolve(outputDirectory, output.file);
-				const owner = romBuildKey(path);
-				if (selected.has(owner)) break;
-				let digest = digests.get(path);
-				if (digest === undefined) {
-					digest = this.digest(path).catch(error => { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw error; });
-					digests.set(path, digest);
-				}
-				if (await digest !== output.digest) break;
-				selected.add(owner);
-				if (unit === primary) retained.push(artifact.id);
-				if (apply) await this.retain(`exports/${owner}`, artifact.id);
+			const output = artifact.outputs.find(output => output.file.endsWith('.rom'))!, path = resolve(outputDirectory, output.file);
+			const owner = romBuildKey(path);
+			if (selected.has(owner)) continue;
+			let digest = digests.get(path);
+			if (digest === undefined) {
+				digest = this.digest(path).catch(error => { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw error; });
+				digests.set(path, digest);
 			}
+			if (await digest !== output.digest) continue;
+			selected.add(owner);
+			retained.push(artifact.id);
+			if (apply) await this.retain(`exports/${owner}`, artifact.id);
 		}
 		return retained;
 	}
@@ -151,8 +148,8 @@ export class RomArtifactStore {
 		return withArtifactStoreLock(this.root, apply ? 'exclusive' : 'shared', async () => {
 			const artifacts = await this.entries(), files: { path: string; digest: string }[] = [];
 			const inodes = new Map<string, { digest: string; bytes: number }>(), contents = new Map<string, number>();
-			for (const { artifact } of artifacts) for (const unit of artifact.cart === undefined ? [artifact.system] : [artifact.system, artifact.cart]) {
-				for (const output of unit.outputs) {
+			for (const { artifact } of artifacts) {
+				for (const output of artifact.outputs) {
 					const path = join(this.directory(artifact.id), output.file), metadata = await stat(path);
 					const inode = `${metadata.dev}:${metadata.ino}`;
 					let content = inodes.get(inode);
@@ -191,6 +188,8 @@ export class RomArtifactStore {
 				if (retired.has(entry.name)) { if (options.apply) await rm(path, { recursive: true, force: true }); continue; }
 				for (const reference of entry.isDirectory() ? await this.referenceFiles(path) : [path]) retained.add(await readFile(reference, 'utf8'));
 			}
+			// A retained cart needs exactly its linked BIOS. System builds have no dependencies.
+			for (const artifact of artifacts) if (artifact.systemId && retained.has(artifact.id)) retained.add(artifact.systemId);
 			const present = new Set(artifacts.map(artifact => artifact.id));
 			for (const id of retained) if (!present.has(id)) throw new Error(`Retained artifact is missing: ${id}`);
 			const removed: string[] = [];
@@ -199,9 +198,7 @@ export class RomArtifactStore {
 			}
 			if (!options.apply) return { retained: retained.size, removed, removedBlobs: 0, reclaimedBlobBytes: 0 };
 			const mappings = new Map<string, string>();
-			for (const artifact of artifacts) if (retained.has(artifact.id))
-				for (const unit of artifact.cart === undefined ? [artifact.system] : [artifact.system, artifact.cart])
-					if (!mappings.has(unit.key)) mappings.set(unit.key, artifact.id);
+			for (const artifact of artifacts) if (retained.has(artifact.id)) mappings.set(artifact.key, artifact.id);
 			for (const path of await this.referenceFiles(join(this.root, 'actions'))) {
 				const key = basename(path), previous = await readFile(path, 'utf8');
 				const current = mappings.get(key);

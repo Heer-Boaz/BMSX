@@ -21,14 +21,15 @@ async function fixture(t: TestContext) {
 
 test('publication shares immutable output bytes but exports remain independent writable files', async t => {
 	const store = await fixture(t), first = await publish(store, 1), second = await publish(store, 2);
-	const a = join(store.directory(first.id), 'system/bios.rom'), b = join(store.directory(second.id), 'system/bios.rom');
+	const a = join(store.directory(first.id), 'index.bin'), b = join(store.directory(second.id), 'index.bin');
 	assert.equal((await stat(a)).ino, (await stat(b)).ino);
 	assert.equal((await stat(a)).mode & 0o222, 0);
 	const output = join(store.root, 'export'); await store.withSharedAccess(() => store.export(first, output));
-	const copy = join(output, 'system/bios.rom');
-	assert.notEqual((await stat(copy)).ino, (await stat(a)).ino); assert.ok(((await stat(copy)).mode & 0o200) !== 0);
+	const copy = join(output, 'test.rom'), original = join(store.directory(first.id), 'test.rom');
+	assert.deepEqual(await readdir(output), ['test.rom']);
+	assert.notEqual((await stat(copy)).ino, (await stat(original)).ino); assert.ok(((await stat(copy)).mode & 0o200) !== 0);
 	await writeFile(copy, 'an external mutable export');
-	assert.equal(await readFile(a, 'utf8'), 'identical BIOS bytes'); assert.equal(await readFile(b, 'utf8'), 'identical BIOS bytes');
+	assert.equal(await readFile(original, 'utf8'), 'cartridge test 1');
 });
 
 test('concurrent identical publication converges on one immutable bundle and one blob per distinct output', async t => {
@@ -49,7 +50,7 @@ test('a rejected export removes its private temporary copy without changing an e
 
 test('existing files are fully verified and deduplicated without changing a receipt or artifact path', async t => {
 	const store = await fixture(t), first = await publish(store, 1, 'test', true), second = await publish(store, 2, 'test', true);
-	const paths = [first, second].map(artifact => join(store.directory(artifact.id), 'system/bios.rom'));
+	const paths = [first, second].map(artifact => join(store.directory(artifact.id), 'index.bin'));
 	const receipts = await Promise.all([first, second].map(artifact => readFile(join(store.directory(artifact.id), 'artifact.json'), 'utf8')));
 	const before = await store.deduplicate(false);
 	assert.equal(before.linkedFiles, 0); assert.ok(before.storedBytes > before.uniqueBytes);
@@ -64,15 +65,15 @@ test('a mismatching existing payload fails before maintenance changes any file',
 	const store = await fixture(t), first = await publish(store, 1, 'test', true);
 	await writeFile(join(store.directory(first.id), 'test.rom'), 'changed outside the store');
 	await assert.rejects(store.deduplicate(true), /differs from its receipt/);
-	assert.equal((await stat(join(store.directory(first.id), 'system/bios.rom'))).nlink, 1);
+	assert.equal((await stat(join(store.directory(first.id), 'index.bin'))).nlink, 1);
 });
 
 test('a mismatching canonical blob cannot replace a verified existing artifact during deduplication', async t => {
 	const store = await fixture(t), first = await publish(store, 1, 'test', true);
 	await mkdir(join(store.root, 'blobs'));
-	await writeFile(join(store.root, 'blobs', first.system.outputs[0].digest), 'different bytes');
+	await writeFile(join(store.root, 'blobs', first.outputs[1].digest), 'different bytes');
 	await assert.rejects(store.deduplicate(true), /Shared artifact content differs/);
-	assert.equal(await readFile(join(store.directory(first.id), 'system/bios.rom'), 'utf8'), 'identical BIOS bytes');
+	assert.equal(await readFile(join(store.directory(first.id), 'index.bin'), 'utf8'), 'identical index bytes');
 });
 
 test('pre-existing exports retain the matching older artifact rather than assuming the newest build is installed', async t => {
@@ -81,7 +82,6 @@ test('pre-existing exports retain the matching older artifact rather than assumi
 	assert.deepEqual(await store.withSharedAccess(() => store.retainExistingExports(output, false)), [old.id]);
 	await store.withSharedAccess(() => store.retainExistingExports(output, true));
 	assert.equal(await store.exportDirectory(join(output, 'test.rom')), store.directory(old.id));
-	assert.equal(await store.exportDirectory(join(output, 'system/bios.rom')), store.directory(old.id));
 	assert.deepEqual((await store.collect({ apply: true })).removed, [latest.id]);
 	const replacement = await publish(store, 2);
 	await store.withSharedAccess(async () => { await store.export(replacement, output); await store.retainExport(replacement, output); });
@@ -96,14 +96,12 @@ test('only explicit current/live/publication references retain ROMs, not recent 
 		await store.retain('sessions/live', artifacts[0].id); await store.retain('publications/site', artifacts[1].id);
 		await store.retainCurrent(artifacts[4]); await store.retainCurrent(other);
 	});
-	await writeFile(join(store.root, 'actions', artifacts[2].system.key), artifacts[2].id);
 	const planned = await store.collect({ apply: false }); assert.equal(planned.removed.length, 3);
 	assert.equal((await readdir(join(store.root, 'artifacts'))).length, 7);
 	const result = await store.collect({ apply: true });
 	assert.deepEqual(new Set(result.removed), new Set([artifacts[2].id, artifacts[3].id, artifacts[5].id]));
 	for (const artifact of [artifacts[0], artifacts[1], artifacts[4], other]) assert.equal((await store.read(artifact.id)).id, artifact.id);
-	assert.equal(await store.find(artifacts[2].cart!.key), undefined); assert.equal(result.removedBlobs, 3);
-	assert.ok((await store.find(artifacts[2].system.key)) !== undefined, 'a retained identical BIOS remains a cache hit');
+	assert.equal(await store.find(artifacts[2].key), undefined); assert.equal(result.removedBlobs, 3);
 	await store.withSharedAccess(() => store.release('sessions/live'));
 	assert.deepEqual((await store.collect({ apply: true })).removed, [artifacts[0].id]);
 });
@@ -112,12 +110,12 @@ test('reselecting an older cached result replaces the current slot and does not 
 	const store = await fixture(t), first = await publish(store, 1), second = await publish(store, 2);
 	await store.withSharedAccess(async () => {
 		await store.retainCurrent(second);
-		const reused = await store.find(first.cart!.key);
+		const reused = await store.find(first.key);
 		await store.retainCurrent(reused!);
 		await store.retainCurrent(second, false); // Startup admission must not replace a producer's explicit selection.
 	});
 	assert.deepEqual((await store.collect({ apply: true })).removed, [second.id]);
-	assert.equal((await store.find(first.cart!.key))!.id, first.id);
+	assert.equal((await store.find(first.key))!.id, first.id);
 });
 
 test('parallel readers coexist and exclusive collection waits without blocking the event loop', async t => {

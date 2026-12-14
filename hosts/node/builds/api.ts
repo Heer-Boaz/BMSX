@@ -66,9 +66,8 @@ export async function handleBuildRequest(jobs: StudioBuildJobs, request: Incomin
 				const id = buildArtifactId(route[1]), artifact = await jobs.artifacts.read(id);
 				if (route.length === 2) response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(artifact));
 				else {
-					const outputs = [...artifact.system.outputs, ...(artifact.cart?.outputs ?? [])];
 					const path = route.slice(2).join('/');
-					const output = outputs.find(output => output.file === path);
+					const output = artifact.outputs.find(output => output.file === path);
 					if (output === undefined) throw new BuildRequestError(404, 'Artifact file not found');
 					const file = join(jobs.artifacts.directory(id), output.file), metadata = await stat(file);
 					response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': metadata.size,

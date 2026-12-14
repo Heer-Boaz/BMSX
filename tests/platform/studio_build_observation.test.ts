@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import type { StudioBuildJob, StudioBuildRequest } from '../../hosts/common/studio_builds';
 import type { StudioProjectAdmission } from '../../hosts/common/studio_projects';
-import type { RomArtifact, RomBuildUnit } from '../../toolchain/ts/rompack/build_manifest';
+import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { loadPublishedBuild } from '../../ide/browser/published_media';
 import { StudioHttpSession } from '../../ide/browser/http_session';
 import type { PublishedBuildOpenResult } from '../../ide/workbench/services/builds';
@@ -61,13 +61,12 @@ test('published build admission retains the exact receipt project even when arti
 	const secondProject: StudioProjectAdmission = { target: 'cpu_soak',
 		system: { ...firstProject.system, id: '20000000-0000-4000-8000-000000000001' },
 		cartridge: { ...firstProject.cartridge, id: '20000000-0000-4000-8000-000000000002' } };
-	const system: RomBuildUnit = { key: 'system-key', name: 'bios',
+	const system: RomArtifact = { id: 'b'.repeat(64), key: 'system-key', target: 'bios',
 		recipe: { domain: 'system', debug: true, optLevel: 0, projectRoot: 'bios', toolchain: 'test' },
-		inputs: 'system-inputs', outputs: [{ file: 'system.rom', digest: 'system-digest' }] };
-	const artifact: RomArtifact = { id: 'a'.repeat(64), target: 'cpu_soak', system,
-		cart: { key: 'cart-key', name: 'cpu_soak',
+		inputs: 'system-inputs', outputs: [{ file: 'system.rom', digest: 'system-digest' }, { file: 'system/index.bin', digest: 'bios-index' }] };
+	const artifact: RomArtifact = { id: 'a'.repeat(64), target: 'cpu_soak', systemId: system.id, key: 'cart-key',
 			recipe: { domain: 'cart', debug: true, optLevel: 0, projectRoot: 'carts/cpu_soak', toolchain: 'test' },
-			inputs: 'cart-inputs', outputs: [{ file: 'cart.rom', digest: 'cart-digest' }] } };
+			inputs: 'cart-inputs', outputs: [{ file: 'cart.rom', digest: 'cart-digest' }, { file: 'index.bin', digest: 'cart-index' }] };
 	const firstJob: StudioBuildJob = { artifactAvailable: true, request: { requestId: firstId, target: 'cpu_soak', debug: true, optLevel: 0 },
 		state: 'completed', phase: 'Published', acceptedAt: 1, updatedAt: 2,
 		version: { generation: 1, sequence: 1 }, artifact: artifact.id, project: firstProject };
@@ -79,6 +78,7 @@ test('published build admission retains the exact receipt project even when arti
 		[collectedId, { ...firstJob, request: { ...firstJob.request, requestId: collectedId }, artifactAvailable: false }],
 	]);
 	const requests: string[] = [];
+	const systemPath = `/__bmsx__/builds/artifacts/${system.id}`;
 	const artifactPath = `/__bmsx__/builds/artifacts/${artifact.id}`;
 	const server = createServer((req, res) => {
 		if (req.url === '/__bmsx__/session') { res.end(JSON.stringify({ workspaceToken: 'test' })); return; }
@@ -89,7 +89,9 @@ test('published build admission retains the exact receipt project even when arti
 			res.end(JSON.stringify(job)); return;
 		}
 		if (req.url === artifactPath) { res.end(JSON.stringify(artifact)); return; }
-		if (req.url === `${artifactPath}/system.rom`) { res.end(Buffer.from([1, 3, 5])); return; }
+		if (req.url === systemPath) { res.end(JSON.stringify(system)); return; }
+		if (req.url === `${systemPath}/system/index.bin` || req.url === `${artifactPath}/index.bin`) { res.end('index'); return; }
+		if (req.url === `${systemPath}/system.rom`) { res.end(Buffer.from([1, 3, 5])); return; }
 		if (req.url === `${artifactPath}/cart.rom`) { res.end(Buffer.from([2, 4, 6])); return; }
 		res.writeHead(404).end();
 	});
@@ -103,7 +105,8 @@ test('published build admission retains the exact receipt project even when arti
 		assert.deepEqual(opened.project, project);
 		assert.deepEqual(opened.media, { systemRom: new Uint8Array([1, 3, 5]), cartridgeRom: new Uint8Array([2, 4, 6]) });
 		assert.deepEqual(requests.slice(0, 2), [`/__bmsx__/builds/jobs/${requestId}`, artifactPath]);
-		assert.deepEqual(requests.slice(2).sort(), [`${artifactPath}/cart.rom`, `${artifactPath}/system.rom`]);
+		assert.deepEqual(requests.slice(2).sort(), [systemPath, `${artifactPath}/cart.rom`, `${systemPath}/system.rom`,
+			`${artifactPath}/index.bin`, `${systemPath}/system/index.bin`].sort());
 	}
 	for (const requestId of [unknownId, pendingId, archiveId, collectedId]) {
 		requests.length = 0;

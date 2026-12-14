@@ -2,7 +2,7 @@ import type { RomBuildFiles } from '../../toolchain/ts/rompack/media';
 import type { BrowserBootMedia } from '../../hosts/browser/boot';
 import type { StudioBuildJob } from '../../hosts/common/studio_builds';
 import type { StudioProjectAdmission } from '../../hosts/common/studio_projects';
-import type { RomArtifact, RomBuildUnit } from '../../toolchain/ts/rompack/build_manifest';
+import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import type { StudioHttpSession } from './http_session';
 import type { PublishedBuildOpenResult } from '../workbench/services/builds';
 import { createBrowserWorkspaceIdentity } from './workspace_session';
@@ -17,19 +17,23 @@ export async function loadPublishedBuild(session: StudioHttpSession, requestId: 
 	if (job.state !== 'completed') throw new Error('The build has no completed published artifact.');
 	if (!job.artifactAvailable) throw new Error('This build output has been collected. Build the project again before opening Studio.');
 	if (job.project === undefined) throw new Error('This build has no source project admission. Rebuild the project before opening Studio.');
-	const path = `/__bmsx__/builds/artifacts/${encodeURIComponent(job.artifact!)}`;
-	const response = await session.request(path, { cache: 'no-store' });
-	if (!response.ok) throw new Error(`Cannot open published build (${response.status}): ${await response.text()}`);
-	const artifact: RomArtifact = await response.json();
-	const load = async (unit: RomBuildUnit, suffix: string): Promise<Uint8Array> => {
+	const base = '/__bmsx__/builds/artifacts/';
+	const receiptFor = async (id: string): Promise<RomArtifact> => {
+		const response = await session.request(base + encodeURIComponent(id), { cache: 'no-store' });
+		if (!response.ok) throw new Error(`Cannot open published build (${response.status}): ${await response.text()}`);
+		return response.json();
+	};
+	const artifact = await receiptFor(job.artifact!);
+	const bios = await receiptFor(artifact.systemId!);
+	const load = async (unit: RomArtifact, suffix: string): Promise<Uint8Array> => {
 		const output = unit.outputs.find(output => output.file.endsWith(suffix))!;
-		const response = await session.request(`${path}/${output.file}`);
+		const response = await session.request(`${base}${unit.id}/${output.file}`);
 		if (!response.ok) throw new Error(`Cannot load published ROM (${response.status}): ${await response.text()}`);
 		return new Uint8Array(await response.arrayBuffer());
 	};
 	const [systemRom, cart, system, cartridge] = await Promise.all([
-		load(artifact.system, '.rom'), load(artifact.cart!, '.rom'),
-		load(artifact.system, 'index.bin'), load(artifact.cart!, 'index.bin'),
+		load(bios, '.rom'), load(artifact, '.rom'),
+		load(bios, 'index.bin'), load(artifact, 'index.bin'),
 	]);
 	return { media: { systemRom, cartridgeRom: cart }, files: { system, cartridge }, project: job.project };
 }

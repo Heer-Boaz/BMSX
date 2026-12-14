@@ -14,7 +14,7 @@ export const BUILD_TOOLS = [
 		inputSchema: { type: 'object', properties: { requestId: id, log: { type: 'boolean' } }, required: ['requestId'], additionalProperties: false }, annotations: { readOnlyHint: true } },
 	{ name: 'studio_cancel_build', description: 'Cancel an accepted build and await worker termination. If publication already won, returns the committed result. Never rolls back an artifact or the runtime.',
 		inputSchema: { type: 'object', properties: { requestId: id }, required: ['requestId'], additionalProperties: false } },
-	{ name: 'studio_read_artifact', description: 'Read exact system/cart input recipes and output digests for a published artifact ID. This is not evidence that any live runtime installed it.',
+	{ name: 'studio_read_artifact', description: 'Read one target’s input recipe and output digests. For a cartridge, read its systemId separately for the linked BIOS. This is not evidence that any live runtime installed it.',
 		inputSchema: { type: 'object', properties: { artifact: { type: 'string' } }, required: ['artifact'], additionalProperties: false }, annotations: { readOnlyHint: true } },
 ] satisfies Tool[];
 export async function callBuildTool(jobs: StudioBuildJobs, name: string, input: Record<string, unknown>): Promise<unknown> {

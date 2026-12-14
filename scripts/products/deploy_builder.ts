@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseCartridgePackage } from '../../machine/ts/rompack/image';
-import { RomArtifactStore, romBuildKey } from '../rompacker/artifacts';
+import { DEFAULT_BUILD_STORE, RomArtifactStore, romBuildKey } from '../rompacker/artifacts';
 import { createCliUi } from '../lib/cli_ui';
 import { PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, renderPlayerManifest, renderPlayerPage } from './player_page';
 import { pushPagesMedia } from './pages_media';
@@ -17,7 +17,7 @@ async function main(): Promise<void> {
 		artifact: { type: 'string' }, 'host-dir': { type: 'string' }, 'output-dir': { type: 'string' },
 		'media-base-url': { type: 'string' }, 'media-output-dir': { type: 'string' },
 		'input-trace': { type: 'boolean', default: false }, 'push-media': { type: 'boolean', default: false },
-		'store-dir': { type: 'string', default: './.bmsx/builds' }, help: { type: 'boolean', short: 'h' },
+		'store-dir': { type: 'string', default: DEFAULT_BUILD_STORE }, help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
 		ui.writeOut('Usage: npx tsx scripts/products/deploy_builder.ts --artifact <id> --host-dir <built-player-dir> --output-dir <new-export-dir> [--store-dir <dir>]\n'
@@ -33,10 +33,11 @@ async function main(): Promise<void> {
 	const store = new RomArtifactStore(resolve(values['store-dir']));
 	await store.withSharedAccess(async () => {
 		const artifact = await store.read(values.artifact!);
-		if (artifact.cart === undefined) throw new Error('A browser package requires a cartridge artifact, not a system-only build.');
-		const host = resolve(values['host-dir']), output = resolve(values['output-dir']), debug = artifact.cart.recipe.debug;
-		const systemRom = artifact.system.outputs.find(output => output.file.endsWith('.rom'))!.file;
-		const cartRom = artifact.cart.outputs.find(output => output.file.endsWith('.rom'))!.file;
+		if (artifact.systemId === undefined) throw new Error('A browser package requires a cartridge artifact, not a system-only build.');
+		const host = resolve(values['host-dir']), output = resolve(values['output-dir']), debug = artifact.recipe.debug;
+		const system = await store.read(artifact.systemId);
+		const systemRom = system.outputs.find(output => output.file.endsWith('.rom'))!.file;
+		const cartRom = artifact.outputs.find(output => output.file.endsWith('.rom'))!.file;
 		const stage = join(dirname(output), `.bmsx-package-${randomUUID()}`);
 		const mediaOutput = values['media-output-dir'] === undefined ? stage : resolve(values['media-output-dir']);
 		const systemRomUrl = mediaBaseUrl === undefined ? systemRom : new URL(systemRom, mediaBaseUrl).href;
@@ -47,6 +48,7 @@ async function main(): Promise<void> {
 			...(values['input-trace'] ? [PLAYER_INPUT_TRACE_SCRIPT] : [])].map(async file => ({ file, bytes: await readFile(join(host, file)) })));
 		await mkdir(stage, { recursive: true });
 		try {
+			await store.export(system, mediaOutput);
 			await store.export(artifact, mediaOutput);
 			// The cartridge names its package: one title for the page, the manifest and the home-screen label.
 			const title = parseCartridgePackage(await readFile(join(store.directory(artifact.id), cartRom))).manifest.title ?? artifact.target;

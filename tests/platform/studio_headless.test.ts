@@ -1,3 +1,4 @@
+import { DEFAULT_BUILD_STORE } from '../../scripts/rompacker/artifacts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -95,7 +96,7 @@ test('headless Studio workers share save authority, not drafts or MCP lifetimes'
 	const [started, duplicate] = await Promise.all([call('studio_start_headless', request), call('studio_start_headless', request)]);
 	assert.equal(started.status, 'ready'); assert.equal(duplicate.session.id, started.session.id);
 	const first = started.session.id;
-	const mediaReference = (session: string) => join(f.root, '.bmsx/builds/refs/sessions', session);
+	const mediaReference = (session: string) => join(f.root, DEFAULT_BUILD_STORE, 'refs/sessions', session);
 	assert.equal(await readFile(mediaReference(first), 'utf8'), build.artifact, 'the active Studio retains its exact immutable media');
 	assert.equal(started.session.kind, 'headless'); assert.equal(started.session.sourceAccess, 'edit');
 	assert.equal(started.session.reviewApproval, 'agent');
@@ -162,8 +163,8 @@ test('headless Studio workers share save authority, not drafts or MCP lifetimes'
 	// A failed worker initialization must retire cleanly and must not register a
 	// half-ready target. A later valid start uses a different immutable artifact.
 	const artifact = await call('studio_read_artifact', { artifact: build.artifact });
-	const cartRom = artifact.cart.outputs.find((output: { file: string }) => output.file.endsWith('.rom')).file;
-	await rm(join(f.root, '.bmsx/builds/artifacts', artifact.id, cartRom));
+	const cartRom = artifact.outputs.find((output: { file: string }) => output.file.endsWith('.rom')).file;
+	await rm(join(f.root, DEFAULT_BUILD_STORE, 'artifacts', artifact.id, cartRom));
 	const failedRequest = { requestId: randomUUID(), buildRequestId, sourceAccess: 'edit' };
 	await rejected('studio_start_headless', failedRequest);
 	await rejected('studio_start_headless', failedRequest);

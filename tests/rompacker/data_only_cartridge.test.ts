@@ -101,8 +101,9 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	assert.deepEqual(packageBytes.subarray(probe.start!, probe.end!), probeBytes);
 
 	const artifact = (await store.list()).find(artifact => artifact.target === 'system');
-	assert.ok(artifact?.cart);
-	for (const unit of [artifact.system, artifact.cart]) for (const output of unit.outputs) {
+	assert.ok(artifact);
+	assert.equal(artifact.recipe.domain, 'cart');
+	for (const output of artifact.outputs) {
 		const published = await readFile(join(store.directory(artifact.id), output.file));
 		assert.equal(createHash('sha256').update(published).digest('hex'), output.digest);
 		if (output.file.endsWith('.rom')) assert.deepEqual(await readFile(join(outputRoot, output.file)), published);
@@ -124,13 +125,19 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	const filename = 'bmsx-bios.debug.rom';
-	assert.deepEqual((await readdir(outputRoot)).sort(), [filename, 'system']);
+	assert.deepEqual(await readdir(outputRoot), [filename]);
 	const cart = parseCartridgePackage(await readFile(join(outputRoot, filename)));
 	assert.ok(cart.header.blua32ImageByteCount > 0);
-	const systemRom = await readFile(join(outputRoot, 'system', filename));
+	const store = new RomArtifactStore(join(root, 'store'));
+	const artifact = (await store.list()).find(item => item.recipe.domain === 'cart')!;
+	assert.deepEqual((await readdir(store.directory(artifact.id))).sort(), ['artifact.json', filename, 'index.bin']);
+	const systemRom = await readFile(join(store.directory(artifact.systemId!), 'system', filename));
 	const imports = readBlua32BiosImports(systemRom);
 	for (const path of BIOS_PUBLIC_MODULES) assert.notEqual(imports.system.module(path), undefined, path);
-	assert.deepEqual(await readdir(join(outputRoot, 'system')), [filename]);
+	await store.releaseReferences('exports');
+	assert.deepEqual((await store.collect({ apply: true })).removed, []);
+	await store.releaseReferences('current');
+	assert.deepEqual(new Set((await store.collect({ apply: true })).removed), new Set([artifact.id, artifact.systemId]));
 });
 
 test('package producer emits a source-free hardware cartridge without a BLua32 tail', async () => {
