@@ -1,6 +1,7 @@
 -- Every playback belongs to one complete phase. External clocks are sampled
 -- once before physics; late programs consume the same retained scalar delta.
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local tick_lane<const> = timeline_component._tick_lane
 local timeline_clock_source<const> = require('cartlib/timeline/clock_source')
@@ -88,7 +89,7 @@ function timeline_system.update_frame_physical(delta_time)
 	local presentation_audio<const> = audio_tick_view.components
 	audio_sample_revision = nil
 	if #audio + #presentation_audio > 0 then
-		audio_sample = apu.sample_sequence()
+		audio_sample = *sample_sequence
 		audio_sample_revision = revision
 	end
 	if #presentation_audio == 0 then presentation_audio_sample = nil end

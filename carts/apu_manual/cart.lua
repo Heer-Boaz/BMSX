@@ -39,18 +39,28 @@ while (*irq_flags & 4) == 0 do end
 
 local function play(slot, address, pulse)
 	local dest<const> = slot << 5
-	apu.music(port[56] + 8, 12)
+	local music<const>: *apu_command_port = apu.music(port[56] + 8, 12)
 	apu.source(dest, address, pulse and 0x8c000000 or 0x8a000000, 32)
-	apu.delta(dest + 1, pulse and 1 or 32)
-	apu.delta(dest + 4, pulse and 1 or 16)
-	apu.delta(dest + 6, 65536)
-	apu.delta(dest + 9, 0x800)
-	apu.delta(dest + 10, 0x40004000)
-	apu.delta(dest + 13, 0x8000)
-	apu.delta(dest + 16, 0x08000000)
-	apu.delta(dest + 17, address)
-	apu.delta(dest + 19, pulse and 440 or 7040)
-	apu.delta(0x8000, 1 << slot)
+	music->dest = dest + 1
+	music->data = pulse and 1 or 32
+	music->dest = dest + 4
+	music->data = pulse and 1 or 16
+	music->dest = dest + 6
+	music->data = 65536
+	music->dest = dest + 9
+	music->data = 0x800
+	music->dest = dest + 10
+	music->data = 0x40004000
+	music->dest = dest + 13
+	music->data = 0x8000
+	music->dest = dest + 16
+	music->data = 0x08000000
+	music->dest = dest + 17
+	music->data = address
+	music->dest = dest + 19
+	music->data = pulse and 440 or 7040
+	music->dest = 0x8000
+	music->data = 1 << slot
 	while (port[13] & (1 << slot)) == 0 do end
 	local start<const> = port[56]
 	while port[56] - start < 2205 do end
@@ -59,18 +69,22 @@ end
 
 local function fade(slot)
 	local done<const> = result.service_sequence
-	apu.music(port[56] + 8, 2)
-	apu.delta((slot << 5) + 20, 441)
-	apu.delta(0x8007, 1 << slot)
+	local music<const>: *apu_command_port = apu.music(port[56] + 8, 2)
+	music->dest = (slot << 5) + 20
+	music->data = 441
+	music->dest = 0x8007
+	music->data = 1 << slot
 	while result.service_sequence == done do halt_until_irq end
 end
 
 result.pcm_address = pcm
 result.pcm_active_mask = play(2, pcm, false)
 port[17] = 2
-apu.live(port[56] + 8, 2)
-apu.live_delta(73, -2048)
-apu.live_delta(0x8004, 4)
+local live<const>: *apu_command_port = apu.live(port[56] + 8, 2)
+live->dest = 73
+live->data = -2048
+live->dest = 0x8004
+live->data = 4
 while port[14] == 0 do end
 result.pause_mask = port[14]
 result.paused_position = port[18]
@@ -79,7 +93,8 @@ while port[56] - start < 2205 do end
 result.held_position = port[18]
 result.paused_active_mask = port[13]
 apu.live(port[56] + 8, 1)
-apu.live_delta(0x8005, 4)
+live->dest = 0x8005
+live->data = 4
 while port[14] ~= 0 do end
 fade(2)
 result.completed_phase = 1

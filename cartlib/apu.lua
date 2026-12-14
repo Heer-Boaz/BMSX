@@ -1,11 +1,21 @@
 -- Timed APU register port. One writer owns each row, including its TIME latch.
 local dma<const> = require('cartlib/dma')
+struct apu_command_port
+	time: word
+	dest: word
+	data: word
+end
+
+-- DATA pushes the record with the current TIME and DEST.
+local music<const>: *apu_command_port = 0x08000120
+local live<const>: *apu_command_port = 0x0800012c
 local port<const>: *word = 0x08000120
 bss route_sources: word[4]
 bss route_tags: word[4]
 local apu<const> = {
 	route_sources = route_sources,
 	route_tags = route_tags,
+	sample_sequence = &port[56],
 	trace_commands = false,
 	sample_ram_base = 0x40000000,
 	sample_ram_bytes = 0xe0000,
@@ -13,10 +23,6 @@ local apu<const> = {
 	filter_control_enable = 1,
 	filter_coefficient_one = 0x4000,
 }
-
-function apu.sample_sequence()
-	return port[56]
-end
 
 function apu.elapsed_milliseconds(start_sample, current_sample)
 	return (current_sample - start_sample) * (1000 / 44100)
@@ -51,35 +57,31 @@ end
 
 function apu.music(time, count)
 	while (port[6] >> 16) < count do end
-	port[0] = time
+	music->time = time
+	return music
 end
 
 function apu.live(time, count)
 	while (port[7] >> 16) < count do end
-	port[3] = time
-end
-
-function apu.delta(dest, word)
-	port[1] = dest
-	port[2] = word
-end
-
-function apu.live_delta(dest, word)
-	port[4] = dest
-	port[5] = word
+	live->time = time
+	return live
 end
 
 -- ROM bases are ordinary guest addresses; local samples use byte offsets.
-function apu.source(dest, address, control, flags)
+local write_source<const> = function(dest, address, control, flags)
 	local base = address
 	if address >= 0x40000000 then
 		base = address - 0x40000000
 	else
 		control = control | 0x01000000
 	end
-	apu.delta(dest, (base & 0x00ffffff) | control)
-	apu.delta(dest + 23, flags | ((base >> 24) & 31) | ((base >> 21) & 256))
+	music->dest = dest
+	music->data = (base & 0x00ffffff) | control
+	music->dest = dest + 23
+	music->data = flags | ((base >> 24) & 31) | ((base >> 21) & 256)
 end
+
+apu.source = write_source
 
 -- Each AEM route owns an adjacent stereo pair. The first voice owns END.
 bss route_bank: word[4]
@@ -89,7 +91,7 @@ local reserve<const> = function(count)
 	while (port[6] >> 16) < count do end
 	local time = port[56] + 8
 	if (time - *next_time) < 0 then time = *next_time end
-	port[0] = time
+	music->time = time
 	*next_time = time + 1
 end
 
@@ -116,27 +118,46 @@ function apu.play_record(record, route, rate, gain, start, filter, b01, b2a1, a2
 		local anchor<const> = side == 0 and source.loop_left or source.loop_right
 		local levels = 0x40004000
 		if source.channels == 2 then levels = side == 0 and 0x4000 or 0x40000000 end
-		apu.source(dest, source.addr + side * source.plane_bytes, ctrl, flags)
-		apu.delta(dest + 1, source.frames)
-		apu.delta(dest + 2, start)
-		apu.delta(dest + 3, low)
-		apu.delta(dest + 4, high)
-		apu.delta(dest + 6, rate)
-		apu.delta(dest + 9, gain)
-		apu.delta(dest + 10, levels)
-		apu.delta(dest + 13, 0x8000)
-		apu.delta(dest + 14, b01)
-		apu.delta(dest + 15, b2a1)
-		apu.delta(dest + 16, a2)
-		apu.delta(dest + 17, tag)
-		apu.delta(dest + 19, source.hz)
-		apu.delta(dest + 24, start == 0 and 0 or anchor)
-		apu.delta(dest + 25, anchor)
+		write_source(dest, source.addr + side * source.plane_bytes, ctrl, flags)
+		music->dest = dest + 1
+		music->data = source.frames
+		music->dest = dest + 2
+		music->data = start
+		music->dest = dest + 3
+		music->data = low
+		music->dest = dest + 4
+		music->data = high
+		music->dest = dest + 6
+		music->data = rate
+		music->dest = dest + 9
+		music->data = gain
+		music->dest = dest + 10
+		music->data = levels
+		music->dest = dest + 13
+		music->data = 0x8000
+		music->dest = dest + 14
+		music->data = b01
+		music->dest = dest + 15
+		music->data = b2a1
+		music->dest = dest + 16
+		music->data = a2
+		music->dest = dest + 17
+		music->data = tag
+		music->dest = dest + 19
+		music->data = source.hz
+		music->dest = dest + 24
+		music->data = start == 0 and 0 or anchor
+		music->dest = dest + 25
+		music->data = anchor
 	end
 	if source.channels == 2 then mask = mask | (2 << first)
-	else apu.delta(0x8003, 2 << first) end
-	apu.delta(0x8000 + bank, mask)
-	if apu.trace_commands then print('apu.play_record', port[0], route, source.addr, mask) end
+	else
+		music->dest = 0x8003
+		music->data = 2 << first
+	end
+	music->dest = 0x8000 + bank
+	music->data = mask
+	if apu.trace_commands then print('apu.play_record', music->time, route, source.addr, mask) end
 end
 
 function apu.stop_route(route, fade)
@@ -144,23 +165,29 @@ function apu.stop_route(route, fade)
 	local dest<const> = (first << 5) | (route_bank[route] << 10)
 	if fade == 0 then
 		reserve(1)
-		apu.delta(0x8003, 3 << first)
+		music->dest = 0x8003
+		music->data = 3 << first
 	else
 		reserve(3)
-		apu.delta(dest + 20, fade)
-		apu.delta(dest + 32 + 20, fade)
-		apu.delta(0x8007, 3 << first)
+		music->dest = dest + 20
+		music->data = fade
+		music->dest = dest + 32 + 20
+		music->data = fade
+		music->dest = 0x8007
+		music->data = 3 << first
 	end
 end
 
 function apu.pause_route(route)
 	reserve(1)
-	apu.delta(0x8004, 3 << (route * 2))
+	music->dest = 0x8004
+	music->data = 3 << (route * 2)
 end
 
 function apu.resume_route(route)
 	reserve(1)
-	apu.delta(0x8005, 3 << (route * 2))
+	music->dest = 0x8005
+	music->data = 3 << (route * 2)
 end
 
 return apu

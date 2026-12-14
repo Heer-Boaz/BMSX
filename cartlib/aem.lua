@@ -134,10 +134,6 @@ local reset_slot_state<const> = function()
 	finished_queue_tail = 0
 end
 
-local has_queued_play<const> = function(slot)
-	return slot_queue_head[slot] <= slot_queue_tail[slot]
-end
-
 local clear_slot_queue<const> = function(slot)
 	local queue<const> = slot_play_queue[slot]
 	for i = slot_queue_head[slot], slot_queue_tail[slot] do
@@ -147,19 +143,11 @@ local clear_slot_queue<const> = function(slot)
 	slot_queue_tail[slot] = 0
 end
 
-local slot_is_busy<const> = function(slot)
-	return slot_active_source_addr[slot] ~= 0
-end
-
 local mark_slot_active<const> = function(slot, source_addr, priority, finished_event, emitter)
 	slot_active_source_addr[slot] = source_addr
 	slot_active_priority[slot] = priority
 	slot_finished_event[slot] = finished_event
 	slot_finished_emitter[slot] = emitter
-end
-
-local slot_source_matches<const> = function(slot, source_addr)
-	return slot_active_source_addr[slot] == source_addr
 end
 
 local clear_slot_active<const> = function(slot)
@@ -208,7 +196,7 @@ local enqueue_prepared_play<const> = function(play)
 end
 
 local dequeue_prepared_play<const> = function(slot)
-	if not has_queued_play(slot) then
+	if slot_queue_head[slot] > slot_queue_tail[slot] then
 		return nil
 	end
 	local head<const> = slot_queue_head[slot]
@@ -254,7 +242,7 @@ local play_next_queued<const> = function(slot)
 end
 
 local complete_slot_play<const> = function(slot, source_addr, drain_queue)
-	if not slot_source_matches(slot, source_addr) then
+	if slot_active_source_addr[slot] ~= source_addr then
 		return false
 	end
 	clear_slot_active(slot)
@@ -280,7 +268,7 @@ local submit_play<const> = function(
 )
 	local source<const>: *rom_audio = stream
 	if queued then
-		if slot_is_busy(slot) or has_queued_play(slot) then
+		if slot_active_source_addr[slot] ~= 0 or slot_queue_head[slot] <= slot_queue_tail[slot] then
 			local play<const> = {
 				source = source,
 				slot = slot,
@@ -300,7 +288,7 @@ local submit_play<const> = function(
 			return
 		end
 	else
-		if slot_is_busy(slot) and priority < slot_active_priority[slot] then
+		if slot_active_source_addr[slot] ~= 0 and priority < slot_active_priority[slot] then
 			return
 		end
 		clear_pending_stop(slot)
@@ -386,7 +374,7 @@ local begin_music_request<const> = function()
 	-- physical segment as the source of an authored fade instead of cutting it
 	-- before the replacement request is evaluated.
 	if *stinger_source_addr ~= 0
-	and slot_source_matches(*stinger_slot, *stinger_source_addr) then
+	and slot_active_source_addr[*stinger_slot] == *stinger_source_addr then
 		*current_music_source_addr = *stinger_source_addr
 		*current_music_slot = *stinger_slot
 	end
@@ -524,17 +512,17 @@ dispatch_action = function(entry, action, emitter, finished_event)
 		local stopped_slot_count = 0
 		if finished_event ~= nil and fade_samples > 0 then
 			if route == op.music_a then
-				if slot_is_busy(op.music_a) then
+				if slot_active_source_addr[op.music_a] ~= 0 then
 					stopped_slot_count = stopped_slot_count + 1
 					slot_stop_seq[op.music_a] = request_seq
 					slot_stop_route[op.music_a] = route
 				end
-				if slot_is_busy(op.music_b) then
+				if slot_active_source_addr[op.music_b] ~= 0 then
 					stopped_slot_count = stopped_slot_count + 1
 					slot_stop_seq[op.music_b] = request_seq
 					slot_stop_route[op.music_b] = route
 				end
-			elseif slot_is_busy(route) then
+			elseif slot_active_source_addr[route] ~= 0 then
 				stopped_slot_count = 1
 				slot_stop_seq[route] = request_seq
 				slot_stop_route[route] = route
@@ -714,7 +702,7 @@ init_apu_irq()
 function aem.update()
 	for slot = 0, 3 do
 		local tag<const> = completed_tags[slot]
-		if tag ~= 0 and tag == route_tags[slot] and slot_is_busy(slot) then
+		if tag ~= 0 and tag == route_tags[slot] and slot_active_source_addr[slot] ~= 0 then
 			completed_tags[slot] = 0
 			finish_route(slot, slot_active_source_addr[slot])
 		end

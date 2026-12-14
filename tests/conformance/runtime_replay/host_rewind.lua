@@ -5,23 +5,34 @@ module<entry>
 local display<const> = require('cartlib/gx/display')
 local vblank<const> = require('cartlib/gx/vblank')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 
 local pmode<const>: *word = 0x08010354
 local background<const>: *word = 0x0801037c
 local input_control<const>: *word = 0x08000064
 local pad_buttons<const>: *word = 0x0800009c
 
-apu.music(apu.sample_sequence() + 8, 10)
-apu.delta(128, 0x8c000000)
-apu.delta(129, 1)
-apu.delta(132, 1)
-apu.delta(134, 65536)
-apu.delta(137, 0x400)
-apu.delta(138, 0x40004000)
-apu.delta(141, 0x8000)
-apu.delta(144, 0x08000000)
-apu.delta(147, 440)
-apu.delta(0x8000, 16)
+local music<const>: *apu_command_port = apu.music(*sample_sequence + 8, 10)
+music->dest = 128
+music->data = 0x8c000000
+music->dest = 129
+music->data = 1
+music->dest = 132
+music->data = 1
+music->dest = 134
+music->data = 65536
+music->dest = 137
+music->data = 0x400
+music->dest = 138
+music->data = 0x40004000
+music->dest = 141
+music->data = 0x8000
+music->dest = 144
+music->data = 0x08000000
+music->dest = 147
+music->data = 440
+music->dest = 0x8000
+music->data = 16
 
 local function new_color_pattern()
 	return { prefix = 0x40 }

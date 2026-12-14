@@ -8,6 +8,7 @@ local gp0<const> = require('cartlib/gx/gp0')
 local imgdec<const> = require('cartlib/gx/imgdec')
 local dma<const> = require('cartlib/dma')
 local apu<const> = require('cartlib/apu')
+local sample_sequence<const>: *word = apu.sample_sequence
 local irq<const> = require('cartlib/irq')
 local source<const> = require('cartlib/irq/source')
 local gp0_port<const>: *word = 0x0801023c
@@ -40,16 +41,24 @@ display.reset_320x240()
 
 for slot = 0, config.voices - 1 do
  local dest<const> = slot << 5
- apu.music(apu.sample_sequence() + 8, 10)
+ local music<const>: *apu_command_port = apu.music(*sample_sequence + 8, 10)
  apu.source(dest, assets.bin_tone_addr, 0x8a000000, 32)
- apu.delta(dest + 1, 32)
- apu.delta(dest + 4, 16)
- apu.delta(dest + 6, 0x10000 + slot * 0x4000)
- apu.delta(dest + 9, 0x200)
- apu.delta(dest + 10, 0x40004000)
- apu.delta(dest + 13, 0x8000)
- apu.delta(dest + 19, 7040)
- apu.delta(0x8000, 1 << slot)
+ music->dest = dest + 1
+ music->data = 32
+ music->dest = dest + 4
+ music->data = 16
+ music->dest = dest + 6
+ music->data = 0x10000 + slot * 0x4000
+ music->dest = dest + 9
+ music->data = 0x200
+ music->dest = dest + 10
+ music->data = 0x40004000
+ music->dest = dest + 13
+ music->data = 0x8000
+ music->dest = dest + 19
+ music->data = 7040
+ music->dest = 0x8000
+ music->data = 1 << slot
 end
 
 while true do
