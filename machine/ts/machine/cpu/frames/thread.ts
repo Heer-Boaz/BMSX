@@ -4,7 +4,7 @@ export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIA
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
 import { CallFrame, FRAME_LINK_SHIFT, FRAME_SLOT_TAG_MASK, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_NO_CALLER, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from '../heap/gc_heap';
-import type { Blua32ExecutionImage, PreparedCode } from '../image/execution_image';
+import type { Blua32ExecutionImage } from '../image/execution_image';
 import { valueNil } from '../values/value';
 import { writeLE32 } from '../../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
@@ -92,10 +92,10 @@ export class Thread {
 		if (this.handoverBound && this.handover.stackBase === caller) return this.handover;
 		return null;
 	}
-	public closingIndex(level: number): number {
+	public closingIndex(base: number, level: number): number {
 		const index = this.protectedDepth - 1;
 		return index >= 0 && (this.protectedWord(index, ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK) === ProtectedCallKind.ClosingSlot
-			&& this.protectedWord(index, ProtectedField.Caller) === this.callerKey
+			&& this.protectedWord(index, ProtectedField.Caller) === base
 			&& this.protectedWord(index, ProtectedField.Base) >= level ? index : -1;
 	}
 	public protectedValue(index: number): Value {
@@ -188,19 +188,11 @@ export class Thread {
 	/** The running frame: its base is the thread's, as LuaJIT's L->base (C++ Thread::publishFrame). */
 	public enterFrame(frame: CallFrame): void {
 		this.currentFrame = frame;
-		this.publishFrame(frame.stackBase);
+		this.publishFrame(frame.stackBase + frame.registers.capacity(), frame.stackBase);
 	}
 
-	// Same thread and execution image, with the entire register window already
-	// backed. The interpreter retains the PC until it publishes its frontier.
-	public enterAdmittedWindow(base: number, code: PreparedCode): void {
-		this.running.code = code;
-		this.running.bindWindow(base, code.capacity);
-		this.stackTop = base + code.capacity;
-		this.publishFrame(base);
-	}
-
-	private publishFrame(base: number): void {
+	private publishFrame(top: number, base: number): void {
+		this.stackTop = top;
 		const memory = this.heap.memory, ram = memory.ramData(), record = this.address & RAM_RECORD_WORD_MASK;
 		writeLE32(ram, record + ThreadField.Base, base);
 		memory.invalidateRamWrite(record + ThreadField.Base, 4);
@@ -289,16 +281,14 @@ export class Thread {
 		// of every frame binds none (CPU.unwindToBase).
 		if (!this.handoverBound) {
 			this.currentFrame = null;
-			this.stackTop = 0;
-			this.publishFrame(0);
+			this.publishFrame(0, 0);
 			Thread.releaseFrameView(this.running);
 			return;
 		}
 		// The caller's view was derived, and its registers set, before the results were placed
 		// (CPU.publishCaller).
 		this.installHandover();
-		this.stackTop = this.running.stackBase + this.running.registers.capacity();
-		this.publishFrame(this.running.stackBase);
+		this.publishFrame(this.running.stackBase + this.running.registers.capacity(), this.running.stackBase);
 	}
 
 	/** A departed activation leaves nothing to retire but its frame slot. Scope exits close

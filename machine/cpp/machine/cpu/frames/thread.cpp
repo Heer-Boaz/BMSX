@@ -74,12 +74,12 @@ CallFrame* Thread::protectedCaller(u32 index) const {
 CallResultPlacement Thread::protectedResult(u32 index) const {
 	return {static_cast<i32>(protectedWord(index, ProtectedField::Base)), protectedWord(index, ProtectedField::Wanted)};
 }
-int Thread::closingIndex(u32 level) const {
+int Thread::closingIndex(u32 base, u32 level) const {
 	const u32 depth = protectedDepth();
 	if (!depth) return -1;
 	const u32 index = depth - 1;
 	return (protectedWord(index, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::ClosingSlot)
-		&& protectedWord(index, ProtectedField::Caller) == callerKey()
+		&& protectedWord(index, ProtectedField::Caller) == base
 		&& protectedWord(index, ProtectedField::Base) >= level ? static_cast<int>(index) : -1;
 }
 Value Thread::protectedValue(u32 index) const {

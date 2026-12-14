@@ -98,7 +98,9 @@ export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, word: number
 		slots.clear(copied, argumentBase);
 	}
 	if (supplied < code.numParams) slots.clear(code.numParams - supplied, base + supplied);
-	thread.enterAdmittedWindow(base, code);
+	frame.code = code;
+	frame.stackBase = base;
+	registers.rebase(slots, base, code.capacity);
 	return true;
 }
 
@@ -122,7 +124,9 @@ export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): 
 	else if (placed === 0) slots.setEncoded(slot, link & FRAME_SLOT_TAG_MASK, slots.getPayload(slot));
 	else registers.copyRangeTo(slots, slot, a, copied, placed - copied);
 	if (c === 0) thread.multres = receiver + placed;
-	thread.enterAdmittedWindow(base, code);
+	frame.code = code;
+	frame.stackBase = base;
+	registers.rebase(slots, base, code.capacity);
 	return resume;
 }
 

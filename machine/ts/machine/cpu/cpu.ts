@@ -1339,7 +1339,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, frameVarargWord(stackBase - argumentBase, tag), word);
 		thread.pc = codeAddress;
-		thread.stackTop = stackBase + capacity;
 		thread.enterFrame(frame);
 		if (image !== this.activeExecutionImage) this.latchActiveExecutionImage(domain, image);
 		return frame;

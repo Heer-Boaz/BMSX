@@ -31,7 +31,7 @@ export function closeJump(cpu: CPU, frame: CallFrame, index: number, level: numb
 		const value = thread.protectedValue(index);
 		thread.protectedDepth = index;
 		const method = cpu.gc.tables.metafield(valuePayload(value), CLOSE_KEY);
-		if (!index || thread.closingIndex(level) < 0) {
+		if (!index || thread.closingIndex(frame.stackBase, level) < 0) {
 			invokeImplicit(cpu, frame, method, 0, DISCARD_CALL_RESULT, value);
 			return;
 		}

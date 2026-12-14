@@ -94,10 +94,14 @@ export function singleStepOp(code: PreparedCode, index: number, op: number): num
 	return op === DispatchOp.Observe || op === DispatchOp.Refresh ? op : code.base[index] & 0xff;
 }
 
-// Publishes the executing domain and PC pair. There is no register extent to publish:
-// ThreadField.Multres is MULTRES (call_state.ts), written by open producers in
-// their helpers, never by the loop per store (C++ CPU::runLoop rule 7).
+// The loop borrows the running CallFrame and its ValueSlots as its live window.
+// Publish the window together with the PC pair, never between Lua calls.
+// Open results can extend the window even when the base is unchanged.
 export function publishScalarFrontier(cpu: CPU, frame: CallFrame, pc: number, nextPc: number): void {
+	const thread = frame.thread;
+	if (frame.stackBase !== thread.base || frame.stackBase + frame.registers.capacity() !== thread.stackTop) {
+		thread.enterFrame(frame);
+	}
 	cpu.currentInstructionPc = pc;
 	cpu.lastPc = pc;
 	cpu.lastExecutionDomainId = frame.executionImage.executionDomainId;

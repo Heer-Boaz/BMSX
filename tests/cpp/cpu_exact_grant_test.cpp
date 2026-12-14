@@ -332,25 +332,30 @@ void exactCallVarargSweep() {
 	writeAD(image.text, 1, Bc::MOV, 0, 10);
 	writeAD(image.text, 2, Bc::KSMI, 1, 1);
 	writeABC(image.text, 3, Bc::CALL, 0, 2, 2);
-	writeAD(image.text, 4, Bc::HALT, 0, 0);
+	// The first call prepares the function. Sweep the already prepared call.
+	writeAD(image.text, 4, Bc::MOV, 0, 10);
+	writeAD(image.text, 5, Bc::KSMI, 1, 2);
+	writeABC(image.text, 6, Bc::CALL, 0, 2, 2);
+	writeAD(image.text, 7, Bc::HALT, 0, 0);
 	// HALT resumes at its successor: the function ends with a transfer.
-	writeAJ(image.text, 5, Bc::JMP, 0, -2);
+	writeAJ(image.text, 8, Bc::JMP, 0, -2);
 	writeAD(image.text, 16, Bc::VARARG, 0, 0);
 	writeAD(image.text, 17, Bc::RET, 0, 2);
-	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 16},
+	image.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 16},
 		{.firstWord = 16, .wordCount = 2, .maxStack = 4, .isVararg = true}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	// CALL, VARARG and RET select and place one value without a slot surcharge.
-	const int work = BC_CYCLES[u8(Bc::MOV)] + BC_CYCLES[u8(Bc::KSMI)] + BC_CYCLES[u8(Bc::CALL)]
-		+ BC_CYCLES[u8(Bc::VARARG)] + BC_CYCLES[u8(Bc::RET)] + BC_CYCLES[u8(Bc::HALT)];
+	const int throughCall = BC_CYCLES[u8(Bc::MOV)] + BC_CYCLES[u8(Bc::KSMI)] + BC_CYCLES[u8(Bc::CALL)];
+	const int throughReturn = throughCall + BC_CYCLES[u8(Bc::VARARG)] + BC_CYCLES[u8(Bc::RET)];
+	const int work = throughReturn + BC_CYCLES[u8(Bc::HALT)];
 	for (int grant = 1; grant <= 64; ++grant) {
 		Machine normal(image, false), scalar(image, true);
 		for (auto* machine : {&normal, &scalar}) {
 			auto& cpu = machine->cpu;
 			cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
-			require(cpu.run(BC_CYCLES[u8(Bc::CLOSURE)]) == RunResult::Yielded
-				&& cpu.instructionBudgetRemaining == 0 && valueTagIsLuaFunction(valueTag(cpu.readFrameRegister(0, 10))),
-				"the setup makes the function and stops before the caller");
+			require(cpu.run(BC_CYCLES[u8(Bc::CLOSURE)] + throughReturn) == RunResult::Yielded
+				&& cpu.instructionBudgetRemaining == 0 && cpu.readFrameRegister(0, 0) == valueInteger(1),
+				"the first invocation completes before the grant sweep");
 			int supplied = 0, remaining = 0;
 			RunResult result = RunResult::Yielded;
 			while (result == RunResult::Yielded && supplied <= work + grant) {
@@ -359,12 +364,22 @@ void exactCallVarargSweep() {
 				if (remaining <= 0) continue;
 				result = cpu.run(remaining);
 				remaining = cpu.instructionBudgetRemaining;
+				const u32 text = machine->rom.textAddress;
+				if (supplied - remaining == throughCall) {
+					require(cpu.getFrameDepth() == 2 && cpu.getFrameRegisterCount(1) == 4
+						&& cpu.lastPc == text + 6u * INSTRUCTION_BYTES && cpu.readFramePc(1) == text + 16u * INSTRUCTION_BYTES,
+						"CALL publishes the callee window and the caller's issuing PC");
+				} else if (supplied - remaining == throughReturn) {
+					require(cpu.getFrameDepth() == 1 && cpu.getFrameRegisterCount(0) == 16
+						&& cpu.lastPc == text + 17u * INSTRUCTION_BYTES && cpu.readFramePc(0) == text + 7u * INSTRUCTION_BYTES,
+						"RET publishes the caller window and the callee's issuing PC");
+				}
 			}
 			require(result == RunResult::Halted && supplied - remaining == work,
 				"each independent funding schedule completes the same finite work with exact total charges");
 			const auto& frame = *cpu.rootThread()->currentFrame;
-			require(cpu.activeThread()->frameDepth() == 1 && cpu.readFramePc(0) == machine->rom.textAddress + 5u * INSTRUCTION_BYTES
-				&& frame.registers.get(0) == valueInteger(1),
+			require(cpu.activeThread()->frameDepth() == 1 && cpu.readFramePc(0) == machine->rom.textAddress + 8u * INSTRUCTION_BYTES
+				&& frame.registers.get(0) == valueInteger(2),
 				"CALL, open VARARG and RET publish the requested result");
 		}
 	}

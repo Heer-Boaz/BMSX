@@ -43,6 +43,8 @@ public:
 	size_t size() const { return m_size; }
 	// The same slots with another extent.
 	void setSize(size_t size) { m_size = size; }
+	// Slide within the same backing stack without rebinding its memory.
+	void rebase(Slot* slots, size_t size) { m_slots = slots; m_size = size; }
 	bool containsRange(size_t first, size_t count) const { return count == 0 || first + count <= m_size; }
 	Slot* slots() const { return m_slots; }
 	Value get(size_t index) const { return m_slots[index]; }

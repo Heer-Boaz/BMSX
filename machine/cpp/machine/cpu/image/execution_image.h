@@ -88,6 +88,7 @@ struct PreparedCode {
 	std::unique_ptr<u32[]> words;
 	u32 length() const { return (endPc - firstPc) / INSTRUCTION_BYTES; }
 	u32 index(u32 pc) const { return (pc - firstPc) / INSTRUCTION_BYTES; }
+	u32 pcOf(const u32* word) const { return firstPc + static_cast<u32>(word - words.get()) * INSTRUCTION_BYTES; }
 	bool admits(u32 pc) const { return (pc & (INSTRUCTION_BYTES - 1u)) == 0u && pc - firstPc < endPc - firstPc; }
 	void setDispatchOp(u32 index, u8 op) { words[index] = withDispatchOp(words[index], op); }
 	// Issue tariff of a prepared word. A word that failed verification keeps
