@@ -120,6 +120,10 @@ struct CPU::ScalarWindow {
 	const u32* runSource;
 };
 
+#ifdef BMSX_ARM32_DISPATCH
+#include "machine/cpu/interpreter/arm32.inl"
+#endif
+
 // Like LuaJIT saving BASE and PC before entering the runtime (vm_arm.dasc),
 // publish the live window here, not on every Lua-to-Lua transfer. The same
 // base can be reused by a sibling and the same function can recurse. Open
@@ -356,13 +360,16 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	//   SCALAR_EXIT_REQUESTED cold test (frame rebind) whether a request is
 	//                         pending.
 	const void* const* ordinaryTargets = nullptr;
+#ifdef BMSX_ARM32_DISPATCH
+	const void* const* cppTargets = nullptr;
+#endif
 	const void* const* exitTargets = nullptr;
 	if constexpr (!Instrumented) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
 #define BC(name) &&op_##name,
 #define OP(name) &&op_##name,
-		static constinit const std::array<const void*, DISPATCH_OP_COUNT> targets[] = {
+		static constexpr std::array<const void*, DISPATCH_OP_COUNT> targets[] = {
 			{
 #include "spec/blua32/bytecode_list.inl"
 #include "machine/cpu/interpreter/dispatch_op_list.inl"
@@ -373,10 +380,22 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 				return row;
 			}(&&dispatch_exit)
 		};
+#ifdef BMSX_ARM32_DISPATCH
+		// Enter at backedges and calls. Keep the original row for the
+		// first unissued word on leaving ARM, including a general CALL.
+		static constexpr auto armTargets = [](auto row, const void* arm) {
+			row[static_cast<size_t>(Bc::FORLOOP)] = arm;
+			row[static_cast<size_t>(Bc::CALL)] = arm;
+			return row;
+		}(targets[0], &&dispatch_arm);
+		ordinaryTargets = armTargets.data();
+		cppTargets = targets[0].data();
+#else
+		ordinaryTargets = targets[0].data();
+#endif
 #undef OP
 #undef BC
 #pragma GCC diagnostic pop
-		ordinaryTargets = targets[0].data();
 		exitTargets = targets[1].data();
 	}
 	const void* const* scalarDispatch = ordinaryTargets;
@@ -562,6 +581,33 @@ dispatch_select:
 #pragma GCC diagnostic pop
 			}
 #endif
+#ifdef BMSX_ARM32_DISPATCH
+dispatch_arm: __attribute__((unused));
+			if constexpr (!Instrumented) {
+				const auto& rom = m_activeExecutionImage->romFunctions;
+				Arm32Run run{
+					budget, code, ip, regs.slots(), regs.size(), word,
+					window.runStart, window.runSource, lastPc,
+					m_memory.ramData(), rom.tableAddress, rom.prepared.data(), rom.prepared.size(),
+					thread.stack.slots() + thread.stackCapacity,
+					thread.stack.slots() + thread.openSlotTop()
+				};
+				run.execute();
+				budget = run.budget;
+				code = run.code;
+				ip = run.ip;
+				regs.rebase(run.base, run.capacity);
+				window.runStart = run.runStart;
+				window.runSource = run.runSource;
+				lastPc = run.lastPc;
+				if (budget <= 0) {
+					PUBLISH_SCALAR_FRONTIER();
+					goto dispatch_continue;
+				}
+				word = run.word;
+				op = instructionOp(word);
+			}
+#endif
 dispatch_op:
 			// A plain if, not if constexpr: the row jumps (dispatch_select)
 			// enter the handler labels below, and C++ forbids jumping into a
@@ -579,7 +625,11 @@ dispatch_op:
 #if defined(BMSX_COMPUTED_DISPATCH)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
+#ifdef BMSX_ARM32_DISPATCH
+				goto *cppTargets[op];
+#else
 				goto *ordinaryTargets[op];
+#endif
 #pragma GCC diagnostic pop
 				// The instrumented instantiation keeps these labels without entries.
 #define DISPATCH_LABEL(name) op_##name: __attribute__((unused)); DISPATCH_CHARGE(name);

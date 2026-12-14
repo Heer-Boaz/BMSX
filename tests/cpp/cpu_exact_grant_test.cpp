@@ -325,7 +325,7 @@ void rewriteAndObserveAfterShortGrant() {
 	}
 }
 
-void exactCallVarargSweep() {
+void exactCallSweep(bool vararg) {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeAD(image.text, 0, Bc::CLOSURE, 10, 0);
@@ -339,14 +339,15 @@ void exactCallVarargSweep() {
 	writeAD(image.text, 7, Bc::HALT, 0, 0);
 	// HALT resumes at its successor: the function ends with a transfer.
 	writeAJ(image.text, 8, Bc::JMP, 0, -2);
-	writeAD(image.text, 16, Bc::VARARG, 0, 0);
-	writeAD(image.text, 17, Bc::RET, 0, 2);
+	const auto body = vararg ? Bc::VARARG : Bc::MOV;
+	writeAD(image.text, 16, body, 1, 0);
+	writeAD(image.text, 17, Bc::RET, 1, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 16},
-		{.firstWord = 16, .wordCount = 2, .maxStack = 4, .isVararg = true}};
+		{.firstWord = 16, .wordCount = 2, .numParams = vararg ? 0u : 1u, .maxStack = 4, .isVararg = vararg}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-	// CALL, VARARG and RET select and place one value without a slot surcharge.
+	// Both a fixed window and relocated varargs return from a nonzero slot.
 	const int throughCall = BC_CYCLES[u8(Bc::MOV)] + BC_CYCLES[u8(Bc::KSMI)] + BC_CYCLES[u8(Bc::CALL)];
-	const int throughReturn = throughCall + BC_CYCLES[u8(Bc::VARARG)] + BC_CYCLES[u8(Bc::RET)];
+	const int throughReturn = throughCall + BC_CYCLES[u8(body)] + BC_CYCLES[u8(Bc::RET)];
 	const int work = throughReturn + BC_CYCLES[u8(Bc::HALT)];
 	for (int grant = 1; grant <= 64; ++grant) {
 		Machine normal(image, false), scalar(image, true);
@@ -380,7 +381,7 @@ void exactCallVarargSweep() {
 			const auto& frame = *cpu.rootThread()->currentFrame;
 			require(cpu.activeThread()->frameDepth() == 1 && cpu.readFramePc(0) == machine->rom.textAddress + 8u * INSTRUCTION_BYTES
 				&& frame.registers.get(0) == valueInteger(2),
-				"CALL, open VARARG and RET publish the requested result");
+				"CALL and RET publish the requested result");
 		}
 	}
 }
@@ -394,7 +395,10 @@ int main(int argc, char** argv) {
 		if (scenario == "allocate") exactGrant(false);
 		else if (scenario == "store") exactGrant(true);
 		else if (scenario == "sweep") exactGrantSweep();
-		else if (scenario == "call-vararg-sweep") exactCallVarargSweep();
+		else if (scenario == "call-vararg-sweep") {
+			exactCallSweep(false);
+			exactCallSweep(true);
+		}
 		else if (scenario == "template-record") templateRecordGrant(false);
 		else if (scenario == "template-record-assist") templateRecordGrant(true);
 		else if (scenario == "irq-short") irqAfterMmioBeforeShortSuccessor();

@@ -13,6 +13,7 @@ option(BMSX_BUILD_LIBRETRO "Build libretro core" ON)
 option(BMSX_BUILD_LIBRETRO_HOST "Build libretro host executable" OFF)
 option(BMSX_BUILD_SDL "Build SDL standalone executable" OFF)
 option(BMSX_BUILD_TESTS "Build unit tests" OFF)
+option(BMSX_ARM32_DISPATCH "Experimental ARM32 scalar interpreter runs" OFF)
 option(BMSX_BUILD_EGL_TESTS "Build headless EGL renderer conformance tests (requires GLES2 and EGL 1.5)" OFF)
 option(BMSX_DIAGNOSTIC_CPU_SLICES "Measure CPU-run consumption and GC phases in diagnostic builds" OFF)
 option(BMSX_DIAGNOSTIC_GEO "Report overlap work and thread CPU time per libretro run (Linux)" OFF)
@@ -351,6 +352,15 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm
 	# link time, where GCC 10 does not apply the param (not even on the link
 	# line): the shipped runLoop kept one shared dispatch tail.
 	set_source_files_properties(machine/cpu/interpreter/dispatch.cpp PROPERTIES COMPILE_OPTIONS "-marm;--param=max-goto-duplication-insns=24;-fno-lto")
+	if(BMSX_ARM32_DISPATCH)
+		if(BMSX_DIAGNOSTIC_CPU_SLICES)
+			message(FATAL_ERROR "CPU opcode counters require C++ dispatch; ARM runs bypass those probes")
+		endif()
+		set_property(SOURCE machine/cpu/interpreter/dispatch.cpp APPEND PROPERTY COMPILE_OPTIONS -fomit-frame-pointer)
+		set_property(SOURCE machine/cpu/interpreter/dispatch.cpp APPEND PROPERTY COMPILE_DEFINITIONS BMSX_ARM32_DISPATCH)
+	endif()
+elseif(BMSX_ARM32_DISPATCH)
+	message(FATAL_ERROR "BMSX_ARM32_DISPATCH requires GNU C++ for ARM32")
 endif()
 
 
