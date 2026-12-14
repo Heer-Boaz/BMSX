@@ -84,11 +84,10 @@ public:
 	}
 	std::span<Value> writableArray(u32 end);
 	void setInteger(int index, const Value& value);
-	// Out of line on purpose: inlined into the interpreter loop the probe
-	// spills about twenty values per GETFIELD (ARM count: field_loop
-	// 643 k -> 686 k). LuaJIT's BC_TGETS probes inline with a handful of live
-	// registers; revisit once the handler state is small (plan step 5).
-	BMSX_NOINLINE const u8* stringNode(StringId key) const {
+	// Like BC_TGETS/BC_TSETS in vm_arm.dasc, keep the complete string probe
+	// in the handler. Inlining just the probe moves the call to getStringKey
+	// or to the hash and overwrite operations on ARM GCC.
+	BMSX_ALWAYS_INLINE const u8* stringNode(StringId key) const {
 		const u32 count = hashSlots();
 		if (!count) return nullptr;
 		const auto body = hashBody(count);
@@ -100,7 +99,7 @@ public:
 	// does so unless a metatable can supply __newindex (BC_TSETS label 4). On a
 	// miss its exact current slot goes to this assignment, not to the bytecode.
 	// Removing a key (a nil value) stays on the full path.
-	bool tryOverwriteString(StringId key, Value value, i32& slot) {
+	BMSX_ALWAYS_INLINE bool tryOverwriteString(StringId key, Value value, i32& slot) {
 		const u32 count = hashSlots();
 		if (!count) { slot = -1; return false; }
 		const auto body = hashBody(count);
@@ -115,7 +114,7 @@ public:
 	static Value nodeValue(const u8* node) {
 		return valueFromTag(static_cast<ValueTag>(node[u32(HashNodeField::ValueTag)]), readLE32(node + u32(HashNodeField::ValueWord)));
 	}
-	Value getStringKey(StringId key) const {
+	BMSX_ALWAYS_INLINE Value getStringKey(StringId key) const {
 		const auto* node = stringNode(key);
 		return node ? nodeValue(node) : valueNil();
 	}
@@ -195,7 +194,7 @@ private:
 			if constexpr (!BulkWrite)
 				memory->recordPrivateValueWrite(&slot);
 		}
-		int findNode(Value key, u32 home) const {
+		BMSX_ALWAYS_INLINE int findNode(Value key, u32 home) const {
 			i32 i = static_cast<i32>(home);
 			do {
 				if (nodes[i].key == key) return i;
@@ -225,7 +224,7 @@ private:
 	Value getCanonical(const Value& key) const;
 	template <typename Lookup>
 	static void resolveAssignmentChain(GcHeap& heap, Value receiver, TableLookupResult& result, i32 slot, Lookup&& lookup);
-	void overwriteNode(u8* node, Value value) {
+	BMSX_ALWAYS_INLINE void overwriteNode(u8* node, Value value) {
 		m_heap->writeTableValue(m_address, value);
 		*reinterpret_cast<Value*>(node) = value;
 		m_memory->recordPrivateValueWrite(node);

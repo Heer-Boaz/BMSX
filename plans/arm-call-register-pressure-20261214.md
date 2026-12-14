@@ -175,11 +175,12 @@ A2 dropped one presentation; the other runs dropped none. No ALSA
 underruns during timing. The process counter printed at shutdown was one
 in each run, outside the timed interval.
 
-**Decision:** keep the current build and probe placement. The 0.0375 ms
+**Timing result:** the 0.0375 ms
 mean difference is smaller than the 0.127 ms difference between the two
 controls. No demonstrated gain or reliable regression. Do not extrapolate
 the actor microbenchmark to this cart or interpret an instruction count
-as a frame time.
+as a frame time. Keep the build flags. Adopt the full inline probe (B)
+to match LuaJIT's BC_TGETS/BC_TSETS, not as a measured Mini speedup.
 
 If pursuing ARM assembly, first test a continuous dispatch loop with
 register-resident base, PC and dispatch row, not calls into individual
