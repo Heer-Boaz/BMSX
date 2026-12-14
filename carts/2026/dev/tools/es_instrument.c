@@ -4,47 +4,17 @@
 #include <stdint.h>
 #include <stddef.h>
 
-typedef struct {
-    uint16_t reg[13];
-    uint32_t phase, bank;
-    int32_t pole[4], gain[2];
-    int running, reverse;
-} Osc;
-
-static int word(const unsigned char *rom, unsigned bank, unsigned address) {
-    unsigned p = (bank + (address & 0xfffff)) * 2;
-    return (int16_t)(rom[p] << 8 | rom[p+1]);
-}
+#include "es_clock.h"
 
 static unsigned render(Osc *o, const unsigned char *rom, int32_t *dst, unsigned frames) {
     unsigned ctrl = o->reg[0], step = o->reg[1]/2;
     uint32_t start = (uint32_t)o->reg[2]<<16 | o->reg[3], end = (uint32_t)o->reg[4]<<16 | o->reg[5];
-    int k1 = o->reg[7]>>4, k2 = o->reg[6]>>4;
     unsigned f=0;
     for (; f<frames && o->running; ++f, dst+=8) {
-        uint32_t addr = o->phase>>9, frac = o->phase&511;
-        int x = (word(rom,o->bank,addr)*(int)(512-frac)+word(rom,o->bank,addr+1)*(int)frac)>>9;
-        int last=0;
-        for (int i=0; i<4; ++i) {
-            int old=o->pole[i];
-            if (i<2 || (i==2 && (ctrl&0xc00)) || (i==3 && (ctrl&0x800))) {
-                int k=i<2 || (i==2 && (ctrl&0x400)) ? k1 : k2;
-                x=old+k*(x-old)/4096;
-            } else {
-                x=x-last+k2*old/8192+old/2;
-            }
-            last=old;o->pole[i]=x;
-        }
+        int x=es_sample(o,rom);
         unsigned pair=(ctrl>>8)&3;
         dst[pair*2]+=x*o->gain[0];dst[pair*2+1]+=x*o->gain[1];
-        o->phase=(o->phase+(o->reverse ? -step : step)) & 0x1fffffff;
-        if (o->reverse ? o->phase<start : o->phase>end) {
-            if (!(ctrl&8)) o->running=0;
-            else if (ctrl&16) {
-                o->phase=(2*(o->reverse ? start : end)-o->phase)&0x1fffffff;
-                o->reverse^=1;
-            } else o->phase=(o->phase+(o->reverse ? end-start : start-end))&0x1fffffff;
-        }
+        advance_phase(o,ctrl,step,start,end);
     }
     return f;
 }
