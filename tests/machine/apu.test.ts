@@ -121,6 +121,32 @@ const heard = (name: string, source: string, judge: (sound: Heard) => void, valu
 };
 const repeat = (value: number, count: number) => Array.from({ length: count }, () => value);
 
+test('PCM plays directly from cart ROM while an independent DMA copy holds the CPU bus', () => {
+	// Four 256-word bursts at 9 cycles/word + 5 setup cycles span at least
+	// 12 DAC periods (768 cycles each). DMA writes CPU RAM, not sample RAM.
+	const { outcome: ended, sounds } = soundOutcome('shared cart ROM', SETUP + `
+rodata tone: i16[2048] = { ${Array.from({ length: 2048 }, (_, i) => i + 1).join(',')} }
+bss copy: word[1024]
+${pcm('tone', 2048)}
+dma0[0] = tone
+dma0[1] = copy
+dma0[2] = 1024
+dma0[3] = 0
+local start<const> = *sample_sequence
+dma0[5] = 1
+return *sample_sequence - start >= 12, copy[0], copy[1023], dma0[4], *selected_source == tone`, 'cart');
+	assert.deepEqual(ended, { values: [true, 0x00020001, 0x080007ff, 2, true] });
+	for (const sound of sounds) {
+		const first = sound.findIndex(sample => sample !== 0);
+		assert.ok(first >= 0 && first + 24 <= sound.length);
+		for (let i = first; i < sound.length; i += 2) {
+			const expected = (i - first) / 2 + 1;
+			assert.equal(sound[i], expected);
+			assert.equal(sound[i + 1], expected);
+		}
+	}
+});
+
 test('sound', async t => {
 	await t.test('a square wave at gain 1/4: 441 Hz is 50 frames up and 50 down, on both channels', () => {
 		const wave = [...repeat(8191, 50), ...repeat(-8192, 50), ...repeat(8191, 50)];

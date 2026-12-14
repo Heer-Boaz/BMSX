@@ -215,8 +215,10 @@ export function pictureOutcome(name: string, source: string): { outcome: Program
 }
 
 /** The same, with all sound the host received until the program ended: one recording per optimisation level, since a faster program starts its voices earlier. */
-export function soundOutcome(name: string, source: string): { outcome: ProgramOutcome; sounds: Sound[] } {
-	const levels = agreed(name, level => ({ rom: compileProgram(source, level), sound: true }));
+export function soundOutcome(name: string, source: string, domain: 'system' | 'cart' = 'system'): { outcome: ProgramOutcome; sounds: Sound[] } {
+	const levels = agreed(name, level => domain === 'cart'
+		? { ...compileCart(source, level), sound: true }
+		: { rom: compileProgram(source, level), sound: true });
 	return { outcome: levels[0].outcome, sounds: levels.map(level => level.sound!) };
 }
 
