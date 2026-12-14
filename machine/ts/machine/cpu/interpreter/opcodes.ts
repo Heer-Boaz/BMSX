@@ -110,7 +110,8 @@ function executeBoundary(cpu: CPU, frame: CallFrame, word: number, op: number, a
 // CPU state. A debugger step uses the same handlers and issues one guest word.
 export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firstPc: number, singleStep: boolean,
 	globals: GlobalBank, systemGlobals: GlobalBank, observer: InstructionObserverBinding | null): void {
-	const registers = frame.registers, image = frame.executionImage;
+	const registers = frame.registers;
+	let image = frame.executionImage;
 	let words = code.words, base = code.firstPc, k = code.constSlots;
 	let nextPc = firstPc, pc = cpu.lastPc, previousPc = pc;
 	// No register extent is tracked per store (C++ CPU::runLoop rule 7):
@@ -336,6 +337,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					}
 					// Keep the issuing CALL/RET in pc until the next word. The
 					// register view already addresses the new window.
+					image = frame.executionImage;
 					code = frame.code!;
 					words = code.words; base = code.firstPc; k = code.constSlots;
 					nextPc = (base + enteredIndex * INSTRUCTION_BYTES) >>> 0;

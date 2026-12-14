@@ -33,13 +33,14 @@ struct Machine {
 	IrqController irq;
 	ExecutionAddressSpace addresses;
 	CPU cpu;
-	Machine(const test::Blua32TestImage& image, bool scalar, u32 bssByteCount = test::RAM_CODE_FIXTURE_BYTES)
+	Machine(const test::Blua32TestImage& image, bool scalar, u32 bssByteCount = test::RAM_CODE_FIXTURE_BYTES,
+		std::optional<CartridgeCardMedia> cartridge = std::nullopt)
 		: rom(test::encodeBlua32TestRom(RomImageDomain::System, image, bssByteCount)),
-		  memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes),
+		  memory(MemoryInit{rom.bytes, cartridge}, PSX_MACHINE_SPEC.ramBytes),
 		  irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
 		if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr,
-			SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
+			ALL_EXECUTION_DOMAINS_MASK, 0u});
 	}
 };
 
@@ -345,13 +346,19 @@ void exactCallSweep(bool vararg) {
 	writeAD(image.text, 17, Bc::RET, 1, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 16},
 		{.firstWord = 16, .wordCount = 2, .numParams = vararg ? 0u : 1u, .maxStack = 4, .isVararg = vararg}};
-	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	// Sweep one same-image and one cross-image call. The last issued
+	// domain must follow the issuing PC, not the resumed window.
+	const auto callee = vararg ? RomImageDomain::Cartridge : RomImageDomain::System;
+	const auto calleeDomain = vararg ? CART_EXECUTION_DOMAIN_ID : SYSTEM_EXECUTION_DOMAIN_ID;
+	image.closureRelocations = {{0, test::blua32TestFunctionAddress(callee, 1)}};
+	const auto cart = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image);
+	const auto media = test::cartridge(cart.bytes);
 	// Both a fixed window and relocated varargs return from a nonzero slot.
 	const int throughCall = BC_CYCLES[u8(Bc::MOV)] + BC_CYCLES[u8(Bc::KSMI)] + BC_CYCLES[u8(Bc::CALL)];
 	const int throughReturn = throughCall + BC_CYCLES[u8(body)] + BC_CYCLES[u8(Bc::RET)];
 	const int work = throughReturn + BC_CYCLES[u8(Bc::HALT)];
 	for (int grant = 1; grant <= 64; ++grant) {
-		Machine normal(image, false), scalar(image, true);
+		Machine normal(image, false, test::RAM_CODE_FIXTURE_BYTES, media), scalar(image, true, test::RAM_CODE_FIXTURE_BYTES, media);
 		for (auto* machine : {&normal, &scalar}) {
 			auto& cpu = machine->cpu;
 			cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
@@ -367,13 +374,16 @@ void exactCallSweep(bool vararg) {
 				result = cpu.run(remaining);
 				remaining = cpu.instructionBudgetRemaining;
 				const u32 text = machine->rom.textAddress;
+				const u32 target = vararg ? cart.textAddress : text;
 				if (supplied - remaining == throughCall) {
 					require(cpu.getFrameDepth() == 2 && cpu.getFrameRegisterCount(1) == 4
-						&& cpu.lastPc == text + 6u * INSTRUCTION_BYTES && cpu.readFramePc(1) == text + 16u * INSTRUCTION_BYTES,
+						&& cpu.readLastExecutionDomain() == SYSTEM_EXECUTION_DOMAIN_ID && cpu.activeExecutionDomain() == calleeDomain
+						&& cpu.lastPc == text + 6u * INSTRUCTION_BYTES && cpu.readFramePc(1) == target + 16u * INSTRUCTION_BYTES,
 						"CALL publishes the callee window and the caller's issuing PC");
 				} else if (supplied - remaining == throughReturn) {
 					require(cpu.getFrameDepth() == 1 && cpu.getFrameRegisterCount(0) == 16
-						&& cpu.lastPc == text + 17u * INSTRUCTION_BYTES && cpu.readFramePc(0) == text + 7u * INSTRUCTION_BYTES,
+						&& cpu.readLastExecutionDomain() == calleeDomain && cpu.activeExecutionDomain() == SYSTEM_EXECUTION_DOMAIN_ID
+						&& cpu.lastPc == target + 17u * INSTRUCTION_BYTES && cpu.readFramePc(0) == text + 7u * INSTRUCTION_BYTES,
 						"RET publishes the caller window and the callee's issuing PC");
 				}
 			}

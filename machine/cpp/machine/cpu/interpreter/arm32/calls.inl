@@ -1,12 +1,13 @@
 R"(
 		// The host prototype and its guest record have the same stride.
-		// A bound record outside the active ROM needs a domain switch
-		// or a latched RAM entry. r2 = prototype, r1 = entry PC.
+		// ROM address selects the bank. RAM records lie outside both
+		// directories and need their latched entry. r2 = prototype, r1 = PC.
 		.macro lookup
-		ldr r1, [r8, #run_table]
-		ldr ip, [r8, #run_tableBytes]
+		rom_bank r0, r2
+		ldr r1, [r2, #bank_table]
+		ldr ip, [r2, #bank_bytes]
 		sub r0, r0, r1
-		ldr r2, [r8, #run_prototypes]
+		ldr r2, [r2, #bank_prototypes]
 		cmp r0, ip
 		bhs .Larm_done
 		add r2, r2, r0

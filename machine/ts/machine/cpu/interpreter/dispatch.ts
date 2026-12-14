@@ -14,6 +14,7 @@ import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SHIFT } from '../../memory/mapp
 import { type CPU, RunSignal, AcceptedInterruptKind } from '../cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
 import type { CallFrame } from '../frames/call_state';
+import { romFunctionDomain } from '../frames/closure';
 import {
 	DispatchOp, verifyInstructionWord, type Blua32ExecutionImage,
 	type PreparedCode,
@@ -86,7 +87,11 @@ export function publishScalarFrontier(cpu: CPU, frame: CallFrame, pc: number, ne
 	}
 	cpu.currentInstructionPc = pc;
 	cpu.lastPc = pc;
-	cpu.lastExecutionDomainId = frame.executionImage.executionDomainId;
+	// CALL/RET can exhaust the grant on the boundary between ROMs.
+	// Attribute the issuing PC before latching the resumed image.
+	cpu.lastExecutionDomainId = pc >= RAM_BASE && pc < CART_ROM_BASE ? cpu.activeExecutionDomainId : romFunctionDomain(pc);
+	const image = frame.executionImage;
+	if (image !== cpu.activeExecutionImage) cpu.latchActiveExecutionImage(image.executionDomainId, image);
 	frame.pc = nextPc;
 }
 

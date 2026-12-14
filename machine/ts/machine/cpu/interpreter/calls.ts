@@ -64,14 +64,15 @@ export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c:
 	}
 }
 
-// A Lua window can stay in dispatch when its code is already prepared
-// in the active domain. RAM prototypes, calls across domains and stack growth
+// A Lua window can stay in dispatch with prepared code from either
+// published ROM. Latched RAM prototypes and stack growth
 // go through ordinary frame admission (C++ calls.inl, LuaJIT BC_CALL/BC_IFUNCF/BC_IFUNCV).
 export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, word: number, resume: number): boolean {
 	const registers = frame.registers, tag = registers.getTag(a);
 	if (!valueTagIsLuaFunction(tag)) return false;
 	const payload = registers.getPayload(a), record = Closure.functionPrototype(cpu.memory, tag, payload);
-	const code = preparedFor(cpu.activeExecutionImage.romFunctions, record);
+	const image = cpu.executionImageForDomain(Closure.romFunctionDomain(record))!;
+	const code = preparedFor(image.romFunctions, record);
 	if (code === null) return false;
 
 	const thread = frame.thread, slots = thread.stackRegisters, argumentBase = frame.stackBase + a + 1;
@@ -90,6 +91,7 @@ export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, word: number
 	} else if (base + code.capacity > slots.capacity()) return false;
 	registers.setEncoded(a, frameLinkWord(a, resume, tag), payload);
 	if (b <= code.numParams) slots.clear(code.numParams - b + 1, base + b - 1);
+	frame.executionImage = image;
 	frame.code = code;
 	frame.stackBase = base;
 	registers.rebase(slots, base, code.capacity);
@@ -104,7 +106,8 @@ export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): 
 	if ((link & FRAME_TYPE_MASK) !== 0) return 0;
 	const receiver = (link >>> FRAME_LINK_SLOT_SHIFT) & 0xff, base = slot - receiver;
 	const record = Closure.functionPrototype(cpu.memory, slots.getTag(base - 1) & FRAME_SLOT_TAG_MASK, slots.getPayload(base - 1));
-	const code = preparedFor(cpu.activeExecutionImage.romFunctions, record);
+	const image = cpu.executionImageForDomain(Closure.romFunctionDomain(record))!;
+	const code = preparedFor(image.romFunctions, record);
 	if (code === null) return 0;
 	const resume = link >>> FRAME_LINK_INDEX_SHIFT, call = code.words[resume - 1];
 	if ((call & 0xff) === DispatchOp.Refresh || instructionA(call) !== receiver) return 0;
@@ -126,6 +129,7 @@ export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): 
 		if (c === 0) thread.multres = receiver + placed;
 	}
 	if (distance !== 0 && placed <= distance) registers.setEncoded(-1, link & FRAME_SLOT_TAG_MASK, registers.getPayload(-1));
+	frame.executionImage = image;
 	frame.code = code;
 	frame.stackBase = base;
 	registers.rebase(slots, base, code.capacity);

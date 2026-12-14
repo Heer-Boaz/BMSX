@@ -45,8 +45,16 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
 	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
-	FIELD(globals); FIELD(systemGlobals); FIELD(pool); FIELD(poolSize);
-	FIELD(ram); FIELD(table); FIELD(tableBytes); FIELD(prototypes); FIELD(stackEnd);
+	FIELD(globals); FIELD(systemGlobals);
+	static_assert(SYSTEM_EXECUTION_DOMAIN_ID == -1 && CART_EXECUTION_DOMAIN_ID == 0);
+	EQU(run_systemBank, offsetof(ScalarWindow, banks[0]));
+	EQU(run_cartBank, offsetof(ScalarWindow, banks[1]));
+	EQU(bank_table, offsetof(RomBank, table));
+	EQU(bank_bytes, offsetof(RomBank, tableBytes));
+	EQU(bank_prototypes, offsetof(RomBank, prototypes));
+	EQU(bank_pool, offsetof(RomBank, pool));
+	EQU(bank_poolSize, offsetof(RomBank, poolSize));
+	FIELD(ram); FIELD(stackEnd);
 #undef FIELD
 #define ARM_OP(name) EQU(cost_##name, BC_CYCLES[static_cast<size_t>(Bc::name)]);
 #include "machine/cpu/interpreter/arm32/handlers.inl"
@@ -64,6 +72,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(code_words, offsetof(PreparedCode, words));
 	EQU(code_k, offsetof(PreparedCode, constants));
 	EQU(code_capacity, offsetof(PreparedCode, capacity));
+	EQU(code_pc, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, codeAddress));
 	EQU(code_flags, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, flags));
 	EQU(code_params, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, numParams));
 	static_assert(UPVALUE_ADDRESS_MASK == 0x3ffff8 && sizeof(TableNode) == 24);
@@ -167,6 +176,12 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 R"(
 		.purgem slot
 
+		.macro rom_bank address, dest
+		cmp \address, #cart_base
+		addlo \dest, r8, #run_systemBank
+		addhs \dest, r8, #run_cartBank
+		.endm
+
 		// Private read of a published string or static table record.
 		.macro rom_record address, dest
 		cmp \address, #cart_base
@@ -209,6 +224,7 @@ R"(
 #include "machine/cpu/interpreter/arm32/calls.inl"
 R"(
 		.purgem rom_record
+		.purgem rom_bank
 		.purgem canonical_nan
 		.purgem private_write
 		.purgem ins_next

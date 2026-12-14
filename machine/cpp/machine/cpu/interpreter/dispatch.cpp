@@ -107,6 +107,7 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCy
 // Grant, PC, code and register base enter and leave ARM in r4-r6 and r9.
 struct CPU::ScalarWindow {
 	PreparedCode* code;
+	Blua32ExecutionImage* image;
 #ifdef BMSX_ARM32_DISPATCH
 	const u32* typeNames = TYPE_NAME_ADDRESSES.data();
 	u8* threadRecord;
@@ -117,11 +118,13 @@ struct CPU::ScalarWindow {
 	const Span<const u8>* cart;
 	Value* globals;
 	Value* systemGlobals;
-	u32 table;
-	u32 tableBytes;
-	const PreparedCode* prototypes;
-	const Value* pool;
-	u32 poolSize;
+	struct RomBank {
+		u32 table, tableBytes;
+		const PreparedCode* prototypes;
+		const Value* pool;
+		u32 poolSize;
+	};
+	RomBank banks[EXECUTION_DOMAIN_COUNT];
 	const Value* stackEnd;
 	u32 history;
 
@@ -155,8 +158,20 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 	instructionBudgetRemaining = budget;
 	// Only publication needs a guest PC. CALL/RET can leave a source
 	// in another prototype, just as a jump can leave one in this one.
-	if (ip != window.runStart) lastPc = code->pcOf(ip - 1);
-	else if (window.runSource) lastPc = window.sourceCode->pcOf(window.runSource);
+	if (ip != window.runStart) {
+		lastPc = code->pcOf(ip - 1);
+		m_lastExecutionDomainId = window.image->executionDomainId;
+	} else if (window.runSource) {
+		lastPc = window.sourceCode->pcOf(window.runSource);
+		// At an exact CALL/RET grant boundary the issuing image can
+		// differ from the resumed image. RAM runs in its latched bank.
+		m_lastExecutionDomainId = lastPc >= RAM_BASE && lastPc < CART_ROM_BASE
+			? m_activeExecutionDomainId : romFunctionDomain(lastPc);
+	}
+	if (window.image != m_activeExecutionImage) {
+		frame.executionImage = window.image;
+		latchActiveExecutionImage(window.image->executionDomainId, window.image);
+	}
 	m_currentInstructionPc = lastPc;
 	frame.setPc(code->pcOf(ip));
 }
@@ -280,8 +295,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 		hookBinding = m_executionHookBinding;
 	}
 	CallFrame* frame = nullptr;
-	Blua32ExecutionImage* image = nullptr;
 	ScalarWindow window{};
+	auto& image = window.image;
 	auto& code = window.code;
 	auto& regs = window.regs;
 	// As LuaJIT's PC (vm_arm.dasc ins_NEXT2: `ldr INS, [PC], #4`): the word
@@ -332,6 +347,17 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	window.watches = m_memory.ramWriteWatches().groupData();
 	window.bios = &m_memory.systemRomStorage();
 	window.cart = &m_memory.cartridgeController().cpuRomStorage();
+	// A ROM function brings its own constants and code, including when
+	// the cart calls the BIOS. Both published directories live for the run.
+	if constexpr (!Instrumented) {
+		for (size_t i = 0; i < EXECUTION_DOMAIN_COUNT; ++i) {
+			const auto& owner = m_executionImagesByDomain[i];
+			if (!owner) continue;
+			const auto& rom = owner->romFunctions;
+			window.banks[i] = {rom.tableAddress, static_cast<u32>(rom.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE),
+				rom.prototypes.data(), owner->constPool.slots(), static_cast<u32>(owner->constPool.size())};
+		}
+	}
 	auto bindRun = [&] {
 		window.ramEnd = m_memory.ramBusEnd();
 		window.globals = m_globalBank.values().slots();
@@ -503,18 +529,6 @@ dispatch_fetch: {
 				continue;
 			}
 			code = frame->code ? frame->code : &codeForFrame(*frame);
-#ifdef BMSX_ARM32_DISPATCH
-			// A change of image comes through fetch, never through a
-			// same-image RESUME. Its prototypes and pool stay in place.
-			if constexpr (!Instrumented) {
-				const auto& rom = image->romFunctions;
-				window.table = rom.tableAddress;
-				window.tableBytes = rom.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE;
-				window.prototypes = rom.prototypes.data();
-				window.pool = image->constPool.slots();
-				window.poolSize = image->constPool.size();
-			}
-#endif
 			ENTER_PUBLISHED_PC();
 			if constexpr (!Instrumented) {
 				budget = instructionBudgetRemaining;
@@ -528,7 +542,7 @@ dispatch_fetch: {
 				frame->thread->recordWindowWrites(m_memory.ramWriteWatches());
 				ENTER_SCALAR_DISPATCH();
 			}
-			m_lastExecutionDomainId = image->executionDomainId;
+			if constexpr (Instrumented) m_lastExecutionDomainId = image->executionDomainId;
 			}
 
 // Reached only from scalar handlers; the instrumented instantiation has none.
@@ -537,7 +551,10 @@ dispatch_word: __attribute__((unused));
 			if constexpr (!Instrumented) {
 				// The ARM row owns fetch and dispatch. Only a grant stop or
 				// an unissued runtime operation reaches C++ from here.
+				PreparedCode* const incoming = code;
 				word = window.dispatch(budget, ip, probedSlot);
+				// Only ROM-to-ROM and RAM-to-ROM transfers are admitted.
+				if (incoming != code) image = executionImageForDomain(romFunctionDomain(code->entry.codeAddress));
 				if (budget <= 0) {
 					PUBLISH_SCALAR_FRONTIER();
 					goto dispatch_continue;
@@ -689,6 +706,7 @@ dispatch_enter_window: __attribute__((unused));
 				window.sourceCode = code;
 				window.runSource = ip - 1;
 				code = enteredCode;
+				image = executionImageForDomain(romFunctionDomain(code->entry.codeAddress));
 				ip = code->words.get() + enteredIndex;
 				window.runStart = ip;
 				DISPATCH_NEXT();
