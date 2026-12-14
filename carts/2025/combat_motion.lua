@@ -307,12 +307,20 @@ motion.hit = {
 	frames = timeline.range(combat_hit_frame_count),
 	frame_duration = combat_hit_frame_duration,
 	apply = apply_combat_hit_frames,
+	tracks = {{
+		kind = 'event',
+		keys = { { frame = combat_hit_stop_frames, direction = 'forward', event = 'combat.monster.hit' } },
+	}},
 }
 motion.dodge = {
 	phase = 'presentation',
 	frames = timeline.range(combat_dodge_frame_count),
 	frame_duration = combat_dodge_frame_duration,
 	apply = apply_combat_dodge_frames,
+	tracks = {{
+		kind = 'event',
+		keys = { { frame = combat_dodge_anticipation_frames, direction = 'forward', event = 'combat.miss' } },
+	}},
 }
 motion.hover = {
 	phase = 'presentation', playback_mode = 'loop',

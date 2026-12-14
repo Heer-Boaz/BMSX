@@ -123,3 +123,31 @@ events:
             - go:
                   audio: { $asset: audio:combat_confirm }
                   priority: 1
+
+    combat.all_out.confirm:
+        channel: ui
+        rules:
+            - go:
+                  audio: { $asset: audio:all_out_confirm }
+                  priority: 1
+
+    combat.miss:
+        channel: sfx
+        rules:
+            - go:
+                  audio: { $asset: audio:combat_miss }
+                  priority: 1
+
+    combat.monster.hit:
+        channel: sfx
+        rules:
+            - go:
+                  audio: { $asset: audio:monster_hit }
+                  priority: 1
+
+    combat.maya.hit:
+        channel: sfx
+        rules:
+            - go:
+                  audio: { $asset: audio:maya_hit }
+                  priority: 1

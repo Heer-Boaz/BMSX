@@ -112,6 +112,10 @@ local exchange<const> = function(reaction)
 	return {
 		phase = 'presentation', frames = timeline.range(reaction.frames), frame_duration = 24,
 		params = reaction, apply = apply_exchange,
+		tracks = {{
+			kind = 'event',
+			keys = { { frame = impact_start, direction = 'forward', event = reaction.hit and 'combat.maya.hit' or 'combat.miss' } },
+		}},
 	}
 end
 

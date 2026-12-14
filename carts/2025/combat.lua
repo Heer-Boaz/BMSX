@@ -320,7 +320,7 @@ function combat.define_fsm()
 			},
 		},
 		entering_state = function(self)
-			self:emit('combat.confirm')
+			self:emit('combat.all_out.confirm')
 			game_text.clear(self)
 			self.text_main:set_wrap_chars(nil)
 			local all_out<const> = self.stage.all_out
