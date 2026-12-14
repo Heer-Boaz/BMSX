@@ -19,18 +19,12 @@ local clear<const> = function(owner)
 	owner.text_prompt:clear_text()
 end
 
-local menu_inputs<const> = function(confirm)
-	return {
-		{ pattern = 'up[jp]', go = function(self)
-			self.choice_index = math.max(1, self.choice_index-1)
-			self.text_choice:set_highlighted_line(self.choice_index-1)
-		end },
-		{ pattern = 'down[jp]', go = function(self)
-			self.choice_index = math.min(#self.choice_lines, self.choice_index+1)
-			self.text_choice:set_highlighted_line(self.choice_index-1)
-		end },
-		{ pattern = 'confirm[jp]', go = confirm },
-	}
+local move_choice<const> = function(self, step)
+	local index<const> = self.choice_index + step
+	if index < 1 or index > #self.choice_lines then return end
+	self.choice_index = index
+	self.text_choice:set_highlighted_line(index-1)
+	self:emit('menu.move')
 end
 
 -- The next input sample is latched before the first highlighted frame is
@@ -46,10 +40,14 @@ local choice_state<const> = function(confirm, show_prompt)
 			presenting = { update = function() return '../active' end },
 			active = {
 				input_eval = 'first',
-				input_event_handlers = menu_inputs(confirm),
+				input_event_handlers = {
+					{ pattern = 'up[jp]', go = function(self) move_choice(self, -1) end },
+					{ pattern = 'down[jp]', go = function(self) move_choice(self, 1) end },
+					{ pattern = 'confirm[jp]', go = confirm },
+				},
 			},
 		},
 	}
 end
 
-return { height = height, set_choices = set_choices, clear = clear, menu_inputs = menu_inputs, choice_state = choice_state }
+return { height = height, set_choices = set_choices, clear = clear, choice_state = choice_state }

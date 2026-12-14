@@ -102,3 +102,24 @@ events:
             - go:
                   audio: { $asset: audio:stat_ping }
                   priority: 1
+
+    menu.move:
+        channel: ui
+        rules:
+            - go:
+                  audio: { $asset: audio:menu_move }
+                  priority: 1
+
+    menu.confirm:
+        channel: ui
+        rules:
+            - go:
+                  audio: { $asset: audio:menu_confirm }
+                  priority: 1
+
+    combat.confirm:
+        channel: ui
+        rules:
+            - go:
+                  audio: { $asset: audio:combat_confirm }
+                  priority: 1

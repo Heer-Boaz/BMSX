@@ -61,6 +61,7 @@ local select_page<const> = function(self, index)
 	panel.start = panel.offset
 	panel.target = (index-1)*theme.height
 	self.timelines:play('title_slide')
+	self:emit('menu.move')
 end
 
 title.state = {
@@ -82,6 +83,7 @@ title.state = {
 		{ pattern = 'down[jp]', go = function(self) select_page(self, 2) end },
 		{ pattern = 'up[jp]', go = function(self) select_page(self, 1) end },
 		{ pattern = 'confirm[jp]', go = function(self)
+			self:emit('menu.confirm')
 			local page<const> = pages[self.choice_index]
 			self.session.edition = page.edition
 			self.session.node_id = story.title.next

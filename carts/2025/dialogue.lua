@@ -58,6 +58,7 @@ local next_page<const> = function(self)
 end
 
 local choose<const> = function(self)
+	self:emit('menu.confirm')
 	local option<const> = story[self.session.node_id].options[self.choice_index]
 	self:apply_effects(option.effects)
 	self.session.inline_pages = option.result_pages

@@ -67,6 +67,7 @@ local typing<const> = function(destination)
 end
 
 local choose_answer<const> = function(self)
+	self:emit('combat.confirm')
 	local round<const> = self.encounter.rounds[self.combat_round_index]
 	local option<const> = round.options[self.choice_index]
 	self.combat_points = self.combat_points + option.points
@@ -319,6 +320,7 @@ function combat.define_fsm()
 			},
 		},
 		entering_state = function(self)
+			self:emit('combat.confirm')
 			game_text.clear(self)
 			self.text_main:set_wrap_chars(nil)
 			local all_out<const> = self.stage.all_out
