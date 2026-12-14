@@ -29,6 +29,7 @@ local referee<const> = require('actors/referee/referee')
 local presentation<const> = require('game/goal_presentation')
 local score<const> = require('game/score')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
+local penalties<const> = require('game/penalties')
 local goal_sequence<const> = require('game/goal_sequence')
 local restart<const> = require('game/goal_restart')
 local finish<const> = require('game/full_time')
@@ -46,12 +47,13 @@ function fixture.register()
 	ball_actor.register()
 	referee.register()
 	goal_sequence.register()
+	penalties.register()
 	footballer_actor.register()
 	goalkeeper_actor.register()
 	prefab.define({
 		def_id = 'match',
 		class = fixture,
-		components = {timeline_component.new,fsm_component.factory({'goal_sequence'})},
+		components = {timeline_component.new,fsm_component.factory({'goal_sequence','penalty_sequence'})},
 		defaults = {
 			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0, phase=match_phase.field_entry,
 			line_pending=false, stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,

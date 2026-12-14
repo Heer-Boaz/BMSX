@@ -72,13 +72,14 @@ local advance<const> = function(match,pressed)
 	end
 	if f.scene<=accepted or f.scene==penalties or f.scene==choice then flags(s) end
 	if f.scene==penalties then
-		local decision<const> = shootout.advance(match,(match.field_clock+match.tick)&65535)
-		if decision==shootout.both_out or decision~=0 and not match.teams[2-decision].first then -- 3f24: carry set, another continue on the shootout field
-			match.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
-		elseif decision~=0 then
-			local side<const> = 2-decision
-			cup.represent(match,side)
-			f.scene=qualified;f.age=0;card.begin(f,match)
+		if shootout.advance(match) then
+			local side<const> = match.shootout.winning_side
+			if side and match.teams[side].first then
+				cup.represent(match,side)
+				f.scene=qualified;f.age=0;card.begin(f,match)
+			else -- 3f24: another continue on the shootout field
+				match.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
+			end
 		end
 	elseif f.scene==time_up then
 		-- 3c98: three vblanks; 3f9e drains the sound-stop list; 3cb0

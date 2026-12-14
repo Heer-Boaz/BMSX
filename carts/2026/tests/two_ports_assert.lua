@@ -110,20 +110,20 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 		assert(p.goalkeeper==defender and defender==m.players[11])
 		assert(p.taker==m.cup.pads[1] and p.goalkeeper.penalty.controller==m.cup.pads[0])
 		m.keys=16
-		for i=1,229 do pk.advance(m,i) end -- includes the regulation-only 45-tick transition
+		for i=1,229 do pk.advance(m) end -- includes the regulation-only 45-tick transition
 		assert(not p.locked and p.power>0)
-		m.keys=0x1000;pk.advance(m,230)
+		m.keys=0x1000;pk.advance(m)
 		assert(p.locked and p.power==24)
 		for i=231,299 do
 			m.keys=i==272 and (4<<8) or (8<<8)
-			pk.advance(m,i)
+			pk.advance(m)
 			if i==271 then assert(p.flight_age<0) end
 			if i==272 then assert(p.flight_age==1 and p.power==24 and p.target==1) end
 			if p.flight_age>=12 then break end
 		end
 		assert(p.target==1 and p.goalkeeper.penalty.dive_direction<0)
-		m.keys=4;pk.advance(m,300);assert(p.goalkeeper.penalty.dive_direction==2)
-		for tick=301,330 do pk.advance(m,tick) end
+		m.keys=4;pk.advance(m);assert(p.goalkeeper.penalty.dive_direction==2)
+		for tick=301,330 do pk.advance(m) end
 		assert(defender.penalty.x~=0x200<<16 and defender.fx==field_x and defender.fy==field_y and defender.facing==field_facing)
 		pk.begin(m,0);assert(m.shootout.goalkeeper==m.teams[1].goalkeeper and m.shootout.goalkeeper==m.players[22])
 		assert(m.shootout.taker==m.cup.pads[0] and m.shootout.goalkeeper.penalty.controller==m.cup.pads[1])

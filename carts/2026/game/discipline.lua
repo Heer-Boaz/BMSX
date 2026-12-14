@@ -55,14 +55,8 @@ local penalty<const> = function(match)
 		else restart.kickoff=n+1 end
 		return
 	end
-	local p<const> = match.shootout
-	local outcome<const> = pk.advance(match,(match.field_clock+match.tick)&65535)
-	if p.resolved==3 and p.after==0 then
-		local s<const> = match.score
-		s.side=restart.side;s.goals[restart.side]=(s.goals[restart.side]+1)&65535
-		if p.taker then p.taker.goals=p.taker.goals+1;p.taker.total=p.taker.total+1 end
-	end
-	if outcome==0 then return end
+	if not pk.advance(match) then return end
+	local outcome<const> = match.shootout.resolved
 	match.shootout=nil;match.score.caption=0
 	local tracking<const> = match.tracking
 	tracking.angle,tracking.height,tracking.focal=128,120,344;camera.latch(tracking)
@@ -70,7 +64,7 @@ local penalty<const> = function(match)
 	if match.owner then match.owner.has_ball=false end
 	ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0
 	ball.flags=ball.flags&0xe400;ball.parked=false
-	if outcome==3 then
+	if outcome==pk.scored then
 		ball.x,ball.y,ball.z=0,0xe80<<16,0
 		match.scroll_x,match.scroll_y=0,160;tracking.lock=ball;restart.kickoff=1
 		for i=1,22 do

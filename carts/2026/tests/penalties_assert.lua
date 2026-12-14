@@ -3,7 +3,15 @@ local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local penalties<const> = require('game/penalties')
+local series<const> = require('rules/shootout')
 local finish<const> = require('game/full_time')
+-- 2ccb0: table addressed by completed kicks 6..10 and signed score difference.
+-- 1 = second side, 2 = first side, FF = open a new pair on an equal score.
+rodata decisions: u8[] = {
+	1,0,0,0,0,0,2, 1,1,0,0,0,0,2, 1,1,0,0,0,2,2,
+	1,1,1,0,0,2,2, 1,1,1,255,2,2,2
+}
+
 -- Entry at 3ee6. These two observations have the same regulation score
 -- and random word. Only physical player switches differ from here onward.
 local route<const> = function(played)
@@ -36,7 +44,7 @@ local route<const> = function(played)
 		if prior==0 and p.resolved~=0 then
 			assert(tick==results[p.kicks+1],'result '..p.kicks..' '..tick..' expected '..results[p.kicks+1])
 		end
-		if p.kicks>before then assert((p.us<<8|p.fr)==expected[p.kicks],'kick '..p.kicks..' '..p.us..':'..p.fr) end
+		if p.kicks>before then assert((p.first_goals<<8|p.second_goals)==expected[p.kicks],'kick '..p.kicks..' '..p.first_goals..':'..p.second_goals) end
 		if m.result.scene==wanted then
 			assert(tick==(played and 0x3b95 or 0x3c4a))
 			assert(p.kicks==#expected and m.score.goals[0]==1 and m.score.goals[1]==1 and m.credits==0)
@@ -54,15 +62,15 @@ return {kind='unit',tests={
 		local m<const> = field_entry(c,0x0b,1,3,0)
 		m.phase=5;m.result={scene=finish.penalties,age=0,portrait=-1,paid=3};penalties.begin(m)
 		local p<const> = m.shootout
-		local last=0
+		local last,last_kick=0,0
 		while m.result.scene==finish.penalties do
 			match.advance(m,0)
 			if p.kicks~=last then
-				last=p.kicks
-				assert(p.kicks<=10 and p.us==0 and p.fr==0 and p.marks[p.kicks-1]==1)
+				last=p.kicks;last_kick=m.tick
+				assert(p.kicks<=10 and p.first_goals==0 and p.second_goals==0 and p.marks[p.kicks-1]==1)
 			end
 		end
-		assert(last==10 and p.after==61 and m.result.scene==finish.offer)
+		assert(last==10 and m.tick-last_kick==61 and m.result.scene==finish.offer)
 		assert(m.teams[0].count==0 and m.teams[1].count==0 and not c.pads[0].actor and not c.pads[1].actor)
 		for t=1,250 do
 			local _,next<const> = match.advance(m,t==40 and 0x4000 or (t==50 and 0x8000 or 0))
@@ -81,20 +89,47 @@ return {kind='unit',tests={
 		-- Play a real miss, then enter 2cba0 with a tied tenth attempt.
 		local p<const> = m.shootout
 		for tick=1,800 do
-			penalties.advance(m,tick)
+			penalties.advance(m)
 			if p.after==120 then break end
 		end
 		assert(p.resolved==2 and p.after==120)
-		p.kicks=9;p.us=2;p.fr=2
-		penalties.advance(m,0)
-		assert(p.winner==0 and p.kicks==10 and p.us==0 and p.fr==0 and p.next_kick)
-		for tick=1,47 do penalties.advance(m,tick) end
+		p.kicks=9;p.first_goals=2;p.second_goals=2
+		penalties.advance(m)
+		assert(p.kicks==10 and p.first_goals==0 and p.second_goals==0 and not p.finished)
+		for tick=1,46 do
+			penalties.advance(m)
+			assert(p.resolved==2)
+		end
+		penalties.advance(m)
+		assert(p.resolved==0 and p.age==0)
 		assert(p.taker==m.cup.pads[0] and not p.goalkeeper.penalty.controller and p.stance)
 	end,
-	tied_pairs_and_early_decisions=function()
-		assert(penalties.verdict(5,3,0)==0 and penalties.verdict(6,3,0)==2 and penalties.verdict(6,0,3)==1)
-		assert(penalties.verdict(9,4,4)==0 and penalties.verdict(10,4,4)==255)
-		assert(penalties.verdict(11,1,0)==0 and penalties.verdict(12,1,1)==255)
-		assert(penalties.verdict(13,0,0)==0 and penalties.verdict(14,0,1)==1)
+	original_decisions_for_either_starting_side=function()
+		for first=0,1 do
+			local board<const> = {marks={},versus=true,first_side=first}
+			for kicks=6,10 do
+				for lead=-3,3 do
+					board.kicks=kicks-1
+					board.first_goals,board.second_goals=math.max(lead,0),math.max(-lead,0)
+					board.winning_side=nil
+					local expected<const> = decisions[(kicks-6)*7+lead+3]
+					assert(series.complete(board)==(expected~=0))
+					if expected==2 then assert(board.winning_side==first)
+					elseif expected==1 then assert(board.winning_side==1-first)
+					else assert(not board.winning_side) end
+				end
+			end
+		end
+	end,
+	sudden_death_requires_both_attempts=function()
+		local board<const> = {marks={},first_side=0,kicks=10,first_goals=0,second_goals=0}
+		series.record(board,true)
+		assert(not series.complete(board))
+		series.record(board,true)
+		assert(not series.complete(board) and not board.marks[0] and not board.marks[1])
+		series.record(board,false)
+		assert(not series.complete(board))
+		series.record(board,true)
+		assert(series.complete(board) and board.winning_side==1 and board.marks[0]==1 and board.marks[1]==0)
 	end,
 }}
