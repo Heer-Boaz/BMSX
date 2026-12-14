@@ -15,8 +15,10 @@ return {
 			world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
 				frame_interval_vblanks = 1, ticks = {}, spaces = { 'stage' } })
 			local walk<const> = { frames = { 1, 2 } }
-			local fall<const> = { frames = { 3 } }
-			local rise<const> = { frames = { 4, 5 } }
+			local publish<const> = function(target, frame, increment) target.pose = frame + increment end
+			local fall<const> = { frames = { 3 }, apply = publish, params = 0 }
+			local rise<const> = { frames = { 4, 5 }, apply = publish, params = 0 }
+			local shifted<const> = { params = 10 }
 			library.register('motion', {
 				initial = 'walking',
 				states = {
@@ -31,23 +33,27 @@ return {
 				initial = 'idle',
 				states = {
 					idle = { on = { hit = '/fall' } },
-					fall = { timelines = { body = { def = fall, on_finished = '/rise' } } },
+					fall = { timelines = { body = {
+						def = fall, target_path = { 'sprite' },
+						play_options = function() return shifted end, on_finished = '/rise',
+					} } },
 					rise = { timelines = { body = { def = rise, on_finished = '/idle' } } },
 				},
 			})
 			prefab.define({ def_id = 'runner', components = {
 				timeline_component.new, component.factory({ 'motion', 'reaction' }),
 			} })
-			local actor<const> = world.spawn('runner', {})
+			local actor<const> = world.spawn('runner', { sprite = {} })
 			world.start()
 			local body<const> = actor.timelines:get('body')
 			assert(body:value() == 1)
 			actor.state_machines:dispatch('hit')
+			assert(actor.sprite.pose == 13 and actor.pose == nil)
 			assert(body:value() == 3 and actor.state_machines:get_machine('motion').current_id == 'walking')
 			actor.state_machines:dispatch('leave')
 			assert(body.playing and actor.state_machines:get_machine('motion').current_id == 'idle')
 			actor.timelines:advance('body')
-			assert(body.playing and body:value() == 4)
+			assert(body.playing and actor.pose == 4 and actor.sprite.pose == 13)
 			actor.timelines:play('body', { def = walk })
 			actor.timelines:advance('body')
 			actor.timelines:advance('body')
@@ -379,6 +385,13 @@ return {
 			assert(manual_schedule.playing and manual_schedule:value() == 1)
 			timelines:play('manual_schedule', { def = other })
 			local scheduled<const> = timelines:register('scheduled', other)
+			local independent<const> = timeline_component.new(owner, {
+				clock_mode = 'manual', timelines = { fixed = { clock_source = timeline_clock_source.manual } },
+			})
+			independent:register('fixed', other)
+			local fixed<const> = independent:play('fixed')
+			independent:tick_gameplay(20)
+			assert(fixed:value() == 0)
 			timelines:play('scheduled')
 			timelines:tick_gameplay(20)
 			assert(manual_schedule:value() == 0 and scheduled:value() == 1)

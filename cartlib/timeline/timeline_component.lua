@@ -172,6 +172,7 @@ function timeline_component.new(owner, configuration)
 	local self<const>, input<const> = base_component.new(owner, configuration)
 	setmetatable(self, timeline_component)
 	self._entries_by_id = {}
+	self._schedules = input.timelines
 	self._clock_mode = input.clock_mode or 'world'
 	return self
 end
@@ -197,7 +198,7 @@ function timeline_component:register(id, definition, bindings, config)
 	local existing<const> = self._entries_by_id[id]
 	if existing then
 		if existing.default_definition == definition then return existing end
-		local programs<const> = existing.programs or {}
+		local programs<const> = existing.programs or { [existing.default_definition] = existing.default_program }
 		existing.programs = programs
 		if not programs[definition] then
 			programs[definition] = program
@@ -206,6 +207,7 @@ function timeline_component:register(id, definition, bindings, config)
 		return existing
 	end
 	local entry<const> = timeline.new(id, program)
+	config = (self._schedules and self._schedules[id]) or config
 	entry.default_definition = definition
 	entry.default_program = program
 	entry.phase = (config and config.phase) or definition.phase or 'presentation'
@@ -228,14 +230,9 @@ end
 -- Capture the caller's binding map so later mutation cannot retarget playback.
 -- Selecting defaults does not admit outputs; the caller still owns when the
 -- referenced recipient lifetime is ready for define() or play().
-function timeline_component:set_default_bindings(entry, bindings, primary_binding)
-	if bindings ~= nil then
-		entry.default_bindings = shallow_copy(bindings)
-		if primary_binding == nil then primary_binding = bindings.target end
-		entry.default_target = primary_binding
-	elseif primary_binding ~= nil then
-		entry.default_target = primary_binding
-	end
+function timeline_component:set_default_bindings(entry, bindings)
+	entry.default_bindings = shallow_copy(bindings)
+	entry.default_target = bindings.target
 end
 
 -- Explicit definition is eager output admission. In contrast to registration,
@@ -245,7 +242,7 @@ function timeline_component:define(id, definition, bindings)
 	local entry<const> = self:register(id, definition, bindings)
 	if entry.default_definition ~= definition or entry.program ~= entry.default_program then
 		end_playback(self, entry)
-		local program<const> = timeline_program.compile(definition)
+		local program<const> = entry.programs[definition]
 		entry.default_definition, entry.default_program = definition, program
 		timeline_sequence_evaluator.select(entry, program)
 		entry:rewind()
@@ -330,13 +327,12 @@ end
 -- It runs only after the terminal sample has been evaluated and the entry has
 -- left the active set. Loop wraps and ping-pong turns are transport boundaries,
 -- not playback completion.
-function timeline_component:play(id, opts, on_finished, finished_context, binding)
+function timeline_component:play(id, opts, on_finished, finished_context, binding, target)
 	local entry<const> = self._entries_by_id[id]
 	local owner<const> = self.owner
 	local rewind
 	local snap
 	local params
-	local target
 	local bindings
 	local frame_count
 	local play_rate = 1
@@ -344,7 +340,7 @@ function timeline_component:play(id, opts, on_finished, finished_context, bindin
 		rewind = opts.rewind
 		snap = opts.snap_to_start
 		params = opts.params
-		target = opts.target
+		if target == nil then target = opts.target end
 		bindings = opts.bindings
 		frame_count = opts.frame_count
 		if opts.play_rate ~= nil then

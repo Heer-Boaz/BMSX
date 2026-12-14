@@ -55,9 +55,9 @@ function execution:resolve_timeline_targets()
 	local layout<const> = self.definition.execution_layout
 	for i = 1, #layout do
 		local def<const> = layout[i]
-		if def.has_target_paths and self[i].timeline_options == nil then
+		if def.has_target_paths and self[i].timeline_targets == nil then
 			local bound<const> = {}
-			self[i].timeline_options = bound
+			self[i].timeline_targets = bound
 			local bindings<const> = def.timelines
 			for j = 1, #bindings do
 				local binding<const> = bindings[j]
@@ -65,11 +65,7 @@ function execution:resolve_timeline_targets()
 				if path then
 					local target = self.target
 					for k = 1, #path do target = target[path[k]] end
-					local options<const> = binding.play_options and table.copy(binding.play_options) or {}
-					options.target = target
-					bound[j] = options
-					local timelines<const> = self.target.timelines
-					timelines:set_default_bindings(timelines:get(binding.id), options.bindings, target)
+					bound[j] = target
 				end
 			end
 		end
@@ -110,9 +106,9 @@ local enter<const> = function(self, def)
 			local binding<const> = bindings[i]
 			if binding.autoplay then
 				local options = binding.play_options
-				if binding.target_path then options = self[def.slot].timeline_options[i] end
+				local target<const> = binding.target_path and self[def.slot].timeline_targets[i]
 				if binding.select_options then options = binding.select_options(self.target) end
-				self.target.timelines:play(binding.id, options, binding.on_finished, self, binding)
+				self.target.timelines:play(binding.id, options, binding.on_finished, self, binding, target)
 			end
 		end
 	end

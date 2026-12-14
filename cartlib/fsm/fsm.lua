@@ -42,22 +42,15 @@
 --      }
 --
 -- 3. SHARED TIMELINE DEFINITIONS.
---    Timeline private to one state: declare inside that state's `timelines`
---    block using a `def` sub-table. The owner's timeline component constructs
---    the runtime — no manual timeline.new() call is needed in cart code.
---
---    Timeline shared by multiple states: declare once in the root-level
---    `timelines` block of the FSM (before `states`) with `autoplay = false`
---    (registration only).  Each state adds only the behaviour config
---    (autoplay, stop_on_exit, on_finished, …) without repeating `def`.
---
---    WRONG — duplicate def copied into every state that uses the timeline:
---      state_a = { timelines = { [id] = { def = { frames = ..., playback_mode = 'once' }, autoplay = true } } }
---      state_b = { timelines = { [id] = { def = { frames = ..., playback_mode = 'once' }, autoplay = true } } }
---    RIGHT — def at FSM root once, behaviour-only config in each state:
---      (root) timelines = { [id] = { def = { frames = ..., playback_mode = 'once' }, autoplay = false } }
---      state_a = { timelines = { [id] = { autoplay = true, stop_on_exit = true } } }
---      state_b = { timelines = { [id] = { autoplay = true, stop_on_exit = true, on_finished = '/other' } } }
+--    Names address actor-owned playbacks. Distinct states may supply
+--    different programs for one name, even across machines:
+--      fall = { timelines = { body = { def = falling, on_finished = '/rise' } } }
+--      rise = { timelines = { body = { def = rising, on_finished = '/idle' } } }
+--    All definitions are admitted before state entry. For a common default
+--    declare it once on the root with autoplay = false and omit def on use.
+--    State-local targets and completion actions belong only to that playback.
+--    Use play_options to select parameters after entering_state. A selector
+--    can return an existing options table without constructing new frames.
 --
 -- 4. TIMELINE OUTPUTS AND COMPLETION.
 --    Sampled output belongs to the timeline definition itself: use `apply` for
