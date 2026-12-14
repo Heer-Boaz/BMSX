@@ -35,7 +35,7 @@ local appoint<const> = function(match)
 		restart.taker.state_machines:dispatch('goal_kick')
 	else
 		restart.taker=actor.pick(match,restart.side,restart.x,restart.y)
-		restart.taker.set_task=coroutine.wrap(restart.taker.take_restart)
+		restart.taker.state_machines:dispatch('take_restart')
 	end
 	for i=1,22 do
 		local footballer<const> = match.players[i]

@@ -3,6 +3,7 @@ require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
+local score<const> = require('game/score')
 local set<const> = require('game/set_piece')
 local s16<const> = require('game/words').signed16
 
@@ -12,7 +13,7 @@ local s16<const> = require('game/words').signed16
 local lineup<const> = function(m,side,words)
 	for i=0,9 do
 		local a<const> = m.players[side*11+i+1]
-		if not a.set_task then
+		if not a.assignment then
 			a.x,a.y=s16(words[i*3+1]),s16(words[i*3+2])
 			a.place=words[i*3+3]==0 and 2 or 3
 		end
@@ -47,7 +48,7 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 	for t=out+31,release+5 do
 		m.tick=t-0x94e
 		if ci<=#commands and commands[ci]==t then a.command=commands[ci+1];ci=ci+2 end
-		if kind==restart_kind.goal_kick then a:update() else a.set_task(a,m,g) end
+		if kind==restart_kind.goal_kick then a:update() else a:advance_assignment(m) end
 		if m.phase==3 then set.advance(m) end
 		if not b.parked then b:advance(m.tick) end
 		if t<placed then
@@ -74,6 +75,17 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 	assert(hs==flight[9],'placing, aiming and release stance '..hs)
 	assert(hp==flight[7],'submitted layers and palette '..hp)
 	assert(hb==flight[8],'six ball ticks '..hb)
+	if kind==restart_kind.corner then
+		-- A direct goal interrupts play but must not cut off the scorer's
+		-- kicking pose or allow the celebration to start during recovery.
+		b.x,b.y,b.z=0x1a10<<16,0xe00<<16,0
+		score.award(m,m.tick)
+		assert(m.owner==a and a.assignment and a.action~=0)
+		for turn=1,30 do match.advance(m,0) end
+		assert(a.assignment and a.action==0 and not m.restart.scorer_ready)
+		for turn=1,30 do match.advance(m,0) end
+		assert(not a.assignment and m.restart.started and m.score.goals[a.side]==1)
+	end
 end
 
 local us_candidates<const> = {0x3c2,0xf61,0x1,0x2f2,0x130c,0x1,0x5b4,0xa0e,0x1,0xb8e,0x1781,0x1,0x676,0xc10,0x1,0xa99,0xd94,0x1,0xd3c,0x1292,0x1,0x608,0xb04,0x1,0x745,0xdb9,0x1,0x928,0x1041,0x1}

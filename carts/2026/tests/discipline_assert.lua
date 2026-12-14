@@ -124,6 +124,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local before,pending,prev,decision=0,0,0,0
 		local info<const> = m.score.info
 		local shown,cleared=0,0
+		local taker,lane_x,lane_y
 		local voices<const> = {3,5,4,3,5,4,3,6,0x4d,4}
 		local spoken,sign_started=0,0
 		m:on({event='restart_voice',handler=function(owner,event,emitter,cue)
@@ -149,6 +150,12 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
 			end
 			local g<const> = m.set_piece
+			-- The taker may keep the same AI lane after the restart. His
+			-- temporary approach mark must not replace its destination.
+			if g and g.restart and not taker then
+				taker=g.taker
+				lane_x,lane_y=taker.aim_x,taker.aim_y
+			end
 			if info.issue~=shown then
 				shown=info.issue
 				assert(g.raised and info.name and info.shirt==11-g.offender.role and info.fouls==g.offender.fouls and info.goals==g.offender.goals)
@@ -160,6 +167,8 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 			if prior==6 and m.phase==6 and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
 			if prior==6 and m.phase==1 and announced~=0 then
 				assert(m.ball.kicks>pending and (m.ball.speed==32 or m.ball.speed==44),'free kick not taken')
+				assert(taker.aim_x==lane_x and taker.aim_y==lane_y,'free kick overwrote the open-play lane')
+				taker=nil
 				kicks=kicks+1;announced=0
 				if red then
 					local gone=0

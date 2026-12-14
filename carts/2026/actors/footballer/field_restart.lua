@@ -9,7 +9,8 @@ local ball_flags<const> = require('rules/ball_flags')
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
 local pass<const> = require('game/kick').pass_to
-local wait<const> = coroutine.yield
+local library<const> = require('cartlib/fsm/library')
+local free_kick<const> = require('actors/footballer/free_kick')
 local directions<const>: *u16 = require('rules/field_input').directions
 rodata corner_facing: u8[] = {96,32,160,224}
 
@@ -22,92 +23,194 @@ local release_throw<const> = function(taker)
 	ball.flags=ball.flags|ball_flags.reentering
 end
 
--- The whistle clears match.set_piece before the ball leaves the hands.
--- The throw therefore belongs to the player, not the restart controller.
-local deliver_throw<const> = function(taker,match)
-	local timelines<const> = taker.timelines
-	if not timelines:get('throw_in') then
-		timelines:register('throw_in',throw_in.delivery)
-		taker:on({event='release_throw',handler=release_throw})
+-- Reserve the player immediately for selection and contact tests. The
+-- approach only starts when this field slot next receives its turn.
+local assigned<const> = function(self)
+	self.assignment=self.scene.members.match.set_piece
+end
+
+local begin<const> = function(self)
+	local match<const>,restart<const> = self.scene.members.match,self.assignment
+	possession.claim_for_restart(match,self)
+	match.tracking.lock,match.tracking.locked=self,true
+	if restart.kind==restart_kind.foul then
+		self.fx,self.fy=self.x<<16,self.y<<16
+		local dx<const>,dy<const> = geo.vector(restart.base+128,0x80)
+		self.mark_x,self.mark_y=restart.x+dx//65536,restart.y+dy//65536
+		self.restart_heading=restart.base
+	else
+		self.fx=(self.x<<16)|(self.x<0 and 65535 or 0)
+		self.fy=(self.y<<16)|(self.y<0 and 65535 or 0)
+		self.action,self.idle,self.overlay,self.turn_graphic,self.kick_graphic,self.boost=0,0,0,0,0,0
+		self.mark_x,self.mark_y=restart.x,restart.y
+		self.restart_heading=restart.kind==restart_kind.throw_in and (restart.y>=0xe80 and 192 or 64) or corner_facing[restart.quadrant]
 	end
-	set.whistle(match)
-	local clip<const> = timelines:play('throw_in')
-	repeat
-		wait()
-		timelines:advance('throw_in')
-	until clip.ended
-	taker.throw_strip=nil
+	return '/approach'
 end
 
-local aim<const> = function(taker,match,restart,throwing,heading)
-	local human<const> = match.teams[taker.side].count>0
-	local remaining=human and 239 or 59
-	repeat
-		if human then
-			taker.facing=heading
-			if throwing then
-				local steer<const> = (taker.command>>2)&3
-				if steer~=3 then taker.facing=(heading+(steer==2 and -32 or 32)*(heading==192 and -1 or 1))&255 end
-			else
-				local dir<const> = directions[taker.command&15]
-				if dir<256 then
-					local delta<const> = ((dir-heading+128)&255)-128
-					if delta~=0 and delta~=-128 then taker.facing=(heading+(delta<0 and -16 or 15))&255 end
-				end
-			end
-		elseif remaining==29 then
-			if throwing then
-				local dx<const>,dy<const> = geo.vector(heading+2*((rng(match)&63)-32),1)
-				local receiver<const> = set.pick(match,taker.side,taker.x+dx//32,taker.y+dy//32,taker)
-				local dir<const> = geo.polar(receiver.x-taker.x,receiver.y-taker.y)
+-- 13738: retain the fractional run position for the throw. A completed
+-- approach can consume its first turn towards the mark in the same slot.
+local approach<const> = function(next_state)
+	return function(self)
+		if self:run_to_mark(self.mark_x,self.mark_y,self.walk*2) then
+			self:animate(self.scene.members.match)
+			self:publish_pose()
+			return
+		end
+		return next_state
+	end
+end
+
+local face<const> = function(self)
+	if self:face_restart(self.restart_heading) then return end
+	local restart<const> = self.assignment
+	if restart.taker~=self then return '/wall' end
+	if restart.kind==restart_kind.foul then return '/formation' end
+	return '/aim'
+end
+
+local turn_to_target<const> = function(self)
+	if not self:face_restart(self.restart_heading) then return '/strike' end
+end
+
+local steer<const> = function(taker)
+	local match<const>,heading<const> = taker.scene.members.match,taker.restart_heading
+	local throwing<const> = taker.assignment.kind==restart_kind.throw_in
+	if taker.human_kick then
+		taker.facing=heading
+		if throwing then
+			local steer<const> = (taker.command>>2)&3
+			if steer~=3 then taker.facing=(heading+(steer==2 and -32 or 32)*(heading==192 and -1 or 1))&255 end
+		else
+			local dir<const> = directions[taker.command&15]
+			if dir<256 then
 				local delta<const> = ((dir-heading+128)&255)-128
-				taker.facing=(heading+math.max(-32,math.min(32,delta)))&255
-			else taker.facing=(heading+((rng(match)%3)-1)*16)&255 end
+				if delta~=0 and delta~=-128 then taker.facing=(heading+(delta<0 and -16 or 15))&255 end
+			end
 		end
-		if throwing then throw_in.overhead(taker)
-		else taker:stand(((taker.facing+16)&255)>>5) end
-		wait()
-		if restart.presentation.ended then
-			if human and taker.command&48~=48 then break end
-			remaining=remaining-1
-		end
-	until remaining<0
+	elseif taker.input_ticks_left==29 then
+		if throwing then
+			local dx<const>,dy<const> = geo.vector(heading+2*((rng(match)&63)-32),1)
+			local receiver<const> = set.pick(match,taker.side,taker.x+dx//32,taker.y+dy//32,taker)
+			local dir<const> = geo.polar(receiver.x-taker.x,receiver.y-taker.y)
+			local delta<const> = ((dir-heading+128)&255)-128
+			taker.facing=(heading+math.max(-32,math.min(32,delta)))&255
+		else taker.facing=(heading+((rng(match)%3)-1)*16)&255 end
+	end
+	if throwing then throw_in.overhead(taker)
+	else taker:stand(((taker.facing+16)&255)>>5) end
 end
 
--- Tasks 09 and 0a share the run to the flag, but not the ball position,
--- directional input, release tick or follow-through.
-local take<const> = function(taker,match,restart)
+local place<const> = function(taker)
+	local match<const>,restart<const> = taker.scene.members.match,taker.assignment
 	local camera<const>,ball<const> = match.tracking,match.ball
-	local throwing<const> = restart.kind==restart_kind.throw_in
-	local heading<const> = throwing and (restart.y>=0xe80 and 192 or 64) or corner_facing[restart.quadrant]
-	possession.claim_for_restart(match,taker);camera.lock=taker;camera.locked=true
-	taker.fx=(taker.x<<16)|(taker.x<0 and 65535 or 0);taker.fy=(taker.y<<16)|(taker.y<0 and 65535 or 0)
-	taker.action,taker.idle,taker.overlay,taker.turn_graphic,taker.kick_graphic=0,0,0,0,0;taker.boost=0
-	set.approach(match,taker,restart.x,restart.y,heading,taker.walk*2)
 	camera.offset_y=taker.y>0xe80 and -40 or 0
-	if throwing then
+	if restart.kind==restart_kind.throw_in then
 		ball.x=(taker.x<<16)|(ball.x&65535);ball.y=(taker.y<<16)|(ball.y&65535);ball.z=(448<<16)|(ball.z&65535)
 		taker.x,taker.y=taker.fx//65536,taker.fy//65536
 		ball.parked=true
 	else
 		camera.offset_x=(restart.y>0xe80 and 88 or 128)*(restart.x>0 and -1 or 1)
-		local dx<const>,dy<const> = geo.vector(heading,1)
+		local dx<const>,dy<const> = geo.vector(taker.restart_heading,1)
 		ball.x=((restart.x+dx//256)<<16)|(ball.x&65535);ball.y=((restart.y+dy//256)<<16)|(ball.y&65535)
 		ball.z=ball.z&65535
 	end
 	ball.speed,ball.vz=0,0;taker.moving=false;taker.layer3=0
-	aim(taker,match,restart,throwing,heading)
-	if throwing then
-		deliver_throw(taker,match)
-	else
-		local dx<const>,dy<const> = geo.vector(taker.facing,1)
-		pass(match,taker,ball.x//65536+dx//16,ball.y//65536+dy//16,48)
-		ball.flags=ball.flags|ball_flags.reentering;set.whistle(match)
-		pose.start(taker,field_kit.pass,timing.restart_kick)
-		repeat taker:publish_pose();wait();pose.advance(taker) until taker.action==0
-	end
-	taker:stand(((taker.facing+16)&255)>>5)
-	for i=1,30 do wait() end
-	taker.set_task=nil;taker.place=0;taker.target=taker.facing;taker.task=0;taker.remaining=0
+	taker.human_kick=match.teams[taker.side].count>0
+	taker.input_ticks_left=taker.human_kick and 239 or 59
+	steer(taker)
 end
-return {take=take}
+
+local aim<const> = function(self)
+	if self.assignment.presentation.ended then
+		self.input_ticks_left=self.input_ticks_left-1
+		if self.input_ticks_left<0 or self.human_kick and self.command&48~=48 then
+			return self.assignment.kind==restart_kind.throw_in and '/throw' or '/corner'
+		end
+	end
+	steer(self)
+end
+
+-- The whistle clears match.set_piece before the ball leaves the hands.
+-- The player owns the delivery and keeps its playhead between throws.
+local deliver_throw<const> = function(self)
+	local timelines<const> = self.timelines
+	if not timelines:get('throw_in') then
+		timelines:register('throw_in',throw_in.delivery)
+		self:on({event='release_throw',handler=release_throw})
+	end
+	set.whistle(self.scene.members.match)
+	timelines:play('throw_in')
+end
+
+local throwing<const> = function(self)
+	if self.timelines:advance('throw_in').ended then
+		self.throw_strip=nil
+		return '/recover'
+	end
+end
+
+local corner<const> = function(taker)
+	local match<const> = taker.scene.members.match
+	local ball<const> = match.ball
+	local dx<const>,dy<const> = geo.vector(taker.facing,1)
+	pass(match,taker,ball.x//65536+dx//16,ball.y//65536+dy//16,48)
+	ball.flags=ball.flags|ball_flags.reentering;set.whistle(match)
+	return '/follow'
+end
+
+local kick_pose<const> = function(self)
+	pose.start(self,field_kit.pass,timing.restart_kick)
+	self:publish_pose()
+end
+
+local follow<const> = function(self)
+	pose.advance(self)
+	if self.action==0 then return '/recover' end
+	self:publish_pose()
+end
+
+local recover<const> = function(self)
+	self:stand(((self.facing+16)&255)>>5)
+	self.remaining=30
+end
+
+local resume<const> = function(self)
+	self.remaining=self.remaining-1
+	if self.remaining==0 then
+		self.place,self.task,self.target=0,0,self.facing
+		return '/available'
+	end
+end
+
+local register<const> = function()
+	local approach_mark<const> = approach('/face')
+	local align_kick<const> = approach('/turn_to_target')
+	library.register('field_restart',{
+		initial='available',
+		states={
+			available={
+				entering_state=function(self) self.assignment=nil end,
+				on={take_restart='/appointed',join_wall='/wall_assigned'},
+			},
+			appointed={entering_state=assigned,update=begin},
+			wall_assigned={entering_state=assigned,update=free_kick.join_wall},
+			approach={entering_state=approach_mark,update=approach_mark},
+			face={entering_state=face,update=face},
+			aim={entering_state=place,update=aim},
+			throw={entering_state=deliver_throw,update=throwing},
+			corner={entering_state=corner},
+			wall=free_kick.wall,
+			formation=free_kick.formation,
+			announcement=free_kick.announcement,
+			select_target=free_kick.select_target,
+			align_kick={entering_state=align_kick,update=align_kick},
+			turn_to_target={entering_state=turn_to_target,update=turn_to_target},
+			strike=free_kick.strike,
+			follow={entering_state=kick_pose,update=follow},
+			recover={entering_state=recover,update=resume},
+		},
+	})
+end
+
+return {register=register}

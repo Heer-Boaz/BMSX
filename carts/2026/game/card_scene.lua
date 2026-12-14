@@ -19,7 +19,7 @@ local dismiss<const> = function(match,offender)
 		-- d108 replaces the formation role, not the goal/foul bytes at +18/+19.
 		offender.role,offender.lanes,offender.receivers=gone.role,gone.lanes,gone.receivers
 	end
-	gone.sent_off=true;gone.has_ball=false;gone.set_task=nil
+	gone.sent_off=true;gone.has_ball=false;gone.assignment,gone.card_task=nil,nil
 	for i=1,22 do
 		local p<const> = match.players[i]
 		if p.receiver==gone then p.receiver=nil end
@@ -45,12 +45,12 @@ local gather_protesters<const> = function(match)
 		local best,closest_distance=nil,65535
 		for i=footballer.side*11+1,footballer.side*11+10 do
 			local teammate<const> = match.players[i]
-			if teammate~=footballer and not teammate.sent_off and not teammate.set_task then
+			if teammate~=footballer and not teammate.sent_off and not teammate.assignment then
 				local distance<const> = math.abs(teammate.x-official.x//65536)+math.abs(teammate.y-official.y//65536)
 				if distance<=closest_distance then closest_distance,best=distance,teammate end
 			end
 		end
-		best.protest=n;best.set_task=coroutine.wrap(best.protest_card)
+		best.protest=n;best.assignment=restart;best.card_task=coroutine.wrap(best.protest_card)
 	end
 end
 
@@ -94,7 +94,7 @@ end
 local begin<const> = function(match,restart)
 	local offender<const>,c<const> = restart.offender,match.tracking
 	c.lock=offender;c.locked=true;c.offset_y=48;restart.closeup=true
-	offender.set_task=coroutine.wrap(offender.receive_card)
+	offender.assignment=restart;offender.card_task=coroutine.wrap(offender.receive_card)
 	match.referee.state_machines:dispatch('card_decided')
 	-- 1af9c: FOUL begins on the yellow decision, not on the card pose.
 	if restart.red then

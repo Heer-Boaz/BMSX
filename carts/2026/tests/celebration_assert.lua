@@ -99,7 +99,7 @@ local compare<const> = function(t,f,kind,prior)
 		-- Slot 7 is three ticks into the third get-up pose when the
 		-- goal is scored. The celebration waits for the real recovery.
 		local a<const> = m.players[8]
-		a.state_machines:transition_to('/get_up')
+		a.state_machines:transition_to('duel:/get_up')
 		a.timelines:seek('contact',87)
 	end
 	m.rng=f.rng;m.tick=f.start-0x94e

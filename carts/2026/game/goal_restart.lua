@@ -92,9 +92,9 @@ local advance<const> = function(match)
 			if footballer:has_tag('finishing_action') then footballer:publish_pose() end
 			if footballer==owner then busy=footballer:has_tag('taking_goal_kick') end
 			if part and part.update then part.update(footballer,match,part) end
-		elseif footballer.set_task then
-			footballer.set_task()
-			if footballer==owner then busy=footballer.set_task~=nil end
+		elseif footballer.assignment then
+			footballer:advance_assignment(match)
+			if footballer==owner then busy=footballer.assignment~=nil end
 		elseif part and part.update then
 			if part.update==actors.begin and footballer:resume_action(match) then footballer:publish_pose()
 			else part.update(footballer,match,part) end
