@@ -1,3 +1,6 @@
+local timeline<const> = require('cartlib/timeline/timeline')
+local clock<const> = require('cartlib/timeline/clock_source')
+local animation<const> = require('actors/goalkeeper/animation')
 local ball_flags<const> = require('rules/ball_flags')
 local state<const> = require('actors/goalkeeper/states')
 local kit<const> = require('content/goalkeeper_poses')
@@ -91,7 +94,7 @@ local low_pose<const> = function(self,stage)
 	show_pair(self,self.base+stage,self.base+stage+7,layers[octant*7+stage-1])
 end
 
-local turn_pose<const> = function(self,_,tick)
+local turn_pose<const> = function(self,tick)
 	-- 12422 writes the low byte, 12434 adds to the word. Turning
 	-- through north can leave 0100 until the wait for input begins.
 	local target<const> = self.side==0 and 128 or 0
@@ -248,15 +251,15 @@ local retreat<const> = function(self)
 	self.movement=state.movement.running
 end
 
-local states<const> = function(strip,play_pose)
+local states<const> = function()
 	return {
 		receipt={update=collect},
 		after_penalty={update=function() return '/service/turn' end},
 		high_slide={tags={'high_catch'},entering_state=high_slide,update=high_slide},
 		high_hold={
-			update=play_pose,
+			update=animation.advance,
 			tags={'high_catch'},
-			timelines=strip(strips.high_hold,high_pose,function(self)
+			timelines=animation.strip(strips.high_hold,high_pose,function(self)
 				self.scene.members.match.ball.heading=self.facing
 				return '/service/turn'
 			end),
@@ -267,43 +270,49 @@ local states<const> = function(strip,play_pose)
 				local playback<const> = self.timelines:advance('handling')
 				if not playback.ended then slide(self,self.scene.members.match.ball) end
 			end,
-			timelines=strip(strips.low_slide,low_pose,'/service/low_hold'),
+			timelines=animation.strip(strips.low_slide,low_pose,'/service/low_hold'),
 		},
-		low_hold={update=play_pose,timelines=strip(strips.low_hold,low_pose,'/service/turn')},
+		low_hold={update=animation.advance,timelines=animation.strip(strips.low_hold,low_pose,'/service/turn')},
 		turn={
-			update=play_pose,
+			update=animation.advance,
 			entering_state=function(self)
 				stands.interruption()
 				self.turn_origin=self.facing
 			end,
-			timelines=strip(strips.turn,turn_pose,prepare_delivery),
+			timelines = { handling = {
+				def = {
+					phase = 'physical', clock_source = clock.manual,
+					frames = timeline.range(strips.turn_ticks), apply = turn_pose,
+				},
+				on_finished = prepare_delivery,
+			} },
 		},
 		wait_for_input={entering_state=wait_for_input,update=wait_for_input},
 		bounce_start={
 			entering_state=poll,update=bounce_turn,
-			timelines=strip(strips.bounce_start,bounce_pose,'/service/bouncing'),
+			timelines=animation.strip(strips.bounce_start,bounce_pose,'/service/bouncing'),
 		},
 		bouncing={entering_state=drop_bounce,update=catch_bounce},
 		bounce_repeat={
 			entering_state=poll,update=bounce_turn,
-			timelines=strip(strips.bounce_repeat,bounce_pose,'/service/bouncing'),
+			timelines=animation.strip(strips.bounce_repeat,bounce_pose,'/service/bouncing'),
 		},
-		throw_windup={update=play_pose,timelines=strip(strips.throw_windup,winding_up,'/service/throw_follow')},
+		throw_windup={update=animation.advance,timelines=animation.strip(strips.throw_windup,winding_up,'/service/throw_follow')},
 		throw_follow={
-			update=play_pose,
+			update=animation.advance,
 			entering_state=throw_ball,
-			timelines=strip(strips.throw_follow,function(self,offset)
+			timelines=animation.strip(strips.throw_follow,function(self,offset)
 				self.graphic=kit.throw+(self.facing>>5)*8+offset
 			end,resume_play),
 		},
-		punt_hold={update=play_pose,timelines=strip(strips.punt_hold,punt_pose,'/service/punt_drop')},
+		punt_hold={update=animation.advance,timelines=animation.strip(strips.punt_hold,punt_pose,'/service/punt_drop')},
 		punt_drop={
 			entering_state=drop_punt,update=punt_turn,
-			timelines=strip(strips.punt_drop,punt_pose,'/service/punt_follow'),
+			timelines=animation.strip(strips.punt_drop,punt_pose,'/service/punt_follow'),
 		},
 		punt_follow={
 			entering_state=strike_punt,update=punt_turn,
-			timelines=strip(strips.punt_follow,punt_pose,'/service/retreat'),
+			timelines=animation.strip(strips.punt_follow,punt_pose,'/service/retreat'),
 		},
 		retreat={entering_state=retreat,update=retreat},
 	}

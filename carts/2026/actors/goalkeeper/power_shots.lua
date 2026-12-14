@@ -1,3 +1,6 @@
+local timeline<const> = require('cartlib/timeline/timeline')
+local clock<const> = require('cartlib/timeline/clock_source')
+local animation<const> = require('actors/goalkeeper/animation')
 local ball_flags<const> = require('rules/ball_flags')
 local kit<const> = require('content/goalkeeper_poses')
 local cues<const> = require('audio/field_cues')
@@ -182,7 +185,7 @@ local rebound<const> = function(self)
 	rebound_step(self)
 end
 
-local states<const> = function(strip,play_pose)
+local states<const> = function()
 	return {
 		pending={update=resolve},
 		stripped={on={conceded='no_op'}},
@@ -194,18 +197,23 @@ local states<const> = function(strip,play_pose)
 		},
 		parry={
 			on={goal='/spectator'},
-			update=play_pose,
+			update=animation.advance,
 			tags={'parrying'},
-			timelines=strip(strips.power_parry,function(self,offset)
+			timelines=animation.strip(strips.power_parry,function(self,offset)
 				self.graphic=kit.power_parry_recovery+15*(self.facing>>5)+offset
 			end,'/tracking'),
 		},
 		pushed={entering_state=pushed,update=push},
 		flattened={
 			update=slow_down,
-			timelines=strip({{hold=compression.turns,value=1}},function(self,first,tick)
-				compress(self,first+tick)
-			end,crushed),
+			timelines = { handling = {
+				def = {
+					phase = 'physical', clock_source = clock.manual,
+					frames = timeline.range(compression.turns),
+					apply = function(self, tick) compress(self, tick + 1) end,
+				},
+				on_finished = crushed,
+			} },
 		},
 		carried={entering_state=carried,update=carried_turn},
 		rebound={

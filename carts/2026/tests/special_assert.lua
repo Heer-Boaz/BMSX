@@ -91,7 +91,19 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 				assert(m.phase==1 and m.owner==a and not a.has_ball and b.speed==32 and b.flags&0x300==0)
 			else
 				assert(m.phase==9 and m.score.goals[0]==0 and b.parked)
-				for i=1,300 do if m.phase~=9 then break end;match.advance(m,0) end
+				-- The push to the goal line is not part of the 90 compression
+				-- poses. The goal is awarded on the turn after the final pose.
+				local compressed = 0
+				for i = 1, 300 do
+					if m.phase ~= 9 then break end
+					if which == 0 then
+						if a.x <= -0x1900 then compressed = compressed + 1 end
+						assert(a.squeeze == compressed and a.dust == 346 - compressed)
+						assert(m.score.goals[0] == 0 and b.parked)
+					end
+					match.advance(m, 0)
+				end
+				if which == 0 then assert(compressed == 90 and a.squeeze == nil) end
 				assert(m.phase==2 and m.score.goals[0]==1 and not b.parked)
 				if which==2 then
 					for i=1,60 do match.advance(m,0) end

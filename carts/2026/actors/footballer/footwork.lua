@@ -8,8 +8,19 @@ local kit<const> = require('content/footballer_poses')
 
 -- The pivot faces the new heading immediately. The look-back keeps
 -- drawing the previous octant while the feet follow the new command.
-local pivot_pose<const> = function(self, frame, hold)
-	self.turn_graphic = self.turn_base + 8 * (frame // hold)
+local pivot_pose<const> = function(self, offset)
+	self.turn_graphic = self.turn_base + offset
+end
+
+local turn<const> = function(count, hold)
+	local sequence<const> = {}
+	for index = 1, count do
+		sequence[index] = { value = (index - 1) * 8, hold = hold }
+	end
+	return {
+		phase = 'physical', clock_source = clock.manual,
+		frames = timeline.build_frame_sequence(sequence), apply = pivot_pose,
+	}
 end
 
 local finish_turn<const> = function(self)
@@ -25,12 +36,6 @@ local register<const> = function()
 	library.register('footwork', {
 		initial = 'ready',
 		on = { interrupted = '/ready' },
-		timelines = {
-			turn = {
-				autoplay = false,
-				def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(25), apply = pivot_pose },
-			},
-		},
 		states = {
 			ready = {
 				on = {
@@ -84,10 +89,10 @@ local register<const> = function()
 				end,
 				states = {
 					regular = {
-						timelines = { turn = { play_options = { frame_count = 10, params = 5 }, on_finished = '/ready' } },
+						timelines = { turn = { def = turn(2, 5), on_finished = '/ready' } },
 					},
 					heel = {
-						timelines = { turn = { play_options = { frame_count = 10, params = 2 }, on_finished = '/ready' } },
+						timelines = { turn = { def = turn(5, 2), on_finished = '/ready' } },
 					},
 				},
 				update = function(self)
@@ -106,7 +111,7 @@ local register<const> = function()
 					self.turn_base = kit.look_back + (((self.facing + 16) & 255) >> 5)
 					self.facing, self.turn_command = self.target, self.command
 				end,
-				timelines = { turn = { play_options = { params = 5 }, on_finished = '/ready' } },
+				timelines = { turn = { def = turn(5, 5), on_finished = '/ready' } },
 				update = function(self)
 					-- aa92: unlike a pivot, changed input still moves the feet.
 					self.x, self.y = self:step_for_input(self.command & 15)

@@ -39,10 +39,10 @@ local strike<const> = function(self)
 	end
 end
 
-local run<const> = function(self, frame)
+local run<const> = function(self, pose)
 	local dx<const>, dy<const> = geo.vector(self.target, self.dribble)
 	self.x, self.y = self.x + dx // 65536, self.y + dy // 65536
-	self.kick_graphic = clips.running[frame + 1] + (((self.facing + 16) & 255) >> 5)
+	self.kick_graphic = pose + (((self.facing + 16) & 255) >> 5)
 end
 
 local register<const> = function()
@@ -115,7 +115,7 @@ local register<const> = function()
 				entering_state = strike,
 				timelines = {
 					running_shot = {
-						def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(#clips.running), apply = run },
+						def = { phase = 'physical', clock_source = clock.manual, frames = clips.running, apply = run },
 						on_finished = '/ready',
 					},
 				},

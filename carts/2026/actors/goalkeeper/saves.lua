@@ -1,3 +1,4 @@
+local animation<const> = require('actors/goalkeeper/animation')
 local ball_flags<const> = require('rules/ball_flags')
 local possession<const> = require('services/possession')
 local state<const> = require('actors/goalkeeper/states')
@@ -254,7 +255,7 @@ local landing_turn<const> = function(self)
 end
 
 local strips<const> = require('content/goalkeeper_actions')
-local states<const> = function(strip,play_pose)
+local states<const> = function()
 	local committed<const> = {
 		set={entering_state=prepare_jump,update=hold_set},
 		airborne={entering_state=take_off,update=airborne},
@@ -262,11 +263,11 @@ local states<const> = function(strip,play_pose)
 	for _,name in ipairs({'upright','reaching','low_dive','high_dive'}) do
 		committed[name]={
 			entering_state=try_catch,update=landing_turn,
-			timelines=strip(strips[name],landing_pose,finish_save),
+			timelines=animation.strip(strips[name],landing_pose,finish_save),
 		}
 	end
 	for _,name in ipairs({'high_parry','low_parry'}) do
-		committed[name]={update=play_pose,timelines=strip(strips[name],landing_pose,finish_save)}
+		committed[name]={update=animation.advance,timelines=animation.strip(strips[name],landing_pose,finish_save)}
 	end
 	return {
 		approach={entering_state=approach,update=approach},

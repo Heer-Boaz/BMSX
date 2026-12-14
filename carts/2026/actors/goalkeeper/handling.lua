@@ -42,14 +42,6 @@ local track<const> = function(self)
 	defence.evaluate(self,defence,defence.operand)
 end
 
-local play_pose<const> = function(self)
-	self.timelines:advance('handling')
-end
-
-local sample<const> = function(self,tick,clip)
-	clip.apply(self,clip.frames[tick+1],tick)
-end
-
 local register<const> = function()
 	-- Contact arrives after the keeper's turn. The effect grants possession
 	-- before announcing receipt; the FSM parks the ball on the next turn.
@@ -63,29 +55,16 @@ local register<const> = function()
 		event='power_contact',
 	})
 
-	-- One physical pose channel per keeper. The FSM owns completion;
-	-- the field slot, not the global animation group, owns advancement.
-	local duration=0
-	local strip<const> = function(poses,apply,finished)
-		local frames<const> = timeline.build_frame_sequence(poses)
-		duration=math.max(duration,#frames)
-		return {
-			handling={
-				play_options={frame_count=#frames,params={frames=frames,apply=apply}},
-				on_finished=finished,
-			},
-		}
-	end
 	local states<const> = {
 		spectator={},
 		ready={update=function() return '/tracking' end},
 		tracking={entering_state=track,update=track},
-		stoppage=stoppage.definition(strip,play_pose),
-		conceding=conceding.definition(strip,play_pose),
-		saving={tags={'saving'},on={goal='no_op',conceded='no_op'},states=saves.states(strip,play_pose)},
-		goal_kick={tags={'taking_goal_kick'},on={goal='no_op',conceded='no_op'},states=goal_kick.states(strip,play_pose)},
-		service={tags={'serving'},states=distribution.states(strip,play_pose)},
-		power={tags={'power_contact'},on={goal='no_op'},states=power_shots.states(strip,play_pose)},
+		stoppage=stoppage.definition(),
+		conceding=conceding.definition(),
+		saving={tags={'saving'},on={goal='no_op',conceded='no_op'},states=saves.states()},
+		goal_kick={tags={'taking_goal_kick'},on={goal='no_op',conceded='no_op'},states=goal_kick.states()},
+		service={tags={'serving'},states=distribution.states()},
+		power={tags={'power_contact'},on={goal='no_op'},states=power_shots.states()},
 	}
 	fsm_library.register('goalkeeping',{
 		initial='ready',
@@ -109,10 +88,6 @@ local register<const> = function()
 			pause={autoplay=false,def={
 				phase='physical', clock_source=clock_source.manual, playback_mode='once',
 				frames=timeline.range(360),
-			}},
-			handling={autoplay=false,def={
-				phase='physical', clock_source=clock_source.manual, playback_mode='once',
-				frames=timeline.range(duration), apply=sample,
 			}},
 		},
 		states=states,

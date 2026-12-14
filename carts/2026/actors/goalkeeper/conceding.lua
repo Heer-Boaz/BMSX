@@ -1,3 +1,4 @@
+local animation<const> = require('actors/goalkeeper/animation')
 local rng<const> = require('game/random').advance
 local movement<const> = require('actors/goalkeeper/states').movement
 local poses<const> = require('content/goalkeeper_actions')
@@ -30,7 +31,7 @@ local hold<const> = function(self)
 	return '/conceding/watching'
 end
 
-local definition<const> = function(strip,play_pose)
+local definition<const> = function()
 	return {
 		states={
 			appointed={update=function() return '/conceding/pause' end},
@@ -43,7 +44,7 @@ local definition<const> = function(strip,play_pose)
 					self.base=kit.conceded+15*(self.facing>>5)
 					self.layer2,self.layer3=0,0
 				end,
-				update=play_pose,timelines=strip(poses.disappointment,sink,hold),
+				update=animation.advance,timelines=animation.strip(poses.disappointment,sink,hold),
 			},
 			watching={update=function(self)
 				if not self.visible then return '/conceding/done' end

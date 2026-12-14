@@ -17,7 +17,7 @@ return {
 	high_hold = {{hold=31,value=0}},
 	low_slide = {{hold=4,value=0},{hold=4,value=1},{hold=4,value=2}},
 	low_hold = {{hold=18,value=3},{hold=4,value=4},{hold=4,value=5},{hold=4,value=6},{hold=4,value=7}},
-	turn = {{hold=30,value=0}},
+	turn_ticks = 30,
 	bounce_start = {{hold=8,value=0},{hold=8,value=1},{hold=8,value=2}},
 	bounce_repeat = {{hold=4,value=2},{hold=4,value=1},{hold=8,value=1},{hold=8,value=2}},
 	throw_windup = {{hold=8,value=0},{hold=6,value=1},{hold=6,value=2}},

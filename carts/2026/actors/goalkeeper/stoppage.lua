@@ -1,3 +1,4 @@
+local animation<const> = require('actors/goalkeeper/animation')
 local rng<const> = require('game/random').advance
 local phase<const> = require('rules/match_phase')
 local movement<const> = require('actors/goalkeeper/states').movement
@@ -41,15 +42,15 @@ local waiting<const> = function(stance,action)
 	}
 end
 
-local definition<const> = function(strip,play_pose)
-	local posing<const> = during_break(play_pose)
+local definition<const> = function()
+	local posing<const> = during_break(animation.advance)
 	return {
 		exiting_state=function(self) self.gesture=0 end,
 		states={
 			ready=waiting(movement.ready,'/stoppage/stretch'),
 			guarding=waiting(movement.guarding,'/stoppage/fold_arms'),
-			stretch={update=posing,timelines=strip(poses.stretch,gesture,'/stoppage/guarding')},
-			fold_arms={update=posing,timelines=strip(poses.fold_arms,gesture,'/stoppage/ready')},
+			stretch={update=posing,timelines=animation.strip(poses.stretch,gesture,'/stoppage/guarding')},
+			fold_arms={update=posing,timelines=animation.strip(poses.fold_arms,gesture,'/stoppage/ready')},
 		},
 	}
 end

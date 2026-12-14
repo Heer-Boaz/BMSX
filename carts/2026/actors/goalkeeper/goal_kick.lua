@@ -1,3 +1,4 @@
+local animation<const> = require('actors/goalkeeper/animation')
 local kit<const> = require('content/goalkeeper_poses')
 local state<const> = require('actors/goalkeeper/states')
 local possession<const> = require('services/possession')
@@ -95,7 +96,7 @@ local release<const> = function(self)
 	set.whistle(match)
 end
 
-local states<const> = function(strip,play_pose)
+local states<const> = function()
 	return {
 		assigned={update=begin},
 		approach={entering_state=approach,update=approach},
@@ -103,12 +104,12 @@ local states<const> = function(strip,play_pose)
 		aim={entering_state=place,update=aim},
 		angle={entering_state=angle,update=angle},
 		run_up={
-			entering_state=run_up,update=play_pose,
-			timelines=strip(action.run_up,kick_pose,'/goal_kick/follow'),
+			entering_state=run_up,update=animation.advance,
+			timelines=animation.strip(action.run_up,kick_pose,'/goal_kick/follow'),
 		},
 		follow={
-			entering_state=release,update=play_pose,
-			timelines=strip(action.follow,kick_pose,function(self)
+			entering_state=release,update=animation.advance,
+			timelines=animation.strip(action.follow,kick_pose,function(self)
 				self.seen_kick=self.scene.members.match.ball.kicks
 				self.walking,self.flight=false,false
 				return '/ready'
