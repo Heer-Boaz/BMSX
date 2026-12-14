@@ -50,6 +50,7 @@ function fixture.register()
 	referee.register()
 	goal_sequence.register()
 	card_scene.register()
+	special.register()
 	celebration.register()
 	penalties.register()
 	finish.register()
@@ -58,7 +59,7 @@ function fixture.register()
 	prefab.define({
 		def_id = 'match',
 		class = fixture,
-		components = {timeline_component.new,fsm_component.factory({'goal_sequence','penalty_sequence','full_time','card_scene'})},
+		components = {timeline_component.new,fsm_component.factory({'goal_sequence','penalty_sequence','full_time','card_scene','special_shot'})},
 		defaults = {
 			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0, phase=match_phase.field_entry,
 			line_pending=false, stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,
@@ -292,7 +293,7 @@ function fixture.advance(match,keys)
 	end
 	local field_clock_tick<const> = (match.tick+match.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
 	local cutaway<const> = match.special
-	local receiver<const> = cutaway and not cutaway.done and cutaway.actor
+	local receiver<const> = cutaway and cutaway.director.current_id ~= 'idle' and cutaway.actor
 	for i=1,22 do
 		local footballer<const> = match.players[i]
 		if footballer.sent_off then goto next_slot end
