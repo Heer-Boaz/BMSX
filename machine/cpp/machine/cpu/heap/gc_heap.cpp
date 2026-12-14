@@ -102,7 +102,7 @@ bool GcHeap::markValue(Value v, u32 queue) {
 
 void GcHeap::enqueue(u32 address, u32 link, u32 queue) {
 	memory.writeRamRecordWord(address + link, memory.readRamRecordWord(m_controlOffset + queue));
-	color(address, 2);
+	color(address, GC_GRAY);
 	memory.writeRamRecordWord(m_controlOffset + queue, address);
 }
 

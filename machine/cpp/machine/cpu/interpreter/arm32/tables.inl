@@ -184,8 +184,6 @@ R"(
 		beq .Larm_SELF_place
 		b .Larm_GETFIELD_place
 
-		// The barrier test belongs before the store. A black table can
-		// require forward marking or a rescan; GcHeap owns that choice.
 		// Hash insertion/removal/revival also changes key liveness.
 		.macro write_slot name, hash, constant, immediate=0
 .Larm_\name:
@@ -218,7 +216,7 @@ R"(
 		bls 4f
 		ldrb r1, [r11, #gc_color]
 		cmp r1, #gc_black
-		beq .Larm_done
+		beq .Larm_black_table
 4:		strd r2, [r0]
 		private_write
 		ins_next cost_\name
@@ -233,6 +231,18 @@ R"(
 		.purgem table_base
 		.purgem field
 		.purgem array
+
+		// Only the changed edge matters for overwrites. ROM values
+		// and builtins aren't tracked, as in valueTagHasGcEdge.
+.Larm_black_table:
+		cmp r3, #tag_builtin
+		beq 1f
+		cmp r3, #tag_buffer
+		bhi 1f
+		barrierback r11, r1, ip, field
+1:		strd r2, [r0]
+		private_write
+		ins_next cost_SETT
 
 		// BC_TSETM: copy the open results without consuming MULTRES.
 		// Resize, barrierback and bulk rewind tracking must see the
@@ -256,11 +266,12 @@ R"(
 		bhi .Larm_done
 		ldrb r1, [r0, #gc_color]
 		ldr r2, [r8, #run_history]
-		cmp r1, #gc_black
-		beq .Larm_done
 		cmp r2, #0
 		bne .Larm_done
-		ldr r1, [r0, #tab_values]
+		cmp r1, #gc_black
+		bne 3f
+		barrierback r0, r1, r2, list
+3:		ldr r1, [r0, #tab_values]
 		ubfx r1, r1, #2, #20
 		add ip, ip, r1, lsl #2
 		add ip, ip, r11, lsl #3

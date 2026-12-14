@@ -54,7 +54,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(bank_prototypes, offsetof(RomBank, prototypes));
 	EQU(bank_pool, offsetof(RomBank, pool));
 	EQU(bank_poolSize, offsetof(RomBank, poolSize));
-	FIELD(ram); FIELD(stackEnd);
+	FIELD(ram); FIELD(gcControl); FIELD(stackEnd);
 #undef FIELD
 #define ARM_OP(name) EQU(cost_##name, BC_CYCLES[static_cast<size_t>(Bc::name)]);
 #include "machine/cpu/interpreter/arm32/handlers.inl"
@@ -90,6 +90,14 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(string_shift, BLUA32_STRING_RECORD_ALIGNMENT_SHIFT);
 	EQU(gc_color, GC_COLOR_OFFSET);
 	EQU(gc_black, GC_BLACK);
+	EQU(gc_gray, GC_GRAY);
+	EQU(gc_link, GC_RECORD_LINK);
+	EQU(gc_changed, GC_CHANGED_HEAD);
+	EQU(mark_again, static_cast<u32>(GcPhase::MarkAgain));
+	EQU(tag_buffer, static_cast<int>(ValueTag::Buffer));
+	static_assert(GC_RECORD_LINK + sizeof(u32) <= GC_RECORD_ALIGNMENT);
+	static_assert(BC_CYCLES[u8(Bc::SETI)] == BC_CYCLES[u8(Bc::SETT)]);
+	static_assert(BC_CYCLES[u8(Bc::SETIK)] == BC_CYCLES[u8(Bc::SETT)]);
 	EQU(watch_groups, MAPPED_WATCH_GROUP_MASK);
 	EQU(tag_key, static_cast<int>(ValueTag::KeyIndex));
 	EQU(tag_rom_table, static_cast<int>(ValueTag::RomTable));
@@ -201,6 +209,47 @@ R"(
 		lslhi r0, r0, #22
 		.endm
 
+		// vm_arm.dasc barrierback. Black to gray, link onto grayagain.
+		// Both metadata pages must be writable without the bus invalidation
+		// path. Keep the original guest reference, not the host pointer.
+		.macro barrierback tab, mark, tmp, owner
+		ldr \tmp, [r8, #run_watches]
+		ldr \mark, [r8, #run_ram]
+		sub \mark, \tab, \mark
+		lsr \mark, \mark, #page_shift
+		ldr \mark, [\tmp, \mark, lsl #2]
+		cmp \mark, #0
+		bne .Larm_done
+		ldr \mark, [r8, #run_gcControl]
+		add \mark, \mark, #gc_changed
+		lsr \mark, \mark, #page_shift
+		ldr \mark, [\tmp, \mark, lsl #2]
+		cmp \mark, #0
+		bne .Larm_done
+		ldr \tmp, [r8, #run_gcControl]
+		ldr \mark, [r8, #run_ram]
+		add \tmp, \mark, \tmp
+		.ifc \owner,field
+		// During remark a strong table marks the new edge instead.
+		ldrb \mark, [\tmp]
+		cmp \mark, #mark_again
+		ldreq \mark, [\tab, #tab_meta]
+		cmpeq \mark, #0
+		beq .Larm_done
+		.endif
+		ldr \mark, [\tmp, #gc_changed]
+		str \mark, [\tab, #gc_link]
+		mov \mark, #gc_gray
+		strb \mark, [\tab, #gc_color]
+		.ifc \owner,r0
+		mov \mark, r0
+		.else
+		ubfx \mark, lr, #8, #8
+		ldr \mark, [r9, \mark, lsl #3]
+		.endif
+		str \mark, [\tmp, #gc_changed]
+		.endm
+
 		// Memory::recordPrivateValueWrite for non-stack slots at r0.
 		// Consume the history bit without touching code watches.
 		.macro private_write
@@ -228,6 +277,7 @@ R"(
 		.purgem rom_record
 		.purgem rom_bank
 		.purgem canonical_nan
+		.purgem barrierback
 		.purgem private_write
 		.purgem ins_next
 .Larm_done:

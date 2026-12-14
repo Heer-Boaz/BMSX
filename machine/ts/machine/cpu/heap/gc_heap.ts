@@ -7,7 +7,7 @@ import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
 import type { CPU } from '../cpu';
 import type { Memory } from '../../memory/memory';
 import { HEAP_GC_CONTROL_OFFSET, type HeapAllocator } from './heap_allocator';
-import { GC_BLACK, GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK } from './gc_object';
+import { GC_BLACK, GC_GRAY, GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK } from './gc_object';
 import * as Closure from '../frames/closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from '../frames/upvalue';
 import * as Upvalue from '../frames/upvalue';
@@ -131,7 +131,7 @@ export class GcHeap {
 	}
 	private enqueue(address: number, link: number, queue: number): void {
 		this.memory.writeRamRecordWord(address + link, this.memory.readRamRecordWord(this.controlOffset + queue));
-		this.setColor(address, 2);
+		this.setColor(address, GC_GRAY);
 		this.memory.writeRamRecordWord(this.controlOffset + queue, address);
 	}
 	public writeBarrier(address: number, link: number): void {

@@ -113,6 +113,7 @@ struct CPU::ScalarWindow {
 	u8* threadRecord;
 	u8* ram;
 	u32 ramEnd;
+	u32 gcControl;
 	const u32* watches;
 	const Span<const u8>* bios;
 	const Span<const u8>* cart;
@@ -344,6 +345,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// Rebind storage after helpers: a stack or global bank may have moved,
 	// the active image changed or rewind history started a new epoch.
 	window.ram = m_memory.ramData();
+	window.gcControl = m_heap.controlOffset();
 	window.watches = m_memory.ramWriteWatches().groupData();
 	window.bios = &m_memory.systemRomStorage();
 	window.cart = &m_memory.cartridgeController().cpuRomStorage();

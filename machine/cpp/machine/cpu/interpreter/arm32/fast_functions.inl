@@ -64,7 +64,6 @@ R"(
 		b .Larm_restv
 
 		// setmetatable(t, mt) on an unprotected fresh table.
-		// Regray of black tables stays with the BMSX collector.
 		ffunc SetMetatable, 2
 		cmp r1, #tag_table
 		cmpeq r3, #tag_table
@@ -77,8 +76,9 @@ R"(
 		bne .Larm_done
 		ldrb r3, [r1, #gc_color]
 		cmp r3, #gc_black
-		beq .Larm_done
-		mov r3, r0
+		bne 1f
+		barrierback r1, r3, ip, r0
+1:		mov r3, r0
 		add r0, r1, #tab_meta
 		str r2, [r0]
 		private_write
