@@ -1,8 +1,9 @@
 # D20 — eerste beslisproef, 14 december 2026
 
-**D20 voldoet voor de fantasyconsole.** Onderdeel van
-[§§6–8](apu-synthesis-and-effects.md), geen wijziging aan de bestaande chip,
-machinebus of cartridge-ABI. Als productiereferentie voor de faseovergangen en
+**Afgesloten hardwareonderzoek, geen emulatorcontract.** De [APU](apu-synthesis-and-effects.md)
+leest uit de gewone ROM zonder extra bus. De oude APU- en D20-RTL en hun
+builddoelen zijn verwijderd. De [ruwe simulatieresultaten](apu-d20-results.txt)
+blijven hier bij de meting. Als productiereferentie voor de faseovergangen en
 busdrivers zijn de [PCM](https://github.com/MiSTer-devel/NeoGeo_MiSTer/blob/master/rtl/io/pcm.v)
 en [geheugencontroller](https://github.com/MiSTer-devel/NeoGeo_MiSTer/blob/master/rtl/mem/sdram.sv)
 van NeoGeo_MiSTer onderzocht. Hun timing is niet die van D20.
@@ -17,9 +18,10 @@ print en belasting van beide sockets. Zelfs de terugweg met 2 ns klokverschil
 houdt 29,525 − 18 − 2 − 3 = **6,525 ns** over. Die begroting en de
 pinproef volstaan voor de emulatie; het is geen productiecertificering.
 
-## Reproduceren
+## Historische proefopstelling
 
-Vanaf de root, met Icarus Verilog 12 (getest: Debian 12.0-3) en vvp:
+Onderstaande commando’s horen uitsluitend bij Git-revisie `9acc5562a`,
+waarop deze proef nog in de boom stond. Vanaf de root, met Icarus Verilog 12 (getest: Debian 12.0-3) en vvp:
 
 ```sh
 npm run test:exec -- make -C hardware check-apu-d20

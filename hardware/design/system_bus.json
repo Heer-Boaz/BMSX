@@ -1,8 +1,8 @@
 {
-  "scope": "Physical SYS transport and U1/U4 ownership proposal. Programmer-visible register contracts remain in Books I-III.",
+  "scope": "Physical SYS transport proposal. U4 bus ownership describes the retired hardware study, not the current emulator or RTL.",
   "clock_hz": 33868800,
   "word_bits": 32,
-  "metadata": "HEADER AD retains all 32 bits. Current CORE/APU producers send raw BusSignals in bits7:0 and zero bits31:8; BUS_FAULT_ACCESS is a separate internal word.",
+  "metadata": "HEADER AD retains all 32 bits. The CORE producer sends raw BusSignals in bits7:0 and zero bits31:8; BUS_FAULT_ACCESS is a separate internal word.",
   "header_be_n": {
     "15": "Normal operation",
     "14": "U7 INPUT reserve/query: fullword read of 0800011C, no architectural register access",
