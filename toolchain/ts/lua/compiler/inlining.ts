@@ -9,6 +9,7 @@ export type InlineCandidate = {
 	readonly id: string;
 	readonly owner: string;
 	readonly cost: number;
+	readonly ownCost: number;
 	readonly slots: number;
 };
 
@@ -28,7 +29,9 @@ export class InlineBudget {
 		if (source.cost > (inLoop ? 96 : 48) || source.cost > this.remaining || this.applications === 0
 			|| base + source.slots > MAX_FUNCTION_SLOTS || sites.length >= 8
 			|| source.id === caller || inlineCallChainContainsFunction(sites, source.id)) return false;
-		this.remaining -= source.cost;
+		// Check the expanded body against both limits, but charge its nested
+		// applications when the caller emits them, not twice.
+		this.remaining -= source.ownCost;
 		this.applications--;
 		return true;
 	}

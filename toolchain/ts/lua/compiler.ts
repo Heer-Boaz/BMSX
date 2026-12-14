@@ -1117,6 +1117,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private initializers?: LocalInitializers;
 	private inline?: InlineFrame & { readonly source: FunctionSource };
 	private budget?: InlineBudget;
+	private inlinedWords = 0;
 	private requiresFrame = false;
 	private environment: SourceEnvironment;
 
@@ -1349,7 +1350,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		return {
 			body: source, id: this.protoId, owner: this.parent!.protoId, environment: this.environment,
-			cost: physical ? Infinity : this.code.length, slots: this.maxStack, constants,
+			cost: physical ? Infinity : this.code.length, ownCost: this.code.length - this.inlinedWords,
+			slots: this.maxStack, constants,
 			resultCount: fixedOne ? 1 : source.resultCount,
 		};
 	}
@@ -5221,8 +5223,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.environment = source.environment;
 		this.initializers = undefined;
 		this.localCount = this.tempTop;
+		const bodyStart = this.code.length;
 		this.emitBoundBody(source.body, source.environment.semantics.locations.range(fn.span));
 		if (count && source.body.completion !== LuaCompletion.None) this.emitLoadNil(target, count);
+		// The outermost body covers its descendants. Actuals above belong to the caller.
+		if (!caller) this.inlinedWords += this.code.length - bodyStart;
 		for (const exit of frame.exits) this.patchJump(exit, this.code.length);
 		this.localCount = locals;
 		this.tempTop = Math.max(top, target + count);
