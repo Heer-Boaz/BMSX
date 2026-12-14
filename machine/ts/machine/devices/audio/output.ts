@@ -21,7 +21,7 @@ export class ApuOutputMixer {
 		}
 	}
 
-	private steadyFrames(s: AudioControllerState, frames: number): number {
+	public steadyFrames(s: AudioControllerState, frames: number): number {
 		let count = Math.min(frames, 128);
 		if (s.music.count) count = Math.min(count, toSignedWord(s.musicWords[3 * s.music.head] - s.sampleSequence));
 		if (s.live.count) count = Math.min(count, toSignedWord(s.liveWords[3 * s.live.head] - s.sampleSequence));

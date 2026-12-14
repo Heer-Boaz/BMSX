@@ -253,7 +253,13 @@ export class AudioController {
 		if (s.alarmArmed && (r[10] & 16)) {
 			frames = Math.min(frames, 1 + (toSignedWord(r[12] - s.sampleSequence)));
 		}
-		if (s.transfer.mode || ((r[10] & 79) && (s.active || s.music.count || s.live.count || s.ended || s.marked || s.late))) frames = 1;
+		if (s.transfer.mode) frames = 1;
+		else if (r[10] & 79) {
+			// Publish pending edges immediately. Otherwise the mixer already knows
+			// how far it can run before the next possible IRQ or command.
+			if (s.ended || s.marked || s.late || s.music.taken || s.live.taken || s.music.purge || s.live.purge) frames = 1;
+			else if ((s.active & ~s.paused) || s.music.count || s.live.count) frames = this.audioOutput.steadyFrames(s, frames);
+		}
 		const deadline = now + cyclesUntilBudgetUnits(this.cpuHz, 44100, s.sampleCarry, Math.max(1, frames));
 		this.scheduler.scheduleDeviceService(DEVICE_SERVICE_APU, deadline);
 	}

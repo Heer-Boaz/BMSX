@@ -130,10 +130,22 @@ void endInterruptAfterSustain() {
 	h.memory.writeMappedU32LE(IO_APU_IRQ_ENABLE, 1);
 	edge(h, 1);
 	edge(h, 2);
-	for (i64 n = 3; n <= 300; ++n) {
-		require(h.scheduler.nextDeadline() == n, "active END interrupt preserves CPU service boundaries");
-		edge(h, n);
-	}
+	h.scheduler.advanceTo(40);
+	require(!h.scheduler.hasDueTimer(), "stable sustain needs no intermediate service");
+	require(h.memory.readMappedU32LE(IO_APU_POS) == 39, "position read synchronizes inside the block");
+	h.memory.writeMappedU32LE(IO_APU_IRQ_ENABLE, 1 | 8);
+	h.memory.writeMappedU32LE(IO_APU_LIVE_TIME, 75);
+	h.memory.writeMappedU32LE(IO_APU_LIVE_DEST, 9);
+	h.memory.writeMappedU32LE(IO_APU_LIVE_DATA, 4096);
+	while (h.scheduler.nextDeadline() <= 76) edge(h, h.scheduler.nextDeadline());
+	require(!(h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_APU), "queue IRQ waits for publication");
+	require(h.scheduler.nextDeadline() == 77, "timed command shortens the service interval");
+	edge(h, 77);
+	require(h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_APU, "live queue low IRQ");
+	edge(h, 78);
+	h.memory.writeMappedU32LE(IO_APU_IRQ_PENDING, 8);
+	h.irq.acknowledge(IRQ_APU);
+	while (h.scheduler.nextDeadline() <= 300) edge(h, h.scheduler.nextDeadline());
 	require(!(h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_APU), "no interrupt before END publication");
 	require(h.scheduler.nextDeadline() == 301, "service on END publication edge");
 	edge(h, 301);

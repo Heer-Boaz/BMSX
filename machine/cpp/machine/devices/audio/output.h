@@ -16,8 +16,8 @@ public:
 	void rebind(AudioControllerState& s, Memory& memory);
 	void publish(AudioControllerState& s);
 	u32 render(AudioControllerState& s, Memory& memory, i64 frames);
-private:
 	u32 steadyFrames(const AudioControllerState& s, i64 frames) const;
+private:
 	std::array<ApuSource, 32> sources{};
 	ApuChanges changes;
 	static constexpr u32 blockSize = 128;
