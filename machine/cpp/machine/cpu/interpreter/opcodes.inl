@@ -661,6 +661,18 @@ DISPATCH_LABEL(CALL) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	++m_diagnosticOpcodeCounts.call;
 #endif
+	// Like fff_restv, return straight to the callee slot. Open
+	// arguments or a result range requiring padding use normal placement.
+	if (REGS.tag(OP_A) == ValueTag::BuiltinFunction && OP_B && OP_C <= 2 && REGS.containsRange(OP_A, OP_B)) {
+		const auto id = asBuiltinFunctionId(REG(OP_A));
+		if (auto scalar = SCALAR_BUILTINS[static_cast<size_t>(id)]) {
+			CHARGE_BUDGET(BUILTIN_CYCLES[static_cast<size_t>(id)]);
+			const Value result = scalar(*this, {REGS.slots() + OP_A + 1, OP_B - 1u});
+			if (OP_C != 1u) SET_REGISTER_FAST(OP_A, result);
+			if (!OP_C) FRAME.setTop(OP_A + 1);
+			DISPATCH_NEXT();
+		}
+	}
 	DISPATCH_CALL();
 }
 

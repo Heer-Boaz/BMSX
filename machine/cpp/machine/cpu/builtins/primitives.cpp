@@ -6,7 +6,7 @@
 #include "machine/cpu/builtins/string_library.h"
 #include "machine/cpu/values/value_arithmetic.h"
 #include "machine/cpu/values/value_comparison.h"
-#include "machine/cpu/values/value_length.h"
+#include "machine/cpu/builtins/scalar.h"
 #include "spec/blua32/builtin.h"
 #include "spec/blua32/machine_strings.h"
 
@@ -18,22 +18,13 @@ namespace bmsx {
 // Synchronous library primitives. The call site owns charging, transfers to
 // other activations and placement of results into the caller's window.
 void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out, int resultLimit) {
+	if (auto scalar = SCALAR_BUILTINS[static_cast<size_t>(id)]) {
+		out.push_back(scalar(*this, args));
+		return;
+	}
 	switch (id) {
 		case BuiltinFunctionId::Next:
 			runBuiltinNextValue(args[0], args[1], out);
-			break;
-		case BuiltinFunctionId::Type:
-			out.push_back(valueString(machineString(luaTypeName(valueTag(args[0])))));
-			break;
-		case BuiltinFunctionId::Abs: out.push_back(valueUnaryMath<OpCode::ABS>(args[0], m_stringPool)); break;
-		case BuiltinFunctionId::Floor: out.push_back(valueUnaryMath<OpCode::FLOOR>(args[0], m_stringPool)); break;
-		case BuiltinFunctionId::Ceil: out.push_back(valueUnaryMath<OpCode::CEIL>(args[0], m_stringPool)); break;
-		case BuiltinFunctionId::Round: out.push_back(valueUnaryMath<OpCode::ROUND>(args[0], m_stringPool)); break;
-		case BuiltinFunctionId::NumberType:
-			if (args.size() == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push_back(valueIsNumber(args[0])
-				? valueString(machineString(valueIsInteger(args[0]) ? MachineString::TypeInteger : MachineString::TypeFloat))
-				: valueNil());
 			break;
 		case BuiltinFunctionId::Metafield: {
 			const Value key = args[0], target = args[1];
@@ -50,12 +41,6 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (!isNil(table.metatableField(METATABLE_KEY))) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			table.setMetatableAddress(valueIsTable(metatable) ? valuePayload(metatable) : 0u);
 			out.push_back(target);
-			break;
-		}
-		case BuiltinFunctionId::ToInteger: {
-			if (args.empty()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			i32 integer;
-			out.push_back(libraryToInteger(args[0], m_stringPool, integer) ? valueInteger(integer) : valueNil());
 			break;
 		}
 		case BuiltinFunctionId::GetMetatable: {
@@ -191,24 +176,6 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (valueIsString(name)) out.push_back(name);
 			break;
 		}
-		case BuiltinFunctionId::ParseNumber:
-			out.push_back(valueIsString(args[0]) ? scanNumeral(m_stringPool.bytes(asStringId(args[0]))) : valueNil());
-			break;
-		case BuiltinFunctionId::RawEqual:
-			if (args.size() < 2) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push_back(valueBool(valuesEqual(args[0], args[1])));
-			break;
-		case BuiltinFunctionId::RawLen: {
-			const auto length = args.size() == 0 ? std::nullopt : measureValueLength(args[0], m_stringPool, &m_heap);
-			if (!length) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push_back(valueInteger(*length));
-			break;
-		}
-		case BuiltinFunctionId::AsString: {
-			const auto v = args[0];
-			out.push_back(valueIsString(v) ? v : valueNil());
-			break;
-		}
 		case BuiltinFunctionId::RandomSeed:
 		case BuiltinFunctionId::RandomDraw: {
 			const auto address = static_cast<u32>(integerOperand(args[0]));
@@ -283,6 +250,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		case BuiltinFunctionId::StringByte:
 		case BuiltinFunctionId::PCall:
 		case BuiltinFunctionId::XPCall:
+		default:
 			BMSX_UNREACHABLE(); // Direct result placement at the call site.
 	}
 }

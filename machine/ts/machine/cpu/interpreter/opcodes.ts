@@ -1,4 +1,5 @@
-import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
+import { SCALAR_BUILTINS } from '../builtins/scalar';
+import { BuiltinFunctionId, BUILTIN_CYCLES } from '../../../spec/blua32/builtin';
 import {
 	BC_ARITH_FIRST_KV, BC_ARITH_FIRST_VV, BC_COMPARE_EXPECTED, BC_COMPARE_FIRST_KV, BC_COMPARE_FIRST_VK,
 	BC_COMPARE_FIRST_VV, BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_COUNT, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST,
@@ -310,6 +311,17 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					} else if (op === Bc.CALL && a >= registers.capacity()) {
 						// A belongs to the current (possibly extended) window, not the backing stack.
 						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+					}
+					if (op === Bc.CALL && registers.getTag(a) === ValueTag.BuiltinFunction) {
+						const id = registers.getBuiltinFunctionId(a), b = instructionB(word), c = instructionC(word);
+						const scalar = SCALAR_BUILTINS[id];
+						if (scalar && b && c <= 2 && a + b <= registers.capacity()) {
+							cpu.instructionBudgetRemaining -= BUILTIN_CYCLES[id];
+							const result = scalar(cpu, registers, a + 1, b - 1);
+							if (c !== 1) registers.set(a, result);
+							if (!c) frame.top = a + 1;
+							break;
+						}
 					}
 					let enteredIndex = 0;
 					if (op === Bc.RET) {

@@ -1,5 +1,6 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/frames/frame_placement.h"
+#include "machine/cpu/builtins/scalar.h"
 
 #include <bit>
 #include "machine/cpu/frames/upvalue.h"

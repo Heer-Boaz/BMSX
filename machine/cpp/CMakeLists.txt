@@ -265,6 +265,7 @@ add_library(bmsx_core STATIC
 	machine/cpu/cpu.cpp
 	machine/cpu/global_bank.cpp
 	machine/cpu/builtins/primitives.cpp
+	machine/cpu/builtins/scalar.cpp
 	machine/cpu/builtins/table_join.cpp
 	machine/cpu/frames/call_state.cpp
 	machine/cpu/frames/closure.cpp

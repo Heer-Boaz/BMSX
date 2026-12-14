@@ -1,7 +1,8 @@
 import { allocateTemplateTable } from '../interpreter/table_ops';
+import { SCALAR_BUILTINS } from './scalar';
 import type { CPU } from '../cpu';
 import {
-	EMPTY_STRING, METATABLE_KEY, MachineString, NAME_KEY, PACK_COUNT_KEY, TO_STRING_KEY, luaTypeName, machineString,
+	EMPTY_STRING, METATABLE_KEY, NAME_KEY, PACK_COUNT_KEY, TO_STRING_KEY,
 } from '../../../spec/blua32/machine_strings';
 import { HASH_NODE_BYTES } from '../../../spec/blua32/table_format';
 import {
@@ -9,14 +10,14 @@ import {
 } from '../../../spec/blua32/value';
 import { formatFloatLiteral } from '../../../common/number_format';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
-import { integerOperand, valueUnaryMath } from '../values/value_arithmetic';
+import { integerOperand } from '../values/value_arithmetic';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
-import { libraryString, libraryInteger, libraryToInteger } from './string_library';
+import { libraryString, libraryInteger } from './string_library';
 import { putTable } from './join_buffer';
 import { LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_ITERATE_NON_TABLE } from '../../../spec/blua32/cop0';
-import { BuiltinFunctionId, unaryMathOperation } from '../../../spec/blua32/builtin';
+import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import {
-	valueTable, valueNil, valueInteger, valueToByteString, valuesEqual, valueString, valueBool, valueThread, isNil,
+	valueTable, valueNil, valueInteger, valueToByteString, valueString, valueBool, valueThread, isNil,
 	valueIsNaN, valueToInteger, valueTypeNameForLuaTag,
 } from '../values/value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
@@ -25,33 +26,15 @@ import type { BuiltinArgsView, BuiltinResults } from './builtin_values';
 // Synchronous library primitives. The call site owns charging, transfers to
 // other activations and placement of results into the caller's window.
 export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults, resultLimit: number): void {
+	const scalar = SCALAR_BUILTINS[id];
+	if (scalar) {
+		out.push(scalar(cpu, args.registers, args.base, args.length));
+		return;
+	}
 	switch (id) {
 		case BuiltinFunctionId.Next:
 			runBuiltinNextValue(cpu, args, out);
 			break;
-		case BuiltinFunctionId.Type:
-			out.push(valueString(machineString(luaTypeName(args.length > 0 ? args.registers.getTag(args.base) : ValueTag.Nil))));
-			break;
-		case BuiltinFunctionId.Abs:
-		case BuiltinFunctionId.Floor:
-		case BuiltinFunctionId.Ceil:
-		case BuiltinFunctionId.Round:
-			out.push(valueUnaryMath(unaryMathOperation(id)!, args.length ? args.registers.get(args.base) : valueNil(), cpu.stringPool));
-			break;
-		case BuiltinFunctionId.NumberType: {
-			if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const tag = args.registers.getTag(args.base);
-			out.push(tag === ValueTag.Integer || tag === ValueTag.Float
-				? valueString(machineString(tag === ValueTag.Integer ? MachineString.TypeInteger : MachineString.TypeFloat)) : valueNil());
-			break;
-		}
-		case BuiltinFunctionId.ToInteger: {
-			if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const v = args.registers.get(args.base);
-			const integer = libraryToInteger(v, cpu.stringPool);
-			out.push(integer === null ? valueNil() : valueInteger(integer));
-			break;
-		}
 		case BuiltinFunctionId.SetMetatable: {
 			const { registers, base, length } = args;
 			if (length !== 0 && registers.getTag(base) === ValueTag.RomTable) throw new LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
@@ -182,26 +165,6 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			if (named) out.push(name);
 			break;
 		}
-		case BuiltinFunctionId.ParseNumber: {
-			const v = args.length ? args.registers.get(args.base) : valueNil();
-			out.push(valueTag(v) === ValueTag.String ? cpu.stringPool.number(valuePayload(v)) : valueNil());
-			break;
-		}
-		case BuiltinFunctionId.RawEqual:
-			if (args.length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push(valueBool(valuesEqual(args.registers.get(args.base), args.registers.get(args.base + 1))));
-			break;
-		case BuiltinFunctionId.RawLen: {
-			const tag = args.length ? args.registers.getTag(args.base) : ValueTag.Nil;
-			if (tag === ValueTag.String) out.push(valueInteger(cpu.stringPool.byteLength(args.registers.getStringId(args.base))));
-			else if (tag === ValueTag.Table) out.push(valueInteger(cpu.gc.tables.length(args.registers.getPayload(args.base))));
-			else if (tag === ValueTag.RomTable) out.push(valueInteger(cpu.gc.tables.rom.length(args.registers.getPayload(args.base))));
-			else throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			break;
-		}
-		case BuiltinFunctionId.AsString:
-			out.push(args.length && args.registers.getTag(args.base) === ValueTag.String ? args.registers.get(args.base) : valueNil());
-			break;
 		case BuiltinFunctionId.RandomSeed:
 		case BuiltinFunctionId.RandomDraw: {
 			const { registers, base, length } = args;
