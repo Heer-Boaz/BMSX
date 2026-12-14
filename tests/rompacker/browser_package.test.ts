@@ -16,7 +16,7 @@ import { afterTest } from '../helpers/test_cleanup';
 
 const run = promisify(execFile);
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, target = 'cart') {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-browser-package-'));
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
 	const id = 'a'.repeat(64), store = join(root, 'store'), host = join(root, 'host');
@@ -45,14 +45,14 @@ async function fixture(t: TestContext) {
 		outputs: [{ file: 'system/bios.rom', digest: createHash('sha256').update(system).digest('hex') }],
 	};
 	const artifact: RomArtifact = {
-		id, systemId, target: 'cart', key: 'cart', inputs: 'cart-inputs',
+		id, systemId, target, key: 'cart', inputs: 'cart-inputs',
 		recipe: { domain: 'cart', debug: false, optLevel: 3, projectRoot: 'carts/cart', toolchain: 'test' },
 		outputs: [{ file: 'cart.rom', digest: createHash('sha256').update(cart).digest('hex') }],
 	};
 	await writeFile(join(systemDir, 'artifact.json'), JSON.stringify(bios));
 	await writeFile(join(artifactDir, 'artifact.json'), JSON.stringify(artifact));
 	await writeFile(join(host, 'engine.js'), '/* selected host */');
-	await writeFile(join(host, 'bmsx_icon.png'), Buffer.from([9]));
+	for (const icon of ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) await writeFile(join(host, icon), Buffer.from([9]));
 	await writeFile(join(host, PLAYER_MANIFEST), JSON.stringify({ name: 'BMSX', short_name: 'BMSX', start_url: './', scope: './' }));
 	await writeFile(join(host, 'player.template.html'), '<title>{{BMSX_TITLE}}</title><body data-default-rom="{{BMSX_CARTRIDGE}}" data-system-rom="{{BMSX_SYSTEM_ROM}}">');
 	await writeFile(join(host, 'player.input-trace.template.html'), '<title>{{BMSX_TITLE}}</title><body data-default-rom="{{BMSX_CARTRIDGE}}" data-system-rom="{{BMSX_SYSTEM_ROM}}"><div id="player-surface"></div>'
@@ -60,6 +60,23 @@ async function fixture(t: TestContext) {
 	await writeFile(join(host, PLAYER_INPUT_TRACE_SCRIPT), '/* selected early input observer */');
 	const args = ['--import', 'tsx', 'scripts/products/deploy_builder.ts', '--artifact', id, '--store-dir', store, '--host-dir', host];
 	return { root, id, args, title, cart, system };
+}
+
+for (const target of ['2025', 'nemesis_s']) {
+	test(`browser package uses ${target} artwork for home screen and manifest icons`, async t => {
+		const { root, args } = await fixture(t, target);
+		const output = join(root, 'player');
+		await run(process.execPath, [...args, '--output-dir', output]);
+		const receipt = JSON.parse(await readFile(join(output, 'package.json'), 'utf8'));
+		for (const size of [180, 192, 512]) {
+			const file = size === 180 ? 'apple-touch-icon.png' : `icon-${size}.png`;
+			const bytes = await readFile(join(output, file));
+			assert.deepEqual(bytes, await readFile(join('deploy/icons', target, file)));
+			assert.equal(bytes.readUInt32BE(16), size);
+			assert.equal(bytes.readUInt32BE(20), size);
+			assert.ok(receipt.host.some((asset: { file: string }) => asset.file === file));
+		}
+	});
 }
 
 test('input trace is an explicit package asset loaded before the same selected engine', async t => {
@@ -103,7 +120,7 @@ for (const split of [false, true]) {
 		for (const selected of receipt.host) {
 			assert.equal(createHash('sha256').update(await readFile(join(output, selected.file))).digest('hex'), selected.digest);
 		}
-		if (split) assert.deepEqual((await readdir(output)).sort(), ['bmsx_icon.png', 'engine.js', 'index.html', PLAYER_MANIFEST, 'package.json'].sort());
+		if (split) assert.deepEqual((await readdir(output)).sort(), ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'engine.js', 'index.html', PLAYER_MANIFEST, 'package.json'].sort());
 		assert.deepEqual(await readdir(join(media, 'system')), ['bios.rom']);
 	});
 }

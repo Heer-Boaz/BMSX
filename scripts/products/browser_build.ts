@@ -4,6 +4,7 @@ import { build } from 'esbuild';
 import { glsl } from 'esbuild-plugin-glsl';
 
 import { assertPlayerBundleBoundary, assertStudioBundleBoundary } from '../analysis/product_bundle_boundary';
+import { BROWSER_ICONS } from './browser_icons';
 import { expandBrowserKeyboardTemplate } from './browser_keyboard';
 import { applyTemplateValues } from './html_template';
 import { PLAYER_CARTRIDGE_SLOT, PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, PLAYER_SYSTEM_ROM_SLOT, PLAYER_TITLE_SLOT } from './player_page';
@@ -208,6 +209,7 @@ async function writeBrowserManifest(file: string, title: string, shortName: stri
 		.replace('#short_name', shortName)
 		.replace('#start_url', startUrl);
 	await writeFile(`./dist/${file}`, manifest);
+	for (const icon of BROWSER_ICONS) await copyFile(`./hosts/browser/res/icons/${icon}`, `./dist/${icon}`);
 }
 
 export async function buildBrowserPlayerPackage(options: BrowserPackageOptions): Promise<void> {
@@ -234,7 +236,6 @@ export async function buildBrowserPlayerPackage(options: BrowserPackageOptions):
 		inputs, PLAYER_TITLE_SLOT, PLAYER_MANIFEST, javascriptProductFilename('browser-player', options.debug), PLAYER_CARTRIDGE_SLOT, PLAYER_SYSTEM_ROM_SLOT, '',
 		`<script src="${PLAYER_INPUT_TRACE_SCRIPT}" crossorigin="anonymous"></script>`,
 	));
-	await copyFile('./hosts/browser/res/bmsx.png', './dist/bmsx_icon.png');
 	await writeBrowserManifest(PLAYER_MANIFEST, options.title, options.shortName, './');
 }
 

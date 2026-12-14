@@ -6,6 +6,7 @@ import { parseCartridgePackage } from '../../machine/ts/rompack/image';
 import { DEFAULT_BUILD_STORE, RomArtifactStore } from '../rompacker/artifacts';
 import { createCliUi } from '../lib/cli_ui';
 import { PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, renderPlayerManifest, renderPlayerPage } from './player_page';
+import { BROWSER_ICONS, CARTRIDGE_ICONS } from './browser_icons';
 import { pushPagesMedia } from './pages_media';
 import { javascriptProductFilename } from './targets';
 
@@ -44,8 +45,10 @@ async function main(): Promise<void> {
 		const cartRomUrl = mediaBaseUrl === undefined ? cartRom : new URL(cartRom, mediaBaseUrl).href;
 		const script = javascriptProductFilename('browser-player', debug), template = `player${values['input-trace'] ? '.input-trace' : ''}${debug ? '.debug' : ''}.template.html`;
 		// Retain selected host bytes before writing anything to the output. All are part of the package receipt.
-		const hostFiles = await Promise.all([script, template, PLAYER_MANIFEST, 'bmsx_icon.png',
+		const hostFiles = await Promise.all([script, template, PLAYER_MANIFEST,
 			...(values['input-trace'] ? [PLAYER_INPUT_TRACE_SCRIPT] : [])].map(async file => ({ file, bytes: await readFile(join(host, file)) })));
+		const iconDir = CARTRIDGE_ICONS.get(artifact.target) ?? host;
+		for (const file of BROWSER_ICONS) hostFiles.push({ file, bytes: await readFile(join(iconDir, file)) });
 		await mkdir(stage, { recursive: true });
 		try {
 			await store.export(system, mediaOutput);
