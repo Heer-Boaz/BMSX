@@ -7,7 +7,7 @@
 			"target": "2025",
 			"code": "CLV-S-DETBA",
 			"title": "pietsona",
-			"icon": "carts/2025/res/titel@atlas=monday.png"
+			"icon": "carts/2025/res/titel@atlas=title.png"
 		},
 		{
 			"target": "nemesis_s",
