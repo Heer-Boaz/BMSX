@@ -8,7 +8,6 @@ local sample_sequence<const>: *word = apu.sample_sequence
 local announcements<const> = require('content/announcements')
 local slide<const> = announcements.slide
 local cues<const> = require('audio/field_cues')
-local expressions<const> = require('content/captain_reactions')
 local s16<const> = require('game/words').signed16
 
 local panel<const> = function(channel)
@@ -29,23 +28,6 @@ local flags<const> = function(s)
 	local next<const> = s.flag_fraction+0x2492
 	if next>=65536 then s.flag=(s.flag+2)%3 end
 	s.flag_fraction=next&65535
-end
-
--- The portrait belongs to the seat, not the currently controlled actor.
--- The same channel follows the captain on the field and the result card.
-local portrait<const> = function(timelines,pad,expression)
-	if pad.face==expression then
-		if expression~='idle' then timelines:advance(pad.portrait_channel) end
-		return
-	end
-	pad.face=expression
-	if expression=='idle' then
-		timelines:stop(pad.portrait_channel)
-		pad.portrait=pad.member
-	else
-		timelines:register(pad.portrait_channel,expressions[expression][pad.member])
-		timelines:play(pad.portrait_channel,pad.portrait_play)
-	end
 end
 
 local clock<const> = function(s)
@@ -110,4 +92,4 @@ local award<const> = function(match,tick)
 	match.state_machines:dispatch('goal_scored')
 end
 
-return {portrait=portrait,new=new,flags=flags,clock=clock,opening=opening,award=award}
+return {new=new,flags=flags,clock=clock,opening=opening,award=award}

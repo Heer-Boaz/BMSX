@@ -1,3 +1,4 @@
+local portrait<const> = require('game/captain_portrait')
 local cues<const> = require('audio/field_cues')
 local apu<const> = require('cartlib/apu')
 local sample_sequence<const>: *word = apu.sample_sequence
@@ -53,9 +54,9 @@ local register_states<const> = function(states)
 			for i = 1, #card.panels do
 				local row<const> = card.panels[i]
 				if row.face_on then
-					score.portrait(timelines, row.pad, row.expression)
-				elseif row.visible and timelines:get(row.pad.portrait_channel).playing then
-					timelines:stop(row.pad.portrait_channel)
+					portrait.update(timelines, row.pad, row.expression)
+				elseif row.visible then
+					portrait.update(timelines, row.pad, 'idle')
 				end
 			end
 			if card.reveal < 224 then score.flags(self.score) end

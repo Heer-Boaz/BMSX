@@ -1,3 +1,4 @@
+local portrait<const> = require('game/captain_portrait')
 local progression<const> = require('cartlib/progression')
 local clock<const> = require('cartlib/clock')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
@@ -29,6 +30,7 @@ local referee<const> = require('actors/referee/referee')
 local score<const> = require('game/score')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local penalties<const> = require('game/penalties')
+local goal_presentation<const> = require('game/goal_presentation')
 local goal_sequence<const> = require('game/goal_sequence')
 local celebration<const> = require('actors/celebration/director')
 local restart<const> = require('game/goal_restart')
@@ -128,7 +130,7 @@ function fixture:onspawn()
 	for i=1,22 do self.players[i]=members[i] end
 	for side=0,1 do
 		local team<const> = self.teams[side]
-		self.score.panels[side].coach=team.coach
+		goal_presentation.bind_coach(self.timelines, self.score.panels[side], team.coach)
 		team.goalkeeper=self.players[side*11+11]
 	end
 	for i=1,22 do
@@ -225,7 +227,7 @@ function fixture.advance(match,keys)
 	score.flags(match.score)
 	for port=0,1 do
 		local controller<const> = match.cup.pads[port]
-		if controller.actor then score.portrait(match.timelines,controller,controller.captain.face) end
+		if controller.actor then portrait.update(match.timelines,controller,controller.captain.face) end
 	end
 	if match.special then special.advance(match) end
 	if match.phase==match_phase.goal_celebration then return restart.advance(match) end

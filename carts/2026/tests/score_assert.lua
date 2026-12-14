@@ -1,3 +1,4 @@
+local portrait<const> = require('game/captain_portrait')
 require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
@@ -6,6 +7,39 @@ local clock<const> = require('cartlib/clock')
 local score<const> = require('game/score')
 
 return {kind='unit',tests={
+	captain_changes_expression = function()
+		local match<const> = field_entry(cup.new(0x13, 3, 0), 6, 1, 3, 0)
+		local pad<const> = match.cup.pads[0]
+		portrait.update(match.timelines, pad, 'hit')
+		assert(pad.portrait == 35)
+		portrait.update(match.timelines, pad, 'knockdown')
+		assert(pad.portrait == 11, 'knockdown reused hit')
+		portrait.update(match.timelines, pad, 'idle')
+		assert(pad.portrait == 3)
+		portrait.update(match.timelines, pad, 'win')
+		assert(pad.portrait == 67, 'result card did not start on the second drawing')
+		for i = 1, 4 do portrait.update(match.timelines, pad, 'win') end
+		assert(pad.portrait == 75)
+		portrait.update(match.timelines, pad, 'loss')
+		assert(pad.portrait == 115)
+	end,
+	coaches_change_with_lead = function()
+		local m<const> = field_entry(cup.new(0x13, 0, 0), 6, 1, 3, 0)
+		local home<const>, away<const> = m.score.panels[0], m.score.panels[1]
+		m.owner, m.ball.x = m.players[16], 0x1a10 << 16
+		for lead = 1, 3 do
+			score.award(m, 0x13b8)
+			for i = 1, 200 do
+				m.state_machines:update_clock(clock.gameplay)
+				if home.frame ~= -1 then break end
+			end
+			local home_pose<const> = lead == 1 and 13 or lead == 2 and 4 or 10
+			assert(home.frame == 16 * home.coach + home_pose, 'conceding coach at lead '..lead)
+			assert(away.frame == 16 * away.coach + (lead == 1 and 1 or 7), 'scoring coach at lead '..lead)
+			for i = 1, 100 do m.state_machines:update_clock(clock.gameplay) end
+			assert(home.frame == -1 and away.frame == -1)
+		end
+	end,
 	french_net_and_screen_tasks=function()
 		-- 7c82: the ball at the end of the actual scoring tick, before
 		-- its next integration. No next position, collision or frame is fed in.

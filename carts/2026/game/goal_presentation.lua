@@ -9,6 +9,13 @@ local clips<const> = require('content/goal_presentation')
 local cues<const> = require('audio/field_cues')
 local s16<const> = require('game/words').signed16
 
+local bind_coach<const> = function(timelines, panel, coach)
+	panel.coach = coach
+	for i = 1, #reactions.clips do
+		panel.playback = timelines:register(panel.channel, reactions.clips[i])
+	end
+end
+
 -- The bench responds immediately. The same reaction drives the later close-up.
 local cast<const> = function(match)
 	local score<const> = match.score
@@ -31,8 +38,8 @@ end
 local show_panels<const> = function(match)
 	for side=0,1 do
 		local panel<const> = match.score.panels[side]
-		match.timelines:register(panel.channel,reactions.clips[panel.action])
-		panel.playback=match.timelines:play(panel.channel,panel.play)
+		panel.play.def = reactions.clips[panel.action]
+		match.timelines:play(panel.channel, panel.play)
 	end
 end
 
@@ -146,4 +153,4 @@ local kickoff<const> = {
 	end,
 }
 
-return { celebration = celebration, kickoff = kickoff }
+return { bind_coach = bind_coach, celebration = celebration, kickoff = kickoff }
