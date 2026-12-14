@@ -11,9 +11,27 @@ R"(
 		ldrd r0, [r9, r11]
 		ldr ip, [r8, #run_ram]
 		cmp r1, #tag_table
+		.if \store
 		bne .Larm_done
+		.else
+		bne .Larm_read_rom
+		.endif
 		ubfx r0, r0, #2, #20
 		add r11, ip, r0, lsl #2
+		.endm
+
+		.macro string_chain index, miss
+1:		add r0, \index, \index, lsl #1
+		add r0, ip, r0, lsl #3
+		ldrd r2, [r0, #node_key]
+		cmp r3, #tag_string
+		cmpeq r2, r1
+		beq 2f
+		ldr \index, [r0, #node_next]
+		cmp \index, #0
+		bge 1b
+		b \miss
+2:
 		.endm
 
 		// Find the complete string key, following signed node indices.
@@ -37,17 +55,7 @@ R"(
 		ubfx r3, r3, #2, #20
 		and \index, \index, r1, lsr #string_shift
 		add ip, ip, r3, lsl #2
-1:		add r0, \index, \index, lsl #1
-		add r0, ip, r0, lsl #3
-		ldrd r2, [r0, #node_key]
-		cmp r3, #tag_string
-		cmpeq r2, r1
-		beq 2f
-		ldr \index, [r0, #node_next]
-		cmp \index, #0
-		bge 1b
-		b \miss
-2:
+		string_chain \index, \miss
 		.endm
 
 		// BC_TGETV / BC_TSETV. BLua indexes its array from one.
@@ -100,11 +108,12 @@ R"(
 		ldrd r2, [r0]
 		.endif
 4:		tst r3, #255
-		bne 5f
+		bne .Larm_\name\()_place
 		ldr ip, [r11, #tab_meta]
 		cmp ip, #0
 		bne .Larm_done
-5:		add r10, r9, r10, lsl #3
+.Larm_\name\()_place:
+		add r10, r9, r10, lsl #3
 		.if \self
 		lsr r11, lr, #24
 		lsl r11, r11, #3
@@ -119,6 +128,56 @@ R"(
 		read_slot GETT
 		read_slot GETI, 0, 0, 1
 		.purgem read_slot
+
+		// Static tables have no metatable. Values and nodes follow the
+		// record header in ROM; there is no RAM table or lookup cache.
+.Larm_read_rom:
+		cmp r1, #tag_rom_table
+		bne .Larm_done
+		rom_record r0, r11
+		uxtb r0, lr
+		ubfx r1, lr, #16, #8
+		ldr r2, [r11, #rom_array]
+		add ip, r11, #rom_header
+		cmp r0, #get_immediate
+		beq .Larm_rom_array
+		cmp r0, #get_index
+		beq .Larm_rom_key
+		ldr r3, [r5, #code_k]
+		ldr r1, [r3, r1, lsl #3]
+		b .Larm_rom_field
+.Larm_rom_key:
+		lsl r3, r1, #3
+		ldrd r0, [r9, r3]
+		cmp r1, #tag_string
+		moveq r1, r0
+		beq .Larm_rom_field
+		// Non-integer and sparse keys need the canonical hash.
+		cmp r1, #tag_int
+		bne .Larm_done
+		mov r1, r0
+.Larm_rom_array:
+		sub r1, r1, #1
+		cmp r1, r2
+		bhs .Larm_done
+		lsl r1, r1, #3
+		ldrd r2, [ip, r1]
+		b .Larm_GETI_place
+.Larm_rom_field:
+		add ip, ip, r2, lsl #3
+		ldr r0, [r11, #rom_hash]
+		subs r0, r0, #1
+		blo 3f
+		and r0, r0, r1, lsr #string_shift
+		string_chain r0, 3f
+		ldrd r2, [r0]
+		b 4f
+3:		mov r2, #0
+		mov r3, #0
+4:		uxtb ip, lr
+		cmp ip, #get_self
+		beq .Larm_SELF_place
+		b .Larm_GETFIELD_place
 
 		// The barrier test belongs before the store. A black table can
 		// require forward marking or a rescan; GcHeap owns that choice.
@@ -168,5 +227,6 @@ R"(
 		.purgem write_slot
 		.purgem table_base
 		.purgem field
+		.purgem string_chain
 		.purgem array
 )"

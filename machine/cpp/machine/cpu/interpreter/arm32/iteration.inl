@@ -39,7 +39,7 @@ R"(
 
 		// BC_ITERN: the cursor spans the array followed by the hash
 		// nodes. ITERL is a separate issue and may get the next grant.
-		// ROM traversal uses its own layout. A Lua iterator uses BC_CALL.
+		// ROM has inline parts but the same cursor and node layout.
 .Larm_ITERN:
 		add r10, r9, r10, lsl #3
 		ldrd r0, [r10, #-8]
@@ -47,7 +47,16 @@ R"(
 		cmp r1, #tag_key
 		bne .Larm_iterator_call
 		cmp r3, #tag_table
+		beq .Larm_iter_ram
+		cmp r3, #tag_rom_table
 		bne .Larm_done
+		rom_record r2, r11
+		ldr r1, [r11, #rom_array]
+		cmp r0, r1
+		bhs .Larm_iter_rom_nodes
+		add ip, r11, #rom_header
+		b .Larm_iter_array
+.Larm_iter_ram:
 		ldr ip, [r8, #run_ram]
 		ubfx r2, r2, #2, #20
 		add r11, ip, r2, lsl #2
@@ -57,6 +66,7 @@ R"(
 		ldr r2, [r11, #tab_values]
 		ubfx r2, r2, #2, #20
 		add ip, ip, r2, lsl #2
+.Larm_iter_array:
 		add ip, ip, r0, lsl #3
 1:		ldrd r2, [ip], #8
 		add r0, r0, #1
@@ -66,11 +76,20 @@ R"(
 		bne 5f
 		cmp r0, r1
 		blo 1b
+		ldrb r2, [r10, #-12]
+		cmp r2, #tag_table
+		beq 2f
+.Larm_iter_rom_nodes:
+		ldr r3, [r11, #rom_hash]
+		add ip, r11, #rom_header
+		add ip, ip, r1, lsl #3
+		b .Larm_iter_nodes
 2:		ldr ip, [r8, #run_ram]
 		ldr r2, [r11, #tab_nodes]
 		ldr r3, [r11, #tab_hash]
 		ubfx r2, r2, #2, #20
 		add ip, ip, r2, lsl #2
+.Larm_iter_nodes:
 		add r3, r1, r3
 		add r2, r1, r1, lsl #1
 		sub ip, ip, r2, lsl #3

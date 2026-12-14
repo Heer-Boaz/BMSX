@@ -16,7 +16,7 @@ R"(
 		ffunc Round
 		b .Larm_math_ROUND
 		ffunc RawLen
-		b .Larm_string_length
+		b .Larm_length
 
 		ffunc Type
 		ldr ip, [r8, #run_typeNames]

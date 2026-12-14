@@ -34,6 +34,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
 
 	// Dynamic string keys join the corresponding constant-key probe.
+	static_assert(BC_CYCLES[u8(Bc::GETI)] == BC_CYCLES[u8(Bc::GETT)]);
 	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::GETFIELD)]);
 	static_assert(BC_CYCLES[u8(Bc::SETT)] == BC_CYCLES[u8(Bc::SETFIELD)]);
 	static_assert(BC_CYCLES[u8(Bc::SETTK)] == BC_CYCLES[u8(Bc::SETFIELDK)]);
@@ -87,6 +88,13 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(name_integer, machineString(MachineString::TypeInteger));
 	EQU(name_float, machineString(MachineString::TypeFloat));
 	EQU(next_builtin, static_cast<int>(BuiltinFunctionId::Next));
+	EQU(get_index, u8(Bc::GETT));
+	EQU(get_immediate, u8(Bc::GETI));
+	EQU(get_self, u8(Bc::SELF));
+	EQU(rom_array, BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET);
+	EQU(rom_hash, BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET);
+	EQU(rom_border, BLUA32_TABLE_TEMPLATE_BORDER_OFFSET);
+	EQU(rom_header, BLUA32_TABLE_TEMPLATE_HEADER_SIZE);
 	EQU(tab_hash, static_cast<int>(TableHeader::Hash));
 	EQU(tab_nodes, static_cast<int>(TableHeader::HashStorage));
 	EQU(tab_array, static_cast<int>(TableHeader::Array));
@@ -159,6 +167,16 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 R"(
 		.purgem slot
 
+		// Private read of a published string or static table record.
+		.macro rom_record address, dest
+		cmp \address, #cart_base
+		ldrlo \dest, [r8, #run_bios]
+		ldrhs \dest, [r8, #run_cart]
+		subhs \address, \address, #cart_base
+		ldr \dest, [\dest, #span_data]
+		add \dest, \dest, \address
+		.endm
+
 		.macro canonical_nan
 		lsl ip, r0, #1
 		cmp ip, #0xff000000
@@ -190,6 +208,7 @@ R"(
 #include "machine/cpu/interpreter/arm32/memory.inl"
 #include "machine/cpu/interpreter/arm32/calls.inl"
 R"(
+		.purgem rom_record
 		.purgem canonical_nan
 		.purgem private_write
 		.purgem ins_next

@@ -14,24 +14,24 @@ R"(
 		lsl r11, r11, #3
 		ldrd r0, [r9, r11]
 		mov r11, #cost_LEN
-.Larm_string_length:
+.Larm_length:
 		cmp r1, #tag_string
+		beq 3f
+		cmp r1, #tag_rom_table
 		bne .Larm_done
-		// StringPool::readWord uses the private record port for RAM.
-		cmp r0, #ram_base
-		ldrlo ip, [r8, #run_bios]
+		rom_record r0, ip
+		ldr r0, [ip, #rom_border]
+		b 2f
+3:		cmp r0, #ram_base
 		blo 1f
 		cmp r0, #cart_base
-		ldrhs ip, [r8, #run_cart]
-		subhs r0, r0, #cart_base
 		bhs 1f
 		add r0, r0, #string_length
 		ubfx r0, r0, #2, #20
 		ldr ip, [r8, #run_ram]
 		ldr r0, [ip, r0, lsl #2]
 		b 2f
-1:		ldr ip, [ip, #span_data]
-		add ip, ip, r0
+1:		rom_record r0, ip
 		ldr r0, [ip, #string_length]
 2:		mov r1, #tag_int
 		result r11
