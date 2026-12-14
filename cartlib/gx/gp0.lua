@@ -63,6 +63,18 @@ local uv<const> = function(u, v)
 	return (u & 0x000000ff) | ((v & 0x000000ff) << 8)
 end
 
+-- A textured polygon latches the page, format and blend from UV1.
+-- Only a change outside those bits needs a preceding E1 command.
+local polygon_mode<const> = function(draw, mode)
+	local current<const> = draw.draw_mode
+	if current == mode then return end
+	if ((current ~ mode) & ~0x09ff) ~= 0 then
+		draw:mode(mode)
+	else
+		draw.draw_mode = mode
+	end
+end
+
 local uv_texpage<const> = function(u, v, draw_mode)
 	return (u & 0x000000ff) | ((v & 0x000000ff) << 8) | (draw_mode << 16)
 end
@@ -129,6 +141,7 @@ return {
 	projected_xy = projected_xy,
 	drawing_offset_word = drawing_offset_word,
 	uv = uv,
+	polygon_mode = polygon_mode,
 	uv_texpage = uv_texpage,
 	uv_clut = uv_clut,
 	direct16_draw_mode = direct16_draw_mode,

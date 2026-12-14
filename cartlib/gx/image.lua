@@ -16,7 +16,8 @@ function image.draw_source_rect(address, draw, source_x, source_y, width, height
 	local v = (source.uv0 >> 8) + source_y
 	if (flip_flags & 1) ~= 0 then u = u + width - 1 end
 	if (flip_flags & 2) ~= 0 then v = v + height - 1 end
-	draw:mode(page.mode | blend_mode | (flip_flags << 12))
+	local mode<const> = page.mode | blend_mode | (flip_flags << 12)
+	if mode ~= draw.draw_mode then draw:mode(mode) end
 	local index<const> = draw.word_count
 	local words<const>: *word = draw.words
 	if (color & 0x00ffffff) == 0x00ffffff then
@@ -42,7 +43,7 @@ function image.draw_quad(address, draw,
 	local page<const>: *gx_page = source.page
 	local u<const>, v<const> = source.uv0 & 255, source.uv0 >> 8
 	local mode<const> = page.mode | blend_mode
-	draw:mode(mode)
+	gp0.polygon_mode(draw, mode)
 	local index<const> = draw.word_count
 	local words<const>: *word = draw.words
 	if (color & 0x00ffffff) == 0x00ffffff then

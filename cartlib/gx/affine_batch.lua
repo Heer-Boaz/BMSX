@@ -36,7 +36,7 @@ local emit_quad<const> = function(draw, address, x, y, ax, ay, bx, by, command)
 	local source<const>: *gx_image = address
 	local page<const>: *gx_page = source.page
 	local draw_mode<const> = page.mode
-	if draw_mode ~= draw.draw_mode then draw:mode(draw_mode) end
+	gp0.polygon_mode(draw, draw_mode)
 	write_quad(draw, x, y, ax, ay, bx, by, command,
 		source.uv0 | page.clut, source.uv1 | (draw_mode << 16), source.uv2, source.uv3)
 end
@@ -86,7 +86,7 @@ function affine_batch.glyph_rows(draw, glyphs, x_offsets, first, last, visible_h
 		local source<const>: *gx_image = glyphs[glyph_index]
 		local page<const>: *gx_page = source.page
 		local draw_mode<const> = page.mode
-		if draw_mode ~= draw.draw_mode then draw:mode(draw_mode) end
+		gp0.polygon_mode(draw, draw_mode)
 		local index<const> = draw.word_count
 		local packet<const>: *affine_textured_quad_packet = draw.words + index * sizeof(word)
 		local offset<const> = x_offsets[glyph_index]
@@ -126,7 +126,7 @@ function affine_batch.repeated_image(draw, address, first, last, step_x, step_y,
 	local x, y = ox + first*dx, oy + first*dy
 	local page<const>: *gx_page = source.page
 	local mode<const> = page.mode
-	if mode ~= draw.draw_mode then draw:mode(mode) end
+	gp0.polygon_mode(draw, mode)
 	local uv0<const>, uv1<const> = source.uv0 | page.clut, source.uv1 | (mode << 16)
 	local uv2<const>, uv3<const> = source.uv2, source.uv3
 	for _ = first, last do

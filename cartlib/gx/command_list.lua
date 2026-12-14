@@ -282,8 +282,9 @@ end
 -- Page-local UV words and one admitted Direct16 page. Stream seven-word
 -- packets through retained storage without face objects or transport padding.
 function draw_list:textured_triangle_words_batch(commands, xy0, xy1, xy2, uv0, uv1, uv2, order, first, last, draw_mode)
+	if first > last then return end
 	command_list.submit(self)
-	self:mode(draw_mode)
+	gp0.polygon_mode(self, draw_mode)
 	for index = first, last do
 		if self.word_count + 7 > self.word_capacity then command_list.submit(self) end
 		local at<const> = self.word_count
