@@ -23,7 +23,9 @@ local dismiss<const> = function(match,offender)
 		-- d108 replaces the formation role, not the goal/foul bytes at +18/+19.
 		offender.role,offender.lanes,offender.receivers=gone.role,gone.lanes,gone.receivers
 	end
-	gone.sent_off=true;gone.has_ball=false;gone.assignment,gone.card_task=nil,nil
+	-- The vacated slot may still be playing its last protest. Exit its
+	-- assignment before removing it from the field update order.
+	gone.state_machines:dispatch('sent_off')
 	for i=1,22 do
 		local p<const> = match.players[i]
 		if p.receiver==gone then p.receiver=nil end
@@ -55,7 +57,7 @@ local gather_protesters<const> = function(match)
 				if distance<=closest_distance then closest_distance,best=distance,teammate end
 			end
 		end
-		best.protest=n;best.assignment=restart;best.card_task=coroutine.wrap(best.protest_card)
+		best.state_machines:dispatch('join_protest', n)
 	end
 	return '/red/arrival'
 end
@@ -74,8 +76,7 @@ local issue_card<const> = function(match)
 	local offender<const> = restart.offender
 	tracking.lock, tracking.locked, tracking.offset_y = offender, true, 48
 	restart.closeup = true
-	offender.assignment = restart
-	offender.card_task = coroutine.wrap(offender.receive_card)
+	offender.state_machines:dispatch('receive_card')
 	match.referee.state_machines:dispatch('card_decided')
 	if restart.red then return '/red' end
 	-- 1af9c: FOUL begins on the decision, not on the card pose.

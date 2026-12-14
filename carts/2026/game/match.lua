@@ -299,7 +299,7 @@ function fixture.advance(match,keys)
 		local busy
 		local taking<const> = footballer.assignment
 		if footballer==receiver then busy=true
-		elseif taking then footballer:advance_assignment(match)
+		elseif taking then footballer.restart_director:update()
 		else busy=footballer:update(match,field_clock_tick) end
 		-- 6760/c73e: projected X feeds the next positioning decision.
 		-- cd46 slides draw on the ground even while their contact Z is 1.

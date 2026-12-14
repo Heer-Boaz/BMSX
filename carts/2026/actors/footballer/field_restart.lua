@@ -1,3 +1,4 @@
+local discipline<const> = require('actors/footballer/discipline')
 local restart_kind<const> = require('rules/restart_kind')
 local clips<const> = require('content/kick_poses')
 local possession<const> = require('services/possession')
@@ -178,10 +179,28 @@ local register<const> = function()
 	local align_kick<const> = approach('/turn_to_target')
 	library.register('field_restart',{
 		initial='available',
+		on = { sent_off = '/dismissed' },
 		states={
 			available={
 				entering_state=function(self) self.assignment=nil end,
-				on={take_restart='/appointed',join_wall='/wall_assigned'},
+				on = {
+					take_restart = '/appointed', join_wall = '/wall_assigned',
+					receive_card = '/card/summoned',
+					join_protest = function(player, _, position)
+						player.protest = position
+						return '/card/joining'
+					end,
+				},
+			},
+			card = {
+				entering_state = assigned,
+				states = discipline.states,
+				exiting_state = discipline.release,
+			},
+			dismissed = {
+				entering_state = function(self)
+					self.assignment, self.has_ball, self.sent_off = nil, false, true
+				end,
 			},
 			appointed={entering_state=assigned,update=begin},
 			wall_assigned={entering_state=assigned,update=free_kick.join_wall},

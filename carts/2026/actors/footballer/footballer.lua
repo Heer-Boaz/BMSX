@@ -3,7 +3,6 @@ local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local field_restart<const> = require('actors/footballer/field_restart')
-local discipline<const> = require('actors/footballer/discipline')
 local attack<const> = require('actors/footballer/attack')
 local ball_flags<const> = require('rules/ball_flags')
 local field_kit<const> = require('content/footballer_poses')
@@ -22,7 +21,6 @@ local s16<const> = require('game/words').signed16
 
 -- The twenty outfield slots share these methods, not mutable actor state.
 local footballer_actor<const> = {
-	receive_card=discipline.receive_card, protest_card=discipline.protest_card,
 	turn_toward=movement.turn, step_for_input=movement.move, step_for_ai=movement.run,
 	run_to_mark=movement.run_to_mark, face_restart=movement.face_restart,
 	enter_formation=movement.approach, set_ready_stance=movement.ready,
@@ -145,13 +143,6 @@ end
 
 -- One original field-player task resumes exactly once in slot order.
 -- The CPU and human controller share the same ongoing move and animation.
--- The assignment survives the whistle. A quick goal can move the match
--- to celebration while the taker still has a follow-through to finish.
-function footballer_actor:advance_assignment(match)
-	if self.card_task then self.card_task(self,match,self.assignment)
-	else self.restart_director:update() end
-end
-
 function footballer_actor:update(match,field_clock)
 	local ball<const> = match.ball
 	self.idle=0;self.stride=0;self.overlay=0;self.moving=false

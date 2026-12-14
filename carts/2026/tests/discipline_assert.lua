@@ -49,16 +49,17 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	local a<const> = m.players[3]
 	m.rng,m.referee.y=seed,0x1900<<16
 	a.x,a.y,a.facing=x,y,64
-	local step<const> = coroutine.wrap(a.receive_card)
+	m.set_piece = g
+	a.state_machines:dispatch('receive_card')
 	for i=1,ticks do
-		step(a,m,g)
+		a.restart_director:update()
 		if i==steps then assert(a.x==-0xb00 and a.y==0x18ff)
 		elseif i==steps+13 then assert(a.x==-0xb00 and a.y==0x1a7f)
 		elseif i==steps+25 then assert(a.x==-0xa01 and a.y==0x1b60)
 		elseif i==steps+117 then assert(a.x==15 and a.y==0x1b60) end
 	end
 	assert(not g.exited and a.x==final_x and a.y==0x1b60)
-	step(a,m,g)
+	a.restart_director:update()
 	assert(g.exited and g.exit_wait==hold)
 end
 
@@ -93,26 +94,42 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local player<const> = game.players[3]
 		local restart<const> = {raised=false,red=false}
 		player.facing,player.y=64,0x800
-		local receive<const> = coroutine.wrap(player.receive_card)
-		receive(player,game,restart)
+		game.set_piece = restart
+		player.state_machines:dispatch('receive_card')
+		player.restart_director:update()
 		restart.raised=true
 		-- Yellow opens once, then alternates the last two poses.
 		for _,graphic in ipairs({0x4d1,0x4d2,0x4d3,0x4d2,0x4d3}) do
 			for turn=1,9 do
-				receive(player,game,restart)
+				player.restart_director:update()
 				assert(player.graphic==graphic and player.layer2==0 and player.layer3==0)
 			end
 		end
 		restart.release_actor=true
-		receive(player,game,restart)
+		player.restart_director:update()
 		-- Red viewed from the opposite side holds the last pose.
 		player.facing,player.y=192,0x1800
-		local dismissed<const> = coroutine.wrap(player.receive_card)
 		restart.red,restart.release_actor=true,false
+		player.state_machines:dispatch('receive_card')
 		for turn=0,79 do
-			dismissed(player,game,restart)
+			player.restart_director:update()
 			assert(player.graphic==0x4db+math.min(3,turn//8))
 		end
+	end,
+	dismissal_interrupts_protest = function()
+		local game<const> = field_entry(cup.new(0x13, 0, 0), 6, 1, 3, 0)
+		local player<const>, referee<const> = game.players[3], game.referee
+		game.set_piece = { protesters = 1 }
+		referee.x, referee.y, referee.facing = 0, 0x1000 << 16, 0
+		player.x, player.y = 256, 0x1000 + 112
+		player.state_machines:dispatch('join_protest', 0)
+		assert(player.assignment == game.set_piece and game.set_piece.protesters == 1)
+		player.restart_director:update()
+		player.restart_director:update()
+		local reaction<const> = player.timelines:get('card_reaction')
+		assert(game.set_piece.protesters == 0 and reaction.playing)
+		player.state_machines:dispatch('sent_off')
+		assert(player.sent_off and not player.assignment and not reaction.playing)
 	end,
 	two_world_exits=function()
 		walk_exit(-0xaf3,0x11be,0x2000,0x17c8-0x1786,0x18fe-0x1786,0xd15,60)
@@ -128,6 +145,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local voices<const> = {3,5,4,3,5,4,3,6,0x4d,4}
 		-- Input-driven route before the scene migration (2ebe53d6c).
 		-- Cover the whole march off the field, not just the two card voices.
+		local cast_digest = 0x811c9dc5
 		local dismissal_tick
 		local spoken,sign_started=0,0
 		m:on({event='restart_voice',handler=function(owner,event,emitter,cue)
@@ -160,6 +178,18 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
 			end
 			local g<const> = m.set_piece
+			-- Track each participant in field-slot order, including the last
+			-- gesture after the official has released the group.
+			if g and g.red and not g.restart then
+				for slot = 1, 22 do
+					local player<const> = m.players[slot]
+					if player.assignment == g then
+						cast_digest = ((cast_digest ~ slot) * 16777619 ~ player.graphic) * 16777619
+						cast_digest = ((cast_digest ~ player.x) * 16777619 ~ player.y) * 16777619
+						cast_digest = (cast_digest ~ player.facing) * 16777619
+					end
+				end
+			end
 			-- The taker may keep the same AI lane after the restart. His
 			-- temporary approach mark must not replace its destination.
 			if g and g.restart and not taker then
@@ -181,6 +211,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				taker=nil
 				kicks=kicks+1;announced=0
 				if red then
+					assert(cast_digest == -1629407847, 'red-card participants vs f510ddf72: '..cast_digest)
 					local gone=0
 					for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
 					assert(yellow and yellows==2 and reds==1 and m.teams[0].dismissals==1 and gone==1 and m.cup.pads[0].fouls==3)
