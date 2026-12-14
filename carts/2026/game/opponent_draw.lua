@@ -35,81 +35,84 @@ local enter<const> = function(match)
 	draw.stop_buttons=stop_buttons
 	draw.next_round=progression.get(match,'round')
 	draw.cursor,draw.marker=0,0
-	match:on({event='draw_countries',handler=cup.draw_countries})
-	match:on({event='advance_flag',handler=advance_flag})
-	match:on({event='opponent_chime',handler=chime})
-	match:on({event='opponent_chosen',handler=choose})
-	match:on({event='end_draw_music',handler=music.band.stop})
-	local timelines<const> = match.timelines
-	timelines:register('draw_entrance',clips.entrance)
-	timelines:register('draw_brake',clips.brake)
-	timelines:register('draw_reveal',clips.reveal)
-	timelines:play('draw_entrance')
-end
-
-local entrance<const> = function(match)
-	if match.timelines:advance('draw_entrance').ended then
-		local draw<const> = match.result
-		draw.timer,draw.dwell=704,2
-		return '/opponent_select/spin'
-	end
-end
-
--- 20502: the marker is published one turn after the country name.
-local spin<const> = function(match)
-	local draw<const> = match.result
-	draw.marker=draw.cursor
-	draw.timer=draw.timer-1
-	if draw.timer==0 or draw.pressed&draw.stop_buttons~=0 then
-		sound.play(0x5f)
-		match.timelines:play('draw_brake',draw.dwell==2 and clips.full_step or nil)
-		return '/opponent_select/brake'
-	end
-	draw.dwell=draw.dwell-1
-	if draw.dwell==0 then
-		advance_flag(match)
-		draw.dwell=2
-	end
-end
-
-local brake<const> = function(match)
-	local draw<const> = match.result
-	draw.marker=draw.cursor
-	if match.timelines:advance('draw_brake').ended then
-		-- Draw the final distance only after braking, not on button-down.
-		draw.remaining_flags=1+(random(match)&3)
-		draw.dwell=8
-		return '/opponent_select/coast'
-	end
-end
-
-local coast<const> = function(match)
-	local draw<const> = match.result
-	draw.marker=draw.cursor
-	draw.dwell=draw.dwell-1
-	if draw.dwell~=0 then return end
-	advance_flag(match)
-	draw.remaining_flags=draw.remaining_flags-1
-	if draw.remaining_flags==0 then
-		match.timelines:play('draw_reveal')
-		return '/opponent_select/reveal'
-	end
-	draw.dwell=16
-end
-
-local reveal<const> = function(match)
-	local draw<const> = match.result
-	draw.marker=draw.cursor
-	if match.timelines:advance('draw_reveal').ended then return '/next_game' end
 end
 
 return {
-	initial='entrance',entering_state=enter,
-	states={
-		entrance={update=entrance},
-		spin={update=spin},
-		brake={update=brake},
-		coast={update=coast},
-		reveal={update=reveal},
+	initial = 'entrance',
+	entering_state = enter,
+	states = {
+		entrance = {
+			on = { draw_countries = cup.draw_countries },
+			timelines = {
+				draw_entrance = { def = clips.entrance, on_finished = '/opponent_select/spin' },
+			},
+			update = function(self)
+				self.timelines:advance('draw_entrance')
+			end,
+		},
+		spin = {
+			entering_state = function(self)
+				self.result.timer, self.result.dwell = 704, 2
+			end,
+			update = function(self)
+				local draw<const> = self.result
+				-- 20502: the marker follows the country name by one turn.
+				draw.marker = draw.cursor
+				draw.timer = draw.timer - 1
+				if draw.timer == 0 or draw.pressed & draw.stop_buttons ~= 0 then
+					return '/opponent_select/brake'
+				end
+				draw.dwell = draw.dwell - 1
+				if draw.dwell == 0 then
+					advance_flag(self)
+					draw.dwell = 2
+				end
+			end,
+		},
+		brake = {
+			on = { advance_flag = advance_flag },
+			timelines = {
+				draw_brake = { def = clips.brake, autoplay = false, on_finished = '/opponent_select/coast' },
+			},
+			entering_state = function(self)
+				sound.play(0x5f)
+				self.timelines:play('draw_brake', self.result.dwell == 2 and clips.full_step or nil)
+			end,
+			update = function(self)
+				self.result.marker = self.result.cursor
+				self.timelines:advance('draw_brake')
+			end,
+		},
+		coast = {
+			entering_state = function(self)
+				-- Draw the final distance only after braking, not on button-down.
+				self.result.remaining_flags = 1 + (random(self) & 3)
+				self.result.dwell = 8
+			end,
+			update = function(self)
+				local draw<const> = self.result
+				draw.marker = draw.cursor
+				draw.dwell = draw.dwell - 1
+				if draw.dwell ~= 0 then return end
+				advance_flag(self)
+				draw.remaining_flags = draw.remaining_flags - 1
+				if draw.remaining_flags == 0 then return '/opponent_select/reveal' end
+				draw.dwell = 16
+			end,
+		},
+		reveal = {
+			on = {
+				opponent_chime = chime,
+				opponent_chosen = choose,
+				end_draw_music = music.band.stop,
+			},
+			timelines = {
+				draw_reveal = { def = clips.reveal, on_finished = '/next_game' },
+			},
+			update = function(self)
+				self.result.marker = self.result.cursor
+				self.timelines:advance('draw_reveal')
+			end,
+		},
 	},
 }

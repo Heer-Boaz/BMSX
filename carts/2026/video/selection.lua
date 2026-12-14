@@ -30,7 +30,7 @@ local empty<const> = function(batch,cabinet,p,port)
 	if p.blink>=48 then
 		images.panel(batch,rom.image_prompt_credit_addr,x,168,56,8,0)
 		images.panel(batch,board.credits[cabinet.credits],x+56,168,8,8,0)
-	elseif cabinet.stage~=select.members then
+	elseif cabinet.director.current_id~='members' then
 		images.panel(batch,rom.image_prompt_just_addr,x+8,152,48,8,0)
 		images.panel(batch,rom.image_prompt_a_addr,x-8,160,64,8,0)
 		images.panel(batch,rom.image_prompt_minutes_addr,x,168,64,8,0)
@@ -54,7 +54,7 @@ local portraits<const> = function(batch,cabinet,unit,dy)
 			local graphic<const> = (chosen and faces.chosen or faces.preview)[member]
 			local clut
 			if chosen then
-				local kit<const> = cabinet.stage<select.countries and 40+member or data[p.cursor]
+				local kit<const> = (cabinet.director.current_id=='members' or cabinet.director.current_id=='change_board') and 40+member or data[p.cursor]
 				art.select_colors(port,member,p.dye,kit)
 				clut=art.banks[port==0 and 0x10f or 0x166]
 			end
@@ -66,7 +66,7 @@ end
 local people<const> = function(batch,cabinet,dy,unit)
 	frame(batch,rom.image_select_members_addr,64,32+dy,192,16,unit,0)
 	for i=0,7 do frame(batch,faces.icons[i],32+32*i,96+dy,32,48,unit,0) end
-	if cabinet.stage==select.opening then return end
+	if cabinet.director.current_id=='opening' then return end
 	for n=0,1 do
 		local i<const> = (n+cabinet.tick)&1
 		local p<const> = cabinet.ports[i]
@@ -95,8 +95,8 @@ local flags<const> = function(batch,cabinet,dy,unit)
 		if flash~=23 then fade=art.banks[0x17a+(22-flash)//2] end
 		frame(batch,board.flags[id],64+32*(i%6),56+24*(i//6)+dy,32,32,unit,0,fade)
 	end
-	if cabinet.stage==select.scroll then return end
-	if cabinet.stage==select.exit_zoom then count(batch,cabinet,dy,unit);return end
+	if cabinet.director.current_id=='change_board' then return end
+	if cabinet.director.current_id=='exit_zoom' then count(batch,cabinet,dy,unit);return end
 	local together<const> = a.paid and b.paid and a.cursor==b.cursor and a.wait==0 and b.wait==0
 	for port=0,1 do
 		local p<const> = cabinet.ports[port]
@@ -117,10 +117,11 @@ local flags<const> = function(batch,cabinet,dy,unit)
 end
 
 local draw<const> = function(batch,cabinet)
-	local exit<const> = cabinet.stage==select.exit_zoom
+	local scene<const> = cabinet.director.current_id
+	local exit<const> = scene=='exit_zoom'
 	if exit and cabinet.age>=76 then batch:rect(0,0,320,224,0xffe4e4e4);return end
 	images.background(batch,cabinet.tick)
-	if cabinet.stage==select.opening then
+	if scene=='opening' then
 		local zoom<const> = 0xfc02-math.min(63,cabinet.age)*0x3fe
 		people(batch,cabinet,0,65536//(256-(zoom>>8)))
 		return
@@ -139,17 +140,17 @@ local draw<const> = function(batch,cabinet)
 		local p<const> = cabinet.ports[port]
 		if not exit then
 			if not p.paid then empty(batch,cabinet,p,port)
-			elseif cabinet.stage~=select.scroll then images.panel(batch,board.seats[port],16+256*port,208,32,16,0) end
+			elseif scene~='change_board' then images.panel(batch,board.seats[port],16+256*port,208,32,16,0) end
 		end
 		local s<const> = cabinet.sparks[port]
 		local t<const> = cabinet.tick-s.born
 		if t<31 and not exit then
 			local step<const> = t<16 and 15-t or t-15
 			local radius<const> = 16-step
-			local y<const> = s.y-(cabinet.stage==select.scroll and shift or 0)
+			local y<const> = s.y-(scene=='change_board' and shift or 0)
 			images.panel(batch,board.sparks[glint[step]],s.x-radius,y-radius,radius*2,radius*2,0)
 		end
-		if p.sequence>=0 and cabinet.stage<=select.scroll then
+		if p.sequence>=0 and (scene=='members' or scene=='change_board') then
 			for i=0,1 do
 				local b<const> = p.bursts[i];local left<const> = b.until_tick-cabinet.tick-1
 				if left>=0 then

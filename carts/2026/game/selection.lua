@@ -8,153 +8,240 @@ local sound<const> = require('game/sound')
 local cells<const>: *u8 = rom.bin_ic_select_addr
 local offsets<const>: *u8 = cells+30
 local flares<const>: *u8 = cells+38
-local opening<const>,members<const>,scroll<const>,countries<const>,outro<const>,exit_zoom<const> = -1,0,1,2,3,4
+local motion<const> = require('content/selection_motion')
 
-local begin<const> = function(cabinet,start)
-	cabinet.stage=opening;cabinet.age=0;cabinet.timer=-1;cabinet.scroll=0;cabinet.velocity=0
-	cabinet.ports={};cabinet.sparks={[0]={due=0},{due=0}}
-	for port=0,1 do
-		local paid<const> = cabinet.credits>0 and start&(128<<(8*port))~=0
-		if paid then cabinet.credits=cabinet.credits-1 end
-		cabinet.ports[port]={paid=paid,member=-1,country=-1,cursor=port*7,wait=0,dx=0,dy=0,dye=0,
-			sequence=-1,remain=0,flash=0,blink=127,next_burst=0,bursts={[0]={until_tick=0},{until_tick=0}}}
-	end
-end
-
--- 1d46e and 1d450 run in this order on the cabinet scheduler. Their
--- random waits matter even between draws: 1f8d4 uses the very same word.
-local sparks<const> = function(cabinet)
-	for i=0,1 do
-		local s<const> = cabinet.sparks[i]
-		if cabinet.tick==s.due then
-			if cabinet.stage==exit_zoom then s.due=-1
-			else
-				local n<const> = random(cabinet)
-				s.x=320-(80+n%176);s.y=240-(192+(n>>12));s.born=cabinet.tick
-				local wait<const> = i==0 and (random(cabinet)&63) or (n>>4)&31
-				s.due=cabinet.tick+32+wait
-			end
+local join<const> = function(cabinet)
+	for port = 0, 1 do
+		local player<const> = cabinet.ports[port]
+		if not player.paid and cabinet.credits > 0 and cabinet.pressed & (128 << (8 * port)) ~= 0 then
+			player.paid = true
+			cabinet.credits = cabinet.credits - 1
 		end
 	end
 end
 
--- 1c1e6..1c21e. Each burst has its own sound, position and DBRA delay.
-local animate_member<const> = function(cabinet,p,port)
-	local k<const> = p.sequence
-	-- 1c98c: no member has three live bursts (39 ticks per burst).
-	local b<const> = p.bursts[p.next_burst];p.next_burst=p.next_burst~1
-	b.x=port==0 and 64-flares[k] or 256+flares[k]
-	b.y=224-flares[k+1];b.until_tick=cabinet.tick+39
-	p.wait=flares[k+2]+1;p.remain=p.remain-1;p.sequence=k+3
+-- 1d46e and 1d450 share their random stream with the opponent draw.
+local sparks<const> = function(cabinet)
+	for i = 0, 1 do
+		local spark<const> = cabinet.sparks[i]
+		if cabinet.tick == spark.due then
+			local roll<const> = random(cabinet)
+			spark.x = 240 - roll % 176
+			spark.y = 48 - (roll >> 12)
+			spark.born = cabinet.tick
+			local wait<const> = i == 0 and (random(cabinet) & 63) or (roll >> 4) & 31
+			spark.due = cabinet.tick + 32 + wait
+		end
+	end
+end
+
+-- 1c1e6..1c21e. Two alternating slots cover all overlapping 39-tick bursts.
+local animate_member<const> = function(cabinet, player, port)
+	local index<const> = player.sequence
+	local burst<const> = player.bursts[player.next_burst]
+	player.next_burst = player.next_burst ~ 1
+	burst.x = port == 0 and 64 - flares[index] or 256 + flares[index]
+	burst.y = 224 - flares[index + 1]
+	burst.until_tick = cabinet.tick + 39
+	player.wait = flares[index + 2] + 1
+	player.remain = player.remain - 1
+	player.sequence = index + 3
 	sound.play(0x2a)
 end
 
-local advance<const> = function(cabinet,pressed)
-	cabinet.age=cabinet.age+1
-	if cabinet.stage==opening then
-		-- 1d8ce continues to latch paid starts during the entry zoom.
-		for i=0,1 do
-			local p<const> = cabinet.ports[i]
-			if not p.paid and cabinet.credits>0 and pressed&(128<<(8*i))~=0 then
-				p.paid=true;cabinet.credits=cabinet.credits-1
-			end
-		end
-		if cabinet.age<66 then return end
-		cabinet.stage=members;cabinet.age=0;cabinet.timer=703
-		for i=0,1 do cabinet.sparks[i].due=cabinet.tick;cabinet.ports[i].wait=15 end
-	end
+local members<const> = function(cabinet)
 	sparks(cabinet)
-	if cabinet.stage==scroll then
-		-- 1bc68 / 1bce0 / 1bd06: the two playfields are 512 pixels apart.
-		if cabinet.age>=15 then
-			cabinet.velocity=cabinet.velocity+(cabinet.age<65 and 0x3465 or -0x3465)
-			cabinet.scroll=cabinet.scroll+cabinet.velocity
+	local done, active = 0, 0
+	for port = 0, 1 do
+		local player<const> = cabinet.ports[port]
+		local edge<const> = (cabinet.pressed >> (8 * port)) & 255
+		if not player.paid then
+			player.blink = (player.blink - 1) & 127
+			if cabinet.timer < 0 or cabinet.credits == 0 or edge & 128 == 0 then goto next_pad end
+			player.paid = true
+			cabinet.credits = cabinet.credits - 1
+			cabinet.timer = 703
+			player.wait = 15
 		end
-		if cabinet.age==112 then
-			cabinet.stage=countries;cabinet.age=0;cabinet.timer=703;cabinet.scroll=512<<16
-			for i=0,1 do local p<const> = cabinet.ports[i];p.cursor=i*5;p.wait=16;p.dx=0;p.dy=0 end
-		end
-		return
-	elseif cabinet.stage==outro then
-		if cabinet.age==29 then cabinet.stage=exit_zoom;cabinet.age=0;music.band.fade(*sample_sequence) end
-		return
-	elseif cabinet.stage==exit_zoom then
-		return cabinet.age==95
-	end
-	local member<const> = cabinet.stage==members
-	local done,active=0,0
-	for port=0,1 do
-		local p<const> = cabinet.ports[port]
-		local edge<const> = (pressed>>(8*port))&255
-		if not p.paid then
-			p.blink=(p.blink-1)&127
-			if member and cabinet.timer>=0 and cabinet.credits>0 and edge&128~=0 then
-				p.paid=true;cabinet.credits=cabinet.credits-1;cabinet.timer=703;p.wait=15
-			end
-		end
-		if not p.paid then goto next_pad end
-		active=active+1
-		if p.wait>0 then p.wait=p.wait-1;goto next_pad end
-		if member and p.member>=0 then
-			if p.remain>0 then animate_member(cabinet,p,port)
+		active = active + 1
+		if player.wait > 0 then
+			player.wait = player.wait - 1
+		elseif player.member >= 0 then
+			if player.remain > 0 then
+				animate_member(cabinet, player, port)
 			else
-				done=done+1
-				if edge&48~=0 and cabinet.timer>=0 then cabinet.timer=cabinet.timer&~63 end
+				done = done + 1
+				if edge & 48 ~= 0 and cabinet.timer >= 0 then cabinet.timer = cabinet.timer & ~63 end
 			end
-		elseif not member and p.country>=0 then
-			done=done+1
-		else
-			local old<const> = p.cursor
-			local x,y=0,0
-			if cabinet.timer>=0 then
-				if edge&8~=0 then x=1 elseif edge&4~=0 then x=-1
-				elseif not member then if edge&1~=0 then y=-1 elseif edge&2~=0 then y=1 end end
-			end
-			if x~=0 or y~=0 then
-				if member then p.cursor=(old+x)&7
-				elseif old%6+x>=0 and old%6+x<6 and old//6+y>=0 and old//6+y<5 then p.cursor=old+x+6*y end
-				if old~=p.cursor then p.dx=x;p.dy=y;p.wait=member and 6 or 9 end
-			elseif edge&48~=0 or cabinet.timer<0 then
-				if member then
-					p.member=old
-					local other<const> = cabinet.ports[1-port]
-					if other.member==old then p.dye=1-other.dye end
-					local k<const> = offsets[old];p.sequence=k+1;p.remain=flares[k]+1
-				else p.country=cells[old];p.flash=22;sound.play(0x2a) end
-			end
+		elseif cabinet.timer >= 0 and edge & 12 ~= 0 then
+			player.dx = edge & 8 ~= 0 and 1 or -1
+			player.cursor = (player.cursor + player.dx) & 7
+			player.wait = 6
+		elseif edge & 48 ~= 0 or cabinet.timer < 0 then
+			player.member = player.cursor
+			local other<const> = cabinet.ports[1 - port]
+			if other.member == player.member then player.dye = 1 - other.dye end
+			local index<const> = offsets[player.member]
+			player.sequence, player.remain = index + 1, flares[index] + 1
 		end
 		::next_pad::
 	end
-	if cabinet.timer>=0 and (member or done~=active) then cabinet.timer=cabinet.timer-1 end
-	if member then
-		if done==active and (active==2 or cabinet.timer<0) then cabinet.stage=scroll;cabinet.age=0 end
-	elseif done==active then
-		local flashing=false
-		for i=0,1 do
-			local p<const> = cabinet.ports[i]
-			if p.flash>0 then p.flash=p.flash-1;flashing=true end
-		end
-		if not flashing or cabinet.timer<0 then cabinet.stage=outro;cabinet.age=0 end
-	else
-		for i=0,1 do local p<const> = cabinet.ports[i];if p.flash>0 then p.flash=p.flash-1 end end
+	if cabinet.timer >= 0 then cabinet.timer = cabinet.timer - 1 end
+	return done == active and (active == 2 or cabinet.timer < 0)
+end
+
+local move_flag<const> = function(player, edge)
+	local x, y = 0, 0
+	if edge & 8 ~= 0 then x = 1
+	elseif edge & 4 ~= 0 then x = -1
+	elseif edge & 1 ~= 0 then y = -1
+	else y = 1 end
+	local column<const> = player.cursor % 6 + x
+	local row<const> = player.cursor // 6 + y
+	if column >= 0 and column < 6 and row >= 0 and row < 5 then
+		player.cursor = column + row * 6
+		player.dx, player.dy, player.wait = x, y, 9
 	end
+end
+
+local countries<const> = function(cabinet)
+	sparks(cabinet)
+	local done, flashing = true, false
+	for port = 0, 1 do
+		local player<const> = cabinet.ports[port]
+		if not player.paid then
+			player.blink = (player.blink - 1) & 127
+		elseif player.wait > 0 then
+			player.wait = player.wait - 1
+			done = false
+		elseif player.country < 0 then
+			done = false
+			local edge<const> = (cabinet.pressed >> (8 * port)) & 255
+			if cabinet.timer >= 0 and edge & 15 ~= 0 then
+				move_flag(player, edge)
+			elseif edge & 48 ~= 0 or cabinet.timer < 0 then
+				player.country = cells[player.cursor]
+				player.flash = 22
+				sound.play(0x2a)
+			end
+		end
+		if player.flash > 0 then
+			player.flash = player.flash - 1
+			flashing = true
+		end
+	end
+	if done then
+		return not flashing or cabinet.timer < 0
+	elseif cabinet.timer >= 0 then
+		cabinet.timer = cabinet.timer - 1
+	end
+end
+
+local register_states<const> = function(states, phase)
+	states.opening = {
+		entering_state = function(self)
+			self.phase = phase
+			self.timer, self.scroll = -1, 0
+			self.ports = {}
+			self.sparks = { [0] = {}, {} }
+			for port = 0, 1 do
+				self.ports[port] = {
+					paid = false, member = -1, country = -1, cursor = port * 7,
+					wait = 0, dx = 0, dy = 0, dye = 0, sequence = -1, remain = 0,
+					flash = 0, blink = 127, next_burst = 0,
+					bursts = { [0] = { until_tick = 0 }, { until_tick = 0 } },
+				}
+			end
+			join(self)
+		end,
+		timelines = {
+			member_zoom = { def = motion.opening, on_finished = '/members' },
+		},
+		update = function(self)
+			self:sample_menu()
+			join(self) -- 1d8ce: the second seat can still join during the zoom.
+			self.timelines:advance('member_zoom')
+		end,
+	}
+	states.members = {
+		entering_state = function(self)
+			self.timer = 703
+			for port = 0, 1 do
+				self.sparks[port].due = self.tick
+				self.ports[port].wait = 15
+			end
+			-- The last opening turn is also the first member turn.
+			members(self)
+		end,
+		update = function(self)
+			self:sample_menu()
+			if members(self) then return '/change_board' end
+		end,
+	}
+	states.change_board = {
+		timelines = {
+			team_slide = { def = motion.change_board, on_finished = '/countries' },
+		},
+		update = function(self)
+			self:sample_menu()
+			sparks(self)
+			self.timelines:advance('team_slide')
+		end,
+	}
+	states.countries = {
+		entering_state = function(self)
+			self.timer, self.scroll = 703, 512 << 16
+			for port = 0, 1 do
+				local player<const> = self.ports[port]
+				player.cursor, player.wait = port * 5, 16
+				player.dx, player.dy = 0, 0
+			end
+		end,
+		update = function(self)
+			self:sample_menu()
+			if countries(self) then return '/hold_teams' end
+		end,
+	}
+	states.hold_teams = {
+		timelines = {
+			team_hold = { def = motion.hold, on_finished = '/exit_zoom' },
+		},
+		update = function(self)
+			self:sample_menu()
+			sparks(self)
+			self.timelines:advance('team_hold')
+		end,
+	}
+	states.exit_zoom = {
+		entering_state = function()
+			music.band.fade(*sample_sequence)
+		end,
+		timelines = {
+			team_zoom = { def = motion.exit_zoom, on_finished = '/playing' },
+		},
+		update = function(self)
+			self:sample_menu()
+			self.timelines:advance('team_zoom')
+		end,
+		exiting_state = music.band.stop,
+	}
 end
 
 local draw_field<const> = function(cabinet)
-	local a<const>,b<const> = cabinet.ports[0],cabinet.ports[1]
-	local port<const> = a.paid and 0 or 1
+	local left<const>, right<const> = cabinet.ports[0], cabinet.ports[1]
+	local port<const> = left.paid and 0 or 1
 	local lead<const> = cabinet.ports[port]
-	local season<const> = cup.new(lead.country,lead.member,port)
+	local season<const> = cup.new(lead.country, lead.member, port)
 	local away
-	if a.paid and b.paid then
+	if left.paid and right.paid then
 		local second<const> = season.pads[1]
-		second.member=b.member;second.side=b.country==a.country and 0 or 1
-		if second.side==1 then away=b.country end
+		second.member = right.member
+		second.side = right.country == left.country and 0 or 1
+		if second.side == 1 then away = right.country end
 	end
-	for i=0,1 do season.pads[i].dye=cabinet.ports[i].dye end
-	if not away then away=cup.first_opponent(cabinet,lead.country) end
-	return season,away
+	for seat = 0, 1 do season.pads[seat].dye = cabinet.ports[seat].dye end
+	if not away then away = cup.first_opponent(cabinet, lead.country) end
+	return season, away
 end
 
-return {begin=begin,advance=advance,draw_field=draw_field,world=cells,opening=opening,members=members,scroll=scroll,
-	countries=countries,outro=outro,exit_zoom=exit_zoom}
+return { register_states = register_states, draw_field = draw_field, world = cells }

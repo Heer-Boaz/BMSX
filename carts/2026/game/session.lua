@@ -1,3 +1,5 @@
+local switches<const> = require('game/credit')
+local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
@@ -17,6 +19,12 @@ local pitch<const> = require('video/pitch')
 local session<const> = {}
 setmetatable(session, { __index = world_object })
 
+function session:sample_menu()
+	self.tick = self.tick + 1
+	self.clock = (self.clock + 1) & 65535
+	self.pressed = switches.sample(self, self.buttons)
+end
+
 function session.register()
 	cabinet.register()
 	prefab.define({
@@ -24,6 +32,7 @@ function session.register()
 		class = session,
 		defaults = {buttons=0, keys=0, credits=0, rng=0, clock=0},
 		components = {
+			timeline_component.new,
 			fsm_component.factory({'cabinet'}),
 			custom_visual.factory({ id_local = 'screen', draw = pitch.draw }),
 		},
