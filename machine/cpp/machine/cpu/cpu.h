@@ -383,7 +383,7 @@ private:
 	bool enterLuaCall(Thread& thread, Value* base, u32 a, u32 word, u32 resume);
 	u32 leaveLuaCall(Thread& thread, Value* base, size_t capacity, u32 a, u32 d);
 	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
-	void executeVararg(CallFrame& frame, int first, int requested);
+	void executeVararg(CallFrame& frame, int first, int operand);
 	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);
 	template<class Values> void writeReturnValues(CallFrame& frame, CallResultPlacement, const Values& values, Value root = valueNil());
 	ValueSpan& ensureRegisterCapacity(CallFrame& frame, int index, Value root = valueNil());

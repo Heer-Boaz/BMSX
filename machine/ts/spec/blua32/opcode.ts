@@ -91,6 +91,12 @@ export const encodeFixedValueCount = (count: number): number => count + 1;
 export const decodeValueCount = (operand: number, openCount: number): number =>
 	operand === 0 ? openCount : operand - 1;
 
+// VARARG A,0xffff returns the excess argument count in A without opening a tuple.
+// All fixed windows (including zero results) keep the ordinary count bias.
+export const VARARG_COUNT = 0xffff;
+export const varargResultCount = (operand: number, openCount: number): number =>
+	operand === VARARG_COUNT ? 1 : decodeValueCount(operand, openCount);
+
 // The base prices include a uniform cycle allowance for instruction supply.
 // Every executable encoding of an operation (bytecode.ts) shares its price.
 export const BASE_CYCLES = new Uint8Array([

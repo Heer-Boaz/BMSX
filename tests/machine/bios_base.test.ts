@@ -55,6 +55,13 @@ local locked = setmetatable({}, { __metatable = 'locked' })
 return getmetatable(t) == mt, getmetatable(setmetatable(t, nil)), getmetatable(locked), (pcall(setmetatable, locked, {})), (pcall(setmetatable, {}, 1)), getmetatable(1)`,
 		[true, null, 'locked', false, false, null]],
 	['select', `return select('#'), select('#', nil, nil), select(2, 'a', 'b', 'c'), select(-1, 'a', 'b'), (pcall(select, 0)), (pcall(select, -3, 'a'))`, [0, 2, 'b', 'b', false, false]],
+	['select counts only expanded arguments and respects shadowing', `local function counts(first, ...)
+		local n, extra = select('#', ...)
+		return n, extra, select('#', (...)), ...
+	end
+	local function custom(select, ...) return select('#', ...) end
+	return custom(function() return 7 end, nil), counts(), counts(1, 3, nil, nil)`,
+		[7, 0, 3, null, 1, 3, null, null]],
 	['error, pcall and xpcall', `local ok, value = pcall(error, { code = 7 })
 local handled, shown = xpcall(function() error('x', 0) end, function(message) return message .. '!' end)
 return ok, value.code, handled, shown, pcall(function(...) return select('#', ...), ... end, 1, nil)`, [false, 7, false, 'x!', true, 2, 1, null]],

@@ -1,7 +1,7 @@
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
 import { BLUA32_FUNCTION_VARARG } from '../../../spec/blua32/image_format';
 import { INSTRUCTION_BYTES, instructionA, instructionB, instructionC } from '../../../spec/blua32/instruction_format';
-import { decodeValueCount } from '../../../spec/blua32/opcode';
+import { decodeValueCount, VARARG_COUNT } from '../../../spec/blua32/opcode';
 import { ValueTag, valueTagIsLuaFunction } from '../../../spec/blua32/value';
 import { type CPU, RunSignal } from '../cpu';
 import { LuaExecutionError } from '../errors';
@@ -249,6 +249,10 @@ function returnSourceCount(cpu: CPU, frame: CallFrame, produced: number): number
 }
 
 export function executeVararg(cpu: CPU, frame: CallFrame, a: number, b: number): void {
+	if (b === VARARG_COUNT) {
+		frame.registers.setInteger(a, frame.varargCount);
+		return;
+	}
 	const count = decodeValueCount(b, frame.varargCount);
 	if (count !== 0) {
 		cpu.ensureRegisterCapacity(frame, a + count - 1);

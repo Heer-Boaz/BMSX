@@ -263,7 +263,7 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 		case OpCode::SETUP:
 			return {registerOperand("src", decoded.a), plainOperand("upvalue", "u" + std::to_string(decoded.b))};
 		case OpCode::VARARG:
-			return {registerOperand("dst", decoded.a), plainOperand("count", formatValueCountLiteral(decoded.b))};
+			return {registerOperand("dst", decoded.a), plainOperand("count", decoded.b == VARARG_COUNT ? "#" : formatValueCountLiteral(decoded.b))};
 		case OpCode::CALL:
 			return {registerOperand("callee", decoded.a), plainOperand("args", formatValueCountLiteral(decoded.b)), plainOperand("returns", formatValueCountLiteral(decoded.c))};
 		case OpCode::RET:

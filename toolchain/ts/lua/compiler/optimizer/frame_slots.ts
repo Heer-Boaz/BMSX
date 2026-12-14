@@ -1,6 +1,6 @@
 import {
 	OpCode, OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
-	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, decodeValueCount,
+	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, decodeValueCount, varargResultCount,
 } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { Instruction } from './index';
 import {
@@ -67,7 +67,7 @@ export function allocateFrameSlots(
 			case OpCode.VARARG:
 				bands[a] = 1;
 				if (b === 0) openBase = Math.min(openBase, a);
-				fixed.fill(1, a, a + Math.max(1, decodeValueCount(b, 0)));
+				fixed.fill(1, a, a + Math.max(1, varargResultCount(b, 0)));
 				break;
 			case OpCode.SETLIST:
 				openBase = Math.min(openBase, a);

@@ -1,4 +1,4 @@
-import { OpCode, ValueMoveKind, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OpCode, ValueMoveKind, decodeValueCount, varargResultCount } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { Instruction } from './index';
 
 export const isRegisterOperand = (instruction: Instruction, rkBit: number, operand: number): boolean =>
@@ -127,7 +127,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				break;
 			case OpCode.VARARG:
 				updateMax(instruction.a);
-				updateMax(lastRegisterInRange(instruction.a, decodeValueCount(instruction.b, 0)));
+				updateMax(lastRegisterInRange(instruction.a, varargResultCount(instruction.b, 0)));
 				break;
 			case OpCode.CALL:
 			case OpCode.RET:

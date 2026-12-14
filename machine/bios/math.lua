@@ -4,6 +4,7 @@ local inverse_trig<const> = require('math/inverse_trig')
 local sqrt<const> = require('math/sqrt')
 local tointeger<const> = __bmsx_tointeger
 local type_name<const> = __bmsx_number_type
+local select<const> = __bmsx_select
 local random<const> = require('math/random')
 
 local pi<const> = 3.141592653589793238462643383279502884
@@ -28,8 +29,6 @@ local floor<const> = function(value)
 end
 
 local ceil<const> = function(value)
-	local integer<const> = tointeger(value)
-	if integer ~= nil then return integer end
 	local rounded<const> = -((-value) // 1)
 	return tointeger(rounded) or rounded
 end
@@ -50,11 +49,11 @@ end
 local round<const> = function(value)
 	local integer<const> = tointeger(value)
 	if integer ~= nil then return integer end
-	local rounded = trunc(value)
+	local rounded<const> = trunc(value)
 	local fraction<const> = value - rounded
-	if fraction >= 0.5 then rounded = rounded + 1
-	elseif fraction <= -0.5 then rounded = rounded - 1 end
-	return tointeger(rounded) or rounded
+	if fraction >= 0.5 then return rounded + 1 end
+	if fraction <= -0.5 then return rounded - 1 end
+	return rounded
 end
 
 local fmod<const> = function(left, right)
@@ -65,12 +64,12 @@ local fmod<const> = function(left, right)
 		end
 		return remainder
 	end
-	local negative<const> = left < 0 or (left == 0 and 1.0 / left < 0)
-	left = left + 0.0
-	right = right + 0.0
-	local remainder<const> = abs(left) % abs(right)
-	if negative then return -remainder end
-	return remainder
+	-- Convert before negating mininteger. Multiplication preserves the sign of zero.
+	left = left * 1.0
+	right = right * 1.0
+	if right < 0 then right = -right end
+	if left < 0 then return -((-left) % right) end
+	return left % right
 end
 
 local modf<const> = function(value)

@@ -46,7 +46,8 @@ import {
 	type LuaWhileStatement,
 	type LuaGotoStatement,
 } from './syntax/ast';
-import { OpCode, ValueMoveKind, decodeValueCount, encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
+import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
+import { OpCode, ValueMoveKind, decodeValueCount, encodeFixedValueCount, VARARG_COUNT } from '../../../machine/ts/spec/blua32/opcode';
 import { integerConstant, numberConstantKey, numberConstantValue, numberConstantInteger, numberConstantText, type NumberConstant } from './number';
 import type { SourcePosition, SourceRange } from './source_range';
 import type {
@@ -5256,8 +5257,20 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		frame.exits.push(this.emitJumpPlaceholder());
 	}
 
+	private isVarargCount(expression: LuaCallExpression): boolean {
+		const args = expression.arguments;
+		if (args.length !== 2 || args[1].kind !== LuaSyntaxKind.VarargExpression || !args[1].expandsResults
+			|| args[0].kind !== LuaSyntaxKind.StringLiteralExpression || args[0].value !== '#' || expression.method !== null) return false;
+		const callee = this.resolveStaticValue(expression.callee);
+		return callee?.kind === 'function' && callee.value.kind === 'builtin' && callee.value.id === BuiltinFunctionId.Select;
+	}
+
 	private compileCallExpression(expression: LuaCallExpression, target: number, resultOperand: number): void {
 		const resultCount = decodeValueCount(resultOperand, 0);
+		if (this.program.optLevel >= 2 && resultCount === 1 && this.isVarargCount(expression)) {
+			this.emitABC(OpCode.VARARG, target, VARARG_COUNT, 0);
+			return;
+		}
 		const required = this.resolveRequiredModule(expression);
 		if (required !== undefined) {
 			this.compileRequireExpression(required, target, resultCount);
@@ -5370,6 +5383,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (expression.method === null && expression.callee.kind === LuaSyntaxKind.MemberExpression
 			&& this.isBlua32Intrinsic(expression.callee.base)) return false;
 		if (this.program.optLevel >= 2) {
+			if (this.isVarargCount(expression)) return false;
 			const protoIndex = this.resolveCallProtoIndex(expression);
 			if (protoIndex !== null && this.program.protoSource(protoIndex)?.resultCount === 1) {
 				return false;

@@ -17,6 +17,10 @@ const check = (title: string, cases: readonly Case[]) => test(title, async t => 
 const NEAR = 'local function near(a, b) return math.abs(a - b) <= 1e-5 * math.max(1, math.abs(b)) end\n';
 
 check('integers and rounding', [
+	['rounding at half units and numeric limits', `return math.round(-0.5), math.round(0.5), math.round(-0.49999997),
+		math.ceil(math.mininteger), math.round(math.maxinteger), math.round(1e20),
+		1 / math.fmod(-0.0, 2), 1 / math.fmod(-4.0, -2), math.fmod(math.mininteger, -3.0)`,
+		[-1, 1, 0, -2147483648, 2147483647, float(1e20), float(-Infinity), float(-Infinity), float(-2)]],
 	['floor and ceil give an Integer when it fits', `return math.floor(3.7), math.floor(-3.7), math.ceil(3.2), math.ceil(-3.2), math.floor(5), math.floor(1e20), math.ceil(-0.5) == 0`,
 		[3, -4, 4, -3, 5, float(1e20), true]],
 	['abs, max and min keep the type of their result', `return math.abs(-5), math.abs(-2.5), math.abs(3),

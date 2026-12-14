@@ -651,7 +651,7 @@ DISPATCH_LABEL(SETUP) {
 
 DISPATCH_LABEL(VARARG) {
 	PUBLISH_SCALAR_FRONTIER();
-	executeVararg(FRAME, OP_A, decodeValueCount(static_cast<int>(OP_D), -1));
+	executeVararg(FRAME, OP_A, static_cast<int>(OP_D));
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
