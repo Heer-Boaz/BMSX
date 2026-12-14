@@ -22,9 +22,8 @@ struct pitch_edge
 	radius: u16
 	v: u16
 end
--- Each band covers at least 3 texels in the closest lens (600/120).
--- A texture-page boundary and the far rim can each shorten one band.
-bss mesh: pitch_edge[176]
+-- Four fixed depth bands per page keep the markings aligned with play.
+bss mesh: pitch_edge[9]
 
 -- The texture page modes live as long as their VRAM allocations. The
 -- cabinet needs none of these pages, and penalties need just six of ten.
@@ -33,10 +32,11 @@ local palette,bank,active_pitch,active_shade
 
 -- Reuse the GP0 mesh while the camera stands still. Only geometry and
 -- material are cached, never pixels or framebuffer-relative addresses.
--- At most 176 bands. Each spans two partial 64-texel cells plus 20/64
--- of its next depth step. The steps cover <=496 texels, plus rounding
--- and at most three clipped steps of <=90 texels (minimum radius 23).
-local packet_capacity<const> = 672*10
+-- Put the painted lines on mesh edges so affine warping stays inside
+-- the boxes and halves. Include each page boundary and the left repeat.
+local pitch_edges<const> = {0,128,176,256,512,544,768,832,912,960,1024,1280}
+local penalty_edges<const> = {0,160,224,256,288,480,512,544,608,768}
+local packet_capacity<const> = 8*12*10
 bss pitch_commands: word[packet_capacity]
 local ground<const> = list.new(pitch_commands,packet_capacity)
 local packet_axis,packet_light,packet_words
@@ -106,8 +106,7 @@ local project_ground<const> = function(c,bottom)
 		edge.radius=xy&65535
 		edge.v=v
 		if screen_y<=0 or v==0 then break end
-		-- Subdivide where perspective changes most and never cross a page.
-		v=math.max((v-1)&~255,v-(16*128)//edge.radius)
+		v=(v-1)&~63
 		strips=strips+1
 	end
 end
@@ -116,6 +115,7 @@ local build_ground<const> = function(axis,pk)
 	ground.word_count=0
 	ground.draw_mode=-1
 	local stride<const> = pk and 3 or 5
+	local edges<const> = pk and penalty_edges or pitch_edges
 	for i=1,strips do
 		local near<const>: *pitch_edge = &mesh[i-1]
 		local far<const>: *pitch_edge = &mesh[i]
@@ -125,8 +125,11 @@ local build_ground<const> = function(axis,pk)
 		local u=axis-((166*128+b-1)//b)
 		local stop<const> = axis+((154*128+b-1)//b)
 		local l0,l1=166+(u-axis)*a//128,166+(u-axis)*b//128
+		local column=1
+		while edges[column]<=u do column=column+1 end
 		while u<stop do
-			local right<const> = math.min(stop,(u|63)+1)
+			local right<const> = math.min(stop,edges[column])
+			column=column+1
 			local r0<const>,r1<const> = 166+(right-axis)*a//128,166+(right-axis)*b//128
 			-- The outer 64 texels repeat the first strip of the ground.
 			local page<const> = u<0 and 0 or u>>8
