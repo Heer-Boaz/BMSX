@@ -4,13 +4,19 @@ local motion<const> = require('game/celebration_motion')
 local sound<const> = require('game/sound')
 local rng<const> = require('game/random').advance
 local wait<const> = coroutine.yield
--- 246f2: the negative separator switches from constant steps to drag.
-rodata trip_dwell: u8[] = {5,7,7,50,8,8,8,7}
+local reactions<const> = require('content/card_reactions')
+
+-- Only participants need a transport. Reuse it on later cards and
+-- repeated objections; no clip is registered on the other field slots.
+local play<const> = function(footballer,id)
+	local timelines<const> = footballer.timelines
+	if not timelines:get(id) then timelines:register(id,reactions[id]) end
+	footballer.layer2,footballer.layer3=0,0
+	return timelines:play(id)
+end
+
 rodata protest_offset: u16[] = {256,112,128,224,272,272}
 rodata protest_face: u8[] = {160,224,96,32}
-rodata protest_base: u16[] = {0x4e7,0x4eb,0x4e3,0x4df}
-rodata protest_hold: u8[] = {45,8,36,7,42,7,30,7,39,8,40,8,30,8,44,7}
-
 -- 24542: one to three teammates approach the official from their own
 -- side, then play their authored four-cell objection while task 30 waits.
 local protest<const> = function(footballer,match,restart)
@@ -22,17 +28,59 @@ local protest<const> = function(footballer,match,restart)
 		y+protest_offset[i+1]*(x>=footballer.x and official.facing>=128 and -1 or 1),24)
 	while motion.advance(footballer,match) do wait() end
 	restart.protesters=restart.protesters-1
-	local k<const> = (footballer.x<official.x//65536 and 1 or 0)+(footballer.y<official.y//65536 and 2 or 0)
-	footballer.facing=protest_face[k]
-	local base<const> = protest_base[k]
+	local quadrant<const> = (footballer.x<official.x//65536 and 1 or 0)+(footballer.y<official.y//65536 and 2 or 0)
+	footballer.facing=protest_face[quadrant]
 	repeat
-		local choice<const> = ((rng(match)&6)>>1)*4
-		for pose=0,3 do
-			footballer.graphic=base+pose;footballer.layer2,footballer.layer3=0,0
-			for n=0,protest_hold[choice+pose] do wait() end
-		end
+		local id<const> = reactions.protests[1+((rng(match)&6)>>1)]
+		local clip<const> = play(footballer,id)
+		repeat
+			wait()
+			footballer.timelines:advance(id)
+		until clip.ended
 	until restart.leave_group
 	footballer.protest=nil;footballer.set_task=nil;footballer.place=0;footballer.task=0;footballer.target=footballer.facing
+end
+
+local stumble<const> = function(footballer,restart,dx)
+	-- 24706: the trip at midfield is optional and shortens
+	-- the controller's post-exit delay by the same 120 ticks.
+	sound.play(cues.body_hit);restart.exit_wait=60
+	local velocity=dx<<16
+	local clip<const> = play(footballer,'trip')
+	repeat
+		local vx<const> = velocity//65536
+		if not clip:value().grounded then footballer.x=footballer.x+vx
+		elseif vx < -1 or vx > 1 then
+			-- 2475a: -1, 0 and +1 neither move nor decay.
+			footballer.x=footballer.x+vx;velocity=velocity-velocity//8
+		end
+		wait()
+		footballer.timelines:advance('trip')
+	until clip.ended
+end
+
+local leave_pitch<const> = function(footballer,match,restart)
+	local sign<const> = footballer.side==0 and 1 or -1
+	footballer.scene_step,footballer.scene_frac=0,0
+	motion.travel(footballer,-0xb00*sign,0x1900,28)
+	while motion.advance(footballer,match) do wait() end
+	motion.travel(footballer,-0xb00*sign,0x1a80,28)
+	while motion.advance(footballer,match) do wait() end
+	motion.travel(footballer,-0xa00*sign,0x1b60,28)
+	while motion.advance(footballer,match) do wait() end
+	footballer.target=sign==1 and 0 or 128
+	local dx<const> = 28*sign
+	restart.exit_wait=180
+	for part=1,2 do
+		local end_x<const> = part==1 and 0 or 0xd00*sign
+		repeat
+			footballer.x=footballer.x+dx;motion.turn(footballer,footballer.target);motion.stride(footballer,28,field_kit.run,80);wait()
+		until ((footballer.x-end_x)~(footballer.x-end_x-dx))&0x8000~=0
+		if part==1 and rng(match)&0x8000==0 then
+			stumble(footballer,restart,dx)
+		end
+	end
+	restart.exited=true
 end
 
 -- 24448: the offender faces the official. His reaction begins when the
@@ -48,54 +96,21 @@ local cautioned<const> = function(footballer,match,restart)
 		motion.turn(footballer,heading);footballer:stand(((footballer.facing+16)&255)>>5);wait()
 	end
 	while not restart.raised do footballer:stand(heading>>5);wait() end
-	local base<const> = restart.red and 0x4d7+(heading==192 and 4 or 0) or 0x4d1+(heading==192 and 3 or 0)
-	local pose,age=0,0
-	while not restart.release_actor do
-		footballer.graphic=base+pose;footballer.layer2,footballer.layer3=0,0;wait()
-		age=age+1
-		if age==(restart.red and 8 or 9) then
-			if restart.red then pose=math.min(3,pose+1) else pose=pose==2 and 1 or pose+1 end
-			age=0
-		end
-	end
-	if restart.red then
-		local sign<const> = footballer.side==0 and 1 or -1
-		footballer.scene_step,footballer.scene_frac=0,0
-		motion.travel(footballer,-0xb00*sign,0x1900,28)
-		while motion.advance(footballer,match) do wait() end
-		motion.travel(footballer,-0xb00*sign,0x1a80,28)
-		while motion.advance(footballer,match) do wait() end
-		motion.travel(footballer,-0xa00*sign,0x1b60,28)
-		while motion.advance(footballer,match) do wait() end
-		footballer.target=sign==1 and 0 or 128
-		local dx<const> = 28*sign
-		restart.exit_wait=180
-		for part=1,2 do
-			local end_x<const> = part==1 and 0 or 0xd00*sign
-			repeat
-				footballer.x=footballer.x+dx;motion.turn(footballer,footballer.target);motion.stride(footballer,28,field_kit.run,80);wait()
-			until ((footballer.x-end_x)~(footballer.x-end_x-dx))&0x8000~=0
-			if part==1 and rng(match)&0x8000==0 then
-				-- 24706: the trip at midfield is optional and shortens
-				-- the controller's post-exit delay by the same 120 ticks.
-				sound.play(cues.body_hit);restart.exit_wait=60
-				local v=dx<<16
-				for p=0,7 do
-					footballer.graphic=0x2b1+8*p+((footballer.facing+16)&255)//32
-					for n=1,trip_dwell[p] do
-						local vx<const> = v//65536
-						if p<3 then footballer.x=footballer.x+vx
-						elseif vx < -1 or vx > 1 then
-							-- 2475a: -1, 0 and +1 neither move nor decay.
-							footballer.x=footballer.x+vx;v=v-v//8
-						end
-						wait()
-					end
-				end
+	if not restart.release_actor then
+		local clip=play(footballer,restart.red and 'dismissal' or 'caution')
+		while not clip.ended do
+			wait()
+			if restart.release_actor then
+				footballer.timelines:stop(clip.id)
+				break
 			end
+			footballer.timelines:advance(clip.id)
+			if clip.ended and not restart.red then clip=play(footballer,'caution_idle') end
 		end
-		restart.exited=true
+		-- A dismissal holds the last drawing until the protests end.
+		while not restart.release_actor do wait() end
 	end
+	if restart.red then leave_pitch(footballer,match,restart) end
 	footballer.set_task=nil;footballer.place=0;footballer.task=0;footballer.target=footballer.facing
 end
 return {receive_card=cautioned,protest_card=protest}

@@ -88,6 +88,32 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		for turn=1,88 do official.state_machines:update_clock(clock.gameplay) end
 		assert(blows==1 and game.score.info.issue==issue+1)
 	end,
+	card_reactions=function()
+		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local player<const> = game.players[3]
+		local restart<const> = {raised=false,red=false}
+		player.facing,player.y=64,0x800
+		local receive<const> = coroutine.wrap(player.receive_card)
+		receive(player,game,restart)
+		restart.raised=true
+		-- Yellow opens once, then alternates the last two poses.
+		for _,graphic in ipairs({0x4d1,0x4d2,0x4d3,0x4d2,0x4d3}) do
+			for turn=1,9 do
+				receive(player,game,restart)
+				assert(player.graphic==graphic and player.layer2==0 and player.layer3==0)
+			end
+		end
+		restart.release_actor=true
+		receive(player,game,restart)
+		-- Red viewed from the opposite side holds the last pose.
+		player.facing,player.y=192,0x1800
+		local dismissed<const> = coroutine.wrap(player.receive_card)
+		restart.red,restart.release_actor=true,false
+		for turn=0,79 do
+			dismissed(player,game,restart)
+			assert(player.graphic==0x4db+math.min(3,turn//8))
+		end
+	end,
 	two_world_exits=function()
 		walk_exit(-0xaf3,0x11be,0x2000,0x17c8-0x1786,0x18fe-0x1786,0xd15,60)
 		walk_exit(0x3bb,0xd4e,0,0x2440-0x2396,0x252c-0x2396,0xd13,180)
