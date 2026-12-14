@@ -60,7 +60,7 @@ local meet_partner<const> = function(player,match,part)
 		return
 	end
 	group.partner_ready=false
-	group.tune=0x79
+	group.encore=true
 	part.land_x,part.land_y=group.partner.x,group.partner.y
 	actor.travel(player,match,part,takeoff,part.land_x+(player.x<0 and 0x1e0 or -0x1e0),part.land_y+0x1a0,28,0x30a)
 end

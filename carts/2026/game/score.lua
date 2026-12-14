@@ -1,6 +1,5 @@
 local routines<const> = require('rules/celebration')
 local ball_flags<const> = require('rules/ball_flags')
-local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local music<const> = require('game/music')
@@ -107,11 +106,8 @@ local award<const> = function(match,tick)
 		elseif s.goals[side]&1==0 then music.band.start(music.even_goal,*sample_sequence)
 		else music.announcer.start(music.goal_call,*sample_sequence) end
 	end
-	match.net.zone=0x87;match.phase=match_phase.goal_celebration;match.cheer=0 -- 16e4e starts task 35
-	match.restart={net_ticks=30,scorer_ready=false,started=false,active=false,pending=0,back=0,wide=0,raised=false,barrier=0,row=0,
-		x=0,y=0,delay=-2,spotted=false,partner_ready=false}
 	s.zoom=-1;s.last_zoom=-1;s.large=false
-	for team=0,1 do match.teams[team].goalkeeper.state_machines:dispatch('goal') end
+	match.state_machines:dispatch('goal_scored')
 end
 
 return {portrait=portrait,new=new,flags=flags,clock=clock,opening=opening,award=award}

@@ -1,3 +1,4 @@
+local camera<const> = require('video/goal_camera')
 local motion<const> = require('game/celebration_motion')
 local clips<const> = require('content/celebrations')
 local routines<const> = require('rules/celebration')
@@ -82,15 +83,8 @@ end
 -- 2505c / 2501c: release the group; task 7 now moves the ball record
 -- (the camera subject) towards the centre while the players run home.
 local finish<const> = function(player,match,part)
-	local group<const>,camera<const> = match.restart,match.tracking
-	group.active=false;group.back=64;group.wide=0
-	if match.score.kind~=routines.lineup then camera.angle,camera.focal=192,600 end
-	match.ball.parked=true
-	group.from_angle,group.from_focal=camera.angle<<16,camera.focal<<16
-	group.from_x,group.from_y=player.x<<16,player.y<<16
-	group.step_x,group.step_y=(-player.x)<<10,(0xe80-player.y)<<10
-	group.step_angle,group.step_focal=(128-camera.angle)<<10,(344-camera.focal)<<10
-	camera.lock=match.ball;camera.locked=true
+	match.restart.active=false
+	camera.return_to_centre(match,player)
 	return_home(player,match,part)
 end
 

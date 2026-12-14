@@ -1,3 +1,4 @@
+local camera<const> = require('video/goal_camera')
 local actor<const> = require('game/celebration_performer')
 local motion<const> = require('game/celebration_motion')
 local clips<const> = require('content/celebrations')
@@ -104,14 +105,13 @@ local sideline<const> = function(player,match,part)
 end
 
 local begin<const> = function(player,match,part)
-	local group<const>,camera<const>,kind<const> = match.restart,match.tracking,match.score.kind
-	camera.lock=player;camera.locked=true;camera.offset_y=48;group.wide=1
-	group.tune=0x54
+	local group<const>,kind<const> = match.restart,match.score.kind
+	camera.follow_scorer(match,player)
 	if kind==routines.lineup then
-		group.tune=0x79
+		group.encore=true
 		lineup(player,match,part)
 	elseif kind==routines.late_lead then
-		group.tune=0x79
+		group.encore=true
 		local left<const> = ((player.facing+64)&255)>=128
 		player.facing=left and 160 or 224
 		actor.pose(player,part,clips.late_lead,left and kit.late_left or kit.late_right,finish)
@@ -122,7 +122,6 @@ local begin<const> = function(player,match,part)
 		group.x,group.y=0,0x1600
 		travel(player,match,part,solo,group.x,group.y,28)
 	else
-		if kind~=routines.quartet then group.wide=2 end
 		-- 24b28..24b82: the chosen partner gets one turn's head start.
 		if group.partner then part.update=sideline;return end
 		sideline(player,match,part)

@@ -95,7 +95,6 @@ end
 local advance<const> = function(match)
 	local s<const> = match.score
 	local clip<const> = s.presentation
-	if clip.ended then return end
 	-- Existing close-ups advance before this tick's events can open new ones.
 	for side=0,1 do
 		local panel<const> = s.panels[side]
@@ -104,6 +103,7 @@ local advance<const> = function(match)
 	if match.timelines:advance(clip.id).ended then
 		if clip.id=='kickoff' then hide_panels(match);s.caption=0
 		else s.large=false end
+		return true
 	end
 end
 

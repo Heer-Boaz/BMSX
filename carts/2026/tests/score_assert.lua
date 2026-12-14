@@ -2,7 +2,7 @@ require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
-local restart<const> = require('game/goal_restart')
+local clock<const> = require('cartlib/clock')
 local score<const> = require('game/score')
 
 return {kind='unit',tests={
@@ -15,7 +15,7 @@ return {kind='unit',tests={
 		b.flags,b.speed,b.heading,b.vz=0x5001,63,246,0x10e000
 		m.owner=a;s.minutes=0;s.seconds=53;s.fraction=36
 		m.tick=0x13b9-0x94e
-			score.award(m,0x13b8)
+		score.award(m,0x13b8)
 		assert(s.goals[1]==1 and s.goals[0]==0 and a.goals==1 and s.kind==4,'scorer and team')
 		local flight,mesh,layers,scroll=0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5
 		for i=0x13b9,0x14dc do
@@ -61,7 +61,7 @@ return {kind='unit',tests={
 		m.owner=a;m.ball.x=0x1a10<<16
 		score.award(m,0x1600)
 		assert(s.goals[1]==1 and a.goals==0 and s.kind==-1,'own goal charged to the wrong side')
-		for i=1,130 do restart.advance_sequence(m,false);assert(s.zoom==-1,'own goal ran the regular GOAL program') end
+		for i=1,130 do m.state_machines:update_clock(clock.gameplay);assert(s.zoom==-1,'own goal ran the regular GOAL program') end
 		assert(s.panels[0].action==6 and s.panels[1].action==2)
 	end,
 	no_trick_for_team_total_or_a_ninth_goal=function()
@@ -72,7 +72,7 @@ return {kind='unit',tests={
 			a.goals=prior;s.goals[1]=prior==0 and 2 or 5
 			score.award(m,0x13b8)
 			for i=1,200 do
-				restart.advance_sequence(m,false)
+				m.state_machines:update_clock(clock.gameplay)
 				assert(not s.banner and not s.milestone)
 			end
 			assert(s.large and s.info.goals==((prior+1)&255))

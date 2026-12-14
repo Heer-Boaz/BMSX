@@ -20,7 +20,7 @@ local track<const> = function(self)
 	local match<const> = self.scene.members.match
 	local current<const> = match.phase
 	if current==phase.goal_celebration then
-		if match.restart.started and self.side~=match.score.side then return '/conceding/pause' end
+		if self.side~=match.score.side and not match:has_tag('goal_pending') then return '/conceding/pause' end
 		return '/spectator'
 	end
 	if current==phase.ball_out then

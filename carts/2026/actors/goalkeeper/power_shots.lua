@@ -102,7 +102,7 @@ local dust<const> = function(self)
 	if not self.visible then
 		self.dust3=nil
 		self.layer2,self.layer3,self.plain=0,0,0
-		return self.scene.members.match.restart.started and '/conceding/appointed' or '/spectator'
+		return self.scene.members.match:has_tag('goal_pending') and '/spectator' or '/conceding/appointed'
 	end
 	-- The plume grows from its last displayed size, not elapsed time:
 	-- a zoomed-out turn can hide it without advancing the expansion.
