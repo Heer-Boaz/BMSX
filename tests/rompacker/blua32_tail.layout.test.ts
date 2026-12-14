@@ -13,12 +13,9 @@ import {
 	parseCartHeader,
 } from '../../machine/ts/rompack/format';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import { decodeRomToc } from '../../toolchain/ts/rompack/toc';
 import { buildRomAssetAddressLinkValuesFromSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
-import { BLUA32_SYMBOLS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_symbols';
 import { BLUA32_DIAGNOSTICS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_diagnostics';
-import { RomSourceStack } from '../../toolchain/ts/rompack/source';
 import {
 	buildBlua32Tail,
 	layoutBlua32PublicAssets,
@@ -105,25 +102,18 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 		});
 
 		const initialPayload = new Uint8Array(await readFile(join(ROOT, 'tail.debug.rom')));
-		const index = { ...await loadRomAssetList(initialPayload, 'system'), cart_manifest: null };
-		for (const id of [BLUA32_IMAGE_ID, BLUA32_SYMBOLS_IMAGE_ID, BLUA32_DIAGNOSTICS_IMAGE_ID])
+		const index = { ...await loadRomAssetList(initialPayload, 'system', await readFile(join(ROOT, 'tail.debug.rom.studio'))), cart_manifest: null };
+		for (const id of [BLUA32_IMAGE_ID, BLUA32_DIAGNOSTICS_IMAGE_ID])
 			assert.equal(index.entries.find(entry => entry.resid === id)!.source_path, undefined, 'generated records have identity, not a fabricated source file');
 		const imageEntry = index.entries.find(entry => entry.resid === BLUA32_IMAGE_ID)!;
-		const symbolsEntry = index.entries.find(entry => entry.resid === BLUA32_SYMBOLS_IMAGE_ID)!;
 		const sourceEntry = index.entries.find(entry => entry.type === 'lua' && entry.resid === 'entry')!;
 		const fontEntry = index.entries.find(entry => entry.resid === 'terminal-font')!;
 		const spriteEntry = index.entries.find(entry => entry.resid === 'sprite')!;
 		const initialHeader = parseCartHeader(initialPayload);
 		const imageStart = imageEntry.start!;
 		const initialImageEnd = imageEntry.end!;
-		const initialSymbolsEnd = symbolsEntry.end!;
-		const sourceStart = sourceEntry.start!;
-		const sourceEnd = sourceEntry.end!;
-		assert.equal(sourceStart, alignRomAssetOffset(initialImageEnd));
-		assert.ok(initialPayload.byteLength < SYSTEM_BLUA32_IMAGE_LIMIT, 'unused program budget is not file padding');
-		const sourceBytes = initialPayload.slice(sourceStart, sourceEnd);
-		const metadataStart = spriteEntry.metabuffer_start!;
-		const metadataEnd = spriteEntry.metabuffer_end!;
+		assert.equal(sourceEntry.start, undefined);
+		assert.ok(initialPayload.byteLength < SYSTEM_BLUA32_IMAGE_LIMIT);
 		const spriteStart = spriteEntry.start!;
 		const spriteEnd = spriteEntry.end!;
 		const spriteBytes = initialPayload.slice(spriteStart, spriteEnd);
@@ -131,7 +121,6 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 		const fontEnd = fontEntry.end!;
 		const fontBytes = initialPayload.slice(fontStart, fontEnd);
 		const immutableBody = initialPayload.slice(CART_ROM_HEADER_SIZE, imageStart);
-		const metadataBytes = initialPayload.slice(metadataStart, metadataEnd);
 
 		const changedSource = `local value = 0\n${'value = value + 1\n'.repeat(128)}return value`;
 		const changed = buildBlua32Image({
@@ -172,48 +161,21 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 			changed.diagnosticSources,
 		);
 		const rebuiltHeader = parseCartHeader(rebuilt.bytes);
-		const physicalDirectory = decodeRomToc(rebuilt.bytes.subarray(
-			rebuiltHeader.tocOffset, rebuiltHeader.tocOffset + rebuiltHeader.tocLength,
-		));
-		assert.equal(rebuilt.index.entries.length, physicalDirectory.entries.length);
-		for (const id of [BLUA32_IMAGE_ID, BLUA32_SYMBOLS_IMAGE_ID, BLUA32_DIAGNOSTICS_IMAGE_ID])
-			assert.equal(rebuilt.index.entries.find(entry => entry.resid === id)!.source_path, undefined, 'derived builds preserve generated provenance');
-		for (const entry of rebuilt.index.entries) {
-			const physical = physicalDirectory.entries.find(candidate => candidate.type === entry.type && candidate.resid === entry.resid)!;
-			assert.equal(entry.id_token_lo, physical.id_token_lo, `${entry.resid} publishes its encoded low token`);
-			assert.equal(entry.id_token_hi, physical.id_token_hi, `${entry.resid} publishes its encoded high token`);
-			assert.equal(entry.program_module, physical.program_module, `${entry.resid} publishes its encoded program flag`);
-			assert.equal(entry.start, physical.start);
-			assert.equal(entry.end, physical.end);
-		}
+		assert.equal(rebuilt.index.symbols, changed.linked.symbols);
 		const rebuiltImageEntry = rebuilt.index.entries.find(entry => entry.resid === BLUA32_IMAGE_ID)!;
-		const rebuiltSymbolsEntry = rebuilt.index.entries.find(entry => entry.resid === BLUA32_SYMBOLS_IMAGE_ID)!;
 		assert.ok(rebuilt.index.entries.every(entry => entry.payload_id === 'system'));
-		const sourceStack = new RomSourceStack([rebuilt]);
-		assert.deepEqual(sourceStack.getBytesView(rebuiltSymbolsEntry), rebuilt.bytes.subarray(rebuiltSymbolsEntry.start, rebuiltSymbolsEntry.end));
 
 		assert.equal(rebuiltImageEntry.start, imageStart);
-		assert.equal(spriteEntry.metabuffer_start, metadataStart);
-		assert.equal(spriteEntry.metabuffer_end, metadataEnd);
 		const movedSprite = rebuilt.index.entries.find(entry => entry.resid === 'sprite')!;
 		assert.ok(movedSprite.start! >= rebuiltImageEntry.end!);
 		assert.equal(movedSprite.imgmeta, spriteEntry.imgmeta, 'installed tooling retains decoded image metadata without re-decoding');
 		assert.equal(rebuilt.index.entries.find(entry => entry.resid === 'terminal-font')!.sourcemeta, fontEntry.sourcemeta,
 			'asset relocation retains the installed authored-source provenance');
-		assert.equal(rebuiltHeader.metadataLength, initialHeader.metadataLength);
 		assert.equal(rebuiltHeader.manifestOffset, initialHeader.manifestOffset);
 		assert.equal(rebuiltHeader.manifestLength, initialHeader.manifestLength);
 		assert.deepEqual(rebuilt.bytes.subarray(CART_ROM_HEADER_SIZE, imageStart), immutableBody);
-		assert.deepEqual(rebuilt.bytes.subarray(movedSprite.metabuffer_start, movedSprite.metabuffer_end), metadataBytes);
 		assert.deepEqual(rebuilt.bytes.subarray(movedSprite.start, movedSprite.end), spriteBytes);
 		assert.ok(rebuiltImageEntry.end! > initialImageEnd);
-		assert.ok(rebuiltSymbolsEntry.end! > initialSymbolsEnd);
-		assert.ok(rebuiltHeader.tocOffset > initialHeader.tocOffset);
-
-		const rebuiltIndex = await loadRomAssetList(rebuilt.bytes, 'system');
-		const rebuiltSprite = rebuiltIndex.entries.find(entry => entry.resid === 'sprite')!;
-		assert.deepEqual(rebuiltSprite.imgmeta, spriteEntry.imgmeta);
-		assert.equal(rebuiltIndex.entries.find(entry => entry.resid === 'terminal-font')!.sourcemeta!.text, authoredData);
 
 		const assetEdited = buildBlua32Tail(
 			systemLayer,
@@ -255,9 +217,8 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 			editedSpriteBytes,
 		);
 		const batchSource = batchEdited.index.entries.find(entry => entry.resid === 'entry')!;
-		assert.deepEqual(batchEdited.bytes.subarray(batchSource.start, batchSource.end), sourceBytes);
-		const editedIndex = await loadRomAssetList(batchEdited.bytes, 'system');
-		assert.equal(editedIndex.entries.find(entry => entry.resid === 'terminal-font')!.sourcemeta!.text, authoredData);
+		assert.equal(batchSource.buffer, sourceEntry.buffer);
+		assert.equal(batchEdited.index.entries.find(entry => entry.resid === 'terminal-font')!.sourcemeta!.text, authoredData);
 	} finally {
 		await rm(ROOT, { recursive: true, force: true });
 	}

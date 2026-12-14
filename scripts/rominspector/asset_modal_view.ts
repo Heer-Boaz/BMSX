@@ -1,14 +1,10 @@
+import { BLUA32_DIAGNOSTICS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import { formatHexDumpRow } from '../../machine/ts/common/byte_hex_string';
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import type { RomTocEntry } from '../../toolchain/ts/rompack/toc';
+import type { CartridgeIndex, RomAsset } from '../../toolchain/ts/rompack/assets';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { decodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import { loadModelFromBuffer } from '../../toolchain/ts/rompack/model_asset';
 import { BLUA32_IMAGE_ID, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
-import {
-	BLUA32_SYMBOLS_IMAGE_ID,
-	decodeBlua32SymbolsImage,
-} from '../../toolchain/ts/rompack/blua32_symbols';
 import { asciiWaveBraille, generateBrailleAsciiArt, generatePixelPerfectAsciiArt, renderBufferBar } from './asciiart';
 import { decodeAudioPreviewToPcm } from './audio_preview';
 import { decodeCollisionShapeVariant, type CollisionShapeVariant } from '../../toolchain/ts/rompack/collision_shape_codec';
@@ -49,7 +45,7 @@ type BuildAssetModalViewContext = {
 	rombin: Uint8Array;
 	imageBase: Blua32ImageBase;
 	assetList: RomAsset[];
-	tocEntries: readonly RomTocEntry[];
+	index: CartridgeIndex;
 	decodedTexture: RomTextureDecodeCache;
 	manifest: CartManifest | null;
 	projectRootPath: string | null;
@@ -252,7 +248,7 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 	const modalHeight = Math.max(8, ctx.modalHeight);
 
 	switch (selected.op === 'delete' ? 'delete' : selected.type) {
-		case 'delete': metadataLines.push('TOC operation: delete'); break;
+		case 'delete': metadataLines.push('Asset operation: delete'); break;
 		case 'image': {
 			const imagePreview = decodeRomAssetImage(ctx.rombin, ctx.assetList, selected, ctx.decodedTexture);
 			previewSections.push(buildPreviewSection('', imagePreview.rgba, imagePreview.width, imagePreview.height, ctx.previewZoom));
@@ -294,7 +290,7 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 			break;
 		case 'code':
 			if (selected.resid === BLUA32_IMAGE_ID) {
-				const { image, symbols, sourceTextByPath, missingSourcePaths } = loadBlua32ImageFromAssets(ctx.rombin, ctx.tocEntries, ctx.imageBase);
+				const { image, symbols, sourceTextByPath, missingSourcePaths } = loadBlua32ImageFromAssets(ctx.rombin, ctx.index, ctx.imageBase);
 				disassembly = disassembleBlua32Image(image, symbols, sourceTextByPath);
 				metadataLines.push(`BLua32 image address: ${image.address.toString(16).toUpperCase()}h`);
 				metadataLines.push(`BLua32 functions: ${image.functions.length}`);
@@ -304,10 +300,8 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 					metadataLines.push(`Source comments: unavailable (${missingSourcePaths.length} missing Lua paths)`);
 				}
 				preview = '[BLua32 image: open Details tab for disassembly]';
-			} else if (selected.resid === BLUA32_SYMBOLS_IMAGE_ID) {
-				const symbols = decodeBlua32SymbolsImage(ctx.rombin.subarray(selected.start, selected.end));
-				metadataLines.push(`BLua32 symbol functions: ${symbols.functionAddresses.length}`);
-				preview = JSON.stringify(symbols, null, 2);
+			} else if (selected.resid === BLUA32_DIAGNOSTICS_IMAGE_ID) {
+				preview = '[BLua32 source map]';
 			} else {
 				throw new Error(`Unsupported code asset '${selected.resid}'.`);
 			}
@@ -316,6 +310,8 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 			if (selected.resid === ROM_MANIFEST_ASSET_ID) {
 				const payload = ctx.projectRootPath ? { project_root_path: ctx.projectRootPath, manifest: ctx.manifest } : { manifest: ctx.manifest };
 				preview = JSON.stringify(payload, null, 2);
+			} else if (selected.document) {
+				preview = JSON.stringify(selected.document.value, null, 2);
 			} else {
 				if (!selected.buffer) {
 					selected.buffer = decodeBinary(ctx.rombin.subarray(selected.start, selected.end));
@@ -368,24 +364,17 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 
 	const bufferLines: string[] = [];
 	const hasBuffer = selected.start !== undefined && selected.end !== undefined;
-	const hasMetabuffer = selected.metabuffer_start !== undefined && selected.metabuffer_end !== undefined;
 	const bufferSize = hasBuffer ? selected.end - selected.start : 0;
-	const metabufferSize = hasMetabuffer ? selected.metabuffer_end - selected.metabuffer_start : 0;
-	if (bufferSize || metabufferSize) {
+	if (bufferSize) {
 		const regions: Array<{ start: number; end: number; colorTag: string; label: string }> = [];
 		if (hasBuffer) {
 			regions.push({ start: selected.start, end: selected.end, colorTag: '{light-red-fg}', label: 'buffer' });
-		}
-		if (hasMetabuffer) {
-			regions.push({ start: selected.metabuffer_start, end: selected.metabuffer_end, colorTag: '{light-blue-fg}', label: 'metabuffer' });
 		}
 		// disable-next-line newline_normalization_pattern -- buffer bar renderer returns LF-delimited terminal rows.
 		const renderedBarLines = renderBufferBar(regions, ctx.rombin.byteLength, Math.max(16, modalWidth - 2), undefined, { forceVisibleTinyRegions: true }).split('\n');
 		bufferLines.push(`Buffer: ${renderedBarLines[0]}`);
 		if (renderedBarLines[1]) bufferLines.push(renderedBarLines[1]);
 		if (bufferSize) bufferLines.push(`Buffer: ${selected.start} - ${selected.end} (${ctx.formatByteSize(bufferSize)})`);
-		if (metabufferSize) bufferLines.push(`Metabuffer: ${selected.metabuffer_start} - ${selected.metabuffer_end} (${ctx.formatByteSize(metabufferSize)})`);
-		if (bufferSize && metabufferSize) bufferLines.push(`Total size: ${ctx.formatByteSize(bufferSize + metabufferSize)}`);
 	}
 
 	let details = metadataLines.join('\n');
@@ -397,10 +386,6 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 	if (typeof selected.start === 'number' && typeof selected.end === 'number') {
 		const assetBuf = selected.buffer instanceof Uint8Array ? selected.buffer : ctx.rombin.subarray(selected.start, selected.end);
 		hex += renderHexDumpSectionPreview('Buffer', selected.start, selected.end, assetBuf, ctx.formatByteSize);
-	}
-	if (typeof selected.metabuffer_start === 'number' && typeof selected.metabuffer_end === 'number' && selected.metabuffer_end > selected.metabuffer_start) {
-		const metaBuf = ctx.rombin.subarray(selected.metabuffer_start, selected.metabuffer_end);
-		hex += `${hex ? '\n\n' : ''}${renderHexDumpSectionPreview('Metabuffer', selected.metabuffer_start, selected.metabuffer_end, metaBuf, ctx.formatByteSize)}`;
 	}
 
 	return {

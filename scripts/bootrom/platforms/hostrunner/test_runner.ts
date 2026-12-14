@@ -10,15 +10,14 @@ import { ScenarioTestCollection } from '../../../../ide/testing/scenario/test_co
 import { ScenarioResultService } from '../../../../ide/testing/scenario/result_service';
 import { TestRun } from '../../../../ide/testing/run';
 import { PSX_MACHINE_SPEC } from '../../../../machine/ts/spec/bmsx/model';
-import { loadRomToolingMedia } from '../../../../toolchain/ts/rompack/media';
+import type { RomToolingMedia } from '../../../../toolchain/ts/rompack/media';
 import { encodeScreenshotPng } from '../../../../hosts/node/headless/screenshot';
 import { OffscreenMachine } from '../../../../hosts/common/offscreen_machine';
 
 /** The CLI and Studio drive the same isolated run owner, not separate guest protocols. */
-export async function runGuestTests(systemRom: Uint8Array, cartridgeRom: Uint8Array, testPath: string, outputDir: string, ttlMs: number, caseName?: string): Promise<void> {
+export async function runGuestTests(media: RomToolingMedia, testPath: string, outputDir: string, ttlMs: number, caseName?: string): Promise<void> {
 	const workspacePath = path.relative(process.cwd(), path.resolve(testPath)).split(path.sep).join('/');
 	const source = await readFile(testPath, 'utf8');
-	const media = await loadRomToolingMedia(systemRom, cartridgeRom);
 	const projects = new WorkspaceProjects(process.cwd(), path.join(process.cwd(), '.bmsx/studio'));
 	let systemContext: StudioSourceContext, cartridgeContext: StudioSourceContext;
 	try {
@@ -41,7 +40,8 @@ export async function runGuestTests(systemRom: Uint8Array, cartridgeRom: Uint8Ar
 	const result = results.beginRun(caseName === undefined ? module.id : selected[0].id, sources);
 	const writes: Promise<void>[] = [];
 	let captureIndex = 0;
-	const run = new TestRun(result, { systemRom, cartridgeRom,
+	const run = new TestRun(result, { systemRom: media.system.bytes, cartridgeRom: media.cartridge!.bytes,
+		systemIndex: media.system.index, cartridgeIndex: media.cartridge!.index,
 		sourceContexts: [systemContext.id, cartridgeContext.id],
 		sourceSelection: { kind: 'packaged' },
 		machineModel: PSX_MACHINE_SPEC, optLevel: 3 }, results,

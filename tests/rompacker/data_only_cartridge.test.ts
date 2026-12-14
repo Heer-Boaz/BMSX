@@ -41,8 +41,6 @@ const EMPTY_HEADER: CartRomHeader = {
 	headerSize: CART_ROM_HEADER_SIZE,
 	manifestOffset: 0,
 	manifestLength: 0,
-	tocOffset: 0,
-	tocLength: 0,
 	dataOffset: 0,
 	dataLength: 0,
 	blua32ImageOffset: 0,
@@ -51,8 +49,6 @@ const EMPTY_HEADER: CartRomHeader = {
 	blua32IrqFunctionAddress: 0,
 	blua32ExceptionFunctionAddress: 0,
 	blua32DiagnosticDirectoryOffset: 0,
-	metadataOffset: 0,
-	metadataLength: 0,
 };
 
 test('cartridge package bounds and executable metadata follow declared hardware', () => {
@@ -99,7 +95,7 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	const image = parseCartridgePackage(packageBytes);
 	assert.deepEqual(image.manifest.hardware, MANIFEST.hardware);
 	assert.equal(image.header.blua32ImageByteCount, 0);
-	const index = await parseCartridgeIndex(packageBytes);
+	const index = await parseCartridgeIndex(packageBytes, await readFile(join(outputRoot, 'system.rom.studio')));
 	assert.deepEqual(index.entries.map(entry => [entry.type, entry.resid]), [['bin', 'probe']]);
 	const [probe] = index.entries;
 	assert.deepEqual(packageBytes.subarray(probe.start!, probe.end!), probeBytes);
@@ -133,7 +129,7 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	const systemRom = await readFile(join(outputRoot, 'system', filename));
 	const imports = readBlua32BiosImports(systemRom);
 	for (const path of BIOS_PUBLIC_MODULES) assert.notEqual(imports.system.module(path), undefined, path);
-	assert.deepEqual(await readdir(join(outputRoot, 'system')), [filename]);
+	assert.deepEqual(await readdir(join(outputRoot, 'system')), [filename, filename + '.studio']);
 });
 
 test('package producer emits a source-free hardware cartridge without a BLua32 tail', async () => {
@@ -173,7 +169,7 @@ test('package producer emits a source-free hardware cartridge without a BLua32 t
 			() => parseCartridgePackage(contradictory),
 			/requires an installed ROM device/,
 		);
-		const index = await parseCartridgeIndex(rom);
+		const index = await parseCartridgeIndex(rom, await readFile(join(ROOT, 'data-only.debug.rom.studio')));
 		assert.equal(index.entries.some(entry => entry.type === 'code'), false);
 		const payload = index.entries.find(entry => entry.resid === 'payload')!;
 		assert.deepEqual(rom.subarray(payload.start!, payload.end!), data);

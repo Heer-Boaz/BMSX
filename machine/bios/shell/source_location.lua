@@ -6,7 +6,6 @@ local output_path<const> = 0
 local output_line<const> = 1
 local output_column_separator<const> = 2
 local output_column<const> = 3
-local output_source<const> = 4
 
 local ascii_space<const> = 32
 local ascii_zero<const> = 48
@@ -16,8 +15,6 @@ local ascii_delete<const> = 127
 bss source_location_valid: word
 bss source_location_path_address: word
 bss source_location_path_bytes: word
-bss source_location_source_address: word
-bss source_location_source_bytes: word
 bss source_location_line: word
 bss source_location_column: word
 bss source_location_output_phase: word
@@ -33,15 +30,13 @@ local decimal_divisor<const> = function(value)
 end
 
 function source_location.resolve(domain, pc)
-	local path_address<const>, path_bytes<const>, line<const>, column<const>, source_address<const>, source_bytes<const> = lines.find(domain, pc)
+	local path_address<const>, path_bytes<const>, line<const>, column<const> = lines.find(domain, pc)
 	if path_address == nil then
 		*source_location_valid = 0
 		return
 	end
 	*source_location_path_address = path_address
 	*source_location_path_bytes = path_bytes
-	*source_location_source_address = source_address
-	*source_location_source_bytes = source_bytes
 	*source_location_line = line
 	*source_location_column = column
 	*source_location_valid = 1
@@ -57,12 +52,10 @@ function source_location.begin_output()
 	return *source_location_valid ~= 0
 end
 
-function source_location.next_row(row, columns, location_palette, source_palette)
+function source_location.next_row(row, columns, location_palette)
 	local target<const>: *u16 = row
 	local path<const>: *u8 = *source_location_path_address
-	local source<const>: *u8 = *source_location_source_address
 	local location_palette_word<const> = location_palette << 8
-	local source_palette_word<const> = source_palette << 8
 	local column = 0
 	while column < columns do
 		local phase<const> = *source_location_output_phase
@@ -100,28 +93,11 @@ function source_location.next_row(row, columns, location_palette, source_palette
 			local divisor<const> = *source_location_output_divisor
 			target[column] = (ascii_zero + (*source_location_column // divisor) % 10) | location_palette_word
 			column = column + 1
-			if divisor == 1 then
-				*source_location_output_phase = output_source
-				*source_location_output_offset = 0
-				return false
-			end
+			if divisor == 1 then return true end
 			*source_location_output_divisor = divisor // 10
-		else
-			local offset<const> = *source_location_output_offset
-			if offset == *source_location_source_bytes then
-				return true
-			end
-			local code = source[offset]
-			if code < ascii_space or code == ascii_delete then
-				code = ascii_space
-			end
-			target[column] = code | source_palette_word
-			*source_location_output_offset = offset + 1
-			column = column + 1
 		end
 	end
-	return *source_location_output_phase == output_source
-		and *source_location_output_offset == *source_location_source_bytes
+	return false
 end
 
 return source_location

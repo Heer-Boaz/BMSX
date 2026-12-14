@@ -8,7 +8,6 @@ import { inlineCallSiteChainStartsWith } from '../lua/compiler/inline_debug';
 import { sourcePositionInRange } from '../lua/semantic/source_range';
 import { sourceRangesEqual } from '../lua/source_range';
 
-export const BLUA32_SYMBOLS_IMAGE_ID = '__blua32_symbols__';
 
 export type Blua32ModuleFunction = {
 	path: string;

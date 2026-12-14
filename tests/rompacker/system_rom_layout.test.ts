@@ -9,7 +9,6 @@ import { parseCartHeader } from '../../machine/ts/rompack/format';
 import { buildRomBlua32Tail, finalizeRompack } from '../../scripts/rompacker/rombuilder';
 import { alignRomAssetOffset } from '../../toolchain/ts/rompack/asset_layout';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { SYSTEM_BLUA32_IMAGE_LIMIT } from '../../toolchain/ts/rompack/system';
 import { SYSTEM_BLUA32_IMAGE_OFFSET } from '../../machine/ts/spec/bmsx/memory_map';
 import { buildBlua32Media, layoutBlua32MediaInstallation } from '../../ide/runtime/lua_pipeline';
@@ -42,7 +41,7 @@ for (const optLevel of [3] as const) for (const debug of [false, true])
 			includeSources: debug, includeSymbols: debug, includeDiagnostics: debug });
 		await finalizeRompack('system', { debug, blua32: built, outputDirectory: directory });
 		const bytes = new Uint8Array(await readFile(join(directory, `system${debug ? '.debug' : ''}.rom`)));
-		const header = parseCartHeader(bytes), index = await loadRomAssetList(bytes, 'system');
+		const header = parseCartHeader(bytes), index = await loadRomAssetList(bytes, 'system', await readFile(join(directory, `system${debug ? '.debug' : ''}.rom.studio`)));
 		const payload = index.entries.find(entry => entry.resid === probe.resid)!;
 		assert.equal(header.blua32ImageOffset, SYSTEM_BLUA32_IMAGE_OFFSET);
 		assert.equal(payload.start, alignRomAssetOffset(header.blua32ImageOffset + header.blua32ImageByteCount));
@@ -63,7 +62,7 @@ test('system source rebuild relocates asset references after code growth without
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const fixture = await buildScenarioMediaFixture(directory, [], { systemSource: source, systemModules: [],
 		cartSource: 'module<entry>\nreturn true', systemAssets: [probe], systemOptLevel: 0 });
-	const loaded = await loadRomToolingMedia(fixture.systemRom, fixture.cartRom);
+	const loaded = fixture.tooling;
 	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge);
 	afterTest(t, () => sources.catalog.dispose());
 	const registry = sources.catalog.getContext(sources.systemContextId).luaSources;

@@ -29,7 +29,7 @@ import {
 } from './generated_modules';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from './gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from './gx_register_module';
-import { loadRomAssetList, parseCartridgeIndex } from './loader';
+import type { CartridgeIndex } from './assets';
 import { applyBlua32LinkValues, type LinkedCartBlua32Image } from './blua32_linker';
 import { discoverGuestTestSuite, type GuestTestSuite } from './test_suite';
 import type { ScenarioTestSource } from './scenario_test';
@@ -41,7 +41,7 @@ export const TEST_EXECUTION_MODULE_PATH = 'tests/guest/execution';
 export const UNIT_TEST_ENTRY_MODULE_PATH = 'tests/guest/unit_entry';
 const UNIT_TEST_ENTRY_SOURCE = 'module<entry>\nreturn';
 
-/** One captured source namespace, independent of the ROM's packed source directory. */
+/** One captured source namespace, independent of the original build index. */
 export type TestCartridgeSourceInput = Blua32CompiledSource & {
 	readonly assetId: string;
 	readonly sourceFilePath: string;
@@ -55,13 +55,15 @@ export type TestCartridgeSourceSelection =
 export type TestCartridgeBuildOptions = {
 	readonly sourceSelection: TestCartridgeSourceSelection;
 	systemRom: Uint8Array;
+	systemIndex: CartridgeIndex;
+	cartridgeIndex: CartridgeIndex;
 	cartridge: Uint8Array;
 	test: ScenarioTestSource;
 	ramByteCount: number;
 	optLevel: 0 | 1 | 2 | 3;
 };
 
-function romDebugSources(bytes: Uint8Array, entries: readonly RomAsset[], image: Blua32ToolingImage): ReadonlyMap<string, Blua32CompiledSource> {
+function romDebugSources(entries: readonly RomAsset[], image: Blua32ToolingImage): ReadonlyMap<string, Blua32CompiledSource> {
 	const sources = new Map<string, Blua32CompiledSource>();
 	if (image.symbols === null) return sources;
 	const available = new Map<string, RomAsset>();
@@ -69,7 +71,7 @@ function romDebugSources(bytes: Uint8Array, entries: readonly RomAsset[], image:
 	for (const path of image.symbols.metadata.compiledModulePaths) {
 		const entry = available.get(path);
 		if (entry !== undefined) sources.set(path, { displayPath: entry.source_path!,
-			content: { kind: 'utf8', bytes: bytes.subarray(entry.start, entry.end) } });
+			content: { kind: 'utf8', bytes: entry.buffer! } });
 	}
 	return sources;
 }
@@ -93,10 +95,7 @@ const utf8Encoder = new TextEncoder();
 export async function buildTestCartridge(
 	options: TestCartridgeBuildOptions,
 ): Promise<BuiltTestCartridge> {
-	const [systemIndex, cartridgeIndex] = await Promise.all([
-		loadRomAssetList(options.systemRom, 'system'),
-		parseCartridgeIndex(options.cartridge),
-	]);
+	const { systemIndex, cartridgeIndex } = options;
 	const imageEntry = cartridgeIndex.entries.find(entry => entry.resid === BLUA32_IMAGE_ID)!;
 	const biosImports = readBlua32BiosImports(options.systemRom);
 	const layer: RomSourceLayer<'cart'> = {
@@ -115,10 +114,10 @@ export async function buildTestCartridge(
 		const packaged = new Map<string, TestCartridgeSourceInput>();
 		for (const [path, asset] of packedSources) if (!ROM_GENERATED_MODULE_PATHS.includes(path)) packaged.set(path, {
 			assetId: asset.resid, sourceFilePath: asset.normalized_source_path!, updateTimestamp: asset.update_timestamp,
-			displayPath: asset.source_path!, content: { kind: 'utf8', bytes: options.cartridge.subarray(asset.start, asset.end) },
+			displayPath: asset.source_path!, content: { kind: 'utf8', bytes: asset.buffer! },
 		});
 		availableSources = packaged;
-		const image = loadBlua32ToolingImage(parseCartridgePackage(options.cartridge), CART_ROM_BASE, undefined, biosImports.base)!;
+		const image = loadBlua32ToolingImage(parseCartridgePackage(options.cartridge), CART_ROM_BASE, cartridgeIndex.symbols, biosImports.base)!;
 		entryModulePath = image.symbols!.metadata.compiledModulePaths[0];
 	}
 	const testModulePath = toLuaModulePath(options.test.sourcePath);
@@ -211,11 +210,11 @@ export async function buildTestCartridge(
 		displayPath: ROM_ASSET_SYMBOL_SOURCE_PATH,
 		source: finalAssetModule.source,
 	});
-	const systemImage = loadBlua32ToolingImage(parseSystemRomImage(options.systemRom), SYSTEM_ROM_BASE)!;
+	const systemImage = loadBlua32ToolingImage(parseSystemRomImage(options.systemRom), SYSTEM_ROM_BASE, systemIndex.symbols)!;
 	return {
 		suite,
 		debugImages: [
-			{ image: systemImage, sources: romDebugSources(options.systemRom, systemIndex.entries, systemImage) },
+			{ image: systemImage, sources: romDebugSources(systemIndex.entries, systemImage) },
 			{ image: built.linked,
 				sources: compiledBlua32Sources(diagnosticSources) },
 		],

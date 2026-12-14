@@ -39,8 +39,8 @@ import type { RomInspectorByteRange, RomInspectorRow } from './model';
 const READER_COMMANDS = ['romInspector.hold', 'romInspector.content', 'romInspector.zoom', 'romInspector.collision', 'romInspector.source'] as const;
 const SUBJECT_COMMANDS = ['romInspector.content', 'romInspector.zoom', 'romInspector.collision', 'romInspector.source'] as const;
 const RANGE_LABELS: Record<RomInspectorByteRange['kind'], string> = {
-	data: 'Payload', metadata: 'Metadata', 'model-texture': 'Model texture', collision: 'Collision', header: 'Header',
-	manifest: 'Manifest', toc: 'Table of contents', blua32: 'BLua32 image', asset: 'Asset', unreferenced: 'Unreferenced', instructions: 'Disassembly',
+	data: 'Payload', 'model-texture': 'Model texture', collision: 'Collision', header: 'Header',
+	manifest: 'Manifest', blua32: 'BLua32 image', asset: 'Asset', unreferenced: 'Unreferenced', instructions: 'Disassembly',
 };
 const ZOOM_OPTIONS = [
 	{ label: 'Fit', description: 'Whole image', detail: '', scale: 'fit' as const },

@@ -101,8 +101,14 @@ async function main(): Promise<void> {
 		fs.readFile(options.romPath),
 	]);
 
+	const sourceMedia = options.cpuProfile || options.mode.kind === 'ide-test' || options.mode.kind === 'host-test'
+		|| (options.mode.kind === 'control' && options.mode.workspaceRoot !== undefined)
+		? await loadRomToolingMedia(systemRom, cartridgeRom, {
+			system: await fs.readFile(options.systemRomPath + '.studio'),
+			cartridge: await fs.readFile(options.romPath + '.studio'),
+		}) : undefined;
 	if (options.mode.kind === 'host-test') {
-		await runGuestTests(systemRom, cartridgeRom, options.mode.path, options.mode.captureDirectory, options.ttlMs, options.mode.caseName);
+		await runGuestTests(sourceMedia!, options.mode.path, options.mode.captureDirectory, options.ttlMs, options.mode.caseName);
 		return;
 	}
 
@@ -181,15 +187,12 @@ async function main(): Promise<void> {
 	);
 	console.log(`[bootrom:headless] TTL set to ${options.ttlMs}ms.`);
 
-	const sourceMedia = options.cpuProfile || options.mode.kind === 'ide-test'
-		|| (options.mode.kind === 'control' && options.mode.workspaceRoot !== undefined)
-		? await loadRomToolingMedia(systemRom, cartridgeRom) : undefined;
 	let profile: CpuProfilerSession | null = null;
 	if (options.cpuProfile) {
 		const media = sourceMedia!;
 		profile = new CpuProfilerSession({
-			system: loadBlua32ToolingImage(media.system, SYSTEM_ROM_BASE),
-			cartridge: media.cartridge === null ? null : loadBlua32ToolingImage(media.cartridge, CART_ROM_BASE, undefined,
+			system: loadBlua32ToolingImage(media.system, SYSTEM_ROM_BASE, media.system.index.symbols),
+			cartridge: media.cartridge === null ? null : loadBlua32ToolingImage(media.cartridge, CART_ROM_BASE, media.cartridge.index.symbols,
 				readBlua32BiosImports(media.system.bytes).base),
 		});
 		console.log('[bootrom:headless] Fantasy CPU profiler enabled.');

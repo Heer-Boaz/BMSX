@@ -123,7 +123,7 @@ test('ROM asset symbols expose concrete memory addresses without runtime lookup'
 	const symbols = collectRomAssetSymbols(entries, 'cart');
 
 	assert.deepEqual(symbols.map(symbol => [symbol.name, symbol.address, symbol.byteLength]), [
-		['data_stage_1', CART_ROM_BASE + CART_ROM_HEADER_SIZE + 4, 3],
+		['data_stage_1', CART_ROM_BASE + CART_ROM_HEADER_SIZE, 3],
 		['bin_raw_bin', CART_ROM_BASE + 0x200, 8],
 	]);
 
@@ -131,22 +131,21 @@ test('ROM asset symbols expose concrete memory addresses without runtime lookup'
 	assert.throws(() => collectRomAssetSymbols(entries, 'cart'), /stage-1.*stage_1/);
 });
 
-test('ROM asset layout produces the final TOC entries consumed by symbols', () => {
+test('ROM asset layout produces the build entries consumed by symbols', () => {
 	const assets: RomAsset[] = [
 		{ type: 'lua', resid: 'cart', program_module: true, buffer: Buffer.from('--') },
 		{ type: 'data', resid: 'stage-1', buffer: Buffer.from([1, 2, 3]) },
 	];
 	const layout = layoutRomAssetPayloads(assets, true);
 	assert.deepEqual(layout.ranges.map(range => [range.start, range.end]), [
-		[CART_ROM_HEADER_SIZE, CART_ROM_HEADER_SIZE + 2],
-		[CART_ROM_HEADER_SIZE + 4, CART_ROM_HEADER_SIZE + 7],
+		[CART_ROM_HEADER_SIZE, CART_ROM_HEADER_SIZE + 3],
 	]);
 	assert.deepEqual(layout.entries, [
-		{ type: 'lua', resid: 'cart', program_module: true, start: CART_ROM_HEADER_SIZE, end: CART_ROM_HEADER_SIZE + 2 },
-		{ type: 'data', resid: 'stage-1', start: CART_ROM_HEADER_SIZE + 4, end: CART_ROM_HEADER_SIZE + 7 },
+		{ type: 'lua', resid: 'cart', program_module: true, buffer: assets[0].buffer },
+		{ type: 'data', resid: 'stage-1', start: CART_ROM_HEADER_SIZE, end: CART_ROM_HEADER_SIZE + 3 },
 	]);
 	assert.deepEqual(collectRomAssetSymbols(layout.entries, 'cart').map(symbol => symbol.address), [
-		CART_ROM_BASE + CART_ROM_HEADER_SIZE + 4,
+		CART_ROM_BASE + CART_ROM_HEADER_SIZE,
 	]);
 });
 
@@ -183,7 +182,7 @@ test('ROM writer materializes word-aligned payload ranges', async () => {
 			outputDirectory,
 		});
 		const rom = await readFile(join(outputDirectory, 'aligned.rom'));
-		const index = await loadRomAssetList(rom, 'cart');
+		const index = await loadRomAssetList(rom, 'cart', await readFile(join(outputDirectory, 'aligned.rom.studio')));
 		const model = index.entries.find(entry => entry.resid === 'model')!;
 		const sprite = index.entries.find(entry => entry.resid === 'sprite')!;
 		assert.equal(model.model_texture_start, ranges[1].start);

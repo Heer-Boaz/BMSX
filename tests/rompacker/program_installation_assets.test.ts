@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildScenarioMediaFixture } from '../helpers/scenario_media';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
@@ -34,7 +33,7 @@ test('program installation rebinds authored data to its installed asset without 
 		systemModules: [],
 		cartSource, systemAssets: [mapAsset], cartAssets: [mapAsset],
 	});
-	const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const loaded = media.tooling;
 	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge);
 	const models = new EditorTextModelService();
 	afterTest(t, () => models.clear());

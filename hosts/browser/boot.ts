@@ -49,8 +49,7 @@ export type BrowserBootMedia = {
 };
 
 export async function loadBrowserMedia(systemRomPath: string, defaultRom: string): Promise<BrowserBootMedia> {
-	const romUrl = getRomFromUrlParameter() || defaultRom;
-	if (!romUrl) throw new Error('Missing required URL parameter: ?rom=<path-to-rom>');
+	const romUrl = browserCartridgePath(defaultRom);
 	const [systemRom, cartridgeRom] = await Promise.all([fetchBuffer(systemRomPath), fetchBuffer(romUrl)]);
 	return { systemRom, cartridgeRom };
 }
@@ -170,8 +169,10 @@ function resizeLoaderMessage(): void {
 	document.getElementById('extra-message').style.top = `${(loadingRect.bottom / window.innerHeight) * 100}vh`;
 }
 
-function getRomFromUrlParameter(): string | null {
-	return new URL(window.location.href).searchParams.get('rom');
+export function browserCartridgePath(defaultRom: string): string {
+	const romUrl = new URL(window.location.href).searchParams.get('rom') || defaultRom;
+	if (!romUrl) throw new Error('Missing required URL parameter: ?rom=<path-to-rom>');
+	return romUrl;
 }
 
 async function awaitBootComplete(debug: boolean): Promise<void> {
@@ -268,7 +269,7 @@ function setLoaderText(text: string): void {
 	document.getElementById('loading').innerText = text;
 }
 
-async function fetchBuffer(url: string): Promise<Uint8Array> {
+export async function fetchBuffer(url: string): Promise<Uint8Array> {
 	const response = await fetch(url, { cache: 'no-cache' });
 	if (!response.ok) {
 		throw new Error(`Failed to fetch ROM from "${url}".`);

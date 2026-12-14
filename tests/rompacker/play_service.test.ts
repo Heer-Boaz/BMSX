@@ -25,7 +25,6 @@ import { closeWorkspaceRecords, openWorkspaceRecords } from '../../ide/workspace
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { GX_GPU_PCRTC_BGCOLOR_LOW, gxGpuPcrtcRegisterAddress } from '../../machine/ts/spec/gx/pcrtc';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../helpers/scenario_media';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
@@ -51,7 +50,7 @@ mem[0x08000064]=1; mem[0x08000008]=4
 while true do game.updates=game.updates+1; mem[${gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_BGCOLOR_LOW)}]=game.updates; halt_until_irq end`,
 		cartModules: [{ path: 'game', source: 'return { updates=0 }' }],
 	});
-	const tooling = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const tooling = media.tooling;
 	const sources = createLoadedTestRuntimeSourceState(tooling.system, tooling.cartridge), models = new EditorTextModelService();
 	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1), device = new HostAudioDevice(new DiscardingAudioSink());

@@ -27,7 +27,7 @@ async function main(): Promise<void> {
 	const { createRuntimeSourceState, createLoadedProjectSourceCatalog } = await import('../../../ide/runtime/sources');
 	const { loadRomToolingMedia } = await import('../../../toolchain/ts/rompack/media');
 	const system = readFileSync(systemPath), cart = readFileSync(cartPath);
-	const media = await loadRomToolingMedia(system, cart);
+	const media = await loadRomToolingMedia(system, cart, { system: readFileSync(systemPath + '.studio'), cartridge: readFileSync(cartPath + '.studio') });
 	const systemContext = { id: 'event-profile-system', projectRoot: media.system.index.projectRootPath };
 	const primaryContext = { id: 'event-profile-primary', projectRoot: media.cartridge!.index.projectRootPath };
 	const catalog = createLoadedProjectSourceCatalog({ admission: systemContext, layer: media.system }, [{ admission: primaryContext, layer: media.cartridge! }]);

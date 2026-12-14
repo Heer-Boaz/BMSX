@@ -1,5 +1,4 @@
 #include "rompack/image.h"
-#include "rompack/tooling/toc.h"
 #include "rompack/tooling/blua32_media.h"
 #include "rompack/tooling/blua32_symbols.h"
 #include "spec/blua32/instruction_format.h"
@@ -48,7 +47,7 @@ test::Blua32TestImage makeImage(RomImageDomain domain, bool includeSymbols) {
 	return source;
 }
 
-void testDirectorySourcesForBothDomains() {
+void testExternalSymbolsForBothDomains() {
 	for (RomImageDomain domain : {RomImageDomain::System, RomImageDomain::Cartridge}) {
 		const u32 base = domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE;
 		for (bool includeSymbols : {false, true}) {
@@ -60,15 +59,13 @@ void testDirectorySourcesForBothDomains() {
 				const auto package = parseCartridgePackage(rom.bytes.data(), rom.bytes.size());
 				image = {package.bytes, package.header};
 			}
-			const auto toc = decodeRomToc(image.bytes.subspan(image.header.tocOffset, image.header.tocLength));
-			const auto decoded = loadBlua32ToolingImage(image, base);
-			const auto predecoded = loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>(toc.entries));
-			const auto empty = loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>{});
-			require(decoded.has_value() && predecoded.has_value() && empty.has_value(), "every directory input preserves the executable layout");
-			require(decoded->symbols.has_value() == includeSymbols && predecoded->symbols.has_value() == includeSymbols,
-				"omitted and supplied decoded directories agree on embedded symbol presence");
-			require(!empty->symbols.has_value(), "a supplied empty directory is authoritative, even when the ROM embeds symbols");
-			for (const auto* loaded : {&*decoded, &*predecoded, &*empty}) {
+			const auto bare = loadBlua32ToolingImage(image, base, std::nullopt);
+			std::optional<Blua32SymbolsImage> symbols;
+			if (includeSymbols) symbols.emplace(decodeBlua32SymbolsImage(source.toolingSymbols));
+			const auto decoded = loadBlua32ToolingImage(image, base, std::move(symbols));
+			require(bare && decoded && !bare->symbols && decoded->symbols.has_value() == includeSymbols,
+				"only external symbols are visible");
+			for (const auto* loaded : {&*decoded, &*bare}) {
 				const auto& layout = loaded->layout;
 				require(layout.address == base + image.header.blua32ImageOffset && layout.bytes.size() == image.header.blua32ImageByteCount,
 					"tooling layout uses the admitted domain base and executable range");
@@ -80,32 +77,10 @@ void testDirectorySourcesForBothDomains() {
 					"directory selection never changes decoded functions or instruction bytes");
 			}
 			if (includeSymbols) {
-				require(encodeBlua32SymbolsImage(*decoded->symbols) == source.toolingSymbols
-					&& encodeBlua32SymbolsImage(*predecoded->symbols) == source.toolingSymbols,
-					"both directory paths decode the complete canonical symbol graph");
+				require(encodeBlua32SymbolsImage(*decoded->symbols) == source.toolingSymbols,
+					"the external symbol graph survives decoding");
 			}
 		}
-	}
-}
-
-void testSuppliedDirectoryIsNotRetained() {
-	for (RomImageDomain domain : {RomImageDomain::System, RomImageDomain::Cartridge}) {
-		const u32 base = domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE;
-		const auto source = makeImage(domain, true);
-		const auto rom = test::encodeBlua32TestRom(domain, source);
-		const RomImage image{rom.bytes, parseCartHeader(rom.bytes.data(), rom.bytes.size())};
-		std::optional<Blua32ToolingImage> loaded;
-		{
-			const auto toc = decodeRomToc(image.bytes.subspan(image.header.tocOffset, image.header.tocLength));
-			loaded = loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>(toc.entries));
-		}
-		require(loaded.has_value() && loaded->symbols.has_value(), "a supplied directory produces an independent decoded tooling image");
-		require(encodeBlua32SymbolsImage(*loaded->symbols) == source.toolingSymbols,
-			"decoded symbols remain owned after the supplied directory has been destroyed");
-		require(blua32StartupSourcePath(&*loaded, rom.boot.startupFunctionAddress) == "fixture/entry.lua",
-			"source lookup retains decoded graph nodes, not directory strings");
-		require(loaded->layout.textBytes.data() == rom.bytes.data() + (rom.textAddress - base),
-			"executable lifetime remains tied only to retained physical ROM storage");
 	}
 }
 
@@ -113,19 +88,14 @@ void testDataOnlyRomHasNoToolingImage() {
 	const auto rom = test::encodeBlua32TestDataRom();
 	const auto package = parseCartridgePackage(rom.data(), rom.size());
 	const RomImage image{package.bytes, package.header};
-	const auto toc = decodeRomToc(image.bytes.subspan(image.header.tocOffset, image.header.tocLength));
 	for (u32 base : {SYSTEM_ROM_BASE, CART_ROM_BASE}) {
-		require(!loadBlua32ToolingImage(image, base).has_value()
-			&& !loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>(toc.entries)).has_value()
-			&& !loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>{}).has_value(),
-			"a data-only ROM has no executable tooling image under any directory input or domain base");
+		require(!loadBlua32ToolingImage(image, base, std::nullopt), "data-only ROM has no executable tooling image");
 	}
 }
 } // namespace
 
 int main() {
-	testDirectorySourcesForBothDomains();
-	testSuppliedDirectoryIsNotRetained();
+	testExternalSymbolsForBothDomains();
 	testDataOnlyRomHasNoToolingImage();
 	std::cout << "BLUA32-MEDIA:PASS\n";
 }

@@ -1,3 +1,4 @@
+import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -52,8 +53,8 @@ test('real worker builds, idempotent admission, cancellation and restart reconci
 	assert.notEqual(result.project.system.id, result.project.cartridge.id);
 	assert.equal(result.project.system.projectRoot, artifact.system.recipe.projectRoot);
 	assert.equal(result.project.cartridge.projectRoot, artifact.cart!.recipe.projectRoot);
-	assert.deepEqual(artifact.system.outputs.map(output => output.file), ['system/bmsx-bios.debug.rom']);
-	assert.deepEqual(artifact.cart!.outputs.map(output => output.file), ['cpu_soak.debug.rom']);
+	assert.deepEqual(artifact.system.outputs.map(output => output.file), ['system/bmsx-bios.debug.rom', 'system/bmsx-bios.debug.rom.studio']);
+	assert.deepEqual(artifact.cart!.outputs.map(output => output.file), ['cpu_soak.debug.rom', 'cpu_soak.debug.rom.studio']);
 	// The cart links against this BIOS: its constants name the BIOS Strings.
 	const bios = readBlua32BiosImports(parseSystemRomImage(await readFile(join(jobs.artifacts.directory(artifact.id), artifact.system.outputs[0].file))).bytes);
 	for (const unit of [artifact.system, artifact.cart!]) {
@@ -62,12 +63,15 @@ test('real worker builds, idempotent admission, cancellation and restart reconci
 		for (const output of unit.outputs) {
 			const bytes = await readFile(join(jobs.artifacts.directory(artifact.id), output.file));
 			assert.equal(createHash('sha256').update(bytes).digest('hex'), output.digest);
+			if (!output.file.endsWith('.rom')) continue;
+			const files = await readFile(join(jobs.artifacts.directory(artifact.id), output.file + '.studio'));
+			const { symbols } = await loadRomAssetList(bytes, unit === artifact.system ? 'system' : 'cart', files);
 			const image = unit === artifact.system ? parseSystemRomImage(bytes) : parseCartridgePackage(bytes);
 			assert.ok(image.header.blua32ImageByteCount > 0);
 			assert.ok(image.header.blua32DiagnosticDirectoryOffset > 0, 'debug diagnostics are embedded, not standalone output files');
-			const tooling = unit === artifact.system ? loadBlua32ToolingImage(image, SYSTEM_ROM_BASE)
-				: loadBlua32ToolingImage(image, CART_ROM_BASE, undefined, bios.base);
-			assert.notEqual(tooling!.symbols, null, 'debug symbols are embedded in the published ROM');
+			const tooling = unit === artifact.system ? loadBlua32ToolingImage(image, SYSTEM_ROM_BASE, symbols)
+				: loadBlua32ToolingImage(image, CART_ROM_BASE, symbols, bios.base);
+			assert.notEqual(tooling!.symbols, null, 'Studio symbols match the published ROM');
 		}
 	}
 	const cartridge = parseCartridgePackage(await readFile(join(jobs.artifacts.directory(artifact.id), artifact.cart!.outputs[0].file)));

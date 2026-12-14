@@ -89,6 +89,7 @@ export async function startStudio(t: TestContext, {
 	const input = new Input(clock, new HeadlessInputHub(), -1);
 	const display = new OffscreenVideoOutput(256, 212);
 	const driver = await createStudioDriver({
+		files: { system: rom('dist/system/bmsx-bios.debug.rom.studio'), cartridge: rom(CARTS[cart].rom + '.studio') },
 		bios: rom('dist/system/bmsx-bios.debug.rom'), cart: rom(CARTS[cart].rom), clock, input, display,
 		backend: new (picture ? HeadlessGPUBackend : PictureFreeBackend)(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes),
 		clipboard: new HeadlessClipboard(), storage, workspace: files, encodePngImage, decodeImage,

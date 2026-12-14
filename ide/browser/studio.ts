@@ -22,7 +22,7 @@ import { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import {
 	completeBrowserBoot,
 	prepareBrowserStartup,
-	loadBrowserMedia,
+	browserCartridgePath, fetchBuffer,
 	showBrowserBootError,
 } from '../../hosts/browser/boot';
 import { BrowserClipboard } from '../../hosts/browser/clipboard';
@@ -56,6 +56,18 @@ import { runWorkbenchHostFrame } from '../workbench/host_frame';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
+async function loadRawStudioMedia(system: string, cartridge: string) {
+	const buildFile = (path: string) => {
+		const url = new URL(path, document.baseURI);
+		url.pathname += '.studio';
+		return fetchBuffer(url.href);
+	};
+	const [systemRom, cartridgeRom, biosIndex, cartIndex] = await Promise.all([
+		fetchBuffer(system), fetchBuffer(cartridge), buildFile(system), buildFile(cartridge),
+	]);
+	return { media: { systemRom, cartridgeRom }, files: { system: biosIndex, cartridge: cartIndex } };
+}
+
 async function startBrowserStudio(): Promise<void> {
 	let browserFiles: IndexedDbWorkspaceRecordProvider | undefined;
 	try {
@@ -72,11 +84,11 @@ async function startBrowserStudio(): Promise<void> {
 		const buildRequest = parameters.get('build');
 		if (buildRequest !== null && !configuration.server?.builds) throw new Error('Opening a published build requires the workspace build service.');
 		const published = buildRequest === null ? undefined : await loadPublishedBuild(httpSession(configuration.server!.baseUrl), buildRequest);
-		const media = buildRequest === null
-			? await loadBrowserMedia(document.body.dataset.systemRom, document.body.dataset.defaultRom)
-			: published!.media;
+		const { media, files } = published === undefined
+			? await loadRawStudioMedia(document.body.dataset.systemRom, browserCartridgePath(document.body.dataset.defaultRom))
+			: published;
 		const options = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, media, 'fit');
-		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeRom);
+		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeRom, files);
 		const workspace = configuration.workspace;
 		// A raw-media open admits its selected source folder. Only a build receipt
 		// can supply the named project's identity; matching filesystem roots cannot.

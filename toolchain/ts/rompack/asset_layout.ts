@@ -23,13 +23,9 @@ export function alignRomAssetOffset(offset: number): number {
 	return (offset + CART_ROM_WORD_ALIGNMENT - 1) & ~(CART_ROM_WORD_ALIGNMENT - 1);
 }
 
-export function romAssetIsPacked(asset: RomAsset, includeLuaAssets: boolean): boolean {
-	return asset.type !== 'lua' || includeLuaAssets;
-}
-
 export function layoutRomAssetPayloads(
 	assetList: ReadonlyArray<RomAsset>,
-	includeLuaAssets: boolean,
+	includeSources: boolean,
 	initialOffset = CART_ROM_HEADER_SIZE,
 ): RomAssetPayloadLayout {
 	const entries: RomAsset[] = [];
@@ -46,7 +42,7 @@ export function layoutRomAssetPayloads(
 	};
 	for (let index = 0; index < assetList.length; index += 1) {
 		const source = assetList[index];
-		if (!romAssetIsPacked(source, includeLuaAssets)) {
+		if (source.type === 'lua' && !includeSources) {
 			continue;
 		}
 		const entry: RomAsset = {
@@ -69,7 +65,10 @@ export function layoutRomAssetPayloads(
 		entries.push(entry);
 
 		// Buffer presence owns the extent. Empty data retains start == end.
-		if (source.buffer !== undefined) {
+		if (source.sourcemeta && includeSources) entry.sourcemeta = source.sourcemeta;
+		if (source.type === 'lua') {
+			entry.buffer = source.buffer;
+		} else if (source.buffer !== undefined) {
 			const range = appendPayload(source.buffer);
 			entry.start = range.start;
 			entry.end = range.end;

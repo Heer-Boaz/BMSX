@@ -4,7 +4,6 @@
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
 #include "spec/blua32/builtin.h"
-#include "rompack/tooling/blua32_symbols.h"
 #include "bytecode_writer.h"
 
 #include <span>
@@ -50,34 +49,6 @@ std::vector<u8> makeMinimalBootRom(
 		manifest,
 		bssByteCount
 	).bytes;
-}
-
-std::vector<u8> makeMinimalDiagnosticBootRom(RomImageDomain domain) {
-	Blua32TestImage image = makeMinimalImage();
-	if (domain == RomImageDomain::System) {
-		for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES) {
-			image.systemGlobalNames.emplace_back(primitive.name);
-		}
-	}
-	const Blua32TestRom executable = encodeBlua32TestRom(domain, image);
-	Blua32SymbolsImage symbols;
-	symbols.imageAddress = (domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE)
-		+ BLUA32_TEST_IMAGE_OFFSET;
-	symbols.functionAddresses = executable.functionAddresses;
-	symbols.metadata.functionIds.emplace_back("test.boot");
-	symbols.metadata.globalNames = image.globalNames;
-	symbols.metadata.systemGlobalNames = image.systemGlobalNames;
-	symbols.metadata.debugRanges.push_back(std::make_shared<const SourceRange>(SourceRange{
-		"test/boot.lua",
-		SourcePosition{3, 5},
-		SourcePosition{3, 9},
-	}));
-	symbols.metadata.debugInlineCallSiteChains.push_back(std::make_shared<const std::vector<Blua32InlineCallSite>>());
-	symbols.metadata.debugInlineCallSiteChainIds.push_back(0u);
-	symbols.metadata.localSlotsByFunction.resize(image.functions.size());
-	symbols.metadata.upvalueBindingsByFunction.resize(image.functions.size());
-	image.toolingSymbols = encodeBlua32SymbolsImage(symbols);
-	return encodeBlua32TestRom(domain, image).bytes;
 }
 
 std::vector<u8> makeMinimalDataRom(const CartManifest& manifest) {

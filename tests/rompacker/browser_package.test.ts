@@ -28,11 +28,10 @@ async function fixture(t: TestContext) {
 	const cart = new Uint8Array(CART_ROM_HEADER_SIZE + manifest.byteLength);
 	writeCartRomHeader(cart, {
 		headerSize: CART_ROM_HEADER_SIZE, manifestOffset: CART_ROM_HEADER_SIZE, manifestLength: manifest.byteLength,
-		tocOffset: 0, tocLength: 0, dataOffset: 0, dataLength: 0,
+		dataOffset: 0, dataLength: 0,
 		blua32ImageOffset: 0, blua32ImageByteCount: 0, blua32StartupFunctionAddress: 0,
 		blua32IrqFunctionAddress: 0, blua32ExceptionFunctionAddress: 0,
 		blua32DiagnosticDirectoryOffset: 0,
-		metadataOffset: 0, metadataLength: 0,
 	});
 	cart.set(manifest, CART_ROM_HEADER_SIZE);
 	const system = Buffer.from([1, 2, 3, 4]);

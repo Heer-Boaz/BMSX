@@ -8,7 +8,7 @@ export type Blua32CompiledSource = {
 	content: { kind: 'text'; text: string } | { kind: 'utf8'; bytes: Uint8Array };
 };
 
-/** ROM text is decoded once, only when inspection asks for it. */
+/** Build text is decoded once, only when inspection asks for it. */
 export function readBlua32CompiledSource(source: Blua32CompiledSource): string {
 	if (source.content.kind === 'utf8') source.content = { kind: 'text', text: utf8FatalDecoder.decode(source.content.bytes) };
 	return source.content.text;

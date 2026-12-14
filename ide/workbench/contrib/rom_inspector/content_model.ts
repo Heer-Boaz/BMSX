@@ -74,8 +74,6 @@ export class RomInspectorContentModel {
 			this.propertyRows.push(
 				{ warning: false, label: 'Header', value: `${header.headerSize} bytes`, description: '' },
 				{ warning: false, label: 'Manifest', value: `${formatNumberAsHex(header.manifestOffset, 8)} / ${header.manifestLength} bytes`, description: '' },
-				{ warning: false, label: 'TOC', value: `${formatNumberAsHex(header.tocOffset, 8)} / ${header.tocLength} bytes`, description: `${this.snapshot.assets.length} entries` },
-				{ warning: false, label: 'Metadata', value: `${formatNumberAsHex(header.metadataOffset, 8)} / ${header.metadataLength} bytes`, description: '' },
 				{ warning: false, label: 'Data envelope', value: `${formatNumberAsHex(header.dataOffset, 8)} / ${header.dataLength} bytes`, description: 'Contains payload sections; not additional physical storage.' },
 				{ warning: false, label: 'BLua32 image', value: `${formatNumberAsHex(header.blua32ImageOffset, 8)} / ${header.blua32ImageByteCount} bytes`, description: '' },
 				{ warning: false, label: 'Startup function', value: formatNumberAsHex(header.blua32StartupFunctionAddress, 8), description: 'Mapped function-record address.' },
@@ -111,7 +109,7 @@ export class RomInspectorContentModel {
 			}
 			if (asset.program_module !== undefined) this.propertyRows.push({ warning: false, label: 'Program module', value: String(asset.program_module), description: '' });
 			if (row.kind === 'asset') for (const range of row.ranges) this.propertyRows.push({ warning: false, label: range.kind, value: `${formatNumberAsHex(range.start, 8)} .. ${formatNumberAsHex(range.end, 8)}`, description: `${range.end - range.start} bytes` });
-			if (row.asset.op !== undefined) this.propertyRows.push({ warning: false, label: 'TOC operation', value: row.asset.op, description: '' });
+			if (row.asset.op !== undefined) this.propertyRows.push({ warning: false, label: 'Asset operation', value: row.asset.op, description: '' });
 		}
 		if (row.kind === 'function') {
 			const fn = row.image.layout.functions[row.functionIndex];

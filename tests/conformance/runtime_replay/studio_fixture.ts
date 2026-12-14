@@ -29,7 +29,10 @@ export async function createStudioFixture(canvas: HTMLCanvasElement, backend: GP
 	const browserClipboard = nativeClipboard ? new BrowserClipboard() : undefined;
 	let textInput: BrowserTextInput | undefined;
 	const driver = await createStudioDriver({
-		bios, cart, clock, input, display, backend, clipboard: browserClipboard ?? new HeadlessClipboard(), storage: localStorage,
+		bios, cart, files: {
+			system: new Uint8Array(await (await fetch('/bios.rom.studio')).arrayBuffer()),
+			cartridge: new Uint8Array(await (await fetch('/cart.rom.studio')).arrayBuffer()),
+		}, clock, input, display, backend, clipboard: browserClipboard ?? new HeadlessClipboard(), storage: localStorage,
 		workspace: new HttpWorkspaceRecordProvider(), encodePngImage, decodeImage,
 		createGraphLayoutEngine: () => new BrowserGraphLayoutEngine(new Worker('/graph-layout.worker.js')),
 		attach(ide) {

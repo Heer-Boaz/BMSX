@@ -1,5 +1,5 @@
 import {
-	buildCartridgeToolingLayer,
+	buildCartridgeToolingLayer, loadRomAssetList,
 	buildSystemToolingLayer,
 	type RomToolingLayer,
 } from './loader';
@@ -13,13 +13,19 @@ export type RomToolingMedia = {
 	cartridge: RomToolingLayer<'cart'> | null;
 };
 
+export type RomBuildFiles = { system: Uint8Array; cartridge: Uint8Array | null };
+
 export async function loadRomToolingMedia(
 	systemRom: Uint8Array,
 	cartridgeRom: Uint8Array | null,
+	files: RomBuildFiles,
 ): Promise<RomToolingMedia> {
+	const cart = cartridgeRom === null ? null : parseCartridgePackage(cartridgeRom);
 	const [system, cartridge] = await Promise.all([
-		buildSystemToolingLayer(parseSystemRomImage(systemRom)),
-		cartridgeRom ? buildCartridgeToolingLayer(parseCartridgePackage(cartridgeRom)) : null,
+		loadRomAssetList(systemRom, 'system', files.system).then(index =>
+			buildSystemToolingLayer(parseSystemRomImage(systemRom), { ...index, cart_manifest: null })),
+		cart === null ? null : loadRomAssetList(cart.bytes, 'cart', files.cartridge!).then(index =>
+			buildCartridgeToolingLayer(cart, { ...index, cart_manifest: cart.manifest })),
 	]);
 	return { system, cartridge };
 }

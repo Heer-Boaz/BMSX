@@ -494,7 +494,7 @@ Sprite animation address vectors are unrelated to glTF animation clips.
 
 ## Package and monitor decision
 
-Target, not yet implemented. The BIOS monitor runs Lua against **physical
+Implemented 2026-12-14. The BIOS monitor runs Lua against **physical
 machine state**. Studio interprets that state in terms of **source code**.
 
 * Keep the BIOS REPL. Select a stopped physical frame by number, inspect
@@ -503,9 +503,9 @@ machine state**. Studio interprets that state in terms of **source code**.
   introduced in the REPL belongs to the REPL. A slot has no permanent
   variable identity. Monitor calls must not renumber the stopped frames.
 * No BIOS lookup of local names, lexical scopes or synthetic inline frames.
-  Studio currently calls the same BIOS evaluate_frame entry as the monitor.
-  Move name-to-location resolution to Studio with the matching build's
-  symbols; preserve access to the actual stopped values, not a table copy.
+  Studio resolves names with the installed build's symbols and passes
+  locations to the guest compiler. Evaluation uses the actual stopped
+  values, not a table copy.
 * Neither ROM contains a project archive, asset TOC, source text or Studio
   symbols. Use workspace inputs and external build outputs tied to the
   installed image. Standalone debug information is at most a source map.
@@ -517,10 +517,33 @@ machine state**. Studio interprets that state in terms of **source code**.
   against the installed build after editing the workspace, plus Studio
   relinking, test compilation, browser boot and native fault reporting.
 
+### Implementation and evidence
+
+* The 56-byte header retains the boot vector offsets and the optional
+  source map pointer at byte 52. Rebuild BIOS, cartridge and host together.
+  The PC ranges record path, line, column and shared inline call sites.
+  Neither runtime parses a build index. The native reporter reads the map
+  directly and reports physical addresses on a release build.
+* The builder writes a separate `.rom.studio` file with the ROM SHA-256,
+  asset index, project root and, for debug builds, sources and symbols.
+  Studio and the inspector check the digest before using the index.
+  In-memory rebuilds publish the new image and its compiler data together.
+  Changing symbol inclusion with the same map produces byte-identical ROMs.
+* `FRAMES` shows physical frame number, function address, PC, register
+  count and upvalue count. `LUA --frame 0x2 return pc, reg(0)` reads
+  register zero if the frame owns one. `setreg`, `upvalue`, `setupvalue`
+  operate on the selected activation for this evaluation only.
+* Terminal parity (HID), frame evaluation at O0/O3, browser and headless
+  Studio, re-linking, the ROM packer and native media tests passed.
+  A native reporter probe after 220 ticks of Pietious and Nemesis S
+  resolved `cartlib/gx/vblank.lua:20:3` in debug and used PCs in release
+  without Studio files. This exercised the reporter on a live stack,
+  not a spontaneous game fault or a physical Mini run.
+
 ## Guest-side resource audit, 2026-12-14
 
 This supersedes the shared collision binding and font/atlas admission described
-above. The package and monitor decision is still pending.
+above.
 
 * An animation frame selects one linked image address in the authored ROM
   span. No frame list is constructed at runtime. The actor keeps the active
@@ -600,5 +623,5 @@ decoded the directory just to look for an optional label.
   from stage configuration.
 * BTOC is tooling, not a machine specification. Neither AEM nor cartridge
   labels are asset kinds. No PNG prefix, browser label scan or replacement
-  metadata. Studio, relinking and native diagnostics still use the packaged
-  index. The separate package/monitor decision remains open.
+  metadata. The package and monitor change above supersedes the
+  intermediate use of a packaged index by Studio and native diagnostics.

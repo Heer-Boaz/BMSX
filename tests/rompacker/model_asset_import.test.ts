@@ -11,7 +11,7 @@ import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { buildSystemToolingLayer } from '../../toolchain/ts/rompack/loader';
 import { loadModelFromBuffer, packModelAsset } from '../../toolchain/ts/rompack/model_asset';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
-import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
+import { finalizePackedRomAssets } from '../../toolchain/ts/rompack/assets';
 import { createTestRuntimeRomPayload } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -70,13 +70,14 @@ function fixture() {
 test('external mesh instances survive the real resource packer, package reader and source catalog', async t => {
 	const f = fixture();
 	const assets = await generateRomAssets([{ type: 'model', name: 'fixture', id: 0, sourcePath: 'scene.gltf', document: f.document }]);
-	const prefix = layoutRomPrefix(assets, false, null), toc = encodeRomToc({ entries: prefix.entries, projectRootPath: 'model-fixture' });
-	const header = { ...parseCartHeader(createTestRuntimeRomPayload()), tocOffset: prefix.nextOffset, tocLength: toc.length,
+	const prefix = layoutRomPrefix(assets, false, null);
+	const header = { ...parseCartHeader(createTestRuntimeRomPayload()),
 		dataOffset: CART_ROM_HEADER_SIZE, dataLength: prefix.payloadEnd - CART_ROM_HEADER_SIZE };
-	const bytes = new Uint8Array(header.tocOffset + header.tocLength); writeCartRomHeader(bytes, header);
+	const bytes = new Uint8Array(prefix.payloadEnd); writeCartRomHeader(bytes, header);
 	for (const range of prefix.ranges) bytes.set(range.buffer, range.start);
-	bytes.set(toc, header.tocOffset);
-	const layer = await buildSystemToolingLayer({ bytes, header });
+	finalizePackedRomAssets(prefix.entries);
+	for (const entry of prefix.entries) entry.payload_id = 'system';
+	const layer = buildSystemToolingLayer({ bytes, header }, { entries: prefix.entries, projectRootPath: 'model-fixture', cart_manifest: null });
 	const catalog = createLoadedProjectSourceCatalog({ admission: { id: 'models', projectRoot: 'model-fixture' }, layer }, []);
 	afterTest(t, () => catalog.dispose());
 	const binding = catalog.resolveAsset('models', 'model', 'fixture')!;

@@ -26,14 +26,14 @@ test('the full production debug BIOS fits its ROM window and retains both source
 		domain: 'system', debug: true, optLevel: 3, force: false, inputAccess: { kind: 'filesystem' },
 	}, store, stage, reportBuildDiagnostics));
 	assert.equal(prepared.reused, false, 'the production gate must compile all current BIOS inputs');
-	assert.deepEqual(prepared.artifact.system.outputs.map(output => output.file), [`system/${SYSTEM_ROM_NAME}.debug.rom`]);
+	assert.deepEqual(prepared.artifact.system.outputs.map(output => output.file), [`system/${SYSTEM_ROM_NAME}.debug.rom`, `system/${SYSTEM_ROM_NAME}.debug.rom.studio`]);
 	const bytes = new Uint8Array(await readFile(join(stage, prepared.artifact.system.outputs[0].file)));
 	assert.ok(bytes.byteLength <= SYSTEM_ROM_SIZE, 'the complete debug package must fit the hardware window');
 
 	const rom = parseSystemRomImage(bytes);
-	const { entries } = await loadRomAssetList(bytes, 'system');
-	const tooling = loadBlua32ToolingImage(rom, SYSTEM_ROM_BASE, entries);
-	assert.ok(tooling?.symbols, 'the debug ROM retains its embedded host symbol graph');
+	const { entries, symbols: external } = await loadRomAssetList(bytes, 'system', await readFile(join(stage, prepared.artifact.system.outputs[1].file)));
+	const tooling = loadBlua32ToolingImage(rom, SYSTEM_ROM_BASE, external);
+	assert.ok(tooling?.symbols, 'Studio supplies the host symbol graph');
 	const { layout, symbols } = tooling;
 	assert.equal(symbols.metadata.debugRanges.length, layout.header.textByteCount / INSTRUCTION_BYTES);
 	assert.equal(symbols.metadata.debugInlineCallSiteChainIds.length, symbols.metadata.debugRanges.length);
@@ -43,9 +43,10 @@ test('the full production debug BIOS fits its ROM window and retains both source
 
 	const modulePath = 'table';
 	const source = entries.find(entry => entry.type === 'lua' && entry.resid === modulePath);
-	assert.ok(source, 'the original production source is embedded');
+	assert.ok(source, 'the build retains the original production source');
 	const authored = new Uint8Array(await readFile(`machine/bios/${modulePath}.lua`));
-	assert.deepEqual(bytes.subarray(source.start, source.end), authored);
+	assert.deepEqual(new Uint8Array(source.buffer!), authored);
+	assert.equal(Buffer.from(bytes).includes(authored), false);
 	const word = symbols.metadata.debugRanges.findIndex(range => range?.path === modulePath);
 	assert.ok(word >= 0, 'the production Table library has a mapped source instruction');
 	const pc = layout.header.textAddress + word * INSTRUCTION_BYTES;
@@ -56,9 +57,8 @@ test('the full production debug BIOS fits its ROM window and retains both source
 	const directoryOffset = rom.header.blua32DiagnosticDirectoryOffset;
 	assert.notEqual(directoryOffset, 0);
 	const field = (record: number, offset: number) => readLE32(bytes, directoryOffset + record + offset);
-	assert.equal(field(0, D.BLUA32_DIAGNOSTIC_DIRECTORY_FUNCTION_COUNT_OFFSET), layout.functions.length);
-	const ranges = field(0, D.BLUA32_DIAGNOSTIC_DIRECTORY_RANGE_TABLE_OFFSET);
 	const rangeCount = field(0, D.BLUA32_DIAGNOSTIC_DIRECTORY_RANGE_COUNT_OFFSET);
+	const ranges = field(0, D.BLUA32_DIAGNOSTIC_DIRECTORY_FILE_TABLE_OFFSET) - rangeCount * D.BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE;
 	let selected = ranges;
 	for (let index = 1; index < rangeCount; index++) {
 		const record = ranges + index * D.BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE;
@@ -74,8 +74,5 @@ test('the full production debug BIOS fits its ROM window and retains both source
 	const pathStart = directoryOffset + field(file, D.BLUA32_DIAGNOSTIC_FILE_PATH_OFFSET);
 	const pathBytes = field(file, D.BLUA32_DIAGNOSTIC_FILE_PATH_BYTE_COUNT_OFFSET);
 	assert.equal(new TextDecoder().decode(bytes.subarray(pathStart, pathStart + pathBytes)), source.source_path);
-	const sourceStart = field(file, D.BLUA32_DIAGNOSTIC_FILE_SOURCE_OFFSET);
-	const sourceBytes = field(file, D.BLUA32_DIAGNOSTIC_FILE_SOURCE_BYTE_COUNT_OFFSET);
-	assert.deepEqual(bytes.subarray(sourceStart, sourceStart + sourceBytes), authored);
 	t.diagnostic(`Production debug/O3 BIOS: ${bytes.byteLength} bytes; ${layout.header.textByteCount} executable text bytes.`);
 });

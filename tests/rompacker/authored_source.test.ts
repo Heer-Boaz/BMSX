@@ -52,7 +52,7 @@ test('debug packages retain exact authored text independently of cooked bytes; r
 		await finalizeRompack('authored', { debug, blua32: null, outputDirectory: directory,
 			layout: layoutRomPrefix(assets, debug, { hardware: [{ type: 'rom' }] }) });
 		const bytes = await readFile(join(directory, `authored${debug ? '.debug' : ''}.rom`));
-		const { entries } = await loadRomAssetList(bytes, 'cart');
+		const { entries } = await loadRomAssetList(bytes, 'cart', await readFile(join(directory, `authored${debug ? '.debug' : ''}.rom.studio`)));
 		for (const entry of entries) {
 			const asset = assets.find(asset => asset.resid === entry.resid)!;
 			assert.ok(bytes.subarray(entry.start!, entry.end!).equals(asset.buffer!));

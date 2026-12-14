@@ -144,7 +144,9 @@ test('numberToHost is subtype-preserving observation, not guest Float promotion'
 test('actor32 observes actual cartlib draw returns and command publication with compact registers', async t => {
 	// This exercises the renderer observation owner, not the unrelated Studio contributions.
 	const [system, cart] = await Promise.all([readFile('dist/system/bmsx-bios.debug.rom'), readFile('dist/studio_test.debug.rom')]);
-	const media = await loadRomToolingMedia(system, cart);
+	const media = await loadRomToolingMedia(system, cart, {
+		system: await readFile('dist/system/bmsx-bios.debug.rom.studio'), cartridge: await readFile('dist/studio_test.debug.rom.studio'),
+	});
 	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
 	const runtime = new Runtime({ systemRomBytes: parseSystemRomImage(system).bytes,
 		cartridge: cartridgeMediaFromImage(cart), machineModel: PSX_MACHINE_SPEC }, {

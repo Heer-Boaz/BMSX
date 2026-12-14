@@ -13,10 +13,8 @@
 #include "spec/blua32/value.h"
 #include "machine/cpu/values/value.h"
 #include "spec/bmsx/memory_map.h"
-#include "rompack/tooling/toc.h"
 #include "rompack/tooling/tokens.h"
 #include "rompack/tooling/blua32_symbols.h"
-#include "rompack/tooling/toc_encode.h"
 
 #include <algorithm>
 #include <bit>
@@ -329,66 +327,24 @@ auto encodeImage(
 auto encodeRom(
 	RomImageDomain domain,
 	std::span<const u8> image,
-	std::span<const u8> toolingSymbols,
 	const Blua32BootHeader& boot,
 	const CartManifest& manifestConfig
 ) -> std::vector<u8> {
 	const std::vector<u8> manifest = domain == RomImageDomain::Cartridge
 		? encodeManifest(manifestConfig)
 		: std::vector<u8>();
-	RomTocPayload tocPayload;
-	if (!image.empty()) {
-		const AssetToken token = hashAssetId(BLUA32_IMAGE_ID);
-		RomTocEntry entry;
-		entry.resid = BLUA32_IMAGE_ID;
-		entry.type = AssetType::Code;
-		entry.id_token_lo = token.lo;
-		entry.id_token_hi = token.hi;
-		entry.start = BLUA32_TEST_IMAGE_OFFSET;
-		entry.end = BLUA32_TEST_IMAGE_OFFSET
-			+ static_cast<u32>(image.size());
-		tocPayload.entries.push_back(std::move(entry));
-	}
-	const u32 symbolsOffset = alignOffset(
-		BLUA32_TEST_IMAGE_OFFSET + static_cast<u32>(image.size()),
-		0u,
-		CART_ROM_WORD_ALIGNMENT
-	);
-	if (!toolingSymbols.empty()) {
-		const AssetToken token = hashAssetId(BLUA32_SYMBOLS_IMAGE_ID);
-		RomTocEntry entry;
-		entry.resid = BLUA32_SYMBOLS_IMAGE_ID;
-		entry.type = AssetType::Code;
-		entry.id_token_lo = token.lo;
-		entry.id_token_hi = token.hi;
-		entry.start = symbolsOffset;
-		entry.end = symbolsOffset + static_cast<u32>(toolingSymbols.size());
-		tocPayload.entries.push_back(std::move(entry));
-	}
-	const std::vector<u8> toc = encodeRomToc(tocPayload);
 	const u32 imageEnd = image.empty()
 		? CART_ROM_HEADER_SIZE + static_cast<u32>(manifest.size())
 		: BLUA32_TEST_IMAGE_OFFSET + static_cast<u32>(image.size());
-	const u32 payloadEnd = toolingSymbols.empty()
-		? imageEnd
-		: symbolsOffset + static_cast<u32>(toolingSymbols.size());
-	const u32 tocOffset = alignOffset(payloadEnd, 0u, CART_ROM_WORD_ALIGNMENT);
-	std::vector<u8> rom(tocOffset + toc.size());
+	std::vector<u8> rom(imageEnd);
 	std::copy(manifest.begin(), manifest.end(), rom.begin() + CART_ROM_HEADER_SIZE);
 	if (!image.empty()) {
 		std::copy(image.begin(), image.end(), rom.begin() + BLUA32_TEST_IMAGE_OFFSET);
 	}
-	if (!toolingSymbols.empty()) {
-		std::copy(toolingSymbols.begin(), toolingSymbols.end(), rom.begin() + symbolsOffset);
-	}
-	std::copy(toc.begin(), toc.end(), rom.begin() + tocOffset);
-
 	CartRomHeader header;
 	header.headerSize = CART_ROM_HEADER_SIZE;
 	header.manifestOffset = CART_ROM_HEADER_SIZE;
 	header.manifestLength = static_cast<u32>(manifest.size());
-	header.tocOffset = tocOffset;
-	header.tocLength = static_cast<u32>(toc.size());
 	header.dataOffset = image.empty() ? CART_ROM_HEADER_SIZE : BLUA32_TEST_IMAGE_OFFSET;
 	header.dataLength = static_cast<u32>(image.size());
 	header.blua32ImageOffset = boot.imageOffset;
@@ -550,7 +506,6 @@ auto encodeBlua32TestRom(
 	rom.bytes = encodeRom(
 		domain,
 		executable,
-		image.toolingSymbols,
 		rom.boot,
 		manifest
 	);
@@ -567,7 +522,6 @@ void programBlua32TestResetVector(Blua32TestRom& rom, u32 functionIndex) {
 auto encodeBlua32TestDataRom(const CartManifest& manifest) -> std::vector<u8> {
 	return encodeRom(
 		RomImageDomain::Cartridge,
-		{},
 		{},
 		{},
 		manifest

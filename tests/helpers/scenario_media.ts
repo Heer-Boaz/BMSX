@@ -1,3 +1,4 @@
+import { loadRomToolingMedia, type RomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -31,6 +32,7 @@ export const SCENARIO_FIXTURE_CART_ENTRY_SOURCE = [
 export type ScenarioMediaFixture = {
 	readonly systemRom: Uint8Array;
 	readonly cartRom: Uint8Array;
+	readonly tooling: RomToolingMedia;
 };
 
 export type ScenarioMediaTestSource = {
@@ -159,8 +161,10 @@ export async function buildScenarioMediaFixture(
 		blua32: cartBlua32,
 	});
 
-	return {
-		systemRom,
-		cartRom: new Uint8Array(await readFile(join(outputDirectory, 'cart.debug.rom'))),
-	};
+	const cartRom = new Uint8Array(await readFile(join(outputDirectory, 'cart.debug.rom')));
+	const tooling = await loadRomToolingMedia(systemRom, cartRom, {
+		system: await readFile(join(outputDirectory, 'system.debug.rom.studio')),
+		cartridge: await readFile(join(outputDirectory, 'cart.debug.rom.studio')),
+	});
+	return { systemRom, cartRom, tooling };
 }

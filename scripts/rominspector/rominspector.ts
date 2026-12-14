@@ -9,7 +9,7 @@ import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BLUA32_SYSTEM_IMAGE_BASE, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { parseCartHeader, type CartRomHeader } from '../../machine/ts/rompack/format';
-import type { PackedRomAsset, RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { collectRomAssetSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import { loadRomAssetList, parseCartridgeIndex } from '../../toolchain/ts/rompack/loader';
@@ -19,7 +19,6 @@ import {
 	formatByteSize,
 	formatNumberAsHex,
 	loadBlua32ImageFromAssets,
-	ROM_MANIFEST_ASSET_ID,
 	sortAssetsById,
 } from './shared';
 import { inspectRom, romAssetByteLength } from '../../toolchain/ts/rompack/inspection';
@@ -27,81 +26,6 @@ import { runNativeInspectorUI } from './native_ui';
 import { generateCycleCostReport } from './cycle_cost_analysis';
 
 let assetList: RomAsset[] = [];
-let tocEntries: PackedRomAsset[] = [];
-let romManifest: CartManifest | null = null;
-let romProjectRootPath: string | null = null;
-async function loadAssets(
-	rombin: Uint8Array,
-	header: CartRomHeader,
-): Promise<{ assets: PackedRomAsset[]; manifest: CartManifest | null; projectRootPath: string | null }> {
-	let assets: PackedRomAsset[] = [];
-	let manifest: CartManifest | null = null;
-	let projectRootPath: string | null = null;
-	if (header.manifestLength === 0) {
-		const entriesAndRoot = await loadRomAssetList(rombin, 'cart');
-		assets = entriesAndRoot.entries;
-		projectRootPath = entriesAndRoot.projectRootPath;
-		console.log('ROM header has no manifest; loading TOC assets only.');
-		return { assets, manifest, projectRootPath };
-	}
-
-	// Load the ROM pack metadata using the loadResources function
-	console.log('Loading ROM pack metadata...');
-	if (!rombin || !(rombin instanceof Uint8Array)) {
-		console.error('Invalid metadata format: expected an Uint8Array');
-		process.exit(1);
-	}
-	if (rombin.byteLength < 16) {
-		console.error('Metadata buffer is too short, expected at least 16 bytes');
-		process.exit(1);
-	}
-	// Load the ROM pack metadata using the loadResources function
-	console.log('Extracting ROM pack metadata...');
-	console.log('Loading resources from metadata buffer...');
-	try {
-		const index = await parseCartridgeIndex(rombin);
-		assets = index.entries;
-		manifest = index.cart_manifest;
-		projectRootPath = index.projectRootPath;
-
-		console.log('ROM pack metadata and resources loaded successfully.');
-
-		console.log(`Extracted ${assets.length} assets from ROM pack.`);
-	} catch (e: any) {
-		console.error(`Failed to decode metadata: ${e.message}`);
-		console.error(e?.stack ?? 'No stack trace available');
-		process.exit(1);
-	}
-	return { assets, manifest, projectRootPath };
-}
-
-function getTocBuffer(rombin: Buffer | Uint8Array, header: CartRomHeader) {
-	const tocOffset = header.tocOffset;
-	const tocLength = header.tocLength;
-	if (tocOffset + tocLength > rombin.byteLength) {
-		console.error(`Invalid TOC offset or length: offset=${formatNumberAsHex(tocOffset)} (${formatByteSize(tocOffset)}), length=${formatNumberAsHex(tocLength)} (${formatByteSize(tocLength)})`);
-		process.exit(1);
-	}
-
-	const metaBuf = rombin.slice(tocOffset, tocOffset + tocLength);
-	if (!metaBuf || metaBuf.byteLength === 0) {
-		console.error('No TOC found in ROM file, invalid ROM file.');
-		process.exit(1);
-	}
-	if (metaBuf.byteLength !== tocLength) {
-		console.error(`TOC length mismatch: expected ${formatNumberAsHex(tocLength)} bytes, got ${formatNumberAsHex(metaBuf.byteLength)} bytes`);
-		process.exit(1);
-	}
-	console.log(`TOC buffer loaded: offset=${formatNumberAsHex(tocOffset)} (${formatByteSize(tocOffset)}), length=${formatNumberAsHex(tocLength)} (${formatByteSize(tocLength)})`);
-	return {
-		metaBuf,
-		metadataOffset: tocOffset,
-		metadataLength: tocLength,
-		manifestOffset: header.manifestOffset,
-		manifestLength: header.manifestLength,
-	};
-}
-
 async function loadRompackFromFile(romfile: string): Promise<Uint8Array> {
 	console.log(`Reading ROM file from "${romfile}"...`);
 	const raw = await fs.readFile(romfile);
@@ -132,26 +56,21 @@ function printTable(headers: string[], rows: string[][]): void {
 
 function printAssetList(assets: RomAsset[], romByteLength: number): void {
 	const offsetHexWidth = romByteLength > 1 ? (romByteLength - 1).toString(16).length : 1;
-	const headers = ['id', 'type', 'path', 'size', 'buffer-start', 'buffer-end', 'metabuffer-start', 'metabuffer-end'];
+	const headers = ['id', 'type', 'path', 'size', 'buffer-start', 'buffer-end'];
 	const rows = sortAssetsById(assets).map(asset => {
 		const sourcePath = asset.source_path ?? asset.normalized_source_path;
 		const path = sourcePath === undefined ? '<none>' : sourcePath;
 		const hasBufferRange = asset.start !== undefined && asset.end !== undefined;
-		const hasMetaRange = asset.metabuffer_start !== undefined && asset.metabuffer_end !== undefined;
 		const size = romAssetByteLength(asset);
 		const bufferStart = asset.start !== undefined ? formatNumberAsHex(asset.start, offsetHexWidth) : '';
 		const bufferEnd = asset.end !== undefined ? formatNumberAsHex(asset.end, offsetHexWidth) : '';
-		const metaStart = asset.metabuffer_start !== undefined ? formatNumberAsHex(asset.metabuffer_start, offsetHexWidth) : '';
-		const metaEnd = asset.metabuffer_end !== undefined ? formatNumberAsHex(asset.metabuffer_end, offsetHexWidth) : '';
 		return [
 			String(asset.resid),
 			String(asset.type),
 			path,
-			(hasBufferRange || hasMetaRange || asset.model_texture_start !== undefined || asset.collision_bin_start !== undefined) ? formatByteSize(size) : '',
+			(hasBufferRange || asset.model_texture_start !== undefined || asset.collision_bin_start !== undefined) ? formatByteSize(size) : '',
 			bufferStart,
 			bufferEnd,
-			metaStart,
-			metaEnd,
 		];
 	});
 	printTable(headers, rows);
@@ -248,35 +167,34 @@ async function main() {
 	console.log(
 		`ROM header: header=${header.headerSize} ` +
 		`manifest=${header.manifestOffset}+${header.manifestLength} ` +
-		`toc=${header.tocOffset}+${header.tocLength} ` +
 		`data=${header.dataOffset}+${header.dataLength} ` +
-		`metadata=${header.metadataOffset}+${header.metadataLength} ` +
 		`blua32=${header.blua32ImageOffset}+${header.blua32ImageByteCount} ` +
 		`startup=${formatNumberAsHex(header.blua32StartupFunctionAddress, 8)} ` +
 		`irq=${formatNumberAsHex(header.blua32IrqFunctionAddress, 8)} ` +
 		`exception=${formatNumberAsHex(header.blua32ExceptionFunctionAddress, 8)}`
 	);
 
-	getTocBuffer(rombin, header);
-	({ assets: tocEntries, manifest: romManifest, projectRootPath: romProjectRootPath } = await loadAssets(rombin, header));
-	const inspection = inspectRom(rombin, header, tocEntries);
-	assetList = tocEntries;
-	if (header.manifestLength > 0 && !assetList.some(asset => asset.resid === ROM_MANIFEST_ASSET_ID)) {
-		assetList = [buildManifestAsset(header), ...tocEntries];
-	}
+	const tooling = await fs.readFile(romfile + '.studio');
+	const index = header.manifestLength === 0
+		? { ...await loadRomAssetList(rombin, 'system', tooling), cart_manifest: null }
+		: await parseCartridgeIndex(rombin, tooling);
+	const { entries, cart_manifest: romManifest, projectRootPath: romProjectRootPath } = index;
+	const inspection = inspectRom(rombin, header, entries);
+	assetList = entries.filter(entry => entry.type !== 'lua');
+	if (header.manifestLength > 0) assetList.unshift(buildManifestAsset(header));
 	if (blua32AsmFlag) {
-		const { image, symbols, sourceTextByPath, missingSourcePaths } = loadBlua32ImageFromAssets(rombin, tocEntries, imageBase);
+		const { image, symbols, sourceTextByPath, missingSourcePaths } = loadBlua32ImageFromAssets(rombin, index, imageBase);
 		if (missingSourcePaths.length > 0) {
-			console.warn(`Source comments unavailable for ${missingSourcePaths.length} Lua path(s); ROM is stripped or partial.`);
+			console.warn(`Source comments unavailable for ${missingSourcePaths.length} Lua path(s) in this build.`);
 		}
 		console.log(disassembleBlua32Image(image, symbols, sourceTextByPath, { assembly: true }));
 		process.exit(0);
 	}
 
 	if (blua32SymbolsFlag) {
-		const { symbols } = loadBlua32ImageFromAssets(rombin, tocEntries, imageBase);
+		const { symbols } = loadBlua32ImageFromAssets(rombin, index, imageBase);
 		if (symbols === null) {
-			console.error('ROM has no BLua32 symbols; it is stripped.');
+			console.error('Build has no Studio symbols.');
 			process.exit(1);
 		}
 		const { systemGlobalNames, globalNames } = symbols.metadata;
@@ -288,7 +206,7 @@ async function main() {
 	}
 
 	if (cycleCostFlag) {
-		const { image, symbols } = loadBlua32ImageFromAssets(rombin, tocEntries, imageBase);
+		const { image, symbols } = loadBlua32ImageFromAssets(rombin, index, imageBase);
 		console.log(generateCycleCostReport(image, symbols));
 		process.exit(0);
 	}
@@ -319,7 +237,7 @@ async function main() {
 			rombin,
 			imageBase,
 			assets: assetList,
-			tocEntries,
+			index,
 			inspection,
 			manifest: romManifest,
 			projectRootPath: romProjectRootPath,

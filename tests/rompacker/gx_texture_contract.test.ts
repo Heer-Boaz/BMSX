@@ -263,7 +263,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 			outputDirectory: PACKED_TEXTURE_ROM_ROOT,
 		});
 		const rom = await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract.rom'));
-		const loaded = await loadRomAssetList(rom, 'cart');
+		const loaded = await loadRomAssetList(rom, 'cart', await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract.rom.studio')));
 		const loadedTexture = loaded.entries.find(asset => asset.type === 'texture')!;
 		const loadedFirst = loaded.entries.find(asset => asset.resid === first.name)!;
 		const loadedSecond = loaded.entries.find(asset => asset.resid === second.name)!;
@@ -279,7 +279,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 			rombin: rom,
 			imageBase: biosImports.base,
 			assetList: loaded.entries,
-			tocEntries: loaded.entries,
+			index: { ...loaded, cart_manifest: null },
 			decodedTexture,
 			manifest: null,
 			projectRootPath: null,

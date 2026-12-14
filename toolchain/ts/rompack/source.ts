@@ -1,6 +1,6 @@
 import type { CartridgeIndex, PackedCartridgeIndex, RomAsset } from './assets';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
-import type { AssetId, AssetType } from './toc';
+import type { AssetId, AssetType } from './asset_entry';
 
 export type RomSourceLayer<TDomain extends RomImageDomain = RomImageDomain> = {
 	id: TDomain;
@@ -86,11 +86,11 @@ export class RomSourceStack implements RawRomSource {
 	}
 
 	public getBytes(entry: RomAsset): Uint8Array {
-		const bytes = this.bytesByDomain[entry.payload_id];
-		return bytes.slice(entry.start, entry.end);
+		return this.getBytesView(entry).slice();
 	}
 
 	public getBytesView(entry: RomAsset): Uint8Array {
+		if (entry.type === 'lua') return entry.buffer!;
 		const bytes = this.bytesByDomain[entry.payload_id];
 		return bytes.subarray(entry.start, entry.end);
 	}

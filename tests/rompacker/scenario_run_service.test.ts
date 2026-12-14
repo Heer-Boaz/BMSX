@@ -15,7 +15,6 @@ import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../helpers/scenario_media';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { enterCartridgeSources } from '../../ide/runtime/sources';
 import { EditorTextModelService, editorTextModelService } from '../../ide/editor/model/model_service';
 import { ScenarioRunService } from '../../ide/workbench/services/testing/scenario_runs';
@@ -49,7 +48,7 @@ return { kind = 'unit', tests = {
 			],
 			cartSource: `module<entry>\nerror('do not run the game for unit cases')`,
 		});
-		const media = await loadRomToolingMedia(fixture.systemRom, fixture.cartRom);
+		const media = fixture.tooling;
 		const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
 		const authoring = new OffscreenMachine(fixture.systemRom, fixture.cartRom, PSX_MACHINE_SPEC, new TestInput());
 
@@ -176,7 +175,7 @@ return { kind = 'unit', tests = { saved = function() assert(helper == 37) end } 
 		cartAssets: [{ resid: 'cartlib/scenario_helper', type: 'lua', program_module: false,
 			source_path: 'cartlib/scenario_helper.lua', normalized_source_path: 'cartlib/scenario_helper.lua', buffer: Buffer.from('return 1') }],
 	});
-	const media = await loadRomToolingMedia(fixture.systemRom, fixture.cartRom);
+	const media = fixture.tooling;
 	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
 	const cartridge = sources.cartridge!;
 	const helper = sources.catalog.getContext(cartridge.contextId).luaSources.module2lua['cartlib/scenario_helper'];
@@ -218,7 +217,7 @@ test('cartridge test runs keep their ROM data and source identity; runner errors
 				{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable` },
 			], cartSource: `module<entry>\nwhile true do halt_until_irq end`,
 		});
-		const media = await loadRomToolingMedia(fixture.systemRom, fixture.cartRom);
+		const media = fixture.tooling;
 		const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
 		const authoring = new OffscreenMachine(fixture.systemRom, fixture.cartRom, PSX_MACHINE_SPEC, new TestInput());
 

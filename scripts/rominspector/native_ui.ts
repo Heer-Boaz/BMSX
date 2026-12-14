@@ -1,7 +1,5 @@
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import type { RomTocEntry } from '../../toolchain/ts/rompack/toc';
+import type { CartridgeIndex, RomAsset } from '../../toolchain/ts/rompack/assets';
 import { BLUA32_IMAGE_ID, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
-import { BLUA32_SYMBOLS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_symbols';
 import { romAssetByteLength, romAssetIntersectsRange, type RomInspection } from '../../toolchain/ts/rompack/inspection';
 import { clamp } from '../../machine/ts/common/clamp';
 import { bufferSegmentGlyph, buildBufferBarModel, type BufferBarCell, type BufferBarModel, type BufferHitRegion, type BufferLegendEntry, type BufferRegion } from './asciiart';
@@ -50,7 +48,7 @@ type NativeUiContext = {
 	rombin: Uint8Array;
 	imageBase: Blua32ImageBase;
 	assets: RomAsset[];
-	tocEntries: readonly RomTocEntry[];
+	index: CartridgeIndex;
 	inspection: RomInspection;
 	manifest: any;
 	projectRootPath: string | null;
@@ -120,9 +118,6 @@ function bufferRegionKey(region: BufferRegion): string {
 function assetLocation(asset: RomAsset): number | undefined {
 	if (asset.start !== undefined) {
 		return asset.start;
-	}
-	if (asset.metabuffer_start !== undefined) {
-		return asset.metabuffer_start;
 	}
 	return undefined;
 }
@@ -603,9 +598,6 @@ function makeRegionLabel(asset: RomAsset): string {
 	if (asset.resid === BLUA32_IMAGE_ID) {
 		return 'blua32';
 	}
-	if (asset.resid === BLUA32_SYMBOLS_IMAGE_ID) {
-		return 'symbols';
-	}
 	return asset.type;
 }
 
@@ -617,11 +609,8 @@ function makeRegionColorTag(label: string): string {
 		case 'lua': return '{#6EE7B7-fg}';
 		case 'model': return '{light-magenta-fg}';
 		case 'blua32': return '{#FFB000-fg}';
-		case 'symbols': return '{#FF6FAE-fg}';
 		case 'texture': return '{#14B8A6-fg}';
 		case 'manifest': return '{light-red-fg}';
-		case 'metadata': return '{#F97316-fg}';
-		case 'toc': return '{#C084FC-fg}';
 		default: return '{light-magenta-fg}';
 	}
 }
@@ -1496,7 +1485,7 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 			rombin: ctx.rombin,
 			imageBase: ctx.imageBase,
 			assetList: ctx.assets,
-			tocEntries: ctx.tocEntries,
+			index: ctx.index,
 			decodedTexture,
 			manifest: ctx.manifest,
 			projectRootPath: ctx.projectRootPath,

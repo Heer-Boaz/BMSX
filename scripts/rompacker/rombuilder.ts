@@ -2,7 +2,7 @@ import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join, parse, relative, resolve, sep } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { loadImage } from 'canvas';
@@ -41,7 +41,7 @@ import { layoutRomPrefix, type RomPrefixLayout } from '../../toolchain/ts/rompac
 import { buildRelocatableRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
 import { applyBlua32LinkValues, type LinkedBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { SYSTEM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_SOURCE_PATH } from '../../toolchain/ts/rompack/generated_modules';
-import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
+import { finalizePackedRomAssets } from '../../toolchain/ts/rompack/assets';
 import {
 	type Blua32BiosImports,
 } from '../../toolchain/ts/rompack/blua32_bios_imports';
@@ -83,14 +83,12 @@ import {
 	type Blua32BootHeader,
 } from '../../toolchain/ts/rompack/blua32_image';
 import {
-	BLUA32_SYMBOLS_IMAGE_ID,
 	encodeBlua32SymbolsImage,
 } from '../../toolchain/ts/rompack/blua32_symbols';
 import {
 	BLUA32_DIAGNOSTICS_IMAGE_ID,
 	encodeBlua32DiagnosticDirectory,
 	type Blua32DiagnosticImage,
-	type PackedBlua32DiagnosticSource,
 } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import {
 	convexCollisionPiece,
@@ -801,6 +799,7 @@ type BuildCartRomBlua32TailOptions = Extract<
 >;
 
 type RomBlua32TailCommon = {
+	symbols?: Uint8Array;
 	boot: Blua32BootHeader;
 	layout: RomAssetPayloadLayout;
 	diagnostics: Blua32DiagnosticImage | null;
@@ -864,26 +863,9 @@ export function buildRomBlua32Tail(
 				linked.bytes.byteLength,
 			),
 		}], true, imageOffset);
-		const tailAssets: RomAsset[] = [];
-		if (options.includeSymbols) {
-			const symbolsPayload = encodeBlua32SymbolsImage(linked.symbols);
-			tailAssets.push({
-				resid: BLUA32_SYMBOLS_IMAGE_ID,
-				type: 'code',
-				buffer: Buffer.from(
-					symbolsPayload.buffer,
-					symbolsPayload.byteOffset,
-					symbolsPayload.byteLength,
-				),
-			});
-		}
-		const tailLayout = layoutRomAssetPayloads(
-			tailAssets,
-			true,
-			publicAssets.nextOffset,
-		);
 		return {
 			domain: 'system',
+			symbols: options.includeSymbols ? encodeBlua32SymbolsImage(linked.symbols) : undefined,
 			publicAssets,
 			boot: {
 				imageOffset,
@@ -892,12 +874,7 @@ export function buildRomBlua32Tail(
 				irqFunctionAddress: linked.irqFunctionAddress,
 				exceptionFunctionAddress: linked.exceptionFunctionAddress,
 			},
-			layout: {
-				entries: imageLayout.entries.concat(tailLayout.entries),
-				ranges: imageLayout.ranges.concat(tailLayout.ranges),
-				payloadEnd: Math.max(imageLayout.payloadEnd, tailLayout.payloadEnd),
-				nextOffset: tailLayout.nextOffset,
-			},
+			layout: imageLayout,
 			diagnostics: options.includeDiagnostics ? {
 				image: linked.layout,
 				symbols: linked.symbols,
@@ -927,20 +904,9 @@ export function buildRomBlua32Tail(
 			linked.bytes.byteLength,
 		),
 	}];
-	if (options.includeSymbols) {
-		const symbolsPayload = encodeBlua32SymbolsImage(linked.symbols);
-		executableAssets.push({
-			resid: BLUA32_SYMBOLS_IMAGE_ID,
-			type: 'code',
-			buffer: Buffer.from(
-				symbolsPayload.buffer,
-				symbolsPayload.byteOffset,
-				symbolsPayload.byteLength,
-			),
-		});
-	}
 	return {
 		domain: 'cart',
+		symbols: options.includeSymbols ? encodeBlua32SymbolsImage(linked.symbols) : undefined,
 		boot: {
 			imageOffset: options.imageOffset,
 			imageByteCount: linked.bytes.byteLength,
@@ -1053,35 +1019,8 @@ export async function finalizeRompack(
 		: layout.entries.concat(blua32.layout.entries);
 	let diagnosticDirectoryOffset = 0;
 	if (blua32 !== null && blua32.diagnostics) {
-		const entryBySourcePath = new Map<string, RomAsset>();
-		for (let index = 0; index < entries.length; index += 1) {
-			const entry = entries[index];
-			if (entry.type === 'lua' && entry.source_path) {
-				entryBySourcePath.set(entry.source_path, entry);
-			}
-		}
-		const spanByStart = new Map<number, Uint8Array>();
-		for (let index = 0; index < physicalSpans.length; index += 1) {
-			const span = physicalSpans[index];
-			spanByStart.set(span.start, span.buffer);
-		}
-		const packedSources = new Map<string, PackedBlua32DiagnosticSource>();
-		for (const [rangePath, source] of blua32.diagnostics.sources) {
-			const entry = entryBySourcePath.get(source.displayPath);
-			if (!entry) {
-				continue;
-			}
-			packedSources.set(rangePath, {
-				offset: entry.start!,
-				bytes: spanByStart.get(entry.start!)!,
-			});
-		}
 		diagnosticDirectoryOffset = alignRomAssetOffset(dataEnd);
-		const diagnosticPayload = encodeBlua32DiagnosticDirectory({
-			...blua32.diagnostics,
-			directoryOffset: diagnosticDirectoryOffset,
-			packedSources,
-		});
+		const diagnosticPayload = encodeBlua32DiagnosticDirectory(blua32.diagnostics);
 		const diagnosticLayout = layoutRomAssetPayloads([{
 			resid: BLUA32_DIAGNOSTICS_IMAGE_ID,
 			type: 'code',
@@ -1098,19 +1037,11 @@ export async function finalizeRompack(
 	physicalSpans.sort((left, right) => left.start - right.start);
 
 	const dataOffset = physicalSpans[0].start;
-	const tocBuffer = Buffer.from(encodeRomToc({
-		entries,
-		projectRootPath: options.projectRootPath,
-	}));
-	const tocOffset = alignRomAssetOffset(dataEnd);
-	const tocLength = tocBuffer.length;
-	const packageByteCount = tocOffset + tocLength;
+	const packageByteCount = dataEnd;
 	const header = {
 		headerSize: CART_ROM_HEADER_SIZE,
 		manifestOffset: layout.manifestOffset,
 		manifestLength: layout.manifestLength,
-		tocOffset,
-		tocLength,
 		dataOffset,
 		dataLength: dataEnd - dataOffset,
 		blua32ImageOffset: blua32 === null ? 0 : blua32.boot.imageOffset,
@@ -1119,8 +1050,6 @@ export async function finalizeRompack(
 		blua32IrqFunctionAddress: blua32 === null ? 0 : blua32.boot.irqFunctionAddress,
 		blua32ExceptionFunctionAddress: blua32 === null ? 0 : blua32.boot.exceptionFunctionAddress,
 		blua32DiagnosticDirectoryOffset: diagnosticDirectoryOffset,
-		metadataOffset: layout.metadataOffset,
-		metadataLength: layout.metadataLength,
 	};
 	const manifest = layout.manifest;
 	if (manifest === null) {
@@ -1172,16 +1101,21 @@ export async function finalizeRompack(
 				await writePaddingTo(span.start);
 				await writeBuffer(span.buffer);
 			}
-			status?.({ type: 'detail', message: 'Write table of contents' });
-			await writePaddingTo(tocOffset);
-			await writeBuffer(tocBuffer);
 		} finally {
 			writer.end();
 		}
 
 		await finished(writer);
 		await rename(tempFile, outputPath);
-		outputs.push({ file: outfileBasename, digest: romDigest.digest('hex') });
+		const digest = romDigest.digest('hex');
+		outputs.push({ file: outfileBasename, digest });
+		// The build store publishes these together; only the ROM is machine media.
+		finalizePackedRomAssets(entries);
+		const tooling = encodeBinary({ digest, entries, projectRootPath: options.projectRootPath, symbols: blua32?.symbols });
+		const file = outfileBasename + '.studio';
+		await writeFile(join(tempDirectory, file), tooling);
+		await rename(join(tempDirectory, file), join(options.outputDirectory, file));
+		outputs.push({ file, digest: createHash('sha256').update(tooling).digest('hex') });
 	} finally {
 		await rm(tempDirectory, { recursive: true, force: true });
 	}

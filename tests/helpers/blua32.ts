@@ -228,8 +228,6 @@ export function writeTestBlua32Rom(linked: LinkedBlua32Image, diagnosticSources:
 		headerSize: CART_ROM_HEADER_SIZE,
 		manifestOffset: 0,
 		manifestLength: 0,
-		tocOffset: 0,
-		tocLength: 0,
 		dataOffset: TEST_EXECUTABLE_OFFSET,
 		dataLength: linked.bytes.byteLength,
 		blua32ImageOffset: TEST_EXECUTABLE_OFFSET,
@@ -238,8 +236,6 @@ export function writeTestBlua32Rom(linked: LinkedBlua32Image, diagnosticSources:
 		blua32IrqFunctionAddress: linked.irqFunctionAddress,
 		blua32ExceptionFunctionAddress: linked.exceptionFunctionAddress,
 		blua32DiagnosticDirectoryOffset: 0,
-		metadataOffset: 0,
-		metadataLength: 0,
 	});
 	const index = {
 		entries: [],

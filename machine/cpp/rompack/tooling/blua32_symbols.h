@@ -16,7 +16,6 @@
 
 namespace bmsx {
 
-constexpr const char* BLUA32_SYMBOLS_IMAGE_ID = "__blua32_symbols__";
 
 using Blua32SourceRange = std::shared_ptr<const SourceRange>;
 using Blua32WordRanges = std::shared_ptr<const std::vector<ProgramWordRange>>;

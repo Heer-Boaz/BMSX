@@ -1,7 +1,8 @@
+import type { Blua32SymbolsImage } from './blua32_symbols';
 import type {
 	AssetId,
-	RomTocEntry,
-} from './toc';
+	AssetEntry,
+} from './asset_entry';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
 import { hashAssetId } from './tokens';
 import type { RomDocument } from './rom_data';
@@ -79,7 +80,7 @@ export interface SourceMeta {
 	readonly text: string;
 }
 
-export type RomAsset = Omit<RomTocEntry, 'id_token_lo' | 'id_token_hi' | 'program_module'> & {
+export type RomAsset = Omit<AssetEntry, 'id_token_lo' | 'id_token_hi' | 'program_module'> & {
 	id_token_lo?: number;
 	id_token_hi?: number;
 	program_module?: boolean;
@@ -95,8 +96,8 @@ export type RomAsset = Omit<RomTocEntry, 'id_token_lo' | 'id_token_hi' | 'progra
 	payload_id?: RomImageDomain;
 };
 
-/** A physical TOC entry, enriched in place with tooling metadata. */
-export type PackedRomAsset = RomTocEntry & RomAsset;
+/** An entry in the build index, not part of the installed machine image. */
+export type PackedRomAsset = AssetEntry & RomAsset;
 
 export type RomLuaAsset = RomAsset & {
 	src: string;
@@ -106,6 +107,7 @@ export type RomLuaAsset = RomAsset & {
 };
 
 export type CartridgeIndex = {
+	symbols?: Blua32SymbolsImage;
 	entries: RomAsset[];
 	projectRootPath: string;
 	cart_manifest: CartManifest | null;
@@ -115,7 +117,7 @@ export type PackedCartridgeIndex = Omit<CartridgeIndex, 'entries'> & {
 	entries: PackedRomAsset[];
 };
 
-/** Complete an owned producer directory before publishing its physical TOC. */
+/** Complete an owned producer directory before publishing the tooling index. */
 export function finalizePackedRomAssets(entries: RomAsset[]): asserts entries is PackedRomAsset[] {
 	for (const entry of entries) {
 		if (entry.id_token_lo === undefined || entry.id_token_hi === undefined) {

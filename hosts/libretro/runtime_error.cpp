@@ -1,4 +1,6 @@
 #include "runtime_error.h"
+#include "common/endian.h"
+#include "spec/blua32/diagnostics.h"
 
 #include "machine/devices/system/controller.h"
 #include "machine/runtime/runtime.h"
@@ -12,6 +14,39 @@
 #include <string>
 
 namespace bmsx {
+namespace {
+
+struct Blua32SourcePosition {
+	std::string_view path;
+	u32 line;
+	u32 column;
+};
+
+auto blua32DiagnosticPosition(const RomImage& rom, u32 pc) -> std::optional<Blua32SourcePosition> {
+	const u32 offset = rom.header.blua32DiagnosticDirectoryOffset;
+	if (offset == 0) return std::nullopt;
+	const u8* directory = rom.bytes.data() + offset;
+	const u8* files = directory + readLE32(directory + BLUA32_DIAGNOSTIC_DIRECTORY_FILE_TABLE_OFFSET);
+	u32 first = 0, last = readLE32(directory + BLUA32_DIAGNOSTIC_DIRECTORY_RANGE_COUNT_OFFSET);
+	const u8* ranges = files - last * BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE;
+	while (first < last) {
+		const u32 mid = (first + last) >> 1;
+		if (readLE32(ranges + mid * BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE) <= pc) first = mid + 1;
+		else last = mid;
+	}
+	if (first == 0) return std::nullopt;
+	const u8* range = ranges + (first - 1) * BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE;
+	const u32 lineFile = readLE32(range + BLUA32_DIAGNOSTIC_RANGE_LINE_FILE_OFFSET);
+	if (lineFile == BLUA32_DIAGNOSTIC_NO_SOURCE) return std::nullopt;
+	const u8* file = files + (lineFile & 0xffffu) * BLUA32_DIAGNOSTIC_FILE_RECORD_SIZE;
+	const auto* path = reinterpret_cast<const char*>(directory + readLE32(file + BLUA32_DIAGNOSTIC_FILE_PATH_OFFSET));
+	return Blua32SourcePosition{
+		std::string_view(path, readLE32(file + BLUA32_DIAGNOSTIC_FILE_PATH_BYTE_COUNT_OFFSET)),
+		lineFile >> 16, readLE32(range + BLUA32_DIAGNOSTIC_RANGE_COLUMN_OFFSET)
+	};
+}
+
+} // namespace
 
 void flushLibretroSystemOutput(
 	Runtime& runtime,
@@ -64,7 +99,7 @@ void reportLibretroRuntimeError(
 	Blua32ToolingMedia toolingMedia;
 	toolingMedia.system = loadBlua32ToolingImage(
 		systemRom,
-		SYSTEM_ROM_BASE
+		SYSTEM_ROM_BASE, std::nullopt
 	);
 	if (cartridgePackage) {
 		toolingMedia.cartridge = loadBlua32ToolingImage(
@@ -77,13 +112,13 @@ void reportLibretroRuntimeError(
 	const Blua32ToolingImage& toolingImage =
 		*blua32ToolingImageForDomain(toolingMedia, executionDomainId);
 	const Blua32ImageLayout& image = toolingImage.layout;
-	const Blua32SymbolsImage* instructionSymbols = nullptr;
-	if (toolingImage.symbols) {
-		instructionSymbols = &*toolingImage.symbols;
-	}
+	const auto position = [&](int domain, u32 pc) {
+		return blua32DiagnosticPosition(domain == SYSTEM_EXECUTION_DOMAIN_ID ? systemRom
+			: RomImage{cartridgePackage->bytes, cartridgePackage->header}, pc);
+	};
 	const InstructionDebugInfo instruction = describeBlua32InstructionAtPc(
 		image,
-		instructionSymbols,
+		nullptr,
 		cpu.lastPc
 	);
 	int instructionFrameIndex = -1;
@@ -119,27 +154,17 @@ void reportLibretroRuntimeError(
 	const std::string instructionText =
 		"debug: instr=" + instruction.pcText + ": " + instruction.instructionText;
 	logging.log(RETRO_LOG_ERROR, "%s", instructionText.c_str());
-	if (instruction.sourceRange) {
-		const SourceRange& range = *instruction.sourceRange;
-		std::ostringstream source;
-		source << "debug: source=" << range.path << ':'
-			<< range.start.line << ':' << range.start.column;
-		const std::string sourceText = source.str();
-		logging.log(RETRO_LOG_ERROR, "%s", sourceText.c_str());
+	const auto range = position(executionDomainId, cpu.lastPc);
+	if (range) {
+		logging.log(RETRO_LOG_ERROR, "debug: source=%.*s:%u:%u", static_cast<int>(range->path.size()),
+			range->path.data(), range->line, range->column);
 	}
 
 	if (frameDepth == 0) {
-		Blua32SourceRange range;
-		if (toolingImage.symbols) {
-			range = blua32SourceRangeAtPc(
-				*toolingImage.symbols,
-				image.header.textAddress,
-				cpu.lastPc);
-		}
 		std::ostringstream frame;
 		if (range) {
 			frame << "  at <current> (" << range->path << ':'
-				<< range->start.line << ':' << range->start.column << ')';
+				<< range->line << ':' << range->column << ')';
 		} else {
 			frame << "  at <current> (pc=0x" << std::hex << cpu.lastPc << ')';
 		}
@@ -165,25 +190,12 @@ void reportLibretroRuntimeError(
 				? cpu.lastPc
 				: cpu.readFramePc(frameIndex);
 		std::ostringstream frame;
-		if (frameToolingImage.symbols) {
-			const Blua32SymbolsImage& frameSymbols = *frameToolingImage.symbols;
-			frame << "  at " << frameSymbols.metadata.functionIds[functionIndex];
-			const Blua32SourceRange& range = blua32SourceRangeAtPc(
-				frameSymbols,
-				frameImage.header.textAddress,
-				pc
-			);
-			if (range) {
-				frame << " (" << range->path << ':'
-					<< range->start.line << ':' << range->start.column << ')';
-				const std::string frameText = frame.str();
-				logging.log(RETRO_LOG_ERROR, "%s", frameText.c_str());
-				continue;
-			}
+		frame << "  at function@0x" << std::hex << functionAddress << std::dec;
+		if (const auto location = position(frameDomainId, pc)) {
+			frame << " (" << location->path << ':' << location->line << ':' << location->column << ')';
 		} else {
-			frame << "  at function@0x" << std::hex << functionAddress << std::dec;
+			frame << " (pc=0x" << std::hex << pc << ')';
 		}
-		frame << " (pc=0x" << std::hex << pc << ')';
 		const std::string frameText = frame.str();
 		logging.log(RETRO_LOG_ERROR, "%s", frameText.c_str());
 	}

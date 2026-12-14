@@ -1,3 +1,4 @@
+import type { CartridgeIndex } from '../../toolchain/ts/rompack/assets';
 import type { MachineModelSpec } from '../../machine/ts/spec/bmsx/model';
 import type { ScenarioTestSource } from '../../toolchain/ts/rompack/scenario_test';
 import { buildTestCartridge, type BuiltTestCartridge, type TestCartridgeSourceSelection } from '../../toolchain/ts/rompack/test_cartridge';
@@ -8,6 +9,8 @@ export type FixtureSourceContexts = readonly [system: string, cartridge: string]
 export type FixtureMedia = {
 	readonly sourceSelection: TestCartridgeSourceSelection;
 	readonly systemRom: Uint8Array;
+	readonly systemIndex: CartridgeIndex;
+	readonly cartridgeIndex: CartridgeIndex;
 	readonly cartridgeRom: Uint8Array;
 	readonly sourceContexts: FixtureSourceContexts;
 	readonly machineModel: MachineModelSpec;

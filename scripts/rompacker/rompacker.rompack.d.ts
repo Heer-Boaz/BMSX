@@ -5,7 +5,7 @@ import { Buffer } from 'buffer';
 import type { Canvas, Image as NodeCanvasImage } from 'canvas';
 import type { NativeGxTexture } from '../../toolchain/ts/rompack/gx_texture_codec';
 import type { GxTexturePageTile } from '../../toolchain/ts/rompack/assets';
-import type { AssetType } from '../../toolchain/ts/rompack/toc';
+import type { AssetType } from '../../toolchain/ts/rompack/asset_entry';
 import type { GLTFDocument } from './gltfloader';
 
 export type resourcetype = Exclude<AssetType, 'texture' | 'collision_shape'> | 'atlas' | 'collision_map';

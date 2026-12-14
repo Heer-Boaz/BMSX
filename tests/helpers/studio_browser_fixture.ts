@@ -26,6 +26,8 @@ async function loadAssets() {
 		['/', { type: 'text/html', body: html }],
 		['/test.js', { type: 'text/javascript', body: entry.contents }],
 		['/graph-layout.worker.js', { type: 'text/javascript', body: worker }],
+		['/bios.rom.studio', { type: 'application/octet-stream', body: await readFile('dist/system/bmsx-bios.debug.rom.studio') }],
+		['/cart.rom.studio', { type: 'application/octet-stream', body: await readFile('dist/studio_test.debug.rom.studio') }],
 		['/bios.rom', { type: 'application/octet-stream', body: bios }],
 		['/cart.rom', { type: 'application/octet-stream', body: cart }],
 	]);

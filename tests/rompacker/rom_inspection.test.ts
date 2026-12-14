@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import type { CartRomHeader } from '../../machine/ts/rompack/format';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
 import { inspectRom, romAssetByteLength, romAssetIntersectsRange, romAssetRanges } from '../../toolchain/ts/rompack/inspection';
 
 const header: CartRomHeader = {
-	headerSize: 72,
+	headerSize: CART_ROM_HEADER_SIZE,
 	manifestOffset: 144, manifestLength: 12,
-	tocOffset: 200, tocLength: 20,
-	metadataOffset: 112, metadataLength: 32,
 	dataOffset: 72, dataLength: 128,
 	blua32ImageOffset: 160, blua32ImageByteCount: 32,
 	blua32StartupFunctionAddress: 0,
@@ -23,7 +22,6 @@ const model: RomAsset = {
 	start: 72, end: 80,
 	model_texture_start: 80, model_texture_end: 96,
 	collision_bin_start: 96, collision_bin_end: 108,
-	metabuffer_start: 128, metabuffer_end: 144,
 };
 
 const code: RomAsset = { resid: BLUA32_IMAGE_ID, type: 'code', start: 160, end: 192 };
@@ -42,25 +40,23 @@ test('ROM physical sections partition bytes without counting nested metadata, ex
 	}
 	assert.equal(end, rom.length);
 	assert.equal(report.sections.filter(section => section.kind === 'blua32').length, 1);
-	assert.equal(report.sections.filter(section => section.kind === 'metadata').length, 1);
 	assert.equal(report.sections.filter(section => section.kind === 'manifest').length, 1);
 	assert.equal(report.sections.filter(section => section.asset === model).length, 3);
 	assert.deepEqual(report.sections.filter(section => section.kind === 'unreferenced').map(({ start, end }) => [start, end]), [
-		[108, 112], [156, 160], [192, 200], [220, 224],
+		[CART_ROM_HEADER_SIZE, 72], [108, 144], [156, 160], [192, 224],
 	]);
 	assert.deepEqual(report.assetTypes, [
-		{ type: 'model', count: 1, byteLength: 52 },
+		{ type: 'model', count: 1, byteLength: 36 },
 		{ type: 'code', count: 1, byteLength: 32 },
 	]);
 	assert.strictEqual(assets[0], model);
 	assert.equal(model.buffer, undefined);
 });
 
-test('asset inspection includes metadata, model texture and collision buffers with half-open intersections', () => {
-	assert.equal(romAssetByteLength(model), 52);
+test('asset inspection includes model texture and collision buffers with half-open intersections', () => {
+	assert.equal(romAssetByteLength(model), 36);
 	assert.deepEqual(romAssetRanges(model), [
 		{ kind: 'data', start: 72, end: 80 },
-		{ kind: 'metadata', start: 128, end: 144 },
 		{ kind: 'model-texture', start: 80, end: 96 },
 		{ kind: 'collision', start: 96, end: 108 },
 	]);
@@ -74,9 +70,9 @@ test('asset inspection includes metadata, model texture and collision buffers wi
 
 test('data-only ROMs have no inferred executable and can contain metadata-only assets', () => {
 	const dataHeader = { ...header, blua32ImageOffset: 0, blua32ImageByteCount: 0 };
-	const asset: RomAsset = { resid: 'sprite', type: 'image', metabuffer_start: 128, metabuffer_end: 144 };
+	const asset: RomAsset = { resid: 'sprite', type: 'image' };
 	const report = inspectRom(new Uint8Array(220), dataHeader, [asset]);
 	assert.equal(report.sections.some(section => section.kind === 'blua32'), false);
-	assert.deepEqual(report.assetTypes, [{ type: 'image', count: 1, byteLength: 16 }]);
+	assert.deepEqual(report.assetTypes, [{ type: 'image', count: 1, byteLength: 0 }]);
 	assert.equal(report.sections.reduce((sum, section) => sum + section.end - section.start, 0), 220);
 });

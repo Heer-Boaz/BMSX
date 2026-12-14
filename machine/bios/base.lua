@@ -13,7 +13,6 @@ local frame_header<const> = __bmsx_frame_header
 local string_from_bytes<const> = __bmsx_string_from_bytes
 local stringify<const> = require('base/tostring')
 local lines<const> = require('debug/lines')
-local scopes<const> = require('debug/scopes')
 
 local system_execution_domain<const> = 0xffffffff
 
@@ -41,6 +40,7 @@ global<const> error = function(message, level)
 	-- An inlined call has no frame of its own, and Lua counts it as a level all
 	-- the same: inner is the depth of inlined calls open where frame index
 	-- stands, depth the one the walk has reached.
+	local directory, record, domain
 	local inner = 0
 	local depth = 0
 	-- Lua's C functions have no current line. A pcall or xpcall target sits
@@ -63,13 +63,10 @@ global<const> error = function(message, level)
 				end
 			end
 			if entered and index >= 0 then
-				local function_address<const>, _<const>, _<const>, _<const>, domain<const> = frame_header(thread, index)
+				local _<const>, _<const>, _<const>, _<const>, owner<const> = frame_header(thread, index)
 				local _<const>, _<const>, call_site<const> = frame_header(thread, index + 1)
-				local rom_base<const> = lines.rom_base(domain, call_site)
-				inner = 0
-				if rom_base ~= nil then
-					inner = scopes.inline_depth(rom_base, function_address, call_site)
-				end
+				domain = owner
+				directory, record, inner = lines.lookup(domain, call_site)
 				depth = inner
 			end
 		end
@@ -78,19 +75,10 @@ global<const> error = function(message, level)
 	if protected_caller or index < 0 then
 		raise(message)
 	end
-	local function_address<const>, _<const>, _<const>, _<const>, domain<const> = frame_header(thread, index)
 	if domain == system_execution_domain then
 		raise(message)
 	end
-	local _<const>, _<const>, call_site<const> = frame_header(thread, index + 1)
-	local path_address, path_bytes, line
-	if depth == inner then
-		path_address, path_bytes, line = lines.find(domain, call_site)
-	else
-		-- Where the call one depth in was inlined.
-		local rom_base<const> = lines.rom_base(domain, call_site)
-		path_address, path_bytes, line = lines.at(rom_base, scopes.inline_call(rom_base, function_address, call_site, depth + 1))
-	end
+	local path_address<const>, path_bytes<const>, line<const> = lines.position(directory, record, depth, inner)
 	if path_address == nil then
 		raise(message)
 	end

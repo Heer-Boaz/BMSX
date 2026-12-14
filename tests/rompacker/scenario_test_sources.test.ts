@@ -65,11 +65,14 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const first = await compile(true);
 	const system = await readFile(join(first, 'system/bmsx-bios.debug.rom'));
 	const cartridge = await readFile(join(first, 'fresh.debug.rom'));
-	const index = await parseCartridgeIndex(cartridge);
+	const media = await loadRomToolingMedia(system, cartridge, {
+		system: await readFile(join(first, 'system/bmsx-bios.debug.rom.studio')),
+		cartridge: await readFile(join(first, 'fresh.debug.rom.studio')),
+	});
+	const index = media.cartridge!.index;
 	assert.equal(index.entries.some(entry => entry.source_path?.endsWith('_assert.lua')), false);
 	assert.equal(index.entries.find(entry => entry.source_path === 'tests/guest/execution.lua')!.program_module, false);
 	assert.ok(!index.entries.some(entry => entry.source_path?.startsWith('cartlib/')));
-	const media = await loadRomToolingMedia(system, cartridge);
 	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
 	const authoring = new OffscreenMachine(system, cartridge, PSX_MACHINE_SPEC, new TestInput());
 	const models = new EditorTextModelService();
@@ -92,18 +95,14 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	assert.equal(authoring.runtime.machine.scheduler.currentNowCycles(), 0, 'the authoring machine did not execute');
 	assert.equal(sources.currentBlua32Media, installed);
 	assert.equal(sources.cartridge!.rom.bytes, cartridge);
-	const derived = await parseCartridgeIndex(published!);
-	const suiteAsset = derived.entries.find(asset => asset.resid === resource.source.resid)!;
-	assert.equal(suiteAsset.source_path, resource.path);
-	assert.equal(suiteAsset.normalized_source_path, resource.sourceFilePath);
-	assert.equal(suiteAsset.program_module, false);
-	assert.equal(new TextDecoder().decode(published!.subarray(suiteAsset.start, suiteAsset.end)), source);
+	assert.equal(Buffer.from(published!).includes(source), false, 'derived test ROM contains no source text');
 	await writeFile(join(directory, 'first_assert.lua'), source);
 	// res/ is also a resource-scan root: assertions there must not become gameplay code.
 	await writeFile(join(resources, 'second_assert.lua'), source);
 	for (const debug of [true, false]) {
 		const output = await compile(debug);
-		const rebuilt = await parseCartridgeIndex(await readFile(join(output, debug ? 'fresh.debug.rom' : 'fresh.rom')));
+		const filename = join(output, debug ? 'fresh.debug.rom' : 'fresh.rom');
+		const rebuilt = await parseCartridgeIndex(await readFile(filename), await readFile(filename + '.studio'));
 		for (const path of ['first_assert.lua', 'res/second_assert.lua']) {
 			const suite = rebuilt.entries.find(entry => entry.source_path === path);
 			if (debug) { assert.ok(suite, path); assert.equal(suite.resid, scenarioTestAssetId(path)); assert.equal(suite.program_module, false); }

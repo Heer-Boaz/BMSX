@@ -108,8 +108,8 @@ export function createLoadedProjectSourceCatalog(
 	for (const { admission, layer } of seeds) {
 		const source = new RomSourceStack([{ id: layer.id, index: layer.index, bytes: layer.bytes }]);
 		// A cart decodes against the BIOS it was built with.
-		const image = layer.id === 'system' ? loadBlua32ToolingImage(layer, SYSTEM_ROM_BASE)
-			: loadBlua32ToolingImage(layer, CART_ROM_BASE, undefined, readBlua32BiosImports(system.layer.bytes).base);
+		const image = layer.id === 'system' ? loadBlua32ToolingImage(layer, SYSTEM_ROM_BASE, layer.index.symbols)
+			: loadBlua32ToolingImage(layer, CART_ROM_BASE, layer.index.symbols, readBlua32BiosImports(system.layer.bytes).base);
 		const sourceRoots: LuaSourceRoot[] = [{ path: admission.projectRoot, resourcePathPrefix: '', modulePathPrefix: '', structured: true, sourceKind: 'project' }];
 		if (layer.id === 'cart') {
 			for (const path of libraryRoots) {
@@ -136,7 +136,7 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 	bindings: RuntimeSourceBindings): RuntimeSourceState {
 	const { catalog, systemContextId } = bindings;
 	const systemSource = new RomSourceStack([{ id: systemLayer.id, index: systemLayer.index, bytes: systemLayer.bytes }]);
-	const systemImage = loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE);
+	const systemImage = loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE, systemLayer.index.symbols);
 	const biosImports = systemImage === null ? null : readBlua32BiosImports(systemLayer.bytes);
 	const systemLuaSources = buildLuaSources(systemSource, systemSource, systemLayer.index, 'system',
 		systemImage === null || systemImage.symbols === null ? undefined : systemImage.symbols.metadata.compiledModulePaths[0], catalog.getContext(systemContextId).sourceRoots);
@@ -146,7 +146,7 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 		const contextId = bindings.cartridgeContextId!;
 		const source = new RomSourceStack([{ id: cartridgeLayer.id, index: cartridgeLayer.index, bytes: cartridgeLayer.bytes }]);
 		// A BIOS without an image gives its cart nothing to link against.
-		const image = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE, undefined,
+		const image = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE, cartridgeLayer.index.symbols,
 			biosImports === null ? BLUA32_SYSTEM_IMAGE_BASE : biosImports.base);
 		const registry = buildLuaSources(source, source, cartridgeLayer.index, 'cart',
 			image === null || image.symbols === null ? undefined : image.symbols.metadata.compiledModulePaths[0], catalog.getContext(contextId).sourceRoots);
