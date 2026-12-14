@@ -25,16 +25,16 @@ rodata slot_y: u16[] = {213,213,197,165,133,101,69,53,53,53,69,101,133,165,197,2
 -- 20444: the FIX name is anchored to its flag, on the line under
 -- the marker. 20502 draws the P1 border independently of PF scrolling.
 local opponent<const> = function(batch,f)
-	if f.age<3 then return end
-	local offset<const> = f.scroll_x//65536-48
+	local offset<const> = f.board_offset
+	if not offset then return end
 	for i=0,15 do
 		images.panel(batch,board.flags[f.deck[i]],304-slot_x[i]+offset,228-slot_y[i],32,32,0)
 	end
 	images.panel(batch,rom.image_opponent_title_addr,80+offset,95,176,16,0)
 	images.panel(batch,board.rounds[f.next_round],144+offset,63,32,16,0)
-	if f.stage>0 then
+	if f.timer then
 		local x<const>,y<const> = 320-slot_x[f.cursor],240-slot_y[f.cursor]
-		if f.stage<5 then
+		if not f.next_team then
 			images.panel(batch,board.cursors[0],296-slot_x[f.marker],224-slot_y[f.marker],48,32,0)
 			images.panel(batch,board.names[f.deck[f.cursor]],x-8,y-3,32,8,0)
 		end

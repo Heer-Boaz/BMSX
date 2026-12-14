@@ -29,12 +29,12 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 				-- when the GPU presents less often than the cabinet advances.
 				local f<const> = m.result
 				t:wait_until('opponent roulette',function()
-					return f.director.current_id=='opponent_select' and f.stage==1 and f.timer<=640
+					return f.director.current_id=='opponent_select' and f.timer and f.timer<=640
 				end,700)
 				if round==1 then
 					while f.cursor~=0 or f.marker~=15 do
 						t:at_boundary(world.request_mutation_boundary(),30)
-						assert(f.director.current_id=='opponent_select' and f.stage==1 and f.timer>0)
+						assert(f.director.current_id=='opponent_select' and f.timer>0)
 					end
 					-- The host captures the next presentation, not the picture
 					-- at request time. Record both sides of that boundary.

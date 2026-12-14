@@ -10,6 +10,7 @@ local shootout<const> = require('game/penalties')
 local staff<const> = require('game/staff_roll')
 local cup<const> = require('game/cup')
 local card<const> = require('game/result_card')
+local draw<const> = require('game/opponent_draw')
 local offer<const> = require('game/continue_offer')
 local slide<const> = require('content/announcements').slide
 
@@ -66,25 +67,6 @@ local qualified<const> = function(match)
 	elseif result.reveal<224 then flags(match.score) end
 end
 
--- The roulette accepts any participating seat. Film skips require a
--- player still on the field. Neither screen accepts continue payments.
-local actions<const> = function(match,active_only)
-	local keys=0
-	for port=0,1 do
-		local pad<const> = match.cup.pads[port]
-		if pad.side>=0 and (not active_only or pad.actor) then
-			keys=keys|((match.result.pressed>>pad.shift)&255)
-		end
-	end
-	return keys
-end
-
-local select_opponent<const> = function(match)
-	local result<const> = match.result
-	result.age=result.age+1
-	if cup.advance(match,result,actions(match,false)) then return '/next_game' end
-end
-
 local champion<const> = function(match)
 	if match.timelines:advance('champion').ended then
 		music.band.stop()
@@ -95,7 +77,13 @@ end
 local credits<const> = function(match)
 	local result<const> = match.result
 	result.age=result.age+1
-	if staff.advance(match,result,actions(match,true)) then
+	-- Only a player still on the field can skip the film.
+	local keys=0
+	for port=0,1 do
+		local pad<const> = match.cup.pads[port]
+		if pad.actor then keys=keys|((result.pressed>>pad.shift)&255) end
+	end
+	if staff.advance(match,result,keys) then
 		match.score.caption=0
 		return '/game_over'
 	end
@@ -122,7 +110,7 @@ local register<const> = function()
 			offer=offer.offer,choice=offer.choice,accepted=offer.accepted,refused=offer.refused,
 			penalties={entering_state=start_series,update=penalties},
 			qualified={entering_state=card.begin,update=qualified},
-			opponent_select={entering_state=cup.enter,update=select_opponent},
+			opponent_select=draw,
 			champion={entering_state=card.champion,update=champion},
 			credits_roll={entering_state=function(match)
 				match.result.age=0

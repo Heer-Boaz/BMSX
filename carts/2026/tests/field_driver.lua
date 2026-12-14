@@ -5,7 +5,10 @@
 local play<const> = function(m)
 	if m.phase==5 then
 		local f<const> = m.result
-		if f.director.current_id=='opponent_select' and f.stage==1 and f.timer==640 then return 16 end
+		if f.timer==640 then
+			local machines<const> = m.state_machines
+			if machines:matches_state(machines:bind_state_path('full_time:/opponent_select/spin')) then return 16 end
+		end
 		return 0
 	end
 	if m.phase==0 or m.phase==2 then return 0 end

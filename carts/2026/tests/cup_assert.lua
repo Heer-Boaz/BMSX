@@ -70,7 +70,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 			m.rng=entry[i];full_time(m,1,0)
 			for t=1,480 do match.advance(m,0) end
 			local f<const> = m.result
-			assert(f.director.current_id=='opponent_select' and f.age==0)
+			assert(f.director.current_id=='opponent_select' and not f.deck)
 			for t=1,commits[i]+81 do
 				local _,next<const> = match.advance(m,t==103+3*i and 16 or 0)
 				if t==36 then
@@ -78,7 +78,11 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 					local seen={}
 					for j=0,15 do assert(not seen[f.deck[j]] and not m.cup.excluded[f.deck[j]]);seen[f.deck[j]]=true end
 				end
-				if i==0 and t==103 then assert(f.stage==2 and f.timer==637 and f.cursor==1 and f.dwell==2) end
+				if i==0 then
+					if t==103 or t==104 then assert(f.timer==637 and f.cursor==1) end
+					if t==105 then assert(f.cursor==2 and f.marker==1) end
+					if t==106 then assert(f.cursor==2 and f.marker==2) end
+				end
 				if t==commits[i] then assert(f.next_team==opponents[i],'20356 round '..m.round) end
 				if next then
 					assert(t==commits[i]+81 and next.round==m.round+1 and next.cup==m.cup)
@@ -138,12 +142,32 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		step(director,0);m=director.current
 		assert(m.phase==cabinet.start and m.credits==2)
 	end,
+	only_the_participating_second_seat_can_stop_the_draw=function()
+		local m<const> = field_entry(cup.new(0x0b,7,1),0x13,1,3,0)
+		full_time(m,0,1)
+		for tick=1,480+36 do match.advance(m,0) end
+		local draw<const> = m.result
+		assert(draw.timer==704 and draw.cursor==0)
+		match.advance(m,16)
+		match.advance(m,0)
+		assert(draw.timer==702 and draw.cursor==1 and draw.marker==0)
+		match.advance(m,0)
+		match.advance(m,32<<8)
+		assert(draw.timer==700 and draw.cursor==1 and draw.marker==1)
+		-- The stop landed midway through a two-turn step. Finish that
+		-- step before holding the following flags for four and eight turns.
+		for tick=1,13 do
+			match.advance(m,0)
+			local flag<const> = tick<5 and 2 or (tick<13 and 3 or 4)
+			assert(draw.timer==700 and draw.cursor==flag)
+		end
+	end,
 	roulette_times_out_without_player_and_continue_keeps_country=function()
 		local m=field_entry(cup.new(0x13,0,0),0x1e,2,8,1)
 		full_time(m,2,0)
 		for t=1,480+36+703 do match.advance(m,0) end
-		assert(m.result.director.current_id=='opponent_select' and m.result.stage==1 and m.result.timer==1)
-		match.advance(m,0);assert(m.result.stage==2 and m.result.timer==0)
+		assert(m.result.director.current_id=='opponent_select' and m.result.timer==1)
+		match.advance(m,0);assert(m.result.timer==0)
 		local replacement
 		for t=1,280 do local _,next<const> = match.advance(m,0);if next then replacement=next;break end end
 		assert(replacement.round==3 and replacement.difficulty==12 and replacement.teams[1].id~=0x1e)
