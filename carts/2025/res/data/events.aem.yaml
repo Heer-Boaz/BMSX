@@ -12,7 +12,7 @@ events:
                       fade_ms: 250
             - when:
                   in:
-                      node_id: [after_combat_spiegel, intro, overgang_monday]
+                      node_id: [after_combat_wekker, after_combat_huiswerkberg, after_combat_spiegel, intro, overgang_monday]
               go:
                   music_transition:
                       audio_id: m05
@@ -28,7 +28,7 @@ events:
                       fade_ms: 250
             - when:
                   in:
-                      node_id: [overgang_monday_middag, overgang_tuesday_afternoon, overgang_toets]
+                      node_id: [overgang_monday_middag, overgang_tuesday_afternoon, overgang_wednesday_morning, overgang_wednesday_afternoon, overgang_toets, overgang_thursday_afternoon]
               go:
                   music_transition:
                       audio_id: m12
@@ -36,7 +36,7 @@ events:
                       fade_ms: 250
             - when:
                   in:
-                      node_id: [overgang_monday_evening, overgang_monday_night]
+                      node_id: [overgang_monday_evening, overgang_monday_night, overgang_tuesday_evening, overgang_tuesday_night, overgang_wednesday_evening, overgang_wednesday_night, overgang_thursday_evening]
               go:
                   music_transition:
                       audio_id: m04
@@ -51,8 +51,8 @@ events:
                       sync: immediate
                       fade_ms: 250
             - when:
-                  equals:
-                      node_id: overgang_thursday_morning
+                  in:
+                      node_id: [overgang_thursday_morning, overgang_classic_toetsdag]
               go:
                   music_transition:
                       audio_id: m08
@@ -63,8 +63,8 @@ events:
         channel: music
         rules:
             - when:
-                  equals:
-                      node_id: combat_wekker
+                  in:
+                      node_id: [combat_wekker, combat_huiswerkberg]
               go:
                   music_transition:
                       audio_id: m16

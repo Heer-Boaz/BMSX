@@ -47,8 +47,7 @@ local endings<const> = {
 		title = layout('Ending C - Bijna, maar net niet'),
 		range = layout('Totaal <= 1'),
 		lines = {
-			layout('Verslag wordt op het nippertje (of net te'),
-			layout('laat) ingeleverd.'),
+			layout('Maya levert de toets op het nippertje in.'),
 			layout('Maya leert: zonder voorbereiding wint de mist.'),
 		},
 	},

@@ -32,8 +32,16 @@ local play<const> = function(t, extended)
 	t:press('ArrowDown', 2)
 	assert(director.choice_index == 2)
 	t:press('KeyX', 2)
+	if extended then
+		advance('monday_evening_choice')
+		t:wait_until('evening', function() return choices.highlighted_line_index ~= nil end, 180)
+		t:wait_ticks(4)
+		t:press('ArrowDown', 2)
+		t:press('KeyX', 2)
+	end
+	advance('monday_gamen')
 	advance('igor_choice')
-	assert(session.stats.rust == 1 and session.stats.planning == 0)
+	assert(session.stats.rust == (extended and 2 or 1) and session.stats.planning == 0)
 	assert(choices.highlighted_line_index == nil)
 	t:down('ArrowDown')
 	if extended then t:press('KeyC', 2) end
