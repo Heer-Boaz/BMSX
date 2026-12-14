@@ -517,6 +517,11 @@ void drawGxGpuSoftwareTexturedTriangleImpl(
 	const u32 latched = latchGxGpuSoftwareTextureReads(software, pageX, pageY, TextureMode, clutBaseX, clutBaseY, left, top, rightExclusive, bottomExclusive, vramYAddressExtensionWord, rowU, rowV, uStepX, uStepY, vStepX, vStepY, textureWindowAndX, textureWindowOrX, textureWindowAndY, textureWindowOrY);
 	const u16* textureWords = (latched & 1u) != 0u ? software.textureLatchScratch.data() : software.vram.data();
 	const u16* clutWords = (latched & 2u) != 0u ? software.textureLatchScratch.data() : software.vram.data();
+	const u16* clutRow = clutWords + gxGpuSoftwareVramIndex(software, 0, clutBaseY);
+	const auto textureRow = [&](u32 v) {
+		const u32 y = gxGpuSoftwareTextureWindowCoord(v >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY);
+		return textureWords + gxGpuSoftwareVramIndex(software, 0, pageY + y);
+	};
 	rowW0 -= gxGpuTriangleEdgeCoverageMinimum(edge0StepX, edge0StepY);
 	rowW1 -= gxGpuTriangleEdgeCoverageMinimum(edge1StepX, edge1StepY);
 	rowW2 -= gxGpuTriangleEdgeCoverageMinimum(edge2StepX, edge2StepY);
@@ -548,16 +553,17 @@ void drawGxGpuSoftwareTexturedTriangleImpl(
 						0u, 0u, 0u, blendMode, checkMaskBit, setMaskBit};
 				u32 uFixed = rowU + static_cast<u32>(firstOffset) * uStepX;
 				u32 vFixed = rowV + static_cast<u32>(firstOffset) * vStepX;
+				// Even a scaled or trapezoidal polygon can sample a single row.
+				const u16* row = textureRow(vFixed);
 				auto sampler = [&]() {
-					const u32 sampleWord = sampleGxGpuSoftwareTextureWord<TextureMode>(
-						software, textureWords, clutWords,
-						static_cast<i32>((uFixed >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xffu),
-						static_cast<i32>((vFixed >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xffu),
-						pageX, pageY, textureWindowAndX, textureWindowAndY, textureWindowOrX, textureWindowOrY,
-						clutBaseX, clutBaseY);
+					const u32 u = gxGpuSoftwareTextureWindowCoord(uFixed >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndX, textureWindowOrX);
+					const u32 sample = sampleGxGpuSoftwareTextureRow<TextureMode>(row, clutRow, pageX, clutBaseX, u);
 					uFixed += uStepX;
-					vFixed += vStepX;
-					return sampleWord;
+					if (vStepX != 0u) {
+						vFixed += vStepX;
+						row = textureRow(vFixed);
+					}
+					return sample;
 				};
 				gxGpuSoftwareWriteTexturedSpan<RawTextureEnabled, SemiTransparencyEnabled, InterpolatesColor, DitherEnabled>(
 					software, left + firstOffset, y, spanBounds[1] - firstOffset + 1, span, sampler);
