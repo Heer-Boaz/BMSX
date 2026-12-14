@@ -31,7 +31,7 @@ const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc) {
 
 void PreparedCode::prepare(const Value* pool) {
 	constants = pool;
-	words = std::make_unique_for_overwrite<u32[]>(length());
+	words.reset(new u32[length()]);
 	std::fill_n(words.get(), length(), u32{dispatchByte(DispatchOp::Refresh)});
 }
 
