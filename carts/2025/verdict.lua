@@ -12,8 +12,8 @@ local rows<const> = { 'planning', 'opdekin', 'rust', 'makeup' }
 local names<const> = { layout('Planning'), layout('Op-de-kin'), layout('Rust'), layout('Make-up') }
 local heading<const> = typography.heading('HET GROTE BOEK')
 local total_label<const> = typography.heading('TOTAAL')
-local skip<const> = layout('(B) skip')
-local more<const> = layout('(A) Verder')
+local skip<const> = layout('Ⓑ skip')
+local more<const> = layout('Ⓐ Verder')
 local done<const> = typography.heading('EINDE')
 local paper<const> = 0xffffedc6
 local wax<const> = 0xffb01936
@@ -197,7 +197,7 @@ function verdict.draw(book, draw)
 		end
 	end
 	local prompt<const> = frame < last_frame and skip or book.epilogue and done or more
-	prompt:draw(draw,308-prompt.width,y+49,theme.cyan)
+	prompt:draw(draw,308-prompt.width,y+49,prompt == skip and theme.white or theme.cyan)
 end
 
 return verdict

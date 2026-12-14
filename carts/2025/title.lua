@@ -14,7 +14,7 @@ local pages<const> = {
 	{ edition = 'classic', bg = rom.image_titel_addr, label = heading('CLASSIC') },
 	{ edition = 'extended', bg = rom.image_titel_extended_addr, label = heading('EXTENDED') },
 }
-local prompt<const> = { '(A) Start' }
+local prompt<const> = { 'Ⓐ Start' }
 local immediate<const> = { typed = false, snap = true }
 
 local draw_page<const> = function(draw, page, y)

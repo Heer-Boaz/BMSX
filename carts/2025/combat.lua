@@ -26,12 +26,12 @@ local gameplay_clock<const> = require('cartlib/clock').gameplay
 local slash_component<const> = require('slash_component')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local immediate_text_opts<const> = { typed = false, snap = true }
-local prompt_select<const> = { '(A) select' }
+local prompt_select<const> = { 'Ⓐ select' }
 local hit_text<const> = { 'RAAK!' }
 local dodge_text<const> = { 'ONTWIJKT!' }
 local all_out_text<const> = { 'Het monster lijkt rijp voor de sloop!' }
 local all_out_choice<const> = { 'ALL-OUT-ATTACK!!' }
-local prompt_attack<const> = { '(A) ATTACK' }
+local prompt_attack<const> = { 'Ⓐ ATTACK' }
 
 local results<const> = require('results')
 local effects<const> = require('combat_effects')

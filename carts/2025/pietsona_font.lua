@@ -64,6 +64,7 @@ local font<const> = require('cartlib/font')
 -- Pulse is the dialogue face. Rush has forward-leaning capitals and figures
 -- for headings. Both use the packed glyph widths as proportional advances.
 local pulse<const> = {
+	['Ⓐ'] = rom.image_pulse_9398_addr, ['Ⓑ'] = rom.image_pulse_9399_addr,
 	['é'] = rom.image_pulse_233_addr, ['ó'] = rom.image_pulse_243_addr, ['…'] = rom.image_pulse_8230_addr,
 	['•'] = rom.image_pulse_8226_addr, ['—'] = rom.image_pulse_8212_addr, ['–'] = rom.image_pulse_45_addr,
 	['█'] = rom.image_pulse_9608_addr, ['¡'] = rom.image_pulse_161_addr,

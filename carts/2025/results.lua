@@ -11,7 +11,7 @@ local combat_results_fade_out_frames<const> = 10
 local combat_results_fade_in_frames<const> = 15
 
 local title<const> = typography.heading('COMBAT RESULTS')
-local confirm<const> = layout('(A) NEXT')
+local confirm<const> = layout('Ⓐ NEXT')
 local names<const> = {
 	planning = layout('Planning'), rust = layout('Rust'),
 	opdekin = layout('Op-de-kin'), makeup = layout('Make-up'),
