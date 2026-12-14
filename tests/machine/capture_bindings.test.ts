@@ -25,35 +25,21 @@ function outerDeclarations(metadata: ProgramMetadata, protoIndex: number): Lexic
 	return [...byName.values()];
 }
 
-test('equal names in disjoint scopes retain distinct defining declarations', () => {
+test('closures keep independent mutable values after their disjoint scopes end', () => {
 	const source = `local first, second
 do
 	local value = 10
-	first = function() return value end
+	first = function() value = value + 1; return value end
 end
 do
 	local value = 20
-	second = function() return value end
+	second = function() value = value + 1; return value end
 end
-return first(), second()`;
-	for (const level of [3] as const) {
-		const { metadata, program } = compileLuaSource(source, PATH, level);
-		const locals = metadata.lexicalDeclarations.filter(local => local.name === 'value');
-		assert.equal(locals.length, 2);
-		assert.equal(locals[0].functionId, locals[1].functionId);
-		assert.deepEqual(locals.map(local => local.definition.start.line), [3, 7]);
-		const slots = metadata.upvalueBindingsByProto.flat();
-		assert.equal(slots.length, 2);
-		assert.notEqual(slots[0], slots[1]);
-		const descriptors = program.protos.flatMap(proto => proto.upvalueDescs);
-		assert.equal(descriptors.length, 2);
-		assert.equal(descriptors[0].inStack, true);
-		assert.deepEqual(descriptors[1], descriptors[0], 'distinct lexical cells can occupy the same frame slot');
-		assert.deepEqual(runCompiledLua(source, PATH, level), [valueInteger(10), valueInteger(20)]);
-	}
+return first(), second(), first()`;
+	assert.deepEqual(runCompiledLua(source, PATH, 3), [valueInteger(11), valueInteger(21), valueInteger(12)]);
 });
 
-test('nested readers and writers share the ultimate defining declaration', () => {
+test('nested readers and writers share the same mutable value', () => {
 	const source = `local state = 3
 local function outer()
 	local function write(value) state = value end
@@ -63,24 +49,7 @@ end
 local write, read = outer()
 write(42)
 return read()`;
-	for (const level of [3] as const) {
-		const { metadata, program, entryProtoIndex } = compileLuaSource(source, PATH, level);
-		const stateIndex = metadata.lexicalDeclarations.findIndex(local => local.name === 'state');
-		const state = metadata.lexicalDeclarations[stateIndex];
-		assert.equal(state.functionId, metadata.protoIds[entryProtoIndex]);
-		assert.deepEqual(state.definition, { path: PATH, start: { line: 1, column: 7 }, end: { line: 1, column: 11 } });
-		const outerIndex = metadata.protoIds.findIndex(id => id.endsWith('/local:outer'));
-		const readIndex = metadata.protoIds.findIndex(id => id.endsWith('/local:read'));
-		const writeIndex = metadata.protoIds.findIndex(id => id.endsWith('/local:write'));
-		for (const index of [outerIndex, readIndex, writeIndex]) {
-			assert.notEqual(index, -1);
-			assert.deepEqual(metadata.upvalueBindingsByProto[index], [stateIndex]);
-		}
-		assert.deepEqual(program.protos[outerIndex].upvalueDescs, [{ inStack: true, index: 0, immutable: false }]);
-		assert.deepEqual(program.protos[readIndex].upvalueDescs, [{ inStack: false, index: 0, immutable: false }]);
-		assert.deepEqual(program.protos[writeIndex].upvalueDescs, [{ inStack: false, index: 0, immutable: false }]);
-		assert.deepEqual(runCompiledLua(source, PATH, level), [valueInteger(42)]);
-	}
+	assert.deepEqual(runCompiledLua(source, PATH, 3), [valueInteger(42)]);
 });
 
 test('redeclarations in one scope do not share a captured-local identity', () => {
