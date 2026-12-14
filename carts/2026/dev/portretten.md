@@ -11,8 +11,9 @@ npm run build:cart -- 2026
 
 Dit is ook de werkwijze voor een compleet nieuwe tekening. Er is geen
 vervangingslijst, aparte importopdracht of tweede versie van het beeld.
-Bewaar eigen werk zelf: de lokale map met geëxporteerd materiaal is uitgesloten
-van Git. Voeg alleen eigen bestanden die je wilt delen expliciet toe.
+De PNG's zijn bronmateriaal, geen buildoutput. Controleer met `git status`
+welke tekeningen je toevoegt of wijzigt. De eenmalige export bevat afbeeldingen
+uit de originele ROM; bepaal vóór publicatie welke je mag delen.
 
 ## Welke afbeelding?
 
@@ -124,10 +125,10 @@ Pas voor de timing de gedeelde Timelines aan:
 [aanvoerders](../content/captain_reactions.lua), [trainers](../content/coach_reactions.lua)
 en [scheidsrechter](../content/continue_referee.lua).
 
-## Alleen bij het inrichten van een nieuwe werkboom
+## Alleen als de originele PNG-bronnen ontbreken
 
-Deze stap is hier al uitgevoerd. De eenmalige extractie uit eigen bronmateriaal
-staat los van de rombuilder. Gebruik bij een volledige installatie
+Bestaat `res/img` al, sla deze stap dan over. De eenmalige extractie uit eigen
+bronmateriaal staat los van de rombuilder. Gebruik bij een volledige installatie
 `prepare_cart.py` met `--export-images`. Zijn audio en speldata al aanwezig,
 dan volstaat met de project-Python en de eigen World-ROM:
 
