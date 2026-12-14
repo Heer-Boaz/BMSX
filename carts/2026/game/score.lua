@@ -63,8 +63,9 @@ end
 
 -- 3be6/3c34: the field actors start during the hold of "1ST GAME".
 -- "KICK OFF" runs to completion before the live ball is released.
-local opening<const> = function(s,tick,round)
-	if tick==-26 then sound.play(round==7 and 0x90 or 0x88+round)
+local opening<const> = function(match)
+	local s<const>,tick<const> = match.score,match.tick
+	if tick==-26 then sound.play(match.is_final and 0x90 or 0x88+match.round)
 	elseif tick==158 then sound.play(0x95) end -- 23cd2: cue AFTER the sign has slid in
 	if tick>=-66 and tick<=54 then s.caption=1;s.slide=slide(66+tick)
 	elseif tick>=118 and tick<=238 then s.caption=2;s.slide=slide(tick-118)

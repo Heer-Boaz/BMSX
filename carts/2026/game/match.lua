@@ -1,3 +1,4 @@
+local progression<const> = require('cartlib/progression')
 local clock<const> = require('cartlib/clock')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local net_shake<const> = require('video/net_shake')
@@ -94,7 +95,15 @@ local continue_whistle<const> = function()
 	sound.play(cues.whistle)
 end
 
+function fixture:unbind()
+	progression.unmount(self)
+end
+
 function fixture:bind()
+	local format<const> = self.cup.format
+	progression.mount(self,format.program,self.cup.progression)
+	if not progression.get(self,'round') then progression.set(self,'round',self.round) end
+	self.is_final=progression.matches(self,format.final)
 	self.net_shake=self.timelines:register('net_shake',net_shake.definition)
 	self:on({event='net_debris',handler=net_shake.debris})
 	self:on({event='continue_whistle',handler=continue_whistle})
@@ -145,11 +154,11 @@ function fixture.advance(match,keys)
 		if not match.result then return redraw end
 		local scene<const> = match.result.scene
 		if scene==finish.retry or scene==finish.next_game then
-			local round,away,level,turf=match.round,match.teams[1-match.cup.side].id,match.difficulty,match.turf
+			local round,away,level,turf=progression.get(match,'round'),match.teams[1-match.cup.side].id,match.difficulty,match.turf
 			if scene==finish.next_game then
 				-- 3dd4 / 2f3a4 / 6e30: victory raises the CPU level and
 				-- rolls a different field colour, not another paid credit.
-				round=round+1;away=match.result.next_team
+				away=match.result.next_team
 				level=math.min(32,level+2+math.min(8,math.abs(match.score.goals[0]-match.score.goals[1])))
 				turf=random(match)%3;if turf==match.turf then turf=(turf+1)%3 end
 			else level=math.max(3+2*(round-1),level-4) end
@@ -169,7 +178,7 @@ function fixture.advance(match,keys)
 	if match.tick<0 then
 		if match.tick==-66 then stands.start(0x3c);stands.start(0x6b) end -- 3ba6, 3bb0
 		if match.tick>=-64 then score.flags(match.score) end
-		score.opening(match.score,match.tick,match.round);match.tick=match.tick+1;return true
+		score.opening(match);match.tick=match.tick+1;return true
 	end
 	score.flags(match.score)
 	for port=0,1 do
@@ -201,7 +210,7 @@ function fixture.advance(match,keys)
 	-- 3be6..3c34 / 23d72: two opening presentation waits. On this
 	-- US-FRA route control and the normal camera task start together,
 	-- 242 game ticks after the original field-player entry.
-	if match.phase==match_phase.field_entry then score.opening(match.score,match.tick,match.round) end
+	if match.phase==match_phase.field_entry then score.opening(match) end
 	if match.tick==242 then
 		match.phase=match_phase.open_play
 		for i=1,22 do

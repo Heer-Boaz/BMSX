@@ -1,3 +1,4 @@
+local progression<const> = require('cartlib/progression')
 local referee<const> = require('content/continue_referee')
 local match_phase<const> = require('rules/match_phase')
 local apu<const> = require('cartlib/apu')
@@ -40,7 +41,8 @@ local advance<const> = function(match,pressed)
 	if f.scene==attract then return false end
 	if f.scene==qualified then
 		if card.advance(f,match.timelines) then
-			if match.round==7 then f.scene=champion;card.champion(match)
+			match:emit('cup.qualified',match)
+			if progression.get(match,'champion') then f.scene=champion;card.champion(match)
 			else f.scene=opponent_select;cup.enter(match,f) end
 		elseif f.reveal<224 then flags(s) end
 		return true
@@ -74,7 +76,7 @@ local advance<const> = function(match,pressed)
 			match.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
 		elseif decision~=0 then
 			local side<const> = 2-decision
-			match.cup.side=side;match.cup.country=match.teams[side].id;match.cup.excluded[match.cup.country]=true
+			cup.represent(match,side)
 			f.scene=qualified;f.age=0;card.begin(f,match)
 		end
 	elseif f.scene==time_up then
@@ -112,7 +114,7 @@ local advance<const> = function(match,pressed)
 				end
 			end
 			f.sign=false
-			f.watch_on=s.goals[0]~=s.goals[1] or match.shootout~=nil or match.round==7 -- e77e..e78c
+			f.watch_on=s.goals[0]~=s.goals[1] or match.shootout~=nil or match.is_final -- e77e..e78c
 			if f.watch_on then accept(match) else f.scene=choice;f.age=0 end
 		end
 	elseif f.scene==refused then
@@ -138,7 +140,7 @@ local advance<const> = function(match,pressed)
 				if pad.side>=0 and f.paid&(1<<port)==0 then controls.leave(match,pad) end
 			end
 			local first<const> = f.paid&1~=0 and match.cup.pads[0] or match.cup.pads[1]
-			match.cup.side=first.side;match.cup.country=match.teams[first.side].id;match.cup.excluded[match.cup.country]=true
+			cup.represent(match,first.side)
 			if f.confirmed and f.choice==0 then
 				f.scene=penalties;f.age=0;f.portrait=-1;f.confirmed=nil;shootout.begin(match)
 			elseif f.versus then

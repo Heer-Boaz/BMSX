@@ -2,7 +2,6 @@ local rom<const> = require('bmsx/assets')
 local rounds<const> = {
 	rom.image_announce_round_1_addr, rom.image_announce_round_2_addr, rom.image_announce_round_3_addr,
 	rom.image_announce_round_4_addr, rom.image_announce_round_5_addr, rom.image_announce_round_6_addr,
-	rom.image_announce_round_7_addr,
 }
 local digits<const> = {
 	[0]=rom.image_score_0_addr, rom.image_score_1_addr, rom.image_score_2_addr,
@@ -11,7 +10,7 @@ local digits<const> = {
 	rom.image_score_9_addr,
 }
 return {
-	rounds=rounds,digits=digits,
+	rounds=rounds,final=rom.image_announce_round_7_addr,digits=digits,
 	captions={
 		[2]={image=rom.image_announce_kick_off_addr,x=48,y=96,w=224,h=48},
 		[3]={image=rom.image_announce_goal_kick_addr,x=32,y=96,w=256,h=48},

@@ -87,8 +87,8 @@ local draw<const> = function(batch,match,tint)
 		end
 	end
 	if s.caption==1 then
-		local final<const> = match.round==7
-		images.panel(batch,announcements.rounds[match.round],(final and 0 or 32)+s.slide,96,final and 288 or 256,48,0)
+		local final<const> = match.is_final
+		images.panel(batch,final and announcements.final or announcements.rounds[match.round],(final and 0 or 32)+s.slide,96,final and 288 or 256,48,0)
 	elseif s.caption~=0 then
 		local c<const> = announcements.captions[s.caption]
 		images.panel(batch,c.image,c.x+s.slide,c.y,c.w,c.h,0)

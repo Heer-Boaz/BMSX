@@ -25,14 +25,14 @@ rodata slot_x: u16[] = {160,112,64,32,32,32,64,112,160,208,256,288,288,288,256,2
 rodata slot_y: u16[] = {213,213,197,165,133,101,69,53,53,53,69,101,133,165,197,213}
 -- 20444: the FIX name is anchored to its flag, on the line under
 -- the marker. 20502 draws the P1 border independently of PF scrolling.
-local opponent<const> = function(batch,f,round)
+local opponent<const> = function(batch,f)
 	if f.age<3 then return end
 	local offset<const> = f.scroll_x//65536-48
 	for i=0,15 do
 		images.panel(batch,board.flags[f.deck[i]],304-slot_x[i]+offset,228-slot_y[i],32,32,0)
 	end
 	images.panel(batch,rom.image_opponent_title_addr,80+offset,95,176,16,0)
-	images.panel(batch,board.rounds[round+1],144+offset,63,32,16,0)
+	images.panel(batch,board.rounds[f.next_round],144+offset,63,32,16,0)
 	if f.stage>0 then
 		local x<const>,y<const> = 320-slot_x[f.cursor],240-slot_y[f.cursor]
 		if f.stage<5 then
@@ -54,7 +54,7 @@ local draw<const> = function(batch,match)
 	end
 	local figure<const> = figures[(round-1)%4+1]
 	images.panel(batch,figure.image,figure.x-f.player_x//65536,0,figure.w,figure.h,0)
-	if f.scene==finish.opponent_select then opponent(batch,f,round)
+	if f.scene==finish.opponent_select then opponent(batch,f)
 	elseif f.scene==finish.champion then
 		images.panel(batch,rom.image_announce_champion_addr,f.caption_x,16,256,192,0)
 	elseif result then

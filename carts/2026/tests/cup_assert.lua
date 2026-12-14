@@ -3,6 +3,7 @@ local world<const> = require('cartlib/world/world')
 local step<const> = require('tests/cabinet_start').step
 local field_entry<const> = require('tests/field_entry').players
 local cabinet<const> = require('game/cabinet')
+local formats<const> = require('rules/tournament')
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local finish<const> = require('game/full_time')
@@ -21,6 +22,30 @@ end
 
 -- Seven real field entries in one fixture; reserve six post-win midfield windows.
 return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_fields=406425600,credits_end_without_input_and_return_unspent_coins=406425600},tests={
+	short_cup_draws_once_then_awards_the_title=function()
+		local season<const> = cup.new(0x13,0,0,formats.format(2))
+		local first<const> = field_entry(season,6,1,3,0)
+		assert(not first.is_final)
+		first.rng=entry[0]
+		full_time(first,1,0)
+		for i=1,480 do match.advance(first,0) end
+		assert(first.result.scene==finish.opponent_select and first.result.next_round==2)
+		local _,final
+		for i=1,commits[0]+81 do _,final=match.advance(first,i==103 and 16 or 0) end
+		assert(final.is_final and final.round==2 and final.teams[1].id==opponents[0])
+		for i=1,400 do match.advance(final,0) end
+		full_time(final,1,0)
+		for i=1,480 do match.advance(final,0) end
+		assert(final.result.scene==finish.champion and not final.result.deck)
+	end,
+	single_match_cup_skips_the_draw=function()
+		local season<const> = cup.new(0x13,0,0,formats.format(1))
+		local final<const> = field_entry(season,6,1,3,0)
+		assert(final.is_final)
+		full_time(final,1,0)
+		for i=1,480 do match.advance(final,0) end
+		assert(final.result.scene==finish.champion and not final.result.deck)
+	end,
 	one_or_two_paid_members_publish_their_own_card=function()
 		for n=1,2 do
 			local c<const> = cup.new(0x0b,7,1)

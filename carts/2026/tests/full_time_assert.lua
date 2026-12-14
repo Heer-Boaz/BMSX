@@ -9,8 +9,8 @@ local kick<const> = require('game/kick')
 
 -- State at the end of the last running tick. No future timer, decision,
 -- target scene, pose or rendered frame is passed to the guest.
-local ended<const> = function(us,fr)
-	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+local ended<const> = function(us,fr,round)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,round or 1,3,0)
 	m.tick=0x28eb-m.field_clock;m.rng=0x0d4a;m.phase=1
 	m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=us;m.score.goals[1]=fr
 	m.owner=m.players[16];m.ball.x=1495<<16;m.ball.y=3641<<16;m.ball.flags=0xc001
@@ -86,8 +86,7 @@ return {kind='unit',tests={
 	paid_continue_plays_next_match=function() paid(false) end,
 	paid_draw_offers_normal_game=function() paid(true) end,
 	final_round_draw_retries_without_pk=function()
-		local m<const> = ended(1,1)
-		m.round=7 -- e786: even a paid draw in the final skips e860
+		local m<const> = ended(1,1,7) -- e786: even a paid draw in the final skips e860
 		for t=0x28ec,0x2b70 do
 			local _,next<const> = match.advance(m,t==0x2a3f and 64 or (t==0x2a7b and 128 or 0))
 			assert(m.result.scene~=finish.choice and m.result.scene~=finish.penalties)

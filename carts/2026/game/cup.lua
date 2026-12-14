@@ -1,3 +1,5 @@
+local progression<const> = require('cartlib/progression')
+local tournament_rules<const> = require('rules/tournament')
 local apu<const> = require('cartlib/apu')
 local music<const> = require('game/music')
 local rolls<const> = require('game/random')
@@ -6,10 +8,23 @@ local sound<const> = require('game/sound')
 local world<const>: *u8 = require('bmsx/assets').bin_ic_cup_addr
 
 local controls<const> = require('game/controls')
-local new<const> = function(country,member,port)
+local new<const> = function(country,member,port,format)
+	local competition<const> = format or tournament_rules.standard
 	local pads<const> = {[0]=controls.pad(0),controls.pad(1)}
 	pads[port].side=port;pads[port].member=member
-	return {country=country,side=port,pads=pads,excluded={[country]=true}}
+	return {
+		country=country,side=port,pads=pads,excluded={[country]=true},
+		format=competition,
+		progression=progression.new_state(competition.program),
+	}
+end
+
+-- A paid continue or a shootout can transfer the cup to the other side.
+local represent<const> = function(match,side)
+	local season<const> = match.cup
+	season.side=side
+	season.country=match.teams[side].id
+	season.excluded[season.country]=true
 end
 
 -- 8730/8774: the attract controller draws its two distinct countries
@@ -31,7 +46,6 @@ local first_opponent<const> = function(state,home)
 	return away
 end
 
--- 2014a removes the defeated country for the rest of this credit's cup.
 -- 20536 takes ONE random word; it walks the cabinet's country list, it
 -- does not shuffle sixteen countries or manufacture a fixed bracket.
 local enter<const> = function(state,f)
@@ -41,7 +55,7 @@ local enter<const> = function(state,f)
 		local p<const> = state.cup.pads[port]
 		if p.side>=0 and not p.actor then controls.leave(state,p) end
 	end
-	state.cup.excluded[state.teams[1-state.cup.side].id]=true
+	f.next_round=progression.get(state,'round')
 	f.age=0;f.deck={};f.cursor=0;f.marker=0;f.scroll_x=0x1720000;f.velocity=0x100000;f.stage=0
 end
 
@@ -97,4 +111,4 @@ local advance<const> = function(state,f,pressed)
 	return false
 end
 
-return {attract_draw=attract_draw,first_opponent=first_opponent,new=new,enter=enter,advance=advance}
+return {attract_draw=attract_draw,first_opponent=first_opponent,new=new,represent=represent,enter=enter,advance=advance}
