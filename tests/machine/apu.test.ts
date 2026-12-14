@@ -275,7 +275,7 @@ put(0x8000, 1)`, [32767,32767,32767,32767,0,0]);
 test('block and individual edges agree on fractional BADP, PCM, feedback, fading and wide sends', () => {
 	const systemRom = Uint8Array.from({ length: 1024 }, (_, i) => i * 83 + (i >>> 2));
 	const memory = new Memory({ systemRom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
-	function render(grant: number) {
+	function render(grant: number, step: number, hz: number) {
 		const mixer = new ApuOutputMixer();
 		const s = new AudioControllerState();
 		s.sampleRam = new Uint8Array(APU_SAMPLE_RAM_BYTES);
@@ -288,7 +288,7 @@ test('block and individual edges agree on fractional BADP, PCM, feedback, fading
 			w[0] = i ? 0xc3000000 : 0xc1000000;
 			w[1] = i ? 512 : 2048;
 			w[23] = i ? 0 : 128;
-			w[19] = 44100;
+			w[19] = i ? 44100 : hz;
 			w[10] = 0xc0004000;
 			w[11] = 0x80007fff;
 			w[14] = 0x40008000;
@@ -299,7 +299,7 @@ test('block and individual edges agree on fractional BADP, PCM, feedback, fading
 			v.gain = i ? 512 : -0x80000000;
 			if (i) configureFade(v, 77);
 			v.position = 2048;
-			v.step = i ? 0x13013 : 8 * 65536;
+			v.step = i ? 0x13013 : step;
 		}
 		mixer.rebind(s, memory);
 		while (s.sampleSequence < 96) {
@@ -309,10 +309,12 @@ test('block and individual edges agree on fractional BADP, PCM, feedback, fading
 		const pcm = Array.from({ length: mixer.outputRing.queuedFrames() }, () => mixer.outputRing.readFramePacked());
 		return { pcm, dac: s.dac, voices: s.voices, effects: s.effects };
 	}
-	const single = render(1);
-	assert.ok(single.pcm.some(x => x !== 0));
-	assert.equal(single.voices[1].endTime, 76);
-	assert.deepEqual(render(96), single);
+	for (const [step, hz] of [[8 * 65536, 44100], [65536, 44100], [65536, 8000]]) {
+		const single = render(1, step, hz);
+		assert.ok(single.pcm.some(x => x !== 0));
+		assert.equal(single.voices[1].endTime, 76);
+		assert.deepEqual(render(96, step, hz), single);
+	}
 });
 
 sameOnNativeMachine();

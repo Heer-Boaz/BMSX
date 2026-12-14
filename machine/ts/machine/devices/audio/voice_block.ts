@@ -5,21 +5,62 @@ import type { ApuOutputRing } from './output_ring';
 import type { ApuVoiceState, AudioControllerState } from './save_state';
 import { type ApuMix, type ApuSource, addVoice, advanceGain, decodeThrough, filterVoice, interpolateVoice, pcmTap, readCode, voiceLevels } from './voice';
 
+// Decode the right tap once for all output frames in this interval. If
+// the block reaches that tap, it becomes the next left tap. Only the final
+// neighbour is speculative: the next block can observe a RAM write or SEEK.
+function readBadp(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: number): void {
+	const origin = Math.trunc(v.position / 65536);
+	let pos = v.position & 65535;
+	const step = src.phase.wholeQ16;
+	const rest = src.phase.remainder;
+	let carry = v.remainder;
+	const last = pos + step * (count - 1) + Math.trunc((carry + rest * (count - 1)) / 44100);
+	const finalTap = origin + (last >>> 16);
+	const decoder = src.decoder;
+	decoder.load(v.decoder);
+	let next = v.nextCode;
+	let n = 0;
+	do {
+		const i = origin + (pos >>> 16);
+		next = decodeThrough(decoder, src, next, i);
+		const x = decoder.predictor;
+		let y = x;
+		if (i < finalTap) {
+			decoder.advance(readCode(src, next++));
+			y = decoder.predictor;
+		} else if (last & 65535) {
+			y = decoder.neighbour(readCode(src, next));
+		}
+		do {
+			samples[n++] = interpolateVoice(x, y, pos & 65535);
+			pos += step;
+			carry += rest;
+			if (carry >= 44100) {
+				carry -= 44100;
+				++pos;
+			}
+		} while (n < count && origin + (pos >>> 16) === i);
+	} while (n < count);
+	v.publishedPos = finalTap;
+	v.publishedFrac = last & 65535;
+	v.position = origin * 65536 + pos;
+	v.remainder = carry;
+	v.decoder = decoder.state();
+	v.nextCode = next;
+}
+
 // steadyFrames bounds the cursor relative to origin to one unsigned word.
 // No command, loop seam, envelope change or RAM alias can occur inside it.
-function readVoice(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: number): void {
+function readSpan(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: number): void {
 	const origin = Math.trunc(v.position / 65536);
 	let pos = v.position & 65535;
 	let last = pos;
 	const step = src.phase.wholeQ16;
 	const rest = src.phase.remainder;
 	let carry = v.remainder;
-	const format = src.badp ? 4 : src.format;
+	const format = src.format;
 	const direct = format === 1 && src.rom;
 	const duty = (v.words[v.bank + 16] >>> 16) * 16;
-	const decoder = src.decoder;
-	let next = v.nextCode;
-	if (format === 4) decoder.load(v.decoder);
 	if (direct) {
 		const bytes = src.bytes;
 		const base = src.offset + origin * 2;
@@ -39,14 +80,7 @@ function readVoice(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count:
 			const i = origin + (pos >>> 16);
 			const f = pos & 65535;
 			let x: number;
-			if (format === 4) {
-				next = decodeThrough(decoder, src, next, i);
-				x = decoder.predictor;
-				if (f) {
-					const y = decoder.neighbour(readCode(src, i + 1));
-					x = interpolateVoice(x, y, f);
-				}
-			} else if (format === 2) {
+			if (format === 2) {
 				x = f < duty ? 32767 : -32768;
 			} else {
 				x = interpolateVoice(pcmTap(src, i, format), pcmTap(src, i + 1, format), f);
@@ -65,11 +99,6 @@ function readVoice(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count:
 	v.publishedFrac = last & 65535;
 	v.position = origin * 65536 + pos;
 	v.remainder = carry;
-	if (format === 4) {
-		v.decoder = decoder.state();
-		v.nextCode = next;
-	}
-	if (v.words[v.bank] & 0x40000000) filterVoice(v, samples, count);
 }
 
 function mixChannel(v: ApuVoiceState, mix: ApuMix, count: number, dry: boolean, sends: boolean): void {
@@ -116,7 +145,10 @@ export function renderBlock(s: AudioControllerState, sources: ApuSource[], mix: 
 		const slot = 31 - Math.clz32(active & -active);
 		active &= active - 1;
 		const v = s.voices[slot];
-		readVoice(v, sources[slot], samples, count);
+		const src = sources[slot];
+		if (src.badp) readBadp(v, src, samples, count);
+		else readSpan(v, src, samples, count);
+		if (v.words[v.bank] & 0x40000000) filterVoice(v, samples, count);
 		mixChannel(v, mix, count, (v.words[v.bank] >>> 31) !== 0, v.words[v.bank + 11] !== 0);
 	}
 	const ram = s.sampleRam;

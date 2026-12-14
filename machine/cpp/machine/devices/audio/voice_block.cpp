@@ -49,6 +49,50 @@ u32 ApuOutputMixer::steadyFrames(const AudioControllerState& s, i64 frames) cons
 
 namespace {
 
+// Decode the right tap once for all output frames in this interval. If
+// the block reaches that tap, it becomes the next left tap. Only the final
+// neighbour is speculative: the next block can observe a RAM write or SEEK.
+void readBadp(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
+	const auto origin = u32(v.position >> 16);
+	u32 pos = u32(v.position) & 65535;
+	const auto step = u32(src.phase.wholeQ16);
+	const auto rest = src.phase.remainder;
+	auto carry = v.remainder;
+	const auto last = pos + step * (count - 1) + (carry + rest * i32(count - 1)) / 44100;
+	const auto finalTap = origin + (last >> 16);
+	BadpDecoder decoder;
+	decoder.load(v.decoder);
+	auto next = v.nextCode;
+	u32 n = 0;
+	do {
+		const auto i = origin + (pos >> 16);
+		decodeThrough(decoder, src, next, i);
+		const auto x = decoder.predictor;
+		i32 y = x;
+		if (i < finalTap) {
+			decoder.advance(readCode(src, next++));
+			y = decoder.predictor;
+		} else if (last & 65535) {
+			y = decoder.neighbour(readCode(src, next));
+		}
+		do {
+			samples[n++] = interpolateVoice(x, y, pos & 65535);
+			pos += step;
+			carry += rest;
+			if (carry >= 44100) {
+				carry -= 44100;
+				++pos;
+			}
+		} while (n < count && origin + (pos >> 16) == i);
+	} while (n < count);
+	v.publishedPos = finalTap;
+	v.publishedFrac = last & 65535;
+	v.position = (i64(origin) << 16) + pos;
+	v.remainder = carry;
+	v.decoder = decoder.state();
+	v.nextCode = next;
+}
+
 template<int format, bool direct = false>
 void readSpan(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 	// The span covers at most 65535 whole source frames, regardless of
@@ -59,20 +103,11 @@ void readSpan(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 	const auto step = u32(src.phase.wholeQ16);
 	const auto rest = src.phase.remainder;
 	auto carry = v.remainder;
-	BadpDecoder decoder;
-	if constexpr (format == 4) decoder.load(v.decoder);
-	auto next = v.nextCode;
 	for (u32 n = 0; n < count; ++n) {
 		const auto i = origin + (pos >> 16);
 		const auto f = pos & 65535;
 		i32 x;
-		if constexpr (format == 4) {
-			decodeThrough(decoder, src, next, i);
-			x = decoder.predictor;
-			if (f) {
-				x = interpolateVoice(x, decoder.neighbour(readCode(src, i + 1)), f);
-			}
-		} else if constexpr (format == 2) {
+		if constexpr (format == 2) {
 			x = f < (v.words[v.bank + 16] >> 16) * 16 ? 32767 : -32768;
 		} else if constexpr (direct) {
 			const auto pair = readLE32(src.view.data_ + i * 2);
@@ -96,10 +131,6 @@ void readSpan(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 	v.publishedFrac = last & 65535;
 	v.position = (i64(origin) << 16) + pos;
 	v.remainder = carry;
-	if constexpr (format == 4) {
-		v.decoder = decoder.state();
-		v.nextCode = next;
-	}
 }
 
 void readVoice(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
@@ -111,7 +142,7 @@ void readVoice(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) 
 			break;
 		case 2: readSpan<2>(v, src, samples, count); break;
 		case 3: readSpan<3>(v, src, samples, count); break;
-		case 4: readSpan<4>(v, src, samples, count); break;
+		case 4: readBadp(v, src, samples, count); break;
 	}
 	const auto* w = v.words.data() + v.bank;
 	if (w[0] & 0x40000000) filterVoice(v, samples, count);

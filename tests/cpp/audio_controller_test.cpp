@@ -183,6 +183,8 @@ void mixerGrantBoundaries() {
 		command(*h, 0x4010, 3);
 		command(*h, 0x8000, 3);
 		h->memory.writeMappedU32LE(IO_APU_MUSIC_TIME, 143);
+		command(*h, 6, 65536);
+		command(*h, 19, 8000); // several output frames share each BADP tap
 		command(*h, 9, 0x80000000); // wide products and cancellation
 		command(*h, 20, 146);
 		command(*h, 0x8007, 1); // gain rewrite at 214 must not move the fade end
