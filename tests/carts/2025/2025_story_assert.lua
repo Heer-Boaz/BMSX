@@ -36,7 +36,7 @@ local play<const> = function(t, extended)
 		end
 		if bg and not visited[id] then
 			assert(director.background.imgid == bg, 'wrong background at ' .. id)
-			assert(atlas.resolve(image.atlas_id(bg))._allocation ~= nil, 'background evicted at ' .. id)
+			assert(atlas.residents[image.atlas_id(bg)] ~= nil, 'background evicted at ' .. id)
 		end
 		visited[id] = true
 		if id == 'theend' then break end

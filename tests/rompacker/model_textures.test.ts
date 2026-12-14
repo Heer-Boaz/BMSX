@@ -30,7 +30,8 @@ test('imported base-color textures compile to shared native images, selected pag
 	assert.equal(view.getUint32(materials + MODEL_MATERIAL_BYTE_LENGTH + MODEL_MATERIAL.textureIndex, true), 1);
 	const textures = view.getUint32(MODEL_ASSET_HEADER.textureDirectoryOffset, true);
 	assert.equal(view.getUint32(MODEL_ASSET_HEADER.textureCount, true), 2);
-	const image = textures + MODEL_TEXTURE_BYTE_LENGTH, offset = view.getUint32(image + MODEL_TEXTURE.streamOffset, true);
+	const image = textures + MODEL_TEXTURE_BYTE_LENGTH, offset = image + view.getUint32(image + MODEL_TEXTURE.streamDelta, true);
+	assert.deepEqual([...packed.buffer.subarray(offset, offset + model.textures[1].stream.length)], [...model.textures[1].stream]);
 	assert.equal(offset % 4, 0); assert.equal(view.getUint32(image + MODEL_TEXTURE.width, true), 4);
 	assert.equal(view.getUint32(image + MODEL_TEXTURE.streamWordCount, true) * 4, model.textures[1].stream.length);
 	const decoded = decodeImgDecStream(model.textures[1].stream, model.textures[1].decodedWords);

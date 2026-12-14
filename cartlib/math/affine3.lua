@@ -232,40 +232,11 @@ function affine3.from_world(node, parent, xx, xy, xz, yx, yy, yz, zx, zy, zz, ox
 	return true
 end
 
-function affine3.compose(destination, left, right)
+function affine3.compose(destination, left, bxx, bxy, bxz, byx, byy, byz, bzx, bzy, bzz, box, boy, boz)
 	local axx<const>, axy<const>, axz<const> = left.xx, left.xy, left.xz
 	local ayx<const>, ayy<const>, ayz<const> = left.yx, left.yy, left.yz
 	local azx<const>, azy<const>, azz<const> = left.zx, left.zy, left.zz
 	local aox<const>, aoy<const>, aoz<const> = left.ox, left.oy, left.oz
-	local bxx<const>, bxy<const>, bxz<const> = right.xx, right.xy, right.xz
-	local byx<const>, byy<const>, byz<const> = right.yx, right.yy, right.yz
-	local bzx<const>, bzy<const>, bzz<const> = right.zx, right.zy, right.zz
-	local box<const>, boy<const>, boz<const> = right.ox, right.oy, right.oz
-	destination.xx = axx * bxx + ayx * bxy + azx * bxz
-	destination.xy = axy * bxx + ayy * bxy + azy * bxz
-	destination.xz = axz * bxx + ayz * bxy + azz * bxz
-	destination.yx = axx * byx + ayx * byy + azx * byz
-	destination.yy = axy * byx + ayy * byy + azy * byz
-	destination.yz = axz * byx + ayz * byy + azz * byz
-	destination.zx = axx * bzx + ayx * bzy + azx * bzz
-	destination.zy = axy * bzx + ayy * bzy + azy * bzz
-	destination.zz = axz * bzx + ayz * bzy + azz * bzz
-	destination.ox = axx * box + ayx * boy + azx * boz + aox
-	destination.oy = axy * box + ayy * boy + azy * boz + aoy
-	destination.oz = axz * box + ayz * boy + azz * boz + aoz
-end
-
--- left × the node's retained world affine; the right operand stays in the
--- spatial record instead of being staged into a plain affine first.
-function affine3.compose_world(destination, left, node)
-	local axx<const>, axy<const>, axz<const> = left.xx, left.xy, left.xz
-	local ayx<const>, ayy<const>, ayz<const> = left.yx, left.yy, left.yz
-	local azx<const>, azy<const>, azz<const> = left.zx, left.zy, left.zz
-	local aox<const>, aoy<const>, aoz<const> = left.ox, left.oy, left.oz
-	local bxx<const>, bxy<const>, bxz<const> = node.wxx, node.wxy, node.wxz
-	local byx<const>, byy<const>, byz<const> = node.wyx, node.wyy, node.wyz
-	local bzx<const>, bzy<const>, bzz<const> = node.wzx, node.wzy, node.wzz
-	local box<const>, boy<const>, boz<const> = node.wox, node.woy, node.woz
 	destination.xx = axx * bxx + ayx * bxy + azx * bxz
 	destination.xy = axy * bxx + ayy * bxy + azy * bxz
 	destination.xz = axz * bxx + ayz * bxy + azz * bxz

@@ -5,7 +5,6 @@ local apu_status<const>: *word = 0x08000178
 local apu_selected_source<const>: *word = 0x0800018c
 local apu_active<const>: *word = 0x08000190
 local renderer<const> = require('scene_renderer')
-local meshes<const> = require('scene_meshes')
 local prefab<const> = require('cartlib/world/prefab')
 local object_3d<const> = require('cartlib/world/object_3d')
 local gte<const> = require('cartlib/gx/gte')
@@ -32,10 +31,10 @@ return {
 			local game<const> = { player=ship,phase='title',frame=0,scene={definition={}},player_bolts={},enemy_bolts={} }
 			local component<const> = { owner={game=game} }
 			local body_colors<const>, head_colors<const> = {}, {}
-			for _, color in ipairs(meshes.palettes[meshes.cyan]) do
+			for _, color in ipairs({0xff19465e, 0xff287f9c, 0xff55c7db, 0xffa5f5ef}) do
 				body_colors[gp0.draw_triangle | gp0.argb_to_rgb(color)] = true
 			end
-			for _, color in ipairs(meshes.palettes[meshes.gold]) do
+			for _, color in ipairs({0xff765125, 0xffbc842f, 0xffffce53, 0xfffff0a2}) do
 				head_colors[gp0.draw_triangle | gp0.argb_to_rgb(color)] = true
 			end
 			-- Inspect the actual command producer and real GTE winding, not a host

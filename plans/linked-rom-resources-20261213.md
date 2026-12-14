@@ -516,3 +516,48 @@ machine state**. Studio interprets that state in terms of **source code**.
   register reuse and calls from the REPL. Separately check source debugging
   against the installed build after editing the workspace, plus Studio
   relinking, test compilation, browser boot and native fault reporting.
+
+## Guest-side resource audit, 2026-12-14
+
+This supersedes the shared collision binding and font/atlas admission described
+above. The package and monitor decision is still pending.
+
+* An animation frame selects one linked image address in the authored ROM
+  span. No frame list is constructed at runtime. The actor keeps the active
+  sequence, selection and playback state. GEO output bounds are computed
+  when packing the variants. No collider scans a sequence or caches a binding
+  for each image. The fixed pool capacities have **not** been reduced.
+* The four game fonts use ROM spans for ASCII. Sparse glyph definitions
+  (including the BIOS default) still have a codepoint map. A laid-out line
+  selects a writer from its actual page identities and sizes. It reads the
+  live placement words on draw; there is no font observer list in the atlas.
+* The atlas indexes only resident VRAM allocations by ROM address. LRU
+  links belong to the allocations; replacement removes the old key. Static
+  models traverse ROM records when rebuilding the visible batch. There is
+  no persistent second graph of scene, mesh, part or primitive tables.
+  Model IMGDEC streams now use a delta from the texture descriptor itself
+  so a sorted face only needs that address. Rebuild old textured model ROMs
+  together with their readers. This is not a change to glTF support.
+  Starcatch's hand-authored GTE meshes and palette commands also use ROM.
+* O3 release, software presentation: C++ vs TS matched tick sequences at
+  every step and image hashes every 100th step (Pietious 1,200; Nemesis S
+  1,400; model_pass_test 200; Starcatch 300). 60 focused toolchain tests
+  and 22 headless Lua scenarios passed, plus a forced VRAM relocation
+  check with split rectangles and a mixed-page glyph span. No physical
+  Mini or full-game performance conclusion.
+
+Short boot-inclusive probes against the previous linked builds, identical
+input snapshots. Physical guest heap **occupied at the end of each step**,
+not live objects after GC, total RAM or cumulative allocations:
+
+| Cart | Steps | Mean KiB before → after | Max KiB before → after |
+|---|---:|---:|---:|
+| Pietious | 1,200 | 2,015.3 → 1,612.8 | 2,404.2 → 2,297.1 |
+| Nemesis S | 1,400 | 1,080.7 → 1,084.4 | 1,329.9 → 1,307.4 |
+
+Nemesis S matched all 1,399 presented images, not a boss route. Pietious
+differed on 460 of 1,199. As a separate phase check, repeating the idle
+snapshot at step 590 and dropping the last input produced identical images
+for **all 600** old steps 600–1,199 vs new 601–1,200. No CPU grant changes.
+The third Pietious collection occurred at step 124 instead of 773 on the
+original inputs: do not interpret the lower mean as retained savings.

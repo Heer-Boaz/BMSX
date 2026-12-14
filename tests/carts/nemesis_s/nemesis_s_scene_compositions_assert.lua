@@ -3,16 +3,17 @@ local atlas<const> = require('cartlib/gx/atlas')
 local gp0<const> = require('cartlib/gx/gp0')
 local assert_gameplay_textures<const> = function(hud_sources)
 	for _, id in ipairs({ rom.texture_gameplay, rom.texture_status, rom.texture_font }) do
-		assert(atlas.resolve(id)._allocation ~= nil,
+		assert(atlas.residents[id] ~= nil,
 			'gameplay admission evicted required texture ' .. id)
 	end
 	-- Retained HUD packet words must follow atlas relocation across scene reloads.
 	for _, address in ipairs(hud_sources) do
 		local source<const>: *gx_image = address
-		local texture<const> = atlas.resolve(source.texture)
+		local texture<const> = atlas.residents[source.texture]
+		local record<const>: *gx_texture = source.texture
 		local page<const>: *gx_page = source.page
 		assert(page.mode == gp0.palette4_draw_mode(texture.x, 0, texture.y, gp0.draw_mode_blend_half)
-			and page.clut == gp0.uv_clut(0, 0, texture.clut_x, texture.clut_y),
+			and page.clut == gp0.uv_clut(0, 0, texture.x, texture.y + record.height),
 			'HUD page did not follow its current texture allocation')
 	end
 end

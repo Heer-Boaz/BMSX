@@ -52,4 +52,5 @@ export const MODEL_PART = { node: 0, mesh: 4, affine: 8 } as const;
 export const MODEL_MATERIAL = { command: 0, doubleSided: 4, textureIndex: 8 } as const;
 // Slots retain GLTF image identity. Zero stream words denotes an image unused
 // by native base-color materials; its original bytes remain in the rich asset.
-export const MODEL_TEXTURE = { streamOffset: 0, streamWordCount: 4, width: 8, height: 12 } as const;
+// The stream delta is relative to this descriptor, not the model header.
+export const MODEL_TEXTURE = { streamDelta: 0, streamWordCount: 4, width: 8, height: 12 } as const;
