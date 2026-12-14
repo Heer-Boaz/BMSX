@@ -15,7 +15,11 @@ return {
 			t:wait_until('first question', function() return combat.text_main:is_typing() end, 220)
 			local encounter<const> = combat.encounter
 			t:press('ArrowDown', 2)
+			assert(combat.choice_index == 1, 'navigation during question typing')
 			t:press('KeyC', 2)
+			t:wait_until('first answer', function() return combat.text_choice.highlighted_line_index == 0 end, 12)
+			t:wait_ticks(4)
+			t:press('ArrowDown', 2)
 			t:wait_until('second answer', function() return combat.text_choice.highlighted_line_index == 1 end, 12)
 			t:press('KeyX', 2)
 			local slash<const> = combat.stage.slash_visual
@@ -47,10 +51,14 @@ return {
 					local origin<const> = monster.presentation_ox
 					t:press('KeyX', 2)
 					assert(combat.text_main:is_typing() and combat.text_choice.highlighted_line_index == nil)
-					if round == 3 then t:press('ArrowDown', 2) end
+					t:down('ArrowDown')
 					t:press('KeyC', 2)
 					t:wait_until('choice', function() return combat.text_choice.highlighted_line_index ~= nil end, 12)
-					assert(combat.text_prompt.visible)
+					t:wait_ticks(4)
+					assert(combat.text_prompt.visible and combat.text_choice.highlighted_line_index == 0)
+					t:up('ArrowDown')
+					t:wait_ticks(2)
+					if round == 3 then t:press('ArrowDown', 2) end
 					assert(combat.text_choice.highlighted_line_index == (round == 3 and 1 or 0))
 					t:press('KeyX', 2)
 					t:wait_ticks(10)

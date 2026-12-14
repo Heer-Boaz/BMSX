@@ -67,21 +67,6 @@ local choose<const> = function(self)
 	return '/dialogue/closing'
 end
 
-local menu_inputs<const> = function(confirm)
-	return {
-		{ pattern = 'up[jp]', go = function(self)
-			self.choice_index = math.max(1, self.choice_index-1)
-			self.text_choice:set_highlighted_line(self.choice_index-1)
-		end },
-		{ pattern = 'down[jp]', go = function(self)
-			local options<const> = story[self.session.node_id].options
-			self.choice_index = math.min(#options, self.choice_index+1)
-			self.text_choice:set_highlighted_line(self.choice_index-1)
-		end },
-		{ pattern = 'confirm[jp]', go = confirm },
-	}
-end
-
 function dialogue.register_states(states)
 	states.title = {
 		entering_state = function(self)
@@ -96,7 +81,7 @@ function dialogue.register_states(states)
 			self.text_choice:clear_text()
 			self.text_prompt:clear_text()
 		end,
-		input_event_handlers = menu_inputs(function(self)
+		input_event_handlers = game_text.menu_inputs(function(self)
 			self.session.edition = story.title.options[self.choice_index].edition
 			self.session.node_id = story.title.next
 			return '/run_node'
@@ -142,13 +127,7 @@ function dialogue.register_states(states)
 				exiting_state = function(self) self.dialogue_box.arrow_y = nil end,
 				input_event_handlers = { { pattern = 'confirm[jp]', go = next_page } },
 			},
-			choosing = {
-				entering_state = function(self)
-					self.text_choice:set_highlighted_line(self.choice_index-1)
-				end,
-				input_eval = 'first',
-				input_event_handlers = menu_inputs(choose),
-			},
+			choosing = game_text.choice_state(choose),
 			closing = {
 				timelines = {
 					dialogue_close = {

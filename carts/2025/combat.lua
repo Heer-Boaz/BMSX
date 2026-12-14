@@ -49,25 +49,14 @@ function combat_director:start_combat(node_id, skip_fade_in)
 	end
 end
 
--- Navigation can preselect a response while typing, but confirmation is
--- only bound once the complete question is visible.
-local previous_choice<const> = function(self)
-	self.choice_index = math.max(1, self.choice_index - 1)
-end
-
-local next_choice<const> = function(self)
-	self.choice_index = math.min(#self.choice_lines, self.choice_index + 1)
-end
-
 local reveal_prompt<const> = function(self)
 	self.text_main:reveal_text()
 	input.consume(1, gameplay_clock, 'b')
 end
 
-local typing<const> = function(destination, inputs)
+local typing<const> = function(destination)
 	return {
-		input_eval = 'first',
-		input_event_handlers = inputs,
+		input_event_handlers = { { pattern = 'b[jp]', go = reveal_prompt } },
 		update = function(self)
 			local main<const> = self.text_main
 			if main:is_typing() then main:type_next() end
@@ -214,29 +203,8 @@ function combat.define_fsm()
 		end,
 		initial = 'typing',
 		states = {
-			typing = typing('/combat_round/choosing', {
-				{ pattern = 'up[jp]', go = previous_choice },
-				{ pattern = 'down[jp]', go = next_choice },
-				{ pattern = 'b[jp]', go = reveal_prompt },
-			}),
-			choosing = {
-				entering_state = function(self)
-					self.text_prompt.visible = true
-					self.text_choice:set_highlighted_line(self.choice_index - 1)
-				end,
-				input_eval = 'first',
-				input_event_handlers = {
-					{ pattern = 'up[jp]', go = function(self)
-						previous_choice(self)
-						self.text_choice:set_highlighted_line(self.choice_index - 1)
-					end },
-					{ pattern = 'down[jp]', go = function(self)
-						next_choice(self)
-						self.text_choice:set_highlighted_line(self.choice_index - 1)
-					end },
-					{ pattern = 'confirm[jp]', go = choose_answer },
-				},
-			},
+			typing = typing('/combat_round/choosing'),
+			choosing = game_text.choice_state(choose_answer, true),
 		},
 		exiting_state = function(self)
 			self.text_prompt.visible = false
@@ -323,9 +291,7 @@ function combat.define_fsm()
 		end,
 		initial = 'typing',
 		states = {
-			typing = typing('/combat_all_out_prompt/awaiting_confirmation', {
-				{ pattern = 'b[jp]', go = reveal_prompt },
-			}),
+			typing = typing('/combat_all_out_prompt/awaiting_confirmation'),
 			awaiting_confirmation = {
 				entering_state = function(self)
 					self.text_prompt.visible = true
