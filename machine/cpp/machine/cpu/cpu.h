@@ -290,11 +290,10 @@ private:
 		}
 	};
 	bool runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement, const CallValueSource&);
-	void callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out, int resultLimit);
+	int callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinNextValue(Value target, Value key, BuiltinResults& out);
 	bool stepTableIterator(ValueSpan& registers, int destination, int count);
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
-	void runBuiltinSelect(BuiltinArgsView args, BuiltinResults& out, int resultLimit);
 	void runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);
 	void startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&, bool returnsToProtectedParent);

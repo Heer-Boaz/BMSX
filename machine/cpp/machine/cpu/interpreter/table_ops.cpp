@@ -48,7 +48,7 @@ bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 	}
 	auto scratch = acquireBuiltinResultScratch();
 	auto& args = scratch.get();
-	args.ensureCapacity(depth + arguments.count);
+	args.reserve(depth + arguments.count);
 	for (size_t i = depth; i; --i) args.push_back(m_localRoots[first + i - 1]);
 	const auto values = arguments.values();
 	for (const Value value : values) args.push_back(value);

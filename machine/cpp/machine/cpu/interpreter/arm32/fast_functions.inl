@@ -113,6 +113,50 @@ R"(
 		.purgem string_chain
 		.purgem string_node
 
+		// lib_base.c select: a numeric index returns the tail of BASE.
+		// Copy forward over the function, never through temporary slots.
+.Larm_ff_Select:
+		cmp r3, #2
+		blo .Larm_done
+		ldrd r0, [r11, #8]
+		cmp r1, #tag_int
+		bne .Larm_done
+		sub r3, r3, #1
+		cmp r0, #0
+		addlt r0, r0, r3
+		cmp r0, #1
+		blt .Larm_done
+		cmp r0, r3
+		movhi r0, r3
+		sub r3, r3, r0
+		add r1, r11, #8
+		add r10, r1, r0, lsl #3
+		mov ip, r11
+		mov r11, #cost_ff_Select
+		ubfx r2, lr, #16, #8
+		subs r2, r2, #1
+		bhs .Larm_res
+		ldr r1, [r8, #run_threadRecord]
+		ubfx r0, lr, #8, #8
+		add r0, r0, r3
+		str r0, [r1, #thread_multres]
+		mov r2, r3
+.Larm_res:
+		// fff_res: ip = destination, r10 = source, r3 = produced,
+		// r2 = wanted. Both windows were admitted by the CALL.
+		cmp r3, r2
+		movhi r3, r2
+		sub r2, r2, r3
+		cmp r3, #0
+		beq 2f
+1:		ldrd r0, [r10], #8
+		strd r0, [ip], #8
+		subs r3, r3, #1
+		bne 1b
+2:		cmp r2, #0
+		beq .Larm_ff_next
+		b .Larm_fill_nil
+
 		ffunc Type
 		ldr ip, [r8, #run_typeNames]
 		uxtb r1, r1
@@ -155,6 +199,7 @@ R"(
 		add ip, r9, r10, lsl #3
 		strd r0, [ip], #8
 		sub r2, r2, #2
+.Larm_fill_nil:
 		mov r0, #0
 		mov r1, #0
 1:		strd r0, [ip], #8

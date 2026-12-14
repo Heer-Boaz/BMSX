@@ -79,7 +79,7 @@ CPU::CPU(
 	, m_globalBank(memory, m_heap) {
 	m_cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
 	m_builtinResultScratch.reserve(1);
-	m_builtinResultScratch.get(0).ensureCapacity(8);
+	m_builtinResultScratch.get(0).reserve(8);
 	m_builtinResultScratch.clear();
 	m_rootView.select(createThread(valueNil()));
 	m_rootView.bindStack();
@@ -735,8 +735,12 @@ bool CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultP
 	}
 	auto outScratch = acquireBuiltinResultScratch();
 	BuiltinResults& out = outScratch.get();
-	callBuiltinFunction(id, arguments.values(), out, result.limit());
-	writeReturnValues(frame, result, BuiltinArgsView(out.data(), out.size()));
+	const int forwarded = callBuiltinFunction(id, arguments.values(), out);
+	if (forwarded) {
+		const auto tail = arguments.tail(arguments.count - forwarded);
+		if (tail.frame) writeReturnValuesFromRegisters(frame, result, *tail.frame, tail.base, forwarded);
+		else writeReturnValues(frame, result, tail.values());
+	} else writeReturnValues(frame, result, BuiltinArgsView(out));
 	return result.isConcat();
 }
 
@@ -781,8 +785,9 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 		}
 		auto resultsScratch = acquireBuiltinResultScratch();
 		BuiltinResults& results = resultsScratch.get();
-		callBuiltinFunction(builtin, arguments.values(), results, -1);
-		finishProtectedCall(continuationIndex, {nullptr, results.data(), 0, static_cast<int>(results.size())}, true);
+		const int forwarded = callBuiltinFunction(builtin, arguments.values(), results);
+		finishProtectedCall(continuationIndex, forwarded ? arguments.tail(arguments.count - forwarded)
+			: CallValueSource{nullptr, results.data(), 0, static_cast<int>(results.size())}, true);
 		return;
 	}
 	if (valueIsTable(target)) {

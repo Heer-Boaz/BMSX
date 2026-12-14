@@ -25,11 +25,13 @@ import type { BuiltinArgsView, BuiltinResults } from './builtin_values';
 
 // Synchronous library primitives. The call site owns charging, transfers to
 // other activations and placement of results into the caller's window.
-export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults, resultLimit: number): void {
+// As in LuaJIT lib_base.c, select returns the number of trailing arguments
+// already on the stack. Newly computed values go in out instead.
+export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults): number {
 	const scalar = SCALAR_BUILTINS[id];
 	if (scalar) {
 		out.push(scalar(cpu, args.registers, args.base, args.length));
-		return;
+		return 0;
 	}
 	switch (id) {
 		case BuiltinFunctionId.Next:
@@ -80,9 +82,23 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			cpu.setGuestGlobal(key, args.length < 2 ? valueNil() : args.registers.get(args.base + 1));
 			break;
 		}
-		case BuiltinFunctionId.Select:
-			runBuiltinSelect(cpu, args, out, resultLimit);
-			break;
+		case BuiltinFunctionId.Select: {
+			const n = args.length;
+			let selector = n ? args.registers.get(args.base) : valueNil();
+			if (valueTag(selector) === ValueTag.String) {
+				const id = valuePayload(selector), length = cpu.stringPool.byteLength(id);
+				if (length && cpu.stringPool.byteAt(id, 0) === 35) {
+					out.push(valueInteger(n - 1));
+					break;
+				}
+				selector = cpu.stringPool.number(id, length);
+			}
+			let i = integerOperand(selector);
+			if (i < 0) i += n;
+			else if (i > n) i = n;
+			if (i < 1) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			return n - i;
+		}
 		case BuiltinFunctionId.FrameCount:
 		case BuiltinFunctionId.FrameHeader:
 		case BuiltinFunctionId.GetFrameRegister:
@@ -203,6 +219,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 		case BuiltinFunctionId.Error:
 			throw new LuaThrownValueError(args.length ? args.registers.get(args.base) : valueNil());
 	}
+	return 0;
 }
 
 function runBuiltinNextValue(cpu: CPU, args: BuiltinArgsView, out: BuiltinResults): void {
@@ -221,29 +238,6 @@ function runBuiltinRawSet(cpu: CPU, args: BuiltinArgsView, out: BuiltinResults):
 	const receiver = registers.getPayload(base);
 	cpu.gc.tables.set(receiver, registers.get(base + 1), registers.get(base + 2));
 	out.push(valueTable(receiver));
-}
-
-function runBuiltinSelect(cpu: CPU, args: BuiltinArgsView, out: BuiltinResults, resultLimit: number): void {
-	const registers = args.registers;
-	const base = args.base;
-	const count = args.length - 1;
-	let selector = args.length > 0 ? registers.get(base) : valueNil();
-	if (valueTag(selector) === ValueTag.String) {
-		const id = valuePayload(selector), length = cpu.stringPool.byteLength(id);
-		if (length === 1 && cpu.stringPool.byteAt(id, 0) === 35) {
-			out.push(valueInteger(count)); return;
-		}
-		selector = cpu.stringPool.number(id, length);
-	}
-	const startSelector = integerOperand(selector);
-	const start = startSelector < 0 ? count + startSelector + 1 : startSelector;
-	if (start < 1) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const available = Math.max(count - start + 1, 0);
-	const produced = resultLimit < 0 ? available : Math.min(available, resultLimit);
-	for (let index = 0; index < produced; index += 1) {
-		const valueIndex = base + start + index;
-		out.push(registers.get(valueIndex));
-	}
 }
 
 function runBuiltinStringChar(cpu: CPU, args: BuiltinArgsView, out: BuiltinResults): void {

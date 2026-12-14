@@ -1544,8 +1544,11 @@ export class CPU implements MappedPageInvalidator {
 		const results = this.acquireBuiltinResults();
 		try {
 			builtinArgs.bind(detached ?? frame.registers, argumentBase, argCount);
-			callBuiltinFunction(this, id, builtinArgs, results, selectedCallResultCount(returnCount, -1));
-			this.writeReturnValues(frame, callBase, returnCount, results.slots, 0, results.length);
+			const forwarded = callBuiltinFunction(this, id, builtinArgs, results);
+			if (forwarded) {
+				const base = detached ? argumentBase : frame.stackBase + argumentBase;
+				this.writeReturnValues(frame, callBase, returnCount, detached ?? frame.thread.stackRegisters, base + argCount - forwarded, forwarded);
+			} else this.writeReturnValues(frame, callBase, returnCount, results.slots, 0, results.length);
 			return (callBase & CONCAT_RESULT_BASE) !== 0;
 		} finally {
 			this.releaseRegisterBuiltinArgs(builtinArgs);
@@ -1624,8 +1627,11 @@ export class CPU implements MappedPageInvalidator {
 				const results = this.acquireBuiltinResults();
 				try {
 					builtinArgs.bind(detached ?? caller.registers, argumentBase, argumentCount);
-					callBuiltinFunction(this, builtinId, builtinArgs, results, -1);
-					this.finishProtectedCall(continuationIndex, results.slots, 0, results.length, true);
+					const forwarded = callBuiltinFunction(this, builtinId, builtinArgs, results);
+					if (forwarded) {
+						const base = detached ? argumentBase : caller.stackBase + argumentBase;
+						this.finishProtectedCall(continuationIndex, detached ?? caller.thread.stackRegisters, base + argumentCount - forwarded, forwarded, true);
+					} else this.finishProtectedCall(continuationIndex, results.slots, 0, results.length, true);
 				} finally {
 					this.releaseRegisterBuiltinArgs(builtinArgs);
 					this.releaseBuiltinResults(results);

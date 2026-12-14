@@ -17,10 +17,12 @@ namespace bmsx {
 
 // Synchronous library primitives. The call site owns charging, transfers to
 // other activations and placement of results into the caller's window.
-void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out, int resultLimit) {
+// As in LuaJIT lib_base.c, select returns the number of trailing arguments
+// already on the stack. Newly computed values go in out instead.
+int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out) {
 	if (auto scalar = SCALAR_BUILTINS[static_cast<size_t>(id)]) {
 		out.push_back(scalar(*this, args));
-		return;
+		return 0;
 	}
 	switch (id) {
 		case BuiltinFunctionId::Next:
@@ -76,9 +78,24 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			}
 			break;
 		}
-		case BuiltinFunctionId::Select:
-			runBuiltinSelect(args, out, resultLimit);
-			break;
+		case BuiltinFunctionId::Select: {
+			const int n = static_cast<int>(args.size());
+			Value selector = args[0];
+			if (valueIsString(selector)) {
+				const auto text = m_stringPool.bytes(asStringId(selector));
+				if (text.starts_with('#')) {
+					out.push_back(valueInteger(n - 1));
+					break;
+				}
+				selector = scanNumeral(text);
+			}
+			int i;
+			if (!valueToInteger(selector, i)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (i < 0) i += n;
+			else if (i > n) i = n;
+			if (i < 1) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			return n - i;
+		}
 		case BuiltinFunctionId::FrameCount:
 		case BuiltinFunctionId::FrameHeader:
 		case BuiltinFunctionId::GetFrameRegister:
@@ -211,6 +228,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		default:
 			BMSX_UNREACHABLE(); // Direct result placement at the call site.
 	}
+	return 0;
 }
 
 void CPU::runBuiltinNextValue(Value target, Value key, BuiltinResults& out) {
@@ -231,26 +249,6 @@ void CPU::runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out) {
 	}
 	TableRecord(m_heap, valuePayload(target)).set(args[1], args[2]);
 	out.push_back(target);
-}
-
-void CPU::runBuiltinSelect(BuiltinArgsView args, BuiltinResults& out, int resultLimit) {
-	const int count = static_cast<int>(args.size()) - 1;
-	Value selector = args[0];
-	if (valueIsString(selector)) {
-		const auto text = m_stringPool.bytes(asStringId(selector));
-		if (text == "#") {
-			out.push_back(valueInteger(count));
-			return;
-		}
-		selector = scanNumeral(text);
-	}
-	int start;
-	if (!valueToInteger(selector, start)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	if (start < 0) start += count + 1;
-	if (start < 1) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const int available = std::max(count + 1 - start, 0);
-	const int produced = resultLimit < 0 ? available : std::min(available, resultLimit);
-	for (int index = 0; index < produced; ++index) out.push_back(args[start + index]);
 }
 
 void CPU::runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out) {

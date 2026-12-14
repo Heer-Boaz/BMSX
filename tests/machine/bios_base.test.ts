@@ -54,7 +54,11 @@ local t = setmetatable({}, mt)
 local locked = setmetatable({}, { __metatable = 'locked' })
 return getmetatable(t) == mt, getmetatable(setmetatable(t, nil)), getmetatable(locked), (pcall(setmetatable, locked, {})), (pcall(setmetatable, {}, 1)), getmetatable(1)`,
 		[true, null, 'locked', false, false, null]],
-	['select', `return select('#'), select('#', nil, nil), select(2, 'a', 'b', 'c'), select(-1, 'a', 'b'), (pcall(select, 0)), (pcall(select, -3, 'a'))`, [0, 2, 'b', 'b', false, false]],
+	['select', `local a, b, c = select(-2, 'a', 'b', 'c')
+local ok, x, y = pcall(select, '2', 'a', nil, 'c')
+return select('#'), select('#count', nil, nil), select(2, 'a', 'b', 'c'), a, b, c, ok, x, y,
+    (pcall(select, 0)), (pcall(select, -3, 'a')), select('#', select(10, 1)), select(1, 4, nil, 6)`,
+		[0, 2, 'b', 'b', 'c', null, true, null, 'c', false, false, 0, 4, null, 6]],
 	['select counts only expanded arguments and respects shadowing', `local function counts(first, ...)
 		local n, extra = select('#', ...)
 		return n, extra, select('#', (...)), ...

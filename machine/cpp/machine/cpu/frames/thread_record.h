@@ -1,5 +1,6 @@
 #pragma once
 
+#include "machine/cpu/builtins/builtin_values.h"
 #include "machine/cpu/frames/call_state.h"
 #include "machine/cpu/heap/gc_object.h"
 #include "machine/cpu/frames/upvalue.h"
@@ -7,8 +8,6 @@
 namespace bmsx {
 
 class GcHeap;
-class BuiltinArgsView;
-class BuiltinResults;
 
 enum class ThreadStatus : u32 { New, Running, Normal, Suspended, Dead, Failed };
 constexpr size_t THREAD_HEAP_BYTES = 84;
