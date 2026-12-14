@@ -59,6 +59,7 @@ function goalkeeper_actor:ctor()
 end
 
 function goalkeeper_actor:initialize()
+	self.route={}
 	local match<const> = self.scene.members.match
 	local team<const> = match.teams[self.side]
 	local rows<const>: *u16 = team.formation+60

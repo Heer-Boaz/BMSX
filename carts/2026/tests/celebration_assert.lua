@@ -128,7 +128,12 @@ local compare<const> = function(t,f,kind,prior)
 			lens=(lens~c.angle)*16777619;lens=(lens~c.focal)*16777619
 			pan=(pan~(m.scroll_x&65535))*16777619;pan=(pan~(m.scroll_y&65535))*16777619
 		end
-		if tick>=e[5] and tick<=e[6] then pose=(pose~tick)*16777619;pose=(pose~owner.graphic)*16777619 end
+		if tick>=e[5] and tick<=e[6] then
+			pose=(pose~tick)*16777619;pose=(pose~owner.graphic)*16777619
+			if f==usa then
+				assert(owner.layer2==0 and owner.layer3==0,'standing layers under the lineup pose')
+			end
+		end
 		if tick>=e[1] and tick<e[1]+64 then
 			centre=(centre~(b.x>>16))*16777619;centre=(centre~(b.y>>16))*16777619
 			centre=(centre~c.angle)*16777619;centre=(centre~c.focal)*16777619
@@ -171,7 +176,32 @@ local compare<const> = function(t,f,kind,prior)
 	error('no kickoff')
 end
 return {kind='integration',phase_cycles={usa_row=203212800,french_touchline=203212800,third_personal_goal=203212800,sixth_personal_goal=203212800,late_lead=203212800,slide=203212800,
-	solo=203212800,jumping_pair=203212800,running_pair=203212800},tests={
+	solo=203212800,jumping_pair=203212800,running_pair=203212800,own_goal=203212800},tests={
+	own_goal=function(t)
+		t:wait_until('world started',function() return tournament~=nil end,100)
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0,t)
+		local player<const>,ball<const> = m.players[1],m.ball
+		m.owner=player
+		ball.x,ball.y,ball.z=0x1a03<<16,0xc20<<16,10<<16
+		ball.flags,ball.speed,ball.vz,ball.heading=0x3880,35,0xa9000,0
+		score.award(m,m.tick+m.field_clock)
+		local kneeling=0
+		for i=1,1200 do
+			if i%40==0 then t:wait_ticks(1) end
+			match.advance(m,0)
+			if player.graphic>=0x2d1 and player.graphic<=0x2e0 then
+				assert(m.tracking.lock==player and m.tracking.locked)
+				kneeling=kneeling+1
+			end
+			if m.phase==1 then
+				assert(kneeling==420 and player.goals==0 and m.score.goals[1]==1)
+				assert(not m.tracking.locked and m.restart.pending==0)
+				assert(ball.x//65536==0 and ball.y//65536==0xe80)
+				return
+			end
+		end
+		error('own goal did not release play')
+	end,
 	usa_row=function(t) compare(t,usa,7) end,
 	french_touchline=function(t) compare(t,france,4) end,
 	third_personal_goal=function(t) compare(t,france,4,2) end,

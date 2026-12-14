@@ -1,3 +1,4 @@
+local routines<const> = require('rules/celebration')
 local ball_flags<const> = require('rules/ball_flags')
 local clock<const> = require('cartlib/clock')
 local match_phase<const> = require('rules/match_phase')
@@ -49,7 +50,7 @@ local advance_sequence<const> = function(match,busy)
 		presentation.advance(match)
 		return
 	end
-	local own_goal<const> = match.score.kind==-1
+	local own_goal<const> = match.score.kind==routines.own_goal
 	if restart.net_ticks>0 then
 		restart.net_ticks=restart.net_ticks-1
 		if restart.net_ticks>0 then return end
@@ -66,8 +67,7 @@ local advance_sequence<const> = function(match,busy)
 end
 
 -- Original tasks 1f (camera), 09..1e (players), 22 (ball), then
--- the goal controller. Only the celebration creates actor continuations;
--- the normal-play loop has no coroutine resume per player or per tick.
+-- the goal controller. The scorer gets the first turn immediately.
 local advance<const> = function(match)
 	local celebration<const>,scoreboard<const>,ball<const>,tracking<const> = match.restart,match.score,match.ball,match.tracking
 	local owner<const> = match.owner
@@ -85,20 +85,19 @@ local advance<const> = function(match)
 	local busy=false
 	for index=1,22 do
 		local footballer<const> = match.players[index]
+		local part<const> = footballer.celebration
 		if footballer.sent_off then goto next_slot end
 		if footballer.is_goalkeeper then
 			footballer.state_machines:update_clock(clock.gameplay)
 			if footballer:has_tag('finishing_action') then footballer:publish_pose() end
 			if footballer==owner then busy=footballer:has_tag('taking_goal_kick') end
-			if footballer.goal_task then footballer.goal_task() end
+			if part and part.update then part.update(footballer,match,part) end
 		elseif footballer.set_task then
 			footballer.set_task()
 			if footballer==owner then busy=footballer.set_task~=nil end
-		elseif footballer.goal_task then
-			if footballer.goal_queued then
-				if footballer:resume_action(match) then footballer:publish_pose()
-				else footballer.goal_queued=false;footballer.goal_task(footballer,match) end
-			else footballer.goal_task() end
+		elseif part and part.update then
+			if part.update==actors.begin and footballer:resume_action(match) then footballer:publish_pose()
+			else part.update(footballer,match,part) end
 		else
 			local moving<const> = footballer:resume_action(match)
 			if footballer==owner then busy=moving end
@@ -117,17 +116,17 @@ local advance<const> = function(match)
 	end
 	if advance_sequence(match,busy) then
 		celebration.active=true
-		celebration.barrier=scoreboard.kind==4 and -1 or 0
+		celebration.barrier=scoreboard.kind==routines.quartet and -1 or 0
 		for index=1,22 do
 			local footballer<const> = match.players[index]
 			if footballer.is_goalkeeper and footballer.side~=scoreboard.side then
 				-- 12eb0 retains the stripped keeper on the pitch until play resumes.
 				footballer.state_machines:dispatch('conceded')
 			elseif not footballer.sent_off and (not footballer.is_goalkeeper or footballer==owner) then
-				footballer.goal_task=coroutine.wrap(actors.run);footballer.goal_queued=true;celebration.pending=celebration.pending+1
+				actors.queue(footballer,match)
 			end
 		end
-		if scoreboard.kind~=-1 then owner.goal_queued=false;owner.goal_task(owner,match) end
+		if scoreboard.kind~=routines.own_goal then actors.begin(owner,match,owner.celebration) end
 	end
 	local clip<const> = scoreboard.presentation
 	if clip and clip.ended and clip.id~='kickoff' and not celebration.active then
@@ -135,7 +134,7 @@ local advance<const> = function(match)
 			-- 17176..171c2 is before the wait for the scorer behind
 			-- the line and before the 60-tick hold. Own goals bypass it.
 			if celebration.delay==-2 then
-				if scoreboard.kind~=-1 then
+				if scoreboard.kind~=routines.own_goal then
 					stands.stop(0x2e);stands.stop(0x2d);stands.start(0x6b)
 					sound.use_slots(10,11) -- return the PA pair to field effects; eight score voices below
 					music.band.start(music.goals[celebration.tune],apu.sample_sequence())
@@ -143,9 +142,9 @@ local advance<const> = function(match)
 				celebration.delay=-1
 			end
 			if celebration.delay==-1 then
-				if scoreboard.kind==-1 or owner.y<=0x1a00 then
+				if scoreboard.kind==routines.own_goal or owner.y<=0x1a00 then
 					scoreboard.info.name=nil -- 171da: scorer has come back from behind the end line
-					celebration.delay=scoreboard.kind==-1 and 0 or 60
+					celebration.delay=scoreboard.kind==routines.own_goal and 0 or 60
 				end
 			elseif celebration.delay>0 then celebration.delay=celebration.delay-1 end
 			if celebration.delay==0 then
@@ -171,7 +170,7 @@ local advance<const> = function(match)
 		tracking.lock=nil;tracking.locked=false;tracking.offset_x,tracking.offset_y=0,0
 		-- 1729a..172da: the kickoff acknowledgement releases the
 		-- goal conductors, not the end of GOAL or the last score note.
-		if scoreboard.kind~=-1 then
+		if scoreboard.kind~=routines.own_goal then
 			if not scoreboard.powered then music.announcer.stop() end
 			music.band.stop();sound.use_slots(0,11)
 		end

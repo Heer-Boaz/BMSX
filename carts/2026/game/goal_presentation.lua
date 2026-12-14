@@ -1,3 +1,4 @@
+local routines<const> = require('rules/celebration')
 local apu<const> = require('cartlib/apu')
 local sound<const> = require('game/sound')
 local music<const> = require('game/music')
@@ -87,7 +88,7 @@ end
 local begin<const> = function(match)
 	local s<const> = match.score
 	panels(s)
-	play(match,s.kind==-1 and 'own_goal' or (s.milestone and 'record' or 'goal'))
+	play(match,s.kind==routines.own_goal and 'own_goal' or (s.milestone and 'record' or 'goal'))
 end
 
 local advance<const> = function(match)

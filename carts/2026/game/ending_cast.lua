@@ -1,5 +1,6 @@
 -- 26136 assigns tasks 45 and 46 to eleven players each. The losing
 -- eleven are not a second copy of the winners' program.
+local geo<const> = require('game/geometry')
 local motion<const> = require('game/celebration_motion')
 local rng<const> = require('game/random').advance
 local project<const> = require('video/camera').project
@@ -56,12 +57,12 @@ local lap<const> = function(match,f,performer)
 		local rand<const> = rng(match)
 		local x<const> = rows[88+j*2]+2*(((rand>>8)~128)-128)
 		local y<const> = rows[89+j*2]+2*(((rand&255)~128)-128)
-		if j==0 then motion.line(match,performer,x,y,20,false,false)
-		else
-			local _<const>,_<const>,_<const>,h<const> = motion.curved(match,performer,x,y,0x304,20,false,false);heading=h
-		end
+		motion.travel(performer,x,y,20,j~=0 and 0x304)
+		while motion.advance(performer,match) do sleep() end
+		if j~=0 then heading=performer.route.heading end
 	end
-	motion.curved(match,performer,0x500-256*performer.slot,0x1900,heading,20,false,false)
+	motion.travel(performer,0x500-256*performer.slot,0x1900,20,heading)
+	while motion.advance(performer,match) do sleep() end
 	arrive(f,performer)
 	repeat sleep() until f.waiting==0
 	sleep(112+6*performer.slot) -- 26848 DBRA, then 2686a yields before the first pose
@@ -98,8 +99,12 @@ local medals<const> = function(match,f,performer)
 	repeat sleep() until f.go
 	sleep(40+16*performer.slot+(rng(match)&31));performer.film_model=2
 	local other<const> = match.players[(1-performer.side)*11+performer.slot+1]
-	repeat motion.pursue(performer,other.x,other.y,0x308,22) until other.film_ready
-	motion.curved(match,performer,other.x,other.y,0x308,24,false,false)
+	repeat
+		motion.chase(performer,geo.polar(other.x-performer.x,other.y-performer.y),0x308,22,false)
+		while motion.advance(performer,match) do sleep() end
+	until other.film_ready
+	motion.travel(performer,other.x,other.y,24,0x308)
+	while motion.advance(performer,match) do sleep() end
 	arrive(f,performer)
 	repeat sleep() until performer.film_ready
 	strip(performer,162+0x26f2a-0x26ee2,0x15f6+(performer.is_goalkeeper and 6 or 0),162+0x26f52-0x26ee2)
@@ -114,7 +119,8 @@ local exchange<const> = function(match,f,performer)
 	local sign<const> = match.cup.side==0 and 1 or -1
 	performer.x=(rows[n]+(win and 8192 or -8192))*sign;performer.y=0xe80;performer.facing=performer.side==0 and 128 or 0
 	performer.film_model=2
-	motion.line(match,performer,(rows[n]+(win and 160 or -160))*sign,rows[n+1],rows[n+2],false,false)
+	motion.travel(performer,(rows[n]+(win and 160 or -160))*sign,rows[n+1],rows[n+2])
+	while motion.advance(performer,match) do sleep() end
 	stand(performer)
 	local at<const> = f.start+rows[n+(win and 4 or 5)]
 	if f.age<at then sleep(at-f.age) else sleep() end

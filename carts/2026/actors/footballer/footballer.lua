@@ -56,6 +56,7 @@ function footballer_actor.register()
 end
 
 function footballer_actor:initialize()
+	self.route={}
 	local team<const> = self.scene.members.match.teams[self.side]
 	local rows<const>: *u16 = team.formation
 	local idx<const> = self.slot*3

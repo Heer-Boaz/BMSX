@@ -94,19 +94,6 @@ for addr, count in ((0x1182e,12),(0x11850,15)):
 geom += program[0x1111A:0x11121]
 # 79cc/79d8 use a quarter-wave at 256 subangles (not 2038's direction table).
 (out/'ic_lens.bin').write_bytes(struct.pack('<256H', *struct.unpack_from('>256H', program, 0x77cc)))
-# Byte-pair pose sequences are read in place. Word programs are stored in the
-# native ROM order at their consuming boundary, not decoded during a field tick.
-programs = ((0x24954,0x24984),(0x2498a,0x249b4),(0x249b4,0x249cc),(0x249d2,0x249f2),
-            (0x24d90,0x24dc6),(0x24894,0x248ac),(0x247ac,0x247b6))
-poses = bytearray()
-offsets = []
-for begin,end in programs:
-    offsets.append(32+len(poses))
-    poses += program[begin:end]
-for begin,words in ((0x24eae,12),(0x24f0a,11),(0x25370,8),(0x25172,16)):
-    offsets.append(32+len(poses))
-    poses += struct.pack(f'<{words}H',*struct.unpack_from(f'>{words}H',program,begin))
-(out/'ic_scene.bin').write_bytes(struct.pack('<16H',*(offsets+[0]*(16-len(offsets))))+poses)
 (out / 'ic_geometry.bin').write_bytes(geom)
 
 # 11d04/12374 use the same seven-byte order record per direction. The

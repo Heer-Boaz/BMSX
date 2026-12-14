@@ -3,9 +3,6 @@ local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 local divs<const> = require('game/words').divs
 local project<const> = require('video/camera').project
-local wait<const> = coroutine.yield
-local blob<const> = require('bmsx/assets').bin_ic_scene_addr
-local offsets<const>: *u16 = blob
 local cosine<const>: *u16 = geo.cosine
 
 -- 240be, not the quantised joystick turn: the last partial step lands
@@ -36,75 +33,81 @@ local leg<const> = function(footballer,x,y,speed)
 	if n==0 then return h,1,dy,dx end
 	return h,n,divs(dx<<16,n),divs(dy<<16,n)
 end
-local line<const> = function(match,footballer,x,y,speed,quick,clamp)
-	local h<const>,n,vx<const>,vy<const> = leg(footballer,x,y,speed)
-	local fx,fy=footballer.x<<16,footballer.y<<16
-	while n>0 do
-		turn(footballer,h)
-		fx,fy=fx+vx,fy+vy;footballer.x,footballer.y=fx//65536,fy//65536
-		if clamp and footballer.y>0x1980 then footballer.y=0x1980 end
-		stride(footballer,speed,field_kit.run,80);n=n-1
-		if quick and n>0 then
-			local _<const>,sx<const>,sy<const> = project(match,footballer.x,footballer.y,0)
+-- One retained route per player. A route can finish between two field
+-- turns: the next action then consumes the current turn, not an idle pose.
+local straight<const> = function(player,route)
+	route.heading,route.remaining,route.vx,route.vy=leg(player,route.x,route.y,route.speed)
+	route.fx,route.fy=player.x<<16,player.y<<16
+	route.linear=true
+end
+
+local travel<const> = function(player,x,y,speed,control,quick,clamp)
+	local route<const> = player.route
+	route.x,route.y,route.speed=x,y,speed
+	route.quick,route.clamp=quick,clamp
+	route.control=control;route.orbit=false
+	if control then
+		route.linear=false;route.remaining=0;route.allowance=96
+	else straight(player,route) end
+end
+
+-- 24302/2432e/2440e: sample heading once per group. Double the
+-- extracted high word, not the original velocity.
+local bend<const> = function(player,route,heading,control,speed,orbit)
+	local step<const> = control&255
+	local d<const> = (heading-player.facing)&255
+	if d<step or d>=256-step then
+		player.facing=heading
+		if route.control then return true end
+		-- 24406 keeps the remainder; 24394 snaps to the requested facing.
+		if orbit then player.facing=(heading+(d<128 and -step or step))&255 end
+	else player.facing=(player.facing+(d<128 and step or -step))&255 end
+	route.vx=(s16(cosine[player.facing])*speed//65536)*2
+	route.vy=(s16(cosine[(player.facing+192)&255])*speed//65536)*2
+	route.remaining=1+(control>>8)
+end
+
+-- A chase samples one bend at a time; a new target and any random
+-- variation are chosen by the player only when this one has finished.
+local chase<const> = function(player,heading,control,speed,orbit)
+	local route<const> = player.route
+	route.control=nil;route.linear=false;route.clamp=true
+	route.speed=speed;route.orbit=orbit
+	bend(player,route,heading,control,speed,orbit)
+end
+
+local advance<const> = function(player,match)
+	local route<const> = player.route
+	if route.remaining==0 then
+		if route.linear or not route.control then return false end
+		local control<const> = route.control
+		route.allowance=route.allowance+(control&255)
+		if route.allowance>=256 or bend(player,route,geo.polar(route.x-player.x,route.y-player.y),control,route.speed,false) then
+			straight(player,route)
+		end
+	end
+	route.remaining=route.remaining-1
+	if route.linear then
+		turn(player,route.heading)
+		route.fx,route.fy=route.fx+route.vx,route.fy+route.vy
+		player.x,player.y=route.fx//65536,route.fy//65536
+		if route.clamp and player.y>0x1980 then player.y=0x1980 end
+		stride(player,route.speed,field_kit.run,80)
+		if route.quick and route.remaining>0 then
+			local _<const>,sx<const>,sy<const> = project(match,player.x,player.y,0)
 			if ((sx+208)&65535)>=416 or ((sy+80)&65535)>=336 then
-				fx,fy=fx+vx,fy+vy;footballer.x,footballer.y=fx//65536,fy//65536;n=n-1
+				route.fx,route.fy=route.fx+route.vx,route.fy+route.vy
+				player.x,player.y=route.fx//65536,route.fy//65536
+				route.remaining=route.remaining-1
 			end
 		end
-		wait()
+	else
+		player.x,player.y=player.x+route.vx,player.y+route.vy
+		if route.clamp and player.y>0x1980 then player.y=0x1980 end
+		if route.orbit then stride(player,route.speed,field_kit.circle,40)
+		else stride(player,route.speed,field_kit.run,80) end
 	end
-	return vx,fx,fy,h
-end
-
--- 24302/2432e/2440e: one bend uses (control.high+1) repeated
--- word-at-a-time steps. The double is AFTER extracting the high word.
-local bend<const> = function(footballer,h,control,speed,base,limit,clamp,snap)
-	local step<const> = control&255
-	local d<const> = (h-footballer.facing)&255
-	local aligned<const> = d<step or d>=256-step
-	if aligned then
-		if not snap then return true end
-		-- 24406 adds the *remainder after* the byte subtraction/addition.
-		-- 24394 instead copies the requested heading without that remainder.
-		if base==0x63b then footballer.facing=(h+(d<128 and -step or step))&255 else footballer.facing=h end
-	else footballer.facing=(footballer.facing+(d<128 and step or -step))&255 end
-	local vx<const> = (s16(cosine[footballer.facing])*speed//65536)*2
-	local vy<const> = (s16(cosine[(footballer.facing+192)&255])*speed//65536)*2
-	for i=0,control>>8 do
-		footballer.x,footballer.y=footballer.x+vx,footballer.y+vy
-		if clamp and footballer.y>0x1980 then footballer.y=0x1980 end
-		stride(footballer,speed,base,limit);wait()
-	end
-	return aligned
-end
-
--- 24296: bend until aligned or until the turn allowance wraps; complete
--- the leg with the original linear counter. 250cc snaps only AFTER it.
-local curved<const> = function(match,footballer,x,y,control,speed,quick,clamp)
-	local allowance=96
-	while allowance+(control&255)<256 do
-		allowance=allowance+(control&255)
-		local h<const> = geo.polar(x-footballer.x,y-footballer.y)
-		if bend(footballer,h,control,speed,field_kit.run,80,clamp,false) then footballer.facing=h;break end
-	end
-	return line(match,footballer,x,y,speed,quick,clamp)
-end
-
-local pursue<const> = function(footballer,x,y,control,speed)
-	local h<const> = geo.polar(x-footballer.x,y-footballer.y)
-	bend(footballer,h,control,speed,field_kit.run,80,true,true)
-end
-
--- 249f2 byte pairs (duration, frame); the processor yields even on
--- the last tick of a pose. These are ROM instructions, not captured poses.
-local sequence<const> = function(footballer,base,index,skip)
-	local p<const>: *u8 = blob+offsets[index]
-	footballer.layer2=0;footballer.layer3=0
-	local i=skip
-	while p[i+1]~=255 do
-		footballer.graphic=base+p[i+1]
-		for t=1,p[i] do wait() end
-		i=i+2
-	end
+	return true
 end
 
 local home<const> = function(match,footballer)
@@ -113,5 +116,4 @@ local home<const> = function(match,footballer)
 	local x<const>,y<const> = rows[idx+1],rows[idx+2]
 	return footballer.side==0 and x or -x,y
 end
-return {leg=leg,line=line,curved=curved,bend=bend,turn=turn,pursue=pursue,sequence=sequence,home=home,
-	offsets=offsets,blob=blob,stride=stride}
+return {leg=leg,travel=travel,chase=chase,advance=advance,turn=turn,home=home,stride=stride}

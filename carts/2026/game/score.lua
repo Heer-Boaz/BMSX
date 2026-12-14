@@ -1,3 +1,4 @@
+local routines<const> = require('rules/celebration')
 local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
@@ -75,7 +76,7 @@ local award<const> = function(match,tick)
 	-- 16e42 latches a direct powered crossing; a keeper impact has
 	-- already latched 411d4a before its task cleared both ball bits.
 	if b.flags&ball_flags.power_mask~=0 then s.powered=true end
-	if match.owner.side~=side then s.kind=-1
+	if match.owner.side~=side then s.kind=routines.own_goal
 	else
 		match.owner.goals=(match.owner.goals+1)&255
 		-- 16fb2..16fc6: exactly the THIRD and SIXTH for this field
@@ -88,12 +89,12 @@ local award<const> = function(match,tick)
 		if scorer then
 			scorer.goals=(scorer.goals+1)&65535;scorer.total=(scorer.total+1)&65535
 		end
-		if s16(s.goals[side]-s.goals[1-side])==1 and s.minutes==0 and s.seconds<=30 then s.kind=1
-		else s.kind=2+((tick&65535)%6) end
+		if s16(s.goals[side]-s.goals[1-side])==1 and s.minutes==0 and s.seconds<=30 then s.kind=routines.late_lead
+		else s.kind=routines.slide+((tick&65535)%6) end
 	end
 	b.flags=(b.flags|0x880)&0xfffd
 	stands.start(0x3c) -- 16e58
-	if s.kind~=-1 then
+	if s.kind~=routines.own_goal then
 		-- 16fd2 indexes 16faa with the SCORING TEAM's total modulo 3.
 		sound.use_slots(0,7)
 		stands.start(0x3d)

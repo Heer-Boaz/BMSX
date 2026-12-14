@@ -18,8 +18,9 @@ local protest<const> = function(footballer,match,restart)
 	local x<const>,y<const> = official.x//65536,official.y//65536
 	local i<const> = footballer.protest*2
 	footballer.scene_step,footballer.scene_frac=0,0
-	motion.line(match,footballer,x+protest_offset[i]*(x<footballer.x and 1 or -1),
-		y+protest_offset[i+1]*(x>=footballer.x and official.facing>=128 and -1 or 1),24,false)
+	motion.travel(footballer,x+protest_offset[i]*(x<footballer.x and 1 or -1),
+		y+protest_offset[i+1]*(x>=footballer.x and official.facing>=128 and -1 or 1),24)
+	while motion.advance(footballer,match) do wait() end
 	restart.protesters=restart.protesters-1
 	local k<const> = (footballer.x<official.x//65536 and 1 or 0)+(footballer.y<official.y//65536 and 2 or 0)
 	footballer.facing=protest_face[k]
@@ -60,9 +61,12 @@ local cautioned<const> = function(footballer,match,restart)
 	if restart.red then
 		local sign<const> = footballer.side==0 and 1 or -1
 		footballer.scene_step,footballer.scene_frac=0,0
-		motion.line(match,footballer,-0xb00*sign,0x1900,28,false)
-		motion.line(match,footballer,-0xb00*sign,0x1a80,28,false)
-		motion.line(match,footballer,-0xa00*sign,0x1b60,28,false)
+		motion.travel(footballer,-0xb00*sign,0x1900,28)
+		while motion.advance(footballer,match) do wait() end
+		motion.travel(footballer,-0xb00*sign,0x1a80,28)
+		while motion.advance(footballer,match) do wait() end
+		motion.travel(footballer,-0xa00*sign,0x1b60,28)
+		while motion.advance(footballer,match) do wait() end
 		footballer.target=sign==1 and 0 or 128
 		local dx<const> = 28*sign
 		restart.exit_wait=180
