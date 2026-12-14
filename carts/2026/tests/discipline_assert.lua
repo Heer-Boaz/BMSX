@@ -1,5 +1,6 @@
 require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
+local clock<const> = require('cartlib/clock')
 local match<const> = require('game/match')
 local cup<const> = require('game/cup')
 
@@ -15,7 +16,7 @@ local box<const> = function(side,score_goal)
 	local x<const> = 0x1500*sign
 	a.x,a.y,a.screen_x,a.screen_y=x,0xe00,0,96;v.x,v.y=x,0xe00
 	m.referee.x,m.referee.y=(x-0x200)<<16,0xe00<<16;m.referee.busy=false;m.referee.facing=0
-	m.referee:judge_contact(m,a,v);assert(m.phase==6)
+	m.referee:judge_contact(a,v);assert(m.phase==6)
 	local entered,verdict,returned=false,0,false
 	local clock<const> = m.score.fraction
 	for i=1,2400 do
@@ -62,6 +63,31 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 end
 
 return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,penalty_missed=190000000},tests={
+	nearby_offender=function()
+		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local official<const>,offender<const> = game.referee,game.players[3]
+		-- Exactly one body length away, so no running turn separates
+		-- the last whistle pose and the first visible card.
+		game.phase=1
+		official.facing,official.busy=64,false
+		offender.x,offender.y,offender.screen_x,offender.screen_y=0,0x1100,0,100
+		official:judge_contact(offender,game.players[21])
+		local restart<const> = game.set_piece
+		local blows=0
+		official:on({event='blow_whistle',handler=function() blows=blows+1 end})
+		official.state_machines:dispatch('card_decided')
+		local issue<const> = game.score.info.issue
+		for turn=0,30 do
+			official.state_machines:update_clock(clock.gameplay)
+			assert(blows==(turn<11 and 0 or 1))
+			assert(not restart.raised and game.score.info.issue==issue)
+		end
+		official.state_machines:update_clock(clock.gameplay)
+		assert(restart.raised and game.score.info.issue==issue+1)
+		assert(official.x==0 and official.y==0x1000<<16)
+		for turn=1,88 do official.state_machines:update_clock(clock.gameplay) end
+		assert(blows==1 and game.score.info.issue==issue+1)
+	end,
 	two_world_exits=function()
 		walk_exit(-0xaf3,0x11be,0x2000,0x17c8-0x1786,0x18fe-0x1786,0xd15,60)
 		walk_exit(0x3bb,0xd4e,0,0x2440-0x2396,0x252c-0x2396,0xd13,180)
@@ -72,11 +98,24 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local before,pending,prev,decision=0,0,0,0
 		local info<const> = m.score.info
 		local shown,cleared=0,0
+		local voices<const> = {3,5,3,5,3,6,0x4d}
+		local spoken,sign_started=0,0
+		m:on({event='card_voice',handler=function(owner,event,emitter,cue)
+			spoken=spoken+1
+			assert(cue==voices[spoken] and m.tick+1-sign_started==40,'wrong or mistimed card voice')
+		end})
+		local whistles=0
+		m.referee:on({event='blow_whistle',handler=function()
+			whistles=whistles+1
+			if whistles==1 then assert(m.tick==208)
+			else assert(m.tick==decision+11 and not m.set_piece.raised) end
+		end})
 		for i=1,14000 do
 			local prior<const> = m.phase
 			match.advance(m,m.tick<242 and 0 or play(m))
 			local c<const> = m.score.caption
 			if c~=prev and c>=10 then
+				sign_started=m.tick
 				if c==10 then before=m.score.minutes*60+m.score.seconds;decision=m.tick;assert(info.name==nil)
 				elseif c==11 then assert(m.tick-decision==126);yellow=true;yellows=yellows+1
 				elseif c==12 then assert(m.tick-decision==124);red=true;reds=reds+1
@@ -100,7 +139,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 					local gone=0
 					for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
 					assert(yellow and yellows==2 and reds==1 and m.teams[0].dismissals==1 and gone==1 and m.cup.pads[0].fouls==3)
-					assert(kicks>=2 and shown==3 and cleared==shown)
+					assert(kicks>=2 and shown==3 and cleared==shown and whistles==4 and spoken==#voices)
 					return
 				end
 			end
@@ -116,10 +155,10 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.referee
 		m.phase=1;r.busy=false;r.x,r.y=0,0x1000<<16
 		a.x,a.y,a.screen_x,a.screen_y=0x200,0x1000,0,100;v.x,v.y=0x220,0x1000
-		r.facing=128;m.referee:judge_contact(m,a,v);assert(m.phase==1)
-		r.facing=0;a.screen_x=176;m.referee:judge_contact(m,a,v);assert(m.phase==1)
-		a.screen_x=0;r.busy=true;m.referee:judge_contact(m,a,v);assert(m.phase==1)
-		r.busy=false;m.referee:judge_contact(m,a,v)
+		r.facing=128;m.referee:judge_contact(a,v);assert(m.phase==1)
+		r.facing=0;a.screen_x=176;m.referee:judge_contact(a,v);assert(m.phase==1)
+		a.screen_x=0;r.busy=true;m.referee:judge_contact(a,v);assert(m.phase==1)
+		r.busy=false;m.referee:judge_contact(a,v)
 		assert(m.phase==6 and m.set_piece.offender==a and m.set_piece.side==1)
 		assert(m.stop_x==0x210 and m.stop_y==0x1000)
 	end,

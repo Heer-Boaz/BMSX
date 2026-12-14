@@ -7,7 +7,11 @@ return {kind='integration',tests={
 		start(t,true)
 		-- Score in live play. A keeper is allowed to stop the first attempt;
 		-- it is the ensuing goal and French restart that this scenario tests.
-		local keys=0
+		-- Hold the attacking direction across kickoff, before the first
+		-- controllable turn rather than one keyboard sample afterwards.
+		t:down('ArrowRight')
+		t:wait_until('live kickoff',function() return tournament.current.phase==1 end,600)
+		local keys=8
 		while tournament.current.phase~=2 do
 			assert(tournament.current.phase~=5,'regulation ended before P1 scored')
 			-- Cut towards the near post before the shot. Straight shots

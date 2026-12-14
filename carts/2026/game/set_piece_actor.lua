@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
 local s16<const> = require('game/words').signed16
@@ -33,7 +34,7 @@ end
 
 local whistle<const> = function(match)
 	local c<const> = match.tracking
-	match.ball.flags=match.ball.flags&0xf7ff;c.lock=nil;c.offset_x,c.offset_y=0,0;c.locked=false
+	match.ball.flags=match.ball.flags&(0xffff~ball_flags.stopped);c.lock=nil;c.offset_x,c.offset_y=0,0;c.locked=false
 	stands.resume();match.stand_zone=-1;match.phase=match_phase.open_play;match.score.caption=0;match.set_piece=nil
 end
-return {pick=pick,approach=approach,whistle=whistle,throw_in=2}
+return {pick=pick,approach=approach,whistle=whistle}

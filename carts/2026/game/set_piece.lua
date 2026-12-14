@@ -4,7 +4,7 @@ local sound<const> = require('game/sound')
 local actor<const> = require('game/set_piece_actor')
 local field<const> = require('game/field_restart').take
 local slide<const> = require('content/announcements').slide
-local goal_kick<const>,corner<const>,throw_in<const> = 0,1,actor.throw_in
+local restart_kind<const> = require('rules/restart_kind')
 
 -- 17578: remember where the ball went OUT, not where it rolls to later.
 -- The signed announcement follows the ROM controller, not the taker's kit.
@@ -13,17 +13,18 @@ local begin<const> = function(match)
 	local x<const>,y<const> = match.line_x,match.line_y
 	local side<const> = 1-(ball.flags&1)
 	local kind
-	if ball.flags&32==0 then kind=throw_in
-	elseif (x<0)==(side==1) then kind=goal_kick
-	else kind=corner end
+	if ball.flags&32==0 then kind=restart_kind.throw_in
+	elseif (x<0)==(side==1) then kind=restart_kind.goal_kick
+	else kind=restart_kind.corner end
 	local restart<const> = {kind=kind,side=side,x=x,y=y,age=0}
-	if kind==corner then
+	if kind==restart_kind.corner then
 		restart.quadrant=(x<0 and 1 or 0)+(y>0xe80 and 2 or 0)
 		restart.x=x<0 and -0x1a80 or 0x1a80;restart.y=y>0xe80 and 0x1980 or 0x80
 		match.stop_x,match.stop_y=restart.x,restart.y
 	end
-	stands.interruption();match.set_piece=restart;match.phase=match_phase.ball_out;ball.flags=ball.flags|0x800;match.line_pending=false
-	if kind~=goal_kick then match.referee.signal=restart end
+	stands.interruption()
+	match:stop_for_restart(match_phase.ball_out,restart)
+	if kind~=restart_kind.goal_kick then match.referee.state_machines:dispatch('ball_out') end
 end
 
 -- At +30 the controller interrupts task 08/09/0a; those actors issue on
@@ -32,9 +33,9 @@ local advance<const> = function(match)
 	local restart<const> = match.set_piece
 	restart.age=restart.age+1
 	if restart.age==30 then
-		if restart.kind==throw_in then restart.y=restart.y>0xe80 and 0x1980 or 0x80 end
+		if restart.kind==restart_kind.throw_in then restart.y=restart.y>0xe80 and 0x1980 or 0x80 end
 		match.stop_x,match.stop_y=restart.x,restart.y
-		if restart.kind==goal_kick then
+		if restart.kind==restart_kind.goal_kick then
 			restart.taker=match.teams[restart.side].goalkeeper
 			restart.taker.state_machines:dispatch('goal_kick')
 		else
@@ -47,9 +48,9 @@ local advance<const> = function(match)
 		end
 	end
 	-- 23d7e..23dee issues the ROM caption cue when the sign has slid in.
-	if restart.age==41 then sound.play(restart.kind==throw_in and 0x09 or (restart.kind==corner and 0x0a or 0x0c)) end
+	if restart.age==41 then sound.play(restart.kind==restart_kind.throw_in and 0x09 or (restart.kind==restart_kind.corner and 0x0a or 0x0c)) end
 	if restart.age>=3 and restart.age<124 then match.score.caption=3+restart.kind;match.score.slide=-slide(restart.age-3)
 	elseif restart.age==124 then match.score.caption=0 end
 end
 
-return {begin=begin,advance=advance,goal_kick=goal_kick,corner=corner,throw_in=throw_in}
+return {begin=begin,advance=advance}

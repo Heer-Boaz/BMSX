@@ -1,3 +1,4 @@
+local restart_kind<const> = require('rules/restart_kind')
 require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
@@ -40,15 +41,15 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 	for t=out+31,release+5 do
 		m.tick=t-0x94e
 		if ci<=#commands and commands[ci]==t then a.command=commands[ci+1];ci=ci+2 end
-		if kind==set.goal_kick then a:update() else a.set_task(a,m,g) end
+		if kind==restart_kind.goal_kick then a:update() else a.set_task(a,m,g) end
 		if m.phase==3 then set.advance(m) end
 		if not b.parked then b:advance(m.tick) end
 		if t<placed then
 			ha=(ha~(a.x&65535))*16777619;ha=(ha~(a.y&65535))*16777619;ha=(ha~a.facing)*16777619
 		elseif t<=release then
 			hs=(hs~(a.x&65535))*16777619;hs=(hs~(a.y&65535))*16777619
-			if kind~=set.goal_kick or a.movement~=0 then hs=(hs~a.facing)*16777619 end
-			if kind==set.throw_in or (kind==set.goal_kick and a.movement==0) then
+			if kind~=restart_kind.goal_kick or a.movement~=0 then hs=(hs~a.facing)*16777619 end
+			if kind==restart_kind.throw_in or (kind==restart_kind.goal_kick and a.movement==0) then
 				local kit<const> = a.kit<<16
 				hp=(hp~(a.graphic|(a.plain&1==0 and kit or 0)))*16777619
 				if a.layer2~=0 then hp=(hp~(a.layer2|(a.plain&2==0 and kit or 0)))*16777619 end
@@ -105,8 +106,8 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 					m.ball.flags=0x20|last;m.line_x=goal==0 and 0x1a08 or -0x1a08;m.line_y=edge==0 and 0x900 or 0x1390
 					set.begin(m)
 					local g<const> = m.set_piece
-					assert(g.side==1-last and (g.kind==set.corner)==(last==goal))
-					if g.kind==set.corner then
+					assert(g.side==1-last and (g.kind==restart_kind.corner)==(last==goal))
+					if g.kind==restart_kind.corner then
 						assert(g.x==(goal==0 and 0x1a80 or -0x1a80) and g.y==(edge==0 and 0x80 or 0x1980))
 					else assert(g.x==m.line_x and g.y==m.line_y) end
 					m.scene:dispose()

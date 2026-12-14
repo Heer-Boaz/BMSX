@@ -18,9 +18,11 @@ local switches<const> = require('game/credit')
 local relations<const> = require('game/relations')
 local effects<const> = require('game/field_effects')
 local special<const> = require('game/special_shot')
+local restart_kind<const> = require('rules/restart_kind')
 local set_piece<const> = require('game/set_piece')
 local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
+local card_scene<const> = require('game/card_scene')
 local discipline<const> = require('game/discipline')
 local referee<const> = require('actors/referee/referee')
 local presentation<const> = require('game/goal_presentation')
@@ -102,6 +104,7 @@ end
 
 function fixture:bind()
 	presentation.bind(self)
+	card_scene.bind(self)
 	local format<const> = self.cup.format
 	progression.mount(self,format.program,self.cup.progression)
 	if not progression.get(self,'round') then progression.set(self,'round',self.round) end
@@ -132,6 +135,27 @@ function fixture:onspawn()
 		if controller.side>=0 then controls.attach(self,controller,controller.side) end
 	end
 	if cup.pads[0].actor and cup.pads[1].actor then self.score.minutes=3;self.score.seconds=0 end
+end
+
+-- Boundary calls and fouls both take the ball out of play immediately,
+-- before any later field slot can award another restart.
+function fixture:stop_for_restart(phase,restart)
+	self.phase,self.set_piece=phase,restart
+	self.ball.flags=self.ball.flags|ball_flags.stopped
+	self.line_pending=false
+end
+
+function fixture:award_foul(offender,opponent,heading)
+	sound.play(cues.foul_contact)
+	local x<const> = (offender.x+opponent.x)//2
+	local y<const> = (offender.y+opponent.y)//2
+	self.stop_x=math.max(-0x1900,math.min(0x1900,x))
+	self.stop_y=math.max(0x200,math.min(0x1800,y))
+	self:stop_for_restart(match_phase.foul,{
+		kind=restart_kind.foul, side=1-offender.side, offender=offender,
+		officiated=self.teams[offender.side].count>0 and self.cup.pads[offender.last_port],
+		x=self.stop_x, y=self.stop_y, heading=(heading+16)&0xe0,
+	})
 end
 
 function fixture.advance(match,keys)
@@ -246,7 +270,12 @@ function fixture.advance(match,keys)
 	local previous_phase<const> = match.phase
 	touchline.advance(match)
 	goal_line.advance(match)
-	match.referee:update(match)
+	-- 9c4: release the official 79 turns after the kickoff banner.
+	if match.phase~=match_phase.field_entry or match.tick>118+79 then
+		match.referee.state_machines:update_clock(clock.gameplay)
+	elseif match.tick==118+79 then
+		match.referee.state_machines:dispatch('opening_signal')
+	end
 	local field_clock_tick<const> = (match.tick+match.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
 	local cutaway<const> = match.special
 	local receiver<const> = cutaway and not cutaway.done and cutaway.actor

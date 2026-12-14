@@ -36,7 +36,7 @@ return {kind='integration',phase_cycles={kickoff_role_after_dismissal=406425600}
 		assert(m.phase==1);r.busy=false;r.x,r.y,r.facing=0,0x1000<<16,0
 		pad.fouls=2;a.goals=2;a.fouls=1;sub.goals=5;sub.fouls=4
 		a.x,a.y,a.screen_x,a.screen_y=0x200,0x1000,0,100;v.x,v.y=0x220,0x1000
-		m.referee:judge_contact(m,a,v);assert(m.phase==6)
+		m.referee:judge_contact(a,v);assert(m.phase==6)
 		local p<const> = m.score.info
 		local saw=false
 		for i=1,2200 do

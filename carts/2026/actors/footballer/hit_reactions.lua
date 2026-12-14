@@ -59,7 +59,7 @@ local react<const> = function(self)
 	end
 
 	-- Both releases are judged before the first displacement.
-	match.referee:judge_contact(match,self.attacker,self)
+	match.referee:judge_contact(self.attacker,self)
 	local direction<const> = self.facing==0 and 1 or -1
 	self.hit_direction=direction
 	if effect==contact.shoved then
@@ -116,7 +116,7 @@ local land<const> = function(self)
 	end
 	sound.play(cues.body_lands)
 	self.air_x,self.draw_z=nil,0
-	match.referee:judge_contact(match,self.attacker,self)
+	match.referee:judge_contact(self.attacker,self)
 	return '/prone'
 end
 

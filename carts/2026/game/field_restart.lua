@@ -1,3 +1,4 @@
+local restart_kind<const> = require('rules/restart_kind')
 local field_kit<const> = require('content/footballer_poses')
 local timing<const> = require('content/action_timing')
 local possession<const> = require('services/possession')
@@ -15,7 +16,7 @@ rodata corner_facing: u8[] = {96,32,160,224}
 -- directional input, release tick or follow-through.
 local take<const> = function(taker,match,restart)
 	local c<const>,ball<const> = match.tracking,match.ball
-	local throwing<const> = restart.kind==set.throw_in
+	local throwing<const> = restart.kind==restart_kind.throw_in
 	local h<const> = throwing and (restart.y>=0xe80 and 192 or 64) or corner_facing[restart.quadrant]
 	possession.claim_for_restart(match,taker);c.lock=taker;c.locked=true
 	taker.fx=(taker.x<<16)|(taker.x<0 and 65535 or 0);taker.fy=(taker.y<<16)|(taker.y<0 and 65535 or 0)

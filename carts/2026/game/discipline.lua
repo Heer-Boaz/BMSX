@@ -11,14 +11,29 @@ local set<const> = require('game/set_piece_actor')
 local slide<const> = require('content/announcements').slide
 local pk<const> = require('game/penalties')
 
+-- 1aec0/1af34: dismissals follow controller fouls, not two yellows
+-- on one player. CPU teams use the team tally.
+local decide<const> = function(match,restart)
+	local offender<const> = restart.offender
+	local team<const> = match.teams[offender.side]
+	offender.fouls=(offender.fouls+1)&255;team.fouls=(team.fouls+1)&255
+	local tally=team.fouls
+	if restart.officiated then restart.officiated.fouls=(restart.officiated.fouls+1)&255;tally=restart.officiated.fouls end
+	restart.red=team.dismissals<4 and (tally==3 or tally==6 or tally==9)
+end
+
 -- The foul controller is independent of the ball and of task 28 (the
 -- referee). The box test at 17da2 is signed by the DEFENDING team.
 local advance<const> = function(match)
 	local restart<const> = match.set_piece
 	if restart.restart then return end
-	if not restart.scene then restart.scene=coroutine.wrap(card.run) end
-	restart.scene(match,restart);card.overlay(match,restart)
-	if restart.ready then
+	if not restart.presentation then
+		if not relations.available(restart.offender) then return end
+		decide(match,restart)
+		card.begin(match,restart)
+	elseif card.advance(match,restart) then
+		restart.closeup=false
+		match.referee.state_machines:dispatch('restart_ready')
 		stands.interruption() -- 17d32, after the referee releases the players
 		local x<const> = restart.side==0 and -restart.x or restart.x
 		if x>=0x1200 and x<0x1a00 and restart.y>=0x580 and restart.y<0x1580 then

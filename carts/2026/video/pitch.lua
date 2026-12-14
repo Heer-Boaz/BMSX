@@ -1,4 +1,3 @@
-local activity<const> = require('actors/referee/states')
 local ref_kit<const> = require('content/referee_poses')
 local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
@@ -163,21 +162,21 @@ local draw<const> = function(component,batch)
 		elseif i==24 then
 			local official<const> = game.referee
 			local facing_octant<const> = (official.facing+16)>>5&7
-			if official.activity==activity.whistling or official.activity==activity.gesturing then
-				local n<const> = official.activity==activity.whistling and facing_octant or (official.facing==192 and 3 or 0)
-				art.draw(batch,(official.activity==activity.whistling and ref_kit.stand_front or ref_kit.gesture_body)+n+lod,0,x,y,unit,unit)
+			if official.appearance=='whistle' or official.appearance=='gesture' then
+				local n<const> = official.appearance=='whistle' and facing_octant or (official.facing==192 and 3 or 0)
+				art.draw(batch,(official.appearance=='whistle' and ref_kit.stand_front or ref_kit.gesture_body)+n+lod,0,x,y,unit,unit)
 				art.draw(batch,official.pose+n+lod,0,x,y,unit,unit)
-			elseif official.activity>=activity.evading and official.activity<=activity.slowing then art.draw(batch,official.pose+lod,0,x,y,unit,unit,official.facing==128)
-			elseif official.activity==activity.showing_card then
+			elseif official.appearance=='sidestep' then art.draw(batch,official.pose+lod,0,x,y,unit,unit,official.facing==128)
+			elseif official.appearance=='card' then
 				local n<const> = official.facing==192 and 4 or 0
 				local ink<const> = (game.set_piece.red and 0x165 or 0x164)-0x18
 				art.draw(batch,ref_kit.card_body+n+lod,ink,x,y,unit,unit)
 				art.draw(batch,official.pose+n+lod,ink,x,y,unit,unit)
-			elseif official.activity==activity.indicating_restart then
+			elseif official.appearance=='point' then
 				local n<const> = official.facing==192 and 3 or 0
 				art.draw(batch,ref_kit.pointing_body+n+lod,0,x,y,unit,unit,official.mirror)
 				art.draw(batch,official.pose+n+lod,0,x,y,unit,unit)
-			elseif official.activity==activity.following_ball or official.activity==activity.running_to_mark then art.draw(batch,ref_kit.run+((official.cycle>>2)<<3)+facing_octant+lod,0,x,y,unit,unit)
+			elseif official.appearance=='running' then art.draw(batch,ref_kit.run+((official.cycle>>2)<<3)+facing_octant+lod,0,x,y,unit,unit)
 			else
 				art.draw(batch,ref_kit.stand_front+facing_octant+lod,0,x,y,unit,unit)
 				art.draw(batch,ref_kit.stand_middle+facing_octant+lod,0,x,y,unit,unit)
