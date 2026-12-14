@@ -18,7 +18,9 @@ R"(
 
 		// Find the complete string key, following signed node indices.
 		// r0 = address of the Value, identical for array slots and nodes.
-		.macro field name, store, miss
+		// Reads can consume the index. Stores keep it in r10 for
+		// __newindex, a barrier or a key mutation at the runtime boundary.
+		.macro field name, store, miss, index=r0
 		table_base \store
 		ldr r2, [r5, #code_k]
 		.if \store
@@ -28,21 +30,21 @@ R"(
 		.endif
 		ldr r1, [r2, r1, lsl #3]
 .Larm_\name\()_key:
-		ldr r0, [r11, #tab_hash]
+		ldr \index, [r11, #tab_hash]
 		ldr r3, [r11, #tab_nodes]
-		subs r0, r0, #1
+		subs \index, \index, #1
 		blo \miss
 		ubfx r3, r3, #2, #20
-		and r0, r0, r1, lsr #string_shift
+		and \index, \index, r1, lsr #string_shift
 		add ip, ip, r3, lsl #2
-1:		add r0, r0, r0, lsl #1
+1:		add r0, \index, \index, lsl #1
 		add r0, ip, r0, lsl #3
 		ldrd r2, [r0, #node_key]
 		cmp r3, #tag_string
 		cmpeq r2, r1
 		beq 2f
-		ldr r0, [r0, #node_next]
-		cmp r0, #0
+		ldr \index, [r0, #node_next]
+		cmp \index, #0
 		bge 1b
 		b \miss
 2:
@@ -124,19 +126,19 @@ R"(
 		.macro write_slot name, hash, constant, immediate=0
 .Larm_\name:
 		.if \hash
-		field \name, 1, .Larm_done
+		field \name, 1, .Larm_done, r10
 		.else
 		array \name, 1, \immediate
 		.endif
-		ldrb r1, [r0, #4]
-		ubfx r10, lr, #16, #8
+		ubfx r1, lr, #16, #8
 		.if \constant
 		ldr ip, [r5, #code_k]
 		.else
 		mov ip, r9
 		.endif
-		lsl r10, r10, #3
-		ldrd r2, [ip, r10]
+		lsl r1, r1, #3
+		ldrd r2, [ip, r1]
+		ldrb r1, [r0, #4]
 		cmp r1, #0
 		.if \hash
 		cmpne r3, #0

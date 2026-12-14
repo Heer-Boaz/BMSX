@@ -226,7 +226,7 @@ DISPATCH_LABEL(GETI) {
 	const int a = OP_A;
 	const int c = OP_C;
 	const Value tableValue = REG(OP_B);
-	if (valueIsTable(tableValue)) {
+	if (!ARM_HANDOFF && valueIsTable(tableValue)) {
 		const TableRecord table(m_heap, valuePayload(tableValue));
 		Value value;
 		if (table.getIntegerArrayKey(c, value)) {
@@ -245,7 +245,7 @@ DISPATCH_LABEL(GETI) {
 		const int b = OP_B; \
 		const Value tableValue = REG(OP_A); \
 		const Value value = (source); \
-		if (valueIsTable(tableValue) \
+		if (!ARM_HANDOFF && valueIsTable(tableValue) \
 			&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(b, value)) { \
 			DISPATCH_NEXT(); \
 		} \
@@ -269,7 +269,7 @@ DISPATCH_INTEGER_STORE(SETIK, KVALUE(OP_C))
 		const StringId key = asStringId(KVALUE(OP_C)); \
 		if constexpr (self) SET_REGISTER_FAST(a + 1, base); \
 		TableLookupResult result; \
-		if (valueIsTable(base)) { \
+		if (!ARM_HANDOFF && valueIsTable(base)) { \
 			const TableRecord table(m_heap, valuePayload(base)); \
 			const Value own = table.getStringKey(key); \
 			if (!isNil(own) || !table.metatableAddress()) { \
@@ -305,8 +305,8 @@ DISPATCH_FIELD_LOAD(SELF, true)
 		const Value base = REG(OP_A); \
 		const StringId key = asStringId(KVALUE(OP_B)); \
 		const Value value = (source); \
-		i32 slot = TABLE_HASH_UNPROBED; \
-		if (valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryOverwriteString(key, value, slot)) { DISPATCH_NEXT(); } \
+		i32 slot = ARM_HANDOFF ? probedSlot : TABLE_HASH_UNPROBED; \
+		if (!ARM_HANDOFF && valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryOverwriteString(key, value, slot)) { DISPATCH_NEXT(); } \
 		PUBLISH_SCALAR_FRONTIER(); \
 		if (storeTableFieldIndex(FRAME, base, key, value, slot)) { \
 			DISPATCH_CONTINUE(); \
@@ -332,7 +332,7 @@ DISPATCH_LABEL(GETT) {
 	const Value tableValue = REG(OP_B);
 	const Value key = REG(OP_C);
 	i32 integerKey;
-	if (valueIsTable(tableValue) && valueToInteger(key, integerKey)) {
+	if (!ARM_HANDOFF && valueIsTable(tableValue) && valueToInteger(key, integerKey)) {
 		const TableRecord table(m_heap, valuePayload(tableValue));
 		Value value;
 		if (table.getIntegerArrayKey(integerKey, value)) {
@@ -341,7 +341,7 @@ DISPATCH_LABEL(GETT) {
 		}
 	}
 	if (valueIsString(key) || tableKeyIsGcIdentity(valueTag(key))) {
-		if (valueIsTable(tableValue)) {
+		if ((!ARM_HANDOFF || !valueIsString(key)) && valueIsTable(tableValue)) {
 			const TableRecord table(m_heap, valuePayload(tableValue));
 			const Value own = valueIsString(key) ? table.getStringKey(asStringId(key)) : table.getHash(key);
 			if (!isNil(own) || !table.metatableAddress()) {
@@ -371,7 +371,7 @@ DISPATCH_LABEL(GETT) {
 		const Value key = REG(OP_B); \
 		const Value value = (source); \
 		i32 integerKey; \
-		if (valueIsTable(tableValue) \
+		if (!ARM_HANDOFF && valueIsTable(tableValue) \
 			&& valueToInteger(key, integerKey) \
 			&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(integerKey, value)) { \
 			DISPATCH_NEXT(); \
@@ -380,8 +380,8 @@ DISPATCH_LABEL(GETT) {
 			&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIdentity(key, value)) { \
 			DISPATCH_NEXT(); \
 		} \
-		i32 slot = TABLE_HASH_UNPROBED; \
-		if (valueIsString(key) && valueIsTable(tableValue) && TableRecord(m_heap, valuePayload(tableValue)).tryOverwriteString(asStringId(key), value, slot)) { DISPATCH_NEXT(); } \
+		i32 slot = ARM_HANDOFF ? probedSlot : TABLE_HASH_UNPROBED; \
+		if (!ARM_HANDOFF && valueIsString(key) && valueIsTable(tableValue) && TableRecord(m_heap, valuePayload(tableValue)).tryOverwriteString(asStringId(key), value, slot)) { DISPATCH_NEXT(); } \
 		PUBLISH_SCALAR_FRONTIER(); \
 		const bool changedFrame = valueIsString(key) \
 			? storeTableFieldIndex(FRAME, tableValue, asStringId(key), value, slot) \

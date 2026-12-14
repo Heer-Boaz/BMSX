@@ -123,7 +123,7 @@ struct CPU::ScalarWindow {
 	const Value* stackEnd;
 	u32 history;
 
-	BMSX_ALWAYS_INLINE u32 dispatch(int& budget, const u32*& ip);
+	BMSX_ALWAYS_INLINE u32 dispatch(int& budget, const u32*& ip, i32& probedSlot);
 #endif
 	ValueSpan regs;
 	const u32* runStart;
@@ -265,9 +265,14 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// before an ARM handoff. Observed words require the published path.
 #ifdef BMSX_ARM32_DISPATCH
 	constexpr bool PortableTransfers = false;
+	// An observed word enters the full handler, not the continuation
+	// of a native probe. Only string stores carry a node index in r10.
+#define ARM_HANDOFF (!Instrumented && !SCALAR_EXIT_REQUESTED)
 #else
 	constexpr bool PortableTransfers = !Instrumented;
+#define ARM_HANDOFF false
 #endif
+	i32 probedSlot = TABLE_HASH_UNPROBED;
 	ExecutionHookBinding hookBinding;
 	if constexpr (Instrumented) {
 		hookBinding = m_executionHookBinding;
@@ -522,7 +527,7 @@ dispatch_word: __attribute__((unused));
 			if constexpr (!Instrumented) {
 				// The ARM row owns fetch and dispatch. Only a grant stop or
 				// an unissued runtime operation reaches C++ from here.
-				word = window.dispatch(budget, ip);
+				word = window.dispatch(budget, ip, probedSlot);
 				if (budget <= 0) {
 					PUBLISH_SCALAR_FRONTIER();
 					goto dispatch_continue;
@@ -715,6 +720,7 @@ dispatch_rebind_frame:
 dispatch_continue:
 #undef DISPATCH_BLOCKED
 #undef DISPATCH_CONTINUES
+#undef ARM_HANDOFF
 #undef SCALAR_EXIT_REQUESTED
 #undef ENTER_SCALAR_DISPATCH
 #undef REQUEST_SCALAR_EXIT

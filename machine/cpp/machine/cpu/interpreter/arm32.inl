@@ -25,7 +25,7 @@
 // dispatch row or host call between the runtime handlers and the interpreter.
 // A runtime request leaves INS fetched but uncharged. A grant exit leaves
 // PC at the unfetched successor and INS unused.
-BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) {
+BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, i32& probedSlot) {
 	// ARM EABI, little endian, libstdc++ single-word unique_ptr with default deleter.
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
 	static_assert(sizeof(PreparedCode::words) == 4 && sizeof(PreparedCode) == BLUA32_FUNCTION_RECORD_SIZE);
@@ -120,6 +120,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) 
 	register ScalarWindow* run asm("r8") = this;
 	register Value* base asm("r9") = regs.slots();
 	register u32 instruction asm("lr");
+	register i32 node asm("r10");
 	asm volatile(R"(
 		.macro ins_next cost
 		.ifc \cost,r11
@@ -193,12 +194,13 @@ R"(
 		.purgem private_write
 		.purgem ins_next
 .Larm_done:
-)" : "+r" (grant), "+r" (prototype), "+r" (pc), "+r" (base), "=r" (instruction)
-		: "r" (run) : "r0", "r1", "r2", "r3", "r7", "r10", "r11", "ip",
+)" : "+r" (grant), "+r" (prototype), "+r" (pc), "+r" (base), "=r" (instruction), "=r" (node)
+		: "r" (run) : "r0", "r1", "r2", "r3", "r7", "r11", "ip",
 #if (__ARM_FP & 12) == 12
 		"d0", "d1",
 #endif
 		"cc", "memory");
+	probedSlot = node;
 	budget = grant;
 	ip = pc;
 	code = prototype;
