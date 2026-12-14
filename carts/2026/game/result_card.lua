@@ -17,7 +17,8 @@ end
 
 -- 1fc3c tests the selected member, not the live field controller. A
 -- knocked-out port still has its own SCORE / FOUL / TOTAL task here.
-local begin<const> = function(f,match)
+local begin<const> = function(match)
+	local f<const> = match.result
 	f.panels={}
 	for port=0,1 do
 		local pad<const> = match.cup.pads[port]

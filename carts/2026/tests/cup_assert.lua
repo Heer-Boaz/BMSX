@@ -6,7 +6,6 @@ local cabinet<const> = require('game/cabinet')
 local formats<const> = require('rules/tournament')
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
-local finish<const> = require('game/full_time')
 
 -- MAME 2.2O at 20092. Clock/score and RNG are input observations,
 -- not prescribed teams, cursors, results, formations or next scenes.
@@ -29,14 +28,14 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		first.rng=entry[0]
 		full_time(first,1,0)
 		for i=1,480 do match.advance(first,0) end
-		assert(first.result.scene==finish.opponent_select and first.result.next_round==2)
+		assert(first.result.director.current_id=='opponent_select' and first.result.next_round==2)
 		local _,final
 		for i=1,commits[0]+81 do _,final=match.advance(first,i==103 and 16 or 0) end
 		assert(final.is_final and final.round==2 and final.teams[1].id==opponents[0])
 		for i=1,400 do match.advance(final,0) end
 		full_time(final,1,0)
 		for i=1,480 do match.advance(final,0) end
-		assert(final.result.scene==finish.champion and not final.result.deck)
+		assert(final.result.director.current_id=='champion' and not final.result.deck)
 	end,
 	single_match_cup_skips_the_draw=function()
 		local season<const> = cup.new(0x13,0,0,formats.format(1))
@@ -44,7 +43,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		assert(final.is_final)
 		full_time(final,1,0)
 		for i=1,480 do match.advance(final,0) end
-		assert(final.result.scene==finish.champion and not final.result.deck)
+		assert(final.result.director.current_id=='champion' and not final.result.deck)
 	end,
 	one_or_two_paid_members_publish_their_own_card=function()
 		for n=1,2 do
@@ -55,13 +54,13 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 			full_time(m,0,1)
 			for i=1,131 do match.advance(m,0) end
 			local f<const> = m.result
-			assert(f.scene==finish.qualified and #f.panels==n)
+			assert(f.director.current_id=='qualified' and #f.panels==n)
 			local last<const> = f.panels[n].pad
 			assert(last==c.pads[1] and last.total==13 and last.goals==1)
 			for i=1,348+10*(n-1) do match.advance(m,0) end
-			assert(f.scene==finish.qualified)
+			assert(f.director.current_id=='qualified')
 			match.advance(m,0)
-			assert(f.scene==finish.opponent_select and last.side==1 and last.total==13)
+			assert(f.director.current_id=='opponent_select' and last.side==1 and last.total==13)
 		end
 	end,
 	six_arcade_routers_build_seven_different_fields=function()
@@ -71,7 +70,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 			m.rng=entry[i];full_time(m,1,0)
 			for t=1,480 do match.advance(m,0) end
 			local f<const> = m.result
-			assert(f.scene==finish.opponent_select and f.age==0)
+			assert(f.director.current_id=='opponent_select' and f.age==0)
 			for t=1,commits[i]+81 do
 				local _,next<const> = match.advance(m,t==103+3*i and 16 or 0)
 				if t==36 then
@@ -95,15 +94,15 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		end
 		full_time(m,1,0)
 		for t=1,480 do match.advance(m,0) end
-		assert(m.round==7 and m.result.scene==finish.champion and not m.result.deck)
+		assert(m.round==7 and m.result.director.current_id=='champion' and not m.result.deck)
 		for t=1,338 do match.advance(m,0) end
-		assert(m.result.scene==finish.credits_roll)
+		assert(m.result.director.current_id=='credits_roll')
 	end,
 	p2_champion_owns_the_staff_skip=function()
 		local m<const> = field_entry(cup.new(0x0b,7,1),0x13,7,21,2)
 		full_time(m,0,1)
 		for i=1,480+338 do match.advance(m,0) end
-		assert(m.result.scene==finish.credits_roll)
+		assert(m.result.director.current_id=='credits_roll')
 		for i=1,270 do
 			local keys=0
 			if i==212 then keys=16<<8 elseif i==230 then keys=16 elseif i==250 then keys=32<<8 end
@@ -112,9 +111,9 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		-- 27220 ignores P2 before the task launches, and P1 is no
 		-- participating member. Only P2's second edge starts this exit.
 		for i=271,314 do match.advance(m,0) end
-		assert(m.result.scene==finish.credits_roll)
+		assert(m.result.director.current_id=='credits_roll')
 		match.advance(m,0)
-		assert(m.result.scene==finish.game_over)
+		assert(m.result.director.current_id=='game_over')
 	end,
 	credits_end_without_input_and_return_unspent_coins=function()
 		local director<const> = world.spawn('session',{credits=1})
@@ -127,14 +126,14 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		m.credits=2;m.rng=0x2a2f
 		full_time(m,1,0)
 		for t=1,480+338 do step(director,0) end
-		assert(m.result.ending==3 and m.result.scene==finish.credits_roll)
+		assert(m.result.ending==3 and m.result.director.current_id=='credits_roll')
 		local presented=false
 		for t=1,5809 do
 			step(director,0)
 			if m.result.publisher then presented=true end
-			if t==5808 then assert(m.result.scene==finish.credits_roll) end
+			if t==5808 then assert(m.result.director.current_id=='credits_roll') end
 		end
-		assert(presented and m.result.scene==finish.game_over)
+		assert(presented and m.result.director.current_id=='game_over')
 		for t=1,368 do step(director,0);assert(director.current==m) end
 		step(director,0);m=director.current
 		assert(m.phase==cabinet.start and m.credits==2)
@@ -143,7 +142,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		local m=field_entry(cup.new(0x13,0,0),0x1e,2,8,1)
 		full_time(m,2,0)
 		for t=1,480+36+703 do match.advance(m,0) end
-		assert(m.result.scene==finish.opponent_select and m.result.stage==1 and m.result.timer==1)
+		assert(m.result.director.current_id=='opponent_select' and m.result.stage==1 and m.result.timer==1)
 		match.advance(m,0);assert(m.result.stage==2 and m.result.timer==0)
 		local replacement
 		for t=1,280 do local _,next<const> = match.advance(m,0);if next then replacement=next;break end end

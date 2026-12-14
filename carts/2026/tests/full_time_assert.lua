@@ -3,7 +3,6 @@ local assign<const> = require('game/controls').assign
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
-local finish<const> = require('game/full_time')
 local score<const> = require('game/score')
 local kick<const> = require('game/kick')
 
@@ -16,7 +15,7 @@ local ended<const> = function(us,fr,round)
 	m.owner=m.players[16];m.ball.x=1495<<16;m.ball.y=3641<<16;m.ball.flags=0xc001
 	m.scroll_x=91;m.scroll_y=147
 	match.advance(m,0)
-	assert(m.phase==5 and m.result.scene==finish.time_up)
+	assert(m.phase==5 and m.result.director.current_id=='time_up')
 	return m
 end
 
@@ -30,22 +29,22 @@ local watch_route<const> = function(skip)
 		if skip and t>=0x29ef and t<=0x2a53 and ((t-0x29ef)&3)<2 then keys=16 end
 		match.advance(m,keys)
 		if t==0x28f3 then assert(m.score.caption==6 and m.score.slide==320) end
-		if t==0x296e then assert(f.scene==finish.offer and f.age==0) end
+		if t==0x296e then assert(f.director.current_id=='offer' and f.age==0) end
 		if t>=0x2990 and t<=last then
 			h=(h~t)*16777619;h=(h~(f.watch//100))*16777619;n=n+1
 		end
-		if t==last then assert(f.scene==finish.refused and f.portrait==2 and f.watch==0) end
+		if t==last then assert(f.director.current_id=='refused' and f.portrait==2 and f.watch==0) end
 		if t==last+5 then assert(f.portrait==3) end
 		if t==last+10 then assert(f.portrait==4) end
 		if t==last+15 then assert(f.portrait==5) end
-		if t==last+109 then assert(f.scene==finish.game_over) end
+		if t==last+109 then assert(f.director.current_id=='game_over') end
 		if t==last+169 then assert(m.score.caption==7 and m.score.slide==0) end
-		if t==last+127+342 then assert(f.scene==finish.game_over) end
+		if t==last+127+342 then assert(f.director.current_id=='game_over') end
 	end
 	assert(n==(skip and 164 or 1200))
 	assert(h==(skip and 0x29a04c35 or 0x1be6273b),'published watch: '..h)
 	assert(m.score.goals[1]==1 and m.ball.x==1495<<16 and m.ball.y==3641<<16 and m.owner==m.players[16])
-	assert(m.scroll_x==91 and m.scroll_y==147 and m.rng==0xd4a and f.scene==finish.attract)
+	assert(m.scroll_x==91 and m.scroll_y==147 and m.rng==0xd4a and f.director.current_id=='attract')
 	assert(not match.advance(m,0),'no redraw of a finished stadium')
 end
 
@@ -63,7 +62,7 @@ local paid<const> = function(draw)
 		if t>=0x2990 and t<=0x2a7b then h=(h~t)*16777619;h=(h~(m.result.watch//100))*16777619 end
 		if t==0x2a44 then assert(m.credits==1 and not m.result.sign,'coin latch') end
 		if t==0x2a7c then
-			assert(m.result.scene==(draw and finish.choice or finish.accepted) and m.credits==0)
+			assert(m.result.director.current_id==(draw and 'choice' or 'accepted') and m.credits==0)
 			assert(m.result.watch_on==not draw and m.score.fraction==255)
 		end
 		if draw and t==0x2acb then assert(m.result.choice==1,'NORMAL GAME') end
@@ -89,7 +88,7 @@ return {kind='unit',tests={
 		local m<const> = ended(1,1,7) -- e786: even a paid draw in the final skips e860
 		for t=0x28ec,0x2b70 do
 			local _,next<const> = match.advance(m,t==0x2a3f and 64 or (t==0x2a7b and 128 or 0))
-			assert(m.result.scene~=finish.choice and m.result.scene~=finish.penalties)
+			assert(m.result.director.current_id~='choice' and m.result.director.current_id~='penalties')
 			if next then
 				assert(next.round==7 and next.score.goals[0]==0 and next.score.goals[1]==0 and next.credits==0)
 				return
@@ -103,7 +102,7 @@ return {kind='unit',tests={
 			local keys=t==0x2a3f and 64 or (t==0x2a7b and 128 or 0)
 			local _,next<const> = match.advance(m,keys);assert(not next)
 		end
-		assert(m.result.scene==finish.penalties and m.result.choice==0)
+		assert(m.result.director.current_id=='penalties' and m.result.choice==0)
 	end,
 	win_runs_original_player_and_panel_programs=function()
 		local m<const> = ended(1,0)
@@ -111,7 +110,7 @@ return {kind='unit',tests={
 		for t=0x28ec,0x2acb do
 			match.advance(m,0)
 			local f<const> = m.result
-			if t==0x296e then assert(f.scene==finish.qualified) end
+			if t==0x296e then assert(f.director.current_id=='qualified') end
 			if t>=0x29c2 and t<=0x29e0 then fg=(fg~t)*16777619;fg=(fg~f.player_x)*16777619 end
 			if t>=0x29c1 and t<=0x29df then
 				panel=(panel~t)*16777619;panel=(panel~(f.panels[1].x&65535))*16777619;panel=(panel~f.panels[1].speed)*16777619
@@ -120,7 +119,7 @@ return {kind='unit',tests={
 			if t==0x29c3 then assert(m.cup.pads[0].portrait==0x48) end
 		end
 		assert(fg==0xbfeb5d5c and panel==0xb10a52ef,'MC68020 player/panel positions')
-		assert(m.result.scene==finish.opponent_select and m.score.goals[0]==1 and match.advance(m,0))
+		assert(m.result.director.current_id=='opponent_select' and m.score.goals[0]==1 and match.advance(m,0))
 	end,
 	credits_are_edges_and_cabinet_limit_is_nine=function()
 		local m<const> = ended(0,1)

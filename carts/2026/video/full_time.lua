@@ -2,7 +2,6 @@ local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local portraits<const> = require('content/portraits')
 local captions<const> = require('content/announcements').captions
-local finish<const> = require('game/full_time')
 local tens<const> = {rom.image_watch_tens_1_addr,rom.image_watch_tens_2_addr}
 local seconds<const> = {
 	[0]=rom.image_watch_seconds_0_addr, rom.image_watch_seconds_1_addr, rom.image_watch_seconds_2_addr,
@@ -48,10 +47,11 @@ local on_pitch<const> = function(batch,f)
 	images.panel(batch,portraits.referee[f.portrait],96,48,128,96,0)
 	if f.sign then images.panel(batch,rom.image_continue_sign_addr,69,137,187,13,0) end
 	if f.watch_on then clock(batch,f.watch) end
-	if f.scene==finish.choice or f.confirmed then
+	local scene<const> = f.director.current_id
+	if scene=='choice' or f.confirmed then
 		if f.confirmed then
 			images.panel(batch,choices[f.choice],116,164+24*f.choice,96,16,0)
-			if f.scene==finish.choice then
+			if scene=='choice' then
 				label(batch,1-f.choice,241-16*(f.age-f.confirmed),196-24*f.choice)
 			end
 		else

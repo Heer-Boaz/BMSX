@@ -49,7 +49,8 @@ end
 
 -- 20536 takes ONE random word; it walks the cabinet's country list, it
 -- does not shuffle sixteen countries or manufacture a fixed bracket.
-local enter<const> = function(state,f)
+local enter<const> = function(state)
+	local f<const> = state.result
 	-- 20118..20132: only now release eliminated members; their result
 	-- panels consumed the saved personal statistics and portrait first.
 	for port=0,1 do

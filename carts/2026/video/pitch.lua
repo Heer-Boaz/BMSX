@@ -5,7 +5,6 @@ local gp0<const> = require('cartlib/gx/gp0')
 local gpu<const> = require('cartlib/gx/gpu')
 local camera<const> = require('video/camera')
 local title<const> = require('video/title')
-local finish<const> = require('game/full_time')
 local result_screen<const> = require('video/full_time')
 local card<const> = require('video/result_card')
 local film<const> = require('video/ending_film')
@@ -42,16 +41,17 @@ local draw<const> = function(component,batch)
 	end
 	art.cycle(game.chroma)
 	local f<const> = game.result
+	local scene<const> = f and f.director.current_id
 	local g<const> = game.special
 	local dimmed<const> = f and f.portrait>=0
 	local light<const> = g and g.light or (dimmed and 80 or 128)
 	art.lighting(light)
 	local hud_tint<const> = dimmed and 0xffa0a0a0 or 0xffffffff
-	if f and (f.scene==finish.game_over or f.scene==finish.attract) then
+	if scene=='game_over' or scene=='attract' then
 		film.release();art.lighting(128)
 		result_screen.stadium(batch,game.score);return
 	end
-	if f and f.scene==finish.credits_roll then
+	if scene=='credits_roll' then
 		if f.age>=19 and not f.dark and not f.retired then
 			local level<const> = math.min(8,15-((f.mixer>>8)&15))<<4
 			if level~=0 then
@@ -63,7 +63,7 @@ local draw<const> = function(component,batch)
 		if f.roll and not f.retired then credits_scene.draw(batch,f,math.min(8,15-(f.mixer>>12))) end
 		return
 	end
-	if f and (f.scene==finish.qualified and f.reveal==224 or f.scene==finish.opponent_select or f.scene==finish.champion) then
+	if scene=='qualified' and f.reveal==224 or scene=='opponent_select' or scene=='champion' then
 		card.draw(batch,game);return
 	end
 	if game.shootout then
@@ -252,7 +252,7 @@ local draw<const> = function(component,batch)
 	if g then art.lighting(128);special.draw(batch,g) end
 	scoreboard.draw(batch,game,hud_tint)
 	if f then
-		if f.scene==finish.qualified then card.draw(batch,game)
+		if scene=='qualified' then card.draw(batch,game)
 		else result_screen.on_pitch(batch,f) end
 	end
 end

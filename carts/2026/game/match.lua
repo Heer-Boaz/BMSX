@@ -48,12 +48,13 @@ function fixture.register()
 	referee.register()
 	goal_sequence.register()
 	penalties.register()
+	finish.register()
 	footballer_actor.register()
 	goalkeeper_actor.register()
 	prefab.define({
 		def_id = 'match',
 		class = fixture,
-		components = {timeline_component.new,fsm_component.factory({'goal_sequence','penalty_sequence'})},
+		components = {timeline_component.new,fsm_component.factory({'goal_sequence','penalty_sequence','full_time'})},
 		defaults = {
 			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0, phase=match_phase.field_entry,
 			line_pending=false, stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,
@@ -198,10 +199,10 @@ function fixture.advance(match,keys)
 		local redraw<const> = finish.advance(match,pressed)
 		match.tick=match.tick+1
 		if not match.result then return redraw end
-		local scene<const> = match.result.scene
-		if scene==finish.retry or scene==finish.next_game then
+		local scene<const> = match.result.director.current_id
+		if scene=='retry' or scene=='next_game' then
 			local round,away,level,turf=progression.get(match,'round'),match.teams[1-match.cup.side].id,match.difficulty,match.turf
-			if scene==finish.next_game then
+			if scene=='next_game' then
 				-- 3dd4 / 2f3a4 / 6e30: victory raises the CPU level and
 				-- rolls a different field colour, not another paid credit.
 				away=match.result.next_team

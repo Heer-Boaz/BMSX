@@ -1,5 +1,4 @@
 local start<const> = require('tests/cabinet_start').start
-local finish<const> = require('game/full_time')
 
 -- Controlled comparison, as on MAME at 3c7c: set just the end-of-game
 -- clock/score. The cartridge itself must select, animate and draw the result.
@@ -14,7 +13,7 @@ return {kind='integration',tests={
 		whistle(t,1,0)
 		t:wait_until('settled score card',function()
 			local f<const> = tournament.current.result
-			return f and f.scene==finish.qualified and f.age>=170 and tournament.current.cup.pads[0].portrait==0x38
+			return f and f.director.current_id=='qualified' and f.age>=170 and tournament.current.cup.pads[0].portrait==0x38
 		end,500)
 		t:capture('round one: SCORE, FOUL and TOTAL')
 		assert(tournament.current.cup.pads[0].goals==0 and tournament.current.cup.pads[0].total==0)
@@ -24,7 +23,7 @@ return {kind='integration',tests={
 		t:wait_until('coin offer',function() return tournament.current.result and tournament.current.result.sign end,350)
 		t:press('Digit5',3);t:press('Digit1',3)
 		t:wait_until('penalty choice',function()
-			return tournament.current.result.scene==finish.choice and tournament.current.result.age>=18
+			return tournament.current.result.director.current_id=='choice' and tournament.current.result.age>=18
 		end,90)
 		t:capture('default PK')
 		t:press('ArrowDown',3)

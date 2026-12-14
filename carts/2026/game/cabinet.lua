@@ -5,7 +5,6 @@ local apu<const> = require('cartlib/apu')
 local sample_sequence<const>: *word = apu.sample_sequence
 local match<const> = require('game/match')
 local cup<const> = require('game/cup')
-local finish<const> = require('game/full_time')
 local selection<const> = require('game/selection')
 local switches<const> = require('game/credit')
 
@@ -83,7 +82,7 @@ local playing<const> = {
 		self.redraw = redraw
 		if next_game then
 			self.current = next_game
-		elseif game.result and game.result.scene==finish.attract then
+		elseif game.result and game.result.director.current_id=='attract' then
 			return '/lobby'
 		end
 	end,

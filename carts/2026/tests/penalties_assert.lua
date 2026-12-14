@@ -17,15 +17,16 @@ rodata decisions: u8[] = {
 local route<const> = function(played)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	m.score.goals[0],m.score.goals[1]=1,1
-	m.rng=0x0d4a;m.phase=5;m.result={scene=finish.penalties,age=0,portrait=-1}
-	m.tick=0x2dba+1-m.field_clock;penalties.begin(m)
+	m.rng=0x0d4a;finish.begin(m)
+	m.tick=0x2dba+1-m.field_clock
+	m.state_machines:transition_to('full_time:/penalties')
 	local p<const> = m.shootout
 	local expected<const> = played and {0x100,0x100,0x200,0x200,0x200,0x200,0x200,0x200} or {0,1,1,2,2,3}
 	local powers<const> = played and {112,111,111,111,111,76,111,58} or {32,58,32,58,32,70}
 	local targets<const> = played and {4,1,4,5,4,0,4,2} or {0,1,0,6,0,5}
 	local impacts<const> = played and {0x2ecd,0x30c0,0x3236,0x3429,0x359f,0x3774,0x38e9,0x3a8e} or {0x2fbd,0x318d,0x3471,0x3641,0x3925,0x3ac5}
 	local results<const> = played and {0x2eef,0x30dd,0x3258,0x3446,0x35bb,0x3790,0x3905,0x3aab} or {0x3004,0x31b0,0x34b8,0x3664,0x396c,0x3ae8}
-	local wanted<const> = played and finish.qualified or finish.offer
+	local wanted<const> = played and 'qualified' or 'offer'
 	for tick=0x2dbb,0x4000 do
 		local keys=0
 		if played then
@@ -45,7 +46,7 @@ local route<const> = function(played)
 			assert(tick==results[p.kicks+1],'result '..p.kicks..' '..tick..' expected '..results[p.kicks+1])
 		end
 		if p.kicks>before then assert((p.first_goals<<8|p.second_goals)==expected[p.kicks],'kick '..p.kicks..' '..p.first_goals..':'..p.second_goals) end
-		if m.result.scene==wanted then
+		if m.result.director.current_id==wanted then
 			assert(tick==(played and 0x3b95 or 0x3c4a))
 			assert(p.kicks==#expected and m.score.goals[0]==1 and m.score.goals[1]==1 and m.credits==0)
 			return
@@ -60,21 +61,22 @@ return {kind='unit',tests={
 		local c<const> = cup.new(0x13,0,0)
 		c.pads[1].side=1;c.pads[1].member=7
 		local m<const> = field_entry(c,0x0b,1,3,0)
-		m.phase=5;m.result={scene=finish.penalties,age=0,portrait=-1,paid=3};penalties.begin(m)
+		finish.begin(m)
+		m.state_machines:transition_to('full_time:/penalties')
 		local p<const> = m.shootout
 		local last,last_kick=0,0
-		while m.result.scene==finish.penalties do
+		while m.result.director.current_id=='penalties' do
 			match.advance(m,0)
 			if p.kicks~=last then
 				last=p.kicks;last_kick=m.tick
 				assert(p.kicks<=10 and p.first_goals==0 and p.second_goals==0 and p.marks[p.kicks-1]==1)
 			end
 		end
-		assert(last==10 and m.tick-last_kick==61 and m.result.scene==finish.offer)
+		assert(last==10 and m.tick-last_kick==61 and m.result.director.current_id=='offer')
 		assert(m.teams[0].count==0 and m.teams[1].count==0 and not c.pads[0].actor and not c.pads[1].actor)
 		for t=1,250 do
 			local _,next<const> = match.advance(m,t==40 and 0x4000 or (t==50 and 0x8000 or 0))
-			assert(m.result.scene~=finish.choice and m.result.scene~=finish.penalties)
+			assert(m.result.director.current_id~='choice' and m.result.director.current_id~='penalties')
 			if next then
 				assert(next.credits==0 and next.score.minutes==1 and next.score.seconds==30)
 				assert(not c.pads[0].actor and c.pads[1].side==1 and c.pads[1].captain and next.cup.country==0x0b)

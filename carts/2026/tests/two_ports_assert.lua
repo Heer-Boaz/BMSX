@@ -7,7 +7,6 @@ local controls<const> = require('game/controls')
 local pk<const> = require('game/penalties')
 local score<const> = require('game/score')
 local kick<const> = require('game/kick')
-local finish<const> = require('game/full_time')
 
 local start<const> = function(credits,keys)
 	local c<const> = world.spawn('session',{credits=credits})
@@ -128,13 +127,35 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 		pk.begin(m,0);assert(m.shootout.goalkeeper==m.teams[1].goalkeeper and m.shootout.goalkeeper==m.players[22])
 		assert(m.shootout.taker==m.cup.pads[0] and m.shootout.goalkeeper.penalty.controller==m.cup.pads[1])
 	end,
+	second_seat_can_pay_during_acceptance=function()
+		local m<const> = start(2,0x8080)
+		while m.tick<300 do match.advance(m,0) end
+		m.score.goals[0],m.score.minutes,m.score.seconds=1,0,0
+		local x<const>,y<const> = m.ball.x,m.ball.y
+		for i=1,168 do match.advance(m,0) end
+		match.advance(m,0x4040)
+		match.advance(m,0x80)
+		match.advance(m,0)
+		assert(m.credits==1 and m.result.director.current_id=='accepted')
+		match.advance(m,0x80)
+		assert(m.credits==1)
+		match.advance(m,0x8000)
+		assert(m.credits==0)
+		for i=1,196 do match.advance(m,0) end
+		assert(not m.result and m.phase==1 and m.teams[0].count==1 and m.teams[1].count==1)
+		assert(m.ball.x==x and m.ball.y==y and m.score.goals[0]==1)
+		assert(m.score.minutes==3 and m.score.seconds==0 and m.score.fraction==54)
+		m.score.minutes=0
+		match.advance(m,0)
+		assert(m.result.director.current_id=='time_up')
+	end,
 	away_port_pays_to_extend_a_versus_game=function()
 		local m<const> = start(2,0x8080)
 		while m.tick<300 do match.advance(m,0) end
 		m.score.goals[1]=1;m.score.minutes=0;m.score.seconds=0
 		match.advance(m,0)
 		for i=1,167 do match.advance(m,0) end
-		assert(m.result.scene==finish.offer)
+		assert(m.result.director.current_id=='offer')
 		match.advance(m,0x4000);match.advance(m,0x8000)
 		for i=1,202 do match.advance(m,0) end
 		assert(m.phase==1 and not m.result and m.credits==0 and m.score.goals[1]==1)

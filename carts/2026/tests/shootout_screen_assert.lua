@@ -1,5 +1,4 @@
 local start<const> = require('tests/cabinet_start').start
-local finish<const> = require('game/full_time')
 return {kind='integration',tests={
 	paid_kicks_and_keeper=function(t)
 		start(t)
@@ -8,7 +7,7 @@ return {kind='integration',tests={
 		m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=1;m.score.goals[1]=1
 		t:wait_until('continue',function() return m.result and m.result.sign end,350)
 		t:press('Digit5',3);t:press('Digit1',3)
-		t:wait_until('PK selection',function() return m.result.scene==finish.choice and m.result.age>=18 end,90)
+		t:wait_until('PK selection',function() return m.result.director.current_id=='choice' and m.result.age>=18 end,90)
 		t:press('KeyX',3)
 		t:wait_until('P1 shooter, CPU in goal',function() return m.shootout and m.shootout.age>=186 end,650)
 		t:capture('P1 kick and live strength meter')

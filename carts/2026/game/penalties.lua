@@ -6,7 +6,6 @@ local sample_sequence<const>: *word = apu.sample_sequence
 local music<const> = require('game/music')
 local stands<const> = require('game/stands')
 local library<const> = require('cartlib/fsm/library')
-local clock<const> = require('cartlib/clock')
 local series<const> = require('rules/shootout')
 local missed<const>,scored<const> = 2,3
 local shooter<const> = require('actors/footballer/penalty_kick')
@@ -37,6 +36,7 @@ local begin<const> = function(match,side)
 	local top<const>,bottom<const> = match.teams[first.side],match.teams[1-first.side]
 	local shootout<const> = {kicks=0,first_goals=0,second_goals=0,marks={},single_side=side,first_side=first.side,
 		first_port=first.port,paired=top.count==2,versus=bottom.first~=nil}
+	shootout.director=match.state_machines:get_machine('penalty_sequence')
 	match.shootout=shootout;setup(match,shootout)
 	-- 2cee4: only a first regulation kick waits 45 ticks for the field
 	-- transition. A paid series enters with bit 6 set and skips that wait.
@@ -208,7 +208,7 @@ end
 local advance<const> = function(match)
 	local kick<const> = match.shootout
 	kick.age=kick.age+1
-	match.state_machines:update_clock(clock.gameplay)
+	kick.director:update()
 	return kick.finished
 end
 

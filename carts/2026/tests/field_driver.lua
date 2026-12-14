@@ -1,4 +1,3 @@
-local finish<const> = require('game/full_time')
 
 -- A one-credit player. This fixture writes ONLY switch levels. No shortened
 -- clock, ball placement, score/RNG fixture, field constructor or direct calls
@@ -6,7 +5,7 @@ local finish<const> = require('game/full_time')
 local play<const> = function(m)
 	if m.phase==5 then
 		local f<const> = m.result
-		if f.scene==finish.opponent_select and f.stage==1 and f.timer==640 then return 16 end
+		if f.director.current_id=='opponent_select' and f.stage==1 and f.timer==640 then return 16 end
 		return 0
 	end
 	if m.phase==0 or m.phase==2 then return 0 end

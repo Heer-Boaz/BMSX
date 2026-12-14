@@ -1,16 +1,16 @@
 local start<const> = require('tests/cabinet_start').start
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
-local staff<const> = require('game/staff_roll')
 local finish<const> = require('game/full_time')
 
 local screen<const> = function(t,seed,kind)
 	start(t,true)
 	t:wait_until('live field',function() return tournament.current.phase==1 end,460)
 	local m<const> = field(cup.new(0x13,0,0),0xb,7,21,2,t)
-	m.phase=5;m.rng=seed;tournament.current.scene:dispose();tournament.current=m
-	local f<const> = {age=0,scene=finish.credits_roll,paid=0,portrait=-1}
-	m.result=f;staff.begin(m,f)
+	m.rng=seed;tournament.current.scene:dispose();tournament.current=m
+	finish.begin(m)
+	m.state_machines:transition_to('full_time:/credits_roll')
+	local f<const> = m.result
 	assert(f.ending==kind)
 	for _,age in ipairs({340,900,1500,2400,kind==2 and 3300 or (kind==1 and 2529 or 2656),kind==2 and 3660 or 3300,5170}) do
 		-- Leave all framebuffer and DMA ownership with the cartridge, including

@@ -7,7 +7,6 @@ local rom<const> = require('bmsx/assets')
 local vblank<const> = require('cartlib/gx/vblank')
 local session<const> = require('game/session')
 local cabinet<const> = require('game/cabinet')
-local results<const> = require('game/full_time')
 local buttons<const>: *u8 = rom.bin_ic_test_buttons_addr
 rodata expected: u32[] = {
 	0x32836b14, 0x03349e8a, 0x90d8ddfc, 0x0ac791af, 0xb2a3c545, 0xe95f7c2c, 0x98e6982f, 0xae723c2a,
@@ -48,7 +47,7 @@ for tick=1,rom.bin_ic_test_buttons_len do
 			digest=(((digest~player.x)*16777619~player.y)*16777619~player.facing)*16777619
 			digest=(((digest~player.graphic)*16777619~player.layer2)*16777619~player.layer3)*16777619
 		end
-		if match.phase==5 and match.result.scene==results.qualified and match.round~=wins then
+		if match.phase==5 and match.result.director.current_id=='qualified' and match.round~=wins then
 			assert(match.round==wins+1 and score.goals[0]>score.goals[1])
 			wins=match.round
 		end

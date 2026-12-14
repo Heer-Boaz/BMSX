@@ -1,7 +1,6 @@
 local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local board<const> = require('content/selection')
-local finish<const> = require('game/full_time')
 local figures<const> = {
 	{image=rom.image_result_player_1_addr,x=32,w=208,h=208},
 	{image=rom.image_result_player_2_addr,x=40,w=240,h=224},
@@ -47,17 +46,17 @@ end
 
 local draw<const> = function(batch,match)
 	local f<const>,s<const>,round<const> = match.result,match.score,match.round
-	local result<const> = f.scene==finish.qualified
+	local scene<const> = f.director.current_id
 	local reveal<const> = f.reveal
 	if reveal>0 then
 		images.panel(batch,(round==1 or round==5) and rom.image_result_opening_addr or rom.image_result_round_addr,0,0,320,224,0,nil,nil,reveal)
 	end
 	local figure<const> = figures[(round-1)%4+1]
 	images.panel(batch,figure.image,figure.x-f.player_x//65536,0,figure.w,figure.h,0)
-	if f.scene==finish.opponent_select then opponent(batch,f)
-	elseif f.scene==finish.champion then
+	if scene=='opponent_select' then opponent(batch,f)
+	elseif scene=='champion' then
 		images.panel(batch,rom.image_announce_champion_addr,f.caption_x,16,256,192,0)
-	elseif result then
+	elseif scene=='qualified' then
 		for i=1,#f.panels do
 			local panel<const> = f.panels[i]
 			if panel.visible then
