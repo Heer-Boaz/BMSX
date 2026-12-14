@@ -67,15 +67,15 @@ local room_visible_mode_events<const> = {
 	'player.shrine_overlay_exit',
 	'player.world_emerge',
 }
-local room_tile_visibility_on<const> = {}
+local room_tile_visibility_listeners<const> = {}
 for i = 1, #room_hidden_mode_events do
-	room_tile_visibility_on[room_hidden_mode_events[i]] = {
+	room_tile_visibility_listeners[room_hidden_mode_events[i]] = {
 		emitter = 'd',
 		go = '/tile_visibility/hidden',
 	}
 end
 for i = 1, #room_visible_mode_events do
-	room_tile_visibility_on[room_visible_mode_events[i]] = {
+	room_tile_visibility_listeners[room_visible_mode_events[i]] = {
 		emitter = 'd',
 		go = '/tile_visibility/visible',
 	}
@@ -508,7 +508,7 @@ end
 local define_room_fsm<const> = function()
 	fsm_library.register('room', {
 		initial = 'tile_visibility',
-		on = {
+		listen = {
 			['room.switched'] = {
 				emitter = 'pietolon',
 				go = function(self)
@@ -521,7 +521,7 @@ local define_room_fsm<const> = function()
 				-- A room is presentable as soon as it is constructed, including
 				-- while paused. Modal flow events explicitly hide/reveal it.
 				initial = 'visible',
-				on = room_tile_visibility_on,
+				listen = room_tile_visibility_listeners,
 				states = {
 					hidden = {
 						entering_state = room_object.hide_room_tiles,

@@ -427,7 +427,7 @@ local define_director_fsm<const> = function()
 		},
 		initial = 'boot',
 		-- Root handlers own game-flow requests that apply from every director state.
-		on = {
+		listen = {
 			['enter_world_start'] = {
 				emitter = 'pietolon',
 				go = '/world_transition/enter',
@@ -478,7 +478,7 @@ local define_director_fsm<const> = function()
 					self:set_active_space('main')
 					self:emit('room')
 				end,
-				on = {
+				listen = {
 					-- LITHOGRAPH — room-local. Handled here (not on root) because
 					-- lithographs are only reachable from the room state via
 					-- a tile interaction in 'pietolon'.
@@ -514,7 +514,7 @@ local define_director_fsm<const> = function()
 				},
 			},
 			daemon_defeated = {
-				on = {
+				listen = {
 					['daemon.death_complete'] = {
 						emitter = false,
 						go = '/daemon_key',
@@ -522,7 +522,7 @@ local define_director_fsm<const> = function()
 				},
 			},
 			daemon_key = {
-				on = {
+				listen = {
 					['item.picked'] = {
 						emitter = 'pietolon',
 						go = function(_self, _state, event)
@@ -561,7 +561,7 @@ local define_director_fsm<const> = function()
 				states = {
 					enter = {
 						entering_state = director.begin_world_transition,
-						on = {
+						listen = {
 							['world_banner_requested'] = function(self, _state, event)
 								self.banner_world_number = event.world_number
 								return '/world_transition/world_prewait'
@@ -570,7 +570,7 @@ local define_director_fsm<const> = function()
 					},
 					leave = {
 						entering_state = director.begin_world_transition,
-						on = {
+						listen = {
 							['room.switched'] = {
 								emitter = 'pietolon',
 								go = '/world_transition/castle_emerge_showing',
@@ -591,7 +591,7 @@ local define_director_fsm<const> = function()
 						},
 					},
 					world_showing = {
-						on = {
+						listen = {
 							[banner_world_show_event] = function(self)
 								self:enter_transition('transition', self:banner_lines('world_banner', self.banner_world_number))
 							end,
@@ -610,7 +610,7 @@ local define_director_fsm<const> = function()
 						tags = { 'd.bt' },
 					},
 					castle_emerge_showing = {
-						on = {
+						listen = {
 							[banner_castle_show_event] = function(self)
 								self:enter_transition('transition', self:banner_lines('castle_banner', 0))
 							end,
@@ -632,7 +632,7 @@ local define_director_fsm<const> = function()
 						entering_state = function(self)
 							self:set_active_space('main')
 						end,
-						on = {
+						listen = {
 							['world_emerge_done'] = {
 								emitter = 'pietolon',
 								go = '/world_transition/room_switch_wait_visible',
@@ -674,7 +674,7 @@ local define_director_fsm<const> = function()
 						entering_state = function(self)
 							self:set_active_space('main')
 						end,
-						on = {
+						listen = {
 							['shrine_overlay_requested'] = function(self, _state, event)
 								self.shrine_text_lines = event.lines
 								return '/shrine/overlay'
@@ -699,7 +699,7 @@ local define_director_fsm<const> = function()
 							self:set_active_space('main')
 							self:emit('player.shrine_overlay_exit')
 						end,
-						on = {
+						listen = {
 							['shrine_exit_done'] = '/room',
 						},
 					},
@@ -761,7 +761,7 @@ local define_director_fsm<const> = function()
 									},
 								},
 							},
-							on = {
+							listen = {
 								[item_screen_halo_request_event] = function(self)
 									self:emit('player.halo_trigger')
 								end,
@@ -819,7 +819,7 @@ local define_director_fsm<const> = function()
 					end,
 			},
 			castle_halo_banner = {
-				on = {
+				listen = {
 					[banner_castle_show_event] = function(self)
 						self:enter_transition('transition', self:banner_lines('castle_banner', 0))
 					end,
@@ -929,7 +929,7 @@ local define_director_fsm<const> = function()
 			},
 			intro = {
 				entering_state = director.enter_intro,
-				on = {
+				listen = {
 					['intro_done'] = {
 						emitter = 'intro',
 						go = '/story',
@@ -938,7 +938,7 @@ local define_director_fsm<const> = function()
 			},
 			story = {
 				entering_state = director.enter_story,
-				on = {
+				listen = {
 					['story_done'] = {
 						emitter = 'narrative',
 						go = '/title_screen',
@@ -950,7 +950,7 @@ local define_director_fsm<const> = function()
 					self:set_active_space('title')
 					self:emit('title')
 				end,
-				on = {
+				listen = {
 					['title_screen_done'] = {
 						emitter = 'title_screen',
 						go = '/title_start_wait',
@@ -987,7 +987,7 @@ local define_director_fsm<const> = function()
 						exiting_state = director.end_victory_dance,
 						states = {
 							running = {
-								on = {
+								listen = {
 									['victory_dance_visual_done'] = {
 										emitter = 'pietolon',
 										go = '/game_completion/victory_dance/waiting_audio',
@@ -999,7 +999,7 @@ local define_director_fsm<const> = function()
 								},
 							},
 							waiting_audio = {
-								on = {
+								listen = {
 									['victory_dance_done'] = {
 										emitter = 'd',
 										go = '/game_completion/room_curtain',
@@ -1007,7 +1007,7 @@ local define_director_fsm<const> = function()
 								},
 							},
 							waiting_visual = {
-								on = {
+								listen = {
 									['victory_dance_visual_done'] = {
 										emitter = 'pietolon',
 										go = '/game_completion/room_curtain',
@@ -1039,7 +1039,7 @@ local define_director_fsm<const> = function()
 					},
 					end_demo = {
 						entering_state = director.enter_end_demo,
-						on = {
+						listen = {
 							['end_demo_done'] = {
 								emitter = 'd',
 								go = '/game_completion/end_demo_curtain',
@@ -1063,7 +1063,7 @@ local define_director_fsm<const> = function()
 					},
 					epilogue = {
 						entering_state = director.enter_epilogue,
-						on = {
+						listen = {
 							['epilogue_done'] = {
 								emitter = 'narrative',
 								go = '/title_screen',
@@ -1073,7 +1073,7 @@ local define_director_fsm<const> = function()
 				},
 			},
 			death = {
-				on = { ['death_done'] = '/death_curtain' },
+				listen = { ['death_done'] = '/death_curtain' },
 			},
 			death_curtain = {
 				entering_state = director.begin_curtain,

@@ -130,7 +130,7 @@ function ui:hide_hud()
 end
 
 local define_ui_fsm<const> = function()
-	local on<const> = {
+	local listeners<const> = {
 		['room'] = {
 			emitter = 'd',
 			go = '/active',
@@ -153,7 +153,7 @@ local define_ui_fsm<const> = function()
 		},
 	}
 	for i = 1, #hud_hidden_events do
-		on[hud_hidden_events[i]] = {
+		listeners[hud_hidden_events[i]] = {
 			emitter = 'd',
 			go = '/hidden',
 		}
@@ -180,7 +180,7 @@ local define_ui_fsm<const> = function()
 				autoplay = false,
 			},
 		},
-		on = on,
+		listen = listeners,
 		states = {
 			active = {
 				entering_state = ui.show_hud,

@@ -19,7 +19,7 @@ end
 local define_end_demo_fsm<const> = function()
 	fsm_library.register('end_demo', {
 		initial = 'active',
-		on = {
+		listen = {
 			['end_demo'] = {
 				emitter = 'd',
 				go = function()

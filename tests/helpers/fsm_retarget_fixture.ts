@@ -11,7 +11,7 @@ const BRANCH = `local branch<const> = {
 	states = {
 		idle = {
 			update = callback,
-			on = {
+			listen = {
 				direct = ( --[[direct path]] '../active'),
 				wrapped = { emitter = false, go = ( --[[wrapped path]] '../active') },
 				aliased = alias,
@@ -40,7 +40,7 @@ local choose<const> = function(owner)
 end
 machines.register('fixture.execution', {
 	initial = 'idle',
-	on = { choose = { emitter = false, go = choose } },
+	listen = { choose = { emitter = false, go = choose } },
 	states = {
 		idle = { exiting_state = function(owner) owner.exits = owner.exits + 1 end },
 		active = {},
@@ -115,7 +115,7 @@ local register_machines<const> = function()
 	local choose<const> = ${CART_CALLBACK}
 	local blueprint<const> = {
 		initial = 'idle',
-		on = { choose = { emitter = false, go = choose } },
+		listen = { choose = { emitter = false, go = choose } },
 		states = {
 			idle = { exiting_state = function(owner) owner.exits = owner.exits + 1 end },
 			active = {},

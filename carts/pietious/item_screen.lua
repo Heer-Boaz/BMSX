@@ -106,7 +106,7 @@ function item_screen:shift_secondary_weapon_selection(direction)
 end
 
 local define_item_screen_fsm<const> = function()
-	local open_on<const> = {
+	local open_listeners<const> = {
 		['item_screen.blink_toggle'] = function(self)
 			local selector<const> = self.members.selector.sprite_component
 			selector.visible = not selector.visible
@@ -114,7 +114,7 @@ local define_item_screen_fsm<const> = function()
 		end,
 	}
 	for i = 1, #item_screen_mode_exit_events do
-		open_on[item_screen_mode_exit_events[i]] = {
+		open_listeners[item_screen_mode_exit_events[i]] = {
 			emitter = 'd',
 			go = '/closed',
 		}
@@ -123,7 +123,7 @@ local define_item_screen_fsm<const> = function()
 		initial = 'closed',
 		states = {
 			closed = {
-				on = {
+				listen = {
 					['item'] = {
 						emitter = 'd',
 						go = '/open',
@@ -155,7 +155,7 @@ local define_item_screen_fsm<const> = function()
 						},
 					},
 				},
-				on = open_on,
+				listen = open_listeners,
 				input_event_handlers = {
 					{
 						pattern = 'right[jp]',

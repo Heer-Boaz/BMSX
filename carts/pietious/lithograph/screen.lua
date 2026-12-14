@@ -19,7 +19,7 @@ end
 local define_lithograph_screen_fsm<const> = function()
 	fsm_library.register('lithograph_screen', {
 		initial = 'active',
-		on = {
+		listen = {
 			['lithograph'] = {
 				emitter = 'd',
 				go = function(self, _state, event)

@@ -137,7 +137,7 @@ function title_screen:ctor()
 	self.sparkle_sprite:set_enabled(false)
 end
 
-local build_title_root_on<const> = function(show_path)
+local build_title_listeners<const> = function(show_path)
 	local on<const> = {
 		['title'] = {
 			emitter = 'd',
@@ -157,7 +157,7 @@ end
 local define_title_screen_fsm<const> = function()
 	fsm_library.register('title_screen', {
 		initial = 'hidden',
-		on = build_title_root_on('/idle'),
+		listen = build_title_listeners('/idle'),
 		states = {
 			hidden = {},
 			idle = {

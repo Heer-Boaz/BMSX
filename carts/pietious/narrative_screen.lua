@@ -80,7 +80,7 @@ end
 local define_narrative_screen_fsm<const> = function()
 	fsm_library.register('narrative_screen', {
 		initial = 'hidden',
-		on = {
+		listen = {
 			['story'] = {
 				emitter = 'd',
 				go = '/story',
@@ -116,7 +116,7 @@ local define_narrative_screen_fsm<const> = function()
 				},
 				states = {
 					active = {
-						on = {
+						listen = {
 							['narrative.story.reached_end'] = request_story_finish,
 						},
 						input_event_handlers = {
@@ -146,7 +146,7 @@ local define_narrative_screen_fsm<const> = function()
 				},
 				states = {
 					active = {
-						on = {
+						listen = {
 							['narrative.epilogue.reached_end'] = request_epilogue_finish,
 						},
 						input_event_handlers = {

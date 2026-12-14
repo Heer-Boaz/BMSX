@@ -34,7 +34,7 @@ local define_fsm<const> = function()
 
 	fsm_library.register(portrait_fsm_id, {
 		initial = 'intro',
-		on = {
+		listen = {
 			[quiz.intro_presented_event] = {
 				emitter = quiz.controller_instance_id,
 				go = '/intro',
@@ -56,7 +56,7 @@ local define_fsm<const> = function()
 				end,
 			},
 			question = {
-				on = {
+				listen = {
 					[quiz.question_presented_event] = {
 						emitter = quiz.controller_instance_id,
 						go = function(self, _state, question)

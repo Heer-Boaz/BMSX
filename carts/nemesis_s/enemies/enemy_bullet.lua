@@ -121,7 +121,7 @@ local define_fsm<const> = function()
 		states = {
 			flying = {
 				update = enemy_bullet.update_flying,
-				on = {
+				listen = {
 					['overlap.begin'] = sprite_object.mark_for_disposal,
 				},
 			},

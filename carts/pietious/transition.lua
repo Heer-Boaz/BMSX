@@ -24,7 +24,7 @@ function transition:ctor()
 end
 
 local define_transition_fsm<const> = function()
-	local on<const> = {
+	local listeners<const> = {
 		transition = {
 			emitter = 'd',
 			go = function(self, _state, lines)
@@ -42,9 +42,9 @@ local define_transition_fsm<const> = function()
 		},
 	}
 	for i = 1, #clear_events do
-		on[clear_events[i]] = { emitter = 'd', go = transition.hide_captions }
+		listeners[clear_events[i]] = { emitter = 'd', go = transition.hide_captions }
 	end
-	fsm_library.register('transition', { initial = 'active', on = on, states = { active = {} } })
+	fsm_library.register('transition', { initial = 'active', listen = listeners, states = { active = {} } })
 end
 
 local register_transition_definition<const> = function()

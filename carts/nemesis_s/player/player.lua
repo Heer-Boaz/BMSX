@@ -1400,7 +1400,7 @@ local define_player_fsm<const> = function()
 			active = {
 				initial = 'flying',
 				tags = { active_state_tag },
-				on = {
+				listen = {
 					['overlap.begin'] = player.on_body_overlap,
 				},
 				states = {

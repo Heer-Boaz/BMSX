@@ -9,7 +9,7 @@ import { activeLintRules, pushIssue } from './impl/support/lint_context';
 export const crossObjectStateEventRelayPatternRule = defineLintRule('cart', 'cross_object_state_event_relay_pattern');
 
 const CROSS_OBJECT_STATE_EVENT_RELAY_MESSAGE =
-	'Cross-object dispatch_state_event relay with dynamic event names is forbidden. Keep event ownership local and model transitions via FSM events/on maps.';
+	'Cross-object dispatch_state_event relay with dynamic event names is forbidden. Keep event ownership local and model transitions via FSM listen maps.';
 
 export function lintCrossObjectStateEventRelayPattern(expression: CallExpression, lint: CartLintContext): void {
 	if (activeLintRules.has(forbiddenDispatchPatternRule.name)) {

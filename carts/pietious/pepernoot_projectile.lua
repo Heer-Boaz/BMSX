@@ -53,7 +53,7 @@ end
 local define_pepernoot_projectile_fsm<const> = function()
 	fsm_library.register('pepernoot_projectile', {
 		initial = 'active',
-		on = {
+		listen = {
 			['tilecollision.begin'] = world_object.mark_for_disposal,
 			['overlap.begin'] = function(self, _state, event)
 				if event.other_layer ~= collision_enemy_layer then

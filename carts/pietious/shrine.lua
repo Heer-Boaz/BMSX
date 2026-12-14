@@ -28,7 +28,7 @@ setmetatable(room_shrine, { __index = sprite_object })
 local define_shrine_fsm<const> = function()
 	fsm_library.register('shrine', {
 		initial = 'active',
-		on = {
+		listen = {
 			['shrine'] = {
 				emitter = 'd',
 				go = function(self, _state, event)

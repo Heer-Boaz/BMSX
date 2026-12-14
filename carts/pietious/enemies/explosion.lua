@@ -77,7 +77,7 @@ local define_enemy_explosion_fsm<const> = function()
 			},
 		},
 		initial = 'animating',
-		on = {
+		listen = {
 		},
 		states = {
 			animating = {

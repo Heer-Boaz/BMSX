@@ -435,7 +435,7 @@ end
 local define_fsm<const> = function()
 	fsm_library.register(ids_moon_fsm, {
 		initial = 'active',
-		on = {
+		listen = {
 			[defeated_event] = '/dying/wait_for_explosion',
 		},
 		states = {
