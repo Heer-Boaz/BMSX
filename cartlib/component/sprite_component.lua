@@ -21,7 +21,7 @@ function sprite_component.new(owner, configuration, id_local, defaults)
 	self.flip_v = flip_v or false
 	local imgid = input.imgid
 	if imgid == nil and defaults then imgid = defaults.imgid end
-	self:_bind_image(imgid)
+	self:set_imgid(imgid)
 	local region<const> = input.region or (defaults and defaults.region)
 	if region ~= nil then
 		self:set_region(region.x, region.y, region.width, region.height)
@@ -37,8 +37,8 @@ function sprite_component.factory(definition)
 	end
 end
 
--- Animation frames have already been admitted to the collider as a set.
-function sprite_component:_bind_image(imgid)
+function sprite_component:set_imgid(imgid)
+	if self.imgid == imgid then return false end
 	self.imgid = imgid
 	if imgid then
 		if self.region_width ~= nil then
@@ -61,15 +61,6 @@ end
 function sprite_component:source_height()
 	local source<const>: *gx_image = self.imgid
 	return source and (source.size >> 16) or 0
-end
-
-function sprite_component:set_imgid(imgid)
-	if self.imgid == imgid then
-		return false
-	end
-	local collider<const> = self._collider
-	if collider ~= nil then collider:admit_sprite_image(imgid) end
-	return self:_bind_image(imgid)
 end
 
 -- A sprite region retains raw source coordinates on the visual component and

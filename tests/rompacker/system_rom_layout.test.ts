@@ -1,3 +1,4 @@
+import { encodeCollisionShapeVariants } from '../../toolchain/ts/rompack/collision_shape_codec';
 import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -30,10 +31,11 @@ for (const optLevel of [3] as const) for (const debug of [false, true])
 	test(`compact system ROM executes final asset-address relocations (${debug ? 'debug' : 'release'} O${optLevel})`, async t => {
 		const directory = await mkdtemp(join(tmpdir(), 'bmsx-compact-system-'));
 		afterTest(t, () => rm(directory, { recursive: true, force: true }));
+		const box = { bounds: { left: 0, top: 0, right: 5, bottom: 3 } };
 		const sprite = { type: 'image' as const, resid: 'tile-high',
 			imgmeta: { width: 5, height: 3, texture_u: 221, texture_v: 40, gx_source_x: 989, gx_source_y: 1000 },
-			collision_bin_buffer: Buffer.from([8, 7, 6, 5]) };
-		const entry = source.replace('return *p,', 'local image<const>: *word = assets.image_tile_high_addr\nreturn image[6], image[7], image[4], *p,');
+			collision_bin_buffer: encodeCollisionShapeVariants({ original: box, fliph: box, flipv: box, fliphv: box }) };
+		const entry = source.replace('return *p,', 'local image<const>: *word = assets.image_tile_high_addr\nreturn image[6], image[7], image[4], assets.image_geometry_bytes, *p,');
 		const built = buildRomBlua32Tail([probe, sprite, { type: 'lua', resid: 'entry', program_module: true,
 			source_path: 'entry.lua', buffer: Buffer.from(entry) }], { domain: 'system',
 			generatedLuaModules: [], publicModules: [], ramByteCount: RAM_BYTES, optLevel,
@@ -51,7 +53,7 @@ for (const optLevel of [3] as const) for (const debug of [false, true])
 		const tile = index.entries.find(item => item.resid === sprite.resid)!;
 		// In particular, never round the low UV through a decimal Float literal.
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [
-			valueInteger(0xe8e1e8dd), valueInteger(0xeae1eadd), valueInteger(tile.collision_bin_start!),
+			valueInteger(0xe8e1e8dd), valueInteger(0xeae1eadd), valueInteger(tile.collision_bin_start!), valueInteger(64),
 			valueInteger(0x12345678), valueInteger(payload.start),
 		]);
 	});

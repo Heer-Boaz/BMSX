@@ -4,6 +4,24 @@ local image<const> = require('cartlib/gx/image')
 local gp0<const> = require('cartlib/gx/gp0')
 local visual2d<const> = require('cartlib/component/visual_2d_component')
 local collision_storage<const> = require('collision_storage')
+rodata mill_sails: word[] = {
+	rom.collision_shape_molenslag_s00_wiek_addr,
+	rom.collision_shape_molenslag_s01_wiek_addr,
+	rom.collision_shape_molenslag_s02_wiek_addr,
+	rom.collision_shape_molenslag_s03_wiek_addr,
+	rom.collision_shape_molenslag_s04_wiek_addr,
+	rom.collision_shape_molenslag_s05_wiek_addr,
+	rom.collision_shape_molenslag_s06_wiek_addr,
+	rom.collision_shape_molenslag_s07_wiek_addr,
+	rom.collision_shape_molenslag_s08_wiek_addr,
+	rom.collision_shape_molenslag_s09_wiek_addr,
+	rom.collision_shape_molenslag_s10_wiek_addr,
+	rom.collision_shape_molenslag_s11_wiek_addr,
+	rom.collision_shape_molenslag_s12_wiek_addr,
+	rom.collision_shape_molenslag_s13_wiek_addr,
+	rom.collision_shape_molenslag_s14_wiek_addr,
+	rom.collision_shape_molenslag_s15_wiek_addr,
+}
 local collider<const> = require('cartlib/collision/collider_2d_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
@@ -81,7 +99,7 @@ function molen:show_pose()
             local index<const> = direction(self.step,blade)+1
             local shape<const> = art.shapes[index]
             local part<const> = self.blades[blade]
-            part:set_shape_asset(collision_storage.mill_sails[index])
+            part:set_shape_asset(mill_sails[index - 1])
             part:set_local_origin(shape.x,shape.y)
         end
     end
@@ -218,7 +236,7 @@ function molen.register()
     }
     for blade=1,4 do
         components[#components+1]=collider.factory({id_local=blade+1,geometry_pool=collision_storage.actor,
-            shape_asset=collision_storage.mill_sails[1],layer=collision_enemy_layer,mask=collision_enemy_mask})
+            shape_asset=mill_sails[0],layer=collision_enemy_layer,mask=collision_enemy_mask})
     end
     components[#components+1]=follower.new
     components[#components+1]=fsm_component.factory({mill_fsm_id})

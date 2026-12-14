@@ -1,9 +1,9 @@
+local assets<const> = require('bmsx/assets')
 local affine2<const> = require('cartlib/math/affine2')
 local hierarchy<const> = require('cartlib/world/spatial_hierarchy')
 local base_component<const> = require('cartlib/component/base_component')
 local sprite_component<const> = require('cartlib/component/sprite_component')
 local collision_shape<const> = require('cartlib/collision/collision_shape')
-local sprite_shape<const> = require('cartlib/collision/sprite_shape')
 local geometry_pool<const> = require('cartlib/collision/geometry_pool')
 local shape_geometry<const> = require('cartlib/collision/shape_geometry')
 local shallow_copy<const> = table.copy
@@ -44,19 +44,17 @@ function collider_2d_component:resolve_pose()
 	return self
 end
 
+-- A translated shape already is a valid GEO input in ROM. Only a
+-- non-identity basis needs a retained writable projection.
 local resolve_asset<const> = function(self)
-	local source<const> = self.shape_ref
-	if self._translation_only then return source end
-	if self._geometry_source ~= source or self._geometry_dirty then
-		shape_geometry.write(source, self._geometry_address, self.wxx, self.wxy, self.wyx, self.wyy)
-		self._geometry_source = source
-		self._geometry_dirty = false
+	local source
+	local sprite<const> = self.sprite
+	if sprite ~= nil then
+		local image<const>: *gx_image = sprite.imgid
+		source = collision_shape.select(image.collision, sprite.flip_h, sprite.flip_v)
+	else
+		source = self.shape_ref
 	end
-	return self._geometry_address
-end
-
-local resolve_sprite<const> = function(self)
-	local source<const> = sprite_shape.select(self, self.sprite)
 	if self._translation_only then return source end
 	if self._geometry_source ~= source or self._geometry_dirty then
 		shape_geometry.write(source, self._geometry_address, self.wxx, self.wxy, self.wyx, self.wyy)
@@ -163,26 +161,19 @@ function collider_2d_component.factory(definition)
 	end
 end
 
-function collider_2d_component:admit_sprite_image(image_id)
-	local binding<const> = sprite_shape.image(image_id)
-	if binding.bytes > self.geometry_pool.slot_bytes then error('sprite image exceeds the admitted collider geometry slot') end
-	self._sprite_image_id = nil
-end
-
 function collider_2d_component:set_sprite(sprite)
 	if self.sprite == sprite then return self end
 	if sprite ~= nil then
 		if sprite._collider ~= nil and sprite._collider ~= self then error('sprite geometry already belongs to another collider binding') end
-		self:reserve_geometry(sprite_shape.admit(sprite))
+		self:reserve_geometry(assets.image_geometry_bytes)
 	end
 	local previous<const> = self.sprite
 	if previous ~= nil then previous._collider = nil end
 	self.sprite = sprite
-	self._sprite_image_id = nil
 	if sprite == nil then return self end
 	sprite._collider = self
 	self._shape_asset = nil
-	self._resolve_geometry = resolve_sprite
+	self._resolve_geometry = resolve_asset
 	return self
 end
 
@@ -204,20 +195,17 @@ end
 
 function collider_2d_component:set_shape_asset(asset_address)
 	if self._shape_asset == asset_address then return self end
-	local binding<const> = collision_shape.bind(asset_address)
-	self:reserve_geometry(binding.bytes)
+	local variants<const>: *geo_collision_variant_header = asset_address
+	self:reserve_geometry(variants.output_bytes)
 	self:set_sprite(nil)
 	self._shape_asset = asset_address
-	self._shape_binding = binding
-	self.shape_ref = binding.original
+	self.shape_ref = asset_address + variants.original_offset
 	self._resolve_geometry = resolve_asset
 	return self
 end
 
 function collider_2d_component:set_shape_flip(flip_h, flip_v)
-	local binding<const> = self._shape_binding
-	if flip_h then self.shape_ref = flip_v and binding.fliphv or binding.fliph
-	else self.shape_ref = flip_v and binding.flipv or binding.original end
+	self.shape_ref = collision_shape.select(self._shape_asset, flip_h, flip_v)
 	return self
 end
 

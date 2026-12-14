@@ -12,6 +12,7 @@ export type RomAssetSymbol = {
 	offset: number;
 	address: number;
 	byteLength: number;
+	geometryBytes?: number;
 	audio?: AudioMeta;
 	image?: ImgMeta;
 	imageName?: string;
@@ -78,6 +79,7 @@ export function collectRomAssetSymbols(
 		const end = asset.imgmeta ? asset.collision_bin_end! : asset.end!;
 		symbols.push({
 			name,
+			geometryBytes: asset.geometryBytes,
 			audio: asset.audiometa,
 			image: asset.imgmeta,
 			imageName: asset.imgmeta ? base : undefined,
@@ -97,15 +99,20 @@ export function buildRomAssetSymbolModuleSourceFromSymbols(symbols: ReadonlyArra
 	const lines = ['module<const>', 'local assets<const> = {'];
 	// A source relink sees TOC order, not scan order. Keep the same indices
 	// as AEM cooking; event merge precedence follows the physical TOC.
+	let imageGeometryBytes = 0, shapeGeometryBytes = 0;
 	const audio = new Map<string, RomAssetSymbol>();
 	const maps: Array<AssetToken & { name: string }> = [];
 	for (const symbol of symbols) {
 		const name = symbol.name;
+		if (symbol.geometryBytes !== undefined) {
+			if (symbol.image) imageGeometryBytes = Math.max(imageGeometryBytes, symbol.geometryBytes);
+			else shapeGeometryBytes = Math.max(shapeGeometryBytes, symbol.geometryBytes);
+		}
 		lines.push(`	${name}_addr = ${symbol.address},`, `	${name}_len = ${symbol.byteLength},`);
 		if (symbol.assetType === 'aem') maps.push({ ...hashAssetId(symbol.assetId), name });
 		if (symbol.assetType === 'audio') audio.set(symbol.assetId, symbol);
 	}
-	lines.push('}');
+	lines.push(`	image_geometry_bytes = ${imageGeometryBytes},`, `	shape_geometry_bytes = ${shapeGeometryBytes},`, '}');
 	emitGxRecords(symbols, lines);
 	// References go through the exported table so the same link expression
 	// patches both ordinary operands and words in these spans.

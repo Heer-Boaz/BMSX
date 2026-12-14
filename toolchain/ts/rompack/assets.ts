@@ -92,6 +92,7 @@ export type RomAsset = Omit<RomTocEntry, 'id_token_lo' | 'id_token_hi' | 'progra
 	buffer?: Uint8Array;
 	model_texture_buffer?: Uint8Array;
 	collision_bin_buffer?: Uint8Array;
+	geometryBytes?: number;
 	imgmeta?: ImgMeta;
 	texturemeta?: TextureMeta;
 	audiometa?: AudioMeta;

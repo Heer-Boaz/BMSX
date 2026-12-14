@@ -1,3 +1,5 @@
+import { readLE32 } from '../../../machine/ts/common/endian';
+import { GEO_COLLISION_OUTPUT_BYTES_OFFSET } from './collision_shape_codec';
 import type {
 	AudioMeta,
 	ImgMeta,
@@ -47,6 +49,8 @@ async function loadRomAssetListFromHeader(
 
 	for (const asset of entryList) {
 		asset.payload_id = domain;
+		if (asset.type === 'collision_shape') asset.geometryBytes = readLE32(rom, asset.start! + GEO_COLLISION_OUTPUT_BYTES_OFFSET);
+		if (asset.type === 'image' && asset.collision_bin_start !== undefined) asset.geometryBytes = readLE32(rom, asset.collision_bin_start + GEO_COLLISION_OUTPUT_BYTES_OFFSET);
 		if (asset.metabuffer_start != null && asset.metabuffer_end != null) {
 			const metaStart = asset.metabuffer_start;
 			const metaEnd = asset.metabuffer_end;

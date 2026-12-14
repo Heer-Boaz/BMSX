@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-	decodeCollisionShapeVariant,
+	decodeCollisionShapeVariant, GEO_COLLISION_OUTPUT_BYTES_OFFSET,
 	encodeCollisionShapeVariants,
 	type CollisionShapeVariant,
 	type CollisionShapeVariants,
@@ -26,6 +26,8 @@ test('compound collision variants preserve their distinct bounds and mixed descr
 	const allocation = new Uint8Array(encoded.length + 19).fill(0xa5);
 	allocation.set(encoded, 7);
 	const bytes = allocation.subarray(7, 7 + encoded.length);
+	// Parent descriptor/bounds, two expanded boxes and a triangle.
+	assert.equal(new DataView(bytes.buffer, bytes.byteOffset).getUint32(GEO_COLLISION_OUTPUT_BYTES_OFFSET, true), 32 + 64 + 56 + 64);
 	const before = allocation.slice();
 	for (const name of variantNames) assert.deepEqual(decodeCollisionShapeVariant(bytes, name), variants[name]);
 	assert.deepEqual(decodeCollisionShapeVariant(bytes), variants.original);

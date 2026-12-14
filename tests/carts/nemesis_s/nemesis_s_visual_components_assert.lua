@@ -40,7 +40,7 @@ return {
 				assert(not animation.enabled,
 				'the dormant flash animation entered retained render or tick storage')
 				snowman.state_machines:transition_to('/ready_to_fire')
-				assert(animation.enabled and animation.frame_index == 1 and animation.frame_count == 2
+				assert(animation.enabled and animation.frame_index == 1
 					and animation.imgid == assets.image_schoorsteen_flash_1_addr,
 				'flash activation did not restart and admit its animated sprite')
 				test.snowman = snowman

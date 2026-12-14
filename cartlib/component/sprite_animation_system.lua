@@ -18,18 +18,19 @@ function sprite_animation_system.update(delta_time)
 			component.elapsed_ms = elapsed
 		else
 			component.elapsed_ms = elapsed - elapsed_frames * frame_duration
+			local sequence<const> = component.sequence
 			local frame_index = component.frame_index + elapsed_frames
-			if frame_index > component.frame_count then
-				if component.loop then
-					frame_index = ((frame_index - 1) % component.frame_count) + 1
+			if frame_index > sequence.frame_count then
+				if sequence.loop then
+					frame_index = ((frame_index - 1) % sequence.frame_count) + 1
 				else
-					frame_index = component.frame_count
+					frame_index = sequence.frame_count
 					component:deactivate()
 				end
 			end
 			component.frame_index = frame_index
-			local frames<const>: *word = component.frames
-			component:_bind_image(frames[frame_index - 1])
+			local frames<const>: *word = sequence.frames
+			component:set_imgid(frames[frame_index - 1])
 		end
 	end
 end

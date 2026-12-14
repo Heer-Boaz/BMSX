@@ -22,23 +22,6 @@ struct collider_geo_vertex
 	y: f32
 end
 
-local piece_bytes<const> = function(address)
-	local shape<const>: *collider_geo_shape = address
-	return shape->kind == 1 and 64 or 32 + shape->count * 8
-end
-
-function shape_geometry.measure(address)
-	local shape<const>: *collider_geo_shape = address
-	if shape->kind ~= 4 then return piece_bytes(address) end
-	local count<const> = shape->count
-	local pieces<const> = address + shape->data_offset
-	local bytes = 32
-	for index = 0, count - 1 do
-		bytes = bytes + piece_bytes(pieces + index * 16)
-	end
-	return bytes
-end
-
 local finish_piece<const> = function(descriptor_address, bounds_address, vertices_address, count)
 	local shape<const>: *collider_geo_shape = descriptor_address
 	shape->kind = 3

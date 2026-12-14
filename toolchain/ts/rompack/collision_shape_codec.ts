@@ -5,6 +5,7 @@ const GEO_COLLISION_BIN_VERSION = 2;
 const GEO_COLLISION_SHAPE_KIND_AABB = 1;
 const GEO_COLLISION_SHAPE_KIND_CONVEX_POLY = 3;
 const GEO_COLLISION_SHAPE_KIND_COMPOUND = 4;
+export const GEO_COLLISION_OUTPUT_BYTES_OFFSET = 24;
 const GEO_COLLISION_VARIANT_HEADER_BYTES = 32;
 const GEO_COLLISION_SHAPE_DESCRIPTOR_BYTES = 16;
 const GEO_COLLISION_VARIANT_OFFSETS = { original: 8, fliph: 12, flipv: 16, fliphv: 20 };
@@ -127,6 +128,10 @@ export function encodeCollisionShapeVariants(variants: CollisionShapeVariants): 
 		return append(bytes);
 	};
 
+	// Transformed output is one descriptor and one bounds record per node,
+	// plus binary32 XY vertices per leaf (including all four corners of an AABB).
+	let outputBytes = 0;
+	let maximumOutputBytes = 0;
 	const writeDescriptor = (
 		target: Uint8Array,
 		kind: number,
@@ -135,6 +140,8 @@ export function encodeCollisionShapeVariants(variants: CollisionShapeVariants): 
 		dataOffset: number,
 		boundsOffset: number,
 	): void => {
+		outputBytes += GEO_COLLISION_SHAPE_DESCRIPTOR_BYTES + 16;
+		if (kind !== GEO_COLLISION_SHAPE_KIND_COMPOUND) outputBytes += dataCount * 8;
 		const view = new DataView(target.buffer, target.byteOffset, target.byteLength);
 		view.setUint32(0, kind, true);
 		view.setUint32(4, dataCount, true);
@@ -167,7 +174,7 @@ export function encodeCollisionShapeVariants(variants: CollisionShapeVariants): 
 		);
 	};
 
-	const encodeVariant = (variant: CollisionShapeVariant): number => {
+	const writeVariant = (variant: CollisionShapeVariant): number => {
 		const descriptor = new Uint8Array(GEO_COLLISION_SHAPE_DESCRIPTOR_BYTES);
 		const descriptorOffset = append(descriptor);
 		const pieces = variant.pieces;
@@ -210,11 +217,18 @@ export function encodeCollisionShapeVariants(variants: CollisionShapeVariants): 
 		return descriptorOffset;
 	};
 
+	const encodeVariant = (variant: CollisionShapeVariant): number => {
+		outputBytes = 0;
+		const offset = writeVariant(variant);
+		maximumOutputBytes = Math.max(maximumOutputBytes, outputBytes);
+		return offset;
+	};
 	const originalOffset = encodeVariant(variants.original);
 	const fliphOffset = encodeVariant(variants.fliph);
 	const flipvOffset = encodeVariant(variants.flipv);
 	const fliphvOffset = encodeVariant(variants.fliphv);
 	const headerView = new DataView(header.buffer);
+	headerView.setUint32(GEO_COLLISION_OUTPUT_BYTES_OFFSET, maximumOutputBytes, true);
 	headerView.setUint32(0, GEO_COLLISION_BIN_MAGIC, true);
 	headerView.setUint32(4, GEO_COLLISION_BIN_VERSION, true);
 	headerView.setUint32(GEO_COLLISION_VARIANT_OFFSETS.original, originalOffset, true);

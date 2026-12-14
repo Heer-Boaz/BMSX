@@ -1,3 +1,5 @@
+import { readLE32 } from '../../../machine/ts/common/endian';
+import { GEO_COLLISION_OUTPUT_BYTES_OFFSET } from './collision_shape_codec';
 import {
 	CART_ROM_HEADER_SIZE,
 	CART_ROM_WORD_ALIGNMENT,
@@ -58,6 +60,8 @@ export function layoutRomAssetPayloads(
 		if (source.normalized_source_path !== undefined) entry.normalized_source_path = source.normalized_source_path;
 		if (source.update_timestamp !== undefined) entry.update_timestamp = source.update_timestamp;
 		if (source.program_module !== undefined) entry.program_module = source.program_module;
+		if (source.type === 'collision_shape') entry.geometryBytes = readLE32(source.buffer!, GEO_COLLISION_OUTPUT_BYTES_OFFSET);
+		if (source.imgmeta && source.collision_bin_buffer) entry.geometryBytes = readLE32(source.collision_bin_buffer, GEO_COLLISION_OUTPUT_BYTES_OFFSET);
 		if (source.imgmeta) entry.imgmeta = source.imgmeta;
 		if (source.texturemeta) entry.texturemeta = source.texturemeta;
 		if (source.audiometa) entry.audiometa = source.audiometa;
