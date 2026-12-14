@@ -137,7 +137,7 @@ return {
 
 	monday_study = {
 		kind = 'dialogue',
-		bg = rom.image_huiswerk_addr,
+		bg = rom.image_avondstudie_addr,
 		typed = true,
 		pages = {
 			{ 'Na een halfuur heeft Maya nog precies één vraag.' },
@@ -415,7 +415,7 @@ return {
 
 	tuesday_evening_study = {
 		kind = 'dialogue',
-		bg = rom.image_huiswerk_addr,
+		bg = rom.image_avondstudie_addr,
 		typed = true,
 		pages = {
 			{ 'Je kijkt naar je planning.', 'Het is saai.', 'Dat is het punt.' },
@@ -527,7 +527,7 @@ return {
 
 	huiswerkberg = {
 		kind = 'dialogue',
-		bg = rom.image_huiswerk_addr,
+		bg = rom.image_stapel_addr,
 		typed = true,
 		pages = {
 			{ 'Thuis legt Maya de oefentoets naast haar schrift.', 'Ze pakt er even haar boek bij.' },
@@ -576,7 +576,7 @@ return {
 
 	after_combat_huiswerkberg = {
 		kind = 'dialogue',
-		bg = rom.image_huiswerk_addr,
+		bg = rom.image_bericht_addr,
 		typed = true,
 		pages = {
 			{ 'De berg is geslonken tot één vel papier.', 'Onder het vel ligt haar telefoon.' },
@@ -595,7 +595,7 @@ return {
 
 	wednesday_evening_choice = {
 		kind = 'choice',
-		bg = rom.image_kamer_avond_addr,
+		bg = rom.image_bellen_addr,
 		prompt = { 'De telefoon gaat. Je vriendin!', 'Wat zeg je?' },
 		options = {
 			{
@@ -899,7 +899,7 @@ return {
 
 	pakjesavond = {
 		kind = 'dialogue',
-		bg = rom.image_kamer_avond_addr,
+		bg = rom.image_envelop_addr,
 		typed = true,
 		pages = {
 			{ 'Thuis ligt er een envelop op het bureau.', 'In keurige krulletters staat er: MAYA.' },
