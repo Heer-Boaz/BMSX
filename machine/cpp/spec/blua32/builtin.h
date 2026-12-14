@@ -8,69 +8,18 @@
 namespace bmsx {
 
 enum class BuiltinFunctionId : uint8_t {
-	GetMetatable = 0,
-	StringByte = 1,
-	ToInteger = 2,
-	Next = 3,
-	RawGet = 4,
-	RawSet = 5,
-	Select = 6,
-	Type = 7,
-	StringChar = 8,
-	Error = 9,
-	PCall = 10,
-	XPCall = 11,
-	RawLen = 12,
-	CoroutineCreate = 13,
-	CoroutineResume = 14,
-	CoroutineYield = 15,
-	CoroutineStatus = 16,
-	CoroutineRunning = 17,
-	CoroutineClose = 18,
-	CoroutineIsYieldable = 19,
-	GetGlobal = 20,
-	SetGlobal = 21,
-	FrameCount = 22,
-	GetFrameRegister = 23,
-	SetFrameRegister = 24,
-	GetFrameUpvalue = 25,
-	SetFrameUpvalue = 26,
-	FrameHeader = 27,
-	NumberType = 28,
-	SetMetatable = 29,
-	StringSub = 30,
-	TableCopy = 31,
-	StringFromBytes = 32,
-	CheckString = 33,
-	RandomDraw = 34,
-	RandomSeed = 35,
-	AsString = 36,
-	RawEqual = 37,
-	Presentation = 38,
-	ScalarLiteral = 39,
-	ParseNumber = 40,
-	TablePack = 41,
-	Metafield = 42,
-	TableJoin = 43,
-	StringReplacement = 44,
-	TableCreate = 45,
-	Abs = 46,
-	Floor = 47,
-	Ceil = 48,
-	Round = 49,
+#define BUILTIN(name, cycles) name,
+#include "spec/blua32/builtin_list.inl"
+#undef BUILTIN
 };
 
+inline constexpr std::array BUILTIN_CYCLES{
+#define BUILTIN(name, cycles) uint8_t{cycles},
+#include "spec/blua32/builtin_list.inl"
+#undef BUILTIN
+};
 constexpr size_t BUILTIN_FUNCTION_COUNT = 50u;
-
-inline constexpr std::array<uint8_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
-	52, 39, 48, 66, 66, 67, 75, 118,
-	100, 48, 44, 44, 48, 160, 64, 64,
-	48, 48, 64, 48, 48, 48, 48, 48,
-	48, 48, 48, 48, 48, 32, 111, 255,
-	128, 48, 48, 96, 48, 48, 64, 64,
-	128, 128, 48, 255, 128, 160, 48, 48,
-	48, 48,
-}};
+static_assert(BUILTIN_CYCLES.size() == BUILTIN_FUNCTION_COUNT);
 
 struct LuaBootPrimitive {
 	std::string_view name;

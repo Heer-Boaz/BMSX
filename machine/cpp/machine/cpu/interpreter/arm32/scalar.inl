@@ -13,6 +13,8 @@ R"(
 .Larm_LEN:
 		lsl r11, r11, #3
 		ldrd r0, [r9, r11]
+		mov r11, #cost_LEN
+.Larm_string_length:
 		cmp r1, #tag_string
 		bne .Larm_done
 		// StringPool::readWord uses the private record port for RAM.
@@ -32,7 +34,7 @@ R"(
 		add ip, ip, r0
 		ldr r0, [ip, #string_length]
 2:		mov r1, #tag_int
-		result cost_LEN
+		result r11
 
 		.macro retag name, from, to
 .Larm_\name:
@@ -140,10 +142,16 @@ R"(
 		movhi r1, #tag_false
 		result cost_NOT
 
-		.macro unary name
+		// CALL and the corresponding unary opcode enter with the
+		// same operand and destination, but different guest tariffs.
+		.macro unary name, math=0
 .Larm_\name:
 		lsl r11, r11, #3
 		ldrd r0, [r9, r11]
+		.if \math
+		mov r11, #cost_\name
+.Larm_math_\name:
+		.endif
 		cmp r1, #tag_int
 		.endm
 
@@ -158,7 +166,7 @@ R"(
 		bne .Larm_done
 		eor r0, r0, #0x80000000
 1:		result cost_UNM
-		unary ABS
+		unary ABS, 1
 		bne 1f
 		cmp r0, #0
 		rsblt r0, r0, #0
@@ -166,12 +174,12 @@ R"(
 1:		cmp r1, #tag_float
 		bne .Larm_done
 		bic r0, r0, #0x80000000
-2:		result cost_ABS
+2:		result r11
 
 		// LuaJIT math_round: integers are already the result. For
 		// binary32 use truncation and the sign of the discarded fraction.
 		.macro rounding name
-		unary \name
+		unary \name, 1
 		beq 2f
 		.ifdef floating_point
 		cmp r1, #tag_float
@@ -205,7 +213,7 @@ R"(
 		.else
 		b .Larm_done
 		.endif
-2:		result cost_\name
+2:		result r11
 		.endm
 		rounding FLOOR
 		rounding CEIL
@@ -333,5 +341,4 @@ R"(
 		.purgem shift
 		.purgem divide
 		.purgem integers
-		.purgem result
 )"

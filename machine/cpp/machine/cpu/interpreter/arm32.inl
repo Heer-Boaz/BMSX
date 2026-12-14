@@ -42,7 +42,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) 
 #define EQU(name, value) asm volatile(".equ " #name ", %c0" :: "i" (value))
 #define FIELD(name) EQU(run_##name, offsetof(ScalarWindow, name))
 	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
-	FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
+	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
 	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
 	FIELD(globals); FIELD(systemGlobals);
 	FIELD(ram); FIELD(table); FIELD(tableBytes); FIELD(prototypes); FIELD(stackEnd);
@@ -50,6 +50,9 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) 
 #define ARM_OP(name) EQU(cost_##name, BC_CYCLES[static_cast<size_t>(Bc::name)]);
 #include "machine/cpu/interpreter/arm32/handlers.inl"
 #undef ARM_OP
+#define BUILTIN(name, cycles) EQU(cost_ff_##name, BC_CYCLES[u8(Bc::CALL)] + cycles);
+#include "spec/blua32/builtin_list.inl"
+#undef BUILTIN
 	static_assert(SYSTEM_ROM_BASE == 0 && SYSTEM_ROM_SIZE <= IO_BASE);
 	EQU(bios_size, SYSTEM_ROM_SIZE);
 	EQU(ram_base, RAM_BASE);
@@ -81,6 +84,8 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) 
 	EQU(tag_key, static_cast<int>(ValueTag::KeyIndex));
 	EQU(tag_rom_table, static_cast<int>(ValueTag::RomTable));
 	EQU(tag_builtin, static_cast<int>(ValueTag::BuiltinFunction));
+	EQU(name_integer, machineString(MachineString::TypeInteger));
+	EQU(name_float, machineString(MachineString::TypeFloat));
 	EQU(next_builtin, static_cast<int>(BuiltinFunctionId::Next));
 	EQU(tab_hash, static_cast<int>(TableHeader::Hash));
 	EQU(tab_nodes, static_cast<int>(TableHeader::HashStorage));
@@ -117,7 +122,11 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) 
 	register u32 instruction asm("lr");
 	asm volatile(R"(
 		.macro ins_next cost
+		.ifc \cost,r11
+		subs r4, r4, r11
+		.else
 		subs r4, r4, #\cost
+		.endif
 		ble .Larm_done
 		ldrb ip, [r6]
 		ldr lr, [r6], #4
@@ -173,6 +182,7 @@ R"(
 		.endm
 )"
 #include "machine/cpu/interpreter/arm32/scalar.inl"
+#include "machine/cpu/interpreter/arm32/fast_functions.inl"
 #include "machine/cpu/interpreter/arm32/control.inl"
 #include "machine/cpu/interpreter/arm32/iteration.inl"
 #include "machine/cpu/interpreter/arm32/tables.inl"

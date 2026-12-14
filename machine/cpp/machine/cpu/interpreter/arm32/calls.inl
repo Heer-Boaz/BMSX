@@ -29,7 +29,7 @@ R"(
 		cmp ip, #tag_rom
 		beq 1f
 		cmp ip, #tag_closure
-		bne .Larm_done
+		bne .Larm_non_lua
 		add r0, r0, #closure_proto
 		ldr r2, [r8, #run_ram]
 		ubfx r0, r0, #2, #20

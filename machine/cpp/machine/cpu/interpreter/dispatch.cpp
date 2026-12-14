@@ -108,6 +108,7 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCy
 struct CPU::ScalarWindow {
 	PreparedCode* code;
 #ifdef BMSX_ARM32_DISPATCH
+	const u32* typeNames = TYPE_NAME_ADDRESSES.data();
 	u8* threadRecord;
 	u8* ram;
 	u32 ramEnd;

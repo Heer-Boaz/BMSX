@@ -13,7 +13,7 @@ constinit const std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> SCALAR_BUILTIN
 	std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> row{};
 	using Id = BuiltinFunctionId;
 	row[size_t(Id::Type)] = [](CPU&, const BuiltinArgsView& args) {
-		return valueString(machineString(luaTypeName(valueTag(args[0]))));
+		return valueString(TYPE_NAME_ADDRESSES[size_t(valueTag(args[0]))]);
 	};
 	row[size_t(Id::NumberType)] = [](CPU&, const BuiltinArgsView& args) {
 		if (args.empty()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
