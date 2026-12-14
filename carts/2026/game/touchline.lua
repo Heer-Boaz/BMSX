@@ -6,26 +6,41 @@ local animation<const> = require('game/sideline_animation')
 local frames<const>: *u8 = animation.frames
 local start<const>,playing<const> = animation.start,animation.playing
 
+local reactions<const> = require('content/coach_reactions')
+
+-- The two disappointed close-ups share a single touchline animation.
+local coach_program<const> = {
+	[reactions.concede] = frames[48],
+	[reactions.two_down] = frames[49],
+	[reactions.disappointed] = frames[49],
+	[reactions.goal] = frames[50],
+	[reactions.celebrate] = frames[51],
+}
+
 local new<const> = function()
-	local bench<const> = {}
+	local bench<const> = { coaches = {} }
 	for i=0,5 do
 		local n<const> = 3*i
 		local coach<const> = i==0 or i==3
 		local x<const> = s16(records[n])
 		bench[i+1]={x=x,y=records[n+1],kit=coach and (records[n+2]>>8)&1 or (x<0 and 1 or 0),
 			coach=coach,visible=false,stage=0,timer=0,repeat_count=0,pc=0,delay=0,cell=0,pose=0}
+		if coach then bench.coaches[bench[i+1].kit] = bench[i+1] end
 	end
 	return bench
 end
 
 local coach_pose<const> = function(match,attendant,far)
-	-- 2223a/2228e: a bench command is consumed only when this coach
-	-- is visible. The large screen portrait has a separate command.
-	local command<const> = match.score.bench_command[attendant.kit]
-	if command~=0 then
-		match.score.bench_command[attendant.kit]=0
-		if command==1 then attendant.stage=0
-		else start(attendant,frames[48+command-2]);attendant.stage=4 end
+	-- 2223a/2228e: a hidden coach keeps the latest reaction until visible.
+	local reaction<const> = attendant.reaction
+	if reaction then
+		attendant.reaction = nil
+		if reaction == reactions.kickoff then
+			attendant.stage = 0
+		else
+			start(attendant, coach_program[reaction])
+			attendant.stage = 4
+		end
 	end
 	repeat
 		if attendant.stage==4 then playing(attendant);break end

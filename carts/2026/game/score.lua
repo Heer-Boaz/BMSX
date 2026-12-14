@@ -22,7 +22,7 @@ local new<const> = function()
 	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,kind=0,
 		flag=0,flag_fraction=65535,info={issue=0},powered=false,
 		zoom=-1,last_zoom=-1,slide=0,caption=0,large=false,
-		bench_command={[0]=0,0},panels={[0]=panel('home_coach'),panel('away_coach')}}
+		panels={[0]=panel('home_coach'),panel('away_coach')}}
 end
 
 local flags<const> = function(s)
@@ -72,7 +72,7 @@ local award<const> = function(match,tick)
 	local s<const>,b<const> = match.score,match.ball
 	local side<const> = b.x<0 and 0 or 1
 	s.goals[side]=(s.goals[side]+1)&65535
-	s.caption=0;s.milestone=nil;s.side=side;s.presentation=nil
+	s.caption=0;s.milestone=nil;s.side=side
 	-- 16e42 latches a direct powered crossing; a keeper impact has
 	-- already latched 411d4a before its task cleared both ball bits.
 	if b.flags&ball_flags.power_mask~=0 then s.powered=true end

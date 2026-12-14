@@ -1,4 +1,4 @@
-local routines<const> = require('rules/celebration')
+local actors<const> = require('game/goal_actors')
 local apu<const> = require('cartlib/apu')
 local sample_sequence<const>: *word = apu.sample_sequence
 local sound<const> = require('game/sound')
@@ -9,17 +9,23 @@ local clips<const> = require('content/goal_presentation')
 local cues<const> = require('audio/field_cues')
 local s16<const> = require('game/words').signed16
 
--- The touchline actors react immediately. The close-ups start later,
--- when the scoreboard admits the two panels.
-local panels<const> = function(s)
-	for side=0,1 do
-		local d<const> = s16(s.goals[side]-s.goals[1-side])
-		local p<const> = s.panels[side]
-		if side==s.side then p.action=d<=1 and reactions.goal or reactions.celebrate
-		elseif d>0 or d< -2 then p.action=reactions.concede
-		else p.action=d== -2 and reactions.two_down or reactions.disappointed end
-		s.bench_command[side]=side==s.side and (d<=1 and 4 or 5) or (p.action==reactions.concede and 2 or 3)
+-- The bench responds immediately. The same reaction drives the later close-up.
+local cast<const> = function(match)
+	local score<const> = match.score
+	for side = 0, 1 do
+		local lead<const> = s16(score.goals[side] - score.goals[1 - side])
+		local reaction
+		if side == score.side then
+			reaction = lead <= 1 and reactions.goal or reactions.celebrate
+		elseif lead > 0 or lead < -2 then
+			reaction = reactions.concede
+		else
+			reaction = lead == -2 and reactions.two_down or reactions.disappointed
+		end
+		score.panels[side].action = reaction
+		match.bench.coaches[side].reaction = reaction
 	end
+	actors.cast(match)
 end
 
 local show_panels<const> = function(match)
@@ -39,8 +45,7 @@ local hide_panels<const> = function(match)
 end
 
 local reset_benches<const> = function(match)
-	local bench<const> = match.score.bench_command
-	bench[0],bench[1]=1,1
+	for side = 0, 1 do match.bench.coaches[side].reaction = reactions.kickoff end
 end
 
 local goal_call<const> = function(match)
@@ -62,49 +67,83 @@ local kickoff_voice<const> = function()
 	sound.play(cues.kickoff)
 end
 
-local bind<const> = function(match)
-	match:on({event='goal_call',handler=goal_call})
-	match:on({event='show_coaches',handler=show_panels})
-	match:on({event='hide_coaches',handler=hide_panels})
-	match:on({event='show_scorer',handler=show_scorer})
-	match:on({event='reset_benches',handler=reset_benches})
-	match:on({event='milestone_voice',handler=milestone_voice})
-	match:on({event='kickoff_voice',handler=kickoff_voice})
-end
-
--- Register only clips used by this fixture. A later goal rewinds the
--- existing transport rather than allocating another set of tracks.
-local play<const> = function(match,id)
-	local timelines<const> = match.timelines
-	if not timelines:get(id) then timelines:register(id,clips[id]) end
-	match.score.presentation=timelines:play(id)
-end
-
-local kickoff<const> = function(match)
-	reset_benches(match)
-	for side=0,1 do match.score.panels[side].action=reactions.kickoff end
-	play(match,'kickoff')
-end
-
-local begin<const> = function(match)
-	local s<const> = match.score
-	panels(s)
-	play(match,s.kind==routines.own_goal and 'own_goal' or (s.milestone and 'record' or 'goal'))
-end
-
-local advance<const> = function(match)
-	local s<const> = match.score
-	local clip<const> = s.presentation
-	-- Existing close-ups advance before this tick's events can open new ones.
-	for side=0,1 do
-		local panel<const> = s.panels[side]
-		if panel.frame~=-1 and panel.playback.playing then match.timelines:advance(panel.channel) end
-	end
-	if match.timelines:advance(clip.id).ended then
-		if clip.id=='kickoff' then hide_panels(match);s.caption=0
-		else s.large=false end
-		return true
+-- Advance existing portraits before a cue can open new ones this tick.
+local advance_coaches<const> = function(match)
+	for side = 0, 1 do
+		local panel<const> = match.score.panels[side]
+		if panel.frame ~= -1 and panel.playback.playing then match.timelines:advance(panel.channel) end
 	end
 end
 
-return {bind=bind,begin=begin,advance=advance,kickoff=kickoff}
+local celebration<const> = {
+	initial = 'goal',
+	entering_state = cast,
+	on = {
+		show_coaches = show_panels,
+		hide_coaches = hide_panels,
+	},
+	states = {
+		goal = {
+			on = { goal_call = goal_call, show_scorer = show_scorer },
+			timelines = {
+				goal = {
+					def = clips.goal,
+					on_finished = function(self)
+						if self.score.milestone then return '/celebrate/milestone' end
+						return '/celebrate/scoreboard'
+					end,
+				},
+			},
+			update = function(self)
+				advance_coaches(self)
+				self.timelines:advance('goal')
+			end,
+		},
+		own_goal = {
+			on = { reset_benches = reset_benches },
+			timelines = {
+				own_goal = { def = clips.own_goal, on_finished = '/celebrate/scoreboard' },
+			},
+			update = function(self)
+				advance_coaches(self)
+				self.timelines:advance('own_goal')
+			end,
+		},
+		milestone = {
+			on = { milestone_voice = milestone_voice },
+			timelines = {
+				milestone = { def = clips.milestone, on_finished = '/celebrate/scoreboard' },
+			},
+			update = function(self) self.timelines:advance('milestone') end,
+			exiting_state = function(self) self.score.banner = nil end,
+		},
+		scoreboard = {
+			timelines = {
+				goal_score = { def = clips.scoreboard, on_finished = '/await_cast' },
+			},
+			update = function(self) self.timelines:advance('goal_score') end,
+			exiting_state = function(self) self.score.large = false end,
+		},
+	},
+}
+
+local kickoff<const> = {
+	entering_state = function(self)
+		reset_benches(self)
+		for side = 0, 1 do self.score.panels[side].action = reactions.kickoff end
+	end,
+	on = { show_coaches = show_panels, kickoff_voice = kickoff_voice },
+	timelines = {
+		kickoff = { def = clips.kickoff, on_finished = '/resume' },
+	},
+	update = function(self)
+		advance_coaches(self)
+		self.timelines:advance('kickoff')
+	end,
+	exiting_state = function(self)
+		hide_panels(self)
+		self.score.caption = 0
+	end,
+}
+
+return { celebration = celebration, kickoff = kickoff }

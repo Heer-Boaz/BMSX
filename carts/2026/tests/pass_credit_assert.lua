@@ -27,9 +27,9 @@ local goal<const> = function(own)
 	for i=1,96 do match.advance(m,0) end
 	assert(m.tracking.locked and m.tracking.lock==a)
 	if own then
-		assert(s.presentation and s.zoom==-1 and a.graphic>=0x2d1 and a.graphic<=0x2e0)
+		assert(m.restart.active and s.zoom==-1 and a.graphic>=0x2d1 and a.graphic<=0x2e0)
 	else
-		assert(s.presentation and s.zoom~=-1 and (a.graphic<0x2d1 or a.graphic>0x2e0))
+		assert(m.restart.active and s.zoom~=-1 and (a.graphic<0x2d1 or a.graphic>0x2e0))
 	end
 	repeat match.advance(m,0) until s.large
 	assert(s.info.issue==(own and 0 or 1) and (s.info.name==nil)==own)

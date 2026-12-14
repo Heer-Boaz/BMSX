@@ -1,4 +1,3 @@
-local clips<const> = require('content/goal_presentation')
 local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local portraits<const> = require('content/portraits')
@@ -80,7 +79,7 @@ local draw<const> = function(batch,match,tint)
 				elseif p.coach==0 then y=y-32;height=112
 				else y=y-48;height=128 end
 			end
-			local fade<const> = (s.presentation.head-clips.coaches_at)//3
+			local fade<const> = s.coach_fade
 			-- The final coach frame can overlap the first tick of the next PF command.
 			local delta<const> = fade>=0 and fade<15 and 16+fade*2 or 0
 			images.panel(batch,portraits.coaches[p.frame],x,y,width,height,side,nil,art.banks[0x100+side+delta])

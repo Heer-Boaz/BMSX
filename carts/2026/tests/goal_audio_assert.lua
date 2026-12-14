@@ -25,9 +25,9 @@ local goal<const> = function(t,previous,powered,own)
 	elseif powered or previous==1 then
 		assert(early~=0 and early==(*active&music.band.mask) and early&(early-1)==0,'first PA key, no long call yet')
 		t:wait_until('independent echo key',function() local keys<const> = *active&music.band.mask;return keys&(keys-1)~=0 end,20)
-		t:wait_until('GOAL zoom',function() return s.zoom>=0 and s.presentation.head>=22 end,210)
+		t:wait_until('GOAL zoom',function() return s.zoom>=0 and m.timelines:get('goal').head>=22 end,210)
 		assert((*active&music.announcer.mask)==0)
-		t:wait_until('after the 30-tick decision',function() return s.presentation.head>=43 end,40)
+		t:wait_until('after the 30-tick decision',function() return m.timelines:get('goal').head>=43 end,40)
 		assert(((*active&music.announcer.mask)~=0)==not powered,'special never chains the regular shout')
 	else
 		assert(early~=0 and early==(*active&music.announcer.mask) and early&(early-1)==0,'first long GOAL articulation')

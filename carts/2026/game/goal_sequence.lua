@@ -7,7 +7,6 @@ local flags<const> = require('rules/ball_flags')
 local music<const> = require('game/music')
 local sample_sequence<const>: *word = require('cartlib/apu').sample_sequence
 local stands<const> = require('game/stands')
-local actors<const> = require('game/goal_actors')
 local presentation<const> = require('game/goal_presentation')
 local relations<const> = require('game/relations')
 local claim<const> = require('game/controls').claim
@@ -29,22 +28,7 @@ end
 -- The scorer gets the next field turn after completing the kick. Own
 -- goals start on the last net turn and have no scoring action to finish.
 local await_scorer<const> = function(match)
-	if not match.restart.scorer_busy then return '/launch' end
-end
-
-local net_finished<const> = function(match)
-	if match.score.kind==routines.own_goal then return '/celebrate' end
-	match.ball.flags=match.ball.flags&~flags.power_mask
-	return '/await_scorer'
-end
-
-local celebrate<const> = function(match)
-	presentation.begin(match)
-	actors.cast(match)
-end
-
-local show_score<const> = function(match)
-	if presentation.advance(match) then return '/await_cast' end
+	if not match.restart.scorer_busy then return '/pending/launch' end
 end
 
 local await_cast<const> = function(match)
@@ -95,8 +79,7 @@ end
 
 -- 1729a..172da: the kickoff acknowledgement releases the conductors,
 -- not the last score note. Contact resumes on the next field turn.
-local kickoff<const> = function(match)
-	if not presentation.advance(match) then return end
+local resume<const> = function(match)
 	local tracking<const>,ball<const>,score<const> = match.tracking,match.ball,match.score
 	tracking.lock,tracking.locked,tracking.offset_x,tracking.offset_y=nil,false,0,0
 	if score.kind~=routines.own_goal then
@@ -119,28 +102,74 @@ local delay<const> = function(match)
 end
 
 local register<const> = function()
-	library.register('goal_sequence',{
-		initial='idle',
-		on={goal_scored='/net'},
-		timelines={
-			goal_delay={autoplay=false,def={
-				phase='physical',clock_source=clock.manual,frames=timeline.range(90),
-			}},
+	library.register('goal_sequence', {
+		initial = 'idle',
+		on = { goal_scored = '/pending' },
+		timelines = {
+			goal_delay = {
+				autoplay = false,
+				def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(90) },
+			},
 		},
-		states={
-			idle={},
-			net={tags={'goal_pending'},entering_state=begin,update=delay,timelines={goal_delay={play_options={frame_count=30},on_finished=net_finished}}},
-			await_scorer={tags={'goal_pending'},entering_state=await_scorer,update=await_scorer},
-			launch={tags={'goal_pending','scorer_released'},update=function() return '/celebrate' end},
-			celebrate={entering_state=celebrate,update=show_score},
-			await_cast={entering_state=await_cast,update=await_cast},
-			return_to_pitch={entering_state=return_to_pitch,update=await_touchline},
-			hold={update=delay,timelines={goal_delay={play_options={frame_count=60},on_finished='/formation'}}},
-			formation={entering_state=spot_ball,update=await_formation},
-			encore={update=delay,timelines={goal_delay={on_finished='/kickoff'}}},
-			kickoff={entering_state=presentation.kickoff,update=kickoff},
+		states = {
+			idle = {},
+			pending = {
+				tags = { 'goal_pending' },
+				entering_state = begin,
+				initial = 'net',
+				states = {
+					net = {
+						timelines = {
+							goal_delay = {
+								play_options = { frame_count = 30 },
+								on_finished = function(self)
+									if self.score.kind == routines.own_goal then return '/celebrate/own_goal' end
+									self.ball.flags = self.ball.flags & ~flags.power_mask
+									return '/pending/await_scorer'
+								end,
+							},
+						},
+						update = delay,
+					},
+					await_scorer = {
+						entering_state = await_scorer,
+						update = await_scorer,
+					},
+					launch = {
+						tags = { 'scorer_released' },
+						update = function() return '/celebrate' end,
+					},
+				},
+			},
+			celebrate = presentation.celebration,
+			await_cast = {
+				entering_state = await_cast,
+				update = await_cast,
+			},
+			return_to_pitch = {
+				entering_state = return_to_pitch,
+				update = await_touchline,
+			},
+			hold = {
+				timelines = {
+					goal_delay = { play_options = { frame_count = 60 }, on_finished = '/formation' },
+				},
+				update = delay,
+			},
+			formation = {
+				entering_state = spot_ball,
+				update = await_formation,
+			},
+			encore = {
+				timelines = {
+					goal_delay = { on_finished = '/kickoff' },
+				},
+				update = delay,
+			},
+			kickoff = presentation.kickoff,
+			resume = { entering_state = resume },
 		},
 	})
 end
 
-return {register=register}
+return { register = register }

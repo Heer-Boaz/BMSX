@@ -80,7 +80,7 @@ local compare<const> = function(t,f,kind,prior)
 	for i=f.goal+1,f.start-1 do
 		b:advance(i);net.advance(m.net,b);m.state_machines:update_clock(clock.gameplay)
 	end
-	assert(m:has_tag('scorer_released') and not s.presentation)
+	assert(m:has_tag('scorer_released') and not m.restart.active)
 	local k<const> = f.camera
 	c.subject=b;m.scroll_x,m.scroll_y=k[1],k[2]
 	c.x,c.y,c.heading,c.lead,c.delay,c.last_dx,c.last_dy=k[3],k[4],k[5],k[6],k[7],k[8],k[9]
@@ -153,7 +153,7 @@ local compare<const> = function(t,f,kind,prior)
 		local g<const> = m.restart
 		if b.parked and active==0 then active=tick end
 		if g.spotted and spot==0 then spot=tick end
-		if s.presentation and s.presentation.id=='kickoff' and display==0 then display=tick end
+		if m.timelines:get('kickoff').playing and display==0 then display=tick end
 		for i=1,6,3 do
 			local coach<const> = m.bench[i]
 			if coach.visible then

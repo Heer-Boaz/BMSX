@@ -82,9 +82,9 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 		score.award(m,m.tick)
 		assert(m.owner==a and a.assignment and a.action~=0)
 		for turn=1,30 do match.advance(m,0) end
-		assert(a.assignment and a.action==0 and not m.score.presentation)
+		assert(a.assignment and a.action==0 and not m.restart.active)
 		for turn=1,30 do match.advance(m,0) end
-		assert(not a.assignment and m.score.presentation and m.score.goals[a.side]==1)
+		assert(not a.assignment and m.restart.active and m.score.goals[a.side]==1)
 	end
 end
 

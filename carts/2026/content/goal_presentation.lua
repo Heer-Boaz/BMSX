@@ -18,60 +18,77 @@ local zoom<const> = function(frame)
 end
 
 local coaches_at<const> = 34
-local scorer_at<const> = 132
-local sign_lead<const>,sign_duration<const> = 3,125
-local milestone_end<const> = scorer_at+sign_duration
+local sign_lead<const> = 3
 
--- Compose the cue sheet once. The longer own-goal reaction has neither
--- GOAL lettering nor a scorer. A personal record precedes the team score.
-local celebration<const> = function(own,milestone)
-	local score_at<const> = own and 180 or (milestone and milestone_end or scorer_at+2)
-	local events<const> = {}
-	if not own then events[1]={frame=30,direction='forward',event='goal_call'} end
-	events[#events+1]={frame=coaches_at,direction='forward',event='show_coaches'}
-	if own then
-		events[#events+1]={frame=score_at-2,direction='forward',event='reset_benches'}
-	else
-		events[#events+1]={frame=scorer_at,direction='forward',event='show_scorer'}
-	end
-	events[#events+1]={frame=own and score_at-1 or scorer_at+1,direction='forward',event='hide_coaches'}
-	if milestone then events[#events+1]={frame=scorer_at+43,direction='forward',event='milestone_voice'} end
-	return {
-		phase='physical',clock_source=clock_source.manual,frames=timeline.range(score_at+sign_duration),
-		tracks={{kind='event',keys=events}},
-		apply=function(match,frame)
-			local s<const> = match.score
-			if not own and frame<=scorer_at then s.last_zoom,s.zoom=s.zoom,zoom(frame) end
-			if milestone and frame>=scorer_at+sign_lead and frame<milestone_end then
-				s.banner=s.milestone
-				s.slide=(s.side==0 and -1 or 1)*slide(frame-scorer_at-sign_lead)
-			elseif frame==score_at then
-				s.banner=nil
-			elseif frame>=score_at+sign_lead then
-				s.large=true
-				s.slide=(s.side==0 and -1 or 1)*slide(frame-score_at-sign_lead)
-			end
-		end,
-	}
+-- The close-ups share a fade, independent of each coach's looping poses.
+local coach_fade<const> = function(match, frame)
+	match.score.coach_fade = (frame - coaches_at) // 3
 end
 
--- 1725e/17282. This clip starts only when the field is ready again.
+local goal<const> = {
+	phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(134),
+	tracks = {{ kind = 'event', keys = {
+		{ frame = 30, event = 'goal_call', direction = 'forward' },
+		{ frame = coaches_at, event = 'show_coaches', direction = 'forward' },
+		{ frame = 132, event = 'show_scorer', direction = 'forward' },
+		{ frame = 133, event = 'hide_coaches', direction = 'forward' },
+	} }},
+	apply = function(match, frame)
+		coach_fade(match, frame)
+		local score<const> = match.score
+		if frame <= 132 then score.last_zoom, score.zoom = score.zoom, zoom(frame) end
+	end,
+}
+
+local own_goal<const> = {
+	phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(180),
+	tracks = {{ kind = 'event', keys = {
+		{ frame = coaches_at, event = 'show_coaches', direction = 'forward' },
+		{ frame = 178, event = 'reset_benches', direction = 'forward' },
+		{ frame = 179, event = 'hide_coaches', direction = 'forward' },
+	} }},
+	apply = coach_fade,
+}
+
+-- Two ticks of the sign lead already elapsed while the scorer appeared.
+local milestone<const> = {
+	phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(123),
+	tracks = {{ kind = 'event', keys = {
+		{ frame = 41, event = 'milestone_voice', direction = 'forward' },
+	} }},
+	apply = function(match, frame)
+		if frame < 1 then return end
+		local score<const> = match.score
+		score.banner = score.milestone
+		score.slide = (score.side == 0 and -1 or 1) * slide(frame - 1)
+	end,
+}
+
+local scoreboard<const> = {
+	phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(125),
+	apply = function(match, frame)
+		if frame < sign_lead then return end
+		local score<const> = match.score
+		score.large = true
+		score.slide = (score.side == 0 and -1 or 1) * slide(frame - sign_lead)
+	end,
+}
+
 local kickoff<const> = {
-	phase='physical',clock_source=clock_source.manual,frames=timeline.range(124),
-	tracks={{kind='event',keys={
-		{frame=coaches_at,direction='forward',event='show_coaches'},
-		{frame=43,direction='forward',event='kickoff_voice'},
-	}}},
-	apply=function(match,frame)
-		if frame<sign_lead then return end
-		local s<const> = match.score
-		s.caption=2
-		s.slide=(s.side==0 and 1 or -1)*slide(frame-sign_lead)
+	phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(124),
+	tracks = {{ kind = 'event', keys = {
+		{ frame = coaches_at, event = 'show_coaches', direction = 'forward' },
+		{ frame = 43, event = 'kickoff_voice', direction = 'forward' },
+	} }},
+	apply = function(match, frame)
+		coach_fade(match, frame)
+		if frame < sign_lead then return end
+		local score<const> = match.score
+		score.caption = 2
+		score.slide = (score.side == 0 and 1 or -1) * slide(frame - sign_lead)
 	end,
 }
 
 return {
-	coaches_at=coaches_at,
-	goal=celebration(false,false),record=celebration(false,true),
-	own_goal=celebration(true,false),kickoff=kickoff,
+	goal = goal, own_goal = own_goal, milestone = milestone, scoreboard = scoreboard, kickoff = kickoff,
 }
