@@ -1,10 +1,9 @@
 # Nulmeting op de fysieke SNES Mini — bestaande APU, 14 december 2026
 
-**Geen vrijgave.** De compatibele 2026-release overschrijdt de werkelijke
+**Referentie, geen voorwaarde voor chipbouw.** De compatibele 2026-release overschrijdt de werkelijke
 periode al vóór de omschakeling. Ook twee andere carts missen bij de start
 deadlines. Dit zijn afzonderlijke referentieruns, geen prestatiewinst, A/B
 of volledige dekking van [§8](apu-synthesis-and-effects.md).
-Ook [D20](apu-d20-qualification.md) mist nog elektrische kwalificatie.
 
 ## Meetvensters en apparaat
 
@@ -327,6 +326,5 @@ dat de productroutes of toekomstige audio-uitvoer gelijk zijn.
   in het pad. Voor de volgende stap zijn de originele toegestane referentie
   en volledige tijdgebonden trace nodig, inclusief wijzigingen en stops.
 - Geen vermindering van stemmen, effecten of presentatie gevraagd of
-  toegepast. Eerst de gemeten bron van de 2026-overschrijdingen isoleren
-  en de nulmeting completeren. Geen nieuwe chip, media, ABI of save-state
-  vóór de twee beslisvoorwaarden sluiten.
+  toegepast. De verdere diagnose van de 2026-cart staat los van de
+  chipbouw. De Mini-toets van het volledige ontwerp blijft staan.

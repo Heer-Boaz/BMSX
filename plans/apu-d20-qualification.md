@@ -1,11 +1,21 @@
 # D20 — eerste beslisproef, 14 december 2026
 
-**Protocol geslaagd in simulatie; fysieke timing niet vrijgegeven.** Onderdeel van
+**D20 voldoet voor de fantasyconsole.** Onderdeel van
 [§§6–8](apu-synthesis-and-effects.md), geen wijziging aan de bestaande chip,
 machinebus of cartridge-ABI. Als productiereferentie voor de faseovergangen en
 busdrivers zijn de [PCM](https://github.com/MiSTer-devel/NeoGeo_MiSTer/blob/master/rtl/io/pcm.v)
 en [geheugencontroller](https://github.com/MiSTer-devel/NeoGeo_MiSTer/blob/master/rtl/mem/sdram.sv)
 van NeoGeo_MiSTer onderzocht. Hun timing is niet die van D20.
+
+Het bordmodel rekent met 120 ns voor een willekeurige leesactie, zoals de
+16-bit [Hitachi HN62W4018MTA uit 1996](https://www.hitachi.com/New/cnews/E/1996/960205.html).
+Geen page hits nodig. Voor de kaartlogica en de verbindingen zijn de tijden
+ontwerpbudgetten, geen gemeten waarden. Met 30 ns voor het interne pad
+naast de ROM en 3 ns setup blijft 177,15 − 120 − 30 − 3 = **24,15 ns** over.
+Voor de gedeelde lijnen reserveren we 18 ns per richting inclusief drivers,
+print en belasting van beide sockets. Zelfs de terugweg met 2 ns klokverschil
+houdt 29,525 − 18 − 2 − 3 = **6,525 ns** over. Die begroting en de
+pinproef volstaan voor de emulatie; het is geen productiecertificering.
 
 ## Reproduceren
 
@@ -22,7 +32,7 @@ Uitvoer: `hardware/build/reports/apu-d20.txt`, optioneel de pintrace
 IVERILOG_FLAGS=-Bbuild/tools/usr/lib/x86_64-linux-gnu/ivl VVP=build/tools/usr/bin/vvp`).
 De Makefile probeert ook niet-gerelateerde optionele CPU-dependencies te vernieuwen.
 Daarbij faalden cpu_image_inventory, cpu_boot_profile en core_binary64_cpp
-op ontbrekende compiler/runtime-symbolen. De vier D20-simulaties zelf zijn uitgevoerd;
+op ontbrekende compiler/runtime-symbolen. De vijf D20-simulaties zelf zijn uitgevoerd;
 geen uitspraak over de overige hardwaretests.
 
 ## Pinproef
@@ -64,6 +74,7 @@ tAA, tCE en tOE parallel op 120000. Dit zijn **opgelegde** testgrenzen.
 
 | Vector | Skew | TX | RX | RELEASE | ROM_ROUTE | ROM-vrijgave |
 |---|---:|---:|---:|---:|---:|---:|
+| board | 2000 | 18000 | 18000 | 18000 | 30000 | 49000 |
 | tx | 0 | 26524 | 24524 | 27524 | 54149 | 49000 |
 | rx | 2000 | 26524 | 24524 | 27524 | 54149 | 49000 |
 | hold | 2000 | 3001 | 3001 | 3001 | 54149 | 49000 |
@@ -87,7 +98,7 @@ iverilog -g2012 -Wall -s apu_d20_tb -Papu_d20_tb.ROM_ROUTE=54151 \
 vvp build/tests/apu_d20-limit.vvp'
 ```
 
-## Wat ontbreekt voor het besluit
+## Alleen bij eventuele fysieke productie
 
 Het bestaande 62-polige ontwerp in `hardware/design/compact_cartridge_bank.json`
 is geen gerouteerd D20-bord. Voor echte min/max zijn een gekozen U4- en

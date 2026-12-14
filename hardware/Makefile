@@ -728,13 +728,14 @@ $(REPORTS)/apu-rom-integration.txt: build/tests/apu_rom_integration.vvp
 	$(VVP) $< > $@ || { cat $@; exit 1; }
 
 D20_TEST = rtl/apu_d20_port.sv rtl/cart_d20_select.sv rtl/cart_d20_port.sv tests/d20_rom_model.sv tests/apu_d20_tb.sv
+build/tests/apu_d20-board.vvp: D20_PARAMS = -Papu_d20_tb.TX=18000 -Papu_d20_tb.RX=18000 -Papu_d20_tb.RELEASE=18000 -Papu_d20_tb.ROM_ROUTE=30000
 build/tests/apu_d20-tx.vvp: D20_PARAMS = -Papu_d20_tb.SKEW=0
 build/tests/apu_d20-hold.vvp: D20_PARAMS = -Papu_d20_tb.TX=3001 -Papu_d20_tb.RX=3001 -Papu_d20_tb.RELEASE=3001
 build/tests/apu_d20-fast.vvp: D20_PARAMS = -Papu_d20_tb.SKEW=0 -Papu_d20_tb.TX=1001 -Papu_d20_tb.RX=1001 -Papu_d20_tb.RELEASE=1001 -Papu_d20_tb.ROM_ROUTE=1001 -Papu_d20_tb.ROM_RELEASE=0
 build/tests/apu_d20-%.vvp: $(D20_TEST) Makefile
 	@mkdir -p $(@D)
 	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s apu_d20_tb $(D20_PARAMS) -o $@ $(D20_TEST)
-$(REPORTS)/apu-d20.txt: build/tests/apu_d20-tx.vvp build/tests/apu_d20-rx.vvp build/tests/apu_d20-hold.vvp build/tests/apu_d20-fast.vvp
+$(REPORTS)/apu-d20.txt: build/tests/apu_d20-board.vvp build/tests/apu_d20-tx.vvp build/tests/apu_d20-rx.vvp build/tests/apu_d20-hold.vvp build/tests/apu_d20-fast.vvp
 	@mkdir -p $(@D)
 	@(for test in $^; do $(VVP) $$test || exit 1; done) > $@ || { cat $@; exit 1; }
 .PHONY: check-apu-d20
