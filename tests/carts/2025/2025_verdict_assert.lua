@@ -27,6 +27,23 @@ local judge<const> = function(t, planning, rank, skip)
 	assert(book.epilogue and book.owner.visible)
 	assert(session.stats.planning == planning and session.stats.opdekin == -1)
 	t:press('KeyX', 2)
+	local choices<const> = director.text_choice
+	t:wait_until('return question', function() return choices.highlighted_line_index == 0 end, 20)
+	if not skip then t:capture('return-to-title') end
+	t:wait_ticks(4)
+	if skip then
+		t:press('KeyX', 2)
+	else
+		t:press('ArrowDown', 2)
+		t:press('KeyC', 2)
+	end
+	assert(not director.dialogue_box.owner.visible and book.epilogue and book.owner.visible)
+	assert(director.session == session and session.stats.planning == planning)
+	t:press('KeyX', 2)
+	t:wait_until('default no', function() return choices.highlighted_line_index == 0 end, 20)
+	t:wait_ticks(4)
+	t:press('ArrowDown', 2)
+	t:press('KeyX', 2)
 	t:wait_until('back to title', function() return director.title_panel.owner.visible end, 30)
 	assert(not book.owner.visible and not director.transition_visual.calendar.owner.visible)
 	assert(director.choice_index == 1 and director.session.time == nil)

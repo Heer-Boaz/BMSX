@@ -126,6 +126,13 @@ events:
                   audio: { $asset: audio:menu_confirm }
                   priority: 1
 
+    menu.cancel:
+        channel: ui
+        rules:
+            - go:
+                  audio: { $asset: audio:menu_cancel }
+                  priority: 1
+
     combat.confirm:
         channel: ui
         rules:
