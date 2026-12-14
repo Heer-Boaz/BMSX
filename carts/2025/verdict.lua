@@ -1,10 +1,12 @@
 local theme<const> = require('theme')
 local background<const> = require('background')
+local box<const> = require('dialogue_box')
 local game_text<const> = require('game_text')
 local timeline<const> = require('cartlib/timeline/timeline')
 local typography<const> = require('pietsona_font')
 local layout<const> = typography.layout
 local smoothstep<const> = require('cartlib/easing').smoothstep
+local session<const> = require('session')
 local story<const> = require('story')
 local verdict<const> = {}
 
@@ -13,7 +15,7 @@ local names<const> = { layout('Planning'), layout('Op-de-kin'), layout('Rust'), 
 local heading<const> = typography.heading('HET GROTE BOEK')
 local total_label<const> = typography.heading('TOTAAL')
 local more<const> = layout('Ⓐ Verder')
-local done<const> = typography.heading('EINDE')
+local done<const> = layout('Ⓐ Titelscherm')
 local paper<const> = 0xffffedc6
 local wax<const> = 0xffb01936
 local shadow<const> = 0xff690f30
@@ -60,6 +62,22 @@ local animate<const> = function(target, frame)
 	target.skip_hint.visible = frame < last_frame
 end
 
+local question<const> = { 'Terug naar het titelscherm?' }
+local answers<const> = { { label = 'Nee' }, { label = 'Ja' } }
+local immediate<const> = { typed = false, snap = true }
+
+local cancel_return<const> = function(self)
+	self:emit('menu.cancel')
+	return '/ending/reading'
+end
+
+local confirm_return<const> = function(self)
+	if self.choice_index == 1 then return cancel_return(self) end
+	self:emit('menu.confirm')
+	self.session = session.new()
+	return '/boot'
+end
+
 verdict.state = {
 	timelines = {
 		verdict = { def = {
@@ -88,18 +106,43 @@ verdict.state = {
 		book.epilogue = false
 		book.owner.visible = true
 	end,
-	input_eval = 'first',
-	input_event_handlers = {
-		{
-			pattern = 'b[jp]',
-			go = function(self)
-				if self.verdict.frame < last_frame then self.timelines:seek_to_end('verdict') end
-			end,
+	initial = 'reading',
+	states = {
+		reading = {
+			input_eval = 'first',
+			input_event_handlers = {
+				{
+					pattern = 'b[jp]',
+					go = function(self)
+						if self.verdict.frame < last_frame then self.timelines:seek_to_end('verdict') end
+					end,
+				},
+				{
+					pattern = 'confirm[jp]',
+					go = function(self)
+						if self.verdict.frame ~= last_frame then return end
+						if self.verdict.epilogue then return '/ending/confirm_return' end
+						self.verdict.epilogue = true
+					end,
+				},
+			},
 		},
-		{
-			pattern = 'confirm[jp]',
-			go = function(self)
-				if self.verdict.frame == last_frame then self.verdict.epilogue = true end
+		confirm_return = {
+			entering_state = function(self)
+				self:emit('menu.confirm')
+				self.verdict.confirming = true
+				self.text_main:set_text(question, immediate)
+				game_text.set_choices(self, answers)
+				box.layout(self, nil, self.text_choice)
+				box.slide(self, 0)
+			end,
+			initial = 'choosing',
+			states = { choosing = game_text.choice_state(confirm_return) },
+			input_event_handlers = { { pattern = 'b[jp]', go = cancel_return } },
+			exiting_state = function(self)
+				box.close(self)
+				self.text_main:clear_text()
+				self.verdict.confirming = false
 			end,
 		},
 	},
@@ -179,7 +222,7 @@ function verdict.draw(book, draw)
 			amount:draw(draw,left+141-amount.width,y,tint)
 		end
 	end
-	if frame >= 61 then
+	if frame >= 61 and not book.confirming then
 		local left<const> = x+18-180*(1-smoothstep((frame-61)/9))
 		draw:quad(left,141,left+156,141,left,166,left+148,166,theme.ink)
 		total_label:draw(draw,left+9,150,theme.cyan)
@@ -188,18 +231,19 @@ function verdict.draw(book, draw)
 	local y<const> = 240-61*smoothstep(frame/18)
 	draw:rect(0,y,320,y+61,theme.ink)
 	draw:rect(0,y,320,y+2,theme.gold)
+	if book.confirming then return end
 	if frame >= stamp_frame then seal(draw,frame-stamp_frame,ending.letter) end
 	if frame >= stamp_frame+8 then
-		ending.title:draw(draw,12,187,theme.gold)
+		ending.title:draw(draw,12,185,theme.gold)
 		if book.epilogue then
-			for i = 1, #ending.lines do ending.lines[i]:draw(draw,12,190+i*10,theme.white) end
+			for i = 1, #ending.lines do ending.lines[i]:draw(draw,12,187+i*10,theme.white) end
 		else
 			ending.range:draw(draw,12,204,paper)
 		end
 	end
 	if frame == last_frame then
 		local prompt<const> = book.epilogue and done or more
-		prompt:draw(draw,298-prompt.width,y+46,theme.cyan)
+		prompt:draw(draw,298-prompt.width,y+49,theme.cyan)
 	end
 end
 

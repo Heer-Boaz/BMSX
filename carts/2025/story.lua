@@ -68,7 +68,6 @@ return {
 				effects = { { stat = 'rust', add = 1 }, { stat = 'planning', add = -1 } },
 				result_pages = {
 					{ 'Je vriendin zucht.', 'Ze kent je langer dan vandaag.' },
-					{ 'Planning -1', 'Rust +1' },
 				},
 				next = 'overgang_monday_evening',
 			},
@@ -76,7 +75,7 @@ return {
 				label = '\"Ik ben echt gestrest.\"',
 				effects = { { stat = 'rust', add = 1 } },
 				result_pages = {
-					{ 'Je vriendin stelt je gerust.', 'Rust +1' },
+					{ 'Je vriendin stelt je gerust.' },
 				},
 				next = 'overgang_monday_evening',
 			},
@@ -110,7 +109,7 @@ return {
 				label = 'Mijn boek. Bladzijde 42.',
 				effects = { { stat = 'planning', add = 1 } },
 				result_pages = {
-					{ 'Maya vist een roze papiertje uit haar tas.', 'Planning +1' },
+					{ 'Maya vist een roze papiertje uit haar tas.' },
 				},
 				next = 'overgang_monday_study',
 			},
@@ -118,7 +117,7 @@ return {
 				label = 'Persona 4. Mijn save van gisteren.',
 				effects = { { stat = 'rust', add = 1 } },
 				result_pages = {
-					{ 'De controller wint op armlengte.', 'Rust +1' },
+					{ 'De controller wint op armlengte.' },
 				},
 				next = 'overgang_monday_gamen',
 			},
@@ -207,7 +206,7 @@ return {
 				label = 'Uh ja, whatever.',
 				effects = { { stat = 'opdekin', add = 1 } },
 				result_pages = {
-					{ 'Sintigor lacht.', 'Hij weet wat jou te wachten staat.', 'Opdekin +1' },
+					{ 'Sintigor lacht.', 'Hij weet wat jou te wachten staat.' },
 				},
 				next = 'overgang_tuesday_morning',
 			},
@@ -216,7 +215,7 @@ return {
 				effects = { { stat = 'makeup', add = 1 } },
 				result_pages = {
 					{ speaker = 'sintigor', '"Ik ben Sintigor, niet Sinterklaas.' },
-					{ 'Jouw opmerking is wel scherp en laat je er beter uitzien."', 'Make-up +1' },
+					{ 'Jouw opmerking is wel scherp en laat je er beter uitzien."' },
 				},
 				next = 'overgang_tuesday_morning',
 			},
@@ -368,7 +367,6 @@ return {
 				result_pages = {
 					{ 'Je zet een timer.', '45 minuten.', 'Niet meer, niet minder.' },
 					{ speaker = 'maya', '"Oké. School eerst."', '"Ik neem het op de kin."' },
-					{ 'Planning +2', 'Opdekin +1', 'Rust +1' },
 				},
 				next = 'overgang_tuesday_evening_study',
 			},
@@ -382,7 +380,6 @@ return {
 				result_pages = {
 					{ 'Je start Persona 4 op.', 'De stress smelt weg...' },
 					{ '...en de planning ook.', 'Maar ja.', 'Prioriteiten.' },
-					{ 'Rust +2', 'Planning -1', 'Opdekin -1' },
 				},
 				next = 'overgang_tuesday_evening_gamen',
 			},
@@ -396,7 +393,6 @@ return {
 				result_pages = {
 					{ 'Je legt alles klaar.', 'Timer aan.', 'Geen "nog even".' },
 					{ speaker = 'maya', '"Glow, maar getimed."', '"En nog tijd over ook."' },
-					{ 'Make-up +1', 'Planning +1', 'Rust +1' },
 				},
 				next = 'overgang_tuesday_evening_makeup',
 			},
@@ -603,7 +599,6 @@ return {
 				result_pages = {
 					{ speaker = 'vriendin', '"Waar komt die zeven vandaan?"' },
 					{ 'Maya legt het uit. Halverwege merkt ze dat ze het snapt.' },
-					{ 'Planning +2', 'Opdekin +1', 'Rust +1' },
 				},
 				next = 'overgang_wednesday_night',
 			},
@@ -617,7 +612,6 @@ return {
 				result_pages = {
 					{ 'Een uur later weten ze precies wie er verliefd is op wie.' },
 					{ speaker = 'maya', '"Jammer dat ze DAT morgen niet vragen."' },
-					{ 'Rust +2', 'Planning -2', 'Opdekin -1' },
 				},
 				next = 'overgang_wednesday_night',
 			},
@@ -631,7 +625,6 @@ return {
 				result_pages = {
 					{ speaker = 'vriendin', '"Ja! Trek je die rode trui aan? Dan zie ik je zo."' },
 					{ 'Maya legt haar trui klaar. Eén zorg minder.' },
-					{ 'Make-up +1', 'Planning +1', 'Rust +1' },
 				},
 				next = 'overgang_wednesday_night',
 			},

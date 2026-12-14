@@ -1,6 +1,7 @@
 local theme<const> = require('theme')
 local layout<const> = require('pietsona_font').layout
 local gp0<const> = require('cartlib/gx/gp0')
+local rows<const> = require('stat_rows')
 local box<const> = {}
 local names<const> = {
 	maya = layout('Maya'),
@@ -55,6 +56,8 @@ function box.close(director)
 	local panel<const> = director.dialogue_box
 	director.skip_hint.visible = false
 	panel.owner.visible = false
+	panel.rewards = nil
+	panel.stat_frame = nil
 	panel.body:set_presentation_origin(0,0)
 	panel.body.background_color = theme.black
 	panel.body.color = theme.white
@@ -97,6 +100,9 @@ function box.draw(panel, draw)
 	local top<const> = panel.top+dy
 	local bottom<const> = panel.bottom+dy
 	window(draw,top,bottom)
+	if panel.stat_frame then
+		rows.draw(draw,panel.rewards,panel.stat_frame,172,top-28*#panel.rewards,150)
+	end
 	if panel.name then panel.name:draw(draw,24,top+8,burgundy) end
 	local choices<const> = panel.choices
 	if choices then

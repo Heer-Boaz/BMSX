@@ -1,6 +1,8 @@
 local background<const> = require('background')
 local game_text<const> = require('game_text')
 local dialogue<const> = {}
+local timeline<const> = require('cartlib/timeline/timeline')
+local rows<const> = require('stat_rows')
 local box<const> = require('dialogue_box')
 local story<const> = require('story')
 local input<const> = require('cartlib/input/input')
@@ -24,10 +26,11 @@ local enter_dialogue<const> = function(self)
 		return
 	end
 	if node.kind == 'dialogue_inline' then
-		self.pages = self.session.inline_pages
-		self.dialogue_next = self.session.inline_next
-		self.session.inline_pages = nil
-		self.session.inline_next = nil
+		local reply<const> = self.session.reply
+		self.pages = reply.result_pages
+		self.dialogue_next = reply.next
+		self.session.reply = nil
+		self.dialogue_box.rewards = reply.effects
 	else
 		self.pages = node.pages
 		self.dialogue_next = node.next
@@ -62,8 +65,7 @@ local choose<const> = function(self)
 	self:emit('menu.confirm')
 	local option<const> = story[self.session.node_id].options[self.choice_index]
 	self:apply_effects(option.effects)
-	self.session.inline_pages = option.result_pages
-	self.session.inline_next = option.next
+	self.session.reply = option
 	self.dialogue_next = '__inline_dialogue'
 	return '/dialogue/closing'
 end
@@ -97,7 +99,20 @@ function dialogue.register_states(states)
 				input_event_handlers = { { pattern = 'b[jp]', go = reveal } },
 			},
 			reading = {
+				entering_state = function(self)
+					if self.dialogue_box.rewards and self.page_index == #self.pages then
+						self.timelines:play('reply_stats')
+					end
+				end,
 				timelines = {
+					reply_stats = { autoplay = false, def = {
+						phase = 'presentation', frames = timeline.range(9), frame_duration = 60,
+						apply = function(self, frame)
+							local panel<const> = self.dialogue_box
+							panel.stat_frame = frame
+							rows.cue(self, panel.rewards, frame)
+						end,
+					} },
 					dialogue_arrow = { def = {
 						phase = 'presentation',
 						frames = { 0,1,2,3,3,2,1,0 },

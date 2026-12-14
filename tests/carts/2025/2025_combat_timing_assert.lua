@@ -57,7 +57,7 @@ return {
 			local results<const> = states:bind_state_path('/combat_results')
 			local gains = 0
 			combat:on({
-				event = 'combat.stat.up',
+				event = 'stat.up',
 				handler = function() gains = gains + 1 end,
 			})
 			t:down('KeyX')

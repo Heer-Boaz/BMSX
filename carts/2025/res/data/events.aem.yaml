@@ -96,11 +96,20 @@ events:
                       sync: immediate
                       fade_ms: 150
 
-    combat.stat.up:
+    stat.up:
         channel: ui
         rules:
             - go:
                   audio: { $asset: audio:stat_ping }
+                  priority: 1
+
+    stat.down:
+        channel: ui
+        rules:
+            - go:
+                  audio: { $asset: audio:stat_ping }
+                  modulation_params:
+                      playbackRate: 0.7
                   priority: 1
 
     menu.move:
@@ -115,6 +124,13 @@ events:
         rules:
             - go:
                   audio: { $asset: audio:menu_confirm }
+                  priority: 1
+
+    menu.cancel:
+        channel: ui
+        rules:
+            - go:
+                  audio: { $asset: audio:menu_cancel }
                   priority: 1
 
     combat.confirm:

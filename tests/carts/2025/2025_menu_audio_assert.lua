@@ -42,6 +42,34 @@ return {
 			t:press('KeyX', 2)
 			assert(playing(ui, rom.audio_menu_confirm_addr))
 		end,
+		reply = function(t)
+			local d<const> = registry:get('p3.director')
+			d.session.node_id = 'vriendin_choice'
+			d.state_machines:transition_to('/run_node')
+			t:wait_until('options', function() return d.text_choice.highlighted_line_index == 0 end, 180)
+			t:wait_ticks(4)
+			t:press('KeyX', 2)
+			t:wait_until('gain', function() return playing(ui, rom.audio_stat_ping_addr) end, 180)
+			t:wait_until('pause', function() return not playing(ui, rom.audio_stat_ping_addr) end, 15)
+			t:wait_until('loss', function() return playing(ui, rom.audio_stat_ping_addr) end, 15)
+			assert(d.session.stats.rust == 1 and d.session.stats.planning == -1)
+		end,
+		cancel_return = function(t)
+			local d<const> = registry:get('p3.director')
+			d.session.node_id = 'theend'
+			d.state_machines:transition_to('/run_node')
+			t:wait_until('book', function() return d.verdict.owner.visible end, 30)
+			t:press('KeyC', 4)
+			t:press('KeyX', 2)
+			for _, key in ipairs({ 'KeyC', 'KeyX' }) do
+				t:press('KeyX', 2)
+				t:wait_until('question', function() return d.text_choice.highlighted_line_index == 0 end, 20)
+				assert(playing(ui, rom.audio_menu_confirm_addr))
+				t:wait_ticks(4)
+				t:press(key, 2)
+				assert(playing(ui, rom.audio_menu_cancel_addr))
+			end
+		end,
 		battle = function(t)
 			local d<const> = registry:get('p3.director')
 			local c<const> = d.combat_director
