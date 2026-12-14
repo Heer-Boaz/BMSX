@@ -10,15 +10,17 @@ local s16<const> = require('game/words').signed16
 
 -- a2a8, a722, a9d2, acbc: a close opponent changes the *boot* as
 -- well as the pose. Use the proposed step before committing it.
--- a780 is the four-cell heel turn. a7a0 is also called directly by CPU
--- passes/shots, including a half-turn, with the joystick released.
-local pivot<const> = function(challenger,before,heel)
-	challenger.pivot_face=challenger.target;challenger.facing=challenger.target
-	if heel then challenger.pivot_base=0x251;challenger.pivot_frames=4;challenger.pivot_hold=1
-	else challenger.pivot_base=((before-challenger.target)&255)<128 and 0x219 or 0x229;challenger.pivot_frames=1;challenger.pivot_hold=4 end
-	challenger.pivot_left=challenger.pivot_hold+1
-	challenger.turn_graphic=challenger.pivot_base-8*challenger.pivot_frames+(((challenger.facing+16)&255)>>5)
+-- A7A0 also starts CPU passes and shots with the stick released.
+local pivot<const> = function(player, before, heel)
+	if heel then
+		player.turn_base = field_kit.heel_turn
+		player.state_machines:dispatch('heel_turn')
+	else
+		player.turn_base = ((before - player.target) & 255) < 128 and field_kit.pivot_left or field_kit.pivot_right
+		player.state_machines:dispatch('pivot')
+	end
 end
+
 local carry<const> = function(match,challenger,x,y,before)
 	local mark<const> = challenger.mark
 	challenger.x,challenger.y=x,y
@@ -46,21 +48,6 @@ local carry<const> = function(match,challenger,x,y,before)
 	match.ball.radius,match.ball.inner=0xe0,0x58
 end
 
-local pivot_step<const> = function(challenger)
-	challenger.pivot_left=challenger.pivot_left-1
-	if challenger.command&48~=48 then challenger.pivot_left=0;challenger.turn_graphic=0;return false end
-	local x<const>,y<const> = challenger:step_for_input(challenger.command&15)
-	challenger.facing=challenger.pivot_face
-	if challenger.target~=challenger.pivot_face then challenger.pivot_left=0;challenger.turn_graphic=0;return false end
-	if challenger.pivot_left==0 then
-		if challenger.pivot_frames==0 then challenger.turn_graphic=0;return false end
-		challenger.pivot_frames=challenger.pivot_frames-1;challenger.pivot_left=challenger.pivot_hold+1
-		challenger.turn_graphic=challenger.pivot_base-8*challenger.pivot_frames+(((challenger.facing+16)&255)>>5)
-	end
-	challenger.x,challenger.y=x,y
-	return true
-end
-
 -- a494 / aa2c: the chaser continues his old step, then turns directly
 -- towards the marked carrier. This new heading steers the *next* step.
 local shadow<const> = function(challenger,x,y)
@@ -72,22 +59,8 @@ local shadow<const> = function(challenger,x,y)
 	if ((h-challenger.target+32)&0xc0)~=128 then
 		challenger.facing,challenger.target=h,h;challenger.stride=field_kit.ready
 	elseif challenger.facing~=challenger.target then
-		challenger.turn_graphic=0x663+(((challenger.facing+16)&255)>>5)
-		challenger.facing=challenger.target;challenger.turn_command=challenger.command;challenger.turn_hold=4
+		challenger.state_machines:dispatch('look_back')
 	end
-end
-
--- aa92..aaec: slide the feet while looking back. Read the joystick
--- on *resume*; the final changed input moves first, then exits the pose.
-local turn_step<const> = function(challenger)
-	challenger.x,challenger.y=challenger:step_for_input(challenger.command&15)
-	if challenger.command~=challenger.turn_command then challenger.turn_graphic=0;return false end
-	if challenger.turn_hold==0 then
-		challenger.turn_graphic=challenger.turn_graphic+8
-		if challenger.turn_graphic>=0x68b then challenger.turn_graphic=0;return false end
-		challenger.turn_hold=4
-	else challenger.turn_hold=challenger.turn_hold-1 end
-	return true
 end
 
 -- B352 issues the first slide sample and moves the feet immediately.
@@ -138,4 +111,4 @@ local add_states<const> = function(states)
 	}
 end
 
-return {pivot=pivot,pivot_step=pivot_step,carry=carry,shadow=shadow,turn_step=turn_step,add_states=add_states}
+return {pivot=pivot,carry=carry,shadow=shadow,add_states=add_states}

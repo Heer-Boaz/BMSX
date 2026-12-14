@@ -2,6 +2,7 @@ module<const>
 -- First composites in the eight-direction strips used by a field player.
 return {
 	standing_front=0xb1, standing_middle=0xa9, standing_back=0xa1,
+	pivot_left=0x211, pivot_right=0x221, heel_turn=0x231, look_back=0x663,
 	run=0xb9, dribble=0x109, pass=0x159, straight_kick=0x171, standing_strike=0x2a9,
 	knockdown=0x2b1, knee_recovery=0x2b9, get_up=0x2c9, skid_recovery=0x2e1,
 	short_volley=0x567, short_follow=0x56f, long_volley=0x57b, long_follow=0x587,

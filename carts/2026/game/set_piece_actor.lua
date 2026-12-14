@@ -11,7 +11,7 @@ local pick<const> = function(match,side,x,y,except)
 	local d1,d2=0x7fffffff,0x7fffffff
 	for i=start,start+9 do
 		local footballer<const> = match.players[i]
-		if footballer~=except and not footballer.sent_off and not footballer.duel and footballer.action==0 and not footballer.reaction and footballer.aerial==0 and not footballer.assignment and footballer.place~=2 then
+		if footballer~=except and not footballer.sent_off and not footballer.duel and footballer.action==0 and not footballer.reaction and footballer.footwork.current_id~='aerial' and not footballer.assignment and footballer.place~=2 then
 			local dx<const>,dy<const> = s16(x-footballer.x),s16(y-footballer.y)
 			local d<const> = (dx*dx+dy*dy)~0x80000000
 			if d<d1 then second,d2=first,d1;first,d1=footballer,d

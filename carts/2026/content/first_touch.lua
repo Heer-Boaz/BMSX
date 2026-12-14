@@ -1,0 +1,79 @@
+local timeline<const> = require('cartlib/timeline/timeline')
+local kit<const> = require('content/footballer_poses')
+local timing<const> = require('content/action_timing')
+local art<const> = require('content/aerial_poses')
+
+-- All first-touch moves use one physical channel per footballer. Expand
+-- the short strips once, not when a player receives the ball.
+local longest = 0
+local strip<const> = function(first, durations, stride)
+	local ticks<const>: *u16 = durations
+	local poses<const> = {}
+	local index = 0
+	while ticks[index] ~= 0 do
+		poses[index + 1] = { value = first + index * stride, hold = ticks[index] }
+		index = index + 1
+	end
+	local frames<const> = timeline.build_frame_sequence(poses)
+	longest = math.max(longest, #frames)
+	return { frame_count = #frames, params = { poses = frames, stride = stride } }
+end
+
+-- The final untimed drawing is held to landing. An airborne player
+-- publishes the first height on takeoff and never publishes a negative one.
+local flight<const> = function(poses, height, speed, reach, twisting)
+	local heights<const>, frames<const> = {}, {}
+	local index, elapsed = 1, 0
+	while height + speed >= 0 do
+		height, speed = height + speed, speed - 3
+		heights[#heights + 1] = height
+		local pose<const> = poses[index]
+		frames[#frames + 1] = pose
+		elapsed = elapsed + 1
+		if elapsed == pose.ticks then index, elapsed = index + 1, 0 end
+	end
+	longest = math.max(longest, #frames)
+	return { frame_count = #frames, params = {
+		poses = frames, heights = heights, reach = reach, twisting = twisting,
+	} }
+end
+
+local scissors<const> = function(poses, dx)
+	local sequence<const> = {}
+	for i = 1, #poses do
+		sequence[i] = { value = poses[i].pose, hold = poses[i].ticks }
+	end
+	local frames<const> = timeline.build_frame_sequence(sequence)
+	longest = math.max(longest, #frames)
+	return { frame_count = #frames, params = { poses = frames, dx = dx } }
+end
+
+local clips<const> = {
+	short_windup = strip(kit.short_volley, timing.short_volley_windup, 4),
+	short_follow = strip(kit.short_follow, timing.short_volley_follow, 4),
+	long_windup = strip(kit.long_volley, timing.long_volley_windup, 4),
+	long_follow = strip(kit.long_follow, timing.long_volley_follow, 4),
+	falling_windup = strip(kit.falling_windup, timing.falling_windup, 8),
+	falling_follow = strip(kit.falling_follow, timing.falling_follow, 8),
+	get_up = strip(kit.get_up, timing.falling_get_up, 8),
+	heel_west = strip(kit.heel_volley, timing.heel_volley_windup, 1),
+	heel_east = strip(kit.heel_volley + 6, timing.heel_volley_windup, 1),
+	heel_west_follow = strip(kit.heel_volley + 3, timing.heel_volley_follow, 1),
+	heel_east_follow = strip(kit.heel_volley + 9, timing.heel_volley_follow, 1),
+	knee_recovery = strip(kit.knee_recovery, timing.heel_volley_get_up, 8),
+	overhead_windup = strip(kit.overhead_windup, timing.overhead_windup, 8),
+	overhead_recovery = strip(kit.overhead_recovery, timing.overhead_get_up, 8),
+	turning_windup = strip(kit.turning_volley, timing.turning_windup, 8),
+	twisting_windup = strip(kit.twisting_volley, timing.twisting_windup, 4),
+	header = flight(art.header, 0, 36, 0x80),
+	falling = flight(art.falling, 0xc0, 0, 0x80),
+	overhead = flight(art.overhead, 0x40, 16, 0x100),
+	turning = flight(art.turning, 0, 32, 0x80),
+	twisting = flight(art.twisting, 0, 36, 0x80, true),
+	scissors_west = scissors(art.scissors_west_windup, -16),
+	scissors_west_follow = scissors(art.scissors_west_follow, -16),
+	scissors_east = scissors(art.scissors_east_windup, 16),
+	scissors_east_follow = scissors(art.scissors_east_follow, 16),
+}
+clips.duration = longest
+return clips

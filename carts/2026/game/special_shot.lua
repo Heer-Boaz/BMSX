@@ -101,7 +101,7 @@ local on_pass<const> = function(match,footballer)
 	local hyper<const> = s.goals[0]~=0 and s.goals[0]==s.goals[1] and not match.hyper_used and t&15==0
 	if not hyper and match.super_used then return end
 	local r<const> = match.landing[footballer.side][1]
-	if r==footballer or not r.captain or r.sent_off or r.reaction or r.duel or r.held_by or r.aerial~=0 or r.action~=0 or r.assignment then return end
+	if r==footballer or not r.captain or r.sent_off or r.reaction or r.duel or r.held_by or r.footwork.current_id=='aerial' or r.action~=0 or r.assignment then return end
 	if (footballer.side==0 and r.x<= -0x1200) or (footballer.side~=0 and r.x>=0x1200) or math.abs(r.x)>=0x1980 or r.y<=0x100 or r.y>=0x1900 or footballer~=match.owner then return end
 	local dx<const>,dy<const> = r.x-match.ball.land_x,r.y-match.ball.land_y
 	if dx*dx+dy*dy>=0x510000 then return end

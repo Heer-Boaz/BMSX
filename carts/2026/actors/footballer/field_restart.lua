@@ -41,7 +41,8 @@ local begin<const> = function(self)
 	else
 		self.fx=(self.x<<16)|(self.x<0 and 65535 or 0)
 		self.fy=(self.y<<16)|(self.y<0 and 65535 or 0)
-		self.action,self.idle,self.overlay,self.turn_graphic,self.kick_graphic,self.boost=0,0,0,0,0,0
+		if self.footwork.active_frame_work then self.state_machines:dispatch('interrupted') end
+		self.action,self.idle,self.overlay,self.kick_graphic,self.boost=0,0,0,0,0
 		self.mark_x,self.mark_y=restart.x,restart.y
 		self.restart_heading=restart.kind==restart_kind.throw_in and (restart.y>=0xe80 and 192 or 64) or corner_facing[restart.quadrant]
 	end

@@ -31,7 +31,7 @@ local committed<const> = function(footballer)
 end
 
 local available<const> = function(v)
-	return not v.sent_off and not committed(v) and not v.assignment and v.aerial==0
+	return not v.sent_off and not committed(v) and not v.assignment and v.footwork.current_id~='aerial'
 end
 
 -- 76ca scans the ten positive opponents in slot order. No keeper or ball

@@ -191,8 +191,7 @@ local advance<const> = function(match,footballer,t)
 				local dir<const> = geo.polar(bx-x,by-y)
 				if ((dir-footballer.target+32)&0xc0)~=128 then footballer.facing,footballer.target=dir,dir;footballer.stride=field_kit.ready
 				elseif footballer.facing~=footballer.target then
-					footballer.turn_graphic=0x663+(((footballer.facing+16)&255)>>5)
-					footballer.facing=footballer.target;footballer.turn_command=footballer.command;footballer.turn_hold=4
+					footballer.state_machines:dispatch('look_back')
 				end
 			else scan(match,footballer,x,y);challenge.shadow(footballer,x,y) end
 			footballer.remaining=1
