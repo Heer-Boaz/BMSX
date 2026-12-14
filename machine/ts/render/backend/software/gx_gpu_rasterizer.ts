@@ -1,3 +1,4 @@
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from '../../../spec/gx/vram';
 import {
 	GX_GPU_TEXTURE_MODE_PALETTE4,
 	GX_GPU_TEXTURE_MODE_PALETTE8,
@@ -133,35 +134,22 @@ function latchGxGpuSoftwareTextureReads(software: GxGpuSoftwareState,
 	return latched;
 }
 
-function sampleGxGpuSoftwareTextureWord(
-	software: GxGpuSoftwareState,
-	textureWords: Uint16Array,
-	clutWords: Uint16Array,
-	u: number,
-	v: number,
-	pageX: number,
-	pageY: number,
-	textureMode: number,
-	textureWindowAndX: number,
-	textureWindowAndY: number,
-	textureWindowOrX: number,
-	textureWindowOrY: number,
-	clutBaseX: number,
-	clutBaseY: number,
+// Row origins already include VRAM Y wrapping. X wraps within each row,
+// independently for the packed texels and the CLUT.
+function sampleGxGpuSoftwareTextureRow(
+	textureWords: Uint16Array, row: number, clutWords: Uint16Array, clutRow: number,
+	pageX: number, clutBaseX: number, textureMode: number, u: number,
 ): number {
-	const windowedU = textureWindowCoord(u, textureWindowAndX, textureWindowOrX);
-	const windowedV = textureWindowCoord(v, textureWindowAndY, textureWindowOrY);
+	const xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1;
 	if (textureMode === GX_GPU_TEXTURE_MODE_PALETTE4) {
-		const textureWord = textureWords[gxGpuSoftwareVramIndex(software, pageX + integerDivide(windowedU, 4), pageY + windowedV)];
-		const paletteIndex = (textureWord >>> ((windowedU & 3) << 2)) & 0x0f;
-		return clutWords[gxGpuSoftwareVramIndex(software, clutBaseX + paletteIndex, clutBaseY)];
+		const packed = textureWords[row + ((pageX + (u >>> 2)) & xMask)];
+		return clutWords[clutRow + ((clutBaseX + ((packed >>> ((u & 3) * 4)) & 15)) & xMask)];
 	}
 	if (textureMode === GX_GPU_TEXTURE_MODE_PALETTE8) {
-		const textureWord = textureWords[gxGpuSoftwareVramIndex(software, pageX + integerDivide(windowedU, 2), pageY + windowedV)];
-		const paletteIndex = (textureWord >>> ((windowedU & 1) << 3)) & 0xff;
-		return clutWords[gxGpuSoftwareVramIndex(software, clutBaseX + paletteIndex, clutBaseY)];
+		const packed = textureWords[row + ((pageX + (u >>> 1)) & xMask)];
+		return clutWords[clutRow + ((clutBaseX + ((packed >>> ((u & 1) * 8)) & 255)) & xMask)];
 	}
-	return textureWords[gxGpuSoftwareVramIndex(software, pageX + windowedU, pageY + windowedV)];
+	return textureWords[row + ((pageX + u) & xMask)];
 }
 
 function writeGxGpuSoftwareTexturedPixel(
@@ -541,6 +529,7 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 	const latched = latchGxGpuSoftwareTextureReads(software, pageX, pageY, textureMode, clutBaseX, clutBaseY, left, top, rightExclusive, bottomExclusive, vramYAddressExtensionWord, rowU, rowV, uStepX, uStepY, vStepX, vStepY, textureWindowAndX, textureWindowOrX, textureWindowAndY, textureWindowOrY);
 	const textureWords = (latched & 1) !== 0 ? software.textureLatchScratch : software.vram;
 	const clutWords = (latched & 2) !== 0 ? software.textureLatchScratch : software.vram;
+	const clutRow = gxGpuSoftwareVramIndex(software, 0, clutBaseY);
 	rowW0 -= gxGpuTriangleEdgeCoverageMinimum(edge0StepX, edge0StepY);
 	rowW1 -= gxGpuTriangleEdgeCoverageMinimum(edge1StepX, edge1StepY);
 	rowW2 -= gxGpuTriangleEdgeCoverageMinimum(edge2StepX, edge2StepY);
@@ -560,27 +549,14 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 				let bFixed = rowB + (firstOffset * bStepX);
 				let uFixed = rowU + (firstOffset * uStepX);
 				let vFixed = rowV + (firstOffset * vStepX);
+				let row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY));
 				const spanEnd = left + triangleSpanBounds[1];
 				for (let x = left + firstOffset; x <= spanEnd; x += 1) {
 					const r8 = interpolatesColor ? (rFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : r0;
 					const g8 = interpolatesColor ? (gFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : g0;
 					const b8 = interpolatesColor ? (bFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff : b0;
-					const u = (uFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
-					const v = (vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS) & 0xff;
-					const sampleWord = sampleGxGpuSoftwareTextureWord(software,
-						textureWords, clutWords,
-						u,
-						v,
-						pageX,
-						pageY,
-						textureMode,
-						textureWindowAndX,
-						textureWindowAndY,
-						textureWindowOrX,
-						textureWindowOrY,
-						clutBaseX,
-						clutBaseY,
-					);
+					const u = textureWindowCoord(uFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndX, textureWindowOrX);
+					const sampleWord = sampleGxGpuSoftwareTextureRow(textureWords, row, clutWords, clutRow, pageX, clutBaseX, textureMode, u);
 					writeGxGpuSoftwareTexturedPixel(software,
 						x,
 						y,
@@ -601,7 +577,10 @@ export function drawGxGpuSoftwareTexturedTriangle(software: GxGpuSoftwareState,
 						bFixed += bStepX;
 					}
 					uFixed += uStepX;
-					vFixed += vStepX;
+					if (vStepX !== 0) {
+						vFixed += vStepX;
+						row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(vFixed >>> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY));
+					}
 				}
 			}
 		}
@@ -668,26 +647,16 @@ export function drawGxGpuSoftwareTexturedRectangle(software: GxGpuSoftwareState,
 		textureWindowAndX, textureWindowOrX, textureWindowAndY, textureWindowOrY);
 	const textureWords = (latched & 1) !== 0 ? software.textureLatchScratch : software.vram;
 	const clutWords = (latched & 2) !== 0 ? software.textureLatchScratch : software.vram;
+	const clutRow = gxGpuSoftwareVramIndex(software, 0, clutBaseY);
 	for (let y = top; y < bottom; y += 1, v += vStep) {
 		if ((y & 1) === skippedLineParity) {
 			continue;
 		}
+		const row = gxGpuSoftwareVramIndex(software, 0, pageY + textureWindowCoord(v, textureWindowAndY, textureWindowOrY));
 		let u = firstU;
 		for (let x = left; x < right; x += 1, u += uStep) {
-			const sampleWord = sampleGxGpuSoftwareTextureWord(software,
-						textureWords, clutWords,
-				u,
-				v,
-				pageX,
-				pageY,
-				textureMode,
-				textureWindowAndX,
-				textureWindowAndY,
-				textureWindowOrX,
-				textureWindowOrY,
-				clutBaseX,
-				clutBaseY,
-			);
+			const sampleWord = sampleGxGpuSoftwareTextureRow(textureWords, row, clutWords, clutRow,
+				pageX, clutBaseX, textureMode, textureWindowCoord(u, textureWindowAndX, textureWindowOrX));
 			writeGxGpuSoftwareTexturedPixel(software,
 				x,
 				y,

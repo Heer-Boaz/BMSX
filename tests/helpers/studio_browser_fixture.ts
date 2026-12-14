@@ -1,7 +1,8 @@
+import { testCredentials, chromiumCertificate } from './https_fixture.mjs';
 import { studioTestMedia } from './rom_artifact';
 import type { TestContext } from 'node:test';
 import { once } from 'node:events';
-import { createServer } from 'node:http';
+import { createServer } from 'node:https';
 import { cp, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -55,9 +56,9 @@ export async function createStudioBrowserFixture(t: TestContext, evidenceName: s
 			filter: async path => (await stat(path)).isDirectory() || /\.(lua|yaml|yml)$/.test(path) });
 	}
 	const authority = new WorkspaceHttpSession('127.0.0.1', root);
-	const server = createServer(async (request, response) => {
+	const server = createServer(testCredentials, async (request, response) => {
 		try {
-			const url = new URL(request.url!, 'http://local');
+			const url = new URL(request.url!, 'https://local');
 			if (url.pathname === '/__bmsx__/session') authority.bootstrap(request, response);
 			else if (url.pathname === '/__bmsx__/lua') { authority.authorize(request); await handleWorkspaceRequest(root, request, response, url); }
 			else {
@@ -73,7 +74,7 @@ export async function createStudioBrowserFixture(t: TestContext, evidenceName: s
 	server.listen(0, '127.0.0.1'); await once(server, 'listening');
 	closeServer = async () => { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); };
 	const { chromium } = await import(process.env.BMSX_PLAYWRIGHT_MODULE || 'playwright');
-	browser = await chromium.launch({ headless: options.headless ?? true, args: ['--no-sandbox', '--disable-dev-shm-usage'] }) as Browser;
+	browser = await chromium.launch({ headless: options.headless ?? true, args: [chromiumCertificate, '--no-sandbox', '--disable-dev-shm-usage'] }) as Browser;
 	const context = await browser.newContext({ viewport: { width: 768, height: 576 }, permissions: options.permissions ?? ['clipboard-read', 'clipboard-write'] });
 	const page = await context.newPage();
 	const observations = { errors: [] as Error[] };
@@ -81,6 +82,6 @@ export async function createStudioBrowserFixture(t: TestContext, evidenceName: s
 	page.on('console', message => console.log(`[${evidenceName}:${message.type()}] ${message.text()}`));
 	const evidence = '/tmp/bmsx-studio-clipboard'; await mkdir(evidence, { recursive: true });
 	await page.exposeFunction('capture', async (name: string) => { await page.screenshot({ path: join(evidence, `${evidenceName}-${name}.png`) }); });
-	await page.goto(`http://127.0.0.1:${(server.address() as { port: number }).port}`);
+	await page.goto(`https://127.0.0.1:${(server.address() as { port: number }).port}`);
 	return { page, root, observations };
 }

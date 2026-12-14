@@ -142,6 +142,19 @@ void compareTexturedSpans(const char* name, GxGpuSoftwareState& expected, GxGpuS
 }
 
 #if defined(__ARM_NEON) || defined(__SSE2__)
+// Address each texel independently, without the renderer's row cursors.
+template<u32 TextureMode>
+u32 scalarTexel(const GxGpuSoftwareState& software, const GxGpuSoftwareTextureSource& source, i32 u, i32 v) {
+	constexpr u32 bits = TextureMode == GX_GPU_TEXTURE_MODE_PALETTE4 ? 4u
+		: TextureMode == GX_GPU_TEXTURE_MODE_PALETTE8 ? 8u : 16u;
+	const u32 bit = ((u & source.textureWindowAndX) | source.textureWindowOrX) * bits;
+	const u32 y = source.pageY + ((v & source.textureWindowAndY) | source.textureWindowOrY);
+	const u32 word = source.textureWords[gxGpuSoftwareVramIndex(software, source.pageX + bit / 16u, y)];
+	if constexpr (bits == 16u) return word;
+	const u32 index = (word >> (bit % 16u)) & ((1u << bits) - 1u);
+	return source.clutWords[gxGpuSoftwareVramIndex(software, source.clutBaseX + index, source.clutBaseY)];
+}
+
 // fetch8() must return, and advance past, exactly the next eight exact fetches.
 template<u32 TextureMode>
 void compareRectangleTexels(const char* name, GxGpuSoftwareState& software, Random& random, size_t& fetches) {
@@ -170,9 +183,7 @@ void compareRectangleTexels(const char* name, GxGpuSoftwareState& software, Rand
 								_mm_store_si128(reinterpret_cast<__m128i*>(lanes), vector.fetch8());
 #endif
 								for (const u16 lane : lanes) {
-									const u32 expected = sampleGxGpuSoftwareTextureWord<TextureMode>(software, source.textureWords, source.clutWords,
-										expectedU, v, source.pageX, source.pageY, window[0], window[1], window[2], window[3],
-										source.clutBaseX, source.clutBaseY);
+									const u32 expected = scalarTexel<TextureMode>(software, source, expectedU, v);
 									expectedU += uStep;
 									if (lane != expected) {
 										char message[200];

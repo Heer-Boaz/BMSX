@@ -1,3 +1,4 @@
+import { chromiumCertificate } from '../helpers/https_fixture.mjs';
 import { DEFAULT_BUILD_STORE, RomArtifactStore } from '../../scripts/rompacker/artifacts';
 import assert from 'node:assert/strict';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -29,7 +30,7 @@ for (const backend of ['webgl2', 'webgpu'] as const) test(`${backend}: native UI
 		await store.recordExport(artifact, 'dist');
 	}
 	transport = new StreamableHTTPClientTransport(new URL(`${f.address}/__bmsx__/mcp`), { requestInit: { headers: f.headers } });
-	browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage', ...(backend === 'webgpu'
+	browser = await chromium.launch({ args: [chromiumCertificate, '--no-sandbox', '--disable-dev-shm-usage', ...(backend === 'webgpu'
 		? ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader', '--disable-vulkan-surface']
 		: ['--disable-webgpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])] });
 	await client.connect(transport);

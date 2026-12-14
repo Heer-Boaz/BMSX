@@ -1,8 +1,9 @@
+import { testCredentials, testConfig } from '../helpers/https_fixture.mjs';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer as createHttpServer } from 'node:http';
+import { createServer } from 'node:https';
 import { createServer as createTcpServer, type Socket } from 'node:net';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -16,7 +17,7 @@ const helper = resolve('scripts/dev/studio-mcp-headers.mjs');
 function runHelper(args: string[]) {
 	return new Promise<{ code: number; signal: NodeJS.Signals | null; stdout: string; stderr: string; elapsedMs: number }>(resolve => {
 		const started = performance.now();
-		const child = execFile(process.execPath, [helper, ...args], { env: { PATH: process.env.PATH, NODE_OPTIONS: '' } }, (error, stdout, stderr) => {
+		const child = execFile(process.execPath, [helper, ...args], { env: { XDG_CONFIG_HOME: testConfig, PATH: process.env.PATH, NODE_OPTIONS: '' } }, (error, stdout, stderr) => {
 			clearTimeout(deadline);
 			resolve({ code: error === null ? 0 : Number(error.code), signal: error?.signal ?? null, stdout, stderr, elapsedMs: performance.now() - started });
 		});
@@ -27,7 +28,7 @@ function runHelper(args: string[]) {
 async function studioSession(t: TestContext) {
 	const root = await realpath(await mkdtemp(join(tmpdir(), 'bmsx-mcp-headers-')));
 	const session = new WorkspaceHttpSession('127.0.0.1', root);
-	const server = createHttpServer((request, response) => {
+	const server = createServer(testCredentials, (request, response) => {
 		try { session.bootstrap(request, response); }
 		catch (error) { response.writeHead((error as { status?: number }).status ?? 500).end(String(error)); }
 	});
@@ -37,7 +38,7 @@ async function studioSession(t: TestContext) {
 		await new Promise<void>(resolve => server.close(() => resolve()));
 		await rm(root, { recursive: true });
 	});
-	return { root, address: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+	return { root, address: `https://127.0.0.1:${(server.address() as { port: number }).port}` };
 }
 
 test('the headers helper emits the workspace capability only for the workspace the server serves', async t => {

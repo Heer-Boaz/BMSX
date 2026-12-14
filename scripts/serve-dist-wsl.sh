@@ -8,11 +8,13 @@ PORT=8080
 DIR="dist"
 SPA=0
 CACHE="no-store"
+EXTRA_OPTS=()
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
+	--site) EXTRA_OPTS+=("--site" "$2"); shift 2;;
 	--port) PORT="${2:-8080}"; shift 2;;
-	--dir) DIR="${2:-dist}"; shift 2;;
+	--dir|-d) DIR="${2:-dist}"; shift 2;;
 	--spa) SPA=1; shift;;
 	--cache) CACHE="${2:-no-store}"; shift 2;;
 	-h|--help)
@@ -64,12 +66,13 @@ echo "Starting ${DIR} on port ${PORT} (WSL: ${is_wsl})"
 echo "Studio workspace and Codex access are available to clients on this LAN."
 if [[ -n "${WIN_IPS}" ]]; then
 	echo "Windows LAN IP(s): ${WIN_IPS}"
-	echo "Try on iPhone: http://<one-of-these>:${PORT}/index.html?rom=<your-rom>.rom"
+	echo "Try on iPhone: https://<one-of-these>:${PORT}/"
 fi
 
-EXTRA_OPTS=()
 [[ "$SPA" == "1" ]] && EXTRA_OPTS+=("--spa")
 [[ -n "$CACHE" ]] && EXTRA_OPTS+=("--cache" "$CACHE")
 
 cd "${ROOT_DIR}"
+read -ra windows_addresses <<< "$WIN_IPS"
+node scripts/dev/setup_https.mjs "${windows_addresses[@]}"
 exec node scripts/serve-dist.mjs --dir "${DIR}" --host 0.0.0.0 --port "${PORT}" "${EXTRA_OPTS[@]}"

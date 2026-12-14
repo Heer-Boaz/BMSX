@@ -54,12 +54,16 @@ export type StaticKey = Exclude<StaticScalar, { kind: 'nil' }>;
  */
 export type StaticTable = ProgramStaticTable | SystemStaticTable;
 
+export const enum BinarySelection { Min = 'min', Max = 'max' }
+
 /** What a cart program sees of the system image it links against, read from the BIOS ROM. */
 export type ProgramSystemView = {
 	/** The BIOS `global<const>` names, with the value each holds when a cart starts (null: not known at link time). */
 	readonly constGlobals: ReadonlyMap<string, StaticReference | null>;
 	/** The value of a public const module of the system image. */
 	module(path: string): StaticValue | undefined;
+	/** The two-argument path returns one of its arguments after a strict comparison. */
+	binarySelection(address: number): BinarySelection | undefined;
 	/** Apply a linked table constructor without running arbitrary BIOS code. */
 	construct(address: number, args: readonly StaticValue[]): ProgramStaticTable | undefined;
 };

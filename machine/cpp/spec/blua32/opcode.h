@@ -17,7 +17,7 @@ enum class OpCode : uint8_t {
 #undef OP
 };
 
-inline constexpr size_t OPCODE_COUNT = 62U;
+inline constexpr size_t OPCODE_COUNT = 66U;
 
 // The base prices include a uniform cycle allowance for instruction supply.
 // Every executable encoding of an operation (bytecode.h) shares its price.
@@ -86,6 +86,10 @@ inline constexpr std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	187u, // TDUP
 	2u, // ERRNNIL
 	2u, // ITERL
+	2u, // ABS
+	2u, // FLOOR
+	2u, // CEIL
+	2u, // ROUND
 };
 // Scalar register operands only; register/count ranges are interpreted by their operation.
 inline constexpr uint8_t REGISTER_OPERAND_A = 1u;
@@ -95,6 +99,9 @@ extern const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS;
 extern const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A;
 
 inline constexpr int encodeFixedValueCount(int count) { return count + 1; }
+
+// VARARG A,0xffff returns the excess argument count in A without opening a tuple.
+inline constexpr int VARARG_COUNT = 0xffff;
 
 inline constexpr int decodeValueCount(int operand, int openCount) {
 	return operand == 0 ? openCount : operand - 1;

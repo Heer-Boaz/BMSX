@@ -25,6 +25,10 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		case BuiltinFunctionId::Type:
 			out.push_back(valueString(machineString(luaTypeName(valueTag(args[0])))));
 			break;
+		case BuiltinFunctionId::Abs: out.push_back(valueUnaryMath<OpCode::ABS>(args[0], m_stringPool)); break;
+		case BuiltinFunctionId::Floor: out.push_back(valueUnaryMath<OpCode::FLOOR>(args[0], m_stringPool)); break;
+		case BuiltinFunctionId::Ceil: out.push_back(valueUnaryMath<OpCode::CEIL>(args[0], m_stringPool)); break;
+		case BuiltinFunctionId::Round: out.push_back(valueUnaryMath<OpCode::ROUND>(args[0], m_stringPool)); break;
 		case BuiltinFunctionId::NumberType:
 			if (args.size() == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(valueIsNumber(args[0])

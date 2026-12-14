@@ -1,3 +1,5 @@
+import { OpCode } from './opcode';
+
 export const enum BuiltinFunctionId {
 	GetMetatable = 0,
 	StringByte = 1,
@@ -45,9 +47,24 @@ export const enum BuiltinFunctionId {
 	TableJoin = 43,
 	StringReplacement = 44,
 	TableCreate = 45,
+	Abs = 46,
+	Floor = 47,
+	Ceil = 48,
+	Round = 49,
 }
 
-export const BUILTIN_FUNCTION_COUNT = 46;
+// A first-class library function and its single-operand instruction have
+// the same numeric semantics, including result tags and string coercion.
+export function unaryMathOperation(id: BuiltinFunctionId): OpCode | undefined {
+	switch (id) {
+		case BuiltinFunctionId.Abs: return OpCode.ABS;
+		case BuiltinFunctionId.Floor: return OpCode.FLOOR;
+		case BuiltinFunctionId.Ceil: return OpCode.CEIL;
+		case BuiltinFunctionId.Round: return OpCode.ROUND;
+	}
+}
+
+export const BUILTIN_FUNCTION_COUNT = 50;
 
 export const BUILTIN_CYCLES = new Uint8Array([
 	52, 39, 48, 66, 66, 67, 75, 118,
@@ -55,7 +72,8 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	48, 48, 64, 48, 48, 48, 48, 48,
 	48, 48, 48, 48, 48, 32, 111, 255,
 	128, 48, 48, 96, 48, 48, 64, 64,
-	128, 128, 48, 255, 128, 160,
+	128, 128, 48, 255, 128, 160, 48, 48,
+	48, 48,
 ]);
 
 export interface LuaBootPrimitive {
@@ -97,6 +115,10 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_table_copy', id: BuiltinFunctionId.TableCopy },
 	{ name: '__bmsx_table_pack', id: BuiltinFunctionId.TablePack },
 	{ name: '__bmsx_table_create', id: BuiltinFunctionId.TableCreate },
+	{ name: '__bmsx_abs', id: BuiltinFunctionId.Abs },
+	{ name: '__bmsx_floor', id: BuiltinFunctionId.Floor },
+	{ name: '__bmsx_ceil', id: BuiltinFunctionId.Ceil },
+	{ name: '__bmsx_round', id: BuiltinFunctionId.Round },
 	{ name: '__bmsx_table_join', id: BuiltinFunctionId.TableJoin },
 	{ name: '__bmsx_string_replacement', id: BuiltinFunctionId.StringReplacement },
 	{ name: '__bmsx_string_from_bytes', id: BuiltinFunctionId.StringFromBytes },

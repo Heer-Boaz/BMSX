@@ -202,12 +202,13 @@ function renderBrowserPage(
 }
 
 /** Each installable page owns its manifest; start_url is relative to the manifest, so a package works in any folder. */
-async function writeBrowserManifest(file: string, title: string, shortName: string, startUrl: string): Promise<void> {
+async function writeBrowserManifest(file: string, title: string, shortName: string, startUrl: string, orientation: 'any' | 'landscape'): Promise<void> {
 	const manifestTemplate = await readFile('./hosts/browser/res/manifest.json', 'utf8');
 	const manifest = manifestTemplate
 		.replace('#title', title)
 		.replace('#short_name', shortName)
-		.replace('#start_url', startUrl);
+		.replace('#start_url', startUrl)
+		.replace('#orientation', orientation);
 	await writeFile(`./dist/${file}`, manifest);
 	for (const icon of BROWSER_ICONS) await copyFile(`./hosts/browser/res/icons/${icon}`, `./dist/${icon}`);
 }
@@ -236,7 +237,7 @@ export async function buildBrowserPlayerPackage(options: BrowserPackageOptions):
 		inputs, PLAYER_TITLE_SLOT, PLAYER_MANIFEST, javascriptProductFilename('browser-player', options.debug), PLAYER_CARTRIDGE_SLOT, PLAYER_SYSTEM_ROM_SLOT, '',
 		`<script src="${PLAYER_INPUT_TRACE_SCRIPT}" crossorigin="anonymous"></script>`,
 	));
-	await writeBrowserManifest(PLAYER_MANIFEST, options.title, options.shortName, './');
+	await writeBrowserManifest(PLAYER_MANIFEST, options.title, options.shortName, './', 'any');
 }
 
 export async function buildBrowserStudioPackage(debug: boolean): Promise<void> {
@@ -254,6 +255,6 @@ export async function buildBrowserStudioPackage(debug: boolean): Promise<void> {
 	await Promise.all([
 		writeFile(`./dist/${product.template}`, template),
 		writeFile(`./dist/${product.page}`, renderStudioPage(template, STANDALONE_STUDIO_CONFIGURATION)),
-		writeBrowserManifest(product.manifest, 'BMSX Studio', 'Studio', product.page),
+		writeBrowserManifest(product.manifest, 'BMSX Studio', 'Studio', product.page, 'landscape'),
 	]);
 }

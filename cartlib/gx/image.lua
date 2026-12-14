@@ -32,7 +32,8 @@ function image.draw_source_rect(address, draw, source_x, source_y, width, height
 	local v = (source.uv0 >> 8) + source_y
 	if (flip_flags & 1) ~= 0 then u = u + width - 1 end
 	if (flip_flags & 2) ~= 0 then v = v + height - 1 end
-	draw:mode(page.mode | blend_mode | (flip_flags << 12))
+	local mode<const> = page.mode | blend_mode | (flip_flags << 12)
+	if mode ~= draw.draw_mode then draw:mode(mode) end
 	local index<const> = draw.word_count
 	local words<const>: *word = draw.words
 	if (color & 0x00ffffff) == 0x00ffffff then
@@ -40,7 +41,7 @@ function image.draw_source_rect(address, draw, source_x, source_y, width, height
 	else
 		words[index] = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
 	end
-	words[index + 1] = gp0.pair16(x, y)
+	words[index + 1] = gp0.projected_xy(x, y)
 	words[index + 2] = gp0.uv(u, v) | (clut or page.clut)
 	words[index + 3] = gp0.pair16(width, height)
 	draw.word_count = index + 4
@@ -58,7 +59,7 @@ function image.draw_quad(address, draw,
 	local page<const>: *gx_page = source.page
 	local u<const>, v<const> = source.uv0 & 255, source.uv0 >> 8
 	local mode<const> = page.mode | blend_mode
-	draw:mode(mode)
+	gp0.polygon_mode(draw, mode)
 	local index<const> = draw.word_count
 	local words<const>: *word = draw.words
 	if (color & 0x00ffffff) == 0x00ffffff then
@@ -66,13 +67,13 @@ function image.draw_quad(address, draw,
 	else
 		words[index] = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
 	end
-	words[index + 1] = gp0.pair16(x0, y0)
+	words[index + 1] = gp0.projected_xy(x0, y0)
 	words[index + 2] = gp0.uv(u + u0, v + v0) | (clut or page.clut)
-	words[index + 3] = gp0.pair16(x1, y1)
+	words[index + 3] = gp0.projected_xy(x1, y1)
 	words[index + 4] = gp0.uv_texpage(u + u1, v + v1, mode)
-	words[index + 5] = gp0.pair16(x2, y2)
+	words[index + 5] = gp0.projected_xy(x2, y2)
 	words[index + 6] = gp0.uv(u + u2, v + v2)
-	words[index + 7] = gp0.pair16(x3, y3)
+	words[index + 7] = gp0.projected_xy(x3, y3)
 	words[index + 8] = gp0.uv(u + u3, v + v3)
 	draw.word_count = index + 9
 end

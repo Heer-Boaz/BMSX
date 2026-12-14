@@ -1,3 +1,4 @@
+import { testConfig } from './https_fixture.mjs';
 import { spawn } from 'node:child_process';
 import { addAbortListener, once } from 'node:events';
 import { cp, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
@@ -14,7 +15,7 @@ export async function createStudioServer(t, { codexHome } = {}) {
 	await mkdir(bin);
 	await writeFile(join(bin, 'codex'), `#!/bin/sh\necho unexpected > ${JSON.stringify(trace)}\nexit 1\n`, { mode: 0o700 });
 	const child = spawn(process.execPath, [resolve('scripts/serve-dist.mjs'), '--dir', resolve('dist'), '--port', '0'], {
-		cwd: root, env: { ...process.env, NODE_OPTIONS: '', PATH: `${bin}:${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: codexHome ?? join(root, 'external-codex') },
+		cwd: root, env: { ...process.env, XDG_CONFIG_HOME: testConfig, NODE_OPTIONS: '', PATH: `${bin}:${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: codexHome ?? join(root, 'external-codex') },
 		stdio: ['ignore', 'pipe', 'pipe'],
 	});
 	const exited = once(child, 'exit');
@@ -34,7 +35,7 @@ export async function createStudioServer(t, { codexHome } = {}) {
 		child.stderr.on('data', bytes => { output += bytes; });
 		child.stdout.on('data', bytes => {
 			output += bytes;
-			const match = /http:\/\/localhost:\d+/.exec(output);
+			const match = /https:\/\/localhost:\d+/.exec(output);
 			if (match) resolveAddress(match[0].replace('localhost', '127.0.0.1'));
 		});
 	});

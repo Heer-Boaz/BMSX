@@ -131,6 +131,10 @@ constexpr BytecodeRows makeRows() {
 	row(Bc::MFC0, OpCode::MFC0, BcFormat::AD);
 	row(Bc::MTC0, OpCode::MTC0, BcFormat::AD);
 	row(Bc::RFE, OpCode::RFE, BcFormat::AD);
+	row(Bc::ABS, OpCode::ABS, BcFormat::AD);
+	row(Bc::FLOOR, OpCode::FLOOR, BcFormat::AD);
+	row(Bc::CEIL, OpCode::CEIL, BcFormat::AD);
+	row(Bc::ROUND, OpCode::ROUND, BcFormat::AD);
 	row(Bc::HALT, OpCode::HALT, BcFormat::AD);
 	return rows;
 }

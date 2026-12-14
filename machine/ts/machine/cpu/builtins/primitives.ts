@@ -9,12 +9,12 @@ import {
 } from '../../../spec/blua32/value';
 import { formatFloatLiteral } from '../../../common/number_format';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
-import { integerOperand } from '../values/value_arithmetic';
+import { integerOperand, valueUnaryMath } from '../values/value_arithmetic';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
 import { libraryString, libraryInteger, libraryToInteger } from './string_library';
 import { putTable } from './join_buffer';
 import { LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_ITERATE_NON_TABLE } from '../../../spec/blua32/cop0';
-import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
+import { BuiltinFunctionId, unaryMathOperation } from '../../../spec/blua32/builtin';
 import {
 	valueTable, valueNil, valueInteger, valueToByteString, valuesEqual, valueString, valueBool, valueThread, isNil,
 	valueIsNaN, valueToInteger, valueTypeNameForLuaTag,
@@ -31,6 +31,12 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			break;
 		case BuiltinFunctionId.Type:
 			out.push(valueString(machineString(luaTypeName(args.length > 0 ? args.registers.getTag(args.base) : ValueTag.Nil))));
+			break;
+		case BuiltinFunctionId.Abs:
+		case BuiltinFunctionId.Floor:
+		case BuiltinFunctionId.Ceil:
+		case BuiltinFunctionId.Round:
+			out.push(valueUnaryMath(unaryMathOperation(id)!, args.length ? args.registers.get(args.base) : valueNil(), cpu.stringPool));
 			break;
 		case BuiltinFunctionId.NumberType: {
 			if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);

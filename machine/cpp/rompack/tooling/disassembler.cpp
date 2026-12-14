@@ -222,6 +222,10 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("dst", decoded.a), rkOperand("left", image, decoded.b), rkOperand("right", image, decoded.c)};
 		case OpCode::CONCATN:
 			return {registerOperand("dst", decoded.a), registerOperand("base", decoded.b), plainOperand("count", std::to_string(decoded.c))};
+		case OpCode::ABS:
+		case OpCode::FLOOR:
+		case OpCode::CEIL:
+		case OpCode::ROUND:
 		case OpCode::UNM:
 		case OpCode::NOT:
 		case OpCode::LEN:
@@ -263,7 +267,7 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 		case OpCode::SETUP:
 			return {registerOperand("src", decoded.a), plainOperand("upvalue", "u" + std::to_string(decoded.b))};
 		case OpCode::VARARG:
-			return {registerOperand("dst", decoded.a), plainOperand("count", formatValueCountLiteral(decoded.b))};
+			return {registerOperand("dst", decoded.a), plainOperand("count", decoded.b == VARARG_COUNT ? "#" : formatValueCountLiteral(decoded.b))};
 		case OpCode::CALL:
 			return {registerOperand("callee", decoded.a), plainOperand("args", formatValueCountLiteral(decoded.b)), plainOperand("returns", formatValueCountLiteral(decoded.c))};
 		case OpCode::RET:

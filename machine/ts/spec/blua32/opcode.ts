@@ -77,6 +77,7 @@ export const enum OpCode {
 	TDUP,
 	ERRNNIL,
 	ITERL,
+	ABS, FLOOR, CEIL, ROUND,
 }
 
 
@@ -91,6 +92,12 @@ export const encodeFixedValueCount = (count: number): number => count + 1;
 export const decodeValueCount = (operand: number, openCount: number): number =>
 	operand === 0 ? openCount : operand - 1;
 
+// VARARG A,0xffff returns the excess argument count in A without opening a tuple.
+// All fixed windows (including zero results) keep the ordinary count bias.
+export const VARARG_COUNT = 0xffff;
+export const varargResultCount = (operand: number, openCount: number): number =>
+	operand === VARARG_COUNT ? 1 : decodeValueCount(operand, openCount);
+
 // The base prices include a uniform cycle allowance for instruction supply.
 // Every executable encoding of an operation (bytecode.ts) shares its price.
 export const BASE_CYCLES = new Uint8Array([
@@ -102,6 +109,7 @@ export const BASE_CYCLES = new Uint8Array([
 	120, 3, 8, 12, 12, 12, 2, 1,
 	1, 4, 3, 2, 3, 8, 16, 8,
 	16, 8, 1, 187, 2, 2,
+	2, 2, 2, 2,
 ]);
 
 // Scalar register operands only; register/count ranges are interpreted by their operation.
@@ -117,6 +125,7 @@ export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 	0, 0, 1, 0, 1, 0, 2, 0,
 	2, 0, 0, 0, 1, 2, 5, 2,
 	5, 2, 0, 0, 1, 1,
+	2, 2, 2, 2,
 ]);
 
 export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
@@ -128,4 +137,5 @@ export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
 	1, 1, 0, 0, 0, 0, 0, 0,
 	1, 0, 0, 1, 0, 1, 0, 1,
 	0, 1, 0, 1, 0, 0,
+	1, 1, 1, 1,
 ]);

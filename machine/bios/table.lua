@@ -1,4 +1,5 @@
 module<const>
+local select<const> = __bmsx_select
 local table<const> = {}
 table.copy = __bmsx_table_copy
 

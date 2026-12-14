@@ -67,6 +67,9 @@ export const FRAME_SLOT_PROTECTED_INDEX = 1;
 export function frameLinkWord(callSlot: number, resumeIndex: number, tag: ValueTag): number {
 	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | tag) >>> 0;
 }
+export function frameVarargWord(distance: number, tag: ValueTag): number {
+	return ((distance << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG | tag) >>> 0;
+}
 /** 0 for the tag word of the slot below a fixed window (C++ frameVarargDistance). The distance takes
  * every bit above the type: a call can supply more arguments than a window holds. */
 export function frameVarargDistance(tagWord: number): number {

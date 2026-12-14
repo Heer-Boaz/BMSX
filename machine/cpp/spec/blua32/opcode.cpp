@@ -65,6 +65,10 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	0u, // TDUP
 	1u, // ERRNNIL
 	1u, // ITERL
+	2u, // ABS
+	2u, // FLOOR
+	2u, // CEIL
+	2u, // ROUND
 };
 
 const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
@@ -130,6 +134,10 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	1u, // TDUP
 	0u, // ERRNNIL
 	0u, // ITERL
+	1u, // ABS
+	1u, // FLOOR
+	1u, // CEIL
+	1u, // ROUND
 };
 
 } // namespace bmsx

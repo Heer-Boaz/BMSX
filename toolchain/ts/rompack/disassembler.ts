@@ -1,6 +1,6 @@
 import { extractSourceRangeText } from './source_text';
 import { INSTRUCTION_BYTES, readInstructionWord } from '../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode, decodeValueCount } from '../../../machine/ts/spec/blua32/opcode';
+import { OpCode, decodeValueCount, VARARG_COUNT } from '../../../machine/ts/spec/blua32/opcode';
 import { Bc, decodeOperation, type DecodedOperation } from '../../../machine/ts/spec/blua32/bytecode';
 import { BC_NAMES, OPCODE_NAMES } from '../lua/opcode_metadata';
 import { formatInteger } from '../../../machine/ts/common/number_format';
@@ -329,6 +329,10 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'left', b), registerOperand('c', 'right', c)];
 		case OpCode.CONCATN:
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'base', b), plainOperand('c', 'count', c.toString())];
+		case OpCode.ABS:
+		case OpCode.FLOOR:
+		case OpCode.CEIL:
+		case OpCode.ROUND:
 		case OpCode.UNM:
 		case OpCode.NOT:
 		case OpCode.LEN:
@@ -365,7 +369,7 @@ const buildInstructionOperands = (
 		case OpCode.SETUP:
 			return [registerOperand('a', 'src', a), plainOperand('b', 'upvalue', `u${b}`)];
 		case OpCode.VARARG:
-			return [registerOperand('a', 'dst', a), plainOperand('b', 'count', formatValueCount(b))];
+			return [registerOperand('a', 'dst', a), plainOperand('b', 'count', b === VARARG_COUNT ? '#' : formatValueCount(b))];
 		case OpCode.CALL:
 			return [registerOperand('a', 'callee', a), plainOperand('b', 'args', formatValueCount(b)), plainOperand('c', 'returns', formatValueCount(c))];
 		case OpCode.RET:

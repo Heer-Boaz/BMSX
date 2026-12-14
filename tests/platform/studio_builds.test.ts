@@ -1,3 +1,4 @@
+import { testConfig } from '../helpers/https_fixture.mjs';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { DatabaseSync } from 'node:sqlite';
 import { withArtifactStoreLock } from '../../scripts/rompacker/artifact_lock';
@@ -130,14 +131,14 @@ test('existing server exposes the same live jobs to HTTP and MCP without a brows
 	const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
 	const { setTimeout: delay } = await import('node:timers/promises');
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-build-http-'));
-	const child = spawn(process.execPath, ['scripts/serve-dist.mjs', '--host', '127.0.0.1', '--port', '0', '--build-store', root], { stdio: ['ignore', 'pipe', 'pipe'] });
+	const child = spawn(process.execPath, ['scripts/serve-dist.mjs', '--host', '127.0.0.1', '--port', '0', '--build-store', root], { env: { ...process.env, XDG_CONFIG_HOME: testConfig }, stdio: ['ignore', 'pipe', 'pipe'] });
 	const exit = once(child, 'exit');
 	afterTest(t, async () => { child.kill(); await exit; await rm(root, { recursive: true, force: true }); });
 	let log = '';
 	const address = await new Promise<string>((resolve, reject) => {
 		child.stderr.on('data', bytes => { log += bytes; });
 		child.on('exit', code => reject(new Error(`Server ${code}: ${log}`)));
-		child.stdout.on('data', bytes => { log += bytes; const match = /http:\/\/localhost:\d+/.exec(log); if (match) resolve(match[0].replace('localhost', '127.0.0.1')); });
+		child.stdout.on('data', bytes => { log += bytes; const match = /https:\/\/localhost:\d+/.exec(log); if (match) resolve(match[0].replace('localhost', '127.0.0.1')); });
 	});
 	assert.equal((await fetch(`${address}/__bmsx__/builds`)).status, 401);
 	const { workspaceToken, workspaceRoot } = await (await fetch(`${address}/__bmsx__/session`, { headers: { 'X-BMSX-Client': 'studio' } })).json();

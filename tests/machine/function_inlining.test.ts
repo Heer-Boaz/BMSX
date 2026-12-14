@@ -38,6 +38,11 @@ end
 local value = 11
 local round = 0
 while round < 4 do
+	-- Five expanded bodies fit the caller budget only if mix is charged once per use.
+	value = run_round(value)
+	value = run_round(value)
+	value = run_round(value)
+	value = run_round(value)
 	value = run_round(value)
 	round = round + 1
 end

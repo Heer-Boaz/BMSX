@@ -1,8 +1,9 @@
+import { testCredentials } from '../helpers/https_fixture.mjs';
 import { PNG } from 'pngjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer } from 'node:https';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -93,9 +94,9 @@ async function fixture(t: TestContext, script: ProviderScript = async () => {}, 
 		open: async options => { const provider = new ScriptedProvider(options, script); providers.push(provider); return provider; } }, buildJobs);
 	const authority = new WorkspaceHttpSession('127.0.0.1', root);
 	const requests = new Map<string, number>();
-	const server = createServer(async (request, response) => {
+	const server = createServer(testCredentials, async (request, response) => {
 		try {
-			const url = new URL(request.url!, 'http://local');
+			const url = new URL(request.url!, 'https://local');
 			requests.set(url.pathname, (requests.get(url.pathname) ?? 0) + 1);
 			if (url.pathname === '/__bmsx__/session') authority.bootstrap(request, response);
 			else {
@@ -109,7 +110,7 @@ async function fixture(t: TestContext, script: ProviderScript = async () => {}, 
 		}
 	});
 	server.listen(0, '127.0.0.1'); await once(server, 'listening');
-	const address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+	const address = `https://127.0.0.1:${(server.address() as { port: number }).port}`;
 	const session = new StudioHttpSession(address);
 	afterTest(t, async () => {
 		await api.close(); server.closeAllConnections();
@@ -334,5 +335,7 @@ test('the provider calls server-owned build tools; disconnecting chat does not c
 	c.client.close(); await c.client.closed;
 	const job = await completed.promise;
 	assert.equal(job.state, 'completed', job.error);
-	assert.ok((await jobs.artifacts.read(job.artifact!)).cart);
+	const artifact = await jobs.artifacts.read(job.artifact!);
+	assert.equal(artifact.recipe.domain, 'cart');
+	assert.equal(artifact.target, request.target);
 });

@@ -19,34 +19,18 @@ inline u32 gxGpuSoftwareTextureWindowCoord(i32 coord, u32 andMask, u32 orMask) {
 	return (static_cast<u32>(coord) & andMask) | orMask;
 }
 
+// Row origins already include VRAM Y wrapping. X wraps within each row,
+// independently for the packed texels and the CLUT.
 template<u32 TextureMode>
-inline u32 sampleGxGpuSoftwareTextureWord(
-	const GxGpuSoftwareState& software,
-	const u16* textureWords,
-	const u16* clutWords,
-	i32 u,
-	i32 v,
-	u32 pageX,
-	u32 pageY,
-	u32 textureWindowAndX,
-	u32 textureWindowAndY,
-	u32 textureWindowOrX,
-	u32 textureWindowOrY,
-	u32 clutBaseX,
-	u32 clutBaseY) {
-	const u32 windowedU = gxGpuSoftwareTextureWindowCoord(u, textureWindowAndX, textureWindowOrX);
-	const u32 windowedV = gxGpuSoftwareTextureWindowCoord(v, textureWindowAndY, textureWindowOrY);
+inline u32 sampleGxGpuSoftwareTextureRow(const u16* row, const u16* clutRow, u32 pageX, u32 clutBaseX, u32 u) {
+	constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
 	if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE4) {
-		const u32 textureWord = textureWords[gxGpuSoftwareVramIndex(software, static_cast<i32>(pageX + (windowedU / 4u)), static_cast<i32>(pageY + windowedV))];
-		const u32 paletteIndex = (textureWord >> ((windowedU & 3u) << 2u)) & 0x0fu;
-		return clutWords[gxGpuSoftwareVramIndex(software, static_cast<i32>(clutBaseX + paletteIndex), static_cast<i32>(clutBaseY))];
-	}
-	if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE8) {
-		const u32 textureWord = textureWords[gxGpuSoftwareVramIndex(software, static_cast<i32>(pageX + (windowedU / 2u)), static_cast<i32>(pageY + windowedV))];
-		const u32 paletteIndex = (textureWord >> ((windowedU & 1u) << 3u)) & 0xffu;
-		return clutWords[gxGpuSoftwareVramIndex(software, static_cast<i32>(clutBaseX + paletteIndex), static_cast<i32>(clutBaseY))];
-	}
-	return textureWords[gxGpuSoftwareVramIndex(software, static_cast<i32>(pageX + windowedU), static_cast<i32>(pageY + windowedV))];
+		const u32 packed = row[(pageX + (u >> 2)) & xMask];
+		return clutRow[(clutBaseX + ((packed >> ((u & 3) * 4)) & 15u)) & xMask];
+	} else if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE8) {
+		const u32 packed = row[(pageX + (u >> 1)) & xMask];
+		return clutRow[(clutBaseX + ((packed >> ((u & 1) * 8)) & 255u)) & xMask];
+	} else return row[(pageX + u) & xMask];
 }
 
 struct GxGpuSoftwareTextureSource {
@@ -129,14 +113,7 @@ struct GxGpuSoftwareRectangleTexels {
 		const auto& source = texture.source;
 		const u32 coord = gxGpuSoftwareTextureWindowCoord(u, source.textureWindowAndX, source.textureWindowOrX);
 		u += texture.uStep;
-		constexpr u32 xMask = GX_GPU_VRAM_X_ADDRESS_PERIOD - 1u;
-		if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE4) {
-			const u32 packed = row[(source.pageX + (coord >> 2)) & xMask];
-			return texture.clutRow[(source.clutBaseX + ((packed >> ((coord & 3) * 4)) & 15u)) & xMask];
-		} else if constexpr (TextureMode == GX_GPU_TEXTURE_MODE_PALETTE8) {
-			const u32 packed = row[(source.pageX + (coord >> 1)) & xMask];
-			return texture.clutRow[(source.clutBaseX + ((packed >> ((coord & 1) * 8)) & 255u)) & xMask];
-		} else return row[(source.pageX + coord) & xMask];
+		return sampleGxGpuSoftwareTextureRow<TextureMode>(row, texture.clutRow, source.pageX, source.clutBaseX, coord);
 	}
 
 #if defined(__ARM_NEON)

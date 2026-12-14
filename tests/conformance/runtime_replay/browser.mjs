@@ -1,3 +1,4 @@
+import { testConfig, chromiumCertificate } from '../../helpers/https_fixture.mjs';
 import { build } from 'esbuild';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -30,7 +31,7 @@ const { outputFiles: [bundle] } = await build({
 	bundle: true, platform: 'browser', format: 'esm', target: 'es2020', write: false,
 	tsconfig: 'tsconfig.base.json', loader: { '.rgba': 'binary', '.glsl': 'text', '.wgsl': 'text', '.png': 'dataurl' },
 });
-const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--enable-unsafe-webgpu',
+const browser = await chromium.launch({ headless: true, args: [chromiumCertificate, '--no-sandbox', '--enable-unsafe-webgpu',
 	'--enable-features=Vulkan', '--use-angle=vulkan', '--use-vulkan=swiftshader',
 	'--use-webgpu-adapter=swiftshader', '--disable-vulkan-surface', '--disable-dev-shm-usage'] });
 try {
@@ -74,14 +75,14 @@ async function runBrowserProject(backend) {
 		// The actual product file API, rooted in an isolated workspace. No recovery
 		// fallback, API mock, or writes to the developer's cart sources.
 		server = spawn(process.execPath, [resolve('scripts/serve-dist.mjs'), '--dir', directory,
-			'--port', '0', '--host', '127.0.0.1'], { cwd: directory, stdio: ['ignore', 'pipe', 'inherit'] });
+			'--port', '0', '--host', '127.0.0.1'], { cwd: directory, env: { ...process.env, XDG_CONFIG_HOME: testConfig }, stdio: ['ignore', 'pipe', 'inherit'] });
 		const address = await new Promise((resolve, reject) => {
 			let output = '';
 			server.on('error', reject);
 			server.on('exit', code => reject(new Error(`product server exited with ${code}`)));
 			server.stdout.on('data', chunk => {
 				output += chunk;
-				const match = /http:\/\/localhost:\d+/.exec(output);
+				const match = /https:\/\/localhost:\d+/.exec(output);
 				if (match) resolve(match[0].replace('localhost', '127.0.0.1'));
 			});
 		});

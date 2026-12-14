@@ -370,12 +370,17 @@ export { createInputControllerSnapshot } from './machine/ts/machine/devices/inpu
 			const imageHeight = resting.canvas.bottom - resting.canvas.top;
 			assert.ok(imageWidth > 0 && imageHeight > 0, 'every usable player keeps a positive picture instead of a zero or negative deck slot');
 			assert.ok(Math.abs(imageWidth / imageHeight - 4 / 3) < 0.0001, 'the controller profile does not alter the 4:3 picture');
-			const dpr = await page.evaluate(() => devicePixelRatio);
-			const halfSteps = imageWidth * dpr / 320 * 2;
-			assert.ok(Math.abs(halfSteps - Math.round(halfSteps)) < 0.001, 'the positive picture retains integer/half-integer physical scaling');
-			const nextWidth = (Math.round(halfSteps) + 1) * 160 / dpr;
-			assert.ok(nextWidth > width || nextWidth * 3 / 4 > (overlay ? height : resting.deckTop - safe.top),
-				'picture fitting selects the largest permitted quantized step for the actual profile');
+			if (Math.min(player.width, player.height) < 600) {
+				const availableHeight = overlay ? height : resting.deckTop - safe.top;
+				assert.ok(Math.abs(imageWidth - Math.min(width, availableHeight * 4 / 3)) < 0.03);
+			} else {
+				const dpr = await page.evaluate(() => devicePixelRatio);
+				const halfSteps = imageWidth * dpr / 320 * 2;
+				assert.ok(Math.abs(halfSteps - Math.round(halfSteps)) < 0.001, 'the positive picture retains integer/half-integer physical scaling');
+				const nextWidth = (Math.round(halfSteps) + 1) * 160 / dpr;
+				assert.ok(nextWidth > width || nextWidth * 3 / 4 > (overlay ? height : resting.deckTop - safe.top),
+					'picture fitting selects the largest permitted quantized step for the actual profile');
+			}
 			if (overlay) {
 				assert.equal(resting.deckTop, null, 'landscape and compact portrait overlay controls without reserving a separate deck');
 				const actualTopReach = Math.max(pad.y - lb.y - lb.outline.top, pad.y - rb.y - rb.outline.top);

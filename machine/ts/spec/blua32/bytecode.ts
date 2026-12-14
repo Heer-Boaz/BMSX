@@ -31,7 +31,7 @@ export const enum Bc {
 	LDW, LDU8, LDU16, LDU32, LDF32, LDF64,
 	STW, STU8, STU16, STU32, STF32, STF64,
 	STWORDS,
-	MFC0, MTC0, RFE, HALT,
+	MFC0, MTC0, RFE, ABS, FLOOR, CEIL, ROUND, HALT,
 }
 
 export const BC_COUNT = Bc.HALT + 1;
@@ -131,6 +131,10 @@ row(Bc.STWORDS, OpCode.STORE_MEM_WORDS, BcFormat.ABC);
 row(Bc.MFC0, OpCode.MFC0, BcFormat.AD);
 row(Bc.MTC0, OpCode.MTC0, BcFormat.AD);
 row(Bc.RFE, OpCode.RFE, BcFormat.AD);
+row(Bc.ABS, OpCode.ABS, BcFormat.AD);
+row(Bc.FLOOR, OpCode.FLOOR, BcFormat.AD);
+row(Bc.CEIL, OpCode.CEIL, BcFormat.AD);
+row(Bc.ROUND, OpCode.ROUND, BcFormat.AD);
 row(Bc.HALT, OpCode.HALT, BcFormat.AD);
 
 // Semantic operation of each executable opcode.

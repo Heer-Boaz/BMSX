@@ -34,7 +34,6 @@ function intro:ctor()
 end
 
 function intro:begin()
-	self.logo_sprite.visible = true
 	self.logo_background.visible = true
 	local logo<const> = self.logo_sprite
 	logo.visible = false
@@ -44,6 +43,10 @@ end
 
 function intro:begin_reveal()
 	self.logo_sprite.visible = true
+end
+
+function intro:reveal_row(frame)
+	self.logo_sprite.region_height = frame + 1
 end
 
 function intro:finish()
@@ -90,14 +93,12 @@ local define_intro_fsm<const> = function()
 						entering_state = intro.begin_reveal,
 						timelines = {
 							[logo_reveal_timeline_id] = {
-								target_path = { 'logo_sprite' },
 								def = {
 									phase = 'presentation',
 									frames = timeline.range(logo_height),
 									playback_mode = 'once',
 									clock_source = timeline_clock_source.frame,
-									tracks = {{ kind = 'value', path = { 'region_height' }, interpolation = 'linear',
-										keys = {{ frame = 0, value = 1 }, { frame = logo_height - 1, value = logo_height }} }},
+									apply = intro.reveal_row,
 								},
 								on_finished = '/playing/hold',
 							},

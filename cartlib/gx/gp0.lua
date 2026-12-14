@@ -1,4 +1,5 @@
 module<const>
+local round<const> = require('cartlib/gx/round')
 
 -- Physical records emitted by rompack/gx_link. The page address is stable
 -- across moves. Split surfaces store a count, then image / XY pairs.
@@ -33,20 +34,13 @@ local argb_to_texture_rgb<const> = function(color)
 		| (((((color & 0x000000ff) * 128) + 127) // 255) << 16)
 end
 
+-- GP0 consumes integer lanes. Only projected coordinates need pixel rounding.
 local pair16<const> = function(first, second)
-	local rounded_first
-	if first >= 0 then
-		rounded_first = (first + 0.5) // 1
-	else
-		rounded_first = -(((-first) + 0.5) // 1)
-	end
-	local rounded_second
-	if second >= 0 then
-		rounded_second = (second + 0.5) // 1
-	else
-		rounded_second = -(((-second) + 0.5) // 1)
-	end
-	return (rounded_first & 0x0000ffff) | ((rounded_second & 0x0000ffff) << 16)
+	return (first & 0x0000ffff) | (second << 16)
+end
+
+local projected_xy<const> = function(x, y)
+	return pair16(round(x), round(y))
 end
 
 -- Evaluate the positions that GP0 actually consumes, after coordinate rounding
@@ -62,23 +56,23 @@ local triangle_area<const> = function(position0, position1, position2)
 end
 
 local drawing_offset_word<const> = function(x, y)
-	local rounded_x
-	if x >= 0 then
-		rounded_x = (x + 0.5) // 1
-	else
-		rounded_x = -(((-x) + 0.5) // 1)
-	end
-	local rounded_y
-	if y >= 0 then
-		rounded_y = (y + 0.5) // 1
-	else
-		rounded_y = -(((-y) + 0.5) // 1)
-	end
-	return drawing_offset | (rounded_x & 0x000007ff) | ((rounded_y & 0x000007ff) << 11)
+	return drawing_offset | (x & 0x000007ff) | ((y & 0x000007ff) << 11)
 end
 
 local uv<const> = function(u, v)
 	return (u & 0x000000ff) | ((v & 0x000000ff) << 8)
+end
+
+-- A textured polygon latches the page, format and blend from UV1.
+-- Only a change outside those bits needs a preceding E1 command.
+local polygon_mode<const> = function(draw, mode)
+	local current<const> = draw.draw_mode
+	if current == mode then return end
+	if ((current ~ mode) & ~0x09ff) ~= 0 then
+		draw:mode(mode)
+	else
+		draw.draw_mode = mode
+	end
 end
 
 local uv_texpage<const> = function(u, v, draw_mode)
@@ -151,8 +145,10 @@ return {
 	argb_to_rgb = argb_to_rgb,
 	argb_to_texture_rgb = argb_to_texture_rgb,
 	pair16 = pair16,
+	projected_xy = projected_xy,
 	drawing_offset_word = drawing_offset_word,
 	uv = uv,
+	polygon_mode = polygon_mode,
 	uv_texpage = uv_texpage,
 	uv_clut = uv_clut,
 	direct16_draw_mode = direct16_draw_mode,

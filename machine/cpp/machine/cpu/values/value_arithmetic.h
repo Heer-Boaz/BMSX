@@ -1,6 +1,8 @@
 #pragma once
 
 #include "machine/cpu/errors.h"
+#include "machine/cpu/values/numeral.h"
+#include "machine/cpu/values/string_pool.h"
 #include "spec/blua32/numeric.h"
 #include "spec/blua32/opcode.h"
 #include "spec/blua32/pow.h"
@@ -55,6 +57,25 @@ inline Value valueNegate(Value value) {
 	if (valueIsInteger(value)) return valueInteger(static_cast<i32>(0u - valuePayload(value)));
 	return valueFloatBits(luaFloatNegateBits(valuePayload(value)));
 }
+template<OpCode operation>
+inline Value valueUnaryMath(Value value, const StringPool& strings) {
+	if (valueIsInteger(value)) return operation == OpCode::ABS && asInteger(value) < 0 ? valueNegate(value) : value;
+	if (valueIsString(value)) {
+		value = scanNumeral(strings.bytes(asStringId(value)));
+		if (valueIsInteger(value)) value = valueFloat(static_cast<float>(asInteger(value)));
+	}
+	if (!valueIsFloat(value)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	if constexpr (operation == OpCode::ABS) return valueFloatBits(valuePayload(value) & 0x7fffffffu);
+	const float x = asFloat(value);
+	// A binary32 outside the signed word range is already integral, infinite or NaN.
+	if (!(x >= -2147483648.0f && x < 2147483648.0f)) return value;
+	const i32 whole = static_cast<i32>(x);
+	if constexpr (operation == OpCode::FLOOR) return valueInteger(x < whole ? whole - 1 : whole);
+	if constexpr (operation == OpCode::CEIL) return valueInteger(x > whole ? whole + 1 : whole);
+	const float fraction = x - whole;
+	return valueInteger(fraction >= 0.5f ? whole + 1 : fraction <= -0.5f ? whole - 1 : whole);
+}
+
 // One arithmetic or bitwise operation on Numbers; a unary one reads a.
 inline Value valueArithmetic(OpCode operation, Value a, Value b) {
 	switch (operation) {

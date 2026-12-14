@@ -2,7 +2,7 @@ import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import {
 	BC_ARITH_FIRST_KV, BC_ARITH_FIRST_VV, BC_COMPARE_EXPECTED, BC_COMPARE_FIRST_KV, BC_COMPARE_FIRST_VK,
 	BC_COMPARE_FIRST_VV, BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST,
-	BC_STORE_FIRST, Bc,
+	BC_STORE_FIRST, BC_OPERATION, Bc,
 } from '../../../spec/blua32/bytecode';
 import {
 	CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
@@ -27,7 +27,7 @@ import {
 	valueBuiltinFunction, valueString, isNil, valueInteger, valueIsNumber, compareNumbers, valuesEqual,
 	valueToInteger,
 } from '../values/value';
-import { wordOperand, valueAdd, valueArithmetic, integerOperand } from '../values/value_arithmetic';
+import { wordOperand, valueAdd, valueArithmetic, valueUnaryMath, integerOperand } from '../values/value_arithmetic';
 import type { ValueSlots } from '../values/value_slots';
 import { executeClosure, executeCall, executeReturn, executeVararg, enterLuaCall, leaveLuaCall } from './calls';
 import { closeJump, registerClosingSlot } from './close';
@@ -239,6 +239,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 					executeArithmetic(cpu, frame, arithmeticOperation(op), a, left, right); return;
 				}
+				case Bc.ABS: case Bc.FLOOR: case Bc.CEIL: case Bc.ROUND:
+					registers.set(a, valueUnaryMath(BC_OPERATION[op], registers.get(word >>> 16), cpu.stringPool));
+					break;
 				case Bc.UNM: case Bc.BNOT: {
 					const operand = registers.get(word >>> 16), operation = op === Bc.UNM ? OpCode.UNM : OpCode.BNOT;
 					if (valueIsNumber(operand)) { registers.set(a, valueArithmetic(operation, operand, operand)); break; }

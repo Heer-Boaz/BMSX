@@ -29,6 +29,19 @@ test('zero, fixed and open result operands have distinct compiler register effec
 		format: 'ABC', rkMask: 0, target: null }]), 6);
 });
 
+test('a known select counts the open varargs without copying or calling', () => {
+	const source = `local count<const> = __bmsx_select
+local function measure(first, ...) return count('#', ...) end
+return measure(1), measure(1, nil, 2, nil)`;
+	const compiled = compileLuaSource(source, 'arity.lua', 3);
+	const image = linkTestSystemBlua32(compiled);
+	const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith('local:measure'));
+	const body = disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]);
+	assert.match(body, /VARARG r\d+, #/);
+	assert.doesNotMatch(body, /\bCALL\b/);
+	assert.deepEqual(runCompiledLua(source, 'arity.lua', 3), [valueInteger(0), valueInteger(3)]);
+});
+
 test('fixed call arguments are produced in adjacent slots, not copied through a second argument range', () => {
 	const compiled = compileLuaSource('local f = function(a, b) return a + b end\nreturn f(7, 11)');
 	const image = linkTestSystemBlua32(compiled);

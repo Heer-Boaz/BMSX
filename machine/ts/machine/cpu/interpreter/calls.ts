@@ -1,14 +1,14 @@
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
 import { BLUA32_FUNCTION_VARARG } from '../../../spec/blua32/image_format';
 import { INSTRUCTION_BYTES, instructionA, instructionB, instructionC } from '../../../spec/blua32/instruction_format';
-import { decodeValueCount } from '../../../spec/blua32/opcode';
+import { decodeValueCount, VARARG_COUNT } from '../../../spec/blua32/opcode';
 import { ValueTag, valueTagIsLuaFunction } from '../../../spec/blua32/value';
 import { type CPU, RunSignal } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import {
 	FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_TAG_MASK, ProtectedCallKind,
 	ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, CALL_RESULT_IMPLICIT,
-	frameLinkWord, selectedCallResultCount, type CallFrame,
+	frameLinkWord, frameVarargWord, selectedCallResultCount, type CallFrame,
 } from '../frames/call_state';
 import * as Closure from '../frames/closure';
 import { ThreadStatus } from '../frames/thread';
@@ -63,9 +63,9 @@ export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c:
 	}
 }
 
-// A fixed Lua window can stay in dispatch when its code is already prepared
+// A Lua window can stay in dispatch when its code is already prepared
 // in the active domain. RAM prototypes, calls across domains and stack growth
-// go through ordinary frame admission (C++ calls.inl, LuaJIT BC_CALL/BC_IFUNCF).
+// go through ordinary frame admission (C++ calls.inl, LuaJIT BC_CALL/BC_IFUNCF/BC_IFUNCV).
 function activeRomCode(cpu: CPU, tag: ValueTag, word: number): PreparedCode | null {
 	let prototype = word;
 	if (tag === ValueTag.RomFunction) {
@@ -84,12 +84,20 @@ export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, word: number
 	const registers = frame.registers, tag = registers.getTag(a);
 	if (!valueTagIsLuaFunction(tag)) return false;
 	const payload = registers.getPayload(a), code = activeRomCode(cpu, tag, payload);
-	if (code === null || (code.flags & BLUA32_FUNCTION_VARARG) !== 0) return false;
-	const thread = frame.thread, base = frame.stackBase + a + 1;
-	if (base + code.capacity > thread.stackRegisters.capacity() || cpu.gc.threads.openSlotTop(thread.address) >= base) return false;
+	if (code === null) return false;
+	const thread = frame.thread, slots = thread.stackRegisters, argumentBase = frame.stackBase + a + 1;
 	const b = instructionB(word), supplied = b !== 0 ? b - 1 : Math.max(thread.multres - a - 1, 0);
+	const distance = (code.flags & BLUA32_FUNCTION_VARARG) !== 0 ? supplied + 1 : 0;
+	const base = argumentBase + distance;
+	if (base + code.capacity > slots.capacity() || cpu.gc.threads.openSlotTop(thread.address) >= argumentBase) return false;
 	registers.setEncoded(a, frameLinkWord(a, resume, tag), payload);
-	if (supplied < code.numParams) thread.stackRegisters.clear(code.numParams - supplied, base + supplied);
+	if (distance !== 0) {
+		slots.setEncoded(base - 1, frameVarargWord(distance, tag), payload);
+		const copied = Math.min(supplied, code.numParams);
+		slots.copyRangeTo(slots, base, argumentBase, copied);
+		slots.clear(copied, argumentBase);
+	}
+	if (supplied < code.numParams) slots.clear(code.numParams - supplied, base + supplied);
 	thread.enterAdmittedWindow(base, code);
 	return true;
 }
@@ -97,20 +105,22 @@ export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, word: number
 // The resume index follows a CALL and cannot be zero. A zero result leaves
 // the current window untouched for executeReturn (including special links).
 export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): number {
-	const registers = frame.registers, link = registers.getTag(-1);
+	const registers = frame.registers, thread = frame.thread, slots = thread.stackRegisters;
+	const distance = frame.varargDistance, slot = frame.stackBase - 1 - distance, link = slots.getTag(slot);
 	if ((link & FRAME_TYPE_MASK) !== 0) return 0;
-	const thread = frame.thread, slots = thread.stackRegisters;
-	const base = frame.stackBase - 1 - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
+	const receiver = (link >>> FRAME_LINK_SLOT_SHIFT) & 0xff, base = slot - receiver;
 	const code = activeRomCode(cpu, slots.getTag(base - 1) & FRAME_SLOT_TAG_MASK, slots.getPayload(base - 1));
 	if (code === null) return 0;
 	const resume = link >>> FRAME_LINK_INDEX_SHIFT, call = code.words[resume - 1];
-	if ((call & 0xff) === DispatchOp.Refresh) return 0;
+	if ((call & 0xff) === DispatchOp.Refresh || instructionA(call) !== receiver) return 0;
 	const count = d !== 0 ? d - 1 : Math.max(thread.multres - a, 0);
 	const c = instructionC(call), placed = c !== 0 ? c - 1 : count;
-	const copied = Math.min(count, placed), receiver = instructionA(call);
+	const copied = Math.min(count, placed);
 	if (a + copied > registers.capacity() || receiver + placed > code.capacity) return 0;
-	registers.setEncoded(-1, link & FRAME_SLOT_TAG_MASK, registers.getPayload(-1));
-	registers.copyRangeTo(slots, base + receiver, a, copied, placed - copied);
+	if (distance !== 0) registers.setEncoded(-1, link & FRAME_SLOT_TAG_MASK, registers.getPayload(-1));
+	if (d === 2 && c === 2) slots.copySlotFrom(registers, slot, a);
+	else if (placed === 0) slots.setEncoded(slot, link & FRAME_SLOT_TAG_MASK, slots.getPayload(slot));
+	else registers.copyRangeTo(slots, slot, a, copied, placed - copied);
 	if (c === 0) thread.multres = receiver + placed;
 	thread.enterAdmittedWindow(base, code);
 	return resume;
@@ -249,6 +259,10 @@ function returnSourceCount(cpu: CPU, frame: CallFrame, produced: number): number
 }
 
 export function executeVararg(cpu: CPU, frame: CallFrame, a: number, b: number): void {
+	if (b === VARARG_COUNT) {
+		frame.registers.setInteger(a, frame.varargCount);
+		return;
+	}
 	const count = decodeValueCount(b, frame.varargCount);
 	if (count !== 0) {
 		cpu.ensureRegisterCapacity(frame, a + count - 1);

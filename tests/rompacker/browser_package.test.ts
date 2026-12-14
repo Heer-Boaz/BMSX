@@ -9,6 +9,8 @@ import { promisify } from 'node:util';
 import { decodeHTML } from 'entities';
 import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
+import { packageBrowserGame } from '../../scripts/products/browser_package';
+import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
 import { PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, renderPlayerPage } from '../../scripts/products/player_page';
 import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
@@ -59,7 +61,7 @@ async function fixture(t: TestContext, target = 'cart') {
 		+ `<script src="${PLAYER_INPUT_TRACE_SCRIPT}" crossorigin="anonymous"></script><script src="engine.js" crossorigin="anonymous"></script>`);
 	await writeFile(join(host, PLAYER_INPUT_TRACE_SCRIPT), '/* selected early input observer */');
 	const args = ['--import', 'tsx', 'scripts/products/deploy_builder.ts', '--artifact', id, '--store-dir', store, '--host-dir', host];
-	return { root, id, args, title, cart, system };
+	return { root, id, args, title, cart, system, host, artifact, store };
 }
 
 for (const target of ['2025', 'nemesis_s']) {
@@ -78,6 +80,38 @@ for (const target of ['2025', 'nemesis_s']) {
 		}
 	});
 }
+
+test('local library game and iOS page launch their linked media relative to their own install scope', async t => {
+	const { root, host, artifact, store, cart, system } = await fixture(t);
+	const output = join(root, 'site', 'game');
+	await packageBrowserGame(new RomArtifactStore(store), artifact, { host, output, variant: 'player-with-ios' });
+	for (const directory of [output, join(output, 'ios')]) {
+		const manifest = JSON.parse(await readFile(join(directory, PLAYER_MANIFEST), 'utf8'));
+		const start = join(directory, manifest.start_url);
+		assert.equal(join(directory, manifest.scope), start);
+		const page = await readFile(join(start, 'index.html'), 'utf8');
+		assert.deepEqual(await readFile(join(start, /data-default-rom="([^"]+)"/.exec(page)![1])), Buffer.from(cart));
+		assert.deepEqual(await readFile(join(start, /data-system-rom="([^"]+)"/.exec(page)![1])), system);
+	}
+});
+
+test('Azure player and iOS trace share one published cartridge and its linked BIOS', async t => {
+	const { root, host, artifact, store, system } = await fixture(t);
+	const output = join(root, 'site'), directory = join(root, 'media');
+	const base = new URL(`https://media.example/${artifact.id}/`);
+	const result = await packageBrowserGame(new RomArtifactStore(store), artifact, {
+		host, output, variant: 'player-with-ios', media: { directory, base },
+	});
+	assert.deepEqual(result.files, [join(directory, 'system/bios.rom'), join(directory, 'cart.rom')]);
+	assert.deepEqual(await readFile(result.files[0]), system);
+	assert.deepEqual(result.urls, [`${base}system/bios.rom`, `${base}cart.rom`]);
+	for (const path of [output, join(output, 'ios')]) {
+		const page = await readFile(join(path, 'index.html'), 'utf8');
+		assert.ok(page.includes(`data-system-rom="${result.urls[0]}"`));
+		assert.ok(page.includes(`data-default-rom="${result.urls[1]}"`));
+		assert.equal(page.includes(PLAYER_INPUT_TRACE_SCRIPT), path !== output);
+	}
+});
 
 test('input trace is an explicit package asset loaded before the same selected engine', async t => {
 	const { root, args } = await fixture(t);

@@ -11,6 +11,7 @@ import { openBrowserTestPage } from '../helpers/browser_test_pages';
 import { PNG } from 'pngjs';
 import { BROWSER_KEYBOARD_PAGES } from '../../hosts/browser/onscreen_keyboard_layout';
 import { ON_SCREEN_KEY_DEFINITIONS } from '../../hosts/common/input/on_screen_keyboard_keys';
+import { BROWSER_ICONS } from '../../scripts/products/browser_icons';
 import { expandBrowserKeyboardTemplate } from '../../scripts/products/browser_keyboard';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -127,11 +128,11 @@ test('package expansion uses every authored HTML fragment, including the close-b
 	assert.ok(!expanded.includes('data-bmsx-keyboard=') && !expanded.includes('@@BMSX_TOUCH_KEYBOARD_PAGES@@'));
 });
 
-test('Player and Studio package the same complete keyboard before any host script runs', async t => {
+test('Player and Studio package their orientation policies and the same complete keyboard before startup', async t => {
 	const folder = await mkdtemp(join(tmpdir(), 'bmsx-keyboard-template-'));
 	afterTest(t, () => rm(folder, { recursive: true, force: true }));
-	await mkdir(join(folder, 'hosts/browser/res'), { recursive: true });
-	for (const file of ['hosts/browser/gamebase.html', 'hosts/browser/gamebase.css', 'hosts/browser/res/bmsx.png', 'hosts/browser/res/manifest.json']) {
+	await mkdir(join(folder, 'hosts/browser/res/icons'), { recursive: true });
+	for (const file of ['hosts/browser/gamebase.html', 'hosts/browser/gamebase.css', 'hosts/browser/res/bmsx.png', 'hosts/browser/res/manifest.json', ...BROWSER_ICONS.map(icon => 'hosts/browser/res/icons/' + icon)]) {
 		await copyFile(file, join(folder, file));
 	}
 	const builder = new URL('../../scripts/products/browser_build.ts', import.meta.url).href;
@@ -139,6 +140,8 @@ test('Player and Studio package the same complete keyboard before any host scrip
 import { buildBrowserPlayerPackage, buildBrowserStudioPackage } from ${JSON.stringify(builder)};
 await buildBrowserPlayerPackage({ debug: false, romName: '', title: 'BMSX', shortName: 'BMSX' });
 await buildBrowserStudioPackage(false);`], { cwd: folder });
+	assert.equal(JSON.parse(await readFile(join(folder, 'dist/manifest.webmanifest'), 'utf8')).orientation, 'any');
+	assert.equal(JSON.parse(await readFile(join(folder, 'dist/studio.webmanifest'), 'utf8')).orientation, 'landscape');
 	const expanded = expandBrowserKeyboardTemplate(await readFile('hosts/browser/gamebase.html', 'utf8'));
 	const markup = expanded.match(/<section id="bmsx-touch-keyboard"[\s\S]*?<\/section>/)![0];
 	const page = await openBrowserTestPage(t);

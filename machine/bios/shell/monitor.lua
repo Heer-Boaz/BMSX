@@ -1,3 +1,4 @@
+local select<const> = __bmsx_select
 local frame_count<const> = __bmsx_frame_count
 local frame_header<const> = __bmsx_frame_header
 local running<const> = __bmsx_coroutine_running
