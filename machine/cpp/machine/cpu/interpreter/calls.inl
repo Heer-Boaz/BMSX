@@ -42,10 +42,11 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 // checks maxstack and nils the missing parameters; BC_RET tests the link's
 // type bits, copies the results and takes the caller's base from the CALL
 // word's A. None of them calls the runtime or stores L->base: BASE, PC and
-// KBASE live in registers. The same split here: these two handle the fixed
-// function of the latched domain whose window fits, inside the loop, without
+// KBASE live in registers. BC_IFUNCV moves the formals above the arguments;
+// BC_RETV2 follows that distance back to the link. As there, a function of
+// the latched domain whose window fits stays inside the loop, without
 // publishing a frontier, and return null for everything else (the general
-// executeCall/executeReturn, LuaJIT's vmeta_call, vm_growstack, BC_IFUNCV and
+// executeCall/executeReturn, LuaJIT's vmeta_call, vm_growstack and
 // vm_return). Departures, each a BMSX requirement:
 //  - the callee's code is found through its function record (a guest record
 //    cannot hold a host pointer): a RomFunction is its record, a closure names
@@ -79,14 +80,25 @@ BMSX_ALWAYS_INLINE bool CPU::enterLuaCall(Thread& thread, Value* base, u32 a, u3
 	const Value function = base[a];
 	if (!valueTagIsLuaFunction(valueTag(function))) [[unlikely]] return false;
 	PreparedCode* const code = activeRomCode(function);
-	if (!code || (code->entry.flags & BLUA32_FUNCTION_VARARG) != 0u) [[unlikely]] return false;
-	Value* const window = base + a + 1u;
-	const u32 calleeBase = static_cast<u32>(window - thread.stack.slots());
-	if (calleeBase + code->capacity > thread.stackCapacity || (thread.hasOpenCaptures() && thread.openSlotTop() >= calleeBase)) [[unlikely]] return false;
+	if (!code) [[unlikely]] return false;
 	const u32 b = instructionB(word);
 	const u32 supplied = b != 0u ? b - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a) - 1, 0));
-	window[-1] = frameSlotValue(function, a, resume);
-	for (u32 index = supplied; index < code->entry.numParams; ++index) window[index] = valueNil();
+	Value* const args = base + a + 1u;
+	const u32 argumentBase = static_cast<u32>(args - thread.stack.slots());
+	const u32 distance = (code->entry.flags & BLUA32_FUNCTION_VARARG) != 0u ? supplied + 1u : 0u;
+	const u32 calleeBase = argumentBase + distance;
+	if (calleeBase + code->capacity > thread.stackCapacity || (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase)) [[unlikely]] return false;
+	args[-1] = frameSlotValue(function, a, resume);
+	Value* const window = args + distance;
+	const u32 parameters = code->entry.numParams;
+	if (distance != 0u) [[unlikely]] {
+		window[-1] = frameVarargSlotValue(function, distance);
+		for (u32 index = 0; index < std::min(supplied, parameters); ++index) {
+			window[index] = args[index];
+			args[index] = valueNil();
+		}
+	}
+	for (u32 index = supplied; index < parameters; ++index) window[index] = valueNil();
 	thread.enterAdmittedWindow(calleeBase, code->capacity, code);
 	return true;
 }
@@ -94,27 +106,39 @@ BMSX_ALWAYS_INLINE bool CPU::enterLuaCall(Thread& thread, Value* base, u32 a, u3
 // Returns the caller's word index to continue at (never 0: a CALL precedes
 // it), or 0. The caller's code is the running view's.
 BMSX_ALWAYS_INLINE u32 CPU::leaveLuaCall(Thread& thread, Value* base, size_t capacity, u32 a, u32 d) {
-	const Value link = base[-1];
-	if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) [[unlikely]] return 0u;
-	Value* const callerWindow = base - 1 - frameLinkRegister(link);
+	Value* slot = base - 1;
+	Value link = *slot;
+	if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) [[unlikely]] {
+		slot -= frameVarargDistance(link);
+		link = *slot;
+		if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) return 0u;
+	}
+	const u32 receiver = frameLinkRegister(link);
+	Value* const callerWindow = slot - receiver;
 	PreparedCode* const code = activeRomCode(frameSlotFunction(callerWindow[-1]));
 	if (!code) [[unlikely]] return 0u;
 	const u32 resume = frameLinkIndex(link);
 	const u32 call = code->words[resume - 1u];
 	const u32 callerBase = static_cast<u32>(callerWindow - thread.stack.slots());
-	if (instructionOp(call) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] return 0u;
-	const u32 count = d != 0u ? d - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 0));
+	if (instructionOp(call) == dispatchByte(DispatchOp::Refresh) || instructionA(call) != receiver) [[unlikely]] return 0u;
 	const u32 c = instructionC(call);
-	const u32 placed = c != 0u ? c - 1u : count;
-	const u32 copied = std::min(count, placed);
-	const u32 receiver = instructionA(call);
-	if (a + copied > capacity || receiver + placed > code->capacity) [[unlikely]] return 0u;
-	base[-1] = frameSlotFunction(link);
-	Value* const results = callerWindow + receiver;
-	const Value* const produced = base + a;
-	for (u32 index = 0; index < copied; ++index) results[index] = produced[index];
-	for (u32 index = copied; index < placed; ++index) results[index] = valueNil();
-	if (c == 0u) thread.setAdmittedMultres(static_cast<i32>(receiver + placed));
+	if (d == 2u && c == 2u) {
+		// LuaJIT BC_RET1: the one result replaces the link itself.
+		if (a >= capacity || receiver >= code->capacity) [[unlikely]] return 0u;
+		if (slot != base - 1) base[-1] = frameSlotFunction(link);
+		*slot = base[a];
+	} else {
+		const u32 count = d != 0u ? d - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 0));
+		const u32 placed = c != 0u ? c - 1u : count;
+		const u32 copied = std::min(count, placed);
+		if (a + copied > capacity || receiver + placed > code->capacity) [[unlikely]] return 0u;
+		// Results replace the real link. Unlink only slots they leave behind.
+		if (slot != base - 1) base[-1] = frameSlotFunction(link);
+		if (placed == 0u) *slot = frameSlotFunction(link);
+		for (u32 index = 0; index < copied; ++index) slot[index] = base[a + index];
+		for (u32 index = copied; index < placed; ++index) slot[index] = valueNil();
+		if (c == 0u) thread.setAdmittedMultres(static_cast<i32>(receiver + placed));
+	}
 	thread.enterAdmittedWindow(callerBase, code->capacity, code);
 	return resume;
 }

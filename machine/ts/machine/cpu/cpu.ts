@@ -40,7 +40,7 @@ import {
 	FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags,
 	FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE,
 	FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord,
-	FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION,
+	FRAME_SLOT_TAG_MASK, frameVarargWord, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION,
 	ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE,
 	CALL_RESULT_IMPLICIT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame,
 } from './frames/call_state';
@@ -1337,7 +1337,7 @@ export class CPU implements MappedPageInvalidator {
 			slots.setInteger(slot - FRAME_SLOT_ENTRY_MULTRES, thread.multres);
 			slots.setEncoded(slot, frameDetachedWord((receiverWord & CALL_RESULT_IMPLICIT) !== 0 ? kind | FRAME_IMPLICIT_RESULT : kind, resume, tag), word);
 		}
-		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, (((stackBase - argumentBase) << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG | tag) >>> 0, word);
+		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, frameVarargWord(stackBase - argumentBase, tag), word);
 		thread.pc = codeAddress;
 		thread.stackTop = stackBase + capacity;
 		thread.enterFrame(frame);
