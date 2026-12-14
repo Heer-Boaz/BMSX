@@ -68,6 +68,7 @@ function results.register_states(states)
 
 	states.combat_results = {
 		entering_state = function(self)
+			self.skip_hint.visible = false
 			local panel<const> = self.stage.results
 			panel.open = 1
 			panel.frame = combat_results_fade_in_frames - 1
@@ -77,6 +78,7 @@ function results.register_states(states)
 	}
 
 	states.combat_results_fade_out = {
+		entering_state = function(self) self.skip_hint.visible = true end,
 		timelines = {
 			combat_results_fade_out = {
 				target_path = { 'stage' },
@@ -95,6 +97,7 @@ function results.register_states(states)
 		},
 		input_event_handlers = { { pattern = 'b[jp]', go = '/combat_done' } },
 		exiting_state = function(self)
+			self.skip_hint.visible = false
 			self.stage.results.owner.visible = false
 			self.stage.maya_b.owner.visible = false
 			self.stage.maya_b:set_presentation_order(0)

@@ -12,7 +12,6 @@ local rows<const> = { 'planning', 'opdekin', 'rust', 'makeup' }
 local names<const> = { layout('Planning'), layout('Op-de-kin'), layout('Rust'), layout('Make-up') }
 local heading<const> = typography.heading('HET GROTE BOEK')
 local total_label<const> = typography.heading('TOTAAL')
-local skip<const> = layout('Ⓑ skip')
 local more<const> = layout('Ⓐ Verder')
 local done<const> = typography.heading('EINDE')
 local paper<const> = 0xffffedc6
@@ -58,6 +57,7 @@ local animate<const> = function(target, frame)
 		target.background:set_presentation_origin(88*smoothstep(frame/18), 0)
 	end
 	target.verdict.frame = frame
+	target.skip_hint.visible = frame < last_frame
 end
 
 verdict.state = {
@@ -105,6 +105,7 @@ verdict.state = {
 	},
 	exiting_state = function(self)
 		self.background:set_presentation_origin(0,0)
+		self.skip_hint.visible = false
 		self.verdict.owner.visible = false
 	end,
 }
@@ -196,8 +197,10 @@ function verdict.draw(book, draw)
 			ending.range:draw(draw,12,204,paper)
 		end
 	end
-	local prompt<const> = frame < last_frame and skip or book.epilogue and done or more
-	prompt:draw(draw,308-prompt.width,y+49,prompt == skip and theme.white or theme.cyan)
+	if frame == last_frame then
+		local prompt<const> = book.epilogue and done or more
+		prompt:draw(draw,298-prompt.width,y+46,theme.cyan)
+	end
 end
 
 return verdict

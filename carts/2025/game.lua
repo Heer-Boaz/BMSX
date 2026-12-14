@@ -26,6 +26,7 @@ end
 function game.new()
 	world.clear()
 	local dialogue<const> = scene_library.instantiate(dialogue_scene.id).members
+	dialogue.skip.visual.box = dialogue.box.visual
 	local combat_instance<const> = scene_library.instantiate(combat_scene.id)
 	local combat<const> = combat_instance.members
 	local transition<const> = scene_library.instantiate(transition_scene.id).members
@@ -47,6 +48,7 @@ function game.new()
 		text_choice = text_choice,
 		choice_lines = choice_lines,
 		text_prompt = text_prompt,
+		skip_hint = dialogue.skip,
 		stage = {
 			monster = combat.monster.sprite_component,
 			maya_a = combat.maya_a.sprite_component,
@@ -70,6 +72,7 @@ function game.new()
 		text_choice = text_choice,
 		choice_lines = choice_lines,
 		text_prompt = text_prompt,
+		skip_hint = dialogue.skip,
 		transition_visual = transition_visual,
 	})
 end

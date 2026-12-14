@@ -1,3 +1,4 @@
+local game_text<const> = require('game_text')
 local theme<const> = require('theme')
 local box<const> = require('dialogue_box')
 local title<const> = require('title')
@@ -10,6 +11,10 @@ local scene<const> = { id = 'p3.dialogue.scene' }
 function scene.register()
 	scene_library.register(scene.id, {
 		objects = {
+			{
+				member_id = 'skip', definition_id = presentation.graphic,
+				options = { id = 'p3.skip', visible = false, order = 1101, draw = game_text.draw_skip },
+			},
 			{
 				member_id = 'title', definition_id = presentation.graphic,
 				options = { id = 'p3.title', visible = false, order = 840, draw = title.draw },

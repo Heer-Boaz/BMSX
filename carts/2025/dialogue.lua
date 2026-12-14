@@ -41,6 +41,7 @@ local enter_dialogue<const> = function(self)
 end
 
 local ready<const> = function(self)
+	self.skip_hint.visible = false
 	return story[self.session.node_id].kind == 'choice' and '/dialogue/choosing' or '/dialogue/reading'
 end
 

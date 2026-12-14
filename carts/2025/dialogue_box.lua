@@ -44,6 +44,7 @@ function box.layout(director, speaker, choices)
 	panel.top = bottom-space-inset-12
 	panel.text_y = panel.top+inset
 	panel.body = body
+	director.skip_hint.visible = main:is_typing()
 	body.background_color = nil
 	body.color = ink
 	panel.owner.visible = true
@@ -52,6 +53,7 @@ end
 -- Combat and the title menu use the same text objects at their scene anchors.
 function box.close(director)
 	local panel<const> = director.dialogue_box
+	director.skip_hint.visible = false
 	panel.owner.visible = false
 	panel.body:set_presentation_origin(0,0)
 	panel.body.background_color = theme.black

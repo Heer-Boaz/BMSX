@@ -57,6 +57,7 @@ end
 
 local typing<const> = function(destination)
 	return {
+		exiting_state = function(self) self.skip_hint.visible = false end,
 		input_event_handlers = { { pattern = 'b[jp]', go = reveal_prompt } },
 		update = function(self)
 			local main<const> = self.text_main
@@ -67,6 +68,7 @@ local typing<const> = function(destination)
 end
 
 local choose_answer<const> = function(self)
+	self.skip_hint.visible = true
 	self:emit('combat.confirm')
 	local round<const> = self.encounter.rounds[self.combat_round_index]
 	local option<const> = round.options[self.choice_index]
@@ -82,6 +84,7 @@ function combat.define_fsm()
 		on = {
 			['combat.request'] = {
 				go = function(self, _state, request)
+					self.skip_hint.visible = true
 					self.encounter = story[request.node_id]
 					self.text_main:clear_text()
 					self.text_main:set_wrap_chars(26)
@@ -320,6 +323,7 @@ function combat.define_fsm()
 			},
 		},
 		entering_state = function(self)
+			self.skip_hint.visible = true
 			self:emit('combat.all_out.confirm')
 			game_text.clear(self)
 			self.text_main:set_wrap_chars(nil)

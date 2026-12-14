@@ -157,6 +157,7 @@ local hide_transition_layers<const> = function(transition_visual)
 end
 
 local begin<const> = function(self)
+	self.skip_hint.visible = true
 	self.text_main:clear_text()
 	background.show(self.background, nil)
 	local overlay<const> = self.transition_visual.overlay
@@ -167,6 +168,7 @@ local begin<const> = function(self)
 end
 
 local finish<const> = function(self)
+	self.skip_hint.visible = false
 	self.session.node_id = story[self.session.node_id].next
 	local kind<const> = story[self.session.node_id].kind
 	self.skip_transition_fade = kind == 'transition'
@@ -212,6 +214,7 @@ end
 
 -- Keep the encounter current until the story background is visible again.
 local finish_return<const> = function(self)
+	self.skip_hint.visible = false
 	local encounter<const> = story[self.session.node_id]
 	self:apply_effects(self.pending_rewards)
 	self.pending_rewards = nil
@@ -242,6 +245,7 @@ function transition.register_states(states)
 			},
 		},
 		entering_state = function(self)
+			self.skip_hint.visible = true
 			local encounter<const> = story[self.session.node_id]
 			background.show(self.background, story[encounter.next].bg)
 		end,

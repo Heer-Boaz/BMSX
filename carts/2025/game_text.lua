@@ -1,3 +1,14 @@
+local theme<const> = require('theme')
+local skip<const> = require('pietsona_font').layout('Ⓑ skip')
+
+local draw_skip<const> = function(hint, draw)
+	local box<const> = hint.box
+	local y<const> = box.owner.visible and box.top+box.offset-15 or 218
+	local x<const> = 298-skip.width
+	draw:quad(x-5,y-2,305,y-2,x-12,y+12,298,y+12,theme.ink)
+	skip:draw(draw,x,y,theme.white)
+end
+
 -- Measure the complete page, not the prefix currently revealed by the typewriter.
 local height<const> = function(text)
 	local offsets<const> = text.wrapped_line_y_offsets
@@ -50,4 +61,4 @@ local choice_state<const> = function(confirm, show_prompt)
 	}
 end
 
-return { height = height, set_choices = set_choices, clear = clear, choice_state = choice_state }
+return { draw_skip = draw_skip, height = height, set_choices = set_choices, clear = clear, choice_state = choice_state }
