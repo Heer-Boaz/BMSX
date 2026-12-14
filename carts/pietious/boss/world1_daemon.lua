@@ -582,7 +582,7 @@ local define_world1_daemon_fsm<const> = function()
 			},
 		},
 		initial = 'waiting',
-		on = {
+		listen = {
 			['daemon_appearance'] = {
 				emitter = 'd',
 				go = '/waiting',

@@ -131,7 +131,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 	globals: GlobalBank, systemGlobals: GlobalBank, observer: InstructionObserverBinding | null): void {
 	const registers = frame.registers, image = frame.executionImage;
 	let words = code.words, base = code.firstPc, k = code.constSlots;
-	let nextPc = firstPc, pc = firstPc, previousPc = firstPc;
+	let nextPc = firstPc, pc = cpu.lastPc, previousPc = pc;
 	// No register extent is tracked per store (C++ CPU::runLoop rule 7):
 	// ThreadField.Multres is MULTRES, and the GC scans this frame to its capacity.
 	let pending = false, keep = !singleStep;
@@ -204,7 +204,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					if (a !== 0 && frame.thread.hasScopeExitWork(frame.stackBase + a - 1)) {
 						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 						frame.thread.closeUpvalues(frame.stackBase + a - 1);
-						const closing = frame.thread.closingIndex(a - 1);
+						const closing = frame.thread.closingIndex(frame.stackBase, a - 1);
 						if (closing >= 0) closeJump(cpu, frame, closing, a - 1);
 						return;
 					}
@@ -314,9 +314,8 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 						executeCall(cpu, frame, a, instructionB(word), instructionC(word)); return;
 					}
-					// The same frame and register views now address the new window.
-					// Like dispatch_enter_window, keep the issuing CALL/RET as predecessor.
-					cpu.lastPc = pc;
+					// Keep the issuing CALL/RET in pc until the next word. The
+					// register view already addresses the new window.
 					code = frame.code!;
 					words = code.words; base = code.firstPc; k = code.constSlots;
 					nextPc = (base + enteredIndex * INSTRUCTION_BYTES) >>> 0;
@@ -385,7 +384,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				case DispatchOp.Refresh:
 					// The word was never prepared or its guest word changed.
 					if (!refreshWord(cpu, image, code, index, !singleStep)) {
-						if (previousPc !== pc) publishScalarFrontier(cpu, frame, previousPc, pc);
+						publishScalarFrontier(cpu, frame, previousPc, pc);
 						pending = false;
 						cpu.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 						return;

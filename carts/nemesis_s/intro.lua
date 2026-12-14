@@ -65,7 +65,7 @@ local define_fsm<const> = function()
 	fsm_library.register(intro_fsm_id, {
 		clock_source = clock.frame,
 		initial = 'hidden',
-		on = {
+		listen = {
 			['intro'] = {
 				emitter = ids_director_instance,
 				go = '/playing',

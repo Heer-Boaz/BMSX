@@ -45,7 +45,8 @@ export function buildStateMachineBody(
 	const children: BehaviorSourceNode[] = [];
 	const slots: StateMachineSourceSlot[] = [];
 	appendScalarFields(context, file, path, resolved, children, slots);
-	appendFsmEventSection(context, file, appendBehaviorSourcePath(path, 'on'), resolved, activeTables, children, slots);
+	appendFsmEventSection(context, file, 'on', appendBehaviorSourcePath(path, 'on'), resolved, activeTables, children, slots);
+	appendFsmEventSection(context, file, 'listen', appendBehaviorSourcePath(path, 'listen'), resolved, activeTables, children, slots);
 	appendFsmTimelines(context, file, appendBehaviorSourcePath(path, 'timelines'), resolved, activeTables, children, slots);
 	const guardField = findNamedSourceField(resolved, 'transition_guards');
 	let guards: StateMachineSourceBody['guards'] = null;

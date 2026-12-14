@@ -136,7 +136,7 @@ end
 local define_fsm<const> = function()
 	fsm_library.register(story_fsm_id, {
 		initial = 'hidden',
-		on = {
+		listen = {
 			['story'] = {
 				emitter = ids_director_instance,
 				go = '/playing',

@@ -65,7 +65,7 @@ inline constexpr uint32_t hashTableIdentity(uint32_t word) {
 	const uint32_t lo = (word ^ hi) - std::rotl(hi, TABLE_REF_ROT1);
 	return (lo ^ std::rotl(hi, TABLE_REF_ROT12)) - std::rotl(lo, TABLE_REF_ROT3);
 }
-inline constexpr uint32_t hashCanonicalTableKey(Value value) {
+BMSX_ALWAYS_INLINE constexpr uint32_t hashCanonicalTableKey(Value value) {
 	switch (valueTag(value)) {
 		case ValueTag::Integer:
 		case ValueTag::Float:

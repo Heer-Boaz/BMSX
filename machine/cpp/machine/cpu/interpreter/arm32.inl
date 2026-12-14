@@ -1,0 +1,188 @@
+// ARM32 interpreter runs, adapted from LuaJIT src/vm_arm.dasc (see
+// third_party/luajit/COPYRIGHT). GNU assembler syntax, not DynASM.
+//
+// Copyright (C) 2005-2026 Mike Pall. All rights reserved.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+
+// Inline in runLoop: there is no ARM function entry, separate C++ fast
+// dispatch row or host call between the runtime handlers and the interpreter.
+// A runtime request leaves INS fetched but uncharged. A grant exit leaves
+// PC at the unfetched successor and INS unused.
+BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) {
+	// ARM EABI, little endian, libstdc++ single-word unique_ptr with default deleter.
+	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
+	static_assert(sizeof(PreparedCode::words) == 4 && sizeof(*prepared) == 4);
+	static_assert(BLUA32_FUNCTION_RECORD_SIZE == 40 && RAM_RECORD_WORD_MASK == 0x3ffffc);
+	static_assert(FRAME_LINK_SLOT_SHIFT == 10 && FRAME_LINK_INDEX_SHIFT == 18);
+	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
+
+	// Dynamic string keys join the corresponding constant-key probe.
+	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::GETFIELD)]);
+	static_assert(BC_CYCLES[u8(Bc::SETT)] == BC_CYCLES[u8(Bc::SETFIELD)]);
+	static_assert(BC_CYCLES[u8(Bc::SETTK)] == BC_CYCLES[u8(Bc::SETFIELDK)]);
+
+	// Bind assembly constants to the compiler's target layout and tariffs.
+#define EQU(name, value) asm volatile(".equ " #name ", %c0" :: "i" (value))
+#define FIELD(name) EQU(run_##name, offsetof(ScalarWindow, name))
+	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
+	FIELD(runStart); FIELD(runSource); FIELD(last); FIELD(history); FIELD(threadRecord);
+	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
+	FIELD(globals); FIELD(systemGlobals);
+	FIELD(ram); FIELD(table); FIELD(prepared); FIELD(count); FIELD(stackEnd);
+#undef FIELD
+#define ARM_OP(name) EQU(cost_##name, BC_CYCLES[static_cast<size_t>(Bc::name)]);
+#include "machine/cpu/interpreter/arm32/handlers.inl"
+#undef ARM_OP
+	static_assert(SYSTEM_ROM_BASE == 0 && SYSTEM_ROM_SIZE <= IO_BASE);
+	EQU(bios_size, SYSTEM_ROM_SIZE);
+	EQU(ram_base, RAM_BASE);
+	EQU(cart_base, CART_ROM_BASE);
+	EQU(page_shift, MAPPED_PAGE_BYTE_SHIFT);
+	EQU(span_data, offsetof(Span<const u8>, data_));
+	EQU(span_length, offsetof(Span<const u8>, size_));
+	EQU(code_words, offsetof(PreparedCode, words));
+	EQU(code_first, offsetof(PreparedCode, firstPc));
+	EQU(code_k, offsetof(PreparedCode, constants));
+	EQU(code_capacity, offsetof(PreparedCode, capacity));
+	EQU(code_flags, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, flags));
+	EQU(code_params, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, numParams));
+	static_assert(UPVALUE_ADDRESS_MASK == 0x3ffff8 && sizeof(TableNode) == 24);
+	static_assert(ValueTag::Nil == ValueTag{} && VALUE_HEADER_BYTE_OFFSET == 4);
+	EQU(tag_false, static_cast<int>(ValueTag::False));
+	EQU(tag_true, static_cast<int>(ValueTag::True));
+#if (__ARM_FP & 12) == 12
+	EQU(floating_point, 1);
+	EQU(float_nan, BLUA32_FLOAT_NAN);
+#endif
+	EQU(tag_float, static_cast<int>(ValueTag::Float));
+	EQU(tag_table, static_cast<int>(ValueTag::Table));
+	EQU(tag_string, static_cast<int>(ValueTag::String));
+	EQU(string_shift, BLUA32_STRING_RECORD_ALIGNMENT_SHIFT);
+	EQU(gc_color, GC_COLOR_OFFSET);
+	EQU(gc_black, GC_BLACK);
+	EQU(watch_groups, MAPPED_WATCH_GROUP_MASK);
+	EQU(tag_key, static_cast<int>(ValueTag::KeyIndex));
+	EQU(tag_rom_table, static_cast<int>(ValueTag::RomTable));
+	EQU(tag_builtin, static_cast<int>(ValueTag::BuiltinFunction));
+	EQU(next_builtin, static_cast<int>(BuiltinFunctionId::Next));
+	EQU(tab_hash, static_cast<int>(TableHeader::Hash));
+	EQU(tab_nodes, static_cast<int>(TableHeader::HashStorage));
+	EQU(tab_array, static_cast<int>(TableHeader::Array));
+	EQU(tab_values, static_cast<int>(TableHeader::ArrayStorage));
+	EQU(tab_meta, static_cast<int>(TableHeader::Metatable));
+	EQU(node_key, offsetof(TableNode, key));
+	EQU(node_next, offsetof(TableNode, next));
+	EQU(closure_count, CLOSURE_COUNT_BEFORE);
+	EQU(closure_words, CLOSURE_CAPTURE_WORDS);
+	EQU(cell_ref, UPVALUE_REF);
+	EQU(thread_open, static_cast<u32>(ThreadField::OpenHead));
+	EQU(thread_multres, static_cast<u32>(ThreadField::Multres));
+	EQU(tag_int, static_cast<int>(ValueTag::Integer));
+	EQU(tag_rom, static_cast<int>(ValueTag::RomFunction));
+	EQU(tag_closure, static_cast<int>(ValueTag::Closure));
+	EQU(closure_proto, CLOSURE_PROTOTYPE_ADDRESS);
+	EQU(frame_varg, FRAME_TYPE_VARG);
+	EQU(vararg_count, VARARG_COUNT);
+	EQU(frame_type, FRAME_TYPE_MASK);
+	EQU(vararg, BLUA32_FUNCTION_VARARG);
+	EQU(refresh, dispatchByte(DispatchOp::Refresh));
+#undef EQU
+
+	// LuaJIT PC=r6, DISPATCH=r7, BASE=r9, RA=r10, RC=r11, OP=ip,
+	// INS=lr. BMSX needs a grant (r4) and PreparedCode (r5) rather
+	// than MASKR8 and KBASE. r8 is the run, r0-r3 are scratch.
+	register int grant asm("r4") = budget;
+	register PreparedCode* prototype asm("r5") = code;
+	register const u32* pc asm("r6") = ip;
+	register ScalarWindow* run asm("r8") = this;
+	register Value* base asm("r9") = regs.slots();
+	register u32 instruction asm("lr");
+	asm volatile(R"(
+		.macro ins_next cost
+		subs r4, r4, #\cost
+		ble .Larm_done
+		ldrb ip, [r6]
+		ldr lr, [r6], #4
+		ldr ip, [r7, ip, lsl #2]
+		ubfx r10, lr, #8, #8
+		lsr r11, lr, #16
+		add pc, r7, ip
+		.endm
+
+		adr r7, .Larm_row
+		ins_next 0
+
+		// PC-relative dispatch row, in the same order as the C++ interpreter.
+		.macro slot name
+		.ifdef cost_\name
+		.word .Larm_\name - .Larm_row
+		.else
+		.word .Larm_done - .Larm_row
+		.endif
+		.endm
+.Larm_row:
+)"
+#define BC(name) "slot " #name "\n"
+#define OP(name) BC(name)
+#include "spec/blua32/bytecode_list.inl"
+#include "machine/cpu/interpreter/dispatch_op_list.inl"
+#undef OP
+#undef BC
+R"(
+		.purgem slot
+
+		// Memory::recordPrivateValueWrite for non-stack slots at r0.
+		// Consume the history bit without touching code watches.
+		.macro private_write
+		ldr r1, [r8, #run_history]
+		cmp r1, #0
+		beq 9f
+		ldr ip, [r8, #run_ram]
+		ldr r1, [r8, #run_watches]
+		sub r0, r0, ip
+		lsr r0, r0, #page_shift
+		ldr ip, [r1, r0, lsl #2]
+		and ip, ip, #watch_groups
+		str ip, [r1, r0, lsl #2]
+9:
+		.endm
+)"
+#include "machine/cpu/interpreter/arm32/scalar.inl"
+#include "machine/cpu/interpreter/arm32/control.inl"
+#include "machine/cpu/interpreter/arm32/iteration.inl"
+#include "machine/cpu/interpreter/arm32/tables.inl"
+#include "machine/cpu/interpreter/arm32/memory.inl"
+#include "machine/cpu/interpreter/arm32/calls.inl"
+R"(
+		.purgem private_write
+		.purgem ins_next
+.Larm_done:
+)" : "+r" (grant), "+r" (prototype), "+r" (pc), "+r" (base), "=r" (instruction)
+		: "r" (run) : "r0", "r1", "r2", "r3", "r7", "r10", "r11", "ip",
+#if (__ARM_FP & 12) == 12
+		"d0", "d1",
+#endif
+		"cc", "memory");
+	budget = grant;
+	ip = pc;
+	code = prototype;
+	regs.rebase(base, regs.size());
+	return instruction;
+}

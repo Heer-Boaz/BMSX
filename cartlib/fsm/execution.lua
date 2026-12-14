@@ -300,26 +300,26 @@ function execution:matches_state_path(plan)
 end
 
 local dispatch
-dispatch = function(self, def, name, payload, emitter, emitter_id)
+dispatch = function(self, def, channel, name, payload, emitter, emitter_id)
 	if def.state_count ~= 0 then
 		local child<const> = def.states[self[def.slot].current_id]
-		local handled = child and dispatch(self, child, name, payload, emitter, emitter_id)
+		local handled = child and dispatch(self, child, channel, name, payload, emitter, emitter_id)
 		for i = 1, def.concurrent_state_count do
-			if dispatch(self, def.concurrent_states[i], name, payload, emitter, emitter_id) then handled = true end
+			if dispatch(self, def.concurrent_states[i], channel, name, payload, emitter, emitter_id) then handled = true end
 		end
 		if handled then return true end
 	end
-	local handler<const> = def.on[name]
-	if not handler or (not handler.unfiltered and emitter_id ~= (handler.emitter or self.target.id)) then
+	local handler<const> = def[channel][name]
+	if not handler or (channel == 'listen' and not handler.unfiltered and emitter_id ~= (handler.emitter or self.target.id)) then
 		return false
 	end
 	self:execute_transition(def, handler.kind, handler.transition, payload, emitter, name)
 	return true
 end
 
-function execution:dispatch_event(name, payload, emitter, emitter_id)
+function execution:dispatch_event(channel, name, payload, emitter, emitter_id)
 	self:enter_critical_section()
-	local handled<const> = dispatch(self, self.definition, name, payload, emitter, emitter_id)
+	local handled<const> = dispatch(self, self.definition, channel, name, payload, emitter, emitter_id)
 	self:leave_critical_section()
 	return handled
 end

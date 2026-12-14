@@ -29,7 +29,7 @@ local register<const> = function()
 	local states<const> = {
 		idle = { on = { time_expired = '/time_up' } },
 		time_up = {
-			on = {
+			listen = {
 				silence_stands = function()
 					for sequence = 0x2c, 0x2f do stands.stop(sequence) end
 				end,
@@ -89,7 +89,7 @@ local register<const> = function()
 					entering_state = function()
 						music.band.start(music.game_over, *sample_sequence)
 					end,
-					on = { game_over_voice = function() sound.play(cues.game_over) end },
+					listen = { game_over_voice = function() sound.play(cues.game_over) end },
 					timelines = {
 						game_over = { def = clips.game_over, on_finished = '/attract' },
 					},

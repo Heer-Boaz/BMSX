@@ -40,7 +40,7 @@
 -- 3. REQUEST / REPLY PATTERN.
 --    When object A needs a result from object B but must not call B directly:
 --    A emits a namespaced request event; B subscribes, does work, and emits a
---    reply event; A (or A's FSM on-handler) reacts to the reply.
+--    reply event; A (or A's FSM listener) reacts to the reply.
 --
 --      -- A emits the request (e.g. from an FSM entering_state):
 --      self:emit('subsystem.query_result')
@@ -49,8 +49,8 @@
 --          handler = self.on_result_requested })
 --      -- B emits the answer with a payload:
 --      self:emit('subsystem.result', { value = computed_value })
---      -- A reacts in its FSM on-handler:
---      on = { ['subsystem.result'] = function(self, _s, payload)
+--      -- A reacts in its FSM listener:
+--      listen = { ['subsystem.result'] = function(self, _s, payload)
 --          return payload.value and '/state_yes' or '/state_no'
 --      end }
 --

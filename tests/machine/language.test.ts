@@ -104,7 +104,13 @@ check('functions', [
 	['missing arguments are nil and extra ones are dropped', 'local function f(a, b) return a, b end local a, b = f(1) local c, d = f(1, 2, 3) return a, b, c, d', [1, null, 1, 2]],
 	['results adjust to their place', 'local function two() return 1, 2 end local a, b, c = two() local t = { two(), two() } local function none() end return a, b, c, #t, (two()), (none())',
 		[1, 2, null, 3, 1, null]],
-	['varargs', "local function f(...) local a, b = ... return select('#', ...), a, b, ... end return f(1, nil, 3)", [3, 1, null, 1, null, 3]],
+	['a variadic function can return more values than it received', `local function f(...)
+	local a, b = ...
+	return select('#', ...), a, b, ...
+end
+f(42)
+local n, first, second = f(7)
+return n, first, second, f(1, nil, 3)`, [1, 7, null, 3, 1, null, 1, null, 3]],
 	['select', "return select('#'), select('#', nil, nil), select(2, 'a', 'b', 'c'), select(-1, 'a', 'b')", [0, 2, 'b', 'b']],
 	['a closure keeps its own variable', `local function counter() local n = 0 return function() n = n + 1 return n end end
 local a, b = counter(), counter()

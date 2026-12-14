@@ -96,10 +96,12 @@ local register<const> = function()
 			goal='/spectator',
 			conceded='/conceding/appointed',
 			kickoff='/ready',
-			collect='/service/receipt',
 			penalty_missed='/service/after_penalty',
-			power_contact='/power/pending',
 			goal_kick='/goal_kick/assigned',
+		},
+		listen={
+			collect='/service/receipt',
+			power_contact='/power/pending',
 		},
 		timelines={
 			-- A keeper can only wait for one restart or reaction at a time.

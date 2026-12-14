@@ -4,38 +4,30 @@ Dit bestand houdt vragen voor de **gedeelde bibliotheek** bij. De spelregels
 en volgorde van veldbeurten horen bij de cart. Zie ook de
 [migratie](plans/cartlib-migratie.md). Paden naar cartlib zijn vanaf de reporoot.
 
-## 1. Lokale FSM-opdrachten zonder abonnement — open
+## 1. Directe FSM-input en EventEmitter gescheiden
 
-**Bedoeling:** `speler.state_machines:dispatch('slide')` is een synchrone
-opdracht aan die speler. Daar hoort geen abonnement op een emitter bij.
-Een melding van een andere bron, bijvoorbeeld een gebeurtenis waarop
-verschillende objecten moeten reageren, heeft wél een abonnement nodig.
-Ook binnen één FSM moeten beide soorten naast elkaar kunnen bestaan.
+`speler.state_machines:dispatch('slide')` bereikt uitsluitend `on`.
+Een emissie bereikt uitsluitend `listen`. Voor een listener betekent geen
+emitter de eigen emitter; `emitter=false` betekent ongefilterd. Dezelfde
+naam kan via beide routes worden aangeboden zonder dubbele aflevering.
+De actieve kinderen, concurrente toestanden en ouders delen de transitiecode.
 
-**Wat de code nu doet:**
+De veldspelers ontvangen directe inputs. Bij de keepers blijven `collect`
+en `power_contact` expliciete listeners: ActionEffects zendt deze events
+uit. De wedstrijd luistert onder meer naar de cues uit de presentatietracks.
 
-* `cartlib/fsm/fsm_component.lua:dispatch` roept de machines rechtstreeks
-  aan. De opdracht gaat dus niet via een eventbus en hoeft daar niet op te
-  wachten.
-* Toch verzamelt `cartlib/fsm/fsm.lua:collect_event_list` alle namen en
-  emitterfilters uit de hele toestandsboom. De root vult `event_list` bij
-  compilatie opnieuw; een lege lijst meegeven schakelt dit niet uit.
-  `fsm_component:on_bind` abonneert de eigenaar vervolgens op die lijst.
-  Geen emitter opgeven betekent de eigen emitter; `emitter=false` betekent
-  ongefilterd, **niet** lokaal.
-* De duel-FSM declareert negen namen per veldspeler. De component
-  combineert gelijke namen en emitterfilters van verschillende machines
-  op dezelfde speler (bijvoorbeeld `interrupted`). Dit kost werk bij
-  activeren en afmelden en ruimte tijdens de wedstrijd, geen extra
-  dispatch per veldbeurt. Een gelijknamige emissie van de eigenaar kan
-  zo ook een opdracht starten.
+Meting op 14 december 2026: debugcart vóór (`9260ab6e4`) en met de
+FSM-wijziging (`b6f373a1b` plus cartmigratie). Na veldintro via
+`tests/field_entry.players(cup.new(19,0,0),6,1,3,0)` de lengtes van de
+EventEmitter-abonnementslijsten per FSMComponent opgeteld:
 
-**Gewenst bewijs voor een generieke oplossing:** rechtstreeks aanroepen moet
-de actieve deelstaat en daarna zo nodig de ouder bereiken, nog binnen dezelfde
-veldbeurt. Een gelijknamige emissie mag een uitsluitend lokale opdracht niet
-activeren. Controleer daarnaast echte gefilterde en ongefilterde meldingen,
-een gemengde FSM, herladen van definities en opruimen bij despawn. Controleer
-de andere carts vóór een wijziging van de standaardbetekenis van `on`.
+| Componenten | Voor | Na |
+|---|---:|---:|
+| 20 veldspelers | 560 | 0 |
+| 2 keepers | 16 | 4 |
+| Wedstrijd | 22 | 19 |
+
+Dit telt geen andere abonnees en meet geen tijd of heapgebruik.
 
 ## 2. Gedeelde Timelines — ondersteuning bestaat, gebruik is omslachtig
 

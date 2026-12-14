@@ -262,22 +262,14 @@ public:
 	u32 lastPc = 0;
 
 private:
-	// Scalar-loop branch tracking for an exact lastPc (interpreter/dispatch.cpp rule 2): the
-	// first prepared word of the current straight-line run, and the word that
-	// jumped to it (null: the run started at a published frame PC, so lastPc
-	// is its predecessor). Members, not loop locals: written only by taken
-	// transfers, read only when publishing, so they must not hold registers
-	// that the per-instruction state (ip, word, op) needs.
-	const u32* m_runStart = nullptr;
-	const u32* m_runSource = nullptr;
-
 	friend class BuiltinResultsScratchScope;
 	friend class GcHeap;
 	friend class LuaHeap;
 	enum class GrantAdmission : u8 { Admitted, Halted, Returned, RequestedYield, Yielded };
 
 	GrantAdmission admitGrant(const Thread&, int remainingCycles);
-	void publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc, int budget);
+	struct ScalarWindow;
+	void publishScalarFrontier(const ScalarWindow& window, const u32* ip, int budget);
 	static u8 singleStepOp(const PreparedCode& code, u32 index, u8 op);
 	template <bool Instrumented>
 	RunResult runLoop(int instructionBudget);
@@ -379,9 +371,8 @@ private:
 	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced);
-	PreparedCode* activeRomCode(Value function);
-	bool enterLuaCall(Thread& thread, Value* base, u32 a, u32 word, u32 resume);
-	u32 leaveLuaCall(Thread& thread, Value* base, size_t capacity, u32 a, u32 d);
+	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32 resume);
+	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32& resume);
 	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
 	void executeVararg(CallFrame& frame, int first, int operand);
 	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);

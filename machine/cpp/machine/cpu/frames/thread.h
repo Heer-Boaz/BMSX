@@ -101,16 +101,6 @@ struct Thread {
 	void bindStack();
 	u32 stackOffset() const;
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
-	// The interpreter's inline call and return (CPU::enterLuaCall,
-	// leaveLuaCall): the running view takes another window of this stack.
-	// Inside a grant that recorded this thread's window (recordWindowWrites).
-	void enterAdmittedWindow(u32 base, u32 capacity, PreparedCode* code) {
-		m_running.stackBaseSlot = static_cast<i32>(base);
-		m_running.code = code;
-		m_running.registers = stack.subspan(base, capacity);
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), base + capacity);
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), base);
-	}
 	void setAdmittedMultres(i32 top) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(top)); }
 	// Rewind history is a mode, not a per-store test (the same idea as
 	// LuaJIT's lj_dispatch_update: pay when the mode changes, not on every
@@ -132,7 +122,7 @@ struct Thread {
 		watches.consumeHistoryWrites(address & RAM_RECORD_WORD_MASK, THREAD_HEAP_BYTES);
 	}
 	u32 protectedDepth() const;
-	int closingIndex(u32 level) const;
+	int closingIndex(u32 base, u32 level) const;
 	void setProtectedDepth(u32 depth);
 	u32 protectedWord(u32 index, ProtectedField field) const;
 	void setMessageHandlerDepth(u32 index, u32 depth);

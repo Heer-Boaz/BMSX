@@ -42,7 +42,7 @@ return {
 	entering_state = enter,
 	states = {
 		entrance = {
-			on = { draw_countries = cup.draw_countries },
+			listen = { draw_countries = cup.draw_countries },
 			timelines = {
 				draw_entrance = { def = clips.entrance, on_finished = '/opponent_select/spin' },
 			},
@@ -70,7 +70,7 @@ return {
 			end,
 		},
 		brake = {
-			on = { advance_flag = advance_flag },
+			listen = { advance_flag = advance_flag },
 			timelines = {
 				draw_brake = { def = clips.brake, autoplay = false, on_finished = '/opponent_select/coast' },
 			},
@@ -101,7 +101,7 @@ return {
 			end,
 		},
 		reveal = {
-			on = {
+			listen = {
 				opponent_chime = chime,
 				opponent_chosen = choose,
 				end_draw_music = music.band.stop,

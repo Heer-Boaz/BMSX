@@ -36,7 +36,7 @@ end
 local register_states<const> = function(states)
 	states.qualified = {
 		entering_state = begin,
-		on = { round_clear = round_clear },
+		listen = { round_clear = round_clear },
 		timelines = {
 			result_card = {
 				def = clips.results,
@@ -63,7 +63,7 @@ local register_states<const> = function(states)
 		end,
 	}
 	states.champion = {
-		on = {
+		listen = {
 			champion_voice = voice,
 			champion_fade = fade,
 		},

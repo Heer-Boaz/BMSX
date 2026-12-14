@@ -13,7 +13,7 @@ const sshOptions = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--'];
 const saveReserve = 30 * 1024 * 1024;
 
 export function planMiniDeployment(files: readonly MiniFile[], current: ReadonlyMap<string, { digest: string; size: number }>, blockBytes: number) {
-	const changed = files.filter(file => current.get(file.path)?.digest !== file.digest);
+	const changed = files.filter(file => (!file.replaceOnly || current.has(file.path)) && current.get(file.path)?.digest !== file.digest);
 	let growth = 0, peak = 0;
 	for (const file of changed) {
 		// Each replacement is copied beside the old file, then renamed over it.
@@ -34,8 +34,10 @@ for path in "$@"; do
   printf 'FILE %s %s %s\\n' "$(sha256sum "/$path" | cut -d' ' -f1)" "$(stat -c %s "/$path")" "$path"
  fi
 done`;
+	const paths = bundle.files.map(file => quote(file.path));
+	if (bundle.requiredBios) paths.push('root/bmsx-bios.rom');
 	const response = await execute('ssh', [...sshOptions, target,
-		`sh -c ${quote(probe)} -- ${bundle.files.map(file => quote(file.path)).join(' ')}`]);
+		`sh -c ${quote(probe)} -- ${paths.join(' ')}`]);
 	const lines = response.stdout.trim().split('\n');
 	const [, freeKib, blockBytes] = lines[0].split(' ');
 	const freeBytes = Number(freeKib) * 1024;
@@ -44,13 +46,16 @@ done`;
 		const [, digest, size, path] = line.split(' ');
 		current.set(path, { digest, size: Number(size) });
 	}
+	if (bundle.requiredBios && current.get('root/bmsx-bios.rom')?.digest !== bundle.requiredBios) {
+		throw new Error('The installed BIOS does not match this game. Deploy the SNES Mini runtime first.');
+	}
 	const plan = planMiniDeployment(bundle.files, current, Number(blockBytes));
 	if (plan.changed.length === 0) return 'Already installed; no transfer or menu restart.';
 	if (freeBytes < plan.requiredBytes) throw new Error(`Deployment needs ${plan.requiredBytes} free bytes including the 30 MiB save reserve; mini has ${freeBytes}.`);
 	await copyFile(installer, join(bundle.directory, 'install_hakchi.sh'));
 	await writeFile(join(bundle.directory, 'checksums.sha256'), plan.changed.map(file => `${file.digest}  ${file.path}\n`).join(''));
 	await writeFile(join(bundle.directory, 'files.list'), plan.changed.map(file => `${file.path}\n`).join(''));
-	await writeFile(join(bundle.directory, 'saves.list'), bundle.saves.join('\n') + '\n');
+	await writeFile(join(bundle.directory, 'saves.list'), bundle.saves.map(path => `${path}\n`).join(''));
 	const archive = join(bundle.directory, 'upload.tar');
 	await execute('tar', ['-C', bundle.directory, '-cf', archive, '--', ...plan.changed.map(file => file.path),
 		'checksums.sha256', 'files.list', 'saves.list', 'install_hakchi.sh']);

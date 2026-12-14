@@ -60,7 +60,11 @@ export class ValueSlots implements ValueWriteTarget {
 	public rebind(source: ValueSlots, base: number, size: number): void {
 		this.storage = null; this.ram = source.ram;
 		this.words = source.words; this.floats = source.floats;
-		this.base = source.base + base * VALUE_SLOT_WORDS; this.size = size;
+		this.rebase(source, base, size);
+	}
+	/** Slide within the same backing stack without rebinding its memory. */
+	public rebase(stack: ValueSlots, base: number, size: number): void {
+		this.base = stack.base + base * VALUE_SLOT_WORDS; this.size = size;
 	}
 	public unbind(): void {
 		this.storage = null; this.ram = null;

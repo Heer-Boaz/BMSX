@@ -7,7 +7,7 @@ import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
 import type { CPU } from '../cpu';
 import type { Memory } from '../../memory/memory';
 import { HEAP_GC_CONTROL_OFFSET, type HeapAllocator } from './heap_allocator';
-import { GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK } from './gc_object';
+import { GC_BLACK, GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK } from './gc_object';
 import * as Closure from '../frames/closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from '../frames/upvalue';
 import * as Upvalue from '../frames/upvalue';
@@ -135,7 +135,7 @@ export class GcHeap {
 		this.memory.writeRamRecordWord(this.controlOffset + queue, address);
 	}
 	public writeBarrier(address: number, link: number): void {
-		if (this.markColor(address) === 3) this.enqueue(address, link, GC_CHANGED_HEAD);
+		if (this.markColor(address) === GC_BLACK) this.enqueue(address, link, GC_CHANGED_HEAD);
 	}
 
 	private creditBarrierMarks(): void {
@@ -165,7 +165,7 @@ export class GcHeap {
 	// Only an insertion installs the supplied key as a new edge.
 	public writeTableAssignment(address: number, tag: ValueTag, word: number, insertedKey?: Value): void {
 		if (!valueTagHasGcEdge(tag) && (insertedKey === undefined || !valueTagHasGcEdge(valueTag(insertedKey)))) return;
-		if (this.markColor(address) !== 3) return;
+		if (this.markColor(address) !== GC_BLACK) return;
 		this.writeBlackTableValue(address, tag, word, insertedKey);
 	}
 	private writeBlackTableValue(address: number, tag: ValueTag, word: number, insertedKey?: Value): void {
@@ -176,7 +176,7 @@ export class GcHeap {
 		} else this.enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
 	}
 	public writeClosedValue(address: number, tag: ValueTag, word: number): void {
-		if (!valueTagHasGcEdge(tag) || this.markColor(address) !== 3) return;
+		if (!valueTagHasGcEdge(tag) || this.markColor(address) !== GC_BLACK) return;
 		this.writeBlackClosedValue(address, tag, word);
 	}
 	private writeBlackClosedValue(address: number, tag: ValueTag, word: number): void {
@@ -192,7 +192,7 @@ export class GcHeap {
 		// next pass rather than retrying this Table under the mutator.
 		this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, 0, 0);
 		this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, 0);
-		if (this.markColor(table) === 3) this.enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
+		if (this.markColor(table) === GC_BLACK) this.enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
 	}
 	public markThread(address: number): boolean {
 		return this.markRecord(address, THREAD_RECORD_KIND);
@@ -210,7 +210,7 @@ export class GcHeap {
 	}
 	private markCell(cell: number): number {
 		if (cell === 0 || this.markColor(cell) !== this.white()) return 0;
-		this.setColor(cell, 3);
+		this.setColor(cell, GC_BLACK);
 		this.markValue(Upvalue.load(this.memory, cell));
 		return UPVALUE_RECORD_BYTES >>> 2;
 	}
@@ -219,7 +219,7 @@ export class GcHeap {
 	}
 	private markBuffer(address: number): boolean {
 		if (this.markColor(address) !== this.white()) return false;
-		this.setColor(address, 3); return true; // Leaf: no edges to enqueue.
+		this.setColor(address, GC_BLACK); return true; // Leaf: no edges to enqueue.
 	}
 	public markValue(value: Value): boolean {
 		switch (valueTag(value)) {
@@ -240,7 +240,7 @@ export class GcHeap {
 		// Only closed cells use their former open-list link for a barrier.
 		const link = kind === UPVALUE_RECORD_KIND ? UPVALUE_NEXT : GC_RECORD_LINK;
 		this.memory.writeRamRecordWord(this.controlOffset + GC_TRACE_HEAD, this.memory.readRamRecordWord(address + link));
-		this.setColor(address, 3);
+		this.setColor(address, GC_BLACK);
 		if (kind === ValueTag.Table) return this.traceTable(address, limit);
 		if (kind === UPVALUE_RECORD_KIND) {
 			this.markValue(Upvalue.load(this.memory, address));
@@ -401,7 +401,7 @@ export class GcHeap {
 		if (mode !== 0) {
 			// A barrier during a suspended mode probe may already have requeued the table.
 			if (this.phase() !== GcPhase.Atomic) {
-				if (this.markColor(address) === 3) this.enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
+				if (this.markColor(address) === GC_BLACK) this.enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
 			} else if (mode === 1) {
 				// Trace the strong array now. Only the hash depends on key reachability.
 				this.enqueue(address, GC_RECORD_LINK, GC_EPHEMERON_HEAD);

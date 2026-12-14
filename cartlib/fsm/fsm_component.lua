@@ -108,22 +108,34 @@ local append_bound_machine<const> = function(bound, machine, path)
 	bound[count * 2] = bind_machine_state_path(machine.definition, path)
 end
 
+local deliver<const> = function(self, channel, event_name, payload, emitter, emitter_id)
+	local handled
+	local list<const> = self._machines
+	for i = 1, self._machine_count do
+		if list[i]:dispatch_event(channel, event_name, payload, emitter, emitter_id) then
+			handled = true
+		end
+	end
+	return handled
+end
+
 local auto_dispatch<const> = function(self, event_type, emitter, payload, emitter_id)
 	local owner<const> = self.owner
 	if not self.enabled or not owner.active or not self._started then
 		return
 	end
-	self:dispatch(event_type, payload, emitter, emitter_id)
+	deliver(self, 'listen', event_type, payload, emitter, emitter_id)
 end
 
 -- World binds aliases and subscriptions before any machine enters its first state.
 function fsm_component:on_bind()
-	local filters_by_event<const> = {}
+	local filters_by_event
 	local list<const> = self._machines
 	for i = 1, self._machine_count do
 		local machine<const> = list[i]
 		machine:resolve_timeline_targets()
 		local events<const> = machine.definition.event_list
+		if #events > 0 and not filters_by_event then filters_by_event = {} end
 		for j = 1, #events do
 			local event<const> = events[j]
 			local filters = filters_by_event[event.name]
@@ -140,6 +152,7 @@ function fsm_component:on_bind()
 			end
 		end
 	end
+	if not filters_by_event then return end
 	for event_name, filters in pairs(filters_by_event) do
 		if filters == unfiltered_emitter then
 			event_emitter:on({
@@ -178,24 +191,8 @@ function fsm_component:start()
 	end
 end
 
--- fsm_component:dispatch(event_name, payload): deliver an event
--- to all FSMs managed by this controller.  The active state's `on` table and
--- `input_event_handlers` are consulted.  Returns true if any state handled it.
--- In cart code, call self.state_machines:dispatch() or use the FSM `on` table
--- instead of raw dispatch where possible.
-function fsm_component:dispatch(event_name, payload, emitter, emitter_id)
-	if emitter_id == nil then
-		emitter = self.owner
-		emitter_id = self.owner.id
-	end
-	local handled
-	local list<const> = self._machines
-	for i = 1, self._machine_count do
-		if list[i]:dispatch_event(event_name, payload, emitter, emitter_id) then
-			handled = true
-		end
-	end
-	return handled
+function fsm_component:dispatch(name, payload)
+	return deliver(self, 'on', name, payload)
 end
 
 -- Concrete machine lookup for tooling and explicit cart-owned control. Runtime

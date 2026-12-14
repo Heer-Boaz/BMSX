@@ -11,7 +11,7 @@ local effects<const> = require('cartlib/actioneffects')
 local fsm<const> = require('cartlib/fsm/library')
 
 fsm.register('probe.door', { initial = '${initial}', states = {
-	closed = {},
+	closed = { on = { toggle = '../open' }, listen = { toggle = '../closed' } },
 	open = {},
 } })
 trees.register('probe.patrol', { root = { type = 'sequence', children = {
@@ -49,6 +49,9 @@ test('behaviour tools read authored registrations and propose edits to their sou
 		assert.deepEqual(found('scenes/live.lua'), [['state_machine', 'studio_test.motion'], ['behavior_tree', 'studio_test.roam']]);
 
 		const door = await tool('studio_read_behavior', { behavior: behaviors.find((item: any) => item.semanticId === 'probe.door').behavior });
+		const routes = door.nodes.filter((node: any) => node.kind === 'event');
+		assert.equal(routes.length, 2);
+		assert.notDeepEqual(routes[0].node, routes[1].node);
 		const states = door.nodes.filter((node: any) => node.kind === 'state');
 		assert.deepEqual(states.map((node: any) => [node.label, node.detail, node.actions]), [['closed', 'initial', []], ['open', '', ['fsm.set_initial']]]);
 		assert.deepEqual(door.entries.map((entry: any) => [entry.kind, entry.target.node]), [['initial', states[0].node]], 'the machine enters its initial state');

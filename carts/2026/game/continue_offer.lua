@@ -138,7 +138,7 @@ local register_states<const> = function(states)
 			self.result.age = 0
 			sound.play(cues.continue_accepted)
 		end,
-		on = {
+		listen = {
 			continue_whistle = function() sound.play(cues.whistle) end,
 		},
 		timelines = {

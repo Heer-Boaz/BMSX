@@ -26,7 +26,7 @@ local bt<const> = require('cartlib/behaviour_tree/library')
 local blackboard<const> = require('cartlib/behaviour_tree/blackboard')
 local effects<const> = require('cartlib/actioneffects/actioneffect_component')
 callbacks=0
-fsm.register('live', {initial='idle',states={idle={},moving={}}})
+fsm.register('live', {initial='idle',states={idle={on={go='../moving'},listen={go='../idle'}},moving={}}})
 fsm.register('unused', {states={}})
 local first<const>,last<const> = blackboard.key('answer',0),blackboard.key('answer',0.25)
 bt.register('board', {blackboard={first,last,blackboard.key('big',16777217),blackboard.key('unset'),blackboard.key(1,2),blackboard.key(1.0,4)},root={type='sequence',children={}}})
@@ -92,12 +92,19 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 	const leaves = states.filter(state => isNil(guest.readStringMember(state.state, 'slot')));
 	assert.equal(leaves.length, 2);
 	assert.ok(leaves.every(state => state.description === ''), 'leaf current-child Nil must not be displayed as an encoded payload');
+	let inspectedRoutes = 0;
 	for (const state of states) {
 		const resolved = findStateMachineState(sources, guest, 0, componentId, machineId, guest.identityScalar(state.state, ValueTag.Table))!;
 		assert.equal(resolved.state, state.state);
 		const properties = inspectStateMachineState(sources, guest, resolved.machine, resolved.state);
+		if (state.label === 'live:/idle') {
+			const routes = properties.filter(item => item.identity?.section === 'on' || item.identity?.section === 'listen');
+			inspectedRoutes = routes.length;
+			assert.notEqual(routes[0].identity!.section, routes[1].identity!.section);
+		}
 		assert.equal(properties.find(item => item.identity?.section === 'component' && item.identity.field === '_started')!.value, 'false');
 	}
+	assert.equal(inspectedRoutes, 2);
 	const definitions = readBehaviorDefinitions(sources, guest, 0, 'cartlib/fsm/fsm_component');
 	assert.equal(definitions.available, true);
 	assert.deepEqual(definitions.items.map(item => item.label).sort(), ['live', 'unused']);

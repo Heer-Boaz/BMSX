@@ -28,7 +28,7 @@
 --
 -- 2. REQUEST / REPLY WITHIN STATES.
 --    A state starts an async operation by emitting a request event in
---    entering_state, then waits for the reply purely via on = { ... }.
+--    entering_state, then waits for the reply purely via listen = { ... }.
 --    No polling, no pending flag, no sub-state boolean — the FSM state IS
 --    the waiting mechanism.
 --
@@ -36,7 +36,7 @@
 --        entering_state = function(self)
 --            self:emit('query.requested')
 --        end,
---        on = { ['query.answered'] = function(self, _s, e)
+--        listen = { ['query.answered'] = function(self, _s, e)
 --            return e.success and '/state_success' or '/state_failure'
 --        end },
 --      }
@@ -131,12 +131,9 @@
 -- 11. EVENT DISPATCH AND BUBBLING.
 --     One event observes one selection. Its transitions run in request
 --     order afterwards. Leaving a branch retires its outstanding requests.
---     dispatch_event() delivers an event depth-first: current child first,
---     then concurrent siblings.  If no child handles it, the event bubbles
---     up to the parent, then grandparent, etc.  Root-level `on` handlers
---     catch events that no substate claimed.  The `emitter` field in `on`
---     entries provides per-handler emitter filtering, so a handler can
---     restrict to events from a specific source object.
+--     Direct dispatch visits only 'on'; emitter delivery visits only 'listen'.
+--     Both search the current child, then concurrent siblings, then the
+--     parent if no child handled the input. Only listeners filter emitters.
 
 local clock<const> = require('cartlib/clock')
 local frame_program<const> = require('cartlib/fsm/frame_program')
@@ -160,52 +157,6 @@ local make_def_id<const> = function(id, parent)
 	end
 	local separator<const> = parent.parent and '/' or ':/'
 	return parent.def_id .. separator .. id
-end
-
-local compile_event_handlers<const> = function(actions)
-	if actions == nil then
-		return empty_definition_lane
-	end
-	local handlers<const> = {}
-	for name, action in pairs(actions) do
-		local emitter
-		local unfiltered
-		if type(action) == 'table' and action.emitter ~= nil then
-			if action.emitter then
-				emitter = action.emitter
-				if type(emitter) == 'table' and emitter.id ~= nil then
-					emitter = emitter.id
-				end
-			else
-				unfiltered = true
-			end
-		end
-		handlers[name] = { source = action, emitter = emitter, unfiltered = unfiltered }
-	end
-	return handlers
-end
-
-local collect_event_list
-collect_event_list = function(def, list, seen)
-	for name, handler in pairs(def.on) do
-		local emitter<const> = handler.emitter
-		local unfiltered<const> = handler.unfiltered
-		local filters = seen[name]
-		if not filters then
-			filters = {}
-			seen[name] = filters
-		end
-		local key<const> = unfiltered and unfiltered_event_filter or emitter or default_event_filter
-		if not filters[key] then
-			list[#list + 1] = { name = name, emitter = emitter, unfiltered = unfiltered }
-			filters[key] = true
-		end
-	end
-	local states<const> = def.states
-	local state_ids<const> = def.state_ids
-	for i = 1, def.state_count do
-		collect_event_list(states[state_ids[i]], list, seen)
-	end
 end
 
 -- compile_tag_derivations: parses the raw tag_derivations table from the FSM
@@ -385,17 +336,46 @@ local compile_transition<const> = function(definition, spec)
 	return transition_callback, action
 end
 
+-- Compile both input maps after the full tree exists. Only listeners
+-- contribute to the root's subscription list, even for equal input names.
+local compile_handlers<const> = function(definition, actions, subscriptions)
+	if not actions then return empty_definition_lane end
+	local handlers<const> = {}
+	for name, action in pairs(actions) do
+		local kind<const>, transition<const> = compile_transition(definition, action)
+		local handler<const> = { kind = kind, transition = transition }
+		handlers[name] = handler
+		if subscriptions then
+			local emitter
+			if type(action) == 'table' then emitter = action.emitter end
+			if type(emitter) == 'table' then emitter = emitter.id end
+			local unfiltered<const> = emitter == false
+			if unfiltered then handler.unfiltered = true else handler.emitter = emitter end
+			local filters = subscriptions[name]
+			if not filters then
+				filters = {}
+				subscriptions[name] = filters
+			end
+			local key<const> = unfiltered and unfiltered_event_filter or emitter or default_event_filter
+			if not filters[key] then
+				local list<const> = definition.root.event_list
+				list[#list + 1] = { name = name, emitter = handler.emitter, unfiltered = unfiltered }
+				filters[key] = true
+			end
+		end
+	end
+	return handlers
+end
+
 -- Number the mutable records in preorder. A compound's interval covers only
 -- its own execution storage and that of descendants, not its stateless leaves.
 local compile_definition_transitions
-compile_definition_transitions = function(definition)
+compile_definition_transitions = function(definition, subscriptions)
 	local root<const> = definition.root
 	local needs_slot = definition == root or definition.state_count ~= 0
 		or definition.input_handler_count ~= 0
-	for _, handler in pairs(definition.on) do
-		handler.kind, handler.transition = compile_transition(definition, handler.source)
-		handler.source = nil
-	end
+	definition.on = compile_handlers(definition, definition.on)
+	definition.listen = compile_handlers(definition, definition.listen, subscriptions)
 	local timelines<const> = definition.timelines
 	if timelines ~= nil then
 		local bindings<const> = {}
@@ -467,7 +447,7 @@ compile_definition_transitions = function(definition)
 		local ids<const> = definition.state_ids
 		local states<const> = definition.states
 		for i = 1, definition.state_count do
-			compile_definition_transitions(states[ids[i]])
+			compile_definition_transitions(states[ids[i]], subscriptions)
 		end
 		definition.last_slot = #layout
 	end
@@ -488,7 +468,7 @@ function state_definition.new(id, def, root, parent)
 	end
 	self.def_id = def.def_id or make_def_id(id, parent)
 	self.initial = def.initial
-	self.on = compile_event_handlers(def.on)
+	self.on, self.listen = def.on, def.listen
 	self.update = def.update
 	self.entering_state = def.entering_state
 	self.exiting_state = def.exiting_state
@@ -568,11 +548,8 @@ function state_definition.new(id, def, root, parent)
 	self.has_subtree_frame_work = self.has_local_frame_work or has_current_frame_work or frame_concurrent_state_count ~= 0
 	if self.root == self then
 		self.execution_layout = {}
-		compile_definition_transitions(self)
-		local list<const> = {}
-		local seen<const> = {}
-		collect_event_list(self, list, seen)
-		self.event_list = list
+		self.event_list = {}
+		compile_definition_transitions(self, {})
 	end
 	return self
 end

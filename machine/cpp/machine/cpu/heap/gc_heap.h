@@ -90,15 +90,15 @@ public:
 	// Insertion barrier for strong edges in global banks.
 	void writeRoot(Value reference);
 	void writeBarrier(u32 address, u32 link) {
-		if (markColor(address) == 3u) enqueue(address, link, GC_CHANGED_HEAD);
+		if (markColor(address) == GC_BLACK) enqueue(address, link, GC_CHANGED_HEAD);
 	}
 	void writeTableValue(u32 table, Value value) {
-		if (valueTagHasGcEdge(valueTag(value)) && markColor(table) == 3u)
+		if (valueTagHasGcEdge(valueTag(value)) && markColor(table) == GC_BLACK)
 			writeBlackTableValue(table, value);
 	}
 	void writeTableEntry(u32 table, Value key, Value value);
 	void writeClosedValue(u32 cell, Value value) {
-		if (valueTagHasGcEdge(valueTag(value)) && markColor(cell) == 3u)
+		if (valueTagHasGcEdge(valueTag(value)) && markColor(cell) == GC_BLACK)
 			writeBlackClosedValue(cell, value);
 	}
 	void tableEntriesMoved(u32 address);

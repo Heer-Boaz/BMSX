@@ -85,7 +85,7 @@ local define_fsm<const> = function()
 		initial = 'expanding',
 		states = {
 			expanding = {
-				on = {
+				listen = {
 					[expansion_finished_event] = '/contracting',
 				},
 				timelines = {

@@ -35,7 +35,8 @@
 // same path: its word has CALL's operand layout.
 #define DISPATCH_CALL() do { \
 	if constexpr (!Instrumented) { \
-		if (enterLuaCall(thread, regs.slots(), instructionA(word), word, static_cast<u32>(ip - code->words.get()))) [[likely]] { \
+		enteredCode = enterLuaCall(thread, regs, word, static_cast<u32>(ip - code->words.get())); \
+		if (enteredCode) [[likely]] { \
 			enteredIndex = 0u; \
 			goto dispatch_enter_window; \
 		} \
@@ -60,16 +61,19 @@ DISPATCH_INTERNAL(Refresh) {
 		// The word was not issued: publish the predecessor's frontier, if any.
 		const u32 pc = CURRENT_PC;
 		if constexpr (!Instrumented) {
-			const u32 previousPc = PREDECESSOR_PC(ip - 1);
-			if (scalarFrame && previousPc != pc) publishScalarFrontier(*scalarFrame, previousPc, pc, budget);
-			scalarFrame = nullptr;
-			instructionBudgetRemaining = budget;
+			--ip;
+			PUBLISH_SCALAR_FRONTIER();
 		}
-		FRAME.setPc(pc);
 		m_cop0Words[COP0_BAD_ADDRESS] = pc;
 		enterInstructionFetchException(FRAME, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 		DISPATCH_CONTINUE();
 	}
+#ifdef BMSX_ARM32_DISPATCH
+	if constexpr (!Instrumented) {
+		--ip;
+		goto dispatch_word;
+	}
+#endif
 	// A Refresh word carries no operands: reload them with the prepared word.
 	word = ip[-1];
 	op = Instrumented ? singleStepOp(CODE, WORD_INDEX, instructionOp(word)) : instructionOp(word);
@@ -113,9 +117,9 @@ DISPATCH_INTERNAL(FusedAddShl) {
 	const u32 second = CODE.base[WORD_INDEX + 1u];
 	const u8 secondOp = instructionOp(second);
 	// The second word issues as part of this dispatch: advance ip over it as
-	// a fetch would. PREDECESSOR_PC(ip) then names the second word, and the
+	// a fetch would. The predecessor of ip is then the second word, and the
 	// second word's own predecessor is the first: the pair was entered at its
-	// first word, and m_runStart never lies ahead of the word being
+	// first word, and window.runStart never lies ahead of the word being
 	// executed (a straight-line run only moves forward; every transfer resets
 	// it). A jump that lands on the second word dispatches it on its own.
 	++ip;
@@ -600,12 +604,12 @@ DISPATCH_LABEL(MTC0) {
 DISPATCH_LABEL(JMP) {
 	const int a = OP_A;
 	if (a != 0) {
-		const u32 level = FRAME.stackBase() + a - 1u;
-		FRAME.thread->closeUpvalues(level);
-		const int closing = FRAME.thread->closingIndex(a - 1u);
+		const u32 base = static_cast<u32>(REGS.slots() - thread.stack.slots());
+		thread.closeUpvalues(base + a - 1u);
+		const int closing = thread.closingIndex(base, a - 1u);
 		if (closing >= 0) {
 			// Transfer first: the published frontier is then "JMP issued,
-			// continue at its target" (lastPc = this JMP via m_runSource).
+			// continue at its target" (lastPc = this JMP via window.runSource).
 			DISPATCH_JUMP();
 			PUBLISH_SCALAR_FRONTIER();
 			closeJump(FRAME, closing, a - 1u);
@@ -652,16 +656,18 @@ DISPATCH_LABEL(CLOSUREREG) {
 
 DISPATCH_LABEL(GETUP) {
 	const u32 index = OP_D;
-	const u32 closure = FRAME.functionWord();
-	if (index >= FRAME.captureCount()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const Value function = frameSlotFunction(REGS.slots()[-1]);
+	const u32 closure = valuePayload(function);
+	if (index >= functionCaptureCount(m_memory, valueTag(function), closure)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	SET_REGISTER_FAST(OP_A, Upvalue::load(m_memory, ClosureRecord::captureAddress(m_memory, closure, index)));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SETUP) {
 	const u32 index = OP_D;
-	const u32 closure = FRAME.functionWord();
-	if (index >= FRAME.captureCount()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const Value function = frameSlotFunction(REGS.slots()[-1]);
+	const u32 closure = valuePayload(function);
+	if (index >= functionCaptureCount(m_memory, valueTag(function), closure)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	Upvalue::store(m_heap, ClosureRecord::captureAddress(m_memory, closure, index), REG(OP_A));
 	DISPATCH_NEXT();
 }
@@ -685,8 +691,8 @@ DISPATCH_LABEL(CALL) {
 
 DISPATCH_LABEL(RET) {
 	if constexpr (!Instrumented) {
-		enteredIndex = leaveLuaCall(thread, regs.slots(), regs.size(), instructionA(word), instructionD(word));
-		if (enteredIndex != 0u) [[likely]] goto dispatch_enter_window;
+		enteredCode = leaveLuaCall(thread, regs, word, enteredIndex);
+		if (enteredCode) [[likely]] goto dispatch_enter_window;
 	}
 	PUBLISH_SCALAR_FRONTIER();
 	if (executeReturn(FRAME, OP_A, decodeValueCount(static_cast<int>(OP_D), -1))) {

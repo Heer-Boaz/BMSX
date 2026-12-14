@@ -10,11 +10,11 @@ import { BLUA32_FUNCTION_RECORD_SIZE } from '../../../spec/blua32/image_format';
 import { DispatchOp, createPreparedCode, RomFunctionLane, type Blua32ExecutionImage, type PreparedCode } from './execution_image';
 
 /** Prepared code of a published ROM function; its words are prepared on first dispatch. */
-export function romCode(image: Blua32ExecutionImage, lane: number): PreparedCode {
-	const directory = image.romFunctions, index = lane / RomFunctionLane.Count;
+export function romCode(image: Blua32ExecutionImage, index: number): PreparedCode {
+	const directory = image.romFunctions;
 	const existing = directory.prepared[index];
 	if (existing !== null) return existing;
-	const v = directory.versions, firstPc = v[lane + RomFunctionLane.FirstPc];
+	const lane = index * RomFunctionLane.Count, v = directory.versions, firstPc = v[lane + RomFunctionLane.FirstPc];
 	const start = v[lane + RomFunctionLane.ConstantBase], count = v[lane + RomFunctionLane.ConstantCount];
 	const code = createPreparedCode(directory.tableAddress + index * BLUA32_FUNCTION_RECORD_SIZE,
 		firstPc, v[lane + RomFunctionLane.EndPc], v[lane + RomFunctionLane.NumParams], v[lane + RomFunctionLane.MaxStack],

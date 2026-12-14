@@ -90,7 +90,7 @@ bool GcHeap::markValue(Value v, u32 queue) {
 		case ValueTag::Closure:
 			return markClosure(valuePayload(v), queue);
 		case ValueTag::Buffer:
-			if (markColor(valuePayload(v)) == white()) { color(valuePayload(v), 3u); return true; }
+			if (markColor(valuePayload(v)) == white()) { color(valuePayload(v), GC_BLACK); return true; }
 			return false;
 		case ValueTag::String:
 			markString(asStringId(v));
@@ -135,7 +135,7 @@ void GcHeap::writeBlackTableValue(u32 table, Value value, Value key) {
 }
 
 void GcHeap::writeTableEntry(u32 table, Value key, Value value) {
-	if ((!valueTagHasGcEdge(valueTag(key)) && !valueTagHasGcEdge(valueTag(value))) || markColor(table) != 3u)
+	if ((!valueTagHasGcEdge(valueTag(key)) && !valueTagHasGcEdge(valueTag(value))) || markColor(table) != GC_BLACK)
 		return;
 	writeBlackTableValue(table, value, key);
 }
@@ -156,7 +156,7 @@ void GcHeap::tableEntriesMoved(u32 address) {
 	// the next pass rather than retrying it indefinitely under the mutator.
 	memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);
 	memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, 0u);
-	if (markColor(table) == 3u) enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
+	if (markColor(table) == GC_BLACK) enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
 }
 
 void GcHeap::publishObject(u32 address) {
@@ -222,7 +222,7 @@ bool GcHeap::markTable(u32 address, u32 queue) {
 
 size_t GcHeap::markCell(u32 cell) {
 	if (cell == 0u || markColor(cell) != white()) return 0;
-	color(cell, 3);
+	color(cell, GC_BLACK);
 	markValue(Upvalue::load(memory, cell));
 	return UPVALUE_RECORD_BYTES / sizeof(u32);
 }
@@ -240,7 +240,7 @@ size_t GcHeap::trace(u32 address, bool atomic, size_t limit) {
 	const u32 next = memory.readRamRecordWord(address + link);
 	prefetchGrayAhead(next);
 	memory.writeRamRecordWord(m_controlOffset + GC_TRACE_HEAD, next);
-	color(address, 3);
+	color(address, GC_BLACK);
 	if (kind == tableRecordKind) return traceTable(address, limit);
 	if (kind == UPVALUE_RECORD_KIND) {
 		markValue(Upvalue::load(memory, address));
@@ -449,7 +449,7 @@ size_t GcHeap::traceTable(u32 address, size_t limit, i32 modeNode) {
 		// A popped record owns its link. A barrier during a suspended mode
 		// probe may already have put it on the next pass.
 		if (phase() != GcPhase::Atomic) {
-			if (markColor(address) == 3u) enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
+			if (markColor(address) == GC_BLACK) enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
 		} else if (weakMode == kTableWeakKeys) {
 			// Trace the strong array now. Only the hash depends on key reachability.
 			enqueue(address, GC_RECORD_LINK, GC_EPHEMERON_HEAD);

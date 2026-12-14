@@ -133,7 +133,7 @@ local define_fsm<const> = function()
 			},
 			opening = {
 				entering_state = schoorsteen_foe.enter_opening,
-				on = {
+				listen = {
 					[fire_event] = schoorsteen_foe.fire_ray,
 				},
 				timelines = {
@@ -158,7 +158,7 @@ local define_fsm<const> = function()
 				},
 			},
 			closing = {
-				on = {
+				listen = {
 					[closed_event] = '/cooldown',
 				},
 				timelines = {

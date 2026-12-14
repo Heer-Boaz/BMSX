@@ -78,13 +78,13 @@ end
 local celebration<const> = {
 	initial = 'goal',
 	entering_state = cast,
-	on = {
+	listen = {
 		show_coaches = show_panels,
 		hide_coaches = hide_panels,
 	},
 	states = {
 		goal = {
-			on = { goal_call = goal_call, show_scorer = show_scorer },
+			listen = { goal_call = goal_call, show_scorer = show_scorer },
 			timelines = {
 				goal = {
 					def = clips.goal,
@@ -100,7 +100,7 @@ local celebration<const> = {
 			end,
 		},
 		own_goal = {
-			on = { reset_benches = reset_benches },
+			listen = { reset_benches = reset_benches },
 			timelines = {
 				own_goal = { def = clips.own_goal, on_finished = '/celebrate/scoreboard' },
 			},
@@ -110,7 +110,7 @@ local celebration<const> = {
 			end,
 		},
 		milestone = {
-			on = { milestone_voice = milestone_voice },
+			listen = { milestone_voice = milestone_voice },
 			timelines = {
 				milestone = { def = clips.milestone, on_finished = '/celebrate/scoreboard' },
 			},
@@ -132,7 +132,7 @@ local kickoff<const> = {
 		reset_benches(self)
 		for side = 0, 1 do self.score.panels[side].action = reactions.kickoff end
 	end,
-	on = { show_coaches = show_panels, kickoff_voice = kickoff_voice },
+	listen = { show_coaches = show_panels, kickoff_voice = kickoff_voice },
 	timelines = {
 		kickoff = { def = clips.kickoff, on_finished = '/resume' },
 	},

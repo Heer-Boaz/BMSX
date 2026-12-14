@@ -149,7 +149,7 @@ local define_fsm<const> = function()
 	local lift_clip<const>, lift_length<const> = packed_steps.clip(source, 11)
 	fsm_library.register(title_fsm_id, {
 		initial = 'hidden',
-		on = {
+		listen = {
 			['title'] = {
 				emitter = ids_director_instance,
 				go = '/idle',
