@@ -229,4 +229,40 @@ R"(
 		.purgem field
 		.purgem string_chain
 		.purgem array
+
+		// BC_TSETM: copy the open results without consuming MULTRES.
+		// Resize, barrierback and bulk rewind tracking must see the
+		// original array, so admit the whole range before any store.
+.Larm_SETLIST:
+		ldr ip, [r8, #run_threadRecord]
+		ldr r3, [ip, #thread_multres]
+		add r10, r9, r10, lsl #3
+		ldrd r0, [r10], #8
+		cmp r1, #tag_table
+		bne .Larm_done
+		add r3, r9, r3, lsl #3
+		subs r2, r3, r10
+		bls 2f
+		ldr ip, [r8, #run_ram]
+		ubfx r0, r0, #2, #20
+		add r0, ip, r0, lsl #2
+		ldr r1, [r0, #tab_array]
+		add r2, r11, r2, lsr #3
+		cmp r2, r1
+		bhi .Larm_done
+		ldrb r1, [r0, #gc_color]
+		ldr r2, [r8, #run_history]
+		cmp r1, #gc_black
+		beq .Larm_done
+		cmp r2, #0
+		bne .Larm_done
+		ldr r1, [r0, #tab_values]
+		ubfx r1, r1, #2, #20
+		add ip, ip, r1, lsl #2
+		add ip, ip, r11, lsl #3
+1:		ldrd r0, [r10], #8
+		strd r0, [ip], #8
+		cmp r10, r3
+		blo 1b
+2:		ins_next cost_SETLIST
 )"

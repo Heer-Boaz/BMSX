@@ -76,6 +76,19 @@ R"(
 		lsl r11, r11, #3
 		ldrd r0, [ip, r11]
 		result cost_LOADK
+.Larm_LOADKR:
+		// A rodata index names the image pool, not this function's K.
+		lsl r11, r11, #3
+		ldrd r0, [r9, r11]
+		cmp r1, #tag_int
+		bne .Larm_done
+		ldr r2, [r8, #run_poolSize]
+		ldr ip, [r8, #run_pool]
+		cmp r0, r2
+		bhs .Larm_done
+		lsl r11, r0, #3
+		ldrd r0, [ip, r11]
+		result cost_LOADKR
 .Larm_KSMI:
 		asr r0, lr, #16
 		mov r1, #tag_int

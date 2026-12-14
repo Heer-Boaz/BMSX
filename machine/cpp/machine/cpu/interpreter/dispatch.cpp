@@ -120,6 +120,8 @@ struct CPU::ScalarWindow {
 	u32 table;
 	u32 tableBytes;
 	const PreparedCode* prototypes;
+	const Value* pool;
+	u32 poolSize;
 	const Value* stackEnd;
 	u32 history;
 
@@ -331,13 +333,9 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	window.bios = &m_memory.systemRomStorage();
 	window.cart = &m_memory.cartridgeController().cpuRomStorage();
 	auto bindRun = [&] {
-		const auto& rom = image->romFunctions;
 		window.ramEnd = m_memory.ramBusEnd();
 		window.globals = m_globalBank.values().slots();
 		window.systemGlobals = m_systemGlobalBank.values().slots();
-		window.table = rom.tableAddress;
-		window.tableBytes = rom.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE;
-		window.prototypes = rom.prototypes.data();
 		window.stackEnd = thread.stack.slots() + thread.stackCapacity;
 		window.threadRecord = thread.nativeRecord;
 		window.history = m_memory.ramWriteWatches().historyWritesArmed();
@@ -505,6 +503,18 @@ dispatch_fetch: {
 				continue;
 			}
 			code = frame->code ? frame->code : &codeForFrame(*frame);
+#ifdef BMSX_ARM32_DISPATCH
+			// A change of image comes through fetch, never through a
+			// same-image RESUME. Its prototypes and pool stay in place.
+			if constexpr (!Instrumented) {
+				const auto& rom = image->romFunctions;
+				window.table = rom.tableAddress;
+				window.tableBytes = rom.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE;
+				window.prototypes = rom.prototypes.data();
+				window.pool = image->constPool.slots();
+				window.poolSize = image->constPool.size();
+			}
+#endif
 			ENTER_PUBLISHED_PC();
 			if constexpr (!Instrumented) {
 				budget = instructionBudgetRemaining;

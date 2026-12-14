@@ -45,7 +45,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
 	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
-	FIELD(globals); FIELD(systemGlobals);
+	FIELD(globals); FIELD(systemGlobals); FIELD(pool); FIELD(poolSize);
 	FIELD(ram); FIELD(table); FIELD(tableBytes); FIELD(prototypes); FIELD(stackEnd);
 #undef FIELD
 #define ARM_OP(name) EQU(cost_##name, BC_CYCLES[static_cast<size_t>(Bc::name)]);
