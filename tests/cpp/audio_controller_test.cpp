@@ -326,6 +326,21 @@ void testBadpFarForwardRetainsBothLatches() {
 	}
 }
 
+void testBadpIntroBeforeLoop() {
+	AudioHarness harness;
+	harness.memory.writeMappedU32LE(bmsx::IO_APU_SOURCE_LOOP_START_SAMPLE, 4u);
+	harness.memory.writeMappedU32LE(bmsx::IO_APU_SOURCE_LOOP_END_SAMPLE, 8u);
+	programBadpVoice(harness);
+	// The fixture increments by one per source sample at half the mixer rate.
+	constexpr std::array<int, 13> expected{{1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8, 5}};
+	for (size_t i = 0; i < expected.size(); ++i) {
+		require(harness.output.renderMachineFrames(2, 2 * i) == 0u, "looping BADP stays active");
+		require(static_cast<bmsx::i16>(harness.output.outputRing.readFramePacked()) == expected[i],
+			"BADP must play the intro once before repeating the loop across mixer batches");
+		(void)harness.output.outputRing.readFramePacked();
+	}
+}
+
 void testBadpLoopSourceWritesAndRestore() {
 	AudioHarness live;
 	programBadpVoice(live);
@@ -689,8 +704,8 @@ void testLoopCursorPcmAcrossLargeAndReverseSteps() {
 		memory.writeMappedU32LE(bmsx::IO_APU_CMD, bmsx::APU_CMD_PLAY);
 		harness.audio.onService(0);
 		bmsx::i64 cursor = static_cast<bmsx::i64>(c.start) * one;
+		if (c.start >= 6u) cursor = loopStart + (cursor - loopStart) % loopLength;
 		for (bmsx::i64 frame = 0; frame < 40; ++frame) {
-			cursor = loopStart + (((cursor - loopStart) % loopLength) + loopLength) % loopLength;
 			const size_t index = static_cast<size_t>(cursor / one);
 			const size_t next = index + 1u == 6u ? 2u : index + 1u;
 			const auto sample = bmsx::interpolateApuPcmSample(
@@ -701,8 +716,9 @@ void testLoopCursorPcmAcrossLargeAndReverseSteps() {
 			require(harness.output.outputRing.readFramePacked() == (word | (word << 16u)),
 				"looped PCM must preserve interpolation across fractional, reverse and large steps");
 			cursor += c.step;
-			const bmsx::i64 wrapped = loopStart + (((cursor - loopStart) % loopLength) + loopLength) % loopLength;
-			require(harness.output.captureState().voices[0].cursorQ16 == wrapped, "loop cursor must retain exact wrapped Q16 state");
+			while (cursor >= loopStart + loopLength) cursor -= loopLength;
+			while (c.step < 0 && cursor < loopStart) cursor += loopLength;
+			require(harness.output.captureState().voices[0].cursorQ16 == cursor, "loop cursor must retain exact wrapped Q16 state");
 		}
 	}
 }
@@ -1416,6 +1432,7 @@ int main() {
 	testBadpLateUnindexedRestore();
 	testBadpRepeatedLoopBoundaryTransition();
 	testBadpFarForwardRetainsBothLatches();
+	testBadpIntroBeforeLoop();
 	testBadpLoopSourceWritesAndRestore();
 	testBadpInterpolationWindowAndRestore();
 	testSampleTransferEdgeOrdering();

@@ -223,6 +223,9 @@ u32 ApuOutputMixer::renderMachineBatch(size_t frameCount, i64 startSequence) {
 		const i64 loopEndFrame = hasLoop
 			? record.loopEndQ16 / static_cast<i64>(APU_RATE_STEP_Q16_ONE)
 			: 0;
+		// Forward playback includes the intro. Only reverse playback wraps at loop start.
+		const i64 cursorFloorQ16 = record.phaseStepQ16 < 0 || record.phaseStepRemainder < 0
+			? record.loopStartQ16 : 0;
 		i64 cursorQ16 = record.cursorQ16;
 		i32 phaseRemainder = record.phaseRemainder;
 		i32 gainQ12 = record.gainQ12;
@@ -236,7 +239,9 @@ u32 ApuOutputMixer::renderMachineBatch(size_t frameCount, i64 startSequence) {
 			: (record.fadeStepRemainder > 0 ? 1 : 0);
 		bool ended = false;
 		if (hasLoop) {
-			cursorQ16 = wrapLoopCursor(cursorQ16, record.loopStartQ16, record.loopEndQ16);
+			if (cursorQ16 < cursorFloorQ16 || cursorQ16 >= record.loopEndQ16) {
+				cursorQ16 = wrapLoopCursor(cursorQ16, record.loopStartQ16, record.loopEndQ16);
+			}
 		} else if (cursorQ16 < 0 || cursorQ16 >= framesInRecordQ16) {
 			record.active = false;
 			record.resident = false;
@@ -298,7 +303,9 @@ u32 ApuOutputMixer::renderMachineBatch(size_t frameCount, i64 startSequence) {
 			}
 			cursorQ16 += record.phaseStepQ16 + phaseCarry;
 			if (hasLoop) {
-				cursorQ16 = wrapLoopCursor(cursorQ16, record.loopStartQ16, record.loopEndQ16);
+				if (cursorQ16 < cursorFloorQ16 || cursorQ16 >= record.loopEndQ16) {
+					cursorQ16 = wrapLoopCursor(cursorQ16, record.loopStartQ16, record.loopEndQ16);
+				}
 			} else if (cursorQ16 < 0 || cursorQ16 >= framesInRecordQ16) {
 				ended = true;
 				break;
@@ -464,9 +471,6 @@ void ApuOutputMixer::readVoiceFrame(VoiceRecord& record, size_t frame) {
 }
 
 i64 ApuOutputMixer::wrapLoopCursor(i64 cursorQ16, i64 loopStartQ16, i64 loopEndQ16) {
-	if (cursorQ16 >= loopStartQ16 && cursorQ16 < loopEndQ16) {
-		return cursorQ16;
-	}
 	const i64 lengthQ16 = loopEndQ16 - loopStartQ16;
 	i64 wrapped = (cursorQ16 - loopStartQ16) % lengthQ16;
 	if (wrapped < 0) {
