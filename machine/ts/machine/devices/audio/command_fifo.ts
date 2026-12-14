@@ -49,7 +49,7 @@ export function takeRecords(s: AudioControllerState, q: ApuQueueState, words: Ui
 			const slot = (dest >>> 5) & 31;
 			const bank = (dest >>> 5) & 32;
 			const word = dest & 31;
-			if (word >= 24 && ((slot & 3) !== 0 || word > 25)) continue;
+			if (word > 25) continue;
 			const v = s.voices[slot];
 			v.words[bank + word] = data;
 			if (bank === v.bank && (s.active & (1 << slot))) {
@@ -116,7 +116,7 @@ export function applyRecords(s: AudioControllerState, memory: Memory, sources: A
 			else if (a[5] & bit) s.paused &= ~bit;
 		} else continue;
 		if (on || (writes & ((1 << 23) | 3))) {
-			if (!bindSource(memory, s.sampleRam, slot, v, source, false)) {
+			if (!bindSource(memory, s.sampleRam, v, source, false)) {
 				s.apuFaultCode = 0x102;
 				s.apuFaultDetail = source.address;
 				s.active &= ~bit;

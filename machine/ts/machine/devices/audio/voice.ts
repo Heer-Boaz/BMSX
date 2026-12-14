@@ -3,6 +3,7 @@ import { BadpDecoder, badpPredictor, stepBadp } from '../../../common/badp_decod
 import { readI16LE } from '../../../common/endian';
 import { lowSignedHalfword, highSignedHalfword, shiftRightSigned, toSignedWord, wrapI32 } from '../../common/numeric';
 import type { Memory } from '../../memory/memory';
+import { APU_BADP_MAX_STEP_Q16 } from '../../../spec/audio/apu';
 import { resolveApuPhaseStep } from './playback';
 import type { ApuVoiceState, AudioControllerState } from './save_state';
 
@@ -41,8 +42,8 @@ export class ApuMix {
 export function configureRate(v: ApuVoiceState, source: ApuSource): void {
 	const rate = source.badp ? Math.max(0, v.step) : v.step;
 	resolveApuPhaseStep(source.phase, rate, v.words[v.bank + 19]);
-	if (source.badp && source.phase.wholeQ16 >= 2097152) {
-		source.phase.wholeQ16 = 2097152;
+	if (source.badp && source.phase.wholeQ16 >= APU_BADP_MAX_STEP_Q16) {
+		source.phase.wholeQ16 = APU_BADP_MAX_STEP_Q16;
 		source.phase.remainder = 0;
 	}
 }
@@ -55,10 +56,10 @@ export function seekVoice(v: ApuVoiceState): void {
 	v.decoder = v.words[v.bank + 24];
 }
 
-export function bindSource(memory: Memory, ram: Uint8Array, slot: number, v: ApuVoiceState, source: ApuSource, restore: boolean): boolean {
+export function bindSource(memory: Memory, ram: Uint8Array, v: ApuVoiceState, source: ApuSource, restore: boolean): boolean {
 	const control = v.words[v.bank + 0];
 	const ext = v.words[v.bank + 23];
-	const badp = (slot & 3) === 0 && (ext & 128) !== 0;
+	const badp = (ext & 128) !== 0;
 	const format = (control >>> 25) & 3;
 	const rom = (control & 0x1000000) !== 0;
 	const address = (control & 0xffffff) | ((ext & 31) << 24) | ((ext & 256) << 21);

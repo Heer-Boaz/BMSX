@@ -6,7 +6,7 @@ namespace bmsx {
 void ApuOutputMixer::rebind(AudioControllerState& s, Memory& memory) {
 	for (u32 slot = 0; slot < 32; ++slot) {
 		if (s.active & (1u << slot)) {
-			bindSource(memory, s.sampleRam.data(), slot, s.voices[slot], sources[slot], true);
+			bindSource(memory, s.sampleRam.data(), s.voices[slot], sources[slot], true);
 		}
 	}
 }

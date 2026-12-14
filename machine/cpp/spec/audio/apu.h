@@ -6,6 +6,7 @@ namespace bmsx {
 
 constexpr u32 APU_SAMPLE_RATE_HZ = 44100;
 constexpr u32 APU_RATE_STEP_Q16_ONE = 0x10000;
+constexpr u32 APU_BADP_MAX_STEP_Q16 = 8 * APU_RATE_STEP_Q16_ONE;
 constexpr u32 APU_GAIN_Q12_ONE = 0x1000;
 constexpr u32 APU_GAIN_Q12_FRACTION_BITS = 12;
 constexpr u32 APU_SAMPLE_RAM_BASE = 0x40000000;

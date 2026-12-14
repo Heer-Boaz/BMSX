@@ -241,33 +241,30 @@ put(0x4006, 1536)
 put(0x4010, 1)
 put(0x8000, 1)`, [8192,8192,4096,4096,4096,4096,0,0]);
 
-vector('eight simultaneous BADP decoders at the 32-code ceiling plus 24 PCM taps', `
-apu[27] = 18
+vector('all 32 BADP voices use both anchors and cap the resolved step at eight source frames', `
+apu[27] = 5
 apu[52] = 1
-for i = 1, 17 do apu[51] = 0x11111111 end
-apu[51] = 0x00030001
+for i = 1, 5 do apu[51] = 0x11111111 end
 wait(5)
 for slot = 0, 31 do
 	local d<const> = slot * 32
-	if (slot & 3) == 0 then
-		put(d, 0xc800000f)
-		put(d + 1, 129)
-		put(d + 4, 129)
-		put(d + 6, 0x7fffffff)
-		put(d + 23, 128)
-	else
-		put(d, 0xc2000044)
-		put(d + 1, 2)
-	end
+	while (apu[6] >> 16) < 13 do end
+	put(d, 0xc800000f)
+	put(d + 1, 33)
+	put(d + 4, 33)
+	put(d + 6, slot < 16 and 16 * 65536 or 0x7fffffff)
 	put(d + 9, 4096)
 	put(d + 10, 0x40004000)
 	put(d + 13, 32768)
 	put(d + 14, 0x4000)
-	put(d + 19, 44100)
+	put(d + 19, 22050)
 	put(d + 21, 2048)
+	put(d + 23, 128)
+	put(d + 24, 10)
+	put(d + 25, 4)
 end
 wait(10)
-put(0x8000, 0xffffffff)`, [56,312,568,824,568,304].flatMap(x => [x, x]));
+put(0x8000, 0xffffffff)`, [11,19,27,35,24,12].flatMap(x => [32 * x, 32 * x]));
 
 vector('unity Q12 pulse duty holds high through the last fractional phase', `
 patch(0x84000000, 1)
@@ -302,7 +299,7 @@ test('block and individual edges agree on fractional BADP, PCM, feedback, fading
 			v.gain = i ? 512 : -0x80000000;
 			if (i) configureFade(v, 77);
 			v.position = 2048;
-			v.step = i ? 0x13013 : 17 * 65536;
+			v.step = i ? 0x13013 : 8 * 65536;
 		}
 		mixer.rebind(s, memory);
 		while (s.sampleSequence < 96) {

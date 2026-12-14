@@ -163,7 +163,7 @@ void mixerGrantBoundaries() {
 			command(*h, d + 1, slot ? 2048 : 8192);
 			command(*h, d + 3, 5);
 			command(*h, d + 4, slot ? 193 : 4093);
-			command(*h, d + 6, slot ? 0x13013 : 32 * 65536);
+			command(*h, d + 6, slot ? 0x13013 : 8 * 65536);
 			command(*h, d + 9, 512);
 			command(*h, d + 10, 0xc0004000);
 			command(*h, d + 11, 0x30001800);

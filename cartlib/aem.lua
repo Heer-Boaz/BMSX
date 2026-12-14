@@ -645,7 +645,7 @@ end
 local on_apu_irq<const> = function()
 	local ended<const> = apu_port[15]
 	for route = 0, 3 do
-		local slot<const> = route * 8
+		local slot<const> = route * 2
 		if (ended & (1 << slot)) ~= 0 then
 			apu_port[17] = slot
 			completed_tags[route] = apu_port[21]

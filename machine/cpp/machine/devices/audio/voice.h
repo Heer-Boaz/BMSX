@@ -2,6 +2,7 @@
 
 #include "machine/devices/audio/save_state.h"
 #include "machine/devices/audio/playback.h"
+#include "spec/audio/apu.h"
 #include "common/badp_decoder.h"
 #include "machine/memory/memory.h"
 #include "machine/common/numeric.h"
@@ -26,8 +27,8 @@ struct ApuMix {
 inline void configureRate(const ApuVoiceState& v, ApuSource& source) {
 	const auto rate = source.badp ? std::max<i64>(0, v.step) : v.step;
 	resolveApuPhaseStep(source.phase, rate, v.words[v.bank + 19]);
-	if (source.badp && source.phase.wholeQ16 >= 2097152) {
-		source.phase.wholeQ16 = 2097152;
+	if (source.badp && source.phase.wholeQ16 >= APU_BADP_MAX_STEP_Q16) {
+		source.phase.wholeQ16 = APU_BADP_MAX_STEP_Q16;
 		source.phase.remainder = 0;
 	}
 }
@@ -40,10 +41,10 @@ inline void seekVoice(ApuVoiceState& v) {
 	v.decoder = v.words[v.bank + 24];
 }
 
-inline bool bindSource(Memory& memory, const u8* ram, u32 slot, ApuVoiceState& v, ApuSource& source, bool restore) {
+inline bool bindSource(Memory& memory, const u8* ram, ApuVoiceState& v, ApuSource& source, bool restore) {
 	const auto control = v.words[v.bank + 0];
 	const auto ext = v.words[v.bank + 23];
-	const auto badp = (slot & 3) == 0 && (ext & 128) != 0;
+	const auto badp = (ext & 128) != 0;
 	const auto format = (control >> 25) & 3;
 	const auto rom = (control & 0x1000000) != 0;
 	const auto address = (control & 0xffffff) | ((ext & 31) << 24) | ((ext & 256) << 21);

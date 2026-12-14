@@ -16,7 +16,7 @@ export class ApuOutputMixer {
 	public rebind(s: AudioControllerState, memory: Memory): void {
 		for (let slot = 0; slot < 32; ++slot) {
 			if (s.active & (1 << slot)) {
-				bindSource(memory, s.sampleRam, slot, s.voices[slot], this.sources[slot], true);
+				bindSource(memory, s.sampleRam, s.voices[slot], this.sources[slot], true);
 			}
 		}
 	}

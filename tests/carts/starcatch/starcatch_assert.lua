@@ -113,7 +113,7 @@ return {
 			assert(starcatch.twin_cannon and progression.get(starcatch, 'complete'))
 			assert(starcatch.scene.definition.name == 'won' and #starcatch.player_bolts == 0)
 			t:wait_until('victory audio', function()
-				return (*apu_active & 0x01000000) ~= 0 and sources[3] == assets.audio_victory_addr
+				return (*apu_active & 0x40) ~= 0 and sources[3] == assets.audio_victory_addr
 			end, 6)
 			t:capture('sector-clear')
 			t:wait_ticks(75)
@@ -128,12 +128,12 @@ return {
 			t:wait_until('game over', function() return starcatch.phase == 'over' end, 800)
 			assert(starcatch.lives == 0 and starcatch.shots_fired == 0)
 			t:wait_until('defeat audio', function()
-				return (*apu_active & 0x01000000) ~= 0 and sources[3] == assets.audio_defeat_addr
+				return (*apu_active & 0x40) ~= 0 and sources[3] == assets.audio_defeat_addr
 			end, 6)
 			assert(play.closed and #play.objects.items == 0, 'all scene-owned bolts must be disposed')
 			t:press('Space', 1)
 			t:wait_until('retry arrival audio', function()
-				return (*apu_active & 0x01000000) ~= 0 and sources[3] == assets.audio_arrival_addr
+				return (*apu_active & 0x40) ~= 0 and sources[3] == assets.audio_arrival_addr
 			end, 8)
 			t:wait_until('fresh gameplay', function() return starcatch.phase == 'play' end, 200)
 			assert(starcatch.player ~= ship and starcatch.score == 0 and starcatch.lives == 3)

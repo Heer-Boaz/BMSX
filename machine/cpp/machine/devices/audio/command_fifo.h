@@ -50,7 +50,7 @@ inline void takeRecords(AudioControllerState& s, ApuQueueState& q, u32* words, u
 			const auto slot = (dest >> 5) & 31;
 			const auto bank = (dest >> 5) & 32;
 			const auto word = dest & 31;
-			if (word >= 24 && ((slot & 3) != 0 || word > 25)) continue;
+			if (word > 25) continue;
 			auto& v = s.voices[slot];
 			v.words[bank + word] = data;
 			if (bank == v.bank && (s.active & (1u << slot))) {
@@ -117,7 +117,7 @@ inline void applyRecords(AudioControllerState& s, Memory& memory, ApuSource* sou
 			else if (a[5] & bit) s.paused &= ~bit;
 		} else continue;
 		if (on || (writes & ((1 << 23) | 3))) {
-			if (!bindSource(memory, s.sampleRam.data(), slot, v, source, false)) {
+			if (!bindSource(memory, s.sampleRam.data(), v, source, false)) {
 				s.apuFaultCode = 0x102;
 				s.apuFaultDetail = source.address;
 				s.active &= ~bit;

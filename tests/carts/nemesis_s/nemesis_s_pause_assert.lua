@@ -7,7 +7,7 @@ require('constants')
 local apu<const> = require('cartlib/apu')
 local sources<const>: *word = apu.route_sources
 local apu_active_mask<const>: *word = 0x08000154
-local music_slot_mask<const> = 0x00000100
+local music_slot_mask<const> = 0x00000004
 local stage_music_source<const> = assets.audio_music_stage_intro_addr
 local pause_source<const> = assets.audio_nemesis2_pause_addr
 return { kind = 'integration', tests = { input_pause_retains_simulation_and_music = function(t)

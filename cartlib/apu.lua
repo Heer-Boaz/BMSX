@@ -81,8 +81,7 @@ function apu.source(dest, address, control, flags)
 	apu.delta(dest + 23, flags | ((base >> 24) & 31) | ((base >> 21) & 256))
 end
 
--- AEM owns four routes. Each has two BADP-capable oscillators, eight
--- positions apart from the next route. The leading oscillator owns END.
+-- Each AEM route owns an adjacent stereo pair. The first voice owns END.
 bss route_bank: word[4]
 bss next_time: word
 
@@ -96,7 +95,7 @@ end
 
 function apu.play_record(record, route, rate, gain, start, filter, b01, b2a1, a2)
 	local source<const>: *rom_audio = record
-	local first<const> = route * 8
+	local first<const> = route * 2
 	local bank<const> = route_bank[route] ~ 1
 	route_bank[route] = bank
 	local tag<const> = route_tags[route] + 1
@@ -113,7 +112,7 @@ function apu.play_record(record, route, rate, gain, start, filter, b01, b2a1, a2
 	reserve(2 + source.channels * 17)
 	local mask = 1 << first
 	for side = 0, source.channels - 1 do
-		local dest<const> = ((first + side * 4) << 5) | (bank << 10)
+		local dest<const> = ((first + side) << 5) | (bank << 10)
 		local anchor<const> = side == 0 and source.loop_left or source.loop_right
 		local levels = 0x40004000
 		if source.channels == 2 then levels = side == 0 and 0x4000 or 0x40000000 end
@@ -134,34 +133,34 @@ function apu.play_record(record, route, rate, gain, start, filter, b01, b2a1, a2
 		apu.delta(dest + 24, start == 0 and 0 or anchor)
 		apu.delta(dest + 25, anchor)
 	end
-	if source.channels == 2 then mask = mask | (16 << first)
-	else apu.delta(0x8003, 16 << first) end
+	if source.channels == 2 then mask = mask | (2 << first)
+	else apu.delta(0x8003, 2 << first) end
 	apu.delta(0x8000 + bank, mask)
 	if apu.trace_commands then print('apu.play_record', port[0], route, source.addr, mask) end
 end
 
 function apu.stop_route(route, fade)
-	local first<const> = route * 8
+	local first<const> = route * 2
 	local dest<const> = (first << 5) | (route_bank[route] << 10)
 	if fade == 0 then
 		reserve(1)
-		apu.delta(0x8003, 17 << first)
+		apu.delta(0x8003, 3 << first)
 	else
 		reserve(3)
 		apu.delta(dest + 20, fade)
-		apu.delta(dest + 148, fade)
-		apu.delta(0x8007, 17 << first)
+		apu.delta(dest + 32 + 20, fade)
+		apu.delta(0x8007, 3 << first)
 	end
 end
 
 function apu.pause_route(route)
 	reserve(1)
-	apu.delta(0x8004, 17 << (route * 8))
+	apu.delta(0x8004, 3 << (route * 2))
 end
 
 function apu.resume_route(route)
 	reserve(1)
-	apu.delta(0x8005, 17 << (route * 8))
+	apu.delta(0x8005, 3 << (route * 2))
 end
 
 return apu

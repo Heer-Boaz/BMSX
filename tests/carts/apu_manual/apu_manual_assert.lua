@@ -32,10 +32,10 @@ return {
 			assert(result.square_active_mask == 16)
 			assert(result.badp_bytes == 2208)
 			assert(result.badp_frames == 4410)
-			assert(result.badp_active_mask == 256)
+			assert(result.badp_active_mask == 4)
 			assert(result.service_sequence == 4)
 			for index = 0, 3 do
-				assert(result.events[index].slot == (index == 3 and 8 or index + 2))
+				assert(result.events[index].slot == (index == 3 and 2 or index + 2))
 				assert(result.events[index].sequence == index + 1)
 				if index ~= 0 then assert(result.events[index].time > result.events[index - 1].time) end
 			end

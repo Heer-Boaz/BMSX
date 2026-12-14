@@ -8,7 +8,7 @@ local sources<const>: *word = apu.route_sources
 local active<const>: *word = 0x08000154
 
 local playing<const> = function(channel, address)
-	return (*active & (1 << (channel * 8))) ~= 0 and sources[channel] == address
+	return (*active & (1 << (channel * 2))) ~= 0 and sources[channel] == address
 end
 
 return {
@@ -21,7 +21,7 @@ return {
 	tests = {
 		edition = function(t)
 			t:press('ArrowUp', 2)
-			assert((*active & (1 << (ui * 8))) == 0)
+			assert((*active & (1 << (ui * 2))) == 0)
 			t:press('ArrowDown', 2)
 			assert(playing(ui, rom.audio_menu_move_addr))
 			t:press('KeyX', 2)
@@ -35,9 +35,9 @@ return {
 			t:wait_ticks(4)
 			t:press('ArrowDown', 2)
 			assert(playing(ui, rom.audio_menu_move_addr))
-			t:wait_until('quiet', function() return (*active & (1 << (ui * 8))) == 0 end, 40)
+			t:wait_until('quiet', function() return (*active & (1 << (ui * 2))) == 0 end, 40)
 			t:press('ArrowDown', 2)
-			assert((*active & (1 << (ui * 8))) == 0)
+			assert((*active & (1 << (ui * 2))) == 0)
 			t:press('KeyX', 2)
 			assert(playing(ui, rom.audio_menu_confirm_addr))
 		end,
