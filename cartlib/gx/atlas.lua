@@ -27,23 +27,6 @@ struct gx_page_placement
 	y: word
 end
 
-local refresh_draw_mode_span_binding<const> = function(binding)
-	local sources<const> = binding.sources
-	local source<const>: *gx_image = sources[1]
-	local first<const>: *gx_page = source.page
-	for index = 2, binding.source_count do
-		local item<const>: *gx_image = sources[index]
-		local page<const>: *gx_page = item.page
-		if page.mode ~= first.mode or page.clut ~= first.clut then
-			binding.writer = binding.per_source_writer
-			binding.uniform_draw_mode_source = nil
-			return
-		end
-	end
-	binding.writer = binding.uniform_writer
-	binding.uniform_draw_mode_source = source
-end
-
 -- Semantic texture identity survives until residency admission. Admission
 -- publishes the selected raw placement before programming IMGDEC; rendering
 -- may therefore observe old, partial or uninitialized VRAM while transfer is
@@ -77,7 +60,6 @@ function atlas.create(source_addr, stream_word_count, mode, word_width, height, 
 		_x_alignment = x_alignment,
 		_allocation = nil,
 		page_count = 0,
-		_draw_mode_span_bindings = {},
 	}
 	return resolved
 end
@@ -92,45 +74,6 @@ function atlas.resolve(atlas_id)
 	resolved.pages = atlas_id + sizeof(gx_texture)
 	atlas_by_id[atlas_id] = resolved
 	return resolved
-end
-
-function atlas.bind_draw_mode_span(binding)
-	local textures<const> = {}
-	local texture_count = 0
-	local sources<const> = binding.sources
-	for source_index = 1, binding.source_count do
-		local source<const>: *gx_image = sources[source_index]
-		if source.texture ~= 0 then
-			local texture<const> = atlas.resolve(source.texture)
-			local texture_index = 1
-			while texture_index <= texture_count and textures[texture_index] ~= texture do
-				texture_index = texture_index + 1
-			end
-			if texture_index > texture_count then
-				texture_count = texture_index
-				textures[texture_index] = texture
-				local bindings<const> = texture._draw_mode_span_bindings
-				bindings[#bindings + 1] = binding
-			end
-		end
-	end
-	binding.textures = textures
-	binding.texture_count = texture_count
-	refresh_draw_mode_span_binding(binding)
-end
-
-function atlas.unbind_draw_mode_span(binding)
-	local textures<const> = binding.textures
-	for texture_index = 1, binding.texture_count do
-		local bindings<const> = textures[texture_index]._draw_mode_span_bindings
-		for binding_index = 1, #bindings do
-			if bindings[binding_index] == binding then
-				bindings[binding_index] = bindings[#bindings]
-				bindings[#bindings] = nil
-				break
-			end
-		end
-	end
 end
 
 local load_texture<const> = function(texture, allocation)
@@ -164,10 +107,6 @@ local load_texture<const> = function(texture, allocation)
 			placement = placement + sizeof(gx_page_placement)
 		end
 		atlas.placement_revision = atlas.placement_revision + 1
-	end
-	local span_bindings<const> = texture._draw_mode_span_bindings
-	for binding_index = 1, #span_bindings do
-		refresh_draw_mode_span_binding(span_bindings[binding_index])
 	end
 	-- Report actual atlas admissions, not draws from already resident textures.
 	if atlas.trace_uploads then

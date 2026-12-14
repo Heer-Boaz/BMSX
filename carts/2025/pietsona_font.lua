@@ -33,22 +33,31 @@ rodata pulse_ascii: word[] = {
 	rom.image_pulse_122_addr, rom.image_pulse_123_addr, rom.image_pulse_124_addr,
 	rom.image_pulse_125_addr, rom.image_pulse_126_addr,
 }
-rodata rush_caps: word[] = {
-	rom.image_rush_65_addr, rom.image_rush_66_addr, rom.image_rush_67_addr,
-	rom.image_rush_68_addr, rom.image_rush_69_addr, rom.image_rush_70_addr,
-	rom.image_rush_71_addr, rom.image_rush_72_addr, rom.image_rush_73_addr,
-	rom.image_rush_74_addr, rom.image_rush_75_addr, rom.image_rush_76_addr,
-	rom.image_rush_77_addr, rom.image_rush_78_addr, rom.image_rush_79_addr,
-	rom.image_rush_80_addr, rom.image_rush_81_addr, rom.image_rush_82_addr,
-	rom.image_rush_83_addr, rom.image_rush_84_addr, rom.image_rush_85_addr,
-	rom.image_rush_86_addr, rom.image_rush_87_addr, rom.image_rush_88_addr,
-	rom.image_rush_89_addr, rom.image_rush_90_addr,
-}
-rodata rush_digits: word[] = {
-	rom.image_rush_48_addr, rom.image_rush_49_addr, rom.image_rush_50_addr,
-	rom.image_rush_51_addr, rom.image_rush_52_addr, rom.image_rush_53_addr,
-	rom.image_rush_54_addr, rom.image_rush_55_addr, rom.image_rush_56_addr,
-	rom.image_rush_57_addr,
+rodata rush_ascii: word[] = {
+	rom.image_pulse_32_addr, rom.image_rush_33_addr, 0, 0, -- 32
+	0, 0, 0, 0, -- 36
+	0, 0, 0, 0, -- 40
+	0, 0, 0, 0, -- 44
+	rom.image_rush_48_addr, rom.image_rush_49_addr, rom.image_rush_50_addr, rom.image_rush_51_addr, -- 48
+	rom.image_rush_52_addr, rom.image_rush_53_addr, rom.image_rush_54_addr, rom.image_rush_55_addr, -- 52
+	rom.image_rush_56_addr, rom.image_rush_57_addr, 0, 0, -- 56
+	0, 0, 0, 0, -- 60
+	0, rom.image_rush_65_addr, rom.image_rush_66_addr, rom.image_rush_67_addr, -- 64
+	rom.image_rush_68_addr, rom.image_rush_69_addr, rom.image_rush_70_addr, rom.image_rush_71_addr, -- 68
+	rom.image_rush_72_addr, rom.image_rush_73_addr, rom.image_rush_74_addr, rom.image_rush_75_addr, -- 72
+	rom.image_rush_76_addr, rom.image_rush_77_addr, rom.image_rush_78_addr, rom.image_rush_79_addr, -- 76
+	rom.image_rush_80_addr, rom.image_rush_81_addr, rom.image_rush_82_addr, rom.image_rush_83_addr, -- 80
+	rom.image_rush_84_addr, rom.image_rush_85_addr, rom.image_rush_86_addr, rom.image_rush_87_addr, -- 84
+	rom.image_rush_88_addr, rom.image_rush_89_addr, rom.image_rush_90_addr, 0, -- 88
+	0, 0, 0, 0, -- 92
+	0, 0, 0, 0, -- 96
+	0, 0, 0, 0, -- 100
+	0, 0, 0, 0, -- 104
+	0, 0, 0, 0, -- 108
+	0, 0, 0, 0, -- 112
+	0, 0, 0, 0, -- 116
+	0, 0, 0, 0, -- 120
+	0, 0, 0, -- 124
 }
 local font<const> = require('cartlib/font')
 
@@ -59,33 +68,12 @@ local pulse<const> = {
 	['•'] = rom.image_pulse_8226_addr, ['—'] = rom.image_pulse_8212_addr, ['–'] = rom.image_pulse_45_addr,
 	['█'] = rom.image_pulse_9608_addr, ['¡'] = rom.image_pulse_161_addr,
 }
-for code = 32, 126 do
-	pulse[string.char(code)] = pulse_ascii[code - 32]
-end
-local rush<const> = { [' '] = rom.image_pulse_32_addr, ['!'] = rom.image_rush_33_addr }
-for code = 65, 90 do
-	rush[string.char(code)] = rush_caps[code - 65]
-end
-for code = 48, 57 do
-	rush[string.char(code)] = rush_digits[code - 48]
-end
-
-font.define('default', { glyphs = pulse, line_height = 10 })
-font.define('rush', { glyphs = rush, line_height = 8 })
-
--- Retain the layout, not the current atlas placement. The span binding tracks
--- residency changes while HUD ribbons move without re-laying out their text.
-local label<const> = {}
-label.__index = label
-
-function label:draw(draw, x, y, color)
-	local binding<const> = self.binding
-	binding.writer(draw, self, self.x_offsets, 1, self.glyph_count, x, y, color, binding.uniform_draw_mode_source)
-end
+font.define('default', { ascii = pulse_ascii, glyphs = pulse, line_height = 10 })
+font.define('rush', { ascii = rush_ascii, line_height = 8 })
 
 local typesetter<const> = function(face)
 	return function(text)
-		local run<const> = setmetatable({ binding = face.span_binding }, label)
+		local run<const> = {}
 		run.width = font.write_glyph_range(face, text, 1, #text, run)
 		return run
 	end

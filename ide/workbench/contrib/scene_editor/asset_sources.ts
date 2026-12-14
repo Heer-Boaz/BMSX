@@ -39,14 +39,18 @@ export class SceneAssetSources {
 		return this.images.get(source.file)?.get(source.expression.name);
 	}
 
-	public firstFrame(source: LuaWrittenExpression): string | undefined {
+	public imageArray(source: LuaWrittenExpression) {
 		const snapshot = this.reader.snapshot;
 		const read = snapshot.staticSourceReads.read(source.file, source.expression);
 		if (read?.kind !== 'typed' || read.storage?.kind !== 'rodata') return;
 		const declaration = snapshot.symbolResolver.staticDeclarations.storage(read.storage);
 		if (declaration.kind !== LuaSyntaxKind.RodataDeclarationStatement
 			|| declaration.initializer.kind !== LuaSyntaxKind.TableConstructorExpression) return;
-		const first = declaration.initializer.fields[0];
+		return declaration.initializer.fields;
+	}
+
+	public firstFrame(source: LuaWrittenExpression): string | undefined {
+		const first = this.imageArray(source)?.[0];
 		if (first?.kind === LuaTableFieldKind.Array) return this.image(this.reader.expression(source.file, first.value));
 	}
 }

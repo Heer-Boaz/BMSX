@@ -403,9 +403,6 @@ end
 
 function text_component:render_glyphs(draw, x, y, first_line, last_line)
 	local glyphs<const> = self.glyph_lines
-	local span_binding<const> = self.font.span_binding
-	local blit_span<const> = span_binding.writer
-	local uniform_draw_mode_source<const> = span_binding.uniform_draw_mode_source
 	local cursor_y = y + (first_line - 1) * self.line_height
 	local line_offsets<const> = self.line_offsets
 	local line_widths<const> = self.line_widths or self.layout_line_widths
@@ -423,16 +420,7 @@ function text_component:render_glyphs(draw, x, y, first_line, last_line)
 				local line_width<const> = line_widths[i]
 				line_x = x + ((self.center_block_width - line_width) // 2)
 			end
-			blit_span(
-				draw,
-				line,
-				line.x_offsets,
-				1,
-				line_length,
-				line_x,
-				line_y,
-				color,
-				uniform_draw_mode_source)
+			line:draw(draw, line_x, line_y, color)
 		end
 		if line_offsets == nil then
 			cursor_y = cursor_y + self.line_height

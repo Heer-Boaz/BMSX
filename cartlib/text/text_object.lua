@@ -75,15 +75,11 @@ function text_object_component:draw_visual(draw)
 	local line_offsets<const> = self.line_offsets
 	local color<const> = self.color
 	if self._translation_only then
-		local span_binding<const> = self.font.span_binding
-		local blit_span<const> = span_binding.writer
-		local uniform_draw_mode_source<const> = span_binding.uniform_draw_mode_source
 		for line_index = 1, self.glyph_line_count do
 			local line<const> = lines[line_index]
 			local line_length<const> = line.visible_count
 			if line_length > 0 then
-				blit_span(draw, line, line.x_offsets, 1, line_length,
-					x, y + line_offsets[line_index], color, uniform_draw_mode_source)
+				line:draw(draw, x, y + line_offsets[line_index], color)
 			end
 		end
 	else
@@ -405,8 +401,7 @@ function text_object.initialize(self)
 	self.char_width_uses_font = input.char_width == nil
 	self.char_width = input.char_width
 	if self.char_width == nil then
-		local glyph<const>: *gx_image = font.items[0x61]
-		self.char_width = glyph.size & 0xffff
+		self.char_width = font.char_width
 	end
 	self.blank_lines = input.blank_lines
 	if self.blank_lines == nil then self.blank_lines = 0 end
@@ -636,8 +631,7 @@ function text_object:set_font(font)
 	self.text_component.font = font
 	self.text_component.line_height = line_advance(font, self.blank_lines)
 	if self.char_width_uses_font then
-		local glyph<const>: *gx_image = font.items[0x61]
-		self.char_width = glyph.size & 0xffff
+		self.char_width = font.char_width
 	end
 	local rect<const> = self.text_component.layout_rect
 	self.maximum_characters_per_line = self.text_component.wrap_chars

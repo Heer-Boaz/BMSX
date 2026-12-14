@@ -151,25 +151,41 @@ export class SceneFontSources {
 
 	private definition(source: LuaWrittenExpression): SceneFontSource | undefined {
 		if (source.expression.kind !== LuaSyntaxKind.TableConstructorExpression) return;
-		const reader = this.reader, glyphSource = reader.member(source.file, source.expression, 'glyphs');
-		if (glyphSource?.expression.kind !== LuaSyntaxKind.TableConstructorExpression
-			|| reader.snapshot.symbolResolver.authoredSources.tableMutations().has(glyphSource.expression)) return;
-		const entries = new Map<string, string>();
-		for (const field of glyphSource.expression.fields) {
-			if (field.kind === LuaTableFieldKind.Array) return;
-			const key = field.kind === LuaTableFieldKind.IdentifierKey ? field.name : reader.stringValue(glyphSource.file, field.key);
-			const image = this.assets.image(reader.expression(glyphSource.file, field.value));
-			if (key === undefined || key.length === 0 || image === undefined) return;
-			entries.set(key, image);
-		}
+		const reader = this.reader;
+		const glyphSource = reader.memberState(source.file, source.expression, 'glyphs');
+		const ascii = reader.memberState(source.file, source.expression, 'ascii');
+		if (glyphSource === undefined || ascii === undefined || (!glyphSource && !ascii)) return;
 		const glyphs = new Map<number, string>();
-		for (const [key, image] of entries) {
-			// Literal table writes settle before pairs visits the final keys.
-			// Different keys sharing a first codepoint need the same image;
-			// otherwise their pairs order has no proved winner.
-			const codepoint = byteStringToText(key).codePointAt(0)!;
-			if (glyphs.has(codepoint) && glyphs.get(codepoint) !== image) return;
-			glyphs.set(codepoint, image);
+		if (glyphSource) {
+			if (glyphSource.expression.kind !== LuaSyntaxKind.TableConstructorExpression
+				|| reader.snapshot.symbolResolver.authoredSources.tableMutations().has(glyphSource.expression)) return;
+			const entries = new Map<string, string>();
+			for (const field of glyphSource.expression.fields) {
+				if (field.kind === LuaTableFieldKind.Array) return;
+				const key = field.kind === LuaTableFieldKind.IdentifierKey ? field.name : reader.stringValue(glyphSource.file, field.key);
+				const image = this.assets.image(reader.expression(glyphSource.file, field.value));
+				if (key === undefined || key.length === 0 || image === undefined) return;
+				entries.set(key, image);
+			}
+			for (const [key, image] of entries) {
+				// Literal table writes settle before pairs visits the final keys.
+				// Different keys sharing a first codepoint need the same image;
+				// otherwise their pairs order has no proved winner.
+				const codepoint = byteStringToText(key).codePointAt(0)!;
+				if (glyphs.has(codepoint) && glyphs.get(codepoint) !== image) return;
+				glyphs.set(codepoint, image);
+			}
+		}
+		if (ascii) {
+			const fields = this.assets.imageArray(ascii);
+			if (!fields || fields.length !== 95) return;
+			for (const [index, field] of fields.entries()) {
+				if (field.kind !== LuaTableFieldKind.Array) return;
+				if (reader.numberValue(ascii.file, field.value) === 0) continue;
+				const image = this.assets.image(reader.expression(ascii.file, field.value));
+				if (image === undefined) return;
+				glyphs.set(32 + index, image);
+			}
 		}
 		const padding = reader.memberState(source.file, source.expression, 'advance_padding');
 		const paddingTruth = reader.truth(padding);
