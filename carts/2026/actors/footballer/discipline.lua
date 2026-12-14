@@ -45,7 +45,7 @@ end
 local stumble<const> = function(footballer,restart,dx)
 	-- 24706: the trip at midfield is optional and shortens
 	-- the controller's post-exit delay by the same 120 ticks.
-	sound.play(cues.body_hit);restart.exit_wait=60
+	sound.play(cues.body_hit);restart.exit_wait=reactions.stumble_hold
 	local velocity=dx<<16
 	local clip<const> = play(footballer,'trip')
 	repeat
@@ -71,7 +71,7 @@ local leave_pitch<const> = function(footballer,match,restart)
 	while motion.advance(footballer,match) do wait() end
 	footballer.target=sign==1 and 0 or 128
 	local dx<const> = 28*sign
-	restart.exit_wait=180
+	restart.exit_wait=reactions.walk_hold
 	for part=1,2 do
 		local end_x<const> = part==1 and 0 or 0xd00*sign
 		repeat

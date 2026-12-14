@@ -1,3 +1,4 @@
+local signs<const> = require('content/restart_presentation').restarts
 local ball_flags<const> = require('rules/ball_flags')
 local phase<const> = require('rules/match_phase')
 local geo<const> = require('game/geometry')
@@ -49,7 +50,7 @@ local wait_for_formation<const> = function(self)
 	ball.y=(restart.y<<16)|(ball.y&65535)
 	ball.z=ball.z&65535
 	ball.speed,ball.vz=0,0
-	match:present_restart('free_kick')
+	match.set_piece.presentation = match.timelines:play('restart_sign', signs[match.set_piece.kind])
 	return '/announcement'
 end
 

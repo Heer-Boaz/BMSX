@@ -4,7 +4,11 @@ local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local sample_sequence<const>: *word = apu.sample_sequence
 local stands<const> = require('game/stands')
-local wait<const> = coroutine.yield
+local library<const> = require('cartlib/fsm/library')
+local clock<const> = require('cartlib/timeline/clock_source')
+local timeline<const> = require('cartlib/timeline/timeline')
+local signs<const> = require('content/restart_presentation')
+local reactions<const> = require('content/card_reactions')
 
 -- d0c6: the first two records have fixed kickoff jobs. Dismiss their
 -- player, NOT the kickoff job: move a surviving player's record there.
@@ -41,6 +45,7 @@ local gather_protesters<const> = function(match)
 	local count=rng(match)&3
 	if count==3 then count=1 end
 	restart.protesters=count+1
+	restart.group_size=restart.protesters
 	for n=0,count do
 		local best,closest_distance=nil,65535
 		for i=footballer.side*11+1,footballer.side*11+10 do
@@ -52,6 +57,7 @@ local gather_protesters<const> = function(match)
 		end
 		best.protest=n;best.assignment=restart;best.card_task=coroutine.wrap(best.protest_card)
 	end
+	return '/red/arrival'
 end
 
 local clear_offender<const> = function(match)
@@ -63,56 +69,132 @@ local release_cautioned_player<const> = function(match)
 	music.band.stop()
 end
 
-local bind<const> = function(match)
-	match:on({event='clear_offender',handler=clear_offender})
-	match:on({event='release_cautioned_player',handler=release_cautioned_player})
-	match:on({event='protest_card',handler=gather_protesters})
-end
-
--- 1b0ac..1b0e2: the first arrival starts the deadline for the rest
--- of the group. The sign runs independently of the actual walk.
-local send_off<const> = function(match,restart)
+local issue_card<const> = function(match)
+	local restart<const>, tracking<const> = match.set_piece, match.tracking
 	local offender<const> = restart.offender
-	local group<const> = restart.protesters
-	repeat wait() until restart.protesters~=group
-	for i=1,281 do if restart.protesters==0 then break end;wait() end
-	for i=1,120 do wait() end
-	stands.stop(0x2f);music.band.start(music.exit,*sample_sequence)
-	local team<const> = match.teams[offender.side]
-	team.dismissals=team.dismissals+1
-	restart.release_actor=true
-	match:present_restart('send_off')
-	while not restart.exited do wait() end
-	clear_offender(match)
-	restart.leave_group=true
-	for i=1,restart.exit_wait+2 do wait() end
-	dismiss(match,offender);music.band.stop() -- 1b186
-	for i=1,30 do wait() end
-	return true
-end
-
-local begin<const> = function(match,restart)
-	local offender<const>,c<const> = restart.offender,match.tracking
-	c.lock=offender;c.locked=true;c.offset_y=48;restart.closeup=true
-	offender.assignment=restart;offender.card_task=coroutine.wrap(offender.receive_card)
+	tracking.lock, tracking.locked, tracking.offset_y = offender, true, 48
+	restart.closeup = true
+	offender.assignment = restart
+	offender.card_task = coroutine.wrap(offender.receive_card)
 	match.referee.state_machines:dispatch('card_decided')
-	-- 1af9c: FOUL begins on the yellow decision, not on the card pose.
-	if restart.red then
-		match:present_restart('red_card')
-	else
-		music.band.start(music.foul,*sample_sequence)
-		match:present_restart('yellow_card')
-	end
+	if restart.red then return '/red' end
+	-- 1af9c: FOUL begins on the decision, not on the card pose.
+	music.band.start(music.foul, *sample_sequence)
+	return '/yellow'
 end
 
-local advance<const> = function(match,restart)
-	local clip<const> = restart.presentation
-	if not clip.ended then match.timelines:advance(clip.id) end
-	if not restart.red then return clip.ended end
-	if restart.protesters then
-		if not restart.send_off then restart.send_off=coroutine.wrap(send_off) end
-		return restart.send_off(match,restart)
-	end
+local release_offender<const> = function(match)
+	local restart<const> = match.set_piece
+	stands.stop(0x2f)
+	music.band.start(music.exit, *sample_sequence)
+	local team<const> = match.teams[restart.offender.side]
+	team.dismissals = team.dismissals + 1
+	restart.release_actor = true
 end
 
-return {bind=bind,begin=begin,advance=advance}
+local remove_player<const> = function(match)
+	dismiss(match, match.set_piece.offender)
+	music.band.stop()
+end
+
+-- The sign can finish while the group is still gathering or the player
+-- is walking. Only the yellow card releases the scene on sign completion.
+local advance_sign<const> = function(match)
+	if match.restart_sign.playing then match.timelines:advance('restart_sign') end
+end
+
+local advance_delay<const> = function(match)
+	match.timelines:advance('card_delay')
+end
+
+-- 1b186 waits two controller turns in addition to the player's exit hold.
+local exit_holds<const> = {
+	[reactions.walk_hold] = { frame_count = reactions.walk_hold + 2 },
+	[reactions.stumble_hold] = { frame_count = reactions.stumble_hold + 2 },
+}
+local register<const> = function()
+	library.register('card_scene', {
+		initial = 'idle',
+		states = {
+			idle = { on = { issue_card = issue_card } },
+			yellow = {
+				listen = {
+					clear_offender = clear_offender,
+					release_cautioned_player = release_cautioned_player,
+				},
+				timelines = { restart_sign = { def = signs.yellow_card, on_finished = '/idle' } },
+				update = advance_sign,
+			},
+			red = {
+				initial = 'announcement',
+				timelines = { restart_sign = { def = signs.red_card } },
+				update = advance_sign,
+				states = {
+					announcement = { listen = { protest_card = gather_protesters } },
+					-- 1b0ac..1b0e2: only the first arrival starts the deadline.
+					arrival = {
+						update = function(match)
+							local group<const> = match.set_piece
+							if group.protesters == 0 then return '/red/objections' end
+							if group.protesters < group.group_size then return '/red/gathering' end
+						end,
+					},
+					gathering = {
+						timelines = { card_delay = {
+							def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(281) },
+							on_finished = '/red/objections',
+						} },
+						update = function(match)
+							if match.set_piece.protesters == 0 then return '/red/objections' end
+							match.timelines:advance('card_delay')
+						end,
+					},
+					objections = {
+						timelines = { card_delay = {
+							def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(120) },
+							on_finished = '/departure',
+						} },
+						update = advance_delay,
+					},
+				},
+			},
+			departure = {
+				initial = 'walking',
+				entering_state = release_offender,
+				timelines = { restart_sign = { def = signs.send_off } },
+				update = advance_sign,
+				states = {
+					walking = {
+						update = function(match)
+							if match.set_piece.exited then return '/departure/disperse' end
+						end,
+					},
+					disperse = {
+						entering_state = function(match)
+							clear_offender(match)
+							match.set_piece.leave_group = true
+						end,
+						timelines = { card_delay = {
+							def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(reactions.walk_hold + 2) },
+							play_options = function(match)
+								return exit_holds[match.set_piece.exit_wait]
+							end,
+							on_finished = '/dismissal',
+						} },
+						update = advance_delay,
+					},
+				},
+			},
+			dismissal = {
+				entering_state = remove_player,
+				timelines = { card_delay = {
+					def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(30) },
+					on_finished = '/idle',
+				} },
+				update = advance_delay,
+			},
+		},
+	})
+end
+
+return { register = register }

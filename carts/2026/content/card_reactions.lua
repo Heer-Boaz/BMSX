@@ -34,6 +34,8 @@ local trip<const> = function(player,cel)
 end
 
 return {
+	-- 24706: stumbling spends 120 of the 180 post-dismissal turns on the pitch.
+	walk_hold = 180, stumble_hold = 60,
 	caution=reaction('once',yellow,{{value=0,hold=9}}),
 	caution_idle=reaction('loop',yellow,{{value=1,hold=9},{value=2,hold=9}}),
 	dismissal=reaction('once',red,{

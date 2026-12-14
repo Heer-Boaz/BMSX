@@ -1,7 +1,6 @@
 local match_phase<const> = require('rules/match_phase')
 local control<const> = require('game/controls')
 local stands<const> = require('game/stands')
-local card<const> = require('game/card_scene')
 local free<const> = require('game/free_kick')
 local camera<const> = require('video/camera')
 local relations<const> = require('game/relations')
@@ -27,11 +26,15 @@ end
 local advance<const> = function(match)
 	local restart<const> = match.set_piece
 	if restart.restart then return end
-	if not restart.presentation then
+	if not restart.closeup then
 		if not relations.available(restart.offender) then return end
 		decide(match,restart)
-		card.begin(match,restart)
-	elseif card.advance(match,restart) then
+		restart.director = match.state_machines:get_machine('card_scene')
+		match.state_machines:dispatch('issue_card')
+		return
+	end
+	restart.director:update()
+	if restart.director.current_id == 'idle' then
 		restart.closeup=false
 		match.referee.state_machines:dispatch('restart_ready')
 		stands.interruption() -- 17d32, after the referee releases the players

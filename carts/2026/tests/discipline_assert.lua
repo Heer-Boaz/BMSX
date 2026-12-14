@@ -126,6 +126,9 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local shown,cleared=0,0
 		local taker,lane_x,lane_y
 		local voices<const> = {3,5,4,3,5,4,3,6,0x4d,4}
+		-- Input-driven route before the scene migration (2ebe53d6c).
+		-- Cover the whole march off the field, not just the two card voices.
+		local dismissal_tick
 		local spoken,sign_started=0,0
 		m:on({event='restart_voice',handler=function(owner,event,emitter,cue)
 			spoken=spoken+1
@@ -145,8 +148,15 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				sign_started=m.tick
 				if c==10 then before=m.score.minutes*60+m.score.seconds;decision=m.tick;assert(info.name==nil)
 				elseif c==11 then assert(m.tick-decision==126);yellow=true;yellows=yellows+1
-				elseif c==12 then assert(m.tick-decision==124);red=true;reds=reds+1
-				elseif c==14 then pending=m.ball.kicks;announced=announced+1 end
+				elseif c==12 then
+					assert(m.tick-decision==124)
+					red=true;reds=reds+1;dismissal_tick=m.tick
+				elseif c==13 then
+					assert(m.tick-dismissal_tick==186, 'send-off before group deadline')
+				elseif c==14 then
+					if red then assert(m.tick-dismissal_tick==738, 'free kick after dismissal') end
+					pending=m.ball.kicks;announced=announced+1
+				end
 				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
 			end
 			local g<const> = m.set_piece

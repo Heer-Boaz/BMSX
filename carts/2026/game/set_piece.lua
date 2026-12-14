@@ -1,7 +1,7 @@
 local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
 local actor<const> = require('game/set_piece_actor')
-local boundary_id<const> = require('content/restart_presentation').boundary_id
+local signs<const> = require('content/restart_presentation').restarts
 local restart_kind<const> = require('rules/restart_kind')
 
 -- 17578: remember where the ball went OUT, not where it rolls to later.
@@ -22,7 +22,7 @@ local begin<const> = function(match)
 	end
 	stands.interruption()
 	match:stop_for_restart(match_phase.ball_out,restart)
-	match:present_restart(boundary_id[kind])
+	restart.presentation = match.timelines:play('restart_sign', signs[kind])
 	if kind~=restart_kind.goal_kick then match.referee.state_machines:dispatch('ball_out') end
 end
 

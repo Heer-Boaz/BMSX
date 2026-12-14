@@ -49,6 +49,7 @@ function fixture.register()
 	ball_actor.register()
 	referee.register()
 	goal_sequence.register()
+	card_scene.register()
 	celebration.register()
 	penalties.register()
 	finish.register()
@@ -57,7 +58,7 @@ function fixture.register()
 	prefab.define({
 		def_id = 'match',
 		class = fixture,
-		components = {timeline_component.new,fsm_component.factory({'goal_sequence','penalty_sequence','full_time'})},
+		components = {timeline_component.new,fsm_component.factory({'goal_sequence','penalty_sequence','full_time','card_scene'})},
 		defaults = {
 			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0, phase=match_phase.field_entry,
 			line_pending=false, stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,
@@ -113,13 +114,16 @@ function fixture:unbind()
 end
 
 function fixture:bind()
-	card_scene.bind(self)
 	self:on({event='restart_voice',handler=restart_voice})
 	self:on({event='appoint_taker',handler=set_piece.appoint})
 	local format<const> = self.cup.format
 	progression.mount(self,format.program,self.cup.progression)
 	if not progression.get(self,'round') then progression.set(self,'round',self.round) end
 	self.is_final=progression.matches(self,format.final)
+	for _, sign in pairs(restart_clips.restarts) do
+		self.timelines:register('restart_sign', sign.def)
+	end
+	self.restart_sign = self.timelines:get('restart_sign')
 	self.net_shake=self.timelines:register('net_shake',net_shake.definition)
 	self:on({event='net_debris',handler=net_shake.debris})
 end
@@ -153,14 +157,6 @@ function fixture:stop_for_restart(phase,restart)
 	self.phase,self.set_piece=phase,restart
 	self.ball.flags=self.ball.flags|ball_flags.stopped
 	self.line_pending=false
-end
-
--- One active announcement per restart. Keep the transport on the
--- fixture so subsequent calls of the same kind rewind the existing clip.
-function fixture:present_restart(id)
-	local timelines<const> = self.timelines
-	if not timelines:get(id) then timelines:register(id,restart_clips[id]) end
-	self.set_piece.presentation=timelines:play(id)
 end
 
 function fixture:award_foul(offender,opponent,heading)

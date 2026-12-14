@@ -33,17 +33,18 @@ end
 
 local yellow_at<const>,red_at<const> = 126,124
 return {
-	boundary_id={[kind.goal_kick]='goal_kick',[kind.corner]='corner',[kind.throw_in]='throw_in'},
-	goal_kick=boundary(3,cues.goal_kick),
-	corner=boundary(4,cues.corner),
-	throw_in=boundary(5,cues.throw_in),
-	free_kick={
-		phase='physical',clock_source=clock.manual,frames=timeline.range(121),
-		tracks={{kind='event',keys={voice(40,cues.free_kick)}}},
-		apply=function(match,frame)
-			match.score.caption=14
-			match.score.slide=(match.set_piece.side==0 and 1 or -1)*slide(frame)
-		end,
+	restarts = {
+		[kind.goal_kick] = { def = boundary(3, cues.goal_kick) },
+		[kind.corner] = { def = boundary(4, cues.corner) },
+		[kind.throw_in] = { def = boundary(5, cues.throw_in) },
+		[kind.foul] = { def = {
+			phase='physical',clock_source=clock.manual,frames=timeline.range(121),
+			tracks={{kind='event',keys={voice(40,cues.free_kick)}}},
+			apply=function(match,frame)
+				match.score.caption=14
+				match.score.slide=(match.set_piece.side==0 and 1 or -1)*slide(frame)
+			end,
+		} },
 	},
 	yellow_card={
 		phase='physical',clock_source=clock.manual,frames=timeline.range(339),
