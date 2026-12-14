@@ -1,5 +1,6 @@
 local dma<const> = require('cartlib/dma')
 local gp0<const> = require('cartlib/gx/gp0')
+local round<const> = require('cartlib/gx/round')
 local gx_gpu<const> = require('cartlib/gx/gpu')
 local irq<const> = require('cartlib/irq')
 local irq_source<const> = require('cartlib/irq/source')
@@ -161,8 +162,8 @@ local emit_rect_color<const> = function(self, opcode, x0, y0, x1, y1, color)
 	local index<const> = self.word_count
 	local words<const>: *word = self.words
 	words[index] = opcode | gp0.argb_to_rgb(color)
-	words[index + 1] = gp0.pair16(x0, y0)
-	words[index + 2] = gp0.pair16(x1 - x0, y1 - y0)
+	words[index + 1] = gp0.projected_xy(x0, y0)
+	words[index + 2] = gp0.projected_xy(x1 - x0, y1 - y0)
 	self.word_count = index + 3
 end
 
@@ -177,7 +178,7 @@ function draw_list:horizontal_rect_span(indices, count, y_offsets, widths, x, y,
 	local words<const>: *word = self.words
 	local target: *word = words + self.word_count * sizeof(word)
 	local command<const> = gp0.draw_rectangle | gp0.argb_to_rgb(color)
-	local base_position<const> = gp0.pair16(x, y)
+	local base_position<const> = gp0.projected_xy(x, y)
 	local position_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position >> 16
 	local size_y<const> = height << 16
@@ -201,8 +202,8 @@ function draw_list:line(x0, y0, x1, y1, color)
 	local index<const> = self.word_count
 	local words<const>: *word = self.words
 	words[index] = gp0.draw_line | gp0.argb_to_rgb(color)
-	words[index + 1] = gp0.pair16(x0, y0)
-	words[index + 2] = gp0.pair16(x1, y1)
+	words[index + 1] = gp0.projected_xy(x0, y0)
+	words[index + 2] = gp0.projected_xy(x1, y1)
 	self.word_count = index + 3
 end
 
@@ -210,10 +211,10 @@ local emit_quad_color<const> = function(self, opcode, x0, y0, x1, y1, x2, y2, x3
 	local index<const> = self.word_count
 	local words<const>: *word = self.words
 	words[index] = opcode | gp0.argb_to_rgb(color)
-	words[index + 1] = gp0.pair16(x0, y0)
-	words[index + 2] = gp0.pair16(x1, y1)
-	words[index + 3] = gp0.pair16(x2, y2)
-	words[index + 4] = gp0.pair16(x3, y3)
+	words[index + 1] = gp0.projected_xy(x0, y0)
+	words[index + 2] = gp0.projected_xy(x1, y1)
+	words[index + 3] = gp0.projected_xy(x2, y2)
+	words[index + 4] = gp0.projected_xy(x3, y3)
 	self.word_count = index + 5
 end
 
@@ -229,9 +230,9 @@ function draw_list:triangle(x0, y0, x1, y1, x2, y2, color)
 	local index<const> = self.word_count
 	local words<const>: *word = self.words
 	words[index] = gp0.draw_triangle | gp0.argb_to_rgb(color)
-	words[index + 1] = gp0.pair16(x0, y0)
-	words[index + 2] = gp0.pair16(x1, y1)
-	words[index + 3] = gp0.pair16(x2, y2)
+	words[index + 1] = gp0.projected_xy(x0, y0)
+	words[index + 2] = gp0.projected_xy(x1, y1)
+	words[index + 3] = gp0.projected_xy(x2, y2)
 	self.word_count = index + 4
 end
 
@@ -312,11 +313,11 @@ function draw_list:gouraud_triangle(x0, y0, color0, x1, y1, color1, x2, y2, colo
 	local index<const> = self.word_count
 	local words<const>: *word = self.words
 	words[index] = gp0.draw_gouraud_triangle | gp0.argb_to_rgb(color0)
-	words[index + 1] = gp0.pair16(x0, y0)
+	words[index + 1] = gp0.projected_xy(x0, y0)
 	words[index + 2] = gp0.argb_to_rgb(color1)
-	words[index + 3] = gp0.pair16(x1, y1)
+	words[index + 3] = gp0.projected_xy(x1, y1)
 	words[index + 4] = gp0.argb_to_rgb(color2)
-	words[index + 5] = gp0.pair16(x2, y2)
+	words[index + 5] = gp0.projected_xy(x2, y2)
 	self.word_count = index + 6
 end
 
@@ -330,7 +331,7 @@ function command_list.blit(address, draw, x, y)
 	local packet<const>: *gp0_textured_rectangle_packet = draw.words + at * sizeof(word)
 	local command<const> = source.command
 	packet.command = command
-	packet.position = gp0.pair16(x, y)
+	packet.position = gp0.projected_xy(x, y)
 	packet.uv = source.uv0 | page.clut
 	if command == (gp0.draw_raw_textured_rectangle | neutral_texture_color) then
 		packet.size = source.size
@@ -347,7 +348,7 @@ function command_list.blit_offset_span(draw, sources, x, y, color)
 	local words<const>: *word = draw.words
 	local target: *word = words + draw.word_count * sizeof(word)
 	local draw_mode = draw.draw_mode
-	local base_position<const> = gp0.pair16(x, y)
+	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local base_y<const> = base_position >> 16
 	local command
@@ -389,7 +390,7 @@ function command_list.blit_span(glyphs, draw, x, y, color)
 	local words<const>: *word = draw.words
 	local target: *word = words + draw.word_count * sizeof(word)
 	local draw_mode = draw.draw_mode
-	local base_position<const> = gp0.pair16(x, y)
+	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position & 0xffff0000
 	local command
@@ -423,7 +424,7 @@ local blit_fixed_span<const> = function(glyphs, draw, x, y, color)
 	local words<const>: *word = draw.words
 	local target: *word = words + draw.word_count * sizeof(word)
 	local draw_mode = draw.draw_mode
-	local base_position<const> = gp0.pair16(x, y)
+	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position & 0xffff0000
 	local first<const>: *gx_image = glyphs[1]
@@ -470,7 +471,7 @@ function command_list.blit_uniform_draw_mode_span(glyphs, draw, x, y, color)
 		target = target + sizeof(word)
 		draw.draw_mode = draw_mode
 	end
-	local base_position<const> = gp0.pair16(x, y)
+	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position & 0xffff0000
 	local command
@@ -506,7 +507,7 @@ function command_list.blit_uniform_span(glyphs, draw, x, y, color)
 		target = target + sizeof(word)
 		draw.draw_mode = draw_mode
 	end
-	local base_position<const> = gp0.pair16(x, y)
+	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position & 0xffff0000
 	local size_word<const> = uniform.size
@@ -541,7 +542,7 @@ local blit_fixed_uniform_span<const> = function(glyphs, draw, x, y, color)
 		target = target + sizeof(word)
 		draw.draw_mode = draw_mode
 	end
-	local base_position<const> = gp0.pair16(x, y)
+	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position & 0xffff0000
 	local raw_command<const> = uniform.command
@@ -660,7 +661,7 @@ local emit_multi_domain_tile_rows<const> = function(
 				local domain_first_column<const> = ((coordinate_domain - 1) * coordinate_domain_columns) + 1
 				local offset_x<const> = offset_origin_x
 					+ ((domain_first_column - first_visible_column) * tile_size)
-				local next_drawing_offset<const> = gp0.drawing_offset_word(offset_x, offset_y)
+				local next_drawing_offset<const> = gp0.drawing_offset_word(round(offset_x), round(offset_y))
 				if next_drawing_offset ~= drawing_offset then
 					*cursor = next_drawing_offset
 					cursor = cursor + sizeof(word)
@@ -706,7 +707,7 @@ function command_list.tile_layer(
 		local domain_first_column<const> = ((first_coordinate_domain - 1) * coordinate_domain_columns) + 1
 		local offset_x<const> = draw.target_x + origin_x
 			+ ((domain_first_column - first_visible_column) * tile_size)
-		local next_drawing_offset<const> = gp0.drawing_offset_word(offset_x, offset_y)
+		local next_drawing_offset<const> = gp0.drawing_offset_word(round(offset_x), round(offset_y))
 		if next_drawing_offset ~= drawing_offset then
 			*target = next_drawing_offset
 			target = target + sizeof(word)
@@ -792,7 +793,7 @@ end
 function command_list.append_fixed_tile_tape(draw, body, count, final_draw_mode, origin_x, origin_y)
 	local words<const>: *word = draw.words
 	local cursor: *word = words + draw.word_count * sizeof(word)
-	local offset<const> = gp0.drawing_offset_word(draw.target_x + origin_x, draw.target_y + origin_y)
+	local offset<const> = gp0.drawing_offset_word(round(draw.target_x + origin_x), round(draw.target_y + origin_y))
 	if offset ~= draw.drawing_offset then
 		*cursor = offset
 		cursor = cursor + sizeof(word)

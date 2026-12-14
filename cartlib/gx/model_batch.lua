@@ -78,7 +78,7 @@ local project<const> = function(batch, address, scalar_count, modelview)
 		outcodes[lane] = code
 		if code == 0 then
 			local scale<const> = focal / vz
-			projected[lane] = gp0.pair16(center_x + vx*scale, center_y + vy*scale)
+			projected[lane] = gp0.projected_xy(center_x + vx*scale, center_y + vy*scale)
 		end
 	end
 	batch.positions, batch.position_scalar_count = address, scalar_count
@@ -193,7 +193,7 @@ local queue_triangle<const> = function(batch, component_id, reflected, a, b, c)
 	local focal<const>, center_x<const>, center_y<const> = batch.focal, batch.center_x, batch.center_y
 	for index = 1, count do
 		local scale<const> = focal / sz[index]
-		words[index] = gp0.pair16(center_x + sx[index]*scale, center_y + sy[index]*scale)
+		words[index] = gp0.projected_xy(center_x + sx[index]*scale, center_y + sy[index]*scale)
 		if texture ~= nil then batch.clip_uv[index] = gp0.uv(su[index] // sz[index], sv[index] // sz[index]) end
 	end
 	for index = 2, count - 1 do

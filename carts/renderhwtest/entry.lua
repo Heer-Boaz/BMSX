@@ -1,6 +1,7 @@
 module<entry>
 local gx_gpu<const> = require('cartlib/gx/gpu')
 local gp0<const> = require('cartlib/gx/gp0')
+local round<const> = require('cartlib/gx/round')
 local gx_display<const> = require('cartlib/gx/display')
 local primitives<const> = require('cartlib/gx/primitives')
 local gx_upload<const> = require('cartlib/gx/upload')
@@ -91,7 +92,9 @@ local draw_cart<const> = function()
 	gx_gpu.fill_rect_color(width - 92, height - 68, width - 20, height - 20, hot_color)
 	local q0x<const>, q0y<const>, q1x<const>, q1y<const>, q2x<const>, q2y<const>, q3x<const>, q3y<const> =
 		primitives.thick_line(x0, y0, x1, y1, 4)
-	gx_gpu.draw_quad_color(q0x, q0y, q1x, q1y, q2x, q2y, q3x, q3y, line_color)
+	gx_gpu.draw_quad_color(
+		round(q0x), round(q0y), round(q1x), round(q1y),
+		round(q2x), round(q2y), round(q3x), round(q3y), line_color)
 	draw_affine_texture()
 	renderhwtest_draw_count = renderhwtest_draw_count + 1
 end
