@@ -54,7 +54,7 @@ import { GcHeap, GcRootBank } from './heap/gc_heap';
 import { HeapAllocator } from './heap/heap_allocator';
 import { LuaHeap } from './heap/lua_heap';
 import {
-	readFunctionRecord, readPublishedPrototype, romFunctionVersionLane, closureVersionLane, RomFunctionLane,
+	readFunctionRecord, readPublishedPrototype, romFunctionVersionIndex, romFunctionVersionLane, closureVersion, RomFunctionLane,
 	functionRegisterCapacity, type Blua32ExecutionImage, type Blua32FunctionRecordLatch, type PreparedCode,
 } from './image/execution_image';
 import { ExecutionImageValidator } from './image/image_validation';
@@ -513,9 +513,9 @@ export class CPU implements MappedPageInvalidator {
 	/** @internal */ public codeForFrame(frame: CallFrame): PreparedCode {
 		const image = frame.executionImage, tag = frame.functionTag, word = frame.functionWord;
 		const functionAddress = Closure.functionPrototype(this.memory, tag, word);
-		const lane = romFunctionVersionLane(image.romFunctions, functionAddress);
+		const index = romFunctionVersionIndex(image.romFunctions, functionAddress);
 		let code: PreparedCode;
-		if (lane >= 0) code = romCode(image, lane);
+		if (index >= 0) code = romCode(image, index);
 		else if (tag === ValueTag.Closure && (this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
 			code = ramCode(this.gc, image, functionAddress, this.latchedCallEntry, this.latchedCallEntry.poolCell);
@@ -1280,7 +1280,7 @@ export class CPU implements MappedPageInvalidator {
 		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
 			code = ramCode(this.gc, image, prototype, this.latchedCallEntry, this.latchedCallEntry.poolCell);
-		} else code = romCode(image, closureVersionLane(image.romFunctions, prototype));
+		} else code = romCode(image, closureVersion(image.romFunctions, prototype));
 		const { firstPc: codeAddress, numParams, capacity, flags: functionFlags } = code;
 		const thread = this.activeThread;
 		const fromFrame = args instanceof CallFrame;

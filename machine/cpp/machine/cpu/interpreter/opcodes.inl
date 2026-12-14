@@ -35,7 +35,7 @@
 // same path: its word has CALL's operand layout.
 #define DISPATCH_CALL() do { \
 	if constexpr (!Instrumented) { \
-		enteredCode = enterLuaCall(thread, regs, instructionA(word), word, static_cast<u32>(ip - code->words.get())); \
+		enteredCode = enterLuaCall(thread, regs, word, static_cast<u32>(ip - code->words.get())); \
 		if (enteredCode) [[likely]] { \
 			enteredIndex = 0u; \
 			goto dispatch_enter_window; \
@@ -685,7 +685,7 @@ DISPATCH_LABEL(CALL) {
 
 DISPATCH_LABEL(RET) {
 	if constexpr (!Instrumented) {
-		enteredCode = leaveLuaCall(thread, regs, instructionA(word), instructionD(word), enteredIndex);
+		enteredCode = leaveLuaCall(thread, regs, word, enteredIndex);
 		if (enteredCode) [[likely]] goto dispatch_enter_window;
 	}
 	PUBLISH_SCALAR_FRONTIER();

@@ -13,7 +13,7 @@ import {
 import * as Closure from '../frames/closure';
 import { ThreadStatus } from '../frames/thread';
 import { ThreadField } from '../frames/thread_record';
-import { closureVersionLane, RomFunctionLane, DispatchOp, type PreparedCode } from '../image/execution_image';
+import { preparedFor, DispatchOp, type PreparedCode } from '../image/execution_image';
 import { valueNil } from '../values/value';
 import { finishUnwindMethod } from './close';
 import { finishConcatReturns } from './concat';
@@ -66,38 +66,29 @@ export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c:
 // A Lua window can stay in dispatch when its code is already prepared
 // in the active domain. RAM prototypes, calls across domains and stack growth
 // go through ordinary frame admission (C++ calls.inl, LuaJIT BC_CALL/BC_IFUNCF/BC_IFUNCV).
-function activeRomCode(cpu: CPU, tag: ValueTag, word: number): PreparedCode | null {
-	let prototype = word;
-	if (tag === ValueTag.RomFunction) {
-		if (Closure.romFunctionDomain(word) !== cpu.activeExecutionDomainId) return null;
-	} else {
-		const binding = cpu.memory.readRamRecordByte(word + Closure.CLOSURE_BINDING_FLAGS)
-			& (Closure.CLOSURE_BINDING_DOMAIN_MASK | Closure.CLOSURE_LATCHED_PROTOTYPE);
-		if (binding !== Closure.domainBits(cpu.activeExecutionDomainId)) return null;
-		prototype = Closure.prototypeAddress(cpu.memory, word);
-	}
-	const functions = cpu.activeExecutionImage.romFunctions;
-	return functions.prepared[closureVersionLane(functions, prototype) / RomFunctionLane.Count];
-}
-
 export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, word: number, resume: number): boolean {
 	const registers = frame.registers, tag = registers.getTag(a);
 	if (!valueTagIsLuaFunction(tag)) return false;
-	const payload = registers.getPayload(a), code = activeRomCode(cpu, tag, payload);
+	const payload = registers.getPayload(a), record = Closure.functionPrototype(cpu.memory, tag, payload);
+	const code = preparedFor(cpu.activeExecutionImage.romFunctions, record);
 	if (code === null) return false;
+
 	const thread = frame.thread, slots = thread.stackRegisters, argumentBase = frame.stackBase + a + 1;
-	const b = instructionB(word), supplied = b !== 0 ? b - 1 : Math.max(thread.multres - a - 1, 0);
-	const distance = (code.flags & BLUA32_FUNCTION_VARARG) !== 0 ? supplied + 1 : 0;
-	const base = argumentBase + distance;
-	if (base + code.capacity > slots.capacity() || cpu.gc.threads.openSlotTop(thread.address) >= argumentBase) return false;
-	registers.setEncoded(a, frameLinkWord(a, resume, tag), payload);
-	if (distance !== 0) {
-		slots.setEncoded(base - 1, frameVarargWord(distance, tag), payload);
-		const copied = Math.min(supplied, code.numParams);
+	if (cpu.gc.threads.openSlotTop(thread.address) >= argumentBase) return false;
+	// B includes the function slot: it is also the distance to a variadic window.
+	let b = instructionB(word);
+	if (!b) b = Math.max(thread.multres - a, 1);
+	let base = argumentBase;
+	if (code.flags & BLUA32_FUNCTION_VARARG) {
+		base += b;
+		if (base + code.capacity > slots.capacity()) return false;
+		slots.setEncoded(base - 1, frameVarargWord(b, tag), payload);
+		const copied = Math.min(b - 1, code.numParams);
 		slots.copyRangeTo(slots, base, argumentBase, copied);
 		slots.clear(copied, argumentBase);
-	}
-	if (supplied < code.numParams) slots.clear(code.numParams - supplied, base + supplied);
+	} else if (base + code.capacity > slots.capacity()) return false;
+	registers.setEncoded(a, frameLinkWord(a, resume, tag), payload);
+	if (b <= code.numParams) slots.clear(code.numParams - b + 1, base + b - 1);
 	frame.code = code;
 	frame.stackBase = base;
 	registers.rebase(slots, base, code.capacity);
@@ -111,19 +102,29 @@ export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): 
 	const distance = frame.varargDistance, slot = frame.stackBase - 1 - distance, link = slots.getTag(slot);
 	if ((link & FRAME_TYPE_MASK) !== 0) return 0;
 	const receiver = (link >>> FRAME_LINK_SLOT_SHIFT) & 0xff, base = slot - receiver;
-	const code = activeRomCode(cpu, slots.getTag(base - 1) & FRAME_SLOT_TAG_MASK, slots.getPayload(base - 1));
+	const record = Closure.functionPrototype(cpu.memory, slots.getTag(base - 1) & FRAME_SLOT_TAG_MASK, slots.getPayload(base - 1));
+	const code = preparedFor(cpu.activeExecutionImage.romFunctions, record);
 	if (code === null) return 0;
 	const resume = link >>> FRAME_LINK_INDEX_SHIFT, call = code.words[resume - 1];
 	if ((call & 0xff) === DispatchOp.Refresh || instructionA(call) !== receiver) return 0;
-	const count = d !== 0 ? d - 1 : Math.max(thread.multres - a, 0);
-	const c = instructionC(call), placed = c !== 0 ? c - 1 : count;
-	const copied = Math.min(count, placed);
-	if (a + copied > registers.capacity() || receiver + placed > code.capacity) return 0;
-	if (distance !== 0) registers.setEncoded(-1, link & FRAME_SLOT_TAG_MASK, registers.getPayload(-1));
-	if (d === 2 && c === 2) slots.copySlotFrom(registers, slot, a);
-	else if (placed === 0) slots.setEncoded(slot, link & FRAME_SLOT_TAG_MASK, slots.getPayload(slot));
-	else registers.copyRangeTo(slots, slot, a, copied, placed - copied);
-	if (c === 0) thread.multres = receiver + placed;
+	const c = instructionC(call);
+	let placed = c - 1;
+	// Discarding results never reads the source, even for an open RET.
+	if (c === 1) {
+		slots.setEncoded(slot, link & FRAME_SLOT_TAG_MASK, slots.getPayload(slot));
+	} else if (c === 2 && d === 2) {
+		if (a >= registers.capacity() || receiver >= code.capacity) return 0;
+		slots.copySlotFrom(registers, slot, a);
+	} else {
+		const count = d !== 0 ? d - 1 : Math.max(thread.multres - a, 0);
+		if (c === 0) placed = count;
+		const copied = Math.min(count, placed);
+		if (a + copied > registers.capacity() || receiver + placed > code.capacity) return 0;
+		if (placed === 0) slots.setEncoded(slot, link & FRAME_SLOT_TAG_MASK, slots.getPayload(slot));
+		else registers.copyRangeTo(slots, slot, a, copied, placed - copied);
+		if (c === 0) thread.multres = receiver + placed;
+	}
+	if (distance !== 0 && placed <= distance) registers.setEncoded(-1, link & FRAME_SLOT_TAG_MASK, registers.getPayload(-1));
 	frame.code = code;
 	frame.stackBase = base;
 	registers.rebase(slots, base, code.capacity);

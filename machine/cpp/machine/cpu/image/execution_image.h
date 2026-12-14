@@ -120,10 +120,14 @@ struct Blua32RomFunctionDirectory {
 			? address - SYSTEM_ROM_BASE < SYSTEM_ROM_SIZE : address - CART_ROM_BASE < CART_ROM_SIZE;
 	}
 	i32 versionIndex(u32 record) const;
-	// The version of a ROM-backed closure's prototype. CLOSURE took that
-	// record from this directory, so it is in range and aligned: no checks,
-	// the same single step as LuaJIT's LFUNC->pc.
 	u32 closureVersion(u32 record) const { return (record - tableAddress) / BLUA32_FUNCTION_RECORD_SIZE; }
+	// A bound function names a record in one of the disjoint ROM directories
+	// or a latched record in RAM. The unsigned index excludes both other
+	// images and RAM. Only raw addresses entering the CPU need versionIndex.
+	PreparedCode* preparedFor(u32 record) const {
+		const u32 index = closureVersion(record);
+		return index < prepared.size() ? prepared[index].get() : nullptr;
+	}
 	const Blua32RomFunctionVersion* find(u32 record) const {
 		const i32 index = versionIndex(record);
 		return index < 0 ? nullptr : &versions[static_cast<size_t>(index)];

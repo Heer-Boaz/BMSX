@@ -371,9 +371,8 @@ private:
 	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced);
-	PreparedCode* activeRomCode(Value function);
-	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 word, u32 resume);
-	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 d, u32& resume);
+	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32 resume);
+	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32& resume);
 	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
 	void executeVararg(CallFrame& frame, int first, int operand);
 	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);

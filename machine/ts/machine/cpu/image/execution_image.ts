@@ -214,20 +214,27 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		codeOrder: order.subarray(0, length), prepared: new Array<PreparedCode | null>(count).fill(null) };
 }
 
-/**
- * The lane of a ROM-backed closure's prototype. CLOSURE took that record from
- * this directory, so it is in range and aligned: no checks, the same single
- * step as LuaJIT's LFUNC->pc.
- */
-export function closureVersionLane(directory: Blua32RomFunctionDirectory, record: number): number {
-	return ((record - directory.tableAddress) / BLUA32_FUNCTION_RECORD_SIZE) * RomFunctionLane.Count;
+export function closureVersion(directory: Blua32RomFunctionDirectory, record: number): number {
+	return ((record - directory.tableAddress) >>> 0) / BLUA32_FUNCTION_RECORD_SIZE;
+}
+
+// A bound function's record is in one ROM directory or in RAM. The unsigned
+// index excludes both other images and RAM (C++ Blua32RomFunctionDirectory).
+export function preparedFor(directory: Blua32RomFunctionDirectory, record: number): PreparedCode | null {
+	const index = closureVersion(directory, record);
+	return index < directory.prepared.length ? directory.prepared[index] : null;
+}
+
+export function romFunctionVersionIndex(directory: Blua32RomFunctionDirectory, record: number): number {
+	const offset = record - directory.tableAddress;
+	if (offset < 0 || offset % BLUA32_FUNCTION_RECORD_SIZE !== 0) return -1;
+	const index = offset / BLUA32_FUNCTION_RECORD_SIZE;
+	return index < directory.prepared.length ? index : -1;
 }
 
 export function romFunctionVersionLane(directory: Blua32RomFunctionDirectory, record: number): number {
-	const offset = record - directory.tableAddress;
-	if (offset < 0 || offset % BLUA32_FUNCTION_RECORD_SIZE !== 0) return -1;
-	const lane = (offset / BLUA32_FUNCTION_RECORD_SIZE) * RomFunctionLane.Count;
-	return lane < directory.versions.length ? lane : -1;
+	const index = romFunctionVersionIndex(directory, record);
+	return index < 0 ? -1 : index * RomFunctionLane.Count;
 }
 
 export function readPublishedPrototype(versions: Uint32Array, lane: number, target: FunctionPrototype): void {

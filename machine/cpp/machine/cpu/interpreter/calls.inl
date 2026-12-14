@@ -56,55 +56,46 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 //    highest open capture is compared;
 //  - the left frame slot becomes the plain function again: a register holds
 //    a value, never link bits.
-// `function` is a plain Closure or RomFunction Value.
-BMSX_ALWAYS_INLINE PreparedCode* CPU::activeRomCode(Value function) {
-	const u32 word = valuePayload(function);
-	u32 prototype = word;
-	if (valueTag(function) == ValueTag::RomFunction) {
-		if (romFunctionDomain(word) != m_activeExecutionDomainId) [[unlikely]] return nullptr;
-	} else {
-		// One compare for both: the latched domain's bits, and no latched prototype.
-		const u32 binding = m_memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & (CLOSURE_BINDING_DOMAIN_MASK | CLOSURE_LATCHED_PROTOTYPE);
-		if (binding != ClosureRecord::domainBits(m_activeExecutionDomainId)) [[unlikely]] return nullptr;
-		prototype = m_memory.readRamRecordWord(word + CLOSURE_PROTOTYPE_ADDRESS);
-	}
-	const auto& functions = m_activeExecutionImage->romFunctions;
-	return functions.prepared[functions.closureVersion(prototype)].get();
-}
 
-// `resume` is the caller's word after the CALL. A successful transfer
-// rebases the interpreter's window and returns the callee's code.
-BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 word, u32 resume) {
-	Value* const base = regs.slots();
-	const Value function = base[a];
-	if (!valueTagIsLuaFunction(valueTag(function))) [[unlikely]] return nullptr;
-	PreparedCode* const code = activeRomCode(function);
+// Like BC_IFUNCF and BC_IFUNCV, keep fixed arguments in place. The encoded
+// argument count B is also the distance to the variadic window (args + link).
+BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32 resume) {
+	const u32 a = instructionA(word);
+	Value* const slot = regs.slots() + a;
+	const Value function = *slot;
+	const ValueTag tag = valueTag(function);
+	if (!valueTagIsLuaFunction(tag)) [[unlikely]] return nullptr;
+	const u32 record = functionPrototype(m_memory, tag, valuePayload(function));
+	PreparedCode* const code = m_activeExecutionImage->romFunctions.preparedFor(record);
 	if (!code) [[unlikely]] return nullptr;
-	const u32 b = instructionB(word);
-	const u32 supplied = b != 0u ? b - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a) - 1, 0));
-	Value* const args = base + a + 1u;
+
+	Value* const args = slot + 1;
 	const u32 argumentBase = static_cast<u32>(args - thread.stack.slots());
-	const u32 distance = (code->entry.flags & BLUA32_FUNCTION_VARARG) != 0u ? supplied + 1u : 0u;
-	const u32 calleeBase = argumentBase + distance;
-	if (calleeBase + code->capacity > thread.stackCapacity || (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase)) [[unlikely]] return nullptr;
-	args[-1] = frameSlotValue(function, a, resume);
-	Value* const window = args + distance;
+	if (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase) [[unlikely]] return nullptr;
+	u32 b = instructionB(word);
+	if (!b) [[unlikely]] b = static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 1));
 	const u32 parameters = code->entry.numParams;
-	if (distance != 0u) [[unlikely]] {
-		window[-1] = frameVarargSlotValue(function, distance);
-		for (u32 index = 0; index < std::min(supplied, parameters); ++index) {
+	const u32 capacity = code->capacity;
+	Value* window = args;
+	if (code->entry.flags & BLUA32_FUNCTION_VARARG) [[unlikely]] {
+		if (argumentBase + b + capacity > thread.stackCapacity) return nullptr;
+		window += b;
+		window[-1] = frameVarargSlotValue(function, b);
+		for (u32 index = 0; index < std::min(b - 1u, parameters); ++index) {
 			window[index] = args[index];
 			args[index] = valueNil();
 		}
-	}
-	for (u32 index = supplied; index < parameters; ++index) window[index] = valueNil();
-	regs.rebase(window, code->capacity);
+	} else if (argumentBase + capacity > thread.stackCapacity) [[unlikely]] return nullptr;
+	*slot = frameSlotValue(function, a, resume);
+	for (; b <= parameters; ++b) window[b - 1u] = valueNil();
+	regs.rebase(window, capacity);
 	return code;
 }
 
 // The result replaces the real link. Until admission succeeds, regs still
 // names the callee, so a special return can publish it for the runtime.
-BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 d, u32& resume) {
+BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32& resume) {
+	const u32 a = instructionA(word), d = instructionD(word);
 	Value* const base = regs.slots();
 	const size_t capacity = regs.size();
 	Value* slot = base - 1;
@@ -116,29 +107,34 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 	}
 	const u32 receiver = frameLinkRegister(link);
 	Value* const callerWindow = slot - receiver;
-	PreparedCode* const code = activeRomCode(frameSlotFunction(callerWindow[-1]));
+	const Value caller = frameSlotFunction(callerWindow[-1]);
+	const u32 record = functionPrototype(m_memory, valueTag(caller), valuePayload(caller));
+	PreparedCode* const code = m_activeExecutionImage->romFunctions.preparedFor(record);
 	if (!code) [[unlikely]] return nullptr;
 	resume = frameLinkIndex(link);
 	const u32 call = code->words[resume - 1u];
 	if (instructionOp(call) == dispatchByte(DispatchOp::Refresh) || instructionA(call) != receiver) [[unlikely]] return nullptr;
 	const u32 c = instructionC(call);
-	if (d == 2u && c == 2u) {
-		// LuaJIT BC_RET1: the one result replaces the link itself.
+	u32 placed = c - 1u;
+	// The CALL selects the results. A discard reads no source at all,
+	// even for an open RET. One fixed result replaces the link directly.
+	if (c == 1u) {
+		*slot = frameSlotFunction(link);
+	} else if (c == 2u && d == 2u) [[likely]] {
 		if (a >= capacity || receiver >= code->capacity) [[unlikely]] return nullptr;
-		if (slot != base - 1) base[-1] = frameSlotFunction(link);
 		*slot = base[a];
 	} else {
 		const u32 count = d != 0u ? d - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 0));
-		const u32 placed = c != 0u ? c - 1u : count;
+		if (c == 0u) placed = count;
 		const u32 copied = std::min(count, placed);
 		if (a + copied > capacity || receiver + placed > code->capacity) [[unlikely]] return nullptr;
-		// Results replace the real link. Unlink only slots they leave behind.
-		if (slot != base - 1) base[-1] = frameSlotFunction(link);
 		if (placed == 0u) *slot = frameSlotFunction(link);
 		for (u32 index = 0; index < copied; ++index) slot[index] = base[a + index];
 		for (u32 index = copied; index < placed; ++index) slot[index] = valueNil();
 		if (c == 0u) thread.setAdmittedMultres(static_cast<i32>(receiver + placed));
 	}
+	// The variadic link only survives if the results did not reach it.
+	if (slot != base - 1 && slot + placed < base) [[unlikely]] base[-1] = frameSlotFunction(link);
 	regs.rebase(callerWindow, code->capacity);
 	return code;
 }
