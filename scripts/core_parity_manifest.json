@@ -128,6 +128,11 @@
 	],
 	"cpp_patterns": [
 		{
+			"pattern": "machine/cpp/machine/devices/audio/diagnostic_timing.h",
+			"category": "host",
+			"reason": "native_only_instrumented_apu_wall_clock"
+		},
+		{
 			"pattern": "machine/cpp/common/mmap_file.*",
 			"category": "host",
 			"reason": "native_host_memory_mapped_file"
@@ -393,54 +398,6 @@
 			"reason": "common_hash_contract"
 		},
 		{
-			"ts": "machine/ts/machine/devices/audio/active_slots.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/active_slots.h",
-				"machine/cpp/machine/devices/audio/active_slots.cpp"
-			],
-			"reason": "audio_active_slots_contract"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/command_latch.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/command_latch.h",
-				"machine/cpp/machine/devices/audio/command_latch.cpp"
-			],
-			"reason": "audio_command_latch_contract"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/event_latch.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/event_latch.h",
-				"machine/cpp/machine/devices/audio/event_latch.cpp"
-			],
-			"reason": "audio_event_latch_contract"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/selected_slot_latch.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/selected_slot_latch.h",
-				"machine/cpp/machine/devices/audio/selected_slot_latch.cpp"
-			],
-			"reason": "audio_selected_slot_latch_contract"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/status_register.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/status_register.h",
-				"machine/cpp/machine/devices/audio/status_register.cpp"
-			],
-			"reason": "audio_status_register_contract"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/service_clock.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/service_clock.h",
-				"machine/cpp/machine/devices/audio/service_clock.cpp"
-			],
-			"reason": "audio_service_clock_contract"
-		},
-		{
 			"ts": "machine/ts/spec/blua32/instruction_format.ts",
 			"cpp": [
 				"machine/cpp/spec/blua32/instruction_format.h",
@@ -534,37 +491,6 @@
 			"reason": "device_scheduler_event_contract"
 		},
 		{
-			"ts": "machine/ts/machine/devices/audio/contracts.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/contracts.h"
-			],
-			"reason": "audio_public_contract_constants"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/command_fifo.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/command_fifo.h",
-				"machine/cpp/machine/devices/audio/command_fifo.cpp"
-			],
-			"reason": "audio_command_fifo_contract"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/command_ingress.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/command_ingress.h",
-				"machine/cpp/machine/devices/audio/command_ingress.cpp"
-			],
-			"reason": "audio_command_ingress_contract"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/queue_status_registers.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/queue_status_registers.h",
-				"machine/cpp/machine/devices/audio/queue_status_registers.cpp"
-			],
-			"reason": "audio_queue_status_register_contract"
-		},
-		{
 			"ts": "machine/ts/machine/devices/device_status.ts",
 			"cpp": [
 				"machine/cpp/machine/devices/device_status.h",
@@ -618,21 +544,6 @@
 			"reason": "irq_controller_registerfile_contract"
 		},
 		{
-			"ts": "machine/ts/machine/devices/audio/pcm_decoder_hot_path.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/pcm_decoder_hot_path.h"
-			],
-			"reason": "devices_audio_pcm_decoder_hot_path_contract"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/badp_decoder.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/badp_decoder.h",
-				"machine/cpp/machine/devices/audio/badp_decoder.cpp"
-			],
-			"reason": "devices_audio_badp_decoder_contract"
-		},
-		{
 			"ts": "machine/ts/machine/devices/input/output_port.ts",
 			"cpp": [
 				"machine/cpp/machine/devices/input/output_port.h",
@@ -655,6 +566,41 @@
 				"machine/cpp/rompack/tooling/source_text.cpp"
 			],
 			"reason": "blua32_tooling_source_range_text_extraction_contract"
+		},
+		{
+			"ts": "machine/ts/common/badp_decoder.ts",
+			"cpp": [
+				"machine/cpp/common/badp_decoder.h"
+			],
+			"reason": "audio_badp_decoder_contract"
+		},
+		{
+			"ts": "machine/ts/machine/devices/audio/command_fifo.ts",
+			"cpp": [
+				"machine/cpp/machine/devices/audio/command_fifo.h"
+			],
+			"reason": "audio_command_fifo_contract"
+		},
+		{
+			"ts": "machine/ts/machine/devices/audio/sample_transfer.ts",
+			"cpp": [
+				"machine/cpp/machine/devices/audio/sample_transfer.h"
+			],
+			"reason": "audio_sample_transfer_contract"
+		},
+		{
+			"ts": "machine/ts/machine/devices/audio/effects.ts",
+			"cpp": [
+				"machine/cpp/machine/devices/audio/effects.h"
+			],
+			"reason": "audio_effects_contract"
+		},
+		{
+			"ts": "machine/ts/machine/devices/audio/voice.ts",
+			"cpp": [
+				"machine/cpp/machine/devices/audio/voice.h"
+			],
+			"reason": "audio_voice_contract"
 		}
 	],
 	"strict_runtime_shape_parity": [
@@ -729,11 +675,10 @@
 				"machine/cpp/machine/devices/audio/save_state.h"
 			],
 			"symbols": [
-				"ApuBiquadFilterState",
-				"ApuBadpDecoderSaveState",
-				"ApuOutputVoiceState",
-				"ApuOutputState",
-				"ApuSampleTransferState",
+				"ApuQueueState",
+				"ApuTransferState",
+				"ApuEffectsState",
+				"ApuVoiceState",
 				"AudioControllerState"
 			],
 			"reason": "devices_audio_save_state_shape_contract"
@@ -748,17 +693,6 @@
 				"MachineSaveState"
 			],
 			"reason": "save_state_shape_contract"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/badp_decoder.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/badp_decoder.h"
-			],
-			"symbols": [
-				"ApuBadpSeekTable",
-				"ApuBadpDecoderState"
-			],
-			"reason": "devices_audio_badp_decoder_shape_contract"
 		},
 		{
 			"ts": "machine/ts/machine/runtime/frame/state.ts",
@@ -1683,88 +1617,6 @@
 			"reason": "gx_gpu_supervisor_context_switch_must_remain_heap_free"
 		},
 		{
-			"file": "machine/ts/machine/devices/audio/service_clock.ts",
-			"functions": [
-				"synchronize",
-				"synchronizeBeforeTransferAccess",
-				"advanceVoicesTo"
-			],
-			"reason": "apu_clock_and_transfer_ordering_must_remain_allocation_free"
-		},
-		{
-			"file": "machine/cpp/machine/devices/audio/service_clock.cpp",
-			"functions": [
-				"synchronize",
-				"synchronizeBeforeTransferAccess",
-				"advanceVoicesTo"
-			],
-			"reason": "apu_clock_and_transfer_ordering_must_remain_allocation_free"
-		},
-		{
-			"file": "machine/ts/machine/devices/audio/sample_transfer.ts",
-			"functions": [
-				"completeService",
-				"readDmaData",
-				"writeDmaData",
-				"writeControl",
-				"completeBatch",
-				"scheduleBatch",
-				"pushFifo",
-				"popFifo",
-				"updateDmaRequests"
-			],
-			"reason": "apu_sample_transfer_fifo_and_service_must_remain_allocation_free"
-		},
-		{
-			"file": "machine/cpp/machine/devices/audio/sample_transfer.cpp",
-			"functions": [
-				"completeService",
-				"readDmaData",
-				"writeDmaData",
-				"writeControl",
-				"completeBatch",
-				"scheduleBatch",
-				"pushFifo",
-				"popFifo",
-				"updateDmaRequests"
-			],
-			"reason": "apu_sample_transfer_fifo_and_service_must_remain_allocation_free"
-		},
-		{
-			"file": "machine/ts/machine/devices/audio/output.ts",
-			"functions": [
-				"renderMachineFrames",
-				"renderMachineBatch",
-				"readVoiceFrame"
-			],
-			"reason": "apu_machine_dac_generation_must_remain_allocation_free"
-		},
-		{
-			"file": "machine/cpp/machine/devices/audio/output.cpp",
-			"functions": [
-				"renderMachineFrames",
-				"renderMachineBatch",
-				"readVoiceFrame"
-			],
-			"reason": "apu_machine_dac_generation_must_remain_allocation_free"
-		},
-		{
-			"file": "machine/ts/machine/devices/audio/output_ring.ts",
-			"functions": [
-				"write",
-				"readFramePacked"
-			],
-			"reason": "apu_host_transport_ring_must_remain_allocation_free"
-		},
-		{
-			"file": "machine/cpp/machine/devices/audio/output_ring.cpp",
-			"functions": [
-				"write",
-				"readFramePacked"
-			],
-			"reason": "apu_host_transport_ring_must_remain_allocation_free"
-		},
-		{
 			"file": "machine/ts/audio/output_resampler.ts",
 			"functions": [
 				"pull",
@@ -2115,6 +1967,170 @@
 				"readWord"
 			],
 			"reason": "gpuread_completion_and_word_consumption_must_only_advance_retained_hardware_state"
+		},
+		{
+			"file": "machine/ts/common/badp_decoder.ts",
+			"functions": [
+				"stepBadp"
+			],
+			"reason": "apu_badp_decoder_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/cpp/common/badp_decoder.h",
+			"functions": [
+				"stepBadp"
+			],
+			"reason": "apu_badp_decoder_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/ts/machine/devices/audio/command_fifo.ts",
+			"functions": [
+				"pushRecord",
+				"publishQueue",
+				"takeRecords",
+				"applyRecords"
+			],
+			"reason": "apu_command_fifo_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/cpp/machine/devices/audio/command_fifo.h",
+			"functions": [
+				"pushRecord",
+				"publishQueue",
+				"takeRecords",
+				"applyRecords"
+			],
+			"reason": "apu_command_fifo_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/ts/machine/devices/audio/sample_transfer.ts",
+			"functions": [
+				"writeCapacity",
+				"updateRequests",
+				"finishTransfer",
+				"startTransfer",
+				"reserveTransfer",
+				"publishTransfer"
+			],
+			"reason": "apu_sample_transfer_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/cpp/machine/devices/audio/sample_transfer.h",
+			"functions": [
+				"writeCapacity",
+				"updateRequests",
+				"finishTransfer",
+				"startTransfer",
+				"reserveTransfer",
+				"publishTransfer"
+			],
+			"reason": "apu_sample_transfer_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/ts/machine/devices/audio/effects.ts",
+			"functions": [
+				"delayTap",
+				"renderEffects",
+				"publishEffects"
+			],
+			"reason": "apu_effects_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/cpp/machine/devices/audio/effects.h",
+			"functions": [
+				"delayTap",
+				"renderEffects",
+				"publishEffects"
+			],
+			"reason": "apu_effects_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/ts/machine/devices/audio/voice.ts",
+			"functions": [
+				"configureRate",
+				"seekVoice",
+				"bindSource",
+				"readCode",
+				"pcmTap",
+				"sampleVoice",
+				"configureFade",
+				"advanceEnvelope",
+				"advanceGain",
+				"advanceCursor",
+				"renderVoice"
+			],
+			"reason": "apu_voice_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/cpp/machine/devices/audio/voice.h",
+			"functions": [
+				"configureRate",
+				"seekVoice",
+				"bindSource",
+				"readCode",
+				"pcmTap",
+				"sampleVoice",
+				"configureFade",
+				"advanceEnvelope",
+				"advanceGain",
+				"advanceCursor",
+				"renderVoice"
+			],
+			"reason": "apu_voice_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/ts/machine/devices/audio/output.ts",
+			"functions": [
+				"publish",
+				"render"
+			],
+			"reason": "apu_output_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/cpp/machine/devices/audio/output.cpp",
+			"functions": [
+				"publish",
+				"render"
+			],
+			"reason": "apu_output_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/ts/machine/devices/audio/output_ring.ts",
+			"functions": [
+				"write",
+				"readFramePacked"
+			],
+			"reason": "apu_output_ring_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/cpp/machine/devices/audio/output_ring.cpp",
+			"functions": [
+				"write",
+				"readFramePacked"
+			],
+			"reason": "apu_output_ring_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/ts/machine/devices/audio/controller.ts",
+			"functions": [
+				"synchronize",
+				"edge",
+				"schedule",
+				"read",
+				"write"
+			],
+			"reason": "apu_controller_must_remain_allocation_free"
+		},
+		{
+			"file": "machine/cpp/machine/devices/audio/controller.cpp",
+			"functions": [
+				"synchronize",
+				"edge",
+				"schedule",
+				"read",
+				"write"
+			],
+			"reason": "apu_controller_must_remain_allocation_free"
 		}
 	],
 	"strict_lua_no_heap_functions": [
@@ -2237,20 +2253,12 @@
 			"cpp_class": "ApuOutputMixer",
 			"cpp": [
 				"machine/cpp/machine/devices/audio/output.h",
-				"machine/cpp/machine/devices/audio/output.cpp",
-				"machine/cpp/machine/devices/audio/save_state.cpp"
+				"machine/cpp/machine/devices/audio/output.cpp"
 			],
 			"methods": [
-				"resetPlaybackState",
-				"captureState",
-				"playVoice",
-				"replaceVoiceSource",
-				"restoreVoice",
-				"writeSlotRegisterWord",
-				"stopSlot",
-				"stopAllVoices",
-				"samplesUntilNextEvent",
-				"renderMachineFrames"
+				"rebind",
+				"publish",
+				"render"
 			],
 			"reason": "apu_machine_dac_output_method_contract"
 		},
@@ -2264,7 +2272,8 @@
 				"clear",
 				"queuedFrames",
 				"write",
-				"readFramePacked"
+				"readFramePacked",
+				"writeFrame"
 			],
 			"reason": "apu_host_transport_ring_method_contract"
 		},

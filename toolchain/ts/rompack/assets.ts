@@ -47,6 +47,18 @@ export interface AudioMeta {
 	loopEnd?: number;
 }
 
+export interface PackedAudioMeta extends AudioMeta {
+	sampleRate: number;
+	channels: number;
+	frames: number;
+	planeBytes: number;
+	format: 's16' | 'badp';
+	loopStartFrame: number;
+	loopEndFrame: number;
+	loopLeft: number;
+	loopRight: number;
+}
+
 export interface GxTexturePageTile {
 	u: number;
 	v: number;
@@ -90,7 +102,7 @@ export type RomAsset = Omit<AssetEntry, 'id_token_lo' | 'id_token_hi' | 'program
 	geometryBytes?: number;
 	imgmeta?: ImgMeta;
 	texturemeta?: TextureMeta;
-	audiometa?: AudioMeta;
+	audiometa?: PackedAudioMeta;
 	sourcemeta?: SourceMeta;
 	document?: RomDocument;
 	payload_id?: RomImageDomain;

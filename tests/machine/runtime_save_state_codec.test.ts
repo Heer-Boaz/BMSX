@@ -3,24 +3,8 @@ import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kin
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import {
-	APU_COMMAND_FIFO_CAPACITY,
-	APU_COMMAND_FIFO_REGISTER_WORD_COUNT,
-	APU_PARAMETER_REGISTER_COUNT,
-	APU_RATE_STEP_Q16_ONE,
-	APU_SAMPLE_RAM_BYTES,
-	APU_PARAMETER_SLOT_INDEX,
-	APU_PARAMETER_SOURCE_ADDR_INDEX,
-	APU_SLOT_COUNT,
-	APU_SLOT_REGISTER_WORD_COUNT,
-	APU_TRANSFER_FIFO_WORD_CAPACITY,
-	apuSlotRegisterWordIndex,
-} from '../../machine/ts/spec/audio/apu';
-import {
-	APU_SLOT_PHASE_FADING,
-	APU_SLOT_PHASE_IDLE,
-	APU_SLOT_PHASE_PLAYING,
-} from '../../machine/ts/machine/devices/audio/contracts';
+import { APU_SAMPLE_RAM_BYTES } from '../../machine/ts/spec/audio/apu';
+import { AudioControllerState } from '../../machine/ts/machine/devices/audio/save_state';
 import { GEOMETRY_CONTROLLER_PHASE_BUSY, GEOMETRY_CONTROLLER_REGISTER_COUNT, GEO_OVERLAP2D_INSTANCE_WORDS,
 	GEO_SAT2_MAX_POLY_VERTICES, GEO_XFORM2_MAX_VERTICES } from '../../machine/ts/machine/devices/geometry/contracts';
 import { GeometryOverlap2dPhase } from '../../machine/ts/machine/devices/geometry/overlap2d';
@@ -60,14 +44,21 @@ function numberedWords(count: number): number[] {
 function createRuntimeSaveState(): RuntimeSaveState {
 	const ram = new Uint8Array(PSX_MACHINE_SPEC.ramBytes);
 	ram.set([1, 2, 3, 4]);
-	const audioRegisterWords = numberedWords(APU_PARAMETER_REGISTER_COUNT);
-	audioRegisterWords[APU_PARAMETER_SLOT_INDEX] = 1;
-	const audioSlotRegisterWords = new Array<number>(APU_SLOT_REGISTER_WORD_COUNT).fill(0);
-	audioSlotRegisterWords[apuSlotRegisterWordIndex(0, APU_PARAMETER_SOURCE_ADDR_INDEX)] = 0x1000;
-	audioSlotRegisterWords[apuSlotRegisterWordIndex(1, APU_PARAMETER_SOURCE_ADDR_INDEX)] = 0x2000;
-	audioSlotRegisterWords[apuSlotRegisterWordIndex(2, APU_PARAMETER_SOURCE_ADDR_INDEX)] = 0x3000;
-	const audioSampleRam = new Uint8Array(APU_SAMPLE_RAM_BYTES);
-	audioSampleRam.set([9, 8, 7, 6], 0x20);
+	const audio = new AudioControllerState();
+	audio.sampleRam = new Uint8Array(APU_SAMPLE_RAM_BYTES);
+	audio.sampleRam.set([9, 8, 7, 6], 0x20);
+	audio.musicWords.set([123, 0x8000, 0x80000000]);
+	audio.music.count = 1;
+	audio.music.taken = 1;
+	audio.effects.previous[1] = -3210;
+	audio.effects.writes[7] = -1234;
+	audio.transfer.reserved = 4;
+	audio.transfer.decoder = 0x123456;
+	audio.voices[31].position = 0x123456789ab;
+	audio.voices[31].step = -0x7890;
+	audio.voices[31].words[49] = 0xffaaa987;
+	audio.dac = 0xabcdefff;
+	audio.sampleSequence = 0x100000001;
 	return {
 		ram,
 		machineState: {
@@ -378,78 +369,7 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					userPendingFlags: 0x5a5a,
 					supervisorContextActive: true,
 				},
-				audio: {
-					registerWords: audioRegisterWords,
-					commandFifo: {
-						commands: numberedWords(APU_COMMAND_FIFO_CAPACITY),
-						registerWords: numberedWords(APU_COMMAND_FIFO_REGISTER_WORD_COUNT),
-						readIndex: 1,
-						writeIndex: 2,
-						count: 3,
-					},
-					eventSequence: 3,
-					eventKind: 1,
-					eventSlot: 2,
-					eventSourceAddr: 0x2000,
-					slotPhases: Array.from({ length: APU_SLOT_COUNT }, (_, slot) => slot === 1 ? APU_SLOT_PHASE_FADING : (slot === 2 ? APU_SLOT_PHASE_PLAYING : APU_SLOT_PHASE_IDLE)),
-					slotRegisterWords: audioSlotRegisterWords,
-					sampleRam: audioSampleRam,
-					sampleTransfer: {
-						fifoWords: numberedWords(APU_TRANSFER_FIFO_WORD_CAPACITY),
-						fifoReadIndex: 1,
-						fifoWriteIndex: 4,
-						fifoCount: 3,
-						transferAddressWord: 0x20,
-						transferDataWord: 0x44332211,
-						transferControlWord: 2,
-						currentAddress: 0x20,
-						timingCarry: 123,
-						scheduledWords: 3,
-						scheduledCycles: 7,
-					},
-					output: {
-						voices: [
-							{
-								slot: 1,
-								cursorQ16: 2 * APU_RATE_STEP_Q16_ONE,
-								phaseRemainder: 22050,
-								gainQ12: 1954,
-								fadeStepQ12: 279,
-								fadeStepRemainder: 3,
-								fadeError: 0,
-								fadeSamplesRemaining: 7,
-								fadeSamplesTotal: 11,
-								filter: {
-									l1: 0x12345678,
-									l2: -0x12345678,
-									r1: 0x76543210,
-									r2: -0x76543210,
-								},
-								badp: {
-									predictors: [11, -12],
-									stepIndices: [3, 4],
-									nextFrame: 5,
-									blockEnd: 6,
-									blockFrames: 7,
-									blockFrameIndex: 8,
-									payloadOffset: 9,
-									nibbleCursor: 10,
-									decodedFrame: 11,
-									decodedLeft: -12,
-									decodedRight: 13,
-									previousDecodedFrame: 10,
-									previousDecodedLeft: -11,
-									previousDecodedRight: 12,
-								},
-							},
-						],
-					},
-					sampleCarry: 8,
-					sampleSequence: 9,
-					apuStatus: 1,
-					apuFaultCode: 0x0102,
-					apuFaultDetail: 0x1234,
-				},
+				audio,
 				input: {
 					sampleArmed: false,
 					sampleSequence: 3,
@@ -582,7 +502,7 @@ test('runtime save-state codec preserves RAM, device, scheduler and CPU state', 
 	assert.deepEqual(decoded.machineState.machine.geometry, state.machineState.machine.geometry);
 	assert.deepEqual(decoded.machineState.machine.gxGpu, state.machineState.machine.gxGpu);
 	assert.deepEqual(decoded.machineState.machine.gxGte, state.machineState.machine.gxGte);
-	assert.deepEqual(decoded.machineState.machine.audio, state.machineState.machine.audio);
+	assert.deepEqual(decoded.machineState.machine.audio, structuredClone(state.machineState.machine.audio));
 	assert.deepEqual(decoded.machineState.machine.input, state.machineState.machine.input);
 	assert.deepEqual(decoded.machineState.machine.systemControl, state.machineState.machine.systemControl);
 	assert.deepEqual(decoded.machineState.frameScheduler, state.machineState.frameScheduler);

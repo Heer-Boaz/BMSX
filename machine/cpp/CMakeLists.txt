@@ -256,26 +256,9 @@ endforeach()
 add_library(bmsx_core STATIC
 	common/scratchbuffer.cpp
 
-	machine/devices/audio/active_slots.cpp
-	machine/devices/audio/badp_decoder.cpp
-	machine/devices/audio/biquad_filter.cpp
-	machine/devices/audio/command_executor.cpp
-	machine/devices/audio/command_fifo.cpp
-	machine/devices/audio/command_ingress.cpp
-	machine/devices/audio/command_latch.cpp
-	machine/devices/audio/event_latch.cpp
-	machine/devices/audio/sample_memory.cpp
-	machine/devices/audio/sample_transfer.cpp
-	machine/devices/audio/source.cpp
-	machine/devices/audio/selected_slot_latch.cpp
-	machine/devices/audio/service_clock.cpp
-	machine/devices/audio/slot_bank.cpp
-	machine/devices/audio/status_register.cpp
 	machine/devices/audio/output_ring.cpp
-	machine/devices/audio/queue_status_registers.cpp
 	machine/devices/audio/playback.cpp
 	machine/devices/audio/output.cpp
-	machine/devices/audio/save_state.cpp
 
 	machine/cpu/cpu.cpp
 	machine/cpu/global_bank.cpp

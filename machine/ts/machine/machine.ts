@@ -17,7 +17,6 @@ import { Memory } from './memory/memory';
 import type { MachineModelSpec } from '../spec/bmsx/model';
 import {
 	DEVICE_SERVICE_APU,
-	DEVICE_SERVICE_APU_TRANSFER,
 	DEVICE_SERVICE_DMA,
 	DEVICE_SERVICE_GEO,
 	DEVICE_SERVICE_GPU,
@@ -63,7 +62,7 @@ export class Machine {
 		this.audioOutput = new ApuOutputMixer();
 		this.dmaController = new DmaController(this.memory, this.cpu, this.irqController, this.scheduler);
 		this.cartridgeController.connect(this.memory, this.irqController, this.dmaController);
-		this.audioController = new AudioController(this.memory, this.audioOutput, this.dmaController, this.irqController, this.scheduler);
+		this.audioController = new AudioController(this.memory, this.cpu, this.audioOutput, this.dmaController, this.irqController, this.scheduler);
 		this.geometryController = new GeometryController(this.memory, this.irqController, this.scheduler);
 		this.gxGpu = new GxGpu(
 			this.memory,
@@ -138,9 +137,7 @@ export class Machine {
 			case DEVICE_SERVICE_APU:
 				this.audioController.onService(nowCycles);
 				return 0;
-			case DEVICE_SERVICE_APU_TRANSFER:
-				this.audioController.onTransferService(nowCycles);
-				return 0;
+
 			case DEVICE_SERVICE_GPU:
 				return this.gxGpu.onService(nowCycles);
 			case DEVICE_SERVICE_GTE:

@@ -5,7 +5,6 @@ export const DEVICE_SERVICE_GEO = 1;
 export const DEVICE_SERVICE_DMA = 2;
 export const DEVICE_SERVICE_APU = 3;
 export const DEVICE_SERVICE_GPU = 4;
-export const DEVICE_SERVICE_APU_TRANSFER = 5;
 export const DEVICE_SERVICE_SYSTEM = 6;
 export const DEVICE_SERVICE_GTE = 7;
 export const DEVICE_SERVICE_IMGDEC = 8;

@@ -10,7 +10,8 @@ local dma_count<const>: *word = 0x08000014
 local dma_control<const>: *word = 0x08000018
 local dma_status<const>: *word = 0x0800001c
 local dma_trigger<const>: *word = 0x08000020
-local apu_status<const>: *word = 0x08000178
+local apu_status<const>: *word = 0x08000140
+local transfer_count<const>: *word = 0x0800018c
 local transfer_address<const>: *word = 0x080001e8
 local transfer_data<const>: *word = 0x080001ec
 local transfer_control<const>: *word = 0x080001f0
@@ -23,10 +24,13 @@ rodata offsets: word[2] = { 0, 0x40 }
 *irq_mask = 0
 *transfer_control = 0
 *transfer_address = 0
+*transfer_count = 40
 *transfer_control = 1
 for index = 0, 39 do
 	*transfer_data = 0x5a000000 | index
 end
+
+while (*apu_status & 4) ~= 0 do end
 
 for phase = 0, 1 do
 	*transfer_control = 0
@@ -37,6 +41,7 @@ for phase = 0, 1 do
 	-- Fixed APU_READ source, incrementing memory destination; FIFO bounds each burst.
 	*dma_control = 0x00000007
 	*dma_trigger = 1
+	*transfer_count = counts[phase]
 	*transfer_control = 3
 	while (*dma_status & 0x00000001) ~= 0 do
 	end
@@ -44,7 +49,7 @@ for phase = 0, 1 do
 	result.dma_status[phase] = *dma_status
 	result.remaining[phase] = *dma_count
 	result.pending[phase] = *irq_flags & 0x00000001
-	-- Requested RAM receipt is complete. Do not wait for surplus prefetch.
+	-- The programmed count bounds both RAM reads and DMA receipt.
 	*transfer_control = 0
 	result.apu_after_stop[phase] = *apu_status
 	result.mode_after_stop[phase] = *transfer_control

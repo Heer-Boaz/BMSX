@@ -1,6 +1,6 @@
 import { emitGxRecords } from './gx_link';
 import { emitRomDocuments, type RomDocument } from './rom_data';
-import { type ImgMeta, type TextureMeta, type AudioMeta, type RomAsset } from './assets';
+import { type ImgMeta, type TextureMeta, type PackedAudioMeta, type RomAsset } from './assets';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 
@@ -13,7 +13,7 @@ export type RomAssetSymbol = {
 	address: number;
 	byteLength: number;
 	geometryBytes?: number;
-	audio?: AudioMeta;
+	audio?: PackedAudioMeta;
 	document?: RomDocument;
 	image?: ImgMeta;
 	imageName?: string;

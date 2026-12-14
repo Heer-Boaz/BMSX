@@ -1,73 +1,68 @@
 #pragma once
 
-#include "machine/devices/audio/active_slots.h"
-#include "machine/devices/audio/command_executor.h"
-#include "machine/devices/audio/command_fifo.h"
-#include "machine/devices/audio/command_ingress.h"
-#include "machine/devices/audio/command_latch.h"
-#include "machine/devices/audio/contracts.h"
-#include "machine/devices/audio/event_latch.h"
 #include "machine/devices/audio/output.h"
-#include "machine/devices/audio/queue_status_registers.h"
-#include "machine/devices/audio/sample_memory.h"
-#include "machine/devices/audio/save_state.h"
-#include "machine/devices/audio/selected_slot_latch.h"
-#include "machine/devices/audio/service_clock.h"
-#include "machine/devices/audio/source.h"
-#include "machine/devices/audio/slot_bank.h"
-#include "machine/devices/audio/status_register.h"
-#include "machine/devices/device_status.h"
-#include "machine/memory/memory.h"
+#include "machine/scheduler/budget.h"
 
 namespace bmsx {
 
-class ApuOutputMixer;
+class CPU;
+class DmaController;
 class IrqController;
 class DeviceScheduler;
-class DmaController;
 
 class AudioController {
 public:
-	AudioController(Memory& memory, ApuOutputMixer& audioOutput, DmaController& dma, IrqController& irq, DeviceScheduler& scheduler);
-	~AudioController() = default;
-
+	AudioController(Memory&, CPU&, ApuOutputMixer&, DmaController&, IrqController&, DeviceScheduler&);
 	void reset();
+	AudioControllerState captureState(std::vector<u8> sampleRam = {});
+	void restoreState(const AudioControllerState& saved, i64 now);
+	ApuOutputRing& synchronizeOutput();
+	void onService(i64 now);
+	void setVoiceClockHeld(bool held, i64 now);
+	void setTiming(i64 cpuHz, i64 now);
 	void dispose();
-	void setTiming(int64_t cpuHz, int64_t nowCycles);
-	void setVoiceClockHeld(bool held, int64_t nowCycles);
-	void onService(int64_t nowCycles);
-	void onTransferService(int64_t nowCycles);
-	[[nodiscard]] auto synchronizeOutput() -> ApuOutputRing&;
 #if defined(BMSX_DIAGNOSTIC_APU)
+	struct ClockCounters {
+		i64 sampleSequence;
+		u64 transferWords;
+		u64 transferNs;
+	};
 	struct Diagnostics {
-		ApuServiceClock::Diagnostics clock;
+		ClockCounters clock;
 		DiagnosticApuTiming mix;
 		size_t queuedFrames;
 	};
 	Diagnostics diagnostics() const {
-		return {m_serviceClock.diagnostics(), m_audioOutput.timing, m_audioOutput.outputRing.queuedFrames()};
+		return {{state.sampleSequence, transferWords, transferNs}, audioOutput.timing, audioOutput.outputRing.queuedFrames()};
 	}
 #endif
-	AudioControllerState captureState(std::vector<u8> sampleRam = {});
-	void restoreState(const AudioControllerState& state, int64_t nowCycles);
-
 private:
-	Memory& m_memory;
-	ApuOutputMixer& m_audioOutput;
-	DeviceScheduler& m_scheduler;
-	ApuEventLatch m_eventLatch;
-	ApuCommandFifo m_commandFifo;
-	ApuSlotBank m_slots;
-	DeviceStatusLatch m_fault;
-	ApuSelectedSlotLatch m_selectedSlotLatch;
-	ApuCommandLatch m_commandLatch;
-	ApuSampleMemory m_sampleMemory;
-	ApuActiveSlots m_activeSlots;
-	ApuServiceClock m_serviceClock;
-	ApuStatusRegister m_statusRegister;
-	ApuCommandIngress m_commandIngress;
-	ApuQueueStatusRegisters m_queueStatusRegisters;
-	ApuCommandExecutor m_commandExecutor;
+	static u32 readThunk(void*, u32, MappedBusSignals);
+	static void writeThunk(void*, u32, u32, MappedBusSignals);
+	static bool readyThunk(void*, u32, MappedBusSignals);
+	u32 pending();
+	void updateIrq();
+	u32 read(u32 addr, u32 signals);
+	void write(u32 addr, u32 word, u32 signals);
+	bool ready(u32 signals);
+	void edge();
+	void synchronize(i64 now);
+	void schedule(i64 now);
+	Memory& memory;
+	CPU& cpu;
+	ApuOutputMixer& audioOutput;
+	DmaController& dma;
+	IrqController& irq;
+	DeviceScheduler& scheduler;
+	AudioControllerState state;
+	i64 lastCycle = 0;
+	i64 cpuHz = 44100;
+	bool held = false;
+	BudgetAccrual budget;
+#if defined(BMSX_DIAGNOSTIC_APU)
+	u64 transferWords = 0;
+	u64 transferNs = 0;
+#endif
 };
 
 } // namespace bmsx

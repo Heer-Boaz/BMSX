@@ -660,7 +660,6 @@ void testHostDeltaGrantsOneFractionallyRetainedMachineBudget() {
 	runtime.machine.memory.writeMappedU32LE(smode1Address, smode1 | bmsx::GX_GPU_PCRTC_SMODE1_SINT);
 	runtime.machine.runDeviceService(bmsx::DEVICE_SERVICE_GPU);
 	runtime.machine.scheduler.cancelDeviceService(bmsx::DEVICE_SERVICE_APU);
-	runtime.machine.scheduler.cancelDeviceService(bmsx::DEVICE_SERVICE_APU_TRANSFER);
 
 	runtime.frameScheduler.run(runtime, 50.03125);
 

@@ -12,6 +12,7 @@ IrqController::IrqController(Memory& memory)
 }
 
 void IrqController::reset() {
+	m_userLevels = 0;
 	m_pendingFlags = 0;
 	m_mask = 0;
 	m_userPendingFlags = 0;
@@ -59,9 +60,16 @@ void IrqController::leaveSupervisorContext() {
 	postLoad();
 }
 
+void IrqController::setUserLevel(u32 mask, bool asserted) {
+	if (asserted) {
+		m_userLevels |= mask;
+		raiseUser(mask);
+	} else m_userLevels &= ~mask;
+}
+
 void IrqController::acknowledge(uint32_t mask) {
 	if (mask != 0u) {
-		const uint32_t next = m_pendingFlags & ~mask;
+		const uint32_t next = (m_pendingFlags & ~mask) | (m_supervisorContextActive ? 0u : m_userLevels);
 		if (next != m_pendingFlags) {
 			m_pendingFlags = next;
 		}
@@ -74,14 +82,7 @@ u32 IrqController::onFlagsReadThunk(void* context, [[maybe_unused]] uint32_t add
 }
 
 void IrqController::onAckWriteThunk(void* context, [[maybe_unused]] uint32_t addr, u32 value, MappedBusSignals) {
-	auto& irq = *static_cast<IrqController*>(context);
-	if (value != 0u) {
-		const uint32_t next = irq.m_pendingFlags & ~value;
-		if (next != irq.m_pendingFlags) {
-			irq.m_pendingFlags = next;
-		}
-	}
-	irq.m_memory.writeIoU32(IO_IRQ_ACK, 0u);
+	static_cast<IrqController*>(context)->acknowledge(value);
 }
 
 u32 IrqController::onMaskReadThunk(void* context, [[maybe_unused]] uint32_t addr, MappedBusSignals) {

@@ -38,13 +38,18 @@ irq.register(source.gpu, function()
 end)
 display.reset_320x240()
 
-local tone<const> = {
- source_addr = assets.bin_tone_addr, source_bytes = assets.bin_tone_len,
- sample_rate_hz = 7040, channels = 1, bits_per_sample = 16, frame_count = 32,
- data_offset = 0, data_bytes = assets.bin_tone_len, loop_start_sample = 0, loop_end_sample = 16,
-}
 for slot = 0, config.voices - 1 do
- apu.play(tone, slot, 0x10000 + slot * 0x4000, 0x200, 0, 0, 0x4000, 0, 0)
+ local dest<const> = slot << 5
+ apu.music(apu.sample_sequence() + 8, 10)
+ apu.source(dest, assets.bin_tone_addr, 0x8a000000, 32)
+ apu.delta(dest + 1, 32)
+ apu.delta(dest + 4, 16)
+ apu.delta(dest + 6, 0x10000 + slot * 0x4000)
+ apu.delta(dest + 9, 0x200)
+ apu.delta(dest + 10, 0x40004000)
+ apu.delta(dest + 13, 0x8000)
+ apu.delta(dest + 19, 7040)
+ apu.delta(0x8000, 1 << slot)
 end
 
 while true do

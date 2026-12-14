@@ -61,6 +61,19 @@ export class ApuOutputRing {
 		this.queuedFramesValue += frameCount;
 	}
 
+	public writeFrame(pair: number, sequence: number): void {
+		if (!this.queuedFramesValue) this.firstFrameSequenceValue = sequence;
+		let write = this.readFrame + this.queuedFramesValue;
+		if (write >= APU_OUTPUT_RING_CAPACITY_FRAMES) write -= APU_OUTPUT_RING_CAPACITY_FRAMES;
+		this.queue[write * 2] = pair;
+		this.queue[write * 2 + 1] = pair >>> 16;
+		if (this.queuedFramesValue < APU_OUTPUT_RING_CAPACITY_FRAMES) ++this.queuedFramesValue;
+		else {
+			this.readFrame = (write + 1) % APU_OUTPUT_RING_CAPACITY_FRAMES;
+			++this.firstFrameSequenceValue;
+		}
+	}
+
 	public readFramePacked(): number {
 		const sampleIndex = this.readFrame * 2;
 		const packed = ((this.queue[sampleIndex + 1]! & 0xffff) << 16) | (this.queue[sampleIndex]! & 0xffff);

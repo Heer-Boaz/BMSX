@@ -5,7 +5,7 @@
 
 namespace bmsx {
 
-// Host wall time. One pair of reads per block, never inside a sample loop.
+// Instrumented builds only. Per-edge and per-voice timings include clock overhead.
 class DiagnosticAudioBlock {
 public:
 	explicit DiagnosticAudioBlock(u64& total) : m_total(total), m_start(Clock::now()) {}

@@ -279,7 +279,7 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 				selected.buffer = Buffer.from(ctx.rombin.subarray(selected.start, selected.end));
 			}
 			{
-				const decoded = decodeAudioPreviewToPcm(selected.buffer);
+				const decoded = decodeAudioPreviewToPcm(selected.buffer, audiometa);
 				const pcm = new Uint8Array(decoded.samples.buffer, decoded.samples.byteOffset, decoded.samples.byteLength);
 				metadataLines.push(`Sample rate: ${decoded.sampleRate}`);
 				metadataLines.push(`Channels: ${decoded.channels}`);

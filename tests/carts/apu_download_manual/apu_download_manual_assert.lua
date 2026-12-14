@@ -6,7 +6,7 @@ local bus_fault<const>: *word = 0x08010208
 return {
 	kind = 'integration',
 	tests = {
-		requested_words_before_surplus_prefetch = function(t)
+		bounded_downloads = function(t)
 			t:wait_until('both bounded downloads stopped', function()
 				return result.completed_phase == 2
 			end, 2)
@@ -20,13 +20,13 @@ return {
 				assert(result.dma_status[phase] == 0x00000002)
 				assert(result.remaining[phase] == 0)
 				assert(result.pending[phase] == 0x00000001)
-				assert(result.apu_after_dma[phase] == 0x00000420)
-				assert(result.apu_after_stop[phase] == 0x00000020)
+				assert(result.apu_after_dma[phase] == 0x00000182)
+				assert(result.apu_after_stop[phase] == 0x00000182)
 				assert(result.mode_after_stop[phase] == 0)
 			end
 			assert(*apu_fault == 0)
 			assert(*bus_fault == 0)
-			t:log('20-word and 4-word payloads, count/DONE/masked pending, surplus busy and STOP pass; ideal cycle tables checked separately')
+			t:log('20-word and 4-word payloads, count/DONE/masked pending, idle on receipt and STOP pass')
 		end,
 	},
 }

@@ -1,68 +1,95 @@
 #pragma once
-
-#include "common/primitives.h"
-#include "spec/audio/apu.h"
 #include "machine/devices/audio/save_state.h"
-
-#include <array>
+#include "common/badp_decoder.h"
+#include "machine/devices/dma/controller.h"
+#include "common/endian.h"
 
 namespace bmsx {
 
-class ApuSampleMemory;
-class ApuServiceClock;
-class DeviceScheduler;
-class DmaController;
-class Memory;
+inline u32 writeCapacity(const ApuTransferState& t) {
+	if (t.stop || t.mode == 0 || t.mode == 3) return 0;
+	return std::min<i64>(48 - t.count, t.remaining + t.reserved - t.count);
+}
 
-class ApuSampleTransfer final {
-	friend class ApuServiceClock;
-#if defined(BMSX_DIAGNOSTIC_APU)
-	u64 m_completedWords = 0;
-	u64 m_transferNs = 0;
-#endif
+inline void updateRequests(DmaController& dma, const ApuTransferState& t) {
+	dma.setEndpointRequests(DmaEndpoint::ApuWrite, t.mode == 1 ? 0 : writeCapacity(t),
+		DmaEndpoint::ApuRead, t.mode == 3 && !t.stop ? t.count : 0);
+}
 
-private:
-	ApuSampleTransfer(Memory& memory, ApuSampleMemory& sampleMemory, DmaController& dma, DeviceScheduler& scheduler);
+inline void finishTransfer(AudioControllerState& s) {
+	auto& t = s.transfer;
+	if (!t.stop && !t.remaining && !t.count && !t.reserved) {
+		++s.registers[29];
+		s.registers[9] |= 32;
+		s.raised |= 32;
+		t.mode = 0;
+	}
+	if (t.stop && !t.reserved) {
+		t.stop = 0;
+		t.mode = 0;
+		t.count = 0;
+		t.remaining = 0;
+	}
+}
 
-	void reset();
-	void dispose();
-	void setTiming(i64 cpuHz, i64 nowCycles);
-	[[nodiscard]] auto statusBits() const -> u32;
-	[[nodiscard]] auto captureState(i64 nowCycles) const -> ApuSampleTransferState;
-	void restoreState(const ApuSampleTransferState& state, i64 nowCycles);
+inline void startTransfer(AudioControllerState& s, u32 mode) {
+	auto& t = s.transfer;
+	if (mode == 0) {
+		t.stop = 1;
+	} else if (t.mode == 0 && mode <= 4) {
+		t.mode = mode;
+		t.address = s.registers[50] & 0xffffc;
+		t.decoder = s.registers[32];
+		t.remaining = s.registers[27];
+		t.head = 0;
+	} else return;
+	finishTransfer(s);
+}
 
-	void writeAddress(u32 word);
-	[[nodiscard]] auto readCpuData() const -> u32;
-	[[nodiscard]] auto readDmaData(bool blockEnd) -> u32;
-	void writeCpuData(u32 word);
-	void writeDmaData(u32 word, bool blockEnd);
-	void writeControl(u32 word);
-	void completeService();
-	void clearFifo();
-	void pushFifo(u32 word);
-	[[nodiscard]] auto popFifo() -> u32;
-	void completeBatch();
-	void scheduleBatch(i64 anchorCycle);
-	void cancelBatch();
-	void updateDmaRequests();
+inline void reserveTransfer(AudioControllerState& s) {
+	auto& t = s.transfer;
+	if (t.mode == 3) {
+		t.reserved = std::min<i64>(t.remaining, std::min<i64>(24, 48 - t.count));
+		for (u32 i = 0; i < t.reserved; ++i) {
+			const auto address = (t.address + 4 * i) & 0xffffc;
+			t.download[i] = readLE32(s.sampleRam.data() + address);
+		}
+	} else {
+		t.reserved = t.mode == 4 ? (t.count >= 4 ? 4 : 0) : std::min<i64>(t.count, 24);
+	}
+	t.remaining -= t.reserved;
+}
 
-	Memory& m_memory;
-	ApuSampleMemory& m_sampleMemory;
-	DmaController& m_dma;
-	DeviceScheduler& m_scheduler;
-	std::array<u32, APU_TRANSFER_FIFO_WORD_CAPACITY> m_fifo{};
-	u32 m_fifoReadIndex = 0;
-	u32 m_fifoWriteIndex = 0;
-	u32 m_fifoCount = 0;
-	u32 m_transferAddressWord = 0;
-	u32 m_transferControlWord = 0;
-	u32 m_currentAddress = 0;
-	u32 m_dataLatch = 0;
-	u32 m_mode = APU_TRANSFER_MODE_STOP;
-	i64 m_cpuHz = 1;
-	i64 m_timingCarry = 0;
-	u32 m_scheduledWords = 0;
-	i64 m_serviceDeadline = 0;
-};
+inline void publishTransfer(AudioControllerState& s) {
+	auto& t = s.transfer;
+	if (t.mode == 3) {
+		for (u32 i = 0; i < t.reserved; ++i) {
+			t.fifo[(t.head + t.count) % 48] = t.download[i];
+			++t.count;
+		}
+		t.address = (t.address + 4 * t.reserved) & 0xffffc;
+	} else {
+		for (u32 i = 0; i < t.reserved; ++i) {
+			const auto word = t.fifo[t.head];
+			t.head = (t.head + 1) % 48;
+			if (t.mode == 4) {
+				for (u32 shift = 0; shift < 32; shift += 8) {
+					const auto byte = (word >> shift) & 255;
+					const auto first = stepBadp(t.decoder, byte >> 4);
+					t.decoder = stepBadp(first, byte & 15);
+					const auto pair = (first & 65535) | (t.decoder << 16);
+					writeLE32(s.sampleRam.data() + t.address, pair);
+					t.address = (t.address + 4) & 0xffffc;
+				}
+			} else {
+				writeLE32(s.sampleRam.data() + t.address, word);
+				t.address = (t.address + 4) & 0xffffc;
+			}
+		}
+		t.count -= t.reserved;
+	}
+	t.reserved = 0;
+	finishTransfer(s);
+}
 
 } // namespace bmsx
