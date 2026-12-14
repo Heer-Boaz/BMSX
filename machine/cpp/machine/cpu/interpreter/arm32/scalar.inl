@@ -30,16 +30,15 @@ R"(
 		ldrd r0, [ip, r11]
 		result cost_\get
 .Larm_\set:
-		ldr r2, [r8, #run_history]
 		lsl r10, r10, #3
 		ldrd r0, [r9, r10]
-		cmp r2, #0
-		bne .Larm_done
 		cmp r1, #tag_float
 		bhi .Larm_done
 		ldr ip, [r8, #\bank]
 		lsl r11, r11, #3
 		strd r0, [ip, r11]
+		add r0, ip, r11
+		private_write
 		ins_next cost_\set
 		.endm
 		global GETGL, SETGL, run_globals
@@ -97,15 +96,14 @@ R"(
 		ldrd r0, [ip, r2]
 		result cost_GETUP
 .Larm_SETUP:
-		ldr r0, [r8, #run_history]
-		cmp r0, #0
-		bne .Larm_done
 		upvalue
 		lsl r10, r10, #3
 		ldrd r0, [r9, r10]
 		cmp r1, #tag_float
 		bhi .Larm_done
 		strd r0, [ip, r2]
+		add r0, ip, r2
+		private_write
 		ins_next cost_SETUP
 		.purgem upvalue
 

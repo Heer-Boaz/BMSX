@@ -68,6 +68,12 @@ DISPATCH_INTERNAL(Refresh) {
 		enterInstructionFetchException(FRAME, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 		DISPATCH_CONTINUE();
 	}
+#ifdef BMSX_ARM32_DISPATCH
+	if constexpr (!Instrumented) {
+		--ip;
+		goto dispatch_word;
+	}
+#endif
 	// A Refresh word carries no operands: reload them with the prepared word.
 	word = ip[-1];
 	op = Instrumented ? singleStepOp(CODE, WORD_INDEX, instructionOp(word)) : instructionOp(word);

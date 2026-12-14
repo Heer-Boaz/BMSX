@@ -21,14 +21,14 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
 
-// One leaf invocation per uninterrupted run. No allocation, stack growth,
-// runtime calls or observation inside it. The entry and exit word is fetched
-// but not charged; a grant exit instead leaves ip at the unfetched successor.
-void CPU::ScalarWindow::execute() {
+// Inline in runLoop: there is no ARM function entry, separate C++ fast
+// dispatch row or host call between the runtime handlers and the interpreter.
+// A runtime request leaves INS fetched but uncharged. A grant exit leaves
+// PC at the unfetched successor and INS unused.
+BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip) {
 	// ARM EABI, little endian, libstdc++ single-word unique_ptr with default deleter.
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
 	static_assert(sizeof(PreparedCode::words) == 4 && sizeof(*prepared) == 4);
-	static_assert(offsetof(ScalarWindow, ip) == 8 && offsetof(ScalarWindow, code) == 4);
 	static_assert(BLUA32_FUNCTION_RECORD_SIZE == 40 && RAM_RECORD_WORD_MASK == 0x3ffffc);
 	static_assert(FRAME_LINK_SLOT_SHIFT == 10 && FRAME_LINK_INDEX_SHIFT == 18);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
@@ -41,15 +41,22 @@ void CPU::ScalarWindow::execute() {
 	// Bind assembly constants to the compiler's target layout and tariffs.
 #define EQU(name, value) asm volatile(".equ " #name ", %c0" :: "i" (value))
 #define FIELD(name) EQU(run_##name, offsetof(ScalarWindow, name))
-	EQU(run_base, offsetof(ScalarWindow, regs) + ValueSpan::slotsOffset());
 	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
-	FIELD(word); FIELD(runStart); FIELD(runSource); FIELD(last); FIELD(history); FIELD(threadRecord);
+	FIELD(runStart); FIELD(runSource); FIELD(last); FIELD(history); FIELD(threadRecord);
+	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
 	FIELD(globals); FIELD(systemGlobals);
 	FIELD(ram); FIELD(table); FIELD(prepared); FIELD(count); FIELD(stackEnd);
 #undef FIELD
 #define ARM_OP(name) EQU(cost_##name, BC_CYCLES[static_cast<size_t>(Bc::name)]);
 #include "machine/cpu/interpreter/arm32/handlers.inl"
 #undef ARM_OP
+	static_assert(SYSTEM_ROM_BASE == 0 && SYSTEM_ROM_SIZE <= IO_BASE);
+	EQU(bios_size, SYSTEM_ROM_SIZE);
+	EQU(ram_base, RAM_BASE);
+	EQU(cart_base, CART_ROM_BASE);
+	EQU(page_shift, MAPPED_PAGE_BYTE_SHIFT);
+	EQU(span_data, offsetof(Span<const u8>, data_));
+	EQU(span_length, offsetof(Span<const u8>, size_));
 	EQU(code_words, offsetof(PreparedCode, words));
 	EQU(code_first, offsetof(PreparedCode, firstPc));
 	EQU(code_k, offsetof(PreparedCode, constants));
@@ -68,6 +75,13 @@ void CPU::ScalarWindow::execute() {
 	EQU(tag_table, static_cast<int>(ValueTag::Table));
 	EQU(tag_string, static_cast<int>(ValueTag::String));
 	EQU(string_shift, BLUA32_STRING_RECORD_ALIGNMENT_SHIFT);
+	EQU(gc_color, GC_COLOR_OFFSET);
+	EQU(gc_black, GC_BLACK);
+	EQU(watch_groups, MAPPED_WATCH_GROUP_MASK);
+	EQU(tag_key, static_cast<int>(ValueTag::KeyIndex));
+	EQU(tag_rom_table, static_cast<int>(ValueTag::RomTable));
+	EQU(tag_builtin, static_cast<int>(ValueTag::BuiltinFunction));
+	EQU(next_builtin, static_cast<int>(BuiltinFunctionId::Next));
 	EQU(tab_hash, static_cast<int>(TableHeader::Hash));
 	EQU(tab_nodes, static_cast<int>(TableHeader::HashStorage));
 	EQU(tab_array, static_cast<int>(TableHeader::Array));
@@ -94,7 +108,12 @@ void CPU::ScalarWindow::execute() {
 	// LuaJIT PC=r6, DISPATCH=r7, BASE=r9, RA=r10, RC=r11, OP=ip,
 	// INS=lr. BMSX needs a grant (r4) and PreparedCode (r5) rather
 	// than MASKR8 and KBASE. r8 is the run, r0-r3 are scratch.
+	register int grant asm("r4") = budget;
+	register PreparedCode* prototype asm("r5") = code;
+	register const u32* pc asm("r6") = ip;
 	register ScalarWindow* run asm("r8") = this;
+	register Value* base asm("r9") = regs.slots();
+	register u32 instruction asm("lr");
 	asm volatile(R"(
 		.macro ins_next cost
 		subs r4, r4, #\cost
@@ -107,15 +126,8 @@ void CPU::ScalarWindow::execute() {
 		add pc, r7, ip
 		.endm
 
-		ldmia r8, {r4-r6}
-		ldr r9, [r8, #run_base]
-		ldr lr, [r8, #run_word]
 		adr r7, .Larm_row
-		uxtb ip, lr
-		ldr ip, [r7, ip, lsl #2]
-		ubfx r10, lr, #8, #8
-		lsr r11, lr, #16
-		add pc, r7, ip
+		ins_next 0
 
 		// PC-relative dispatch row, in the same order as the C++ interpreter.
 		.macro slot name
@@ -135,20 +147,42 @@ void CPU::ScalarWindow::execute() {
 #undef BC
 R"(
 		.purgem slot
+
+		// Memory::recordPrivateValueWrite for non-stack slots at r0.
+		// Consume the history bit without touching code watches.
+		.macro private_write
+		ldr r1, [r8, #run_history]
+		cmp r1, #0
+		beq 9f
+		ldr ip, [r8, #run_ram]
+		ldr r1, [r8, #run_watches]
+		sub r0, r0, ip
+		lsr r0, r0, #page_shift
+		ldr ip, [r1, r0, lsl #2]
+		and ip, ip, #watch_groups
+		str ip, [r1, r0, lsl #2]
+9:
+		.endm
 )"
 #include "machine/cpu/interpreter/arm32/scalar.inl"
 #include "machine/cpu/interpreter/arm32/control.inl"
+#include "machine/cpu/interpreter/arm32/iteration.inl"
 #include "machine/cpu/interpreter/arm32/tables.inl"
+#include "machine/cpu/interpreter/arm32/memory.inl"
 #include "machine/cpu/interpreter/arm32/calls.inl"
 R"(
+		.purgem private_write
 		.purgem ins_next
 .Larm_done:
-		stmia r8, {r4-r6}
-		str r9, [r8, #run_base]
-		str lr, [r8, #run_word]
-)" : : "r" (run) : "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r9", "r10", "r11", "ip", "lr",
+)" : "+r" (grant), "+r" (prototype), "+r" (pc), "+r" (base), "=r" (instruction)
+		: "r" (run) : "r0", "r1", "r2", "r3", "r7", "r10", "r11", "ip",
 #if (__ARM_FP & 12) == 12
 		"d0", "d1",
 #endif
 		"cc", "memory");
+	budget = grant;
+	ip = pc;
+	code = prototype;
+	regs.rebase(base, regs.size());
+	return instruction;
 }

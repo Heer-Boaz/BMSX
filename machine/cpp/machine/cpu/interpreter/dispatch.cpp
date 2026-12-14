@@ -111,20 +111,18 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCy
 	return GrantAdmission::Admitted;
 }
 
-// One scalar window, including across Lua-to-Lua transfers. The portable
-// dispatcher keeps ip and budget in locals. ARM exchanges them and the
-// uncharged word only at the boundary with C++ (r4-r6 in layout order).
+// A single live window across ordinary transfers and runtime continuations.
+// Grant, PC, code and register base enter and leave ARM in r4-r6 and r9.
 struct CPU::ScalarWindow {
-#ifdef BMSX_ARM32_DISPATCH
-	int budget;
-#endif
 	PreparedCode* code;
 #ifdef BMSX_ARM32_DISPATCH
-	const u32* ip;
-	u32 word;
 	u32* last;
 	u8* threadRecord;
 	u8* ram;
+	u32 ramEnd;
+	const u32* watches;
+	const Span<const u8>* bios;
+	const Span<const u8>* cart;
 	Value* globals;
 	Value* systemGlobals;
 	u32 table;
@@ -133,7 +131,7 @@ struct CPU::ScalarWindow {
 	const Value* stackEnd;
 	u32 history;
 
-	[[gnu::noinline, gnu::noclone]] void execute();
+	BMSX_ALWAYS_INLINE u32 dispatch(int& budget, const u32*& ip);
 #endif
 	ValueSpan regs;
 	const u32* runStart;
@@ -330,9 +328,13 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// Rebind storage after helpers: a stack or global bank may have moved,
 	// the active image changed or rewind history started a new epoch.
 	window.last = &lastPc;
+	window.ram = m_memory.ramData();
+	window.watches = m_memory.ramWriteWatches().groupData();
+	window.bios = &m_memory.systemRomStorage();
+	window.cart = &m_memory.cartridgeController().cpuRomStorage();
 	auto bindRun = [&] {
 		const auto& rom = image->romFunctions;
-		window.ram = m_memory.ramData();
+		window.ramEnd = m_memory.ramBusEnd();
 		window.globals = m_globalBank.values().slots();
 		window.systemGlobals = m_systemGlobalBank.values().slots();
 		window.table = rom.tableAddress;
@@ -388,7 +390,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 		if (m_heap.finalMarkPending()) REQUEST_SCALAR_EXIT(); \
 	} \
 } while (0)
-#if defined(__GNUC__) && !defined(_MSC_VER)
+#if defined(__GNUC__) && !defined(_MSC_VER) && !defined(BMSX_ARM32_DISPATCH)
 #define BMSX_COMPUTED_DISPATCH 1
 	// Rule 3: an exit request selects a dispatch row whose every entry leaves
 	// the loop before the next word issues (lj_dispatch_update installs
@@ -400,9 +402,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	//   SCALAR_EXIT_REQUESTED cold test (frame rebind) whether a request is
 	//                         pending.
 	const void* const* ordinaryTargets = nullptr;
-#ifdef BMSX_ARM32_DISPATCH
-	const void* const* cppTargets = nullptr;
-#endif
 	const void* const* exitTargets = nullptr;
 	if constexpr (!Instrumented) {
 #pragma GCC diagnostic push
@@ -420,20 +419,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 				return row;
 			}(&&dispatch_exit)
 		};
-#ifdef BMSX_ARM32_DISPATCH
-		// Enter on any ARM opcode. Keep the original row for the
-		// first unissued word on leaving ARM, including a general CALL.
-		static constexpr auto armTargets = [](auto row, const void* arm) {
-#define ARM_OP(name) row[static_cast<size_t>(Bc::name)] = arm;
-#include "machine/cpu/interpreter/arm32/handlers.inl"
-#undef ARM_OP
-			return row;
-		}(targets[0], &&dispatch_arm);
-		ordinaryTargets = armTargets.data();
-		cppTargets = targets[0].data();
-#else
 		ordinaryTargets = targets[0].data();
-#endif
 #undef OP
 #undef BC
 #pragma GCC diagnostic pop
@@ -445,7 +431,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #define SCALAR_EXIT_REQUESTED (scalarDispatch == exitTargets)
 #define DISPATCH_CONTINUES() (BUDGET > 0)
 #else
-	// A switch has no row to select: the exit request is a flag.
+	// ARM tests an exit request only when C++ returns to dispatch.
+	// Inside the assembly loop no instruction can request an exit.
 	bool scalarExitRequested = false;
 #define REQUEST_SCALAR_EXIT() (scalarExitRequested = true)
 #define ENTER_SCALAR_DISPATCH() (scalarExitRequested = false)
@@ -538,18 +525,26 @@ dispatch_fetch: {
 
 // Reached only from scalar handlers; the instrumented instantiation has none.
 dispatch_word: __attribute__((unused));
-			// LuaJIT ins_NEXT: one post-indexed load, then the row jump in
-			// dispatch_select. Control stays inside the function: every word
-			// was verified when it was prepared (lj_parse.c guarantees, not
-			// run-time checks), so there is no bounds test here. Keep this
-			// block exactly this small in scalar mode; instrumented mode is
-			// allowed to publish per instruction because hooks require it.
-			word = *ip++;
-			op = instructionOp(word);
-			if constexpr (Instrumented) {
-				op = singleStepOp(*code, WORD_INDEX, op);
-				m_currentInstructionPc = lastPc = CURRENT_PC;
-				frame->setPc(PC_OF(ip));
+#ifdef BMSX_ARM32_DISPATCH
+			if constexpr (!Instrumented) {
+				// The ARM row owns fetch and dispatch. Only a grant stop or
+				// an unissued runtime operation reaches C++ from here.
+				word = window.dispatch(budget, ip);
+				if (budget <= 0) {
+					PUBLISH_SCALAR_FRONTIER();
+					goto dispatch_continue;
+				}
+				op = instructionOp(word);
+			} else
+#endif
+			{
+				word = *ip++;
+				op = instructionOp(word);
+				if constexpr (Instrumented) {
+					op = singleStepOp(*code, WORD_INDEX, op);
+					m_currentInstructionPc = lastPc = CURRENT_PC;
+					frame->setPc(PC_OF(ip));
+				}
 			}
 
 #define FRAME (*frame)
@@ -622,23 +617,6 @@ dispatch_select:
 #pragma GCC diagnostic pop
 			}
 #endif
-#ifdef BMSX_ARM32_DISPATCH
-dispatch_arm: __attribute__((unused));
-			if constexpr (!Instrumented) {
-				window.budget = budget;
-				window.ip = ip;
-				window.word = word;
-				window.execute();
-				budget = window.budget;
-				ip = window.ip;
-				if (budget <= 0) {
-					PUBLISH_SCALAR_FRONTIER();
-					goto dispatch_continue;
-				}
-				word = window.word;
-				op = instructionOp(word);
-			}
-#endif
 dispatch_op:
 			// A plain if, not if constexpr: the row jumps (dispatch_select)
 			// enter the handler labels below, and C++ forbids jumping into a
@@ -656,11 +634,7 @@ dispatch_op:
 #if defined(BMSX_COMPUTED_DISPATCH)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
-#ifdef BMSX_ARM32_DISPATCH
-				goto *cppTargets[op];
-#else
 				goto *ordinaryTargets[op];
-#endif
 #pragma GCC diagnostic pop
 				// The instrumented instantiation keeps these labels without entries.
 #define DISPATCH_LABEL(name) op_##name: __attribute__((unused)); DISPATCH_CHARGE(name);

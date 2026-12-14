@@ -174,5 +174,4 @@ R"(
 		.else
 		b .Larm_done
 		.endif
-		.purgem transfer
 )"

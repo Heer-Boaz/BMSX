@@ -3,9 +3,6 @@ R"(
 		// modify BASE (including SELF's receiver) on a path to the runtime.
 		.macro table_base store
 		.if \store
-		ldr r2, [r8, #run_history]
-		cmp r2, #0
-		bne .Larm_done
 		lsl r11, r10, #3
 		.else
 		lsr r11, lr, #24
@@ -121,8 +118,9 @@ R"(
 		read_slot GETI, 0, 0, 1
 		.purgem read_slot
 
-		// Only replace live values. Leave insertion, removal, __newindex,
-		// GC edges and rewind write tracking to TableRecord.
+		// The barrier test belongs before the store. A black table can
+		// require forward marking or a rescan; GcHeap owns that choice.
+		// Hash insertion/removal/revival also changes key liveness.
 		.macro write_slot name, hash, constant, immediate=0
 .Larm_\name:
 		.if \hash
@@ -131,20 +129,32 @@ R"(
 		array \name, 1, \immediate
 		.endif
 		ldrb r1, [r0, #4]
-		ubfx r11, lr, #16, #8
+		ubfx r10, lr, #16, #8
 		.if \constant
 		ldr ip, [r5, #code_k]
 		.else
 		mov ip, r9
 		.endif
-		lsl r11, r11, #3
-		ldrd r2, [ip, r11]
+		lsl r10, r10, #3
+		ldrd r2, [ip, r10]
 		cmp r1, #0
+		.if \hash
 		cmpne r3, #0
 		beq .Larm_done
+		.else
+		bne 3f
+		ldr r1, [r11, #tab_meta]
+		cmp r1, #0
+		bne .Larm_done
+3:
+		.endif
 		cmp r3, #tag_float
-		bhi .Larm_done
-		strd r2, [r0]
+		bls 4f
+		ldrb r1, [r11, #gc_color]
+		cmp r1, #gc_black
+		beq .Larm_done
+4:		strd r2, [r0]
+		private_write
 		ins_next cost_\name
 		.endm
 		write_slot SETFIELD, 1, 0
