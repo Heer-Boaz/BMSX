@@ -5,6 +5,15 @@ local clock_source<const> = require('cartlib/timeline/clock_source')
 -- does not restart the idle animation. Only a decision replaces it.
 local portrait<const> = {'result','portrait'}
 return {
+	approach = {
+		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(32),
+	},
+	fold = {
+		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(16),
+		apply = function(match, frame)
+			match.result.fold_scale = 241 - 16 * frame
+		end,
+	},
 	wait={
 		phase='physical',clock_source=clock_source.manual,playback_mode='loop',
 		frames=timeline.range(220),

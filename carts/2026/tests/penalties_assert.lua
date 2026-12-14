@@ -76,7 +76,7 @@ return {kind='unit',tests={
 		assert(m.teams[0].count==0 and m.teams[1].count==0 and not c.pads[0].actor and not c.pads[1].actor)
 		for t=1,250 do
 			local _,next<const> = match.advance(m,t==40 and 0x4000 or (t==50 and 0x8000 or 0))
-			assert(m.result.director.current_id~='choice' and m.result.director.current_id~='penalties')
+			assert(m.result.choice==nil and m.result.director.current_id~='penalties')
 			if next then
 				assert(next.credits==0 and next.score.minutes==1 and next.score.seconds==30)
 				assert(not c.pads[0].actor and c.pads[1].side==1 and c.pads[1].captain and next.cup.country==0x0b)

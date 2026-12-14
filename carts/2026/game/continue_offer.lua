@@ -1,3 +1,4 @@
+local cues<const> = require('audio/field_cues')
 local referee<const> = require('content/continue_referee')
 local controls<const> = require('game/controls')
 local cup<const> = require('game/cup')
@@ -25,74 +26,8 @@ local read_ports<const> = function(match,offer,paid_only)
 	return keys
 end
 
-local open<const> = function(match)
-	local offer<const> = match.result
-	offer.age,offer.portrait,offer.paid,offer.choice=0,-1,0,0
-	offer.watch,offer.watch_on,offer.sign=200066,false,false
-	-- A second offer after a shootout is for a new match, not extra time.
-	if match.shootout then offer.versus=false end
-end
-
-local countdown<const> = function(match)
-	local offer<const> = match.result
-	local age<const> = offer.age+1
-	offer.age=age
-	local was_paid<const> = offer.paid
-	local keys<const> = age>34 and read_ports(match,offer,false) or 0
-	flags(match.score)
-	if age==32 then
-		match.timelines:register('continue_referee',referee.wait)
-		match.timelines:play('continue_referee')
-		offer.watch_on=true
-		offer.sign=match.credits==0
-	elseif age>32 then match.timelines:advance('continue_referee') end
-	if age<34 then return end
-	if match.credits~=0 then offer.sign=false end
-	if age==34 then return end
-	-- e716: 20:00:66 in ten-thousandths. The payment edge still counts
-	-- against the watch; acceptance follows on the next turn.
-	if was_paid==0 then
-		offer.watch=offer.watch-(keys&0xb0~=0 and 10000 or 167)
-		if offer.watch>=0 then return end
-		offer.watch=0
-		if offer.paid==0 then return '/refused' end
-	end
-	offer.sign=false
-	local goals<const> = match.score.goals
-	offer.watch_on=goals[0]~=goals[1] or match.shootout~=nil or match.is_final
-	if offer.watch_on then return '/accepted' end
-	offer.age=0
-	return '/choice'
-end
-
--- e860: keep the same referee loop while selecting normal play or PK.
-local choose<const> = function(match)
-	local offer<const> = match.result
-	offer.age=offer.age+1
-	local keys<const> = read_ports(match,offer,true)
-	flags(match.score)
-	match.timelines:advance('continue_referee')
-	if offer.confirmed then
-		if offer.age==offer.confirmed+16 then return '/accepted' end
-	elseif offer.age>16 then
-		if offer.age>=616 or keys&0xb0~=0 then offer.confirmed=offer.age
-		elseif keys&3~=0 then offer.choice=1-offer.choice end
-	end
-end
-
-local accept<const> = function(match)
-	match.result.age=0
-	match.timelines:register('continue_referee',referee.accepted)
-	match.timelines:play('continue_referee')
-	sound.play(0x08)
-end
-
 local resume<const> = function(match)
 	local offer<const> = match.result
-	offer.age=offer.age+1
-	read_ports(match,offer,false)
-	flags(match.score)
-	if not match.timelines:advance('continue_referee').ended then return end
 	local pads<const> = match.cup.pads
 	for port=0,1 do
 		local pad<const> = pads[port]
@@ -100,7 +35,7 @@ local resume<const> = function(match)
 	end
 	local first<const> = offer.paid&1~=0 and pads[0] or pads[1]
 	cup.represent(match,first.side)
-	if offer.confirmed and offer.choice==0 then return '/penalties' end
+	if offer.choice==0 then return '/penalties' end
 	if not offer.versus then return '/retry' end
 
 	-- 3d18..3d78: extend this field with its score and ball. Only the
@@ -115,21 +50,115 @@ local resume<const> = function(match)
 	return '/idle'
 end
 
-local refuse<const> = function(match)
-	match.result.age=0
-	match.timelines:register('continue_referee',referee.refused)
-	match.timelines:play('continue_referee')
+local register_states<const> = function(states)
+	states.offer = {
+		initial = 'approach',
+		entering_state = function(self)
+			local offer<const> = self.result
+			offer.age, offer.portrait, offer.paid = 0, -1, 0
+			offer.choice, offer.fold_scale = nil, nil
+			offer.watch, offer.watch_on, offer.sign = 200066, false, false
+			-- A second offer after a shootout buys a new match, not extra time.
+			if self.shootout then offer.versus = false end
+		end,
+		states = {
+			approach = {
+				timelines = {
+					referee_approach = { def = referee.approach, on_finished = '/offer/waiting' },
+				},
+				update = function(self)
+					flags(self.score)
+					self.timelines:advance('referee_approach')
+				end,
+			},
+			-- The same loop continues across payment, PK selection and confirmation.
+			waiting = {
+				initial = 'countdown',
+				timelines = { referee_wait = { def = referee.wait } },
+				update = function(self)
+					flags(self.score)
+					self.timelines:advance('referee_wait')
+				end,
+				states = {
+					countdown = {
+						entering_state = function(self)
+							self.result.watch_on = true
+							self.result.sign = self.credits == 0
+						end,
+						update = function(self)
+							local offer<const> = self.result
+							offer.age = offer.age + 1
+							if offer.age == 1 then return end
+							if self.credits ~= 0 then offer.sign = false end
+							if offer.age == 2 then return end
+							-- e716: payment still consumes the current watch tick.
+							local paid<const> = offer.paid
+							local keys<const> = read_ports(self, offer, false)
+							if paid == 0 then
+								offer.watch = offer.watch - (keys & 0xb0 ~= 0 and 10000 or 167)
+								if offer.watch >= 0 then return end
+								offer.watch = 0
+								if offer.paid == 0 then return '/refused' end
+							end
+							offer.sign = false
+							local goals<const> = self.score.goals
+							if goals[0] ~= goals[1] or self.shootout or self.is_final then return '/accepted' end
+							return '/offer/waiting/choice'
+						end,
+					},
+					choice = {
+						entering_state = function(self)
+							self.result.watch_on = false
+							self.result.choice, self.result.age = 0, 0
+						end,
+						update = function(self)
+							local offer<const> = self.result
+							local keys<const> = read_ports(self, offer, true)
+							offer.age = offer.age + 1
+							if offer.age <= 16 then return end
+							if offer.age >= 616 or keys & 0xb0 ~= 0 then return '/offer/waiting/confirm' end
+							if keys & 3 ~= 0 then offer.choice = 1 - offer.choice end
+						end,
+					},
+					confirm = {
+						timelines = {
+							fold_choice = { def = referee.fold, on_finished = '/accepted' },
+						},
+						update = function(self)
+							read_ports(self, self.result, true)
+							self.timelines:advance('fold_choice')
+						end,
+					},
+				},
+			},
+		},
+	}
+	states.accepted = {
+		entering_state = function(self)
+			self.result.age = 0
+			sound.play(cues.continue_accepted)
+		end,
+		on = {
+			continue_whistle = function() sound.play(cues.whistle) end,
+		},
+		timelines = {
+			referee_accept = { def = referee.accepted, on_finished = resume },
+		},
+		update = function(self)
+			read_ports(self, self.result, false)
+			flags(self.score)
+			self.timelines:advance('referee_accept')
+		end,
+	}
+	states.refused = {
+		timelines = {
+			referee_refuse = { def = referee.refused, on_finished = '/game_over' },
+		},
+		update = function(self)
+			flags(self.score)
+			self.timelines:advance('referee_refuse')
+		end,
+	}
 end
 
-local fade<const> = function(match)
-	match.result.age=match.result.age+1
-	flags(match.score)
-	if match.timelines:advance('continue_referee').ended then return '/game_over' end
-end
-
-return {
-	offer={entering_state=open,update=countdown},
-	choice={update=choose},
-	accepted={entering_state=accept,update=resume},
-	refused={entering_state=refuse,update=fade},
-}
+return { register_states = register_states }

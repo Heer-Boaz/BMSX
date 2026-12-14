@@ -56,7 +56,7 @@ local draw<const> = function(batch,match,tint)
 			images.panel(batch,home,x,16,48,16,0)
 			images.panel(batch,away,x,32,48,16,0)
 			images.panel(batch,hud.cursor[(tick//3)&1],x,16+pad.choice*16,48,16,0)
-		elseif not pad.actor or f and (f.director.current_id=='offer' and f.age>=32 or f.director.current_id=='refused')
+		elseif not pad.actor or f and (f.director.current_id=='offer' and f.watch_on or f.director.current_id=='refused')
 			and f.paid&(1<<port)==0 then credit_panel(batch,x,match.credits,tick)
 		else
 			images.captain(batch,port,pad.portrait,x,16,port)

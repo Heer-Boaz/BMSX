@@ -48,18 +48,18 @@ local on_pitch<const> = function(batch,f)
 	if f.sign then images.panel(batch,rom.image_continue_sign_addr,69,137,187,13,0) end
 	if f.watch_on then clock(batch,f.watch) end
 	local scene<const> = f.director.current_id
-	if scene=='choice' or f.confirmed then
-		if f.confirmed then
+	if f.choice ~= nil then
+		if f.fold_scale then
 			images.panel(batch,choices[f.choice],116,164+24*f.choice,96,16,0)
-			if scene=='choice' then
-				label(batch,1-f.choice,241-16*(f.age-f.confirmed),196-24*f.choice)
+			if scene=='offer' then
+				label(batch,1-f.choice,f.fold_scale,196-24*f.choice)
 			end
 		else
 			local scale<const> = math.min(256,16*(f.age+1))
 			label(batch,0,scale,184)
 			label(batch,1,scale,184)
 		end
-		if f.age>=16 or f.confirmed then images.panel(batch,rom.image_continue_border_addr,112,160+24*f.choice,104,24,0) end
+		if f.age>=16 or f.fold_scale then images.panel(batch,rom.image_continue_border_addr,112,160+24*f.choice,104,24,0) end
 	end
 end
 

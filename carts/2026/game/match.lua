@@ -101,10 +101,6 @@ function fixture:initialize()
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
 end
 
-local continue_whistle<const> = function()
-	sound.play(cues.whistle)
-end
-
 local restart_voice<const> = function(match,event,emitter,cue)
 	sound.play(cue)
 end
@@ -124,7 +120,6 @@ function fixture:bind()
 	self.is_final=progression.matches(self,format.final)
 	self.net_shake=self.timelines:register('net_shake',net_shake.definition)
 	self:on({event='net_debris',handler=net_shake.debris})
-	self:on({event='continue_whistle',handler=continue_whistle})
 end
 
 function fixture:onspawn()

@@ -62,7 +62,7 @@ local paid<const> = function(draw)
 		if t>=0x2990 and t<=0x2a7b then h=(h~t)*16777619;h=(h~(m.result.watch//100))*16777619 end
 		if t==0x2a44 then assert(m.credits==1 and not m.result.sign,'coin latch') end
 		if t==0x2a7c then
-			assert(m.result.director.current_id==(draw and 'choice' or 'accepted') and m.credits==0)
+			assert(m.result.director.current_id==(draw and 'offer' or 'accepted') and m.credits==0)
 			assert(m.result.watch_on==not draw and m.score.fraction==255)
 		end
 		if draw and t==0x2acb then assert(m.result.choice==1,'NORMAL GAME') end
@@ -82,13 +82,27 @@ end
 return {kind='unit',tests={
 	watch_runs_out=function() watch_route(false) end,
 	separate_button_edges_advance_watch=function() watch_route(true) end,
+	referee_loop_continues_through_paid_choice = function()
+		local game<const> = ended(1, 1)
+		for tick = 1, 131 + 32 do match.advance(game, 0) end
+		local offer<const> = game.result
+		assert(offer.watch_on and offer.portrait == 0)
+		for tick = 1, 169 do
+			match.advance(game, tick == 150 and 64 or tick == 155 and 128 or 0)
+		end
+		assert(offer.choice == 0 and not offer.watch_on and offer.portrait == 0)
+		match.advance(game, 0)
+		assert(offer.portrait == 1)
+		for tick = 171, 220 do match.advance(game, 0) end
+		assert(offer.portrait == 0 and offer.choice == 0)
+	end,
 	paid_continue_plays_next_match=function() paid(false) end,
 	paid_draw_offers_normal_game=function() paid(true) end,
 	final_round_draw_retries_without_pk=function()
 		local m<const> = ended(1,1,7) -- e786: even a paid draw in the final skips e860
 		for t=0x28ec,0x2b70 do
 			local _,next<const> = match.advance(m,t==0x2a3f and 64 or (t==0x2a7b and 128 or 0))
-			assert(m.result.director.current_id~='choice' and m.result.director.current_id~='penalties')
+			assert(m.result.choice==nil and m.result.director.current_id~='penalties')
 			if next then
 				assert(next.round==7 and next.score.goals[0]==0 and next.score.goals[1]==0 and next.credits==0)
 				return
