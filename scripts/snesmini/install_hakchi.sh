@@ -34,7 +34,7 @@ done < files.list
 while IFS= read -r path; do mkdir -p "$path"; done < saves.list
 sync
 if "$restart_menu"; then
-	echo 'BMSX games installed; restoring the Clover menu.'
+	echo 'BMSX files installed; restoring the Clover menu.'
 else
 	echo 'BMSX host tools installed; Clover remains running.'
 fi

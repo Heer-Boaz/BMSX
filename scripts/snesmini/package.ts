@@ -9,8 +9,8 @@ import { RomArtifactStore } from '../rompacker/artifacts';
 
 export type MiniGame = { target: string; code: string; title: string; icon: string; artifact?: string };
 export type MiniProfile = { console: string; collection: string; folder: string; games: readonly MiniGame[] };
-export type MiniFile = { path: string; digest: string; size: number };
-export type MiniPackage = { directory: string; files: MiniFile[]; saves: string[] };
+export type MiniFile = { path: string; digest: string; size: number; replaceOnly?: boolean };
+export type MiniPackage = { directory: string; files: MiniFile[]; saves: string[]; requiredBios?: string };
 
 /** Hakchi's collection uses /var/games; linked sync rewrites media paths into .storage.
  * Reference: TeamShinkansen/Hakchi2-CE v3.9.3, NesApplication.CopyToSyncLinked. */
@@ -32,13 +32,14 @@ function renderCloverLauncher(game: MiniGame, rom: string): string {
 }
 
 export async function prepareMiniPackage(options: {
-	repository: string; directory: string; profile: MiniProfile;
+	repository: string; directory: string; profile: MiniProfile; scope?: 'game' | 'runtime' | 'all';
 	store: RomArtifactStore; coreDirectory: string; hostDirectory: string;
 }): Promise<MiniPackage> {
-	const { repository, directory, profile, store } = options;
+	const { repository, directory, profile, store, scope = 'all' } = options;
+	const games = scope === 'runtime' ? [] : profile.games;
 	const current = await store.currentArtifacts();
 	const selected: RomArtifact[] = [];
-	for (const game of profile.games) {
+	for (const game of games) {
 		if (game.artifact !== undefined) { selected.push(await store.read(game.artifact)); continue; }
 		const artifact = current.find(artifact => artifact.target === game.target && artifact.recipe.domain === 'cart'
 			&& !artifact.recipe.debug && artifact.recipe.optLevel === 3
@@ -46,29 +47,47 @@ export async function prepareMiniPackage(options: {
 		if (artifact === undefined) throw new Error(`Build the Release cartridge ${game.target} first, or use --build.`);
 		selected.push(artifact);
 	}
-	const core = await realpath(options.coreDirectory), host = await realpath(options.hostDirectory);
-	const coreAcceptance = await readFile(join(core, 'acceptance.txt'), 'utf8');
 	const systems = await Promise.all([...new Set(selected.map(cart => cart.systemId!))].map(id => store.read(id)));
-	const bios = systems[0].outputs.find(output => output.file.endsWith('.rom'))!;
-	if (systems.some(artifact => artifact.outputs.find(output => output.file.endsWith('.rom'))!.digest !== bios.digest)
-		|| !coreAcceptance.split('\n').includes(`input_sha256=${bios.digest} system/bmsx-bios.rom`)) {
-		throw new Error('The selected carts and accepted core require different BIOS builds. Rebuild them together with --build.');
-	}
 	const result: MiniPackage = { directory, files: [], saves: [] };
-	async function stage(path: string, bytes: Buffer): Promise<void> {
+	async function stage(path: string, bytes: Buffer, replaceOnly = false): Promise<void> {
 		const destination = join(directory, path);
 		await mkdir(dirname(destination), { recursive: true });
 		await writeFile(destination, bytes);
-		result.files.push({ path, digest: createHash('sha256').update(bytes).digest('hex'), size: bytes.length });
+		result.files.push({ path, digest: createHash('sha256').update(bytes).digest('hex'), size: bytes.length, replaceOnly });
 	}
-	await stage('root/bmsx_libretro_host', await readFile(join(host, 'bmsx_libretro_host')));
-	await stage('root/bmsx_snesmini_input', await readFile(join(host, 'bmsx_snesmini_input')));
-	await stage('root/bmsx_libretro.so', await readFile(join(core, 'libretro_bmsx.so')));
-	await stage('root/bmsx-bios.rom', await readFile(join(store.directory(systems[0].id), bios.file)));
 	const storage = `/var/lib/hakchi/games/${profile.console}/.storage`;
+	let coreAcceptance: string, hostAcceptance: string;
+	if (scope === 'game') {
+		result.requiredBios = systems[0].outputs.find(output => output.file.endsWith('.rom'))!.digest;
+	} else {
+		const core = await realpath(options.coreDirectory), host = await realpath(options.hostDirectory);
+		coreAcceptance = await readFile(join(core, 'acceptance.txt'), 'utf8');
+		hostAcceptance = await readFile(join(host, 'acceptance.txt'), 'utf8');
+		const accepted = coreAcceptance.split('\n');
+		const system = scope === 'runtime'
+			? current.find(item => item.recipe.domain === 'system' && !item.recipe.debug
+				&& item.recipe.optLevel === 3 && item.recipe.projectRoot === 'machine/bios')
+			: systems[0];
+		if (!system) throw new Error('Build the SNES Mini core with its matching BIOS first, or use --build.');
+		const bios = system.outputs.find(output => output.file.endsWith('.rom'))!;
+		if (systems.some(artifact => artifact.outputs.find(output => output.file.endsWith('.rom'))!.digest !== bios.digest)
+			|| !accepted.includes(`input_sha256=${bios.digest} system/bmsx-bios.rom`)) {
+			throw new Error('Selected products require different BIOS builds. Rebuild them together with --build.');
+		}
+		await stage('root/bmsx_libretro_host', await readFile(join(host, 'bmsx_libretro_host')));
+		await stage('root/bmsx_snesmini_input', await readFile(join(host, 'bmsx_snesmini_input')));
+		await stage('root/bmsx_libretro.so', await readFile(join(core, 'libretro_bmsx.so')));
+		await stage('root/bmsx-bios.rom', await readFile(join(store.directory(system.id), bios.file)));
+	}
+	if (scope === 'runtime') {
+		for (const game of profile.games) {
+			await stage(posix.join(storage.slice(1), game.code, 'launch.sh'),
+				Buffer.from(renderCloverLauncher(game, `${game.target}.rom`)), true);
+		}
+	}
 	const receipts: { target: string; artifact: string }[] = [];
-	for (let index = 0; index < profile.games.length; ++index) {
-		const game = profile.games[index], artifact = selected[index];
+	for (let index = 0; index < games.length; ++index) {
+		const game = games[index], artifact = selected[index];
 		const output = artifact.outputs.find(output => output.file.endsWith('.rom'))!;
 		const rom = basename(output.file), bytes = await readFile(join(store.directory(artifact.id), output.file));
 		const metadata = Buffer.from(JSON.stringify({ System: 'BMSX', Core: '', OriginalFilename: rom,
@@ -95,6 +114,6 @@ export async function prepareMiniPackage(options: {
 		receipts.push({ target: game.target, artifact: artifact.id });
 	}
 	await writeFile(join(directory, 'package.json'), JSON.stringify({ games: receipts, files: result.files,
-		core: coreAcceptance, host: await readFile(join(host, 'acceptance.txt'), 'utf8') }, null, 2) + '\n');
+		core: coreAcceptance, host: hostAcceptance, requiredBios: result.requiredBios }, null, 2) + '\n');
 	return result;
 }

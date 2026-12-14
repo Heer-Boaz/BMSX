@@ -18,12 +18,15 @@ async function main(): Promise<void> {
 		'store-dir': { type: 'string', default: DEFAULT_BUILD_STORE },
 		'core-dir': { type: 'string', default: 'dist/snesmini/core/current' },
 		'host-dir': { type: 'string', default: 'dist/snesmini/host/current' },
+		game: { type: 'string' }, 'runtime-only': { type: 'boolean' },
 		build: { type: 'boolean', default: false },
 		'collection-only': { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
-		ui.writeOut('Usage: npx tsx scripts/snesmini/deploy.ts -- --ssh root@<mini-address> [--build] [--hakchi-dir <directory>]\n'
-			+ '  --build             Build Release carts, core and host with the existing build owners first.\n'
+		ui.writeOut('Usage: npx tsx scripts/snesmini/deploy.ts --ssh root@<mini-address> [--game <target> | --runtime-only] [--build] [--hakchi-dir <directory>]\n'
+			+ '  --game <target>     Install one profile game against the BIOS on the Mini.\n'
+			+ '  --runtime-only      Install core, BIOS, host, input proxy and refresh existing launchers.\n'
+			+ '  --build             Build the selected Release products first.\n'
 			+ '  --hakchi-dir <dir>  Also update this PC Hakchi collection; close Hakchi only for this option.\n'
 			+ '  --collection-only  With --hakchi-dir, update only the PC collection, not the mini.\n'
 			+ '  --profile <file>    Select games, stable Clover IDs, menu folder and title artwork.\n'
@@ -37,10 +40,23 @@ async function main(): Promise<void> {
 		await promisify(execFile)(process.platform === 'win32' ? 'powershell' : 'powershell.exe',
 			['-NoProfile', '-NonInteractive', '-Command', "if (Get-Process hakchi -ErrorAction SilentlyContinue) { Write-Error 'Close Hakchi before deploying; its in-memory collection would overwrite the new selection.'; exit 1 }"]);
 	}
+	if (values['runtime-only'] && (values.game !== undefined || values['hakchi-dir'] !== undefined)) {
+		throw new Error('--runtime-only cannot be combined with --game or --hakchi-dir.');
+	}
+	const scope = values['runtime-only'] ? 'runtime' : values.game !== undefined ? 'game' : 'all';
 	const profile: MiniProfile = JSON.parse(await readFile(resolve(values.profile), 'utf8'));
+	if (values.game !== undefined) {
+		const game = profile.games.find(game => game.target === values.game);
+		if (!game) throw new Error(`Game ${values.game} is not in ${values.profile}.`);
+		profile.games = [game];
+	}
 	if (values.build) {
-		for (const [command, ...args] of [['make', 'libretro-snesmini'], ['make', 'libretro-host-snesmini'],
-			...profile.games.map(game => ['npm', 'run', 'build:cart', '--', game.target])]) {
+		const builds: string[][] = [];
+		if (scope !== 'game') builds.push(['make', 'libretro-snesmini'], ['make', 'libretro-host-snesmini']);
+		if (scope !== 'runtime') {
+			for (const game of profile.games) builds.push(['npm', 'run', 'build:cart', '--', game.target]);
+		}
+		for (const [command, ...args] of builds) {
 			const result = spawnSync(command, args, { stdio: 'inherit' });
 			if (result.error !== undefined) throw result.error;
 			if (result.status !== 0) throw new Error(`Build failed: ${command} ${args.join(' ')}`);
@@ -51,7 +67,7 @@ async function main(): Promise<void> {
 	try {
 		await store.withSharedAccess(async () => {
 			const bundle = await prepareMiniPackage({ repository: process.cwd(),
-				directory, profile, store, coreDirectory: resolve(values['core-dir']), hostDirectory: resolve(values['host-dir']) });
+				directory, profile, scope, store, coreDirectory: resolve(values['core-dir']), hostDirectory: resolve(values['host-dir']) });
 			if (values['hakchi-dir'] !== undefined) {
 				await updateHakchiCollection({ repository: process.cwd(), hakchiDirectory: resolve(values['hakchi-dir']), profile, bundle });
 				ui.ok(`Hakchi collection updated: ${profile.games.map(game => game.title).join(', ')}`);

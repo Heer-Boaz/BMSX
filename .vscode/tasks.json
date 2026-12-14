@@ -372,6 +372,26 @@
 			"presentation": { "reveal": "always", "clear": true, "group": "DEPLOY" }
 		},
 		{
+			"label": "DEPLOY · SNES Mini · game",
+			"detail": "Build one Release game and install its ROM, cover, launcher and Clover entry. Requires matching BIOS.",
+			"type": "process",
+			"command": "node",
+			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--ssh", "root@169.254.13.37", "--build", "--game", "${input:miniGame}"],
+			"problemMatcher": [],
+			"icon": { "id": "cloud-upload", "color": "terminal.ansiRed" },
+			"presentation": { "reveal": "always", "clear": true, "group": "DEPLOY" }
+		},
+		{
+			"label": "DEPLOY · SNES Mini · core + BIOS + host + scripts",
+			"detail": "Build and install the shared Release runtime and refresh existing game launchers. No game ROMs.",
+			"type": "process",
+			"command": "node",
+			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--ssh", "root@169.254.13.37", "--build", "--runtime-only"],
+			"problemMatcher": [],
+			"icon": { "id": "cloud-upload", "color": "terminal.ansiRed" },
+			"presentation": { "reveal": "always", "clear": true, "group": "DEPLOY" }
+		},
+		{
 			"label": "SERVE · dist on :8080 (background)",
 			"type": "shell",
 			"command": "npm run serve",
@@ -593,6 +613,21 @@
 		}
 	],
 	"inputs": [
+		{
+			"id": "miniGame",
+			"type": "command",
+			"command": "extension.commandvariable.pickStringRemember",
+			"args": {
+				"description": "Deploy game to SNES Mini",
+				"key": "miniGame",
+				"fileName": "${workspaceFolder}/scripts/snesmini/deploy_profile.json",
+				"fileFormat": "json",
+				"jsonOption": {
+					"label": "content.games[__itemIdx__].title",
+					"value": "content.games[__itemIdx__].target"
+				}
+			}
+		},
 		{
 			"id": "romtobuild",
 			"type": "command",
