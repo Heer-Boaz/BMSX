@@ -63,6 +63,7 @@ export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'TDUP',
 	'ERRNNIL',
 	'ITERL',
+	'ABS', 'FLOOR', 'CEIL', 'ROUND',
 ];
 
 export const BC_NAMES: ReadonlyArray<string> = [
@@ -80,7 +81,7 @@ export const BC_NAMES: ReadonlyArray<string> = [
 	'JMPIFNOT', 'FORPREP', 'FORLOOP', 'ISNEXT', 'ITERN', 'ITERL', 'CALL', 'RET', 'VARARG',
 	'TBC', 'ERRNNIL', 'CLOSURE', 'CLOSUREREG', 'LDW', 'LDU8', 'LDU16', 'LDU32', 'LDF32',
 	'LDF64', 'STW', 'STU8', 'STU16', 'STU32', 'STF32', 'STF64', 'STWORDS',
-	'MFC0', 'MTC0', 'RFE', 'HALT',
+	'MFC0', 'MTC0', 'RFE', 'ABS', 'FLOOR', 'CEIL', 'ROUND', 'HALT',
 ];
 
 export const OPCODE_CATEGORY: ReadonlyArray<string> = [

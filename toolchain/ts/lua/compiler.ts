@@ -46,7 +46,7 @@ import {
 	type LuaWhileStatement,
 	type LuaGotoStatement,
 } from './syntax/ast';
-import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
+import { BuiltinFunctionId, unaryMathOperation } from '../../../machine/ts/spec/blua32/builtin';
 import { OpCode, ValueMoveKind, decodeValueCount, encodeFixedValueCount, VARARG_COUNT } from '../../../machine/ts/spec/blua32/opcode';
 import { integerConstant, numberConstantKey, numberConstantValue, numberConstantInteger, numberConstantText, type NumberConstant } from './number';
 import type { SourcePosition, SourceRange } from './source_range';
@@ -93,6 +93,7 @@ import { buildModuleInitializedSlotName } from './module_path';
 import { collectStaticStorageDeclarations, type StaticStorageDeclaration } from './compiler/passes/static_storage';
 import { toLuaModulePath } from './module_path';
 import {
+	BinarySelection,
 	ProgramStaticTable,
 	canonicalStaticKey,
 	type StaticConstant,
@@ -276,7 +277,7 @@ type CartCompileOptions = CompileOptionsBase & {
 	system?: ProgramSystemView;
 };
 
-const EMPTY_SYSTEM_VIEW: ProgramSystemView = { constGlobals: new Map(), module: () => undefined, construct: () => undefined };
+const EMPTY_SYSTEM_VIEW: ProgramSystemView = { constGlobals: new Map(), module: () => undefined, binarySelection: () => undefined, construct: () => undefined };
 
 type CompileOptions =
 	| SystemCompileOptions
@@ -5257,19 +5258,45 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		frame.exits.push(this.emitJumpPlaceholder());
 	}
 
-	private isVarargCount(expression: LuaCallExpression): boolean {
+	private scalarCallOperation(expression: LuaCallExpression): OpCode | BinarySelection | undefined {
+		if (expression.method !== null) return undefined;
 		const args = expression.arguments;
-		if (args.length !== 2 || args[1].kind !== LuaSyntaxKind.VarargExpression || !args[1].expandsResults
-			|| args[0].kind !== LuaSyntaxKind.StringLiteralExpression || args[0].value !== '#' || expression.method !== null) return false;
+		if (args.length === 0 || args.length > 2) return undefined;
 		const callee = this.resolveStaticValue(expression.callee);
-		return callee?.kind === 'function' && callee.value.kind === 'builtin' && callee.value.id === BuiltinFunctionId.Select;
+		if (callee?.kind !== 'function') return undefined;
+		if (callee.value.kind === 'system_function' && args.length === 2) {
+			const selection = this.program.system.binarySelection(callee.value.address);
+			if (selection !== undefined && !this.isMultiReturnExpression(args[1])) return selection;
+			return undefined;
+		}
+		if (callee.value.kind !== 'builtin') return undefined;
+		if (args.length === 1) return unaryMathOperation(callee.value.id);
+		if (callee.value.id === BuiltinFunctionId.Select && args[1].kind === LuaSyntaxKind.VarargExpression && args[1].expandsResults
+			&& args[0].kind === LuaSyntaxKind.StringLiteralExpression && args[0].value === '#') return OpCode.VARARG;
 	}
 
 	private compileCallExpression(expression: LuaCallExpression, target: number, resultOperand: number): void {
 		const resultCount = decodeValueCount(resultOperand, 0);
-		if (this.program.optLevel >= 2 && resultCount === 1 && this.isVarargCount(expression)) {
-			this.emitABC(OpCode.VARARG, target, VARARG_COUNT, 0);
-			return;
+		if (this.program.optLevel >= 2 && resultCount === 1) {
+			const op = this.scalarCallOperation(expression);
+			if (op !== undefined) {
+				this.releaseOperandSlot(target);
+				if (op === BinarySelection.Min || op === BinarySelection.Max) {
+					// Keep both arguments live across a possible __lt call. A tie
+					// leaves the first value in place, without a numeric conversion.
+					const first = this.allocTemp();
+					this.compileExpression(expression.arguments[0], first, 1);
+					const second = this.compileExpression(expression.arguments[1], OperandUse.AcrossExpression);
+					const min = op === BinarySelection.Min;
+					this.emitABC(OpCode.LT, 1, min ? second : first, min ? first : second);
+					this.emitABC(OpCode.MOV, first, second, 0);
+					if (target !== first) this.emitABC(OpCode.MOV, target, first, 0);
+				} else {
+					const operand = op === OpCode.VARARG ? VARARG_COUNT : this.compileExpression(expression.arguments[0], OperandUse.Immediate);
+					this.emitABC(op, target, operand, 0);
+				}
+				return;
+			}
 		}
 		const required = this.resolveRequiredModule(expression);
 		if (required !== undefined) {
@@ -5383,7 +5410,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (expression.method === null && expression.callee.kind === LuaSyntaxKind.MemberExpression
 			&& this.isBlua32Intrinsic(expression.callee.base)) return false;
 		if (this.program.optLevel >= 2) {
-			if (this.isVarargCount(expression)) return false;
+			if (this.scalarCallOperation(expression) !== undefined) return false;
 			const protoIndex = this.resolveCallProtoIndex(expression);
 			if (protoIndex !== null && this.program.protoSource(protoIndex)?.resultCount === 1) {
 				return false;

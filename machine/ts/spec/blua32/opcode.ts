@@ -77,6 +77,7 @@ export const enum OpCode {
 	TDUP,
 	ERRNNIL,
 	ITERL,
+	ABS, FLOOR, CEIL, ROUND,
 }
 
 
@@ -108,6 +109,7 @@ export const BASE_CYCLES = new Uint8Array([
 	120, 3, 8, 12, 12, 12, 2, 1,
 	1, 4, 3, 2, 3, 8, 16, 8,
 	16, 8, 1, 187, 2, 2,
+	2, 2, 2, 2,
 ]);
 
 // Scalar register operands only; register/count ranges are interpreted by their operation.
@@ -123,6 +125,7 @@ export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 	0, 0, 1, 0, 1, 0, 2, 0,
 	2, 0, 0, 0, 1, 2, 5, 2,
 	5, 2, 0, 0, 1, 1,
+	2, 2, 2, 2,
 ]);
 
 export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
@@ -134,4 +137,5 @@ export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
 	1, 1, 0, 0, 0, 0, 0, 0,
 	1, 0, 0, 1, 0, 1, 0, 1,
 	0, 1, 0, 1, 0, 0,
+	1, 1, 1, 1,
 ]);

@@ -222,6 +222,10 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("dst", decoded.a), rkOperand("left", image, decoded.b), rkOperand("right", image, decoded.c)};
 		case OpCode::CONCATN:
 			return {registerOperand("dst", decoded.a), registerOperand("base", decoded.b), plainOperand("count", std::to_string(decoded.c))};
+		case OpCode::ABS:
+		case OpCode::FLOOR:
+		case OpCode::CEIL:
+		case OpCode::ROUND:
 		case OpCode::UNM:
 		case OpCode::NOT:
 		case OpCode::LEN:

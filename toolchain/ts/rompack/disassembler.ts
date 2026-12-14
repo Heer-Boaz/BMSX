@@ -329,6 +329,10 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'left', b), registerOperand('c', 'right', c)];
 		case OpCode.CONCATN:
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'base', b), plainOperand('c', 'count', c.toString())];
+		case OpCode.ABS:
+		case OpCode.FLOOR:
+		case OpCode.CEIL:
+		case OpCode.ROUND:
 		case OpCode.UNM:
 		case OpCode.NOT:
 		case OpCode.LEN:

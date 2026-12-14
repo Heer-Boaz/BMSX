@@ -59,6 +59,10 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.GETI:
 			case OpCode.GETFIELD:
 			case OpCode.LOADKR:
+			case OpCode.ABS:
+			case OpCode.FLOOR:
+			case OpCode.CEIL:
+			case OpCode.ROUND:
 			case OpCode.UNM:
 			case OpCode.NOT:
 			case OpCode.LEN:

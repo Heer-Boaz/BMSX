@@ -1,4 +1,4 @@
-import { valuePayload, type Value } from '../../../spec/blua32/value';
+import { valuePayload, valueTag, ValueTag, type Value } from '../../../spec/blua32/value';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
 import {
 	luaIntegerFloorDivide, luaIntegerModulo, luaFloatFloorDivideBits, luaFloatModuloBits, luaFloatNegateBits, luaShiftLeft, luaShiftRight,
@@ -6,9 +6,10 @@ import {
 import { OpCode } from '../../../spec/blua32/opcode';
 import { numberToF32Bits } from '../../../common/float32';
 import { luaPow } from '../../../spec/blua32/pow';
+import type { StringPool } from './string_pool';
 import { LuaExecutionError } from '../errors';
 import {
-	valueToInteger, valueToWord, numberAsFloat, valueIsInteger, asInteger, valueInteger, valueFloat, valueFloatBits,
+	valueToInteger, valueToWord, numberAsFloat, valueIsInteger, valueIsFloat, asInteger, asFloat, valueInteger, valueFloat, valueFloatBits,
 } from './value';
 
 export function integerOperand(value: Value): number {
@@ -52,6 +53,24 @@ export function valueNegate(value: Value): Value {
 	if (valueIsInteger(value)) return valueInteger((-asInteger(value)) | 0);
 	return valueFloatBits(luaFloatNegateBits(valuePayload(value)));
 }
+export function valueUnaryMath(operation: OpCode, value: Value, strings: StringPool): Value {
+	if (valueIsInteger(value)) return operation === OpCode.ABS && asInteger(value) < 0 ? valueNegate(value) : value;
+	if (valueTag(value) === ValueTag.String) {
+		value = strings.number(valuePayload(value));
+		if (valueIsInteger(value)) value = valueFloat(asInteger(value));
+	}
+	if (!valueIsFloat(value)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	if (operation === OpCode.ABS) return valueFloatBits(valuePayload(value) & 0x7fffffff);
+	const x = asFloat(value);
+	// A binary32 outside the signed word range is already integral, infinite or NaN.
+	if (!(x >= -2147483648 && x < 2147483648)) return value;
+	const whole = x | 0;
+	if (operation === OpCode.FLOOR) return valueInteger(x < whole ? whole - 1 : whole);
+	if (operation === OpCode.CEIL) return valueInteger(x > whole ? whole + 1 : whole);
+	const fraction = x - whole;
+	return valueInteger(fraction >= 0.5 ? whole + 1 : fraction <= -0.5 ? whole - 1 : whole);
+}
+
 /** One arithmetic or bitwise operation on Numbers; a unary one reads `a`. */
 export function valueArithmetic(operation: OpCode, a: Value, b: Value): Value {
 	switch (operation) {

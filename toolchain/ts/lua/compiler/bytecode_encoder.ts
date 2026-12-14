@@ -305,6 +305,10 @@ export function encodeFunctionBytecode(
 				case OpCode.NEWT: emit(index, instructionABC(Bc.NEWT, register(a), b, c)); break;
 				case OpCode.TDUP: emit(index, instructionAD(Bc.TDUP, register(a), local({ kind: 'template', templateIndex: b }))); break;
 				case OpCode.SETLIST: emit(index, instructionAD(Bc.SETLIST, register(a), b)); break;
+				case OpCode.ABS: emit(index, instructionAD(Bc.ABS, register(a), register(b))); break;
+				case OpCode.FLOOR: emit(index, instructionAD(Bc.FLOOR, register(a), register(b))); break;
+				case OpCode.CEIL: emit(index, instructionAD(Bc.CEIL, register(a), register(b))); break;
+				case OpCode.ROUND: emit(index, instructionAD(Bc.ROUND, register(a), register(b))); break;
 				case OpCode.UNM: emit(index, instructionAD(Bc.UNM, register(a), register(b))); break;
 				case OpCode.NOT: emit(index, instructionAD(Bc.NOT, register(a), register(b))); break;
 				case OpCode.LEN: emit(index, instructionAD(Bc.LEN, register(a), register(b))); break;

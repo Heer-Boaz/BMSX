@@ -23,37 +23,14 @@ local exp_overflow_limit<const> = 88.72283935546875
 local exp_underflow_limit<const> = -103.972076416015625
 local two_pow_16<const> = 65536.0
 
-local floor<const> = function(value)
-	local rounded<const> = value // 1
-	return tointeger(rounded) or rounded
-end
-
-local ceil<const> = function(value)
-	local rounded<const> = -((-value) // 1)
-	return tointeger(rounded) or rounded
-end
+local floor<const> = __bmsx_floor
+local ceil<const> = __bmsx_ceil
+local abs<const> = __bmsx_abs
+local round<const> = __bmsx_round
 
 local trunc<const> = function(value)
 	if value < 0 then return ceil(value) end
 	return floor(value)
-end
-
-local abs<const> = function(value)
-	local kind<const> = type_name(value)
-	if kind == nil then error('number expected.') end
-	if value < 0 then return -value end
-	if value == 0 and kind == 'float' then return 0.0 end
-	return value
-end
-
-local round<const> = function(value)
-	local integer<const> = tointeger(value)
-	if integer ~= nil then return integer end
-	local rounded<const> = trunc(value)
-	local fraction<const> = value - rounded
-	if fraction >= 0.5 then return rounded + 1 end
-	if fraction <= -0.5 then return rounded - 1 end
-	return rounded
 end
 
 local fmod<const> = function(left, right)
@@ -78,42 +55,34 @@ local modf<const> = function(value)
 	return integer, value - integer
 end
 
-local min<const> = function(first, ...)
-	if first == nil then
-		error('min expects at least one argument.')
-	end
+local min<const> = function(...)
 	local count<const> = select('#', ...)
-	if count == 1 then
-		local second<const> = ...
+	if count == 2 then
+		local first<const>, second<const> = ...
 		if second < first then return second end
 		return first
 	end
-	local result = first
-	for index = 1, count do
+	if count == 0 then error('min expects at least one argument.') end
+	local result = ...
+	for index = 2, count do
 		local value<const> = select(index, ...)
-		if value < result then
-			result = value
-		end
+		if value < result then result = value end
 	end
 	return result
 end
 
-local max<const> = function(first, ...)
-	if first == nil then
-		error('max expects at least one argument.')
-	end
+local max<const> = function(...)
 	local count<const> = select('#', ...)
-	if count == 1 then
-		local second<const> = ...
+	if count == 2 then
+		local first<const>, second<const> = ...
 		if second > first then return second end
 		return first
 	end
-	local result = first
-	for index = 1, count do
+	if count == 0 then error('max expects at least one argument.') end
+	local result = ...
+	for index = 2, count do
 		local value<const> = select(index, ...)
-		if value > result then
-			result = value
-		end
+		if value > result then result = value end
 	end
 	return result
 end

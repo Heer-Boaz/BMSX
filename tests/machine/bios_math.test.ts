@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, float, linkCart, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 
 // Contract 4, math and os: as Lua 5.5 defines them, with 32-bit Integers and
 // single-precision Floats. A case is a cart program on the BIOS library and the values it
@@ -16,7 +18,36 @@ const check = (title: string, cases: readonly Case[]) => test(title, async t => 
 
 const NEAR = 'local function near(a, b) return math.abs(a - b) <= 1e-5 * math.max(1, math.abs(b)) end\n';
 
+test('a linked two-operand clamp and unary math need no call windows', () => {
+	const { cartImage, cartSymbols } = linkCart(`
+local low<const> = math.min
+local function adjust(x) return math.max(0, low(11, math.round(math.abs(x)))) end
+return adjust(-3.5)`, 3, []);
+	const index = cartSymbols.metadata.functionIds.findIndex(id => id.endsWith('local:adjust'));
+	const fn = cartImage.functions[index];
+	const start = fn.codeAddress - cartImage.header.textAddress;
+	for (let i = start; i < start + fn.codeByteCount; i += INSTRUCTION_BYTES) {
+		assert.notEqual(cartImage.textBytes[i], Bc.CALL);
+	}
+});
+
 check('integers and rounding', [
+	['numeric results survive indirect calls, coercion and integer overflow', `local function apply(f, x) return f(x) end
+		local fake = setmetatable({}, { __lt = function() return false end })
+		return math.abs(math.mininteger), 1 / math.abs(-0.0), math.floor('3.7'), math.ceil('-3.7'),
+			apply(math.round, -1.5), apply(math.abs, -3.0), math.round(2147483648.0),
+			(pcall(math.abs, fake)), (pcall(function() return math.abs(fake) end))`,
+		[-2147483648, float(Infinity), 3, -3, -2, float(3), float(2147483648), false, false]],
+	['selection snapshots operands before __lt, preserves ties and expands only the final argument', `
+		local a, b = {}, {}
+		local original = b
+		setmetatable(b, { __lt = function(x, y) b = nil; return x == original and y == a end })
+		local min<const> = math.min
+		local chosen = min(a, b)
+		local function values() return 5, 1 end
+		local math = { min = function(x, y) return x + y end }
+		return chosen == original, b == nil, min(2.0, 2), min(4, values()), min(4, (values())), math.min(4, 5)`,
+		[true, true, float(2), 1, 4, 9]],
 	['rounding at half units and numeric limits', `return math.round(-0.5), math.round(0.5), math.round(-0.49999997),
 		math.ceil(math.mininteger), math.round(math.maxinteger), math.round(1e20),
 		1 / math.fmod(-0.0, 2), 1 / math.fmod(-4.0, -2), math.fmod(math.mininteger, -3.0)`,
