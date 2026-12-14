@@ -1047,7 +1047,6 @@ void CPU::resumeMemoryWrite(uint32_t address) {
 
 void CPU::setInstructionObserver(InstructionObserverBinding binding) {
 	m_instructionObserver = std::move(binding);
-	// Predecessors may have fused across a newly observed PC.
 	for (auto& image : m_executionImagesByDomain) if (image) refreshAllCode(*image);
 }
 

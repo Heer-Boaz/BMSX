@@ -65,13 +65,13 @@ export function refreshAllCode(image: Blua32ExecutionImage): void {
 	for (const list of image.ramCode.values()) for (const code of list) refreshCodeWords(code, 0, code.words.length);
 }
 
-/** RAM bytes [address, end) changed: prepare overlapping RAM code again, and a fused predecessor. */
+/** RAM bytes [address, end) changed: prepare overlapping RAM code again. */
 export function invalidateRamCode(images: readonly (Blua32ExecutionImage | null)[], address: number, end: number): void {
 	for (const image of images) {
 		if (image === null) continue;
 		for (const list of image.ramCode.values()) for (const code of list) {
 			if (code.firstPc >= end || code.endPc <= address) continue;
-			const first = Math.max(0, ((Math.max(address, code.firstPc) - code.firstPc) >>> 2) - 1);
+			const first = (Math.max(address, code.firstPc) - code.firstPc) >>> 2;
 			const last = (Math.min(end, code.endPc) - code.firstPc + INSTRUCTION_BYTES - 1) >>> 2;
 			refreshCodeWords(code, first, last);
 		}

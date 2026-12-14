@@ -812,7 +812,6 @@ export class CPU implements MappedPageInvalidator {
 
 	public setInstructionObserver(binding: InstructionObserverBinding | null): void {
 		this.instructionObserver = binding;
-		// Every word selects its dispatch again: an old fused dispatch may cross a newly observed PC.
 		for (const image of this.executionImagesByDomain) if (image !== null) refreshAllCode(image);
 	}
 

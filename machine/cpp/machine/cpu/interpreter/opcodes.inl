@@ -25,10 +25,6 @@
 #define OP_C static_cast<int>(instructionC(word))
 #define OP_D instructionD(word)
 #define KVALUE(index) CODE.constants[index]
-// Operands of an arithmetic word by its kind: VK, KV or VV.
-#define ARITH_LEFT(bc, w) ((bc) >= BC_ARITH_FIRST_KV && (bc) < BC_ARITH_FIRST_VV \
-	? KVALUE(instructionB(w)) : REG(instructionB(w)))
-#define ARITH_RIGHT(bc, w) ((bc) < BC_ARITH_FIRST_KV ? KVALUE(instructionC(w)) : REG(instructionC(w)))
 // A non-Number operand takes the CPU's arithmetic operation: string
 // coercion, the event metamethod or the fault (lvm.c luaT_trybinTM).
 // CALL A,B,C. ITERN calls an iterator that is not a traversal through the
@@ -57,7 +53,7 @@ DISPATCH_INTERNAL(Refresh) {
 	// the state lives in what dispatch reads, not in a per-instruction test).
 	// Reached through the dispatch row (the dispatch copy's op byte), never
 	// through a per-instruction "is this word prepared" test.
-	if (!refreshWord(IMAGE, CODE, WORD_INDEX, !Instrumented)) {
+	if (!refreshWord(IMAGE, CODE, WORD_INDEX)) {
 		// The word was not issued: publish the predecessor's frontier, if any.
 		const u32 pc = CURRENT_PC;
 		if constexpr (!Instrumented) {
@@ -76,11 +72,15 @@ DISPATCH_INTERNAL(Refresh) {
 #endif
 	// A Refresh word carries no operands: reload them with the prepared word.
 	word = ip[-1];
-	op = Instrumented ? singleStepOp(CODE, WORD_INDEX, instructionOp(word)) : instructionOp(word);
+	op = instructionOp(word);
 	goto dispatch_select;
 }
 
-DISPATCH_INTERNAL(Observe) {
+DISPATCH_INTERNAL(Observe)
+DISPATCH_INTERNAL(ObserveFault) {
+	const u8 guest = CODE.source[WORD_INDEX * INSTRUCTION_BYTES];
+	op = op == dispatchByte(DispatchOp::Observe) ? guest
+		: dispatchByte(guest < BC_COUNT ? DispatchOp::InvalidImageOperand : DispatchOp::ReservedInstruction);
 	PUBLISH_SCALAR_FRONTIER();
 	m_instructionObserver.observe(m_instructionObserver.context, IMAGE.executionDomainId, CURRENT_PC, REGS);
 	RESUME_SCALAR_FRONTIER();
@@ -88,7 +88,6 @@ DISPATCH_INTERNAL(Observe) {
 	// The exit takes effect at the next dispatch (dispatch_exit), after this
 	// instruction has executed through the static row below.
 	if constexpr (!Instrumented) REQUEST_SCALAR_EXIT();
-	op = instructionOp(CODE.base[WORD_INDEX]);
 	DISPATCH_OP();
 }
 
@@ -98,40 +97,9 @@ DISPATCH_INTERNAL(ReservedInstruction)
 	DISPATCH_CONTINUE();
 
 DISPATCH_INTERNAL(InvalidImageOperand)
-	CHARGE_BUDGET(CODE.cycles(WORD_INDEX));
+	CHARGE_BUDGET(BC_CYCLES[CODE.source[WORD_INDEX * INSTRUCTION_BYTES]]);
 	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 
-
-// A fused pair executes its prepared successor as part of this dispatch.
-DISPATCH_INTERNAL(FusedShlBxor)
-DISPATCH_INTERNAL(FusedShrBxor)
-DISPATCH_INTERNAL(FusedAddShl) {
-	const u8 first = instructionOp(CODE.base[WORD_INDEX]);
-	CHARGE_BUDGET(BC_CYCLES[first]);
-	const Value left = ARITH_LEFT(first, word), right = ARITH_RIGHT(first, word);
-	// The successor then dispatches on its own.
-	if (!valuesAreNumbers(left, right)) DISPATCH_ARITHMETIC_SLOW(arithmeticOperation(first), OP_A, left, right);
-	SET_REGISTER_FAST(OP_A, op == dispatchByte(DispatchOp::FusedAddShl) ? valueAdd(left, right)
-		: valueInteger(op == dispatchByte(DispatchOp::FusedShlBxor)
-			? luaShiftLeft(integerOperand(left), integerOperand(right)) : luaShiftRight(integerOperand(left), integerOperand(right))));
-	const u32 second = CODE.base[WORD_INDEX + 1u];
-	const u8 secondOp = instructionOp(second);
-	// The second word issues as part of this dispatch: advance ip over it as
-	// a fetch would. The predecessor of ip is then the second word, and the
-	// second word's own predecessor is the first: the pair was entered at its
-	// first word, and window.runStart never lies ahead of the word being
-	// executed (a straight-line run only moves forward; every transfer resets
-	// it). A jump that lands on the second word dispatches it on its own.
-	++ip;
-	CHARGE_BUDGET(BC_CYCLES[secondOp]);
-	const Value secondLeft = ARITH_LEFT(secondOp, second), secondRight = ARITH_RIGHT(secondOp, second);
-	if (!valuesAreNumbers(secondLeft, secondRight))
-		DISPATCH_ARITHMETIC_SLOW(arithmeticOperation(secondOp), static_cast<int>(instructionA(second)), secondLeft, secondRight);
-	const i32 x = integerOperand(secondLeft), y = integerOperand(secondRight);
-	SET_REGISTER_FAST(static_cast<int>(instructionA(second)), valueInteger(op == dispatchByte(DispatchOp::FusedAddShl)
-		? luaShiftLeft(x, y) : static_cast<i32>(static_cast<u32>(x) ^ static_cast<u32>(y))));
-	DISPATCH_NEXT();
-}
 
 DISPATCH_LABEL(MOV) {
 	SET_REGISTER_FAST(OP_A, REG(OP_D));
@@ -736,8 +704,6 @@ DISPATCH_LABEL(RFE) {
 }
 
 #undef DISPATCH_CALL
-#undef ARITH_RIGHT
-#undef ARITH_LEFT
 #undef KVALUE
 #undef OP_D
 #undef OP_C

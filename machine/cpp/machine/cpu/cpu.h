@@ -270,7 +270,6 @@ private:
 	GrantAdmission admitGrant(const Thread&, int remainingCycles);
 	struct ScalarWindow;
 	void publishScalarFrontier(const ScalarWindow& window, const u32* ip, int budget);
-	static u8 singleStepOp(const PreparedCode& code, u32 index, u8 op);
 	template <bool Instrumented>
 	RunResult runLoop(int instructionBudget);
 	// Ordinary CALL arguments borrow frame slots by index so backing growth can
@@ -334,10 +333,9 @@ private:
 	void retireDeadRamCode();
 	PreparedCode& codeForFrame(CallFrame& frame);
 	PreparedCode& codeForFunction(Blua32ExecutionImage& image, Value function);
-	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse);
+	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index);
 	CallResultPlacement callReceiver(CallFrame& caller, PreparedCode& code, u32 resume);
 	u32 refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index);
-	u8 selectDispatchOp(Blua32ExecutionImage& image, PreparedCode& code, u32 index, u32 pc, u32 word, bool fuse);
 	void refreshCodeWords(PreparedCode& code, u32 first, u32 end);
 	void refreshAllCode(Blua32ExecutionImage& image);
 	void invalidateRamCode(u32 address, u32 end);

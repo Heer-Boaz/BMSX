@@ -1,7 +1,7 @@
 import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import {
 	BC_ARITH_FIRST_KV, BC_ARITH_FIRST_VV, BC_COMPARE_EXPECTED, BC_COMPARE_FIRST_KV, BC_COMPARE_FIRST_VK,
-	BC_COMPARE_FIRST_VV, BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST,
+	BC_COMPARE_FIRST_VV, BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_COUNT, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST,
 	BC_STORE_FIRST, BC_OPERATION, Bc,
 } from '../../../spec/blua32/bytecode';
 import {
@@ -9,7 +9,7 @@ import {
 	LUA_FAULT_REASON_GLOBAL_DEFINED, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cop0FieldImplemented, COP0_EXEC,
 } from '../../../spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionC, instructionB, instructionD, instructionJ } from '../../../spec/blua32/instruction_format';
-import { luaShiftLeft, luaShiftRight, NumericOrder } from '../../../spec/blua32/numeric';
+import { NumericOrder } from '../../../spec/blua32/numeric';
 import { OpCode } from '../../../spec/blua32/opcode';
 import { ValueTag, valuePayload, valueFromTag, valueTag, type Value, tableKeyIsGcIdentity } from '../../../spec/blua32/value';
 import type { CPU, InstructionObserverBinding } from '../cpu';
@@ -20,21 +20,20 @@ import * as Upvalue from '../frames/upvalue';
 import type { GlobalBank } from '../global_bank';
 import {
 	DispatchOp, arithmeticOperation, type PreparedCode, DISPATCH_CYCLES,
-	preparedWordCycles,
 } from '../image/execution_image';
 import { TableLookupStatus } from '../values/table';
 import {
 	valueBuiltinFunction, valueString, isNil, valueInteger, valueIsNumber, compareNumbers, valuesEqual,
 	valueToInteger,
 } from '../values/value';
-import { wordOperand, valueAdd, valueArithmetic, valueUnaryMath, integerOperand } from '../values/value_arithmetic';
+import { wordOperand, valueArithmetic, valueUnaryMath } from '../values/value_arithmetic';
 import type { ValueSlots } from '../values/value_slots';
 import { executeClosure, executeCall, executeReturn, executeVararg, enterLuaCall, leaveLuaCall } from './calls';
 import { closeJump, registerClosingSlot } from './close';
 import { executeDeferredComparison, executeArithmetic } from './comparison';
 import { executeConcat, executeConcatRange } from './concat';
 import { executeControlWrite } from './control';
-import { refreshWord, stepTableIterator, singleStepOp, publishScalarFrontier } from './dispatch';
+import { refreshWord, stepTableIterator, publishScalarFrontier } from './dispatch';
 import { executeMemoryLoad, executeMemoryStore, executeWordStores } from './memory';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import {
@@ -141,7 +140,6 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 			pc = nextPc; nextPc = (pc + INSTRUCTION_BYTES) >>> 0;
 			const index = (pc - base) >>> 2;
 			let word = words[index], op = word & 0xff;
-			if (singleStep) op = singleStepOp(code, index, op);
 			let a = (word >>> 8) & 0xff;
 			cpu.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
 			for (;;) {
@@ -383,7 +381,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 
 				case DispatchOp.Refresh:
 					// The word was never prepared or its guest word changed.
-					if (!refreshWord(cpu, image, code, index, !singleStep)) {
+					if (!refreshWord(cpu, image, code, index)) {
 						publishScalarFrontier(cpu, frame, previousPc, pc);
 						pending = false;
 						cpu.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
@@ -391,44 +389,21 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					}
 					// A Refresh word carries no operands: reload them with the prepared word.
 					word = words[index]; op = word & 0xff; a = (word >>> 8) & 0xff;
-					if (singleStep) op = singleStepOp(code, index, op);
 					cpu.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
 					continue;
 				case DispatchOp.Observe:
+				case DispatchOp.ObserveFault: {
+					const guest = code.sourceBytes[code.sourceByteOffset + index * INSTRUCTION_BYTES];
+					op = op === DispatchOp.Observe ? guest
+						: guest < BC_COUNT ? DispatchOp.InvalidImageOperand : DispatchOp.ReservedInstruction;
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 					observer!.observe(image.executionDomainId, pc, registers);
-					op = code.base[index] & 0xff;
 					cpu.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
 					keep = false; continue;
-				case DispatchOp.InvalidImageOperand:
-					cpu.instructionBudgetRemaining -= preparedWordCycles(code, index);
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				case DispatchOp.FusedShlBxor: case DispatchOp.FusedShrBxor: case DispatchOp.FusedAddShl: {
-					const add = op === DispatchOp.FusedAddShl, first = code.base[index] & 0xff;
-					cpu.instructionBudgetRemaining -= BC_CYCLES[first];
-					const left = arithmeticLeft(registers, code, first, word), right = arithmeticRight(registers, code, first, word);
-					if (!valueIsNumber(left) || !valueIsNumber(right)) {
-						// The successor then dispatches on its own.
-						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						executeArithmetic(cpu, frame, arithmeticOperation(first), a, left, right); return;
-					}
-					registers.set(a, add ? valueAdd(left, right) : valueInteger(op === DispatchOp.FusedShlBxor
-						? luaShiftLeft(integerOperand(left), integerOperand(right)) : luaShiftRight(integerOperand(left), integerOperand(right))));
-					// The successor is prepared and executes as part of this dispatch.
-					const second = code.base[index + 1], secondOp = second & 0xff;
-					pc = nextPc; nextPc = (pc + INSTRUCTION_BYTES) >>> 0; pending = true;
-					cpu.instructionBudgetRemaining -= BC_CYCLES[secondOp];
-					const secondLeft = arithmeticLeft(registers, code, secondOp, second);
-					const secondRight = arithmeticRight(registers, code, secondOp, second);
-					const destination = (second >>> 8) & 0xff;
-					if (!valueIsNumber(secondLeft) || !valueIsNumber(secondRight)) {
-						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						executeArithmetic(cpu, frame, arithmeticOperation(secondOp), destination, secondLeft, secondRight); return;
-					}
-					const x = integerOperand(secondLeft), y = integerOperand(secondRight);
-					registers.setInteger(destination, add ? luaShiftLeft(x, y) : x ^ y);
-					break;
 				}
+				case DispatchOp.InvalidImageOperand:
+					cpu.instructionBudgetRemaining -= BC_CYCLES[code.sourceBytes[code.sourceByteOffset + index * INSTRUCTION_BYTES]];
+					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				default:
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 					return executeBoundary(cpu, frame, code, word, op, a);

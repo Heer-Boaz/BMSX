@@ -29,21 +29,13 @@ const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc) {
 	return nullptr;
 }
 
-u8 PreparedCode::cycles(u32 index) const {
-	const u8 op = instructionOp(base[index]);
-	if (op < BC_COUNT) return BC_CYCLES[op];
-	if (op == dispatchByte(DispatchOp::ReservedInstruction)) return 0;
-	return BC_CYCLES[source[index * INSTRUCTION_BYTES]];
-}
-
 std::unique_ptr<PreparedCode> PreparedCode::create(u32 functionAddress, const FunctionEntry& entry,
 	const Value* constants, u32 poolCell, i32 version, const u8* source) {
 	auto code = std::make_unique<PreparedCode>(PreparedCode{
 		functionAddress, entry.codeAddress, entry.codeAddress + entry.codeByteCount, entry,
-		entry.registerCapacity(), constants, poolCell, version, source, {}, {},
+		entry.registerCapacity(), constants, poolCell, version, source, {},
 	});
 	const u32 length = code->length();
-	code->base = std::make_unique<u32[]>(length);
 	code->words = std::make_unique<u32[]>(length);
 	std::fill_n(code->words.get(), length, u32{dispatchByte(DispatchOp::Refresh)});
 	return code;

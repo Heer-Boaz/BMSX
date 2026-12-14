@@ -41,33 +41,13 @@ enum class DispatchOp : u8 {
 	Refresh = BC_COUNT,
 	ReservedInstruction = Refresh + 1,
 	InvalidImageOperand = Refresh + 2,
-	FusedShlBxor = Refresh + 3,
-	FusedAddShl = Refresh + 4,
-	FusedShrBxor = Refresh + 5,
-	Observe = Refresh + 6,
-	Count = Refresh + 7,
+	Observe = Refresh + 3,
+	ObserveFault = Refresh + 4,
+	Count = Refresh + 5,
 };
 inline constexpr size_t DISPATCH_OP_COUNT = static_cast<size_t>(DispatchOp::Count);
 constexpr u8 dispatchByte(DispatchOp op) { return static_cast<u8>(op); }
 constexpr u32 withDispatchOp(u32 word, u8 op) { return (word & ~0xffu) | op; }
-
-enum class FusionFirst : u8 { None, Shl, Add, Shr };
-
-constexpr bool bcIsArithmetic(u8 bc) { return bc >= BC_ARITH_FIRST_VK && bc < BC_ARITH_FIRST_VV + BC_ARITH_COUNT; }
-
-// Semantic operation of an executable opcode (BC_OPERATION covers every row).
-inline OpCode arithmeticOperation(u8 bc) { return BC_OPERATION[bc]; }
-
-// First instruction of a fused pair: SHL;BXOR, ADD;SHL and SHR;BXOR.
-inline FusionFirst fusionFirst(u8 bc) {
-	if (!bcIsArithmetic(bc)) return FusionFirst::None;
-	switch (BC_OPERATION[bc]) {
-		case OpCode::SHL: return FusionFirst::Shl;
-		case OpCode::ADD: return FusionFirst::Add;
-		case OpCode::SHR: return FusionFirst::Shr;
-		default: return FusionFirst::None;
-	}
-}
 
 /** One published function's code, prepared once for direct dispatch (lj_bcread.c bcread_bytecode). */
 struct PreparedCode {
@@ -82,18 +62,14 @@ struct PreparedCode {
 	i32 version;
 	// Guest source of the words: ROM storage or the RAM array.
 	const u8* source;
-	// Verified executable words. The op byte names a fault when verification failed.
-	std::unique_ptr<u32[]> base;
-	// Dispatch copy: the op byte selects Refresh, fusion or observation.
+	// One dispatch word per guest instruction. Preparation changes only
+	// the opcode; the watched source retains the original byte.
 	std::unique_ptr<u32[]> words;
 	u32 length() const { return (endPc - firstPc) / INSTRUCTION_BYTES; }
 	u32 index(u32 pc) const { return (pc - firstPc) / INSTRUCTION_BYTES; }
 	u32 pcOf(const u32* word) const { return firstPc + static_cast<u32>(word - words.get()) * INSTRUCTION_BYTES; }
 	bool admits(u32 pc) const { return (pc & (INSTRUCTION_BYTES - 1u)) == 0u && pc - firstPc < endPc - firstPc; }
 	void setDispatchOp(u32 index, u8 op) { words[index] = withDispatchOp(words[index], op); }
-	// Issue tariff of a prepared word. A word that failed verification keeps
-	// the tariff of its guest opcode; an unassigned opcode costs nothing.
-	u8 cycles(u32 index) const;
 	static std::unique_ptr<PreparedCode> create(u32 functionAddress, const FunctionEntry& entry,
 		const Value* constants, u32 poolCell, i32 version, const u8* source);
 };

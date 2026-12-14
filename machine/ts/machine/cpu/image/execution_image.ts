@@ -38,28 +38,14 @@ export const enum DispatchOp {
 	Refresh = BC_COUNT,
 	ReservedInstruction = Refresh + 1,
 	InvalidImageOperand = Refresh + 2,
-	FusedShlBxor = Refresh + 3,
-	FusedAddShl = Refresh + 4,
-	FusedShrBxor = Refresh + 5,
-	Observe = Refresh + 6,
-	Count = Refresh + 7,
+	Observe = Refresh + 3,
+	ObserveFault = Refresh + 4,
+	Count = Refresh + 5,
 }
-
-export const enum FusionFirst { None, Shl, Add, Shr }
 
 /** Semantic operation of an arithmetic opcode (any operand kind), else -1. */
 export function arithmeticOperation(bc: number): number {
 	return bc >= BC_ARITH_FIRST_VK && bc < BC_ARITH_FIRST_VV + BC_ARITH_COUNT ? BC_ARITH_OPERATIONS[(bc - BC_ARITH_FIRST_VK) % BC_ARITH_COUNT] : -1;
-}
-
-/** First instruction of a fused pair: SHL;BXOR, ADD;SHL and SHR;BXOR. */
-export function fusionFirst(bc: number): FusionFirst {
-	switch (arithmeticOperation(bc)) {
-		case OpCode.SHL: return FusionFirst.Shl;
-		case OpCode.ADD: return FusionFirst.Add;
-		case OpCode.SHR: return FusionFirst.Shr;
-		default: return FusionFirst.None;
-	}
 }
 
 // Internal handlers bill the guest opcode they execute themselves.
@@ -86,9 +72,7 @@ export type PreparedCode = {
 	// Guest source of the words: ROM storage or the RAM array.
 	readonly sourceBytes: Uint8Array;
 	readonly sourceByteOffset: number;
-	// Verified executable words. The op byte names a fault when verification failed.
-	readonly base: Uint32Array;
-	// Dispatch copy: the op byte selects Refresh, fusion or observation.
+	// One dispatch word per guest instruction. The source retains the original opcode.
 	readonly words: Uint32Array;
 };
 
@@ -274,7 +258,7 @@ export function createPreparedCode(functionAddress: number, firstPc: number, end
 		functionAddress, firstPc, endPc, numParams, maxStack, flags,
 		capacity: functionRegisterCapacity(numParams, maxStack),
 		constantBase, constantCount, constSlots, poolCell, lane, sourceBytes, sourceByteOffset,
-		base: new Uint32Array(length), words,
+		words,
 	};
 }
 
@@ -373,18 +357,6 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
 	return extent > code.capacity ? invalid : word;
 }
-
-/**
- * Issue tariff of a prepared word. A word that failed verification keeps
- * the tariff of its guest opcode; an unassigned opcode costs nothing.
- */
-export function preparedWordCycles(code: PreparedCode, index: number): number {
-	const op = instructionOp(code.base[index]);
-	if (op < BC_COUNT) return BC_CYCLES[op];
-	if (op === DispatchOp.ReservedInstruction) return 0;
-	return BC_CYCLES[code.sourceBytes[code.sourceByteOffset + index * INSTRUCTION_BYTES]];
-}
-
 
 /**
  * A published image: views of its validated ROM tables. Constants and

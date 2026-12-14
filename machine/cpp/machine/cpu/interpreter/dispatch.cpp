@@ -25,7 +25,7 @@ namespace bmsx {
 // Prepare one word for dispatch: verify the guest word against its function,
 // then select its dispatch op. Fails when the word's source is no longer
 // backed: unpublished ROM or RAM beyond the bus end.
-bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse) {
+bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index) {
 	const u32 pc = code.firstPc + index * INSTRUCTION_BYTES;
 	if (code.version >= 0) {
 		if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
@@ -35,27 +35,11 @@ bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index
 		m_memory.ramWriteWatches().armWord(offset >> MAPPED_PAGE_BYTE_SHIFT, (offset & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	}
 	const u32 word = verifyInstructionWord(image, code, readLE32(code.source + index * INSTRUCTION_BYTES), pc);
-	code.base[index] = word;
-	code.words[index] = withDispatchOp(word, selectDispatchOp(image, code, index, pc, word, fuse));
-	return true;
-}
-
-u8 CPU::selectDispatchOp(Blua32ExecutionImage& image, PreparedCode& code, u32 index, u32 pc, u32 word, bool fuse) {
-	const u8 op = instructionOp(word);
 	const auto& observed = m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)];
-	if (observed.contains(pc)) return dispatchByte(DispatchOp::Observe);
-	if (op >= BC_COUNT) return op;
-	const FusionFirst first = fusionFirst(op);
-	if (!fuse || first == FusionFirst::None || index + 1u >= code.length() || observed.contains(pc + INSTRUCTION_BYTES)) return op;
-	if (instructionOp(code.words[index + 1u]) == dispatchByte(DispatchOp::Refresh) && !refreshWord(image, code, index + 1u, false)) return op;
-	const u8 successor = instructionOp(code.base[index + 1u]);
-	if (!bcIsArithmetic(successor)) return op;
-	const OpCode second = arithmeticOperation(successor);
-	switch (first) {
-		case FusionFirst::Shl: return second == OpCode::BXOR ? dispatchByte(DispatchOp::FusedShlBxor) : op;
-		case FusionFirst::Add: return second == OpCode::SHL ? dispatchByte(DispatchOp::FusedAddShl) : op;
-		default: return second == OpCode::BXOR ? dispatchByte(DispatchOp::FusedShrBxor) : op;
-	}
+	code.words[index] = observed.contains(pc)
+		? withDispatchOp(word, dispatchByte(instructionOp(word) < BC_COUNT ? DispatchOp::Observe : DispatchOp::ObserveFault))
+		: word;
+	return true;
 }
 
 // The CALL word was not prepared: its function's code was prepared again or
@@ -63,8 +47,8 @@ u8 CPU::selectDispatchOp(Blua32ExecutionImage& image, PreparedCode& code, u32 in
 // A word that is no longer backed selects no results; the caller's next
 // fetch reports that fault.
 BMSX_NOINLINE u32 CPU::refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index) {
-	if (!refreshWord(*caller.executionImage, code, index, false)) return instructionABC(0u, 0u, 0u, static_cast<u32>(encodeFixedValueCount(0)));
-	return code.base[index];
+	if (!refreshWord(*caller.executionImage, code, index)) return instructionABC(0u, 0u, 0u, static_cast<u32>(encodeFixedValueCount(0)));
+	return code.words[index];
 }
 
 void CPU::skipNextInstruction(CallFrame& frame) {
@@ -164,12 +148,6 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 	else if (window.runSource) lastPc = code->pcOf(window.runSource);
 	m_currentInstructionPc = lastPc;
 	frame.setPc(code->pcOf(ip));
-}
-
-// Instruction observation executes each guest word as itself: preserve only
-// pending preparation and observation points.
-inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
-	return op == dispatchByte(DispatchOp::Observe) || op == dispatchByte(DispatchOp::Refresh) ? op : instructionOp(code.base[index]);
 }
 
 // ============================================================================
@@ -541,7 +519,6 @@ dispatch_word: __attribute__((unused));
 				word = *ip++;
 				op = instructionOp(word);
 				if constexpr (Instrumented) {
-					op = singleStepOp(*code, WORD_INDEX, op);
 					m_currentInstructionPc = lastPc = CURRENT_PC;
 					frame->setPc(PC_OF(ip));
 				}

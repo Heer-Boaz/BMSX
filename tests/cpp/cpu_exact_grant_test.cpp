@@ -105,8 +105,9 @@ void exactGrantSweep() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeAD(image.text, 0, Bc::KSMI, 0, 1);
-	writeAD(image.text, 1, Bc::MOV, 1, 0);
-	writeAD(image.text, 2, Bc::MOV, 2, 0);
+	// An offer can end between ADD and SHL, even in the scalar loop.
+	writeABC(image.text, 1, Bc::ADDVV, 1, 0, 0);
+	writeABC(image.text, 2, Bc::SHLVV, 2, 1, 0);
 	writeABC(image.text, 3, Bc::NEWT, 3, 4, 3);
 	writeABC(image.text, 4, Bc::STU32, 5, 4, 0);
 	writeAJ(image.text, 5, Bc::JMP, 0, -6);
@@ -115,7 +116,7 @@ void exactGrantSweep() {
 		{.firstWord = 6, .wordCount = 1, .maxStack = 1}};
 	image.irqFunctionIndex = 1;
 	const std::array<int, 6> charges{
-		BC_CYCLES[u8(Bc::KSMI)], BC_CYCLES[u8(Bc::MOV)], BC_CYCLES[u8(Bc::MOV)],
+		BC_CYCLES[u8(Bc::KSMI)], BC_CYCLES[u8(Bc::ADDVV)], BC_CYCLES[u8(Bc::SHLVV)],
 		BC_CYCLES[u8(Bc::NEWT)], BC_CYCLES[u8(Bc::STU32)], BC_CYCLES[u8(Bc::JMP)]};
 	for (int grant = 1; grant <= 64; ++grant) {
 		Machine normal(image, false, bssByteCount), scalar(image, true, bssByteCount);
@@ -137,7 +138,7 @@ void exactGrantSweep() {
 			require(cpu.readFramePc(0) == expectedPc && frame.top() == 6,
 				"the published continuation and live register extent belong to the completed group");
 			for (int reg = 0; reg < 3; ++reg)
-				require(frame.registers.get(reg) == (completed > reg ? valueInteger(1) : valueNil()),
+				require(frame.registers.get(reg) == (completed > reg ? valueInteger(1 << reg) : valueNil()),
 					"the initialization prefix writes only admitted registers");
 			const unsigned allocations = (completed + 2) / 6;
 			require(test::allocatedObjectRecords(cpu) - startCount == allocations,
