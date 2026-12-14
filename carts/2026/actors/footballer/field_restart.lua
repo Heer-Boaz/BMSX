@@ -198,14 +198,11 @@ local register<const> = function()
 			turn_to_target={entering_state=turn_to_target,update=turn_to_target},
 			strike=free_kick.strike,
 			follow = {
-				timelines = { kick_pose = { autoplay = false, on_finished = '/recover' } },
-				entering_state = function(self)
-					self.timelines:play('kick_pose', clips.restart)
-					self:publish_pose()
-				end,
-				update = function(self)
-					if self.timelines:advance('kick_pose').playing then self:publish_pose() end
-				end,
+				timelines = { kick_pose = {
+					def = clips.restart,
+					on_finished = '/recover',
+				} },
+				update = function(self) self.timelines:advance('kick_pose') end,
 				exiting_state = pose.clear,
 			},
 			recover={entering_state=recover,update=resume},

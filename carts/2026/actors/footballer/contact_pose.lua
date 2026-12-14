@@ -1,32 +1,28 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 
--- All contact states play on one physical channel per footballer. The
--- flight, not the last drawing, determines when an airborne move ends.
-local compile<const> = function(poses, publish, arc)
+local sample<const> = function(player, pose, motion, evaluation)
+	if motion.arc then player.draw_z = motion.arc[evaluation.frame + 1] end
+	if motion.publish then motion.publish(player, pose, evaluation.frame)
+	else player.action = pose end
+end
+
+-- The flight, not the last drawing, determines when an airborne move ends.
+local definition<const> = function(poses, publish, arc)
 	local frames<const> = timeline.build_frame_sequence(poses)
-	local count<const> = arc and #arc or #frames
-	local last<const> = #frames
-	for i = last + 1, count do frames[i] = frames[last] end
-	return { frame_count = count, params = { frames = frames, arc = arc, publish = publish } }
-end
-
-local sample<const> = function(self, tick, clip)
-	local pose<const> = clip.frames[tick + 1]
-	if clip.arc then self.draw_z = clip.arc[tick + 1] end
-	if clip.publish then clip.publish(self, pose, tick)
-	else self.action = pose end
-end
-
-local advance<const> = function(self)
-	self.timelines:advance('contact')
-end
-
-local channel<const> = function(duration)
+	if arc then
+		local last<const> = #frames
+		for i = last + 1, #arc do frames[i] = frames[last] end
+		for i = last, #arc + 1, -1 do frames[i] = nil end
+	end
 	return {
-		autoplay = false,
-		def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(duration), apply = sample },
+		phase = 'physical', clock_source = clock.manual,
+		frames = frames, apply = sample, params = { arc = arc, publish = publish },
 	}
 end
 
-return { compile = compile, channel = channel, advance = advance }
+local advance<const> = function(player)
+	player.timelines:advance('contact')
+end
+
+return { definition = definition, advance = advance }

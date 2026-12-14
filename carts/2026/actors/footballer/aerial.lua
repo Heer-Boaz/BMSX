@@ -59,31 +59,40 @@ local takeoff<const> = function(self)
 	self.air_dx, self.air_dy = geo.vector(self.target, self.dribble + self.boost)
 end
 
+local heel_west<const>, heel_east<const> = { params = 0 }, { params = 6 }
+local scissors_west<const>, scissors_east<const> = { params = -16 }, { params = 16 }
+local heel_direction<const> = function(self)
+	return self.facing > 64 and self.facing < 192 and heel_west or heel_east
+end
+local scissors_direction<const> = function(self)
+	return self.facing > 64 and self.facing < 192 and scissors_west or scissors_east
+end
+
 local state<const> = {
 	initial = '/aerial/short_volley',
 	update = function(self) self.timelines:advance('kick_pose') end,
 	exiting_state = pose.clear,
 	states = {
 		short_volley = {
-			timelines = { kick_pose = { play_options = clips.short_windup, on_finished = '/aerial/short_follow' } },
+			timelines = { kick_pose = { def = clips.short_windup, on_finished = '/aerial/short_follow' } },
 		},
 		short_follow = {
 			entering_state = function(self) release(self, 0, 54, 0x2a0000) end,
-			timelines = { kick_pose = { play_options = clips.short_follow, on_finished = '/ready' } },
+			timelines = { kick_pose = { def = clips.short_follow, on_finished = '/ready' } },
 		},
 		long_volley = {
-			timelines = { kick_pose = { play_options = clips.long_windup, on_finished = '/aerial/long_follow' } },
+			timelines = { kick_pose = { def = clips.long_windup, on_finished = '/aerial/long_follow' } },
 		},
 		long_follow = {
 			entering_state = function(self) release(self, 0, 54, 0x2a0000) end,
-			timelines = { kick_pose = { play_options = clips.long_follow, on_finished = '/ready' } },
+			timelines = { kick_pose = { def = clips.long_follow, on_finished = '/ready' } },
 		},
 		header = {
 			entering_state = function(self)
 				lock_ball(self)
 				takeoff(self)
 			end,
-			timelines = { kick_pose = { play_options = clips.header, on_finished = '/ready' } },
+			timelines = { kick_pose = { def = clips.header, on_finished = '/ready' } },
 		},
 		falling_volley = {
 			entering_state = function(self)
@@ -91,37 +100,37 @@ local state<const> = {
 				local ball<const> = self.scene.members.match.ball
 				ball.vx, ball.vy = 0, 0
 			end,
-			timelines = { kick_pose = { play_options = clips.falling_windup, on_finished = '/aerial/falling_follow' } },
+			timelines = { kick_pose = { def = clips.falling_windup, on_finished = '/aerial/falling_follow' } },
 		},
 		falling_follow = {
 			entering_state = function(self) release(self, 0xc0, 63, 0x1e0000) end,
-			timelines = { kick_pose = { play_options = clips.falling_follow, on_finished = '/aerial/fall' } },
+			timelines = { kick_pose = { def = clips.falling_follow, on_finished = '/aerial/fall' } },
 			exiting_state = pose.clear,
 		},
 		fall = {
 			entering_state = takeoff,
-			timelines = { kick_pose = { play_options = clips.falling, on_finished = '/aerial/get_up' } },
+			timelines = { kick_pose = { def = clips.falling, on_finished = '/aerial/get_up' } },
 		},
 		get_up = {
 			entering_state = pose.clear,
-			timelines = { kick_pose = { play_options = clips.get_up, on_finished = '/ready' } },
+			timelines = { kick_pose = { def = clips.get_up, on_finished = '/ready' } },
 		},
 		overhead = {
 			entering_state = lock_ball,
-			timelines = { kick_pose = { play_options = clips.overhead_windup, on_finished = '/aerial/bicycle' } },
+			timelines = { kick_pose = { def = clips.overhead_windup, on_finished = '/aerial/bicycle' } },
 			exiting_state = pose.clear,
 		},
 		bicycle = {
 			entering_state = function(self) self.air_dx, self.air_dy = geo.vector(self.target, 24) end,
-			timelines = { kick_pose = { play_options = clips.overhead, on_finished = '/aerial/overhead_recovery' } },
+			timelines = { kick_pose = { def = clips.overhead, on_finished = '/aerial/overhead_recovery' } },
 		},
 		overhead_recovery = {
 			entering_state = pose.clear,
-			timelines = { kick_pose = { play_options = clips.overhead_recovery, on_finished = '/ready' } },
+			timelines = { kick_pose = { def = clips.overhead_recovery, on_finished = '/ready' } },
 		},
 		turning_volley = {
 			entering_state = lock_ball,
-			timelines = { kick_pose = { play_options = clips.turning_windup, on_finished = '/aerial/turn' } },
+			timelines = { kick_pose = { def = clips.turning_windup, on_finished = '/aerial/turn' } },
 			exiting_state = pose.clear,
 		},
 		turn = {
@@ -129,7 +138,7 @@ local state<const> = {
 				release(self, 0xc0, 63, 0x1e0000)
 				takeoff(self)
 			end,
-			timelines = { kick_pose = { play_options = clips.turning, on_finished = '/aerial/get_up' } },
+			timelines = { kick_pose = { def = clips.turning, on_finished = '/aerial/get_up' } },
 		},
 		twisting_volley = {
 			entering_state = function(self)
@@ -137,7 +146,7 @@ local state<const> = {
 				if ((self.target - half + 64) & 255) >= 128 then half = half + 128 end
 				self.facing = half & 255
 			end,
-			timelines = { kick_pose = { play_options = clips.twisting_windup, on_finished = '/aerial/twist' } },
+			timelines = { kick_pose = { def = clips.twisting_windup, on_finished = '/aerial/twist' } },
 			exiting_state = pose.clear,
 		},
 		twist = {
@@ -145,43 +154,47 @@ local state<const> = {
 				lock_ball(self)
 				takeoff(self)
 			end,
-			timelines = { kick_pose = { play_options = clips.twisting, on_finished = '/aerial/get_up' } },
+			timelines = { kick_pose = { def = clips.twisting, on_finished = '/aerial/get_up' } },
 		},
 		heel_volley = {
 			entering_state = function(self)
 				align_boot(self)
-				local west<const> = self.facing > 64 and self.facing < 192
-				self.timelines:play('kick_pose', west and clips.heel_west or clips.heel_east)
 			end,
-			timelines = { kick_pose = { autoplay = false, on_finished = '/aerial/heel_follow' } },
+			timelines = { kick_pose = {
+				def = clips.heel_windup, play_options = heel_direction,
+				on_finished = '/aerial/heel_follow',
+			} },
 		},
 		heel_follow = {
 			entering_state = function(self)
 				release(self, 0x80, 63, 0x200000)
-				local west<const> = self.facing > 64 and self.facing < 192
-				self.timelines:play('kick_pose', west and clips.heel_west_follow or clips.heel_east_follow)
 			end,
-			timelines = { kick_pose = { autoplay = false, on_finished = '/aerial/knee_recovery' } },
+			timelines = { kick_pose = {
+				def = clips.heel_follow, play_options = heel_direction,
+				on_finished = '/aerial/knee_recovery',
+			} },
 		},
 		knee_recovery = {
-			timelines = { kick_pose = { play_options = clips.knee_recovery, on_finished = '/ready' } },
+			timelines = { kick_pose = { def = clips.knee_recovery, on_finished = '/ready' } },
 		},
 		scissors = {
 			entering_state = function(self)
 				align_boot(self)
-				local west<const> = self.facing > 64 and self.facing < 192
-				self.timelines:play('kick_pose', west and clips.scissors_west or clips.scissors_east)
 			end,
-			timelines = { kick_pose = { autoplay = false, on_finished = '/aerial/scissors_follow' } },
+			timelines = { kick_pose = {
+				def = clips.scissors_windup, play_options = scissors_direction,
+				on_finished = '/aerial/scissors_follow',
+			} },
 		},
 		scissors_follow = {
 			entering_state = function(self)
 				local match<const> = self.scene.members.match
 				if match.owner == self then kick.launch(match, self, self.target, 63, 0x1e0000) end
-				local west<const> = self.facing > 64 and self.facing < 192
-				self.timelines:play('kick_pose', west and clips.scissors_west_follow or clips.scissors_east_follow)
 			end,
-			timelines = { kick_pose = { autoplay = false, on_finished = '/ready' } },
+			timelines = { kick_pose = {
+				def = clips.scissors_follow, play_options = scissors_direction,
+				on_finished = '/ready',
+			} },
 		},
 	},
 }

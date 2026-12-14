@@ -72,11 +72,14 @@ return {
 		brake = {
 			listen = { advance_flag = advance_flag },
 			timelines = {
-				draw_brake = { def = clips.brake, autoplay = false, on_finished = '/opponent_select/coast' },
+				draw_brake = {
+					def = clips.brake,
+					play_options = function(self) return self.result.dwell == 2 and clips.full_step or nil end,
+					on_finished = '/opponent_select/coast',
+				},
 			},
 			entering_state = function(self)
 				sound.play(0x5f)
-				self.timelines:play('draw_brake', self.result.dwell == 2 and clips.full_step or nil)
 			end,
 			update = function(self)
 				self.result.marker = self.result.cursor

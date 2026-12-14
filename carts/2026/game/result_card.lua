@@ -30,17 +30,16 @@ local begin<const> = function(match)
 			card.panels[row+1]={pad=pad,expression=lost and 'loss' or 'win'}
 		end
 	end
-	match.timelines:play('result_card', #card.panels == 1 and clips.solo or clips.pair)
+	return #card.panels == 1 and clips.solo or clips.pair
 end
 
 local register_states<const> = function(states)
 	states.qualified = {
-		entering_state = begin,
 		listen = { round_clear = round_clear },
 		timelines = {
 			result_card = {
 				def = clips.results,
-				autoplay = false,
+				play_options = begin,
 				on_finished = function(self)
 					self:emit('cup.qualified', self)
 					if progression.get(self, 'champion') then return '/champion' end

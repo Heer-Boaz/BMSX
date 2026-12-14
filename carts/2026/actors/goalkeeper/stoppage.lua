@@ -29,17 +29,15 @@ local waiting<const> = function(stance,action)
 		self.gesture,self.movement=0,stance
 		self.timelines:play('pause'):set_frame_count(30+(rng(self.scene.members.match)&31))
 	end
-	local choose<const> = function(self)
-		if rng(self.scene.members.match)&3==0 then return action end
-		pause(self)
-	end
 	return {
 		entering_state=pause,
 		update=during_break(function(self)
 			self.movement=stance
-			self.timelines:advance('pause')
+			if self.timelines:advance('pause').playing then return end
+			if rng(self.scene.members.match)&3==0 then return action end
+			pause(self)
 		end),
-		timelines={pause={autoplay=false,on_finished=choose}},
+		exiting_state=function(self) self.timelines:stop('pause') end,
 	}
 end
 

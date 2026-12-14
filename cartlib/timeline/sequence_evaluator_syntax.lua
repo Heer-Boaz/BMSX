@@ -1,8 +1,7 @@
 module<const>
 
--- Admission-only lowering for stable nested-clip traversal. Each generated
--- factory captures one published active snapshot into direct child references;
--- steady playback therefore pays no array indexing or loop control per clip.
+-- Each width has one shared runner. The caller retains the active snapshot;
+-- a membership change never allocates a closure.
 local syntax_factory<const> = lua_compiler.syntax_factory
 
 local sequence_evaluator_syntax<const> = {}
@@ -22,12 +21,11 @@ local symbol_owner<const> = generated_symbol('owner')
 local symbol_previous_time_ms<const> = generated_symbol('previous_time_ms')
 local symbol_time_ms<const> = generated_symbol('time_ms')
 
-function sequence_evaluator_syntax.build_active_runner_factory(count)
-	local factory_body<const> = {}
+function sequence_evaluator_syntax.build_active_runner(count)
 	local runner_body<const> = {}
 	for index = 1, count do
 		local entry_symbol<const> = generated_symbol('entry')
-		factory_body[#factory_body + 1] = local_statement(
+		runner_body[#runner_body + 1] = local_statement(
 			entry_symbol,
 			index_expression(symbol_entries, numeric_literal(index)),
 			true
@@ -42,19 +40,11 @@ function sequence_evaluator_syntax.build_active_runner_factory(count)
 			}
 		))
 	end
-	factory_body[#factory_body + 1] = return_statement({
-		function_expression(
-			{
-				symbol_owner,
-				symbol_previous_time_ms,
-				symbol_time_ms,
-			},
-			block(runner_body)
-		),
-	})
 	return syntax_factory.chunk(block({
 		return_statement({
-			function_expression({ symbol_entries }, block(factory_body)),
+			function_expression({
+				symbol_entries, symbol_owner, symbol_previous_time_ms, symbol_time_ms,
+			}, block(runner_body)),
 		}),
 	}))
 end

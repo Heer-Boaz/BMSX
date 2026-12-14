@@ -69,7 +69,7 @@ return {
 		},
 		sink = {
 			entering_state = function(self) self.layer2, self.layer3 = 0, 0 end,
-			timelines = { celebration = { play_options = clips.sink, on_finished = '/defeated/kneel' } },
+			timelines = { celebration = { def = clips.sink, on_finished = '/defeated/kneel' } },
 			update = function(self) self.timelines:advance('celebration') end,
 		},
 		kneel = {
@@ -90,7 +90,7 @@ return {
 			end,
 		},
 		rise = {
-			timelines = { celebration = { play_options = clips.rise, on_finished = '/defeated/retreat' } },
+			timelines = { celebration = { def = clips.rise, on_finished = '/defeated/retreat' } },
 			update = function(self) self.timelines:advance('celebration') end,
 		},
 		retreat = { entering_state = leave_pitch_pose, update = retreat },

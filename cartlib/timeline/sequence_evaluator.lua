@@ -1,17 +1,12 @@
 local channel_binding<const> = require('cartlib/timeline/channel_binding')
 local clamp<const> = require('cartlib/util/clamp')
-local timeline_module<const> = require('cartlib/timeline/timeline')
 local timeline_playback<const> = require('cartlib/timeline/playback')
 local timeline_track_evaluator<const> = require('cartlib/timeline/track_evaluator')
-local timeline<const> = timeline_module.timeline
 local evaluation_flag<const> = timeline_playback.evaluation_flag
 local wrapped_flag<const> = evaluation_flag.wrapped
 local initial_flag<const> = evaluation_flag.initial
 local jump_update_method<const> = timeline_playback.update_method.jump
 
--- Nested clips retain child runtime entries, resolved binding slots and active
--- interval state under their parent entry. They never become ECS systems or
--- independently ticking timeline-component entries.
 local sequence_evaluator<const> = {}
 
 local first_start_after<const> = function(clips, count, time_ms)
@@ -140,81 +135,115 @@ local clear_active_clips<const> = function(entry, owner)
 	end
 end
 
-function sequence_evaluator.init_entry(entry)
-	local sequence<const> = entry.program.subsequences
-	if sequence.clip_count == 0 then
-		entry.sequence_state = nil
-		return
+-- Only registration grows a retained vector. Preserve an already running
+-- program's contents when another definition is admitted on this transport.
+local reserve_vector<const> = function(vector, size)
+	if size == 0 then return vector end
+	if not vector then return table.create(size) end
+	local count<const> = #vector
+	for i = count + 1, size do vector[i] = false end
+	for i = count + 1, size do vector[i] = nil end
+	return vector
+end
+
+-- Each index reserves the union of the storage required at that position
+-- across admitted layouts. No child is an independently ticking transport.
+local reserve_record<const> = function(record, program, clip, records, phase)
+	if program.requires_physical and phase ~= 'physical' then
+		error('presentation timeline cannot write a physical transform')
 	end
-	local state<const> = {
-		entries = {},
-		active_entries = {},
-		active_count = 0,
-		candidate_entries = {},
-		candidate_generation = 0,
-		candidate_count = 0,
-		candidate_snapshot_current = false,
-		active_runner_factories = sequence.active_runner_factories,
-		active_runner = nil,
-		position_tree_stack = {},
-		next_boundary_index = 1,
-		play_backward = nil,
-	}
-	entry.sequence_state = state
-	for clip_index = 1, sequence.clip_count do
-		local clip<const> = sequence.clips[clip_index]
-		local child_program<const> = clip.program
-		local child_entry<const> = timeline.new(entry.id .. '/' .. clip.id, child_program)
-		child_entry.clip = clip
-		if child_program.has_evaluation_callbacks or clip.on_loop ~= nil or clip.on_turn ~= nil then
-			child_entry.evaluation_context = {}
-		end
-		if child_program.binding_count > 1 then
-			child_entry.bindings = {}
-		end
-		state.entries[clip_index] = child_entry
-		timeline_track_evaluator.init_entry(child_entry)
-		sequence_evaluator.init_entry(child_entry)
+	record.phase = phase
+	if program.has_evaluation_callbacks or (clip and (clip.on_loop or clip.on_turn)) then
+		record.evaluation_context = record.evaluation_context or table.create(0, 12)
+	end
+	if program.binding_count > 1 then record.bindings = reserve_vector(record.bindings, program.binding_count) end
+	record.output_receivers = reserve_vector(record.output_receivers, #program.output_paths)
+	record.channel_writers = reserve_vector(record.channel_writers, #program.writer_outputs)
+	timeline_track_evaluator.reserve(record, program.tracks, reserve_vector)
+	local sequence<const> = program.subsequences
+	if sequence.clip_count > 0 then
+		local state<const> = record.sequence_state or { entries = records, active_count = 0, candidate_generation = 0 }
+		state.active_entries = reserve_vector(state.active_entries, sequence.clip_count)
+		state.candidate_entries = reserve_vector(state.candidate_entries, sequence.clip_count)
+		state.position_tree_stack = reserve_vector(state.position_tree_stack, sequence.position_stack_size)
+		record.sequence_state = state
 	end
 end
 
--- Explicit definition admits static child outputs for immediate seek, without
--- invoking parameterized frame builders before a playback supplies parameters.
-function sequence_evaluator.resolve_entry(entry)
-	local sequence<const> = entry.program.subsequences
-	local state<const> = entry.sequence_state
-	for clip_index = 1, sequence.clip_count do
-		local clip<const> = sequence.clips[clip_index]
-		local child_entry<const> = state.entries[clip_index]
-		bind_child(entry, child_entry, clip)
-		if child_entry.program.frame_builder == nil then
-			channel_binding.resolve(child_entry)
-			sequence_evaluator.resolve_entry(child_entry)
-		end
+function sequence_evaluator.reserve(entry, program)
+	local layout<const> = program.layout
+	if not layout then
+		reserve_record(entry, program, nil, nil, entry.phase)
+		return
+	end
+	local records<const> = entry.records or { entry }
+	entry.records = records
+	for i = 1, #layout do
+		local node<const> = layout[i]
+		local record<const> = records[i] or {}
+		records[i] = record
+		reserve_record(record, node.program, node.clip, records, entry.phase)
 	end
 end
 
-function sequence_evaluator.bind_entry(entry, owner)
-	local sequence<const> = entry.program.subsequences
-	if sequence.clip_count == 0 then
-		return
+local initialize_record<const> = function(record, program, base)
+	record.program = program
+	record.position_ms = 0
+	record.duration_ms = program.duration_ms
+	record.last_frame = program.last_frame
+	record.ended = false
+	record.candidate_generation = nil
+	timeline_track_evaluator.init_entry(record)
+	local state<const> = record.sequence_state
+	if state then
+		state.base = base
+		state.candidate_count = 0
+		state.candidate_snapshot_current = false
+		state.active_runners = program.subsequences.active_runners
+		state.active_runner = nil
+		state.next_boundary_index = 1
+		state.play_backward = nil
 	end
-	local state<const> = entry.sequence_state
-	for clip_index = 1, sequence.clip_count do
-		local clip<const> = sequence.clips[clip_index]
-		local child_entry<const> = state.entries[clip_index]
-		bind_child(entry, child_entry, clip)
-		if clip.program.frame_builder ~= nil then
-			if child_entry.active_index ~= nil then
-				clear_child(child_entry, owner)
-				remove_active_clip(state, child_entry)
+end
+
+function sequence_evaluator.select(entry, program)
+	local previous<const> = entry.program.layout
+	local layout<const> = program.layout
+	local records<const> = entry.records
+	if previous then
+		for i = 2, #previous do
+			local record<const> = records[i]
+			record.primary_binding, record.params = nil, nil
+			local bindings<const> = record.bindings
+			if bindings then
+				for j = 1, #bindings do bindings[j] = nil end
 			end
-			child_entry:build(child_entry.params)
-			timeline_track_evaluator.init_entry(child_entry)
-			sequence_evaluator.init_entry(child_entry)
+			local output_receivers<const> = record.output_receivers
+			if output_receivers then
+				for j = 1, #output_receivers do output_receivers[j] = nil end
+			end
 		end
-		channel_binding.resolve(child_entry)
-		sequence_evaluator.bind_entry(child_entry, owner)
+	end
+	initialize_record(entry, program, 1)
+	if layout then
+		for i = 2, #layout do
+			local node<const> = layout[i]
+			local record<const> = records[i]
+			record.clip = node.clip
+			initialize_record(record, node.program, node.base)
+		end
+	end
+end
+
+function sequence_evaluator.resolve_entry(entry)
+	local layout<const> = entry.program.layout
+	if not layout then return end
+	local records<const> = entry.records
+	for i = 2, #layout do
+		local node<const> = layout[i]
+		local record<const> = records[i]
+		bind_child(records[node.parent], record, node.clip)
+		channel_binding.resolve(record)
 	end
 end
 
@@ -231,13 +260,13 @@ local bind_play_direction<const> = function(state, clip_count, backward)
 	local entries<const> = state.entries
 	if backward then
 		for index = 1, clip_count do
-			local child_entry<const> = entries[index]
+			local child_entry<const> = entries[state.base + index]
 			child_entry.play_transform = child_entry.clip.play_backward_transform
 			child_entry.active_play_transform = child_entry.clip.active_play_backward_transform
 		end
 	else
 		for index = 1, clip_count do
-			local child_entry<const> = entries[index]
+			local child_entry<const> = entries[state.base + index]
 			child_entry.play_transform = child_entry.clip.play_forward_transform
 			child_entry.active_play_transform = child_entry.clip.active_play_forward_transform
 		end
@@ -272,11 +301,7 @@ local begin_candidates<const> = function(state)
 	for index = 1, count do
 		candidate_entries[index] = active_entries[index]
 	end
-	if count == 0 then
-		state.active_runner = nil
-	else
-		state.active_runner = state.active_runner_factories[count](candidate_entries)
-	end
+	state.active_runner = state.active_runners[count]
 	state.candidate_snapshot_current = true
 	return count
 end
@@ -360,7 +385,7 @@ local evaluate_play_range<const> = function(
 			or boundary_times[boundary_index] > time_ms then
 				local active_runner<const> = state.active_runner
 				if active_runner ~= nil then
-					active_runner(owner, previous_time_ms, time_ms)
+					active_runner(state.candidate_entries, owner, previous_time_ms, time_ms)
 				end
 				return
 			end
@@ -370,7 +395,7 @@ local evaluate_play_range<const> = function(
 			or boundary_times[previous_boundary_index] <= time_ms then
 				local active_runner<const> = state.active_runner
 				if active_runner ~= nil then
-					active_runner(owner, previous_time_ms, time_ms)
+					active_runner(state.candidate_entries, owner, previous_time_ms, time_ms)
 				end
 				return
 			end
@@ -382,7 +407,7 @@ local evaluate_play_range<const> = function(
 		for clip_index = 1, sequence.clip_count do
 			local clip<const> = sequence.clips[clip_index]
 			if previous_time_ms >= clip.start_time_ms and previous_time_ms < clip.end_time_ms then
-				add_candidate(state, state.entries[clip_index])
+				add_candidate(state, state.entries[state.base + clip_index])
 			end
 		end
 	end
@@ -394,7 +419,7 @@ local evaluate_play_range<const> = function(
 		while index <= boundary_count and boundary_times[index] <= time_ms do
 			local clip_index<const> = boundary_clip_indices[index]
 			if clip_index > 0 then
-				add_candidate(state, state.entries[clip_index])
+				add_candidate(state, state.entries[state.base + clip_index])
 			end
 			index = index + 1
 		end
@@ -406,7 +431,7 @@ local evaluate_play_range<const> = function(
 		while index > 0 and boundary_times[index] > time_ms do
 			local clip_index<const> = boundary_clip_indices[index]
 			if clip_index < 0 then
-				add_candidate(state, state.entries[-clip_index])
+				add_candidate(state, state.entries[state.base - clip_index])
 			end
 			index = index - 1
 		end
@@ -577,7 +602,7 @@ local evaluate_position<const> = function(
 			stack_count = stack_count - 3
 			if low <= position_clip_count and max_end_time_ms[node_index] >= time_ms then
 				if low == high then
-					add_candidate(state, state.entries[clips_by_start[low].order])
+					add_candidate(state, state.entries[state.base + clips_by_start[low].order])
 				else
 					local middle<const> = (low + high) // 2
 					local left_node_index<const> = node_index * 2

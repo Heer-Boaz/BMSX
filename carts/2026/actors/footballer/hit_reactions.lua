@@ -132,7 +132,7 @@ local rise<const> = function(self, offset)
 	self.kick_graphic = base + offset
 end
 
-local states<const> = function(clip)
+local states<const> = function()
 	local recovery<const> = {{ hold = moves.prone_ticks, value = 0 }}
 	for i = 1, moves.rise_frames do recovery[i + 1] = { hold = moves.rise_ticks, value = i } end
 	local shove<const> = {{ hold = grapples.shove_stagger_ticks,
@@ -141,34 +141,34 @@ local states<const> = function(clip)
 		pending = { update = react },
 		knockdown = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(moves.knockdown), on_finished = '/victim/get_up' } },
+			timelines = { contact = { def = pose.definition(moves.knockdown), on_finished = '/victim/get_up' } },
 		},
 		get_up = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(moves.get_up), on_finished = recover } },
+			timelines = { contact = { def = pose.definition(moves.get_up), on_finished = recover } },
 		},
 		sweep_air = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(moves.sweep_air, sweep_step, moves.leap_arc), on_finished = '/victim/sweep_landed' } },
+			timelines = { contact = { def = pose.definition(moves.sweep_air, sweep_step, moves.leap_arc), on_finished = '/victim/sweep_landed' } },
 		},
 		sweep_landed = {
 			entering_state = function(self) self.draw_z = 0 end,
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(moves.sweep_landed, skid), on_finished = '/victim/skid_recovery' } },
+			timelines = { contact = { def = pose.definition(moves.sweep_landed, skid), on_finished = '/victim/skid_recovery' } },
 		},
 		sweep_skid = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(moves.sweep_skid, skid), on_finished = '/victim/skid_recovery' } },
+			timelines = { contact = { def = pose.definition(moves.sweep_skid, skid), on_finished = '/victim/skid_recovery' } },
 		},
 		skid_recovery = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(moves.skid_recovery), on_finished = recover } },
+			timelines = { contact = { def = pose.definition(moves.skid_recovery), on_finished = recover } },
 		},
 		stagger = {
 			update = pose.advance,
 			timelines = {
 				contact = {
-					play_options = clip(shove, stagger),
+					def = pose.definition(shove, stagger),
 					on_finished = function(self)
 						self.x = s16(self.x + self.hit_direction * 128)
 						self.kick_graphic = 0
@@ -179,21 +179,21 @@ local states<const> = function(clip)
 		},
 		thrown_east = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(grapples.east.throw.airborne, thrown, moves.throw_arc), on_finished = land } },
+			timelines = { contact = { def = pose.definition(grapples.east.throw.airborne, thrown, moves.throw_arc), on_finished = land } },
 		},
 		thrown_west = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(grapples.west.throw.airborne, thrown, moves.throw_arc), on_finished = land } },
+			timelines = { contact = { def = pose.definition(grapples.west.throw.airborne, thrown, moves.throw_arc), on_finished = land } },
 		},
 		knocked_back = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(moves.knocked_back, knocked_back, moves.knock_arc), on_finished = land } },
+			timelines = { contact = { def = pose.definition(moves.knocked_back, knocked_back, moves.knock_arc), on_finished = land } },
 		},
 		prone = {
 			update = pose.advance,
 			timelines = {
 				contact = {
-					play_options = clip(recovery, rise),
+					def = pose.definition(recovery, rise),
 					on_finished = function(self)
 						self.target, self.face = self.facing, 'idle'
 						self.z, self.hit_flags = 0, 0

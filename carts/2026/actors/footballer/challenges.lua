@@ -98,7 +98,7 @@ local tackle<const> = function(self,match)
 	sound.play(cues.boot_lock)
 end
 
-local states<const> = function(clip)
+local states<const> = function()
 	return {
 		slide = {
 			entering_state = begin_slide,
@@ -108,7 +108,7 @@ local states<const> = function(clip)
 			end,
 			timelines = {
 				contact = {
-					play_options = clip(moves.slide, drift),
+					def = pose.definition(moves.slide, drift),
 					on_finished = function(self)
 						return self.has_ball and '/challenge/slide_rise' or '/challenge/slide_miss'
 					end,
@@ -117,13 +117,13 @@ local states<const> = function(clip)
 		},
 		slide_miss = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(moves.slide_miss, drift), on_finished = '/challenge/slide_rise' } },
+			timelines = { contact = { def = pose.definition(moves.slide_miss, drift), on_finished = '/challenge/slide_rise' } },
 		},
 		slide_rise = {
 			update = pose.advance,
 			timelines = {
 				contact = {
-					play_options = clip(moves.slide_rise, drift),
+					def = pose.definition(moves.slide_rise, drift),
 					on_finished = function(self)
 						self.z, self.action = 0, 0
 						return '/ready'

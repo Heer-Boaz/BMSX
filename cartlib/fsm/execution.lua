@@ -41,7 +41,7 @@ function execution.new(definition, target, frame_work_owner, frame_work_changed)
 		local timelines<const> = target.timelines
 		for i = 1, #registrations do
 			local binding<const> = registrations[i]
-			timelines:register(binding.id, binding.def)
+			timelines:register(binding.id, binding.def, nil, binding)
 		end
 	end
 	frame_program.refresh(self)
@@ -81,13 +81,6 @@ local activate<const> = function(self, def)
 	if effects then
 		for i = 1, #effects do self.target.actioneffects:activate(effects[i]) end
 	end
-	local bindings<const> = def.timelines
-	if bindings then
-		for i = 1, #bindings do
-			local binding<const> = bindings[i]
-			self.target.timelines:bind_finished(binding.id, binding.on_finished, self)
-		end
-	end
 end
 
 local deactivate<const> = function(self, def)
@@ -100,8 +93,7 @@ local deactivate<const> = function(self, def)
 		local timelines<const> = self.target.timelines
 		for i = 1, #bindings do
 			local binding<const> = bindings[i]
-			if binding.stop_on_exit then timelines:stop(binding.id) end
-			timelines:bind_finished(binding.id, nil, nil)
+			if binding.autoplay then timelines:release(binding, self) end
 		end
 	end
 end
@@ -119,7 +111,8 @@ local enter<const> = function(self, def)
 			if binding.autoplay then
 				local options = binding.play_options
 				if binding.target_path then options = self[def.slot].timeline_options[i] end
-				self.target.timelines:play(binding.id, options)
+				if binding.select_options then options = binding.select_options(self.target) end
+				self.target.timelines:play(binding.id, options, binding.on_finished, self, binding)
 			end
 		end
 	end

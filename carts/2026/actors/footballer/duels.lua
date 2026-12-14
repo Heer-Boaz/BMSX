@@ -62,13 +62,7 @@ local strike<const> = function(self, offset)
 end
 
 local register<const> = function()
-	local duration = 0
-	local clip<const> = function(poses, publish, arc)
-		local options<const> = pose.compile(poses, publish, arc)
-		duration = math.max(duration, options.frame_count)
-		return options
-	end
-	local challenges<const> = challenge.states(clip)
+	local challenges<const> = challenge.states()
 	challenges.standing_strike = {
 		entering_state = function(self)
 			self.strike_base = field_kit.standing_strike + (self.facing >> 5)
@@ -78,7 +72,7 @@ local register<const> = function()
 		update = pose.advance,
 		timelines = {
 			contact = {
-				play_options = clip(moves.standing_strike, strike),
+				def = pose.definition(moves.standing_strike, strike),
 				on_finished = function(self)
 					self.action, self.pose_stride = 0, 8
 					return '/ready'
@@ -88,16 +82,16 @@ local register<const> = function()
 	}
 	local flights<const> = {
 		directional_leap = {
-			timelines = { contact = { play_options = clip(moves.leap_directional, directional_leap, moves.leap_arc), on_finished = land } },
+			timelines = { contact = { def = pose.definition(moves.leap_directional, directional_leap, moves.leap_arc), on_finished = land } },
 		},
 	}
 	for _, side in ipairs({'east', 'west'}) do
 		local jump<const>, kick<const> = 'leap_' .. side, 'side_kick_' .. side
 		flights[jump] = {
-			timelines = { contact = { play_options = clip(moves[jump], leap, moves.leap_arc), on_finished = land } },
+			timelines = { contact = { def = pose.definition(moves[jump], leap, moves.leap_arc), on_finished = land } },
 		}
 		flights[kick] = {
-			timelines = { contact = { play_options = clip(moves[kick], side_kick, moves.leap_arc), on_finished = land_side_kick } },
+			timelines = { contact = { def = pose.definition(moves[kick], side_kick, moves.leap_arc), on_finished = land_side_kick } },
 		}
 	end
 	local states<const> = {
@@ -120,12 +114,11 @@ local register<const> = function()
 		},
 		challenge = { on = { interrupted = '/ready' }, states = challenges },
 		flight = { update = pose.advance, states = flights },
-		grapple = { states = grapple.states(clip) },
-		victim = { initial = 'pending', states = reaction.states(clip) },
+		grapple = { states = grapple.states() },
+		victim = { initial = 'pending', states = reaction.states() },
 	}
 	library.register('duel', {
 		initial = 'ready',
-		timelines = { contact = pose.channel(duration) },
 		states = states,
 	})
 end

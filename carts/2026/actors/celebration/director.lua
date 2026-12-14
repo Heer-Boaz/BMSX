@@ -1,5 +1,4 @@
 local library<const> = require('cartlib/fsm/library')
-local clips<const> = require('content/celebrations')
 local motion<const> = require('game/celebration_motion')
 local camera<const> = require('video/goal_camera')
 local routines<const> = require('rules/celebration')
@@ -82,7 +81,6 @@ local register<const> = function()
 	duet.register_states(states)
 	library.register('celebration', {
 		initial = 'idle',
-		timelines = { celebration = { def = clips.transport, autoplay = false } },
 		states = states,
 	})
 end

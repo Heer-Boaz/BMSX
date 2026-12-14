@@ -199,7 +199,7 @@ local enter_card<const> = function(self)
 	else
 		visual.next_bg = destination.bg
 	end
-	self.timelines:play(timing.overgang_timeline_id, card.new_day and new_day or daypart)
+	return card.new_day and new_day or daypart
 end
 
 local enter_fade<const> = function(self)
@@ -209,7 +209,7 @@ local enter_fade<const> = function(self)
 	local options<const> = fade_options[destination.kind]
 	visual.hold_black = options ~= nil
 	visual.next_bg = destination.bg
-	self.timelines:play(fade_timeline_id, options)
+	return options
 end
 
 -- Keep the encounter current until the story background is visible again.
@@ -261,10 +261,9 @@ function transition.register_states(states)
 					apply = apply_transition_frame,
 					tracks = { background_track(timing.overgang_fade_out_frames - 1) },
 				},
-				autoplay = false, on_finished = finish,
+				play_options = enter_card, on_finished = finish,
 			},
 		},
-		entering_state = enter_card,
 		input_event_handlers = {
 			{ pattern = 'b[jp]', go = function(self)
 				self.timelines:seek_to_end(timing.overgang_timeline_id)
@@ -290,10 +289,9 @@ function transition.register_states(states)
 					apply = apply_fade_frames,
 					tracks = { background_track(fade_out_frames + fade_hold_frames // 2) },
 				},
-				autoplay = false, on_finished = finish,
+				play_options = enter_fade, on_finished = finish,
 			},
 		},
-		entering_state = enter_fade,
 		input_event_handlers = {
 			{ pattern = 'b[jp]', go = function(self)
 				self.timelines:seek_to_end(fade_timeline_id)

@@ -5,12 +5,14 @@ local kit<const> = require('content/goalkeeper_poses')
 
 -- The scorer's restart waits for an own goal. Otherwise the keeper only
 -- reacts while in shot and never joins the outfield formation barrier.
+local reaction_wait<const> = {}
+for i = 0, 31 do reaction_wait[i] = { frame_count = 12 + i } end
 local begin<const> = function(self)
 	local match<const> = self.scene.members.match
 	if match.owner==self then match.tracking.lock,match.tracking.locked=self,true end
 	self.layer4,self.plain=0,0
 	self:stand(true)
-	self.timelines:play('pause'):set_frame_count(12+(rng(match)&31))
+	return reaction_wait[rng(match)&31]
 end
 
 local wait<const> = function(self)
@@ -33,8 +35,8 @@ local definition<const> = function(strip,play_pose)
 		states={
 			appointed={update=function() return '/conceding/pause' end},
 			pause={
-				entering_state=begin,update=wait,
-				timelines={pause={autoplay=false,on_finished='/conceding/reaction'}},
+				update=wait,
+				timelines={pause={play_options=begin,on_finished='/conceding/reaction'}},
 			},
 			reaction={
 				entering_state=function(self)

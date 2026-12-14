@@ -70,7 +70,6 @@ local duet<const> = {
 					self.prop_mirror = false
 					return '/duet/run_up'
 				end
-				part.laps = clips.running_laps
 				part.prop = kit.wave_prop
 				self.prop_mirror = part.dx < 0
 				return '/duet/wave'
@@ -79,12 +78,7 @@ local duet<const> = {
 		wave = {
 			timelines = {
 				celebration = {
-					play_options = clips.wave,
-					on_finished = function(self)
-						self.celebration.laps = self.celebration.laps - 1
-						if self.celebration.laps == 0 then return '/duet/meet' end
-						self.timelines:play('celebration', clips.wave)
-					end,
+					def = clips.wave, on_finished = '/duet/meet',
 				},
 			},
 			update = function(self) self.timelines:advance('celebration') end,
@@ -101,7 +95,7 @@ local duet<const> = {
 		jump = {
 			timelines = {
 				celebration = {
-					play_options = clips.jump,
+					def = clips.jump,
 					on_finished = function(self)
 						self.prop = nil
 						self.scene_frac, self.scene_step = 0, 16
@@ -148,7 +142,7 @@ local duet<const> = {
 				part.vx = divs((part.land_x << 16) - part.launch_x, clips.leap_turns)
 				part.vy = divs((part.land_y << 16) - part.launch_y, clips.leap_turns)
 			end,
-			timelines = { celebration = { play_options = clips.leap, on_finished = '/duet/pair' } },
+			timelines = { celebration = { def = clips.leap, on_finished = '/duet/pair' } },
 			update = function(self) self.timelines:advance('celebration') end,
 		},
 		pair = {
@@ -156,7 +150,7 @@ local duet<const> = {
 				self.x, self.y, self.z, self.draw_z = self.celebration.land_x, self.celebration.land_y, 0, 0
 				self.layer2, self.layer3 = 0, 0
 			end,
-			timelines = { celebration = { play_options = clips.pair, on_finished = '/release' } },
+			timelines = { celebration = { def = clips.pair, on_finished = '/release' } },
 			update = function(self) self.timelines:advance('celebration') end,
 			exiting_state = function(self)
 				self.facing = 192

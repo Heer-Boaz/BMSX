@@ -3,27 +3,23 @@ local clock<const> = require('cartlib/timeline/clock_source')
 local motion<const> = require('game/celebration_motion')
 local kit<const> = require('content/footballer_poses')
 
--- One actor can only perform one strip at a time. Share the authored
--- samples across the squad; only the transport belongs to each player.
-local longest = 0
-local strip<const> = function(poses, first, prop, move)
+local sample<const> = function(player, offset, strip, evaluation)
+	if strip.move then strip.move(player, evaluation.frame) end
+	if strip.prop then player.prop = player.celebration.prop + offset
+	else player.graphic = player.celebration.base + offset end
+end
+
+local strip<const> = function(poses, first, prop, move, laps)
 	local sequence<const> = {}
 	for i = first or 1, #poses do
 		local pose<const> = poses[i]
 		sequence[#sequence + 1] = { hold = pose[1], value = pose[2] }
 	end
-	local frames<const> = timeline.build_frame_sequence(sequence)
-	longest = math.max(longest, #frames)
-	return { frame_count = #frames, params = { frames = frames, prop = prop, move = move } }
-end
-
-local sample<const> = function(player, frame, clip)
-	if clip.move then clip.move(player, frame) end
-	if clip.frames then
-		local offset<const> = clip.frames[frame + 1]
-		if clip.prop then player.prop = player.celebration.prop + offset
-		else player.graphic = player.celebration.base + offset end
-	end
+	return {
+		phase = 'physical', clock_source = clock.manual,
+		frames = timeline.build_frame_sequence(sequence), repetitions = laps,
+		params = { prop = prop, move = move }, apply = sample,
+	}
 end
 
 -- 247b6/248ac: the prop is a separate track. The body follows a
@@ -84,9 +80,9 @@ local clips<const> = {
 	lineup_x=lineup_x,quartet_xy=quartet_xy,pace_variation=pace_variation,
 	lineup_y=0x100,lineup_hold=68,own_goal_hold=420,
 	slide_lift=0x24d92, -- 24e0a: the latched animation PC is the initial vertical velocity
-	jumping_laps=3,running_laps=4,
+	jumping_laps=3,
 	partner_x=0x1100,partner_y=0x1500,leap_turns=leap_turns,
-	leap={frame_count=leap_turns,params={move=leap}},
+	leap={phase='physical',clock_source=clock.manual,frames=timeline.range(leap_turns),apply=leap},
 	-- 24eae: DBRA counts include the turn that issues the pose.
 	late_lead=strip({{9,0},{61,1},{16,2},{16,3},{16,4},{16,5},{16,6},{106,7},{8,8},{8,9},{8,10}}),
 	-- 24954 and 249d2
@@ -105,16 +101,11 @@ local clips<const> = {
 		{7,2},{7,7},{7,8},{6,9},
 	},1,false,slide_step),
 	-- 24894 and 247ac: the last prop drawing lasts until landing.
-	wave=strip({{1,0},{1,1},{1,2},{1,3},{1,4},{27,5},{1,4},{1,3},{1,2},{1,1},{10,0}},1,true,wave_step),
+	wave=strip({{1,0},{1,1},{1,2},{1,3},{1,4},{27,5},{1,4},{1,3},{1,2},{1,1},{10,0}},1,true,wave_step,4),
 	jump=strip({{5,0},{5,1},{5,2},{5,3},{jump_turns-20,4}},1,true,jump_step),
 	-- 173d4: the kneeling hold between these two strips ends on team release.
 	sink=strip({{16,kit.skid_recovery}}),
 	rise=strip({{8,kit.skid_recovery},{8,kit.skid_recovery+8}}),
-}
-
-clips.transport = {
-	phase = 'physical', clock_source = clock.manual,
-	frames = timeline.range(math.max(longest, leap_turns)), apply = sample,
 }
 
 return clips

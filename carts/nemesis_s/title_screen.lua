@@ -1,3 +1,4 @@
+local clock<const> = require('cartlib/clock')
 local assets<const> = require('bmsx/assets')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
@@ -100,10 +101,7 @@ function title_screen:toggle_player_count()
 	members.selector.sprite_component:set_presentation_origin(0, offset_y)
 	members.selection_cover.visual:set_presentation_origin(0, offset_y)
 	members.selector.visible = true
-	self.timelines:play(idle_timeline_id, {
-		rewind = true,
-		snap_to_start = true,
-	})
+	self.timelines:seek(idle_timeline_id, 0)
 end
 
 function title_screen:begin_selection_flash()
@@ -166,6 +164,7 @@ local define_fsm<const> = function()
 							frames = timeline.range(idle_length),
 							packed_frame_steps = idle_clip,
 							playback_mode = 'loop',
+							frame_duration = clock.frame_delta_milliseconds(),
 							clock_source = timeline_clock_source.frame,
 							tracks = {
 								{
@@ -208,6 +207,7 @@ local define_fsm<const> = function()
 									frames = selection_flash_frames,
 									repetitions = selection_flash_cycles,
 									playback_mode = 'once',
+									frame_duration = clock.frame_delta_milliseconds(),
 									clock_source = timeline_clock_source.frame,
 									apply = true,
 								},
@@ -223,6 +223,7 @@ local define_fsm<const> = function()
 							[hangar_blackout_timeline_id] = {
 								def = {
 									duration_frames = hangar_blackout_duration_frames,
+									frame_duration = clock.frame_delta_milliseconds(),
 									clock_source = timeline_clock_source.frame,
 								},
 								on_finished = '/startup/flight',
@@ -239,6 +240,7 @@ local define_fsm<const> = function()
 									frames = timeline.range(hangar_length),
 									packed_frame_steps = hangar_clip,
 									playback_mode = 'once',
+									frame_duration = clock.frame_delta_milliseconds(),
 									clock_source = timeline_clock_source.frame,
 									tracks = {
 										{
@@ -261,6 +263,7 @@ local define_fsm<const> = function()
 											frames = timeline.range(lift_length),
 											packed_frame_steps = lift_clip,
 											playback_mode = 'once',
+											frame_duration = clock.frame_delta_milliseconds(),
 											clock_source = timeline_clock_source.frame,
 											tracks = {
 												{
@@ -285,6 +288,7 @@ local define_fsm<const> = function()
 											frames = ignition_frames,
 											repetitions = ignition_cycles,
 											playback_mode = 'once',
+											frame_duration = clock.frame_delta_milliseconds(),
 											clock_source = timeline_clock_source.frame,
 											apply = apply_burst_frame,
 										},
@@ -301,6 +305,7 @@ local define_fsm<const> = function()
 											phase = 'presentation',
 											frames = burst_ramp_frames,
 											playback_mode = 'once',
+											frame_duration = clock.frame_delta_milliseconds(),
 											clock_source = timeline_clock_source.frame,
 											apply = apply_burst_frame,
 										},
@@ -316,6 +321,7 @@ local define_fsm<const> = function()
 									[burst_hold_timeline_id] = {
 										def = {
 											duration_frames = burst_hold_duration_frames,
+											frame_duration = clock.frame_delta_milliseconds(),
 											clock_source = timeline_clock_source.frame,
 										},
 										on_finished = '/startup/flight/burst_cooldown',
@@ -329,6 +335,7 @@ local define_fsm<const> = function()
 											phase = 'presentation',
 											frames = burst_cooldown_frames,
 											playback_mode = 'once',
+											frame_duration = clock.frame_delta_milliseconds(),
 											clock_source = timeline_clock_source.frame,
 											apply = apply_burst_frame,
 										},
@@ -346,6 +353,7 @@ local define_fsm<const> = function()
 							[departure_blackout_timeline_id] = {
 								def = {
 									duration_frames = departure_blackout_duration_frames,
+									frame_duration = clock.frame_delta_milliseconds(),
 									clock_source = timeline_clock_source.frame,
 								},
 								autoplay = true,

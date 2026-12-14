@@ -5,8 +5,9 @@ local art<const> = require('content/aerial_poses')
 
 -- All directional kicks use one physical channel per footballer. Expand
 -- the short strips once, not when a player receives the ball.
-local longest = 0
-local strip<const> = function(first, durations, stride)
+local clock<const> = require('cartlib/timeline/clock_source')
+local apply<const> = require('actors/footballer/pose')
+local strip<const> = function(first, durations, stride, publish)
 	local ticks<const>: *u16 = durations
 	local poses<const> = {}
 	local index = 0
@@ -15,8 +16,10 @@ local strip<const> = function(first, durations, stride)
 		index = index + 1
 	end
 	local frames<const> = timeline.build_frame_sequence(poses)
-	longest = math.max(longest, #frames)
-	return { frame_count = #frames, params = { poses = frames, stride = stride } }
+	return {
+		phase = 'physical', clock_source = clock.manual,
+		frames = frames, params = stride, apply = publish or apply.ground,
+	}
 end
 
 -- The final untimed drawing is held to landing. An airborne player
@@ -32,20 +35,24 @@ local flight<const> = function(poses, height, speed, reach, twisting)
 		elapsed = elapsed + 1
 		if elapsed == pose.ticks then index, elapsed = index + 1, 0 end
 	end
-	longest = math.max(longest, #frames)
-	return { frame_count = #frames, params = {
-		poses = frames, heights = heights, reach = reach, twisting = twisting,
-	} }
+	return {
+		phase = 'physical', clock_source = clock.manual,
+		frames = frames, apply = apply.flight,
+		params = { heights = heights, reach = reach, twisting = twisting },
+	}
 end
 
-local scissors<const> = function(poses, dx)
+-- Both orientations use identical timing. Lock the travel direction once
+-- at state entry; retain the distinct artwork for each side.
+local scissors<const> = function(west, east)
 	local sequence<const> = {}
-	for i = 1, #poses do
-		sequence[i] = { value = poses[i].pose, hold = poses[i].ticks }
+	for i = 1, #west do
+		sequence[i] = { value = { [-16] = west[i].pose, [16] = east[i].pose }, hold = west[i].ticks }
 	end
-	local frames<const> = timeline.build_frame_sequence(sequence)
-	longest = math.max(longest, #frames)
-	return { frame_count = #frames, params = { poses = frames, dx = dx } }
+	return {
+		phase = 'physical', clock_source = clock.manual,
+		frames = timeline.build_frame_sequence(sequence), apply = apply.scissors,
+	}
 end
 
 local running<const> = {}
@@ -58,11 +65,9 @@ local clips<const> = {
 	running = timeline.build_frame_sequence(running),
 	pass = strip(kit.pass, timing.pass, 8),
 	shot = strip(kit.straight_kick, timing.straight_kick, 8),
-	restart = strip(kit.pass, timing.restart_kick, 8),
-	backheel_west = strip(kit.backheel, timing.backheel_windup, 1),
-	backheel_east = strip(kit.backheel + 4, timing.backheel_windup, 1),
-	backheel_west_follow = strip(kit.backheel + 3, timing.backheel_follow, 1),
-	backheel_east_follow = strip(kit.backheel + 7, timing.backheel_follow, 1),
+	restart = strip(kit.pass, timing.restart_kick, 8, apply.restart),
+	backheel_windup = strip(kit.backheel, timing.backheel_windup, 1, apply.heel),
+	backheel_follow = strip(kit.backheel + 3, timing.backheel_follow, 1, apply.heel),
 	short_windup = strip(kit.short_volley, timing.short_volley_windup, 4),
 	short_follow = strip(kit.short_follow, timing.short_volley_follow, 4),
 	long_windup = strip(kit.long_volley, timing.long_volley_windup, 4),
@@ -70,10 +75,8 @@ local clips<const> = {
 	falling_windup = strip(kit.falling_windup, timing.falling_windup, 8),
 	falling_follow = strip(kit.falling_follow, timing.falling_follow, 8),
 	get_up = strip(kit.get_up, timing.falling_get_up, 8),
-	heel_west = strip(kit.heel_volley, timing.heel_volley_windup, 1),
-	heel_east = strip(kit.heel_volley + 6, timing.heel_volley_windup, 1),
-	heel_west_follow = strip(kit.heel_volley + 3, timing.heel_volley_follow, 1),
-	heel_east_follow = strip(kit.heel_volley + 9, timing.heel_volley_follow, 1),
+	heel_windup = strip(kit.heel_volley, timing.heel_volley_windup, 1, apply.heel),
+	heel_follow = strip(kit.heel_volley + 3, timing.heel_volley_follow, 1, apply.heel),
 	knee_recovery = strip(kit.knee_recovery, timing.heel_volley_get_up, 8),
 	overhead_windup = strip(kit.overhead_windup, timing.overhead_windup, 8),
 	overhead_recovery = strip(kit.overhead_recovery, timing.overhead_get_up, 8),
@@ -84,10 +87,7 @@ local clips<const> = {
 	overhead = flight(art.overhead, 0x40, 16, 0x100),
 	turning = flight(art.turning, 0, 32, 0x80),
 	twisting = flight(art.twisting, 0, 36, 0x80, true),
-	scissors_west = scissors(art.scissors_west_windup, -16),
-	scissors_west_follow = scissors(art.scissors_west_follow, -16),
-	scissors_east = scissors(art.scissors_east_windup, 16),
-	scissors_east_follow = scissors(art.scissors_east_follow, 16),
+	scissors_windup = scissors(art.scissors_west_windup, art.scissors_east_windup),
+	scissors_follow = scissors(art.scissors_west_follow, art.scissors_east_follow),
 }
-clips.duration = longest
 return clips

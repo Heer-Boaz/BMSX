@@ -69,7 +69,6 @@ local define_enemy_explosion_fsm<const> = function()
 					playback_mode = 'once',
 					apply = enemy_explosion.sync_explosion_sprite,
 				},
-				autoplay = false,
 				on_finished = function(self)
 					self:spawn_loot()
 					self:mark_for_disposal()
@@ -77,15 +76,7 @@ local define_enemy_explosion_fsm<const> = function()
 			},
 		},
 		initial = 'animating',
-		listen = {
-		},
-		states = {
-			animating = {
-				entering_state = function(self)
-					self.timelines:play(explosion_timeline_id, { rewind = true, snap_to_start = true })
-				end,
-			},
-		},
+		states = { animating = {} },
 	})
 end
 

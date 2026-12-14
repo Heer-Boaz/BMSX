@@ -16,12 +16,16 @@ local finish_turn<const> = function(self)
 	self.turn_graphic = 0
 end
 
+local west<const>, east<const> = { params = 0 }, { params = 4 }
+local backheel_direction<const> = function(self)
+	return self.heel_west and west or east
+end
+
 local register<const> = function()
 	library.register('footwork', {
 		initial = 'ready',
 		on = { interrupted = '/ready' },
 		timelines = {
-			kick_pose = { autoplay = false, def = pose.transport },
 			turn = {
 				autoplay = false,
 				def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(25), apply = pivot_pose },
@@ -50,23 +54,25 @@ local register<const> = function()
 				exiting_state = pose.clear,
 				states = {
 					pass = {
-						timelines = { kick_pose = { play_options = clips.pass, on_finished = '/ready' } },
+						timelines = { kick_pose = { def = clips.pass, on_finished = '/ready' } },
 					},
 					shot = {
-						timelines = { kick_pose = { play_options = clips.shot, on_finished = '/ready' } },
+						timelines = { kick_pose = { def = clips.shot, on_finished = '/ready' } },
 					},
 					heel_windup = {
 						entering_state = function(self)
 							self.heel_west = ((self.target + 64) & 128) ~= 0
-							self.timelines:play('kick_pose', self.heel_west and clips.backheel_west or clips.backheel_east)
 						end,
-						timelines = { kick_pose = { autoplay = false, on_finished = '/ready' } },
+						timelines = { kick_pose = {
+							def = clips.backheel_windup, play_options = backheel_direction,
+							on_finished = '/ready',
+						} },
 					},
 					heel_follow = {
-						entering_state = function(self)
-							self.timelines:play('kick_pose', self.heel_west and clips.backheel_west_follow or clips.backheel_east_follow)
-						end,
-						timelines = { kick_pose = { autoplay = false, on_finished = '/ready' } },
+						timelines = { kick_pose = {
+							def = clips.backheel_follow, play_options = backheel_direction,
+							on_finished = '/ready',
+						} },
 					},
 				},
 			},

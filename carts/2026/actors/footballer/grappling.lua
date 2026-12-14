@@ -52,7 +52,7 @@ end
 -- B566 samples contact AFTER showing the reach, including its final frame.
 local reach_step<const> = function(self)
 	local channel<const> = self.timelines:get('contact')
-	if channel.params.frames[channel:value() + 1].can_grab then
+	if channel:value().can_grab then
 		local reach<const> = self.facing == 0 and moves.grab_reach or -moves.grab_reach
 		local opponent<const> = opponents.opponent_at(self.scene.members.match, self, self.air_x + reach, self.y)
 		if opponent then
@@ -91,13 +91,13 @@ local recover<const> = function(self, frame)
 	self.pair_graphic = nil
 end
 
-local states<const> = function(clip)
+local states<const> = function()
 	local recovery<const> = {{ hold = moves.lunge_recovery_ticks,
 		value = { east = moves.east.lunge.recovery, west = moves.west.lunge.recovery } }}
 	local actions<const> = {
 		lunge_recovery = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(recovery, recover), on_finished = '/ready' } },
+			timelines = { contact = { def = pose.definition(recovery, recover), on_finished = '/ready' } },
 		},
 	}
 	for side, move in pairs({ east = moves.east, west = moves.west }) do
@@ -107,7 +107,7 @@ local states<const> = function(clip)
 			update = pose.advance,
 			timelines = {
 				contact = {
-					play_options = clip(move.throw.paired, publish_pair),
+					def = pose.definition(move.throw.paired, publish_pair),
 					on_finished = function(self)
 						sound.play(cues.grapple_impact)
 						release(self, contact.thrown)
@@ -118,18 +118,18 @@ local states<const> = function(clip)
 		}
 		actions['follow_' .. side] = {
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(move.throw.follow_through, publish_pair), on_finished = '/ready' } },
+			timelines = { contact = { def = pose.definition(move.throw.follow_through, publish_pair), on_finished = '/ready' } },
 		}
 		actions['reach_' .. side] = {
 			entering_state = begin_reach,
 			on = { cancel_grip = cancel },
 			update = reach_step,
-			timelines = { contact = { play_options = clip(move.lunge.reach, slide), on_finished = finish_reach } },
+			timelines = { contact = { def = pose.definition(move.lunge.reach, slide), on_finished = finish_reach } },
 		}
 		actions['carry_' .. side] = {
 			on = { cancel_grip = cancel },
 			update = pose.advance,
-			timelines = { contact = { play_options = clip(move.lunge.carry, slide), on_finished = finish_reach } },
+			timelines = { contact = { def = pose.definition(move.lunge.carry, slide), on_finished = finish_reach } },
 		}
 	end
 	return actions

@@ -74,12 +74,11 @@ local register<const> = function()
 				hold = {
 					timelines = {
 						stadium_delay = {
-							def = clips.stadium_delay, autoplay = false, on_finished = '/game_over/stadium',
+							def = clips.stadium_delay,
+							play_options = function(self) return not self.result.ending and clips.from_field or nil end,
+							on_finished = '/game_over/stadium',
 						},
 					},
-					entering_state = function(self)
-						self.timelines:play('stadium_delay', not self.result.ending and clips.from_field or nil)
-					end,
 					update = function(self)
 						self.result.redraw = false
 						self.timelines:advance('stadium_delay')

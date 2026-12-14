@@ -126,6 +126,7 @@ title.state = {
 		end },
 	},
 	exiting_state = function(self)
+		self.timelines:stop('title_slide')
 		self.title_panel.owner.visible = false
 		local hint<const> = self.text_prompt.text_component
 		hint:set_presentation_origin(0,0)

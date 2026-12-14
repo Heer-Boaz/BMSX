@@ -5,7 +5,7 @@ local sequence_evaluator_syntax<const> = require('cartlib/timeline/sequence_eval
 
 local sequence_program<const> = {}
 local compile_syntax<const> = lua_compiler.compile_syntax
-local active_runner_factory_by_count<const> = {}
+local active_runner_by_count<const> = {}
 local empty_clips<const> = {}
 sequence_program.empty = {
 	clips = empty_clips,
@@ -20,17 +20,17 @@ sequence_program.empty = {
 	requires_frame_sampling = false,
 }
 
-local active_runner_factory<const> = function(count)
-	local existing<const> = active_runner_factory_by_count[count]
+local active_runner<const> = function(count)
+	local existing<const> = active_runner_by_count[count]
 	if existing ~= nil then
 		return existing
 	end
-	local factory<const> = compile_syntax(
-		sequence_evaluator_syntax.build_active_runner_factory(count),
+	local runner<const> = compile_syntax(
+		sequence_evaluator_syntax.build_active_runner(count),
 		'[timeline.sequence_evaluator]'
 	)()
-	active_runner_factory_by_count[count] = factory
-	return factory
+	active_runner_by_count[count] = runner
+	return runner
 end
 
 -- Child programs, binding slots and parent-time transforms are resolved during
@@ -50,7 +50,7 @@ local compare_end<const> = function(left, right)
 	return left.end_time_ms < right.end_time_ms
 end
 
-function sequence_program.compile(definitions, parent_binding_index_by_id, playback_mode_by_name, compile_timeline, parent_phase)
+function sequence_program.compile(definitions, parent_binding_index_by_id, playback_mode_by_name, compile_timeline)
 	if #definitions == 0 then
 		return sequence_program.empty
 	end
@@ -62,7 +62,6 @@ function sequence_program.compile(definitions, parent_binding_index_by_id, playb
 	for index = 1, #definitions do
 		local definition<const> = definitions[index]
 		local program<const> = compile_timeline(definition.sequence)
-		if program.phase ~= parent_phase then error('nested timeline phase differs from its parent') end
 		if program.requires_frame_sampling then
 			requires_frame_sampling = true
 		end
@@ -91,7 +90,6 @@ function sequence_program.compile(definitions, parent_binding_index_by_id, playb
 				clip_in_ms,
 				definition.duration_ms,
 				program.duration_ms,
-				program.frame_builder == nil,
 				program.continuous,
 				program.has_evaluation_callbacks,
 				definition.on_loop ~= nil,
@@ -151,38 +149,17 @@ function sequence_program.compile(definitions, parent_binding_index_by_id, playb
 			end_index = end_index + 1
 		end
 	end
-	local active_runner_factories<const> = {}
+	local active_runners<const> = {}
 	local active_count = 0
-	local active_frame_builder_count = 0
 	local boundary_index = 1
 	while boundary_index <= boundary_count do
 		local boundary_time_ms<const> = boundary_times[boundary_index]
 		repeat
-			local clip_index<const> = boundary_clip_indices[boundary_index]
-			local entering<const> = clip_index > 0
-			local clip
-			if entering then
-				clip = clips[clip_index]
-				active_count = active_count + 1
-			else
-				clip = clips[-clip_index]
-				active_count = active_count - 1
-			end
-			if clip.program.frame_builder ~= nil then
-				if entering then
-					active_frame_builder_count = active_frame_builder_count + 1
-				else
-					active_frame_builder_count = active_frame_builder_count - 1
-				end
-			end
+			active_count = active_count + (boundary_clip_indices[boundary_index] > 0 and 1 or -1)
 			boundary_index = boundary_index + 1
 		until boundary_index > boundary_count or boundary_times[boundary_index] ~= boundary_time_ms
-		if active_count > 0 and active_runner_factories[active_count] == nil then
-			active_runner_factories[active_count] = active_runner_factory(active_count)
-		end
-		local rebound_active_count<const> = active_count - active_frame_builder_count
-		if rebound_active_count > 0 and active_runner_factories[rebound_active_count] == nil then
-			active_runner_factories[rebound_active_count] = active_runner_factory(rebound_active_count)
+		if active_count > 0 and active_runners[active_count] == nil then
+			active_runners[active_count] = active_runner(active_count)
 		end
 	end
 
@@ -190,8 +167,10 @@ function sequence_program.compile(definitions, parent_binding_index_by_id, playb
 	-- start-sorted clips finds every overlapping clip without copying active
 	-- sets into each time span. Runtime queries use retained entry scratch.
 	local position_tree_leaf_count = 1
+	local position_stack_size = 3
 	while position_tree_leaf_count < clip_count do
 		position_tree_leaf_count = position_tree_leaf_count * 2
+		position_stack_size = position_stack_size + 3
 	end
 	local position_tree_max_end_time_ms<const> = {}
 	for index = 1, clip_count do
@@ -213,9 +192,10 @@ function sequence_program.compile(definitions, parent_binding_index_by_id, playb
 		boundary_times = boundary_times,
 		boundary_clip_indices = boundary_clip_indices,
 		boundary_count = boundary_count,
-		active_runner_factories = active_runner_factories,
+		active_runners = active_runners,
 		position_tree_max_end_time_ms = position_tree_max_end_time_ms,
 		position_tree_leaf_count = position_tree_leaf_count,
+		position_stack_size = position_stack_size,
 		clip_count = clip_count,
 		duration_ms = duration_ms,
 		requires_frame_sampling = requires_frame_sampling,

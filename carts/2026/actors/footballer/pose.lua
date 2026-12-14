@@ -1,29 +1,34 @@
-local timeline<const> = require('cartlib/timeline/timeline')
-local clock<const> = require('cartlib/timeline/clock_source')
-local clips<const> = require('content/kick_poses')
 local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
 
 -- CB0C / CB98: the body travels even if another player has won the ball.
 -- Contact belongs to the authored frame, not to the sprite number.
-local sample<const> = function(self, frame, clip)
-	local pose<const> = clip.poses[frame + 1]
-	if clip.stride then
-		self.action, self.pose_stride = pose, clip.stride
-		return
+local ground<const> = function(self, pose, stride)
+	self.action, self.pose_stride = pose, stride
+end
+
+local restart<const> = function(self, pose, stride)
+	self.action, self.pose_stride = pose, stride
+	self:publish_pose()
+end
+
+local heel<const> = function(self, pose, offset)
+	self.action, self.pose_stride = pose + offset, 1
+end
+
+local scissors<const> = function(self, poses, direction)
+	self.x = self.x + direction
+	self.kick_graphic = poses[direction]
+	if self.has_ball then
+		local ball<const> = self.scene.members.match.ball
+		ball.x = (self.x << 16) | (ball.x & 65535)
+		ball.y = (self.y << 16) | (ball.y & 65535)
+		ball.z = (0x100 << 16) | (ball.z & 65535)
 	end
-	if clip.dx then
-		self.x = self.x + clip.dx
-		self.kick_graphic = pose
-		if self.has_ball then
-			local ball<const> = self.scene.members.match.ball
-			ball.x = (self.x << 16) | (ball.x & 65535)
-			ball.y = (self.y << 16) | (ball.y & 65535)
-			ball.z = (0x100 << 16) | (ball.z & 65535)
-		end
-		return
-	end
-	self.draw_z = clip.heights[frame + 1]
+end
+
+local flight<const> = function(self, pose, clip, evaluation)
+	self.draw_z = clip.heights[evaluation.frame + 1]
 	self.x, self.y = self.x + self.air_dx // 65536, self.y + self.air_dy // 65536
 	local octant<const> = ((self.facing + 16) & 255) >> 5
 	self.kick_graphic = pose.pose + (clip.twisting and octant >> 1 or octant)
@@ -45,6 +50,6 @@ local clear_pose<const> = function(self)
 end
 
 return {
-	transport = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(clips.duration), apply = sample },
-	clear = clear_pose,
+	ground = ground, restart = restart, heel = heel,
+	scissors = scissors, flight = flight, clear = clear_pose,
 }
