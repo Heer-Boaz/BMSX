@@ -39,6 +39,7 @@ help:
 	'  make check-cart-pin-contract  Book III IRQ rearm conformance (currently fails)' \
 	'  make check-dma-block  DMA channels, block datapath and CORE/CAD integration' \
 	'  make check-apu    actual TS/C++ mixer workloads, SRAM capacity and bus feasibility' \
+	'  make check-apu-d20  isolated V-ROM port, both sockets and timing limits' \
 	'  make check-apu-square-mix  square source and shared filter/mixer against TS/C++' \
 	'  make check-apu-eight  unchanged-runtime source demand and SRAM pin replay' \
 	'  make check-apu-physical  stateful BADP, epoch uploads and actual SRAM pins' \
@@ -725,6 +726,20 @@ build/tests/apu_rom_integration.vvp: $(U7_RTL) $(CART_RTL) rtl/system_bus_master
 $(REPORTS)/apu-rom-integration.txt: build/tests/apu_rom_integration.vvp
 	@mkdir -p $(@D)
 	$(VVP) $< > $@ || { cat $@; exit 1; }
+
+D20_TEST = rtl/apu_d20_port.sv rtl/cart_d20_select.sv rtl/cart_d20_port.sv tests/d20_rom_model.sv tests/apu_d20_tb.sv
+build/tests/apu_d20-tx.vvp: D20_PARAMS = -Papu_d20_tb.SKEW=0
+build/tests/apu_d20-hold.vvp: D20_PARAMS = -Papu_d20_tb.TX=3001 -Papu_d20_tb.RX=3001 -Papu_d20_tb.RELEASE=3001
+build/tests/apu_d20-fast.vvp: D20_PARAMS = -Papu_d20_tb.SKEW=0 -Papu_d20_tb.TX=1001 -Papu_d20_tb.RX=1001 -Papu_d20_tb.RELEASE=1001 -Papu_d20_tb.ROM_ROUTE=1001 -Papu_d20_tb.ROM_RELEASE=0
+build/tests/apu_d20-%.vvp: $(D20_TEST) Makefile
+	@mkdir -p $(@D)
+	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s apu_d20_tb $(D20_PARAMS) -o $@ $(D20_TEST)
+$(REPORTS)/apu-d20.txt: build/tests/apu_d20-tx.vvp build/tests/apu_d20-rx.vvp build/tests/apu_d20-hold.vvp build/tests/apu_d20-fast.vvp
+	@mkdir -p $(@D)
+	@(for test in $^; do $(VVP) $$test || exit 1; done) > $@ || { cat $@; exit 1; }
+.PHONY: check-apu-d20
+check-apu-d20: $(REPORTS)/apu-d20.txt
+
 build/tests/system_time.vvp: rtl/system_time.sv tests/system_time_tb.sv
 	@mkdir -p $(@D)
 	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s system_time_tb -o $@ $^
