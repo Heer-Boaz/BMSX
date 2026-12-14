@@ -214,7 +214,7 @@ function fixture.advance(match,keys)
 		return redraw
 	end
 	if match.phase==match_phase.regulation_penalty then
-		discipline.penalty(match,keys);score.flags(match.score);match.tick=match.tick+1;return true
+		discipline.penalty(match);score.flags(match.score);match.tick=match.tick+1;return true
 	end
 	if match.score.minutes==0 and match.score.seconds==0 and match.phase~=match_phase.foul and match.phase~=match_phase.super_shot_cutaway and match.phase~=match_phase.keeper_impact then
 		finish.begin(match);match.tick=match.tick+1;return true

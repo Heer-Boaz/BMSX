@@ -72,7 +72,7 @@ local advance<const> = function(match,pressed)
 	end
 	if f.scene<=accepted or f.scene==penalties or f.scene==choice then flags(s) end
 	if f.scene==penalties then
-		local decision<const> = shootout.advance(match,match.keys,(match.field_clock+match.tick)&65535)
+		local decision<const> = shootout.advance(match,(match.field_clock+match.tick)&65535)
 		if decision==shootout.both_out or decision~=0 and not match.teams[2-decision].first then -- 3f24: carry set, another continue on the shootout field
 			match.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
 		elseif decision~=0 then

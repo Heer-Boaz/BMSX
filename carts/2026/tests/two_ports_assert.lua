@@ -72,6 +72,35 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 		kick.launch(m,a,0,63,0x220000);controls.assign(q,m.players[13]);score.award(m,0x1600)
 		assert(m.score.goals[1]==1 and q.goals==1 and q.total==1 and p.goals==0 and m.ball.released_by==q)
 	end,
+	keeper_can_catch_only_during_the_dive=function()
+		local m<const> = start(2,0x8080)
+		pk.begin(m,1)
+		local kick<const>,ball<const> = m.shootout,m.ball
+		local keeper<const> = kick.goalkeeper
+		-- Put the ball in reach to isolate the takeoff and landing boundaries.
+		ball.y,ball.vx=0x500<<16,1<<16
+		m.keys=4
+		for height=0,1 do
+			keeper:prepare_penalty(m.cup.pads[0])
+			local reaction<const> = height==0 and 6 or 4
+			local takeoff<const> = height==0 and 16 or 8
+			kick.target,kick.power=1+4*height,90
+			for age=0,takeoff+reaction-1 do
+				kick.flight_age=age
+				keeper:defend_penalty(m,kick,age)
+				assert(keeper.penalty.z==0 and not keeper:try_save_penalty(kick,ball))
+			end
+			kick.flight_age=takeoff+reaction
+			keeper:defend_penalty(m,kick,kick.flight_age)
+			assert(keeper.penalty.z>0)
+			kick.power=112
+			assert(not keeper:try_save_penalty(kick,ball))
+			kick.power=90
+			assert(keeper:try_save_penalty(kick,ball))
+			for tick=1,48 do keeper:defend_penalty(m,kick,tick) end
+			assert(keeper.penalty.z==0 and not keeper:try_save_penalty(kick,ball))
+		end
+	end,
 	taker_and_keeper_use_different_ports=function()
 		local m<const> = start(2,0x8080)
 		pk.begin(m,1)
@@ -80,16 +109,21 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 		local field_x<const>,field_y<const>,field_facing<const> = defender.fx,defender.fy,defender.facing
 		assert(p.goalkeeper==defender and defender==m.players[11])
 		assert(p.taker==m.cup.pads[1] and p.goalkeeper.penalty.controller==m.cup.pads[0])
-		for i=1,229 do pk.advance(m,16,i) end -- includes the regulation-only 45-tick transition
+		m.keys=16
+		for i=1,229 do pk.advance(m,i) end -- includes the regulation-only 45-tick transition
 		assert(not p.locked and p.power>0)
-		pk.advance(m,0x1000,230);assert(p.locked)
+		m.keys=0x1000;pk.advance(m,230)
+		assert(p.locked and p.power==24)
 		for i=231,299 do
-			pk.advance(m,(4<<8),i)
+			m.keys=i==272 and (4<<8) or (8<<8)
+			pk.advance(m,i)
+			if i==271 then assert(p.flight_age<0) end
+			if i==272 then assert(p.flight_age==1 and p.power==24 and p.target==1) end
 			if p.flight_age>=12 then break end
 		end
 		assert(p.target==1 and p.goalkeeper.penalty.dive_direction<0)
-		pk.advance(m,4,300);assert(p.goalkeeper.penalty.dive_direction==2)
-		for tick=301,330 do pk.advance(m,4,tick) end
+		m.keys=4;pk.advance(m,300);assert(p.goalkeeper.penalty.dive_direction==2)
+		for tick=301,330 do pk.advance(m,tick) end
 		assert(defender.penalty.x~=0x200<<16 and defender.fx==field_x and defender.fy==field_y and defender.facing==field_facing)
 		pk.begin(m,0);assert(m.shootout.goalkeeper==m.teams[1].goalkeeper and m.shootout.goalkeeper==m.players[22])
 		assert(m.shootout.taker==m.cup.pads[0] and m.shootout.goalkeeper.penalty.controller==m.cup.pads[1])

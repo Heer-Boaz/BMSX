@@ -6,9 +6,7 @@ local sample_sequence<const>: *word = apu.sample_sequence
 local music<const> = require('game/music')
 local stands<const> = require('game/stands')
 local both_out<const> = 3 -- 2cc34: both side pointers become -1, nobody qualifies
-local rules<const> = require('rules/penalty_kick')
-local random<const> = require('game/random')
-local commands<const>: *u8 = rules.cpu_directions
+local shooter<const> = require('actors/footballer/penalty_kick')
 local camera<const> = require('video/camera')
 -- 2ccb0: table addressed by completed kicks 6..10 and signed score difference.
 -- 1 = second side, 2 = first side, FF = open a new pair on an equal score.
@@ -16,7 +14,6 @@ rodata decisions: u8[] = {
 	1,0,0,0,0,0,2, 1,1,0,0,0,0,2, 1,1,0,0,0,2,2,
 	1,1,1,0,0,2,2, 1,1,1,255,2,2,2
 }
-rodata direction: u8[] = {0xc0,0xb4,0xcc,0xc0}
 local verdict<const> = function(n,us,fr)
 	if n<6 or (n>10 and n&1~=0) then return 0 end
 	return decisions[(math.min(n,10)-6)*7+us-fr+3]
@@ -26,8 +23,8 @@ local setup<const> = function(match,shootout)
 	local ball<const> = match.ball
 	ball.x,ball.y,ball.z=0x200<<16,0x1080<<16,0
 	ball.speed,ball.vz,ball.flags,ball.old_speed,ball.vx,ball.vy,ball.spin=0,0,0,-1,0,0,0
-	shootout.side=shootout.single_side or (shootout.first_side~(shootout.kicks&1));shootout.power=0;shootout.target=-1;shootout.locked=false;shootout.wind=-1;shootout.flight_age=-1
-	shootout.shooter_pose=0x1550
+	shootout.side=shootout.single_side or (shootout.first_side~(shootout.kicks&1))
+	shootout.target,shootout.flight_age=-1,-1
 	shootout.resolved=0;shootout.after=0;shootout.net=3;shootout.age=0
 	-- 2d3b2 walks each side's paid-port mask on EVERY attempt,
 	-- then exchanges shooter and keeper for the opposite end.
@@ -35,14 +32,8 @@ local setup<const> = function(match,shootout)
 	shootout.taker=team.count==2 and match.cup.pads[shootout.kicks&1] or team.first
 	shootout.goalkeeper=opposition.goalkeeper
 	local controller<const> = opposition.count==2 and match.cup.pads[shootout.kicks&1] or opposition.first
-	shootout.shooter_kit=shootout.taker and shootout.taker.captain.kit or shootout.side
 	shootout.goalkeeper:prepare_penalty(controller)
-	if shootout.taker then shootout.timer=299
-	else
-		local hi<const> = random.advance(match)
-		shootout.aim_full=random.advance(match)&63<match.difficulty
-		shootout.timer=90+(hi&63)
-	end
+	shooter.prepare(match,shootout)
 	match.scroll_x=32;match.scroll_y=shootout.kicks==0 and 48 or 0
 	match.tracking.height=128
 	if shootout.kicks==0 then match.tracking.angle=0;match.tracking.focal=128 end
@@ -60,23 +51,7 @@ local begin<const> = function(match,side)
 	shootout.age=side and -47 or -2
 end
 
--- 18702, at contact (not on button-down): take the current stick and the
--- previously latched meter. Both teams run the same ball integrator.
-local strike<const> = function(match,shootout,keys)
-	local cmd
-	if shootout.taker then cmd=(~(keys>>shootout.taker.shift))&15 else cmd=commands[random.advance(match)%6] end
-	local lr<const> = (cmd>>2)&3
-	local target=(~lr)&3
-	if target==3 then target=0 end
-	local ball<const> = match.ball
-	ball.speed=shootout.power<=48 and shootout.power or 104;ball.heading=direction[lr];ball.vz=0x280000
-	if cmd&1==0 or (target==0 and shootout.power==rules.full_power) then
-		ball.vz=shootout.power<=48 and 0x140000 or 0x3c0000;target=target+4
-	end
-	shootout.target=target;shootout.flight_age=0;sound.play(cues.kick) -- 18752
-end
-
-local advance<const> = function(match,keys,tick)
+local advance<const> = function(match,tick)
 	local shootout<const>,ball<const> = match.shootout,match.ball
 	shootout.age=shootout.age+1
 	if shootout.kicks==0 and shootout.age==(shootout.single_side and -46 or -1) then
@@ -113,7 +88,6 @@ local advance<const> = function(match,keys,tick)
 		music.band.start(music.penalty,*sample_sequence) -- 2c9b2 / 2cade
 	end
 	if shootout.kicks==0 and kick_age==69 then sound.play(0x0b) end -- 23ce4 on opening PK banner
-	local opening<const> = shootout.kicks==0 and 173 or 49
 	if shootout.kicks==0 and kick_age>=2 and kick_age<78 then
 		match.tracking.angle=2*(kick_age-1);match.tracking.focal=128+4*(kick_age-1);camera.latch(match.tracking)
 	end
@@ -122,32 +96,9 @@ local advance<const> = function(match,keys,tick)
 		elseif kick_age>=126 and kick_age<174 then match.scroll_y=kick_age-125 end
 	elseif kick_age>0 and kick_age<=48 then match.scroll_y=kick_age end
 
-	if shootout.wind<0 then
-		local cycle<const> = kick_age%48
-		shootout.shooter_pose=0x1550+((cycle<24 and cycle or 47-cycle)>>3)
-		if kick_age>=opening and not shootout.locked then
-			shootout.power=shootout.power+2
-			if shootout.power>rules.full_power then shootout.power=0 end
-			shootout.timer=shootout.timer-1
-			if shootout.taker then shootout.locked=(keys>>shootout.taker.shift)&48~=0 or shootout.timer<0
-			else shootout.locked=(shootout.aim_full and shootout.power==110) or (shootout.timer<0 and shootout.power>=56) end
-			if shootout.locked then
-				-- af4 calls 2d1ae on the controller. A full-power strobe
-				-- special-cases 112; its random low bits can leave the meter at 111.
-				shootout.power=shootout.power+2
-				if shootout.power>rules.full_power then shootout.power=0
-				elseif shootout.power==rules.full_power and random.advance(match)&3~=0 then shootout.power=111 end
-			end
-		end
-		if shootout.locked and cycle==0 then shootout.wind=0 end
-	else shootout.wind=shootout.wind+1 end
-	if shootout.wind>=0 then
-		shootout.shooter_pose=0x1550+math.min(9,shootout.wind>>2)
-		if shootout.wind>=40 then shootout.shooter_pose=shootout.wind<70 and 0x155a or (shootout.wind<78 and 0x155b or 0x155c) end
-		if shootout.wind==33 then strike(match,shootout,keys) end
-	end
-	shootout.goalkeeper:defend_penalty(match,shootout,keys,tick)
+	shooter.advance(match,shootout)
 	if shootout.flight_age<0 then return 0 end
+	shootout.goalkeeper:defend_penalty(match,shootout,tick)
 	if shootout.resolved==0 then
 		if ball.y//65536<=0x300 then shootout.resolved=3;shootout.net=shootout.target;sound.play(cues.net_impact) -- 18ec6
 		else

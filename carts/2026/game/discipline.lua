@@ -44,7 +44,7 @@ local advance<const> = function(match)
 end
 -- 193aa/19444: a scored regulation penalty has its own centre
 -- restart, not another shootout attempt or the ordinary goal celebration.
-local penalty<const> = function(match,keys)
+local penalty<const> = function(match)
 	local restart<const>,ball<const> = match.set_piece,match.ball
 	if restart.kickoff then
 		local n<const> = restart.kickoff
@@ -56,7 +56,7 @@ local penalty<const> = function(match,keys)
 		return
 	end
 	local p<const> = match.shootout
-	local outcome<const> = pk.advance(match,keys,(match.field_clock+match.tick)&65535)
+	local outcome<const> = pk.advance(match,(match.field_clock+match.tick)&65535)
 	if p.resolved==3 and p.after==0 then
 		local s<const> = match.score
 		s.side=restart.side;s.goals[restart.side]=(s.goals[restart.side]+1)&65535

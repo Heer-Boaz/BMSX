@@ -32,11 +32,11 @@ local draw<const> = function(batch,match,tint)
 	local sc,sx,sy=camera.project(match,0x180,0x1080,0)
 	local unit=math.min(256,sc//1024)
 	art.draw(batch,shootout.shooter_pose,2*shootout.shooter_kit,160-sx,240-sy,unit,unit)
-	if shootout.target<0 and shootout.wind<0 then marker(batch,shootout.taker,sx,sy,sc,tint) end
+	if shootout.stance then marker(batch,shootout.taker,sx,sy,sc,tint) end
 	sc,sx,sy=camera.project(match,stance.x//65536,0x480,stance.z//65536)
 	unit=math.min(256,sc//1024)
 	art.draw(batch,stance.sprite,2*shootout.goalkeeper.side,160-sx,240-sy,unit,unit)
-	if shootout.target<0 and shootout.wind<0 then marker(batch,stance.controller,sx,sy,sc,tint) end
+	if shootout.stance then marker(batch,stance.controller,sx,sy,sc,tint) end
 	if not stance.saved then
 		sc,sx,sy=camera.project(match,ball.x//65536,ball.y//65536,ball.z//65536)
 		sc=sc*2//3
@@ -62,8 +62,8 @@ local draw<const> = function(batch,match,tint)
 		images.panel(batch,rom.image_pk_power_addr,288,208-power,16,112,0,tint,nil,208)
 		if power%16==1 then images.panel(batch,rom.image_pk_tip_addr,288,208-power,16,1,0,tint) end
 	end
-	local age<const> = a-(shootout.kicks==0 and 173 or 49)
-	if shootout.wind<0 and age>=15 and age%60>=15 then
+	local age<const> = a-shootout.opening
+	if shootout.stance and age>=15 and age%60>=15 then
 		if shootout.taker then images.panel(batch,kick[shootout.taker.port],128,32,64,48,0,tint) end
 		if stance.controller then images.panel(batch,save[stance.controller.port],80,176,160,32,0,tint) end
 	end

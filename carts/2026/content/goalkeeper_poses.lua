@@ -11,5 +11,6 @@ return {
 	throw=0x113f, punt=0x1191, goal_kick=0x1192,
 	carried_by_hyper_shot=0x117f, flattened_west_goal=0x11d9, flattened_east_goal=0x11df,
 	penalty_ready=0x1563, penalty_jump_start=0x1566, penalty_jump=0x1568, penalty_landed=0x1569,
-	penalty_catch=0x156a, penalty_catch_hold=0x156b, penalty_high_dive=0x156d, penalty_low_dive=0x157d,
+	penalty_catch=0x156a, penalty_catch_hold=0x156b,
+	penalty_high_left=0x156d, penalty_high_right=0x1575, penalty_low_left=0x157d, penalty_low_right=0x1586,
 }
