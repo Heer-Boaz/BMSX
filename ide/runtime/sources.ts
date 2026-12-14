@@ -11,7 +11,7 @@ import {
 import { CARTRIDGE_RESOURCE_DOMAIN, SYSTEM_RESOURCE_DOMAIN, type ResourceDomain } from '../common/resource';
 import { WorkspaceSourceCatalog } from '../workspace/source_catalog';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
-import { CART_LIBRARY_ROOT } from '../../toolchain/ts/lua/source_paths';
+import libraryRoots from '../../lua-libraries.json' with { type: 'json' };
 import {
 	loadBlua32ToolingImage, type Blua32ToolingImage,
 } from '../../toolchain/ts/rompack/blua32_media';
@@ -111,13 +111,18 @@ export function createLoadedProjectSourceCatalog(
 		const image = layer.id === 'system' ? loadBlua32ToolingImage(layer, SYSTEM_ROM_BASE)
 			: loadBlua32ToolingImage(layer, CART_ROM_BASE, undefined, readBlua32BiosImports(system.layer.bytes).base);
 		const sourceRoots: LuaSourceRoot[] = [{ path: admission.projectRoot, resourcePathPrefix: '', modulePathPrefix: '', structured: true, sourceKind: 'project' }];
-		if (layer.id === 'cart') sourceRoots.push({ path: CART_LIBRARY_ROOT, resourcePathPrefix: CART_LIBRARY_ROOT,
-			modulePathPrefix: CART_LIBRARY_ROOT, structured: false, sourceKind: 'library' });
+		if (layer.id === 'cart') {
+			for (const path of libraryRoots) {
+				if (layer.index.entries.some(entry => entry.type === 'lua' && entry.normalized_source_path!.startsWith(path + '/'))) {
+					sourceRoots.push({ path, resourcePathPrefix: path, modulePathPrefix: path, structured: false, sourceKind: 'library' });
+				}
+			}
+		}
 		const registry = buildLuaSources(source, source, layer.index, layer.id,
 			image === null || image.symbols === null ? undefined : image.symbols.metadata.compiledModulePaths[0], sourceRoots);
 		const previewPackage = { ...layer.package, img: { ...layer.package.img }, audio: { ...layer.package.audio },
 			model: { ...layer.package.model }, data: { ...layer.package.data }, bin: { ...layer.package.bin },
-			collision_shape: { ...layer.package.collision_shape }, audioevents: { ...layer.package.audioevents } };
+			collision_shape: { ...layer.package.collision_shape } };
 		catalog.admitContext({ admission, programDomain: layer.id, systemContextId: layer.id === 'cart' ? system.admission.id : null, luaSources: registry, sourceRoots,
 			dependencyContextIds: layer.id === 'cart' ? [system.admission.id] : [], previewPackage,
 			previewRom: { ...layer, package: previewPackage }, assetSources: source.list() });

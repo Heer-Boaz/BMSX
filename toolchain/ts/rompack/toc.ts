@@ -1,5 +1,4 @@
 import {
-	ROM_TOC_ASSET_TYPE_AEM,
 	ROM_TOC_ASSET_TYPE_AUDIO,
 	ROM_TOC_ASSET_TYPE_BIN,
 	ROM_TOC_ASSET_TYPE_CODE,
@@ -8,7 +7,6 @@ import {
 	ROM_TOC_ASSET_TYPE_IMAGE,
 	ROM_TOC_ASSET_TYPE_LUA,
 	ROM_TOC_ASSET_TYPE_MODEL,
-	ROM_TOC_ASSET_TYPE_ROMLABEL,
 	ROM_TOC_ASSET_TYPE_TEXTURE,
 	ROM_TOC_ENTRY_ASSET_TYPE_OFFSET,
 	ROM_TOC_ENTRY_COLLISION_BIN_END_OFFSET,
@@ -46,11 +44,11 @@ import {
 	ROM_TOC_MAGIC,
 	ROM_TOC_FLAG_PROGRAM_MODULE,
 	ROM_TOC_OP_DELETE,
-} from '../spec/bmsx/rom_toc';
+} from './toc_format';
 import { hashAssetId } from './tokens';
 const utf8Decoder = new TextDecoder();
 
-export type AssetType = 'image' | 'texture' | 'audio' | 'data' | 'bin' | 'collision_shape' | 'romlabel' | 'model' | 'aem' | 'lua' | 'code';
+export type AssetType = 'image' | 'texture' | 'audio' | 'data' | 'bin' | 'collision_shape' | 'model' | 'lua' | 'code';
 export type AssetId = string;
 export type RomAssetOp = 'delete';
 
@@ -87,9 +85,7 @@ const ASSET_TYPE_IDS: Record<AssetType, number> = {
 	data: ROM_TOC_ASSET_TYPE_DATA,
 	bin: ROM_TOC_ASSET_TYPE_BIN,
 	collision_shape: ROM_TOC_ASSET_TYPE_COLLISION_SHAPE,
-	romlabel: ROM_TOC_ASSET_TYPE_ROMLABEL,
 	model: ROM_TOC_ASSET_TYPE_MODEL,
-	aem: ROM_TOC_ASSET_TYPE_AEM,
 	lua: ROM_TOC_ASSET_TYPE_LUA,
 	code: ROM_TOC_ASSET_TYPE_CODE,
 };
@@ -110,9 +106,7 @@ export function assetTypeFromId(id: number): AssetType {
 		case ROM_TOC_ASSET_TYPE_DATA: return 'data';
 		case ROM_TOC_ASSET_TYPE_BIN: return 'bin';
 		case ROM_TOC_ASSET_TYPE_COLLISION_SHAPE: return 'collision_shape';
-		case ROM_TOC_ASSET_TYPE_ROMLABEL: return 'romlabel';
 		case ROM_TOC_ASSET_TYPE_MODEL: return 'model';
-		case ROM_TOC_ASSET_TYPE_AEM: return 'aem';
 		case ROM_TOC_ASSET_TYPE_LUA: return 'lua';
 		case ROM_TOC_ASSET_TYPE_CODE: return 'code';
 		default:

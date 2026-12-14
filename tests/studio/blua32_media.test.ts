@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseCartHeader } from '../../machine/ts/rompack/format';
-import { decodeRomToc, type RomTocEntry } from '../../machine/ts/rompack/toc';
+import { decodeRomToc, type RomTocEntry } from '../../toolchain/ts/rompack/toc';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';

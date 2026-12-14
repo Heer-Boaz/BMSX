@@ -1,3 +1,4 @@
+import { AEM_SUFFIXES } from '../../../language/aem/document';
 import { CART_MAP_SOURCES, resolveCartMapInput } from '../cart_maps/controller';
 import { WORKBENCH_CART_MAP_EDITOR_ID } from '../cart_maps/editor_input';
 import { resolveAemEditorInput } from '../aem/controller';
@@ -22,22 +23,17 @@ export function createResourceEditorResolver(
 			selector: { kind: 'asset_type', assetType: 'lua' },
 			createEditorInput: resource => resolveLuaCodeEditorInput(catalog, resource),
 		},
-		{
+		...AEM_SUFFIXES.map(suffix => ({
 			id: WORKBENCH_AEM_EDITOR_ID,
-			selector: { kind: 'asset_type', assetType: 'aem' },
+			selector: { kind: 'filename_suffix' as const, suffix, assetType: 'data' as const },
 			createEditorInput: resource => resolveAemEditorInput(catalog, resource),
-		},
-		{
-			id: WORKBENCH_TEXT_EDITOR_ID,
-			selector: { kind: 'asset_type', assetType: 'aem' },
-			createEditorInput: resource => resolveTextCodeEditorInput(catalog, resource),
-		},
+		} satisfies ResourceEditorRegistration)),
 		...CART_MAP_SOURCES.map(({ suffix, kind }) => ({
 			id: WORKBENCH_CART_MAP_EDITOR_ID,
 			selector: { kind: 'filename_suffix' as const, suffix, assetType: 'data' as const },
 			createEditorInput: resource => resolveCartMapInput(catalog, resource, kind),
 		} satisfies ResourceEditorRegistration)),
-		...['.yaml', '.yml'].map(suffix => ({
+		...['.yaml', '.yml', '.aem.json'].map(suffix => ({
 			id: WORKBENCH_TEXT_EDITOR_ID,
 			selector: { kind: 'filename_suffix' as const, suffix, assetType: 'data' as const },
 			createEditorInput: resource => resolveTextCodeEditorInput(catalog, resource),

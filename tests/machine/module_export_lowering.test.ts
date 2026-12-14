@@ -472,14 +472,14 @@ test('relocatable const-module values remain operands until the linker supplies 
 
 test('asset-address relocation leaves the final payload length foldable', () => {
 	const moduleSource = [
-		'local aem_events_addr<const> = 17',
-		'local aem_events_len<const> = 6156',
-		'return { aem_events_addr = aem_events_addr, aem_events_len = aem_events_len }',
+		'local data_events_addr<const> = 17',
+		'local data_events_len<const> = 6156',
+		'return { data_events_addr = data_events_addr, data_events_len = data_events_len }',
 	].join('\n');
 	const linkValues = buildRomAssetAddressLinkValuesFromSymbols([{
-		name: 'aem_events',
+		name: 'data_events',
 		assetId: 'events',
-		assetType: 'aem',
+		assetType: 'data',
 		payloadId: 'cart',
 		offset: 0x1234,
 		address: 0x00801234,
@@ -487,7 +487,7 @@ test('asset-address relocation leaves the final payload length foldable', () => 
 	}]);
 	for (const optLevel of [3] as const) {
 		const { compiled, disasm } = compileWithConstModule(
-			'local assets<const> = require("assets")\nreturn assets.aem_events_addr, assets.aem_events_len >> 2',
+			'local assets<const> = require("assets")\nreturn assets.data_events_addr, assets.data_events_len >> 2',
 			'assets',
 			moduleSource,
 			linkValues,
@@ -496,12 +496,12 @@ test('asset-address relocation leaves the final payload length foldable', () => 
 		assert.equal(compiled.constValueRelocs.some(
 			reloc => reloc.kind === 'link_value'
 				&& reloc.expression.kind === 'export'
-				&& reloc.expression.exportPath === 'aem_events_addr',
+				&& reloc.expression.exportPath === 'data_events_addr',
 		), true);
 		assert.equal(compiled.constValueRelocs.some(
 			reloc => reloc.kind === 'link_value'
 				&& reloc.expression.kind === 'export'
-				&& reloc.expression.exportPath === 'aem_events_len',
+				&& reloc.expression.exportPath === 'data_events_len',
 		), false);
 		assert.doesNotMatch(disasm, /\bLOADK\b[^\n]*6156/);
 		assert.doesNotMatch(disasm, /\bSHR\b/);

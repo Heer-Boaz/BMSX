@@ -1,6 +1,5 @@
 local fixture<const> = require('tests/carts/nemesis_s/fixture')
 local assets<const> = require('bmsx/assets')
-local bin<const> = require('cartlib/bin')
 local gp0<const> = require('cartlib/gx/gp0')
 
 local check_layer<const> = function(tiles, original_rows, assets, invisible, harbor_rest, water, phase, first, last)
@@ -59,7 +58,7 @@ return {kind='integration',phase_cycles={bounded_window_preserves_authored_tiles
         local _,stage<const>,pilot<const> = fixture.start_game(t)
         pilot.body_collider:set_enabled(false)
         stage.scrolling=false
-        local original<const> = bin.decode(assets.data_nemesis_s_stage_addr,'window regression source')
+        local original<const> = assets.data_nemesis_s_stage
         local foreground<const>, background<const> = stage.stage_tiles, stage.background_tiles
         local harbor<const> = original.harbor_animation
         local empty<const> = harbor.empty

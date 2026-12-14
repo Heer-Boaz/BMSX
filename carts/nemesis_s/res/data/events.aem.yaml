@@ -4,7 +4,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_story
+                      audio: { $asset: audio:music_story }
                       start_fresh: true
 
     story_done:
@@ -19,7 +19,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_end_demo
+                      audio: { $asset: audio:music_end_demo }
                       start_fresh: true
 
     title_start:
@@ -27,7 +27,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_game_start
+                      audio: { $asset: audio:music_game_start }
                       start_fresh: true
 
     game_start:
@@ -50,7 +50,7 @@ events:
             - go:
                   sequence:
                       - pause_music: {}
-                      - audio_id: nemesis2_pause
+                      - audio: { $asset: audio:nemesis2_pause }
 
     pause_exited:
         channel: music
@@ -63,7 +63,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_stage_intro
+                      audio: { $asset: audio:music_stage_intro }
                       fade_ms: 4000
                       start_fresh: true
 
@@ -72,7 +72,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_stage
+                      audio: { $asset: audio:music_stage }
                       fade_ms: 4000
                       start_fresh: true
 
@@ -81,17 +81,17 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_boss
+                      audio: { $asset: audio:music_boss }
                       fade_ms: 4000
                       sync:
-                          stinger: music_boss_intro
+                          stinger: { $asset: audio:music_boss_intro }
 
     stage.music.restart.intro:
         channel: music
         rules:
             - go:
                   music_transition:
-                      audio_id: music_stage_intro
+                      audio: { $asset: audio:music_stage_intro }
                       start_fresh: true
 
     stage.music.restart.main:
@@ -99,7 +99,7 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_stage
+                      audio: { $asset: audio:music_stage }
                       start_fresh: true
 
     stage.music.restart.boss:
@@ -107,106 +107,106 @@ events:
         rules:
             - go:
                   music_transition:
-                      audio_id: music_boss
+                      audio: { $asset: audio:music_boss }
                       start_fresh: true
 
     player.death:
         channel: sfx
         rules:
             - go:
-                  audio_id: player_death
+                  audio: { $asset: audio:player_death }
 
     player.bullet_fired:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_kogeltje
+                  audio: { $asset: audio:nemesis2_kogeltje }
 
     player.laser_fired:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_laser
+                  audio: { $asset: audio:nemesis2_laser }
 
     player.uplaser_fired:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_uplaser
+                  audio: { $asset: audio:nemesis2_uplaser }
 
     player.extended_laser_fired:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_extended_laser
+                  audio: { $asset: audio:nemesis2_extended_laser }
 
     enemy.spawned:
         channel: sfx
         rules:
             - go:
-                  audio_id: parodius_enemy_spawn
+                  audio: { $asset: audio:parodius_enemy_spawn }
 
     enemy.ray_fired:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_foe_laser
+                  audio: { $asset: audio:nemesis2_foe_laser }
 
     enemy.bel.ring:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_something_fell
+                  audio: { $asset: audio:nemesis2_something_fell }
 
     enemy.bel.armored_hit:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_structure_hit
+                  audio: { $asset: audio:nemesis2_structure_hit }
                   priority: 8
 
     enemy.bel.hit:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_boss_hit
+                  audio: { $asset: audio:nemesis2_boss_hit }
 
     enemy.bel.destroyed:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_core_explosion
+                  audio: { $asset: audio:nemesis2_core_explosion }
 
     enemy.moon.small_ray_fired:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_foe_laser_3
+                  audio: { $asset: audio:nemesis2_foe_laser_3 }
 
     enemy.moon.death_ray_fired:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_foe_uber_laser
+                  audio: { $asset: audio:nemesis2_foe_uber_laser }
 
     enemy.moon.armored_hit:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_structure_hit
+                  audio: { $asset: audio:nemesis2_structure_hit }
                   priority: 8
 
     enemy.moon.hit:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_boss_hit
+                  audio: { $asset: audio:nemesis2_boss_hit }
 
     enemy.moon.defeated:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_core_explosion
+                  audio: { $asset: audio:nemesis2_core_explosion }
 
     enemy.moon.explosion:
         channel: sfx
@@ -216,46 +216,46 @@ events:
                       - stop:
                             channel: music
                             fade_ms: 0
-                      - audio_id: nemesis2_boss_explosion
+                      - audio: { $asset: audio:nemesis2_boss_explosion }
 
     enemy.small.destroyed:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_foe_death
+                  audio: { $asset: audio:nemesis2_foe_death }
 
     enemy.zak.destroyed:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_torendood
+                  audio: { $asset: audio:nemesis2_torendood }
 
     enemy.structure.hit:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_structure_hit
+                  audio: { $asset: audio:nemesis2_structure_hit }
 
     enemy.structure.destroyed:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_structure_explosion
+                  audio: { $asset: audio:nemesis2_structure_explosion }
 
     pickup.powerup:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_roodje
+                  audio: { $asset: audio:nemesis2_roodje }
 
     pickup.option:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis3_option_take
+                  audio: { $asset: audio:nemesis3_option_take }
 
     player.powerup_activated:
         channel: sfx
         rules:
             - go:
-                  audio_id: nemesis2_powerup_taken
+                  audio: { $asset: audio:nemesis2_powerup_taken }

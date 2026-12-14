@@ -4,78 +4,78 @@ import { type LuaExpression as Expression, type LuaFunctionDeclarationStatement 
 import { LuaSyntaxError as ParserSyntaxError } from '../../toolchain/ts/lua/errors';
 import { LuaLexer as Lexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser as Parser } from '../../toolchain/ts/lua/syntax/parser';
-import { type LintRuleName } from '../lint/rule';
-import { type CartLintIssue, type CartLintContext } from '../lint/lua_rule';
-import { lintAstEmptyStringConditionPattern } from '../lint/rules/common/empty_string_condition_pattern';
-import { lintAstEmptyStringFallbackPattern } from '../lint/rules/common/empty_string_fallback_pattern';
-import { lintAstExplicitTruthyComparisonPattern } from '../lint/rules/common/explicit_truthy_comparison_pattern';
-import { lintAstOrNilFallbackPattern } from '../lint/rules/common/or_nil_fallback_pattern';
-import { lintCallNewlineNormalizationPattern } from '../lint/rules/code_quality/newline_normalization_pattern';
-import { lintForbiddenMathFloorPattern } from '../lint/rules/lua_cart/forbidden_math_floor_pattern';
-import { lintDeprecatedMemoryAccessPattern } from '../lint/rules/lua_cart/deprecated_memory_access_pattern';
-import { lintDuplicateTableKeyPattern } from '../lint/rules/lua_cart/duplicate_table_key_pattern';
-import { lintFunctionBodyRequireCall } from '../lint/rules/lua_cart/function_body_require_pattern';
-import { lintForbiddenRenderWrapperCall } from '../lint/rules/lua_cart/forbidden_render_wrapper_call_pattern';
-import { lintLocalFunctionConstPattern } from '../lint/rules/lua_cart/local_function_const_pattern';
-import { lintRequireCall } from '../lint/rules/lua_cart/require_lua_extension_pattern';
-import { lintUppercaseCode } from '../lint/rules/lua_cart/uppercase_code_pattern';
+import { type LintRuleName } from './rule';
+import { type CartLintIssue, type CartLintContext } from './lua_rule';
+import { lintAstEmptyStringConditionPattern } from './rules/common/empty_string_condition_pattern';
+import { lintAstEmptyStringFallbackPattern } from './rules/common/empty_string_fallback_pattern';
+import { lintAstExplicitTruthyComparisonPattern } from './rules/common/explicit_truthy_comparison_pattern';
+import { lintAstOrNilFallbackPattern } from './rules/common/or_nil_fallback_pattern';
+import { lintCallNewlineNormalizationPattern } from './rules/code_quality/newline_normalization_pattern';
+import { lintForbiddenMathFloorPattern } from './rules/lua_cart/forbidden_math_floor_pattern';
+import { lintDeprecatedMemoryAccessPattern } from './rules/lua_cart/deprecated_memory_access_pattern';
+import { lintDuplicateTableKeyPattern } from './rules/lua_cart/duplicate_table_key_pattern';
+import { lintFunctionBodyRequireCall } from './rules/lua_cart/function_body_require_pattern';
+import { lintForbiddenRenderWrapperCall } from './rules/lua_cart/forbidden_render_wrapper_call_pattern';
+import { lintLocalFunctionConstPattern } from './rules/lua_cart/local_function_const_pattern';
+import { lintRequireCall } from './rules/lua_cart/require_lua_extension_pattern';
+import { lintUppercaseCode } from './rules/lua_cart/uppercase_code_pattern';
 import { relative, sep } from 'node:path';
-import { lintActionTriggeredBoolChainPattern } from '../lint/rules/lua_cart/action_triggered_bool_chain_pattern';
-import { lintBool01DuplicatePattern } from '../lint/rules/lua_cart/bool01_duplicate_pattern';
-import { lintBranchUninitializedLocalPattern } from '../lint/rules/lua_cart/branch_uninitialized_local_pattern';
-import { lintBtIdLabelPattern } from '../lint/rules/lua_cart/bt_id_label_pattern';
-import { lintBuiltinRecreationPattern } from '../lint/rules/lua_cart/builtin_recreation_pattern';
-import { lintComparisonWrapperGetterPattern } from '../lint/rules/lua_cart/comparison_wrapper_getter_pattern';
-import { lintConsecutiveDuplicateStatementPattern } from '../lint/rules/lua_cart/consecutive_duplicate_statement_pattern';
-import { lintContiguousMultiEmitPattern } from '../lint/rules/lua_cart/contiguous_multi_emit_pattern';
-import { lintCrossFileLocalGlobalConstantPattern } from '../lint/rules/lua_cart/cross_file_local_global_constant_pattern';
-import { lintCrossObjectStateEventRelayPattern } from '../lint/rules/lua_cart/cross_object_state_event_relay_pattern';
-import { lintDefineFactoryTickEnabledAndSpaceIdPattern } from '../lint/rules/lua_cart/define_factory_tick_enabled_pattern';
-import { lintPrefabInlineDefaultTablePattern } from '../lint/rules/lua_cart/prefab_inline_default_table_pattern';
-import { lintDispatchFanoutLoopPattern } from '../lint/rules/lua_cart/dispatch_fanout_loop_pattern';
-import { lintEventHandlerDispatchPattern } from '../lint/rules/lua_cart/event_handler_dispatch_pattern';
-import { lintForbiddenDispatchPattern } from '../lint/rules/lua_cart/forbidden_dispatch_pattern';
-import { lintForbiddenRandomHelperPattern } from '../lint/rules/lua_cart/forbidden_random_helper_pattern';
-import { lintForbiddenStateCalls } from '../lint/rules/lua_cart/forbidden_transition_to_pattern';
-import { lintGetterSetterPattern } from '../lint/rules/lua_cart/getter_setter_pattern';
-import { lintHandlerIdentityDispatchPattern } from '../lint/rules/lua_cart/handler_identity_dispatch_pattern';
-import { lintImgIdFallbackPattern } from '../lint/rules/lua_cart/imgid_fallback_pattern';
-import { lintFsmEnteringStateVisualSetupPattern } from '../lint/rules/lua_cart/fsm_entering_state_visual_setup_pattern';
-import { lintFsmIdLabelPattern } from '../lint/rules/lua_cart/fsm_id_label_pattern';
-import { lintFsmStateNameMirrorAssignmentPattern } from '../lint/rules/lua_cart/fsm_state_name_mirror_assignment_pattern';
-import { lintSpriteImgIdAssignmentPattern } from '../lint/rules/lua_cart/imgid_assignment_pattern';
-import { lintMultiHasTagPattern, lintSplitNestedIfHasTagPattern } from '../lint/rules/lua_cart/multi_has_tag_pattern';
-import { lintPureCopyFunctionPattern } from '../lint/rules/lua_cart/pure_copy_function_pattern';
-import { lintSelfImgIdAssignmentPattern } from '../lint/rules/lua_cart/self_imgid_assignment_pattern';
-import { lintLocalAssignment } from '../lint/rules/lua_cart/self_property_local_alias_pattern';
-import { lintSetSpaceRoundtripPattern } from '../lint/rules/lua_cart/set_space_roundtrip_pattern';
-import { lintSplitLocalTableInitPattern } from '../lint/rules/lua_cart/split_local_table_init_pattern';
-import { lintStagedExportLocalCallPattern } from '../lint/rules/lua_cart/staged_export_local_call_pattern';
-import { lintStagedExportLocalTablePattern } from '../lint/rules/lua_cart/staged_export_local_table_pattern';
-import { lintSyntaxError } from '../lint/rules/lua_cart/syntax_error_pattern';
-import { lintUselessAssertPattern } from '../lint/rules/lua_cart/useless_assert_pattern';
-import { lintVisualUpdatePattern } from '../lint/rules/lua_cart/visual_update_pattern';
-import { lintEnsureLocalAliasPattern } from '../lint/rules/lua_cart/ensure_local_alias_pattern';
-import { lintStringOrChainComparisonPattern } from '../lint/rules/common/string_or_chain_comparison_pattern';
-import { collectTopLevelLocalStringConstants } from '../lint/rules/lua_cart/impl/support/bindings';
-import { matchesEnsurePattern } from '../lint/rules/lua_cart/impl/support/cart_patterns';
-import { lintConstLocalPattern } from '../lint/rules/lua_cart/impl/support/const_local';
-import { lintConstantCopyPattern } from '../lint/rules/lua_cart/impl/support/constant_copy';
-import { lintDuplicateInitializerPattern } from '../lint/rules/lua_cart/impl/support/duplicate_initializers';
-import { lintForeignObjectInternalMutationPattern } from '../lint/rules/lua_cart/impl/support/foreign_object';
-import { lintFsmDirectStateHandlerShorthandPattern } from '../lint/rules/lua_cart/impl/support/fsm_core';
-import { lintFsmEventReemitHandlerPattern, lintFsmLifecycleWrapperPattern } from '../lint/rules/lua_cart/impl/support/fsm_events';
-import { lintFsmForbiddenLegacyFieldsPattern, lintFsmProcessInputPollingTransitionPattern, lintFsmRunChecksInputTransitionPattern, lintFsmTickCounterTransitionPattern } from '../lint/rules/lua_cart/impl/support/fsm_transitions';
-import { getFunctionDisplayName, isMethodLikeFunctionDeclaration, matchesMetatableConstructorPattern } from '../lint/rules/lua_cart/impl/support/functions';
-import { matchesMeaninglessSingleLineMethodPattern } from '../lint/rules/lua_cart/impl/support/general';
-import { analyzeRequireAliases } from '../lint/rules/lua_cart/impl/support/require_aliases';
-import { lintRuntimeTagTableAccessPattern } from '../lint/rules/lua_cart/impl/support/runtime_tag';
-import { lintSingleUseHasTagPattern } from '../lint/rules/lua_cart/impl/support/single_use_has_tag';
-import { lintSingleUseLocalPattern } from '../lint/rules/lua_cart/impl/support/single_use_local';
-import { lintInlineStaticLookupTablePattern, lintTableField } from '../lint/rules/lua_cart/impl/support/table_fields';
-import { type CartModuleCallMap, CartLintOptions, CartLintProfile, CartLintSuppressionRange, TopLevelLocalStringConstant } from '../lint/rules/lua_cart/impl/support/types';
-import { lintUnusedInitValuesInFunctionBody } from '../lint/rules/lua_cart/impl/support/unused_init';
-import { clearSuppressedLineRanges, pushIssue, pushIssueAt, setActiveLintRules, setSuppressedLineRanges } from '../lint/rules/lua_cart/impl/support/lint_context';
+import { lintActionTriggeredBoolChainPattern } from './rules/lua_cart/action_triggered_bool_chain_pattern';
+import { lintBool01DuplicatePattern } from './rules/lua_cart/bool01_duplicate_pattern';
+import { lintBranchUninitializedLocalPattern } from './rules/lua_cart/branch_uninitialized_local_pattern';
+import { lintBtIdLabelPattern } from './rules/lua_cart/bt_id_label_pattern';
+import { lintBuiltinRecreationPattern } from './rules/lua_cart/builtin_recreation_pattern';
+import { lintComparisonWrapperGetterPattern } from './rules/lua_cart/comparison_wrapper_getter_pattern';
+import { lintConsecutiveDuplicateStatementPattern } from './rules/lua_cart/consecutive_duplicate_statement_pattern';
+import { lintContiguousMultiEmitPattern } from './rules/lua_cart/contiguous_multi_emit_pattern';
+import { lintCrossFileLocalGlobalConstantPattern } from './rules/lua_cart/cross_file_local_global_constant_pattern';
+import { lintCrossObjectStateEventRelayPattern } from './rules/lua_cart/cross_object_state_event_relay_pattern';
+import { lintDefineFactoryTickEnabledAndSpaceIdPattern } from './rules/lua_cart/define_factory_tick_enabled_pattern';
+import { lintPrefabInlineDefaultTablePattern } from './rules/lua_cart/prefab_inline_default_table_pattern';
+import { lintDispatchFanoutLoopPattern } from './rules/lua_cart/dispatch_fanout_loop_pattern';
+import { lintEventHandlerDispatchPattern } from './rules/lua_cart/event_handler_dispatch_pattern';
+import { lintForbiddenDispatchPattern } from './rules/lua_cart/forbidden_dispatch_pattern';
+import { lintForbiddenRandomHelperPattern } from './rules/lua_cart/forbidden_random_helper_pattern';
+import { lintForbiddenStateCalls } from './rules/lua_cart/forbidden_transition_to_pattern';
+import { lintGetterSetterPattern } from './rules/lua_cart/getter_setter_pattern';
+import { lintHandlerIdentityDispatchPattern } from './rules/lua_cart/handler_identity_dispatch_pattern';
+import { lintImgIdFallbackPattern } from './rules/lua_cart/imgid_fallback_pattern';
+import { lintFsmEnteringStateVisualSetupPattern } from './rules/lua_cart/fsm_entering_state_visual_setup_pattern';
+import { lintFsmIdLabelPattern } from './rules/lua_cart/fsm_id_label_pattern';
+import { lintFsmStateNameMirrorAssignmentPattern } from './rules/lua_cart/fsm_state_name_mirror_assignment_pattern';
+import { lintSpriteImgIdAssignmentPattern } from './rules/lua_cart/imgid_assignment_pattern';
+import { lintMultiHasTagPattern, lintSplitNestedIfHasTagPattern } from './rules/lua_cart/multi_has_tag_pattern';
+import { lintPureCopyFunctionPattern } from './rules/lua_cart/pure_copy_function_pattern';
+import { lintSelfImgIdAssignmentPattern } from './rules/lua_cart/self_imgid_assignment_pattern';
+import { lintLocalAssignment } from './rules/lua_cart/self_property_local_alias_pattern';
+import { lintSetSpaceRoundtripPattern } from './rules/lua_cart/set_space_roundtrip_pattern';
+import { lintSplitLocalTableInitPattern } from './rules/lua_cart/split_local_table_init_pattern';
+import { lintStagedExportLocalCallPattern } from './rules/lua_cart/staged_export_local_call_pattern';
+import { lintStagedExportLocalTablePattern } from './rules/lua_cart/staged_export_local_table_pattern';
+import { lintSyntaxError } from './rules/lua_cart/syntax_error_pattern';
+import { lintUselessAssertPattern } from './rules/lua_cart/useless_assert_pattern';
+import { lintVisualUpdatePattern } from './rules/lua_cart/visual_update_pattern';
+import { lintEnsureLocalAliasPattern } from './rules/lua_cart/ensure_local_alias_pattern';
+import { lintStringOrChainComparisonPattern } from './rules/common/string_or_chain_comparison_pattern';
+import { collectTopLevelLocalStringConstants } from './rules/lua_cart/impl/support/bindings';
+import { matchesEnsurePattern } from './rules/lua_cart/impl/support/cart_patterns';
+import { lintConstLocalPattern } from './rules/lua_cart/impl/support/const_local';
+import { lintConstantCopyPattern } from './rules/lua_cart/impl/support/constant_copy';
+import { lintDuplicateInitializerPattern } from './rules/lua_cart/impl/support/duplicate_initializers';
+import { lintForeignObjectInternalMutationPattern } from './rules/lua_cart/impl/support/foreign_object';
+import { lintFsmDirectStateHandlerShorthandPattern } from './rules/lua_cart/impl/support/fsm_core';
+import { lintFsmEventReemitHandlerPattern, lintFsmLifecycleWrapperPattern } from './rules/lua_cart/impl/support/fsm_events';
+import { lintFsmForbiddenLegacyFieldsPattern, lintFsmProcessInputPollingTransitionPattern, lintFsmRunChecksInputTransitionPattern, lintFsmTickCounterTransitionPattern } from './rules/lua_cart/impl/support/fsm_transitions';
+import { getFunctionDisplayName, isMethodLikeFunctionDeclaration, matchesMetatableConstructorPattern } from './rules/lua_cart/impl/support/functions';
+import { matchesMeaninglessSingleLineMethodPattern } from './rules/lua_cart/impl/support/general';
+import { analyzeRequireAliases } from './rules/lua_cart/impl/support/require_aliases';
+import { lintRuntimeTagTableAccessPattern } from './rules/lua_cart/impl/support/runtime_tag';
+import { lintSingleUseHasTagPattern } from './rules/lua_cart/impl/support/single_use_has_tag';
+import { lintSingleUseLocalPattern } from './rules/lua_cart/impl/support/single_use_local';
+import { lintInlineStaticLookupTablePattern, lintTableField } from './rules/lua_cart/impl/support/table_fields';
+import { type CartModuleCallMap, CartLintOptions, CartLintProfile, CartLintSuppressionRange, TopLevelLocalStringConstant } from './rules/lua_cart/impl/support/types';
+import { lintUnusedInitValuesInFunctionBody } from './rules/lua_cart/impl/support/unused_init';
+import { clearSuppressedLineRanges, pushIssue, pushIssueAt, setActiveLintRules, setSuppressedLineRanges } from './rules/lua_cart/impl/support/lint_context';
 
 const CART_LINT_RULES: readonly LintRuleName[] = [
 	'action_triggered_bool_chain_pattern',
@@ -172,7 +172,7 @@ export const LINT_SUPPRESSION_DISABLE_NEXT_LINE = 'disable-next-line';
 
 export const LINT_SUPPRESSION_ENABLE = 'enable';
 
-export const BIOS_PROFILE_DISABLED_RULES = new Set<LintRuleName>([
+export const GENERAL_PROFILE_DISABLED_RULES = new Set<LintRuleName>([
 	'visual_update_pattern',
 	'bool01_duplicate_pattern',
 	'pure_copy_function_pattern',
@@ -221,7 +221,7 @@ export function resolveEnabledRules(profile: CartLintProfile): ReadonlySet<LintR
 		return new Set(CART_LINT_RULES);
 	}
 	const enabled = new Set(CART_LINT_RULES);
-	for (const rule of BIOS_PROFILE_DISABLED_RULES) {
+	for (const rule of GENERAL_PROFILE_DISABLED_RULES) {
 		enabled.delete(rule);
 	}
 	return enabled;
@@ -544,7 +544,7 @@ export function formatIssues(issues: CartLintIssue[], profile: CartLintProfile):
 		return a.rule.localeCompare(b.rule);
 	});
 	const lines = sorted.map(issue => `${issue.path}:${issue.line}:${issue.column}: ${issue.message}`);
-	const profileLabel = profile === 'bios' ? 'Lua BIOS Lint' : 'Lua Cart Lint';
+	const profileLabel = profile === 'cart' ? 'Lua Cart Lint' : 'Lua Lint';
 	return `[${profileLabel}] ${sorted.length} violation(s):\n${lines.join('\n')}`;
 }
 

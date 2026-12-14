@@ -1,3 +1,4 @@
+import { indexLuaLibraryFiles } from '../../scripts/rompacker/lua_inputs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -28,11 +29,10 @@ export async function buildSourceCartridgeFixture(
 	}
 	const programFiles = collectCartSourceFiles([root]);
 	const libraryFiles = collectCartSourceFiles(['cartlib']);
-	const inputs = await prepareRomInputs(options.resourceRoots ?? [], [...programFiles, ...libraryFiles], { kind: 'filesystem' });
+	const inputs = await prepareRomInputs(options.resourceRoots ?? [], programFiles, { kind: 'filesystem' },
+		{ modules: indexLuaLibraryFiles(libraryFiles, process.cwd()), scenarios: [], testRoots: [] });
 	const metadata = await getResMetaList(inputs, {
 		domain: 'cart', extraLuaFiles: programFiles, virtualRoot: root,
-		libraryLuaFiles: libraryFiles, sourceOnlyLuaRootFiles: [],
-		sourceOnlyLuaModuleRoots: [],
 	});
 	const assets = await generateRomAssets(await getResourcesList(metadata));
 	const layout = layoutRomPrefix(assets, true, { hardware: [{ type: 'rom' }] });

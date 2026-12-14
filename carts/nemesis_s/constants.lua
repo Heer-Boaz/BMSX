@@ -359,7 +359,6 @@ weapons_uplaser = {
 	spawn_offset_y = 6,
 }
 
-stage_asset_id = 'nemesis_s_stage'
 stage_star_scroll_speed_px_per_second = 31.25
 stage_star_blink_frame_ms = 50
 stage_star_particle_z = 8

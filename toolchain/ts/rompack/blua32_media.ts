@@ -13,7 +13,7 @@ import {
 } from './blua32_symbols';
 import type { ExecutionDomainId } from '../../../machine/ts/spec/blua32/execution_domain';
 import type { RomImage } from '../../../machine/ts/rompack/image';
-import { decodeRomToc, type RomTocEntry } from '../../../machine/ts/rompack/toc';
+import { decodeRomToc, type RomTocEntry } from './toc';
 
 export type Blua32ToolingImage = {
 	readonly layout: Blua32ImageLayout;

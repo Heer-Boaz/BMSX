@@ -194,7 +194,7 @@ export async function discoverWorkspaceSources(catalog: WorkspaceSourceCatalog):
 function workspaceTextAssetPaths(catalog: WorkspaceSourceCatalog, contextId: string): Map<string, string> {
 	const paths = new Map<string, string>();
 	for (const resource of catalog.resources) {
-		if (resource.contextId === contextId && (resource.source.type === 'aem' || resource.source.type === 'data')) {
+		if (resource.contextId === contextId && resource.source.type === 'data') {
 			paths.set(`${resource.source.type}\0${resource.source.resid}`, resource.path);
 		}
 	}

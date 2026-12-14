@@ -1,5 +1,5 @@
 #include "rompack/image.h"
-#include "rompack/toc.h"
+#include "rompack/tooling/toc.h"
 #include "rompack/tooling/blua32_media.h"
 #include "rompack/tooling/blua32_symbols.h"
 #include "spec/blua32/instruction_format.h"

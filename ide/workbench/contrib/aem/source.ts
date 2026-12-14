@@ -1,5 +1,5 @@
 import { isMap, isSeq, isScalar, type Node, type Pair } from 'yaml';
-import { aemDocumentFormat } from '../../../../toolchain/ts/rompack/aem';
+import { aemDocumentFormat } from '../../../language/aem/document';
 import { parseStructuredSource, type StructuredCollection } from '../../../language/yaml/structured_edits';
 import { appendWorkbenchTreeNode, rebuildWorkbenchTreeRows, type WorkbenchTreeNode } from '../../ui/tree_view';
 import type { AemEditorInput, AemProperty } from './editor_input';

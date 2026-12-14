@@ -1,4 +1,4 @@
-local context<const> = require('cartlib/testing/context')
+local context<const> = require('tests/guest/context')
 local execution<const> = {}
 local suite, name, fixture, t
 local threads<const> = {}

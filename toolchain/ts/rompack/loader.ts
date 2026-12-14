@@ -1,3 +1,4 @@
+import { parseRomDocument } from './rom_data';
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { GEO_COLLISION_OUTPUT_BYTES_OFFSET } from './collision_shape_codec';
 import type {
@@ -15,7 +16,7 @@ import { decodeBinary, decodeBinaryWithPropTable } from '../../../machine/ts/com
 import { parseCartHeader, type CartRomHeader } from '../../../machine/ts/rompack/format';
 import { parseRomMetadataSection } from './metadata';
 import { RomSourceStack, type RawRomSource } from './source';
-import { decodeRomToc } from '../../../machine/ts/rompack/toc';
+import { decodeRomToc } from './toc';
 import {
 	parseCartridgePackage,
 	type CartridgePackage,
@@ -69,8 +70,8 @@ async function loadRomAssetListFromHeader(
 					asset.audiometa = decodedMeta as AudioMeta;
 					break;
 				case 'data':
-				case 'aem':
 					asset.sourcemeta = decodedMeta as SourceMeta;
+					if (asset.start === undefined) asset.document = parseRomDocument(asset.source_path!, asset.sourcemeta.text);
 					break;
 				case 'bin':
 					break;
@@ -140,7 +141,8 @@ async function load(source: RawRomSource, res: RomAsset, romPackage: RomToolingP
 			break;
 		}
 		case 'data':
-			romPackage.data[assetKey] = await loadDataFromBuffer(source.getBytes(baseAsset));
+			if (res.document) romPackage.data[assetKey] = res.document.value;
+			else if (res.start !== undefined) romPackage.data[assetKey] = await loadDataFromBuffer(source.getBytes(baseAsset));
 			break;
 		case 'bin':
 			romPackage.bin[assetKey] = baseAsset;
@@ -148,15 +150,8 @@ async function load(source: RawRomSource, res: RomAsset, romPackage: RomToolingP
 		case 'collision_shape':
 			romPackage.collision_shape[assetKey] = baseAsset;
 			break;
-		case 'aem': {
-			const u8 = source.getBytes(baseAsset);
-			const audioevents = decodeBinary(u8);
-			romPackage.audioevents[assetKey] = audioevents;
-			break;
-		}
 		case 'lua':
 		case 'code':
-		case 'romlabel':
 			break;
 		default:
 			throw new Error(`Unrecognised resource type in ROM: ${res.type}, while decoding runtime ROM package.`);
@@ -177,7 +172,6 @@ async function loadRomToolingPackageFromSource(source: RawRomSource, index: Cart
 		data: {},
 		bin: {},
 		collision_shape: {},
-		audioevents: {},
 		project_root_path: index.projectRootPath,
 		cart_manifest: index.cart_manifest,
 	};

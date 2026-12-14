@@ -1,4 +1,5 @@
-import { aemDocumentFormat, parseStructuredTextDocument } from '../../../toolchain/ts/rompack/aem';
+import { parseRomDocument } from '../../../toolchain/ts/rompack/rom_data';
+import { aemDocumentFormat } from './document';
 import { formatAemYamlDocument } from './yaml_formatter';
 
 export function formatAemDocument(source: string, path: string, lines: readonly string[]): string {
@@ -8,15 +9,15 @@ export function formatAemDocument(source: string, path: string, lines: readonly 
 	const format = aemDocumentFormat(path);
 	if (format === 'yaml') {
 		try {
-			parseStructuredTextDocument(source, format, `AEM file '${path}'`);
+			parseRomDocument(path, source);
 			return source;
 		} catch {
 			const repaired = formatAemYamlDocument(source, lines);
-			parseStructuredTextDocument(repaired, format, `AEM file '${path}'`);
+			parseRomDocument(path, repaired);
 			return repaired;
 		}
 	}
-	const doc = parseStructuredTextDocument(source, format, `AEM file '${path}'`);
+	const doc = parseRomDocument(path, source).value;
 	const hadTrailingNewline = source.endsWith('\n');
 	const formatted = JSON.stringify(doc, null, 2);
 	if (hadTrailingNewline) {

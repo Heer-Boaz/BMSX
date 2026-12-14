@@ -13,8 +13,8 @@
 #include "spec/blua32/value.h"
 #include "machine/cpu/values/value.h"
 #include "spec/bmsx/memory_map.h"
-#include "rompack/toc.h"
-#include "rompack/tokens.h"
+#include "rompack/tooling/toc.h"
+#include "rompack/tooling/tokens.h"
 #include "rompack/tooling/blua32_symbols.h"
 #include "rompack/tooling/toc_encode.h"
 

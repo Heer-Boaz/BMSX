@@ -27,7 +27,7 @@ import type {
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
-import { decodeRomToc } from '../../machine/ts/rompack/toc';
+import { decodeRomToc } from '../../toolchain/ts/rompack/toc';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 
 class TestInputSource implements InputControllerInputSource {
@@ -61,7 +61,6 @@ export function createTestToolingPackage(projectRootPath: string): RomToolingPac
 		data: {},
 		bin: {},
 		collision_shape: {},
-		audioevents: {},
 		project_root_path: projectRootPath,
 		cart_manifest: null,
 	};

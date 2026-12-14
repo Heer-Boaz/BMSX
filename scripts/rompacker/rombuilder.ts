@@ -1,3 +1,4 @@
+import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
@@ -17,11 +18,6 @@ import type {
 	RomAsset,
 	TextureMeta,
 } from '../../toolchain/ts/rompack/assets';
-import type { LuaChunk } from '../../toolchain/ts/lua/syntax/ast';
-import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
-import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compiler/module_graph';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { packModelAsset } from '../../toolchain/ts/rompack/model_asset';
 import {
 	assertCartridgePackageFitsHardware,
@@ -364,13 +360,7 @@ export function getResMetaByFilename(filepath: string): { name: string, ext: str
 			type = 'atlas';
 			break;
 		case '.png':
-			if (name === 'romlabel') {
-				// Special case for romlabel, which is a PNG file with a specific name
-				type = 'romlabel';
-			}
-			else {
-				type = 'image';
-			}
+			type = 'image';
 			break;
 		case '.obj':
 			throw new Error(`Unsupported model format: "${filepath}". Export the model as glTF or GLB.`);
@@ -397,72 +387,7 @@ export type ResourceScanOptions = {
 	domain: RomImageDomain;
 	extraLuaFiles?: readonly string[];
 	virtualRoot?: string;
-	libraryLuaFiles?: readonly string[];
-	/** Derived-build roots whose reachable library modules remain source-only in the base image. */
-	sourceOnlyLuaRootFiles: readonly string[];
-	sourceOnlyLuaModuleRoots: readonly string[];
 };
-
-type LibraryLuaClosure = {
-	files: string[];
-	sourceOnlyFiles: ReadonlySet<string>;
-};
-
-function collectLibraryLuaClosure(
-	inputs: RomBuildInputs,
-	programRootFiles: readonly string[],
-	sourceOnlyRootFiles: readonly string[],
-	sourceOnlyModuleRoots: readonly string[],
-	libraryFiles: readonly string[],
-	virtualRoot: string,
-): LibraryLuaClosure {
-	const moduleFileByPath = new Map<string, string>();
-	for (const file of libraryFiles) {
-		const sourcePath = resolveVirtualSourcePath(file, virtualRoot) ?? toWorkspaceRelativePath(file);
-		moduleFileByPath.set(toLuaModulePath(sourcePath), file);
-	}
-	const chunksByFile = new Map<string, LuaChunk>();
-	const loadFileChunk = (file: string): LuaChunk => {
-		const key = resolve(file);
-		const cached = chunksByFile.get(key);
-		if (cached !== undefined) {
-			return cached;
-		}
-		const source = inputs.files.get(key)!.text;
-		const lexer = new LuaLexer(source, file);
-		const tokens = lexer.scanTokens();
-		const chunk = new LuaParser(tokens, file, source).parseChunk();
-		chunksByFile.set(key, chunk);
-		return chunk;
-	};
-	const modulePaths = new Set(moduleFileByPath.keys());
-	const collectClosure = (rootFiles: readonly string[]): string[] => {
-		const rootChunks = new Array<LuaChunk>(rootFiles.length);
-		for (let index = 0; index < rootFiles.length; index += 1) {
-			rootChunks[index] = loadFileChunk(rootFiles[index]);
-		}
-		return collectLuaModuleDependencyClosure(
-			rootChunks, modulePaths, modulePath => loadFileChunk(moduleFileByPath.get(modulePath)!),
-		);
-	};
-	const programModulePaths = collectClosure(programRootFiles);
-	const programModules = new Set(programModulePaths);
-	const sourceOnlyModulePaths = [...new Set([...sourceOnlyModuleRoots,
-		...collectClosure([...sourceOnlyRootFiles, ...sourceOnlyModuleRoots.map(path => moduleFileByPath.get(path)!)])])].filter(
-		modulePath => !programModules.has(modulePath),
-	);
-	const includedModulePaths = new Set(programModulePaths);
-	for (let index = 0; index < sourceOnlyModulePaths.length; index += 1) {
-		includedModulePaths.add(sourceOnlyModulePaths[index]);
-	}
-	const files = Array.from(includedModulePaths, modulePath => moduleFileByPath.get(modulePath)!)
-		.sort((left, right) => left.localeCompare(right));
-	const sourceOnlyFiles = new Set<string>();
-	for (let index = 0; index < sourceOnlyModulePaths.length; index += 1) {
-		sourceOnlyFiles.add(resolve(moduleFileByPath.get(sourceOnlyModulePaths[index])!));
-	}
-	return { files, sourceOnlyFiles };
-}
 
 export async function getResMetaList(
 	inputs: RomBuildInputs,
@@ -490,22 +415,9 @@ export async function getResMetaList(
 			pushFile(extraLuaFiles[index]);
 		}
 	}
-	const programRootFiles = arrayOfFiles.filter(file => file.toLowerCase().endsWith('.lua'));
-	let sourceOnlyLibraryFiles: ReadonlySet<string> = new Set();
-	const libraryLuaFiles = options.libraryLuaFiles;
-	if (libraryLuaFiles) {
-		const libraryClosure = collectLibraryLuaClosure(
-			inputs,
-			programRootFiles,
-			options.sourceOnlyLuaRootFiles,
-			options.sourceOnlyLuaModuleRoots,
-			libraryLuaFiles,
-			virtualRoot,
-		);
-		sourceOnlyLibraryFiles = libraryClosure.sourceOnlyFiles;
-		for (let index = 0; index < libraryClosure.files.length; index += 1) {
-			pushFile(libraryClosure.files[index]);
-		}
+	if (inputs.libraries) {
+		for (const file of inputs.libraries.program) pushFile(file);
+		for (const file of inputs.libraries.sourceOnly) pushFile(file);
 	}
 	const resourceFiles = arrayOfFiles.filter(file => parse(file).ext.toLowerCase() !== '.bin' || !inputs.modelBufferFiles.has(resolve(file)));
 	resourceFiles.sort((a, b) => a.localeCompare(b));
@@ -574,23 +486,8 @@ export async function getResMetaList(
 				result.push({ filepath, name, ext, type, id: sndid, sourcePath });
 				++sndid;
 				break;
-			case 'romlabel':
-				result.push({ filepath, name, ext, type, id: undefined, sourcePath });
-				break;
 			case 'data':
 				result.push({ filepath, name, ext, type, id: dataid, datatype: meta.datatype, sourcePath });
-				++dataid;
-				break;
-			case 'aem':
-				result.push({
-					filepath,
-					name,
-					ext,
-					type,
-					id: dataid,
-					datatype: ext === '.json' ? 'json' : 'yaml',
-					sourcePath,
-				});
 				++dataid;
 				break;
 			case 'collision_map':
@@ -605,7 +502,7 @@ export async function getResMetaList(
 					ext,
 					type,
 					id: luaid,
-					programModule: !sourceOnlyLibraryFiles.has(resolve(filepath)),
+					programModule: !inputs.libraries?.sourceOnly.has(resolve(filepath)),
 					sourcePath,
 					update_timestamp: inputs.files.get(resolve(filepath))!.modifiedMs,
 				});
@@ -695,9 +592,7 @@ export async function getResourcesList(resMetaList: Resource[]): Promise<Resourc
 			}
 			case 'audio':
 			case 'data':
-			case 'aem':
 			case 'model':
-			case 'romlabel':
 			case 'atlas':
 			case 'bin':
 			case 'collision_map':
@@ -739,6 +634,7 @@ export async function generateRomAssets(
 	report?: BuildReporter,
 ) {
 	const romAssets: RomAsset[] = [];
+	const executable = resources.some(resource => resource.type === 'lua' && resource.programModule);
 	const systemAtlas = resources.find((resource): resource is TextureAtlasResource =>
 		resource.type === 'atlas' && resource.name === GX_SYSTEM_TEXTURE_ATLAS_NAME);
 	if (systemAtlas) {
@@ -763,9 +659,6 @@ export async function generateRomAssets(
 		report?.({ type: 'item', message: `asset ${res.type}:${resid}`, current: index + 1, total: resources.length });
 
 			switch (type) {
-			case 'romlabel':
-				romAssets.push({ resid, type, buffer, source_path: sourcePath });
-				break;
 			case 'image': {
 				const imgmeta = buildImgMeta(res);
 				const baseAsset: RomAsset = {
@@ -811,25 +704,16 @@ export async function generateRomAssets(
 				break;
 			}
 			case 'data': {
-				const source = res.datatype === 'bin' ? undefined : res.buffer.toString('utf8');
-				switch (res.datatype) {
-					case 'yaml':
-						buffer = Buffer.from(encodeBinary(parseYaml(source)));
-						break;
-					case 'json':
-						buffer = Buffer.from(encodeBinary(JSON.parse(source)));
-						break;
-					case 'bin':
-						break;
+				if (res.datatype === 'bin') {
+					romAssets.push({ resid, type, buffer, source_path: sourcePath });
+					break;
 				}
-				romAssets.push({ resid, type, buffer, source_path: sourcePath,
-					sourcemeta: source === undefined ? undefined : { text: source } });
-				break;
-			}
-			case 'aem': {
-				buffer = Buffer.from(encodeBinary(res.eventMap));
-				romAssets.push({ resid, type, buffer, source_path: sourcePath,
-					sourcemeta: { text: res.buffer.toString('utf8') } });
+				const text = res.buffer.toString('utf8');
+				const document = parseRomDocument(sourcePath, text);
+				// Without a program there is no BLua image to own static values.
+				romAssets.push({ resid, type, source_path: sourcePath, sourcemeta: { text },
+					document: executable ? document : undefined,
+					buffer: executable ? undefined : encodeBinary(document.value) });
 				break;
 			}
 			case 'bin':

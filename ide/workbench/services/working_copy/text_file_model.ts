@@ -1,3 +1,4 @@
+import { isAemPath } from '../../../language/aem/document';
 import type { ResourceIdentity, RuntimeResource } from '../../../common/resource';
 import type { EditorTextModelService, ResolvedTextModelSource } from '../../../editor/model/model_service';
 import type { EditorDocumentMode, EditorTextModel } from '../../../editor/model/text_model';
@@ -55,8 +56,7 @@ export async function resolveTextFileModelSnapshot(
 export function textFileMode(resource: RuntimeResource): EditorDocumentMode | undefined {
 	switch (resource.source.type) {
 		case 'lua': return 'lua';
-		case 'aem': return 'aem';
-		case 'data': return /\.ya?ml$/i.test(resource.path) ? 'yaml' : undefined;
+		case 'data': return isAemPath(resource.path) ? 'aem' : /\.ya?ml$/i.test(resource.path) ? 'yaml' : undefined;
 	}
 }
 

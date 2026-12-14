@@ -19,7 +19,7 @@ import {
 	parseCartHeader,
 } from '../../../machine/ts/rompack/format';
 import { finalizePackedRomAssets, type RomAsset } from './assets';
-import type { AssetId, AssetType } from '../../../machine/ts/rompack/toc';
+import type { AssetId, AssetType } from './toc';
 import {
 	alignRomAssetOffset,
 	layoutRomAssetPayloads,

@@ -1,7 +1,8 @@
 #include "rompack/tooling/toc_encode.h"
 
 #include "common/endian.h"
-#include "spec/bmsx/rom_toc.h"
+#include "rompack/tooling/tokens.h"
+#include "rompack/tooling/toc_format.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -78,9 +79,7 @@ auto internTocString(
 auto encodeRomToc(const RomTocPayload& payload) -> std::vector<u8> {
 	std::vector<RomTocEntry> entries = payload.entries;
 	std::sort(entries.begin(), entries.end(), [](const RomTocEntry& lhs, const RomTocEntry& rhs) {
-		return lhs.id_token_hi != rhs.id_token_hi
-			? lhs.id_token_hi < rhs.id_token_hi
-			: lhs.id_token_lo < rhs.id_token_lo;
+		return compareAssetTokens({lhs.id_token_lo, lhs.id_token_hi}, {rhs.id_token_lo, rhs.id_token_hi}) < 0;
 	});
 
 	std::vector<u8> stringTable;

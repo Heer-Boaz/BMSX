@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decodeRomToc } from '../../machine/ts/rompack/toc';
-import { hashAssetId } from '../../machine/ts/rompack/tokens';
+import { decodeRomToc } from '../../toolchain/ts/rompack/toc';
+import { hashAssetId } from '../../toolchain/ts/rompack/tokens';
 import { finalizePackedRomAssets, type RomAsset } from '../../toolchain/ts/rompack/assets';
 import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
 

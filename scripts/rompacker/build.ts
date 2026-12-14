@@ -1,11 +1,12 @@
 import type { BuildReporter } from '../lib/build_reporter';
 import { link, mkdir, readFile } from 'node:fs/promises';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 import { RomArtifactStore, romBuildKey, type PreparedRomArtifact } from './artifacts';
 import { romToolchainIdentity } from './build_state';
 import type { RomArtifact, RomBuildUnit, RomBuildRecipe } from '../../toolchain/ts/rompack/build_manifest';
 import { biosSourcePath, prepareRomInputs, type RomBuildInputs } from './build_inputs';
-import { CART_LIBRARY_ROOT, TEST_LIBRARY_ROOT } from '../../toolchain/ts/lua/source_paths';
+import libraryRoots from '../../lua-libraries.json' with { type: 'json' };
+import { indexLuaLibraryFiles } from './lua_inputs';
 import { collectCartSourceFiles } from './cart_source_files';
 import { collectScenarioTestSourceFiles } from './scenario_test_sources';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
@@ -19,7 +20,7 @@ export type MediaBuildOptions = { debug: boolean; optLevel: 0 | 1 | 2 | 3; force
 	& ({ domain: 'system' } | { domain: 'cart'; target: string });
 export type PreparedUnit = {
 	inputs: RomBuildInputs; recipe: RomBuildRecipe; sourceFiles: string[];
-	librarySourceFiles: string[]; testLibraryFiles: string[]; allLibraryFiles: string[]; scenarioSourceFiles: string[];
+	scenarioSourceFiles: string[];
 };
 
 /** Capture both domains before compiling either. The cart links to this build's system ROM. */
@@ -33,20 +34,20 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 	const systemSources = collectCartSourceFiles([systemRoot]);
 	const system: PreparedUnit = { inputs: await prepareRomInputs([systemResources], systemSources, options.inputAccess),
 		recipe: { domain: 'system', debug: options.debug, optLevel: options.optLevel, projectRoot: join(systemResources, '..'), toolchain },
-		sourceFiles: systemSources, librarySourceFiles: [], testLibraryFiles: [], allLibraryFiles: [], scenarioSourceFiles: [] };
+		sourceFiles: systemSources, scenarioSourceFiles: [] };
 	let cart: PreparedUnit | undefined;
 	if (options.domain === 'cart') {
 		const respath = options.respath ?? join('carts', target, 'res'), projectRoot = join(respath, '..');
 		const sourceFiles = collectCartSourceFiles([projectRoot]).filter(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
-		const librarySourceFiles = collectCartSourceFiles([CART_LIBRARY_ROOT]);
-		const testLibraryPrefix = resolve(TEST_LIBRARY_ROOT) + sep;
-		const testLibraryFiles = options.debug ? librarySourceFiles.filter(path => path.startsWith(testLibraryPrefix)) : [];
-		const testModuleFiles = options.debug ? collectCartSourceFiles([join('tests', projectRoot)]) : [];
-		const scenarioSourceFiles = options.debug ? collectScenarioTestSourceFiles(projectRoot) : [];
-		const allLibraryFiles = [...librarySourceFiles, ...testModuleFiles];
-		cart = { inputs: await prepareRomInputs([respath], [...sourceFiles, ...allLibraryFiles, ...scenarioSourceFiles], options.inputAccess),
+		const debugSources = options.debug && sourceFiles.length !== 0;
+		const scenarioSourceFiles = debugSources ? collectScenarioTestSourceFiles(projectRoot) : [];
+		const testRoots = debugSources ? collectCartSourceFiles(['tests/guest']) : [];
+		const roots = debugSources ? [...libraryRoots, join('tests', projectRoot)] : libraryRoots;
+		const modules = indexLuaLibraryFiles([...collectCartSourceFiles(roots), ...testRoots], process.cwd());
+		cart = { inputs: await prepareRomInputs([respath], sourceFiles, options.inputAccess,
+			{ modules, scenarios: scenarioSourceFiles, testRoots }),
 			recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot, toolchain },
-			sourceFiles, librarySourceFiles, testLibraryFiles, allLibraryFiles, scenarioSourceFiles };
+			sourceFiles, scenarioSourceFiles };
 	}
 	const systemKey = romBuildKey({ name: SYSTEM_ROM_NAME, recipe: system.recipe, inputs: system.inputs.identity });
 	const cachedSystem = options.force || observeLinked ? undefined : await store.find(systemKey);

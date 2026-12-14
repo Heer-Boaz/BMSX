@@ -1,5 +1,5 @@
 local theme<const> = require('theme')
-local timing<const> = require('transition_config')
+local timing<const> = require('bmsx/assets').data_transition_config
 local layout<const> = require('pietsona_font').heading
 local smoothstep<const> = require('cartlib/easing').smoothstep
 local calendar<const> = {}

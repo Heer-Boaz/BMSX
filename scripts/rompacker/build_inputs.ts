@@ -1,3 +1,4 @@
+import { captureLuaLibraries, type LuaLibrarySelection, type LuaLibrarySources } from './lua_inputs';
 import { createHash } from 'node:crypto';
 import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
@@ -24,6 +25,7 @@ export class RomInputFile {
 }
 
 export type RomBuildInputs = {
+	readonly libraries?: LuaLibrarySources;
 	readonly resourceRoots: readonly string[];
 	readonly resourceFiles: readonly string[];
 	readonly files: ReadonlyMap<string, RomInputFile>;
@@ -54,7 +56,7 @@ async function collectResources(directory: string, files: string[], access: File
 }
 
 /** Preparation owns all disk access, including model dependencies outside resource roots. */
-export async function prepareRomInputs(resourceRoots: readonly string[], sourceFiles: readonly string[], access: FileAccess): Promise<RomBuildInputs> {
+export async function prepareRomInputs(resourceRoots: readonly string[], sourceFiles: readonly string[], access: FileAccess, selection?: LuaLibrarySelection): Promise<RomBuildInputs> {
 	const files = new Map<string, RomInputFile>();
 	const capture = (path: string): RomInputFile => {
 		path = resolve(path);
@@ -74,6 +76,7 @@ export async function prepareRomInputs(resourceRoots: readonly string[], sourceF
 	const resourceFiles = [...new Set(discovered)].sort();
 	for (const path of resourceFiles) capture(path);
 	for (const path of sourceFiles) capture(path);
+	const libraries = selection && captureLuaLibraries(sourceFiles, selection, capture);
 	const models = new Map<string, GLTFDocument>();
 	const modelBufferFiles = new Set<string>();
 	for (const path of resourceFiles) {
@@ -92,5 +95,5 @@ export async function prepareRomInputs(resourceRoots: readonly string[], sourceF
 		identity.update(JSON.stringify([relative(process.cwd(), path).replace(/\\/g, '/'), file.digest,
 			extname(path).toLowerCase() === '.lua' ? file.modifiedMs : undefined]));
 	}
-	return { resourceRoots, resourceFiles, files, models, modelBufferFiles, identity: identity.digest('hex') };
+	return { libraries, resourceRoots, resourceFiles, files, models, modelBufferFiles, identity: identity.digest('hex') };
 }

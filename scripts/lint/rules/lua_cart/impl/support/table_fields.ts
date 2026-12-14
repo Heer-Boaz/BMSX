@@ -1,7 +1,7 @@
 import type { LuaStatementSequence } from '../../../../../../toolchain/ts/lua/syntax/statement_sequence';
 import { type LuaExpression as Expression, type LuaFunctionExpression as CartFunctionExpression, LuaSyntaxKind as SyntaxKind, type LuaTableField as TableField, LuaTableFieldKind as TableFieldKind } from '../../../../../../toolchain/ts/lua/syntax/ast';
 import { type CartLintContext } from '../../../../lua_rule';
-import { lintExpression } from '../../../../../rompacker/cart_lua_linter_runtime';
+import { lintExpression } from '../../../../cart_lua_linter';
 import { lintCollectionLabelPatterns } from '../../fsm_id_label_pattern';
 import { lintInlineStaticLookupTableExpression } from '../../inline_static_lookup_table_pattern';
 import { lintTickFlagPollingPattern } from '../../tick_flag_polling_pattern';

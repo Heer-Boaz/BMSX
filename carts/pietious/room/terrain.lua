@@ -1,4 +1,4 @@
--- The cart packer owns immutable terrain layout. Here the palette projects
+-- The castle art tool owns immutable terrain layout. Here the palette projects
 -- semantic art onto the atlas's current placement without touching any room tape.
 local atlas<const> = require('cartlib/gx/atlas')
 local commands<const> = require('cartlib/gx/command_list')

@@ -1,3 +1,5 @@
+import { runProgram } from '../helpers/machine_program';
+import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -11,7 +13,7 @@ import {
 	parseCartHeader,
 } from '../../machine/ts/rompack/format';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import { decodeRomToc } from '../../machine/ts/rompack/toc';
+import { decodeRomToc } from '../../toolchain/ts/rompack/toc';
 import { buildRomAssetAddressLinkValuesFromSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { BLUA32_SYMBOLS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_symbols';
@@ -47,15 +49,15 @@ function luaAsset(source: string): RomAsset {
 
 test('BLua32 asset relocation keeps final payload lengths concrete', () => {
 	const values = buildRomAssetAddressLinkValuesFromSymbols([{
-		name: 'aem_events',
+		name: 'data_events',
 		assetId: 'events',
-		assetType: 'aem',
+		assetType: 'data',
 		payloadId: 'cart',
 		offset: 0x1234,
 		address: 0x00801234,
 		byteLength: 6156,
 	}]);
-	assert.deepEqual(Array.from(values), [['aem_events_addr', 0x00801234]]);
+	assert.deepEqual(Array.from(values), [['data_events_addr', 0x00801234]]);
 });
 
 test('system rebuilds compact assets behind the actual image while preserving payloads, metadata and the program base', async () => {
@@ -256,6 +258,30 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 		assert.deepEqual(batchEdited.bytes.subarray(batchSource.start, batchSource.end), sourceBytes);
 		const editedIndex = await loadRomAssetList(batchEdited.bytes, 'system');
 		assert.equal(editedIndex.entries.find(entry => entry.resid === 'terminal-font')!.sourcemeta!.text, authoredData);
+	} finally {
+		await rm(ROOT, { recursive: true, force: true });
+	}
+});
+
+test('a document links a binary span behind the final system image, not its provisional base', async () => {
+	await mkdir(ROOT, { recursive: true });
+	try {
+		const assets: RomAsset[] = [
+			luaAsset(`local assets<const> = require('bmsx/system_assets')
+local rows = assets.data_records
+local ref<const>: *rom_span = rows[1].source
+local bytes<const>: *u8 = ref.addr
+return ref.bytes, bytes[0], bytes[ref.bytes - 1]`),
+			{ type: 'data', resid: 'records', document: parseRomDocument('records.yaml', '- source: { $asset: bin:payload }') },
+			{ type: 'bin', resid: 'payload', buffer: Uint8Array.of(17, 43, 61) },
+		];
+		const blua32 = buildRomBlua32Tail(assets, {
+			generatedLuaModules: [], includeDiagnostics: false, includeSymbols: false,
+			optLevel: 3, includeSources: false, domain: 'system', ramByteCount: LINK_RAM_BYTES, publicModules: [],
+		});
+		await finalizeRompack('spans', { debug: false, outputDirectory: ROOT, blua32 });
+		const rom = await readFile(join(ROOT, 'spans.rom'));
+		assert.deepEqual(runProgram({ rom }).outcome, { values: [3, 17, 61] });
 	} finally {
 		await rm(ROOT, { recursive: true, force: true });
 	}

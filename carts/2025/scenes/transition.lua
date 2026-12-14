@@ -1,4 +1,4 @@
-local timing<const> = require('transition_config')
+local timing<const> = require('bmsx/assets').data_transition_config
 local calendar<const> = require('calendar')
 local scene_library<const> = require('cartlib/world/scene_library')
 local presentation<const> = require('presentation')

@@ -9,7 +9,6 @@ local stage_tiles_component<const> = require('stage_tiles_component')
 local component_work<const> = require('cartlib/world/component_work')
 local stage_scroll_follower_component<const> = require('stage_scroll_follower_component')
 require('constants')
-local bin<const> = require('cartlib/bin')
 local assets<const> = require('bmsx/assets')
 local stage_tape<const> = require('stage_tape')
 local stage_actor_cues<const> = require('stage_actor_cues')
@@ -56,8 +55,7 @@ end
 
 function stage:build_tape()
 	print('nemesis_s.stage.build.begin', os.clock())
-	local stage_data<const> = bin.decode(assets.data_nemesis_s_stage_runtime_addr, stage_asset_id)
-	print('nemesis_s.stage.data.decoded', os.clock())
+	local stage_data<const> = assets.data_nemesis_s_stage_runtime
 	local tape<const> = stage_tape.open(assets.bin_nemesis_s_stage_tape_addr)
 	self:apply_stage_config(stage_data)
 	self.tile_rows = tape.height

@@ -1,6 +1,6 @@
 import { formatHexDumpRow } from '../../machine/ts/common/byte_hex_string';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import type { RomTocEntry } from '../../machine/ts/rompack/toc';
+import type { RomTocEntry } from '../../toolchain/ts/rompack/toc';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { decodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import { loadModelFromBuffer } from '../../toolchain/ts/rompack/model_asset';

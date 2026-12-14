@@ -1,7 +1,7 @@
-#include "rompack/toc.h"
+#include "rompack/tooling/toc.h"
 
 #include "common/endian.h"
-#include "rompack/tokens.h"
+#include "rompack/tooling/tokens.h"
 
 #include <utility>
 
@@ -42,9 +42,7 @@ AssetType assetTypeFromId(u32 id) {
 		case ROM_TOC_ASSET_TYPE_DATA: return AssetType::Data;
 		case ROM_TOC_ASSET_TYPE_BIN: return AssetType::Bin;
 		case ROM_TOC_ASSET_TYPE_COLLISION_SHAPE: return AssetType::CollisionShape;
-		case ROM_TOC_ASSET_TYPE_ROMLABEL: return AssetType::Romlabel;
 		case ROM_TOC_ASSET_TYPE_MODEL: return AssetType::Model;
-		case ROM_TOC_ASSET_TYPE_AEM: return AssetType::Aem;
 		case ROM_TOC_ASSET_TYPE_LUA: return AssetType::Lua;
 		case ROM_TOC_ASSET_TYPE_CODE: return AssetType::Code;
 		default:

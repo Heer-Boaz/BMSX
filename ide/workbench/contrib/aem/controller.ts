@@ -1,7 +1,7 @@
 import { isMap, isSeq } from 'yaml';
 import { DisposableStore } from '../../../common/lifecycle';
 import { showEditorWarningBanner } from '../../../common/feedback_state';
-import { aemDocumentFormat } from '../../../../toolchain/ts/rompack/aem';
+import { aemDocumentFormat, isAemPath } from '../../../language/aem/document';
 import { createStructuredInsertionEdit, createStructuredRemovalEdit, type StructuredCollection, type StructuredValueEdit } from '../../../language/yaml/structured_edits';
 import { editorTextModelService } from '../../../editor/model/model_service';
 import { SYSTEM_RESOURCE_DOMAIN, type RuntimeResource } from '../../../common/resource';
@@ -33,7 +33,7 @@ export class AemEditorController {
 			lifetime.add({ dispose: editorTextModelService.onWillClear(retire) });
 			lifetime.add({ dispose: this.sources.catalog.onDidChange(retire) });
 			return new TextQuickPickProvider(this.sources.catalog.resources
-				.filter(resource => resource.source.type === 'aem').map(resource => ({ label: resource.path, description: this.sources.catalog.getContext(resource.contextId).projectRootPath, detail: '', resource })));
+				.filter(resource => resource.source.type === 'data' && isAemPath(resource.path)).map(resource => ({ label: resource.path, description: this.sources.catalog.getContext(resource.contextId).projectRootPath, detail: '', resource })));
 		},
 			(item, _modifiers, preserveFocus) => {
 				const lifetime = new DisposableStore();
@@ -119,7 +119,7 @@ export class AemEditorController {
 				quickInput.pick('EVENT AUDIO', 'Real cartridge audio asset', (_origin, lifetime) => {
 					lifetime.add({ dispose: input.workingCopy.onDidChangeContent(() => quickInput.hide()) });
 					return new TextQuickPickProvider(this.audioIds(input).map(id => ({ label: id, description: '', detail: '' })));
-				}, audio => insert(JSON.stringify({ channel: 'sfx', rules: [{ go: { audio_id: audio.label } }] }), name));
+				}, audio => insert(JSON.stringify({ channel: 'sfx', rules: [{ go: { audio: { $asset: 'audio:' + audio.label } } }] }), name));
 			}, lifetime => {
 				lifetime.add({ dispose: input.workingCopy.onDidChangeContent(() => quickInput.hide()) });
 			});
@@ -154,11 +154,11 @@ export class AemEditorController {
 			return new TextQuickPickProvider(choices);
 		}, item => {
 			if (!isCurrent()) return;
-			if (item.name === 'audio_id') {
+			if (item.name === 'audio') {
 				quickInput.pick('ACTION AUDIO', 'Real cartridge audio asset', (_origin, lifetime) => {
 					lifetime.add({ dispose: input.workingCopy.onDidChangeContent(() => quickInput.hide()) });
 					return new TextQuickPickProvider(this.audioIds(input).map(id => ({ label: id, description: '', detail: '' })));
-				}, audio => insert(JSON.stringify(audio.label), item.name));
+				}, audio => insert(JSON.stringify({ $asset: 'audio:' + audio.label }), item.name));
 				return;
 			}
 			if (item.name === '') {

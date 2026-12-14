@@ -1,9 +1,9 @@
+local terrain_layout<const> = require('room/terrain_layout')
 local assets<const> = require('bmsx/assets')
 require('constants')
 local scene_library<const> = require('cartlib/world/scene_library')
 local shallow_copy<const> = table.copy
 local text<const> = require('cartlib/util/text')
-local bin<const> = require('cartlib/bin')
 
 local castle_map<const> = {}
 local empty_conditions<const> = {}
@@ -508,7 +508,7 @@ local build_draaideuren<const> = function(room_number, object_defs)
 end
 
 local load_room_templates<const> = function()
-	local data<const> = bin.decode(assets.data_castle_map_addr, 'castle_map')
+	local data<const> = assets.data_castle_map
 	local templates<const> = {}
 	local condition_reveal_events<const> = {}
 
@@ -540,7 +540,7 @@ local load_room_templates<const> = function()
 			room_number = room_number,
 			world_number = room_def.worldnumber or 0, -- Normalized to prevent bugs like indexing with string world numbers for events/progression
 			room_subtype = room_def.subtype,
-			terrain = room_def.terrain,
+			terrain = terrain_layout.rooms[room_number],
 			water = build_water_spec(room_number, room_def.water),
 			tile_rows = #map_rows,
 			tile_columns = #map_rows[1],

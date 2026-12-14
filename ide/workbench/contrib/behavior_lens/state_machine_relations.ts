@@ -1,7 +1,7 @@
 import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
 import type { LuaWrittenExpression } from '../../../../toolchain/ts/lua/semantic/written_sources';
 import { LuaSyntaxKind, type LuaExpression, type LuaFunctionExpression, type LuaReturnStatement } from '../../../../toolchain/ts/lua/syntax/ast';
-import { parseFsmStatePath, type FsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
+import { parseFsmStatePath, type FsmStatePath } from '../../../language/cartlib/fsm_state_path';
 import { walkLuaAst } from '../../../../toolchain/ts/lua/syntax/ast/traversal';
 import type { BehaviorSourceRowKey } from './model';
 import type { StateMachineScope, StateMachineSourceBody, StateMachineSourceEntry, StateMachineSourceOutcome, StateMachineSourceTransition } from './state_machine_model';

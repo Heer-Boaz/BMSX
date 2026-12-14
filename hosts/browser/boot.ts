@@ -1,6 +1,4 @@
 // IMPORTANT: IMPORTS TO `bmsx/blabla` ARE NOT ALLOWED!!!!!! THIS WILL CAUSE PROBLEMS WITH .GLSL FILES BEING INCLUDED AND THE ROMPACKER CANNOT HANDLE THIS!!!!!
-import { parseCartHeader } from '../../machine/ts/rompack/format';
-import { decodeRomToc } from '../../machine/ts/rompack/toc';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { Input } from '../common/input/manager';
 import { BrowserVibration } from './vibration';
@@ -59,7 +57,7 @@ export async function loadBrowserMedia(systemRomPath: string, defaultRom: string
 
 /** Presentation and input startup consume selected media, independently of its storage or transport. */
 export async function prepareBrowserStartup(debug: boolean, media: BrowserBootMedia, screenFit: BrowserScreenFit): Promise<BrowserStartup> {
-	await showCartridgeBoot(media.cartridgeRom, debug);
+	await showCartridgeBoot(debug);
 	createAudioContext(audioState);
 	const gamescreen = document.getElementById('gamescreen');
 	if (!(gamescreen instanceof HTMLCanvasElement)) {
@@ -135,7 +133,7 @@ export function completeBrowserBoot(): void {
 	window.bmsxInputTrace?.setStatus('Spel gestart');
 }
 
-async function showCartridgeBoot(loadedRom: Uint8Array | null, debug: boolean): Promise<void> {
+async function showCartridgeBoot(debug: boolean): Promise<void> {
 	createAudioContext(audioState);
 	if (!window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
 		const extraMessageElement = document.getElementById('extra-message');
@@ -147,33 +145,13 @@ async function showCartridgeBoot(loadedRom: Uint8Array | null, debug: boolean): 
 		window.addEventListener('resize', resizeLoaderMessage);
 	}
 
-	let romLabelUrl = '';
-	if (loadedRom !== null) {
-		const header = parseCartHeader(loadedRom);
-		const toc = decodeRomToc(loadedRom.subarray(header.tocOffset, header.tocOffset + header.tocLength));
-		for (const entry of toc.entries) {
-			if (entry.type === 'romlabel') {
-				romLabelUrl = getImageUrlFromBuffer(loadedRom.subarray(entry.start, entry.end));
-				break;
-			}
-		}
-	}
-	replaceBmsxImageWithRomLabel(romLabelUrl);
 	await awaitBootComplete(debug);
-	replaceBmsxImageWithRomLabel(romLabelUrl);
 	if (debug) {
 		armAudioUnlock();
 		return;
 	}
 	setLoaderText('Press any key, button or touch screen to start...');
 	await awaitPressedAnyKey();
-}
-
-function replaceBmsxImageWithRomLabel(romLabelUrl: string): void {
-	if (!romLabelUrl) {
-		return;
-	}
-	document.querySelector<HTMLImageElement>('#msx').src = romLabelUrl;
 }
 
 export function showBrowserBootError(error: unknown): void {
@@ -194,10 +172,6 @@ function resizeLoaderMessage(): void {
 
 function getRomFromUrlParameter(): string | null {
 	return new URL(window.location.href).searchParams.get('rom');
-}
-
-function getImageUrlFromBuffer(buffer: Uint8Array): string {
-	return URL.createObjectURL(new Blob([new Uint8Array(buffer)], { type: 'image/png' }));
 }
 
 async function awaitBootComplete(debug: boolean): Promise<void> {

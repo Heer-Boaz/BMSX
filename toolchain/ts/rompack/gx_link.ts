@@ -5,7 +5,7 @@ import { gxImageBlitCommand, gxImagePage, gxImageUv } from './gp0_encode';
 type Page = { name: string; x: number; y: number };
 type Texture = { symbol: RomAssetSymbol; pages: Map<number, Page> };
 
-/** Emit typed storage declarations for cartlib/gx. No directory is installed in guest RAM.
+/** Emit typed storage declarations for GX image records. No directory is installed in guest RAM.
  * A page belongs to its texture, not to the physical VRAM slot it currently occupies.
  */
 export function emitGxRecords(symbols: readonly RomAssetSymbol[], lines: string[]): void {

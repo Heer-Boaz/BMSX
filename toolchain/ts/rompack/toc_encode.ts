@@ -1,6 +1,6 @@
 import type { RomAsset } from './assets';
-import { compareAssetTokens, hashAssetId } from '../../../machine/ts/rompack/tokens';
-import { assetTypeToId } from '../../../machine/ts/rompack/toc';
+import { compareAssetTokens, hashAssetId } from './tokens';
+import { assetTypeToId } from './toc';
 import {
 	ROM_TOC_ENTRY_ASSET_TYPE_OFFSET,
 	ROM_TOC_ENTRY_COLLISION_BIN_END_OFFSET,
@@ -42,7 +42,7 @@ import {
 	ROM_TOC_FLAG_PROGRAM_MODULE,
 	ROM_TOC_OP_DELETE,
 	ROM_TOC_OP_NONE,
-} from '../../../machine/ts/spec/bmsx/rom_toc';
+} from './toc_format';
 
 type TocStringSlice = { offset: number; length: number };
 

@@ -3,7 +3,7 @@ events:
     channel: sfx
     rules:
       - go:
-          audio_id: shot
+          audio: { $asset: audio:shot }
           priority: 1
           modulation_params:
             volumeDelta: -2
@@ -12,7 +12,7 @@ events:
     channel: sfx
     rules:
       - go:
-          audio_id: enemy_shot
+          audio: { $asset: audio:enemy_shot }
           priority: 1
           modulation_params:
             volumeDelta: -5
@@ -21,7 +21,7 @@ events:
     channel: sfx
     rules:
       - go:
-          audio_id: impact
+          audio: { $asset: audio:impact }
           priority: 4
           modulation_params:
             volumeDelta: -2
@@ -30,14 +30,14 @@ events:
     channel: ui
     rules:
       - go:
-          audio_id: dash
+          audio: { $asset: audio:dash }
           priority: 4
 
   starcatch.hurt:
     channel: ui
     rules:
       - go:
-          audio_id: impact
+          audio: { $asset: audio:impact }
           priority: 8
           modulation_params:
             pitchDelta: -6
@@ -46,7 +46,7 @@ events:
     channel: ui
     rules:
       - go:
-          audio_id: upgrade
+          audio: { $asset: audio:upgrade }
           priority: 6
 
   starcatch.scene_entered:
@@ -57,7 +57,7 @@ events:
         go:
           sequence:
             - stop: { channel: ui, fade_ms: 0 }
-            - audio_id: arrival
+            - audio: { $asset: audio:arrival }
               priority: 7
       - when:
           equals: { phase: play }
@@ -68,14 +68,14 @@ events:
         go:
           sequence:
             - stop: { channel: sfx, fade_ms: 30 }
-            - audio_id: victory
+            - audio: { $asset: audio:victory }
               priority: 10
       - when:
           equals: { phase: over }
         go:
           sequence:
             - stop: { channel: sfx, fade_ms: 20 }
-            - audio_id: defeat
+            - audio: { $asset: audio:defeat }
               priority: 10
       - when:
           equals: { phase: title }
