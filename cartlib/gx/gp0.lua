@@ -110,6 +110,7 @@ return {
 	draw_quad = 0x28000000,
 	draw_semitransparent_quad = 0x2a000000,
 	draw_gouraud_triangle = 0x30000000,
+	draw_textured_triangle = 0x24000000,
 	draw_textured_quad = 0x2c000000,
 	draw_raw_textured_quad = 0x2d000000,
 	draw_textured_rectangle = 0x64000000,

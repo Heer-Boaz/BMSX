@@ -101,8 +101,7 @@ def compare(rom,world,manual,guest):
                     if i==1:boards[mask]=False
                     if pf<2:assert same==total and total>2500,(i,title,same,total)
                 if i==1:
-                    # PF3 is a repeated affine mesh on GP0. Compare with
-                    # the original weave allowing one pixel of raster error.
+                    # Same PF3 tolerances as the match cameras in stadium_pixels.
                     indices,ink,_,_=sample(prefix,3,cell)
                     net=(indices!=0)&(arcade==ink)
                     boards[net]=False
@@ -114,7 +113,7 @@ def compare(rom,world,manual,guest):
                     near=within_one_pixel(bmsx,ink,net)
                     obs['net']=[int(np.sum(bmsx[net]==ink[net])),total]
                     obs['net_near']=near
-                    assert total>0 and near>=.70*total,obs
+                    assert total>500 and obs['net'][0]>=.95*total and near>=.99*total,obs
             if age in (900,2400):
                 # PLANNER leaves with one zoom across the whole page.
                 # SOUND enters from opposite edges on alternate lines.

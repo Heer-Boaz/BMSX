@@ -41,6 +41,7 @@ local indexed<const> = {}
 local quad_color,rect_color
 function indexed.lighting(level)
 	local ink<const> = level==128 and 0x01808080 or level*0x010101
+	indexed.triangle_color=gp0.draw_textured_triangle|ink
 	quad_color=gp0.draw_textured_quad|ink
 	rect_color=gp0.draw_textured_rectangle|ink
 end

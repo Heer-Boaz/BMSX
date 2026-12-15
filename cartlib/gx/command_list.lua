@@ -286,6 +286,25 @@ function draw_list:triangle_words_batch(commands, xy0, xy1, xy2, order, count, f
 	end
 end
 
+-- Integer samples on the top edge cover [left, right). The opposite
+-- edge at y+1 is excluded, so a single triangle fills the whole span.
+function command_list.textured_span(draw, command, mode, clut, left, right, y, u0, u1, v)
+	if draw.word_count + 8 > draw.word_capacity then command_list.submit(draw) end
+	gp0.polygon_mode(draw, mode)
+	local at<const> = draw.word_count
+	local packet<const>: *gp0_textured_triangle_packet = draw.words + at * sizeof(word)
+	local position<const> = gp0.pair16(left, y)
+	local uv<const> = gp0.uv(u0, v)
+	packet.command = command
+	packet.position0 = position
+	packet.uv0 = clut | uv
+	packet.position1 = gp0.pair16(right, y)
+	packet.uv1 = gp0.uv_texpage(u1, v, mode)
+	packet.position2 = position + 0x10000
+	packet.uv2 = uv
+	draw.word_count = at + 7
+end
+
 -- Page-local UV words and one admitted Direct16 page. Stream seven-word
 -- packets through retained storage without face objects or transport padding.
 function draw_list:textured_triangle_words_batch(commands, xy0, xy1, xy2, uv0, uv1, uv2, order, first, last, draw_mode)

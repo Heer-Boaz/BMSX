@@ -3,7 +3,9 @@ local atlas<const> = require('cartlib/gx/atlas')
 local gp0<const> = require('cartlib/gx/gp0')
 local upload<const> = require('cartlib/gx/upload').packed16
 local list<const> = require('cartlib/gx/command_list')
-local quad<const> = require('video/indexed').quad
+local indexed<const> = require('video/indexed')
+local quad<const> = indexed.quad
+local divs<const> = require('game/words').divs
 
 -- PF2/PF3 share 128 pens. Keep normal rows in one page and only the
 -- visible rows of the current goal celebration in five replaceable slots.
@@ -25,8 +27,7 @@ local init<const> = function()
 end
 
 -- Beyond the last ground line PF2 keeps its horizontal zoom and
--- scroll. Source Y then advances linearly. Split only at map-band and
--- texture-page boundaries; no per-pixel CPU drawing or per-frame atlas.
+-- scroll. Source Y advances linearly through 16-texel map bands.
 local terrace<const> = function(batch,match,pk,height,dx,dy,origin)
 	local v=(512<<16)-1-0xff00-(height-1)*dy
 	local frame<const> = match.crowd.frame
@@ -60,48 +61,68 @@ local terrace<const> = function(batch,match,pk,height,dx,dy,origin)
 			end
 			mode=stand_mode;base=16*id
 		end
-		local x=0
-		local first<const> = (v>>16)&15
-		local last<const> = ((v+(h-1)*dy)>>16)&15
-		while x<320 do
-			local col<const> = u&65535
-			local w<const> = math.min(320-x,-((col-65536)//dx))
-			local ty<const> = base+(row==31 and (((u>>16)&1)<<4) or 0)
-			quad(batch,x,x+w,y,x,x+w,y+h,col>>8,math.min(255,(col+w*dx)>>8),
-				ty+first,ty+last,stand_clut,mode)
-			x=x+w;u=u+w*dx
+		-- Within a band merge runs with the same integer source stride.
+		-- The bottom vertex is exclusive, not the last sampled texel.
+		local limit<const> = y+h
+		while y<limit do
+			local first<const> = v>>16
+			local stride<const> = ((v+dy)>>16)-first
+			-- The fractional part drifts until the next carry or borrow.
+			local drift<const> = dy-(stride<<16)
+			local n=limit-y
+			if drift>0 then n=math.min(n,1+(65535-(v&65535))//drift)
+			elseif drift<0 then n=math.min(n,1+(v&65535)//-drift) end
+			local x,ux=0,u
+			while x<320 do
+				local col<const> = ux&65535
+				local w<const> = math.min(320-x,-((col-65536)//dx))
+				local ty<const> = base+(row==31 and (((ux>>16)&1)<<4) or 0)+(first&15)
+				quad(batch,x,x+w,y,x,x+w,y+n,col>>8,math.min(255,(col+w*dx)>>8),
+					ty,ty+n*stride,stand_clut,mode)
+				x=x+w;ux=ux+w*dx
+			end
+			v=v+n*dy;y=y+n
 		end
-		v=v+h*dy;y=y+h
 	end
 end
 
--- Stretch the six repeats of the net between the projected roof posts.
--- The transparent weave uses the stadium palette and mirrors with the goal.
 -- 62b600: PF3 is above the field sprites and below the overlays.
+-- e56c projects the six repeats of tile 05ff from the near post up.
 local goal_mesh<const> = function(batch,variant,posts)
 	local near<const>,far<const> = posts[1],posts[2]
 	if not far.visible then return end
 	local near_x<const>,near_y<const>,near_sc<const> = near.x,near.roof,near.scale
 	local far_x<const>,far_y<const>,far_sc<const> = far.x,far.roof,far.scale
-	if near_y<=far_y then return end
-	local u0<const>,u1<const> = variant==0 and 135 or 8,variant==0 and 7 or 136
-	-- Repeat all sixteen rows without stretching each tile's last
-	-- sample. The texture window maps V=0..95 into rows 240..255.
-	if batch.word_count+6*10+2>batch.word_capacity then list.submit(batch) end
-	batch:texture_window((30<<5)|(30<<15))
-	-- The final covered scanline, not the exclusive bottom vertex,
-	-- samples row 95. Preserve the phase when downscaling the weave.
-	local phase<const> = 95//(near_y-far_y)
-	local l0,r0,y0=near_x+1-((near_sc+2048)>>12),near_x+1,near_y
-	for i=1,6 do
-		local y1<const> = near_y+((far_y-near_y)*i+3)//6
-		local r1<const> = near_x+1+((far_x-near_x)*i+3)//6
-		local l1<const> = r1-((near_sc+2048+(far_sc-near_sc)*i//6)>>12)
-		if y1<224 and y0>0 and y1<y0 then
-			quad(batch,l1,r1,y1,l0,r0,y0,u0,u1,(6-i)*16+phase,(7-i)*16+phase,stand_clut,stand_mode)
+	local rows<const> = near_y-far_y
+	local first<const>,last<const> = math.max(0,near_y-224),math.min(rows,near_y)
+	if first>=last then return end
+	local command<const> = indexed.triangle_color
+	local du<const> = divs((near_x-far_x)<<16,rows)<<6
+	local dz<const> = divs(far_sc-near_sc,rows)
+	local dv<const> = (96<<16)//rows
+	local xq=((11+near_x)<<22)-first*du
+	local sc=near_sc+first*dz
+	local v=first*dv
+	for j=first,last-1 do
+		local z<const> = 0x1000000//sc
+		local step<const> = ((z-1)&255)+1
+		-- 61e + e572: combining the page base and the two scroll
+		-- registers cancels the 331-pixel bias except in this quotient.
+		local q<const> = divs(xq,sc)
+		-- DIVSL at e596 keeps the negative zoom remainder in D4.
+		-- e5b6 feeds it back into the low six rowscroll bits.
+		local fine<const> = (((0x1000000-z*sc)<<4)-((q>>16)&65535))//65536
+		local start=(4*(q-fine-1)-10*step-4096)&0x1ffff
+		if start>0x1f000 then start=start-0x20000 end
+		local l<const>,r<const> = math.max(0,-((-start)//step)),math.min(320,-((-start-4096)//step))
+		if l<r then
+			local a,b=(l*step-start)>>5,(r*step-start)>>5
+			-- The 128 mesh samples occupy U=8..135 between transparent ends.
+			if variant==0 then a,b=135-a,135-b else a,b=8+a,8+b end
+			local y<const>,ty<const> = near_y-1-j,255-((v>>16)&15)
+			list.textured_span(batch,command,stand_mode,stand_clut,l,r,y,a,b,ty)
 		end
-		l0,r0,y0=l1,r1,y1
+		xq=xq-du;sc=sc+dz;v=v+dv
 	end
-	batch:texture_window(0)
 end
 return {init=init,terrace=terrace,goal_mesh=goal_mesh}

@@ -79,6 +79,7 @@ def main():
     def cell(attr,code):
         pens=np.frombuffer(flipped_tile(regions,code,attr),np.uint8).reshape((16,16)).astype(np.int32)
         return np.where(pens,((attr&511)<<4)|pens,0)
+    failures=[]
     for route,f,n,plane in [('right',3904,1,3),('wide-shot',3863,2,3),
                              ('touch-far',3548,3,2),('touch-far',4241,5,2)]:
         src=args.mame/route/f'{f:05d}'
@@ -95,7 +96,9 @@ def main():
             exact=np.count_nonzero(bmsx[mask]==colours[mask])
             near=within_one_pixel(bmsx,colours,mask)
             print(f'{route}/{f} {label}: {exact} exact; {near} within 1 px; {total} original pixels')
-            assert total>500 and exact>=exact_fraction*total and near>=near_fraction*total
+            if total<=500 or exact<exact_fraction*total or near<near_fraction*total:
+                failures.append(f'{route}/{f} {label}')
+    assert not failures, failures
 
 if __name__=='__main__':
     main()
