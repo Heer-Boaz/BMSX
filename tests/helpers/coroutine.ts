@@ -7,6 +7,8 @@ const bootSource = `local raise<const> = __bmsx_error
 assert = function(value, message) if not value then raise(message) end end
 pcall = __bmsx_pcall
 xpcall = __bmsx_xpcall
+yield_thread = __bmsx_coroutine_yield
+resume_thread = __bmsx_coroutine_resume
 select = __bmsx_select
 type = __bmsx_type
 setmetatable = __bmsx_setmetatable
@@ -262,17 +264,19 @@ local co = coroutine.create(function()
   local ok, caught, value = pcall(function()
     return xpcall(function()
       local guard <close> = setmetatable({}, {__close = function(_, err) closed = err end})
-      coroutine.yield('protected')
+      -- No BIOS wrapper frame between pcall and either transfer.
+      local ok, a, b = pcall(yield_thread, 'protected')
+      assert(ok and a == nil and b == 42)
       error(failure)
     end, function(err) return {cause = err} end)
   end)
   assert(ok and not caught and value.cause == failure and closed == value)
   error(failure)
 end)
-local ok, value = coroutine.resume(co)
-assert(ok and value == 'protected')
-local ok, value = coroutine.resume(co)
-assert(not ok and value == failure and coroutine.status(co) == 'dead')
+local called, ok, value = pcall(resume_thread, co)
+assert(called and ok and value == 'protected')
+local called, ok, value = pcall(resume_thread, co, nil, 42)
+assert(called and not ok and value == failure and coroutine.status(co) == 'dead')
 failed_thread = co
 return true`,
 	collection: `

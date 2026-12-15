@@ -185,6 +185,12 @@ struct CallResultPlacement {
 	constexpr bool skipsFor(bool truth) const { return truth != ((base & 1) != 0); }
 	static constexpr u32 implicitBit = 1u << 31;
 
+	// An implicit open receiver is the protected continuation at base,
+	// not a MULTRES window. It survives a coroutine transfer in RAM.
+	static constexpr CallResultPlacement protectedCall(u32 index) {
+		return {static_cast<i32>(index), implicitBit};
+	}
+	constexpr bool isProtected() const { return word == implicitBit; }
 	static constexpr CallResultPlacement call(i32 base, i32 requested) {
 		return {base, requested < 0 ? 0u : static_cast<u32>(encodeFixedValueCount(requested))};
 	}

@@ -211,10 +211,6 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			else out.push(valueInteger(cpu.readThreadStatus(address)));
 			break;
 		}
-		case BuiltinFunctionId.CoroutineClose:
-		case BuiltinFunctionId.CoroutineResume:
-		case BuiltinFunctionId.CoroutineYield:
-			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		case BuiltinFunctionId.Error:
 			throw new LuaThrownValueError(args.length ? args.registers.get(args.base) : valueNil());
 	}

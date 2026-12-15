@@ -602,6 +602,13 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	resumer->setStatus(ThreadStatus::Running);
 	CallFrame& caller = *resumer->currentFrame;
 	const auto result = resumer->transferResult();
+	if (result.isProtected()) {
+		// vm_returnp follows coroutine_resume_wrap: the resume status
+		// is the first result of the protected function, not its success.
+		thread->setResumer(0u);
+		finishProtectedResults(result.base, source.count, [&] { return source.values(); }, false, valueNil(), valueBool(succeeded));
+		return;
+	}
 	const int count = result.selected(source.count + 1);
 	if (result.isOperator()) finishOperatorResult(caller, result, valueBool(succeeded));
 	else if (count > 0) {
@@ -651,7 +658,8 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	if (!closing && (exceptionActive || (status != ThreadStatus::New && status != ThreadStatus::Suspended))) {
 		const std::array out{valueBool(false),
 			valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended))};
-		writeReturnValues(caller, result, BuiltinArgsView(out.data(), out.size()));
+		if (result.isProtected()) finishProtectedCall(result.base, {nullptr, out.data(), 0, 2}, true);
+		else writeReturnValues(caller, result, BuiltinArgsView(out.data(), out.size()));
 		return;
 	}
 	Thread* target = &bindThread(targetAddress);
@@ -671,8 +679,10 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	} else {
 		resumeFrameBank();
 		CallFrame& frame = *target->currentFrame;
-		if (supplied.frame) writeReturnValuesFromRegisters(frame, target->transferResult(), *supplied.frame, supplied.base, supplied.count);
-		else writeReturnValues(frame, target->transferResult(), supplied.values());
+		const auto receiver = target->transferResult();
+		if (receiver.isProtected()) finishProtectedCall(receiver.base, supplied);
+		else if (supplied.frame) writeReturnValuesFromRegisters(frame, receiver, *supplied.frame, supplied.base, supplied.count);
+		else writeReturnValues(frame, receiver, supplied.values());
 	}
 }
 
@@ -705,7 +715,7 @@ bool CPU::returnThreadError(Value error) {
 int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
 	instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(id)];
 	if (id == BuiltinFunctionId::PCall || id == BuiltinFunctionId::XPCall) {
-		startProtectedCall(id, result, arguments, false);
+		startProtectedCall(id, result, arguments);
 		return 0;
 	}
 	if (id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose) {
@@ -714,6 +724,10 @@ int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPl
 	}
 	if (id == BuiltinFunctionId::StringByte) {
 		const auto slice = StringRange::select(m_stringPool, arguments.values(), true, result.limit() == 0);
+		if (result.isProtected()) {
+			finishProtectedResults(result.base, slice.count, [&]() -> const StringRange& { return slice; }, true, valueString(slice.id));
+			return 0;
+		}
 		// lib_string.c string_byte: return the open slice at BASE-1.
 		const int extent = result.selected(slice.count);
 		if (arguments.frame && frame.registers.containsRange(result.base, extent)) {
@@ -728,7 +742,7 @@ int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPl
 	const int base = result.base;
 	const int extent = result.selected(id == BuiltinFunctionId::FrameHeader ? BuiltinResults::frameHeaderCount
 		: id == BuiltinFunctionId::CoroutineRunning ? 2 : arguments.count + 1);
-	if (arguments.frame && frame.registers.containsRange(base, extent)) {
+	if (arguments.frame && !result.isProtected() && frame.registers.containsRange(base, extent)) {
 		BuiltinResults out(frame.registers, base, extent);
 		const int forwarded = callBuiltinFunction(id, arguments.values(), out);
 		if (forwarded) {
@@ -740,16 +754,16 @@ int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPl
 	DetachedValues detached(*this);
 	BuiltinResults out(detached.slots);
 	const int forwarded = callBuiltinFunction(id, arguments.values(), out);
-	if (forwarded) {
-		const auto tail = arguments.tail(arguments.count - forwarded);
-		if (tail.frame) writeReturnValuesFromRegisters(frame, result, *tail.frame, tail.base, forwarded);
-		else writeReturnValues(frame, result, tail.values());
-	} else writeReturnValues(frame, result, BuiltinArgsView(detached.slots));
+	const auto source = forwarded ? arguments.tail(arguments.count - forwarded)
+		: CallValueSource{nullptr, detached.slots.data(), 0, out.count()};
+	if (result.isProtected()) finishProtectedCall(base, source, true);
+	else if (source.frame) writeReturnValuesFromRegisters(frame, result, *source.frame, source.base, source.count);
+	else writeReturnValues(frame, result, source.values());
 	return 0;
 }
 
 void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
-	const CallValueSource& arguments, bool returnsToProtectedParent) {
+	const CallValueSource& arguments) {
 	Value handler = valueNil();
 	if (id == BuiltinFunctionId::XPCall) {
 		handler = arguments.values()[1];
@@ -762,7 +776,7 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 	const auto args = arguments.tail(id == BuiltinFunctionId::PCall ? 1 : 2);
 	// ff_pcall / ff_xpcall. A direct Lua body carries its own protection.
 	// Only a fault before entry has no frame for the unwinder to find.
-	if (args.frame && !returnsToProtectedParent && !result.implicit() && valueTagIsLuaFunction(valueTag(target))) {
+	if (args.frame && !result.implicit() && valueTagIsLuaFunction(valueTag(target))) {
 		try {
 			pushFrame(*args.frame, target, args.base, args.count, &handler);
 		} catch (const LuaExecutionError&) {
@@ -774,7 +788,15 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 		}
 		return;
 	}
-	const u32 continuation = m_activeThread->pushProtectedCall(kind, returnsToProtectedParent, result, handler);
+	const bool nested = result.isProtected();
+	if (nested) {
+		const auto parent = m_activeThread->protectedResult(result.base);
+		const auto flags = m_activeThread->protectedWord(result.base, ProtectedField::Flags);
+		const bool implicit = parent.implicit() || (flags & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::XPCallHandler);
+		result = implicit ? CallResultPlacement{result.base, CallResultPlacement::discard().word}
+			: CallResultPlacement::call(parent.base, -1);
+	}
+	const u32 continuation = m_activeThread->pushProtectedCall(kind, nested, result, handler);
 	invokeProtectedTarget(continuation, target, args);
 }
 
@@ -787,25 +809,8 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 		return;
 	}
 	if (valueIsBuiltinFunction(target)) {
-		const auto builtin = asBuiltinFunctionId(target);
-		instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(builtin)];
-		if (builtin == BuiltinFunctionId::PCall || builtin == BuiltinFunctionId::XPCall) {
-			const auto parent = m_activeThread->protectedResult(continuationIndex);
-			const bool implicit = parent.implicit() || (m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::XPCallHandler);
-			startProtectedCall(builtin, implicit ? CallResultPlacement{static_cast<i32>(continuationIndex), CallResultPlacement::discard().word}
-				: CallResultPlacement::call(parent.base, -1), arguments, true);
-			return;
-		}
-		if (builtin == BuiltinFunctionId::StringByte) {
-			const auto slice = StringRange::select(m_stringPool, arguments.values(), true);
-			finishProtectedResults(continuationIndex, slice.count, [&]() -> const StringRange& { return slice; }, true, valueString(slice.id));
-			return;
-		}
-		DetachedValues detached(*this);
-		BuiltinResults out(detached.slots);
-		const int forwarded = callBuiltinFunction(builtin, arguments.values(), out);
-		finishProtectedCall(continuationIndex, forwarded ? arguments.tail(arguments.count - forwarded)
-			: CallValueSource{nullptr, detached.slots.data(), 0, static_cast<int>(detached.slots.size())}, true);
+		runBuiltinFunction(asBuiltinFunctionId(target), *m_activeThread->currentFrame,
+			CallResultPlacement::protectedCall(continuationIndex), arguments);
 		return;
 	}
 	if (valueIsTable(target)) {
@@ -827,17 +832,18 @@ void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& sour
 }
 
 template<class Read>
-void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root) {
+void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root, Value resumeStatus) {
 	const auto kind = static_cast<ProtectedCallKind>(m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK);
 	if (kind >= ProtectedCallKind::XPCallHandler) {
 		if (inIssuer && kind != ProtectedCallKind::XPCallHandler) { m_activeThread->setProtectedDepth(continuationIndex); return; }
-		finishUnwindMethod(continuationIndex, kind, kind == ProtectedCallKind::XPCallHandler && produced ? read()[0] : valueNil());
+		const auto first = kind == ProtectedCallKind::XPCallHandler && produced && isNil(resumeStatus) ? read()[0] : resumeStatus;
+		finishUnwindMethod(continuationIndex, kind, first);
 		return;
 	}
 	if (finishImplicitProtectedHandler(continuationIndex, true, inIssuer)) return;
 	CallFrame& caller = protectedCaller(continuationIndex);
 	const auto result = m_activeThread->protectedResult(continuationIndex);
-	const int count = result.selected(produced + 1);
+	const int count = result.selected(produced + (isNil(resumeStatus) ? 1 : 2));
 	if (result.isOperator()) {
 		finishOperatorResult(caller, result, valueBool(true));
 		finishProtectedContinuation(continuationIndex, count, inIssuer);
@@ -845,12 +851,13 @@ void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read,
 	}
 	if (count > 0) {
 		auto& registers = ensureRegisterCapacity(caller, result.base + count - 1, root);
-		const int copied = std::min(produced, count - 1);
+		const int prefix = count > 1 && !isNil(resumeStatus) ? 2 : 1;
+		const int copied = std::min(produced, count - prefix);
 		// A nested continuation may consume the caller's own result window.
 		// Move it before publishing the status over the first source slot.
-		read().placeInto(registers, result.base + 1, copied, 0);
+		read().placeInto(registers, result.base + prefix, copied, count - prefix - copied);
+		if (prefix == 2) registers.set(result.base + 1, resumeStatus);
 		registers.setPrimitive(result.base, ValueTag::True);
-		registers.clear(result.base + 1 + copied, count - 1 - copied);
 	}
 	caller.placeResultTop(result, count);
 	finishProtectedContinuation(continuationIndex, count, inIssuer);

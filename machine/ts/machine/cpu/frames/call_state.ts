@@ -78,6 +78,8 @@ export function frameVarargDistance(tagWord: number): number {
 // operator, protected handler): its results go to a fixed receiving slot.
 // C++ CallResultPlacement::implicitBit.
 export const CALL_RESULT_IMPLICIT = 0x80000000;
+// By itself (open count), CALL_RESULT_IMPLICIT names a protected
+// continuation by index in the base word. It never writes MULTRES.
 // Non-slot result destinations for truth continuations of EQ/LT/LE.
 export const CONCAT_RESULT_BASE = 1 << 29;
 export const PREDICATE_RESULT_BASE = 1 << 30;

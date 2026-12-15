@@ -1412,6 +1412,20 @@ export class CPU implements MappedPageInvalidator {
 			const caller = resumer.currentFrame!;
 			const callBase = resumer.callBase;
 			const returnCount = resumer.returnCount;
+			if (returnCount === CALL_RESULT_IMPLICIT) {
+				// vm_returnp follows coroutine_resume_wrap. The result of resume
+				// starts with its own status, even on a failed coroutine.
+				thread.resumer = 0;
+				if (source !== null) this.finishProtectedCall(callBase, source, sourceBase, sourceCount, false, undefined, true);
+				else {
+					const args = this.acquireRegisterBuiltinArgs();
+					try {
+						args.bindDetached(thread.error);
+						this.finishProtectedCall(callBase, args.registers, 0, 1, false, undefined, false);
+					} finally { this.releaseRegisterBuiltinArgs(args); }
+				}
+				return;
+			}
 			const count = selectedCallResultCount(returnCount, sourceCount + 1);
 			if (callBase >= CONCAT_RESULT_BASE) finishOperatorResult(this, caller, callBase, returnCount, valueBool(source !== null));
 			else if (count > 0) {
@@ -1459,7 +1473,8 @@ export class CPU implements MappedPageInvalidator {
 			try {
 				results.push(valueBool(false));
 				results.push(valueString(machineString(exceptionActive ? MachineString.ResumeAcrossException : MachineString.ResumeNonSuspended)));
-				this.writeReturnValues(caller, callBase, returnCount, results.slots, 0, results.length);
+				if (returnCount === CALL_RESULT_IMPLICIT) this.finishProtectedCall(callBase, results.slots, 0, results.length, true);
+				else this.writeReturnValues(caller, callBase, returnCount, results.slots, 0, results.length);
 			} finally { this.releaseBuiltinResults(results); }
 			return;
 		}
@@ -1481,7 +1496,9 @@ export class CPU implements MappedPageInvalidator {
 		} else {
 			this.resumeFrameBank();
 			const frame = target.currentFrame!;
-			this.writeReturnValues(frame, target.callBase, target.returnCount, source, argumentBase + 1, argCount - 1);
+			const wanted = target.returnCount;
+			if (wanted === CALL_RESULT_IMPLICIT) this.finishProtectedCall(target.callBase, source, argumentBase + 1, argCount - 1);
+			else this.writeReturnValues(frame, target.callBase, wanted, source, argumentBase + 1, argCount - 1);
 		}
 	}
 
@@ -1499,7 +1516,7 @@ export class CPU implements MappedPageInvalidator {
 		detached?: ValueSlots, argumentBase = callBase + 1): boolean {
 		this.charge(BUILTIN_CYCLES[id]);
 		if (id === BuiltinFunctionId.PCall || id === BuiltinFunctionId.XPCall) {
-			this.startProtectedCall(id, frame, callBase, returnCount, argumentBase, argCount, false, detached);
+			this.startProtectedCall(id, frame, callBase, returnCount, argumentBase, argCount, detached);
 			return this.returnedConcatBase !== 0;
 		}
 		if (id === BuiltinFunctionId.CoroutineResume || id === BuiltinFunctionId.CoroutineYield || id === BuiltinFunctionId.CoroutineClose) {
@@ -1510,6 +1527,10 @@ export class CPU implements MappedPageInvalidator {
 			const range = this.stringRange;
 			range.select(detached ?? frame.thread.stackRegisters, detached ? argumentBase : frame.stackBase + argumentBase,
 				argCount, true, selectedCallResultCount(returnCount, -1) === 0);
+			if (returnCount === CALL_RESULT_IMPLICIT) {
+				this.finishProtectedCall(callBase, range, 0, range.count, true, valueString(range.id));
+				return this.returnedConcatBase !== 0;
+			}
 			this.writeReturnValues(frame, callBase, returnCount, range, 0, range.count, valueString(range.id));
 			return (callBase & CONCAT_RESULT_BASE) !== 0;
 		}
@@ -1522,16 +1543,22 @@ export class CPU implements MappedPageInvalidator {
 			// and arguments. Open byte ranges are handled above.
 			const extent = selectedCallResultCount(returnCount, id === BuiltinFunctionId.FrameHeader ? BuiltinResults.frameHeaderCount
 				: id === BuiltinFunctionId.CoroutineRunning ? 2 : argCount + 1);
-			const direct = !detached && callBase + extent <= registers.capacity();
+			const direct = !detached && returnCount !== CALL_RESULT_IMPLICIT && callBase + extent <= registers.capacity();
 			if (direct) results.bind(registers, callBase, extent);
 			const forwarded = callBuiltinFunction(this, id, builtinArgs, results);
-			if (forwarded) {
-				const base = detached ? argumentBase : frame.stackBase + argumentBase;
-				this.writeReturnValues(frame, callBase, returnCount, detached ?? frame.thread.stackRegisters, base + argCount - forwarded, forwarded);
-			} else if (direct) {
+			if (direct && !forwarded) {
 				if (!returnCount) frame.top = callBase + results.length;
 				else if (extent > results.length) registers.clear(extent - results.length, callBase + results.length);
-			} else this.writeReturnValues(frame, callBase, returnCount, results.slots, 0, results.length);
+			} else {
+				const source = forwarded ? detached ?? frame.thread.stackRegisters : results.slots;
+				const base = forwarded ? (detached ? argumentBase : frame.stackBase + argumentBase) + argCount - forwarded : 0;
+				const count = forwarded || results.length;
+				if (returnCount === CALL_RESULT_IMPLICIT) {
+					this.finishProtectedCall(callBase, source, base, count, true);
+					return this.returnedConcatBase !== 0;
+				}
+				this.writeReturnValues(frame, callBase, returnCount, source, base, count);
+			}
 			return (callBase & CONCAT_RESULT_BASE) !== 0;
 		} finally {
 			this.releaseRegisterBuiltinArgs(builtinArgs);
@@ -1546,7 +1573,6 @@ export class CPU implements MappedPageInvalidator {
 		returnCount: number,
 		argumentBase: number,
 		argumentCount: number,
-		returnsToProtectedParent: boolean,
 		detached?: ValueSlots,
 	): void {
 		let handler = valueNil();
@@ -1562,7 +1588,7 @@ export class CPU implements MappedPageInvalidator {
 		const skip = id === BuiltinFunctionId.PCall ? 1 : 2;
 		const base = argumentBase + skip, count = Math.max(argumentCount - skip, 0);
 		// ff_pcall / ff_xpcall. Only a fault before entry has no frame.
-		if (!detached && !returnsToProtectedParent && !(returnCount & CALL_RESULT_IMPLICIT) && valueTagIsLuaFunction(valueTag(target))) {
+		if (!detached && !(returnCount & CALL_RESULT_IMPLICIT) && valueTagIsLuaFunction(valueTag(target))) {
 			try {
 				this.pushFrame(valueTag(target), valuePayload(target), caller, 0, base, count, 0, 0, handler);
 			} catch (error) {
@@ -1572,7 +1598,15 @@ export class CPU implements MappedPageInvalidator {
 			}
 			return;
 		}
-		const continuation = this.activeThread.pushProtectedCall(kind, returnsToProtectedParent, callBase, returnCount, handler);
+		const nested = returnCount === CALL_RESULT_IMPLICIT;
+		if (nested) {
+			const word = this.activeThread.protectedWord(callBase, ProtectedField.Wanted);
+			const flags = this.activeThread.protectedWord(callBase, ProtectedField.Flags);
+			const implicit = (word & CALL_RESULT_IMPLICIT) !== 0 || (flags & PROTECTED_CALL_KIND_MASK) === ProtectedCallKind.XPCallHandler;
+			if (!implicit) callBase = this.activeThread.protectedWord(callBase, ProtectedField.Base) | 0;
+			returnCount = implicit ? DISCARD_CALL_RESULT : 0;
+		}
+		const continuation = this.activeThread.pushProtectedCall(kind, nested, callBase, returnCount, handler);
 		this.invokeProtectedTarget(continuation, target, base, count, detached);
 	}
 
@@ -1594,38 +1628,9 @@ export class CPU implements MappedPageInvalidator {
 				else this.pushFrame(valueTag(target), valuePayload(target), caller, 0, argumentBase, argumentCount, 0, 0, valueInteger(continuationIndex));
 				return;
 			}
-			case ValueTag.BuiltinFunction: {
-				const builtinId = valuePayload(target);
-				this.charge(BUILTIN_CYCLES[builtinId]);
-				if (builtinId === BuiltinFunctionId.PCall || builtinId === BuiltinFunctionId.XPCall) {
-					const word = this.activeThread.protectedWord(continuationIndex, ProtectedField.Wanted);
-					const implicit = (word & CALL_RESULT_IMPLICIT) !== 0 || (this.activeThread.protectedWord(continuationIndex, ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK) === ProtectedCallKind.XPCallHandler;
-					const base = implicit ? continuationIndex : this.activeThread.protectedWord(continuationIndex, ProtectedField.Base) | 0;
-					this.startProtectedCall(builtinId, caller, base, implicit ? DISCARD_CALL_RESULT : 0,
-						argumentBase, argumentCount, true, detached);
-					return;
-				}
-				if (builtinId === BuiltinFunctionId.StringByte) {
-					const range = this.stringRange;
-					range.select(detached ?? caller.thread.stackRegisters, detached ? argumentBase : caller.stackBase + argumentBase, argumentCount, true);
-					this.finishProtectedCall(continuationIndex, range, 0, range.count, true, valueString(range.id));
-					return;
-				}
-				const builtinArgs = this.acquireRegisterBuiltinArgs();
-				const results = this.acquireBuiltinResults();
-				try {
-					builtinArgs.bind(detached ?? caller.registers, argumentBase, argumentCount);
-					const forwarded = callBuiltinFunction(this, builtinId, builtinArgs, results);
-					if (forwarded) {
-						const base = detached ? argumentBase : caller.stackBase + argumentBase;
-						this.finishProtectedCall(continuationIndex, detached ?? caller.thread.stackRegisters, base + argumentCount - forwarded, forwarded, true);
-					} else this.finishProtectedCall(continuationIndex, results.slots, 0, results.length, true);
-				} finally {
-					this.releaseRegisterBuiltinArgs(builtinArgs);
-					this.releaseBuiltinResults(results);
-				}
+			case ValueTag.BuiltinFunction:
+				this.runBuiltinFunction(valuePayload(target), caller, continuationIndex, CALL_RESULT_IMPLICIT, argumentCount, detached, argumentBase);
 				return;
-			}
 			case ValueTag.Table:
 				invokeCallableTable(this, caller, 0, 0, target, argumentBase, argumentCount, continuationIndex, detached);
 				return;
@@ -1634,28 +1639,33 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	/** @internal */ public finishProtectedCall(continuationIndex: number, source: ValueSlots | StringRange, sourceBase: number, sourceCount: number, inIssuer = false, root?: Value): void {
+	/** @internal */ public finishProtectedCall(continuationIndex: number, source: ValueSlots | StringRange, sourceBase: number, sourceCount: number,
+		inIssuer = false, root?: Value, resumeStatus?: boolean): void {
 		const kind = this.activeThread.protectedWord(continuationIndex, ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK;
 		if (kind >= ProtectedCallKind.XPCallHandler) {
 			if (inIssuer && kind !== ProtectedCallKind.XPCallHandler) { this.activeThread.protectedDepth = continuationIndex; return; }
-			finishUnwindMethod(this, continuationIndex, kind, kind === ProtectedCallKind.XPCallHandler && sourceCount ? source.get(sourceBase) : valueNil());
+			const first = resumeStatus !== undefined ? valueBool(resumeStatus)
+				: kind === ProtectedCallKind.XPCallHandler && sourceCount ? source.get(sourceBase) : valueNil();
+			finishUnwindMethod(this, continuationIndex, kind, first);
 			return;
 		}
 		if (this.finishImplicitProtectedHandler(continuationIndex, true, inIssuer)) return;
 		const caller = this.protectedCaller(continuationIndex);
 		const callBase = this.activeThread.protectedWord(continuationIndex, ProtectedField.Base) | 0;
 		const returnCount = this.activeThread.protectedWord(continuationIndex, ProtectedField.Wanted) | 0;
-		const resultCount = selectedCallResultCount(returnCount, sourceCount + 1);
+		const resultCount = selectedCallResultCount(returnCount, sourceCount + (resumeStatus === undefined ? 1 : 2));
 		if (callBase >= CONCAT_RESULT_BASE) {
 			finishOperatorResult(this, caller, callBase, returnCount, valueBool(true));
 			this.finishProtectedContinuation(continuationIndex, resultCount, inIssuer); return;
 		}
 		if (resultCount > 0) {
 			const registers = this.ensureRegisterCapacity(caller, callBase + resultCount - 1, root);
-			const copiedCount = Math.min(sourceCount, resultCount - 1);
-			source.copyRangeTo(registers, callBase + 1, sourceBase, copiedCount);
+			const placeStatus = resultCount > 1 && resumeStatus !== undefined;
+			const prefix = placeStatus ? 2 : 1;
+			const copiedCount = Math.min(sourceCount, resultCount - prefix);
+			source.copyRangeTo(registers, callBase + prefix, sourceBase, copiedCount, resultCount - copiedCount - prefix);
+			if (placeStatus) registers.setBoolean(callBase + 1, resumeStatus);
 			registers.setBoolean(callBase, true);
-			registers.clear(resultCount - copiedCount - 1, callBase + copiedCount + 1);
 		}
 		caller.placeResultTop(callBase + resultCount, returnCount);
 		this.finishProtectedContinuation(continuationIndex, resultCount, inIssuer);

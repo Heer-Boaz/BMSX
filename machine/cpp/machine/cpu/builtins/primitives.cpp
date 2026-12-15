@@ -214,12 +214,11 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			else out.push(valueInteger(ThreadRecord::read(m_memory, address, ThreadField::Status)));
 			break;
 		}
+		case BuiltinFunctionId::Error:
+			throw LuaThrownValueError(args[0]);
 		case BuiltinFunctionId::CoroutineClose:
 		case BuiltinFunctionId::CoroutineResume:
 		case BuiltinFunctionId::CoroutineYield:
-			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		case BuiltinFunctionId::Error:
-			throw LuaThrownValueError(args[0]);
 		case BuiltinFunctionId::StringByte:
 		case BuiltinFunctionId::PCall:
 		case BuiltinFunctionId::XPCall:

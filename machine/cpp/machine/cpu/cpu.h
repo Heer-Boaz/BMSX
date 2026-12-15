@@ -285,9 +285,10 @@ private:
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);
-	void startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&, bool returnsToProtectedParent);
+	void startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&);
 	void invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource&);
-	template<class Read> void finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root = valueNil());
+	template<class Read> void finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer,
+		Value root = valueNil(), Value resumeStatus = valueNil());
 	void finishProtectedCall(u32 continuationIndex, const CallValueSource& source, bool inIssuer = false);
 	void finishProtectedCallWithError(i32 target, Value errorValue);
 	bool finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded, bool inIssuer = false);
