@@ -23,7 +23,7 @@ local directions<const>: *u8 = pose.orders+114
 local slide<const> = function(goalkeeper,ball)
 	goalkeeper.vx,goalkeeper.vy=geo.vector(ball.heading,ball.speed)
 	motion.step(goalkeeper,goalkeeper.vx,goalkeeper.vy)
-	if not motion.in_penalty_area(goalkeeper) then ball.speed=0;motion.stay_in_penalty_area(goalkeeper) end
+	if not motion.in_penalty_area(goalkeeper.x,goalkeeper.y) then ball.speed=0;motion.stay_in_penalty_area(goalkeeper) end
 	local decay<const> = ball.speed>>3
 	ball.speed=decay~=0 and ball.speed-decay or 0
 end
@@ -232,7 +232,7 @@ end
 
 local resume_play<const> = function(self)
 	local match<const> = self.scene.members.match
-	self.seen_kick,self.walking,self.covering_pass=match.ball.kicks,false,false
+	self.seen_kick,self.walking,self.tracking_flight=match.ball.kicks,false,false
 	stands.resume()
 	match.stand_zone=-1
 	match.tracking.offset_x=0
@@ -241,7 +241,7 @@ local resume_play<const> = function(self)
 end
 
 local retreat<const> = function(self)
-	if motion.in_penalty_area(self) then return resume_play(self) end
+	if motion.in_penalty_area(self.x,self.y) then return resume_play(self) end
 	local heading<const> = geo.polar((self.side==0 and 0x1700 or -0x1700)-self.x,0xd80-self.y)
 	self.facing=geo.turn_toward(self.facing,heading)
 	self.vx,self.vy=geo.vector(heading,self.walk)

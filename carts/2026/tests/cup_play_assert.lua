@@ -3,6 +3,7 @@ local world<const> = require('cartlib/world/world')
 local step<const> = require('tests/cabinet_start').step
 
 local play<const> = require('tests/field_driver').play
+local near_post<const> = {cut_in=0x500,shoot_from=0xd00,target_y=3225}
 
 return {kind='unit',phase_cycles={natural_single_credit=2032128000},tests={
 	natural_single_credit=function(tst)
@@ -10,7 +11,7 @@ return {kind='unit',phase_cycles={natural_single_credit=2032128000},tests={
 		local m=director.current
 		for t=1,17000 do
 			local keys=t==2 and 64 or (t==7 and 128 or 0)
-			if m~=director then keys=play(m,true) end
+			if m~=director then keys=play(m,near_post) end
 			step(director,keys)
 			if m~=director and director.current~=m then
 				local goals<const> = m.score.goals

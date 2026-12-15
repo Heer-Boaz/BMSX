@@ -23,12 +23,23 @@ local goalkeeper_actor<const> = {
 }
 setmetatable(goalkeeper_actor, { __index = world_object })
 
--- A captain entering or leaving changes the team stats, not the actor.
-function goalkeeper_actor:apply_team_skills(team,difficulty,has_controller)
-	local reach<const> = math.max(0,15-team.catch)+32-difficulty
-	self.walk=team.keeper_walk
-	self.lag=has_controller and difficulty>>2 or 12
+-- 1174a uses the high score bytes for reach; 117a6 uses the full
+-- goal difference for pace and pass anticipation. Always start from
+-- the team's roster speed, never the previous kickoff's adjusted pace.
+function goalkeeper_actor:apply_team_skills()
+	local match<const> = self.scene.members.match
+	local team<const> = match.teams[self.side]
+	local goals<const> = match.score.goals
+	local own<const>,other<const> = goals[self.side],goals[1-self.side]
+	local lead<const> = own-other
+	local reach<const> = math.min(4,math.max(0,(other>>8)-(own>>8)))*16
+		+math.max(0,15-team.catch)+32-match.difficulty
 	self.arc_x,self.arc_y=0x340+reach*8,0x600+reach*4
+	self.walk=team.keeper_walk-math.min(4,math.max(-4,lead))
+	local lag<const> = math.min(8,math.max(0,lead*2))
+	if team.count>0 then self.lag=lag+math.min(7,match.difficulty>>2)
+	elseif match.round==1 then self.lag=math.min(15,lag+12)
+	else self.lag=lag+7-match.round end
 end
 
 function goalkeeper_actor.register()
@@ -48,7 +59,7 @@ function goalkeeper_actor.register()
 			walking=false, gesture=0, gait=0,
 			graphic=kit.ready, layer2=0, layer3=0, layer4=0, has_ball=false,
 			plain=0, boost=0,
-			command=63, last_command=63, distance=65535, seen_kick=0, covering_pass=false,
+			command=63, last_command=63, distance=65535, seen_kick=0, tracking_flight=false, on_target=false,
 			movement=state.movement.action_pose, line_x=0, line_y=0,
 		},
 	})
@@ -69,7 +80,7 @@ function goalkeeper_actor:initialize()
 	self.fx,self.fy = (x<<16)|(x<0 and 65535 or 0),y<<16
 	self.facing = self.side==0 and 128 or 0
 	self.kit = self.side
-	self:apply_team_skills(team,match.difficulty,false)
+	self:apply_team_skills()
 end
 
 function goalkeeper_actor:stand(ready)

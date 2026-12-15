@@ -130,7 +130,12 @@ return {kind='unit',phase_cycles={french_attack_before_and_after_goal=406425600}
 			'keeper punts upfield without input')
 		for tick=3958,4041 do match.advance(m,0) end
 		assert(m.cup.pads[0].actor==m.players[5],'P1 covers the punt while the receiver runs')
-		for tick=4042,4066 do match.advance(m,0) end
+		for tick=4042,4065 do match.advance(m,0) end
+		local french_keeper<const> = m.players[22]
+		local before_receipt<const> = french_keeper.x
+		match.advance(m,0)
+		assert(french_keeper.x>before_receipt and french_keeper.z==0,
+			'French keeper steps off the line instead of jumping for a pass already received')
 		assert(m.players[7].has_ball and m.cup.pads[0].actor==m.players[5],'first touch precedes the switch')
 		match.advance(m,0)
 		assert(m.cup.pads[0].actor==m.players[7],'P1 takes over the receiver')
@@ -151,6 +156,15 @@ return {kind='unit',phase_cycles={french_attack_before_and_after_goal=406425600}
 		for tick=6250,6488 do match.advance(m,0) end
 		assert(m.owner==m.players[12] and ball.speed==54 and ball.heading==229,
 			'France wins the ball back and shoots across goal')
+		for tick=6489,6500 do match.advance(m,0) end
+		assert(ball.speed==54 and ball.heading==229,'shot still clear of the diving keeper')
+		match.advance(m,0)
+		assert(ball.speed==27 and ball.heading==103,'the US keeper parries across the box')
+		for tick=6502,6596 do match.advance(m,0) end
+		assert(m.players[11].has_ball,'keeper comes off his line to collect the loose ball')
+		for tick=6597,6935 do match.advance(m,0) end
+		assert(not m.players[11].has_ball and ball.speed==40 and ball.heading==128 and ball.z>0,
+			'keeper sends the ball back upfield')
 	end,
 	pass_into_the_box=function()
 		compare(0xbc0,0xbca,{11,0x1246,0xb27,0,0,0x36,14,0xbf,0x776,0x8ca8,5,0x17e8,0xce8},

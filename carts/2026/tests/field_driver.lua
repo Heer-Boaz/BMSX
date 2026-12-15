@@ -2,7 +2,7 @@
 -- A one-credit player. This fixture writes ONLY switch levels. No shortened
 -- clock, ball placement, score/RNG fixture, field constructor or direct calls
 -- to kicks, AI or selection. Left/right and up/down follow the flipped field.
-local play<const> = function(m,aim_near_post)
+local play<const> = function(m,attack)
 	if m.result then
 		local f<const> = m.result
 		if f.stop_buttons and f.timer==640 then return 16 end
@@ -12,10 +12,10 @@ local play<const> = function(m,aim_near_post)
 	local a<const>,b<const> = m.cup.pads[0].actor,m.ball
 	-- The cup and restart scenarios aim past the keeper; the keeper
 	-- distribution scenario deliberately finishes down the middle.
-	if aim_near_post and a.has_ball and m:has_tag('live_play') then
-		if a.x< -0xd00 then return 24 end
-		if a.x< -0x500 then
-			if a.y>3275 then return 10 elseif a.y<3175 then return 9 end
+	if attack and a.has_ball and m:has_tag('live_play') then
+		if a.x< -attack.shoot_from then return 24 end
+		if a.x< -attack.cut_in then
+			if a.y>attack.target_y+50 then return 10 elseif a.y<attack.target_y-50 then return 9 end
 		end
 		return 8
 	end

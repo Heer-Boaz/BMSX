@@ -14,6 +14,10 @@ return {
 			tick=tasks.close_down(pursuit,spacing,pace),
 		}},
 		{type='task',task={execute=tasks.cover_pass(0x1900,0xb80,0x1080,16)}},
+		{type='task',task={
+			execute=tasks.sweep(pursuit,pace,true),
+			tick=tasks.sweep(pursuit,pace,false),
+		}},
 		{type='task',task={execute=tasks.guard_arc}},
 	}},
 }

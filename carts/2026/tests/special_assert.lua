@@ -6,7 +6,7 @@ local possession<const> = require('services/possession')
 local kick<const> = require('game/kick')
 
 local fire<const> = function(v,sec,tick)
-	local m<const> = setup(sec,tick,v==2)
+	local m<const> = entry.open_goal(sec,tick,v==2)
 	local goals<const> = m.score.goals
 	local home<const>,away<const> = goals[0],goals[1]
 	match.advance(m,40)
@@ -39,10 +39,23 @@ local fire<const> = function(v,sec,tick)
 end
 
 return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180000000,
-	refusals=180000000,keeper_box=150000000},tests={
+	central_super=180000000,refusals=180000000,keeper_box=150000000},tests={
 	bicycle=function() fire(0,20,0xb6a) end,
 	overhead=function() fire(1,5,0xb6b) end,
 	hyper=function() fire(2,12,0xb70) end,
+	central_super=function()
+		local m<const> = setup(20,0xb6a,false)
+		match.advance(m,40)
+		local ball<const>,keeper<const> = m.ball,m.players[22]
+		repeat match.advance(m,0) until ball.flags&0x100~=0
+		local start<const> = keeper.x
+		for i=1,120 do
+			match.advance(m,0)
+			if ball.flags&0x100==0 then break end
+		end
+		assert(keeper.x>start and ball.speed==32 and ball.heading==254 and m.score.goals[0]==0,
+			'keeper comes out to parry the central Super')
+	end,
 	refusals=function()
 		for i=1,8 do
 			local m<const> = setup(i==1 and 4 or (i==2 and 21 or 15),0xb6a,false)

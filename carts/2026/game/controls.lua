@@ -71,7 +71,7 @@ local rebuild<const> = function(match,side)
 		local footballer<const> = match.players[j]
 		footballer.walk=team.walk;footballer.dribble=team.dribble;footballer.challenge_skill=team.challenge
 	end
-	team.goalkeeper:apply_team_skills(team,match.difficulty,first)
+	team.goalkeeper:apply_team_skills()
 	match.roster_revision=match.roster_revision+1
 end
 

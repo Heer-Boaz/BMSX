@@ -20,6 +20,18 @@ local setup<const> = function(seconds,clock,tied,t)
 	return m
 end
 
+-- A short flight with the keeper covering the near post leaves a
+-- clear path to the net. The central long shot allows him to rush out.
+local open_goal<const> = function(seconds,clock,tied,t)
+	local m<const> = setup(seconds,clock,tied,t)
+	m.players[3].x,m.players[1].x=-0x680,-0x1100
+	m.ball.x=m.players[3].x<<16
+	local keeper<const> = m.players[22]
+	keeper.y=0x900
+	keeper.fy=keeper.y<<16
+	return m
+end
+
 local keeper_contact<const> = function(which,t)
 	local m<const> = setup(15,0xb6b,false,t)
 	local a<const>,b<const> = m.players[22],m.ball
@@ -30,4 +42,4 @@ local keeper_contact<const> = function(which,t)
 	return m,a,b
 end
 
-return {pass=setup,keeper_contact=keeper_contact}
+return {pass=setup,open_goal=open_goal,keeper_contact=keeper_contact}

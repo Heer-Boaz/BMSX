@@ -16,7 +16,7 @@ local cosine<const>: *u16 = geo.cosine
 
 -- 7466..7500: same signed perpendicular intersection as PG 4ef4.
 -- 2.2O consumes the whole live ball position and the keeper's word X/Y.
-local crossing<const> = function(goalkeeper,ball,ball_x,ball_y,cos_heading,sin_heading)
+local crossing<const> = function(goalkeeper,ball_x,ball_y,cos_heading,sin_heading)
 	local x,y
 	if sin_heading==0 then x,y=goalkeeper.x,ball_y
 	elseif cos_heading==0 then x,y=ball_x,goalkeeper.y
@@ -30,7 +30,7 @@ local crossing<const> = function(goalkeeper,ball,ball_x,ball_y,cos_heading,sin_h
 			y=s16((x*slope+intercept)//256)
 		end
 	end
-	return x,y,((geo.polar(x-ball_x,y-ball_y)-ball.heading+16)&255)<33
+	return x,y
 end
 local arrival<const> = function(ball,x,y,ball_x,ball_y)
 	local _<const>,distance<const> = geo.polar(x-ball_x,y-ball_y)
@@ -56,15 +56,16 @@ local plan_save<const> = function(goalkeeper,match,ball)
 	end
 	-- 11486 / 11524: an on-target shot stays excluded from pass coverage
 	-- even after the intercept ends. The short-range save test is separate.
-	goalkeeper.covering_pass=not goal and ball.flags&ball_flags.power_mask==0
+	goalkeeper.on_target=goal
+	goalkeeper.tracking_flight=ball.flags&ball_flags.power_mask==0
 	if not goal then
 		-- 114b0: a fast ball crossing the end line within the mouth.
 		local dx<const>,dy<const> = geo.vector(shot_heading,ball.speed*32)
 		goal=math.abs(s16(ball_x+dx//131072))>0x1880 and ((s16(ball_y*2+dy//131072)//2-0xb00)&65535)<0x600
 	end
 	if not goal or ball.speed==0 or ball.flags&ball_flags.power_mask~=0 then return end
-	local x,y,ahead_of_ball<const> =crossing(goalkeeper,ball,ball_x,ball_y,cos_heading,sin_heading)
-	if not ahead_of_ball then return end
+	local x,y=crossing(goalkeeper,ball_x,ball_y,cos_heading,sin_heading)
+	if ((geo.polar(x-ball_x,y-ball_y)-shot_heading+16)&255)>=33 then return end
 	if math.abs(x)>0x1980 then x,y=goalkeeper.line_x,goalkeeper.line_y end
 	local arrival_ticks,intercept_height=arrival(ball,x,y,ball_x,ball_y)
 	if intercept_height<=0 then return end
@@ -135,11 +136,17 @@ local contact<const> = function(match,goalkeeper,parry_only)
 end
 
 
+-- 11afc / 11bb2 / 11cd6: the ball must still be free and in flight
+-- during the run, the line wait and the final wait before take-off.
+local interrupted<const> = function(ball)
+	return ball.flags&ball_flags.held~=0 or (ball.vz<=0 and ball.z>>16==0)
+end
+
 -- 11AF0: until take-off the prediction can be overtaken by play. Both
 -- approaching and standing on the line still allow an ordinary pickup.
 local approach<const> = function(self)
 	local ball<const> = self.scene.members.match.ball
-	if ball.flags&ball_flags.held~=0 or (ball.vz<=0 and ball.z>>16==0) then return '/tracking' end
+	if interrupted(ball) then return '/tracking' end
 	if self.run_ticks>0 then
 		self.run_ticks=self.run_ticks-1
 		motion.step(self,self.vx,self.vy)
@@ -161,14 +168,15 @@ end
 
 local wait_on_line<const> = function(self)
 	local ball<const> = self.scene.members.match.ball
-	if self.wait_ticks==0 or ball.flags&ball_flags.held~=0 or (ball.vz<=0 and ball.z>>16==0) then return '/tracking' end
+	if self.wait_ticks==0 or interrupted(ball) then return '/tracking' end
 	self.wait_ticks=self.wait_ticks-1
 	self.movement=state.movement.guarding
 end
 
 local hold_set<const> = function(self)
 	if self.wait_ticks<=0 then return '/saving/committed/airborne' end
-	if self.scene.members.match:has_tag('shot_cutaway') then return '/tracking' end
+	local match<const> = self.scene.members.match
+	if not match:has_tag('live_play') or interrupted(match.ball) then return '/tracking' end
 	self.wait_ticks=self.wait_ticks-1
 	self.graphic=self.base+(self.save_style==state.style.reaching_catch and 0 or 1)
 end
@@ -280,4 +288,4 @@ local states<const> = function()
 	}
 end
 
-return {plan=plan_save,states=states}
+return {plan=plan_save,states=states,crossing=crossing}

@@ -5,9 +5,9 @@ local state<const> = require('actors/goalkeeper/states')
 local move<const> = function(goalkeeper,velocity_x,velocity_y)
 	goalkeeper.fx,goalkeeper.fy=goalkeeper.fx+velocity_x,goalkeeper.fy+velocity_y;goalkeeper.x,goalkeeper.y=goalkeeper.fx//65536,goalkeeper.fy//65536
 end
-local inside<const> = function(goalkeeper)
-	local x<const> = math.abs(goalkeeper.x)
-	return x>=0x1280 and x<0x1980 and goalkeeper.y>=0x600 and goalkeeper.y<0x1500
+local inside<const> = function(x,y)
+	local depth<const> = math.abs(x)
+	return depth>=0x1280 and depth<0x1980 and y>=0x600 and y<0x1500
 end
 local clamp<const> = function(goalkeeper)
 	goalkeeper.x=math.max(0x1280,math.min(0x1980,math.abs(goalkeeper.x)))*(goalkeeper.x<0 and -1 or 1)

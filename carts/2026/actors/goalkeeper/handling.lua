@@ -34,7 +34,7 @@ local track<const> = function(self)
 		self.seen_kick=ball.kicks
 		local intercept<const> = saves.plan(self,match,ball)
 		if intercept then return intercept end
-	elseif ball.flags&flags.held~=0 or ball.z>>16==0 then self.covering_pass=false end
+	elseif ball.flags&flags.held~=0 or ball.z>>16==0 then self.tracking_flight=false end
 	local defence<const> = self.defence
 	defence.evaluate(self,defence,defence.operand)
 end
@@ -71,7 +71,12 @@ local register<const> = function()
 		on={
 			goal='/spectator',
 			conceded='/conceding/appointed',
-			kickoff='/ready',
+			kickoff=function(self)
+				self:apply_team_skills()
+				self.seen_kick=self.scene.members.match.ball.kicks
+				self.tracking_flight=false
+				return '/ready'
+			end,
 			restart_in_hand='/service/restart_in_hand',
 			goal_kick='/goal_kick/assigned',
 		},

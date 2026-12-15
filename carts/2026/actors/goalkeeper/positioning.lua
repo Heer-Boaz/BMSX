@@ -4,6 +4,19 @@ local flags<const> = require('rules/ball_flags')
 local motion<const> = require('actors/goalkeeper/movement')
 local movement<const> = require('actors/goalkeeper/states').movement
 local geo<const> = require('game/geometry')
+local available<const> = require('game/relations').available
+local crossing<const> = require('actors/goalkeeper/saves').crossing
+local s16<const> = require('game/words').signed16
+local cosine<const>: *u16 = geo.cosine
+
+local step<const> = function(self,heading,speed,guard_heading)
+	self.facing=geo.turn_toward(self.facing,guard_heading or heading)
+	local vx<const>,vy<const> = geo.vector(heading,speed)
+	motion.step(self,vx,vy)
+	self.gait=(self.gait+8)&65535
+	self.movement=guard_heading and movement.shuffling or movement.running
+	self.move_heading=heading
+end
 
 -- On the arc the keeper can face the ball while shuffling sideways.
 -- When chasing a player or covering the goal line he faces his destination.
@@ -17,14 +30,7 @@ local cover<const> = function(self,x,y,speed,stance,guard_heading)
 		self.movement=stance
 		return
 	end
-	local heading<const> = geo.polar(dx,dy)
-	local sideways<const> = guard_heading and distance_squared<=256*256
-	self.facing=geo.turn_toward(self.facing,sideways and guard_heading or heading)
-	local vx<const>,vy<const> = geo.vector(heading,speed)
-	motion.step(self,vx,vy)
-	self.gait=(self.gait+8)&65535
-	self.movement=sideways and movement.shuffling or movement.running
-	self.move_heading=heading
+	step(self,geo.polar(dx,dy),speed,distance_squared<=256*256 and guard_heading)
 end
 
 -- Zones are measured from midfield on either side. Use the ball for
@@ -46,7 +52,7 @@ end
 
 local cover_pass<const> = function(line,top,bottom,lead)
 	return function(self)
-		if not self.covering_pass then return result.failure end
+		if not self.tracking_flight or self.on_target then return result.failure end
 		local ball<const> = self.scene.members.match.ball
 		if (ball.x<0)~=(self.side==1) or ball.flags&flags.held~=0 or ball.flags&1==self.side then return result.failure end
 		local _<const>,vy<const> = geo.vector(ball.heading,ball.speed)
@@ -54,6 +60,56 @@ local cover_pass<const> = function(line,top,bottom,lead)
 		if y<top or y>bottom then return result.failure end
 		cover(self,self.side==0 and line or -line,y,self.walk,movement.ready)
 		return result.success
+	end
+end
+
+-- 115ce: rush a loose ball in the pursuit zone. Beyond three body
+-- lengths defer to any of the five rear players already close to it.
+local sweep<const> = function(zone,pace,entering)
+	return function(self)
+		local match<const> = self.scene.members.match
+		local ball<const> = match.ball
+		if self.tracking_flight or ball.flags&flags.held~=0 then return result.failure end
+		local x<const>,y<const> = ball.x//65536,ball.y//65536
+		if (x<0)~=(self.side==1) or math.abs(x)<zone.start or math.abs(x)>=zone.stop
+			or y<zone.top or y>=zone.bottom then return result.failure end
+		local heading,distance<const> = geo.polar(x-self.x,y-self.y)
+		if distance>=0x300 then
+			local last<const> = self.side*11+10
+			for i=last,last-4,-1 do
+				local defender<const> = match.players[i]
+				if defender.distance<=0x400 and available(defender) then return result.failure end
+			end
+		end
+		-- 112ae fixes the crossing on entry. 112de measures the remaining
+		-- travel to that same point until the keeper commits to the ball.
+		if entering then
+			self.sweep_x=nil
+			if self.on_target and ball.speed>16 then
+				local h<const> = ball.heading
+				local cx<const>,cy<const> = crossing(self,x,y,s16(cosine[h]),s16(cosine[(h+192)&255]))
+				if motion.in_penalty_area(cx,cy) then self.sweep_x,self.sweep_y=cx,cy end
+			end
+		end
+		local speed<const> = self.walk*pace
+		if self.sweep_x then
+			local cx<const>,cy<const> = self.sweep_x,self.sweep_y
+			local _<const>,travel<const> = geo.polar(cx-x,cy-y)
+			if travel>2*ball.speed then
+				local dx<const>,dy<const> = cx-self.x,cy-self.y
+				local radius<const> = speed*(self.walking and 2 or 4)
+				local squared<const> = dx*dx+dy*dy
+				self.walking=squared>=radius*radius
+				if squared>radius*radius then
+					step(self,geo.polar(dx,dy),speed)
+					return result.running
+				end
+			end
+			self.sweep_x=nil
+		end
+		-- 1133a: no stopping radius when chasing the ball itself.
+		step(self,heading,speed)
+		return result.running
 	end
 end
 
@@ -70,4 +126,4 @@ local guard_arc<const> = function(self)
 	return result.success
 end
 
-return {close_down=close_down,cover_pass=cover_pass,guard_arc=guard_arc}
+return {sweep=sweep,close_down=close_down,cover_pass=cover_pass,guard_arc=guard_arc}

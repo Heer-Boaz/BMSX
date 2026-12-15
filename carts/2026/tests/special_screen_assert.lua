@@ -6,7 +6,7 @@ local possession<const> = require('services/possession')
 local show<const> = function(t,variant)
 	start(t,true)
 	t:wait_until('live field',function() return tournament.current:has_tag('live_play') end,460)
-	local m<const> = entry.pass(12,variant==2 and 0xb70 or 0xb6a+variant,variant==2,t)
+	local m<const> = entry.open_goal(12,variant==2 and 0xb70 or 0xb6a+variant,variant==2,t)
 	tournament.current.scene:dispose();tournament.current=m
 	match.advance(m,40)
 	local g<const> = m.special
