@@ -106,6 +106,7 @@ local react<const> = function(self)
 end
 
 local recover<const> = function(self)
+	self:spend_stamina(32) -- C674, after the last recovery pose
 	if self.hit_flags==contact.shoved then
 		self.hit_flags=0
 	else
@@ -332,6 +333,7 @@ local states<const> = function()
 				contact = {
 					def = pose.definition(recovery, rise),
 					on_finished = function(self)
+						self:spend_stamina(32)
 						self.target, self.face = self.facing, 'idle'
 						self.z, self.hit_flags = 0, 0
 						return '/ready'

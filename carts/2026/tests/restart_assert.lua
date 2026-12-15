@@ -1,7 +1,6 @@
 local world<const> = require('cartlib/world/world')
 local start<const> = require('tests/cabinet_start').start
-local play<const> = require('tests/field_driver').play
-local early_shot<const> = {cut_in=0,shoot_from=0x600,target_y=3000}
+local driver<const> = require('tests/field_driver')
 local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX'}
 return {kind='integration',tests={
 	french_kickoff_after_an_american_goal=function(t)
@@ -12,7 +11,7 @@ return {kind='integration',tests={
 		local keys=0
 		while tournament.current.score.goals[0]==0 do
 			assert(not tournament.current.result,'regulation ended before P1 scored')
-			local next<const> = play(tournament.current,early_shot)
+			local next<const> = driver.play(tournament.current,driver.early_shot)
 			for i=1,5 do
 				local bit<const> = 1<<(i-1)
 				if (keys~next)&bit~=0 then

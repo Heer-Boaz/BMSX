@@ -106,6 +106,12 @@ def pack_players(program, regions, out):
                 combined = back+16 if base == 0xa1 else back+8
                 poses[combined] = (back+16, back+8, back)
     poses[0xa7] = (0xa7,)  # head over the sack
+    # BB68: the tired player keeps the standing legs for all five gestures.
+    for lod in (0, 0x6E6):
+        for pose in range(0x69B, 0x6C3):
+            poses[pose+lod] = (0xB1+(pose-0x69B)%8+lod, pose+lod)
+        for pose in range(0x6C3, 0x6D3):
+            poses[pose+lod] = (pose+lod,)
     for i in range(0xe85, 0xefd):
         del poses[i]
     for octant in range(8):

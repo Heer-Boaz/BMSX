@@ -6,6 +6,7 @@ local field_restart<const> = require('actors/footballer/field_restart')
 local attack<const> = require('actors/footballer/attack')
 local ball_flags<const> = require('rules/ball_flags')
 local restart_kind<const> = require('rules/restart_kind')
+local opening<const> = require('content/match_opening')
 local field_kit<const> = require('content/footballer_poses')
 local regroup<const> = require('game/formation').regroup
 local geometry<const> = require('game/geometry')
@@ -43,7 +44,7 @@ function footballer_actor.register()
 		},
 		defaults = {
 			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face='idle',
-			z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0,
+			stamina=240, z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0,
 			new_turn=true, last_receiver=-1, place=0, pose_stride=8, kick_graphic=0,
 			plain=0, gait=0, side_gait=0, idle=0, stride=0, overlay=0, graphic=field_kit.ready,
 			layer2=0, layer3=0, moving=false, action=0, approach=false,
@@ -95,6 +96,17 @@ end
 -- heading remains independent, including its low three bits.
 function footballer_actor:reset_turn()
 	self.turn_sign,self.last_face=0,self.facing
+end
+
+-- BCBE: ordinary field turns and getting back up spend the same reserve.
+-- Exhaustion slows both running and dribbling once, not on every debit.
+function footballer_actor:spend_stamina(cost)
+	local match<const> = self.scene.members.match
+	if self.stamina==0 or (match.tick>=opening.lineup_tick and not match:has_tag('live_play')) then return end
+	self.stamina=math.max(0,self.stamina-cost)
+	if self.stamina==0 then
+		self.walk,self.dribble=self.walk-2,self.dribble-2
+	end
 end
 
 -- Actions already in flight still own the actor at a stoppage.
@@ -153,6 +165,12 @@ end
 -- The CPU and human controller share the same ongoing move and animation.
 function footballer_actor:update(match,field_clock)
 	local ball<const> = match.ball
+	-- BCB0 runs on waking from a normal step or stance, not while
+	-- waiting for kickoff, during stoppages or inside a move.
+	if field_clock&31==0 and self.stride==0 and not self.duel.active_frame_work
+		and not self.footwork.active_frame_work and self.attack.current_id~='running_shot' then
+		self:spend_stamina(1)
+	end
 	self.idle=0;self.stride=0;self.overlay=0;self.moving=false
 	-- 17500: a regroup interrupts ordinary footwork immediately. A
 	-- committed duel (e.g. a knockdown) must finish before the run.

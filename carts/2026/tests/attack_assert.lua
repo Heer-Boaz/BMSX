@@ -55,7 +55,7 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hb==f[8],'attack: ball '..hb)
 	assert(hp==poses,'attacking composites '..hp)
 end
-return {kind='unit',phase_cycles={french_attack_before_and_after_goal=406425600},tests={
+return {kind='unit',phase_cycles={french_attack_before_and_after_goal=508032000},tests={
 	-- CF10 -> A66A / A69E: a physical A + left in open play, then
 	-- observe the four composite bases and the first free actor tick.
 	human_shot_releases_actor=function()
@@ -179,6 +179,28 @@ return {kind='unit',phase_cycles={french_attack_before_and_after_goal=406425600}
 		assert(m.players[11].has_ball,'keeper catches the cross-shot without a rebound')
 		for tick=7962,8410 do match.advance(m,0) end
 		assert(m.players[3].has_ball,'second punt reaches the same midfielder')
+		for tick=8411,8789 do match.advance(m,0) end
+		assert(ball.speed==33 and ball.heading==192 and ball.z>>16==28,'France floats the return pass')
+		for tick=8790,8814 do match.advance(m,0) end
+		local defender<const> = m.players[9]
+		local before<const> = defender.x
+		match.advance(m,0)
+		assert(before-defender.x==26,'four knockdowns have slowed the defender')
+		for tick=8816,8980 do match.advance(m,0) end
+		assert(m.players[11].has_ball,'USA keeper collects the loose ball after the duel')
+		for tick=8981,9428 do match.advance(m,0) end
+		assert(m.players[1].has_ball,'third punt reaches the American captain')
+		for tick=9429,9831 do match.advance(m,0) end
+		local resting<const> = m.players[8]
+		local x<const>,y<const> = resting.x,resting.y
+		for tick=9832,9881 do
+			match.advance(m,0)
+			assert(resting.x==x and resting.y==y,'tired defender left his rest early')
+		end
+		match.advance(m,0)
+		assert(resting.x>x,'defender rejoins play after catching his breath')
+		for tick=9883,9949 do match.advance(m,0) end
+		assert(m.players[11].has_ball,'USA keeper saves the next French shot')
 	end,
 	pass_into_the_box=function()
 		compare(0xbc0,0xbca,{11,0x1246,0xb27,0,0,0x36,14,0xbf,0x776,0x8ca8,5,0x17e8,0xce8},

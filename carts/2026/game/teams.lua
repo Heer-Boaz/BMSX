@@ -4,14 +4,17 @@ local cup<const> = rom.bin_ic_cup_addr
 
 -- daaa / db54 / db5c: replace CPU tuning with the sum of the admitted
 -- member rows. Recompute only when the roster changes, never per actor tick.
-local tune<const> = function(t,first,second,difficulty)
+local tune<const> = function(t,first,second,difficulty,joining)
+	local stamina=0
 	local raw<const>: *u8 = base+20*t.id+12
 	local speed,challenge,catch,duel=0,0,0,0
 	if first then
 		local row<const>: *u8 = cup+40+7*first.member
+		if joining==first then stamina=row[6] end
 		speed,challenge,catch,duel=row[2],row[3],row[4],row[5]
 		if second then
 			local other<const>: *u8 = cup+40+7*second.member
+			if joining==second then stamina=other[6] end
 			speed=speed+other[2];challenge=challenge+other[3];catch=catch+other[4];duel=duel+other[5]
 		end
 	else
@@ -21,6 +24,7 @@ local tune<const> = function(t,first,second,difficulty)
 	t.walk=(raw[2]+speed)&255;t.dribble=(raw[3]+speed)&255;t.keeper_walk=(raw[2]-5+(first and speed or speed//2))&255
 	t.challenge=(raw[4]+challenge)&255;t.catch=(raw[5]+catch)&255;t.duel_level=(3+duel)&255;t.ref_exempt=first~=nil and challenge~=0
 	t.first=first;t.count=second and 2 or (first and 1 or 0)
+	return stamina
 end
 
 local select<const> = function(id,side,difficulty)

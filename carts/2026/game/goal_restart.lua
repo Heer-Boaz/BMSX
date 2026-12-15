@@ -24,9 +24,9 @@ end
 local advance<const> = function(match)
 	local celebration<const>,ball<const>,owner<const> = match.restart,match.ball,match.owner
 	goal_camera.before_field(match)
+	match.referee.state_machines:update_clock(clock.gameplay)
 	touchline.advance(match)
 	goal_line.advance(match)
-	match.referee.state_machines:update_clock(clock.gameplay)
 	local pending<const> = match:has_tag('goal_pending')
 	local busy=false
 	for index=1,22 do

@@ -58,7 +58,7 @@ local claim<const> = function(match,footballer)
 	assign(controller,footballer);team.turn=team.turn+1
 end
 
-local rebuild<const> = function(match,side)
+local rebuild<const> = function(match,side,joining)
 	local team<const> = match.teams[side]
 	local first,second
 	for port=0,1 do
@@ -67,10 +67,15 @@ local rebuild<const> = function(match,side)
 			if first then second=controller else first=controller end
 		end
 	end
-	teams.tune(team,first,second,match.difficulty)
+	local walk<const>,dribble<const> = team.walk,team.dribble
+	local bonus<const> = teams.tune(team,first,second,match.difficulty,joining)
 	for j=side*11+1,side*11+10 do
 		local footballer<const> = match.players[j]
-		footballer.walk=team.walk;footballer.dribble=team.dribble;footballer.challenge_skill=team.challenge
+		-- DBA4..DBC0: captain modifiers are additive to individual stats.
+		footballer.stamina=footballer.stamina+bonus
+		footballer.walk=footballer.walk+team.walk-walk
+		footballer.dribble=footballer.dribble+team.dribble-dribble
+		footballer.challenge_skill=team.challenge
 	end
 	team.goalkeeper:apply_team_skills()
 	match.roster_revision=match.roster_revision+1
@@ -106,7 +111,7 @@ local attach<const> = function(match,controller,side)
 	-- d6de starts the controller search at the captain, not at slot zero.
 	while match.players[i].control or match.players[i].sent_off do i=i+1 end
 	assign(controller,match.players[i])
-	rebuild(match,side)
+	rebuild(match,side,controller)
 end
 
 local solo_hold<const>, solo_auto_switch<const>, solo_advantage<const> = 0x330, 0x680, 0x100

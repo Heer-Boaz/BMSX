@@ -13,16 +13,19 @@ local pivot_pose<const> = function(self, offset)
 	self.turn_graphic = self.turn_base + offset
 end
 
-local turn<const> = function(count, hold)
+local strip<const> = function(count, hold, final_hold)
 	local sequence<const> = {}
 	for index = 1, count do
-		sequence[index] = { value = (index - 1) * 8, hold = hold }
+		sequence[index] = { value = (index - 1) * 8, hold = index == count and final_hold or hold }
 	end
 	return {
 		phase = 'physical', clock_source = clock.manual,
 		frames = timeline.build_frame_sequence(sequence), apply = pivot_pose,
 	}
 end
+
+-- BB68 / C998: four nine-tick drawings and a fifteen-tick finish.
+local catch_breath<const> = strip(5, 9, 15)
 
 local finish_turn<const> = function(self)
 	self.turn_graphic = 0
@@ -69,6 +72,7 @@ local register<const> = function()
 					pivot = '/pivot/regular',
 					heel_turn = '/pivot/heel',
 					look_back = '/look_back',
+					catch_breath = '/catch_breath',
 				},
 			},
 			receiving = { update = receive },
@@ -112,10 +116,10 @@ local register<const> = function()
 				end,
 				states = {
 					regular = {
-						timelines = { turn = { def = turn(2, 5), on_finished = '/ready' } },
+						timelines = { turn = { def = strip(2, 5, 5), on_finished = '/ready' } },
 					},
 					heel = {
-						timelines = { turn = { def = turn(5, 2), on_finished = '/ready' } },
+						timelines = { turn = { def = strip(5, 2, 2), on_finished = '/ready' } },
 					},
 				},
 				update = function(self)
@@ -129,12 +133,25 @@ local register<const> = function()
 				end,
 				exiting_state = finish_turn,
 			},
+			catch_breath = {
+				entering_state = function(self)
+					self.turn_base = kit.catch_breath + (((self.facing + 16) & 255) >> 5)
+				end,
+				timelines = { turn = { def = catch_breath, on_finished = '/ready' } },
+				update = function(self)
+					if self.control then
+						if self.command & 63 ~= 63 then return '/ready' end
+					elseif self.distance < 0x500 then return '/ready' end
+					self.timelines:advance('turn')
+				end,
+				exiting_state = finish_turn,
+			},
 			look_back = {
 				entering_state = function(self)
 					self.turn_base = kit.look_back + (((self.facing + 16) & 255) >> 5)
 					self.facing, self.turn_command = self.target, self.command
 				end,
-				timelines = { turn = { def = turn(5, 5), on_finished = '/ready' } },
+				timelines = { turn = { def = strip(5, 5, 5), on_finished = '/ready' } },
 				update = function(self)
 					-- aa92: unlike a pivot, changed input still moves the feet.
 					self.x, self.y = self:step_for_input(self.command & 15)

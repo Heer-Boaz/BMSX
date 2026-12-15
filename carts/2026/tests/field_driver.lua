@@ -35,4 +35,4 @@ local play<const> = function(m,attack)
 	return keys
 end
 
-return {play=play}
+return {play=play,early_shot={cut_in=0,shoot_from=0x600,target_y=3000}}

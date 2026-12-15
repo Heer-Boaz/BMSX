@@ -230,9 +230,10 @@ function fixture.advance(match,keys)
 		controls.steer(match, keys, not restart or restart.kind~=restart_kind.foul)
 	end
 	local serving<const> = match:has_tag('keeper_service')
+	-- 20cc6 precedes 23334: the referee and bench share the field RNG.
+	match.referee.state_machines:update_clock(clock.gameplay)
 	touchline.advance(match)
 	goal_line.advance(match)
-	match.referee.state_machines:update_clock(clock.gameplay)
 	local field_clock_tick<const> = (match.tick+match.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
 	local cutaway<const> = match.special
 	local receiver<const> = cutaway and cutaway.director.current_id ~= 'idle' and cutaway.actor

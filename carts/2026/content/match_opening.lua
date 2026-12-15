@@ -14,6 +14,7 @@ local voice_delay<const> = 40 -- 23cd2: call the sign once centred
 return {
 	entry_tick = entry_tick,
 	flags_tick = entry_tick + round_sign + 2,
+	lineup_tick = entry_tick + kickoff_sign - 60, -- 3bec: stop play before the sign
 	release_tick = release_tick,
 	presentation = {
 		phase = 'physical', clock_source = clock.manual,

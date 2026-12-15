@@ -85,7 +85,18 @@ local animate<const> = function(footballer,match)
 				match.foot_sound_phase=phase;sound.play(phase==0 and 0x16 or 0x17)
 			end
 		end
-	else footballer.gait=1 end
+	else
+		footballer.gait=1
+		-- BC00: resting depends on position and the field clock; no RNG draw.
+		if footballer.stamina<=48 and not footballer.footwork.active_frame_work and match:has_tag('live_play') then
+			local phase<const> = (((match.field_clock+match.tick)<<4)+footballer.y)~footballer.x
+			if (footballer.control or footballer.distance>=0x500) and phase&0x1ff0==0 then
+				footballer.state_machines:dispatch('catch_breath')
+			elseif footballer.stamina==0 then
+				footballer.idle=phase&0x200==0 and field_kit.exhausted or field_kit.exhausted_alt
+			end
+		end
+	end
 end
 local stand<const> = function(footballer,oct)
 	footballer.graphic=field_kit.standing+oct
