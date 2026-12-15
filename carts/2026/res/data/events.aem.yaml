@@ -70,6 +70,10 @@ events:
         channel: sfx
         rules:
             - go: { audio: { $asset: audio:cue_0d } }
+    continue_accepted:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_08 } }
     continue_whistle:
         channel: sfx
         rules:

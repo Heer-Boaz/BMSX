@@ -1,17 +1,29 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock_source<const> = require('cartlib/timeline/clock_source')
 
--- One manual clock for the watch and the PK menu. Changing the menu
--- does not restart the idle animation. Only a decision replaces it.
+-- The referee and the PK menu run independently. A decision replaces
+-- the waiting pose only once the unselected label has folded away.
 local portrait<const> = {'result','portrait'}
 return {
 	approach = {
 		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(32),
 	},
+	show_watch = {
+		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(2),
+	},
+	unfold = {
+		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(16),
+		apply = function(match, frame)
+			match.result.open_scale = 16 * (frame + 1)
+		end,
+	},
+	choose = {
+		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(600),
+	},
 	fold = {
 		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(16),
 		apply = function(match, frame)
-			match.result.fold_scale = 241 - 16 * frame
+			match.result.other_scale = 241 - 16 * frame
 		end,
 	},
 	wait={
@@ -33,7 +45,10 @@ return {
 			{kind='value',interpolation='step',path=portrait,keys={
 				{frame=0,value=0},{frame=120,value=6},{frame=140,value=7},
 			}},
-			{kind='event',keys={{frame=140,event='continue_whistle',direction='forward'}}},
+			{kind='event',keys={
+				{frame=0,event='continue_accepted',direction='forward'},
+				{frame=140,event='continue_whistle',direction='forward'},
+			}},
 		},
 	},
 }

@@ -4,7 +4,7 @@ module<const>
 return {
 	free_kick = 0x04, throw_in = 0x09, corner = 0x0a, penalty = 0x0b, goal_kick = 0x0c,
 	foul = 0x03, yellow_card = 0x05, red_card = 0x06, send_off = 0x4d, foul_contact = 0x38,
-	time_up = 0x0d, continue_accepted = 0x08, champion = 0x49, game_over = 0x88,
+	time_up = 0x0d, champion = 0x49, game_over = 0x88,
 	weak_penalty = 0x3b, penalty_setback = 0x39,
 	first_round = 0x89, final_round = 0x90,
 	hat_trick = 0x0e, double_hat_trick = 0x4a, kickoff = 0x95,

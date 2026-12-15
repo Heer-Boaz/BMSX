@@ -23,7 +23,8 @@ return {kind='integration',tests={
 		t:wait_until('coin offer',function() return tournament.current.result and tournament.current.result.sign end,350)
 		t:press('Digit5',3);t:press('Digit1',3)
 		t:wait_until('penalty choice',function()
-			return tournament.current.result.choice==0 and tournament.current.result.age>=18
+			local menu<const> = tournament.current.result
+			return menu.choice == 0 and not menu.open_scale
 		end,90)
 		t:capture('default PK')
 		t:press('ArrowDown',3)

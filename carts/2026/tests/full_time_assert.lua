@@ -30,7 +30,7 @@ local watch_route<const> = function(skip)
 		if skip and t>=0x29ef and t<=0x2a53 and ((t-0x29ef)&3)<2 then keys=16 end
 		match.advance(m,keys)
 		if t==0x28f3 then assert(m.score.caption==6 and m.score.slide==320) end
-		if t==0x296e then assert(f.director.current_id=='offer' and f.age==0) end
+		if t==0x296e then assert(f.director.current_id=='offer' and not f.watch_on) end
 		if t>=0x2990 and t<=last then
 			h=(h~t)*16777619;h=(h~(f.watch//100))*16777619;n=n+1
 		end
@@ -100,6 +100,30 @@ return {kind='unit',tests={
 		assert(offer.portrait == 0 and offer.choice == 0)
 	end,
 	paid_continue_plays_next_match=function() paid(false) end,
+	menu_ignores_early_confirm_and_folds_only_the_other_row = function()
+		local game<const> = ended(1, 1)
+		local menu<const> = game.result
+		for i = 1, 131 + 32 + 2 do match.advance(game, 0) end
+		match.advance(game, 64)
+		match.advance(game, 128)
+		match.advance(game, 0)
+		assert(menu.choice == 0 and menu.open_scale == 16)
+		for i = 1, 15 do
+			match.advance(game, i == 1 and 16 or 0)
+			assert(menu.open_scale == (i + 1) * 16)
+		end
+		match.advance(game, 2)
+		assert(menu.choice == 0 and not menu.open_scale and menu.other_scale == 256)
+		match.advance(game, 0)
+		match.advance(game, 2)
+		assert(menu.choice == 1)
+		match.advance(game, 16)
+		for i = 0, 15 do
+			assert(menu.choice == 1 and menu.other_scale == 241 - i * 16)
+			match.advance(game, i == 0 and 1 or 0)
+		end
+		assert(menu.director.current_id == 'accepted' and menu.other_scale == 0)
+	end,
 	paid_draw_offers_normal_game=function() paid(true) end,
 	final_round_draw_retries_without_pk=function()
 		local m<const> = ended(1,1,7) -- e786: even a paid draw in the final skips e860

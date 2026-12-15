@@ -10,8 +10,16 @@ return {kind='integration',tests={
 		m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=1;m.score.goals[1]=1
 		t:wait_until('continue',function() return m.result and m.result.sign end,350)
 		t:press('Digit5',3);t:press('Digit1',3)
-		t:wait_until('PK selection',function() return m.result.choice==0 and m.result.age>=18 end,90)
+		t:wait_until('PK selection',function() return m.result.choice==0 and not m.result.open_scale end,90)
 		t:press('KeyX',3)
+		t:wait_until('continue accepted',function()
+			return aem.current('sfx', assets.audio_cue_08) ~= nil
+		end,30)
+		assert(m.result.portrait==0 and m.result.other_scale==0)
+		t:wait_until('referee whistle',function()
+			return aem.current('sfx', assets.audio_cue_22) ~= nil
+		end,160)
+		assert(m.result.portrait==7)
 		t:wait_until('penalty music and call on independent voices',function()
 			local music<const> = aem.current('music', assets.audio_penalty)
 			local voice<const> = aem.current('sfx', assets.audio_cue_0b)
