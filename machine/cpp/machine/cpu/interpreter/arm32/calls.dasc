@@ -547,6 +547,14 @@
 |  eorhi CARG4, CARG4, #1
 |  cmp CARG4, #0
 |  addne RB, RB, #4
+|  bne ->cont_nop
+|// vm_arm.dasc vmeta_comp, label 4. A matching predicate rejoins
+|// comparison dispatch after restoring the caller's bank and BASE.
+|  lsr CARG4, RC, #3
+|  mov CARG1, RB
+|  str CARG4, [DISPATCH, #run_capacity]
+|  branch_target cost_RET, 1
+|  b ->cont_jump
 |->cont_nop:
 |  lsr CARG4, RC, #3
 |  mov CARG1, RB
@@ -671,4 +679,5 @@
 |->transfer:
 |  str CARG4, [DISPATCH, #run_capacity]
 |->transfer_admitted:
-|  branch_next 0, 1
+|  branch_target 0, 1
+|  ins_decode

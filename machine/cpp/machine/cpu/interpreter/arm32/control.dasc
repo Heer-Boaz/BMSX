@@ -1,7 +1,7 @@
 |// Keep the source in PC until dispatch commits the destination
 |// in CARG1. Only a grant stop or a fetch that can fault needs the
 |// actual predecessor. CALL and RET also switch prototypes.
-|.macro branch_next, cost, call
+|.macro branch_target, cost, call
 |  subs BUDGET, BUDGET, #cost
 |  ldrbgt RB, [CARG1]
 |  movle RB, #refresh
@@ -17,6 +17,15 @@
 |.if call
 |  ldr KBASE, [CARG3, #code_k]
 |.endif
+|.endmacro
+|
+|// BC_ISLT / BC_ISEQV: a plain JMP supplies D. A closing JMP,
+|// observer or any other word goes through ordinary dispatch.
+|.macro ins_compare
+|  uxth CARG1, INS
+|  cmp CARG1, #op_jmp
+|  lsreq RC, INS, #16
+|  beq ->jump
 |  ins_decode
 |.endmacro
 |
@@ -24,7 +33,8 @@
 |.macro transfer, cost
 |  add CARG1, PC, RC, lsl #2
 |  sub CARG1, CARG1, #0x20000
-|  branch_next cost, 0
+|  branch_target cost, 0
+|  ins_decode
 |.endmacro
 |
 |// BC_ISLT: widening both types to double preserves every binary32
@@ -84,19 +94,13 @@
 |  b..condition >3
 |4:
 |  add CARG1, PC, #4
-|  branch_next cost_..name..form, 0
-|3:
-|// BC_ISLT / BC_ISEQV: the following JMP supplies D. A
-|// closing JMP, observer or any other word dispatches normally.
-|  subs BUDGET, BUDGET, #cost_..name..form
-|  ble ->done
-|  ldrh RB, [PC]
-|  ldr INS, [PC], #4
-|  cmp RB, #op_jmp
-|  lsreq RC, INS, #16
-|  beq ->jump
-|  uxtb RB, INS
+|  branch_target cost_..name..form, 0
 |  ins_decode
+|3:
+|  ins_next1 cost_..name..form
+|  ins_next2
+|  ble ->done
+|  ins_compare
 |6:
 |.if HAS_FPU
 |.if equality
@@ -164,9 +168,14 @@
 |  bhi ->vmeta_binop
 |  beq >1
 |  add CARG1, PC, #4
-|  branch_next 0, 0
+|  branch_target 0, 0
+|  ins_decode
 |1:
-|  ins_next 0
+|  ins_next1 0
+|  ins_next2
+|  ble ->done
+|->cont_jump:
+|  ins_compare
 |
 |.code_op
 |=>BC_JMP:
