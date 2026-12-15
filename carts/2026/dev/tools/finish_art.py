@@ -80,7 +80,8 @@ def export_finish(art):
 
     for i, (first, end) in enumerate(((0x18,0x1e), (0x1e,0x21), (0x21,0x24), (0x24,0x27))):
         name = f'result_player_{i+1}'
-        art.save('finish', f'figure_{i+1}', name, *art.sprite_group(first, end))
+        _, _, _, size, pixels, palette = art.sprite_group(range(first, end))
+        art.save('finish', f'figure_{i+1}', name, size, pixels, palette)
     colors = art.banks[0x105]
     for name, ptr in (('stats',0x37a16), ('total',0x37a1e)):
         art.save('finish', 'card_scores', 'result_'+name, *art.rectangle(ptr), colors)

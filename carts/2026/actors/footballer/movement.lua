@@ -87,9 +87,9 @@ local animate<const> = function(footballer,match)
 		end
 	else footballer.gait=1 end
 end
--- c6ce publishes three composites for a stationary field player.
 local stand<const> = function(footballer,oct)
-	footballer.graphic=field_kit.standing_front+oct;footballer.layer2=field_kit.standing_middle+oct;footballer.layer3=field_kit.standing_back+oct
+	footballer.graphic=field_kit.standing+oct
+	footballer.layer2,footballer.layer3=0,0
 end
 
 -- The F3 actor submits its composites before the next task can change

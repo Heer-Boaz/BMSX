@@ -1,6 +1,7 @@
 local ref_kit<const> = require('content/referee_poses')
 local field_kit<const> = require('content/footballer_poses')
 local ball_flags<const> = require('rules/ball_flags')
+local atlas<const> = require('cartlib/gx/atlas')
 local gp0<const> = require('cartlib/gx/gp0')
 local gpu<const> = require('cartlib/gx/gpu')
 local camera<const> = require('video/camera')
@@ -23,17 +24,11 @@ local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},
 local field<const> = require('video/field')
 local bound_match,bound_revision
 
-local init<const> = function()
-	art.init()
-	field.init()
-end
-
 -- The World owns the page clear, command storage, fence and flip. Only
 -- the inner 224 lines accept field and cabinet graphics.
 local draw<const> = function(component,batch)
 	local game<const> = component.owner.current
 	gpu.draw_target(gp0.pair16(batch.target_x,batch.target_y+8),320|(224<<16))
-	art.begin_frame()
 	if game==component.owner then
 		if bound_match then
 			field.release()
@@ -42,6 +37,8 @@ local draw<const> = function(component,batch)
 		end
 		art.lighting(128);title.draw(batch,game);return
 	end
+	-- The cabinet atlases do not share graphics with the match.
+	if not bound_match then atlas.release_cached() end
 	if bound_match~=game.id or bound_revision~=game.roster_revision then
 		art.bind_teams(game);bound_match=game.id;bound_revision=game.roster_revision
 	end
@@ -175,7 +172,7 @@ local draw<const> = function(component,batch)
 			local facing_octant<const> = (official.facing+16)>>5&7
 			if official.appearance=='whistle' or official.appearance=='gesture' then
 				local n<const> = official.appearance=='whistle' and facing_octant or (official.facing==192 and 3 or 0)
-				art.draw(batch,(official.appearance=='whistle' and ref_kit.stand_front or ref_kit.gesture_body)+n+lod,0,x,y,unit,unit)
+				art.draw(batch,(official.appearance=='whistle' and ref_kit.whistle_body or ref_kit.gesture_body)+n+lod,0,x,y,unit,unit)
 				art.draw(batch,official.pose+n+lod,0,x,y,unit,unit)
 			elseif official.appearance=='sidestep' then art.draw(batch,official.pose+lod,0,x,y,unit,unit,official.facing==128)
 			elseif official.appearance=='card' then
@@ -189,9 +186,7 @@ local draw<const> = function(component,batch)
 				art.draw(batch,official.pose+n+lod,0,x,y,unit,unit)
 			elseif official.appearance=='running' then art.draw(batch,ref_kit.run+((official.cycle>>2)<<3)+facing_octant+lod,0,x,y,unit,unit)
 			else
-				art.draw(batch,ref_kit.stand_front+facing_octant+lod,0,x,y,unit,unit)
-				art.draw(batch,ref_kit.stand_middle+facing_octant+lod,0,x,y,unit,unit)
-				art.draw(batch,ref_kit.stand_back+facing_octant+lod,0,x,y,unit,unit)
+				art.draw(batch,ref_kit.standing+facing_octant+lod,0,x,y,unit,unit)
 			end
 		elseif i==26 then art.draw(batch,game.net.graphic,0,x,y,unit,unit,game.net.mirror)
 		elseif i<=22 and (game.impact==game.players[i] or torn_kit) then
@@ -267,4 +262,4 @@ local draw<const> = function(component,batch)
 		else result_screen.on_pitch(batch,f) end
 	end
 end
-return {init=init,draw=draw}
+return {init=art.init,draw=draw}

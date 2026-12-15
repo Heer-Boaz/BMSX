@@ -30,6 +30,6 @@ return {
 	point=motion(56,{
 		{frame=0,value=0x12af},{frame=16,value=0x12b0},
 	}),
-	stand_back=0x11f9, stand_middle=0x1201, stand_front=0x1209, run=0x1211,
+	standing=0x1201, whistle_body=0x1209, run=0x1211,
 	card_body=0x1288, gesture_body=0x12ae, pointing_body=0x12a8,
 }

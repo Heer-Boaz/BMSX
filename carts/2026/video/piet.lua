@@ -18,7 +18,7 @@ local draw<const> = function(batch,piet,x,y,unit)
 		art.draw(batch,player.graphic,player.kit<<1,rim_x,seat,scale,scale)
 	elseif piet.peek>0 then
 		local head_y<const> = y+((56-math.round(piet.peek))*unit>>8)
-		art.draw(batch,kit.standing_back+6,player.kit<<1,rim_x,head_y,unit,unit)
+		art.draw(batch,kit.peeking_head,player.kit<<1,rim_x,head_y,unit,unit)
 	end
 	panel(batch,piet.cel,x-size//2,y-(size*7)//8,size,size,piet.direction==1 and 0 or 1)
 end

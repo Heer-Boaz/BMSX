@@ -3,13 +3,56 @@
 import struct
 from itertools import chain
 
+from PIL import Image
+
 from selection_art import selection_cluts
 from title_art import title_cluts
-from arcade_hw.taito_f3 import decode_tile
+from illustrations import Illustrations
 from f3_palette import packed_color
-from playfield_tiles import tile_rectangle
-from indexed_art import Composites, sprite_record
 from team_colors import pack_colors
+
+
+class PoseSheet:
+    """One indexed ROM sheet. Each frame occupies contiguous DMA rows."""
+
+    record = struct.Struct('<IiiHHHH')
+
+    def __init__(self):
+        self.records = bytearray(self.record.size * 0x1a3e)
+        self.pixels = bytearray()
+        self.originals = {}
+        self.max_stride = self.max_height = 0
+
+    def add(self, graphic, left, top, bank, size, pixels):
+        # The anchor describes the uncropped image, even for mirrored art.
+        frame = Image.frombytes('L', size, bytes(pixels))
+        bounds = frame.getbbox()
+        if not bounds:
+            return
+        frame = frame.crop(bounds)
+        key = frame.size, frame.tobytes()
+        mirror = frame.size, frame.transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes()
+        flip = 0
+        if key in self.originals:
+            offset = self.originals[key]
+        elif mirror in self.originals:
+            offset = self.originals[mirror]
+            flip = 1
+        else:
+            offset = self.originals[key] = len(self.pixels)
+            stride = (frame.width + 3) & ~3
+            self.max_stride = max(self.max_stride, stride)
+            self.max_height = max(self.max_height, frame.height)
+            self.pixels.extend(frame.tobytes('raw', 'L', stride))
+        self.record.pack_into(self.records, graphic*self.record.size, offset,
+                              left+bounds[0], top+bounds[1], frame.width, frame.height, bank, flip)
+
+    def write(self, out):
+        assert self.max_stride <= 512 and self.max_height <= 256
+        with (out/'ic_players.bin').open('wb') as stream:
+            stream.write(struct.pack('<III', self.max_stride//2, self.max_height, len(self.records)))
+            stream.write(self.records)
+            stream.write(self.pixels)
 
 
 def pack_players(program, regions, out):
@@ -49,48 +92,41 @@ def pack_players(program, regions, out):
     ids.update(fixed)
     ids.update(range(0x11e5,0x11f9))  # da12: side, captain bit and physical port
     ids.update((0x1472,0x1473,0x154c))  # goalposts and ground shadow
-    # Keep one copy per original 16x16 pen image. Mirroring and zoom use
-    # per-composite flags in the datapath, not four pre-rendered atlases.
-    cache = {}
-    atlas = Composites()
-    banks_used = {0x8e,0x90}  # 10cb6 boot ball and 8072 Hyper ball ink
+    # Front, middle and back always move together in a stance. Only keep
+    # the loose parts that also occur elsewhere (sack, whistle, ball hold).
+    poses = {i: (i,) for i in ids}
+    for base, lod in ((0xa1, 0x6e6), (0x11f9, 0xbb)):
+        for start in (base, base+lod):
+            for octant in range(8):
+                back = start+octant
+                del poses[back], poses[back+8]
+                combined = back+16 if base == 0xa1 else back+8
+                poses[combined] = (back+16, back+8, back)
+    poses[0xa7] = (0xa7,)  # head over the sack
+    for i in range(0xe85, 0xefd):
+        del poses[i]
+    for octant in range(8):
+        # Keeper's far arm goes behind the body (13368 / 12c34).
+        order = (2, 0, 1) if 1 <= octant <= 3 else (2, 1, 0)
+        poses[0xe75+octant] = tuple(0xe6d+octant+8*i for i in order)
+        for gesture in range(5):
+            first = 0xe85+15*octant+gesture
+            poses[0xe85+5*octant+gesture] = tuple(first+5*i for i in order)
 
-    def tile(number,cache,region,mask):
-        if number not in cache:
-            pixels=decode_tile(regions, region, number)
-            if mask!=63:pixels=bytes(p&mask for p in pixels)
-            cache[number]=atlas.tiles.setdefault(pixels,len(atlas.tiles)) if any(pixels) else None
-        return cache[number]
-
-    for graphic in sorted(ids):
-        left, top, bank, flips, _, _, cells = sprite_record(program, graphic)
-        seq = bytearray()
-        for x, y, number in cells:
-            slot = tile(number, cache, 'sprites', 63)
-            if slot is not None:
-                seq.extend(atlas.cell.pack(x, y, slot))
+    art = Illustrations(out, program, regions, {})
+    frames = PoseSheet()
+    banks_used = {0x8e, 0x90}  # 10cb6 boot ball and 8072 Hyper ball ink
+    for graphic, layers in sorted(poses.items()):
+        left, top, bank, size, pixels, palette = art.sprite_group(layers)
+        assert len(palette) == 64
+        frames.add(graphic, left, top, bank, size, pixels)
         if graphic in fixed: banks_used.add(bank)
         else: banks_used.update((bank + 2 * kit) & 255 for kit in (0, 1, 0x1C, 0x1D, 0x1E, 0x1F))
         if 0x13DD <= graphic < 0x140F:  # 22b14: the third attendant kit
             banks_used.add((bank + 4) & 255)
-        atlas.record(graphic,left,top,bank,flips,seq)
-    pf_cache={}
-    for index,ptr in enumerate(struct.unpack_from('>14I',program,0x2d0aa)):
-        w,_,tiles = tile_rectangle(program,ptr)
-        seq = bytearray()
-        for i, t in enumerate(tiles):
-            slot = tile(t, pf_cache, 'tilemap', 31)
-            if slot is not None:
-                x = i % w
-                seq.extend(atlas.cell.pack(x, i // w, slot))
-        atlas.record(0x1a30+index,0,0,0x143,0,seq)
-    size=max(atlas.records)+1
-    raw = bytearray(size * atlas.pose.size)
-    for ident, row in atlas.records.items():
-        raw[ident*atlas.pose.size:(ident+1)*atlas.pose.size] = row
-    (out / 'ic_players.bin').write_bytes(
-        atlas.header.pack(len(atlas.tiles), size, len(atlas.cells)) + raw + atlas.cells + b''.join(atlas.tiles)
-    )
+    for index, ptr in enumerate(struct.unpack_from('>14I', program, 0x2d0aa)):
+        frames.add(0x1a30+index, 0, 0, 0x143, *art.rectangle(ptr))
+    frames.write(out)
     levels = program[0x336E:0x338E]
     table = [packed_color(program,0x341d6+slot*2,levels) for slot in range(0x1000)]
     # 34d2 -> 32f0 rotates pens 1..31 in bank 8a. One 64-byte
@@ -125,4 +161,4 @@ def pack_players(program, regions, out):
         palettes+=struct.pack('<I64H',bank,*colors,*([0]*(64-len(colors))))
     (out/'ic_cluts.bin').write_bytes(palettes)
     pack_colors(program,palettes,out)
-    return len(atlas.records),len(atlas.tiles),len(atlas.cells)//atlas.cell.size,len(palettes)//132
+    return len(poses)+14, len(frames.originals), len(palettes)//132

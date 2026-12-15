@@ -54,10 +54,10 @@ class Illustrations:
         _, _, bank, flips, w, h, cells = sprite_record(self.rom, graphic)
         return (*self._tile_grid(w, h, cells, 'sprites', 63, flips), self.sprite_palette(bank))
 
-    def sprite_group(self, first, end):
+    def sprite_group(self, graphics):
         # A painted figure can span several overlapping hardware sprites.
         # Keep distinct ink slots even if their preview colours coincide.
-        layers = [sprite_record(self.rom, i) for i in range(first, end)]
+        layers = [sprite_record(self.rom, i) for i in graphics]
         x0 = min(x for x, *_ in layers)
         y0 = min(y for _, y, *_ in layers)
         width = max(x+w*16 for x, _, _, _, w, _, _ in layers)-x0
@@ -74,7 +74,7 @@ class Illustrations:
                 if pen:
                     row, col = divmod(i, w*16)
                     pixels[(y-y0+row)*width+x-x0+col] = offset+pen
-        return (width, height), pixels, palette
+        return x0, y0, layers[0][2], (width, height), pixels, palette
 
     def sprite_palette(self, bank):
         return [0]+[packed_color(self.rom, 0x341d6+2*((bank<<4) | pen), self.levels) for pen in range(1, 64)]

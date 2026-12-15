@@ -1,3 +1,4 @@
+local list<const> = require('cartlib/gx/command_list')
 local art<const> = require('video/indexed')
 local project<const> = require('video/camera').project
 local atlas<const> = require('cartlib/gx/atlas')
@@ -27,7 +28,7 @@ local bind<const> = function(batch,match,f)
 		-- 26022 copies each member's active 32 pens; 26c02 changes
 		-- only pens 1..5. Build both outcomes once. The actor task
 		-- selects the alternate after the actual handover.
-		if batch.word_count+176>batch.word_capacity then art.submit(batch) end
+		if batch.word_count+176>batch.word_capacity then list.submit(batch) end
 		local p: *word = batch.words+batch.word_count*4
 		for i=1,22 do
 			local a<const> = match.players[i]
@@ -86,10 +87,7 @@ local draw<const> = function(batch,match,f,level)
 			if id>=0x16e9+(a.side==0 and 14 or 0)+(goal and 28 or 0)+11 then body=shirt end
 		end
 		art.draw(batch,id,kit,x,y,unit,unit,false,body)
-		if model==1 then
-			art.draw(batch,a.layer2+lod,kit,x,y,unit,unit)
-			art.draw(batch,a.layer3+lod,kit,x,y,unit,unit)
-		elseif model==3 and i~=23 then
+		if model==3 and i~=23 then
 			if a.film_prop~=0 then art.draw(batch,a.film_prop,0,x,y,unit,unit) end
 			if a.film_shirt~=0 then art.draw(batch,a.film_shirt,kit,x,y,unit,unit,false,shirt) end
 		end
@@ -97,7 +95,7 @@ local draw<const> = function(batch,match,f,level)
 	-- 273a6: indexed confetti in front of the brigades and behind PF0.
 	-- The compiler deduplicates all 27 scroll-latch phases into 11 strips.
 	local offset<const> = ((f.age-19)%27)*10
-	if batch.word_count+50>batch.word_capacity then art.submit(batch) end
+	if batch.word_count+50>batch.word_capacity then list.submit(batch) end
 	local ink<const> = level==128 and gp0.draw_raw_textured_rectangle or gp0.draw_textured_rectangle|(level*0x010101)
 	for i=0,9 do
 		local id<const> = strips[offset+i]

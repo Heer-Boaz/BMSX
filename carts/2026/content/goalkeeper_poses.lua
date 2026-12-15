@@ -2,7 +2,8 @@ module<const>
 -- First composites of the World keeper strips. Direction, kit, layer order
 -- and animation frame are selected by the actor, not encoded into the name.
 return {
-	ready_layers=0xe6d, ready_outer_layer=0xe7d, guarding=0xe85, held_ball_layer=0xefd,
+	ready=0xe75, guarding=0xe85,
+	ready_layers=0xe6d, ready_outer_layer=0xe7d, held_ball_layer=0xefd,
 	turning_with_ball=0xf05, run=0xf0d, shuffle=0xf5d,
 	high_catch=0xfad, high_parry=0xfdd, upright_catch=0xff5, low_parry=0x1035,
 	low_diving_catch=0x104d, high_diving_catch=0x1065, reaching_catch=0x1085,

@@ -46,7 +46,7 @@ function goalkeeper_actor.register()
 		defaults = {
 			is_goalkeeper=true, visible=false, slot=10, goals=0, fouls=0, face='idle', z=0, draw_z=0, fz=0,
 			walking=false, gesture=0, gait=0,
-			graphic=kit.ready_outer_layer, layer2=0, layer3=0, layer4=0, has_ball=false,
+			graphic=kit.ready, layer2=0, layer3=0, layer4=0, has_ball=false,
 			plain=0, boost=0,
 			command=63, last_command=63, distance=65535, seen_kick=0, flight=false,
 			movement=state.movement.action_pose, line_x=0, line_y=0,
@@ -72,16 +72,10 @@ function goalkeeper_actor:initialize()
 	self:apply_team_skills(team,match.difficulty,false)
 end
 
--- 13368 / 12c34: the ready pose and the keeper on his arc both submit
--- three layers. The painter order changes with the facing byte.
 function goalkeeper_actor:stand(ready)
 	local facing_octant<const> = ((self.facing+16)&255)>>5
-	local base=kit.guarding+15*facing_octant+self.gesture
-	local step=5
-	if ready then base=kit.ready_layers+facing_octant;step=8 end
-	self.graphic=base+2*step
-	if ((self.facing-16)&255)<96 then self.layer2,self.layer3=base,base+step
-	else self.layer2,self.layer3=base+step,base end
+	self.graphic=ready and kit.ready+facing_octant or kit.guarding+5*facing_octant+self.gesture
+	self.layer2,self.layer3=0,0
 end
 
 -- d2/d3 keep their fractional halves across task yields, including while

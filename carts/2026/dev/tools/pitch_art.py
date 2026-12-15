@@ -11,15 +11,21 @@ def pack_pitch(rom, regions, out, stage):
     desc = 0x3112C + stage*0x22
     table = int.from_bytes(rom[desc + 16 : desc + 20], 'big')
     rows = struct.unpack_from('>H', rom, desc + 6)[0] + 1
-    first,columns=(10,18) if stage==1 else (8,12)
-    stride=(columns+3)//4
+    first,columns=(10,16) if stage==1 else (8,12)
+    stride=columns//4
+    strips = struct.unpack_from(f'>{columns}I', rom, table - first*4)
+    if stage == 1:
+        # The right margin is two repeats of the same 64-pixel strip
+        # as the left margin. The mesh addresses the first strip directly.
+        assert struct.unpack_from('>2I', rom, table + (columns-first)*4) == (strips[0],)*2
     assert (table,rows)==((0x3128a,26) if stage==1 else (0x31316,32))
     levels = rom[0x336E:0x338E]
     palette = {}
-    pages = [bytearray(65536) for _ in range(2*stride)]
+    # Keep the transparent endpoint of the last affine band (v=448).
+    heights = (256,193) if stage == 1 else (256,256)
+    pages = [bytearray(256*h) for h in heights for _ in range(stride)]
     tile_cache = {}
-    for col in range(columns):
-        ptr = struct.unpack_from('>I', rom, table + 4 * (col-first))[0]
+    for col, ptr in enumerate(strips):
         attr = struct.unpack_from('>H', rom, ptr)[0]
         tiles = tile_words(rom, ptr+2, rows*4)
         # 6d1c fills two more physical rows immediately above the normal

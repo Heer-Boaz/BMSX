@@ -1,3 +1,4 @@
+local list<const> = require('cartlib/gx/command_list')
 local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local board<const> = require('content/selection')
@@ -154,7 +155,7 @@ local draw<const> = function(batch,cabinet)
 		-- 1b87e / 4582 lighten RGB channels by six every second tick,
 		-- saturating at DAC e4, not ff. Add with headroom, then remove it.
 		local delta<const> = math.min(31,((6*(cabinet.age//2))>>3)+3)*8
-		if batch.word_count+8>batch.word_capacity then art.submit(batch) end
+		if batch.word_count+8>batch.word_capacity then list.submit(batch) end
 		batch:mode(gp0.draw_mode_blend_add)
 		batch:semitransparent_rect(0,0,320,224,delta*0x010101)
 		batch:mode(gp0.draw_mode_blend_subtract)

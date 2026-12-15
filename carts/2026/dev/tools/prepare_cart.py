@@ -38,7 +38,7 @@ out.mkdir(parents=True, exist_ok=True)
 images = cart/'res/img' if args.export_images else None
 if images:
     images.mkdir()
-print('players: records, unique pen tiles, component cells, kit banks:',
+print('players: poses, unique sprites, kit banks:',
       pack_players(program, regions, out))
 pack_net(program, out)
 pack_stadium(program,regions,out)

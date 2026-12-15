@@ -25,24 +25,17 @@ end
 -- Four fixed depth bands per page keep the markings aligned with play.
 bss mesh: pitch_edge[9]
 
--- The cabinet needs no pitch pages, and penalties need just six of ten.
+-- The cabinet needs no pitch pages, and penalties need just six of eight.
 local pages<const>,modes<const> = {},{}
 local palette,bank,active_pitch,active_shade
-
--- Place the single CLUT row below the framebuffers before loading menu
--- art. A late row across two free texture origins can strand both pages.
-local init<const> = function()
-	palette=vram.allocate(256,1,16,1)
-	bank=gp0.uv_clut(0,0,palette.x,palette.y)
-end
 
 -- Reuse the GP0 mesh while the camera stands still. Only geometry and
 -- material are cached, never pixels or framebuffer-relative addresses.
 -- Put the painted lines on mesh edges so affine warping stays inside
--- the boxes and halves. Include each page boundary and the left repeat.
+-- the boxes and halves. Include each page boundary and the outer repeats.
 local pitch_edges<const> = {0,128,176,256,512,544,768,832,912,960,1024,1280}
 local penalty_edges<const> = {0,160,224,256,288,480,512,544,608,768}
-local packet_capacity<const> = 8*12*10
+local packet_capacity<const> = 8*(12*10+2)
 bss pitch_commands: word[packet_capacity]
 local ground<const> = list.new(pitch_commands,packet_capacity)
 local packet_axis,packet_light,packet_words
@@ -56,27 +49,35 @@ end
 
 local release<const> = function()
 	release_after(0)
-	active_pitch=nil
+	if palette then vram.release(palette) end
+	palette,active_pitch=nil,nil
 end
 
 local select_pitch<const> = function(pk,shade)
 	local src=pk and rom.bin_ic_pk_pitch_addr or rom.bin_ic_pitch_addr
+	if not palette then
+		palette=atlas.allocate(256,1,16,1)
+		bank=gp0.uv_clut(0,0,palette.x,palette.y)
+	end
 	upload(src+512*shade,palette.x,palette.y,256,1)
 	active_shade=shade
 	if active_pitch==pk then return end
 	active_pitch=pk
 	packet_axis=nil
-	local count<const> = pk and 6 or 10
-	release_after(count)
+	-- Only the first four allocations have the same extent in both views.
+	local count<const> = pk and 6 or 8
+	release_after(4)
 	for i=#pages+1,count do
-		local page<const> = atlas.allocate(128,256,128,256)
+		local height<const> = (pk or i<=4) and 256 or 193
+		local page<const> = atlas.allocate(128,height,128,256)
 		pages[i]=page
 		modes[i-1]=gp0.palette8_draw_mode(page.x,0,page.y,0)
 	end
 	src=src+(pk and 512 or 2048)
 	for i=0,count-1 do
 		local page<const> = pages[i+1]
-		upload(src+i*65536,page.x,page.y,128,256)
+		upload(src,page.x,page.y,128,page.height)
+		src=src+(page.height<<8)
 	end
 end
 
@@ -115,7 +116,7 @@ end
 local build_ground<const> = function(axis,pk)
 	ground.word_count=0
 	ground.draw_mode=-1
-	local stride<const> = pk and 3 or 5
+	local stride<const> = pk and 3 or 4
 	local edges<const> = pk and penalty_edges or pitch_edges
 	for i=1,strips do
 		local near<const>: *pitch_edge = &mesh[i-1]
@@ -132,11 +133,19 @@ local build_ground<const> = function(axis,pk)
 			local right<const> = math.min(stop,edges[column])
 			column=column+1
 			local r0<const>,r1<const> = 166+(right-axis)*a//128,166+(right-axis)*b//128
-			-- The outer 64 texels repeat the first strip of the ground.
-			local page<const> = u<0 and 0 or u>>8
-			local base<const> = u<0 and -64 or page<<8
-			quad(ground,l1,r1,far.y,l0,r0,near.y,u-base,math.min(255,right-base),
-				v0,v1,bank,modes[row+page])
+			-- Keep the original affine quad across both right-hand repeats.
+			-- Splitting it at 1088 changes the interpolated texels.
+			if u>=1024 then
+				ground:texture_window(0x18)
+				quad(ground,l1,r1,far.y,l0,r0,near.y,u-1024,math.min(255,right-1024),
+					v0,v1,bank,modes[row])
+				ground:texture_window(0)
+			else
+				local page<const> = u<0 and 0 or u>>8
+				local base<const> = u<0 and -64 or page<<8
+				quad(ground,l1,r1,far.y,l0,r0,near.y,u-base,math.min(255,right-base),
+					v0,v1,bank,modes[row+page])
+			end
 			u=right;l0,l1=r0,r1
 		end
 	end
@@ -169,4 +178,4 @@ local draw<const> = function(match,batch,pk,light)
 		planes.terrace(batch,match,pk,rim_edge.y,step,((1728+165-match.scroll_x)<<8)-166*step)
 	end
 end
-return {init=init,draw=draw,release=release}
+return {draw=draw,release=release}

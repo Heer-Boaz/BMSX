@@ -1,4 +1,4 @@
-"""Shared writers for the mapped pose directory, pen tiles and cell runs."""
+"""Read F3 sprite tile grids for the offline image exporters."""
 import struct
 
 
@@ -16,23 +16,3 @@ def sprite_record(program, graphic):
     cells = ((x, y, tiles[(x if fx else cols-1-x)*rows + (y if fy else rows-1-y)])
              for x in range(cols) for y in range(rows))
     return left, top, ctl & 255, flips, cols, rows, cells
-
-
-class Composites:
-    header = struct.Struct('<III')
-    pose = struct.Struct('<hhIHH')
-    cell = struct.Struct('<BBH')
-
-    def __init__(self):
-        self.tiles = {}
-        self.runs = {}
-        self.cells = bytearray()
-        self.records = {}
-
-    def record(self, graphic, left, top, bank, flips, seq):
-        key = bytes(seq)
-        if key not in self.runs:
-            self.runs[key] = len(self.cells)//self.cell.size
-            self.cells.extend(key)
-        self.records[graphic] = self.pose.pack(
-            left, top, self.runs[key], len(key)//self.cell.size, bank | flips << 14)
