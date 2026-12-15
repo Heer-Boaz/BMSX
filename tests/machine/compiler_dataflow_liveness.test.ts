@@ -33,7 +33,7 @@ test('closing jumps retain exactly the captured prefix at every packed-word boun
 	for (const limit of [0, 1, 31, 32, 33, 63, 64, 65, 127, 128, 129]) {
 		const instructions = [
 			row(OpCode.CLOSURE, 0, 1, 0, { closureAddressRegister: true }),
-			row(OpCode.JMP, limit + 1, 0, 0, { format: 'AsBx', target: 2 }),
+			row(OpCode.UCLO, limit, 0, 0, { format: 'AsBx', target: 2 }),
 			row(OpCode.RET, 0, 1),
 		];
 		const blocks = buildBasicBlocks(instructions), graph = buildBlockGraph(instructions, blocks);
@@ -46,10 +46,10 @@ test('open captures join closed prefixes and propagate through backedges', () =>
 	const instructions = [
 		row(OpCode.CLOSURE, 0, 0),
 		row(OpCode.EQ, 0, 0, -1, { rkMask: 2 }),
-		row(OpCode.JMP, 64, 0, 0, { format: 'AsBx', target: 4 }),
-		row(OpCode.JMP, 33, 0, 0, { format: 'AsBx', target: 4 }),
+		row(OpCode.UCLO, 63, 0, 0, { format: 'AsBx', target: 4 }),
+		row(OpCode.UCLO, 32, 0, 0, { format: 'AsBx', target: 4 }),
 		row(OpCode.EQ, 0, 0, -1, { rkMask: 2 }),
-		row(OpCode.JMP, 1, 0, 0, { format: 'AsBx', target: 1 }),
+		row(OpCode.UCLO, 0, 0, 0, { format: 'AsBx', target: 1 }),
 		row(OpCode.RET, 0, 1),
 	];
 	const captured = [31, 32, 63, 64, 127, 128];

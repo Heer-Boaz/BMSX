@@ -112,6 +112,7 @@ constexpr BytecodeRows makeRows() {
 		row(static_cast<Bc>(BC_COMPARE_FIRST_VV + i), BC_COMPARE_OPERATIONS[i], BcFormat::ABC);
 	}
 	row(Bc::JMP, OpCode::JMP, BcFormat::AJ);
+	row(Bc::UCLO, OpCode::UCLO, BcFormat::AJ);
 	row(Bc::JMPIF, OpCode::JMPIF, BcFormat::AJ);
 	row(Bc::JMPIFNOT, OpCode::JMPIFNOT, BcFormat::AJ);
 	row(Bc::FORPREP, OpCode::FORPREP, BcFormat::AJ);
@@ -120,6 +121,7 @@ constexpr BytecodeRows makeRows() {
 	row(Bc::ITERN, OpCode::ITERN, BcFormat::ABC);
 	row(Bc::ITERL, OpCode::ITERL, BcFormat::AJ);
 	row(Bc::CALL, OpCode::CALL, BcFormat::ABC);
+	row(Bc::CALLT, OpCode::CALLT, BcFormat::ABC);
 	row(Bc::RET, OpCode::RET, BcFormat::AD);
 	row(Bc::VARARG, OpCode::VARARG, BcFormat::AD);
 	row(Bc::TBC, OpCode::TBC, BcFormat::AD);
@@ -165,7 +167,7 @@ inline constexpr std::array<BcFormat, BC_COUNT> BC_FORMAT = detail::BC_ROWS.form
 inline constexpr std::array<uint8_t, BC_COUNT> BC_CYCLES = detail::makeCycles();
 
 constexpr bool bcHasJump(uint8_t bc) {
-	return bc == static_cast<uint8_t>(Bc::JMP) || bc == static_cast<uint8_t>(Bc::JMPIF)
+	return bc == static_cast<uint8_t>(Bc::JMP) || bc == static_cast<uint8_t>(Bc::UCLO) || bc == static_cast<uint8_t>(Bc::JMPIF)
 		|| bc == static_cast<uint8_t>(Bc::JMPIFNOT) || bc == static_cast<uint8_t>(Bc::FORPREP)
 		|| bc == static_cast<uint8_t>(Bc::FORLOOP) || bc == static_cast<uint8_t>(Bc::ISNEXT)
 		|| bc == static_cast<uint8_t>(Bc::ITERL);
@@ -176,10 +178,10 @@ constexpr bool bcSkipsNext(uint8_t bc) {
 	return bc >= BC_COMPARE_FIRST_VK && bc < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT;
 }
 
-// Operations that never continue at their successor.
+// Operations that can terminate a function. A suspending C tail call can still have a resume RETURN.
 constexpr bool bcEndsFlow(uint8_t bc) {
-	return bc == static_cast<uint8_t>(Bc::JMP) || bc == static_cast<uint8_t>(Bc::ISNEXT)
-		|| bc == static_cast<uint8_t>(Bc::RET) || bc == static_cast<uint8_t>(Bc::RFE);
+	return bc == static_cast<uint8_t>(Bc::JMP) || bc == static_cast<uint8_t>(Bc::UCLO) || bc == static_cast<uint8_t>(Bc::ISNEXT)
+		|| bc == static_cast<uint8_t>(Bc::CALLT) || bc == static_cast<uint8_t>(Bc::RET) || bc == static_cast<uint8_t>(Bc::RFE);
 }
 
 // One instruction in the semantic operand model of opcode.h. Constants are

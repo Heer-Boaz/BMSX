@@ -276,9 +276,12 @@ local emit_call_expression<const> = function(
 			emit_into(state, instruction_words, argument, argument_target, true)
 		end
 	end
+	if expression.tail and state.function_expression.semantic_state.needs_close then
+		bytecode.emit_jump(instruction_words, isa.op_uclo, 0, 0)
+	end
 	bytecode.emit_abc(
 		instruction_words,
-		isa.op_call,
+		expression.tail and isa.op_callt or isa.op_call,
 		call_base,
 		argument_operand,
 		result_operand
@@ -668,7 +671,7 @@ end
 
 local emit_return<const> = function(state, words, base, results)
 	if state.function_expression.semantic_state.needs_close then
-		bytecode.emit_jump(words, isa.op_jmp, 1, 0)
+		bytecode.emit_jump(words, isa.op_uclo, 0, 0)
 	end
 	bytecode.emit_ad(words, isa.op_ret, base, results)
 end
@@ -681,7 +684,8 @@ local emit_return_statement<const> = function(state, words, statement)
 		local exp<const> = expressions[i]
 		if i == #expressions and exp.expands_results then
 			emit_results(state, words, exp, target, 0)
-			emit_return(state, words, base, 0)
+			if exp.tail then bytecode.emit_ad(words, isa.op_ret, base, 0)
+			else emit_return(state, words, base, 0) end
 			return
 		end
 		emit_into(state, words, exp, target, true)
@@ -866,9 +870,9 @@ local emit_if_statement<const> = function(state, instruction_words, statement, b
 		end
 		local close<const> = emit_block(state, instruction_words, clause.block, break_level)
 		if index < #clauses then
-			end_jumps[#end_jumps + 1] = bytecode.emit_jump(instruction_words, isa.op_jmp, close, 0)
-		elseif close ~= 0 then
-			bytecode.emit_jump(instruction_words, isa.op_jmp, close, 0)
+			end_jumps[#end_jumps + 1] = bytecode.emit_jump(instruction_words, close and isa.op_uclo or isa.op_jmp, close or 0, 0)
+		elseif close then
+			bytecode.emit_jump(instruction_words, isa.op_uclo, close, 0)
 		end
 		if next_clause_jumps then patch_jumps(instruction_words, next_clause_jumps) end
 	end
@@ -892,8 +896,8 @@ local emit_while_statement<const> = function(state, instruction_words, statement
 	loop_stack[#loop_stack] = nil
 	local back_jump<const> = bytecode.emit_jump(
 		instruction_words,
-		isa.op_jmp,
-		close,
+		close and isa.op_uclo or isa.op_jmp,
+		close or 0,
 		0
 	)
 	bytecode.patch_branch(
@@ -979,7 +983,7 @@ local emit_numeric_for_statement<const> = function(
 	local close<const> = emit_block(state, instruction_words, statement.block)
 	loop_stack[#loop_stack] = nil
 	-- A captured index still contains this iteration's value, not the next one.
-	if close ~= 0 then bytecode.emit_jump(instruction_words, isa.op_jmp, close, 0) end
+	if close then bytecode.emit_jump(instruction_words, isa.op_uclo, close, 0) end
 	local back<const> = bytecode.emit_jump(instruction_words, isa.op_forloop, index_register, 0)
 	bytecode.patch_branch(instruction_words, back, body - back - 1)
 	bytecode.patch_branch(instruction_words, prepare, #instruction_words - prepare)
@@ -993,17 +997,17 @@ local emit_generic_for_statement<const> = function(state, words, statement)
 	local prepare<const> = bytecode.emit_jump(words, isa.op_isnext, control, 0)
 	local body<const> = #words + 1
 	-- The closing value sits below the control.
-	local close<const> = statement.has_closing and control
+	local close<const> = statement.has_closing and (control - 1)
 	local breaks<const>, loops<const> = {}, state.loop_stack
 	loops[#loops + 1] = breaks
 	local body_close<const> = emit_block(state, words, statement.block, close)
 	loops[#loops] = nil
-	if body_close ~= 0 then bytecode.emit_jump(words, isa.op_jmp, body_close, 0) end
+	if body_close then bytecode.emit_jump(words, isa.op_uclo, body_close, 0) end
 	bytecode.patch_branch(words, prepare, #words - prepare)
 	bytecode.emit_abc(words, isa.op_itern, control, 2 + isa.fixed_value_count_bias, #statement.names + isa.fixed_value_count_bias)
 	local back<const> = bytecode.emit_jump(words, isa.op_iterl, control, 0)
 	bytecode.patch_branch(words, back, body - back - 1)
-	if close then bytecode.emit_jump(words, isa.op_jmp, close, 0) end
+	if close then bytecode.emit_jump(words, isa.op_uclo, close, 0) end
 	patch_jumps(words, breaks)
 end
 
@@ -1012,7 +1016,7 @@ local emit_break_statement<const> = function(state, instruction_words, break_lev
 	local break_jumps<const> = loop_stack[#loop_stack]
 	break_jumps[#break_jumps + 1] = bytecode.emit_jump(
 		instruction_words,
-		isa.op_jmp,
+		break_level and isa.op_uclo or isa.op_jmp,
 		break_level or 0,
 		0
 	)
@@ -1042,7 +1046,7 @@ emit_statement = function(state, instruction_words, statement, break_level)
 		end
 	elseif kind == syntax.block then
 		local close<const> = emit_block(state, instruction_words, statement, break_level)
-		if close ~= 0 then bytecode.emit_jump(instruction_words, isa.op_jmp, close, 0) end
+		if close then bytecode.emit_jump(instruction_words, isa.op_uclo, close, 0) end
 	elseif kind == syntax.if_statement then
 		emit_if_statement(state, instruction_words, statement, break_level)
 	elseif kind == syntax.while_statement then
@@ -1060,13 +1064,13 @@ end
 
 emit_block = function(state, instruction_words, block, break_level)
 	local slot<const> = block.first_capture_slot
-	local close<const> = slot and (1 + state.local_register_base + slot)
+	local close<const> = slot and (state.local_register_base + slot)
 	local statements<const> = block.statements
 	for index = 1, #statements do
 		emit_statement(state, instruction_words, statements[index], break_level or close)
 		state.free_register = state.temporary_register_base
 	end
-	return close or 0
+	return close
 end
 
 local compile_function<const> = function(state)

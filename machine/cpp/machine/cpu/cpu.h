@@ -345,7 +345,7 @@ private:
 	void leaveFrame(Thread& thread);
 	void restoreEntryMultres(const Value* linkSlot);
 	// `function` is a Closure or a RomFunction.
-	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection = nullptr);
+	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection = nullptr, bool tail = false);
 	ArgumentPlacement enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags);
 	CallFrame* pushFrame(Value function, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);

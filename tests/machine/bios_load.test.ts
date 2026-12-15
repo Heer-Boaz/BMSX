@@ -13,6 +13,12 @@ const check = (title: string, cases: readonly Case[]) => test(title, async t => 
 });
 
 check('load', [
+	['tail calls between loaded and ROM functions share one stack frame', `local step = assert(load('local f, n = ... return f(n - 1)'))
+local function run(n)
+	if n == 0 then return n, nil, 7 end
+	return step(run, n)
+end
+return run(25000)`, [0, null, 7]],
 	['load compiles text into a function and does not run it', `ran = 0
 local chunk = load('ran = ran + 1 return ran * 10')
 local before = ran

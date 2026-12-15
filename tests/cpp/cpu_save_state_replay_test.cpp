@@ -48,7 +48,7 @@ bmsx::test::Blua32TestImage allocationImage(bool capture = false) {
 	bmsx::writeAD(code, 1, bmsx::Bc::CLOSURE, 1, 0);
 	bmsx::writeAD(code, 2, bmsx::Bc::CLOSURE, 2, 0);
 	bmsx::u32 end = 3u;
-	if (capture) bmsx::writeAJ(code, end++, bmsx::Bc::JMP, 1, 0);
+	if (capture) bmsx::writeAJ(code, end++, bmsx::Bc::UCLO, 0, 0);
 	bmsx::writeAD(code, end++, bmsx::Bc::RET, 0, 4);
 	bmsx::writeAD(code, end, bmsx::Bc::RET, 0, 0);
 	bmsx::writeAD(code, end + 1, bmsx::Bc::RET, 0, 0);

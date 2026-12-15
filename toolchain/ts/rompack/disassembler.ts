@@ -348,9 +348,9 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'src', a), plainOperand('b', 'cp0', `c${b}`)];
 		case OpCode.RFE:
 			return [];
-		case OpCode.JMP: {
+		case OpCode.JMP: case OpCode.UCLO: {
 			const jump = plainOperand('bx', 'jump', formatJump(pc, bx, pcWidth, options));
-			return a === 0 ? [jump] : [registerOperand('a', 'close from', a - 1), jump];
+			return op === OpCode.JMP ? [jump] : [registerOperand('a', 'close from', a), jump];
 		}
 		case OpCode.ISNEXT:
 		case OpCode.ITERL:
@@ -370,6 +370,8 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'src', a), plainOperand('b', 'upvalue', `u${b}`)];
 		case OpCode.VARARG:
 			return [registerOperand('a', 'dst', a), plainOperand('b', 'count', b === VARARG_COUNT ? '#' : formatValueCount(b))];
+		case OpCode.CALLT:
+			return [registerOperand('a', 'callee', a), plainOperand('b', 'args', formatValueCount(b))];
 		case OpCode.CALL:
 			return [registerOperand('a', 'callee', a), plainOperand('b', 'args', formatValueCount(b)), plainOperand('c', 'returns', formatValueCount(c))];
 		case OpCode.RET:

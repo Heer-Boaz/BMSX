@@ -8,11 +8,21 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
 
 ## Implemented
 
+- **Proper tail calls and scope exit.** Both compilers use LuaJIT's
+  CALLT and UCLO split. A fixed or open argument window replaces the
+  current Lua activation, including its vararg displacement, without a new
+  link or save-state field. As in PUC Lua 5.5 `retstat`, an in-scope
+  to-be-closed variable, including the fourth generic-for value, rules
+  out this transformation. Closing a captured variable alone requires
+  UCLO before CALLT. A potential builtin target costs one additional
+  RETURN word for a non-Lua receiver or a changed RAM call site. A Lua
+  callee and an ordinary fast-function transfer bypass this word.
+
 - **Fourth generic-for result / generated scope exit (implemented).** PUC Lua
   5.5 `luaF_newtbcupval` ignores nil/false; only a real value needs closing
   registration. `ISNEXT`, which starts every generic for, tests that tag: on
   ARM32 a byte tag load, compare and branch; the JavaScript backend checks the
-  same tag, and both leave a real value to the interpreter. A closing JMP checks the
+  same tag, and both leave a real value to the interpreter. UCLO checks the
   existing thread open-head and protected-depth record, not a second shadow
   stack. A possible close leaves via the owning activation; it closes captures
   and runs the existing pending-close/metamethod machinery, including faults.
@@ -595,8 +605,8 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   ordinary BC_RET does not. [PUC 5.5 `luaK_finish`](https://www.lua.org/source/5.5/lcode.c.html#luaK_finish)
   instead marks the return instruction when a close is needed. It is the
   observable lifetime that Lua specifies, not either opcode choice.
-- BLua32 already has a closing jump: `JMP A` closes slots from `A-1` when
-  `A != 0`. Both source compilers now use it. The ROM compiler selects
+- The closing jump is now `UCLO A`, closing slots from `A` including
+  register zero. Both source compilers use it. The ROM compiler selects
   returns after optimization from emitted child descriptors, including
   indirect RAM closures; it patches old return sites without moving branch
   targets. The BIOS binder marks each captured scope (including a numeric

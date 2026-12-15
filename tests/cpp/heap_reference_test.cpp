@@ -23,7 +23,7 @@ test::Blua32TestImage program() {
 	writeAD(image.text, 0, Bc::CLOSURE, 1, 0);
 	writeAD(image.text, 1, Bc::HALT, 0, 0);
 	// Resumed, the function leaves the scope of r0 (closing its capture, LuaJIT UCLO) and returns.
-	writeAJ(image.text, 2, Bc::JMP, 1, 0);
+	writeAJ(image.text, 2, Bc::UCLO, 0, 0);
 	writeAD(image.text, 3, Bc::RET, 0, 1);
 	writeAD(image.text, 4, Bc::RET, 0, 1);
 	image.functions = {{.firstWord=0, .wordCount=4, .maxStack=8},

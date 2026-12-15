@@ -120,6 +120,8 @@ void ScalarWindow::emitOffsets() {
 	EQU(name_float, machineString(MachineString::TypeFloat));
 	EQU(op_concatn, static_cast<int>(Bc::CONCATN));
 	EQU(op_call, static_cast<int>(Bc::CALL));
+	static_assert(BC_CYCLES[u8(Bc::CALL)] == BC_CYCLES[u8(Bc::CALLT)]);
+	EQU(op_callt, static_cast<int>(Bc::CALLT));
 	EQU(meta_key, METATABLE_KEY);
 	EQU(rawset_builtin, static_cast<int>(BuiltinFunctionId::RawSet));
 	EQU(rawget_builtin, static_cast<int>(BuiltinFunctionId::RawGet));
@@ -201,7 +203,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(op_jmp, static_cast<int>(Bc::JMP));
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(op_iterl, static_cast<int>(Bc::ITERL));
-	EQU(observe, dispatchByte(DispatchOp::Observe));
+	EQU(observe, int(dispatchByte(DispatchOp::Observe)));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
 	asm volatile("|.define dispatch_ins, %c0" :: "X" (&ScalarWindow::dispatchIns));

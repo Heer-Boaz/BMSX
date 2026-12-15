@@ -74,6 +74,9 @@ const std::array<const char*, OPCODE_COUNT> OPCODE_CATEGORY{
 	"table get/set",
 	"table get/set",
 	"sleep/halt",
+	"table creation", "global/sys access", "branch/jump",
+	"arithmetic", "arithmetic", "arithmetic", "arithmetic",
+	"call/return", "branch/jump",
 };
 
 } // namespace bmsx

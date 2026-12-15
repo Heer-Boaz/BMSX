@@ -28,6 +28,7 @@ return adjust(-3.5)`, 3, []);
 	const start = fn.codeAddress - cartImage.header.textAddress;
 	for (let i = start; i < start + fn.codeByteCount; i += INSTRUCTION_BYTES) {
 		assert.notEqual(cartImage.textBytes[i], Bc.CALL);
+		assert.notEqual(cartImage.textBytes[i], Bc.CALLT);
 	}
 });
 

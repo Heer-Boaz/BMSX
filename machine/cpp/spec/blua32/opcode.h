@@ -17,7 +17,7 @@ enum class OpCode : uint8_t {
 #undef OP
 };
 
-inline constexpr size_t OPCODE_COUNT = 66U;
+inline constexpr size_t OPCODE_COUNT = 68U;
 
 // The base prices include a uniform cycle allowance for instruction supply.
 // Every executable encoding of an operation (bytecode.h) shares its price.
@@ -90,6 +90,8 @@ inline constexpr std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // FLOOR
 	2u, // CEIL
 	2u, // ROUND
+	12u, // CALLT
+	2u, // UCLO
 };
 // Scalar register operands only; register/count ranges are interpreted by their operation.
 inline constexpr uint8_t REGISTER_OPERAND_A = 1u;

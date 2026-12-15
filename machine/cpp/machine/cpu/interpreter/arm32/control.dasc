@@ -19,10 +19,10 @@
 |.endif
 |.endmacro
 |
-|// BC_ISLT / BC_ISEQV: a plain JMP supplies D. A closing JMP,
+|// BC_ISLT / BC_ISEQV: a plain JMP supplies D. UCLO,
 |// observer or any other word goes through ordinary dispatch.
 |.macro ins_compare
-|  uxth CARG1, INS
+|  uxtb CARG1, INS
 |  cmp CARG1, #op_jmp
 |  lsreq RC, INS, #16
 |  beq ->jump
@@ -178,13 +178,11 @@
 |  ins_compare
 |
 |.code_op
-|=>BC_JMP:
-|  cmp RA, #0
-|  beq ->jump
-|// A closing JMP uses level BASE+A-1, not the published base.
+|=>BC_UCLO:
 |  add CARG2, BASE, RA
-|  sub CARG2, CARG2, #8
 |  check_open CARG2, 1, ->done
+|  transfer cost_UCLO
+|=>BC_JMP:
 |->jump:
 |  transfer cost_JMP
 |

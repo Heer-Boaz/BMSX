@@ -1256,7 +1256,7 @@ export class CPU implements MappedPageInvalidator {
 	/** `tag` is ValueTag.Closure or ValueTag.RomFunction, `word` its payload. */
 	/** @internal */ public pushFrame(
 		tag: number, word: number, args: CallFrame | ValueSlots | ReadonlyArray<Value>,
-		kind: number, argBase = 0, supplied = 0, receiverBase = 0, receiverWord = 0, protection?: Value,
+		kind: number, argBase = 0, supplied = 0, receiverBase = 0, receiverWord = 0, protection?: Value, tail = false,
 	): CallFrame {
 		const image = this.executionImageForDomain(Closure.functionDomain(this.memory, tag, word))!;
 		const code = this.codeForFunction(image, tag, word);
@@ -1265,18 +1265,18 @@ export class CPU implements MappedPageInvalidator {
 		const fromFrame = args instanceof CallFrame;
 		const fromSlots = fromFrame || args instanceof ValueSlots;
 		const shared = fromFrame && args.thread === thread;
-		const first = fromFrame ? args.stackBase + argBase : argBase;
+		let first = fromFrame ? args.stackBase + argBase : argBase;
 		const count = fromSlots ? supplied : args.length;
 		// The link is the running frame's published resume position inside its function. Read the
 		// caller now: the new activation rebinds the running view in place.
 		const caller = thread.currentFrame, callerBase = caller === null ? 0 : caller.stackBase;
-		const resume = caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
+		const resume = tail || caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
 		// Every activation has a frame slot directly below its window: the callee
 		// register of a CALL, or one reserved at the old top when the arguments
 		// are detached or come from another thread. A variadic activation puts a
 		// second slot after the supplied arguments and its window above that
 		// (LuaJIT BC_IFUNCV, vm_arm.dasc).
-		const argumentBase = shared ? first : thread.stackTop + 1 + FRAME_DETACHED_SLOTS;
+		const argumentBase = tail ? caller!.stackBase - caller!.varargDistance : shared ? first : thread.stackTop + 1 + FRAME_DETACHED_SLOTS;
 		const vararg = (functionFlags & BLUA32_FUNCTION_VARARG) !== 0;
 		const extras = vararg ? Math.max(count - numParams, 0) : 0;
 		const stackBase = vararg ? argumentBase + count + 1 : argumentBase;
@@ -1288,6 +1288,10 @@ export class CPU implements MappedPageInvalidator {
 		const frame = thread.acquireFrame();
 		if (stackBase + capacity > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		thread.reserveFrame(stackBase + capacity, valueFromTag(tag, word));
+		if (tail) {
+			frame.replaceTailFrame(argumentBase, first, count, tag, word);
+			first = argumentBase;
+		}
 		frame.executionImage = image;
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
@@ -1306,11 +1310,11 @@ export class CPU implements MappedPageInvalidator {
 		if (vararg) thread.stackRegisters.clear(copied, argumentBase);
 		// The link belongs to the slot below the arguments; a variadic window has a second
 		// slot directly below it with the distance down to that one (LuaJIT BC_IFUNCV).
-		if (shared) {
+		if (shared && !tail) {
 			if (protection !== undefined) thread.stackRegisters.set(argumentBase - 1 - FRAME_SLOT_PROTECTED, protection);
 			const link = frameLinkWord(argBase - 1, resume, tag, protection === undefined ? 0 : FRAME_TYPE_PROTECTED);
 			thread.stackRegisters.setEncoded(argumentBase - 1, link, word);
-		} else {
+		} else if (!shared) {
 			// A detached activation: its receiver and the MULTRES it interrupts lie below its
 			// frame slot, its kind in the link (C++ writeFrameControl).
 			const slots = thread.stackRegisters, slot = argumentBase - 1;

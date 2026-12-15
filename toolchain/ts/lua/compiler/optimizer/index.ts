@@ -17,6 +17,7 @@ export type Instruction = {
 	rkMask: number;
 	target: number | null;
 	closureAddressRegister?: boolean;
+	mayCallBuiltin?: boolean;
 	symbolicReloc?:
 		| { kind: 'module_init'; symbol: string }
 		// A function value or a ROM table, not a CLOSURE: the linker writes it into the constant pool.
@@ -53,7 +54,7 @@ const removeNoOps = (set: InstructionSet): InstructionSet => {
 			removed += 1;
 			continue;
 		}
-		if (instruction.op === OpCode.JMP && instruction.a === 0 && getJumpTarget(instruction) === i + 1) {
+		if (instruction.op === OpCode.JMP && getJumpTarget(instruction) === i + 1) {
 			keep[i] = false;
 			removed += 1;
 		}
@@ -73,7 +74,7 @@ const resolveJumpTarget = (target: number, instructions: Instruction[]): number 
 		}
 		visited.add(current);
 		const instruction = instructions[current];
-		if (instruction.op !== OpCode.JMP || instruction.a !== 0) {
+		if (instruction.op !== OpCode.JMP) {
 			break;
 		}
 		const nextTarget = getJumpTarget(instruction);
@@ -125,10 +126,11 @@ const removeUnreachable = (set: InstructionSet): InstructionSet => {
 		reachable[index] = true;
 		const instruction = instructions[index];
 		switch (instruction.op) {
+			case OpCode.CALLT:
 			case OpCode.RET:
 			case OpCode.RFE:
 				break;
-			case OpCode.JMP:
+			case OpCode.JMP: case OpCode.UCLO:
 			case OpCode.ISNEXT: {
 				pushWorklistCandidate(worklist, getJumpTarget(instruction), count);
 				break;

@@ -180,4 +180,5 @@
 |  strd CARG12, [BASE], #8
 |  subs CARG4, CARG4, #1
 |  bne <7
+|  b ->vm_resume
 |

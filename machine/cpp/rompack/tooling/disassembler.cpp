@@ -235,10 +235,10 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 		case OpCode::LT:
 		case OpCode::LE:
 			return {plainOperand("expect", formatBoolLiteral(decoded.a)), rkOperand("left", image, decoded.b), rkOperand("right", image, decoded.c)};
-		case OpCode::JMP: {
+		case OpCode::JMP: case OpCode::UCLO: {
 			auto jump = plainOperand("jump", formatJumpTarget(decoded.pc, decoded.bx, pcWidth));
-			if (decoded.a == 0) return {std::move(jump)};
-			return {registerOperand("close from", decoded.a - 1), std::move(jump)};
+			if (decoded.op == OpCode::JMP) return {std::move(jump)};
+			return {registerOperand("close from", decoded.a), std::move(jump)};
 		}
 		case OpCode::ISNEXT:
 		case OpCode::ITERL:
@@ -268,6 +268,8 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("src", decoded.a), plainOperand("upvalue", "u" + std::to_string(decoded.b))};
 		case OpCode::VARARG:
 			return {registerOperand("dst", decoded.a), plainOperand("count", decoded.b == VARARG_COUNT ? "#" : formatValueCountLiteral(decoded.b))};
+		case OpCode::CALLT:
+			return {registerOperand("callee", decoded.a), plainOperand("args", formatValueCountLiteral(decoded.b))};
 		case OpCode::CALL:
 			return {registerOperand("callee", decoded.a), plainOperand("args", formatValueCountLiteral(decoded.b)), plainOperand("returns", formatValueCountLiteral(decoded.c))};
 		case OpCode::RET:

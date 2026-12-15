@@ -1441,10 +1441,11 @@ void CPU::restoreEntryMultres(const Value* slot) {
 		m_activeThread->setMultres(static_cast<i32>(valuePayload(slot[-FrameControlSlot::EntryMultres])));
 }
 
-CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection) {
+CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection, bool tail) {
 	PreparedCode* const code = codeForFunction(function);
 	auto* image = executionImageForDomain(code->domain());
-	const int callerArgBase = caller.stackBase() + argBase;
+	const int source = caller.stackBase() + argBase;
+	const int callerArgBase = tail ? caller.stackBase() - caller.varargDistance() : source;
 	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
@@ -1460,8 +1461,12 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 	m_activeThread->reserveFrame(placement.stackEnd(), function);
 	// Install the real link once, below the arguments even for a vararg frame.
 	const u32 slot = placement.argumentBase - 1;
-	if (protection) m_activeThread->stack.set(slot - FrameControlSlot::Protected, *protection);
-	m_activeThread->stack.set(slot, frameSlotValue(function, argBase - 1, callerResumeIndex(), protection ? FRAME_TYPE_PROTECTED : 0u));
+	if (tail) {
+		replaceTailFrame(m_activeThread->stack, caller.stackBase(), callerArgBase, source, argCount, function);
+	} else {
+		if (protection) m_activeThread->stack.set(slot - FrameControlSlot::Protected, *protection);
+		m_activeThread->stack.set(slot, frameSlotValue(function, argBase - 1, callerResumeIndex(), protection ? FRAME_TYPE_PROTECTED : 0u));
+	}
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	frame->executionImage = image;
 	frame->code = code;

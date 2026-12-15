@@ -155,6 +155,14 @@ export class CallFrame {
 	public get controlFlags(): number { return frameLinkFlags(this.linkWord); }
 	public get isDetached(): boolean { return (this.linkWord & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED; }
 	public get varargDistance(): number { return frameVarargDistance(this.registers.getTag(-1)); }
+	// BC_CALLT keeps the real slot's link, including a protected or detached
+	// receiver. Retire a vararg link even if no argument overwrites it.
+	public replaceTailFrame(base: number, source: number, count: number, tag: number, word: number): void {
+		const slots = this.thread.stackRegisters;
+		if (base !== this.stackBase) slots.clear(1, this.stackBase - 1);
+		slots.setEncoded(base - 1, (slots.getTag(base - 1) & ~FRAME_SLOT_TAG_MASK) | tag, word);
+		slots.copyWithin(base, source, count);
+	}
 	public get captureCount(): number { return functionCaptureCount(this.controlMemory, this.functionTag, this.functionWord); }
 	/** Below captureCount, so the function is a closure. */
 	public captureAddress(index: number): number {

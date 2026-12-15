@@ -1181,7 +1181,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		this.popScope(false);
 		this.patchGotos();
-		this.withRange(chunk.locations.range(chunk.span), () => this.emitDefaultReturn());
+		if (!chunk.body.length || chunk.body.get(chunk.body.length - 1).kind !== LuaSyntaxKind.ReturnStatement)
+			this.withRange(chunk.locations.range(chunk.span), () => this.emitDefaultReturn());
 	}
 
 	public compileStaticStorage(declarations: readonly StaticStorageDeclaration[]): void {
@@ -1335,7 +1336,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.bindFunctionBody(expression.body, source.calls);
 		this.emitBoundBody(source, range);
 		this.patchGotos();
-		this.withRange(range, () => this.emitDefaultReturn());
+		const body = expression.body.body;
+		if (!body.length || body.get(body.length - 1).kind !== LuaSyntaxKind.ReturnStatement)
+			this.withRange(range, () => this.emitDefaultReturn());
 		// A source return ending in a call can become fixed once the callee
 		// is bound. Carry that adjustment up through chains of tail calls.
 		const fixedOne = this.scalarReturns && source.completion === LuaCompletion.None && source.returns.length !== 0;
@@ -1442,8 +1445,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				}
 			}
 			this.emitABx(OpCode.CLOSURE, callReg, entryProtoIndex);
-			this.emitABC(OpCode.CALL, callReg, encodeFixedValueCount(0), 0);
-			this.emitABC(OpCode.RET, callReg, 0, 0);
+			this.emitABC(OpCode.CALLT, callReg, encodeFixedValueCount(0), 0);
 		});
 	}
 
@@ -1585,8 +1587,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			// at the original site, close there, then execute the original RET.
 			for (let i = this.code.length - 1; i >= 0; --i) {
 				const ret = this.code[i];
-				if (ret.op !== OpCode.RET) continue;
-				this.code[i] = { ...ret, op: OpCode.JMP, format: 'AsBx', a: 1, b: 0, c: 0, target: this.code.length };
+				if (ret.op !== OpCode.RET && ret.op !== OpCode.CALLT) continue;
+				this.code[i] = { ...ret, op: OpCode.UCLO, format: 'AsBx', a: 0, b: 0, c: 0, target: this.code.length };
 				this.code.push(ret);
 				this.ranges.push(this.ranges[i]);
 			}
@@ -1670,7 +1672,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		for (let i = scope.locals.length - 1; i >= 0; --i) {
 			this.localBindings.delete(scope.locals[i].symbolHandle);
 		}
-		if (close && scope.firstCapture !== Infinity) this.emitAsBx(OpCode.JMP, scope.firstCapture + 1, 0);
+		if (close && scope.firstCapture !== Infinity) this.emitAsBx(OpCode.UCLO, scope.firstCapture, 0);
 		if (this.reuseScopedRegisters) this.localCount = scope.localTop;
 		this.resetTemps();
 		return scope;
@@ -1702,7 +1704,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			cutoff = scope.localTop;
 		}
-		if (firstCapture !== Infinity) this.code[jump.index].a = firstCapture + 1;
+		if (firstCapture !== Infinity) {
+			this.code[jump.index].op = OpCode.UCLO;
+			this.code[jump.index].a = firstCapture;
+		}
 		this.patchJump(jump.index, target);
 	}
 
@@ -3295,6 +3300,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.requiresFrame = true;
 			this.emitABC(OpCode.TBC, closing.reg, 0, 0);
 			closing.closes = true;
+			closing.scope.closingSlot = closing.reg;
 			closing.scope.firstCapture = Math.min(closing.scope.firstCapture, closing.reg);
 		}
 		this.tempTop = Math.max(this.tempTop, tempsBase);
@@ -3661,7 +3667,26 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const publish = value === this.environment.moduleCompileInfo?.returnExpression;
 			const open = !publish && this.isMultiReturnExpression(value);
 			if (open) this.scalarReturns = false;
-			const base = this.compileExpression(value, open ? this.allocTemp() : OperandUse.Immediate, open ? 0 : 1);
+			// lj_parse.c parse_return: only the call itself (VCALL) can
+			// become CALLT, never a call produced by an inlined expression.
+			// Lua 5.5 retstat excludes a scope with a pending close method.
+			let base: number;
+			if (!publish && value.kind === LuaSyntaxKind.CallExpression && isMultiReturnExpression(value)
+				&& !this.scopeStack.some(scope => scope.closingSlot !== undefined)) {
+				base = this.allocTemp();
+				const previous = this.currentRange;
+				this.currentRange = this.environment.semantics.locations.range(value.span);
+				const call = this.compileCallExpression(value, base, open ? 0 : encodeFixedValueCount(1));
+				this.currentRange = previous;
+				if (call) {
+					call.op = OpCode.CALLT;
+					call.c = 0;
+					call.mayCallBuiltin = this.resolveCallProtoIndex(value) === null;
+					return;
+				}
+			} else {
+				base = this.compileExpression(value, open ? this.allocTemp() : OperandUse.Immediate, open ? 0 : 1);
+			}
 			if (publish) this.emitModuleExportStore(this.environment.moduleCompileInfo!.rootSlot, base);
 			this.emitABC(OpCode.RET, base, open ? 0 : encodeFixedValueCount(1), 0);
 			return;
@@ -3727,7 +3752,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const body = this.popScope(false);
 		this.loopStack.pop();
-		this.emitAsBx(OpCode.JMP, body.firstCapture === Infinity ? 0 : body.firstCapture + 1, loopStart - (this.code.length + 1));
+		this.emitAsBx(body.firstCapture === Infinity ? OpCode.JMP : OpCode.UCLO, body.firstCapture === Infinity ? 0 : body.firstCapture, loopStart - (this.code.length + 1));
 		for (let i = 0; i < jumpsOut.length; i += 1) {
 			this.patchJump(jumpsOut[i], this.code.length);
 		}
@@ -3753,7 +3778,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (scope.firstCapture !== Infinity && repeatJumps.length !== 0) {
 			const done = this.emitJumpPlaceholder();
 			repeatTarget = this.code.length;
-			this.emitAsBx(OpCode.JMP, scope.firstCapture + 1, loopStart - (this.code.length + 1));
+			this.emitAsBx(OpCode.UCLO, scope.firstCapture, loopStart - (this.code.length + 1));
 			this.patchJump(done, this.code.length);
 		}
 		for (const jump of repeatJumps) this.patchJump(jump, repeatTarget);
@@ -5272,7 +5297,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			&& args[0].kind === LuaSyntaxKind.StringLiteralExpression && args[0].value === '#') return OpCode.VARARG;
 	}
 
-	private compileCallExpression(expression: LuaCallExpression, target: number, resultOperand: number): void {
+	private compileCallExpression(expression: LuaCallExpression, target: number, resultOperand: number): Instruction | undefined {
 		const resultCount = decodeValueCount(resultOperand, 0);
 		if (this.program.optLevel >= 2 && resultCount === 1) {
 			const op = this.scalarCallOperation(expression);
@@ -5349,6 +5374,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.tempTop = tempBase;
 		} else {
 			this.tempTop = callBase + resultSlots;
+			return this.code[this.code.length - 1];
 		}
 	}
 

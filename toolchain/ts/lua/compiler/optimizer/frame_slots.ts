@@ -58,7 +58,7 @@ export function allocateFrameSlots(
 				if (instruction.closureAddressRegister) return undefined;
 				visitInstructionOpenUpvalueRegisters(instruction, maxStack - 1, resolveClosure, pinned, pinSlot);
 				break;
-			case OpCode.CALL:
+			case OpCode.CALL: case OpCode.CALLT:
 				bands[a] = 1;
 				if (b === 0 || c === 0) openBase = Math.min(openBase, a);
 				if (b === 1 && c === 1) discardCalls[a] = 1;
@@ -138,7 +138,7 @@ export function allocateFrameSlots(
 		// Only fixed results write actual slots; open windows are pinned.
 		const instruction = instructions[index];
 		ends.at = index * 2 + 1;
-		if (instruction.op === OpCode.CALL) {
+		if (instruction.op === OpCode.CALL || instruction.op === OpCode.CALLT) {
 			const length = decodeValueCount(instruction.c, 0);
 			for (let offset = 0; offset < length; offset += 1) markInterval(ends, instruction.a + offset);
 			const base = instruction.a;

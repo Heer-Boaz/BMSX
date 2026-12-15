@@ -164,7 +164,7 @@ export function visitInstructionUses<T>(
 			visitRegisterRange(state, visitor, instruction.a, instruction.c);
 			visitRegister(state, visitor, instruction.b);
 			break;
-		case OpCode.CALL: {
+		case OpCode.CALL: case OpCode.CALLT: {
 			const count = decodeValueCount(instruction.b, maxRegister - instruction.a);
 			visitRegisterRange(state, visitor, instruction.a, count + 1);
 			break;
@@ -252,7 +252,7 @@ export function visitInstructionDefs<T>(
 			visitRegisterRange(state, visitor, instruction.a, count);
 			break;
 		}
-		case OpCode.CALL: {
+		case OpCode.CALL: case OpCode.CALLT: {
 			const count = maxRegister - instruction.a + 1;
 			visitRegisterRange(state, visitor, instruction.a, count);
 			break;
@@ -412,7 +412,7 @@ export function computeBlockOpenUpvaluesIn(
 		openOut[blockIndex] = new Uint32Array(wordCount);
 		const block = blocks[blockIndex];
 		const exit = instructions[block.end - 1];
-		limits[blockIndex] = exit.op === OpCode.JMP && exit.a !== 0 ? Math.min(registerCount, exit.a - 1) : registerCount;
+		limits[blockIndex] = exit.op === OpCode.UCLO ? Math.min(registerCount, exit.a) : registerCount;
 		for (let index = block.start; index < block.end; index += 1) {
 			visitInstructionOpenUpvalueRegisters(
 				instructions[index],

@@ -32,7 +32,8 @@ does not establish that the same code runs.
 | `lj_frame.h:frame_ispcall`, `lj_err.c:err_unwind/errfunc` | `frames/thread_record.h:FrameCursor`, `interpreter/close.cpp` and TS counterparts | Walk links to the nearest protected body, runtime catch or host boundary. The traceback is a live stack root. Guest code may suspend: a Lua 5.5 close continuation keeps the catch slot as a stack index, not a pointer. Suspending, nested and implicit targets, faults without a link and active error handlers still need runtime records. |
 | `BC_RET_Z` (4374), `BC_RETV2_Z` | `calls.dasc:ret_proto/ret_unprepared/BC_RET_Z`, C++ and TS `callReceiver` | Read A and C at PC−4, even if the caller changed its word during the call. A prepared copy preserves both. Otherwise read the source, without installing a dispatch word, checking a replacement as an instruction or arming a write watch. Keep the actual result selector across placement and any stack growth; reading the Refresh word a second time would turn a fixed receiver into an open MULTRES producer. The aligned ARM load checks the RAM bus end; ROM belongs to the published grant. If a changed A moves an ordinary receiver, or a protected result could overwrite unread sources, use the runtime's overlapping copy. |
 | `vm_return` label 8 (333), `BC_RET_Z` | `calls.dasc:admit_results/vm_growstack_ret`, `Thread::reserveRegisterWindow` | Grow, reload the relocated base and resume result placement. LuaJIT needs this for padding C results. BLua32 also has dynamically sized Lua receivers: keep both bases as a delta and reserve before overwriting either link. Both normal and protected returns can use this path. |
-| `BC_UCLO`, `BC_FNEW`, `lj_func.c` | `control.dasc:BC_JMP`, `vm_arm.dasc:check_open`, `calls.dasc:BC_CLOSURE`, `CPU::newLuaFunction` | Direct calls to close the open prefix and bind captures. BLua32 also has close methods and writable BIOS load records. |
+| `BC_UCLO`, `BC_FNEW`, `lj_func.c` | `control.dasc:BC_UCLO`, `vm_arm.dasc:check_open`, `calls.dasc:BC_CLOSURE`, `CPU::newLuaFunction` | A is the first slot to close; JMP has no close test. Direct calls to close the open prefix and bind captures. BLua32 also has close methods and writable BIOS load records. |
+| `lj_parse.c:parse_return/fs_fixup_ret`, `BC_CALLMT/BC_CALLT` (4119), `vmeta_callt` | `compiler.ts:compileReturn/finalizeCode`, BIOS `semantic.lua/compiler.lua`, `calls.dasc:BC_CALLT/ins_callt/callt_ff` | Resolve callable objects before moving arguments. Follow the vararg displacement to the real link, replace its function while keeping its PC and type, copy arguments down and enter the ordinary fixed/vararg prologue. B=0 uses the open top instead of a separate CALLMT opcode. Fast functions with a Lua caller recover its CALL at PC−4, BASE and KBASE. RAM or cold callers use the runtime. |
 | `BC_USETV` (3535), `lj_gc.c:lj_gc_barrieruv` | `scalar.dasc:BC_SETUP`, `GcHeap::writeBlackClosedValue` | Store through the cell reference, then test black, closed and collectable. BMSX delegates the target color to the collector: it marks on remark, otherwise it requeues the cell. Global banks use `writeRoot`, not LuaJIT's environment tables. |
 | `BC_TSETM` (4057), `lj_tab_reasize` | `tables.dasc:BC_SETLIST`, `TableRecord::writableArray` | Copy pairs up to MULTRES. Resize and rejoin the same loop. Unlike LuaJIT, BASE can move in the allocator. Record a watched range and apply the table barrier before copying; neither action is repeated per element. |
 | `BC_CAT`, `cont_cat` (562), `BC_CAT_Z`, `lj_meta.c:lj_meta_cat` | `calls.dasc:BC_CONCAT`, `BC_CONCATN`, `cont_cat`, `BC_CAT_Z`, `interpreter/concat.cpp` | Put the first returned value after the unread prefix and re-enter the same suffix operation without reissuing CAT. BLua32 counts operands, so shorten C in INS only. The noncontiguous two-source form and the last pair use `cont_ra`. Another Lua method can enter directly through `vmeta_binop`. If it cannot issue its first word, publish the interrupted RET instead of attributing the stop to a second CAT. |
@@ -83,8 +84,12 @@ does not establish that the same code runs.
   `lib_math.c`. This classifies dispatch, not the work inside them.
   `FF_CoroutineRunning` is a BMSX addition: LuaJIT implements it in C
   (`lib_base.c:584`).
-- LuaJIT's BC_CALLT/BC_CALLMT reuse a frame. BLua32 does not have those
-  bytecodes. An open CALL followed by RET is not an equivalent port.
+- Unlike LuaJIT's C frame, a builtin with no ordinary Lua receiver (for
+  example a protected body) can suspend across grants using the issuing
+  frame. For potentially dynamic targets both compilers retain the PUC
+  Lua 5.5 `retstat` RETURN for that path. Known Lua targets need no such
+  word. Lua-to-Lua transfers do not execute it. A pending Lua 5.5 close
+  method prevents tail conversion; captured locals alone do not.
 - This is the interpreter, not LuaJIT trace recording, JIT compilation or FFI.
 
 ## Acceptance after the port

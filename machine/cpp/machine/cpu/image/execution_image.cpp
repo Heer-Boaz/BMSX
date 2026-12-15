@@ -126,6 +126,9 @@ u32 fixedRegisterExtent(OpCode op, int a, int b, int c) {
 		// The operation owns its dynamic window.
 		case OpCode::CALL:
 			return 0;
+		case OpCode::CALLT:
+			// BC_CALLT copies the complete argument list, not just formals.
+			return static_cast<u32>(a + std::max(b, 1));
 		case OpCode::CLOSURE:
 			return static_cast<u32>(c != 0 ? std::max(a, b) + 1 : a + 1);
 		case OpCode::FORPREP: case OpCode::FORLOOP: return static_cast<u32>(a + 3);
