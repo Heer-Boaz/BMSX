@@ -44,11 +44,11 @@ class Illustrations:
                 pixels[offset:offset+16] = bytes(p & mask for p in line)
         return (w*16, h*16), pixels
 
-    def playfield(self, w, h, tiles):
-        return self._tile_grid(w, h, ((i % w, i // w, t) for i, t in enumerate(tiles)), 'tilemap', 31)
+    def playfield(self, w, h, tiles, flips=0):
+        return self._tile_grid(w, h, ((i % w, i // w, t) for i, t in enumerate(tiles)), 'tilemap', 31, flips)
 
-    def rectangle(self, ptr):
-        return self.playfield(*tile_rectangle(self.rom, ptr))
+    def rectangle(self, ptr, flips=0):
+        return self.playfield(*tile_rectangle(self.rom, ptr), flips=flips)
 
     def sprite(self, graphic):
         _, _, bank, flips, w, h, cells = sprite_record(self.rom, graphic)

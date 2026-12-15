@@ -3,6 +3,7 @@ local rules<const> = require('rules/penalty_kick')
 local kit<const> = require('content/goalkeeper_poses')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
+local reaction<const>: *u8 = rules.reaction_ticks
 local cpu_directions<const>: *u8 = rules.cpu_directions
 
 -- 18d1a/28/36. The behind-goal view has its own coordinates; a dive here
@@ -50,7 +51,7 @@ local defend<const> = function(goalkeeper,match,kick,tick)
 	local stance<const> = goalkeeper.penalty
 	if stance.dive_direction<0 then
 		local trajectory<const> = kick.target==rules.high_centre and high_centre or (kick.target>rules.high_centre and high_corner or low)
-		local reaction_ticks<const> = trajectory==low and 6 or (trajectory==high_centre and 2 or 4)
+		local reaction_ticks<const> = reaction[kick.target]
 		if kick.flight_age<reaction_ticks then return end
 		local direction
 		if stance.controller then

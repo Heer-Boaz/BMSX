@@ -27,7 +27,9 @@ return {kind='integration',tests={
 			local active<const> = apu[13]
 			return active & music.mask ~= 0 and active & voice.mask ~= 0 and music.mask & voice.mask == 0
 		end,500)
-		t:wait_until('P1 shooter, CPU in goal',function() return m.shootout and m.shootout.power>=28 end,650)
+		t:wait_until('opening view through the net',function() return m.shootout and m.scroll_y==0 end,100)
+		t:capture('resting net behind the keeper')
+		t:wait_until('P1 shooter, CPU in goal',function() return m.shootout and m.shootout.power==100 end,650)
 		t:capture('P1 kick and live strength meter')
 		t:down('ArrowLeft');t:down('ArrowUp')
 		t:press('KeyX',4)
@@ -35,6 +37,10 @@ return {kind='integration',tests={
 		assert(m.ball.heading==0xcc and m.shootout.target==5)
 		t:capture('high shot to the side')
 		t:up('ArrowLeft');t:up('ArrowUp')
+		t:wait_until('ball reaches the left net',function() return m.shootout.net==5 end,50)
+		assert(m.scroll_x==80 and m.scroll_y==24)
+		t:capture('left post and net at impact')
+		t:wait_until('net releases',function() return m.shootout.net==3 end,65)
 		t:wait_until('opposition kicks',function() return m.shootout.kicks==1 and m.shootout.power==24 end,750)
 		t:capture('P1 defending and first attempt recorded')
 		assert(apu[25] == 0 and apu[26] == 0, 'late or dropped APU commands')

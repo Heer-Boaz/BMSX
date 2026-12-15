@@ -1,6 +1,8 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local camera<const> = require('video/camera')
+local rules<const> = require('rules/penalty_kick')
+local reaction<const>: *u8 = rules.reaction_ticks
 local slide<const> = require('content/announcements').slide
 
 -- Frame zero is the handoff from the previous state. The first field
@@ -36,6 +38,25 @@ local next_pair<const> = {
 	apply=function(match, frame) match.scroll_y=frame end,
 }
 
+-- 18fa8/19094: the camera chooses a side on the keeper's reaction
+-- turn, even when a human keeper has not yet committed to a dive.
+local follow_shot<const> = function(match,kick)
+	local delay<const> = reaction[kick.target]
+	if kick.flight_age<delay then return end
+	if kick.flight_age==delay then
+		local direction<const> = kick.goalkeeper.penalty.dive_direction
+		local dive<const> = direction==2 and 1 or (direction==1 and 2 or 0)
+		local aim<const> = kick.target&3
+		local net<const> = kick.power==rules.full_power or (kick.power>rules.weak_power and aim~=dive)
+		local side<const> = net and aim or dive
+		kick.pan_x=side==1 and 80 or (side==2 and -16 or 32)
+		kick.pan_y=net and 24 or 48
+	end
+	local x<const>,y<const> = match.scroll_x,match.scroll_y
+	if x~=kick.pan_x then match.scroll_x=x+(x<kick.pan_x and 2 or -2) end
+	if y~=kick.pan_y then match.scroll_y=y+(y<kick.pan_y and 4 or -4) end
+end
+
 -- The regulation fade overlaps the second half of the GOAL sign.
 -- In a series the same presentation ends before the change of ends.
 local goal<const> = {
@@ -55,7 +76,7 @@ local goal<const> = {
 }
 
 return {
-	opening=opening, next_pair=next_pair, goal=goal,
+	opening=opening, next_pair=next_pair, goal=goal, follow_shot=follow_shot,
 	-- 2cee4: only the paid series skips the first 45 turns.
 	change_ends={
 		phase='physical', clock_source=clock.manual, frames=timeline.range(47),

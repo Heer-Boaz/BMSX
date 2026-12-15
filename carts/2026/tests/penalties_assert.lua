@@ -48,6 +48,12 @@ local route<const> = function(played)
 			assert(tick==impacts[i],'impact '..i..' '..tick..' expected '..impacts[i])
 		end
 		if prior==0 and p.resolved~=0 then
+			-- The unopposed CPU shots reach opposite corners. Both sides
+			-- must bring the net into view before the impact pose is shown.
+			if not played and p.resolved==penalties.scored then
+				assert(p.net==p.target and m.scroll_y==24)
+				assert(m.scroll_x==(p.target==6 and -16 or 80))
+			end
 			assert(tick==results[p.kicks+1],'result '..p.kicks..' '..tick..' expected '..results[p.kicks+1])
 		end
 		if p.kicks>before then assert((p.first_goals<<8|p.second_goals)==expected[p.kicks],'kick '..p.kicks..' '..p.first_goals..':'..p.second_goals) end

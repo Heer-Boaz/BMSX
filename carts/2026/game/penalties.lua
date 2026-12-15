@@ -91,6 +91,7 @@ local attempt<const> = function(match)
 	if shootout.flight_age<0 then return end
 	local tick<const> = (match.field_clock+match.tick)&65535
 	shootout.goalkeeper:defend_penalty(match,shootout,tick)
+	clips.follow_shot(match,shootout)
 	if ball.y//65536<=0x300 then
 		shootout.resolved=scored
 		shootout.net=shootout.target
@@ -137,6 +138,7 @@ local follow_through<const> = function(match)
 	-- Finish the follow-through and keeper landing even after a save.
 	if kick.motion.playing then match.timelines:advance('penalty_motion') end
 	kick.goalkeeper:defend_penalty(match,kick,(match.field_clock+match.tick)&65535)
+	clips.follow_shot(match,kick)
 	kick.flight_age=kick.flight_age+1
 	match.timelines:advance('penalty_scene')
 end
@@ -226,7 +228,11 @@ local register<const> = function()
 					end,
 				}},
 				listen={
-					release_penalty_net=function(match) match.shootout.net=resting_net end,
+					release_penalty_net=function(match)
+						local kick<const> = match.shootout
+						kick.net=resting_net
+						kick.pan_x,kick.pan_y=32,kick.taker and 224 or 48
+					end,
 					penalty_fade=fade_field,
 				},
 				update=follow_through,

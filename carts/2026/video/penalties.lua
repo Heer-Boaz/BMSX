@@ -48,8 +48,9 @@ local draw<const> = function(batch,match,tint)
 	if match.scroll_y<48 then
 		sc,sx,sy=camera.project(match,0x200,0x400,0)
 		unit=math.max(256,(sc<<8)//0x2594d)
-		art.draw(batch,0x1a30+2*shootout.net+1,0,160-sx,240-sy-168*unit//256,unit,unit,true)
-		art.draw(batch,0x1a30+2*shootout.net,0,160-sx,240-sy-168*unit//256,unit,unit)
+		local net<const> = 0x1a30+2*shootout.net
+		art.draw(batch,net,0,160-sx,240-sy,unit,unit)
+		art.draw(batch,net+1,0,160-sx,240-sy,unit,unit)
 	end
 	if shootout.penalty_slide then images.panel(batch,rom.image_announce_pk_addr,112+shootout.penalty_slide,96,96,48,0) end
 	if shootout.goal_slide then images.panel(batch,rom.image_announce_goal_addr,96+shootout.goal_slide,96,128,48,0) end

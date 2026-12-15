@@ -125,7 +125,12 @@ def pack_players(program, regions, out):
         if 0x13DD <= graphic < 0x140F:  # 22b14: the third attendant kit
             banks_used.add((bank + 4) & 255)
     for index, ptr in enumerate(struct.unpack_from('>14I', program, 0x2d0aa)):
-        frames.add(0x1a30+index, 0, 0, 0x143, *art.rectangle(ptr))
+        # 2d104: C454 and 8454 differ in the horizontal cell flip.
+        # Both maps are already in column order. Anchor the uncropped
+        # halves at their common seam before PoseSheet trims the margins.
+        right = index & 1
+        size, pixels = art.rectangle(ptr, flips=right)
+        frames.add(0x1a30+index, 0 if right else -size[0], -160, 0x143, size, pixels)
     frames.write(out)
     levels = program[0x336E:0x338E]
     table = [packed_color(program,0x341d6+slot*2,levels) for slot in range(0x1000)]

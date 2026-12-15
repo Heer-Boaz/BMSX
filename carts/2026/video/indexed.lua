@@ -27,7 +27,7 @@ end
 local sheet<const>: *word = rom.bin_ic_players_addr
 local poses<const>: *ic_pose = rom.bin_ic_players_addr+12
 local pixels<const> = rom.bin_ic_players_addr+12+sheet[2]
-local surface,mode_left,mode_right
+local surface,surface_offset,mode_left,mode_right
 local cluts
 local banks<const> = {}
 local sources<const> = {}
@@ -47,6 +47,7 @@ end
 function indexed.init()
 	-- One transfer surface for the largest complete pose. No permanent
 	-- residency for the rest of the animation or the other teams.
+	surface_offset=nil
 	surface=atlas.allocate(sheet[0],sheet[1],128,256)
 	mode_left=gp0.palette8_draw_mode(surface.x,0,surface.y,0)
 	mode_right=gp0.palette8_draw_mode(surface.x,256,surface.y,0)
@@ -122,8 +123,12 @@ function indexed.draw(batch,graphic,palette_offset,x,y,unit,height,mirror,clut)
 
 	-- GP0 consumes uploads and draws in FIFO order. Submit the last user
 	-- before reusing its surface, without waiting for a GPU frame fence.
-	list.submit(batch)
-	upload(pixels+frame.offset,surface.x,surface.y,((w+3)>>2)<<1,h)
+	-- Mirrored poses (including the two resting goal halves) share pixels.
+	if surface_offset~=frame.offset then
+		list.submit(batch)
+		upload(pixels+frame.offset,surface.x,surface.y,((w+3)>>2)<<1,h)
+		surface_offset=frame.offset
+	end
 	local ink<const> = clut or banks[frame.bank+palette_offset]
 	local flip<const> = (frame.flip~=0)~=(not not mirror)
 	local u0,u1=0,w-1
