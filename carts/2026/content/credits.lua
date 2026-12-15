@@ -56,7 +56,9 @@ key(names,{image=rom.image_credit_project_addr,y=48,h=128})
 key(lens,frame)
 frame=frame+32
 key(lens,false)
-frame=frame+2+300
+-- 27ece starts at +2 and yields 33 times including its zero step.
+-- After the 300-turn hold, 27eb0 starts at +335.
+frame=frame+1+300
 departing()
 
 -- 27cc0: alternate sweep directions in 32-pixel bands. Non-blue

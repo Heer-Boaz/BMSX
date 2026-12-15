@@ -18,10 +18,10 @@ local screen<const> = function(t,seed,kind)
 		-- Run the quiet gap with the same controller. The last 64 arcade
 		-- ticks always run through the ordinary display/audio scheduler.
 		while f.age<age-64 do finish.advance(m,0) end
-		t:wait_until('film exposure',function() return f.age>=age end,3600)
-		local before<const> = f.age
+		t:wait_until('film exposure',function() return f.age>=age-1 end,3600)
+		-- Capture presents the next turn, not the current front buffer.
 		t:capture('World film '..kind..' at '..age)
-		t:log('film '..kind..' exposure '..age..': '..before..' / '..f.age)
+		assert(f.age==age)
 	end
 end
 return {kind='integration',phase_cycles={lap=406425600,medals=406425600,exchange=406425600},tests={

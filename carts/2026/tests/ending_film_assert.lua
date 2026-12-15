@@ -58,14 +58,14 @@ local run<const> = function(kind,seed,action,first,dark,last,expected)
 			signature = (signature * 31 + m.ball.x) * 31 + m.ball.y
 		end
 		-- 27e78: the first heading settles vertically before the names.
-		if music>0 and t>=music+368 and t<music+400 then
+		if music>0 and t>=music+367 and t<music+399 then
 			assert(f.heading and not f.names and not f.lens_start)
-			assert(f.heading_step==t-music-367)
+			assert(f.heading_step==t-music-366)
 		end
 		-- 27eb0: the first departing page scrolls vertically one turn
 		-- before the horizontal origin and line step change together.
-		if music>0 and t>=music+653 and t<music+685 then
-			local elapsed<const> = t-music-653
+		if music>0 and t>=music+652 and t<music+684 then
+			local elapsed<const> = t-music-652
 			assert(f.heading and f.names)
 			local zoom<const>,scroll<const> = projection(f.lens_start,m.timelines:get('credits').head)
 			assert(scroll==112*8*elapsed)

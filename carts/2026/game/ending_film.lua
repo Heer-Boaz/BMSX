@@ -16,6 +16,7 @@ local begin<const> = function(match, scene, credits_turn)
 	match.tracking.lock, match.tracking.locked = match.ball, false
 	match.scroll_x = ending == 2 and (match.cup.side == 0 and 416 or -416) or 0
 	match.scroll_y = ending == 2 and 0x110 or (ending == 3 and 368 or 0)
+	scene.pending_x, scene.pending_y = match.scroll_x, match.scroll_y
 	for i=1,22 do
 		local player<const> = match.players[i]
 		player.film_director = player.state_machines:get_machine('celebration')
@@ -41,6 +42,11 @@ local step<const> = function(match, scene)
 	elseif scene.camera.active_frame_work then
 		scene.camera:update()
 	end
+	-- 68e4 uses the current zoom. The PF2 page origin and the
+	-- 6a26 pitch/terrace split trail the vertical scroll by one turn.
+	-- Advance with film turns, not presentations; actors use the live pan.
+	scene.field_x, scene.field_y = scene.pending_x, scene.pending_y
+	scene.pending_x, scene.pending_y = match.scroll_x, match.scroll_y
 	camera.follow(match)
 	camera.latch(match.tracking)
 	if scene.presenter.active_frame_work then scene.presenter:update() end

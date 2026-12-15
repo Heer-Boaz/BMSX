@@ -59,7 +59,7 @@ local draw<const> = function(component,batch)
 		if f.age>=19 and f.field_light>0 then
 			local level<const> = f.field_light<<4
 			art.lighting(level)
-			field.draw(game,batch,false)
+			field.draw(game,batch,false,f.field_x,f.field_y,f.pending_y)
 			film.draw(batch,game,f,level)
 		end
 		if f.credit_light>0 then credits_scene.draw(batch,game,f) end
@@ -69,14 +69,14 @@ local draw<const> = function(component,batch)
 		card.draw(batch,game);return
 	end
 	if game.shootout then
-		field.draw(game,batch,true);shootout.draw(batch,game,hud_tint);scoreboard.draw(batch,game,hud_tint)
+		field.draw(game,batch,true,game.scroll_x,game.scroll_y,game.scroll_y);shootout.draw(batch,game,hud_tint);scoreboard.draw(batch,game,hud_tint)
 		if f and f.portrait>=0 then result_screen.on_pitch(batch,f) end
 		return
 	end
 	if g and g.light==0 then
 		art.lighting(128);special.draw(batch,g);scoreboard.draw(batch,game);return
 	end
-	field.draw(game,batch,false)
+	field.draw(game,batch,false,game.scroll_x,game.scroll_y,game.scroll_y)
 	if game.tick<0 then
 		scoreboard.draw(batch,game);return
 	end

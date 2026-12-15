@@ -94,12 +94,23 @@ def compare(rom,world,manual,guest):
                     palette=rgb555(np.fromfile(prefix.with_suffix('.pal'),'>u4').astype(np.int32))
                     boards=np.isin(arcade,list(set(palette[0x11e1:0x1200])-{0,0x7fff}))
                 for pf,title in enumerate(('credits','confetti','ground')):
-                    indices,ink,_,_=sample(prefix,pf,cell)
+                    indices,ink,_,stand=sample(prefix,pf,cell)
                     mask=(indices!=0)&(arcade==ink)
                     total=int(np.sum(mask));same=int(np.sum(bmsx[mask]==ink[mask]))
                     obs[title]=[same,total]
                     if i==1:boards[mask]=False
-                    if pf<2:assert same==total and total>2500,(i,title,same,total)
+                    if pf<2:
+                        assert same==total and total>2500,(i,title,same,total)
+                    else:
+                        # PF2 switches to terrace tiles above the running track.
+                        # Use the match-camera tolerances on the moving pitch.
+                        pitch=mask&~stand[:,None]
+                        count=int(pitch.sum())
+                        exact=int(np.sum(bmsx[pitch]==ink[pitch]))
+                        near=within_one_pixel(bmsx,ink,pitch)
+                        obs['pitch']=[exact,count]
+                        obs['pitch_near']=near
+                        assert count>500 and exact>=.70*count and near>=.93*count,obs
                 if i==1:
                     # Same PF3 tolerances as the match cameras in stadium_pixels.
                     indices,ink,_,_=sample(prefix,3,cell)

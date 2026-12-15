@@ -28,14 +28,14 @@ end
 
 -- Beyond the last ground line PF2 keeps its horizontal zoom and
 -- scroll. Source Y advances linearly through 16-texel map bands.
-local terrace<const> = function(batch,match,pk,height,dx,dy,origin)
-	local v=(512<<16)-1-0xff00-(height-1)*dy
+local terrace<const> = function(batch,match,pk,height,dx,dy,origin,offset_y)
+	local v=((512+offset_y)<<16)-1-0xff00-(height-1)*dy
 	local frame<const> = match.crowd.frame
 	local cheer<const> = frame>=4
 	local top<const> = (cheer and 352 or 400)<<16
 	local y=0
 	if v<top then y=-((v-top)//dy);v=v+y*dy end
-	while y<height do
+	while y<height and v<(512<<16) do
 		local row<const> = v>>20
 		local h<const> = math.min(height-y,-((v-((row+1)<<20))//dy))
 		local u=origin
