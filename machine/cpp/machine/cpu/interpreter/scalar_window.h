@@ -21,6 +21,7 @@ struct ScalarWindow {
 	u32 threadAddress;
 	u32 rootThread;
 	u8* ram;
+	uintptr_t closureEntryBias;
 	u32 ramEnd;
 	u32 gcControl;
 	const u32* watches;
@@ -30,6 +31,7 @@ struct ScalarWindow {
 	Value* systemGlobals;
 	struct RomBank {
 		uintptr_t prototypeBias;
+		uintptr_t framePcBias;
 		const Value* pool;
 		u32 poolSize;
 		const TableTemplate* templates;

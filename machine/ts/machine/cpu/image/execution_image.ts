@@ -258,9 +258,7 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 	const op = instructionOp(word);
 	if (op >= BC_COUNT) return (word & ~0xff | DispatchOp.ReservedInstruction) >>> 0;
 	const invalid = (word & ~0xff | DispatchOp.InvalidImageOperand) >>> 0;
-	// Control stays inside the function (load-time checked for ROM, per word for RAM code),
-	// and inside the part of it a frame link can name.
-	if (pc - code.firstPc >= MAX_FUNCTION_INSTRUCTIONS * INSTRUCTION_BYTES) return invalid;
+	// ROM extents are checked at publication; RAM text fits in a delta link.
 	const next = pc + INSTRUCTION_BYTES;
 	if (bcHasJump(op)) {
 		const target = instructionJumpTarget(pc, word);

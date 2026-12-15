@@ -338,6 +338,7 @@ private:
 	bool setProgramHeapFloor(u32 staticEnd);
 	void executeControlWrite(CallFrame& frame, int source, int field);
 	u32 callerResumeIndex();
+	u32 frameResumePc(Value link, Value function) const;
 	u32 functionCodeAddress(Value function) const;
 	const PreparedCode* publishedFunction(Value function) const;
 	u32 readThreadFramePc(u32 thread, u32 index) const;
@@ -358,7 +359,7 @@ private:
 	bool executeCall(CallFrame& frame, u32 word, int supplied);
 	static int executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount);
 	bool executeReturn(CallFrame& frame, int first, int produced);
-	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume);
+	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 link);
 	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32& resume);
 	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
 	void executeVararg(CallFrame& frame, int first, int operand);

@@ -1194,7 +1194,7 @@ void CPU::unwindToBase(u32 base) {
 			const Value* slot = first.linkSlot();
 			const bool detached = (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
 			const Value function = survivor.function();
-			thread.setPc(functionCodeAddress(function) + frameLinkIndex(*slot) * INSTRUCTION_BYTES);
+			thread.setPc(frameResumePc(*slot, function));
 			size_t extent = functionValueRegisterCapacity(function);
 			if (detached) extent = std::max(extent, static_cast<size_t>(survivor.end - survivor.base));
 			thread.bindHandover(static_cast<i32>(survivor.base), extent,
@@ -1273,16 +1273,14 @@ u32 CPU::functionValueRegisterCapacity(Value function) const {
 }
 
 // A frame's position. The running frame publishes it in its thread; a
-// suspended frame resumes at the link of the activation above it, a word
-// index inside its own function (LuaJIT reads a caller's PC from the callee's
-// frame slot, lj_frame.h frame_pc).
+// suspended frame resumes at the link of the activation above it (frame_pc).
 u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 	const u32 depth = ThreadRecord::frameCount(m_memory, thread);
 	if (index + 1u == depth) return ThreadRecord::read(m_memory, thread, ThreadField::Pc);
 	FrameCursor frame = ThreadRecord::frameAt(m_memory, thread, index + 1u, depth);
-	const u32 resume = frame.callerResumeIndex();
+	const Value link = *frame.linkSlot();
 	frame.toCaller();
-	return functionCodeAddress(frame.function()) + resume * INSTRUCTION_BYTES;
+	return frameResumePc(link, frame.function());
 }
 
 // A leaving frame first hands the thread's position back to its caller, from
@@ -1304,11 +1302,11 @@ CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 	const bool detached = (valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
 	const i32 linkIndex = static_cast<i32>(slot - thread.stack.slots());
 	const i32 base = detached ? static_cast<i32>(valuePayload(slot[-FrameControlSlot::CallerBase]))
-		: linkIndex - static_cast<i32>(frameLinkRegister(link));
+		: linkIndex - static_cast<i32>(frameLinkRegister(m_memory, link));
 	// A thread's first frame: nothing to hand over to.
 	if (base == 0) { thread.releaseHandover(); return nullptr; }
 	const Value function = frameSlotFunction(thread.stack.slots()[base - 1]);
-	thread.setPc(functionCodeAddress(function) + frameLinkIndex(link) * INSTRUCTION_BYTES);
+	thread.setPc(frameResumePc(link, function));
 	size_t extent = functionValueRegisterCapacity(function);
 	if (detached) extent = std::max(extent, static_cast<size_t>(linkIndex - static_cast<i32>(FRAME_DETACHED_SLOTS) - base));
 	return &thread.bindHandover(base, extent, executionImageForDomain(functionDomain(m_memory, valueTag(function), valuePayload(function))));
@@ -1328,9 +1326,9 @@ u32 CPU::readFramePc(int frameIndex) const {
 u32 CPU::readFrameCallSitePc(int childFrameIndex) const {
 	FrameCursor frame = activeFrame(childFrameIndex);
 	const bool exception = (frame.flags() & FRAME_EXCEPTION) != 0u;
-	const u32 resume = frame.callerResumeIndex();
+	const Value link = *frame.linkSlot();
 	frame.toCaller();
-	const u32 callerPc = functionCodeAddress(frame.function()) + resume * INSTRUCTION_BYTES;
+	const u32 callerPc = frameResumePc(link, frame.function());
 	return exception ? callerPc : callerPc - INSTRUCTION_BYTES;
 }
 
@@ -1375,7 +1373,7 @@ Value CPU::readFrameRegister(int frameIndex, int registerIndex) const {
 	const FrameCursor frame = activeFrame(frameIndex);
 	// A live frame slot reads as its function, without the link.
 	const Value value = frame.stack[frame.base + static_cast<u32>(registerIndex)];
-	return valueFromTag(valueTag(value), valuePayload(value));
+	return stackSlotValue(value);
 }
 
 int CPU::getFrameUpvalueCount(int frameIndex) const {
@@ -1451,6 +1449,12 @@ Value CPU::newLuaFunction(CPU& cpu, u32 functionAddress, const ValueSpan& regist
 	return valueClosure(closure);
 }
 
+u32 CPU::frameResumePc(Value link, Value function) const {
+	if (!(valueHeader(link) & FRAME_DELTA)) return valueHeader(link) & ~FRAME_MARK;
+	const u32 first = functionCodeAddress(function);
+	return first + frameLinkIndex(link, first) * INSTRUCTION_BYTES;
+}
+
 // The running frame's published resume position inside its function: the link
 // of the activation being entered above it. 0 for a thread's first frame.
 u32 CPU::callerResumeIndex() {
@@ -1491,7 +1495,8 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 		replaceTailFrame(m_activeThread->stack, caller.stackBase(), callerArgBase, source, argCount, function);
 	} else {
 		if (protection) m_activeThread->stack.set(slot - FrameControlSlot::Protected, *protection);
-		m_activeThread->stack.set(slot, frameSlotValue(function, argBase - 1, callerResumeIndex(), protection ? FRAME_TYPE_PROTECTED : 0u));
+		m_activeThread->stack.set(slot, frameSlotValue(function, frameCallLink(caller.pc(),
+			(caller.code ? *caller.code : codeForFrame(caller)).entry.codeAddress, argBase - 1, protection ? FRAME_TYPE_PROTECTED : 0u)));
 	}
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	frame->executionImage = image;

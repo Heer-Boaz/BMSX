@@ -40,67 +40,76 @@ constexpr u32 PROTECTED_CALL_PARENT = 1u << 8;
 constexpr u32 PROTECTED_NO_CALLER = 0xffffffffu;
 constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 
-// A frame's function is not a control word: it is the function value in the
-// frame slot below its window (CallFrame::function), as LuaJIT's frame_func
-// reads base-1 (lj_frame.h). A CALL refuses a frame slot that is an open
-// capture (Thread::capturesFrameSlot), so guest code cannot store to a live
-// frame slot.
-// Nor is its position: the running frame's is ThreadField::Pc, a suspended
-// frame's is the link of the activation above it (CPU::readThreadFramePc).
-// A frame's call site is the word before its caller's position (LuaJIT reads
-// the CALL at PC-4, BC_RET in vm_arm.dasc), or that position itself for an
-// exception frame (the interrupted instruction). CPU::readFrameCallSitePc.
-// How an activation was entered, where its results go and which MULTRES it
-// interrupted are in its frame link and the slots below it (FRAME_TYPE_*).
-// Nor is its base: the running frame's is ThreadField::Base, and the frame
-// below is found from the link (FrameCursor, thread_record.h). A thread keeps
-// no frame record at all.
-// A live frame slot is its function value (a Closure or a RomFunction) with a link in the header
-// bits above the tag byte: two type bits, the slot's register in the
-// caller's window (the A operand of the caller's CALL word; 0 for a frame
-// that no CALL word entered) and the caller's resume position as a word index
-// inside the caller's function. LuaJIT keeps the caller's absolute PC in the
-// frame slot and reads A from the instruction before it (lj_frame.h
-// frame_pc, frame_prevl). A guest code address does not fit beside the tag,
-// so the link carries both facts itself: the compiler and the image verifier
-// bound a function to MAX_FUNCTION_INSTRUCTIONS, which the index field
-// holds. Leaving the frame turns the slot back into the plain function before
-// a result can be placed on it.
-constexpr u32 FRAME_LINK_SHIFT = 8u, FRAME_LINK_SLOT_SHIFT = 10u, FRAME_LINK_INDEX_SHIFT = 18u;
-static_assert(MAX_FUNCTION_INSTRUCTIONS == 1u << (32u - FRAME_LINK_INDEX_SHIFT));
+// lj_frame.h FRAME_FUNC | FRAME_PC. BASE[-1] is a single slot with
+// the function address and a return link, not a tagged function.
+// ThreadField::Base and Pc name only the running frame. A walker
+// reads the caller's A at PC-4 before stepping down (FrameCursor).
+// The high bit distinguishes links during linear GC stack scans.
+constexpr u32 FRAME_MARK = 0x80000000u;
+constexpr u32 FRAME_DELTA = 0x40000000u;
+constexpr u32 FRAME_TYPE_MASK = 3u;
+constexpr u32 FRAME_LINK_SLOT_SHIFT = 2u, FRAME_LINK_INDEX_SHIFT = 10u;
+static_assert(CART_ROM_END <= FRAME_DELTA);
+static_assert(MAX_FUNCTION_INSTRUCTIONS == (FRAME_DELTA >> FRAME_LINK_INDEX_SHIFT));
+static_assert(MAIN_RAM_SIZE <= MAX_FUNCTION_INSTRUCTIONS * INSTRUCTION_BYTES);
 static_assert(MAX_FUNCTION_SLOTS <= 1u << (FRAME_LINK_INDEX_SHIFT - FRAME_LINK_SLOT_SHIFT));
-// `function` is a plain Closure or RomFunction Value: its header is its tag.
-constexpr Value frameSlotValue(Value function, u32 callSlot, u32 resumeIndex, u32 type = 0) {
-	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | type) << VALUE_HEADER_SHIFT) | function;
+
+constexpr ValueTag frameFunctionTag(u32 address) {
+	return address - RAM_BASE < MAIN_RAM_SIZE ? ValueTag::Closure : ValueTag::RomFunction;
 }
-// A live frame slot read as its function, without the link.
-constexpr u32 FRAME_SLOT_TAG_MASK = 0xffu;
 constexpr Value frameSlotFunction(Value slot) {
-	return (static_cast<Value>(valueHeader(slot) & FRAME_SLOT_TAG_MASK) << VALUE_HEADER_SHIFT) | valuePayload(slot);
+	return valueFromTag(frameFunctionTag(valuePayload(slot)), valuePayload(slot));
 }
-// BC_CALLT: keep the original receiver, PC and frame type. The upper
-// vararg slot ceases to be a link even when no argument covers it.
+constexpr Value stackSlotValue(Value slot) {
+	return valueHeader(slot) & FRAME_MARK ? frameSlotFunction(slot) : slot;
+}
+constexpr Value frameSlotValue(Value function, u32 link) {
+	return (static_cast<Value>(link) << VALUE_HEADER_SHIFT) | valuePayload(function);
+}
+// A normal link points just past CALL. A protected target is displaced
+// from A, and writable code cannot own the host's stack traversal: use
+// a distance link for these and for entries with no CALL at all.
+constexpr u32 frameDelta(u32 index, u32 slot, u32 type) {
+	return FRAME_MARK | FRAME_DELTA | (index << FRAME_LINK_INDEX_SHIFT) | (slot << FRAME_LINK_SLOT_SHIFT) | type;
+}
+constexpr u32 frameCallLink(u32 pc, u32 firstPc, u32 slot, u32 type = 0) {
+	return type || firstPc - RAM_BASE < MAIN_RAM_SIZE
+		? frameDelta((pc - firstPc) / INSTRUCTION_BYTES, slot, type) : FRAME_MARK | pc;
+}
+constexpr u32 frameLinkIndex(Value link, u32 firstPc) {
+	const u32 word = valueHeader(link);
+	return word & FRAME_DELTA ? (word & (FRAME_DELTA - 1u)) >> FRAME_LINK_INDEX_SHIFT
+		: ((word & ~FRAME_MARK) - firstPc) / INSTRUCTION_BYTES;
+}
+constexpr u32 frameDeltaSlot(Value link) { return (valueHeader(link) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
+inline u32 frameInstruction(const Memory& memory, Value link) {
+	const u32 address = (valueHeader(link) & ~FRAME_MARK) - INSTRUCTION_BYTES;
+	const u8* site = address < CART_ROM_BASE ? memory.systemRomStorage().data() + address
+		: memory.cartridgeController().cpuRomStorage().data() + (address - CART_ROM_BASE);
+	return readLE32(site);
+}
+inline u32 frameLinkRegister(const Memory& memory, Value link) {
+	return valueHeader(link) & FRAME_DELTA ? frameDeltaSlot(link) : instructionA(frameInstruction(memory, link));
+}
+// BC_CALLT replaces FRAME_FUNC only. Retire a vararg slot even when
+// no argument covers it.
 inline void replaceTailFrame(ValueSpan& stack, u32 oldBase, u32 base, u32 source, u32 count, Value function) {
 	const auto slot = base - 1;
 	if (base != oldBase) stack.set(oldBase - 1, valueNil());
-	stack.set(slot, (stack.get(slot) & (~Value{FRAME_SLOT_TAG_MASK} << VALUE_HEADER_SHIFT)) | function);
+	stack.set(slot, frameSlotValue(function, valueHeader(stack.get(slot))));
 	stack.copyFrom(stack, base, source, count);
 }
-constexpr u32 frameLinkIndex(Value slot) { return valueHeader(slot) >> FRAME_LINK_INDEX_SHIFT; }
-constexpr u32 frameLinkRegister(Value slot) { return (valueHeader(slot) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
 // A variadic window is relocated above its supplied arguments. The slot
 // directly below it is a copy of the function with type Varg and the distance
 // down to the frame's real slot, which lies below the arguments and carries
 // the link (LuaJIT BC_IFUNCV stores `delta + FRAME_VARG` on the upper slot
 // and BC_RETV2_Z walks down by it, vm_arm.dasc). The extras lie between: a
-// frame stores neither their base nor their count. The distance takes every
-// bit above the type: a call can supply more arguments than a window holds.
-constexpr u32 FRAME_TYPE_MASK = 3u << FRAME_LINK_SHIFT;
-constexpr u32 FRAME_TYPE_VARG = 1u << FRAME_LINK_SHIFT;
+// frame stores neither their base nor their count. As in BC_IFUNCV the distance is in bytes.
+constexpr u32 FRAME_TYPE_VARG = 1u;
 // FRAME_PCALL (lj_frame.h). The slot below the real link holds nil
 // for pcall or the error function for xpcall. A runtime continuation
 // (e.g. nested pcall(pcall, ...)) instead stores its Integer record index.
-constexpr u32 FRAME_TYPE_PROTECTED = 2u << FRAME_LINK_SHIFT;
+constexpr u32 FRAME_TYPE_PROTECTED = 2u;
 // No CALL word entered the activation: a thread's first frame, a host or
 // exception entry and every implicit invocation. LuaJIT builds a
 // continuation frame for a metamethod, one slot [cont|PC] below the frame
@@ -110,12 +119,12 @@ constexpr u32 FRAME_TYPE_PROTECTED = 2u << FRAME_LINK_SHIFT;
 // detached frame reserves FRAME_DETACHED_SLOTS Integer slots at the old top,
 // below its frame slot (FrameControlSlot). Its link carries the FRAME_* kind
 // in place of a call register.
-constexpr u32 FRAME_TYPE_DETACHED = 3u << FRAME_LINK_SHIFT;
+constexpr u32 FRAME_TYPE_DETACHED = 3u;
 constexpr u32 FRAME_DETACHED_SLOTS = 4u;
 // Slots below a detached frame's slot, as distances down from it.
 namespace FrameControlSlot {
 // The base of the frame below. A CALL-entered frame derives it from the call
-// register in its link (LuaJIT frame_prevl, lj_frame.h); a detached frame
+// register at PC-4 (LuaJIT frame_prevl, lj_frame.h); a detached frame
 // lies above its caller's whole extent, at a distance no link field spans
 // (LuaJIT keeps that distance in the link, frame_prevd). 0 for a thread's
 // first frame.
@@ -133,12 +142,12 @@ constexpr ptrdiff_t EntryMultres = 1;
 constexpr ptrdiff_t Protected = 1;
 }
 constexpr Value frameVarargSlotValue(Value function, u32 distance) {
-	return (static_cast<Value>((distance << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG) << VALUE_HEADER_SHIFT) | function;
+	return frameSlotValue(function, FRAME_MARK | (distance << 3) | FRAME_TYPE_VARG);
 }
 // 0 for the slot below a fixed window.
 constexpr u32 frameVarargDistance(Value slot) {
 	const u32 header = valueHeader(slot);
-	return (header & FRAME_TYPE_MASK) == FRAME_TYPE_VARG ? header >> FRAME_LINK_SLOT_SHIFT : 0u;
+	return (header & FRAME_TYPE_MASK) == FRAME_TYPE_VARG ? (header & ~FRAME_MARK) >> 3 : 0u;
 }
 // distance = supplied arguments + 1.
 constexpr i32 frameVarargCount(u32 distance, u32 numParams) { return std::max(static_cast<i32>(distance) - 1 - static_cast<i32>(numParams), 0); }
@@ -158,12 +167,12 @@ constexpr u32 FRAME_PROTECTED = 1u << 4;
 // from the caller's CALL word (CPU::callReceiver).
 constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
 constexpr Value frameDetachedSlotValue(Value function, u32 flags, u32 resumeIndex) {
-	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (flags << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_DETACHED) << VALUE_HEADER_SHIFT) | function;
+	return frameSlotValue(function, frameDelta(resumeIndex, flags, FRAME_TYPE_DETACHED));
 }
 // The FRAME_* kind of the frame whose real slot holds `link`.
 constexpr u32 frameLinkFlags(Value link) {
 	const u32 header = valueHeader(link), type = header & FRAME_TYPE_MASK;
-	return type == FRAME_TYPE_DETACHED ? (header >> FRAME_LINK_SLOT_SHIFT) & 0xffu : type == FRAME_TYPE_PROTECTED ? FRAME_PROTECTED : 0u;
+	return type == FRAME_TYPE_DETACHED ? frameDeltaSlot(link) : type == FRAME_TYPE_PROTECTED ? FRAME_PROTECTED : 0u;
 }
 // The low word still carries CALL's open/fixed result count. An implicit
 // invocation writes its receiving slot and never publishes an open count.
@@ -265,17 +274,15 @@ struct CallFrame {
 	void placeResultTop(CallResultPlacement result, int count) {
 		if (result.open()) setTop(result.base + count);
 	}
-	// The function value in the frame slot directly below the bound window: its payload and tag.
+	// FRAME_FUNC is an address. Only a value consumer needs its tag.
 	u32 functionWord() const { return valuePayload(registers.slots()[-1]); }
-	ValueTag functionTag() const { return static_cast<ValueTag>(valueHeader(registers.slots()[-1]) & FRAME_SLOT_TAG_MASK); }
+	ValueTag functionTag() const { return frameFunctionTag(functionWord()); }
 	Value function() const { return frameSlotFunction(registers.slots()[-1]); }
 	// The frame's real slot: below a variadic window's supplied arguments.
 	const Value* linkSlot() const {
 		const Value* below = registers.slots() - 1;
 		return below - static_cast<ptrdiff_t>(frameVarargDistance(*below));
 	}
-	// The caller's resume position, from this frame's link.
-	u32 callerResumeIndex() const { return frameLinkIndex(*linkSlot()); }
 	u32 controlFlags() const { return frameLinkFlags(*linkSlot()); }
 	bool hasControlFlag(u32 mask) const { return (controlFlags() & mask) != 0; }
 	bool isFirstFrame() const {

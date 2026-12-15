@@ -67,6 +67,7 @@ struct ThreadStorageLayout {
 // (LuaJIT's lj_debug_frame walks to the stack bottom the same way). Reading
 // frame `index` is a walk: a loop over all frames advances one cursor.
 struct FrameCursor {
+	const Memory* memory;
 	const Value* stack;
 	u32 base;
 	// One past the frame's registers: StackTop for the running frame, else the
@@ -75,7 +76,7 @@ struct FrameCursor {
 	u32 end;
 
 	static FrameCursor running(const Memory& memory, u32 stackOffset, u32 base, u32 stackTop) {
-		return {reinterpret_cast<const Value*>(memory.ramData() + stackOffset), base, stackTop};
+		return {&memory, reinterpret_cast<const Value*>(memory.ramData() + stackOffset), base, stackTop};
 	}
 	// 0, or a variadic window's distance from the slot below it to its real frame slot.
 	u32 varargDistance() const { return frameVarargDistance(stack[base - 1u]); }
@@ -86,8 +87,6 @@ struct FrameCursor {
 	Value function() const { return frameSlotFunction(stack[base - 1u]); }
 	// The FRAME_* kind, from the link.
 	u32 flags() const { return frameLinkFlags(*linkSlot()); }
-	// Where the frame below resumes, a word index in its function.
-	u32 callerResumeIndex() const { return frameLinkIndex(*linkSlot()); }
 	void toCaller() {
 		const u32 slot = linkIndex();
 		const Value link = stack[slot];
@@ -96,7 +95,7 @@ struct FrameCursor {
 			base = valuePayload(stack[slot - FrameControlSlot::CallerBase]);
 		} else {
 			end = (valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED ? slot - FrameControlSlot::Protected : slot;
-			base = slot - frameLinkRegister(link);
+			base = slot - frameLinkRegister(*memory, link);
 		}
 	}
 };

@@ -204,29 +204,27 @@
 |.macro upvalue, name
 |=>BC_..name:
 |  ldr CARG1, [BASE, #-8]
-|  ldrb CARG2, [BASE, #-4]
+|  sub CARG2, CARG1, #ram_base
 |  ldr RB, [DISPATCH, #run_ram]
-|  cmp CARG2, #tag_rom
-|  beq ->done
-|  sub CARG3, CARG1, #closure_count
-|  ubfx CARG3, CARG3, #2, #19
-|  ldr CARG3, [RB, CARG3, lsl #2]
+|  cmp CARG2, #(cart_base - ram_base)
+|  bhs ->done
+|  add CARG1, RB, CARG2
+|  ldr CARG3, [CARG1, #-closure_count]
 |  cmp RC, CARG3
 |  bhs ->done
 |  b >1
 |=>SPECIAL+BC_..name:
 |  ldr CARG1, [BASE, #-8]
-|  ldrb CARG2, [BASE, #-4]
+|  sub CARG2, CARG1, #ram_base
 |  ldr RB, [DISPATCH, #run_ram]
 |// Program and exception entries have no captures, even when
 |// a vector points at a prototype with upvalue descriptors.
-|  cmp CARG2, #tag_rom
-|  beq ->done
+|  cmp CARG2, #(cart_base - ram_base)
+|  bhs ->done
+|  add CARG1, RB, CARG2
 |1:
 |  add CARG1, CARG1, RC, lsl #2
-|  add CARG1, CARG1, #closure_words
-|  ubfx CARG1, CARG1, #2, #19
-|  ldr CARG1, [RB, CARG1, lsl #2]
+|  ldr CARG1, [CARG1, #closure_words]
 |  ubfx CARG1, CARG1, #3, #18
 |  add CARG3, RB, CARG1, lsl #3
 |  ldr CARG1, [CARG3, #cell_ref]

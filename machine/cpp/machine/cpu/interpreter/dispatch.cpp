@@ -571,6 +571,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	window.heap = &m_heap;
 	window.strings = &m_stringPool;
 	window.ram = m_memory.ramData();
+	window.closureEntryBias = reinterpret_cast<uintptr_t>(window.ram) - RAM_BASE + CLOSURE_PROTOTYPE_ADDRESS;
 	window.gcControl = m_heap.controlOffset();
 	window.watches = m_memory.ramWriteWatches().groupData();
 	window.bios = &m_memory.systemRomStorage();
@@ -583,6 +584,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			if (!owner) continue;
 			const auto& rom = owner->romFunctions;
 			window.banks[i] = {reinterpret_cast<uintptr_t>(rom.prototypes.data()) - rom.tableAddress,
+				reinterpret_cast<uintptr_t>(rom.text) - (rom.textAddress | FRAME_MARK),
 				owner->constPool.slots(),
 				static_cast<u32>(owner->constPool.size()), owner->tableTemplates.data()};
 		}

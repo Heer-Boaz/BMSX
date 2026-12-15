@@ -1,3 +1,6 @@
+import { INSTRUCTION_BYTES, instructionA } from '../../../spec/blua32/instruction_format';
+import { readLE32 } from '../../../common/endian';
+import { RAM_BASE, MAIN_RAM_SIZE, CART_ROM_BASE } from '../../../spec/bmsx/memory_map';
 import { ValueTag } from '../../../spec/blua32/value';
 import type { Thread } from './thread';
 import { CLOSURE_CAPTURE_WORDS, functionCaptureCount, functionDomain, functionPrototype } from './closure';
@@ -19,60 +22,62 @@ export const enum ProtectedCallKind {
 	ClosingSlot,
 }
 
-// A frame's function is its function value's prototype: a closure's, or a RomFunction's own record.
-// EntryMultres: written only by an activation that can start between a MULTRES producer and its
-// consumer: host- or exception-entered, implicit, protected (C++ call_state.h, Lua 5.5 ci->u2.nres).
-// A frame's call site is not stored: the word before its caller's resume position, or that position
-// itself for an exception frame (CPU.readFrameCallSitePc; LuaJIT reads the CALL at PC-4).
-// A variadic window is relocated above its supplied arguments. The slot directly below it is a
-// copy of the function with type Varg and the distance down to the frame's real slot, which lies
-// below the arguments and carries the link (C++ call_state.h; LuaJIT BC_IFUNCV and BC_RETV2_Z).
-// The extras lie between: a frame stores neither their base nor their count.
-// A frame's function is not a control word: it is the function value in the frame slot below its
-// window (CallFrame.functionWord, its tag in the slot's tag byte; C++ call_state.h, LuaJIT frame_func). A CALL refuses a frame slot that
-// is an open capture, so guest code cannot store to a live frame slot.
-// A frame's position is not a control word either: the running frame publishes it in its thread
-// (ThreadField.Pc); a suspended frame resumes at the link of the activation above it (CPU.readThreadFramePc;
-// C++ call_state.h, LuaJIT frame_pc).
-// How an activation was entered, where its results go and which MULTRES it interrupted are in
-// its frame link and the slots below it (FRAME_TYPE_*; C++ call_state.h).
-// A live frame slot is its function value with a link in the tag word above the tag byte: two
-// type bits, the slot's register in the caller's window (the A operand of the caller's CALL word; 0
-// for a frame that no CALL word entered) and the caller's resume position as a word index in the
-// caller's function, which MAX_FUNCTION_INSTRUCTIONS bounds (C++ call_state.h). A Value number
-// cannot carry these bits: host readers of a suspended frame's registers mask the tag word
-// (FRAME_SLOT_TAG_MASK).
-export const FRAME_LINK_SHIFT = 8, FRAME_LINK_SLOT_SHIFT = 10, FRAME_LINK_INDEX_SHIFT = 18, FRAME_SLOT_TAG_MASK = 0xff;
-export const FRAME_LINK_SLOT_MASK = 0xff << FRAME_LINK_SLOT_SHIFT;
-export const FRAME_TYPE_MASK = 3 << FRAME_LINK_SHIFT, FRAME_TYPE_VARG = 1 << FRAME_LINK_SHIFT;
+// lj_frame.h FRAME_FUNC | FRAME_PC. BASE[-1] holds the function
+// address and the return link. A normal ROM link names the word
+// following CALL. A displaced protected target, writable code and
+// entries without a CALL use a delta (C++ call_state.h). The high
+// bit distinguishes links from values during linear GC stack scans.
+export const FRAME_MARK = 0x80000000, FRAME_DELTA = 0x40000000;
+const FRAME_LINK_SLOT_SHIFT = 2, FRAME_LINK_INDEX_SHIFT = 10;
+export const FRAME_TYPE_MASK = 3, FRAME_TYPE_VARG = 1;
 // FRAME_PCALL. The slot below the real link holds nil for pcall, the
 // handler for xpcall, or an Integer for a runtime continuation.
-export const FRAME_TYPE_PROTECTED = 2 << FRAME_LINK_SHIFT;
+export const FRAME_TYPE_PROTECTED = 2;
 // No CALL word entered the activation: a thread's first frame, a host or exception entry and every
 // implicit invocation. It reserves FRAME_DETACHED_SLOTS Integer slots at the old top, below its
 // frame slot, and its link carries the FRAME_* kind in place of a call register (C++
 // FRAME_TYPE_DETACHED; LuaJIT's continuation frame, lj_meta.c mmcall).
-export const FRAME_TYPE_DETACHED = 3 << FRAME_LINK_SHIFT;
+export const FRAME_TYPE_DETACHED = 3;
 export const FRAME_DETACHED_SLOTS = 4;
 // Slots below a detached frame's slot, as distances down from it (C++ FrameControlSlot). The
 // receiver base of a protected target is its protected record index.
 export const FRAME_SLOT_RECEIVER_BASE = 3, FRAME_SLOT_RECEIVER_WORD = 2, FRAME_SLOT_ENTRY_MULTRES = 1;
 // The base of the frame below a detached one, 0 for a thread's first frame (C++
-// FrameControlSlot::CallerBase). A CALL-entered frame derives it from its link's call register.
+// FrameControlSlot::CallerBase). A Lua frame derives it from A at PC-4.
 export const FRAME_SLOT_CALLER_BASE = 4;
 // Below a FRAME_TYPE_PROTECTED slot.
 export const FRAME_SLOT_PROTECTED = 1;
-/** The tag word of a linked frame slot for a function value's tag (C++ frameSlotValue). */
-export function frameLinkWord(callSlot: number, resumeIndex: number, tag: ValueTag, type = 0): number {
-	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | type | tag) >>> 0;
+export function frameFunctionTag(address: number): ValueTag {
+	return (address - RAM_BASE >>> 0) < MAIN_RAM_SIZE ? ValueTag.Closure : ValueTag.RomFunction;
 }
-export function frameVarargWord(distance: number, tag: ValueTag): number {
-	return ((distance << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG | tag) >>> 0;
+export function stackSlotTag(header: number, word: number): ValueTag {
+	return header & FRAME_MARK ? frameFunctionTag(word) : header;
 }
-/** 0 for the tag word of the slot below a fixed window (C++ frameVarargDistance). The distance takes
- * every bit above the type: a call can supply more arguments than a window holds. */
-export function frameVarargDistance(tagWord: number): number {
-	return (tagWord & FRAME_TYPE_MASK) === FRAME_TYPE_VARG ? tagWord >>> FRAME_LINK_SLOT_SHIFT : 0;
+function frameDelta(index: number, slot: number, type: number): number {
+	return (FRAME_MARK | FRAME_DELTA | (index << FRAME_LINK_INDEX_SHIFT) | (slot << FRAME_LINK_SLOT_SHIFT) | type) >>> 0;
+}
+export function frameCallLink(pc: number, firstPc: number, slot: number, type = 0): number {
+	return type || (firstPc - RAM_BASE >>> 0) < MAIN_RAM_SIZE
+		? frameDelta((pc - firstPc) / INSTRUCTION_BYTES, slot, type) : (FRAME_MARK | pc) >>> 0;
+}
+export function frameLinkIndex(link: number, firstPc: number): number {
+	return link & FRAME_DELTA ? (link & (FRAME_DELTA - 1)) >>> FRAME_LINK_INDEX_SHIFT
+		: ((link & ~FRAME_MARK) - firstPc) / INSTRUCTION_BYTES;
+}
+export function frameDeltaSlot(link: number): number { return (link >>> FRAME_LINK_SLOT_SHIFT) & 0xff; }
+export function frameInstruction(memory: Memory, link: number): number {
+	const address = (link & ~FRAME_MARK) - INSTRUCTION_BYTES;
+	return address < CART_ROM_BASE ? readLE32(memory.systemRomStorage().bytes, address)
+		: readLE32(memory.cartridgeController.romStorage()!.bytes, address - CART_ROM_BASE);
+}
+export function frameLinkRegister(memory: Memory, link: number): number {
+	return link & FRAME_DELTA ? frameDeltaSlot(link) : instructionA(frameInstruction(memory, link));
+}
+export function frameVarargWord(distance: number): number {
+	return (FRAME_MARK | (distance << 3) | FRAME_TYPE_VARG) >>> 0;
+}
+export function frameVarargDistance(link: number): number {
+	return (link & FRAME_TYPE_MASK) === FRAME_TYPE_VARG ? (link & ~FRAME_MARK) >>> 3 : 0;
 }
 // The placement word's top bit marks an implicit invocation (metamethod,
 // operator, protected handler): its results go to a fixed receiving slot.
@@ -107,13 +112,13 @@ export const FRAME_PROTECTED = 1 << 4;
 // Kinds that put the interrupted MULTRES back (C++ FRAME_SPECIAL_RETURN).
 export const FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
 /** The tag word of a detached frame's slot (C++ frameDetachedSlotValue). */
-export function frameDetachedWord(flags: number, resumeIndex: number, tag: ValueTag): number {
-	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (flags << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_DETACHED | tag) >>> 0;
+export function frameDetachedWord(flags: number, resumeIndex: number): number {
+	return frameDelta(resumeIndex, flags, FRAME_TYPE_DETACHED);
 }
 /** The FRAME_* kind of the frame whose real slot has this tag word (C++ frameLinkFlags). */
 export function frameLinkFlags(tagWord: number): number {
 	const type = tagWord & FRAME_TYPE_MASK;
-	return type === FRAME_TYPE_DETACHED ? (tagWord >>> FRAME_LINK_SLOT_SHIFT) & 0xff : type === FRAME_TYPE_PROTECTED ? FRAME_PROTECTED : 0;
+	return type === FRAME_TYPE_DETACHED ? frameDeltaSlot(tagWord) : type === FRAME_TYPE_PROTECTED ? FRAME_PROTECTED : 0;
 }
 
 /** A host view of one activation's window. A thread has one for its running frame (C++
@@ -147,22 +152,20 @@ export class CallFrame {
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
 		if (this === this.thread.currentFrame) this.thread.stackTop = base + capacity;
 	}
-	/** The function value in the frame slot directly below the bound window: its payload and tag. */
+	/** FRAME_FUNC is an address. Only a value consumer needs its tag. */
 	public get functionWord(): number { return this.registers.getPayload(-1); }
-	public get functionTag(): ValueTag { return this.registers.getTag(-1) & FRAME_SLOT_TAG_MASK; }
+	public get functionTag(): ValueTag { return frameFunctionTag(this.functionWord); }
 	/** The tag word of the frame's real slot: below a variadic window's supplied arguments. */
 	public get linkWord(): number { return this.registers.getTag(-1 - this.varargDistance); }
-	/** The caller's resume position, from this frame's link. */
-	public get callerResumeIndex(): number { return this.linkWord >>> FRAME_LINK_INDEX_SHIFT; }
 	public get controlFlags(): number { return frameLinkFlags(this.linkWord); }
 	public get isDetached(): boolean { return (this.linkWord & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED; }
 	public get varargDistance(): number { return frameVarargDistance(this.registers.getTag(-1)); }
 	// BC_CALLT keeps the real slot's link, including a protected or detached
 	// receiver. Retire a vararg link even if no argument overwrites it.
-	public replaceTailFrame(base: number, source: number, count: number, tag: number, word: number): void {
+	public replaceTailFrame(base: number, source: number, count: number, word: number): void {
 		const slots = this.thread.stackRegisters;
 		if (base !== this.stackBase) slots.clear(1, this.stackBase - 1);
-		slots.setEncoded(base - 1, (slots.getTag(base - 1) & ~FRAME_SLOT_TAG_MASK) | tag, word);
+		slots.setEncoded(base - 1, slots.getTag(base - 1), word);
 		slots.copyWithin(base, source, count);
 	}
 	public get captureCount(): number { return functionCaptureCount(this.controlMemory, this.functionTag, this.functionWord); }

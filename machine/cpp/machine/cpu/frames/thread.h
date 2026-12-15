@@ -166,12 +166,12 @@ private:
 	}
 	// Clear the link bits of a discarded frame's slots.
 	void unlinkFrameSlot(size_t slot) {
-		if (const Value linked = stack.get(slot); (valueHeader(linked) >> FRAME_LINK_SHIFT) != 0u) {
-			stack.set(slot, valueFromTag(valueTag(linked), valuePayload(linked)));
+		if (const Value linked = stack.get(slot); valueHeader(linked) & FRAME_MARK) {
+			stack.set(slot, frameSlotFunction(linked));
 			// A variadic window: the real slot below its arguments as well.
 			if (const u32 distance = frameVarargDistance(linked)) {
 				const Value real = stack.get(slot - distance);
-				if ((valueHeader(real) >> FRAME_LINK_SHIFT) != 0u) stack.set(slot - distance, valueFromTag(valueTag(real), valuePayload(real)));
+				if (valueHeader(real) & FRAME_MARK) stack.set(slot - distance, frameSlotFunction(real));
 			}
 		}
 	}

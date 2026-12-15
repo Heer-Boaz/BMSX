@@ -16,8 +16,9 @@ namespace bmsx {
 void ScalarWindow::emitOffsets() {
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
 	static_assert(sizeof(PreparedCode::words) == 4 && sizeof(PreparedCode) == BLUA32_FUNCTION_RECORD_SIZE);
+	static_assert(offsetof(PreparedCode, words) == 0 && offsetof(PreparedCode, entry) == 4);
 	static_assert(RAM_RECORD_WORD_MASK == 0x3ffffc);
-	static_assert(FRAME_LINK_SLOT_SHIFT == 10 && FRAME_LINK_INDEX_SHIFT == 18);
+	static_assert(FRAME_LINK_SLOT_SHIFT == 2 && FRAME_LINK_INDEX_SHIFT == 10);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
 
 	static_assert(BC_CYCLES[u8(Bc::CLOSURE)] == BC_CYCLES[u8(Bc::CLOSUREREG)]);
@@ -51,6 +52,7 @@ void ScalarWindow::emitOffsets() {
 	static_assert(SYSTEM_EXECUTION_DOMAIN_ID == -1 && CART_EXECUTION_DOMAIN_ID == 0);
 	EQU(run_systemBank, WINDOW(banks[0]));
 	EQU(run_cartBank, WINDOW(banks[1]));
+	static_assert(offsetof(RomBank, framePcBias) == offsetof(RomBank, prototypeBias) + 4);
 	EQU(run_systemProtos, WINDOW(banks[0].prototypeBias));
 	EQU(run_cartProtos, WINDOW(banks[1].prototypeBias));
 	EQU(bank_pool, offsetof(RomBank, pool));
@@ -58,7 +60,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(empty_string, EMPTY_STRING);
 	EQU(bank_templates, offsetof(RomBank, templates));
 	EQU(template_bytes, sizeof(TableTemplate));
-	FIELD(ram); FIELD(gcControl); FIELD(stackEnd);
+	FIELD(ram); FIELD(closureEntryBias); FIELD(gcControl); FIELD(stackEnd);
 #undef FIELD
 #undef WINDOW
 #define BC(name) EQU(cost_##name, static_cast<u32>(BC_CYCLES[u8(Bc::name)]));
@@ -195,10 +197,11 @@ void ScalarWindow::emitOffsets() {
 	EQU(tag_int, static_cast<int>(ValueTag::Integer));
 	EQU(tag_rom, static_cast<int>(ValueTag::RomFunction));
 	EQU(tag_closure, static_cast<int>(ValueTag::Closure));
-	EQU(closure_proto, CLOSURE_PROTOTYPE_ADDRESS);
 	EQU(frame_detached, FRAME_TYPE_DETACHED);
 	EQU(frame_control_bytes, FRAME_DETACHED_SLOTS * sizeof(Value));
-	EQU(frame_cont, (FRAME_TYPE_DETACHED | (FRAME_IMPLICIT_RESULT << FRAME_LINK_SLOT_SHIFT)) >> FRAME_LINK_SHIFT);
+	EQU(frame_cont, FRAME_TYPE_DETACHED | (FRAME_IMPLICIT_RESULT << FRAME_LINK_SLOT_SHIFT));
+	EQU(frame_mark, FRAME_MARK);
+	EQU(frame_delta, FRAME_DELTA);
 	EQU(receiver_base, FrameControlSlot::ReceiverBase * sizeof(Value));
 	EQU(receiver_word, FrameControlSlot::ReceiverWord * sizeof(Value));
 	EQU(entry_multres, FrameControlSlot::EntryMultres * sizeof(Value));

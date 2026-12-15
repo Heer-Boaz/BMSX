@@ -14,10 +14,10 @@ inline bool CPU::executeCall(CallFrame& frame, u32 word, int supplied) {
 			if (!(valueHeader(link) & FRAME_TYPE_MASK)) {
 				Thread& thread = *frame.thread;
 				const auto source = frame.stackBase() + a;
-				const auto receiver = frameLinkRegister(link);
+				const auto receiver = frameLinkRegister(m_memory, link);
 				const auto slot = frame.linkSlot() - thread.stack.slots();
 				auto* code = codeForFunction(frameSlotFunction(thread.stack.get(slot - receiver - 1)));
-				const auto result = callReceiver(*code, frameLinkIndex(link));
+				const auto result = callReceiver(*code, frameLinkIndex(link, code->entry.codeAddress));
 				if (result.base == static_cast<int>(receiver)) {
 					auto* caller = publishCaller(frame, link);
 					caller->code = code;
@@ -91,16 +91,16 @@ int CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) 
 
 // Like BC_IFUNCF and BC_IFUNCV, keep fixed arguments in place. The encoded
 // argument count B is also the distance to the variadic window (args + link).
-BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume) {
+BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 link) {
 	Value* slot = regs.slots() + a;
 	const Value function = *slot;
 	const ValueTag tag = valueTag(function);
 	if (!valueTagIsLuaFunction(tag)) [[unlikely]] return nullptr;
 	PreparedCode* const code = codeForFunction(function);
 
-	// A real CALL resume index is never zero. CALLT inherits its link.
+	// A real CALL link is never zero. CALLT inherits its link.
 	const u32 oldBase = static_cast<u32>(regs.slots() - thread.stack.slots());
-	const u32 argumentBase = resume ? oldBase + a + 1 : oldBase - frameVarargDistance(regs.slots()[-1]);
+	const u32 argumentBase = link ? oldBase + a + 1 : oldBase - frameVarargDistance(regs.slots()[-1]);
 	Value* const args = thread.stack.slots() + argumentBase;
 	if (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase) [[unlikely]] return nullptr;
 	if (!b) [[unlikely]] b = static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 1));
@@ -108,9 +108,9 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& re
 	const u32 capacity = code->capacity;
 	const u32 offset = code->entry.flags & BLUA32_FUNCTION_VARARG ? b : 0;
 	if (!thread.stack.containsRange(argumentBase + offset, capacity)) return nullptr;
-	if (!resume) {
+	if (!link) {
 		replaceTailFrame(thread.stack, oldBase, argumentBase, oldBase + a + 1, b - 1, function);
-	} else *slot = frameSlotValue(function, a, resume);
+	} else *slot = frameSlotValue(function, link);
 	Value* window = args + offset;
 	if (offset) [[unlikely]] {
 		window[-1] = frameVarargSlotValue(function, b);
@@ -137,14 +137,19 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 		link = *slot;
 		if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) return nullptr;
 	}
-	const u32 receiver = frameLinkRegister(link);
+	const bool delta = valueHeader(link) & FRAME_DELTA;
+	const u32 site = delta ? 0u : frameInstruction(m_memory, link);
+	const u32 receiver = delta ? frameDeltaSlot(link) : instructionA(site);
 	Value* const callerWindow = slot - receiver;
 	const Value caller = frameSlotFunction(callerWindow[-1]);
 	PreparedCode* const code = codeForFunction(caller);
-	resume = frameLinkIndex(link);
-	const auto result = callReceiver(*code, resume);
-	if (result.base != static_cast<i32>(receiver)) [[unlikely]] return nullptr;
-	const u32 c = result.word;
+	resume = frameLinkIndex(link, code->entry.codeAddress);
+	u32 c = instructionC(site);
+	if (delta) [[unlikely]] {
+		const auto result = callReceiver(*code, resume);
+		if (result.base != static_cast<i32>(receiver)) return nullptr;
+		c = result.word;
+	}
 	u32 placed = c - 1u;
 	// The CALL selects the results. A discard reads no source at all,
 	// even for an open RET. One fixed result replaces the link directly.
@@ -188,13 +193,13 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	// function's registers (LuaJIT: base + framesize).
 	Thread& thread = *m_activeThread;
 	// The link is on the frame's real slot: below a variadic window's arguments.
-	const i32 callerBase = static_cast<i32>(linkSlot - thread.stack.slots()) - static_cast<i32>(frameLinkRegister(link));
+	const i32 callerBase = static_cast<i32>(linkSlot - thread.stack.slots()) - static_cast<i32>(frameLinkRegister(m_memory, link));
 	const Value callerSlot = thread.stack.slots()[callerBase - 1];
-	const auto callerTag = static_cast<ValueTag>(valueHeader(callerSlot) & FRAME_SLOT_TAG_MASK);
+	const auto callerTag = frameFunctionTag(valuePayload(callerSlot));
 	CallFrame* caller = &thread.bindHandover(callerBase, 0u,
 		executionImageForDomain(functionDomain(m_memory, callerTag, valuePayload(callerSlot))));
-	const u32 resume = frameLinkIndex(link);
 	PreparedCode& code = codeForFrame(*caller);
+	const u32 resume = frameLinkIndex(link, code.entry.codeAddress);
 	caller->registers = thread.stack.subspan(static_cast<size_t>(callerBase), code.capacity);
 	const auto result = callReceiver(code, resume);
 	// vm_returnp: the true prefix participates in CALL result adjustment.

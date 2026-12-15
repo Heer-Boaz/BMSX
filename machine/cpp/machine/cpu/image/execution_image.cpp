@@ -166,9 +166,7 @@ u32 verifyInstructionWord(const Blua32ExecutionImage& image, const PreparedCode&
 	const u8 op = instructionOp(word);
 	if (op >= BC_COUNT) return withDispatchOp(word, dispatchByte(DispatchOp::ReservedInstruction));
 	const u32 invalid = withDispatchOp(word, dispatchByte(DispatchOp::InvalidImageOperand));
-	// Control stays inside the function (load-time checked for ROM, per word for RAM code),
-	// and inside the part of it a frame link can name.
-	if (pc - code.entry.codeAddress >= MAX_FUNCTION_INSTRUCTIONS * INSTRUCTION_BYTES) return invalid;
+	// ROM extents are checked at publication; RAM text fits in a delta link.
 	const u32 next = pc + INSTRUCTION_BYTES;
 	if (bcHasJump(op)) {
 		const u32 target = instructionJumpTarget(pc, word);
