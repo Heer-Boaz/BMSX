@@ -12,7 +12,8 @@ def compare_caption_line(regions, src, dst, p, x, y, label):
         cx,cy=16*(i%cols),16*(i//cols)
         mask[cy:cy+16,cx:cx+16]=(np.frombuffer(bytes(pens),np.uint8).reshape(16,16)&31)!=0
     h,w=mask.shape
-    hit=np.all(src[y:y+h,x:x+w]==dst[y:y+h,x:x+w],axis=2)&mask
-    print(f'{label} ({x},{y}): {hit.sum()}/{mask.sum()} opaque RGB555 pixels')
-    assert hit.sum()==mask.sum() and mask.any()
+    hit=np.count_nonzero((src[y:y+h,x:x+w]==dst[y:y+h,x:x+w])&mask)
+    total=np.count_nonzero(mask)
+    print(f'{label} ({x},{y}): {hit}/{total} opaque RGB555 pixels')
+    assert hit==total and total>0
     return p

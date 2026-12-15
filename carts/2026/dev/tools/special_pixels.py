@@ -3,11 +3,9 @@ import argparse
 import json
 from pathlib import Path
 
-import numpy as np
-from PIL import Image
-
 from intcup94 import load_regions
 from caption_pixels import compare_caption_line
+from raster_capture import pixels
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('rom',type=Path)
@@ -20,7 +18,7 @@ regions, _ = load_regions(args.rom, 'maincpu', 'tilemap', 'tilemap_hi')
 frame=args.frame
 if frame is None:
     frame=next(e['frame'] for e in json.loads((args.replay/'input.json').read_text()) if e.get('description')==args.shot.upper()+' SHOOT')
-src=np.asarray(Image.open(args.arcade/'caption.png').convert('RGB'))>>3
-dst=np.asarray(Image.open(args.replay/'screenshots'/f'frame_{frame:05d}.png').convert('RGB'))[8:232]>>3
+src=pixels(args.arcade/'caption.png',False)
+dst=pixels(args.replay/'screenshots'/f'frame_{frame:05d}.png',True)
 compare_caption_line(regions,src,dst,0x2353e if args.shot=='hyper' else 0x23526,33,64,args.shot.upper())
 compare_caption_line(regions,src,dst,0x23532,129,112,'SHOOT')

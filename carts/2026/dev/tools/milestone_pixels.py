@@ -2,11 +2,10 @@
 import argparse
 from pathlib import Path
 import struct
-import numpy as np
-from PIL import Image
 
 from intcup94 import load_regions
 from caption_pixels import compare_caption_line
+from raster_capture import pixels
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('rom',type=Path)
@@ -19,9 +18,8 @@ events=[line.split() for line in (args.world/'debug.log').read_text().splitlines
 code,=set(int(r[2],16) for r in events if r[:1]==['FIELD_TEXT'] and r[2] in ('13','14'))
 ptr,=struct.unpack_from('>I',rom,0x233bc+4*code)
 n=1+int.from_bytes(rom[ptr+2:ptr+4],'big')
-src=np.asarray(Image.open(args.world/'milestone.png').convert('RGB'))>>3
-dst=np.asarray(Image.open(args.cart).convert('RGB'))[8:232]>>3
-assert src.shape==dst.shape==(224,320,3)
+src=pixels(args.world/'milestone.png',False)
+dst=pixels(args.cart,True)
 ptr+=4
 for i in range(n):
     row,col=rom[ptr:ptr+2]
