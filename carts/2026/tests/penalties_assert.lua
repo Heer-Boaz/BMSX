@@ -7,6 +7,9 @@ local penalties<const> = require('game/penalties')
 local slide<const> = require('content/announcements').slide
 local series<const> = require('rules/shootout')
 local finish<const> = require('game/full_time')
+local captains<const> = require('content/portraits').captains
+local assets<const> = require('bmsx/assets')
+local aem<const> = require('cartlib/aem')
 -- 2ccb0: table addressed by completed kicks 6..10 and signed score difference.
 -- 1 = second side, 2 = first side, FF = open a new pair on an equal score.
 rodata decisions: u8[] = {
@@ -90,6 +93,36 @@ return {kind='unit',tests={
 	regulation_opening=function() first_pair(0,47) end,
 	cpu_wins_after_six=function() route(false) end,
 	shoot_and_save_to_qualify=function() route(true) end,
+	away_win_keeps_both_captains_on_the_result_card=function()
+		local season<const> = cup.new(0x13,0,0)
+		local home<const>,away<const> = season.pads[0],season.pads[1]
+		away.side,away.member=1,7
+		local field<const> = field_entry(season,0x0b,1,3,0)
+		finish.begin(field)
+		field.state_machines:transition_to('full_time:/penalties')
+		local kicks<const> = field.shootout
+		while field.result.director.current_id=='penalties' do
+			-- P1 lets the meter expire. P2 holds left through contact.
+			local buttons = 0
+			if kicks.taker==away then
+				buttons=0x0400
+				if not kicks.locked and kicks.power==106 then buttons=0x1400 end
+			end
+			match.advance(field,buttons)
+		end
+		assert(kicks.kicks==6 and kicks.second_goals==3 and kicks.first_goals==0)
+		assert(field.result.director.current_id=='qualified' and not home.actor and away.actor)
+		for i=1,75 do match.advance(field,0) end
+		assert(not aem.current('music',assets.audio_round_clear))
+		match.advance(field,0)
+		assert(aem.current('music',assets.audio_round_clear))
+		-- Each row opens on drawing 1, ten ticks apart. Check the image
+		-- consumed by the renderer, not only the numeric pose.
+		for i=77,83 do match.advance(field,0) end
+		assert(captains[home.portrait]==assets.image_captain_0_loss_1_addr)
+		for i=1,10 do match.advance(field,0) end
+		assert(captains[away.portrait]==assets.image_captain_7_win_1_addr)
+	end,
 	two_humans_draw_then_only_right_pays=function()
 		local c<const> = cup.new(0x13,0,0)
 		c.pads[1].side=1;c.pads[1].member=7
