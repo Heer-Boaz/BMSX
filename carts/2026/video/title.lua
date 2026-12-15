@@ -1,6 +1,8 @@
 local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local image<const> = require('cartlib/gx/image')
+local art<const> = require('video/indexed')
+local list<const> = require('cartlib/gx/command_list')
 local selection<const> = require('video/selection')
 local digits<const> = {
 	[0]=rom.image_menu_digit_0_addr, rom.image_menu_digit_1_addr, rom.image_menu_digit_2_addr,
@@ -8,6 +10,57 @@ local digits<const> = {
 	rom.image_menu_digit_6_addr, rom.image_menu_digit_7_addr, rom.image_menu_digit_8_addr,
 	rom.image_menu_digit_9_addr,
 }
+-- 39f46 / 3a030: alternating 32-line bands. Integrate the row speed
+-- in 1/32 pixels: 4 pixels per turn, then 57 steps down to half a pixel.
+local bands<const> = function(batch,tick)
+	local elapsed<const> = tick-3
+	if elapsed<0 then return end
+	local brake<const> = math.min(57,math.max(0,elapsed-97))
+	local distance<const> = math.min(154,elapsed)*128-brake*(brake-1)+math.max(0,elapsed-154)*16
+	local right<const>,left<const> = 1+(distance+31)//32,321-distance//32
+	local pattern<const> = image.acquire(batch,rom.image_title_pattern_addr)
+	if batch.word_count+175>batch.word_capacity then list.submit(batch) end
+	for row=0,6 do
+		local even<const> = row&1==0
+		local x = even and right%96-96 or math.max(left,left%96-96)
+		local stop<const> = even and math.min(320,right) or 320
+		while x<stop do image.blit(pattern,batch,x,row*32);x=x+96 end
+	end
+end
+
+-- 3a23a / 3a288: the ball leads the logo by one turn. After the
+-- horizontal velocity crosses zero the logo rebounds at three pixels.
+local heading<const> = function(batch,n)
+	local x=0
+	if n<80 then
+		local t<const> = math.min(n,70)
+		local back<const> = n-t
+		local travel<const> = 416*t-3*t*(t-1)-96*back-3*back*(back-1)
+		x=-421+(travel+31)//32
+		if n<42 then
+			art.draw(batch,0x62+(((14-n)>>2)&3),0,-37+(travel+416-6*n+31)//32,64,256,256)
+		end
+	end
+	images.panel(batch,rom.image_title_logo_addr,x,0,320,80,0)
+end
+
+-- 3a572: the settled rows share one blit. The remaining visible rows
+-- enter eight pixels apart as the line-scroll boundary moves down.
+local year<const> = function(batch,tick)
+	local rows<const> = tick-331
+	if rows>=64 then
+		images.panel(batch,rom.image_title_year_addr,112,32,96,64,0)
+		return
+	end
+	if rows<=-25 then return end
+	local src<const> = image.acquire(batch,rom.image_title_year_addr)
+	if batch.word_count+105>batch.word_capacity then list.submit(batch) end
+	if rows>0 then image.draw_source_rect(src,batch,0,0,96,rows,112,32,0xffffffff,0,0) end
+	for y=math.max(rows,0),math.min(63,rows+24) do
+		image.draw_source_rect(src,batch,0,y,96,1,112-8*(y-rows+1),32+y,0xffffffff,0,0)
+	end
+end
+
 local draw<const> = function(batch,cabinet)
 	if cabinet.selection then selection.draw(batch,cabinet);return end
 	if cabinet.credits~=0 then
@@ -18,14 +71,14 @@ local draw<const> = function(batch,cabinet)
 		images.panel(batch,digits[cabinet.credits],312,208,8,8,0)
 		return
 	end
-	local pattern<const> = image.acquire(batch,rom.image_title_pattern_addr)
-	for row=0,6 do
-		local x=(row&1==0 and 28+(cabinet.tick>>1) or 7-((cabinet.tick+1)>>1))%96-96
-		while x<320 do image.blit(pattern,batch,x,row*32);x=x+96 end
-	end
-	images.panel(batch,rom.image_title_player_addr,128,15,192,208,0)
-	images.panel(batch,rom.image_title_logo_addr,0,0,320,80,0)
-	images.panel(batch,rom.image_title_year_addr,112,32,96,64,0)
+	local tick<const> = cabinet.tick
+	bands(batch,tick)
+	if tick<213 then return end
+	-- 3a51a: the player slides in behind the lettering.
+	if tick>278 then images.panel(batch,rom.image_title_player_addr,128+8*math.max(0,302-tick),15,192,208,0) end
+	heading(batch,tick-213)
+	year(batch,tick)
+	if tick<406 then return end
 	images.panel(batch,rom.image_title_publisher_addr,96,166,112,32,0)
 	images.panel(batch,rom.image_title_copyright_0_addr,40,200,224,8,0)
 	images.panel(batch,rom.image_title_copyright_1_addr,80,208,152,8,0)
