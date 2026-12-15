@@ -213,6 +213,14 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   spelers; `game/controls.lua` kiest per poort de speler en geeft hem in
   dezelfde beurt de invoer. Tijdens een overtreding blijft die koppeling
   vast, maar kan de nemer nog steeds richten en trappen.
+* **Tribune:** `components/crowd.lua` stuurt twee onafhankelijke Timelines
+  uit `content/terrace.lua`. De gewone reeks wisselt na acht zichtbare
+  spelbeurten, ook onder het gejuich. De doelpuntreeks begint op de beurt
+  na het doelpunt en loopt ook buiten beeld. Beide staan stil tijdens
+  strafschoppen. Bij het terugleggen van de bal blijft de laatste juichpose
+  staan tot de gewone reeks weer een pose publiceert. De renderer leest
+  uitsluitend `match.crowd.frame`. Zie `tests/score_assert.lua` voor de
+  overlappende klokken en `tests/stadium_screen_assert.lua` voor de beelden.
 
 ## Waar komen beslissingen te liggen?
 

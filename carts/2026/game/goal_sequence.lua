@@ -16,7 +16,7 @@ local camera<const> = require('video/goal_camera')
 local begin<const> = function(match)
 	match.net:enter_goal(match.ball)
 	match.flow:transition_to('/goal_celebration')
-	match.cheer=0
+	match.crowd:set_celebrating(true)
 	match.restart={
 		active=false,pending=0,raised=false,barrier=0,row=0,
 		x=0,y=0,spotted=false,partner_ready=false,encore=false,
@@ -64,7 +64,7 @@ end
 -- A dribbled goal must not carry held possession to the centre.
 local spot_ball<const> = function(match)
 	local ball<const> = match.ball
-	match.cheer=-1
+	match.crowd:set_celebrating(false)
 	ball.x,ball.y,ball.z=ball.x&65535,(0xe80<<16)|(ball.y&65535),0
 	ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0
 	ball:drop(match.owner,match.owner)

@@ -29,7 +29,7 @@ end
 local terrace<const> = function(batch,match,pk,height,dx,origin)
 	local dy<const> = dx<<8
 	local v=(512<<16)-1-0xff00-(height-1)*dy
-	local frame<const> = match.crowd_frame
+	local frame<const> = match.crowd.frame
 	local cheer<const> = frame>=4
 	local top<const> = (cheer and 352 or 400)<<16
 	local y=0

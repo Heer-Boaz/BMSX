@@ -16,6 +16,7 @@ local sound<const> = require('game/sound')
 local footballer_actor<const> = require('actors/footballer/footballer')
 local switches<const> = require('game/credit')
 local relations<const> = require('game/relations')
+local crowd<const> = require('components/crowd')
 local field_effects<const> = require('components/field_effects')
 local special<const> = require('game/special_shot')
 local ending_camera<const> = require('game/ending_camera')
@@ -66,11 +67,11 @@ function fixture.register()
 	prefab.define({
 		def_id = 'match',
 		class = fixture,
-		components = {timeline_component.new,field_effects.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera','medal_presenter'})},
+		components = {timeline_component.new,field_effects.new,crowd.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
 			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0,
-			stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,
-			crowd_frame=0, cheer=-1, history=0, skill=0, chroma=0, foot_sound_phase=0,
+			stop_x=0, stop_y=0, scroll_x=0, scroll_y=160,
+			history=0, skill=0, chroma=0, foot_sound_phase=0,
 		},
 	})
 	-- Field order is independent of the World's active-object order. Even
@@ -194,18 +195,7 @@ function fixture.advance(match,keys)
 	end
 	local effects<const> = match.field_effects
 	if effects.used ~= 0 or effects.visible ~= 0 then effects:advance() end
-	-- 72be counts visible game ticks (not presentations); 2c5ce runs
-	-- its own eight-frame program even when the stand leaves the screen.
-	if not match.shootout then
-		if camera.field_edge(match.tracking,match.scroll_y,432)<208 then
-			match.spectators=(match.spectators+1)&31
-			if match.spectators&7==0 and match.cheer<0 then match.crowd_frame=match.spectators>>3 end
-		end
-		if match.cheer>=0 then
-			if match.cheer&7==0 then match.crowd_frame=4+(match.cheer>>3) end
-			match.cheer=(match.cheer+1)&63
-		end
-	end
+	if not match.shootout then match.crowd:advance() end
 	if match.phase==match_phase.full_time then
 		local redraw<const> = finish.advance(match,pressed)
 		match.tick=match.tick+1
