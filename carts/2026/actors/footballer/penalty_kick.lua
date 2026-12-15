@@ -1,4 +1,3 @@
-local clips<const> = require('content/penalty_kick')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
 local rules<const> = require('rules/penalty_kick')
@@ -15,7 +14,7 @@ local strike<const> = function(match)
 	local horizontal<const> = (cmd>>2)&3
 	local target=(~horizontal)&3
 	if target==3 then target=0 end
-	local weak<const> = kick.power<=48
+	local weak<const> = kick.power<=rules.weak_power
 	ball.speed=weak and kick.power or 104
 	ball.heading=direction[horizontal]
 	ball.vz=0x280000
@@ -27,24 +26,17 @@ local strike<const> = function(match)
 	sound.play(cues.kick)
 end
 
--- This is a cabinet role, not necessarily a footballer on the pitch.
--- The match owns one pair of clips, reused across changes of side.
+-- A cabinet role, not necessarily a footballer on the pitch.
 local prepare<const> = function(match,kick)
-	local timelines<const> = match.timelines
-	if not timelines:get('penalty_stance') then
-		timelines:register('penalty_stance',clips.stance)
-		timelines:register('penalty_run',clips.run)
-		match:on({event='penalty_contact',handler=strike})
-	end
 	kick.power,kick.locked=0,false
-	kick.opening=kick.kicks==0 and 173 or 49
+	kick.show_markers=true
 	kick.shooter_kit=kick.taker and kick.taker.captain.kit or kick.side
 	if kick.taker then kick.timer=299
 	else
 		kick.timer=90+(random(match)&63)
 		kick.aim_full=random(match)&63<match.difficulty
 	end
-	kick.stance=timelines:play('penalty_stance')
+	kick.motion=match.timelines:play('penalty_motion')
 end
 
 local meter<const> = function(match,kick)
@@ -67,19 +59,4 @@ local meter<const> = function(match,kick)
 	kick.power=power
 end
 
-local advance<const> = function(match,kick)
-	if kick.stance then
-		if kick.age==0 then return end -- setup already sampled the first pose
-		if kick.age>=kick.opening and not kick.locked then meter(match,kick) end
-		local timelines<const> = match.timelines
-		if timelines:advance('penalty_stance').wrapped and kick.locked then
-			timelines:stop('penalty_stance')
-			kick.stance=nil
-			kick.run=timelines:play('penalty_run')
-		end
-	elseif kick.run and match.timelines:advance('penalty_run').ended then
-		kick.run=nil
-	end
-end
-
-return {prepare=prepare,advance=advance}
+return {prepare=prepare, meter=meter, strike=strike}

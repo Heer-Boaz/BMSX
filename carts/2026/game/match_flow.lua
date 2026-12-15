@@ -8,6 +8,8 @@ local phase<const> = require('rules/match_phase')
 local flags<const> = require('rules/ball_flags')
 local score<const> = require('game/score')
 local discipline<const> = require('game/discipline')
+local penalty_presentation<const> = require('content/penalty_presentation')
+local set_piece<const> = require('game/set_piece_actor')
 local penalties<const> = require('game/penalties')
 local restart<const> = require('game/goal_restart')
 local special<const> = require('game/special_shot')
@@ -113,6 +115,22 @@ local register<const> = function()
 				end,
 				update = function(match)
 					discipline.penalty(match)
+					score.flags(match.score)
+				end,
+			},
+			penalty_kickoff = {
+				tags = {'defer_whistle'},
+				timelines = {
+					penalty_scene = {
+						def = penalty_presentation.kickoff,
+						on_finished = function(match)
+							set_piece.whistle(match)
+							match.referee.busy = false
+						end,
+					},
+				},
+				update = function(match)
+					match.timelines:advance('penalty_scene')
 					score.flags(match.score)
 				end,
 			},

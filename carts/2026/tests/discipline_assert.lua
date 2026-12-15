@@ -19,6 +19,7 @@ local box<const> = function(side,score_goal,expired)
 	m.referee:judge_contact(a,v);assert(m.phase==6)
 	if expired then m.score.minutes,m.score.seconds=0,0 end
 	local entered,verdict,returned=false,0,false
+	local impact,field_return
 	local clock<const> = m.score.fraction
 	for i=1,2400 do
 		local keys=0
@@ -33,7 +34,20 @@ local box<const> = function(side,score_goal,expired)
 			if p.resolved~=0 then verdict=p.resolved end
 		end
 		match.advance(m,keys)
-		if entered and not m.shootout and m.phase~=7 then returned=true;break end
+		if m.shootout and m.shootout.resolved~=0 and not impact then impact=i end
+		if entered and not m.shootout then
+			if not field_return then
+				field_return=i
+				assert(i-impact==(score_goal and 272 or 212))
+			end
+			local elapsed<const> = i-field_return
+			if m.phase~=7 then
+				assert(elapsed==(score_goal and 185 or 0))
+				returned=true
+				break
+			end
+			assert(m.score.caption==(elapsed>=64 and 2 or 0))
+		end
 	end
 	assert(returned and verdict~=0 and m.score.fraction==clock,'single penalty did not return to regulation')
 	assert(m.score.goals[side]==(verdict==3 and 1 or 0) and m.score.goals[1-side]==0)

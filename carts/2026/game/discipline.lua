@@ -7,8 +7,6 @@ local camera<const> = require('video/camera')
 local relations<const> = require('game/relations')
 local geo<const> = require('game/geometry')
 local formation_home<const> = require('game/celebration_motion').home
-local set<const> = require('game/set_piece_actor')
-local slide<const> = require('content/announcements').slide
 local pk<const> = require('game/penalties')
 
 -- 1aec0/1af34: dismissals follow controller fouls, not two yellows
@@ -48,15 +46,6 @@ end
 -- restart, not another shootout attempt or the ordinary goal celebration.
 local penalty<const> = function(match)
 	local restart<const>,ball<const> = match.set_piece,match.ball
-	if restart.kickoff then
-		local n<const> = restart.kickoff
-		if n>=64 and n<185 then
-			match.score.caption=2;match.score.slide=(restart.side==0 and 1 or -1)*slide(n-64)
-		end
-		if n==185 then set.whistle(match);match.referee.busy=false
-		else restart.kickoff=n+1 end
-		return
-	end
 	if not pk.advance(match) then return end
 	local outcome<const> = match.shootout.resolved
 	match.shootout=nil;match.score.caption=0
@@ -69,7 +58,8 @@ local penalty<const> = function(match)
 	ball.flags=ball.flags&0xe400;ball.parked=false
 	if outcome==pk.scored then
 		ball.x,ball.y,ball.z=0,0xe80<<16,0
-		match.scroll_x,match.scroll_y=0,160;tracking.lock=ball;restart.kickoff=1
+		match.scroll_x,match.scroll_y=0,160;tracking.lock=ball
+		match.flow:transition_to('/penalty_kickoff')
 		for i=1,22 do
 			local footballer<const> = match.players[i]
 			if not footballer.is_goalkeeper then

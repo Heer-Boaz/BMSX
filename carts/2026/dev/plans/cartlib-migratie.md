@@ -258,13 +258,18 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   de mixer beheert de stemmen. Een zoneverandering past alleen de gain aan.
   `tests/goal_audio_assert.lua` controleert herstart en onderbreking van
   het applaus via het actieve APU-stemmasker.
-* **Volgende kandidaat: strafschoppen.** De eerste camerabeweging, muziek,
-  stem en het bord staan verdeeld over `game/penalties.lua` en
-  `video/penalties.lua`. Laat de bestaande `penalty_sequence` de presentatie
-  kiezen voor de eerste en volgende pogingen. Houd het meetmoment van
-  de schutter apart: `actors/footballer/penalty_kick.lua` gebruikt dezelfde
-  leeftijd voor het vrijgeven van de meter. Vergelijk een gewone strafschop
-  (45 beurten extra wachttijd), een serie en de wisseling van speelhelft.
+* **Strafschoppen:** `penalty_sequence` kiest de overgang, camerabeweging,
+  richtfase, aanloop, uitslag en beslissing. De wedstrijd hergebruikt
+  `penalty_scene` voor de presentatie en `penalty_motion` voor de gezamenlijke
+  houding en aanloop. De eerste invoer valt op de laatste camerabeurt.
+  De actie neemt de richting pas bij balcontact over. Na een vroege redding
+  loopt de aanloop uit tijdens de reactie van de keeper. Een gewone strafschop
+  keert rechtstreeks terug naar veldspel; alleen na een treffer speelt
+  `match_flow` de aparte aftrap af. De renderer leest de resulterende
+  zichtbaarheid en verschuivingen, niet de leeftijd van een poging.
+  `tests/penalties_assert.lua` vergelijkt de twee openingen en de reeks;
+  `tests/discipline_assert.lua` toetst de terugkeer na een treffer en een
+  misser. `tests/two_ports_assert.lua` wisselt de richting rond balcontact.
 * **Behoud de volgorde op het veld.** Eerdere spelers publiceren hun
   positie voor latere spelers. Een speciaal schot kan de beurt afbreken.
   Laat daarom de wedstrijd de objecten aanroepen. Bij de veldspelers
@@ -361,6 +366,21 @@ betekenis → eigenaar en content → waarneembare proef. Power Goal is alleen
 bewijs voor 2026 waar gelijkwaardigheid is vastgesteld.
 
 ## Regressie en kosten
+
+Controle na de strafschopmigratie, 15 december 2026:
+
+* 208 geslaagde gevallen in 44 carttests, drie identieke PNG's van
+  `shootout_screen` vergeleken met de cart vóór de omzetting (`9da36fc50`).
+  Native bekerproef: 85.819 beurten, zeven zeges, eindcontrole 1231125166.
+* Aparte native audioproef tegenover diezelfde bronstand: start een
+  enkele strafschop voor kant 0 op USA–Frankrijk, per VBlank links
+  vasthouden en schieten vanaf kracht 106. Roep na elke strafschopbeurt
+  de sessie-audio aan; meet de Libretro-stereocallback met `libretro_pcm.gdb`
+  over 960 hostframes. Beide keren een doelpunt, terug op beurt 627.
+  Eerste niet-stille stereoframe 101493 → 101510. De PCM is niet identiek:
+  na uitlijning op de eerste inzet is de genormaliseerde inproductscore
+  0,9685 over beide kanalen. Dit vergelijkt de cart met zichzelf, niet
+  met de kast; het is geen luisterproef.
 
 Nulmeting 13 december 2026, bronstand `3f2a77b56` inclusief de toenmalige
 master `4729f26e8` (uitsluitend meetmetadata):

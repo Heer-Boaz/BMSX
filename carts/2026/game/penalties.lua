@@ -6,17 +6,22 @@ local sample_sequence<const>: *word = apu.sample_sequence
 local music<const> = require('game/music')
 local stands<const> = require('game/stands')
 local library<const> = require('cartlib/fsm/library')
+local rules<const> = require('rules/penalty_kick')
 local series<const> = require('rules/shootout')
+local resting_net<const> = 3
 local missed<const>,scored<const> = 2,3
 local shooter<const> = require('actors/footballer/penalty_kick')
+local motion<const> = require('content/penalty_kick')
+local clips<const> = require('content/penalty_presentation')
 local camera<const> = require('video/camera')
+
 local setup<const> = function(match,shootout)
 	local ball<const> = match.ball
 	ball.x,ball.y,ball.z=0x200<<16,0x1080<<16,0
 	ball.speed,ball.vz,ball.flags,ball.old_speed,ball.vx,ball.vy,ball.spin=0,0,0,-1,0,0,0
 	shootout.side=shootout.single_side or (shootout.first_side~(shootout.kicks&1))
 	shootout.target,shootout.flight_age=-1,-1
-	shootout.resolved=0;shootout.after=0;shootout.net=3;shootout.age=0
+	shootout.resolved=0;shootout.net=resting_net
 	-- 2d3b2 walks each side's paid-port mask on EVERY attempt,
 	-- then exchanges shooter and keeper for the opposite end.
 	local team<const>,opposition<const> = match.teams[shootout.side],match.teams[1-shootout.side]
@@ -38,44 +43,58 @@ local begin<const> = function(match,side)
 		first_port=first.port,paired=top.count==2,versus=bottom.first~=nil}
 	shootout.director=match.state_machines:get_machine('penalty_sequence')
 	match.shootout=shootout;setup(match,shootout)
-	-- 2cee4: only a first regulation kick waits 45 ticks for the field
-	-- transition. A paid series enters with bit 6 set and skips that wait.
-	shootout.age=side and -47 or -2
 	match.state_machines:dispatch('penalty_awarded')
 end
 
--- 2cf20: the first camera cut and every change of ends stop the
--- previous crowd loop one turn before the next pair is shown.
-local change_ends<const> = function(match)
+local advance_scene<const> = function(match)
+	match.timelines:advance('penalty_scene')
+end
+
+-- 2cf20: clear the previous cheer one turn before the next pair appears.
+local silence_cheer<const> = function(match)
+	stands.stop(match,stands.cheer)
+end
+
+local cut<const> = function(match)
+	if match.shootout.kicks~=0 then return end
+	sound.stop_reactions()
+	stands.silence(match)
+	stands.start(match,stands.ambience)
+end
+
+local line_up<const> = function(match)
 	local kick<const> = match.shootout
-	if kick.kicks==0 and kick.age==(kick.single_side and -46 or -1) then
-		sound.stop_reactions()
-		stands.silence(match)
-		stands.start(match,stands.ambience) -- 2c96c / 2ca94
-	end
-	if kick.age==-1 then stands.stop(match,stands.cheer) end
-	if kick.age==0 then
-		if kick.kicks>0 then setup(match,kick) end
+	if kick.kicks==0 then return '/opening' end
+	setup(match,kick)
+	return '/next_pair'
+end
+
+local ready<const> = function(match)
+	match.scroll_y=48
+	shooter.meter(match,match.shootout)
+	return '/aim'
+end
+
+local present_pair<const> = function(match)
+	-- The first meter sample and last camera turn coincide.
+	match.timelines:advance('penalty_scene')
+	match.timelines:advance('penalty_motion')
+end
+
+local aim<const> = function(match)
+	local kick<const> = match.shootout
+	if not kick.locked then shooter.meter(match,kick) end
+	-- Both players finish the current sway before the run-up.
+	if match.timelines:advance('penalty_motion').wrapped and kick.locked then
+		kick.show_markers,kick.show_prompts=false,false
 		return '/attempt'
 	end
+	match.timelines:advance('penalty_scene')
 end
 
 local attempt<const> = function(match)
 	local shootout<const>,ball<const> = match.shootout,match.ball
-	local kick_age<const> = shootout.age
-	if shootout.kicks==0 and kick_age==1 then
-		music.band.start(music.penalty,*sample_sequence) -- 2c9b2 / 2cade
-	end
-	if shootout.kicks==0 and kick_age==69 then sound.play(0x0b) end -- 23ce4 on opening PK banner
-	if shootout.kicks==0 and kick_age>=2 and kick_age<78 then
-		match.tracking.angle=2*(kick_age-1);match.tracking.focal=128+4*(kick_age-1);camera.latch(match.tracking)
-	end
-	if shootout.kicks==0 then
-		if kick_age>=78 and kick_age<126 then match.scroll_y=125-kick_age
-		elseif kick_age>=126 and kick_age<174 then match.scroll_y=kick_age-125 end
-	elseif kick_age>0 and kick_age<=48 then match.scroll_y=kick_age end
-
-	shooter.advance(match,shootout)
+	if shootout.motion.playing then match.timelines:advance('penalty_motion') end
 	if shootout.flight_age<0 then return end
 	local tick<const> = (match.field_clock+match.tick)&65535
 	shootout.goalkeeper:defend_penalty(match,shootout,tick)
@@ -91,7 +110,8 @@ local attempt<const> = function(match)
 		end
 	end
 	shootout.flight_age=shootout.flight_age+1
-	if shootout.resolved~=0 then return '/result' end
+	if shootout.resolved==scored then return '/goal' end
+	if shootout.resolved==missed then return '/miss' end
 end
 
 -- 19552: credit the result once, before the reaction hold. A regulation
@@ -100,8 +120,8 @@ local credit<const> = function(match)
 	local kick<const> = match.shootout
 	local goal<const> = kick.resolved==scored
 	local keeper_pad<const> = kick.goalkeeper.penalty.controller
-	if kick.power<=48 then sound.play(0x3b)
-	elseif (kick.taker and not keeper_pad and not goal) or (keeper_pad and not kick.taker and goal) then sound.play(0x39)
+	if kick.power<=rules.weak_power then sound.play(cues.weak_penalty)
+	elseif (kick.taker and not keeper_pad and not goal) or (keeper_pad and not kick.taker and goal) then sound.play(cues.penalty_setback)
 	else stands.start(match,stands.applause) end
 
 	if not kick.single_side then
@@ -117,50 +137,37 @@ local credit<const> = function(match)
 	end
 end
 
-local follow_through<const> = function(match,kick)
+local follow_through<const> = function(match)
+	local kick<const> = match.shootout
 	-- Finish the follow-through and keeper landing even after a save.
-	shooter.advance(match,kick)
+	if kick.motion.playing then match.timelines:advance('penalty_motion') end
 	kick.goalkeeper:defend_penalty(match,kick,(match.field_clock+match.tick)&65535)
 	kick.flight_age=kick.flight_age+1
-	kick.after=kick.after+1
+	match.timelines:advance('penalty_scene')
 end
 
-local result<const> = function(match)
-	local kick<const> = match.shootout
-	follow_through(match,kick)
-	local goal<const> = kick.resolved==scored
-	if goal and kick.after==60 then kick.net=3 end
-	if kick.single_side then
-		if kick.after==(goal and 61 or 1) then return '/return_to_field' end
-	elseif kick.after==(goal and 241 or 121) then
-		if series.complete(kick) then return '/verdict' end
-		kick.age=-47
-		return '/change_ends'
+-- 2ca30 / 19168: a single penalty returns to regulation, not the series.
+local fade_field<const> = function(match)
+	if match.shootout.single_side then
+		silence_cheer(match)
+		music.band.fade(*sample_sequence)
 	end
 end
 
--- 2ca30 / 19168: no further attempts during regulation.
-local fade_field<const> = function(match)
+local after_attempt<const> = function(match)
 	local kick<const> = match.shootout
-	kick.return_at=kick.after+211
-	stands.stop(match,stands.cheer)
-	music.band.fade(*sample_sequence)
-end
-
-local return_to_field<const> = function(match)
-	local kick<const> = match.shootout
-	follow_through(match,kick)
-	if kick.after==kick.return_at then
+	if kick.single_side then
 		music.band.stop()
 		stands.resume(match)
 		kick.finished=true
 		return '/idle'
 	end
+	if series.complete(kick) then return '/verdict' end
+	return '/change_ends'
 end
 
 local announce<const> = function(match)
 	local kick<const> = match.shootout
-	kick.verdict_age=0
 	if not kick.winning_side then return end
 	for port=0,1 do
 		local pad<const> = match.cup.pads[port]
@@ -169,19 +176,13 @@ local announce<const> = function(match)
 	music.band.fade(*sample_sequence)
 end
 
-local verdict<const> = function(match)
-	local kick<const> = match.shootout
-	kick.verdict_age=kick.verdict_age+1
-	if kick.verdict_age==60 then
-		sound.play(cues.whistle)
-		stands.stop(match,stands.field);stands.stop(match,stands.cheer)
-		if not kick.winning_side then -- 19538: both lose their field records
-			music.band.stop()
-			for port=0,1 do detach(match,match.cup.pads[port]) end
-			return '/leave_series'
-		end
-	elseif kick.verdict_age==112 then
-		music.band.stop()
+local final_whistle<const> = function(match)
+	sound.play(cues.whistle)
+	stands.stop(match,stands.field)
+	silence_cheer(match)
+	if not match.shootout.winning_side then
+		-- 19538: both lose their field records.
+		for port=0,1 do detach(match,match.cup.pads[port]) end
 		return '/leave_series'
 	end
 end
@@ -190,24 +191,86 @@ local register<const> = function()
 	library.register('penalty_sequence',{
 		initial='idle',
 		on={penalty_awarded='/change_ends'},
+		timelines={penalty_motion={def=motion.stance,autoplay=false}},
 		states={
 			idle={},
-			change_ends={update=change_ends},
-			attempt={update=attempt},
-			result={entering_state=credit,update=result},
-			return_to_field={entering_state=fade_field,update=return_to_field},
-			verdict={entering_state=announce,update=verdict},
-			leave_series={update=function(match)
-				match.shootout.finished=true
-				return '/idle'
-			end},
+			change_ends={
+				timelines={penalty_scene={
+					def=clips.change_ends, on_finished=line_up,
+					play_options=function(match)
+						local kick<const> = match.shootout
+						if kick.kicks==0 and not kick.single_side then return clips.paid_entry end
+					end,
+				}},
+				listen={penalty_cut=cut,silence_cheer=silence_cheer},
+				update=advance_scene,
+			},
+			opening={
+				timelines={penalty_scene={def=clips.opening,on_finished=ready}},
+				listen={
+					penalty_music=function() music.band.start(music.penalty,*sample_sequence) end,
+					penalty_voice=function() sound.play(cues.penalty) end,
+				},
+				update=present_pair,
+			},
+			next_pair={
+				timelines={penalty_scene={def=clips.next_pair,on_finished=ready}},
+				update=present_pair,
+			},
+			aim={
+				timelines={penalty_scene={def=clips.prompts}},
+				update=aim,
+			},
+			attempt={
+				-- The follow-through can outlast the ball flight.
+				timelines={penalty_motion={def=motion.run,stop_on_exit=false}},
+				listen={penalty_contact=shooter.strike},
+				update=attempt,
+			},
+			goal={
+				entering_state=credit,
+				timelines={penalty_scene={
+					def=clips.goal, on_finished=after_attempt,
+					play_options=function(match)
+						if not match.shootout.single_side then return clips.series_goal end
+					end,
+				}},
+				listen={
+					release_penalty_net=function(match) match.shootout.net=resting_net end,
+					penalty_fade=fade_field,
+				},
+				update=follow_through,
+			},
+			miss={
+				entering_state=credit,
+				timelines={penalty_scene={
+					def=clips.miss, on_finished=after_attempt,
+					play_options=function(match)
+						if not match.shootout.single_side then return clips.series_miss end
+					end,
+				}},
+				listen={penalty_fade=fade_field},
+				update=follow_through,
+			},
+			verdict={
+				entering_state=announce,
+				timelines={penalty_scene={def=clips.verdict,on_finished='/leave_series'}},
+				listen={penalty_whistle=final_whistle},
+				update=advance_scene,
+			},
+			leave_series={
+				entering_state=function() music.band.stop() end,
+				update=function(match)
+					match.shootout.finished=true
+					return '/idle'
+				end,
+			},
 		},
 	})
 end
 
 local advance<const> = function(match)
 	local kick<const> = match.shootout
-	kick.age=kick.age+1
 	kick.director:update()
 	return kick.finished
 end

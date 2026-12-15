@@ -4,6 +4,7 @@ local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local penalties<const> = require('game/penalties')
+local slide<const> = require('content/announcements').slide
 local series<const> = require('rules/shootout')
 local finish<const> = require('game/full_time')
 -- 2ccb0: table addressed by completed kicks 6..10 and signed score difference.
@@ -33,7 +34,7 @@ local route<const> = function(played)
 		if played then
 			if p.kicks&1==0 then
 				keys=1
-				if p.stance and p.power==108 then keys=17 end
+				if not p.locked and p.power==108 then keys=17 end
 			elseif m.ball.vx~=0 then keys=m.ball.vx>0 and 4 or 8 end
 		end
 		local before<const>,prior<const> = p.kicks,p.resolved
@@ -55,7 +56,38 @@ local route<const> = function(played)
 	end
 	error('shootout never returned')
 end
+-- The paid series cuts directly to the first pair. A foul in the box
+-- keeps the field transition, but must not consume any meter samples.
+local first_pair<const> = function(side, transition)
+	local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	local music_at, voice_at, turn
+	field:on({event='penalty_music',handler=function() music_at=turn end})
+	field:on({event='penalty_voice',handler=function() voice_at=turn end})
+	penalties.begin(field,side)
+	local kick<const> = field.shootout
+	for tick=1,transition+233 do
+		turn=tick
+		penalties.advance(field)
+		local age<const> = tick-transition
+		if age>=31 and age<152 then
+			assert(kick.penalty_slide==(side==0 and 1 or -1)*slide(age-31))
+		else assert(not kick.penalty_slide) end
+		assert((not not kick.show_board)==(not side and age>=77))
+		if age>=2 and age<78 then
+			assert(field.tracking.angle==2*(age-1) and field.tracking.focal==128+4*(age-1))
+		elseif age>=78 and age<=173 then
+			assert(field.scroll_y==math.abs(125-age))
+		end
+		if age<173 then assert(kick.power==0)
+		elseif age==173 then assert(kick.power==2) end
+		assert((not not kick.show_prompts)==(age>=188 and age<233))
+	end
+	assert(music_at==transition+1 and voice_at==transition+69)
+end
+
 return {kind='unit',tests={
+	paid_opening=function() first_pair(nil,2) end,
+	regulation_opening=function() first_pair(0,47) end,
 	cpu_wins_after_six=function() route(false) end,
 	shoot_and_save_to_qualify=function() route(true) end,
 	two_humans_draw_then_only_right_pays=function()
@@ -95,9 +127,11 @@ return {kind='unit',tests={
 		local p<const> = m.shootout
 		for tick=1,800 do
 			penalties.advance(m)
-			if p.after==120 then break end
+			if p.resolved~=0 then break end
 		end
-		assert(p.resolved==2 and p.after==120)
+		assert(p.resolved==2)
+		for tick=1,120 do penalties.advance(m) end
+		assert(p.kicks==0)
 		p.kicks=9;p.first_goals=2;p.second_goals=2
 		penalties.advance(m)
 		assert(p.kicks==10 and p.first_goals==0 and p.second_goals==0 and not p.finished)
@@ -106,8 +140,8 @@ return {kind='unit',tests={
 			assert(p.resolved==2)
 		end
 		penalties.advance(m)
-		assert(p.resolved==0 and p.age==0)
-		assert(p.taker==m.cup.pads[0] and not p.goalkeeper.penalty.controller and p.stance)
+		assert(p.resolved==0 and p.power==0 and m.scroll_y==0)
+		assert(p.taker==m.cup.pads[0] and not p.goalkeeper.penalty.controller and p.show_markers)
 	end,
 	original_decisions_for_either_starting_side=function()
 		for first=0,1 do

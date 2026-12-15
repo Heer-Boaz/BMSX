@@ -9,7 +9,7 @@ return {kind='integration',tests={
 		t:press('Digit5',3);t:press('Digit1',3)
 		t:wait_until('PK selection',function() return m.result.choice==0 and m.result.age>=18 end,90)
 		t:press('KeyX',3)
-		t:wait_until('P1 shooter, CPU in goal',function() return m.shootout and m.shootout.age>=186 end,650)
+		t:wait_until('P1 shooter, CPU in goal',function() return m.shootout and m.shootout.power>=28 end,650)
 		t:capture('P1 kick and live strength meter')
 		t:down('ArrowLeft');t:down('ArrowUp')
 		t:press('KeyX',4)
@@ -17,7 +17,7 @@ return {kind='integration',tests={
 		assert(m.ball.heading==0xcc and m.shootout.target==5)
 		t:capture('high shot to the side')
 		t:up('ArrowLeft');t:up('ArrowUp')
-		t:wait_until('opposition kicks',function() return m.shootout.kicks==1 and m.shootout.age==60 end,750)
+		t:wait_until('opposition kicks',function() return m.shootout.kicks==1 and m.shootout.power==24 end,750)
 		t:capture('P1 defending and first attempt recorded')
 		assert(m.shootout.marks[0]~=nil and m.shootout.marks[1]==nil)
 	end,
