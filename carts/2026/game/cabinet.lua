@@ -69,7 +69,8 @@ function cabinet.register()
 		start_cup = {
 			entering_state = function(self)
 				local season<const>, opponent<const> = selection.draw_field(self)
-				self.ports, self.sparks = nil, nil
+				self.selection:dispose()
+				self.selection, self.ports, self.sparks = nil, nil, nil
 				open_field(self, season, opponent, 1, rules.opening_level, 0)
 				return '/playing'
 			end,

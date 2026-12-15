@@ -3,13 +3,12 @@ local images<const> = require('video/illustrations')
 local board<const> = require('content/selection')
 local faces<const> = require('content/portraits')
 local art<const> = require('video/indexed')
-local select<const> = require('game/selection')
 local gp0<const> = require('cartlib/gx/gp0')
-local data<const>: *u8 = select.world
-local movement<const>: *u8 = data+82
-local glint<const>: *u8 = data+94
-local burst_zoom<const>: *u8 = glint+16
-local burst_pose<const>: *u8 = burst_zoom+39
+local motion<const> = require('content/selection_cursor')
+local countries<const>: *u8 = motion.countries
+local glint<const>: *u8 = motion.glint
+local burst_zoom<const>: *u8 = motion.burst_zoom
+local burst_pose<const>: *u8 = motion.burst_pose
 
 -- 1d216 anchors PF zoom/scroll at the centre of the 320x224 active area.
 local frame<const> = function(batch,id,x,y,w,h,unit,flip,clut)
@@ -25,9 +24,9 @@ local count<const> = function(batch,cabinet,y,unit)
 	frame(batch,board.countdown[n%10],160,y+176,16,32,unit,0)
 end
 
-local empty<const> = function(batch,cabinet,p,port)
+local empty<const> = function(batch,cabinet,seat,port)
 	local x<const> = port*256
-	if p.blink>=48 then
+	if seat.blink>=48 then
 		images.panel(batch,rom.image_prompt_credit_addr,x,168,56,8,0)
 		images.panel(batch,board.credits[cabinet.credits],x+56,168,8,8,0)
 	elseif cabinet.director.current_id~='members' then
@@ -47,15 +46,15 @@ end
 -- scrolls from the row of members to the national flags.
 local portraits<const> = function(batch,cabinet,unit,dy)
 	for port=0,1 do
-		local p<const> = cabinet.ports[port]
-		if p.paid then
-			local chosen<const> = p.member>=0
-			local member<const> = chosen and p.member or p.cursor
+		local seat<const> = cabinet.ports[port]
+		if seat.paid then
+			local chosen<const> = seat.member>=0
+			local member<const> = chosen and seat.member or seat.cursor
 			local graphic<const> = (chosen and faces.chosen or faces.preview)[member]
 			local clut
 			if chosen then
-				local kit<const> = (cabinet.director.current_id=='members' or cabinet.director.current_id=='change_board') and 40+member or data[p.cursor]
-				art.select_colors(port,member,p.dye,kit)
+				local kit<const> = (cabinet.director.current_id=='members' or cabinet.director.current_id=='change_board') and 40+member or countries[seat.cursor]
+				art.select_colors(port,member,seat.dye,kit)
 				clut=art.banks[port==0 and 0x10f or 0x166]
 			end
 			frame(batch,graphic,320*port,128+dy,64,96,unit,port,clut)
@@ -69,15 +68,9 @@ local people<const> = function(batch,cabinet,dy,unit)
 	if cabinet.director.current_id=='opening' then return end
 	for n=0,1 do
 		local i<const> = (n+cabinet.tick)&1
-		local p<const> = cabinet.ports[i]
-		if p.paid then
-			local x=48+32*p.cursor
-			if p.member<0 and p.dx~=0 and p.wait>0 and p.wait<=6 then
-				x=x-p.dx*movement[p.wait-1]
-				if p.cursor==0 and p.dx==1 and p.wait>4 then x=x+256
-				elseif p.cursor==7 and p.dx==-1 and p.wait>4 then x=x-256 end
-			end
-			images.panel(batch,board.members[i],x-16,96+dy,32,48,0)
+		local seat<const> = cabinet.ports[i]
+		if seat.paid then
+			images.panel(batch,board.members[i],seat.cursor_x-16,96+dy,32,48,0)
 		end
 	end
 	count(batch,cabinet,dy,unit)
@@ -85,32 +78,28 @@ end
 
 local flags<const> = function(batch,cabinet,dy,unit)
 	frame(batch,rom.image_select_teams_addr,64,32+dy,192,16,unit,0)
-	local a<const>,b<const> = cabinet.ports[0],cabinet.ports[1]
+	local left<const>,right<const> = cabinet.ports[0],cabinet.ports[1]
 	for i=0,29 do
-		local id<const> = data[i]
+		local id<const> = countries[i]
 		local flash=23
-		if a.country==id then flash=a.flash end
-		if b.country==id then flash=math.min(flash,b.flash) end
+		if left.country==id then flash=left.flash end
+		if right.country==id then flash=math.min(flash,right.flash) end
 		local fade
 		if flash~=23 then fade=art.banks[0x17a+(22-flash)//2] end
 		frame(batch,board.flags[id],64+32*(i%6),56+24*(i//6)+dy,32,32,unit,0,fade)
 	end
 	if cabinet.director.current_id=='change_board' then return end
 	if cabinet.director.current_id=='exit_zoom' then count(batch,cabinet,dy,unit);return end
-	local together<const> = a.paid and b.paid and a.cursor==b.cursor and a.wait==0 and b.wait==0
+	local together<const> = left.paid and right.paid and left.cursor==right.cursor
+		and left.director.current_id~='flag_step' and right.director.current_id~='flag_step'
 	for port=0,1 do
-		local p<const> = cabinet.ports[port]
-		if p.paid then
-			local i<const> = p.cursor
-			local x,y=80+32*(i%6),68+24*(i//6)+dy
-			local moving<const> = p.wait>3 and p.wait<=9 and (p.dx~=0 or p.dy~=0)
-			if moving then
-				local n<const> = p.wait-4
-				x=x-p.dx*movement[n];y=y-p.dy*movement[6+n]
-			end
+		local seat<const> = cabinet.ports[port]
+		if seat.paid then
+			local i<const> = seat.cursor
+			local x<const>, y<const> = seat.cursor_x, seat.cursor_y + dy
 			local cursors<const> = together and board.paired or board.cursors
 			images.panel(batch,cursors[port],x-24,y-16,48,32,0)
-			if not moving then images.panel(batch,board.names[data[i]],x-8,y,32,8,0) end
+			if not seat.moving then images.panel(batch,board.names[countries[i]],x-8,y,32,8,0) end
 		end
 	end
 	count(batch,cabinet,dy,unit)
@@ -137,9 +126,9 @@ local draw<const> = function(batch,cabinet)
 		elseif shift>288 then flags(batch,cabinet,512-shift,unit) end
 	end
 	for port=0,1 do
-		local p<const> = cabinet.ports[port]
+		local seat<const> = cabinet.ports[port]
 		if not exit then
-			if not p.paid then empty(batch,cabinet,p,port)
+			if not seat.paid then empty(batch,cabinet,seat,port)
 			elseif scene~='change_board' then images.panel(batch,board.seats[port],16+256*port,208,32,16,0) end
 		end
 		local s<const> = cabinet.sparks[port]
@@ -150,9 +139,9 @@ local draw<const> = function(batch,cabinet)
 			local y<const> = s.y-(scene=='change_board' and shift or 0)
 			images.panel(batch,board.sparks[glint[step]],s.x-radius,y-radius,radius*2,radius*2,0)
 		end
-		if p.sequence>=0 and (scene=='members' or scene=='change_board') then
+		if seat.member>=0 and (scene=='members' or scene=='change_board') then
 			for i=0,1 do
-				local b<const> = p.bursts[i];local left<const> = b.until_tick-cabinet.tick-1
+				local b<const> = seat.bursts[i];local left<const> = b.until_tick-cabinet.tick-1
 				if left>=0 then
 					local zoom<const> = 256-burst_zoom[left]
 					local lo<const>,size<const> = -zoom//16,zoom//16-(-zoom//16)

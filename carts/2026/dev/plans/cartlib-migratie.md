@@ -229,6 +229,16 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   tegenstander, veldkleur en toevalsstand. De kast draagt de 16-bits klok,
   credits en laatst gelezen knoppen over. `tests/cup_assert.lua` toetst
   ook een muntcontact dat tijdens de wissel gesloten blijft.
+* **Selectiescherm:** de kast maakt voor de twee borden één tijdelijke
+  scène met twee `actors/selection_station.lua`-objecten. De kast verdeelt
+  credits in poortvolgorde en beheert de gedeelde aftelklok. Elke poort
+  bestuurt één eigen FSM en één herbruikbaar Timeline-kanaal voor de cursor,
+  de bevestiging en de vlag. `content/selection_cursor.lua` zet de
+  bursttabellen bij het laden om in eventsporen. Een vonk kan doorlopen
+  nadat de volgende is begonnen; daarvoor heeft elke poort twee vaste
+  plaatsen. De keuze gaat vóór het sluiten van de scène over naar de beker.
+  `tests/selection_assert.lua` controleert onder meer overlappende vonken
+  en het onderscheid tussen een stilstaande en een vrijgegeven vlagcursor.
 
 ## Waar komen beslissingen te liggen?
 
