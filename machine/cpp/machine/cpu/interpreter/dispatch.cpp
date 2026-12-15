@@ -365,14 +365,12 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// before an ARM handoff. Observed words require the published path.
 #ifdef BMSX_ARM32_DISPATCH
 	constexpr bool PortableTransfers = false;
-	// An observed word enters the full handler, not the continuation
-	// of a native probe. Hash stores carry their node index in r10.
+	// An observed ITERN still needs to place the iterator call.
 #define ARM_HANDOFF (!Instrumented && !SCALAR_EXIT_REQUESTED)
 #else
 	constexpr bool PortableTransfers = !Instrumented;
 #define ARM_HANDOFF false
 #endif
-	i32 probedSlot = TABLE_HASH_UNPROBED;
 	ExecutionHookBinding hookBinding;
 	if constexpr (Instrumented) {
 		hookBinding = m_executionHookBinding;
@@ -663,7 +661,6 @@ dispatch_word: __attribute__((unused));
 				}
 				ip = window.next;
 				budget = window.remaining;
-				probedSlot = window.probedSlot;
 				// vm_resume can change the active thread. Its RAM code retains
 				// the selected bank; ROM transfers select their own.
 				thread = window.thread;

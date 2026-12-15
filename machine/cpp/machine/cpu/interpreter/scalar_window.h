@@ -43,7 +43,7 @@ struct CPU::ScalarWindow {
 
 	const u32* next;
 	int remaining;
-	i32 probedSlot;
+	Value tmpkey;
 	u32 dispatch(int budget, const u32* ip, const void* const* row) asm("bmsx_vm_arm");
 	static bool growStack(ScalarWindow& window, u32 extent, u32 word);
 	void bindThread(Thread& active);

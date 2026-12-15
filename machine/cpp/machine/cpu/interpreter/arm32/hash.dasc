@@ -8,7 +8,6 @@
 |  bne hash
 |  mov CARG2, CARG1
 |.else
-|  mvn RA, #hash_unprobed
 |  b ->done
 |.endif
 |.endmacro
@@ -131,7 +130,7 @@
 |// Keep the probed node for insertion or revival. In particular,
 |// a non-string key cannot invalidate the metamethod cache.
 |  cmp CARG4, #0
-|  beq ->done
+|  beq ->vmeta_tset
 |  cmp RB, #set_index_k
 |  cmpne RB, #set_immediate_k
 |  beq ->SETFIELDK_value
@@ -147,7 +146,7 @@
 |  cmp RB, #next_builtin
 |  beq ->next_position
 |  cmp CARG4, #0
-|  beq ->done
+|  beq ->fff_fallback
 |  ldrd CARG3, [CARG2, #24]
 |  cmp CARG4, #0
 |  beq ->remove_field

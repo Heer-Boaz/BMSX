@@ -21,6 +21,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	// Dynamic and sparse keys join the corresponding hash handlers.
 	static_assert(BC_CYCLES[u8(Bc::GETI)] == BC_CYCLES[u8(Bc::GETT)]);
 	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::GETFIELD)]);
+	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::SELF)]);
 	static_assert(BC_CYCLES[u8(Bc::SETI)] == BC_CYCLES[u8(Bc::SETT)]);
 	static_assert(BC_CYCLES[u8(Bc::SETIK)] == BC_CYCLES[u8(Bc::SETTK)]);
 	static_assert(BC_CYCLES[u8(Bc::SETT)] == BC_CYCLES[u8(Bc::SETFIELD)]);
@@ -32,7 +33,7 @@ void CPU::ScalarWindow::emitOffsets() {
 #define FIELD(name) EQU(run_##name, offsetof(ScalarWindow, name))
 	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
 	EQU(run_base, offsetof(ScalarWindow, regs) + ValueSpan::slotsOffset());
-	FIELD(code); FIELD(next); FIELD(remaining); FIELD(probedSlot);
+	FIELD(code); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings); FIELD(lookup);
 	static_assert(offsetof(TableLookupResult, value) == 0);
 	EQU(lookup_status, offsetof(ScalarWindow, lookup) + offsetof(TableLookupResult, status));
@@ -120,10 +121,11 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(get_index, u8(Bc::GETT));
 	EQU(get_immediate, u8(Bc::GETI));
 	EQU(get_self, u8(Bc::SELF));
+	EQU(set_index, u8(Bc::SETT));
+	EQU(set_immediate, u8(Bc::SETI));
 	EQU(set_field_k, u8(Bc::SETFIELDK));
 	EQU(set_index_k, u8(Bc::SETTK));
 	EQU(set_immediate_k, u8(Bc::SETIK));
-	EQU(hash_unprobed, ~TABLE_HASH_UNPROBED);
 	EQU(hash_rot, 32 - TABLE_HASH_ROTATE);
 	EQU(hash_shift, TABLE_HASH_SHIFT);
 	EQU(ref_rot1, 32 - TABLE_REF_ROT1);
@@ -208,6 +210,8 @@ void CPU::ScalarWindow::emitOffsets() {
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
 	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));
 	asm volatile("|.define tab_len, %c0" :: "X" (&TableRecord::length));
+	asm volatile("|.define call_index, %c0" :: "X" (&CPU::finishTableRead));
+	asm volatile("|.define meta_tset, %c0" :: "X" (&CPU::storeTableIndex));
 	asm volatile("|.define finish_index, %c0" :: "X" (&TableRecord::finishIndex));
 	asm volatile("|.define new_key, %c0" :: "X" (&TableRecord::newKey));
 }

@@ -68,11 +68,15 @@ bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value 
 	} else throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
 
-void CPU::finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result) {
+void CPU::finishTableRead(CPU& cpu, int destination, const Value& key, const TableLookupResult& result) {
 	if (result.status == TableLookupStatus::NonTable) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
 	if (result.status == TableLookupStatus::ChainExhausted) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	const std::array args{valueTable(result.receiver), key};
-	if (invokeImplicit(frame, CallResultPlacement::single(destination), result.value, args)) finishConcatReturns();
+#ifdef BMSX_ARM32_DISPATCH
+	if (cpu.m_armWindow) cpu.fixArmStack();
+#endif
+	if (cpu.invokeImplicit(*cpu.m_activeThread->currentFrame, CallResultPlacement::single(destination), result.value, args))
+		cpu.finishConcatReturns();
 }
 
 void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
@@ -93,19 +97,23 @@ namespace {
 }
 } // namespace
 
-bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value, i32 ownSlot) {
+bool CPU::storeTableIndex(CPU& cpu, const Value& base, const Value& key, const Value& value, i32 ownSlot) {
 	if (!valueIsTable(base)) throwNonTableStore(base);
 	TableLookupResult result;
-	TableRecord(m_heap, valuePayload(base)).resolveAssignment(key, result, ownSlot);
+	TableRecord(cpu.m_heap, valuePayload(base)).resolveAssignment(key, result, ownSlot);
 	switch (result.status) {
 	case TableLookupStatus::Store:
-		TableRecord(m_heap, result.receiver).set(key, value, result.slot);
+		TableRecord(cpu.m_heap, result.receiver).set(key, value, result.slot);
 		return false;
 	case TableLookupStatus::ChainExhausted: throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	case TableLookupStatus::NonTable: throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	case TableLookupStatus::Invoke: {
 		const std::array args{valueTable(result.receiver), key, value};
-		if (invokeImplicit(frame, CallResultPlacement::discard(), result.value, args)) finishConcatReturns();
+#ifdef BMSX_ARM32_DISPATCH
+		if (cpu.m_armWindow) cpu.fixArmStack();
+#endif
+		if (cpu.invokeImplicit(*cpu.m_activeThread->currentFrame, CallResultPlacement::discard(), result.value, args))
+			cpu.finishConcatReturns();
 		return true;
 	}
 	case TableLookupStatus::Resolved: BMSX_UNREACHABLE();

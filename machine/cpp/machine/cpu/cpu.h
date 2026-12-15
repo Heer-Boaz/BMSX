@@ -387,9 +387,9 @@ private:
 	void invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
 		int continuation);
 	bool invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
-	void finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
+	static void finishTableRead(CPU& cpu, int destination, const Value& key, const TableLookupResult& result);
 	void executeSetList(CallFrame& frame, int table, u32 offset);
-	bool storeTableIndex(CallFrame&, Value base, Value key, Value value, i32 ownSlot);
+	static bool storeTableIndex(CPU& cpu, const Value& base, const Value& key, const Value& value, i32 ownSlot);
 	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);
 	void executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]);
 	bool executeLength(CallFrame& frame, int destination, Value operand);

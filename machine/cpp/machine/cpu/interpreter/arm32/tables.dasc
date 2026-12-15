@@ -187,11 +187,9 @@
 |
 |->vmeta_tgets:
 |  ldr INS, [PC, #-4]
-|// vm_arm.dasc vmeta_tget{v,s,b}. BASE, PC and RA are callee-saved;
-|// keep INS in RC across the call. finishIndex neither allocates
-|// nor enters guest code. Only a call or fault publishes the frame.
+|// vm_arm.dasc vmeta_tget{v,s,b}. finishIndex follows __index up
+|// to a value, a call or a fault. Only a call/fault publishes BASE.
 |->vmeta_tget:
-|  mov RC, INS
 |  lsr CARG2, INS, #24
 |  add CARG2, BASE, CARG2, lsl #3
 |  ubfx CARG3, INS, #16, #7
@@ -205,23 +203,39 @@
 |  add CARG3, CARG1, CARG3, lsl #3
 |  b >2
 |1:
-|// Like TMPD: the immediate key is consumed before the result.
 |  mov CARG1, #tag_int
-|  str CARG3, [CARG4]
-|  str CARG1, [CARG4, #4]
-|  mov CARG3, CARG4
+|  str CARG3, [LREG, #run_tmpkey]
+|  str CARG1, [LREG, #(run_tmpkey+4)]
+|  add CARG3, LREG, #run_tmpkey
 |2:
+|  mov RC, CARG3
 |  ldr CARG1, [LREG, #run_heap]
 |  bl extern finish_index
-|  mov INS, RC
+|  ldrb RB, [PC, #-4]
 |  ldr CARG1, [LREG, #lookup_status]
 |  cmp CARG1, #lookup_resolved
-|  bne ->done
+|  bne >3
 |  ldrd CARG3, [LREG, #run_lookup]
-|  uxtb RB, INS
 |  cmp RB, #get_self
 |  beq ->SELF_place
 |  b ->GETFIELD_place
+|3:
+|  cmp RB, #get_self
+|  bne >4
+|  ldrb RB, [PC, #-1]
+|  lsl RB, RB, #3
+|  ldrd CARG12, [BASE, RB]
+|  add RB, BASE, RA, lsl #3
+|  strd CARG12, [RB, #8]
+|4:
+|  ldr CARG1, [LREG, #run_cpu]
+|  mov CARG2, RA
+|  mov CARG3, RC
+|  add CARG4, LREG, #run_lookup
+|  sub BUDGET, BUDGET, #cost_GETT
+|  save_vm
+|  bl extern call_index
+|  b ->vm_leave
 |
 |// Static tables have no metatable. Values and nodes follow the
 |// record header in ROM; there is no RAM table or lookup cache.
@@ -289,7 +303,7 @@
 |  ldrd CARG12, [BASE, RB]
 |   ldrd CARG34, [BASE, RC]
 |    ldr RB, [LREG, #run_ram]
-|  checktab CARG2, ->done
+|  checktab CARG2, ->vmeta_tset
 |  ubfx CARG1, CARG1, #2, #19
 |   mov CARG2, CARG3
 |  add RC, RB, CARG1, lsl #2
@@ -303,7 +317,7 @@
 |  lsl RB, RA, #3
 |  ldrd CARG12, [BASE, RB]
 |   ldr RB, [LREG, #run_ram]
-|  checktab CARG2, ->done
+|  checktab CARG2, ->vmeta_tset
 |  ubfx CARG1, CARG1, #2, #19
 |   lsr CARG2, INS, #24
 |  add RC, RB, CARG1, lsl #2
@@ -332,7 +346,7 @@
 |  private_write
 |  ins_next cost_..variable
 |5:
-|  check_method RC, CARG2, mm_newindex, ->done
+|  check_method RC, CARG2, mm_newindex, ->vmeta_tset
 |  b <3
 |
 |=>BC_..field:
@@ -341,7 +355,7 @@
 |  ldrd CARG12, [BASE, RB]
 |   lsr RC, INS, #24
 |    ldr RB, [LREG, #run_ram]
-|  checktab CARG2, ->done
+|  checktab CARG2, ->vmeta_tset
 |  ubfx CARG1, CARG1, #2, #19
 |   ldr CARG2, [CARG3, RC, lsl #3]
 |  add RC, RB, CARG1, lsl #2
@@ -375,7 +389,7 @@
 |  b ->new_valid
 |->insert_key:
 |  cmp CARG4, #0
-|  beq ->done
+|  beq ->vmeta_store
 |  cmp CARG4, #tag_true
 |  movls CARG2, #0
 |  cmp CARG4, #tag_float
@@ -383,12 +397,12 @@
 |// NaN is an invalid assignment key, even for a nil value.
 |  lsl CARG1, CARG2, #1
 |  cmp CARG1, #0xff000000
-|  bhi ->done
+|  bhi ->vmeta_store
 |->new_valid:
 |  uxtb RB, INS
 |  cmp RB, #op_call
 |  beq ->new_raw
-|  check_method RC, CARG1, mm_newindex, ->done
+|  check_method RC, CARG1, mm_newindex, ->vmeta_tset
 |  mov CARG3, CARG2
 |  uxtb RB, INS
 |  cmp RB, #set_field_k
@@ -437,20 +451,20 @@
 |// BC_TSETS label 4: a removed or template key becomes live
 |// again. The key itself needs the barrier even for a scalar value.
 |->revive_field:
-|  check_method RC, CARG2, mm_newindex, ->done
+|  check_method RC, CARG2, mm_newindex, ->vmeta_tset
 |->revive_raw:
 |  cmp CARG4, #0
 |  beq ->field_done
 |  ldrb CARG2, [RC, #gc_color]
 |  cmp CARG2, #gc_black
 |  bne >1
-|  barrierback RC, CARG2, RB, field
+|  barrierback RC, CARG2, RB, field, ->vmeta_store
 |  b >2
 |1:
 |  ldrb CARG2, [RC, #tab_nomm]
 |  cmp CARG2, #0
 |  beq ->field_store
-|  unwatched RC, CARG2, RB
+|  unwatched RC, CARG2, RB, ->vmeta_store
 |2:
 |  mov CARG2, #0
 |  strb CARG2, [RC, #tab_nomm]
@@ -458,7 +472,7 @@
 |
 |->remove_field:
 |// Retire only the value tag. next still needs the old key.
-|  unwatched CARG1, CARG2, RB
+|  unwatched CARG1, CARG2, RB, ->vmeta_store
 |  strb CARG4, [CARG1, #4]
 |  b ->field_done
 |
@@ -469,7 +483,7 @@
 |  beq ->field_store
 |  cmp CARG4, #tag_buffer
 |  bhi ->field_store
-|  barrierback RC, CARG2, RB, field
+|  barrierback RC, CARG2, RB, field, ->vmeta_store
 |->field_store:
 |  strd CARG3, [CARG1]
 |  private_write
@@ -478,6 +492,46 @@
 |  cmp RB, #op_call
 |  beq ->raw_stored
 |  ins_next cost_SETT
+|
+|// vm_arm.dasc vmeta_tset{v,s,b}. Pass the already probed hash
+|// slot in ARG5. A forwarded store can finish without a frame change.
+|->vmeta_store:
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq ->fff_fallback
+|->vmeta_tset:
+|  str RA, [sp]
+|  decode_RA RA, INS
+|  add CARG2, BASE, RA, lsl #3
+|  uxtb RB, INS
+|  lsr CARG3, INS, #24
+|  cmp RB, #set_immediate
+|  cmpne RB, #set_immediate_k
+|  beq >1
+|  cmp RB, #set_index
+|  cmpne RB, #set_index_k
+|  moveq CARG1, BASE
+|  ldrne CARG1, [PROTO, #code_k]
+|  add CARG3, CARG1, CARG3, lsl #3
+|  b >2
+|1:
+|  mov CARG1, #tag_int
+|  str CARG3, [LREG, #run_tmpkey]
+|  str CARG1, [LREG, #(run_tmpkey+4)]
+|  add CARG3, LREG, #run_tmpkey
+|2:
+|  cmp RB, #set_field_k
+|  cmpne RB, #set_index_k
+|  cmpne RB, #set_immediate_k
+|  ldreq CARG1, [PROTO, #code_k]
+|  movne CARG1, BASE
+|  ubfx CARG4, INS, #16, #7
+|  add CARG4, CARG1, CARG4, lsl #3
+|  ldr CARG1, [LREG, #run_cpu]
+|  sub BUDGET, BUDGET, #cost_SETT
+|  save_vm
+|  bl extern meta_tset
+|  resume_vm
 |
 |// BC_TSETM: copy the open results without consuming MULTRES.
 |// Resize, barrierback and bulk rewind tracking must see the
@@ -505,7 +559,7 @@
 |  bne ->done
 |  cmp CARG2, #gc_black
 |  bne >3
-|  barrierback CARG1, CARG2, CARG3, list
+|  barrierback CARG1, CARG2, CARG3, list, ->done
 |3:
 |  ldr CARG2, [CARG1, #tab_values]
 |  ubfx CARG2, CARG2, #2, #19

@@ -178,27 +178,27 @@
 |.endmacro
 |
 |// Record-port stores to watched pages need bus invalidation.
-|.macro unwatched, record, mark, tmp
+|.macro unwatched, record, mark, tmp, slow
 |  ldr tmp, [LREG, #run_watches]
 |  ldr mark, [LREG, #run_ram]
 |  sub mark, record, mark
 |  lsr mark, mark, #page_shift
 |  ldr mark, [tmp, mark, lsl #2]
 |  cmp mark, #0
-|  bne ->done
+|  bne slow
 |.endmacro
 |
 |// vm_arm.dasc barrierback. Black to gray, link onto grayagain.
 |// Both metadata pages must be writable without the bus invalidation
 |// path. Keep the original guest reference, not the host pointer.
-|.macro barrierback, tab, mark, tmp, owner
-|  unwatched tab, mark, tmp
+|.macro barrierback, tab, mark, tmp, owner, slow
+|  unwatched tab, mark, tmp, slow
 |  ldr mark, [LREG, #run_gcControl]
 |  add mark, mark, #gc_changed
 |  lsr mark, mark, #page_shift
 |  ldr mark, [tmp, mark, lsl #2]
 |  cmp mark, #0
-|  bne ->done
+|  bne slow
 |  ldr tmp, [LREG, #run_gcControl]
 |  ldr mark, [LREG, #run_ram]
 |  add tmp, mark, tmp
@@ -208,7 +208,7 @@
 |  cmp mark, #mark_again
 |  ldreq mark, [tab, #tab_meta]
 |  cmpeq mark, #0
-|  beq ->done
+|  beq slow
 |.endif
 |  ldr mark, [tmp, #gc_changed]
 |  str mark, [tab, #gc_link]
@@ -326,7 +326,6 @@ static void build_backend(dasm_State **Dst)
 |  str CARG1, [LREG, #run_runStart]
 |->exit:
 |  save_vm
-|  str RA, [LREG, #run_probedSlot]
 |  mov CRET1, INS
 |->vm_leave:
 |  pop {r3,r4,r5,r6,r7,r8,r9,r10,r11, pc}

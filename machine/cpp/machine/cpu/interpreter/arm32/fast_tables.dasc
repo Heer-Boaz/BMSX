@@ -53,7 +53,7 @@
 |  ldrb CARG4, [CARG2, #gc_color]
 |  cmp CARG4, #gc_black
 |  bne >1
-|  barrierback CARG2, CARG4, RB, meta
+|  barrierback CARG2, CARG4, RB, meta, ->fff_fallback
 |1:
 |  mov CARG4, CARG1
 |  add CARG1, CARG2, #tab_meta

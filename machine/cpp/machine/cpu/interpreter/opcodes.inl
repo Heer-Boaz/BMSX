@@ -231,20 +231,20 @@ DISPATCH_LABEL(SETSGL) {
 }
 
 // BC_TGETV, BC_TGETB and BC_TGETS differ only in the source of the
-// key. ARM already walked the __index chain up to the call or fault.
+// key.
 #define DISPATCH_TABLE_LOAD(label, source, self) \
 	DISPATCH_LABEL(label) { \
 		const int a = OP_A; \
 		const Value base = REG(OP_B), key = (source); \
 		if constexpr (self) SET_REGISTER_FAST(a + 1, base); \
 		auto& result = window.lookup; \
-		if (!ARM_HANDOFF || probedSlot == TABLE_HASH_UNPROBED) TableRecord::resolveIndex(m_heap, base, key, result); \
+		TableRecord::resolveIndex(m_heap, base, key, result); \
 		if (result.status == TableLookupStatus::Resolved) { \
 			SET_REGISTER_FAST(a, result.value); \
 			DISPATCH_NEXT(); \
 		} \
 		PUBLISH_SCALAR_FRONTIER(); \
-		finishTableRead(FRAME, a, key, result); \
+		finishTableRead(*this, a, key, result); \
 		DISPATCH_CONTINUE(); \
 	}
 
@@ -264,10 +264,10 @@ DISPATCH_TABLE_LOAD(SELF, KVALUE(OP_C), true)
 	DISPATCH_LABEL(label) { \
 		if constexpr (field) { PROFILE_FIELD_STORE(); } \
 		const Value base = REG(OP_A), key = (index), value = (source); \
-		i32 slot = ARM_HANDOFF ? probedSlot : TABLE_HASH_UNPROBED; \
-		if (!ARM_HANDOFF && valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryAssign(key, value, slot)) { DISPATCH_NEXT(); } \
+		i32 slot = TABLE_HASH_UNPROBED; \
+		if (valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryAssign(key, value, slot)) { DISPATCH_NEXT(); } \
 		PUBLISH_SCALAR_FRONTIER(); \
-		if (storeTableIndex(FRAME, base, key, value, slot)) DISPATCH_CONTINUE(); \
+		if (storeTableIndex(*this, base, key, value, slot)) DISPATCH_CONTINUE(); \
 		RESUME_SCALAR_FRONTIER(); \
 		DISPATCH_NEXT(); \
 	}
