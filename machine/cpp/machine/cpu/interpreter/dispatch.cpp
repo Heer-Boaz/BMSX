@@ -94,22 +94,6 @@ void CPU::skipNextInstruction(CallFrame& frame) {
 }
 
 // ITERN's traversal: `count` results at `destination`; the table and its position lie below.
-bool CPU::stepTableIterator(ValueSpan& registers, int destination, int count) {
-	const int table = destination - 2, position = destination - 1;
-	const ValueTag tag = registers.tag(table);
-	if (registers.tag(position) != ValueTag::KeyIndex || (tag != ValueTag::Table && tag != ValueTag::RomTable)) return false;
-	Value key, value;
-	const u32 cursor = tag == ValueTag::Table
-		? TableRecord(m_heap, registers.payload(table)).nextStoredEntry(registers.payload(position), key, value)
-		: m_heap.romTables.nextStoredEntry(registers.payload(table), registers.payload(position), key, value);
-	registers.set(destination, key);
-	const int placed = count > 1 && cursor != 0 ? 2 : 1;
-	if (placed == 2) registers.set(destination + 1, value);
-	if (count > placed) registers.clear(destination + placed, count - placed);
-	registers.set(position, valueFromTag(ValueTag::KeyIndex, cursor));
-	return true;
-}
-
 #include "machine/cpu/interpreter/calls.inl"
 #include "machine/cpu/interpreter/memory.inl"
 #include "machine/cpu/interpreter/control.inl"

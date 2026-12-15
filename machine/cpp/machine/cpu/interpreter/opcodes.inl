@@ -84,7 +84,9 @@ DISPATCH_INTERNAL(Refresh) {
 
 DISPATCH_INTERNAL(Observe)
 DISPATCH_INTERNAL(ObserveFault) {
-	const u8 guest = *instructionSource(IMAGE, CURRENT_PC);
+	// vm_inshook: static handlers decode INS as well as OP.
+	word = readLE32(instructionSource(IMAGE, CURRENT_PC));
+	const u8 guest = instructionOp(word);
 	op = op == dispatchByte(DispatchOp::Observe) ? guest
 		: dispatchByte(guest < BC_COUNT ? DispatchOp::InvalidImageOperand : DispatchOp::ReservedInstruction);
 	PUBLISH_SCALAR_FRONTIER();
@@ -197,7 +199,27 @@ DISPATCH_LABEL(ITERN) {
 	// BC_ITERC already placed the call before an ARM handoff.
 	if (!ARM_HANDOFF) {
 		const int a = OP_A;
-		if (stepTableIterator(REGS, a, OP_C - 1)) DISPATCH_NEXT();
+		const auto tag = REGS.tag(a - 2);
+		if (REGS.tag(a - 1) == ValueTag::KeyIndex && (tag == ValueTag::Table || tag == ValueTag::RomTable)) {
+			const auto table = REGS.payload(a - 2), position = REGS.payload(a - 1);
+			Value key, value;
+			const u32 cursor = tag == ValueTag::Table
+				? TableRecord(m_heap, table).nextStoredEntry(position, key, value)
+				: m_heap.romTables.nextStoredEntry(table, position, key, value);
+			STORE_REGISTER(a, key);
+			const int count = OP_C - 1, placed = count > 1 && cursor != 0 ? 2 : 1;
+			if (placed == 2) STORE_REGISTER(a + 1, value);
+			if (count > placed) REGS.clear(a + placed, count - placed);
+			STORE_REGISTER(a - 1, valueFromTag(ValueTag::KeyIndex, cursor));
+			// vm_IITERN: consume ITERL A directly if it can issue.
+			if (!Instrumented && budget > 0 && !SCALAR_EXIT_REQUESTED
+				&& static_cast<u16>(word ^ *ip) == (u8(Bc::ITERN) ^ u8(Bc::ITERL))) {
+				word = *ip++;
+				DISPATCH_CHARGE(ITERL);
+				if (cursor) DISPATCH_JUMP();
+			}
+			DISPATCH_NEXT();
+		}
 		STORE_REGISTER(a + 2, REG(a));
 		STORE_REGISTER(a + 1, REG(a - 2));
 		STORE_REGISTER(a, REG(a - 3));

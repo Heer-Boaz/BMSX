@@ -1,3 +1,4 @@
+import { readLE32 } from '../../../common/endian';
 import { SCALAR_BUILTINS } from '../builtins/scalar';
 import { BuiltinFunctionId, BUILTIN_CYCLES } from '../../../spec/blua32/builtin';
 import {
@@ -9,7 +10,7 @@ import {
 	CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
 	LUA_FAULT_REASON_GLOBAL_DEFINED, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cop0FieldImplemented, COP0_EXEC,
 } from '../../../spec/blua32/cop0';
-import { INSTRUCTION_BYTES, instructionC, instructionB, instructionD, instructionJ } from '../../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionC, instructionB, instructionD, instructionJ, instructionOp } from '../../../spec/blua32/instruction_format';
 import { NumericOrder } from '../../../spec/blua32/numeric';
 import { OpCode } from '../../../spec/blua32/opcode';
 import { ValueTag, valuePayload, valueFromTag, valueTag, type Value } from '../../../spec/blua32/value';
@@ -33,7 +34,7 @@ import { closeJump, registerClosingSlot } from './close';
 import { executeDeferredComparison, executeArithmetic } from './comparison';
 import { executeConcat, executeConcatRange } from './concat';
 import { executeControlWrite } from './control';
-import { refreshWord, stepTableIterator, publishScalarFrontier } from './dispatch';
+import { refreshWord, publishScalarFrontier } from './dispatch';
 import { executeMemoryLoad, executeMemoryStore, executeWordStores } from './memory';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import {
@@ -294,7 +295,25 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				}
 				case Bc.ITERN: case Bc.CALL: case Bc.RET: {
 					if (op === Bc.ITERN) {
-						if (stepTableIterator(cpu, registers, a, instructionC(word) - 1)) break;
+						const tag = registers.getTag(a - 2);
+						if (registers.getTag(a - 1) === ValueTag.KeyIndex && (tag === ValueTag.Table || tag === ValueTag.RomTable)) {
+							const table = registers.getPayload(a - 2), position = registers.getPayload(a - 1);
+							const tables = cpu.gc.tables, count = instructionC(word) - 1;
+							const cursor = tag === ValueTag.Table
+								? tables.nextStoredEntry(table, position, registers, a, count > 1)
+								: tables.rom.nextStoredEntry(table, position, registers, a, count > 1);
+							const placed = count > 1 && cursor !== 0 ? 2 : 1;
+							if (count > placed) registers.clear(count - placed, a + placed);
+							registers.setEncoded(a - 1, ValueTag.KeyIndex, cursor);
+							// vm_IITERN: consume ITERL A directly if it can issue.
+							if (keep && cpu.instructionBudgetRemaining > 0
+								&& ((word ^ words[index + 1]) & 0xffff) === (Bc.ITERN ^ Bc.ITERL)) {
+								cpu.instructionBudgetRemaining -= BC_CYCLES[Bc.ITERL];
+								pc = nextPc;
+								nextPc = (pc + (1 + (cursor ? instructionJ(words[index + 1]) : 0)) * INSTRUCTION_BYTES) >>> 0;
+							}
+							break;
+						}
 						placeIteratorCall(registers, a);
 					} else if (op === Bc.CALL && a >= registers.capacity()) {
 						// A belongs to the current (possibly extended) window, not the backing stack.
@@ -394,7 +413,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					continue;
 				case DispatchOp.Observe:
 				case DispatchOp.ObserveFault: {
-					const guest = code.sourceBytes[code.sourceByteOffset + index * INSTRUCTION_BYTES];
+					// vm_inshook: static handlers decode INS as well as OP.
+					word = readLE32(code.sourceBytes, code.sourceByteOffset + index * INSTRUCTION_BYTES);
+					const guest = instructionOp(word);
 					op = op === DispatchOp.Observe ? guest
 						: guest < BC_COUNT ? DispatchOp.InvalidImageOperand : DispatchOp.ReservedInstruction;
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;

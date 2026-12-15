@@ -8,7 +8,7 @@ import { executionDomainBit } from '../../../spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, instructionABC, instructionOp } from '../../../spec/blua32/instruction_format';
 import { luaFaultMessageString } from '../../../spec/blua32/machine_strings';
 import { encodeFixedValueCount } from '../../../spec/blua32/opcode';
-import { ValueTag, type Value } from '../../../spec/blua32/value';
+import type { Value } from '../../../spec/blua32/value';
 import { RAM_BASE, CART_ROM_BASE } from '../../../spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SHIFT } from '../../memory/mapped_page';
 import { type CPU, RunSignal, AcceptedInterruptKind } from '../cpu';
@@ -21,7 +21,6 @@ import {
 } from '../image/execution_image';
 import { RunResult } from '../run_result';
 import { valueString } from '../values/value';
-import type { ValueSlots } from '../values/value_slots';
 import { propagatedError, handleProtectedCallError } from './close';
 import { finishConcatReturns } from './concat';
 import { resumePendingMemoryOperation } from './memory';
@@ -60,21 +59,6 @@ export function refreshCallWord(cpu: CPU, caller: CallFrame, code: PreparedCode,
 // Verification keeps a skipped successor inside the function.
 export function skipNextInstruction(frame: CallFrame): void {
 	frame.pc = (frame.pc + INSTRUCTION_BYTES) >>> 0;
-}
-
-/** ITERN's traversal: `count` results at `destination`; the table and its position lie below. */
-export function stepTableIterator(cpu: CPU, registers: ValueSlots, destination: number, count: number): boolean {
-	const table = destination - 2, cursor = destination - 1;
-	const tag = registers.getTag(table);
-	if (registers.getTag(cursor) !== ValueTag.KeyIndex || (tag !== ValueTag.Table && tag !== ValueTag.RomTable)) return false;
-	const tables = cpu.gc.tables;
-	const position = tag === ValueTag.Table
-		? tables.nextStoredEntry(registers.getPayload(table), registers.getPayload(cursor), registers, destination, count > 1)
-		: tables.rom.nextStoredEntry(registers.getPayload(table), registers.getPayload(cursor), registers, destination, count > 1);
-	const placed = count > 1 && position !== 0 ? 2 : 1;
-	if (count > placed) registers.clear(count - placed, destination + placed);
-	registers.setEncoded(cursor, ValueTag.KeyIndex, position);
-	return true;
 }
 
 // The loop borrows the running CallFrame and its ValueSlots as its live window.
