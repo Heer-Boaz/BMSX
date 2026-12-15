@@ -1639,7 +1639,7 @@ export class CPU implements MappedPageInvalidator {
 				return;
 			}
 			case ValueTag.Table:
-				invokeCallableTable(this, caller, 0, 0, target, argumentBase, argumentCount, continuationIndex, false, detached);
+				invokeCallableTable(this, caller, 0, 0, target, argumentBase, argumentCount, continuationIndex, detached);
 				return;
 			default:
 				throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);

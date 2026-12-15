@@ -18,7 +18,7 @@ R"(
 
 		// BC_CALL / BC_IFUNCF / BC_IFUNCV. r11 = real frame slot,
 		// r3 = distance across supplied arguments including their link.
-		// Admit before writing either link or moving any argument.
+		// Admit before writing either link or relocating varargs.
 .Larm_CALL:
 		ldr r0, [r8, #run_capacity]
 		cmp r10, r0
@@ -68,9 +68,8 @@ R"(
 		mov r9, r1
 		uxtb ip, lr
 		cmp ip, #iter_call
-		beq .Larm_place_iterator
-		sub r4, r4, #cost_CALL
-.Larm_link:
+		subeq r4, r4, #cost_ITERN
+		subne r4, r4, #cost_CALL
 		// The link in the real slot holds the caller's return index.
 		ldr ip, [r5, #code_words]
 		ldr r0, [r11, #4]
@@ -120,18 +119,6 @@ R"(
 		ldr r3, [r2, #code_capacity]
 		ldr r0, [r2, #code_words]
 		b .Larm_transfer
-
-.Larm_place_iterator:
-		// ITERN owns A..A+2 and supplies two arguments. Copy control
-		// before overwriting it with the iterator, then link as usual.
-		ldrd r0, [r11]
-		strd r0, [r11, #16]
-		ldrd r0, [r11, #-16]
-		strd r0, [r11, #8]
-		ldrd r0, [r11, #-24]
-		strd r0, [r11]
-		sub r4, r4, #cost_ITERN
-		b .Larm_link
 
 		// BC_VARG: r3 is the end of the extras; r2 their first slot.
 		// An open producer sets MULTRES even when it copies no values.

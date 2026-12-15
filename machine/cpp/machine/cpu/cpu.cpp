@@ -797,7 +797,7 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 		// discarded yet, so its issuer may lie below them and has no view.
 		CallFrame* const running = m_activeThread->currentFrame;
 		if (!running) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		invokeCallableTable(*running, {}, target, arguments, continuationIndex, false);
+		invokeCallableTable(*running, {}, target, arguments, continuationIndex);
 		return;
 	}
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);

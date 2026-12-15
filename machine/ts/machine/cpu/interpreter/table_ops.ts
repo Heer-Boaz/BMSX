@@ -6,7 +6,6 @@ import {
 import { CALL_KEY, LENGTH_KEY } from '../../../spec/blua32/machine_strings';
 import { tableHashCapacity } from '../../../spec/blua32/table_format';
 import { VALUE_BYTES, ValueTag, valuePayload, valueTag, valueTagIsFunction, type Value } from '../../../spec/blua32/value';
-import type { BuiltinResults } from '../builtins/builtin_values';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import { DISCARD_CALL_RESULT, type CallFrame, SINGLE_CALL_RESULT } from '../frames/call_state';
@@ -15,51 +14,53 @@ import { valueTable, valueNil, isNil } from '../values/value';
 import type { ValueSlots } from '../values/value_slots';
 import { finishConcatReturns } from './concat';
 
+function callMetamethod(cpu: CPU, table: Value, depth: number): Value {
+	if (depth === 15) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
+	const method = cpu.gc.tables.metafield(valuePayload(table), CALL_KEY);
+	const tag = valueTag(method);
+	if (tag !== ValueTag.Table && !valueTagIsFunction(tag)) throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+	return method;
+}
+
+// lj_meta_call / Lua 5.5 tryfuncTM. Each receiver is rooted in the
+// argument window, including when a later link needs stack growth.
+export function prepareTableCall(cpu: CPU, frame: CallFrame, a: number, b: number): number {
+	if (!b) b = Math.max(frame.top - a, 1);
+	if (frame.stackBase + a + b > frame.thread.stackRegisters.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	let target = frame.registers.get(a), depth = 0;
+	do {
+		target = callMetamethod(cpu, target, depth++);
+		const registers = cpu.ensureRegisterCapacity(frame, a + b, target);
+		registers.copyRangeTo(registers, a + 1, a, b);
+		registers.set(a, target);
+		++b;
+	} while (valueTag(target) === ValueTag.Table);
+	return b;
+}
+
+// Protected and implicit invocations have no callee register to replace.
 export function invokeCallableTable(cpu: CPU, frame: CallFrame, dest: number, result: number, target: Value, base: number, count: number,
-	continuation: number, adjacent: boolean, detached?: ValueSlots): boolean {
+	continuation: number, detached?: ValueSlots): void {
 	const first = cpu.localRoots.length;
-	let scratch: BuiltinResults | undefined;
+	const scratch = cpu.acquireBuiltinResults();
 	try {
+		let depth = 0;
 		do {
-			if (cpu.localRoots.length - first === 15) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 			cpu.localRoots.push(target);
-			target = cpu.gc.tables.metafield(valuePayload(target), CALL_KEY);
+			target = callMetamethod(cpu, target, depth++);
 		} while (valueTag(target) === ValueTag.Table);
-		const tag = valueTag(target);
-		if (!valueTagIsFunction(tag)) throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
-		const depth = cpu.localRoots.length - first;
 		cpu.localRoots.push(target);
-		if (!detached && frame.stackBase + base + count > frame.thread.stackRegisters.capacity())
-			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		if (adjacent && depth === 1) {
-			// f(...) already has f before its arguments. A builtin handler borrows
-			// [f,args] as they lie. A Lua function handler needs its frame slot below
-			// its first argument, which is f itself: the arguments move up by one
-			// inside the caller's window (LuaJIT lj_meta_call).
-			if (tag !== ValueTag.BuiltinFunction) {
-				const registers = cpu.ensureRegisterCapacity(frame, base + count, target);
-				registers.copyRangeTo(registers, base, base - 1, count + 1);
-			} else --base;
-			++count;
-		} else {
-			scratch = cpu.acquireBuiltinResults();
-			const slots = scratch.slots;
-			slots.reserveCapacity(depth + count);
-			for (let i = 0; i < depth; ++i) slots.set(i, cpu.localRoots[first + depth - 1 - i]);
-			(detached ?? frame.thread.stackRegisters).copyRangeTo(slots, depth, detached ? base : frame.stackBase + base, count);
-			detached = slots; base = 0; count += depth;
-		}
-		if (continuation >= 0) { cpu.invokeProtectedTarget(continuation, target, base, count, detached); return false; }
-		if (tag !== ValueTag.BuiltinFunction) {
-			// A push on the caller's registers is the ordinary CALL path: its receiver
-			// is the CALL word. An implicit invocation never borrows registers.
-			cpu.pushFrame(tag, valuePayload(target), detached ?? frame, 0, base, count, dest, result);
-			return true;
-		}
-		if (cpu.runBuiltinFunction(valuePayload(target), frame, dest, result, count, detached, base)) finishConcatReturns(cpu);
-		return false;
+		const slots = scratch.slots;
+		slots.reserveCapacity(depth + count);
+		for (let i = 0; i < depth; ++i) slots.set(i, cpu.localRoots[first + depth - 1 - i]);
+		(detached ?? frame.thread.stackRegisters).copyRangeTo(slots, depth, detached ? base : frame.stackBase + base, count);
+		count += depth;
+		const tag = valueTag(target);
+		if (continuation >= 0) cpu.invokeProtectedTarget(continuation, target, 0, count, slots);
+		else if (tag !== ValueTag.BuiltinFunction) cpu.pushFrame(tag, valuePayload(target), slots, 0, 0, count, dest, result);
+		else if (cpu.runBuiltinFunction(valuePayload(target), frame, dest, result, count, slots, 0)) finishConcatReturns(cpu);
 	} finally {
-		if (scratch) cpu.releaseBuiltinResults(scratch);
+		cpu.releaseBuiltinResults(scratch);
 		cpu.localRoots.length = first;
 	}
 }
@@ -80,7 +81,7 @@ export function invokeImplicit(cpu: CPU, frame: CallFrame, method: Value, destin
 			case ValueTag.BuiltinFunction:
 				return cpu.runBuiltinFunction(valuePayload(method), frame, destination, result, args.length, args.registers, 0);
 			case ValueTag.Table:
-				invokeCallableTable(cpu, frame, destination, result, method, 0, args.length, -1, false, args.registers);
+				invokeCallableTable(cpu, frame, destination, result, method, 0, args.length, -1, args.registers);
 				return false;
 			default: throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 		}

@@ -267,6 +267,8 @@ R"(
 		.purgem ffunc
 
 .Larm_non_lua:
+		cmp ip, #tag_table
+		beq .Larm_vmeta_call
 		cmp ip, #tag_builtin
 		bne .Larm_done
 		uxtb ip, lr

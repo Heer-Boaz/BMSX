@@ -365,7 +365,7 @@ private:
 	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced);
-	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32 resume);
+	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume);
 	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32& resume);
 	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
 	void executeVararg(CallFrame& frame, int first, int operand);
@@ -377,8 +377,10 @@ private:
 	void executeMemoryLoad(CallFrame& frame, int destination, MemoryAccessKind kind, u32 address);
 	bool executeMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address);
 	bool continueMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address);
-	bool invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
-		int continuation, bool adjacent);
+	Value callMetamethod(Value table, unsigned depth);
+	int prepareTableCall(CallFrame& frame, int a, int b);
+	void invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
+		int continuation);
 	bool invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
 	void finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
 	u32 reserveTableRecord(u32 arraySize, u32 hashNodes);

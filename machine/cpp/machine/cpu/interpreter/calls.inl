@@ -33,7 +33,6 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 			finishConcatReturns();
 		return false;
 	}
-	if (valueIsTable(callee)) return invokeCallableTable(frame, result, callee, {&frame, nullptr, a + 1, argCount}, -1, true);
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
 
@@ -59,8 +58,7 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 
 // Like BC_IFUNCF and BC_IFUNCV, keep fixed arguments in place. The encoded
 // argument count B is also the distance to the variadic window (args + link).
-BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32 resume) {
-	const u32 a = instructionA(word);
+BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume) {
 	Value* const slot = regs.slots() + a;
 	const Value function = *slot;
 	const ValueTag tag = valueTag(function);
@@ -72,7 +70,6 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& re
 	Value* const args = slot + 1;
 	const u32 argumentBase = static_cast<u32>(args - thread.stack.slots());
 	if (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase) [[unlikely]] return nullptr;
-	u32 b = instructionB(word);
 	if (!b) [[unlikely]] b = static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 1));
 	const u32 parameters = code->entry.numParams;
 	const u32 capacity = code->capacity;

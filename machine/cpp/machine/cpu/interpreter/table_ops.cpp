@@ -5,54 +5,51 @@
 
 namespace bmsx {
 
-// The common f(...) table call already has f immediately before its arguments.
-// A builtin handler borrows [f,args] as they lie. A closure handler needs its
-// frame slot below its first argument, which is f itself: the arguments move
-// up by one and the handler takes the callee register (LuaJIT lj_meta_call).
-// Detached calls and chained __call events prepend their receivers once, in
-// reverse order (Lua 5.5 tryfuncTM).
-bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value target, const CallValueSource& arguments,
-	int continuation, bool adjacent) {
+Value CPU::callMetamethod(Value table, unsigned depth) {
+	if (depth == 15) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
+	const Value method = TableRecord(m_heap, valuePayload(table)).metatableField(CALL_KEY);
+	if (!valueIsTable(method) && !valueTagIsFunction(valueTag(method))) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+	return method;
+}
+
+// lj_meta_call / Lua 5.5 tryfuncTM. B includes the callable. Move the
+// receiver with its arguments, then retry CALL on the same register.
+// The stack itself roots each receiver, including across stack growth.
+int CPU::prepareTableCall(CallFrame& frame, int a, int b) {
+	if (!b) b = std::max(frame.top() - a, 1);
+	if (!frame.thread->stack.containsRange(frame.stackBase() + a, b)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	Value target = frame.registers.get(a);
+	unsigned depth = 0;
+	do {
+		target = callMetamethod(target, depth++);
+		auto& registers = ensureRegisterCapacity(frame, a + b, target);
+		registers.copyFrom(registers, a + 1, a, b);
+		registers.set(a, target);
+		++b;
+	} while (valueIsTable(target));
+	return b;
+}
+
+// Protected and implicit invocations have no callee register to replace.
+void CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value target, const CallValueSource& arguments,
+	int continuation) {
 	auto roots = acquireLocalRoots();
 	const size_t first = m_localRoots.size();
+	unsigned depth = 0;
 	do {
-		if (m_localRoots.size() - first == 15) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 		trackLocalRoot(target);
-		target = TableRecord(m_heap, valuePayload(target)).metatableField(CALL_KEY);
+		target = callMetamethod(target, depth++);
 	} while (valueIsTable(target));
-	if (!valueTagIsFunction(valueTag(target))) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
-	const size_t depth = m_localRoots.size() - first;
 	trackLocalRoot(target);
-	const auto invoke = [&](const CallValueSource& source) {
-		if (continuation >= 0) { invokeProtectedTarget(continuation, target, source); return false; }
-		if (!valueIsBuiltinFunction(target)) {
-			if (source.frame) {
-				// The caller-relative push is the ordinary CALL path: its receiver
-				// is the CALL word. An implicit invocation never borrows registers.
-				return pushFrame(*source.frame, target, source.base, source.count) != nullptr;
-			}
-			return pushFrame(target, source.values(), result) != nullptr;
-		}
-		if (runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source)) finishConcatReturns();
-		return false;
-	};
-	if (arguments.frame && !arguments.frame->thread->stack.containsRange(arguments.frame->stackBase() + arguments.base, arguments.count))
-		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	if (adjacent && depth == 1) {
-		if (valueIsBuiltinFunction(target)) return invoke({&frame, nullptr, arguments.base - 1, arguments.count + 1});
-		// The moved arguments stay inside the caller's window: the collector
-		// scans the running frame to its capacity until the callee is entered.
-		ValueSpan& registers = ensureRegisterCapacity(frame, arguments.base + arguments.count, target);
-		registers.copyFrom(registers, arguments.base, arguments.base - 1, arguments.count + 1);
-		return invoke({&frame, nullptr, arguments.base, arguments.count + 1});
-	}
 	auto scratch = acquireBuiltinResultScratch();
 	auto& args = scratch.get();
 	args.reserve(depth + arguments.count);
 	for (size_t i = depth; i; --i) args.push_back(m_localRoots[first + i - 1]);
-	const auto values = arguments.values();
-	for (const Value value : values) args.push_back(value);
-	return invoke({nullptr, args.data(), 0, static_cast<int>(args.size())});
+	for (const Value value : arguments.values()) args.push_back(value);
+	const CallValueSource source{nullptr, args.data(), 0, static_cast<int>(args.size())};
+	if (continuation >= 0) invokeProtectedTarget(continuation, target, source);
+	else if (!valueIsBuiltinFunction(target)) pushFrame(target, source.values(), result);
+	else if (runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source)) finishConcatReturns();
 }
 
 bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value method, std::span<const Value> args) {
@@ -66,7 +63,7 @@ bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value 
 		return runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,
 			{nullptr, args.data(), 0, static_cast<int>(args.size())});
 	} else if (valueIsTable(method)) {
-		invokeCallableTable(frame, placement, method, {nullptr, args.data(), 0, static_cast<int>(args.size())}, -1, false);
+		invokeCallableTable(frame, placement, method, {nullptr, args.data(), 0, static_cast<int>(args.size())}, -1);
 		return false;
 	} else throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }

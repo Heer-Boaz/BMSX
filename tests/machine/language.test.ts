@@ -141,6 +141,15 @@ check('metatables', [
 	__len = function() return 9 end, __call = function(self, x) return x end, __concat = function() return 'joined' end }
 local a, b = setmetatable({}, mt), setmetatable({}, mt)
 return a == b, a ~= b, a < b, a <= b, #a, a(5), a .. 'x', 'x' .. a`, [true, false, true, false, 9, 5, 'joined', 'joined']],
+	['callable iterators and chained receivers preserve open arguments and results', `local step = setmetatable({limit=3}, {
+	__call = function(self, delta, i) if i < self.limit then return i + 1, i + delta end end
+})
+local sum = 0
+for i, n in step, 10, 0 do sum = sum + i + n end
+local handler = setmetatable({id=4}, {__call=function(self, obj, ...) return self.id, obj.id, ... end})
+local f = setmetatable({id=5}, {__call=handler})
+local a, b, c, d = f(step(10, 1))
+return sum, a, b, c, d, pcall(f, 6, nil, 7)`, [39, 4, 5, 2, 11, true, 4, 5, 6, null, 7]],
 	['getmetatable', 'local mt = {} return getmetatable(setmetatable({}, mt)) == mt, getmetatable({})', [true, null]],
 ]);
 

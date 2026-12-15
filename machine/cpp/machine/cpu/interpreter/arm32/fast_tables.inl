@@ -147,6 +147,52 @@ R"(
 		mov r11, #cost_ff_RawSet
 		b .Larm_restv
 
+		// vm_arm.dasc vmeta_call / lj_meta_call. Insert the receiver
+		// before the arguments, then re-enter CALL with the function.
+		// Only INS carries the expanded count, never the caller's code.
+		// Larger windows and chained events go to the runtime unmodified.
+.Larm_vmeta_call:
+		lsrs r3, lr, #24
+		bne 1f
+		ldr ip, [r8, #run_threadRecord]
+		ldr r3, [ip, #thread_multres]
+		subs r3, r3, r10
+		movle r3, #1
+1:		cmp r3, #255
+		bhs .Larm_done
+		ldr ip, [r8, #run_capacity]
+		sub ip, ip, r10
+		cmp r3, ip
+		bhs .Larm_done
+		mov r10, r3
+		ldr ip, [r8, #run_ram]
+		ubfx r0, r0, #2, #20
+		add r0, ip, r0, lsl #2
+		ldr r2, [r0, #tab_meta]
+		cmp r2, #0
+		beq .Larm_done
+		ubfx r2, r2, #2, #20
+		add r2, ip, r2, lsl #2
+		movw r1, #call_key
+		string_node r0, .Larm_done, r2
+		ldrd r2, [r0]
+		cmp r3, #tag_rom
+		cmpne r3, #tag_closure
+		cmpne r3, #tag_builtin
+		bne .Larm_done
+		add ip, r11, r10, lsl #3
+		add r10, r10, #1
+		bfi lr, r10, #24, #8
+		ubfx r10, lr, #8, #8
+1:		ldrd r0, [ip, #-8]
+		strd r0, [ip], #-8
+		cmp ip, r11
+		bhi 1b
+		strd r2, [r11]
+		mov r0, r2
+		mov r1, r3
+		b .Larm_check_call
+
 		.purgem rom_string_node
 		.purgem string_chain
 		.purgem string_node

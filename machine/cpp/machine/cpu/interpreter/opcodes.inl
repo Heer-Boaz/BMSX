@@ -30,15 +30,21 @@
 // CALL A,B,C. ITERN calls an iterator that is not a traversal through the
 // same path: its word has CALL's operand layout.
 #define DISPATCH_CALL() do { \
+	int b = OP_B; \
+	if (REGS.tag(OP_A) == ValueTag::Table) [[unlikely]] { \
+		PUBLISH_SCALAR_FRONTIER(); \
+		b = prepareTableCall(FRAME, OP_A, b); \
+		RESUME_SCALAR_FRONTIER(); \
+	} \
 	if constexpr (PortableTransfers) { \
-		enteredCode = enterLuaCall(thread, regs, word, static_cast<u32>(ip - code->words.get())); \
+		enteredCode = enterLuaCall(thread, regs, OP_A, b, static_cast<u32>(ip - code->words.get())); \
 		if (enteredCode) [[likely]] { \
 			enteredIndex = 0u; \
 			goto dispatch_enter_window; \
 		} \
 	} \
 	PUBLISH_SCALAR_FRONTIER(); \
-	if (executeCall(FRAME, OP_A, decodeValueCount(OP_B, -1), decodeValueCount(OP_C, -1))) DISPATCH_REBIND_FRAME(); \
+	if (executeCall(FRAME, OP_A, decodeValueCount(b, -1), decodeValueCount(OP_C, -1))) DISPATCH_REBIND_FRAME(); \
 	DISPATCH_CONTINUE(); \
 } while (0)
 #define DISPATCH_ARITHMETIC_SLOW(operation, destination, left, right) do { \
@@ -188,12 +194,14 @@ DISPATCH_LABEL(ISNEXT) {
 }
 
 DISPATCH_LABEL(ITERN) {
-	const int a = OP_A;
-	if (stepTableIterator(REGS, a, OP_C - 1)) DISPATCH_NEXT();
-	// Any other iterator is CALL A,3,C on the iterator, state and control (Lua 5.5 OP_TFORCALL).
-	STORE_REGISTER(a + 2, REG(a));
-	STORE_REGISTER(a + 1, REG(a - 2));
-	STORE_REGISTER(a, REG(a - 3));
+	// BC_ITERC already placed the call before an ARM handoff.
+	if (!ARM_HANDOFF) {
+		const int a = OP_A;
+		if (stepTableIterator(REGS, a, OP_C - 1)) DISPATCH_NEXT();
+		STORE_REGISTER(a + 2, REG(a));
+		STORE_REGISTER(a + 1, REG(a - 2));
+		STORE_REGISTER(a, REG(a - 3));
+	}
 	DISPATCH_CALL();
 }
 

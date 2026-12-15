@@ -37,7 +37,7 @@ import { refreshWord, stepTableIterator, publishScalarFrontier } from './dispatc
 import { executeMemoryLoad, executeMemoryStore, executeWordStores } from './memory';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import {
-	executeLength, executeSetList, finishTableRead, storeTableIndex,
+	executeLength, executeSetList, finishTableRead, prepareTableCall, storeTableIndex,
 	allocateTemplateTable,
 } from './table_ops';
 
@@ -324,9 +324,19 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 							publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 							executeReturn(cpu, frame, a, instructionD(word)); return;
 						}
-					} else if (!keep || !enterLuaCall(cpu, frame, a, word, index + 1)) {
-						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						executeCall(cpu, frame, a, instructionB(word), instructionC(word)); return;
+					} else {
+						let b = instructionB(word);
+						if (registers.getTag(a) === ValueTag.Table) {
+							publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
+							b = prepareTableCall(cpu, frame, a, b);
+							keep = keep && !cpu.gc.finalMarkPending();
+						}
+						if (!keep || !enterLuaCall(cpu, frame, a, b, index + 1)) {
+							if (pending) publishScalarFrontier(cpu, frame, pc, nextPc);
+							pending = false;
+							executeCall(cpu, frame, a, b, instructionC(word)); return;
+						}
+						pending = true;
 					}
 					// Keep the issuing CALL/RET in pc until the next word. The
 					// register view already addresses the new window.

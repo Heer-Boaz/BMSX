@@ -1,6 +1,6 @@
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
 import { BLUA32_FUNCTION_VARARG } from '../../../spec/blua32/image_format';
-import { INSTRUCTION_BYTES, instructionA, instructionB, instructionC } from '../../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionA, instructionC } from '../../../spec/blua32/instruction_format';
 import { decodeValueCount, VARARG_COUNT } from '../../../spec/blua32/opcode';
 import { ValueTag, valueTagIsLuaFunction } from '../../../spec/blua32/value';
 import { type CPU, RunSignal } from '../cpu';
@@ -18,7 +18,6 @@ import { valueNil } from '../values/value';
 import { finishUnwindMethod } from './close';
 import { finishConcatReturns } from './concat';
 import { refreshCallWord } from './dispatch';
-import { invokeCallableTable } from './table_ops';
 
 export function executeClosure(cpu: CPU, frame: CallFrame, a: number, functionAddress: number): boolean {
 	if (!cpu.readFunctionRecordOnBus(cpu.activeExecutionImage, functionAddress)) {
@@ -58,7 +57,6 @@ export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c:
 		case ValueTag.Closure: case ValueTag.RomFunction:
 			cpu.pushFrame(registers.getTag(a), registers.getPayload(a), frame, 0, a + 1, argCount);
 			return true;
-		case ValueTag.Table: return invokeCallableTable(cpu, frame, a, c, registers.get(a), a + 1, argCount, -1, true);
 		default:
 			throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 	}
@@ -67,7 +65,7 @@ export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c:
 // A Lua window can stay in dispatch with prepared code from either
 // published ROM. Latched RAM prototypes and stack growth
 // go through ordinary frame admission (C++ calls.inl, LuaJIT BC_CALL/BC_IFUNCF/BC_IFUNCV).
-export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, word: number, resume: number): boolean {
+export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, b: number, resume: number): boolean {
 	const registers = frame.registers, tag = registers.getTag(a);
 	if (!valueTagIsLuaFunction(tag)) return false;
 	const payload = registers.getPayload(a), record = Closure.functionPrototype(cpu.memory, tag, payload);
@@ -78,7 +76,6 @@ export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, word: number
 	const thread = frame.thread, slots = thread.stackRegisters, argumentBase = frame.stackBase + a + 1;
 	if (cpu.gc.threads.openSlotTop(thread.address) >= argumentBase) return false;
 	// B includes the function slot: it is also the distance to a variadic window.
-	let b = instructionB(word);
 	if (!b) b = Math.max(thread.multres - a, 1);
 	let base = argumentBase;
 	if (code.flags & BLUA32_FUNCTION_VARARG) {

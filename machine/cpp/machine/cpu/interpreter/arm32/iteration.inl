@@ -135,7 +135,7 @@ R"(
 		cmp r3, #tag_table
 		beq .Larm_iter_ram
 		cmp r3, #tag_rom_table
-		bne .Larm_done
+		bne .Larm_iterator_call
 		rom_record r2, r11
 		ldr r1, [r11, #rom_array]
 .Larm_iter_rom_start:
@@ -227,11 +227,15 @@ R"(
 		bhi 8b
 9:		ins_next cost_ITERN
 
-		// BC_ITERC: the function lives below the state, closing slot
-		// and control variable. Leave all three in place until admission.
+		// vm_arm.dasc BC_ITERC. ITERN owns A..A+2. Lay out a regular
+		// call once, including when a metamethod or the runtime takes it.
 .Larm_iterator_call:
 		mov r11, r10
 		ubfx r10, lr, #8, #8
+		ldrd r0, [r11]
+		strd r2, [r11, #8]
+		strd r0, [r11, #16]
 		ldrd r0, [r11, #-24]
+		strd r0, [r11]
 		b .Larm_check_call
 )"
