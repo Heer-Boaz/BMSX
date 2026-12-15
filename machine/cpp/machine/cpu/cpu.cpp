@@ -98,7 +98,9 @@ Value CPU::createBuiltinFunction(BuiltinFunctionId id) {
 }
 
 TableRecord CPU::createTable(int arraySize, int hashSize) {
-	return TableRecord(m_heap, allocateTable(arraySize, hashSize));
+	const u32 address = TableRecord::create(m_heap, arraySize, hashSize);
+	trackLocalRoot(valueTable(address));
+	return TableRecord(m_heap, address);
 }
 
 // A closure record of `count` captures, still unbound; a RAM record's entry is latched in it.

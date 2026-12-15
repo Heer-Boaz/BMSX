@@ -1,4 +1,3 @@
-import { allocateTemplateTable } from '../interpreter/table_ops';
 import { SCALAR_BUILTINS } from './scalar';
 import type { CPU } from '../cpu';
 import {
@@ -67,7 +66,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			const { registers, base } = args;
 			const tag = args.length === 0 ? ValueTag.Nil : registers.getTag(base);
 			if (tag === ValueTag.RomTable) {
-				out.push(valueTable(allocateTemplateTable(cpu, cpu.gc.tables.rom.template(registers.getPayload(base)))));
+				out.push(valueTable(cpu.gc.tables.duplicate(cpu.gc.tables.rom.template(registers.getPayload(base)))));
 				break;
 			}
 			if (tag !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);

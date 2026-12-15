@@ -47,9 +47,12 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(bank_prototypes, offsetof(RomBank, prototypes));
 	EQU(bank_pool, offsetof(RomBank, pool));
 	EQU(bank_poolSize, offsetof(RomBank, poolSize));
+	EQU(bank_templates, offsetof(RomBank, templates));
+	EQU(template_bytes, sizeof(TableTemplate));
+	EQU(in_registers, static_cast<int>(TableRecord::Stack::InRegisters));
 	FIELD(ram); FIELD(gcControl); FIELD(stackEnd);
 #undef FIELD
-#define BC(name) EQU(cost_##name, BC_CYCLES[static_cast<size_t>(Bc::name)]);
+#define BC(name) EQU(cost_##name, static_cast<u32>(BC_CYCLES[u8(Bc::name)]));
 #include "spec/blua32/bytecode_list.inl"
 #undef BC
 #ifdef __ARM_FEATURE_IDIV
@@ -169,6 +172,8 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
+	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));
 	asm volatile("|.define tab_len, %c0" :: "X" (&TableRecord::length));
 	asm volatile("|.define finish_index, %c0" :: "X" (&TableRecord::finishIndex));
 	asm volatile("|.define new_key, %c0" :: "X" (&TableRecord::newKey));

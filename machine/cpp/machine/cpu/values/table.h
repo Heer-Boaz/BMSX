@@ -32,10 +32,12 @@ public:
 	TableRecord(GcHeap& heap, u32 address) : m_heap(&heap), m_memory(&heap.memory), m_address(address) {}
 	static constexpr u32 HEADER_BYTES = 32;
 	static constexpr u32 MAX_COLOSIZE = 16;
-	static u32 reserve(GcHeap& heap, u32 array, u32 hash, Value source = valueNil());
+	enum class Stack { Published, InRegisters };
+	static u32 create(GcHeap& heap, u32 array, u32 hash, Stack stack = Stack::Published);
+	static u32 duplicate(GcHeap& heap, const TableTemplate& source, Stack stack = Stack::Published);
 	static constexpr u32 hashStorageBytes(size_t count) { return static_cast<u32>(count * HASH_NODE_BYTES); }
 	static u32 storageBytes(size_t arraySize, size_t hashSize);
-	void initialize(size_t arrayCapacity, size_t hashCapacity);
+	void initializeFromTemplate(const TableTemplate& source);
 	TableRecord copyOwn() const;
 	void freeRecord();
 	u32 address() const { return m_address; }
@@ -68,7 +70,6 @@ public:
 		return true;
 	}
 	// lj_tab_dup: copy both parts with no cached metamethods.
-	void initializeFromTemplate(const TableTemplate& source);
 	Value getInteger(int index) const;
 	std::span<Value> values(u32 capacity) const {
 		return {reinterpret_cast<Value*>(m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK)), capacity};
@@ -169,6 +170,8 @@ public:
 	void setMetatableAddress(u32 address);
 
 private:
+	static u32 reserve(GcHeap& heap, u32 array, u32 hash, Stack stack, Value source = valueNil());
+	void initialize(size_t arrayCapacity, size_t hashCapacity);
 	static constexpr u32 NO_ARRAY_SLOT = UINT32_MAX;
 	static constexpr u32 arraySlot(i32 key) { return key > 0 ? static_cast<u32>(key) - 1u : NO_ARRAY_SLOT; }
 	static constexpr u32 arraySlot(Value key) { return valueIsInteger(key) ? arraySlot(asInteger(key)) : NO_ARRAY_SLOT; }

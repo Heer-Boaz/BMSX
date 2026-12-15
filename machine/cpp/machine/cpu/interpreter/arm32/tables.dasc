@@ -1,3 +1,39 @@
+|// BC_TNEW / BC_TDUP. The heap admission check belongs to the
+|// allocator. A collection needs a published BASE and PC, so only
+|// that path returns to the runtime before issuing the instruction.
+|=>BC_NEWT:
+|  ldr CARG1, [LREG, #run_heap]
+|   lsr CARG2, RC, #8
+|   and CARG3, RC, #255
+|   mov CARG4, #in_registers
+|  bl extern tab_new
+|  cmp CRET1, #0
+|  beq >5
+|  mov CARG2, #tag_table
+|  result cost_NEWT
+|
+|=>BC_TDUP:
+|  ldr CARG4, [PROTO, #code_pc]
+|   ldr CARG3, [PROTO, #code_k]
+|  sub CARG1, CARG4, #ram_base
+|  cmp CARG1, #(cart_base - ram_base)
+|  blo ->done
+|  rom_bank CARG4, RB
+|  ldr CARG2, [CARG3, RC, lsl #3]
+|   ldr RB, [RB, #bank_templates]
+|    mov CARG4, #template_bytes
+|  ldr CARG1, [LREG, #run_heap]
+|   mla CARG2, CARG4, CARG2, RB
+|    mov CARG3, #in_registers
+|  bl extern tab_dup
+|  cmp CRET1, #0
+|  beq >5
+|  mov CARG2, #tag_table
+|  result cost_TDUP
+|5:
+|  ldr INS, [PC, #-4]
+|  b ->done
+|
 |.macro string_chain, index, miss
 |1:
 |  add CARG1, index, index, lsl #1

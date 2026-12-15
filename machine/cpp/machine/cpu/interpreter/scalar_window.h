@@ -30,6 +30,7 @@ struct CPU::ScalarWindow {
 		const PreparedCode* prototypes;
 		const Value* pool;
 		u32 poolSize;
+		const TableTemplate* templates;
 	};
 	RomBank banks[EXECUTION_DOMAIN_COUNT];
 	const Value* stackEnd;

@@ -383,8 +383,6 @@ private:
 		int continuation);
 	bool invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
 	void finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
-	u32 allocateTable(int arraySize, int hashSize);
-	u32 allocateTemplateTable(const TableTemplate&);
 	void executeSetList(CallFrame& frame, int table, u32 offset);
 	bool storeTableIndex(CallFrame&, Value base, Value key, Value value, i32 ownSlot);
 	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);

@@ -4,12 +4,11 @@ import {
 	LUA_FAULT_REASON_UNKNOWN,
 } from '../../../spec/blua32/cop0';
 import { CALL_KEY, LENGTH_KEY } from '../../../spec/blua32/machine_strings';
-import { tableHashCapacity } from '../../../spec/blua32/table_format';
 import { ValueTag, valuePayload, valueTag, valueTagIsFunction, type Value } from '../../../spec/blua32/value';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import { DISCARD_CALL_RESULT, type CallFrame, SINGLE_CALL_RESULT } from '../frames/call_state';
-import { MM_LENGTH, type TableTemplate, TableLookupStatus, type TableLookupResult } from '../values/table';
+import { MM_LENGTH, TableLookupStatus, type TableLookupResult } from '../values/table';
 import { valueTable, isNil } from '../values/value';
 import type { ValueSlots } from '../values/value_slots';
 import { finishConcatReturns } from './concat';
@@ -89,23 +88,6 @@ export function invokeImplicit(cpu: CPU, frame: CallFrame, method: Value, destin
 		cpu.localRoots.length = rootBase;
 		cpu.releaseRegisterBuiltinArgs(args);
 	}
-}
-
-export function allocateTable(cpu: CPU, arraySize: number, hashSize: number): number {
-	const hashCapacity = tableHashCapacity(hashSize);
-	const address = cpu.gc.tables.reserve(arraySize, hashCapacity);
-	cpu.gc.tables.initialize(address, arraySize, hashCapacity);
-	cpu.gc.publishObject(address);
-	return address;
-}
-
-// lj_tab.c lj_tab_dup.
-export function allocateTemplateTable(cpu: CPU, source: TableTemplate): number {
-	const address = cpu.gc.tables.reserve(source.arraySize, source.hashSize);
-	cpu.gc.tables.initializeFromTemplate(address, source);
-	cpu.gc.publishObject(address);
-	if (cpu.localRootScopeDepth > 0) cpu.localRoots.push(valueTable(address));
-	return address;
 }
 
 // A store into a value that is no RAM table: a RomTable is read-only, anything else no table.

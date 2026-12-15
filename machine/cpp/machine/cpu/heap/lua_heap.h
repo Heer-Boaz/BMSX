@@ -34,6 +34,9 @@ public:
 	u32 allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField, Value root0 = valueNil(), Value root1 = valueNil(),
 		Value root2 = valueNil(), std::optional<u32> recordCharge = {},
 		u32 secondBytes = 0, u32 secondField = 0);
+	// While the interpreter owns BASE/PC, leave collection and allocation
+	// recovery to the published instruction path.
+	u32 tryAllocateObject(u32 bytes, u32 backingBytes, u32 backingField, u32 secondBytes, u32 secondField);
 	// The parent already took the ordinary GC check; collect only on refusal.
 	u32 tryAllocateChildObject(u32 bytes, u32 charge);
 	// Physical backing can reserve more bytes than the owner's logical increase.
@@ -55,6 +58,7 @@ public:
 	size_t capacity() const;
 
 private:
+	bool needsAssist(size_t nextBytes, size_t limit, size_t reservation) const;
 	u32 reserveRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField, u32 charged, u32 secondBytes, u32 secondField);
 	void accountAllocation(u32 bytes);
 	static constexpr size_t MIN_COLLECTION_BYTES = 1024 * 1024;

@@ -300,7 +300,7 @@ DISPATCH_LABEL(NEWT) {
 #endif
 	const int a = OP_A;
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 table = allocateTable(OP_B, OP_C);
+	const u32 table = TableRecord::create(m_heap, OP_B, OP_C);
 	RESUME_SCALAR_FRONTIER();
 	SET_REGISTER_FAST(a, valueTable(table));
 	DISPATCH_NEXT();
@@ -310,7 +310,7 @@ DISPATCH_LABEL(NEWT) {
 DISPATCH_LABEL(TDUP) {
 	const int a = OP_A;
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 table = allocateTemplateTable(IMAGE.tableTemplates[valuePayload(KVALUE(OP_D))]);
+	const u32 table = TableRecord::duplicate(m_heap, IMAGE.tableTemplates[valuePayload(KVALUE(OP_D))]);
 	RESUME_SCALAR_FRONTIER();
 	SET_REGISTER_FAST(a, valueTable(table));
 	DISPATCH_NEXT();

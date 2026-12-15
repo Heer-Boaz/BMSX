@@ -65,7 +65,7 @@ import { finishOperatorResult } from './interpreter/comparison';
 import { ConcatBuffer } from './interpreter/concat_buffer';
 import { runLoop } from './interpreter/dispatch';
 import { PendingMemoryKind, type PendingMemoryOperation } from './interpreter/memory_operation';
-import { invokeCallableTable, allocateTable } from './interpreter/table_ops';
+import { invokeCallableTable } from './interpreter/table_ops';
 import { RunResult } from './run_result';
 import { StringPool, type StringId } from './values/string_pool';
 import { EMPTY_CALL_ARGS, valueTable, valueNil, valueBuiltinFunction, valueString, valueBool, valueThread } from './values/value';
@@ -264,7 +264,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public createTable(arraySize: number = 0, hashSize: number = 0): number {
-		const address = allocateTable(this, arraySize, hashSize);
+		const address = this.gc.tables.create(arraySize, hashSize);
 		if (this.localRootScopeDepth > 0) this.localRoots.push(valueTable(address));
 		return address;
 	}

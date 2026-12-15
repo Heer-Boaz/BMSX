@@ -38,7 +38,6 @@ import { executeMemoryLoad, executeMemoryStore, executeWordStores } from './memo
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import {
 	executeLength, executeSetList, finishTableRead, prepareTableCall, storeTableIndex,
-	allocateTemplateTable,
 } from './table_ops';
 
 /** Any other iterator is CALL A,3,C on the iterator, state and control (Lua 5.5 OP_TFORCALL). */
@@ -160,10 +159,10 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				case Bc.NEWT: case Bc.TDUP: case Bc.CLOSURE: case Bc.CLOSUREREG: {
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 					if (op === Bc.NEWT) {
-						registers.setTable(a, cpu.createTable(instructionB(word), instructionC(word)));
+						registers.setTable(a, cpu.gc.tables.create(instructionB(word), instructionC(word)));
 					} else if (op === Bc.TDUP) {
 						const ordinal = k[2 * instructionD(word)];
-						registers.setTable(a, allocateTemplateTable(cpu, image.tableTemplates[ordinal]));
+						registers.setTable(a, cpu.gc.tables.duplicate(image.tableTemplates[ordinal]));
 					} else if (op === Bc.SETLIST) {
 						executeSetList(cpu, frame, a, instructionD(word));
 					} else if (op === Bc.VARARG) {

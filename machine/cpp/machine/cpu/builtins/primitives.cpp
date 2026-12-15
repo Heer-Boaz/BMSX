@@ -61,7 +61,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::TableCopy: {
 			const Value source = args[0];
 			if (valueTag(source) == ValueTag::RomTable) {
-				out.push_back(valueTable(allocateTemplateTable(m_heap.romTables.tableTemplate(valuePayload(source)))));
+				out.push_back(valueTable(TableRecord::duplicate(m_heap, m_heap.romTables.tableTemplate(valuePayload(source)))));
 				break;
 			}
 			if (!valueIsTable(source)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);

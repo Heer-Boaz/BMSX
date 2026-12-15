@@ -347,7 +347,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			if (!owner) continue;
 			const auto& rom = owner->romFunctions;
 			window.banks[i] = {rom.tableAddress, static_cast<u32>(rom.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE),
-				rom.prototypes.data(), owner->constPool.slots(), static_cast<u32>(owner->constPool.size())};
+				rom.prototypes.data(), owner->constPool.slots(), static_cast<u32>(owner->constPool.size()),
+				owner->tableTemplates.data()};
 		}
 	}
 	auto bindRun = [&] {

@@ -38,17 +38,18 @@ export class LuaHeap {
 		const capacity = this.capacity();
 		const nextBytes = this.usedBytes() + byteCount;
 		if (nextBytes > capacity) return false;
+		if (this.needsAssist(nextBytes, capacity, reservation)) this.cpu.gc.step(root0, root1, root2, growingThread);
+		return true;
+	}
+
+	private needsAssist(nextBytes: number, capacity: number, reservation: number): boolean {
 		// The phase latch exists before the BIOS creates its first string keys.
 		const memory = this.cpu.memory, phase = memory.readRamRecordByte(this.gcControlAddress);
-		if (phase === GcPhase.Atomic) return true;
-		const logical = phase <= GcPhase.MarkAgain && nextBytes > this.collectionTarget();
-		if (!logical) {
-			if (phase === GcPhase.Pause || !reservation) return true;
-			const occupied = this.cpu.heapAllocator.occupiedBytes() + reservation;
-			if (occupied <= memory.readRamRecordWord(this.gcControlAddress + GC_PACE_PAY_AT) && occupied < capacity) return true;
-		}
-		this.cpu.gc.step(root0, root1, root2, growingThread);
-		return true;
+		if (phase === GcPhase.Atomic) return false;
+		if (phase <= GcPhase.MarkAgain && nextBytes > this.collectionTarget()) return true;
+		if (phase === GcPhase.Pause || !reservation) return false;
+		const occupied = this.cpu.heapAllocator.occupiedBytes() + reservation;
+		return occupied > memory.readRamRecordWord(this.gcControlAddress + GC_PACE_PAY_AT) || occupied >= capacity;
 	}
 
 	public admit(byteCount: number, reservation: number, root0: Value = valueNil(), root1: Value = valueNil(),

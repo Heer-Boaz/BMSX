@@ -60,7 +60,7 @@ export class TableRecords {
 	}
 	// lj_tab.c newtab: the array pointer addresses the slots immediately
 	// following the header until growth separates them. No layout flag needed.
-	public reserve(array: number, hash: number, source: Value = valueNil()): number {
+	private reserve(array: number, hash: number, source: Value = valueNil()): number {
 		const bytes = array * VALUE_BYTES;
 		const colocated = array > 0 && array <= TableRecords.MAX_COLOSIZE;
 		const record = this.heap.budget.allocateRecord(TableRecords.HEADER_BYTES + (colocated ? bytes : 0), true,
@@ -69,7 +69,20 @@ export class TableRecords {
 		if (colocated) this.writeHeader(record, TableHeader.ArrayStorage, record + TableRecords.HEADER_BYTES);
 		return record;
 	}
-	public initialize(record: number, array: number, hash: number): void {
+	public create(array: number, hash: number): number {
+		const capacity = tableHashCapacity(hash);
+		const address = this.reserve(array, capacity);
+		this.initialize(address, array, capacity);
+		this.heap.publishObject(address);
+		return address;
+	}
+	public duplicate(source: TableTemplate): number {
+		const address = this.reserve(source.arraySize, source.hashSize);
+		this.initializeFromTemplate(address, source);
+		this.heap.publishObject(address);
+		return address;
+	}
+	private initialize(record: number, array: number, hash: number): void {
 		const memory = this.heap.memory;
 		const kind = ValueTag.Table | (this.heap.white() << 8) | (0xff << (8 * TableHeader.NoMetamethod));
 		memory.writeRamRecordPair(record + TableHeader.Kind, kind, 0);

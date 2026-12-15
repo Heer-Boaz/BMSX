@@ -75,24 +75,6 @@ void CPU::finishTableRead(CallFrame& frame, int destination, Value key, const Ta
 	if (invokeImplicit(frame, CallResultPlacement::single(destination), result.value, args)) finishConcatReturns();
 }
 
-u32 CPU::allocateTable(int arraySize, int hashSize) {
-	const u32 hashCapacity = tableHashCapacity(static_cast<u32>(hashSize));
-	const u32 address = TableRecord::reserve(m_heap, static_cast<u32>(arraySize), hashCapacity);
-	TableRecord(m_heap, address).initialize(arraySize, hashCapacity);
-	m_heap.publishObject(address);
-	trackLocalRoot(valueTable(address));
-	return address;
-}
-
-// lj_tab.c lj_tab_dup.
-u32 CPU::allocateTemplateTable(const TableTemplate& source) {
-	const u32 address = TableRecord::reserve(m_heap, source.arraySize, source.hashSize);
-	TableRecord(m_heap, address).initializeFromTemplate(source);
-	m_heap.publishObject(address);
-	trackLocalRoot(valueTable(address));
-	return address;
-}
-
 void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
 	const Value table = frame.registers.get(a);
 	if (!valueIsTable(table)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
