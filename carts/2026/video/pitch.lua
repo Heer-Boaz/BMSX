@@ -101,7 +101,7 @@ local draw<const> = function(component,batch)
 	local count=0
 	-- 2f7a's painter order: far actors first. Sort the visible set in place,
 	-- including the ball at ground depth even while its projected anchor rises.
-	local holder<const> = game.owner
+	local holder<const>,impact<const> = game.owner,game.impact
 	local split<const> = holder and holder.is_goalkeeper and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
 	local staff<const> = game.goal_line
 	local props<const>,last_staff<const> = game.field_effects,28+staff.count
@@ -113,6 +113,14 @@ local draw<const> = function(component,batch)
 		if i<=22 then
 			local a<const> = game.players[i]
 			if a.sent_off or a.held_by or (g and a==g.actor and g.graphic~=0 and not g.aura) then goto next_entity end
+			-- 134c2/13512 submit the keeper's ground shadow via 134d8
+			-- even at the bottom of a bounce. 30f0 precedes the sorted
+			-- bodies, so their pose and screen clipping do not own it.
+			if (a.draw_z>0 and not a.shadowless) or (a==impact and not a.squeeze) then
+				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(game,a.air_x or a.x,a.y,0)
+				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
+				art.draw(batch,field_kit.ground_shadow,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
+			end
 			scale,sx,sy,y=a.scale,a.screen_x,a.screen_y,a.y
 		elseif i==23 then
 			if not ball_lod then goto next_entity end
@@ -189,7 +197,7 @@ local draw<const> = function(component,batch)
 				art.draw(batch,ref_kit.standing+facing_octant+lod,0,x,y,unit,unit)
 			end
 		elseif i==26 then art.draw(batch,game.net.graphic,0,x,y,unit,unit,game.net.mirror)
-		elseif i<=22 and (game.impact==game.players[i] or torn_kit) then
+		elseif i<=22 and (impact==game.players[i] or torn_kit) then
 			local a<const> = game.players[i]
 			local kit<const> = 2*a.kit
 			if a.squeeze then
@@ -220,11 +228,6 @@ local draw<const> = function(component,batch)
 			else art.draw(batch,base+ball_spin[frame],0,x,y,unit,unit) end
 		else
 			local a<const> = game.players[i]
-			if a.draw_z>0 and not a.shadowless then
-				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(game,a.air_x or a.x,a.y,0)
-				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
-				art.draw(batch,field_kit.ground_shadow,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
-			end
 			local plain<const> = a.plain
 			if (not split or a~=holder) and a.graphic+lod<0x1721 then
 				art.draw(batch,a.graphic+lod,plain&1==0 and (a.kit<<1) or 0,x,y,unit,unit)

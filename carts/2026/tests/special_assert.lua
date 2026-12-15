@@ -1,27 +1,9 @@
 require('tests/football_world')
-local assign<const> = require('game/controls').assign
-local field_entry<const> = require('tests/field_entry').players
-local cup<const> = require('game/cup')
+local entry<const> = require('tests/special_entry')
+local setup<const> = entry.pass
 local match<const> = require('game/match')
 local possession<const> = require('services/possession')
 local kick<const> = require('game/kick')
-
--- Controlled World positions, not playback. Give a teammate the ball;
--- the normal joystick/pass handler computes and ranks the actual landing.
-local setup<const> = function(seconds,clock,tied)
-	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
-	for i=1,246 do match.advance(m,0) end
-	local a<const>,r<const>,b<const> = m.players[3],m.players[1],m.ball
-	if m.owner then m.owner.has_ball=false end
-	m.owner=a;assign(m.cup.pads[0],a);a.has_ball=true
-	a.x,a.y,a.facing,a.target=0x800,0xe00,128,128
-	r.x,r.y=-0x280,0xe00
-	b.x,b.y,b.z=a.x<<16,a.y<<16,0;b.flags=0x8000
-	m.field_clock=clock-m.tick
-	m.score.minutes=0;m.score.seconds=seconds;m.score.fraction=50
-	if tied then m.score.goals[0],m.score.goals[1]=1,1 end
-	return m
-end
 
 local fire<const> = function(v,sec,tick)
 	local m<const> = setup(sec,tick,v==2)
@@ -77,12 +59,7 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 	end,
 	keeper_box=function()
 		for which=0,2 do
-			local m<const> = setup(15,0xb6b,false)
-			local a<const>,b<const> = m.players[22],m.ball
-			a.x,a.y=-0x1700,which==1 and 0x1081 or 0xe00
-			a.fx,a.fy=a.x<<16,a.y<<16
-			b.speed=64;b.heading=128;b.flags=which==2 and 0x1300 or 0x1100;b.z=0x120<<16
-			b.x,b.y=(a.x+40)<<16,a.y<<16
+			local m<const>,a<const>,b<const> = entry.keeper_contact(which)
 			assert(not possession.resolve_power_contact(m) and b.flags&0x100~=0,'half-open right edge')
 			b.x=(a.x+39)<<16
 			m.rng=0x9630 -- 1fbc -> low nibble 6; team threshold decides, not a goal at issue.
