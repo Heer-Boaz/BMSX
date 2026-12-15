@@ -37,6 +37,62 @@ R"(
 		ins_next cost_ISNEXT
 		.purgem transfer
 
+		// ff_next / lj_tab_keyindex. Give ITERN the same relative
+		// table slot, but no cursor: the result belongs at CALL's A.
+.Larm_ff_Next:
+		cmp r3, #2
+		blo .Larm_done
+		ldrd r0, [r11, #8]
+		cmp r1, #tag_table
+		beq 1f
+		cmp r1, #tag_rom_table
+		bne .Larm_done
+		rom_record r0, ip
+		ldr r1, [ip, #rom_array]
+		b 2f
+1:		ldr ip, [r8, #run_ram]
+		ubfx r0, r0, #2, #20
+		add ip, ip, r0, lsl #2
+		ldr r1, [ip, #tab_array]
+2:		add r10, r11, #24
+		mov r11, ip
+		mov r0, #0
+		cmp r3, #3
+		blo 4f
+		ldrd r2, [r10, #-8]
+		cmp r3, #0
+		beq 4f
+		cmp r3, #tag_string
+		beq 5f
+		cmp r3, #tag_int
+		bne .Larm_done
+		sub r0, r2, #1
+		cmp r0, r1
+		bhs .Larm_done
+		mov r0, r2
+4:		ldrb r3, [r10, #-12]
+		cmp r3, #tag_table
+		ldreq ip, [r8, #run_ram]
+		beq .Larm_iter_ram_start
+		b .Larm_iter_rom_start
+5:		ldrb r3, [r10, #-12]
+		cmp r3, #tag_table
+		mov r1, r2
+		beq 6f
+		ldr r2, [r11, #rom_array]
+		add ip, r11, #rom_header
+		rom_string_node r10, .Larm_done
+		ldr r1, [r11, #rom_array]
+		add r0, r10, #1
+		add r0, r0, r1
+		b .Larm_iter_rom_nodes
+6:		ldr ip, [r8, #run_ram]
+		string_node r10, .Larm_done
+		ldr r1, [r11, #tab_array]
+		add r0, r10, #1
+		add r0, r0, r1
+		b .Larm_iter_ram_nodes
+
 		// BC_ITERN: the cursor spans the array followed by the hash
 		// nodes. ITERL is a separate issue and may get the next grant.
 		// ROM has inline parts but the same cursor and node layout.
@@ -52,6 +108,7 @@ R"(
 		bne .Larm_done
 		rom_record r2, r11
 		ldr r1, [r11, #rom_array]
+.Larm_iter_rom_start:
 		cmp r0, r1
 		bhs .Larm_iter_rom_nodes
 		add ip, r11, #rom_header
@@ -61,8 +118,9 @@ R"(
 		ubfx r2, r2, #2, #20
 		add r11, ip, r2, lsl #2
 		ldr r1, [r11, #tab_array]
+.Larm_iter_ram_start:
 		cmp r0, r1
-		bhs 2f
+		bhs .Larm_iter_ram_nodes
 		ldr r2, [r11, #tab_values]
 		ubfx r2, r2, #2, #20
 		add ip, ip, r2, lsl #2
@@ -78,13 +136,14 @@ R"(
 		blo 1b
 		ldrb r2, [r10, #-12]
 		cmp r2, #tag_table
-		beq 2f
+		beq .Larm_iter_ram_nodes
 .Larm_iter_rom_nodes:
 		ldr r3, [r11, #rom_hash]
 		add ip, r11, #rom_header
 		add ip, ip, r1, lsl #3
 		b .Larm_iter_nodes
-2:		ldr ip, [r8, #run_ram]
+.Larm_iter_ram_nodes:
+		ldr ip, [r8, #run_ram]
 		ldr r2, [r11, #tab_nodes]
 		ldr r3, [r11, #tab_hash]
 		ubfx r2, r2, #2, #20
@@ -101,13 +160,24 @@ R"(
 		add r0, r0, #1
 		cmp r1, #0
 		beq 3b
-		str r0, [r10, #-8]
+		uxtb ip, lr
+		cmp ip, #op_call
+		strne r0, [r10, #-8]
 		ldrd r0, [r11, #node_key]
 		ldrd r2, [r11]
+		b 4f
+5:		uxtb ip, lr
+		cmp ip, #op_call
+		strne r0, [r10, #-8]
+4:		movweq r11, #cost_ff_Next
+		beq .Larm_respair
 		b 7f
-5:		str r0, [r10, #-8]
-		b 7f
-6:		mov r0, #0
+6:		uxtb ip, lr
+		cmp ip, #op_call
+		ubfxeq r10, lr, #8, #8
+		movweq r11, #cost_ff_Next
+		beq .Larm_resnil
+		mov r0, #0
 		mov r1, #0
 		mov r2, #0
 		mov r3, #0

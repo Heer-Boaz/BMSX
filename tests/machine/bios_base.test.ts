@@ -42,10 +42,25 @@ return count, sum, names.x, names.f, names.b, (pcall(pairs))`, [5, 30, 'x', floa
 local seen = '' for key, value in pairs(proxy) do seen = seen .. key .. value end return seen`, ['1only']],
 	['next walks a table and rejects a key that is not in it', `local t = { 'a' }
 local key, value = next(t)
+local mixed = { 1, x = 2, y = 3 }
+local k, total = nil, 0
+repeat
+	local v, pad
+	k, v, pad = next(mixed, k)
+	assert(pad == nil)
+	if k then
+		total = total + v
+		rawset(mixed, k, nil)
+	end
+until not k
+assert(total == 6 and select('#', next(mixed)) == 1)
 return key, value, next(t, key), next({}), (pcall(next, t, 'absent'))`, [1, 'a', null, null, false]],
 	['rawget, rawset and rawequal ignore metamethods', `local mt = { __index = function() return 'meta' end, __newindex = function() end, __eq = function() return true end }
 local a, b = setmetatable({}, mt), setmetatable({}, mt)
-rawset(a, 'k', 1)
+rawset(a, 'k', 5)
+assert(rawset(a, 'k', nil) == a and rawget(a, 'k') == nil)
+assert(rawset(a, 'k', 1) == a)
+assert(rawequal(1, 1.0) and not rawequal(16777217, 16777216.0))
 return a.missing, rawget(a, 'missing'), rawget(a, 'k'), a == b, rawequal(a, b), rawset(a, 'j', 2) == a, (pcall(rawset, 1, 1, 1))`, ['meta', null, 1, true, false, true, false]],
 	['shared metatables see methods added after a miss and revived after deletion', `local mt, other = {}, {}
 local a, b = setmetatable({ 1, 2, 3 }, mt), setmetatable({}, mt)

@@ -46,6 +46,16 @@ R"(
 		string_chain \index, \miss
 		.endm
 
+		// ip = inline array, r2 = array size, r1 = string.
+		.macro rom_string_node index, miss
+		add ip, ip, r2, lsl #3
+		ldr \index, [r11, #rom_hash]
+		subs \index, \index, #1
+		blo \miss
+		and \index, \index, r1, lsr #string_shift
+		string_chain \index, \miss
+		.endm
+
 		// Find the complete string key, following signed node indices.
 		// r0 = address of the Value, identical for array slots and nodes.
 		// Reads can consume the index. Stores keep it in r10 for
@@ -167,22 +177,26 @@ R"(
 		bhs .Larm_done
 		lsl r1, r1, #3
 		ldrd r2, [ip, r1]
+		uxtb ip, lr
+		cmp ip, #op_call
+		beq .Larm_rom_raw_result
 		b .Larm_GETI_place
 .Larm_rom_field:
-		add ip, ip, r2, lsl #3
-		ldr r0, [r11, #rom_hash]
-		subs r0, r0, #1
-		blo 3f
-		and r0, r0, r1, lsr #string_shift
-		string_chain r0, 3f
+		rom_string_node r0, 3f
 		ldrd r2, [r0]
 		b 4f
 3:		mov r2, #0
 		mov r3, #0
 4:		uxtb ip, lr
+		cmp ip, #op_call
+		beq .Larm_rom_raw_result
 		cmp ip, #get_self
 		beq .Larm_SELF_place
 		b .Larm_GETFIELD_place
+.Larm_rom_raw_result:
+		mov r0, r2
+		mov r1, r3
+		b .Larm_raw_result
 
 		// BC_TSETS: keep the node address even when the value is nil.
 		.macro write_slot name, hash, constant, immediate=0
@@ -235,6 +249,7 @@ R"(
 		// again. The key itself needs the barrier even for a scalar value.
 .Larm_revive_field:
 		check_method r11, r1, mm_newindex
+.Larm_revive_raw:
 		cmp r3, #0
 		beq .Larm_field_done
 		ldrb r1, [r11, #gc_color]
@@ -268,6 +283,9 @@ R"(
 		strd r2, [r0]
 		private_write
 .Larm_field_done:
+		uxtb ip, lr
+		cmp ip, #op_call
+		beq .Larm_raw_stored
 		ins_next cost_SETT
 
 		// BC_TSETM: copy the open results without consuming MULTRES.

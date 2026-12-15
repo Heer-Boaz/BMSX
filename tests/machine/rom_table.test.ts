@@ -55,8 +55,13 @@ return api.math.clamp(12, 0, 10), dynamic.math.clamp(-1, 0, 10), #api.sizes, #dy
 	['next walks every entry', `local dynamic = require('api')
 local keys, sum = 0, 0
 for _ in next, dynamic do keys = keys + 1 end
-for index = 1, #dynamic.sizes do sum = sum + dynamic.sizes[index] end
-return keys, sum`, [6, 56]],
+local key, count = nil, 0
+repeat
+	key = next(dynamic, key)
+	if key ~= nil then count = count + 1 end
+until key == nil
+for index = 1, #dynamic.sizes do sum = sum + rawget(dynamic.sizes, index) end
+return keys, count, sum`, [6, 6, 56]],
 	['an absent field reads as nil, and calling or indexing it is an error', `local api<const> = require('api')
 local dynamic = api
 return api.missing, dynamic.missing, api.math.missing, (pcall(function() return api.missing.child end)),

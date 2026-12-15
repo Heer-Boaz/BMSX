@@ -98,16 +98,7 @@ R"(
 		rom_record r0, ip
 		ldr r0, [ip, #rom_border]
 		b 2f
-3:		cmp r0, #ram_base
-		blo 1f
-		cmp r0, #cart_base
-		bhs 1f
-		add r0, r0, #string_length
-		ubfx r0, r0, #2, #20
-		ldr ip, [r8, #run_ram]
-		ldr r0, [ip, r0, lsl #2]
-		b 2f
-1:		rom_record r0, ip
+3:		string_record r0, ip
 		ldr r0, [ip, #string_length]
 2:		mov r1, #tag_int
 		b .Larm_unary_result

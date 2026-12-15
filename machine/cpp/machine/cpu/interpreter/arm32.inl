@@ -90,6 +90,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(tag_float, static_cast<int>(ValueTag::Float));
 	EQU(tag_table, static_cast<int>(ValueTag::Table));
 	EQU(tag_string, static_cast<int>(ValueTag::String));
+	EQU(string_data, BLUA32_STRING_RECORD_HEADER_SIZE);
 	EQU(string_length, BLUA32_STRING_LENGTH_OFFSET);
 	EQU(string_shift, BLUA32_STRING_RECORD_ALIGNMENT_SHIFT);
 	EQU(gc_color, GC_COLOR_OFFSET);
@@ -242,6 +243,20 @@ R"(
 		add \dest, \dest, \address
 		.endm
 
+		// Resolve a GCstr once, for both its length and its bytes.
+		.macro string_record address, dest
+		cmp \address, #ram_base
+		blo 97f
+		cmp \address, #cart_base
+		bhs 97f
+		ubfx \address, \address, #2, #20
+		ldr \dest, [r8, #run_ram]
+		add \dest, \dest, \address, lsl #2
+		b 98f
+97:		rom_record \address, \dest
+98:
+		.endm
+
 		.macro canonical_nan
 		lsl ip, r0, #1
 		cmp ip, #0xff000000
@@ -289,7 +304,15 @@ R"(
 		.ifc \owner,r0
 		mov \mark, r0
 		.else
+		.ifc \owner,field
+		// rawset's receiver is the first argument, not the function.
+		uxtb \mark, lr
+		cmp \mark, #op_call
 		ubfx \mark, lr, #8, #8
+		addeq \mark, \mark, #1
+		.else
+		ubfx \mark, lr, #8, #8
+		.endif
 		ldr \mark, [r9, \mark, lsl #3]
 		.endif
 		str \mark, [\tmp, #gc_changed]
@@ -328,13 +351,14 @@ R"(
 )"
 #include "machine/cpu/interpreter/arm32/scalar.inl"
 #include "machine/cpu/interpreter/arm32/control.inl"
-#include "machine/cpu/interpreter/arm32/iteration.inl"
 #include "machine/cpu/interpreter/arm32/tables.inl"
+#include "machine/cpu/interpreter/arm32/iteration.inl"
 #include "machine/cpu/interpreter/arm32/fast_functions.inl"
 #include "machine/cpu/interpreter/arm32/memory.inl"
 #include "machine/cpu/interpreter/arm32/calls.inl"
 R"(
 		.purgem check_method
+		.purgem string_record
 		.purgem rom_record
 		.purgem rom_bank
 		.purgem canonical_nan

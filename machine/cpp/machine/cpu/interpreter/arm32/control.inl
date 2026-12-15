@@ -27,6 +27,12 @@ R"(
 7:		vcvt.f64.f32 \dreg, \sreg
 8:
 		.endm
+		.macro numeric_compare
+		widen d0, s0, r0, r1
+		widen d1, s2, r2, r3
+		vcmp.f64 d0, d1
+		vmrs APSR_nzcv, fpscr
+		.endm
 		.macro comparison name, condition, fpcondition, equality=0
 		.irp form,VK,KV,VV
 .Larm_\name\form:
@@ -64,10 +70,7 @@ R"(
 4:		transfer 1
 3:		ins_next cost_\name\form
 6:		.ifdef floating_point
-		widen d0, s0, r0, r1
-		widen d1, s2, r2, r3
-		vcmp.f64 d0, d1
-		vmrs APSR_nzcv, fpscr
+		numeric_compare
 		b\fpcondition 3b
 		b 4b
 		.else
@@ -82,7 +85,6 @@ R"(
 		comparison NLT, ge, pl
 		comparison LE, le, ls
 		comparison NLE, gt, hi
-		.purgem widen
 		.purgem comparison
 		.purgem operands
 
