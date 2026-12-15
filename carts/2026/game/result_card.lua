@@ -38,7 +38,7 @@ local register_states<const> = function(states)
 			for i = 1, #card.panels do
 				local row<const> = card.panels[i]
 				if row.face_on then
-					portrait.update(timelines, row.pad, row.expression)
+					portrait.update(timelines, row.pad, row.expression, true)
 				elseif row.visible then
 					portrait.update(timelines, row.pad, 'idle')
 				end

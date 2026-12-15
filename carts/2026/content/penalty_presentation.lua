@@ -1,6 +1,7 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local camera<const> = require('video/camera')
+local portrait<const> = require('game/captain_portrait')
 local rules<const> = require('rules/penalty_kick')
 local reaction<const>: *u8 = rules.reaction_ticks
 local publish_zoom<const> = require('content/goal_presentation').publish_zoom
@@ -89,8 +90,21 @@ local leave_pair<const> = function(match,frame)
 	elseif match.scroll_y<48 then match.scroll_y=math.min(48,match.scroll_y+2) end
 end
 
--- 18782..18808: hold the follow-through until the net releases, then
--- wait sixty turns before celebrating. A miss can outlast the run strip.
+-- 1879a / 195b6: both teams react when the taker reads the result.
+-- The HUD shows it one turn later; the taker's strip waits sixty.
+local react<const> = function(match,age,first,winning_side)
+	if age < -59 then return end
+	local pads<const> = match.cup.pads
+	for port=0,1 do
+		local pad<const> = pads[port]
+		if pad.actor then
+			portrait.update(match.timelines,pad,pad.side==winning_side and 'win' or 'loss')
+		end
+	end
+	if age==0 or age==8 or age==16 then match.shootout.shooter_pose=first+(age>>3) end
+end
+
+-- 18782..18808: hold the follow-through until the net releases.
 local goal<const> = {
 	phase='physical', clock_source=clock.manual, frames=timeline.range(61+211),
 	tracks={{kind='event', keys={
@@ -98,9 +112,7 @@ local goal<const> = {
 	}}},
 	apply=function(match, frame)
 		if frame>=61 and frame<=193 then publish_zoom(match.score,frame-61) end
-		if frame==121 or frame==129 or frame==137 then
-			match.shootout.shooter_pose=0x155d+((frame-121)>>3)
-		end
+		react(match,frame-121,0x155d,match.shootout.side)
 	end,
 }
 
@@ -112,8 +124,7 @@ local miss<const> = {
 	}}},
 	apply=function(match,frame)
 		local kick<const> = match.shootout
-		local age<const> = frame-kick.miss_reaction
-		if age==0 or age==8 or age==16 then kick.shooter_pose=0x1560+(age>>3) end
+		react(match,frame-kick.miss_reaction,0x1560,1-kick.side)
 	end,
 }
 

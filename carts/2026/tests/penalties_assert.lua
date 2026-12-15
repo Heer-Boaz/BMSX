@@ -26,6 +26,7 @@ local route<const> = function(played,wrong_way)
 	m.tick=0x2dba+1-m.field_clock
 	m.state_machines:transition_to('full_time:/penalties')
 	local p<const> = m.shootout
+	local captain<const> = m.cup.pads[0]
 	local expected<const> = played and {0x100,0x100,0x200,0x200,0x200,0x200,0x200,0x200} or {0,1,1,2,2,3}
 	local powers<const> = played and {112,111,111,111,111,76,111,58} or {32,58,32,58,32,70}
 	local targets<const> = played and {4,1,4,5,4,0,4,2} or {0,1,0,6,0,5}
@@ -73,6 +74,22 @@ local route<const> = function(played,wrong_way)
 				assert(m.scroll_x==(p.target==6 and -16 or 80))
 			end
 			assert(tick==results[p.kicks+1],'result '..p.kicks..' '..tick..' expected '..results[p.kicks+1])
+		end
+		-- World HUD, frames 12315..12345 (goal), 12765 (save)
+		-- and 12532..12556 (weak miss). The next pair opens neutral.
+		if played then
+			if tick==0x2f2c or tick==0x30ee then assert(captain.portrait==0)
+			elseif tick==0x2f2d or tick==0x2f4b or tick==0x30ef then
+				assert(captains[captain.portrait]==assets.image_captain_0_win_0_addr)
+			elseif tick==0x2f37 then assert(captains[captain.portrait]==assets.image_captain_0_win_1_addr)
+			elseif tick==0x2f39 then assert(captains[captain.portrait]==assets.image_captain_0_win_2_addr)
+			end
+		else
+			if tick==0x3005 then assert(captain.portrait==0)
+			elseif tick==0x3006 or tick==0x301e then assert(captains[captain.portrait]==assets.image_captain_0_loss_0_addr)
+			elseif tick==0x3012 then assert(captains[captain.portrait]==assets.image_captain_0_loss_1_addr)
+			elseif tick==0x3016 then assert(captains[captain.portrait]==assets.image_captain_0_loss_2_addr)
+			end
 		end
 		-- 19068 / 187f8: a save holds on the human keeper. A miss
 		-- against the CPU returns to the taker after thirty turns.

@@ -11,7 +11,7 @@ local bind<const> = function(timelines, pad)
 	pad.portrait_play.def = nil
 end
 
-local update<const> = function(timelines, pad, expression)
+local update<const> = function(timelines, pad, expression, card)
 	local play<const> = pad.portrait_play
 	local channel<const> = pad.portrait_channel
 	if expression == 'idle' then
@@ -23,11 +23,15 @@ local update<const> = function(timelines, pad, expression)
 		return
 	end
 	local definition<const> = expressions[expression][pad.member]
-	if play.def == definition then
+	-- A winning kick and the result card can use the same strip back to back.
+	local from_start<const> = not card
+	if play.def == definition and play.snap_to_start == from_start then
 		timelines:advance(channel)
 	else
 		play.def = definition
+		play.snap_to_start = from_start
 		timelines:play(channel, play)
+		if card then timelines:seek(channel, definition.card_frame) end
 	end
 end
 

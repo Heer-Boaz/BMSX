@@ -2,6 +2,7 @@ local aem<const> = require('cartlib/aem')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
 local detach<const> = require('game/controls').detach
+local portrait<const> = require('game/captain_portrait')
 local stands<const> = require('game/stands')
 local library<const> = require('cartlib/fsm/library')
 local rules<const> = require('rules/penalty_kick')
@@ -14,6 +15,10 @@ local clips<const> = require('content/penalty_presentation')
 local camera<const> = require('video/camera')
 
 local setup<const> = function(match,shootout)
+	for port=0,1 do
+		local pad<const> = match.cup.pads[port]
+		if pad.actor then portrait.update(match.timelines,pad,'idle') end
+	end
 	local ball<const> = match.ball
 	ball.x,ball.y,ball.z=0x200<<16,0x1080<<16,0
 	ball.speed,ball.vz,ball.flags,ball.old_speed,ball.vx,ball.vy,ball.spin=0,0,0,-1,0,0,0

@@ -137,11 +137,11 @@ return {kind='unit',tests={
 		assert(pad.portrait == 11, 'knockdown reused hit')
 		portrait.update(match.timelines, pad, 'idle')
 		assert(pad.portrait == 3)
-		portrait.update(match.timelines, pad, 'win')
+		portrait.update(match.timelines, pad, 'win', true)
 		assert(pad.portrait == 67, 'result card did not start on the second drawing')
-		for i = 1, 4 do portrait.update(match.timelines, pad, 'win') end
+		for i = 1, 4 do portrait.update(match.timelines, pad, 'win', true) end
 		assert(pad.portrait == 75)
-		portrait.update(match.timelines, pad, 'loss')
+		portrait.update(match.timelines, pad, 'loss', true)
 		assert(pad.portrait == 115)
 	end,
 	coaches_change_with_lead = function()
