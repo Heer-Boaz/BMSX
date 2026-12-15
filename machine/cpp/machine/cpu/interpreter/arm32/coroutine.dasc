@@ -4,7 +4,7 @@
 |.macro coroutine_transfer, yield, cost
 |.if yield
 |=>FF_CoroutineYield:
-|  ldr RB, [LREG, #run_threadRecord]
+|  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG2, [RB, #thread_resumer]
 |  cmp CARG2, #0
 |  beq ->fff_runtime
@@ -19,13 +19,13 @@
 |  mov CARG2, CARG1
 |  sub CARG4, CARG4, #2
 |.endif
-|  mov CARG1, LREG
+|  sub CARG1, DISPATCH, #dispatch_offset
 |.if yield
 |  mov CARG3, #co_suspended
 |.else
 |  mov CARG3, #co_normal
 |.endif
-|  ldr RA, [LREG, #run_threadRecord]
+|  ldr RA, [DISPATCH, #run_threadRecord]
 |  mov RC, CARG4
 |  str INS, [sp]
 |  sub BUDGET, BUDGET, #cost
@@ -36,7 +36,7 @@
 |  addeq BUDGET, BUDGET, #cost
 |  beq ->fff_fallback
 |  // RA = source L, CRET1 = source BASE (possibly moved).
-|  ldr CARG2, [LREG, #run_threadRecord]
+|  ldr CARG2, [DISPATCH, #run_threadRecord]
 |  decode_RA CARG3, INS
 |  add CARG1, CARG1, CARG3, lsl #3
 |.if yield
@@ -53,7 +53,7 @@
 |  beq ->co_first
 |  ubfx CARG4, INS, #16, #7
 |  strd CARG34, [RA, #thread_result]
-|  ldr CARG4, [LREG, #run_ram]
+|  ldr CARG4, [DISPATCH, #run_ram]
 |  sub CARG3, RA, CARG4
 |  add CARG3, CARG3, #ram_base
 |  mov CARG4, #co_normal
@@ -63,7 +63,7 @@
 |  str CARG3, [CARG2, #thread_status]
 |.endif
 |  mov RA, CARG1
-|  ldr BASE, [LREG, #run_base]
+|  ldr BASE, [DISPATCH, #run_base]
 |  ldrd CARG34, [CARG2, #thread_result]
 |  add BASE, BASE, CARG3, lsl #3
 |  subs CARG4, CARG4, #1
@@ -93,27 +93,27 @@
 |  ldr RB, [RC, #-caller_base]
 |  cmp RB, #0
 |  bne ->done
-|  ldr CARG1, [LREG, #run_threadRecord]
+|  ldr CARG1, [DISPATCH, #run_threadRecord]
 |  ldr CARG2, [CARG1, #thread_resumer]
 |  cmp CARG2, #0
 |  beq ->done
 |  lsrs CARG4, INS, #16
 |  bne >1
 |  ldr CARG4, [CARG1, #thread_multres]
-|  subs CARG4, CARG4, RA
+|  subs CARG4, CARG4, RA, lsr #3
 |  movlt CARG4, #0
 |  add CARG4, CARG4, #1
 |1:
-|  add RB, RA, CARG4
-|  ldr CARG1, [LREG, #run_capacity]
+|  add RB, CARG4, RA, lsr #3
+|  ldr CARG1, [DISPATCH, #run_capacity]
 |  sub RB, RB, #1
 |  cmp RB, CARG1
 |  bhi ->done
 |  mov RC, CARG4
-|  ldr RA, [LREG, #run_threadRecord]
+|  ldr RA, [DISPATCH, #run_threadRecord]
 |  str INS, [sp]
 |  sub BUDGET, BUDGET, #cost_RET
-|  mov CARG1, LREG
+|  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG3, #co_dead
 |  save_vm
 |  bl extern switch_thread
@@ -121,21 +121,21 @@
 |  cmp CRET1, #0
 |  addeq BUDGET, BUDGET, #cost_RET
 |  beq ->done
-|  decode_RA RB, INS
-|  add CARG1, CARG1, RB, lsl #3
-|  ldr CARG2, [LREG, #run_threadRecord]
+|  decode_RA8 RB, INS
+|  add CARG1, CARG1, RB
+|  ldr CARG2, [DISPATCH, #run_threadRecord]
 |  b ->co_success
 |
 |// vm_resume, first entry. The detached frame has the same layout as
 |// BC_IFUNCV: extras end at BASE-8, formals start at BASE.
 |->co_first:
 |  mov RA, CARG1
-|  ldr BASE, [LREG, #run_base]
+|  ldr BASE, [DISPATCH, #run_base]
 |  ldr CARG4, [BASE, #-4]
 |  and CARG4, CARG4, #frame_type
 |  cmp CARG4, #frame_varg
-|  ldr PROTO, [LREG, #run_code]
-|  ldr CARG4, [PROTO, #code_params]
+|  ldr CARG4, [DISPATCH, #run_code]
+|  ldr CARG4, [CARG4, #code_params]
 |  bne ->co_move
 |  cmp RC, CARG4
 |  bls ->co_move

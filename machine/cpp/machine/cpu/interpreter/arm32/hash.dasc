@@ -105,8 +105,8 @@
 |  uxtb RB, INS
 |  cmp RB, #op_call
 |  bne >1
-|  ubfx CARG1, INS, #8, #7
-|  ldr CARG1, [BASE, CARG1, lsl #3]
+|  decode_RA8 CARG1, INS
+|  ldr CARG1, [BASE, CARG1]
 |  cmp CARG1, #rawset_builtin
 |  beq ->insert_key
 |  b >2
@@ -138,8 +138,8 @@
 |// CALL uses this same probe for next, rawget and rawset.
 |// next consumes the position even when the value was deleted.
 |->hash_call:
-|  ubfx CARG2, INS, #8, #7
-|  add CARG2, BASE, CARG2, lsl #3
+|  decode_RA8 CARG2, INS
+|  add CARG2, BASE, CARG2
 |  ldr RB, [CARG2]
 |  cmp RB, #rawget_builtin
 |  beq ->raw_pair
@@ -152,7 +152,7 @@
 |  beq ->remove_field
 |  b ->raw_store
 |->hash_read:
-|  ubfx RA, INS, #8, #7
+|  decode_RA8 RA, INS
 |  cmp CARG4, #0
 |  bne ->GETT_place
 |  lsr CARG1, INS, #24

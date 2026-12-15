@@ -24,6 +24,7 @@
 #include "common/primitives.h"
 #include "machine/cpu/frames/call_state.h"
 #include "machine/cpu/interpreter/memory_operation.h"
+#include "machine/cpu/interpreter/scalar_window.h"
 #include "machine/cpu/run_result.h"
 #include "machine/cpu/frames/thread.h"
 #include "machine/cpu/frames/closure.h"
@@ -269,8 +270,9 @@ private:
 	enum class GrantAdmission : u8 { Admitted, Halted, Returned, RequestedYield, Yielded };
 
 	GrantAdmission admitGrant(const Thread&, int remainingCycles);
-	struct ScalarWindow;
+	friend struct ScalarWindow;
 #ifdef BMSX_ARM32_DISPATCH
+	ArmState m_arm;
 	ScalarWindow* m_armWindow = nullptr;
 	void fixArmStack();
 #endif

@@ -1,6 +1,6 @@
 |// BC_TNEW / BC_TDUP. Only the allocator decides when to run GC.
 |=>BC_NEWT:
-|  ldr CARG1, [LREG, #run_heap]
+|  ldr CARG1, [DISPATCH, #run_heap]
 |   lsr CARG2, RC, #8
 |   and CARG3, RC, #255
 |  sub BUDGET, BUDGET, #cost_NEWT
@@ -9,16 +9,16 @@
 |  b >1
 |
 |=>BC_TDUP:
-|  ldr CARG4, [PROTO, #code_pc]
-|   ldr CARG3, [PROTO, #code_k]
+|  ldr CARG4, [DISPATCH, #run_code]
+|  ldr CARG4, [CARG4, #code_pc]
 |  sub CARG1, CARG4, #ram_base
 |  cmp CARG1, #(cart_base - ram_base)
 |  blo ->done
 |  rom_bank CARG4, RB
-|  ldr CARG2, [CARG3, RC, lsl #3]
+|  ldr CARG2, [KBASE, RC, lsl #3]
 |   ldr RB, [RB, #bank_templates]
 |    mov CARG4, #template_bytes
-|  ldr CARG1, [LREG, #run_heap]
+|  ldr CARG1, [DISPATCH, #run_heap]
 |   mla CARG2, CARG4, CARG2, RB
 |  sub BUDGET, BUDGET, #cost_TDUP
 |  save_vm
@@ -26,8 +26,7 @@
 |1:
 |  mov CARG2, #tag_table
 |->vm_result:
-|  ldr BASE, [LREG, #run_base]
-|  lsl RA, RA, #3
+|  ldr BASE, [DISPATCH, #run_base]
 |  strd CARG12, [BASE, RA]
 |  resume_vm
 |
@@ -75,7 +74,7 @@
 |   decode_RC8 RC, INS
 |  ldrd CARG12, [BASE, RB]
 |   ldrd CARG34, [BASE, RC]
-|    ldr RB, [LREG, #run_ram]
+|    ldr RB, [DISPATCH, #run_ram]
 |  checktab CARG2, ->read_rom
 |  ubfx CARG1, CARG1, #2, #19
 |   cmp CARG4, #tag_string
@@ -92,7 +91,7 @@
 |  decode_RB8 RB, INS
 |   and RC, RC, #255
 |  ldrd CARG12, [BASE, RB]
-|   ldr RB, [LREG, #run_ram]
+|   ldr RB, [DISPATCH, #run_ram]
 |  checktab CARG2, ->read_rom
 |  ubfx CARG1, CARG1, #2, #19
 |   mov CARG2, RC
@@ -111,7 +110,6 @@
 |  beq >5
 |->GETT_place:
 |  ins_next1 cost_GETT
-|   lsl RA, RA, #3
 |  ins_next2
 |   strd CARG34, [BASE, RA]
 |  ins_next3
@@ -127,11 +125,10 @@
 |  decode_RB8 RB, INS
 |   and RC, RC, #255
 |  ldrd CARG12, [BASE, RB]
-|   ldr CARG3, [PROTO, #code_k]
-|    ldr RB, [LREG, #run_ram]
+|    ldr RB, [DISPATCH, #run_ram]
 |  checktab CARG2, ->read_rom
 |  ubfx CARG1, CARG1, #2, #19
-|   ldr RC, [CARG3, RC, lsl #3]
+|   ldr RC, [KBASE, RC, lsl #3]
 |  add CARG1, RB, CARG1, lsl #2
 |.if self == 0
 |->BC_TGETS_Z:
@@ -158,12 +155,10 @@
 |->name.._place:
 |.if self
 |  ldrb RB, [PC, #-1]
-|  add RA, BASE, RA, lsl #3
+|  add RA, BASE, RA
 |  lsl RB, RB, #3
 |  ldrd CARG12, [BASE, RB]
 |  strd CARG12, [RA, #8]
-|.else
-|  lsl RA, RA, #3
 |.endif
 |  ins_next1 cost_..name
 |  ins_next2
@@ -194,29 +189,29 @@
 |  lsr CARG2, INS, #24
 |  add CARG2, BASE, CARG2, lsl #3
 |  ubfx CARG3, INS, #16, #7
-|  add CARG4, LREG, #run_lookup
+|  sub CARG4, DISPATCH, #(0 - run_lookup)
 |  uxtb RB, INS
 |  cmp RB, #get_immediate
 |  beq >1
 |  cmp RB, #get_index
-|  ldrne CARG1, [PROTO, #code_k]
+|  movne CARG1, KBASE
 |  moveq CARG1, BASE
 |  add CARG3, CARG1, CARG3, lsl #3
 |  b >2
 |1:
 |  mov CARG1, #tag_int
-|  str CARG3, [LREG, #run_tmpkey]
-|  str CARG1, [LREG, #(run_tmpkey+4)]
-|  add CARG3, LREG, #run_tmpkey
+|  str CARG3, [DISPATCH, #run_tmpkey]
+|  str CARG1, [DISPATCH, #(run_tmpkey+4)]
+|  sub CARG3, DISPATCH, #(0 - run_tmpkey)
 |2:
 |  mov RC, CARG3
-|  ldr CARG1, [LREG, #run_heap]
+|  ldr CARG1, [DISPATCH, #run_heap]
 |  bl extern finish_index
 |  ldrb RB, [PC, #-4]
-|  ldr CARG1, [LREG, #lookup_status]
+|  ldr CARG1, [DISPATCH, #lookup_status]
 |  cmp CARG1, #lookup_resolved
 |  bne >3
-|  ldrd CARG3, [LREG, #run_lookup]
+|  ldrd CARG3, [DISPATCH, #run_lookup]
 |  cmp RB, #get_self
 |  beq ->SELF_place
 |  b ->GETFIELD_place
@@ -226,13 +221,13 @@
 |  ldrb RB, [PC, #-1]
 |  lsl RB, RB, #3
 |  ldrd CARG12, [BASE, RB]
-|  add RB, BASE, RA, lsl #3
+|  add RB, BASE, RA
 |  strd CARG12, [RB, #8]
 |4:
-|  ldr CARG1, [LREG, #run_cpu]
-|  mov CARG2, RA
+|  ldr CARG1, [DISPATCH, #run_cpu]
+|  lsr CARG2, RA, #3
 |  mov CARG3, RC
-|  add CARG4, LREG, #run_lookup
+|  sub CARG4, DISPATCH, #(0 - run_lookup)
 |  sub BUDGET, BUDGET, #cost_GETT
 |  save_vm
 |  bl extern call_index
@@ -253,8 +248,7 @@
 |  beq ->rom_get_array
 |  cmp CARG1, #get_index
 |  beq ->rom_key
-|  ldr CARG4, [PROTO, #code_k]
-|  ldr CARG2, [CARG4, CARG2, lsl #3]
+|  ldr CARG2, [KBASE, CARG2, lsl #3]
 |  b ->rom_field
 |->rom_key:
 |  lsl CARG4, CARG2, #3
@@ -300,11 +294,10 @@
 |// the runtime consumes it for __newindex and watched writes.
 |.macro tset, variable, immediate, field, constant
 |=>BC_..variable:
-|  lsl RB, RA, #3
 |   decode_RB8 RC, INS
-|  ldrd CARG12, [BASE, RB]
+|  ldrd CARG12, [BASE, RA]
 |   ldrd CARG34, [BASE, RC]
-|    ldr RB, [LREG, #run_ram]
+|    ldr RB, [DISPATCH, #run_ram]
 |  checktab CARG2, ->vmeta_tset
 |  ubfx CARG1, CARG1, #2, #19
 |   mov CARG2, CARG3
@@ -316,9 +309,8 @@
 |  b ->variable.._integer
 |
 |=>BC_..immediate:
-|  lsl RB, RA, #3
-|  ldrd CARG12, [BASE, RB]
-|   ldr RB, [LREG, #run_ram]
+|  ldrd CARG12, [BASE, RA]
+|   ldr RB, [DISPATCH, #run_ram]
 |  checktab CARG2, ->vmeta_tset
 |  ubfx CARG1, CARG1, #2, #19
 |   lsr CARG2, INS, #24
@@ -352,14 +344,12 @@
 |  b <3
 |
 |=>BC_..field:
-|  lsl RB, RA, #3
-|   ldr CARG3, [PROTO, #code_k]
-|  ldrd CARG12, [BASE, RB]
+|  ldrd CARG12, [BASE, RA]
 |   lsr RC, INS, #24
-|    ldr RB, [LREG, #run_ram]
+|    ldr RB, [DISPATCH, #run_ram]
 |  checktab CARG2, ->vmeta_tset
 |  ubfx CARG1, CARG1, #2, #19
-|   ldr CARG2, [CARG3, RC, lsl #3]
+|   ldr CARG2, [KBASE, RC, lsl #3]
 |  add RC, RB, CARG1, lsl #2
 |->field.._key:
 |  string_node RA, ->new_string, RC
@@ -375,8 +365,7 @@
 |.macro tset_value, constant
 |  decode_RC8 CARG2, INS
 |.if constant
-|  ldr RB, [PROTO, #code_k]
-|  ldrd CARG34, [RB, CARG2]
+|  ldrd CARG34, [KBASE, CARG2]
 |.else
 |  ldrd CARG34, [BASE, CARG2]
 |.endif
@@ -410,21 +399,21 @@
 |  cmp RB, #set_field_k
 |  cmpne RB, #set_index_k
 |  cmpne RB, #set_immediate_k
-|  ldreq CARG1, [PROTO, #code_k]
+|  moveq CARG1, KBASE
 |  movne CARG1, BASE
-|  ubfx RA, INS, #16, #7
-|  add RA, CARG1, RA, lsl #3
+|  decode_RC8 RA, INS
+|  add RA, CARG1, RA
 |  ldrd RA, [RA]
 |  cmp RC, #0
 |  beq ->field_done
-|  ubfx CARG2, INS, #8, #7
-|  ldr CARG2, [BASE, CARG2, lsl #3]
+|  decode_RA8 CARG2, INS
+|  ldr CARG2, [BASE, CARG2]
 |  sub BUDGET, BUDGET, #cost_SETT
 |  b >1
 |->new_raw:
 |  mov CARG3, CARG2
-|  ubfx RB, INS, #8, #7
-|  add RB, BASE, RB, lsl #3
+|  decode_RA8 RB, INS
+|  add RB, BASE, RB
 |  ldrd RA, [RB, #24]
 |  cmp RC, #0
 |  beq ->raw_stored
@@ -433,7 +422,7 @@
 |1:
 |// lj_tab_newkey(heap, table, key). Keep the value, not its movable
 |// stack address, in RA:RC. Its register or constant is still a GC root.
-|  ldr CARG1, [LREG, #run_heap]
+|  ldr CARG1, [DISPATCH, #run_heap]
 |  str INS, [sp]
 |  save_vm
 |  bl extern new_key
@@ -445,9 +434,9 @@
 |  beq ->raw_inserted
 |  resume_vm
 |->raw_inserted:
-|  ldr BASE, [LREG, #run_base]
-|  ubfx RA, INS, #8, #7
-|  add RB, BASE, RA, lsl #3
+|  ldr BASE, [DISPATCH, #run_base]
+|  decode_RA8 RA, INS
+|  add RB, BASE, RA
 |  ldrd CARG12, [RB, #8]
 |  b ->fff_resgc
 |
@@ -505,8 +494,8 @@
 |  beq ->fff_fallback
 |->vmeta_tset:
 |  str RA, [sp]
-|  decode_RA RA, INS
-|  add CARG2, BASE, RA, lsl #3
+|  decode_RA8 RA, INS
+|  add CARG2, BASE, RA
 |  uxtb RB, INS
 |  lsr CARG3, INS, #24
 |  cmp RB, #set_immediate
@@ -515,23 +504,23 @@
 |  cmp RB, #set_index
 |  cmpne RB, #set_index_k
 |  moveq CARG1, BASE
-|  ldrne CARG1, [PROTO, #code_k]
+|  movne CARG1, KBASE
 |  add CARG3, CARG1, CARG3, lsl #3
 |  b >2
 |1:
 |  mov CARG1, #tag_int
-|  str CARG3, [LREG, #run_tmpkey]
-|  str CARG1, [LREG, #(run_tmpkey+4)]
-|  add CARG3, LREG, #run_tmpkey
+|  str CARG3, [DISPATCH, #run_tmpkey]
+|  str CARG1, [DISPATCH, #(run_tmpkey+4)]
+|  sub CARG3, DISPATCH, #(0 - run_tmpkey)
 |2:
 |  cmp RB, #set_field_k
 |  cmpne RB, #set_index_k
 |  cmpne RB, #set_immediate_k
-|  ldreq CARG1, [PROTO, #code_k]
+|  moveq CARG1, KBASE
 |  movne CARG1, BASE
 |  ubfx CARG4, INS, #16, #7
 |  add CARG4, CARG1, CARG4, lsl #3
-|  ldr CARG1, [LREG, #run_cpu]
+|  ldr CARG1, [DISPATCH, #run_cpu]
 |  sub BUDGET, BUDGET, #cost_SETT
 |  save_vm
 |  bl extern meta_tset
@@ -542,9 +531,9 @@
 |// Resize, barrierback and bulk rewind tracking must see the
 |// original array, so admit the whole range before any store.
 |=>BC_SETLIST:
-|  ldr RB, [LREG, #run_threadRecord]
+|  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
-|  add RA, BASE, RA, lsl #3
+|  add RA, BASE, RA
 |  ldrd CARG1, [RA], #8
 |  cmp CARG2, #tag_table
 |  bne ->done
@@ -552,7 +541,7 @@
 |  add CARG4, BASE, CARG4, lsl #3
 |  subs CARG3, CARG4, RA
 |  bls >2
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  ubfx CARG1, CARG1, #2, #19
 |  add CARG1, RB, CARG1, lsl #2
 |  ldr CARG2, [CARG1, #tab_array]
@@ -560,7 +549,7 @@
 |  cmp CARG3, CARG2
 |  bhi >5
 |  ldrb CARG2, [CARG1, #gc_color]
-|  ldr CARG3, [LREG, #run_history]
+|  ldr CARG3, [DISPATCH, #run_history]
 |  cmp CARG3, #0
 |  bne >5
 |  cmp CARG2, #gc_black
@@ -590,11 +579,11 @@
 |  sub RA, RA, BASE
 |  mov RC, CARG4
 |  lsr CARG4, CARG4, #3
-|  ldr CARG1, [LREG, #run_heap]
+|  ldr CARG1, [DISPATCH, #run_heap]
 |  save_vm
 |  bl extern tab_reasize
-|  ldr BASE, [LREG, #run_base]
-|  ldr CARG3, [LREG, #run_next]
+|  ldr BASE, [DISPATCH, #run_base]
+|  ldr CARG3, [DISPATCH, #run_next]
 |  mov RB, CRET1
 |  add RA, BASE, RA
 |  add CARG4, RA, RC

@@ -1,6 +1,6 @@
 // Compiled to text by the target compiler, never linked or run. The native
 // DynASM build must use the target's layout, symbols and instruction tariffs.
-#include "machine/cpu/interpreter/scalar_window.h"
+#include "machine/cpu/cpu.h"
 #include "machine/cpu/interpreter/numeric_for.h"
 #include "machine/cpu/frames/upvalue.h"
 #include "machine/devices/irq/controller.h"
@@ -11,7 +11,7 @@
 
 namespace bmsx {
 
-void CPU::ScalarWindow::emitOffsets() {
+void ScalarWindow::emitOffsets() {
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
 	static_assert(sizeof(PreparedCode::words) == 4 && sizeof(PreparedCode) == BLUA32_FUNCTION_RECORD_SIZE);
 	static_assert(RAM_RECORD_WORD_MASK == 0x3ffffc);
@@ -32,21 +32,25 @@ void CPU::ScalarWindow::emitOffsets() {
 
 	// Bind assembly constants to the compiler's target layout and tariffs.
 #define EQU(name, value) asm volatile("#define " #name " %c0" :: "i" (value))
-#define FIELD(name) EQU(run_##name, offsetof(ScalarWindow, name))
-	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
-	EQU(run_base, offsetof(ScalarWindow, regs) + ValueSpan::slotsOffset());
+	static_assert(offsetof(ArmState, window) == 0);
+	constexpr int dispatch = offsetof(ArmState, dispatch);
+	EQU(dispatch_offset, dispatch);
+#define WINDOW(name) (static_cast<int>(offsetof(ScalarWindow, name)) - dispatch)
+#define FIELD(name) EQU(run_##name, WINDOW(name))
+	EQU(run_capacity, WINDOW(regs) + int(ValueSpan::sizeOffset()));
+	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
 	FIELD(code); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings); FIELD(lookup);
 	static_assert(offsetof(TableLookupResult, value) == 0);
-	EQU(lookup_status, offsetof(ScalarWindow, lookup) + offsetof(TableLookupResult, status));
+	EQU(lookup_status, WINDOW(lookup) + int(offsetof(TableLookupResult, status)));
 	EQU(lookup_resolved, static_cast<int>(TableLookupStatus::Resolved));
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
 	FIELD(thread); FIELD(threadAddress); FIELD(rootThread);
 	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
 	FIELD(globals); FIELD(systemGlobals);
 	static_assert(SYSTEM_EXECUTION_DOMAIN_ID == -1 && CART_EXECUTION_DOMAIN_ID == 0);
-	EQU(run_systemBank, offsetof(ScalarWindow, banks[0]));
-	EQU(run_cartBank, offsetof(ScalarWindow, banks[1]));
+	EQU(run_systemBank, WINDOW(banks[0]));
+	EQU(run_cartBank, WINDOW(banks[1]));
 	EQU(bank_table, offsetof(RomBank, table));
 	EQU(bank_bytes, offsetof(RomBank, tableBytes));
 	EQU(bank_prototypes, offsetof(RomBank, prototypes));
@@ -57,6 +61,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(template_bytes, sizeof(TableTemplate));
 	FIELD(ram); FIELD(gcControl); FIELD(stackEnd);
 #undef FIELD
+#undef WINDOW
 #define BC(name) EQU(cost_##name, static_cast<u32>(BC_CYCLES[u8(Bc::name)]));
 #include "spec/blua32/bytecode_list.inl"
 #undef BC

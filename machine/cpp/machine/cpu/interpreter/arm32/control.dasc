@@ -8,12 +8,15 @@
 |  cmp RB, #refresh
 |.if call
 |  beq ->call_exit
-|  mov PROTO, CARG3
+|  str CARG3, [DISPATCH, #run_code]
 |.else
 |  beq ->branch_exit
 |.endif
 |  ldr INS, [CARG1]
 |  add PC, CARG1, #4
+|.if call
+|  ldr KBASE, [CARG3, #code_k]
+|.endif
 |  ins_decode
 |.endmacro
 |
@@ -46,7 +49,7 @@
 |.endmacro
 |.macro compare_form, name, form, condition, fpcondition, equality
 |=>BC_..name..form:
-|  operands form
+|  ins_arithpre form
 |.if equality
 |// Floats require numeric equality, distinct tables can call __eq.
 |  cmp CARG2, #tag_float
@@ -60,7 +63,7 @@
 |  cmpeq CARG4, #tag_table
 |  bne >2
 |// Lua 5.5 can take __eq from either operand.
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  ubfx CARG2, CARG1, #2, #19
 |  ubfx CARG4, CARG3, #2, #19
 |  add CARG2, RB, CARG2, lsl #2
@@ -125,15 +128,16 @@
 |
 |.code_sub
 |->call_exit:
-|  str PROTO, [LREG, #run_sourceCode]
-|  mov PROTO, CARG3
+|  ldr CARG2, [DISPATCH, #run_code]
+|  str CARG3, [DISPATCH, #run_code]
 |  b >1
 |->branch_exit:
-|  str PROTO, [LREG, #run_sourceCode]
+|  ldr CARG2, [DISPATCH, #run_code]
 |1:
+|  str CARG2, [DISPATCH, #run_sourceCode]
 |  sub PC, PC, #4
-|  str PC, [LREG, #run_runSource]
-|  str CARG1, [LREG, #run_runStart]
+|  str PC, [DISPATCH, #run_runSource]
+|  str CARG1, [DISPATCH, #run_runStart]
 |  cmp BUDGET, #0
 |  mov PC, CARG1
 |  ldrgt INS, [PC], #4
@@ -152,7 +156,7 @@
 |->vmeta_comp_VV:
 |  meta_operands VV, CARG2, CARG3
 |->vmeta_comp:
-|  ldr CARG1, [LREG, #run_cpu]
+|  ldr CARG1, [DISPATCH, #run_cpu]
 |  decode_OP CARG4, INS
 |  save_vm
 |  bl extern meta_comp
@@ -169,7 +173,7 @@
 |  cmp RA, #0
 |  beq ->jump
 |// A closing JMP uses level BASE+A-1, not the published base.
-|  add CARG2, BASE, RA, lsl #3
+|  add CARG2, BASE, RA
 |  sub CARG2, CARG2, #8
 |  check_open CARG2, 1, ->done
 |->jump:
@@ -177,7 +181,7 @@
 |
 |.macro branch, name, limit, untaken
 |=>BC_..name:
-|  add RB, BASE, RA, lsl #3
+|  add RB, BASE, RA
 |  ldrb CARG1, [RB, #4]
 |  cmp CARG1, #limit
 |  b..untaken >1
@@ -192,7 +196,7 @@
 |// BC_FORI / BC_IFORL. The sign of the stride selects the order.
 |// Mixed operands need the language conversions in prepareNumericFor.
 |=>BC_FORPREP:
-|  add RA, BASE, RA, lsl #3
+|  add RA, BASE, RA
 |  ldrd CARG1, [RA]
 |  ldrd CARG3, [RA, #8]
 |  ldrb RB, [RA, #20]
@@ -239,9 +243,9 @@
 |// Lua 5.5 coercion can reject entry outright: consume its decision
 |// rather than fetching the same FORPREP and comparing twice.
 |->vmeta_for:
-|  add CARG1, LREG, #run_regs
+|  sub CARG1, DISPATCH, #(0 - run_regs)
 |  decode_RA CARG2, INS
-|  ldr CARG3, [LREG, #run_strings]
+|  ldr CARG3, [DISPATCH, #run_strings]
 |  sub BUDGET, BUDGET, #cost_FORPREP
 |  save_vm
 |  bl extern meta_for
@@ -254,7 +258,7 @@
 |.code_op
 |// Integer overflow terminates. BLua has no separate FOR_EXT slot.
 |=>BC_FORLOOP:
-|  add RA, BASE, RA, lsl #3
+|  add RA, BASE, RA
 |  ldrd CARG1, [RA]
 |  ldr CARG3, [RA, #16]
 |  cmp CARG2, #tag_int

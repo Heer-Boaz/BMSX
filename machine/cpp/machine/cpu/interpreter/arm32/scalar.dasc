@@ -1,14 +1,12 @@
 |.macro result_reg
 |  subs BUDGET, BUDGET, RC
 |  ldrbgt RB, [PC]
-|  lsl RA, RA, #3
 |  ins_next2
 |  strd CARG1, [BASE, RA]
 |  ins_next3
 |.endmacro
 |.macro result, cost
 |  ins_next1 cost
-|  lsl RA, RA, #3
 |  ins_next2
 |  strd CARG1, [BASE, RA]
 |  ins_next3
@@ -19,7 +17,6 @@
 |.macro reg_result, cost, chain
 |.if chain
 |  ldrb RB, [PC]
-|  lsl RA, RA, #3
 |  ldr INS, [PC], #4
 |  sub BUDGET, BUDGET, #cost
 |  strd CARG1, [BASE, RA]
@@ -28,23 +25,35 @@
 |  result cost
 |.endif
 |.endmacro
+|// BC_MOV / BC_KNUM. Start fetching before the value load.
+|.macro reg_load, name, src, chain, bias
+|=>bias+BC_..name:
+|  lsl RC, RC, #3
+|.if chain
+|   ldrb OP, [PC]
+|  ldrd CARG12, [src, RC]
+|   ldr INS, [PC], #4
+|  sub BUDGET, BUDGET, #cost_..name
+|  strd CARG12, [BASE, RA]
+|   ins_decode
+|.else
+|   ins_next1 cost_..name
+|  ldrd CARG12, [src, RC]
+|   ins_next2
+|  strd CARG12, [BASE, RA]
+|   ins_next3
+|.endif
+|.endmacro
 |.macro register_ops, chain, bias
-|=>bias+BC_MOV:
-|  lsl RC, RC, #3
-|  ldrd CARG1, [BASE, RC]
-|  reg_result cost_MOV, chain
-|=>bias+BC_LOADK:
-|  ldr RB, [PROTO, #code_k]
-|  lsl RC, RC, #3
-|  ldrd CARG1, [RB, RC]
-|  reg_result cost_LOADK, chain
+|  reg_load MOV, BASE, chain, bias
+|  reg_load LOADK, KBASE, chain, bias
 |=>bias+BC_GETGL:
-|  ldr RB, [LREG, #run_globals]
+|  ldr RB, [DISPATCH, #run_globals]
 |  lsl RC, RC, #3
 |  ldrd CARG1, [RB, RC]
 |  reg_result cost_GETGL, chain
 |=>bias+BC_GETSGL:
-|  ldr RB, [LREG, #run_systemGlobals]
+|  ldr RB, [DISPATCH, #run_systemGlobals]
 |  lsl RC, RC, #3
 |  ldrd CARG1, [RB, RC]
 |  reg_result cost_GETSGL, chain
@@ -59,7 +68,7 @@
 |  movne CARG2, #tag_true
 |  reg_result cost_KBOOL, chain
 |=>bias+BC_LOADNIL:
-|  add RB, BASE, RA, lsl #3
+|  add RB, BASE, RA
 |  mov CARG1, #0
 |  mov CARG2, #0
 |  cmp RC, #0
@@ -119,12 +128,12 @@
 |  uxtb RB, INS
 |  cmp RB, #op_call
 |  beq >4
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  ubfx CARG3, CARG1, #2, #19
 |  add CARG3, RB, CARG3, lsl #2
 |  check_method CARG3, CARG4, mm_length, ->vmeta_len
 |4:
-|  ldr CARG1, [LREG, #run_heap]
+|  ldr CARG1, [DISPATCH, #run_heap]
 |  str INS, [sp]
 |  bl extern tab_len
 |  ldr INS, [sp]
@@ -155,14 +164,13 @@
 |
 |.macro global, set, bank
 |=>BC_..set:
-|  lsl RA, RA, #3
 |  ldrd CARG34, [BASE, RA]
-|  ldr CARG1, [LREG, #bank]
+|  ldr CARG1, [DISPATCH, #bank]
 |  add CARG1, CARG1, RC, lsl #3
 |  strd CARG34, [CARG1]
 |  private_write
 |  check_gc_edge CARG4, >1
-|  ldr CARG1, [LREG, #run_heap]
+|  ldr CARG1, [DISPATCH, #run_heap]
 |  bl extern gc_root
 |1:
 |  ins_next cost_..set
@@ -177,7 +185,8 @@
 |  cmp CARG2, #tag_int
 |  bne ->done
 |// A RAM function inherits its image, not its PC's bank.
-|  ldr CARG4, [PROTO, #code_pc]
+|  ldr CARG4, [DISPATCH, #run_code]
+|  ldr CARG4, [CARG4, #code_pc]
 |  sub CARG3, CARG4, #ram_base
 |  cmp CARG3, #(cart_base - ram_base)
 |  blo ->done
@@ -192,7 +201,7 @@
 |// BC_UGET: an open and a closed capture both point to a Value.
 |.macro upvalue
 |  ldrd CARG1, [BASE, #-8]
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  uxtb CARG2, CARG2
 |  cmp CARG2, #tag_rom
 |  beq ->done
@@ -217,8 +226,8 @@
 |// closed, black cell needs a barrier for a collectable value.
 |=>BC_SETUP:
 |  upvalue
-|  lsl CARG4, RA, #3
-|  ldrd RA, [BASE, CARG4]
+|  add RA, BASE, RA
+|  ldrd RA, [RA]
 |  add CARG1, RB, CARG1
 |  strd RA, [CARG1]
 |  private_write
@@ -229,8 +238,8 @@
 |  tst CARG4, #cell_open
 |  bne >1
 |  check_gc_edge RC, >1
-|  ldr CARG2, [LREG, #run_ram]
-|  ldr CARG1, [LREG, #run_heap]
+|  ldr CARG2, [DISPATCH, #run_ram]
+|  ldr CARG1, [DISPATCH, #run_heap]
 |  sub CARG2, CARG3, CARG2
 |  mov CARG3, RA
 |  mov CARG4, RC
@@ -320,21 +329,18 @@
 |  rounding ROUND
 |
 |// ins_arithpre: two complete Values in CARG1:CARG2 and CARG3:CARG4.
-|.macro operands, form
-|.if "form" ~= "VV"
-|  ldr RB, [PROTO, #code_k]
-|.endif
-|  decode_RB8 RC, INS
+|.macro ins_arithpre, form
+|  decode_RB8 RB, INS
+|   decode_RC8 RC, INS
 |.if "form" == "KV"
-|  ldrd CARG1, [RB, RC]
+|  ldrd CARG12, [KBASE, RB]
 |.else
-|  ldrd CARG1, [BASE, RC]
+|  ldrd CARG12, [BASE, RB]
 |.endif
-|  decode_RC8 RC, INS
 |.if "form" == "VK"
-|  ldrd CARG3, [RB, RC]
+|   ldrd CARG34, [KBASE, RC]
 |.else
-|  ldrd CARG3, [BASE, RC]
+|   ldrd CARG34, [BASE, RC]
 |.endif
 |.endmacro
 |
@@ -442,7 +448,7 @@
 |
 |.macro binary_form, name, form, body, arg, arg2
 |=>BC_..name..form:
-|  operands form
+|  ins_arithpre form
 |  body arg, arg2
 |  result cost_..name..form
 |9:
@@ -475,18 +481,15 @@
 |// not their numeric conversions. The fifth argument is the issuing
 |// word: BLua32 names the destination and the arithmetic event in it.
 |.macro meta_operands, form, left, right
-|.if "form" ~= "VV"
-|  ldr CARG1, [PROTO, #code_k]
-|.endif
 |  decode_RB8 RC, INS
 |.if "form" == "KV"
-|  add left, CARG1, RC
+|  add left, KBASE, RC
 |.else
 |  add left, BASE, RC
 |.endif
 |  decode_RC8 RC, INS
 |.if "form" == "VK"
-|  add right, CARG1, RC
+|  add right, KBASE, RC
 |.else
 |  add right, BASE, RC
 |.endif
@@ -507,18 +510,18 @@
 |  meta_operands VV, CARG3, CARG4
 |->vmeta_arith:
 |  str INS, [sp]
-|  ldr CARG1, [LREG, #run_cpu]
-|  add CARG2, LREG, #run_regs
+|  ldr CARG1, [DISPATCH, #run_cpu]
+|  sub CARG2, DISPATCH, #(0 - run_regs)
 |  save_vm
 |  bl extern meta_arith
 |  resume_vm
 |
 |->vmeta_len:
 |  lsr CARG4, INS, #16
-|  mov CARG3, RA
+|  lsr CARG3, RA, #3
 |  add CARG4, BASE, CARG4, lsl #3
-|  ldr CARG1, [LREG, #run_cpu]
-|  add CARG2, LREG, #run_regs
+|  ldr CARG1, [DISPATCH, #run_cpu]
+|  sub CARG2, DISPATCH, #(0 - run_regs)
 |  sub BUDGET, BUDGET, #cost_LEN
 |  save_vm
 |  bl extern meta_len
