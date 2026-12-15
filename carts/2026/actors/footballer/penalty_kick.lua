@@ -28,8 +28,7 @@ end
 
 -- A cabinet role, not necessarily a footballer on the pitch.
 local prepare<const> = function(match,kick)
-	kick.power,kick.locked=0,false
-	kick.show_markers=true
+	kick.power,kick.fill,kick.locked=0,0,false
 	kick.shooter_kit=kick.taker and kick.taker.captain.kit or kick.side
 	if kick.taker then kick.timer=299
 	else
@@ -43,6 +42,8 @@ local meter<const> = function(match,kick)
 	local full<const> = rules.full_power
 	local power=kick.power+2
 	if power>full then power=0 end
+	-- 2ce64 draws the sampled fill before the lock strobe adds its step.
+	kick.fill=power
 	kick.timer=kick.timer-1
 	if kick.taker then
 		kick.locked=(match.keys>>kick.taker.shift)&48~=0 or kick.timer<0

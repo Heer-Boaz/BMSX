@@ -52,6 +52,12 @@ local route<const> = function(played)
 		elseif played and tick==0x2ebd then
 			assert(p.shooter_pose==0x1554 and p.goalkeeper.penalty.sprite==0x1563)
 		end
+		-- 2d234: the locking turn still submits the 110-unit bar.
+		if played and tick==0x2e9f then
+			assert(p.locked and p.power==112 and p.fill==110 and p.show_prompts)
+		elseif played and tick>=0x2ea0 and tick<=0x2eef then
+			assert(not p.show_prompts and p.power==112 and p.fill==(tick&1)*112)
+		end
 		if p.flight_age==1 and p.resolved==0 then
 			local i<const> = p.kicks+1
 			assert(p.power==powers[i] and p.target==targets[i],'strike '..i..' '..tick..' '..p.power..' '..p.target)
@@ -206,7 +212,7 @@ return {kind='unit',tests={
 		end
 		penalties.advance(m)
 		assert(p.resolved==0 and p.power==0 and m.scroll_y==0)
-		assert(p.taker==m.cup.pads[0] and not p.goalkeeper.penalty.controller and p.show_markers)
+		assert(p.taker==m.cup.pads[0] and not p.goalkeeper.penalty.controller and not p.locked)
 	end,
 	original_decisions_for_either_starting_side=function()
 		for first=0,1 do

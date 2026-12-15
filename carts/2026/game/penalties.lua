@@ -76,13 +76,14 @@ end
 
 local aim<const> = function(match)
 	local kick<const> = match.shootout
-	if not kick.locked then shooter.meter(match,kick) end
+	if not kick.locked then
+		shooter.meter(match,kick)
+		match.timelines:advance('penalty_scene')
+	end
 	-- The taker finishes the current sway before the run-up.
 	if match.timelines:advance('penalty_motion').wrapped and kick.locked then
-		kick.show_markers,kick.show_prompts=false,false
 		return '/attempt'
 	end
-	match.timelines:advance('penalty_scene')
 end
 
 local attempt<const> = function(match)
@@ -276,6 +277,12 @@ end
 
 local advance<const> = function(match)
 	local kick<const> = match.shootout
+	-- 2d186 / 2d236: from the turn after lock, drop the prompt and
+	-- blink only a maximum shot. The strike keeps its latched power.
+	if kick.locked then
+		kick.show_prompts=false
+		kick.fill=kick.power==rules.full_power and kick.fill~=0 and 0 or kick.power
+	end
 	camera.advance_scroll(match)
 	kick.director:update()
 	return kick.finished
