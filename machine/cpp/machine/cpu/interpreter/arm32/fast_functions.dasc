@@ -1,0 +1,300 @@
+|// vm_arm.dasc .ffunc_1 and .ffunc_2. NARGS in CARG4 includes
+|// the function, BASE for this call is RC+8. A failed admission
+|// leaves the CALL word and the entire stack intact.
+|.macro ffunc, name, args
+|=>FF_..name:
+|  cmp CARG4, #(args+1)
+|  blo ->done
+|  ldrd CARG1, [RC, #8]
+|.if args == 2
+|  ldrd CARG3, [RC, #16]
+|.endif
+|  mov RC, #cost_ff_..name
+|.endmacro
+|
+|  ffunc Abs, 1
+|  b ->math_ABS
+|  ffunc Floor, 1
+|  b ->math_FLOOR
+|  ffunc Ceil, 1
+|  b ->math_CEIL
+|  ffunc Round, 1
+|  b ->math_ROUND
+|  ffunc RawLen, 1
+|  b ->length
+|
+|.include fast_tables.dasc
+|// fff_res: RB = destination, RA = source, CARG4 = produced,
+|// CARG3 = wanted. Only an open byte range can grow the frame.
+|.macro ff_results, bytes
+|  ubfx CARG3, INS, #16, #7
+|  subs CARG3, CARG3, #1
+|  bhs >1
+|  ubfx CARG1, INS, #8, #7
+|  add CARG1, CARG1, CARG4
+|.if bytes
+|  ldr CARG2, [LREG, #run_capacity]
+|  cmp CARG1, CARG2
+|  bhi ->done
+|.endif
+|  ldr CARG2, [LREG, #run_threadRecord]
+|  str CARG1, [CARG2, #thread_multres]
+|  mov CARG3, CARG4
+|1:
+|  cmp CARG4, CARG3
+|  movhi CARG4, CARG3
+|  sub CARG3, CARG3, CARG4
+|  cmp CARG4, #0
+|  beq ->pad_tail
+|.if bytes
+|  mov CARG2, #tag_int
+|2:
+|  ldrb CARG1, [RA], #1
+|.else
+|2:
+|  ldrd CARG1, [RA], #8
+|.endif
+|  strd CARG1, [RB], #8
+|  subs CARG4, CARG4, #1
+|  bne <2
+|  b ->pad_tail
+|.endmacro
+|
+|// lib_base.c select: a numeric index returns the tail of BASE.
+|=>FF_Select:
+|  cmp CARG4, #2
+|  blo ->done
+|  ldrd CARG1, [RC, #8]
+|  cmp CARG2, #tag_string
+|  beq >3
+|  cmp CARG2, #tag_int
+|  bne ->done
+|  sub CARG4, CARG4, #1
+|  cmp CARG1, #0
+|  addlt CARG1, CARG1, CARG4
+|  cmp CARG1, #1
+|  blt ->done
+|  cmp CARG1, CARG4
+|  movhi CARG1, CARG4
+|  sub CARG4, CARG4, CARG1
+|  add CARG2, RC, #8
+|  add RA, CARG2, CARG1, lsl #3
+|  mov RB, RC
+|  mov RC, #cost_ff_Select
+|  ff_results 0
+|3:
+|  string_record CARG1, RB
+|  ldr CARG1, [RB, #string_length]
+|  cmp CARG1, #0
+|  beq ->done
+|  ldrb CARG1, [RB, #string_data]
+|  cmp CARG1, #35
+|  bne ->done
+|  sub CARG1, CARG4, #2
+|  mov CARG2, #tag_int
+|  mov RC, #cost_ff_Select
+|  b ->restv
+|
+|// vm_arm.dasc ff_string_byte and lib_string.c string_byte.
+|// Default stop to the original start before translating indices.
+|=>FF_StringByte:
+|  cmp CARG4, #2
+|  blo ->done
+|  ldrd CARG1, [RC, #8]
+|  cmp CARG2, #tag_string
+|  bne ->done
+|  string_record CARG1, RB
+|  mov CARG3, #1
+|  cmp CARG4, #3
+|  blo >1
+|  ldrb CARG2, [RC, #20]
+|  cmp CARG2, #0
+|  beq >1
+|  cmp CARG2, #tag_int
+|  bne ->done
+|  ldr CARG3, [RC, #16]
+|1:
+|  mov CARG1, CARG3
+|  cmp CARG4, #4
+|  blo >2
+|  ldrb CARG2, [RC, #28]
+|  cmp CARG2, #0
+|  beq >2
+|  cmp CARG2, #tag_int
+|  bne ->done
+|  ldr CARG1, [RC, #24]
+|2:
+|  ldr CARG2, [RB, #string_length]
+|  add CARG4, CARG2, #1
+|  cmp CARG3, #0
+|  addlt CARG3, CARG3, CARG4
+|  cmp CARG3, #1
+|  movlt CARG3, #1
+|  cmp CARG1, #0
+|  addlt CARG1, CARG1, CARG4
+|  cmp CARG1, CARG2
+|  movgt CARG1, CARG2
+|  cmp CARG1, CARG3
+|  subge CARG4, CARG1, CARG3
+|  addge CARG4, CARG4, #1
+|  movlt CARG4, #0
+|  add RA, RB, #(string_data-1)
+|  add RA, RA, CARG3
+|  mov RB, RC
+|  mov RC, #cost_ff_StringByte
+|  ff_results 1
+|
+|// fff_res with two results in CARG1:CARG2 and CARG3:CARG4.
+|->respair:
+|  ubfx RA, INS, #8, #7
+|  ubfx RB, INS, #16, #7
+|  cmp RB, #2
+|  beq ->store_result
+|  cmp RB, #1
+|  beq ->ff_return
+|  bhi >1
+|  ldr RB, [LREG, #run_threadRecord]
+|  add RA, RA, #2
+|  str RA, [RB, #thread_multres]
+|  sub RA, RA, #2
+|  mov RB, #3
+|1:
+|  add RA, BASE, RA, lsl #3
+|  strd CARG1, [RA], #8
+|  strd CARG3, [RA], #8
+|  subs CARG3, RB, #3
+|  beq ->ff_return
+|  mov RB, RA
+|  b ->fill_nil
+|
+|  ffunc Type, 1
+|  ldr RB, [LREG, #run_typeNames]
+|  uxtb CARG2, CARG2
+|  ldr CARG1, [RB, CARG2, lsl #2]
+|  mov CARG2, #tag_string
+|  b ->restv
+|// lj_obj_equal: primitives compare tags, objects compare
+|// identities. Never consult either operand's metatable.
+|  ffunc RawEqual, 2
+|  cmp CARG2, #tag_float
+|  cmpne CARG4, #tag_float
+|  beq >2
+|  cmp CARG2, #tag_true
+|  bls >1
+|  cmp CARG1, CARG3
+|  bne >3
+|1:
+|  cmp CARG2, CARG4
+|  b >3
+|2:
+|.if HAS_FPU
+|  numeric_compare
+|.else
+|  b ->done
+|.endif
+|3:
+|  mov CARG1, #0
+|  moveq CARG2, #tag_true
+|  movne CARG2, #tag_false
+|  b ->restv
+|
+|  ffunc ToInteger, 1
+|  cmp CARG2, #tag_int
+|  beq ->restv
+|.if HAS_FPU
+|  cmp CARG2, #tag_float
+|  bne ->done
+|  exact_integer CARG1
+|  bne ->resnil
+|  mov CARG2, #tag_int
+|  b ->restv
+|.else
+|  b ->done
+|.endif
+|  ffunc NumberType, 1
+|  cmp CARG2, #tag_int
+|  movweq CARG1, #name_integer
+|  beq >1
+|  cmp CARG2, #tag_float
+|  bne ->resnil
+|  movw CARG1, #name_float
+|1:
+|  mov CARG2, #tag_string
+|  b ->restv
+|// A string needs neither conversion nor an allocation.
+|
+|.macro string_result, name
+|  ffunc name, 1
+|  cmp CARG2, #tag_string
+|  bne ->done
+|  b ->restv
+|.endmacro
+|  string_result CheckString
+|  string_result Presentation
+|  string_result StringReplacement
+|  ffunc AsString, 1
+|  cmp CARG2, #tag_string
+|  beq ->restv
+|->resnil:
+|  mov CARG1, #0
+|  mov CARG2, #0
+|->restv:
+|// fff_res1 / fff_res: result count adjustment in the caller's
+|// window. A discard leaves the function untouched in BLua32.
+|  ubfx CARG3, INS, #16, #7
+|  cmp CARG3, #2
+|  beq ->store_result
+|  bhi ->pad
+|  cmp CARG3, #1
+|  beq ->ff_return
+|  ldr RB, [LREG, #run_threadRecord]
+|  add CARG3, RA, #1
+|  str CARG3, [RB, #thread_multres]
+|  b ->store_result
+|->pad:
+|  add RB, BASE, RA, lsl #3
+|  strd CARG1, [RB], #8
+|  sub CARG3, CARG3, #2
+|->pad_tail:
+|  cmp CARG3, #0
+|  beq ->ff_return
+|->fill_nil:
+|  mov CARG1, #0
+|  mov CARG2, #0
+|1:
+|  strd CARG1, [RB], #8
+|  subs CARG3, CARG3, #1
+|  bne <1
+|->ff_return:
+|  ins_next_reg
+|->unary_result:
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq ->restv
+|->store_result:
+|  result_reg
+|
+|->non_lua:
+|  cmp RB, #tag_table
+|  beq ->vmeta_call
+|  cmp RB, #tag_builtin
+|  bne ->done
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  bne ->done
+|  lsrs CARG4, INS, #24
+|  bne >1
+|  ldr RB, [LREG, #run_threadRecord]
+|  ldr CARG4, [RB, #thread_multres]
+|  subs CARG4, CARG4, RA
+|  ble ->done
+|1:
+|  ldr RB, [LREG, #run_capacity]
+|  sub RB, RB, RA
+|  ubfx CARG3, INS, #16, #7
+|  cmp RB, CARG4
+|  add RB, RB, #1
+|  cmphs RB, CARG3
+|  blo ->done
+|  add RB, DISPATCH, #(4*FF_BASE)
+|  ldr pc, [RB, CARG1, lsl #2]

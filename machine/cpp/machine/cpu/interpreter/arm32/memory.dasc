@@ -1,0 +1,148 @@
+|// The data bus, not the private record port. The exposed RAM
+|// range ends at the live heap floor. Resolve a complete access or
+|// leave it unissued for the bus (including faults and MMIO).
+|.macro address, width
+|  lsr RC, INS, #24
+|  lsl RC, RC, #3
+|  ldrd CARG1, [BASE, RC]
+|  ubfx CARG3, INS, #16, #7
+|  cmp CARG2, #tag_int
+|  bne ->done
+|  add CARG1, CARG1, CARG3, lsl #2
+|.if width > 1
+|  tst CARG1, #((width - 1) & 3)
+|  bne ->done
+|.endif
+|.endmacro
+|
+|.macro load, name, width, tag
+|=>BC_..name:
+|  address width
+|  cmp CARG1, #ram_base
+|  blo >1
+|  cmp CARG1, #cart_base
+|  bhs >2
+|  ldr CARG2, [LREG, #run_ramEnd]
+|  ldr RB, [LREG, #run_ram]
+|  sub CARG2, CARG2, #width
+|  cmp CARG1, CARG2
+|  bhi ->done
+|  sub CARG1, CARG1, #ram_base
+|  b >4
+|1:
+|  cmp CARG1, #bios_size
+|  bhs ->done
+|  ldr CARG3, [LREG, #run_bios]
+|  b >3
+|2:
+|  ldr CARG3, [LREG, #run_cart]
+|  sub CARG1, CARG1, #cart_base
+|3:
+|  ldr CARG2, [CARG3, #span_length]
+|  ldr RB, [CARG3, #span_data]
+|  add CARG3, CARG1, #width
+|  cmp CARG3, CARG2
+|  bhi ->done
+|4:
+|.if width == 8
+|// F64 is two word transfers, only word-aligned. The ROM
+|// owner's host byte span itself need not be double aligned.
+|  add RB, RB, CARG1
+|  ldr CARG1, [RB]
+|  ldr CARG2, [RB, #4]
+|  vmov d0, CARG1, CARG2
+|  vcvt.f32.f64 s0, d0
+|  vmov CARG1, s0
+|  canonical_nan
+|.elif width == 4
+|  ldr CARG1, [RB, CARG1]
+|.elif width == 2
+|  ldrh CARG1, [RB, CARG1]
+|.else
+|  ldrb CARG1, [RB, CARG1]
+|.endif
+|  ins_next1 cost_..name
+|  mov CARG2, #tag
+|  lsl RA, RA, #3
+|  ins_next2
+|  strd CARG1, [BASE, RA]
+|  ins_next3
+|.endmacro
+|
+|.macro store, name, width, fp
+|=>BC_..name:
+|  address width
+|  ldr CARG2, [LREG, #run_ramEnd]
+|  cmp CARG1, #ram_base
+|  blo ->done
+|  sub CARG2, CARG2, #width
+|  cmp CARG1, CARG2
+|  bhi ->done
+|  sub CARG1, CARG1, #ram_base
+|// A nonzero watch group means code or a clean rewind page.
+|// The C++ store must see the first write, never a partial one.
+|  ldr RB, [LREG, #run_watches]
+|  lsr CARG2, CARG1, #page_shift
+|  ldr CARG3, [RB, CARG2, lsl #2]
+|.if width == 8
+|  add CARG4, CARG1, #4
+|  cmp CARG2, CARG4, lsr #page_shift
+|  bne ->done
+|.endif
+|  cmp CARG3, #0
+|  bne ->done
+|  ldr CARG2, [LREG, #run_capacity]
+|  cmp RA, CARG2
+|  bhs ->done
+|  lsl RA, RA, #3
+|  ldrd CARG3, [BASE, RA]
+|  ldr RB, [LREG, #run_ram]
+|.if fp
+|  cmp CARG4, #tag_float
+|  beq >1
+|.endif
+|  cmp CARG4, #tag_int
+|  bne ->done
+|.if width == 8
+|  vmov s0, CARG3
+|  vcvt.f64.s32 d0, s0
+|  b >2
+|1:
+|  vmov s0, CARG3
+|  vcvt.f64.f32 d0, s0
+|2:
+|  add RB, RB, CARG1
+|  vstr d0, [RB]
+|.elif width == 4
+|.if fp
+|.if HAS_FPU
+|  vmov s0, CARG3
+|  vcvt.f32.s32 s0, s0
+|  vmov CARG3, s0
+|.else
+|  b ->done
+|.endif
+|.endif
+|1:
+|  str CARG3, [RB, CARG1]
+|.elif width == 2
+|  strh CARG3, [RB, CARG1]
+|.else
+|  strb CARG3, [RB, CARG1]
+|.endif
+|  ins_next cost_..name
+|.endmacro
+|  load LDW, 4, tag_int
+|  load LDU8, 1, tag_int
+|  load LDU16, 2, tag_int
+|  load LDU32, 4, tag_int
+|  load LDF32, 4, tag_float
+|  store STW, 4, 0
+|  store STU8, 1, 0
+|  store STU16, 2, 0
+|  store STU32, 4, 0
+|  store STF32, 4, 1
+|.if HAS_FPU
+|  load LDF64, 8, tag_float
+|  store STF64, 8, 1
+|.endif

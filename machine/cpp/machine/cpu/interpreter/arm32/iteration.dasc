@@ -1,0 +1,252 @@
+|=>BC_TBC:
+|  add RB, BASE, RA, lsl #3
+|  ldrb CARG1, [RB, #4]
+|  cmp CARG1, #tag_false
+|  bhi ->done
+|  ins_next cost_TBC
+|=>BC_ERRNNIL:
+|  add RB, BASE, RA, lsl #3
+|  ldrb CARG1, [RB, #4]
+|  cmp CARG1, #0
+|  bne ->done
+|  ins_next cost_ERRNNIL
+|
+|// BC_ISNEXT with the Lua 5.5 closing slot. Swap it with the
+|// control value; only next(table, nil) can use it for the cursor.
+|=>BC_ISNEXT:
+|  add RA, BASE, RA, lsl #3
+|  ldrd CARG1, [RA]
+|  ldrd CARG3, [RA, #-8]
+|  cmp CARG2, #tag_false
+|  bhi ->done
+|  strd CARG3, [RA]
+|  orrs RB, CARG2, CARG4
+|  bne >1
+|  ldrd CARG3, [RA, #-24]
+|  cmp CARG4, #tag_builtin
+|  cmpeq CARG3, #next_builtin
+|  bne >1
+|  ldrb CARG4, [RA, #-12]
+|  cmp CARG4, #tag_table
+|  cmpne CARG4, #tag_rom_table
+|  moveq CARG1, #0
+|  moveq CARG2, #tag_key
+|1:
+|  strd CARG1, [RA, #-8]
+|  transfer cost_ISNEXT
+|
+|// ff_next / lj_tab_keyindex. Give ITERN the same relative
+|// table slot, but no cursor: the result belongs at CALL's A.
+|=>FF_Next:
+|  cmp CARG4, #2
+|  blo ->done
+|  ldrd CARG1, [RC, #8]
+|  cmp CARG2, #tag_table
+|  beq >1
+|  cmp CARG2, #tag_rom_table
+|  bne ->done
+|  rom_record CARG1, RB
+|  ldr CARG2, [RB, #rom_array]
+|  b >2
+|1:
+|  ldr RB, [LREG, #run_ram]
+|  ubfx CARG1, CARG1, #2, #19
+|  add RB, RB, CARG1, lsl #2
+|  ldr CARG2, [RB, #tab_array]
+|2:
+|  add RA, RC, #24
+|  mov RC, RB
+|  mov CARG1, #0
+|  cmp CARG4, #3
+|  blo >4
+|  ldrd CARG3, [RA, #-8]
+|  cmp CARG4, #0
+|  beq >4
+|  cmp CARG4, #tag_string
+|  beq >5
+|  cmp CARG4, #tag_int
+|  beq >3
+|  cmp CARG4, #tag_float
+|  bne ->next_hash
+|.if HAS_FPU
+|  exact_integer CARG3
+|  bne ->next_hash
+|  mov CARG3, CARG1
+|  mov CARG4, #tag_int
+|.else
+|  b ->done
+|.endif
+|3:
+|  sub CARG1, CARG3, #1
+|  cmp CARG1, CARG2
+|  bhs ->next_hash
+|  mov CARG1, CARG3
+|4:
+|  ldrb CARG4, [RA, #-12]
+|  cmp CARG4, #tag_table
+|  ldreq RB, [LREG, #run_ram]
+|  beq ->iter_ram_start
+|  b ->iter_rom_start
+|5:
+|  ldrb CARG4, [RA, #-12]
+|  cmp CARG4, #tag_table
+|  mov CARG2, CARG3
+|  beq >6
+|  ldr CARG3, [RC, #rom_array]
+|  add RB, RC, #rom_header
+|  rom_string_node RA, ->done
+|->next_rom_node:
+|  ldr CARG2, [RC, #rom_array]
+|  add CARG1, RA, #1
+|  add CARG1, CARG1, CARG2
+|  b ->iter_rom_nodes
+|6:
+|  ldr RB, [LREG, #run_ram]
+|  string_node RA, ->done, RC
+|->next_ram_node:
+|  ldr CARG2, [RC, #tab_array]
+|  add CARG1, RA, #1
+|  add CARG1, CARG1, CARG2
+|  b ->iter_ram_nodes
+|
+|->next_hash:
+|  ldrb CARG1, [RA, #-12]
+|  cmp CARG1, #tag_table
+|  mov CARG1, CARG2
+|  mov CARG2, CARG3
+|  ldreq RB, [LREG, #run_ram]
+|  beq ->ram_hash
+|  mov CARG3, CARG1
+|  add RB, RC, #rom_header
+|  b ->rom_get_hash
+|->next_position:
+|  cmp RA, #0
+|  blt ->done
+|  ldrb CARG2, [CARG2, #12]
+|  cmp CARG2, #tag_table
+|  beq ->next_ram_node
+|  b ->next_rom_node
+|
+|// BC_ITERN: the cursor spans the array followed by the hash
+|// nodes. ITERL is a separate issue and may get the next grant.
+|// ROM has inline parts but the same cursor and node layout.
+|=>BC_ITERN:
+|  add RA, BASE, RA, lsl #3
+|  ldrd CARG1, [RA, #-8]
+|  ldrd CARG3, [RA, #-16]
+|  cmp CARG2, #tag_key
+|  bne ->iterator_call
+|  cmp CARG4, #tag_table
+|  beq ->iter_ram
+|  cmp CARG4, #tag_rom_table
+|  bne ->iterator_call
+|  rom_record CARG3, RC
+|  ldr CARG2, [RC, #rom_array]
+|->iter_rom_start:
+|  cmp CARG1, CARG2
+|  bhs ->iter_rom_nodes
+|  add RB, RC, #rom_header
+|  b ->iter_array
+|->iter_ram:
+|  ldr RB, [LREG, #run_ram]
+|  ubfx CARG3, CARG3, #2, #19
+|  add RC, RB, CARG3, lsl #2
+|  ldr CARG2, [RC, #tab_array]
+|->iter_ram_start:
+|  cmp CARG1, CARG2
+|  bhs ->iter_ram_nodes
+|  ldr CARG3, [RC, #tab_values]
+|  ubfx CARG3, CARG3, #2, #19
+|  add RB, RB, CARG3, lsl #2
+|->iter_array:
+|  add RB, RB, CARG1, lsl #3
+|1:
+|  ldrd CARG3, [RB], #8
+|  add CARG1, CARG1, #1
+|  uxtb CARG4, CARG4
+|  cmp CARG4, #0
+|  movne CARG2, #tag_int
+|  bne >5
+|  cmp CARG1, CARG2
+|  blo <1
+|  ldrb CARG3, [RA, #-12]
+|  cmp CARG3, #tag_table
+|  beq ->iter_ram_nodes
+|->iter_rom_nodes:
+|  ldr CARG4, [RC, #rom_hash]
+|  add RB, RC, #rom_header
+|  add RB, RB, CARG2, lsl #3
+|  b ->iter_nodes
+|->iter_ram_nodes:
+|  ldr RB, [LREG, #run_ram]
+|  ldr CARG3, [RC, #tab_nodes]
+|  ldr CARG4, [RC, #tab_hash]
+|  ubfx CARG3, CARG3, #2, #19
+|  add RB, RB, CARG3, lsl #2
+|->iter_nodes:
+|  add CARG4, CARG2, CARG4
+|  add CARG3, CARG2, CARG2, lsl #1
+|  sub RB, RB, CARG3, lsl #3
+|3:
+|  cmp CARG1, CARG4
+|  bhs >6
+|  add CARG3, CARG1, CARG1, lsl #1
+|  add RC, RB, CARG3, lsl #3
+|  ldrb CARG2, [RC, #4]
+|  add CARG1, CARG1, #1
+|  cmp CARG2, #0
+|  beq <3
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  strne CARG1, [RA, #-8]
+|  ldrd CARG1, [RC, #node_key]
+|  ldrd CARG3, [RC]
+|  b >4
+|5:
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  strne CARG1, [RA, #-8]
+|4:
+|  movweq RC, #cost_ff_Next
+|  beq ->respair
+|  b >7
+|6:
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  ubfxeq RA, INS, #8, #7
+|  movweq RC, #cost_ff_Next
+|  beq ->resnil
+|  mov CARG1, #0
+|  mov CARG2, #0
+|  mov CARG3, #0
+|  mov CARG4, #0
+|  str CARG1, [RA, #-8]
+|7:
+|  strd CARG1, [RA]
+|  ubfx RB, INS, #16, #7
+|  cmp RB, #3
+|  blo >9
+|  strd CARG3, [RA, #8]
+|  beq >9
+|  mov CARG1, #0
+|  mov CARG2, #0
+|  add RA, RA, #16
+|8:
+|  strd CARG1, [RA], #8
+|  sub RB, RB, #1
+|  cmp RB, #3
+|  bhi <8
+|9:
+|  ins_next cost_ITERN
+|
+|// vm_arm.dasc BC_ITERC. ITERN owns A..A+2. Lay out a regular
+|// call once, including when a metamethod or the runtime takes it.
+|->iterator_call:
+|  mov RC, RA
+|  ubfx RA, INS, #8, #7
+|  ldrd CARG1, [RC]
+|  strd CARG3, [RC, #8]
+|  strd CARG1, [RC, #16]
+|  ldrd CARG1, [RC, #-24]
+|  strd CARG1, [RC]
+|  b ->check_call

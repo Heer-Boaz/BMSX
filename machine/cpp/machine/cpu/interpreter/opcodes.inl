@@ -231,15 +231,14 @@ DISPATCH_LABEL(SETSGL) {
 }
 
 // BC_TGETV, BC_TGETB and BC_TGETS differ only in the source of the
-// key. An ARM hash miss has already checked the receiver's own mapping.
+// key. ARM already walked the __index chain up to the call or fault.
 #define DISPATCH_TABLE_LOAD(label, source, self) \
 	DISPATCH_LABEL(label) { \
 		const int a = OP_A; \
 		const Value base = REG(OP_B), key = (source); \
 		if constexpr (self) SET_REGISTER_FAST(a + 1, base); \
-		TableLookupResult result; \
-		if (ARM_HANDOFF && probedSlot != TABLE_HASH_UNPROBED) TableRecord::finishIndex(m_heap, base, key, result); \
-		else TableRecord::resolveIndex(m_heap, base, key, result); \
+		auto& result = window.lookup; \
+		if (!ARM_HANDOFF || probedSlot == TABLE_HASH_UNPROBED) TableRecord::resolveIndex(m_heap, base, key, result); \
 		if (result.status == TableLookupStatus::Resolved) { \
 			SET_REGISTER_FAST(a, result.value); \
 			DISPATCH_NEXT(); \

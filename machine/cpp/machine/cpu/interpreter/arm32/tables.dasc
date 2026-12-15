@@ -1,0 +1,415 @@
+|// BC_TGETS / BC_TSETS. Table record in RC, RAM in RB. Never
+|// modify BASE (including SELF's receiver) on a path to the runtime.
+|.macro table_base, store
+|.if store
+|  lsl RC, RA, #3
+|.else
+|  lsr RC, INS, #24
+|  lsl RC, RC, #3
+|.endif
+|  ldrd CARG1, [BASE, RC]
+|  ldr RB, [LREG, #run_ram]
+|  cmp CARG2, #tag_table
+|.if store
+|  bne ->done
+|.else
+|  bne ->read_rom
+|.endif
+|  ubfx CARG1, CARG1, #2, #19
+|  add RC, RB, CARG1, lsl #2
+|.endmacro
+|
+|.macro string_chain, index, miss
+|1:
+|  add CARG1, index, index, lsl #1
+|  add CARG1, RB, CARG1, lsl #3
+|  ldrd CARG3, [CARG1, #node_key]
+|  cmp CARG4, #tag_string
+|  cmpeq CARG3, CARG2
+|  beq >2
+|  ldr index, [CARG1, #node_next]
+|  cmp index, #0
+|  bge <1
+|  b miss
+|2:
+|.endmacro
+|
+|// CARG2 = string, RB = RAM base.
+|.macro string_node, index, miss, table
+|  ldr index, [table, #tab_hash]
+|  ldr CARG4, [table, #tab_nodes]
+|  subs index, index, #1
+|  blo miss
+|  ubfx CARG4, CARG4, #2, #19
+|  and index, index, CARG2, lsr #string_shift
+|  add RB, RB, CARG4, lsl #2
+|  string_chain index, miss
+|.endmacro
+|
+|// RB = inline array, CARG3 = array size, CARG2 = string.
+|.macro rom_string_node, index, miss
+|  add RB, RB, CARG3, lsl #3
+|  ldr index, [RC, #rom_hash]
+|  subs index, index, #1
+|  blo miss
+|  and index, index, CARG2, lsr #string_shift
+|  string_chain index, miss
+|.endmacro
+|
+|// Find the complete string key, following signed node indices.
+|// CARG1 = address of the Value, identical for array slots and nodes.
+|// Reads can consume the index. Stores keep it in RA for
+|// __newindex, a barrier or a key mutation at the runtime boundary.
+|.macro field, name, store, miss, index
+|  table_base store
+|  ldr CARG3, [PROTO, #code_k]
+|.if store
+|  lsr CARG2, INS, #24
+|.else
+|  ubfx CARG2, INS, #16, #7
+|.endif
+|  ldr CARG2, [CARG3, CARG2, lsl #3]
+|->name.._key:
+|  string_node index, miss, RC
+|.endmacro
+|
+|// BC_TGETV / BC_TSETV. BLua indexes its array from one.
+|.macro array, name, store, immediate
+|  table_base store
+|.if store
+|  lsr CARG2, INS, #24
+|.else
+|  ubfx CARG2, INS, #16, #7
+|.endif
+|.if immediate == 0
+|  lsl CARG2, CARG2, #3
+|  ldrd CARG3, [BASE, CARG2]
+|// BC_TGETV -> BC_TGETS_Z (and the corresponding store).
+|  mov CARG2, CARG3
+|  cmp CARG4, #tag_string
+|.if "name" == "GETT"
+|  beq ->GETFIELD_key
+|.endif
+|.if "name" == "SETT"
+|  beq ->SETFIELD_key
+|.endif
+|.if "name" == "SETTK"
+|  beq ->SETFIELDK_key
+|.endif
+|  cmp CARG4, #tag_int
+|  bne ->ram_key
+|.endif
+|->name.._integer:
+|  ldr CARG3, [RC, #tab_array]
+|  ldr CARG4, [RC, #tab_values]
+|  sub CARG2, CARG2, #1
+|  cmp CARG2, CARG3
+|  bhs ->ram_sparse
+|  ubfx CARG4, CARG4, #2, #19
+|  add RB, RB, CARG4, lsl #2
+|  add CARG1, RB, CARG2, lsl #3
+|.endmacro
+|
+|.macro read_slot, name, hash, self, immediate
+|=>BC_..name:
+|.if hash
+|  field name, 0, >3, CARG1
+|  ldrd CARG3, [CARG1]
+|  uxtb CARG4, CARG4
+|  b >4
+|3:
+|  mov CARG3, #0
+|  mov CARG4, #0
+|.else
+|  array name, 0, immediate
+|  ldrd CARG3, [CARG1]
+|.endif
+|4:
+|  tst CARG4, #255
+|  bne ->name.._place
+|  check_method RC, CARG1, mm_index, ->vmeta_tget
+|->name.._place:
+|  add RA, BASE, RA, lsl #3
+|.if self
+|  lsr RC, INS, #24
+|  lsl RC, RC, #3
+|  ldrd CARG1, [BASE, RC]
+|  strd CARG1, [RA, #8]
+|.endif
+|  ins_next1 cost_..name
+|  ins_next2
+|  strd CARG3, [RA]
+|  ins_next3
+|.endmacro
+|  read_slot GETFIELD, 1, 0, 0
+|  read_slot SELF, 1, 1, 0
+|  read_slot GETT, 0, 0, 0
+|  read_slot GETI, 0, 0, 1
+|
+|// vm_arm.dasc vmeta_tget{v,s,b}. BASE, PC and RA are callee-saved;
+|// keep INS in RC across the call. finishIndex neither allocates
+|// nor enters guest code. Only a call or fault publishes the frame.
+|->vmeta_tget:
+|  mov RC, INS
+|  lsr CARG2, INS, #24
+|  add CARG2, BASE, CARG2, lsl #3
+|  ubfx CARG3, INS, #16, #7
+|  add CARG4, LREG, #run_lookup
+|  uxtb RB, INS
+|  cmp RB, #get_immediate
+|  beq >1
+|  cmp RB, #get_index
+|  ldrne CARG1, [PROTO, #code_k]
+|  moveq CARG1, BASE
+|  add CARG3, CARG1, CARG3, lsl #3
+|  b >2
+|1:
+|// Like TMPD: the immediate key is consumed before the result.
+|  mov CARG1, #tag_int
+|  str CARG3, [CARG4]
+|  str CARG1, [CARG4, #4]
+|  mov CARG3, CARG4
+|2:
+|  ldr CARG1, [LREG, #run_heap]
+|  bl extern finish_index
+|  mov INS, RC
+|  ldr CARG1, [LREG, #lookup_status]
+|  cmp CARG1, #lookup_resolved
+|  bne ->done
+|  ldrd CARG3, [LREG, #run_lookup]
+|  uxtb RB, INS
+|  cmp RB, #get_self
+|  beq ->SELF_place
+|  b ->GETFIELD_place
+|
+|// Static tables have no metatable. Values and nodes follow the
+|// record header in ROM; there is no RAM table or lookup cache.
+|->read_rom:
+|  cmp CARG2, #tag_rom_table
+|  bne ->vmeta_tget
+|  rom_record CARG1, RC
+|  uxtb CARG1, INS
+|  ubfx CARG2, INS, #16, #7
+|  ldr CARG3, [RC, #rom_array]
+|  add RB, RC, #rom_header
+|  cmp CARG1, #get_immediate
+|  beq ->rom_get_array
+|  cmp CARG1, #get_index
+|  beq ->rom_key
+|  ldr CARG4, [PROTO, #code_k]
+|  ldr CARG2, [CARG4, CARG2, lsl #3]
+|  b ->rom_field
+|->rom_key:
+|  lsl CARG4, CARG2, #3
+|  ldrd CARG1, [BASE, CARG4]
+|  cmp CARG2, #tag_string
+|  moveq CARG2, CARG1
+|  beq ->rom_field
+|  mov CARG4, CARG2
+|  mov CARG2, CARG1
+|  cmp CARG4, #tag_int
+|  bne ->rom_hash_key
+|->rom_get_array:
+|  sub CARG2, CARG2, #1
+|  cmp CARG2, CARG3
+|  bhs ->rom_sparse
+|  lsl CARG2, CARG2, #3
+|  ldrd CARG3, [RB, CARG2]
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq ->raw_pair
+|  b ->GETI_place
+|->rom_field:
+|  rom_string_node CARG1, >3
+|  ldrd CARG3, [CARG1]
+|  b >4
+|3:
+|  mov CARG3, #0
+|  mov CARG4, #0
+|4:
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq ->raw_pair
+|  cmp RB, #get_self
+|  beq ->SELF_place
+|  b ->GETFIELD_place
+|->raw_pair:
+|  mov CARG1, CARG3
+|  mov CARG2, CARG4
+|  b ->raw_result
+|
+|// BC_TSETS: keep the node address even when the value is nil.
+|.macro write_slot, name, hash, constant, immediate
+|=>BC_..name:
+|.if hash
+|  field name, 1, ->new_string, RA
+|->name.._value:
+|.else
+|  array name, 1, immediate
+|.endif
+|  ubfx CARG2, INS, #16, #7
+|.if constant
+|  ldr RB, [PROTO, #code_k]
+|.else
+|  mov RB, BASE
+|.endif
+|  lsl CARG2, CARG2, #3
+|  ldrd CARG3, [RB, CARG2]
+|  ldrb CARG2, [CARG1, #4]
+|  cmp CARG2, #0
+|.if hash
+|  beq ->revive_field
+|  cmp CARG4, #0
+|  beq ->remove_field
+|.else
+|  bne >3
+|  check_method RC, CARG2, mm_newindex, ->done
+|3:
+|.endif
+|  cmp CARG4, #tag_float
+|  bls >4
+|  ldrb CARG2, [RC, #gc_color]
+|  cmp CARG2, #gc_black
+|  beq ->black_table
+|4:
+|  strd CARG3, [CARG1]
+|  private_write
+|  ins_next cost_..name
+|.endmacro
+|  write_slot SETFIELD, 1, 0, 0
+|  write_slot SETFIELDK, 1, 1, 0
+|  write_slot SETT, 0, 0, 0
+|  write_slot SETTK, 0, 1, 0
+|  write_slot SETI, 0, 0, 1
+|  write_slot SETIK, 0, 1, 1
+|
+|// vm_arm.dasc BC_TSETS labels 5/6. A true miss has no node
+|// to revive. Only an absent __newindex permits insertion.
+|->new_string:
+|  mov CARG4, #tag_string
+|  b ->new_valid
+|->insert_key:
+|  cmp CARG4, #0
+|  beq ->done
+|  cmp CARG4, #tag_true
+|  movls CARG2, #0
+|  cmp CARG4, #tag_float
+|  bne ->new_valid
+|// NaN is an invalid assignment key, even for a nil value.
+|  lsl CARG1, CARG2, #1
+|  cmp CARG1, #0xff000000
+|  bhi ->done
+|->new_valid:
+|  check_method RC, CARG1, mm_newindex, ->done
+|  mov CARG3, CARG2
+|  uxtb RB, INS
+|  cmp RB, #set_field_k
+|  cmpne RB, #set_index_k
+|  cmpne RB, #set_immediate_k
+|  ldreq CARG1, [PROTO, #code_k]
+|  movne CARG1, BASE
+|  ubfx RA, INS, #16, #7
+|  add RA, CARG1, RA, lsl #3
+|  ldrb RB, [RA, #4]
+|  cmp RB, #0
+|  beq ->field_done
+|
+|// AAPCS: heap, guest table address, canonical Value in CARG3:CARG4.
+|// newKey can rehash but cannot run GC or relocate the stack.
+|  mov RC, INS
+|  ubfx CARG2, INS, #8, #7
+|  ldr CARG2, [BASE, CARG2, lsl #3]
+|  ldr CARG1, [LREG, #run_heap]
+|  bl extern new_key
+|  mov INS, RC
+|  cmp CARG1, #0
+|  mvneq RA, #hash_declined
+|  beq ->done
+|  ldrd CARG3, [RA]
+|// newKey already applied the barrier to both edges.
+|  b ->field_store
+|
+|// BC_TSETS label 4: a removed or template key becomes live
+|// again. The key itself needs the barrier even for a scalar value.
+|->revive_field:
+|  check_method RC, CARG2, mm_newindex, ->done
+|->revive_raw:
+|  cmp CARG4, #0
+|  beq ->field_done
+|  ldrb CARG2, [RC, #gc_color]
+|  cmp CARG2, #gc_black
+|  bne >1
+|  barrierback RC, CARG2, RB, field
+|  b >2
+|1:
+|  ldrb CARG2, [RC, #tab_nomm]
+|  cmp CARG2, #0
+|  beq ->field_store
+|  unwatched RC, CARG2, RB
+|2:
+|  mov CARG2, #0
+|  strb CARG2, [RC, #tab_nomm]
+|  b ->field_store
+|
+|->remove_field:
+|// Retire only the value tag. next still needs the old key.
+|  unwatched CARG1, CARG2, RB
+|  strb CARG4, [CARG1, #4]
+|  b ->field_done
+|
+|// Only the changed edge matters for overwrites. ROM values
+|// and builtins aren't tracked, as in valueTagHasGcEdge.
+|->black_table:
+|  cmp CARG4, #tag_builtin
+|  beq ->field_store
+|  cmp CARG4, #tag_buffer
+|  bhi ->field_store
+|  barrierback RC, CARG2, RB, field
+|->field_store:
+|  strd CARG3, [CARG1]
+|  private_write
+|->field_done:
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq ->raw_stored
+|  ins_next cost_SETT
+|
+|// BC_TSETM: copy the open results without consuming MULTRES.
+|// Resize, barrierback and bulk rewind tracking must see the
+|// original array, so admit the whole range before any store.
+|=>BC_SETLIST:
+|  ldr RB, [LREG, #run_threadRecord]
+|  ldr CARG4, [RB, #thread_multres]
+|  add RA, BASE, RA, lsl #3
+|  ldrd CARG1, [RA], #8
+|  cmp CARG2, #tag_table
+|  bne ->done
+|  add CARG4, BASE, CARG4, lsl #3
+|  subs CARG3, CARG4, RA
+|  bls >2
+|  ldr RB, [LREG, #run_ram]
+|  ubfx CARG1, CARG1, #2, #19
+|  add CARG1, RB, CARG1, lsl #2
+|  ldr CARG2, [CARG1, #tab_array]
+|  add CARG3, RC, CARG3, lsr #3
+|  cmp CARG3, CARG2
+|  bhi ->done
+|  ldrb CARG2, [CARG1, #gc_color]
+|  ldr CARG3, [LREG, #run_history]
+|  cmp CARG3, #0
+|  bne ->done
+|  cmp CARG2, #gc_black
+|  bne >3
+|  barrierback CARG1, CARG2, CARG3, list
+|3:
+|  ldr CARG2, [CARG1, #tab_values]
+|  ubfx CARG2, CARG2, #2, #19
+|  add RB, RB, CARG2, lsl #2
+|  add RB, RB, RC, lsl #3
+|1:
+|  ldrd CARG1, [RA], #8
+|  strd CARG1, [RB], #8
+|  cmp RA, CARG4
+|  blo <1
+|2:
+|  ins_next cost_SETLIST

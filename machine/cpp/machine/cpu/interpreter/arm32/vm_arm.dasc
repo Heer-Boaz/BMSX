@@ -1,0 +1,297 @@
+// BMSX ARM interpreter, derived from LuaJIT src/vm_arm.dasc.
+// See third_party/luajit/COPYRIGHT.
+//
+// Copyright (C) 2005-2026 Mike Pall. All rights reserved.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+
+|.arch arm
+|.section code_op
+|
+|.actionlist build_actionlist
+|.globals GLOB_
+|.externnames extnames
+|
+|// Note: The ragged indentation of the instructions is intentional.
+|//       The starting columns indicate data dependencies.
+|
+|//-----------------------------------------------------------------------
+|
+|// Fixed register assignments for the interpreter.
+|
+|// The following must be C callee-save.
+|.define BUDGET, r4  // Guest cycles until the next boundary.
+|.define PROTO, r5   // PreparedCode owns KBASE and bytecode.
+|.define PC,		r6	// Next PC.
+|.define DISPATCH,	r7	// Opcode dispatch table.
+|.define LREG, r8    // CPU::ScalarWindow.
+|
+|.define BASE,		r9	// Base of current Lua stack frame.
+|
+|// The following temporaries are not saved across C calls, except for RA/RC.
+|.define RA,		r10	// Callee-save.
+|.define RC,		r11	// Callee-save.
+|.define RB,		r12
+|.define OP,		r12	// Overlaps RB, must not be lr.
+|.define INS,		lr
+|
+|// Calling conventions. Also used as temporaries.
+|.define CARG1,		r0
+|.define CARG2,		r1
+|.define CARG3,		r2
+|.define CARG4,		r3
+|.define CARG12,	r0	// For 1st soft-fp double.
+|.define CARG34,	r2	// For 2nd soft-fp double.
+|
+|.define CRET1,		r0
+|.define CRET2,		r1
+|
+|.include layout.dasc
+|
+|// BLua32 keeps register indices unscaled for CALL and frame links.
+|// DynASM encodes the width - 1 in UBFX.
+|.macro decode_RA, dst, ins; ubfx dst, ins, #8, #7; .endmacro
+|.macro decode_RD, dst, ins; lsr dst, ins, #16; .endmacro
+|.macro decode_OP, dst, ins; and dst, ins, #255; .endmacro
+|
+|.macro ins_next1, cost
+|  subs BUDGET, BUDGET, #cost
+|  ldrbgt OP, [PC]
+|.endmacro
+|.macro ins_next2
+|   ldrgt INS, [PC], #4
+|.endmacro
+|.macro ins_decode
+|  ldr OP, [DISPATCH, OP, lsl #2]
+|   decode_RA RA, INS
+|   decode_RD RC, INS
+|  bx OP
+|.endmacro
+|.macro ins_next3
+|  ble ->done
+|  ins_decode
+|.endmacro
+|.macro ins_next, cost
+|  ins_next1 cost
+|  ins_next2
+|  ins_next3
+|.endmacro
+|.macro ins_next_reg
+|  subs BUDGET, BUDGET, RC
+|  ldrbgt OP, [PC]
+|  ins_next2
+|  ins_next3
+|.endmacro
+|
+|.macro rom_bank, address, dest
+|  cmp address, #cart_base
+|  addlo dest, LREG, #run_systemBank
+|  addhs dest, LREG, #run_cartBank
+|.endmacro
+|
+|// Private read of a published string or static table record.
+|.macro rom_record, address, dest
+|  cmp address, #cart_base
+|  ldrlo dest, [LREG, #run_bios]
+|  ldrhs dest, [LREG, #run_cart]
+|  subhs address, address, #cart_base
+|  ldr dest, [dest, #span_data]
+|  add dest, dest, address
+|.endmacro
+|
+|// Resolve a GCstr once, for both its length and its bytes.
+|.macro string_record, address, dest
+|  cmp address, #ram_base
+|  blo >7
+|  cmp address, #cart_base
+|  bhs >7
+|  ubfx address, address, #2, #19
+|  ldr dest, [LREG, #run_ram]
+|  add dest, dest, address, lsl #2
+|  b >8
+|7:
+|  rom_record address, dest
+|8:
+|.endmacro
+|
+|// luaFloatToInteger: compare in double because saturated
+|// INT_MAX rounds to 2^31 in float. Z means exact; result in CARG1.
+|.macro exact_integer, source
+|  vmov s0, source
+|  vcvt.s32.f32 s2, s0
+|  vmov CARG1, s2
+|  vcvt.f64.f32 d0, s0
+|  vcvt.f64.s32 d1, s2
+|  vcmp.f64 d0, d1
+|  vmrs
+|.endmacro
+|
+|.macro canonical_nan
+|  lsl RB, CARG1, #1
+|  cmp RB, #0xff000000
+|  movwhi CARG1, #(float_nan >> 22)
+|  lslhi CARG1, CARG1, #22
+|.endmacro
+|
+|// Record-port stores to watched pages need bus invalidation.
+|.macro unwatched, record, mark, tmp
+|  ldr tmp, [LREG, #run_watches]
+|  ldr mark, [LREG, #run_ram]
+|  sub mark, record, mark
+|  lsr mark, mark, #page_shift
+|  ldr mark, [tmp, mark, lsl #2]
+|  cmp mark, #0
+|  bne ->done
+|.endmacro
+|
+|// vm_arm.dasc barrierback. Black to gray, link onto grayagain.
+|// Both metadata pages must be writable without the bus invalidation
+|// path. Keep the original guest reference, not the host pointer.
+|.macro barrierback, tab, mark, tmp, owner
+|  unwatched tab, mark, tmp
+|  ldr mark, [LREG, #run_gcControl]
+|  add mark, mark, #gc_changed
+|  lsr mark, mark, #page_shift
+|  ldr mark, [tmp, mark, lsl #2]
+|  cmp mark, #0
+|  bne ->done
+|  ldr tmp, [LREG, #run_gcControl]
+|  ldr mark, [LREG, #run_ram]
+|  add tmp, mark, tmp
+|.if "owner" == "field"
+|// During remark a strong table marks the new edge instead.
+|  ldrb mark, [tmp]
+|  cmp mark, #mark_again
+|  ldreq mark, [tab, #tab_meta]
+|  cmpeq mark, #0
+|  beq ->done
+|.endif
+|  ldr mark, [tmp, #gc_changed]
+|  str mark, [tab, #gc_link]
+|  mov mark, #gc_gray
+|  strb mark, [tab, #gc_color]
+|.if "owner" == "meta"
+|  mov mark, CARG1
+|.else
+|.if "owner" == "field"
+|// rawset's receiver is the first argument, not the function.
+|  uxtb mark, INS
+|  cmp mark, #op_call
+|  ubfx mark, INS, #8, #7
+|  addeq mark, mark, #1
+|.else
+|  ubfx mark, INS, #8, #7
+|.endif
+|  ldr mark, [BASE, mark, lsl #3]
+|.endif
+|  str mark, [tmp, #gc_changed]
+|.endmacro
+|
+|// BC_UCLO and CALL both need the highest open stack slot.
+|// Only a scope exit can also run Lua 5.5 closing methods.
+|.macro check_open, slot, closing
+|  ldr RB, [LREG, #run_threadRecord]
+|.if closing
+|  ldr CARG1, [RB, #thread_protected]
+|  ubfx CARG1, CARG1, #0, #depth_msb
+|  cmp CARG1, #0
+|  bne ->done
+|.endif
+|  ldr RB, [RB, #thread_open]
+|  cmp RB, #0
+|  beq >9
+|  ldr CARG1, [LREG, #run_ram]
+|  add RB, RB, #cell_ref
+|  ubfx RB, RB, #2, #19
+|  ldr RB, [CARG1, RB, lsl #2]
+|  sub CARG1, slot, CARG1
+|  cmp CARG1, RB
+|  bls ->done
+|9:
+|.endmacro
+|
+|// vm_arm.dasc BC_TGETS/BC_TSETV: the negative cache is on
+|// the shared metatable. Only an unknown method needs the VM.
+|.macro check_method, table, meta, mask, slow
+|  ldr meta, [table, #tab_meta]
+|  cmp meta, #0
+|  beq >8
+|  ldr RB, [LREG, #run_ram]
+|  ubfx meta, meta, #2, #19
+|  add meta, RB, meta, lsl #2
+|  ldrb meta, [meta, #tab_nomm]
+|  tst meta, #mask
+|  beq slow
+|8:
+|.endmacro
+|
+|// Memory::recordPrivateValueWrite for non-stack slots at CARG1.
+|// Consume the history bit without touching code watches.
+|.macro private_write
+|  ldr CARG2, [LREG, #run_history]
+|  cmp CARG2, #0
+|  beq >9
+|  ldr RB, [LREG, #run_ram]
+|  ldr CARG2, [LREG, #run_watches]
+|  sub CARG1, CARG1, RB
+|  lsr CARG1, CARG1, #page_shift
+|  ldr RB, [CARG2, CARG1, lsl #2]
+|  and RB, RB, #watch_groups
+|  str RB, [CARG2, CARG1, lsl #2]
+|9:
+|.endmacro
+
+static void build_backend(dasm_State **Dst)
+{
+|// AAPCS: window, budget, next PC, dispatch. Preserve alignment across
+|// calls to the table helpers. No guest frame is stored on the host stack.
+|  push {r4,r5,r6,r7,r8,r9,r10,r11, r12, lr}
+|  mov LREG, CARG1
+|  mov BUDGET, CARG2
+|  mov PC, CARG3
+|  mov DISPATCH, CARG4
+|  ldr BASE, [LREG, #run_base]
+|  ldr PROTO, [LREG, #run_code]
+|  ldrb OP, [PC]
+|   ldr INS, [PC], #4
+|  cmp OP, #refresh
+|  beq ->exit
+|  ins_decode
+|
+|.include scalar.dasc
+|.include control.dasc
+|.include hash.dasc
+|.include tables.dasc
+|.include iteration.dasc
+|.include fast_functions.dasc
+|.include memory.dasc
+|.include calls.dasc
+|
+|->done:
+|  mov CARG1, #0
+|  str CARG1, [LREG, #run_runStart]
+|->exit:
+|  str BASE, [LREG, #run_base]
+|  str PROTO, [LREG, #run_code]
+|  str PC, [LREG, #run_next]
+|  str BUDGET, [LREG, #run_remaining]
+|  str RA, [LREG, #run_probedSlot]
+|  mov CRET1, INS
+|  pop {r4,r5,r6,r7,r8,r9,r10,r11, r12, pc}
+}

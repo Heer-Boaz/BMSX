@@ -1,0 +1,201 @@
+|// Like ff_getmetatable: absent or nil protection returns
+|// the metatable itself. A metafield miss always returns nil.
+|  ffunc GetMetatable, 1
+|  cmp CARG2, #tag_table
+|  bne ->resnil
+|  mvn RA, #0
+|  movw CARG2, #meta_key
+|  b ->meta
+|  ffunc Metafield, 2
+|  cmp CARG2, #tag_string
+|  bne ->done
+|  cmp CARG4, #tag_table
+|  bne ->resnil
+|  mov RA, #0
+|  mov CARG2, CARG1
+|  mov CARG1, CARG3
+|->meta:
+|  ldr RB, [LREG, #run_ram]
+|  ubfx CARG1, CARG1, #2, #19
+|  add CARG1, RB, CARG1, lsl #2
+|  ldr CARG1, [CARG1, #tab_meta]
+|// RA holds the default result during the probe; restore
+|// the destination from the issuing CALL at the join.
+|  and RA, CARG1, RA
+|  cmp CARG1, #0
+|  beq >3
+|  ubfx CARG3, CARG1, #2, #19
+|  add CARG3, RB, CARG3, lsl #2
+|  string_node CARG1, >3, CARG3
+|  ldrd CARG1, [CARG1]
+|  uxtb CARG2, CARG2
+|  cmp CARG2, #0
+|  bne >4
+|3:
+|  movs CARG1, RA
+|  movne CARG2, #tag_table
+|  moveq CARG2, #0
+|4:
+|  ubfx RA, INS, #8, #7
+|  b ->restv
+|
+|// setmetatable(t, mt) on an unprotected fresh table.
+|  ffunc SetMetatable, 2
+|  cmp CARG2, #tag_table
+|  cmpeq CARG4, #tag_table
+|  bne ->done
+|  ldr RB, [LREG, #run_ram]
+|  ubfx CARG2, CARG1, #2, #19
+|  add CARG2, RB, CARG2, lsl #2
+|  ldr CARG4, [CARG2, #tab_meta]
+|  cmp CARG4, #0
+|  bne ->done
+|  ldrb CARG4, [CARG2, #gc_color]
+|  cmp CARG4, #gc_black
+|  bne >1
+|  barrierback CARG2, CARG4, RB, meta
+|1:
+|  mov CARG4, CARG1
+|  add CARG1, CARG2, #tab_meta
+|  str CARG3, [CARG1]
+|  private_write
+|  mov CARG1, CARG4
+|  mov CARG2, #tag_table
+|  b ->restv
+|
+|// rawget and rawset probe identical RAM slots, without the
+|// __index / __newindex tests. A new key still needs lj_tab_set.
+|=>FF_RawGet:
+|  cmp CARG4, #3
+|  blo ->done
+|  ldrd CARG1, [RC, #8]
+|  cmp CARG2, #tag_rom_table
+|  beq ->raw_rom
+|  mov RA, #0
+|  b >1
+|=>FF_RawSet:
+|  cmp CARG4, #4
+|  blo ->done
+|  ldrd CARG1, [RC, #8]
+|  mov RA, RC
+|1:
+|  cmp CARG2, #tag_table
+|  bne ->done
+|  ldrd CARG3, [RC, #16]
+|  ldr RB, [LREG, #run_ram]
+|  ubfx CARG1, CARG1, #2, #19
+|  mov CARG2, CARG3
+|  add RC, RB, CARG1, lsl #2
+|  cmp CARG4, #tag_string
+|  beq >3
+|  cmp CARG4, #tag_int
+|  bne ->ram_key
+|->raw_integer:
+|  sub CARG2, CARG2, #1
+|  ldr CARG1, [RC, #tab_array]
+|  cmp CARG2, CARG1
+|  bhs ->ram_sparse
+|  ldr CARG1, [RC, #tab_values]
+|  ubfx CARG1, CARG1, #2, #19
+|  add RB, RB, CARG1, lsl #2
+|  add CARG1, RB, CARG2, lsl #3
+|  cmp RA, #0
+|  beq ->raw_value
+|  ldrd CARG3, [RA, #24]
+|  b ->raw_store
+|3:
+|  string_node CARG1, ->raw_miss, RC
+|  cmp RA, #0
+|  beq ->raw_value
+|  ldrd CARG3, [RA, #24]
+|  ldrb CARG2, [CARG1, #4]
+|  cmp CARG2, #0
+|  beq ->revive_raw
+|  cmp CARG4, #0
+|  beq ->remove_field
+|->raw_store:
+|  cmp CARG4, #tag_float
+|  bls ->field_store
+|  ldrb CARG2, [RC, #gc_color]
+|  cmp CARG2, #gc_black
+|  beq ->black_table
+|  b ->field_store
+|->raw_miss:
+|  cmp RA, #0
+|  bne ->done
+|  mov CARG1, #0
+|  mov CARG2, #0
+|  b ->raw_result
+|->raw_value:
+|  ldrd CARG1, [CARG1]
+|  uxtb CARG2, CARG2
+|->raw_result:
+|  ubfx RA, INS, #8, #7
+|  mov RC, #cost_ff_RawGet
+|  b ->restv
+|->raw_rom:
+|  ldrd CARG3, [RC, #16]
+|  rom_record CARG1, RC
+|  mov CARG2, CARG3
+|  ldr CARG3, [RC, #rom_array]
+|  add RB, RC, #rom_header
+|  cmp CARG4, #tag_string
+|  beq ->rom_field
+|  cmp CARG4, #tag_int
+|  beq ->rom_get_array
+|  b ->rom_hash_key
+|->raw_stored:
+|  ubfx RA, INS, #8, #7
+|  add RB, BASE, RA, lsl #3
+|  ldrd CARG1, [RB, #8]
+|  mov RC, #cost_ff_RawSet
+|  b ->restv
+|
+|// vm_arm.dasc vmeta_call / lj_meta_call. Insert the receiver
+|// before the arguments, then re-enter CALL with the function.
+|// Only INS carries the expanded count, never the caller's code.
+|// Larger windows and chained events go to the runtime unmodified.
+|->vmeta_call:
+|  lsrs CARG4, INS, #24
+|  bne >1
+|  ldr RB, [LREG, #run_threadRecord]
+|  ldr CARG4, [RB, #thread_multres]
+|  subs CARG4, CARG4, RA
+|  movle CARG4, #1
+|1:
+|  cmp CARG4, #255
+|  bhs ->done
+|  ldr RB, [LREG, #run_capacity]
+|  sub RB, RB, RA
+|  cmp CARG4, RB
+|  bhs ->done
+|  mov RA, CARG4
+|  ldr RB, [LREG, #run_ram]
+|  ubfx CARG1, CARG1, #2, #19
+|  add CARG1, RB, CARG1, lsl #2
+|  ldr CARG3, [CARG1, #tab_meta]
+|  cmp CARG3, #0
+|  beq ->done
+|  ubfx CARG3, CARG3, #2, #19
+|  add CARG3, RB, CARG3, lsl #2
+|  movw CARG2, #call_key
+|  string_node CARG1, ->done, CARG3
+|  ldrd CARG3, [CARG1]
+|  cmp CARG4, #tag_rom
+|  cmpne CARG4, #tag_closure
+|  cmpne CARG4, #tag_builtin
+|  bne ->done
+|  add RB, RC, RA, lsl #3
+|  add RA, RA, #1
+|  bfi INS, RA, #24, #31
+|  ubfx RA, INS, #8, #7
+|1:
+|  ldrd CARG1, [RB, #-8]
+|  strd CARG1, [RB], #-8
+|  cmp RB, RC
+|  bhi <1
+|  strd CARG3, [RC]
+|  mov CARG1, CARG3
+|  mov CARG2, CARG4
+|  b ->check_call
+|

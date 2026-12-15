@@ -1,6 +1,6 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/frames/frame_placement.h"
-#include "machine/cpu/builtins/scalar.h"
+#include "machine/cpu/interpreter/scalar_window.h"
 
 #include <bit>
 #include "machine/cpu/frames/upvalue.h"
@@ -132,44 +132,6 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCy
 	m_heap.finishFinalMark();
 	return GrantAdmission::Admitted;
 }
-
-// A single live window across ordinary transfers and runtime continuations.
-// Grant, PC, code and register base enter and leave ARM in r4-r6 and r9.
-struct CPU::ScalarWindow {
-	PreparedCode* code;
-	Blua32ExecutionImage* image;
-#ifdef BMSX_ARM32_DISPATCH
-	const u32* typeNames = TYPE_NAME_ADDRESSES.data();
-	u8* threadRecord;
-	u8* ram;
-	u32 ramEnd;
-	u32 gcControl;
-	const u32* watches;
-	const Span<const u8>* bios;
-	const Span<const u8>* cart;
-	Value* globals;
-	Value* systemGlobals;
-	struct RomBank {
-		u32 table, tableBytes;
-		const PreparedCode* prototypes;
-		const Value* pool;
-		u32 poolSize;
-	};
-	RomBank banks[EXECUTION_DOMAIN_COUNT];
-	const Value* stackEnd;
-	u32 history;
-
-	BMSX_ALWAYS_INLINE u32 dispatch(int& budget, const u32*& ip, i32& probedSlot);
-#endif
-	ValueSpan regs;
-	const u32* runStart;
-	const u32* runSource;
-	const PreparedCode* sourceCode;
-};
-
-#ifdef BMSX_ARM32_DISPATCH
-#include "machine/cpu/interpreter/arm32.inl"
-#endif
 
 // Like LuaJIT saving BASE and PC before entering the runtime (vm_arm.dasc),
 // publish the live window here, not on every Lua-to-Lua transfer. The same
@@ -371,6 +333,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #ifdef BMSX_ARM32_DISPATCH
 	// Rebind storage after helpers: a stack or global bank may have moved,
 	// the active image changed or rewind history started a new epoch.
+	window.heap = &m_heap;
 	window.ram = m_memory.ramData();
 	window.gcControl = m_heap.controlOffset();
 	window.watches = m_memory.ramWriteWatches().groupData();
@@ -581,7 +544,10 @@ dispatch_word: __attribute__((unused));
 				// The ARM row owns fetch and dispatch. Only a grant stop or
 				// an unissued runtime operation reaches C++ from here.
 				PreparedCode* const incoming = code;
-				word = window.dispatch(budget, ip, probedSlot);
+				word = window.dispatch(budget, ip, bmsx_vm_dispatch);
+				ip = window.next;
+				budget = window.remaining;
+				probedSlot = window.probedSlot;
 				// Only ROM-to-ROM and RAM-to-ROM transfers are admitted.
 				if (incoming != code) image = executionImageForDomain(romFunctionDomain(code->entry.codeAddress));
 				if (budget <= 0) goto dispatch_block_end;

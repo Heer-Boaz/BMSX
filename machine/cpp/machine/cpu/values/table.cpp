@@ -418,13 +418,13 @@ int TableRecord::setHash(Value key, Value value, int slot) {
 	return assignHash(key, value, slot);
 }
 
-Value* TableRecord::newKey(GcHeap* heap, u32 address, const Value* key) {
+Value* TableRecord::newKey(GcHeap* heap, u32 address, Value key) noexcept {
 	TableRecord table(*heap, address);
 	const u32 count = table.hashSlots();
-	return table.newKey(table.hashBody(count), hashCanonicalTableKey(*key) & (count - 1u), *key);
+	return table.newKeyAtHome(table.hashBody(count), hashCanonicalTableKey(key) & (count - 1u), key);
 }
 
-Value* TableRecord::newKey(const HashBody& body, u32 home, Value key) {
+Value* TableRecord::newKeyAtHome(const HashBody& body, u32 home, Value key) noexcept {
 	int node = body.count ? insertHashWithoutGrowth(body, home, key) : -1;
 	if (node < 0) {
 		node = growForNewKey(key);
@@ -460,12 +460,12 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 		overwriteNode(node, value);
 		return nodeIndex;
 	}
-	Value* slot = newKey(body, home, key);
+	Value* slot = nodeIndex == HASH_STORE_DECLINED ? nullptr : newKeyAtHome(body, home, key);
 	if (!slot) {
 		auto recovery = LuaAllocationRecovery::CurrentOrFresh;
 		do {
 			recovery = m_heap->recoverAllocation(recovery, valueTable(m_address), key, value);
-			slot = newKey(m_heap, m_address, &key);
+			slot = newKey(m_heap, m_address, key);
 		} while (!slot);
 	}
 	*slot = value;
@@ -534,7 +534,8 @@ static constexpr unsigned maxTagLoop = 2000;
 
 // The issuing read has already probed its receiver. Only forwarded tables
 // require another raw lookup. A Lua call receives the receiver it was found on.
-void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result) {
+void TableRecord::finishIndex(GcHeap& heap, const Value& initial, const Value& key, TableLookupResult& result) noexcept {
+	Value receiver = initial;
 	const bool string = valueIsString(key);
 	const Value canonical = canonicalTableKey(key);
 	const bool valid = !isNil(canonical) && !valueIsNaN(canonical);

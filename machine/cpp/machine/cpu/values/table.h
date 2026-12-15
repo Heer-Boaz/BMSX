@@ -50,14 +50,15 @@ public:
 	Value getHash(const Value& canonicalKey) const;
 	// lj_tab_newkey. The caller proved absence, resolved __newindex and will
 	// store into the returned slot without an intervening guest call or GC step.
-	static Value* newKey(GcHeap* heap, u32 address, const Value* key);
+	static Value* newKey(GcHeap* heap, u32 address, Value key) noexcept;
 	int findNodeIndex(const Value& key) const;
 	static u32 fastMetatable(const u8* ram, u32 record, u8 bit) {
 		const u32 meta = metatableAddress(ram, record);
 		return meta && (ram[(meta & RAM_RECORD_WORD_MASK) + TABLE_NOMM_OFFSET] & bit) ? 0u : meta;
 	}
 	u32 fastMetatable(u8 bit) const { return fastMetatable(m_memory->ramData(), m_address, bit); }
-	static constexpr i32 HASH_STORE_DECLINED = -2;
+	// Distinct from TABLE_HASH_UNPROBED: resume with collection, not another growth attempt.
+	static constexpr i32 HASH_STORE_DECLINED = -3;
 	bool setIntegerArrayKey(int key, const Value& value) {
 		const u32 slot = arraySlot(key);
 		if (slot >= arrayCapacity()) {
@@ -131,7 +132,7 @@ public:
 		}
 		finishIndex(heap, receiver, key, result);
 	}
-	static void finishIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result);
+	static void finishIndex(GcHeap& heap, const Value& initial, const Value& key, TableLookupResult& result) noexcept;
 	void resolveAssignment(Value key, TableLookupResult& result, i32 ownSlot = TABLE_HASH_UNPROBED) const;
 	// Find a sequence border on read (lj_tab_len); stores do not maintain a length.
 	static i32 length(const TableRecord* table) noexcept;
@@ -225,7 +226,7 @@ private:
 	int setHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
 	int assignHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
 	int assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value);
-	Value* newKey(const HashBody& body, u32 home, Value key);
+	Value* newKeyAtHome(const HashBody& body, u32 home, Value key) noexcept;
 	void removeFromHash(const Value& key, int slot);
 	void markHashNodeDead(u32 storage, u32 index);
 	Value cacheMetamethod(StringId key, u8 bit) const;
