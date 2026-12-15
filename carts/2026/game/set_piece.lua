@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
 local actor<const> = require('game/set_piece_actor')
@@ -11,7 +12,7 @@ local begin<const> = function(match)
 	local x<const>,y<const> = match.line_x,match.line_y
 	local side<const> = 1-(ball.flags&1)
 	local kind
-	if ball.flags&32==0 then kind=restart_kind.throw_in
+	if ball.flags&ball_flags.past_goal_line==0 then kind=restart_kind.throw_in
 	elseif (x<0)==(side==1) then kind=restart_kind.goal_kick
 	else kind=restart_kind.corner end
 	local restart<const> = {kind=kind,side=side,x=x,y=y}

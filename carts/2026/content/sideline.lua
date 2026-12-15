@@ -3,9 +3,8 @@ local clock<const> = require('cartlib/timeline/clock_source')
 local frames<const>: *u8 = require('bmsx/assets').bin_ic_touchline_addr + 252
 local cell<const> = {'cell'}
 
--- 22422 / 223f6. Substitute repetitions restart without consuming their first
--- turn, unlike the initial gesture and its recovery. The backwards
--- branches in the three looping reactions all return to the first key.
+-- 22422 / 223f6. All backwards branches in this bank return to the
+-- first key. A zero-duration pair carries the terminal drawing.
 local strip<const> = function(offset, extra, hold_final)
 	local duration = 0
 	local keys<const> = {}
@@ -39,4 +38,9 @@ return {
 	-- 2330e and 23318: two alternating exercises, each with its own recovery.
 	first = { start = strip(22, 0), repeat_pair = strip(22, 1), finish = strip(28, 0) },
 	second = { start = strip(32, 0), repeat_pair = strip(34, 1), finish = strip(40, 0) },
+	-- 22bc4 / 22c60 / 22ca4: the two impact poses persist until
+	-- offscreen, while the ordinary gesture returns to watching.
+	deflect = strip(frames[52], 0, true),
+	gesture = strip(frames[53], 0),
+	stagger = strip(frames[54], 0, true),
 }

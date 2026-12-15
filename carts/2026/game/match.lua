@@ -89,6 +89,7 @@ function fixture.register()
 		end
 	end
 	touchline.register(objects)
+	goal_line.register(objects)
 	scene_library.register('fixture', {objects=objects})
 end
 
@@ -108,7 +109,7 @@ function fixture:initialize()
 	}
 	self.players = {}
 	self.score,self.tracking = score.new(),camera.new()
-	self.bench,self.goal_line = {coaches={}},goal_line.new()
+	self.bench,self.goal_line = {coaches={}},{order={},count=0}
 	self.ranks,self.landing = {[0]={},[1]={}},{[0]={},[1]={}}
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
 end
@@ -357,7 +358,7 @@ function fixture.advance(match,keys)
 		-- still roll and hit the outer barrier or a pitch attendant.
 		if ball.flags&0xe0==0 then
 			local out=0
-			if ((y-0x100)&65535)>0x1800 then out=0x40 elseif x>0x1a00 then out=0x20 end
+			if ((y-0x100)&65535)>0x1800 then out=0x40 elseif x>0x1a00 then out=ball_flags.past_goal_line end
 			if out~=0 then
 				ball.flags=ball.flags|out;match.line_x,match.line_y=ball.x//65536,y;match.line_pending=true
 			end

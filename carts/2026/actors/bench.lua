@@ -5,7 +5,7 @@ local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local library<const> = require('cartlib/fsm/library')
 local rng<const> = require('game/random').advance
 local reactions<const> = require('content/coach_reactions')
-local clips<const> = require('content/bench')
+local clips<const> = require('content/sideline')
 
 local member<const> = {}
 setmetatable(member, { __index = world_object })

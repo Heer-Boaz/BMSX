@@ -155,16 +155,22 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
 * **Zijlijn:** de twee coaches en vier wisselspelers zijn WorldObjects
   met elk één FSM en één fysieke Timeline. `game/touchline.lua` houdt
   projectie en beurtvolgorde bij elkaar. `actors/bench.lua` bepaalt de
-  reactie en de rustduur, `content/bench.lua` de poses en de herhalingen.
+  reactie en de rustduur, `content/sideline.lua` de poses en de herhalingen.
   Een verborgen coach bewaart alleen de laatste opdracht. Bij herhaling
   verbruikt de coach de eerste beurt direct en de wisselspeler niet.
   `tests/bench_assert.lua` vergelijkt poses en veld-RNG met `2a7a7ae16`
   over twee reeksen van 3.200 beurten met wisselende zichtbaarheid.
-* **Volgende stap: achterlijn.** `game/goal_line.lua` gebruikt nog adressen
-  als toestanden. Een zichtbare medewerker kan een bal terugkaatsen. Houd dit
-  synchroon met zijn beurt, niet met tekenen. Behoud de gezamenlijke snelle
-  afwijzing voor een hele rij buiten beeld. Dit is de laatste gebruiker van
-  `game/sideline_animation.lua`.
+* **Achterlijn:** `game/goal_line.lua` projecteert één groep van zestien
+  WorldObjects aan beide kanten. De snelle afwijzing voor de hele rij
+  beëindigt alleen de eerder zichtbare rollen. Anders dan bij de bank
+  vervalt de reactie zodra de medewerker uit beeld raakt.
+  `actors/attendant.lua` beslist tijdens de veldbeurt over balcontact,
+  ook tijdens het gebaar. De drie reeksen delen één Timeline per medewerker.
+  `content/sideline.lua` leest de bank en de achterlijn bij het laden;
+  de byte-interpreter voor de zijlijn is verwijderd.
+  `tests/goal_line_assert.lua` vergelijkt 2 × 2.400 beurten met de cart
+  vóór de omzetting (`290ce234c`) en test afzonderlijk een onderbroken
+  gebaar, de hoogte van het raakvlak en herintrede aan de andere kant.
 * **Geen WorldObject per deeltje.** `game/field_effects.lua` heeft elf vaste
   plaatsen die ook na vrijgave gegevens behouden. Het eigendom van die
   groep hoort bij het veld; niet alle effecten zijn van de bal afkomstig.

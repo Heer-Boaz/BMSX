@@ -22,7 +22,7 @@ local usa<const> = {
 		{-3427,4441,128}, {-5419,2229,96}, {-5221,3584,128}, {-5598,5528,160},
 		{-6131,2694,72}, {-6230,4029,84},
 	},staff={
-		{1,324,44,-1,2}, {2,198,0,8,20}, {3,344,14,7,2}, {4,198,0,10,20}, {5,344,42,4,2}, {6,198,0,3,20}, {7,344,32,5,2}, {8,198,0,6,20}
+		{1,44,-1,2}, {2,0,8,20}, {3,14,7,2}, {4,0,10,20}, {5,42,4,2}, {6,0,3,20}, {7,32,5,2}, {8,0,6,20}
 	},bench={
 		coach=1, watch=176, frame=12, rest=81, next_exercise=11,
 	}
@@ -39,7 +39,7 @@ local france<const> = {
 		{4921,4520,224}, {1902,2599,0}, {1701,4057,0}, {1755,5876,224},
 		{-324,3891,0}, {-6105,3546,3},
 	},staff={
-		{1,344,18,0,2}, {2,198,0,6,20}, {3,344,9,0,2}, {5,344,11,7,2}, {6,198,0,10,20}, {7,344,46,16,2}, {8,198,0,19,20}, {9,344,41,6,1}, {10,198,0,7,19}
+		{1,18,0,2}, {2,0,6,20}, {3,9,0,2}, {5,11,7,2}, {6,0,10,20}, {7,46,16,2}, {8,0,19,20}, {9,41,6,1}, {10,0,7,19}
 	},bench={
 		coach=4, watch=167, frame=9, rest=137, next_exercise=29,
 	}
@@ -97,10 +97,15 @@ local compare<const> = function(t,f,kind,prior)
 	active.repeats, active.wait = 2, seats.rest
 	resting.state_machines:transition_to('substitute:/rest_first')
 	resting.wait = seats.next_exercise
-	for _,r in ipairs(f.staff) do
-		local a<const> = m.goal_line[r[1]]
-		a.stage,a.delay,a.hold,a.cell=r[2],r[3],r[4],r[5]
+	-- All admitted attendants are tracking the ball at handoff. A
+	-- negative hold selects another look on their next visible turn.
+	for index, row in ipairs(f.staff) do
+		local member<const> = m.goal_line[row[1]]
+		member.state_machines:dispatch('enter_view')
+		member.delay, member.hold, member.cell = row[2], row[3], row[4]
+		m.goal_line.order[index] = row[1]
 	end
+	m.goal_line.count = #f.staff
 	if f.scorer==16 then
 		-- Slot 7 is three ticks into the third get-up pose when the
 		-- goal is scored. The celebration waits for the real recovery.
