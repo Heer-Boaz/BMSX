@@ -38,6 +38,12 @@ does not establish that the same code runs.
 
 ## Not equivalent
 
+- `vm_inshook` (2050–2075) restores both INS and OP for static redispatch.
+  BMSX restores both in the portable handlers (`opcodes.inl` and `opcodes.ts`).
+  A sparse observer replaces the opcode in the dispatch copy, not the
+  source. Fetch that word before invoking the observer: it observes the
+  admitted instruction. There is no Lua hook yield or tracing.
+
 - As in `coroutine_resume_wrap` label 9, yield and bottom-frame return can
   grow the resumer and continue the copy. `switchThread` publishes status
   before a collecting reservation and roots the source until it can reload

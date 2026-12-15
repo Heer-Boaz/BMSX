@@ -43,17 +43,25 @@ struct CpuMachine {
 void logicalStringWork(bool scalar, OpCode op, Bc bc) {
 	test::Blua32TestImage image;
 	image.text.resize(4 * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, bc, 0, 1, 2);
+	// CONCATN's C is a count, not the right-hand register of CONCAT.
+	const int first = op == OpCode::CONCATN ? 3 : 1;
+	writeABC(image.text, 0, bc, 0, first, 2);
 	for (int i = 1; i < 4; ++i) writeAJ(image.text, i, Bc::JMP, 0, -1 - i);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8}};
 	CpuMachine machine(image, scalar);
 	for (int repeat = 0; repeat < 6; ++repeat) {
+		if (repeat == 3) {
+			InstructionObserverBinding observer;
+			observer.points[0].insert(machine.rom.textAddress);
+			observer.observe = [](void*, ExecutionDomainId, u32, ConstValueSpan) {};
+			machine.cpu.setInstructionObserver(std::move(observer));
+		}
 		auto& frame = machine.restart();
 		const std::string prefix(repeat % 2 ? 1024 : 0, 'x');
 		const auto right = prefix + std::string("a😀雪\0", 9);
 		const std::string left = repeat % 3 == 2 ? right : prefix + (repeat % 3 == 1 ? "a😀雪" : "z😀雪");
-		frame.registers.set(1, valueString(machine.cpu.stringPool().intern(left)));
-		frame.registers.set(2, valueString(machine.cpu.stringPool().intern(right)));
+		frame.registers.set(first, valueString(machine.cpu.stringPool().intern(left)));
+		frame.registers.set(first + 1, valueString(machine.cpu.stringPool().intern(right)));
 		machine.cpu.run(1);
 		const int cycles = BASE_CYCLES[static_cast<u8>(op)];
 		require(machine.cpu.instructionBudgetRemaining == 1 - cycles, "logical text work charges agree on repeated calls");

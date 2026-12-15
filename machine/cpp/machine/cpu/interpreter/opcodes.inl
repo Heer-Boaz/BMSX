@@ -84,7 +84,9 @@ DISPATCH_INTERNAL(Refresh) {
 
 DISPATCH_INTERNAL(Observe)
 DISPATCH_INTERNAL(ObserveFault) {
-	const u8 guest = *instructionSource(IMAGE, CURRENT_PC);
+	// vm_inshook: static handlers decode INS as well as OP.
+	word = readLE32(instructionSource(IMAGE, CURRENT_PC));
+	const u8 guest = instructionOp(word);
 	op = op == dispatchByte(DispatchOp::Observe) ? guest
 		: dispatchByte(guest < BC_COUNT ? DispatchOp::InvalidImageOperand : DispatchOp::ReservedInstruction);
 	PUBLISH_SCALAR_FRONTIER();

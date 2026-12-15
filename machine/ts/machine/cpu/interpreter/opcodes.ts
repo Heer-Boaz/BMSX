@@ -1,3 +1,4 @@
+import { readLE32 } from '../../../common/endian';
 import { SCALAR_BUILTINS } from '../builtins/scalar';
 import { BuiltinFunctionId, BUILTIN_CYCLES } from '../../../spec/blua32/builtin';
 import {
@@ -9,7 +10,7 @@ import {
 	CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
 	LUA_FAULT_REASON_GLOBAL_DEFINED, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cop0FieldImplemented, COP0_EXEC,
 } from '../../../spec/blua32/cop0';
-import { INSTRUCTION_BYTES, instructionC, instructionB, instructionD, instructionJ } from '../../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionC, instructionB, instructionD, instructionJ, instructionOp } from '../../../spec/blua32/instruction_format';
 import { NumericOrder } from '../../../spec/blua32/numeric';
 import { OpCode } from '../../../spec/blua32/opcode';
 import { ValueTag, valuePayload, valueFromTag, valueTag, type Value } from '../../../spec/blua32/value';
@@ -394,7 +395,9 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					continue;
 				case DispatchOp.Observe:
 				case DispatchOp.ObserveFault: {
-					const guest = code.sourceBytes[code.sourceByteOffset + index * INSTRUCTION_BYTES];
+					// vm_inshook: static handlers decode INS as well as OP.
+					word = readLE32(code.sourceBytes, code.sourceByteOffset + index * INSTRUCTION_BYTES);
+					const guest = instructionOp(word);
 					op = op === DispatchOp.Observe ? guest
 						: guest < BC_COUNT ? DispatchOp.InvalidImageOperand : DispatchOp.ReservedInstruction;
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
