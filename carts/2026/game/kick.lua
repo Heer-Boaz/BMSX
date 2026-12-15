@@ -1,3 +1,4 @@
+local pitch<const> = require('rules/pitch')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
@@ -19,7 +20,7 @@ local shoot<const> = function(match,kicker,tick)
 	local right<const> = kicker.side==1
 	if kicker.y>=0x300 and kicker.y<=0x1700 and ((right and kicker.x>=0x2400 and ((h-64)&255)>128)
 		or (not right and kicker.x<=-0x1000 and ((h+64)&255)>128)) then
-		local dx<const> = (right and 0x1a00 or -0x1a00)-kicker.x
+		local dx<const> = (right and pitch.goal_line or -pitch.goal_line)-kicker.x
 		local d<const> = ((geo.polar(dx,0x1100-kicker.y)-h+128)&255)-128
 		if right and d<0 then h=(h+math.max(-18,d)-(tick&1))&255
 		elseif not right and d>=0 then h=(h+math.min(18,d)+(tick&1))&255

@@ -196,6 +196,14 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   vangbal of fluitsignaal onmiddellijk geldt voor de volgende speler.
   De regie draait op de frameklok; de doelpuntviering kan daardoor de andere
   machines op de gameplayklok bijwerken zonder zichzelf opnieuw aan te roepen.
+* **Veldgrenzen:** `rules/pitch.lua` levert de veldmaten aan bal, net,
+  doelverdediging, schoten en hervattingen. `ball:resolve_boundaries` geeft
+  alleen bij een vrije doorgang door de doelmond een doelpunt door aan de
+  wedstrijd. De bal onthoudt het eerste uitpunt totdat `game/set_piece.lua`
+  de hervatting kiest of de keeper de uitmarkering heeft opgeheven. Bij een
+  gelijktijdige overschrijding gaat de zijlijn vóór de achterlijn.
+  `tests/score_assert.lua` toetst beide palen en de lat aan beide kanten;
+  `tests/setpiece_assert.lua` toetst ook de latere botsing met de buitenwand.
 
 ## Waar komen beslissingen te liggen?
 

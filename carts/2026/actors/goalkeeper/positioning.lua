@@ -1,3 +1,4 @@
+local pitch<const> = require('rules/pitch')
 local result<const> = require('cartlib/behaviour_tree/result')
 local flags<const> = require('rules/ball_flags')
 local motion<const> = require('actors/goalkeeper/movement')
@@ -59,7 +60,7 @@ end
 local guard_arc<const> = function(self)
 	local ball<const> = self.scene.members.match.ball
 	local x<const>,y<const> = ball.x//65536,ball.y//65536
-	local goal<const> = self.side==0 and 0x1a00 or -0x1a00
+	local goal<const> = self.side==0 and pitch.goal_line or -pitch.goal_line
 	local centre
 	if y>0xe00 then centre=(math.min(y,0x1100)+0xb00)//2
 	else centre=(math.min(y,0xb00)+0x1100)//2 end

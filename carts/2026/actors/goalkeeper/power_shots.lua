@@ -90,7 +90,7 @@ local crushed<const> = function(self)
 	ball.x=(self.x<<16)|(ball.x&65535)
 	ball.y=(self.y<<16)|(ball.y&65535)
 	ball.z=ball.z&65535
-	ball.flags=(ball.flags&0xfcff)|0x80
+	ball.flags=(ball.flags & ball_flags.clear_power) | ball_flags.keeper_impact
 	ball.speed,ball.parked=16,false
 	self.squeeze,self.dust=nil,nil
 	self.graphic,self.layer2=self.base+4,self.base+5
@@ -166,7 +166,7 @@ local rebound<const> = function(self)
 	match.field_effects:shake_net(self)
 	self.x=self.side==1 and -0x1d80 or 0x1d80
 	self.fx=(self.x<<16)|(self.fx&65535)
-	ball.flags=(ball.flags&0xfcff)|0x80
+	ball.flags=(ball.flags & ball_flags.clear_power) | ball_flags.keeper_impact
 	ball.heading,ball.parked=(128-self.facing)&255,false
 	ball.x=(self.x<<16)|(ball.x&65535)
 	ball.y=(self.y<<16)|(ball.y&65535)

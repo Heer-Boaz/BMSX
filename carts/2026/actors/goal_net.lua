@@ -1,3 +1,4 @@
+local pitch<const> = require('rules/pitch')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
@@ -10,8 +11,8 @@ local clips<const> = require('content/net_deformation')
 local goal_net<const> = {}
 setmetatable(goal_net, { __index = world_object })
 
-local goal_line<const>, rear<const> = 0x1a00, 0x1b00
-local near_post<const>, far_post<const>, roof<const> = 0xb00, 0x1100, 0x260
+local goal_line<const>, rear<const> = pitch.goal_line, pitch.net_rear
+local near_post<const>, far_post<const>, roof<const> = pitch.near_post, pitch.far_post, pitch.crossbar
 
 -- Only the defending end participates in a goal. A keeper carried over
 -- the line by a Hyper shot can hit this same net before the goal is awarded.

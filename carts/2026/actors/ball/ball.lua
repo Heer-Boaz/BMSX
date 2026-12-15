@@ -1,3 +1,4 @@
+local pitch<const> = require('rules/pitch')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local ball_flags<const> = require('rules/ball_flags')
@@ -77,13 +78,47 @@ function ball_actor:advance(tick)
 	-- 7cb4..7cf6: on service re-entry clear only the out flags
 	-- whose plane is actually back in bounds.
 	if self.flags&ball_flags.reentering~=0 then
-		if math.abs(self.x//65536)<0x1a00 then self.flags=self.flags&0xff5f end
-		if ((self.y//65536-0x100)&65535)<0x1801 then self.flags=self.flags&0xffbf end
-		if self.flags&0xe0==0 then self.flags=self.flags&~ball_flags.reentering end
+		if math.abs(self.x//65536)<pitch.goal_line then self.flags=self.flags & ball_flags.clear_end_plane end
+		if ((self.y//65536-pitch.touchline)&65535)<=pitch.playing_width then self.flags=self.flags & ball_flags.clear_touchline end
+		if self.flags & ball_flags.boundary_mask==0 then self.flags=self.flags&~ball_flags.reentering end
 	end
 	self.spin=(self.spin+self.speed)&65535
 	if self.flags&ball_flags.power_mask~=0 and tick&1==0 then self.scene.members.match.field_effects:spray() end
 end
+
+-- 7d12..7dcc: only the open goal mouth scores. A frame hit returns the
+-- centre one unit inside the pitch without disturbing the fraction.
+function ball_actor:resolve_boundaries(open_play)
+	local y<const> = self.y // 65536
+	if self.flags & ball_flags.boundary_mask == 0 then
+		local x<const> = self.x // 65536
+		local depth<const> = math.abs(x)
+		if ((y - pitch.touchline) & 65535) > pitch.playing_width then
+			self.flags = self.flags | ball_flags.past_touchline
+		elseif depth <= pitch.goal_line then
+			return false
+		elseif open_play and depth < pitch.net_rear and y >= pitch.near_post and y < pitch.far_post
+			and self.z // 65536 <= pitch.crossbar then
+			if y >= pitch.near_post + pitch.frame_width and y <= pitch.far_post - pitch.frame_width
+				and self.z // 65536 <= pitch.crossbar - pitch.frame_width then return true end
+			self.flags = self.flags & ball_flags.clear_power
+			local inside<const> = pitch.goal_line - 1
+			self.x = ((x < 0 and -inside or inside) << 16) | (self.x & 65535)
+			self.heading = (128 - self.heading) & 255
+			return false
+		else
+			self.flags = self.flags | ball_flags.past_goal_line
+		end
+		self.exit_x, self.exit_y = x, y
+	end
+	-- 7eb4: even after the first crossing the ball can reach the barrier.
+	if y <= 0 or y >= pitch.outer_wall then
+		self.y = ((y <= 0 and 0 or pitch.outer_wall) << 16) | (self.y & 65535)
+		self.heading, self.speed = (-self.heading) & 255, self.speed >> 1
+	end
+	return false
+end
+
 -- 852a is the shared release datapath, after the caller's own sound.
 function ball_actor:release(owner,footballer,heading,speed,lift)
 	if footballer~=owner then return end

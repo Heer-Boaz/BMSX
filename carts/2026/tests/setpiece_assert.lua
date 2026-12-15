@@ -25,7 +25,7 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 	local b<const>,a<const> = m.ball,m.players[slot+1]
 	local out<const>,spot<const>,owner<const>,flags<const> = state[1],state[2],state[3],state[4]
 	local placed<const>,whistle<const>,release<const> = flight[1],flight[2],flight[3]
-	m.line_x,m.line_y=s16(spot>>16),s16(spot);m.owner=m.players[owner+1]
+	m.owner=m.players[owner+1]
 	b.flags=flags;m.owner.has_ball=flags&0x8000~=0
 	b.x,b.y,b.z=entry[5],entry[6],entry[7];m.rng=entry[4]
 	local calls<const> = {[0]=0x0c,0x0a,0x09}
@@ -34,7 +34,8 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 		assert(cue==calls[kind] and m.tick+0x94e==out+41)
 		voices=voices+1
 	end})
-	set.begin(m)
+	b.exit_x,b.exit_y=s16(spot>>16),s16(spot)
+	set.resolve_exit(m)
 	local g<const> = m.set_piece
 	assert(g.kind==kind and g.side==a.side)
 	if choice then lineup(m,a.side,choice) end
@@ -91,6 +92,35 @@ end
 local us_candidates<const> = {0x3c2,0xf61,0x1,0x2f2,0x130c,0x1,0x5b4,0xa0e,0x1,0xb8e,0x1781,0x1,0x676,0xc10,0x1,0xa99,0xd94,0x1,0xd3c,0x1292,0x1,0x608,0xb04,0x1,0x745,0xdb9,0x1,0x928,0x1041,0x1}
 
 return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
+	first_crossing_survives_wall_and_keeper_delay=function()
+		local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		for tick=1,250 do match.advance(field,0) end
+		local ball<const> = field.ball
+		field.flow:transition_to('/keeper_possession')
+		ball.x, ball.y, ball.flags = 0x1a08 << 16, 0x1901 << 16, 1
+		assert(not ball:resolve_boundaries(false))
+		ball.x, ball.y = 0x1b10 << 16, (0x1c08 << 16) | 9
+		ball.heading, ball.speed = 47, 79
+		assert(not ball:resolve_boundaries(false))
+		assert(ball.heading == 209 and ball.speed == 39 and ball.y == (0x1c00 << 16) + 9)
+		ball.parked = true
+		field.flow:transition_to('/open_play')
+		match.advance(field,0)
+		local restart<const> = field.set_piece
+		assert(restart.kind == restart_kind.throw_in and restart.side == 0)
+		assert(restart.x == 0x1a08 and restart.y == 0x1901 and not ball.exit_x)
+	end,
+	keeper_service_cancels_pending_exit=function()
+		local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		for tick=1,250 do match.advance(field,0) end
+		local ball<const> = field.ball
+		ball.x, ball.y = -0x1a08 << 16, 0xe00 << 16
+		assert(not ball:resolve_boundaries(false) and ball.exit_x == -0x1a08)
+		ball.flags, ball.parked = 0x400, true
+		field.flow:transition_to('/open_play')
+		match.advance(field,0)
+		assert(not ball.exit_x and not field.set_piece and field.phase == 1)
+	end,
 	-- No division of the task here: a pad held at kickoff drives all 22
 	-- actors, officials and the live ball. The full-field receiver/angle
 	-- difference after release is recorded in uitbal.md, not made a spec.
@@ -102,7 +132,7 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 			local old<const> = m.phase;match.advance(m,i>=0xa2e and 1 or 0)
 			local b<const> = m.ball
 			if i==0xaa7 then
-				assert(m.phase==3 and m.line_x==0x40 and m.line_y==0x190a and b.flags==0x8840)
+				assert(m.phase==3 and m.set_piece.x==0x40 and m.set_piece.y==0x190a and b.flags==0x8840)
 			elseif i==0xac5 then
 				thrower=m.set_piece.taker;assert(thrower==m.players[20] and not b.parked)
 			end
@@ -122,13 +152,16 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 			for goal=0,1 do
 				for edge=0,1 do
 					local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
-					m.ball.flags=0x20|last;m.line_x=goal==0 and 0x1a08 or -0x1a08;m.line_y=edge==0 and 0x900 or 0x1390
-					set.begin(m)
+					local x<const> = goal==0 and 0x1a08 or -0x1a08
+					local y<const> = edge==0 and 0x900 or 0x1390
+					m.ball.flags,m.ball.x,m.ball.y=last,x<<16,y<<16
+					assert(not m.ball:resolve_boundaries(true))
+					set.resolve_exit(m)
 					local g<const> = m.set_piece
 					assert(g.side==1-last and (g.kind==restart_kind.corner)==(last==goal))
 					if g.kind==restart_kind.corner then
 						assert(g.x==(goal==0 and 0x1a80 or -0x1a80) and g.y==(edge==0 and 0x80 or 0x1980))
-					else assert(g.x==m.line_x and g.y==m.line_y) end
+					else assert(g.x==x and g.y==y) end
 					m.scene:dispose()
 				end
 			end

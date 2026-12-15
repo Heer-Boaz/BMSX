@@ -34,6 +34,26 @@ local impact<const> = function(force)
 end
 
 return {kind='unit',tests={
+	goal_frame_and_aperture=function()
+		local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local ball<const> = field.ball
+		for side=-1,1,2 do
+			local crossing<const> = ((side * 0x1a01) << 16) | 0xabcd
+			ball.x, ball.y, ball.z = crossing, 0xb20 << 16, 0x240 << 16
+			assert(ball:resolve_boundaries(true))
+			ball.y = 0x10e0 << 16
+			assert(ball:resolve_boundaries(true))
+			for _, hit in ipairs({{0xb1f, 0}, {0x10e1, 0}, {0xe00, 0x241}}) do
+				ball.x, ball.y, ball.z = crossing, hit[1] << 16, hit[2] << 16
+				ball.flags, ball.heading = 0x301, 193
+				assert(not ball:resolve_boundaries(true))
+				assert(ball.x == ((side * 0x19ff) << 16) + 0xabcd and ball.heading == 191)
+				assert(ball.flags == 1 and not ball.exit_x)
+			end
+			ball.x, ball.y, ball.z = side * 0x1a00 << 16, 0xe00 << 16, 0
+			assert(not ball:resolve_boundaries(true) and not ball.exit_x)
+		end
+	end,
 	side_and_roof = function()
 		local fixture<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local ball<const>, mesh<const> = fixture.ball, fixture.net

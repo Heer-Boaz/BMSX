@@ -1,3 +1,4 @@
+local pitch<const> = require('rules/pitch')
 local animation<const> = require('actors/goalkeeper/animation')
 local ball_flags<const> = require('rules/ball_flags')
 local possession<const> = require('services/possession')
@@ -45,7 +46,7 @@ local plan_save<const> = function(goalkeeper,match,ball)
 	local shot_heading<const> = ball.heading
 	local cos_heading<const>,sin_heading<const> = s16(cosine[shot_heading]),s16(cosine[(shot_heading+192)&255])
 	local ball_x<const>,ball_y<const> = ball.x//65536,ball.y//65536
-	local goal_x<const> = goalkeeper.side==0 and 0x1a00 or -0x1a00
+	local goal_x<const> = goalkeeper.side==0 and pitch.goal_line or -pitch.goal_line
 	local goal=false
 	if cos_heading~=0 and ((cos_heading<0)==(goalkeeper.side==1)) then
 		local slope=divs(sin_heading*256,cos_heading)

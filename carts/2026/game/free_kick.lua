@@ -1,3 +1,4 @@
+local pitch<const> = require('rules/pitch')
 local claim<const> = require('game/controls').claim
 local geo<const> = require('game/geometry')
 
@@ -20,7 +21,7 @@ end
 -- 17dd6..17e78: defenders alternate to opposite sides of the
 -- midpoint. The number of wall records depends on distance, not team size.
 local begin<const> = function(match,restart)
-	local gx<const> = restart.side==0 and -0x1a00 or 0x1a00
+	local gx<const> = restart.side==0 and -pitch.goal_line or pitch.goal_line
 	local h<const>,d<const> = geo.polar(gx-restart.x,0xe00-restart.y)
 	restart.base=h;restart.restart=true
 	local footballer<const> = nearest(match,restart.side,restart.x,restart.y)

@@ -1,3 +1,4 @@
+local pitch<const> = require('rules/pitch')
 local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
 local geo<const> = require('game/geometry')
@@ -82,7 +83,7 @@ local release<const> = function(match)
 	match.flow:transition_to('/open_play')
 	ball.flags = ball.flags | (hyper and ball_flags.power_mask or ball_flags.powered)
 	claim(match, player)
-	local heading<const> = geo.polar((player.side == 0 and -0x1a00 or 0x1a00) - player.x, 0xe00 - player.y)
+	local heading<const> = geo.polar((player.side == 0 and -pitch.goal_line or pitch.goal_line) - player.x, 0xe00 - player.y)
 	sound.play(hyper and cues.hyper_release or cues.super_release)
 	ball.parked = false
 	ball:release(match.owner, player, heading, 64, 0)

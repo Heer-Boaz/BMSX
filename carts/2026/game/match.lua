@@ -69,7 +69,7 @@ function fixture.register()
 		components = {timeline_component.new,field_effects.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
 			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0,
-			line_pending=false, stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,
+			stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,
 			crowd_frame=0, cheer=-1, history=0, skill=0, chroma=0, foot_sound_phase=0,
 		},
 	})
@@ -170,7 +170,7 @@ function fixture:stop_for_restart(path,restart)
 	self.set_piece=restart
 	self.flow:transition_to(path)
 	self.ball.flags=self.ball.flags|ball_flags.stopped
-	self.line_pending=false
+	self.ball.exit_x = nil
 end
 
 function fixture:award_foul(offender,opponent,heading)
@@ -310,7 +310,7 @@ function fixture.advance(match,keys)
 		if match.tick>=241 then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
 		if match.phase~=match_phase.keeper_possession and ball.flags&0xa000==0x2000 then ball.land_ticks=ball.land_ticks-1 end
 		if ball.flags&ball_flags.powered~=0 then possession.resolve_power_contact(match)
-		elseif match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul and ball.flags&0xe0==0 then possession.resolve_contacts(match) end
+		elseif match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul and ball.flags & ball_flags.boundary_mask == 0 then possession.resolve_contacts(match) end
 		if not ball.parked then
 			ball:advance(field_clock_tick)
 			if ball.flags&ball_flags.hyper~=0 then
@@ -323,34 +323,14 @@ function fixture.advance(match,keys)
 		match.stop_x,match.stop_y=ball.x//65536,ball.y//65536
 		for i=1,22 do if not match.players[i].is_goalkeeper then match.players[i].place=1 end end
 	end
-	if match.phase==match_phase.open_play and not ball.parked then stands.zone(match) end
-	-- 7d12..7dcc, the ball centre enters a 0x100-deep end plane.
-	local x<const>,y<const>,z<const> = math.abs(ball.x//65536),ball.y//65536,ball.z//65536
-	if not ball.parked and match.phase==match_phase.open_play and ball.flags&0xe0==0 and x>0x1a00 and x<0x1b00 and y>=0xb00 and y<0x1100 and z<=0x260 then
-		if y<0xb20 or y>0x10e0 or z>0x240 then
-			-- 7d80 / 85f4: the post/crossbar reflects horizontal flight.
-			ball.flags=ball.flags&0xfcff
-			ball.x=((ball.x<0 and -0x19ff or 0x19ff)<<16)|(ball.x&65535)
-			ball.heading=(128-ball.heading)&255
-		else score.award(match,field_clock_tick) end
-	elseif not ball.parked and match.phase~=match_phase.foul then
-		-- 7eb4: only the first crossing owns the restart. The ball can
-		-- still roll and hit the outer barrier or a pitch attendant.
-		if ball.flags&0xe0==0 then
-			local out=0
-			if ((y-0x100)&65535)>0x1800 then out=0x40 elseif x>0x1a00 then out=ball_flags.past_goal_line end
-			if out~=0 then
-				ball.flags=ball.flags|out;match.line_x,match.line_y=ball.x//65536,y;match.line_pending=true
-			end
-		end
-		if y<=0 or y>=0x1c00 then
-			ball.y=((y<=0 and 0 or 0x1c00)<<16)|(ball.y&65535)
-			ball.heading=(-ball.heading)&255;ball.speed=ball.speed>>1
-		end
+	if not ball.parked and match.phase ~= match_phase.foul then
+		local live<const> = match.phase == match_phase.open_play
+		if live then stands.zone(match) end
+		if ball:resolve_boundaries(live) then score.award(match, field_clock_tick) end
 	end
-	-- An out during 1217e is pending until 12a34 releases the keeper.
-	if match.phase==match_phase.open_play and match.line_pending then
-		if ball.flags&0x60~=0 then set_piece.begin(match) else match.line_pending=false end
+	-- A crossing during 1217e waits for the keeper to release at 12a34.
+	if ball.exit_x and match.phase == match_phase.open_play then
+		set_piece.resolve_exit(match)
 	elseif previous_phase==match_phase.ball_out and match.phase==match_phase.ball_out then set_piece.advance(match)
 	elseif match.phase==match_phase.foul then discipline.advance(match) end
 	match.tick=match.tick+1;return true
