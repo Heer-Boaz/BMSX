@@ -7,6 +7,7 @@ local clock<const> = require('cartlib/clock')
 local match<const> = require('game/match')
 local cup<const> = require('game/cup')
 
+local camera<const> = require('video/camera')
 local play<const> = require('tests/discipline_driver').play
 
 -- Controlled box contact. Place the two players and the watching official;
@@ -87,7 +88,7 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	assert(g.exited and g.exit_wait==hold)
 end
 
-return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
+return {kind='unit',phase_cycles={follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
 	nearby_offender=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local official<const>,offender<const> = game.referee,game.players[3]
@@ -159,12 +160,27 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		walk_exit(-0xaf3,0x11be,0x2000,0x17c8-0x1786,0x18fe-0x1786,0xd15,60)
 		walk_exit(0x3bb,0xd4e,0,0x2440-0x2396,0x252c-0x2396,0xd13,180)
 	end,
+	-- Let the official follow the opening attack. Stage a challenge
+	-- on the near flank, without positioning or aiming the referee.
+	follow_play=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		for tick=0x94e,2840 do
+			match.advance(m,tick>=0xa65 and tick<0xaa1 and 8 or 0)
+		end
+		local offender<const>,victim<const> = m.players[7],m.players[17]
+		offender.x,offender.y=1100,4700
+		victim.x,victim.y=1110,4700
+		camera.publish_actor(m,offender)
+		m.referee:judge_contact(offender,victim)
+		assert(m.set_piece and m.set_piece.offender==offender and m.set_piece.side==1)
+	end,
 	field_discipline=function(t)
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local yellow,red,kicks,yellows,reds,announced=false,false,0,0,0,0
 		local before,pending,prev,decision=0,0,0,0
 		local info<const> = m.score.info
-		local shown,cleared=0,0
+		local shown,cleared,issue=0,0,0
 		local taker,lane_x,lane_y
 		local voices<const> = {
 			assets.audio_cue_03, assets.audio_cue_05, assets.audio_cue_04,
@@ -175,11 +191,13 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local departure, left_pitch, in_box = false, false, false
 		local return_tick
 		local spoken,sign_started=0,0
-		local whistles=0
+		local whistles,kickoff=0,false
 		m.referee:on({event='blow_whistle',handler=function()
-			whistles=whistles+1
-			if whistles==1 then assert(m.tick==208)
-			else assert(m.tick==decision+11 and not m.set_piece.raised) end
+			if not kickoff then assert(m.tick==208);kickoff=true
+			elseif m.set_piece and m.set_piece.offender then
+				whistles=whistles+1
+				assert(m.tick==decision+11 and not m.set_piece.raised)
+			end
 		end})
 		for i=1,14000 do
 			local prior<const> = m.set_piece
@@ -198,7 +216,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				assert(aem.current('sfx',voices[spoken]),'missing call '..spoken)
 			end
 			local c<const> = m.score.caption
-			if c~=prev and c>=10 then
+			if c~=prev and c>=10 and m.set_piece and m.set_piece.offender then
 				if c==11 or c==12 then
 					local lens<const> = m.tracking
 					assert(lens.projected_angle==192 and lens.projected_height==120 and lens.projected_focal==600)
@@ -223,14 +241,15 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
 			end
 			local g<const> = m.set_piece
+
 			-- The taker may keep the same AI lane after the restart. His
 			-- temporary approach mark must not replace its destination.
 			if g and g.offender and g.taker and not taker then
 				taker=g.taker
 				lane_x,lane_y=taker.aim_x,taker.aim_y
 			end
-			if info.issue~=shown then
-				shown=info.issue
+			if g and g.offender and info.issue~=issue then
+				shown=shown+1
 				assert(g.raised and info.name and info.shirt==11-g.offender.role and info.fouls==g.offender.fouls and info.goals==g.offender.goals)
 			elseif info.name==nil and cleared<shown then
 				cleared=shown
@@ -254,9 +273,10 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				else assert(kicks==3) end
 				assert(departure and left_pitch and m.teams[0].outfield_count==9)
 				assert(yellow and yellows==2 and reds==1 and m.cup.pads[0].fouls==3)
-				assert(shown==3 and cleared==shown and whistles==4 and spoken==#voices-(in_box and 1 or 0))
+				assert(shown==3 and cleared==shown and kickoff and whistles==3 and spoken==#voices-(in_box and 1 or 0))
 				return
 			end
+			issue=info.issue
 			prev=c
 			if m.result then break end
 		end

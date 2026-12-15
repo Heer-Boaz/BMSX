@@ -1,3 +1,4 @@
+local publish<const> = require('video/camera').publish_official
 local geo<const> = require('game/geometry')
 local divs<const> = require('game/words').divs
 local random<const> = require('game/random').advance
@@ -45,6 +46,7 @@ local track<const> = function(path,appearance,move)
 			self.appearance=appearance
 			self.observation_in=7
 			if move then move(self) end
+			publish(self)
 		end,
 		update=function(self)
 			self.observation_in=self.observation_in-1
@@ -55,6 +57,7 @@ local track<const> = function(path,appearance,move)
 				self.observation_in=7
 			end
 			if move then move(self) end
+			publish(self)
 		end,
 	}
 end

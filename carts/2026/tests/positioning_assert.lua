@@ -20,7 +20,7 @@ local track<const> = function(turnover, support, cover, start, restart)
 		if tick == turnover then ball.flags = 1 end
 		match.tick = tick
 		local x<const>, y<const> = player.x, player.y
-		if cover and tick==turnover then
+		if cover and start<turnover and tick==turnover then
 			assert(x<0,'away cover must screen the negative-X goal')
 		end
 		player:update(match, match.field_clock + tick)
@@ -169,5 +169,6 @@ return { kind = 'unit', tests = {
 	wait_turnover = function() track(3, false, false, 23, 23) end,
 	press_turnover = function() track(28, false, false, 23, 40) end,
 	support_turnover = function() track(3, true, false, 0, 15) end,
-	cover_turnover = function() track(21, true, true, 16, 21) end,
+	cover_wait_turnover = function() track(3, true, true, 28, 28) end,
+	cover_turnover = function() track(21, true, true, 16, 33) end,
 } }

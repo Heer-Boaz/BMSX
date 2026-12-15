@@ -49,6 +49,16 @@ local publish_actor<const> = function(match,a)
 	a.visible=sc>0 and x>=-224 and x<224 and y>=-128 and y<256
 end
 
+-- 208C2 reloads the field coordinates after 6760, retaining only
+-- projected X's fractional word. Keep this out of every other projection.
+local publish_official<const> = function(official)
+	local match<const> = official.scene.members.match
+	local x<const>,y<const> = official.x//65536,official.y//65536
+	local scale<const> = project(match,x,y,0)
+	local dx<const> = x-(match.scroll_x<<4)
+	official.x,official.y=(x<<16)|(((dx*scale)>>4)&65535),y<<16
+end
+
 -- 6a26 walks up the raster until the first inverse-projected texel
 -- reaches the far rim. Its quotient is monotone up to the horizon.
 -- Find that same transition without building/scanning 224 line records.
@@ -149,4 +159,4 @@ local track_field<const> = function(match)
 	if target or lens.projected_height ~= lens.height then latch(lens) end
 end
 
-return {project=project,publish_actor=publish_actor,field_edge=field_edge,latch=latch,track_field=track_field,new=new,follow=follow}
+return {project=project,publish_actor=publish_actor,publish_official=publish_official,field_edge=field_edge,latch=latch,track_field=track_field,new=new,follow=follow}

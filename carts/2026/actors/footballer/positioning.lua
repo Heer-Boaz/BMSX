@@ -96,7 +96,7 @@ end
 -- 2ee44: screen the goal halfway to the live ball, not the position
 -- where the defender started waiting.
 local screen_goal<const> = function(self)
-	if not self.defending then return '/shape' end
+	if not self.defending then return '/recover' end
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
 	local bx<const>, by<const> = ball.x // 65536, ball.y // 65536
@@ -250,8 +250,8 @@ local register<const> = function()
 					stand(self)
 				end,
 				update = function(self)
-					if not self.defending then return '/shape' end
 					if self.run_left == 0 then
+						if not self.defending then return '/recover' end
 						if not self.has_ball and self.distance >= 0x300 then return '/cover' end
 						return '/shape'
 					end
