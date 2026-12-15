@@ -187,6 +187,15 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   niet de cursor of wachttijd. `game/controls.lua` koppelt de poort aan een
   vrije veldspeler. `tests/two_ports_assert.lua` toetst dat bij verlopen tijd
   de bestaande keuze geldt, ook als tegelijk richting en bevestiging binnenkomen.
+* **Wedstrijdregie:** de tien toestanden in `game/match_flow.lua` publiceren
+  bij binnenkomst de schermcode `match.phase`. Een betaalde verlenging hervat
+  de werkelijke FSM-toestand. De tag `defer_whistle` laat een overtreding,
+  strafschop of speciale actie uitspelen bij 0:00. De tag `field_turn` wordt
+  vóór de scène-update gelezen: de laatste beurt van een viering is geen
+  extra veldbeurt. De veldvolgorde blijft buiten de FSM-update, zodat een
+  vangbal of fluitsignaal onmiddellijk geldt voor de volgende speler.
+  De regie draait op de frameklok; de doelpuntviering kan daardoor de andere
+  machines op de gameplayklok bijwerken zonder zichzelf opnieuw aan te roepen.
 
 ## Waar komen beslissingen te liggen?
 

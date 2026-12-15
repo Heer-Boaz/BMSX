@@ -8,7 +8,7 @@ local play<const> = require('tests/discipline_driver').play
 
 -- Controlled box contact. Place the two players and the watching official;
 -- take (or defend) the ensuing single kick with the cabinet switches.
-local box<const> = function(side,score_goal)
+local box<const> = function(side,score_goal,expired)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	for i=1,250 do match.advance(m,0) end
 	local sign<const> = side==1 and 1 or -1
@@ -17,6 +17,7 @@ local box<const> = function(side,score_goal)
 	a.x,a.y,a.screen_x,a.screen_y=x,0xe00,0,96;v.x,v.y=x,0xe00
 	m.referee.x,m.referee.y=(x-0x200)<<16,0xe00<<16;m.referee.busy=false;m.referee.facing=0
 	m.referee:judge_contact(a,v);assert(m.phase==6)
+	if expired then m.score.minutes,m.score.seconds=0,0 end
 	local entered,verdict,returned=false,0,false
 	local clock<const> = m.score.fraction
 	for i=1,2400 do
@@ -38,6 +39,10 @@ local box<const> = function(side,score_goal)
 	assert(m.score.goals[side]==(verdict==3 and 1 or 0) and m.score.goals[1-side]==0)
 	if score_goal then assert(verdict==3 and m.phase==1,'no goal and centre restart')
 	else assert(verdict==2 and m.phase==4 and m.owner.slot==10 and m.owner.side~=side,'no keeper restart after miss') end
+	if expired then
+		match.advance(m,0)
+		assert(m.result.director.current_id=='time_up')
+	end
 end
 
 -- Start at 245f4 with the two actual offender records observed on World.
@@ -63,13 +68,13 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	assert(g.exited and g.exit_wait==hold)
 end
 
-return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,penalty_missed=190000000},tests={
+return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
 	nearby_offender=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local official<const>,offender<const> = game.referee,game.players[3]
 		-- Exactly one body length away, so no running turn separates
 		-- the last whistle pose and the first visible card.
-		game.phase=1
+		game.flow:transition_to('/open_play')
 		official.facing,official.busy=64,false
 		offender.x,offender.y,offender.screen_x,offender.screen_y=0,0x1100,0,100
 		official:judge_contact(offender,game.players[21])
@@ -225,11 +230,12 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		error('no red-card restart; fouls '..m.cup.pads[0].fouls..' free kicks '..kicks..' at tick '..m.tick)
 	end,
 	penalty_scored=function() box(1,true) end,
+	penalty_after_expiry=function() box(1,true,true) end,
 	penalty_missed=function() box(0,false) end,
 	seen_contact=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.referee
-		m.phase=1;r.busy=false;r.x,r.y=0,0x1000<<16
+		m.flow:transition_to('/open_play');r.busy=false;r.x,r.y=0,0x1000<<16
 		a.x,a.y,a.screen_x,a.screen_y=0x200,0x1000,0,100;v.x,v.y=0x220,0x1000
 		r.facing=128;m.referee:judge_contact(a,v);assert(m.phase==1)
 		r.facing=0;a.screen_x=176;m.referee:judge_contact(a,v);assert(m.phase==1)

@@ -1,6 +1,5 @@
 local cues<const> = require('audio/field_cues')
 local library<const> = require('cartlib/fsm/library')
-local match_phase<const> = require('rules/match_phase')
 local sample_sequence<const>: *word = require('cartlib/apu').sample_sequence
 local music<const> = require('game/music')
 local stands<const> = require('game/stands')
@@ -19,9 +18,9 @@ local begin<const> = function(match)
 	match.result={
 		director=match.state_machines:get_machine('full_time'),
 		versus=match.teams[0].count>0 and match.teams[1].count>0,
-		field_phase=match.phase,age=0,portrait=-1,redraw=true,
+		field_state=match.flow.current_id,age=0,portrait=-1,redraw=true,
 	}
-	match.phase=match_phase.full_time
+	match.flow:transition_to('/full_time')
 	match.state_machines:dispatch('time_expired')
 end
 

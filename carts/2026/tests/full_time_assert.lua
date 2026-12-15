@@ -10,7 +10,7 @@ local kick<const> = require('game/kick')
 -- target scene, pose or rendered frame is passed to the guest.
 local ended<const> = function(us,fr,round)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,round or 1,3,0)
-	m.tick=0x28eb-m.field_clock;m.rng=0x0d4a;m.phase=1
+	m.tick=0x28eb-m.field_clock;m.rng=0x0d4a;m.flow:transition_to('/open_play')
 	m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=us;m.score.goals[1]=fr
 	m.owner=m.players[16];m.ball.x=1495<<16;m.ball.y=3641<<16;m.ball.flags=0xc001
 	m.scroll_x=91;m.scroll_y=147

@@ -1,4 +1,3 @@
-local match_phase<const> = require('rules/match_phase')
 local control<const> = require('game/controls')
 local stands<const> = require('game/stands')
 local free<const> = require('game/free_kick')
@@ -40,8 +39,7 @@ local advance<const> = function(match)
 		stands.interruption() -- 17d32, after the referee releases the players
 		local x<const> = restart.side==0 and -restart.x or restart.x
 		if x>=0x1200 and x<0x1a00 and restart.y>=0x580 and restart.y<0x1580 then
-			match.tracking.lock=nil;match.phase=match_phase.regulation_penalty
-			match.score.caption=0;pk.begin(match,restart.side)
+			match.flow:transition_to('/regulation_penalty')
 		else free.begin(match,restart) end
 	end
 end
@@ -87,7 +85,7 @@ local penalty<const> = function(match)
 		goalkeeper:receive_missed_penalty(match)
 		control.claim(match,goalkeeper)
 		match.tracking.lock=goalkeeper;match.scroll_x,match.scroll_y=goalkeeper.x//16,160
-		match.stop_x,match.stop_y=goalkeeper.x,goalkeeper.y;match.phase=match_phase.keeper_possession;match.set_piece=nil
+		match.stop_x,match.stop_y=goalkeeper.x,goalkeeper.y;match.flow:transition_to('/keeper_possession');match.set_piece=nil
 		for i=1,22 do
 			local footballer<const> = match.players[i]
 			if not footballer.is_goalkeeper then footballer.place=1 end

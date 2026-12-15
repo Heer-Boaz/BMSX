@@ -4,7 +4,6 @@ local animation<const> = require('actors/goalkeeper/animation')
 local ball_flags<const> = require('rules/ball_flags')
 local kit<const> = require('content/goalkeeper_poses')
 local cues<const> = require('audio/field_cues')
-local match_phase<const> = require('rules/match_phase')
 local geo<const> = require('game/geometry')
 local random<const> = require('game/random')
 local sound<const> = require('game/sound')
@@ -37,7 +36,8 @@ local resolve<const> = function(self)
 		return '/power/parry'
 	end
 	match.score.powered=true
-	match.phase,match.impact=match_phase.keeper_impact,self
+	match.impact=self
+	match.flow:transition_to('/keeper_impact')
 	ball.parked=true
 	match.tracking.lock,match.tracking.locked=self,true
 	return hyper and '/power/carried' or '/power/pushed'

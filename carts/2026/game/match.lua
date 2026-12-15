@@ -34,7 +34,7 @@ local penalties<const> = require('game/penalties')
 local goal_presentation<const> = require('game/goal_presentation')
 local goal_sequence<const> = require('game/goal_sequence')
 local celebration<const> = require('actors/celebration/director')
-local restart<const> = require('game/goal_restart')
+local flow<const> = require('game/match_flow')
 local finish<const> = require('game/full_time')
 local net<const> = require('actors/goal_net')
 local camera<const> = require('video/camera')
@@ -48,6 +48,7 @@ local fixture<const> = {}
 setmetatable(fixture, { __index = world_object })
 
 function fixture.register()
+	flow.register()
 	join_station.register()
 	ball_actor.register()
 	net.register()
@@ -65,9 +66,9 @@ function fixture.register()
 	prefab.define({
 		def_id = 'match',
 		class = fixture,
-		components = {timeline_component.new,field_effects.new,fsm_component.factory({'goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera','medal_presenter'})},
+		components = {timeline_component.new,field_effects.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
-			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0, phase=match_phase.field_entry,
+			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0,
 			line_pending=false, stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,
 			crowd_frame=0, cheer=-1, history=0, skill=0, chroma=0, foot_sound_phase=0,
 		},
@@ -127,6 +128,7 @@ function fixture:unbind()
 end
 
 function fixture:bind()
+	self.flow = self.state_machines:get_machine('match_flow')
 	self:on({event='restart_voice',handler=restart_voice})
 	self:on({event='appoint_taker',handler=set_piece.appoint})
 	local format<const> = self.cup.format
@@ -164,8 +166,9 @@ end
 
 -- Boundary calls and fouls both take the ball out of play immediately,
 -- before any later field slot can award another restart.
-function fixture:stop_for_restart(phase,restart)
-	self.phase,self.set_piece=phase,restart
+function fixture:stop_for_restart(path,restart)
+	self.set_piece=restart
+	self.flow:transition_to(path)
 	self.ball.flags=self.ball.flags|ball_flags.stopped
 	self.line_pending=false
 end
@@ -176,7 +179,7 @@ function fixture:award_foul(offender,opponent,heading)
 	local y<const> = (offender.y+opponent.y)//2
 	self.stop_x=math.max(-0x1900,math.min(0x1900,x))
 	self.stop_y=math.max(0x200,math.min(0x1800,y))
-	self:stop_for_restart(match_phase.foul,{
+	self:stop_for_restart('/foul',{
 		kind=restart_kind.foul, side=1-offender.side, offender=offender,
 		officiated=self.teams[offender.side].count>0 and self.cup.pads[offender.last_port],
 		x=self.stop_x, y=self.stop_y, heading=(heading+16)&0xe0,
@@ -224,10 +227,7 @@ function fixture.advance(match,keys)
 		end
 		return redraw
 	end
-	if match.phase==match_phase.regulation_penalty then
-		discipline.penalty(match);score.flags(match.score);match.tick=match.tick+1;return true
-	end
-	if match.score.minutes==0 and match.score.seconds==0 and match.phase~=match_phase.foul and match.phase~=match_phase.super_shot_cutaway and match.phase~=match_phase.keeper_impact then
+	if match.score.minutes==0 and match.score.seconds==0 and not match:has_tag('defer_whistle') then
 		finish.begin(match);match.tick=match.tick+1;return true
 	end
 	if match.tick<0 then
@@ -235,46 +235,20 @@ function fixture.advance(match,keys)
 		if match.tick>=-64 then score.flags(match.score) end
 		score.opening(match);match.tick=match.tick+1;return true
 	end
-	score.flags(match.score)
-	for port=0,1 do
-		local controller<const> = match.cup.pads[port]
-		if controller.actor then portrait.update(match.timelines,controller,controller.captain.face) end
-	end
-	if match.special then special.advance(match) end
-	if match.phase==match_phase.goal_celebration then return restart.advance(match) end
-	if match.phase==match_phase.super_shot_cutaway or match.phase==match_phase.keeper_impact then
-		camera.follow(match)
-		camera.latch(match.tracking)
-		if match.phase==match_phase.keeper_impact then match.impact.state_machines:update_clock(clock.gameplay)
-		else
-			-- 11360/113a0: existing keeper actions can finish, but no
-			-- new intercept is planned during the receiver's cutaway.
-			for side=0,1 do
-				local goalkeeper<const> = match.teams[side].goalkeeper
-				goalkeeper:update();goalkeeper:publish_pose()
-			end
-			special.publish(match)
+	if match.phase ~= match_phase.regulation_penalty then
+		score.flags(match.score)
+		for port=0,1 do
+			local controller<const> = match.cup.pads[port]
+			if controller.actor then portrait.update(match.timelines,controller,controller.captain.face) end
 		end
-		if match.phase~=match_phase.super_shot_cutaway or match.special.light~=0 then
-			touchline.advance(match);goal_line.advance(match)
-			for i=1,22 do camera.publish_actor(match,match.players[i]) end
-		end
-		match.tick=match.tick+1;return true
+		if match.special then special.advance(match) end
 	end
+	-- A finishing scene owns its last turn. Run the ordered field outside
+	-- the FSM update so later slots observe a foul or a catch immediately.
+	local field_turn<const> = match:has_tag('field_turn')
+	if match.flow.active_frame_work then match.flow:update() end
+	if not field_turn then match.tick=match.tick+1;return true end
 	local ball<const> = match.ball
-	-- 3be6..3c34 / 23d72: two opening presentation waits. On this
-	-- US-FRA route control and the normal camera task start together,
-	-- 242 game ticks after the original field-player entry.
-	if match.phase==match_phase.field_entry then score.opening(match) end
-	if match.tick==242 then
-		match.phase=match_phase.open_play
-		for i=1,22 do
-			local footballer<const> = match.players[i]
-			if not footballer.is_goalkeeper then footballer.target=footballer.facing;footballer.last_face=footballer.facing end
-		end
-	end
-
-	if match.phase==match_phase.open_play and ball.flags&ball_flags.powered==0 then score.clock(match.score) end
 	if match.phase~=match_phase.field_entry then
 		local c<const> = match.tracking
 		local optics<const> = match.phase==match_phase.foul or c.regular

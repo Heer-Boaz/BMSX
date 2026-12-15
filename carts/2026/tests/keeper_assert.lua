@@ -22,7 +22,7 @@ end
 local replay<const> = function(t,e,last,fx,fy,face,gait,x,y,z,vz,heading,r,ek,eb)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local a<const>,b<const> = m.players[11],m.ball
-	m.phase=1;m.rng=r
+	m.flow:transition_to('/open_play');m.rng=r
 	a.fx,a.fy,a.x,a.y=fx,fy,fx//65536,fy//65536
 	a.facing,a.gait=face,gait;a.visible=true
 	b.kicks=1;b.flags=0x5001;b.x,b.y,b.z,b.vz=x,y,z,vz;b.speed=54;b.heading=heading

@@ -79,7 +79,7 @@ local release<const> = function(match)
 	local shot<const>, ball<const> = match.special, match.ball
 	local player<const>, hyper<const> = shot.actor, shot.variant == 2
 	shot.still, shot.boot, shot.out_tick = false, false, 0
-	match.phase = match_phase.open_play
+	match.flow:transition_to('/open_play')
 	ball.flags = ball.flags | (hyper and ball_flags.power_mask or ball_flags.powered)
 	claim(match, player)
 	local heading<const> = geo.polar((player.side == 0 and -0x1a00 or 0x1a00) - player.x, 0xe00 - player.y)
@@ -156,7 +156,7 @@ local on_pass<const> = function(match, passer)
 	if dx * dx + dy * dy >= 0x510000 then return end
 	local variant<const> = hyper and 2 or (tick & 1)
 	if hyper then match.hyper_used = true else match.super_used = true end
-	match.phase = match_phase.super_shot_cutaway
+	match.flow:transition_to('/super_shot_cutaway')
 	match.special = {
 		actor = receiver, variant = variant, graphic = 0, costume = shots.costume(variant, receiver.captain.member),
 		caption = 0, light = 128, director = match.state_machines:get_machine('special_shot'),

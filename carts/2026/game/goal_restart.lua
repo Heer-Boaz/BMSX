@@ -60,7 +60,5 @@ local advance<const> = function(match)
 	end
 	if pending then celebration.scorer_busy=busy end
 	match.state_machines:update_clock(clock.gameplay)
-	match.tick=match.tick+1
-	return true
 end
 return {advance=advance}

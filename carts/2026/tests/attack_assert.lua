@@ -28,7 +28,7 @@ end
 local compare<const> = function(t,last,s,f,poses)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local a<const>,r<const>,k<const>,b<const> = m.players[s[1]+1],m.players[s[7]+1],m.players[11],m.ball
-	m.phase=1
+	m.flow:transition_to('/open_play')
 	k.x,k.y=s[12],s[13]
 	k.fx,k.fy=k.x<<16,k.y<<16
 	if s.rebound then draw_save(m,k) end
@@ -61,7 +61,7 @@ return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tes
 	human_shot_releases_actor=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local kicker<const> = game.cup.pads[0].actor
-		game.phase=1;game.owner=kicker;kicker.has_ball=true;game.ball.flags=0x8000
+		game.flow:transition_to('/open_play');game.owner=kicker;kicker.has_ball=true;game.ball.flags=0x8000
 		kicker.x,kicker.y,kicker.facing=0,0xe00,128;kicker.command=63~24
 		kicker:update(game,0)
 		assert(game.ball.kicks==1 and not kicker.has_ball)

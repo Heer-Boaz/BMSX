@@ -1,7 +1,6 @@
 local ball_flags<const> = require('rules/ball_flags')
 local sound<const> = require('game/sound')
 local cues<const> = require('audio/field_cues')
-local match_phase<const> = require('rules/match_phase')
 local keeper_effects<const> = require('actors/goalkeeper/states').effects
 
 -- An accepted contact changes possession during the ball turn. It does
@@ -17,7 +16,7 @@ local take_contact<const> = function(footballer,match)
 	ball.released_by=nil
 	ball.flags=(ball.flags&(was_held and 0x27fe or 0x07fe))|ball_flags.held|(footballer.side<<14)|footballer.side
 	if footballer.is_goalkeeper then
-		match.phase=match_phase.keeper_possession
+		match.flow:transition_to('/keeper_possession')
 		return
 	end
 	if not was_held then
@@ -81,7 +80,7 @@ end
 local catch_save<const> = function(match,goalkeeper)
 	local ball<const> = match.ball
 	if match.owner then match.owner.has_ball=false end
-	match.history=(match.history<<1)&65535;match.owner=goalkeeper;goalkeeper.has_ball=true;match.phase=match_phase.keeper_possession;ball.parked=true
+	match.history=(match.history<<1)&65535;match.owner=goalkeeper;goalkeeper.has_ball=true;match.flow:transition_to('/keeper_possession');ball.parked=true
 	ball.flags=(ball.flags&0x37fe)|ball_flags.held|(goalkeeper.side<<14)|goalkeeper.side
 end
 return {

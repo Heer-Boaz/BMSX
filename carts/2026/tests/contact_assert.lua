@@ -9,7 +9,7 @@ local players<const> = require('tests/field_entry').players
 local setup<const> = function()
 	local m<const> = players(cup.new(0x13,0,0),6,1,3,0)
 	local a<const>,v<const> = m.players[1],m.players[12]
-	m.phase=1;m.tick=300;m.owner=m.players[2];m.ball.flags=0x8000;m.owner.has_ball=true
+	m.flow:transition_to('/open_play');m.tick=300;m.owner=m.players[2];m.ball.flags=0x8000;m.owner.has_ball=true
 	a.x,a.y,a.screen_x,a.screen_y=0,0x1000,0,100;a.facing,a.target=0,0
 	m.referee.x,m.referee.y,m.referee.facing,m.referee.busy=-0x40<<16,0x1000<<16,0,false
 	for i=12,21 do m.players[i].x=0x1600;m.players[i].y=0x800 end

@@ -7,7 +7,7 @@ local cup<const> = require('game/cup')
 local track<const> = function(turnover, support, cover, start, restart, final_x)
 	local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
 	local player<const>, ball<const> = match.players[12], match.ball
-	match.phase = 1
+	match.flow:transition_to('/open_play')
 	match.teams[1].count = support and 1 or 0
 	match.ranks[1][1] = cover and match.players[14] or player
 	match.ranks[1][2] = match.players[15]

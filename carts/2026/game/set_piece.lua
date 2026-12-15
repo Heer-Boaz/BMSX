@@ -1,5 +1,4 @@
 local ball_flags<const> = require('rules/ball_flags')
-local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
 local actor<const> = require('game/set_piece_actor')
 local signs<const> = require('content/restart_presentation').restarts
@@ -22,7 +21,7 @@ local begin<const> = function(match)
 		match.stop_x,match.stop_y=restart.x,restart.y
 	end
 	stands.interruption()
-	match:stop_for_restart(match_phase.ball_out,restart)
+	match:stop_for_restart('/ball_out',restart)
 	restart.presentation = match.timelines:play('restart_sign', signs[kind])
 	if kind~=restart_kind.goal_kick then match.referee.state_machines:dispatch('ball_out') end
 end

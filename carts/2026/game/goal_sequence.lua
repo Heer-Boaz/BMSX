@@ -2,7 +2,6 @@ local library<const> = require('cartlib/fsm/library')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local routines<const> = require('rules/celebration')
-local phase<const> = require('rules/match_phase')
 local flags<const> = require('rules/ball_flags')
 local music<const> = require('game/music')
 local sample_sequence<const>: *word = require('cartlib/apu').sample_sequence
@@ -16,7 +15,7 @@ local camera<const> = require('video/goal_camera')
 -- changes hands; the keepers must see the stoppage before their next slot.
 local begin<const> = function(match)
 	match.net:enter_goal(match.ball)
-	match.phase=phase.goal_celebration
+	match.flow:transition_to('/goal_celebration')
 	match.cheer=0
 	match.restart={
 		active=false,pending=0,raised=false,barrier=0,row=0,
@@ -91,7 +90,7 @@ local resume<const> = function(match)
 	ball.flags=ball.flags&0xf7fd
 	relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
 	for side=0,1 do match.teams[side].goalkeeper.state_machines:dispatch('kickoff') end
-	match.phase=phase.open_play
+	match.flow:transition_to('/open_play')
 	return '/idle'
 end
 

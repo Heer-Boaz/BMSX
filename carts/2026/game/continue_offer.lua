@@ -44,7 +44,7 @@ local resume<const> = function(match)
 	score.minutes=pads[0].actor and pads[1].actor and 3 or 1
 	score.seconds=score.minutes==3 and 0 or 30
 	score.fraction=54
-	match.phase=offer.field_phase
+	match.flow:transition_to(offer.field_state)
 	match.result=nil
 	stands.start(0x3c);stands.start(0x6b)
 	return '/idle'

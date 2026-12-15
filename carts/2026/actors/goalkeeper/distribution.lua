@@ -5,7 +5,6 @@ local ball_flags<const> = require('rules/ball_flags')
 local state<const> = require('actors/goalkeeper/states')
 local kit<const> = require('content/goalkeeper_poses')
 local cues<const> = require('audio/field_cues')
-local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
@@ -237,7 +236,7 @@ local resume_play<const> = function(self)
 	stands.resume()
 	match.stand_zone=-1
 	match.tracking.offset_x=0
-	match.phase=match_phase.open_play
+	match.flow:transition_to('/open_play')
 	return '/tracking'
 end
 

@@ -8,7 +8,8 @@ local delivery<const> = function(shot, heading, held, duration, release, expecte
 	local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
 	local player<const>, receiver<const> = match.players[12], match.players[15]
 	local ball<const>, keeper<const> = match.ball, match.players[11]
-	match.phase, match.owner, match.rng = 1, player, 256
+	match.flow:transition_to('/open_play')
+	match.owner, match.rng = player, 256
 	player.x, player.y = shot and 0x1500 or 0x900, 0x1004
 	player.facing, player.target = heading, heading
 	player.has_ball, player.held_ticks, player.new_turn = true, held, false
