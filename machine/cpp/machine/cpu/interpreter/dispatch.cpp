@@ -212,7 +212,9 @@ const Value* ScalarWindow::switchThread(ScalarWindow& window, u32 address, Threa
 	if (leaving == ThreadStatus::Normal && status != ThreadStatus::Suspended && status != ThreadStatus::New) return nullptr;
 	Thread& target = cpu.bindThread(address);
 	size_t end = 0;
-	if (status != ThreadStatus::New) {
+	if (status == ThreadStatus::New) {
+		if (valueIsBuiltinFunction(target.entry())) return nullptr; // ROM entry in runCoroutineTransfer.
+	} else {
 		const auto result = target.transferResult();
 		if (result.implicit()) return nullptr;
 		end = result.base + result.selected(produced);

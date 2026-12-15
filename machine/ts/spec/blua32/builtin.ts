@@ -88,6 +88,9 @@ export const BUILTIN_CYCLES = new Uint8Array([
 ]);
 export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
 
+// System bank: the coroutine entry follows the four FFH_TAILCALL functions.
+export const FF_COROUTINE_ENTRY = 4;
+
 export interface LuaBootPrimitive {
 	readonly name: string;
 	readonly id: BuiltinFunctionId;

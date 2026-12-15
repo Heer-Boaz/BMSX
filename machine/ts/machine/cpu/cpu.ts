@@ -1,6 +1,6 @@
 import { readLE32 } from '../../common/endian';
 import { ScratchBuffer } from '../../common/scratchbuffer';
-import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
+import { BuiltinFunctionId, BUILTIN_CYCLES, FF_COROUTINE_ENTRY, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
 import {
 	COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
@@ -1498,7 +1498,15 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (status === ThreadStatus.New) {
 			const entry = target.entry;
-			this.pushFrame(valueTag(entry), valuePayload(entry), detached ?? caller, 0, argumentBase + 1, argCount - 1);
+			// vm_resume -> vm_call_dispatch. A builtin has no guest PC.
+			// Its shared ROM entry takes the callable in place of the thread.
+			if (valueTag(entry) === ValueTag.BuiltinFunction) {
+				const fn = this.systemGlobalBank.slots.get(FF_COROUTINE_ENTRY);
+				const frame = this.pushFrame(valueTag(fn), valuePayload(fn), detached ?? caller, 0, argumentBase, argCount);
+				frame.registers.set(0, entry);
+			} else {
+				this.pushFrame(valueTag(entry), valuePayload(entry), detached ?? caller, 0, argumentBase + 1, argCount - 1);
+			}
 			target.entry = valueNil();
 		} else {
 			this.resumeFrameBank();

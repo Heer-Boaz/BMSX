@@ -20,6 +20,9 @@ inline constexpr std::array BUILTIN_CYCLES{
 };
 constexpr size_t BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.size();
 
+// System bank: the coroutine entry follows the four FFH_TAILCALL functions.
+inline constexpr size_t FF_COROUTINE_ENTRY = 4;
+
 struct LuaBootPrimitive {
 	std::string_view name;
 	BuiltinFunctionId id;

@@ -87,6 +87,9 @@ return results, after, coroutine.status(self_closing), select(2, coroutine.resum
 ]);
 
 check('wrap', [
+	['a builtin can be the entry function and suspend', `local step = coroutine.wrap(coroutine.yield)
+local first = step(12)
+return first, step(nil, 34)`, [12, null, 34]],
 	['wrap returns a function that resumes and gives the values without the leading true', `local next_value = coroutine.wrap(function(first) local got = coroutine.yield(first + 1) return got * 2, 'end' end)
 local a = next_value(1)
 local b, c = next_value(10)

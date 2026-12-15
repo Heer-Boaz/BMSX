@@ -54,6 +54,12 @@ __ff_ipairs_aux = function(target, index)
 	return next_index, value
 end
 
+-- A thread starting at a builtin needs a return PC even when that
+-- builtin yields. All such threads share this ROM entry.
+__ff_coroutine_entry = function(fn, ...)
+	return fn(...)
+end
+
 -- The base library (Lua 5.5 §6.1): globals the BIOS defines and never assigns.
 global<const> next, type, setmetatable, getmetatable, rawget, rawset, getglobal, setglobal,
 	select, pcall, xpcall, rawequal, rawlen, assert, tostring, tonumber, pairs, ipairs

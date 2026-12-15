@@ -668,9 +668,18 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	const auto supplied = arguments.tail(1);
 	if (status == ThreadStatus::New) {
 		const Value entry = target->entry();
-		const auto placement = enterDetachedFrame(entry, supplied.count, {}, 0u);
-		// Read the source after reservation: a collection may have moved either stack.
-		placement.placeDetached(target->stack, supplied.values());
+		// vm_resume -> vm_call_dispatch. A builtin has no guest PC.
+		// Its shared ROM entry takes the callable in place of the thread.
+		if (valueIsBuiltinFunction(entry)) {
+			const auto fn = m_systemGlobalBank.values().get(FF_COROUTINE_ENTRY);
+			const auto placement = enterDetachedFrame(fn, arguments.count, {}, 0u);
+			placement.placeDetached(target->stack, arguments.values());
+			target->currentFrame->registers.set(0, entry);
+		} else {
+			const auto placement = enterDetachedFrame(entry, supplied.count, {}, 0u);
+			// A collection during reservation may have moved either stack.
+			placement.placeDetached(target->stack, supplied.values());
+		}
 		target->setEntry(valueNil());
 	} else {
 		resumeFrameBank();

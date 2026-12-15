@@ -286,7 +286,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			break;
 		}
 		case BuiltinFunctionId::CoroutineCreate: {
-			if (args.empty() || !valueTagIsLuaFunction(valueTag(args[0]))) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (args.empty() || !valueTagIsFunction(valueTag(args[0]))) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push(valueThread(createThread(args[0])));
 			break;
 		}

@@ -6,7 +6,7 @@ import {
 } from '../../../spec/blua32/machine_strings';
 import { HASH_NODE_BYTES } from '../../../spec/blua32/table_format';
 import {
-	VALUE_BYTES, ValueTag, valuePayload, valueTag, valueTagIsFunction, valueTagIsLuaFunction,
+	VALUE_BYTES, ValueTag, valuePayload, valueTag, valueTagIsFunction,
 } from '../../../spec/blua32/value';
 import { formatFloatLiteral } from '../../../common/number_format';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
@@ -271,7 +271,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			break;
 		}
 		case BuiltinFunctionId.CoroutineCreate: {
-			if (args.length === 0 || !valueTagIsLuaFunction(args.registers.getTag(args.base))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (args.length === 0 || !valueTagIsFunction(args.registers.getTag(args.base))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push(valueThread(cpu.createThread(args.registers.get(args.base))));
 			break;
 		}

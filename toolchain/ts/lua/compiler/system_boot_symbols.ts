@@ -10,7 +10,7 @@ export const SYSTEM_ROM_BOOT_PRIMITIVE_IDS: ReadonlyMap<string, number> = new Ma
 /** Ambient names supplied by the machine at system initialization, not cart globals. */
 export const PROGRAM_BOOT_GLOBAL_NAMES: Readonly<Record<ProgramCompileDomain, readonly string[]>> = {
 	// FFH_TAILCALL vectors in the system bank, in BuiltinFunctionId.Min..IPairsAux order.
-	system: ['__ff_min', '__ff_max', '__ff_pairs', '__ff_ipairs_aux', ...SYSTEM_ROM_BOOT_PRIMITIVE_NAMES],
+	system: ['__ff_min', '__ff_max', '__ff_pairs', '__ff_ipairs_aux', '__ff_coroutine_entry', ...SYSTEM_ROM_BOOT_PRIMITIVE_NAMES],
 	cart: [],
 };
 
