@@ -62,7 +62,7 @@ local draw<const> = function(component,batch)
 			field.draw(game,batch,false,level)
 			film.draw(batch,game,f,level)
 		end
-		if f.credit_light>0 then credits_scene.draw(batch,f,f.credit_light) end
+		if f.credit_light>0 then credits_scene.draw(batch,game,f) end
 		return
 	end
 	if scene=='qualified' and f.reveal==224 or scene=='opponent_select' or scene=='champion' then

@@ -28,6 +28,7 @@ local section<const> = function(id,y,pages)
 			key(names,false)
 			frame=frame+page.gap
 		end
+		page.start=frame
 		key(names,page)
 		frame=frame+page.hold
 	end

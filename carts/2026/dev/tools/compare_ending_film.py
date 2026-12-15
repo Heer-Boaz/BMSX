@@ -16,6 +16,7 @@ from raster_capture import pixels
 from intcup94 import load_regions
 from playfield_tiles import flipped_tile
 from stadium_pixels import sample
+from staff_roll import staff_blue
 
 
 def clock(folder):
@@ -49,7 +50,10 @@ def state(folder):
 
 
 def compare(rom,world,manual,guest):
-    regions, _ = load_regions(rom, 'tilemap', 'tilemap_hi')
+    regions, _ = load_regions(rom, 'maincpu', 'tilemap', 'tilemap_hi')
+    # The first twelve C0 pens form the name gradient, independent of
+    # the stadium, players and confetti in these exposures.
+    blue=[c&0x7fff for c in staff_blue(regions['maincpu'])][:12]
     @cache
     def cell(attr,code):
         pens=np.frombuffer(flipped_tile(regions,code,attr),np.uint8).reshape((16,16)).astype(np.int32)
@@ -89,6 +93,17 @@ def compare(rom,world,manual,guest):
                     total=int(np.sum(mask));same=int(np.sum(bmsx[mask]==ink[mask]))
                     obs[title]=[same,total]
                     if pf<2:assert same==total and total>2500,(i,title,same,total)
+            if age==2400:
+                # SOUND enters from opposite edges on alternate lines.
+                # Compare both directions, allowing for GP0 UV rounding.
+                for parity,title in enumerate(('names_even','names_odd')):
+                    ref,guest_rows=arcade[parity::2],bmsx[parity::2]
+                    mask=np.isin(ref,blue)
+                    same=int(np.sum(mask & (ref==guest_rows)))
+                    total=int(mask.sum())
+                    drawn=int(np.isin(guest_rows,blue).sum())
+                    obs[title]=[same,total,drawn]
+                    assert total>0 and same>=.90*max(total,drawn),(i,title,obs[title])
             if age==mid:
                 # Middle of an eight-tick latch window, not the scanout
                 # at its edge. Measure the actual pitch on both machines.
