@@ -448,6 +448,18 @@ bewijs voor 2026 waar gelijkwaardigheid is vastgesteld.
   eerst, daarna de coach en bij het fluitsignaal het kaartje. Zo hoeft de
   eerste vertoning niet alle transfers in één keer te doen.
 
+**Proef op 22b9c2496.** Bij dezelfde tweespelerinvoer en dezelfde definitieve
+scène is alleen `cartlib/gx/vram.lua` uitgewisseld (vóór en na de wijziging
+op master in `b5fb75cca`). Release, x86-libretro, software-GX, spelbeurten
+1780 t/m 2054. De gastklok rond `world.render()` gaf een piek van 325 → 15 ms.
+De hoofdlus tekende 248 → 275 keer; er waren 27 → 0 inhaalticks zonder
+eigen beeld. De eerste veldtekening na afloop kostte beide keren 6 ms.
+Dit meet géén fysieke SNES Mini. Zonder instrumentatie waren alle 721
+opgenomen beelden rond de twee opdrachten en de PCM van de run bytegelijk
+op x86 en de ARM-core onder QEMU (Cortex-A7). De 47 cartsuites telden 215
+geslaagde tests; de afzonderlijke bekerreplay zonder coachopdracht eindigde
+na 85.819 invoerticks met zeven gewonnen wedstrijden.
+
 ## Audio via de AEM (15 december 2026)
 
 Bewerk gebeurtenissen en kanaalbeleid in `res/data/events.aem.yaml`. Het
