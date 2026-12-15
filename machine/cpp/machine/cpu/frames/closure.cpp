@@ -11,8 +11,8 @@ FunctionEntry readEntryTail(const Memory& memory, u32 tail) {
 	return {
 		memory.readRamRecordWord(tail),
 		memory.readRamRecordWord(tail + 24u),
-		memory.readRamRecordWord(tail + 4u),
-		memory.readRamRecordWord(tail + 8u),
+		memory.readRamRecordByte(tail + 4u),
+		memory.readRamRecordByte(tail + 8u),
 		memory.readRamRecordWord(tail + 12u),
 		memory.readRamRecordWord(tail + 28u),
 		memory.readRamRecordWord(tail + 32u),

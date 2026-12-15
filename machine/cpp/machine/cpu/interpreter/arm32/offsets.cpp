@@ -16,7 +16,6 @@ namespace bmsx {
 void ScalarWindow::emitOffsets() {
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
 	static_assert(sizeof(std::unique_ptr<PreparedCode>) == 4);
-	static_assert(offsetof(PreparedCode, entryOp) + 4 == sizeof(PreparedCode));
 	static_assert(RAM_RECORD_WORD_MASK == 0x3ffffc);
 	static_assert(FRAME_LINK_SLOT_SHIFT == 2 && FRAME_LINK_INDEX_SHIFT == 10);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
@@ -80,10 +79,10 @@ void ScalarWindow::emitOffsets() {
 	EQU(span_data, offsetof(Span<const u8>, data_));
 	EQU(span_length, offsetof(Span<const u8>, size_));
 	EQU(code_words, sizeof(PreparedCode));
-	EQU(code_entry, offsetof(PreparedCode, entryOp));
+	EQU(code_entry, offsetof(PreparedCode, header));
 	EQU(code_bias, offsetof(PreparedCode, framePcBias));
 	EQU(code_k, offsetof(PreparedCode, constants));
-	EQU(code_capacity, offsetof(PreparedCode, capacity));
+	EQU(code_capacity, offsetof(PreparedCode, header) + 1);
 	EQU(code_pc, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, codeAddress));
 	EQU(code_params, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, numParams));
 	static_assert(UPVALUE_ADDRESS_MASK == 0x3ffff8 && sizeof(TableNode) == 24);

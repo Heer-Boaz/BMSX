@@ -34,11 +34,11 @@ struct ArgumentPlacement {
 	size_t capacity;
 	bool relocatesFormals;
 
-	// Function records supply raw unsigned counts, including RAM prototypes.
-	// Reject an impossible reservation before narrowing or measuring copies.
+	// The frame size is A of the function header, including for RAM prototypes.
+	// The argument window and frame must both fit on the thread stack.
 	static constexpr std::optional<ArgumentPlacement> forEntry(int base, int supplied, const PreparedCode& code) {
-		const u32 capacity = code.capacity;
-		const bool vararg = code.entryOp == DispatchOp::IFUNCV;
+		const u32 capacity = instructionA(code.header);
+		const bool vararg = instructionOp(code.header) == dispatchByte(DispatchOp::IFUNCV);
 		const int stackBase = vararg ? base + supplied + 1 : base;
 		if (static_cast<size_t>(stackBase) > MAX_THREAD_VALUE_SLOTS
 			|| capacity > MAX_THREAD_VALUE_SLOTS - static_cast<size_t>(stackBase)) return std::nullopt;

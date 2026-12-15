@@ -20,16 +20,18 @@ struct Blua32RomFunctionDirectory;
 // The entry portion of a function record. Activation does not consume the
 // upvalue descriptors used to construct and identify the closure.
 struct FunctionEntry {
-	u32 codeAddress, codeByteCount, numParams, maxStack, flags, constantBase, constantCount;
+	u32 codeAddress, codeByteCount;
+	u8 numParams, maxStack;
+	u32 flags, constantBase, constantCount;
 
-	constexpr u32 registerCapacity() const { return std::max({1u, numParams, maxStack}); }
+	constexpr u32 registerCapacity() const { return std::max<u32>({1u, numParams, maxStack}); }
 
 	static FunctionEntry fromRecord(const u8* bytes) {
 		return {
 			readLE32(bytes + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET),
 			readLE32(bytes + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET),
-			readLE32(bytes + BLUA32_FUNCTION_NUM_PARAMS_OFFSET),
-			readLE32(bytes + BLUA32_FUNCTION_MAX_STACK_OFFSET),
+			bytes[BLUA32_FUNCTION_NUM_PARAMS_OFFSET],
+			bytes[BLUA32_FUNCTION_MAX_STACK_OFFSET],
 			readLE32(bytes + BLUA32_FUNCTION_FLAGS_OFFSET),
 			readLE32(bytes + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET),
 			readLE32(bytes + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET),

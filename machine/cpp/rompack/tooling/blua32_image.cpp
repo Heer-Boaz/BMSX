@@ -154,8 +154,8 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 		function.codeByteCount = readLE32(
 			record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET
 		);
-		function.numParams = readLE32(record + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
-		function.maxStack = readLE32(record + BLUA32_FUNCTION_MAX_STACK_OFFSET);
+		function.numParams = record[BLUA32_FUNCTION_NUM_PARAMS_OFFSET];
+		function.maxStack = record[BLUA32_FUNCTION_MAX_STACK_OFFSET];
 		function.constantBase = readLE32(record + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
 		function.constantCount = readLE32(record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
 		if (function.constantBase > header.constantCount

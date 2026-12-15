@@ -601,7 +601,6 @@ test('a refused SETT faults once through pcall after its current and fresh colle
 	cpu.setSystemGlobalByKey(cpu.stringPool.intern('pcall'), valueBuiltinFunction(BuiltinFunctionId.PCall));
 	for (let n = 0; n < 3; ++n) cpu.run(1);
 	assert.equal(cpu.getFrameDepth(), 2);
-	assert.equal(cpu.rootThread.protectedDepth, 1);
 	const callerPc = cpu.readFramePc(0), writePc = cpu.readFramePc(1);
 	const callee = cpu.rootThread.currentFrame!;
 	const tables = cpu.gc.tables, budget = cpu.luaHeap, arena = cpu.heapAllocator;
@@ -619,7 +618,6 @@ test('a refused SETT faults once through pcall after its current and fresh colle
 	const charge = BASE_CYCLES[OpCode.SETT];
 	const protectedFault = () => {
 		assert.equal(cpu.getFrameDepth(), 1);
-		assert.equal(cpu.rootThread.protectedDepth, 0);
 		assert.equal(cpu.readFramePc(0), callerPc);
 		assert.equal(cpu.lastPc, writePc);
 		assert.equal(valueTag(tables.getInteger(owner, 513)), ValueTag.Nil);

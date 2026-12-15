@@ -25,7 +25,7 @@ export function romCode(image: Blua32ExecutionImage, address: number): PreparedC
 	const start = readLE32(records, offset + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
 	const count = readLE32(records, offset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
 	const code = createPreparedCode(address, firstPc, firstPc + readLE32(records, offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET),
-		readLE32(records, offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET), readLE32(records, offset + BLUA32_FUNCTION_MAX_STACK_OFFSET),
+		records[offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET], records[offset + BLUA32_FUNCTION_MAX_STACK_OFFSET],
 		readLE32(records, offset + BLUA32_FUNCTION_FLAGS_OFFSET), start, count, image.constSlots.subarray(2 * start, 2 * (start + count)), 0,
 		directory.textBytes, directory.textByteOffset + firstPc - directory.textAddress);
 	directory.prototypes[index] = code;
@@ -65,12 +65,12 @@ export function ramCode(heap: GcHeap, image: Blua32ExecutionImage, functionAddre
 
 /** Words [first, end) of a function changed or must select their dispatch again. */
 function refreshCodeWords(code: PreparedCode, first: number, end: number): void {
-	code.words.fill(DispatchOp.Refresh, first, end);
+	code.words.fill(DispatchOp.Refresh, first + 1, end + 1);
 }
 
 export function refreshAllCode(image: Blua32ExecutionImage): void {
-	for (const code of image.romFunctions.prototypes) if (code !== null) refreshCodeWords(code, 0, code.words.length);
-	for (const list of image.ramCode.values()) for (const code of list) refreshCodeWords(code, 0, code.words.length);
+	for (const code of image.romFunctions.prototypes) if (code !== null) refreshCodeWords(code, 0, code.words.length - 1);
+	for (const list of image.ramCode.values()) for (const code of list) refreshCodeWords(code, 0, code.words.length - 1);
 }
 
 /** RAM bytes [address, end) changed: prepare overlapping RAM code again. */

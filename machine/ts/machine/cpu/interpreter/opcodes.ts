@@ -135,7 +135,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 			domain = image.executionDomainId;
 			pc = nextPc; nextPc = (pc + INSTRUCTION_BYTES) >>> 0;
 			const index = (pc - base) >>> 2;
-			let word = words[index], op = word & 0xff;
+			let word = words[index + 1], op = word & 0xff;
 			let a = (word >>> 8) & 0xff;
 			cpu.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
 			for (;;) {
@@ -314,10 +314,10 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 							registers.setEncoded(a - 1, ValueTag.KeyIndex, cursor);
 							// vm_IITERN: consume ITERL A directly if it can issue.
 							if (keep && cpu.instructionBudgetRemaining > 0
-								&& ((word ^ words[index + 1]) & 0xffff) === (Bc.ITERN ^ Bc.ITERL)) {
+								&& ((word ^ words[index + 2]) & 0xffff) === (Bc.ITERN ^ Bc.ITERL)) {
 								cpu.instructionBudgetRemaining -= BC_CYCLES[Bc.ITERL];
 								pc = nextPc;
-								nextPc = (pc + (1 + (cursor ? instructionJ(words[index + 1]) : 0)) * INSTRUCTION_BYTES) >>> 0;
+								nextPc = (pc + (1 + (cursor ? instructionJ(words[index + 2]) : 0)) * INSTRUCTION_BYTES) >>> 0;
 							}
 							break;
 						}
@@ -400,10 +400,10 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					// BC_ISLT / BC_ISEQV: consume a plain JMP directly.
 					// Scope exits, observation and single-stepping still dispatch.
 					if (ok !== expected) nextPc = (nextPc + INSTRUCTION_BYTES) >>> 0;
-					else if (keep && cpu.instructionBudgetRemaining > 0 && (words[index + 1] & 0xff) === Bc.JMP) {
+					else if (keep && cpu.instructionBudgetRemaining > 0 && (words[index + 2] & 0xff) === Bc.JMP) {
 						cpu.instructionBudgetRemaining -= BC_CYCLES[Bc.JMP];
 						pc = nextPc;
-						nextPc = (pc + (1 + instructionJ(words[index + 1])) * INSTRUCTION_BYTES) >>> 0;
+						nextPc = (pc + (1 + instructionJ(words[index + 2])) * INSTRUCTION_BYTES) >>> 0;
 					}
 					break;
 				}
@@ -416,7 +416,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 						return;
 					}
 					// A Refresh word carries no operands: reload them with the prepared word.
-					word = words[index]; op = word & 0xff; a = (word >>> 8) & 0xff;
+					word = words[index + 1]; op = word & 0xff; a = (word >>> 8) & 0xff;
 					cpu.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
 					continue;
 				case DispatchOp.Observe:
@@ -444,8 +444,8 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 			if (cpu.instructionBudgetRemaining <= 0) {
 				const next = index + 1;
 				if (!registerOp(op) || next % REGISTER_BLOCK_WORDS === 0) break;
-				if ((words[next] & 0xff) === DispatchOp.Refresh && !refreshWord(cpu, image, code, next)) break;
-				if (!registerOp(words[next] & 0xff)) break;
+				if ((words[next + 1] & 0xff) === DispatchOp.Refresh && !refreshWord(cpu, image, code, next)) break;
+				if (!registerOp(words[next + 1] & 0xff)) break;
 			}
 		}
 	} catch (error) {

@@ -21,7 +21,7 @@ import {
 	BLUA32_UPVALUE_IN_STACK_MASK, BLUA32_UPVALUE_IMMUTABLE_MASK, BLUA32_UPVALUE_RECORD_SIZE, BLUA32_GLOBAL_CONST,
 	BLUA32_GLOBAL_NAME_FLAGS_OFFSET, BLUA32_GLOBAL_NAME_RECORD_SIZE,
 } from '../../spec/blua32/image_format';
-import { INSTRUCTION_BYTES, instructionA, instructionC } from '../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionA, instructionC, instructionOp } from '../../spec/blua32/instruction_format';
 import { callReceiver } from './interpreter/calls';
 import { MachineString, machineString } from '../../spec/blua32/machine_strings';
 import { MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
@@ -624,8 +624,8 @@ export class CPU implements MappedPageInvalidator {
 		const directory = this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]?.romFunctions;
 		if (!directory) return 0;
 		const offset = romFunctionOffset(directory, Closure.functionPrototype(this.memory, tag, word));
-		return offset < 0 ? 0 : functionRegisterCapacity(readLE32(directory.records, offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET),
-			readLE32(directory.records, offset + BLUA32_FUNCTION_MAX_STACK_OFFSET));
+		return offset < 0 ? 0 : functionRegisterCapacity(directory.records[offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET],
+			directory.records[offset + BLUA32_FUNCTION_MAX_STACK_OFFSET]);
 	}
 	/** A frame's position. The running frame publishes it in its thread; a suspended frame resumes
 	 * at the link of the activation above it (LuaJIT reads a
@@ -1266,7 +1266,8 @@ export class CPU implements MappedPageInvalidator {
 	): CallFrame {
 		const image = this.executionImageForDomain(Closure.functionDomain(this.memory, tag, word))!;
 		const code = this.codeForFunction(image, tag, word);
-		const { firstPc: codeAddress, numParams, capacity, entryOp } = code;
+		const { firstPc: codeAddress, numParams, words } = code;
+		const capacity = instructionA(words[0]);
 		const thread = this.activeThread;
 		const fromFrame = args instanceof CallFrame;
 		const fromSlots = fromFrame || args instanceof ValueSlots;
@@ -1284,7 +1285,7 @@ export class CPU implements MappedPageInvalidator {
 		// second slot after the supplied arguments and its window above that
 		// (LuaJIT BC_IFUNCV, vm_arm.dasc).
 		const argumentBase = tail ? caller!.stackBase - caller!.varargDistance : shared ? first : thread.stackTop + 1 + FRAME_DETACHED_SLOTS;
-		const vararg = entryOp === DispatchOp.IFUNCV;
+		const vararg = instructionOp(words[0]) === DispatchOp.IFUNCV;
 		const extras = vararg ? Math.max(count - numParams, 0) : 0;
 		const stackBase = vararg ? argumentBase + count + 1 : argumentBase;
 		// A capture still open on a frame slot could store to it, so such a CALL

@@ -44,8 +44,8 @@ std::unique_ptr<PreparedCode> PreparedCode::create(u32 record, const FunctionEnt
 #ifdef BMSX_ARM32_DISPATCH
 	code->framePcBias = reinterpret_cast<uintptr_t>(code->words()) - (entry.codeAddress | FRAME_MARK);
 #endif
-	code->capacity = entry.registerCapacity();
-	code->entryOp = entry.flags & BLUA32_FUNCTION_VARARG ? DispatchOp::IFUNCV : DispatchOp::IFUNCF;
+	const auto op = entry.flags & BLUA32_FUNCTION_VARARG ? DispatchOp::IFUNCV : DispatchOp::IFUNCF;
+	code->header = instructionAD(dispatchByte(op), entry.registerCapacity(), 0);
 	std::fill_n(code->words(), code->length(), u32{dispatchByte(DispatchOp::Refresh)});
 	return code;
 }
@@ -216,7 +216,7 @@ u32 verifyInstructionWord(const Blua32ExecutionImage& image, const PreparedCode&
 	const auto operation = decodeOperation(word, pc, 0);
 	const u32 extent = op == static_cast<u8>(Bc::CLOSUREREG) ? std::max(instructionA(word), d) + 1u
 		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
-	return extent > code.capacity ? invalid : word;
+	return extent > instructionA(code.header) ? invalid : word;
 }
 
 } // namespace bmsx

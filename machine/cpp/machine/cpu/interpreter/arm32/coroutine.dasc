@@ -152,7 +152,7 @@
 |  and CARG4, CARG4, #frame_type
 |  cmp CARG4, #frame_varg
 |  ldr CARG4, [DISPATCH, #run_code]
-|  ldr CARG4, [CARG4, #code_params]
+|  ldrb CARG4, [CARG4, #code_params]
 |  bne ->co_move
 |  cmp RC, CARG4
 |  bls ->co_move

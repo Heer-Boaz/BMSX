@@ -26,7 +26,7 @@ inline bool CPU::executeCall(CallFrame& frame, u32 word, int supplied) {
 					: CallResultPlacement{static_cast<i32>(receiver), instructionC(site)};
 				if (!delta || result.base == static_cast<int>(receiver)) {
 					thread.setPc(code->entry.codeAddress + resume * INSTRUCTION_BYTES);
-					auto& caller = thread.bindHandover(base, std::max(code->capacity, receiver + argCount + 1),
+					auto& caller = thread.bindHandover(base, std::max(instructionA(code->header), receiver + argCount + 1),
 						executionImageForDomain(code->executionDomainId));
 					caller.code = code;
 					thread.leaveFrame();
@@ -112,8 +112,8 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& re
 	if (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase) [[unlikely]] return nullptr;
 	if (!b) [[unlikely]] b = static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 1));
 	const u32 parameters = code->entry.numParams;
-	const u32 capacity = code->capacity;
-	const bool vararg = code->entryOp == DispatchOp::IFUNCV;
+	const u32 capacity = instructionA(code->header);
+	const bool vararg = instructionOp(code->header) == dispatchByte(DispatchOp::IFUNCV);
 	const u32 offset = vararg ? b : 0;
 	if (!thread.stack.containsRange(argumentBase + offset, capacity)) return nullptr;
 	if (!link) {
@@ -163,13 +163,13 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 	if (c == 1u) {
 		*slot = frameSlotFunction(link);
 	} else if (ret1 && c == 2u) [[likely]] {
-		if (receiver >= code->capacity) [[unlikely]] return nullptr;
+		if (receiver >= instructionA(code->header)) [[unlikely]] return nullptr;
 		*slot = base[a];
 	} else {
 		const u32 count = d != 0u ? d - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 0));
 		if (c == 0u) placed = count;
 		const u32 copied = std::min(count, placed);
-		if (a + copied > capacity || receiver + placed > code->capacity) [[unlikely]] return nullptr;
+		if (a + copied > capacity || receiver + placed > instructionA(code->header)) [[unlikely]] return nullptr;
 		if (placed == 0u) *slot = frameSlotFunction(link);
 		for (u32 index = 0; index < copied; ++index) slot[index] = base[a + index];
 		for (u32 index = copied; index < placed; ++index) slot[index] = valueNil();
@@ -177,7 +177,7 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 	}
 	// The variadic link only survives if the results did not reach it.
 	if (slot != base - 1 && slot + placed < base) [[unlikely]] base[-1] = frameSlotFunction(link);
-	regs.rebase(callerWindow, code->capacity);
+	regs.rebase(callerWindow, instructionA(code->header));
 	return code;
 }
 
@@ -210,7 +210,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		executionImageForDomain(functionDomain(m_memory, callerTag, valuePayload(callerSlot))));
 	PreparedCode& code = codeForFrame(*caller);
 	const u32 resume = frameLinkIndex(link, code.entry.codeAddress);
-	caller->registers = thread.stack.subspan(static_cast<size_t>(callerBase), code.capacity);
+	caller->registers = thread.stack.subspan(static_cast<size_t>(callerBase), instructionA(code.header));
 	const auto result = delta ? callReceiver(code, resume) : CallResultPlacement{receiver, instructionC(site)};
 	// vm_returnp: the true prefix participates in CALL result adjustment.
 	const int placed = result.selected(count + prepend);
@@ -219,7 +219,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	// Only an admitted return may publish the caller position.
 	thread.setPc(code.entry.codeAddress + resume * INSTRUCTION_BYTES);
 	if (placed > 0) {
-		ValueSpan& registers = static_cast<u32>(result.base + placed) > code.capacity
+		ValueSpan& registers = static_cast<u32>(result.base + placed) > instructionA(code.header)
 			? ensureRegisterCapacity(*caller, result.base + placed - 1) : caller->registers;
 		registers.copyFrom(frame.registers, result.base + prepend, a, placement.copied, placement.padded);
 		if (prepend) registers.setPrimitive(result.base, ValueTag::True);

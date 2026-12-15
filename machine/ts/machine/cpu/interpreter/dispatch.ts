@@ -50,9 +50,9 @@ export function refreshWord(cpu: CPU, image: Blua32ExecutionImage, code: Prepare
 	if (observed?.has(pc)) dispatch = op < BC_COUNT ? DispatchOp.Observe : DispatchOp.ObserveFault;
 	else if (op === Bc.RET) {
 		if (instructionD(word) === 1) dispatch = DispatchOp.RET0;
-		else if (instructionD(word) === 2 && instructionA(word) < code.capacity) dispatch = DispatchOp.RET1;
+		else if (instructionD(word) === 2 && instructionA(word) < instructionA(code.words[0])) dispatch = DispatchOp.RET1;
 	}
-	code.words[index] = (word & ~0xff) | dispatch;
+	code.words[index + 1] = (word & ~0xff) | dispatch;
 	return true;
 }
 

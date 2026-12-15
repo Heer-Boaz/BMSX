@@ -114,8 +114,8 @@ function writePrototypeWords(memory: Memory, address: number, prototype: Readonl
 }
 function readEntryTail(memory: Memory, tail: number, target: FunctionEntry): void {
 	target.codeAddress = memory.readRamRecordWord(tail);
-	target.numParams = memory.readRamRecordWord(tail + 4);
-	target.maxStack = memory.readRamRecordWord(tail + 8);
+	target.numParams = memory.readRamRecordByte(tail + 4);
+	target.maxStack = memory.readRamRecordByte(tail + 8);
 	target.flags = memory.readRamRecordWord(tail + 12);
 	target.codeByteCount = memory.readRamRecordWord(tail + 24);
 	target.constantBase = memory.readRamRecordWord(tail + 28);

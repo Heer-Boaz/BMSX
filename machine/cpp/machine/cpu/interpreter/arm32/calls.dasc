@@ -124,9 +124,8 @@
 |.endmacro
 |
 |.macro check_frame, grow
-|  ldr RB, [CARG3, #code_capacity]
+|  ldrb RB, [CARG3, #code_capacity]
 |  ldr CARG1, [DISPATCH, #run_stackEnd]
-|// LFUNC's frame size is a byte in LuaJIT but a full word here.
 |// Compare slots before scaling. IFUNCV can itself cross maxstack.
 |  subs CARG1, CARG1, CARG2
 |  movhs CARG1, CARG1, lsr #3
@@ -231,7 +230,7 @@
 |  cmp CRET1, #0
 |  beq ->fff_fallback
 |  ldr CARG3, [DISPATCH, #run_targetCode]
-|  ldr RB, [CARG3, #code_capacity]
+|  ldrb RB, [CARG3, #code_capacity]
 |  mov CARG2, CRET1
 |  mov CARG4, RC
 |  str RB, [DISPATCH, #run_capacity]
@@ -260,7 +259,7 @@
 |  add RC, BASE, RC, lsl #3
 |  add RC, RC, #frame_control_bytes
 |  add BASE, RC, #8
-|  ldr CARG1, [CARG3, #code_capacity]
+|  ldrb CARG1, [CARG3, #code_capacity]
 |  str CARG1, [DISPATCH, #run_capacity]
 |  mov CARG1, #frame_cont
 |  bl ->link_delta
@@ -397,7 +396,7 @@
 |  add PC, CARG2, CARG1
 |  sub CARG2, RC, RB, lsl #3
 |  str CARG3, [DISPATCH, #run_code]
-|  ldr CARG1, [CARG3, #code_capacity]
+|  ldrb CARG1, [CARG3, #code_capacity]
 |  add RB, RB, CARG4
 |  cmp CARG1, RB
 |  movlo CARG1, RB
@@ -482,7 +481,7 @@
 |=>BC_IFUNCF:
 |  admit_call
 |->ifuncf_body:
-|  ldr RA, [CARG3, #code_params]
+|  ldrb RA, [CARG3, #code_params]
 |  cmp CARG4, RA
 |  bls ->ifunc_missing
 |->enter:
@@ -512,7 +511,7 @@
 |  ldr CARG1, [RC]
 |   add RB, RC, #8
 |  mov CARG2, #(frame_mark+frame_varg)
-|   ldr RA, [CARG3, #code_params]
+|   ldrb RA, [CARG3, #code_params]
 |  orr CARG2, CARG2, CARG4, lsl #3
 |  strd CARG12, [BASE, #-8]
 |  cmp RA, #0
@@ -603,7 +602,7 @@
 |=>BC_VARARG:
 |  ldr CARG1, [BASE, #-4]
 |  ldr CARG2, [DISPATCH, #run_code]
-|  ldr CARG2, [CARG2, #code_params]
+|  ldrb CARG2, [CARG2, #code_params]
 |  and RB, CARG1, #frame_type
 |  cmp RB, #frame_varg
 |  ubfxeq CARG1, CARG1, #3, #19
@@ -692,7 +691,7 @@
 |.if one
 |  cmp RB, #2
 |  bne ->results
-|  ldr CARG1, [CARG3, #code_capacity]
+|  ldrb CARG1, [CARG3, #code_capacity]
 |  cmp CARG4, CARG1
 |  bhs ->results
 |  mov CARG4, CARG1
@@ -747,7 +746,7 @@
 |  ldr CARG1, [DISPATCH, #run_capacity]
 |  cmp RA, CARG1, lsl #3
 |  bhs ->done
-|  ldr CARG1, [CARG3, #code_capacity]
+|  ldrb CARG1, [CARG3, #code_capacity]
 |  cmp CARG4, CARG1
 |  bhs ->results
 |  add CARG4, RC, CARG4, lsl #3
@@ -782,7 +781,7 @@
 |  add RA, CARG1, RA, lsr #3
 |  cmp RA, CARG2
 |  bhi ->done
-|  ldr CARG2, [CARG3, #code_capacity]
+|  ldrb CARG2, [CARG3, #code_capacity]
 |  add RA, CARG4, RB
 |  cmp RA, CARG2
 |.if not protected
@@ -1065,7 +1064,7 @@
 |  str CARG1, [CARG4, #4]
 |  add CARG4, CARG4, #8
 |->fixed_results_end:
-|  ldr CARG1, [CARG3, #code_capacity]
+|  ldrb CARG1, [CARG3, #code_capacity]
 |  str CARG1, [DISPATCH, #run_capacity]
 |->results_end:
 |  cmp CARG4, BASE

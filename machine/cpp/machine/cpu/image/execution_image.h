@@ -48,18 +48,19 @@ constexpr u32 withDispatchOp(u32 word, u8 op) { return (word & ~0xffu) | op; }
 // lj_obj.h GCproto + proto_bc: the private entry immediately precedes
 // the instruction stream. A function's first guest PC names words()[0].
 struct PreparedCode {
+	const Value* constants;
 	FunctionEntry entry;
 	u32 functionAddress;
 	u32 poolCell;
 	ExecutionDomainId executionDomainId;
-	const Value* constants;
 #ifdef BMSX_ARM32_DISPATCH
 	// Subtract from a private instruction pointer for FRAME_PC, add
 	// back on return. No host pointer goes into a guest slot.
 	uintptr_t framePcBias;
 #endif
-	u32 capacity;
-	DispatchOp entryOp;
+	// lj_bcread.c: bc[0] = BCINS_AD(op, pt->framesize, 0).
+	// Copyright (C) 2005-2026 Mike Pall. See third_party/luajit/COPYRIGHT.
+	u32 header;
 
 	static std::unique_ptr<PreparedCode> create(u32 record, const FunctionEntry&, const Value* pool, u32 poolCell, ExecutionDomainId);
 	static void operator delete(void* p) noexcept { ::operator delete(p); }
@@ -72,6 +73,8 @@ struct PreparedCode {
 	bool admits(u32 pc) const { return (pc & (INSTRUCTION_BYTES - 1u)) == 0u && pc - entry.codeAddress < entry.codeByteCount; }
 	void setDispatchOp(u32 index, u8 op) { words()[index] = withDispatchOp(words()[index], op); }
 };
+
+static_assert(offsetof(PreparedCode, header) + sizeof(u32) == sizeof(PreparedCode));
 
 /** The first failed check of an image: the ROM address of the failing record and a host message. */
 struct ExecutionImageFault {

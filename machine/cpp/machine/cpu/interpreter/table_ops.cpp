@@ -74,10 +74,10 @@ bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<co
 	targetCode = cpu->codeForFunction(method);
 
 	Value* top = regs.slots() + regs.size();
-	const bool vararg = targetCode->entryOp == DispatchOp::IFUNCV;
+	const bool vararg = instructionOp(targetCode->header) == dispatchByte(DispatchOp::IFUNCV);
 	const size_t prefix = FRAME_DETACHED_SLOTS + 1 + (vararg ? args.size() + 1 : 0);
 	ValueSpan frame(top, stackEnd - top);
-	if (!frame.containsRange(prefix, targetCode->capacity)) return false;
+	if (!frame.containsRange(prefix, instructionA(targetCode->header))) return false;
 
 	// cont_cat can call another method without issuing CAT again.
 	// Keep RET as the predecessor if the callee cannot start yet;

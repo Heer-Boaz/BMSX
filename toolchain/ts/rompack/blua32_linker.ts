@@ -667,8 +667,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		const recordOffset = functionTableOffset + slot * BLUA32_FUNCTION_RECORD_SIZE;
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, input.loadAddress + textOffset + proto.entryPC);
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, proto.codeLen);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET, proto.numParams);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_MAX_STACK_OFFSET, proto.maxStack);
+		bytes[recordOffset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET] = proto.numParams;
+		bytes[recordOffset + BLUA32_FUNCTION_MAX_STACK_OFFSET] = proto.maxStack;
 		writeLE32(
 			bytes,
 			recordOffset + BLUA32_FUNCTION_FLAGS_OFFSET,

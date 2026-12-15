@@ -522,7 +522,7 @@ test::Blua32TestImage externalCallImage() {
 	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
 	writeAD(image.text, 1, Bc::RET, 0, 2);
 	writeAD(image.text, 2, Bc::RET, 0, 2);
-	image.functions = {{.firstWord = 0, .wordCount = 2}, {.firstWord = 2, .wordCount = 1, .numParams = 1, .maxStack = 512, .programEntry = false}};
+	image.functions = {{.firstWord = 0, .wordCount = 2}, {.firstWord = 2, .wordCount = 1, .numParams = 1, .maxStack = MAX_FUNCTION_SLOTS, .programEntry = false}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	return image;
 }

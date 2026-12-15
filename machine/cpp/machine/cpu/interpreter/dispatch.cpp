@@ -92,14 +92,14 @@ bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index
 	// with a statically addressable result can skip the source check.
 	else if (op == u8(Bc::RET)) {
 		if (instructionD(word) == 1) dispatch = dispatchByte(DispatchOp::RET0);
-		else if (instructionD(word) == 2 && instructionA(word) < code.capacity)
+		else if (instructionD(word) == 2 && instructionA(word) < instructionA(code.header))
 			dispatch = dispatchByte(DispatchOp::RET1);
 	}
 #ifdef BMSX_ARM32_DISPATCH
 	else if (pc < RAM_BASE || pc >= CART_ROM_BASE) {
 		// In the fixed CALL1 form the function, arguments and sole receiver fit.
 		if (op == u8(Bc::CALL) && instructionC(word) == 2 && instructionB(word) != 0
-			&& instructionA(word) + instructionB(word) <= code.capacity) {
+			&& instructionA(word) + instructionB(word) <= instructionA(code.header)) {
 			dispatch += ARM_SPECIAL;
 		} else if (op == u8(Bc::GETUP) || op == u8(Bc::SETUP)) {
 			// A ROM closure binds the record's entire uvptr array. A
@@ -374,7 +374,7 @@ u32 ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, i32 base
 // Like LuaJIT saving BASE and PC before entering the runtime (vm_arm.dasc),
 // publish the live window here, not on every Lua-to-Lua transfer. The same
 // base can be reused by a sibling and the same function can recurse. Open
-// results may also have extended a published window beyond code.capacity.
+// results may also have extended a published window beyond the entry frame size.
 BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const u32* ip, int budget) {
 	PreparedCode* const code = window.code;
 	const ValueSpan& regs = window.regs;

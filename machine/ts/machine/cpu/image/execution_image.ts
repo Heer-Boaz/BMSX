@@ -20,7 +20,7 @@ import {
 } from '../../../spec/blua32/bytecode';
 import { cop0FieldImplemented } from '../../../spec/blua32/cop0';
 import {
-	INSTRUCTION_BYTES, MAX_FUNCTION_INSTRUCTIONS, instructionA, instructionB, instructionC, instructionD, instructionJumpTarget, instructionOp,
+	INSTRUCTION_BYTES, MAX_FUNCTION_INSTRUCTIONS, instructionA, instructionAD, instructionB, instructionC, instructionD, instructionJumpTarget, instructionOp,
 } from '../../../spec/blua32/instruction_format';
 import type { Memory, MemoryByteView } from '../../memory/memory';
 import type { TableTemplate } from '../values/table';
@@ -39,7 +39,7 @@ export const enum DispatchOp {
 	RET1 = Refresh + 6,
 	Count = Refresh + 7,
 	// Function entries are private to the prepared prototype, not guest PCs.
-	IFUNCF = Count, IFUNCV,
+	IFUNCF = Count, IFUNCV = Count + 1,
 }
 
 /** Semantic operation of an arithmetic opcode (any operand kind), else -1. */
@@ -60,9 +60,6 @@ export type PreparedCode = {
 	readonly numParams: number;
 	readonly maxStack: number;
 	readonly flags: number;
-	// Registers present on entry: the bound for every fixed register operand.
-	readonly capacity: number;
-	readonly entryOp: DispatchOp.IFUNCF | DispatchOp.IFUNCV;
 	// KBASE points directly into ROM or the immutable dense array of the RAM pool.
 	readonly constSlots: Uint32Array;
 	readonly poolCell: number;
@@ -71,7 +68,7 @@ export type PreparedCode = {
 	// Guest source of the words: ROM storage or the RAM array.
 	readonly sourceBytes: Uint8Array;
 	readonly sourceByteOffset: number;
-	// One dispatch word per guest instruction. The source retains the original opcode.
+	// bc[0] is the function header, followed by one word per guest instruction. The source retains the original opcode.
 	readonly words: Uint32Array;
 };
 
@@ -180,8 +177,8 @@ export function romFunctionOffset(directory: Blua32RomFunctionDirectory, address
 export function readFunctionRecord(bytes: Uint8Array, offset: number, target: FunctionPrototype): void {
 	target.codeAddress = readLE32(bytes, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	target.codeByteCount = readLE32(bytes, offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
-	target.numParams = readLE32(bytes, offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
-	target.maxStack = readLE32(bytes, offset + BLUA32_FUNCTION_MAX_STACK_OFFSET);
+	target.numParams = bytes[offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET];
+	target.maxStack = bytes[offset + BLUA32_FUNCTION_MAX_STACK_OFFSET];
 	target.flags = readLE32(bytes, offset + BLUA32_FUNCTION_FLAGS_OFFSET);
 	target.constantBase = readLE32(bytes, offset + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
 	target.constantCount = readLE32(bytes, offset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
@@ -196,12 +193,14 @@ export function functionRegisterCapacity(numParams: number, maxStack: number): n
 export function createPreparedCode(functionAddress: number, firstPc: number, endPc: number, numParams: number, maxStack: number,
 	flags: number, constantBase: number, constantCount: number, constSlots: Uint32Array, poolCell: number, sourceBytes: Uint8Array, sourceByteOffset: number): PreparedCode {
 	const length = (endPc - firstPc) / INSTRUCTION_BYTES;
-	const words = new Uint32Array(length);
-	words.fill(DispatchOp.Refresh);
+	// LuaJIT lj_bcread.c, bcread_bytecode. Copyright (C) 2005-2026 Mike Pall.
+	// See third_party/luajit/COPYRIGHT.
+	const words = new Uint32Array(length + 1);
+	const op = flags & BLUA32_FUNCTION_VARARG ? DispatchOp.IFUNCV : DispatchOp.IFUNCF;
+	words[0] = instructionAD(op, functionRegisterCapacity(numParams, maxStack), 0);
+	words.fill(DispatchOp.Refresh, 1);
 	return {
 		functionAddress, firstPc, endPc, numParams, maxStack, flags,
-		capacity: functionRegisterCapacity(numParams, maxStack),
-		entryOp: flags & BLUA32_FUNCTION_VARARG ? DispatchOp.IFUNCV : DispatchOp.IFUNCF,
 		constantBase, constantCount, constSlots, poolCell, sourceBytes, sourceByteOffset,
 		words,
 	};
@@ -300,7 +299,7 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 	const operation = decodeOperation(word, pc, 0, verifyOperation);
 	const extent = op === Bc.CLOSUREREG ? Math.max(instructionA(word), d) + 1
 		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
-	return extent > code.capacity ? invalid : word;
+	return extent > instructionA(code.words[0]) ? invalid : word;
 }
 
 /**
