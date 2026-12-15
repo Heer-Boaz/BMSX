@@ -122,7 +122,8 @@
 |  b ->field_store
 |->raw_miss:
 |  cmp RA, #0
-|  bne ->done
+|  movne CARG4, #tag_string
+|  bne ->new_raw
 |  mov CARG1, #0
 |  mov CARG2, #0
 |  b ->raw_result

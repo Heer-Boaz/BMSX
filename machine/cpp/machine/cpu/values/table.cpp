@@ -98,7 +98,7 @@ std::span<Value> TableRecord::writableArray(u32 end) {
 		const u32 hash = hashSlots(), previous = storageBytes(capacity, hash), requested = storageBytes(end, hash);
 		const Value owner = valueTable(m_address);
 		auto recovery = m_heap->budget.admit(requested - previous, requested, owner);
-		while (resize(end, hash, hash == 0, valueNil(), previous, requested) == HASH_STORE_DECLINED)
+		while (resize(end, hash, hash == 0, valueNil(), previous, requested) == RESIZE_FAILED)
 			recovery = m_heap->recoverAllocation(recovery, owner);
 	}
 	m_heap->writeBarrier(m_address, GC_RECORD_LINK);
@@ -198,14 +198,14 @@ int TableRecord::growForNewKey(Value key) {
 	const u32 previous = storageBytes(array, hash);
 	const auto plan = planRehash(key);
 	const u32 capacity = tableHashCapacity(plan.hashEntries), requested = storageBytes(plan.array, capacity);
-	if (requested > previous && m_heap->budget.usedBytes() + requested - previous > m_heap->budget.capacity()) return HASH_STORE_DECLINED;
+	if (requested > previous && m_heap->budget.usedBytes() + requested - previous > m_heap->budget.capacity()) return RESIZE_FAILED;
 	return resize(plan.array, capacity, plan.pureArrayGrowth && capacity == hash, key, previous, requested);
 }
 
 int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value key, u32 previous, u32 requested) {
 	const u32 oldArraySize = arrayCapacity(), oldHashSize = hashSlots(), oldStorage = hashAddress();
 	const u32 storage = keepHash ? oldStorage : newHashSize ? m_heap->arena.allocate(hashStorageBytes(newHashSize), true) : 0u;
-	if (newHashSize && !storage) return HASH_STORE_DECLINED;
+	if (newHashSize && !storage) return RESIZE_FAILED;
 	const u32 oldBase = arrayAddress();
 	const bool colocated = oldBase == m_address + HEADER_BYTES;
 	u32 base = oldBase;
@@ -213,7 +213,7 @@ int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value 
 		base = oldBase && !colocated ? m_heap->arena.resizeBacking(base, newArraySize * sizeof(Value)) : m_heap->arena.allocate(newArraySize * sizeof(Value), true);
 		if (!base) {
 			if (storage && !keepHash) m_heap->arena.free(storage);
-			return HASH_STORE_DECLINED;
+			return RESIZE_FAILED;
 		}
 		if (colocated) {
 			copyIntoStorage(base, m_memory->ramData() + (oldBase & RAM_RECORD_WORD_MASK), oldArraySize * sizeof(Value));
@@ -437,17 +437,18 @@ int TableRecord::setHash(Value key, Value value, int slot) {
 	return assignHash(key, value, slot);
 }
 
-Value* TableRecord::newKey(GcHeap* heap, u32 address, Value key) noexcept {
+Value* TableRecord::newKey(GcHeap* heap, u32 address, Value key) {
 	TableRecord table(*heap, address);
 	const u32 count = table.hashSlots();
-	return table.newKeyAtHome(table.hashBody(count), hashCanonicalTableKey(key) & (count - 1u), key);
+	return table.newKeyAtHome(table.hashBody(count), hashCanonicalTableKey(key) & (count - 1u), key, valueNil());
 }
 
-Value* TableRecord::newKeyAtHome(const HashBody& body, u32 home, Value key) noexcept {
+Value* TableRecord::newKeyAtHome(const HashBody& body, u32 home, Value key, Value root) {
 	int node = body.count ? insertHashWithoutGrowth(body, home, key) : -1;
 	if (node < 0) {
-		node = growForNewKey(key);
-		if (node == HASH_STORE_DECLINED) return nullptr;
+		auto recovery = LuaAllocationRecovery::CurrentOrFresh;
+		while ((node = growForNewKey(key)) == RESIZE_FAILED)
+			recovery = m_heap->recoverAllocation(recovery, valueTable(m_address), key, root);
 	}
 	invalidateMetamethod(key);
 	// lj_gc_anybarriert. No collection occurs between NEWREF and HSTORE.
@@ -479,14 +480,7 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 		overwriteNode(node, value);
 		return nodeIndex;
 	}
-	Value* slot = nodeIndex == HASH_STORE_DECLINED ? nullptr : newKeyAtHome(body, home, key);
-	if (!slot) {
-		auto recovery = LuaAllocationRecovery::CurrentOrFresh;
-		do {
-			recovery = m_heap->recoverAllocation(recovery, valueTable(m_address), key, value);
-			slot = newKey(m_heap, m_address, key);
-		} while (!slot);
-	}
+	Value* slot = newKeyAtHome(body, home, key, value);
 	*slot = value;
 	m_memory->recordPrivateValueWrite(slot);
 	if (valueIsInteger(key) && valuePayload(key) - 1u < arrayCapacity()) return -1;

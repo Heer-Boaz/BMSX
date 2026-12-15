@@ -105,9 +105,17 @@
 |// Retain the canonical key in CARG2:CARG4 for lj_tab_newkey.
 |  uxtb RB, INS
 |  cmp RB, #op_call
-|  cmpne RB, #get_index
+|  bne >1
+|  ubfx CARG1, INS, #8, #7
+|  ldr CARG1, [BASE, CARG1, lsl #3]
+|  cmp CARG1, #rawset_builtin
+|  beq ->insert_key
+|  b >2
+|1:
+|  cmp RB, #get_index
 |  cmpne RB, #get_immediate
 |  bne ->insert_key
+|2:
 |  mov CARG3, #0
 |  mov CARG4, #0
 |  b ->hash_access

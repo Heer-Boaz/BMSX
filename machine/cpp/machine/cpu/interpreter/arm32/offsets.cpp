@@ -116,6 +116,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(name_float, machineString(MachineString::TypeFloat));
 	EQU(op_call, static_cast<int>(Bc::CALL));
 	EQU(meta_key, METATABLE_KEY);
+	EQU(rawset_builtin, static_cast<int>(BuiltinFunctionId::RawSet));
 	EQU(rawget_builtin, static_cast<int>(BuiltinFunctionId::RawGet));
 	EQU(next_builtin, static_cast<int>(BuiltinFunctionId::Next));
 	EQU(get_index, u8(Bc::GETT));
@@ -125,7 +126,6 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(set_index_k, u8(Bc::SETTK));
 	EQU(set_immediate_k, u8(Bc::SETIK));
 	EQU(hash_unprobed, ~TABLE_HASH_UNPROBED);
-	EQU(hash_declined, ~TableRecord::HASH_STORE_DECLINED);
 	EQU(hash_rot, 32 - TABLE_HASH_ROTATE);
 	EQU(hash_shift, TABLE_HASH_SHIFT);
 	EQU(ref_rot1, 32 - TABLE_REF_ROT1);

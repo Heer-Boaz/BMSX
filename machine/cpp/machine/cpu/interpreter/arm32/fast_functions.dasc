@@ -115,7 +115,7 @@
 |  ldr BASE, [LREG, #run_base]
 |  ldr INS, [PC, #-4]
 |  mov CARG2, #tag_string
-|  b ->fff_resstr
+|  b ->fff_resgc
 |
 |// ff_string_sub / lib_string.c string_byte. The end defaults to
 |// -1 for sub, to the unadjusted start for byte.
@@ -338,7 +338,7 @@
 |  ins_next_reg
 |.endif
 |.endmacro
-|->fff_resstr:
+|->fff_resgc:
 |  fff_res1 1
 |->restv:
 |  fff_res1 0
