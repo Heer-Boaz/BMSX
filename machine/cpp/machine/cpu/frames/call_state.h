@@ -206,6 +206,15 @@ struct CallResultPlacement {
 	constexpr bool open() const { return word == 0u; }
 };
 
+// Control words shared by a published detached activation and lj_meta.c
+// mmcall's unlinked function. The interpreter supplies the return PC.
+inline void writeFrameControl(ValueSpan& stack, size_t slot, i32 caller, CallResultPlacement result, i32 multres) {
+	stack.set(slot - FrameControlSlot::CallerBase, valueInteger(caller));
+	stack.set(slot - FrameControlSlot::ReceiverBase, valueInteger(result.base));
+	stack.set(slot - FrameControlSlot::ReceiverWord, valueInteger(static_cast<i32>(result.countWord())));
+	stack.set(slot - FrameControlSlot::EntryMultres, valueInteger(multres));
+}
+
 // A host view of one activation: its register window and the translation
 // state of its function. A thread owns two (thread.h): the running frame,
 // the counterpart of the interpreter registers BASE, KBASE and PC in LuaJIT's

@@ -31,6 +31,8 @@
 |  mov CARG3, INS
 |  save_vm
 |  bl extern meta_cat
+|  cmp CRET1, #0
+|  bne ->vmeta_binop
 |  ldr RB, [DISPATCH, #run_next]
 |  cmp RB, #0
 |  beq ->vm_resume
@@ -126,6 +128,30 @@
 |  addne RA, RA, #16
 |  b ->link_frame
 |
+|// vm_arm.dasc vmeta_binop. mmcall left [cont][func][a][b] at
+|// BASE + framesize. Install the return PC, then use the same
+|// IFUNCF/IFUNCV entry as CALL. A consumed SAVE_PC is a runtime entry.
+|->vmeta_newindex:
+|  mov CARG4, #4                   // func(t, k, v)
+|  b >1
+|->vmeta_binop:
+|  mov CARG4, #3                   // func(a, b)
+|1:
+|  ldr RB, [DISPATCH, #run_next]
+|  cmp RB, #0
+|  beq ->vm_resume
+|  ldr RC, [DISPATCH, #run_capacity]
+|  ldr CARG3, [DISPATCH, #run_methodCode]
+|  add RC, BASE, RC, lsl #3
+|  add RC, RC, #frame_control_bytes
+|  ldr RB, [CARG3, #code_flags]
+|  add BASE, RC, #8
+|  ldr CARG1, [RC, #4]
+|  tst RB, #vararg
+|  addne BASE, BASE, CARG4, lsl #3
+|  orr CARG1, CARG1, #(frame_cont * 256)
+|  b ->link_pc
+|
 |// vm_arm.dasc vmeta_call. Keep the caller's BASE until lj_meta_call
 |// has inserted the receiver(s). BLua32 may relocate the argument window.
 |->vmeta_call:
@@ -201,10 +227,11 @@
 |  ldr CARG1, [RC, #4]
 |->link_frame:
 |// The link stores A in bits 10..17. RA already holds A << 3.
+|  orr CARG1, CARG1, RA, lsl #7
+|->link_pc:
 |  ldr RB, [DISPATCH, #run_code]
 |  ldr RB, [RB, #code_words]
 |  sub CARG2, PC, RB
-|  orr CARG1, CARG1, RA, lsl #7
 |  orr CARG1, CARG1, CARG2, lsl #16
 |  str CARG1, [RC, #4]
 |  ldr RA, [CARG3, #code_params]

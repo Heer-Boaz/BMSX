@@ -1410,17 +1410,6 @@ u32 CPU::callerResumeIndex() {
 	return code.index(caller->pc());
 }
 
-// A detached activation's link and the slots below it (FRAME_TYPE_DETACHED).
-void CPU::writeDetachedFrameSlots(size_t slot, Value function, CallResultPlacement result, u32 flags) {
-	auto& stack = m_activeThread->stack;
-	const CallFrame* caller = m_activeThread->currentFrame;
-	stack.set(slot - FrameControlSlot::CallerBase, valueInteger(caller ? caller->stackBase() : 0));
-	stack.set(slot - FrameControlSlot::ReceiverBase, valueInteger(result.base));
-	stack.set(slot - FrameControlSlot::ReceiverWord, valueInteger(static_cast<i32>(result.countWord())));
-	stack.set(slot - FrameControlSlot::EntryMultres, valueInteger(m_activeThread->multres()));
-	stack.set(slot, frameDetachedSlotValue(function, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u), callerResumeIndex()));
-}
-
 // The MULTRES a detached activation interrupted is put back when it is left.
 // A protected target on a callee register saved none (FRAME_TYPE_PROTECTED).
 void CPU::restoreEntryMultres(const Value* slot) {
@@ -1475,7 +1464,10 @@ ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResu
 	m_activeThread->reserveFrame(placement.stackEnd(), function);
 	// The link reads the caller's base and position from the running view,
 	// which the callee's window then takes over in place.
-	writeDetachedFrameSlots(placement.argumentBase - 1, function, result, flags);
+	const u32 slot = placement.argumentBase - 1;
+	auto& stack = m_activeThread->stack;
+	writeFrameControl(stack, slot, m_activeThread->base(), result, m_activeThread->multres());
+	stack.set(slot, frameDetachedSlotValue(function, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u), callerResumeIndex()));
 	frame->executionImage = image;
 	frame->code = code;
 	frame->bindWindow(placement.stackBase, placement.capacity);

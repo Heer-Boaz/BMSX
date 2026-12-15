@@ -356,7 +356,6 @@ private:
 	FrameCursor activeFrame(int frameIndex) const;
 	CallFrame* publishCaller(CallFrame& frame, Value link);
 	void leaveFrame(Thread& thread);
-	void writeDetachedFrameSlots(size_t slot, Value function, CallResultPlacement result, u32 flags);
 	void restoreEntryMultres(const Value* linkSlot);
 	// `function` is a Closure or a RomFunction.
 	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection = nullptr);

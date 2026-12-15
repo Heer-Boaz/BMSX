@@ -39,9 +39,12 @@ struct ScalarWindow {
 	const Value* stackEnd;
 	u32 history;
 
+	// lj_meta.c mmcall: a prepared method enters through vmeta_binop.
+	PreparedCode* methodCode;
 	const u32* next;
 	int remaining;
 	Value tmpkey;
+	bool mmcall(CallResultPlacement result, Value method, std::span<const Value> args);
 	static u32 metaCall(ScalarWindow& window, u32 word);
 	static u32 growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver);
 	void bindThread(Thread& active);

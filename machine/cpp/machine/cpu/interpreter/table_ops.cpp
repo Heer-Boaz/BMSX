@@ -52,11 +52,38 @@ void CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 	else if (runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source)) finishConcatReturns();
 }
 
+#ifdef BMSX_ARM32_DISPATCH
+// lj_meta.c mmcall. Prepare [cont][func][a][b] (and [v] for __newindex)
+// above the caller. No allocation between here and vmeta_binop linking
+// the frame. A published caller or pending cont_cat belongs to the runtime.
+bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<const Value> args) {
+	if (!next || runStart || !valueTagIsLuaFunction(valueTag(method))) return false;
+	const u32 record = functionPrototype(cpu->m_memory, valueTag(method), valuePayload(method));
+	methodCode = cpu->executionImageForDomain(romFunctionDomain(record))->romFunctions.preparedFor(record);
+	if (!methodCode) return false;
+
+	Value* top = regs.slots() + regs.size();
+	const bool vararg = methodCode->entry.flags & BLUA32_FUNCTION_VARARG;
+	const size_t needed = FRAME_DETACHED_SLOTS + 1 + methodCode->capacity + (vararg ? args.size() + 1 : 0);
+	if (needed > static_cast<size_t>(stackEnd - top)) return false;
+
+	// The entire stack is admitted for this rewind epoch. A fixed callee
+	// need not have space for arguments it does not receive.
+	ValueSpan frame(top, needed);
+	writeFrameControl(frame, FRAME_DETACHED_SLOTS, regs.slots() - thread->stack.slots(), result, thread->multres());
+	top[FRAME_DETACHED_SLOTS] = method;
+	const size_t count = vararg ? args.size() : std::min<size_t>(methodCode->entry.numParams, args.size());
+	for (size_t i = 0; i < count; ++i) top[FRAME_DETACHED_SLOTS + 1 + i] = args[i];
+	return true;
+}
+#endif
+
 bool CPU::invokeImplicit(CallResultPlacement placement, Value method, std::span<const Value> args) {
 #ifdef BMSX_ARM32_DISPATCH
-	// Like lj_meta.c mmcall: a real method needs its caller's published
-	// BASE and PC. A primitive result never reaches this point.
-	if (m_armWindow) fixArmStack();
+	if (m_armWindow) {
+		if (m_armWindow->mmcall(placement, method, args)) return false;
+		fixArmStack();
+	}
 #endif
 	auto& frame = *m_activeThread->currentFrame;
 	auto roots = acquireLocalRoots();

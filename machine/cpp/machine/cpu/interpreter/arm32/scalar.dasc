@@ -514,6 +514,8 @@
 |  sub CARG2, DISPATCH, #(0 - run_regs)
 |  save_vm
 |  bl extern meta_arith
+|  cmp CRET1, #0
+|  bne ->vmeta_binop
 |  resume_vm
 |
 |->vmeta_len:
@@ -525,4 +527,6 @@
 |  sub BUDGET, BUDGET, #cost_LEN
 |  save_vm
 |  bl extern meta_len
+|  cmp CRET1, #0
+|  bne ->vmeta_binop
 |  resume_vm

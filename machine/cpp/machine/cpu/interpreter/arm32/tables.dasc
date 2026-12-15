@@ -231,7 +231,7 @@
 |  sub BUDGET, BUDGET, #cost_GETT
 |  save_vm
 |  bl extern call_index
-|  b ->vm_resume
+|  b ->vmeta_binop
 |
 |.code_op
 |// Static tables have no metatable. Values and nodes follow the
@@ -524,6 +524,8 @@
 |  sub BUDGET, BUDGET, #cost_SETT
 |  save_vm
 |  bl extern meta_tset
+|  cmp CRET1, #0
+|  bne ->vmeta_newindex
 |  resume_vm
 |
 |.code_op

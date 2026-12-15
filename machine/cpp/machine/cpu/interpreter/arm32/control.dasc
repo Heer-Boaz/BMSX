@@ -161,7 +161,7 @@
 |  save_vm
 |  bl extern meta_comp
 |  cmp CRET1, #1
-|  bhi ->vm_resume
+|  bhi ->vmeta_binop
 |  beq >1
 |  add CARG1, PC, #4
 |  branch_next 0, 0

@@ -1294,13 +1294,13 @@ export class CPU implements MappedPageInvalidator {
 			const slots = fromFrame ? args.thread.stackRegisters : args;
 			if (!shared || vararg) slots.copyRangeTo(frame.registers, 0, first, copied, numParams - copied);
 			else frame.registers.clear(numParams - copied, copied);
-			if (shared && vararg) thread.stackRegisters.clear(copied, argumentBase);
-			else if (extras !== 0) slots.copyRangeTo(thread.stackRegisters, varargBase, first + numParams, extras);
+			if (!shared && extras !== 0) slots.copyRangeTo(thread.stackRegisters, varargBase, first + numParams, extras);
 		} else {
 			for (let i = 0; i < copied; ++i) frame.registers.set(i, args[i]);
 			frame.registers.clear(numParams - copied, copied);
 			for (let i = 0; i < extras; ++i) thread.stackRegisters.set(varargBase + i, args[numParams + i]);
 		}
+		if (vararg) thread.stackRegisters.clear(copied, argumentBase);
 		// The link belongs to the slot below the arguments; a variadic window has a second
 		// slot directly below it with the distance down to that one (LuaJIT BC_IFUNCV).
 		if (shared) {
@@ -1309,7 +1309,7 @@ export class CPU implements MappedPageInvalidator {
 			thread.stackRegisters.setEncoded(argumentBase - 1, link, word);
 		} else {
 			// A detached activation: its receiver and the MULTRES it interrupts lie below its
-			// frame slot, its kind in the link (C++ CPU::writeDetachedFrameSlots).
+			// frame slot, its kind in the link (C++ writeFrameControl).
 			const slots = thread.stackRegisters, slot = argumentBase - 1;
 			slots.setInteger(slot - FRAME_SLOT_CALLER_BASE, callerBase);
 			slots.setInteger(slot - FRAME_SLOT_RECEIVER_BASE, receiverBase);

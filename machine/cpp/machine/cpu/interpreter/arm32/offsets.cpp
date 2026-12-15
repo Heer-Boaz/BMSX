@@ -39,7 +39,7 @@ void ScalarWindow::emitOffsets() {
 #define FIELD(name) EQU(run_##name, WINDOW(name))
 	EQU(run_capacity, WINDOW(regs) + int(ValueSpan::sizeOffset()));
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
-	FIELD(code); FIELD(next); FIELD(remaining); FIELD(tmpkey);
+	FIELD(code); FIELD(methodCode); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings); FIELD(lookup);
 	static_assert(offsetof(TableLookupResult, value) == 0);
 	EQU(lookup_status, WINDOW(lookup) + int(offsetof(TableLookupResult, status)));
@@ -186,6 +186,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(tag_closure, static_cast<int>(ValueTag::Closure));
 	EQU(closure_proto, CLOSURE_PROTOTYPE_ADDRESS);
 	EQU(frame_detached, FRAME_TYPE_DETACHED);
+	EQU(frame_control_bytes, FRAME_DETACHED_SLOTS * sizeof(Value));
 	EQU(frame_cont, (FRAME_TYPE_DETACHED | (FRAME_IMPLICIT_RESULT << FRAME_LINK_SLOT_SHIFT)) >> FRAME_LINK_SHIFT);
 	EQU(receiver_base, FrameControlSlot::ReceiverBase * sizeof(Value));
 	EQU(receiver_word, FrameControlSlot::ReceiverWord * sizeof(Value));
