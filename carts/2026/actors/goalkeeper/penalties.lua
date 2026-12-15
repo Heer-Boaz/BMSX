@@ -1,6 +1,7 @@
 local random<const> = require('game/random')
 local rules<const> = require('rules/penalty_kick')
 local kit<const> = require('content/goalkeeper_poses')
+local motion<const> = require('content/penalty_kick')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
 local reaction<const>: *u8 = rules.reaction_ticks
@@ -11,12 +12,13 @@ local cpu_directions<const>: *u8 = rules.cpu_directions
 rodata lateral_speed: word[] = {0x2bc51c,0,0x276499}
 rodata lift: word[] = {0x23c71c,0x396666,0x3e6666}
 local low<const>,high_centre<const>,high_corner<const> = 0,1,2
+local low_takeoff<const> = 16
 local prepare<const> = function(goalkeeper,controller)
 	local stance=goalkeeper.penalty
 	if not stance then stance={};goalkeeper.penalty=stance end
 	stance.controller=controller
 	stance.x,stance.z=0x200<<16,0
-	stance.dive_direction=-1
+	stance.dive_direction,stance.takeoff=-1,0
 	stance.landed_at,stance.saved,stance.wrong_side=false,false,false
 end
 
@@ -43,7 +45,7 @@ local commit<const> = function(stance,kick,ball,direction,trajectory,reaction_ti
 		stance.takeoff=8
 		stance.strip=stance.velocity_x<0 and kit.penalty_high_right or kit.penalty_high_left
 	else
-		stance.takeoff=16
+		stance.takeoff=low_takeoff
 		stance.strip=stance.velocity_x<0 and kit.penalty_low_right or kit.penalty_low_left
 	end
 end
@@ -51,6 +53,8 @@ end
 local defend<const> = function(goalkeeper,match,kick,tick)
 	local stance<const> = goalkeeper.penalty
 	if stance.dive_direction<0 then
+		-- 1887e: the keeper sways independently of the end of the run.
+		stance.sprite=motion.keeper_pose(motion.contact+kick.flight_age)
 		local trajectory<const> = kick.target==rules.high_centre and high_centre or (kick.target>rules.high_centre and high_corner or low)
 		local reaction_ticks<const> = reaction[kick.target]
 		if kick.flight_age<reaction_ticks then return end
@@ -73,25 +77,39 @@ local defend<const> = function(goalkeeper,match,kick,tick)
 	if stance.takeoff==0 then
 		if stance.saved then
 			stance.sprite=age-stance.caught_at<8 and kit.penalty_catch or kit.penalty_catch_hold
-		end
+		else stance.sprite=kit.penalty_ready end
 		return
 	end
 	if age<stance.takeoff then
 		stance.sprite=stance.strip+(age*2>=stance.takeoff and 1 or 0)
 		return
 	end
-	if not stance.landed_at then
-		stance.x=stance.x+stance.velocity_x
-		stance.z=stance.z+stance.vertical_speed
-		stance.vertical_speed=stance.vertical_speed-stance.gravity
-		if stance.z<=0 then stance.z=0;stance.landed_at=age end
+	-- 18ab0 / 18bac / 18c5e: all three strips advance at turn 16.
+	-- Low dives also roll at 8, standing jumps recover at 32.
+	if stance.landed_at then
+		local elapsed<const> = age-stance.landed_at
+		if elapsed==16 or (elapsed==8 and stance.takeoff==low_takeoff)
+			or (elapsed==32 and stance.dive_direction==rules.stand_centre) then
+			stance.sprite=stance.sprite+1
+		end
+		return
 	end
-	if stance.dive_direction==rules.stand_centre then
-		stance.sprite=stance.landed_at and kit.penalty_landed or kit.penalty_jump
-	elseif stance.landed_at then
-		stance.sprite=stance.strip+(age-stance.landed_at<16 and 4 or 5)
+	local rising<const> = stance.vertical_speed>0
+	stance.x=stance.x+stance.velocity_x
+	stance.z=stance.z+stance.vertical_speed
+	stance.vertical_speed=stance.vertical_speed-stance.gravity
+	-- 18a6a: only the low strip halves lateral travel after the
+	-- final rising sample. 18e44 tests the integer height word.
+	if stance.takeoff==low_takeoff and rising and stance.vertical_speed<=0 then
+		stance.velocity_x=stance.velocity_x//2
+	end
+	if stance.z<0x10000 then
+		stance.z,stance.landed_at=0,age
+		stance.sprite=stance.strip+(stance.dive_direction==rules.stand_centre and 3 or 4)
+	elseif stance.dive_direction==rules.stand_centre then
+		stance.sprite=kit.penalty_jump
 	else
-		stance.sprite=stance.strip+(stance.vertical_speed>0 and 2 or 3)
+		stance.sprite=stance.strip+(rising and 2 or 3)
 	end
 end
 

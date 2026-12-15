@@ -6,13 +6,17 @@ local ready<const> = 0x1550
 -- 18676 starts the taker at the beginning of the 24-turn half-cycle.
 -- 18876 enters the keeper loop with D7=0: its last turn, not its first.
 rodata sway: u8[] = {0,1,2,2,1,0}
+local contact<const> = 33
+local keeper_pose<const> = function(frame)
+	return keeper.penalty_ready+sway[((frame+23)%48)>>3]
+end
 local stance<const> = {
 	phase='physical',clock_source=clock.manual,playback_mode='loop',
 	frames=timeline.range(48),
 	apply=function(match,frame)
 		local kick<const> = match.shootout
 		kick.shooter_pose=ready+sway[frame>>3]
-		kick.goalkeeper.penalty.sprite=keeper.penalty_ready+sway[((frame+23)%48)>>3]
+		kick.goalkeeper.penalty.sprite=keeper_pose(frame)
 	end,
 }
 
@@ -23,14 +27,13 @@ local run<const> = {
 		{value=4,hold=4},{value=5,hold=4},{value=6,hold=4},{value=7,hold=4},
 		{value=8,hold=4},{value=9,hold=4},{value=10,hold=30},{value=11,hold=8},{value=12},
 	}),
-	tracks={{kind='event',keys={{frame=33,event='penalty_contact',direction='forward'}}}},
+	tracks={{kind='event',keys={{frame=contact,event='penalty_contact',direction='forward'}}}},
 	apply=function(match,pose,_,evaluation)
 		local kick<const> = match.shootout
 		kick.shooter_pose=ready+pose
-		local stance<const> = kick.goalkeeper.penalty
-		if stance.dive_direction<0 then
-			stance.sprite=keeper.penalty_ready+sway[((evaluation.frame+23)%48)>>3]
+		if evaluation.frame<contact then
+			kick.goalkeeper.penalty.sprite=keeper_pose(evaluation.frame)
 		end
 	end,
 }
-return {stance=stance,run=run}
+return {stance=stance,run=run,keeper_pose=keeper_pose,contact=contact}

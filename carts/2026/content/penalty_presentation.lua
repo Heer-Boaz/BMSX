@@ -2,6 +2,7 @@ local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local camera<const> = require('video/camera')
 local portrait<const> = require('game/captain_portrait')
+local keeper<const> = require('content/goalkeeper_poses')
 local rules<const> = require('rules/penalty_kick')
 local reaction<const>: *u8 = rules.reaction_ticks
 local publish_zoom<const> = require('content/goal_presentation').publish_zoom
@@ -120,6 +121,15 @@ local goal<const> = {
 	}}},
 	apply=function(match, frame)
 		if frame>=61 and frame<=193 then publish_zoom(match.score,frame-61) end
+		-- 189b8: a standing keeper sinks to the ground as the net
+		-- releases. A keeper already in flight completes the dive.
+		local age<const> = frame-61
+		if age>=0 and age<=48 and age&7==0 then
+			local stance<const> = match.shootout.goalkeeper.penalty
+			if stance.takeoff==0 then
+				stance.sprite=keeper.penalty_conceded+(age>>3)
+			end
+		end
 		react(match,frame-121,0x155d,match.shootout.side)
 	end,
 }

@@ -146,12 +146,14 @@ local follow_through<const> = function(match)
 	local kick<const> = match.shootout
 	-- Finish the follow-through and keeper landing even after a save.
 	if kick.motion.playing then match.timelines:advance('penalty_motion') end
-	local tick<const> = (match.field_clock+match.tick)&65535
-	kick.goalkeeper:defend_penalty(match,kick,tick)
 	match.timelines:advance('penalty_scene')
-	if kick.resolved==scored and kick.net==resting_net then
-		match.ball:advance(tick)
+	local tick<const> = (match.field_clock+match.tick)&65535
+	local released<const> = kick.resolved==scored and kick.net==resting_net
+	local stance<const> = kick.goalkeeper.penalty
+	if not released or stance.takeoff~=0 then
+		kick.goalkeeper:defend_penalty(match,kick,tick)
 	end
+	if released then match.ball:advance(tick) end
 	clips.follow_shot(match,kick)
 	kick.flight_age=kick.flight_age+1
 end

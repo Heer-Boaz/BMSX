@@ -102,6 +102,24 @@ local route<const> = function(played,wrong_way)
 			elseif tick==0x3016 then assert(captains[captain.portrait]==assets.image_captain_0_loss_2_addr)
 			end
 		end
+		-- 18d50: landing positions include the fractional word of D2.
+		local keeper<const> = p.goalkeeper.penalty
+		if played then
+			if tick==0x2efc then assert(keeper.sprite==0x1581 and keeper.x==0x4760000)
+			elseif tick==0x30e7 then assert(keeper.sprite==0x157f)
+			elseif tick==0x30e8 then assert(keeper.sprite==0x1580)
+			elseif tick==0x30fa then assert(keeper.sprite==0x1581 and keeper.x==0x6b3ac82)
+			elseif tick==0x3102 then assert(keeper.sprite==0x1582)
+			elseif tick==0x310a then assert(keeper.sprite==0x1583)
+			elseif tick==0x3455 then assert(keeper.sprite==0x1571 and keeper.x==0x713f7b9)
+			elseif tick==0x3465 then assert(keeper.sprite==0x1572) end
+		elseif not wrong_way then
+			if tick==0x31c5 then assert(keeper.sprite==0x1565)
+			elseif tick==0x31dd then assert(keeper.sprite==0x1563)
+			elseif tick>=0x31ed and tick<=0x3220 then
+				assert(keeper.sprite==0x158f+((tick-0x31ed)>>3))
+			end
+		end
 		-- 19068 / 187f8: a save holds on the human keeper. A miss
 		-- against the CPU returns to the taker after thirty turns.
 		if played then
