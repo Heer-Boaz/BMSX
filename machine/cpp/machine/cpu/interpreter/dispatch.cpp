@@ -310,7 +310,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #ifdef BMSX_ARM32_DISPATCH
 	constexpr bool PortableTransfers = false;
 	// An observed word enters the full handler, not the continuation
-	// of a native probe. Only string stores carry a node index in r10.
+	// of a native probe. Hash stores carry their node index in r10.
 #define ARM_HANDOFF (!Instrumented && !SCALAR_EXIT_REQUESTED)
 #else
 	constexpr bool PortableTransfers = !Instrumented;

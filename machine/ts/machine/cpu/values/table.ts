@@ -21,7 +21,7 @@ import type { ValueSlots, ValueWriteTarget } from './value_slots';
 const TABLE_HASH_NEXT_END = -1;
 export const MM_INDEX = 1 << 0, MM_NEW_INDEX = 1 << 1, MM_EQUAL = 1 << 4, MM_LENGTH = 1 << 5;
 const TABLE_MAX_ARRAY_INDEX = 0x7fffffff;
-// A fixed-string Store carries an unprobed, absent (-1), or matched hash node,
+// A hash store carries an unprobed, absent (-1), or matched hash node,
 // including a matched tombstone.
 export const TABLE_HASH_UNPROBED = -2;
 export const HASH_STORE_DECLINED = -3;
@@ -210,22 +210,6 @@ export class TableRecords {
 		if (index < 0) return valueNil();
 		return this.readValue(words + index * HASH_NODE_BYTES);
 	}
-	// No new node, allocation, method call or frame publication on this path.
-	public tryAssignIdentity(record: number, key: Value, value: Value): boolean {
-		const index = this.findNodeIndex(record, key);
-		if (index < 0) return isNil(value) && this.fastMetatable(record, MM_NEW_INDEX) === 0;
-		const node = this.hashAddress(record) + (index * HASH_NODE_BYTES), memory = this.heap.memory;
-		const absent = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG) === ValueTag.Nil;
-		if (absent && this.fastMetatable(record, MM_NEW_INDEX) !== 0) return false;
-		const tag = valueTag(value);
-		if (tag !== ValueTag.Nil) {
-			const word = valuePayload(value);
-			this.heap.writeTableAssignment(record, tag, word, absent ? key : undefined);
-			memory.writeRamRecordWord(node + HASH_NODE_VALUE_WORD, word);
-		}
-		memory.writeRamRecordByte(node + HASH_NODE_VALUE_TAG, tag);
-		return true;
-	}
 	private arrayValue(record: number, slot: number): Value {
 		return this.readValue(this.arrayAddress(record) + slot * VALUE_BYTES);
 	}
@@ -244,25 +228,6 @@ export class TableRecords {
 		const value = this.getInteger(record, index);
 		target.setEncoded(destination, valueTag(value), valuePayload(value));
 	}
-	public loadIntegerArrayKey(record: number, index: number, target: ValueWriteTarget, destination: number): boolean {
-		const slot = this.integerArrayIndex(index), array = this.arrayCapacity(record);
-		if (slot < 0 || slot >= array) return false;
-		const memory = this.heap.memory, words = this.arrayAddress(record);
-		const tags = words + VALUE_TAG_OFFSET;
-		const tag = memory.readRamRecordByte(tags + slot * VALUE_BYTES);
-		if (tag === ValueTag.Nil && this.fastMetatable(record, MM_INDEX) !== 0) return false;
-		target.setEncoded(destination, tag, memory.readRamRecordWord(words + slot * VALUE_BYTES)); return true;
-	}
-	public storeIntegerArrayKey(record: number, index: number, tag: ValueTag, word: number): boolean {
-		const slot = this.integerArrayIndex(index), array = this.arrayCapacity(record);
-		if (slot < 0 || slot >= array) return false;
-		const words = this.arrayAddress(record), tags = words + VALUE_TAG_OFFSET;
-		if (this.heap.memory.readRamRecordByte(tags + slot * VALUE_BYTES) === ValueTag.Nil
-			&& this.fastMetatable(record, MM_NEW_INDEX)) return false;
-		this.heap.writeTableAssignment(record, tag, word);
-		this.heap.memory.writeRamRecordPair(words + slot * VALUE_BYTES, word, tag);
-		return true;
-	}
 	public setInteger(record: number, index: number, value: Value): void { this.set(record, valueInteger(index), value); }
 	public storeInteger(record: number, index: number, tag: ValueTag, word: number): void { this.set(record, valueInteger(index), valueFromTag(tag, word)); }
 	// A byte offset in this table's current RAM vector, never a site prediction.
@@ -273,23 +238,36 @@ export class TableRecords {
 		const slot = this.probeHash(string, hashCanonicalTableKey(string) & (hash - 1), nodes);
 		return slot < 0 ? 0 : nodes + (slot * HASH_NODE_BYTES);
 	}
-	public tryOverwriteString(record: number, key: StringId, value: Value, result: TableLookupResult): boolean {
-		const hash = this.hashSize(record);
-		if (!hash) { result.slot = -1; return false; }
-		const nodes = this.hashAddress(record) & RAM_RECORD_WORD_MASK, string = valueString(key);
-		const slot = this.probeHash(string, hashCanonicalTableKey(string) & (hash - 1), nodes);
-		if (slot < 0) { result.slot = slot; return false; }
+	// lj_tab_set: only a missing mapping needs __newindex. Keep the
+	// physical node across a runtime handoff, never across a guest call.
+	public tryAssign(record: number, rawKey: Value, value: Value, result: TableLookupResult): boolean {
+		const key = canonicalTableKey(rawKey);
+		if (isNil(key) || valueIsNaN(key)) { result.slot = TABLE_HASH_UNPROBED; return false; }
+		const index = this.getArrayIndex(key);
+		if (index >= 0 && index < this.arrayCapacity(record)) {
+			const address = this.arrayAddress(record) + index * VALUE_BYTES, memory = this.heap.memory;
+			if (memory.readRamRecordByte(address + VALUE_TAG_OFFSET) === ValueTag.Nil && this.fastMetatable(record, MM_NEW_INDEX)) {
+				result.slot = TABLE_HASH_UNPROBED; return false;
+			}
+			const tag = valueTag(value), word = valuePayload(value);
+			this.heap.writeTableAssignment(record, tag, word);
+			memory.writeRamRecordPair(address, word, tag);
+			return true;
+		}
+		const hash = this.hashSize(record), nodes = this.hashAddress(record) & RAM_RECORD_WORD_MASK;
+		const slot = hash ? this.probeHash(key, hashCanonicalTableKey(key) & (hash - 1), nodes) : -1;
+		if (slot < 0) { result.slot = slot; return isNil(value) && !this.fastMetatable(record, MM_NEW_INDEX); }
 		const node = nodes + (slot * HASH_NODE_BYTES);
 		if (this.heap.memory.ramData()[node + HASH_NODE_VALUE_TAG] !== ValueTag.Nil) {
 			if (isNil(value)) this.markHashNodeDead(node);
 			else this.overwriteNode(record, node, value);
 		} else {
 			if (this.fastMetatable(record, MM_NEW_INDEX)) { result.slot = slot; return false; }
-			if (!isNil(value)) this.reviveNode(record, node, string, value);
+			if (!isNil(value)) this.reviveNode(record, node, key, value);
 		}
 		return true;
 	}
-	// The key becomes a live edge again: barrier both, as tryAssignIdentity does.
+	// A revived key becomes a live edge again, even for a scalar value.
 	private reviveNode(record: number, node: number, key: Value, value: Value): void {
 		this.overwriteNode(record, node, value, key);
 		this.invalidateMetamethod(record, key);
@@ -393,11 +371,9 @@ export class TableRecords {
 		}
 		result.status = TableLookupStatus.ChainExhausted;
 	}
-	public resolveAssignment(receiver: Value, rawKey: Value, result: TableLookupResult, fixedString = false, ownSlot = TABLE_HASH_UNPROBED): void {
-		fixedString ||= valueTag(rawKey) === ValueTag.String;
-		const validKey = fixedString || (!isNil(rawKey) && !valueIsNaN(rawKey));
-		const key = fixedString ? rawKey : canonicalTableKey(rawKey);
-		const arrayIndex = fixedString ? -1 : this.getArrayIndex(key);
+	public resolveAssignment(receiver: Value, rawKey: Value, result: TableLookupResult, ownSlot = TABLE_HASH_UNPROBED): void {
+		const key = canonicalTableKey(rawKey);
+		const validKey = !isNil(key) && !valueIsNaN(key), arrayIndex = this.getArrayIndex(key);
 		for (let depth = 0;; ++depth) {
 			if (valueTag(receiver) !== ValueTag.Table) {
 				if (valueTag(receiver) === ValueTag.RomTable) throw new LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
@@ -409,30 +385,32 @@ export class TableRecords {
 				result.receiver = record; result.slot = ownSlot;
 				result.status = TableLookupStatus.Store; return;
 			}
-			let slot = TABLE_HASH_UNPROBED, present = false;
-			if (fixedString) {
-				const hash = this.hashSize(record);
-				slot = -1;
-				if (hash !== 0) {
-					const words = this.hashAddress(record);
-					slot = ownSlot === TABLE_HASH_UNPROBED ? this.probeHash(key, hashCanonicalTableKey(key) & (hash - 1), words) : ownSlot;
-					present = slot >= 0 && this.heap.memory.readRamRecordByte(words + slot * HASH_NODE_BYTES + HASH_NODE_VALUE_TAG) !== ValueTag.Nil;
+			if (validKey) {
+				let present: boolean;
+				if (arrayIndex >= 0 && arrayIndex < this.arrayCapacity(record)) present = !isNil(this.arrayValue(record, arrayIndex));
+				else {
+					if (ownSlot === TABLE_HASH_UNPROBED) ownSlot = this.findNodeIndex(record, key);
+					present = ownSlot >= 0 && this.heap.memory.readRamRecordByte(this.hashAddress(record) + ownSlot * HASH_NODE_BYTES + HASH_NODE_VALUE_TAG) !== ValueTag.Nil;
 				}
-			} else if (validKey) present = !isNil(this.getCanonical(record, key, arrayIndex));
-			if (!present && depth === TABLE_INDEX_CHAIN_LIMIT) break;
-			const method = present ? valueNil() : this.cacheMetamethod(meta, NEW_INDEX_KEY, MM_NEW_INDEX);
+				if (present) {
+					result.receiver = record; result.slot = ownSlot;
+					result.status = TableLookupStatus.Store; return;
+				}
+			}
+			if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
+			const method = this.cacheMetamethod(meta, NEW_INDEX_KEY, MM_NEW_INDEX);
 			const tag = valueTag(method);
 			if (tag === ValueTag.Nil || valueTagIsFunction(tag)) {
 				result.receiver = record; result.value = method;
 				result.status = tag === ValueTag.Nil ? TableLookupStatus.Store : TableLookupStatus.Invoke;
-				result.slot = tag === ValueTag.Nil ? slot : -1;
+				result.slot = tag === ValueTag.Nil ? ownSlot : -1;
 				return;
 			}
 			receiver = method; ownSlot = TABLE_HASH_UNPROBED;
 		}
 		result.slot = -1; result.status = TableLookupStatus.ChainExhausted;
 	}
-	public set(record: number, rawKey: Value, value: Value): void {
+	public set(record: number, rawKey: Value, value: Value, resolved = TABLE_HASH_UNPROBED): void {
 		if (isNil(rawKey)) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NIL);
 		if (valueIsNaN(rawKey)) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NAN);
 		const key = canonicalTableKey(rawKey);
@@ -445,7 +423,7 @@ export class TableRecords {
 			this.heap.memory.writeRamRecordPair(words + slot * VALUE_BYTES, word, tag);
 			return;
 		}
-		this.setHash(record, key, value);
+		this.setHash(record, key, value, resolved);
 	}
 	private setHash(record: number, key: Value, value: Value, resolved = TABLE_HASH_UNPROBED): number {
 		const tag = valueTag(value), word = valuePayload(value);
@@ -498,10 +476,6 @@ export class TableRecords {
 		this.set(record, valueFromTag(keyTag, keyWord), valueFromTag(tag, word));
 	}
 	public setStringKey(record: number, key: StringId, value: Value): void { this.setHash(record, valueString(key), value); }
-	public storeStringKey(record: number, key: StringId, tag: ValueTag, word: number,
-		resolved = TABLE_HASH_UNPROBED): number {
-		return this.setHash(record, valueString(key), valueFromTag(tag, word), resolved);
-	}
 	private findFreeIndex(record: number, words: number): number {
 		const memory = this.heap.memory;
 		for (let index = this.hashFree(record); index >= 0; --index) {

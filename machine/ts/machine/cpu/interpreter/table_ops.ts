@@ -10,9 +10,8 @@ import type { BuiltinResults } from '../builtins/builtin_values';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import { DISCARD_CALL_RESULT, type CallFrame, SINGLE_CALL_RESULT } from '../frames/call_state';
-import type { StringId } from '../values/string_pool';
 import { MM_LENGTH, TableRecords, TableHeader, type TableTemplate, TableLookupStatus, type TableLookupResult } from '../values/table';
-import { valueTable, valueNil, valueString, isNil } from '../values/value';
+import { valueTable, valueNil, isNil } from '../values/value';
 import type { ValueSlots } from '../values/value_slots';
 import { finishConcatReturns } from './concat';
 
@@ -122,45 +121,19 @@ function nonTableStoreError(base: Value): LuaExecutionError {
 export function finishTableRead(cpu: CPU, frame: CallFrame, destination: number, key: Value, result: TableLookupResult): void {
 	if (result.status === TableLookupStatus.NonTable) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
 	if (result.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-	if (result.status === TableLookupStatus.Resolved) {
-		frame.registers.set(destination, result.value);
-		return;
-	}
 	if (invokeImplicit(cpu, frame, result.value, destination, SINGLE_CALL_RESULT, valueTable(result.receiver), key)) finishConcatReturns(cpu);
 }
 
-export function loadTableIndex(cpu: CPU, frame: CallFrame, targetIndex: number, base: Value, key: Value): void {
-	const result = cpu.gc.tables.lookup;
-	cpu.gc.tables.resolveIndex(base, key, result);
-	finishTableRead(cpu, frame, targetIndex, key, result);
-}
-
-// Dispatch already tried the array store. Resolve the remaining assignment once.
-export function storeTableIndex(cpu: CPU, frame: CallFrame, base: Value, key: Value, value: Value): void {
+export function storeTableIndex(cpu: CPU, frame: CallFrame, base: Value, key: Value, value: Value, ownSlot: number): void {
 	if (valueTag(base) !== ValueTag.Table) throw nonTableStoreError(base);
-	const tables = cpu.gc.tables;
-	const assignment = tables.lookup;
-	tables.resolveAssignment(base, key, assignment);
-	if (finishTableAssignment(cpu, frame, key, value, assignment)) return;
-	tables.set(assignment.receiver, key, value);
-}
-
-function finishTableAssignment(cpu: CPU, frame: CallFrame, key: Value, value: Value, assignment: TableLookupResult): boolean {
-	if (assignment.status === TableLookupStatus.Store) return false;
+	const tables = cpu.gc.tables, assignment = tables.lookup;
+	tables.resolveAssignment(base, key, assignment, ownSlot);
+	if (assignment.status === TableLookupStatus.Store) {
+		tables.set(assignment.receiver, key, value, assignment.slot); return;
+	}
 	if (assignment.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	if (assignment.status === TableLookupStatus.NonTable) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	if (invokeImplicit(cpu, frame, assignment.value, 0, DISCARD_CALL_RESULT, valueTable(assignment.receiver), key, value)) finishConcatReturns(cpu);
-	return true;
-}
-
-export function storeTableFieldIndex(cpu: CPU, frame: CallFrame, base: Value, key: StringId, value: Value, ownSlot: number): void {
-	if (valueTag(base) !== ValueTag.Table) throw nonTableStoreError(base);
-	const tables = cpu.gc.tables;
-	const tag = valueTag(value), word = valuePayload(value);
-	const assignment = tables.lookup, field = valueString(key);
-	tables.resolveAssignment(base, field, assignment, true, ownSlot);
-	if (finishTableAssignment(cpu, frame, field, value, assignment)) return;
-	tables.storeStringKey(assignment.receiver, key, tag, word, assignment.slot);
 }
 
 export function executeSetList(cpu: CPU, frame: CallFrame, a: number, offset: number): void {

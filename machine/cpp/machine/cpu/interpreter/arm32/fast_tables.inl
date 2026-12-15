@@ -86,11 +86,12 @@ R"(
 		cmp r3, #tag_string
 		beq 3f
 		cmp r3, #tag_int
-		bne .Larm_done
+		bne .Larm_ram_key
+.Larm_raw_integer:
 		sub r1, r1, #1
 		ldr r0, [r11, #tab_array]
 		cmp r1, r0
-		bhs .Larm_done
+		bhs .Larm_ram_sparse
 		ldr r0, [r11, #tab_values]
 		ubfx r0, r0, #2, #20
 		add ip, ip, r0, lsl #2
@@ -138,7 +139,7 @@ R"(
 		beq .Larm_rom_field
 		cmp r3, #tag_int
 		beq .Larm_rom_array
-		b .Larm_done
+		b .Larm_rom_hash_key
 .Larm_raw_stored:
 		ubfx r10, lr, #8, #8
 		add ip, r9, r10, lsl #3

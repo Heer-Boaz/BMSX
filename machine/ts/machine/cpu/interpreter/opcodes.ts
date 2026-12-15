@@ -12,7 +12,7 @@ import {
 import { INSTRUCTION_BYTES, instructionC, instructionB, instructionD, instructionJ } from '../../../spec/blua32/instruction_format';
 import { NumericOrder } from '../../../spec/blua32/numeric';
 import { OpCode } from '../../../spec/blua32/opcode';
-import { ValueTag, valuePayload, valueFromTag, valueTag, type Value, tableKeyIsGcIdentity } from '../../../spec/blua32/value';
+import { ValueTag, valuePayload, valueFromTag, valueTag, type Value } from '../../../spec/blua32/value';
 import type { CPU, InstructionObserverBinding } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import type { CallFrame } from '../frames/call_state';
@@ -22,10 +22,9 @@ import type { GlobalBank } from '../global_bank';
 import {
 	DispatchOp, arithmeticOperation, type PreparedCode, DISPATCH_CYCLES,
 } from '../image/execution_image';
-import { MM_INDEX, MM_EQUAL, TableLookupStatus } from '../values/table';
+import { MM_EQUAL, TableLookupStatus } from '../values/table';
 import {
-	valueBuiltinFunction, valueString, isNil, valueInteger, valueIsNumber, compareNumbers, valuesEqual,
-	valueToInteger,
+	valueBuiltinFunction, valueString, valueInteger, valueIsNumber, compareNumbers, valuesEqual,
 } from '../values/value';
 import { wordOperand, valueArithmetic, valueUnaryMath } from '../values/value_arithmetic';
 import type { ValueSlots } from '../values/value_slots';
@@ -38,7 +37,7 @@ import { refreshWord, stepTableIterator, publishScalarFrontier } from './dispatc
 import { executeMemoryLoad, executeMemoryStore, executeWordStores } from './memory';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import {
-	executeLength, executeSetList, finishTableRead, loadTableIndex, storeTableIndex, storeTableFieldIndex,
+	executeLength, executeSetList, finishTableRead, storeTableIndex,
 	allocateTemplateTable,
 } from './table_ops';
 
@@ -270,50 +269,28 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					executeArithmetic(cpu, frame, operation, a, operand, operand); return;
 				}
 				case Bc.NOT: registers.setBoolean(a, !registers.isTruthy(word >>> 16)); break;
-				case Bc.GETI: case Bc.GETT: {
-					const base = registers.get(word >>> 24), c = (word >>> 16) & 0xff;
-					const key = op === Bc.GETI ? valueInteger(c) : registers.get(c);
-					const integer = op === Bc.GETI ? c : valueToInteger(key);
-					if (integer !== null && valueTag(base) === ValueTag.Table && cpu.gc.tables.loadIntegerArrayKey(valuePayload(base), integer, registers, a)) {
-						break;
+				case Bc.GETI: case Bc.GETT: case Bc.GETFIELD: case Bc.SELF: {
+					const b = word >>> 24, c = instructionC(word), base = registers.get(b);
+					const key = op === Bc.GETI ? valueInteger(c) : op === Bc.GETT ? registers.get(c) : valueString(k[2 * c]);
+					if (op === Bc.SELF) registers.copySlot(a + 1, b);
+					const tables = cpu.gc.tables, result = tables.lookup;
+					tables.resolveIndex(base, key, result);
+					if (result.status === TableLookupStatus.Resolved) {
+						registers.set(a, result.value); break;
 					}
-					if (op === Bc.GETT && (valueTag(key) === ValueTag.String || tableKeyIsGcIdentity(valueTag(key)))) {
-						const tables = cpu.gc.tables;
-						if (valueTag(base) === ValueTag.Table) {
-							const record = valuePayload(base);
-							const own = valueTag(key) === ValueTag.String ? tables.getStringKey(record, valuePayload(key)) : tables.getHash(record, key);
-							if (!isNil(own) || !tables.fastMetatable(record, MM_INDEX)) {
-								registers.set(a, own); break;
-							}
-						}
-						const result = tables.lookup;
-						tables.finishIndex(base, key, result);
-						if (result.status === TableLookupStatus.Resolved) {
-							registers.set(a, result.value); break;
-						}
-						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						finishTableRead(cpu, frame, a, key, result);
-					} else {
-						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						loadTableIndex(cpu, frame, a, base, key);
-					}
+					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
+					finishTableRead(cpu, frame, a, key, result);
 					return;
 				}
-				case Bc.SETI: case Bc.SETIK: case Bc.SETT: case Bc.SETTK: {
-					const b = word >>> 24, c = (word >>> 16) & 0xff, base = registers.get(a);
-					const value = op === Bc.SETIK || op === Bc.SETTK ? constantValue(code, c) : registers.get(c);
-					const indexed = op === Bc.SETI || op === Bc.SETIK;
-					const key = indexed ? valueInteger(b) : registers.get(b);
-					const integer = indexed ? b : valueToInteger(key);
-					if (integer !== null && valueTag(base) === ValueTag.Table
-						&& cpu.gc.tables.storeIntegerArrayKey(valuePayload(base), integer, valueTag(value), valuePayload(value))) break;
-					if (!indexed && tableKeyIsGcIdentity(valueTag(key)) && valueTag(base) === ValueTag.Table
-						&& cpu.gc.tables.tryAssignIdentity(valuePayload(base), key, value)) break;
+				case Bc.SETI: case Bc.SETIK: case Bc.SETT: case Bc.SETTK: case Bc.SETFIELD: case Bc.SETFIELDK: {
+					const b = word >>> 24, c = instructionC(word), base = registers.get(a);
+					const key = op === Bc.SETI || op === Bc.SETIK ? valueInteger(b)
+						: op === Bc.SETT || op === Bc.SETTK ? registers.get(b) : valueString(k[2 * b]);
+					const value = op === Bc.SETIK || op === Bc.SETTK || op === Bc.SETFIELDK ? constantValue(code, c) : registers.get(c);
 					const tables = cpu.gc.tables;
-					if (valueTag(key) === ValueTag.String && valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), valuePayload(key), value, tables.lookup)) break;
+					if (valueTag(base) === ValueTag.Table && tables.tryAssign(valuePayload(base), key, value, tables.lookup)) break;
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-					if (valueTag(key) === ValueTag.String) storeTableFieldIndex(cpu, frame, base, valuePayload(key), value, tables.lookup.slot);
-					else storeTableIndex(cpu, frame, base, key, value);
+					storeTableIndex(cpu, frame, base, key, value, tables.lookup.slot);
 					return;
 				}
 				case Bc.ITERN: case Bc.CALL: case Bc.RET: {
@@ -388,37 +365,6 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					if (ok !== expected) nextPc = (nextPc + INSTRUCTION_BYTES) >>> 0;
 					break;
 				}
-				case Bc.GETFIELD:
-				case Bc.SELF: {
-					const b = word >>> 24, base = registers.get(b), key = k[2 * ((word >>> 16) & 0xff)];
-					if (op === Bc.SELF) {
-						registers.copySlot(a + 1, b);
-					}
-					const tables = cpu.gc.tables, result = tables.lookup;
-					if (valueTag(base) === ValueTag.Table) {
-						const record = valuePayload(base), own = tables.getStringKey(record, key);
-						if (!isNil(own) || !tables.fastMetatable(record, MM_INDEX)) {
-							registers.set(a, own); break;
-						}
-					}
-					tables.finishIndex(base, valueString(key), result);
-					if (result.status === TableLookupStatus.Resolved) {
-						registers.set(a, result.value); break;
-					}
-					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-					finishTableRead(cpu, frame, a, valueString(key), result);
-					return;
-				}
-				case Bc.SETFIELD: case Bc.SETFIELDK: {
-					const c = (word >>> 16) & 0xff, base = registers.get(a), key = k[2 * (word >>> 24)];
-					const value = op === Bc.SETFIELDK ? constantValue(code, c) : registers.get(c);
-					const tables = cpu.gc.tables;
-					if (valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), key, value, tables.lookup)) break;
-					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-					storeTableFieldIndex(cpu, frame, base, key, value, tables.lookup.slot);
-					return;
-				}
-
 				case DispatchOp.Refresh:
 					// The word was never prepared or its guest word changed.
 					if (!refreshWord(cpu, image, code, index)) {

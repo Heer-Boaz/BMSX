@@ -71,37 +71,11 @@ bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value 
 	} else throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
 
-bool CPU::finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result) {
+void CPU::finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result) {
 	if (result.status == TableLookupStatus::NonTable) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
 	if (result.status == TableLookupStatus::ChainExhausted) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-	if (result.status == TableLookupStatus::Invoke) {
-		const std::array args{valueTable(result.receiver), key};
-		if (invokeImplicit(frame, CallResultPlacement::single(destination), result.value, args)) finishConcatReturns();
-		return true;
-	}
-	frame.registers.set(destination, result.value);
-	return false;
-}
-
-bool CPU::loadTableIndex(CallFrame& frame, int destination, Value base, Value key) {
-	TableLookupResult result;
-	TableRecord::resolveIndex(m_heap, base, key, result);
-	return finishTableRead(frame, destination, key, result);
-}
-
-bool CPU::finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result) {
-	switch (result.status) {
-	case TableLookupStatus::Store: return false;
-	case TableLookupStatus::ChainExhausted: throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-	case TableLookupStatus::NonTable: throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
-	case TableLookupStatus::Invoke: {
-		const std::array args{valueTable(result.receiver), key, value};
-		if (invokeImplicit(frame, CallResultPlacement::discard(), result.value, args)) finishConcatReturns();
-		return true;
-	}
-	case TableLookupStatus::Resolved: BMSX_UNREACHABLE();
-	}
-	BMSX_UNREACHABLE();
+	const std::array args{valueTable(result.receiver), key};
+	if (invokeImplicit(frame, CallResultPlacement::single(destination), result.value, args)) finishConcatReturns();
 }
 
 // The record and both parts in one admission (lj_tab.c newtab).
@@ -148,23 +122,24 @@ namespace {
 }
 } // namespace
 
-// Dispatch already tried the array store. Resolve the remaining assignment once.
-bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) {
+bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value, i32 ownSlot) {
 	if (!valueIsTable(base)) throwNonTableStore(base);
 	TableLookupResult result;
-	TableRecord(m_heap, valuePayload(base)).resolveAssignment(key, result);
-	if (finishTableAssignment(frame, key, value, result)) return true;
-	TableRecord(m_heap, result.receiver).set(key, value);
-	return false;
-}
-
-bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value value, i32 ownSlot) {
-	if (!valueIsTable(base)) throwNonTableStore(base);
-	TableLookupResult result;
-	TableRecord(m_heap, valuePayload(base)).resolveStringAssignment(key, result, ownSlot);
-	if (finishTableAssignment(frame, valueString(key), value, result)) return true;
-	TableRecord(m_heap, result.receiver).setStringKey(key, value, result.slot);
-	return false;
+	TableRecord(m_heap, valuePayload(base)).resolveAssignment(key, result, ownSlot);
+	switch (result.status) {
+	case TableLookupStatus::Store:
+		TableRecord(m_heap, result.receiver).set(key, value, result.slot);
+		return false;
+	case TableLookupStatus::ChainExhausted: throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
+	case TableLookupStatus::NonTable: throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+	case TableLookupStatus::Invoke: {
+		const std::array args{valueTable(result.receiver), key, value};
+		if (invokeImplicit(frame, CallResultPlacement::discard(), result.value, args)) finishConcatReturns();
+		return true;
+	}
+	case TableLookupStatus::Resolved: BMSX_UNREACHABLE();
+	}
+	BMSX_UNREACHABLE();
 }
 
 bool CPU::executeLength(CallFrame& frame, int destination, Value operand) {

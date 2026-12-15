@@ -97,13 +97,14 @@ R"(
 		beq .Larm_SETFIELDK_key
 		.endif
 		cmp r3, #tag_int
-		bne .Larm_done
+		bne .Larm_ram_key
 		.endif
+.Larm_\name\()_integer:
 		ldr r2, [r11, #tab_array]
 		ldr r3, [r11, #tab_values]
 		sub r1, r1, #1
 		cmp r1, r2
-		bhs .Larm_done
+		bhs .Larm_ram_sparse
 		ubfx r3, r3, #2, #20
 		add ip, ip, r3, lsl #2
 		add r0, ip, r1, lsl #3
@@ -167,19 +168,19 @@ R"(
 		cmp r1, #tag_string
 		moveq r1, r0
 		beq .Larm_rom_field
-		// Non-integer and sparse keys need the canonical hash.
-		cmp r1, #tag_int
-		bne .Larm_done
+		mov r3, r1
 		mov r1, r0
+		cmp r3, #tag_int
+		bne .Larm_rom_hash_key
 .Larm_rom_array:
 		sub r1, r1, #1
 		cmp r1, r2
-		bhs .Larm_done
+		bhs .Larm_rom_sparse
 		lsl r1, r1, #3
 		ldrd r2, [ip, r1]
 		uxtb ip, lr
 		cmp ip, #op_call
-		beq .Larm_rom_raw_result
+		beq .Larm_raw_pair
 		b .Larm_GETI_place
 .Larm_rom_field:
 		rom_string_node r0, 3f
@@ -189,11 +190,11 @@ R"(
 		mov r3, #0
 4:		uxtb ip, lr
 		cmp ip, #op_call
-		beq .Larm_rom_raw_result
+		beq .Larm_raw_pair
 		cmp ip, #get_self
 		beq .Larm_SELF_place
 		b .Larm_GETFIELD_place
-.Larm_rom_raw_result:
+.Larm_raw_pair:
 		mov r0, r2
 		mov r1, r3
 		b .Larm_raw_result
@@ -203,6 +204,7 @@ R"(
 .Larm_\name:
 		.if \hash
 		field \name, 1, .Larm_done, r10
+.Larm_\name\()_value:
 		.else
 		array \name, 1, \immediate
 		.endif

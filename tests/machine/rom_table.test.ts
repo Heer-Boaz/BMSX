@@ -72,6 +72,28 @@ local keyed = { [api] = 1 }
 local holder = { api }
 local object = setmetatable({}, { __index = api })
 return keyed[require('api')], holder[1].answer, object.answer, object.math.clamp(3, 0, 2)`, [1, 7, 7, 2]],
+	['mixed hash keys keep their identity on overwrite, deletion and forwarding', `local api = require('api')
+local holder, object = {}, {}
+local function capture() return object end
+local keys = { object, capture, api, api.make, next, false, true, 0, -7, 251, 1000000, 1.5, 2147483648.0 }
+local proxy = setmetatable({}, { __index = holder, __newindex = holder })
+local total = 0
+for i = 1, #keys do proxy[keys[i]] = i end
+for i = 1, #keys do
+	local key = keys[i]
+	rawset(holder, key, proxy[key] + 1)
+	total = total + rawget(holder, key)
+	holder[key] = nil
+	if proxy[key] ~= nil then return false end
+	holder[key] = i
+end
+local key, count = nil, 0
+repeat
+	key = next(holder, key)
+	if key ~= nil then count = count + 1 end
+until key == nil
+return total, count, holder[-0.0], holder[-7.0], holder[251], holder[1000000.0], holder[1.5]`,
+		[104, 13, 8, 9, 10, 11, 12]],
 ]);
 
 check('const local tables', [

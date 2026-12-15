@@ -33,7 +33,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	static_assert(FRAME_LINK_SLOT_SHIFT == 10 && FRAME_LINK_INDEX_SHIFT == 18);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
 
-	// Dynamic string keys join the corresponding constant-key probe.
+	// Dynamic and sparse keys join the corresponding hash handlers.
 	static_assert(BC_CYCLES[u8(Bc::GETI)] == BC_CYCLES[u8(Bc::GETT)]);
 	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::GETFIELD)]);
 	static_assert(BC_CYCLES[u8(Bc::SETT)] == BC_CYCLES[u8(Bc::SETFIELD)]);
@@ -111,10 +111,26 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(name_float, machineString(MachineString::TypeFloat));
 	EQU(op_call, static_cast<int>(Bc::CALL));
 	EQU(meta_key, METATABLE_KEY);
+	EQU(rawget_builtin, static_cast<int>(BuiltinFunctionId::RawGet));
 	EQU(next_builtin, static_cast<int>(BuiltinFunctionId::Next));
 	EQU(get_index, u8(Bc::GETT));
 	EQU(get_immediate, u8(Bc::GETI));
 	EQU(get_self, u8(Bc::SELF));
+	EQU(set_index_k, u8(Bc::SETTK));
+	EQU(set_immediate_k, u8(Bc::SETIK));
+	EQU(hash_unprobed, ~TABLE_HASH_UNPROBED);
+	EQU(hash_rot, 32 - TABLE_HASH_ROTATE);
+	EQU(hash_shift, TABLE_HASH_SHIFT);
+	EQU(ref_rot1, 32 - TABLE_REF_ROT1);
+	EQU(ref_rot12, 32 - TABLE_REF_ROT12);
+	EQU(ref_rot3, 32 - TABLE_REF_ROT3);
+#define HASH_WORD(name, value) EQU(name##_lo, (value) & 0xffffu); EQU(name##_hi, (value) >> 16)
+	HASH_WORD(ref_bias, TABLE_REF_HASH_BIAS);
+	HASH_WORD(hash_mul, TABLE_HASH_MULTIPLIER);
+	HASH_WORD(hash_false, hashCanonicalTableKey(valueBool(false)));
+	HASH_WORD(hash_true, hashCanonicalTableKey(valueBool(true)));
+	HASH_WORD(hash_builtin, hashCanonicalTableKey(valueFromTag(ValueTag::BuiltinFunction)));
+#undef HASH_WORD
 	EQU(rom_array, BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET);
 	EQU(rom_hash, BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET);
 	EQU(rom_border, BLUA32_TABLE_TEMPLATE_BORDER_OFFSET);
@@ -257,6 +273,18 @@ R"(
 98:
 		.endm
 
+		// luaFloatToInteger: compare in double because saturated
+		// INT_MAX rounds to 2^31 in float. Z means exact; result in r0.
+		.macro exact_integer source
+		vmov s0, \source
+		vcvt.s32.f32 s2, s0
+		vmov r0, s2
+		vcvt.f64.f32 d0, s0
+		vcvt.f64.s32 d1, s2
+		vcmp.f64 d0, d1
+		vmrs APSR_nzcv, fpscr
+		.endm
+
 		.macro canonical_nan
 		lsl ip, r0, #1
 		cmp ip, #0xff000000
@@ -351,6 +379,7 @@ R"(
 )"
 #include "machine/cpu/interpreter/arm32/scalar.inl"
 #include "machine/cpu/interpreter/arm32/control.inl"
+#include "machine/cpu/interpreter/arm32/hash.inl"
 #include "machine/cpu/interpreter/arm32/tables.inl"
 #include "machine/cpu/interpreter/arm32/iteration.inl"
 #include "machine/cpu/interpreter/arm32/fast_functions.inl"
@@ -361,6 +390,7 @@ R"(
 		.purgem string_record
 		.purgem rom_record
 		.purgem rom_bank
+		.purgem exact_integer
 		.purgem canonical_nan
 		.purgem barrierback
 		.purgem unwatched

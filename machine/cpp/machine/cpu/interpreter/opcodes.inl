@@ -222,76 +222,30 @@ DISPATCH_LABEL(SETSGL) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(GETI) {
-	const int a = OP_A;
-	const int c = OP_C;
-	const Value tableValue = REG(OP_B);
-	if (!ARM_HANDOFF && valueIsTable(tableValue)) {
-		const TableRecord table(m_heap, valuePayload(tableValue));
-		Value value;
-		if (table.getIntegerArrayKey(c, value)) {
-			SET_REGISTER_FAST(a, value);
-			DISPATCH_NEXT();
-		}
-	}
-	PUBLISH_SCALAR_FRONTIER();
-	if (loadTableIndex(FRAME, a, tableValue, valueInteger(c))) DISPATCH_CONTINUE();
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
-}
-
-#define DISPATCH_INTEGER_STORE(label, source) \
-	DISPATCH_LABEL(label) { \
-		const int b = OP_B; \
-		const Value tableValue = REG(OP_A); \
-		const Value value = (source); \
-		if (!ARM_HANDOFF && valueIsTable(tableValue) \
-			&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(b, value)) { \
-			DISPATCH_NEXT(); \
-		} \
-		PUBLISH_SCALAR_FRONTIER(); \
-		if (storeTableIndex(FRAME, tableValue, valueInteger(b), value)) { \
-			DISPATCH_CONTINUE(); \
-		} \
-		RESUME_SCALAR_FRONTIER(); \
-		DISPATCH_NEXT(); \
-	}
-
-DISPATCH_INTEGER_STORE(SETI, REG(OP_C))
-DISPATCH_INTEGER_STORE(SETIK, KVALUE(OP_C))
-
-#undef DISPATCH_INTEGER_STORE
-
-#define DISPATCH_FIELD_LOAD(label, self) \
+// BC_TGETV, BC_TGETB and BC_TGETS differ only in the source of the
+// key. An ARM hash miss has already checked the receiver's own mapping.
+#define DISPATCH_TABLE_LOAD(label, source, self) \
 	DISPATCH_LABEL(label) { \
 		const int a = OP_A; \
-		const Value base = REG(OP_B); \
-		const StringId key = asStringId(KVALUE(OP_C)); \
+		const Value base = REG(OP_B), key = (source); \
 		if constexpr (self) SET_REGISTER_FAST(a + 1, base); \
 		TableLookupResult result; \
-		if (!ARM_HANDOFF && valueIsTable(base)) { \
-			const TableRecord table(m_heap, valuePayload(base)); \
-			const Value own = table.getStringKey(key); \
-			if (!isNil(own) || !table.fastMetatable(MM_INDEX)) { \
-				SET_REGISTER_FAST(a, own); \
-				DISPATCH_NEXT(); \
-			} \
-		} \
-		TableRecord::finishIndex(m_heap, base, valueString(key), result); \
+		if (ARM_HANDOFF && probedSlot != TABLE_HASH_UNPROBED) TableRecord::finishIndex(m_heap, base, key, result); \
+		else TableRecord::resolveIndex(m_heap, base, key, result); \
 		if (result.status == TableLookupStatus::Resolved) { \
 			SET_REGISTER_FAST(a, result.value); \
 			DISPATCH_NEXT(); \
 		} \
 		PUBLISH_SCALAR_FRONTIER(); \
-		if (finishTableRead(FRAME, a, valueString(key), result)) DISPATCH_CONTINUE(); \
-		RESUME_SCALAR_FRONTIER(); \
-		DISPATCH_NEXT(); \
+		finishTableRead(FRAME, a, key, result); \
+		DISPATCH_CONTINUE(); \
 	}
 
-DISPATCH_FIELD_LOAD(GETFIELD, false)
-DISPATCH_FIELD_LOAD(SELF, true)
-
-#undef DISPATCH_FIELD_LOAD
+DISPATCH_TABLE_LOAD(GETI, valueInteger(OP_C), false)
+DISPATCH_TABLE_LOAD(GETT, REG(OP_C), false)
+DISPATCH_TABLE_LOAD(GETFIELD, KVALUE(OP_C), false)
+DISPATCH_TABLE_LOAD(SELF, KVALUE(OP_C), true)
+#undef DISPATCH_TABLE_LOAD
 
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 #define PROFILE_FIELD_STORE() (++m_diagnosticOpcodeCounts.setfield)
@@ -299,26 +253,25 @@ DISPATCH_FIELD_LOAD(SELF, true)
 #define PROFILE_FIELD_STORE() ((void)0)
 #endif
 
-#define DISPATCH_FIELD_STORE(label, source) \
+#define DISPATCH_TABLE_STORE(label, index, source, field) \
 	DISPATCH_LABEL(label) { \
-		PROFILE_FIELD_STORE(); \
-		const Value base = REG(OP_A); \
-		const StringId key = asStringId(KVALUE(OP_B)); \
-		const Value value = (source); \
+		if constexpr (field) { PROFILE_FIELD_STORE(); } \
+		const Value base = REG(OP_A), key = (index), value = (source); \
 		i32 slot = ARM_HANDOFF ? probedSlot : TABLE_HASH_UNPROBED; \
-		if (!ARM_HANDOFF && valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryOverwriteString(key, value, slot)) { DISPATCH_NEXT(); } \
+		if (!ARM_HANDOFF && valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryAssign(key, value, slot)) { DISPATCH_NEXT(); } \
 		PUBLISH_SCALAR_FRONTIER(); \
-		if (storeTableFieldIndex(FRAME, base, key, value, slot)) { \
-			DISPATCH_CONTINUE(); \
-		} \
+		if (storeTableIndex(FRAME, base, key, value, slot)) DISPATCH_CONTINUE(); \
 		RESUME_SCALAR_FRONTIER(); \
 		DISPATCH_NEXT(); \
 	}
 
-DISPATCH_FIELD_STORE(SETFIELD, REG(OP_C))
-DISPATCH_FIELD_STORE(SETFIELDK, KVALUE(OP_C))
-
-#undef DISPATCH_FIELD_STORE
+DISPATCH_TABLE_STORE(SETI, valueInteger(OP_B), REG(OP_C), false)
+DISPATCH_TABLE_STORE(SETIK, valueInteger(OP_B), KVALUE(OP_C), false)
+DISPATCH_TABLE_STORE(SETT, REG(OP_B), REG(OP_C), false)
+DISPATCH_TABLE_STORE(SETTK, REG(OP_B), KVALUE(OP_C), false)
+DISPATCH_TABLE_STORE(SETFIELD, KVALUE(OP_B), REG(OP_C), true)
+DISPATCH_TABLE_STORE(SETFIELDK, KVALUE(OP_B), KVALUE(OP_C), true)
+#undef DISPATCH_TABLE_STORE
 #undef PROFILE_FIELD_STORE
 
 DISPATCH_LABEL(HALT) {
@@ -326,77 +279,6 @@ DISPATCH_LABEL(HALT) {
 	haltUntilIrq();
 	DISPATCH_CONTINUE();
 }
-
-DISPATCH_LABEL(GETT) {
-	const int a = OP_A;
-	const Value tableValue = REG(OP_B);
-	const Value key = REG(OP_C);
-	i32 integerKey;
-	if (!ARM_HANDOFF && valueIsTable(tableValue) && valueToInteger(key, integerKey)) {
-		const TableRecord table(m_heap, valuePayload(tableValue));
-		Value value;
-		if (table.getIntegerArrayKey(integerKey, value)) {
-			SET_REGISTER_FAST(a, value);
-			DISPATCH_NEXT();
-		}
-	}
-	if (valueIsString(key) || tableKeyIsGcIdentity(valueTag(key))) {
-		if ((!ARM_HANDOFF || !valueIsString(key)) && valueIsTable(tableValue)) {
-			const TableRecord table(m_heap, valuePayload(tableValue));
-			const Value own = valueIsString(key) ? table.getStringKey(asStringId(key)) : table.getHash(key);
-			if (!isNil(own) || !table.fastMetatable(MM_INDEX)) {
-				SET_REGISTER_FAST(a, own);
-				DISPATCH_NEXT();
-			}
-		}
-		TableLookupResult result;
-		TableRecord::finishIndex(m_heap, tableValue, key, result);
-		if (result.status == TableLookupStatus::Resolved) {
-			SET_REGISTER_FAST(a, result.value);
-			DISPATCH_NEXT();
-		}
-		PUBLISH_SCALAR_FRONTIER();
-		if (finishTableRead(FRAME, a, key, result)) DISPATCH_CONTINUE();
-	} else {
-		PUBLISH_SCALAR_FRONTIER();
-		if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
-	}
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
-}
-
-#define DISPATCH_TABLE_STORE(label, source) \
-	DISPATCH_LABEL(label) { \
-		const Value tableValue = REG(OP_A); \
-		const Value key = REG(OP_B); \
-		const Value value = (source); \
-		i32 integerKey; \
-		if (!ARM_HANDOFF && valueIsTable(tableValue) \
-			&& valueToInteger(key, integerKey) \
-			&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(integerKey, value)) { \
-			DISPATCH_NEXT(); \
-		} \
-		if (tableKeyIsGcIdentity(valueTag(key)) && valueIsTable(tableValue) \
-			&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIdentity(key, value)) { \
-			DISPATCH_NEXT(); \
-		} \
-		i32 slot = ARM_HANDOFF ? probedSlot : TABLE_HASH_UNPROBED; \
-		if (!ARM_HANDOFF && valueIsString(key) && valueIsTable(tableValue) && TableRecord(m_heap, valuePayload(tableValue)).tryOverwriteString(asStringId(key), value, slot)) { DISPATCH_NEXT(); } \
-		PUBLISH_SCALAR_FRONTIER(); \
-		const bool changedFrame = valueIsString(key) \
-			? storeTableFieldIndex(FRAME, tableValue, asStringId(key), value, slot) \
-			: storeTableIndex(FRAME, tableValue, key, value); \
-		if (changedFrame) { \
-			DISPATCH_CONTINUE(); \
-		} \
-		RESUME_SCALAR_FRONTIER(); \
-		DISPATCH_NEXT(); \
-	}
-
-DISPATCH_TABLE_STORE(SETT, REG(OP_C))
-DISPATCH_TABLE_STORE(SETTK, KVALUE(OP_C))
-
-#undef DISPATCH_TABLE_STORE
 
 DISPATCH_LABEL(SETLIST) {
 	PUBLISH_SCALAR_FRONTIER();

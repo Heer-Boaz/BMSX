@@ -65,10 +65,20 @@ R"(
 		cmp r3, #tag_string
 		beq 5f
 		cmp r3, #tag_int
-		bne .Larm_done
-		sub r0, r2, #1
+		beq 3f
+		cmp r3, #tag_float
+		bne .Larm_next_hash
+		.ifdef floating_point
+		exact_integer r2
+		bne .Larm_next_hash
+		mov r2, r0
+		mov r3, #tag_int
+		.else
+		b .Larm_done
+		.endif
+3:		sub r0, r2, #1
 		cmp r0, r1
-		bhs .Larm_done
+		bhs .Larm_next_hash
 		mov r0, r2
 4:		ldrb r3, [r10, #-12]
 		cmp r3, #tag_table
@@ -82,16 +92,36 @@ R"(
 		ldr r2, [r11, #rom_array]
 		add ip, r11, #rom_header
 		rom_string_node r10, .Larm_done
+.Larm_next_rom_node:
 		ldr r1, [r11, #rom_array]
 		add r0, r10, #1
 		add r0, r0, r1
 		b .Larm_iter_rom_nodes
 6:		ldr ip, [r8, #run_ram]
 		string_node r10, .Larm_done
+.Larm_next_ram_node:
 		ldr r1, [r11, #tab_array]
 		add r0, r10, #1
 		add r0, r0, r1
 		b .Larm_iter_ram_nodes
+
+.Larm_next_hash:
+		ldrb r0, [r10, #-12]
+		cmp r0, #tag_table
+		mov r0, r1
+		mov r1, r2
+		ldreq ip, [r8, #run_ram]
+		beq .Larm_ram_hash
+		mov r2, r0
+		add ip, r11, #rom_header
+		b .Larm_rom_hash
+.Larm_next_position:
+		cmp r10, #0
+		blt .Larm_done
+		ldrb r1, [r1, #12]
+		cmp r1, #tag_table
+		beq .Larm_next_ram_node
+		b .Larm_next_rom_node
 
 		// BC_ITERN: the cursor spans the array followed by the hash
 		// nodes. ITERL is a separate issue and may get the next grant.

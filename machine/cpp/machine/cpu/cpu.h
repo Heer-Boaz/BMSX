@@ -380,15 +380,12 @@ private:
 	bool invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
 		int continuation, bool adjacent);
 	bool invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
-	bool finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
-	bool loadTableIndex(CallFrame& frame, int destination, Value base, Value key);
-	bool finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result);
+	void finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
 	u32 reserveTableRecord(u32 arraySize, u32 hashNodes);
 	u32 allocateTable(int arraySize, int hashSize);
 	u32 allocateTemplateTable(const TableTemplate&);
 	void executeSetList(CallFrame& frame, int table, u32 offset);
-	bool storeTableIndex(CallFrame&, Value base, Value key, Value value);
-	bool storeTableFieldIndex(CallFrame&, Value base, StringId key, Value value, i32 ownSlot = TABLE_HASH_UNPROBED);
+	bool storeTableIndex(CallFrame&, Value base, Value key, Value value, i32 ownSlot);
 	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);
 	void executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]);
 	bool executeLength(CallFrame& frame, int destination, Value operand);

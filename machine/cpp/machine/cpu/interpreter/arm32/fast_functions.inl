@@ -200,14 +200,7 @@ R"(
 		.ifdef floating_point
 		cmp r1, #tag_float
 		bne .Larm_done
-		// Compare in double: saturated INT_MAX rounds to 2^31 in float.
-		vmov s0, r0
-		vcvt.s32.f32 s2, s0
-		vmov r0, s2
-		vcvt.f64.f32 d0, s0
-		vcvt.f64.s32 d1, s2
-		vcmp.f64 d0, d1
-		vmrs APSR_nzcv, fpscr
+		exact_integer r0
 		bne .Larm_resnil
 		mov r1, #tag_int
 		b .Larm_restv
