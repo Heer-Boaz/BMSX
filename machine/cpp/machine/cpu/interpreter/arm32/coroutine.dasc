@@ -4,13 +4,18 @@
 |.macro coroutine_transfer, yield, cost
 |.if yield
 |=>FF_CoroutineYield:
+|.else
+|=>FF_CoroutineResume:
+|.endif
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
+|.if yield
 |  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG2, [RB, #thread_resumer]
 |  cmp CARG2, #0
 |  beq ->fff_runtime
 |  // NARGS includes the slot for the success boolean.
 |.else
-|=>FF_CoroutineResume:
 |  cmp CARG4, #2
 |  blo ->fff_runtime
 |  ldrd CARG12, [RC, #8]

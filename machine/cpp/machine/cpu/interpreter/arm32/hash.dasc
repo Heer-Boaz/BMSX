@@ -143,6 +143,8 @@
 |  ldr RB, [CARG2]
 |  cmp RB, #rawget_builtin
 |  beq ->raw_pair
+|  tst PC, #FF_X
+|  addne CARG2, CARG2, #8
 |  cmp RB, #next_builtin
 |  beq ->next_position
 |  cmp CARG4, #0

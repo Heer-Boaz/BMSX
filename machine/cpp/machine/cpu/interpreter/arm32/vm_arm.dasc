@@ -67,6 +67,10 @@
 |
 |.include layout.dasc
 |
+|// Like FRAME_PCALL, but on a live, word-aligned return PC. A
+|// synchronous primitive has no guest link. PC never escapes tagged.
+enum { FF_P = 1, FF_X = 2 };
+|
 |// vm_arm.dasc:115. Operands address eight-byte slots directly.
 |.macro decode_RA8, dst, ins; and dst, MASKR8, ins, lsr #5; .endmacro
 |.macro decode_RB8, dst, ins; and dst, MASKR8, ins, lsr #21; .endmacro
@@ -222,6 +226,8 @@
 |  cmp mark, #op_call
 |  decode_RA8 mark, INS
 |  addeq mark, mark, #8
+|  tst PC, #FF_X
+|  addne mark, mark, #8
 |.else
 |  decode_RA8 mark, INS
 |.endif
