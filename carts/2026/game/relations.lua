@@ -26,12 +26,15 @@ local rank<const> = function(match,orders,bx,by,publish)
 	end
 end
 
--- 2FCF8 / 2EF68 use the live ball position and the last published
--- bearings. Only the first eligible runner among ranks 2..4 backs up.
+-- 2E490 / 2FCF8: the second runner cuts across the flight on attack
+-- or covers the goal on defence. 2EF68 only considers ranks 2..4.
 local backup<const> = function(order,player,ball)
 	if order[2]~=player and order[3]~=player and order[4]~=player then return false end
-	local goal_x<const> = player.side==0 and pitch.goal_line or -pitch.goal_line
-	local heading<const> = geo.polar(goal_x-ball.x//65536,pitch.restart_split-ball.y//65536)
+	local heading = ball.heading
+	if player.defending then
+		local goal_x<const> = player.side==0 and pitch.goal_line or -pitch.goal_line
+		heading=geo.polar(goal_x-ball.x//65536,pitch.restart_split-ball.y//65536)
+	end
 	for i=2,#order do
 		local angle<const> = (order[i].bearing-heading)&255
 		if angle>=80 and angle<=176 then return order[i]==player end

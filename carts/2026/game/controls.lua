@@ -17,6 +17,7 @@ local assign<const> = function(controller, footballer)
 	if previous then previous.control, previous.command = nil, 63 end
 	controller.actor, controller.rank = footballer, 1
 	footballer.control, footballer.last_port = controller, controller.port
+	footballer.primary_run = false
 end
 
 -- A compulsory restart or a loose possession can ask for one human on
@@ -99,7 +100,8 @@ local switch_player<const> = function(match, controller, stick)
 	else
 		local rank<const> = controller.rank
 		candidate = match.ranks[side][rank]
-		if not candidate or committed(candidate) or candidate.sent_off or (candidate.control and candidate ~= current) then
+		-- D532/D5FA: do not hand the stick to a runner committed to receiving.
+		if not candidate or candidate.primary_run or committed(candidate) or candidate.sent_off or (candidate.control and candidate ~= current) then
 			controller.rank = (rank & 3) + 1
 			return
 		end

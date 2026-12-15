@@ -3,8 +3,8 @@ local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 
 -- Follow a loose ball, then change which side is attacking. Measure the
--- first run and the first step back into shape without driving the AI.
-local track<const> = function(turnover, support, cover, start, restart, final_x)
+-- first run and the first pursuit step after the turnover.
+local track<const> = function(turnover, support, cover, start, restart)
 	local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
 	local player<const>, ball<const> = match.players[12], match.ball
 	match.flow:transition_to('/open_play')
@@ -24,13 +24,15 @@ local track<const> = function(turnover, support, cover, start, restart, final_x)
 			assert(x<0,'away cover must screen the negative-X goal')
 		end
 		player:update(match, match.field_clock + tick)
+		-- 2E4A2: the nearest runner keeps closing at full pursuit speed
+		-- instead of peeling off into his formation lane after the turnover.
+		if tick==55 and not cover then assert(player.y==0xe80 and player.x-x>player.walk) end
 		if player.x ~= x or player.y ~= y then
 			if first < 0 then first = tick end
 			if tick >= turnover and resume < 0 then resume = tick end
 		end
 	end
 	assert(first == start and resume == restart)
-	if not cover then assert(player.x == final_x and player.y == 0xe80) end
 end
 
 -- Let the first defender close on a stationary ball carrier. Both
@@ -164,8 +166,8 @@ return { kind = 'unit', tests = {
 	end,
 	close_challenge = function() close_down(31) end,
 	close_grapple = function() close_down(0) end,
-	wait_turnover = function() track(3, false, false, 23, 23, 957) end,
-	press_turnover = function() track(28, false, false, 23, 40, 604) end,
-	support_turnover = function() track(3, true, false, 0, 15, 1273) end,
+	wait_turnover = function() track(3, false, false, 23, 23) end,
+	press_turnover = function() track(28, false, false, 23, 40) end,
+	support_turnover = function() track(3, true, false, 0, 15) end,
 	cover_turnover = function() track(21, true, true, 16, 21) end,
 } }

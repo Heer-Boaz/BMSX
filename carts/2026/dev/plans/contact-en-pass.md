@@ -81,3 +81,10 @@ npm run test:exec -- "$PY" "$S/compare_field_whistle.py" "$O/note22" "$O/f3-b/fi
 ```
 
 De wedstrijdtest vraagt nu om een echte open-handredding, niet om de eerste willekeurige onderbreking na een Franse trap. De roulettescreenshot vermeldt de aanvraag- én presentatietick: vergelijk de **na presentatie** gelogde klok met `capture_cup.py --roulette-timeout` en `cup_pixels.py --roulette-tick <timer>`. Zo blijft de volledige pixelvergelijking geldig als het scherm één korte stand overslaat.
+
+## Doorlopen bij een losse bal (World 2.2O)
+
+- `2e382..2e4fa`: zolang de pass nog een voorspelde landing heeft, gebruiken de ontvangers de landingsrang. Daarna tellen de afstanden tot de bal zelf. De eerste loper krijgt +4, de eerste geschikte ondersteuner uit rang 2–4 +3. `2ef68` vergelijkt bij balbezit met de balrichting, bij verdedigen met de richting van het eigen doel. `2e5ae → 2e6b0` snijdt de baan af zonder de vertraging van een formatieloop.
+- `2e43c..2e48a`: bij een stilstaande bal krijgt de dichtstbijzijnde menselijke speler ruimte. Als die uitgeschakeld of te ver weg is, komt alleen de eerste beschikbare CPU-ploeggenoot in aanmerking.
+- `2e332 / d532 / d5fa`: de primaire ontvanger blijft tijdens de sprint buiten de automatische controllerselectie. Werkelijk balbezit krijgt wel direct voorrang. Na de aanvallende loopactie volgt één extra rustbeurt ten opzichte van `30084`.
+- MAME-vergelijking met `capture_match`: 488 bemonsterde veldspelerposities op de schotroute en 222 posities van de Amerikaanse onderschepper (slot 5, ééngebaseerd) op de rechtsroute komen overeen. Dit bewijst geen volledige wedstrijdpariteit: op de rechtsroute verschilt de toevalsreeks al rond tick 2841 en later wijken andere spelers af. De fysieke keeperproef neemt een toegekende vrije trap met C en toetst een Franse bal, vangst, besturing en gerichte uitworp; ze is geen MAME-replay.

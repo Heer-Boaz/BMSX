@@ -14,12 +14,9 @@ local stand<const> = function(self)
 	if self.distance <= 0x400 then self:set_ready_stance() end
 end
 
--- 2e672 / 2e7d2: positioning runs and ball pursuit are different tasks.
-local position<const> = function(match, player, x, y, stop)
-	local heading<const>, distance<const> = geo.polar(x - player.x, y - player.y)
-	if distance <= stop then stand(player); return end
-	player.boost = player.boost + (math.min(distance, 640) - 640) // 64
-	if ((heading - player.target + 3) & 255) > 6 then player.target = heading end
+-- 2E6B4: movement and facing correction shared by runs into space
+-- and direct pursuit. Only the former slows near its destination.
+local run_step<const> = function(match,player)
 	player.x, player.y = player:step_for_ai()
 	scan(match, player, player.x, player.y)
 	local turn<const> = (player.target - player.facing) & 255
@@ -32,6 +29,15 @@ local position<const> = function(match, player, x, y, stop)
 	end
 	player.last_face = player.facing
 	player.moving = true
+end
+
+-- 2e672 / 2e7d2: positioning runs and ball pursuit are different tasks.
+local position<const> = function(match, player, x, y, stop)
+	local heading<const>, distance<const> = geo.polar(x - player.x, y - player.y)
+	if distance <= stop then stand(player); return end
+	player.boost = player.boost + (math.min(distance, 640) - 640) // 64
+	if ((heading - player.target + 3) & 255) > 6 then player.target = heading end
+	run_step(match,player)
 end
 
 -- 2FF1A screens the pass on the goal side of the projected landing.
@@ -127,6 +133,15 @@ local pursuit_heading<const> = function(self,match,lead)
 	return (ball.heading+intercept[sector])&0xe0
 end
 
+-- 2E4AC: re-evaluate the intercept on every attacking turn.
+local chase_loose<const> = function(match,player,primary)
+	player.primary_run=primary
+	player.pursuing=true
+	player.boost=primary and 4 or 3
+	player.target=pursuit_heading(player,match,true)
+	run_step(match,player)
+end
+
 -- 2EFCA keeps the old direction for five shortening steps and a stop.
 local brake<const> = function(self)
 	self.boost=self.run_left==0 and -self.walk or 2*(self.run_left-6)
@@ -157,6 +172,22 @@ local pursue<const> = function(self)
 	if self.run_left == 0 then return '/shape' end
 	self.run_left = self.run_left - 1
 	stride(self)
+end
+
+-- 30084 has one final stand after its wait. 2E4E2 waits one turn longer.
+local recovery<const> = function(delay)
+	return {
+		entering_state = function(self)
+			self.run_left=delay-(self.scene.members.match.difficulty>>3)
+			self.pursuing=false
+			stand(self)
+		end,
+		update = function(self)
+			if self.run_left==0 then return '/shape' end
+			self.run_left=self.run_left-1
+			stand(self)
+		end,
+	}
 end
 
 -- Entry consumes the first turn. Only admitted CPU turns count down;
@@ -237,18 +268,8 @@ local register<const> = function()
 					stride(self)
 				end,
 			},
-			recover = {
-				entering_state = function(self)
-					self.run_left = 11 - (self.scene.members.match.difficulty >> 3)
-					self.pursuing = false
-					stand(self)
-				end,
-				update = function(self)
-					if self.run_left == 0 then return '/shape' end
-					self.run_left = self.run_left - 1
-					stand(self)
-				end,
-			},
+			recover = recovery(11),
+			release_lane = recovery(12),
 			hold_space = {
 				entering_state = function(self)
 					self.run_left = 12
@@ -264,4 +285,4 @@ local register<const> = function()
 	})
 end
 
-return { register = register, stand = stand, position = position, intercept_landing = intercept_landing }
+return { register = register, stand = stand, position = position, chase_loose = chase_loose, intercept_landing = intercept_landing }

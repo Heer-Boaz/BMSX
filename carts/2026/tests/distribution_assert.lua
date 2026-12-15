@@ -34,12 +34,22 @@ return {kind='integration',tests={
 	us_keeper_returns_a_french_shot=function(t)
 		start(t,true)
 		local m<const> = tournament.current
-		-- The high catch route from capture_match: one second of right
-		-- after the kickoff run. The French counter is unassisted.
+		-- Run right from kickoff, pass at the resulting free kick,
+		-- then leave the French counter unassisted.
 		t:wait_until('kickoff',function() return m:has_tag('live_play') end,600)
 		t:wait_until('right run',function() return m.tick>=0xa65-0x94e end,100)
 		t:press('ArrowRight',60)
-		t:wait_until('US catch',function() return m.players[11].has_ball end,2000)
+		t:wait_until('free kick',function() return m.set_piece and m.set_piece.offender end,150)
+		t:down('KeyC')
+		t:wait_until('restart',function() return m:has_tag('live_play') and not m.set_piece end,950)
+		t:up('KeyC')
+		local from_france=false
+		t:wait_until('US catch',function()
+			if m.players[11].has_ball then return true end
+			from_france=m.ball.flags&0x8001==1
+			return false
+		end,2000)
+		assert(from_france,'keeper did not receive a French delivery')
 		t:wait_until('keeper receives 1P',function() return m.cup.pads[0].actor==m.players[11] end,8)
 		t:down('ArrowUp');t:down('KeyC')
 		t:wait_until('directional throw',function()

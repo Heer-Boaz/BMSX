@@ -24,7 +24,18 @@ local screen_goal<const> = function(player,ball)
 	return ((player.side==0 and x or -x)&65535)>=0xa00
 end
 
--- 2FC56 skips both joysticks before selecting the first CPU teammate.
+-- 2E456 / 2FC56: leave a nearby human in charge. If the human
+-- cannot reach the ball, select just the first unoccupied teammate.
+local help_human<const> = function(order,player)
+	local first<const> = order[1]
+	if not relations.committed(first) and first.distance<=0x380 then return false end
+	for i=2,#order do
+		local candidate<const> = order[i]
+		if not candidate.control then return candidate==player end
+	end
+	return false
+end
+
 local support<const> = function(match, player)
 	if player.switch_wait > 0 then
 		player.switch_wait = player.switch_wait - 1
@@ -35,16 +46,10 @@ local support<const> = function(match, player)
 	local first<const> = order[1]
 	if not first.control then
 		if first == player or order[2] == player then return '/intercept' end
-	elseif first.duel.current_id == 'victim' or first.distance > 0x380 then
-		for i=2,#order do
-			local candidate<const> = order[i]
-			if not candidate.control then
-				if candidate~=player then break end
-				if player.distance > 0x3c0 then return '/intercept' end
-				stand(player)
-				return
-			end
-		end
+	elseif help_human(order,player) then
+		if player.distance > 0x3c0 then return '/intercept' end
+		stand(player)
+		return
 	end
 	if player.role == 9 and screen_goal(player,match.ball) then return '/cover_delay' end
 	if player.pursuing then return '/recover' end
@@ -125,6 +130,7 @@ local offer_pass<const> = function(match, player)
 			player.aim_y = math.max(0x180, math.min(0x1880, ball.land_y))
 			player.pursuing = true
 			if order[1] == player then
+				player.primary_run=true
 				player.boost = 4
 				position(match, player, player.aim_x, player.aim_y, 32)
 			else
@@ -135,8 +141,23 @@ local offer_pass<const> = function(match, player)
 			end
 			return
 		end
+	elseif ball.flags & ball_flags.held == 0 then
+		local order<const> = match.ranks[player.side]
+		if ball.speed<=0 and order[1].control then
+			if help_human(order,player) then
+				if player.distance>0x3c0 then movement.chase_loose(match,player,true)
+				else stand(player) end
+				return
+			end
+		elseif order[1]==player then
+			movement.chase_loose(match,player,true)
+			return
+		elseif relations.backup(order,player,ball) then
+			movement.chase_loose(match,player,false)
+			return
+		end
 	end
-	if player.pursuing then return '/recover' end
+	if player.pursuing then return '/release_lane' end
 	if ball.flags & ball_flags.held ~= 0 and player.distance <= 512 then
 		local heading<const> = (player.bearing + 128) & 255
 		if (player.side == 0 and heading >= 64 and heading <= 192) or
@@ -154,6 +175,7 @@ local offer_pass<const> = function(match, player)
 end
 
 local advance<const> = function(match, player, tick)
+	if player.primary_run then player.primary_run=false end
 	if player.attack.active_frame_work then
 		player.attack:update()
 		if player.attack.active_frame_work or player.footwork.active_frame_work then return end
@@ -174,6 +196,7 @@ local advance<const> = function(match, player, tick)
 	player.conceded = math.min(8,match.score.goals[1-player.side])
 	local run
 	if player.has_ball then
+		player.pursuing=false
 		if attack.decide(match, player, tick) then return end
 		run = attack.start_carry(match, player, tick)
 	elseif not defending then
