@@ -27,6 +27,7 @@ return {
 		phase = 'physical', clock_source = clock.manual, frames = timeline.range(343),
 		tracks = {
 			{ kind = 'event', keys = {
+				{ frame = 0, event = 'stadium_farewell', direction = 'forward' },
 				{ frame = 42, event = 'game_over_voice', direction = 'forward' },
 			} },
 		},

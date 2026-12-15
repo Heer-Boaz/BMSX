@@ -13,7 +13,7 @@ local lap<const> = {
 				local camera<const> = match.tracking
 				camera.angle, camera.height, camera.focal = 128, 120, 344
 			end,
-			update = function(match) if match.result.go then return '/lap/leader' end end,
+			update = function(match) if match.result.age >= match.result.cast_turn then return '/lap/leader' end end,
 		},
 		leader = lens.travel(1, '/lap/runners', function(match)
 			local camera<const> = match.tracking
@@ -31,7 +31,7 @@ local lap<const> = {
 		salute = { update = function(match) if match.result.posing == 0 then return '/lap/hold' end end },
 		hold = lens.shot(65, '/lap/exit'),
 		exit = lens.travel(4, '/idle', nil, function(match)
-			match.result.fade_request = true
+			match.state_machines:dispatch('leave_field')
 			local player<const> = match.tracking.lock
 			match.ball.x, match.ball.y = player.x << 16, player.y << 16
 			return player.x, -256
@@ -44,7 +44,7 @@ local lap<const> = {
 local check_entry<const> = function(match)
 	if match.result.age ~= match.tracking.entry_check then return end
 	local sixth<const> = match.players[6 + 11 * match.cup.side]
-	if match.result.go and ((sixth.x + 0x1800) & 65535) < 0x3000 then return '/medals/approach' end
+	if match.result.age >= match.result.cast_turn and ((sixth.x + 0x1800) & 65535) < 0x3000 then return '/medals/approach' end
 	match.tracking.entry_check = match.result.age + 4
 end
 local medals<const> = {
@@ -85,7 +85,7 @@ local medals<const> = {
 		end),
 		pause = lens.shot(200, '/medals/return_pan'),
 		return_pan = lens.travel(10, '/idle', nil, function(match)
-			match.result.posing = 255
+			match.state_machines:dispatch('medals_presented')
 			match.ball.x, match.ball.y = match.tracking.mark_x << 16, -2048 << 16
 			return match.tracking.mark_x, match.tracking.mark_y
 		end),
@@ -100,7 +100,7 @@ local exchange<const> = {
 			match.tracking.lock, match.tracking.locked = match.ball, true
 			match.tracking.direction = match.cup.side == 0 and 1 or -1
 		end),
-		lineup = { update = function(match) if match.result.go then return '/exchange/hold' end end },
+		lineup = { update = function(match) if match.result.age >= match.result.cast_turn then return '/exchange/hold' end end },
 		hold = lens.shot(180, '/exchange/first'),
 		first = lens.travel(12, '/exchange/pair', function(match)
 			match.ball.x, match.ball.y = (cast[0] * match.tracking.direction) << 16, cast[1] << 16
@@ -124,7 +124,7 @@ local exchange<const> = {
 		end),
 		pullback = lens.travel(17, '/exchange/exit'),
 		exit = lens.travel(18, '/idle', nil, function(match)
-			match.result.fade_request = true
+			match.state_machines:dispatch('leave_field')
 			return match.ball.x // 65536, 8192
 		end),
 	},

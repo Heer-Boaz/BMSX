@@ -57,15 +57,13 @@ local draw<const> = function(component,batch)
 		result_screen.stadium(batch,game.score);return
 	end
 	if scene=='credits_roll' then
-		if f.age>=19 and not f.dark and not f.retired then
-			local level<const> = math.min(8,15-((f.mixer>>8)&15))<<4
-			if level~=0 then
-				art.lighting(level)
-				field.draw(game,batch,false,level)
-				film.draw(batch,game,f,level)
-			end
+		if f.age>=19 and f.field_light>0 then
+			local level<const> = f.field_light<<4
+			art.lighting(level)
+			field.draw(game,batch,false,level)
+			film.draw(batch,game,f,level)
 		end
-		if f.roll and not f.retired then credits_scene.draw(batch,f,math.min(8,15-(f.mixer>>12))) end
+		if f.credit_light>0 then credits_scene.draw(batch,f,f.credit_light) end
 		return
 	end
 	if scene=='qualified' and f.reveal==224 or scene=='opponent_select' or scene=='champion' then

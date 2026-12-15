@@ -1,7 +1,15 @@
 require('tests/football_world')
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
-local staff<const> = require('game/staff_roll')
+local finish<const> = require('game/full_time')
+
+local start<const> = function(seed)
+	local match<const> = field(cup.new(0x13,0,0),0xb,7,21,2)
+	finish.begin(match)
+	match.rng = seed
+	match.state_machines:transition_to('full_time:/credits_roll')
+	return match
+end
 
 -- 22 World actor coordinates (word-at-a-time FNV), the winners' facing
 -- words, lens, and both raster scrolls. Never supplied to the simulation.
@@ -30,17 +38,19 @@ local views<const> = {
 }
 
 local run<const> = function(kind,seed,action,first,dark,last,expected,cast)
-	local m<const> = field(cup.new(0x13,0,0),0xb,7,21,2)
-	m.result = {age=0}
+	local m<const> = start(seed)
 	local f<const> = m.result
 	local signature, performers = 0, 0
-	m.rng=seed;staff.begin(m,f)
+	local tick, music, fade, silence = 0, 0, 0, 0
+	m:on({event='credits_roll',handler=function() assert(music==0);music=tick end})
+	m:on({event='credits_fade',handler=function() assert(fade==0);fade=tick end})
+	m:on({event='credits_finished',handler=function() assert(silence==0);silence=tick end})
 	assert(f.ending==kind)
 	for t=1,last do
-		f.age=t
-		local done<const> = staff.advance(m,f,t==action and 16 or 0)
-		assert(done==(t==last))
-		if not f.dark then
+		tick=t
+		finish.advance(m,t==action and 16 or 0)
+		assert(f.age==t and f.director.current_id==(t==last and 'game_over' or 'credits_roll'))
+		if dark==0 or t<dark then
 			if action == 0 then
 				for i=1,23 do
 					local player<const> = i==23 and f.marshal or m.players[i]
@@ -72,34 +82,44 @@ local run<const> = function(kind,seed,action,first,dark,last,expected,cast)
 			assert(c.angle==v[3] and c.height==120 and c.focal==v[4],'lens at '..t)
 			assert(m.scroll_x==v[5] and m.scroll_y==v[6],'raster at '..t)
 		end
-		if t<first then assert(f.mixer==0x7707) end
-		if t==first then assert(f.mixer==(first==action and 0x8808 or 0x7807)) end
-		assert(f.dark==(dark>0 and t>=dark))
+		if t<first then assert(f.field_light==8) end
+		if t==first then assert(f.field_light==7) end
+		if t==first+56 then assert(f.field_light==0) end
+		if action==5668 and t==5738 then assert(f.credit_light==0) end
+		if t==last-66 then assert(f.credit_light==8) end
+		if t==last-65 then assert(f.credit_light==7) end
+		if t>=last-9 then assert(f.credit_light==0) end
+		if t==(dark==0 and last-1 or dark) then
+			assert(not m.timelines:get('ending_lens').playing)
+			for i=1,22 do assert(not m.players[i].film_director.active_frame_work) end
+		end
 	end
+	assert(music==(kind==3 and 222 or 218) and silence==last)
+	assert(fade==(last>=music+4980 and music+4980 or 0))
 	if action == 0 then assert(performers == cast, 'performers '..performers) end
 	assert(signature == expected, 'camera '..signature)
 end
 
-return {kind='unit',phase_cycles={interrupt=406425600,lap=406425600,medals=406425600,exchange=406425600},tests={
+return {kind='unit',phase_cycles={interrupt=406425600,lap=406425600,medals=406425600,exchange=406425600,coda=406425600},tests={
+	coda = function()
+		-- An early cut can finish on the music fade itself. At the other
+		-- boundary the timeout replaces even the last exposure of a cut.
+		run(1,1,5126,2495,2559,5198,-853840129)
+		run(1,1,5668,2495,2559,5805,-853840129)
+	end,
 	interrupt = function()
-		local match<const> = field(cup.new(0x13,0,0),0xb,7,21,2)
-		match.result = {age=0}
-		local film<const> = match.result
-		match.rng = 2
-		staff.begin(match,film)
+		local match<const> = start(2)
 		local first<const> = match.players[1]
 		local presenting<const> = match.timelines:get('presenter')
 		local receiving<const> = first.timelines:get('celebration')
 		for tick=1,2400 do
-			film.age = tick
-			staff.advance(match,film,0)
+			finish.advance(match,0)
 			if first.film_ready then break end
 		end
 		assert(first.film_ready and presenting.playing and receiving.playing)
 		for delay=0,65 do
-			film.age = film.age + 1
-			local done<const> = staff.advance(match,film,delay==0 and 16 or 0)
-			assert(done == (delay==65))
+			finish.advance(match,delay==0 and 16 or 0)
+			assert((match.result.director.current_id=='game_over') == (delay==65))
 		end
 		assert(not presenting.playing and not receiving.playing)
 		for i=1,22 do assert(not match.players[i].film_director.active_frame_work) end

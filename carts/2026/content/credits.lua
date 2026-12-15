@@ -84,17 +84,61 @@ frame=frame+2
 key(headings,{image=rom.image_credit_presented_by_addr,y=64,h=32})
 frame=frame+254
 
-return {
-	phase='physical',clock_source=clock_source.manual,frames=timeline.range(frame+1),
+-- 27494: the score outlives the last page. Its fade still fires if a
+-- player has already started dimming the picture.
+local music_fade<const>, coda<const> = 4980, 540
+local roll<const> = {
+	phase='physical', clock_source=clock_source.manual, frames=timeline.range(music_fade+coda+1),
 	tracks={
-		{kind='value',interpolation='step',path={'heading'},keys=headings},
-		{kind='value',interpolation='step',path={'names'},keys=names},
-		{kind='value',interpolation='linear',path={'credit_zoom'},keys=lens},
-		{kind='value',interpolation='step',path={'pivot_y'},keys={
+		{kind='event',keys={
+			{frame=0,event='credits_roll',direction='forward'},
+			{frame=music_fade,event='credits_fade',direction='forward'},
+		}},
+		{kind='value',interpolation='step',path={'result','heading'},keys=headings},
+		{kind='value',interpolation='step',path={'result','names'},keys=names},
+		{kind='value',interpolation='linear',path={'result','credit_zoom'},keys=lens},
+		{kind='value',interpolation='step',path={'result','pivot_y'},keys={
 			{frame=0,value=100},{frame=release,value=112},
 		}},
-		{kind='value',interpolation='step',path={'publisher'},keys={
+		{kind='value',interpolation='step',path={'result','publisher'},keys={
 			{frame=0,value=false},{frame=frame,value=true},
 		}},
 	},
+}
+
+-- 27220/2730a: eight light levels, eight exposures each. A cut inherits
+-- the unfinished hold of the current level, not a fresh eight ticks.
+local ceremony<const>, exchange<const> = { frame_count = 218 }, { frame_count = 222 }
+local levels<const>, hold<const> = 8, 8
+local duration<const> = levels * hold
+local cut<const> = {}
+for delay=0,hold-1 do
+	cut[delay] = { params = delay, frame_count = duration + delay }
+end
+
+return {
+	roll = roll,
+	opening = {
+		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(exchange.frame_count),
+	},
+	lead_in = { ceremony, ceremony, exchange },
+	medal_hold = {
+		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(50),
+	},
+	dim_field = {
+		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(duration),
+		apply = function(match, frame)
+			match.result.field_light = levels - 1 - frame // hold
+		end,
+	},
+	dim_both = {
+		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(duration + hold - 1),
+		apply = function(match, frame, delay)
+			local scene<const> = match.result
+			local steps<const> = 1 + (frame - delay) // hold
+			scene.credit_light = levels - steps
+			scene.field_light = math.max(0, scene.cut_light - steps)
+		end,
+	},
+	cut = cut, hold = hold, levels = levels,
 }

@@ -114,10 +114,22 @@ events:
         channel: music
         rules:
             - go: { fade: { channel: music } }
+    champion_finished:
+        channel: music
+        rules:
+            - go: { stop: {} }
     credits_roll:
         channel: music
         rules:
             - go: { audio: { $asset: audio:ending } }
+    credits_fade:
+        channel: music
+        rules:
+            - go: { fade: { channel: music } }
+    credits_finished:
+        channel: music
+        rules:
+            - go: { stop: {} }
     stadium_farewell:
         channel: music
         rules:

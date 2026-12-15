@@ -12,7 +12,7 @@ end
 -- 20502: the marker follows the country name by one turn.
 local animate_draw<const> = function(match)
 	match.result.marker = match.result.cursor
-	match.timelines:advance('opponent_board')
+	match.timelines:advance('post_match')
 end
 
 local enter<const> = function(match)
@@ -38,7 +38,7 @@ return {
 		entrance = {
 			listen = { draw_countries = cup.draw_countries },
 			timelines = {
-				opponent_board = { def = clips.entrance, on_finished = '/opponent_select/spin' },
+				post_match = { def = clips.entrance, on_finished = '/opponent_select/spin' },
 			},
 			update = animate_draw,
 		},
@@ -59,7 +59,7 @@ return {
 		brake = {
 			entering_state = function(self) self:emit('draw_stopped') end,
 			timelines = {
-				opponent_board = {
+				post_match = {
 					def = clips.brake,
 					-- The stop tick already consumed one count but did not move the flag.
 					play_options = function(self) return self.result.timer & 1 ~= 0 and clips.full_step or nil end,
@@ -70,7 +70,7 @@ return {
 		},
 		coast = {
 			timelines = {
-				opponent_board = {
+				post_match = {
 					def = clips.coast,
 					-- Draw the final distance only after braking, not on button-down.
 					play_options = function(self) return clips.landings[random(self) & 3] end,
@@ -87,7 +87,7 @@ return {
 				end,
 			},
 			timelines = {
-				opponent_board = { def = clips.reveal, on_finished = '/next_game' },
+				post_match = { def = clips.reveal, on_finished = '/next_game' },
 			},
 			update = animate_draw,
 		},

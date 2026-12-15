@@ -10,7 +10,8 @@ local walk<const> = function(match)
 	if marshal.x > marshal.destination then
 		match.timelines:advance('presenter')
 	elseif marshal.slot == 11 then
-		film.posing, marshal.film_model = 255, 0
+		marshal.film_model = 0
+		match.state_machines:dispatch('medals_presented')
 		return '/idle'
 	else
 		local player<const> = match.players[match.cup.side * 11 + marshal.slot + 1]
@@ -33,11 +34,13 @@ local register<const> = function()
 		initial = 'idle',
 		on = { end_film = '/idle' },
 		states = {
-			idle = { on = { present_medals = function(match)
+			idle = { on = { present_medals = '/ready' } },
+			-- The last arrival signals after the presenter's turn.
+			ready = { update = function(match)
 				local marshal<const> = match.result.marshal
 				marshal.x, marshal.y, marshal.destination, marshal.film_model = 0x800, 0x1900, 0x500, 3
 				return '/walk'
-			end } },
+			end },
 			walk = {
 				timelines = { presenter = { def = clips.walk } },
 				update = walk,

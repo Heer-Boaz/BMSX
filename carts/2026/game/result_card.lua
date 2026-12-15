@@ -1,4 +1,3 @@
-local aem<const> = require('cartlib/aem')
 local portrait<const> = require('game/captain_portrait')
 local score<const> = require('game/score')
 local progression<const> = require('cartlib/progression')
@@ -23,7 +22,7 @@ end
 local register_states<const> = function(states)
 	states.qualified = {
 		timelines = {
-			result_card = {
+			post_match = {
 				def = clips.results,
 				play_options = begin,
 				on_finished = function(self)
@@ -35,7 +34,7 @@ local register_states<const> = function(states)
 		},
 		update = function(self)
 			local card<const>, timelines<const> = self.result, self.timelines
-			timelines:advance('result_card')
+			timelines:advance('post_match')
 			for i = 1, #card.panels do
 				local row<const> = card.panels[i]
 				if row.face_on then
@@ -49,12 +48,12 @@ local register_states<const> = function(states)
 	}
 	states.champion = {
 		timelines = {
-			champion = { def = clips.champion, on_finished = '/credits_roll' },
+			post_match = { def = clips.champion, on_finished = '/credits_roll' },
 		},
 		update = function(self)
-			self.timelines:advance('champion')
+			self.timelines:advance('post_match')
 		end,
-		exiting_state = function() aem.stop('music') end,
+		exiting_state = function(self) self:emit('champion_finished') end,
 	}
 end
 

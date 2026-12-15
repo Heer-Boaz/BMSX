@@ -33,8 +33,10 @@ local face_crowd<const> = function(player)
 	stand(player)
 	motion.turn(player, 192)
 	if player.facing ~= 192 then return end
-	local film<const> = player.scene.members.match.result
+	local match<const> = player.scene.members.match
+	local film<const> = match.result
 	film.waiting = film.waiting - 1
+	if film.ending == 2 and film.waiting == 0 then match.state_machines:dispatch('present_medals') end
 	return film.ending == 1 and '/finale/assembled' or '/finale/await_medal'
 end
 
@@ -143,7 +145,7 @@ local exchange<const> = {
 		stand(player)
 		local winner<const> = player.side == match.cup.side
 		player.shirt_base = 0x16e9 + (player.side == 0 and 14 or 0) + (player.is_goalkeeper and 28 or 0)
-		player.cue = match.result.start + rows[player.slot * 8 + (winner and 4 or 5)]
+		player.cue = match.result.cast_turn + rows[player.slot * 8 + (winner and 4 or 5)]
 		return '/finale/meeting'
 	end,
 }
@@ -173,7 +175,6 @@ end
 local start<const> = function(player)
 	local match<const> = player.scene.members.match
 	local film<const> = match.result
-	if not film.go then return end
 	if film.ending == 1 then
 		if player.side ~= match.cup.side then return '/finale/spectator' end
 		player.cue = film.age + 8 * player.slot + 2
@@ -195,7 +196,7 @@ return {
 	initial = 'places',
 	on = { end_film = '/idle' },
 	states = {
-		places = { entering_state = places, update = start },
+		places = { entering_state = places, on = { begin_ceremony = start } },
 		stagger = { update = function(player)
 			local match<const> = player.scene.members.match
 			if match.result.age < player.cue then return end

@@ -20,6 +20,9 @@ local begin<const> = function(match)
 	match.state_machines:dispatch('time_expired')
 end
 
+-- The boards between the whistle and the return to play or attract
+-- mode are mutually exclusive. Credits, portraits and performers have
+-- their own playheads: they can keep running over a board transition.
 local register<const> = function()
 	local states<const> = {
 		idle = { on = { time_expired = '/time_up' } },
@@ -28,7 +31,7 @@ local register<const> = function()
 				silence_stands = stands.silence,
 			},
 			timelines = {
-				time_up = {
+				post_match = {
 					def = clips.time_up,
 					on_finished = function(self)
 						local side<const>, goals<const> = self.cup.side, self.score.goals
@@ -39,7 +42,7 @@ local register<const> = function()
 			},
 			update = function(self)
 				flags(self.score)
-				self.timelines:advance('time_up')
+				self.timelines:advance('post_match')
 			end,
 			exiting_state = function(self) self.score.caption = 0 end,
 		},
@@ -59,13 +62,13 @@ local register<const> = function()
 			end,
 		},
 		opponent_select = draw,
-		credits_roll = staff.state,
+		credits_roll = staff,
 		game_over = {
 			initial = 'hold',
 			states = {
 				hold = {
 					timelines = {
-						stadium_delay = {
+						post_match = {
 							def = clips.stadium_delay,
 							play_options = function(self) return not self.result.ending and clips.from_field or nil end,
 							on_finished = '/game_over/stadium',
@@ -73,17 +76,14 @@ local register<const> = function()
 					},
 					update = function(self)
 						self.result.redraw = false
-						self.timelines:advance('stadium_delay')
+						self.timelines:advance('post_match')
 					end,
 				},
 				stadium = {
-					entering_state = function(self)
-						self:emit('stadium_farewell')
-					end,
 					timelines = {
-						game_over = { def = clips.game_over, on_finished = '/attract' },
+						post_match = { def = clips.game_over, on_finished = '/attract' },
 					},
-					update = function(self) self.timelines:advance('game_over') end,
+					update = function(self) self.timelines:advance('post_match') end,
 				},
 			},
 		},
