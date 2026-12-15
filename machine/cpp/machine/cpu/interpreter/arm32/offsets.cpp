@@ -160,6 +160,13 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(thread_reserved, static_cast<u32>(ThreadField::ProtectedCapacity));
 	EQU(thread_protected, static_cast<u32>(ThreadField::ProtectedDepth));
 	EQU(depth_msb, std::bit_width(THREAD_CONTROL_COUNT_MASK) - 1);
+	EQU(thread_status, static_cast<u32>(ThreadField::Status));
+	EQU(thread_resumer, static_cast<u32>(ThreadField::Resumer));
+	EQU(thread_result, static_cast<u32>(ThreadField::CallBase));
+	static_assert(u32(ThreadField::ReturnCount) == u32(ThreadField::CallBase) + 4);
+	EQU(co_running, static_cast<u32>(ThreadStatus::Running));
+	EQU(co_normal, static_cast<u32>(ThreadStatus::Normal));
+	EQU(co_suspended, static_cast<u32>(ThreadStatus::Suspended));
 	EQU(thread_open, static_cast<u32>(ThreadField::OpenHead));
 	EQU(thread_multres, static_cast<u32>(ThreadField::Multres));
 	EQU(tag_thread, static_cast<int>(ValueTag::Thread));
@@ -187,6 +194,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));
 	asm volatile("|.define state_growstack, %c0" :: "X" (&ScalarWindow::growStack));
 	asm volatile("|.define protect_call, %c0" :: "X" (&Thread::linkProtectedCall));
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));

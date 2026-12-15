@@ -20,14 +20,13 @@ does not establish that the same code runs.
 | `BC_TNEW`, `BC_TDUP`, `BC_TGETV`, `BC_TGETS`, `BC_TSETS`, `BC_ITERN`, `lj_tab.c` | `tables.dasc`, `hash.dasc`, `iteration.dasc`, `values/table.cpp` | Shared allocation, probes, chain traversal, newkey and barrier. Inspect RAM and ROM separately; not all lookup or metamethod paths are native. |
 | `lj_gc.c:lj_gc_step_fixtop`, `SAVE_PC` | `vm_arm.dasc:save_vm`, `dispatch.cpp:fixArmStack`, `gc_heap.cpp:step` | Save PC and BASE before allocating. Publish the live guest frame at collection or fault. Guest stack relocation and C++ exception unwind differ from LuaJIT's C frame. |
 | `fff_restv`, `fff_res1`, `fff_res` (1459), `fff_fallback` (1961) | `fast_functions.dasc`, `buildvm.c`, `calls.inl:executeBuiltin` | Direct builtin dispatch, shared adjustment and entry into the runtime. BLua32 borrows caller slots. `FF_CoroutineRunning` is a BMSX addition: LuaJIT implements it in C (`lib_base.c:584`). |
+| `coroutine_resume_wrap` (1251, loop 5), `coroutine_yield` (1364), `vm_resume` (420) | `coroutine.dasc`, `dispatch.cpp:ScalarWindow::switchThread` | Suspended resume and yield share the indexed pair-copy loop. Save the receiver, switch stacks, prepend success on yield, adjust results and dispatch the resumed PC. BLua32 uses a guest resumer link rather than nesting host C frames: a snapshot may separate resume and yield. The runtime binds the physical stacks, checks exception/closing boundaries and records rewind writes. |
 
 ## Not equivalent
 
-- `coroutine_resume_wrap`, `coroutine_yield` and `vm_resume`: BMSX
-  switches active stacks within a grant. The transfers still use
-  `CPU::runCoroutineTransfer` and `returnToResumer`, not the ARM loops in
-  `vm_arm.dasc:1251–1377`. A suspended guest must survive a snapshot without
-  a live host C stack.
+- Initial coroutine entry, final return, implicit destinations, growth and
+  errors still go through `CPU::runCoroutineTransfer` or `returnToResumer`.
+  There is no separate `coroutine_wrap_aux` builtin in BLua32.
 - Review runtime exits in `calls.dasc`, `iteration.dasc`, `tables.dasc`
   and `fast_functions.dasc` against their individual upstream handlers.
   An assembly dispatch label is not evidence that the whole operation

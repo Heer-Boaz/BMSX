@@ -1,0 +1,109 @@
+|// vm_arm.dasc coroutine_resume_wrap / coroutine_yield. Unlike a host
+|// lua_resume, a guest resume can span grants and snapshots: L->resumer
+|// replaces the saved C frame. Return directly into the other stack.
+|.macro coroutine_transfer, yield, cost
+|.if yield
+|=>FF_CoroutineYield:
+|  ldr RB, [LREG, #run_threadRecord]
+|  ldr CARG2, [RB, #thread_resumer]
+|  cmp CARG2, #0
+|  beq ->fff_runtime
+|  add RA, RC, #8
+|  // NARGS includes the slot for the success boolean.
+|.else
+|=>FF_CoroutineResume:
+|  cmp CARG4, #2
+|  blo ->fff_runtime
+|  ldrd CARG12, [RC, #8]
+|  cmp CARG2, #tag_thread
+|  bne ->fff_fallback
+|  mov CARG2, CARG1
+|  sub CARG4, CARG4, #2
+|  add RA, RC, #16             // Keep the thread in the source stack.
+|.endif
+|  mov CARG1, LREG
+|  mov CARG3, #yield
+|  mov RC, CARG4
+|  str INS, [sp]
+|  sub BUDGET, BUDGET, #cost
+|  save_vm
+|  bl extern switch_thread
+|  ldr INS, [sp]
+|  cmp CRET1, #0
+|  addeq BUDGET, BUDGET, #cost
+|  beq ->fff_fallback
+|  // CRET1 = source L, CARG2 = destination L.
+|  ldr CARG2, [LREG, #run_threadRecord]
+|  decode_RA CARG3, INS
+|  ubfx CARG4, INS, #16, #7
+|  strd CARG34, [CARG1, #thread_result]
+|.if yield
+|  mov CARG3, #0
+|  mov CARG4, #co_suspended
+|  str CARG3, [CARG1, #thread_resumer]
+|.else
+|  ldr CARG4, [LREG, #run_ram]
+|  sub CARG3, CARG1, CARG4
+|  add CARG3, CARG3, #ram_base
+|  mov CARG4, #co_normal
+|  str CARG3, [CARG2, #thread_resumer]
+|.endif
+|  str CARG4, [CARG1, #thread_status]
+|  mov CARG3, #co_running
+|  str CARG3, [CARG2, #thread_status]
+|  ldr BASE, [LREG, #run_base]
+|  ldrd CARG34, [CARG2, #thread_result]
+|  add BASE, BASE, CARG3, lsl #3
+|  subs CARG4, CARG4, #1
+|  addlo CARG3, CARG3, RC
+|  strlo CARG3, [CARG2, #thread_multres]
+|  movlo CARG4, RC
+|.if yield
+|  cmp CARG4, #0
+|  beq ->vm_resume
+|  mov CARG1, #0
+|  mov CARG2, #tag_true
+|  strd CARG12, [BASE], #8    // Prepend true to results.
+|  sub CARG4, CARG4, #1
+|  sub RC, RC, #1
+|.else
+|  b ->co_move
+|.endif
+|.endmacro
+|
+|  coroutine_transfer 0, cost_ff_CoroutineResume
+|  coroutine_transfer 1, cost_ff_CoroutineYield
+|->co_move:
+|  cmp RC, CARG4
+|  movhi RC, CARG4
+|  sub CARG4, CARG4, RC
+|  mov RB, #0
+|  lsls RC, RC, #3
+|  beq >6
+|  sub RC, RC, #8
+|5:  // vm_arm.dasc coroutine_resume_wrap, loop 5 in both directions.
+|   ldrd CARG12, [RA, RB]
+|  cmp RB, RC
+|   strd CARG12, [BASE, RB]
+|  add RB, RB, #8
+|  bne <5
+|6:
+|  cmp CARG4, #0
+|  beq ->vm_resume
+|  add BASE, BASE, RB
+|  mov CARG1, #0
+|  mov CARG2, #0
+|7:
+|  strd CARG12, [BASE], #8
+|  subs CARG4, CARG4, #1
+|  bne <7
+|
+|->vm_resume:
+|  ldr PROTO, [LREG, #run_code]
+|  cmp BUDGET, #0
+|  ble ->vm_leave
+|  cmp PROTO, #0
+|  beq ->vm_leave
+|  ldr BASE, [LREG, #run_base]
+|  ldr PC, [LREG, #run_runStart]
+|  b ->vm_fetch

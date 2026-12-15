@@ -37,7 +37,7 @@
 		RESUME_SCALAR_FRONTIER(); \
 	} \
 	if constexpr (PortableTransfers) { \
-		enteredCode = enterLuaCall(thread, regs, OP_A, b, static_cast<u32>(ip - code->words.get())); \
+		enteredCode = enterLuaCall(*thread, regs, OP_A, b, static_cast<u32>(ip - code->words.get())); \
 		if (enteredCode) [[likely]] { \
 			enteredIndex = 0u; \
 			goto dispatch_enter_window; \
@@ -473,9 +473,9 @@ DISPATCH_LABEL(MTC0) {
 DISPATCH_LABEL(JMP) {
 	const int a = OP_A;
 	if (a != 0) {
-		const u32 base = static_cast<u32>(REGS.slots() - thread.stack.slots());
-		thread.closeUpvalues(base + a - 1u);
-		const int closing = thread.closingIndex(base, a - 1u);
+		const u32 base = static_cast<u32>(REGS.slots() - thread->stack.slots());
+		thread->closeUpvalues(base + a - 1u);
+		const int closing = thread->closingIndex(base, a - 1u);
 		if (closing >= 0) {
 			// Transfer first: the published frontier is then "JMP issued,
 			// continue at its target" (lastPc = this JMP via window.runSource).
@@ -584,7 +584,7 @@ DISPATCH_LABEL(CALL) {
 
 DISPATCH_LABEL(RET) {
 	if constexpr (PortableTransfers) {
-		enteredCode = leaveLuaCall(thread, regs, word, enteredIndex);
+		enteredCode = leaveLuaCall(*thread, regs, word, enteredIndex);
 		if (enteredCode) [[likely]] goto dispatch_enter_window;
 	}
 	PUBLISH_SCALAR_FRONTIER();

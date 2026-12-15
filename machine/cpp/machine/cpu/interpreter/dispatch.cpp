@@ -149,6 +149,48 @@ void CPU::fixArmStack() {
 	window.next = nullptr;
 }
 
+void CPU::ScalarWindow::bindThread(Thread& active) {
+	thread = &active;
+	threadAddress = active.address;
+	threadRecord = active.nativeRecord;
+	stackEnd = active.stack.slots() + active.stackCapacity;
+}
+
+// ARM coroutine_resume_wrap / coroutine_yield. BLua32 stores the C-frame
+// continuation in the thread record. Resolve the physical stack and check
+// the guest's non-yieldable boundaries before changing either side. No
+// allocation between exposing the two stacks and moving the last value.
+u8* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, bool yielding, u32 produced) {
+	CPU& cpu = *window.cpu;
+	address = cpu.m_heap.threadRecordAddress(address);
+	if (!address) return nullptr;
+	if (!yielding && ThreadRecord::read(cpu.m_memory, address, ThreadField::Status) != u32(ThreadStatus::Suspended))
+		return nullptr; // First entry builds a frame; errors return (false, reason).
+	Thread& target = cpu.bindThread(address);
+	const auto result = target.transferResult();
+	if (result.implicit() || size_t(result.base + result.selected(produced)) > target.currentFrame->registers.size()) return nullptr;
+
+	cpu.fixArmStack();
+	if (yielding ? !cpu.coroutineYieldable(window.threadAddress)
+	             : ThreadRecord::hasFrameKind(cpu.m_memory, window.threadAddress, FRAME_EXCEPTION)) return nullptr;
+	auto* source = window.threadRecord;
+	cpu.m_activeThread = &target;
+	cpu.resumeFrameBank();
+	target.recordWindowWrites(cpu.m_memory.ramWriteWatches());
+	window.bindThread(target);
+	auto& frame = *target.currentFrame;
+	window.regs = frame.registers;
+	window.image = frame.executionImage;
+	window.code = frame.code;
+	// A restored thread may not have a prepared instruction stream. Fetch
+	// at the published PC in that case, just as on entry to a new grant.
+	if (frame.code) {
+		window.runStart = frame.code->words.get() + (frame.pc() - frame.code->entry.codeAddress) / INSTRUCTION_BYTES;
+		window.runSource = nullptr;
+	}
+	return source;
+}
+
 // lj_state_growstack, entered before the link is installed. BASE still
 // names the caller and its slots root the function and supplied arguments.
 // Only the published fault site needs the debit here: ins_callt retries
@@ -388,17 +430,13 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 				owner->tableTemplates.data()};
 		}
 	}
-	auto bindRun = [&](Thread& thread) {
-		window.thread = &thread;
-		window.threadAddress = thread.address;
-		window.ramEnd = m_memory.ramBusEnd();
-		window.globals = m_globalBank.values().slots();
-		window.systemGlobals = m_systemGlobalBank.values().slots();
-		window.stackEnd = thread.stack.slots() + thread.stackCapacity;
-		window.threadRecord = thread.nativeRecord;
-		window.history = m_memory.ramWriteWatches().historyWritesArmed();
-	};
-#define BIND_RUN() bindRun(thread)
+#define BIND_RUN() do { \
+	window.bindThread(*thread); \
+	window.ramEnd = m_memory.ramBusEnd(); \
+	window.globals = m_globalBank.values().slots(); \
+	window.systemGlobals = m_systemGlobalBank.values().slots(); \
+	window.history = m_memory.ramWriteWatches().historyWritesArmed(); \
+} while (0)
 #else
 #define BIND_RUN() ((void)0)
 #endif
@@ -508,11 +546,11 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 		try {
 			// A coroutine transfer selects another stack, not another
 			// processor grant. Reload L at the normal admission point.
-			Thread& thread = *m_activeThread;
-			auto admission = admitGrant(thread, instructionBudgetRemaining);
+			Thread* thread = m_activeThread;
+			auto admission = admitGrant(*thread, instructionBudgetRemaining);
 			if (admission == GrantAdmission::Admitted && m_pendingMemory.kind != PendingMemoryKind::None) {
 				resumePendingMemoryOperation();
-				admission = admitGrant(thread, instructionBudgetRemaining);
+				admission = admitGrant(*thread, instructionBudgetRemaining);
 			}
 			switch (admission) {
 				case GrantAdmission::Admitted: break;
@@ -523,7 +561,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 					return RunResult::Yielded;
 				case GrantAdmission::Yielded: return RunResult::Yielded;
 			}
-			frame = thread.currentFrame;
+			frame = thread->currentFrame;
 			image = frame->executionImage;
 			if (image && image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 
@@ -534,7 +572,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 				}
 				if ((m_cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) != 0u
 					&& m_irqController.hasAssertedMaskableInterruptLine()) {
-					CallFrame* interruptedFrame = thread.currentFrame;
+					CallFrame* interruptedFrame = thread->currentFrame;
 					if ((hookBinding.preMaskableInterruptDomainMask
 						& executionDomainBit(m_activeExecutionDomainId)) != 0u
 						&& hookBinding.hook(
@@ -597,7 +635,6 @@ dispatch_word: __attribute__((unused));
 			if constexpr (!Instrumented) {
 				// The ARM row owns fetch and dispatch. Only a grant stop or
 				// an unissued runtime operation reaches C++ from here.
-				PreparedCode* const incoming = code;
 				m_armWindow = &window;
 				word = window.dispatch(budget, ip, bmsx_vm_dispatch);
 				m_armWindow = nullptr;
@@ -610,8 +647,12 @@ dispatch_word: __attribute__((unused));
 				ip = window.next;
 				budget = window.remaining;
 				probedSlot = window.probedSlot;
-				// Only ROM-to-ROM and RAM-to-ROM transfers are admitted.
-				if (incoming != code) image = executionImageForDomain(romFunctionDomain(code->entry.codeAddress));
+				// vm_resume can change the active thread. Its RAM code retains
+				// the selected bank; ROM transfers select their own.
+				thread = window.thread;
+				frame = thread->currentFrame;
+				const u32 pc = code->entry.codeAddress;
+				if (pc < RAM_BASE || pc >= CART_ROM_BASE) image = executionImageForDomain(romFunctionDomain(pc));
 				if (budget <= 0) goto dispatch_block_end;
 				op = instructionOp(word);
 			} else
@@ -800,7 +841,7 @@ dispatch_rebind_frame:
 			// frame's return is the special return's, which does not rebind
 			// (LuaJIT's BC_RET tests the link type only, vm_arm.dasc).
 			{
-				CallFrame* const entered = thread.currentFrame;
+				CallFrame* const entered = thread->currentFrame;
 				if (entered->executionImage == image && entered->code) {
 					frame = entered;
 					code = entered->code;
@@ -809,7 +850,7 @@ dispatch_rebind_frame:
 				}
 			}
 			if (!SCALAR_EXIT_REQUESTED && instructionBudgetRemaining > 0 && !m_heap.finalMarkPending()) {
-				frame = thread.currentFrame;
+				frame = thread->currentFrame;
 				image = frame->executionImage;
 				if (!image) goto dispatch_continue;
 				if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);

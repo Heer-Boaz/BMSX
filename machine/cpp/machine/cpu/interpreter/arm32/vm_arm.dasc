@@ -304,6 +304,7 @@ static void build_backend(dasm_State **Dst)
 |  mov DISPATCH, CARG4
 |  ldr BASE, [LREG, #run_base]
 |  ldr PROTO, [LREG, #run_code]
+|->vm_fetch:
 |  ldrb OP, [PC]
 |   ldr INS, [PC], #4
 |  cmp OP, #refresh
@@ -316,6 +317,7 @@ static void build_backend(dasm_State **Dst)
 |.include tables.dasc
 |.include iteration.dasc
 |.include fast_functions.dasc
+|.include coroutine.dasc
 |.include memory.dasc
 |.include calls.dasc
 |
