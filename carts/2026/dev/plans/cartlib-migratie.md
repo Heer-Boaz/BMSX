@@ -469,6 +469,13 @@ bewijs voor 2026 waar gelijkwaardigheid is vastgesteld.
   samen op één texturepagina (256×96); één regel van 336 pixels verdreef
   de HUD herhaaldelijk uit VRAM. De letters bewegen met
   `content/announcements.lua`, de spelersinformatie met de gewone FIX-laag.
+* **Omroeper:** zodra het bord stilstaat (`sprint+40`), geeft de Timeline
+  `spain_call` door aan de AEM. Het kanaal `pa` speelt de Nederlandse
+  uitroep naast de voetstappen op `sfx`. Vervang voor een andere tekst
+  `res/sinterklaas/naar_spanje.wav` (mono, 24 kHz, 1,12 s); er zijn nog
+  82 ticks tot het spel verdergaat. De stem is lokaal gesynthetiseerd
+  met OmniVoice en de omroepen uit de eigen cart als klankreferentie.
+  De rompacker verpakt de opname als BADP; de cart heeft geen spraakmodel nodig.
 
 ### Veldproef op 6084ab78a
 

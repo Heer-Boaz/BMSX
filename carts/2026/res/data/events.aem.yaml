@@ -33,6 +33,10 @@ events:
         channel: sfx
         rules:
             - go: { audio: { $asset: audio:cue_17 } }
+    spain_call:
+        channel: pa
+        rules:
+            - go: { audio: { $asset: audio:naar_spanje } }
     credit_accepted:
         channel: music
         rules:

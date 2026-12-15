@@ -39,7 +39,8 @@ return { kind='integration', tests={
 		t:wait_ticks(70)
 		t:capture('carried off the pitch')
 		t:wait_until('departure and player announcement',function()
-			return score.banner and score.info.name
+			local voice<const> = aem.current('pa',assets.audio_naar_spanje)
+			return score.banner and score.info.name and voice and voice.mask & *active ~= 0
 		end,90)
 		assert(score.info.shirt and score.info.fouls == 0)
 		t:wait_ticks(6)
@@ -48,6 +49,7 @@ return { kind='integration', tests={
 		assert(score.minutes == minutes and score.seconds == seconds and score.fraction == fraction)
 		assert(ball.x == x and ball.y == y and match.owner == owner)
 		t:wait_until('back on the pitch',function() return match:has_tag('live_play') end,180)
+		assert(not aem.current('pa',assets.audio_naar_spanje))
 		t:wait_ticks(10)
 		t:up('KeyV')
 		assert(match:has_tag('live_play') and not match.set_piece and not score.info.name)

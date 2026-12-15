@@ -18,6 +18,7 @@ local events<const> = {
 	{frame=land-10, event='into_sack', direction='forward'},
 	{frame=tie, event='sack_tied', direction='forward'},
 	{frame=shoulder, event='sack_lift', direction='forward'},
+	{frame=sprint+40, event='spain_call', direction='forward'},
 }
 
 -- One field-size atlas, two four-pose strides. The second run carries the
