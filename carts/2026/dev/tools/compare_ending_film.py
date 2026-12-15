@@ -93,17 +93,21 @@ def compare(rom,world,manual,guest):
                     total=int(np.sum(mask));same=int(np.sum(bmsx[mask]==ink[mask]))
                     obs[title]=[same,total]
                     if pf<2:assert same==total and total>2500,(i,title,same,total)
-            if age==2400:
+            if age in (900,2400):
+                # PLANNER leaves with one zoom across the whole page.
                 # SOUND enters from opposite edges on alternate lines.
                 # Compare both directions, allowing for GP0 UV rounding.
-                for parity,title in enumerate(('names_even','names_odd')):
-                    ref,guest_rows=arcade[parity::2],bmsx[parity::2]
+                groups=(('planner_exit',slice(None)),) if age==900 else (
+                    ('names_even',slice(0,None,2)),('names_odd',slice(1,None,2)))
+                threshold=.80 if age==900 else .90
+                for title,rows in groups:
+                    ref,guest_rows=arcade[rows],bmsx[rows]
                     mask=np.isin(ref,blue)
                     same=int(np.sum(mask & (ref==guest_rows)))
                     total=int(mask.sum())
                     drawn=int(np.isin(guest_rows,blue).sum())
                     obs[title]=[same,total,drawn]
-                    assert total>0 and same>=.90*max(total,drawn),(i,title,obs[title])
+                    assert total>0 and same>=threshold*max(total,drawn),(i,title,obs[title])
             if age==mid:
                 # Middle of an eight-tick latch window, not the scanout
                 # at its edge. Measure the actual pitch on both machines.

@@ -10,10 +10,23 @@ local frame=0
 local key<const> = function(track,value)
 	track[#track+1]={frame=frame,value=value}
 end
+-- 27eb0 / 27ece: the line step changes by exactly eight per turn.
+-- 1d236 publishes Y scroll a turn before X and the line step.
+local opening<const> = 2
+local projection<const> = function(start,head)
+	if not start then return 0,0 end
+	local delta<const> = (head-start)*8
+	if start==opening then return 256-delta,100*math.max(0,248-delta) end
+	return math.max(0,delta-8),112*delta
+end
+local departing<const> = function()
+	key(lens,frame)
+	frame=frame+32
+end
 local section<const> = function(id,y,pages)
 	key(headings,{image=id,y=y,h=32})
 	key(names,false)
-	key(lens,0)
+	key(lens,false)
 	-- 27e78: incoming headings advance vertically from 4/128 to
 	-- 128/128 in 32 turns. The horizontal step stays at unity.
 	heading_step[#heading_step+1]={frame=frame-1,value=0}
@@ -32,28 +45,19 @@ local section<const> = function(id,y,pages)
 		key(names,page)
 		frame=frame+page.hold
 	end
-	-- The outgoing zoom begins on the sample after the last hold.
-	lens[#lens+1]={frame=frame-1,value=0}
-	frame=frame+32
-	lens[#lens+1]={frame=frame-1,value=256}
+	departing()
 end
 
 key(headings,false)
 key(names,false)
-key(lens,256)
-frame=frame+2
+key(lens,false)
+frame=opening
 key(names,{image=rom.image_credit_project_addr,y=48,h=128})
-key(lens,256)
+key(lens,frame)
 frame=frame+32
-key(lens,0)
--- The PF zoom is visible on the exposure following its write.
--- The introductory zoom already has its unity sample at frame 34.
-frame=frame+1+300
-local release<const> = frame+1
-key(lens,0)
-frame=frame+32
-key(lens,256)
-frame=frame+1
+key(lens,false)
+frame=frame+2+300
+departing()
 
 section(rom.image_credit_planner_addr,64,{
 	{image=rom.image_credit_planner_names_addr,y=112,h=32,hold=252},
@@ -90,7 +94,7 @@ section(rom.image_credit_director_addr,48,{
 })
 key(headings,false)
 key(names,false)
-key(lens,0)
+key(lens,false)
 frame=frame+2
 key(headings,{image=rom.image_credit_presented_by_addr,y=64,h=32})
 frame=frame+254
@@ -107,11 +111,8 @@ local roll<const> = {
 		}},
 		{kind='value',interpolation='step',path={'result','heading'},keys=headings},
 		{kind='value',interpolation='step',path={'result','names'},keys=names},
-		{kind='value',interpolation='linear',path={'result','credit_zoom'},keys=lens},
+		{kind='value',interpolation='step',path={'result','lens_start'},keys=lens},
 		{kind='value',interpolation='linear',path={'result','heading_step'},keys=heading_step},
-		{kind='value',interpolation='step',path={'result','pivot_y'},keys={
-			{frame=0,value=100},{frame=release,value=112},
-		}},
 		{kind='value',interpolation='step',path={'result','publisher'},keys={
 			{frame=0,value=false},{frame=frame,value=true},
 		}},
@@ -129,7 +130,7 @@ for delay=0,hold-1 do
 end
 
 return {
-	roll = roll,
+	roll = roll, projection = projection,
 	opening = {
 		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(exchange.frame_count),
 	},

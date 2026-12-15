@@ -1,6 +1,7 @@
 require('tests/football_world')
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
+local projection<const> = require('content/credits').projection
 local finish<const> = require('game/full_time')
 
 local start<const> = function(seed)
@@ -58,8 +59,17 @@ local run<const> = function(kind,seed,action,first,dark,last,expected)
 		end
 		-- 27e78: the first heading settles vertically before the names.
 		if music>0 and t>=music+368 and t<music+400 then
-			assert(f.heading and not f.names and f.credit_zoom==0)
+			assert(f.heading and not f.names and not f.lens_start)
 			assert(f.heading_step==t-music-367)
+		end
+		-- 27eb0: the first departing page scrolls vertically one turn
+		-- before the horizontal origin and line step change together.
+		if music>0 and t>=music+653 and t<music+685 then
+			local elapsed<const> = t-music-653
+			assert(f.heading and f.names)
+			local zoom<const>,scroll<const> = projection(f.lens_start,m.timelines:get('credits').head)
+			assert(scroll==112*8*elapsed)
+			assert(zoom==8*math.max(0,elapsed-1))
 		end
 		local v<const> = views[kind][t]
 		if v then
