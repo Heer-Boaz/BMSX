@@ -134,4 +134,10 @@ Betaalde USA–Frankrijk-rechtsroute, MAME 0.285 tegen BLua32: alle gehele X/Y/Z
 - `16e68 → 20b96 / 20e8c`: de scheidsrechter loopt vanaf de volgende veldbeurt naar de middencirkel. De lijnloop en deze terugkeer gebruiken dezelfde stap van 36 en dezelfde draai van acht. `21750 / 21778` trekken de doelrichting van de kijkrichting af; bij precies een halve draai neemt de hoek dus toe.
 - `17274 → 20bc8 / 21588`: de aftrap na een doelpunt gebruikt net als de openingsaftrap de fluitanimatie. De scheidsrechter volgt de bal alweer terwijl de aankondiging nog in beeld staat.
 - USA–Frankrijk, MAME 0.285: X, Y en kijkrichting van de scheidsrechter gelijk op 5040–6066, inclusief vertrek op 5049, aankomst op 5180 en hervatting van het volgen op 6052. Balwoorden X/Y/Z, snelheid en richting gelijk op 2580–6121; toevalsreeks gelijk op 2661–6065.
-- Eerste afwijking na de hervatting: op 6066 kiest veldslot 10 in de cart een nieuw loopdoel en in de ROM niet (oude teller op 6065: 0 tegenover 0xffff). Controleer ook de kijkrichting van de andere veldspelers bij de overdracht. Op 6122 ligt de bal op (−137,3797) in plaats van (−136,3796).
+
+## Balwinst na de 0–1 en tweede Franse aanval
+
+- `d778..d78c → 2fc38`: ook het verplicht overdragen van de joystick bij de aftrap schrijft 34 naar de wachttijd van de vorige speler. Op 5811 verliest veldslot 10 de joystick. Op 6066 staat hij nog stil, draait naar de bal en verbruikt de eerste wachtbeurt. De teller op +86 verklaarde het verschil niet: de wachttijd staat op +a6.
+- `2e252..2e262`: bij de terugkeer in het veld initialiseert de veldspeler de draaicorrectie met neutrale draairichting en de werkelijke kijkrichting. De doelrichting op +42 blijft onafhankelijk daarvan. Een juichpose bepaalt de vorige looprichting dus niet.
+- MAME 0.285, betaalde USA–Frankrijk-rechtsroute: X/Y/Z-woorden, snelheid en richting van de bal gelijk op 2580–6499 en toevalsreeks gelijk op 2661–6499. Frankrijk verovert de bal op 6122, bedient veldslot 15 op 6249 en schiet op 6488.
+- Op 6500 staat de Amerikaanse keeper op (5999,3663) in plaats van (6002,3668). De inkomende bal op (5936,3698) raakt daarmee de vangzone al één beurt voor de ROM-parade op 6501 (`120b8`). Vergelijk eerst de keeperbeweging: ook vóór de duik verschilt zijn positie.

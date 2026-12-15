@@ -18,7 +18,12 @@ local assign<const> = function(controller, footballer)
 		receiver.control,receiver.command=nil,63
 	end
 	local previous<const> = controller.actor
-	if previous then previous.control,previous.command=nil,63 end
+	if previous then
+		previous.control,previous.command=nil,63
+		-- D778..D78C: both forced and automatic handoffs leave the
+		-- former runner waiting. Only defensive support spends the delay.
+		if footballer then previous.switch_wait=0x22 end
+	end
 	controller.actor,controller.receiver,controller.rank=footballer,nil,1
 	if not footballer then return end
 	footballer.control, footballer.last_port = controller, controller.port
@@ -158,9 +163,6 @@ local switch_player<const> = function(match, controller, stick)
 		end
 	end
 	assign(controller, candidate)
-	-- D778: MOVEQ clears carry, and both SUBA instructions preserve it.
-	-- Every handoff sets the delay; only defensive support spends it.
-	current.switch_wait = 0x22
 	candidate.boost, candidate.pursuing = 0, false
 	candidate.state_machines:dispatch('leave_position')
 end

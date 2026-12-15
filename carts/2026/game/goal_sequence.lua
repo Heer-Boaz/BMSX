@@ -93,6 +93,14 @@ local resume<const> = function(match)
 	stands.resume();match.stand_zone=-1
 	ball.flags=ball.flags&0xf7fd
 	relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
+	-- 2e252: the new run starts from the actual stance, not the full
+	-- bearing to the ball or the last stride before the celebration.
+	for i=1,22 do
+		local player<const> = match.players[i]
+		if not player.is_goalkeeper then
+			player.turn_sign,player.last_face=0,player.facing
+		end
+	end
 	for side=0,1 do match.teams[side].goalkeeper.state_machines:dispatch('kickoff') end
 	if match.teams[1-score.side].outfield_count == 0 then
 		set.restart_in_hand(match,1-score.side)
