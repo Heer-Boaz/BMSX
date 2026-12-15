@@ -217,7 +217,7 @@ local register_states<const> = function(states, phase)
 			music.band.fade(*sample_sequence)
 		end,
 		timelines = {
-			team_zoom = { def = motion.exit_zoom, on_finished = '/playing' },
+			team_zoom = { def = motion.exit_zoom, on_finished = '/start_cup' },
 		},
 		update = function(self)
 			self:sample_menu()

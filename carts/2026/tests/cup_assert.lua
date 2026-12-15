@@ -1,5 +1,5 @@
 require('tests/football_world')
-local world<const> = require('cartlib/world/world')
+local playing<const> = require('tests/cabinet_start').playing
 local step<const> = require('tests/cabinet_start').step
 local field_entry<const> = require('tests/field_entry').players
 local cabinet<const> = require('game/cabinet')
@@ -21,6 +21,25 @@ end
 
 -- Seven real field entries in one fixture; reserve six post-win midfield windows.
 return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_fields=406425600,credits_end_without_input_and_return_unspent_coins=406425600},tests={
+	round_handoff_keeps_coin_edge_and_wrapped_clock=function()
+		local first<const> = field_entry(cup.new(0x13,0,0),6,1,29,0)
+		first.rng, first.field_clock = entry[0], 0xff00
+		local session<const> = playing(first)
+		full_time(first,11,0)
+		for tick=1,480 do step(session,0) end
+		for tick=1,commits[0]+80 do step(session,tick==103 and 16 or 0) end
+		assert(session.current==first)
+		-- Coin closes on the final reveal turn and stays held into the intro.
+		step(session,64)
+		local second<const> = session.current
+		assert(second~=first and second.difficulty==32 and second.turf==1)
+		assert(second.tick==-69 and second.field_clock==0x278 and second.credits==1)
+		step(session,64)
+		assert(second.credits==1)
+		step(session,0)
+		step(session,64)
+		assert(second.credits==2)
+	end,
 	short_cup_draws_once_then_awards_the_title=function()
 		local season<const> = cup.new(0x13,0,0,formats.format(2))
 		local first<const> = field_entry(season,6,1,3,0)
@@ -29,8 +48,9 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		full_time(first,1,0)
 		for i=1,480 do match.advance(first,0) end
 		assert(first.result.director.current_id=='opponent_select' and first.result.next_round==2)
-		local _,final
-		for i=1,commits[0]+81 do _,final=match.advance(first,i==103 and 16 or 0) end
+		local session<const> = playing(first)
+		for i=1,commits[0]+81 do step(session,i==103 and 16 or 0) end
+		local final<const> = session.current
 		assert(final.is_final and final.round==2 and final.teams[1].id==opponents[0])
 		for i=1,400 do match.advance(final,0) end
 		full_time(final,1,0)
@@ -66,13 +86,14 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 	six_arcade_routers_build_seven_different_fields=function()
 		local m=field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.credits=2;m.cup.pads[0].total=4
+		local session<const> = playing(m)
 		for i=0,5 do
 			m.rng=entry[i];full_time(m,1,0)
 			for t=1,480 do match.advance(m,0) end
 			local f<const> = m.result
 			assert(f.director.current_id=='opponent_select' and not f.deck)
 			for t=1,commits[i]+81 do
-				local _,next<const> = match.advance(m,t==103+3*i and 16 or 0)
+				step(session,t==103+3*i and 16 or 0)
 				if t==36 then
 					assert(f.timer==704 and f.cursor==0)
 					local seen={}
@@ -84,7 +105,8 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 					if t==106 then assert(f.cursor==2 and f.marker==2) end
 				end
 				if t==commits[i] then assert(f.next_team==opponents[i],'20356 round '..m.round) end
-				if next then
+				if session.current ~= m then
+					local next<const> = session.current
 					assert(t==commits[i]+81 and next.round==m.round+1 and next.cup==m.cup)
 					assert(next.credits==2 and next.cup.pads[0].total==4 and next.score.goals[0]==0)
 					m=next
@@ -120,13 +142,8 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		assert(m.result.director.current_id=='game_over')
 	end,
 	credits_end_without_input_and_return_unspent_coins=function()
-		local director<const> = world.spawn('session',{credits=1})
-		for i=1,3 do step(director,0) end
-		step(director,128)
-		while director.current==director do step(director,0) end
-		director.current.scene:dispose()
 		local m=field_entry(cup.new(0x13,0,0),0xb,7,21,2)
-		director.current=m
+		local director<const> = playing(m)
 		m.credits=2;m.rng=0x2a2f
 		full_time(m,1,0)
 		for t=1,480+338 do step(director,0) end
@@ -168,18 +185,24 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		for t=1,480+36+703 do match.advance(m,0) end
 		assert(m.result.director.current_id=='opponent_select' and m.result.timer==1)
 		match.advance(m,0);assert(m.result.timer==0)
-		local replacement
-		for t=1,280 do local _,next<const> = match.advance(m,0);if next then replacement=next;break end end
+		local session<const> = playing(m)
+		for t=1,280 do
+			step(session,0)
+			if session.current ~= m then break end
+		end
+		local replacement<const> = session.current
 		assert(replacement.round==3 and replacement.difficulty==12 and replacement.teams[1].id~=0x1e)
 		local original<const> = replacement.teams[1].id
 		full_time(replacement,0,3)
 		for t=1,165 do match.advance(replacement,0) end
 		match.advance(replacement,64);match.advance(replacement,128)
+		local retry_rng<const> = replacement.rng
 		for t=1,200 do
-			local _,next<const> = match.advance(replacement,0)
-			if next then
+			step(session,0)
+			if session.current ~= replacement then
+				local next<const> = session.current
 				assert(next.cup==replacement.cup and next.round==3 and next.teams[1].id==original)
-				assert(next.difficulty==8 and next.turf==replacement.turf and next.credits==0)
+				assert(next.difficulty==8 and next.turf==replacement.turf and next.credits==0 and next.rng==retry_rng)
 				return
 			end
 		end

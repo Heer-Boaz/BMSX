@@ -221,6 +221,14 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   staan tot de gewone reeks weer een pose publiceert. De renderer leest
   uitsluitend `match.crowd.frame`. Zie `tests/score_assert.lua` voor de
   overlappende klokken en `tests/stadium_screen_assert.lua` voor de beelden.
+* **Wedstrijdwissel:** de kabinets-FSM in `game/cabinet.lua` opent en
+  sluit de veldscène. De wedstrijd levert geen opvolger meer op. Bij
+  kwalificatie bepaalt `cartlib/progression` de ronde en de loting de
+  tegenstander. `rules/tournament.lua` berekent de moeilijkheid en veldkleur
+  voordat de oude scène sluit. Een betaalde herkansing behoudt ronde,
+  tegenstander, veldkleur en toevalsstand. De kast draagt de 16-bits klok,
+  credits en laatst gelezen knoppen over. `tests/cup_assert.lua` toetst
+  ook een muntcontact dat tijdens de wissel gesloten blijft.
 
 ## Waar komen beslissingen te liggen?
 

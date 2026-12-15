@@ -40,4 +40,13 @@ local start<const> = function(t,step_idle)
 	t:wait_until('first field actors',function() return tournament.current.phase==0 and tournament.current.tick>=0 end,260)
 	assert(tournament.current.cup.country==19 and tournament.current.teams[1].id==6)
 end
-return {start=start, step=step}
+-- Admit a captured field at the cabinet's playing state without running
+-- the selection screens or constructing a throwaway opening fixture.
+local playing<const> = function(field)
+	local session<const> = world.spawn('session')
+	session.current = field
+	session.director:transition_to('/playing')
+	return session
+end
+
+return {start=start, step=step, playing=playing}

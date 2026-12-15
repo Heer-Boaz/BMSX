@@ -1,4 +1,5 @@
 require('tests/football_world')
+local cabinet<const> = require('tests/cabinet_start')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
@@ -74,10 +75,12 @@ return {kind='unit',tests={
 		end
 		assert(last==10 and m.tick-last_kick==61 and m.result.director.current_id=='offer')
 		assert(m.teams[0].count==0 and m.teams[1].count==0 and not c.pads[0].actor and not c.pads[1].actor)
+		local session<const> = cabinet.playing(m)
 		for t=1,250 do
-			local _,next<const> = match.advance(m,t==40 and 0x4000 or (t==50 and 0x8000 or 0))
+			cabinet.step(session,t==40 and 0x4000 or (t==50 and 0x8000 or 0))
 			assert(m.result.choice==nil and m.result.director.current_id~='penalties')
-			if next then
+			if session.current ~= m then
+				local next<const> = session.current
 				assert(next.credits==0 and next.score.minutes==1 and next.score.seconds==30)
 				assert(not c.pads[0].actor and c.pads[1].side==1 and c.pads[1].captain and next.cup.country==0x0b)
 				return

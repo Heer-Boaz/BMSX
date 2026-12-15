@@ -4,12 +4,30 @@ local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local sample_sequence<const>: *word = apu.sample_sequence
 local match<const> = require('game/match')
+local rules<const> = require('rules/tournament')
 local cup<const> = require('game/cup')
 local selection<const> = require('game/selection')
 
 -- The signed phase is the published screen code, not the state dispatcher.
 local cabinet<const> = {title=-1, start=-2, choose=-3}
 local credit_lead<const> = 9*28296*(apu.output_sample_rate_hz//25)//(1667875//25)
+
+-- Cabinet time includes the 69 pre-field turns. The fixture clock
+-- instead names tick zero, when the players enter the field.
+local open_field<const> = function(session, season, opponent, round, level, turf)
+	local game<const> = match.new(season, opponent, round, level, turf, session.rng, (session.clock - match.entry_tick) & 65535)
+	game.keys, game.credits = session.keys, session.credits
+	session.current, session.redraw = game, true
+end
+
+local close_field<const> = function(session)
+	local game<const> = session.current
+	session.credits, session.keys, session.rng = game.credits, game.keys, game.rng
+	session.clock = (game.field_clock + game.tick) & 65535
+	game.scene:dispose()
+end
+
+local fixtures<const> = { retry = rules.retry, next_game = rules.advance }
 
 function cabinet.register()
 	match.register()
@@ -48,30 +66,32 @@ function cabinet.register()
 				end
 			end,
 		},
-		playing = {
+		start_cup = {
 			entering_state = function(self)
-				local season<const>, away<const> = selection.draw_field(self)
-				local game<const> = match.new(season, away, 1, 3, 0, self.rng, (self.clock + 69) & 65535)
-				game.keys, game.credits = self.keys, self.credits
+				local season<const>, opponent<const> = selection.draw_field(self)
 				self.ports, self.sparks = nil, nil
-				self.current = game
+				open_field(self, season, opponent, 1, rules.opening_level, 0)
+				return '/playing'
 			end,
+		},
+		playing = {
 			update = function(self)
 				local game<const> = self.current
-				local redraw<const>, next_game<const> = game:advance(self.buttons)
-				self.redraw = redraw
-				if next_game then
-					self.current = next_game
-				elseif game.result and game.result.director.current_id == 'attract' then
-					return '/lobby'
+				self.redraw = game:advance(self.buttons)
+				if not game.result then return end
+				local outcome<const> = game.result.director.current_id
+				if outcome == 'attract' then return '/lobby' end
+				local schedule<const> = fixtures[outcome]
+				if schedule then
+					-- Resolve the result while the old scene still owns its
+					-- teams and RNG. Only the cabinet replaces a fixture.
+					local season<const> = game.cup
+					local opponent<const>, round<const>, level<const>, turf<const> = schedule(game)
+					close_field(self)
+					open_field(self, season, opponent, round, level, turf)
 				end
 			end,
-			exiting_state = function(self)
-				local game<const> = self.current
-				self.credits, self.keys, self.rng = game.credits, game.keys, game.rng
-				self.clock = (game.field_clock + game.tick) & 65535
-				game.scene:dispose()
-			end,
+			exiting_state = close_field,
 		},
 	}
 

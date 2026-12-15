@@ -43,9 +43,8 @@ local camera<const> = require('video/camera')
 local join_station<const> = require('actors/join_station')
 local controls<const> = require('game/controls')
 local teams<const> = require('game/teams')
-local random<const> = require('game/random').advance
 
-local fixture<const> = {}
+local fixture<const> = {entry_tick = -69}
 setmetatable(fixture, { __index = world_object })
 
 function fixture.register()
@@ -69,7 +68,7 @@ function fixture.register()
 		class = fixture,
 		components = {timeline_component.new,field_effects.new,crowd.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
-			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0,
+			tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
 			stop_x=0, stop_y=0, scroll_x=0, scroll_y=160,
 			history=0, skill=0, chroma=0, foot_sound_phase=0,
 		},
@@ -199,22 +198,6 @@ function fixture.advance(match,keys)
 	if match.phase==match_phase.full_time then
 		local redraw<const> = finish.advance(match,pressed)
 		match.tick=match.tick+1
-		if not match.result then return redraw end
-		local scene<const> = match.result.director.current_id
-		if scene=='retry' or scene=='next_game' then
-			local round,away,level,turf=progression.get(match,'round'),match.teams[1-match.cup.side].id,match.difficulty,match.turf
-			if scene=='next_game' then
-				-- 3dd4 / 2f3a4 / 6e30: victory raises the CPU level and
-				-- rolls a different field colour, not another paid credit.
-				away=match.result.next_team
-				level=math.min(32,level+2+math.min(8,math.abs(match.score.goals[0]-match.score.goals[1])))
-				turf=random(match)%3;if turf==match.turf then turf=(turf+1)%3 end
-			else level=math.max(3+2*(round-1),level-4) end
-			match.scene:dispose()
-			local next<const> = fixture.new(match.cup,away,round,level,turf,match.rng,(match.field_clock+match.tick+69)&65535)
-			next.credits=match.credits;next.keys=keys
-			return true,next
-		end
 		return redraw
 	end
 	if match.score.minutes==0 and match.score.seconds==0 and not match:has_tag('defer_whistle') then

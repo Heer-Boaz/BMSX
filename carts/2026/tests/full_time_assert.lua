@@ -1,4 +1,5 @@
 require('tests/football_world')
+local cabinet<const> = require('tests/cabinet_start')
 local assign<const> = require('game/controls').assign
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
@@ -50,6 +51,7 @@ end
 
 local paid<const> = function(draw)
 	local m=ended(draw and 1 or 0,1)
+	local session<const> = cabinet.playing(m)
 	local last<const> = draw and 0x2bb5 or 0x2b42
 	local h=0x811c9dc5
 	for t=0x28ec,last+312 do
@@ -58,7 +60,7 @@ local paid<const> = function(draw)
 		elseif t>=0x2a7b and t<0x2a85 then keys=128
 		elseif draw and t>=0x2acb and t<0x2ad0 then keys=2
 		elseif draw and t>=0x2adf and t<0x2ae4 then keys=16 end
-		local _,next<const> = match.advance(m,keys)
+		cabinet.step(session,keys)
 		if t>=0x2990 and t<=0x2a7b then h=(h~t)*16777619;h=(h~(m.result.watch//100))*16777619 end
 		if t==0x2a44 then assert(m.credits==1 and not m.result.sign,'coin latch') end
 		if t==0x2a7c then
@@ -68,7 +70,8 @@ local paid<const> = function(draw)
 		if draw and t==0x2acb then assert(m.result.choice==1,'NORMAL GAME') end
 		if t==(draw and 0x2b67 or 0x2af4) then assert(m.result.portrait==6) end
 		if t==(draw and 0x2b7b or 0x2b08) then assert(m.result.portrait==7) end
-		if next then
+		if session.current ~= m then
+			local next<const> = session.current
 			assert(t==last and next~=m and next.field_clock==last+70 and next.tick==-69)
 			assert(m.score.goals[1]==1 and next.score.goals[1]==0 and next.credits==0 and next.rng==m.rng)
 			m=next
@@ -100,11 +103,13 @@ return {kind='unit',tests={
 	paid_draw_offers_normal_game=function() paid(true) end,
 	final_round_draw_retries_without_pk=function()
 		local m<const> = ended(1,1,7) -- e786: even a paid draw in the final skips e860
+		local session<const> = cabinet.playing(m)
 		for t=0x28ec,0x2b70 do
-			local _,next<const> = match.advance(m,t==0x2a3f and 64 or (t==0x2a7b and 128 or 0))
+			cabinet.step(session,t==0x2a3f and 64 or (t==0x2a7b and 128 or 0))
 			assert(m.result.choice==nil and m.result.director.current_id~='penalties')
-			if next then
-				assert(next.round==7 and next.score.goals[0]==0 and next.score.goals[1]==0 and next.credits==0)
+			if session.current ~= m then
+				local next<const> = session.current
+				assert(next.round==7 and next.difficulty==15 and next.score.goals[0]==0 and next.score.goals[1]==0 and next.credits==0)
 				return
 			end
 		end
@@ -112,9 +117,10 @@ return {kind='unit',tests={
 	end,
 	paid_draw_default_is_the_pk_controller=function()
 		local m<const> = ended(1,1)
+		local session<const> = cabinet.playing(m)
 		for t=0x28ec,0x2a7c+616+16+198 do
 			local keys=t==0x2a3f and 64 or (t==0x2a7b and 128 or 0)
-			local _,next<const> = match.advance(m,keys);assert(not next)
+			cabinet.step(session,keys);assert(session.current==m)
 		end
 		assert(m.result.director.current_id=='penalties' and m.result.choice==0)
 	end,
