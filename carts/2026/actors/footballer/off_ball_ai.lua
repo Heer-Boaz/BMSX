@@ -1,6 +1,7 @@
 local ball_flags<const> = require('rules/ball_flags')
 local geo<const> = require('game/geometry')
 local scan<const> = require('game/relations').scan
+local combat<const> = require('actors/footballer/duels')
 local attack<const> = require('actors/footballer/attack_ai')
 local choose_lane<const> = require('game/formation').choose
 
@@ -76,13 +77,15 @@ local defend<const> = function(match, player, tick)
 	if held and player.distance <= limit and (ball.speed == 0 or
 		(match.rng & 31) <= 2 * match.round + match.skill + 24 - (match.round <= 1 and 8 or 0)) then
 		player.target = (player.bearing + 16) & 0xe0
-		-- 9ed6/a370 scan from the proposed step. A slide replaces it.
+		-- 2eec2 issues active-low FFE0 (moving A) or FFDF (neutral B).
+		-- 9ed6/A370 scans before selecting the same move as a human.
 		local x<const>, y<const> = player:step_for_ai()
 		scan(match, player, x, y)
-		if (match.rng & 31) >= player.challenge_skill and player.mark_dist >= 0x14400 then
-			player.state_machines:dispatch('slide')
+		if (match.rng & 31) >= player.challenge_skill then
+			combat.tackle(player, x, y)
 			return
 		end
+		if combat.try_duel(match, player, x, y, 15) then return end
 	end
 	return '/press'
 end

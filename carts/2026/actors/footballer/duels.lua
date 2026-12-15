@@ -125,7 +125,12 @@ end
 
 -- Travel follows the original stick angle even if the fixed artwork
 -- requires the player to face east or west.
-local close_range_strike<const> = function(challenger,x,y)
+-- A3A6: both controllers and the CPU use the proposed step's scan.
+local tackle<const> = function(challenger,x,y)
+	if (challenger.mark_dist~0x80000000)>=(0x14400~0x80000000) then
+		challenger.state_machines:dispatch('slide')
+		return false
+	end
 	local opponent<const> = challenger.mark
 	local relative_heading<const> = (geo.polar(x-opponent.x,y-opponent.y)-opponent.facing+16)&0xe0
 	local dx<const>,dy<const> = geo.vector(challenger.target,48)
@@ -138,14 +143,15 @@ local close_range_strike<const> = function(challenger,x,y)
 	else
 		challenger.state_machines:dispatch('directional_leap')
 	end
+	return true
 end
 
 local try_duel<const> = function(match,challenger,x,y,nibble)
 	for i=1,10 do relations.scan(match,challenger,x,y) end -- bece publishes all ten before selecting a technique
 	local mark_distance<const>,opponent<const> = challenger.mark_dist,challenger.mark
-	if mark_distance<0x9000 then
+	if (mark_distance~0x80000000)<(0x9000~0x80000000) then
 		if grapple.try_throw(challenger,x) then return true end -- b490 falls through to bb24 on refusal
-	elseif mark_distance<0xc4000 and nibble~=14 and nibble~=13 then
+	elseif (mark_distance~0x80000000)<(0xc4000~0x80000000) and nibble~=14 and nibble~=13 then
 		local relative_heading<const> = (geo.polar(x-opponent.x,y-opponent.y)-opponent.facing+16)&0xe0
 		if nibble~=15 then
 			challenger.facing=(challenger.target+64)&128
@@ -162,4 +168,4 @@ local try_duel<const> = function(match,challenger,x,y,nibble)
 	challenger.facing=(challenger.target+64)&128;challenger.target=challenger.facing;challenger.pursuing=false
 	return challenger.state_machines:dispatch('standing_strike')
 end
-return {register=register,try_duel=try_duel,close_range_strike=close_range_strike}
+return {register=register,try_duel=try_duel,tackle=tackle}

@@ -126,13 +126,12 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 		relations.scan(match,footballer,x,y)
 		if keys&32~=0 and footballer.last_command&32~=0 and combat.try_duel(match,footballer,x,y,stick) then return true
 		elseif keys&16~=0 and footballer.last_command&16~=0
-			and (ball.flags&ball_flags.held~=0 or ball.z//65536<0x100 or (footballer.distance>=0x200 and footballer.mark_dist<0xc4000)) then
-			if footballer.mark_dist>=0x14400 then footballer.state_machines:dispatch('slide')
-			else combat.close_range_strike(footballer,x,y);return true end
+			and (ball.flags&ball_flags.held~=0 or ball.z//65536<0x100 or (footballer.distance>=0x200 and (footballer.mark_dist~0x80000000)<(0xc4000~0x80000000))) then
+			return combat.tackle(footballer,x,y)
 		elseif moving then challenge.shadow(footballer,x,y)
 		else
 			footballer.x,footballer.y=x,y
-			if footballer.mark_dist<0xc4000 and footballer.mark.has_ball then
+			if (footballer.mark_dist~0x80000000)<(0xc4000~0x80000000) and footballer.mark.has_ball then
 				footballer.target=geometry.polar(footballer.mark.x-x,footballer.mark.y-y)
 				footballer:turn_toward(footballer.target);footballer:set_ready_stance()
 			end

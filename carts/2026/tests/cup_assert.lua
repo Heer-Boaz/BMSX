@@ -87,6 +87,8 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		m.credits=2;m.cup.pads[0].total=4
 		local session<const> = playing(m)
 		for i=0,5 do
+			-- Finish any foul or special move before injecting the observed whistle.
+			while m:has_tag('defer_whistle') do match.advance(m,0) end
 			m.rng=entry[i];full_time(m,1,0)
 			for t=1,480 do match.advance(m,0) end
 			local f<const> = m.result

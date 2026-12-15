@@ -28,15 +28,15 @@ local carry<const> = function(match,challenger,x,y,before)
 	local mark<const> = challenger.mark
 	challenger.x,challenger.y=x,y
 	local delta<const> = (before-challenger.target+16)&0xe0
-	if challenger.mark_dist>=0x40000 and delta>32 and delta<224 then
+	if (challenger.mark_dist~0x80000000)>=(0x40000~0x80000000) and delta>32 and delta<224 then
 		-- a780/a7a0: the new stick octant is published immediately,
 		-- but the dribble task has not returned during the pivot.
 		pivot(challenger,before,delta==128)
 		return
 	end
-	if challenger.mark_dist<0x40000 and (x>mark.x)==(challenger.side==0) then
+	if (challenger.mark_dist~0x80000000)<(0x40000~0x80000000) and (x>mark.x)==(challenger.side==0) then
 		local aim<const> = geo.polar(mark.x-x,mark.y-y)
-		if challenger.mark_dist<0x9000 then
+		if (challenger.mark_dist~0x80000000)<(0x9000~0x80000000) then
 			challenger.stride=0x1c1
 			challenger.side_gait=challenger.side_gait+1
 			if challenger.side_gait>=24 then challenger.side_gait=0 end
@@ -55,7 +55,7 @@ end
 -- towards the marked carrier. This new heading steers the *next* step.
 local shadow<const> = function(challenger,x,y)
 	challenger.x,challenger.y=x,y
-	if challenger.mark_dist>=0x40000 or not challenger.mark.has_ball then return end
+	if (challenger.mark_dist~0x80000000)>=(0x40000~0x80000000) or not challenger.mark.has_ball then return end
 	local other<const> = challenger.mark
 	if ((other.facing+16)~(challenger.facing+16))&0xe0==0 then return end
 	local h<const> = geo.polar(other.x-x,other.y-y)
