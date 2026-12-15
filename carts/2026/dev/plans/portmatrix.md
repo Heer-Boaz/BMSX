@@ -60,3 +60,18 @@
 | 19 | 19444 | game/discipline.lua | Aanwezig · hervatting na strafschop |
 | 20 | 25044 | celebration_motion.lua | Deels · Y-begrenzing aanwezig, overige takken open |
 | 21 | 2548A | Loopdoel 1100,1500 | Toewijzing open |
+
+## Rendering | World 2.2O
+
+| Onderdeel | ROM | Status | Verschil of controle |
+|---|---|---|---|
+| Herhaling · spritehistorie | 30F0–3124 / 3184–31C2 | 🔴 | Directe én gesorteerde sprites ontbreken in de opname. ROM schrijft records van 8 bytes op 418000 met een 16-bits ringpositie. |
+| Herhaling · camera | 31C2–31FA | 🔴 | Twee records per beeld voor scroll, camera en tijdwaarde ontbreken. |
+| Herhaling · selectie | 17156 → 10204–10274 | 🔴 | Terugzoeken tot 210 stappen, drempel A0 en blokkering via 1B38 ontbreken. Niet ieder doelpunt start een herhaling. |
+| Herhaling · afspelen | 3C58 → 10276 / FED0–FF48 | 🔴 | Geen lezer van de ring, pauze of dubbele stap in de cart. |
+| Herhaling · bediening | 1033C → 10512–10550 | 🔴 | Geen afbreken via bit 4 van de geselecteerde speler. |
+| Attract · invoer | 87F0 → 895E–89B4 | 🔴 | Geen herkenning van de twee reeksen op 8A9E en 8AAE. |
+| Attract · verborgen beelden | 89B6 / 89DE | 🔴 | Inschuivende sprite 1639 en afzonderlijk scherm met 300 ticks wachttijd ontbreken. |
+| Titel · stroken, speler en jaartal | 39F46 / 3A078 / 3A51A / 3A572 | 🟢 | video/title.lua · MAME 1811, 1931, 1986 en 2070: per beeld 71680/71680 actieve pixels gelijk in RGB555. |
+| Titel · bal en logo | 3A23A / 3A288 | 🟡 | MAME 1871: 70900/71680 gelijk; rechterdeel vanaf x=150 volledig gelijk. |
+| Titel · sterren | 3A214 → taak 3E → 3A8A4–3A9CE | 🔴 | 64 slots, vier animatiereeksen, eigen startvertraging, kleurwisseling en sprites vanaf 14C6 ontbreken. |
