@@ -37,7 +37,8 @@ local register<const> = function()
 			lineup={on={opening_signal='/kickoff'}},
 			kickoff={
 				entering_state=function(self) self.appearance='whistle' end,
-				timelines={whistle={on_finished=movement.observe}},
+				-- The signal arrives before this turn's referee slot.
+				timelines={whistle={play_options={snap_to_start=false},on_finished=movement.observe}},
 				update=whistle,
 			},
 			watch=movement.watch, turn_to_ball=movement.turn_to_ball, follow=movement.follow,

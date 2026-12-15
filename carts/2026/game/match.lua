@@ -44,7 +44,8 @@ local join_station<const> = require('actors/join_station')
 local controls<const> = require('game/controls')
 local teams<const> = require('game/teams')
 
-local fixture<const> = {entry_tick = -69}
+local opening<const> = require('content/match_opening')
+local fixture<const> = {entry_tick = opening.entry_tick}
 setmetatable(fixture, { __index = world_object })
 
 function fixture.register()
@@ -119,6 +120,10 @@ function fixture:initialize()
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
 end
 
+local kickoff_voice<const> = function()
+	sound.play(cues.kickoff)
+end
+
 local restart_voice<const> = function(match,event,emitter,cue)
 	sound.play(cue)
 end
@@ -129,6 +134,7 @@ end
 
 function fixture:bind()
 	self.flow = self.state_machines:get_machine('match_flow')
+	self:on({event='kickoff_voice',handler=kickoff_voice})
 	self:on({event='restart_voice',handler=restart_voice})
 	self:on({event='appoint_taker',handler=set_piece.appoint})
 	local format<const> = self.cup.format
@@ -204,9 +210,10 @@ function fixture.advance(match,keys)
 		finish.begin(match);match.tick=match.tick+1;return true
 	end
 	if match.tick<0 then
-		if match.tick==-66 then stands.start(0x3c);stands.start(0x6b) end -- 3ba6, 3bb0
-		if match.tick>=-64 then score.flags(match.score) end
-		score.opening(match);match.tick=match.tick+1;return true
+		if match.tick>=opening.flags_tick then score.flags(match.score) end
+		match.flow:update()
+		match.tick=match.tick+1
+		return true
 	end
 	if match.phase ~= match_phase.regulation_penalty then
 		score.flags(match.score)
@@ -230,12 +237,7 @@ function fixture.advance(match,keys)
 	local previous_phase<const> = match.phase
 	touchline.advance(match)
 	goal_line.advance(match)
-	-- 9c4: release the official 79 turns after the kickoff banner.
-	if match.phase~=match_phase.field_entry or match.tick>118+79 then
-		match.referee.state_machines:update_clock(clock.gameplay)
-	elseif match.tick==118+79 then
-		match.referee.state_machines:dispatch('opening_signal')
-	end
+	match.referee.state_machines:update_clock(clock.gameplay)
 	local field_clock_tick<const> = (match.tick+match.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
 	local cutaway<const> = match.special
 	local receiver<const> = cutaway and cutaway.director.current_id ~= 'idle' and cutaway.actor
@@ -264,7 +266,7 @@ function fixture.advance(match,keys)
 	end
 	-- No decision reads these records before the end of the opening wait.
 	if not ball.parked then
-		if match.tick>=241 then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
+		if match.tick>=opening.release_tick-1 then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
 		if match.phase~=match_phase.keeper_possession and ball.flags&0xa000==0x2000 then ball.land_ticks=ball.land_ticks-1 end
 		if ball.flags&ball_flags.powered~=0 then possession.resolve_power_contact(match)
 		elseif match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul and ball.flags & ball_flags.boundary_mask == 0 then possession.resolve_contacts(match) end

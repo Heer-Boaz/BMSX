@@ -240,6 +240,34 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   `tests/selection_assert.lua` controleert onder meer overlappende vonken
   en het onderscheid tussen een stilstaande en een vrijgegeven vlagcursor.
 
+## Architectuurcontrole na de selectie
+
+* **Wedstrijdopening:** de toestand `field_entry` speelt nu één fysieke
+  Timeline uit `content/match_opening.lua`. De ronde en de aftrap hebben
+  elk een bord en een stem. De eerste aftrap en die na een doelpunt delen
+  het evenement `kickoff_voice`; `restart_voice` blijft voor spelhervattingen
+  en kaarten. De scheidsrechter begint op zijn eigen beurt na het signaal.
+  `tests/score_assert.lua` volgt de borden vanaf tick −69 en toetst de
+  twee stemmomenten en het eerste klokverbruik op 242.
+  `tests/discipline_assert.lua` toetst onder meer het fluitje op 208.
+* **Volgende kandidaat: strafschoppen.** De eerste camerabeweging, muziek,
+  stem en het bord staan verdeeld over `game/penalties.lua` en
+  `video/penalties.lua`. Laat de bestaande `penalty_sequence` de presentatie
+  kiezen voor de eerste en volgende pogingen. Houd het meetmoment van
+  de schutter apart: `actors/footballer/penalty_kick.lua` gebruikt dezelfde
+  leeftijd voor het vrijgeven van de meter. Vergelijk een gewone strafschop
+  (45 beurten extra wachttijd), een serie en de wisseling van speelhelft.
+* **Behoud de volgorde op het veld.** Eerdere spelers publiceren hun
+  positie voor latere spelers. Een speciaal schot kan de beurt afbreken.
+  Laat daarom de wedstrijd de objecten aanroepen. Bij de veldspelers
+  zonder bal is de keuze tussen aanbieden, steunen en verdedigen een
+  korte prioriteitsvolgorde. Een BehaviorTree voegt hier geen beslissing
+  toe. Laat ook balvlucht, keeperbereik en contactberekening rekenwerk;
+  hun uitkomst kan wel een FSM-transitie of een ActionEffect starten.
+* **Andere klokken:** houd de vooruit geplande audionoten in de
+  sampleklok van `game/music_player.lua`. Laat de renderer de veldprojectie
+  en tekenvolgorde bepalen. Geen van beide hoort op een spel-Timeline.
+
 ## Waar komen beslissingen te liggen?
 
 | Eigenaar | Verantwoordelijkheid en grens |

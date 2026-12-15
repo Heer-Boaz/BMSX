@@ -6,7 +6,6 @@ local music<const> = require('game/music')
 local info<const> = require('game/player_info')
 local reactions<const> = require('content/coach_reactions')
 local clips<const> = require('content/goal_presentation')
-local cues<const> = require('audio/field_cues')
 local s16<const> = require('game/words').signed16
 
 local bind_coach<const> = function(timelines, panel, coach)
@@ -68,10 +67,6 @@ end
 
 local milestone_voice<const> = function(match)
 	sound.play(match.score.milestone.voice)
-end
-
-local kickoff_voice<const> = function()
-	sound.play(cues.kickoff)
 end
 
 -- Advance existing portraits before a cue can open new ones this tick.
@@ -139,7 +134,7 @@ local kickoff<const> = {
 		reset_benches(self)
 		for side = 0, 1 do self.score.panels[side].action = reactions.kickoff end
 	end,
-	listen = { show_coaches = show_panels, kickoff_voice = kickoff_voice },
+	listen = { show_coaches = show_panels },
 	timelines = {
 		kickoff = { def = clips.kickoff, on_finished = '/resume' },
 	},

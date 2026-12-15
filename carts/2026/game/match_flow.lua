@@ -1,5 +1,9 @@
 local library<const> = require('cartlib/fsm/library')
 local clock<const> = require('cartlib/clock')
+local opening<const> = require('content/match_opening')
+local stands<const> = require('game/stands')
+local sound<const> = require('game/sound')
+local cues<const> = require('audio/field_cues')
 local phase<const> = require('rules/match_phase')
 local flags<const> = require('rules/ball_flags')
 local score<const> = require('game/score')
@@ -16,9 +20,7 @@ local play_clock<const> = function(match)
 end
 
 -- 3be6..3c34: the first live turn already spends one clock tick.
-local opening<const> = function(match)
-	score.opening(match)
-	if match.tick ~= 242 then return end
+local kickoff<const> = function(match)
 	for i = 1, 22 do
 		local player<const> = match.players[i]
 		if not player.is_goalkeeper then
@@ -67,7 +69,19 @@ local register<const> = function()
 			field_entry = {
 				tags = {'field_turn'},
 				entering_state = function(match) match.phase = phase.field_entry end,
-				update = opening,
+				timelines = {
+					opening = { def = opening.presentation, play_options = {snap_to_start=false}, on_finished = kickoff },
+				},
+				listen = {
+					opening_crowd = stands.opening,
+					round_voice = function(match)
+						sound.play(match.is_final and cues.final_round or cues.first_round + match.round - 1)
+					end,
+					signal_kickoff = function(match)
+						match.referee.state_machines:dispatch('opening_signal')
+					end,
+				},
+				update = function(match) match.timelines:advance('opening') end,
 			},
 			open_play = {
 				tags = {'field_turn'},

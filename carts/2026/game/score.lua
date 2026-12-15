@@ -6,8 +6,6 @@ local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local sample_sequence<const>: *word = apu.sample_sequence
 local announcements<const> = require('content/announcements')
-local slide<const> = announcements.slide
-local cues<const> = require('audio/field_cues')
 local s16<const> = require('game/words').signed16
 
 local panel<const> = function(channel)
@@ -35,17 +33,6 @@ local clock<const> = function(s)
 	if s.fraction~=0 then s.fraction=s.fraction-1;return end
 	s.fraction=54
 	if s.seconds~=0 then s.seconds=s.seconds-1 else s.minutes=s.minutes-1;s.seconds=59 end
-end
-
--- 3be6/3c34: the field actors start during the hold of "1ST GAME".
--- "KICK OFF" runs to completion before the live ball is released.
-local opening<const> = function(match)
-	local s<const>,tick<const> = match.score,match.tick
-	if tick==-26 then sound.play(match.is_final and 0x90 or 0x88+match.round)
-	elseif tick==158 then sound.play(cues.kickoff) end -- 23cd2: cue AFTER the sign has slid in
-	if tick>=-66 and tick<=54 then s.caption=1;s.slide=slide(66+tick)
-	elseif tick>=118 and tick<=238 then s.caption=2;s.slide=slide(tick-118)
-	else s.caption=0 end
 end
 
 -- 16e78..16fb6: team score follows the GOAL PLANE, individual credit
@@ -92,4 +79,4 @@ local award<const> = function(match,tick)
 	match.state_machines:dispatch('goal_scored')
 end
 
-return {new=new,flags=flags,clock=clock,opening=opening,award=award}
+return {new=new,flags=flags,clock=clock,award=award}

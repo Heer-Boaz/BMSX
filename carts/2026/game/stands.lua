@@ -54,10 +54,13 @@ local zone<const> = function(match)
 		end
 	end
 end
+local opening<const> = function()
+	start(0x3c);start(0x6b) -- 3ba6, 3bb0
+end
 local interruption<const> = function()
 	start(0x3c);stop(0x2d);start(0x3e) -- 123be / 175e4 / 1765c / 176fc / 17d32
 end
 local resume<const> = function()
 	stop(0x2f);start(0x6b) -- 17a6c
 end
-return {start=start,stop=stop,update=update,zone=zone,interruption=interruption,resume=resume}
+return {start=start,stop=stop,update=update,zone=zone,opening=opening,interruption=interruption,resume=resume}
