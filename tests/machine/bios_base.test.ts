@@ -60,6 +60,7 @@ local a, b = setmetatable({}, mt), setmetatable({}, mt)
 rawset(a, 'k', 5)
 assert(rawset(a, 'k', nil) == a and rawget(a, 'k') == nil)
 assert(rawset(a, 'k', 1) == a)
+assert(not rawequal(a, 1.25) and not rawequal(1.25, a) and a ~= 1.25)
 assert(rawequal(1, 1.0) and not rawequal(16777217, 16777216.0))
 return a.missing, rawget(a, 'missing'), rawget(a, 'k'), a == b, rawequal(a, b), rawset(a, 'j', 2) == a, (pcall(rawset, 1, 1, 1))`, ['meta', null, 1, true, false, true, false]],
 	['shared metatables see methods added after a miss and revived after deletion', `local mt, other = {}, {}

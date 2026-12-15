@@ -308,7 +308,9 @@ static void build_backend(dasm_State **Dst)
 |  ldrb OP, [PC]
 |   ldr INS, [PC], #4
 |  cmp OP, #refresh
-|  beq ->exit
+|  beq ->done
+|  mov CARG1, #0                   // The first word now owns the PC.
+|  str CARG1, [LREG, #run_runStart]
 |  ins_decode
 |
 |.include scalar.dasc
@@ -325,6 +327,7 @@ static void build_backend(dasm_State **Dst)
 |// runtime admission. An ordinary grant enters vm_fetch directly.
 |->vm_resume:
 |  ldr PROTO, [LREG, #run_code]
+|  ldr BUDGET, [LREG, #run_remaining]
 |  cmp BUDGET, #0
 |  ble ->vm_leave
 |  ldr PC, [LREG, #run_runStart]
@@ -334,9 +337,6 @@ static void build_backend(dasm_State **Dst)
 |  b ->vm_fetch
 |
 |->done:
-|  mov CARG1, #0
-|  str CARG1, [LREG, #run_runStart]
-|->exit:
 |  save_vm
 |  mov CRET1, INS
 |->vm_leave:

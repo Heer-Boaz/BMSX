@@ -144,8 +144,13 @@ void CPU::fixArmStack() {
 	const u32 pc = window.code->entry.codeAddress;
 	if (pc < RAM_BASE || pc >= CART_ROM_BASE)
 		window.image = executionImageForDomain(romFunctionDomain(pc));
-	window.runStart = nullptr;
 	publishScalarFrontier(window, window.next, window.remaining);
+	// A continuation is still part of RET. Keep that predecessor for
+	// lastPc, but attribute a fault in the unread prefix to CONCATN.
+	if (window.runStart) {
+		m_currentInstructionPc = window.code->pcOf(window.next - 1);
+		window.runStart = nullptr;
+	}
 	window.next = nullptr;
 }
 
@@ -163,6 +168,8 @@ void CPU::ScalarWindow::resumeFrame(Thread& active) {
 	bindThread(active);
 	auto& frame = *active.currentFrame;
 	regs = frame.registers;
+	// A synchronous builtin may have returned into another method.
+	remaining = cpu->instructionBudgetRemaining;
 	image = frame.executionImage;
 	code = frame.code;
 	// A restored thread may not have a prepared instruction stream. Fetch

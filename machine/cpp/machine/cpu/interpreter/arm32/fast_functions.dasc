@@ -261,7 +261,7 @@
 |  b >3
 |2:
 |.if HAS_FPU
-|  numeric_compare
+|  numeric_compare >3
 |.else
 |  b ->fff_fallback
 |.endif

@@ -26,12 +26,18 @@
 |=>BC_CONCATN:
 |  sub BUDGET, BUDGET, #cost_CONCATN
 |1:
+|->BC_CAT_Z:
 |  ldr CARG1, [LREG, #run_cpu]
 |  add CARG2, LREG, #run_regs
 |  mov CARG3, INS
 |  save_vm
 |  bl extern meta_cat
-|  resume_vm
+|  ldr RB, [LREG, #run_next]
+|  cmp RB, #0
+|  beq ->vm_resume
+|  cmp BUDGET, #0
+|  ble ->done
+|  b ->vm_fetch
 |
 |// The host prototype and its guest record have the same stride.
 |// ROM address selects the bank. RAM records lie outside both
@@ -383,9 +389,6 @@
 |  ubfx RB, CARG4, #8, #9
 |  cmp RB, #frame_cont
 |  bne ->co_return
-|  ldr RB, [RC, #-receiver_base]
-|  tst RB, #concat_base
-|  bne ->done
 |  ldr CARG1, [LREG, #run_threadRecord]
 |  ldr RB, [RC, #-caller_base]
 |  ldr CARG2, [CARG1, #thread_stack]
@@ -399,6 +402,12 @@
 |  lsr RB, CARG4, #18
 |  add RB, CARG2, RB, lsl #2       // PC after the issuing instruction.
 |  ldr CARG4, [RC, #-receiver_base]
+|  tst CARG4, #concat_base
+|  beq >2
+|  ldrb CARG1, [RB, #-4]          // Caller may need fetch/observation.
+|  cmp CARG1, #op_concatn
+|  bne ->done
+|2:
 |  ldr CARG1, [RC, #-receiver_word]
 |  cmp CARG1, #1
 |  beq >2                            // cont_nop: ignore all results.
@@ -435,6 +444,8 @@
 |  beq ->cont_nop
 |  cmp CARG4, #predicate_base
 |  bhs ->cont_cond
+|  tst CARG4, #concat_base
+|  bne ->cont_cat
 |->cont_ra:
 |  lsl CARG4, CARG4, #3
 |  strd CARG12, [BASE, CARG4]
@@ -450,6 +461,29 @@
 |  mov CARG1, RB
 |  sub BUDGET, BUDGET, #cost_RET
 |  b ->transfer
+|
+|// vm_arm.dasc cont_cat. Put the result after the unread prefix,
+|// then re-enter BC_CAT_Z with that shorter range. The last pair
+|// already uses cont_ra. Only RET is charged on this transfer.
+|->cont_cat:
+|  ldr INS, [RB, #-4]
+|  lsr RA, RA, #16                // Unread slots to the left.
+|  lsr CARG4, INS, #24            // B = first operand.
+|  add CARG4, CARG4, RA
+|  lsl CARG4, CARG4, #3
+|  strd CARG12, [BASE, CARG4]
+|  add RA, RA, #1
+|  bfi INS, RA, #16, #23          // C = remaining count, including result.
+|  lsr RC, RC, #3
+|  str RC, [LREG, #run_capacity]
+|  sub PC, PC, #4
+|  str PC, [LREG, #run_runSource]
+|  str PROTO, [LREG, #run_sourceCode]
+|  str RB, [LREG, #run_runStart]
+|  mov PC, RB
+|  mov PROTO, CARG3
+|  sub BUDGET, BUDGET, #cost_RET
+|  b ->BC_CAT_Z
 |
 |// vm_returnp. RC = caller BASE, CARG4 = real link header. The
 |// continuation selects results, not the callee's register number.

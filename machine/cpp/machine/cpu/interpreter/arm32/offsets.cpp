@@ -114,6 +114,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(tag_builtin, static_cast<int>(ValueTag::BuiltinFunction));
 	EQU(name_integer, machineString(MachineString::TypeInteger));
 	EQU(name_float, machineString(MachineString::TypeFloat));
+	EQU(op_concatn, static_cast<int>(Bc::CONCATN));
 	EQU(op_call, static_cast<int>(Bc::CALL));
 	EQU(meta_key, METATABLE_KEY);
 	EQU(rawset_builtin, static_cast<int>(BuiltinFunctionId::RawSet));

@@ -18,10 +18,7 @@ void CPU::finishOperatorResult(CallFrame& caller, CallResultPlacement result, Va
 u32 CPU::executeDeferredComparison(CPU& cpu, const Value& left, const Value& right, u8 bc) {
 	const OpCode op = BC_OPERATION[bc];
 	const bool expected = bcComparisonExpected(bc);
-	if (op == OpCode::EQ) {
-		// ARM also arrives here for mixed numeric/non-numeric equality.
-		if (!valueIsTable(left) || !valueIsTable(right)) return !expected;
-	} else if (valueIsString(left) && valueIsString(right)) {
+	if (op != OpCode::EQ && valueIsString(left) && valueIsString(right)) {
 		const int order = cpu.m_stringPool.compare(asStringId(left), asStringId(right));
 		return (op == OpCode::LT ? order < 0 : order <= 0) == expected;
 	}

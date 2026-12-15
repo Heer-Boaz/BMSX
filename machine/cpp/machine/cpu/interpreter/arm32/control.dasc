@@ -30,7 +30,7 @@
 |  cmp BUDGET, #0
 |  mov PC, CARG1
 |  ldrgt INS, [PC], #4
-|  b ->exit
+|  b ->done
 |
 |.macro transfer, cost
 |  add CARG1, PC, RC, lsl #2
@@ -40,21 +40,21 @@
 |
 |// BC_ISLT: widening both types to double preserves every binary32
 |// and every int32. Rounding an integer to float first loses bits.
-|.macro widen, dreg, sreg, payload, tag
+|.macro widen, dreg, sreg, payload, tag, nonnumber
 |  vmov sreg, payload
 |  cmp tag, #tag_float
 |  beq >7
 |  cmp tag, #tag_int
-|  bne >9
+|  bne nonnumber
 |  vcvt.f64.s32 dreg, sreg
 |  b >8
 |7:
 |  vcvt.f64.f32 dreg, sreg
 |8:
 |.endmacro
-|.macro numeric_compare
-|  widen d0, s0, CARG1, CARG2
-|  widen d1, s2, CARG3, CARG4
+|.macro numeric_compare, nonnumber
+|  widen d0, s0, CARG1, CARG2, nonnumber
+|  widen d1, s2, CARG3, CARG4, nonnumber
 |  vcmp.f64 d0, d1
 |  vmrs
 |.endmacro
@@ -110,7 +110,11 @@
 |  ins_decode
 |6:
 |.if HAS_FPU
-|  numeric_compare
+|.if equality
+|  numeric_compare <2             // Different types: Z is clear.
+|.else
+|  numeric_compare >9             // Ordering may require a method.
+|.endif
 |  b..fpcondition <3
 |  b <4
 |.else
