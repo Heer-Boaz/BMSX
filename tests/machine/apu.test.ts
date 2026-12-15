@@ -73,6 +73,106 @@ wait(40)
 return apu[13], apu[20], apu[53], apu[26]`), { values: [-1, -300, 0, 0] });
 });
 
+test('two alarm refills stage 32 patches while LIVE changes the old sound, then both banks start together', () => {
+	const { outcome: ended, sounds } = soundOutcome('alarm refill', setup + `
+rodata old: i16[1] = {7}
+rodata chord: i16[2] = {64, 32}
+local ack<const>: *word = 0x08000004
+local mask<const>: *word = 0x08000008
+bss phase: word
+function irq(flags)
+	local alarm<const> = apu[12]
+	apu[9] = 16
+	*ack = flags
+	-- Each refill fits 16 patches of 14 records. Three patches fit one MUSIC edge.
+	-- The old sound uses bank 0 of slot 0, so even slots load their other bank.
+	local first<const> = *phase * 16
+	for slot = first, first + 15 do
+		local d<const> = (slot << 5) | (((slot & 1) ~ 1) << 10)
+		apu[0] = alarm + 32 + (slot - first) // 3
+		put(d, 0x83000000 | chord)
+		put(d + 1, 2)
+		put(d + 2, 0)
+		put(d + 3, 0)
+		put(d + 4, 0)
+		put(d + 6, 65536)
+		put(d + 9, 4096)
+		put(d + 10, slot & 1 == 0 and 0x4000 or 0x40000000)
+		put(d + 13, 0x8000)
+		put(d + 17, slot)
+		put(d + 19, 44100)
+		put(d + 21, 0)
+		put(d + 22, 0)
+		put(d + 23, 0)
+	end
+	*phase = *phase + 1
+	if *phase == 1 then
+		apu[12] = alarm + 64
+	else
+		apu[0] = alarm + 64
+		put(0x8000, 0xaaaaaaaa)
+		put(0x8001, 0x55555555)
+	end
+end
+local start<const> = apu[56] + 32
+apu[0] = start
+patch(0x8b000000 | old, 1)
+put(4, 1)
+put(0x8000, 1)
+apu[3] = start + 96
+live(9, 8192)
+apu[12] = start + 64
+apu[10] = 16
+*mask = 0x20
+while *phase < 2 do halt_until_irq end
+while apu[56] < start + 208 do end
+return apu[25], apu[26], apu[15], apu[53], apu[22] - start`);
+	assert.deepEqual(ended, { values: [0, 0, -1, 32, 193] });
+	for (const pcm of sounds) {
+		const first = pcm.findIndex(x => x !== 0);
+		assert.ok(first >= 0);
+		for (let i = 0; i < 192 * 2; ++i) assert.equal(pcm[first + i], i < 96 * 2 ? 7 : 14);
+		assert.deepEqual(Array.from(pcm.subarray(first + 384, first + 390)), [1024, 1024, 512, 512, 0, 0]);
+	}
+});
+
+test('LIVE KILL leaves a later MUSIC start intact; a coincident KILL defeats ON without END', () => {
+	assert.deepEqual(outcome('kill and scheduled starts', setup + `
+local start<const> = apu[56] + 64
+apu[0] = start
+patch(0x8c000000, 1)
+put(4, 1)
+put(0x8000, 1)
+apu[0] = start + 40
+put(0x8000, 1)
+apu[0] = start + 80
+put(0x8000, 1)
+apu[3] = start + 10
+live(0x8003, 1)
+apu[3] = start + 80
+live(0x8003, 1)
+while apu[56] < start + 20 do end
+local killed<const>, pending<const> = apu[13], apu[6] & 65535
+while apu[56] < start + 60 do end
+local restarted<const> = apu[13]
+while apu[56] < start + 90 do end
+return killed, pending, restarted, apu[13], apu[53], apu[15]`), { values: [0, 2, 1, 0, 0, 0] });
+});
+
+test('two short notes can finish between reads: END counts both but retains only the last tag', () => {
+	assert.deepEqual(outcome('two ends before ack', setup + `
+local start<const> = apu[56] + 32
+apu[0] = start
+patch(0x84000000, 2)
+put(17, 91)
+put(0x8000, 1)
+apu[0] = start + 7
+put(17, 92)
+put(0x8000, 1)
+while apu[56] < start + 20 do end
+return apu[13], apu[15], apu[53], apu[21], apu[22] - start`), { values: [0, 1, 2, 92, 8] });
+});
+
 test('DMA copies the same cart ROM while PCM runs independently of the CPU bus', () => {
 	const { outcome: ended, sounds } = soundOutcome('shared cart ROM', setup + `
 rodata tone: i16[2048] = { ${Array.from({ length: 2048 }, (_, i) => i + 1).join(',')} }
@@ -197,6 +297,14 @@ put(0x8002, 1)`, [4096,4096,4096,2048,0,0].flatMap(x => [x, x]));
 vector('fade counts contributions, including the first at full gain', held + `
 put(20, 3)
 put(0x8007, 1)`, [4096,4096,4096,4096,2730,1365,0].flatMap(x => [x, x]));
+
+vector('pausing freezes an in-progress fade until RESUME', held + `
+put(20, 3)
+put(0x8007, 1)
+apu[0] = start + 4
+put(0x8004, 1)
+apu[0] = start + 8
+put(0x8005, 1)`, [4096,4096,4096,4096,0,0,0,0,2730,1365,0].flatMap(x => [x, x]));
 
 test('multi-wrap MARK and low-water crossing are published independently of END', () => {
 	assert.deepEqual(outcome('mark', setup + `

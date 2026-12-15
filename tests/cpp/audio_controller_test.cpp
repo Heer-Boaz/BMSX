@@ -228,6 +228,38 @@ void fifoBoundaries() {
 	require(h.memory.readIoU32(IO_APU_LATE_COUNT) == 48, "late records counted once");
 }
 
+void voiceCommandPublication() {
+	AudioHarness h;
+	constexpr u32 slot = 31, bit = 1u << slot;
+	command(h, slot * 32, 0x8c000000);
+	command(h, slot * 32 + 1, 1);
+	command(h, slot * 32 + 4, 1);
+	command(h, slot * 32 + 6, 65536);
+	for (u32 i = 4; i < 48; ++i) command(h, 0xc000, i);
+	command(h, 0x8000, bit); // Record 49 is due at zero but won't fit on that edge.
+	h.memory.writeMappedU32LE(IO_APU_MUSIC_TIME, 4);
+	command(h, 0x8003, bit);
+	h.memory.writeMappedU32LE(IO_APU_MUSIC_TIME, 200);
+	command(h, 0x8000, 1);
+
+	edge(h, 1);
+	edge(h, 2);
+	require((h.memory.readIoU32(IO_APU_MUSIC_COUNT) & 65535) == 3, "ON not published yet");
+	require(h.memory.readIoU32(IO_APU_ACTIVE_MASK) == 0, "time passed without a visible start");
+	edge(h, 3);
+	require((h.memory.readIoU32(IO_APU_MUSIC_COUNT) & 65535) == 2, "ON retired");
+	require(h.memory.readIoU32(IO_APU_ACTIVE_MASK) == bit, "ON and ACTIVE published together");
+	require(h.memory.readIoU32(IO_APU_LATE_COUNT) == 1, "only the start missed its edge");
+	edge(h, 4);
+	edge(h, 5);
+	require((h.memory.readIoU32(IO_APU_MUSIC_COUNT) & 65535) == 2, "KILL still occupies its slot");
+	require(h.memory.readIoU32(IO_APU_ACTIVE_MASK) == bit, "KILL not yet published");
+	edge(h, 6);
+	require((h.memory.readIoU32(IO_APU_MUSIC_COUNT) & 65535) == 1, "only unrelated future work remains");
+	require(h.memory.readIoU32(IO_APU_ACTIVE_MASK) == 0, "KILL and inactivity published together");
+	require(h.memory.readIoU32(IO_APU_END_MASK) == 0, "KILL is not natural completion");
+}
+
 void transferPublication() {
 	AudioHarness h;
 	h.memory.writeMappedU32LE(IO_APU_TRANSFER_ADDRESS, 0xffffc);
@@ -499,5 +531,6 @@ int main() {
 	endInterruptAfterSustain();
 	mixerGrantBoundaries();
 	fifoBoundaries();
+	voiceCommandPublication();
 	transferPublication();
 }
