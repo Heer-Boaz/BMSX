@@ -77,6 +77,15 @@
 |.macro decode_RA, dst, ins; ubfx dst, ins, #8, #7; .endmacro
 |.macro checktab, reg, target; cmp reg, #tag_table; bne target; .endmacro
 |
+|// The private dispatch word may name vm_inshook instead of the
+|// instruction. Only slow paths that lost INS and need OP reload it.
+|.macro reload_ins, dst, tmp
+|  ldr dst, [PC, #-4]
+|  uxtb tmp, dst
+|  cmp tmp, #observe
+|  ldreq dst, [DISPATCH, #run_observedWord]
+|.endmacro
+|
 |.macro ins_next1, cost
 |  subs BUDGET, BUDGET, #cost
 |  ldrbgt OP, [PC]
@@ -325,6 +334,21 @@ static void build_backend(dasm_State **Dst)
 |.include calls.dasc
 |
 |.code_sub
+|// vm_arm.dasc vm_inshook. Only the observed PC was redirected;
+|// DISPATCH itself is the static row. Restore both INS and OP.
+|=>BC_Observe:
+|->vm_inshook:
+|  sub CARG1, DISPATCH, #dispatch_offset
+|  save_vm
+|  bl extern dispatch_ins
+|  ldr BASE, [DISPATCH, #run_base]
+|   ldrb RB, [DISPATCH, #run_exitRequested]
+|    ldr INS, [DISPATCH, #run_observedWord]
+|  cmp RB, #0
+|  bne ->done
+|  decode_OP OP, INS
+|  ins_decode
+|
 |// A consumed SAVE_PC either installed the next Lua frame or needs
 |// runtime admission. An ordinary grant enters vm_fetch directly.
 |->vm_resume:

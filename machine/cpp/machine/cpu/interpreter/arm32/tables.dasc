@@ -182,7 +182,7 @@
 |
 |.code_sub
 |->vmeta_tgets:
-|  ldr INS, [PC, #-4]
+|  reload_ins INS, RB
 |// vm_arm.dasc vmeta_tget{v,s,b}. finishIndex follows __index up
 |// to a value, a call or a fault. Only a call/fault publishes BASE.
 |->vmeta_tget:

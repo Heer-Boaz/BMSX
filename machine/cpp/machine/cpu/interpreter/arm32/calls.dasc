@@ -163,11 +163,12 @@
 |->vmeta_call:
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, INS
+|  mov RC, INS
 |  save_vm
 |  bl extern meta_call
 |  cmp CRET1, #0
 |  beq ->vm_resume
-|  ldr INS, [PC, #-4]
+|  mov INS, RC
 |  ldr BASE, [DISPATCH, #run_base]
 |  bfi INS, CRET1, #24, #31
 |  add RC, BASE, RA
@@ -395,6 +396,7 @@
 |// RA and RC keep byte and slot offsets, TMPD the source delta.
 |  sub CARG3, CARG3, BASE
 |  str CARG3, [sp]
+|  str INS, [sp, #4]
 |  mov RC, RB
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, RB
@@ -403,7 +405,7 @@
 |  save_vm
 |  bl extern state_growstack
 |  ldr BASE, [DISPATCH, #run_base]
-|  ldr INS, [PC, #-4]
+|  ldr INS, [sp, #4]
 |  cmp CRET1, #0
 |  beq ->done
 |  ldr CARG3, [sp]
@@ -521,13 +523,13 @@
 |  mov BASE, lr
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, RA
-|  ldr CARG3, [PC, #-4]
+|  mov CARG3, #op_ret
 |  bl extern state_growstack
 |  mov CARG2, CRET1
 |  mov RB, BASE
 |  ldr BASE, [DISPATCH, #run_base]
 |  mov CARG3, KBASE
-|  ldr INS, [PC, #-4]
+|  reload_ins INS, CARG1
 |  cmp CARG2, #0
 |  beq ->done
 |  sub RC, BASE, RC

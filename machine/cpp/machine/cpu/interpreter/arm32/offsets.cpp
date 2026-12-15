@@ -41,6 +41,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(run_capacity, WINDOW(regs) + int(ValueSpan::sizeOffset()));
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
 	FIELD(code); FIELD(methodCode); FIELD(next); FIELD(remaining); FIELD(tmpkey);
+	FIELD(observedWord); FIELD(exitRequested);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
 	FIELD(thread); FIELD(threadAddress); FIELD(rootThread);
@@ -200,8 +201,10 @@ void ScalarWindow::emitOffsets() {
 	EQU(op_jmp, static_cast<int>(Bc::JMP));
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(op_iterl, static_cast<int>(Bc::ITERL));
+	EQU(observe, dispatchByte(DispatchOp::Observe));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define dispatch_ins, %c0" :: "X" (&ScalarWindow::dispatchIns));
 	asm volatile("|.define latched_code, %c0" :: "X" (&CPU::latchedCode));
 	asm volatile("|.define prepare_code, %c0" :: "X" (&PreparedCode::prepare));
 	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));

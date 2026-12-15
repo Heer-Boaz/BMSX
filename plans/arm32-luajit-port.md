@@ -13,7 +13,8 @@ does not establish that the same code runs.
 | `src/host/minilua.c`, `dynasm/dynasm.lua`, `dynasm/dasm_arm.*` | `machine/cpp/cmake/arm32_vm.cmake`, `buildvm.c` | Uses the vendored tools directly. The host ELF assembly writer is a subset, not LuaJIT's full buildvm. `offsets.cpp` uses the target compiler's layout. |
 | `src/host/buildvm.c:sym_insert`, `buildvm_asm.c:emit_asm_label`, `vm_arm.dasc:.globalnames` | `buildvm.c:sym_insert/emit_asm_label`, `vm_arm.dasc` | Sort PC and named labels from DynASM, omit private _Z labels and size hidden ELF functions from adjacent offsets. Inspect an unstripped ARM binary with e.g. `arm-linux-gnueabihf-objdump -d --disassemble=bmsx_fff_res`. Use `bmsx_BC_` for ordinary opcodes, `bmsx_BC_CHAIN_` for chained ones, `bmsx_ff_` for fast functions. A symbol covers one block up to the next label, not every continuation taken by that opcode. |
 | `vm_arm.dasc:6,250,4814`, `dynasm/dasm_arm.h:dasm_link` | `vm_arm.dasc:.section code_op, code_sub` | DynASM places opcode bodies before the separate fast-function, continuation and shared subroutine section. BMSX retains a single AAPCS entry at offset zero and one EHABI unwind record. |
-| `lj_dispatch.h:GG_State`, `lj_dispatch.c:lj_dispatch_init`, `lj_bc.h:lj_bc_ofs` | `scalar_window.h:ArmState`, `dispatch.cpp:ArmState::ArmState`, `buildvm.c:bmsx_bc_ofs` | The assembler emits 16-bit offsets. Build the target addresses once per CPU and access the adjacent VM fields at negative DISPATCH offsets. No duplicate hook/JIT table: BMSX observation uses the portable loop. |
+| `lj_dispatch.h:GG_State`, `lj_dispatch.c:lj_dispatch_init`, `lj_bc.h:lj_bc_ofs` | `scalar_window.h:ArmState`, `dispatch.cpp:ArmState::ArmState`, `buildvm.c:bmsx_bc_ofs` | The assembler emits 16-bit offsets. Build the target addresses once per CPU and access the adjacent VM fields at negative DISPATCH offsets. No duplicate hook/JIT table: BMSX replaces only the observed PC in its private dispatch copy. |
+| `vm_inshook` (2050–2075), `lj_dispatch.c:lj_dispatch_ins` | `vm_arm.dasc:vm_inshook`, `dispatch.cpp:ScalarWindow::dispatchIns` | Publish the live frame, invoke the observer, reload BASE and redispatch through the ordinary ARM row with the original INS, OP, A and D. The host observes an admitted guest word, so fetch it **before** the callback. A pending stop, interrupt, final mark or invalidation hands that word to the published path and readmits after it. Slow paths that use INS for another purpose must not decode Observe as the guest opcode. Portable C++ and TS use their own static handlers and readmit after each observation. |
 | `vm_arm.dasc:21–38,115–148`, `ins_NEXT1..3` | `vm_arm.dasc`, `ins_next1..3`, `ins_decode` | Replicated byte/word fetch, dispatch lookup, A/D decode, indirect branch. Same MASKR8 (r4), KBASE (r5), PC (r6), DISPATCH (r7), BASE (r9) and operand registers. RA/RB/RC decode byte offsets with the same shifted ANDs; counts and frame records still use slots. r8 holds the guest grant rather than LREG. Guest debit, block stops and observed/refreshed instructions are additional work. |
 | `BC_MOV`, `BC_KNUM`, `ins_arithpre`, `BC_TGETS`, `BC_IFUNCF`, `BC_RET_Z` | `scalar.dasc:reg_load/ins_arithpre`, `tables.dasc:tgets`, `control.dasc:branch_next`, `vm_arm.dasc:vm_enter` | Load KBASE on entry, transfer and resume. Read constants directly from r5. BLua32 uses tagged eight-byte slots for string and number constants alike. The prototype is addressed from DISPATCH for frame links, guest PC translation and varargs, not derived from a header preceding the words. |
 | `BC_CALL`, `ins_callt`, `BC_IFUNCF`, `BC_IFUNCV` | `calls.dasc`, `lua_target`, `call_entry`, `link_frame`, `relocate`, `enter` | Fixed arguments stay in place. The variadic loop moves formals, clears old slots and pads missing arguments. BLua32 has no function-header opcode: entry is part of CALL. Prepared-code lookup and the packed caller index replace the host PC in a link. |
@@ -51,12 +52,9 @@ does not establish that the same code runs.
 
 ## Not equivalent
 
-- `vm_inshook` (2050–2075) restores both INS and OP for static redispatch.
-  BMSX restores both in the portable handlers (`opcodes.inl` and `opcodes.ts`).
-  A sparse observer replaces the opcode in the dispatch copy, not the
-  source. Fetch that word before invoking the observer: it observes the
-  admitted instruction. There is no Lua hook yield or tracing.
-
+- No Lua hook yield, count hooks or tracing. A fault with no static
+  handler, single stepping and the stopping debugger use the portable
+  path, not the sparse instruction observer.
 - As in `coroutine_resume_wrap` label 9, yield and bottom-frame return can
   grow the resumer and continue the copy. `switchThread` publishes status
   before a collecting reservation and roots the source until it can reload

@@ -19,6 +19,9 @@ enum {
 #define BC(name) BC_##name,
 #include "spec/blua32/bytecode_list.inl"
 #undef BC
+#define OP(name) BC_##name,
+#include "machine/cpu/interpreter/dispatch_op_list.inl"
+#undef OP
 	CHAIN = 128,
 	FF_BASE = 2 * CHAIN,
 	FF_FIRST = FF_BASE - 1,
@@ -34,6 +37,9 @@ static const char *const bc_names[DISPATCH_COUNT] = {
 #define BC(name) [BC_##name] = "BC_" #name, [CHAIN+BC_##name] = "BC_CHAIN_" #name,
 #include "spec/blua32/bytecode_list.inl"
 #undef BC
+#define OP(name) [BC_##name] = "BC_" #name,
+#include "machine/cpu/interpreter/dispatch_op_list.inl"
+#undef OP
 #define BUILTIN(name, cycles) [FF_##name] = "ff_" #name,
 #include "spec/blua32/builtin_list.inl"
 #undef BUILTIN

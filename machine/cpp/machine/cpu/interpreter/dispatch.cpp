@@ -146,6 +146,20 @@ void CPU::fixArmStack() {
 	window.next = nullptr;
 }
 
+// lj_dispatch_ins. Observe the word already admitted, even if the
+// observer invalidates that address. A signal takes effect after it.
+void ScalarWindow::dispatchIns(ScalarWindow& window) {
+	CPU& cpu = *window.cpu;
+	const u32* next = window.next;
+	cpu.fixArmStack();
+	const u32 pc = cpu.lastPc;
+	window.observedWord = readLE32(cpu.instructionSource(*window.image, pc));
+	cpu.m_instructionObserver.observe(cpu.m_instructionObserver.context, window.image->executionDomainId, pc, window.regs);
+	window.rebindStack(*window.thread);
+	window.exitRequested = cpu.m_runSignals != 0u || cpu.canAcceptMaskableInterruptLine()
+		|| cpu.m_heap.finalMarkPending() || instructionOp(next[-1]) != dispatchByte(DispatchOp::Observe);
+}
+
 void ScalarWindow::bindThread(Thread& active) {
 	thread = &active;
 	threadAddress = active.address;
@@ -422,7 +436,7 @@ template <bool Instrumented>
 BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	instructionBudgetRemaining = instructionBudget;
 	// CALL, iterator calls and RET already attempted native admission
-	// before an ARM handoff. Observed words require the published path.
+	// before an ARM handoff, except when an observer requested a stop.
 #ifdef BMSX_ARM32_DISPATCH
 	constexpr bool PortableTransfers = false;
 	// An observed ITERN still needs to place the iterator call.
@@ -602,9 +616,12 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #define SCALAR_EXIT_REQUESTED (scalarDispatch == exitTargets)
 #define DISPATCH_CONTINUES() (BUDGET > 0)
 #else
-	// ARM tests an exit request only when C++ returns to dispatch.
-	// Inside the assembly loop no instruction can request an exit.
+#ifdef BMSX_ARM32_DISPATCH
+	// vm_inshook hands the admitted word back to C++ on a stop.
+	bool& scalarExitRequested = window.exitRequested;
+#else
 	bool scalarExitRequested = false;
+#endif
 #define REQUEST_SCALAR_EXIT() (scalarExitRequested = true)
 #define ENTER_SCALAR_DISPATCH() (scalarExitRequested = false)
 #define SCALAR_EXIT_REQUESTED scalarExitRequested

@@ -43,6 +43,9 @@ struct ScalarWindow {
 	PreparedCode* methodCode;
 	const u32* next;
 	int remaining;
+	u32 observedWord;
+	bool exitRequested;
+	static void dispatchIns(ScalarWindow& window);
 	Value tmpkey;
 	bool mmcall(CallResultPlacement result, Value method, std::span<const Value> args);
 	static const Value* metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination);
