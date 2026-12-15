@@ -290,6 +290,9 @@ add_library(bmsx_core STATIC
 	machine/execution_address_space.cpp
 	spec/blua32/numeric.cpp
 	spec/blua32/pow.cpp
+	spec/blua32/trig.cpp
+	spec/blua32/inverse_trig.cpp
+	spec/blua32/exp_log.cpp
 	machine/devices/cartridge/card.cpp
 	machine/devices/cartridge/controller.cpp
 	machine/devices/cartridge/mailbox.cpp

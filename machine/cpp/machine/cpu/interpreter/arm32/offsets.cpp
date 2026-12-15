@@ -8,6 +8,7 @@
 #include "machine/memory/memory.h"
 #include "spec/blua32/numeric.h"
 #include "spec/blua32/pow.h"
+#include "spec/blua32/transcendental.h"
 #include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
@@ -92,6 +93,15 @@ void ScalarWindow::emitOffsets() {
 	asm volatile("|.define HFABI, 1");
 #endif
 	asm volatile("|.define number_pow, %c0" :: "X" (&luaPow));
+	asm volatile("|.define number_sin, %c0" :: "X" (&luaSin));
+	asm volatile("|.define number_cos, %c0" :: "X" (&luaCos));
+	asm volatile("|.define number_tan, %c0" :: "X" (&luaTan));
+	asm volatile("|.define number_asin, %c0" :: "X" (&luaAsin));
+	asm volatile("|.define number_acos, %c0" :: "X" (&luaAcos));
+	asm volatile("|.define number_atan, %c0" :: "X" (&luaAtan));
+	asm volatile("|.define number_exp, %c0" :: "X" (&luaExp));
+	asm volatile("|.define number_log, %c0" :: "X" (&luaLog));
+	asm volatile("|.define number_atan2, %c0" :: "X" (&luaAtan2));
 	asm volatile("|.define number_idiv, %c0" :: "X" (&luaFloatFloorDivideBits));
 	asm volatile("|.define number_mod, %c0" :: "X" (&luaFloatModuloBits));
 	EQU(float_nan, BLUA32_FLOAT_NAN);

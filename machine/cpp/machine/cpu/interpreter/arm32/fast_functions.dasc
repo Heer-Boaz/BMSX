@@ -8,6 +8,9 @@
 |  ldrd CARG1, [RC, #8]
 |.if args == 2
 |  ldrd CARG3, [RC, #16]
+|.elif "name" == "Atan"
+|  ldrdhi CARG3, [RC, #16]        // Optional x argument, including in xpcall.
+|  moveq CARG4, #0                 // Missing x behaves as nil.
 |.endif
 |  mov RC, #cost_ff_..name
 |.endmacro
@@ -16,10 +19,57 @@
 |  ffunc Sqrt, 1
 |  number s0, CARG1, CARG2
 |  vsqrt.f32 s0, s0
+|->fff_resf:
 |  vmov CARG1, s0
 |  mov CARG2, #tag_float
 |  canonical_nan
 |  b ->fff_restv
+|// vm_arm.dasc math_extern, math_extern2 and fff_resd. The library
+|// receives doubles promoted from the guest binary32 arguments.
+|.macro math_extern, name, func
+|  ffunc name, 1
+|.if "name" == "Log"
+|  cmp CARG4, #2
+|  bne ->fff_fallback
+|.endif
+|  number s0, CARG1, CARG2
+|  vcvt.f64.f32 d0, s0
+|.if "name" == "Atan"
+|  cmp CARG4, #0
+|  bne ->math_atan2
+|.endif
+|.if not HFABI
+|  vmov CARG1, CARG2, d0
+|.endif
+|  mov RA, INS
+|  bl extern func
+|  b ->fff_resd
+|.endmacro
+|  math_extern Log, number_log
+|  math_extern Exp, number_exp
+|  math_extern Sin, number_sin
+|  math_extern Cos, number_cos
+|  math_extern Tan, number_tan
+|  math_extern Asin, number_asin
+|  math_extern Acos, number_acos
+|  math_extern Atan, number_atan
+|->math_atan2:
+|  number s2, CARG3, CARG4
+|  vcvt.f64.f32 d1, s2
+|.if not HFABI
+|  vmov CARG1, CARG2, d0
+|  vmov CARG3, CARG4, d1
+|.endif
+|  mov RA, INS
+|  bl extern number_atan2
+|->fff_resd:
+|.if not HFABI
+|  vmov d0, CRET1, CRET2
+|.endif
+|  mov INS, RA
+|  decode_RA8 RA, INS
+|  vcvt.f32.f64 s0, d0
+|  b ->fff_resf
 |9:
 |  b ->fff_fallback
 |.endif

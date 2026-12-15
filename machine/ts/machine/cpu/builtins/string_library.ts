@@ -2,13 +2,18 @@ import { type Value, ValueTag, valuePayload, valueTag } from '../../../spec/blua
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
 import { LuaExecutionError } from '../errors';
 import type { StringId, StringPool } from '../values/string_pool';
-import { isNil, valueNil, valueInteger, valueIsNumber, valueToByteString, valueToInteger } from '../values/value';
+import { checkMathNumber } from '../values/value_arithmetic';
+import { asFloat, numberAsFloat, isNil, valueNil, valueInteger, valueIsNumber, valueToByteString, valueToInteger } from '../values/value';
 import type { ValueSlots } from '../values/value_slots';
 
 export function libraryString(value: Value, strings: StringPool): StringId {
 	if (valueTag(value) === ValueTag.String) return valuePayload(value);
 	if (!valueIsNumber(value)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	return strings.intern(valueToByteString(value, strings));
+}
+
+export function libraryNumber(value: Value, strings: StringPool): number {
+	return valueIsNumber(value) ? numberAsFloat(value) : asFloat(checkMathNumber(value, strings));
 }
 
 export function libraryToInteger(value: Value, strings: StringPool): number | null {

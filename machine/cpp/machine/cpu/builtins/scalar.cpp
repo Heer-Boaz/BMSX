@@ -6,10 +6,16 @@
 #include "machine/cpu/values/value_comparison.h"
 #include "machine/cpu/values/value_length.h"
 #include "spec/blua32/machine_strings.h"
+#include "spec/blua32/transcendental.h"
 
 #include <cmath>
 
 namespace bmsx {
+
+template<double (*function)(double)>
+static Value mathExtern(CPU& cpu, const BuiltinArgsView& args) {
+	return valueFloat(static_cast<float>(function(libraryNumber(args[0], cpu.stringPool()))));
+}
 
 constinit const std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> SCALAR_BUILTINS = [] {
 	std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> row{};
@@ -65,9 +71,26 @@ constinit const std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> SCALAR_BUILTIN
 		i32 integer;
 		return libraryToInteger(args[0], cpu.stringPool(), integer) ? valueInteger(integer) : valueNil();
 	};
+	row[size_t(Id::Sin)] = mathExtern<luaSin>;
+	row[size_t(Id::Cos)] = mathExtern<luaCos>;
+	row[size_t(Id::Tan)] = mathExtern<luaTan>;
+	row[size_t(Id::Asin)] = mathExtern<luaAsin>;
+	row[size_t(Id::Acos)] = mathExtern<luaAcos>;
+	row[size_t(Id::Exp)] = mathExtern<luaExp>;
+	row[size_t(Id::Atan)] = [](CPU& cpu, const BuiltinArgsView& args) {
+		const float y = libraryNumber(args[0], cpu.stringPool());
+		return valueFloat(static_cast<float>(isNil(args[1]) ? luaAtan(y) : luaAtan2(y, libraryNumber(args[1], cpu.stringPool()))));
+	};
+	row[size_t(Id::Log)] = [](CPU& cpu, const BuiltinArgsView& args) {
+		const float x = libraryNumber(args[0], cpu.stringPool());
+		if (isNil(args[1])) return valueFloat(static_cast<float>(luaLog(x)));
+		const float base = libraryNumber(args[1], cpu.stringPool());
+		if (base == 2) return valueFloat(static_cast<float>(luaLog2(x)));
+		if (base == 10) return valueFloat(static_cast<float>(luaLog10(x)));
+		return valueFloat(static_cast<float>(luaLog(x)) / static_cast<float>(luaLog(base)));
+	};
 	row[size_t(Id::Sqrt)] = [](CPU& cpu, const BuiltinArgsView& args) {
-		const Value v = args[0];
-		return valueFloat(std::sqrt(numberAsFloat(valueIsNumber(v) ? v : checkMathNumber(v, cpu.stringPool()))));
+		return valueFloat(std::sqrt(libraryNumber(args[0], cpu.stringPool())));
 	};
 	row[size_t(Id::Fmod)] = [](CPU& cpu, const BuiltinArgsView& args) {
 		const Value a = args[0], b = args[1];
@@ -76,8 +99,8 @@ constinit const std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> SCALAR_BUILTIN
 			if (d == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			return valueInteger(d == -1 ? 0 : asInteger(a) % d);
 		}
-		const float x = numberAsFloat(valueIsNumber(a) ? a : checkMathNumber(a, cpu.stringPool()));
-		const float y = numberAsFloat(valueIsNumber(b) ? b : checkMathNumber(b, cpu.stringPool()));
+		const float x = libraryNumber(a, cpu.stringPool());
+		const float y = libraryNumber(b, cpu.stringPool());
 		return valueFloat(std::fmod(x, y));
 	};
 	row[size_t(Id::RawEqual)] = [](CPU&, const BuiltinArgsView& args) {

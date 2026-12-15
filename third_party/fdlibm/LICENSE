@@ -1,4 +1,5 @@
-fdlibm / V8 exponentiation implementation used in machine/{ts,cpp}/spec/blua32/pow.
+fdlibm / V8 12.4.254 implementations in machine/{ts,cpp}/spec/blua32/{pow,trig,inverse_trig,exp_log}.
+https://github.com/v8/v8/blob/12.4.254/src/base/ieee754.cc
 
 // The following is adapted from fdlibm (http://www.netlib.org/fdlibm).
 //

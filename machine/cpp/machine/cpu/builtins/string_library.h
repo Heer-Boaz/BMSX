@@ -16,6 +16,10 @@ inline StringId libraryString(Value value, StringPool& strings) {
 	return internNumber(value, strings);
 }
 
+inline float libraryNumber(Value value, const StringPool& strings) {
+	return valueIsNumber(value) ? numberAsFloat(value) : asFloat(checkMathNumber(value, strings));
+}
+
 inline bool libraryToInteger(Value value, const StringPool& strings, i32& integer) {
 	return valueToInteger(valueIsString(value) ? scanNumeral(strings.bytes(asStringId(value))) : value, integer);
 }

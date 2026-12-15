@@ -6,9 +6,12 @@ import { OpCode } from '../../../spec/blua32/opcode';
 import { BuiltinFunctionId as Id, BUILTIN_FUNCTION_COUNT } from '../../../spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
 import { LuaExecutionError } from '../errors';
-import { asInteger, valueIsInteger, numberAsFloat, valueFloat, valueIsNumber, isNil, valueTable, valueIsNaN, valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
-import { checkMathNumber, valueUnaryMath } from '../values/value_arithmetic';
-import { libraryToInteger } from './string_library';
+import { asInteger, valueIsInteger, valueFloat, isNil, valueTable, valueIsNaN, valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
+import { luaSin, luaCos, luaTan } from '../../../spec/blua32/trig';
+import { luaAsin, luaAcos, luaAtan, luaAtan2 } from '../../../spec/blua32/inverse_trig';
+import { luaExp, luaLog, luaLog2, luaLog10 } from '../../../spec/blua32/exp_log';
+import { valueUnaryMath } from '../values/value_arithmetic';
+import { libraryNumber, libraryToInteger } from './string_library';
 
 // LuaJIT fff_restv: a single value without growing the stack, allocating
 // guest objects or transferring control. BASE and PC can remain live.
@@ -65,10 +68,30 @@ SCALAR_BUILTINS[Id.ToInteger] = (cpu, registers, base, length) => {
 	const integer = libraryToInteger(registers.get(base), cpu.stringPool);
 	return integer === null ? valueNil() : valueInteger(integer);
 };
-SCALAR_BUILTINS[Id.Sqrt] = (cpu, registers, base, length) => {
-	const v = length ? registers.get(base) : valueNil();
-	return valueFloat(Math.sqrt(numberAsFloat(valueIsNumber(v) ? v : checkMathNumber(v, cpu.stringPool))));
+function mathExtern(fn: (x: number) => number): ScalarBuiltin {
+	return (cpu, registers, base, length) =>
+		valueFloat(fn(libraryNumber(length ? registers.get(base) : valueNil(), cpu.stringPool)));
+}
+SCALAR_BUILTINS[Id.Sin] = mathExtern(luaSin);
+SCALAR_BUILTINS[Id.Cos] = mathExtern(luaCos);
+SCALAR_BUILTINS[Id.Tan] = mathExtern(luaTan);
+SCALAR_BUILTINS[Id.Asin] = mathExtern(luaAsin);
+SCALAR_BUILTINS[Id.Acos] = mathExtern(luaAcos);
+SCALAR_BUILTINS[Id.Exp] = mathExtern(luaExp);
+SCALAR_BUILTINS[Id.Atan] = (cpu, registers, base, length) => {
+	const y = libraryNumber(length ? registers.get(base) : valueNil(), cpu.stringPool);
+	const x = length > 1 ? registers.get(base + 1) : valueNil();
+	return valueFloat(isNil(x) ? luaAtan(y) : luaAtan2(y, libraryNumber(x, cpu.stringPool)));
 };
+SCALAR_BUILTINS[Id.Log] = (cpu, registers, base, length) => {
+	const x = libraryNumber(length ? registers.get(base) : valueNil(), cpu.stringPool);
+	if (length < 2 || registers.getTag(base + 1) === ValueTag.Nil) return valueFloat(luaLog(x));
+	const b = libraryNumber(registers.get(base + 1), cpu.stringPool);
+	if (b === 2) return valueFloat(luaLog2(x));
+	if (b === 10) return valueFloat(luaLog10(x));
+	return valueFloat(Math.fround(luaLog(x)) / Math.fround(luaLog(b)));
+};
+SCALAR_BUILTINS[Id.Sqrt] = mathExtern(Math.sqrt);
 SCALAR_BUILTINS[Id.Fmod] = (cpu, registers, base, length) => {
 	const a = length ? registers.get(base) : valueNil();
 	const b = length > 1 ? registers.get(base + 1) : valueNil();
@@ -77,8 +100,8 @@ SCALAR_BUILTINS[Id.Fmod] = (cpu, registers, base, length) => {
 		if (d === 0) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		return valueInteger(asInteger(a) % d);
 	}
-	const x = numberAsFloat(valueIsNumber(a) ? a : checkMathNumber(a, cpu.stringPool));
-	const y = numberAsFloat(valueIsNumber(b) ? b : checkMathNumber(b, cpu.stringPool));
+	const x = libraryNumber(a, cpu.stringPool);
+	const y = libraryNumber(b, cpu.stringPool);
 	return valueFloat(x % y);
 };
 SCALAR_BUILTINS[Id.RawEqual] = (_cpu, registers, base, length) => {

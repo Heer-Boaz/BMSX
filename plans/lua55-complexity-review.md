@@ -8,6 +8,15 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
 
 ## Implemented
 
+- **Library math calls.** The ARM interpreter uses LuaJIT's math_extern
+  and fff_resd convention. For Lua 5.5 `lmathlib.c:math_atan` a non-nil
+  second argument selects atan2. `math_log` with a base uses log2 or
+  log10 for 2 or 10, otherwise a division of binary32 results. Unlike
+  the BIOS series and trigonometry code, these calls have a fixed
+  builtin charge. The input promotion and final rounding are BLua32
+  costs, not Lua 5.5 requirements. The separate turn-word generator
+  `math/sin` is not part of this library.
+
 - **Integer fmod and modf.** LuaJIT calls libm for both. PUC Lua
   `lmathlib.c:math_fmod,math_modf` distinguishes integer arguments and
   retags the integral result. On A32 fmod shares SDIV/MLS with MOD but

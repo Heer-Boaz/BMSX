@@ -63,6 +63,14 @@ export const enum BuiltinFunctionId {
 	StringUpper = 59,
 	Fmod = 60,
 	Modf = 61,
+	Sin = 62,
+	Cos = 63,
+	Tan = 64,
+	Asin = 65,
+	Acos = 66,
+	Atan = 67,
+	Exp = 68,
+	Log = 69,
 }
 
 // A first-class library function and its single-operand instruction have
@@ -84,7 +92,8 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	128, 48, 48, 96, 48, 48, 64, 64,
 	128, 128, 48, 255, 128, 160, 48, 48,
 	48, 48, 75, 48, 52, 48, 48, 52,
-	52, 111, 111, 111, 48, 48,
+	52, 111, 111, 111, 48, 48, 48, 48,
+	48, 48, 48, 48, 48, 48,
 ]);
 export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
 
@@ -141,6 +150,14 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_sqrt', id: BuiltinFunctionId.Sqrt },
 	{ name: '__bmsx_fmod', id: BuiltinFunctionId.Fmod },
 	{ name: '__bmsx_modf', id: BuiltinFunctionId.Modf },
+	{ name: '__bmsx_sin', id: BuiltinFunctionId.Sin },
+	{ name: '__bmsx_cos', id: BuiltinFunctionId.Cos },
+	{ name: '__bmsx_tan', id: BuiltinFunctionId.Tan },
+	{ name: '__bmsx_asin', id: BuiltinFunctionId.Asin },
+	{ name: '__bmsx_acos', id: BuiltinFunctionId.Acos },
+	{ name: '__bmsx_atan', id: BuiltinFunctionId.Atan },
+	{ name: '__bmsx_exp', id: BuiltinFunctionId.Exp },
+	{ name: '__bmsx_log', id: BuiltinFunctionId.Log },
 	{ name: '__bmsx_ipairs', id: BuiltinFunctionId.IPairs },
 	{ name: '__bmsx_min', id: BuiltinFunctionId.Min },
 	{ name: '__bmsx_max', id: BuiltinFunctionId.Max },
