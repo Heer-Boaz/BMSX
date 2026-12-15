@@ -37,12 +37,20 @@ local project_goals<const> = function(match)
 		p.depth=y+(j-1)*0x600
 		local sc<const>,sx<const>,sy<const> = camera.project(match,x,p.depth,0)
 		p.scale,p.x,p.y=sc,160-sx,240-sy
-		local vertical<const> = (((sc>>4)*match.tracking.sin)>>16)<<5
-		p.roof=p.y-((vertical*40)>>16)
+		-- 689a multiplies the low word after shifting. The two roof
+		-- endpoints use different datapaths: e336 multiplies long,
+		-- e3f4 multiplies a word after dividing the height by four.
+		local vertical<const> = ((((sc>>4)&65535)*match.tracking.sin)>>16)<<5
+		local lift<const> = j==1 and vertical*40 or ((vertical>>2)&65535)*160
+		p.roof=p.y-(lift>>16)
 		p.h=math.min(256,(vertical+1023)//1024)
 		p.visible=sc>0 and sx> -224 and sx<(j==1 and 168 or 184) and sy<240
 	end
 	return records[i+2]
+end
+local draw_post<const> = function(batch,variant,p)
+	local unit<const> = 256-math.max(0,(0x40000-p.scale)//1024)
+	art.draw(batch,0x1472+variant,0,p.x,p.y,unit,p.h)
 end
 local bench<const> = function(match,batch)
 	for i=1,6 do
@@ -53,4 +61,4 @@ local bench<const> = function(match,batch)
 		end
 	end
 end
-return {boards=boards,posts=posts,project_goals=project_goals,bench=bench}
+return {boards=boards,posts=posts,draw_post=draw_post,project_goals=project_goals,bench=bench}

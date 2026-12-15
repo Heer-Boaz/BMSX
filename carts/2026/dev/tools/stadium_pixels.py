@@ -60,6 +60,14 @@ def sample(prefix, pf, cell):
     return layer,pal[layer],rows,alternate
 
 
+def within_one_pixel(guest, reference, mask):
+    padded=np.pad(guest,1,mode='edge')
+    yy,xx=np.where(mask)
+    expected=reference[mask]
+    return int(np.count_nonzero(np.logical_or.reduce(
+        [padded[yy+v,xx+u]==expected for v in range(3) for u in range(3)])))
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('rom',type=Path)
@@ -82,15 +90,12 @@ def main():
             'spectators':(visible&(alt&(ys>=352)&(ys<496))[:,None],.70,.95),
             'printed stand':(visible&(alt&(ys>=496))[:,None],.75,.93),
             'field and track':(visible&~alt[:,None],.70,.93)}
-        padded=np.pad(bmsx,1,mode='edge')
         for label,(mask,exact_fraction,near_fraction) in parts.items():
-            yy,xx=np.where(mask)
-            expected=colours[mask]
-            exact=np.count_nonzero(bmsx[mask]==expected)
-            near=np.count_nonzero(np.logical_or.reduce(
-                [padded[yy+v,xx+u]==expected for v in range(3) for u in range(3)]))
-            print(f'{route}/{f} {label}: {exact} exact; {near} within 1 px; {len(xx)} original pixels')
-            assert len(xx)>500 and exact>=exact_fraction*len(xx) and near>=near_fraction*len(xx)
+            total=np.count_nonzero(mask)
+            exact=np.count_nonzero(bmsx[mask]==colours[mask])
+            near=within_one_pixel(bmsx,colours,mask)
+            print(f'{route}/{f} {label}: {exact} exact; {near} within 1 px; {total} original pixels')
+            assert total>500 and exact>=exact_fraction*total and near>=near_fraction*total
 
 if __name__=='__main__':
     main()

@@ -166,6 +166,10 @@ local draw<const> = function(component,batch)
 	end
 	for j=1,count do
 		local i<const> = order[j]
+		if i==27 or i==28 then
+			stadium.draw_post(batch,variant,posts[i-26])
+			goto next_draw
+		end
 		local torn_kit<const> = i<=22 and game.players[i].is_goalkeeper and game.players[i]:has_tag('torn_kit')
 		local sc=scales[i]
 		local x<const>,y<const> = xs[i],ys[i]
@@ -175,9 +179,7 @@ local draw<const> = function(component,batch)
 		elseif i==23 then sc=ball_lod<0 and 0x40000 or (sc>>ball_lod)
 		elseif i<23 and i~=11 and i~=22 and not (i<=22 and game.players[i].throw_strip) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
-		if i==27 or i==28 then
-			art.draw(batch,0x1472+variant,0,x,y,unit,posts[i-26].h)
-		elseif i>last_effect and medics then
+		if i>last_effect and medics then
 			local medic<const> = medics[i-last_effect]
 			if medic.graphic then art.draw(batch,medic.graphic,0,x,y,unit,unit,medics.mirror)
 			else
@@ -262,13 +264,9 @@ local draw<const> = function(component,batch)
 			if a.layer3~=0 then art.draw(batch,a.layer3+lod,plain&4==0 and (a.kit<<1) or 0,x,y,unit,unit) end
 			if (i==11 or i==22) and a.layer4~=0 then art.draw(batch,a.layer4,a.kit<<1,x,y,unit,unit) end
 		end
+		::next_draw::
 	end
-	-- 62b600: PF3 priority 6, above the field's sprite lanes (4),
-	-- below the priority-14 overlays and the fixed scoreboard.
-	if posts[2].visible then
-		local a<const>,b<const> = posts[1],posts[2]
-		goal_mesh(batch,variant,a.x,a.roof,a.scale,b.x,b.roof,b.scale)
-	end
+	goal_mesh(batch,variant,posts)
 	-- da12 uses the pitch side, the permanent member bit and the
 	-- physical port. A change of possession does not swap 1P and 2P.
 	if not piet.player and not game:has_tag('await_kickoff') and (not g or g.hud) then

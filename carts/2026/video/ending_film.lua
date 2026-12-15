@@ -1,5 +1,7 @@
 local list<const> = require('cartlib/gx/command_list')
 local art<const> = require('video/indexed')
+local stadium<const> = require('video/stadium')
+local goal_mesh<const> = require('video/stadium_planes').goal_mesh
 local project<const> = require('video/camera').project
 local atlas<const> = require('cartlib/gx/atlas')
 local vram<const> = require('cartlib/gx/vram')
@@ -53,6 +55,8 @@ end
 
 local draw<const> = function(batch,match,f,level)
 	if bound~=f then bind(batch,match,f) end
+	stadium.boards(match,batch)
+	local posts<const>,variant<const> = stadium.posts,stadium.project_goals(match)
 	local count=0
 	for i=1,23 do
 		local a<const> = i==23 and f.marshal or match.players[i]
@@ -71,9 +75,16 @@ local draw<const> = function(batch,match,f,level)
 			end
 		end
 	end
+	-- Merge the two goal sprites into the cast in descending world depth.
+	-- At equal depth the actors precede the post, as on the playing field.
+	local post=2
 	for j=1,count do
 		local i<const> = order[j]
 		local a<const> = i==23 and f.marshal or match.players[i]
+		while post>0 and posts[post].depth>a.y do
+			if posts[post].visible then stadium.draw_post(batch,variant,posts[post]) end
+			post=post-1
+		end
 		local sc,lod,kit<const> = scales[i],0,a.kit*2
 		local goal<const>,model<const> = a.is_goalkeeper,a.film_model
 		if not goal and model<3 and sc<=0x20000 then lod=0x6e6;sc=sc*2 end
@@ -92,6 +103,10 @@ local draw<const> = function(batch,match,f,level)
 			if a.film_shirt~=0 then art.draw(batch,a.film_shirt,kit,x,y,unit,unit,false,shirt) end
 		end
 	end
+	for i=post,1,-1 do
+		if posts[i].visible then stadium.draw_post(batch,variant,posts[i]) end
+	end
+	goal_mesh(batch,variant,posts)
 	-- 273a6: indexed confetti in front of the brigades and behind PF0.
 	-- The compiler deduplicates all 27 scroll-latch phases into 11 strips.
 	local offset<const> = ((f.age-19)%27)*10

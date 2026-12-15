@@ -77,7 +77,12 @@ end
 
 -- Stretch the six repeats of the net between the projected roof posts.
 -- The transparent weave uses the stadium palette and mirrors with the goal.
-local goal_mesh<const> = function(batch,variant,near_x,near_y,near_sc,far_x,far_y,far_sc)
+-- 62b600: PF3 is above the field sprites and below the overlays.
+local goal_mesh<const> = function(batch,variant,posts)
+	local near<const>,far<const> = posts[1],posts[2]
+	if not far.visible then return end
+	local near_x<const>,near_y<const>,near_sc<const> = near.x,near.roof,near.scale
+	local far_x<const>,far_y<const>,far_sc<const> = far.x,far.roof,far.scale
 	if near_y<=far_y then return end
 	local u0<const>,u1<const> = variant==0 and 135 or 8,variant==0 and 7 or 136
 	-- Repeat all sixteen rows without stretching each tile's last

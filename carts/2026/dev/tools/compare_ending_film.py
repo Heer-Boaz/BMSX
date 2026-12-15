@@ -15,7 +15,7 @@ from f3_palette import rgb555
 from raster_capture import pixels
 from intcup94 import load_regions
 from playfield_tiles import flipped_tile
-from stadium_pixels import sample
+from stadium_pixels import sample, within_one_pixel
 from staff_roll import staff_blue
 
 
@@ -87,12 +87,34 @@ def compare(rom,world,manual,guest):
             bmsx=pixels(guest/f'frame_{1+len(ages)*i+j:05}.png',True)
             obs=raster[age]=dict(equal=int(np.sum(arcade==bmsx)),raster=arcade.size)
             if age==340:
+                # The medal opening sees the goal at extreme magnification.
+                # Subtract the visible playfields from the sprite bank so
+                # shared inks in the stand cannot stand in for the boards.
+                if i==1:
+                    palette=rgb555(np.fromfile(prefix.with_suffix('.pal'),'>u4').astype(np.int32))
+                    boards=np.isin(arcade,list(set(palette[0x11e1:0x1200])-{0,0x7fff}))
                 for pf,title in enumerate(('credits','confetti','ground')):
                     indices,ink,_,_=sample(prefix,pf,cell)
                     mask=(indices!=0)&(arcade==ink)
                     total=int(np.sum(mask));same=int(np.sum(bmsx[mask]==ink[mask]))
                     obs[title]=[same,total]
+                    if i==1:boards[mask]=False
                     if pf<2:assert same==total and total>2500,(i,title,same,total)
+                if i==1:
+                    # PF3 is a repeated affine mesh on GP0. Compare with
+                    # the original weave allowing one pixel of raster error.
+                    indices,ink,_,_=sample(prefix,3,cell)
+                    net=(indices!=0)&(arcade==ink)
+                    boards[net]=False
+                    visible=int(boards.sum())
+                    matched=int(np.sum(arcade[boards]==bmsx[boards]))
+                    obs['board_ink']=[matched,visible]
+                    assert visible>0 and matched>=.80*visible,obs
+                    total=int(net.sum())
+                    near=within_one_pixel(bmsx,ink,net)
+                    obs['net']=[int(np.sum(bmsx[net]==ink[net])),total]
+                    obs['net_near']=near
+                    assert total>0 and near>=.70*total,obs
             if age in (900,2400):
                 # PLANNER leaves with one zoom across the whole page.
                 # SOUND enters from opposite edges on alternate lines.
