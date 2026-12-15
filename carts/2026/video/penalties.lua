@@ -1,4 +1,6 @@
 local rom<const> = require('bmsx/assets')
+local image<const> = require('cartlib/gx/image')
+local list<const> = require('cartlib/gx/command_list')
 local images<const> = require('video/illustrations')
 local camera<const> = require('video/camera')
 local art<const> = require('video/indexed')
@@ -63,14 +65,32 @@ local draw<const> = function(batch,match,tint)
 		if shootout.taker then images.panel(batch,kick[shootout.taker.port],128,32,64,48,0,tint) end
 		if stance.controller then images.panel(batch,save[stance.controller.port],80,176,160,32,0,tint) end
 	end
-	if shootout.show_board then
-		images.panel(batch,rom.image_pk_board_addr,0,176,112,48,0,tint)
-		images.panel(batch,shootout.paired and rom.image_pk_pair_addr or seats[shootout.first_port],5,188,32,16,0,tint)
-		images.panel(batch,shootout.versus and rom.image_pk_opponent_addr or rom.image_pk_computer_addr,5,201,32,16,0,tint)
-		for i=0,9 do
-			local mark<const> = shootout.marks[i]
-			if mark then images.panel(batch,attempts[mark],33+(i>>1)*14,188+(i&1)*13,16,16,0,tint) end
+	local h<const> = shootout.board_scale_y
+	if not h then return end
+	local first<const> = shootout.paired and rom.image_pk_pair_addr or seats[shootout.first_port]
+	local second<const> = shootout.versus and rom.image_pk_opponent_addr or rom.image_pk_computer_addr
+	-- 2ce24: the plate and both labels unfold around (56,200).
+	if h==1 then
+		-- At minimum height the flipped sprite chain samples only the
+		-- last row of each label. The plate's last row is transparent.
+		local w<const> = shootout.board_scale_x
+		local left<const>,right<const> = 56-(51*w)//256,56-(19*w)//256
+		for i=1,2 do
+			local src<const> = image.acquire(batch,i==1 and second or first)
+			if batch.word_count+10>batch.word_capacity then list.submit(batch) end
+			image.draw_quad(src,batch,0,15,31,15,0,15,31,15,left,199,right,199,left,200,right,200,tint,0)
 		end
+		return
+	end
+	-- All three sprite strips share one cell height.
+	local rows<const> = h>>4
+	images.panel(batch,rom.image_pk_board_addr,0,200+(-24*h)//256,112,3*rows,0,tint)
+	images.panel(batch,first,5,200+(-12*h)//256,32,rows,0,tint)
+	images.panel(batch,second,5,200+h//256,32,rows,0,tint)
+	if h<256 then return end
+	for i=0,9 do
+		local mark<const> = shootout.marks[i]
+		if mark then images.panel(batch,attempts[mark],33+(i>>1)*14,188+(i&1)*13,16,16,0,tint) end
 	end
 end
 

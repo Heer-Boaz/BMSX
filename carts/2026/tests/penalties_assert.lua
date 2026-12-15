@@ -112,7 +112,19 @@ local first_pair<const> = function(side, transition, direction)
 		if age>=31 and age<152 then
 			assert(kick.penalty_slide==direction*slide(age-31))
 		else assert(not kick.penalty_slide) end
-		assert((not not kick.show_board)==(not side and age>=77))
+		if side or age<77 then
+			assert(not kick.board_scale_x and not kick.board_scale_y)
+		elseif age==77 then
+			assert(kick.board_scale_x==17 and kick.board_scale_y==1)
+		elseif age==91 then
+			assert(kick.board_scale_x==241 and kick.board_scale_y==1)
+		elseif age==92 then
+			assert(kick.board_scale_x==256 and kick.board_scale_y==17)
+		elseif age==106 then
+			assert(kick.board_scale_x==256 and kick.board_scale_y==241)
+		elseif age>=107 then
+			assert(kick.board_scale_x==256 and kick.board_scale_y==256)
+		end
 		if age>=2 and age<78 then
 			assert(field.tracking.angle==2*(age-1) and field.tracking.focal==128+4*(age-1))
 		elseif age>=78 and age<=173 then

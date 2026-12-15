@@ -29,7 +29,12 @@ local opening<const> = {
 		else
 			kick.penalty_slide = nil
 		end
-		kick.show_board = not kick.single_side and frame>=77
+		-- 2cde4 opens the shared board pivot one axis at a time.
+		-- The first vertical step coincides with the last horizontal one.
+		if not kick.single_side and frame>=77 and frame<=107 then
+			kick.board_scale_x=math.min(256,1+16*(frame-76))
+			kick.board_scale_y=math.min(256,1+16*math.max(0,frame-91))
+		end
 	end,
 }
 
