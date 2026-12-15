@@ -15,6 +15,7 @@ export const AEM_ACTION_KEYS: ReadonlySet<string> = new Set([
 	'priority',
 	'cooldown_ms',
 	'stop',
+	'fade',
 	'pause',
 	'resume',
 	'sequence',
@@ -34,6 +35,7 @@ export const AEM_CHOICE_ACTION_KEYS: ReadonlySet<string> = new Set([
 	'weight',
 ]);
 export const AEM_STOP_ACTION_KEYS: ReadonlySet<string> = new Set(['stop']);
+export const AEM_FADE_ACTION_KEYS: ReadonlySet<string> = new Set(['fade']);
 export const AEM_PAUSE_ACTION_KEYS: ReadonlySet<string> = new Set(['pause']);
 export const AEM_RESUME_ACTION_KEYS: ReadonlySet<string> = new Set(['resume']);
 export const AEM_SEQUENCE_ACTION_KEYS: ReadonlySet<string> = new Set(['sequence']);

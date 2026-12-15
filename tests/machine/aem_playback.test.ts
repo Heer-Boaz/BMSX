@@ -26,6 +26,10 @@ events:
     channel: band
     rules:
       - go: { music_transition: { audio: { $asset: audio:right }, crossfade_ms: 10 } }
+  fade_out:
+    channel: band
+    rules:
+      - go: { fade: { channel: band } }
   next_bar:
     channel: band
     rules:
@@ -54,7 +58,8 @@ const scores: Record<string, AudioScore['notes']> = {
 	chord: Array.from({ length: 19 }, () => [1024, 0, 256, 128, 0x40004000]),
 };
 const tracks = Object.entries(scores).map(([resid, notes]) => {
-	const { buffer, scoremeta } = packAudioScore({ waves: 'wave', instruments: 'bank', hz: 44100, priority: 1, release: 4, loop: resid === 'cycle' ? [1024, 1, 2] : undefined, notes });
+	const { buffer, scoremeta } = packAudioScore({ waves: 'wave', instruments: 'bank', hz: 44100, priority: 1, release: 4, loop: resid === 'cycle' ? [1024, 1, 2] : undefined,
+		fade: resid === 'left' ? [[128, 3072], [384, 1024]] : undefined, notes });
 	const words = new Uint32Array(buffer.buffer);
 	lines.push(`rodata track_${resid}: word[${words.length}] = {${words.join(',')}}`,
 		`assets.audio_${resid}_addr = track_${resid}`);
@@ -217,6 +222,22 @@ return independent, apu[13] == pair.mask, apu[25], apu[26]`, 'cart', modules);
 		assert.ok(pcm.includes(8192));
 		assert.ok(pcm.includes(4096 + 30 * 256));
 		assert.deepEqual([...pcm.slice(-2)], [4096, 4096]);
+	}
+});
+
+test('an authored gain curve runs on the sample clock without stopping the playback', () => {
+	const { outcome, sounds } = soundOutcome('curve', setup + `
+aem.play('band', assets.audio_left, 2048)
+wait(180)
+events:emit('fade_out', owner)
+wait(700)
+aem.update()
+return aem.current('band', assets.audio_left) ~= nil, apu[25], apu[26]`, 'cart', modules);
+	assert.deepEqual(outcome, { values: [true, 0, 0] });
+	for (const pcm of sounds) {
+		assert.ok(pcm.includes(2048));
+		assert.equal(pcm.indexOf(512) - pcm.indexOf(1536), 256 * 2);
+		assert.deepEqual([...pcm.slice(-2)], [512, 0]);
 	}
 });
 

@@ -167,11 +167,13 @@ local transition<const> = function(channel, action)
 	discard(channel)
 	channel.pending, channel.waiting = nil, nil
 	local current<const> = channel[1]
-	current.boundary = nil
 	local stinger<const> = action.stinger_source
 	if current.source then
 		if not stinger and not action.start_fresh and not current.interrupted
-			and current.source == action.target_source then return end
+			and current.source == action.target_source then
+			current.boundary = nil
+			return
+		end
 		current.finished, current.emitter, current.follow = nil, nil, nil
 		if action.wait_for_current then
 			channel.pending, channel.waiting = action, true
@@ -193,6 +195,15 @@ local transition<const> = function(channel, action)
 	segment(channel, action, stinger, 0)
 end
 
+-- A score may author its own gain curve. Unlike stop.fade_ms, this
+-- does not interrupt transport or complete the channel.
+local fade<const> = function(channel)
+	for i = 1, channel.limit do
+		local play<const> = channel[i]
+		if play.source and not play.interrupted then player.fade(play) end
+	end
+end
+
 local dispatch_action
 dispatch_action = function(entry, action, emitter, finished_event)
 	local kind<const> = action.kind
@@ -202,6 +213,10 @@ dispatch_action = function(entry, action, emitter, finished_event)
 	end
 	if kind == op.stop then
 		stop(action.channel, action.fade_samples, finished_event, emitter)
+		return
+	end
+	if kind == op.fade then
+		fade(action.channel)
 		return
 	end
 	if kind == op.pause or kind == op.resume then
@@ -289,12 +304,9 @@ function aem.gain(name, volume)
 end
 
 function aem.fade(name)
-	local play<const> = channels[name][1]
-	if play.source then
-		player.begin()
-		player.fade(play)
-		player.finish()
-	end
+	player.begin()
+	fade(channels[name])
+	player.finish()
 end
 
 local advance<const> = function(channel)
