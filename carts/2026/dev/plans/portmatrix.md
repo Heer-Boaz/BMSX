@@ -90,3 +90,13 @@
 | D336 / D3A2 | Keuze 0 / 1 | 🔴 | Tijdelijke versnelling respectievelijk directe sliding via actieknop. |
 | D48A–D4B6 | Keuze 2 | 🔴 | Installatie op alle tien veldspelers; 0708 als teller, +1A = 2. |
 | D46E / D43E / D3D4 | Keuze 3 / 4 / 5–6 | ⚪ | Schrijfacties op +A4, schot via A66A en twee routes naar D262 afzonderlijk vergelijken. |
+
+## Rendering | aanvullende controle taak 7 en herhaling
+
+| Onderdeel | ROM | Status | Verschil of controle |
+|---|---|---|---|
+| Startscherm · regelkleuren | 1B56E → 1CF6C / 1CFDA | 🟡 | 383B 4320 FF28: PC 1CFDC − D8 = 1CF04. title_art.py begint op 1CF02 (RTS). Bij dezelfde rij-index en CLUT-begrenzing wijken 62/224 bankkeuzes af vóór groepering door de renderer. |
+| Landenkeuze · uitzoom | 1B8D4 → 1BBE8–1BC32 | 🔴 | Zes profielen vanaf 1B978, stap 68 hex, elk 10 ticks. video/selection.lua schaalt de voorgrond; illustrations.background gebruikt steeds de vaste starttabel. |
+| Herhaling · achteruit | FFB6–FFFA / 1039A–10410 | 🔴 | Terugstappen via beeldgrenzen en wisselen van afspeelrichting ontbreken ook in de automatische route. |
+| Herhaling · terugkeer | 1043A–1050E | 🔴 | Einde en afbreken komen samen op 1043A. Cameraterugkeer, herstart van taken 1F/25 en vrijgave van de ploeg ontbreken als replayfase. |
+| Herhaling · handmenu | 10010–10202 | ⚪ | STOP, RECORD, PLAY, PAUSE, FF, REW. Geen externe ingang aangetoond; niet verwarren met automatische taak 48 op FEC8. |
