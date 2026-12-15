@@ -60,28 +60,28 @@
 |  mov RC, #cost_ff_CoroutineRunning
 |  b ->respair
 |
-|// fff_res: RB = destination, RA = source, CARG4 = produced,
-|// CARG3 = wanted. Only an open byte range can grow the frame.
+|// RB = receiver, RA = source, CARG4 = produced. An open byte
+|// range can grow the frame. Copy only the requested prefix.
 |.macro ff_results, bytes
 |  ubfx CARG3, INS, #16, #7
 |  subs CARG3, CARG3, #1
+|.if bytes
 |  bhs >1
 |  decode_RA CARG1, INS
-|  add CARG1, CARG1, CARG4
-|.if bytes
 |  ldr CARG2, [DISPATCH, #run_capacity]
+|  add CARG1, CARG1, CARG4
 |  cmp CARG1, CARG2
 |  bhi ->fff_grow_range
-|.endif
-|  ldr CARG2, [DISPATCH, #run_threadRecord]
-|  str CARG1, [CARG2, #thread_multres]
-|  mov CARG3, CARG4
 |1:
+|.endif
+|  sub BUDGET, BUDGET, RC
+|  add RC, CARG4, #1
+|  lsl RC, RC, #3
 |  cmp CARG4, CARG3
 |  movhi CARG4, CARG3
-|  sub CARG3, CARG3, CARG4
+|  mov CARG3, RB
 |  cmp CARG4, #0
-|  beq ->pad_tail
+|  beq >9
 |.if bytes
 |  mov CARG2, #tag_int
 |2:
@@ -93,7 +93,10 @@
 |  strd CARG1, [RB], #8
 |  subs CARG4, CARG4, #1
 |  bne <2
-|  b ->pad_tail
+|9:
+|  mov RA, CARG3
+|  decode_RC8 RB, INS
+|  b ->fff_res
 |.endmacro
 |
 |// lib_base.c select: a numeric index returns the tail of BASE.
@@ -129,7 +132,7 @@
 |  sub CARG1, CARG4, #2
 |  mov CARG2, #tag_int
 |  mov RC, #cost_ff_Select
-|  b ->restv
+|  b ->fff_restv
 |
 |// ff_string_char: GC may relocate BASE inside lj_str_new.
 |=>FF_StringChar:
@@ -242,7 +245,7 @@
 |  mov CARG2, #tag_string
 |  cmp RC, #0
 |  beq ->fff_resgc
-|  b ->restv
+|  b ->fff_restv
 |.endif
 |.endmacro
 |  string_range 1, ->fff_fallback
@@ -265,40 +268,36 @@
 |  mov RC, #0                       // Already debited and published.
 |  b ->ff_sub_range
 |
-|// fff_res with two results in CARG1:CARG2 and CARG3:CARG4.
+|// A pair in CARG12 and CARG34. An open running() can extend
+|// beyond the arguments. Retry before touching the destination.
 |->respair:
 |  decode_RA8 RA, INS
-|  ubfx RB, INS, #16, #7
-|  cmp RB, #2
-|  beq ->store_result
-|  cmp RB, #1
-|  beq ->ff_return
-|  bhi >1
-|// An open pair can extend past the supplied arguments (running()).
+|  decode_RC8 RB, INS
+|  cmp RB, #0
+|  bne >1
 |  ldr RB, [DISPATCH, #run_capacity]
 |  lsr RA, RA, #3
 |  add RA, RA, #2
 |  cmp RA, RB
 |  bhi ->vm_growstack_c
-|  ldr RB, [DISPATCH, #run_threadRecord]
-|  str RA, [RB, #thread_multres]
 |  decode_RA8 RA, INS
-|  mov RB, #3
+|  mov RB, #0
 |1:
+|  sub BUDGET, BUDGET, RC
 |  add RA, BASE, RA
-|  strd CARG1, [RA], #8
-|  strd CARG3, [RA], #8
-|  subs CARG3, RB, #3
-|  beq ->ff_return
-|  mov RB, RA
-|  b ->fill_nil
+|  cmp RB, #8
+|  strdne CARG12, [RA]
+|  cmpne RB, #16
+|  strdne CARG34, [RA, #8]
+|  mov RC, #(2+1)*8
+|  b ->fff_res
 |
 |  ffunc Type, 1
 |  ldr RB, [DISPATCH, #run_typeNames]
 |  uxtb CARG2, CARG2
 |  ldr CARG1, [RB, CARG2, lsl #2]
 |  mov CARG2, #tag_string
-|  b ->restv
+|  b ->fff_restv
 |// lj_obj_equal: primitives compare tags, objects compare
 |// identities. Never consult either operand's metatable.
 |  ffunc RawEqual, 2
@@ -322,18 +321,18 @@
 |  mov CARG1, #0
 |  moveq CARG2, #tag_true
 |  movne CARG2, #tag_false
-|  b ->restv
+|  b ->fff_restv
 |
 |  ffunc ToInteger, 1
 |  cmp CARG2, #tag_int
-|  beq ->restv
+|  beq ->fff_restv
 |.if HAS_FPU
 |  cmp CARG2, #tag_float
 |  bne ->fff_fallback
 |  exact_integer CARG1
 |  bne ->resnil
 |  mov CARG2, #tag_int
-|  b ->restv
+|  b ->fff_restv
 |.else
 |  b ->fff_fallback
 |.endif
@@ -346,7 +345,7 @@
 |  movw CARG1, #name_float
 |1:
 |  mov CARG2, #tag_string
-|  b ->restv
+|  b ->fff_restv
 |// vm_arm.dasc ff_tostring. The BIOS owns __tostring; the three
 |// primitives which accept strings and numbers share the same exit.
 |  ffunc CheckString, 1
@@ -356,7 +355,7 @@
 |  ffunc StringReplacement, 1
 |->ff_tostring:
 |  cmp CARG2, #tag_string
-|  beq ->restv
+|  beq ->fff_restv
 |  cmp CARG2, #tag_int
 |  cmpne CARG2, #tag_float
 |  bne ->fff_fallback
@@ -368,58 +367,55 @@
 |
 |  ffunc AsString, 1
 |  cmp CARG2, #tag_string
-|  beq ->restv
+|  beq ->fff_restv
 |->resnil:
 |  mov CARG1, #0
 |  mov CARG2, #0
-|  b ->restv
-|.macro fff_res1, gc
-|// fff_res1 / fff_res: result count adjustment in the caller's
-|// window. A discard leaves the function untouched in BLua32.
-|  ubfx CARG3, INS, #16, #7
-|  cmp CARG3, #2
-|  beq >2
-|  bhi >3
-|  cmp CARG3, #1
-|  beq >4
-|  ldr RB, [DISPATCH, #run_threadRecord]
-|  lsr CARG3, RA, #3
-|  add CARG3, CARG3, #1
-|  str CARG3, [RB, #thread_multres]
-|2:
-|.if gc
-|  b ->vm_result
-|.else
-|  b ->store_result
-|.endif
-|3:
-|  add RB, BASE, RA
-|  strd CARG12, [RB], #8
-|  sub CARG3, CARG3, #2
-|.if gc == 0
-|->pad_tail:
-|  cmp CARG3, #0
-|  beq ->ff_return
-|->fill_nil:
-|.endif
+|  b ->fff_restv
+|// A collecting extern has already paid the debit. A consumed
+|// SAVE_PC requires admission after writing the results at the new BASE.
+|->fff_resgc:
+|  ldr PC, [DISPATCH, #run_next]
+|  b >1
+|->fff_restv:
+|  sub BUDGET, BUDGET, RC
+|1:
+|  decode_RC8 RB, INS
+|  add RA, BASE, RA
+|  cmp RB, #8                       // A discard leaves the function intact.
+|  strdne CARG12, [RA]
+|->fff_res1:
+|  mov RC, #(1+1)*8
+|->fff_res:
+|  // vm_arm.dasc fff_res. RA = resultptr, RC = (nresults+1)*8.
+|  // BLua32 selects with C, not B. Only open calls set MULTRES.
+|  cmp RB, RC
+|  bhi >6
+|  cmp RB, #0
+|  beq >7
+|5:
+|  cmp PC, #0
+|  beq ->vm_resume
+|  ins_next 0
+|6:
 |  mov CARG1, #0
 |  mov CARG2, #0
 |1:
-|  strd CARG12, [RB], #8
-|  subs CARG3, CARG3, #1
-|  bne <1
-|4:
-|.if gc
-|  resume_vm
-|.else
-|->ff_return:
-|  ins_next_reg
-|.endif
-|.endmacro
-|->fff_resgc:
-|  fff_res1 1
-|->restv:
-|  fff_res1 0
+|  add CARG3, RA, RC
+|  add RC, RC, #8
+|  strd CARG12, [CARG3, #-8]
+|  cmp RB, RC
+|  bhi <1
+|  b <5
+|7:
+|  sub CARG1, RA, BASE
+|  ldr CARG2, [DISPATCH, #run_threadRecord]
+|  add CARG1, CARG1, RC
+|  sub CARG1, CARG1, #8
+|  lsr CARG1, CARG1, #3
+|  str CARG1, [CARG2, #thread_multres]
+|  b <5
+|
 |->op_fallback:
 |  uxtb RB, INS
 |  cmp RB, #op_call
@@ -428,8 +424,7 @@
 |->unary_result:
 |  uxtb RB, INS
 |  cmp RB, #op_call
-|  beq ->restv
-|->store_result:
+|  beq ->fff_restv
 |  result_reg
 |
 |->non_lua:
@@ -512,34 +507,6 @@
 |   ldr BASE, [DISPATCH, #run_base]
 |   decode_RA8 RA, INS
 |   add RA, BASE, RA
-|->fff_res:
-|  // vm_arm.dasc fff_res. RC = (nresults+1)*8, RA = resultptr.
-|  // BLua32 C (not B) selects results, and only open calls set MULTRES.
-|  decode_RC8 RB, INS
-|  cmp RB, #0
-|  bne >5
-|  sub CARG1, RA, BASE
-|  ldr CARG2, [DISPATCH, #run_threadRecord]
-|  add CARG1, CARG1, RC
-|  sub CARG1, CARG1, #8
-|  lsr CARG1, CARG1, #3
-|  str CARG1, [CARG2, #thread_multres]
-|  b >6
-|5:
-|  cmp RB, RC
-|  bhi >7
-|6:
-|  ldr BUDGET, [DISPATCH, #run_remaining]
-|  cmp BUDGET, #0
-|  ble ->vm_leave
-|  b ->vm_fetch
-|7:
-|  mov CARG1, #0
-|  mov CARG2, #0
-|8:
-|  add CARG3, RA, RC
-|  add RC, RC, #8
-|  strd CARG12, [CARG3, #-8]
-|  cmp RB, RC
-|  bhi <8
-|  b <6
+|   ldr BUDGET, [DISPATCH, #run_remaining]
+|   decode_RC8 RB, INS
+|  b ->fff_res

@@ -108,12 +108,6 @@
 |  ins_next2
 |  ins_next3
 |.endmacro
-|.macro ins_next_reg
-|  subs BUDGET, BUDGET, RC
-|  ldrbgt OP, [PC]
-|  ins_next2
-|  ins_next3
-|.endmacro
 |
 |// Save BASE and PC before a collecting extern, as in BC_TNEW.
 |// The allocator sees the saved frame through CPU::m_armWindow.
