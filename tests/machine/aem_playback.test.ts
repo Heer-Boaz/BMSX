@@ -4,7 +4,7 @@ import test from 'node:test';
 import { collectRomAssetSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import { emitRomDocuments, parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
 import { packAudioScore, type AudioScore } from '../../toolchain/ts/rompack/audio_score';
-import { sameOnNativeMachine, soundOutcome } from '../helpers/machine_program';
+import { cartOutcome, sameOnNativeMachine, soundOutcome } from '../helpers/machine_program';
 
 const modules: Record<string, string> = {};
 for (const name of ['aem', 'aem/program', 'aem/compiler', 'audio/player', 'audio/voices', 'apu', 'apu/filter',
@@ -17,6 +17,10 @@ channels:
   band: { max_playbacks: 1 }
   hits: { max_playbacks: 2 }
 events:
+  tone:
+    channel: hits
+    rules:
+      - go: { audio: { $asset: audio:left } }
   cue:
     channel: band
     on_finished: done
@@ -111,6 +115,31 @@ return quiet, count, apu[13], apu[25], apu[26]`, 'cart', modules);
 			assert.equal(pcm[first + i * 2], gain * Math.min(1, Math.max(0, (132 - n) / 4)), 'frame ' + i);
 		}
 	}
+});
+
+test('a sound outlives its emitter while a completion still reaches its original sender', () => {
+	const result = cartOutcome('sender lifetime', setup + `
+local scene = setmetatable({}, {__mode='v'})
+local received = false
+events:on({event='done', subscriber=owner, handler=function(_, _, sender)
+	received = sender == scene.caller and sender.id == 'caller'
+end})
+local function depart()
+	local prop, caller = {id='prop'}, {id='caller'}
+	scene.prop, scene.caller = prop, caller
+	events:emit('tone', prop)
+	events:emit('cue', caller)
+end
+depart()
+-- Force repeated guest collections without pumping the sequencer.
+local last
+for i = 1, 60000 do last = {i, {i}} end
+local released = scene.prop == nil and apu[13] ~= 0
+aem.update()
+wait(1400)
+aem.update()
+return released, received, last[1]`, modules);
+	assert.deepEqual(result, { values: [true, true, 60000] });
 });
 
 test('a chord and two identical stereo samples have independent owners', () => {
