@@ -48,9 +48,15 @@ return {kind='integration',tests={
 		t:down('ArrowLeft')
 		local keeper<const> = m.shootout.goalkeeper.penalty
 		local centre<const> = keeper.x
+		t:wait_until('CPU power locked',function() return m.shootout.locked end,300)
+		m.rng=2 -- 186d8: high shot to the keeper's left
 		t:wait_until('keeper dives left',function() return keeper.x>centre end,450)
 		t:wait_ticks(3)
-		t:capture('P1 lateral dive')
+		t:capture('P1 lateral dive and ground shadow')
 		t:up('ArrowLeft')
+		t:wait_until('caught in flight',function() return keeper.saved end,30)
+		assert(keeper.z>0 and m.shootout.target==5)
+		t:wait_until('landing',function() return keeper.landed_at end,25)
+		t:capture('ball between the gloves on landing')
 	end,
 }}
