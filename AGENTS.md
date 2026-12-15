@@ -18,10 +18,12 @@
   or hot-path overhead. Budget for every supported target, including SNES Mini
   and low-end mobile hardware. A development host's limits are not target budgets.
 - Split responsibilities across files and modules the way mature codebases do.
-- Keep the TypeScript and C++ implementations in clear parity where possible:
-  the same structure, names and behavior. Inspect both interpreter and generated-code
-  paths in both languages. Apply the same mechanism where possible;
-  explain concrete backend differences.
+- Use the same implementation techniques in TypeScript and C++ by default.
+  Match file layout, ownership, names, data structures, algorithms and control
+  flow. Inspect both interpreter and generated-code paths in both languages.
+  Diverge only where a concrete backend constraint requires it. Explain the
+  constraint and why the shared approach does not work there. Keep observable
+  behavior identical.
 - Reuse existing helpers (start with `machine/ts/common/`) before adding one.
 - No defensive checks, fallbacks, wrapper layers or `?? null` normalization
   without a proven need.
@@ -61,8 +63,6 @@ changes and avoiding specialized paths.
   rather than at runtime.
 - Change BMSX representations, interfaces and subsystems as needed. Existing
   implementation choices are not constraints.
-- Keep equivalent mechanisms and semantics across TypeScript and C++.
-  Backend-specific techniques need not be identical.
 - Temporary performance regressions are acceptable during adoption. Investigate
   them, but do not abandon the requested design solely because an intermediate
   result is slower. This does not authorize compatibility paths.
