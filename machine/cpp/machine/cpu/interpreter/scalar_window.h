@@ -45,6 +45,7 @@ struct CPU::ScalarWindow {
 	int remaining;
 	i32 probedSlot;
 	u32 dispatch(int budget, const u32* ip, const void* const* row) asm("bmsx_vm_arm");
+	static bool growStack(ScalarWindow& window, u32 extent, u32 word);
 	static void emitOffsets();
 #endif
 	ValueSpan regs;

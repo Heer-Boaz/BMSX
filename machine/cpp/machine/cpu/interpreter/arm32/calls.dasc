@@ -63,7 +63,7 @@
 |1:
 |  lookup
 |.endmacro
-|.macro check_frame
+|.macro check_frame, grow
 |  ldr CARG1, [CARG3, #code_flags]
 |  ldr RB, [CARG3, #code_capacity]
 |  tst CARG1, #vararg
@@ -71,7 +71,7 @@
 |  ldr CARG1, [LREG, #run_stackEnd]
 |  add RB, CARG2, RB, lsl #3
 |  cmp RB, CARG1
-|  bhi ->done
+|  bhi grow
 |.endmacro
 |
 |// vm_arm.dasc ff_pcall / ff_xpcall. Skip the function, or function
@@ -106,7 +106,7 @@
 |  add RC, RC, RA, lsl #3
 |  sub CARG4, CARG4, RA
 |  add CARG2, RC, #8
-|  check_frame
+|  check_frame ->fff_fallback
 |  mov BASE, CARG2
 |  str CARG4, [sp]
 |  mov CARG4, RA
@@ -122,6 +122,32 @@
 |  mov RA, CRET1
 |  ldr CARG4, [sp]
 |  b ->link_frame
+|
+|// vm_arm.dasc vm_growstack_l / ins_callt. No frame has been
+|// written yet. Preserve the effective CALL (including __call's
+|// receiver), not a pointer into the movable argument window.
+|->vm_growstack_l:
+|  sub CARG2, RB, BASE
+|   mov CARG1, LREG
+|  str INS, [sp]
+|   mov RA, CARG3
+|   mov RC, CARG4
+|  lsr CARG2, CARG2, #3
+|   mov CARG3, INS
+|  save_vm
+|  bl extern state_growstack
+|  ldr BASE, [LREG, #run_base]
+|   ldr INS, [sp]
+|// If the atomic phase is due, enter the callee at the published
+|// boundary. Otherwise retry the Lua call (not the ITERN shuffle).
+|  cmp CRET1, #0
+|  bne ->done
+|  mov CARG3, RA
+|  mov CARG4, RC
+|  decode_RA RA, INS
+|  add RC, BASE, RA, lsl #3
+|  add CARG2, RC, #8
+|  b ->call_entry
 |
 |// BC_CALL / BC_IFUNCF / BC_IFUNCV. RC = real frame slot,
 |// CARG4 = distance across supplied arguments including their link.
@@ -143,7 +169,8 @@
 |  subs CARG4, CARG4, RA
 |  movle CARG4, #1
 |2:
-|  check_frame
+|->call_entry:
+|  check_frame ->vm_growstack_l
 |
 |  mov BASE, CARG2
 |  uxtb RB, INS
@@ -162,41 +189,40 @@
 |  add RB, RC, #8
 |  cmp RB, BASE
 |  bne ->relocate
-|  cmp RA, CARG4
-|  blo ->enter
+|// BC_IFUNCF. Clear missing parameters.
 |  sub CARG4, CARG4, #1
-|  add INS, BASE, CARG4, lsl #3
-|  sub RA, RA, CARG4
-|  b ->missing
+|  mov CARG1, #0
+|  mov CARG2, #0
+|2:
+|  cmp CARG4, RA
+|  bhs ->enter
+|  lsl RB, CARG4, #3
+|  strd CARG12, [BASE, RB]
+|  add CARG4, CARG4, #1
+|  b <2
 |
 |->relocate:
-|// Move formals above the extras, clearing their old GC roots.
-|// The upper link holds the distance back to the real one.
-|  ldrd CARG1, [RC]
+|// BC_IFUNCV. The upper link holds the distance to the real one.
+|// BLua nil clears the payload too, not only the tag.
+|  ldrd CARG12, [RC]
 |  uxtb CARG2, CARG2
 |  orr CARG2, CARG2, #frame_varg
 |  orr CARG2, CARG2, CARG4, lsl #10
-|  strd CARG1, [BASE, #-8]
-|  mov INS, BASE
-|  mov CARG4, #0
-|  sub RC, BASE, #8
-|1:
+|  strd CARG12, [BASE, #-8]
 |  cmp RA, #0
+|   sub INS, BASE, #8
+|   mov RC, INS
 |  beq ->enter
-|  cmp RB, RC
-|  bhs ->missing
-|  ldrd CARG1, [RB]
-|  str CARG4, [RB], #4
-|  str CARG4, [RB], #4
-|  strd CARG1, [INS], #8
-|  sub RA, RA, #1
-|  b <1
-|->missing:
-|  mov CARG1, #0
-|  mov CARG2, #0
+|  mov CARG4, #0
 |1:
-|  strd CARG1, [INS], #8
+|  cmp RB, RC
+|   ldrdlo CARG12, [RB], #8
+|   movhs CARG1, CARG4
+|   movhs CARG2, CARG4
+|    strlo CARG4, [RB, #-8]
+|    strlo CARG4, [RB, #-4]
 |  subs RA, RA, #1
+|   strd CARG12, [INS, #8]!
 |  bne <1
 |->enter:
 |  ldr CARG4, [CARG3, #code_capacity]
