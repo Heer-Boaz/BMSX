@@ -55,7 +55,7 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hb==f[8],'attack: ball '..hb)
 	assert(hp==poses,'attacking composites '..hp)
 end
-return {kind='unit',phase_cycles={from_kickoff_to_keeper_punt=203212800},tests={
+return {kind='unit',phase_cycles={from_kickoff_to_french_opener=203212800},tests={
 	-- CF10 -> A66A / A69E: a physical A + left in open play, then
 	-- observe the four composite bases and the first free actor tick.
 	human_shot_releases_actor=function()
@@ -72,7 +72,7 @@ return {kind='unit',phase_cycles={from_kickoff_to_keeper_punt=203212800},tests={
 		end
 		assert(kicker.action==0)
 	end,
-	from_kickoff_to_keeper_punt=function()
+	from_kickoff_to_french_opener=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e
 		local h=0x811c9dc5
@@ -136,6 +136,12 @@ return {kind='unit',phase_cycles={from_kickoff_to_keeper_punt=203212800},tests={
 		assert(m.cup.pads[0].actor==m.players[7],'P1 takes over the receiver')
 		for tick=4068,4261 do match.advance(m,0) end
 		assert(m.players[12].has_ball and ball.z>0,'France controls the return pass before it bounces')
+		for tick=4262,4450 do match.advance(m,0) end
+		assert(m.owner==m.players[14] and ball.speed==34 and ball.heading==144,
+			'France dribbles across the box instead of shooting on receipt')
+		for tick=4451,5100 do match.advance(m,0) end
+		assert(m.score.goals[0]==0 and m.score.goals[1]==1 and m.players[16].goals==1,
+			'The French teammate in slot 16 opens the scoring')
 	end,
 	pass_into_the_box=function()
 		compare(0xbc0,0xbca,{11,0x1246,0xb27,0,0,0x36,14,0xbf,0x776,0x8ca8,5,0x17e8,0xce8},

@@ -1,3 +1,4 @@
+local publish<const> = require('video/camera').publish_official
 local library<const> = require('cartlib/fsm/library')
 local poses<const> = require('content/referee_poses')
 local movement<const> = require('actors/referee/movement')
@@ -19,6 +20,14 @@ local brake<const> = function(self)
 	if drag==0 then return '/recover' end
 	self.vx=self.vx-drag
 	self.x=self.x+(self.vx<<16)
+end
+
+-- 21266 / 2147e: even a stationary pose updates the fractional position
+-- for the next field turn. On completion the new gait publishes instead.
+local hold_pose<const> = function(id)
+	return function(self)
+		if not self.timelines:advance(id).ended then publish(self) end
+	end
 end
 
 local whistle<const> = function(self)
@@ -45,9 +54,10 @@ local register<const> = function()
 				entering_state=function(self)
 					self.appearance='gesture'
 					self.facing=self.facing<128 and 64 or 192
+					publish(self)
 				end,
 				timelines={gesture={def=poses.gesture,on_finished=movement.observe}},
-				update=function(self) self.timelines:advance('gesture') end,
+				update=hold_pose('gesture'),
 			},
 			evade={
 				entering_state=function(self)
@@ -63,8 +73,9 @@ local register<const> = function()
 			},
 			brake={entering_state=brake,update=brake},
 			recover={
+				entering_state=publish,
 				timelines={recover={def=poses.regain_balance,on_finished=movement.observe}},
-				update=function(self) self.timelines:advance('recover') end,
+				update=hold_pose('recover'),
 			},
 			called_to_line={update=function() return '/run_to_line' end},
 			run_to_line=movement.run_to_line,
