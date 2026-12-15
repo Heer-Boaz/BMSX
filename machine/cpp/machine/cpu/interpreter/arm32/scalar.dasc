@@ -101,7 +101,7 @@
 |  cmp CARG2, #tag_table
 |  beq ->table_length
 |  cmp CARG2, #tag_rom_table
-|  bne ->done
+|  bne ->op_fallback
 |  rom_record CARG1, RB
 |  ldr CARG1, [RB, #rom_border]
 |  b >2
@@ -122,11 +122,12 @@
 |  ldr RB, [LREG, #run_ram]
 |  ubfx CARG3, CARG1, #2, #19
 |  add CARG3, RB, CARG3, lsl #2
-|  check_method CARG3, CARG4, mm_length, ->done
+|  check_method CARG3, CARG4, mm_length, ->vmeta_len
 |4:
 |  ldr CARG1, [LREG, #run_heap]
+|  str INS, [sp]
 |  bl extern tab_len
-|  ldr INS, [PC, #-4]
+|  ldr INS, [sp]
 |  b <2
 |
 |.macro retag, name, from, to
@@ -141,17 +142,29 @@
 |  retag MOVIF, tag_int, tag_float
 |  retag MOVFI, tag_float, tag_int
 |
+|// valueTagHasGcEdge. ROM records, primitives and builtins do not
+|// participate in the guest collector.
+|.macro check_gc_edge, tag, skip
+|  cmp tag, #tag_float
+|  bls skip
+|  cmp tag, #tag_builtin
+|  beq skip
+|  cmp tag, #tag_buffer
+|  bhi skip
+|.endmacro
+|
 |.macro global, set, bank
 |=>BC_..set:
 |  lsl RA, RA, #3
-|  ldrd CARG1, [BASE, RA]
-|  cmp CARG2, #tag_float
-|  bhi ->done
-|  ldr RB, [LREG, #bank]
-|  lsl RC, RC, #3
-|  strd CARG1, [RB, RC]
-|  add CARG1, RB, RC
+|  ldrd CARG34, [BASE, RA]
+|  ldr CARG1, [LREG, #bank]
+|  add CARG1, CARG1, RC, lsl #3
+|  strd CARG34, [CARG1]
 |  private_write
+|  check_gc_edge CARG4, >1
+|  ldr CARG1, [LREG, #run_heap]
+|  bl extern gc_root
+|1:
 |  ins_next cost_..set
 |.endmacro
 |  global SETGL, run_globals
@@ -193,35 +206,36 @@
 |  ubfx CARG1, CARG1, #2, #19
 |  ldr CARG1, [RB, CARG1, lsl #2]
 |  ubfx CARG1, CARG1, #3, #18
-|  add CARG1, RB, CARG1, lsl #3
-|  ldr CARG3, [CARG1, #cell_ref]
+|  add CARG3, RB, CARG1, lsl #3
+|  ldr CARG1, [CARG3, #cell_ref]
 |.endmacro
 |=>BC_GETUP:
 |  upvalue
-|  ldrd CARG1, [RB, CARG3]
+|  ldrd CARG12, [CARG1, RB]
 |  result cost_GETUP
-|// BC_USETV. Only a GC edge into a black, closed cell needs
-|// the collector; open cells point directly into the stack.
+|// vm_arm.dasc BC_USETV. Write through uv->v first. Only the
+|// closed, black cell needs a barrier for a collectable value.
 |=>BC_SETUP:
 |  upvalue
 |  lsl CARG4, RA, #3
 |  ldrd RA, [BASE, CARG4]
-|  cmp RC, #tag_float
-|  bls >1
-|  ldrb CARG4, [CARG1, #gc_color]
-|  cmp CARG4, #gc_black
-|  bne >1
-|  cmp RC, #tag_builtin
-|  beq >1
-|  cmp RC, #tag_buffer
-|  bhi >1
-|  ldrb CARG4, [CARG1, #cell_flags]
-|  tst CARG4, #cell_open
-|  beq ->done
-|1:
-|  strd RA, [RB, CARG3]
-|  add CARG1, RB, CARG3
+|  add CARG1, RB, CARG1
+|  strd RA, [CARG1]
 |  private_write
+|  ldrb RB, [CARG3, #gc_color]
+|  ldrb CARG4, [CARG3, #cell_flags]
+|  cmp RB, #gc_black
+|  bne >1
+|  tst CARG4, #cell_open
+|  bne >1
+|  check_gc_edge RC, >1
+|  ldr CARG2, [LREG, #run_ram]
+|  ldr CARG1, [LREG, #run_heap]
+|  sub CARG2, CARG3, CARG2
+|  mov CARG3, RA
+|  mov CARG4, RC
+|  bl extern gc_barrieruv
+|1:
 |  ins_next cost_SETUP
 |
 |// CALL and the corresponding unary opcode enter with the
@@ -238,14 +252,14 @@
 |.endmacro
 |
 |  unary BNOT, 0
-|  bne ->done
+|  bne ->vmeta_unary
 |  mvn CARG1, CARG1
 |  result cost_BNOT
 |  unary UNM, 0
 |  rsbeq CARG1, CARG1, #0
 |  beq >1
 |  cmp CARG2, #tag_float
-|  bne ->done
+|  bne ->vmeta_unary
 |  eor CARG1, CARG1, #0x80000000
 |1:
 |  result cost_UNM
@@ -256,7 +270,7 @@
 |  b >2
 |1:
 |  cmp CARG2, #tag_float
-|  bne ->done
+|  bne ->op_fallback
 |  bic CARG1, CARG1, #0x80000000
 |2:
 |  b ->unary_result
@@ -268,10 +282,10 @@
 |  beq >2
 |.if HAS_FPU
 |  cmp CARG2, #tag_float
-|  bne ->done
+|  bne ->op_fallback
 |  ubfx RB, CARG1, #23, #7
 |  cmp RB, #158
-|  bhs ->done
+|  bhs ->op_fallback
 |  vmov s0, CARG1
 |  vcvt.s32.f32 s1, s0
 |  vmov CARG1, s1
@@ -296,7 +310,7 @@
 |.endif
 |.endif
 |.else
-|  b ->done
+|  b ->op_fallback
 |.endif
 |2:
 |  b ->unary_result
@@ -327,7 +341,7 @@
 |.macro integers
 |  cmp CARG2, #tag_int
 |  cmpeq CARG4, #tag_int
-|  bne ->done
+|  bne >9
 |.endmacro
 |
 |.macro shift, forward, reverse
@@ -346,7 +360,7 @@
 |  cmpeq CARG4, #tag_int
 |  bne >5
 |  cmp CARG3, #0
-|  beq ->done
+|  beq >9
 |.long 0xe71cf210  // sdiv RB, CARG1, CARG3 (ARMv7VE)
 |  mls CARG1, CARG1, RB, CARG3  // DynASM: accumulator, destination, factors.
 |// Adjust truncation toward zero to Lua floor division.
@@ -370,7 +384,7 @@
 |  bl extern fpcall
 |  mov CARG2, #tag_float
 |.else
-|  b ->done
+|  b >9
 |.endif
 |8:
 |.endmacro
@@ -382,7 +396,7 @@
 |  cmp tag, #tag_float
 |  beq >7
 |  cmp tag, #tag_int
-|  bne ->done
+|  bne >9
 |  vcvt.f32.s32 freg, freg
 |7:
 |.endmacro
@@ -417,7 +431,7 @@
 |  mov CARG2, #tag_float
 |  canonical_nan
 |.else
-|  b ->done
+|  b >9
 |.endif
 |8:
 |.endmacro
@@ -431,6 +445,9 @@
 |  operands form
 |  body arg, arg2
 |  result cost_..name..form
+|9:
+|  sub BUDGET, BUDGET, #cost_..name..form
+|  b ->vmeta_arith_..form
 |.endmacro
 |.macro binary, name, body, arg, arg2
 |  binary_form name, VK, body, arg, arg2
@@ -453,3 +470,55 @@
 |  binary BXOR, bitwise, eor, 0
 |  binary SHL, shift, lsl, lsr
 |  binary SHR, shift, lsr, lsl
+
+|// vm_arm.dasc vmeta_arith_vn/nv/vv. Pass the original operands,
+|// not their numeric conversions. The fifth argument is the issuing
+|// word: BLua32 names the destination and the arithmetic event in it.
+|.macro meta_operands, form, left, right
+|.if "form" ~= "VV"
+|  ldr CARG1, [PROTO, #code_k]
+|.endif
+|  decode_RB8 RC, INS
+|.if "form" == "KV"
+|  add left, CARG1, RC
+|.else
+|  add left, BASE, RC
+|.endif
+|  decode_RC8 RC, INS
+|.if "form" == "VK"
+|  add right, CARG1, RC
+|.else
+|  add right, BASE, RC
+|.endif
+|.endmacro
+|->vmeta_unary:
+|  sub BUDGET, BUDGET, #cost_UNM
+|  add CARG3, BASE, RC
+|  mov CARG4, CARG3
+|  b ->vmeta_arith
+|->vmeta_arith_VK:
+|  meta_operands VK, CARG3, CARG4
+|  b ->vmeta_arith
+|->vmeta_arith_KV:
+|  meta_operands KV, CARG3, CARG4
+|  b ->vmeta_arith
+|->vmeta_arith_VV:
+|  meta_operands VV, CARG3, CARG4
+|->vmeta_arith:
+|  str INS, [sp]
+|  ldr CARG1, [LREG, #run_cpu]
+|  add CARG2, LREG, #run_regs
+|  save_vm
+|  bl extern meta_arith
+|  resume_vm
+|
+|->vmeta_len:
+|  lsr CARG4, INS, #16
+|  mov CARG3, RA
+|  add CARG4, BASE, CARG4, lsl #3
+|  ldr CARG1, [LREG, #run_cpu]
+|  add CARG2, LREG, #run_regs
+|  sub BUDGET, BUDGET, #cost_LEN
+|  save_vm
+|  bl extern meta_len
+|  resume_vm

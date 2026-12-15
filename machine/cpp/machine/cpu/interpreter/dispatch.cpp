@@ -144,27 +144,147 @@ void CPU::fixArmStack() {
 	const u32 pc = window.code->entry.codeAddress;
 	if (pc < RAM_BASE || pc >= CART_ROM_BASE)
 		window.image = executionImageForDomain(romFunctionDomain(pc));
-	window.runStart = nullptr;
 	publishScalarFrontier(window, window.next, window.remaining);
+	// A continuation is still part of RET. Keep that predecessor for
+	// lastPc, but attribute a fault in the unread prefix to CONCATN.
+	if (window.runStart) {
+		m_currentInstructionPc = window.code->pcOf(window.next - 1);
+		window.runStart = nullptr;
+	}
 	window.next = nullptr;
 }
 
-// lj_state_growstack, entered before the link is installed. BASE still
-// names the caller and its slots root the function and supplied arguments.
-// Only the published fault site needs the debit here: ins_callt retries
-// with the live budget, and charges the transition on entry as usual.
-bool CPU::ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word) {
+void CPU::ScalarWindow::bindThread(Thread& active) {
+	thread = &active;
+	threadAddress = active.address;
+	threadRecord = active.nativeRecord;
+	stackEnd = active.stack.slots() + active.stackCapacity;
+}
+
+// A stack resize moves BASE and maxstack together, and invalidates
+// the previous rewind admission even if the executing frame is unchanged.
+void CPU::ScalarWindow::rebindStack(Thread& active) {
+	regs = active.currentFrame->registers;
+	stackEnd = active.stack.slots() + active.stackCapacity;
+	active.recordWindowWrites(cpu->m_memory.ramWriteWatches());
+}
+
+// A detached method or resumed guest has an installed frame. Reload
+// BASE, KBASE and PC without starting another interpreter invocation.
+void CPU::ScalarWindow::resumeFrame(Thread& active) {
+	active.recordWindowWrites(cpu->m_memory.ramWriteWatches());
+	bindThread(active);
+	auto& frame = *active.currentFrame;
+	regs = frame.registers;
+	// A synchronous builtin may have returned into another method.
+	remaining = cpu->instructionBudgetRemaining;
+	image = frame.executionImage;
+	code = frame.code;
+	// A restored thread may not have a prepared instruction stream. Fetch
+	// at the published PC in that case, just as on entry to a new grant.
+	runStart = nullptr;
+	if (code && !cpu->m_heap.finalMarkPending()) {
+		runStart = frame.code->words.get() + (frame.pc() - frame.code->entry.codeAddress) / INSTRUCTION_BYTES;
+		runSource = nullptr;
+	}
+}
+
+// The guest resumer link replaces the live C frame of lj_vm_resume.
+// A new thread can collect while reserving its first frame, so link the
+// stacks first and return the source BASE only after both are stable.
+const Value* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, ThreadStatus leaving, u32 produced) {
+	CPU& cpu = *window.cpu;
+	address = cpu.m_heap.threadRecordAddress(address);
+	if (!address) return nullptr;
+	const auto status = static_cast<ThreadStatus>(ThreadRecord::read(cpu.m_memory, address, ThreadField::Status));
+	if (leaving == ThreadStatus::Normal && status != ThreadStatus::Suspended && status != ThreadStatus::New) return nullptr;
+	Thread& target = cpu.bindThread(address);
+	size_t end = 0;
+	if (status != ThreadStatus::New) {
+		const auto result = target.transferResult();
+		if (result.implicit()) return nullptr;
+		end = result.base + result.selected(produced);
+		// coroutine_resume_wrap checks maxstack before moving arguments.
+		if (leaving == ThreadStatus::Normal && end > target.currentFrame->registers.size()) return nullptr;
+	}
+
+	const u32* next = window.next;
+	cpu.fixArmStack();
+	if (leaving == ThreadStatus::Suspended && !cpu.coroutineYieldable(window.threadAddress)) return nullptr;
+	if (leaving == ThreadStatus::Normal && ThreadRecord::hasFrameKind(cpu.m_memory, window.threadAddress, FRAME_EXCEPTION)) return nullptr;
+	if (status == ThreadStatus::New) {
+		// The CALL's destination and result count are invariant under
+		// __call. The supplied count, including any receiver, is live.
+		const u32 word = next[-1];
+		cpu.enterCoroutine(target, {static_cast<i32>(instructionA(word)), instructionC(word)});
+		cpu.enterDetachedFrame(target.entry(), produced, {}, 0u);
+		target.setEntry(valueNil());
+	} else {
+		cpu.m_activeThread = &target;
+		cpu.resumeFrameBank();
+		if (leaving != ThreadStatus::Normal) {
+			// coroutine_resume_wrap, label 9. A growing receiver can collect
+			// or fault. Publish the transfer before reservation and keep the
+			// source stack live until the result pointers are stable.
+			if (leaving == ThreadStatus::Suspended) {
+				const u32 word = next[-1];
+				window.thread->setTransferResult({static_cast<i32>(instructionA(word)), instructionC(word)});
+			}
+			window.thread->setStatus(leaving);
+			target.setStatus(ThreadStatus::Running);
+			if (end > target.currentFrame->registers.size())
+				cpu.ensureRegisterCapacity(*target.currentFrame, static_cast<int>(end) - 1, valueThread(window.threadAddress));
+			if (leaving == ThreadStatus::Dead) {
+				window.thread->releaseHandover();
+				window.thread->leaveFrame();
+			}
+		}
+	}
+	const Value* source = window.regs.slots();
+	window.resumeFrame(target);
+	return source;
+}
+
+// lj_meta_call. CALL and ITERN have already put the arguments in
+// place. Re-enter check_call with the effective B, leaving guest code alone.
+u32 CPU::ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
+	CPU& cpu = *window.cpu;
 	window.remaining -= BC_CYCLES[instructionOp(word)];
+	cpu.fixArmStack();
+	Thread& thread = *window.thread;
+	CallFrame& frame = *thread.currentFrame;
+	const u32 count = cpu.prepareTableCall(frame, instructionA(word), instructionB(word));
+	// A full MULTRES list plus receivers need not fit the byte operand.
+	// Finish this call on the published frame without repeating resolution.
+	if (count > MAX_INSTRUCTION_B || cpu.m_heap.finalMarkPending()) {
+		if (cpu.executeCall(frame, word, count - 1)) window.resumeFrame(thread);
+		return 0;
+	}
+	window.rebindStack(thread);
+	return count;
+}
+
+// lj_state_growstack. BASE still names the issuing frame. The fault
+// site needs the debit here; ARM charges its live budget on completion.
+// Return the admitted extent, or zero to finish at an atomic boundary.
+u32 CPU::ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver) {
+	const u8 op = instructionOp(word);
+	window.remaining -= BC_CYCLES[op];
 	window.cpu->fixArmStack();
 	Thread& thread = *window.thread;
-	CallFrame& caller = *thread.currentFrame;
-	const size_t end = caller.stackBase() + extent;
-	if (end > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
-	thread.reserveFrame(end, caller.registers.get(instructionA(word)));
-	window.regs = caller.registers;
-	window.stackEnd = thread.stack.slots() + thread.stackCapacity;
-	thread.recordWindowWrites(window.cpu->m_memory.ramWriteWatches());
-	return window.cpu->m_heap.finalMarkPending();
+	CallFrame& frame = *thread.currentFrame;
+	if (op == u8(Bc::RET)) {
+		// The caller has no live view yet. Its base can move along with ours.
+		extent = thread.reserveRegisterWindow(receiver - thread.stack.slots(), extent, valueNil());
+	} else if (op == u8(Bc::VARARG)) {
+		extent = window.cpu->ensureRegisterCapacity(frame, static_cast<int>(extent) - 1).size();
+	} else {
+		const size_t end = frame.stackBase() + extent;
+		if (end > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
+		thread.reserveFrame(end, frame.registers.get(instructionA(word)));
+	}
+	window.rebindStack(thread);
+	return window.cpu->m_heap.finalMarkPending() ? 0 : extent;
 }
 #endif
 
@@ -306,14 +426,12 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// before an ARM handoff. Observed words require the published path.
 #ifdef BMSX_ARM32_DISPATCH
 	constexpr bool PortableTransfers = false;
-	// An observed word enters the full handler, not the continuation
-	// of a native probe. Hash stores carry their node index in r10.
+	// An observed ITERN still needs to place the iterator call.
 #define ARM_HANDOFF (!Instrumented && !SCALAR_EXIT_REQUESTED)
 #else
 	constexpr bool PortableTransfers = !Instrumented;
 #define ARM_HANDOFF false
 #endif
-	i32 probedSlot = TABLE_HASH_UNPROBED;
 	ExecutionHookBinding hookBinding;
 	if constexpr (Instrumented) {
 		hookBinding = m_executionHookBinding;
@@ -388,17 +506,13 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 				owner->tableTemplates.data()};
 		}
 	}
-	auto bindRun = [&](Thread& thread) {
-		window.thread = &thread;
-		window.threadAddress = thread.address;
-		window.ramEnd = m_memory.ramBusEnd();
-		window.globals = m_globalBank.values().slots();
-		window.systemGlobals = m_systemGlobalBank.values().slots();
-		window.stackEnd = thread.stack.slots() + thread.stackCapacity;
-		window.threadRecord = thread.nativeRecord;
-		window.history = m_memory.ramWriteWatches().historyWritesArmed();
-	};
-#define BIND_RUN() bindRun(thread)
+#define BIND_RUN() do { \
+	window.bindThread(*thread); \
+	window.ramEnd = m_memory.ramBusEnd(); \
+	window.globals = m_globalBank.values().slots(); \
+	window.systemGlobals = m_systemGlobalBank.values().slots(); \
+	window.history = m_memory.ramWriteWatches().historyWritesArmed(); \
+} while (0)
 #else
 #define BIND_RUN() ((void)0)
 #endif
@@ -508,11 +622,11 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 		try {
 			// A coroutine transfer selects another stack, not another
 			// processor grant. Reload L at the normal admission point.
-			Thread& thread = *m_activeThread;
-			auto admission = admitGrant(thread, instructionBudgetRemaining);
+			Thread* thread = m_activeThread;
+			auto admission = admitGrant(*thread, instructionBudgetRemaining);
 			if (admission == GrantAdmission::Admitted && m_pendingMemory.kind != PendingMemoryKind::None) {
 				resumePendingMemoryOperation();
-				admission = admitGrant(thread, instructionBudgetRemaining);
+				admission = admitGrant(*thread, instructionBudgetRemaining);
 			}
 			switch (admission) {
 				case GrantAdmission::Admitted: break;
@@ -523,7 +637,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 					return RunResult::Yielded;
 				case GrantAdmission::Yielded: return RunResult::Yielded;
 			}
-			frame = thread.currentFrame;
+			frame = thread->currentFrame;
 			image = frame->executionImage;
 			if (image && image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 
@@ -534,7 +648,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 				}
 				if ((m_cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) != 0u
 					&& m_irqController.hasAssertedMaskableInterruptLine()) {
-					CallFrame* interruptedFrame = thread.currentFrame;
+					CallFrame* interruptedFrame = thread->currentFrame;
 					if ((hookBinding.preMaskableInterruptDomainMask
 						& executionDomainBit(m_activeExecutionDomainId)) != 0u
 						&& hookBinding.hook(
@@ -597,7 +711,6 @@ dispatch_word: __attribute__((unused));
 			if constexpr (!Instrumented) {
 				// The ARM row owns fetch and dispatch. Only a grant stop or
 				// an unissued runtime operation reaches C++ from here.
-				PreparedCode* const incoming = code;
 				m_armWindow = &window;
 				word = window.dispatch(budget, ip, bmsx_vm_dispatch);
 				m_armWindow = nullptr;
@@ -609,9 +722,12 @@ dispatch_word: __attribute__((unused));
 				}
 				ip = window.next;
 				budget = window.remaining;
-				probedSlot = window.probedSlot;
-				// Only ROM-to-ROM and RAM-to-ROM transfers are admitted.
-				if (incoming != code) image = executionImageForDomain(romFunctionDomain(code->entry.codeAddress));
+				// vm_resume can change the active thread. Its RAM code retains
+				// the selected bank; ROM transfers select their own.
+				thread = window.thread;
+				frame = thread->currentFrame;
+				const u32 pc = code->entry.codeAddress;
+				if (pc < RAM_BASE || pc >= CART_ROM_BASE) image = executionImageForDomain(romFunctionDomain(pc));
 				if (budget <= 0) goto dispatch_block_end;
 				op = instructionOp(word);
 			} else
@@ -800,7 +916,7 @@ dispatch_rebind_frame:
 			// frame's return is the special return's, which does not rebind
 			// (LuaJIT's BC_RET tests the link type only, vm_arm.dasc).
 			{
-				CallFrame* const entered = thread.currentFrame;
+				CallFrame* const entered = thread->currentFrame;
 				if (entered->executionImage == image && entered->code) {
 					frame = entered;
 					code = entered->code;
@@ -809,7 +925,7 @@ dispatch_rebind_frame:
 				}
 			}
 			if (!SCALAR_EXIT_REQUESTED && instructionBudgetRemaining > 0 && !m_heap.finalMarkPending()) {
-				frame = thread.currentFrame;
+				frame = thread->currentFrame;
 				image = frame->executionImage;
 				if (!image) goto dispatch_continue;
 				if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);

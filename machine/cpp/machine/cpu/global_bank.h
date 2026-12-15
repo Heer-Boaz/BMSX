@@ -22,7 +22,7 @@ public:
 	Value readSlot(u32 slot) const { return m_values.get(slot); }
 	void writeSlot(u32 slot, Value value) {
 		m_values.set(slot, value);
-		if (valueTagHasGcEdge(valueTag(value))) m_heap.writeRoot(value);
+		if (valueTagHasGcEdge(valueTag(value))) GcHeap::writeRoot(m_heap, value);
 	}
 	u32 capacity() const { return m_state.capacity; }
 	u32 count() const { return m_state.count; }

@@ -15,7 +15,7 @@ DecodedOperation decodeOperation(uint32_t word, uint32_t pc, uint32_t constantBa
 		return out;
 	}
 	if (bc >= BC_COMPARE_FIRST_VK && bc < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT) {
-		out.a = BC_COMPARE_EXPECTED[(bc - BC_COMPARE_FIRST_VK) % BC_COMPARE_COUNT];
+		out.a = bcComparisonExpected(bc);
 		out.b = bc >= BC_COMPARE_FIRST_KV && bc < BC_COMPARE_FIRST_VV ? -1 - (base + b) : b;
 		out.c = bc < BC_COMPARE_FIRST_KV ? -1 - (base + c) : c;
 		return out;

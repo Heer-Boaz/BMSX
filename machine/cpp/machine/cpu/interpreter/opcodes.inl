@@ -37,7 +37,7 @@
 		RESUME_SCALAR_FRONTIER(); \
 	} \
 	if constexpr (PortableTransfers) { \
-		enteredCode = enterLuaCall(thread, regs, OP_A, b, static_cast<u32>(ip - code->words.get())); \
+		enteredCode = enterLuaCall(*thread, regs, OP_A, b, static_cast<u32>(ip - code->words.get())); \
 		if (enteredCode) [[likely]] { \
 			enteredIndex = 0u; \
 			goto dispatch_enter_window; \
@@ -47,9 +47,9 @@
 	if (executeCall(FRAME, word, decodeValueCount(b, -1))) DISPATCH_REBIND_FRAME(); \
 	DISPATCH_CONTINUE(); \
 } while (0)
-#define DISPATCH_ARITHMETIC_SLOW(operation, destination, left, right) do { \
+#define DISPATCH_ARITHMETIC_SLOW(left, right) do { \
 	PUBLISH_SCALAR_FRONTIER(); \
-	if (executeArithmetic(FRAME, operation, destination, left, right)) DISPATCH_CONTINUE(); \
+	if (executeArithmetic(*this, FRAME.registers, left, right, word)) DISPATCH_CONTINUE(); \
 	RESUME_SCALAR_FRONTIER(); \
 	DISPATCH_NEXT(); \
 } while (0)
@@ -231,20 +231,20 @@ DISPATCH_LABEL(SETSGL) {
 }
 
 // BC_TGETV, BC_TGETB and BC_TGETS differ only in the source of the
-// key. ARM already walked the __index chain up to the call or fault.
+// key.
 #define DISPATCH_TABLE_LOAD(label, source, self) \
 	DISPATCH_LABEL(label) { \
 		const int a = OP_A; \
 		const Value base = REG(OP_B), key = (source); \
 		if constexpr (self) SET_REGISTER_FAST(a + 1, base); \
 		auto& result = window.lookup; \
-		if (!ARM_HANDOFF || probedSlot == TABLE_HASH_UNPROBED) TableRecord::resolveIndex(m_heap, base, key, result); \
+		TableRecord::resolveIndex(m_heap, base, key, result); \
 		if (result.status == TableLookupStatus::Resolved) { \
 			SET_REGISTER_FAST(a, result.value); \
 			DISPATCH_NEXT(); \
 		} \
 		PUBLISH_SCALAR_FRONTIER(); \
-		finishTableRead(FRAME, a, key, result); \
+		finishTableRead(*this, a, key, result); \
 		DISPATCH_CONTINUE(); \
 	}
 
@@ -264,10 +264,10 @@ DISPATCH_TABLE_LOAD(SELF, KVALUE(OP_C), true)
 	DISPATCH_LABEL(label) { \
 		if constexpr (field) { PROFILE_FIELD_STORE(); } \
 		const Value base = REG(OP_A), key = (index), value = (source); \
-		i32 slot = ARM_HANDOFF ? probedSlot : TABLE_HASH_UNPROBED; \
-		if (!ARM_HANDOFF && valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryAssign(key, value, slot)) { DISPATCH_NEXT(); } \
+		i32 slot = TABLE_HASH_UNPROBED; \
+		if (valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryAssign(key, value, slot)) { DISPATCH_NEXT(); } \
 		PUBLISH_SCALAR_FRONTIER(); \
-		if (storeTableIndex(FRAME, base, key, value, slot)) DISPATCH_CONTINUE(); \
+		if (storeTableIndex(*this, base, key, value, slot)) DISPATCH_CONTINUE(); \
 		RESUME_SCALAR_FRONTIER(); \
 		DISPATCH_NEXT(); \
 	}
@@ -317,30 +317,30 @@ DISPATCH_LABEL(TDUP) {
 }
 
 // Arithmetic in its three operand kinds (lj_bc.h ADDVN/ADDNV/ADDVV).
-#define DISPATCH_ARITHMETIC_KIND(label, operation, leftExpr, rightExpr, expression) \
+#define DISPATCH_ARITHMETIC_KIND(label, leftExpr, rightExpr, expression) \
 	DISPATCH_LABEL(label) { \
 		const Value left = leftExpr, right = rightExpr; \
-		if (!valuesAreNumbers(left, right)) DISPATCH_ARITHMETIC_SLOW(OpCode::operation, OP_A, left, right); \
+		if (!valuesAreNumbers(left, right)) DISPATCH_ARITHMETIC_SLOW(left, right); \
 		SET_REGISTER_FAST(OP_A, expression); \
 		DISPATCH_NEXT(); \
 	}
-#define DISPATCH_ARITHMETIC(name, operation, expression) \
-	DISPATCH_ARITHMETIC_KIND(name##VK, operation, REG(OP_B), KVALUE(OP_C), expression) \
-	DISPATCH_ARITHMETIC_KIND(name##KV, operation, KVALUE(OP_B), REG(OP_C), expression) \
-	DISPATCH_ARITHMETIC_KIND(name##VV, operation, REG(OP_B), REG(OP_C), expression)
+#define DISPATCH_ARITHMETIC(name, expression) \
+	DISPATCH_ARITHMETIC_KIND(name##VK, REG(OP_B), KVALUE(OP_C), expression) \
+	DISPATCH_ARITHMETIC_KIND(name##KV, KVALUE(OP_B), REG(OP_C), expression) \
+	DISPATCH_ARITHMETIC_KIND(name##VV, REG(OP_B), REG(OP_C), expression)
 
-DISPATCH_ARITHMETIC(ADD, ADD, valueAdd(left, right))
-DISPATCH_ARITHMETIC(SUB, SUB, valueSubtract(left, right))
-DISPATCH_ARITHMETIC(MUL, MUL, valueMultiply(left, right))
-DISPATCH_ARITHMETIC(DIV, DIV, valueDivide(left, right))
-DISPATCH_ARITHMETIC(MOD, MOD, valueModulo(left, right))
-DISPATCH_ARITHMETIC(IDIV, FLOORDIV, valueFloorDivide(left, right))
-DISPATCH_ARITHMETIC(POW, POW, valuePower(left, right))
-DISPATCH_ARITHMETIC(BAND, BAND, valueInteger(integerOperand(left) & integerOperand(right)))
-DISPATCH_ARITHMETIC(BOR, BOR, valueInteger(integerOperand(left) | integerOperand(right)))
-DISPATCH_ARITHMETIC(BXOR, BXOR, valueInteger(integerOperand(left) ^ integerOperand(right)))
-DISPATCH_ARITHMETIC(SHL, SHL, valueInteger(luaShiftLeft(integerOperand(left), integerOperand(right))))
-DISPATCH_ARITHMETIC(SHR, SHR, valueInteger(luaShiftRight(integerOperand(left), integerOperand(right))))
+DISPATCH_ARITHMETIC(ADD, valueAdd(left, right))
+DISPATCH_ARITHMETIC(SUB, valueSubtract(left, right))
+DISPATCH_ARITHMETIC(MUL, valueMultiply(left, right))
+DISPATCH_ARITHMETIC(DIV, valueDivide(left, right))
+DISPATCH_ARITHMETIC(MOD, valueModulo(left, right))
+DISPATCH_ARITHMETIC(IDIV, valueFloorDivide(left, right))
+DISPATCH_ARITHMETIC(POW, valuePower(left, right))
+DISPATCH_ARITHMETIC(BAND, valueInteger(integerOperand(left) & integerOperand(right)))
+DISPATCH_ARITHMETIC(BOR, valueInteger(integerOperand(left) | integerOperand(right)))
+DISPATCH_ARITHMETIC(BXOR, valueInteger(integerOperand(left) ^ integerOperand(right)))
+DISPATCH_ARITHMETIC(SHL, valueInteger(luaShiftLeft(integerOperand(left), integerOperand(right))))
+DISPATCH_ARITHMETIC(SHR, valueInteger(luaShiftRight(integerOperand(left), integerOperand(right))))
 
 #undef DISPATCH_ARITHMETIC
 #undef DISPATCH_ARITHMETIC_KIND
@@ -384,7 +384,7 @@ DISPATCH_UNARY_MATH(ROUND)
 
 DISPATCH_LABEL(UNM) {
 	const Value operand = REG(OP_D);
-	if (!valueIsNumber(operand)) DISPATCH_ARITHMETIC_SLOW(OpCode::UNM, OP_A, operand, operand);
+	if (!valueIsNumber(operand)) DISPATCH_ARITHMETIC_SLOW(operand, operand);
 	SET_REGISTER_FAST(OP_A, valueNegate(operand));
 	DISPATCH_NEXT();
 }
@@ -402,14 +402,14 @@ DISPATCH_LABEL(LEN) {
 		DISPATCH_NEXT();
 	}
 	PUBLISH_SCALAR_FRONTIER();
-	if (executeLength(FRAME, OP_A, operand)) DISPATCH_CONTINUE();
+	if (executeLength(*this, FRAME.registers, OP_A, operand)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(BNOT) {
 	const Value operand = REG(OP_D);
-	if (!valueIsNumber(operand)) DISPATCH_ARITHMETIC_SLOW(OpCode::BNOT, OP_A, operand, operand);
+	if (!valueIsNumber(operand)) DISPATCH_ARITHMETIC_SLOW(operand, operand);
 	SET_REGISTER_FAST(OP_A, valueInteger(static_cast<i32>(~static_cast<u32>(integerOperand(operand)))));
 	DISPATCH_NEXT();
 }
@@ -417,14 +417,17 @@ DISPATCH_LABEL(BNOT) {
 // BC_ISLT / BC_ISEQV: a matching comparison can take its jump
 // directly. The low half must be JMP A=0 (no __close or observer).
 // The JMP still issues at its own PC and pays its own tariff.
-#define DISPATCH_COMPARISON_KIND(label, operation, expected, leftExpr, rightExpr, test) \
+#define DISPATCH_COMPARISON_KIND(label, expected, leftExpr, rightExpr, test) \
 	DISPATCH_LABEL(label) { \
 		const Value operands[]{leftExpr, rightExpr}; \
 		const auto predicate = test; \
 		if (predicate == DEFERRED_COMPARISON) { \
 			PUBLISH_SCALAR_FRONTIER(); \
-			executeDeferredComparison(FRAME, OpCode::operation, expected, operands); \
-			DISPATCH_CONTINUE(); \
+			const auto matched = executeDeferredComparison(*this, operands[0], operands[1], op); \
+			if (matched == DEFERRED_COMPARISON) DISPATCH_CONTINUE(); \
+			RESUME_SCALAR_FRONTIER(); \
+			if (!matched) DISPATCH_SKIP_NEXT(); \
+			DISPATCH_NEXT(); \
 		} \
 		if (predicate != (expected)) { DISPATCH_SKIP_NEXT(); } \
 		if (!Instrumented && budget > 0 && !SCALAR_EXIT_REQUESTED && static_cast<u16>(*ip) == u8(Bc::JMP)) { \
@@ -434,17 +437,17 @@ DISPATCH_LABEL(BNOT) {
 		} \
 		DISPATCH_NEXT(); \
 	}
-#define DISPATCH_COMPARISON(name, notName, operation, test) \
-	DISPATCH_COMPARISON_KIND(name##VK, operation, true, REG(OP_B), KVALUE(OP_C), test) \
-	DISPATCH_COMPARISON_KIND(notName##VK, operation, false, REG(OP_B), KVALUE(OP_C), test) \
-	DISPATCH_COMPARISON_KIND(name##KV, operation, true, KVALUE(OP_B), REG(OP_C), test) \
-	DISPATCH_COMPARISON_KIND(notName##KV, operation, false, KVALUE(OP_B), REG(OP_C), test) \
-	DISPATCH_COMPARISON_KIND(name##VV, operation, true, REG(OP_B), REG(OP_C), test) \
-	DISPATCH_COMPARISON_KIND(notName##VV, operation, false, REG(OP_B), REG(OP_C), test)
+#define DISPATCH_COMPARISON(name, notName, test) \
+	DISPATCH_COMPARISON_KIND(name##VK, true, REG(OP_B), KVALUE(OP_C), test) \
+	DISPATCH_COMPARISON_KIND(notName##VK, false, REG(OP_B), KVALUE(OP_C), test) \
+	DISPATCH_COMPARISON_KIND(name##KV, true, KVALUE(OP_B), REG(OP_C), test) \
+	DISPATCH_COMPARISON_KIND(notName##KV, false, KVALUE(OP_B), REG(OP_C), test) \
+	DISPATCH_COMPARISON_KIND(name##VV, true, REG(OP_B), REG(OP_C), test) \
+	DISPATCH_COMPARISON_KIND(notName##VV, false, REG(OP_B), REG(OP_C), test)
 
-DISPATCH_COMPARISON(EQ, NE, EQ, testValueEquality(operands, m_memory.ramData()))
-DISPATCH_COMPARISON(LT, NLT, LT, testValueOrder<OpCode::LT>(operands, m_stringPool))
-DISPATCH_COMPARISON(LE, NLE, LE, testValueOrder<OpCode::LE>(operands, m_stringPool))
+DISPATCH_COMPARISON(EQ, NE, testValueEquality(operands, m_memory.ramData()))
+DISPATCH_COMPARISON(LT, NLT, testValueOrder<OpCode::LT>(operands))
+DISPATCH_COMPARISON(LE, NLE, testValueOrder<OpCode::LE>(operands))
 
 #undef DISPATCH_COMPARISON
 #undef DISPATCH_COMPARISON_KIND
@@ -473,9 +476,9 @@ DISPATCH_LABEL(MTC0) {
 DISPATCH_LABEL(JMP) {
 	const int a = OP_A;
 	if (a != 0) {
-		const u32 base = static_cast<u32>(REGS.slots() - thread.stack.slots());
-		thread.closeUpvalues(base + a - 1u);
-		const int closing = thread.closingIndex(base, a - 1u);
+		const u32 base = static_cast<u32>(REGS.slots() - thread->stack.slots());
+		thread->closeUpvalues(base + a - 1u);
+		const int closing = thread->closingIndex(base, a - 1u);
 		if (closing >= 0) {
 			// Transfer first: the published frontier is then "JMP issued,
 			// continue at its target" (lastPc = this JMP via window.runSource).
@@ -584,7 +587,7 @@ DISPATCH_LABEL(CALL) {
 
 DISPATCH_LABEL(RET) {
 	if constexpr (PortableTransfers) {
-		enteredCode = leaveLuaCall(thread, regs, word, enteredIndex);
+		enteredCode = leaveLuaCall(*thread, regs, word, enteredIndex);
 		if (enteredCode) [[likely]] goto dispatch_enter_window;
 	}
 	PUBLISH_SCALAR_FRONTIER();

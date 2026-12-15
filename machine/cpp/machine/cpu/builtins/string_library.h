@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include "common/number_format.h"
 #include "machine/cpu/builtins/builtin_values.h"
 #include "machine/cpu/errors.h"
 #include "machine/cpu/values/numeral.h"
@@ -14,8 +13,7 @@ namespace bmsx {
 inline StringId libraryString(Value value, StringPool& strings) {
 	if (valueIsString(value)) return asStringId(value);
 	if (!valueIsNumber(value)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	char number[MAX_NUMBER_TEXT_BYTES];
-	return strings.intern(writeNumberText(number, value));
+	return internNumber(value, strings);
 }
 
 inline bool libraryToInteger(Value value, const StringPool& strings, i32& integer) {

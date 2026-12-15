@@ -273,6 +273,10 @@ CallFrame* CPU::pushLatchedEntry(u32 flags) {
 
 void CPU::setGlobalByKey(StringId key, const Value& value) {
 	const u32 slot = m_globalBank.registerName(key, value);
+#ifdef BMSX_ARM32_DISPATCH
+	// A new name can relocate the bank while the ARM caller is live.
+	if (m_armWindow) m_armWindow->globals = m_globalBank.values().slots();
+#endif
 	m_globalBank.writeSlot(slot, value);
 }
 
@@ -324,8 +328,7 @@ void CPU::rebindRelocatedThread(u32 address) {
 		thread.bindStack();
 #ifdef BMSX_ARM32_DISPATCH
 		if (m_armWindow && thread.address == m_armWindow->threadAddress && thread.currentFrame) {
-			m_armWindow->regs = thread.currentFrame->registers;
-			thread.recordWindowWrites(m_memory.ramWriteWatches());
+			m_armWindow->rebindStack(thread);
 		}
 #endif
 	});
@@ -637,6 +640,15 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	thread->setResumer(0u);
 }
 
+// Publish the resumer link before the new stack can grow and collect.
+void CPU::enterCoroutine(Thread& target, CallResultPlacement result) {
+	m_activeThread->setTransferResult(result);
+	m_activeThread->setStatus(ThreadStatus::Normal);
+	target.setResumer(m_activeThread->address);
+	target.setStatus(ThreadStatus::Running);
+	m_activeThread = &target;
+}
+
 void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement result, const CallValueSource& arguments) {
 	Thread* thread = m_activeThread;
 	if (id == BuiltinFunctionId::CoroutineYield) {
@@ -670,11 +682,7 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 		return;
 	}
 	Thread* target = &bindThread(targetAddress);
-	thread->setTransferResult(result);
-	thread->setStatus(ThreadStatus::Normal);
-	target->setResumer(thread->address);
-	target->setStatus(ThreadStatus::Running);
-	m_activeThread = target;
+	enterCoroutine(*target, result);
 	if (closing) {
 		resumeFrameBank();
 		unwindLuaScopes(-1, target->error());
@@ -683,8 +691,9 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	const auto supplied = arguments.tail(1);
 	if (status == ThreadStatus::New) {
 		const Value entry = target->entry();
-		if (supplied.frame) pushFrame(*supplied.frame, entry, supplied.base, supplied.count);
-		else pushFrame(entry, supplied.values(), {});
+		const auto placement = enterDetachedFrame(entry, supplied.count, {}, 0u);
+		// Read the source after reservation: a collection may have moved either stack.
+		placement.placeDetached(target->stack, supplied.values());
 		target->setEntry(valueNil());
 	} else {
 		resumeFrameBank();
@@ -1402,10 +1411,7 @@ void CPU::restoreEntryMultres(const Value* slot) {
 CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount) {
 	const auto [image, code] = resolveClosureActivation(function);
 	const int callerArgBase = caller.stackBase() + argBase;
-	const bool sharedStack = caller.thread == m_activeThread;
-	// A thread's first frame has no callee register: it is detached.
-	const int argumentBase = sharedStack ? callerArgBase : m_activeThread->stackTop() + 1 + static_cast<int>(FRAME_DETACHED_SLOTS);
-	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, code->entry);
+	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	// A capture still open on the callee register (or on a variadic window's
@@ -1413,43 +1419,35 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 	// Both compilers call through a temporary above every live local. LuaJIT
 	// has no check: its frame slots are safe only because its own compiler
 	// emits every instruction.
-	if (sharedStack && m_activeThread->capturesFrameSlot(placement.argumentBase, placement.frameSlot())) [[unlikely]]
+	if (m_activeThread->capturesFrameSlot(placement.argumentBase, placement.frameSlot())) [[unlikely]]
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	auto* frame = m_activeThread->acquireFrame();
 	m_activeThread->reserveFrame(placement.stackEnd(), function);
 	// The link belongs to the slot below the window. Below a variadic
 	// window's arguments the callee register holds the plain function.
-	if (sharedStack) m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(function, static_cast<u32>(argBase - 1), callerResumeIndex()));
-	else writeDetachedFrameSlots(placement.argumentBase - 1, function, {}, 0u);
+	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(function, static_cast<u32>(argBase - 1), callerResumeIndex()));
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	frame->executionImage = image;
 	frame->code = code;
 	m_activeThread->setPc(code->entry.codeAddress);
 	frame->bindWindow(placement.stackBase, placement.capacity);
 	const auto [copied, padded] = placement.formals;
-	if (placement.relocatesFormals || !sharedStack)
-		frame->registers.copyFrom(caller.thread->stack, 0, callerArgBase, copied, padded);
-	else frame->registers.clear(copied, padded);
 	if (placement.relocatesFormals) {
-		if (sharedStack)
-			m_activeThread->stack.clear(placement.argumentBase, copied);
-		else
-			m_activeThread->stack.copyFrom(caller.thread->stack, placement.varargBase, callerArgBase + placement.top(), placement.varargCount);
-	}
+		frame->registers.copyFrom(caller.thread->stack, 0, callerArgBase, copied, padded);
+		m_activeThread->stack.clear(placement.argumentBase, copied);
+	} else frame->registers.clear(copied, padded);
 	m_activeThread->enterFrame(frame, static_cast<int>(placement.stackEnd()));
 	if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 	return frame;
 }
 
-CallFrame* CPU::pushFrame(Value function, BuiltinArgsView args,
-	CallResultPlacement result, u32 flags) {
+ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags) {
 	const auto [image, code] = resolveClosureActivation(function);
-	const size_t argCount = args.size();
 	auto* frame = m_activeThread->acquireFrame();
 	// Detached arguments have no callee register: the control slots and the
 	// frame slot are reserved at the old top.
 	const int argumentBase = m_activeThread->stackTop() + 1 + static_cast<int>(FRAME_DETACHED_SLOTS);
-	const auto admitted = ArgumentPlacement::forEntry(argumentBase, static_cast<int>(argCount), code->entry);
+	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	m_activeThread->reserveFrame(placement.stackEnd(), function);
@@ -1461,14 +1459,15 @@ CallFrame* CPU::pushFrame(Value function, BuiltinArgsView args,
 	frame->bindWindow(placement.stackBase, placement.capacity);
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	m_activeThread->setPc(code->entry.codeAddress);
-	const auto [copied, padded] = placement.formals;
-	for (int i = 0; i < copied; ++i) frame->registers.set(i, args[i]);
-	frame->registers.clear(copied, padded);
-	for (int i = 0; i < placement.varargCount; ++i)
-		m_activeThread->stack.set(placement.varargBase + i, args[placement.top() + i]);
 	m_activeThread->enterFrame(frame, static_cast<int>(placement.stackEnd()));
 	if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
-	return frame;
+	return placement;
+}
+
+CallFrame* CPU::pushFrame(Value function, BuiltinArgsView args, CallResultPlacement result, u32 flags) {
+	const auto placement = enterDetachedFrame(function, static_cast<int>(args.size()), result, flags);
+	placement.placeDetached(m_activeThread->stack, args);
+	return m_activeThread->currentFrame;
 }
 
 void CPU::writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement result, const CallFrame& source, int sourceBase, int sourceCount) {
@@ -1508,13 +1507,7 @@ ValueSpan& CPU::ensureRegisterCapacity(CallFrame& frame, int index, Value root) 
 		return frame.registers;
 	}
 	const size_t needed = static_cast<size_t>(index) + 1;
-	size_t bucket = nextPowerOfTwo(needed);
-	if (bucket < 8) {
-		bucket = 8;
-	}
-	const size_t end = static_cast<size_t>(frame.stackBase()) + bucket;
-	if (end > m_activeThread->stackCapacity) m_activeThread->resizeStack(nextPowerOfTwo(end), root);
-	frame.growRegisterWindow(static_cast<int>(bucket));
+	frame.growRegisterWindow(frame.thread->reserveRegisterWindow(frame.stackBase(), needed, root));
 	return frame.registers;
 }
 

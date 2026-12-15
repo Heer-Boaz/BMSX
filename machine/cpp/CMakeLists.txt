@@ -281,6 +281,7 @@ add_library(bmsx_core STATIC
 	machine/cpu/interpreter/close.cpp
 	machine/cpu/interpreter/concat.cpp
 	machine/cpu/interpreter/dispatch.cpp
+	machine/cpu/interpreter/numeric_for.cpp
 	machine/cpu/interpreter/table_ops.cpp
 	machine/cpu/values/numeral.cpp
 	machine/cpu/values/string_pool.cpp

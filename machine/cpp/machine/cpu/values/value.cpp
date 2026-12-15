@@ -9,6 +9,13 @@ std::string_view writeNumberText(char* out, Value number) {
 	return {out, static_cast<size_t>(end - out)};
 }
 
+// lj_strfmt_number. Format directly into the scratch buffer used for
+// interning; presentation and library string arguments have the same spelling.
+StringId internNumber(Value number, StringPool& strings) {
+	char text[MAX_NUMBER_TEXT_BYTES];
+	return strings.intern(writeNumberText(text, number));
+}
+
 std::string valueToString(Value value, const StringPool& strings) {
 	switch (valueTag(value)) {
 		case ValueTag::Integer: return formatInteger(asInteger(value));

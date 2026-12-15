@@ -27,6 +27,12 @@ void CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount)
 	const CallResultPlacement result{a, instructionC(word)};
 	if (cpu.runBuiltinFunction(id, frame, result, {&frame, nullptr, a + 1, argCount}))
 		cpu.finishConcatReturns();
+#ifdef BMSX_ARM32_DISPATCH
+	// fff_fallback: the runtime placed the results, or installed a new
+	// frame (pcall, close or resume). Continue on the actual receiver.
+	if (cpu.m_armWindow && !cpu.m_runSignals && cpu.m_activeThread->currentFrame)
+		cpu.m_armWindow->resumeFrame(*cpu.m_activeThread);
+#endif
 }
 
 // The interpreter's Lua-to-Lua call and return, as LuaJIT's BC_CALL with

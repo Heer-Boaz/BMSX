@@ -1,6 +1,7 @@
 // Compiled to text by the target compiler, never linked or run. The native
 // DynASM build must use the target's layout, symbols and instruction tariffs.
 #include "machine/cpu/interpreter/scalar_window.h"
+#include "machine/cpu/interpreter/numeric_for.h"
 #include "machine/cpu/frames/upvalue.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
@@ -19,8 +20,10 @@ void CPU::ScalarWindow::emitOffsets() {
 
 	static_assert(BC_CYCLES[u8(Bc::CLOSURE)] == BC_CYCLES[u8(Bc::CLOSUREREG)]);
 	// Dynamic and sparse keys join the corresponding hash handlers.
+	static_assert(BC_CYCLES[u8(Bc::UNM)] == BC_CYCLES[u8(Bc::BNOT)]);
 	static_assert(BC_CYCLES[u8(Bc::GETI)] == BC_CYCLES[u8(Bc::GETT)]);
 	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::GETFIELD)]);
+	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::SELF)]);
 	static_assert(BC_CYCLES[u8(Bc::SETI)] == BC_CYCLES[u8(Bc::SETT)]);
 	static_assert(BC_CYCLES[u8(Bc::SETIK)] == BC_CYCLES[u8(Bc::SETTK)]);
 	static_assert(BC_CYCLES[u8(Bc::SETT)] == BC_CYCLES[u8(Bc::SETFIELD)]);
@@ -32,7 +35,7 @@ void CPU::ScalarWindow::emitOffsets() {
 #define FIELD(name) EQU(run_##name, offsetof(ScalarWindow, name))
 	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
 	EQU(run_base, offsetof(ScalarWindow, regs) + ValueSpan::slotsOffset());
-	FIELD(code); FIELD(next); FIELD(remaining); FIELD(probedSlot);
+	FIELD(code); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings); FIELD(lookup);
 	static_assert(offsetof(TableLookupResult, value) == 0);
 	EQU(lookup_status, offsetof(ScalarWindow, lookup) + offsetof(TableLookupResult, status));
@@ -112,6 +115,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(tag_builtin, static_cast<int>(ValueTag::BuiltinFunction));
 	EQU(name_integer, machineString(MachineString::TypeInteger));
 	EQU(name_float, machineString(MachineString::TypeFloat));
+	EQU(op_concatn, static_cast<int>(Bc::CONCATN));
 	EQU(op_call, static_cast<int>(Bc::CALL));
 	EQU(meta_key, METATABLE_KEY);
 	EQU(rawset_builtin, static_cast<int>(BuiltinFunctionId::RawSet));
@@ -120,10 +124,11 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(get_index, u8(Bc::GETT));
 	EQU(get_immediate, u8(Bc::GETI));
 	EQU(get_self, u8(Bc::SELF));
+	EQU(set_index, u8(Bc::SETT));
+	EQU(set_immediate, u8(Bc::SETI));
 	EQU(set_field_k, u8(Bc::SETFIELDK));
 	EQU(set_index_k, u8(Bc::SETTK));
 	EQU(set_immediate_k, u8(Bc::SETIK));
-	EQU(hash_unprobed, ~TABLE_HASH_UNPROBED);
 	EQU(hash_rot, 32 - TABLE_HASH_ROTATE);
 	EQU(hash_shift, TABLE_HASH_SHIFT);
 	EQU(ref_rot1, 32 - TABLE_REF_ROT1);
@@ -160,6 +165,15 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(thread_reserved, static_cast<u32>(ThreadField::ProtectedCapacity));
 	EQU(thread_protected, static_cast<u32>(ThreadField::ProtectedDepth));
 	EQU(depth_msb, std::bit_width(THREAD_CONTROL_COUNT_MASK) - 1);
+	EQU(thread_stack, static_cast<u32>(ThreadField::StackBlock));
+	EQU(thread_status, static_cast<u32>(ThreadField::Status));
+	EQU(thread_resumer, static_cast<u32>(ThreadField::Resumer));
+	EQU(thread_result, static_cast<u32>(ThreadField::CallBase));
+	static_assert(u32(ThreadField::ReturnCount) == u32(ThreadField::CallBase) + 4);
+	EQU(co_dead, static_cast<u32>(ThreadStatus::Dead));
+	EQU(co_running, static_cast<u32>(ThreadStatus::Running));
+	EQU(co_normal, static_cast<u32>(ThreadStatus::Normal));
+	EQU(co_suspended, static_cast<u32>(ThreadStatus::Suspended));
 	EQU(thread_open, static_cast<u32>(ThreadField::OpenHead));
 	EQU(thread_multres, static_cast<u32>(ThreadField::Multres));
 	EQU(tag_thread, static_cast<int>(ValueTag::Thread));
@@ -167,6 +181,14 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(tag_rom, static_cast<int>(ValueTag::RomFunction));
 	EQU(tag_closure, static_cast<int>(ValueTag::Closure));
 	EQU(closure_proto, CLOSURE_PROTOTYPE_ADDRESS);
+	EQU(frame_detached, FRAME_TYPE_DETACHED);
+	EQU(frame_cont, (FRAME_TYPE_DETACHED | (FRAME_IMPLICIT_RESULT << FRAME_LINK_SLOT_SHIFT)) >> FRAME_LINK_SHIFT);
+	EQU(receiver_base, FrameControlSlot::ReceiverBase * sizeof(Value));
+	EQU(receiver_word, FrameControlSlot::ReceiverWord * sizeof(Value));
+	EQU(entry_multres, FrameControlSlot::EntryMultres * sizeof(Value));
+	EQU(predicate_base, CallResultPlacement::predicateBase);
+	EQU(concat_base, CallResultPlacement::concatBase);
+	EQU(caller_base, FrameControlSlot::CallerBase * sizeof(Value));
 	EQU(frame_varg, FRAME_TYPE_VARG);
 	EQU(frame_protected, FRAME_TYPE_PROTECTED);
 	EQU(continuation, FrameControlSlot::ProtectedIndex * sizeof(Value));
@@ -182,21 +204,32 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(vararg_count, VARARG_COUNT);
 	EQU(frame_type, FRAME_TYPE_MASK);
 	EQU(vararg, BLUA32_FUNCTION_VARARG);
-	EQU(call_key, CALL_KEY);
 	EQU(op_jmp, static_cast<int>(Bc::JMP));
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));
 	asm volatile("|.define state_growstack, %c0" :: "X" (&ScalarWindow::growStack));
 	asm volatile("|.define protect_call, %c0" :: "X" (&Thread::linkProtectedCall));
+	asm volatile("|.define gc_barrieruv, %c0" :: "X" (&GcHeap::writeBlackClosedValue));
+	asm volatile("|.define gc_root, %c0" :: "X" (&GcHeap::writeRoot));
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));
+	asm volatile("|.define meta_call, %c0" :: "X" (&ScalarWindow::metaCall));
 	asm volatile("|.define call_builtin, %c0" :: "X" (&CPU::executeBuiltin));
 	asm volatile("|.define func_newL_gc, %c0" :: "X" (&CPU::newLuaFunction));
+	asm volatile("|.define meta_arith, %c0" :: "X" (&CPU::executeArithmetic));
+	asm volatile("|.define meta_len, %c0" :: "X" (&CPU::executeLength));
+	asm volatile("|.define meta_for, %c0" :: "X" (&prepareNumericFor));
+	asm volatile("|.define meta_comp, %c0" :: "X" (&CPU::executeDeferredComparison));
 	asm volatile("|.define meta_cat, %c0" :: "X" (&CPU::executeConcat));
+	asm volatile("|.define strfmt_number, %c0" :: "X" (&internNumber));
 	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
+	asm volatile("|.define tab_reasize, %c0" :: "X" (&TableRecord::writableArray));
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
 	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));
 	asm volatile("|.define tab_len, %c0" :: "X" (&TableRecord::length));
+	asm volatile("|.define call_index, %c0" :: "X" (&CPU::finishTableRead));
+	asm volatile("|.define meta_tset, %c0" :: "X" (&CPU::storeTableIndex));
 	asm volatile("|.define finish_index, %c0" :: "X" (&TableRecord::finishIndex));
 	asm volatile("|.define new_key, %c0" :: "X" (&TableRecord::newKey));
 }

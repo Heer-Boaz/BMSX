@@ -71,7 +71,7 @@ public:
 	std::span<Value> values(u32 capacity) const {
 		return {reinterpret_cast<Value*>(m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK)), capacity};
 	}
-	std::span<Value> writableArray(u32 end);
+	static Value* writableArray(GcHeap& heap, u32 address, u32 first, u32 count);
 	void setInteger(int index, const Value& value);
 	// Like BC_TGETS/BC_TSETS in vm_arm.dasc, keep the complete string probe
 	// in the handler. Inlining just the probe moves the call to getStringKey

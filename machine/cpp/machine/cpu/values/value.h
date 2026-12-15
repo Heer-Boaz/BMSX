@@ -96,6 +96,7 @@ uint32_t asThread(Value value, const GcHeap& heap);
 
 // The caller owns MAX_NUMBER_TEXT_BYTES writable bytes.
 std::string_view writeNumberText(char* out, Value number);
+StringId internNumber(Value number, StringPool& strings);
 std::string valueToString(Value value, const StringPool& strings);
 const char* valueTypeName(Value value);
 const char* valueTypeNameForLua(Value value);

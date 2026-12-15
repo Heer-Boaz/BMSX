@@ -138,6 +138,16 @@ export class Thread {
 		if (this.handoverBound) this.handover.registers.rebind(this.stackRegisters, this.handover.stackBase, this.handover.registers.capacity());
 	}
 
+	public reserveFrame(valueEnd: number, root: Value): void {
+		if (valueEnd > this.stackRegisters.capacity()) this.resizeStack(Math.max(8, 1 << (32 - Math.clz32(valueEnd - 1))), root);
+	}
+
+	public reserveRegisterWindow(base: number, needed: number, root: Value): number {
+		const capacity = Math.max(8, 1 << (32 - Math.clz32(needed - 1)));
+		this.reserveFrame(base + capacity, root);
+		return capacity;
+	}
+
 	public resizeStack(capacity: number, root = valueNil()): void {
 		const previous = this.stackRegisters.capacity();
 		if (capacity === previous) return;

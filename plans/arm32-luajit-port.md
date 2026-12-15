@@ -14,25 +14,48 @@ does not establish that the same code runs.
 | `vm_arm.dasc:123–148`, `ins_NEXT1..3` | `vm_arm.dasc`, `ins_next1..3`, `ins_decode` | Replicated byte/word fetch, dispatch lookup, A/D decode, indirect branch. BLua32 A is a slot index, not a byte offset. Guest debit, block stops and observed/refreshed instructions are additional work. |
 | `BC_CALL`, `ins_callt`, `BC_IFUNCF`, `BC_IFUNCV` | `calls.dasc`, `lua_target`, `call_entry`, `link_frame`, `relocate`, `enter` | Fixed arguments stay in place. The variadic loop moves formals, clears old slots and pads missing arguments. BLua32 has no function-header opcode: entry is part of CALL. Prepared-code lookup and the packed caller index replace the host PC in a link. |
 | `vm_growstack_l` (396), `lj_state.c:lj_state_growstack` | `calls.dasc:vm_growstack_l`, `dispatch.cpp:ScalarWindow::growStack` | Save before growth, reload BASE, retry entry with callee and argument count retained. BMSX publishes the caller before installing the link; the register reservation and GC belong to the guest heap. Pending atomic marking requires published entry. |
+| `BC_VARG` (4297), especially label 7 | `calls.dasc:BC_VARARG`, `ScalarWindow::growStack` | Copy arguments from below the upper link. Preserve the source delta and slot bounds across growth, reconstruct pointers from relocated BASE. BLua32 also exposes the argument count as a separate operand. |
+| `BC_FORI`, `BC_IFORL`, `vmeta_for` (904), `lj_meta.c:lj_meta_for` | `control.dasc:BC_FORPREP/BC_FORLOOP/vmeta_for`, `numeric_for.cpp` | Use the step sign to select the comparison and terminate on signed overflow. The external coercion applies Lua 5.5 bounds: an integer initial value and step keep integer iteration, and an out-of-range limit can reject entry. Use its entry decision instead of redispatching FORI. |
 | `BC_RET`, `BC_RETV2_Z`, `vm_returnp` (259), `ff_pcall`, `ff_xpcall` (1217) | `calls.dasc`, `frames/thread.cpp:linkProtectedCall` | Follow the vararg delta, recover caller and result count, move/pad results. Protected body calls use the same frame entry and successful returns prepend true. BMSX still uses a separate continuation record. Its allocation, nested continuations, handler invocation, closing and fault unwind use the runtime. |
+| `vm_return` label 8 (333), `BC_RET_Z` | `calls.dasc:admit_results/vm_growstack_ret`, `Thread::reserveRegisterWindow` | Grow, reload the relocated base and resume result placement. LuaJIT needs this for padding C results. BLua32 also has dynamically sized Lua receivers: keep both bases as a delta and reserve before overwriting either link. Both normal and protected returns can use this path. |
 | `BC_UCLO`, `BC_FNEW`, `lj_func.c` | `control.dasc:BC_JMP`, `vm_arm.dasc:check_open`, `calls.dasc:BC_CLOSURE`, `CPU::newLuaFunction` | Direct calls to close the open prefix and bind captures. BLua32 also has close methods and writable BIOS load records. |
-| `BC_CAT`, `lj_meta.c:lj_meta_cat` | `calls.dasc:BC_CONCAT` and `BC_CONCATN`, `interpreter/concat.cpp` | Primitive suffix and metamethod continuation. The two-source form need not be contiguous. |
+| `BC_USETV` (3535), `lj_gc.c:lj_gc_barrieruv` | `scalar.dasc:BC_SETUP`, `GcHeap::writeBlackClosedValue` | Store through the cell reference, then test black, closed and collectable. BMSX delegates the target color to the collector: it marks on remark, otherwise it requeues the cell. Global banks use `writeRoot`, not LuaJIT's environment tables. |
+| `BC_TSETM` (4057), `lj_tab_reasize` | `tables.dasc:BC_SETLIST`, `TableRecord::writableArray` | Copy pairs up to MULTRES. Resize and rejoin the same loop. Unlike LuaJIT, BASE can move in the allocator. Record a watched range and apply the table barrier before copying; neither action is repeated per element. |
+| `BC_CAT`, `cont_cat` (562), `BC_CAT_Z`, `lj_meta.c:lj_meta_cat` | `calls.dasc:BC_CONCAT`, `BC_CONCATN`, `cont_cat`, `BC_CAT_Z`, `interpreter/concat.cpp` | Put the first returned value after the unread prefix and re-enter the same suffix operation without reissuing CAT. BLua32 counts operands, so shorten C in INS only. The noncontiguous two-source form and the last pair use `cont_ra`. Synchronous builtins and unprepared callers resume in the runtime. |
 | `BC_TNEW`, `BC_TDUP`, `BC_TGETV`, `BC_TGETS`, `BC_TSETS`, `BC_ITERN`, `lj_tab.c` | `tables.dasc`, `hash.dasc`, `iteration.dasc`, `values/table.cpp` | Shared allocation, probes, chain traversal, newkey and barrier. Inspect RAM and ROM separately; not all lookup or metamethod paths are native. |
+| `BC_ISNEXT`, `BC_ITERN`, `BC_ITERC` (4178), `ff_next` | `iteration.dasc`, `calls.dasc:check_call`, `fast_functions.dasc:non_lua` | Walk array then nodes by index, or copy state, control and callable to the CALL window. The builtin uses the same fast-function row as CALL. The extra ITERN debit and Lua 5.5 closing slot remain guest-visible. BMSX keeps ITERL a separate issue. |
+| `vmeta_call` (875), `lj_meta.c:lj_meta_call` (517) | `calls.dasc:vmeta_call`, `ScalarWindow::metaCall`, `table_ops.cpp:prepareTableCall` | Save the caller, resolve the method and shift arguments in the shared runtime helper, reload the function and re-enter CALL. Lua 5.5 permits chained receivers. The stack can move. A count beyond the B operand or pending atomic collection finishes on the published frame without repeating lookup. |
+| `vmeta_tgetv` (604), `vmeta_tsetv` (669), `lj_meta.c:lj_meta_tget/tset` | `tables.dasc:vmeta_tget/vmeta_tset`, `table_ops.cpp`, `TableRecord::finishIndex/resolveAssignment` | Pass operands to the runtime from the issuing handler. ARG5 carries the hash slot on stores. Forwarding to a table can stay in the loop. |
+| `vmeta_comp`, `vmeta_equal`, `vmeta_arith_vn/nv/vv`, `vmeta_len`, `lj_meta.c` | `control.dasc`, `scalar.dasc`, `comparison.inl`, `table_ops.cpp` | Pass the original operands. Comparisons return false, true or a transfer. BLua32 skips an instruction instead of decoding a paired branch. Unlike LuaJIT, C++ installs the detached implicit call in `invokeImplicit`; `vm_resume` dispatches the installed frame. |
+| `cont_dispatch` (532), `cont_ra`, `cont_nop`, `cont_condt/f` | `calls.dasc:cont_dispatch` | Restore the caller from the real link, supply nil for zero results, store, discard or branch on the first result. BLua32 saves a guest receiver and interrupted MULTRES, not a host continuation pointer. |
 | `lj_gc.c:lj_gc_step_fixtop`, `SAVE_PC` | `vm_arm.dasc:save_vm`, `dispatch.cpp:fixArmStack`, `gc_heap.cpp:step` | Save PC and BASE before allocating. Publish the live guest frame at collection or fault. Guest stack relocation and C++ exception unwind differ from LuaJIT's C frame. |
-| `fff_restv`, `fff_res1`, `fff_res` (1459), `fff_fallback` (1961) | `fast_functions.dasc`, `buildvm.c`, `calls.inl:executeBuiltin` | Direct builtin dispatch, shared adjustment and entry into the runtime. BLua32 borrows caller slots. `FF_CoroutineRunning` is a BMSX addition: LuaJIT implements it in C (`lib_base.c:584`). |
+| `fff_restv`, `fff_res1`, `fff_res` (1459), `fff_fallback` (1961) | `fast_functions.dasc`, `buildvm.c`, `calls.inl:executeBuiltin` | Direct builtin dispatch, shared adjustment and return from the runtime to the live ARM VM. BLua32 borrows caller slots. C++ places fallback results or installs a new frame rather than returning a retry code. `FF_CoroutineRunning` is a BMSX addition: LuaJIT implements it in C (`lib_base.c:584`). |
+| `ff_tostring` (1106), `lj_strfmt.c:lj_strfmt_number` | `fast_functions.dasc:ff_tostring`, `values/value.cpp:internNumber` | Return strings unchanged, format and intern numbers through a collecting extern. The native formatter writes BLua32 int32/binary32 text. The BIOS owns the public tostring function and method call. |
+| `coroutine_resume_wrap` (1251, loop 5), `coroutine_yield` (1364), `vm_resume` (420), `vm_returnc` (272) | `coroutine.dasc`, `calls.dasc:BC_RET`, `dispatch.cpp:ScalarWindow::switchThread` | First entry, suspended resume, yield and the bottom-frame RET share the indexed pair-copy loop. Save the receiver, switch stacks, prepend success on yield or RET, adjust results and dispatch the resumed PC. Unlike LuaJIT, BLua32 stores the resumer in guest RAM, not in nested host C frames: a snapshot may separate resume and yield. The runtime owns the initial detached frame, physical stacks, exception/closing boundaries and rewind. |
 
 ## Not equivalent
 
-- `coroutine_resume_wrap`, `coroutine_yield` and `vm_resume`: BMSX
-  switches active stacks within a grant. The transfers still use
-  `CPU::runCoroutineTransfer` and `returnToResumer`, not the ARM loops in
-  `vm_arm.dasc:1251–1377`. A suspended guest must survive a snapshot without
-  a live host C stack.
-- Review runtime exits in `calls.dasc`, `iteration.dasc`, `tables.dasc`
-  and `fast_functions.dasc` against their individual upstream handlers.
-  An assembly dispatch label is not evidence that the whole operation
-  stayed in assembly. The guest bus, COP0, interrupt and debugger operations
-  have no LuaJIT opcode counterpart.
+- As in `coroutine_resume_wrap` label 9, yield and bottom-frame return can
+  grow the resumer and continue the copy. `switchThread` publishes status
+  before a collecting reservation and roots the source until it can reload
+  BASE. Argument overflow on resume still goes to the runtime as upstream.
+  Implicit destinations and error delivery also use the runtime.
+  There is no separate `coroutine_wrap_aux` builtin in BLua32. The BIOS
+  wrapper in `machine/bios/coroutine.lua` closes a failed thread before
+  propagating its error.
+- In the generated A32 dispatch table, the only ordinary bytecodes whose
+  initial address is `done` are STWORDS, MFC0, MTC0, RFE and HALT.
+  These are BMSX bus and processor-control operations. This is **entry**
+  coverage only. In particular CALL, RET and vmeta_call still exit on
+  unprepared code, some protected transitions or a pending GC atomic
+  phase during stack growth.
+- The builtin row is not LuaJIT's library surface. For instance LuaJIT's
+  `assert`, `pairs`, `ipairs`, `tonumber` and `math_min/max` fast functions
+  have no corresponding native entry in BLua32. Inspect `machine/bios/base.lua`
+  and `machine/bios/math.lua` when comparing those programs. Being in the
+  BIOS does **not** by itself justify additional instructions.
+- LuaJIT's BC_CALLT/BC_CALLMT reuse a frame. BLua32 does not have those
+  bytecodes. An open CALL followed by RET is not an equivalent port.
 - This is the interpreter, not LuaJIT trace recording, JIT compilation or FFI.
 
 ## Acceptance after the port

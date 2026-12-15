@@ -51,6 +51,7 @@
 namespace bmsx {
 
 class CPU;
+struct ArgumentPlacement;
 class GcHeap;
 class IrqController;
 class Memory;
@@ -358,6 +359,7 @@ private:
 	void restoreEntryMultres(const Value* linkSlot);
 	// `function` is a Closure or a RomFunction.
 	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount);
+	ArgumentPlacement enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags);
 	CallFrame* pushFrame(Value function, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);
 	u32 allocateClosure(const FunctionPrototype&, u32 count);
@@ -384,14 +386,14 @@ private:
 	int prepareTableCall(CallFrame& frame, int a, int b);
 	void invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
 		int continuation);
-	bool invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
-	void finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
+	bool invokeImplicit(CallResultPlacement, Value method, std::span<const Value> args);
+	static void finishTableRead(CPU& cpu, int destination, const Value& key, const TableLookupResult& result);
 	void executeSetList(CallFrame& frame, int table, u32 offset);
-	bool storeTableIndex(CallFrame&, Value base, Value key, Value value, i32 ownSlot);
+	static bool storeTableIndex(CPU& cpu, const Value& base, const Value& key, const Value& value, i32 ownSlot);
 	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);
-	void executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]);
-	bool executeLength(CallFrame& frame, int destination, Value operand);
-	bool executeArithmetic(CallFrame& frame, OpCode operation, int destination, Value left, Value right);
+	static u32 executeDeferredComparison(CPU& cpu, const Value& left, const Value& right, u8 bc);
+	static bool executeLength(CPU& cpu, ValueSpan& registers, int destination, const Value& operand);
+	static bool executeArithmetic(CPU& cpu, ValueSpan& registers, const Value& left, const Value& right, u32 word);
 
 	void clearCallStack();
 	struct ClosureActivation { Blua32ExecutionImage* image; PreparedCode* code; };
@@ -464,6 +466,7 @@ private:
 	}
 	bool coroutineYieldable(u32 address) const;
 	void returnToResumer(const CallValueSource& values, bool succeeded);
+	void enterCoroutine(Thread& target, CallResultPlacement result);
 	void runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement, const CallValueSource&);
 	void deliverLuaFault(u32 reason, Value error);
 	bool returnThreadError(Value error);

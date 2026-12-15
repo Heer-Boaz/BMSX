@@ -92,17 +92,22 @@ void TableRecord::setMetatableAddress(u32 address) {
 	writeHeader(TableHeader::Metatable, address);
 }
 
-std::span<Value> TableRecord::writableArray(u32 end) {
-	const u32 capacity = arrayCapacity();
+// lj_tab_reasize for BC_TSETM. The array is private storage: arm the
+// complete rewind range once, before the VM writes any of the results.
+Value* TableRecord::writableArray(GcHeap& heap, u32 address, u32 first, u32 count) {
+	TableRecord table(heap, address);
+	const u32 capacity = table.arrayCapacity(), end = first + count;
 	if (end > capacity) {
-		const u32 hash = hashSlots(), previous = storageBytes(capacity, hash), requested = storageBytes(end, hash);
-		const Value owner = valueTable(m_address);
-		auto recovery = m_heap->budget.admit(requested - previous, requested, owner);
-		while (resize(end, hash, hash == 0, valueNil(), previous, requested) == RESIZE_FAILED)
-			recovery = m_heap->recoverAllocation(recovery, owner);
+		const u32 hash = table.hashSlots(), previous = storageBytes(capacity, hash), requested = storageBytes(end, hash);
+		const Value owner = valueTable(address);
+		auto recovery = heap.budget.admit(requested - previous, requested, owner);
+		while (table.resize(end, hash, hash == 0, valueNil(), previous, requested) == RESIZE_FAILED)
+			recovery = heap.recoverAllocation(recovery, owner);
 	}
-	m_heap->writeBarrier(m_address, GC_RECORD_LINK);
-	return values(std::max(end, capacity));
+	heap.writeBarrier(address, GC_RECORD_LINK);
+	const u32 offset = (table.arrayAddress() & RAM_RECORD_WORD_MASK) + first * sizeof(Value);
+	heap.memory.invalidateRamWrite(offset, count * sizeof(Value));
+	return reinterpret_cast<Value*>(heap.memory.ramData() + offset);
 }
 
 void TableRecord::setArraySlot(size_t slot, const Value& value) {

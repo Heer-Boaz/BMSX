@@ -123,7 +123,7 @@
 |.macro resume_vm
 |  ldr RB, [LREG, #run_next]
 |  cmp RB, #0
-|  beq ->vm_leave
+|  beq ->vm_resume
 |  ins_next 0
 |.endmacro
 |
@@ -178,27 +178,27 @@
 |.endmacro
 |
 |// Record-port stores to watched pages need bus invalidation.
-|.macro unwatched, record, mark, tmp
+|.macro unwatched, record, mark, tmp, slow
 |  ldr tmp, [LREG, #run_watches]
 |  ldr mark, [LREG, #run_ram]
 |  sub mark, record, mark
 |  lsr mark, mark, #page_shift
 |  ldr mark, [tmp, mark, lsl #2]
 |  cmp mark, #0
-|  bne ->done
+|  bne slow
 |.endmacro
 |
 |// vm_arm.dasc barrierback. Black to gray, link onto grayagain.
 |// Both metadata pages must be writable without the bus invalidation
 |// path. Keep the original guest reference, not the host pointer.
-|.macro barrierback, tab, mark, tmp, owner
-|  unwatched tab, mark, tmp
+|.macro barrierback, tab, mark, tmp, owner, slow
+|  unwatched tab, mark, tmp, slow
 |  ldr mark, [LREG, #run_gcControl]
 |  add mark, mark, #gc_changed
 |  lsr mark, mark, #page_shift
 |  ldr mark, [tmp, mark, lsl #2]
 |  cmp mark, #0
-|  bne ->done
+|  bne slow
 |  ldr tmp, [LREG, #run_gcControl]
 |  ldr mark, [LREG, #run_ram]
 |  add tmp, mark, tmp
@@ -208,7 +208,7 @@
 |  cmp mark, #mark_again
 |  ldreq mark, [tab, #tab_meta]
 |  cmpeq mark, #0
-|  beq ->done
+|  beq slow
 |.endif
 |  ldr mark, [tmp, #gc_changed]
 |  str mark, [tab, #gc_link]
@@ -233,13 +233,13 @@
 |
 |// BC_UCLO and CALL both need the highest open stack slot.
 |// Only a scope exit can also run Lua 5.5 closing methods.
-|.macro check_open, slot, closing
+|.macro check_open, slot, closing, slow
 |  ldr RB, [LREG, #run_threadRecord]
 |.if closing
 |  ldr CARG1, [RB, #thread_protected]
 |  ubfx CARG1, CARG1, #0, #depth_msb
 |  cmp CARG1, #0
-|  bne ->done
+|  bne slow
 |.endif
 |  ldr RB, [RB, #thread_open]
 |  cmp RB, #0
@@ -257,7 +257,7 @@
 |  ldr RB, [CARG1, RB, lsl #2]
 |  sub CARG1, slot, CARG1
 |  cmp CARG1, RB
-|  bls ->done
+|  bls slow
 |.endif
 |9:
 |.endmacro
@@ -296,18 +296,21 @@
 static void build_backend(dasm_State **Dst)
 {
 |// AAPCS: window, budget, next PC, dispatch. Preserve alignment across
-|// calls to the runtime. The r3 slot is TMPD, independent of stack moves.
-|  push {r3,r4,r5,r6,r7,r8,r9,r10,r11, lr}
+|// calls to the runtime. TMPD and two slots for RET survive guest stack moves.
+|  push {r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11, lr}
 |  mov LREG, CARG1
 |  mov BUDGET, CARG2
 |  mov PC, CARG3
 |  mov DISPATCH, CARG4
 |  ldr BASE, [LREG, #run_base]
 |  ldr PROTO, [LREG, #run_code]
+|->vm_fetch:
 |  ldrb OP, [PC]
 |   ldr INS, [PC], #4
 |  cmp OP, #refresh
-|  beq ->exit
+|  beq ->done
+|  mov CARG1, #0                   // The first word now owns the PC.
+|  str CARG1, [LREG, #run_runStart]
 |  ins_decode
 |
 |.include scalar.dasc
@@ -316,16 +319,26 @@ static void build_backend(dasm_State **Dst)
 |.include tables.dasc
 |.include iteration.dasc
 |.include fast_functions.dasc
+|.include coroutine.dasc
 |.include memory.dasc
 |.include calls.dasc
 |
+|// A consumed SAVE_PC either installed the next Lua frame or needs
+|// runtime admission. An ordinary grant enters vm_fetch directly.
+|->vm_resume:
+|  ldr PROTO, [LREG, #run_code]
+|  ldr BUDGET, [LREG, #run_remaining]
+|  cmp BUDGET, #0
+|  ble ->vm_leave
+|  ldr PC, [LREG, #run_runStart]
+|  cmp PC, #0
+|  beq ->vm_leave
+|  ldr BASE, [LREG, #run_base]
+|  b ->vm_fetch
+|
 |->done:
-|  mov CARG1, #0
-|  str CARG1, [LREG, #run_runStart]
-|->exit:
 |  save_vm
-|  str RA, [LREG, #run_probedSlot]
 |  mov CRET1, INS
 |->vm_leave:
-|  pop {r3,r4,r5,r6,r7,r8,r9,r10,r11, pc}
+|  pop {r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11, pc}
 }

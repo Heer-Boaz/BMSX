@@ -52,10 +52,7 @@ bool CPU::concatOperands(ValueSpan& registers, int dest, int base, int end, Valu
 	if (isNil(method)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const auto result = end == base ? CallResultPlacement::single(dest) : CallResultPlacement::concat(dest, base, end - base);
 	const Value args[] = {left, right};
-#ifdef BMSX_ARM32_DISPATCH
-	if (m_armWindow) fixArmStack();
-#endif
-	invokeImplicit(*m_activeThread->currentFrame, result, method, args);
+	invokeImplicit(result, method, args);
 	return true;
 }
 

@@ -25,16 +25,7 @@ inline u32 testValueEquality(const Value (&operands)[2], const u8* ram) {
 // (vm_arm.dasc), which compares numbers inline and calls vmeta_comp ->
 // lj_meta_comp for everything else.
 template <OpCode op>
-BMSX_NOINLINE u32 testNonNumericValueOrder(Value left, Value right, const StringPool& strings) {
-	if (valueIsString(left) && valueIsString(right)) {
-		const int order = strings.compare(asStringId(left), asStringId(right));
-		return op == OpCode::LT ? order < 0 : order <= 0;
-	}
-	return DEFERRED_COMPARISON;
-}
-
-template <OpCode op>
-BMSX_ALWAYS_INLINE u32 testValueOrder(const Value (&operands)[2], const StringPool& strings) {
+BMSX_ALWAYS_INLINE u32 testValueOrder(const Value (&operands)[2]) {
 	static_assert(op == OpCode::LT || op == OpCode::LE);
 	const auto [left, right] = operands;
 	if (valueIsInteger(left) && valueIsInteger(right))
@@ -43,7 +34,7 @@ BMSX_ALWAYS_INLINE u32 testValueOrder(const Value (&operands)[2], const StringPo
 		const auto order = compareNumbers(left, right);
 		return op == OpCode::LT ? order == NumericOrder::Less : static_cast<int>(order) <= 0;
 	}
-	return testNonNumericValueOrder<op>(left, right, strings);
+	return DEFERRED_COMPARISON;
 }
 
 } // namespace bmsx

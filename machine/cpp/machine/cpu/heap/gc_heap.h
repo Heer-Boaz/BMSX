@@ -89,7 +89,7 @@ public:
 	bool markValue(Value value, u32 queue = GC_TRACE_HEAD);
 	bool markThread(u32 address, u32 queue = GC_TRACE_HEAD);
 	// Insertion barrier for strong edges in global banks.
-	void writeRoot(Value reference);
+	static void writeRoot(GcHeap& heap, Value reference);
 	void writeBarrier(u32 address, u32 link) {
 		if (markColor(address) == GC_BLACK) enqueue(address, link, GC_CHANGED_HEAD);
 	}
@@ -101,12 +101,12 @@ public:
 	// BC_USETV: an open cell still writes the stack, not a closed edge.
 	void writeUpvalue(u32 cell, Value value) {
 		if (valueTagHasGcEdge(valueTag(value)) && markColor(cell) == GC_BLACK && !Upvalue::isOpen(memory, cell))
-			writeBlackClosedValue(cell, value);
+			writeBlackClosedValue(*this, cell, value);
 	}
+	static void writeBlackClosedValue(GcHeap& heap, u32 cell, Value value);
 	void tableEntriesMoved(u32 address);
 private:
 	void writeBlackTableValue(u32 table, Value value, Value key = valueNil());
-	void writeBlackClosedValue(u32 cell, Value value);
 	u8 markColor(u32 address) const { return memory.readRamRecordByte(address + GC_COLOR_OFFSET); }
 	void color(u32 address, u8 mark) {
 		const u32 lane = address + GC_COLOR_OFFSET;

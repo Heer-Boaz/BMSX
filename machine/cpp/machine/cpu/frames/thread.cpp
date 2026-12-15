@@ -159,6 +159,12 @@ void Thread::growStack(size_t valueEnd, Value root) {
 	resizeStack(std::max<size_t>(8, nextPowerOfTwo(valueEnd)), root);
 }
 
+u32 Thread::reserveRegisterWindow(size_t base, size_t needed, Value root) {
+	const size_t capacity = std::max<size_t>(8, nextPowerOfTwo(needed));
+	reserveFrame(base + capacity, root);
+	return static_cast<u32>(capacity);
+}
+
 void Thread::detachFrameViews() {
 	currentFrame = nullptr;
 	releaseFrameView(m_running);
