@@ -8,6 +8,13 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
 
 ## Implemented
 
+- **Coroutine wrap.** Like LuaJIT `coroutine_resume_wrap`, wrap returns
+  the yielded or final tuple without constructing a status result. Its
+  return mode occupies a bit in the existing transfer word. Only a
+  failed wrapped thread enters BIOS `__ff_coroutine_wrap_err` to run
+  Lua 5.5 close methods and retire frame scopes. An invalid resume
+  raises directly without closing a live thread.
+
 - **Library math calls.** The ARM interpreter uses LuaJIT's math_extern
   and fff_resd convention. For Lua 5.5 `lmathlib.c:math_atan` a non-nil
   second argument selects atan2. `math_log` with a base uses log2 or

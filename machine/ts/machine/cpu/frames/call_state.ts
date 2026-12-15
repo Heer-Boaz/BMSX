@@ -87,6 +87,8 @@ export const SINGLE_CALL_RESULT = CALL_RESULT_IMPLICIT | encodeFixedValueCount(1
 // Fields of a placement word: the selected result count, or an unread
 // concat prefix's register and length.
 export const RESULT_FIELD_MASK = 0x7fff;
+// ThreadField.ReturnCount only: the resumer wants no status prefix.
+export const COROUTINE_WRAP = 1 << 15;
 // Only a metamethod with an unread concat prefix uses these placement words.
 export function concatResultBase(dest: number, first: number): number { return CONCAT_RESULT_BASE | (dest << 15) | first; }
 export function concatResultWord(unread: number): number { return SINGLE_CALL_RESULT | (unread << 16); }

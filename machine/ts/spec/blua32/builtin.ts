@@ -72,6 +72,7 @@ export const enum BuiltinFunctionId {
 	Atan = 68,
 	Exp = 69,
 	Log = 70,
+	CoroutineWrapAux = 71,
 }
 
 // A first-class library function and its single-operand instruction have
@@ -94,12 +95,14 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	128, 128, 48, 255, 128, 160, 48, 48,
 	48, 48, 75, 48, 52, 48, 48, 52,
 	52, 64, 111, 111, 111, 48, 48, 48,
-	48, 48, 48, 48, 48, 48, 48,
+	48, 48, 48, 48, 48, 48, 48, 64,
 ]);
 export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
 
 // System bank: the coroutine entry follows the FFH_TAILCALL functions.
 export const FF_COROUTINE_ENTRY = BuiltinFunctionId.ToString - BuiltinFunctionId.Min + 1;
+
+export const FF_COROUTINE_WRAP_ERR = FF_COROUTINE_ENTRY + 1;
 
 export interface LuaBootPrimitive {
 	readonly name: string;
@@ -121,6 +124,7 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_xpcall', id: BuiltinFunctionId.XPCall },
 	{ name: '__bmsx_coroutine_create', id: BuiltinFunctionId.CoroutineCreate },
 	{ name: '__bmsx_coroutine_resume', id: BuiltinFunctionId.CoroutineResume },
+	{ name: '__bmsx_coroutine_wrap_aux', id: BuiltinFunctionId.CoroutineWrapAux },
 	{ name: '__bmsx_coroutine_yield', id: BuiltinFunctionId.CoroutineYield },
 	{ name: '__bmsx_coroutine_status', id: BuiltinFunctionId.CoroutineStatus },
 	{ name: '__bmsx_coroutine_running', id: BuiltinFunctionId.CoroutineRunning },

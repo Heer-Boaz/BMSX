@@ -3,20 +3,10 @@ import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { linkTestSystemBlua32 } from './blua32';
 import { biosModules } from './required_modules';
 
-const bootSource = `local raise<const> = __bmsx_error
-assert = function(value, message) if not value then raise(message) end end
-pcall = __bmsx_pcall
-xpcall = __bmsx_xpcall
-select = __bmsx_select
-type = __bmsx_type
-setmetatable = __bmsx_setmetatable
-error = raise
-next = __bmsx_next`;
-
 export function compileCoroutineTest(body: string, optLevel: 0 | 3) {
-	const source = `require('boot')\ncoroutine = require('coroutine')\n${body}`;
+	const source = `require('base')\ncoroutine = require('coroutine')\n${body}`;
 	const { chunk } = parseLuaChunk(source, 'test');
-	return linkTestSystemBlua32(compileLuaChunkToProgram(chunk, biosModules([chunk], [{ path: 'boot', source: bootSource }]),
+	return linkTestSystemBlua32(compileLuaChunkToProgram(chunk, biosModules([chunk], [{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' }]),
 		{ entrySource: source, programDomain: 'system', optLevel }));
 }
 
@@ -65,17 +55,18 @@ assert(entered)
 return true`,
 	weak_thread_key_iteration: `
 local co = coroutine.create(function() end)
-local keep = {}
-local weak = {}
-local t = setmetatable({ [co]=weak, a=keep, b=keep, c=keep }, {__mode='v'})
+-- Drop the last strong reference through a field. A dead local can
+-- still occupy a scanned register in the suspended test frame.
+local keep = { value = {} }
+local t = setmetatable({ [co]=keep.value, a=keep, b=keep, c=keep }, {__mode='v'})
+assert(t[co] == keep.value)
 local seen = {}
 local k = next(t)
 while k ~= nil do
  assert(not seen[k])
  seen[k] = true
  if k == co then
-  assert(t[k] == weak)
-  weak = nil
+  keep.value = nil
   halt_until_irq
   assert(t[co] == nil)
  else

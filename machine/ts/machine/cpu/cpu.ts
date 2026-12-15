@@ -1,6 +1,6 @@
 import { readLE32 } from '../../common/endian';
 import { ScratchBuffer } from '../../common/scratchbuffer';
-import { BuiltinFunctionId, BUILTIN_CYCLES, FF_COROUTINE_ENTRY, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
+import { BuiltinFunctionId, BUILTIN_CYCLES, FF_COROUTINE_ENTRY, FF_COROUTINE_WRAP_ERR, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
 import {
 	COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
@@ -44,7 +44,7 @@ import {
 	FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord,
 	FRAME_SLOT_TAG_MASK, FRAME_SLOT_PROTECTED, FRAME_TYPE_PROTECTED, FRAME_PROTECTED, frameVarargWord, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION,
 	ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE,
-	CALL_RESULT_IMPLICIT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame,
+	CALL_RESULT_IMPLICIT, COROUTINE_WRAP, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame,
 } from './frames/call_state';
 import { CLOSURE_BINDING_FLAGS } from './frames/closure';
 import * as Closure from './frames/closure';
@@ -147,7 +147,8 @@ function protectedBuiltin(id: BuiltinFunctionId): id is BuiltinFunctionId.PCall 
 }
 
 function coroutineTransfer(id: BuiltinFunctionId): boolean {
-	return id === BuiltinFunctionId.CoroutineResume || id === BuiltinFunctionId.CoroutineYield || id === BuiltinFunctionId.CoroutineClose;
+	return id === BuiltinFunctionId.CoroutineResume || id === BuiltinFunctionId.CoroutineWrapAux
+		|| id === BuiltinFunctionId.CoroutineYield || id === BuiltinFunctionId.CoroutineClose;
 }
 
 export class CPU implements MappedPageInvalidator {
@@ -1419,6 +1420,21 @@ export class CPU implements MappedPageInvalidator {
 			const caller = resumer.currentFrame!;
 			const callBase = resumer.callBase;
 			const returnCount = resumer.returnCount;
+			if (returnCount & COROUTINE_WRAP) {
+				thread.resumer = 0;
+				if (source === null) {
+					if (thread.status !== ThreadStatus.Failed) throw new LuaThrownValueError(thread.error);
+					const fn = this.systemGlobalBank.slots.get(FF_COROUTINE_WRAP_ERR);
+					const args = this.acquireRegisterBuiltinArgs();
+					try {
+						args.bindDetached(valueThread(thread.address));
+						this.pushFrame(valueTag(fn), valuePayload(fn), args.registers, 0, 0, 1, 0, DISCARD_CALL_RESULT);
+					} finally { this.releaseRegisterBuiltinArgs(args); }
+				} else {
+					this.writeReturnValues(caller, callBase, returnCount & ~COROUTINE_WRAP, source, sourceBase, sourceCount);
+				}
+				return;
+			}
 			if (returnCount === CALL_RESULT_IMPLICIT) {
 				// vm_returnp follows coroutine_resume_wrap. The result of resume
 				// starts with its own status, even on a failed coroutine.
@@ -1476,16 +1492,19 @@ export class CPU implements MappedPageInvalidator {
 		if (closing && status === ThreadStatus.Normal) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const exceptionActive = !closing && this.indexedFrame.hasFrameKind(thread.address, FRAME_EXCEPTION);
 		if (!closing && (exceptionActive || (status !== ThreadStatus.New && status !== ThreadStatus.Suspended))) {
+			const message = valueString(machineString(exceptionActive ? MachineString.ResumeAcrossException : MachineString.ResumeNonSuspended));
+			if (id === BuiltinFunctionId.CoroutineWrapAux) throw new LuaThrownValueError(message);
 			const results = this.acquireBuiltinResults();
 			try {
 				results.push(valueBool(false));
-				results.push(valueString(machineString(exceptionActive ? MachineString.ResumeAcrossException : MachineString.ResumeNonSuspended)));
+				results.push(message);
 				if (returnCount === CALL_RESULT_IMPLICIT) this.finishProtectedCall(callBase, results.slots, 0, results.length, true);
 				else this.writeReturnValues(caller, callBase, returnCount, results.slots, 0, results.length);
 			} finally { this.releaseBuiltinResults(results); }
 			return;
 		}
 		const target = this.bindThread(targetAddress);
+		if (id === BuiltinFunctionId.CoroutineWrapAux) returnCount |= COROUTINE_WRAP;
 		thread.setReturnWindow(callBase, returnCount);
 		thread.status = ThreadStatus.Normal;
 		target.resumer = thread.address;

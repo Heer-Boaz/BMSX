@@ -62,6 +62,13 @@ __ff_coroutine_entry = function(fn, ...)
 	return fn(...)
 end
 
+-- lj_ffh_coroutine_wrap_err, with luaB_auxwrap's close on failure.
+local close_thread<const> = require('coroutine').close
+__ff_coroutine_wrap_err = function(thread)
+	local _<const>, failure<const> = close_thread(thread)
+	raise(failure)
+end
+
 -- The base library (Lua 5.5 §6.1): globals the BIOS defines and never assigns.
 global<const> next, type, setmetatable, getmetatable, rawget, rawset, getglobal, setglobal,
 	select, pcall, xpcall, rawequal, rawlen, assert, tostring, tonumber, pairs, ipairs

@@ -23,6 +23,8 @@ constexpr size_t BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.size();
 // System bank: the coroutine entry follows the FFH_TAILCALL functions.
 inline constexpr size_t FF_COROUTINE_ENTRY = size_t(BuiltinFunctionId::ToString) - size_t(BuiltinFunctionId::Min) + 1;
 
+inline constexpr size_t FF_COROUTINE_WRAP_ERR = FF_COROUTINE_ENTRY + 1;
+
 struct LuaBootPrimitive {
 	std::string_view name;
 	BuiltinFunctionId id;
@@ -43,6 +45,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_xpcall", BuiltinFunctionId::XPCall },
 	{ "__bmsx_coroutine_create", BuiltinFunctionId::CoroutineCreate },
 	{ "__bmsx_coroutine_resume", BuiltinFunctionId::CoroutineResume },
+	{ "__bmsx_coroutine_wrap_aux", BuiltinFunctionId::CoroutineWrapAux },
 	{ "__bmsx_coroutine_yield", BuiltinFunctionId::CoroutineYield },
 	{ "__bmsx_coroutine_status", BuiltinFunctionId::CoroutineStatus },
 	{ "__bmsx_coroutine_running", BuiltinFunctionId::CoroutineRunning },

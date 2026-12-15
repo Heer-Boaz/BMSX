@@ -182,6 +182,8 @@ struct CallResultPlacement {
 	// Fields of a placement word: the selected result count, or an unread
 	// concat prefix's register and length.
 	static constexpr u32 fieldMask = 0x7fffu;
+	// ThreadField::ReturnCount only: the resumer wants no status prefix.
+	static constexpr u32 wrapBit = 1u << 15;
 	constexpr bool isOperator() const { return base >= concatBase; }
 	constexpr bool isConcat() const { return (base & concatBase) != 0; }
 	static constexpr CallResultPlacement concat(int dest, int first, int unread) {
@@ -213,6 +215,10 @@ struct CallResultPlacement {
 	}
 	constexpr u32 countWord() const { return word & ~implicitBit; }
 	constexpr int selected(int available) const { return decodeValueCount(word & fieldMask, available); }
+	constexpr int coroutineSourceCount(int produced) const {
+		const int prefix = (word & wrapBit) ? 0 : 1;
+		return std::clamp(selected(produced + prefix) - prefix, 0, produced);
+	}
 	constexpr int limit() const { return selected(-1); }
 	constexpr bool implicit() const { return (word & implicitBit) != 0u; }
 	// An explicit CALL with an open result count (C == 0): its results are

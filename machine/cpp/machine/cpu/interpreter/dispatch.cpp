@@ -217,7 +217,7 @@ const Value* ScalarWindow::switchThread(ScalarWindow& window, u32 address, Threa
 	} else {
 		const auto result = target.transferResult();
 		if (result.implicit()) return nullptr;
-		end = result.base + result.selected(produced);
+		end = result.base + result.selected(produced - ((result.word & CallResultPlacement::wrapBit) != 0));
 		// coroutine_resume_wrap checks maxstack before moving arguments.
 		if (leaving == ThreadStatus::Normal && end > target.currentFrame->registers.size()) return nullptr;
 	}
@@ -230,7 +230,9 @@ const Value* ScalarWindow::switchThread(ScalarWindow& window, u32 address, Threa
 		// The CALL's destination and result count are invariant under
 		// __call. The supplied count, including any receiver, is live.
 		const u32 word = next[-1];
-		cpu.enterCoroutine(target, {static_cast<i32>(instructionA(word)), instructionC(word)});
+		const auto base = instructionA(word);
+		const bool wrapped = asBuiltinFunctionId(window.regs.get(base)) == BuiltinFunctionId::CoroutineWrapAux;
+		cpu.enterCoroutine(target, {static_cast<i32>(base), instructionC(word) | (wrapped ? CallResultPlacement::wrapBit : 0u)});
 		cpu.enterDetachedFrame(target.entry(), produced, {}, 0u);
 		target.setEntry(valueNil());
 	} else {

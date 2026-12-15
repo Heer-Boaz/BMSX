@@ -4,13 +4,12 @@ local resume<const> = __bmsx_coroutine_resume
 local status<const> = __bmsx_coroutine_status
 local running<const> = __bmsx_coroutine_running
 local close<const> = __bmsx_coroutine_close
-local raise<const> = __bmsx_error
+local wrap_aux<const> = __bmsx_coroutine_wrap_aux
 local select<const> = __bmsx_select
 local frame_scopes<const> = require('debug/frame_scopes')
 
 -- The status primitive preserves the CPU ThreadStatus ordinal, including Failed.
 local status_names<const> = { [0] = 'suspended', 'running', 'normal', 'suspended', 'dead', 'dead' }
-local failed_status<const> = 5
 
 local coroutine<const> = {
 	create = create,
@@ -34,18 +33,8 @@ local close_thread<const> = function(...)
 end
 coroutine.close = close_thread
 
-local unwrap<const> = function(thread, ok, ...)
-	if not ok then
-		if status(thread) == failed_status then
-			local _<const>, failure<const> = close_thread(thread)
-			raise(failure)
-		end
-		raise((...))
-	end
-	return ...
-end
 function coroutine.wrap(fn)
 	local thread<const> = create(fn)
-	return function(...) return unwrap(thread, resume(thread, ...)) end
+	return function(...) return wrap_aux(thread, ...) end
 end
 return coroutine

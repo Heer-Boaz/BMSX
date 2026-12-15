@@ -309,6 +309,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			throw LuaThrownValueError(args[0]);
 		case BuiltinFunctionId::CoroutineClose:
 		case BuiltinFunctionId::CoroutineResume:
+		case BuiltinFunctionId::CoroutineWrapAux:
 		case BuiltinFunctionId::CoroutineYield:
 		case BuiltinFunctionId::StringByte:
 		case BuiltinFunctionId::PCall:

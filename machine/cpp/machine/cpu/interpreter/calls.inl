@@ -234,7 +234,7 @@ inline int returnSourceCount(CallFrame& frame, int produced, u32 flags) {
 	const u32 resumer = thread.resumer();
 	if (resumer == 0u) return produced;
 	const CallResultPlacement result{0, ThreadRecord::read(*frame.controlMemory, resumer, ThreadField::ReturnCount)};
-	return std::clamp(result.selected(produced + 1) - 1, 0, produced);
+	return result.coroutineSourceCount(produced);
 }
 
 BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int count, u32 flags) {
@@ -286,7 +286,7 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 	if (resumer != 0u) {
 		Thread* thread = m_activeThread;
 		const CallResultPlacement result{0, ThreadRecord::read(m_memory, resumer, ThreadField::ReturnCount)};
-		const int copied = std::clamp(result.selected(count + 1) - 1, 0, count);
+		const int copied = result.coroutineSourceCount(count);
 		thread->setStatus(ThreadStatus::Dead);
 		returnToResumer({&frame, nullptr, a, copied}, true);
 		thread->setStackTop(0);

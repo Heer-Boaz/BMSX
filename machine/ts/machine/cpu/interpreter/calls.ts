@@ -8,7 +8,7 @@ import { type CPU, RunSignal } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import {
 	FRAME_TYPE_MASK, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_TAG_MASK, ProtectedCallKind,
-	ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, CALL_RESULT_IMPLICIT,
+	ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, CALL_RESULT_IMPLICIT, COROUTINE_WRAP,
 	frameLinkWord, frameVarargWord, selectedCallResultCount, type CallFrame,
 } from '../frames/call_state';
 import * as Closure from '../frames/closure';
@@ -287,7 +287,8 @@ function returnSourceCount(cpu: CPU, frame: CallFrame, produced: number): number
 	const resumer = thread.resumer;
 	if (resumer === 0) return produced;
 	const wanted = cpu.memory.readRamRecordWord(resumer + ThreadField.ReturnCount);
-	return Math.max(0, Math.min(produced, selectedCallResultCount(wanted, produced + 1) - 1));
+	const prefix = (wanted & COROUTINE_WRAP) ? 0 : 1;
+	return Math.max(0, Math.min(produced, selectedCallResultCount(wanted, produced + prefix) - prefix));
 }
 
 export function executeVararg(cpu: CPU, frame: CallFrame, a: number, b: number): void {

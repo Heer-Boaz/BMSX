@@ -597,7 +597,21 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	resumeFrameBank();
 	resumer->setStatus(ThreadStatus::Running);
 	CallFrame& caller = *resumer->currentFrame;
-	const auto result = resumer->transferResult();
+	auto result = resumer->transferResult();
+	if (result.word & CallResultPlacement::wrapBit) {
+		thread->setResumer(0u);
+		result.word &= ~CallResultPlacement::wrapBit;
+		if (!succeeded) {
+			if (thread->status() != ThreadStatus::Failed) throw LuaThrownValueError(thread->error());
+			const Value co = valueThread(thread->address);
+			pushFrame(m_systemGlobalBank.values().get(FF_COROUTINE_WRAP_ERR), BuiltinArgsView(&co, 1), CallResultPlacement::discard());
+		} else if (source.frame) {
+			writeReturnValuesFromRegisters(caller, result, *source.frame, source.base, source.count);
+		} else {
+			writeReturnValues(caller, result, source.values());
+		}
+		return;
+	}
 	if (result.isProtected()) {
 		// vm_returnp follows coroutine_resume_wrap: the resume status
 		// is the first result of the protected function, not its success.
@@ -652,13 +666,15 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	if (closing && status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const bool exceptionActive = !closing && ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION);
 	if (!closing && (exceptionActive || (status != ThreadStatus::New && status != ThreadStatus::Suspended))) {
-		const std::array out{valueBool(false),
-			valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended))};
+		const auto message = valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended));
+		if (id == BuiltinFunctionId::CoroutineWrapAux) throw LuaThrownValueError(message);
+		const std::array out{valueBool(false), message};
 		if (result.isProtected()) finishProtectedCall(result.base, {nullptr, out.data(), 0, 2}, true);
 		else writeReturnValues(caller, result, BuiltinArgsView(out.data(), out.size()));
 		return;
 	}
 	Thread* target = &bindThread(targetAddress);
+	if (id == BuiltinFunctionId::CoroutineWrapAux) result.word |= CallResultPlacement::wrapBit;
 	enterCoroutine(*target, result);
 	if (closing) {
 		resumeFrameBank();
@@ -723,7 +739,8 @@ static constexpr bool protectedBuiltin(BuiltinFunctionId id) {
 }
 
 static constexpr bool coroutineTransfer(BuiltinFunctionId id) {
-	return id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose;
+	return id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineWrapAux
+		|| id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose;
 }
 
 int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {

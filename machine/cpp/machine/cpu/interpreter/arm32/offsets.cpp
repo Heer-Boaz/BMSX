@@ -184,6 +184,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(thread_resumer, static_cast<u32>(ThreadField::Resumer));
 	EQU(thread_result, static_cast<u32>(ThreadField::CallBase));
 	static_assert(u32(ThreadField::ReturnCount) == u32(ThreadField::CallBase) + 4);
+	EQU(co_wrap, CallResultPlacement::wrapBit);
 	EQU(co_dead, static_cast<u32>(ThreadStatus::Dead));
 	EQU(co_running, static_cast<u32>(ThreadStatus::Running));
 	EQU(co_normal, static_cast<u32>(ThreadStatus::Normal));
