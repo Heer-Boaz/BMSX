@@ -236,7 +236,9 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   de bevestiging en de vlag. `content/selection_cursor.lua` zet de
   bursttabellen bij het laden om in eventsporen. Een vonk kan doorlopen
   nadat de volgende is begonnen; daarvoor heeft elke poort twee vaste
-  plaatsen. De keuze gaat vóór het sluiten van de scène over naar de beker.
+  plaatsen. De kast gebruikt voor beide zooms, de verschuiving en de pauze
+  één `selection_board`. Op `member_burst` start het selectiestation de vonk en kiest
+  de AEM het geluid. De keuze gaat vóór het sluiten van de scène over naar de beker.
   `tests/selection_assert.lua` controleert onder meer overlappende vonken
   en het onderscheid tussen een stilstaande en een vrijgegeven vlagcursor.
 
@@ -269,6 +271,22 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   `tests/penalties_assert.lua` vergelijkt de twee openingen en de reeks;
   `tests/discipline_assert.lua` toetst de terugkeer na een treffer en een
   misser. `tests/two_ports_assert.lua` wisselt de richting rond balcontact.
+* **Doorgaan na het eindsignaal:** `offer_referee` speelt achtereenvolgens
+  de opkomst, de wachtlus en het gekozen antwoord. De FSM laat de wachtlus
+  doorlopen terwijl `offer_menu` onafhankelijk het horloge toont, het menu
+  uitklapt, op een keuze wacht en de andere optie dichtklapt. De tekenroutine
+  leest de schaal van beide regels; ze berekent geen timing uit de leeftijd
+  van de scène. De betaling, het versnellen van het horloge per knopdruk en
+  het recht op verlenging blijven spelregels in `game/continue_offer.lua`.
+  De AEM reageert op de aanvaarding en op het fluitje 140 beurten later.
+* **Tegenstanderloting:** de twee beurten per vlag volgen de zichtbare
+  aftelklok. Alleen deelnemende spelers kunnen de loting stoppen. De
+  bewegingen delen één `opponent_board`. Pas na het remmen bepaalt de
+  toevalstrekking hoe lang het bord uitloopt (8, 24, 40 of 56 beurten).
+  De laatste stap valt op het eerste beeld van de onthulling. Bij
+  `opponent_chosen` legt de FSM de tegenstander vast en laat de AEM de
+  muziek uitklinken. `tests/cup_assert.lua` controleert zowel de vlag als
+  de één beurt achterlopende markering en alle zes rondeovergangen.
 * **Behoud de volgorde op het veld.** Eerdere spelers publiceren hun
   positie voor latere spelers. Een speciaal schot kan de beurt afbreken.
   Laat daarom de wedstrijd de objecten aanroepen. Bij de veldspelers
@@ -277,7 +295,7 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   toe. Laat ook balvlucht, keeperbereik en contactberekening rekenwerk;
   hun uitkomst kan wel een FSM-transitie of een ActionEffect starten.
 * **Andere klokken:** houd de vooruit geplande audionoten in de
-  sampleklok van `game/music_player.lua`. Laat de renderer de veldprojectie
+  sampleklok van `cartlib/audio/player.lua`. Laat de renderer de veldprojectie
   en tekenvolgorde bepalen. Geen van beide hoort op een spel-Timeline.
 
 ## Waar komen beslissingen te liggen?
@@ -474,6 +492,25 @@ op kracht 18 in plaats van 108. Er is geen vertraging aan de cart toegevoegd
 om die oude hosttiming te reproduceren.
 
 ## Regressie en kosten
+
+Controle van de selectie, vervolgkeuze en loting, 15 december 2026:
+
+* Cartstand `399377632`: 211 gastgevallen in 45 bestanden geslaagd. De
+  native bekerproef met de ongewijzigde knopreeks doorloopt 85.819 beurten
+  en zeven zeges, keert terug naar het titelscherm en behoudt alle tussencontroles en
+  eindwaarde 1231125166.
+* De korte P2-replay gaf met beide corestanden (`399377632` en na de
+  ARM-integratie `6430b3cb2`) op x86-64 en Mini ARMhf onder QEMU Cortex-A7
+  dezelfde 24 beelden en 14.177.379 stereoframes. De gewone WSL-host met
+  de software-renderer bevestigde alle 24 RGB-beelden en de volledige PCM.
+  Hash van de 48-kHz-PCM:
+  `b4eae7d4e336d316f043c9884c0ee585f4d8cfaec3d60094abdba51045f57d57`.
+  Dit meet geen frametijden op een fysieke Mini.
+* Vergelijking met `720338ca2` (nieuwe atlasindeling, vóór de omzetting van
+  de drie menu's), met dezelfde knoppen: alle 24 XRGB-beelden bytegelijk.
+  De PCM verschilt. In niet-stille vensters van een halve seconde lag de
+  beste stereo-uitlijning tijdens de selectie 26–27 samples later, bij
+  doorgaan 26–30 en tijdens de strafschoppen 26–27. Dit is geen luisterproef.
 
 Controle na de strafschopmigratie, 15 december 2026:
 
