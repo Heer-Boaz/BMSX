@@ -206,8 +206,8 @@ local tackle<const> = function(challenger,x,y)
 		challenger.state_machines:dispatch('slide')
 		return false
 	end
-	local opponent<const> = challenger.mark
-	local relative_heading<const> = (geo.polar(x-opponent.x,y-opponent.y)-opponent.facing+16)&0xe0
+	local mx<const>,my<const>,facing<const> = relations.mark_pose(challenger)
+	local relative_heading<const> = (geo.polar(x-mx,y-my)-facing+16)&0xe0
 	local dx<const>,dy<const> = geo.vector(challenger.target,48)
 	challenger.leap_dx,challenger.leap_dy=dx//0x20000,dy//0x20000
 	challenger.pursuing=false

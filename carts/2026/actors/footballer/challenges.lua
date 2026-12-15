@@ -2,7 +2,7 @@ local pose<const> = require('actors/footballer/contact_pose')
 local cues<const> = require('audio/field_cues')
 local ball_flags<const> = require('rules/ball_flags')
 local field_kit<const> = require('content/footballer_poses')
-local committed<const> = require('game/relations').committed
+local relations<const> = require('game/relations')
 local contact<const> = require('rules/contact')
 local sound<const> = require('game/sound')
 local stands<const> = require('game/stands')
@@ -25,7 +25,6 @@ local pivot<const> = function(player, before, heel)
 end
 
 local carry<const> = function(match,challenger,x,y,before)
-	local mark<const> = challenger.mark
 	challenger.x,challenger.y=x,y
 	local delta<const> = (before-challenger.target+16)&0xe0
 	if (challenger.mark_dist~0x80000000)>=(0x40000~0x80000000) and delta>32 and delta<224 then
@@ -34,8 +33,10 @@ local carry<const> = function(match,challenger,x,y,before)
 		pivot(challenger,before,delta==128)
 		return
 	end
-	if (challenger.mark_dist~0x80000000)<(0x40000~0x80000000) and (x>mark.x)==(challenger.side==0) then
-		local aim<const> = geo.polar(mark.x-x,mark.y-y)
+	if (challenger.mark_dist~0x80000000)<(0x40000~0x80000000) then
+		local mx<const>,my<const> = relations.mark_pose(challenger)
+		if (x>mx)~=(challenger.side==0) then goto normal end
+		local aim<const> = geo.polar(mx-x,my-y)
 		if (challenger.mark_dist~0x80000000)<(0x9000~0x80000000) then
 			challenger.stride=0x1c1
 			challenger.side_gait=challenger.side_gait+1
@@ -48,22 +49,27 @@ local carry<const> = function(match,challenger,x,y,before)
 			return
 		end
 	end
+	::normal::
 	match.ball.radius,match.ball.inner=0xe0,0x58
 end
 
 -- a494 / aa2c: the chaser continues his old step, then turns directly
 -- towards the marked carrier. This new heading steers the *next* step.
-local shadow<const> = function(challenger,x,y)
-	challenger.x,challenger.y=x,y
-	if (challenger.mark_dist~0x80000000)>=(0x40000~0x80000000) or not challenger.mark.has_ball then return end
-	local other<const> = challenger.mark
-	if ((other.facing+16)~(challenger.facing+16))&0xe0==0 then return end
-	local h<const> = geo.polar(other.x-x,other.y-y)
+local face_mark<const> = function(challenger,x,y)
+	local h<const> = geo.polar(x-challenger.x,y-challenger.y)
 	if ((h-challenger.target+32)&0xc0)~=128 then
 		challenger.facing,challenger.target=h,h;challenger.stride=field_kit.ready
 	elseif challenger.facing~=challenger.target then
 		challenger.state_machines:dispatch('look_back')
 	end
+end
+
+local shadow<const> = function(challenger,x,y)
+	challenger.x,challenger.y=x,y
+	if (challenger.mark_dist~0x80000000)>=(0x40000~0x80000000) or not challenger.mark.has_ball then return end
+	local other<const> = challenger.mark
+	if ((other.facing+16)~(challenger.facing+16))&0xe0==0 then return end
+	face_mark(challenger,other.x,other.y)
 end
 
 -- B352 issues the first slide sample and moves the feet immediately.
@@ -87,7 +93,7 @@ end
 -- carrier can lose possession, even if another player is closer.
 local tackle<const> = function(self,match)
 	local other<const> = match.owner
-	if not other or not other.has_ball or other.side==self.side or other.is_goalkeeper or committed(other) then return end
+	if not other or not other.has_ball or other.side==self.side or other.is_goalkeeper or relations.committed(other) then return end
 	local dx<const>,dy<const> = geo.vector(self.facing,64)
 	if ((self.x+dx//0x20000-other.x+128)&65535)>=256 or ((self.y+dy//0x20000-other.y+128)&65535)>=256 then return end
 	reaction.hit(other,self,self.captain and (contact.keep_facing|contact.captain_sweep) or contact.knockdown)
@@ -135,4 +141,4 @@ local states<const> = function()
 	}
 end
 
-return { pivot = pivot, carry = carry, shadow = shadow, states = states }
+return { pivot = pivot, carry = carry, shadow = shadow, face_mark = face_mark, states = states }

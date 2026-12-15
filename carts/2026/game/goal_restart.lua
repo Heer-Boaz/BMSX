@@ -2,20 +2,21 @@ local clock<const> = require('cartlib/clock')
 local geo<const> = require('game/geometry')
 local camera<const> = require('video/camera')
 local goal_camera<const> = require('video/goal_camera')
+local positioning<const> = require('actors/footballer/positioning')
 local relations<const> = require('game/relations')
 local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
 
 local ready<const> = function(match,footballer,pending)
 	footballer.moving=false;footballer.stride=0;footballer.overlay=0
-	local heading<const>,distance<const> = geo.polar(match.ball.x//65536-footballer.x,match.ball.y//65536-footballer.y)
 	if pending and not footballer.control then
-		-- 2e346 -> 2e712: a CPU field task already waiting at the
-		-- whistle faces the nearest octant, NOT the joystick's 8-way step.
-		relations.scan(match,footballer,footballer.x,footballer.y)
-		footballer.target=(heading+16)&0xe0;footballer:turn_toward(footballer.target);footballer.last_face=footballer.facing
-		footballer.idle=0;if distance<=0x400 then footballer:set_ready_stance() end
-	else footballer.target=heading;footballer:turn_toward(heading);footballer:set_ready_stance() end
+		-- 2e346 -> 2e712 reads the last published bearing, before ball travel.
+		footballer.idle=0
+		positioning.stand(footballer)
+	else
+		local heading<const> = geo.polar(match.ball.x//65536-footballer.x,match.ball.y//65536-footballer.y)
+		footballer.target=heading;footballer:turn_toward(heading);footballer:set_ready_stance()
+	end
 	footballer:publish_pose()
 end
 
@@ -46,6 +47,8 @@ local advance<const> = function(match)
 			else footballer.state_machines:dispatch('perform') end
 		elseif part and part.director.active_frame_work then
 			part.director:update()
+			-- 174d0 -> 9d9e: the field task resumes before the next yield.
+			if not part.director.active_frame_work then ready(match,footballer,pending) end
 		else
 			local moving<const> = footballer:resume_action()
 			if footballer==owner then busy=moving end
@@ -55,6 +58,7 @@ local advance<const> = function(match)
 		::next_slot::
 	end
 	goal_camera.after_field(match)
+	if pending then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
 	if not celebration.pan then
 		ball.parked=false
 		if not celebration.spotted then ball:advance(match.tick+match.field_clock);match.net:advance(ball) end

@@ -80,4 +80,11 @@ local scan<const> = function(match,footballer,x,y)
 		if (d~0x80000000)<(footballer.mark_dist~0x80000000) then footballer.mark_dist,footballer.mark=d,other end
 	end
 end
-return {rank=rank,backup=backup,scan=scan,committed=committed,available=available,opponent_at=opponent_at}
+-- 2eea0 can leave the live ball as the mark until the next scan
+-- publishes an opponent. Contacts use field coordinates for either.
+local mark_pose<const> = function(player)
+	local mark<const> = player.mark
+	if mark==player.scene.members.match.ball then return mark.x//65536,mark.y//65536,mark.heading end
+	return mark.x,mark.y,mark.facing
+end
+return {mark_pose=mark_pose,rank=rank,backup=backup,scan=scan,committed=committed,available=available,opponent_at=opponent_at}

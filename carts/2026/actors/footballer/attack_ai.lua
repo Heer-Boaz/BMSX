@@ -120,6 +120,8 @@ local decide<const> = function(match, striker, tick)
 			return true
 		end
 	end
+	-- 2ea5e: retain the incoming direction through the passing pivot.
+	striker.last_face = striker.target
 	striker.last_receiver = receiver.role
 	pass(match, striker, tick, (receiver.bearing + 0x90) & 0xe0, math.max(0x600, math.min(0x1400, receiver.distance * 2)))
 	return true

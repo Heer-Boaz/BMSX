@@ -83,7 +83,11 @@ local register<const> = function()
 				exiting_state = pose.clear,
 				states = {
 					trap = {
-						timelines = { kick_pose = { def = clips.trap, on_finished = '/ready' } },
+						timelines = { kick_pose = { def = clips.trap, on_finished = function(self)
+							-- 9ebe -> 2e252: the CPU starts a new run after the trap.
+							if not self.control then self:reset_turn() end
+							return '/ready'
+						end } },
 					},
 					pass = {
 						timelines = { kick_pose = { def = clips.pass, on_finished = '/ready' } },

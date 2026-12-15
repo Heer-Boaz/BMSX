@@ -1,6 +1,5 @@
 local library<const> = require('cartlib/fsm/library')
 local flags<const> = require('rules/ball_flags')
-local kit<const> = require('content/footballer_poses')
 local geo<const> = require('game/geometry')
 local scan<const> = require('game/relations').scan
 local challenge<const> = require('actors/footballer/challenges')
@@ -113,12 +112,9 @@ local screen_goal<const> = function(self)
 		challenge.shadow(self, x, y)
 	else
 		self.x, self.y = x, y
-		local facing<const> = geo.polar(bx - x, by - y)
-		if ((facing - self.target + 32) & 0xc0) ~= 128 then
-			self.facing, self.target, self.stride = facing, facing, kit.ready
-		elseif self.facing ~= self.target then
-			self.state_machines:dispatch('look_back')
-		end
+		-- 2eea0 replaces the current mark, not the sweep in progress.
+		self.mark = ball
+		challenge.face_mark(self, bx, by)
 	end
 end
 

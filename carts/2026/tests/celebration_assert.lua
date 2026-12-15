@@ -1,3 +1,4 @@
+local relations<const> = require('game/relations')
 local rom<const> = require('bmsx/assets')
 local assign<const> = require('game/controls').assign
 local field_entry<const> = require('tests/field_entry').players
@@ -74,17 +75,19 @@ local compare<const> = function(t,f,kind,prior)
 	if kind==1 then s.seconds=30 end
 	local seconds<const> = s.seconds
 	score.award(m,kind==f.kind and f.goal or kind-2)
+	for i=1,22 do
+		local a<const>,r<const> = m.players[i],f.actors[i]
+		a.x,a.y,a.facing=r[1],r[2],r[3];a.approach=false
+	end
 	for i=f.goal+1,f.start-1 do
+		-- At handoff the players still see the previous ball publication.
+		if i==f.start-1 then relations.rank(m,m.ranks,b.x//65536,b.y//65536,true) end
 		b:advance(i);m.net:advance(b);m.state_machines:update_clock(clock.gameplay)
 	end
 	assert(m:has_tag('scorer_released') and not m.restart.active)
 	local k<const> = f.camera
 	c.subject=b;m.scroll_x,m.scroll_y=k[1],k[2]
 	c.x,c.y,c.heading,c.lead,c.delay,c.last_dx,c.last_dy=k[3],k[4],k[5],k[6],k[7],k[8],k[9]
-	for i=1,22 do
-		local a<const>,r<const> = m.players[i],f.actors[i]
-		a.x,a.y,a.facing=r[1],r[2],r[3];a.approach=false
-	end
 	-- Both captures have one visible trio. The first substitute is
 	-- mid-exercise (eight turns left in pose 2 or one left in pose 1).
 	local seats<const> = f.bench

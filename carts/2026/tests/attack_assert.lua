@@ -55,7 +55,7 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hb==f[8],'attack: ball '..hb)
 	assert(hp==poses,'attacking composites '..hp)
 end
-return {kind='unit',phase_cycles={french_attack_before_and_after_goal=508032000},tests={
+return {kind='unit',phase_cycles={french_attack_before_and_after_goal=550368000},tests={
 	-- CF10 -> A66A / A69E: a physical A + left in open play, then
 	-- observe the four composite bases and the first free actor tick.
 	human_shot_releases_actor=function()
@@ -201,6 +201,8 @@ return {kind='unit',phase_cycles={french_attack_before_and_after_goal=508032000}
 		assert(resting.x>x,'defender rejoins play after catching his breath')
 		for tick=9883,9949 do match.advance(m,0) end
 		assert(m.players[11].has_ball,'USA keeper saves the next French shot')
+		for tick=9950,10475 do match.advance(m,0) end
+		assert(m.result and m.score.goals[0]==0 and m.score.goals[1]==1,"France wins 1-0 at full time")
 	end,
 	pass_into_the_box=function()
 		compare(0xbc0,0xbca,{11,0x1246,0xb27,0,0,0x36,14,0xbf,0x776,0x8ca8,5,0x17e8,0xce8},
