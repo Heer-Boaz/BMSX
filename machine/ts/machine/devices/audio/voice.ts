@@ -145,14 +145,22 @@ export function sampleVoice(v: ApuVoiceState, source: ApuSource, low: number, hi
 	return interpolateVoice(x, y, f);
 }
 
-export function configureFade(v: ApuVoiceState, length: number): void {
+// FADE stops at zero. RAMP holds GAIN_TARGET, including a silent target.
+// Both use the same divider and error accumulator. The distance between
+// two signed gain words needs all 32 unsigned bits.
+export function configureFade(v: ApuVoiceState, length: number, toTarget: boolean): void {
 	v.fadeLeft = length;
 	v.fadeLength = length;
-	if (length !== 0) {
-		v.fadeStep = Math.trunc(v.gain / length);
-		v.fadeRest = v.gain % length;
-		v.fadeError = length - 1;
+	v.fadeToTarget = toTarget;
+	const target = toTarget ? toSignedWord(v.words[v.bank + 18]) : 0;
+	if (length === 0) {
+		v.gain = target;
+		return;
 	}
+	const distance = Math.abs(target - v.gain);
+	v.fadeStep = Math.trunc(distance / length);
+	v.fadeRest = distance % length;
+	v.fadeError = length - 1;
 }
 
 export function advanceEnvelope(v: ApuVoiceState): void {
@@ -168,11 +176,16 @@ export function advanceEnvelope(v: ApuVoiceState): void {
 
 export function advanceGain(v: ApuVoiceState): boolean {
 	if (v.fadeLeft !== 0) {
-		if (--v.fadeLeft === 0) return false;
-		const error = v.fadeError + Math.abs(v.fadeRest);
+		const target = v.fadeToTarget ? toSignedWord(v.words[v.bank + 18]) : 0;
+		if (--v.fadeLeft === 0) {
+			v.gain = target;
+			return v.fadeToTarget;
+		}
+		const error = v.fadeError + v.fadeRest;
 		const carry = error >= v.fadeLength;
 		v.fadeError = carry ? error - v.fadeLength : error;
-		v.gain = wrapI32(v.gain - v.fadeStep - (carry ? (v.fadeRest < 0 ? -1 : 1) : 0));
+		const step = v.fadeStep + (carry ? 1 : 0);
+		v.gain = wrapI32(v.gain + (v.gain < target ? step : -step));
 	} else {
 		const slew = v.words[v.bank + 8] >>> 16;
 		if (slew !== 0) v.gain += clamp((toSignedWord(v.words[v.bank + 18])) - v.gain, -slew, slew);

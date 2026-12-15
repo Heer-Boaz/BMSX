@@ -213,6 +213,33 @@ void mixerGrantBoundaries() {
 	}
 }
 
+void gainRampBlockWidth() {
+	AudioHarness single, batch;
+	for (auto* h : {&single, &batch}) {
+		// Held PCM value -32768. The first block starts within the narrow
+		// mix bound but crosses it as the ramp rises.
+		h->systemRom[0] = 0;
+		h->systemRom[1] = 0x80;
+		command(*h, 0, 0x83000000);
+		command(*h, 1, 2);
+		command(*h, 10, 0x40004000);
+		command(*h, 13, 32768);
+		command(*h, 18, 131072);
+		command(*h, 20, 128);
+		command(*h, 0x8000, 1);
+		command(*h, 0x8008, 1);
+	}
+	for (i64 n = 1; n <= 130; ++n) edge(single, n);
+	edge(batch, 130);
+	for (int n = 0; n < 129; ++n) {
+		const auto frame = single.output.outputRing.readFramePacked();
+		require(frame == batch.output.outputRing.readFramePacked(), "growing gain must not overflow a narrow block");
+		if (n >= 4) require(frame == 0x80008000u, "negative saturation through the end of the ramp");
+	}
+	const auto s = batch.audio.captureState();
+	require(s.active == 1 && s.voices[0].gain == 131072 && !s.voices[0].fadeLeft, "ramp holds its target");
+}
+
 void fifoBoundaries() {
 	AudioHarness h;
 	for (u32 i = 0; i < 257; ++i) command(h, 0xc000, i);
@@ -530,6 +557,7 @@ int main() {
 	publicationAndReplay();
 	endInterruptAfterSustain();
 	mixerGrantBoundaries();
+	gainRampBlockWidth();
 	fifoBoundaries();
 	voiceCommandPublication();
 	transferPublication();

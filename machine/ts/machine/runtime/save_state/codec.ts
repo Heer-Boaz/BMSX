@@ -826,8 +826,9 @@ function writeApuVoiceState(writer: BinarySink, state: ApuVoiceState): void {
 	writer.u32(state.exitLoop);
 	writer.u32(state.fadeLength);
 	writer.u32(state.fadeLeft);
-	writer.i32(state.fadeStep);
-	writer.i32(state.fadeRest);
+	writer.bool(state.fadeToTarget);
+	writer.u32(state.fadeStep);
+	writer.u32(state.fadeRest);
 	writer.u32(state.fadeError);
 	writer.i32(state.z1);
 	writer.i32(state.z2);
@@ -855,8 +856,9 @@ function readApuVoiceState(reader: BinaryReader): ApuVoiceState {
 		exitLoop: reader.u32(),
 		fadeLength: reader.u32(),
 		fadeLeft: reader.u32(),
-		fadeStep: reader.i32(),
-		fadeRest: reader.i32(),
+		fadeToTarget: reader.bool(),
+		fadeStep: reader.u32(),
+		fadeRest: reader.u32(),
 		fadeError: reader.u32(),
 		z1: reader.i32(),
 		z2: reader.i32(),

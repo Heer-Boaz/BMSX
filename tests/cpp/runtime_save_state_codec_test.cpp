@@ -30,6 +30,9 @@ int main() {
 	state.ram.assign(PSX_MACHINE_SPEC.ramBytes, 0x5a);
 	machine.gxGpu.vramBytes.assign(PSX_MACHINE_SPEC.gxGpuVramBytes, 0x7b);
 	machine.audio.sampleRam.assign(APU_SAMPLE_RAM_BYTES, 0x8c);
+	machine.audio.voices[31].fadeToTarget = true;
+	machine.audio.voices[31].fadeLength = machine.audio.voices[31].fadeLeft = 0xffffffffu;
+	machine.audio.voices[31].fadeRest = 0xfffffffeu;
 	machine.gxGpu.commandBuffer.readbackPixelBytes.assign(2 * 1024 * 1024, 0x9d);
 	machine.cartridge.card = CartridgeCardState{std::vector<u8>{}, CartridgeMailboxState{}};
 	auto& xform = machine.geometry.xform;
@@ -83,6 +86,8 @@ int main() {
 	require(encodeRuntimeSaveState(state, std::span<u8>(output).subspan(1, expected.size() - 1)) == 0, "undersized output is not admitted");
 	require(std::ranges::all_of(output, [](u8 value) { return value == 0xa5; }), "capacity admission happens before any output writes");
 	const auto decoded = decodeRuntimeSaveState(expected, state.ram.size(), machine.gxGpu.vramBytes.size());
+	const auto& voice = decoded.machineState.machine.audio.voices[31];
+	require(voice.fadeToTarget && voice.fadeRest == 0xfffffffeu, "gain ramp mode and unsigned residual survive restore");
 	require(encodeRuntimeSaveState(decoded) == expected, "every stored bit round-trips through typed state");
 	require(decoded.machineState.machine.cartridge.card->ram.has_value(), "empty cartridge RAM remains present");
 	machine.cartridge.card.reset();

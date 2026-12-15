@@ -306,6 +306,90 @@ put(0x8004, 1)
 apu[0] = start + 8
 put(0x8005, 1)`, [4096,4096,4096,4096,0,0,0,0,2730,1365,0].flatMap(x => [x, x]));
 
+test('a quarter-second crossfade reaches both endpoints without further CPU writes', () => {
+	const { outcome: ended, sounds } = soundOutcome('crossfade', setup + `
+rodata wave: i16[2] = {4096,4096}
+local ack<const>: *word = 0x08000004
+local mask<const>: *word = 0x08000008
+function irq(flags)
+	apu[9] = 16
+	*ack = flags
+end
+local start<const> = apu[56] + 64
+apu[0] = start
+for slot = 0, 1 do
+	local d<const> = slot << 5
+	put(d, 0x83000000 | wave)
+	put(d + 1, 2)
+	put(d + 9, slot == 0 and 4096 or 0)
+	put(d + 10, slot == 0 and 0x4000 or 0x40000000)
+	put(d + 13, 0x8000)
+	put(d + 18, 4096)
+	put(d + 19, 44100)
+	put(d + 20, 11025)
+end
+put(0x8000, 1)
+apu[0] = start + 16
+put(0x8007, 1)
+put(0x8000, 2)
+put(0x8008, 2)
+apu[12] = start + 16 + 11025 + 8
+apu[10] = 16
+*mask = 0x20
+halt_until_irq
+return apu[13], apu[15], apu[22] - start, apu[25], apu[26]`);
+	assert.deepEqual(ended, { values: [2, 1, 11040, 0, 0] });
+	for (const pcm of sounds) {
+		const first = pcm.findIndex(x => x !== 0);
+		assert.ok(first >= 0);
+		const start = first + 2 * 16;
+		for (let i = 0; i <= 11025; ++i) {
+			const incoming = Math.trunc((i * 4096 + 11024) / 11025);
+			assert.equal(pcm[start + 2 * i], 4096 - incoming);
+			assert.equal(pcm[start + 2 * i + 1], incoming);
+		}
+	}
+});
+
+vector('RAMP retargets the remaining samples, holds silence and resumes from it', held + `
+put(18, 0)
+put(20, 4)
+put(0x8008, 1)
+apu[0] = start + 5
+put(18, -2048)
+apu[0] = start + 8
+put(18, 0)
+put(20, 0)
+put(0x8008, 1)
+apu[0] = start + 10
+put(18, 1024)
+put(20, 2)
+put(0x8008, 1)`, [4096,4096,4096,4096,3072,2048,0,-2048,0,0,0,512,1024,1024].flatMap(x => [x, x]));
+
+vector('RAMP freezes on pause and does not displace a simultaneous stop fade', held + `
+put(18, 8192)
+put(20, 4)
+put(0x8008, 1)
+put(0x8004, 1)
+apu[0] = start + 5
+put(0x8005, 1)
+apu[0] = start + 7
+put(20, 2)
+put(0x8008, 1)
+put(0x8007, 1)`, [4096,4096,4096,0,0,4096,5120,6144,3072,0].flatMap(x => [x, x]));
+
+vector('RAMP spans the full signed gain range and ON cancels the previous ramp', held + `
+put(9, 0x80000000)
+put(18, 0x7fffffff)
+put(20, 2)
+put(0x8008, 1)
+apu[0] = start + 6
+put(18, 0)
+put(0x8008, 1)
+apu[0] = start + 7
+put(9, 42)
+put(0x8000, 1)`, [4096,4096,4096,-32768,0,32767,32767,42,42,42].flatMap(x => [x, x]));
+
 test('multi-wrap MARK and low-water crossing are published independently of END', () => {
 	assert.deepEqual(outcome('mark', setup + `
 local start<const> = apu[56] + 20
@@ -405,7 +489,7 @@ test('block and individual edges agree on fractional BADP, PCM, feedback, fading
 			v.stage = 3;
 			v.level = 8388608;
 			v.gain = i ? 512 : -0x80000000;
-			if (i) configureFade(v, 77);
+			if (i) configureFade(v, 77, false);
 			v.position = 2048;
 			v.step = i ? 0x13013 : step;
 		}

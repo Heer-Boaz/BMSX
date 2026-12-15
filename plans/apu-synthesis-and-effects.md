@@ -28,14 +28,7 @@ Lokaal begonnen bij [DuckStation `spu.cpp`](https://github.com/stenzek/duckstati
 
 ## 3. Gastsoftware, routes en eigendom
 
-[AEM](../cartlib/aem.lua) beslist over prioriteit, opvolging, fades, pauze en callbacks. De vier bestaande routes zijn een keuze van de bibliotheek, geen hardwarelimiet:
-
-| Route | Mono of links | Rechts |
-|---|---:|---:|
-| 0 sfx | 0 | 4 |
-| 1 music_a | 8 | 12 |
-| 2 music_b | 16 | 20 |
-| 3 ui | 24 | 28 |
+[AEM](../cartlib/aem.lua) beslist over prioriteit, opvolging, fades, pauze en callbacks. De vier bestaande routes gebruiken in [cartlib/apu](../cartlib/apu.lua) elk de stemmen 2r en 2r+1. Dit is een keuze van de bibliotheek, geen hardwarelimiet.
 
 `apu.play_record` wisselt per route van parameterbank en zet beide kanalen met één masker aan. Mono stuurt beide uitgangen en stopt de tweede oscillator. De eerste oscillator levert het einde van de route. De AEM-handler leest het eindmasker en de tags vóór het wissen; alleen het einde van de actuele generatie van een bezette route mag de callback uitvoeren. Pauze bevriest de cursors. AEM kan de intro afspelen of op L starten; `offset` en `offsetRange` zijn verwijderd. Rechtstreeks programmeren van START en SEEK blijft mogelijk.
 
@@ -122,7 +115,9 @@ Bestaande externe FAULT_CODE/DETAIL/ACK op `08010218/21c/220` blijven de devicef
 
 `DEST[15:14]` kiest 0=slotbank, 1=globaal, 2=actie, 3=geen strobe. Bij slotbank: slot [9:5], bank [10], woord [4:0]; bij globaal of actie: index [5:0]. Globale waarden en actieve én inactieve slotbanken zijn uitsluitend via deze getimede writes programmeerbaar. Twee fysieke parameterbanken per slot; er is maar één lopende cursor, EG en filtergeschiedenis.
 
-Actie-index 0/1 = ON uit bank 0/1, 2 OFF, 3 KILL, 4 PAUSE, 5 RESUME, 6 SEEK, 7 FADE. DATA is telkens een 32-bit slotmasker. Per edge eerst alle registerwrites in rijvolgorde (laatste op hetzelfde woord wint), actiemaskers OR'en. Daarna één actie per slot, prioriteit KILL > ON1 > ON0 > OFF > FADE > SEEK > PAUSE > RESUME. Geen afhankelijkheid van de volgorde waarin 32 stemmen fysiek verwerkt worden. ON vervangt zonder oud einde, reset EG, filter, richting, fase-rest, fade en ramps, heft pauze op en laadt START. SEEK laadt START en richting, wist fase-rest, houdt EG/filter. OFF opent release, ook als het slot gepauzeerd blijft. KILL beëindigt zonder natuurlijk einde. PAUSE houdt staat en ACTIVE; RESUME hervat. Acties behalve ON op een leeg slot hebben geen werking. Een stemwisseling die én een seek én OFF vraagt, gebruikt twee edges.
+Actie-index 0/1 = ON uit bank 0/1, 2 OFF, 3 KILL, 4 PAUSE, 5 RESUME, 6 SEEK, 7 FADE, 8 RAMP. DATA is telkens een 32-bit slotmasker. Per edge eerst alle registerwrites in rijvolgorde (laatste op hetzelfde woord wint), actiemaskers OR'en. Daarna één stemactie per slot, prioriteit KILL > ON1 > ON0 > OFF > FADE > SEEK > PAUSE > RESUME. Geen afhankelijkheid van de volgorde waarin 32 stemmen fysiek verwerkt worden. ON vervangt zonder oud einde, reset EG, filter, richting, fase-rest, fade en ramps, heft pauze op en laadt START. SEEK laadt START en richting, wist fase-rest, houdt EG/filter. OFF opent release, ook als het slot gepauzeerd blijft. KILL beëindigt zonder natuurlijk einde. PAUSE houdt staat en ACTIVE; RESUME hervat. Acties behalve ON op een leeg slot hebben geen werking. Een stemwisseling die én een seek én OFF vraagt, gebruikt twee edges.
+
+RAMP (`0x8008`) stuurt dezelfde gain-accumulator als FADE. Het is een onafhankelijke strobe: mogelijk op dezelfde edge als ON, OFF, PAUSE, RESUME of SEEK. Bij ON geldt de **nieuwe** bank en begingain. KILL en een daadwerkelijk uitgevoerde FADE gaan voor RAMP. Een nieuwe ON zonder RAMP wist de vorige beweging. Geen extra FIFO, oscillator of afspeelidentiteit.
 
 **Tijdlijn.** Nummer de eerste edge na vrijgave 0. Vergelijk modulo 2³² met signed verschil `TIME−n <= 0`; horizon strikt kleiner dan 2³¹ frames (circa 13,53 uur), wrap na circa 27,05 uur. Per rij schrijft de producent niet-dalende tijden; hardware sorteert niet. Een toekomstige kop blokkeert alleen zijn eigen rij. Op edge n:
 
@@ -153,12 +148,12 @@ Een delta kost 12 bytes intern en bij ongewijzigde TIME twee MMIO-writes. 32×24
 | 17 | TAG, ongewijzigd terug bij einde. |
 | 18 | GAIN_TARGET s32 Q12. |
 | 19 | SOURCE_HZ u32. Voor PCM bij 44.100 betekent STEP precies het aantal Q16-bronframes per uitvoerframe. |
-| 20 | FADE_N in uitvoerframes, u32. |
+| 20 | FADE_N in uitvoerframes, u32, voor FADE en RAMP. |
 | 21, 22 | START/L en H/MARK: per halfwoord lage twaalf bits fractie; eerste laag. |
 | 23 | [4:0] basisbits 28…24, [5] PCM-naadbuur, [6] MARK aan, [7] BADP-selectie, [8] basisbit 29. Bit 7 gaat vóór de formatkeuze in woord 0. |
 | 24, 25 | START_STATE en LOOP_STATE: predictor s16 laag, indexbyte [23:16], hoogste byte ongebruikt. Staat **vóór** het gehele START-frame respectievelijk vóór de eerste code op L. |
 
-ON initialiseert de lopende waarden uit 6 en 9. Live schrijft 6 de actuele rate en 9 de actuele gain; 7/18 sturen alleen doelen. Bij slew nul houdt de huidige waarde, anders na elk uitgegeven sample naar het doel met maximaal de stap en zonder voorbijschieten. Een statische patch zet doel gelijk aan begin. De sequencer gebruikt voor een open, vlakke toon A=D=0 en S=0x8000; een lage of nulwaarde van S is niet automatisch unity. Andere bankwrites gelden als niveaus; START bij ON/SEEK en herstart van BADP (§6), FADE_N bij FADE. Een bronwijziging wist de filterhistorie niet. Zie §6 voor de BADP-cursor. Een patch met één gezamenlijke ingangsdatum wordt vooraf in een vrije bank gezet of in één passende deltagroep geschreven.
+ON initialiseert de lopende waarden uit 6 en 9. Live schrijft 6 de actuele rate en 9 de actuele gain; 7/18 sturen alleen doelen. Buiten FADE en RAMP: bij slew nul houdt de huidige waarde, anders na elk uitgegeven sample naar het doel met maximaal de stap en zonder voorbijschieten. Een statische patch zet doel gelijk aan begin. De sequencer gebruikt voor een open, vlakke toon A=D=0 en S=0x8000; een lage of nulwaarde van S is niet automatisch unity. Andere bankwrites gelden als niveaus; START bij ON/SEEK en herstart van BADP (§6), FADE_N bij FADE of RAMP. Een bronwijziging wist de filterhistorie niet. Zie §6 voor de BADP-cursor. Een patch met één gezamenlijke ingangsdatum wordt vooraf in een vrije bank gezet of in één passende deltagroep geschreven.
 
 **Cursor.** P intern 32.16, start en grenzen 32.12 (fractie vier bits links). Houd de bestaande exacte berekening: signed STEP × unsigned SOURCE_HZ in s64, delen door 44.100 naar nul, rest met teken van product. Tel per uitgegeven sample de rest bij de getekende fase-rest op; bij ≥44.100 resp. ≤−44.100 corrigeer met één eenheid en voeg +1 resp. −1 aan het quotiënt toe. De som is de ongereflecteerde stap in Q16. Bewaar rest bij live wijzigingen; gebruik de bestaande limb-berekening van `resolveApuPhaseStep` in TS, geen afronding vooraf of float-simulatie van een 64-bit product. Verbreed vóór optellen, spiegelen en terugschrijven.
 
@@ -178,7 +173,9 @@ U8 levert (byte−128)×256, de signed variant (byte XOR 128) met dezelfde omzet
 
 EG-niveau E in 0…2²³. Fasecodes idle/A/D/S/R = 0/1/2/3/4. ON start op nul. Per sample vóór vermenigvuldiging één stap van de huidige fase: A naar unity, D naar min(S,32768)<<8, S houdt, R vanaf huidig niveau naar nul. Stapcode m[11:0], exponent [15:12]: stap m<<exponent in brede rekenaar; code nul betekent direct doel; m=0 met niet-nul exponent houdt het niveau zolang het doel niet bereikt is. Geen overshoot, volgende fase op het volgende sample; R op nul eindigt. Geen extra hold-timer. Vibrato, tremolo en portamento via opeenvolgende STEP-/GAIN-doelen en slew, bijvoorbeeld om de 128 samples; onafhankelijk van beeld. Geen 32 extra LFO-rekenaars. Bij 32×2 zulke doelen elke 128 samples zijn dat 22.050 delta's/s; spreid de fasen om binnen 48 MUSIC-records per edge te blijven.
 
-**Exacte stopfade naast ADSR.** FADE met N=0 stopt vóór de bijdrage, anders bereken als `configureFade`: q en r van actuele gain gedeeld door N naar nul, fout=N−1. Gebruik eerst de actuele gain. Na elke bijdrage verlaag resterend; bij nul eindigt de stem. Anders tel |r| bij fout, trek bij passage van N eenmaal N af en verminder gain met q plus bij passage sgn(r). Brede som, lage 32 bits terug. Geen gain-slew tijdens fade. Nieuwe live gain herverdeelt over resterende tijd, FADE herstart, OFF bestuurt de onafhankelijke EG, eerste einde wint. Pauze bevriest ook deze teller.
+**Getimede gain naast ADSR.** FADE loopt naar nul en stopt; RAMP loopt naar woord 18 en houdt de stem aan, ook op nul. N=0 stopt vóór de bijdrage respectievelijk zet het doel direct. Anders: deel de absolute afstand van de twee signed gains (u32, maximaal 0xffffffff) door N voor quotiënt en rest. Initialiseer fout op N−1. Gebruik eerst de actuele gain. Na elke bijdrage verlaag resterend; bij nul is het doel bereikt. Anders tel rest bij fout, trek bij passage van N eenmaal N af en zet richting doel een stap van het quotiënt plus de overdracht. Geen deling per sample. De brede foutsom en gainberekening voorkomen overflow tussen uiterste woordwaarden.
+
+Pauze bevriest ook deze teller. Geen gain-slew tijdens beweging. Live GAIN en voor RAMP ook GAIN_TARGET herverdelen de resterende afstand over de resterende tijd. Een nieuwe strobe neemt de nieuwe N. OFF bestuurt de onafhankelijke EG, eerste einde wint. Het modebit per stem is deel van de savestate. De smalle C++-blokmixer begrenst met het grootste van beide eindniveaus; de TS-blokmixer accumuleert altijd breed.
 
 **Mix zonder versmalde gain.** Per oscillator h=(GAIN×(E>>8))>>15; e[c]=(h×LEVEL[c])>>14 in signed 34 bits, p[c]=sat16(y)×e[c] (bypass: x). Zo is unity-EG exact. Dry telt p in Q12; send A en B tellen elk (((p>>12)×SEND)>>14) per kanaal. De gehele p>>12 past in signed 36 bits. Zes signed 64-bit sommen, dry pas **na** sommeren >>12. Stuur sat24 van de sends naar FX en sat24 van dry plus returns naar de master. Einduitgang sat16((mix×MASTER[c])>>14). Breed genoeg in C++; in TS blijven de gehele stemproducten en partiële sommen exact (|p|≤2⁴⁷, 32×2⁴⁷=2⁵², ook de individuele sendproducten blijven onder 2⁵³). Geen JS-bitshift op brede producten; centrale signed shifts gebruiken. Master en returns L/R onafhankelijk, master reset unity, returns nul. Geen automatische panwet, limiter of normalisatie; negatief is faseomkering.
 

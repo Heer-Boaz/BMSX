@@ -128,14 +128,22 @@ inline i32 sampleVoice(ApuVoiceState& v, const ApuSource& source, i64 low, i64 h
 	return interpolateVoice(x, y, f);
 }
 
-inline void configureFade(ApuVoiceState& v, u32 length) {
+// FADE stops at zero. RAMP holds GAIN_TARGET, including a silent target.
+// Both use the same divider and error accumulator. The distance between
+// two signed gain words needs all 32 unsigned bits.
+inline void configureFade(ApuVoiceState& v, u32 length, bool toTarget) {
 	v.fadeLeft = length;
 	v.fadeLength = length;
-	if (length != 0) {
-		v.fadeStep = (i64(v.gain) / length);
-		v.fadeRest = i64(v.gain) % length;
-		v.fadeError = length - 1;
+	v.fadeToTarget = toTarget;
+	const auto target = toTarget ? toSignedWord(v.words[v.bank + 18]) : 0;
+	if (length == 0) {
+		v.gain = target;
+		return;
 	}
+	const auto distance = u32(std::abs(i64(target) - v.gain));
+	v.fadeStep = distance / length;
+	v.fadeRest = distance % length;
+	v.fadeError = length - 1;
 }
 
 inline void advanceEnvelope(ApuVoiceState& v) {
@@ -151,11 +159,16 @@ inline void advanceEnvelope(ApuVoiceState& v) {
 
 inline bool advanceGain(ApuVoiceState& v) {
 	if (v.fadeLeft != 0) {
-		if (--v.fadeLeft == 0) return false;
-		const auto error = i64(v.fadeError) + std::abs(i64(v.fadeRest));
+		const auto target = v.fadeToTarget ? toSignedWord(v.words[v.bank + 18]) : 0;
+		if (--v.fadeLeft == 0) {
+			v.gain = target;
+			return v.fadeToTarget;
+		}
+		const auto error = i64(v.fadeError) + v.fadeRest;
 		const auto carry = error >= v.fadeLength;
 		v.fadeError = carry ? error - v.fadeLength : error;
-		v.gain = wrapI32(i64(v.gain) - v.fadeStep - (carry ? (v.fadeRest < 0 ? -1 : 1) : 0));
+		const auto step = i64(v.fadeStep) + carry;
+		v.gain = wrapI32(i64(v.gain) + (v.gain < target ? step : -step));
 	} else {
 		const auto slew = v.words[v.bank + 8] >> 16;
 		if (slew != 0) v.gain += std::clamp<i64>(i64(toSignedWord(v.words[v.bank + 18])) - v.gain, -i64(slew), i64(slew));
@@ -233,9 +246,9 @@ struct VoiceLevels {
 	i32 a, b;
 };
 
-inline void voiceLevels(VoiceLevels& levels, const ApuVoiceState& v) {
+inline void voiceLevels(VoiceLevels& levels, const ApuVoiceState& v, i32 rawGain) {
 	const auto* w = v.words.data() + v.bank;
-	const auto gain = (i64(v.gain) * (v.level >> 8)) >> 15;
+	const auto gain = (i64(rawGain) * (v.level >> 8)) >> 15;
 	levels.left = (gain * lowSignedHalfword(w[10])) >> 14;
 	levels.right = (gain * highSignedHalfword(w[10])) >> 14;
 	levels.a = lowSignedHalfword(w[11]);
@@ -273,7 +286,7 @@ inline void renderVoice(AudioControllerState& s, ApuVoiceState& v, ApuSource& so
 	if (w[0] & 0x40000000) filterVoice(v, &x, 1);
 	advanceEnvelope(v);
 	VoiceLevels levels;
-	voiceLevels(levels, v);
+	voiceLevels(levels, v, v.gain);
 	addVoice(levels, mix.dry, mix.a, mix.b, 0, x, w[0] >> 31, w[11] != 0);
 	if (advanceCursor(v, source, low, high, wrap, mode == 2 && !source.badp)) s.marked |= bit;
 	if (!advanceGain(v) || v.stage == 0 || v.position < 0 || v.position >= limit) s.ended |= bit;

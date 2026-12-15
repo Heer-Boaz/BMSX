@@ -61,8 +61,15 @@ u32 ApuOutputMixer::render(AudioControllerState& s, Memory& memory, i64 frames) 
 				slots &= slots - 1;
 				const auto& v = s.voices[slot];
 				auto& level = levels[slot];
-				voiceLevels(level, v);
-				const auto magnitude = std::max(std::abs(level.left), std::abs(level.right));
+				voiceLevels(level, v, v.gain);
+				auto magnitude = std::max(std::abs(level.left), std::abs(level.right));
+				// A ramp may grow or cross zero. The two endpoints bound the
+				// entire block because the envelope and pan are constant here.
+				if (v.fadeLeft && v.fadeToTarget) {
+					VoiceLevels target;
+					voiceLevels(target, v, toSignedWord(v.words[v.bank + 18]));
+					magnitude = std::max({magnitude, std::abs(target.left), std::abs(target.right)});
+				}
 				sum += magnitude;
 				peak = std::max(peak, magnitude);
 			}

@@ -154,9 +154,8 @@ template<class T>
 void mixChannel(ApuVoiceState& v, VoiceLevels& levels, const i32* samples, u32 count,
 	T* out, T* sendA, T* sendB, bool dry, bool sends) {
 	if (v.fadeLeft) {
-		// Magnitude only decreases, so the initial accumulator bound holds.
 		for (u32 n = 0; n < count; ++n) {
-			if (n) voiceLevels(levels, v);
+			if (n) voiceLevels(levels, v, v.gain);
 			addVoice(levels, out, sendA, sendB, 2 * n, samples[n], dry, sends);
 			advanceGain(v);
 		}
