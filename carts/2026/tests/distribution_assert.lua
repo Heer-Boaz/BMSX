@@ -1,4 +1,5 @@
 local start<const> = require('tests/cabinet_start').start
+local world<const> = require('cartlib/world/world')
 local play<const> = require('tests/field_driver').play
 local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyC'}
 
@@ -6,7 +7,11 @@ local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','
 -- rather than assuming a host input on a particular vblank must be caught.
 -- Only change physical key levels; never seed the ball, clock or keeper.
 local attack<const> = function(t,m)
-	local prior=0
+	-- Run straight at the keeper from kickoff. Read the next input only
+	-- after the whole field has had its turn, not halfway through a draw.
+	t:down('ArrowRight')
+	t:wait_until('live kickoff',function() return m:has_tag('live_play') end,600)
+	local prior=8
 	while not m.result do
 		if m.players[22].has_ball then
 			for k=1,6 do if prior&(1<<(k-1))~=0 then t:up(controls[k]) end end
@@ -19,7 +24,8 @@ local attack<const> = function(t,m)
 				if keys&bit~=0 then t:down(controls[k]) else t:up(controls[k]) end
 			end
 		end
-		prior=keys;t:wait_ticks(1)
+		prior=keys
+		t:at_boundary(world.request_mutation_boundary(),30)
 	end
 	error('no French catch')
 end
