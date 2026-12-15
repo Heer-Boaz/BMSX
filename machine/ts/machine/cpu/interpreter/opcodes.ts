@@ -34,7 +34,7 @@ import { closeJump, registerClosingSlot } from './close';
 import { executeDeferredComparison, executeArithmetic } from './comparison';
 import { executeConcat, executeConcatRange } from './concat';
 import { executeControlWrite } from './control';
-import { refreshWord, stepTableIterator, publishScalarFrontier } from './dispatch';
+import { refreshWord, publishScalarFrontier } from './dispatch';
 import { executeMemoryLoad, executeMemoryStore, executeWordStores } from './memory';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import {
@@ -295,7 +295,25 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				}
 				case Bc.ITERN: case Bc.CALL: case Bc.RET: {
 					if (op === Bc.ITERN) {
-						if (stepTableIterator(cpu, registers, a, instructionC(word) - 1)) break;
+						const tag = registers.getTag(a - 2);
+						if (registers.getTag(a - 1) === ValueTag.KeyIndex && (tag === ValueTag.Table || tag === ValueTag.RomTable)) {
+							const table = registers.getPayload(a - 2), position = registers.getPayload(a - 1);
+							const tables = cpu.gc.tables, count = instructionC(word) - 1;
+							const cursor = tag === ValueTag.Table
+								? tables.nextStoredEntry(table, position, registers, a, count > 1)
+								: tables.rom.nextStoredEntry(table, position, registers, a, count > 1);
+							const placed = count > 1 && cursor !== 0 ? 2 : 1;
+							if (count > placed) registers.clear(count - placed, a + placed);
+							registers.setEncoded(a - 1, ValueTag.KeyIndex, cursor);
+							// vm_IITERN: consume ITERL A directly if it can issue.
+							if (keep && cpu.instructionBudgetRemaining > 0
+								&& ((word ^ words[index + 1]) & 0xffff) === (Bc.ITERN ^ Bc.ITERL)) {
+								cpu.instructionBudgetRemaining -= BC_CYCLES[Bc.ITERL];
+								pc = nextPc;
+								nextPc = (pc + (1 + (cursor ? instructionJ(words[index + 1]) : 0)) * INSTRUCTION_BYTES) >>> 0;
+							}
+							break;
+						}
 						placeIteratorCall(registers, a);
 					} else if (op === Bc.CALL && a >= registers.capacity()) {
 						// A belongs to the current (possibly extended) window, not the backing stack.

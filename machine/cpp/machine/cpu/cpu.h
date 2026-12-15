@@ -299,7 +299,6 @@ private:
 	bool runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement, const CallValueSource&);
 	int callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinNextValue(Value target, Value key, BuiltinResults& out);
-	bool stepTableIterator(ValueSpan& registers, int destination, int count);
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);

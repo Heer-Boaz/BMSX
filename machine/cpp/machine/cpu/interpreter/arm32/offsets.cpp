@@ -211,6 +211,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(vararg, BLUA32_FUNCTION_VARARG);
 	EQU(op_jmp, static_cast<int>(Bc::JMP));
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
+	EQU(op_iterl, static_cast<int>(Bc::ITERL));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
 	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));

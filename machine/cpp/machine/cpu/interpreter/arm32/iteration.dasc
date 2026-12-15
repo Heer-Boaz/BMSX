@@ -130,7 +130,7 @@
 |
 |.code_op
 |// BC_ITERN: the cursor spans the array followed by the hash
-|// nodes. ITERL is a separate issue and may get the next grant.
+|// nodes. vm_IITERN uses the following ITERL's D directly.
 |// ROM has inline parts but the same cursor and node layout.
 |=>BC_ITERN:
 |  add RA, BASE, RA
@@ -230,16 +230,34 @@
 |  blo >9
 |  strd CARG3, [RA, #8]
 |  beq >9
-|  mov CARG1, #0
-|  mov CARG2, #0
+|  mov CARG3, #0
+|  mov CARG4, #0
 |  add RA, RA, #16
 |8:
-|  strd CARG1, [RA], #8
+|  strd CARG3, [RA], #8
 |  sub RB, RB, #1
 |  cmp RB, #3
 |  bhi <8
 |9:
-|  ins_next cost_ITERN
+|// The guest can also execute a standalone ITERN. Only consume a
+|// prepared ITERL with the same A, and account for its own issue.
+|  subs BUDGET, BUDGET, #cost_ITERN
+|  ble ->done
+|  ldr RC, [PC], #4
+|  eor RB, RC, INS
+|  uxth RB, RB
+|  cmp RB, #(iter_call ^ op_iterl)
+|  bne >1
+|  cmp CARG2, #0                 // No key: fall through to ITERL+1.
+|  beq >2
+|  decode_RD RC, RC
+|  transfer cost_ITERL
+|1:
+|  mov INS, RC
+|  decode_OP OP, INS
+|  ins_decode
+|2:
+|  ins_next cost_ITERL
 |
 |// vm_arm.dasc BC_ITERC. ITERN owns A..A+2. Lay out a regular
 |// call once, including when a metamethod or the runtime takes it.
