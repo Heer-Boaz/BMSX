@@ -54,11 +54,10 @@
 |.endmacro
 |
 |.macro lookup, returning
-|  rom_bank CARG1, CARG3
-|  ldr CARG2, [CARG3, #bank_table]
-|  sub CARG2, CARG1, CARG2
-|  ldr CARG3, [CARG3, #bank_prototypes]
-|  add CARG3, CARG3, CARG2
+|  cmp CARG1, #cart_base
+|  ldrlo CARG3, [DISPATCH, #run_systemProtos]
+|  ldrhs CARG3, [DISPATCH, #run_cartProtos]
+|  add CARG3, CARG3, CARG1
 |.if returning
 |  ldr CARG2, [CARG3, #code_words]
 |  cmp CARG2, #0
@@ -373,6 +372,22 @@
 |// BC_CALL / BC_IFUNCF / BC_IFUNCV. RC = real frame slot,
 |// CARG4 = distance across supplied arguments including their link.
 |// Admit before writing either link or relocating varargs.
+|// BC_CALL with fixed arguments and a single receiver. As in
+|// vm_arm.dasc ins_call, go directly to the fast function or IFUNC.
+|=>SPECIAL+BC_CALL:
+|  sub INS, INS, #SPECIAL
+|  add RC, BASE, RA
+|  ldrd CARG12, [RC]
+|  lsr CARG4, INS, #24
+|  lua_target ->fixed_other, ->call_latched, 0
+|  check_open RC, 0, ->done
+|  add CARG2, RC, #8
+|  b ->call_entry
+|->fixed_other:
+|  cmp RB, #tag_builtin
+|  beq ->vm_call_dispatch_f
+|  b ->non_lua
+|
 |=>BC_CALL:
 |  ldr CARG1, [DISPATCH, #run_capacity]
 |  cmp RA, CARG1, lsl #3
@@ -415,16 +430,17 @@
 |  cmp RB, BASE
 |  bne ->relocate
 |// BC_IFUNCF. Clear missing parameters.
-|  sub CARG4, CARG4, #1
+|  cmp CARG4, RA
+|  bhi ->enter
 |  mov CARG1, #0
 |  mov CARG2, #0
+|  add RB, RC, CARG4, lsl #3
 |2:
-|  cmp CARG4, RA
-|  bhs ->enter
-|  lsl RB, CARG4, #3
-|  strd CARG12, [BASE, RB]
+|  strd CARG12, [RB], #8
 |  add CARG4, CARG4, #1
-|  b <2
+|  cmp CARG4, RA
+|  bls <2
+|  b ->enter
 |
 |->relocate:
 |// BC_IFUNCV. The upper link holds the distance to the real one.
@@ -605,9 +621,46 @@
 |// BC_RET / BC_RETV2: follow the upper link without moving BASE.
 |// The bottom link can return to a coroutine resumer. An ordinary
 |// (x)pcall body can prepend true and use the Lua return path.
+|.macro ret_caller
+|  ubfx RB, CARG4, #10, #7
+|  sub RC, RC, RB, lsl #3
+|  ldrb CARG2, [RC, #-4]
+|  ldr CARG1, [RC, #-8]
+|  cmp CARG2, #tag_rom
+|  beq >1
+|  closure_record ->ret_latched
+|1:
+|  lookup 1
+|.endmacro
+|
+|// vm_arm.dasc BC_RET1. For a plain frame and an immutable CALL1,
+|// [BASE-8] is both the link and the result. No result loop, MULTRES
+|// adjustment, nil fill or second check of either register window.
+|=>SPECIAL+BC_RET:
+|  ldr CARG4, [BASE, #-4]
+|  sub INS, INS, #SPECIAL
+|  sub RC, BASE, #8
+|  tst CARG4, #frame_type
+|  bne ->ret_frame
+|  ret_caller
+|  lsr RB, CARG4, #18
+|  add CARG2, CARG2, RB, lsl #2
+|  ldrb RB, [CARG2, #-4]
+|  cmp RB, #(SPECIAL+BC_CALL)
+|  bne ->ret_site
+|  mov RB, CARG2
+|  ldrd CARG12, [BASE, RA]
+|  ldr CARG4, [CARG3, #code_capacity]
+|  strd CARG12, [BASE, #-8]
+|  mov BASE, RC
+|  mov CARG1, RB
+|  sub BUDGET, BUDGET, #cost_RET
+|  b ->transfer
+|
 |=>BC_RET:
 |  ldr CARG4, [BASE, #-4]
 |  sub RC, BASE, #8
+|->ret_frame:
 |  ands RB, CARG4, #frame_type
 |  beq >1
 |  cmp RB, #frame_protected
@@ -621,18 +674,11 @@
 |  cmpne RB, #frame_protected
 |  bne ->cont_dispatch
 |1:
-|  ubfx RB, CARG4, #10, #7
-|  sub RC, RC, RB, lsl #3
-|  ldrb CARG2, [RC, #-4]
-|  ldr CARG1, [RC, #-8]
-|  cmp CARG2, #tag_rom
-|  beq >1
-|  closure_record ->ret_latched
-|1:
-|  lookup 1
+|  ret_caller
 |->ret_proto:
 |  lsr RB, CARG4, #18
 |  add CARG2, CARG2, RB, lsl #2
+|->ret_site:
 |  ldr CARG1, [CARG2, #-4]
 |  uxtb RB, CARG1
 |  cmp RB, #refresh

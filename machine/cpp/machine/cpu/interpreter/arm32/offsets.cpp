@@ -51,8 +51,8 @@ void ScalarWindow::emitOffsets() {
 	static_assert(SYSTEM_EXECUTION_DOMAIN_ID == -1 && CART_EXECUTION_DOMAIN_ID == 0);
 	EQU(run_systemBank, WINDOW(banks[0]));
 	EQU(run_cartBank, WINDOW(banks[1]));
-	EQU(bank_table, offsetof(RomBank, table));
-	EQU(bank_prototypes, offsetof(RomBank, prototypes));
+	EQU(run_systemProtos, WINDOW(banks[0].prototypeBias));
+	EQU(run_cartProtos, WINDOW(banks[1].prototypeBias));
 	EQU(bank_pool, offsetof(RomBank, pool));
 	EQU(bank_poolSize, offsetof(RomBank, poolSize));
 	EQU(empty_string, EMPTY_STRING);

@@ -33,9 +33,9 @@ const u8* CPU::instructionSource(const Blua32ExecutionImage& image, u32 pc) cons
 
 #ifdef BMSX_ARM32_DISPATCH
 // Like LuaJIT ISNEXT, specialize the dispatch byte, not the guest word.
-// The second ARM row omits the poll when a verified register word follows.
+// The second ARM row holds register chains and fixed-window CALL/RET.
 // Only the private copy of ROM words is patched. Observer changes reset it.
-static constexpr u8 ARM_CHAIN = DISPATCH_OP_COUNT;
+static constexpr u8 ARM_SPECIAL = DISPATCH_OP_COUNT;
 static_assert(DISPATCH_OP_COUNT + BC_COUNT <= 256);
 #endif
 
@@ -45,7 +45,7 @@ static_assert(DISPATCH_OP_COUNT + BC_COUNT <= 256);
 static constexpr u32 REGISTER_BLOCK_WORDS = 16;
 static constexpr bool registerOp(u8 op) {
 #ifdef BMSX_ARM32_DISPATCH
-	if (op >= ARM_CHAIN) op -= ARM_CHAIN;
+	if (op >= ARM_SPECIAL) op -= ARM_SPECIAL;
 #endif
 	switch (static_cast<Bc>(op)) {
 	case Bc::MOV: case Bc::LOADK: case Bc::KSMI: case Bc::KBOOL:
@@ -88,9 +88,18 @@ bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index
 		? withDispatchOp(word, dispatchByte(instructionOp(word) < BC_COUNT ? DispatchOp::Observe : DispatchOp::ObserveFault))
 		: word;
 #ifdef BMSX_ARM32_DISPATCH
-	if ((pc < RAM_BASE || pc >= CART_ROM_BASE) && (index % REGISTER_BLOCK_WORDS != 0)
-		&& registerOp(instructionOp(code.words[index])) && registerOp(instructionOp(code.words[index - 1]))) {
-		code.words[index - 1] += ARM_CHAIN;
+	if (pc < RAM_BASE || pc >= CART_ROM_BASE) {
+		const u8 op = instructionOp(code.words[index]);
+		// In the fixed CALL1 form the function, arguments and sole
+		// receiver all fit. RET1 can replace the link itself at PC-4.
+		if ((op == u8(Bc::CALL) && instructionC(word) == 2 && instructionB(word) != 0
+				&& instructionA(word) + instructionB(word) <= code.capacity)
+			|| (op == u8(Bc::RET) && instructionD(word) == 2 && instructionA(word) < code.capacity)) {
+			code.words[index] += ARM_SPECIAL;
+		} else if (index % REGISTER_BLOCK_WORDS != 0 && registerOp(op)
+			&& registerOp(instructionOp(code.words[index - 1]))) {
+			code.words[index - 1] += ARM_SPECIAL;
+		}
 	}
 #endif
 	return true;
@@ -566,7 +575,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			const auto& owner = m_executionImagesByDomain[i];
 			if (!owner) continue;
 			const auto& rom = owner->romFunctions;
-			window.banks[i] = {rom.tableAddress, rom.prototypes.data(), owner->constPool.slots(),
+			window.banks[i] = {reinterpret_cast<uintptr_t>(rom.prototypes.data()) - rom.tableAddress,
+				owner->constPool.slots(),
 				static_cast<u32>(owner->constPool.size()), owner->tableTemplates.data()};
 		}
 	}
@@ -802,9 +812,6 @@ dispatch_word: __attribute__((unused));
 				word = *ip++;
 				op = instructionOp(word);
 				if constexpr (Instrumented) {
-#ifdef BMSX_ARM32_DISPATCH
-					if (op >= ARM_CHAIN) op -= ARM_CHAIN;
-#endif
 					m_currentInstructionPc = lastPc = CURRENT_PC;
 					frame->setPc(PC_OF(ip));
 				}
@@ -873,6 +880,13 @@ dispatch_word: __attribute__((unused));
 } while (0)
 
 dispatch_select:
+#ifdef BMSX_ARM32_DISPATCH
+			// Instrumentation also reaches this label straight from Refresh.
+			if (op >= ARM_SPECIAL) {
+				op -= ARM_SPECIAL;
+				word = withDispatchOp(word, op);
+			}
+#endif
 #if defined(BMSX_COMPUTED_DISPATCH)
 			if constexpr (!Instrumented) {
 #pragma GCC diagnostic push

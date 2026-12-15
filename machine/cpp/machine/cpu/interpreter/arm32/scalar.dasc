@@ -98,7 +98,7 @@
 |
 |.endmacro
 |  register_ops 0, 0
-|  register_ops 1, CHAIN
+|  register_ops 1, SPECIAL
 |
 |=>BC_LEN:
 |  lsl RC, RC, #3
