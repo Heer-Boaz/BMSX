@@ -2,7 +2,8 @@
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | main 798, sound 83 ingangen | Index ≠ gecontroleerde functies |
+| CPU-index | main 844, sound 83 ingangen | Index ≠ gecontroleerde functies |
+| Taak 7 | 27 directe aanmeldingen via 009F0 | 25 unieke doelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
 | Veldtaken | 23FB4–2400B | 22 posities, 19 verschillende ingangen |
@@ -32,10 +33,10 @@
 | ROM | Selectie | Cart | Bewijsgrens |
 |---|---|---|---|
 | 2F8C0 / 306A6 | Spelersbyte +1A = 0 of 3 | Geen uitsluiting van drukberekening | +1A was FF in alle 22 slots van drie flank-shot RAM-opnamen |
-| 30000 / 30E0C | +1A = 1 | Rechtstreeks BE58 → B352 ontbreekt; sliding zelf bestaat | Producent +1A open |
-| 2F312–2F324 | +1A = 2, open spel | Tweede X-tabel 2F35A wel ingepakt, niet geselecteerd; 11/12 waarden verschillen | Producent +1A open |
-| A8D6–A900 | +1A = 5 | Afzonderlijke passvariant niet aangetoond | Producent +1A open |
-| 18032–18040 | 2914 ≠ 0 | Afwijkende wachtteller niet teruggevonden | Producent 2914 open |
+| 30000 / 30E0C | +1A = 1 | Rechtstreeks BE58 → B352 ontbreekt; sliding zelf bestaat | Attract 08924; betaalde route nog toetsen |
+| 2F312–2F324 | +1A = 2, open spel | Tweede X-tabel 2F35A wel ingepakt, niet geselecteerd; 11/12 waarden verschillen | D48A → D4AC schrijft 2 na selectie; uitvoering World nog toetsen |
+| A8D6–A900 | +1A = 5 | Afzonderlijke passvariant niet aangetoond | Attract 08924; betaalde route nog toetsen |
+| 18032–18040 | 2914 ≠ 0 | Afwijkende wachtteller niet teruggevonden | 2D9BE start op 21; 2D648–2D65A telt af |
 
 ## Veldtaken | 24016
 
@@ -75,3 +76,17 @@
 | Titel · stroken, speler en jaartal | 39F46 / 3A078 / 3A51A / 3A572 | 🟢 | video/title.lua · MAME 1811, 1931, 1986 en 2070: per beeld 71680/71680 actieve pixels gelijk in RGB555. |
 | Titel · bal en logo | 3A23A / 3A288 | 🟡 | MAME 1871: 70900/71680 gelijk; rechterdeel vanaf x=150 volledig gelijk. |
 | Titel · sterren | 3A214 → taak 3E → 3A8A4–3A9CE | 🔴 | 64 slots, vier animatiereeksen, eigen startvertraging, kleurwisseling en sprites vanaf 14C6 ontbreken. |
+
+## Actiekeuze | in flank-shot uitgeschakeld | taak 7 → 2D8F2 → 9E2E
+
+| ROM | Onderdeel | Status | Verschil of controle |
+|---|---|---|---|
+| 2E002 / 2E018 → 2E0D6–2E11A | Start per deelnemer | 🔴 | Initialisatie van keuzerecords, 6 punten en aanroep van 2D8F2 ontbreken. |
+| 2D8F2 / 2D97C–2D990 | Beschikbaarheid | ⚪ | World flank-shot: 4114A1 = 8D in RAM-opnamen 2800, 2955 en 3853. Bit 3 blokkeert 2D8F2 en 088F2. Andere instellingen nog open. |
+| 2D9BA–2DA02 / 2D648–2D686 | Tijd en weergave | 🔴 | Teller 2914, spelergebonden sprite vanaf 162A en koppeling aan wachttijden ontbreken. |
+| 2DB0A–2DB18 / 2E1D2 / D4BA | Keuzewaarden en kosten | 🔴 | Zeven acties met kosten 1, 1, 2, 2, 3, 4, 6. Geen overeenkomstige puntenafschrijving in de cart. |
+| 08818 → 088F2–08932 | Demonstratie | 🔴 | Na de teller kopieert 08924 de keuze naar +1A van tien spelers; waarde 3 opent de tak naar 30280. |
+| 09E26–09E2E / D31A | Spelersbesturing | 🔴 | Dispatcher op +21 ontbreekt. Losse basisacties zijn geen vervanging van de selectie. |
+| D336 / D3A2 | Keuze 0 / 1 | 🔴 | Tijdelijke versnelling respectievelijk directe sliding via actieknop. |
+| D48A–D4B6 | Keuze 2 | 🔴 | Installatie op alle tien veldspelers; 0708 als teller, +1A = 2. |
+| D46E / D43E / D3D4 | Keuze 3 / 4 / 5–6 | ⚪ | Schrijfacties op +A4, schot via A66A en twee routes naar D262 afzonderlijk vergelijken. |

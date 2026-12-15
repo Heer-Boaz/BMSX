@@ -57,6 +57,10 @@ def analyze(data, base, mode, vectors, tables, out):
         for slot in range(0x1ac70, 0x1ac88, 2):
             displacement, = struct.unpack_from('>h', data, slot)
             transfer(slot, slot+displacement, 'table')
+        # 8988/8994 select A4 after matching one of the two sequences.
+        reserve(0x8a9e, 0x8abe, 'inputs')
+        transfer(0x8988, 0x89de, 'input handler')
+        transfer(0x8994, 0x89b6, 'input handler')
         transfer(0x2098e, 0x208d4, 'referee task')
         transfer(0x1d0, 0x1dc, 'boot continuation')
 
@@ -94,6 +98,12 @@ def analyze(data, base, mode, vectors, tables, out):
                     target = None
                 if target is not None:
                     transfer(pc, target, op)
+                    # Task 7 starts at the longword pushed before its slot ID:
+                    # move.l #entry,-(a7); move.w #7,-(a7); jsr 9f0.w
+                    if (target == 0x9f0 and data.startswith(b'\x3f\x3c\x00\x07', offset-4)
+                            and data.startswith(b'\x2f\x3c', offset-10)):
+                        entry, = struct.unpack_from('>I', data, offset-8)
+                        transfer(pc-10, entry, 'task 7')
                     # Task exit branches to 8f4 and switches stacks, never returns here.
                     if target == 0xa82:
                         break
@@ -133,7 +143,8 @@ def analyze(data, base, mode, vectors, tables, out):
             pc = end
 
     entries = [(target, source, kind) for source, target, kind in edges
-               if kind in ('vector', 'table', 'boot continuation', 'referee task', 'jsr', 'bsr')]
+               if kind in ('vector', 'table', 'boot continuation', 'referee task',
+                           'task 7', 'input handler', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),

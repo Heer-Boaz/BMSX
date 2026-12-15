@@ -20,10 +20,10 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 28715 | 985 |
-| Unieke ingangen uit vectoren, tabellen, boot en aanroepen | 798 | 83 |
-| Indirecte of niet gedecodeerde locaties | 80 | 7 |
-| Niet ingedeelde intervallen | 302 | 38 |
+| Instructies via statische paden | 30215 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 844 | 83 |
+| Indirecte of niet gedecodeerde locaties | 85 | 7 |
+| Niet ingedeelde intervallen | 323 | 38 |
 
 - **.asm**: adres, originele bytes, herkomst en disassembly. Alleen `flow`
   volgt uit de gevonden ingangen, inclusief aangenomen terugkeer na aanroepen.
