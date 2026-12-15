@@ -268,8 +268,8 @@ De [PlayStation-SPU](https://github.com/psx-spx/psx-spx.github.io/blob/stable/do
 heeft gegroepeerde key-on en een langzame volumeregeling naast ADSR;
 de [Saturn-SCSP](https://antime.kapsi.fi/sega/files/ST-077-R2-052594.pdf#page=47)
 kent een gezamenlijk uitvoermoment voor 32 slots. BMSX heeft de gegroepeerde
-start al. Maar bij Q12-unity bereikt de kleinste niet-nulle gainstap het
-doel al na 4096 samples (92,9 ms). De instrumentaanzet opofferen voor een
+start al. Met de vroegere gain-slew bereikte de kleinste niet-nulle stap bij
+Q12-unity het doel al na 4096 samples (92,9 ms). De instrumentaanzet opofferen voor een
 lange fade is geen oplossing voor bestaande stemmen of een inzet halverwege.
 
 Op `71b1a978c` gebruikt [RAMP](apu-synthesis-and-effects.md) dezelfde
@@ -295,6 +295,29 @@ Gevalideerd op `71b1a978c` (inclusief tests van `fdcd481d2`):
   `bmsx_{audio_controller,runtime_save_state_codec,cpu_save_state_replay,libretro_save_state}_tests` (4).
 * `npm test -- runtime-replay`: TS/C++ en host/libretro terugspoelen en pauzeren.
   Dit is geen fysieke Mini-meting of uitvoering van de nieuwe AEM.
+
+### Controle van het hardwarecontract
+
+De oude gain-slew naast RAMP is vervallen. Alleen de pitch gebruikt woord 8.
+De twee maskers hebben wel verschillende gevolgen: FADE maakt een stem vrij,
+RAMP naar nul laat haar doorlopen. Ze delen één teller en één berekening;
+het verschil is niet af te leiden uit de eindgain. Een nieuwe inzet heeft
+geen GAIN_TARGET of FADE_N nodig als ze geen beweging begint.
+
+In beide backends bepaalt `output` de eerstvolgende grens (opdracht, alarm,
+transfer of stemgrens), `voice` de stap en `voice_block` de blokmix. Stilte
+zonder effectstaart schrijft het vereiste aantal DAC-paren zonder tussentijdse
+apparaatupdates. De laatste bijdrage blijft ook dan in de DAC-latch. Een
+doorlopende ramp mag in een blok eindigen; een stoppende fade publiceert END
+via de laatste losse bijdrage. Het mixniveau wordt binnen het blok alleen
+opnieuw berekend als de gain daadwerkelijk verandert.
+
+Twee verschillen volgen uit de getalrepresentatie. C++ kan de getekende
+STEP direct met de ongetekende bronfrequentie vermenigvuldigen in i64.
+TS splitst eerst Hz = q × 44100 + r. Beide producten met STEP blijven onder
+2⁴⁸ en hebben hetzelfde teken, dus ook bij achteruit spelen blijven quotiënt
+en rest exact. De C++-blokmixer selecteert i32 of i64 op de eindniveaus;
+de TS-sommen zijn al breed. Geen simulatie van een deler of interne chipcycli.
 
 ## Migratie en bewijs
 

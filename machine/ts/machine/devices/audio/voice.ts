@@ -1,10 +1,9 @@
 import { clamp } from '../../../common/clamp';
 import { BadpDecoder, badpPredictor, stepBadp } from '../../../common/badp_decoder';
 import { readI16LE } from '../../../common/endian';
-import { lowSignedHalfword, highSignedHalfword, shiftRightSigned, toSignedWord, wrapI32 } from '../../common/numeric';
+import { lowSignedHalfword, highSignedHalfword, shiftRightSigned, toSignedWord } from '../../common/numeric';
 import type { Memory } from '../../memory/memory';
-import { APU_BADP_MAX_STEP_Q16 } from '../../../spec/audio/apu';
-import { resolveApuPhaseStep } from './playback';
+import { APU_BADP_MAX_STEP_Q16, APU_SAMPLE_RATE_HZ } from '../../../spec/audio/apu';
 import type { ApuVoiceState, AudioControllerState } from './save_state';
 
 // Derived on binding, never serialized.
@@ -12,7 +11,8 @@ export class ApuSource {
 	public bytes: Uint8Array;
 	public byteOffset = 0;
 	public byteLength = 0;
-	public readonly phase = { wholeQ16: 0, remainder: 0 };
+	public stepQ16 = 0;
+	public stepRest = 0;
 	public offset = 0;
 	public mask = 0;
 	public address = 0;
@@ -41,10 +41,17 @@ export class ApuMix {
 
 export function configureRate(v: ApuVoiceState, source: ApuSource): void {
 	const rate = source.badp ? Math.max(0, v.step) : v.step;
-	resolveApuPhaseStep(source.phase, rate, v.words[v.bank + 19]);
-	if (source.badp && source.phase.wholeQ16 >= APU_BADP_MAX_STEP_Q16) {
-		source.phase.wholeQ16 = APU_BADP_MAX_STEP_Q16;
-		source.phase.remainder = 0;
+	const hz = v.words[v.bank + 19];
+	// Split hz before multiplying: both products fit exactly in a Number,
+	// even when the native signed 32 x unsigned 32 product needs 64 bits.
+	const whole = Math.trunc(hz / APU_SAMPLE_RATE_HZ);
+	const product = rate * (hz - whole * APU_SAMPLE_RATE_HZ);
+	const step = Math.trunc(product / APU_SAMPLE_RATE_HZ);
+	source.stepQ16 = rate * whole + step;
+	source.stepRest = product - step * APU_SAMPLE_RATE_HZ;
+	if (source.badp && source.stepQ16 >= APU_BADP_MAX_STEP_Q16) {
+		source.stepQ16 = APU_BADP_MAX_STEP_Q16;
+		source.stepRest = 0;
 	}
 }
 
@@ -146,8 +153,6 @@ export function sampleVoice(v: ApuVoiceState, source: ApuSource, low: number, hi
 }
 
 // FADE stops at zero. RAMP holds GAIN_TARGET, including a silent target.
-// Both use the same divider and error accumulator. The distance between
-// two signed gain words needs all 32 unsigned bits.
 export function configureFade(v: ApuVoiceState, length: number, toTarget: boolean): void {
 	v.fadeLeft = length;
 	v.fadeLength = length;
@@ -157,10 +162,16 @@ export function configureFade(v: ApuVoiceState, length: number, toTarget: boolea
 		v.gain = target;
 		return;
 	}
+	// Divide only on setup. For a falling ramp, split the negative
+	// distance into a floor step and a nonnegative remainder too.
+	const falling = target < v.gain;
 	const distance = Math.abs(target - v.gain);
-	v.fadeStep = Math.trunc(distance / length);
-	v.fadeRest = distance % length;
-	v.fadeError = length - 1;
+	const step = Math.trunc(distance / length);
+	const rest = distance % length;
+	v.fadeStep = (falling ? -step - (rest !== 0 ? 1 : 0) : step) >>> 0;
+	v.fadeRest = falling && rest ? length - rest : rest;
+	// Round towards the target: complementary ramps sum to unity.
+	v.fadeError = falling ? 0 : length - 1;
 }
 
 export function advanceEnvelope(v: ApuVoiceState): void {
@@ -175,32 +186,22 @@ export function advanceEnvelope(v: ApuVoiceState): void {
 }
 
 export function advanceGain(v: ApuVoiceState): boolean {
-	if (v.fadeLeft !== 0) {
-		const target = v.fadeToTarget ? toSignedWord(v.words[v.bank + 18]) : 0;
-		if (--v.fadeLeft === 0) {
-			v.gain = target;
-			return v.fadeToTarget;
-		}
-		const error = v.fadeError + v.fadeRest;
-		const carry = error >= v.fadeLength;
-		v.fadeError = carry ? error - v.fadeLength : error;
-		const step = v.fadeStep + (carry ? 1 : 0);
-		v.gain = wrapI32(v.gain + (v.gain < target ? step : -step));
-	} else {
-		const slew = v.words[v.bank + 8] >>> 16;
-		if (slew !== 0) v.gain += clamp((toSignedWord(v.words[v.bank + 18])) - v.gain, -slew, slew);
-	}
-	return true;
+	if (!v.fadeLeft) return true;
+	const error = v.fadeError + v.fadeRest;
+	const carry = error >= v.fadeLength;
+	v.fadeError = carry ? error - v.fadeLength : error;
+	v.gain = toSignedWord(v.gain + v.fadeStep + (carry ? 1 : 0));
+	return --v.fadeLeft !== 0 || v.fadeToTarget;
 }
 
 export function advanceCursor(v: ApuVoiceState, source: ApuSource, low: number, high: number, wrap: boolean, ping: boolean): boolean {
-	let step = source.phase.wholeQ16;
-	v.remainder += source.phase.remainder;
-	if (v.remainder >= 44100) {
-		v.remainder -= 44100;
+	let step = source.stepQ16;
+	v.remainder += source.stepRest;
+	if (v.remainder >= APU_SAMPLE_RATE_HZ) {
+		v.remainder -= APU_SAMPLE_RATE_HZ;
 		++step;
-	} else if (v.remainder <= -44100) {
-		v.remainder += 44100;
+	} else if (v.remainder <= -APU_SAMPLE_RATE_HZ) {
+		v.remainder += APU_SAMPLE_RATE_HZ;
 		--step;
 	}
 	const slew = v.words[v.bank + 8] & 65535;
@@ -261,8 +262,8 @@ export function filterVoice(v: ApuVoiceState, samples: Int32Array, count: number
 	v.z2 = z2;
 }
 
-export function voiceLevels(levels: VoiceLevels, v: ApuVoiceState): void {
-	const gain = shiftRightSigned(v.gain * (v.level >>> 8), 15);
+export function voiceLevels(levels: VoiceLevels, v: ApuVoiceState, rawGain: number): void {
+	const gain = shiftRightSigned(rawGain * (v.level >>> 8), 15);
 	levels.left = shiftRightSigned(gain * lowSignedHalfword(v.words[v.bank + 10]), 14);
 	levels.right = shiftRightSigned(gain * highSignedHalfword(v.words[v.bank + 10]), 14);
 	levels.a = lowSignedHalfword(v.words[v.bank + 11]);
@@ -300,7 +301,7 @@ export function renderVoice(s: AudioControllerState, v: ApuVoiceState, source: A
 	mix.samples[0] = sampleVoice(v, source, low, high, wrap);
 	if (v.words[v.bank] & 0x40000000) filterVoice(v, mix.samples, 1);
 	advanceEnvelope(v);
-	voiceLevels(mix.levels, v);
+	voiceLevels(mix.levels, v, v.gain);
 	addVoice(mix.levels, mix.dry, mix.a, mix.b, 0, mix.samples[0], (v.words[v.bank] >>> 31) !== 0, v.words[v.bank + 11] !== 0);
 	if (advanceCursor(v, source, low, high, wrap, mode === 2 && !source.badp)) s.marked |= bit;
 	if (!advanceGain(v) || v.stage === 0 || v.position < 0 || v.position >= limit) s.ended |= bit;

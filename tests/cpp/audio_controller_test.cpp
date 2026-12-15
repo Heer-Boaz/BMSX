@@ -240,6 +240,42 @@ void gainRampBlockWidth() {
 	require(s.active == 1 && s.voices[0].gain == 131072 && !s.voices[0].fadeLeft, "ramp holds its target");
 }
 
+void idleBlockBoundaries() {
+	AudioHarness single, batch;
+	for (auto* h : {&single, &batch}) {
+		h->memory.writeMappedU32LE(IO_APU_ALARM, 150);
+		h->memory.writeMappedU32LE(IO_APU_MUSIC_TIME, 161);
+		command(*h, 0, 0x81000000); // system ROM byte 0xc0: unsigned PCM8, +16384
+		command(*h, 1, 1);
+		command(*h, 6, 65536);
+		command(*h, 9, 4096);
+		command(*h, 10, 0x40004000);
+		command(*h, 11, 0x4000);
+		command(*h, 13, 32768);
+		command(*h, 19, 44100);
+		command(*h, 0x4001, 0x40004000);
+		command(*h, 0x4005, 37 << 10);
+		command(*h, 0x4006, 37 << 10);
+		command(*h, 0x4010, 1);
+		command(*h, 0x8000, 1);
+		h->memory.writeMappedU32LE(IO_APU_LIVE_TIME, 235);
+		h->memory.writeMappedU32LE(IO_APU_LIVE_DEST, 0x4010);
+		h->memory.writeMappedU32LE(IO_APU_LIVE_DATA, 0);
+	}
+	for (i64 n = 1; n <= 400; ++n) edge(single, n);
+	edge(batch, 400);
+	const auto a = single.audio.captureState();
+	const auto b = batch.audio.captureState();
+	require(a.registers == b.registers && a.sampleRam == b.sampleRam && a.dac == b.dac, "idle grants change no device results");
+	require((b.registers[9] & 16) && b.registers[25] == 0 && b.voices[0].endTime == 161, "idle spans stop at alarms and commands");
+	require(batch.output.outputRing.queuedFrames() == 399 && batch.output.outputRing.firstFrameSequence() == 0, "idle DAC keeps its publication edge");
+	for (int n = 0; n < 399; ++n) {
+		const auto frame = batch.output.outputRing.readFramePacked();
+		require(frame == single.output.outputRing.readFramePacked(), "effect tail differs across grants");
+		require(frame == (n == 161 || n == 198 ? 0x40004000u : 0u), "one impulse and its delayed return");
+	}
+}
+
 void fifoBoundaries() {
 	AudioHarness h;
 	for (u32 i = 0; i < 257; ++i) command(h, 0xc000, i);
@@ -558,6 +594,7 @@ int main() {
 	endInterruptAfterSustain();
 	mixerGrantBoundaries();
 	gainRampBlockWidth();
+	idleBlockBoundaries();
 	fifoBoundaries();
 	voiceCommandPublication();
 	transferPublication();

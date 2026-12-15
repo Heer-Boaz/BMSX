@@ -232,14 +232,37 @@ put(2, 2)
 put(21, 2048)
 put(6, -65536)
 put(0x8000, 1)`, [3500,3500,2500,2500,1500,1500,0,0]);
-vector('pulse, two-sample attack, decay to half and gain slew', `
+// A steep waveform exposes fractional phase drift. Derive each sample
+// from absolute time, independently of the step and remainder accumulator.
+for (const rate of [0x7fffffff, -0x80000000]) {
+	const wave = [-32768, 0, 32767, 0];
+	const hz = 0xffffffff;
+	const pcm = Array.from({ length: 64 }, (_, n) => {
+		const phase = Number((BigInt(n) * BigInt(rate) * BigInt(hz) / 44100n) & 0x3ffffn);
+		const i = phase >>> 16;
+		return wave[i] + (((wave[(i + 1) & 3] - wave[i]) * (phase & 65535)) >> 16);
+	});
+	vector(`full-width source frequency and signed rate ${rate} retain fractional loop phase`, `
+rodata wave: i16[4] = {-32768,0,32767,0}
+local start<const> = apu[56] + 8
+apu[0] = start
+patch(0x8b000000 | wave, 4)
+put(4, 4)
+put(6, ${rate})
+put(19, 0xffffffff)
+put(23, 32)
+put(0x8000, 1)`, pcm.flatMap(x => [x, x]));
+}
+
+vector('pulse, two-sample attack, decay to half and independent gain ramp', `
 patch(0x84000000, 8)
 put(16, 0x08000000)
 put(12, 0xc400)
 put(13, 0x4000)
-put(8, 0x04000000)
 put(18, 0)
-put(0x8000, 1)`, [16383,16383,24575,24575,8191,8191,4095,4095,0,0]);
+put(20, 4)
+put(0x8000, 1)
+put(0x8008, 1)`, [16383,16383,24575,24575,8191,8191,4095,4095,0,0]);
 vector('high nibble first and continuous BADP in sample RAM', `
 apu[27] = 1
 apu[52] = 1
@@ -366,6 +389,24 @@ put(18, 1024)
 put(20, 2)
 put(0x8008, 1)`, [4096,4096,4096,4096,3072,2048,0,-2048,0,0,0,512,1024,1024].flatMap(x => [x, x]));
 
+vector('the pitch control high half never drives gain, even after a ramp', held + `
+put(8, 0xffff0000)
+put(18, -1)
+apu[0] = start + 5
+put(20, 3)
+put(0x8008, 1)
+apu[0] = start + 8
+put(18, 4096)`, [4096,4096,4096,4096,4096,4096,2730,1364,-1,-1,-1].flatMap(x => [x, x]));
+
+vector('single-contribution ramps move between opposite signed limits in either direction', held + `
+put(9, 0x7fffffff)
+put(18, 0x80000000)
+put(20, 1)
+put(0x8008, 1)
+apu[0] = start + 4
+put(18, 0x7fffffff)
+put(0x8008, 1)`, [4096,4096,4096,32767,-32768,32767,32767].flatMap(x => [x, x]));
+
 vector('RAMP freezes on pause and does not displace a simultaneous stop fade', held + `
 put(18, 8192)
 put(20, 4)
@@ -489,7 +530,8 @@ test('block and individual edges agree on fractional BADP, PCM, feedback, fading
 			v.stage = 3;
 			v.level = 8388608;
 			v.gain = i ? 512 : -0x80000000;
-			if (i) configureFade(v, 77, false);
+			w[18] = 0x7fffffff;
+			configureFade(v, i ? 77 : 61, !i);
 			v.position = 2048;
 			v.step = i ? 0x13013 : step;
 		}
@@ -504,6 +546,7 @@ test('block and individual edges agree on fractional BADP, PCM, feedback, fading
 	for (const [step, hz] of [[8 * 65536, 44100], [65536, 44100], [65536, 8000]]) {
 		const single = render(1, step, hz);
 		assert.ok(single.pcm.some(x => x !== 0));
+		assert.equal(single.voices[0].gain, 0x7fffffff);
 		assert.equal(single.voices[1].endTime, 76);
 		assert.deepEqual(render(96, step, hz), single);
 	}

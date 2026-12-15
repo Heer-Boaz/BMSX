@@ -11,6 +11,47 @@ void ApuOutputMixer::rebind(AudioControllerState& s, Memory& memory) {
 	}
 }
 
+// Stop before a command, interrupt, changing parameter or tap crossing.
+// The edge datapath handles the boundary itself, including the loop neighbour.
+u32 ApuOutputMixer::steadyFrames(const AudioControllerState& s, i64 frames) const {
+	i64 count = std::min<i64>(frames, blockSize);
+	const auto now = u32(s.sampleSequence);
+	if (s.music.count) count = std::min<i64>(count, toSignedWord(s.musicWords[3 * s.music.head] - now));
+	if (s.live.count) count = std::min<i64>(count, toSignedWord(s.liveWords[3 * s.live.head] - now));
+	if (s.alarmArmed) count = std::min<i64>(count, toSignedWord(s.registers[12] - now));
+	if (count < 2) return 1;
+	auto active = s.active & ~s.paused;
+	while (active) {
+		const auto slot = std::countr_zero(active);
+		active &= active - 1;
+		const auto& v = s.voices[slot];
+		const auto& src = sources[slot];
+		const auto* w = v.words.data() + v.bank;
+		if (v.stage != 3 || v.reflected || v.position < 0 || src.stepQ16 < 0
+			|| src.stepRest < 0 || (w[23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
+			|| ((w[8] & 65535) && v.step != toSignedWord(w[7]))) return 1;
+		if (v.fadeLeft) {
+			// Only a stop fade needs the END edge; a ramp can finish in the block.
+			count = std::min<i64>(count, v.fadeLeft - (v.fadeToTarget ? 0 : 1));
+			if (count < 2) return 1;
+		}
+		auto end = i64(w[1]) << 16;
+		const auto mode = (w[0] >> 27) & 3;
+		if (!v.exitLoop && (mode == 1 || mode == 2)) {
+			const auto high = (i64(w[4]) << 16) + (src.badp ? 0 : (w[22] & 4095) * 16);
+			end = std::min(end, high);
+		}
+		const auto room = std::min<i64>(end - v.position - 65536, 0xffff0000u);
+		if (room <= 0) return 1;
+		const auto stride = src.stepQ16 + (src.stepRest != 0);
+		if (count * stride > room) {
+			count = room / stride;
+			if (count < 2) return 1;
+		}
+	}
+	return u32(count);
+}
+
 void ApuOutputMixer::publish(AudioControllerState& s) {
 	auto& r = s.registers;
 	if (s.sampleSequence != 0) {
@@ -50,37 +91,8 @@ void ApuOutputMixer::publish(AudioControllerState& s) {
 u32 ApuOutputMixer::render(AudioControllerState& s, Memory& memory, i64 frames) {
 	s.ended = 0;
 	s.marked = 0;
-	if (frames > 1 && !s.transfer.mode && (s.active & ~s.paused)) {
-		const auto count = steadyFrames(s, frames);
-		if (count > 1) {
-			i64 sum = 0;
-			i64 peak = 0;
-			auto slots = s.active & ~s.paused;
-			while (slots) {
-				const auto slot = std::countr_zero(slots);
-				slots &= slots - 1;
-				const auto& v = s.voices[slot];
-				auto& level = levels[slot];
-				voiceLevels(level, v, v.gain);
-				auto magnitude = std::max(std::abs(level.left), std::abs(level.right));
-				// A ramp may grow or cross zero. The two endpoints bound the
-				// entire block because the envelope and pan are constant here.
-				if (v.fadeLeft && v.fadeToTarget) {
-					VoiceLevels target;
-					voiceLevels(target, v, toSignedWord(v.words[v.bank + 18]));
-					magnitude = std::max({magnitude, std::abs(target.left), std::abs(target.right)});
-				}
-				sum += magnitude;
-				peak = std::max(peak, magnitude);
-			}
-			// |x| <= 32768. Dry needs 32768 * sum; a send product before
-			// shifting needs at most 8 * peak * 32768. No clipping in either path.
-			if (sum < 65536 && peak < 8192) renderBlock<i32>(s, count);
-			else renderBlock<i64>(s, count);
-			return count;
-		}
-	}
-	if (s.music.count || s.live.count) {
+	const auto count = frames > 1 && !s.transfer.mode ? steadyFrames(s, frames) : 1;
+	if (count == 1 && (s.music.count || s.live.count)) {
 #if defined(BMSX_DIAGNOSTIC_APU)
 		DiagnosticAudioBlock timer(timing.commandNs);
 #endif
@@ -94,12 +106,19 @@ u32 ApuOutputMixer::render(AudioControllerState& s, Memory& memory, i64 frames) 
 		if (changes.dirty) applyRecords(s, memory, sources.data(), changes);
 	}
 #if defined(BMSX_DIAGNOSTIC_APU)
-	++timing.frames;
+	timing.frames += count;
 #endif
+	if (count > 1) s.raised = s.newEnd = s.newMark = 0;
 	u32 active = s.active & ~s.paused;
 	if (!active && !(s.effects.registers[16] & 3)) {
+		// Silence still occupies the output ring. Leave the last DAC frame pending.
 		s.dac = 0;
-		return 1;
+		for (u32 n = 1; n < count; ++n) outputRing.writeFrame(0, s.sampleSequence + n - 1);
+		return count;
+	}
+	if (count > 1) {
+		renderBlock(s, count);
+		return count;
 	}
 	ApuMix frame;
 	while (active != 0) {

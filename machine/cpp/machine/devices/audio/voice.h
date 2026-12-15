@@ -1,7 +1,6 @@
 #pragma once
 
 #include "machine/devices/audio/save_state.h"
-#include "machine/devices/audio/playback.h"
 #include "spec/audio/apu.h"
 #include "common/badp_decoder.h"
 #include "machine/memory/memory.h"
@@ -15,7 +14,8 @@ namespace bmsx {
 // Derived on binding, never serialized.
 struct ApuSource {
 	Span<const u8> view;
-	ApuPhaseStep phase;
+	i64 stepQ16 = 0;
+	i32 stepRest = 0;
 	u32 offset = 0, mask = 0, address = 0, format = 0;
 	bool badp = false, rom = false;
 };
@@ -25,11 +25,14 @@ struct ApuMix {
 };
 
 inline void configureRate(const ApuVoiceState& v, ApuSource& source) {
-	const auto rate = source.badp ? std::max<i64>(0, v.step) : v.step;
-	resolveApuPhaseStep(source.phase, rate, v.words[v.bank + 19]);
-	if (source.badp && source.phase.wholeQ16 >= APU_BADP_MAX_STEP_Q16) {
-		source.phase.wholeQ16 = APU_BADP_MAX_STEP_Q16;
-		source.phase.remainder = 0;
+	const auto rate = source.badp ? std::max(0, v.step) : v.step;
+	const auto hz = v.words[v.bank + 19];
+	const auto product = i64(rate) * hz;
+	source.stepQ16 = product / APU_SAMPLE_RATE_HZ;
+	source.stepRest = product % APU_SAMPLE_RATE_HZ;
+	if (source.badp && source.stepQ16 >= APU_BADP_MAX_STEP_Q16) {
+		source.stepQ16 = APU_BADP_MAX_STEP_Q16;
+		source.stepRest = 0;
 	}
 }
 
@@ -129,8 +132,6 @@ inline i32 sampleVoice(ApuVoiceState& v, const ApuSource& source, i64 low, i64 h
 }
 
 // FADE stops at zero. RAMP holds GAIN_TARGET, including a silent target.
-// Both use the same divider and error accumulator. The distance between
-// two signed gain words needs all 32 unsigned bits.
 inline void configureFade(ApuVoiceState& v, u32 length, bool toTarget) {
 	v.fadeLeft = length;
 	v.fadeLength = length;
@@ -140,10 +141,16 @@ inline void configureFade(ApuVoiceState& v, u32 length, bool toTarget) {
 		v.gain = target;
 		return;
 	}
+	// Divide only on setup. For a falling ramp, split the negative
+	// distance into a floor step and a nonnegative remainder too.
+	const auto falling = target < v.gain;
 	const auto distance = u32(std::abs(i64(target) - v.gain));
-	v.fadeStep = distance / length;
-	v.fadeRest = distance % length;
-	v.fadeError = length - 1;
+	const auto step = distance / length;
+	const auto rest = distance % length;
+	v.fadeStep = falling ? -step - (rest != 0) : step;
+	v.fadeRest = falling && rest ? length - rest : rest;
+	// Round towards the target: complementary ramps sum to unity.
+	v.fadeError = falling ? 0 : length - 1;
 }
 
 inline void advanceEnvelope(ApuVoiceState& v) {
@@ -158,32 +165,22 @@ inline void advanceEnvelope(ApuVoiceState& v) {
 }
 
 inline bool advanceGain(ApuVoiceState& v) {
-	if (v.fadeLeft != 0) {
-		const auto target = v.fadeToTarget ? toSignedWord(v.words[v.bank + 18]) : 0;
-		if (--v.fadeLeft == 0) {
-			v.gain = target;
-			return v.fadeToTarget;
-		}
-		const auto error = i64(v.fadeError) + v.fadeRest;
-		const auto carry = error >= v.fadeLength;
-		v.fadeError = carry ? error - v.fadeLength : error;
-		const auto step = i64(v.fadeStep) + carry;
-		v.gain = wrapI32(i64(v.gain) + (v.gain < target ? step : -step));
-	} else {
-		const auto slew = v.words[v.bank + 8] >> 16;
-		if (slew != 0) v.gain += std::clamp<i64>(i64(toSignedWord(v.words[v.bank + 18])) - v.gain, -i64(slew), i64(slew));
-	}
-	return true;
+	if (!v.fadeLeft) return true;
+	const auto error = i64(v.fadeError) + v.fadeRest;
+	const auto carry = error >= v.fadeLength;
+	v.fadeError = carry ? error - v.fadeLength : error;
+	v.gain = toSignedWord(v.gain + v.fadeStep + carry);
+	return --v.fadeLeft != 0 || v.fadeToTarget;
 }
 
 inline bool advanceCursor(ApuVoiceState& v, ApuSource& source, i64 low, i64 high, bool wrap, bool ping) {
-	i64 step = source.phase.wholeQ16;
-	v.remainder += source.phase.remainder;
-	if (v.remainder >= 44100) {
-		v.remainder -= 44100;
+	i64 step = source.stepQ16;
+	v.remainder += source.stepRest;
+	if (v.remainder >= i32(APU_SAMPLE_RATE_HZ)) {
+		v.remainder -= i32(APU_SAMPLE_RATE_HZ);
 		++step;
-	} else if (v.remainder <= -44100) {
-		v.remainder += 44100;
+	} else if (v.remainder <= -i32(APU_SAMPLE_RATE_HZ)) {
+		v.remainder += i32(APU_SAMPLE_RATE_HZ);
 		--step;
 	}
 	const auto slew = v.words[v.bank + 8] & 65535;
