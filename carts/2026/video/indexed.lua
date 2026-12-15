@@ -38,10 +38,11 @@ local cycles<const> = rom.bin_ic_chroma_addr
 -- GP0 modulates the sampled texture directly: no framebuffer copy, second
 -- palette set or full-screen alpha pass. FIX and the unshaded PF use raw texels.
 local indexed<const> = {}
-local quad_color
+local quad_color,rect_color
 function indexed.lighting(level)
 	local ink<const> = level==128 and 0x01808080 or level*0x010101
 	quad_color=gp0.draw_textured_quad|ink
+	rect_color=gp0.draw_textured_rectangle|ink
 end
 
 function indexed.init()
@@ -134,6 +135,23 @@ function indexed.draw(batch,graphic,palette_offset,x,y,unit,height,mirror,clut)
 	end
 	local ink<const> = clut or banks[frame.bank+palette_offset]
 	local flip<const> = (frame.flip~=0)~=(not not mirror)
+	-- A quad interpolates the last UV to an exclusive edge. At native
+	-- size let GP0 step exactly one texel per pixel, including mirrors.
+	if unit==256 and height==256 then
+		local flags<const> = flip and gp0.draw_mode_texture_rectangle_x_flip or 0
+		if batch.word_count+(w>256 and 10 or 5)>batch.word_capacity then list.submit(batch) end
+		for u=0,w-1,256 do
+			local span<const> = math.min(w-u,256)
+			batch:mode((u==0 and mode_left or mode_right)|flags)
+			local p<const>: *word = batch.words+batch.word_count*4
+			p[0]=rect_color
+			p[1]=gp0.pair16(flip and x1-u-span or x0+u,y0)
+			p[2]=ink|(flip and span-1 or 0)
+			p[3]=gp0.pair16(span,h)
+			batch.word_count=batch.word_count+4
+		end
+		return
+	end
 	local u0,u1=0,w-1
 	if flip then u0,u1=u1,u0 end
 	if w<=256 then
