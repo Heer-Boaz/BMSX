@@ -101,7 +101,7 @@
 |  cmp CARG2, #tag_table
 |  beq ->table_length
 |  cmp CARG2, #tag_rom_table
-|  bne ->done
+|  bne ->op_fallback
 |  rom_record CARG1, RB
 |  ldr CARG1, [RB, #rom_border]
 |  b >2
@@ -125,8 +125,9 @@
 |  check_method CARG3, CARG4, mm_length, ->vmeta_len
 |4:
 |  ldr CARG1, [LREG, #run_heap]
+|  str INS, [sp]
 |  bl extern tab_len
-|  ldr INS, [PC, #-4]
+|  ldr INS, [sp]
 |  b <2
 |
 |.macro retag, name, from, to
@@ -256,7 +257,7 @@
 |  b >2
 |1:
 |  cmp CARG2, #tag_float
-|  bne ->done
+|  bne ->op_fallback
 |  bic CARG1, CARG1, #0x80000000
 |2:
 |  b ->unary_result
@@ -268,10 +269,10 @@
 |  beq >2
 |.if HAS_FPU
 |  cmp CARG2, #tag_float
-|  bne ->done
+|  bne ->op_fallback
 |  ubfx RB, CARG1, #23, #7
 |  cmp RB, #158
-|  bhs ->done
+|  bhs ->op_fallback
 |  vmov s0, CARG1
 |  vcvt.s32.f32 s1, s0
 |  vmov CARG1, s1
@@ -296,7 +297,7 @@
 |.endif
 |.endif
 |.else
-|  b ->done
+|  b ->op_fallback
 |.endif
 |2:
 |  b ->unary_result

@@ -233,13 +233,13 @@
 |
 |// BC_UCLO and CALL both need the highest open stack slot.
 |// Only a scope exit can also run Lua 5.5 closing methods.
-|.macro check_open, slot, closing
+|.macro check_open, slot, closing, slow
 |  ldr RB, [LREG, #run_threadRecord]
 |.if closing
 |  ldr CARG1, [RB, #thread_protected]
 |  ubfx CARG1, CARG1, #0, #depth_msb
 |  cmp CARG1, #0
-|  bne ->done
+|  bne slow
 |.endif
 |  ldr RB, [RB, #thread_open]
 |  cmp RB, #0
@@ -257,7 +257,7 @@
 |  ldr RB, [CARG1, RB, lsl #2]
 |  sub CARG1, slot, CARG1
 |  cmp CARG1, RB
-|  bls ->done
+|  bls slow
 |.endif
 |9:
 |.endmacro

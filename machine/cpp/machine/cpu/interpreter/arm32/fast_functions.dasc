@@ -124,6 +124,7 @@
 |  sub BUDGET, BUDGET, RC
 |  save_vm
 |  bl extern str_new
+|->fff_string:
 |  ldr BASE, [LREG, #run_base]
 |  ldr INS, [PC, #-4]
 |  mov CARG2, #tag_string
@@ -294,17 +295,25 @@
 |1:
 |  mov CARG2, #tag_string
 |  b ->restv
-|// A string needs neither conversion nor an allocation.
-|
-|.macro string_result, name
-|  ffunc name, 1
+|// vm_arm.dasc ff_tostring. The BIOS owns __tostring; the three
+|// primitives which accept strings and numbers share the same exit.
+|  ffunc CheckString, 1
+|  b ->ff_tostring
+|  ffunc Presentation, 1
+|  b ->ff_tostring
+|  ffunc StringReplacement, 1
+|->ff_tostring:
 |  cmp CARG2, #tag_string
+|  beq ->restv
+|  cmp CARG2, #tag_int
+|  cmpne CARG2, #tag_float
 |  bne ->fff_fallback
-|  b ->restv
-|.endmacro
-|  string_result CheckString
-|  string_result Presentation
-|  string_result StringReplacement
+|  ldr CARG3, [LREG, #run_strings]
+|  sub BUDGET, BUDGET, RC
+|  save_vm
+|  bl extern strfmt_number
+|  b ->fff_string
+|
 |  ffunc AsString, 1
 |  cmp CARG2, #tag_string
 |  beq ->restv
@@ -358,6 +367,11 @@
 |  fff_res1 1
 |->restv:
 |  fff_res1 0
+|->op_fallback:
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq ->fff_fallback
+|  b ->done
 |->unary_result:
 |  uxtb RB, INS
 |  cmp RB, #op_call
@@ -372,7 +386,11 @@
 |  bne ->done
 |  uxtb RB, INS
 |  cmp RB, #op_call
-|  bne ->done
+|// BC_ITERC enters the same fast functions as BC_CALL. From this
+|// point the builtin owns the call, including fallback. Pay just the
+|// difference here; leave the caller's ITERN word and PC intact.
+|  eorne INS, INS, #(iter_call ^ op_call)
+|  subne BUDGET, BUDGET, #(cost_ITERN - cost_CALL)
 |  lsrs CARG4, INS, #24
 |  bne >1
 |  ldr RB, [LREG, #run_threadRecord]

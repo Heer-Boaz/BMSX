@@ -168,7 +168,7 @@
 |// A closing JMP uses level BASE+A-1, not the published base.
 |  add CARG2, BASE, RA, lsl #3
 |  sub CARG2, CARG2, #8
-|  check_open CARG2, 1
+|  check_open CARG2, 1, ->done
 |->jump:
 |  transfer cost_JMP
 |

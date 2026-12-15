@@ -39,12 +39,12 @@
 |// table slot, but no cursor: the result belongs at CALL's A.
 |=>FF_Next:
 |  cmp CARG4, #2
-|  blo ->done
+|  blo ->fff_fallback
 |  ldrd CARG1, [RC, #8]
 |  cmp CARG2, #tag_table
 |  beq >1
 |  cmp CARG2, #tag_rom_table
-|  bne ->done
+|  bne ->fff_fallback
 |  rom_record CARG1, RB
 |  ldr CARG2, [RB, #rom_array]
 |  b >2
@@ -74,7 +74,7 @@
 |  mov CARG3, CARG1
 |  mov CARG4, #tag_int
 |.else
-|  b ->done
+|  b ->fff_fallback
 |.endif
 |3:
 |  sub CARG1, CARG3, #1
@@ -94,7 +94,7 @@
 |  beq >6
 |  ldr CARG3, [RC, #rom_array]
 |  add RB, RC, #rom_header
-|  rom_string_node RA, ->done
+|  rom_string_node RA, ->fff_fallback
 |->next_rom_node:
 |  ldr CARG2, [RC, #rom_array]
 |  add CARG1, RA, #1
@@ -102,7 +102,7 @@
 |  b ->iter_rom_nodes
 |6:
 |  ldr RB, [LREG, #run_ram]
-|  string_node RA, ->done, RC
+|  string_node RA, ->fff_fallback, RC
 |->next_ram_node:
 |  ldr CARG2, [RC, #tab_array]
 |  add CARG1, RA, #1
@@ -121,7 +121,7 @@
 |  b ->rom_get_hash
 |->next_position:
 |  cmp RA, #0
-|  blt ->done
+|  blt ->fff_fallback
 |  ldrb CARG2, [CARG2, #12]
 |  cmp CARG2, #tag_table
 |  beq ->next_ram_node

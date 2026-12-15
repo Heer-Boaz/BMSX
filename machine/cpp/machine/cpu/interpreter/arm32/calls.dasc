@@ -42,21 +42,21 @@
 |// The host prototype and its guest record have the same stride.
 |// ROM address selects the bank. RAM records lie outside both
 |// directories and need their latched entry. CARG3 = prototype, CARG2 = PC.
-|.macro lookup
+|.macro lookup, unprepared
 |  rom_bank CARG1, CARG3
 |  ldr CARG2, [CARG3, #bank_table]
 |  ldr RB, [CARG3, #bank_bytes]
 |  sub CARG1, CARG1, CARG2
 |  ldr CARG3, [CARG3, #bank_prototypes]
 |  cmp CARG1, RB
-|  bhs ->done
+|  bhs unprepared
 |  add CARG3, CARG3, CARG1
 |  ldr CARG2, [CARG3, #code_words]
 |  cmp CARG2, #0
-|  beq ->done
+|  beq unprepared
 |.endmacro
 |
-|.macro lua_target, other
+|.macro lua_target, other, unprepared
 |  uxtb RB, CARG2
 |  cmp RB, #tag_rom
 |  beq >1
@@ -67,7 +67,7 @@
 |  ubfx CARG1, CARG1, #2, #19
 |  ldr CARG1, [CARG3, CARG1, lsl #2]
 |1:
-|  lookup
+|  lookup unprepared
 |.endmacro
 |.macro check_frame, grow
 |  ldr CARG1, [CARG3, #code_flags]
@@ -107,8 +107,8 @@
 |  cmp CARG2, RB
 |  bhs ->fff_runtime
 |  ldrd CARG12, [RC, #8]
-|  lua_target ->fff_fallback
-|  check_open RC, 0
+|  lua_target ->fff_fallback, ->fff_fallback
+|  check_open RC, 0, ->fff_fallback
 |  add RC, RC, RA, lsl #3
 |  sub CARG4, CARG4, RA
 |  add CARG2, RC, #8
@@ -165,9 +165,9 @@
 |  add RC, BASE, RA, lsl #3
 |  ldrd CARG1, [RC]
 |->check_call:
-|  lua_target ->non_lua
+|  lua_target ->non_lua, ->done
 |  add CARG2, RC, #8
-|  check_open RC, 0
+|  check_open RC, 0, ->done
 |  lsrs CARG4, INS, #24
 |  bne >2
 |  ldr RB, [LREG, #run_threadRecord]
@@ -318,7 +318,7 @@
 |  ubfx CARG1, CARG1, #2, #19
 |  ldr CARG1, [CARG3, CARG1, lsl #2]
 |1:
-|  lookup
+|  lookup ->done
 |  lsr RB, CARG4, #18
 |  add CARG2, CARG2, RB, lsl #2
 |  ldr CARG1, [CARG2, #-4]
@@ -398,7 +398,7 @@
 |  add RB, CARG2, RB, lsl #3
 |  str RB, [sp]
 |  ldrd CARG12, [RB, #-8]
-|  lua_target ->done
+|  lua_target ->done, ->done
 |  lsr RB, CARG4, #18
 |  add RB, CARG2, RB, lsl #2       // PC after the issuing instruction.
 |  ldr CARG4, [RC, #-receiver_base]

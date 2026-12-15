@@ -218,6 +218,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	asm volatile("|.define meta_len, %c0" :: "X" (&CPU::executeLength));
 	asm volatile("|.define meta_comp, %c0" :: "X" (&CPU::executeDeferredComparison));
 	asm volatile("|.define meta_cat, %c0" :: "X" (&CPU::executeConcat));
+	asm volatile("|.define strfmt_number, %c0" :: "X" (&internNumber));
 	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
 	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));

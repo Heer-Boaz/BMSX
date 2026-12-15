@@ -8,7 +8,7 @@
 |  bne hash
 |  mov CARG2, CARG1
 |.else
-|  b ->done
+|  b ->op_fallback
 |.endif
 |.endmacro
 |->ram_key:

@@ -432,11 +432,12 @@
 |// lj_tab_newkey(heap, table, key). Keep the value, not its movable
 |// stack address, in RA:RC. Its register or constant is still a GC root.
 |  ldr CARG1, [LREG, #run_heap]
+|  str INS, [sp]
 |  save_vm
 |  bl extern new_key
 |  strd RA, [CRET1]
 |  private_write
-|  ldr INS, [PC, #-4]
+|  ldr INS, [sp]
 |  uxtb RB, INS
 |  cmp RB, #op_call
 |  beq ->raw_inserted
