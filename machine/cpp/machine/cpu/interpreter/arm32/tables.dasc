@@ -188,9 +188,14 @@
 |->vmeta_tget:
 |  lsr CARG2, INS, #24
 |  add CARG2, BASE, CARG2, lsl #3
-|  ubfx CARG3, INS, #16, #7
-|  sub CARG4, DISPATCH, #(0 - run_lookup)
 |  uxtb RB, INS
+|  cmp RB, #get_self
+|  bne >3
+|  ldrd CARG34, [CARG2]
+|  add CARG1, BASE, RA
+|  strd CARG34, [CARG1, #8]
+|3:
+|  ubfx CARG3, INS, #16, #7
 |  cmp RB, #get_immediate
 |  beq >1
 |  cmp RB, #get_index
@@ -204,34 +209,18 @@
 |  str CARG1, [DISPATCH, #(run_tmpkey+4)]
 |  sub CARG3, DISPATCH, #(0 - run_tmpkey)
 |2:
-|  mov RC, CARG3
-|  ldr CARG1, [DISPATCH, #run_heap]
-|  bl extern finish_index
-|  ldrb RB, [PC, #-4]
-|  ldr CARG1, [DISPATCH, #lookup_status]
-|  cmp CARG1, #lookup_resolved
-|  bne >3
-|  ldrd CARG3, [DISPATCH, #run_lookup]
-|  cmp RB, #get_self
-|  beq ->SELF_place
-|  b ->GETFIELD_place
-|3:
-|  cmp RB, #get_self
-|  bne >4
-|  ldrb RB, [PC, #-1]
-|  lsl RB, RB, #3
-|  ldrd CARG12, [BASE, RB]
-|  add RB, BASE, RA
-|  strd CARG12, [RB, #8]
-|4:
-|  ldr CARG1, [DISPATCH, #run_cpu]
-|  lsr CARG2, RA, #3
-|  mov CARG3, RC
-|  sub CARG4, DISPATCH, #(0 - run_lookup)
+|  sub CARG1, DISPATCH, #dispatch_offset
+|  lsr CARG4, RA, #3
 |  sub BUDGET, BUDGET, #cost_GETT
 |  save_vm
-|  bl extern call_index
-|  b ->vmeta_binop
+|  bl extern meta_tget
+|  cmp CRET1, #0
+|  beq ->vmeta_binop
+|  ldrd CARG34, [CRET1]
+|   ins_next1 0
+|   ins_next2
+|  strd CARG34, [BASE, RA]
+|   ins_next3
 |
 |.code_op
 |// Static tables have no metatable. Values and nodes follow the

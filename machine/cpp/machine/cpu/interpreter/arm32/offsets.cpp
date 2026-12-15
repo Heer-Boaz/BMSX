@@ -40,10 +40,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(run_capacity, WINDOW(regs) + int(ValueSpan::sizeOffset()));
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
 	FIELD(code); FIELD(methodCode); FIELD(next); FIELD(remaining); FIELD(tmpkey);
-	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings); FIELD(lookup);
-	static_assert(offsetof(TableLookupResult, value) == 0);
-	EQU(lookup_status, WINDOW(lookup) + int(offsetof(TableLookupResult, status)));
-	EQU(lookup_resolved, static_cast<int>(TableLookupStatus::Resolved));
+	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
 	FIELD(thread); FIELD(threadAddress); FIELD(rootThread);
 	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
@@ -223,9 +220,8 @@ void ScalarWindow::emitOffsets() {
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
 	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));
 	asm volatile("|.define tab_len, %c0" :: "X" (&TableRecord::length));
-	asm volatile("|.define call_index, %c0" :: "X" (&CPU::finishTableRead));
+	asm volatile("|.define meta_tget, %c0" :: "X" (&ScalarWindow::metaGet));
 	asm volatile("|.define meta_tset, %c0" :: "X" (&CPU::storeTableIndex));
-	asm volatile("|.define finish_index, %c0" :: "X" (&TableRecord::finishIndex));
 	asm volatile("|.define new_key, %c0" :: "X" (&TableRecord::newKey));
 }
 

@@ -45,6 +45,7 @@ struct ScalarWindow {
 	int remaining;
 	Value tmpkey;
 	bool mmcall(CallResultPlacement result, Value method, std::span<const Value> args);
+	static const Value* metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination);
 	static u32 metaCall(ScalarWindow& window, u32 word);
 	static u32 growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver);
 	void bindThread(Thread& active);

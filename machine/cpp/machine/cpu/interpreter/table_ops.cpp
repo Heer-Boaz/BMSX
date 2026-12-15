@@ -53,6 +53,16 @@ void CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 }
 
 #ifdef BMSX_ARM32_DISPATCH
+// lj_meta_tget returns a value address, or null for a call. Unlike
+// LuaJIT, a BMSX value can come from ROM and the initial table was
+// already probed. Keep the resolved value in the VM lookup slot.
+const Value* ScalarWindow::metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination) {
+	TableRecord::finishIndex(*window.heap, table, key, window.lookup);
+	if (window.lookup.status == TableLookupStatus::Resolved) return &window.lookup.value;
+	CPU::finishTableRead(*window.cpu, destination, key, window.lookup);
+	return nullptr;
+}
+
 // lj_meta.c mmcall. Prepare [cont][func][a][b] (and [v] for __newindex)
 // above the caller. No allocation between here and vmeta_binop linking
 // the frame. A published caller or pending cont_cat belongs to the runtime.
