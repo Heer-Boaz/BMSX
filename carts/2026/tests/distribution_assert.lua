@@ -34,15 +34,15 @@ return {kind='integration',tests={
 	us_keeper_returns_a_french_shot=function(t)
 		start(t,true)
 		local m<const> = tournament.current
-		-- Run right from kickoff, pass at the resulting free kick,
+		-- Run right from kickoff, play the free kick to the wing,
 		-- then leave the French counter unassisted.
 		t:wait_until('kickoff',function() return m:has_tag('live_play') end,600)
 		t:wait_until('right run',function() return m.tick>=0xa65-0x94e end,100)
 		t:press('ArrowRight',60)
 		t:wait_until('free kick',function() return m.set_piece and m.set_piece.offender end,150)
-		t:down('KeyC')
+		t:down('ArrowUp');t:down('KeyC')
 		t:wait_until('restart',function() return m:has_tag('live_play') and not m.set_piece end,950)
-		t:up('KeyC')
+		t:up('KeyC');t:up('ArrowUp')
 		local from_france=false
 		t:wait_until('US catch',function()
 			if m.players[11].has_ball then return true end

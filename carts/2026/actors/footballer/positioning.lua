@@ -8,10 +8,12 @@ local intercept<const>: *u8 = geo.intercept
 
 local stand<const> = function(self)
 	scan(self.scene.members.match, self, self.x, self.y)
-	self.target = (self.bearing + 16) & 0xe0
+	-- 2E7A0: after winning possession, finish turning toward the chosen
+	-- direction instead of chasing the ball around the player’s own feet.
+	if not self.has_ball then self.target = (self.bearing + 16) & 0xe0 end
 	self:turn_toward(self.target)
 	self.last_face = self.facing
-	if self.distance <= 0x400 then self:set_ready_stance() end
+	if not self.has_ball and self.distance <= 0x400 then self:set_ready_stance() end
 end
 
 -- 2E6B4: movement and facing correction shared by runs into space
@@ -195,7 +197,7 @@ end
 local register<const> = function()
 	library.register('positioning', {
 		initial = 'shape',
-		on = { interrupted = '/shape', leave_position = '/shape' },
+		on = { interrupted = '/shape', leave_position = '/shape', receive_ball = '/shape' },
 		states = {
 			shape = {},
 			lane = {
@@ -221,7 +223,7 @@ local register<const> = function()
 					-- The reaction delay survives a turnover (2e7c2).
 					if self.run_left == 0 then
 						if self.defending and not self.has_ball then return '/press' end
-						return '/shape'
+						return '/recover' -- 2FE20 → 30084
 					end
 					self.run_left = self.run_left - 1
 					stand(self)

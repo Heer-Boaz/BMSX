@@ -166,7 +166,7 @@ return { kind = 'unit', tests = {
 	end,
 	close_challenge = function() close_down(31) end,
 	close_grapple = function() close_down(0) end,
-	wait_turnover = function() track(3, false, false, 23, 23) end,
+	wait_turnover = function() track(3, false, false, 35, 35) end,
 	press_turnover = function() track(28, false, false, 23, 40) end,
 	support_turnover = function() track(3, true, false, 0, 15) end,
 	cover_wait_turnover = function() track(3, true, true, 28, 28) end,

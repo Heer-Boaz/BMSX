@@ -32,10 +32,26 @@ local backheel_direction<const> = function(self)
 	return self.heel_west and west or east
 end
 
+-- C1E2: the ball reaches the feet before input and the next distance
+-- ranking. A pass or shot uses this same turn instead of the trap pose.
+local receive<const> = function(self)
+	if not self.has_ball then return '/ready' end
+	local ball<const> = self.scene.members.match.ball
+	ball.speed,self.held_ticks=0,0
+	if self.z~=0 then return '/ready' end
+	ball.x,ball.y=(self.x<<16)|(ball.x&65535),(self.y<<16)|(ball.y&65535)
+	if self.command&0x30~=0x30 then return '/ready' end
+	-- C2A0 samples the contact height once, before the next bounce.
+	local height<const> = ball.z//65536
+	self.target,self.boost,self.primary_run=self.facing,0,false -- 9DC4 / 9DDA
+	self.action = height<=0x40 and kit.trap_low or (height<=0xc0 and kit.trap_mid or kit.trap_high)
+	return '/kick/trap'
+end
+
 local register<const> = function()
 	library.register('footwork', {
 		initial = 'ready',
-		on = { interrupted = '/ready' },
+		on = { interrupted = '/ready', receive_ball = '/receiving' },
 		states = {
 			ready = {
 				on = {
@@ -52,12 +68,16 @@ local register<const> = function()
 					look_back = '/look_back',
 				},
 			},
+			receiving = { update = receive },
 			aerial = aerial.state,
 			kick = {
 				initial = 'shot',
 				update = function(self) self.timelines:advance('kick_pose') end,
 				exiting_state = pose.clear,
 				states = {
+					trap = {
+						timelines = { kick_pose = { def = clips.trap, on_finished = '/ready' } },
+					},
 					pass = {
 						timelines = { kick_pose = { def = clips.pass, on_finished = '/ready' } },
 					},

@@ -92,6 +92,19 @@ return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tes
 		assert(m.score.minutes==1 and m.score.seconds==26 and m.score.fraction==15,'55-tick countdown')
 		assert(m.ball.kicks==1 and m.owner==m.players[5],'first French pass not intercepted by USA')
 		assert(h==0xdd647843,'uninterrupted ball trajectory: '..h)
+		-- World right route: the interceptor cushions the ball, then
+		-- France takes it back while P1 leaves the stick neutral.
+		local receiver<const> = m.owner
+		match.advance(m,0)
+		local ball<const> = m.ball
+		assert(receiver.has_ball and math.abs(ball.x//65536-receiver.x)<0x40
+			and math.abs(ball.y//65536-receiver.y)<0x40,'first touch ran away from the boot')
+		for tick=2884,2918 do
+			match.advance(m,0)
+			assert(receiver.has_ball,'early turnover')
+		end
+		match.advance(m,0)
+		assert(not receiver.has_ball and m.owner.side==1 and m.owner.has_ball,'French recovery')
 	end,
 	pass_into_the_box=function()
 		compare(0xbc0,0xbca,{11,0x1246,0xb27,0,0,0x36,14,0xbf,0x776,0x8ca8,5,0x17e8,0xce8},

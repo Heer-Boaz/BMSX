@@ -23,7 +23,39 @@ local loose<const> = function()
 	return m
 end
 
+-- A second joystick takes over the receiver before the first touch.
+local reception<const> = function(speed,buttons)
+	local m<const> = loose()
+	local pad<const>,runner<const> = m.cup.pads[1],m.players[12]
+	controls.attach(m,pad,1)
+	controls.assign(pad,m.players[16])
+	m.ball.x,m.ball.speed=runner.x<<16,speed
+	possession.resolve_contacts(m)
+	controls.steer(m,buttons<<pad.shift,true)
+	runner:update(m,0)
+	return m,runner
+end
+
 return {kind='unit',tests={
+	cushion_moving_ball = function()
+		local m<const>,runner<const> = reception(12,4)
+		for tick=1,7 do runner:update(m,tick) end
+		assert(runner.has_ball and runner.x==-400,'let the ball settle before running')
+		runner:update(m,8)
+		assert(runner.x> -400,'resume the held direction after the trap')
+	end,
+	stationary_pickup = function()
+		local _,runner<const> = reception(0,4)
+		assert(runner.has_ball and runner.x> -400,'no trap delay on a stationary ball')
+	end,
+	direct_pass = function()
+		local m<const>,runner<const> = reception(12,32)
+		assert(not runner.has_ball and m.ball.speed==32 and m.ball.kicks==1)
+	end,
+	direct_shot = function()
+		local m<const>,runner<const> = reception(12,20)
+		assert(not runner.has_ball and m.ball.speed==63 and m.ball.kicks==1)
+	end,
 	run_on = function()
 		local m<const> = loose()
 		local first<const>,cover<const> = m.players[12],m.players[14]

@@ -20,7 +20,11 @@ local take_contact<const> = function(footballer,match)
 		return
 	end
 	if not was_held then
-		if ball.speed~=0 then sound.play(cues.first_touch) end
+		if ball.speed~=0 then
+			-- 7BCE: the receiver samples the buttons on his next field turn.
+			footballer.state_machines:dispatch('receive_ball')
+			sound.play(cues.first_touch)
+		end
 		ball.heading,ball.vz=footballer.facing,0
 	end
 	ball.radius,ball.inner=0xe0,0x58

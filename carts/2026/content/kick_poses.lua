@@ -62,6 +62,7 @@ for i = 1, #art.running_feint do
 end
 
 local clips<const> = {
+	trap = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(8) }, -- C2D4
 	running = timeline.build_frame_sequence(running),
 	pass = strip(kit.pass, timing.pass, 8),
 	shot = strip(kit.straight_kick, timing.straight_kick, 8),

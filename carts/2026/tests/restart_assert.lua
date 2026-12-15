@@ -7,20 +7,19 @@ return {kind='integration',tests={
 		start(t,true)
 		-- Score in live play. A keeper is allowed to stop the first attempt;
 		-- it is the ensuing goal and French restart that this scenario tests.
-		-- Hold the attacking direction across kickoff, before the first
-		-- controllable turn rather than one keyboard sample afterwards.
-		t:down('ArrowRight')
 		t:wait_until('live kickoff',function() return tournament.current:has_tag('live_play') end,600)
-		local keys=8
+		local keys=0
 		while tournament.current.score.goals[0]==0 do
 			assert(not tournament.current.result,'regulation ended before P1 scored')
-			-- Cut towards the near post before the shot. Straight shots
-			-- from midfield exercise the catch rather than the restart.
 			local game<const> = tournament.current
 			local striker<const> = game.cup.pads[0].actor
-			local next=play(game)
-			if game:has_tag('live_play') and striker.has_ball and striker.x< -0x700 and striker.x>= -0xd00 then
-				next=striker.y>0xc80 and 10 or 8
+			local next = play(game)
+			-- Line up just above midfield, then shoot before reaching the box.
+			if game:has_tag('live_play') and striker.has_ball then
+				if striker.x< -0xd00 then next=24
+				elseif striker.x< -0x500 and striker.y>3800 then next=10
+				elseif striker.x< -0x500 and striker.y<3700 then next=9
+				else next=8 end
 			end
 			for i=1,5 do
 				local bit<const> = 1<<(i-1)

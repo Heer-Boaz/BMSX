@@ -10,6 +10,7 @@ return {
 	falling_windup=0x54f, falling_follow=0x557, heel_volley=0x597,
 	overhead_windup=0x5b7, overhead_recovery=0x5d7, turning_volley=0x5ef, twisting_volley=0x617,
 	backheel=0x693,
+	trap_low=0x355, trap_mid=0x35d, trap_high=0x365,
 	lap=0x1c1, disappointed=0x2d1, circle=0x63b,
 	solo_right=0x6db, solo_left=0x6e2, quartet_right=0x6e9, quartet_left=0x6ee,
 	wave_prop=0x6f3, jump_prop_right=0x6f9, jump_prop_left=0x6ff,
