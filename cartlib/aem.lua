@@ -111,7 +111,8 @@ end
 local submit<const> = function(channel, address, priority, queued, volume, rate, action, event, emitter)
 	local play<const> = acquire(channel, priority, queued)
 	if not play then return end
-	play.priority, play.finished, play.emitter, play.follow = priority, event, emitter, nil
+	-- A sound can outlive its scene. Only a completion needs its sender.
+	play.priority, play.finished, play.emitter, play.follow = priority, event, event and emitter, nil
 	play.volume, play.rate = (volume * channel.gain) >> 12, rate
 	play.filter = action and action.filter_control or 0
 	if play.filter ~= 0 then
