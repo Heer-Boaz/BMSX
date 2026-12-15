@@ -164,3 +164,78 @@ measurement passed (6–7 ep952_task ticks per five seconds; limit 25).
 | Pietious | `acda52a0e5463ca79f7033b549bfff48ce6efd5b03a9e2178c2448a29474733b` |
 | BIOS | `c232332b692c5bc0597510b879cc68b6e68d42f3926afbf75387f95cd37935ee` |
 | Timed input | `9d0b7ca010e66beb23bfa8fa08552ce496894939c633eefa1bbb223968a0d808` |
+
+## FRAME_FUNC and FRAME_PC (5dc5df2f9)
+
+The preceding measurements are the baseline, not a second run of a game.
+The implementation reference is [lj_frame.h](../third_party/luajit/src/lj_frame.h)
+and [vm_arm.dasc](../third_party/luajit/src/vm_arm.dasc) (ins_call,
+BC_CALLT, BC_RET1, BC_IFUNCF and BC_IFUNCV).
+
+* One eight-byte slot holds the function address and, for an ordinary ROM
+  call, the absolute guest return PC. The high bit distinguishes links
+  during a linear GC scan. PC-4 owns A and C; a tail call replaces only
+  the function. The upper variadic link holds a byte distance.
+* A ROM function already is its entry record. Capturing functions keep
+  that record address immediately before their upvalue references. The
+  ARM path reads it with one biased RAM base. The ROM return PC selects
+  **both** the instruction bytes and the prototype bank in one LDRD.
+  A32 still has to translate between guest addresses and host dispatch
+  words. No host addresses in guest RAM, shadow stack or save-time fixups.
+* A protected target is displaced from A, and host/implicit/exception
+  entry need not have a CALL. These and writable callers use a distance
+  link. Stack walks must not follow an A that a RAM store can change.
+  This is not a guarantee of sensible results for self-modifying code.
+  The new delta has 20 index bits. This removes the old 16,384-word
+  function limit; it does not extend an individual jump's reach.
+* The TS and C++ stack layout changed together. Old snapshots containing
+  live frames do not describe the new stack. ROM instructions did not change.
+
+### Matched CPU results
+
+Identical sources, checksums and measured guest cycles across all 12
+fixtures; identical ROM bytes except temporary source paths and associated
+offsets in tail and byte. One QEMU capture each, calibration 38/7/5,
+LuaJIT interpreter only. One physical Mini comparison, same harness as
+above (36 batch means per fixture and engine, 1.2 GHz, core 3, HDMI
+pre/post 7/7 ticks per 5 s). Timing executable SHA-256
+`9f53ed61b4db98558c8d7b6e46c799cc2801b83369226631258046a7dbcac4b2`.
+Times are medians, **not** per-game frame times.
+
+| Workload | ARM visits, BMSX | ARM visits, LJ | Mini before µs | Mini now µs | Mini LJ µs |
+|---|---:|---:|---:|---:|---:|
+| Empty | 1,262 | 1,133 | 1.41 | 1.48 | 0.23 |
+| Scalar loop | 49,968 | 44,207 | 58.7 | 58.6 | 52.9 |
+| Field loop | 290,737 | 222,479 | 400.9 | 397.3 | 290.1 |
+| Actor inline | 4,099,527 | 3,503,123 | 5,179 | 5,167 | 4,182 |
+| Actor calls | 4,099,527 | 4,371,475 | 5,198 | 5,187 | 5,391 |
+| Record construction, isolated count | 570,506 | 452,981 | 1,166 | 1,167 | 731 |
+| Open capture | 130,879 | 76,960 | 155.3 | 158.3 | 100.4 |
+| Inline increment | 181,583 | 148,670 | 200.3 | 200.3 | 174.9 |
+| Fixed call | 767,311 | 476,350 | 882.5 | 868.0 | 630.2 |
+| Vararg call | 939,343 | 603,326 | 1,057 | 1,020 | 763.6 |
+| Tail recursion | 644,469 | 459,974 | 682.9 | 642.6 | 606.2 |
+| string.byte | 492,892 | 406,741 | 593.4 | 597.6 | 496.7 |
+
+Subtract inline and divide by 4,096: fixed 166.6 → **163.0 ns** (LJ
+111.2), vararg 209.2 → **200.2 ns** (LJ 143.7). The fixed gap is
+**not** closed. Of 143 visits vs 80, the three moves account for 32 vs
+27, call and entry 55 vs 29, and return 56 vs 24. Entry saved eight;
+return **added four**. The direct link alone is not a cheaper return.
+
+Reading the executed A32 instructions: of the 56, four select the link,
+14 read PC-4, derive BASE and find the caller prototype, five check for
+cold code and translate the PC, eleven select result adjustment and
+capacity, seven copy and transfer, two publish capacity and branch,
+and thirteen dispatch. The dispatch sequence is also paid on entry.
+Guest/host address translation, separate media, writable code and grant
+accounting are real differences. Re-testing the specialized RET opcode,
+decoding A twice and rechecking the variadic layout are implementation
+costs, **not** hardware requirements. The measurement does not attribute
+all remaining visits to unavoidable work.
+
+Checks: typecheck; compiler slot/long return tests; 24 CPU and five
+heap/table tests on portable and A32; 338 machine cases, frame evaluation,
+table iteration, coroutine, GC stress and pressure against A32; runtime
+replay including cross-core and rewind; Mini GCC 10 release build.
+A separate long-function probe also returned 4097 in TS and A32.
