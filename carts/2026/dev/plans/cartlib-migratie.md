@@ -281,12 +281,26 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   De AEM reageert op de aanvaarding en op het fluitje 140 beurten later.
 * **Tegenstanderloting:** de twee beurten per vlag volgen de zichtbare
   aftelklok. Alleen deelnemende spelers kunnen de loting stoppen. De
-  bewegingen delen één `opponent_board`. Pas na het remmen bepaalt de
+  bewegingen delen de Timeline `post_match`. Pas na het remmen bepaalt de
   toevalstrekking hoe lang het bord uitloopt (8, 24, 40 of 56 beurten).
   De laatste stap valt op het eerste beeld van de onthulling. Bij
   `opponent_chosen` legt de FSM de tegenstander vast en laat de AEM de
   muziek uitklinken. `tests/cup_assert.lua` controleert zowel de vlag als
   de één beurt achterlopende markering en alle zes rondeovergangen.
+* **Na het eindsignaal:** de mededeling, uitslag, loting, kampioenskaart,
+  filmovergangen en stadionafsluiting spelen nooit tegelijk. Hun FSM-staten
+  kiezen daarom een definitie op dezelfde `post_match`. De namen hebben een
+  eigen Timeline `credits`: de spelers kunnen al van het veld zijn terwijl
+  de aftiteling nog doorloopt. Pas pagina's, lichtstappen en muziekinzetten
+  aan in `content/credits.lua`; kies de audio in `res/data/events.aem.yaml`.
+* **Eindfilms:** `game/staff_roll.lua` beschrijft de onderliggende staten
+  van `full_time:/credits_roll`. Alleen deelnemende poorten mogen de film
+  afbreken. De camera of uitreiker geeft het eindsignaal via lokale FSM-input;
+  het eerste signaal verlaat de wachtstaat. De laatste speler die zijn
+  plaats inneemt geeft de uitreiker vrij voor diens volgende beurt.
+  `game/ending_film.lua` bewaart de volgorde camera → uitreiker → winnaars →
+  verliezers. De 22 spelers wachten tussen opstellen en `begin_ceremony`
+  zonder updates. Houd die volgorde ook bij nieuwe ceremonies aan.
 * **Behoud de volgorde op het veld.** Eerdere spelers publiceren hun
   positie voor latere spelers. Een speciaal schot kan de beurt afbreken.
   Laat daarom de wedstrijd de objecten aanroepen. Bij de veldspelers
@@ -492,6 +506,35 @@ op kracht 18 in plaats van 108. Er is geen vertraging aan de cart toegevoegd
 om die oude hosttiming te reproduceren.
 
 ## Regressie en kosten
+
+Controle van de finales, 15 december 2026, cartwijziging `43203bf94`,
+met master tot en met `f2d5513b0` getest op `a49a6b51f`:
+
+* 212 gastgevallen in 45 bestanden geslaagd. De 25 PNG's van
+  `ending_screen_assert` en `cup_screen_assert` zijn bytegelijk aan
+  `50080de41`. Alle drie de films doorlopen de echte eindregie, ook in
+  `ending_film_assert`. De onderbrekingsproeven omvatten het uitreiken, de
+  lopende veldfade, het begin van de muziekfade en de overname van
+  een bijna voltooide handmatige uitgang. Native tick-replay: 85.819 beurten,
+  zeven zeges, alle tussencontroles en eindwaarde 1231125166 behouden.
+* Medailleproef: tijdelijke release-ingang met de eerste acht knopflanken
+  uit `tests/carts/2026/2026_shootout_p2.json`. Ga na `world.update()`
+  eenmaal bij veldfase 1 en wedstrijdtick ≥ 150 via `full_time.begin`,
+  RNG 2 en de overgang naar `full_time:/credits_roll` naar de film. Laat
+  daarna de gewone World, AEM en beeldpresentatie lopen. Film op VBlank
+  2144, stadion op 7949. Libretro-softwarebeeld op invoerframes 2000..8400
+  per 80, 5610..5759 en 7710..7879 per 7 (unieke frames, 127 opnamen).
+  Alle beelden en 7.011.236 stereoframes bytegelijk tussen x86-64 en
+  Mini ARMhf onder QEMU Cortex-A7. Dit is geen fysieke Mini-meting.
+* Tegenover `50080de41` zijn de 127 beelden gelijk, de PCM niet. In de
+  opname op 48 kHz begint de aftitelingsmuziek op stereoframe 1.975.989
+  in plaats van 1.975.821 (+3,5 ms). Na die uitlijning is het genormaliseerde
+  inproduct over beide kanalen op [2.070.000, 5.950.000) 0,9931. De
+  muziekinzet en fade blijven op dezelfde spelticks. Geen luisterproef.
+* Ongewijzigde release-ingang, volledige P2-knopreeks: x86-64 en ARMhf
+  onder QEMU leveren dezelfde 24 beelden en 14.177.379 stereoframes.
+  Ook de 24 beelden van de vorige selectiemeting zijn bytegelijk; de
+  PCM verschilt ten opzichte van die eerdere cart.
 
 Controle van de selectie, vervolgkeuze en loting, 15 december 2026:
 
