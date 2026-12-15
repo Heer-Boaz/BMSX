@@ -24,8 +24,7 @@ local usa<const> = {
 	},staff={
 		{1,324,44,-1,2}, {2,198,0,8,20}, {3,344,14,7,2}, {4,198,0,10,20}, {5,344,42,4,2}, {6,198,0,3,20}, {7,344,32,5,2}, {8,198,0,6,20}
 	},bench={
-		{1,176,28,0,0,0}, {1,8,2,26,2,82}, {3,0,0,32,0,11},
-		{0,0,0,0,0,0}, {0,0,0,0,0,0}, {0,0,0,0,0,0}
+		coach=1, watch=176, frame=12, rest=81, next_exercise=11,
 	}
 }
 local france<const> = {
@@ -42,8 +41,7 @@ local france<const> = {
 	},staff={
 		{1,344,18,0,2}, {2,198,0,6,20}, {3,344,9,0,2}, {5,344,11,7,2}, {6,198,0,10,20}, {7,344,46,16,2}, {8,198,0,19,20}, {9,344,41,6,1}, {10,198,0,7,19}
 	},bench={
-		{0,0,0,0,0,0}, {0,0,0,0,0,0}, {0,0,0,0,0,0},
-		{1,167,0,12,0,0}, {1,1,1,24,2,138}, {3,0,0,32,0,29}
+		coach=4, watch=167, frame=9, rest=137, next_exercise=29,
 	}
 }
 
@@ -87,10 +85,18 @@ local compare<const> = function(t,f,kind,prior)
 		local a<const>,r<const> = m.players[i],f.actors[i]
 		a.x,a.y,a.facing=r[1],r[2],r[3];a.approach=false
 	end
-	for i=1,6 do
-		local a<const>,r<const> = m.bench[i],f.bench[i]
-		a.stage,a.timer,a.cell,a.pc,a.repeat_count,a.delay=r[1],r[2],r[3],r[4],r[5],r[6]
-	end
+	-- Both captures have one visible trio. The first substitute is
+	-- mid-exercise (eight turns left in pose 2 or one left in pose 1).
+	local seats<const> = f.bench
+	local coach<const> = m.bench[seats.coach]
+	local active<const>, resting<const> = m.bench[seats.coach+1], m.bench[seats.coach+2]
+	coach.state_machines:transition_to('coach:/watch')
+	coach.wait = seats.watch
+	active.state_machines:transition_to('substitute:/first')
+	active.timelines:seek('body',seats.frame)
+	active.repeats, active.wait = 2, seats.rest
+	resting.state_machines:transition_to('substitute:/rest_first')
+	resting.wait = seats.next_exercise
 	for _,r in ipairs(f.staff) do
 		local a<const> = m.goal_line[r[1]]
 		a.stage,a.delay,a.hold,a.cell=r[2],r[3],r[4],r[5]

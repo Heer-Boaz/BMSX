@@ -88,6 +88,7 @@ function fixture.register()
 			}
 		end
 	end
+	touchline.register(objects)
 	scene_library.register('fixture', {objects=objects})
 end
 
@@ -107,7 +108,7 @@ function fixture:initialize()
 	}
 	self.players = {}
 	self.score,self.tracking = score.new(),camera.new()
-	self.bench,self.goal_line = touchline.new(),goal_line.new()
+	self.bench,self.goal_line = {coaches={}},goal_line.new()
 	self.ranks,self.landing = {[0]={},[1]={}},{[0]={},[1]={}}
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
 end

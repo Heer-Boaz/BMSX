@@ -1,5 +1,4 @@
--- The bench and both rows of attendants execute the same 22422/223f6
--- byte programs. ROM offsets, timers and relative jumps stay in this owner.
+-- The goal-line attendants still execute the 22422/223f6 byte programs.
 local frames<const>: *u8 = require('bmsx/assets').bin_ic_touchline_addr+252
 
 -- 22422 / 223f6: the first pair lasts one extra call. A zero duration

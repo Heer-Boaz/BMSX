@@ -152,16 +152,19 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   de laatste zichtbare pose kan samenvallen met vrijgave. Vergelijking met de
   cart vóór omzetting (`e14bc2297`): `tests/score_assert.lua` volgt 52 beurten
   per richting en kracht. De kastvergelijking voor de Franse goal staat apart.
-* **Eerstvolgende grens: zijlijn.** `game/touchline.lua` laat coaches en
-  wisselspelers op dezelfde teller verschillende programma's uitvoeren.
-  Geef de twee coaches een eigen reactietoestand; een onzichtbare coach
-  bewaart alleen de laatste opdracht. Bewaar de zichtbaarheidstest en de
-  volgorde van de zes beurten. Vergelijk poses én RNG vóór en na.
-* **Daarna de achterlijn.** `game/goal_line.lua` gebruikt nog adressen als
-  toestanden. Een zichtbare medewerker kan een bal terugkaatsen. Houd dit
+* **Zijlijn:** de twee coaches en vier wisselspelers zijn WorldObjects
+  met elk één FSM en één fysieke Timeline. `game/touchline.lua` houdt
+  projectie en beurtvolgorde bij elkaar. `actors/bench.lua` bepaalt de
+  reactie en de rustduur, `content/bench.lua` de poses en de herhalingen.
+  Een verborgen coach bewaart alleen de laatste opdracht. Bij herhaling
+  verbruikt de coach de eerste beurt direct en de wisselspeler niet.
+  `tests/bench_assert.lua` vergelijkt poses en veld-RNG met `2a7a7ae16`
+  over twee reeksen van 3.200 beurten met wisselende zichtbaarheid.
+* **Volgende stap: achterlijn.** `game/goal_line.lua` gebruikt nog adressen
+  als toestanden. Een zichtbare medewerker kan een bal terugkaatsen. Houd dit
   synchroon met zijn beurt, niet met tekenen. Behoud de gezamenlijke snelle
-  afwijzing voor een hele rij buiten beeld. Beide lijnen delen nu
-  `game/sideline_animation.lua`; verwijder die pas met de laatste gebruiker.
+  afwijzing voor een hele rij buiten beeld. Dit is de laatste gebruiker van
+  `game/sideline_animation.lua`.
 * **Geen WorldObject per deeltje.** `game/field_effects.lua` heeft elf vaste
   plaatsen die ook na vrijgave gegevens behouden. Het eigendom van die
   groep hoort bij het veld; niet alle effecten zijn van de bal afkomstig.
