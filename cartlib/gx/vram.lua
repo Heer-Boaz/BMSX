@@ -13,49 +13,37 @@ local align_at_or_after<const> = function(value, alignment)
 	return value + (-value % alignment)
 end
 
-local overlaps<const> = function(x, y, width, height, allocation)
-	return x < allocation.x + allocation.width
-		and allocation.x < x + width
-		and y < allocation.y + allocation.height
-		and allocation.y < y + height
+local blocker_at<const> = function(x, y, width, height, replaced)
+	local right<const>, bottom<const> = x + width, y + height
+	for i = 1, allocation_count do
+		local slot<const> = allocations[i]
+		if slot ~= replaced and slot.y < bottom and y < slot.y + slot.height
+			and slot.x < right and x < slot.x + slot.width then
+			return slot
+		end
+	end
+end
+
+-- First fit in (y, x) order. A blocker covers every candidate up to
+-- its right edge. If that exhausts the row, the same blockers still cover
+-- those intervals until the first of their bottom edges is reached.
+local first_fit<const> = function(width, height, x_alignment, y_alignment, replaced)
+	local y = 0
+	while y + height <= vram_height do
+		local x, next_y = 0, vram_height
+		while x + width <= vram_width do
+			local blocker<const> = blocker_at(x, y, width, height, replaced)
+			if not blocker then return x, y end
+			x = align_at_or_after(blocker.x + blocker.width, x_alignment)
+			next_y = math.min(next_y, blocker.y + blocker.height)
+		end
+		y = align_at_or_after(next_y, y_alignment)
+	end
 end
 
 local place<const> = function(width, height, x_alignment, y_alignment, replaced)
-	local selected_x
-	local selected_y
-	for y_edge_index = 0, allocation_count do
-		local y = 0
-		if y_edge_index ~= 0 then
-			local edge<const> = allocations[y_edge_index]
-			y = align_at_or_after(edge.y + edge.height, y_alignment)
-		end
-		if y + height <= vram_height then
-			for x_edge_index = 0, allocation_count do
-				local x = 0
-				if x_edge_index ~= 0 then
-					local edge<const> = allocations[x_edge_index]
-					x = align_at_or_after(edge.x + edge.width, x_alignment)
-				end
-				if x + width <= vram_width then
-					local occupied = false
-					for allocation_index = 1, allocation_count do
-						local allocation<const> = allocations[allocation_index]
-						if allocation ~= replaced
-						and overlaps(x, y, width, height, allocation) then
-							occupied = true
-							break
-						end
-					end
-					if not occupied
-					and (selected_y == nil or y < selected_y or (y == selected_y and x < selected_x)) then
-						selected_x = x
-						selected_y = y
-					end
-				end
-			end
-		end
-	end
-	if selected_y == nil then return nil end
+	local selected_x<const>, selected_y<const> = first_fit(width, height, x_alignment, y_alignment, replaced)
+	if not selected_x then return nil end
 	local allocation = replaced
 	if allocation == nil then
 		local index<const> = allocation_count + 1
@@ -78,10 +66,8 @@ function vram.reserve(x, y, width, height)
 	if x < 0 or y < 0 or x + width > vram_width or y + height > vram_height then
 		error('GX VRAM reservation exceeds the installed 1024x1024 word store.')
 	end
-	for allocation_index = 1, allocation_count do
-		if overlaps(x, y, width, height, allocations[allocation_index]) then
-			error('GX VRAM reservation overlaps an owned region.')
-		end
+	if blocker_at(x, y, width, height, nil) then
+		error('GX VRAM reservation overlaps an owned region.')
 	end
 	local index<const> = allocation_count + 1
 	local allocation<const> = {
