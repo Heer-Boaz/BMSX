@@ -65,9 +65,9 @@ const Value* ScalarWindow::metaGet(ScalarWindow& window, const Value& table, con
 
 // lj_meta.c mmcall. Prepare [cont][func][a][b] (and [v] for __newindex)
 // above the caller. No allocation between here and vmeta_binop linking
-// the frame. A published caller or pending cont_cat belongs to the runtime.
+// the frame. A published caller already belongs to the runtime.
 bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<const Value> args) {
-	if (!next || runStart || !valueTagIsLuaFunction(valueTag(method))) return false;
+	if (!next || !valueTagIsLuaFunction(valueTag(method))) return false;
 	const u32 record = functionPrototype(cpu->m_memory, valueTag(method), valuePayload(method));
 	methodCode = cpu->executionImageForDomain(romFunctionDomain(record))->romFunctions.preparedFor(record);
 	if (!methodCode) return false;
@@ -76,6 +76,14 @@ bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<co
 	const bool vararg = methodCode->entry.flags & BLUA32_FUNCTION_VARARG;
 	const size_t needed = FRAME_DETACHED_SLOTS + 1 + methodCode->capacity + (vararg ? args.size() + 1 : 0);
 	if (needed > static_cast<size_t>(stackEnd - top)) return false;
+
+	// cont_cat can call another method without issuing CAT again.
+	// Keep RET as the predecessor if the callee cannot start yet;
+	// otherwise its first word takes over from RET.
+	if (runStart) {
+		if (remaining <= 0 || instructionOp(methodCode->words[0]) == dispatchByte(DispatchOp::Refresh)) return false;
+		runStart = nullptr;
+	}
 
 	// The entire stack is admitted for this rewind epoch. A fixed callee
 	// need not have space for arguments it does not receive.
