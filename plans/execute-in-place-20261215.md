@@ -23,7 +23,8 @@ no implementation yet.
 7. A closure keeps its prototype allocation alive. `compiler/arena.lua`
    ties a block to its weakly held constant pool. Without a private copy,
    reusing the block of a live function would corrupt running code.
-   Establish this for functions without constants too.
+   `compiler.lua` and `function_builder.lua` already capture the pool in every root and child,
+   including functions without constants. Keep that capture.
 
 Cycle budgets and grants remain: BMSX can stop inside Lua code.
 
