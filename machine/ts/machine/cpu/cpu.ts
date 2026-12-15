@@ -1516,11 +1516,21 @@ export class CPU implements MappedPageInvalidator {
 		const builtinArgs = this.acquireRegisterBuiltinArgs();
 		const results = this.acquireBuiltinResults();
 		try {
-			builtinArgs.bind(detached ?? frame.registers, argumentBase, argCount);
+			const registers = frame.registers;
+			builtinArgs.bind(detached ?? registers, argumentBase, argCount);
+			// Only frame_header and running can return more than the callable
+			// and arguments. Open byte ranges are handled above.
+			const extent = selectedCallResultCount(returnCount, id === BuiltinFunctionId.FrameHeader ? BuiltinResults.frameHeaderCount
+				: id === BuiltinFunctionId.CoroutineRunning ? 2 : argCount + 1);
+			const direct = !detached && callBase + extent <= registers.capacity();
+			if (direct) results.bind(registers, callBase, extent);
 			const forwarded = callBuiltinFunction(this, id, builtinArgs, results);
 			if (forwarded) {
 				const base = detached ? argumentBase : frame.stackBase + argumentBase;
 				this.writeReturnValues(frame, callBase, returnCount, detached ?? frame.thread.stackRegisters, base + argCount - forwarded, forwarded);
+			} else if (direct) {
+				if (!returnCount) frame.top = callBase + results.length;
+				else if (extent > results.length) registers.clear(extent - results.length, callBase + results.length);
 			} else this.writeReturnValues(frame, callBase, returnCount, results.slots, 0, results.length);
 			return (callBase & CONCAT_RESULT_BASE) !== 0;
 		} finally {
@@ -1842,8 +1852,7 @@ export class CPU implements MappedPageInvalidator {
 
 	public markScopedRoots(heap: GcHeap): void {
 		for (let i = 0; i < this.builtinResultsScratchIndex; ++i) {
-			const slots = this.builtinResultsScratch.peek(i);
-			for (let j = 0; j < slots.length; ++j) heap.markValue(slots.get(j));
+			this.builtinResultsScratch.peek(i).markDetached(heap);
 		}
 		for (const value of this.localRoots) heap.markValue(value);
 	}

@@ -59,22 +59,6 @@ class Memory;
 struct MappedPageBinding;
 
 class TableRecord;
-class BuiltinResultsScratchScope {
-public:
-	BuiltinResultsScratchScope(CPU& cpu, BuiltinResults& out) noexcept;
-	BuiltinResultsScratchScope(const BuiltinResultsScratchScope&) = delete;
-	BuiltinResultsScratchScope& operator=(const BuiltinResultsScratchScope&) = delete;
-	BuiltinResultsScratchScope(BuiltinResultsScratchScope&& other) noexcept;
-	BuiltinResultsScratchScope& operator=(BuiltinResultsScratchScope&& other) = delete;
-	~BuiltinResultsScratchScope();
-
-	BuiltinResults& get() noexcept { return *m_out; }
-
-private:
-	CPU* m_cpu = nullptr;
-	BuiltinResults* m_out = nullptr;
-};
-
 // Host-only configuration. Registers are borrowed; never retain them or execute guest code.
 struct InstructionObserverBinding {
 	std::array<std::unordered_set<u32>, EXECUTION_DOMAIN_COUNT> points;
@@ -264,7 +248,6 @@ public:
 	u32 lastPc = 0;
 
 private:
-	friend class BuiltinResultsScratchScope;
 	friend class GcHeap;
 	friend class LuaHeap;
 	enum class GrantAdmission : u8 { Admitted, Halted, Returned, RequestedYield, Yielded };
@@ -296,7 +279,7 @@ private:
 				: CallValueSource{nullptr, detached + std::min(skip, count), 0, std::max(count - skip, 0)};
 		}
 	};
-	bool runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement, const CallValueSource&);
+	int runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement, const CallValueSource&);
 	int callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinNextValue(Value target, Value key, BuiltinResults& out);
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
@@ -368,7 +351,7 @@ private:
 	bool concatOperands(ValueSpan& registers, int dest, int base, int end, Value left, Value right);
 	static bool executeConcat(CPU& cpu, ValueSpan& registers, u32 word);
 	bool executeCall(CallFrame& frame, u32 word, int supplied);
-	static void executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount);
+	static int executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount);
 	bool executeReturn(CallFrame& frame, int first, int produced);
 	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume);
 	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32& resume);
@@ -398,7 +381,15 @@ private:
 	void clearCallStack();
 	struct ClosureActivation { Blua32ExecutionImage* image; PreparedCode* code; };
 	ClosureActivation resolveClosureActivation(Value function);
-	BuiltinResultsScratchScope acquireBuiltinResultScratch();
+	// A detached argument or result list remains a root across stack growth.
+	struct DetachedValues {
+		explicit DetachedValues(CPU& cpu);
+		DetachedValues(const DetachedValues&) = delete;
+		DetachedValues& operator=(const DetachedValues&) = delete;
+		~DetachedValues();
+		CPU& cpu;
+		std::vector<Value>& slots;
+	};
 	void releaseLocalRoots(size_t base);
 	void trackLocalRoot(Value value);
 
@@ -490,8 +481,8 @@ private:
 	Thread m_rootView;
 	std::array<Thread, 2> m_transferViews;
 
-	ScratchBuffer<BuiltinResults> m_builtinResultScratch;
-	size_t m_builtinResultScratchIndex = 0;
+	ScratchBuffer<std::vector<Value>> m_detachedValues;
+	size_t m_detachedDepth = 0;
 	ValueSlots m_completionValues{8};
 	size_t m_completionValueCount = 0;
 	std::vector<Value> m_localRoots;

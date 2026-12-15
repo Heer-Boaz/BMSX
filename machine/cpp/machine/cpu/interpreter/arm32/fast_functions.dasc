@@ -426,8 +426,46 @@
 |  sub BUDGET, BUDGET, #cost_CALL
 |  mov CARG3, CARG1
 |  mov CARG2, INS
+|  mov RC, INS                       // Effective CALL survives the extern.
 |  sub CARG4, CARG4, #1
 |  ldr CARG1, [DISPATCH, #run_cpu]
 |  save_vm
 |  bl extern call_builtin
-|  b ->vm_resume
+|  cmp CRET1, #0
+|   mov INS, RC
+|   lsl RC, CRET1, #3
+|  beq ->vm_resume                   // Transfer or materialized receiver.
+|   ldr BASE, [DISPATCH, #run_base]
+|   decode_RA8 RA, INS
+|   add RA, BASE, RA
+|->fff_res:
+|  // vm_arm.dasc fff_res. RC = (nresults+1)*8, RA = resultptr.
+|  // BLua32 C (not B) selects results, and only open calls set MULTRES.
+|  decode_RC8 RB, INS
+|  cmp RB, #0
+|  bne >5
+|  sub CARG1, RA, BASE
+|  ldr CARG2, [DISPATCH, #run_threadRecord]
+|  add CARG1, CARG1, RC
+|  sub CARG1, CARG1, #8
+|  lsr CARG1, CARG1, #3
+|  str CARG1, [CARG2, #thread_multres]
+|  b >6
+|5:
+|  cmp RB, RC
+|  bhi >7
+|6:
+|  ldr BUDGET, [DISPATCH, #run_remaining]
+|  cmp BUDGET, #0
+|  ble ->vm_leave
+|  b ->vm_fetch
+|7:
+|  mov CARG1, #0
+|  mov CARG2, #0
+|8:
+|  add CARG3, RA, RC
+|  add RC, RC, #8
+|  strd CARG12, [CARG3, #-8]
+|  cmp RB, RC
+|  bhi <8
+|  b <6

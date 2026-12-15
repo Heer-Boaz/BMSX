@@ -1,3 +1,4 @@
+import type { GcHeap } from '../heap/gc_heap';
 import { ValueTag, type Value } from '../../../spec/blua32/value';
 import { ValueSlots } from '../values/value_slots';
 
@@ -33,21 +34,39 @@ export class BuiltinArgsView {
 		this.length = third !== undefined ? 3 : second !== undefined ? 2 : 1;
 	}
 }
+// A CALL borrows its callable and argument slots for FFH_RES. Detached
+// returns instead own their values until the continuation consumes them.
 export class BuiltinResults {
-	public readonly slots = new ValueSlots(8);
+	public static readonly frameHeaderCount = 9;
 	public length = 0;
-	public clear(): void { this.slots.clear(this.length); this.length = 0; }
+	private registers: ValueSlots | null = null;
+	private detached: ValueSlots | null = null;
+	private base = 0;
+	private limit = 0;
+	public get slots(): ValueSlots { return this.detached ??= new ValueSlots(BuiltinResults.frameHeaderCount); }
+	public bind(registers: ValueSlots, base: number, limit: number): void {
+		this.registers = registers;
+		this.base = base;
+		this.limit = limit;
+	}
+	public clear(): void {
+		this.registers = null;
+		this.length = 0;
+	}
 	public push(value: Value): void {
-		this.slots.reserveCapacity(this.length + 1); this.slots.set(this.length++, value);
+		if (!this.registers) this.slots.set(this.length, value);
+		else if (this.length < this.limit) this.registers.set(this.base + this.length, value);
+		++this.length;
 	}
 	public setEncoded(index: number, tag: ValueTag, word: number): void {
-		this.slots.reserveCapacity(index + 1); this.slots.setEncoded(index, tag, word);
+		if (!this.registers) this.slots.setEncoded(index, tag, word);
+		else if (index < this.limit) this.registers.setEncoded(this.base + index, tag, word);
 		if (index >= this.length) this.length = index + 1;
 	}
 	public setInteger(index: number, value: number): void { this.setEncoded(index, ValueTag.Integer, value >>> 0); }
 	public setFloatBits(index: number, bits: number): void { this.setEncoded(index, ValueTag.Float, bits); }
 	public setNil(index: number): void { this.setEncoded(index, ValueTag.Nil, 0); }
-	public get(index: number): Value { return this.slots.get(index); }
-	public getTag(index: number): ValueTag { return this.slots.getTag(index); }
-	public getPayload(index: number): number { return this.slots.getPayload(index); }
+	public markDetached(heap: GcHeap): void {
+		if (!this.registers) for (let i = 0; i < this.length; ++i) heap.markValue(this.slots.get(i));
+	}
 }

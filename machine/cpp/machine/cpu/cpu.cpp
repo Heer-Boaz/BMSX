@@ -21,25 +21,6 @@ namespace bmsx {
 
 // start repeated-sequence-acceptable -- CPU interpreter hot paths keep duplicated opcode/register statements inline.
 
-BuiltinResultsScratchScope::BuiltinResultsScratchScope(CPU& cpu, BuiltinResults& out) noexcept
-	: m_cpu(&cpu)
-	, m_out(&out) {
-}
-
-BuiltinResultsScratchScope::BuiltinResultsScratchScope(BuiltinResultsScratchScope&& other) noexcept
-	: m_cpu(other.m_cpu)
-	, m_out(other.m_out) {
-	other.m_cpu = nullptr;
-	other.m_out = nullptr;
-}
-
-BuiltinResultsScratchScope::~BuiltinResultsScratchScope() {
-	if (m_cpu) {
-		m_out->clear();
-		m_cpu->m_builtinResultScratchIndex -= 1;
-	}
-}
-
 CPU::LocalRootsScope::LocalRootsScope(CPU& cpu)
 	: m_cpu(&cpu)
 	, m_base(cpu.m_localRoots.size()) {
@@ -78,9 +59,6 @@ CPU::CPU(
 	, m_systemGlobalBank(memory, m_heap)
 	, m_globalBank(memory, m_heap) {
 	m_cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
-	m_builtinResultScratch.reserve(1);
-	m_builtinResultScratch.get(0).reserve(8);
-	m_builtinResultScratch.clear();
 	m_rootView.select(createThread(valueNil()));
 	m_rootView.bindStack();
 	m_rootView.setStatus(ThreadStatus::Running);
@@ -671,10 +649,8 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	if (closing && status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const bool exceptionActive = !closing && ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION);
 	if (!closing && (exceptionActive || (status != ThreadStatus::New && status != ThreadStatus::Suspended))) {
-		auto scratch = acquireBuiltinResultScratch();
-		BuiltinResults& out = scratch.get();
-		out.push_back(valueBool(false));
-		out.push_back(valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended)));
+		const std::array out{valueBool(false),
+			valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended))};
 		writeReturnValues(caller, result, BuiltinArgsView(out.data(), out.size()));
 		return;
 	}
@@ -726,30 +702,50 @@ bool CPU::returnThreadError(Value error) {
 	return true;
 }
 
-bool CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
+int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
 	instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(id)];
 	if (id == BuiltinFunctionId::PCall || id == BuiltinFunctionId::XPCall) {
 		startProtectedCall(id, result, arguments, false);
-		return m_returnedConcat.base != 0;
+		return 0;
 	}
 	if (id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose) {
 		runCoroutineTransfer(id, frame, result, arguments);
-		return m_returnedConcat.base != 0;
+		return 0;
 	}
 	if (id == BuiltinFunctionId::StringByte) {
 		const auto slice = StringRange::select(m_stringPool, arguments.values(), true, result.limit() == 0);
+		// lib_string.c string_byte: return the open slice at BASE-1.
+		const int extent = result.selected(slice.count);
+		if (arguments.frame && frame.registers.containsRange(result.base, extent)) {
+			slice.placeInto(frame.registers, result.base, std::min(slice.count, extent), 0);
+			return slice.count + 1;
+		}
 		writeReturnValues(frame, result, slice, valueString(slice.id));
-		return result.isConcat();
+		return 0;
 	}
-	auto outScratch = acquireBuiltinResultScratch();
-	BuiltinResults& out = outScratch.get();
+	// All other open results fit the callable and arguments. Only the
+	// debugger header and running() can produce more than that window.
+	const int base = result.base;
+	const int extent = result.selected(id == BuiltinFunctionId::FrameHeader ? BuiltinResults::frameHeaderCount
+		: id == BuiltinFunctionId::CoroutineRunning ? 2 : arguments.count + 1);
+	if (arguments.frame && frame.registers.containsRange(base, extent)) {
+		BuiltinResults out(frame.registers, base, extent);
+		const int forwarded = callBuiltinFunction(id, arguments.values(), out);
+		if (forwarded) {
+			const auto tail = arguments.tail(arguments.count - forwarded);
+			tail.values().placeInto(frame.registers, base, std::min(forwarded, extent), 0);
+		}
+		return 1 + (forwarded ? forwarded : out.count()); // lj_lib.h FFH_RES
+	}
+	DetachedValues detached(*this);
+	BuiltinResults out(detached.slots);
 	const int forwarded = callBuiltinFunction(id, arguments.values(), out);
 	if (forwarded) {
 		const auto tail = arguments.tail(arguments.count - forwarded);
 		if (tail.frame) writeReturnValuesFromRegisters(frame, result, *tail.frame, tail.base, forwarded);
 		else writeReturnValues(frame, result, tail.values());
-	} else writeReturnValues(frame, result, BuiltinArgsView(out));
-	return result.isConcat();
+	} else writeReturnValues(frame, result, BuiltinArgsView(detached.slots));
+	return 0;
 }
 
 void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
@@ -805,11 +801,11 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 			finishProtectedResults(continuationIndex, slice.count, [&]() -> const StringRange& { return slice; }, true, valueString(slice.id));
 			return;
 		}
-		auto resultsScratch = acquireBuiltinResultScratch();
-		BuiltinResults& results = resultsScratch.get();
-		const int forwarded = callBuiltinFunction(builtin, arguments.values(), results);
+		DetachedValues detached(*this);
+		BuiltinResults out(detached.slots);
+		const int forwarded = callBuiltinFunction(builtin, arguments.values(), out);
 		finishProtectedCall(continuationIndex, forwarded ? arguments.tail(arguments.count - forwarded)
-			: CallValueSource{nullptr, results.data(), 0, static_cast<int>(results.size())}, true);
+			: CallValueSource{nullptr, detached.slots.data(), 0, static_cast<int>(detached.slots.size())}, true);
 		return;
 	}
 	if (valueIsTable(target)) {
@@ -1547,10 +1543,14 @@ void CPU::clearCallStack() {
 }
 
 
-BuiltinResultsScratchScope CPU::acquireBuiltinResultScratch() {
-	BuiltinResults& out = m_builtinResultScratch.get(m_builtinResultScratchIndex);
-	m_builtinResultScratchIndex += 1;
-	return BuiltinResultsScratchScope(*this, out);
+CPU::DetachedValues::DetachedValues(CPU& cpu)
+	: cpu(cpu), slots(cpu.m_detachedValues.get(cpu.m_detachedDepth)) {
+	++cpu.m_detachedDepth;
+}
+
+CPU::DetachedValues::~DetachedValues() {
+	slots.clear();
+	--cpu.m_detachedDepth;
 }
 
 CPU::LocalRootsScope CPU::acquireLocalRoots() {
@@ -1570,8 +1570,8 @@ void CPU::trackLocalRoot(Value value) {
 }
 
 void CPU::markScopedRoots(GcHeap& heap) {
-	for (size_t scratchIndex = 0; scratchIndex < m_builtinResultScratchIndex; ++scratchIndex) {
-		BuiltinResults& scratch = m_builtinResultScratch.get(scratchIndex);
+	for (size_t scratchIndex = 0; scratchIndex < m_detachedDepth; ++scratchIndex) {
+		const auto& scratch = m_detachedValues.get(scratchIndex);
 		for (size_t valueIndex = 0; valueIndex < scratch.size(); ++valueIndex) {
 			heap.markValue(scratch[valueIndex]);
 		}

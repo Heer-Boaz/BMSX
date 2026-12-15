@@ -15,9 +15,11 @@ inline bool CPU::executeCall(CallFrame& frame, u32 word, int supplied) {
 
 // fff_fallback: the fast function has already identified the builtin
 // and its argument extent. It borrows the caller's slots, not a Lua frame.
-void CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) {
+int CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) {
 #ifdef BMSX_ARM32_DISPATCH
-	if (cpu.m_armWindow) cpu.fixArmStack();
+	auto* window = cpu.m_armWindow;
+	const bool fromArm = window && window->next;
+	if (fromArm) cpu.fixArmStack();
 #endif
 	auto& frame = *cpu.m_activeThread->currentFrame;
 	const int a = instructionA(word);
@@ -25,14 +27,25 @@ void CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount)
 		&& !frame.thread->stack.containsRange(frame.stackBase() + a + 1, argCount))
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const CallResultPlacement result{a, instructionC(word)};
-	if (cpu.runBuiltinFunction(id, frame, result, {&frame, nullptr, a + 1, argCount}))
-		cpu.finishConcatReturns();
+	const int nres = cpu.runBuiltinFunction(id, frame, result, {&frame, nullptr, a + 1, argCount});
+	if (cpu.m_returnedConcat.base) cpu.finishConcatReturns();
 #ifdef BMSX_ARM32_DISPATCH
-	// fff_fallback: the runtime placed the results, or installed a new
-	// frame (pcall, close or resume). Continue on the actual receiver.
-	if (cpu.m_armWindow && !cpu.m_runSignals && cpu.m_activeThread->currentFrame)
-		cpu.m_armWindow->resumeFrame(*cpu.m_activeThread);
+	// A direct extern rejoins fff_res. A published vmeta_call has no
+	// assembly receiver: complete adjustment here, as on portable hosts.
+	if (window && !cpu.m_runSignals && cpu.m_activeThread->currentFrame) {
+		if (fromArm && nres && !cpu.m_heap.finalMarkPending()) {
+			window->remaining = cpu.instructionBudgetRemaining;
+			return nres;
+		}
+		window->resumeFrame(*cpu.m_activeThread);
+	}
 #endif
+	if (nres) {
+		const int count = nres - 1;
+		if (result.open()) frame.setTop(a + count);
+		else if (result.limit() > count) frame.registers.clear(a + count, result.limit() - count);
+	}
+	return 0;
 }
 
 // The interpreter's Lua-to-Lua call and return, as LuaJIT's BC_CALL with

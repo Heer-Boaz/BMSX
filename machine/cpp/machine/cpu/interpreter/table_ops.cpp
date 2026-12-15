@@ -41,15 +41,18 @@ void CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 		target = callMetamethod(target, depth++);
 	} while (valueIsTable(target));
 	trackLocalRoot(target);
-	auto scratch = acquireBuiltinResultScratch();
-	auto& args = scratch.get();
+	DetachedValues detached(*this);
+	auto& args = detached.slots;
 	args.reserve(depth + arguments.count);
 	for (size_t i = depth; i; --i) args.push_back(m_localRoots[first + i - 1]);
 	for (const Value value : arguments.values()) args.push_back(value);
 	const CallValueSource source{nullptr, args.data(), 0, static_cast<int>(args.size())};
 	if (continuation >= 0) invokeProtectedTarget(continuation, target, source);
 	else if (!valueIsBuiltinFunction(target)) pushFrame(target, source.values(), result);
-	else if (runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source)) finishConcatReturns();
+	else {
+		runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source);
+		if (m_returnedConcat.base) finishConcatReturns();
+	}
 }
 
 #ifdef BMSX_ARM32_DISPATCH
@@ -114,8 +117,9 @@ bool CPU::invokeImplicit(CallResultPlacement placement, Value method, std::span<
 #endif
 		return false;
 	} else if (valueIsBuiltinFunction(method)) {
-		return runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,
+		runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,
 			{nullptr, args.data(), 0, static_cast<int>(args.size())});
+		return m_returnedConcat.base != 0;
 	} else if (valueIsTable(method)) {
 		invokeCallableTable(frame, placement, method, {nullptr, args.data(), 0, static_cast<int>(args.size())}, -1);
 		return false;
