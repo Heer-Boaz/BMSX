@@ -92,6 +92,10 @@ constinit const std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> SCALAR_BUILTIN
 	row[size_t(Id::Sqrt)] = [](CPU& cpu, const BuiltinArgsView& args) {
 		return valueFloat(std::sqrt(libraryNumber(args[0], cpu.stringPool())));
 	};
+	row[size_t(Id::Ldexp)] = [](CPU& cpu, const BuiltinArgsView& args) {
+		const float x = libraryNumber(args[0], cpu.stringPool());
+		return valueFloat(std::ldexp(x, libraryInteger(args[1], cpu.stringPool())));
+	};
 	row[size_t(Id::Fmod)] = [](CPU& cpu, const BuiltinArgsView& args) {
 		const Value a = args[0], b = args[1];
 		if (valueIsInteger(a) && valueIsInteger(b)) {

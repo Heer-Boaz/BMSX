@@ -73,6 +73,8 @@ export const enum BuiltinFunctionId {
 	Exp = 69,
 	Log = 70,
 	CoroutineWrapAux = 71,
+	Frexp = 72,
+	Ldexp = 73,
 }
 
 // A first-class library function and its single-operand instruction have
@@ -96,6 +98,7 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	48, 48, 75, 48, 52, 48, 48, 52,
 	52, 64, 111, 111, 111, 48, 48, 48,
 	48, 48, 48, 48, 48, 48, 48, 64,
+	48, 48,
 ]);
 export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
 
@@ -162,6 +165,8 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_acos', id: BuiltinFunctionId.Acos },
 	{ name: '__bmsx_atan', id: BuiltinFunctionId.Atan },
 	{ name: '__bmsx_exp', id: BuiltinFunctionId.Exp },
+	{ name: '__bmsx_frexp', id: BuiltinFunctionId.Frexp },
+	{ name: '__bmsx_ldexp', id: BuiltinFunctionId.Ldexp },
 	{ name: '__bmsx_log', id: BuiltinFunctionId.Log },
 	{ name: '__bmsx_ipairs', id: BuiltinFunctionId.IPairs },
 	{ name: '__bmsx_min', id: BuiltinFunctionId.Min },

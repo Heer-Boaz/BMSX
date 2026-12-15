@@ -70,6 +70,47 @@
 |  decode_RA8 RA, INS
 |  vcvt.f32.f64 s0, d0
 |  b ->fff_resf
+|
+|// vm_arm.dasc math_ldexp / math_frexp, with binary32 libm entry points.
+|  ffunc Ldexp, 2
+|  number s0, CARG1, CARG2
+|  cmp CARG4, #tag_int
+|  bne ->fff_fallback
+|.if HFABI
+|  mov CARG1, CARG3
+|.else
+|  vmov CARG1, s0
+|  mov CARG2, CARG3
+|.endif
+|  mov RA, INS
+|  bl extern ldexpf
+|.if not HFABI
+|  vmov s0, CRET1
+|.endif
+|  mov INS, RA
+|  decode_RA8 RA, INS
+|  b ->fff_resf
+|
+|  ffunc Frexp, 1
+|  number s0, CARG1, CARG2
+|.if HFABI
+|  mov CARG1, sp
+|.else
+|  vmov CARG1, s0
+|  mov CARG2, sp
+|.endif
+|  mov RA, INS
+|  bl extern frexpf
+|.if HFABI
+|  vmov CARG1, s0
+|.endif
+|  ldr CARG3, [sp]
+|  mov INS, RA
+|  canonical_nan
+|  movhs CARG3, #0
+|  mov CARG2, #tag_float
+|  mov CARG4, #tag_int
+|  b ->respair
 |9:
 |  b ->fff_fallback
 |.endif

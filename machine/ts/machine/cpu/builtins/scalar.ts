@@ -11,7 +11,7 @@ import { luaSin, luaCos, luaTan } from '../../../spec/blua32/trig';
 import { luaAsin, luaAcos, luaAtan, luaAtan2 } from '../../../spec/blua32/inverse_trig';
 import { luaExp, luaLog, luaLog2, luaLog10 } from '../../../spec/blua32/exp_log';
 import { valueUnaryMath } from '../values/value_arithmetic';
-import { libraryNumber, libraryToInteger } from './string_library';
+import { libraryInteger, libraryNumber, libraryToInteger } from './string_library';
 
 // LuaJIT fff_restv: a single value without growing the stack, allocating
 // guest objects or transferring control. BASE and PC can remain live.
@@ -92,6 +92,12 @@ SCALAR_BUILTINS[Id.Log] = (cpu, registers, base, length) => {
 	return valueFloat(Math.fround(luaLog(x)) / Math.fround(luaLog(b)));
 };
 SCALAR_BUILTINS[Id.Sqrt] = mathExtern(Math.sqrt);
+SCALAR_BUILTINS[Id.Ldexp] = (cpu, registers, base, length) => {
+	const x = libraryNumber(length ? registers.get(base) : valueNil(), cpu.stringPool);
+	const exponent = libraryInteger(length > 1 ? registers.get(base + 1) : valueNil(), cpu.stringPool);
+	// A power outside binary64 must not turn zero or infinity into NaN.
+	return valueFloat(x === 0 || Math.abs(x) === Infinity ? x : x * 2 ** exponent);
+};
 SCALAR_BUILTINS[Id.Fmod] = (cpu, registers, base, length) => {
 	const a = length ? registers.get(base) : valueNil();
 	const b = length > 1 ? registers.get(base + 1) : valueNil();

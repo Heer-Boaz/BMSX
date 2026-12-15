@@ -61,6 +61,10 @@ check('integers and rounding', [
 		[5, float(2.5), 3, 5, float(2.5), -1, float(1.5), 2, float(2), 3, false, false]],
 	['fmod rounds toward zero, unlike %', `return math.fmod(7, 3), math.fmod(-7, 3), math.fmod(7, -3), -7 % 3, math.fmod(5.5, 2), math.fmod(-5.5, 2), (pcall(math.fmod, 1, 0)), math.fmod(1, 0.0) ~= math.fmod(1, 0.0)`,
 		[1, -1, 1, 2, float(1.5), float(-1.5), false, true]],
+	['frexp and ldexp round-trip normal and subnormal floats', `local f, e = math.frexp(-12)
+local tiny = math.ldexp(1, -149)
+return f, e, math.ldexp(f, e), (pcall(math.ldexp, 1, 0.5)), math.frexp(tiny)`,
+		[float(-0.75), 4, float(-12), false, float(0.5), -148]],
 	['modf splits a number into its whole part and its fraction', `local whole, fraction = math.modf(3.75)
 local negative, negative_fraction = math.modf(-3.75)
 local infinite, rest = math.modf(math.huge)

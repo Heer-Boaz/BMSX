@@ -24,6 +24,12 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   costs, not Lua 5.5 requirements. The separate turn-word generator
   `math/sin` is not part of this library.
 
+- **frexp and ldexp.** Standard entries in Lua 5.5 `lmathlib.c`,
+  outside `LUA_COMPAT_MATHLIB`. As in LuaJIT, ARM calls libm with a
+  stack word for the frexp exponent, or an integer argument for ldexp.
+  The ordinary library path checks non-integer arguments for exact
+  conversion. Both reuse existing result placement; no new opcodes.
+
 - **Integer fmod and modf.** LuaJIT calls libm for both. PUC Lua
   `lmathlib.c:math_fmod,math_modf` distinguishes integer arguments and
   retags the integral result. On A32 fmod shares SDIV/MLS with MOD but

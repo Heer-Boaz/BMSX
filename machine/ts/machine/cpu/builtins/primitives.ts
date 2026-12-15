@@ -8,12 +8,13 @@ import { HASH_NODE_BYTES } from '../../../spec/blua32/table_format';
 import {
 	VALUE_BYTES, ValueTag, valuePayload, valueTag, valueTagIsFunction,
 } from '../../../spec/blua32/value';
+import { numberHighWord } from '../../../common/float64';
 import { formatFloatLiteral } from '../../../common/number_format';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
 import { checkMathNumber, integerOperand } from '../values/value_arithmetic';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
 import type { StringId } from '../values/string_pool';
-import { libraryString, libraryInteger } from './string_library';
+import { libraryString, libraryInteger, libraryNumber } from './string_library';
 import { putTable } from './join_buffer';
 import { LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_ITERATE_NON_TABLE } from '../../../spec/blua32/cop0';
 import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
@@ -51,6 +52,15 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 				if (radix < 2 || radix > 36) throw new LuaThrownValueError(valueString(cpu.stringPool.intern('bad argument #2 to tonumber (base out of range)')));
 				out.push(cpu.stringPool.number(valuePayload(v), undefined, radix));
 			}
+			break;
+		}
+		case BuiltinFunctionId.Frexp: {
+			const x = libraryNumber(args.length ? args.registers.get(args.base) : valueNil(), cpu.stringPool);
+			// Even a binary32 subnormal has a normal exponent in binary64.
+			const biased = (numberHighWord(x) >>> 20) & 0x7ff;
+			const exponent = biased === 0 || biased === 0x7ff ? 0 : biased - 1022;
+			out.push(valueFloat(x * 2 ** -exponent));
+			out.push(valueInteger(exponent));
 			break;
 		}
 		case BuiltinFunctionId.Modf: {

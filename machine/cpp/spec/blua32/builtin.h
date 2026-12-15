@@ -83,6 +83,8 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_acos", BuiltinFunctionId::Acos },
 	{ "__bmsx_atan", BuiltinFunctionId::Atan },
 	{ "__bmsx_exp", BuiltinFunctionId::Exp },
+	{ "__bmsx_frexp", BuiltinFunctionId::Frexp },
+	{ "__bmsx_ldexp", BuiltinFunctionId::Ldexp },
 	{ "__bmsx_log", BuiltinFunctionId::Log },
 	{ "__bmsx_ipairs", BuiltinFunctionId::IPairs },
 	{ "__bmsx_min", BuiltinFunctionId::Min },

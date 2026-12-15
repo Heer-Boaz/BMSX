@@ -57,8 +57,30 @@ does not establish that the same code runs.
 | `ff_assert`, `ff_tonumber`, `math_sqrt` | `fast_functions.dasc:FF_Assert/FF_ToNumber/FF_Sqrt`, `builtins/primitives`, `builtins/scalar` | Forward the entire truthy argument window, return a single numeric input unchanged without a radix, and use VFP sqrt (binary32 here). The runtime owns argument errors, radix conversion and coercion. |
 | `ff_pairs`, `ff_ipairs`, `ff_ipairs_aux`, `lib_base.c:ffh_pairs` | `fast_functions.dasc:ff_tuple/FF_IPairsAux`, `machine/bios/base.lua` | Return the actual iterator, state and control. Add a fourth nil for Lua 5.5 pairs. Index the dense portion in ARM, including ROM; sparse entries use the runtime integer lookup. On a miss Lua 5.5 can invoke __index and returns one nil at exhaustion, not LuaJIT's zero values. |
 | `math_extern`, `math_extern2`, `math_log`, `fff_resd` (1491–1569) | `fast_functions.dasc:math_extern/math_atan2/fff_resd`, `builtins/scalar` | Direct library calls for sin, cos, tan, asin, acos, atan, exp, log. Promote binary32 arguments to d0/d1. As for POW, use [V8 12.4.254 fdlibm](https://github.com/v8/v8/blob/12.4.254/src/base/ieee754.cc) on both backends rather than unrelated host libraries. Reduction only needs one 24-bit input limb and the two-part output. Lua 5.5 atan has an optional second operand; explicit log bases take the library path. |
+| `math_ldexp`, `math_frexp` (1571–1625) | `fast_functions.dasc:ffunc Ldexp/Frexp`, `builtins/scalar`, `builtins/primitives` | Pass the integer exponent in r0 or its output address in sp via r0 (hard float). Use ldexpf/frexpf and the existing single/pair exits. PUC Lua 5.5 accepts only exact integer exponents. For infinity and NaN the exponent is zero on all three paths, not libm-dependent. |
 | `math_extern2 fmod`, `math_modf` | `fast_functions.dasc:FF_Fmod/FF_Modf`, `scalar.dasc:divrem`, `builtins/scalar` and `builtins/primitives` | Call fmodf/modff on binary32 inputs. As in PUC Lua lmathlib.c, two Integers use a truncating remainder and modf selects the integral result tag. Use the existing stack temporary for the split: a discarded result cannot overwrite a live slot. |
 | `math_minmax`, `lj_lib.h:FFH_TAILCALL` | `fast_functions.dasc:math_minmax`, `cpu.cpp/cpu.ts:runBuiltinFunction` | Integer loop, then VFP comparisons. Retain the winning operand and first on ties, not the converted double. A possible Lua method dispatch transfers the untouched arguments to the BIOS function in the system bank, not a second invocation of the builtin. Five private slots (Min through ToString) cover comparison, pairs, indexing and tostring, including suspension. |
+
+## ARM entry audit
+
+Compare the `LJLIB_ASM` and `LJLIB_ASM_` declarations in the pinned
+`src/lib_*.c` with the BIOS bindings and the **built** `vm_arm.S.o`.
+In both the Cortex-A7 test build and the Mini Release build, the ELF
+mapping is ARM (`$a`, no `$t`). The 16-bit offsets in `bmsx_bc_ofs`
+match the named `bmsx_BC_*` symbols for 120 of 125 guest opcodes and
+`bmsx_ff_*` for 52 of 74 builtin IDs (index 256 + ID). The others
+point to `done` or `fff_runtime` respectively. These are entry checks,
+not claims that every branch stays in assembly.
+
+| LuaJIT declarations | Corresponding A32 entries | Scope |
+|---|---:|---|
+| `lib_base.c` | 16/16 | Includes the internal ipairs iterator and wrap auxiliary. See `fast_tables.dasc` for rawget and metatables, `iteration.dasc` for next, `calls.dasc` for the protected prefix and `coroutine.dasc` for stack transfers. |
+| `lib_string.c` | 6/6 | byte, char, sub, reverse, lower and upper in `fast_functions.dasc`. As upstream, len is Lua code. |
+| `lib_math.c` | 18/24 | The six other names are compatibility-only in [Lua 5.5 lmathlib.c](https://github.com/lua/lua/blob/v5.5.0/lmathlib.c#L730-L737). atan2 is the two-argument atan path, pow is BC_POW, log10 is the base-10 case in the runtime log handler. No sinh, cosh or tanh exports. |
+| `lib_bit.c` | 0/11 | No LuaJIT BitOp library. Lua integer operators are bytecodes, not aliases for BitOp's conversions, shifts or rotates. |
+
+The other 12 ARM builtin entries are not counted as LuaJIT assembly
+ports. They include rawset, select, coroutine.running and BMSX helpers.
 
 ## Not equivalent
 

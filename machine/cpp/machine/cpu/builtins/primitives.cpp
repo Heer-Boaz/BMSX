@@ -51,6 +51,14 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			}
 			break;
 		}
+		case BuiltinFunctionId::Frexp: {
+			int exponent;
+			const float fraction = std::frexp(libraryNumber(args[0], m_stringPool), &exponent);
+			out.push(valueFloat(fraction));
+			// libm leaves the exponent of an infinity or NaN unspecified.
+			out.push(valueInteger(std::abs(fraction) < 1.0f ? exponent : 0));
+			break;
+		}
 		case BuiltinFunctionId::Modf: {
 			const Value v = args[0];
 			if (valueIsInteger(v)) {
