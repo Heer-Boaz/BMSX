@@ -802,6 +802,10 @@ void GcHeap::beginPaceCredit(u32 estimate, u32 runway) {
 }
 
 size_t GcHeap::step(Value root0, Value root1, Value root2, u32 growingThread, bool compactThreads, size_t limit) {
+#ifdef BMSX_ARM32_DISPATCH
+	// lj_gc_step_fixtop: materialize the saved instruction before tracing.
+	if (m_cpu.m_armWindow) m_cpu.fixArmStack();
+#endif
 	// Only explicit and space-exhausted collection enters a synchronous final pass.
 	if (finalMarkPending()) return finishFinalMark(root0, root1, root2);
 	const u32 occupied = arena.occupiedBytes();

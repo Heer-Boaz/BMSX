@@ -133,6 +133,23 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCy
 	return GrantAdmission::Admitted;
 }
 
+#ifdef BMSX_ARM32_DISPATCH
+// LREG points to the live ARM C frame. A collecting call saves the
+// issuing instruction there. Publish it once, even when recovery takes
+// several GC steps; the frame is now authoritative, including after a
+// stack move. The same saved PC is the fault site on exception unwind.
+void CPU::fixArmStack() {
+	auto& window = *m_armWindow;
+	if (!window.next) return;
+	const u32 pc = window.code->entry.codeAddress;
+	if (pc < RAM_BASE || pc >= CART_ROM_BASE)
+		window.image = executionImageForDomain(romFunctionDomain(pc));
+	window.runStart = nullptr;
+	publishScalarFrontier(window, window.next, window.remaining);
+	window.next = nullptr;
+}
+#endif
+
 // Like LuaJIT saving BASE and PC before entering the runtime (vm_arm.dasc),
 // publish the live window here, not on every Lua-to-Lua transfer. The same
 // base can be reused by a sibling and the same function can recurse. Open
@@ -455,6 +472,17 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #define SCALAR_EXIT_REQUESTED scalarExitRequested
 #define DISPATCH_CONTINUES() (!scalarExitRequested && BUDGET > 0)
 #endif
+	auto publishFault = [&] {
+#ifdef BMSX_ARM32_DISPATCH
+		if (m_armWindow) {
+			fixArmStack();
+			m_armWindow = nullptr;
+			pending = false;
+			return;
+		}
+#endif
+		PUBLISH_SCALAR_FRONTIER();
+	};
 	for (;;) {
 		try {
 			auto admission = admitGrant(thread, instructionBudgetRemaining);
@@ -546,7 +574,16 @@ dispatch_word: __attribute__((unused));
 				// The ARM row owns fetch and dispatch. Only a grant stop or
 				// an unissued runtime operation reaches C++ from here.
 				PreparedCode* const incoming = code;
+				m_armWindow = &window;
 				word = window.dispatch(budget, ip, bmsx_vm_dispatch);
+				m_armWindow = nullptr;
+				if (!window.next) {
+					// The collector published this instruction and may have
+					// moved the stack. Its result has already been placed.
+					RESUME_SCALAR_FRONTIER();
+					if (DISPATCH_CONTINUES()) goto dispatch_word;
+					goto dispatch_block_end;
+				}
 				ip = window.next;
 				budget = window.remaining;
 				probedSlot = window.probedSlot;
@@ -781,16 +818,16 @@ dispatch_continue:
 #undef FRAME
 			continue;
 		} catch (const LuaOutOfMemorySignal&) {
-			PUBLISH_SCALAR_FRONTIER();
+			publishFault();
 			deliverLuaFault(LUA_FAULT_REASON_OUT_OF_MEMORY, valueString(luaFaultMessageString(LUA_FAULT_REASON_OUT_OF_MEMORY)));
 		} catch (const LuaThrownValueError& error) {
-			PUBLISH_SCALAR_FRONTIER();
+			publishFault();
 			deliverLuaFault(LUA_FAULT_REASON_EXPLICIT_ERROR, error.value);
 		} catch (const LuaExecutionError& error) {
-			PUBLISH_SCALAR_FRONTIER();
+			publishFault();
 			deliverLuaFault(error.reason, valueString(luaFaultMessageString(error.reason)));
 		} catch (...) {
-			PUBLISH_SCALAR_FRONTIER();
+			publishFault();
 			throw;
 		}
 	}

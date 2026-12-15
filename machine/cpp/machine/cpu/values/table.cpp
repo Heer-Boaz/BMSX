@@ -13,39 +13,32 @@ namespace bmsx {
 
 // lj_tab.c newtab: the array pointer addresses the slots immediately
 // following the header until growth separates them. No layout flag needed.
-u32 TableRecord::reserve(GcHeap& heap, u32 array, u32 hash, Stack stack, Value source) {
+u32 TableRecord::reserve(GcHeap& heap, u32 array, u32 hash, Value source) {
 	const u32 bytes = array * sizeof(Value);
 	const bool colocated = array > 0 && array <= MAX_COLOSIZE;
 	const u32 header = HEADER_BYTES + (colocated ? bytes : 0u);
 	const u32 backing = colocated ? 0u : bytes;
 	const u32 field = colocated ? 0u : static_cast<u32>(TableHeader::ArrayStorage);
 	const u32 nodes = hashStorageBytes(hash), nodeField = static_cast<u32>(TableHeader::HashStorage);
-	const u32 address = stack == Stack::InRegisters
-		? heap.budget.tryAllocateRecord(header, true, backing, field, nodes, nodeField)
-		: heap.budget.allocateRecord(header, true, backing, field, source, valueNil(), valueNil(), std::nullopt, nodes, nodeField);
-	if (!address) return 0;
+	const u32 address = heap.budget.allocateRecord(header, true, backing, field, source, valueNil(), valueNil(),
+		std::nullopt, nodes, nodeField);
 	if (colocated) heap.memory.writeRamRecordWord(address + static_cast<u32>(TableHeader::ArrayStorage), address + HEADER_BYTES);
 	return address;
 }
 
-// lj_tab_new / lj_tab_dup. A zero result asks the VM to publish its
-// stack for GC before the constructor can run.
-u32 TableRecord::create(GcHeap& heap, u32 array, u32 hash, Stack stack) {
+// lj_tab_new / lj_tab_dup.
+u32 TableRecord::create(GcHeap& heap, u32 array, u32 hash) {
 	const u32 capacity = tableHashCapacity(hash);
-	const u32 address = reserve(heap, array, capacity, stack);
-	if (address) {
-		TableRecord(heap, address).initialize(array, capacity);
-		heap.publishObject(address);
-	}
+	const u32 address = reserve(heap, array, capacity);
+	TableRecord(heap, address).initialize(array, capacity);
+	heap.publishObject(address);
 	return address;
 }
 
-u32 TableRecord::duplicate(GcHeap& heap, const TableTemplate& source, Stack stack) {
-	const u32 address = reserve(heap, source.arraySize, source.hashSize, stack);
-	if (address) {
-		TableRecord(heap, address).initializeFromTemplate(source);
-		heap.publishObject(address);
-	}
+u32 TableRecord::duplicate(GcHeap& heap, const TableTemplate& source) {
+	const u32 address = reserve(heap, source.arraySize, source.hashSize);
+	TableRecord(heap, address).initializeFromTemplate(source);
+	heap.publishObject(address);
 	return address;
 }
 
@@ -62,7 +55,7 @@ void TableRecord::initialize(size_t array, size_t hash) {
 
 TableRecord TableRecord::copyOwn() const {
 	const u32 array = arrayCapacity(), hash = hashSlots();
-	const u32 target = reserve(*m_heap, array, hash, Stack::Published, valueTable(m_address));
+	const u32 target = reserve(*m_heap, array, hash, valueTable(m_address));
 	TableRecord copy(*m_heap, target);
 	const u8* ram = m_memory->ramData();
 	copy.copyIntoStorage(copy.arrayAddress(), ram + (arrayAddress() & RAM_RECORD_WORD_MASK), sizeof(Value) * array);

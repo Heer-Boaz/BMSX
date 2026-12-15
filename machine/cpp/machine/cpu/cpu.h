@@ -269,6 +269,10 @@ private:
 
 	GrantAdmission admitGrant(const Thread&, int remainingCycles);
 	struct ScalarWindow;
+#ifdef BMSX_ARM32_DISPATCH
+	ScalarWindow* m_armWindow = nullptr;
+	void fixArmStack();
+#endif
 	void publishScalarFrontier(const ScalarWindow& window, const u32* ip, int budget);
 	template <bool Instrumented>
 	RunResult runLoop(int instructionBudget);

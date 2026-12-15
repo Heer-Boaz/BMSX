@@ -109,6 +109,24 @@
 |  ins_next3
 |.endmacro
 |
+|// Save BASE and PC before a collecting extern, as in BC_TNEW.
+|// The allocator sees the saved frame through CPU::m_armWindow.
+|.macro save_vm
+|  str BASE, [LREG, #run_base]
+|  str PROTO, [LREG, #run_code]
+|  str PC, [LREG, #run_next]
+|  str BUDGET, [LREG, #run_remaining]
+|.endmacro
+|
+|// A GC step publishes the instruction and consumes SAVE_PC. Store
+|// the result through the reloaded BASE before returning to admission.
+|.macro resume_vm
+|  ldr RB, [LREG, #run_next]
+|  cmp RB, #0
+|  beq ->vm_leave
+|  ins_next 0
+|.endmacro
+|
 |.macro rom_bank, address, dest
 |  cmp address, #cart_base
 |  addlo dest, LREG, #run_systemBank
@@ -270,8 +288,8 @@
 static void build_backend(dasm_State **Dst)
 {
 |// AAPCS: window, budget, next PC, dispatch. Preserve alignment across
-|// calls to the table helpers. No guest frame is stored on the host stack.
-|  push {r4,r5,r6,r7,r8,r9,r10,r11, r12, lr}
+|// calls to the runtime. The r3 slot is TMPD, independent of stack moves.
+|  push {r3,r4,r5,r6,r7,r8,r9,r10,r11, lr}
 |  mov LREG, CARG1
 |  mov BUDGET, CARG2
 |  mov PC, CARG3
@@ -297,11 +315,9 @@ static void build_backend(dasm_State **Dst)
 |  mov CARG1, #0
 |  str CARG1, [LREG, #run_runStart]
 |->exit:
-|  str BASE, [LREG, #run_base]
-|  str PROTO, [LREG, #run_code]
-|  str PC, [LREG, #run_next]
-|  str BUDGET, [LREG, #run_remaining]
+|  save_vm
 |  str RA, [LREG, #run_probedSlot]
 |  mov CRET1, INS
-|  pop {r4,r5,r6,r7,r8,r9,r10,r11, r12, pc}
+|->vm_leave:
+|  pop {r3,r4,r5,r6,r7,r8,r9,r10,r11, pc}
 }

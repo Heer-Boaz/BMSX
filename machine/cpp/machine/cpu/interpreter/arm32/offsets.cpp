@@ -54,7 +54,6 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(empty_string, EMPTY_STRING);
 	EQU(bank_templates, offsetof(RomBank, templates));
 	EQU(template_bytes, sizeof(TableTemplate));
-	EQU(in_registers, static_cast<int>(TableRecord::Stack::InRegisters));
 	FIELD(ram); FIELD(gcControl); FIELD(stackEnd);
 #undef FIELD
 #define BC(name) EQU(cost_##name, static_cast<u32>(BC_CYCLES[u8(Bc::name)]));
@@ -177,7 +176,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
-	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::tryIntern));
+	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
 	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));
 	asm volatile("|.define tab_len, %c0" :: "X" (&TableRecord::length));

@@ -63,13 +63,14 @@ int main(int argc, char **argv)
 	FILE *fp = fopen(argv[1], "w");
 	if (!fp) { perror(argv[1]); return 1; }
 	fputs(".syntax unified\n.arm\n.text\n.balign 16\n"
-	      ".global bmsx_vm_arm\n.hidden bmsx_vm_arm\n.type bmsx_vm_arm, %function\nbmsx_vm_arm:\n", fp);
+	      ".global bmsx_vm_arm\n.hidden bmsx_vm_arm\n.type bmsx_vm_arm, %function\nbmsx_vm_arm:\n"
+	      ".fnstart\n.save {r4-r11, lr}\n.pad #4\n", fp);
 	for (size_t i = 0; i < codesz / 4; i++) {
 		/* External calls need ELF relocations for ARM/Thumb interworking. */
 		if (calls[i]) fprintf(fp, "\tbl %s\n", calls[i]);
 		else fprintf(fp, "\t.inst 0x%08x\n", code[i]);
 	}
-	fputs(".size bmsx_vm_arm, .-bmsx_vm_arm\n"
+	fputs(".fnend\n.size bmsx_vm_arm, .-bmsx_vm_arm\n"
 	      ".section .data.rel.ro.local,\"aw\",%progbits\n.balign 4\n"
 	      ".global bmsx_vm_dispatch\n.hidden bmsx_vm_dispatch\n"
 	      ".type bmsx_vm_dispatch, %object\nbmsx_vm_dispatch:\n", fp);

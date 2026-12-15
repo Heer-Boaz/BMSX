@@ -36,6 +36,6 @@ add_custom_command(OUTPUT "${gen}/buildvm"
 add_custom_command(OUTPUT "${gen}/vm_arm.S"
 	COMMAND "${gen}/buildvm" "${gen}/vm_arm.S" DEPENDS "${gen}/buildvm" VERBATIM)
 
-set_source_files_properties(machine/cpu/interpreter/dispatch.cpp PROPERTIES COMPILE_DEFINITIONS BMSX_ARM32_DISPATCH)
+target_compile_definitions(bmsx_core PUBLIC BMSX_ARM32_DISPATCH)
 set_source_files_properties("${gen}/vm_arm.S" PROPERTIES COMPILE_OPTIONS -marm)
 target_sources(bmsx_core PRIVATE "${gen}/vm_arm.S")

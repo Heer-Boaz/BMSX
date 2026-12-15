@@ -222,31 +222,11 @@ size_t StringPool::shrinkStep(u32 oldCount, size_t allowance) {
 }
 
 StringId StringPool::intern(std::string_view value) {
-	const u32 hash = fnv1a32(value);
-	if (const auto match = lookup(hash, value)) return retain(match);
-	return insert(value, hash);
-}
-
-// lj_str_new with BASE/PC still in the interpreter. Reuse an interned
-// string or insert it directly. Resizing the directory and GC require
-// the published path, before changing any bucket.
-StringId StringPool::tryIntern(StringPool& pool, const char* data, u32 size, StringId source) {
-	const std::string_view bytes(data, size);
-	const u32 hash = fnv1a32(bytes);
-	if (const auto match = pool.lookup(hash, bytes)) return pool.retain(match);
-	const u32 control = pool.metadata(CAPACITY);
-	if ((control & RAM_BUCKET_REHASH) || pool.metadata(USED) >= (control & RAM_BUCKET_EXTENT_MASK)) return 0;
-	const u32 id = pool.m_heap.tryAllocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + size, false, 0, 0, 0, 0);
-	if (!id) return 0;
-	if (source) pool.mark(source);
-	return pool.storeBytes(id, hash, data, size);
+	return internBytes(*this, value.data(), value.size(), 0);
 }
 
 StringId StringPool::internSlice(StringId id, size_t offset, size_t count) {
-	const auto bytes = readBytes(id, offset, count);
-	const u32 hash = fnv1a32(bytes);
-	if (const auto match = lookup(hash, bytes)) return retain(match);
-	return insert(bytes, hash, id);
+	return internBytes(*this, readBytes(id, offset, count).data(), count, id);
 }
 
 StringId StringPool::internBuffer(u32 record, u32 length, u32 capacity, Value owner) {
@@ -288,24 +268,23 @@ void StringPool::prepareInsert(Value root) {
 	}
 }
 
-StringId StringPool::insert(std::string_view bytes, u32 hash, StringId source) {
-	if (source) mark(source);
+// lj_str_new. A slice roots the original record across allocation.
+StringId StringPool::internBytes(StringPool& pool, const char* data, size_t length, StringId source) {
+	const std::string_view bytes(data, length);
+	const u32 hash = fnv1a32(bytes);
+	if (const auto match = pool.lookup(hash, bytes)) return pool.retain(match);
+	if (source) pool.mark(source);
 	const Value root = source ? valueString(source) : valueNil();
-	prepareInsert(root);
+	pool.prepareInsert(root);
 	// An unrepresentable length requests the full bank and fails fixed admission.
-	const u32 size = static_cast<u32>(std::min(bytes.size(), size_t(MAIN_RAM_SIZE)));
-	const u32 id = m_heap.allocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + size, false, 0, 0, root);
-	return storeBytes(id, hash, bytes.data(), size);
-}
-
-StringId StringPool::storeBytes(u32 id, u32 hash, const char* bytes, u32 size) {
+	const u32 size = static_cast<u32>(std::min(length, size_t(MAIN_RAM_SIZE)));
+	const u32 id = pool.m_heap.allocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + size, false, 0, 0, root);
 	if (size != 0) {
 		const u32 offset = id - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE;
-		u8* const target = m_memory.ramData() + offset;
-		std::memcpy(target, bytes, size);
-		m_memory.invalidateRamWrite(offset, size);
+		std::memcpy(pool.m_memory.ramData() + offset, data, size);
+		pool.m_memory.invalidateRamWrite(offset, size);
 	}
-	return publish(id, hash, size);
+	return pool.publish(id, hash, size);
 }
 
 StringId StringPool::publish(u32 id, u32 hash, u32 size) {
