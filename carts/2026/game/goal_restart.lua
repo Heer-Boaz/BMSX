@@ -1,5 +1,4 @@
 local clock<const> = require('cartlib/clock')
-local net<const> = require('game/goal_net')
 local geo<const> = require('game/geometry')
 local camera<const> = require('video/camera')
 local goal_camera<const> = require('video/goal_camera')
@@ -57,7 +56,7 @@ local advance<const> = function(match)
 	goal_camera.after_field(match)
 	if not celebration.pan then
 		ball.parked=false
-		if not celebration.spotted then ball:advance(match.tick+match.field_clock);net.advance(match.net,ball) end
+		if not celebration.spotted then ball:advance(match.tick+match.field_clock);match.net:advance(ball) end
 	end
 	if pending then celebration.scorer_busy=busy end
 	match.state_machines:update_clock(clock.gameplay)

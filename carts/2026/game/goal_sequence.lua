@@ -15,7 +15,7 @@ local camera<const> = require('video/goal_camera')
 -- 16e4e starts task 35. The score is already credited when the field
 -- changes hands; the keepers must see the stoppage before their next slot.
 local begin<const> = function(match)
-	match.net.zone=0x87
+	match.net:enter_goal(match.ball)
 	match.phase=phase.goal_celebration
 	match.cheer=0
 	match.restart={

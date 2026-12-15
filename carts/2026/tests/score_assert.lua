@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local portrait<const> = require('game/captain_portrait')
 require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
@@ -6,7 +7,51 @@ local match<const> = require('game/match')
 local clock<const> = require('cartlib/clock')
 local score<const> = require('game/score')
 
+-- Full mesh and ball signatures on both sides before the WorldObject
+-- migration (e14bc2297). The captured match below is an independent check.
+local speeds<const> = {39,40,64,64}
+local expected<const> = {-208444250,-1417397578,730225394,1269375904}
+local impact<const> = function(force)
+	local fixture<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	local ball<const>, mesh<const> = fixture.ball, fixture.net
+	local signature = 0
+	for side=-1,1,2 do
+		mesh:enter_goal(ball)
+		ball.x, ball.y, ball.z = side * 0x1b00 << 16, (0xe00 + side * 0x240) << 16, 0x100 << 16
+		ball.flags, ball.speed, ball.heading = force == 4 and 0x100 or 0, speeds[force], side == 1 and 0 or 128
+		for turn=1,52 do
+			mesh:advance(ball)
+			if ball.flags & ball_flags.in_net == 0 then assert(not mesh.motion.playing) end
+			signature = ((signature * 31 + ball.flags) * 31 + ball.speed) * 31 + ball.vz
+			signature = ((signature * 31 + ball.heading) * 31 + ball.x) * 31 + mesh.graphic
+			if mesh.graphic ~= 0 then
+				signature = (signature * 31 + mesh.draw_x) * 31 + mesh.x
+			end
+			ball:advance(turn)
+		end
+	end
+	assert(signature == expected[force], 'net '..signature)
+end
+
 return {kind='unit',tests={
+	side_and_roof = function()
+		local fixture<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local ball<const>, mesh<const> = fixture.ball, fixture.net
+		mesh:enter_goal(ball)
+		ball.x, ball.y, ball.z = 0x1a800000, 0x0aff4321, 0x02611234
+		ball.speed, ball.heading, ball.vz = 60, 16, 0x30001
+		mesh:advance(ball)
+		assert(ball.y == 0x0b004321 and ball.z == 0x02601234)
+		assert(ball.speed == 15 and ball.heading == 240 and ball.vz == -0x18001)
+		assert(mesh.graphic == 0)
+		ball.x, ball.y = 0x1a000000, 0x11010000
+		mesh:advance(ball)
+		assert(ball.y == 0x11010000 and ball.speed == 15)
+	end,
+	soft_net = function() impact(1) end,
+	medium_net = function() impact(2) end,
+	hard_net = function() impact(3) end,
+	powered_net = function() impact(4) end,
 	captain_changes_expression = function()
 		local match<const> = field_entry(cup.new(0x13, 3, 0), 6, 1, 3, 0)
 		local pad<const> = match.cup.pads[0]

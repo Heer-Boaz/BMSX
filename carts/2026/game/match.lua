@@ -37,7 +37,7 @@ local goal_sequence<const> = require('game/goal_sequence')
 local celebration<const> = require('actors/celebration/director')
 local restart<const> = require('game/goal_restart')
 local finish<const> = require('game/full_time')
-local net<const> = require('game/goal_net')
+local net<const> = require('actors/goal_net')
 local camera<const> = require('video/camera')
 
 local controls<const> = require('game/controls')
@@ -49,6 +49,7 @@ setmetatable(fixture, { __index = world_object })
 
 function fixture.register()
 	ball_actor.register()
+	net.register()
 	referee.register()
 	goal_sequence.register()
 	card_scene.register()
@@ -75,6 +76,7 @@ function fixture.register()
 	local objects<const> = {
 		{member_id='match', definition_id='match'},
 		{member_id='ball', definition_id='ball'},
+		{member_id='net', definition_id='goal_net'},
 		{member_id='referee', definition_id='referee'},
 	}
 	for side=0,1 do
@@ -104,7 +106,7 @@ function fixture:initialize()
 		[1]=teams.select(cup.side==1 and cup.country or self.away,1,self.difficulty),
 	}
 	self.players = {}
-	self.score,self.net,self.tracking = score.new(),net.new(),camera.new()
+	self.score,self.tracking = score.new(),camera.new()
 	self.bench,self.goal_line = touchline.new(),goal_line.new()
 	self.ranks,self.landing = {[0]={},[1]={}},{[0]={},[1]={}}
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
@@ -135,7 +137,7 @@ end
 
 function fixture:onspawn()
 	local members<const>,cup<const> = self.scene.members,self.cup
-	self.ball,self.referee = members.ball,members.referee
+	self.ball,self.referee,self.net = members.ball,members.referee,members.net
 	for i=1,22 do self.players[i]=members[i] end
 	for side=0,1 do
 		local team<const> = self.teams[side]

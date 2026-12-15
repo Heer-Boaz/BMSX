@@ -11,7 +11,6 @@ local sound<const> = require('game/sound')
 local claim<const> = require('services/possession').claim_for_restart
 local move<const> = require('actors/goalkeeper/movement').step
 local award<const> = require('game/score').award
-local net<const> = require('game/goal_net')
 local shake<const> = require('video/net_shake')
 local strips<const> = require('content/goalkeeper_actions')
 
@@ -129,13 +128,7 @@ local carry_step<const> = function(self)
 	move(self,self.vx,self.vy)
 	self.z=self.fz//65536
 	self.draw_z=self.z
-	local back<const> = math.abs(self.x)>=0x1b00 and ball.flags&2==0
-	if back then
-		ball.flags=ball.flags|2
-		net.impact(match.net,ball)
-		sound.play(cues.powered_net_impact)
-	end
-	net.step(match.net,ball,back)
+	match.net:carry(ball, self.x)
 	self.graphic=self.base+(self.carry_age>5 and 1 or 0)
 	self.layer2,self.plain=self.graphic+7,2
 	local spray<const> = self.carry_age-5
@@ -165,7 +158,7 @@ local rebound_step<const> = function(self)
 	self.z=self.fz//65536
 	self.draw_z=self.z
 	match.ball:advance(match.field_clock+match.tick)
-	net.step(match.net,match.ball,false)
+	match.net:continue_impact(match.ball)
 end
 
 local rebound<const> = function(self)

@@ -6,7 +6,6 @@ local match<const> = require('game/match')
 local routines<const> = require('rules/celebration')
 local clock<const> = require('cartlib/clock')
 local score<const> = require('game/score')
-local net<const> = require('game/goal_net')
 
 -- Cold 2.2O inputs: registers at the goal plane, then the actor words,
 -- camera work area and RNG at the handoff to 24ac6. No subsequent state
@@ -78,7 +77,7 @@ local compare<const> = function(t,f,kind,prior)
 	assert(s.kind==f.kind)
 	if kind~=f.kind then s.kind=kind end
 	for i=f.goal+1,f.start-1 do
-		b:advance(i);net.advance(m.net,b);m.state_machines:update_clock(clock.gameplay)
+		b:advance(i);m.net:advance(b);m.state_machines:update_clock(clock.gameplay)
 	end
 	assert(m:has_tag('scorer_released') and not m.restart.active)
 	local k<const> = f.camera

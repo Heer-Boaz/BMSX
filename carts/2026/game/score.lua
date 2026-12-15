@@ -74,7 +74,7 @@ local award<const> = function(match,tick)
 		if s16(s.goals[side]-s.goals[1-side])==1 and s.minutes==0 and s.seconds<=30 then s.kind=routines.late_lead
 		else s.kind=routines.slide+((tick&65535)%6) end
 	end
-	b.flags=(b.flags|0x880)&0xfffd
+	b.flags=b.flags|0x880
 	stands.start(0x3c) -- 16e58
 	if s.kind~=routines.own_goal then
 		-- 16fd2 indexes 16faa with the SCORING TEAM's total modulo 3.

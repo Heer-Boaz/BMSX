@@ -140,6 +140,33 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   reactievelden bij veldspelers en de prioriteitskeuzes in
   `off_ball_ai.lua`. De veldvolgorde en het verbruik van toeval blijven leidend.
 
+## Architectuurcontrole na de eindfilms
+
+* De sessie, wedstrijd, bal, scheidsrechter, veldspelers en keepers hebben
+  een eigen levensduur in de World. De eindfilms gebruiken de bestaande
+  spelers opnieuw. Laat de wedstrijd de beurtvolgorde bepalen: het moment
+  van contact en de volgorde van de trekkingen uit de spel-RNG zijn zichtbaar.
+* **Net:** één WorldObject voor het betrokken doel. Een meegesleurde keeper
+  kan het achtervlak al raken vóór de puntentoekenning. Bij gewoon spel volgt
+  netcontact op de balintegratie. De vier krachten delen één fysieke Timeline;
+  de laatste zichtbare pose kan samenvallen met vrijgave. Vergelijking met de
+  cart vóór omzetting (`e14bc2297`): `tests/score_assert.lua` volgt 52 beurten
+  per richting en kracht. De kastvergelijking voor de Franse goal staat apart.
+* **Eerstvolgende grens: zijlijn.** `game/touchline.lua` laat coaches en
+  wisselspelers op dezelfde teller verschillende programma's uitvoeren.
+  Geef de twee coaches een eigen reactietoestand; een onzichtbare coach
+  bewaart alleen de laatste opdracht. Bewaar de zichtbaarheidstest en de
+  volgorde van de zes beurten. Vergelijk poses én RNG vóór en na.
+* **Daarna de achterlijn.** `game/goal_line.lua` gebruikt nog adressen als
+  toestanden. Een zichtbare medewerker kan een bal terugkaatsen. Houd dit
+  synchroon met zijn beurt, niet met tekenen. Behoud de gezamenlijke snelle
+  afwijzing voor een hele rij buiten beeld. Beide lijnen delen nu
+  `game/sideline_animation.lua`; verwijder die pas met de laatste gebruiker.
+* **Geen WorldObject per deeltje.** `game/field_effects.lua` heeft elf vaste
+  plaatsen die ook na vrijgave gegevens behouden. Het eigendom van die
+  groep hoort bij het veld; niet alle effecten zijn van de bal afkomstig.
+  Houd de groepsgewijze verwerking en eerste-vrije keuze intact.
+
 ## Waar komen beslissingen te liggen?
 
 | Eigenaar | Verantwoordelijkheid en grens |
@@ -150,7 +177,7 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
 | Veldspeler en keeper | Vaste veldslots, gedeelde spelerskenmerken waar dezelfde betekenis geldt. Keeper is de speler op dat slot, geen tweede simulatieobject. Eigen positionering, onderscheppen, vangen, wegwerken en reacties. Gebruik componenten voor gedrag met eigen toestand en levensduur. |
 | Scheidsrechter | Beoordeelt contact, voordeel/onderbreking en sanctie; spelhervatting volgt de beslissing. Fluit, kaartpose, camera en HUD zijn gevolgen. Een val op zich is geen overtreding. |
 | Balbezit en regels | `services/possession.lua` beslist tussen concurrerende kandidaten in de voorgeschreven volgorde. Eén gezaghebbende relatie voor bezit. Onderscheid laatste aanraking, pass, schot, doelpuntmaker en eigen doelpunt. Directe beslissingen blijven synchroon; meld achteraf alleen wat gebeurd is. |
-| Net, lijnen en veld | Splits bij `game/goal_net.lua` kruisingsvlak, terugslag en netpose. De netanimatie kent geen punt toe. Houd de eerste lijnpassage vast tijdens een lopende keeperactie. |
+| Net, lijnen en veld | `actors/goal_net.lua` behandelt de netvlakken en terugslag; `content/net_deformation.lua` bevat de vier vervormingen. De netanimatie kent geen punt toe. Houd de eerste lijnpassage vast tijdens een lopende keeperactie. |
 | Presentatie en geluid | Projectie en camera, tribunes, dug-out, HUD, films, muziek en stemmen hebben ieder hun eigen bron. De renderer leest speluitkomsten; hij kiest geen winnaars en verbruikt geen gameplaytoeval. |
 
 Gebruik prefabdefinities voor samenstelling, `initialize` voor eigen toestand,
