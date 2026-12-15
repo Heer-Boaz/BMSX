@@ -316,7 +316,7 @@ private:
 	void switchFrameBank(CallFrame& frame);
 	const u8* instructionSource(const Blua32ExecutionImage& image, u32 pc) const;
 	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const LatchedEntry& binding);
-	void retireDeadRamCode();
+	void retireClosure(u32 address);
 	PreparedCode& codeForFrame(CallFrame& frame);
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index);
 	// BC_RET_Z only needs A and C at PC-4. Patched opcodes retain both.
@@ -385,14 +385,18 @@ private:
 	static bool executeArithmetic(CPU& cpu, ValueSpan& registers, const Value& left, const Value& right, u32 word);
 
 	void clearCallStack();
-	// Like LFUNC->pc, resolve the prototype, not an activation.
 	PreparedCode* codeForFunction(Value function) {
 		const u32 word = valuePayload(function);
-		const u32 record = functionPrototype(m_memory, valueTag(function), word);
-		if (record >= RAM_BASE && record < CART_ROM_BASE) [[unlikely]] return latchedCode(*this, word, record);
-		return executionImageForDomain(romFunctionDomain(record))->romCode(record);
+		if (valueTag(function) == ValueTag::RomFunction)
+			return executionImageForDomain(romFunctionDomain(word))->romCode(word);
+		const auto& page = m_closurePages[(word - RAM_BASE) >> MAPPED_PAGE_BYTE_SHIFT];
+		if (page) {
+			if (auto* pc = page->pcs[(word & MAPPED_PAGE_BYTE_MASK) >> GC_RECORD_SHIFT])
+				return PreparedCode::fromPc(pc);
+		}
+		return bindClosure(*this, word);
 	}
-	static PreparedCode* latchedCode(CPU& cpu, u32 closure, u32 record);
+	static PreparedCode* bindClosure(CPU& cpu, u32 closure);
 	// A detached argument or result list remains a root across stack growth.
 	struct DetachedValues {
 		explicit DetachedValues(CPU& cpu);
@@ -425,6 +429,7 @@ private:
 		std::unique_ptr<Blua32ExecutionImage>,
 		EXECUTION_DOMAIN_COUNT
 	> m_executionImagesByDomain;
+	std::array<std::unique_ptr<ClosurePage>, MAIN_RAM_SIZE / MAPPED_PAGE_BYTE_SIZE> m_closurePages;
 	ExecutionDomainMask m_unpublishedRomMask = 0u;
 	Blua32ExecutionImage* m_systemImage = nullptr;
 	Blua32ExecutionImage* m_activeExecutionImage = nullptr;

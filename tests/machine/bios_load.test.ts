@@ -13,6 +13,18 @@ const check = (title: string, cases: readonly Case[]) => test(title, async t => 
 });
 
 check('load', [
+	['loaded closures keep separate captures and share live code across allocation pressure', `local factory = assert(load([[
+local seed = ...
+return function(step) seed = seed + step return seed, 'shared constant' end
+]]))
+local keep = factory(10)
+local first = keep(1)
+local sum = 0
+for i = 1, 20000 do
+	local next = factory(i)
+	sum = sum + next(1)
+end
+return first, sum, keep(2)`, [11, 200030000, 13, 'shared constant']],
 	['tail calls between loaded and ROM functions share one stack frame', `local step = assert(load('local f, n = ... return f(n - 1)'))
 local function run(n)
 	if n == 0 then return n, nil, 7 end

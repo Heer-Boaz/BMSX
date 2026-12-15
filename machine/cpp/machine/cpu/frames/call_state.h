@@ -67,14 +67,12 @@ constexpr Value frameSlotValue(Value function, u32 link) {
 	return (static_cast<Value>(link) << VALUE_HEADER_SHIFT) | valuePayload(function);
 }
 // A normal link points just past CALL. A protected target is displaced
-// from A, and writable code cannot own the host's stack traversal: use
-// a distance link for these and for entries with no CALL at all.
+// from A. Only protected and detached entries need an explicit distance.
 constexpr u32 frameDelta(u32 index, u32 slot, u32 type) {
 	return FRAME_MARK | FRAME_DELTA | (index << FRAME_LINK_INDEX_SHIFT) | (slot << FRAME_LINK_SLOT_SHIFT) | type;
 }
 constexpr u32 frameCallLink(u32 pc, u32 firstPc, u32 slot, u32 type = 0) {
-	return type || firstPc - RAM_BASE < MAIN_RAM_SIZE
-		? frameDelta((pc - firstPc) / INSTRUCTION_BYTES, slot, type) : FRAME_MARK | pc;
+	return type ? frameDelta((pc - firstPc) / INSTRUCTION_BYTES, slot, type) : FRAME_MARK | pc;
 }
 constexpr u32 frameLinkIndex(Value link, u32 firstPc) {
 	const u32 word = valueHeader(link);
@@ -84,6 +82,7 @@ constexpr u32 frameLinkIndex(Value link, u32 firstPc) {
 constexpr u32 frameDeltaSlot(Value link) { return (valueHeader(link) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
 inline u32 frameInstruction(const Memory& memory, Value link) {
 	const u32 address = (valueHeader(link) & ~FRAME_MARK) - INSTRUCTION_BYTES;
+	if (address - RAM_BASE < MAIN_RAM_SIZE) return memory.readRamRecordWord(address);
 	const u8* site = address < CART_ROM_BASE ? memory.systemRomStorage().data() + address
 		: memory.cartridgeController().cpuRomStorage().data() + (address - CART_ROM_BASE);
 	return readLE32(site);

@@ -57,8 +57,7 @@ function frameDelta(index: number, slot: number, type: number): number {
 	return (FRAME_MARK | FRAME_DELTA | (index << FRAME_LINK_INDEX_SHIFT) | (slot << FRAME_LINK_SLOT_SHIFT) | type) >>> 0;
 }
 export function frameCallLink(pc: number, firstPc: number, slot: number, type = 0): number {
-	return type || (firstPc - RAM_BASE >>> 0) < MAIN_RAM_SIZE
-		? frameDelta((pc - firstPc) / INSTRUCTION_BYTES, slot, type) : (FRAME_MARK | pc) >>> 0;
+	return type ? frameDelta((pc - firstPc) / INSTRUCTION_BYTES, slot, type) : (FRAME_MARK | pc) >>> 0;
 }
 export function frameLinkIndex(link: number, firstPc: number): number {
 	return link & FRAME_DELTA ? (link & (FRAME_DELTA - 1)) >>> FRAME_LINK_INDEX_SHIFT
@@ -67,6 +66,7 @@ export function frameLinkIndex(link: number, firstPc: number): number {
 export function frameDeltaSlot(link: number): number { return (link >>> FRAME_LINK_SLOT_SHIFT) & 0xff; }
 export function frameInstruction(memory: Memory, link: number): number {
 	const address = (link & ~FRAME_MARK) - INSTRUCTION_BYTES;
+	if ((address - RAM_BASE >>> 0) < MAIN_RAM_SIZE) return memory.readRamRecordWord(address);
 	return address < CART_ROM_BASE ? readLE32(memory.systemRomStorage().bytes, address)
 		: readLE32(memory.cartridgeController.romStorage()!.bytes, address - CART_ROM_BASE);
 }

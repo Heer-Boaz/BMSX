@@ -11,7 +11,7 @@ import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_t
 for (const optLevel of [3] as const) test(`retained frame accesses O${optLevel} allocate nothing after compilation`, () => {
 	const { cpu } = createTestSystemCpu(compileFrameEvaluationTest(`
 local exercise = function(value, ...)
- local index<const> = frame_count(running_thread()) - 1
+ local index<const> = frame_count(coroutine.running()) - 1
  local scope<const> = frame_bindings.open(index, {
   value = { index = 0, upvalue = false, available = true, is_const = false },
  }, index)

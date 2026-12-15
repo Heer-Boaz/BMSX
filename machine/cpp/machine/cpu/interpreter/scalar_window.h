@@ -21,7 +21,8 @@ struct ScalarWindow {
 	u32 threadAddress;
 	u32 rootThread;
 	u8* ram;
-	uintptr_t closureEntryBias;
+	uintptr_t ramTextBias;
+	const std::unique_ptr<ClosurePage>* closurePages;
 	u32 ramEnd;
 	u32 gcControl;
 	const u32* watches;

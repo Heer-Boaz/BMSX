@@ -568,7 +568,6 @@ export class GcHeap {
 			work += this.clearWeak(GC_WEAK_VALUES);
 			work += this.clearWeak(GC_WEAK_KEYS);
 			work += this.clearWeak(GC_EPHEMERON_HEAD);
-			this.cpu.retireDeadRamCode();
 			this.memory.writeRamRecordByte(this.controlOffset + 1, this.white() ^ 1);
 			this.memory.writeRamRecordWord(this.controlOffset + GC_SWEEP_LINK, this.controlOffset + GC_OBJECTS);
 			this.memory.writeRamRecordWord(this.controlOffset + GC_LIVE_ESTIMATE, this.budget.usedBytes());
@@ -684,6 +683,7 @@ export class GcHeap {
 			return GC_SWEEP_COST;
 		}
 		if (kind !== THREAD_RECORD_KIND) {
+			if (kind === ValueTag.Closure) this.cpu.retireClosure(address);
 			const bytes = kind === UPVALUE_RECORD_KIND ? UPVALUE_HEAP_BYTES
 				: Closure.closureRecordBytes(Closure.captureCount(this.memory, address),
 					(header & (Closure.CLOSURE_LATCHED_PROTOTYPE << (8 * Closure.CLOSURE_BINDING_FLAGS))) !== 0);

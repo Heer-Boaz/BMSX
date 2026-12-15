@@ -54,6 +54,7 @@ DISPATCH_CYCLES[DispatchOp.RET0] = DISPATCH_CYCLES[DispatchOp.RET1] = BC_CYCLES[
 
 /** One published function's code, prepared once for direct dispatch (lj_bcread.c bcread_bytecode). */
 export type PreparedCode = {
+	readonly executionDomainId: ExecutionDomainId;
 	readonly functionAddress: number;
 	readonly firstPc: number;
 	readonly endPc: number;
@@ -62,6 +63,7 @@ export type PreparedCode = {
 	readonly flags: number;
 	// KBASE points directly into ROM or the immutable dense array of the RAM pool.
 	readonly constSlots: Uint32Array;
+	closureCount: number;
 	readonly poolCell: number;
 	readonly constantBase: number;
 	readonly constantCount: number;
@@ -193,7 +195,7 @@ export function functionRegisterCapacity(numParams: number, maxStack: number): n
 	return Math.max(1, numParams, maxStack);
 }
 
-export function createPreparedCode(functionAddress: number, firstPc: number, endPc: number, numParams: number, maxStack: number,
+export function createPreparedCode(executionDomainId: ExecutionDomainId, functionAddress: number, firstPc: number, endPc: number, numParams: number, maxStack: number,
 	flags: number, constantBase: number, constantCount: number, constSlots: Uint32Array, poolCell: number, sourceBytes: Uint8Array, sourceByteOffset: number): PreparedCode {
 	const length = (endPc - firstPc) / INSTRUCTION_BYTES;
 	// LuaJIT lj_bcread.c, bcread_bytecode. Copyright (C) 2005-2026 Mike Pall.
@@ -203,8 +205,8 @@ export function createPreparedCode(functionAddress: number, firstPc: number, end
 	words[0] = instructionAD(op, functionRegisterCapacity(numParams, maxStack), 0);
 	words.fill(DispatchOp.Refresh, 1);
 	return {
-		functionAddress, firstPc, endPc, numParams, maxStack, flags,
-		constantBase, constantCount, constSlots, poolCell, sourceBytes, sourceByteOffset,
+		executionDomainId, functionAddress, firstPc, endPc, numParams, maxStack, flags,
+		constantBase, constantCount, constSlots, poolCell, closureCount: 0, sourceBytes, sourceByteOffset,
 		words,
 	};
 }

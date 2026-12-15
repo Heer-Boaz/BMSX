@@ -118,6 +118,7 @@ void CPU::reset() {
 	m_nmiReturnExceptionDomainWord = 0u;
 	m_memory.clearMappedPageWriteWatches();
 	if (!setProgramHeapFloor(systemBoot.staticEnd)) { hardHalt(); return; }
+	for (auto& page : m_closurePages) page.reset();
 	for (auto& image : m_executionImagesByDomain) image.reset();
 	m_unpublishedRomMask = 0u;
 	m_stringPool.clearRomTables();
@@ -334,22 +335,8 @@ void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
 // function is its published record; a closure runs its prototype: a RAM
 // function uses the closure's latched record, else the published function record.
 PreparedCode& CPU::codeForFrame(CallFrame& frame) {
-	auto& image = *frame.executionImage;
-	const ValueTag tag = frame.functionTag();
-	const u32 word = frame.functionWord();
-	const u32 functionAddress = functionPrototype(m_memory, tag, word);
-	PreparedCode* code;
-	if (image.romFunctions.findRecord(functionAddress))
-		code = image.romCode(functionAddress);
-	else if (tag == ValueTag::Closure && ClosureRecord::BindingFlags{m_memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS)}.latched())
-		code = &ramCode(image, functionAddress, ClosureRecord::readLatchedEntry(m_memory, word));
-	else {
-		if (!readFunctionRecord(image, functionAddress))
-			throw BMSX_RUNTIME_ERROR("A frame names a function record that is no longer published.");
-		code = &ramCode(image, functionAddress, {m_functionRecordLatch.entry, 0u});
-	}
-	frame.code = code;
-	return *code;
+	frame.code = codeForFunction(frame.function());
+	return *frame.code;
 }
 
 // A control transfer into a frame lands on an instruction of the frame's function.
@@ -498,6 +485,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	for (auto& view : m_transferViews) view.select(0u);
 	m_activeThread = &m_rootView;
 	m_memory.clearMappedPageWriteWatches();
+	for (auto& page : m_closurePages) page.reset();
 	for (auto& image : m_executionImagesByDomain) {
 		image.reset();
 	}

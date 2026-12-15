@@ -15,25 +15,19 @@ inline bool CPU::executeCall(CallFrame& frame, u32 word, int supplied) {
 			if (!(valueHeader(link) & FRAME_TYPE_MASK)) {
 				Thread& thread = *frame.thread;
 				const auto source = frame.stackBase() + a;
-				const bool delta = valueHeader(link) & FRAME_DELTA;
-				const u32 site = delta ? 0u : frameInstruction(m_memory, link);
-				const auto receiver = delta ? frameDeltaSlot(link) : instructionA(site);
+				const u32 site = frameInstruction(m_memory, link);
+				const auto receiver = instructionA(site);
 				const i32 slot = static_cast<i32>(linkSlot - thread.stack.slots());
 				const i32 base = slot - static_cast<i32>(receiver);
 				auto* code = codeForFunction(frameSlotFunction(thread.stack.get(base - 1)));
-				const auto resume = frameLinkIndex(link, code->entry.codeAddress);
-				const auto result = delta ? callReceiver(*code, resume)
-					: CallResultPlacement{static_cast<i32>(receiver), instructionC(site)};
-				if (!delta || result.base == static_cast<int>(receiver)) {
-					thread.setPc(code->entry.codeAddress + resume * INSTRUCTION_BYTES);
-					auto& caller = thread.bindHandover(base, std::max(instructionA(code->header), receiver + argCount + 1),
-						executionImageForDomain(code->executionDomainId));
-					caller.code = code;
-					thread.leaveFrame();
-					thread.stack.copyFrom(thread.stack, slot, source, argCount + 1);
-					resumeFrameBank(*thread.currentFrame);
-					word = instructionABC(u8(Bc::CALL), receiver, 0, result.word);
-				}
+				thread.setPc(valueHeader(link) & ~FRAME_MARK);
+				auto& caller = thread.bindHandover(base, std::max(instructionA(code->header), receiver + argCount + 1),
+					executionImageForDomain(code->executionDomainId));
+				caller.code = code;
+				thread.leaveFrame();
+				thread.stack.copyFrom(thread.stack, slot, source, argCount + 1);
+				resumeFrameBank(*thread.currentFrame);
+				word = instructionABC(u8(Bc::CALL), receiver, 0, instructionC(site));
 			}
 		}
 		executeBuiltin(*this, word, asBuiltinFunctionId(callee), argCount);
@@ -144,19 +138,13 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 		link = *slot;
 		if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) return nullptr;
 	}
-	const bool delta = valueHeader(link) & FRAME_DELTA;
-	const u32 site = delta ? 0u : frameInstruction(m_memory, link);
-	const u32 receiver = delta ? frameDeltaSlot(link) : instructionA(site);
+	const u32 site = frameInstruction(m_memory, link);
+	const u32 receiver = instructionA(site);
 	Value* const callerWindow = slot - receiver;
 	const Value caller = frameSlotFunction(callerWindow[-1]);
 	PreparedCode* const code = codeForFunction(caller);
 	resume = frameLinkIndex(link, code->entry.codeAddress);
-	u32 c = instructionC(site);
-	if (delta) [[unlikely]] {
-		const auto result = callReceiver(*code, resume);
-		if (result.base != static_cast<i32>(receiver)) return nullptr;
-		c = result.word;
-	}
+	const u32 c = instructionC(site);
 	u32 placed = c - 1u;
 	// The CALL selects the results. A discard reads no source at all,
 	// even for an open RET. One fixed result replaces the link directly.
@@ -205,10 +193,9 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const i32 receiver = static_cast<i32>(delta ? frameDeltaSlot(link) : instructionA(site));
 	const i32 callerBase = static_cast<i32>(linkSlot - thread.stack.slots()) - receiver;
 	const Value callerSlot = thread.stack.slots()[callerBase - 1];
-	const auto callerTag = frameFunctionTag(valuePayload(callerSlot));
-	CallFrame* caller = &thread.bindHandover(callerBase, 0u,
-		executionImageForDomain(functionDomain(m_memory, callerTag, valuePayload(callerSlot))));
-	PreparedCode& code = codeForFrame(*caller);
+	PreparedCode& code = *codeForFunction(frameSlotFunction(callerSlot));
+	CallFrame* caller = &thread.bindHandover(callerBase, 0u, executionImageForDomain(code.executionDomainId));
+	caller->code = &code;
 	const u32 resume = frameLinkIndex(link, code.entry.codeAddress);
 	caller->registers = thread.stack.subspan(static_cast<size_t>(callerBase), instructionA(code.header));
 	const auto result = delta ? callReceiver(code, resume) : CallResultPlacement{receiver, instructionC(site)};

@@ -16,6 +16,7 @@
 #include "spec/blua32/instruction_format.h"
 #include "machine/cpu/values/value_slots.h"
 #include "machine/memory/bus_signals.h"
+#include "machine/memory/mapped_page.h"
 #include "spec/blua32/execution_domain.h"
 #include "spec/bmsx/cartridge.h"
 #include "spec/bmsx/memory_map.h"
@@ -48,6 +49,7 @@ constexpr u32 withDispatchOp(u32 word, u8 op) { return (word & ~0xffu) | op; }
 // lj_obj.h GCproto + proto_bc: the private entry immediately precedes
 // the instruction stream. A function's first guest PC names words()[0].
 struct PreparedCode {
+	u32 closureCount = 0;
 	const Value* constants;
 	FunctionEntry entry;
 	u32 functionAddress;
@@ -89,6 +91,14 @@ static_assert(offsetof(PreparedCode, header) + sizeof(u32) == sizeof(PreparedCod
 struct ExecutionImageFault {
 	u32 address = 0;
 	const char* reason = "";
+};
+
+// Native LFUNC->pc fields indexed by closure address. Guest RAM holds
+// the serializable binding, never a host pointer. Only pages with bound
+// closures are resident. Like ROM functions these point at bc[0].
+struct ClosurePage {
+	std::array<u32*, MAPPED_PAGE_BYTE_SIZE / GC_RECORD_ALIGNMENT> pcs{};
+	u32 live = 0;
 };
 
 struct Blua32RomFunctionDirectory {

@@ -37,7 +37,7 @@
 		RESUME_SCALAR_FRONTIER(); \
 	} \
 	if constexpr (PortableTransfers) { \
-		enteredCode = enterLuaCall(*thread, regs, OP_A, b, tail ? 0u : frameCallLink(CODE.pcOf(ip), CODE.entry.codeAddress, OP_A)); \
+		enteredCode = enterLuaCall(*thread, regs, OP_A, b, tail ? 0u : (FRAME_MARK | CODE.pcOf(ip))); \
 		if (enteredCode) [[likely]] { \
 			enteredIndex = 0u; \
 			goto dispatch_enter_window; \

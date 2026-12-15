@@ -578,7 +578,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	window.heap = &m_heap;
 	window.strings = &m_stringPool;
 	window.ram = m_memory.ramData();
-	window.closureEntryBias = reinterpret_cast<uintptr_t>(window.ram) - RAM_BASE + CLOSURE_PROTOTYPE_ADDRESS;
+	window.ramTextBias = reinterpret_cast<uintptr_t>(window.ram) - (RAM_BASE | FRAME_MARK);
+	window.closurePages = m_closurePages.data();
 	window.gcControl = m_heap.controlOffset();
 	window.watches = m_memory.ramWriteWatches().groupData();
 	window.bios = &m_memory.systemRomStorage();

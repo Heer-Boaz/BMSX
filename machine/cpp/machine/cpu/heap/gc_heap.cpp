@@ -635,7 +635,6 @@ size_t GcHeap::finishFinalMark(Value root0, Value root1, Value root2) {
 	work += clearWeak(GC_WEAK_VALUES);
 	work += clearWeak(GC_WEAK_KEYS);
 	work += clearWeak(GC_EPHEMERON_HEAD);
-	m_cpu.retireDeadRamCode();
 	memory.writeRamRecordByte(m_controlOffset + 1u, white() ^ 1u);
 	memory.writeRamRecordWord(m_controlOffset + GC_SWEEP_LINK, m_controlOffset + GC_OBJECTS);
 	memory.writeRamRecordWord(m_controlOffset + GC_LIVE_ESTIMATE, static_cast<u32>(budget.usedBytes()));
@@ -750,6 +749,7 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 		return GC_SWEEP_COST;
 	}
 	if (kind != THREAD_RECORD_KIND) {
+		if (kind == static_cast<u8>(ValueTag::Closure)) m_cpu.retireClosure(address);
 		const u32 bytes = kind == UPVALUE_RECORD_KIND ? UPVALUE_HEAP_BYTES
 			: closureRecordBytes(ClosureRecord::captureCount(memory, address),
 				(header & (CLOSURE_LATCHED_PROTOTYPE << (8u * CLOSURE_BINDING_FLAGS))) != 0u);
