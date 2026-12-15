@@ -145,6 +145,9 @@ return {kind='unit',tests={
 		for t=0x28ec,0x2a7c+616+16+198 do
 			local keys=t==0x2a3f and 64 or (t==0x2a7b and 128 or 0)
 			cabinet.step(session,keys);assert(session.current==m)
+			if t==0x2da7 or t==0x2db0 then assert(m.whiteout==8)
+			elseif t==0x2da8 then assert(m.whiteout==0)
+			elseif t==0x2daf then assert(m.whiteout==7) end
 		end
 		assert(m.result.director.current_id=='penalties' and m.result.choice==0)
 	end,

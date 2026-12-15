@@ -45,6 +45,17 @@ local route<const> = function(played,wrong_way)
 		end
 		local before<const>,prior<const> = p.kicks,p.resolved
 		match.advance(m,keys)
+		-- World frames 12655..12719 and 13203..13267: both a
+		-- miss and a goal use the same palette task across the cut.
+		if not played then
+			local age<const> = tick-(tick<0x32a1 and 0x307d or 0x32a1)
+			if age==3 or age==68 then assert(m.whiteout==0)
+			elseif age==4 or age==67 then assert(m.whiteout==1)
+			elseif age==25 or age==50 then assert(m.whiteout==8)
+			elseif age==51 then assert(m.whiteout==6)
+			end
+		end
+		if p.kicks==#expected then assert(m.whiteout==0) end
 		-- World 2.2O, 18da4: separate sway phases, including the run-up.
 		if tick==0x2e39 then
 			assert(p.shooter_pose==0x1552 and p.goalkeeper.penalty.sprite==0x1563)
@@ -150,6 +161,9 @@ local first_pair<const> = function(side, transition, direction)
 		turn=tick
 		penalties.advance(field)
 		local age<const> = tick-transition
+		if age==0 then assert(field.whiteout==8)
+		elseif age==4 then assert(field.whiteout==6)
+		elseif age>=21 then assert(field.whiteout==0) end
 		if age>=31 and age<152 then
 			assert(kick.penalty_slide==direction*slide(age-31))
 		else assert(not kick.penalty_slide) end

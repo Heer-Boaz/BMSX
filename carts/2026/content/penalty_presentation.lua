@@ -7,11 +7,18 @@ local reaction<const>: *u8 = rules.reaction_ticks
 local publish_zoom<const> = require('content/goal_presentation').publish_zoom
 local slide<const> = require('content/announcements').slide
 
+-- 2cfe0: palette task 34 reveals the pair in three-turn steps.
+-- The first visible step skips level seven; the last lasts two turns.
+local reveal<const> = {kind='value',interpolation='step',path={'whiteout'},keys={
+	{frame=0,value=8},{frame=4,value=6},{frame=7,value=5},{frame=10,value=4},
+	{frame=13,value=3},{frame=16,value=2},{frame=19,value=1},{frame=21,value=0},
+}}
+
 -- Frame zero is the handoff from the previous state. The first field
 -- turn advances to frame one, including when both cameras share a channel.
 local opening<const> = {
 	phase='physical', clock_source=clock.manual, frames=timeline.range(173),
-	tracks={{kind='event', keys={
+	tracks={reveal,{kind='event', keys={
 		{frame=1, event='penalty_music', direction='forward'},
 		{frame=69, event='penalty_voice', direction='forward'},
 	}}},
@@ -42,6 +49,7 @@ local opening<const> = {
 
 local next_pair<const> = {
 	phase='physical', clock_source=clock.manual, frames=timeline.range(49),
+	tracks={reveal},
 	apply=function(match, frame) match.scroll_y=frame end,
 }
 
@@ -132,7 +140,12 @@ return {
 	opening=opening, next_pair=next_pair, goal=goal, follow_shot=follow_shot, project_net=project_net,
 	-- 2cee4: only the paid series skips the first 45 turns.
 	change_ends={
-		phase='physical', clock_source=clock.manual, frames=timeline.range(47),apply=leave_pair,
+		phase='physical', clock_source=clock.manual, frames=timeline.range(47),
+		apply=function(match,frame)
+			leave_pair(match,frame)
+			-- 2ceec: paid entry is already white from the referee.
+			if frame>=4 and frame<=25 then match.whiteout=(frame-1)//3 end
+		end,
 		tracks={{kind='event', keys={
 			{frame=1, event='penalty_cut', direction='forward'},
 			{frame=46, event='silence_cheer', direction='forward'},

@@ -41,6 +41,12 @@ return {
 	},
 	accepted={
 		phase='physical',clock_source=clock_source.manual,frames=timeline.range(198),
+		apply=function(match,frame)
+			-- The paid PK cut flashes once, then ramps up at full speed.
+			if frame>=179 and match.result.choice==0 then
+				match.whiteout=frame==179 and 8 or math.min(8,frame-180)
+			end
+		end,
 		tracks={
 			{kind='value',interpolation='step',path=portrait,keys={
 				{frame=0,value=0},{frame=120,value=6},{frame=140,value=7},

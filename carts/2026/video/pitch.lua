@@ -3,6 +3,7 @@ local field_kit<const> = require('content/footballer_poses')
 local ball_flags<const> = require('rules/ball_flags')
 local atlas<const> = require('cartlib/gx/atlas')
 local gp0<const> = require('cartlib/gx/gp0')
+local list<const> = require('cartlib/gx/command_list')
 local gpu<const> = require('cartlib/gx/gpu')
 local camera<const> = require('video/camera')
 local title<const> = require('video/title')
@@ -24,6 +25,14 @@ local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},
 
 local field<const> = require('video/field')
 local bound_match,bound_revision
+
+-- The penalty palette adds up to 228 to every channel, including FIX
+-- and the HUD. Unlike the team selection fade, highlights saturate at 255.
+local whiteout<const> = function(batch,level)
+	if batch.word_count+4>batch.word_capacity then list.submit(batch) end
+	batch:mode(gp0.draw_mode_blend_add)
+	batch:semitransparent_rect(0,0,320,224,(level*228//8)*0x010101)
+end
 
 -- The World owns the page clear, command storage, fence and flip. Only
 -- the inner 224 lines accept field and cabinet graphics.
@@ -71,6 +80,7 @@ local draw<const> = function(component,batch)
 	if game.shootout then
 		field.draw(game,batch,true);shootout.draw(batch,game,hud_tint);scoreboard.draw(batch,game,hud_tint)
 		if f and f.portrait>=0 then result_screen.on_pitch(batch,f) end
+		if game.whiteout>0 then whiteout(batch,game.whiteout) end
 		return
 	end
 	if g and g.light==0 then
@@ -283,6 +293,7 @@ local draw<const> = function(component,batch)
 	if f then
 		if scene=='qualified' then card.draw(batch,game)
 		else result_screen.on_pitch(batch,f) end
+		if game.whiteout>0 then whiteout(batch,game.whiteout) end
 	end
 end
 return {init=art.init,draw=draw}
