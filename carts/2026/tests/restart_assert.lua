@@ -11,16 +11,7 @@ return {kind='integration',tests={
 		local keys=0
 		while tournament.current.score.goals[0]==0 do
 			assert(not tournament.current.result,'regulation ended before P1 scored')
-			local game<const> = tournament.current
-			local striker<const> = game.cup.pads[0].actor
-			local next = play(game)
-			-- Line up on the near side, then shoot before reaching the box.
-			if game:has_tag('live_play') and striker.has_ball then
-				if striker.x< -0xd00 then next=24
-				elseif striker.x< -0x500 and striker.y>3275 then next=10
-				elseif striker.x< -0x500 and striker.y<3175 then next=9
-				else next=8 end
-			end
+			local next<const> = play(tournament.current,true)
 			for i=1,5 do
 				local bit<const> = 1<<(i-1)
 				if (keys~next)&bit~=0 then

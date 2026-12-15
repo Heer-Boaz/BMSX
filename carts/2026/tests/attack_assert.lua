@@ -128,6 +128,14 @@ return {kind='unit',phase_cycles={from_kickoff_to_keeper_punt=203212800},tests={
 		for tick=3619,3957 do match.advance(m,0) end
 		assert(not m.players[11].has_ball and ball.speed==40 and ball.heading==128 and ball.z>0,
 			'keeper punts upfield without input')
+		for tick=3958,4041 do match.advance(m,0) end
+		assert(m.cup.pads[0].actor==m.players[5],'P1 covers the punt while the receiver runs')
+		for tick=4042,4066 do match.advance(m,0) end
+		assert(m.players[7].has_ball and m.cup.pads[0].actor==m.players[5],'first touch precedes the switch')
+		match.advance(m,0)
+		assert(m.cup.pads[0].actor==m.players[7],'P1 takes over the receiver')
+		for tick=4068,4261 do match.advance(m,0) end
+		assert(m.players[12].has_ball and ball.z>0,'France controls the return pass before it bounces')
 	end,
 	pass_into_the_box=function()
 		compare(0xbc0,0xbca,{11,0x1246,0xb27,0,0,0x36,14,0xbf,0x776,0x8ca8,5,0x17e8,0xce8},

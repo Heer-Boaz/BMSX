@@ -153,7 +153,8 @@ function footballer_actor:update(match,field_clock)
 	if (self.place~=1 or relations.committed(self)) and self:resume_action() then return true end
 	local restart<const> = match.set_piece
 	if self.place~=0 and not match:has_tag('regroup') then
-		self.place, self.target = 0, self.facing
+		-- 2E6A0 compares the next run to the full aim, not the pose octant.
+		self.place = 0
 		self.state_machines:dispatch('leave_position')
 	end
 	if restart and restart.kind==restart_kind.foul and not restart.taker then

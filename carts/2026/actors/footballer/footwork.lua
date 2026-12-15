@@ -1,6 +1,7 @@
 local library<const> = require('cartlib/fsm/library')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
+local controls<const> = require('game/controls')
 local aerial<const> = require('actors/footballer/aerial')
 local pose<const> = require('actors/footballer/pose')
 local clips<const> = require('content/kick_poses')
@@ -36,10 +37,12 @@ end
 -- ranking. A pass or shot uses this same turn instead of the trap pose.
 local receive<const> = function(self)
 	if not self.has_ball then return '/ready' end
-	local ball<const> = self.scene.members.match.ball
+	local match<const> = self.scene.members.match
+	local ball<const> = match.ball
 	ball.speed,self.held_ticks=0,0
 	if self.z~=0 then return '/ready' end
 	ball.x,ball.y=(self.x<<16)|(ball.x&65535),(self.y<<16)|(ball.y&65535)
+	if not self.control and match.teams[self.side].count>0 then controls.receive(match,self) end
 	if self.command&0x30~=0x30 then return '/ready' end
 	-- C2A0 samples the contact height once, before the next bounce.
 	local height<const> = ball.z//65536

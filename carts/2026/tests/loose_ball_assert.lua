@@ -91,7 +91,29 @@ return {kind='unit',tests={
 		m.ball.x=runner.x<<16
 		possession.resolve_contacts(m)
 		controls.steer(m,0,true)
-		assert(pad.actor==runner and runner.has_ball,'control passes to the receiver on contact')
+		assert(pad.actor~=runner and runner.has_ball,'the receiver finishes his first touch before the handoff')
+		runner:update(m,1)
+		controls.steer(m,0,true)
+		assert(pad.actor==runner and runner.has_ball,'control follows the completed reception')
+	end,
+	coop_first_touch = function()
+		local m<const> = loose()
+		local near<const>,far<const> = m.cup.pads[0],m.cup.pads[1]
+		controls.detach(m,near)
+		controls.attach(m,near,1)
+		controls.attach(m,far,1)
+		local runner<const> = m.players[12]
+		controls.assign(far,m.players[16])
+		controls.assign(near,m.players[13])
+		runner:update(m,0)
+		m.ball.x=runner.x<<16
+		possession.resolve_contacts(m)
+		controls.steer(m,32<<far.shift,true)
+		runner:update(m,1)
+		assert(not runner.has_ball and m.ball.kicks==1 and m.ball.speed==32,
+			'the farther joystick plays a direct pass on first touch')
+		controls.steer(m,0,true)
+		assert(far.actor==runner and near.actor~=runner,'handoff survives the immediate pass')
 	end,
 	leave_to_human = function()
 		local m<const> = loose()

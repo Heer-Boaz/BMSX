@@ -10,7 +10,7 @@ return {kind='unit',phase_cycles={natural_single_credit=2032128000},tests={
 		local m=director.current
 		for t=1,17000 do
 			local keys=t==2 and 64 or (t==7 and 128 or 0)
-			if m~=director then keys=play(m) end
+			if m~=director then keys=play(m,true) end
 			step(director,keys)
 			if m~=director and director.current~=m then
 				local goals<const> = m.score.goals

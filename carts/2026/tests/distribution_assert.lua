@@ -34,9 +34,11 @@ return {kind='integration',tests={
 	us_keeper_returns_a_french_shot=function(t)
 		start(t,true)
 		local m<const> = tournament.current
-		-- Release the stick after the opening run and let France counter.
+		-- Carry up the wing until France wins possession, then let them counter.
 		t:down('ArrowRight')
-		t:wait_until('opening run',function() return m.tick>=311 end,600)
+		t:down('ArrowUp')
+		t:wait_until('French turnover',function() return m.owner and m.owner.side==1 end,600)
+		t:up('ArrowUp')
 		t:up('ArrowRight')
 		local from_france=false
 		t:wait_until('US catch',function()

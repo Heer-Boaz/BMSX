@@ -12,7 +12,13 @@ local stand<const>,position<const> = movement.stand,movement.position
 -- unchanged. The jittered destination, not an entire formation, persists.
 local formation<const> = function(match, player)
 	local ball<const> = match.ball
-	choose_lane(match, player, ball.x // 65536, ball.y // 65536, true)
+	-- 2F07E: the formation follows a pass destination through tick zero.
+	-- The two receivers stop chasing that mark one turn earlier.
+	if ball.flags & 0xa000 == 0x2000 and ball.land_ticks >= 0 then
+		choose_lane(match, player, ball.land_x, ball.land_y, true)
+	else
+		choose_lane(match, player, ball.x // 65536, ball.y // 65536, true)
+	end
 	local sx <const> = player.screen_x
 	player.boost = (player.defending and player.defend_bonus or player.attack_bonus) + ((sx < -232 or sx >= 232) and 10 or 0)
 	position(match, player, player.aim_x, player.aim_y, 32)

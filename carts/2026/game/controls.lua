@@ -13,11 +13,33 @@ local pad<const> = function(port)
 end
 
 local assign<const> = function(controller, footballer)
+	local receiver<const> = controller.receiver
+	if receiver and receiver~=footballer then
+		receiver.control,receiver.command=nil,63
+	end
 	local previous<const> = controller.actor
-	if previous then previous.control, previous.command = nil, 63 end
-	controller.actor, controller.rank = footballer, 1
+	if previous then previous.control,previous.command=nil,63 end
+	controller.actor,controller.receiver,controller.rank=footballer,nil,1
+	if not footballer then return end
 	footballer.control, footballer.last_port = controller, controller.port
 	footballer.primary_run = false
+end
+
+-- C230..C29E: the receiving runner samples the farthest teammate's
+-- joystick now. The cabinet switches its actor on the next poll (D986).
+local receive<const> = function(match,runner)
+	local farthest,selected=0,nil
+	for port=0,1 do
+		local pad<const> = match.cup.pads[port]
+		if pad.side==runner.side then
+			local dx<const>,dy<const> = pad.actor.x-runner.x,pad.actor.y-runner.y
+			local distance<const> = dx*dx+dy*dy
+			if distance>=farthest then farthest,selected=distance,pad end
+		end
+	end
+	if farthest==0 then return end
+	selected.receiver=runner
+	runner.control,runner.last_port,runner.command=selected,selected.port,selected.actor.command
 end
 
 -- A compulsory restart or a loose possession can ask for one human on
@@ -52,9 +74,9 @@ end
 -- remembers the selected side/member for a paid retry (194b4 / 1953e).
 local detach<const> = function(match,controller)
 	local side<const> = controller.side
-	controller.actor.control=nil;controller.actor.command=63
+	assign(controller,nil)
 	if controller.captain.captain==controller then controller.captain.captain=nil;controller.captain.kit=side end
-	controller.actor=nil;controller.captain=nil;rebuild(match,side)
+	controller.captain=nil;rebuild(match,side)
 end
 local leave<const> = function(match,controller)
 	if controller.actor then detach(match,controller) end
@@ -94,7 +116,11 @@ local switch_player<const> = function(match, controller, stick)
 	local team<const> = match.teams[side]
 	local coop<const> = team.count == 2
 	local candidate = match.owner
-	if candidate and candidate.has_ball and candidate.side == side and not candidate.control
+	-- D96E: bit 14 still belongs to the receiving run at this poll.
+	if controller.receiver then
+		candidate=controller.receiver
+		team.turn=team.turn+1
+	elseif candidate and candidate.has_ball and candidate.side == side and not candidate.control and not candidate.primary_run
 		and (not coop or (controller.port + team.turn) & 1 == 0) then
 		team.turn = team.turn + 1
 	else
@@ -153,4 +179,4 @@ local steer<const> = function(match, keys, allow_switch)
 	end
 end
 
-return {pad=pad,assign=assign,claim=claim,attach=attach,detach=detach,leave=leave,steer=steer}
+return {receive=receive,pad=pad,assign=assign,claim=claim,attach=attach,detach=detach,leave=leave,steer=steer}
