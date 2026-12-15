@@ -293,13 +293,13 @@
 |  cmp RB, #frame_protected
 |  beq >1
 |  cmp RB, #frame_varg
-|  bne ->co_return
+|  bne ->cont_dispatch
 |  lsr RB, CARG4, #10
 |  sub RC, RC, RB, lsl #3
 |  ldr CARG4, [RC, #4]
 |  ands RB, CARG4, #frame_type
 |  cmpne RB, #frame_protected
-|  bne ->co_return
+|  bne ->cont_dispatch
 |1:
 |  ubfx RB, CARG4, #10, #7
 |  sub RC, RC, RB, lsl #3
@@ -374,6 +374,82 @@
 |  cmp RA, CARG2
 |  bhi ->done
 |.endmacro
+|
+|// vm_arm.dasc cont_dispatch. RC is the real link, CARG4 its header.
+|// A detached implicit call saves the receiver and the interrupted
+|// MULTRES below that link. Unwinding and protected calls have other
+|// flags and cannot use a normal method continuation.
+|->cont_dispatch:
+|  ubfx RB, CARG4, #8, #9
+|  cmp RB, #frame_cont
+|  bne ->co_return
+|  ldr RB, [RC, #-receiver_base]
+|  tst RB, #concat_base
+|  bne ->done
+|  ldr CARG1, [LREG, #run_threadRecord]
+|  ldr RB, [RC, #-caller_base]
+|  ldr CARG2, [CARG1, #thread_stack]
+|  ldr CARG1, [LREG, #run_ram]
+|  ubfx CARG2, CARG2, #2, #19
+|  add CARG2, CARG1, CARG2, lsl #2
+|  add RB, CARG2, RB, lsl #3
+|  str RB, [sp]
+|  ldrd CARG12, [RB, #-8]
+|  lua_target ->done
+|  lsr RB, CARG4, #18
+|  add RB, CARG2, RB, lsl #2       // PC after the issuing instruction.
+|  ldr CARG4, [RC, #-receiver_base]
+|  ldr CARG1, [RC, #-receiver_word]
+|  cmp CARG1, #1
+|  beq >2                            // cont_nop: ignore all results.
+|  lsrs CARG1, INS, #16
+|  bne >1
+|  ldr CARG1, [LREG, #run_threadRecord]
+|  ldr CARG1, [CARG1, #thread_multres]
+|  cmp CARG1, RA
+|  movls CARG1, #1
+|  movhi CARG1, #2
+|1:
+|  cmp CARG1, #1
+|  moveq CARG1, #0                   // No results: supply nil.
+|  moveq CARG2, #0
+|  beq >2
+|  ldr CARG1, [LREG, #run_capacity]
+|  cmp RA, CARG1
+|  bhs ->done
+|  lsl RA, RA, #3
+|  ldrd CARG12, [BASE, RA]
+|2:
+|  ldrb INS, [BASE, #-4]
+|  str INS, [BASE, #-4]
+|  ldrb INS, [RC, #4]
+|  str INS, [RC, #4]
+|  ldr INS, [RC, #-entry_multres]
+|  ldr RA, [LREG, #run_threadRecord]
+|  str INS, [RA, #thread_multres]
+|  ldr BASE, [sp]
+|  ldr RA, [RC, #-receiver_word]
+|  sub RC, RC, BASE
+|  sub RC, RC, #caller_base
+|  cmp RA, #1
+|  beq ->cont_nop
+|  cmp CARG4, #predicate_base
+|  bhs ->cont_cond
+|->cont_ra:
+|  lsl CARG4, CARG4, #3
+|  strd CARG12, [BASE, CARG4]
+|  b ->cont_nop
+|->cont_cond:
+|  and CARG4, CARG4, #1
+|  cmp CARG2, #tag_false
+|  eorhi CARG4, CARG4, #1
+|  cmp CARG4, #0
+|  addne RB, RB, #4
+|->cont_nop:
+|  lsr CARG4, RC, #3
+|  mov CARG1, RB
+|  sub BUDGET, BUDGET, #cost_RET
+|  b ->transfer
 |
 |// vm_returnp. RC = caller BASE, CARG4 = real link header. The
 |// continuation selects results, not the callee's register number.

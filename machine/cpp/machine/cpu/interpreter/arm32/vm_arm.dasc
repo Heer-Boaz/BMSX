@@ -123,7 +123,7 @@
 |.macro resume_vm
 |  ldr RB, [LREG, #run_next]
 |  cmp RB, #0
-|  beq ->vm_leave
+|  beq ->vm_resume
 |  ins_next 0
 |.endmacro
 |
@@ -320,6 +320,18 @@ static void build_backend(dasm_State **Dst)
 |.include coroutine.dasc
 |.include memory.dasc
 |.include calls.dasc
+|
+|// A consumed SAVE_PC either installed the next Lua frame or needs
+|// runtime admission. An ordinary grant enters vm_fetch directly.
+|->vm_resume:
+|  ldr PROTO, [LREG, #run_code]
+|  cmp BUDGET, #0
+|  ble ->vm_leave
+|  ldr PC, [LREG, #run_runStart]
+|  cmp PC, #0
+|  beq ->vm_leave
+|  ldr BASE, [LREG, #run_base]
+|  b ->vm_fetch
 |
 |->done:
 |  mov CARG1, #0

@@ -45,7 +45,7 @@
 |  cmp tag, #tag_float
 |  beq >7
 |  cmp tag, #tag_int
-|  bne ->done
+|  bne >9
 |  vcvt.f64.s32 dreg, sreg
 |  b >8
 |7:
@@ -79,8 +79,8 @@
 |  ubfx CARG4, CARG3, #2, #19
 |  add CARG2, RB, CARG2, lsl #2
 |  add CARG4, RB, CARG4, lsl #2
-|  check_method CARG2, CARG2, mm_equal, ->done
-|  check_method CARG4, CARG4, mm_equal, ->done
+|  check_method CARG2, CARG2, mm_equal, >9
+|  check_method CARG4, CARG4, mm_equal, >9
 |  cmp CARG1, CARG3
 |  b >2
 |1:
@@ -116,6 +116,9 @@
 |.else
 |  b ->done
 |.endif
+|9:
+|  sub BUDGET, BUDGET, #cost_..name..form
+|  b ->vmeta_comp_..form
 |.endmacro
 |.macro comparison, name, condition, fpcondition, equality
 |  compare_form name, VK, condition, fpcondition, equality
@@ -129,6 +132,31 @@
 |  comparison NLT, ge, pl, 0
 |  comparison LE, le, ls, 0
 |  comparison NLE, gt, hi, 0
+|
+|// vm_arm.dasc vmeta_comp / vmeta_equal. Only a Lua method
+|// transfers the predicate to the caller's continuation. A primitive
+|// match issues the following word; a mismatch skips it, even if it
+|// is not a JMP. The successor has its own guest debit.
+|->vmeta_comp_VK:
+|  meta_operands VK, CARG2, CARG3
+|  b ->vmeta_comp
+|->vmeta_comp_KV:
+|  meta_operands KV, CARG2, CARG3
+|  b ->vmeta_comp
+|->vmeta_comp_VV:
+|  meta_operands VV, CARG2, CARG3
+|->vmeta_comp:
+|  ldr CARG1, [LREG, #run_cpu]
+|  decode_OP CARG4, INS
+|  save_vm
+|  bl extern meta_comp
+|  cmp CRET1, #1
+|  bhi ->vm_resume
+|  beq >1
+|  add CARG1, PC, #4
+|  branch_next 0, 0
+|1:
+|  ins_next 0
 |
 |=>BC_JMP:
 |  cmp RA, #0

@@ -156,6 +156,24 @@ void CPU::ScalarWindow::bindThread(Thread& active) {
 	stackEnd = active.stack.slots() + active.stackCapacity;
 }
 
+// A detached method or resumed guest has an installed frame. Reload
+// BASE, KBASE and PC without starting another interpreter invocation.
+void CPU::ScalarWindow::resumeFrame(Thread& active) {
+	active.recordWindowWrites(cpu->m_memory.ramWriteWatches());
+	bindThread(active);
+	auto& frame = *active.currentFrame;
+	regs = frame.registers;
+	image = frame.executionImage;
+	code = frame.code;
+	// A restored thread may not have a prepared instruction stream. Fetch
+	// at the published PC in that case, just as on entry to a new grant.
+	runStart = nullptr;
+	if (code && !cpu->m_heap.finalMarkPending()) {
+		runStart = frame.code->words.get() + (frame.pc() - frame.code->entry.codeAddress) / INSTRUCTION_BYTES;
+		runSource = nullptr;
+	}
+}
+
 // The guest resumer link replaces the live C frame of lj_vm_resume.
 // A new thread can collect while reserving its first frame, so link the
 // stacks first and return the source BASE only after both are stable.
@@ -192,19 +210,7 @@ const Value* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, 
 		cpu.resumeFrameBank();
 	}
 	const Value* source = window.regs.slots();
-	target.recordWindowWrites(cpu.m_memory.ramWriteWatches());
-	window.bindThread(target);
-	auto& frame = *target.currentFrame;
-	window.regs = frame.registers;
-	window.image = frame.executionImage;
-	window.code = frame.code;
-	// A restored thread may not have a prepared instruction stream. Fetch
-	// at the published PC in that case, just as on entry to a new grant.
-	window.runStart = nullptr;
-	if (window.code && !cpu.m_heap.finalMarkPending()) {
-		window.runStart = frame.code->words.get() + (frame.pc() - frame.code->entry.codeAddress) / INSTRUCTION_BYTES;
-		window.runSource = nullptr;
-	}
+	window.resumeFrame(target);
 	return source;
 }
 

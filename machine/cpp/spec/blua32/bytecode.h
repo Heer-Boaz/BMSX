@@ -44,6 +44,9 @@ inline constexpr std::array<OpCode, BC_COMPARE_COUNT> BC_COMPARE_OPERATIONS{
 	OpCode::EQ, OpCode::EQ, OpCode::LT, OpCode::LT, OpCode::LE, OpCode::LE,
 };
 inline constexpr std::array<uint8_t, BC_COMPARE_COUNT> BC_COMPARE_EXPECTED{1u, 0u, 1u, 0u, 1u, 0u};
+constexpr bool bcComparisonExpected(uint8_t bc) {
+	return BC_COMPARE_EXPECTED[(bc - BC_COMPARE_FIRST_VK) % BC_COMPARE_COUNT];
+}
 inline constexpr std::array<MemoryAccessKind, BC_MEMORY_KIND_COUNT> BC_MEMORY_KINDS{
 	MemoryAccessKind::Word, MemoryAccessKind::U8, MemoryAccessKind::U16LE,
 	MemoryAccessKind::U32LE, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE,

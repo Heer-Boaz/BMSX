@@ -235,7 +235,7 @@
 |  sub BUDGET, BUDGET, #cost_GETT
 |  save_vm
 |  bl extern call_index
-|  b ->vm_leave
+|  b ->vm_resume
 |
 |// Static tables have no metatable. Values and nodes follow the
 |// record header in ROM; there is no RAM table or lookup cache.

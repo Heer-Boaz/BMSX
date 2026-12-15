@@ -178,12 +178,3 @@
 |  subs CARG4, CARG4, #1
 |  bne <7
 |
-|->vm_resume:
-|  ldr PROTO, [LREG, #run_code]
-|  cmp BUDGET, #0
-|  ble ->vm_leave
-|  ldr PC, [LREG, #run_runStart]
-|  cmp PC, #0
-|  beq ->vm_leave
-|  ldr BASE, [LREG, #run_base]
-|  b ->vm_fetch

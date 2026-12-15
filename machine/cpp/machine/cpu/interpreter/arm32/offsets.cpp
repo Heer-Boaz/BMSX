@@ -19,6 +19,7 @@ void CPU::ScalarWindow::emitOffsets() {
 
 	static_assert(BC_CYCLES[u8(Bc::CLOSURE)] == BC_CYCLES[u8(Bc::CLOSUREREG)]);
 	// Dynamic and sparse keys join the corresponding hash handlers.
+	static_assert(BC_CYCLES[u8(Bc::UNM)] == BC_CYCLES[u8(Bc::BNOT)]);
 	static_assert(BC_CYCLES[u8(Bc::GETI)] == BC_CYCLES[u8(Bc::GETT)]);
 	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::GETFIELD)]);
 	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::SELF)]);
@@ -162,6 +163,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(thread_reserved, static_cast<u32>(ThreadField::ProtectedCapacity));
 	EQU(thread_protected, static_cast<u32>(ThreadField::ProtectedDepth));
 	EQU(depth_msb, std::bit_width(THREAD_CONTROL_COUNT_MASK) - 1);
+	EQU(thread_stack, static_cast<u32>(ThreadField::StackBlock));
 	EQU(thread_status, static_cast<u32>(ThreadField::Status));
 	EQU(thread_resumer, static_cast<u32>(ThreadField::Resumer));
 	EQU(thread_result, static_cast<u32>(ThreadField::CallBase));
@@ -178,6 +180,12 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(tag_closure, static_cast<int>(ValueTag::Closure));
 	EQU(closure_proto, CLOSURE_PROTOTYPE_ADDRESS);
 	EQU(frame_detached, FRAME_TYPE_DETACHED);
+	EQU(frame_cont, (FRAME_TYPE_DETACHED | (FRAME_IMPLICIT_RESULT << FRAME_LINK_SLOT_SHIFT)) >> FRAME_LINK_SHIFT);
+	EQU(receiver_base, FrameControlSlot::ReceiverBase * sizeof(Value));
+	EQU(receiver_word, FrameControlSlot::ReceiverWord * sizeof(Value));
+	EQU(entry_multres, FrameControlSlot::EntryMultres * sizeof(Value));
+	EQU(predicate_base, CallResultPlacement::predicateBase);
+	EQU(concat_base, CallResultPlacement::concatBase);
 	EQU(caller_base, FrameControlSlot::CallerBase * sizeof(Value));
 	EQU(frame_varg, FRAME_TYPE_VARG);
 	EQU(frame_protected, FRAME_TYPE_PROTECTED);
@@ -205,6 +213,9 @@ void CPU::ScalarWindow::emitOffsets() {
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));
 	asm volatile("|.define call_builtin, %c0" :: "X" (&CPU::executeBuiltin));
 	asm volatile("|.define func_newL_gc, %c0" :: "X" (&CPU::newLuaFunction));
+	asm volatile("|.define meta_arith, %c0" :: "X" (&CPU::executeArithmetic));
+	asm volatile("|.define meta_len, %c0" :: "X" (&CPU::executeLength));
+	asm volatile("|.define meta_comp, %c0" :: "X" (&CPU::executeDeferredComparison));
 	asm volatile("|.define meta_cat, %c0" :: "X" (&CPU::executeConcat));
 	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));

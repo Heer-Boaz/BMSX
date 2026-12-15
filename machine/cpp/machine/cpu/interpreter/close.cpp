@@ -16,7 +16,7 @@ void CPU::closeJump(CallFrame& frame, u32 index, u32 level) {
 		thread.setProtectedDepth(index);
 		const Value method = TableRecord(m_heap, valuePayload(value)).metatableField(CLOSE_KEY);
 		if (!index || thread.closingIndex(frame.stackBase(), level) < 0) {
-			invokeImplicit(frame, CallResultPlacement::discard(), method, {&value, 1});
+			invokeImplicit(CallResultPlacement::discard(), method, {&value, 1});
 			return;
 		}
 		if (!invokeUnwindMethod(ProtectedCallKind::CloseJump, level, valueNil(), method, value)) return;
