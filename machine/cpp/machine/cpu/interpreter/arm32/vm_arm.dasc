@@ -22,7 +22,9 @@
 // THE SOFTWARE.
 
 |.arch arm
-|.section code_op
+|// As in LuaJIT, link code_sub after the opcode handlers. The single
+|// AAPCS entry stays at offset zero, under the same EHABI unwind record.
+|.section code_op, code_sub
 |
 |.actionlist build_actionlist
 |.globals GLOB_
@@ -295,6 +297,7 @@
 
 static void build_backend(dasm_State **Dst)
 {
+|.code_op
 |// AAPCS: window, budget, next PC, dispatch. Preserve alignment across
 |// calls to the runtime. TMPD and two slots for RET survive guest stack moves.
 |  push {r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11, lr}
@@ -318,11 +321,14 @@ static void build_backend(dasm_State **Dst)
 |.include hash.dasc
 |.include tables.dasc
 |.include iteration.dasc
+|.code_sub
 |.include fast_functions.dasc
 |.include coroutine.dasc
+|.code_op
 |.include memory.dasc
 |.include calls.dasc
 |
+|.code_sub
 |// A consumed SAVE_PC either installed the next Lua frame or needs
 |// runtime admission. An ordinary grant enters vm_fetch directly.
 |->vm_resume:

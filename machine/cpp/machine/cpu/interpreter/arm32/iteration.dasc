@@ -35,6 +35,7 @@
 |  strd CARG1, [RA, #-8]
 |  transfer cost_ISNEXT
 |
+|.code_sub
 |// ff_next / lj_tab_keyindex. Give ITERN the same relative
 |// table slot, but no cursor: the result belongs at CALL's A.
 |=>FF_Next:
@@ -127,6 +128,7 @@
 |  beq ->next_ram_node
 |  b ->next_rom_node
 |
+|.code_op
 |// BC_ITERN: the cursor spans the array followed by the hash
 |// nodes. ITERL is a separate issue and may get the next grant.
 |// ROM has inline parts but the same cursor and node layout.

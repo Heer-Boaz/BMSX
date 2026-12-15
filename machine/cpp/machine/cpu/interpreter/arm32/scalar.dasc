@@ -491,6 +491,7 @@
 |  add right, BASE, RC
 |.endif
 |.endmacro
+|.code_sub
 |->vmeta_unary:
 |  sub BUDGET, BUDGET, #cost_UNM
 |  add CARG3, BASE, RC

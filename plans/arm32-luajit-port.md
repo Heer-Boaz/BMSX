@@ -11,6 +11,7 @@ does not establish that the same code runs.
 | LuaJIT source | BMSX source | Relationship and differences to check |
 |---|---|---|
 | `src/host/minilua.c`, `dynasm/dynasm.lua`, `dynasm/dasm_arm.*` | `machine/cpp/cmake/arm32_vm.cmake`, `buildvm.c` | Uses the vendored tools directly. The host ELF assembly writer is a subset, not LuaJIT's full buildvm. `offsets.cpp` uses the target compiler's layout. |
+| `vm_arm.dasc:6,250,4814`, `dynasm/dasm_arm.h:dasm_link` | `vm_arm.dasc:.section code_op, code_sub` | DynASM places opcode bodies before the separate fast-function, continuation and shared subroutine section. BMSX retains a single AAPCS entry at offset zero and one EHABI unwind record. |
 | `vm_arm.dasc:123–148`, `ins_NEXT1..3` | `vm_arm.dasc`, `ins_next1..3`, `ins_decode` | Replicated byte/word fetch, dispatch lookup, A/D decode, indirect branch. BLua32 A is a slot index, not a byte offset. Guest debit, block stops and observed/refreshed instructions are additional work. |
 | `BC_CALL`, `ins_callt`, `BC_IFUNCF`, `BC_IFUNCV` | `calls.dasc`, `lua_target`, `call_entry`, `link_frame`, `relocate`, `enter` | Fixed arguments stay in place. The variadic loop moves formals, clears old slots and pads missing arguments. BLua32 has no function-header opcode: entry is part of CALL. Prepared-code lookup and the packed caller index replace the host PC in a link. |
 | `vm_growstack_l` (396), `lj_state.c:lj_state_growstack` | `calls.dasc:vm_growstack_l`, `dispatch.cpp:ScalarWindow::growStack` | Save before growth, reload BASE, retry entry with callee and argument count retained. BMSX publishes the caller before installing the link; the register reservation and GC belong to the guest heap. Pending atomic marking requires published entry. |
@@ -54,6 +55,11 @@ does not establish that the same code runs.
   have no corresponding native entry in BLua32. Inspect `machine/bios/base.lua`
   and `machine/bios/math.lua` when comparing those programs. Being in the
   BIOS does **not** by itself justify additional instructions.
+  Conversely, the normal runtime entries for error, coroutine creation,
+  status and yieldability, table creation, packing and concatenation,
+  random draws and seeding correspond to LuaJIT C functions, not missing
+  ARM handlers. See `LJLIB_CF` in `lib_base.c`, `lib_table.c` and
+  `lib_math.c`. This classifies dispatch, not the work inside them.
 - LuaJIT's BC_CALLT/BC_CALLMT reuse a frame. BLua32 does not have those
   bytecodes. An open CALL followed by RET is not an equivalent port.
 - This is the interpreter, not LuaJIT trace recording, JIT compilation or FFI.

@@ -17,21 +17,7 @@
 |  ins_decode
 |.endmacro
 |
-|->call_exit:
-|  str PROTO, [LREG, #run_sourceCode]
-|  mov PROTO, CARG3
-|  b >1
-|->branch_exit:
-|  str PROTO, [LREG, #run_sourceCode]
-|1:
-|  sub PC, PC, #4
-|  str PC, [LREG, #run_runSource]
-|  str CARG1, [LREG, #run_runStart]
-|  cmp BUDGET, #0
-|  mov PC, CARG1
-|  ldrgt INS, [PC], #4
-|  b ->done
-|
+|.code_op
 |.macro transfer, cost
 |  add CARG1, PC, RC, lsl #2
 |  sub CARG1, CARG1, #0x20000
@@ -137,6 +123,22 @@
 |  comparison LE, le, ls, 0
 |  comparison NLE, gt, hi, 0
 |
+|.code_sub
+|->call_exit:
+|  str PROTO, [LREG, #run_sourceCode]
+|  mov PROTO, CARG3
+|  b >1
+|->branch_exit:
+|  str PROTO, [LREG, #run_sourceCode]
+|1:
+|  sub PC, PC, #4
+|  str PC, [LREG, #run_runSource]
+|  str CARG1, [LREG, #run_runStart]
+|  cmp BUDGET, #0
+|  mov PC, CARG1
+|  ldrgt INS, [PC], #4
+|  b ->done
+|
 |// vm_arm.dasc vmeta_comp / vmeta_equal. Only a Lua method
 |// transfers the predicate to the caller's continuation. A primitive
 |// match issues the following word; a mismatch skips it, even if it
@@ -162,6 +164,7 @@
 |1:
 |  ins_next 0
 |
+|.code_op
 |=>BC_JMP:
 |  cmp RA, #0
 |  beq ->jump
@@ -231,6 +234,7 @@
 |  b ->vmeta_for
 |.endif
 |
+|.code_sub
 |// vm_arm.dasc vmeta_for. RC already holds the jump operand.
 |// Lua 5.5 coercion can reject entry outright: consume its decision
 |// rather than fetching the same FORPREP and comparing twice.
@@ -247,6 +251,7 @@
 |1:
 |  ins_next 0
 |
+|.code_op
 |// Integer overflow terminates. BLua has no separate FOR_EXT slot.
 |=>BC_FORLOOP:
 |  add RA, BASE, RA, lsl #3

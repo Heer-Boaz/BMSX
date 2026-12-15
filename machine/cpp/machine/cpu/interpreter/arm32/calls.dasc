@@ -80,6 +80,7 @@
 |  bhi grow
 |.endmacro
 |
+|.code_sub
 |// vm_arm.dasc ff_pcall / ff_xpcall. Skip the function, or function
 |// and handler. The target uses BC_CALL's frame, not another VM entry.
 |=>FF_XPCall:
@@ -172,6 +173,7 @@
 |  add CARG2, RC, #8
 |  b ->call_entry
 |
+|.code_op
 |// BC_CALL / BC_IFUNCF / BC_IFUNCV. RC = real frame slot,
 |// CARG4 = distance across supplied arguments including their link.
 |// Admit before writing either link or relocating varargs.
@@ -420,6 +422,7 @@
 |  str CARG2, [LREG, #run_capacity]
 |.endmacro
 |
+|.code_sub
 |// vm_return, label 8. BLua32 can grow a Lua receiver for MULTRES
 |// as well as nil fill. Keep the two bases as a delta across growth.
 |// RA = result end, TMPD = resume PC, lr = return to admit_results.
@@ -613,6 +616,7 @@
 |  ldr RB, [sp]
 |  b ->restore_function
 |
+|.code_op
 |->results:
 |  str CARG2, [sp]
 |  admit_results false
