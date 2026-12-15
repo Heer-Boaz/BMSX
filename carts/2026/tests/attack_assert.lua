@@ -165,6 +165,20 @@ return {kind='unit',phase_cycles={french_attack_before_and_after_goal=406425600}
 		for tick=6597,6935 do match.advance(m,0) end
 		assert(not m.players[11].has_ball and ball.speed==40 and ball.heading==128 and ball.z>0,
 			'keeper sends the ball back upfield')
+		for tick=6936,7044 do match.advance(m,0) end
+		assert(m.players[3].has_ball,'USA takes the punt at midfield')
+		for tick=7045,7412 do match.advance(m,0) end
+		assert(m.players[1].has_ball,'USA recovers the loose ball after the switch')
+		for tick=7413,7445 do match.advance(m,0) end
+		assert(m.players[17].has_ball,'France wins the next challenge')
+		for tick=7446,7948 do match.advance(m,0) end
+		assert(ball.speed==54 and ball.heading==216,'France shoots across the keeper from the wing')
+		for tick=7949,7956 do match.advance(m,0) end
+		assert(m.players[11].facing==96,'keeper turns into the shot before the catch')
+		for tick=7957,7961 do match.advance(m,0) end
+		assert(m.players[11].has_ball,'keeper catches the cross-shot without a rebound')
+		for tick=7962,8410 do match.advance(m,0) end
+		assert(m.players[3].has_ball,'second punt reaches the same midfielder')
 	end,
 	pass_into_the_box=function()
 		compare(0xbc0,0xbca,{11,0x1246,0xb27,0,0,0x36,14,0xbf,0x776,0x8ca8,5,0x17e8,0xce8},

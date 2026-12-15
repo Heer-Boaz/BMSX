@@ -170,6 +170,7 @@ local resume<const> = function(self)
 	self.recovery_turns=self.recovery_turns-1
 	if self.recovery_turns==0 then
 		self.place, self.target = 0, self.facing
+		self:reset_turn()
 		self.state_machines:dispatch('leave_position')
 		return '/available'
 	end

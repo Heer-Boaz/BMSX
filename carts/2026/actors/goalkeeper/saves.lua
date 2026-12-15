@@ -155,7 +155,17 @@ local approach<const> = function(self)
 			self.move_heading=geo.polar(ball.x//65536-self.x,ball.y//65536-self.y)
 			self.facing=geo.turn_toward(self.facing,self.move_heading)
 			self.movement=state.movement.shuffling
-		else self.movement=state.movement.running end
+		else
+			-- 11b1e: for an upright catch, turn into the incoming shot
+			-- only when the remaining strides are needed for the turn.
+			if self.save_style==state.style.upright_catch then
+				local incoming<const> = (ball.heading+128)&255
+				if math.abs(((incoming-self.facing+128)&255)-128)>>3>=self.run_ticks then
+					self.facing=geo.turn_toward(self.facing,incoming)
+				end
+			end
+			self.movement=state.movement.running
+		end
 		return
 	end
 	if self.jump_ticks==0 and not self.diving then

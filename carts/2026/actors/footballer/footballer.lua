@@ -91,6 +91,12 @@ function footballer_actor:ondespawn()
 	if self.gripped then self.state_machines:dispatch('cancel_grip') end
 end
 
+-- 2e252: turn correction starts from the actual pose. The intended
+-- heading remains independent, including its low three bits.
+function footballer_actor:reset_turn()
+	self.turn_sign,self.last_face=0,self.facing
+end
+
 -- Actions already in flight still own the actor at a stoppage.
 function footballer_actor:resume_action()
 	if self.duel.active_frame_work then
@@ -155,6 +161,7 @@ function footballer_actor:update(match,field_clock)
 	if self.place~=0 and not match:has_tag('regroup') then
 		-- 2E6A0 compares the next run to the full aim, not the pose octant.
 		self.place = 0
+		self:reset_turn()
 		self.state_machines:dispatch('leave_position')
 	end
 	if restart and restart.kind==restart_kind.foul and not restart.taker then

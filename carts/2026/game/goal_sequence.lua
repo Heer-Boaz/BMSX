@@ -98,7 +98,7 @@ local resume<const> = function(match)
 	for i=1,22 do
 		local player<const> = match.players[i]
 		if not player.is_goalkeeper then
-			player.turn_sign,player.last_face=0,player.facing
+			player:reset_turn()
 		end
 	end
 	for side=0,1 do match.teams[side].goalkeeper.state_machines:dispatch('kickoff') end

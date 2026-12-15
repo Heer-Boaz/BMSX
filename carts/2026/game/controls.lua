@@ -20,6 +20,7 @@ local assign<const> = function(controller, footballer)
 	local previous<const> = controller.actor
 	if previous then
 		previous.control,previous.command=nil,63
+		if not previous.is_goalkeeper then previous:reset_turn() end
 		-- D778..D78C: both forced and automatic handoffs leave the
 		-- former runner waiting. Only defensive support spends the delay.
 		if footballer then previous.switch_wait=0x22 end
@@ -162,6 +163,9 @@ local switch_player<const> = function(match, controller, stick)
 			end
 		end
 	end
+	-- 9d9e..9dc4: on taking the stick from the CPU, start from the
+	-- pose, not the sub-octant heading of the previous formation run.
+	if not candidate.control then candidate.target=candidate.facing end
 	assign(controller, candidate)
 	candidate.boost, candidate.pursuing = 0, false
 	candidate.state_machines:dispatch('leave_position')
