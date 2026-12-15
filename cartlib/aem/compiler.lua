@@ -74,6 +74,7 @@ compile_action = function(action, channel, channels)
 		return { kind = op.stop, fade_samples = apu.ms_to_samples(stop.fade_ms or 0),
 			channel = stop.channel and channels[stop.channel] or channel }
 	end
+	if action.fade then return { kind = op.fade, channel = channels[action.fade.channel] } end
 	if action.pause then return { kind = op.pause, channel = channels[action.pause.channel] } end
 	if action.resume then return { kind = op.resume, channel = channels[action.resume.channel] } end
 	local sequence<const> = action.sequence

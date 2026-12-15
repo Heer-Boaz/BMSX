@@ -217,7 +217,7 @@ function buildActionChildContexts(keyLower: string, childIndent: number, choice:
 	if (choice) {
 		return [];
 	}
-	if (keyLower === 'pause' || keyLower === 'resume') {
+	if (keyLower === 'fade' || keyLower === 'pause' || keyLower === 'resume') {
 		return [{ kind: 'transport-map', indent: childIndent }];
 	}
 	if (keyLower === 'stop') {

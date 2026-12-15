@@ -164,10 +164,12 @@ function player.pause(play, paused)
 end
 
 function player.fade(play)
+	if not play.score then return end
 	local score<const>: *rom_score = play.score
+	if score.fade_count == 0 then return end
 	local data<const>: *word = score.notes
 	play.curve = score.count * 5
-	play.fade_at = port[56] + lead
+	play.fade_at = (play.paused or port[56]) + lead
 	play.point = play.fade_at + data[play.curve]
 end
 

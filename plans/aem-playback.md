@@ -322,7 +322,7 @@ de TS-sommen zijn al breed. Geen simulatie van een deler of interne chipcycli.
 ## Uitvoering en bewijs
 
 * Een kanaal heeft een naam, `max_playbacks` en optioneel een Q12-`gain`
-  (4096 is één). `pause` en `resume` hebben een `channel`; `stop` gebruikt
+  (4096 is één). `fade`, `pause` en `resume` hebben een `channel`; `stop` gebruikt
   zonder eigen kanaal het kanaal van het samengestelde event. Een
   `music_transition` vervangt de primaire playback. Een extra uitgaande
   playback bestaat alleen voor kanalen met crossfades.

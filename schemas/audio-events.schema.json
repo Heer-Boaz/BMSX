@@ -147,6 +147,9 @@
 				},
 				{
 					"$ref": "#/definitions/musicTransitionAction"
+				},
+				{
+					"$ref": "#/definitions/fadeAction"
 				}
 			]
 		},
@@ -227,17 +230,7 @@
 			"type": "object",
 			"properties": {
 				"pause": {
-					"type": "object",
-					"properties": {
-						"channel": {
-							"type": "string",
-							"minLength": 1
-						}
-					},
-					"required": [
-						"channel"
-					],
-					"additionalProperties": false
+					"$ref": "#/definitions/transport"
 				}
 			},
 			"required": [
@@ -249,17 +242,7 @@
 			"type": "object",
 			"properties": {
 				"resume": {
-					"type": "object",
-					"properties": {
-						"channel": {
-							"type": "string",
-							"minLength": 1
-						}
-					},
-					"required": [
-						"channel"
-					],
-					"additionalProperties": false
+					"$ref": "#/definitions/transport"
 				}
 			},
 			"required": [
@@ -513,6 +496,31 @@
 			},
 			"required": [
 				"max_playbacks"
+			],
+			"additionalProperties": false
+		},
+		"transport": {
+			"type": "object",
+			"properties": {
+				"channel": {
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": [
+				"channel"
+			],
+			"additionalProperties": false
+		},
+		"fadeAction": {
+			"type": "object",
+			"properties": {
+				"fade": {
+					"$ref": "#/definitions/transport"
+				}
+			},
+			"required": [
+				"fade"
 			],
 			"additionalProperties": false
 		}
