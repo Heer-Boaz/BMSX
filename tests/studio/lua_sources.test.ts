@@ -3,7 +3,7 @@ import { collectInstalledProgramSources } from '../../ide/runtime/program_source
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { RawRomSource } from '../../toolchain/ts/rompack/source';
+import { RomSourceStack, type RawRomSource } from '../../toolchain/ts/rompack/source';
 import {
 	BLUA32_FIRMWARE_MODULE_PATH,
 	BLUA32_FIRMWARE_SOURCE_PATH,
@@ -36,9 +36,9 @@ class TestRomSource implements RawRomSource {
 	) {
 	}
 
-	public getEntry(id: string): RomAsset | null {
+	public getEntry(type: RomAsset['type'], id: string): RomAsset | null {
 		for (const entry of this.entries) {
-			if (entry.resid === id) {
+			if (entry.type === type && entry.resid === id) {
 				return entry;
 			}
 		}
@@ -260,4 +260,19 @@ test('installed compilation consumes the direct-input manifest while retaining m
 	assert.deepEqual(selected.modules.map(module => module.path), ['compiler_library']);
 	assert.equal(selected.parsed.has('authored_origin'), false);
 	assert.throws(() => collectInstalledProgramSources(sources, ['missing_compiler_input']), /no embedded source text/);
+});
+
+test('asset shadowing and deletions respect the resource kind when rebuilding Studio sources', () => {
+	const atlas: RomAsset = { type: 'texture', resid: 'game_over' };
+	const score: RomAsset = { type: 'audio', resid: 'game_over' };
+	const oldScore: RomAsset = { type: 'audio', resid: 'game_over' };
+	const image: RomAsset = { type: 'image', resid: 'game_over' };
+	const sources = new RomSourceStack([
+		{ id: 'cart', index: makeIndex([atlas, score, { ...image, op: 'delete' }]), bytes: new Uint8Array() },
+		{ id: 'system', index: makeIndex([image, oldScore]), bytes: new Uint8Array() },
+	]);
+	assert.deepEqual(sources.list(), [atlas, score]);
+	assert.equal(sources.getEntry('image', image.resid), null);
+	assert.equal(sources.getEntry('audio', score.resid), score);
+	assert.equal(sources.list('audio')[0], score);
 });
