@@ -1508,13 +1508,7 @@ ValueSpan& CPU::ensureRegisterCapacity(CallFrame& frame, int index, Value root) 
 		return frame.registers;
 	}
 	const size_t needed = static_cast<size_t>(index) + 1;
-	size_t bucket = nextPowerOfTwo(needed);
-	if (bucket < 8) {
-		bucket = 8;
-	}
-	const size_t end = static_cast<size_t>(frame.stackBase()) + bucket;
-	if (end > m_activeThread->stackCapacity) m_activeThread->resizeStack(nextPowerOfTwo(end), root);
-	frame.growRegisterWindow(static_cast<int>(bucket));
+	frame.growRegisterWindow(frame.thread->reserveRegisterWindow(frame.stackBase(), needed, root));
 	return frame.registers;
 }
 

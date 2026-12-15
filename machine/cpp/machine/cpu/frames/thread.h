@@ -99,6 +99,7 @@ struct Thread {
 	void reserveFrame(size_t valueEnd, Value root = valueNil()) {
 		if (valueEnd > stackCapacity) growStack(valueEnd, root);
 	}
+	u32 reserveRegisterWindow(size_t base, size_t needed, Value root);
 	void bindStack();
 	u32 stackOffset() const;
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }

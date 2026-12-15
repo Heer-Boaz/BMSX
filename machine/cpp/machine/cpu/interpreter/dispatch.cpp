@@ -237,25 +237,29 @@ const Value* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, 
 	return source;
 }
 
-// lj_state_growstack for BC_VARG and ins_callt. BASE still names the
-// issuing frame. The fault site needs the debit here; the ARM handler
-// continues with its live budget and charges on completion as usual.
-bool CPU::ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word) {
-	window.remaining -= BC_CYCLES[instructionOp(word)];
+// lj_state_growstack. BASE still names the issuing frame. The fault
+// site needs the debit here; ARM charges its live budget on completion.
+// Return the admitted extent, or zero to finish at an atomic boundary.
+u32 CPU::ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver) {
+	const u8 op = instructionOp(word);
+	window.remaining -= BC_CYCLES[op];
 	window.cpu->fixArmStack();
 	Thread& thread = *window.thread;
-	CallFrame& caller = *thread.currentFrame;
-	if (instructionOp(word) == u8(Bc::VARARG)) {
-		window.cpu->ensureRegisterCapacity(caller, static_cast<int>(extent) - 1);
+	CallFrame& frame = *thread.currentFrame;
+	if (op == u8(Bc::RET)) {
+		// The caller has no live view yet. Its base can move along with ours.
+		extent = thread.reserveRegisterWindow(receiver - thread.stack.slots(), extent, valueNil());
+	} else if (op == u8(Bc::VARARG)) {
+		extent = window.cpu->ensureRegisterCapacity(frame, static_cast<int>(extent) - 1).size();
 	} else {
-		const size_t end = caller.stackBase() + extent;
+		const size_t end = frame.stackBase() + extent;
 		if (end > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
-		thread.reserveFrame(end, caller.registers.get(instructionA(word)));
+		thread.reserveFrame(end, frame.registers.get(instructionA(word)));
 	}
-	window.regs = caller.registers;
+	window.regs = frame.registers;
 	window.stackEnd = thread.stack.slots() + thread.stackCapacity;
 	thread.recordWindowWrites(window.cpu->m_memory.ramWriteWatches());
-	return window.cpu->m_heap.finalMarkPending();
+	return window.cpu->m_heap.finalMarkPending() ? 0 : extent;
 }
 #endif
 

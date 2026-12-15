@@ -45,7 +45,7 @@ struct CPU::ScalarWindow {
 	int remaining;
 	Value tmpkey;
 	u32 dispatch(int budget, const u32* ip, const void* const* row) asm("bmsx_vm_arm");
-	static bool growStack(ScalarWindow& window, u32 extent, u32 word);
+	static u32 growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver);
 	void bindThread(Thread& active);
 	void resumeFrame(Thread& active);
 	static const Value* switchThread(ScalarWindow& window, u32 address, ThreadStatus leaving, u32 produced);

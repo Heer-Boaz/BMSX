@@ -283,11 +283,6 @@ export class CPU implements MappedPageInvalidator {
 		this.stringPool.endLocalRoots();
 	}
 
-	private ensureStackCapacity(size: number, root: Value): void {
-		const thread = this.activeThread, current = thread.stackRegisters.capacity();
-		if (size > current) thread.resizeStack(Math.max(8, 1 << (32 - Math.clz32(size - 1))), root);
-	}
-
 	private clearCompletionValues(): void {
 		this.completionValueSlots.clear(this.completionValueCount);
 		this.completionValueCount = 0;
@@ -1287,7 +1282,7 @@ export class CPU implements MappedPageInvalidator {
 			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const frame = thread.acquireFrame();
 		if (stackBase + capacity > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
-		this.ensureStackCapacity(stackBase + capacity, valueFromTag(tag, word));
+		thread.reserveFrame(stackBase + capacity, valueFromTag(tag, word));
 		frame.executionImage = image;
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
@@ -1375,10 +1370,8 @@ export class CPU implements MappedPageInvalidator {
 	/** @internal */ public ensureRegisterCapacity(frame: CallFrame, index: number, root?: Value): ValueSlots {
 		const registers = frame.registers;
 		if (index >= registers.capacity()) {
-			const needed = index + 1;
-			let capacity = 1 << (32 - Math.clz32(needed - 1));
-			if (capacity < 8) capacity = 8;
-			this.ensureStackCapacity(frame.stackBase + capacity, root === undefined ? valueFromTag(frame.functionTag, frame.functionWord) : root);
+			const capacity = frame.thread.reserveRegisterWindow(frame.stackBase, index + 1,
+				root === undefined ? valueFromTag(frame.functionTag, frame.functionWord) : root);
 			frame.growRegisterWindow(capacity);
 		}
 		return registers;

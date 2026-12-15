@@ -17,6 +17,7 @@ does not establish that the same code runs.
 | `BC_VARG` (4297), especially label 7 | `calls.dasc:BC_VARARG`, `ScalarWindow::growStack` | Copy arguments from below the upper link. Preserve the source delta and slot bounds across growth, reconstruct pointers from relocated BASE. BLua32 also exposes the argument count as a separate operand. |
 | `BC_FORI`, `BC_IFORL`, `vmeta_for` (904), `lj_meta.c:lj_meta_for` | `control.dasc:BC_FORPREP/BC_FORLOOP/vmeta_for`, `numeric_for.cpp` | Use the step sign to select the comparison and terminate on signed overflow. The external coercion applies Lua 5.5 bounds: an integer initial value and step keep integer iteration, and an out-of-range limit can reject entry. Use its entry decision instead of redispatching FORI. |
 | `BC_RET`, `BC_RETV2_Z`, `vm_returnp` (259), `ff_pcall`, `ff_xpcall` (1217) | `calls.dasc`, `frames/thread.cpp:linkProtectedCall` | Follow the vararg delta, recover caller and result count, move/pad results. Protected body calls use the same frame entry and successful returns prepend true. BMSX still uses a separate continuation record. Its allocation, nested continuations, handler invocation, closing and fault unwind use the runtime. |
+| `vm_return` label 8 (333), `BC_RET_Z` | `calls.dasc:admit_results/vm_growstack_ret`, `Thread::reserveRegisterWindow` | Grow, reload the relocated base and resume result placement. LuaJIT needs this for padding C results. BLua32 also has dynamically sized Lua receivers: keep both bases as a delta and reserve before overwriting either link. Both normal and protected returns can use this path. |
 | `BC_UCLO`, `BC_FNEW`, `lj_func.c` | `control.dasc:BC_JMP`, `vm_arm.dasc:check_open`, `calls.dasc:BC_CLOSURE`, `CPU::newLuaFunction` | Direct calls to close the open prefix and bind captures. BLua32 also has close methods and writable BIOS load records. |
 | `BC_USETV` (3535), `lj_gc.c:lj_gc_barrieruv` | `scalar.dasc:BC_SETUP`, `GcHeap::writeBlackClosedValue` | Store through the cell reference, then test black, closed and collectable. BMSX delegates the target color to the collector: it marks on remark, otherwise it requeues the cell. Global banks use `writeRoot`, not LuaJIT's environment tables. |
 | `BC_TSETM` (4057), `lj_tab_reasize` | `tables.dasc:BC_SETLIST`, `TableRecord::writableArray` | Copy pairs up to MULTRES. Resize and rejoin the same loop. Unlike LuaJIT, BASE can move in the allocator. Record a watched range and apply the table barrier before copying; neither action is repeated per element. |
@@ -45,7 +46,8 @@ does not establish that the same code runs.
   initial address is `done` are STWORDS, MFC0, MTC0, RFE and HALT.
   These are BMSX bus and processor-control operations. This is **entry**
   coverage only. In particular CALL, RET and vmeta_call still exit on
-  unprepared code, some protected transitions or insufficient result space.
+  unprepared code, some protected transitions or a pending GC atomic
+  phase during stack growth.
 - The builtin row is not LuaJIT's library surface. For instance LuaJIT's
   `assert`, `pairs`, `ipairs`, `tonumber` and `math_min/max` fast functions
   have no corresponding native entry in BLua32. Inspect `machine/bios/base.lua`

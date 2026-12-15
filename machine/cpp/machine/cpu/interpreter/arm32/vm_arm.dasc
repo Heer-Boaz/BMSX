@@ -296,8 +296,8 @@
 static void build_backend(dasm_State **Dst)
 {
 |// AAPCS: window, budget, next PC, dispatch. Preserve alignment across
-|// calls to the runtime. The r3 slot is TMPD, independent of stack moves.
-|  push {r3,r4,r5,r6,r7,r8,r9,r10,r11, lr}
+|// calls to the runtime. TMPD and two slots for RET survive guest stack moves.
+|  push {r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11, lr}
 |  mov LREG, CARG1
 |  mov BUDGET, CARG2
 |  mov PC, CARG3
@@ -340,5 +340,5 @@ static void build_backend(dasm_State **Dst)
 |  save_vm
 |  mov CRET1, INS
 |->vm_leave:
-|  pop {r3,r4,r5,r6,r7,r8,r9,r10,r11, pc}
+|  pop {r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11, pc}
 }
