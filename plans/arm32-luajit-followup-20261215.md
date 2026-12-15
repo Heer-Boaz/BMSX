@@ -239,3 +239,87 @@ heap/table tests on portable and A32; 338 machine cases, frame evaluation,
 table iteration, coroutine, GC stress and pressure against A32; runtime
 replay including cross-core and rewind; Mini GCC 10 release build.
 A separate long-function probe also returned 4097 in TS and A32.
+
+## Prepared prototypes, IFUNCF/V and RET0/1 (adf73d219)
+
+* Following [bcread_proto](../third_party/luajit/src/lj_bcread.c) and
+  [GCproto](../third_party/luajit/src/lj_obj.h), the C++ prototype and
+  dispatch words occupy one allocation. The private entry opcode immediately
+  precedes the first instruction. Constants already have storage in the
+  image or the latched pool. TS selects the same entry on first use, but
+  JS cannot put a Uint32Array inline in an object. On ARM32 the ROM
+  directory and headers, excluding instruction storage and allocator
+  overhead, went from 40N to 4N + 56U bytes for N records and U prepared
+  records. This saves host memory only below 64.3% usage, not guest RAM.
+* [ins_call](../third_party/luajit/src/vm_arm.dasc#L172) dispatches to
+  [IFUNCF or IFUNCV](../third_party/luajit/src/vm_arm.dasc#L4697)
+  without testing the layout again after stack admission. BMSX uses
+  word-sized frame capacities, and delays installing the link until the
+  stack check succeeds so a fault still identifies the issuing CALL.
+  Tail calls into fast functions reuse the receiver and argument count.
+* As in [BC_RET0/1](../third_party/luajit/src/vm_arm.dasc#L4424), DynASM
+  selects the result copy at generation time. The ordinary ROM path
+  reads the issuing word once and reuses A. TS and portable C++ prepare
+  the same return forms. Unlike LuaJIT, a discard preserves the function
+  slot; open result windows can require extending the caller's capacity.
+  Neither the ROM ISA nor the guest link format changed in this step.
+
+### Matched CPU results
+
+Same inputs, checksums and guest debits as the FRAME_PC comparison.
+One QEMU capture per fixture and interpreter (38/7/5 calibration), LuaJIT
+in interpreter mode. Physical Mini: static GCC 15 timing binary, core 3,
+performance governor, 1.2 GHz, HDMI pre/post 7/6 ticks per 5 s. Median
+of 36 batch means per cell, µs per invocation. Timing binary SHA-256
+`bdbf517f26dd318268536d29a5b1cf81b09b9a82ea76d828b6b3532539d405a8`.
+No game replay or installation. The GCC 10 release core was built, not timed.
+
+| Workload | ARM visits, BMSX | ARM visits, LJ | Mini before µs | Mini now µs | Mini LJ µs |
+|---|---:|---:|---:|---:|---:|
+| Empty | 1,260 | 1,133 | 1.48 | 1.53 | 0.23 |
+| Scalar loop | 49,966 | 44,207 | 58.6 | 58.7 | 53.0 |
+| Field loop | 290,735 | 226,575 | 397.3 | 397.3 | 290.1 |
+| Actor inline | 4,099,525 | 3,468,803 | 5,167 | 5,166 | 4,182 |
+| Actor calls | 4,099,525 | 4,501,155 | 5,187 | 5,184 | 5,390 |
+| Record construction, isolated count | 570,504 | 705,952 | 1,167 | 1,165 | 737 |
+| Open capture | 128,831 | 76,960 | 158.3 | 166.8 | 100.9 |
+| Inline increment | 181,581 | 148,670 | 200.3 | 200.3 | 174.9 |
+| Fixed call | 750,925 | 476,350 | 868.0 | 929.8 | 630.2 |
+| Vararg call | 931,149 | 603,326 | 1,020 | 1,116 | 763.5 |
+| Tail recursion | 644,467 | 459,974 | 642.6 | 672.8 | 606.2 |
+| string.byte | 492,890 | 406,741 | 597.6 | 598.8 | 496.8 |
+
+**Regression on the Mini.** Subtract inline and divide by 4,096:
+
+| Per iteration incl. moves | FRAME_PC | Prepared entries | LuaJIT |
+|---|---:|---:|---:|
+| Fixed, ARM visits | 143 | 139 | 80 |
+| Fixed, physical ns | 163.0 | 178.1 | 111.2 |
+| Vararg, ARM visits | 185 | 183 | 111 |
+| Vararg, physical ns | 200.2 | 223.6 | 143.7 |
+
+Across the four passes, fixed-call estimates from the per-pass medians
+ranged from 178.05 to 178.14 ns vs 163.01 to 163.19 before.
+Both actor fixtures still inline the calls. The isolated construction
+count varies across LuaJIT runs and does not establish a BMSX advantage.
+
+Fixed-call visits: three moves 32 vs 27, CALL and entry 53 vs 29,
+RET1 and dispatch 54 vs 24. Entry and return each saved two visits.
+The [ARM implementation](../machine/cpp/machine/cpu/interpreter/arm32/calls.dasc)
+still does **not** have LuaJIT's direct LFUNC → PC load. On entry it
+spends eight visits resolving the bank and prototype. On return 19 visits
+read PC−4, derive BASE, resolve the caller and translate the resume PC.
+Both crossings also execute the 13-instruction transfer sequence, including
+budget and dispatch work.
+
+Guest addresses cannot be dereferenced as host pointers, but that does
+not require this particular directory lookup at both crossings. Its
+dependent loads and the indirect entry branch are candidates for the
+slowdown, not a diagnosis: instruction counts do not measure Cortex-A7
+stalls. This representation difference remains open.
+
+Checks: typecheck; 24 CPU and five heap/table tests on each of portable
+and A32; 338 machine checks, frame evaluation at O0/O3, table iteration,
+coroutines, GC stress and pressure against A32; protected and fast calls,
+forced observation and long-function probes; runtime replay, cross-core,
+host and libretro rewind; GCC 10.2.1 Mini Release/LTO build.
