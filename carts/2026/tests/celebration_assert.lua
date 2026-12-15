@@ -238,15 +238,23 @@ return {kind='integration',phase_cycles={usa_row=203212800,french_touchline=2032
 		ball.x,ball.y,ball.z=0x1a03<<16,0xc20<<16,10<<16
 		ball.flags,ball.speed,ball.vz,ball.heading=0x3880,35,0xa9000,0
 		score.award(m,m.tick+m.field_clock)
-		local kneeling=0
+		local opponent<const> = m.players[12]
+		local home<const>,away<const> = m.score.panels[0],m.score.panels[1]
+		local x,y
+		local kneeling, moving, coaches = 0,false,false
 		for i=1,1200 do
 			if i%40==0 then t:wait_ticks(1) end
 			match.advance(m,0)
+			if home.frame~=-1 and away.frame~=-1 then coaches=true end
 			if player.graphic>=0x2d1 and player.graphic<=0x2e0 then
 				assert(m.tracking.lock==player and m.tracking.locked)
+				if kneeling>0 and (opponent.x~=x or opponent.y~=y) then moving=true end
+				x,y=opponent.x,opponent.y
 				kneeling=kneeling+1
 			end
 			if m:has_tag('live_play') then
+				assert(coaches, 'both coaches react to an own goal')
+				assert(moving, 'opposing players move while the scorer kneels')
 				assert(kneeling==420 and player.goals==0 and m.score.goals[1]==1)
 				assert(not m.tracking.locked and m.restart.pending==0)
 				assert(ball.x//65536==0 and ball.y//65536==0xe80)
