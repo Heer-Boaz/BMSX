@@ -263,13 +263,21 @@ u32 ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
 u32 ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver) {
 	const u8 op = instructionOp(word);
 	window.remaining -= BC_CYCLES[op];
+	// A fast function grows its own result window, not a Lua callee.
+	// An allocation fault must include its tariff, just as on entry to C.
+	bool builtin = false;
+	if (op == u8(Bc::CALL)) {
+		const Value fn = window.regs.get(instructionA(word));
+		builtin = valueIsBuiltinFunction(fn);
+		if (builtin) window.remaining -= BUILTIN_CYCLES[static_cast<size_t>(asBuiltinFunctionId(fn))];
+	}
 	window.cpu->fixArmStack();
 	Thread& thread = *window.thread;
 	CallFrame& frame = *thread.currentFrame;
 	if (op == u8(Bc::RET)) {
 		// The caller has no live view yet. Its base can move along with ours.
 		extent = thread.reserveRegisterWindow(receiver - thread.stack.slots(), extent, valueNil());
-	} else if (op == u8(Bc::VARARG)) {
+	} else if (op == u8(Bc::VARARG) || builtin) {
 		extent = window.cpu->ensureRegisterCapacity(frame, static_cast<int>(extent) - 1).size();
 	} else {
 		const size_t end = frame.stackBase() + extent;

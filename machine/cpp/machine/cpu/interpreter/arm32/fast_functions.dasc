@@ -47,7 +47,7 @@
 |.if bytes
 |  ldr CARG2, [DISPATCH, #run_capacity]
 |  cmp CARG1, CARG2
-|  bhi ->fff_fallback
+|  bhi ->fff_grow_range
 |.endif
 |  ldr CARG2, [DISPATCH, #run_threadRecord]
 |  str CARG1, [CARG2, #thread_multres]
@@ -228,7 +228,7 @@
 |  lsr RA, RA, #3
 |  add RA, RA, #2
 |  cmp RA, RB
-|  bhi ->fff_fallback
+|  bhi ->vm_growstack_c
 |  ldr RB, [DISPATCH, #run_threadRecord]
 |  str RA, [RB, #thread_multres]
 |  decode_RA8 RA, INS
@@ -393,6 +393,7 @@
 |// difference here; leave the caller's ITERN word and PC intact.
 |  eorne INS, INS, #(iter_call ^ op_call)
 |  subne BUDGET, BUDGET, #(cost_ITERN - cost_CALL)
+|->fff_retry:
 |  lsrs CARG4, INS, #24
 |  bne >1
 |  ldr RB, [DISPATCH, #run_threadRecord]
@@ -409,6 +410,28 @@
 |  blo ->fff_runtime
 |  add RB, DISPATCH, #(4*FF_BASE)
 |  ldr pc, [RB, CARG1, lsl #2]
+|
+|// vm_arm.dasc vm_growstack_c / fff_fallback label 5. Only an open
+|// range or pair can exceed an admitted window. The original operands
+|// are still live. Retry the fast function, not __call or the ITERN copy.
+|->fff_grow_range:
+|  mov RA, CARG1
+|->vm_growstack_c:
+|  sub CARG1, DISPATCH, #dispatch_offset
+|  mov CARG2, RA
+|  mov CARG3, INS
+|  mov CARG4, BASE
+|  mov RC, INS
+|  save_vm
+|  bl extern state_growstack
+|  ldr BASE, [DISPATCH, #run_base]
+|  mov INS, RC
+|  cmp CRET1, #0
+|  beq ->fff_fallback
+|  decode_RA8 RA, INS
+|  add RC, BASE, RA
+|  ldr CARG1, [RC]
+|  b ->fff_retry
 |
 |// vm_arm.dasc fff_fallback. The handler may have used its argument
 |// registers as temporaries, but INS still holds the effective CALL,
