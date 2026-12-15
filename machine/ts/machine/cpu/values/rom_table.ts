@@ -3,7 +3,6 @@ import {
 	BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET, BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
 } from '../../../spec/blua32/image_format';
 import { LUA_FAULT_REASON_INVALID_NEXT_KEY } from '../../../spec/blua32/cop0';
-import { NEW_INDEX_KEY } from '../../../spec/blua32/machine_strings';
 import { staticTableGet, staticTableNode } from '../../../spec/blua32/static_table';
 import { HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD } from '../../../spec/blua32/table_format';
 import { VALUE_BYTES, ValueTag, canonicalTableKey, valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
@@ -123,18 +122,10 @@ export class RomTables {
 		const words = this.words(record), header = this.header(record);
 		const arraySize = words[header + ARRAY_SIZE], hashSize = words[header + HASH_SIZE];
 		const array = header + HEADER_WORDS, nodes = array + arraySize * VALUE_WORDS;
-		let newIndexAbsent = 1;
-		for (let node = 0; node < hashSize; ++node) {
-			const at = nodes + node * NODE_WORDS;
-			if (words[at + NODE_VALUE_TAG] !== ValueTag.Nil && words[at + NODE_KEY_TAG] === ValueTag.String && words[at + NODE_KEY_WORD] === NEW_INDEX_KEY) {
-				newIndexAbsent = 0;
-				break;
-			}
-		}
 		return {
 			array: words.subarray(array, nodes),
 			nodes: words.subarray(nodes, nodes + hashSize * NODE_WORDS),
-			arraySize, hashSize, free: words[header + FREE] | 0, newIndexAbsent,
+			arraySize, hashSize, free: words[header + FREE] | 0,
 		};
 	}
 }

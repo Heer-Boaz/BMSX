@@ -91,6 +91,8 @@ R"(
 .Larm_length:
 		cmp r1, #tag_string
 		beq 3f
+		cmp r1, #tag_table
+		beq .Larm_table_length
 		cmp r1, #tag_rom_table
 		bne .Larm_done
 		rom_record r0, ip
@@ -109,6 +111,42 @@ R"(
 		ldr r0, [ip, #string_length]
 2:		mov r1, #tag_int
 		b .Larm_unary_result
+
+		// BC_LEN_Z / lj_tab_len. BLua key k has its tag at array+8*k-4.
+.Larm_table_length:
+		ldr ip, [r8, #run_ram]
+		ubfx r0, r0, #2, #20
+		add r2, ip, r0, lsl #2
+		uxtb r1, lr
+		cmp r1, #op_call
+		beq 4f		// rawlen
+		check_method r2, r1, mm_length
+4:		ldr r0, [r2, #tab_array]
+		cmp r0, #0
+		beq 5f
+		ldr r1, [r2, #tab_values]
+		ubfx r1, r1, #2, #20
+		add ip, ip, r1, lsl #2
+		sub ip, ip, #4
+		ldrb r1, [ip, r0, lsl #3]
+		cmp r1, #0
+		beq 6f
+5:		ldr r1, [r2, #tab_hash]
+		cmp r1, #0
+		bne .Larm_done		// tab_len_slow: continue into the hash
+		b 2b
+6:		mov r2, #0
+7:		sub r3, r0, r2
+		cmp r3, #1
+		bls 8f
+		add r3, r2, r3, lsr #1
+		ldrb r1, [ip, r3, lsl #3]
+		cmp r1, #0
+		moveq r0, r3
+		movne r2, r3
+		b 7b
+8:		mov r0, r2
+		b 2b
 
 		.macro retag name, from, to
 .Larm_\name:

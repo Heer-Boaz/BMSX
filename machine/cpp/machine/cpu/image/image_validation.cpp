@@ -217,8 +217,7 @@ bool ExecutionImageValidator::readTables() {
 // A template is a table storage image that the runtime could have built:
 // valid values, canonical distinct keys outside the array part, acyclic
 // chains without merges, every key reachable from its main node, and the
-// border that `#` gives it. A copy's __newindex absence byte follows from
-// the live keys.
+// border that `#` gives it.
 bool ExecutionImageValidator::checkTemplates() {
 	templates.reserve(m_templateCount);
 	for (const u32 address : tableAddresses) {
@@ -232,12 +231,11 @@ bool ExecutionImageValidator::checkTemplates() {
 				return fail(address, "BLua32 table template value is invalid.");
 			}
 		}
-		const int newIndexAbsent = checkNodes(nodes, arraySize, hashSize);
-		if (newIndexAbsent < 0) return fail(address, "BLua32 table template node is invalid.");
+		if (!checkNodes(nodes, arraySize, hashSize)) return fail(address, "BLua32 table template node is invalid.");
 		const TableTemplate result{
 			reinterpret_cast<const Value*>(m_rom + (array - m_romBase)),
 			reinterpret_cast<const TableNode*>(m_rom + (nodes - m_romBase)),
-			arraySize, hashSize, free, static_cast<u8>(newIndexAbsent),
+			arraySize, hashSize, free,
 		};
 		if (word(address + BLUA32_TABLE_TEMPLATE_BORDER_OFFSET) != staticTableBorder(result.array, arraySize, result.nodes, hashSize)) {
 			return fail(address, "BLua32 table template border is invalid.");
@@ -247,34 +245,31 @@ bool ExecutionImageValidator::checkTemplates() {
 	return true;
 }
 
-// The __newindex absence byte the nodes imply, or -1 for an invalid node.
-int ExecutionImageValidator::checkNodes(u32 nodes, u32 arraySize, u32 hashSize) {
-	if (hashSize == 0u) return 1;
+bool ExecutionImageValidator::checkNodes(u32 nodes, u32 arraySize, u32 hashSize) {
+	if (hashSize == 0u) return true;
 	const i32 mask = static_cast<i32>(hashSize - 1u);
 	m_link.assign(hashSize, NO_LINK);
 	m_path.assign(hashSize, 0);
 	m_depth.assign(hashSize, 0);
 	m_linked.assign(hashSize, 0u);
 	m_keys.clear();
-	int absent = 1;
 	for (u32 node = 0; node < hashSize; ++node) {
 		const u32 at = nodes + HASH_NODE_BYTES * node;
 		const u32 keyTag = word(at + static_cast<u32>(HashNodeField::KeyTag)), keyWord = word(at + static_cast<u32>(HashNodeField::KeyWord));
 		const u32 valueTag = word(at + static_cast<u32>(HashNodeField::ValueTag)), valueWord = word(at + static_cast<u32>(HashNodeField::ValueWord));
 		const i32 next = static_cast<i32>(word(at + static_cast<u32>(HashNodeField::Link)));
-		if (next < NO_LINK || next > mask || next == static_cast<i32>(node)) return -1;
-		if (next != NO_LINK && m_linked[static_cast<u32>(next)]++ != 0u) return -1;
+		if (next < NO_LINK || next > mask || next == static_cast<i32>(node)) return false;
+		if (next != NO_LINK && m_linked[static_cast<u32>(next)]++ != 0u) return false;
 		m_link[node] = next;
 		if (keyTag == static_cast<u32>(ValueTag::Nil)) {
-			if (keyWord != 0u || valueTag != static_cast<u32>(ValueTag::Nil) || valueWord != 0u || next != NO_LINK) return -1;
+			if (keyWord != 0u || valueTag != static_cast<u32>(ValueTag::Nil) || valueWord != 0u || next != NO_LINK) return false;
 			continue;
 		}
-		if (!isValue(keyTag, keyWord) || !isValue(valueTag, valueWord)) return -1;
+		if (!isValue(keyTag, keyWord) || !isValue(valueTag, valueWord)) return false;
 		const Value key = valueFromTag(static_cast<ValueTag>(keyTag), keyWord);
 		if (canonicalTableKey(key) != key || valueIsNaN(key)
-			|| (keyTag == static_cast<u32>(ValueTag::Integer) && keyWord - 1u < arraySize)) return -1;
+			|| (keyTag == static_cast<u32>(ValueTag::Integer) && keyWord - 1u < arraySize)) return false;
 		m_keys.push_back(key);
-		if (keyTag == static_cast<u32>(ValueTag::String) && keyWord == NEW_INDEX_KEY && valueTag != static_cast<u32>(ValueTag::Nil)) absent = 0;
 	}
 	// Without merges the links are disjoint paths: number each from its head.
 	u32 reached = 0;
@@ -287,17 +282,17 @@ int ExecutionImageValidator::checkNodes(u32 nodes, u32 arraySize, u32 hashSize) 
 			++reached;
 		}
 	}
-	if (reached != hashSize) return -1;
+	if (reached != hashSize) return false;
 	for (u32 node = 0; node < hashSize; ++node) {
 		const u32 at = nodes + HASH_NODE_BYTES * node, keyTag = word(at + static_cast<u32>(HashNodeField::KeyTag));
 		if (keyTag == static_cast<u32>(ValueTag::Nil)) continue;
 		const u32 main = hashCanonicalTableKey(valueFromTag(static_cast<ValueTag>(keyTag),
 			word(at + static_cast<u32>(HashNodeField::KeyWord)))) & static_cast<u32>(mask);
-		if (m_path[main] != m_path[node] || m_depth[main] > m_depth[node]) return -1;
+		if (m_path[main] != m_path[node] || m_depth[main] > m_depth[node]) return false;
 	}
 	std::ranges::sort(m_keys);
-	if (std::ranges::adjacent_find(m_keys) != m_keys.end()) return -1;
-	return absent;
+	if (std::ranges::adjacent_find(m_keys) != m_keys.end()) return false;
+	return true;
 }
 
 bool ExecutionImageValidator::isValue(u32 tag, u32 payload) const {

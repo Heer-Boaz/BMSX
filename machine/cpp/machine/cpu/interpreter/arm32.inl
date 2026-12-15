@@ -121,6 +121,11 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(tab_nodes, static_cast<int>(TableHeader::HashStorage));
 	EQU(tab_array, static_cast<int>(TableHeader::Array));
 	EQU(tab_values, static_cast<int>(TableHeader::ArrayStorage));
+	EQU(tab_nomm, TABLE_NOMM_OFFSET);
+	EQU(mm_index, MM_INDEX);
+	EQU(mm_newindex, MM_NEW_INDEX);
+	EQU(mm_equal, MM_EQUAL);
+	EQU(mm_length, MM_LENGTH);
 	EQU(tab_meta, static_cast<int>(TableHeader::Metatable));
 	EQU(node_key, offsetof(TableNode, key));
 	EQU(node_next, offsetof(TableNode, next));
@@ -284,6 +289,21 @@ R"(
 		str \mark, [\tmp, #gc_changed]
 		.endm
 
+		// vm_arm.dasc BC_TGETS/BC_TSETV: the negative cache is on
+		// the shared metatable. Only an unknown method needs the VM.
+		.macro check_method table, meta, mask
+		ldr \meta, [\table, #tab_meta]
+		cmp \meta, #0
+		beq 8f
+		ldr ip, [r8, #run_ram]
+		ubfx \meta, \meta, #2, #20
+		add \meta, ip, \meta, lsl #2
+		ldrb \meta, [\meta, #tab_nomm]
+		tst \meta, #\mask
+		beq .Larm_done
+8:
+		.endm
+
 		// Memory::recordPrivateValueWrite for non-stack slots at r0.
 		// Consume the history bit without touching code watches.
 		.macro private_write
@@ -308,6 +328,7 @@ R"(
 #include "machine/cpu/interpreter/arm32/memory.inl"
 #include "machine/cpu/interpreter/arm32/calls.inl"
 R"(
+		.purgem check_method
 		.purgem rom_record
 		.purgem rom_bank
 		.purgem canonical_nan

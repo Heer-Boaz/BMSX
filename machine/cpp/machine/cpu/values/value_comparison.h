@@ -16,7 +16,7 @@ inline u32 testValueEquality(const Value (&operands)[2], const u8* ram) {
 	const auto [left, right] = operands;
 	if (valuesEqual(left, right)) return true;
 	if (valueIsTable(left) && valueIsTable(right)
-		&& (TableRecord::metatableAddress(ram, valuePayload(left)) || TableRecord::metatableAddress(ram, valuePayload(right))))
+		&& (TableRecord::fastMetatable(ram, valuePayload(left), MM_EQUAL) || TableRecord::fastMetatable(ram, valuePayload(right), MM_EQUAL)))
 		return DEFERRED_COMPARISON;
 	return false;
 }

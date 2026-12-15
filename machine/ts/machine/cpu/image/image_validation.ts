@@ -22,7 +22,6 @@ import {
 	BLUA32_TABLE_TEMPLATE_BORDER_OFFSET, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, BLUA32_TABLE_TEMPLATE_NODE_SIZE,
 	BLUA32_TABLE_TEMPLATE_VALUE_SIZE, blua32TableTemplateBytes,
 } from '../../../spec/blua32/image_format';
-import { NEW_INDEX_KEY } from '../../../spec/blua32/machine_strings';
 import {
 	HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_LINK, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD,
 } from '../../../spec/blua32/table_format';
@@ -283,8 +282,7 @@ export class ExecutionImageValidator {
 	// A template is a table storage image that the runtime could have built:
 	// valid values, canonical distinct keys outside the array part, acyclic
 	// chains without merges, every key reachable from its main node, and the
-	// border that `#` gives it. A copy's __newindex absence byte follows from
-	// the live keys.
+	// border that `#` gives it.
 	private checkTemplates(): boolean {
 		for (let index = 0; index < this.templateCount; ++index) {
 			const address = this.tableAddresses[index];
@@ -298,12 +296,11 @@ export class ExecutionImageValidator {
 					return this.fail(address, 'BLua32 table template value is invalid.');
 				}
 			}
-			const newIndexAbsent = this.checkNodes(nodes, arraySize, hashSize);
-			if (newIndexAbsent < 0) return this.fail(address, 'BLua32 table template node is invalid.');
+			if (!this.checkNodes(nodes, arraySize, hashSize)) return this.fail(address, 'BLua32 table template node is invalid.');
 			const template: TableTemplate = {
 				array: this.romWords(array, 2 * arraySize),
 				nodes: this.romWords(nodes, (BLUA32_TABLE_TEMPLATE_NODE_SIZE >>> 2) * hashSize),
-				arraySize, hashSize, free, newIndexAbsent,
+				arraySize, hashSize, free,
 			};
 			if (this.word(address + BLUA32_TABLE_TEMPLATE_BORDER_OFFSET) !== staticTableBorder(template.array, 0, arraySize, template.nodes, 0, hashSize)) {
 				return this.fail(address, 'BLua32 table template border is invalid.');
@@ -313,9 +310,8 @@ export class ExecutionImageValidator {
 		return true;
 	}
 
-	// The __newindex absence byte the nodes imply, or -1 for an invalid node.
-	private checkNodes(nodes: number, arraySize: number, hashSize: number): number {
-		if (hashSize === 0) return 1;
+	private checkNodes(nodes: number, arraySize: number, hashSize: number): boolean {
+		if (hashSize === 0) return true;
 		const mask = hashSize - 1;
 		if (this.link.length < hashSize) {
 			this.link = new Int32Array(hashSize); this.path = new Int32Array(hashSize); this.depth = new Int32Array(hashSize);
@@ -323,25 +319,24 @@ export class ExecutionImageValidator {
 		}
 		const { link, path, depth, linked, keys } = this;
 		linked.fill(0, 0, hashSize);
-		let keyCount = 0, absent = 1;
+		let keyCount = 0;
 		for (let node = 0; node < hashSize; ++node) {
 			const at = nodes + HASH_NODE_BYTES * node;
 			const keyTag = this.word(at + HASH_NODE_KEY_TAG), keyWord = this.word(at + HASH_NODE_KEY_WORD);
 			const valueTag = this.word(at + HASH_NODE_VALUE_TAG), valueWord = this.word(at + HASH_NODE_VALUE_WORD);
 			const next = this.word(at + HASH_NODE_LINK) | 0;
-			if (next < NO_LINK || next > mask || next === node) return -1;
-			if (next !== NO_LINK && linked[next]++ !== 0) return -1;
+			if (next < NO_LINK || next > mask || next === node) return false;
+			if (next !== NO_LINK && linked[next]++ !== 0) return false;
 			link[node] = next;
 			if (keyTag === ValueTag.Nil) {
-				if (keyWord !== 0 || valueTag !== ValueTag.Nil || valueWord !== 0 || next !== NO_LINK) return -1;
+				if (keyWord !== 0 || valueTag !== ValueTag.Nil || valueWord !== 0 || next !== NO_LINK) return false;
 				continue;
 			}
 			const key = valueFromTag(keyTag, keyWord);
 			if (!this.isValue(keyTag, keyWord) || canonicalTableKey(key) !== key || valueIsNaN(key)
 				|| (keyTag === ValueTag.Integer && ((keyWord - 1) >>> 0) < arraySize)
-				|| !this.isValue(valueTag, valueWord)) return -1;
+				|| !this.isValue(valueTag, valueWord)) return false;
 			keys[keyCount++] = key;
-			if (keyTag === ValueTag.String && keyWord === NEW_INDEX_KEY && valueTag !== ValueTag.Nil) absent = 0;
 		}
 		// Without merges the links are disjoint paths: number each from its head.
 		let reached = 0;
@@ -353,16 +348,16 @@ export class ExecutionImageValidator {
 				++reached;
 			}
 		}
-		if (reached !== hashSize) return -1;
+		if (reached !== hashSize) return false;
 		for (let node = 0; node < hashSize; ++node) {
 			const at = nodes + HASH_NODE_BYTES * node, keyTag = this.word(at + HASH_NODE_KEY_TAG);
 			if (keyTag === ValueTag.Nil) continue;
 			const main = hashCanonicalTableKey(valueFromTag(keyTag, this.word(at + HASH_NODE_KEY_WORD))) & mask;
-			if (path[main] !== path[node] || depth[main] > depth[node]) return -1;
+			if (path[main] !== path[node] || depth[main] > depth[node]) return false;
 		}
 		const sorted = keys.subarray(0, keyCount).sort();
-		for (let index = 1; index < keyCount; ++index) if (sorted[index] === sorted[index - 1]) return -1;
-		return absent;
+		for (let index = 1; index < keyCount; ++index) if (sorted[index] === sorted[index - 1]) return false;
+		return true;
 	}
 
 	private isValue(tag: number, payload: number): boolean {

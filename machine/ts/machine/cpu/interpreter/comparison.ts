@@ -1,4 +1,5 @@
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
+import { MM_EQUAL } from '../values/table';
 import { EQUAL_KEY, LESS_EQUAL_KEY, LESS_KEY, arithmeticEventKey } from '../../../spec/blua32/machine_strings';
 import { OpCode } from '../../../spec/blua32/opcode';
 import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
@@ -25,10 +26,11 @@ export function finishOperatorResult(cpu: CPU, frame: CallFrame, dest: number, w
 }
 
 export function executeDeferredComparison(cpu: CPU, frame: CallFrame, op: OpCode, expected: boolean, left: Value, right: Value): void {
+	const bit = op === OpCode.EQ ? MM_EQUAL : 0;
 	const key = op === OpCode.EQ ? EQUAL_KEY : op === OpCode.LT ? LESS_KEY : LESS_EQUAL_KEY;
-	let method = valueTag(left) === ValueTag.Table ? cpu.gc.tables.metafield(valuePayload(left), key) : valueNil();
+	let method = valueTag(left) === ValueTag.Table ? cpu.gc.tables.metafield(valuePayload(left), key, bit) : valueNil();
 	if (isNil(method) && left !== right && valueTag(right) === ValueTag.Table)
-		method = cpu.gc.tables.metafield(valuePayload(right), key);
+		method = cpu.gc.tables.metafield(valuePayload(right), key, bit);
 	if (!isNil(method)) {
 		if (invokeImplicit(cpu, frame, method, PREDICATE_RESULT_BASE | +expected, SINGLE_CALL_RESULT, left, right)) finishConcatReturns(cpu);
 		return;

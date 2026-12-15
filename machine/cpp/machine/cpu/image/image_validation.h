@@ -61,7 +61,7 @@ private:
 	bool checkLinkedValues(u32 address, u32 count);
 	bool readTables();
 	bool checkTemplates();
-	int checkNodes(u32 nodes, u32 arraySize, u32 hashSize);
+	bool checkNodes(u32 nodes, u32 arraySize, u32 hashSize);
 	bool isValue(u32 tag, u32 payload) const;
 	bool isRomTable(u32 record) const;
 	bool isImageString(u32 id) const;

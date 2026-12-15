@@ -169,7 +169,7 @@ bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value
 
 bool CPU::executeLength(CallFrame& frame, int destination, Value operand) {
 	if (valueIsTable(operand)) {
-		const Value method = TableRecord(m_heap, valuePayload(operand)).metatableField(LENGTH_KEY);
+		const Value method = TableRecord(m_heap, valuePayload(operand)).metatableField(LENGTH_KEY, MM_LENGTH);
 		if (!isNil(method)) {
 			const std::array args{operand, operand};
 			if (invokeImplicit(frame, CallResultPlacement::single(destination), method, args)) finishConcatReturns();

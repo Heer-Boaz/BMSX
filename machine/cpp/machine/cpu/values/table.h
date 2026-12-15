@@ -51,14 +51,18 @@ public:
 	// store into the returned slot without an intervening guest call or GC step.
 	static Value* newKey(GcHeap* heap, u32 address, const Value* key);
 	int findNodeIndex(const Value& key) const;
-	u32 newIndexMetatable() const;
+	static u32 fastMetatable(const u8* ram, u32 record, u8 bit) {
+		const u32 meta = metatableAddress(ram, record);
+		return meta && (ram[(meta & RAM_RECORD_WORD_MASK) + TABLE_NOMM_OFFSET] & bit) ? 0u : meta;
+	}
+	u32 fastMetatable(u8 bit) const { return fastMetatable(m_memory->ramData(), m_address, bit); }
 	static constexpr i32 HASH_STORE_DECLINED = -2;
 	// Return whether the raw array read completed without looking up __index.
 	bool getIntegerArrayKey(int key, Value& value) const {
 		const u32 slot = arraySlot(key), capacity = arrayCapacity();
 		if (slot >= capacity) return false;
 		const Value own = values(capacity)[slot];
-		if (isNil(own) && readHeader(TableHeader::Metatable) != 0) return false;
+		if (isNil(own) && fastMetatable(MM_INDEX) != 0) return false;
 		value = own;
 		return true;
 	}
@@ -72,11 +76,11 @@ public:
 	}
 	bool tryAssignIntegerArrayKey(int key, const Value& value) {
 		const u32 slot = arraySlot(key);
-		if (slot >= arrayCapacity() || (valueTag(values()[slot]) == ValueTag::Nil && newIndexMetatable() != 0u)) return false;
+		if (slot >= arrayCapacity() || (valueTag(values()[slot]) == ValueTag::Nil && fastMetatable(MM_NEW_INDEX) != 0u)) return false;
 		setArraySlot(slot, value);
 		return true;
 	}
-	// lj_tab_dup: the new table takes a template's parts and absence byte.
+	// lj_tab_dup: copy both parts with no cached metamethods.
 	void initializeFromTemplate(const TableTemplate& source);
 	Value getInteger(int index) const;
 	std::span<Value> values(u32 capacity) const {
@@ -107,7 +111,7 @@ public:
 		if (slot < 0 || isNil(value)) return false;
 		u8* node = reinterpret_cast<u8*>(&body.nodes[slot]);
 		if (node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) overwriteNode(node, value);
-		else if (newIndexMetatable()) return false;
+		else if (fastMetatable(MM_NEW_INDEX)) return false;
 		else reviveNode(node, key, value);
 		return true;
 	}
@@ -121,7 +125,7 @@ public:
 	TableStringProbe beginStringProbe(StringId key) const;
 	size_t advanceStringProbe(StringId key, TableStringProbe& probe, size_t limit) const;
 	int setStringKey(StringId key, const Value& value, int slot = TABLE_HASH_UNPROBED);
-	Value metatableField(StringId key) const;
+	Value metatableField(StringId key, u8 bit = 0) const;
 	static void resolveIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result);
 	static void finishIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result);
 	void resolveAssignment(Value key, TableLookupResult& result) const;
@@ -220,7 +224,14 @@ private:
 	int assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value);
 	Value* newKey(const HashBody& body, u32 home, Value key);
 	void removeFromHash(const Value& key, int slot);
-	void markHashNodeDead(u32 storage, u32 index, Value key);
+	void markHashNodeDead(u32 storage, u32 index);
+	Value cacheMetamethod(StringId key, u8 bit) const;
+	// Only insertion and revival can invalidate a cached miss (lj_record.c nommstr).
+	void invalidateMetamethod(Value key) {
+		if (key == valueString(INDEX_KEY) || key == valueString(NEW_INDEX_KEY)
+			|| key == valueString(EQUAL_KEY) || key == valueString(LENGTH_KEY))
+			m_memory->writeRamRecordByte(m_address + TABLE_NOMM_OFFSET, 0u);
+	}
 	Value getCanonical(const Value& key) const;
 	template <typename Lookup>
 	static void resolveAssignmentChain(GcHeap& heap, Value receiver, TableLookupResult& result, i32 slot, Lookup&& lookup);
@@ -234,7 +245,7 @@ private:
 		m_heap->writeTableEntry(m_address, valueString(key), value);
 		*reinterpret_cast<Value*>(node) = value;
 		m_memory->recordPrivateValueWrite(node);
-		if (key == NEW_INDEX_KEY) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+		invalidateMetamethod(valueString(key));
 	}
 	void copyIntoStorage(u32 address, const void* source, u32 bytes);
 

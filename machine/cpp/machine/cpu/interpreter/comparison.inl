@@ -15,10 +15,11 @@ void CPU::finishOperatorResult(CallFrame& caller, CallResultPlacement result, Va
 
 void CPU::executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]) {
 	const auto [left, right] = operands;
+	const u8 bit = op == OpCode::EQ ? MM_EQUAL : 0;
 	const StringId key = op == OpCode::EQ ? EQUAL_KEY : op == OpCode::LT ? LESS_KEY : LESS_EQUAL_KEY;
-	Value method = valueIsTable(left) ? TableRecord(m_heap, valuePayload(left)).metatableField(key) : valueNil();
+	Value method = valueIsTable(left) ? TableRecord(m_heap, valuePayload(left)).metatableField(key, bit) : valueNil();
 	if (isNil(method) && left != right && valueIsTable(right))
-		method = TableRecord(m_heap, valuePayload(right)).metatableField(key);
+		method = TableRecord(m_heap, valuePayload(right)).metatableField(key, bit);
 	if (!isNil(method)) {
 		if (invokeImplicit(frame, CallResultPlacement::predicate(expected), method, operands)) finishConcatReturns();
 		return;

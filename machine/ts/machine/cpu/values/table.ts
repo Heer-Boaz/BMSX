@@ -1,7 +1,7 @@
 import {
 	HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_LINK, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD, tableHashCapacity,
 } from '../../../spec/blua32/table_format';
-import { INDEX_KEY, NEW_INDEX_KEY } from '../../../spec/blua32/machine_strings';
+import { INDEX_KEY, NEW_INDEX_KEY, EQUAL_KEY, LENGTH_KEY } from '../../../spec/blua32/machine_strings';
 import {
 	VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag, valuePayload, valueTag, valueTagIsFunction,
 	type Value,
@@ -19,7 +19,9 @@ import { asInteger, isNil, valueInteger, valueIsNaN, valueNil, valueString, valu
 import type { ValueSlots, ValueWriteTarget } from './value_slots';
 
 const TABLE_HASH_NEXT_END = -1;
-const NEW_INDEX_KEY_VALUE = valueString(NEW_INDEX_KEY);
+export const MM_INDEX = 1 << 0, MM_NEW_INDEX = 1 << 1, MM_EQUAL = 1 << 4, MM_LENGTH = 1 << 5;
+const INDEX_KEY_VALUE = valueString(INDEX_KEY), NEW_INDEX_KEY_VALUE = valueString(NEW_INDEX_KEY);
+const EQUAL_KEY_VALUE = valueString(EQUAL_KEY), LENGTH_KEY_VALUE = valueString(LENGTH_KEY);
 const TABLE_MAX_ARRAY_INDEX = 0x7fffffff;
 // A fixed-string Store carries an unprobed, absent (-1), or matched hash node,
 // including a matched tombstone.
@@ -32,7 +34,7 @@ export type StoredEntryVisitor = (key: Value, value: Value) => void;
 export interface TableStringProbe { node: number; value: Value }
 
 export const enum TableHeader {
-	Kind = 0, NewIndexAbsent = 2, Gray = 4, Metatable = 8, HashStorage = 12, Array = 16, Hash = 20, ArrayStorage = 24, Free = 28,
+	Kind = 0, NoMetamethod = 2, Gray = 4, Metatable = 8, HashStorage = 12, Array = 16, Hash = 20, ArrayStorage = 24, Free = 28,
 }
 
 // A constructor template (lj_bcread.c bcread_ktab), linked with its final
@@ -44,7 +46,6 @@ export type TableTemplate = {
 	readonly arraySize: number;
 	readonly hashSize: number;
 	readonly free: number;
-	readonly newIndexAbsent: number;
 };
 
 export class TableRecords {
@@ -60,7 +61,7 @@ export class TableRecords {
 	}
 	public initialize(record: number, array: number, hash: number): void {
 		const memory = this.heap.memory;
-		const kind = ValueTag.Table | (this.heap.white() << 8) | (1 << (8 * TableHeader.NewIndexAbsent));
+		const kind = ValueTag.Table | (this.heap.white() << 8) | (0xff << (8 * TableHeader.NoMetamethod));
 		memory.writeRamRecordPair(record + TableHeader.Kind, kind, 0);
 		this.writeHeader(record, TableHeader.Metatable, 0);
 		memory.writeRamRecordPair(record + TableHeader.Array, array, hash);
@@ -68,11 +69,11 @@ export class TableRecords {
 		this.initializeArray(this.arrayAddress(record), array, 0);
 		this.initializeHash(this.hashAddress(record), hash);
 	}
-	// lj_tab_dup: the new table takes a template's parts and absence byte. The
+	// lj_tab_dup: copy both parts with no cached metamethods. The
 	// parts are image constants and the table is white: no barrier.
 	public initializeFromTemplate(record: number, source: TableTemplate): void {
 		const memory = this.heap.memory;
-		const kind = ValueTag.Table | (this.heap.white() << 8) | (source.newIndexAbsent << (8 * TableHeader.NewIndexAbsent));
+		const kind = ValueTag.Table | (this.heap.white() << 8);
 		memory.writeRamRecordPair(record + TableHeader.Kind, kind, 0);
 		this.writeHeader(record, TableHeader.Metatable, 0);
 		memory.writeRamRecordPair(record + TableHeader.Array, source.arraySize, source.hashSize);
@@ -93,8 +94,7 @@ export class TableRecords {
 			TableRecords.hashStorageBytes(hash), TableHeader.HashStorage);
 		// The rooted source keeps its layout, but admission can clear weak entries.
 		const memory = this.heap.memory;
-		const absence = memory.readRamRecordByte(source + TableHeader.NewIndexAbsent);
-		const kind = ValueTag.Table | (this.heap.white() << 8) | (absence << (8 * TableHeader.NewIndexAbsent));
+		const kind = ValueTag.Table | (this.heap.white() << 8);
 		memory.writeRamRecordPair(copy + TableHeader.Kind, kind, 0);
 		this.writeHeader(copy, TableHeader.Metatable, 0);
 		memory.writeRamRecordPair(copy + TableHeader.Array, array, hash);
@@ -122,9 +122,9 @@ export class TableRecords {
 	private writeHeader(record: number, field: TableHeader, word: number): void { this.heap.memory.writeRamRecordWord(record + field, word); }
 	public metatableAddress(record: number): number { return this.readHeader(record, TableHeader.Metatable); }
 	// Only the metatable's own mapping matters. Its mutation paths maintain the proof.
-	private newIndexMetatable(record: number): number {
+	public fastMetatable(record: number, bit: number): number {
 		const meta = this.metatableAddress(record);
-		return meta !== 0 && this.heap.memory.readRamRecordByte(meta + TableHeader.NewIndexAbsent) === 1 ? 0 : meta;
+		return meta !== 0 && (this.heap.memory.readRamRecordByte(meta + TableHeader.NoMetamethod) & bit) ? 0 : meta;
 	}
 	public setMetatableAddress(record: number, address: number): void {
 		this.heap.writeBarrier(record, GC_RECORD_LINK);
@@ -215,10 +215,10 @@ export class TableRecords {
 	// No new node, allocation, method call or frame publication on this path.
 	public tryAssignIdentity(record: number, key: Value, value: Value): boolean {
 		const index = this.findNodeIndex(record, key);
-		if (index < 0) return isNil(value) && this.newIndexMetatable(record) === 0;
+		if (index < 0) return isNil(value) && this.fastMetatable(record, MM_NEW_INDEX) === 0;
 		const node = this.hashAddress(record) + (index * HASH_NODE_BYTES), memory = this.heap.memory;
 		const absent = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG) === ValueTag.Nil;
-		if (absent && this.newIndexMetatable(record) !== 0) return false;
+		if (absent && this.fastMetatable(record, MM_NEW_INDEX) !== 0) return false;
 		const tag = valueTag(value);
 		if (tag !== ValueTag.Nil) {
 			const word = valuePayload(value);
@@ -252,17 +252,15 @@ export class TableRecords {
 		const memory = this.heap.memory, words = this.arrayAddress(record);
 		const tags = words + VALUE_TAG_OFFSET;
 		const tag = memory.readRamRecordByte(tags + slot * VALUE_BYTES);
-		if (tag === ValueTag.Nil && this.metatableAddress(record) !== 0) return false;
+		if (tag === ValueTag.Nil && this.fastMetatable(record, MM_INDEX) !== 0) return false;
 		target.setEncoded(destination, tag, memory.readRamRecordWord(words + slot * VALUE_BYTES)); return true;
 	}
 	public storeIntegerArrayKey(record: number, index: number, tag: ValueTag, word: number): boolean {
 		const slot = this.integerArrayIndex(index), array = this.arrayCapacity(record);
 		if (slot < 0 || slot >= array) return false;
 		const words = this.arrayAddress(record), tags = words + VALUE_TAG_OFFSET;
-		if (this.heap.memory.readRamRecordByte(tags + slot * VALUE_BYTES) === ValueTag.Nil) {
-			const meta = this.newIndexMetatable(record);
-			if (meta !== 0 && !isNil(this.getStringKey(meta, NEW_INDEX_KEY))) return false;
-		}
+		if (this.heap.memory.readRamRecordByte(tags + slot * VALUE_BYTES) === ValueTag.Nil
+			&& this.fastMetatable(record, MM_NEW_INDEX)) return false;
 		this.heap.writeTableAssignment(record, tag, word);
 		this.heap.memory.writeRamRecordPair(words + slot * VALUE_BYTES, word, tag);
 		return true;
@@ -287,7 +285,7 @@ export class TableRecords {
 			if (this.heap.memory.ramData()[node + HASH_NODE_VALUE_TAG] !== ValueTag.Nil) {
 				this.overwriteNode(record, node, value); return true;
 			}
-			if (this.newIndexMetatable(record) === 0) {
+			if (this.fastMetatable(record, MM_NEW_INDEX) === 0) {
 				this.reviveNode(record, node, string, value); return true;
 			}
 		}
@@ -296,7 +294,7 @@ export class TableRecords {
 	// The key becomes a live edge again: barrier both, as tryAssignIdentity does.
 	private reviveNode(record: number, node: number, key: Value, value: Value): void {
 		this.overwriteNode(record, node, value, key);
-		if (key === NEW_INDEX_KEY_VALUE) this.heap.memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
+		this.invalidateMetamethod(record, key);
 	}
 	private overwriteNode(record: number, node: number, value: Value, insertedKey?: Value): void {
 		const memory = this.heap.memory, tag = valueTag(value), word = valuePayload(value);
@@ -330,15 +328,30 @@ export class TableRecords {
 		probe.node = node;
 		return inspected;
 	}
-	public metafield(record: number, key: StringId): Value {
-		const meta = this.metatableAddress(record);
-		return meta !== 0 ? this.getStringKey(meta, key) : valueNil();
+	public metafield(record: number, key: StringId, bit = 0): Value {
+		const meta = bit ? this.fastMetatable(record, bit) : this.metatableAddress(record);
+		if (!meta) return valueNil();
+		return bit ? this.cacheMetamethod(meta, key, bit) : this.getStringKey(meta, key);
+	}
+	// lj_meta_cache: a miss is shared by all users of this metatable.
+	private cacheMetamethod(record: number, key: StringId, bit: number): Value {
+		const method = this.getStringKey(record, key);
+		if (isNil(method)) {
+			const flags = record + TableHeader.NoMetamethod, memory = this.heap.memory;
+			memory.writeRamRecordByte(flags, memory.readRamRecordByte(flags) | bit);
+		}
+		return method;
+	}
+	// Only insertion and revival can invalidate a cached miss (lj_record.c nommstr).
+	private invalidateMetamethod(record: number, key: Value): void {
+		if (key === INDEX_KEY_VALUE || key === NEW_INDEX_KEY_VALUE || key === EQUAL_KEY_VALUE || key === LENGTH_KEY_VALUE)
+			this.heap.memory.writeRamRecordByte(record + TableHeader.NoMetamethod, 0);
 	}
 	public resolveIndex(receiver: Value, key: Value, result: TableLookupResult): void {
 		if (valueTag(receiver) === ValueTag.Table) {
 			const record = valuePayload(receiver);
 			const own = valueTag(key) === ValueTag.String ? this.getStringKey(record, valuePayload(key)) : this.get(record, key);
-			if (!isNil(own) || !this.metatableAddress(record)) {
+			if (!isNil(own) || !this.fastMetatable(record, MM_INDEX)) {
 				result.value = own; result.receiver = record; result.status = TableLookupStatus.Resolved; return;
 			}
 		}
@@ -352,7 +365,7 @@ export class TableRecords {
 			const record = valuePayload(receiver);
 			let method: Value;
 			if (valueTag(receiver) === ValueTag.Table) {
-				method = this.metafield(record, INDEX_KEY);
+				method = this.metafield(record, INDEX_KEY, MM_INDEX);
 				if (isNil(method)) {
 					result.value = valueNil(); result.receiver = record; result.status = TableLookupStatus.Resolved; return;
 				}
@@ -391,7 +404,7 @@ export class TableRecords {
 				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
 				result.value = receiver; result.slot = -1; result.status = TableLookupStatus.NonTable; return;
 			}
-			const record = valuePayload(receiver), meta = this.newIndexMetatable(record);
+			const record = valuePayload(receiver), meta = this.fastMetatable(record, MM_NEW_INDEX);
 			if (meta === 0 && depth < TABLE_INDEX_CHAIN_LIMIT) {
 				result.receiver = record; result.slot = ownSlot;
 				result.status = TableLookupStatus.Store; return;
@@ -407,7 +420,7 @@ export class TableRecords {
 				}
 			} else if (validKey) present = !isNil(this.getCanonical(record, key, arrayIndex));
 			if (!present && depth === TABLE_INDEX_CHAIN_LIMIT) break;
-			const method = present ? valueNil() : this.getStringKey(meta, NEW_INDEX_KEY);
+			const method = present ? valueNil() : this.cacheMetamethod(meta, NEW_INDEX_KEY, MM_NEW_INDEX);
 			const tag = valueTag(method);
 			if (tag === ValueTag.Nil || valueTagIsFunction(tag)) {
 				result.receiver = record; result.value = method;
@@ -447,7 +460,7 @@ export class TableRecords {
 		if (index >= 0) {
 			const slot = words + index * HASH_NODE_BYTES;
 			if (memory.readRamRecordByte(slot + HASH_NODE_VALUE_TAG) === ValueTag.Nil) {
-				if (key === NEW_INDEX_KEY_VALUE) memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
+				this.invalidateMetamethod(record, key);
 				this.heap.writeBarrier(record, GC_RECORD_LINK);
 			}
 			this.overwriteNode(record, slot & RAM_RECORD_WORD_MASK, value);
@@ -475,7 +488,7 @@ export class TableRecords {
 			node = this.growForNewKey(record, key);
 			if (node === HASH_STORE_DECLINED) return 0;
 		}
-		if (key === NEW_INDEX_KEY_VALUE) this.heap.memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
+		this.invalidateMetamethod(record, key);
 		this.heap.writeBarrier(record, GC_RECORD_LINK);
 		return node < 0 ? (this.arrayAddress(record) & RAM_RECORD_WORD_MASK) + (asInteger(key) - 1) * VALUE_BYTES
 			: (this.hashAddress(record) & RAM_RECORD_WORD_MASK) + node * HASH_NODE_BYTES;
@@ -555,18 +568,16 @@ export class TableRecords {
 		this.heap.memory.writeRamRecordPair(nodes + slot * HASH_NODE_BYTES, valuePayload(value), valueTag(value));
 		return slot;
 	}
-	private markHashNodeDead(record: number, node: number, key: Value): void {
+	private markHashNodeDead(node: number): void {
 		// Only the value tag retires the mapping. next can still use the key.
-		const memory = this.heap.memory;
-		memory.writeRamRecordByte(node + HASH_NODE_VALUE_TAG, ValueTag.Nil);
-		if (key === NEW_INDEX_KEY_VALUE) memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 1);
+		this.heap.memory.writeRamRecordByte(node + HASH_NODE_VALUE_TAG, ValueTag.Nil);
 	}
 	private removeFromHash(record: number, key: Value, resolved: number): void {
 		const index = resolved === TABLE_HASH_UNPROBED ? this.findNodeIndex(record, key) : resolved;
 		if (index < 0) return;
 		const node = this.hashAddress(record) + (index * HASH_NODE_BYTES);
 		if (this.heap.memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG) !== ValueTag.Nil)
-			this.markHashNodeDead(record, node, key);
+			this.markHashNodeDead(node);
 	}
 	// LuaJIT rehashtab/bestasize (lj_tab.c), ported directly; mirrors
 	// TableRecord::planRehash (table.cpp), which documents the mechanism. A
@@ -724,7 +735,7 @@ export class TableRecords {
 	}
 	public clear(record: number): void {
 		this.heap.tableEntriesMoved(record);
-		this.heap.memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 1);
+		this.heap.memory.writeRamRecordByte(record + TableHeader.NoMetamethod, 0xff);
 		this.freeStorage(record);
 		this.bindHash(record, 0, 0);
 		this.writeHeader(record, TableHeader.Array, 0);
@@ -784,7 +795,7 @@ export class TableRecords {
 			if (tag === ValueTag.Nil) continue;
 			const key = valueFromTag(memory.readRamRecordByte(node + HASH_NODE_KEY_TAG), memory.readRamRecordWord(node + HASH_NODE_KEY_WORD));
 			if (this.heap.mayClear(key) || this.heap.mayClear(valueFromTag(tag, memory.readRamRecordWord(node + HASH_NODE_VALUE_WORD))))
-				this.markHashNodeDead(record, node, key);
+				this.markHashNodeDead(node);
 		}
 	}
 	public next(record: number, rawAfter: Value, target: ValueWriteTarget, destination: number): void {

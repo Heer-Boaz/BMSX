@@ -272,7 +272,7 @@ DISPATCH_INTEGER_STORE(SETIK, KVALUE(OP_C))
 		if (!ARM_HANDOFF && valueIsTable(base)) { \
 			const TableRecord table(m_heap, valuePayload(base)); \
 			const Value own = table.getStringKey(key); \
-			if (!isNil(own) || !table.metatableAddress()) { \
+			if (!isNil(own) || !table.fastMetatable(MM_INDEX)) { \
 				SET_REGISTER_FAST(a, own); \
 				DISPATCH_NEXT(); \
 			} \
@@ -344,7 +344,7 @@ DISPATCH_LABEL(GETT) {
 		if ((!ARM_HANDOFF || !valueIsString(key)) && valueIsTable(tableValue)) {
 			const TableRecord table(m_heap, valuePayload(tableValue));
 			const Value own = valueIsString(key) ? table.getStringKey(asStringId(key)) : table.getHash(key);
-			if (!isNil(own) || !table.metatableAddress()) {
+			if (!isNil(own) || !table.fastMetatable(MM_INDEX)) {
 				SET_REGISTER_FAST(a, own);
 				DISPATCH_NEXT();
 			}

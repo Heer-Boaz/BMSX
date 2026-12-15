@@ -47,6 +47,26 @@ return key, value, next(t, key), next({}), (pcall(next, t, 'absent'))`, [1, 'a',
 local a, b = setmetatable({}, mt), setmetatable({}, mt)
 rawset(a, 'k', 1)
 return a.missing, rawget(a, 'missing'), rawget(a, 'k'), a == b, rawequal(a, b), rawset(a, 'j', 2) == a, (pcall(rawset, 1, 1, 1))`, ['meta', null, 1, true, false, true, false]],
+	['shared metatables see methods added after a miss and revived after deletion', `local mt, other = {}, {}
+local a, b = setmetatable({ 1, 2, 3 }, mt), setmetatable({}, mt)
+a[3] = nil
+for i = 1, 2 do
+	assert(a.missing == nil and a[3] == nil and #a == 2 and other ~= a)
+	a[3] = 4
+	assert(a[3] == 4)
+	a[3] = nil
+	mt.__index = { missing = i }
+	assert(b.missing == i)
+	rawset(mt, '__newindex', other)
+	a[3] = i
+	assert(other[3] == i and a[3] == nil)
+	mt.__len = function() return 7 end
+	assert(#b == 7 and rawlen(a) == 2)
+	mt.__eq = function() return true end
+	assert(other == b)
+	mt.__eq, mt.__len, mt.__newindex, mt.__index = nil, nil, nil, nil
+end
+return other[3]`, [2]],
 	['rawlen ignores __len', `local t = setmetatable({ 1, 2 }, { __len = function() return 9 end })
 return rawlen(t), rawlen('abc'), #t, (pcall(rawlen, 1)), (pcall(rawlen))`, [2, 3, 9, false, false]],
 	['setmetatable and getmetatable', `local mt = {}

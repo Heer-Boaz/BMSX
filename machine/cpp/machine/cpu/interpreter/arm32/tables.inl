@@ -114,9 +114,7 @@ R"(
 		.endif
 4:		tst r3, #255
 		bne .Larm_\name\()_place
-		ldr ip, [r11, #tab_meta]
-		cmp ip, #0
-		bne .Larm_done
+		check_method r11, r0, mm_index
 .Larm_\name\()_place:
 		add r10, r9, r10, lsl #3
 		.if \self
@@ -209,9 +207,7 @@ R"(
 		beq .Larm_done
 		.else
 		bne 3f
-		ldr r1, [r11, #tab_meta]
-		cmp r1, #0
-		bne .Larm_done
+		check_method r11, r1, mm_newindex
 3:
 		.endif
 		cmp r3, #tag_float

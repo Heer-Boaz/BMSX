@@ -11,7 +11,7 @@ import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import { DISCARD_CALL_RESULT, type CallFrame, SINGLE_CALL_RESULT } from '../frames/call_state';
 import type { StringId } from '../values/string_pool';
-import { TableRecords, TableHeader, type TableTemplate, TableLookupStatus, type TableLookupResult } from '../values/table';
+import { MM_LENGTH, TableRecords, TableHeader, type TableTemplate, TableLookupStatus, type TableLookupResult } from '../values/table';
 import { valueTable, valueNil, valueString, isNil } from '../values/value';
 import type { ValueSlots } from '../values/value_slots';
 import { finishConcatReturns } from './concat';
@@ -177,7 +177,7 @@ export function executeLength(cpu: CPU, frame: CallFrame, destination: number, s
 	switch (registers.getTag(source)) {
 		case ValueTag.Table: {
 			const record = registers.getPayload(source);
-			const method = cpu.gc.tables.metafield(record, LENGTH_KEY);
+			const method = cpu.gc.tables.metafield(record, LENGTH_KEY, MM_LENGTH);
 			if (!isNil(method)) {
 				const operand = valueTable(record);
 				if (invokeImplicit(cpu, frame, method, destination, SINGLE_CALL_RESULT, operand, operand)) finishConcatReturns(cpu);

@@ -13,7 +13,7 @@ namespace bmsx {
 
 void TableRecord::initialize(size_t array, size_t hash) {
 	const u32 kind = static_cast<u32>(ValueTag::Table) | (static_cast<u32>(m_heap->white()) << 8u)
-		| (1u << (8u * TABLE_NEW_INDEX_ABSENT_BYTE));
+		| (0xffu << (8u * TABLE_NOMM_OFFSET));
 	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Kind), kind, 0u);
 	writeHeader(TableHeader::Metatable, 0u);
 	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Array), array, hash);
@@ -31,9 +31,7 @@ TableRecord TableRecord::copyOwn() const {
 	const u8* ram = m_memory->ramData();
 	copy.copyIntoStorage(copy.arrayAddress(), ram + (arrayAddress() & RAM_RECORD_WORD_MASK), sizeof(Value) * array);
 	copy.copyIntoStorage(copy.hashAddress(), ram + (hashAddress() & RAM_RECORD_WORD_MASK), hashStorageBytes(hash));
-	const u32 absent = m_memory->readRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE);
-	const u32 kind = static_cast<u32>(ValueTag::Table) | (u32{m_heap->white()} << 8u)
-		| (absent << (8u * TABLE_NEW_INDEX_ABSENT_BYTE));
+	const u32 kind = static_cast<u32>(ValueTag::Table) | (u32{m_heap->white()} << 8u);
 	m_memory->writeRamRecordPair(target + static_cast<u32>(TableHeader::Kind), kind, 0u);
 	copy.writeHeader(TableHeader::Metatable, 0u);
 	m_memory->writeRamRecordPair(target + static_cast<u32>(TableHeader::Array), array, hash);
@@ -51,8 +49,7 @@ void TableRecord::copyIntoStorage(u32 address, const void* source, u32 bytes) {
 
 // The parts are image constants and the table is white: no barrier.
 void TableRecord::initializeFromTemplate(const TableTemplate& source) {
-	const u32 kind = static_cast<u32>(ValueTag::Table) | (static_cast<u32>(m_heap->white()) << 8u)
-		| (static_cast<u32>(source.newIndexAbsent) << (8u * TABLE_NEW_INDEX_ABSENT_BYTE));
+	const u32 kind = static_cast<u32>(ValueTag::Table) | (static_cast<u32>(m_heap->white()) << 8u);
 	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Kind), kind, 0u);
 	writeHeader(TableHeader::Metatable, 0u);
 	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Array), source.arraySize, source.hashSize);
@@ -356,14 +353,13 @@ void TableRecord::removeFromHash(const Value& key, int slot) {
 	if (existingIndex < 0) return;
 	const auto body = hashBody(hashSlots());
 	if (valueTag(body.nodes[existingIndex].value) != ValueTag::Nil)
-		markHashNodeDead(body.storage, existingIndex, key);
+		markHashNodeDead(body.storage, existingIndex);
 }
 
-void TableRecord::markHashNodeDead(u32 storage, u32 index, Value key) {
+void TableRecord::markHashNodeDead(u32 storage, u32 index) {
 	// Only the value tag retires the mapping. next can still use the key.
 	m_memory->writeRamRecordByte(storage + (index * HASH_NODE_BYTES) + static_cast<u32>(HashNodeField::ValueTag),
 		static_cast<u8>(ValueTag::Nil));
-	if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 1u);
 }
 
 Value TableRecord::get(const Value& rawKey) const {
@@ -388,13 +384,13 @@ Value TableRecord::getHash(const Value& key) const {
 
 bool TableRecord::tryAssignIdentity(Value key, Value value) {
 	const u32 count = hashSlots();
-	if (!count) return isNil(value) && newIndexMetatable() == 0u;
+	if (!count) return isNil(value) && fastMetatable(MM_NEW_INDEX) == 0u;
 	const auto body = hashBody(count);
 	const int slot = body.findNode(key, hashCanonicalTableKey(key) & (count - 1u));
-	if (slot < 0) return isNil(value) && newIndexMetatable() == 0u;
+	if (slot < 0) return isNil(value) && fastMetatable(MM_NEW_INDEX) == 0u;
 	const u32 n = body.storage + (u32(slot) * HASH_NODE_BYTES);
 	const bool absent = valueTag(body.nodes[slot].value) == ValueTag::Nil;
-	if (absent && newIndexMetatable()) return false;
+	if (absent && fastMetatable(MM_NEW_INDEX)) return false;
 	if (!isNil(value)) {
 		if (absent) m_heap->writeTableEntry(m_address, key, value);
 		else m_heap->writeTableValue(m_address, value);
@@ -436,7 +432,7 @@ Value* TableRecord::newKey(const HashBody& body, u32 home, Value key) {
 		node = growForNewKey(key);
 		if (node == HASH_STORE_DECLINED) return nullptr;
 	}
-	if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+	invalidateMetamethod(key);
 	// lj_gc_anybarriert. No collection occurs between NEWREF and HSTORE.
 	m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 	return node < 0 ? values(arrayCapacity()).data() + arraySlot(asInteger(key))
@@ -460,7 +456,7 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 	if (nodeIndex >= 0) {
 		u8* node = reinterpret_cast<u8*>(&body.nodes[nodeIndex]);
 		if (node[u32(HashNodeField::ValueTag)] == u8(ValueTag::Nil)) {
-			if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+			invalidateMetamethod(key);
 			m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 		}
 		overwriteNode(node, value);
@@ -517,14 +513,21 @@ size_t TableRecord::advanceStringProbe(StringId key, TableStringProbe& probe, si
 	return inspected;
 }
 
-Value TableRecord::metatableField(StringId key) const {
-	const u32 address = metatableAddress();
-	return address != 0u ? TableRecord(*m_heap, address).getStringKey(key) : valueNil();
+Value TableRecord::metatableField(StringId key, u8 bit) const {
+	const u32 meta = bit ? fastMetatable(bit) : metatableAddress();
+	if (!meta) return valueNil();
+	const TableRecord table(*m_heap, meta);
+	return bit ? table.cacheMetamethod(key, bit) : table.getStringKey(key);
 }
 
-u32 TableRecord::newIndexMetatable() const {
-	const u32 meta = metatableAddress();
-	return meta != 0u && m_memory->readRamRecordByte(meta + TABLE_NEW_INDEX_ABSENT_BYTE) == 1u ? 0u : meta;
+// lj_meta_cache: a miss is shared by all users of this metatable.
+Value TableRecord::cacheMetamethod(StringId key, u8 bit) const {
+	const Value method = getStringKey(key);
+	if (isNil(method)) {
+		const u32 flags = m_address + TABLE_NOMM_OFFSET;
+		m_memory->writeRamRecordByte(flags, m_memory->readRamRecordByte(flags) | bit);
+	}
+	return method;
 }
 
 // Limit metamethod dispatches, not hash probes. The last forwarded table
@@ -535,7 +538,7 @@ void TableRecord::resolveIndex(GcHeap& heap, Value receiver, Value key, TableLoo
 	if (valueIsTable(receiver)) {
 		const TableRecord table(heap, valuePayload(receiver));
 		const Value own = valueIsString(key) ? table.getStringKey(asStringId(key)) : table.get(key);
-		if (!isNil(own) || !table.metatableAddress()) {
+		if (!isNil(own) || !table.fastMetatable(MM_INDEX)) {
 			result = {own, -1, TableLookupStatus::Resolved, table.address()};
 			return;
 		}
@@ -553,7 +556,7 @@ void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLook
 		const u32 address = valuePayload(receiver);
 		Value method;
 		if (valueIsTable(receiver)) {
-			method = TableRecord(heap, address).metatableField(INDEX_KEY);
+			method = TableRecord(heap, address).metatableField(INDEX_KEY, MM_INDEX);
 			if (isNil(method)) {
 				result = {valueNil(), -1, TableLookupStatus::Resolved, address};
 				return;
@@ -597,12 +600,12 @@ void TableRecord::resolveAssignmentChain(GcHeap& heap, Value receiver, TableLook
 		}
 		const u32 address = valuePayload(receiver);
 		const TableRecord table(heap, address);
-		const u32 meta = table.newIndexMetatable();
+		const u32 meta = table.fastMetatable(MM_NEW_INDEX);
 		if ((!meta && depth < maxTagLoop) || lookup(table, slot)) {
 			result = {valueNil(), slot, TableLookupStatus::Store, address}; return;
 		}
 		if (depth == maxTagLoop) break;
-		const Value method = TableRecord(heap, meta).getStringKey(NEW_INDEX_KEY);
+		const Value method = TableRecord(heap, meta).cacheMetamethod(NEW_INDEX_KEY, MM_NEW_INDEX);
 		if (isNil(method)) { result = {valueNil(), slot, TableLookupStatus::Store, address}; return; }
 		if (valueTagIsFunction(valueTag(method))) {
 			result = {method, -1, TableLookupStatus::Invoke, address}; return;
@@ -672,7 +675,7 @@ void TableRecord::clear() {
 	bindHash(0, 0);
 	writeHeader(TableHeader::Array, 0);
 	writeHeader(TableHeader::ArrayStorage, 0u);
-	m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 1u);
+	m_memory->writeRamRecordByte(m_address + TABLE_NOMM_OFFSET, 0xffu);
 }
 
 bool TableRecord::loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value) {
@@ -705,7 +708,7 @@ void TableRecord::clearWeakEntries(u32 first, u32 end) {
 		const Value value = body.nodes[slot - array].value;
 		if (isNil(value)) continue;
 		const Value key = body.nodes[slot - array].key;
-		if (m_heap->mayClear(key) || m_heap->mayClear(value)) markHashNodeDead(body.storage, slot - array, key);
+		if (m_heap->mayClear(key) || m_heap->mayClear(value)) markHashNodeDead(body.storage, slot - array);
 	}
 }
 

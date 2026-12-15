@@ -22,7 +22,7 @@ import type { GlobalBank } from '../global_bank';
 import {
 	DispatchOp, arithmeticOperation, type PreparedCode, DISPATCH_CYCLES,
 } from '../image/execution_image';
-import { TableLookupStatus } from '../values/table';
+import { MM_INDEX, MM_EQUAL, TableLookupStatus } from '../values/table';
 import {
 	valueBuiltinFunction, valueString, isNil, valueInteger, valueIsNumber, compareNumbers, valuesEqual,
 	valueToInteger,
@@ -282,7 +282,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 						if (valueTag(base) === ValueTag.Table) {
 							const record = valuePayload(base);
 							const own = valueTag(key) === ValueTag.String ? tables.getStringKey(record, valuePayload(key)) : tables.getHash(record, key);
-							if (!isNil(own) || !tables.metatableAddress(record)) {
+							if (!isNil(own) || !tables.fastMetatable(record, MM_INDEX)) {
 								registers.set(a, own); break;
 							}
 						}
@@ -370,7 +370,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					if (operation === OpCode.EQ) {
 						ok = valuesEqual(left, right);
 						if (!ok && valueTag(left) === ValueTag.Table && valueTag(right) === ValueTag.Table
-							&& (cpu.gc.tables.metatableAddress(valuePayload(left)) || cpu.gc.tables.metatableAddress(valuePayload(right)))) {
+							&& (cpu.gc.tables.fastMetatable(valuePayload(left), MM_EQUAL) || cpu.gc.tables.fastMetatable(valuePayload(right), MM_EQUAL))) {
 							publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 							executeDeferredComparison(cpu, frame, operation, expected, left, right); return;
 						}
@@ -397,7 +397,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					const tables = cpu.gc.tables, result = tables.lookup;
 					if (valueTag(base) === ValueTag.Table) {
 						const record = valuePayload(base), own = tables.getStringKey(record, key);
-						if (!isNil(own) || !tables.metatableAddress(record)) {
+						if (!isNil(own) || !tables.fastMetatable(record, MM_INDEX)) {
 							registers.set(a, own); break;
 						}
 					}

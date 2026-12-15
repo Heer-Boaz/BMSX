@@ -42,7 +42,16 @@ R"(
 		beq 1f
 		cmp r1, #tag_table
 		cmpeq r3, #tag_table
-		beq .Larm_done
+		bne 2f
+		// Lua 5.5 can take __eq from either operand.
+		ldr ip, [r8, #run_ram]
+		ubfx r1, r0, #2, #20
+		ubfx r3, r2, #2, #20
+		add r1, ip, r1, lsl #2
+		add r3, ip, r3, lsl #2
+		check_method r1, r1, mm_equal
+		check_method r3, r3, mm_equal
+		cmp r0, r2
 		b 2f
 1:		cmp r1, r3
 		.else
