@@ -210,6 +210,11 @@ local advance<const> = function(match, player, tick)
 	local run
 	if player.has_ball then
 		player.pursuing=false
+		-- 2F7E8: a human team keeps formation until the stick transfers.
+		if match.teams[player.side].count>0 then
+			formation(match,player)
+			return
+		end
 		if attack.decide(match, player, tick) then return end
 		run = attack.start_carry(match, player, tick)
 	elseif not defending then

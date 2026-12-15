@@ -5,13 +5,13 @@ local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX'}
 return {kind='integration',tests={
 	french_kickoff_after_an_american_goal=function(t)
 		start(t,true)
-		-- Score in live play. A keeper is allowed to stop the first attempt;
-		-- it is the ensuing goal and French restart that this scenario tests.
+		-- Carry into the box rather than relying on an early long shot.
+		local finish<const> = {cut_in=0,shoot_from=0x1200,target_y=3000}
 		t:wait_until('live kickoff',function() return tournament.current:has_tag('live_play') end,600)
 		local keys=0
 		while tournament.current.score.goals[0]==0 do
 			assert(not tournament.current.result,'regulation ended before P1 scored')
-			local next<const> = driver.play(tournament.current,driver.early_shot)
+			local next<const> = driver.play(tournament.current,finish)
 			for i=1,5 do
 				local bit<const> = 1<<(i-1)
 				if (keys~next)&bit~=0 then

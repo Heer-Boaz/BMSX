@@ -279,7 +279,12 @@ end
 local strips<const> = require('content/goalkeeper_actions')
 local states<const> = function()
 	local committed<const> = {
-		set={entering_state=prepare_jump,update=hold_set},
+		set={entering_state=prepare_jump,update=function(self)
+			-- 11CEC: check after each set pose, before the first flight step.
+			contact(self.scene.members.match,self,false)
+			if self.has_ball then return '/service/collect' end
+			return hold_set(self)
+		end},
 		airborne={entering_state=take_off,update=airborne},
 	}
 	for _,name in ipairs({'upright','reaching','low_dive','high_dive'}) do

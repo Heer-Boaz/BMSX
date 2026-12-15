@@ -30,7 +30,8 @@ local shot<const> = function(match, striker, tick, heading, first_touch_bonus)
 	local incoming<const> = striker.target
 	local turn<const> = (incoming - heading) & 65535
 	striker.facing, striker.target = incoming, heading
-	if striker.held_ticks == 0 and (tick & 7) <= first_touch_bonus + striker.conceded + match.round then
+	-- 2FB86 reads the high byte of the field clock, unlike 2FB10.
+	if striker.held_ticks == 0 and ((tick >> 8) & 7) <= first_touch_bonus + striker.conceded + match.round then
 		local history<const> = match.history & 3
 		aerial.begin(match, striker, tick, incoming, (history == 0 or history == 3) and (match.ball.z >> 16) >= 24)
 	elseif ((turn & 0xff00) | ((turn + 32) & 255)) > 64 then
@@ -138,17 +139,27 @@ local attack_heading<const> = function(player, heading)
 	return heading
 end
 
--- 2f964 / 2ec14, first-round carrier. The nearest opponent influences
--- the chosen direction via the ROM's signed octant adjustment.
+-- 2F964 / 2EC14: the first defender selects a row, the second a column.
+-- Until round three (or outside pressure range) use the opposite octant.
 local start_carry<const> = function(match, player, tick)
 	player.last_receiver = -1
 	local receiver<const> = player.receiver
 	local heading = (receiver and receiver.distance <= 0xe00 and player.role > 3) and (receiver.bearing + 16) & 0xe0 or (player.side == 0 and 0 or 128)
-	local opponent<const> = match.ranks[1 - player.side][1]
-	if opponent and opponent.duel.current_id ~= 'victim' and opponent.distance <= 0x600 + 8 * (match.difficulty + player.conceded) then
+	local defenders<const> = match.ranks[1 - player.side]
+	local opponent<const> = defenders[1]
+	local reach<const> = 0x600 + 8 * (match.difficulty + player.conceded)
+	if opponent and opponent.duel.current_id ~= 'victim' and opponent.distance <= reach then
 		local sector<const> = (((opponent.bearing + 16) & 0xe0) - heading) & 255
-		local steer = s16(evade[(sector >> 2) + 4])
-		if steer < 0 then steer = (match.rng & 1) ~= 0 and 64 or 192 end
+		local column = 4
+		if match.round >= 3 then
+			local second<const> = defenders[2]
+			if second and second.distance <= reach then
+				column = ((second.bearing + 16 - heading) & 255) >> 5
+			end
+		end
+		local steer = s16(evade[(sector >> 2) + column])
+		-- 2EC80: BTST on the high byte of the existing random word.
+		if steer < 0 then steer = (match.rng & 0x100) ~= 0 and 64 or 192 end
 		heading = (heading + steer) & 255
 	end
 	player.target = attack_heading(player, (heading + 128) & 255)

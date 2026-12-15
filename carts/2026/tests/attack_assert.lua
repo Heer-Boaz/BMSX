@@ -55,7 +55,7 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hb==f[8],'attack: ball '..hb)
 	assert(hp==poses,'attacking composites '..hp)
 end
-return {kind='unit',phase_cycles={french_attack_before_and_after_goal=550368000},tests={
+return {kind='unit',phase_cycles={french_attack_before_and_after_goal=550368000,loose_recovery_and_french_rebounds=635040000},tests={
 	-- CF10 -> A66A / A69E: a physical A + left in open play, then
 	-- observe the four composite bases and the first free actor tick.
 	human_shot_releases_actor=function()
@@ -71,6 +71,46 @@ return {kind='unit',phase_cycles={french_attack_before_and_after_goal=550368000}
 			assert(kicker:resume_action()==(tick~=24),'shot recovery at '..tick)
 		end
 		assert(kicker.action==0)
+	end,
+	-- World 2.2O: hold up for sixty turns, then leave the stick neutral.
+	-- The first recovery is a stationary ball, not a received pass.
+	loose_recovery_and_french_rebounds=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		local player<const>,ball<const> = m.players[9],m.ball
+		for i=0x94e,3914 do match.advance(m,i>=0xa65 and i<0xaa1 and 1 or 0) end
+		assert(player.has_ball,'USA recovers the loose ball')
+		local x<const> = player.x
+		match.advance(m,0)
+		assert(player.x>x,'receiver keeps his formation step before control transfers')
+		for i=3916,4087 do match.advance(m,0) end
+		assert(player.has_ball and ball.speed==0,'neutral stick holds the ball until France closes')
+		match.advance(m,0)
+		assert(m.players[16].has_ball,'France wins the challenge')
+		for i=4089,4732 do match.advance(m,0) end
+		assert(m.players[11].has_ball,'USA keeper collects the attack')
+		for i=4733,4761 do match.advance(m,0) end
+		assert(not m.players[11].has_ball and ball.speed==40 and ball.heading==128,'keeper clears upfield')
+		for i=4762,6092 do match.advance(m,0) end
+		assert(m.score.goals[1]==1 and m.players[1].has_ball,'USA restarts after the first goal')
+		for i=6093,6361 do match.advance(m,0) end
+		assert(player.has_ball,'USA cuts off the French dribble')
+		for i=6362,6953 do match.advance(m,0) end
+		assert(ball.speed==31 and ball.heading==97,'keeper deflects the first shot')
+		for i=6954,7175 do match.advance(m,0) end
+		assert(ball.speed==27 and ball.heading==141,'keeper reaches the second shot')
+		for i=7176,7218 do match.advance(m,0) end
+		assert(ball.speed==63 and ball.heading==15,'French forward turns and shoots on the rebound')
+		for i=7219,7247 do match.advance(m,0) end
+		assert(m.score.goals[1]==2 and ball.speed==15 and ball.heading==143,'side net softens the rebound')
+		for i=7248,7877 do match.advance(m,0) end
+		assert(m.players[1].has_ball,'USA kicks off after the second goal')
+		for i=7878,8409 do match.advance(m,0) end
+		assert(ball.speed==63 and ball.heading==8,'French forward finishes the twisting volley')
+		for i=8410,9324 do match.advance(m,0) end
+		assert(m.players[1].has_ball and m.score.goals[1]==3,'USA restarts after the volley')
+		for i=9325,11497 do match.advance(m,0) end
+		assert(m.result and m.score.goals[0]==0 and m.score.goals[1]==3,'France wins 3-0 at full time')
 	end,
 	french_attack_before_and_after_goal=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)

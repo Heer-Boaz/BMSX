@@ -100,11 +100,9 @@ function goal_net:advance(ball)
 	if depth <= goal_line then self.inside = false end
 	if not self.inside then return self:continue_impact(ball) end
 
-	-- 7dd6..7eb4: only a crossing from inside reflects the ball. A rear
-	-- hit samples the incoming speed before any simultaneous side hit.
+	-- 7E8C / 7EB0 halve the speed before the net task samples it at 2C798.
 	local y<const>, z<const> = ball.y // 65536, ball.z // 65536
 	local hit<const> = depth >= rear and ball.flags & flags.in_net == 0
-	if hit then strike(self, ball, cues.net_impact) end
 	-- Both clamps return the ball inside the mesh, so each plane can
 	-- be crossed again next turn. Keep the fractional position intact.
 	if y < near_post or y >= far_post then
@@ -115,7 +113,12 @@ function goal_net:advance(ball)
 		ball.z = (roof << 16) | (ball.z & 65535)
 		ball.vz, ball.speed = (-ball.vz) // 2, ball.speed >> 1
 	end
-	if hit then rebound(self, ball) else self:continue_impact(ball) end
+	if hit then
+		strike(self, ball, cues.net_impact)
+		rebound(self, ball)
+	else
+		self:continue_impact(ball)
+	end
 end
 
 return goal_net

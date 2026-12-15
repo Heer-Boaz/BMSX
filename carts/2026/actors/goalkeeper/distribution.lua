@@ -135,13 +135,14 @@ local poll<const> = function(self)
 end
 
 local wait_for_input<const> = function(self)
-	local choice<const> = poll(self)
-	if choice then return choice end
+	-- 126F6 precedes 12706 even if this poll releases the ball.
 	if self.idle_left==0 then
 		self.idle_frame=(self.idle_frame&3)+1
 		local roll<const> = rng(self.scene.members.match)&7
 		self.idle_left=5+(roll==0 and 14 or roll)
 	end
+	local choice<const> = poll(self)
+	if choice then return choice end
 	local body<const> = self.base+self.idle_frame
 	show_pair(self,body,body+5,1)
 	self.idle_left=self.idle_left-1
@@ -252,7 +253,8 @@ end
 
 local states<const> = function()
 	return {
-		receipt={update=collect},
+		receipt={update=function() return '/service/collect' end},
+		collect={entering_state=collect},
 		restart_in_hand={update=function() return '/service/turn' end},
 		high_slide={tags={'high_catch'},entering_state=high_slide,update=high_slide},
 		high_hold={

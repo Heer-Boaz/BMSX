@@ -43,14 +43,15 @@ local backup<const> = function(order,player,ball)
 end
 
 -- be94 / 76e0 test the sign of the FIELD record, not "currently in a
--- pose": a sliding opponent is still positive, a paired or airborne one is not.
+-- pose": slides and aerial shots remain positive. Bit 13 prevents a
+-- second ball touch (8216), not marking or close contact.
 local committed<const> = function(footballer)
 	local state<const> = footballer.duel.current_id
 	return state ~= 'ready' and state ~= 'challenge'
 end
 
 local available<const> = function(v)
-	return not v.sent_off and not committed(v) and not v.assignment and v.footwork.current_id~='aerial'
+	return not v.sent_off and not committed(v) and not v.assignment
 end
 
 -- 76ca scans the ten positive opponents in slot order. No keeper or ball

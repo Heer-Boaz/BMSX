@@ -12,7 +12,6 @@ local finale<const> = require('actors/celebration/finale')
 local complete<const> = function(player)
 	local group<const> = player.scene.members.match.restart
 	if not player.is_goalkeeper and player.attack.active_frame_work then player.state_machines:dispatch('abandon_attack') end
-	if not player.is_goalkeeper then player.state_machines:dispatch('leave_position') end
 	player.z, player.draw_z = 0, 0
 	player.place, player.pursuing, player.gait, player.side_gait = 0, false, 0, 0
 	player.boost, player.new_turn, player.held_ticks, player.has_ball = 0, true, 0, false

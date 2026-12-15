@@ -27,10 +27,18 @@ local begin<const> = function(match, _, tick)
 	return '/pending'
 end
 
--- The scorer gets the next field turn after completing the kick. Own
--- goals start on the last net turn and have no scoring action to finish.
+-- 17080..170BE waits for a committed contact or restart, not for
+-- the follow-through of a shot. The scorer acts on the next field turn.
 local await_scorer<const> = function(match)
-	if not match.restart.scorer_busy then return '/pending/launch' end
+	local scorer<const> = match.owner
+	if scorer.is_goalkeeper then
+		if scorer:has_tag('taking_goal_kick') then return end
+	elseif scorer.assignment or relations.committed(scorer) then
+		return
+	else
+		scorer.state_machines:dispatch('interrupted')
+	end
+	return '/pending/launch'
 end
 
 local await_cast<const> = function(match)
@@ -98,6 +106,7 @@ local resume<const> = function(match)
 	for i=1,22 do
 		local player<const> = match.players[i]
 		if not player.is_goalkeeper then
+			player.state_machines:dispatch('leave_position')
 			player:reset_turn()
 		end
 	end
