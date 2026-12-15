@@ -4,7 +4,7 @@
 |.macro ffunc, name, args
 |=>FF_..name:
 |  cmp CARG4, #(args+1)
-|  blo ->done
+|  blo ->fff_fallback
 |  ldrd CARG1, [RC, #8]
 |.if args == 2
 |  ldrd CARG3, [RC, #16]
@@ -24,6 +24,18 @@
 |  b ->length
 |
 |.include fast_tables.dasc
+|
+|=>FF_CoroutineRunning:
+|  ldr CARG1, [LREG, #run_threadAddress]
+|  ldr RB, [LREG, #run_rootThread]
+|  mov CARG2, #tag_thread
+|  mov CARG3, #0
+|  cmp CARG1, RB
+|  moveq CARG4, #tag_true
+|  movne CARG4, #tag_false
+|  mov RC, #cost_ff_CoroutineRunning
+|  b ->respair
+|
 |// fff_res: RB = destination, RA = source, CARG4 = produced,
 |// CARG3 = wanted. Only an open byte range can grow the frame.
 |.macro ff_results, bytes
@@ -35,7 +47,7 @@
 |.if bytes
 |  ldr CARG2, [LREG, #run_capacity]
 |  cmp CARG1, CARG2
-|  bhi ->done
+|  bhi ->fff_fallback
 |.endif
 |  ldr CARG2, [LREG, #run_threadRecord]
 |  str CARG1, [CARG2, #thread_multres]
@@ -63,17 +75,17 @@
 |// lib_base.c select: a numeric index returns the tail of BASE.
 |=>FF_Select:
 |  cmp CARG4, #2
-|  blo ->done
+|  blo ->fff_fallback
 |  ldrd CARG1, [RC, #8]
 |  cmp CARG2, #tag_string
 |  beq >3
 |  cmp CARG2, #tag_int
-|  bne ->done
+|  bne ->fff_fallback
 |  sub CARG4, CARG4, #1
 |  cmp CARG1, #0
 |  addlt CARG1, CARG1, CARG4
 |  cmp CARG1, #1
-|  blt ->done
+|  blt ->fff_fallback
 |  cmp CARG1, CARG4
 |  movhi CARG1, CARG4
 |  sub CARG4, CARG4, CARG1
@@ -86,10 +98,10 @@
 |  string_record CARG1, RB
 |  ldr CARG1, [RB, #string_length]
 |  cmp CARG1, #0
-|  beq ->done
+|  beq ->fff_fallback
 |  ldrb CARG1, [RB, #string_data]
 |  cmp CARG1, #35
-|  bne ->done
+|  bne ->fff_fallback
 |  sub CARG1, CARG4, #2
 |  mov CARG2, #tag_int
 |  mov RC, #cost_ff_Select
@@ -98,11 +110,11 @@
 |// ff_string_char: GC may relocate BASE inside lj_str_new.
 |=>FF_StringChar:
 |  cmp CARG4, #2
-|  bne ->done
+|  bne ->fff_fallback
 |  ldrd CARG12, [RC, #8]
 |  cmp CARG2, #tag_int
 |  bicseq CARG4, CARG1, #255
-|  bne ->done
+|  bne ->fff_fallback
 |  str CARG1, [sp]
 |  mov CARG2, sp
 |  mov CARG3, #1
@@ -127,10 +139,10 @@
 |=>FF_StringSub:
 |  cmp CARG4, #3
 |.endif
-|  blo ->done
+|  blo ->fff_fallback
 |  ldrd CARG12, [RC, #8]
 |  cmp CARG2, #tag_string
-|  bne ->done
+|  bne ->fff_fallback
 |  string_record CARG1, RB
 |.if byte
 |  mov CARG3, #1
@@ -143,7 +155,7 @@
 |  beq >1
 |.endif
 |  cmp CARG2, #tag_int
-|  bne ->done
+|  bne ->fff_fallback
 |  ldr CARG3, [RC, #16]
 |.if byte
 |1:
@@ -157,7 +169,7 @@
 |  cmp CARG2, #0
 |  beq >2
 |  cmp CARG2, #tag_int
-|  bne ->done
+|  bne ->fff_fallback
 |  ldr CARG1, [RC, #24]
 |2:
 |  ldr CARG2, [RB, #string_length]
@@ -210,8 +222,12 @@
 |  cmp RB, #1
 |  beq ->ff_return
 |  bhi >1
-|  ldr RB, [LREG, #run_threadRecord]
+|// An open pair can extend past the supplied arguments (running()).
+|  ldr RB, [LREG, #run_capacity]
 |  add RA, RA, #2
+|  cmp RA, RB
+|  bhi ->fff_fallback
+|  ldr RB, [LREG, #run_threadRecord]
 |  str RA, [RB, #thread_multres]
 |  sub RA, RA, #2
 |  mov RB, #3
@@ -247,7 +263,7 @@
 |.if HAS_FPU
 |  numeric_compare
 |.else
-|  b ->done
+|  b ->fff_fallback
 |.endif
 |3:
 |  mov CARG1, #0
@@ -260,13 +276,13 @@
 |  beq ->restv
 |.if HAS_FPU
 |  cmp CARG2, #tag_float
-|  bne ->done
+|  bne ->fff_fallback
 |  exact_integer CARG1
 |  bne ->resnil
 |  mov CARG2, #tag_int
 |  b ->restv
 |.else
-|  b ->done
+|  b ->fff_fallback
 |.endif
 |  ffunc NumberType, 1
 |  cmp CARG2, #tag_int
@@ -283,7 +299,7 @@
 |.macro string_result, name
 |  ffunc name, 1
 |  cmp CARG2, #tag_string
-|  bne ->done
+|  bne ->fff_fallback
 |  b ->restv
 |.endmacro
 |  string_result CheckString
@@ -362,7 +378,7 @@
 |  ldr RB, [LREG, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
 |  subs CARG4, CARG4, RA
-|  ble ->done
+|  movle CARG4, #1
 |1:
 |  ldr RB, [LREG, #run_capacity]
 |  sub RB, RB, RA
@@ -370,6 +386,28 @@
 |  cmp RB, CARG4
 |  add RB, RB, #1
 |  cmphs RB, CARG3
-|  blo ->done
+|  blo ->fff_runtime
 |  add RB, DISPATCH, #(4*FF_BASE)
 |  ldr pc, [RB, CARG1, lsl #2]
+|
+|// vm_arm.dasc fff_fallback. The handler may have used its argument
+|// registers as temporaries, but INS still holds the effective CALL,
+|// including the inserted receiver of a __call.
+|->fff_fallback:
+|  ubfx RA, INS, #8, #7
+|  ldr CARG1, [BASE, RA, lsl #3]
+|  lsrs CARG4, INS, #24
+|  bne ->fff_runtime
+|  ldr RB, [LREG, #run_threadRecord]
+|  ldr CARG4, [RB, #thread_multres]
+|  subs CARG4, CARG4, RA
+|  movle CARG4, #1
+|->fff_runtime:
+|  sub BUDGET, BUDGET, #cost_CALL
+|  mov CARG3, CARG1
+|  mov CARG2, INS
+|  sub CARG4, CARG4, #1
+|  ldr CARG1, [LREG, #run_cpu]
+|  save_vm
+|  bl extern call_builtin
+|  b ->vm_leave

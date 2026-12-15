@@ -365,7 +365,8 @@ private:
 	void finishConcatReturns();
 	bool concatOperands(ValueSpan& registers, int dest, int base, int end, Value left, Value right);
 	static bool executeConcat(CPU& cpu, ValueSpan& registers, u32 word);
-	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
+	bool executeCall(CallFrame& frame, u32 word, int supplied);
+	static void executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount);
 	bool executeReturn(CallFrame& frame, int first, int produced);
 	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume);
 	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32& resume);

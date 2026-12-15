@@ -182,13 +182,12 @@ void Thread::closeUpvaluesAbove(u32 base) {
 		// The lowest frame above that base: its window and everything above it.
 		u32 first = 0u;
 		if (this->base()) for (FrameCursor frame = ThreadRecord::runningFrame(heap.memory, address); frame.base > base; frame.toCaller()) first = frame.base;
-		closeOpenPrefix(head, first);
+		closeOpenPrefix(heap, address, head, stack.slotAddress() + first * sizeof(Value));
 	}
 }
 
-void Thread::closeOpenPrefix(u32 head, u32 firstSlot) {
+void Thread::closeOpenPrefix(GcHeap& heap, u32 address, u32 head, u32 level) {
 	auto& memory = heap.memory;
-	const u32 level = stack.slotAddress() + firstSlot * sizeof(Value);
 	u32 cell = head;
 	do {
 		if (memory.readRamRecordWord(cell + UPVALUE_REF) < level) break;

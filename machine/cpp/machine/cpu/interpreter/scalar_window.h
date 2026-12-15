@@ -19,6 +19,8 @@ struct CPU::ScalarWindow {
 	GcHeap* heap;
 	StringPool* strings;
 	u8* threadRecord;
+	u32 threadAddress;
+	u32 rootThread;
 	u8* ram;
 	u32 ramEnd;
 	u32 gcControl;

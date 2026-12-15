@@ -351,6 +351,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// Rebind storage after helpers: a stack or global bank may have moved,
 	// the active image changed or rewind history started a new epoch.
 	window.cpu = this;
+	window.threadAddress = thread.address;
+	window.rootThread = m_rootView.address;
 	window.heap = &m_heap;
 	window.strings = &m_stringPool;
 	window.ram = m_memory.ramData();

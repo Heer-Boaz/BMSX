@@ -44,7 +44,7 @@
 		} \
 	} \
 	PUBLISH_SCALAR_FRONTIER(); \
-	if (executeCall(FRAME, OP_A, decodeValueCount(b, -1), decodeValueCount(OP_C, -1))) DISPATCH_REBIND_FRAME(); \
+	if (executeCall(FRAME, word, decodeValueCount(b, -1))) DISPATCH_REBIND_FRAME(); \
 	DISPATCH_CONTINUE(); \
 } while (0)
 #define DISPATCH_ARITHMETIC_SLOW(operation, destination, left, right) do { \
