@@ -428,4 +428,4 @@
 |  ldr CARG1, [LREG, #run_cpu]
 |  save_vm
 |  bl extern call_builtin
-|  b ->vm_leave
+|  b ->vm_resume

@@ -27,7 +27,7 @@ does not establish that the same code runs.
 | `vmeta_comp`, `vmeta_equal`, `vmeta_arith_vn/nv/vv`, `vmeta_len`, `lj_meta.c` | `control.dasc`, `scalar.dasc`, `comparison.inl`, `table_ops.cpp` | Pass the original operands. Comparisons return false, true or a transfer. BLua32 skips an instruction instead of decoding a paired branch. Unlike LuaJIT, C++ installs the detached implicit call in `invokeImplicit`; `vm_resume` dispatches the installed frame. |
 | `cont_dispatch` (532), `cont_ra`, `cont_nop`, `cont_condt/f` | `calls.dasc:cont_dispatch` | Restore the caller from the real link, supply nil for zero results, store, discard or branch on the first result. BLua32 saves a guest receiver and interrupted MULTRES, not a host continuation pointer. |
 | `lj_gc.c:lj_gc_step_fixtop`, `SAVE_PC` | `vm_arm.dasc:save_vm`, `dispatch.cpp:fixArmStack`, `gc_heap.cpp:step` | Save PC and BASE before allocating. Publish the live guest frame at collection or fault. Guest stack relocation and C++ exception unwind differ from LuaJIT's C frame. |
-| `fff_restv`, `fff_res1`, `fff_res` (1459), `fff_fallback` (1961) | `fast_functions.dasc`, `buildvm.c`, `calls.inl:executeBuiltin` | Direct builtin dispatch, shared adjustment and entry into the runtime. BLua32 borrows caller slots. `FF_CoroutineRunning` is a BMSX addition: LuaJIT implements it in C (`lib_base.c:584`). |
+| `fff_restv`, `fff_res1`, `fff_res` (1459), `fff_fallback` (1961) | `fast_functions.dasc`, `buildvm.c`, `calls.inl:executeBuiltin` | Direct builtin dispatch, shared adjustment and return from the runtime to the live ARM VM. BLua32 borrows caller slots. C++ places fallback results or installs a new frame rather than returning a retry code. `FF_CoroutineRunning` is a BMSX addition: LuaJIT implements it in C (`lib_base.c:584`). |
 | `ff_tostring` (1106), `lj_strfmt.c:lj_strfmt_number` | `fast_functions.dasc:ff_tostring`, `values/value.cpp:internNumber` | Return strings unchanged, format and intern numbers through a collecting extern. The native formatter writes BLua32 int32/binary32 text. The BIOS owns the public tostring function and method call. |
 | `coroutine_resume_wrap` (1251, loop 5), `coroutine_yield` (1364), `vm_resume` (420), `vm_returnc` (272) | `coroutine.dasc`, `calls.dasc:BC_RET`, `dispatch.cpp:ScalarWindow::switchThread` | First entry, suspended resume, yield and the bottom-frame RET share the indexed pair-copy loop. Save the receiver, switch stacks, prepend success on yield or RET, adjust results and dispatch the resumed PC. Unlike LuaJIT, BLua32 stores the resumer in guest RAM, not in nested host C frames: a snapshot may separate resume and yield. The runtime owns the initial detached frame, physical stacks, exception/closing boundaries and rewind. |
 
@@ -41,11 +41,18 @@ does not establish that the same code runs.
   There is no separate `coroutine_wrap_aux` builtin in BLua32. The BIOS
   wrapper in `machine/bios/coroutine.lua` closes a failed thread before
   propagating its error.
-- Review runtime exits in `calls.dasc`, `iteration.dasc`, `tables.dasc`
-  and `fast_functions.dasc` against their individual upstream handlers.
-  An assembly dispatch label is not evidence that the whole operation
-  stayed in assembly. The guest bus, COP0, interrupt and debugger operations
-  have no LuaJIT opcode counterpart.
+- In the generated A32 dispatch table, the only ordinary bytecodes whose
+  initial address is `done` are STWORDS, MFC0, MTC0, RFE and HALT.
+  These are BMSX bus and processor-control operations. This is **entry**
+  coverage only. In particular CALL, RET and vmeta_call still exit on
+  unprepared code, some protected transitions or insufficient result space.
+- The builtin row is not LuaJIT's library surface. For instance LuaJIT's
+  `assert`, `pairs`, `ipairs`, `tonumber` and `math_min/max` fast functions
+  have no corresponding native entry in BLua32. Inspect `machine/bios/base.lua`
+  and `machine/bios/math.lua` when comparing those programs. Being in the
+  BIOS does **not** by itself justify additional instructions.
+- LuaJIT's BC_CALLT/BC_CALLMT reuse a frame. BLua32 does not have those
+  bytecodes. An open CALL followed by RET is not an equivalent port.
 - This is the interpreter, not LuaJIT trace recording, JIT compilation or FFI.
 
 ## Acceptance after the port

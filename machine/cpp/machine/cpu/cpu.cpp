@@ -273,6 +273,10 @@ CallFrame* CPU::pushLatchedEntry(u32 flags) {
 
 void CPU::setGlobalByKey(StringId key, const Value& value) {
 	const u32 slot = m_globalBank.registerName(key, value);
+#ifdef BMSX_ARM32_DISPATCH
+	// A new name can relocate the bank while the ARM caller is live.
+	if (m_armWindow) m_armWindow->globals = m_globalBank.values().slots();
+#endif
 	m_globalBank.writeSlot(slot, value);
 }
 
