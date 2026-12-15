@@ -11,6 +11,13 @@ local credits_font<const> = require('content/selection').credits
 
 local credit_panel<const> = function(batch,x,match,tick)
 	images.panel(batch,rom.image_hud_vacant_addr,x,16,48,32,0)
+	-- The second offer clears both WAIT rows. The FIX task writes
+	-- again only on its next CREDIT or INSERT COIN strobe.
+	local f<const> = match.result
+	if match.shootout and match.shootout.finished and f.director.current_id=='offer' and f.age>0 then
+		local phase<const> = tick&127
+		if match.credits==0 and f.age<=(phase>=30 and phase-30 or phase) then return end
+	end
 	-- 1e38e: the World cabinet alternates CREDIT and INSERT COIN
 	-- on its free-running 128-tick clock. A coin offers PUSH START.
 	-- 1e4d4: while the penalty pair owns the field, even an empty
@@ -62,6 +69,8 @@ local draw<const> = function(batch,match,tint)
 			images.panel(batch,home,x,16,48,16,0)
 			images.panel(batch,away,x,32,48,16,0)
 			images.panel(batch,hud.cursor[(tick//3)&1],x,16+station.choice*16,48,16,0)
+		elseif pad.actor and f and f.director.current_id=='offer' and f.age>0 and f.portrait<0 then
+			images.panel(batch,rom.image_hud_vacant_addr,x,16,48,32,0)
 		elseif not pad.actor or f and (f.director.current_id=='offer' and f.watch_on or f.director.current_id=='refused')
 			and f.paid&(1<<port)==0 then credit_panel(batch,x,match,tick)
 		else

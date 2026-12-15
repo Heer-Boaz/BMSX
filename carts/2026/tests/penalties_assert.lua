@@ -161,6 +161,11 @@ local route<const> = function(played,wrong_way)
 		if m.result.director.current_id==wanted then
 			assert(tick==(played and 0x3b95 or 0x3c4a))
 			assert(p.kicks==#expected and m.score.goals[0]==1 and m.score.goals[1]==1 and m.credits==0)
+			if not played then
+				assert(m.result.age==0 and m.result.portrait<0)
+				for i=1,32 do match.advance(m,0) end
+				assert(m.result.age==32 and m.result.portrait==0 and m.result.watch_on)
+			end
 			return
 		end
 	end

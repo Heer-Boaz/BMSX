@@ -30,7 +30,10 @@ local watch_route<const> = function(skip)
 		if skip and t>=0x29ef and t<=0x2a53 and ((t-0x29ef)&3)<2 then keys=16 end
 		match.advance(m,keys)
 		if t==0x28f3 then assert(m.score.caption==6 and m.score.slide==320) end
-		if t==0x296e then assert(f.director.current_id=='offer' and not f.watch_on) end
+		if t==0x296e then assert(f.director.current_id=='offer' and not f.watch_on and f.age==0) end
+		if t==0x298d then assert(f.age==31 and f.portrait<0) end
+		if t==0x298e then assert(f.age==32 and f.portrait==0 and f.watch_on) end
+		if t==0x2997 then assert(f.age==41 and f.portrait==0) end
 		if t>=0x2990 and t<=last then
 			h=(h~t)*16777619;h=(h~(f.watch//100))*16777619;n=n+1
 		end

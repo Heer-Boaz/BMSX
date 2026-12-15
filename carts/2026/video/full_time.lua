@@ -1,4 +1,5 @@
 local rom<const> = require('bmsx/assets')
+local list<const> = require('cartlib/gx/command_list')
 local images<const> = require('video/illustrations')
 local portraits<const> = require('content/portraits')
 local captions<const> = require('content/announcements').captions
@@ -21,9 +22,13 @@ local hundredths<const> = {
 	rom.image_watch_hundredths_6_addr, rom.image_watch_hundredths_7_addr, rom.image_watch_hundredths_8_addr,
 	rom.image_watch_hundredths_9_addr,
 }
-local clock<const> = function(batch,watch)
-	local sec<const>,cent<const> = watch//10000,(watch//100)%100
+local clock<const> = function(batch,offer)
+	-- e670 / e6c4: the bezel precedes the first counter digits by one turn.
+	if offer.age==32 then return end
 	images.panel(batch,rom.image_continue_watch_addr,128,152,64,64,0)
+	if offer.age==33 then return end
+	local watch<const> = offer.watch
+	local sec<const>,cent<const> = watch//10000,(watch//100)%100
 	if sec>=10 then images.panel(batch,tens[sec//10],144,176,8,16,0) end
 	images.panel(batch,seconds[sec%10],152,176,8,16,0)
 	images.panel(batch,tenths[cent//10],160,176,8,16,0)
@@ -40,13 +45,35 @@ local label<const> = function(batch,index,scale,pivot)
 	images.panel(batch,choices[index],left,y,164+(48*scale)//256-left,pivot+((top+16)*scale)//256-y,0)
 end
 
+-- 22a42: four FIX outlines enter four turns apart. At the outer
+-- boundary they merge into a single stationary outline.
+local approach<const> = function(batch,age)
+	if batch.word_count+48>batch.word_capacity then list.submit(batch) end
+	for delay=0,12,4 do
+		local r<const> = 2*(age+1-delay)
+		if r<=0 then break end
+		if delay==0 or r<42 then
+			local radius<const> = math.min(42,r)
+			local l<const>,t<const> = 160-radius,96-radius
+			local right<const>,b<const> = 160+radius,96+radius
+			batch:rect(l,t,right,t+1,0xffe4e4e4)
+			batch:rect(l,b-1,right,b,0xffe4e4e4)
+			batch:rect(l,t+1,l+1,b-1,0xffe4e4e4)
+			batch:rect(right-1,t+1,right,b-1,0xffe4e4e4)
+		end
+	end
+end
+
 local on_pitch<const> = function(batch,f)
-	if f.portrait<0 then return end
+	if f.portrait<0 then
+		if f.director.current_id=='offer' and f.age>0 then approach(batch,f.age) end
+		return
+	end
 	-- The cabinet keeps the last pitch and sprite positions behind the
 	-- continue overlay. ea62 changes the PF rectangle, not those actors.
 	images.panel(batch,portraits.referee[f.portrait],96,48,128,96,0)
 	if f.sign then images.panel(batch,rom.image_continue_sign_addr,69,137,187,13,0) end
-	if f.watch_on then clock(batch,f.watch) end
+	if f.watch_on then clock(batch,f) end
 	if f.choice == nil then return end
 	if f.open_scale then
 		label(batch,0,f.open_scale,184)

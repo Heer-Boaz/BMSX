@@ -56,10 +56,12 @@ local draw<const> = function(component,batch)
 	local f<const> = game.result
 	local scene<const> = f and f.director.current_id
 	local g<const> = game.special
-	local dimmed<const> = f and f.portrait>=0
-	local light<const> = g and g.light or (dimmed and 80 or 128)
+	-- e6aa: dim the frozen pitch one eighth every three turns after
+	-- the referee appears. The referee and watch stay at full light.
+	local level<const> = f and f.portrait>=0 and 128-16*math.min(3,(f.age-32)//3) or 128
+	local light<const> = g and g.light or level
 	art.lighting(light)
-	local hud_tint<const> = dimmed and 0xffa0a0a0 or 0xffffffff
+	local hud_tint<const> = level==128 and 0xffffffff or 0xff000000|(level*0x020202)
 	if scene=='game_over' or scene=='attract' then
 		film.release();credits_scene.release();art.lighting(128)
 		result_screen.stadium(batch,game.score);return
@@ -79,7 +81,7 @@ local draw<const> = function(component,batch)
 	end
 	if game.shootout then
 		field.draw(game,batch,true);shootout.draw(batch,game,hud_tint);scoreboard.draw(batch,game,hud_tint)
-		if f and f.portrait>=0 then result_screen.on_pitch(batch,f) end
+		if f then result_screen.on_pitch(batch,f) end
 		if game.whiteout>0 then whiteout(batch,game.whiteout) end
 		return
 	end

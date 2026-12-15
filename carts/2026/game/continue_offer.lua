@@ -53,6 +53,7 @@ local resume<const> = function(match)
 end
 
 local advance_referee<const> = function(match)
+	match.result.age = match.result.age + 1
 	flags(match.score)
 	match.timelines:advance('offer_referee')
 end
@@ -69,7 +70,7 @@ local register_states<const> = function(states)
 		initial = 'approach',
 		entering_state = function(self)
 			local offer<const> = self.result
-			offer.portrait, offer.paid = -1, 0
+			offer.age, offer.portrait, offer.paid = 0, -1, 0
 			offer.choice = nil
 			offer.watch, offer.watch_on, offer.sign = initial_watch, false, false
 			-- A second offer after a shootout buys a new match, not extra time.

@@ -20,6 +20,11 @@ return {kind='integration',tests={
 	end,
 	tied_match_menu=function(t)
 		whistle(t,1,1)
+		t:wait_until('continue approach',function()
+			local f<const> = tournament.current.result
+			return f and f.director.current_id=='offer' and f.age==18
+		end,190)
+		t:capture('four outlines before the referee')
 		t:wait_until('coin offer',function() return tournament.current.result and tournament.current.result.sign end,350)
 		t:press('Digit5',3);t:press('Digit1',3)
 		t:wait_until('penalty choice',function()
