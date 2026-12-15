@@ -2,8 +2,6 @@ local library<const> = require('cartlib/fsm/library')
 local clock<const> = require('cartlib/clock')
 local opening<const> = require('content/match_opening')
 local stands<const> = require('game/stands')
-local sound<const> = require('game/sound')
-local cues<const> = require('audio/field_cues')
 local flags<const> = require('rules/ball_flags')
 local score<const> = require('game/score')
 local discipline<const> = require('game/discipline')
@@ -74,9 +72,6 @@ local register<const> = function()
 				},
 				listen = {
 					opening_crowd = stands.opening,
-					round_voice = function(match)
-						sound.play(match.is_final and cues.final_round or cues.first_round + match.round - 1)
-					end,
 					signal_kickoff = function(match)
 						match.referee.state_machines:dispatch('opening_signal')
 					end,

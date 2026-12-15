@@ -8,6 +8,7 @@ local rng<const> = require('game/random').advance
 local kick<const> = require('game/kick')
 local set<const> = require('game/set_piece_actor')
 
+local rules<const> = require('rules/restarts')
 local action<const> = require('content/goalkeeper_actions').goal_kick
 
 -- 1303C. The appointment is made after the field turns. Claim the ball
@@ -46,12 +47,12 @@ local place<const> = function(self)
 	self.movement=state.movement.ready
 	self.human_kick=match.teams[self.side].count>0
 	self.kick_command=(match.tick+match.field_clock)&3>1 and 62 or 63
-	self.input_ticks_left=self.human_kick and action.human_wait or action.cpu_wait
+	self.input_ticks_left=(self.human_kick and rules.human_turns or rules.cpu_turns)-1
 end
 
 local aim<const> = function(self)
 	self.movement=state.movement.ready
-	if not self.scene.members.match.set_piece.presentation.ended then return end
+	if self.scene.members.match:has_tag('await_restart_call') then return end
 	if self.human_kick then self.kick_command=self.command end
 	if self.kick_command&48==48 then
 		self.input_ticks_left=self.input_ticks_left-1

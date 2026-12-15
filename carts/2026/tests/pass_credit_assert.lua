@@ -23,7 +23,6 @@ local goal<const> = function(own)
 	assert(b.x//65536==(own and 0x1a03 or -0x1a03) and b.y//65536==0xc20 and b.z//65536==10)
 	assert(s.goals[0]==(own and 0 or 1) and s.goals[1]==(own and 1 or 0))
 	assert(a.goals==(own and 0 or 1) and m.cup.pads[0].goals==a.goals)
-	assert(s.kind==(own and -1 or 2+0xa66%6))
 	for i=1,96 do match.advance(m,0) end
 	assert(m.tracking.locked and m.tracking.lock==a)
 	if own then

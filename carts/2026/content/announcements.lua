@@ -1,4 +1,3 @@
-local cues<const> = require('audio/field_cues')
 local rom<const> = require('bmsx/assets')
 -- 23ab0/23ad2. The same sign motion serves goals, set pieces and time up.
 local slide<const> = function(frame)
@@ -19,11 +18,6 @@ local digits<const> = {
 }
 return {
 	slide=slide,rounds=rounds,final=rom.image_announce_round_7_addr,digits=digits,
-	-- Personal goals in this fixture, not the team or career total.
-	milestones={
-		[3]={image=rom.image_announce_hat_trick_addr,x=32,y=96,w=272,h=48,voice=cues.hat_trick},
-		[6]={image=rom.image_announce_double_hat_trick_addr,x=32,y=48,w=256,h=144,voice=cues.double_hat_trick},
-	},
 	captions={
 		[2]={image=rom.image_announce_kick_off_addr,x=48,y=96,w=224,h=48},
 		[3]={image=rom.image_announce_goal_kick_addr,x=32,y=96,w=256,h=48},

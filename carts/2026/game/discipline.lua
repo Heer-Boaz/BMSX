@@ -1,5 +1,5 @@
 local views<const> = require('content/field_views')
-local pitch<const> = require('rules/pitch')
+local rules<const> = require('rules/officiating')
 local control<const> = require('game/controls')
 local stands<const> = require('game/stands')
 local free<const> = require('game/free_kick')
@@ -9,39 +9,56 @@ local geo<const> = require('game/geometry')
 local formation_home<const> = require('game/celebration_motion').home
 local pk<const> = require('game/penalties')
 
--- 1aec0/1af34: dismissals follow controller fouls, not two yellows
--- on one player. CPU teams use the team tally.
-local decide<const> = function(match,restart)
-	local offender<const> = restart.offender
+-- d0c6: the first two records have fixed kickoff jobs. Dismiss their
+-- player, NOT the kickoff job: move a surviving player's record there.
+local dismiss<const> = function(match,offender)
 	local team<const> = match.teams[offender.side]
-	offender.fouls=(offender.fouls+1)&255;team.fouls=(team.fouls+1)&255
-	local tally=team.fouls
-	if restart.officiated then restart.officiated.fouls=(restart.officiated.fouls+1)&255;tally=restart.officiated.fouls end
-	restart.red=team.dismissals<4 and (tally==3 or tally==6 or tally==9)
+	team.dismissals = team.dismissals + 1
+	local gone=offender
+	if offender.slot<2 then
+		for i=offender.side*11+3,offender.side*11+10 do
+			local p<const> = match.players[i]
+			if not p.sent_off then gone=p;break end
+		end
+		offender.x,offender.y,offender.kit=gone.x,gone.y,gone.kit;offender.captain=nil
+		-- d108 replaces the formation role, not the goal/foul bytes at +18/+19.
+		offender.role,offender.lanes,offender.receivers=gone.role,gone.lanes,gone.receivers
+	end
+	-- The vacated slot may still be playing its last protest. Exit its
+	-- assignment before removing it from the field update order.
+	gone.state_machines:dispatch('sent_off')
+	for i=1,22 do
+		local p<const> = match.players[i]
+		if p.receiver==gone then p.receiver=nil end
+	end
+	if gone.control then
+		for i=offender.side*11+1,offender.side*11+10 do
+			local next<const> = match.players[i]
+			if not next.control and not next.sent_off then control.assign(gone.control,next);break end
+		end
+	end
 end
 
--- The foul controller is independent of the ball and of task 28 (the
--- referee). The box test at 17da2 is signed by the DEFENDING team.
-local advance<const> = function(match)
-	local restart<const> = match.set_piece
-	if restart.taker then return end
-	if not restart.director then
-		if not relations.available(restart.offender) then return end
-		decide(match,restart)
-		restart.director = match.state_machines:get_machine('card_scene')
-		match.state_machines:dispatch('issue_card')
-		return
-	end
-	restart.director:update()
-	if restart.director.current_id == 'idle' then
-		match.referee.state_machines:dispatch('restart_ready')
-		stands.interruption() -- 17d32, after the referee releases the players
-		local x<const> = restart.side==0 and -restart.x or restart.x
-		if x>=0x1200 and x<pitch.goal_line and restart.y>=0x580 and restart.y<0x1580 then
-			match.flow:transition_to('/regulation_penalty')
-		else free.begin(match,restart) end
+local decide<const> = function(match, restart)
+	local offender<const> = restart.offender
+	local team<const> = match.teams[offender.side]
+	offender.fouls = (offender.fouls + 1) & 255
+	team.fouls = (team.fouls + 1) & 255
+	local controller<const> = restart.officiated
+	if controller then controller.fouls = (controller.fouls + 1) & 255 end
+	restart.red = rules.dismiss(team, controller and controller.fouls or team.fouls)
+end
+
+local restart_play<const> = function(match)
+	match.referee.state_machines:dispatch('restart_ready')
+	stands.interruption()
+	if rules.penalty(match.set_piece) then
+		match.flow:transition_to('/regulation_penalty')
+	else
+		free.begin(match, match.set_piece)
 	end
 end
+
 -- 193aa/19444: a scored regulation penalty has its own centre
 -- restart, not another shootout attempt or the ordinary goal celebration.
 local penalty<const> = function(match)
@@ -84,4 +101,4 @@ local penalty<const> = function(match)
 		end
 	end
 end
-return {advance=advance,penalty=penalty}
+return {decide=decide, dismiss=dismiss, restart_play=restart_play, penalty=penalty}

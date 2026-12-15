@@ -9,9 +9,7 @@ local ball_actor<const> = require('actors/ball/ball')
 local ball_flags<const> = require('rules/ball_flags')
 local possession<const> = require('services/possession')
 local goalkeeper_actor<const> = require('actors/goalkeeper/goalkeeper')
-local cues<const> = require('audio/field_cues')
 local stands<const> = require('game/stands')
-local sound<const> = require('game/sound')
 local footballer_actor<const> = require('actors/footballer/footballer')
 local switches<const> = require('game/credit')
 local relations<const> = require('game/relations')
@@ -20,13 +18,12 @@ local field_effects<const> = require('components/field_effects')
 local special<const> = require('game/special_shot')
 local ending_camera<const> = require('game/ending_camera')
 local medal_presenter<const> = require('game/medal_presenter')
-local restart_clips<const> = require('content/restart_presentation')
 local restart_kind<const> = require('rules/restart_kind')
+local officiating<const> = require('rules/officiating')
 local set_piece<const> = require('game/set_piece')
 local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
-local card_scene<const> = require('game/card_scene')
-local discipline<const> = require('game/discipline')
+local restarts<const> = require('game/restart_sequence')
 local referee<const> = require('actors/referee/referee')
 local score<const> = require('game/score')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -38,6 +35,7 @@ local flow<const> = require('game/match_flow')
 local finish<const> = require('game/full_time')
 local net<const> = require('actors/goal_net')
 local camera<const> = require('video/camera')
+local goal_camera<const> = require('video/goal_camera')
 
 local join_station<const> = require('actors/join_station')
 local controls<const> = require('game/controls')
@@ -54,7 +52,7 @@ function fixture.register()
 	net.register()
 	referee.register()
 	goal_sequence.register()
-	card_scene.register()
+	restarts.register()
 	special.register()
 	ending_camera.register()
 	medal_presenter.register()
@@ -66,7 +64,7 @@ function fixture.register()
 	prefab.define({
 		def_id = 'match',
 		class = fixture,
-		components = {timeline_component.new,field_effects.new,crowd.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera','medal_presenter'})},
+		components = {timeline_component.new,field_effects.new,crowd.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','restart_sequence','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
 			tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
 			stop_x=0, stop_y=0, scroll_x=0, scroll_y=160,
@@ -119,10 +117,6 @@ function fixture:initialize()
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
 end
 
-local restart_voice<const> = function(match,event,emitter,cue)
-	sound.play(cue)
-end
-
 function fixture:unbind()
 	stands.silence()
 	progression.unmount(self)
@@ -130,16 +124,13 @@ end
 
 function fixture:bind()
 	self.flow = self.state_machines:get_machine('match_flow')
-	self:on({event='restart_voice',handler=restart_voice})
-	self:on({event='appoint_taker',handler=set_piece.appoint})
+	self.restarts = self.state_machines:get_machine('restart_sequence')
 	local format<const> = self.cup.format
 	progression.mount(self,format.program,self.cup.progression)
 	if not progression.get(self,'round') then progression.set(self,'round',self.round) end
 	self.is_final=progression.matches(self,format.final)
-	for _, sign in pairs(restart_clips.restarts) do
-		self.timelines:register('restart_sign', sign.def)
-	end
 	self.restart_sign = self.timelines:get('restart_sign')
+	self.timelines:register('goal_pan', goal_camera.centre)
 end
 
 function fixture:onspawn()
@@ -175,16 +166,14 @@ function fixture:stop_for_restart(path,restart)
 end
 
 function fixture:award_foul(offender,opponent,heading)
-	sound.play(cues.foul_contact)
-	local x<const> = (offender.x+opponent.x)//2
-	local y<const> = (offender.y+opponent.y)//2
-	self.stop_x=math.max(-0x1900,math.min(0x1900,x))
-	self.stop_y=math.max(0x200,math.min(0x1800,y))
+	if stands.short_reaction then self:emit('crowd_foul') end
+	self.stop_x,self.stop_y=officiating.spot(offender,opponent)
 	self:stop_for_restart('/foul',{
 		kind=restart_kind.foul, side=1-offender.side, offender=offender,
 		officiated=self.teams[offender.side].count>0 and self.cup.pads[offender.last_port],
 		x=self.stop_x, y=self.stop_y, heading=(heading+16)&0xe0,
 	})
+	self.state_machines:dispatch('review_foul')
 end
 
 function fixture.advance(match,keys)
@@ -243,7 +232,9 @@ function fixture.advance(match,keys)
 		local busy
 		local taking<const> = footballer.assignment
 		if footballer==receiver then busy=true
-		elseif taking then footballer.restart_director:update()
+		elseif taking then
+			-- A taker stays assigned while waiting for the referee's call.
+			if footballer.restart_director.active_frame_work then footballer.restart_director:update() end
 		else busy=footballer:update(match,field_clock_tick) end
 		-- 6760/c73e: projected X feeds the next positioning decision.
 		-- cd46 slides draw on the ground even while their contact Z is 1.
@@ -288,10 +279,8 @@ function fixture.advance(match,keys)
 	-- A crossing during 1217e waits for the keeper to release at 12a34.
 	if ball.exit_x and match:has_tag('live_play') then
 		set_piece.resolve_exit(match)
-	elseif foul then
-		discipline.advance(match)
-	elseif pending and pending==restart then
-		set_piece.advance(match)
+	elseif pending and match.restarts.active_frame_work then
+		match.restarts:update()
 	end
 	match.tick=match.tick+1;return true
 end

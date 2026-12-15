@@ -21,7 +21,6 @@ return {
 		tracks = {
 			{ kind = 'event', keys = {
 				{ frame = round_sign, event = 'opening_crowd', direction = 'forward' },
-				{ frame = round_sign + voice_delay, event = 'round_voice', direction = 'forward' },
 				{ frame = kickoff_sign + voice_delay, event = 'kickoff_voice', direction = 'forward' },
 				-- 9c4: the official starts his own whistle motion.
 				{ frame = kickoff_sign + 79, event = 'signal_kickoff', direction = 'forward' },
@@ -31,6 +30,7 @@ return {
 			local score<const> = match.score
 			if frame >= round_sign and frame < round_sign + sign_length then
 				score.caption, score.slide = 1, slide(frame - round_sign)
+				if frame == round_sign + voice_delay then match:emit('round_voice', match) end
 			elseif frame >= kickoff_sign and frame < kickoff_sign + sign_length then
 				score.caption, score.slide = 2, slide(frame - kickoff_sign)
 			else

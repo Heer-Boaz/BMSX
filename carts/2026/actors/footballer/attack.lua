@@ -6,6 +6,7 @@ local scan<const> = require('game/relations').scan
 local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
 local sound<const> = require('game/sound')
+local stands<const> = require('game/stands')
 local cues<const> = require('audio/field_cues')
 local ball_flags<const> = require('rules/ball_flags')
 local clips<const> = require('content/kick_poses')
@@ -94,7 +95,7 @@ local register<const> = function()
 			backheel = {
 				entering_state = function(self)
 					-- A6A8 locks the ball to the boot before the windup.
-					sound.play(cues.boot_lock)
+					if stands.boot_lock then self:emit('crowd_boot_lock') end
 					local ball<const> = self.scene.members.match.ball
 					ball.flags = ball.flags | ball_flags.stopped
 					ball.x, ball.y = (self.x << 16) | (ball.x & 65535), (self.y << 16) | (ball.y & 65535)

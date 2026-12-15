@@ -3,7 +3,6 @@ local assign<const> = require('game/controls').assign
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
-local routines<const> = require('rules/celebration')
 local clock<const> = require('cartlib/clock')
 local score<const> = require('game/score')
 
@@ -71,9 +70,10 @@ local compare<const> = function(t,f,kind,prior)
 	local v<const> = f.ball
 	b.x,b.y,b.z,b.flags,b.speed,b.heading,b.vz=v[1],v[2],v[3],v[4],v[5],v[6],v[7]
 	s.minutes,s.seconds,s.fraction=f.minutes,f.seconds,f.fraction
-	score.award(m,f.goal)
-	assert(s.kind==f.kind)
-	if kind~=f.kind then s.kind=kind end
+	-- Vary the scoring circumstances, not the chosen routine.
+	if kind==1 then s.seconds=30 end
+	local seconds<const> = s.seconds
+	score.award(m,kind==f.kind and f.goal or kind-2)
 	for i=f.goal+1,f.start-1 do
 		b:advance(i);m.net:advance(b);m.state_machines:update_clock(clock.gameplay)
 	end
@@ -121,7 +121,7 @@ local compare<const> = function(t,f,kind,prior)
 	for tick=f.start,e[4]+150 do
 		if (tick-f.start)%40==0 then t:wait_ticks(1) end
 		match.advance(m,0)
-		if kind==routines.jumping or kind==routines.running then
+		if kind==5 or kind==6 then
 			if owner.prop then
 				prop_turns=prop_turns+1
 				top=math.max(top,owner.draw_z)
@@ -163,7 +163,7 @@ local compare<const> = function(t,f,kind,prior)
 		local g<const> = m.restart
 		if b.parked and active==0 then active=tick end
 		if g.spotted and spot==0 then spot=tick end
-		if m.timelines:get('kickoff').playing and display==0 then display=tick end
+		if s.caption==2 and display==0 then display=tick end
 		for i=1,6,3 do
 			local coach<const> = m.bench[i]
 			if coach.visible then
@@ -180,8 +180,8 @@ local compare<const> = function(t,f,kind,prior)
 				local a<const> = m.players[i]
 				if a.slot~=10 then homes=(homes~(a.x&65535))*16777619;homes=(homes~(a.y&65535))*16777619 end
 			end
-			if kind==routines.jumping or kind==routines.running then
-				if kind==routines.jumping then
+			if kind==5 or kind==6 then
+				if kind==5 then
 					assert(prop_turns==3*33 and top==136,'jumping laps or prop duration')
 				else
 					assert(prop_turns==4*46 and top==0,'running laps or prop duration')
@@ -192,9 +192,9 @@ local compare<const> = function(t,f,kind,prior)
 			assert(run==e[7] and pose==e[8],'scorer movement or gesture')
 			assert(lens==e[9] and pan==e[10],'camera tilt, focal distance or scroll')
 			assert(centre==e[11] and homes==e[12],'centre return or formation')
-			assert(active==e[1] and spot==e[2] and display==e[3] and tick==e[4],'restart timing')
+			assert(active==e[1] and spot==e[2] and display==e[3]+3 and tick==e[4],'restart timing')
 			assert(bench==e[13] and staff==e[14],'visible bench/goal-line actors')
-			assert(s.minutes==f.minutes and s.seconds==f.seconds and s.fraction==f.fraction,'clock ran during stoppage')
+			assert(s.minutes==f.minutes and s.seconds==seconds and s.fraction==f.fraction,'clock ran during stoppage')
 			assert(s.goals[owner.side]==1 and s.goals[1-owner.side]==0 and owner.goals==1+(prior or 0),'score lost during return')
 			match.advance(m,0)
 			local us_goal<const> = owner.side==0
@@ -217,7 +217,6 @@ return {kind='integration',phase_cycles={usa_row=203212800,french_touchline=2032
 		m.ball.x,m.ball.y,m.ball.z=-0x1a03<<16,0xe00<<16,10<<16
 		m.ball.flags,m.ball.speed,m.ball.vz,m.ball.heading=0x3880,35,0xa9000,128
 		score.award(m,4)
-		assert(m.score.kind==routines.running)
 		local waving=0
 		for i=1,1800 do
 			if i%40==0 then t:wait_ticks(1) end

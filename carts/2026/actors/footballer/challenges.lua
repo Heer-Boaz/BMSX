@@ -5,6 +5,7 @@ local field_kit<const> = require('content/footballer_poses')
 local committed<const> = require('game/relations').committed
 local contact<const> = require('rules/contact')
 local sound<const> = require('game/sound')
+local stands<const> = require('game/stands')
 local reaction<const> = require('actors/footballer/hit_reactions')
 local geo<const> = require('game/geometry')
 local moves<const> = require('content/contact_poses')
@@ -95,7 +96,7 @@ local tackle<const> = function(self,match)
 	self.new_turn=true
 	local ball<const> = match.ball
 	ball.flags=(ball.flags&0x37fe)|ball_flags.held|(self.side<<14)|self.side
-	sound.play(cues.boot_lock)
+	if stands.boot_lock then self:emit('crowd_boot_lock') end
 end
 
 local states<const> = function()

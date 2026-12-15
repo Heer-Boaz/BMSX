@@ -1,10 +1,9 @@
 local views<const> = require('content/field_views')
-local signs<const> = require('content/restart_presentation').restarts
+local rules<const> = require('rules/restarts')
 local ball_flags<const> = require('rules/ball_flags')
 local restart_kind<const> = require('rules/restart_kind')
 local geo<const> = require('game/geometry')
 local set<const> = require('game/set_piece_actor')
-local set_piece<const> = require('game/set_piece')
 local pass<const> = require('game/kick').pass_to
 local random<const> = require('game/random').advance
 local directions<const>: *u16 = require('rules/field_input').directions
@@ -52,7 +51,7 @@ local wait_for_formation<const> = function(self)
 	ball.y=(restart.y<<16)|(ball.y&65535)
 	ball.z=ball.z&65535
 	ball.speed,ball.vz=0,0
-	match.set_piece.presentation = match.timelines:play('restart_sign', signs[match.set_piece.kind])
+	match.state_machines:dispatch('free_kick_ready')
 	return '/announcement'
 end
 
@@ -61,16 +60,13 @@ local position<const> = function(self)
 	local vx<const>,vy<const> = geo.vector(self.assignment.base,1)
 	camera.offset_x,camera.offset_y=vx*0xa0//131072,vy*0x60//131072
 	self:stand(((self.facing+16)&255)>>5)
-	self.formation_ticks=300
+	self.formation_ticks=rules.formation_turns
 	return wait_for_formation(self)
 end
 
-local announcement<const> = function(self)
-	set_piece.advance(self.scene.members.match)
-	if not self.assignment.presentation.ended then return end
+local prepare_aim<const> = function(self)
 	self.human_kick=self.control~=nil
-	self.input_ticks_left=self.human_kick and 240 or 60
-	return '/select_target'
+	self.input_ticks_left=self.human_kick and rules.human_turns or rules.cpu_turns
 end
 
 local select_target<const> = function(self)
@@ -95,10 +91,11 @@ end
 local strike<const> = function(self)
 	local match<const>,restart<const> = self.scene.members.match,self.assignment
 	local heading<const> = self.restart_heading
-	local long<const> = ((heading-restart.base+80)&255)<=160
-	local dx<const>,dy<const> = geo.vector(heading,long and 0xb00 or 0x400)
+	local arc<const> = rules.long_kick.half_angle
+	local kick<const> = ((heading-restart.base+arc)&255)<=2*arc and rules.long_kick or rules.short_kick
+	local dx<const>,dy<const> = geo.vector(heading,kick.range)
 	pass(match,self,math.max(-0x1980,math.min(0x1980,restart.x+dx//65536)),
-		math.max(0x180,math.min(0x1880,restart.y+dy//65536)),long and 44 or 32)
+		math.max(0x180,math.min(0x1880,restart.y+dy//65536)),kick.speed)
 	match.ball.flags=match.ball.flags|ball_flags.reentering
 	set.whistle(match)
 	match.referee.busy=false
@@ -110,7 +107,7 @@ return {
 	join_wall=join_wall,
 	wall={tags={'in_wall'},entering_state=hold_wall,update=leave_wall},
 	formation={entering_state=position,update=wait_for_formation},
-	announcement={update=announcement},
-	select_target={update=select_target},
+	announcement={on={aim_free_kick='/select_target'}},
+	select_target={entering_state=prepare_aim,update=select_target},
 	strike={entering_state=strike},
 }

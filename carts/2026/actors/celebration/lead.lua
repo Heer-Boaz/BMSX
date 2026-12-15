@@ -2,7 +2,6 @@ local camera<const> = require('video/goal_camera')
 local motion<const> = require('game/celebration_motion')
 local clips<const> = require('content/celebrations')
 local kit<const> = require('content/footballer_poses')
-local routines<const> = require('rules/celebration')
 local rng<const> = require('game/random').advance
 local s16<const> = require('game/words').signed16
 local lineup_x<const>: *u16 = clips.lineup_x
@@ -135,22 +134,14 @@ local register_states<const> = function(states)
 	states.lead = {
 		entering_state = function(self)
 			local match<const> = self.scene.members.match
-			local kind<const> = match.score.kind
 			camera.follow_scorer(match, self)
-			if kind == routines.lineup then
-				match.restart.encore = true
-				return '/lineup'
-			end
-			if kind == routines.late_lead then return '/late_lead' end
-			if kind == routines.slide or kind == routines.solo then return '/run_to_mark' end
 			-- 24b28..24b82: a chosen partner gets one turn's head start.
-			if not match.restart.partner then return '/sideline' end
+			if not match.restart.partner then return match.restart.routine.lead end
 		end,
-		update = function() return '/sideline' end,
+		update = function(self) return self.scene.members.match.restart.routine.lead end,
 	}
 	states.late_lead = {
 		entering_state = function(self)
-			self.scene.members.match.restart.encore = true
 			local left<const> = ((self.facing + 64) & 255) >= 128
 			self.facing = left and 160 or 224
 			self.celebration.base = left and kit.late_left or kit.late_right
@@ -162,16 +153,14 @@ local register_states<const> = function(states)
 		entering_state = function(self)
 			local match<const> = self.scene.members.match
 			local group<const> = match.restart
-			if match.score.kind == routines.slide then group.x, group.y = -512 * self.celebration.sign, 0x1400
-			else group.x, group.y = 0, 0x1600 end
+			group.x, group.y = group.routine.mark_x * self.celebration.sign, group.routine.mark_y
 			motion.travel(self, group.x, group.y, 28)
 			motion.advance(self, match)
 		end,
 		update = function(self)
 			local match<const> = self.scene.members.match
 			if motion.advance(self, match) then return end
-			if match.score.kind == routines.slide then return '/slide' end
-			return '/solo'
+			return match.restart.routine.finish
 		end,
 	}
 	states.slide = {
@@ -213,8 +202,7 @@ local register_states<const> = function(states)
 			local match<const> = self.scene.members.match
 			if motion.advance(self, match) then return end
 			match.restart.raised = true
-			if match.score.kind == routines.quartet then return '/quartet' end
-			return '/duet'
+			return match.restart.routine.finish
 		end,
 	}
 end

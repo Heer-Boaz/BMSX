@@ -201,7 +201,7 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
 * **Veldgrenzen:** `rules/pitch.lua` levert de veldmaten aan bal, net,
   doelverdediging, schoten en hervattingen. `ball:resolve_boundaries` geeft
   alleen bij een vrije doorgang door de doelmond een doelpunt door aan de
-  wedstrijd. De bal onthoudt het eerste uitpunt totdat `game/set_piece.lua`
+  wedstrijd. De bal onthoudt het eerste uitpunt totdat `rules/restarts.lua`
   de hervatting kiest of de keeper de uitmarkering heeft opgeheven. Bij een
   gelijktijdige overschrijding gaat de zijlijn vóór de achterlijn.
   `tests/score_assert.lua` toetst beide palen en de lat aan beide kanten;
@@ -249,8 +249,8 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
 * **Wedstrijdopening:** de toestand `field_entry` speelt nu één fysieke
   Timeline uit `content/match_opening.lua`. De ronde en de aftrap hebben
   elk een bord en een stem. De eerste aftrap en die na een doelpunt delen
-  het evenement `kickoff_voice`; `restart_voice` blijft voor spelhervattingen
-  en kaarten. De scheidsrechter begint op zijn eigen beurt na het signaal.
+  het evenement `kickoff_voice`. De AEM kiest de omroep op basis van de
+  ronde en de finale uit progression, ook bij een beker van één wedstrijd. De scheidsrechter begint op zijn eigen beurt na het signaal.
   `tests/score_assert.lua` volgt de borden vanaf tick −69 en toetst de
   twee stemmomenten en het eerste klokverbruik op 242.
   `tests/discipline_assert.lua` toetst onder meer het fluitje op 208.
@@ -398,6 +398,32 @@ leesbaar vóór de conversie. Houd per wijziging bij: originele routine/tabel �
 betekenis → eigenaar en content → waarneembare proef. Power Goal is alleen
 bewijs voor 2026 waar gelijkwaardigheid is vastgesteld.
 
+## Vieringen en hervattingen aanpassen
+
+* **Wie viert hoe?** `game/score.lua` kent ploeg- en spelerpunten toe.
+  `rules/celebration.lua` kiest een routine en de coachreacties bij de
+  nieuwe stand. Bewerk de rotatie daar, de rollen en camera in
+  `content/goal_routines.lua` en de houdingen in `content/celebrations.lua`
+  en `content/coach_reactions.lua`. De rollenspelers wachten op elkaar,
+  niet op een vast aantal seconden. `goal_board` speelt opeenvolgend het
+  doelpunt, een eventuele persoonlijke mijlpaal, de stand en de aftrap;
+  de coaches en de terugkeer van de camera lopen onafhankelijk.
+* **Wanneer wordt er gefloten?** `rules/officiating.lua` bepaalt zicht,
+  plek, rood en strafschopgebied. `game/discipline.lua` verwerkt de
+  overtredingen per controller (CPU: ploeg), verwijdert een speler en
+  draagt zo nodig een aftraptaak over. `rules/restarts.lua` beslist over
+  de uitbal, muur, richttijd en trap. `game/restart_sequence.lua` regisseert
+  de kaart, het protest, het vertrek en de vrijgave van de nemer.
+  Dezelfde `restart_sign` speelt de verschillende aankondigingen uit
+  `content/restart_presentation.lua`; de nemer inspecteert het bord niet.
+* **Bewerkproef, niet de standaardinstelling:** vervang in de rotatie
+  `running` door `lineup`, verander de eerste rode kaart van overtreding
+  drie in één en laat `wall_size` twee teruggeven. Bij de laatste veldspeler
+  en doeltick 4 verandert de viering; de 1–0, het persoonlijke doelpunt en
+  de aftrap voor de tegenpartij blijven staan. Met de eerste overtreding uit
+  `tests/discipline_driver.lua` volgen nu rood, een verwijdering en een muur
+  van twee in plaats van geel zonder muur. De vrije trap gaat gewoon door.
+
 ## Audio via de AEM (15 december 2026)
 
 Bewerk gebeurtenissen en kanaalbeleid in `res/data/events.aem.yaml`. Het
@@ -406,7 +432,10 @@ openingsfragment van een strafschop levert `penalty_music` op frame 1 en
 voor de tweede doelpuntoproep blijft in `game/goal_presentation.lua`: de
 Timeline vraagt op frame 30 om de beslissing (`check_followup_call`), niet
 om onvoorwaardelijk nog een keer de omroep te starten (`goal_call`).
-De vier korte publieksreacties delen een stopgroep. De zone-afhankelijke
+Kaarten, hervattingen en beide hattricks geven ieder hun eigen gebeurtenis
+door. Ook de vier korte publieksreacties worden daar gekozen; ze delen
+één stopgroep. Voor een vast contactgeluid zoals een bal in het net gaat
+`sound.play` rechtstreeks naar `aem.play` op hetzelfde SFX-kanaal. De zone-afhankelijke
 mix en de CHEERS-schakelaar blijven cartbeleid. De AEM-tick staat bij input;
 geen update van de sequencer in het animatiedeel van de wedstrijd.
 

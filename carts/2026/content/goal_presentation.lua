@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock_source<const> = require('cartlib/timeline/clock_source')
 
@@ -51,18 +52,20 @@ local own_goal<const> = {
 }
 
 -- Two ticks of the sign lead already elapsed while the scorer appeared.
-local milestone<const> = {
-	phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(123),
-	tracks = {{ kind = 'event', keys = {
-		{ frame = 41, event = 'milestone_voice', direction = 'forward' },
-	} }},
-	apply = function(match, frame)
-		if frame < 1 then return end
-		local score<const> = match.score
-		score.banner = score.milestone
-		score.slide = (score.side == 0 and -1 or 1) * slide(frame - 1)
-	end,
-}
+local milestone<const> = function(sign, call)
+	return {
+		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(123),
+		tracks = {{ kind = 'event', keys = {
+			{ frame = 41, event = call, direction = 'forward' },
+		} }},
+		apply = function(match, frame)
+			if frame < 1 then return end
+			local score<const> = match.score
+			score.banner = sign
+			score.slide = (score.side == 0 and -1 or 1) * slide(frame - 1)
+		end,
+	}
+end
 
 local scoreboard<const> = {
 	phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(125),
@@ -90,5 +93,14 @@ local kickoff<const> = {
 }
 
 return {
-	goal = goal, own_goal = own_goal, milestone = milestone, scoreboard = scoreboard, kickoff = kickoff,
+	net = { phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(30) },
+	hold = { phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(60) },
+	encore = { phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(90) },
+	goal = goal, own_goal = own_goal, scoreboard = scoreboard, kickoff = kickoff,
+	hat_trick = milestone({
+		image=rom.image_announce_hat_trick_addr, x=32, y=96, w=272, h=48,
+	}, 'hat_trick_call'),
+	double_hat_trick = milestone({
+		image=rom.image_announce_double_hat_trick_addr, x=32, y=48, w=256, h=144,
+	}, 'double_hat_trick_call'),
 }

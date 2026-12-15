@@ -1,3 +1,4 @@
+local rules<const> = require('rules/restarts')
 local views<const> = require('content/field_views')
 local pitch<const> = require('rules/pitch')
 local claim<const> = require('game/controls').claim
@@ -29,10 +30,10 @@ local begin<const> = function(match,restart)
 	local footballer<const> = nearest(match,restart.side,restart.x,restart.y)
 	restart.taker=footballer;footballer.state_machines:dispatch('take_restart');footballer.place=0
 	claim(match,footballer)
-	local left<const> = 0x1200-d
-	if left>=0 then
+	local defenders<const> = rules.wall_size(d)
+	if defenders>0 then
 		local mx<const>,my<const> = (gx+restart.x)//2,(0xe00+restart.y)//2
-		for n=math.min(4,3+(left>>10)),0,-1 do
+		for n=defenders-1,0,-1 do
 			local p<const>,found<const> = nearest(match,1-restart.side,mx,my)
 			if not found then break end
 			local x<const>,y<const> = geo.vector(h+192+((n&1)<<7),n<<7)

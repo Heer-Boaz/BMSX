@@ -1,4 +1,5 @@
 local discipline<const> = require('actors/footballer/discipline')
+local rules<const> = require('rules/restarts')
 local restart_kind<const> = require('rules/restart_kind')
 local clips<const> = require('content/kick_poses')
 local possession<const> = require('services/possession')
@@ -89,7 +90,7 @@ local steer<const> = function(taker)
 				if delta~=0 and delta~=-128 then taker.facing=(heading+(delta<0 and -16 or 15))&255 end
 			end
 		end
-	elseif taker.input_ticks_left==29 then
+	elseif taker.input_ticks_left==rules.cpu_turns//2-1 then
 		if throwing then
 			local dx<const>,dy<const> = geo.vector(heading+2*((rng(match)&63)-32),1)
 			local receiver<const> = set.pick(match,taker.side,taker.x+dx//32,taker.y+dy//32,taker)
@@ -118,12 +119,12 @@ local place<const> = function(taker)
 	end
 	ball.speed,ball.vz=0,0;taker.moving=false;taker.layer3=0
 	taker.human_kick=match.teams[taker.side].count>0
-	taker.input_ticks_left=taker.human_kick and 239 or 59
+	taker.input_ticks_left=(taker.human_kick and rules.human_turns or rules.cpu_turns)-1
 	steer(taker)
 end
 
 local aim<const> = function(self)
-	if self.assignment.presentation.ended then
+	if not self.scene.members.match:has_tag('await_restart_call') then
 		self.input_ticks_left=self.input_ticks_left-1
 		if self.input_ticks_left<0 or self.human_kick and self.command&48~=48 then
 			return self.assignment.kind==restart_kind.throw_in and '/throw' or '/corner'

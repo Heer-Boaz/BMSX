@@ -113,8 +113,10 @@ local credit<const> = function(match)
 	local kick<const> = match.shootout
 	local goal<const> = kick.resolved==scored
 	local keeper_pad<const> = kick.goalkeeper.penalty.controller
-	if kick.power<=rules.weak_power then sound.play(cues.weak_penalty)
-	elseif (kick.taker and not keeper_pad and not goal) or (keeper_pad and not kick.taker and goal) then sound.play(cues.penalty_setback)
+	if kick.power<=rules.weak_power then
+		if stands.weak_penalty then match:emit('crowd_weak_penalty') end
+	elseif (kick.taker and not keeper_pad and not goal) or (keeper_pad and not kick.taker and goal) then
+		if stands.penalty_setback then match:emit('crowd_penalty_setback') end
 	else stands.start(stands.applause) end
 
 	if not kick.single_side then
@@ -170,7 +172,6 @@ local announce<const> = function(match)
 end
 
 local final_whistle<const> = function(match)
-	sound.play(cues.whistle)
 	aem.stop('terrace')
 	aem.stop('cheer')
 	if not match.shootout.winning_side then

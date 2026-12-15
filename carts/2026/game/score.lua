@@ -1,9 +1,4 @@
-local routines<const> = require('rules/celebration')
 local ball_flags<const> = require('rules/ball_flags')
-local stands<const> = require('game/stands')
-local sound<const> = require('game/sound')
-local announcements<const> = require('content/announcements')
-local s16<const> = require('game/words').signed16
 
 local panel<const> = function(channel)
 	local p<const> = {channel=channel,frame=-1}
@@ -13,7 +8,7 @@ end
 
 -- 1f53e/1f57e: one player, default cabinet time, USA v France.
 local new<const> = function()
-	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,kind=0,
+	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,own_goal=false,
 		flag=0,flag_fraction=65535,info={issue=0},powered=false,
 		zoom=-1,last_zoom=-1,slide=0,caption=0,large=false,
 		panels={[0]=panel('home_coach'),panel('away_coach')}}
@@ -38,16 +33,13 @@ local award<const> = function(match,tick)
 	local s<const>,b<const> = match.score,match.ball
 	local side<const> = b.x<0 and 0 or 1
 	s.goals[side]=(s.goals[side]+1)&65535
-	s.caption=0;s.milestone=nil;s.side=side
+	s.caption=0;s.side=side
 	-- 16e42 latches a direct powered crossing; a keeper impact has
 	-- already latched 411d4a before its task cleared both ball bits.
 	if b.flags&ball_flags.power_mask~=0 then s.powered=true end
-	if match.owner.side~=side then s.kind=routines.own_goal
-	else
+	s.own_goal=match.owner.side~=side
+	if not s.own_goal then
 		match.owner.goals=(match.owner.goals+1)&255
-		-- 16fb2..16fc6: exactly the THIRD and SIXTH for this field
-		-- record, not a series, team total or joystick's career score.
-		s.milestone=announcements.milestones[match.owner.goals]
 		-- 17024..17054: dribbling reads the actor controller; for a
 		-- free ball use the controller latched by the releasing kick.
 		local scorer
@@ -55,25 +47,9 @@ local award<const> = function(match,tick)
 		if scorer then
 			scorer.goals=(scorer.goals+1)&65535;scorer.total=(scorer.total+1)&65535
 		end
-		if s16(s.goals[side]-s.goals[1-side])==1 and s.minutes==0 and s.seconds<=30 then s.kind=routines.late_lead
-		else s.kind=routines.slide+((tick&65535)%6) end
 	end
 	b.flags=b.flags|0x880
-	stands.start(stands.ambience) -- 16e58
-	if s.kind~=routines.own_goal then
-		-- 16fd2 indexes 16faa with the SCORING TEAM's total modulo 3.
-		stands.start(stands.applause)
-		local which<const> = s.goals[side]%3
-		if which==0 then stands.start(stands.goal_swell) elseif which==2 then sound.play(0x38) end
-		-- The rear net (26) remains a field effect, not a PA voice.
-		-- 16ff8..17022: even TEAM goals call GOAL GOAL first. A
-		-- Super takes its own branch regardless of team or personal tally.
-		if s.powered then match:emit('super_goal_call')
-		elseif s.goals[side]&1==0 then match:emit('even_goal_call')
-		else match:emit('goal_call') end
-	end
-	s.zoom=-1;s.last_zoom=-1;s.large=false
-	match.state_machines:dispatch('goal_scored')
+	match.state_machines:dispatch('goal_scored',tick)
 end
 
 return {new=new,flags=flags,clock=clock,award=award}

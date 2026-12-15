@@ -1,3 +1,5 @@
+local aem<const> = require('cartlib/aem')
+local assets<const> = require('bmsx/assets')
 local restart_kind<const> = require('rules/restart_kind')
 require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
@@ -28,18 +30,13 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 	m.owner=m.players[owner+1]
 	b.flags=flags;m.owner.has_ball=flags&0x8000~=0
 	b.x,b.y,b.z=entry[5],entry[6],entry[7];m.rng=entry[4]
-	local calls<const> = {[0]=0x0c,0x0a,0x09}
-	local voices=0
-	m:on({event='restart_voice',handler=function(owner,event,emitter,cue)
-		assert(cue==calls[kind] and m.tick+0x94e==out+41)
-		voices=voices+1
-	end})
+	local calls<const> = {[0]=assets.audio_cue_0c, assets.audio_cue_0a, assets.audio_cue_09}
 	b.exit_x,b.exit_y=s16(spot>>16),s16(spot)
 	set.resolve_exit(m)
 	local g<const> = m.set_piece
 	assert(g.kind==kind and g.side==a.side)
 	if choice then lineup(m,a.side,choice) end
-	for i=1,30 do set.advance(m) end
+	for i=1,30 do m.restarts:update() end
 	assert(g.taker==a,'wrong player appointed')
 	if aim then lineup(m,a.side,aim) end
 	a.fx,a.fy,a.facing=entry[1],entry[2],entry[3]
@@ -50,7 +47,8 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 		m.tick=t-0x94e
 		if ci<=#commands and commands[ci]==t then a.command=commands[ci+1];ci=ci+2 end
 		if kind==restart_kind.goal_kick then a:update() else a.restart_director:update() end
-		if m.set_piece then set.advance(m) end
+		if m.restarts.active_frame_work then m.restarts:update() end
+		if t==out+41 then assert(aem.current('sfx',calls[kind]),'missing boundary call') end
 		if not b.parked then b:advance(m.tick) end
 		if t<placed then
 			ha=(ha~(a.x&65535))*16777619;ha=(ha~(a.y&65535))*16777619;ha=(ha~a.facing)*16777619
@@ -70,7 +68,7 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 			hb=(hb~b.vz)*16777619;hb=(hb~b.speed)*16777619;hb=(hb~b.heading)*16777619;hb=(hb~b.flags)*16777619
 		end
 	end
-	assert(voices==1 and m.score.caption==0)
+	assert(m.score.caption==0)
 	assert(ha==flight[6],'approach '..ha)
 	assert(b.land_x==s16(flight[4]) and b.land_y==s16(flight[5]),'land '..b.land_x..' '..b.land_y)
 	assert(hs==flight[9],'placing, aiming and release stance '..hs)

@@ -1,8 +1,7 @@
 local aem<const> = require('cartlib/aem')
 local library<const> = require('cartlib/fsm/library')
-local timeline<const> = require('cartlib/timeline/timeline')
-local clock<const> = require('cartlib/timeline/clock_source')
 local routines<const> = require('rules/celebration')
+local clips<const> = require('content/goal_presentation')
 local flags<const> = require('rules/ball_flags')
 local stands<const> = require('game/stands')
 local presentation<const> = require('game/goal_presentation')
@@ -12,15 +11,18 @@ local camera<const> = require('video/goal_camera')
 
 -- 16e4e starts task 35. The score is already credited when the field
 -- changes hands; the keepers must see the stoppage before their next slot.
-local begin<const> = function(match)
+local begin<const> = function(match, _, tick)
+	local routine<const> = routines.choose(match.score, tick)
+	presentation.announce(match)
 	match.net:enter_goal(match.ball)
 	match.flow:transition_to('/goal_celebration')
 	match.crowd:set_celebrating(true)
 	match.restart={
-		active=false,pending=0,raised=false,barrier=0,row=0,
-		x=0,y=0,spotted=false,partner_ready=false,encore=false,
+		routine=routine,active=false,pending=0,raised=false,row=0,
+		x=0,y=0,spotted=false,partner_ready=false,encore=routine.encore,
 	}
 	for side=0,1 do match.teams[side].goalkeeper.state_machines:dispatch('goal') end
+	return '/pending'
 end
 
 -- The scorer gets the next field turn after completing the kick. Own
@@ -43,7 +45,7 @@ local await_touchline<const> = function(match)
 end
 
 local return_to_pitch<const> = function(match)
-	if match.score.kind==routines.own_goal then
+	if match.score.own_goal then
 		match.score.info.name=nil
 		return '/formation'
 	end
@@ -80,7 +82,7 @@ end
 local resume<const> = function(match)
 	local tracking<const>,ball<const>,score<const> = match.tracking,match.ball,match.score
 	tracking.lock,tracking.locked,tracking.offset_x,tracking.offset_y=nil,false,0,0
-	if score.kind~=routines.own_goal then
+	if not score.own_goal then
 		if not score.powered then aem.stop('pa') end
 		aem.stop('music')
 	end
@@ -96,32 +98,25 @@ end
 -- These delays never overlap. The camera and individual actors have
 -- their own clocks and continue while the match waits at each barrier.
 local delay<const> = function(match)
-	match.timelines:advance('goal_delay')
+	match.timelines:advance('goal_board')
 end
 
 local register<const> = function()
 	library.register('goal_sequence', {
 		initial = 'idle',
-		on = { goal_scored = '/pending' },
-		timelines = {
-			goal_delay = {
-				autoplay = false,
-				def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(90) },
-			},
-		},
+		on = { goal_scored = begin },
 		states = {
 			idle = {},
 			pending = {
 				tags = { 'goal_pending' },
-				entering_state = begin,
 				initial = 'net',
 				states = {
 					net = {
 						timelines = {
-							goal_delay = {
-								play_options = { frame_count = 30 },
+							goal_board = {
+								def = clips.net,
 								on_finished = function(self)
-									if self.score.kind == routines.own_goal then return '/celebrate/own_goal' end
+									if self.score.own_goal then return '/celebrate/own_goal' end
 									self.ball.flags = self.ball.flags & ~flags.power_mask
 									return '/pending/await_scorer'
 								end,
@@ -150,7 +145,7 @@ local register<const> = function()
 			},
 			hold = {
 				timelines = {
-					goal_delay = { play_options = { frame_count = 60 }, on_finished = '/formation' },
+					goal_board = { def = clips.hold, on_finished = '/formation' },
 				},
 				update = delay,
 			},
@@ -160,7 +155,7 @@ local register<const> = function()
 			},
 			encore = {
 				timelines = {
-					goal_delay = { on_finished = '/kickoff' },
+					goal_board = { def = clips.encore, on_finished = '/kickoff' },
 				},
 				update = delay,
 			},

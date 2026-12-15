@@ -1,5 +1,4 @@
 local motion<const> = require('game/celebration_motion')
-local routines<const> = require('rules/celebration')
 local clips<const> = require('content/celebrations')
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
@@ -48,31 +47,12 @@ local register_states<const> = function(states)
 			if not motion.advance(self, self.scene.members.match) then return wander(self) end
 		end,
 	}
-	states.support = {
-		entering_state = function(self)
-			local match<const>, part<const> = self.scene.members.match, self.celebration
-			local kind<const> = match.score.kind
-			local roll<const> = rng(match)
-			local dx<const> = ((roll & 255) ~ 128) - 128
-			if kind == routines.late_lead then
-				part.x = self.x + (self.x < 0 and roll & 255 or -(roll & 255))
-				part.y = self.y - (roll >> 8)
-				return '/drift'
-			elseif kind == routines.slide then
-				part.dx, part.dy = dx, ((roll >> 8) ~ 128) - 128
-				return '/close_in'
-			elseif kind == routines.solo then
-				part.dx, part.dy = dx * 2, (((roll >> 7) & 511) ~ 256) - 256
-				return '/orbit'
-			end
-			part.dx, part.dy = dx, (((roll >> 7) & 511) ~ 256) - 256 - 0x180
-			part.speed = 31 + s16(jitter[rng(match) & 15])
-			return '/follow'
-		end,
-	}
 	states.drift = {
 		entering_state = function(self)
 			local part<const> = self.celebration
+			local roll<const> = rng(self.scene.members.match)
+			part.x = self.x + (self.x < 0 and roll & 255 or -(roll & 255))
+			part.y = self.y - (roll >> 8)
 			pursue(self, part.x, part.y, 0x306, 30 + s16(jitter[rng(self.scene.members.match) & 15]))
 		end,
 		update = function(self)
@@ -86,6 +66,8 @@ local register_states<const> = function(states)
 		entering_state = function(self)
 			local match<const>, part<const> = self.scene.members.match, self.celebration
 			local group<const> = match.restart
+			local roll<const> = rng(match)
+			part.dx, part.dy = ((roll & 255) ~ 128) - 128, ((roll >> 8) ~ 128) - 128
 			part.closing = false
 			pursue(self, group.x + part.dx * 2, group.y + part.dy, 0x306, 25 + s16(jitter[rng(match) & 15]))
 		end,
@@ -103,6 +85,10 @@ local register_states<const> = function(states)
 	states.follow = {
 		entering_state = function(self)
 			local group<const>, part<const> = self.scene.members.match.restart, self.celebration
+			local roll<const> = rng(self.scene.members.match)
+			part.dx = ((roll & 255) ~ 128) - 128
+			part.dy = (((roll >> 7) & 511) ~ 256) - 256 - 0x180
+			part.speed = 31 + s16(jitter[rng(self.scene.members.match) & 15])
 			pursue(self, group.x + part.dx, group.y + part.dy, 0x307, part.speed)
 		end,
 		update = function(self)
@@ -110,23 +96,28 @@ local register_states<const> = function(states)
 			if motion.advance(self, match) then return end
 			local group<const> = match.restart
 			if not group.active then return '/home' end
-			if group.partner_ready then
-				local roll<const> = rng(match)
-				part.dx, part.dy = (((roll & 255) ~ 128) - 128) * 2, (((roll >> 7) & 511) ~ 256) - 256
-				return '/orbit'
-			end
+			if group.partner_ready then return '/circle' end
 			pursue(self, group.x + part.dx, group.y + part.dy, 0x307, part.speed)
+		end,
+	}
+	states.circle = {
+		entering_state = function(self)
+			local part<const> = self.celebration
+			local roll<const> = rng(self.scene.members.match)
+			part.dx = (((roll & 255) ~ 128) - 128) * 2
+			part.dy = (((roll >> 7) & 511) ~ 256) - 256
+			return '/orbit'
 		end,
 	}
 	states.orbit = {
 		entering_state = function(self)
 			local match<const>, part<const> = self.scene.members.match, self.celebration
-			local slide<const> = match.score.kind == routines.slide
+			local orbit<const> = match.restart.routine.orbit
 			part.radius = 0xd80 + (rng(match) & 511)
 			part.x, part.y = match.restart.x + part.dx, match.restart.y + part.dy
-			part.speed = (slide and 20 or 26) + (rng(match) & 7)
-			part.control = slide and 0x308 or 2
-			part.turn = self.side == (slide and 0 or 1) and -64 or 64
+			part.speed = orbit.speed + (rng(match) & 7)
+			part.control = orbit.control
+			part.turn = self.side == orbit.clockwise_side and -64 or 64
 			orbit_step(self)
 		end,
 		update = function(self)

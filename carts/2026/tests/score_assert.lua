@@ -1,4 +1,7 @@
 local ball_flags<const> = require('rules/ball_flags')
+local aem<const> = require('cartlib/aem')
+local assets<const> = require('bmsx/assets')
+local tournament_rules<const> = require('rules/tournament')
 local portrait<const> = require('game/captain_portrait')
 require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
@@ -38,12 +41,11 @@ return {kind='unit',tests={
 	opening_to_first_live_turn=function()
 		local field<const> = match.new(cup.new(0x13,0,0),6,1,3,0,0,0x94e)
 		local board<const> = field.score
-		local round_call, kickoff_call
-		field:on({event='round_voice',handler=function() round_call=field.tick end})
-		field:on({event='kickoff_voice',handler=function() kickoff_call=field.tick end})
 		for tick=-69,241 do
 			assert(field.tick==tick)
 			match.advance(field,0)
+			if tick == -26 then assert(aem.current('sfx', assets.audio_cue_89)) end
+			if tick == 158 then assert(aem.current('sfx', assets.audio_cue_95)) end
 			assert(board.fraction==54)
 			if tick>=-66 and tick<=54 then
 				assert(board.caption==1 and board.slide==slide(tick+66))
@@ -54,8 +56,13 @@ return {kind='unit',tests={
 			end
 		end
 		match.advance(field,0)
-		assert(round_call==-26 and kickoff_call==158)
 		assert(board.fraction==53)
+	end,
+	one_match_cup_opens_with_final_call=function()
+		local season<const> = cup.new(0x13,0,0,tournament_rules.format(1))
+		field_entry(season,6,1,3,0)
+		assert(aem.current('sfx', assets.audio_cue_90))
+		assert(not aem.current('sfx', assets.audio_cue_89))
 	end,
 	crowd_clocks=function()
 		local field<const> = match.new(cup.new(0x13,0,0),6,1,3,0,0,0x94e)
@@ -164,7 +171,7 @@ return {kind='unit',tests={
 		m.owner=a;s.minutes=0;s.seconds=53;s.fraction=36
 		m.tick=0x13b9-0x94e
 		score.award(m,0x13b8)
-		assert(s.goals[1]==1 and s.goals[0]==0 and a.goals==1 and s.kind==4,'scorer and team')
+		assert(s.goals[1]==1 and s.goals[0]==0 and a.goals==1,'scorer and team')
 		local flight,mesh,layers,scroll=0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5
 		for i=0x13b9,0x14dc do
 			if i<=0x1428 then
@@ -209,7 +216,7 @@ return {kind='unit',tests={
 		local s<const>,a<const> = m.score,m.players[1]
 		m.owner=a;m.ball.x=0x1a10<<16
 		score.award(m,0x1600)
-		assert(s.goals[1]==1 and a.goals==0 and s.kind==-1,'own goal charged to the wrong side')
+		assert(s.goals[1]==1 and a.goals==0,'own goal charged to the wrong side')
 		for i=1,130 do m.state_machines:update_clock(clock.gameplay);assert(s.zoom==-1,'own goal ran the regular GOAL program') end
 		assert(s.panels[0].action==6 and s.panels[1].action==2)
 	end,
@@ -222,7 +229,7 @@ return {kind='unit',tests={
 			score.award(m,0x13b8)
 			for i=1,200 do
 				m.state_machines:update_clock(clock.gameplay)
-				assert(not s.banner and not s.milestone)
+				assert(not s.banner)
 			end
 			assert(s.large and s.info.goals==((prior+1)&255))
 		end
@@ -233,6 +240,6 @@ return {kind='unit',tests={
 		m.owner=a;s.goals[1]=1
 		m.ball.x=-0x1a10<<16;s.goals[0]=1;s.minutes=0;s.seconds=30
 		score.award(m,0x1600)
-		assert(s.goals[0]==2 and a.goals==1 and s.kind==1,'one-goal lead at 0:30')
+		assert(s.goals[0]==2 and s.goals[1]==1 and a.goals==1,'one-goal lead at 0:30')
 	end,
 }}

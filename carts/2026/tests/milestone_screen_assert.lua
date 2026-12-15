@@ -1,6 +1,8 @@
 local world<const> = require('cartlib/world/world')
 local framebuffer<const>: *word = 0x0801035c -- PCRTC DISPFB1
 local rom<const> = require('bmsx/assets')
+local aem<const> = require('cartlib/aem')
+local active<const>: *word = 0x08000154 -- APU active voices
 local start<const> = require('tests/cabinet_start').start
 local score<const> = require('game/score')
 
@@ -25,6 +27,11 @@ local show<const> = function(t,prior)
 		return framebuffer[0]~=page or framebuffer[1]~=offset
 	end,40)
 	t:capture(prior==2 and 'HAT-TRICK' or 'DOUBLE HAT-TRICK')
+	local announcement<const> = prior==2 and rom.audio_cue_0e or rom.audio_cue_4a
+	t:wait_until('personal goal announcement',function()
+		local call<const> = aem.current('sfx',announcement)
+		return call and call.mask & *active ~= 0
+	end,32)
 	t:wait_until('normal score follows',function() return s.large and s.slide==0 end,260)
 	assert(s.info.name and not s.banner and s.goals[1]==1)
 end

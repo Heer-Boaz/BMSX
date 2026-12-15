@@ -1,7 +1,6 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local camera<const> = require('video/camera')
-local routines<const> = require('rules/celebration')
 
 -- 25554: the stopped ball is the camera target. The scorer supplies
 -- the origin; the first of 64 steps is issued AFTER the field actors.
@@ -20,24 +19,22 @@ local centre<const> = {
 local deferred<const> = {snap_to_start=false}
 
 local follow_scorer<const> = function(match,scorer)
-	local tracking<const>,kind<const> = match.tracking,match.score.kind
+	local tracking<const> = match.tracking
 	tracking.lock,tracking.locked,tracking.offset_y=scorer,true,48
-	match.restart.framing=(kind==routines.running or kind==routines.jumping) and 'sideline' or 'closeup'
+	match.restart.framing=match.restart.routine.camera
 end
 
 local return_to_centre<const> = function(match,scorer)
 	local group<const>,tracking<const> = match.restart,match.tracking
 	group.framing=nil
-	if match.score.kind~=routines.lineup then tracking.angle,tracking.focal=192,600 end
+	if not group.routine.straight_return then tracking.angle,tracking.focal=192,600 end
 	match.ball.parked=true
 	group.from_angle,group.from_focal=tracking.angle<<16,tracking.focal<<16
 	group.from_x,group.from_y=scorer.x<<16,scorer.y<<16
 	group.step_x,group.step_y=(-scorer.x)<<10,(0xe80-scorer.y)<<10
 	group.step_angle,group.step_focal=(128-tracking.angle)<<10,(344-tracking.focal)<<10
 	tracking.lock,tracking.locked=match.ball,true
-	local timelines<const> = match.timelines
-	if not timelines:get('goal_pan') then timelines:register('goal_pan',centre) end
-	group.pan=timelines:play('goal_pan',deferred)
+	group.pan=match.timelines:play('goal_pan',deferred)
 end
 
 local frame_kickoff<const> = function(match)
@@ -70,5 +67,5 @@ local after_field<const> = function(match)
 	end
 end
 
-return {follow_scorer=follow_scorer,return_to_centre=return_to_centre,frame_kickoff=frame_kickoff,
+return {centre=centre,follow_scorer=follow_scorer,return_to_centre=return_to_centre,frame_kickoff=frame_kickoff,
 	before_field=before_field,after_field=after_field}

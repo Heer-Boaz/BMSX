@@ -1,7 +1,6 @@
 local motion<const> = require('game/celebration_motion')
 local clips<const> = require('content/celebrations')
 local kit<const> = require('content/footballer_poses')
-local routines<const> = require('rules/celebration')
 local divs<const> = require('game/words').divs
 
 -- 24b28..24b82: only a later field slot can get the head start.
@@ -64,7 +63,7 @@ local duet<const> = {
 				if motion.advance(self, match) then return end
 				local part<const> = self.celebration
 				part.dx = self.route.vx // 65536
-				if match.score.kind == routines.jumping then
+				if match.restart.routine.duet == 'jump' then
 					part.laps = clips.jumping_laps
 					part.prop = part.dx < 0 and kit.jump_prop_left or kit.jump_prop_right
 					self.prop_mirror = false

@@ -10,9 +10,7 @@ local effects<const> = rom.data_effects
 
 local play<const> = function(cue)
 	if not enabled(cue) then return end
-	-- Only these four crowd reactions stop together before a penalty.
-	local channel<const> = cue >= 0x38 and cue <= 0x3b and 'reactions' or 'sfx'
-	aem.play(channel, effects[cue])
+	aem.play('sfx', effects[cue])
 end
 
 return {play=play, enabled=enabled}

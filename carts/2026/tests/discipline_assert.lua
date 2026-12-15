@@ -1,3 +1,5 @@
+local aem<const> = require('cartlib/aem')
+local assets<const> = require('bmsx/assets')
 require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local clock<const> = require('cartlib/clock')
@@ -161,16 +163,16 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local info<const> = m.score.info
 		local shown,cleared=0,0
 		local taker,lane_x,lane_y
-		local voices<const> = {3,5,4,3,5,4,3,6,0x4d,4}
+		local voices<const> = {
+			assets.audio_cue_03, assets.audio_cue_05, assets.audio_cue_04,
+			assets.audio_cue_03, assets.audio_cue_05, assets.audio_cue_04,
+			assets.audio_cue_03, assets.audio_cue_06, assets.audio_cue_4d, assets.audio_cue_04,
+		}
 		-- Input-driven route before the scene migration (2ebe53d6c).
 		-- Cover the whole march off the field, not just the two card voices.
 		local cast_digest = 0x811c9dc5
 		local dismissal_tick
 		local spoken,sign_started=0,0
-		m:on({event='restart_voice',handler=function(owner,event,emitter,cue)
-			spoken=spoken+1
-			assert(cue==voices[spoken] and m.tick+1-sign_started==40,'wrong or mistimed restart voice')
-		end})
 		local whistles=0
 		m.referee:on({event='blow_whistle',handler=function()
 			whistles=whistles+1
@@ -180,6 +182,10 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		for i=1,14000 do
 			local prior<const> = m.set_piece
 			match.advance(m,m.tick<242 and 0 or play(m))
+			if sign_started~=0 and m.tick-sign_started==40 then
+				spoken=spoken+1
+				assert(aem.current('sfx',voices[spoken]),'missing call '..spoken)
+			end
 			local c<const> = m.score.caption
 			if c~=prev and c>=10 then
 				if c==11 or c==12 then

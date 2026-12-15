@@ -45,6 +45,24 @@ events:
         channel: music
         rules:
             - go: { stop: {} }
+    round_voice:
+        channel: sfx
+        rules:
+            # Progression determines the final, even in a shorter cup.
+            - when: { equals: { is_final: true } }
+              go: { audio: { $asset: audio:cue_90 } }
+            - when: { equals: { round: 1 } }
+              go: { audio: { $asset: audio:cue_89 } }
+            - when: { equals: { round: 2 } }
+              go: { audio: { $asset: audio:cue_8a } }
+            - when: { equals: { round: 3 } }
+              go: { audio: { $asset: audio:cue_8b } }
+            - when: { equals: { round: 4 } }
+              go: { audio: { $asset: audio:cue_8c } }
+            - when: { equals: { round: 5 } }
+              go: { audio: { $asset: audio:cue_8d } }
+            - when: { equals: { round: 6 } }
+              go: { audio: { $asset: audio:cue_8e } }
     kickoff_voice:
         channel: sfx
         rules:
@@ -62,6 +80,74 @@ events:
         channel: sfx
         rules:
             - go: { audio: { $asset: audio:cue_0b } }
+    penalty_whistle:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_22 } }
+    crowd_boot_lock:
+        channel: reactions
+        rules:
+            - go: { audio: { $asset: audio:cue_3a } }
+    crowd_weak_penalty:
+        channel: reactions
+        rules:
+            - go: { audio: { $asset: audio:cue_3b } }
+    crowd_penalty_setback:
+        channel: reactions
+        rules:
+            - go: { audio: { $asset: audio:cue_39 } }
+    blow_whistle:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_22 } }
+    foul_call:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_03 } }
+    yellow_card_call:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_05 } }
+    red_card_call:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_06 } }
+    send_off_call:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_4d } }
+    free_kick_call:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_04 } }
+    goal_kick_call:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_0c } }
+    corner_call:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_0a } }
+    throw_in_call:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_09 } }
+    crowd_foul:
+        channel: reactions
+        rules:
+            - go: { audio: { $asset: audio:cue_38 } }
+    crowd_goal:
+        channel: reactions
+        rules:
+            - go: { audio: { $asset: audio:cue_38 } }
+    hat_trick_call:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_0e } }
+    double_hat_trick_call:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_4a } }
     player_booked:
         channel: music
         rules:

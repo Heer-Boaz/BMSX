@@ -1,6 +1,5 @@
 local motion<const> = require('game/celebration_motion')
 local clips<const> = require('content/celebrations')
-local routines<const> = require('rules/celebration')
 local kit<const> = require('content/footballer_poses')
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
@@ -52,7 +51,6 @@ return {
 		reaction = {
 			entering_state = function(self)
 				local match<const> = self.scene.members.match
-				if match.score.kind == routines.own_goal and self ~= match.owner then return '/defeated/watch' end
 				if self == match.owner then match.tracking.lock, match.tracking.locked = self, true end
 				self.celebration.hold = 13 + (rng(match) & 31)
 			end,

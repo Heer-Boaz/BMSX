@@ -1,7 +1,6 @@
 local library<const> = require('cartlib/fsm/library')
 local motion<const> = require('game/celebration_motion')
 local camera<const> = require('video/goal_camera')
-local routines<const> = require('rules/celebration')
 local geo<const> = require('game/geometry')
 local lead<const> = require('actors/celebration/lead')
 local support<const> = require('actors/celebration/support')
@@ -51,8 +50,8 @@ local register<const> = function()
 				local match<const> = self.scene.members.match
 				local x<const>, y<const> = motion.home(match, self)
 				self.scene_step, self.scene_frac = 0, 0
-				local lineup<const> = match.score.kind == routines.lineup
-				motion.travel(self, x, y, 28, not lineup and 0x308, true, not lineup and self ~= match.owner)
+				local straight<const> = match.restart.routine.straight_return
+				motion.travel(self, x, y, 28, not straight and 0x308, true, not straight and self ~= match.owner)
 				motion.advance(self, match)
 			end,
 			update = function(self)

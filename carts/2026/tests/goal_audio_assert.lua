@@ -29,15 +29,15 @@ local goal<const> = function(t,previous,powered,own)
 	assert(s.goals[1]==previous+1)
 	local early<const> = sounding('music') | sounding('pa')
 	if own then
-		assert(early==0 and s.kind==-1)
+		assert(early==0 and m.owner.goals==0)
 		t:wait_until('own-goal score centred',function() return s.large and s.slide==0 end,370)
 		assert((sounding('music') | sounding('pa'))==0)
 	elseif powered or previous==1 then
 		assert(early~=0 and early==(sounding('music')) and early&(early-1)==0,'first PA key, no long call yet')
 		t:wait_until('independent echo key',function() local keys<const> = sounding('music');return keys&(keys-1)~=0 end,20)
-		t:wait_until('GOAL zoom',function() return s.zoom>=0 and m.timelines:get('goal').head>=22 end,210)
+		t:wait_until('GOAL zoom',function() return s.zoom>0 and s.zoom<=110 end,210)
 		assert((sounding('pa'))==0)
-		t:wait_until('after the 30-tick decision',function() return m.timelines:get('goal').head>=43 end,40)
+		t:wait_until('coach reactions visible',function() return s.panels[0].frame~=-1 and s.coach_fade>=3 end,40)
 		assert(((sounding('pa'))~=0)==not powered,'special never chains the regular shout')
 	else
 		assert(early~=0 and early==(sounding('pa')) and early&(early-1)==0,'first long GOAL articulation')

@@ -1,41 +1,16 @@
 local aem<const> = require('cartlib/aem')
 local views<const> = require('content/field_views')
 local rng<const> = require('game/random').advance
-local controls<const> = require('game/controls')
+local discipline<const> = require('game/discipline')
+local relations<const> = require('game/relations')
+local set_piece<const> = require('game/set_piece')
+local kind<const> = require('rules/restart_kind')
 local stands<const> = require('game/stands')
 local library<const> = require('cartlib/fsm/library')
 local clock<const> = require('cartlib/timeline/clock_source')
 local timeline<const> = require('cartlib/timeline/timeline')
 local signs<const> = require('content/restart_presentation')
 local reactions<const> = require('content/card_reactions')
-
--- d0c6: the first two records have fixed kickoff jobs. Dismiss their
--- player, NOT the kickoff job: move a surviving player's record there.
-local dismiss<const> = function(match,offender)
-	local gone=offender
-	if offender.slot<2 then
-		for i=offender.side*11+3,offender.side*11+10 do
-			local p<const> = match.players[i]
-			if not p.sent_off then gone=p;break end
-		end
-		offender.x,offender.y,offender.kit=gone.x,gone.y,gone.kit;offender.captain=nil
-		-- d108 replaces the formation role, not the goal/foul bytes at +18/+19.
-		offender.role,offender.lanes,offender.receivers=gone.role,gone.lanes,gone.receivers
-	end
-	-- The vacated slot may still be playing its last protest. Exit its
-	-- assignment before removing it from the field update order.
-	gone.state_machines:dispatch('sent_off')
-	for i=1,22 do
-		local p<const> = match.players[i]
-		if p.receiver==gone then p.receiver=nil end
-	end
-	if gone.control then
-		for i=offender.side*11+1,offender.side*11+10 do
-			local next<const> = match.players[i]
-			if not next.control and not next.sent_off then controls.assign(gone.control,next);break end
-		end
-	end
-end
 
 -- 1ae40/1ae86: choose teammates by Manhattan distance to the referee
 -- (ties go to the last record); retain the sign/side of each running actor.
@@ -73,6 +48,8 @@ end
 local issue_card<const> = function(match)
 	local restart<const>, tracking<const> = match.set_piece, match.tracking
 	local offender<const> = restart.offender
+	if not relations.available(offender) then return end
+	discipline.decide(match, restart)
 	tracking.lock, tracking.locked, tracking.offset_y = offender, true, 48
 	tracking.lens_target = views.card
 	offender.state_machines:dispatch('receive_card')
@@ -87,13 +64,11 @@ local release_offender<const> = function(match)
 	local restart<const> = match.set_piece
 	aem.stop('break')
 	match:emit('player_sent_off')
-	local team<const> = match.teams[restart.offender.side]
-	team.dismissals = team.dismissals + 1
 	restart.release_actor = true
 end
 
 local remove_player<const> = function(match)
-	dismiss(match, match.set_piece.offender)
+	discipline.dismiss(match, match.set_piece.offender)
 	aem.stop('music')
 end
 
@@ -112,17 +87,65 @@ local exit_holds<const> = {
 	[reactions.walk_hold] = { frame_count = reactions.walk_hold + 2 },
 	[reactions.stumble_hold] = { frame_count = reactions.stumble_hold + 2 },
 }
+local boundary_call<const> = {
+	[kind.throw_in] = '/boundary/throw_in',
+	[kind.corner] = '/boundary/corner',
+	[kind.goal_kick] = '/boundary/goal_kick',
+}
+
+local clear_caption<const> = function(match)
+	match.score.caption = 0
+end
+
+-- Boundary calls begin after the last field slot. For a free kick the
+-- taker signals readiness in his slot, so sample frame zero after the slots.
 local register<const> = function()
-	library.register('card_scene', {
+	library.register('restart_sequence', {
 		initial = 'idle',
 		states = {
-			idle = { on = { issue_card = issue_card } },
+			idle = {
+				on = {
+					boundary_awarded = function(match, _, reason) return boundary_call[reason] end,
+					review_foul = '/review',
+					free_kick_ready = '/free_kick',
+				},
+			},
+			boundary = {
+				initial = 'throw_in',
+				tags = { 'await_restart_call' },
+				listen = { appoint_taker = set_piece.appoint },
+				update = advance_sign,
+				exiting_state = clear_caption,
+				states = {
+					throw_in = { timelines = { restart_sign = { def = signs.throw_in, on_finished = '/idle' } } },
+					corner = { timelines = { restart_sign = { def = signs.corner, on_finished = '/idle' } } },
+					goal_kick = { timelines = { restart_sign = { def = signs.goal_kick, on_finished = '/idle' } } },
+				},
+			},
+			free_kick = {
+				timelines = { restart_sign = {
+					def = signs.free_kick, play_options = {snap_to_start=false},
+					on_finished = function(match)
+						match.set_piece.taker.state_machines:dispatch('aim_free_kick')
+						return '/idle'
+					end,
+				} },
+				update = advance_sign,
+				exiting_state = clear_caption,
+			},
+			review = { update = issue_card },
+			resume = {
+				entering_state = function(match)
+					discipline.restart_play(match)
+					return '/idle'
+				end,
+			},
 			yellow = {
 				listen = {
 					clear_offender = clear_offender,
 					release_cautioned_player = release_cautioned_player,
 				},
-				timelines = { restart_sign = { def = signs.yellow_card, on_finished = '/idle' } },
+				timelines = { restart_sign = { def = signs.yellow_card, on_finished = '/resume' } },
 				update = advance_sign,
 			},
 			red = {
@@ -189,7 +212,7 @@ local register<const> = function()
 				entering_state = remove_player,
 				timelines = { card_delay = {
 					def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(30) },
-					on_finished = '/idle',
+					on_finished = '/resume',
 				} },
 				update = advance_delay,
 			},
