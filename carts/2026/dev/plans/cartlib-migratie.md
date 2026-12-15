@@ -403,6 +403,50 @@ de munt en de selectie. Voor de vijf integratiegevallen van `goal_audio`:
 De TTL geldt voor het hele bestand op de host, niet voor de gastklok.
 Deze proeven meten geen CPU- of heapkosten en zijn niet op de Mini gedraaid.
 
+### Twee betaalde spelers: strafschoppen tot en met ronde twee
+
+De historische opname `winstkaart-p2-input.json.gz` drukte op de release
+van 15 december al tijdens de reguliere speeltijd op Start. Gebruik voor
+deze proef [de Libretro-invoer](../../../../tests/carts/2026/2026_shootout_p2.json).
+Kopieer die naar een lege meetmap voor de screenshots. Gebruik de normale
+hostklok, niet `--guest-ticks`: `--backend software --rewind off
+--crt-postprocessing off --max-frames 17400 --input-timeline <kopie>`.
+Geen wijziging van score, klok of RNG. Controleer twee menselijke spelers bij
+12100, 0–3 bij 15200, beide uitslagregels bij 15800 en P2 op het veld bij
+17200. Alleen het aantal hostframes of gelijke hashes controleren mist een
+fout die op beide machines de BIOS-monitor opent.
+
+* **Voor de correctie** (`353e5ded1`) stopte de PCM na 12.757.994
+  stereoframes. EPC `10D53B3C` wees op de eerste instructie van
+  `image.acquire`. De verliesreactie van de eerste aanvoerder vroeg pose
+  112 op. Alleen 104 was expliciet geïndexeerd; Lua plaatste de volgende
+  23 afbeeldingen op 80–102 in plaats van 105–127. De oplossing zit in
+  `content/portraits.lua`, niet in de GPU of de audiolaag.
+* **Na de correctie** (`373c79fd0`, 15 december 2026) waren de 24
+  XRGB-beelden en alle 14.177.379 stereoframes identiek
+  tussen de Release-cores x86-64 en Mini ARMhf onder QEMU Cortex-A7.
+  Een lokale Libretro-proef gebruikte de invoerlezer van de host en las
+  de video- en audiocallbacks. De gewone WSL-host met `libretro_pcm.gdb`
+  gaf dezelfde 48-kHz-PCM (SHA-256 `34415ad5539f085f5131a31566b8bee31661c7e6b8f65da07cd0a7b8c793f2c7`).
+  De gasttest in `penalties_assert.lua` controleert ook dat `round_clear`
+  op beurt 76 begint en dat beide reacties naar de juiste beelden verwijzen.
+* De vergelijking hierboven betreft **dezelfde ROM**. In een aparte
+  selectie- en veldproef van 3.900 hostaanroepen bleven de negen beelden
+  ook vóór en na de correctie gelijk, maar niet alle PCM. Het verschil
+  zat in één fragment van 1,28 s dat 123 stereoframes (2,56 ms) eerder
+  klonk. Na uitlijning was het genormaliseerde inproduct 0,9999997.
+* Afzonderlijke WSL-diagnose zonder captures, dezelfde toetsen,
+  `--timing-report --profile-execution --timing-warmup 15652 --max-frames 16252`
+  met `BMSX_DIAGNOSTIC_APU` en `BMSX_DIAGNOSTIC_CPU_SLICES`: 8.138
+  APU-opdrachten, gemiddeld 11,78 actieve stemmen per stereoframe, twee
+  NEWT-instructies en geen GC-stappen in deze 600 hostaanroepen. Dit is
+  geen telling van alle allocaties of een snelheidsmeting op de fysieke Mini.
+
+Open: in een proef met kortere toetsen bij de scheidsrechter werden niet
+alle pulsen van acht hostframes verwerkt. De bovenstaande replay houdt de
+munten, Start en bevestiging elk 37 frames vast. Hij bewijst de volledige
+route, niet dat korte drukken tijdens het aftellen altijd aankomen.
+
 ## Regressie en kosten
 
 Controle na de strafschopmigratie, 15 december 2026:
