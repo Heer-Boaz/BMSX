@@ -1,4 +1,3 @@
-local aem<const> = require('cartlib/aem')
 local scene_library<const> = require('cartlib/world/scene_library')
 local station<const> = require('actors/selection_station')
 local random<const> = require('game/random').advance
@@ -75,6 +74,12 @@ local countries<const> = function(cabinet)
 	if cabinet.timer >= 0 then cabinet.timer = cabinet.timer - 1 end
 end
 
+local animate_board<const> = function(cabinet)
+	cabinet:sample_menu()
+	sparks(cabinet)
+	cabinet.timelines:advance('selection_board')
+end
+
 local register_states<const> = function(states, phase)
 	station.register()
 	states.opening = {
@@ -88,12 +93,12 @@ local register_states<const> = function(states, phase)
 			join(self)
 		end,
 		timelines = {
-			member_zoom = { def = motion.opening, on_finished = '/members' },
+			selection_board = { def = motion.opening, on_finished = '/members' },
 		},
 		update = function(self)
 			self:sample_menu()
 			join(self) -- 1d8ce: the second seat can still join during the zoom.
-			self.timelines:advance('member_zoom')
+			self.timelines:advance('selection_board')
 		end,
 	}
 	states.members = {
@@ -113,13 +118,9 @@ local register_states<const> = function(states, phase)
 	}
 	states.change_board = {
 		timelines = {
-			team_slide = { def = motion.change_board, on_finished = '/countries' },
+			selection_board = { def = motion.change_board, on_finished = '/countries' },
 		},
-		update = function(self)
-			self:sample_menu()
-			sparks(self)
-			self.timelines:advance('team_slide')
-		end,
+		update = animate_board,
 	}
 	states.countries = {
 		entering_state = function(self)
@@ -136,26 +137,20 @@ local register_states<const> = function(states, phase)
 	}
 	states.hold_teams = {
 		timelines = {
-			team_hold = { def = motion.hold, on_finished = '/exit_zoom' },
+			selection_board = { def = motion.hold, on_finished = '/exit_zoom' },
 		},
-		update = function(self)
-			self:sample_menu()
-			sparks(self)
-			self.timelines:advance('team_hold')
-		end,
+		update = animate_board,
 	}
 	states.exit_zoom = {
-		entering_state = function()
-			aem.fade('music')
-		end,
+		entering_state = function(self) self:emit('selection_closing') end,
 		timelines = {
-			team_zoom = { def = motion.exit_zoom, on_finished = '/start_cup' },
+			selection_board = { def = motion.exit_zoom, on_finished = '/start_cup' },
 		},
 		update = function(self)
 			self:sample_menu()
-			self.timelines:advance('team_zoom')
+			self.timelines:advance('selection_board')
 		end,
-		exiting_state = function() aem.stop('music') end,
+		exiting_state = function(self) self:emit('selection_closed') end,
 	}
 end
 

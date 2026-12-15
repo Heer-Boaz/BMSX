@@ -24,15 +24,34 @@ local brake<const> = {
 	}}},
 }
 
+-- After braking, coast to one of four landing points. The last step
+-- always falls on the first frame of the reveal, not a tick before it.
+local landings<const> = {
+	[0] = { frame_count = 8 }, { frame_count = 24 },
+	{ frame_count = 40 }, { frame_count = 56 },
+}
+local steps<const> = {}
+for index = 0, 2 do
+	steps[index + 1] = { frame = landings[index].frame_count, event = 'advance_flag', direction = 'forward' }
+end
+local coast<const> = {
+	phase = 'physical', clock_source = clock.manual, frames = timeline.range(landings[3].frame_count),
+	tracks = {{ kind = 'event', keys = steps }},
+}
+
 -- 2031a / 2036c / 203b8: hold the winner for 76 ticks, then keep
 -- the board up for another 81 while the music ends.
 local reveal<const> = {
 	phase='physical',clock_source=clock.manual,frames=timeline.range(157),
 	tracks={{kind='event',keys={
+		{frame=0,event='advance_flag',direction='forward'},
 		{frame=16,event='opponent_chime',direction='forward'},
 		{frame=76,event='opponent_chosen',direction='forward'},
 		{frame=139,event='end_draw_music',direction='forward'},
 	}}},
 }
 
-return {entrance=entrance,brake=brake,reveal=reveal,full_step={snap_to_start=false}}
+return {
+	entrance = entrance, brake = brake, coast = coast, reveal = reveal,
+	full_step = { snap_to_start = false }, landings = landings,
+}

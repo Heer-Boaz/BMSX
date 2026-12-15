@@ -13,10 +13,34 @@ events:
         channel: music
         rules:
             - go: { audio: { $asset: audio:selection } }
+    member_burst:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_2a } }
+    country_selected:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_2a } }
+    selection_closing:
+        channel: music
+        rules:
+            - go: { fade: { channel: music } }
+    selection_closed:
+        channel: music
+        rules:
+            - go: { stop: {} }
+    draw_stopped:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_5f } }
     opponent_chime:
         channel: sfx
         rules:
             - go: { audio: { $asset: audio:cue_2a } }
+    opponent_chosen:
+        channel: music
+        rules:
+            - go: { fade: { channel: music } }
     end_draw_music:
         channel: music
         rules:

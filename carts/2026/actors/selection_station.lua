@@ -5,9 +5,8 @@ local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local library<const> = require('cartlib/fsm/library')
 local motion<const> = require('content/selection_cursor')
-local sound<const> = require('game/sound')
 local countries<const>: *u8 = motion.countries
-local confirm<const>, selection_cue<const> = 48, 0x2a
+local confirm<const> = 48
 
 local station<const> = {}
 setmetatable(station, { __index = world_object })
@@ -35,7 +34,6 @@ local burst<const> = function(self, state, point)
 	self.next_burst = self.next_burst ~ 1
 	spark.x = self.port == 0 and 64 - point.x or 256 + point.x
 	spark.y, spark.until_tick = point.y, self.cabinet.tick + 39
-	sound.play(selection_cue)
 end
 
 local ready<const> = function(self)
@@ -63,7 +61,7 @@ local choose_country<const> = function(self)
 		end
 	elseif edge & confirm ~= 0 or cabinet.timer < 0 then
 		self.country = countries[self.cursor]
-		sound.play(selection_cue)
+		self:emit('country_selected')
 		return '/flash'
 	end
 end

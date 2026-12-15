@@ -103,6 +103,12 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 					if t==103 or t==104 then assert(f.timer==637 and f.cursor==1) end
 					if t==105 then assert(f.cursor==2 and f.marker==1) end
 					if t==106 then assert(f.cursor==2 and f.marker==2) end
+					-- The longest coast passes three flags before landing.
+					if t==133 then assert(f.cursor==5 and f.marker==4) end
+					if t==149 then assert(f.cursor==6 and f.marker==5) end
+					if t==165 then assert(f.cursor==7 and f.marker==6) end
+					if t==181 then assert(f.cursor==8 and f.marker==7 and not f.next_team) end
+					if t==182 then assert(f.cursor==8 and f.marker==8) end
 				end
 				if t==commits[i] then assert(f.next_team==opponents[i],'20356 round '..m.round) end
 				if session.current ~= m then
