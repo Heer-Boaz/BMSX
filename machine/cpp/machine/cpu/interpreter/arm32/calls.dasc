@@ -241,11 +241,9 @@
 |  ldr CARG1, [BASE, #-4]
 |  ldr CARG2, [PROTO, #code_params]
 |  and RB, CARG1, #frame_type
-|  cmp RB, #frame_protected
-|  beq >1
 |  cmp RB, #frame_varg
-|  bne ->done
-|  lsr CARG1, CARG1, #10
+|  lsreq CARG1, CARG1, #10
+|  movne CARG1, #0
 |  sub CARG3, BASE, CARG1, lsl #3
 |  add CARG3, CARG3, CARG2, lsl #3
 |  sub CARG4, BASE, #8
@@ -260,7 +258,9 @@
 |  add RB, RB, RA
 |  ldr CARG2, [LREG, #run_capacity]
 |  cmp RB, CARG2
-|  bhi ->done
+|  cmphi RB, RA
+|  bhi >7
+|6:
 |  cmp RC, #0
 |  bne >1
 |  ldr CARG2, [LREG, #run_threadRecord]
@@ -272,14 +272,10 @@
 |  cmp RA, RB
 |  bhs >5
 |  cmp CARG3, CARG4
-|  bhs >3
-|  ldrd CARG1, [CARG3], #8
-|  strd CARG1, [RA], #8
-|  b <2
-|3:
-|  mov CARG1, #0
-|  mov CARG2, #0
-|  strd CARG1, [RA], #8
+|  ldrdlo CARG12, [CARG3], #8
+|  movhs CARG1, #0
+|  movhs CARG2, #0
+|  strd CARG12, [RA], #8
 |  b <2
 |4:
 |  mov CARG2, #tag_int
@@ -287,6 +283,27 @@
 |  strd CARG1, [BASE, RA]
 |5:
 |  ins_next cost_VARARG
+|7:
+|// vm_arm.dasc BC_VARG, label 7. Both BASE and vtop can move.
+|// RA and RC keep the endpoints in slots, TMPD the source delta.
+|  sub CARG3, CARG3, BASE
+|  str CARG3, [sp]
+|  mov RC, RB
+|  mov CARG1, LREG
+|  mov CARG2, RB
+|  mov CARG3, INS
+|  save_vm
+|  bl extern state_growstack
+|  ldr BASE, [LREG, #run_base]
+|  ldr INS, [PC, #-4]
+|  cmp CRET1, #0
+|  bne ->done
+|  ldr CARG3, [sp]
+|  mov RB, RC
+|  decode_RD RC, INS
+|  add CARG3, BASE, CARG3
+|  sub CARG4, BASE, #8
+|  b <6
 |
 |// BC_RET / BC_RETV2: follow the upper link without moving BASE.
 |// The bottom link can return to a coroutine resumer. An ordinary

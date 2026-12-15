@@ -191,9 +191,13 @@ const Value* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, 
 	const auto status = static_cast<ThreadStatus>(ThreadRecord::read(cpu.m_memory, address, ThreadField::Status));
 	if (leaving == ThreadStatus::Normal && status != ThreadStatus::Suspended && status != ThreadStatus::New) return nullptr;
 	Thread& target = cpu.bindThread(address);
+	size_t end = 0;
 	if (status != ThreadStatus::New) {
 		const auto result = target.transferResult();
-		if (result.implicit() || size_t(result.base + result.selected(produced)) > target.currentFrame->registers.size()) return nullptr;
+		if (result.implicit()) return nullptr;
+		end = result.base + result.selected(produced);
+		// coroutine_resume_wrap checks maxstack before moving arguments.
+		if (leaving == ThreadStatus::Normal && end > target.currentFrame->registers.size()) return nullptr;
 	}
 
 	const u32* next = window.next;
@@ -208,31 +212,46 @@ const Value* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, 
 		cpu.enterDetachedFrame(target.entry(), produced, {}, 0u);
 		target.setEntry(valueNil());
 	} else {
-		if (leaving == ThreadStatus::Dead) {
-			// Retire the bottom link. Its results stay in place for the copy.
-			window.thread->releaseHandover();
-			window.thread->leaveFrame();
-		}
 		cpu.m_activeThread = &target;
 		cpu.resumeFrameBank();
+		if (leaving != ThreadStatus::Normal) {
+			// coroutine_resume_wrap, label 9. A growing receiver can collect
+			// or fault. Publish the transfer before reservation and keep the
+			// source stack live until the result pointers are stable.
+			if (leaving == ThreadStatus::Suspended) {
+				const u32 word = next[-1];
+				window.thread->setTransferResult({static_cast<i32>(instructionA(word)), instructionC(word)});
+			}
+			window.thread->setStatus(leaving);
+			target.setStatus(ThreadStatus::Running);
+			if (end > target.currentFrame->registers.size())
+				cpu.ensureRegisterCapacity(*target.currentFrame, static_cast<int>(end) - 1, valueThread(window.threadAddress));
+			if (leaving == ThreadStatus::Dead) {
+				window.thread->releaseHandover();
+				window.thread->leaveFrame();
+			}
+		}
 	}
 	const Value* source = window.regs.slots();
 	window.resumeFrame(target);
 	return source;
 }
 
-// lj_state_growstack, entered before the link is installed. BASE still
-// names the caller and its slots root the function and supplied arguments.
-// Only the published fault site needs the debit here: ins_callt retries
-// with the live budget, and charges the transition on entry as usual.
+// lj_state_growstack for BC_VARG and ins_callt. BASE still names the
+// issuing frame. The fault site needs the debit here; the ARM handler
+// continues with its live budget and charges on completion as usual.
 bool CPU::ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word) {
 	window.remaining -= BC_CYCLES[instructionOp(word)];
 	window.cpu->fixArmStack();
 	Thread& thread = *window.thread;
 	CallFrame& caller = *thread.currentFrame;
-	const size_t end = caller.stackBase() + extent;
-	if (end > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
-	thread.reserveFrame(end, caller.registers.get(instructionA(word)));
+	if (instructionOp(word) == u8(Bc::VARARG)) {
+		window.cpu->ensureRegisterCapacity(caller, static_cast<int>(extent) - 1);
+	} else {
+		const size_t end = caller.stackBase() + extent;
+		if (end > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
+		thread.reserveFrame(end, caller.registers.get(instructionA(word)));
+	}
 	window.regs = caller.registers;
 	window.stackEnd = thread.stack.slots() + thread.stackCapacity;
 	thread.recordWindowWrites(window.cpu->m_memory.ramWriteWatches());

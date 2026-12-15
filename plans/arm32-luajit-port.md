@@ -14,6 +14,7 @@ does not establish that the same code runs.
 | `vm_arm.dasc:123–148`, `ins_NEXT1..3` | `vm_arm.dasc`, `ins_next1..3`, `ins_decode` | Replicated byte/word fetch, dispatch lookup, A/D decode, indirect branch. BLua32 A is a slot index, not a byte offset. Guest debit, block stops and observed/refreshed instructions are additional work. |
 | `BC_CALL`, `ins_callt`, `BC_IFUNCF`, `BC_IFUNCV` | `calls.dasc`, `lua_target`, `call_entry`, `link_frame`, `relocate`, `enter` | Fixed arguments stay in place. The variadic loop moves formals, clears old slots and pads missing arguments. BLua32 has no function-header opcode: entry is part of CALL. Prepared-code lookup and the packed caller index replace the host PC in a link. |
 | `vm_growstack_l` (396), `lj_state.c:lj_state_growstack` | `calls.dasc:vm_growstack_l`, `dispatch.cpp:ScalarWindow::growStack` | Save before growth, reload BASE, retry entry with callee and argument count retained. BMSX publishes the caller before installing the link; the register reservation and GC belong to the guest heap. Pending atomic marking requires published entry. |
+| `BC_VARG` (4297), especially label 7 | `calls.dasc:BC_VARARG`, `ScalarWindow::growStack` | Copy arguments from below the upper link. Preserve the source delta and slot bounds across growth, reconstruct pointers from relocated BASE. BLua32 also exposes the argument count as a separate operand. |
 | `BC_RET`, `BC_RETV2_Z`, `vm_returnp` (259), `ff_pcall`, `ff_xpcall` (1217) | `calls.dasc`, `frames/thread.cpp:linkProtectedCall` | Follow the vararg delta, recover caller and result count, move/pad results. Protected body calls use the same frame entry and successful returns prepend true. BMSX still uses a separate continuation record. Its allocation, nested continuations, handler invocation, closing and fault unwind use the runtime. |
 | `BC_UCLO`, `BC_FNEW`, `lj_func.c` | `control.dasc:BC_JMP`, `vm_arm.dasc:check_open`, `calls.dasc:BC_CLOSURE`, `CPU::newLuaFunction` | Direct calls to close the open prefix and bind captures. BLua32 also has close methods and writable BIOS load records. |
 | `BC_CAT`, `cont_cat` (562), `BC_CAT_Z`, `lj_meta.c:lj_meta_cat` | `calls.dasc:BC_CONCAT`, `BC_CONCATN`, `cont_cat`, `BC_CAT_Z`, `interpreter/concat.cpp` | Put the first returned value after the unread prefix and re-enter the same suffix operation without reissuing CAT. BLua32 counts operands, so shorten C in INS only. The noncontiguous two-source form and the last pair use `cont_ra`. Synchronous builtins and unprepared callers resume in the runtime. |
@@ -29,8 +30,11 @@ does not establish that the same code runs.
 
 ## Not equivalent
 
-- Coroutine transfers to implicit destinations, receiver growth and errors
-  still go through `CPU::runCoroutineTransfer` or `returnToResumer`.
+- As in `coroutine_resume_wrap` label 9, yield and bottom-frame return can
+  grow the resumer and continue the copy. `switchThread` publishes status
+  before a collecting reservation and roots the source until it can reload
+  BASE. Argument overflow on resume still goes to the runtime as upstream.
+  Implicit destinations and error delivery also use the runtime.
   There is no separate `coroutine_wrap_aux` builtin in BLua32. The BIOS
   wrapper in `machine/bios/coroutine.lua` closes a failed thread before
   propagating its error.

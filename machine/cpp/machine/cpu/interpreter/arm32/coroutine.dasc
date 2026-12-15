@@ -38,12 +38,10 @@
 |  // RA = source L, CRET1 = source BASE (possibly moved).
 |  ldr CARG2, [LREG, #run_threadRecord]
 |  decode_RA CARG3, INS
-|  ubfx CARG4, INS, #16, #7
 |  add CARG1, CARG1, CARG3, lsl #3
 |.if yield
-|  strd CARG34, [RA, #thread_result]
+|  // Status and destination were published before stack expansion.
 |  add CARG1, CARG1, #8
-|  mov CARG4, #co_suspended
 |->co_success:
 |  mov CARG3, #0
 |  str CARG3, [RA, #thread_resumer]
@@ -53,17 +51,18 @@
 |  add CARG1, CARG1, #16       // Keep the thread in the source stack.
 |  cmp RB, #co_running
 |  beq ->co_first
+|  ubfx CARG4, INS, #16, #7
 |  strd CARG34, [RA, #thread_result]
 |  ldr CARG4, [LREG, #run_ram]
 |  sub CARG3, RA, CARG4
 |  add CARG3, CARG3, #ram_base
 |  mov CARG4, #co_normal
 |  str CARG3, [CARG2, #thread_resumer]
-|.endif
 |  str CARG4, [RA, #thread_status]
-|  mov RA, CARG1
 |  mov CARG3, #co_running
 |  str CARG3, [CARG2, #thread_status]
+|.endif
+|  mov RA, CARG1
 |  ldr BASE, [LREG, #run_base]
 |  ldrd CARG34, [CARG2, #thread_result]
 |  add BASE, BASE, CARG3, lsl #3
@@ -125,7 +124,6 @@
 |  decode_RA RB, INS
 |  add CARG1, CARG1, RB, lsl #3
 |  ldr CARG2, [LREG, #run_threadRecord]
-|  mov CARG4, #co_dead
 |  b ->co_success
 |
 |// vm_resume, first entry. The detached frame has the same layout as
