@@ -33,6 +33,7 @@ function referee_actor:judge_contact(challenger,opponent)
 	self.busy=true
 	self.state_machines:dispatch('foul_seen')
 	match:award_foul(challenger,opponent,heading)
+	return rules.injury_due(match,opponent)
 end
 
 return referee_actor

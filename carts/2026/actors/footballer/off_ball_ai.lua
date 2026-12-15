@@ -56,6 +56,13 @@ local defend<const> = function(match, player, tick)
 	local held<const> = ball.flags & ball_flags.held ~= 0
 	local order<const> = match.ranks[player.side]
 	local first<const> = order[1]==player
+	-- 2fd6a: only the nearest defender contests a high loose ball.
+	if first and not held and match.round>=2 and player.distance<=0xa0
+		and ball.z>=0x1000000 and ball.z<0x3010000 then
+		player.target=player.bearing
+		player.state_machines:dispatch('contest_header')
+		return
+	end
 	local pass<const> = not held and ball.flags&0x2000~=0 and ball.land_ticks>0
 	if not first and match.round>=3 and player.role==9 and screen_goal(player,ball) then
 		return '/cover_delay'

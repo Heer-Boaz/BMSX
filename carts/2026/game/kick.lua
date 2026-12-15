@@ -14,8 +14,7 @@ end
 
 -- cf10..cffa. The positive-X branch really tests $2400 (normally
 -- beyond the line), not the mirror of $f000. Midfield keeps stick aim.
-local shoot<const> = function(match,kicker,tick)
-	local ball<const> = match.ball
+local aim<const> = function(kicker,tick)
 	local h=kicker.target
 	local right<const> = kicker.side==1
 	if kicker.y>=0x300 and kicker.y<=0x1700 and ((right and kicker.x>=0x2400 and ((h-64)&255)>128)
@@ -30,6 +29,12 @@ local shoot<const> = function(match,kicker,tick)
 			elseif not right and other<0 then h=(h+math.max(-18,other)-(tick&1))&255 end
 		end
 	end
+	return h
+end
+
+local shoot<const> = function(match,kicker,tick)
+	local ball<const> = match.ball
+	local h<const> = aim(kicker,tick)
 	-- a66a..a696 / 8520. The contact flag blocks re-capture by the shooter.
 	kicker.target,kicker.facing=h,h
 	ball.z=ball.z&65535;launch(match,kicker,h,63,0x220000)
@@ -63,4 +68,4 @@ local pass<const> = function(match,kicker,x,y,speed,reach)
 	pass_to(match,kicker,tx,ty,speed)
 	if reach~=0x800 or speed~=32 then special.on_pass(match,kicker) end
 end
-return {launch=launch,shoot=shoot,pass=pass,pass_to=pass_to}
+return {aim=aim,launch=launch,shoot=shoot,pass=pass,pass_to=pass_to}

@@ -23,6 +23,15 @@ local spot<const> = function(offender, opponent)
 	return math.max(-0x1900, math.min(0x1900, x)), math.max(0x200, math.min(0x1800, y))
 end
 
+-- 20842..20870. Both sides contribute to one match tally. Only
+-- C53E (a hard landing) consumes the decision; other fouls still count.
+local injury_due<const> = function(match,victim)
+	local x<const> = match.stop_x
+	if x< -0x1200 or x>=0x1200 or match.teams[victim.side].outfield_count<=roster.minimum_outfield then return false end
+	match.injury_fouls=(match.injury_fouls+1)&65535
+	return match.injury_fouls>=20
+end
+
 -- 1aec0/1af34: dismissals follow controller fouls, not two yellows
 -- on one player. CPU teams use the team tally.
 local send_off_at<const> = { [3] = true, [6] = true, [9] = true }
@@ -38,4 +47,4 @@ local penalty<const> = function(restart)
 		and restart.y >= pitch.penalty_near and restart.y < pitch.penalty_far
 end
 
-return { visible_foul = visible_foul, spot = spot, dismiss = dismiss, penalty = penalty }
+return { injury_due = injury_due, visible_foul = visible_foul, spot = spot, dismiss = dismiss, penalty = penalty }

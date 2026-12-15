@@ -10,6 +10,7 @@ local stands<const> = require('game/stands')
 local library<const> = require('cartlib/fsm/library')
 local clock<const> = require('cartlib/timeline/clock_source')
 local timeline<const> = require('cartlib/timeline/timeline')
+local treatment<const> = require('game/treatment')
 local signs<const> = require('content/restart_presentation')
 local reactions<const> = require('content/card_reactions')
 
@@ -39,6 +40,12 @@ end
 
 local clear_offender<const> = function(match)
 	match.score.info.name=nil
+end
+
+local after_card<const> = function(match)
+	if not match.set_piece.red then return match.set_piece.patient and '/treatment' or '/caution_wait' end
+	if match.set_piece.patient then return '/red/treatment' end
+	return '/red/objections'
 end
 
 local release_cautioned_player<const> = function(match)
@@ -142,11 +149,14 @@ local register<const> = function()
 				end,
 			},
 			yellow = {
-				listen = {
-					clear_offender = clear_offender,
-					release_cautioned_player = release_cautioned_player,
-				},
-				timelines = { restart_sign = { def = signs.yellow_card, on_finished = '/resume' } },
+				exiting_state = clear_offender,
+				timelines = { restart_sign = { def = signs.yellow_card, on_finished = after_card } },
+				update = advance_sign,
+			},
+			treatment = treatment,
+			caution_wait = {
+				listen = { release_cautioned_player = release_cautioned_player },
+				timelines = { restart_sign = { def = signs.caution_wait, on_finished = '/resume' } },
 				update = advance_sign,
 			},
 			red = {
@@ -159,20 +169,21 @@ local register<const> = function()
 					arrival = {
 						update = function(match)
 							local group<const> = match.set_piece
-							if group.protesters == 0 then return '/red/objections' end
+							if group.protesters == 0 then return after_card(match) end
 							if group.protesters < group.group_size then return '/red/gathering' end
 						end,
 					},
 					gathering = {
 						timelines = { card_delay = {
 							def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(281) },
-							on_finished = '/red/objections',
+							on_finished = after_card,
 						} },
 						update = function(match)
-							if match.set_piece.protesters == 0 then return '/red/objections' end
+							if match.set_piece.protesters == 0 then return after_card(match) end
 							match.timelines:advance('card_delay')
 						end,
 					},
+					treatment = treatment,
 					objections = {
 						timelines = { card_delay = {
 							def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(120) },

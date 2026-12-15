@@ -59,7 +59,7 @@ def pack_players(program, regions, out):
     # c6ce/c73e/cde6 + 68ca use both art sets, not just fixed overhead LOD0.
     # Only pack graphics selected by this cartridge.
     bases = [(0xA1, 24), (0xB9, 80), (0x109, 80), (0x159, 56), (0x191, 200),
-             (0x259, 80), (0x2A9, 0x355-0x2A9), (0x36D, 0x41B-0x36D), (0x433, 6), (0x4C1, 16), (0x4D1, 0x62B-0x4D1), (0x62B, 96), (0x693, 8)]
+             (0x259, 80), (0x2A9, 0x355-0x2A9), (0x36D, 0x439-0x36D), (0x4C1, 16), (0x4D1, 0x62B-0x4D1), (0x62B, 96), (0x693, 8)]
     ids = {g + offset for start, n in bases for g in range(start, start + n) for offset in (0, 0x6E6)}
     # 20e48 / 20ef6: the referee uses his own 0xbb LOD displacement.
     ref = [*range(0x11F9, 0x1259), *range(0x1288, 0x1290), *range(0x1298, 0x12B4)]
@@ -78,6 +78,7 @@ def pack_players(program, regions, out):
     ids.update(range(0x1620,0x162b))
     ids.update(range(0x13dd,0x140f))  # 22b14 attendants: 25 near and 25 distant poses
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
+    ids.update(range(0x141b,0x1472))  # 22da8..2320c: medical crew, stretcher and patient
     ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
     ids.update(range(0x1550,0x1596))  # 18612 / 18824: shootout actors, neither uses field LOD

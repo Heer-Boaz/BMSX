@@ -56,7 +56,9 @@ local resolve_contacts<const> = function(match)
 			and ((z-player.z)&65535)<0x1c0 and not player.sent_off and (player~=match.owner or ball.flags&0x1000==0) then
 			if player.is_goalkeeper then
 				if player.actioneffects:trigger(keeper_effects.pickup,match) then return end
-			elseif player.action==0 and not player.duel.active_frame_work and not player.assignment then
+			-- 8216: B302 excludes a second touch only after a successful header.
+			elseif not player.assignment and ((player.action==0 and not player.duel.active_frame_work)
+				or (not player.headed and player:has_tag('contest_header'))) then
 				take_contact(player,match)
 				break
 			end

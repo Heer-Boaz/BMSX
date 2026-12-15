@@ -39,17 +39,19 @@ return {
 		end,
 	},
 	yellow_card={
-		phase='physical',clock_source=clock.manual,frames=timeline.range(339),
+		phase='physical',clock_source=clock.manual,frames=timeline.range(249),
 		tracks={{kind='event',keys={
 			{frame=40,event='foul_call',direction='forward'},
 			{frame=yellow_at+40,event='yellow_card_call',direction='forward'},
-			{frame=249,event='clear_offender',direction='forward'},
-			{frame=309,event='release_cautioned_player',direction='forward'},
 		}}},
 		apply=function(match,frame)
 			if frame<yellow_at then sign(match,10,frame)
 			else sign(match,11,frame-yellow_at) end
 		end,
+	},
+	caution_wait={
+		phase='physical',clock_source=clock.manual,frames=timeline.range(90),
+		tracks={{kind='event',keys={{frame=60,event='release_cautioned_player',direction='forward'}}}},
 	},
 	red_card={
 		phase='physical',clock_source=clock.manual,frames=timeline.range(red_at+122),

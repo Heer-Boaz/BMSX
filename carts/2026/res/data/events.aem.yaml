@@ -180,6 +180,10 @@ events:
         channel: music
         rules:
             - go: { audio: { $asset: audio:foul } }
+    medical_team_called:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:treatment } }
     player_sent_off:
         channel: music
         rules:

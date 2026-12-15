@@ -19,6 +19,7 @@ local special<const> = require('video/special_shot')
 local piet_art<const> = require('video/piet')
 local rom<const> = require('bmsx/assets')
 local ball_spin<const>: *u8 = rom.bin_ic_ball_spin_addr
+local stretcher<const>: *u16 = rom.bin_ic_stretcher_addr
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 
 local field<const> = require('video/field')
@@ -106,9 +107,10 @@ local draw<const> = function(component,batch)
 	local staff<const> = game.goal_line
 	local props<const>,last_staff<const> = game.field_effects,28+staff.count
 	local piet<const> = game.piet
-	local piet_slot<const> = last_staff+props.visible+1
+	local last_effect<const> = last_staff+props.visible
+	local medics<const> = game.medics
 	local arriving<const> = piet.player and piet.cel~=0
-	for i=1,arriving and piet_slot or piet_slot-1 do
+	for i=1,last_effect+(medics and 3 or arriving and 1 or 0) do
 		local scale,sx,sy,y
 		if i<=22 then
 			local a<const> = game.players[i]
@@ -129,7 +131,15 @@ local draw<const> = function(component,batch)
 			local p<const> = posts[i-26]
 			if not p.visible then goto next_entity end
 			scale,sx,sy,y=p.scale,160-p.x,240-p.y,p.depth
-		elseif i==piet_slot then
+		elseif i>last_effect and medics then
+			local medic<const> = medics[i-last_effect]
+			y=medic.y
+			if medic.graphic then
+				scale,sx,sy=camera.project(game,medic.x,y,0)
+				if scale<=0 or sx< -208 or sx>=192 or sy< -88 or sy>=248 then goto next_entity end
+			elseif medic.visible then scale,sx,sy=medic.scale,medic.sx,medic.sy
+			else goto next_entity end
+		elseif i>last_effect then
 			y=piet.y;scale,sx,sy=camera.project(game,piet.x,y,0)
 		elseif i>last_staff then
 			local p<const> = props.draws[i-last_staff]
@@ -146,7 +156,7 @@ local draw<const> = function(component,batch)
 		else
 			y=game.referee.y//65536;scale,sx,sy=camera.project(game,game.referee.x//65536,y,0)
 		end
-		if (i==27 or i==28) or (scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256) then
+		if (i==27 or i==28) or (scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256) or (i>last_effect and medics) then
 			xs[i],ys[i],scales[i],depth[i]=160-sx,240-sy,scale,y
 			local j=count+1
 			while j>1 and depth[order[j-1]]<y do order[j]=order[j-1];j=j-1 end
@@ -167,7 +177,19 @@ local draw<const> = function(component,batch)
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i==27 or i==28 then
 			art.draw(batch,0x1472+variant,0,x,y,unit,posts[i-26].h)
-		elseif i==piet_slot then
+		elseif i>last_effect and medics then
+			local medic<const> = medics[i-last_effect]
+			if medic.graphic then art.draw(batch,medic.graphic,0,x,y,unit,unit,medics.mirror)
+			else
+				-- 230b8: only the second of the five layers wears the patient's kit.
+				for layer=80,0,-20 do
+					local graphic<const> = stretcher[layer+medic.pose]
+					if graphic~=0xffff then
+						art.draw(batch,graphic,layer==60 and medics.kit<<1 or 0,x,y,unit,unit,medics.mirror)
+					end
+				end
+			end
+		elseif i>last_effect then
 			piet_art.draw(batch,piet,x,y,unit)
 		elseif i>last_staff then
 			art.draw(batch,props.draws[i-last_staff].graphic,0,x,y,unit,unit)
@@ -252,7 +274,7 @@ local draw<const> = function(component,batch)
 	if not piet.player and not game:has_tag('await_kickoff') and (not g or g.hud) then
 		for port=0,1 do
 			local a<const> = game.cup.pads[port].actor
-			if a and a.scale>0 then
+			if a and not a.held_by and a.scale>0 then
 				local lift<const> = ((a.scale>>3)*0xc0)>>16
 				art.draw(batch,0x11e5+port+4*a.side+(a.captain and 8 or 0),0,160-a.screen_x,240-a.screen_y-lift,256,256)
 			end

@@ -36,7 +36,14 @@ Greeptest: `grappling.lua` gebruikt de halve open intervallen [-384,384) en [-19
 
 `tests/contact_assert.lua` controleert balverlies, herstel, verplaatsing, hulp en de twee grenzen van de horizontale greep. `tests/discipline_assert.lua` volgt twee vrije trappen en een rode kaart met penalty. Dit zijn cartproeven, geen framevergelijking van de vijf situaties met MAME.
 
-Open blijven verdere AI-ingangen en de afzonderlijke blessurebeslissing na herhaalde incidenten. Deze zijn niet vervangen door een universele overtreding. Voor een afwijkende passgoal: leg doellijn, laatst aangeraakte speler en ploeg, cameradoel en wel/geen GOAL-letters op de oorspronkelijke én de BMSX-tick vast; een losse kniepose onderscheidt de situaties niet.
+### Verdedigend koppen en behandeling op het veld
+
+- A382 en 2FD6A kiezen B2A6 vóór de grondactie. De dichtstbijzijnde CPU-verdediger springt vanaf ronde 2 op afstand ≤160 bij balhoogte 256..768. Voor de A-knop gelden afzonderlijke voorwaarden. De sprong begint zonder balbezit. 8216..8256 toetst het hoogteverschil; B302 sluit na een treffer een tweede aanraking uit. CF10/8520 geven de bal snelheid 36 zonder extra lift. Zie `off_ball_ai.lua`, `duels.lua`, `services/possession.lua` en `tests/clearance_assert.lua`.
+- 20842..20870 telt waargenomen overtredingen van beide ploegen samen binnen −4608 ≤ midden-X < 4608, zolang de getroffen ploeg meer dan zes veldspelers heeft. Vanaf 20 gebruikt alleen de landing bij C53E het resultaat. C548 houdt de speler op de grond; 1AFCE en 1B0E4 onderbreken de kaartprocedure voor 1AD98.
+- `game/treatment.lua` voert de twee verzorgers (22D88), de vijf lagen van de brancard (22FC4..2308B) en de uitloop (231CE) uit binnen de hervattings-FSM. Na vertrek gaan de vaste aftraptaken via de bestaande D0C6-rolwisseling naar een overgebleven speler. De teller begint opnieuw. Genereer de privé-assets met de volledige `prepare_cart.py` voor de kopbalposes, verzorgers, `ic_stretcher.bin` en EN-muziek 67.
+- `tests/treatment_assert.lua` en `tests/treatment_screen_assert.lua` beginnen met 18 of 19 eerdere overtredingen en laten de landing beoordelen. Ze controleren de bezetting na geel en rood, muziek en de hervatting. Geen bewijs voor twintig overtredingen via uitsluitend spelersinvoer of voor beeld- en geluidsgelijkheid per frame met MAME.
+
+Open blijven verdere AI-ingangen. Voor een afwijkende passgoal: leg doellijn, laatst aangeraakte speler en ploeg, cameradoel en wel/geen GOAL-letters op de oorspronkelijke én de BMSX-tick vast; een losse kniepose onderscheidt de situaties niet.
 
 [Meetgegevens met bronstand, beeldvensters en replayhashes](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-06-contact-en-pass-meting.json). Codebasis voor de onafhankelijke uitvoering: [MAME: Taito F3 en World-ROM-definitie](https://github.com/mamedev/mame/blob/master/src/mame/taito/taito_f3.cpp). De beslissingen hierboven komen uit de uitvoering van het eigen World-programma, niet uit de driver.
 

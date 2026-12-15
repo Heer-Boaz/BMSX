@@ -16,7 +16,7 @@ from sound_bank import gain_q12
 
 TOOLS = Path(__file__).parent.resolve()
 PPQ = 96
-SCORES = ((0x53,'selection'), (0x65,'foul'), (0x66,'exit'),
+SCORES = ((0x53,'selection'), (0x65,'foul'), (0x66,'exit'), (0x67,'treatment'),
           (0x54,'goal'), (0x79,'goal2'), (0x7d,'goal_call'),
           (0x7e,'even_goal'), (0x7f,'super_goal'), (0x7a,'penalty'),
           (0x55,'round_clear'), (0x7b,'ending'), (0x56,'game_over'))

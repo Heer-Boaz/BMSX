@@ -3,6 +3,7 @@ local field_kit<const> = require('content/footballer_poses')
 local challenge<const> = require('actors/footballer/challenges')
 local contact<const> = require('rules/contact')
 local cues<const> = require('audio/field_cues')
+local kick<const> = require('game/kick')
 local geo<const> = require('game/geometry')
 local relations<const> = require('game/relations')
 local reaction<const> = require('actors/footballer/hit_reactions')
@@ -10,6 +11,7 @@ local library<const> = require('cartlib/fsm/library')
 local pose<const> = require('actors/footballer/contact_pose')
 local grapple<const> = require('actors/footballer/grappling')
 local sound<const> = require('game/sound')
+local stands<const> = require('game/stands')
 local s16<const> = require('game/words').signed16
 local moves<const> = require('content/contact_poses')
 
@@ -62,6 +64,29 @@ local strike<const> = function(self, offset)
 	self.action = self.strike_base + offset
 end
 
+-- B2A6: unlike a first-touch volley, takeoff confers no ownership.
+-- Once the stick has moved, BDFe continues through the rest of the jump.
+local header_step<const> = function(self)
+	if self.moving_jump or self.command&15~=15 then
+		self.moving_jump=true
+		self.x,self.y=self:step_for_ai()
+	end
+end
+
+local header<const> = function(self, graphic)
+	header_step(self)
+	self.z=self.draw_z
+	self.kick_graphic=(self.headed and moves.header_contact or graphic)+(((self.facing+16)&255)>>5)
+	if self.has_ball then
+		local match<const> = self.scene.members.match
+		if self.control then self.target=kick.aim(self,match.tick+match.field_clock) end
+		self.facing=self.target
+		kick.launch(match,self,self.target,36,0)
+		if stands.boot_lock then self:emit('crowd_boot_lock') end
+		self.headed=true
+	end
+end
+
 local register<const> = function()
 	local challenges<const> = challenge.states()
 	challenges.standing_strike = {
@@ -108,6 +133,25 @@ local register<const> = function()
 		timelines = { contact = { def = pose.definition(moves.captain_strike,strike), on_finished = '/ready' } },
 	}
 	local flights<const> = {
+		header = {
+			tags = {'contest_header'},
+			entering_state = function(self) self.moving_jump,self.headed=false,false end,
+			timelines = { contact = {
+				def = pose.definition(moves.header, header, moves.throw_arc),
+				on_finished = function(self)
+					header_step(self)
+					sound.play(cues.body_lands)
+					self.z,self.draw_z=0,0
+					self.kick_graphic=0
+					return '/flight/header_landing'
+				end,
+			} },
+		},
+		header_landing = {
+			tags = {'contest_header'},
+			exiting_state = function(self) self.action=0 end,
+			timelines = { contact = { def = pose.definition(moves.header_landing), on_finished = '/ready' } },
+		},
 		directional_leap = {
 			timelines = { contact = { def = pose.definition(moves.leap_directional, directional_leap, moves.leap_arc), on_finished = land } },
 		},
@@ -127,6 +171,7 @@ local register<const> = function()
 				self.kick_graphic, self.pair_graphic = 0, nil
 			end,
 			on = {
+				contest_header = '/flight/header',
 				trip = '/challenge/trip',
 				captain_strike = '/challenge/captain_strike',
 				slide = '/challenge/slide',

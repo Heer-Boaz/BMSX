@@ -71,7 +71,7 @@ function fixture.register()
 		defaults = {
 			tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
 			stop_x=0, stop_y=0, scroll_x=0, scroll_y=160,
-			history=0, chroma=0, foot_sound_phase=0,
+			injury_fouls=0, history=0, chroma=0, foot_sound_phase=0,
 		},
 	})
 	-- Field order is independent of the World's active-object order. Even

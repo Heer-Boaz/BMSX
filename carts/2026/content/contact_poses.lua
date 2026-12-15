@@ -16,6 +16,9 @@ local arc<const> = function(velocity,gravity)
 end
 
 return {
+	header = {{hold=13,value=0x423},{value=0x42b}},
+	header_contact = 0x42b,
+	header_landing = {{hold=10,value=0x41b}},
 	assist = {{hold=10,value=0x743},{hold=10,value=0x744}},
 	assist_wait = {{hold=201,value=0x745}},
 	trip = {{hold=2,value=0x36d},{hold=2,value=0x375}},

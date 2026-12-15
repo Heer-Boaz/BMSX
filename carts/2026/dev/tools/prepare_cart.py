@@ -140,3 +140,5 @@ for begin,end in ((0x2235f,0x22368),(0x2236d,0x22372),(0x22377,0x22385),(0x2238e
 # 81B0: only the ball's projection-dependent spin cells are art lookup data.
 # Player actions and referee gestures are authored in the cart, not a joined PC space.
 (out / 'ic_ball_spin.bin').write_bytes(program[0x81B0:0x81D0])
+# 230b8..230ee: twenty stretcher poses in five back-to-front layers.
+(out / 'ic_stretcher.bin').write_bytes(struct.pack('<100H', *struct.unpack_from('>100H', program, 0x22fc4)))

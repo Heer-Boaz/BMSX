@@ -152,7 +152,10 @@ local land<const> = function(self)
 	end
 	sound.play(cues.body_lands)
 	self.air_x,self.draw_z=nil,0
-	match.referee:judge_contact(self.attacker,self)
+	if match.referee:judge_contact(self.attacker,self) then
+		match.set_piece.patient=self
+		return '/victim/injured'
+	end
 	return '/victim/prone'
 end
 
@@ -315,6 +318,13 @@ local states<const> = function()
 		knocked_back = {
 			update = pose.advance,
 			timelines = { contact = { def = pose.definition(moves.knocked_back, knocked_back, moves.knock_arc), on_finished = land } },
+		},
+		injured = {
+			entering_state = function(self) rise(self,0) end,
+			on = { carried_off = '/ready' },
+			exiting_state = function(self)
+				self.held_by,self.hit_flags,self.face=nil,0,'idle'
+			end,
 		},
 		prone = {
 			update = pose.advance,

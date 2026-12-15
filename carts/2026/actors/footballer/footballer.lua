@@ -125,8 +125,11 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 	else
 		relations.scan(match,footballer,x,y)
 		if keys&32~=0 and footballer.last_command&32~=0 and combat.try_duel(match,footballer,x,y,stick) then return true
-		elseif keys&16~=0 and footballer.last_command&16~=0
-			and (ball.flags&ball_flags.held~=0 or ball.z//65536<0x100 or (footballer.distance>=0x200 and (footballer.mark_dist~0x80000000)<(0xc4000~0x80000000))) then
+		elseif keys&16~=0 and footballer.last_command&16~=0 then
+			if ball.flags&ball_flags.held==0 and ball.z//65536>=0x100
+				and (footballer.distance<0x200 or (footballer.mark_dist~0x80000000)>=(0xc4000~0x80000000)) then
+				return footballer.state_machines:dispatch('contest_header')
+			end
 			return combat.tackle(footballer,x,y)
 		elseif moving then challenge.shadow(footballer,x,y)
 		else
@@ -152,6 +155,7 @@ function footballer_actor:update(match,field_clock)
 		self.state_machines:dispatch('leave_position')
 	end
 	if restart and restart.kind==restart_kind.foul and not restart.taker then
+		if restart.patient==self then return true end
 		self.target=geometry.polar(match.stop_x-self.x,match.stop_y-self.y);self:turn_toward(self.target);self:set_ready_stance()
 	elseif self.place==1 or self.place==2 or not restart and self.place==3 then
 		regroup(match,self)
