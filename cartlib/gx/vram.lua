@@ -24,25 +24,64 @@ local blocker_at<const> = function(x, y, width, height, replaced)
 	end
 end
 
--- First fit in (y, x) order. A blocker covers every candidate up to
--- its right edge. If that exhausts the row, the same blockers still cover
--- those intervals until the first of their bottom edges is reached.
-local first_fit<const> = function(width, height, x_alignment, y_alignment, replaced)
+-- One bit for each aligned 256x256 indexed-8 page (128 words by
+-- 256 rows). Partial textures and palette strips can share a page.
+local page_mask<const> = function(x, y, width, height)
+	local first<const> = x >> 7
+	local last<const> = (x + width - 1) >> 7
+	local columns<const> = ((2 << (last - first)) - 1) << first
+	local mask = 0
+	for row = y >> 8, (y + height - 1) >> 8 do
+		mask = mask | (columns << (row << 3))
+	end
+	return mask
+end
+
+-- Prefer the fewest newly occupied pages, then the lowest (y,x).
+-- A blocker excludes all origins up to its right edge. In a free run,
+-- moving right or down cannot improve the score until the leading edge
+-- leaves a page. Full surfaces establish the layout; only smaller allocations
+-- search for spare space in partially occupied pages.
+local best_fit<const> = function(width, height, x_alignment, y_alignment, replaced)
+	local whole<const> = width * height >= 128 * 256
+	local best_x, best_y, occupied
+	local best = 33
 	local y = 0
 	while y + height <= vram_height do
 		local x, next_y = 0, vram_height
 		while x + width <= vram_width do
 			local blocker<const> = blocker_at(x, y, width, height, replaced)
-			if not blocker then return x, y end
-			x = align_at_or_after(blocker.x + blocker.width, x_alignment)
-			next_y = math.min(next_y, blocker.y + blocker.height)
+			if blocker then
+				x = align_at_or_after(blocker.x + blocker.width, x_alignment)
+				next_y = math.min(next_y, blocker.y + blocker.height)
+			else
+				if whole then return x, y end
+				if not occupied then
+					occupied = 0
+					for i = 1, allocation_count do
+						local slot<const> = allocations[i]
+						if slot ~= replaced then occupied = occupied | slot.pages end
+					end
+				end
+				local fresh = page_mask(x, y, width, height) & ~occupied
+				if fresh == 0 then return x, y end
+				local count = 0
+				repeat
+					fresh = fresh & (fresh - 1)
+					count = count + 1
+				until fresh == 0 or count == best
+				if count < best then best_x, best_y, best = x, y, count end
+				x = align_at_or_after((x | 127) + 1, x_alignment)
+				next_y = math.min(next_y, (y | 255) + 1)
+			end
 		end
 		y = align_at_or_after(next_y, y_alignment)
 	end
+	return best_x, best_y
 end
 
 local place<const> = function(width, height, x_alignment, y_alignment, replaced)
-	local selected_x<const>, selected_y<const> = first_fit(width, height, x_alignment, y_alignment, replaced)
+	local selected_x<const>, selected_y<const> = best_fit(width, height, x_alignment, y_alignment, replaced)
 	if not selected_x then return nil end
 	local allocation = replaced
 	if allocation == nil then
@@ -55,6 +94,7 @@ local place<const> = function(width, height, x_alignment, y_alignment, replaced)
 	allocation.y = selected_y
 	allocation.width = width
 	allocation.height = height
+	allocation.pages = page_mask(selected_x, selected_y, width, height)
 	return allocation
 end
 
@@ -75,6 +115,7 @@ function vram.reserve(x, y, width, height)
 		y = y,
 		width = width,
 		height = height,
+		pages = page_mask(x, y, width, height),
 		_allocation_index = index,
 	}
 	allocations[index] = allocation

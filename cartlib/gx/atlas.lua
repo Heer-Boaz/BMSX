@@ -66,6 +66,25 @@ local retain_recently_used<const> = function(slot)
 	newest_resident = slot
 end
 
+local evict<const> = function(slot)
+	unlink_resident(slot)
+	atlas.residents[slot.id] = nil
+	slot.id = nil
+	if slot.rows then
+		vram.release(slot.rows)
+		slot.rows = nil
+	end
+end
+
+-- End a residency group without touching directly owned surfaces.
+function atlas.release_cached()
+	while oldest_resident do
+		local slot<const> = oldest_resident
+		evict(slot)
+		vram.release(slot)
+	end
+end
+
 -- Only occupied VRAM slots are indexed. Reuse the allocator's record when
 -- replacing a texture; evicted descriptors live exclusively in ROM.
 function atlas.allocate(width, height, alignment, align_y)
@@ -81,12 +100,7 @@ function atlas.allocate(width, height, alignment, align_y)
 			candidate = candidate.following
 		end
 		local removed<const> = slot or oldest_resident
-		unlink_resident(removed)
-		atlas.residents[removed.id] = nil
-		if removed.rows then
-			vram.release(removed.rows)
-			removed.rows = nil
-		end
+		evict(removed)
 		if not slot then
 			vram.release(removed)
 			slot = vram.allocate(width, height, alignment, align_y)

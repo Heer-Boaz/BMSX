@@ -122,6 +122,7 @@ return {
 	irq_request = 0x1f000000,
 	vram_to_vram = 0x80000000,
 	draw_mode = 0xe1000000,
+	texture_window = 0xe2000000,
 	drawing_area_top_left = 0xe3000000,
 	drawing_area_bottom_right = 0xe4000000,
 	drawing_offset = drawing_offset,
