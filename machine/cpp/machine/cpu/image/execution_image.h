@@ -55,7 +55,7 @@ struct PreparedCode {
 	u32 pcOf(const u32* word) const { return entry.codeAddress + static_cast<u32>(word - words.get()) * INSTRUCTION_BYTES; }
 	bool admits(u32 pc) const { return (pc & (INSTRUCTION_BYTES - 1u)) == 0u && pc - entry.codeAddress < entry.codeByteCount; }
 	void setDispatchOp(u32 index, u8 op) { words[index] = withDispatchOp(words[index], op); }
-	void prepare(const Value* pool);
+	static u32* prepare(PreparedCode& code, const Value* pool);
 };
 
 // Only latched RAM code borrows storage from a collectable pool.
@@ -89,12 +89,6 @@ struct Blua32RomFunctionDirectory {
 	const u8* findRecord(u32 address) const;
 	const PreparedCode* find(u32 address) const {
 		return findRecord(address) ? &prototypes[(address - tableAddress) / BLUA32_FUNCTION_RECORD_SIZE] : nullptr;
-	}
-	PreparedCode* preparedFor(u32 record) {
-		const u32 offset = record - tableAddress;
-		if (offset >= prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE) return nullptr;
-		auto& code = prototypes[offset / BLUA32_FUNCTION_RECORD_SIZE];
-		return code.words ? &code : nullptr;
 	}
 };
 
@@ -132,6 +126,15 @@ struct Blua32ExecutionImage {
 	const u8* globalNames = nullptr;
 	u32 globalNameBase = 0, globalNameCount = 0;
 	Blua32RomFunctionDirectory romFunctions{};
+	// A bound function already names a record. Only latched RAM
+	// prototypes need the general activation path.
+	PreparedCode* romCode(u32 record) {
+		const u32 offset = record - romFunctions.tableAddress;
+		if (offset >= romFunctions.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE) return nullptr;
+		auto& code = romFunctions.prototypes[offset / BLUA32_FUNCTION_RECORD_SIZE];
+		if (!code.words) [[unlikely]] PreparedCode::prepare(code, constPool.slots());
+		return &code;
+	}
 	// Latched RAM code versions by function record address. Their words stay writable.
 	std::unordered_map<u32, std::vector<std::unique_ptr<RamCode>>> ramCode;
 };

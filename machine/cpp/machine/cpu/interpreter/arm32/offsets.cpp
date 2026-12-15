@@ -202,6 +202,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(op_iterl, static_cast<int>(Bc::ITERL));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define prepare_code, %c0" :: "X" (&PreparedCode::prepare));
 	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));
 	asm volatile("|.define state_growstack, %c0" :: "X" (&ScalarWindow::growStack));
 	asm volatile("|.define gc_barrieruv, %c0" :: "X" (&GcHeap::writeBlackClosedValue));

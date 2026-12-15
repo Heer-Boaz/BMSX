@@ -72,7 +72,7 @@ const Value* ScalarWindow::metaGet(ScalarWindow& window, const Value& table, con
 bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<const Value> args) {
 	if (!next || !valueTagIsLuaFunction(valueTag(method))) return false;
 	const u32 record = functionPrototype(cpu->m_memory, valueTag(method), valuePayload(method));
-	methodCode = cpu->executionImageForDomain(romFunctionDomain(record))->romFunctions.preparedFor(record);
+	methodCode = cpu->executionImageForDomain(romFunctionDomain(record))->romCode(record);
 	if (!methodCode) return false;
 
 	Value* top = regs.slots() + regs.size();

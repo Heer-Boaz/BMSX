@@ -13,7 +13,8 @@ import {
 import * as Closure from '../frames/closure';
 import { ThreadStatus } from '../frames/thread';
 import { ThreadField } from '../frames/thread_record';
-import { preparedFor, DispatchOp, type PreparedCode } from '../image/execution_image';
+import { romCode } from '../image/prepared_code';
+import { DispatchOp, type PreparedCode } from '../image/execution_image';
 import { valueNil } from '../values/value';
 import { finishUnwindMethod } from './close';
 import { finishConcatReturns } from './concat';
@@ -62,7 +63,7 @@ export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c:
 	}
 }
 
-// A Lua window can stay in dispatch with prepared code from either
+// A Lua window can stay in dispatch on first entry into either
 // published ROM. Latched RAM prototypes and stack growth
 // go through ordinary frame admission (C++ calls.inl, LuaJIT BC_CALL/BC_IFUNCF/BC_IFUNCV).
 export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, b: number, resume: number): boolean {
@@ -70,7 +71,7 @@ export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, b: number, r
 	if (!valueTagIsLuaFunction(tag)) return false;
 	const payload = registers.getPayload(a), record = Closure.functionPrototype(cpu.memory, tag, payload);
 	const image = cpu.executionImageForDomain(Closure.romFunctionDomain(record))!;
-	const code = preparedFor(image.romFunctions, record);
+	const code = romCode(image, record);
 	if (code === null) return false;
 
 	const thread = frame.thread, slots = thread.stackRegisters, argumentBase = frame.stackBase + a + 1;
@@ -104,7 +105,7 @@ export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): 
 	const receiver = (link >>> FRAME_LINK_SLOT_SHIFT) & 0xff, base = slot - receiver;
 	const record = Closure.functionPrototype(cpu.memory, slots.getTag(base - 1) & FRAME_SLOT_TAG_MASK, slots.getPayload(base - 1));
 	const image = cpu.executionImageForDomain(Closure.romFunctionDomain(record))!;
-	const code = preparedFor(image.romFunctions, record);
+	const code = romCode(image, record);
 	if (code === null) return 0;
 	const resume = link >>> FRAME_LINK_INDEX_SHIFT, call = code.words[resume - 1];
 	if ((call & 0xff) === DispatchOp.Refresh || instructionA(call) !== receiver) return 0;

@@ -334,18 +334,13 @@ void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
 // function is its published record; a closure runs its prototype: a RAM
 // function uses the closure's latched record, else the published function record.
 PreparedCode& CPU::codeForFrame(CallFrame& frame) {
-	PreparedCode& code = codeForFunction(*frame.executionImage, frame.function());
-	frame.code = &code;
-	return code;
-}
-
-PreparedCode& CPU::codeForFunction(Blua32ExecutionImage& image, Value function) {
-	const ValueTag tag = valueTag(function);
-	const u32 word = valuePayload(function);
+	auto& image = *frame.executionImage;
+	const ValueTag tag = frame.functionTag();
+	const u32 word = frame.functionWord();
 	const u32 functionAddress = functionPrototype(m_memory, tag, word);
 	PreparedCode* code;
 	if (image.romFunctions.findRecord(functionAddress))
-		code = &romCode(image, functionAddress);
+		code = image.romCode(functionAddress);
 	else if (tag == ValueTag::Closure && ClosureRecord::BindingFlags{m_memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS)}.latched())
 		code = &ramCode(image, functionAddress, ClosureRecord::readLatchedEntry(m_memory, word));
 	else {
@@ -353,6 +348,7 @@ PreparedCode& CPU::codeForFunction(Blua32ExecutionImage& image, Value function) 
 			throw BMSX_RUNTIME_ERROR("A frame names a function record that is no longer published.");
 		code = &ramCode(image, functionAddress, {m_functionRecordLatch.entry, 0u});
 	}
+	frame.code = code;
 	return *code;
 }
 
@@ -1401,7 +1397,7 @@ BMSX_ALWAYS_INLINE CPU::ClosureActivation CPU::resolveClosureActivation(Value fu
 	}
 	auto* image = domain == m_activeExecutionDomainId ? m_activeExecutionImage : executionImageForDomain(domain);
 	if (binding.latched()) return {image, &ramCode(*image, prototype, ClosureRecord::readLatchedEntry(m_memory, word))};
-	return {image, &romCode(*image, prototype)};
+	return {image, image->romCode(prototype)};
 }
 
 // The running frame's published resume position inside its function: the link

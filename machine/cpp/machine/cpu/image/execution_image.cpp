@@ -29,10 +29,11 @@ const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc) {
 	return nullptr;
 }
 
-void PreparedCode::prepare(const Value* pool) {
-	constants = pool;
-	words.reset(new u32[length()]);
-	std::fill_n(words.get(), length(), u32{dispatchByte(DispatchOp::Refresh)});
+u32* PreparedCode::prepare(PreparedCode& code, const Value* pool) {
+	if (code.entry.constantCount) code.constants = pool + code.entry.constantBase;
+	code.words.reset(new u32[code.length()]);
+	std::fill_n(code.words.get(), code.length(), u32{dispatchByte(DispatchOp::Refresh)});
+	return code.words.get();
 }
 
 namespace {

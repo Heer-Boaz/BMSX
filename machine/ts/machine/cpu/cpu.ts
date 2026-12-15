@@ -511,7 +511,7 @@ export class CPU implements MappedPageInvalidator {
 		const functionAddress = Closure.functionPrototype(this.memory, tag, word);
 		const offset = romFunctionOffset(image.romFunctions, functionAddress);
 		let code: PreparedCode;
-		if (offset >= 0) code = romCode(image, functionAddress);
+		if (offset >= 0) code = romCode(image, functionAddress)!;
 		else if (tag === ValueTag.Closure && (this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
 			code = ramCode(this.gc, image, functionAddress, this.latchedCallEntry, this.latchedCallEntry.poolCell);
@@ -1256,7 +1256,7 @@ export class CPU implements MappedPageInvalidator {
 		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
 			code = ramCode(this.gc, image, prototype, this.latchedCallEntry, this.latchedCallEntry.poolCell);
-		} else code = romCode(image, prototype);
+		} else code = romCode(image, prototype)!;
 		const { firstPc: codeAddress, numParams, capacity, flags: functionFlags } = code;
 		const thread = this.activeThread;
 		const fromFrame = args instanceof CallFrame;

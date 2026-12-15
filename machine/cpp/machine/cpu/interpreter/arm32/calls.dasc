@@ -42,8 +42,8 @@
 |
 |// The host prototype and its guest record have the same stride.
 |// ROM address selects the bank. RAM records lie outside both
-|// directories and need their latched entry. CARG3 = prototype, CARG2 = PC.
-|.macro lookup, unprepared
+|// directories and need their latched entry. CARG3 = prototype; RET also needs CARG2 = PC.
+|.macro lookup, unprepared, returning
 |  rom_bank CARG1, CARG3
 |  ldr CARG2, [CARG3, #bank_table]
 |  ldr RB, [CARG3, #bank_bytes]
@@ -52,12 +52,14 @@
 |  cmp CARG1, RB
 |  bhs unprepared
 |  add CARG3, CARG3, CARG1
+|.if returning
 |  ldr CARG2, [CARG3, #code_words]
 |  cmp CARG2, #0
 |  beq unprepared
+|.endif
 |.endmacro
 |
-|.macro lua_target, other, unprepared
+|.macro lua_target, other, unprepared, returning
 |  uxtb RB, CARG2
 |  cmp RB, #tag_rom
 |  beq >1
@@ -68,7 +70,7 @@
 |  ubfx CARG1, CARG1, #2, #19
 |  ldr CARG1, [CARG3, CARG1, lsl #2]
 |1:
-|  lookup unprepared
+|  lookup unprepared, returning
 |.endmacro
 |.macro check_frame, grow
 |  ldr CARG1, [CARG3, #code_flags]
@@ -102,7 +104,7 @@
 |// Only a Lua target can install a link here. The runtime owns
 |// callable objects, builtin continuations and stack growth.
 |  ldrd CARG12, [RC, #8]
-|  lua_target ->fff_fallback, ->fff_fallback
+|  lua_target ->fff_fallback, ->fff_fallback, 0
 |  check_open RC, 0, ->fff_fallback
 |  add RC, RC, RA, lsl #3
 |  sub CARG4, CARG4, RA
@@ -206,7 +208,7 @@
 |  add RC, BASE, RA
 |  ldrd CARG1, [RC]
 |->check_call:
-|  lua_target ->non_lua, ->done
+|  lua_target ->non_lua, ->done, 0
 |  add CARG2, RC, #8
 |  check_open RC, 0, ->done
 |  lsrs CARG4, INS, #24
@@ -274,9 +276,27 @@
 |   strd CARG12, [INS, #8]!
 |  bne <1
 |->enter:
-|  ldr CARG4, [CARG3, #code_capacity]
 |  ldr CARG1, [CARG3, #code_words]
+|  ldr CARG4, [CARG3, #code_capacity]
+|  cmp CARG1, #0
+|  beq ->prepare_entry
 |  b ->transfer
+|
+|.code_sub
+|// BC_IFUNCF/V has already installed the frame. A first call into
+|// ROM needs only the host dispatch words. No guest allocation or
+|// second CALL. The first word is Refresh: keep the caller as lastPc.
+|->prepare_entry:
+|  str CARG4, [DISPATCH, #run_capacity]
+|  ldr CARG1, [CARG3, #code_pc]
+|  rom_bank CARG1, CARG2
+|  ldr CARG2, [CARG2, #bank_pool]
+|  mov RA, CARG3
+|  mov CARG1, CARG3
+|  bl extern prepare_code
+|  mov CARG3, RA
+|  b ->call_exit
+|.code_op
 |
 |// BC_VARG: CARG4 is the end of the extras; CARG3 their first slot.
 |// An open producer sets MULTRES even when it copies no values.
@@ -379,7 +399,7 @@
 |  ubfx CARG1, CARG1, #2, #19
 |  ldr CARG1, [CARG3, CARG1, lsl #2]
 |1:
-|  lookup ->done
+|  lookup ->done, 1
 |  lsr RB, CARG4, #18
 |  add CARG2, CARG2, RB, lsl #2
 |  ldr CARG1, [CARG2, #-4]
@@ -490,7 +510,7 @@
 |  add RB, CARG2, RB, lsl #3
 |  str RB, [sp]
 |  ldrd CARG12, [RB, #-8]
-|  lua_target ->done, ->done
+|  lua_target ->done, ->done, 1
 |  lsr RB, CARG4, #18
 |  add RB, CARG2, RB, lsl #2       // PC after the issuing instruction.
 |  ldr CARG4, [RC, #-receiver_base]

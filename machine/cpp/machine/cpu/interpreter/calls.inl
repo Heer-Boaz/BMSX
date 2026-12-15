@@ -55,11 +55,10 @@ int CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) 
 // type bits, copies the results and takes the caller's base from the CALL
 // word's A. None of them calls the runtime or stores L->base: BASE, PC and
 // KBASE live in registers. BC_IFUNCV moves the formals above the arguments;
-// BC_RETV2 follows that distance back to the link. As there, a function with
-// prepared ROM code whose window fits stays inside the loop, without
-// publishing a frontier, and return null for everything else (the general
-// executeCall/executeReturn, LuaJIT's vmeta_call, vm_growstack and
-// vm_return). Departures, each a BMSX requirement:
+// BC_RETV2 follows that distance back to the link. A ROM function whose
+// window fits stays inside the loop, even on first entry. The dispatch
+// words are host storage, not a guest allocation. Return null for the
+// general executeCall/executeReturn paths. Differences from LuaJIT:
 //  - the callee's code is found through its function record (a guest record
 //    cannot hold a host pointer): a RomFunction is its record, a closure names
 //    it; a closure with a latched RAM prototype leaves the path;
@@ -76,7 +75,7 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& re
 	const ValueTag tag = valueTag(function);
 	if (!valueTagIsLuaFunction(tag)) [[unlikely]] return nullptr;
 	const u32 record = functionPrototype(m_memory, tag, valuePayload(function));
-	PreparedCode* const code = executionImageForDomain(romFunctionDomain(record))->romFunctions.preparedFor(record);
+	PreparedCode* const code = executionImageForDomain(romFunctionDomain(record))->romCode(record);
 	if (!code) [[unlikely]] return nullptr;
 
 	Value* const args = slot + 1;
@@ -118,7 +117,7 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 	Value* const callerWindow = slot - receiver;
 	const Value caller = frameSlotFunction(callerWindow[-1]);
 	const u32 record = functionPrototype(m_memory, valueTag(caller), valuePayload(caller));
-	PreparedCode* const code = executionImageForDomain(romFunctionDomain(record))->romFunctions.preparedFor(record);
+	PreparedCode* const code = executionImageForDomain(romFunctionDomain(record))->romCode(record);
 	if (!code) [[unlikely]] return nullptr;
 	resume = frameLinkIndex(link);
 	const u32 call = code->words[resume - 1u];

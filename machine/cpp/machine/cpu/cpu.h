@@ -313,12 +313,10 @@ private:
 		if (frame.executionImage != m_activeExecutionImage) switchFrameBank(frame);
 	}
 	void switchFrameBank(CallFrame& frame);
-	PreparedCode& romCode(Blua32ExecutionImage& image, u32 address);
 	const u8* instructionSource(const Blua32ExecutionImage& image, u32 pc) const;
 	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const LatchedEntry& binding);
 	void retireDeadRamCode();
 	PreparedCode& codeForFrame(CallFrame& frame);
-	PreparedCode& codeForFunction(Blua32ExecutionImage& image, Value function);
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index);
 	CallResultPlacement callReceiver(CallFrame& caller, PreparedCode& code, u32 resume);
 	u32 refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index);
