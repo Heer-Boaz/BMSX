@@ -8,6 +8,7 @@ return {kind='integration',tests={
 		t:wait_until('member board',function() return tournament.director.current_id=='members' and tournament.current.timer<=420 end,470)
 		t:capture('World member board, both stations')
 		t:press('ArrowRight',4);t:wait_ticks(8);t:press('ArrowRight',4);t:wait_ticks(8)
+		t:capture('Captain preview before confirmation')
 		t:down('KeyC');t:down('KeyF');t:wait_ticks(5);t:up('KeyC');t:up('KeyF')
 		assert(aem.current('sfx', assets.audio_cue_2a), 'member burst')
 		t:wait_until('both flag cursors',function() return tournament.director.current_id=='countries' and tournament.current.timer<=610 end,330)

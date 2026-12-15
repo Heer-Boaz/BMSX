@@ -45,5 +45,12 @@ return {kind='integration',tests={
 		t:capture('P1 defending and first attempt recorded')
 		assert(apu[25] == 0 and apu[26] == 0, 'late or dropped APU commands')
 		assert(m.shootout.marks[0]~=nil and m.shootout.marks[1]==nil)
+		t:down('ArrowLeft')
+		local keeper<const> = m.shootout.goalkeeper.penalty
+		local centre<const> = keeper.x
+		t:wait_until('keeper dives left',function() return keeper.x>centre end,450)
+		t:wait_ticks(3)
+		t:capture('P1 lateral dive')
+		t:up('ArrowLeft')
 	end,
 }}

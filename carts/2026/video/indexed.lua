@@ -86,8 +86,11 @@ end
 -- Member/country preview writes the same face and fabric CLUTs used on
 -- the pitch without creating a second set of kits.
 function indexed.select_colors(port,member,dye,kit)
-	if sources[2+port]==member*2+dye and sources[4+port]==kit then return end
-	sources[2+port]=member*2+dye;sources[4+port]=kit
+	-- Keep the preview inks on confirmation. Only the duplicate captain
+	-- uses the alternate face strip; the shirt changes independently.
+	local face<const> = dye==0 and 16+member or 2*member+dye
+	if sources[2+port]==face and sources[4+port]==kit then return end
+	sources[2+port]=face;sources[4+port]=kit
 	apply_colors(20<<port)
 end
 

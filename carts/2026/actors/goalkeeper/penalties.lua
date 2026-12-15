@@ -38,12 +38,13 @@ local commit<const> = function(stance,kick,ball,direction,trajectory,reaction_ti
 	if ball.vx~=0 and kick.power~=rules.full_power and kick.flight_age<=reaction_ticks+1 then
 		stance.wrong_side=(stance.velocity_x<0)~=(ball.vx<0)
 	end
+	-- The shootout projects X as 160 - sx: positive travel is screen left.
 	if trajectory==high_corner then
 		stance.takeoff=8
-		stance.strip=stance.velocity_x>=0 and kit.penalty_high_right or kit.penalty_high_left
+		stance.strip=stance.velocity_x<0 and kit.penalty_high_right or kit.penalty_high_left
 	else
 		stance.takeoff=16
-		stance.strip=stance.velocity_x>=0 and kit.penalty_low_right or kit.penalty_low_left
+		stance.strip=stance.velocity_x<0 and kit.penalty_low_right or kit.penalty_low_left
 	end
 end
 

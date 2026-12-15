@@ -23,7 +23,7 @@ local choose_member<const> = function(self)
 	if edge & confirm ~= 0 or cabinet.timer < 0 then
 		self.member = self.cursor
 		local other<const> = cabinet.ports[1 - self.port]
-		if other.member == self.member then self.dye = 1 - other.dye end
+		self.dye = other.member == self.member and 1 - other.dye or 0
 		return '/confirm_member'
 	end
 end
