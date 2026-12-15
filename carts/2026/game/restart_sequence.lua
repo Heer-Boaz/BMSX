@@ -1,3 +1,4 @@
+local roster<const> = require('services/roster')
 local aem<const> = require('cartlib/aem')
 local views<const> = require('content/field_views')
 local rng<const> = require('game/random').advance
@@ -68,7 +69,7 @@ local release_offender<const> = function(match)
 end
 
 local remove_player<const> = function(match)
-	discipline.dismiss(match, match.set_piece.offender)
+	roster.remove(match, match.set_piece.offender)
 	aem.stop('music')
 end
 

@@ -1,3 +1,4 @@
+local roster<const> = require('services/roster')
 local pitch<const> = require('rules/pitch')
 local ball_flags<const> = require('rules/ball_flags')
 local geo<const> = require('game/geometry')
@@ -25,10 +26,9 @@ end
 -- 1aec0/1af34: dismissals follow controller fouls, not two yellows
 -- on one player. CPU teams use the team tally.
 local send_off_at<const> = { [3] = true, [6] = true, [9] = true }
-local max_dismissals<const> = 4
 
 local dismiss<const> = function(team, tally)
-	return team.dismissals < max_dismissals and send_off_at[tally] == true
+	return team.outfield_count > roster.minimum_outfield and send_off_at[tally] == true
 end
 
 -- 17da2: a foul in the defending team's box. The far boundaries are open.

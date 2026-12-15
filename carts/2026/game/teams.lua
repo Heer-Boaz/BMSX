@@ -26,7 +26,7 @@ end
 local select<const> = function(id,side,difficulty)
 	local record<const>: *u16 = base+20*id
 	local raw<const>: *u8 = base+20*id+12
-	local t<const> = {turn=0,fouls=0,dismissals=0,id=id,formation=base+record[side],reverse=base+record[1-side],
+	local t<const> = {turn=0,fouls=0,outfield_count=10,id=id,formation=base+record[side],reverse=base+record[1-side],
 		lanes=base+record[2],receivers=base+record[3],attack=record[4],defend=record[5],coach=raw[7]}
 	tune(t,nil,nil,difficulty)
 	return t

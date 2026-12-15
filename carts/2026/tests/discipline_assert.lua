@@ -245,7 +245,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 					assert(cast_digest == -1629407847, 'red-card participants vs f510ddf72: '..cast_digest)
 					local gone=0
 					for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
-					assert(yellow and yellows==2 and reds==1 and m.teams[0].dismissals==1 and gone==1 and m.cup.pads[0].fouls==3)
+					assert(yellow and yellows==2 and reds==1 and gone==1 and m.cup.pads[0].fouls==3)
 					assert(kicks>=2 and shown==3 and cleared==shown and whistles==4 and spoken==#voices)
 					for turn=1,32 do
 						match.advance(m,0)
