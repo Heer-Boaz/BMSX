@@ -378,8 +378,14 @@ private:
 	static bool executeArithmetic(CPU& cpu, ValueSpan& registers, const Value& left, const Value& right, u32 word);
 
 	void clearCallStack();
-	struct ClosureActivation { Blua32ExecutionImage* image; PreparedCode* code; };
-	ClosureActivation resolveClosureActivation(Value function);
+	// Like LFUNC->pc, resolve the prototype, not an activation.
+	PreparedCode* codeForFunction(Value function) {
+		const u32 word = valuePayload(function);
+		const u32 record = functionPrototype(m_memory, valueTag(function), word);
+		if (record >= RAM_BASE && record < CART_ROM_BASE) [[unlikely]] return latchedCode(*this, word, record);
+		return executionImageForDomain(romFunctionDomain(record))->romCode(record);
+	}
+	static PreparedCode* latchedCode(CPU& cpu, u32 closure, u32 record);
 	// A detached argument or result list remains a root across stack growth.
 	struct DetachedValues {
 		explicit DetachedValues(CPU& cpu);

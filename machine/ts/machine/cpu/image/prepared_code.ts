@@ -15,10 +15,9 @@ import {
 import { DispatchOp, createPreparedCode, type Blua32ExecutionImage, type PreparedCode } from './execution_image';
 
 /** Prepared code of a published ROM function; its words are prepared on first dispatch. */
-export function romCode(image: Blua32ExecutionImage, address: number): PreparedCode | null {
+export function romCode(image: Blua32ExecutionImage, address: number): PreparedCode {
 	const directory = image.romFunctions, records = directory.records;
 	const offset = (address - directory.tableAddress) >>> 0;
-	if (offset >= records.length) return null;
 	const index = offset / BLUA32_FUNCTION_RECORD_SIZE;
 	const existing = directory.prototypes[index];
 	if (existing !== null) return existing;

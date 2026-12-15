@@ -135,9 +135,7 @@ ArmState::ArmState() {
 void CPU::fixArmStack() {
 	auto& window = *m_armWindow;
 	if (!window.next) return;
-	const u32 pc = window.code->entry.codeAddress;
-	if (pc < RAM_BASE || pc >= CART_ROM_BASE)
-		window.image = executionImageForDomain(romFunctionDomain(pc));
+	window.image = executionImageForDomain(window.code->domain());
 	publishScalarFrontier(window, window.next, window.remaining);
 	// A continuation is still part of RET. Keep that predecessor for
 	// lastPc, but attribute a fault in the unread prefix to CONCATN.
@@ -315,8 +313,7 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 		lastPc = window.sourceCode->pcOf(window.runSource);
 		// At an exact CALL/RET grant boundary the issuing image can
 		// differ from the resumed image. RAM runs in its latched bank.
-		m_lastExecutionDomainId = lastPc >= RAM_BASE && lastPc < CART_ROM_BASE
-			? m_activeExecutionDomainId : romFunctionDomain(lastPc);
+		m_lastExecutionDomainId = window.sourceCode->domain();
 	}
 	if (window.image != m_activeExecutionImage) {
 		frame.executionImage = window.image;
@@ -508,9 +505,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			const auto& owner = m_executionImagesByDomain[i];
 			if (!owner) continue;
 			const auto& rom = owner->romFunctions;
-			window.banks[i] = {rom.tableAddress, static_cast<u32>(rom.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE),
-				rom.prototypes.data(), owner->constPool.slots(), static_cast<u32>(owner->constPool.size()),
-				owner->tableTemplates.data()};
+			window.banks[i] = {rom.tableAddress, rom.prototypes.data(), owner->constPool.slots(),
+				static_cast<u32>(owner->constPool.size()), owner->tableTemplates.data()};
 		}
 	}
 #define BIND_RUN() do { \
@@ -733,8 +729,7 @@ dispatch_word: __attribute__((unused));
 				// the selected bank; ROM transfers select their own.
 				thread = window.thread;
 				frame = thread->currentFrame;
-				const u32 pc = code->entry.codeAddress;
-				if (pc < RAM_BASE || pc >= CART_ROM_BASE) image = executionImageForDomain(romFunctionDomain(pc));
+				image = executionImageForDomain(code->domain());
 				if (budget <= 0) goto dispatch_block_end;
 				op = instructionOp(word);
 			} else
@@ -901,7 +896,7 @@ dispatch_enter_window: __attribute__((unused));
 				window.sourceCode = code;
 				window.runSource = ip - 1;
 				code = enteredCode;
-				image = executionImageForDomain(romFunctionDomain(code->entry.codeAddress));
+				image = executionImageForDomain(code->domain());
 				ip = code->words.get() + enteredIndex;
 				window.runStart = ip;
 				DISPATCH_NEXT();

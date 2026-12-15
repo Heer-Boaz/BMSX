@@ -1377,29 +1377,6 @@ Value CPU::newLuaFunction(CPU& cpu, u32 functionAddress, const ValueSpan& regist
 	return valueClosure(closure);
 }
 
-// LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).
-// Here the function names a domain and a prototype record (a RomFunction is
-// its record): a call inside the latched domain reuses its image, and a ROM
-// prototype is a direct index into that image's prepared code. Only a domain
-// switch or first use of a function leaves this path.
-BMSX_ALWAYS_INLINE CPU::ClosureActivation CPU::resolveClosureActivation(Value function) {
-	const u32 word = valuePayload(function);
-	ExecutionDomainId domain;
-	u32 prototype;
-	ClosureRecord::BindingFlags binding{0u};
-	if (valueTag(function) == ValueTag::RomFunction) {
-		domain = romFunctionDomain(word);
-		prototype = word;
-	} else {
-		binding.bits = m_memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS);
-		domain = binding.domain();
-		prototype = m_memory.readRamRecordWord(word + CLOSURE_PROTOTYPE_ADDRESS);
-	}
-	auto* image = domain == m_activeExecutionDomainId ? m_activeExecutionImage : executionImageForDomain(domain);
-	if (binding.latched()) return {image, &ramCode(*image, prototype, ClosureRecord::readLatchedEntry(m_memory, word))};
-	return {image, image->romCode(prototype)};
-}
-
 // The running frame's published resume position inside its function: the link
 // of the activation being entered above it. 0 for a thread's first frame.
 u32 CPU::callerResumeIndex() {
@@ -1417,7 +1394,8 @@ void CPU::restoreEntryMultres(const Value* slot) {
 }
 
 CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection) {
-	const auto [image, code] = resolveClosureActivation(function);
+	PreparedCode* const code = codeForFunction(function);
+	auto* image = executionImageForDomain(code->domain());
 	const int callerArgBase = caller.stackBase() + argBase;
 	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
@@ -1452,7 +1430,8 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 }
 
 ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags) {
-	const auto [image, code] = resolveClosureActivation(function);
+	PreparedCode* const code = codeForFunction(function);
+	auto* image = executionImageForDomain(code->domain());
 	auto* frame = m_activeThread->acquireFrame();
 	// Detached arguments have no callee register: the control slots and the
 	// frame slot are reserved at the old top.

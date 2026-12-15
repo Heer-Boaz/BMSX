@@ -50,7 +50,6 @@ void ScalarWindow::emitOffsets() {
 	EQU(run_systemBank, WINDOW(banks[0]));
 	EQU(run_cartBank, WINDOW(banks[1]));
 	EQU(bank_table, offsetof(RomBank, table));
-	EQU(bank_bytes, offsetof(RomBank, tableBytes));
 	EQU(bank_prototypes, offsetof(RomBank, prototypes));
 	EQU(bank_pool, offsetof(RomBank, pool));
 	EQU(bank_poolSize, offsetof(RomBank, poolSize));
@@ -197,11 +196,13 @@ void ScalarWindow::emitOffsets() {
 	EQU(vararg_count, VARARG_COUNT);
 	EQU(frame_type, FRAME_TYPE_MASK);
 	EQU(vararg, BLUA32_FUNCTION_VARARG);
+	EQU(op_ret, static_cast<int>(Bc::RET));
 	EQU(op_jmp, static_cast<int>(Bc::JMP));
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(op_iterl, static_cast<int>(Bc::ITERL));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define latched_code, %c0" :: "X" (&CPU::latchedCode));
 	asm volatile("|.define prepare_code, %c0" :: "X" (&PreparedCode::prepare));
 	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));
 	asm volatile("|.define state_growstack, %c0" :: "X" (&ScalarWindow::growStack));

@@ -29,7 +29,7 @@ struct ScalarWindow {
 	Value* globals;
 	Value* systemGlobals;
 	struct RomBank {
-		u32 table, tableBytes;
+		u32 table;
 		const PreparedCode* prototypes;
 		const Value* pool;
 		u32 poolSize;

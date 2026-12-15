@@ -61,7 +61,7 @@ int CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) 
 // general executeCall/executeReturn paths. Differences from LuaJIT:
 //  - the callee's code is found through its function record (a guest record
 //    cannot hold a host pointer): a RomFunction is its record, a closure names
-//    it; a closure with a latched RAM prototype leaves the path;
+//    it, with a binding and constant pool for writable code;
 //  - a frame slot must not be an open capture (CPU::pushFrame), so the
 //    highest open capture is compared;
 //  - the left frame slot becomes the plain function again: a register holds
@@ -74,9 +74,7 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& re
 	const Value function = *slot;
 	const ValueTag tag = valueTag(function);
 	if (!valueTagIsLuaFunction(tag)) [[unlikely]] return nullptr;
-	const u32 record = functionPrototype(m_memory, tag, valuePayload(function));
-	PreparedCode* const code = executionImageForDomain(romFunctionDomain(record))->romCode(record);
-	if (!code) [[unlikely]] return nullptr;
+	PreparedCode* const code = codeForFunction(function);
 
 	Value* const args = slot + 1;
 	const u32 argumentBase = static_cast<u32>(args - thread.stack.slots());
@@ -116,9 +114,7 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 	const u32 receiver = frameLinkRegister(link);
 	Value* const callerWindow = slot - receiver;
 	const Value caller = frameSlotFunction(callerWindow[-1]);
-	const u32 record = functionPrototype(m_memory, valueTag(caller), valuePayload(caller));
-	PreparedCode* const code = executionImageForDomain(romFunctionDomain(record))->romCode(record);
-	if (!code) [[unlikely]] return nullptr;
+	PreparedCode* const code = codeForFunction(caller);
 	resume = frameLinkIndex(link);
 	const u32 call = code->words[resume - 1u];
 	if (instructionOp(call) == dispatchByte(DispatchOp::Refresh) || instructionA(call) != receiver) [[unlikely]] return nullptr;

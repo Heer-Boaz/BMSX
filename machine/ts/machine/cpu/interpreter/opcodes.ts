@@ -124,12 +124,15 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 	let image = frame.executionImage;
 	let words = code.words, base = code.firstPc, k = code.constSlots;
 	let nextPc = firstPc, pc = cpu.lastPc, previousPc = pc;
+	let domain = cpu.lastExecutionDomainId;
 	// No register extent is tracked per store (C++ CPU::runLoop rule 7):
 	// ThreadField.Multres is MULTRES, and the GC scans this frame to its capacity.
 	let pending = false, keep = !singleStep;
 	try {
 		for (;;) {
 			previousPc = pc;
+			const previousDomain = domain;
+			domain = image.executionDomainId;
 			pc = nextPc; nextPc = (pc + INSTRUCTION_BYTES) >>> 0;
 			const index = (pc - base) >>> 2;
 			let word = words[index], op = word & 0xff;
@@ -350,7 +353,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 							keep = keep && !cpu.gc.finalMarkPending();
 						}
 						if (!keep || !enterLuaCall(cpu, frame, a, b, index + 1)) {
-							if (pending) publishScalarFrontier(cpu, frame, pc, nextPc);
+							if (pending) publishScalarFrontier(cpu, frame, pc, nextPc, domain);
 							pending = false;
 							executeCall(cpu, frame, a, b, instructionC(word)); return;
 						}
@@ -402,7 +405,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				case DispatchOp.Refresh:
 					// The word was never prepared or its guest word changed.
 					if (!refreshWord(cpu, image, code, index)) {
-						publishScalarFrontier(cpu, frame, previousPc, pc);
+						publishScalarFrontier(cpu, frame, previousPc, pc, previousDomain);
 						pending = false;
 						cpu.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 						return;
@@ -441,8 +444,8 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 			}
 		}
 	} catch (error) {
-		if (pending) publishScalarFrontier(cpu, frame, pc, nextPc);
+		if (pending) publishScalarFrontier(cpu, frame, pc, nextPc, domain);
 		throw error;
 	}
-	if (pending) publishScalarFrontier(cpu, frame, pc, nextPc);
+	if (pending) publishScalarFrontier(cpu, frame, pc, nextPc, domain);
 }

@@ -43,34 +43,38 @@
 |// The host prototype and its guest record have the same stride.
 |// ROM address selects the bank. RAM records lie outside both
 |// directories and need their latched entry. CARG3 = prototype; RET also needs CARG2 = PC.
-|.macro lookup, unprepared, returning
+|.macro closure_record, latched
+|  add CARG1, CARG1, #closure_proto
+|  ldr CARG3, [DISPATCH, #run_ram]
+|  ubfx CARG1, CARG1, #2, #19
+|  ldr CARG1, [CARG3, CARG1, lsl #2]
+|  sub RB, CARG1, #ram_base
+|  cmp RB, #(cart_base - ram_base)
+|  blo latched
+|.endmacro
+|
+|.macro lookup, returning
 |  rom_bank CARG1, CARG3
 |  ldr CARG2, [CARG3, #bank_table]
-|  ldr RB, [CARG3, #bank_bytes]
-|  sub CARG1, CARG1, CARG2
+|  sub CARG2, CARG1, CARG2
 |  ldr CARG3, [CARG3, #bank_prototypes]
-|  cmp CARG1, RB
-|  bhs unprepared
-|  add CARG3, CARG3, CARG1
+|  add CARG3, CARG3, CARG2
 |.if returning
 |  ldr CARG2, [CARG3, #code_words]
 |  cmp CARG2, #0
-|  beq unprepared
+|  beq ->done
 |.endif
 |.endmacro
 |
-|.macro lua_target, other, unprepared, returning
+|.macro lua_target, other, latched, returning
 |  uxtb RB, CARG2
 |  cmp RB, #tag_rom
 |  beq >1
 |  cmp RB, #tag_closure
 |  bne other
-|  add CARG1, CARG1, #closure_proto
-|  ldr CARG3, [DISPATCH, #run_ram]
-|  ubfx CARG1, CARG1, #2, #19
-|  ldr CARG1, [CARG3, CARG1, lsl #2]
+|  closure_record latched
 |1:
-|  lookup unprepared, returning
+|  lookup returning
 |.endmacro
 |.macro check_frame, grow
 |  ldr CARG1, [CARG3, #code_flags]
@@ -208,7 +212,8 @@
 |  add RC, BASE, RA
 |  ldrd CARG1, [RC]
 |->check_call:
-|  lua_target ->non_lua, ->done, 0
+|  lua_target ->non_lua, ->call_latched, 0
+|->call_proto:
 |  add CARG2, RC, #8
 |  check_open RC, 0, ->done
 |  lsrs CARG4, INS, #24
@@ -283,6 +288,45 @@
 |  b ->transfer
 |
 |.code_sub
+|// A RAM closure has no ROM ordinal. Resolve LFUNC->pc from its
+|// latched record and pool, not the current contents of that record.
+|// No guest allocation. Save the issuing word's debit on a pool fault.
+|->call_latched:
+|  uxtb RB, INS
+|  cmp RB, #iter_call
+|  subeq RB, BUDGET, #cost_ITERN
+|  subne RB, BUDGET, #cost_CALL
+|  ldr CARG2, [RC]
+|  b >2
+|->cont_latched:
+|  ldr RB, [sp]
+|  b >1
+|->ret_latched:
+|  mov RB, RC
+|1:
+|  ldr CARG2, [RB, #-8]
+|  sub RB, BUDGET, #cost_RET
+|2:
+|  mov CARG3, CARG1
+|  str CARG4, [sp, #4]
+|  str INS, [sp, #8]              // __call may have changed B.
+|  str BASE, [DISPATCH, #run_base]
+|  str PC, [DISPATCH, #run_next]
+|  str RB, [DISPATCH, #run_remaining]
+|  ldr CARG1, [DISPATCH, #run_cpu]
+|  bl extern latched_code
+|  ldr INS, [sp, #8]
+|  mov CARG3, CRET1
+|  uxtb RB, INS
+|  cmp RB, #op_ret
+|  bne ->call_proto
+|  ldr CARG4, [sp, #4]
+|  ldr CARG2, [CARG3, #code_words]
+|  and RB, CARG4, #frame_type
+|  cmp RB, #frame_detached
+|  beq ->cont_proto
+|  b ->ret_proto
+|
 |// BC_IFUNCF/V has already installed the frame. A first call into
 |// ROM needs only the host dispatch words. No guest allocation or
 |// second CALL. The first word is Refresh: keep the caller as lastPc.
@@ -394,12 +438,10 @@
 |  ldr CARG1, [RC, #-8]
 |  cmp CARG2, #tag_rom
 |  beq >1
-|  add CARG1, CARG1, #closure_proto
-|  ldr CARG3, [DISPATCH, #run_ram]
-|  ubfx CARG1, CARG1, #2, #19
-|  ldr CARG1, [CARG3, CARG1, lsl #2]
+|  closure_record ->ret_latched
 |1:
-|  lookup ->done, 1
+|  lookup 1
+|->ret_proto:
 |  lsr RB, CARG4, #18
 |  add CARG2, CARG2, RB, lsl #2
 |  ldr CARG1, [CARG2, #-4]
@@ -510,7 +552,8 @@
 |  add RB, CARG2, RB, lsl #3
 |  str RB, [sp]
 |  ldrd CARG12, [RB, #-8]
-|  lua_target ->done, ->done, 1
+|  lua_target ->done, ->cont_latched, 1
+|->cont_proto:
 |  lsr RB, CARG4, #18
 |  add RB, CARG2, RB, lsl #2       // PC after the issuing instruction.
 |  ldr CARG4, [RC, #-receiver_base]

@@ -14,7 +14,6 @@ import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SHIFT } from '../../memory/mapp
 import { type CPU, RunSignal, AcceptedInterruptKind } from '../cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
 import type { CallFrame } from '../frames/call_state';
-import { romFunctionDomain } from '../frames/closure';
 import {
 	DispatchOp, verifyInstructionWord, type Blua32ExecutionImage,
 	type PreparedCode,
@@ -64,16 +63,15 @@ export function skipNextInstruction(frame: CallFrame): void {
 // The loop borrows the running CallFrame and its ValueSlots as its live window.
 // Publish the window together with the PC pair, never between Lua calls.
 // Open results can extend the window even when the base is unchanged.
-export function publishScalarFrontier(cpu: CPU, frame: CallFrame, pc: number, nextPc: number): void {
+export function publishScalarFrontier(cpu: CPU, frame: CallFrame, pc: number, nextPc: number, domain = frame.executionImage.executionDomainId): void {
 	const thread = frame.thread;
 	if (frame.stackBase !== thread.base || frame.stackBase + frame.registers.capacity() !== thread.stackTop) {
 		thread.enterFrame(frame);
 	}
 	cpu.currentInstructionPc = pc;
 	cpu.lastPc = pc;
-	// CALL/RET can exhaust the grant on the boundary between ROMs.
-	// Attribute the issuing PC before latching the resumed image.
-	cpu.lastExecutionDomainId = pc >= RAM_BASE && pc < CART_ROM_BASE ? cpu.activeExecutionDomainId : romFunctionDomain(pc);
+	// A RAM PC cannot identify its domain, especially across a CALL/RET.
+	cpu.lastExecutionDomainId = domain;
 	const image = frame.executionImage;
 	if (image !== cpu.activeExecutionImage) cpu.latchActiveExecutionImage(image.executionDomainId, image);
 	frame.pc = nextPc;

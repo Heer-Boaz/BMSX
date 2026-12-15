@@ -46,7 +46,7 @@ import {
 	ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE,
 	CALL_RESULT_IMPLICIT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame,
 } from './frames/call_state';
-import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS } from './frames/closure';
+import { CLOSURE_BINDING_FLAGS } from './frames/closure';
 import * as Closure from './frames/closure';
 import { Thread, ThreadStatus } from './frames/thread';
 import { FrameCursor, ThreadField, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './frames/thread_record';
@@ -511,7 +511,7 @@ export class CPU implements MappedPageInvalidator {
 		const functionAddress = Closure.functionPrototype(this.memory, tag, word);
 		const offset = romFunctionOffset(image.romFunctions, functionAddress);
 		let code: PreparedCode;
-		if (offset >= 0) code = romCode(image, functionAddress)!;
+		if (offset >= 0) code = romCode(image, functionAddress);
 		else if (tag === ValueTag.Closure && (this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
 			code = ramCode(this.gc, image, functionAddress, this.latchedCallEntry, this.latchedCallEntry.poolCell);
@@ -1236,27 +1236,21 @@ export class CPU implements MappedPageInvalidator {
 		return slot === undefined ? valueNil() : this.globalBank.slots.get(slot);
 	}
 
+	// A RAM closure keeps its binding even when the guest reuses its record.
+	/** @internal */ public codeForFunction(image: Blua32ExecutionImage, tag: number, word: number): PreparedCode {
+		const record = Closure.functionPrototype(this.memory, tag, word);
+		if (record < RAM_BASE || record >= CART_ROM_BASE) return romCode(image, record);
+		Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
+		return ramCode(this.gc, image, record, this.latchedCallEntry, this.latchedCallEntry.poolCell);
+	}
+
 	/** `tag` is ValueTag.Closure or ValueTag.RomFunction, `word` its payload. */
 	/** @internal */ public pushFrame(
 		tag: number, word: number, args: CallFrame | ValueSlots | ReadonlyArray<Value>,
 		kind: number, argBase = 0, supplied = 0, receiverBase = 0, receiverWord = 0, protection?: Value,
 	): CallFrame {
-		// LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).
-		// A call inside the latched domain reuses its image, and a ROM
-		// prototype is a direct index into that image's prepared code.
-		let domain: ExecutionDomainId, prototype: number, flags = 0;
-		if (tag === ValueTag.RomFunction) { domain = Closure.romFunctionDomain(word); prototype = word; }
-		else {
-			flags = this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS);
-			domain = Closure.executionDomain(flags);
-			prototype = this.memory.readRamRecordWord(word + CLOSURE_PROTOTYPE_ADDRESS);
-		}
-		const image = domain === this.activeExecutionDomainId ? this.activeExecutionImage : this.executionImageForDomain(domain)!;
-		let code: PreparedCode;
-		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
-			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
-			code = ramCode(this.gc, image, prototype, this.latchedCallEntry, this.latchedCallEntry.poolCell);
-		} else code = romCode(image, prototype)!;
+		const image = this.executionImageForDomain(Closure.functionDomain(this.memory, tag, word))!;
+		const code = this.codeForFunction(image, tag, word);
 		const { firstPc: codeAddress, numParams, capacity, flags: functionFlags } = code;
 		const thread = this.activeThread;
 		const fromFrame = args instanceof CallFrame;
@@ -1320,7 +1314,7 @@ export class CPU implements MappedPageInvalidator {
 		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, frameVarargWord(stackBase - argumentBase, tag), word);
 		thread.pc = codeAddress;
 		thread.enterFrame(frame);
-		if (image !== this.activeExecutionImage) this.latchActiveExecutionImage(domain, image);
+		if (image !== this.activeExecutionImage) this.latchActiveExecutionImage(image.executionDomainId, image);
 		return frame;
 	}
 

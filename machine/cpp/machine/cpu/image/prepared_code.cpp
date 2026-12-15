@@ -8,6 +8,13 @@
 
 namespace bmsx {
 
+// A load() closure keeps its binding even if the guest reuses its
+// record. Only the instruction words themselves are still writable.
+PreparedCode* CPU::latchedCode(CPU& cpu, u32 closure, u32 record) {
+	auto* image = cpu.executionImageForDomain(ClosureRecord::domain(cpu.m_memory, closure));
+	return &cpu.ramCode(*image, record, ClosureRecord::readLatchedEntry(cpu.m_memory, closure));
+}
+
 // Prepared code of a latched RAM function. Its words stay writable: the
 // write watch sends a store to them to invalidateMappedWords.
 PreparedCode& CPU::ramCode(Blua32ExecutionImage& image, u32 functionAddress, const LatchedEntry& binding) {
@@ -26,7 +33,7 @@ PreparedCode& CPU::ramCode(Blua32ExecutionImage& image, u32 functionAddress, con
 		constants = pool.values(size).data();
 	}
 	const u32 offset = entry.codeAddress - RAM_BASE;
-	list.push_back(std::make_unique<RamCode>(binding));
+	list.push_back(std::make_unique<RamCode>(binding, image.executionDomainId));
 	PreparedCode::prepare(*list.back(), constants);
 	m_memory.ramWriteWatches().armCodeRange(offset, entry.codeByteCount);
 	return *list.back();
