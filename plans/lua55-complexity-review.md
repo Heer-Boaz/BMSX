@@ -987,14 +987,15 @@ latter `lib_base.c:ffh_pairs` uses its captured next; metamethod support is
 conditional on the Lua 5.2/FFI configuration, and the hook path tailcalls.
 Those older result rules are not our language contract.
 
-**Actual cost.** The existing BIOS `pairs` function now does one private raw
-metafield lookup. The event name comes from immutable BIOS code; the primitive
-checks argument presence (explicit nil is allowed). This is not a call to a
-second implementation of pairs. There is a BIOS frame and a primitive call
-here, unlike get/setmetatable. Only a present hook needs an ordinary Lua CALL
-requesting four results. Existing Lua frames handle yields and adjustment:
-no pairs resume job, change to CALL/RET, or new loop opcode. This does not
-claim the existing per-lap ITERN guards are required.
+**Actual cost.** The pairs fast function produces four results, not three.
+A table with a metatable transfers to the BIOS for the private raw probe and
+four-result adjustment. The ordinary path has no BIOS frame. Lua 5.5 ipairs
+does not call __ipairs but its iterator can call __index; min/max can call
+__lt and must keep the original winning value, even across mixed numeric
+types. For these four possibly resumable operations FFH_TAILCALL selects
+a BIOS function in the first four system slots, in Min..IPairsAux order.
+Their Lua frames handle yields and adjustment, without new continuation
+types. These are firmware bindings, not four new guest-visible globals.
 
 ### Generic for: pay for the fourth value at scope entry and exit, not per lap
 

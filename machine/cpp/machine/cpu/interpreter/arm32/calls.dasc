@@ -142,8 +142,8 @@
 |  b ->link_frame
 |
 |// vm_call_dispatch_f. The target receives the ordinary fast-function
-|// arguments. Reserve one result for true. In BLua32 a discard leaves
-|// all slots intact: skip xpcall's traceback without exchanging it.
+|// arguments. Reserve one result for true. No frame to link here:
+|// skip the handler so fff_unprotect can reissue the original xpcall.
 |->pcall_other:
 |  cmp RB, #tag_builtin
 |  bne ->fff_fallback

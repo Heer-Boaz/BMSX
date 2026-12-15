@@ -277,7 +277,7 @@ type CartCompileOptions = CompileOptionsBase & {
 	system?: ProgramSystemView;
 };
 
-const EMPTY_SYSTEM_VIEW: ProgramSystemView = { constGlobals: new Map(), module: () => undefined, binarySelection: () => undefined, construct: () => undefined };
+const EMPTY_SYSTEM_VIEW: ProgramSystemView = { constGlobals: new Map(), module: () => undefined, construct: () => undefined };
 
 type CompileOptions =
 	| SystemCompileOptions
@@ -5264,13 +5264,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (args.length === 0 || args.length > 2) return undefined;
 		const callee = this.resolveStaticValue(expression.callee);
 		if (callee?.kind !== 'function') return undefined;
-		if (callee.value.kind === 'system_function' && args.length === 2) {
-			const selection = this.program.system.binarySelection(callee.value.address);
-			if (selection !== undefined && !this.isMultiReturnExpression(args[1])) return selection;
-			return undefined;
-		}
 		if (callee.value.kind !== 'builtin') return undefined;
 		if (args.length === 1) return unaryMathOperation(callee.value.id);
+		if ((callee.value.id === BuiltinFunctionId.Min || callee.value.id === BuiltinFunctionId.Max) && !this.isMultiReturnExpression(args[1]))
+			return callee.value.id === BuiltinFunctionId.Min ? BinarySelection.Min : BinarySelection.Max;
 		if (callee.value.id === BuiltinFunctionId.Select && args[1].kind === LuaSyntaxKind.VarargExpression && args[1].expandsResults
 			&& args[0].kind === LuaSyntaxKind.StringLiteralExpression && args[0].value === '#') return OpCode.VARARG;
 	}

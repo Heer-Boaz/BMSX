@@ -84,9 +84,9 @@ export class StringPool {
 	public bytes(id: StringId, length = this.byteLength(id)): string {
 		return byteStringFromBytes(this.storage(id), storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE, length);
 	}
-	public number(id: StringId, length = this.byteLength(id)): Value {
+	public number(id: StringId, length = this.byteLength(id), radix = 0): Value {
 		const start = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE;
-		return scanNumeral(this.storage(id), start, start + length);
+		return scanNumeral(this.storage(id), start, start + length, radix);
 	}
 	public toString(id: StringId): string { return byteStringToText(this.bytes(id)); }
 

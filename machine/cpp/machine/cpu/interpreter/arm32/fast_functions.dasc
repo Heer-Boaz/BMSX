@@ -12,6 +12,59 @@
 |  mov RC, #cost_ff_..name
 |.endmacro
 |
+|.if HAS_FPU
+|  ffunc Sqrt, 1
+|  number s0, CARG1, CARG2
+|  vsqrt.f32 s0, s0
+|  vmov CARG1, s0
+|  mov CARG2, #tag_float
+|  canonical_nan
+|  b ->fff_restv
+|9:
+|  b ->fff_fallback
+|.endif
+|
+|// vm_arm.dasc math_minmax. Keep the winning TValue on mixed inputs:
+|// Lua 5.5 selects an operand, including its type and the sign of zero.
+|.macro math_minmax, name, cond, fcond
+|=>FF_..name:
+|  cmp CARG4, #2
+|  blo ->fff_fallback
+|  add RB, RC, CARG4, lsl #3
+|  ldrd CARG12, [RC, #8]!
+|  cmp CARG2, #tag_int
+|  bne >4
+|1:
+|  add RC, RC, #8
+|  cmp RC, RB
+|  bhs >6
+|  ldrd CARG34, [RC]
+|  cmp CARG4, #tag_int
+|  bne >3
+|  cmp CARG1, CARG3
+|  mov..cond CARG1, CARG3
+|  b <1
+|4:
+|  add RC, RC, #8
+|  cmp RC, RB
+|  bhs >6
+|  ldrd CARG34, [RC]
+|3:
+|.if HAS_FPU
+|  numeric_compare ->fff_fallback
+|  mov..fcond CARG1, CARG3
+|  mov..fcond CARG2, CARG4
+|  b <4
+|.else
+|  b ->fff_fallback
+|.endif
+|6:
+|  mov RC, #cost_ff_..name
+|  b ->fff_restv
+|.endmacro
+|  math_minmax Min, gt, gt
+|  math_minmax Max, lt, lo
+|
 |  ffunc Abs, 1
 |  b ->math_ABS
 |  ffunc Floor, 1
@@ -102,6 +155,20 @@
 |  decode_RC8 RB, INS
 |  b ->fff_res
 |.endmacro
+|
+|// vm_arm.dasc ff_assert. A true condition returns the entire window.
+|=>FF_Assert:
+|  cmp CARG4, #2
+|  blo ->fff_fallback
+|  ldrb CARG2, [RC, #12]
+|  cmp CARG2, #tag_false
+|  bls ->fff_fallback
+|  sub CARG4, CARG4, #1
+|  add RA, RC, #8
+|  decode_RA8 RB, INS
+|  add RB, BASE, RB
+|  mov RC, #cost_ff_Assert
+|  ff_results 0
 |
 |// lib_base.c select: a numeric index returns the tail of BASE.
 |=>FF_Select:
@@ -280,7 +347,9 @@
 |
 |// A pair in CARG12 and CARG34. An open running() can extend
 |// beyond the arguments. Retry before touching the destination.
-|->respair:
+|// Pairs has a fourth (closing) value in Lua 5.5. Keep the ordinary
+|// ff_next two-slot result path for ipairs_aux and coroutine.running.
+|.macro ff_tuple, count
 |  decode_RA8 RA, INS
 |  decode_RC8 RB, INS
 |  cmp RB, #0
@@ -288,8 +357,8 @@
 |  ldr RB, [DISPATCH, #run_capacity]
 |  lsr RA, RA, #3
 |  tst PC, #FF_P
-|  addeq RA, RA, #2
-|  addne RA, RA, #3
+|  addeq RA, RA, #count
+|  addne RA, RA, #(count+1)
 |  cmp RA, RB
 |  bhi ->vm_growstack_c
 |  decode_RA8 RA, INS
@@ -301,8 +370,95 @@
 |  strdne CARG12, [RA]
 |  cmpne RB, #16
 |  strdne CARG34, [RA, #8]
-|  mov RC, #(2+1)*8
+|.if count > 2
+|  mov CARG1, #0
+|.if count == 3
+|  mov CARG2, #tag_int
+|.else
+|  mov CARG2, #0
+|.endif
+|  cmpne RB, #24
+|  strdne CARG12, [RA, #16]
+|.if count == 4
+|  cmpne RB, #32
+|  strdne CARG12, [RA, #24]
+|.endif
+|.endif
+|  mov RC, #(count+1)*8
 |  b ->fff_res
+|.endmacro
+|->respair:
+|  ff_tuple 2
+|
+|  ffunc Pairs, 1
+|  cmp CARG2, #tag_table
+|  bne >1
+|  ldr RB, [DISPATCH, #run_ram]
+|  ubfx CARG3, CARG1, #2, #19
+|  add RB, RB, CARG3, lsl #2
+|  ldr CARG4, [RB, #tab_meta]
+|  cmp CARG4, #0
+|  bne ->fff_fallback
+|1:
+|  mov CARG3, CARG1
+|  mov CARG4, CARG2
+|  mov CARG1, #next_builtin
+|  mov CARG2, #tag_builtin
+|  ff_tuple 4
+|
+|  ffunc IPairs, 1
+|  mov CARG3, CARG1
+|  mov CARG4, CARG2
+|  mov CARG1, #(FF_IPairsAux-FF_BASE)
+|  mov CARG2, #tag_builtin
+|  ff_tuple 3
+|
+|// vm_arm.dasc ipairs_aux. The control is the zero-based array offset.
+|  ffunc IPairsAux, 2
+|  cmp CARG4, #tag_int
+|  bne ->fff_fallback
+|  cmp CARG2, #tag_table
+|  bne >2
+|  ldr RB, [DISPATCH, #run_ram]
+|  ubfx CARG1, CARG1, #2, #19
+|  add RA, RB, CARG1, lsl #2
+|  ldr CARG2, [RA, #tab_array]
+|  ldr CARG4, [RA, #tab_values]
+|  cmp CARG3, CARG2
+|  bhs >3
+|  ubfx CARG4, CARG4, #2, #19
+|  add RB, RB, CARG4, lsl #2
+|  add RB, RB, CARG3, lsl #3
+|  add CARG1, CARG3, #1
+|  ldrd CARG34, [RB]
+|  cmp CARG4, #0
+|  beq >4
+|1:
+|  mov CARG2, #tag_int
+|  b ->respair
+|2:
+|  cmp CARG2, #tag_rom_table
+|  bne ->fff_fallback
+|  rom_record CARG1, RB
+|  ldr CARG2, [RB, #rom_array]
+|  cmp CARG3, CARG2
+|  bhs ->fff_fallback
+|  add RB, RB, CARG3, lsl #3
+|  add CARG1, CARG3, #1
+|  ldrd CARG34, [RB, #rom_header]
+|  cmp CARG4, #0
+|  bne <1
+|  b ->resnil
+|3:
+|  ldr CARG4, [RA, #tab_hash]
+|  cmp CARG4, #0
+|  bne ->fff_fallback
+|4:
+|  ldr CARG4, [RA, #tab_meta]
+|  cmp CARG4, #0
+|  bne ->fff_fallback
+|  decode_RA8 RA, INS
+|  b ->resnil
 |
 |  ffunc Type, 1
 |  ldr RB, [DISPATCH, #run_typeNames]
@@ -333,6 +489,17 @@
 |  mov CARG1, #0
 |  moveq CARG2, #tag_true
 |  movne CARG2, #tag_false
+|  b ->fff_restv
+|
+|// vm_arm.dasc ff_tonumber: one numeric argument, no base.
+|=>FF_ToNumber:
+|  cmp CARG4, #2
+|  bne ->fff_fallback
+|  ldrd CARG1, [RC, #8]
+|  cmp CARG2, #tag_int
+|  cmpne CARG2, #tag_float
+|  bne ->fff_fallback
+|  mov RC, #cost_ff_ToNumber
 |  b ->fff_restv
 |
 |  ffunc ToInteger, 1

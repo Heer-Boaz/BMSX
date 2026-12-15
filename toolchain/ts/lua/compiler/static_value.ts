@@ -62,8 +62,6 @@ export type ProgramSystemView = {
 	readonly constGlobals: ReadonlyMap<string, StaticReference | null>;
 	/** The value of a public const module of the system image. */
 	module(path: string): StaticValue | undefined;
-	/** The two-argument path returns one of its arguments after a strict comparison. */
-	binarySelection(address: number): BinarySelection | undefined;
 	/** Apply a linked table constructor without running arbitrary BIOS code. */
 	construct(address: number, args: readonly StaticValue[]): ProgramStaticTable | undefined;
 };

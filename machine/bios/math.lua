@@ -1,10 +1,9 @@
 module<const>
 local trig<const> = require('math/trig')
 local inverse_trig<const> = require('math/inverse_trig')
-local sqrt<const> = require('math/sqrt')
+local sqrt<const> = __bmsx_sqrt
 local tointeger<const> = __bmsx_tointeger
 local type_name<const> = __bmsx_number_type
-local select<const> = __bmsx_select
 local random<const> = require('math/random')
 
 local pi<const> = 3.141592653589793238462643383279502884
@@ -55,37 +54,8 @@ local modf<const> = function(value)
 	return integer, value - integer
 end
 
-local min<const> = function(...)
-	local count<const> = select('#', ...)
-	if count == 2 then
-		local first<const>, second<const> = ...
-		if second < first then return second end
-		return first
-	end
-	if count == 0 then error('min expects at least one argument.') end
-	local result = ...
-	for index = 2, count do
-		local value<const> = select(index, ...)
-		if value < result then result = value end
-	end
-	return result
-end
-
-local max<const> = function(...)
-	local count<const> = select('#', ...)
-	if count == 2 then
-		local first<const>, second<const> = ...
-		if second > first then return second end
-		return first
-	end
-	if count == 0 then error('max expects at least one argument.') end
-	local result = ...
-	for index = 2, count do
-		local value<const> = select(index, ...)
-		if value > result then result = value end
-	end
-	return result
-end
+local min<const> = __bmsx_min
+local max<const> = __bmsx_max
 
 local deg<const> = function(value)
 	return value * deg_per_rad

@@ -8,7 +8,7 @@ module<const>
 -- Permission to use, copy, modify, and distribute this software is freely
 -- granted, provided that this notice is preserved.
 
-local sqrt<const> = require('math/sqrt')
+local sqrt<const> = __bmsx_sqrt
 
 local pi<const> = 3.1415927410e+00
 local pi_lo<const> = -8.7422776573e-08

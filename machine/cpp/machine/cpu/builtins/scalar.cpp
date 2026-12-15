@@ -7,6 +7,8 @@
 #include "machine/cpu/values/value_length.h"
 #include "spec/blua32/machine_strings.h"
 
+#include <cmath>
+
 namespace bmsx {
 
 constinit const std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> SCALAR_BUILTINS = [] {
@@ -63,8 +65,9 @@ constinit const std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> SCALAR_BUILTIN
 		i32 integer;
 		return libraryToInteger(args[0], cpu.stringPool(), integer) ? valueInteger(integer) : valueNil();
 	};
-	row[size_t(Id::ParseNumber)] = [](CPU& cpu, const BuiltinArgsView& args) {
-		return valueIsString(args[0]) ? scanNumeral(cpu.stringPool().bytes(asStringId(args[0]))) : valueNil();
+	row[size_t(Id::Sqrt)] = [](CPU& cpu, const BuiltinArgsView& args) {
+		const Value v = args[0];
+		return valueFloat(std::sqrt(numberAsFloat(valueIsNumber(v) ? v : checkMathNumber(v, cpu.stringPool()))));
 	};
 	row[size_t(Id::RawEqual)] = [](CPU&, const BuiltinArgsView& args) {
 		if (args.size() < 2) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);

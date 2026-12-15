@@ -41,7 +41,7 @@ export const enum BuiltinFunctionId {
 	RawEqual = 37,
 	Presentation = 38,
 	ScalarLiteral = 39,
-	ParseNumber = 40,
+	ToNumber = 40,
 	TablePack = 41,
 	Metafield = 42,
 	TableJoin = 43,
@@ -51,6 +51,13 @@ export const enum BuiltinFunctionId {
 	Floor = 47,
 	Ceil = 48,
 	Round = 49,
+	Assert = 50,
+	Sqrt = 51,
+	IPairs = 52,
+	Min = 53,
+	Max = 54,
+	Pairs = 55,
+	IPairsAux = 56,
 }
 
 // A first-class library function and its single-operand instruction have
@@ -64,7 +71,7 @@ export function unaryMathOperation(id: BuiltinFunctionId): OpCode | undefined {
 	}
 }
 
-export const BUILTIN_FUNCTION_COUNT = 50;
+export const BUILTIN_FUNCTION_COUNT = 57;
 
 export const BUILTIN_CYCLES = new Uint8Array([
 	52, 39, 48, 66, 66, 67, 75, 118,
@@ -73,7 +80,8 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	48, 48, 48, 48, 48, 32, 111, 255,
 	128, 48, 48, 96, 48, 48, 64, 64,
 	128, 128, 48, 255, 128, 160, 48, 48,
-	48, 48,
+	48, 48, 75, 48, 52, 48, 48, 52,
+	52,
 ]);
 
 export interface LuaBootPrimitive {
@@ -119,6 +127,13 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_floor', id: BuiltinFunctionId.Floor },
 	{ name: '__bmsx_ceil', id: BuiltinFunctionId.Ceil },
 	{ name: '__bmsx_round', id: BuiltinFunctionId.Round },
+	{ name: '__bmsx_assert', id: BuiltinFunctionId.Assert },
+	{ name: '__bmsx_sqrt', id: BuiltinFunctionId.Sqrt },
+	{ name: '__bmsx_ipairs', id: BuiltinFunctionId.IPairs },
+	{ name: '__bmsx_min', id: BuiltinFunctionId.Min },
+	{ name: '__bmsx_max', id: BuiltinFunctionId.Max },
+	{ name: '__bmsx_pairs', id: BuiltinFunctionId.Pairs },
+	{ name: '__bmsx_ipairs_aux', id: BuiltinFunctionId.IPairsAux },
 	{ name: '__bmsx_table_join', id: BuiltinFunctionId.TableJoin },
 	{ name: '__bmsx_string_replacement', id: BuiltinFunctionId.StringReplacement },
 	{ name: '__bmsx_string_from_bytes', id: BuiltinFunctionId.StringFromBytes },
@@ -130,6 +145,6 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_rawlen', id: BuiltinFunctionId.RawLen },
 	{ name: '__bmsx_presentation', id: BuiltinFunctionId.Presentation },
 	{ name: '__bmsx_metafield', id: BuiltinFunctionId.Metafield },
-	{ name: '__bmsx_parsenumber', id: BuiltinFunctionId.ParseNumber },
+	{ name: '__bmsx_tonumber', id: BuiltinFunctionId.ToNumber },
 	{ name: '__bmsx_scalar_literal', id: BuiltinFunctionId.ScalarLiteral },
 ];

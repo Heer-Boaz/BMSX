@@ -1,13 +1,13 @@
 import type { CPU } from '../cpu';
 import type { ValueSlots } from '../values/value_slots';
-import { type Value, ValueTag, canonicalTableKey, valueTag, valuePayload } from '../../../spec/blua32/value';
+import { type Value, ValueTag, canonicalTableKey } from '../../../spec/blua32/value';
 import { MachineString, METATABLE_KEY, luaTypeName, machineString } from '../../../spec/blua32/machine_strings';
 import { OpCode } from '../../../spec/blua32/opcode';
 import { BuiltinFunctionId as Id, BUILTIN_FUNCTION_COUNT } from '../../../spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
 import { LuaExecutionError } from '../errors';
-import { isNil, valueTable, valueIsNaN, valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
-import { valueUnaryMath } from '../values/value_arithmetic';
+import { numberAsFloat, valueFloat, valueIsNumber, isNil, valueTable, valueIsNaN, valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
+import { checkMathNumber, valueUnaryMath } from '../values/value_arithmetic';
 import { libraryToInteger } from './string_library';
 
 // LuaJIT fff_restv: a single value without growing the stack, allocating
@@ -65,9 +65,9 @@ SCALAR_BUILTINS[Id.ToInteger] = (cpu, registers, base, length) => {
 	const integer = libraryToInteger(registers.get(base), cpu.stringPool);
 	return integer === null ? valueNil() : valueInteger(integer);
 };
-SCALAR_BUILTINS[Id.ParseNumber] = (cpu, registers, base, length) => {
+SCALAR_BUILTINS[Id.Sqrt] = (cpu, registers, base, length) => {
 	const v = length ? registers.get(base) : valueNil();
-	return valueTag(v) === ValueTag.String ? cpu.stringPool.number(valuePayload(v)) : valueNil();
+	return valueFloat(Math.sqrt(numberAsFloat(valueIsNumber(v) ? v : checkMathNumber(v, cpu.stringPool))));
 };
 SCALAR_BUILTINS[Id.RawEqual] = (_cpu, registers, base, length) => {
 	if (length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);

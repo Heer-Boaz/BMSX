@@ -739,14 +739,19 @@ int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPl
 		writeReturnValues(frame, result, slice, valueString(slice.id));
 		return 0;
 	}
-	// All other open results fit the callable and arguments. Only the
-	// debugger header and running() can produce more than that window.
+	// Fixed tuples may exceed the incoming callable + arguments.
 	const int base = result.base;
 	const int extent = result.selected(id == BuiltinFunctionId::FrameHeader ? BuiltinResults::frameHeaderCount
-		: id == BuiltinFunctionId::CoroutineRunning ? 2 : arguments.count + 1);
+		: id == BuiltinFunctionId::CoroutineRunning ? 2 : id == BuiltinFunctionId::Pairs ? 4
+		: id == BuiltinFunctionId::IPairs ? 3 : arguments.count + 1);
 	if (arguments.frame && !result.isProtected() && frame.registers.containsRange(base, extent)) {
 		BuiltinResults out(frame.registers, base, extent);
 		const int forwarded = callBuiltinFunction(id, arguments.values(), out);
+		if (forwarded == FFH_TAILCALL) {
+			const Value fn = m_systemGlobalBank.values().get(size_t(id) - size_t(BuiltinFunctionId::Min));
+			pushFrame(frame, fn, arguments.base, arguments.count);
+			return 0;
+		}
 		if (forwarded) {
 			const auto tail = arguments.tail(arguments.count - forwarded);
 			tail.values().placeInto(frame.registers, base, std::min(forwarded, extent), 0);
@@ -756,6 +761,13 @@ int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPl
 	DetachedValues detached(*this);
 	BuiltinResults out(detached.slots);
 	const int forwarded = callBuiltinFunction(id, arguments.values(), out);
+	if (forwarded == FFH_TAILCALL) {
+		const Value fn = m_systemGlobalBank.values().get(size_t(id) - size_t(BuiltinFunctionId::Min));
+		if (result.isProtected()) invokeProtectedTarget(base, fn, arguments);
+		else if (arguments.frame) pushFrame(frame, fn, arguments.base, arguments.count);
+		else pushFrame(fn, arguments.values(), result);
+		return 0;
+	}
 	const auto source = forwarded ? arguments.tail(arguments.count - forwarded)
 		: CallValueSource{nullptr, detached.slots.data(), 0, out.count()};
 	if (result.isProtected()) finishProtectedCall(base, source, true);
@@ -798,7 +810,8 @@ int CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 			}
 			if (valueIsBuiltinFunction(target)) {
 				const auto fn = asBuiltinFunctionId(target);
-				if (!protectedBuiltin(fn) && !coroutineTransfer(fn)) {
+				if (!protectedBuiltin(fn) && !coroutineTransfer(fn)
+					&& !(fn >= BuiltinFunctionId::Min && fn <= BuiltinFunctionId::IPairsAux)) {
 					// vm_returnp: leave room for true and prepend it last.
 					// An open receiver stays open; a discard stays a discard.
 					const CallResultPlacement tail{result.base + 1, result.word > 1 ? result.word - 1 : result.word};

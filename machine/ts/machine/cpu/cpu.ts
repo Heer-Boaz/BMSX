@@ -34,7 +34,7 @@ import type { IrqController } from '../devices/irq/controller';
 import { ExecutionAddressSpace, type Blua32ExecutionBoot } from '../execution_address_space';
 import { mappedPageDomainIndex } from '../memory/mapped_page';
 import type { MappedPageInvalidator, Memory, MemoryByteView } from '../memory/memory';
-import { BuiltinArgsView, BuiltinResults } from './builtins/builtin_values';
+import { BuiltinArgsView, BuiltinResults, FFH_TAILCALL } from './builtins/builtin_values';
 import { callBuiltinFunction } from './builtins/primitives';
 import { StringRange } from './builtins/string_library';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
@@ -1542,13 +1542,19 @@ export class CPU implements MappedPageInvalidator {
 		try {
 			const registers = frame.registers;
 			builtinArgs.bind(detached ?? registers, argumentBase, argCount);
-			// Only frame_header and running can return more than the callable
-			// and arguments. Open byte ranges are handled above.
+			// Fixed tuples may exceed the incoming callable + arguments.
 			const extent = selectedCallResultCount(returnCount, id === BuiltinFunctionId.FrameHeader ? BuiltinResults.frameHeaderCount
-				: id === BuiltinFunctionId.CoroutineRunning ? 2 : argCount + 1);
+				: id === BuiltinFunctionId.CoroutineRunning ? 2 : id === BuiltinFunctionId.Pairs ? 4
+				: id === BuiltinFunctionId.IPairs ? 3 : argCount + 1);
 			const direct = !detached && returnCount !== CALL_RESULT_IMPLICIT && callBase + extent <= registers.capacity();
 			if (direct) results.bind(registers, callBase, extent);
 			const forwarded = callBuiltinFunction(this, id, builtinArgs, results);
+			if (forwarded === FFH_TAILCALL) {
+				const fn = this.systemGlobalBank.slots.get(id - BuiltinFunctionId.Min);
+				if (returnCount === CALL_RESULT_IMPLICIT) this.invokeProtectedTarget(callBase, fn, argumentBase, argCount, detached);
+				else this.pushFrame(valueTag(fn), valuePayload(fn), detached ?? frame, 0, argumentBase, argCount, callBase, returnCount);
+				return false;
+			}
 			if (direct && !forwarded) {
 				if (!returnCount) frame.top = callBase + results.length;
 				else if (extent > results.length) registers.clear(extent - results.length, callBase + results.length);
@@ -1610,7 +1616,8 @@ export class CPU implements MappedPageInvalidator {
 				}
 				if (valueTag(target) === ValueTag.BuiltinFunction) {
 					const fn = valuePayload(target);
-					if (!protectedBuiltin(fn) && !coroutineTransfer(fn)) {
+					if (!protectedBuiltin(fn) && !coroutineTransfer(fn)
+						&& !(fn >= BuiltinFunctionId.Min && fn <= BuiltinFunctionId.IPairsAux)) {
 						// vm_returnp: adjust the tail, then prepend true.
 						const tail = returnCount > 1 ? returnCount - 1 : returnCount;
 						this.runBuiltinFunction(fn, caller, callBase + 1, tail, count, undefined, base);

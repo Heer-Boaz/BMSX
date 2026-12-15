@@ -55,7 +55,7 @@ export function valueNegate(value: Value): Value {
 }
 // lj_lib_checknum after the numeric fast path. A string argument
 // enters unary math as a Float even when it spells an Integer.
-function checkMathNumber(operand: Value, strings: StringPool): Value {
+export function checkMathNumber(operand: Value, strings: StringPool): Value {
 	if (valueTag(operand) === ValueTag.String) {
 		const n = strings.number(valuePayload(operand));
 		if (valueIsInteger(n)) return valueFloat(asInteger(n));

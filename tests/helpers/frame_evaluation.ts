@@ -466,10 +466,10 @@ local exercise = function(...)
  weak[1] = co
  local ok, value = coroutine.resume(co, 17)
  assert(ok and value == 42)
- co = nil
- return true
 end
-assert(exercise())
+-- As in collection below, end the issuing stack before collecting. Dead
+-- registers of the observer must not retain the thread under test.
+assert(coroutine.resume(coroutine.create(exercise)))
 halt_until_irq
 assert(weak[1] == nil, 'scope registry cannot root an abandoned thread')
 assert(next(require('debug/frame_scopes').active) == nil)
@@ -532,10 +532,10 @@ local exercise = function(...)
  assert(coroutine.close(co))
  ok, value = pcall(escaped)
  assert(not ok and value == 'Selected frame evaluation has ended.', 'closed scope result: ' .. tostring(value))
- co = nil
- return true
 end
-assert(exercise())
+-- As in collection below, end the issuing stack before collecting. Dead
+-- registers of the observer must not retain the thread under test.
+assert(coroutine.resume(coroutine.create(exercise)))
 halt_until_irq
 assert(weak[1] == nil, 'closed frame accessors cannot keep an abandoned thread alive')
 return true`,

@@ -24,7 +24,7 @@ StringRange::Arguments StringRange::checkSub(StringPool& strings, const Value* b
 
 // Synchronous library primitives. The call site owns charging, transfers to
 // other activations and placement of results into the caller's window.
-// As in LuaJIT lib_base.c, select returns the number of trailing arguments
+// As in LuaJIT lib_base.c, assert/select return the number of trailing arguments
 // already on the stack. Newly computed values go in out instead.
 int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out) {
 	if (auto scalar = SCALAR_BUILTINS[static_cast<size_t>(id)]) {
@@ -32,6 +32,65 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 		return 0;
 	}
 	switch (id) {
+		case BuiltinFunctionId::Assert:
+			if (isTruthy(args[0])) return static_cast<int>(args.size());
+			if (args.size() > 1) throw LuaThrownValueError(args[1]);
+			throw LuaThrownValueError(valueString(m_stringPool.intern(args.empty()
+				? "bad argument #1 to 'assert' (value expected)" : "assertion failed!")));
+		case BuiltinFunctionId::ToNumber: {
+			if (args.empty()) throw LuaThrownValueError(valueString(m_stringPool.intern("bad argument #1 to 'tonumber' (value expected)")));
+			const Value v = args[0];
+			if (isNil(args[1])) {
+				out.push(valueIsNumber(v) ? v : valueIsString(v) ? scanNumeral(m_stringPool.bytes(asStringId(v))) : valueNil());
+			} else {
+				if (!valueIsString(v)) throw LuaThrownValueError(valueString(m_stringPool.intern("bad argument #1 to tonumber (string expected)")));
+				const i32 radix = libraryInteger(args[1], m_stringPool);
+				if (radix < 2 || radix > 36) throw LuaThrownValueError(valueString(m_stringPool.intern("bad argument #2 to tonumber (base out of range)")));
+				out.push(scanNumeral(m_stringPool.bytes(asStringId(v)), radix));
+			}
+			break;
+		}
+		case BuiltinFunctionId::Min:
+		case BuiltinFunctionId::Max: {
+			if (args.empty()) return FFH_TAILCALL;
+			Value best = args[0];
+			const auto order = id == BuiltinFunctionId::Min ? NumericOrder::Less : NumericOrder::Greater;
+			for (size_t i = 1; i < args.size(); ++i) {
+				const Value other = args[i];
+				if (!valuesAreNumbers(best, other)) return FFH_TAILCALL;
+				if (compareNumbers(other, best) == order) best = other;
+			}
+			out.push(best);
+			break;
+		}
+		case BuiltinFunctionId::Pairs:
+		case BuiltinFunctionId::IPairs: {
+			if (args.empty()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const Value target = args[0];
+			const bool pairs = id == BuiltinFunctionId::Pairs;
+			if (pairs && valueIsTable(target) && TableRecord(m_heap, valuePayload(target)).metatableAddress())
+				return FFH_TAILCALL;
+			out.push(valueBuiltinFunction(pairs ? BuiltinFunctionId::Next : BuiltinFunctionId::IPairsAux));
+			out.push(target);
+			out.push(pairs ? valueNil() : valueInteger(0));
+			if (pairs) out.push(valueNil()); // Lua 5.5 closing value
+			break;
+		}
+		case BuiltinFunctionId::IPairsAux: {
+			const auto target = args[0];
+			const auto index = static_cast<i32>(static_cast<u32>(libraryInteger(args[1], m_stringPool)) + 1u);
+			Value item;
+			if (valueIsTable(target)) {
+				TableRecord table(m_heap, valuePayload(target));
+				item = table.getInteger(index);
+				if (isNil(item) && table.metatableAddress()) return FFH_TAILCALL;
+			} else if (valueTag(target) == ValueTag::RomTable) {
+				item = m_heap.romTables.get(valuePayload(target), valueInteger(index));
+			} else return FFH_TAILCALL;
+			if (!isNil(item)) out.push(valueInteger(index));
+			out.push(item);
+			break;
+		}
 		case BuiltinFunctionId::Next:
 			runBuiltinNextValue(args[0], args[1], out);
 			break;

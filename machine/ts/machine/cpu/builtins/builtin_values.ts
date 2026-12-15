@@ -2,6 +2,8 @@ import type { GcHeap } from '../heap/gc_heap';
 import { ValueTag, type Value } from '../../../spec/blua32/value';
 import { ValueSlots } from '../values/value_slots';
 
+export const FFH_TAILCALL = -1;
+
 // Borrowed argument windows and reusable return transport belong to builtin
 // invocation. Neither introduces a second reference representation.
 const EMPTY_VALUE_SLOTS = new ValueSlots(0);

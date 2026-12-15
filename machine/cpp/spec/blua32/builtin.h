@@ -18,7 +18,7 @@ inline constexpr std::array BUILTIN_CYCLES{
 #include "spec/blua32/builtin_list.inl"
 #undef BUILTIN
 };
-constexpr size_t BUILTIN_FUNCTION_COUNT = 50u;
+constexpr size_t BUILTIN_FUNCTION_COUNT = 57u;
 static_assert(BUILTIN_CYCLES.size() == BUILTIN_FUNCTION_COUNT);
 
 struct LuaBootPrimitive {
@@ -64,6 +64,13 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_floor", BuiltinFunctionId::Floor },
 	{ "__bmsx_ceil", BuiltinFunctionId::Ceil },
 	{ "__bmsx_round", BuiltinFunctionId::Round },
+	{ "__bmsx_assert", BuiltinFunctionId::Assert },
+	{ "__bmsx_sqrt", BuiltinFunctionId::Sqrt },
+	{ "__bmsx_ipairs", BuiltinFunctionId::IPairs },
+	{ "__bmsx_min", BuiltinFunctionId::Min },
+	{ "__bmsx_max", BuiltinFunctionId::Max },
+	{ "__bmsx_pairs", BuiltinFunctionId::Pairs },
+	{ "__bmsx_ipairs_aux", BuiltinFunctionId::IPairsAux },
 	{ "__bmsx_table_join", BuiltinFunctionId::TableJoin },
 	{ "__bmsx_string_replacement", BuiltinFunctionId::StringReplacement },
 	{ "__bmsx_string_from_bytes", BuiltinFunctionId::StringFromBytes },
@@ -75,7 +82,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_rawlen", BuiltinFunctionId::RawLen },
 	{ "__bmsx_presentation", BuiltinFunctionId::Presentation },
 	{ "__bmsx_metafield", BuiltinFunctionId::Metafield },
-	{ "__bmsx_parsenumber", BuiltinFunctionId::ParseNumber },
+	{ "__bmsx_tonumber", BuiltinFunctionId::ToNumber },
 	{ "__bmsx_scalar_literal", BuiltinFunctionId::ScalarLiteral },
 }};
 

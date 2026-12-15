@@ -6,26 +6,27 @@ import { valueFloatBits, valueInteger, valueNil } from './value';
 // byte range in ROM or RAM. Neither needs to manufacture another token.
 type NumeralSource = string | Uint8Array;
 function byte(source: NumeralSource, i: number): number { return typeof source === 'string' ? source.charCodeAt(i) : source[i]; }
-function digit(c: number): number { return c >= 48 && c <= 57 ? c - 48 : (c | 32) >= 97 && (c | 32) <= 102 ? (c | 32) - 87 : 16; }
+function digit(c: number): number { return c >= 48 && c <= 57 ? c - 48 : (c | 32) >= 97 && (c | 32) <= 122 ? (c | 32) - 87 : 36; }
 function space(c: number): boolean { return c === 32 || (c >= 9 && c <= 13); }
 
-export function scanNumeral(source: NumeralSource, start = 0, end = source.length): Value {
+export function scanNumeral(source: NumeralSource, start = 0, end = source.length, radix = 0): Value {
 	while (start < end && space(byte(source, start))) ++start;
 	while (end > start && space(byte(source, end - 1))) --end;
 	if (start === end) return valueNil();
 	const first = byte(source, start), negative = first === 45;
 	if (negative || first === 43) ++start;
-	const hex = start + 1 < end && byte(source, start) === 48 && (byte(source, start + 1) | 32) === 120;
+	const hex = !radix && start + 1 < end && byte(source, start) === 48 && (byte(source, start + 1) | 32) === 120;
 	if (hex) start += 2;
-	const base = hex ? 16 : 10;
+	const base = radix ? radix : hex ? 16 : 10;
 	let p = start, word = 0;
 	for (; p < end; ++p) {
 		const d = digit(byte(source, p));
 		if (d >= base) break;
-		if (!hex && (word > 214748364 || (word === 214748364 && d > (negative ? 8 : 7)))) break;
+		if (!radix && !hex && (word > 214748364 || (word === 214748364 && d > (negative ? 8 : 7)))) break;
 		word = (word * base + d) >>> 0;
 	}
 	if (p === end && p > start) return valueInteger(negative ? -word : word);
+	if (radix) return valueNil();
 
 	// Like lj_strscan_dec, collect a bounded significand and a sticky tail.
 	// All binary32 midpoints fit within 113 significant decimal digits.

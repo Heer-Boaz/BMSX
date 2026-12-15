@@ -1,3 +1,4 @@
+import { NumericOrder } from '../../../spec/blua32/numeric';
 import { SCALAR_BUILTINS } from './scalar';
 import type { CPU } from '../cpu';
 import {
@@ -17,14 +18,14 @@ import { LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LU
 import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import {
 	valueTable, valueNil, valueInteger, valueToByteString, valueString, valueBool, valueThread, isNil,
-	valueToInteger, valueTypeNameForLuaTag,
+	valueToInteger, valueIsNumber, compareNumbers, valueBuiltinFunction, valueTypeNameForLuaTag,
 } from '../values/value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
-import type { BuiltinArgsView, BuiltinResults } from './builtin_values';
+import { FFH_TAILCALL, type BuiltinArgsView, type BuiltinResults } from './builtin_values';
 
 // Synchronous library primitives. The call site owns charging, transfers to
 // other activations and placement of results into the caller's window.
-// As in LuaJIT lib_base.c, select returns the number of trailing arguments
+// As in LuaJIT lib_base.c, assert/select return the number of trailing arguments
 // already on the stack. Newly computed values go in out instead.
 export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults): number {
 	const scalar = SCALAR_BUILTINS[id];
@@ -33,6 +34,65 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 		return 0;
 	}
 	switch (id) {
+		case BuiltinFunctionId.Assert:
+			if (args.length && args.registers.isTruthy(args.base)) return args.length;
+			if (args.length > 1) throw new LuaThrownValueError(args.registers.get(args.base + 1));
+			throw new LuaThrownValueError(valueString(cpu.stringPool.intern(args.length
+				? 'assertion failed!' : "bad argument #1 to 'assert' (value expected)")));
+		case BuiltinFunctionId.ToNumber: {
+			if (!args.length) throw new LuaThrownValueError(valueString(cpu.stringPool.intern("bad argument #1 to 'tonumber' (value expected)")));
+			const v = args.registers.get(args.base);
+			if (args.length < 2 || args.registers.getTag(args.base + 1) === ValueTag.Nil) {
+				out.push(valueIsNumber(v) ? v : valueTag(v) === ValueTag.String ? cpu.stringPool.number(valuePayload(v)) : valueNil());
+			} else {
+				if (valueTag(v) !== ValueTag.String) throw new LuaThrownValueError(valueString(cpu.stringPool.intern('bad argument #1 to tonumber (string expected)')));
+				const radix = libraryInteger(args.registers.get(args.base + 1), cpu.stringPool);
+				if (radix < 2 || radix > 36) throw new LuaThrownValueError(valueString(cpu.stringPool.intern('bad argument #2 to tonumber (base out of range)')));
+				out.push(cpu.stringPool.number(valuePayload(v), undefined, radix));
+			}
+			break;
+		}
+		case BuiltinFunctionId.Min:
+		case BuiltinFunctionId.Max: {
+			if (!args.length) return FFH_TAILCALL;
+			let best = args.registers.get(args.base);
+			const order = id === BuiltinFunctionId.Min ? NumericOrder.Less : NumericOrder.Greater;
+			for (let i = 1; i < args.length; ++i) {
+				const other = args.registers.get(args.base + i);
+				if (!valueIsNumber(best) || !valueIsNumber(other)) return FFH_TAILCALL;
+				if (compareNumbers(other, best) === order) best = other;
+			}
+			out.push(best);
+			break;
+		}
+		case BuiltinFunctionId.Pairs:
+		case BuiltinFunctionId.IPairs: {
+			if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const target = args.registers.get(args.base);
+			const pairs = id === BuiltinFunctionId.Pairs;
+			if (pairs && valueTag(target) === ValueTag.Table && cpu.gc.tables.metatableAddress(valuePayload(target)))
+				return FFH_TAILCALL;
+			out.push(valueBuiltinFunction(pairs ? BuiltinFunctionId.Next : BuiltinFunctionId.IPairsAux));
+			out.push(target);
+			out.push(pairs ? valueNil() : valueInteger(0));
+			if (pairs) out.push(valueNil()); // Lua 5.5 closing value
+			break;
+		}
+		case BuiltinFunctionId.IPairsAux: {
+			if (args.length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const target = args.registers.get(args.base), record = valuePayload(target), tables = cpu.gc.tables;
+			const index = (libraryInteger(args.registers.get(args.base + 1), cpu.stringPool) + 1) | 0;
+			let item;
+			if (valueTag(target) === ValueTag.Table) {
+				item = tables.getInteger(record, index);
+				if (isNil(item) && tables.metatableAddress(record)) return FFH_TAILCALL;
+			} else if (valueTag(target) === ValueTag.RomTable) {
+				item = tables.rom.get(record, valueInteger(index));
+			} else return FFH_TAILCALL;
+			if (!isNil(item)) out.push(valueInteger(index));
+			out.push(item);
+			break;
+		}
 		case BuiltinFunctionId.Next:
 			runBuiltinNextValue(cpu, args, out);
 			break;
