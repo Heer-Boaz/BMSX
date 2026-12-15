@@ -25,24 +25,26 @@
 #define OP_C static_cast<int>(instructionC(word))
 #define OP_D instructionD(word)
 #define KVALUE(index) CODE.constants[index]
-// Operands of an arithmetic word by its kind: VK, KV or VV.
-#define ARITH_LEFT(bc, w) ((bc) >= BC_ARITH_FIRST_KV && (bc) < BC_ARITH_FIRST_VV \
-	? KVALUE(instructionB(w)) : REG(instructionB(w)))
-#define ARITH_RIGHT(bc, w) ((bc) < BC_ARITH_FIRST_KV ? KVALUE(instructionC(w)) : REG(instructionC(w)))
 // A non-Number operand takes the CPU's arithmetic operation: string
 // coercion, the event metamethod or the fault (lvm.c luaT_trybinTM).
 // CALL A,B,C. ITERN calls an iterator that is not a traversal through the
 // same path: its word has CALL's operand layout.
 #define DISPATCH_CALL() do { \
-	if constexpr (!Instrumented) { \
-		enteredCode = enterLuaCall(thread, regs, word, static_cast<u32>(ip - code->words.get())); \
+	int b = OP_B; \
+	if (REGS.tag(OP_A) == ValueTag::Table) [[unlikely]] { \
+		PUBLISH_SCALAR_FRONTIER(); \
+		b = prepareTableCall(FRAME, OP_A, b); \
+		RESUME_SCALAR_FRONTIER(); \
+	} \
+	if constexpr (PortableTransfers) { \
+		enteredCode = enterLuaCall(thread, regs, OP_A, b, static_cast<u32>(ip - code->words.get())); \
 		if (enteredCode) [[likely]] { \
 			enteredIndex = 0u; \
 			goto dispatch_enter_window; \
 		} \
 	} \
 	PUBLISH_SCALAR_FRONTIER(); \
-	if (executeCall(FRAME, OP_A, decodeValueCount(OP_B, -1), decodeValueCount(OP_C, -1))) DISPATCH_REBIND_FRAME(); \
+	if (executeCall(FRAME, word, decodeValueCount(b, -1))) DISPATCH_REBIND_FRAME(); \
 	DISPATCH_CONTINUE(); \
 } while (0)
 #define DISPATCH_ARITHMETIC_SLOW(operation, destination, left, right) do { \
@@ -57,7 +59,7 @@ DISPATCH_INTERNAL(Refresh) {
 	// the state lives in what dispatch reads, not in a per-instruction test).
 	// Reached through the dispatch row (the dispatch copy's op byte), never
 	// through a per-instruction "is this word prepared" test.
-	if (!refreshWord(IMAGE, CODE, WORD_INDEX, !Instrumented)) {
+	if (!refreshWord(IMAGE, CODE, WORD_INDEX)) {
 		// The word was not issued: publish the predecessor's frontier, if any.
 		const u32 pc = CURRENT_PC;
 		if constexpr (!Instrumented) {
@@ -76,11 +78,15 @@ DISPATCH_INTERNAL(Refresh) {
 #endif
 	// A Refresh word carries no operands: reload them with the prepared word.
 	word = ip[-1];
-	op = Instrumented ? singleStepOp(CODE, WORD_INDEX, instructionOp(word)) : instructionOp(word);
+	op = instructionOp(word);
 	goto dispatch_select;
 }
 
-DISPATCH_INTERNAL(Observe) {
+DISPATCH_INTERNAL(Observe)
+DISPATCH_INTERNAL(ObserveFault) {
+	const u8 guest = *instructionSource(IMAGE, CURRENT_PC);
+	op = op == dispatchByte(DispatchOp::Observe) ? guest
+		: dispatchByte(guest < BC_COUNT ? DispatchOp::InvalidImageOperand : DispatchOp::ReservedInstruction);
 	PUBLISH_SCALAR_FRONTIER();
 	m_instructionObserver.observe(m_instructionObserver.context, IMAGE.executionDomainId, CURRENT_PC, REGS);
 	RESUME_SCALAR_FRONTIER();
@@ -88,7 +94,6 @@ DISPATCH_INTERNAL(Observe) {
 	// The exit takes effect at the next dispatch (dispatch_exit), after this
 	// instruction has executed through the static row below.
 	if constexpr (!Instrumented) REQUEST_SCALAR_EXIT();
-	op = instructionOp(CODE.base[WORD_INDEX]);
 	DISPATCH_OP();
 }
 
@@ -98,40 +103,9 @@ DISPATCH_INTERNAL(ReservedInstruction)
 	DISPATCH_CONTINUE();
 
 DISPATCH_INTERNAL(InvalidImageOperand)
-	CHARGE_BUDGET(CODE.cycles(WORD_INDEX));
+	CHARGE_BUDGET(BC_CYCLES[*instructionSource(IMAGE, CURRENT_PC)]);
 	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 
-
-// A fused pair executes its prepared successor as part of this dispatch.
-DISPATCH_INTERNAL(FusedShlBxor)
-DISPATCH_INTERNAL(FusedShrBxor)
-DISPATCH_INTERNAL(FusedAddShl) {
-	const u8 first = instructionOp(CODE.base[WORD_INDEX]);
-	CHARGE_BUDGET(BC_CYCLES[first]);
-	const Value left = ARITH_LEFT(first, word), right = ARITH_RIGHT(first, word);
-	// The successor then dispatches on its own.
-	if (!valuesAreNumbers(left, right)) DISPATCH_ARITHMETIC_SLOW(arithmeticOperation(first), OP_A, left, right);
-	SET_REGISTER_FAST(OP_A, op == dispatchByte(DispatchOp::FusedAddShl) ? valueAdd(left, right)
-		: valueInteger(op == dispatchByte(DispatchOp::FusedShlBxor)
-			? luaShiftLeft(integerOperand(left), integerOperand(right)) : luaShiftRight(integerOperand(left), integerOperand(right))));
-	const u32 second = CODE.base[WORD_INDEX + 1u];
-	const u8 secondOp = instructionOp(second);
-	// The second word issues as part of this dispatch: advance ip over it as
-	// a fetch would. The predecessor of ip is then the second word, and the
-	// second word's own predecessor is the first: the pair was entered at its
-	// first word, and window.runStart never lies ahead of the word being
-	// executed (a straight-line run only moves forward; every transfer resets
-	// it). A jump that lands on the second word dispatches it on its own.
-	++ip;
-	CHARGE_BUDGET(BC_CYCLES[secondOp]);
-	const Value secondLeft = ARITH_LEFT(secondOp, second), secondRight = ARITH_RIGHT(secondOp, second);
-	if (!valuesAreNumbers(secondLeft, secondRight))
-		DISPATCH_ARITHMETIC_SLOW(arithmeticOperation(secondOp), static_cast<int>(instructionA(second)), secondLeft, secondRight);
-	const i32 x = integerOperand(secondLeft), y = integerOperand(secondRight);
-	SET_REGISTER_FAST(static_cast<int>(instructionA(second)), valueInteger(op == dispatchByte(DispatchOp::FusedAddShl)
-		? luaShiftLeft(x, y) : static_cast<i32>(static_cast<u32>(x) ^ static_cast<u32>(y))));
-	DISPATCH_NEXT();
-}
 
 DISPATCH_LABEL(MOV) {
 	SET_REGISTER_FAST(OP_A, REG(OP_D));
@@ -220,12 +194,14 @@ DISPATCH_LABEL(ISNEXT) {
 }
 
 DISPATCH_LABEL(ITERN) {
-	const int a = OP_A;
-	if (stepTableIterator(REGS, a, OP_C - 1)) DISPATCH_NEXT();
-	// Any other iterator is CALL A,3,C on the iterator, state and control (Lua 5.5 OP_TFORCALL).
-	STORE_REGISTER(a + 2, REG(a));
-	STORE_REGISTER(a + 1, REG(a - 2));
-	STORE_REGISTER(a, REG(a - 3));
+	// BC_ITERC already placed the call before an ARM handoff.
+	if (!ARM_HANDOFF) {
+		const int a = OP_A;
+		if (stepTableIterator(REGS, a, OP_C - 1)) DISPATCH_NEXT();
+		STORE_REGISTER(a + 2, REG(a));
+		STORE_REGISTER(a + 1, REG(a - 2));
+		STORE_REGISTER(a, REG(a - 3));
+	}
 	DISPATCH_CALL();
 }
 
@@ -254,76 +230,29 @@ DISPATCH_LABEL(SETSGL) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(GETI) {
-	const int a = OP_A;
-	const int c = OP_C;
-	const Value tableValue = REG(OP_B);
-	if (valueIsTable(tableValue)) {
-		const TableRecord table(m_heap, valuePayload(tableValue));
-		Value value;
-		if (table.getIntegerArrayKey(c, value)) {
-			SET_REGISTER_FAST(a, value);
-			DISPATCH_NEXT();
-		}
-	}
-	PUBLISH_SCALAR_FRONTIER();
-	if (loadTableIndex(FRAME, a, tableValue, valueInteger(c))) DISPATCH_CONTINUE();
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
-}
-
-#define DISPATCH_INTEGER_STORE(label, source) \
-	DISPATCH_LABEL(label) { \
-		const int b = OP_B; \
-		const Value tableValue = REG(OP_A); \
-		const Value value = (source); \
-		if (valueIsTable(tableValue) \
-			&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(b, value)) { \
-			DISPATCH_NEXT(); \
-		} \
-		PUBLISH_SCALAR_FRONTIER(); \
-		if (storeTableIndex(FRAME, tableValue, valueInteger(b), value)) { \
-			DISPATCH_CONTINUE(); \
-		} \
-		RESUME_SCALAR_FRONTIER(); \
-		DISPATCH_NEXT(); \
-	}
-
-DISPATCH_INTEGER_STORE(SETI, REG(OP_C))
-DISPATCH_INTEGER_STORE(SETIK, KVALUE(OP_C))
-
-#undef DISPATCH_INTEGER_STORE
-
-#define DISPATCH_FIELD_LOAD(label, self) \
+// BC_TGETV, BC_TGETB and BC_TGETS differ only in the source of the
+// key. ARM already walked the __index chain up to the call or fault.
+#define DISPATCH_TABLE_LOAD(label, source, self) \
 	DISPATCH_LABEL(label) { \
 		const int a = OP_A; \
-		const Value base = REG(OP_B); \
-		const StringId key = asStringId(KVALUE(OP_C)); \
+		const Value base = REG(OP_B), key = (source); \
 		if constexpr (self) SET_REGISTER_FAST(a + 1, base); \
-		TableLookupResult result; \
-		if (valueIsTable(base)) { \
-			const TableRecord table(m_heap, valuePayload(base)); \
-			const Value own = table.getStringKey(key); \
-			if (!isNil(own) || !table.metatableAddress()) { \
-				SET_REGISTER_FAST(a, own); \
-				DISPATCH_NEXT(); \
-			} \
-		} \
-		TableRecord::finishIndex(m_heap, base, valueString(key), result); \
+		auto& result = window.lookup; \
+		if (!ARM_HANDOFF || probedSlot == TABLE_HASH_UNPROBED) TableRecord::resolveIndex(m_heap, base, key, result); \
 		if (result.status == TableLookupStatus::Resolved) { \
 			SET_REGISTER_FAST(a, result.value); \
 			DISPATCH_NEXT(); \
 		} \
 		PUBLISH_SCALAR_FRONTIER(); \
-		if (finishTableRead(FRAME, a, valueString(key), result)) DISPATCH_CONTINUE(); \
-		RESUME_SCALAR_FRONTIER(); \
-		DISPATCH_NEXT(); \
+		finishTableRead(FRAME, a, key, result); \
+		DISPATCH_CONTINUE(); \
 	}
 
-DISPATCH_FIELD_LOAD(GETFIELD, false)
-DISPATCH_FIELD_LOAD(SELF, true)
-
-#undef DISPATCH_FIELD_LOAD
+DISPATCH_TABLE_LOAD(GETI, valueInteger(OP_C), false)
+DISPATCH_TABLE_LOAD(GETT, REG(OP_C), false)
+DISPATCH_TABLE_LOAD(GETFIELD, KVALUE(OP_C), false)
+DISPATCH_TABLE_LOAD(SELF, KVALUE(OP_C), true)
+#undef DISPATCH_TABLE_LOAD
 
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 #define PROFILE_FIELD_STORE() (++m_diagnosticOpcodeCounts.setfield)
@@ -331,26 +260,25 @@ DISPATCH_FIELD_LOAD(SELF, true)
 #define PROFILE_FIELD_STORE() ((void)0)
 #endif
 
-#define DISPATCH_FIELD_STORE(label, source) \
+#define DISPATCH_TABLE_STORE(label, index, source, field) \
 	DISPATCH_LABEL(label) { \
-		PROFILE_FIELD_STORE(); \
-		const Value base = REG(OP_A); \
-		const StringId key = asStringId(KVALUE(OP_B)); \
-		const Value value = (source); \
-		i32 slot = TABLE_HASH_UNPROBED; \
-		if (valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryOverwriteString(key, value, slot)) { DISPATCH_NEXT(); } \
+		if constexpr (field) { PROFILE_FIELD_STORE(); } \
+		const Value base = REG(OP_A), key = (index), value = (source); \
+		i32 slot = ARM_HANDOFF ? probedSlot : TABLE_HASH_UNPROBED; \
+		if (!ARM_HANDOFF && valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryAssign(key, value, slot)) { DISPATCH_NEXT(); } \
 		PUBLISH_SCALAR_FRONTIER(); \
-		if (storeTableFieldIndex(FRAME, base, key, value, slot)) { \
-			DISPATCH_CONTINUE(); \
-		} \
+		if (storeTableIndex(FRAME, base, key, value, slot)) DISPATCH_CONTINUE(); \
 		RESUME_SCALAR_FRONTIER(); \
 		DISPATCH_NEXT(); \
 	}
 
-DISPATCH_FIELD_STORE(SETFIELD, REG(OP_C))
-DISPATCH_FIELD_STORE(SETFIELDK, KVALUE(OP_C))
-
-#undef DISPATCH_FIELD_STORE
+DISPATCH_TABLE_STORE(SETI, valueInteger(OP_B), REG(OP_C), false)
+DISPATCH_TABLE_STORE(SETIK, valueInteger(OP_B), KVALUE(OP_C), false)
+DISPATCH_TABLE_STORE(SETT, REG(OP_B), REG(OP_C), false)
+DISPATCH_TABLE_STORE(SETTK, REG(OP_B), KVALUE(OP_C), false)
+DISPATCH_TABLE_STORE(SETFIELD, KVALUE(OP_B), REG(OP_C), true)
+DISPATCH_TABLE_STORE(SETFIELDK, KVALUE(OP_B), KVALUE(OP_C), true)
+#undef DISPATCH_TABLE_STORE
 #undef PROFILE_FIELD_STORE
 
 DISPATCH_LABEL(HALT) {
@@ -358,77 +286,6 @@ DISPATCH_LABEL(HALT) {
 	haltUntilIrq();
 	DISPATCH_CONTINUE();
 }
-
-DISPATCH_LABEL(GETT) {
-	const int a = OP_A;
-	const Value tableValue = REG(OP_B);
-	const Value key = REG(OP_C);
-	i32 integerKey;
-	if (valueIsTable(tableValue) && valueToInteger(key, integerKey)) {
-		const TableRecord table(m_heap, valuePayload(tableValue));
-		Value value;
-		if (table.getIntegerArrayKey(integerKey, value)) {
-			SET_REGISTER_FAST(a, value);
-			DISPATCH_NEXT();
-		}
-	}
-	if (valueIsString(key) || tableKeyIsGcIdentity(valueTag(key))) {
-		if (valueIsTable(tableValue)) {
-			const TableRecord table(m_heap, valuePayload(tableValue));
-			const Value own = valueIsString(key) ? table.getStringKey(asStringId(key)) : table.getHash(key);
-			if (!isNil(own) || !table.metatableAddress()) {
-				SET_REGISTER_FAST(a, own);
-				DISPATCH_NEXT();
-			}
-		}
-		TableLookupResult result;
-		TableRecord::finishIndex(m_heap, tableValue, key, result);
-		if (result.status == TableLookupStatus::Resolved) {
-			SET_REGISTER_FAST(a, result.value);
-			DISPATCH_NEXT();
-		}
-		PUBLISH_SCALAR_FRONTIER();
-		if (finishTableRead(FRAME, a, key, result)) DISPATCH_CONTINUE();
-	} else {
-		PUBLISH_SCALAR_FRONTIER();
-		if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
-	}
-	RESUME_SCALAR_FRONTIER();
-	DISPATCH_NEXT();
-}
-
-#define DISPATCH_TABLE_STORE(label, source) \
-	DISPATCH_LABEL(label) { \
-		const Value tableValue = REG(OP_A); \
-		const Value key = REG(OP_B); \
-		const Value value = (source); \
-		i32 integerKey; \
-		if (valueIsTable(tableValue) \
-			&& valueToInteger(key, integerKey) \
-			&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(integerKey, value)) { \
-			DISPATCH_NEXT(); \
-		} \
-		if (tableKeyIsGcIdentity(valueTag(key)) && valueIsTable(tableValue) \
-			&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIdentity(key, value)) { \
-			DISPATCH_NEXT(); \
-		} \
-		i32 slot = TABLE_HASH_UNPROBED; \
-		if (valueIsString(key) && valueIsTable(tableValue) && TableRecord(m_heap, valuePayload(tableValue)).tryOverwriteString(asStringId(key), value, slot)) { DISPATCH_NEXT(); } \
-		PUBLISH_SCALAR_FRONTIER(); \
-		const bool changedFrame = valueIsString(key) \
-			? storeTableFieldIndex(FRAME, tableValue, asStringId(key), value, slot) \
-			: storeTableIndex(FRAME, tableValue, key, value); \
-		if (changedFrame) { \
-			DISPATCH_CONTINUE(); \
-		} \
-		RESUME_SCALAR_FRONTIER(); \
-		DISPATCH_NEXT(); \
-	}
-
-DISPATCH_TABLE_STORE(SETT, REG(OP_C))
-DISPATCH_TABLE_STORE(SETTK, KVALUE(OP_C))
-
-#undef DISPATCH_TABLE_STORE
 
 DISPATCH_LABEL(SETLIST) {
 	PUBLISH_SCALAR_FRONTIER();
@@ -443,7 +300,7 @@ DISPATCH_LABEL(NEWT) {
 #endif
 	const int a = OP_A;
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 table = allocateTable(OP_B, OP_C);
+	const u32 table = TableRecord::create(m_heap, OP_B, OP_C);
 	RESUME_SCALAR_FRONTIER();
 	SET_REGISTER_FAST(a, valueTable(table));
 	DISPATCH_NEXT();
@@ -453,7 +310,7 @@ DISPATCH_LABEL(NEWT) {
 DISPATCH_LABEL(TDUP) {
 	const int a = OP_A;
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 table = allocateTemplateTable(IMAGE.tableTemplates[valuePayload(KVALUE(OP_D))]);
+	const u32 table = TableRecord::duplicate(m_heap, IMAGE.tableTemplates[valuePayload(KVALUE(OP_D))]);
 	RESUME_SCALAR_FRONTIER();
 	SET_REGISTER_FAST(a, valueTable(table));
 	DISPATCH_NEXT();
@@ -493,7 +350,7 @@ DISPATCH_LABEL(CONCAT) {
 	++m_diagnosticOpcodeCounts.concat;
 #endif
 	PUBLISH_SCALAR_FRONTIER();
-	if (executeConcat(FRAME, OP_A, OP_B, OP_C)) DISPATCH_CONTINUE();
+	if (executeConcat(*this, FRAME.registers, word)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -503,7 +360,7 @@ DISPATCH_LABEL(CONCATN) {
 	++m_diagnosticOpcodeCounts.concatn;
 #endif
 	PUBLISH_SCALAR_FRONTIER();
-	if (executeConcatRange(FRAME, OP_A, OP_B, OP_C)) DISPATCH_CONTINUE();
+	if (executeConcat(*this, FRAME.registers, word)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -539,8 +396,13 @@ DISPATCH_LABEL(NOT) {
 }
 
 DISPATCH_LABEL(LEN) {
+	const Value operand = REG(OP_D);
+	if (valueIsString(operand)) {
+		SET_REGISTER_FAST(OP_A, valueInteger(m_stringPool.byteLength(asStringId(operand))));
+		DISPATCH_NEXT();
+	}
 	PUBLISH_SCALAR_FRONTIER();
-	if (executeLength(FRAME, OP_A, REG(OP_D))) DISPATCH_CONTINUE();
+	if (executeLength(FRAME, OP_A, operand)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -552,7 +414,9 @@ DISPATCH_LABEL(BNOT) {
 	DISPATCH_NEXT();
 }
 
-// A comparison skips its successor unless the result is the expected one.
+// BC_ISLT / BC_ISEQV: a matching comparison can take its jump
+// directly. The low half must be JMP A=0 (no __close or observer).
+// The JMP still issues at its own PC and pays its own tariff.
 #define DISPATCH_COMPARISON_KIND(label, operation, expected, leftExpr, rightExpr, test) \
 	DISPATCH_LABEL(label) { \
 		const Value operands[]{leftExpr, rightExpr}; \
@@ -563,6 +427,11 @@ DISPATCH_LABEL(BNOT) {
 			DISPATCH_CONTINUE(); \
 		} \
 		if (predicate != (expected)) { DISPATCH_SKIP_NEXT(); } \
+		if (!Instrumented && budget > 0 && !SCALAR_EXIT_REQUESTED && static_cast<u16>(*ip) == u8(Bc::JMP)) { \
+			word = *ip++; \
+			DISPATCH_CHARGE(JMP); \
+			DISPATCH_JUMP(); \
+		} \
 		DISPATCH_NEXT(); \
 	}
 #define DISPATCH_COMPARISON(name, notName, operation, test) \
@@ -644,14 +513,20 @@ DISPATCH_LABEL(JMPIFNOT) {
 
 DISPATCH_LABEL(CLOSURE) {
 	PUBLISH_SCALAR_FRONTIER();
-	executeClosure(FRAME, OP_A, wordOperand(KVALUE(OP_D)));
-	DISPATCH_CONTINUE();
+	const Value function = newLuaFunction(*this, wordOperand(KVALUE(OP_D)), FRAME.registers);
+	if (isNil(function)) DISPATCH_CONTINUE();
+	FRAME.registers.set(OP_A, function);
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(CLOSUREREG) {
 	PUBLISH_SCALAR_FRONTIER();
-	executeClosure(FRAME, OP_A, wordOperand(REG(OP_D)));
-	DISPATCH_CONTINUE();
+	const Value function = newLuaFunction(*this, wordOperand(REG(OP_D)), FRAME.registers);
+	if (isNil(function)) DISPATCH_CONTINUE();
+	FRAME.registers.set(OP_A, function);
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(GETUP) {
@@ -686,11 +561,29 @@ DISPATCH_LABEL(CALL) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	++m_diagnosticOpcodeCounts.call;
 #endif
+	// fff_restv / fff_res: the result replaces the function. Growth
+	// needs the published stack; ordinary padding stays in this window.
+	if (REGS.tag(OP_A) == ValueTag::BuiltinFunction) {
+		const auto id = asBuiltinFunctionId(REG(OP_A));
+		if (auto scalar = SCALAR_BUILTINS[static_cast<size_t>(id)]) {
+			const int base = OP_A + 1;
+			const int argc = OP_B ? OP_B - 1 : std::max(FRAME.top() - base, 0);
+			const int pad = std::max(OP_C - 2, 0);
+			if (REGS.containsRange(base, std::max(argc, pad))) {
+				CHARGE_BUDGET(BUILTIN_CYCLES[static_cast<size_t>(id)]);
+				const Value result = scalar(*this, {REGS.slots() + base, static_cast<size_t>(argc)});
+				if (OP_C != 1) SET_REGISTER_FAST(OP_A, result);
+				if (!OP_C) FRAME.setTop(base);
+				if (pad) REGS.clear(base, pad);
+				DISPATCH_NEXT();
+			}
+		}
+	}
 	DISPATCH_CALL();
 }
 
 DISPATCH_LABEL(RET) {
-	if constexpr (!Instrumented) {
+	if constexpr (PortableTransfers) {
 		enteredCode = leaveLuaCall(thread, regs, word, enteredIndex);
 		if (enteredCode) [[likely]] goto dispatch_enter_window;
 	}
@@ -736,8 +629,6 @@ DISPATCH_LABEL(RFE) {
 }
 
 #undef DISPATCH_CALL
-#undef ARITH_RIGHT
-#undef ARITH_LEFT
 #undef KVALUE
 #undef OP_D
 #undef OP_C

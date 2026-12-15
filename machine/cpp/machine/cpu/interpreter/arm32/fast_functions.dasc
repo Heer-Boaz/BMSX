@@ -1,0 +1,413 @@
+|// vm_arm.dasc .ffunc_1 and .ffunc_2. NARGS in CARG4 includes
+|// the function, BASE for this call is RC+8. A failed admission
+|// leaves the CALL word and the entire stack intact.
+|.macro ffunc, name, args
+|=>FF_..name:
+|  cmp CARG4, #(args+1)
+|  blo ->fff_fallback
+|  ldrd CARG1, [RC, #8]
+|.if args == 2
+|  ldrd CARG3, [RC, #16]
+|.endif
+|  mov RC, #cost_ff_..name
+|.endmacro
+|
+|  ffunc Abs, 1
+|  b ->math_ABS
+|  ffunc Floor, 1
+|  b ->math_FLOOR
+|  ffunc Ceil, 1
+|  b ->math_CEIL
+|  ffunc Round, 1
+|  b ->math_ROUND
+|  ffunc RawLen, 1
+|  b ->length
+|
+|.include fast_tables.dasc
+|
+|=>FF_CoroutineRunning:
+|  ldr CARG1, [LREG, #run_threadAddress]
+|  ldr RB, [LREG, #run_rootThread]
+|  mov CARG2, #tag_thread
+|  mov CARG3, #0
+|  cmp CARG1, RB
+|  moveq CARG4, #tag_true
+|  movne CARG4, #tag_false
+|  mov RC, #cost_ff_CoroutineRunning
+|  b ->respair
+|
+|// fff_res: RB = destination, RA = source, CARG4 = produced,
+|// CARG3 = wanted. Only an open byte range can grow the frame.
+|.macro ff_results, bytes
+|  ubfx CARG3, INS, #16, #7
+|  subs CARG3, CARG3, #1
+|  bhs >1
+|  ubfx CARG1, INS, #8, #7
+|  add CARG1, CARG1, CARG4
+|.if bytes
+|  ldr CARG2, [LREG, #run_capacity]
+|  cmp CARG1, CARG2
+|  bhi ->fff_fallback
+|.endif
+|  ldr CARG2, [LREG, #run_threadRecord]
+|  str CARG1, [CARG2, #thread_multres]
+|  mov CARG3, CARG4
+|1:
+|  cmp CARG4, CARG3
+|  movhi CARG4, CARG3
+|  sub CARG3, CARG3, CARG4
+|  cmp CARG4, #0
+|  beq ->pad_tail
+|.if bytes
+|  mov CARG2, #tag_int
+|2:
+|  ldrb CARG1, [RA], #1
+|.else
+|2:
+|  ldrd CARG1, [RA], #8
+|.endif
+|  strd CARG1, [RB], #8
+|  subs CARG4, CARG4, #1
+|  bne <2
+|  b ->pad_tail
+|.endmacro
+|
+|// lib_base.c select: a numeric index returns the tail of BASE.
+|=>FF_Select:
+|  cmp CARG4, #2
+|  blo ->fff_fallback
+|  ldrd CARG1, [RC, #8]
+|  cmp CARG2, #tag_string
+|  beq >3
+|  cmp CARG2, #tag_int
+|  bne ->fff_fallback
+|  sub CARG4, CARG4, #1
+|  cmp CARG1, #0
+|  addlt CARG1, CARG1, CARG4
+|  cmp CARG1, #1
+|  blt ->fff_fallback
+|  cmp CARG1, CARG4
+|  movhi CARG1, CARG4
+|  sub CARG4, CARG4, CARG1
+|  add CARG2, RC, #8
+|  add RA, CARG2, CARG1, lsl #3
+|  mov RB, RC
+|  mov RC, #cost_ff_Select
+|  ff_results 0
+|3:
+|  string_record CARG1, RB
+|  ldr CARG1, [RB, #string_length]
+|  cmp CARG1, #0
+|  beq ->fff_fallback
+|  ldrb CARG1, [RB, #string_data]
+|  cmp CARG1, #35
+|  bne ->fff_fallback
+|  sub CARG1, CARG4, #2
+|  mov CARG2, #tag_int
+|  mov RC, #cost_ff_Select
+|  b ->restv
+|
+|// ff_string_char: GC may relocate BASE inside lj_str_new.
+|=>FF_StringChar:
+|  cmp CARG4, #2
+|  bne ->fff_fallback
+|  ldrd CARG12, [RC, #8]
+|  cmp CARG2, #tag_int
+|  bicseq CARG4, CARG1, #255
+|  bne ->fff_fallback
+|  str CARG1, [sp]
+|  mov CARG2, sp
+|  mov CARG3, #1
+|  mov RC, #cost_ff_StringChar
+|->fff_newstr:
+|  ldr CARG1, [LREG, #run_strings]
+|  sub BUDGET, BUDGET, RC
+|  save_vm
+|  bl extern str_new
+|  ldr BASE, [LREG, #run_base]
+|  ldr INS, [PC, #-4]
+|  mov CARG2, #tag_string
+|  b ->fff_resgc
+|
+|// ff_string_sub / lib_string.c string_byte. The end defaults to
+|// -1 for sub, to the unadjusted start for byte.
+|.macro string_range, byte
+|.if byte
+|=>FF_StringByte:
+|  cmp CARG4, #2
+|.else
+|=>FF_StringSub:
+|  cmp CARG4, #3
+|.endif
+|  blo ->fff_fallback
+|  ldrd CARG12, [RC, #8]
+|  cmp CARG2, #tag_string
+|  bne ->fff_fallback
+|  string_record CARG1, RB
+|.if byte
+|  mov CARG3, #1
+|  cmp CARG4, #3
+|  blo >1
+|.endif
+|  ldrb CARG2, [RC, #20]
+|.if byte
+|  cmp CARG2, #0
+|  beq >1
+|.endif
+|  cmp CARG2, #tag_int
+|  bne ->fff_fallback
+|  ldr CARG3, [RC, #16]
+|.if byte
+|1:
+|  mov CARG1, CARG3
+|.else
+|  mvn CARG1, #0
+|.endif
+|  cmp CARG4, #4
+|  blo >2
+|  ldrb CARG2, [RC, #28]
+|  cmp CARG2, #0
+|  beq >2
+|  cmp CARG2, #tag_int
+|  bne ->fff_fallback
+|  ldr CARG1, [RC, #24]
+|2:
+|  ldr CARG2, [RB, #string_length]
+|  add CARG4, CARG2, #1
+|  cmp CARG3, #0
+|  addlt CARG3, CARG3, CARG4
+|  cmp CARG3, #1
+|  movlt CARG3, #1
+|  cmp CARG1, #0
+|  addlt CARG1, CARG1, CARG4
+|  cmp CARG1, CARG2
+|  movgt CARG1, CARG2
+|  cmp CARG1, CARG3
+|  subge CARG4, CARG1, CARG3
+|  addge CARG4, CARG4, #1
+|  movlt CARG4, #0
+|.if byte
+|  add RA, RB, #(string_data-1)
+|  add RA, RA, CARG3
+|  mov RB, RC
+|  mov RC, #cost_ff_StringByte
+|  ff_results 1
+|.else
+|  ldr CARG1, [RC, #8]
+|  mov RC, #cost_ff_StringSub
+|  cmp CARG4, CARG2
+|  beq >3
+|  cmp CARG4, #0
+|  movweq CARG1, #empty_string
+|  beq >3
+|  add CARG2, RB, #(string_data-1)
+|  add CARG2, CARG2, CARG3
+|  mov CARG3, CARG4
+|  mov CARG4, CARG1
+|  b ->fff_newstr
+|3:
+|  mov CARG2, #tag_string
+|  b ->restv
+|.endif
+|.endmacro
+|  string_range 1
+|  string_range 0
+|
+|// fff_res with two results in CARG1:CARG2 and CARG3:CARG4.
+|->respair:
+|  ubfx RA, INS, #8, #7
+|  ubfx RB, INS, #16, #7
+|  cmp RB, #2
+|  beq ->store_result
+|  cmp RB, #1
+|  beq ->ff_return
+|  bhi >1
+|// An open pair can extend past the supplied arguments (running()).
+|  ldr RB, [LREG, #run_capacity]
+|  add RA, RA, #2
+|  cmp RA, RB
+|  bhi ->fff_fallback
+|  ldr RB, [LREG, #run_threadRecord]
+|  str RA, [RB, #thread_multres]
+|  sub RA, RA, #2
+|  mov RB, #3
+|1:
+|  add RA, BASE, RA, lsl #3
+|  strd CARG1, [RA], #8
+|  strd CARG3, [RA], #8
+|  subs CARG3, RB, #3
+|  beq ->ff_return
+|  mov RB, RA
+|  b ->fill_nil
+|
+|  ffunc Type, 1
+|  ldr RB, [LREG, #run_typeNames]
+|  uxtb CARG2, CARG2
+|  ldr CARG1, [RB, CARG2, lsl #2]
+|  mov CARG2, #tag_string
+|  b ->restv
+|// lj_obj_equal: primitives compare tags, objects compare
+|// identities. Never consult either operand's metatable.
+|  ffunc RawEqual, 2
+|  cmp CARG2, #tag_float
+|  cmpne CARG4, #tag_float
+|  beq >2
+|  cmp CARG2, #tag_true
+|  bls >1
+|  cmp CARG1, CARG3
+|  bne >3
+|1:
+|  cmp CARG2, CARG4
+|  b >3
+|2:
+|.if HAS_FPU
+|  numeric_compare
+|.else
+|  b ->fff_fallback
+|.endif
+|3:
+|  mov CARG1, #0
+|  moveq CARG2, #tag_true
+|  movne CARG2, #tag_false
+|  b ->restv
+|
+|  ffunc ToInteger, 1
+|  cmp CARG2, #tag_int
+|  beq ->restv
+|.if HAS_FPU
+|  cmp CARG2, #tag_float
+|  bne ->fff_fallback
+|  exact_integer CARG1
+|  bne ->resnil
+|  mov CARG2, #tag_int
+|  b ->restv
+|.else
+|  b ->fff_fallback
+|.endif
+|  ffunc NumberType, 1
+|  cmp CARG2, #tag_int
+|  movweq CARG1, #name_integer
+|  beq >1
+|  cmp CARG2, #tag_float
+|  bne ->resnil
+|  movw CARG1, #name_float
+|1:
+|  mov CARG2, #tag_string
+|  b ->restv
+|// A string needs neither conversion nor an allocation.
+|
+|.macro string_result, name
+|  ffunc name, 1
+|  cmp CARG2, #tag_string
+|  bne ->fff_fallback
+|  b ->restv
+|.endmacro
+|  string_result CheckString
+|  string_result Presentation
+|  string_result StringReplacement
+|  ffunc AsString, 1
+|  cmp CARG2, #tag_string
+|  beq ->restv
+|->resnil:
+|  mov CARG1, #0
+|  mov CARG2, #0
+|  b ->restv
+|.macro fff_res1, gc
+|// fff_res1 / fff_res: result count adjustment in the caller's
+|// window. A discard leaves the function untouched in BLua32.
+|  ubfx CARG3, INS, #16, #7
+|  cmp CARG3, #2
+|  beq >2
+|  bhi >3
+|  cmp CARG3, #1
+|  beq >4
+|  ldr RB, [LREG, #run_threadRecord]
+|  add CARG3, RA, #1
+|  str CARG3, [RB, #thread_multres]
+|2:
+|.if gc
+|  b ->vm_result
+|.else
+|  b ->store_result
+|.endif
+|3:
+|  add RB, BASE, RA, lsl #3
+|  strd CARG12, [RB], #8
+|  sub CARG3, CARG3, #2
+|.if gc == 0
+|->pad_tail:
+|  cmp CARG3, #0
+|  beq ->ff_return
+|->fill_nil:
+|.endif
+|  mov CARG1, #0
+|  mov CARG2, #0
+|1:
+|  strd CARG12, [RB], #8
+|  subs CARG3, CARG3, #1
+|  bne <1
+|4:
+|.if gc
+|  resume_vm
+|.else
+|->ff_return:
+|  ins_next_reg
+|.endif
+|.endmacro
+|->fff_resgc:
+|  fff_res1 1
+|->restv:
+|  fff_res1 0
+|->unary_result:
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq ->restv
+|->store_result:
+|  result_reg
+|
+|->non_lua:
+|  cmp RB, #tag_table
+|  beq ->vmeta_call
+|  cmp RB, #tag_builtin
+|  bne ->done
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  bne ->done
+|  lsrs CARG4, INS, #24
+|  bne >1
+|  ldr RB, [LREG, #run_threadRecord]
+|  ldr CARG4, [RB, #thread_multres]
+|  subs CARG4, CARG4, RA
+|  movle CARG4, #1
+|1:
+|  ldr RB, [LREG, #run_capacity]
+|  sub RB, RB, RA
+|  ubfx CARG3, INS, #16, #7
+|  cmp RB, CARG4
+|  add RB, RB, #1
+|  cmphs RB, CARG3
+|  blo ->fff_runtime
+|  add RB, DISPATCH, #(4*FF_BASE)
+|  ldr pc, [RB, CARG1, lsl #2]
+|
+|// vm_arm.dasc fff_fallback. The handler may have used its argument
+|// registers as temporaries, but INS still holds the effective CALL,
+|// including the inserted receiver of a __call.
+|->fff_fallback:
+|  ubfx RA, INS, #8, #7
+|  ldr CARG1, [BASE, RA, lsl #3]
+|  lsrs CARG4, INS, #24
+|  bne ->fff_runtime
+|  ldr RB, [LREG, #run_threadRecord]
+|  ldr CARG4, [RB, #thread_multres]
+|  subs CARG4, CARG4, RA
+|  movle CARG4, #1
+|->fff_runtime:
+|  sub BUDGET, BUDGET, #cost_CALL
+|  mov CARG3, CARG1
+|  mov CARG2, INS
+|  sub CARG4, CARG4, #1
+|  ldr CARG1, [LREG, #run_cpu]
+|  save_vm
+|  bl extern call_builtin
+|  b ->vm_leave

@@ -7,7 +7,7 @@ import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
 import type { CPU } from '../cpu';
 import type { Memory } from '../../memory/memory';
 import { HEAP_GC_CONTROL_OFFSET, type HeapAllocator } from './heap_allocator';
-import { GC_BLACK, GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK } from './gc_object';
+import { GC_BLACK, GC_GRAY, GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK } from './gc_object';
 import * as Closure from '../frames/closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from '../frames/upvalue';
 import * as Upvalue from '../frames/upvalue';
@@ -131,7 +131,7 @@ export class GcHeap {
 	}
 	private enqueue(address: number, link: number, queue: number): void {
 		this.memory.writeRamRecordWord(address + link, this.memory.readRamRecordWord(this.controlOffset + queue));
-		this.setColor(address, 2);
+		this.setColor(address, GC_GRAY);
 		this.memory.writeRamRecordWord(this.controlOffset + queue, address);
 	}
 	public writeBarrier(address: number, link: number): void {
@@ -175,8 +175,9 @@ export class GcHeap {
 			this.creditBarrierMarks();
 		} else this.enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
 	}
-	public writeClosedValue(address: number, tag: ValueTag, word: number): void {
-		if (!valueTagHasGcEdge(tag) || this.markColor(address) !== GC_BLACK) return;
+	// BC_USETV: an open cell still writes the stack, not a closed edge.
+	public writeUpvalue(address: number, tag: ValueTag, word: number): void {
+		if (!valueTagHasGcEdge(tag) || this.markColor(address) !== GC_BLACK || Upvalue.isOpen(this.memory, address)) return;
 		this.writeBlackClosedValue(address, tag, word);
 	}
 	private writeBlackClosedValue(address: number, tag: ValueTag, word: number): void {

@@ -7,14 +7,16 @@ import {
 import { executionDomainBit } from '../../../spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, instructionABC, instructionOp } from '../../../spec/blua32/instruction_format';
 import { luaFaultMessageString } from '../../../spec/blua32/machine_strings';
-import { OpCode, encodeFixedValueCount } from '../../../spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../../spec/blua32/opcode';
 import { ValueTag, type Value } from '../../../spec/blua32/value';
+import { RAM_BASE, CART_ROM_BASE } from '../../../spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SHIFT } from '../../memory/mapped_page';
 import { type CPU, RunSignal, AcceptedInterruptKind } from '../cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
 import type { CallFrame } from '../frames/call_state';
+import { romFunctionDomain } from '../frames/closure';
 import {
-	DispatchOp, FusionFirst, fusionFirst, arithmeticOperation, verifyInstructionWord, type Blua32ExecutionImage,
+	DispatchOp, verifyInstructionWord, type Blua32ExecutionImage,
 	type PreparedCode,
 } from '../image/execution_image';
 import { RunResult } from '../run_result';
@@ -31,42 +33,28 @@ import { executeCode } from './opcodes';
  * function, then select its dispatch op. Fails when the word's source is
  * no longer backed: unpublished ROM or RAM beyond the bus end.
  */
-export function refreshWord(cpu: CPU, image: Blua32ExecutionImage, code: PreparedCode, index: number, fuse: boolean): boolean {
+export function refreshWord(cpu: CPU, image: Blua32ExecutionImage, code: PreparedCode, index: number): boolean {
 	const pc = (code.firstPc + index * INSTRUCTION_BYTES) >>> 0;
 	const offset = code.sourceByteOffset + index * INSTRUCTION_BYTES;
-	if (code.lane >= 0) {
+	if (pc < RAM_BASE || pc >= CART_ROM_BASE) {
 		if ((cpu.unpublishedRomMask & executionDomainBit(image.executionDomainId)) !== 0) return false;
 	} else {
 		if (!cpu.memory.isRamRange(pc, INSTRUCTION_BYTES)) return false;
 		cpu.memory.ramWriteWatches().armWord(offset >>> MAPPED_PAGE_BYTE_SHIFT, (offset & MAPPED_PAGE_BYTE_MASK) >>> 2);
 	}
 	const word = verifyInstructionWord(image, code, readLE32(code.sourceBytes, offset), pc);
-	code.base[index] = word;
-	code.words[index] = ((word & ~0xff) | selectDispatchOp(cpu, image, code, index, pc, word, fuse)) >>> 0;
-	return true;
-}
-
-function selectDispatchOp(cpu: CPU, image: Blua32ExecutionImage, code: PreparedCode, index: number, pc: number, word: number, fuse: boolean): number {
-	const op = instructionOp(word);
 	const observed = cpu.instructionObserver?.points[image.executionDomainId + 1];
-	if (observed?.has(pc)) return DispatchOp.Observe;
-	if (op >= BC_COUNT) return op;
-	const first = fusionFirst(op);
-	if (!fuse || first === FusionFirst.None || index + 1 >= code.words.length || observed?.has((pc + INSTRUCTION_BYTES) >>> 0)) return op;
-	if ((code.words[index + 1] & 0xff) === DispatchOp.Refresh && !refreshWord(cpu, image, code, index + 1, false)) return op;
-	const second = arithmeticOperation(instructionOp(code.base[index + 1]));
-	switch (first) {
-		case FusionFirst.Shl: return second === OpCode.BXOR ? DispatchOp.FusedShlBxor : op;
-		case FusionFirst.Add: return second === OpCode.SHL ? DispatchOp.FusedAddShl : op;
-		default: return second === OpCode.BXOR ? DispatchOp.FusedShrBxor : op;
-	}
+	code.words[index] = observed?.has(pc)
+		? (word & ~0xff) | (instructionOp(word) < BC_COUNT ? DispatchOp.Observe : DispatchOp.ObserveFault)
+		: word;
+	return true;
 }
 
 // A store may have invalidated the CALL while its callee ran. A word no
 // longer backed selects zero results; the caller's next fetch takes the fault.
 export function refreshCallWord(cpu: CPU, caller: CallFrame, code: PreparedCode, index: number): number {
-	if (!refreshWord(cpu, caller.executionImage, code, index, false)) return instructionABC(0, 0, 0, encodeFixedValueCount(0));
-	return code.base[index];
+	if (!refreshWord(cpu, caller.executionImage, code, index)) return instructionABC(0, 0, 0, encodeFixedValueCount(0));
+	return code.words[index];
 }
 
 // Verification keeps a skipped successor inside the function.
@@ -89,11 +77,6 @@ export function stepTableIterator(cpu: CPU, registers: ValueSlots, destination: 
 	return true;
 }
 
-// A debug step executes the guest opcode; only observation and preparation stay dispatch state.
-export function singleStepOp(code: PreparedCode, index: number, op: number): number {
-	return op === DispatchOp.Observe || op === DispatchOp.Refresh ? op : code.base[index] & 0xff;
-}
-
 // The loop borrows the running CallFrame and its ValueSlots as its live window.
 // Publish the window together with the PC pair, never between Lua calls.
 // Open results can extend the window even when the base is unchanged.
@@ -104,7 +87,11 @@ export function publishScalarFrontier(cpu: CPU, frame: CallFrame, pc: number, ne
 	}
 	cpu.currentInstructionPc = pc;
 	cpu.lastPc = pc;
-	cpu.lastExecutionDomainId = frame.executionImage.executionDomainId;
+	// CALL/RET can exhaust the grant on the boundary between ROMs.
+	// Attribute the issuing PC before latching the resumed image.
+	cpu.lastExecutionDomainId = pc >= RAM_BASE && pc < CART_ROM_BASE ? cpu.activeExecutionDomainId : romFunctionDomain(pc);
+	const image = frame.executionImage;
+	if (image !== cpu.activeExecutionImage) cpu.latchActiveExecutionImage(image.executionDomainId, image);
 	frame.pc = nextPc;
 }
 
@@ -146,13 +133,13 @@ function admitGrant(cpu: CPU): RunResult | null {
 	return null;
 }
 
-export function runLoop(cpu: CPU, instructionBudget: number): RunResult {
+export function runLoop(cpu: CPU, instructionBudget: number, singleStep: boolean): RunResult {
 	cpu.instructionBudgetRemaining = instructionBudget;
-	const thread = cpu.activeThread;
 	const hook = cpu.executionHook;
 	const domainMask = cpu.executionHookDomainMask;
 	const preIrqMask = cpu.preMaskableInterruptExecutionHookDomainMask;
-	while (thread.currentFrame !== null) {
+	// A coroutine transfer selects another stack within this grant.
+	while (cpu.activeThread.currentFrame !== null) {
 		try {
 			const stop = admitGrant(cpu);
 			if (stop !== null) return stop;
@@ -160,7 +147,7 @@ export function runLoop(cpu: CPU, instructionBudget: number): RunResult {
 				resumePendingMemoryOperation(cpu);
 				continue;
 			}
-			const frame = thread.currentFrame!, image = frame.executionImage;
+			const frame = cpu.activeThread.currentFrame!, image = frame.executionImage;
 			if (image !== null && cpu.activeExecutionImage !== image) cpu.latchActiveExecutionImage(image.executionDomainId, image);
 			const interrupt = cpu.peekPendingInterrupt();
 			if (interrupt !== AcceptedInterruptKind.None) {
@@ -178,7 +165,7 @@ export function runLoop(cpu: CPU, instructionBudget: number): RunResult {
 					? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 				continue;
 			}
-			executeCode(cpu, frame, frame.code ?? cpu.codeForFrame(frame), pc, hook !== null,
+			executeCode(cpu, frame, frame.code ?? cpu.codeForFrame(frame), pc, singleStep || hook !== null,
 				cpu.globalBank, cpu.systemGlobalBank, cpu.instructionObserver);
 		} catch (error) {
 			handleRunLoopError(cpu, error);

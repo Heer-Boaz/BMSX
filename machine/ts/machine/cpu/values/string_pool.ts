@@ -241,7 +241,7 @@ export class StringPool {
 			if (ready !== start) this.writeMetadata(REHASH_READY, ready);
 			return work;
 		}
-		this.arena.shrinkBacking(base, 4 * half);
+		this.arena.shrinkInPlace(base, 4 * half);
 		this.writeMetadata(CAPACITY, half);
 		this.writeMetadata(REHASH_READY, 0);
 		this.writeMetadata(SWEEP, 0);
@@ -282,7 +282,7 @@ export class StringPool {
 		this.prepareInsert(owner);
 		const size = BLUA32_STRING_RECORD_HEADER_SIZE + length;
 		if (size !== capacity) {
-			this.arena.shrinkBacking(record, size);
+			this.arena.shrinkInPlace(record, size);
 			this.heap.resizeRecordCharge(capacity, size);
 		}
 		return this.publish(record, hash, length);

@@ -25,11 +25,6 @@ import {
 import type { Memory, MemoryByteView } from '../../memory/memory';
 import type { TableTemplate } from '../values/table';
 
-export const enum RomFunctionLane {
-	FirstPc, EndPc, NumParams, MaxStack, Flags, UpvalueTable, UpvalueCount, ConstantBase, ConstantCount,
-	Count,
-}
-
 // Internal dispatch opcodes share the op byte of a prepared word with the
 // executable opcodes (bytecode.ts), as LuaJIT patches JLOOP/ILOOP over its
 // own bytecode (lj_trace.c setbc_op). Guest words never carry them.
@@ -38,28 +33,14 @@ export const enum DispatchOp {
 	Refresh = BC_COUNT,
 	ReservedInstruction = Refresh + 1,
 	InvalidImageOperand = Refresh + 2,
-	FusedShlBxor = Refresh + 3,
-	FusedAddShl = Refresh + 4,
-	FusedShrBxor = Refresh + 5,
-	Observe = Refresh + 6,
-	Count = Refresh + 7,
+	Observe = Refresh + 3,
+	ObserveFault = Refresh + 4,
+	Count = Refresh + 5,
 }
-
-export const enum FusionFirst { None, Shl, Add, Shr }
 
 /** Semantic operation of an arithmetic opcode (any operand kind), else -1. */
 export function arithmeticOperation(bc: number): number {
 	return bc >= BC_ARITH_FIRST_VK && bc < BC_ARITH_FIRST_VV + BC_ARITH_COUNT ? BC_ARITH_OPERATIONS[(bc - BC_ARITH_FIRST_VK) % BC_ARITH_COUNT] : -1;
-}
-
-/** First instruction of a fused pair: SHL;BXOR, ADD;SHL and SHR;BXOR. */
-export function fusionFirst(bc: number): FusionFirst {
-	switch (arithmeticOperation(bc)) {
-		case OpCode.SHL: return FusionFirst.Shl;
-		case OpCode.ADD: return FusionFirst.Add;
-		case OpCode.SHR: return FusionFirst.Shr;
-		default: return FusionFirst.None;
-	}
 }
 
 // Internal handlers bill the guest opcode they execute themselves.
@@ -81,41 +62,21 @@ export type PreparedCode = {
 	readonly poolCell: number;
 	readonly constantBase: number;
 	readonly constantCount: number;
-	// Directory lane of a published ROM function, -1 for latched RAM code.
-	readonly lane: number;
 	// Guest source of the words: ROM storage or the RAM array.
 	readonly sourceBytes: Uint8Array;
 	readonly sourceByteOffset: number;
-	// Verified executable words. The op byte names a fault when verification failed.
-	readonly base: Uint32Array;
-	// Dispatch copy: the op byte selects Refresh, fusion or observation.
+	// One dispatch word per guest instruction. The source retains the original opcode.
 	readonly words: Uint32Array;
 };
 
 export type Blua32RomFunctionDirectory = {
 	readonly tableAddress: number;
-	readonly versions: Uint32Array;
+	readonly records: Uint8Array;
 	readonly textBytes: Uint8Array;
 	readonly textByteOffset: number;
 	readonly textAddress: number;
-	readonly textByteCount: number;
-	readonly codeOrder: Uint32Array;
-	readonly prepared: (PreparedCode | null)[];
+	readonly prototypes: (PreparedCode | null)[];
 };
-
-// Return the first lane of the owning function version.
-export function findRomFunctionExtentAtPc(directory: Blua32RomFunctionDirectory, pc: number): number {
-	const { codeOrder, versions } = directory;
-	let first = 0, end = codeOrder.length;
-	while (first < end) {
-		const middle = (first + end) >>> 1;
-		const version = codeOrder[middle];
-		if (pc < versions[version + RomFunctionLane.FirstPc]) end = middle;
-		else if (pc >= versions[version + RomFunctionLane.EndPc]) first = middle + 1;
-		else return version;
-	}
-	return -1;
-}
 
 /**
  * Control flow of a function's words, as lj_parse.c guarantees it for a
@@ -168,9 +129,10 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		|| tableAddress < base || recordBytes > extent - (tableAddress - base)
 		|| !memory.bindRomByteView(tableAddress, recordBytes, view))
 		return imageFault(fault, imageAddress, "BLua32 function directory is not backed by the image's ROM.");
-	const versions = new Uint32Array(count * RomFunctionLane.Count);
-	const records = view.bytes;
-	for (let index = 0, record = view.byteOffset; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
+	const records = view.bytes.subarray(view.byteOffset, view.byteOffset + recordBytes);
+	const order = new Uint32Array(count);
+	for (let index = 0, record = 0; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
+		order[index] = record;
 		const recordAddress = tableAddress + index * BLUA32_FUNCTION_RECORD_SIZE;
 		const firstPc = readLE32(records, record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 		const size = readLE32(records, record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
@@ -181,72 +143,39 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		const constantTotal = readLE32(records, record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
 		if (constants > constantCount || constantTotal > constantCount - constants)
 			return imageFault(fault, recordAddress, 'BLua32 function constant range is invalid.');
-		const lane = index * RomFunctionLane.Count;
-		versions[lane + RomFunctionLane.FirstPc] = firstPc;
-		versions[lane + RomFunctionLane.EndPc] = firstPc + size;
-		versions[lane + RomFunctionLane.NumParams] = readLE32(records, record + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
-		versions[lane + RomFunctionLane.MaxStack] = readLE32(records, record + BLUA32_FUNCTION_MAX_STACK_OFFSET);
-		versions[lane + RomFunctionLane.Flags] = readLE32(records, record + BLUA32_FUNCTION_FLAGS_OFFSET);
-		versions[lane + RomFunctionLane.UpvalueTable] = readLE32(records, record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
-		versions[lane + RomFunctionLane.UpvalueCount] = readLE32(records, record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
-		versions[lane + RomFunctionLane.ConstantBase] = constants;
-		versions[lane + RomFunctionLane.ConstantCount] = constantTotal;
 	}
 
-	// Keep the original record order. The sorted index names one record pair
-	// per distinct extent and refers back to the same version storage.
-	const order = new Uint32Array(count);
-	for (let i = 0; i < count; ++i) order[i] = i * RomFunctionLane.Count;
-	order.sort((a, b) => versions[a] - versions[b] || versions[a + RomFunctionLane.EndPc] - versions[b + RomFunctionLane.EndPc]);
-	let length = 0, previousEnd = textAddress, previousStart = -1;
-	for (let i = 0; i < count; ++i) {
-		const index = order[i], first = versions[index + RomFunctionLane.FirstPc], end = versions[index + RomFunctionLane.EndPc];
+	// Sorting is needed only for TEXT validation. Retain the ROM view,
+	// not a second copy of every record or the validation order.
+	order.sort((a, b) => readLE32(records, a + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET) - readLE32(records, b + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET)
+		|| readLE32(records, a + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET) - readLE32(records, b + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET));
+	let previousEnd = textAddress, previousStart = -1;
+	for (const offset of order) {
+		const first = readLE32(records, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+		const end = first + readLE32(records, offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 		if (first === previousStart && end === previousEnd) continue;
-		const recordAddress = tableAddress + index / RomFunctionLane.Count * BLUA32_FUNCTION_RECORD_SIZE;
+		const recordAddress = tableAddress + offset;
 		if (first < previousEnd) return imageFault(fault, recordAddress, 'BLua32 function TEXT extents overlap.');
 		const error = blua32ControlFlowError(textBytes, textByteOffset + first - textAddress, first, end);
 		if (error !== null) return imageFault(fault, recordAddress, error);
-		order[length++] = index;
 		previousStart = first;
 		previousEnd = end;
 	}
-	return { tableAddress, versions, textBytes, textByteOffset, textAddress, textByteCount,
-		codeOrder: order.subarray(0, length), prepared: new Array<PreparedCode | null>(count).fill(null) };
+	return { tableAddress, records, textBytes, textByteOffset, textAddress,
+		prototypes: new Array<PreparedCode | null>(count).fill(null) };
 }
 
-export function closureVersion(directory: Blua32RomFunctionDirectory, record: number): number {
-	return ((record - directory.tableAddress) >>> 0) / BLUA32_FUNCTION_RECORD_SIZE;
-}
-
-// A bound function's record is in one ROM directory or in RAM. The unsigned
-// index excludes both other images and RAM (C++ Blua32RomFunctionDirectory).
+// A bound function already names a record. Only a different execution
+// domain or a RAM binding needs the general activation path.
 export function preparedFor(directory: Blua32RomFunctionDirectory, record: number): PreparedCode | null {
-	const index = closureVersion(directory, record);
-	return index < directory.prepared.length ? directory.prepared[index] : null;
+	const offset = (record - directory.tableAddress) >>> 0;
+	return offset < directory.records.length ? directory.prototypes[offset / BLUA32_FUNCTION_RECORD_SIZE] : null;
 }
 
-export function romFunctionVersionIndex(directory: Blua32RomFunctionDirectory, record: number): number {
-	const offset = record - directory.tableAddress;
-	if (offset < 0 || offset % BLUA32_FUNCTION_RECORD_SIZE !== 0) return -1;
-	const index = offset / BLUA32_FUNCTION_RECORD_SIZE;
-	return index < directory.prepared.length ? index : -1;
-}
-
-export function romFunctionVersionLane(directory: Blua32RomFunctionDirectory, record: number): number {
-	const index = romFunctionVersionIndex(directory, record);
-	return index < 0 ? -1 : index * RomFunctionLane.Count;
-}
-
-export function readPublishedPrototype(versions: Uint32Array, lane: number, target: FunctionPrototype): void {
-	target.codeAddress = versions[lane + RomFunctionLane.FirstPc];
-	target.codeByteCount = versions[lane + RomFunctionLane.EndPc] - versions[lane + RomFunctionLane.FirstPc];
-	target.numParams = versions[lane + RomFunctionLane.NumParams];
-	target.maxStack = versions[lane + RomFunctionLane.MaxStack];
-	target.flags = versions[lane + RomFunctionLane.Flags];
-	target.constantBase = versions[lane + RomFunctionLane.ConstantBase];
-	target.constantCount = versions[lane + RomFunctionLane.ConstantCount];
-	target.upvalueTableAddress = versions[lane + RomFunctionLane.UpvalueTable];
-	target.recordUpvalueCount = versions[lane + RomFunctionLane.UpvalueCount];
+// Raw addresses entering the CPU also need a record alignment check.
+export function romFunctionOffset(directory: Blua32RomFunctionDirectory, address: number): number {
+	const offset = (address - directory.tableAddress) >>> 0;
+	return offset < directory.records.length && offset % BLUA32_FUNCTION_RECORD_SIZE === 0 ? offset : -1;
 }
 
 export function readFunctionRecord(bytes: Uint8Array, offset: number, target: FunctionPrototype): void {
@@ -266,15 +195,15 @@ export function functionRegisterCapacity(numParams: number, maxStack: number): n
 }
 
 export function createPreparedCode(functionAddress: number, firstPc: number, endPc: number, numParams: number, maxStack: number,
-	flags: number, constantBase: number, constantCount: number, constSlots: Uint32Array, poolCell: number, lane: number, sourceBytes: Uint8Array, sourceByteOffset: number): PreparedCode {
+	flags: number, constantBase: number, constantCount: number, constSlots: Uint32Array, poolCell: number, sourceBytes: Uint8Array, sourceByteOffset: number): PreparedCode {
 	const length = (endPc - firstPc) / INSTRUCTION_BYTES;
 	const words = new Uint32Array(length);
 	words.fill(DispatchOp.Refresh);
 	return {
 		functionAddress, firstPc, endPc, numParams, maxStack, flags,
 		capacity: functionRegisterCapacity(numParams, maxStack),
-		constantBase, constantCount, constSlots, poolCell, lane, sourceBytes, sourceByteOffset,
-		base: new Uint32Array(length), words,
+		constantBase, constantCount, constSlots, poolCell, sourceBytes, sourceByteOffset,
+		words,
 	};
 }
 
@@ -373,18 +302,6 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
 	return extent > code.capacity ? invalid : word;
 }
-
-/**
- * Issue tariff of a prepared word. A word that failed verification keeps
- * the tariff of its guest opcode; an unassigned opcode costs nothing.
- */
-export function preparedWordCycles(code: PreparedCode, index: number): number {
-	const op = instructionOp(code.base[index]);
-	if (op < BC_COUNT) return BC_CYCLES[op];
-	if (op === DispatchOp.ReservedInstruction) return 0;
-	return BC_CYCLES[code.sourceBytes[code.sourceByteOffset + index * INSTRUCTION_BYTES]];
-}
-
 
 /**
  * A published image: views of its validated ROM tables. Constants and

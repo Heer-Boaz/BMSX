@@ -1,0 +1,165 @@
+|// lj_tab_get / lj_tab_set: integer-valued floats use the same
+|// slot as integers, including -0. Widen before checking INT_MAX.
+|.macro integer_key, hash
+|  cmp CARG4, #tag_float
+|  bne hash
+|.if HAS_FPU
+|  exact_integer CARG2
+|  bne hash
+|  mov CARG2, CARG1
+|.else
+|  mvn RA, #hash_unprobed
+|  b ->done
+|.endif
+|.endmacro
+|->ram_key:
+|  integer_key ->ram_hash
+|  uxtb CARG1, INS
+|  cmp CARG1, #op_call
+|  beq ->raw_integer
+|  cmp CARG1, #get_index
+|  beq ->GETT_integer
+|  cmp CARG1, #set_index_k
+|  beq ->SETTK_integer
+|  b ->SETT_integer
+|->ram_sparse:
+|  add CARG2, CARG2, #1
+|  mov CARG4, #tag_int
+|->ram_hash:
+|  ldr CARG1, [RC, #tab_hash]
+|  ldr CARG3, [RC, #tab_nodes]
+|  ubfx CARG3, CARG3, #2, #19
+|  add RB, RB, CARG3, lsl #2
+|  b ->hash
+|
+|->rom_hash_key:
+|  integer_key ->rom_get_hash
+|  b ->rom_get_array
+|->rom_sparse:
+|  add CARG2, CARG2, #1
+|  mov CARG4, #tag_int
+|->rom_get_hash:
+|  ldr CARG1, [RC, #rom_hash]
+|  add RB, RB, CARG3, lsl #3
+|
+|// lj_asm_arm.h asm_href. CARG2:CARG4 is the canonical key, RB the
+|// node base. Keep RA as a node index for a slow store.
+|.macro hash_word, reg, name
+|  movw reg, #name.._lo
+|  movt reg, #name.._hi
+|.endmacro
+|->hash:
+|  subs CARG1, CARG1, #1
+|  blo ->hash_missing
+|  cmp CARG4, #tag_true
+|  bls ->hash_primitive
+|  cmp CARG4, #tag_float
+|  cmpne CARG4, #tag_int
+|  cmpne CARG4, #tag_key
+|  beq ->hash_number
+|  cmp CARG4, #tag_builtin
+|  beq ->hash_builtin
+|
+|// lj_tab.h hashgcref / hashrot, ARM three-operand variant.
+|  hash_word CARG3, ref_bias
+|  add CARG3, CARG3, CARG2
+|  eor RA, CARG2, CARG3
+|  sub RA, RA, CARG3, ror #ref_rot1
+|  eor CARG3, RA, CARG3, ror #ref_rot12
+|  sub RA, CARG3, RA, ror #ref_rot3
+|  b ->href
+|->hash_number:
+|  hash_word CARG3, hash_mul
+|  eor RA, CARG2, CARG2, ror #hash_rot
+|  mul RA, CARG3, RA
+|  eor RA, RA, RA, lsr #hash_shift
+|  b ->href
+|->hash_builtin:
+|  hash_word CARG3, hash_builtin
+|  add RA, CARG2, #1
+|  mul RA, CARG3, RA
+|  b ->href
+|->hash_primitive:
+|  cmp CARG4, #0
+|  beq ->hash_missing
+|  mov CARG2, #0
+|  cmp CARG4, #tag_true
+|  hash_word RA, hash_true
+|  beq ->href
+|  hash_word RA, hash_false
+|->href:
+|  and RA, RA, CARG1
+|1:
+|  add CARG1, RA, RA, lsl #1
+|  add CARG1, RB, CARG1, lsl #3
+|  ldr CARG3, [CARG1, #(node_key+4)]
+|  cmp CARG3, CARG4
+|  ldreq CARG3, [CARG1, #node_key]
+|  cmpeq CARG3, CARG2
+|  beq ->hash_found
+|  ldr RA, [CARG1, #node_next]
+|  cmp RA, #0
+|  bge <1
+|->hash_missing:
+|  mvn RA, #0
+|// Retain the canonical key in CARG2:CARG4 for lj_tab_newkey.
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  bne >1
+|  ubfx CARG1, INS, #8, #7
+|  ldr CARG1, [BASE, CARG1, lsl #3]
+|  cmp CARG1, #rawset_builtin
+|  beq ->insert_key
+|  b >2
+|1:
+|  cmp RB, #get_index
+|  cmpne RB, #get_immediate
+|  bne ->insert_key
+|2:
+|  mov CARG3, #0
+|  mov CARG4, #0
+|  b ->hash_access
+|->hash_found:
+|  ldrd CARG3, [CARG1]
+|->hash_access:
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq ->hash_call
+|  cmp RB, #get_index
+|  cmpne RB, #get_immediate
+|  beq ->hash_read
+|// Keep the probed node for insertion or revival. In particular,
+|// a non-string key cannot invalidate the metamethod cache.
+|  cmp CARG4, #0
+|  beq ->done
+|  cmp RB, #set_index_k
+|  cmpne RB, #set_immediate_k
+|  beq ->SETFIELDK_value
+|  b ->SETFIELD_value
+|// CALL uses this same probe for next, rawget and rawset.
+|// next consumes the position even when the value was deleted.
+|->hash_call:
+|  ubfx CARG2, INS, #8, #7
+|  add CARG2, BASE, CARG2, lsl #3
+|  ldr RB, [CARG2]
+|  cmp RB, #rawget_builtin
+|  beq ->raw_pair
+|  cmp RB, #next_builtin
+|  beq ->next_position
+|  cmp CARG4, #0
+|  beq ->done
+|  ldrd CARG3, [CARG2, #24]
+|  cmp CARG4, #0
+|  beq ->remove_field
+|  b ->raw_store
+|->hash_read:
+|  ubfx RA, INS, #8, #7
+|  cmp CARG4, #0
+|  bne ->GETT_place
+|  lsr CARG1, INS, #24
+|  add CARG1, BASE, CARG1, lsl #3
+|  ldrb CARG1, [CARG1, #4]
+|  cmp CARG1, #tag_rom_table
+|  beq ->GETT_place
+|  check_method RC, CARG1, mm_index, ->vmeta_tget
+|  b ->GETT_place

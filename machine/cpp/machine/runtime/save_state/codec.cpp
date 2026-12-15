@@ -837,8 +837,9 @@ template<class Writer> void writeApuVoiceState(Writer& writer, const ApuVoiceSta
 	writer.u32(state.exitLoop);
 	writer.u32(state.fadeLength);
 	writer.u32(state.fadeLeft);
-	writer.i32(state.fadeStep);
-	writer.i32(state.fadeRest);
+	writer.boolean(state.fadeToTarget);
+	writer.u32(state.fadeStep);
+	writer.u32(state.fadeRest);
 	writer.u32(state.fadeError);
 	writer.i32(state.z1);
 	writer.i32(state.z2);
@@ -866,8 +867,9 @@ ApuVoiceState readApuVoiceState(BinaryReader& reader) {
 	state.exitLoop = reader.u32();
 	state.fadeLength = reader.u32();
 	state.fadeLeft = reader.u32();
-	state.fadeStep = reader.i32();
-	state.fadeRest = reader.i32();
+	state.fadeToTarget = reader.boolean();
+	state.fadeStep = reader.u32();
+	state.fadeRest = reader.u32();
 	state.fadeError = reader.u32();
 	state.z1 = reader.i32();
 	state.z2 = reader.i32();

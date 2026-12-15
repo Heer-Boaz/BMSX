@@ -43,19 +43,20 @@ bool LuaHeap::prepareAllocation(size_t byteCount, size_t reservation, Value root
 	const size_t nextBytes = usedBytes() + byteCount;
 	const size_t limit = capacity();
 	if (nextBytes > limit) return false;
+	if (needsAssist(nextBytes, limit, reservation)) m_cpu.gcHeap().step(root0, root1, root2, growingThread);
+	return true;
+}
+
+bool LuaHeap::needsAssist(size_t nextBytes, size_t limit, size_t reservation) const {
 	// BIOS string keys precede the collector view. The phase latch is
 	// already part of the arena. Only grant admission may enter atomic.
 	const auto& memory = m_cpu.memory();
 	const auto phase = static_cast<GcPhase>(memory.readRamRecordByte(m_gcControlAddress));
-	if (phase == GcPhase::Atomic) return true;
-	const bool logical = phase <= GcPhase::MarkAgain && nextBytes > collectionTarget();
-	if (!logical) {
-		if (phase == GcPhase::Pause || !reservation) return true;
-		const size_t occupied = m_cpu.heapAllocator().occupiedBytes() + reservation;
-		if (occupied <= memory.readRamRecordWord(m_gcControlAddress + GC_PACE_PAY_AT) && occupied < limit) return true;
-	}
-	m_cpu.gcHeap().step(root0, root1, root2, growingThread);
-	return true;
+	if (phase == GcPhase::Atomic) return false;
+	if (phase <= GcPhase::MarkAgain && nextBytes > collectionTarget()) return true;
+	if (phase == GcPhase::Pause || !reservation) return false;
+	const size_t occupied = m_cpu.heapAllocator().occupiedBytes() + reservation;
+	return occupied > memory.readRamRecordWord(m_gcControlAddress + GC_PACE_PAY_AT) || occupied >= limit;
 }
 
 LuaAllocationRecovery LuaHeap::admit(size_t byteCount, size_t reservation, Value root0, Value root1, Value root2, u32 growingThread) {

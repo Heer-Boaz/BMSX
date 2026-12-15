@@ -50,8 +50,9 @@ struct ApuVoiceState {
 	u32 exitLoop{};
 	u32 fadeLength{};
 	u32 fadeLeft{};
-	i32 fadeStep{};
-	i32 fadeRest{};
+	bool fadeToTarget{};
+	u32 fadeStep{};
+	u32 fadeRest{};
 	u32 fadeError{};
 	i32 z1{};
 	i32 z2{};

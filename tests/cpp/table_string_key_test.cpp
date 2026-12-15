@@ -59,7 +59,7 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 	require(table.getStringKey(collided) == valueInteger(22),
 		"a displaced own field is read from the live collision chain");
 	TableLookupResult assignment;
-	table.resolveStringAssignment(incoming, assignment);
+	table.resolveAssignment(valueString(incoming), assignment);
 	require(assignment.status == TableLookupStatus::Store && table.setStringKey(incoming, valueBool(false), assignment.slot) == slot
 		&& table.getStringKey(collided) == valueInteger(22),
 		"a displaced write does not overwrite a different key");
@@ -167,7 +167,7 @@ void collisionAndMutationParity(CPU& cpu) {
 	holder.setMetatableAddress(holderMeta.address());
 
 	TableLookupResult assignment;
-	source.resolveStringAssignment(keys[0], assignment);
+	source.resolveAssignment(valueString(keys[0]), assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address(),
 		"a terminal with no method reports the probed own absence");
 	const int holderSlot = holder.setStringKey(keys[0], valueBool(false), assignment.slot);
@@ -176,7 +176,7 @@ void collisionAndMutationParity(CPU& cpu) {
 		"the absent proof inserts at the actual terminal collision slot");
 
 	holderMeta.setStringKey(newIndex, valueTable(source.address()));
-	source.resolveStringAssignment(keys[0], assignment);
+	source.resolveAssignment(valueString(keys[0]), assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
 		&& assignment.slot == holderSlot,
 		"the live false terminal slot wins before its own forwarding method");
@@ -184,11 +184,11 @@ void collisionAndMutationParity(CPU& cpu) {
 		&& holder.getStringKey(keys[0]) == valueFloatBits(0x80000000u),
 		"a resolved own slot accepts an exact tagged overwrite");
 	holder.setStringKey(keys[0], valueNil(), holderSlot);
-	holder.resolveStringAssignment(keys[0], assignment);
+	holder.resolveAssignment(valueString(keys[0]), assignment);
 	require(assignment.status == TableLookupStatus::ChainExhausted && isNil(holder.getStringKey(keys[0])),
 		"deletion makes a matching key defer to the live cyclic __newindex chain");
 	holderMeta.setStringKey(newIndex, valueNil());
-	source.resolveStringAssignment(keys[0], assignment);
+	source.resolveAssignment(valueString(keys[0]), assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
 		&& isNil(holder.getStringKey(keys[0])),
 		"the removed method exposes the retained own tombstone for reactivation");
@@ -197,7 +197,7 @@ void collisionAndMutationParity(CPU& cpu) {
 		"a terminal tombstone can be reactivated without displacing a colliding key or array value");
 
 	holder.setMetatableAddress(0);
-	source.resolveStringAssignment(keys[0], assignment);
+	source.resolveAssignment(valueString(keys[0]), assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
 		&& holder.getStringKey(keys[0]) == valueInteger(47),
 		"a metatable-free terminal preserves the live field until its store");
@@ -317,29 +317,30 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 	auto target = cpu.createTable(1, 0);
 	auto meta = cpu.createTable(0, 1);
 	target.setMetatableAddress(meta.address());
-	require(target.tryAssignIntegerArrayKey(1, valueInteger(37)) && target.getInteger(1) == valueInteger(37),
+	i32 slot = TABLE_HASH_UNPROBED;
+	require(target.tryAssign(valueInteger(1), valueInteger(37), slot) && target.getInteger(1) == valueInteger(37),
 		"an empty array slot stays a direct store when the metatable has no __newindex");
 	target.setInteger(1, valueNil());
 	TableLookupResult assignment;
-	target.resolveStringAssignment(field, assignment);
+	target.resolveAssignment(valueString(field), assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == target.address(),
 		"an empty metatable leaves the write on the receiver");
 	const std::array keys{newIndex};
 	const std::array values{valueBool(false)};
 	meta.initializeFromTemplate(StringTemplate(keys, values).source);
-	require(!target.tryAssignIntegerArrayKey(1, valueInteger(38)) && isNil(target.getInteger(1)),
+	require(!target.tryAssign(valueInteger(1), valueInteger(38), slot) && isNil(target.getInteger(1)),
 		"a live non-nil __newindex declines an empty array slot before mutation");
-	target.resolveStringAssignment(field, assignment);
+	target.resolveAssignment(valueString(field), assignment);
 	require(assignment.status == TableLookupStatus::NonTable && valueTag(assignment.value) == ValueTag::False,
 		"bulk construction must not hide a non-nil false method");
 	auto copy = meta.copyOwn();
 	target.setMetatableAddress(copy.address());
 	meta.clear();
-	target.resolveStringAssignment(field, assignment);
+	target.resolveAssignment(valueString(field), assignment);
 	require(assignment.status == TableLookupStatus::NonTable && valueTag(assignment.value) == ValueTag::False,
 		"the copy owns its copied method after the original is cleared");
 	target.setMetatableAddress(meta.address());
-	target.resolveStringAssignment(field, assignment);
+	target.resolveAssignment(valueString(field), assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == target.address(),
 		"clearing the metatable removes the method");
 	target.setMetatableAddress(copy.address());
@@ -360,7 +361,7 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 	require(isNil(copy.getStringKey(newIndex)) && assignment.status == TableLookupStatus::Store
 		&& assignment.receiver == target.address(),
 		"collector deletion clears the forwarding method without changing the receiver's metatable");
-	require(target.tryAssignIntegerArrayKey(1, valueInteger(39)) && target.getInteger(1) == valueInteger(39),
+	require(target.tryAssign(valueInteger(1), valueInteger(39), slot) && target.getInteger(1) == valueInteger(39),
 		"collector deletion restores direct array admission without a spurious field miss");
 }
 
@@ -441,7 +442,7 @@ void fullHashGrowsAndRetainsMappings(CPU& cpu) {
 	require(table.getStringKey(present) == valueInteger(73) && table.getStringKey(missing) == valueInteger(19),
 		"insertion preserves both raw mappings");
 	TableLookupResult assignment;
-	table.resolveStringAssignment(missing, assignment);
+	table.resolveAssignment(valueString(missing), assignment);
 	require(assignment.status == TableLookupStatus::Store && table.getStringKey(missing) == valueInteger(19),
 		"the live own field accepts an overwrite");
 	table.setStringKey(missing, valueInteger(97), assignment.slot);

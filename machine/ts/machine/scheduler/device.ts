@@ -77,10 +77,10 @@ export class DeviceScheduler {
 		this.schedulerSliceActive = false;
 	}
 
-	public runCpuSlice(sliceBudget: number): RunResult {
+	public runCpuSlice(sliceBudget: number, singleStep = false): RunResult {
 		this.beginCpuSlice(sliceBudget);
 		try {
-			return this.cpu.run(sliceBudget);
+			return this.cpu.run(sliceBudget, singleStep);
 		} finally {
 			this.endCpuSlice();
 		}

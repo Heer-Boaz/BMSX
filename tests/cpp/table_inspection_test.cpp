@@ -60,7 +60,7 @@ void refillArrayHashPrefix(bmsx::CPU& cpu) {
 			table.set(bmsx::valueInteger(key), bmsx::valueInteger(key * 10));
 		}
 		const auto heapBytes = table.trackedHeapBytes();
-		require(bmsx::TableRecord::length(&table) == 7, "the numeric prefix includes values beyond array capacity");
+		require(bmsx::TableRecord::length(cpu.gcHeap(), table.address()) == 7, "the numeric prefix includes values beyond array capacity");
 
 		for (const int key : {2, 4}) {
 			switch (route) {
@@ -69,7 +69,7 @@ void refillArrayHashPrefix(bmsx::CPU& cpu) {
 				case 2: table.setInteger(key, bmsx::valueNil()); break;
 				case 3: require(table.setIntegerArrayKey(key, bmsx::valueNil()), "integer fast deletion reaches an array slot"); break;
 			}
-			const auto boundary = bmsx::TableRecord::length(&table);
+			const auto boundary = bmsx::TableRecord::length(cpu.gcHeap(), table.address());
 			require((boundary == 0 || !bmsx::isNil(table.get(bmsx::valueInteger(boundary))))
 				&& bmsx::isNil(table.get(bmsx::valueInteger(boundary + 1))), "a hole permits any valid boundary");
 			require(table.getInteger(7) == bmsx::valueInteger(70), "deletion preserves the mapped hash tail");
@@ -80,16 +80,16 @@ void refillArrayHashPrefix(bmsx::CPU& cpu) {
 				case 2: table.setInteger(key, bmsx::valueBool(false)); break;
 				case 3: require(table.setIntegerArrayKey(key, bmsx::valueBool(false)), "integer fast refill reaches an array slot"); break;
 			}
-			require(bmsx::TableRecord::length(&table) == 7, "all setters refill through the array/hash boundary");
+			require(bmsx::TableRecord::length(cpu.gcHeap(), table.address()) == 7, "all setters refill through the array/hash boundary");
 			require(bmsx::valueTag(table.getInteger(key)) == bmsx::ValueTag::False, "false is present in the prefix");
 			require(table.trackedHeapBytes() == heapBytes, "refilling an existing array slot does not allocate storage");
 		}
 
 		table.setInteger(9, bmsx::valueInteger(90));
-		const auto border = bmsx::TableRecord::length(&table);
+		const auto border = bmsx::TableRecord::length(cpu.gcHeap(), table.address());
 		require(border == 7 || border == 9, "either occupied end followed by a hole is a valid border");
 		table.setInteger(8, bmsx::valueInteger(80));
-		require(bmsx::TableRecord::length(&table) == 9, "filling a hash hole extends the same prefix");
+		require(bmsx::TableRecord::length(cpu.gcHeap(), table.address()) == 9, "filling a hash hole extends the same prefix");
 	}
 }
 
@@ -100,7 +100,7 @@ void sparseLengthAndNumericKeys(bmsx::CPU& cpu) {
 	sparse.set(valueFloat(2147483648.0f), valueBool(true));
 	for (auto terminal : {valueBool(false), valueNil()}) {
 		sparse.setInteger(INT32_MAX, terminal);
-		const auto border = TableRecord::length(&sparse);
+		const auto border = TableRecord::length(cpu.gcHeap(), sparse.address());
 		require(border > 0 && !isNil(sparse.getInteger(border)) &&
 			(border == INT32_MAX || isNil(sparse.getInteger(border + 1))), "length selects an Integer border");
 		require(valueTag(sparse.get(valueFloat(2147483648.0f))) == ValueTag::True, "the larger Float remains a distinct key");

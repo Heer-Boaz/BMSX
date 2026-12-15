@@ -13,7 +13,7 @@ option(BMSX_BUILD_LIBRETRO "Build libretro core" ON)
 option(BMSX_BUILD_LIBRETRO_HOST "Build libretro host executable" OFF)
 option(BMSX_BUILD_SDL "Build SDL standalone executable" OFF)
 option(BMSX_BUILD_TESTS "Build unit tests" OFF)
-option(BMSX_ARM32_DISPATCH "Experimental ARM32 scalar interpreter runs" OFF)
+option(BMSX_ARM32_DISPATCH "Use the ARM32 assembly interpreter for scalar execution" OFF)
 option(BMSX_BUILD_EGL_TESTS "Build headless EGL renderer conformance tests (requires GLES2 and EGL 1.5)" OFF)
 option(BMSX_DIAGNOSTIC_CPU_SLICES "Measure CPU-run consumption and GC phases in diagnostic builds" OFF)
 option(BMSX_DIAGNOSTIC_GEO "Report overlap work and thread CPU time per libretro run (Linux)" OFF)
@@ -258,13 +258,13 @@ add_library(bmsx_core STATIC
 	common/scratchbuffer.cpp
 
 	machine/devices/audio/output_ring.cpp
-	machine/devices/audio/playback.cpp
 	machine/devices/audio/output.cpp
 	machine/devices/audio/voice_block.cpp
 
 	machine/cpu/cpu.cpp
 	machine/cpu/global_bank.cpp
 	machine/cpu/builtins/primitives.cpp
+	machine/cpu/builtins/scalar.cpp
 	machine/cpu/builtins/table_join.cpp
 	machine/cpu/frames/call_state.cpp
 	machine/cpu/frames/closure.cpp
@@ -287,6 +287,7 @@ add_library(bmsx_core STATIC
 	machine/cpu/values/table.cpp
 	machine/cpu/values/value.cpp
 	machine/execution_address_space.cpp
+	spec/blua32/numeric.cpp
 	spec/blua32/pow.cpp
 	machine/devices/cartridge/card.cpp
 	machine/devices/cartridge/controller.cpp
@@ -340,29 +341,18 @@ add_library(bmsx_core STATIC
 	common/hash.cpp
 )
 
-# The scalar interpreter (CPU::runLoop) is built as ARM, not Thumb-2, code on
-# 32-bit ARM, like LuaJIT's ARM VM (vm_arm.dasc). Each handler then ends in its
-# own dispatch (ldr/uxtb/ldr/mov pc, LuaJIT ins_NEXT) instead of a jump to one
-# shared Thumb dispatch block that sets the interworking bit per instruction;
-# GCC duplicates a computed goto only up to max-goto-duplication-insns.
-# Measured on the SNES Mini (Cortex-A7, Debian gcc-10, five interleaved runs):
-# field_loop -3.2%, actor_update_calls -5.7% wall time.
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
-	# -fno-lto: with LTO (the SNES Mini release core) code is generated at
-	# link time, where GCC 10 does not apply the param (not even on the link
-	# line): the shipped runLoop kept one shared dispatch tail.
-	set_source_files_properties(machine/cpu/interpreter/dispatch.cpp PROPERTIES COMPILE_OPTIONS "-marm;--param=max-goto-duplication-insns=24;-fno-lto")
-	if(BMSX_ARM32_DISPATCH)
-		if(BMSX_DIAGNOSTIC_CPU_SLICES)
-			message(FATAL_ERROR "CPU opcode counters require C++ dispatch; ARM runs bypass those probes")
-		endif()
-		set_property(SOURCE machine/cpu/interpreter/dispatch.cpp APPEND PROPERTY COMPILE_OPTIONS -fomit-frame-pointer)
-		set_property(SOURCE machine/cpu/interpreter/dispatch.cpp APPEND PROPERTY COMPILE_DEFINITIONS BMSX_ARM32_DISPATCH)
+if(BMSX_ARM32_DISPATCH)
+	if(NOT (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND CMAKE_SIZEOF_VOID_P EQUAL 4))
+		message(FATAL_ERROR "BMSX_ARM32_DISPATCH requires GNU C++ for ARM32")
 	endif()
-elseif(BMSX_ARM32_DISPATCH)
-	message(FATAL_ERROR "BMSX_ARM32_DISPATCH requires GNU C++ for ARM32")
+	if(BMSX_DIAGNOSTIC_CPU_SLICES)
+		message(FATAL_ERROR "CPU opcode counters require C++ dispatch; ARM runs bypass those probes")
+	endif()
+	include(cmake/arm32_vm.cmake)
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+	# Replicate computed-goto dispatch tails in the portable interpreter.
+	set_source_files_properties(machine/cpu/interpreter/dispatch.cpp PROPERTIES COMPILE_OPTIONS "-marm;--param=max-goto-duplication-insns=24;-fno-lto")
 endif()
-
 
 # Required for linking static library into shared library.
 set_target_properties(bmsx_core PROPERTIES

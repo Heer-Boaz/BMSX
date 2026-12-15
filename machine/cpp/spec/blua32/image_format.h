@@ -64,8 +64,7 @@ constexpr uint32_t BLUA32_FUNCTION_PROGRAM_ENTRY = 1u << 1u;
 // hash node count, the free-node cursor and the border (`#t`, the length the
 // runtime gives a copy), then the array Values and the hash nodes
 // (table_format). Node positions follow the final String ids. A string key
-// whose value is nil keeps its node. The __newindex absence byte of a copy
-// follows from the nodes.
+// whose value is nil keeps its node.
 constexpr uint32_t BLUA32_TABLE_TEMPLATE_ALIGNMENT = 8u;
 constexpr uint32_t BLUA32_TABLE_TEMPLATE_HEADER_SIZE = 16u;
 constexpr uint32_t BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET = 0u;

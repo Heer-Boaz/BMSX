@@ -1,7 +1,8 @@
-import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
+import { SCALAR_BUILTINS } from '../builtins/scalar';
+import { BuiltinFunctionId, BUILTIN_CYCLES } from '../../../spec/blua32/builtin';
 import {
 	BC_ARITH_FIRST_KV, BC_ARITH_FIRST_VV, BC_COMPARE_EXPECTED, BC_COMPARE_FIRST_KV, BC_COMPARE_FIRST_VK,
-	BC_COMPARE_FIRST_VV, BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST,
+	BC_COMPARE_FIRST_VV, BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_COUNT, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST,
 	BC_STORE_FIRST, BC_OPERATION, Bc,
 } from '../../../spec/blua32/bytecode';
 import {
@@ -9,9 +10,9 @@ import {
 	LUA_FAULT_REASON_GLOBAL_DEFINED, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cop0FieldImplemented, COP0_EXEC,
 } from '../../../spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionC, instructionB, instructionD, instructionJ } from '../../../spec/blua32/instruction_format';
-import { luaShiftLeft, luaShiftRight, NumericOrder } from '../../../spec/blua32/numeric';
+import { NumericOrder } from '../../../spec/blua32/numeric';
 import { OpCode } from '../../../spec/blua32/opcode';
-import { ValueTag, valuePayload, valueFromTag, valueTag, type Value, tableKeyIsGcIdentity } from '../../../spec/blua32/value';
+import { ValueTag, valuePayload, valueFromTag, valueTag, type Value } from '../../../spec/blua32/value';
 import type { CPU, InstructionObserverBinding } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import type { CallFrame } from '../frames/call_state';
@@ -20,26 +21,23 @@ import * as Upvalue from '../frames/upvalue';
 import type { GlobalBank } from '../global_bank';
 import {
 	DispatchOp, arithmeticOperation, type PreparedCode, DISPATCH_CYCLES,
-	preparedWordCycles,
 } from '../image/execution_image';
-import { TableLookupStatus } from '../values/table';
+import { MM_EQUAL, TableLookupStatus } from '../values/table';
 import {
-	valueBuiltinFunction, valueString, isNil, valueInteger, valueIsNumber, compareNumbers, valuesEqual,
-	valueToInteger,
+	valueBuiltinFunction, valueString, valueInteger, valueIsNumber, compareNumbers, valuesEqual,
 } from '../values/value';
-import { wordOperand, valueAdd, valueArithmetic, valueUnaryMath, integerOperand } from '../values/value_arithmetic';
+import { wordOperand, valueArithmetic, valueUnaryMath } from '../values/value_arithmetic';
 import type { ValueSlots } from '../values/value_slots';
 import { executeClosure, executeCall, executeReturn, executeVararg, enterLuaCall, leaveLuaCall } from './calls';
 import { closeJump, registerClosingSlot } from './close';
 import { executeDeferredComparison, executeArithmetic } from './comparison';
 import { executeConcat, executeConcatRange } from './concat';
 import { executeControlWrite } from './control';
-import { refreshWord, stepTableIterator, singleStepOp, publishScalarFrontier } from './dispatch';
+import { refreshWord, stepTableIterator, publishScalarFrontier } from './dispatch';
 import { executeMemoryLoad, executeMemoryStore, executeWordStores } from './memory';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import {
-	executeLength, executeSetList, finishTableRead, loadTableIndex, storeTableIndex, storeTableFieldIndex,
-	allocateTemplateTable,
+	executeLength, executeSetList, finishTableRead, prepareTableCall, storeTableIndex,
 } from './table_ops';
 
 /** Any other iterator is CALL A,3,C on the iterator, state and control (Lua 5.5 OP_TFORCALL). */
@@ -64,7 +62,7 @@ function arithmeticRight(registers: ValueSlots, code: PreparedCode, op: number, 
 
 /** Instructions that can transfer control, stall on the bus or replace
  * the active frame execute with the CPU state published. */
-function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: number, op: number, a: number): void {
+function executeBoundary(cpu: CPU, frame: CallFrame, word: number, op: number, a: number): void {
 	const registers = frame.registers;
 	switch (op) {
 		case DispatchOp.ReservedInstruction:
@@ -74,22 +72,10 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 			registerClosingSlot(cpu, frame, a);
 			return;
 		case Bc.HALT: cpu.haltUntilIrq(); return;
-		case Bc.SETLIST:
-			executeSetList(cpu, frame, a, instructionD(word)); return;
-		case Bc.NEWT:
-			registers.setTable(a, cpu.createTable(instructionB(word), instructionC(word))); return;
-		// vm_arm.dasc BC_TDUP: copy the template that the constant names.
-		case Bc.TDUP: {
-			const ordinal = code.constSlots[2 * instructionD(word)];
-			registers.setTable(a, allocateTemplateTable(cpu, frame.executionImage.tableTemplates[ordinal]));
-			return;
-		}
 		case Bc.CONCAT:
 			executeConcat(cpu, frame, a, instructionB(word), instructionC(word)); return;
 		case Bc.CONCATN:
 			executeConcatRange(cpu, frame, a, instructionB(word), instructionC(word)); return;
-		case Bc.LEN:
-			executeLength(cpu, frame, a, instructionD(word)); return;
 		case Bc.MFC0: {
 			if (cpu.isUserMode()) {
 				cpu.enterSynchronousException(frame, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
@@ -103,13 +89,6 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 		case Bc.MTC0: executeControlWrite(cpu, frame, a, instructionD(word)); return;
 		case Bc.RFE:
 			cpu.returnFromException(frame);
-			return;
-		case Bc.CLOSURE:
-			executeClosure(cpu, frame, a, code.constSlots[2 * instructionD(word)]); return;
-		case Bc.CLOSUREREG:
-			executeClosure(cpu, frame, a, wordOperand(registers.get(instructionD(word)))); return;
-		case Bc.VARARG:
-			executeVararg(cpu, frame, a, instructionD(word));
 			return;
 		case Bc.LDW: case Bc.LDU8: case Bc.LDU16: case Bc.LDU32: case Bc.LDF32: case Bc.LDF64:
 		case Bc.STW: case Bc.STU8: case Bc.STU16: case Bc.STU32: case Bc.STF32: case Bc.STF64: {
@@ -125,11 +104,23 @@ function executeBoundary(cpu: CPU, frame: CallFrame, code: PreparedCode, word: n
 	}
 }
 
+// Only non-faulting register words can run together past a deadline.
+const REGISTER_BLOCK_WORDS = 16;
+function registerOp(op: number): boolean {
+	switch (op) {
+	case Bc.MOV: case Bc.LOADK: case Bc.KSMI: case Bc.KBOOL:
+	case Bc.LOADNIL: case Bc.GETGL: case Bc.GETSGL: case Bc.NOT:
+		return true;
+	default: return false;
+	}
+}
+
 // Run prepared words until a grant ends or an operation needs the published
 // CPU state. A debugger step uses the same handlers and issues one guest word.
 export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firstPc: number, singleStep: boolean,
 	globals: GlobalBank, systemGlobals: GlobalBank, observer: InstructionObserverBinding | null): void {
-	const registers = frame.registers, image = frame.executionImage;
+	const registers = frame.registers;
+	let image = frame.executionImage;
 	let words = code.words, base = code.firstPc, k = code.constSlots;
 	let nextPc = firstPc, pc = cpu.lastPc, previousPc = pc;
 	// No register extent is tracked per store (C++ CPU::runLoop rule 7):
@@ -141,7 +132,6 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 			pc = nextPc; nextPc = (pc + INSTRUCTION_BYTES) >>> 0;
 			const index = (pc - base) >>> 2;
 			let word = words[index], op = word & 0xff;
-			if (singleStep) op = singleStepOp(code, index, op);
 			let a = (word >>> 8) & 0xff;
 			cpu.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
 			for (;;) {
@@ -163,6 +153,35 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					const index = wordOperand(registers.get(word >>> 16));
 					if (index >= (image.constSlots.length >>> 1)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					registers.setEncoded(a, image.constSlots[2 * index + 1], image.constSlots[2 * index]);
+					break;
+				}
+				case Bc.SETLIST: case Bc.VARARG:
+				case Bc.NEWT: case Bc.TDUP: case Bc.CLOSURE: case Bc.CLOSUREREG: {
+					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
+					if (op === Bc.NEWT) {
+						registers.setTable(a, cpu.gc.tables.create(instructionB(word), instructionC(word)));
+					} else if (op === Bc.TDUP) {
+						const ordinal = k[2 * instructionD(word)];
+						registers.setTable(a, cpu.gc.tables.duplicate(image.tableTemplates[ordinal]));
+					} else if (op === Bc.SETLIST) {
+						executeSetList(cpu, frame, a, instructionD(word));
+					} else if (op === Bc.VARARG) {
+						executeVararg(cpu, frame, a, instructionD(word));
+					} else {
+						const address = op === Bc.CLOSURE ? k[2 * instructionD(word)] : wordOperand(registers.get(instructionD(word)));
+						if (!executeClosure(cpu, frame, a, address)) return;
+					}
+					if (cpu.gc.finalMarkPending()) return;
+					break;
+				}
+				case Bc.LEN: {
+					const source = instructionD(word);
+					if (registers.getTag(source) === ValueTag.String) {
+						registers.setInteger(a, cpu.stringPool.byteLength(registers.getStringId(source)));
+						break;
+					}
+					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
+					if (executeLength(cpu, frame, a, source)) return;
 					break;
 				}
 				case Bc.KSMI: registers.setInteger(a, word >> 16); break;
@@ -249,50 +268,28 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					executeArithmetic(cpu, frame, operation, a, operand, operand); return;
 				}
 				case Bc.NOT: registers.setBoolean(a, !registers.isTruthy(word >>> 16)); break;
-				case Bc.GETI: case Bc.GETT: {
-					const base = registers.get(word >>> 24), c = (word >>> 16) & 0xff;
-					const key = op === Bc.GETI ? valueInteger(c) : registers.get(c);
-					const integer = op === Bc.GETI ? c : valueToInteger(key);
-					if (integer !== null && valueTag(base) === ValueTag.Table && cpu.gc.tables.loadIntegerArrayKey(valuePayload(base), integer, registers, a)) {
-						break;
+				case Bc.GETI: case Bc.GETT: case Bc.GETFIELD: case Bc.SELF: {
+					const b = word >>> 24, c = instructionC(word), base = registers.get(b);
+					const key = op === Bc.GETI ? valueInteger(c) : op === Bc.GETT ? registers.get(c) : valueString(k[2 * c]);
+					if (op === Bc.SELF) registers.copySlot(a + 1, b);
+					const tables = cpu.gc.tables, result = tables.lookup;
+					tables.resolveIndex(base, key, result);
+					if (result.status === TableLookupStatus.Resolved) {
+						registers.set(a, result.value); break;
 					}
-					if (op === Bc.GETT && (valueTag(key) === ValueTag.String || tableKeyIsGcIdentity(valueTag(key)))) {
-						const tables = cpu.gc.tables;
-						if (valueTag(base) === ValueTag.Table) {
-							const record = valuePayload(base);
-							const own = valueTag(key) === ValueTag.String ? tables.getStringKey(record, valuePayload(key)) : tables.getHash(record, key);
-							if (!isNil(own) || !tables.metatableAddress(record)) {
-								registers.set(a, own); break;
-							}
-						}
-						const result = tables.lookup;
-						tables.finishIndex(base, key, result);
-						if (result.status === TableLookupStatus.Resolved) {
-							registers.set(a, result.value); break;
-						}
-						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						finishTableRead(cpu, frame, a, key, result);
-					} else {
-						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						loadTableIndex(cpu, frame, a, base, key);
-					}
+					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
+					finishTableRead(cpu, frame, a, key, result);
 					return;
 				}
-				case Bc.SETI: case Bc.SETIK: case Bc.SETT: case Bc.SETTK: {
-					const b = word >>> 24, c = (word >>> 16) & 0xff, base = registers.get(a);
-					const value = op === Bc.SETIK || op === Bc.SETTK ? constantValue(code, c) : registers.get(c);
-					const indexed = op === Bc.SETI || op === Bc.SETIK;
-					const key = indexed ? valueInteger(b) : registers.get(b);
-					const integer = indexed ? b : valueToInteger(key);
-					if (integer !== null && valueTag(base) === ValueTag.Table
-						&& cpu.gc.tables.storeIntegerArrayKey(valuePayload(base), integer, valueTag(value), valuePayload(value))) break;
-					if (!indexed && tableKeyIsGcIdentity(valueTag(key)) && valueTag(base) === ValueTag.Table
-						&& cpu.gc.tables.tryAssignIdentity(valuePayload(base), key, value)) break;
+				case Bc.SETI: case Bc.SETIK: case Bc.SETT: case Bc.SETTK: case Bc.SETFIELD: case Bc.SETFIELDK: {
+					const b = word >>> 24, c = instructionC(word), base = registers.get(a);
+					const key = op === Bc.SETI || op === Bc.SETIK ? valueInteger(b)
+						: op === Bc.SETT || op === Bc.SETTK ? registers.get(b) : valueString(k[2 * b]);
+					const value = op === Bc.SETIK || op === Bc.SETTK || op === Bc.SETFIELDK ? constantValue(code, c) : registers.get(c);
 					const tables = cpu.gc.tables;
-					if (valueTag(key) === ValueTag.String && valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), valuePayload(key), value, tables.lookup)) break;
+					if (valueTag(base) === ValueTag.Table && tables.tryAssign(valuePayload(base), key, value, tables.lookup)) break;
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-					if (valueTag(key) === ValueTag.String) storeTableFieldIndex(cpu, frame, base, valuePayload(key), value, tables.lookup.slot);
-					else storeTableIndex(cpu, frame, base, key, value);
+					storeTableIndex(cpu, frame, base, key, value, tables.lookup.slot);
 					return;
 				}
 				case Bc.ITERN: case Bc.CALL: case Bc.RET: {
@@ -303,6 +300,22 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 						// A belongs to the current (possibly extended) window, not the backing stack.
 						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					}
+					if (op === Bc.CALL && registers.getTag(a) === ValueTag.BuiltinFunction) {
+						const id = registers.getBuiltinFunctionId(a), b = instructionB(word), c = instructionC(word);
+						const scalar = SCALAR_BUILTINS[id];
+						if (scalar) {
+							const first = a + 1, argc = b ? b - 1 : Math.max(frame.top - first, 0);
+							const pad = Math.max(c - 2, 0);
+							if (first + Math.max(argc, pad) <= registers.capacity()) {
+								cpu.instructionBudgetRemaining -= BUILTIN_CYCLES[id];
+								const result = scalar(cpu, registers, first, argc);
+								if (c !== 1) registers.set(a, result);
+								if (!c) frame.top = first;
+								if (pad) registers.clear(pad, first);
+								break;
+							}
+						}
+					}
 					let enteredIndex = 0;
 					if (op === Bc.RET) {
 						if (keep) enteredIndex = leaveLuaCall(cpu, frame, a, instructionD(word));
@@ -310,12 +323,23 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 							publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 							executeReturn(cpu, frame, a, instructionD(word)); return;
 						}
-					} else if (!keep || !enterLuaCall(cpu, frame, a, word, index + 1)) {
-						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						executeCall(cpu, frame, a, instructionB(word), instructionC(word)); return;
+					} else {
+						let b = instructionB(word);
+						if (registers.getTag(a) === ValueTag.Table) {
+							publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
+							b = prepareTableCall(cpu, frame, a, b);
+							keep = keep && !cpu.gc.finalMarkPending();
+						}
+						if (!keep || !enterLuaCall(cpu, frame, a, b, index + 1)) {
+							if (pending) publishScalarFrontier(cpu, frame, pc, nextPc);
+							pending = false;
+							executeCall(cpu, frame, a, b, instructionC(word)); return;
+						}
+						pending = true;
 					}
 					// Keep the issuing CALL/RET in pc until the next word. The
 					// register view already addresses the new window.
+					image = frame.executionImage;
 					code = frame.code!;
 					words = code.words; base = code.firstPc; k = code.constSlots;
 					nextPc = (base + enteredIndex * INSTRUCTION_BYTES) >>> 0;
@@ -332,7 +356,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					if (operation === OpCode.EQ) {
 						ok = valuesEqual(left, right);
 						if (!ok && valueTag(left) === ValueTag.Table && valueTag(right) === ValueTag.Table
-							&& (cpu.gc.tables.metatableAddress(valuePayload(left)) || cpu.gc.tables.metatableAddress(valuePayload(right)))) {
+							&& (cpu.gc.tables.fastMetatable(valuePayload(left), MM_EQUAL) || cpu.gc.tables.fastMetatable(valuePayload(right), MM_EQUAL))) {
 							publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 							executeDeferredComparison(cpu, frame, operation, expected, left, right); return;
 						}
@@ -346,44 +370,19 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 						executeDeferredComparison(cpu, frame, operation, expected, left, right); return;
 					}
-					// Skip the successor unless the result is the expected one.
+					// BC_ISLT / BC_ISEQV: consume a plain JMP A=0 directly.
+					// Scope exits, observation and single-stepping still dispatch.
 					if (ok !== expected) nextPc = (nextPc + INSTRUCTION_BYTES) >>> 0;
+					else if (keep && cpu.instructionBudgetRemaining > 0 && (words[index + 1] & 0xffff) === Bc.JMP) {
+						cpu.instructionBudgetRemaining -= BC_CYCLES[Bc.JMP];
+						pc = nextPc;
+						nextPc = (pc + (1 + instructionJ(words[index + 1])) * INSTRUCTION_BYTES) >>> 0;
+					}
 					break;
 				}
-				case Bc.GETFIELD:
-				case Bc.SELF: {
-					const b = word >>> 24, base = registers.get(b), key = k[2 * ((word >>> 16) & 0xff)];
-					if (op === Bc.SELF) {
-						registers.copySlot(a + 1, b);
-					}
-					const tables = cpu.gc.tables, result = tables.lookup;
-					if (valueTag(base) === ValueTag.Table) {
-						const record = valuePayload(base), own = tables.getStringKey(record, key);
-						if (!isNil(own) || !tables.metatableAddress(record)) {
-							registers.set(a, own); break;
-						}
-					}
-					tables.finishIndex(base, valueString(key), result);
-					if (result.status === TableLookupStatus.Resolved) {
-						registers.set(a, result.value); break;
-					}
-					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-					finishTableRead(cpu, frame, a, valueString(key), result);
-					return;
-				}
-				case Bc.SETFIELD: case Bc.SETFIELDK: {
-					const c = (word >>> 16) & 0xff, base = registers.get(a), key = k[2 * (word >>> 24)];
-					const value = op === Bc.SETFIELDK ? constantValue(code, c) : registers.get(c);
-					const tables = cpu.gc.tables;
-					if (valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), key, value, tables.lookup)) break;
-					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-					storeTableFieldIndex(cpu, frame, base, key, value, tables.lookup.slot);
-					return;
-				}
-
 				case DispatchOp.Refresh:
 					// The word was never prepared or its guest word changed.
-					if (!refreshWord(cpu, image, code, index, !singleStep)) {
+					if (!refreshWord(cpu, image, code, index)) {
 						publishScalarFrontier(cpu, frame, previousPc, pc);
 						pending = false;
 						cpu.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
@@ -391,55 +390,38 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					}
 					// A Refresh word carries no operands: reload them with the prepared word.
 					word = words[index]; op = word & 0xff; a = (word >>> 8) & 0xff;
-					if (singleStep) op = singleStepOp(code, index, op);
 					cpu.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
 					continue;
 				case DispatchOp.Observe:
+				case DispatchOp.ObserveFault: {
+					const guest = code.sourceBytes[code.sourceByteOffset + index * INSTRUCTION_BYTES];
+					op = op === DispatchOp.Observe ? guest
+						: guest < BC_COUNT ? DispatchOp.InvalidImageOperand : DispatchOp.ReservedInstruction;
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 					observer!.observe(image.executionDomainId, pc, registers);
-					op = code.base[index] & 0xff;
 					cpu.instructionBudgetRemaining -= DISPATCH_CYCLES[op];
 					keep = false; continue;
-				case DispatchOp.InvalidImageOperand:
-					cpu.instructionBudgetRemaining -= preparedWordCycles(code, index);
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				case DispatchOp.FusedShlBxor: case DispatchOp.FusedShrBxor: case DispatchOp.FusedAddShl: {
-					const add = op === DispatchOp.FusedAddShl, first = code.base[index] & 0xff;
-					cpu.instructionBudgetRemaining -= BC_CYCLES[first];
-					const left = arithmeticLeft(registers, code, first, word), right = arithmeticRight(registers, code, first, word);
-					if (!valueIsNumber(left) || !valueIsNumber(right)) {
-						// The successor then dispatches on its own.
-						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						executeArithmetic(cpu, frame, arithmeticOperation(first), a, left, right); return;
-					}
-					registers.set(a, add ? valueAdd(left, right) : valueInteger(op === DispatchOp.FusedShlBxor
-						? luaShiftLeft(integerOperand(left), integerOperand(right)) : luaShiftRight(integerOperand(left), integerOperand(right))));
-					// The successor is prepared and executes as part of this dispatch.
-					const second = code.base[index + 1], secondOp = second & 0xff;
-					pc = nextPc; nextPc = (pc + INSTRUCTION_BYTES) >>> 0; pending = true;
-					cpu.instructionBudgetRemaining -= BC_CYCLES[secondOp];
-					const secondLeft = arithmeticLeft(registers, code, secondOp, second);
-					const secondRight = arithmeticRight(registers, code, secondOp, second);
-					const destination = (second >>> 8) & 0xff;
-					if (!valueIsNumber(secondLeft) || !valueIsNumber(secondRight)) {
-						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						executeArithmetic(cpu, frame, arithmeticOperation(secondOp), destination, secondLeft, secondRight); return;
-					}
-					const x = integerOperand(secondLeft), y = integerOperand(secondRight);
-					registers.setInteger(destination, add ? luaShiftLeft(x, y) : x ^ y);
-					break;
 				}
+				case DispatchOp.InvalidImageOperand:
+					cpu.instructionBudgetRemaining -= BC_CYCLES[code.sourceBytes[code.sourceByteOffset + index * INSTRUCTION_BYTES]];
+					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				default:
 					publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-					return executeBoundary(cpu, frame, code, word, op, a);
+					return executeBoundary(cpu, frame, word, op, a);
 				}
 				break;
 			}
-			if (!keep || cpu.instructionBudgetRemaining <= 0) break;
+			if (!keep) break;
+			if (cpu.instructionBudgetRemaining <= 0) {
+				const next = index + 1;
+				if (!registerOp(op) || next % REGISTER_BLOCK_WORDS === 0) break;
+				if ((words[next] & 0xff) === DispatchOp.Refresh && !refreshWord(cpu, image, code, next)) break;
+				if (!registerOp(words[next] & 0xff)) break;
+			}
 		}
 	} catch (error) {
 		if (pending) publishScalarFrontier(cpu, frame, pc, nextPc);
 		throw error;
 	}
-	publishScalarFrontier(cpu, frame, pc, nextPc);
+	if (pending) publishScalarFrontier(cpu, frame, pc, nextPc);
 }

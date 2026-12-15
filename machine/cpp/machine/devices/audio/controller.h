@@ -2,6 +2,7 @@
 
 #include "machine/devices/audio/output.h"
 #include "machine/scheduler/budget.h"
+#include "spec/audio/apu.h"
 
 namespace bmsx {
 
@@ -56,7 +57,7 @@ private:
 	DeviceScheduler& scheduler;
 	AudioControllerState state;
 	i64 lastCycle = 0;
-	i64 cpuHz = 44100;
+	i64 cpuHz = APU_SAMPLE_RATE_HZ;
 	bool held = false;
 	BudgetAccrual budget;
 #if defined(BMSX_DIAGNOSTIC_APU)

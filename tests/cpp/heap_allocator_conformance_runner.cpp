@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
 					input >> n;
 					if (op == 'A') b.address = heap.allocate(n, true);
 					else if (op == 'G') b.address = heap.resizeBacking(b.address, n);
-					else heap.shrinkBacking(b.address, n);
+					else heap.shrinkInPlace(b.address, n);
 					b.bytes = n;
 					if ((b.address & 7) || b.address < heap.floorAddress()
 						|| b.address + n > RAM_BASE + heap.managementOffset()) return 1;

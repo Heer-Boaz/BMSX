@@ -238,7 +238,6 @@ export function renderPreviewSectionWindow(section: AssetPreviewSection, startCo
 
 export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetModalViewContext): Promise<AssetModalView> {
 	const imgmeta = selected.imgmeta!;
-	const audiometa = selected.audiometa!;
 	const metadataLines: string[] = [];
 	const previewFixedLines: string[] = [];
 	const previewSections: AssetPreviewSection[] = [];
@@ -267,7 +266,13 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 			for (const [key, value] of Object.entries(selected.texturemeta)) metadataLines.push(`${key}: ${JSON.stringify(value)}`);
 			break;
 		}
-		case 'audio':
+		case 'audio': {
+			if (selected.scoremeta) {
+				metadataLines.push('Audio type: Score');
+				for (const [key, value] of Object.entries(selected.scoremeta)) metadataLines.push(`${key}: ${JSON.stringify(value)}`);
+				break;
+			}
+			const audiometa = selected.audiometa!;
 			if (audiometa.audiotype === 'music') {
 				metadataLines.push('Audio type: Music');
 				metadataLines.push(audiometa.loop !== undefined && audiometa.loop !== null ? `Loop position: ${audiometa.loop}` : 'Loop: Nein');
@@ -288,6 +293,7 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 				preview = asciiWaveBraille(pcm, 16, modalWidth, modalHeight, decoded.channels);
 			}
 			break;
+		}
 		case 'code':
 			if (selected.resid === BLUA32_IMAGE_ID) {
 				const { image, symbols, sourceTextByPath, missingSourcePaths } = loadBlua32ImageFromAssets(ctx.rombin, ctx.index, ctx.imageBase);

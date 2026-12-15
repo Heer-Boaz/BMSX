@@ -8,13 +8,11 @@
 
 namespace bmsx {
 
-PreparedCode& CPU::prepareRomCode(Blua32ExecutionImage& image, u32 version) {
-	auto& directory = image.romFunctions;
-	auto& prepared = directory.prepared[version];
-	const auto& v = directory.versions[version];
-	prepared = PreparedCode::create(directory.tableAddress + version * BLUA32_FUNCTION_RECORD_SIZE, v.entry,
-		image.constPool.slots() + v.entry.constantBase, 0u, static_cast<i32>(version), directory.text + (v.entry.codeAddress - directory.textAddress));
-	return *prepared;
+PreparedCode& CPU::romCode(Blua32ExecutionImage& image, u32 address) {
+	auto& rom = image.romFunctions;
+	auto& code = rom.prototypes[(address - rom.tableAddress) / BLUA32_FUNCTION_RECORD_SIZE];
+	if (!code.words) code.prepare(image.constPool.slots() + code.entry.constantBase);
+	return code;
 }
 
 // Prepared code of a latched RAM function. Its words stay writable: the
@@ -35,7 +33,8 @@ PreparedCode& CPU::ramCode(Blua32ExecutionImage& image, u32 functionAddress, con
 		constants = pool.values(size).data() + entry.constantBase;
 	}
 	const u32 offset = entry.codeAddress - RAM_BASE;
-	list.push_back(PreparedCode::create(functionAddress, entry, constants, poolCell, -1, m_memory.ramData() + offset));
+	list.push_back(std::make_unique<RamCode>(binding));
+	list.back()->prepare(constants);
 	m_memory.ramWriteWatches().armCodeRange(offset, entry.codeByteCount);
 	return *list.back();
 }
@@ -62,19 +61,18 @@ void CPU::refreshCodeWords(PreparedCode& code, u32 first, u32 end) {
 }
 
 void CPU::refreshAllCode(Blua32ExecutionImage& image) {
-	for (auto& code : image.romFunctions.prepared) if (code) refreshCodeWords(*code, 0u, code->length());
+	for (auto& code : image.romFunctions.prototypes) if (code.words) refreshCodeWords(code, 0u, code.length());
 	for (auto& [address, list] : image.ramCode) for (auto& code : list) refreshCodeWords(*code, 0u, code->length());
 }
 
-// RAM bytes [address, end) changed: prepare overlapping RAM code again, and a fused predecessor.
+// RAM bytes [address, end) changed: prepare overlapping RAM code again.
 void CPU::invalidateRamCode(u32 address, u32 end) {
 	for (const auto& image : m_executionImagesByDomain) {
 		if (!image) continue;
 		for (auto& [record, list] : image->ramCode) for (auto& code : list) {
-			if (code->firstPc >= end || code->endPc <= address) continue;
-			const u32 changed = (std::max(address, code->firstPc) - code->firstPc) / INSTRUCTION_BYTES;
-			const u32 first = changed == 0u ? 0u : changed - 1u;
-			const u32 last = (std::min(end, code->endPc) - code->firstPc + INSTRUCTION_BYTES - 1u) / INSTRUCTION_BYTES;
+			if (code->entry.codeAddress >= end || code->endPc() <= address) continue;
+			const u32 first = (std::max(address, code->entry.codeAddress) - code->entry.codeAddress) / INSTRUCTION_BYTES;
+			const u32 last = (std::min(end, code->endPc()) - code->entry.codeAddress + INSTRUCTION_BYTES - 1u) / INSTRUCTION_BYTES;
 			refreshCodeWords(*code, first, last);
 		}
 	}

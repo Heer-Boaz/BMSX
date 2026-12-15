@@ -110,16 +110,36 @@ export class AemEditorController {
 			input.workingCopy.pushEditOperations([createStructuredInsertionEdit(input.source, format, identity.property!.node as StructuredCollection, value, name)]);
 			projectAemSource(input);
 		};
+		const pickChannel = (accept: (name: string) => void): void => {
+			const channels = input.document!.get('channels');
+			if (!isMap(channels) || !channels.items.length) {
+				showEditorWarningBanner('Add a channel to this map first.');
+				return;
+			}
+			quickInput.pick('AUDIO CHANNEL', 'Channel in this map', (_origin, lifetime) => {
+				lifetime.add({ dispose: input.workingCopy.onDidChangeContent(() => quickInput.hide()) });
+				return new TextQuickPickProvider(channels.items.map(pair => ({ label: String(pair.key), description: '', detail: '' })));
+			}, channel => accept(channel.label));
+		};
+		if (property.path.length === 1 && property.path[0] === 'channels') {
+			quickInput.input('NEW AUDIO CHANNEL', 'Channel name', '', async name => {
+				if (collection.has(name)) throw new Error(`Channel '${name}' already exists.`);
+				return name;
+			}, name => insert('{"max_playbacks":1}', name), lifetime => {
+				lifetime.add({ dispose: input.workingCopy.onDidChangeContent(() => quickInput.hide()) });
+			});
+			return;
+		}
 		if (property.path.length === 1 && property.path[0] === 'events') {
 			quickInput.input('NEW AUDIO EVENT', 'Event name', 'game.effect', async name => {
 				if (isCurrent() && (identity.property!.node as StructuredCollection).has(name)) throw new Error(`Event '${name}' already exists.`);
 				return name;
 			}, name => {
 				if (!isCurrent()) return;
-				quickInput.pick('EVENT AUDIO', 'Real cartridge audio asset', (_origin, lifetime) => {
+				pickChannel(channel => quickInput.pick('EVENT AUDIO', 'Real cartridge audio asset', (_origin, lifetime) => {
 					lifetime.add({ dispose: input.workingCopy.onDidChangeContent(() => quickInput.hide()) });
 					return new TextQuickPickProvider(this.audioIds(input).map(id => ({ label: id, description: '', detail: '' })));
-				}, audio => insert(JSON.stringify({ channel: 'sfx', rules: [{ go: { audio: { $asset: 'audio:' + audio.label } } }] }), name));
+				}, audio => insert(JSON.stringify({ channel, rules: [{ go: { audio: { $asset: 'audio:' + audio.label } } }] }), name)));
 			}, lifetime => {
 				lifetime.add({ dispose: input.workingCopy.onDidChangeContent(() => quickInput.hide()) });
 			});
@@ -154,6 +174,10 @@ export class AemEditorController {
 			return new TextQuickPickProvider(choices);
 		}, item => {
 			if (!isCurrent()) return;
+			if (item.name === 'channel') {
+				pickChannel(name => insert(JSON.stringify(name), item.name));
+				return;
+			}
 			if (item.name === 'audio') {
 				quickInput.pick('ACTION AUDIO', 'Real cartridge audio asset', (_origin, lifetime) => {
 					lifetime.add({ dispose: input.workingCopy.onDidChangeContent(() => quickInput.hide()) });

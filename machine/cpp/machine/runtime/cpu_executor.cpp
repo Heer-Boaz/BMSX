@@ -75,7 +75,7 @@ CpuExecutionResult CpuExecutionState::runWithBudget(Runtime& runtime, FrameState
 	auto& cpu = runtime.machine.cpu;
 	bool running = true;
 	while (running) {
-		switch (runSlice(runtime, frameState, MAX_CPU_SLICE_CYCLES)) {
+		switch (runSlice(runtime, frameState, false)) {
 			case CpuSliceResult::Advanced:
 				continue;
 			case CpuSliceResult::InstructionYielded:
@@ -109,7 +109,7 @@ CpuExecutionResult CpuExecutionState::runWithBudget(Runtime& runtime, FrameState
 }
 
 InstructionStepResult CpuExecutionState::runInstruction(Runtime& runtime, FrameState& frameState) {
-	const CpuSliceResult result = runSlice(runtime, frameState, 1);
+	const CpuSliceResult result = runSlice(runtime, frameState, true);
 	switch (result) {
 		case CpuSliceResult::Advanced:
 			return InstructionStepResult::Advanced;
@@ -129,7 +129,7 @@ InstructionStepResult CpuExecutionState::runInstruction(Runtime& runtime, FrameS
 CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 	Runtime& runtime,
 	FrameState& frameState,
-	int maximumCpuCycles
+	bool singleStep
 ) {
 	auto& machine = runtime.machine;
 	auto& scheduler = machine.scheduler;
@@ -159,6 +159,7 @@ CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 			tickCompleted = advanceRuntimeTime(runtime, waitCycles);
 			continue;
 		}
+		const int maximumCpuCycles = singleStep ? 1 : MAX_CPU_SLICE_CYCLES;
 		int sliceBudget = static_cast<int>(frameState.cycleBudgetRemaining > maximumCpuCycles
 			? maximumCpuCycles
 			: frameState.cycleBudgetRemaining);
@@ -175,7 +176,7 @@ CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 			}
 		}
 		const bool resumingStore = cpu.hasPendingMemoryOperation();
-		const RunResult result = scheduler.runCpuSlice(sliceBudget);
+		const RunResult result = scheduler.runCpuSlice(sliceBudget, singleStep);
 		const int consumed = sliceBudget - cpu.instructionBudgetRemaining;
 		if (consumed > 0) {
 			// Device timers publish this frame's remainder at the VBlank edge.

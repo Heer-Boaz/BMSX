@@ -10,15 +10,21 @@ should not become the cart-facing hardware contract.
 The TypeScript implementation builds a JavaScript machine runtime plus browser
 and Node hosts. The C++ implementation mirrors the machine structure and supplies C++ machine and host artifacts.
 
-The experimental [ARM32 interpreter](machine/cpp/machine/cpu/interpreter/arm32.inl)
+The [ARM32 interpreter](machine/cpp/machine/cpu/interpreter/arm32/vm_arm.dasc)
 adapts the register layout, dispatch and [handlers](machine/cpp/machine/cpu/interpreter/arm32/) from
 [LuaJIT's ARM VM](third_party/luajit/src/vm_arm.dasc), copyright © 2005–2026
 Mike Pall ([MIT license](third_party/luajit/COPYRIGHT)). BMSX uses its own
 instruction tariffs, guest addresses and frame links. Ordinary Lua calls,
-returns, numeric operations and table probes share one assembly loop.
-C++ owns runtime calls, allocation, GC barriers, MMIO and debugging.
-This is interpreter code, not a JIT. Enable with `-DBMSX_ARM32_DISPATCH=ON`
-in an ARM32 GCC Release build; the default is the portable C++ interpreter.
+returns, numeric operations, table probes and the backward table barrier
+share one assembly loop. C++ owns allocation, forward marking, watched
+metadata writes, MMIO and debugging. All interpreters can finish a block
+of up to 16 simple register instructions across a device deadline, charging
+every word. A debugger step still issues one instruction.
+The build uses LuaJIT’s minilua, DynASM and an adapted [buildvm](machine/cpp/machine/cpu/interpreter/arm32/buildvm.c)
+to assemble the interpreter ahead of time in ARM state (A32). No runtime
+code generation is involved. The SNES Mini Release core uses it
+by default. Other builds use the portable C++ interpreter unless configured
+with `-DBMSX_ARM32_DISPATCH=ON` on ARM32 GCC.
 
 The technical manuals specify the console. See `docs/architecture.md` only for
 internal software ownership, dependencies and host/tooling boundaries.

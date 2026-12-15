@@ -33,6 +33,22 @@
 - If a prerequisite is missing, stop and report it; do not build around it.
   Tests follow the target contract: rewrite or remove tests of the old one.
 
+## Architectural reflection
+
+- Existing code is evidence of behavior, not a design template.
+- Before modifying a subsystem, consider how it would be designed
+  from scratch using the current architecture and available facilities.
+- Identify responsibilities already provided by the framework,
+  including implicit reimplementations under domain-specific names.
+- Prefer eliminating responsibilities over reorganizing them.
+- Do not introduce conditional infrastructure, specialized execution
+  paths or resource optimizations without a demonstrated need.
+- After implementation, review the resulting subsystem as a whole,
+  including inherited complexity outside the immediate diff.
+- Explicitly challenge your own solution: what can be removed,
+  simplified or expressed more directly?
+- Passing tests establish behavioral correctness, not design quality.
+
 ## LuaJIT as an implementation reference
 
 Before designing or changing tables, allocation, GC, the interpreter or the

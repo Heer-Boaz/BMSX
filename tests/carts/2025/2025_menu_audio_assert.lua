@@ -1,14 +1,12 @@
 local rom<const> = require('bmsx/assets')
 local registry<const> = require('cartlib/registry')
-local channels<const> = require('cartlib/aem/program')
-local ui<const> = channels.ui
-local sfx<const> = channels.sfx
-local apu<const> = require('cartlib/apu')
-local sources<const>: *word = apu.route_sources
+local ui<const>, sfx<const> = 'ui', 'sfx'
+local aem<const> = require('cartlib/aem')
 local active<const>: *word = 0x08000154
 
 local playing<const> = function(channel, address)
-	return (*active & (1 << (channel * 2))) ~= 0 and sources[channel] == address
+	local play<const> = aem.current(channel, address)
+	return play and (*active & play.mask) ~= 0
 end
 
 return {
@@ -21,11 +19,11 @@ return {
 	tests = {
 		edition = function(t)
 			t:press('ArrowUp', 2)
-			assert((*active & (1 << (ui * 2))) == 0)
+			assert(not playing(ui))
 			t:press('ArrowDown', 2)
-			assert(playing(ui, rom.audio_menu_move_addr))
+			assert(playing(ui, rom.audio_menu_move))
 			t:press('KeyX', 2)
-			assert(playing(ui, rom.audio_menu_confirm_addr))
+			assert(playing(ui, rom.audio_menu_confirm))
 		end,
 		conversation = function(t)
 			local d<const> = registry:get('p3.director')
@@ -34,12 +32,12 @@ return {
 			t:wait_until('options', function() return d.text_choice.highlighted_line_index == 0 end, 180)
 			t:wait_ticks(4)
 			t:press('ArrowDown', 2)
-			assert(playing(ui, rom.audio_menu_move_addr))
-			t:wait_until('quiet', function() return (*active & (1 << (ui * 2))) == 0 end, 40)
+			assert(playing(ui, rom.audio_menu_move))
+			t:wait_until('quiet', function() return not playing(ui) end, 40)
 			t:press('ArrowDown', 2)
-			assert((*active & (1 << (ui * 2))) == 0)
+			assert(not playing(ui))
 			t:press('KeyX', 2)
-			assert(playing(ui, rom.audio_menu_confirm_addr))
+			assert(playing(ui, rom.audio_menu_confirm))
 		end,
 		reply = function(t)
 			local d<const> = registry:get('p3.director')
@@ -48,9 +46,9 @@ return {
 			t:wait_until('options', function() return d.text_choice.highlighted_line_index == 0 end, 180)
 			t:wait_ticks(4)
 			t:press('KeyX', 2)
-			t:wait_until('gain', function() return playing(ui, rom.audio_stat_ping_addr) end, 180)
-			t:wait_until('pause', function() return not playing(ui, rom.audio_stat_ping_addr) end, 15)
-			t:wait_until('loss', function() return playing(ui, rom.audio_stat_ping_addr) end, 15)
+			t:wait_until('gain', function() return playing(ui, rom.audio_stat_ping) end, 180)
+			t:wait_until('pause', function() return not playing(ui, rom.audio_stat_ping) end, 15)
+			t:wait_until('loss', function() return playing(ui, rom.audio_stat_ping) end, 15)
 			assert(d.session.stats.rust == 1 and d.session.stats.planning == -1)
 		end,
 		cancel_return = function(t)
@@ -63,10 +61,10 @@ return {
 			for _, key in ipairs({ 'KeyC', 'KeyX' }) do
 				t:press('KeyX', 2)
 				t:wait_until('question', function() return d.text_choice.highlighted_line_index == 0 end, 20)
-				assert(playing(ui, rom.audio_menu_confirm_addr))
+				assert(playing(ui, rom.audio_menu_confirm))
 				t:wait_ticks(4)
 				t:press(key, 2)
-				assert(playing(ui, rom.audio_menu_cancel_addr))
+				assert(playing(ui, rom.audio_menu_cancel))
 			end
 		end,
 		battle = function(t)
@@ -82,16 +80,16 @@ return {
 				t:wait_ticks(4)
 				if i == 1 then
 					t:press('ArrowDown', 2)
-					assert(playing(ui, rom.audio_menu_move_addr))
+					assert(playing(ui, rom.audio_menu_move))
 				end
 				t:press('KeyX', 2)
 				if i > #rounds then
-					assert(playing(ui, rom.audio_all_out_confirm_addr))
+					assert(playing(ui, rom.audio_all_out_confirm))
 				else
-					assert(playing(ui, rom.audio_combat_confirm_addr))
+					assert(playing(ui, rom.audio_combat_confirm))
 					local hit<const> = rounds[i].options[i == 1 and 2 or 1].outcome == 'hit'
-					local strike<const> = hit and rom.audio_monster_hit_addr or rom.audio_combat_miss_addr
-					local counter<const> = hit and rom.audio_combat_miss_addr or rom.audio_maya_hit_addr
+					local strike<const> = hit and rom.audio_monster_hit or rom.audio_combat_miss
+					local counter<const> = hit and rom.audio_combat_miss or rom.audio_maya_hit
 					t:wait_until('strike', function() return playing(sfx, strike) end, 20)
 					t:wait_until('counter', function() return playing(sfx, counter) end, 60)
 				end

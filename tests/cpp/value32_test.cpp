@@ -18,11 +18,11 @@ void storageAndFrames() {
 	ValueSlots slots(17);
 	slots.set(0, valueInteger(-1)); slots.set(1, valueFloatBits(0xffa12345));
 	const BuiltinArgsView args(slots.view().subspan(0, 3));
-	require(args[0] == valueInteger(-1) && isNil(args[3]), "builtin arguments read compact planes and supply missing nil");
-	require(args.tailFrom(1)[0] == valueFloatBits(0xffa12345) && args.tailFrom(4).empty(), "builtin tails retain word/tag ownership");
+	require(args[0] == valueInteger(-1) && isNil(args[3]), "builtin arguments read slots and supply missing nil");
+	require(args[1] == valueFloatBits(0xffa12345), "builtin arguments preserve raw float bits");
 	const Value transported[] = {valueInteger(7), valueBool(true)};
 	const BuiltinArgsView external(transported, 2);
-	require(valueTag(external.tailFrom(1)[0]) == ValueTag::True, "temporary transport arguments do not become persistent slots");
+	require(valueTag(external[1]) == ValueTag::True, "temporary transport arguments do not become persistent slots");
 	auto borrowed = slots.view().subspan(1, 5);
 	require(borrowed.get(0) == valueFloatBits(0xffa12345), "borrowed raw NaN bits");
 	borrowed.copyFrom(slots.view(), 1, 0, 3);

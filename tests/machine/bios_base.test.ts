@@ -42,11 +42,46 @@ return count, sum, names.x, names.f, names.b, (pcall(pairs))`, [5, 30, 'x', floa
 local seen = '' for key, value in pairs(proxy) do seen = seen .. key .. value end return seen`, ['1only']],
 	['next walks a table and rejects a key that is not in it', `local t = { 'a' }
 local key, value = next(t)
+local mixed = { 1, x = 2, y = 3 }
+local k, total = nil, 0
+repeat
+	local v, pad
+	k, v, pad = next(mixed, k)
+	assert(pad == nil)
+	if k then
+		total = total + v
+		rawset(mixed, k, nil)
+	end
+until not k
+assert(total == 6 and select('#', next(mixed)) == 1)
 return key, value, next(t, key), next({}), (pcall(next, t, 'absent'))`, [1, 'a', null, null, false]],
 	['rawget, rawset and rawequal ignore metamethods', `local mt = { __index = function() return 'meta' end, __newindex = function() end, __eq = function() return true end }
 local a, b = setmetatable({}, mt), setmetatable({}, mt)
-rawset(a, 'k', 1)
+rawset(a, 'k', 5)
+assert(rawset(a, 'k', nil) == a and rawget(a, 'k') == nil)
+assert(rawset(a, 'k', 1) == a)
+assert(rawequal(1, 1.0) and not rawequal(16777217, 16777216.0))
 return a.missing, rawget(a, 'missing'), rawget(a, 'k'), a == b, rawequal(a, b), rawset(a, 'j', 2) == a, (pcall(rawset, 1, 1, 1))`, ['meta', null, 1, true, false, true, false]],
+	['shared metatables see methods added after a miss and revived after deletion', `local mt, other = {}, {}
+local a, b = setmetatable({ 1, 2, 3 }, mt), setmetatable({}, mt)
+a[3] = nil
+for i = 1, 2 do
+	assert(a.missing == nil and a[3] == nil and #a == 2 and other ~= a)
+	a[3] = 4
+	assert(a[3] == 4)
+	a[3] = nil
+	mt.__index = { missing = i }
+	assert(b.missing == i)
+	rawset(mt, '__newindex', other)
+	a[3] = i
+	assert(other[3] == i and a[3] == nil)
+	mt.__len = function() return 7 end
+	assert(#b == 7 and rawlen(a) == 2)
+	mt.__eq = function() return true end
+	assert(other == b)
+	mt.__eq, mt.__len, mt.__newindex, mt.__index = nil, nil, nil, nil
+end
+return other[3]`, [2]],
 	['rawlen ignores __len', `local t = setmetatable({ 1, 2 }, { __len = function() return 9 end })
 return rawlen(t), rawlen('abc'), #t, (pcall(rawlen, 1)), (pcall(rawlen))`, [2, 3, 9, false, false]],
 	['setmetatable and getmetatable', `local mt = {}
@@ -54,7 +89,11 @@ local t = setmetatable({}, mt)
 local locked = setmetatable({}, { __metatable = 'locked' })
 return getmetatable(t) == mt, getmetatable(setmetatable(t, nil)), getmetatable(locked), (pcall(setmetatable, locked, {})), (pcall(setmetatable, {}, 1)), getmetatable(1)`,
 		[true, null, 'locked', false, false, null]],
-	['select', `return select('#'), select('#', nil, nil), select(2, 'a', 'b', 'c'), select(-1, 'a', 'b'), (pcall(select, 0)), (pcall(select, -3, 'a'))`, [0, 2, 'b', 'b', false, false]],
+	['select', `local a, b, c = select(-2, 'a', 'b', 'c')
+local ok, x, y = pcall(select, '2', 'a', nil, 'c')
+return select('#'), select('#count', nil, nil), select(2, 'a', 'b', 'c'), a, b, c, ok, x, y,
+    (pcall(select, 0)), (pcall(select, -3, 'a')), select('#', select(10, 1)), select(1, 4, nil, 6)`,
+		[0, 2, 'b', 'b', 'c', null, true, null, 'c', false, false, 0, 4, null, 6]],
 	['select counts only expanded arguments and respects shadowing', `local function counts(first, ...)
 		local n, extra = select('#', ...)
 		return n, extra, select('#', (...)), ...

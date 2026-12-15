@@ -55,6 +55,7 @@ public:
 	size_t capacity() const;
 
 private:
+	bool needsAssist(size_t nextBytes, size_t limit, size_t reservation) const;
 	u32 reserveRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField, u32 charged, u32 secondBytes, u32 secondField);
 	void accountAllocation(u32 bytes);
 	static constexpr size_t MIN_COLLECTION_BYTES = 1024 * 1024;

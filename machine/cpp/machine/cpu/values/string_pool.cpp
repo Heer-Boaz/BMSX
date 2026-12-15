@@ -211,7 +211,7 @@ size_t StringPool::shrinkStep(u32 oldCount, size_t allowance) {
 		++work;
 	}
 	if (ready == half && work < allowance) {
-		m_arena.shrinkBacking(base, 4u * half);
+		m_arena.shrinkInPlace(base, 4u * half);
 		writeMetadata(CAPACITY, half);
 		writeMetadata(REHASH_READY, 0u);
 		writeMetadata(SWEEP, 0u);
@@ -222,16 +222,11 @@ size_t StringPool::shrinkStep(u32 oldCount, size_t allowance) {
 }
 
 StringId StringPool::intern(std::string_view value) {
-	const u32 hash = fnv1a32(value);
-	if (const auto match = lookup(hash, value)) return retain(match);
-	return insert(value, hash);
+	return internBytes(*this, value.data(), value.size(), 0);
 }
 
 StringId StringPool::internSlice(StringId id, size_t offset, size_t count) {
-	const auto bytes = readBytes(id, offset, count);
-	const u32 hash = fnv1a32(bytes);
-	if (const auto match = lookup(hash, bytes)) return retain(match);
-	return insert(bytes, hash, id);
+	return internBytes(*this, readBytes(id, offset, count).data(), count, id);
 }
 
 StringId StringPool::internBuffer(u32 record, u32 length, u32 capacity, Value owner) {
@@ -244,7 +239,7 @@ StringId StringPool::internBuffer(u32 record, u32 length, u32 capacity, Value ow
 	prepareInsert(owner);
 	const u32 size = BLUA32_STRING_RECORD_HEADER_SIZE + length;
 	if (size != capacity) {
-		m_arena.shrinkBacking(record, size);
+		m_arena.shrinkInPlace(record, size);
 		m_heap.resizeRecordCharge(capacity, size);
 	}
 	return publish(record, hash, length);
@@ -273,20 +268,23 @@ void StringPool::prepareInsert(Value root) {
 	}
 }
 
-StringId StringPool::insert(std::string_view bytes, u32 hash, StringId source) {
-	if (source) mark(source);
+// lj_str_new. A slice roots the original record across allocation.
+StringId StringPool::internBytes(StringPool& pool, const char* data, size_t length, StringId source) {
+	const std::string_view bytes(data, length);
+	const u32 hash = fnv1a32(bytes);
+	if (const auto match = pool.lookup(hash, bytes)) return pool.retain(match);
+	if (source) pool.mark(source);
 	const Value root = source ? valueString(source) : valueNil();
-	prepareInsert(root);
+	pool.prepareInsert(root);
 	// An unrepresentable length requests the full bank and fails fixed admission.
-	const u32 size = static_cast<u32>(std::min(bytes.size(), size_t(MAIN_RAM_SIZE)));
-	const u32 id = m_heap.allocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + size, false, 0, 0, root);
+	const u32 size = static_cast<u32>(std::min(length, size_t(MAIN_RAM_SIZE)));
+	const u32 id = pool.m_heap.allocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + size, false, 0, 0, root);
 	if (size != 0) {
 		const u32 offset = id - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE;
-		u8* const target = m_memory.ramData() + offset;
-		std::memcpy(target, bytes.data(), size);
-		m_memory.invalidateRamWrite(offset, size);
+		std::memcpy(pool.m_memory.ramData() + offset, data, size);
+		pool.m_memory.invalidateRamWrite(offset, size);
 	}
-	return publish(id, hash, size);
+	return pool.publish(id, hash, size);
 }
 
 StringId StringPool::publish(u32 id, u32 hash, u32 size) {

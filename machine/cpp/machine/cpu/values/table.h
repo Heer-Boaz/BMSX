@@ -31,9 +31,12 @@ class TableRecord {
 public:
 	TableRecord(GcHeap& heap, u32 address) : m_heap(&heap), m_memory(&heap.memory), m_address(address) {}
 	static constexpr u32 HEADER_BYTES = 32;
+	static constexpr u32 MAX_COLOSIZE = 16;
+	static u32 create(GcHeap& heap, u32 array, u32 hash);
+	static u32 duplicate(GcHeap& heap, const TableTemplate& source);
 	static constexpr u32 hashStorageBytes(size_t count) { return static_cast<u32>(count * HASH_NODE_BYTES); }
 	static u32 storageBytes(size_t arraySize, size_t hashSize);
-	void initialize(size_t arrayCapacity, size_t hashCapacity);
+	void initializeFromTemplate(const TableTemplate& source);
 	TableRecord copyOwn() const;
 	void freeRecord();
 	u32 address() const { return m_address; }
@@ -44,24 +47,17 @@ public:
 	i32 hashFree() const { return static_cast<i32>(readHeader(TableHeader::Free)); }
 
 	Value get(const Value& key) const;
-	void set(const Value& key, const Value& value);
+	void set(const Value& key, const Value& value, i32 slot = TABLE_HASH_UNPROBED);
 	Value getHash(const Value& canonicalKey) const;
-	bool tryAssignIdentity(Value key, Value value);
 	// lj_tab_newkey. The caller proved absence, resolved __newindex and will
 	// store into the returned slot without an intervening guest call or GC step.
-	static Value* newKey(GcHeap* heap, u32 address, const Value* key);
+	static Value* newKey(GcHeap* heap, u32 address, Value key);
 	int findNodeIndex(const Value& key) const;
-	u32 newIndexMetatable() const;
-	static constexpr i32 HASH_STORE_DECLINED = -2;
-	// Return whether the raw array read completed without looking up __index.
-	bool getIntegerArrayKey(int key, Value& value) const {
-		const u32 slot = arraySlot(key), capacity = arrayCapacity();
-		if (slot >= capacity) return false;
-		const Value own = values(capacity)[slot];
-		if (isNil(own) && readHeader(TableHeader::Metatable) != 0) return false;
-		value = own;
-		return true;
+	static u32 fastMetatable(const u8* ram, u32 record, u8 bit) {
+		const u32 meta = metatableAddress(ram, record);
+		return meta && (ram[(meta & RAM_RECORD_WORD_MASK) + TABLE_NOMM_OFFSET] & bit) ? 0u : meta;
 	}
+	u32 fastMetatable(u8 bit) const { return fastMetatable(m_memory->ramData(), m_address, bit); }
 	bool setIntegerArrayKey(int key, const Value& value) {
 		const u32 slot = arraySlot(key);
 		if (slot >= arrayCapacity()) {
@@ -70,14 +66,7 @@ public:
 		setArraySlot(slot, value);
 		return true;
 	}
-	bool tryAssignIntegerArrayKey(int key, const Value& value) {
-		const u32 slot = arraySlot(key);
-		if (slot >= arrayCapacity() || (valueTag(values()[slot]) == ValueTag::Nil && newIndexMetatable() != 0u)) return false;
-		setArraySlot(slot, value);
-		return true;
-	}
-	// lj_tab_dup: the new table takes a template's parts and absence byte.
-	void initializeFromTemplate(const TableTemplate& source);
+	// lj_tab_dup: copy both parts with no cached metamethods.
 	Value getInteger(int index) const;
 	std::span<Value> values(u32 capacity) const {
 		return {reinterpret_cast<Value*>(m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK)), capacity};
@@ -94,21 +83,29 @@ public:
 		const int i = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (count - 1));
 		return i < 0 ? nullptr : reinterpret_cast<const u8*>(&body.nodes[i]);
 	}
-	// The scalar store owns a synchronous probe (vm_arm.dasc BC_TSETS). A found
-	// key takes the value; one whose value is nil (a removed or template key)
-	// does so unless a metatable can supply __newindex (BC_TSETS label 4). On a
-	// miss its exact current slot goes to this assignment, not to the bytecode.
-	// Removing a key (a nil value) stays on the full path.
-	BMSX_ALWAYS_INLINE bool tryOverwriteString(StringId key, Value value, i32& slot) {
+	// lj_tab_set: only a missing mapping needs __newindex. Keep the
+	// physical node across a runtime handoff, never across a guest call.
+	BMSX_ALWAYS_INLINE bool tryAssign(Value rawKey, Value value, i32& slot) {
+		const Value key = canonicalTableKey(rawKey);
+		if (isNil(key) || valueIsNaN(key)) return false;
+		const u32 index = arraySlot(key);
+		if (index < arrayCapacity()) {
+			if (isNil(values()[index]) && fastMetatable(MM_NEW_INDEX)) return false;
+			setArraySlot(index, value);
+			return true;
+		}
 		const u32 count = hashSlots();
-		if (!count) { slot = -1; return false; }
 		const auto body = hashBody(count);
-		slot = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (count - 1));
-		if (slot < 0 || isNil(value)) return false;
+		slot = count ? body.findNode(key, hashCanonicalTableKey(key) & (count - 1)) : -1;
+		if (slot < 0) return isNil(value) && !fastMetatable(MM_NEW_INDEX);
 		u8* node = reinterpret_cast<u8*>(&body.nodes[slot]);
-		if (node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) overwriteNode(node, value);
-		else if (newIndexMetatable()) return false;
-		else reviveNode(node, key, value);
+		if (node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
+			if (isNil(value)) markHashNodeDead(body.storage, slot);
+			else overwriteNode(node, value);
+		} else {
+			if (fastMetatable(MM_NEW_INDEX)) return false;
+			if (!isNil(value)) reviveNode(node, key, value);
+		}
 		return true;
 	}
 	static Value nodeValue(const u8* node) {
@@ -121,13 +118,22 @@ public:
 	TableStringProbe beginStringProbe(StringId key) const;
 	size_t advanceStringProbe(StringId key, TableStringProbe& probe, size_t limit) const;
 	int setStringKey(StringId key, const Value& value, int slot = TABLE_HASH_UNPROBED);
-	Value metatableField(StringId key) const;
-	static void resolveIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result);
-	static void finishIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result);
-	void resolveAssignment(Value key, TableLookupResult& result) const;
-	void resolveStringAssignment(StringId key, TableLookupResult& result, i32 ownSlot = TABLE_HASH_UNPROBED) const;
+	Value metatableField(StringId key, u8 bit = 0) const;
+	BMSX_ALWAYS_INLINE static void resolveIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result) {
+		if (valueIsTable(receiver)) {
+			const TableRecord table(heap, valuePayload(receiver));
+			const Value own = valueIsString(key) ? table.getStringKey(asStringId(key)) : table.get(key);
+			if (!isNil(own) || !table.fastMetatable(MM_INDEX)) {
+				result = {own, -1, TableLookupStatus::Resolved, table.address()};
+				return;
+			}
+		}
+		finishIndex(heap, receiver, key, result);
+	}
+	static void finishIndex(GcHeap& heap, const Value& initial, const Value& key, TableLookupResult& result) noexcept;
+	void resolveAssignment(Value key, TableLookupResult& result, i32 ownSlot = TABLE_HASH_UNPROBED) const;
 	// Find a sequence border on read (lj_tab_len); stores do not maintain a length.
-	static i32 length(const TableRecord* table) noexcept;
+	static i32 length(GcHeap& heap, u32 address) noexcept;
 	void clear();
 	// Physical array positions followed by hash nodes, including vacant/dead slots.
 	size_t storedSlotCount() const { return arrayCapacity() + hashSlots(); }
@@ -161,21 +167,24 @@ public:
 	void setMetatableAddress(u32 address);
 
 private:
+	static u32 reserve(GcHeap& heap, u32 array, u32 hash, Value source = valueNil());
+	void initialize(size_t arrayCapacity, size_t hashCapacity);
 	static constexpr u32 NO_ARRAY_SLOT = UINT32_MAX;
 	static constexpr u32 arraySlot(i32 key) { return key > 0 ? static_cast<u32>(key) - 1u : NO_ARRAY_SLOT; }
-	static u32 arraySlot(const Value& key);
+	static constexpr u32 arraySlot(Value key) { return valueIsInteger(key) ? arraySlot(asInteger(key)) : NO_ARRAY_SLOT; }
 
 	void setArraySlot(size_t slot, const Value& value);
 
 
 	struct ResizePlan { u32 array, hashEntries; bool pureArrayGrowth; };
 	ResizePlan planRehash(Value key) const;
+	static constexpr int RESIZE_FAILED = -2;
 	int growForNewKey(Value key);
 	int resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value key, u32 previous, u32 requested);
 	void bindHash(size_t hashSize, u32 address);
 	void initializeArray(u32 address, u32 capacity, u32 retained);
 	void initializeHash(u32 address, u32 count);
-	void freeStorage();
+	u32 freeSeparateStorage();
 	u32 readHeader(TableHeader field) const { return m_memory->readRamRecordWord(m_address + static_cast<u32>(field)); }
 	void writeHeader(TableHeader field, u32 word) { m_memory->writeRamRecordWord(m_address + static_cast<u32>(field), word); }
 	template<bool BulkWrite> struct HashStorage {
@@ -218,23 +227,29 @@ private:
 	int setHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
 	int assignHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
 	int assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value);
-	Value* newKey(const HashBody& body, u32 home, Value key);
+	Value* newKeyAtHome(const HashBody& body, u32 home, Value key, Value root);
 	void removeFromHash(const Value& key, int slot);
-	void markHashNodeDead(u32 storage, u32 index, Value key);
+	void markHashNodeDead(u32 storage, u32 index);
+	Value cacheMetamethod(StringId key, u8 bit) const;
+	// Like BC_TSETS, invalidate on a string store. A live overwrite
+	// cannot add a method, so only insertion and revival come here.
+	void invalidateMetamethod(Value key) {
+		const u32 flags = m_address + TABLE_NOMM_OFFSET;
+		if (valueIsString(key) && m_memory->readRamRecordByte(flags))
+			m_memory->writeRamRecordByte(flags, 0u);
+	}
 	Value getCanonical(const Value& key) const;
-	template <typename Lookup>
-	static void resolveAssignmentChain(GcHeap& heap, Value receiver, TableLookupResult& result, i32 slot, Lookup&& lookup);
 	BMSX_ALWAYS_INLINE void overwriteNode(u8* node, Value value) {
 		m_heap->writeTableValue(m_address, value);
 		*reinterpret_cast<Value*>(node) = value;
 		m_memory->recordPrivateValueWrite(node);
 	}
-	// The key becomes a live edge again: barrier both, as tryAssignIdentity does.
-	void reviveNode(u8* node, StringId key, Value value) {
-		m_heap->writeTableEntry(m_address, valueString(key), value);
+	// A revived key becomes a live edge again, even for a scalar value.
+	void reviveNode(u8* node, Value key, Value value) {
+		m_heap->writeTableEntry(m_address, key, value);
 		*reinterpret_cast<Value*>(node) = value;
 		m_memory->recordPrivateValueWrite(node);
-		if (key == NEW_INDEX_KEY) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+		invalidateMetamethod(key);
 	}
 	void copyIntoStorage(u32 address, const void* source, u32 bytes);
 

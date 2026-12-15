@@ -1,39 +1,32 @@
-inline void CPU::executeClosure(CallFrame& frame, int destination, u32 functionAddress) {
-	if (!readFunctionRecordOnBus(*m_activeExecutionImage, functionAddress)) {
-		hardHalt();
-		return;
-	}
-	// A published record without captures is its own value: every evaluation of the
-	// expression gives the same function (Lua 5.5 leaves closure identity open).
-	if (m_functionRecordLatch.romBacked && m_functionRecordLatch.upvalueCount == 0u) {
-		frame.registers.set(destination, valueRomFunction(m_functionRecordLatch.address));
-		return;
-	}
-	const u32 closure = createClosure(frame);
-	if (!closure) return;
-	frame.registers.set(destination, valueClosure(closure));
-}
-
-inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requested) {
+inline bool CPU::executeCall(CallFrame& frame, u32 word, int supplied) {
+	const int a = instructionA(word);
 	const int argCount = supplied < 0 ? std::max(frame.top() - a - 1, 0) : supplied;
-	const auto result = CallResultPlacement::call(a, requested);
 	const Value callee = frame.registers.get(a);
 	if (valueTagIsLuaFunction(valueTag(callee))) {
 		CallFrame* pushed = pushFrame(frame, callee, a + 1, argCount);
 		return pushed != nullptr;
 	}
 	if (valueIsBuiltinFunction(callee)) {
-		// Closures reserve their shared argument window before entry. A
-		// builtin borrows existing Thread slots without that placement.
-		if (!frame.registers.containsRange(a + 1, argCount)
-			&& !frame.thread->stack.containsRange(frame.stackBase() + a + 1, argCount))
-			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		if (runBuiltinFunction(asBuiltinFunctionId(callee), frame, result, {&frame, nullptr, a + 1, argCount}))
-			finishConcatReturns();
+		executeBuiltin(*this, word, asBuiltinFunctionId(callee), argCount);
 		return false;
 	}
-	if (valueIsTable(callee)) return invokeCallableTable(frame, result, callee, {&frame, nullptr, a + 1, argCount}, -1, true);
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+}
+
+// fff_fallback: the fast function has already identified the builtin
+// and its argument extent. It borrows the caller's slots, not a Lua frame.
+void CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) {
+#ifdef BMSX_ARM32_DISPATCH
+	if (cpu.m_armWindow) cpu.fixArmStack();
+#endif
+	auto& frame = *cpu.m_activeThread->currentFrame;
+	const int a = instructionA(word);
+	if (!frame.registers.containsRange(a + 1, argCount)
+		&& !frame.thread->stack.containsRange(frame.stackBase() + a + 1, argCount))
+		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const CallResultPlacement result{a, instructionC(word)};
+	if (cpu.runBuiltinFunction(id, frame, result, {&frame, nullptr, a + 1, argCount}))
+		cpu.finishConcatReturns();
 }
 
 // The interpreter's Lua-to-Lua call and return, as LuaJIT's BC_CALL with
@@ -43,15 +36,14 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 // type bits, copies the results and takes the caller's base from the CALL
 // word's A. None of them calls the runtime or stores L->base: BASE, PC and
 // KBASE live in registers. BC_IFUNCV moves the formals above the arguments;
-// BC_RETV2 follows that distance back to the link. As there, a function of
-// the latched domain whose window fits stays inside the loop, without
+// BC_RETV2 follows that distance back to the link. As there, a function with
+// prepared ROM code whose window fits stays inside the loop, without
 // publishing a frontier, and return null for everything else (the general
 // executeCall/executeReturn, LuaJIT's vmeta_call, vm_growstack and
 // vm_return). Departures, each a BMSX requirement:
 //  - the callee's code is found through its function record (a guest record
 //    cannot hold a host pointer): a RomFunction is its record, a closure names
-//    it; a function of another execution domain or a closure with a latched
-//    RAM prototype leaves the path;
+//    it; a closure with a latched RAM prototype leaves the path;
 //  - a frame slot must not be an open capture (CPU::pushFrame), so the
 //    highest open capture is compared;
 //  - the left frame slot becomes the plain function again: a register holds
@@ -59,20 +51,18 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 
 // Like BC_IFUNCF and BC_IFUNCV, keep fixed arguments in place. The encoded
 // argument count B is also the distance to the variadic window (args + link).
-BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32 resume) {
-	const u32 a = instructionA(word);
+BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume) {
 	Value* const slot = regs.slots() + a;
 	const Value function = *slot;
 	const ValueTag tag = valueTag(function);
 	if (!valueTagIsLuaFunction(tag)) [[unlikely]] return nullptr;
 	const u32 record = functionPrototype(m_memory, tag, valuePayload(function));
-	PreparedCode* const code = m_activeExecutionImage->romFunctions.preparedFor(record);
+	PreparedCode* const code = executionImageForDomain(romFunctionDomain(record))->romFunctions.preparedFor(record);
 	if (!code) [[unlikely]] return nullptr;
 
 	Value* const args = slot + 1;
 	const u32 argumentBase = static_cast<u32>(args - thread.stack.slots());
 	if (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase) [[unlikely]] return nullptr;
-	u32 b = instructionB(word);
 	if (!b) [[unlikely]] b = static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 1));
 	const u32 parameters = code->entry.numParams;
 	const u32 capacity = code->capacity;
@@ -109,7 +99,7 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 	Value* const callerWindow = slot - receiver;
 	const Value caller = frameSlotFunction(callerWindow[-1]);
 	const u32 record = functionPrototype(m_memory, valueTag(caller), valuePayload(caller));
-	PreparedCode* const code = m_activeExecutionImage->romFunctions.preparedFor(record);
+	PreparedCode* const code = executionImageForDomain(romFunctionDomain(record))->romFunctions.preparedFor(record);
 	if (!code) [[unlikely]] return nullptr;
 	resume = frameLinkIndex(link);
 	const u32 call = code->words[resume - 1u];
@@ -180,7 +170,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const int placed = placement.count();
 	if (!frame.registers.containsRange(a, placement.copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	// Only an admitted return may publish the caller position.
-	thread.setPc(code.firstPc + resume * INSTRUCTION_BYTES);
+	thread.setPc(code.entry.codeAddress + resume * INSTRUCTION_BYTES);
 	if (placed > 0) {
 		ValueSpan& registers = static_cast<u32>(result.base + placed) > code.capacity
 			? ensureRegisterCapacity(*caller, result.base + placed - 1) : caller->registers;

@@ -2,7 +2,5 @@
 OP(Refresh)
 OP(ReservedInstruction)
 OP(InvalidImageOperand)
-OP(FusedShlBxor)
-OP(FusedAddShl)
-OP(FusedShrBxor)
 OP(Observe)
+OP(ObserveFault)

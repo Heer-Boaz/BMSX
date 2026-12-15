@@ -217,7 +217,7 @@ void AudioController::synchronize(i64 now) {
 	lastCycle = now;
 	if (held) return;
 	auto& s = state;
-	accrueBudgetUnits(budget, cpuHz, 44100, s.sampleCarry, cycles);
+	accrueBudgetUnits(budget, cpuHz, APU_SAMPLE_RATE_HZ, s.sampleCarry, cycles);
 	s.sampleCarry = budget.carry;
 #if defined(BMSX_DIAGNOSTIC_APU)
 	if (!budget.wholeUnits) {
@@ -227,7 +227,7 @@ void AudioController::synchronize(i64 now) {
 	DiagnosticAudioBlock timer(audioOutput.timing.renderNs);
 #endif
 	for (i64 left = budget.wholeUnits; left > 0;) left -= edge(left);
-	if (!budget.wholeUnits || s.sampleCarry >= 44100) {
+	if (!budget.wholeUnits || s.sampleCarry >= APU_SAMPLE_RATE_HZ) {
 		s.raised = 0;
 		s.newEnd = 0;
 		s.newMark = 0;
@@ -249,7 +249,7 @@ void AudioController::schedule(i64 now) {
 		if (s.ended || s.marked || s.late || s.music.taken || s.live.taken || s.music.purge || s.live.purge) frames = 1;
 		else if ((s.active & ~s.paused) || s.music.count || s.live.count) frames = audioOutput.steadyFrames(s, frames);
 	}
-	const auto deadline = now + cyclesUntilBudgetUnits(cpuHz, 44100, s.sampleCarry, std::max<i64>(1, frames));
+	const auto deadline = now + cyclesUntilBudgetUnits(cpuHz, APU_SAMPLE_RATE_HZ, s.sampleCarry, std::max<i64>(1, frames));
 	scheduler.scheduleDeviceService(DEVICE_SERVICE_APU, deadline);
 }
 

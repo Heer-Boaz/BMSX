@@ -32,16 +32,15 @@ return {
 			assert(result.square_active_mask == 16)
 			assert(result.badp_bytes == 2208)
 			assert(result.badp_frames == 4410)
-			assert(result.badp_active_mask == 4)
+			assert(result.badp_active_mask == 1 << result.events[3].slot)
 			assert(result.service_sequence == 4)
 			for index = 0, 3 do
-				assert(result.events[index].slot == (index == 3 and 2 or index + 2))
+				if index < 3 then assert(result.events[index].slot == index + 2) end
 				assert(result.events[index].sequence == index + 1)
 				if index ~= 0 then assert(result.events[index].time > result.events[index - 1].time) end
 			end
 			assert(result.events[0].tag == result.pcm_address)
 			assert(result.events[1].tag == 0x40000000)
-			assert(result.events[3].tag == 1)
 			assert(result.final_active_mask == 0)
 			assert(result.final_status == 0x182)
 			assert((result.final_irq_flags & 0x125) == 4)

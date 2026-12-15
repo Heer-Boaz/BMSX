@@ -65,7 +65,6 @@ private:
 	std::vector<Value> m_array;
 	std::vector<TableNode> m_nodes;
 	i32 m_free;
-	u32 m_newIndexAbsent = 1u;
 };
 
 struct Blua32TestClosureRelocation {

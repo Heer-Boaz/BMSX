@@ -61,6 +61,7 @@ export function layoutRomAssetPayloads(
 		if (source.document) entry.document = source.document;
 		if (source.imgmeta) entry.imgmeta = source.imgmeta;
 		if (source.texturemeta) entry.texturemeta = source.texturemeta;
+		if (source.scoremeta) entry.scoremeta = source.scoremeta;
 		if (source.audiometa) entry.audiometa = source.audiometa;
 		entries.push(entry);
 

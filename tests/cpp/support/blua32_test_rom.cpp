@@ -386,13 +386,12 @@ void LinkedTableTemplate::set(Value rawKey, Value value) {
 void LinkedTableTemplate::finish() {
 	for (TableNode& node : m_nodes) {
 		if (node.value == TEMPLATE_NIL_MARKER) node.value = valueNil();
-		else if (!isNil(node.value) && node.key == valueString(NEW_INDEX_KEY)) m_newIndexAbsent = 0u;
 	}
 }
 
 TableTemplate LinkedTableTemplate::view() const {
 	return {m_array.data(), m_nodes.data(), static_cast<u32>(m_array.size()), static_cast<u32>(m_nodes.size()),
-		m_free, static_cast<u8>(m_newIndexAbsent)};
+		m_free};
 }
 
 u32 LinkedTableTemplate::byteCount() const {

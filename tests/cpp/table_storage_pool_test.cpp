@@ -266,16 +266,20 @@ int main() {
 		require(memory.readRamRecordWord(bodyAddress + 2 * sizeof(Value) + VALUE_LOW_WORD_BYTE_OFFSET) == 99u, "array payload lives in guest RAM");
 		memory.writeRamRecordWord(bodyAddress + 2 * sizeof(Value) + VALUE_LOW_WORD_BYTE_OFFSET, 11u);
 		require(first.getInteger(3) == valueInteger(11), "table reads consume the physical bytes");
-		require(arena.occupiedBytes() == physicalBefore + firstHeader + arena.allocationBytes(bodyAddress) + arena.allocationBytes(first.hashAddress()),
-			"the header and body are separate physical allocations");
+		require(bodyAddress == first.address() + TableRecord::HEADER_BYTES
+			&& arena.occupiedBytes() == physicalBefore + firstHeader + arena.allocationBytes(first.hashAddress()),
+			"the table and its small array share one allocation");
 		first.setStringKey(key, valueBool(false));
 		first.clear();
 		require(cpu.luaHeap().usedBytes() == before.first + 32,
 			"cleared tables retain only the table header charge");
-		require(arena.occupiedBytes() == physicalBefore + firstHeader, "clearing retires the first body");
+		const u32 clearedHeader = arena.allocationBytes(first.address() - GC_OBJECT_PREFIX);
+		require(arena.occupiedBytes() == physicalBefore + clearedHeader && clearedHeader < firstHeader
+			&& arena.issuedObjectStart(first.address() - GC_OBJECT_PREFIX - RAM_BASE),
+			"clearing retires the inline slots without losing object identity");
 		auto second = cpu.createTable(2, 4);
 		const u32 secondHeader = arena.allocationBytes(second.address() - GC_OBJECT_PREFIX);
-		require(second.trackedHeapBytes() == secondHeader + arena.allocationBytes(second.hashAddress()) + arena.allocationBytes(second.arrayAddress()),
+		require(second.trackedHeapBytes() == secondHeader + arena.allocationBytes(second.hashAddress()),
 			"physical accounting uses the newly owned chunks");
 		for (int index = 1; index <= 2; ++index)
 			require(isNil(second.getInteger(index)), "new array slots are initialized to nil");
@@ -285,11 +289,15 @@ int main() {
 		for (int index = 1; index <= 300; ++index)
 			require(second.getInteger(index) == valueInteger(index), "repeated backing growth preserves entries");
 		require(second.getStringKey(key) == valueInteger(73), "mixed array/hash growth preserves the hash entry");
+		require(second.arrayAddress() != second.address() + TableRecord::HEADER_BYTES
+			&& arena.issuedObjectStart(second.address() - GC_OBJECT_PREFIX - RAM_BASE)
+			&& second.trackedHeapBytes() == clearedHeader + arena.allocationBytes(second.hashAddress()) + arena.allocationBytes(second.arrayAddress()),
+			"growth separates only the array and keeps its owner");
 		second.clear();
 		first.clear();
 		require(cpu.luaHeap().usedBytes() == before.first + 64,
 			"empty tables keep only their canonical headers, and release both bodies");
-		require(arena.occupiedBytes() == physicalBefore + firstHeader + secondHeader, "only the two physical headers remain");
+		require(arena.occupiedBytes() == physicalBefore + 2 * clearedHeader, "only the two physical headers remain");
 		require(cpu.luaHeap().collectionTarget() == before.second,
 			"recycling does not reschedule guest collection");
 		std::cout << "Table guest storage tests passed\n";

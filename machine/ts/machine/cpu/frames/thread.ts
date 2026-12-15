@@ -219,7 +219,7 @@ export class Thread {
 
 	/** A closing JMP has work when the thread holds a protected record or a capture is open at
 	 * or above the closed level. The open list runs from the highest slot down, so its head
-	 * decides alone (C++ emitOpenCaptureAtOrAbove). */
+	 * decides alone (ARM check_open). */
 	public hasScopeExitWork(firstSlot: number): boolean {
 		if (this.protectedDepth !== 0) return true;
 		const head = this.read(ThreadField.OpenHead);

@@ -5,7 +5,6 @@ local filter_words<const> = require('cartlib/apu/filter')
 local emit_matcher<const> = require('cartlib/event_matcher').emit
 local emit<const> = lua_compiler.function_builder
 local op<const> = require('cartlib/aem/program')
-local route_slot<const> = { sfx = op.sfx, music = op.music_a, ui = op.ui }
 local emitter_state_metatable<const> = { __mode = 'k' }
 local unmodulated<const> = {}
 
@@ -42,7 +41,7 @@ local compile_play<const> = function(action)
 	return play
 end
 
-local compile_transition<const> = function(spec)
+local compile_transition<const> = function(spec, channel)
 	local sync<const> = spec.sync
 	local cue<const> = type(sync) == 'table' and sync
 	local target<const>: *rom_audio = cue and cue.return_to or spec.audio
@@ -50,36 +49,37 @@ local compile_transition<const> = function(spec)
 		kind = op.music_transition,
 		target_source = target,
 		target_priority = target.priority,
-		start_sample = spec.start_at_loop_start and target.loop_start or 0,
+		loop_start = spec.start_at_loop_start,
 		fade_samples = apu.ms_to_samples(spec.fade_ms or 0),
 		crossfade_samples = apu.ms_to_samples(spec.crossfade_ms or 0),
 		wait_for_current = sync == 'loop',
 		start_fresh = spec.start_fresh,
 	}
+	if compiled.crossfade_samples > 0 then channel.overlap = true end
+	if compiled.wait_for_current then channel.watch = true end
 	if cue then
 		local stinger<const>: *rom_audio = cue.stinger
 		compiled.stinger_source = stinger
 		compiled.stinger_priority = stinger.priority
-		compiled.stinger_slot = route_slot[stinger.category]
 	end
 	return compiled
 end
 
 local compile_action
-compile_action = function(action, slot)
+compile_action = function(action, channel, channels)
 	if action.audio then return compile_play(action) end
-	if action.music_transition then return compile_transition(action.music_transition) end
+	if action.music_transition then return compile_transition(action.music_transition, channel) end
 	local stop<const> = action.stop
 	if stop then
 		return { kind = op.stop, fade_samples = apu.ms_to_samples(stop.fade_ms or 0),
-			route = stop.channel and route_slot[stop.channel] or slot }
+			channel = stop.channel and channels[stop.channel] or channel }
 	end
-	if action.pause_music ~= nil then return { kind = op.pause_music } end
-	if action.resume_music ~= nil then return { kind = op.resume_music } end
+	if action.pause then return { kind = op.pause, channel = channels[action.pause.channel] } end
+	if action.resume then return { kind = op.resume, channel = channels[action.resume.channel] } end
 	local sequence<const> = action.sequence
 	if sequence then
 		local actions<const> = table.create(#sequence)
-		for i = 1, #sequence do actions[i] = compile_action(sequence[i], slot) end
+		for i = 1, #sequence do actions[i] = compile_action(sequence[i], channel, channels) end
 		return { kind = op.sequence, actions = actions }
 	end
 	local pool<const> = action.one_of
@@ -98,7 +98,7 @@ compile_action = function(action, slot)
 		local weight<const> = weighted and choice.weight or 1
 		if weight > 0 then
 			count = count + 1
-			actions[count] = compile_action(choice, slot)
+			actions[count] = compile_action(choice, channel, channels)
 			if weighted then
 				weights[count] = weight
 				total = total + weight
@@ -119,16 +119,15 @@ end
 -- A selector is one closed expression: (when and action) or ... or default.
 -- Keep the actions as literal captures. A rule without a condition terminates
 -- the chain, so a plain play never needs generated code or a predicate call.
-local compile_event<const> = function(maps, index, name, spec)
-	local entry<const> = { slot = route_slot[spec.channel], queued = spec.policy == 'queue', on_finished = spec.on_finished }
+local compile_event<const> = function(maps, index, name, spec, channels)
+	local entry<const> = { channel = channels[spec.channel], queued = spec.policy == 'queue', on_finished = spec.on_finished }
 	local selector
 	local matches = 0
 	while spec do
-		local slot<const> = route_slot[spec.channel]
 		local rules<const> = spec.rules
 		for i = 1, #rules do
 			local rule<const> = rules[i]
-			local action<const> = compile_action(rule.go, slot)
+			local action<const> = compile_action(rule.go, entry.channel, channels)
 			if not rule.when then
 				if not selector then
 					entry.action = action
@@ -160,12 +159,17 @@ local compile_event<const> = function(maps, index, name, spec)
 end
 
 return function(maps)
-	local events<const> = {}
-	if not maps then return events end
-	for index = #maps, 1, -1 do
-		for name, spec in pairs(maps[index].events) do
-			if not events[name] then events[name] = compile_event(maps, index, name, spec) end
+	local events<const>, channels<const> = {}, {}
+	if not maps then return events, channels end
+	for index = 1, #maps do
+		for name, policy in pairs(maps[index].channels) do
+			channels[name] = {limit = policy.max_playbacks, gain = policy.gain or 4096}
 		end
 	end
-	return events
+	for index = #maps, 1, -1 do
+		for name, spec in pairs(maps[index].events) do
+			if not events[name] then events[name] = compile_event(maps, index, name, spec, channels) end
+		end
+	end
+	return events, channels
 end

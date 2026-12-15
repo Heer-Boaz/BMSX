@@ -7,7 +7,6 @@
 #include "machine/cpu/values/value.h"
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/image_format.h"
-#include "spec/blua32/machine_strings.h"
 #include "spec/blua32/static_table.h"
 #include "spec/bmsx/memory_map.h"
 
@@ -66,12 +65,8 @@ public:
 	// The record as a TDUP template, for a copy (table.copy): views, no copy.
 	TableTemplate tableTemplate(u32 record) const {
 		const Parts p = parts(record);
-		u8 newIndexAbsent = 1;
-		for (u32 node = 0; node < p.hashSize; ++node) {
-			if (!isNil(p.nodes[node].value) && p.nodes[node].key == valueString(NEW_INDEX_KEY)) { newIndexAbsent = 0; break; }
-		}
 		return {p.array, p.nodes, p.arraySize, p.hashSize,
-			static_cast<i32>(readLE32(header(record) + BLUA32_TABLE_TEMPLATE_FREE_OFFSET)), newIndexAbsent};
+			static_cast<i32>(readLE32(header(record) + BLUA32_TABLE_TEMPLATE_FREE_OFFSET))};
 	}
 
 private:

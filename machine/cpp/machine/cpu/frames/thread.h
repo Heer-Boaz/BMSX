@@ -39,8 +39,9 @@ struct Thread {
 		currentFrame = frame;
 		publishFrame(top, frame->stackBase());
 	}
+	static void closeOpenPrefix(GcHeap& heap, u32 address, u32 head, u32 level);
 	void closeUpvalues(u32 firstSlot) {
-		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(head, firstSlot);
+		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(heap, address, head, stack.slotAddress() + firstSlot * sizeof(Value));
 	}
 	// Close the captures of every frame above the one with this base (0: of all frames).
 	void closeUpvaluesAbove(u32 base);
@@ -129,6 +130,7 @@ struct Thread {
 	CallFrame* protectedCaller(u32 index) const;
 	CallResultPlacement protectedResult(u32 index) const;
 	Value protectedValue(u32 index) const;
+	static u32 linkProtectedCall(Thread& thread, Value* slot, u32 word, u32 skip);
 	u32 pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value);
 
 	u32 address;
@@ -178,10 +180,10 @@ private:
 		frame.code = nullptr;
 	}
 	friend struct CallFrame;
+	void writeProtectedCall(u32 index, u32 caller, ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value);
 	u32 protectedCapacity() const;
 	void growStack(size_t valueEnd, Value root);
 	void rebindRegisters();
-	void closeOpenPrefix(u32 head, u32 firstSlot);
 	// Frame entry and exit store the stack top and the running
 	// frame's base as plain stores. All of them lie in the
 	// window recordWindowWrites marks once per history epoch, and none is bus

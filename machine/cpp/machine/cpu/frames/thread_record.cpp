@@ -111,7 +111,7 @@ bool resizeStackBacking(GcHeap& heap, u32 address, u32 capacity) {
 		std::memset(data + previous * sizeof(Value), 0, (capacity - previous) * sizeof(Value));
 		memory.invalidateRamWrite(offset + previous * sizeof(Value), (capacity - previous) * sizeof(Value));
 	}
-	if (capacity < previous) heap.arena.shrinkBacking(old, bytes);
+	if (capacity < previous) heap.arena.shrinkInPlace(old, bytes);
 	// A moved block moves the open cells' slots with it.
 	if (block != old) {
 		for (u32 cell = read(memory, address, ThreadField::OpenHead); cell; cell = memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
@@ -150,7 +150,7 @@ static u32 shrinkProtected(GcHeap& heap, u32 address, u32 block, u32 capacity, u
 	const u32 spare = (block & RAM_RECORD_WORD_MASK) + depth * stride;
 	std::memset(heap.memory.ramData() + spare, 0, bytes - depth * stride);
 	heap.memory.invalidateRamWrite(spare, bytes - depth * stride);
-	heap.arena.shrinkBacking(block, bytes);
+	heap.arena.shrinkInPlace(block, bytes);
 	heap.memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::ProtectedCapacity), next);
 	heap.budget.resizeRecordCharge(capacity * stride, bytes);
 	return bytes;

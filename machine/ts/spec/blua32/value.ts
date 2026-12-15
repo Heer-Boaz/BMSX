@@ -45,9 +45,6 @@ export function canonicalTableKey(value: Value): Value {
 	return value;
 }
 // LuaJIT lj_tab.h:hashgcref on a BLua32 object identity.
-export function tableKeyIsGcIdentity(tag: ValueTag): boolean {
-	return tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread;
-}
 function hashTableIdentity(word: number): number {
 	const hi = (word - 0x04c11db7) | 0;
 	const lo = ((word ^ hi) - ((hi << 14) | (hi >>> 18))) | 0;

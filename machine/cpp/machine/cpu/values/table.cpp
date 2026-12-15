@@ -11,9 +11,40 @@
 
 namespace bmsx {
 
+// lj_tab.c newtab: the array pointer addresses the slots immediately
+// following the header until growth separates them. No layout flag needed.
+u32 TableRecord::reserve(GcHeap& heap, u32 array, u32 hash, Value source) {
+	const u32 bytes = array * sizeof(Value);
+	const bool colocated = array > 0 && array <= MAX_COLOSIZE;
+	const u32 header = HEADER_BYTES + (colocated ? bytes : 0u);
+	const u32 backing = colocated ? 0u : bytes;
+	const u32 field = colocated ? 0u : static_cast<u32>(TableHeader::ArrayStorage);
+	const u32 nodes = hashStorageBytes(hash), nodeField = static_cast<u32>(TableHeader::HashStorage);
+	const u32 address = heap.budget.allocateRecord(header, true, backing, field, source, valueNil(), valueNil(),
+		std::nullopt, nodes, nodeField);
+	if (colocated) heap.memory.writeRamRecordWord(address + static_cast<u32>(TableHeader::ArrayStorage), address + HEADER_BYTES);
+	return address;
+}
+
+// lj_tab_new / lj_tab_dup.
+u32 TableRecord::create(GcHeap& heap, u32 array, u32 hash) {
+	const u32 capacity = tableHashCapacity(hash);
+	const u32 address = reserve(heap, array, capacity);
+	TableRecord(heap, address).initialize(array, capacity);
+	heap.publishObject(address);
+	return address;
+}
+
+u32 TableRecord::duplicate(GcHeap& heap, const TableTemplate& source) {
+	const u32 address = reserve(heap, source.arraySize, source.hashSize);
+	TableRecord(heap, address).initializeFromTemplate(source);
+	heap.publishObject(address);
+	return address;
+}
+
 void TableRecord::initialize(size_t array, size_t hash) {
 	const u32 kind = static_cast<u32>(ValueTag::Table) | (static_cast<u32>(m_heap->white()) << 8u)
-		| (1u << (8u * TABLE_NEW_INDEX_ABSENT_BYTE));
+		| (0xffu << (8u * TABLE_NOMM_OFFSET));
 	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Kind), kind, 0u);
 	writeHeader(TableHeader::Metatable, 0u);
 	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Array), array, hash);
@@ -24,16 +55,12 @@ void TableRecord::initialize(size_t array, size_t hash) {
 
 TableRecord TableRecord::copyOwn() const {
 	const u32 array = arrayCapacity(), hash = hashSlots();
-	const u32 target = m_heap->budget.allocateRecord(HEADER_BYTES, true, sizeof(Value) * array,
-		static_cast<u32>(TableHeader::ArrayStorage), valueTable(m_address), valueNil(), valueNil(), HEADER_BYTES + storageBytes(array, hash),
-		hashStorageBytes(hash), static_cast<u32>(TableHeader::HashStorage));
+	const u32 target = reserve(*m_heap, array, hash, valueTable(m_address));
 	TableRecord copy(*m_heap, target);
 	const u8* ram = m_memory->ramData();
 	copy.copyIntoStorage(copy.arrayAddress(), ram + (arrayAddress() & RAM_RECORD_WORD_MASK), sizeof(Value) * array);
 	copy.copyIntoStorage(copy.hashAddress(), ram + (hashAddress() & RAM_RECORD_WORD_MASK), hashStorageBytes(hash));
-	const u32 absent = m_memory->readRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE);
-	const u32 kind = static_cast<u32>(ValueTag::Table) | (u32{m_heap->white()} << 8u)
-		| (absent << (8u * TABLE_NEW_INDEX_ABSENT_BYTE));
+	const u32 kind = static_cast<u32>(ValueTag::Table) | (u32{m_heap->white()} << 8u);
 	m_memory->writeRamRecordPair(target + static_cast<u32>(TableHeader::Kind), kind, 0u);
 	copy.writeHeader(TableHeader::Metatable, 0u);
 	m_memory->writeRamRecordPair(target + static_cast<u32>(TableHeader::Array), array, hash);
@@ -51,8 +78,7 @@ void TableRecord::copyIntoStorage(u32 address, const void* source, u32 bytes) {
 
 // The parts are image constants and the table is white: no barrier.
 void TableRecord::initializeFromTemplate(const TableTemplate& source) {
-	const u32 kind = static_cast<u32>(ValueTag::Table) | (static_cast<u32>(m_heap->white()) << 8u)
-		| (static_cast<u32>(source.newIndexAbsent) << (8u * TABLE_NEW_INDEX_ABSENT_BYTE));
+	const u32 kind = static_cast<u32>(ValueTag::Table) | (static_cast<u32>(m_heap->white()) << 8u);
 	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Kind), kind, 0u);
 	writeHeader(TableHeader::Metatable, 0u);
 	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Array), source.arraySize, source.hashSize);
@@ -72,7 +98,7 @@ std::span<Value> TableRecord::writableArray(u32 end) {
 		const u32 hash = hashSlots(), previous = storageBytes(capacity, hash), requested = storageBytes(end, hash);
 		const Value owner = valueTable(m_address);
 		auto recovery = m_heap->budget.admit(requested - previous, requested, owner);
-		while (resize(end, hash, hash == 0, valueNil(), previous, requested) == HASH_STORE_DECLINED)
+		while (resize(end, hash, hash == 0, valueNil(), previous, requested) == RESIZE_FAILED)
 			recovery = m_heap->recoverAllocation(recovery, owner);
 	}
 	m_heap->writeBarrier(m_address, GC_RECORD_LINK);
@@ -88,11 +114,6 @@ void TableRecord::setArraySlot(size_t slot, const Value& value) {
 
 u32 TableRecord::storageBytes(size_t arraySize, size_t hashSize) {
 	return static_cast<u32>(sizeof(Value) * arraySize + hashStorageBytes(hashSize));
-}
-
-u32 TableRecord::arraySlot(const Value& key) {
-	i32 integer;
-	return valueToInteger(key, integer) ? arraySlot(integer) : NO_ARRAY_SLOT;
 }
 
 int TableRecord::findNodeIndex(const Value& key) const {
@@ -177,20 +198,26 @@ int TableRecord::growForNewKey(Value key) {
 	const u32 previous = storageBytes(array, hash);
 	const auto plan = planRehash(key);
 	const u32 capacity = tableHashCapacity(plan.hashEntries), requested = storageBytes(plan.array, capacity);
-	if (requested > previous && m_heap->budget.usedBytes() + requested - previous > m_heap->budget.capacity()) return HASH_STORE_DECLINED;
+	if (requested > previous && m_heap->budget.usedBytes() + requested - previous > m_heap->budget.capacity()) return RESIZE_FAILED;
 	return resize(plan.array, capacity, plan.pureArrayGrowth && capacity == hash, key, previous, requested);
 }
 
 int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value key, u32 previous, u32 requested) {
 	const u32 oldArraySize = arrayCapacity(), oldHashSize = hashSlots(), oldStorage = hashAddress();
 	const u32 storage = keepHash ? oldStorage : newHashSize ? m_heap->arena.allocate(hashStorageBytes(newHashSize), true) : 0u;
-	if (newHashSize && !storage) return HASH_STORE_DECLINED;
-	u32 base = arrayAddress();
+	if (newHashSize && !storage) return RESIZE_FAILED;
+	const u32 oldBase = arrayAddress();
+	const bool colocated = oldBase == m_address + HEADER_BYTES;
+	u32 base = oldBase;
 	if (newArraySize > oldArraySize) {
-		base = base ? m_heap->arena.resizeBacking(base, newArraySize * sizeof(Value)) : m_heap->arena.allocate(newArraySize * sizeof(Value), true);
+		base = oldBase && !colocated ? m_heap->arena.resizeBacking(base, newArraySize * sizeof(Value)) : m_heap->arena.allocate(newArraySize * sizeof(Value), true);
 		if (!base) {
 			if (storage && !keepHash) m_heap->arena.free(storage);
-			return HASH_STORE_DECLINED;
+			return RESIZE_FAILED;
+		}
+		if (colocated) {
+			copyIntoStorage(base, m_memory->ramData() + (oldBase & RAM_RECORD_WORD_MASK), oldArraySize * sizeof(Value));
+			m_heap->arena.shrinkInPlace(m_address - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + HEADER_BYTES);
 		}
 	}
 	// Both extents are admitted. No allocation, guest call or grant boundary
@@ -210,10 +237,11 @@ int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value 
 			if (!isNil(oldArray[i])) reinsertMapping(array, body, nextFree, valueInteger(static_cast<i32>(i + 1)), oldArray[i]);
 		}
 		if (newArraySize > oldArraySize) initializeArray(base, newArraySize, oldArraySize);
-		else if (newArraySize) m_heap->arena.shrinkBacking(base, newArraySize * sizeof(Value));
 		else {
-			m_heap->arena.free(base);
-			writeHeader(TableHeader::ArrayStorage, 0u);
+			if (colocated) m_heap->arena.shrinkInPlace(m_address - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + HEADER_BYTES + newArraySize * sizeof(Value));
+			else if (newArraySize) m_heap->arena.shrinkInPlace(base, newArraySize * sizeof(Value));
+			else m_heap->arena.free(base);
+			if (!newArraySize) writeHeader(TableHeader::ArrayStorage, 0u);
 		}
 	}
 	for (size_t i = 0, n = keepHash ? 0 : oldHashSize; i < n; ++i) {
@@ -246,15 +274,19 @@ void TableRecord::initializeHash(u32 address, u32 count) {
 	m_memory->invalidateRamWrite(address & RAM_RECORD_WORD_MASK, hashStorageBytes(count));
 }
 
-void TableRecord::freeStorage() {
-	const u32 storage = hashAddress();
-	if (storage) m_heap->budget.releaseRecord(storage, storageBytes(0, hashSlots()));
-	if (const u32 base = arrayAddress()) m_heap->budget.releaseRecord(base, sizeof(Value) * arrayCapacity());
+u32 TableRecord::freeSeparateStorage() {
+	if (const u32 hash = hashAddress()) m_heap->budget.releaseRecord(hash, hashStorageBytes(hashSlots()));
+	const u32 base = arrayAddress();
+	if (!base) return 0u;
+	const u32 bytes = sizeof(Value) * arrayCapacity();
+	if (base == m_address + HEADER_BYTES) return bytes;
+	m_heap->budget.releaseRecord(base, bytes);
+	return 0u;
 }
 
 void TableRecord::freeRecord() {
-	freeStorage();
-	m_heap->budget.releaseObject(m_address, HEADER_BYTES);
+	const u32 colocated = freeSeparateStorage();
+	m_heap->budget.releaseObject(m_address, HEADER_BYTES + colocated);
 }
 
 namespace {
@@ -356,14 +388,13 @@ void TableRecord::removeFromHash(const Value& key, int slot) {
 	if (existingIndex < 0) return;
 	const auto body = hashBody(hashSlots());
 	if (valueTag(body.nodes[existingIndex].value) != ValueTag::Nil)
-		markHashNodeDead(body.storage, existingIndex, key);
+		markHashNodeDead(body.storage, existingIndex);
 }
 
-void TableRecord::markHashNodeDead(u32 storage, u32 index, Value key) {
+void TableRecord::markHashNodeDead(u32 storage, u32 index) {
 	// Only the value tag retires the mapping. next can still use the key.
 	m_memory->writeRamRecordByte(storage + (index * HASH_NODE_BYTES) + static_cast<u32>(HashNodeField::ValueTag),
 		static_cast<u8>(ValueTag::Nil));
-	if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 1u);
 }
 
 Value TableRecord::get(const Value& rawKey) const {
@@ -386,25 +417,7 @@ Value TableRecord::getHash(const Value& key) const {
 	return index < 0 ? valueNil() : body.nodes[index].value;
 }
 
-bool TableRecord::tryAssignIdentity(Value key, Value value) {
-	const u32 count = hashSlots();
-	if (!count) return isNil(value) && newIndexMetatable() == 0u;
-	const auto body = hashBody(count);
-	const int slot = body.findNode(key, hashCanonicalTableKey(key) & (count - 1u));
-	if (slot < 0) return isNil(value) && newIndexMetatable() == 0u;
-	const u32 n = body.storage + (u32(slot) * HASH_NODE_BYTES);
-	const bool absent = valueTag(body.nodes[slot].value) == ValueTag::Nil;
-	if (absent && newIndexMetatable()) return false;
-	if (!isNil(value)) {
-		if (absent) m_heap->writeTableEntry(m_address, key, value);
-		else m_heap->writeTableValue(m_address, value);
-		m_memory->writeRamRecordWord(n + u32(HashNodeField::ValueWord), valuePayload(value));
-	}
-	m_memory->writeRamRecordByte(n + u32(HashNodeField::ValueTag), static_cast<u8>(valueTag(value)));
-	return true;
-}
-
-void TableRecord::set(const Value& rawKey, const Value& value) {
+void TableRecord::set(const Value& rawKey, const Value& value, i32 slot) {
 	if (isNil(rawKey)) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NIL);
 	if (valueIsNaN(rawKey)) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NAN);
 	const Value key = canonicalTableKey(rawKey);
@@ -413,7 +426,7 @@ void TableRecord::set(const Value& rawKey, const Value& value) {
 		setArraySlot(index, value);
 		return;
 	}
-	setHash(key, value);
+	setHash(key, value, slot);
 }
 
 int TableRecord::setHash(Value key, Value value, int slot) {
@@ -424,19 +437,20 @@ int TableRecord::setHash(Value key, Value value, int slot) {
 	return assignHash(key, value, slot);
 }
 
-Value* TableRecord::newKey(GcHeap* heap, u32 address, const Value* key) {
+Value* TableRecord::newKey(GcHeap* heap, u32 address, Value key) {
 	TableRecord table(*heap, address);
 	const u32 count = table.hashSlots();
-	return table.newKey(table.hashBody(count), hashCanonicalTableKey(*key) & (count - 1u), *key);
+	return table.newKeyAtHome(table.hashBody(count), hashCanonicalTableKey(key) & (count - 1u), key, valueNil());
 }
 
-Value* TableRecord::newKey(const HashBody& body, u32 home, Value key) {
+Value* TableRecord::newKeyAtHome(const HashBody& body, u32 home, Value key, Value root) {
 	int node = body.count ? insertHashWithoutGrowth(body, home, key) : -1;
 	if (node < 0) {
-		node = growForNewKey(key);
-		if (node == HASH_STORE_DECLINED) return nullptr;
+		auto recovery = LuaAllocationRecovery::CurrentOrFresh;
+		while ((node = growForNewKey(key)) == RESIZE_FAILED)
+			recovery = m_heap->recoverAllocation(recovery, valueTable(m_address), key, root);
 	}
-	if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+	invalidateMetamethod(key);
 	// lj_gc_anybarriert. No collection occurs between NEWREF and HSTORE.
 	m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 	return node < 0 ? values(arrayCapacity()).data() + arraySlot(asInteger(key))
@@ -460,20 +474,13 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 	if (nodeIndex >= 0) {
 		u8* node = reinterpret_cast<u8*>(&body.nodes[nodeIndex]);
 		if (node[u32(HashNodeField::ValueTag)] == u8(ValueTag::Nil)) {
-			if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+			invalidateMetamethod(key);
 			m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 		}
 		overwriteNode(node, value);
 		return nodeIndex;
 	}
-	Value* slot = newKey(body, home, key);
-	if (!slot) {
-		auto recovery = LuaAllocationRecovery::CurrentOrFresh;
-		do {
-			recovery = m_heap->recoverAllocation(recovery, valueTable(m_address), key, value);
-			slot = newKey(m_heap, m_address, &key);
-		} while (!slot);
-	}
+	Value* slot = newKeyAtHome(body, home, key, value);
 	*slot = value;
 	m_memory->recordPrivateValueWrite(slot);
 	if (valueIsInteger(key) && valuePayload(key) - 1u < arrayCapacity()) return -1;
@@ -517,35 +524,31 @@ size_t TableRecord::advanceStringProbe(StringId key, TableStringProbe& probe, si
 	return inspected;
 }
 
-Value TableRecord::metatableField(StringId key) const {
-	const u32 address = metatableAddress();
-	return address != 0u ? TableRecord(*m_heap, address).getStringKey(key) : valueNil();
+Value TableRecord::metatableField(StringId key, u8 bit) const {
+	const u32 meta = bit ? fastMetatable(bit) : metatableAddress();
+	if (!meta) return valueNil();
+	const TableRecord table(*m_heap, meta);
+	return bit ? table.cacheMetamethod(key, bit) : table.getStringKey(key);
 }
 
-u32 TableRecord::newIndexMetatable() const {
-	const u32 meta = metatableAddress();
-	return meta != 0u && m_memory->readRamRecordByte(meta + TABLE_NEW_INDEX_ABSENT_BYTE) == 1u ? 0u : meta;
+// lj_meta_cache: a miss is shared by all users of this metatable.
+Value TableRecord::cacheMetamethod(StringId key, u8 bit) const {
+	const Value method = getStringKey(key);
+	if (isNil(method)) {
+		const u32 flags = m_address + TABLE_NOMM_OFFSET;
+		m_memory->writeRamRecordByte(flags, m_memory->readRamRecordByte(flags) | bit);
+	}
+	return method;
 }
 
 // Limit metamethod dispatches, not hash probes. The last forwarded table
 // can still supply an own value (Lua 5.5 luaV_finishget/luaV_finishset).
 static constexpr unsigned maxTagLoop = 2000;
 
-void TableRecord::resolveIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result) {
-	if (valueIsTable(receiver)) {
-		const TableRecord table(heap, valuePayload(receiver));
-		const Value own = valueIsString(key) ? table.getStringKey(asStringId(key)) : table.get(key);
-		if (!isNil(own) || !table.metatableAddress()) {
-			result = {own, -1, TableLookupStatus::Resolved, table.address()};
-			return;
-		}
-	}
-	finishIndex(heap, receiver, key, result);
-}
-
 // The issuing read has already probed its receiver. Only forwarded tables
 // require another raw lookup. A Lua call receives the receiver it was found on.
-void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result) {
+void TableRecord::finishIndex(GcHeap& heap, const Value& initial, const Value& key, TableLookupResult& result) noexcept {
+	Value receiver = initial;
 	const bool string = valueIsString(key);
 	const Value canonical = canonicalTableKey(key);
 	const bool valid = !isNil(canonical) && !valueIsNaN(canonical);
@@ -553,7 +556,7 @@ void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLook
 		const u32 address = valuePayload(receiver);
 		Value method;
 		if (valueIsTable(receiver)) {
-			method = TableRecord(heap, address).metatableField(INDEX_KEY);
+			method = TableRecord(heap, address).metatableField(INDEX_KEY, MM_INDEX);
 			if (isNil(method)) {
 				result = {valueNil(), -1, TableLookupStatus::Resolved, address};
 				return;
@@ -587,8 +590,11 @@ void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLook
 	result = {valueNil(), -1, TableLookupStatus::ChainExhausted};
 }
 
-template <typename Lookup>
-void TableRecord::resolveAssignmentChain(GcHeap& heap, Value receiver, TableLookupResult& result, i32 slot, Lookup&& lookup) {
+void TableRecord::resolveAssignment(Value rawKey, TableLookupResult& result, i32 slot) const {
+	Value receiver = valueTable(m_address);
+	const Value key = canonicalTableKey(rawKey);
+	const bool valid = !isNil(key) && !valueIsNaN(key);
+	const u32 index = arraySlot(key);
 	for (unsigned depth = 0;; ++depth) {
 		if (!valueIsTable(receiver)) {
 			if (valueTag(receiver) == ValueTag::RomTable) throw LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
@@ -596,13 +602,22 @@ void TableRecord::resolveAssignmentChain(GcHeap& heap, Value receiver, TableLook
 			result = {receiver, -1, TableLookupStatus::NonTable}; return;
 		}
 		const u32 address = valuePayload(receiver);
-		const TableRecord table(heap, address);
-		const u32 meta = table.newIndexMetatable();
-		if ((!meta && depth < maxTagLoop) || lookup(table, slot)) {
+		const TableRecord table(*m_heap, address);
+		const u32 meta = table.fastMetatable(MM_NEW_INDEX);
+		if (!meta && depth < maxTagLoop) {
 			result = {valueNil(), slot, TableLookupStatus::Store, address}; return;
 		}
+		if (valid) {
+			bool present;
+			if (index < table.arrayCapacity()) present = !isNil(table.values()[index]);
+			else {
+				if (slot == TABLE_HASH_UNPROBED) slot = table.findNodeIndex(key);
+				present = slot >= 0 && !isNil(table.hashBody(table.hashSlots()).nodes[slot].value);
+			}
+			if (present) { result = {valueNil(), slot, TableLookupStatus::Store, address}; return; }
+		}
 		if (depth == maxTagLoop) break;
-		const Value method = TableRecord(heap, meta).getStringKey(NEW_INDEX_KEY);
+		const Value method = TableRecord(*m_heap, meta).cacheMetamethod(NEW_INDEX_KEY, MM_NEW_INDEX);
 		if (isNil(method)) { result = {valueNil(), slot, TableLookupStatus::Store, address}; return; }
 		if (valueTagIsFunction(valueTag(method))) {
 			result = {method, -1, TableLookupStatus::Invoke, address}; return;
@@ -613,33 +628,15 @@ void TableRecord::resolveAssignmentChain(GcHeap& heap, Value receiver, TableLook
 	result = {valueNil(), -1, TableLookupStatus::ChainExhausted};
 }
 
-void TableRecord::resolveAssignment(Value rawKey, TableLookupResult& result) const {
-	if (valueIsString(rawKey)) { resolveStringAssignment(asStringId(rawKey), result); return; }
-	const Value key = canonicalTableKey(rawKey);
-	const bool miss = isNil(key) || valueIsNaN(key);
-	resolveAssignmentChain(*m_heap, valueTable(m_address), result, TABLE_HASH_UNPROBED, [key, miss](const TableRecord& table, int&) {
-		return !miss && !isNil(table.getCanonical(key));
-	});
-}
-
-void TableRecord::resolveStringAssignment(StringId key, TableLookupResult& result, i32 ownSlot) const {
-	resolveAssignmentChain(*m_heap, valueTable(m_address), result, ownSlot, [key](const TableRecord& table, int& slot) {
-		const u32 count = table.hashSlots();
-		if (count == 0u) { slot = -1; return false; }
-		const auto body = table.hashBody(count);
-		if (slot == TABLE_HASH_UNPROBED) slot = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (count - 1u));
-		return slot >= 0 && valueTag(body.nodes[slot].value) != ValueTag::Nil;
-	});
-}
-
 int TableRecord::setStringKey(StringId key, const Value& value, int slot) {
 	return setHash(valueString(key), value, slot);
 }
 
-i32 TableRecord::length(const TableRecord* table) noexcept {
+i32 TableRecord::length(GcHeap& heap, u32 address) noexcept {
+	const TableRecord table(heap, address);
 	// lj_tab_len / tab_len_slow: array keys here start at 1, so the last
 	// array key is its capacity (not LuaJIT's asize-1).
-	const auto array = table->values();
+	const auto array = table.values();
 	u32 high = array.size(), low = 0;
 	if (high && isNil(array.back())) {
 		while (high - low > 1) {
@@ -648,31 +645,34 @@ i32 TableRecord::length(const TableRecord* table) noexcept {
 		}
 		return low;
 	}
-	if (!table->hashSlots()) return high;
+	if (!table.hashSlots()) return high;
 	low = high++;
-	while (!isNil(table->getInteger(high))) {
+	while (!isNil(table.getInteger(high))) {
 		low = high;
 		if (high > (INT32_MAX - 2u) / 2u) {
 			for (u32 k = 1; k < INT32_MAX; ++k)
-				if (isNil(table->getInteger(k))) return k - 1;
-			return isNil(table->getInteger(INT32_MAX)) ? INT32_MAX - 1 : INT32_MAX;
+				if (isNil(table.getInteger(k))) return k - 1;
+			return isNil(table.getInteger(INT32_MAX)) ? INT32_MAX - 1 : INT32_MAX;
 		}
 		high += high;
 	}
 	while (high - low > 1) {
 		const u32 mid = low + ((high - low) >> 1);
-		if (isNil(table->getInteger(mid))) high = mid; else low = mid;
+		if (isNil(table.getInteger(mid))) high = mid; else low = mid;
 	}
 	return low;
 }
 
 void TableRecord::clear() {
 	m_heap->tableEntriesMoved(m_address);
-	freeStorage();
+	if (const u32 colocated = freeSeparateStorage()) {
+		m_heap->arena.shrinkInPlace(m_address - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + HEADER_BYTES);
+		m_heap->budget.resizeRecordCharge(colocated, 0u);
+	}
 	bindHash(0, 0);
 	writeHeader(TableHeader::Array, 0);
 	writeHeader(TableHeader::ArrayStorage, 0u);
-	m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 1u);
+	m_memory->writeRamRecordByte(m_address + TABLE_NOMM_OFFSET, 0xffu);
 }
 
 bool TableRecord::loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value) {
@@ -705,7 +705,7 @@ void TableRecord::clearWeakEntries(u32 first, u32 end) {
 		const Value value = body.nodes[slot - array].value;
 		if (isNil(value)) continue;
 		const Value key = body.nodes[slot - array].key;
-		if (m_heap->mayClear(key) || m_heap->mayClear(value)) markHashNodeDead(body.storage, slot - array, key);
+		if (m_heap->mayClear(key) || m_heap->mayClear(value)) markHashNodeDead(body.storage, slot - array);
 	}
 }
 
@@ -750,9 +750,9 @@ u32 TableRecord::nextStoredEntry(const HashBody& body, u32 position, Value& key,
 }
 
 size_t TableRecord::trackedHeapBytes() const {
-	const u32 storage = hashAddress();
+	const u32 storage = hashAddress(), array = arrayAddress();
 	return m_heap->arena.allocationBytes(m_address - GC_OBJECT_PREFIX)
-		+ (arrayAddress() ? m_heap->arena.allocationBytes(arrayAddress()) : 0u)
+		+ (array && array != m_address + HEADER_BYTES ? m_heap->arena.allocationBytes(array) : 0u)
 		+ (storage != 0u ? m_heap->arena.allocationBytes(storage) : 0u);
 }
 

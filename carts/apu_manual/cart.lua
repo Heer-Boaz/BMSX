@@ -116,10 +116,17 @@ result.square_active_mask = play(4, apu.sample_ram_base, true)
 fade(4)
 result.completed_phase = 3
 
-local tone<const>: *rom_audio = assets.audio_tone
+local voices<const> = require('cartlib/audio/voices')
+local audio<const>: *rom_audio = assets.audio_tone
+local tone<const>: *rom_sample = audio.sample
 result.badp_frames = tone.frames
 result.badp_bytes = tone.plane_bytes
-apu.play_record(tone, 1, 65536, 2048, 0, 0, 0, 0, 0)
+local play<const> = {
+	mask = 0, voice_priority = audio.priority, rate = 65536, gain = 2048,
+	filter = 0, b01 = 0, b2a1 = 0, a2 = 0, rise = 0,
+}
+voices.sample(play, tone, port[56], false)
+voices.commit(port[56])
 while port[13] == 0 do end
 result.badp_active_mask = port[13]
 while result.service_sequence < 4 do halt_until_irq end

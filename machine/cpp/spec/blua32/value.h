@@ -57,9 +57,6 @@ inline constexpr uint32_t TABLE_HASH_MULTIPLIER = 0x85ebca6bu;
 // LuaJIT lj_tab.h:hashgcref for a 32-bit GC identity, not a host pointer.
 inline constexpr uint32_t TABLE_REF_HASH_BIAS = 0u - 0x04c11db7u;
 inline constexpr int TABLE_REF_ROT1 = 14, TABLE_REF_ROT12 = 19, TABLE_REF_ROT3 = 13;
-inline constexpr bool tableKeyIsGcIdentity(ValueTag tag) {
-	return tag == ValueTag::Table || tag == ValueTag::Closure || tag == ValueTag::Thread;
-}
 inline constexpr uint32_t hashTableIdentity(uint32_t word) {
 	const uint32_t hi = word + TABLE_REF_HASH_BIAS;
 	const uint32_t lo = (word ^ hi) - std::rotl(hi, TABLE_REF_ROT1);

@@ -1,0 +1,455 @@
+|.macro result_reg
+|  subs BUDGET, BUDGET, RC
+|  ldrbgt RB, [PC]
+|  lsl RA, RA, #3
+|  ins_next2
+|  strd CARG1, [BASE, RA]
+|  ins_next3
+|.endmacro
+|.macro result, cost
+|  ins_next1 cost
+|  lsl RA, RA, #3
+|  ins_next2
+|  strd CARG1, [BASE, RA]
+|  ins_next3
+|.endmacro
+|
+|// Chained register words use LuaJIT's unconditional ins_NEXT.
+|// Charge the same tariff, but don't test it until the last word.
+|.macro reg_result, cost, chain
+|.if chain
+|  ldrb RB, [PC]
+|  lsl RA, RA, #3
+|  ldr INS, [PC], #4
+|  sub BUDGET, BUDGET, #cost
+|  strd CARG1, [BASE, RA]
+|  ins_decode
+|.else
+|  result cost
+|.endif
+|.endmacro
+|.macro register_ops, chain, bias
+|=>bias+BC_MOV:
+|  lsl RC, RC, #3
+|  ldrd CARG1, [BASE, RC]
+|  reg_result cost_MOV, chain
+|=>bias+BC_LOADK:
+|  ldr RB, [PROTO, #code_k]
+|  lsl RC, RC, #3
+|  ldrd CARG1, [RB, RC]
+|  reg_result cost_LOADK, chain
+|=>bias+BC_GETGL:
+|  ldr RB, [LREG, #run_globals]
+|  lsl RC, RC, #3
+|  ldrd CARG1, [RB, RC]
+|  reg_result cost_GETGL, chain
+|=>bias+BC_GETSGL:
+|  ldr RB, [LREG, #run_systemGlobals]
+|  lsl RC, RC, #3
+|  ldrd CARG1, [RB, RC]
+|  reg_result cost_GETSGL, chain
+|=>bias+BC_KSMI:
+|  asr CARG1, INS, #16
+|  mov CARG2, #tag_int
+|  reg_result cost_KSMI, chain
+|=>bias+BC_KBOOL:
+|  cmp RC, #0
+|  mov CARG1, #0
+|  moveq CARG2, #tag_false
+|  movne CARG2, #tag_true
+|  reg_result cost_KBOOL, chain
+|=>bias+BC_LOADNIL:
+|  add RB, BASE, RA, lsl #3
+|  mov CARG1, #0
+|  mov CARG2, #0
+|  cmp RC, #0
+|  beq >2
+|1:
+|  subs RC, RC, #1
+|  strd CARG1, [RB], #8
+|  bgt <1
+|2:
+|.if chain
+|  ldrb RB, [PC]
+|  ldr INS, [PC], #4
+|  sub BUDGET, BUDGET, #cost_LOADNIL
+|  ins_decode
+|.else
+|  ins_next cost_LOADNIL
+|.endif
+|
+|=>bias+BC_NOT:
+|  add RB, BASE, RC, lsl #3
+|  ldrb CARG2, [RB, #4]
+|  mov CARG1, #0
+|  cmp CARG2, #tag_false
+|  movls CARG2, #tag_true
+|  movhi CARG2, #tag_false
+|  reg_result cost_NOT, chain
+|
+|.endmacro
+|  register_ops 0, 0
+|  register_ops 1, CHAIN
+|
+|=>BC_LEN:
+|  lsl RC, RC, #3
+|  ldrd CARG1, [BASE, RC]
+|  mov RC, #cost_LEN
+|->length:
+|  cmp CARG2, #tag_string
+|  beq >3
+|  cmp CARG2, #tag_table
+|  beq ->table_length
+|  cmp CARG2, #tag_rom_table
+|  bne ->done
+|  rom_record CARG1, RB
+|  ldr CARG1, [RB, #rom_border]
+|  b >2
+|3:
+|  string_record CARG1, RB
+|  ldr CARG1, [RB, #string_length]
+|2:
+|  mov CARG2, #tag_int
+|  b ->unary_result
+|
+|// vm_arm.dasc BC_LEN_Z: rawlen bypasses __len, then both paths
+|// call the same lj_tab_len equivalent for array and hash borders.
+|->table_length:
+|  mov CARG2, CARG1
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq >4
+|  ldr RB, [LREG, #run_ram]
+|  ubfx CARG3, CARG1, #2, #19
+|  add CARG3, RB, CARG3, lsl #2
+|  check_method CARG3, CARG4, mm_length, ->done
+|4:
+|  ldr CARG1, [LREG, #run_heap]
+|  bl extern tab_len
+|  ldr INS, [PC, #-4]
+|  b <2
+|
+|.macro retag, name, from, to
+|=>BC_..name:
+|  lsl RC, RC, #3
+|  ldrd CARG1, [BASE, RC]
+|  cmp CARG2, #from
+|  bne ->done
+|  mov CARG2, #to
+|  result cost_..name
+|.endmacro
+|  retag MOVIF, tag_int, tag_float
+|  retag MOVFI, tag_float, tag_int
+|
+|.macro global, set, bank
+|=>BC_..set:
+|  lsl RA, RA, #3
+|  ldrd CARG1, [BASE, RA]
+|  cmp CARG2, #tag_float
+|  bhi ->done
+|  ldr RB, [LREG, #bank]
+|  lsl RC, RC, #3
+|  strd CARG1, [RB, RC]
+|  add CARG1, RB, RC
+|  private_write
+|  ins_next cost_..set
+|.endmacro
+|  global SETGL, run_globals
+|  global SETSGL, run_systemGlobals
+|
+|=>BC_LOADKR:
+|// A rodata index names the image pool, not this function's K.
+|  lsl RC, RC, #3
+|  ldrd CARG1, [BASE, RC]
+|  cmp CARG2, #tag_int
+|  bne ->done
+|// A RAM function inherits its image, not its PC's bank.
+|  ldr CARG4, [PROTO, #code_pc]
+|  sub CARG3, CARG4, #ram_base
+|  cmp CARG3, #(cart_base - ram_base)
+|  blo ->done
+|  rom_bank CARG4, RB
+|  ldr CARG3, [RB, #bank_poolSize]
+|  ldr RB, [RB, #bank_pool]
+|  cmp CARG1, CARG3
+|  bhs ->done
+|  lsl RC, CARG1, #3
+|  ldrd CARG1, [RB, RC]
+|  result cost_LOADKR
+|// BC_UGET: an open and a closed capture both point to a Value.
+|.macro upvalue
+|  ldrd CARG1, [BASE, #-8]
+|  ldr RB, [LREG, #run_ram]
+|  uxtb CARG2, CARG2
+|  cmp CARG2, #tag_rom
+|  beq ->done
+|  sub CARG3, CARG1, #closure_count
+|  ubfx CARG3, CARG3, #2, #19
+|  ldr CARG3, [RB, CARG3, lsl #2]
+|  add CARG1, CARG1, RC, lsl #2
+|  add CARG1, CARG1, #closure_words
+|  cmp RC, CARG3
+|  bhs ->done
+|  ubfx CARG1, CARG1, #2, #19
+|  ldr CARG1, [RB, CARG1, lsl #2]
+|  ubfx CARG1, CARG1, #3, #18
+|  add CARG1, RB, CARG1, lsl #3
+|  ldr CARG3, [CARG1, #cell_ref]
+|.endmacro
+|=>BC_GETUP:
+|  upvalue
+|  ldrd CARG1, [RB, CARG3]
+|  result cost_GETUP
+|// BC_USETV. Only a GC edge into a black, closed cell needs
+|// the collector; open cells point directly into the stack.
+|=>BC_SETUP:
+|  upvalue
+|  lsl CARG4, RA, #3
+|  ldrd RA, [BASE, CARG4]
+|  cmp RC, #tag_float
+|  bls >1
+|  ldrb CARG4, [CARG1, #gc_color]
+|  cmp CARG4, #gc_black
+|  bne >1
+|  cmp RC, #tag_builtin
+|  beq >1
+|  cmp RC, #tag_buffer
+|  bhi >1
+|  ldrb CARG4, [CARG1, #cell_flags]
+|  tst CARG4, #cell_open
+|  beq ->done
+|1:
+|  strd RA, [RB, CARG3]
+|  add CARG1, RB, CARG3
+|  private_write
+|  ins_next cost_SETUP
+|
+|// CALL and the corresponding unary opcode enter with the
+|// same operand and destination, but different guest tariffs.
+|.macro unary, name, math
+|=>BC_..name:
+|  lsl RC, RC, #3
+|  ldrd CARG1, [BASE, RC]
+|.if math
+|  mov RC, #cost_..name
+|->math_..name:
+|.endif
+|  cmp CARG2, #tag_int
+|.endmacro
+|
+|  unary BNOT, 0
+|  bne ->done
+|  mvn CARG1, CARG1
+|  result cost_BNOT
+|  unary UNM, 0
+|  rsbeq CARG1, CARG1, #0
+|  beq >1
+|  cmp CARG2, #tag_float
+|  bne ->done
+|  eor CARG1, CARG1, #0x80000000
+|1:
+|  result cost_UNM
+|  unary ABS, 1
+|  bne >1
+|  cmp CARG1, #0
+|  rsblt CARG1, CARG1, #0
+|  b >2
+|1:
+|  cmp CARG2, #tag_float
+|  bne ->done
+|  bic CARG1, CARG1, #0x80000000
+|2:
+|  b ->unary_result
+|
+|// LuaJIT math_round: integers are already the result. For
+|// binary32 use truncation and the sign of the discarded fraction.
+|.macro rounding, name
+|  unary name, 1
+|  beq >2
+|.if HAS_FPU
+|  cmp CARG2, #tag_float
+|  bne ->done
+|  ubfx RB, CARG1, #23, #7
+|  cmp RB, #158
+|  bhs ->done
+|  vmov s0, CARG1
+|  vcvt.s32.f32 s1, s0
+|  vmov CARG1, s1
+|  vcvt.f32.s32 s1, s1
+|  mov CARG2, #tag_int
+|.if "name" == "ROUND"
+|  vsub.f32 s0, s0, s1
+|  vmov CARG3, s0
+|  lsl CARG4, CARG3, #1
+|  cmp CARG4, #0x7e000000
+|  blo >2
+|  cmp CARG3, #0
+|  addpl CARG1, CARG1, #1
+|  submi CARG1, CARG1, #1
+|.else
+|  vcmp.f32 s0, s1
+|  vmrs
+|.if "name" == "FLOOR"
+|  submi CARG1, CARG1, #1
+|.else
+|  addgt CARG1, CARG1, #1
+|.endif
+|.endif
+|.else
+|  b ->done
+|.endif
+|2:
+|  b ->unary_result
+|.endmacro
+|  rounding FLOOR
+|  rounding CEIL
+|  rounding ROUND
+|
+|// ins_arithpre: two complete Values in CARG1:CARG2 and CARG3:CARG4.
+|.macro operands, form
+|.if "form" ~= "VV"
+|  ldr RB, [PROTO, #code_k]
+|.endif
+|  decode_RB8 RC, INS
+|.if "form" == "KV"
+|  ldrd CARG1, [RB, RC]
+|.else
+|  ldrd CARG1, [BASE, RC]
+|.endif
+|  decode_RC8 RC, INS
+|.if "form" == "VK"
+|  ldrd CARG3, [RB, RC]
+|.else
+|  ldrd CARG3, [BASE, RC]
+|.endif
+|.endmacro
+|
+|.macro integers
+|  cmp CARG2, #tag_int
+|  cmpeq CARG4, #tag_int
+|  bne ->done
+|.endmacro
+|
+|.macro shift, forward, reverse
+|  integers
+|// ARM only uses the low byte of a shift count. BLua uses all 32 bits.
+|  cmp CARG3, #0
+|  rsblt CARG3, CARG3, #0
+|  forward..ge CARG1, CARG1, CARG3
+|  reverse..lt CARG1, CARG1, CARG3
+|  cmp CARG3, #32
+|  movhs CARG1, #0
+|.endmacro
+|
+|.macro divide, op, fpcall
+|  cmp CARG2, #tag_int
+|  cmpeq CARG4, #tag_int
+|  bne >5
+|  cmp CARG3, #0
+|  beq ->done
+|.long 0xe71cf210  // sdiv RB, CARG1, CARG3 (ARMv7VE)
+|  mls CARG1, CARG1, RB, CARG3  // DynASM: accumulator, destination, factors.
+|// Adjust truncation toward zero to Lua floor division.
+|  cmp CARG1, #0
+|  teqne CARG1, CARG3
+|.if "op" == "IDIV"
+|  mov CARG1, RB
+|  submi CARG1, CARG1, #1
+|.else
+|  addmi CARG1, CARG1, CARG3
+|.endif
+|  b >8
+|5:
+|.if HAS_FPU
+|// Lua 5.5 modulo uses fmod, not x-floor(x/y)*y. Both division
+|// operations pass the promoted binary32 words to the BLua datapath.
+|  number s0, CARG1, CARG2
+|  number s1, CARG3, CARG4
+|  vmov CARG1, s0
+|  vmov CARG2, s1
+|  bl extern fpcall
+|  mov CARG2, #tag_float
+|.else
+|  b ->done
+|.endif
+|8:
+|.endmacro
+|
+|// ins_arithdn: wrap two integers, otherwise promote to binary32.
+|// DIV always operates on floats, including two integer arguments.
+|.macro number, freg, payload, tag
+|  vmov freg, payload
+|  cmp tag, #tag_float
+|  beq >7
+|  cmp tag, #tag_int
+|  bne ->done
+|  vcvt.f32.s32 freg, freg
+|7:
+|.endmacro
+|.macro numeric, op, fpcall
+|.if "op" ~= "div" and "op" ~= "extern"
+|  cmp CARG2, #tag_int
+|  cmpeq CARG4, #tag_int
+|  op..eq CARG1, CARG1, CARG3
+|  beq >8
+|.endif
+|.if HAS_FPU
+|  number s0, CARG1, CARG2
+|  number s1, CARG3, CARG4
+|.if "op" == "extern"
+|// BC_POW / ins_arithfp: BLua first promotes both operands to
+|// binary32. The shared deterministic power routine takes doubles.
+|  vcvt.f64.f32 d1, s1
+|  vcvt.f64.f32 d0, s0
+|.if not HFABI
+|  vmov CARG1, CARG2, d0
+|  vmov CARG3, CARG4, d1
+|.endif
+|  bl extern fpcall
+|.if not HFABI
+|  vmov d0, CRET1, CRET2
+|.endif
+|  vcvt.f32.f64 s0, d0
+|.else
+|  v..op...f32 s0, s0, s1
+|.endif
+|  vmov CARG1, s0
+|  mov CARG2, #tag_float
+|  canonical_nan
+|.else
+|  b ->done
+|.endif
+|8:
+|.endmacro
+|.macro bitwise, op, unused
+|  integers
+|  op CARG1, CARG1, CARG3
+|.endmacro
+|
+|.macro binary_form, name, form, body, arg, arg2
+|=>BC_..name..form:
+|  operands form
+|  body arg, arg2
+|  result cost_..name..form
+|.endmacro
+|.macro binary, name, body, arg, arg2
+|  binary_form name, VK, body, arg, arg2
+|  binary_form name, KV, body, arg, arg2
+|  binary_form name, VV, body, arg, arg2
+|.endmacro
+|  binary ADD, numeric, add, 0
+|  binary SUB, numeric, sub, 0
+|  binary MUL, numeric, mul, 0
+|.if HAS_FPU
+|  binary DIV, numeric, div, 0
+|  binary POW, numeric, extern, number_pow
+|.endif
+|.if HAS_IDIV
+|  binary IDIV, divide, IDIV, number_idiv
+|  binary MOD, divide, MOD, number_mod
+|.endif
+|  binary BAND, bitwise, and, 0
+|  binary BOR, bitwise, orr, 0
+|  binary BXOR, bitwise, eor, 0
+|  binary SHL, shift, lsl, lsr
+|  binary SHR, shift, lsr, lsl

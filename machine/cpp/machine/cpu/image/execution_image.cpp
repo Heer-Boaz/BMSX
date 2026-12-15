@@ -29,24 +29,10 @@ const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc) {
 	return nullptr;
 }
 
-u8 PreparedCode::cycles(u32 index) const {
-	const u8 op = instructionOp(base[index]);
-	if (op < BC_COUNT) return BC_CYCLES[op];
-	if (op == dispatchByte(DispatchOp::ReservedInstruction)) return 0;
-	return BC_CYCLES[source[index * INSTRUCTION_BYTES]];
-}
-
-std::unique_ptr<PreparedCode> PreparedCode::create(u32 functionAddress, const FunctionEntry& entry,
-	const Value* constants, u32 poolCell, i32 version, const u8* source) {
-	auto code = std::make_unique<PreparedCode>(PreparedCode{
-		functionAddress, entry.codeAddress, entry.codeAddress + entry.codeByteCount, entry,
-		entry.registerCapacity(), constants, poolCell, version, source, {}, {},
-	});
-	const u32 length = code->length();
-	code->base = std::make_unique<u32[]>(length);
-	code->words = std::make_unique<u32[]>(length);
-	std::fill_n(code->words.get(), length, u32{dispatchByte(DispatchOp::Refresh)});
-	return code;
+void PreparedCode::prepare(const Value* pool) {
+	constants = pool;
+	words.reset(new u32[length()]);
+	std::fill_n(words.get(), length(), u32{dispatchByte(DispatchOp::Refresh)});
 }
 
 namespace {
@@ -85,7 +71,8 @@ std::optional<Blua32RomFunctionDirectory> Blua32RomFunctionDirectory::read(const
 	result.tableAddress = table;
 	result.textAddress = text;
 	result.text = code.data();
-	result.versions.reserve(count);
+	result.records = records.data();
+	result.prototypes.reserve(count);
 	const u8* record = records.data();
 	for (u32 index = 0; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
 		const u32 recordAddress = table + index * BLUA32_FUNCTION_RECORD_SIZE;
@@ -97,52 +84,40 @@ std::optional<Blua32RomFunctionDirectory> Blua32RomFunctionDirectory::read(const
 			return imageFault(fault, recordAddress, "BLua32 published function has an invalid TEXT extent.");
 		if (entry.constantBase > constantCount || entry.constantCount > constantCount - entry.constantBase)
 			return imageFault(fault, recordAddress, "BLua32 function constant range is invalid.");
-		result.versions.push_back({entry, start + size,
-			readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET),
-			readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET)});
+		result.prototypes.emplace_back(entry);
 	}
 
-	// Keep the original record order. The sorted index names one record per
-	// distinct extent and refers back to the same version storage.
-	auto& order = result.codeOrder;
-	order.resize(count);
+	// Sorting is needed only for TEXT validation. Aliases share an
+	// extent, not necessarily constants, parameters or stack bounds.
+	std::vector<u32> order(count);
 	std::iota(order.begin(), order.end(), 0u);
-	const auto& versions = result.versions;
+	const auto& prototypes = result.prototypes;
 	std::ranges::sort(order, [&](u32 a, u32 b) {
-		const auto& x = versions[a];
-		const auto& y = versions[b];
-		return x.entry.codeAddress == y.entry.codeAddress ? x.endPc < y.endPc : x.entry.codeAddress < y.entry.codeAddress;
+		const auto& x = prototypes[a].entry;
+		const auto& y = prototypes[b].entry;
+		return x.codeAddress == y.codeAddress ? x.codeByteCount < y.codeByteCount : x.codeAddress < y.codeAddress;
 	});
-	order.erase(std::ranges::unique(order, [&](u32 a, u32 b) {
-		return versions[a].entry.codeAddress == versions[b].entry.codeAddress && versions[a].endPc == versions[b].endPc;
-	}).begin(), order.end());
-	u32 previousEnd = text;
+	u32 previousStart = text, previousEnd = text;
 	for (u32 index : order) {
-		const auto& version = versions[index];
+		const auto& prototype = prototypes[index];
+		const u32 start = prototype.entry.codeAddress, end = prototype.endPc();
+		if (start == previousStart && end == previousEnd) continue;
 		const u32 recordAddress = table + index * BLUA32_FUNCTION_RECORD_SIZE;
-		if (version.entry.codeAddress < previousEnd)
+		if (start < previousEnd)
 			return imageFault(fault, recordAddress, "BLua32 function TEXT extents overlap.");
-		previousEnd = version.endPc;
-		if (const char* error = blua32ControlFlowError(code.data() + (version.entry.codeAddress - text), version.entry.codeAddress, version.endPc))
+		if (const char* error = blua32ControlFlowError(code.data() + (start - text), start, end))
 			return imageFault(fault, recordAddress, error);
+		previousStart = start;
+		previousEnd = end;
 	}
-	result.prepared.resize(count);
 	return std::optional<Blua32RomFunctionDirectory>(std::move(result));
 }
 
 
-i32 Blua32RomFunctionDirectory::versionIndex(u32 record) const {
-	const u32 offset = record - tableAddress;
-	if (record < tableAddress || offset % BLUA32_FUNCTION_RECORD_SIZE != 0u
-		|| offset / BLUA32_FUNCTION_RECORD_SIZE >= versions.size()) return -1;
-	return static_cast<i32>(offset / BLUA32_FUNCTION_RECORD_SIZE);
-}
-
-const Blua32RomFunctionVersion* Blua32RomFunctionDirectory::atPc(u32 pc) const {
-	const auto it = std::ranges::upper_bound(codeOrder, pc, {}, [&](u32 index) { return versions[index].entry.codeAddress; });
-	if (it == codeOrder.begin()) return nullptr;
-	const auto& version = versions[*(it - 1)];
-	return version.contains(pc) ? &version : nullptr;
+const u8* Blua32RomFunctionDirectory::findRecord(u32 address) const {
+	const u32 offset = address - tableAddress;
+	if (offset >= prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE || offset % BLUA32_FUNCTION_RECORD_SIZE) return nullptr;
+	return records + offset;
 }
 
 u32 fixedRegisterExtent(OpCode op, int a, int b, int c) {
@@ -189,13 +164,13 @@ u32 verifyInstructionWord(const Blua32ExecutionImage& image, const PreparedCode&
 	const u32 invalid = withDispatchOp(word, dispatchByte(DispatchOp::InvalidImageOperand));
 	// Control stays inside the function (load-time checked for ROM, per word for RAM code),
 	// and inside the part of it a frame link can name.
-	if (pc - code.firstPc >= MAX_FUNCTION_INSTRUCTIONS * INSTRUCTION_BYTES) return invalid;
+	if (pc - code.entry.codeAddress >= MAX_FUNCTION_INSTRUCTIONS * INSTRUCTION_BYTES) return invalid;
 	const u32 next = pc + INSTRUCTION_BYTES;
 	if (bcHasJump(op)) {
 		const u32 target = instructionJumpTarget(pc, word);
-		if (target < code.firstPc || target >= code.endPc) return invalid;
+		if (target < code.entry.codeAddress || target >= code.endPc()) return invalid;
 	}
-	if ((!bcEndsFlow(op) && next >= code.endPc) || (bcSkipsNext(op) && next + INSTRUCTION_BYTES >= code.endPc)) return invalid;
+	if ((!bcEndsFlow(op) && next >= code.endPc()) || (bcSkipsNext(op) && next + INSTRUCTION_BYTES >= code.endPc())) return invalid;
 	const u32 count = code.entry.constantCount, b = instructionB(word), c = instructionC(word), d = instructionD(word);
 	if (op >= BC_ARITH_FIRST_VK && op < BC_ARITH_FIRST_VV + BC_ARITH_COUNT) {
 		if ((op < BC_ARITH_FIRST_KV && c >= count) || (op >= BC_ARITH_FIRST_KV && op < BC_ARITH_FIRST_VV && b >= count)) return invalid;

@@ -204,7 +204,7 @@ public:
 	// the VM at a FRAME_C link (vm_arm.dasc ->vm_return). Halted: the thread has
 	// no frame, or the CPU halted. Returned: a completion frame returned to a
 	// live caller.
-	RunResult run(int instructionBudget);
+	RunResult run(int instructionBudget, bool singleStep = false);
 	void collectHeap(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
 	size_t stepHeap(Value root0, Value root1, Value root2, u32 growingThread = 0u);
 	bool collecting() const { return m_heap.active(); }
@@ -269,8 +269,11 @@ private:
 
 	GrantAdmission admitGrant(const Thread&, int remainingCycles);
 	struct ScalarWindow;
+#ifdef BMSX_ARM32_DISPATCH
+	ScalarWindow* m_armWindow = nullptr;
+	void fixArmStack();
+#endif
 	void publishScalarFrontier(const ScalarWindow& window, const u32* ip, int budget);
-	static u8 singleStepOp(const PreparedCode& code, u32 index, u8 op);
 	template <bool Instrumented>
 	RunResult runLoop(int instructionBudget);
 	// Ordinary CALL arguments borrow frame slots by index so backing growth can
@@ -291,11 +294,10 @@ private:
 		}
 	};
 	bool runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement, const CallValueSource&);
-	void callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out, int resultLimit);
+	int callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinNextValue(Value target, Value key, BuiltinResults& out);
 	bool stepTableIterator(ValueSpan& registers, int destination, int count);
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
-	void runBuiltinSelect(BuiltinArgsView args, BuiltinResults& out, int resultLimit);
 	void runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);
 	void startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&, bool returnsToProtectedParent);
@@ -325,19 +327,15 @@ private:
 		if (frame.executionImage != m_activeExecutionImage) switchFrameBank(frame);
 	}
 	void switchFrameBank(CallFrame& frame);
-	PreparedCode& romCode(Blua32ExecutionImage& image, u32 version) {
-		auto& prepared = image.romFunctions.prepared[version];
-		return prepared ? *prepared : prepareRomCode(image, version);
-	}
-	PreparedCode& prepareRomCode(Blua32ExecutionImage& image, u32 version);
+	PreparedCode& romCode(Blua32ExecutionImage& image, u32 address);
+	const u8* instructionSource(const Blua32ExecutionImage& image, u32 pc) const;
 	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const LatchedEntry& binding);
 	void retireDeadRamCode();
 	PreparedCode& codeForFrame(CallFrame& frame);
 	PreparedCode& codeForFunction(Blua32ExecutionImage& image, Value function);
-	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse);
+	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index);
 	CallResultPlacement callReceiver(CallFrame& caller, PreparedCode& code, u32 resume);
 	u32 refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index);
-	u8 selectDispatchOp(Blua32ExecutionImage& image, PreparedCode& code, u32 index, u32 pc, u32 word, bool fuse);
 	void refreshCodeWords(PreparedCode& code, u32 first, u32 end);
 	void refreshAllCode(Blua32ExecutionImage& image);
 	void invalidateRamCode(u32 address, u32 end);
@@ -351,7 +349,7 @@ private:
 	void executeControlWrite(CallFrame& frame, int source, int field);
 	u32 callerResumeIndex();
 	u32 functionCodeAddress(Value function) const;
-	const Blua32RomFunctionVersion* publishedFunction(Value function) const;
+	const PreparedCode* publishedFunction(Value function) const;
 	u32 readThreadFramePc(u32 thread, u32 index) const;
 	FrameCursor activeFrame(int frameIndex) const;
 	CallFrame* publishCaller(CallFrame& frame, Value link);
@@ -363,15 +361,14 @@ private:
 	CallFrame* pushFrame(Value function, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);
 	u32 allocateClosure(const FunctionPrototype&, u32 count);
-	u32 createClosure(CallFrame& frame);
-	void executeClosure(CallFrame& frame, int destination, u32 functionAddress);
+	static Value newLuaFunction(CPU& cpu, u32 functionAddress, const ValueSpan& registers);
 	void finishConcatReturns();
-	bool concatOperands(CallFrame& frame, int dest, int base, int end, Value left, Value right);
-	bool executeConcat(CallFrame& frame, int destination, int left, int right);
-	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
-	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
+	bool concatOperands(ValueSpan& registers, int dest, int base, int end, Value left, Value right);
+	static bool executeConcat(CPU& cpu, ValueSpan& registers, u32 word);
+	bool executeCall(CallFrame& frame, u32 word, int supplied);
+	static void executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount);
 	bool executeReturn(CallFrame& frame, int first, int produced);
-	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32 resume);
+	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume);
 	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32& resume);
 	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
 	void executeVararg(CallFrame& frame, int first, int operand);
@@ -383,18 +380,14 @@ private:
 	void executeMemoryLoad(CallFrame& frame, int destination, MemoryAccessKind kind, u32 address);
 	bool executeMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address);
 	bool continueMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address);
-	bool invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
-		int continuation, bool adjacent);
+	Value callMetamethod(Value table, unsigned depth);
+	int prepareTableCall(CallFrame& frame, int a, int b);
+	void invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
+		int continuation);
 	bool invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
-	bool finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
-	bool loadTableIndex(CallFrame& frame, int destination, Value base, Value key);
-	bool finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result);
-	u32 reserveTableRecord(u32 arraySize, u32 hashNodes);
-	u32 allocateTable(int arraySize, int hashSize);
-	u32 allocateTemplateTable(const TableTemplate&);
+	void finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
 	void executeSetList(CallFrame& frame, int table, u32 offset);
-	bool storeTableIndex(CallFrame&, Value base, Value key, Value value);
-	bool storeTableFieldIndex(CallFrame&, Value base, StringId key, Value value, i32 ownSlot = TABLE_HASH_UNPROBED);
+	bool storeTableIndex(CallFrame&, Value base, Value key, Value value, i32 ownSlot);
 	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);
 	void executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]);
 	bool executeLength(CallFrame& frame, int destination, Value operand);
@@ -435,11 +428,11 @@ private:
 	bool m_interruptEventPending = false;
 	enum RunSignal : u32 {
 		RunMemoryBlocked = 1u << 0, RunHardHalted = 1u << 1, RunNonMaskableInterrupt = 1u << 2,
-		RunYield = 1u << 3, RunThreadSwitch = 1u << 4,
+		RunYield = 1u << 3,
 		// A completion frame returned to a live caller: the run ends (executeSpecialReturn).
-		RunReturned = 1u << 5,
+		RunReturned = 1u << 4,
 		// HALT executed: nothing runs until an interrupt is accepted.
-		RunWaitingInterrupt = 1u << 6,
+		RunWaitingInterrupt = 1u << 5,
 	};
 	u32 m_runSignals = 0u;
 	uint32_t m_memoryWriteBlockedAddress = 0;

@@ -586,8 +586,10 @@ void bmsx_dlmalloc_shrink(bmsx_dlmalloc_arena a, u32 offset, u32 bytes)
   const u32 remainder = chunksize(a, p) - size;
   if (remainder < MIN_CHUNK) return;
   const u32 tail = p + size;
-  set_inuse(a, p, size);
-  set_inuse(a, tail, remainder);
+  /* The prefix retains its object bit. The tail ends at the original
+   * successor, which already has PINUSE set. */
+  SET_HEAD(p, size | (HEAD(p) & FLAGS));
+  inuse_head(a, tail, remainder);
   SET_OCCUPIED(OCCUPIED - remainder);
   dispose_chunk(a, tail, remainder);
 }

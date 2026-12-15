@@ -20,6 +20,10 @@ return string.sub(s, 2, 4), string.sub(s, 2), string.sub(s, -3), string.sub(s, -
 		['ell', 'ello', 'llo', 'll', 'hello', '', 'ello', 'he', '']],
 	['rep repeats, with a separator', `return string.rep('ab', 3), string.rep('ab', 3, '-'), string.rep('x', 0), string.rep('x', -1), string.rep('', 5)`, ['ababab', 'ab-ab-ab', '', '', '']],
 	['byte and char', `local a, b, c = string.byte('ABC', 1, -1)
+local bytes = string.char(0, 255, 7)
+local first, second, pad = string.byte(bytes, -99, -2)
+assert(first == 0 and second == 255 and pad == nil)
+assert(select('#', string.byte(bytes, 0)) == 0 and select('#', string.byte(bytes, nil, -1)) == 3)
 return string.byte('A'), a, b, c, string.byte('ABC', -1), select('#', string.byte('ABC', 5)), string.char(), string.char(72, 105), #string.char(0, 255), (pcall(string.char, 256)), (pcall(string.char, -1))`,
 		[65, 65, 66, 67, 67, 0, '', 'Hi', 2, false, false]],
 	['a String has the string functions as methods', `local s = 'abc' return s:upper(), s:len(), ('x'):rep(3), s.sub == string.sub, #s`, ['ABC', 3, 'xxx', true, 3]],

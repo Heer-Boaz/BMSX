@@ -13,10 +13,8 @@ inline std::optional<i32> measureValueLength(Value operand, const StringPool& st
 	switch (valueTag(operand)) {
 	case ValueTag::String:
 		return strings.byteLength(asStringId(operand));
-	case ValueTag::Table: {
-		TableRecord table(*heap, valuePayload(operand));
-		return TableRecord::length(&table);
-	}
+	case ValueTag::Table:
+		return TableRecord::length(*heap, valuePayload(operand));
 	case ValueTag::RomTable:
 		return static_cast<i32>(heap->romTables.length(valuePayload(operand)));
 	default:

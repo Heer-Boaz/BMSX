@@ -1,3 +1,4 @@
+import { packAudioScore } from '../../toolchain/ts/rompack/audio_score';
 import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
@@ -349,6 +350,7 @@ export function getResMetaByFilename(filepath: string): { name: string, ext: str
 	let datatype: 'json' | 'yaml' | 'bin' = undefined;
 
 	switch (ext) {
+		case '.score':
 		case '.wav':
 		case '.aac':
 		case '.m4u':
@@ -677,7 +679,11 @@ export async function generateRomAssets(
 			}
 				break;
 			case 'audio': {
-				// Note that the name has already been sanitized in the `getResMetaList` function
+				if (res.ext === '.score') {
+					const score = packAudioScore(JSON.parse(buffer.toString('utf8')));
+					romAssets.push({ resid, type, ...score, source_path: sourcePath });
+					break;
+				}
 				const { buffer: planes, audiometa } = await encodeAudioAsset(buffer, parseAudioMeta(res.filepath).audiometa);
 				romAssets.push({ resid, type, audiometa, buffer: planes, source_path: sourcePath });
 				break;

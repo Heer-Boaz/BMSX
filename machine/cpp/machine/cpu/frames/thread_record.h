@@ -1,5 +1,6 @@
 #pragma once
 
+#include "machine/cpu/builtins/builtin_values.h"
 #include "machine/cpu/frames/call_state.h"
 #include "machine/cpu/heap/gc_object.h"
 #include "machine/cpu/frames/upvalue.h"
@@ -7,8 +8,6 @@
 namespace bmsx {
 
 class GcHeap;
-class BuiltinArgsView;
-class BuiltinResults;
 
 enum class ThreadStatus : u32 { New, Running, Normal, Suspended, Dead, Failed };
 constexpr size_t THREAD_HEAP_BYTES = 84;
@@ -121,15 +120,19 @@ inline ThreadStorageLayout storageLayout(const Memory& memory, u32 address) {
 		read(memory, address, ThreadField::ProtectedBlock),
 	};
 }
-// The running frame of a thread with at least one frame.
+// A cursor starting at the running frame (base zero for an empty thread).
 inline FrameCursor runningFrame(const Memory& memory, u32 address) {
 	return FrameCursor::running(memory, read(memory, address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK,
 		read(memory, address, ThreadField::Base), read(memory, address, ThreadField::StackTop));
 }
 // Every frame of a thread, from the running one down.
 template<typename Visit> void forEachFrame(const Memory& memory, u32 address, Visit&& visit) {
-	if (!read(memory, address, ThreadField::Base)) return;
 	for (FrameCursor frame = runningFrame(memory, address); frame.base != 0u; frame.toCaller()) visit(frame);
+}
+inline bool hasFrameKind(const Memory& memory, u32 address, u32 mask) {
+	for (FrameCursor frame = runningFrame(memory, address); frame.base; frame.toCaller())
+		if (frame.flags() & mask) return true;
+	return false;
 }
 // How many frames a thread has: a walk, for the debugger readers.
 inline u32 frameCount(const Memory& memory, u32 address) {

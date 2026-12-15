@@ -110,6 +110,8 @@ if [ "$PUBLISH_KIND" = "core" ]; then
 		npm run build:cart -- bare_metal_cart --force --output-dir "$INPUT_ROOT"
 	)
 fi
+# Host minilua and buildvm need /usr/include. The ARM compiler uses
+# -nostdinc and the imported Mini sysroot for target headers.
 docker run --rm \
 	--user "$(id -u):$(id -g)" \
 	--network=none \
@@ -125,7 +127,6 @@ docker run --rm \
 	--volume "$CCACHE_DIR:/src/.snesmini/ccache" \
 	--tmpfs /usr/arm-linux-gnueabihf/include:rw,noexec,nosuid,nodev,size=64k \
 	--tmpfs /usr/arm-linux-gnueabihf/lib:rw,noexec,nosuid,nodev,size=64k \
-	--tmpfs /usr/include:rw,noexec,nosuid,nodev,size=64k \
 	--tmpfs /usr/local/include:rw,noexec,nosuid,nodev,size=64k \
 	--workdir /src \
 	"$BUILDER_IMAGE_ID" \

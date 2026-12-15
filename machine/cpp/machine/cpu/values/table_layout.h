@@ -11,7 +11,8 @@ enum class TableHeader : u32 {
 };
 // Method absence belongs to the table holding the own mapping. Byte +1
 // is the GC color, and byte +3 belongs to the collector visit list.
-inline constexpr u32 TABLE_NEW_INDEX_ABSENT_BYTE = 2u;
+inline constexpr u32 TABLE_NOMM_OFFSET = 2u;
+inline constexpr u8 MM_INDEX = 1u << 0, MM_NEW_INDEX = 1u << 1, MM_EQUAL = 1u << 4, MM_LENGTH = 1u << 5;
 
 // A constructor template (lj_bcread.c bcread_ktab): views of a linked ROM
 // record in table storage layout, node positions following the final String
@@ -21,7 +22,6 @@ struct TableTemplate {
 	const TableNode* nodes = nullptr;
 	u32 arraySize = 0, hashSize = 0;
 	i32 free = -1;
-	u8 newIndexAbsent = 1;
 };
 
 } // namespace bmsx

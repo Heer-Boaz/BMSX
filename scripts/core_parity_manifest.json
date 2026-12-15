@@ -289,7 +289,8 @@
 		{
 			"ts": "machine/ts/spec/blua32/builtin.ts",
 			"cpp": [
-				"machine/cpp/spec/blua32/builtin.h"
+				"machine/cpp/spec/blua32/builtin.h",
+				"machine/cpp/spec/blua32/builtin_list.inl"
 			],
 			"reason": "blua32_builtin_id_and_firmware_global_abi_contract"
 		},
@@ -550,14 +551,6 @@
 				"machine/cpp/machine/devices/input/output_port.cpp"
 			],
 			"reason": "devices_input_output_port_contract"
-		},
-		{
-			"ts": "machine/ts/machine/devices/audio/playback.ts",
-			"cpp": [
-				"machine/cpp/machine/devices/audio/playback.h",
-				"machine/cpp/machine/devices/audio/playback.cpp"
-			],
-			"reason": "devices_audio_playback_contract"
 		},
 		{
 			"ts": "toolchain/ts/rompack/source_text.ts",
@@ -2059,6 +2052,7 @@
 				"advanceEnvelope",
 				"advanceGain",
 				"advanceCursor",
+				"voiceLevels",
 				"renderVoice"
 			],
 			"reason": "apu_voice_must_remain_allocation_free"
@@ -2076,6 +2070,7 @@
 				"advanceEnvelope",
 				"advanceGain",
 				"advanceCursor",
+				"voiceLevels",
 				"renderVoice"
 			],
 			"reason": "apu_voice_must_remain_allocation_free"
@@ -2083,6 +2078,7 @@
 		{
 			"file": "machine/ts/machine/devices/audio/output.ts",
 			"functions": [
+				"steadyFrames",
 				"publish",
 				"render"
 			],
@@ -2091,6 +2087,7 @@
 		{
 			"file": "machine/cpp/machine/devices/audio/output.cpp",
 			"functions": [
+				"steadyFrames",
 				"publish",
 				"render"
 			],
@@ -2259,6 +2256,7 @@
 			],
 			"methods": [
 				"rebind",
+				"steadyFrames",
 				"publish",
 				"render"
 			],

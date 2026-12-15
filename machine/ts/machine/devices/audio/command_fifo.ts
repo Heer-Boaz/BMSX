@@ -7,7 +7,7 @@ import { bindSource, configureFade, configureRate, seekVoice, type ApuSource } f
 export class ApuChanges {
 	public dirty = 0;
 	public readonly writes = new Uint32Array(32);
-	public readonly actions = new Uint32Array(8);
+	public readonly actions = new Uint32Array(9);
 }
 
 export function pushRecord(s: AudioControllerState, q: ApuQueueState, words: Uint32Array, capacity: number, value: number): void {
@@ -58,8 +58,8 @@ export function takeRecords(s: AudioControllerState, q: ApuQueueState, words: Ui
 			}
 		} else if (kind === 1 && (dest & 63) < 17) {
 			s.effects.registers[dest & 63] = data;
-		} else if (kind === 2 && (dest & 63) < 8) {
-			changes.actions[dest & 7] |= data;
+		} else if (kind === 2 && (dest & 63) < 9) {
+			changes.actions[dest & 63] |= data;
 			changes.dirty |= data;
 		}
 	}
@@ -97,24 +97,30 @@ export function applyRecords(s: AudioControllerState, memory: Memory, sources: A
 			seekVoice(v);
 		} else if (s.active & bit) {
 			if (writes & (1 << 6)) v.step = toSignedWord(v.words[v.bank + 6]);
-			if (writes & (1 << 9)) {
-				v.gain = toSignedWord(v.words[v.bank + 9]);
-				if (v.fadeLeft !== 0) configureFade(v, v.fadeLeft);
+			if (writes & (1 << 9)) v.gain = toSignedWord(v.words[v.bank + 9]);
+		} else continue;
+		// FADE is a stop action below ON and OFF. RAMP can accompany
+		// a start, seek, pause or release without changing the voice gate.
+		const stopFade = !on && !(a[2] & bit) && (a[7] & bit) !== 0;
+		if (stopFade || (a[8] & bit)) {
+			configureFade(v, v.words[v.bank + 20], !stopFade);
+			if (stopFade && !v.fadeLeft) {
+				s.active &= ~bit;
+				s.paused &= ~bit;
+				continue;
 			}
+		} else if (v.fadeLeft && ((writes & (1 << 9)) || (v.fadeToTarget && (writes & (1 << 18))))) {
+			// Recompute the slope, not the deadline.
+			configureFade(v, v.fadeLeft, v.fadeToTarget);
+		}
+		if (!on && !stopFade) {
 			if (a[2] & bit) {
 				v.stage = 4;
 				if (v.words[v.bank + 0] & (1 << 29)) v.exitLoop = 1;
-			} else if (a[7] & bit) {
-				configureFade(v, v.words[v.bank + 20]);
-				if (!v.fadeLeft) {
-					s.active &= ~bit;
-					s.paused &= ~bit;
-					continue;
-				}
 			} else if (a[6] & bit) seekVoice(v);
 			else if (a[4] & bit) s.paused |= bit;
 			else if (a[5] & bit) s.paused &= ~bit;
-		} else continue;
+		}
 		if (on || (writes & ((1 << 23) | 3))) {
 			if (!bindSource(memory, s.sampleRam, v, source, false)) {
 				s.apuFaultCode = 0x102;

@@ -1,0 +1,46 @@
+# ARM32 interpreter: source map for review
+
+Compare [the vendored VM](../third_party/luajit/src/vm_arm.dasc) (Git tree
+`08b6b9343928584ba1e650c3b56d0187a258ed05` of `third_party/luajit`) with
+[the BMSX backend](../machine/cpp/machine/cpu/interpreter/arm32/). Names
+below are search anchors in those two directories. A passing guest case
+does not establish that the same code runs.
+
+## What to compare
+
+| LuaJIT source | BMSX source | Relationship and differences to check |
+|---|---|---|
+| `src/host/minilua.c`, `dynasm/dynasm.lua`, `dynasm/dasm_arm.*` | `machine/cpp/cmake/arm32_vm.cmake`, `buildvm.c` | Uses the vendored tools directly. The host ELF assembly writer is a subset, not LuaJIT's full buildvm. `offsets.cpp` uses the target compiler's layout. |
+| `vm_arm.dasc:123–148`, `ins_NEXT1..3` | `vm_arm.dasc`, `ins_next1..3`, `ins_decode` | Replicated byte/word fetch, dispatch lookup, A/D decode, indirect branch. BLua32 A is a slot index, not a byte offset. Guest debit, block stops and observed/refreshed instructions are additional work. |
+| `BC_CALL`, `ins_callt`, `BC_IFUNCF`, `BC_IFUNCV` | `calls.dasc`, `lua_target`, `call_entry`, `link_frame`, `relocate`, `enter` | Fixed arguments stay in place. The variadic loop moves formals, clears old slots and pads missing arguments. BLua32 has no function-header opcode: entry is part of CALL. Prepared-code lookup and the packed caller index replace the host PC in a link. |
+| `vm_growstack_l` (396), `lj_state.c:lj_state_growstack` | `calls.dasc:vm_growstack_l`, `dispatch.cpp:ScalarWindow::growStack` | Save before growth, reload BASE, retry entry with callee and argument count retained. BMSX publishes the caller before installing the link; the register reservation and GC belong to the guest heap. Pending atomic marking requires published entry. |
+| `BC_RET`, `BC_RETV2_Z`, `vm_returnp` (259), `ff_pcall`, `ff_xpcall` (1217) | `calls.dasc`, `frames/thread.cpp:linkProtectedCall` | Follow the vararg delta, recover caller and result count, move/pad results. Protected body calls use the same frame entry and successful returns prepend true. BMSX still uses a separate continuation record. Its allocation, nested continuations, handler invocation, closing and fault unwind use the runtime. |
+| `BC_UCLO`, `BC_FNEW`, `lj_func.c` | `control.dasc:BC_JMP`, `vm_arm.dasc:check_open`, `calls.dasc:BC_CLOSURE`, `CPU::newLuaFunction` | Direct calls to close the open prefix and bind captures. BLua32 also has close methods and writable BIOS load records. |
+| `BC_CAT`, `lj_meta.c:lj_meta_cat` | `calls.dasc:BC_CONCAT` and `BC_CONCATN`, `interpreter/concat.cpp` | Primitive suffix and metamethod continuation. The two-source form need not be contiguous. |
+| `BC_TNEW`, `BC_TDUP`, `BC_TGETV`, `BC_TGETS`, `BC_TSETS`, `BC_ITERN`, `lj_tab.c` | `tables.dasc`, `hash.dasc`, `iteration.dasc`, `values/table.cpp` | Shared allocation, probes, chain traversal, newkey and barrier. Inspect RAM and ROM separately; not all lookup or metamethod paths are native. |
+| `lj_gc.c:lj_gc_step_fixtop`, `SAVE_PC` | `vm_arm.dasc:save_vm`, `dispatch.cpp:fixArmStack`, `gc_heap.cpp:step` | Save PC and BASE before allocating. Publish the live guest frame at collection or fault. Guest stack relocation and C++ exception unwind differ from LuaJIT's C frame. |
+| `fff_restv`, `fff_res1`, `fff_res` (1459), `fff_fallback` (1961) | `fast_functions.dasc`, `buildvm.c`, `calls.inl:executeBuiltin` | Direct builtin dispatch, shared adjustment and entry into the runtime. BLua32 borrows caller slots. `FF_CoroutineRunning` is a BMSX addition: LuaJIT implements it in C (`lib_base.c:584`). |
+
+## Not equivalent
+
+- `coroutine_resume_wrap`, `coroutine_yield` and `vm_resume`: BMSX
+  switches active stacks within a grant. The transfers still use
+  `CPU::runCoroutineTransfer` and `returnToResumer`, not the ARM loops in
+  `vm_arm.dasc:1251–1377`. A suspended guest must survive a snapshot without
+  a live host C stack.
+- Review runtime exits in `calls.dasc`, `iteration.dasc`, `tables.dasc`
+  and `fast_functions.dasc` against their individual upstream handlers.
+  An assembly dispatch label is not evidence that the whole operation
+  stayed in assembly. The guest bus, COP0, interrupt and debugger operations
+  have no LuaJIT opcode counterpart.
+- This is the interpreter, not LuaJIT trace recording, JIT compilation or FFI.
+
+## Acceptance after the port
+
+Use the [matched QEMU harness](../tests/benchmarks/luajit_compare/README.md)
+with LuaJIT compilation disabled. Check identical work and results first.
+For each excess, identify the actual instruction sequence, its execution
+count and the observable console requirement it implements. An existing
+layout, a compiler choice or a passing test isn't that proof. Treat any
+unexplained excess as an implementation defect. Physical Mini frame times
+are a separate check, not a substitute for this comparison.

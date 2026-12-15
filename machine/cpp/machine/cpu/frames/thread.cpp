@@ -94,19 +94,39 @@ u32 Thread::pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPla
 		const u32 block = heap.budget.reserveThreadProtected(address, capacity, reserved, value);
 		boundProtectedOffset = block & RAM_RECORD_WORD_MASK;
 	}
+	writeProtectedCall(index, callerKey(), kind, parent, result, value);
+	return index;
+}
+
+// ff_pcall / ff_xpcall. The real link is over the target (pcall) or
+// handler (xpcall); the preceding slot names the continuation. Both
+// the register window and the protected record have already been admitted.
+u32 Thread::linkProtectedCall(Thread& thread, Value* slot, u32 word, u32 skip) {
+	const u32 receiver = instructionA(word);
+	const u32 callee = receiver + skip;
+	const u32 caller = static_cast<u32>(slot - thread.stack.slots()) - callee;
+	const u32 index = thread.protectedDepth();
+	const bool xp = skip == 2;
+	thread.writeProtectedCall(index, caller, xp ? ProtectedCallKind::XPCallBody : ProtectedCallKind::PCall,
+		false, {static_cast<i32>(receiver), instructionC(word)}, xp ? *slot : valueNil());
+	*slot = frameProtectedLink(xp ? slot[-1] : *slot);
+	slot[-FrameControlSlot::ProtectedIndex] = valueInteger(index);
+	return callee;
+}
+
+void Thread::writeProtectedCall(u32 index, u32 caller, ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value) {
 	const u32 addr = protectedAddress(index);
 	auto& memory = heap.memory;
 	auto* ram = memory.ramData();
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Flags),
 		static_cast<u32>(kind) | (parent ? PROTECTED_CALL_PARENT : 0u)
 		| (static_cast<u32>(valueTag(value)) << PROTECTED_VALUE_TAG_SHIFT));
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Caller), callerKey());
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Caller), caller);
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Base), static_cast<u32>(result.base));
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Wanted), result.word);
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::ValueWord), valuePayload(value));
 	memory.invalidateRamWrite(addr, PROTECTED_CALL_BYTES);
 	setProtectedDepth(index + 1);
-	return index;
 }
 
 void Thread::bindStack() {
@@ -182,13 +202,12 @@ void Thread::closeUpvaluesAbove(u32 base) {
 		// The lowest frame above that base: its window and everything above it.
 		u32 first = 0u;
 		if (this->base()) for (FrameCursor frame = ThreadRecord::runningFrame(heap.memory, address); frame.base > base; frame.toCaller()) first = frame.base;
-		closeOpenPrefix(head, first);
+		closeOpenPrefix(heap, address, head, stack.slotAddress() + first * sizeof(Value));
 	}
 }
 
-void Thread::closeOpenPrefix(u32 head, u32 firstSlot) {
+void Thread::closeOpenPrefix(GcHeap& heap, u32 address, u32 head, u32 level) {
 	auto& memory = heap.memory;
-	const u32 level = stack.slotAddress() + firstSlot * sizeof(Value);
 	u32 cell = head;
 	do {
 		if (memory.readRamRecordWord(cell + UPVALUE_REF) < level) break;
