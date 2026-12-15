@@ -54,7 +54,7 @@ local define_world_entrance_fsm<const> = function()
 		initial = 'closed',
 		states = {
 			closed = {
-				on = {
+				listen = {
 					['world_entrance.open.request'] = {
 						emitter = 'c',
 						go = function(self, _state, event)
@@ -105,7 +105,7 @@ local define_world_entrance_fsm<const> = function()
 						end,
 					},
 				},
-				on = {
+				listen = {
 					[opening_half_event] = function(self)
 						self:mark_half_open()
 					end,

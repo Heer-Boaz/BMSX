@@ -28,46 +28,37 @@ local expand_frames<const> = function(frames, repetitions)
 end
 
 function frame_program.compile(program, frame_source)
-	local compiled<const> = {}
-	for key, value in pairs(program) do
-		compiled[key] = value
-	end
-	compiled.frames = expand_frames(frame_source, program.repetitions)
-	if compiled.frames.__timelinerange then
-		compiled.length = compiled.frames.length
-		compiled.range_source_length = compiled.frames.source_length
+	program.frames = expand_frames(frame_source, program.repetitions)
+	if program.frames.__timelinerange then
+		program.length = program.frames.length
+		program.range_source_length = program.frames.source_length
 	else
-		compiled.length = #compiled.frames
-		compiled.range_source_length = nil
+		program.length = #program.frames
+		program.range_source_length = nil
 	end
-	compiled.last_frame = compiled.length - 1
-	if not compiled.continuous then
-		compiled.duration_ms = compiled.length * compiled.frame_duration
+	program.last_frame = program.length - 1
+	if not program.continuous then
+		program.duration_ms = program.length * program.frame_duration
 	end
-	compiled.tracks = timeline_track_program.compile(
+	program.tracks = timeline_track_program.compile(
 		program.prepared_tracks,
-		compiled.length,
-		compiled.duration_ms
+		program.length,
+		program.duration_ms
 	)
 	if program.apply_frames then
-		-- A builder can produce different fields per play. Start from the
-		-- authored tracks, never the outputs of the previous frame set.
 		local track_paths<const> = program.prepared_tracks.output_paths
 		local frame_paths
-		compiled.frame_appliers, frame_paths = timeline_apply.compile_frames(compiled.frames, #track_paths)
+		program.frame_appliers, frame_paths = timeline_apply.compile_frames(program.frames, #track_paths)
 		local output_paths<const> = {}
 		for index = 1, #track_paths do output_paths[index] = track_paths[index] end
 		for index = 1, #frame_paths do output_paths[#output_paths + 1] = frame_paths[index] end
-		compiled.output_paths = output_paths
+		program.output_paths = output_paths
 	else
-		compiled.frame_appliers = nil
+		program.frame_appliers = nil
 	end
-	compiled.evaluate_play, compiled.evaluate_jump, compiled.evaluate_scrub = compiled.evaluation_factory(compiled)
-	return compiled
-end
-
-function frame_program.build(program, params)
-	return frame_program.compile(program, program.frame_builder(params))
+	program.evaluate_play, program.evaluate_jump, program.evaluate_scrub = program.evaluation_factory(program)
+	program.prepared_tracks = nil
+	program.evaluation_factory = nil
 end
 
 function frame_program.value(program, index)

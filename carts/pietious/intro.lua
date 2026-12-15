@@ -59,7 +59,7 @@ end
 local define_intro_fsm<const> = function()
 	fsm_library.register('intro', {
 		initial = 'hidden',
-		on = {
+		listen = {
 			['intro'] = {
 				emitter = 'd',
 				go = '/playing',

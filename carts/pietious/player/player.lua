@@ -59,9 +59,9 @@ local rom<const> = require('bmsx/assets')
 --    Sample held actions once before the state update; there are no
 --    transition edges to consume for held movement.
 --
--- 6. NO bind() — EVENTS VIA FSM `on` BLOCK.
+-- 6. NO bind() — EVENTS VIA FSM `listen` BLOCK.
 --    The player does not have a bind() function.  All event subscriptions are
---    declared in the FSM definition's root `on` block with emitter filters
+--    declared in the FSM definition's root `listen` block with emitter filters
 --    (e.g. `{ emitter = 'd', go = … }` for director-sourced events).  This
 --    keeps the event wiring co-located with the FSM structure.
 --
@@ -70,7 +70,7 @@ local rom<const> = require('bmsx/assets')
 --      'player.world_emerge'        — director requests emergence animation.
 --      'player.shrine_overlay_exit' — director requests shrine exit.
 --      'player.halo_trigger'        — director requests halo teleport.
---    The player handles these in its root `on` block, performs the action,
+--    The player handles these in its root `listen` block, performs the action,
 --    and (for shrine exit) emits a reply event ('shrine_exit_done') when the
 --    exit animation timeline completes.
 
@@ -2730,7 +2730,7 @@ local define_player_fsm<const> = function()
 	local states<const> = {
 		quiet = {
 			tags = { state_tags.variant.quiet },
-			on = {
+			listen = {
 				['jump_input'] = '/jumping',
 				['left_down'] = '/walking_left',
 				['right_down'] = '/walking_right',
@@ -2742,7 +2742,7 @@ local define_player_fsm<const> = function()
 		},
 		walking_right = {
 			tags = { state_tags.variant.walking_right },
-			on = {
+			listen = {
 				['jump_input'] = '/jumping',
 				['slowdoorpass_start'] = '/slowdoorpass',
 				['left_override'] = '/walking_left',
@@ -2757,7 +2757,7 @@ local define_player_fsm<const> = function()
 		},
 		walking_left = {
 			tags = { state_tags.variant.walking_left },
-			on = {
+			listen = {
 				['jump_input'] = '/jumping',
 				['slowdoorpass_start'] = '/slowdoorpass',
 				['right_override'] = '/walking_right',
@@ -2780,7 +2780,7 @@ local define_player_fsm<const> = function()
 		},
 		jumping = {
 			tags = { state_tags.variant.jumping },
-			on = {
+			listen = {
 				['ceiling_to_stopped_jumping'] = '/stopped_jumping',
 				['jump_apex_to_controlled_fall'] = '/controlled_fall',
 			},
@@ -2788,28 +2788,28 @@ local define_player_fsm<const> = function()
 		},
 		stopped_jumping = {
 			tags = { state_tags.variant.stopped_jumping },
-			on = {
+			listen = {
 				['stopped_to_fall_to_controlled_fall'] = '/controlled_fall',
 			},
 			update = player.update_stopped_jump_motion,
 		},
 		controlled_fall = {
 			tags = { state_tags.variant.controlled_fall },
-			on = {
+			listen = {
 				['landed_to_quiet'] = '/quiet',
 			},
 			update = player.update_controlled_fall_motion,
 		},
 		uncontrolled_fall = {
 			tags = { state_tags.variant.uncontrolled_fall },
-			on = {
+			listen = {
 				['landed_to_quiet'] = '/quiet',
 			},
 			update = player.update_uncontrolled_fall_motion,
 		},
 		up_stairs = {
 			tags = { state_tags.variant.up_stairs, state_tags.group.stairs },
-			on = {
+			listen = {
 				['stairs_end_top'] = '/quiet',
 				['stairs_end_bottom'] = '/quiet',
 				['stairs_reverse_down'] = '/down_stairs',
@@ -2820,7 +2820,7 @@ local define_player_fsm<const> = function()
 		},
 		down_stairs = {
 			tags = { state_tags.variant.down_stairs, state_tags.group.stairs },
-			on = {
+			listen = {
 				['stairs_end_top'] = '/quiet',
 				['stairs_end_bottom'] = '/quiet',
 				['stairs_reverse_up'] = '/up_stairs',
@@ -2831,7 +2831,7 @@ local define_player_fsm<const> = function()
 		},
 		quiet_stairs = {
 			tags = { state_tags.variant.quiet_stairs, state_tags.group.stairs },
-			on = {
+			listen = {
 				['stairs_up_hold'] = '/up_stairs',
 				['stairs_down_hold'] = '/down_stairs',
 				['stairs_end_top'] = '/quiet',
@@ -2871,7 +2871,7 @@ local define_player_fsm<const> = function()
 				state_tags.group.transition_lock,
 				state_tags.group.damage_lock,
 			},
-			on = {
+			listen = {
 				['world_banner_done'] = {
 					emitter = 'd',
 					go = function(self)
@@ -2887,7 +2887,7 @@ local define_player_fsm<const> = function()
 				state_tags.group.transition_lock,
 				state_tags.group.damage_lock,
 			},
-			on = {
+			listen = {
 				['halo_banner_done'] = {
 					emitter = 'd',
 					go = function(self)
@@ -2904,7 +2904,7 @@ local define_player_fsm<const> = function()
 				state_tags.group.transition_lock,
 				state_tags.group.damage_lock,
 			},
-			on = {
+			listen = {
 				['world_emerge_start'] = '/emerging_world',
 			},
 			update = player.zero_motion,
@@ -2960,7 +2960,7 @@ local define_player_fsm<const> = function()
 				state_tags.group.transition_lock,
 				state_tags.group.damage_lock,
 			},
-			on = {
+			listen = {
 				['leave_shrine_overlay'] = '/leaving_shrine',
 			},
 		},
@@ -2990,7 +2990,7 @@ local define_player_fsm<const> = function()
 		},
 		hit_fall = {
 			tags = { state_tags.variant.hit_fall, state_tags.group.damage_lock },
-			on = {
+			listen = {
 				['hit_ground'] = '/hit_recovery',
 				['hit_wall'] = '/hit_collision',
 			},
@@ -2998,7 +2998,7 @@ local define_player_fsm<const> = function()
 		},
 		hit_collision = {
 			tags = { state_tags.variant.hit_collision, state_tags.group.damage_lock },
-			on = {
+			listen = {
 				['hit_ground'] = '/hit_recovery',
 			},
 			update = player.update_hit_collision,
@@ -3023,7 +3023,7 @@ local define_player_fsm<const> = function()
 		},
 		dying = {
 			tags = { state_tags.variant.dying, state_tags.group.damage_lock },
-			on = {
+			listen = {
 				['respawn'] = '/quiet',
 			},
 			timelines = {
@@ -3051,7 +3051,7 @@ local define_player_fsm<const> = function()
 				state_tags.group.transition_lock,
 				state_tags.group.damage_lock,
 			},
-			on = {
+			listen = {
 				['daemon.death_complete'] = {
 					emitter = false,
 					go = '/quiet',
@@ -3103,13 +3103,13 @@ local define_player_fsm<const> = function()
 		initial = 'inactive',
 		states = {
 			inactive = {
-				on = {
+				listen = {
 					['sword_start'] = '/sword/active',
 				},
 			},
 			active = {
 				tags = { state_tags.group.sword },
-				on = {
+				listen = {
 					[player_sword_end_event] = '/sword/inactive',
 					['sword_cancel'] = '/sword/inactive',
 				},
@@ -3240,7 +3240,7 @@ local define_player_fsm<const> = function()
 		-- Entries with { emitter = 'd', go = … } filter by director emitter,
 		-- preventing accidental reactions to same-named events from other sources.
 		--
-		on = {
+		listen = {
 			['daemon.defeated'] = {
 				emitter = false,
 				go = '/daemon_defeated',

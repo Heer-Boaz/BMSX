@@ -6,6 +6,93 @@ local world_object<const> = require('cartlib/world/world_object')
 return {
 	kind = 'unit',
 	tests = {
+		playback_ownership = function()
+			local library<const> = require('cartlib/fsm/library')
+			local component<const> = require('cartlib/fsm/fsm_component')
+			local world<const> = require('cartlib/world/world')
+			local prefab<const> = require('cartlib/world/prefab')
+			require('cartlib/gx/display').reset_320x240()
+			world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
+				frame_interval_vblanks = 1, ticks = {}, spaces = { 'stage' } })
+			local walk<const> = { frames = { 1, 2 } }
+			local publish<const> = function(target, frame, increment) target.pose = frame + increment end
+			local fall<const> = { frames = { 3 }, apply = publish, params = 0 }
+			local rise<const> = { frames = { 4, 5 }, apply = publish, params = 0 }
+			local shifted<const> = { params = 10 }
+			library.register('motion', {
+				initial = 'walking',
+				states = {
+					walking = {
+						on = { leave = '/idle' },
+						timelines = { body = { def = walk, on_finished = '/unexpected' } },
+					},
+					idle = {}, unexpected = {},
+				},
+			})
+			library.register('reaction', {
+				initial = 'idle',
+				states = {
+					idle = { on = { hit = '/fall' } },
+					fall = { timelines = { body = {
+						def = fall, target_path = { 'sprite' },
+						play_options = function() return shifted end, on_finished = '/rise',
+					} } },
+					rise = { timelines = { body = { def = rise, on_finished = '/idle' } } },
+				},
+			})
+			prefab.define({ def_id = 'runner', components = {
+				timeline_component.new, component.factory({ 'motion', 'reaction' }),
+			} })
+			local actor<const> = world.spawn('runner', { sprite = {} })
+			world.start()
+			local body<const> = actor.timelines:get('body')
+			assert(body:value() == 1)
+			actor.state_machines:dispatch('hit')
+			assert(actor.sprite.pose == 13 and actor.pose == nil)
+			assert(body:value() == 3 and actor.state_machines:get_machine('motion').current_id == 'walking')
+			actor.state_machines:dispatch('leave')
+			assert(body.playing and actor.state_machines:get_machine('motion').current_id == 'idle')
+			actor.timelines:advance('body')
+			assert(body.playing and actor.pose == 4 and actor.sprite.pose == 13)
+			actor.timelines:play('body', { def = walk })
+			actor.timelines:advance('body')
+			actor.timelines:advance('body')
+			assert(not body.playing and actor.state_machines:get_machine('reaction').current_id == 'rise')
+			world.clear()
+		end,
+		nested_program_switch = function()
+			local owner<const> = setmetatable({ id = 'nested' }, world_object)
+			world_object._initialize(owner)
+			local timelines<const> = timeline_component.new(owner, { clock_mode = 'manual' })
+			local leaf<const> = {
+				duration_ms = 80, tracks = {
+					{ kind = 'tag', name = 'busy', tag = 'busy', start = { time_ms = 0 }, ['end'] = { time_ms = 70 } },
+					{ kind = 'value', path = { 'pose' }, interpolation = 'linear',
+						keys = { { time_ms = 0, value = 0 }, { time_ms = 80, value = 80 } } },
+				},
+			}
+			local inner<const> = { subsequences = {
+				{ start_time_ms = 0, duration_ms = 80, sequence = leaf },
+			} }
+			local outer<const> = { subsequences = {
+				{ start_time_ms = 0, duration_ms = 80, sequence = inner },
+				{ start_time_ms = 0, duration_ms = 80, sequence = leaf },
+			} }
+			local flat<const> = { frames = { 7, 8 }, frame_duration = 20 }
+			timelines:register('body', flat)
+			timelines:register('body', outer)
+			timelines:register('body', inner)
+			for i = 1, 3 do
+				timelines:play('body', { def = outer })
+				timelines:tick_gameplay(20)
+				assert(owner.pose == 20 and owner:has_tag('busy'))
+				timelines:play('body', { def = inner })
+				timelines:tick_gameplay(40)
+				assert(owner.pose == 40 and owner:has_tag('busy'))
+				local body<const> = timelines:play('body')
+				assert(body:value() == 7 and not owner:has_tag('busy'))
+			end
+		end,
 		shared_state_playback = function()
 			local library<const> = require('cartlib/fsm/library')
 			local component<const> = require('cartlib/fsm/fsm_component')
@@ -85,14 +172,17 @@ return {
 			apply.compile_step_apply({}, nil, 2, 1)(entry, 20)
 			assert(out.visible == false and out.count == 10 and entry.bindings[2].count == 20)
 
-			-- A second build must not resolve the first play's paths on the new target.
-			local owner<const> = setmetatable({ id = 'builder' }, world_object)
+			-- Switching programs must not resolve the old paths against a new target.
+			local owner<const> = setmetatable({ id = 'poses' }, world_object)
 			world_object._initialize(owner)
 			local clips<const> = timeline_component.new(owner, { clock_mode = 'manual' })
-			clips:register('pose', { frames = function(p) return { p } end, apply = true })
+			local sprite<const> = { frames = { { sprite = { frame = 2 } } }, apply = true }
+			local label<const> = { frames = { { label = { value = 3 } } }, apply = true }
+			local pose<const> = clips:register('pose', sprite)
+			clips:register('pose', label)
 			local a<const>, b<const> = { sprite = {} }, { label = {} }
-			clips:play('pose', { target = a, params = { sprite = { frame = 2 } } })
-			clips:play('pose', { target = b, params = { label = { value = 3 } } })
+			clips:play('pose', { target = a })
+			assert(clips:play('pose', { target = b, def = label }) == pose)
 			assert(a.sprite.frame == 2 and b.label.value == 3)
 		end,
 		linear_value = function()
@@ -180,11 +270,9 @@ return {
 			timelines:stop('frame_linear')
 
 			local built_target<const> = { value = -1 }
-			timelines:register('built_frame_linear', {
+			local short<const> = {
 				target = built_target,
-				frames = function(params)
-					return timeline_module.range(params.frame_count)
-				end,
+				frames = timeline_module.range(5),
 				frame_duration = 20,
 				tracks = {
 					{
@@ -198,25 +286,24 @@ return {
 						},
 					},
 				},
-			})
-			timelines:play('built_frame_linear', {
-				target = built_target,
-				params = { frame_count = 5 },
-			})
+			}
+			local long<const> = {
+				target = built_target, frames = timeline_module.range(9),
+				frame_duration = 20, tracks = short.tracks,
+			}
+			timelines:register('frame_lengths', short)
+			timelines:register('frame_lengths', long)
+			timelines:play('frame_lengths')
 			timelines:tick_gameplay(20)
 			assert(built_target.value == 40)
 			timelines:tick_gameplay(20)
 			assert(built_target.value == 80)
-			timelines:stop('built_frame_linear')
-			timelines:play('built_frame_linear', {
-				target = built_target,
-				params = { frame_count = 9 },
-			})
+			timelines:play('frame_lengths', { def = long })
 			timelines:tick_gameplay(20)
 			assert(built_target.value == 20)
 			timelines:tick_gameplay(20)
 			assert(built_target.value == 40)
-			timelines:stop('built_frame_linear')
+			timelines:stop('frame_lengths')
 
 			local pingpong_target<const> = { value = -1 }
 			timelines:register('pingpong_linear', {
@@ -293,18 +380,23 @@ return {
 			assert(manual_schedule:value() == 0)
 			timelines:advance('manual_schedule')
 			assert(manual_schedule:value() == 1)
-			local fresh<const> = timelines:register('manual_schedule', {
-				frames = timeline_module.range(5),
-				frame_duration = 20,
-				clock_source = timeline_clock_source.gameplay,
+			local other<const> = { frames = timeline_module.range(3), frame_duration = 20 }
+			assert(timelines:register('manual_schedule', other) == manual_schedule)
+			assert(manual_schedule.playing and manual_schedule:value() == 1)
+			timelines:play('manual_schedule', { def = other })
+			local scheduled<const> = timelines:register('scheduled', other)
+			local independent<const> = timeline_component.new(owner, {
+				clock_mode = 'manual', timelines = { fixed = { clock_source = timeline_clock_source.manual } },
 			})
-			assert(not manual_schedule.playing and not fresh.playing)
-			timelines:play('manual_schedule')
+			independent:register('fixed', other)
+			local fixed<const> = independent:play('fixed')
+			independent:tick_gameplay(20)
+			assert(fixed:value() == 0)
+			timelines:play('scheduled')
 			timelines:tick_gameplay(20)
-			assert(fresh:value() == 1)
-			timelines:register('manual_schedule', { frames = timeline_module.range(2) })
-			timelines:tick_gameplay(20)
-			assert(not fresh.playing and fresh:value() == 1)
+			assert(manual_schedule:value() == 0 and scheduled:value() == 1)
+			timelines:stop('manual_schedule')
+			timelines:stop('scheduled')
 
 			timelines:register('platform_schedule', {
 				frames = timeline_module.range(1),

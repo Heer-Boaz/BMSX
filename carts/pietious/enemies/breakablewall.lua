@@ -49,7 +49,7 @@ function breakablewall.register()
 	end
 	fsm_library.register('breakablewall', {
 		initial = 'active',
-		on = {
+		listen = {
 			['overlap.begin'] = apply_weapon_contact,
 			['overlap.stay'] = apply_weapon_contact,
 		},

@@ -16,10 +16,14 @@ function daemon_cloud:ctor()
 	self.sprite_component.visible = false
 end
 
+local hide_cloud<const> = function(self)
+	self.sprite_component.visible = false
+end
+
 function daemon_cloud:play_once_at(x, y)
 	self:set_global_position(x, y)
 	self.sprite_component.visible = true
-	self.timelines:play(anim_timeline_id, self.play_options)
+	self.timelines:play(anim_timeline_id, self.play_options, hide_cloud)
 end
 
 function daemon_cloud:stop_and_hide()
@@ -46,10 +50,7 @@ local define_daemon_cloud_fsm<const> = function()
 							apply = sprite_component.set_imgid,
 						},
 						autoplay = false,
-						stop_on_exit = true,
-						on_finished = function(self)
-							self.sprite_component.visible = false
-						end,
+
 					},
 				},
 			},

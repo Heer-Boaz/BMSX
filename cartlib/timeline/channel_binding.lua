@@ -23,11 +23,8 @@ end
 function binding.resolve(entry)
 	local program<const> = entry.program
 	local paths<const> = program.output_paths
-	if #paths == 0 then
-		entry.output_receivers = nil
-	else
-		local receivers = entry.output_receivers
-		if receivers == nil then receivers = {}; entry.output_receivers = receivers end
+	local receivers<const> = entry.output_receivers
+	if receivers then
 		for index = 1, #paths do
 			local output<const> = paths[index]
 			local receiver = binding.target(entry, output.binding_index)
@@ -43,12 +40,8 @@ function binding.resolve(entry)
 		for index = #paths + 1, #receivers do receivers[index] = nil end
 	end
 	local outputs<const> = program.writer_outputs
-	if #outputs == 0 then
-		entry.channel_writers = nil
-		return
-	end
-	local writers = entry.channel_writers
-	if writers == nil then writers = {}; entry.channel_writers = writers end
+	local writers<const> = entry.channel_writers
+	if not writers then return end
 	for index = 1, #outputs do
 		local output<const> = outputs[index]
 		local receiver<const> = binding.target(entry, output.binding_index)
@@ -58,7 +51,7 @@ function binding.resolve(entry)
 			local groups<const> = channels.groups
 			local group<const> = groups and groups[output.operation]
 			if group == nil then error('timeline binding does not admit ' .. output.operation) end
-			if program.phase == 'presentation' and group.phase == 'physical' then
+			if entry.phase == 'presentation' and group.phase == 'physical' then
 				error('presentation timeline cannot write a physical transform')
 			end
 			writers[index] = group.write

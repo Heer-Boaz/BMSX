@@ -1,5 +1,4 @@
 local clock<const> = require('cartlib/clock')
-local timeline_clock_source<const> = require('cartlib/timeline/clock_source')
 local timeline_evaluation_program<const> = require('cartlib/timeline/evaluation_program')
 local frame_advance<const> = require('cartlib/timeline/frame_advance')
 local timeline_frame_program<const> = require('cartlib/timeline/frame_program')
@@ -54,15 +53,9 @@ function timeline_program.compile(definition)
 		or definition.duration_frames ~= nil) then
 		continuous = true
 	end
-	local clock_source<const> = definition.clock_source or timeline_clock_source.gameplay
-	local frame_duration = definition.frame_duration
-	if frame_duration == nil then
-		if clock_source == timeline_clock_source.gameplay then
-			frame_duration = clock.gameplay_delta_milliseconds()
-		else
-			frame_duration = clock.frame_delta_milliseconds()
-		end
-	end
+	-- A frame is a unit of authored content, independently of the clock
+	-- which will supply elapsed milliseconds to the playback.
+	local frame_duration<const> = definition.frame_duration or clock.gameplay_delta_milliseconds()
 	-- Discrete waits are authored in timeline frames. Lower their duration at
 	-- compilation so playback retains the same direct millisecond transport as
 	-- explicitly time-authored sequences.
@@ -70,29 +63,15 @@ function timeline_program.compile(definition)
 	if duration_ms == nil and definition.duration_frames ~= nil then
 		duration_ms = definition.duration_frames * frame_duration
 	end
-	local auto_tick = definition.auto_tick
-	if auto_tick == nil then
-		auto_tick = continuous or frame_duration ~= 0
-	end
-	if clock_source == timeline_clock_source.manual then
-		auto_tick = false
-	end
-	local frame_builder
-	if type(frame_source) == 'function' then
-		frame_builder = frame_source
-	end
-	local phase<const> = definition.phase or 'presentation'
-	if phase ~= 'physical' and phase ~= 'presentation' then error('unknown timeline phase: ' .. phase) end
 	local binding_ids<const>, binding_index_by_id<const> = compile_bindings(definition.bindings or empty_defs)
 	local prepared_tracks<const> = timeline_track_program.prepare(
-		track_defs, binding_index_by_id, phase, definition.packed_frame_steps
+		track_defs, binding_index_by_id, definition.packed_frame_steps
 	)
 	local subsequences<const> = timeline_sequence_program.compile(
 		subsequence_defs,
 		binding_index_by_id,
 		playback_mode_by_name,
-		timeline_program.compile,
-		phase
+		timeline_program.compile
 	)
 	local apply_function
 	if type(definition.apply) == 'function' then
@@ -101,24 +80,18 @@ function timeline_program.compile(definition)
 	local apply_frames<const> = definition.apply ~= nil and apply_function == nil
 	local has_evaluation_callbacks<const> = apply_function ~= nil
 		or prepared_tracks.has_evaluation_callbacks
-	if has_evaluation_callbacks and definition.phase == nil then
-		error('callback-bearing timeline requires an explicit phase')
-	end
 	local requires_frame_sampling<const> = has_evaluation_callbacks
 		or subsequences.requires_frame_sampling
 	local playback_mode<const> = playback_mode_by_name[definition.playback_mode or 'once']
 	local program<const> = {
-		phase = phase,
+		requires_physical = prepared_tracks.requires_physical,
 		output_paths = prepared_tracks.output_paths,
 		writer_outputs = prepared_tracks.writer_outputs,
 		repetitions = definition.repetitions or 1,
-		frame_builder = frame_builder,
 		frame_duration = frame_duration,
 		playback_mode = playback_mode,
 		advance_frame = frame_advance[playback_mode],
 		continuous = continuous,
-		auto_tick = auto_tick,
-		clock_source = clock_source,
 		duration_ms = duration_ms,
 		binding_ids = binding_ids,
 		binding_index_by_id = binding_index_by_id,
@@ -139,24 +112,26 @@ function timeline_program.compile(definition)
 	if program.duration_ms == nil and subsequences.clip_count > 0 then
 		program.duration_ms = subsequences.duration_ms
 	end
-	if frame_builder ~= nil then
-		program_by_definition[definition] = program
-		return program
+	timeline_frame_program.compile(program, frame_source or timeline_frame_program.empty_frames)
+	-- Breadth-first offsets keep siblings contiguous, even when the same
+	-- definition occurs several times in one tree. Leaves need no layout.
+	if subsequences.clip_count > 0 then
+		local layout<const> = { { program = program } }
+		local index = 1
+		while index <= #layout do
+			local node<const> = layout[index]
+			node.base = #layout
+			local children<const> = node.program.subsequences
+			for i = 1, children.clip_count do
+				local clip<const> = children.clips[i]
+				layout[#layout + 1] = { program = clip.program, clip = clip, parent = index }
+			end
+			index = index + 1
+		end
+		program.layout = layout
 	end
-	-- A duration-only sequence is an authored wait, not an empty frame array
-	-- supplied by every caller. It advances and completes through the same
-	-- retained playback boundary without manufacturing a dummy sample.
-	if frame_source == nil then
-		local compiled<const> = timeline_frame_program.compile(
-			program,
-			timeline_frame_program.empty_frames
-		)
-		program_by_definition[definition] = compiled
-		return compiled
-	end
-	local compiled<const> = timeline_frame_program.compile(program, frame_source)
-	program_by_definition[definition] = compiled
-	return compiled
+	program_by_definition[definition] = program
+	return program
 end
 
 return timeline_program

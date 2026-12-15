@@ -784,7 +784,7 @@ end
 local define_castle_fsm<const> = function()
 	fsm_library.register('castle', {
 		initial = 'active',
-		on = {
+		listen = {
 			['seal_dissolution'] = {
 				emitter = 'd',
 				go = function(self)

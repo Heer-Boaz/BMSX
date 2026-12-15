@@ -226,7 +226,7 @@ function molen.register()
     players=world.active_definition_view(ids_player_def)
     tile_sheet=rom.image_molen_tegels_addr
     fsm_library.register(mill_fsm_id,{
-        initial='turning',on={[wreck_event]='/wreck'},
+        initial='turning', listen = {[wreck_event]='/wreck'},
         states={turning={update=molen.turn},wreck={update=enemy.update_stage_follower}},
     })
     local components<const> = {

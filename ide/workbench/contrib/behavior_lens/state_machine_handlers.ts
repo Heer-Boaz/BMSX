@@ -9,13 +9,13 @@ import { appendBehaviorSourcePath, behaviorSourceFieldSegment, buildResolvedTabl
 export function appendFsmEventSection(
 	context: BehaviorRecognizerContext,
 	file: FileSemanticData,
+	fieldName: 'on' | 'listen',
 	path: string,
 	owner: ResolvedSourceTable,
 	activeTables: Set<LuaTableConstructorExpression>,
 	children: BehaviorSourceNode[],
 	slots: StateMachineSourceSlot[],
 ): void {
-	const fieldName = 'on';
 	const field = findNamedSourceField(owner, fieldName);
 	if (!field) {
 		return;
@@ -42,8 +42,8 @@ export function appendFsmEventSection(
 	children.push(createSourceNode(context, path, {
 		kind: 'section',
 		label: resolved.resolution === 'complete'
-			? `events (${eventNodes.length})`
-			: `events (${eventNodes.length} entries)`,
+			? `${fieldName} (${eventNodes.length})`
+			: `${fieldName} (${eventNodes.length} entries)`,
 		detail: describeResolvedSourceTable(resolved),
 		authoredRange: resolved.file.chunk.locations.range(resolved.table.span),
 		referenceRange: resolved.referenceRange,

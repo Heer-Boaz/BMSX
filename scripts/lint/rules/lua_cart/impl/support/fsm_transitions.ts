@@ -60,6 +60,7 @@ export function hasTransitionReturnInStatements(statements: LuaStatementSequence
 
 export const FSM_STATE_HANDLER_MAP_KEYS = new Set<string>([
 	'on',
+	'listen',
 	'input_event_handlers',
 	'events_once',
 ]);

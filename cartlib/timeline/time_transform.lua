@@ -167,7 +167,6 @@ function time_transform.compile(
 	clip_in_ms,
 	clip_duration_ms,
 	child_duration_ms,
-	child_duration_stable,
 	continuous,
 	has_evaluation_callbacks,
 	has_loop_callback,
@@ -184,12 +183,11 @@ function time_transform.compile(
 	local bounded = false
 	if playback_mode == playback_once then
 		local child_end_time_ms<const> = clip_in_ms + clip_duration_ms * time_scale
-		local in_range<const> = child_duration_stable
-		and (child_duration_ms == nil
+		local in_range<const> = child_duration_ms == nil
 		or (clip_in_ms >= 0
 		and clip_in_ms <= child_duration_ms
 		and child_end_time_ms >= 0
-		and child_end_time_ms <= child_duration_ms))
+		and child_end_time_ms <= child_duration_ms)
 		bounded = not in_range
 	end
 	local has_boundary_callback = false

@@ -160,7 +160,7 @@ local compile_sample_track<const> = function(track, binding_index_by_id)
 	}
 end
 
-function track_program.prepare(track_defs, binding_index_by_id, phase, packed_frame_steps)
+function track_program.prepare(track_defs, binding_index_by_id, packed_frame_steps)
 	if #track_defs == 0 then
 		return empty_prepared
 	end
@@ -204,9 +204,7 @@ function track_program.prepare(track_defs, binding_index_by_id, phase, packed_fr
 		end
 		if kind == 'spatial' then
 			local operation<const> = channel_binding.operation(track.operation)
-			if phase == 'presentation' and operation.phase == 'physical' then
-				error('presentation timeline cannot write a physical transform')
-			end
+			if operation.phase == 'physical' then prepared.requires_physical = true end
 			local slot<const> = #writer_outputs + 1
 			writer_outputs[slot] = { binding_index = binding_index, operation = track.operation }
 			local group_frame = false

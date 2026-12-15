@@ -345,7 +345,7 @@ end
 local define_stage_fsm<const> = function()
 	fsm_library.register(ids_stage_fsm, {
 		initial = 'boot',
-		on = {
+		listen = {
 			[resume_scrolling_event] = '/running/scrolling',
 		},
 		states = {

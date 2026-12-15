@@ -80,7 +80,8 @@ function visitStateMachineDefinitions(guest: SuspendedGuestSession, definition: 
 	for (let i = 1, length = guest.cpu.gc.tables.length(ids); i <= length; i += 1) visitStateMachineDefinitions(guest, guest.cpu.gc.tables.get(states, guest.cpu.gc.tables.getInteger(ids, i)), visit);
 }
 
-const EVENT_PRESENTATION = { prefix: 'EVENT ', suffix: ' / EXECUTION TARGET' };
+const DIRECT_PRESENTATION = { prefix: 'ON ', suffix: ' / EXECUTION TARGET' };
+const EVENT_PRESENTATION = { prefix: 'LISTEN ', suffix: ' / EXECUTION TARGET' };
 const INPUT_PRESENTATION = { prefix: 'INPUT ', suffix: ' / EXECUTION TARGET' };
 const DEFINITION_FIELDS = [
 	['clock_source', 'CLOCK MASK'],
@@ -118,7 +119,11 @@ export function inspectStateMachineDefinition(
 		if (!isNil(value)) properties.field('definition', field, label, value);
 	}
 	guest.visitTableEntries(guest.readStringMember(definition, 'on'), (name, handler) => {
-		properties.entry('event', name, guest.readStringMember(handler, 'transition'), EVENT_PRESENTATION, `COMPILED TRANSITION. NOT AN AUTHORED PATH OR PREDICTED DESTINATION.\nEMITTER: ${guest.formatValue(guest.readStringMember(handler, 'emitter'))}\nUNFILTERED: ${guest.formatValue(guest.readStringMember(handler, 'unfiltered'))}`);
+		properties.entry('on', name, guest.readStringMember(handler, 'transition'), DIRECT_PRESENTATION,
+			'DIRECT INPUT. COMPILED TRANSITION, NOT A PREDICTED DESTINATION.');
+	});
+	guest.visitTableEntries(guest.readStringMember(definition, 'listen'), (name, handler) => {
+		properties.entry('listen', name, guest.readStringMember(handler, 'transition'), EVENT_PRESENTATION, `COMPILED TRANSITION. NOT AN AUTHORED PATH OR PREDICTED DESTINATION.\nEMITTER: ${guest.formatValue(guest.readStringMember(handler, 'emitter'))}\nUNFILTERED: ${guest.formatValue(guest.readStringMember(handler, 'unfiltered'))}`);
 	});
 	const patternValue = guest.readStringMember(definition, 'input_patterns');
 	if (!isNil(patternValue)) {

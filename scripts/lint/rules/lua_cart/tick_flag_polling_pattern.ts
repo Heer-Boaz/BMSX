@@ -32,7 +32,7 @@ export function lintTickFlagPollingPattern(functionExpression: CartFunctionExpre
 				tickFlagPollingPatternRule.name,
 				clause.condition ?? statement,
 				hasTransitionReturn
-					? `Delayed event-proxy transition via self.${propertyName} in tick is forbidden. Handle the transition directly via FSM events/on maps, input handlers, process_input, or timelines instead of flag polling + reset + return.`
+					? `Delayed event-proxy transition via self.${propertyName} in tick is forbidden. Handle the transition directly via FSM listen maps, input handlers, process_input, or timelines instead of flag polling + reset + return.`
 					: `Tick polling on self.${propertyName} is forbidden. Use FSM events/timelines/input handlers for transitions instead of tick-flag polling and manual resets.`,
 			);
 		}

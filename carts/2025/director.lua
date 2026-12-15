@@ -52,7 +52,7 @@ local build_director_fsm<const> = function()
 			end,
 		},
 		combat_wait = {
-			on = {
+			listen = {
 				['combat.end'] = {
 					emitter = combat_director_definition_id,
 					go = function(self, _state, event)

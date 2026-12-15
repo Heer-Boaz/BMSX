@@ -20,7 +20,7 @@ end
 local define_loot_drop_fsm<const> = function()
 	fsm_library.register('loot_drop', {
 		initial = 'active',
-		on = {
+		listen = {
 			['overlap.begin'] = function(self, _state, event)
 				if combat_overlap.classify_player_contact(event) ~= 'body' then
 					return

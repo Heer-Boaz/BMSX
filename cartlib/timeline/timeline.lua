@@ -592,14 +592,6 @@ function timeline:set_frame_count(frame_count)
 	self.duration_ms = frame_count * program.frame_duration
 end
 
-function timeline:build(params)
-	local program<const> = timeline_frame_program.build(self.program, params)
-	self.program = program
-	self.duration_ms = program.duration_ms
-	self.last_frame = program.last_frame
-	self:rewind()
-end
-
 function timeline:value()
 	return timeline_frame_program.value(self.program, self.head)
 end

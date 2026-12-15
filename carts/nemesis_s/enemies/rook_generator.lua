@@ -88,7 +88,7 @@ local define_fsm<const> = function()
 				},
 			},
 			opening = {
-				on = {
+				listen = {
 					[generation_started_event] = '/generating',
 				},
 				timelines = {
@@ -118,7 +118,7 @@ local define_fsm<const> = function()
 			},
 			generating = {
 				entering_state = rook_generator.enter_generating,
-				on = {
+				listen = {
 					[spawn_event] = rook_generator.spawn_rook,
 				},
 				timelines = {

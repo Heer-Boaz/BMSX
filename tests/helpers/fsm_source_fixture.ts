@@ -66,7 +66,7 @@ local shared<const> = {
 			entering_state = function(owner) if owner.skip then return '../active' end end,
 			exiting_state = function() return '/ignored-exit' end,
 			transition_guards = { can_enter = checks.enter, can_exit = checks.exit },
-			on = { start = { emitter = false, go = next_path }, [events.timeout] = '../active' },
+			listen = { start = { emitter = false, go = next_path }, [events.timeout] = '../active' },
 			input_event_handlers = { { pattern = 'a[jp]', go = next_path } },
 			timelines = { [clips.intro] = { on_finished = { go = step } } },
 		},

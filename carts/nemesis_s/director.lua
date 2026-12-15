@@ -352,7 +352,7 @@ local define_director_fsm<const> = function()
 	local gameplay_state<const> = {
 		initial = 'running',
 		entering_state = director.enter_gameplay,
-		on = {
+		listen = {
 			['player.death'] = {
 				emitter = false,
 				go = director.on_player_death,
@@ -391,7 +391,7 @@ local define_director_fsm<const> = function()
 	fsm_library.register(ids_director_fsm, {
 		clock_source = timeline_clock_source.frame,
 		initial = 'boot',
-		on = director_event_handlers,
+		listen = director_event_handlers,
 		states = {
 			boot = {
 				entering_state = function()
@@ -400,7 +400,7 @@ local define_director_fsm<const> = function()
 			},
 			intro = {
 				entering_state = director.enter_intro,
-				on = {
+				listen = {
 					['intro_done'] = {
 						emitter = 'nemesis_s.intro',
 						go = '/story',
@@ -409,7 +409,7 @@ local define_director_fsm<const> = function()
 			},
 			story = {
 				entering_state = director.enter_story,
-				on = {
+				listen = {
 					['story_done'] = {
 						emitter = 'nemesis_s.story',
 						go = '/title',
@@ -418,7 +418,7 @@ local define_director_fsm<const> = function()
 			},
 			title = {
 				entering_state = director.enter_title,
-				on = {
+				listen = {
 					['title_screen_done'] = {
 						emitter = 'nemesis_s.title_screen',
 						go = director.accept_title_selection,
@@ -431,6 +431,7 @@ local define_director_fsm<const> = function()
 					[game_start_timeline_id] = {
 						def = {
 							duration_frames = game_start_duration_frames,
+							frame_duration = clock.frame_delta_milliseconds(),
 							clock_source = timeline_clock_source.frame,
 						},
 						autoplay = true,
@@ -455,6 +456,7 @@ local define_director_fsm<const> = function()
 									phase = 'presentation',
 									frames = timeline.range(game_over_curtain_columns + 1),
 									playback_mode = 'once',
+									frame_duration = clock.frame_delta_milliseconds(),
 									clock_source = timeline_clock_source.frame,
 									apply = director.apply_game_over_curtain_frame,
 								},
@@ -488,7 +490,7 @@ local define_director_fsm<const> = function()
 			},
 			end_demo = {
 				entering_state = director.enter_end_demo,
-				on = {
+				listen = {
 					['end_demo_done'] = {
 						emitter = 'nemesis_s.end_demo',
 						go = '/title',

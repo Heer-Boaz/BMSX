@@ -65,7 +65,7 @@ local define_fsm<const> = function()
 	fsm_library.register(intro_fsm_id, {
 		clock_source = clock.frame,
 		initial = 'hidden',
-		on = {
+		listen = {
 			['intro'] = {
 				emitter = ids_director_instance,
 				go = '/playing',
@@ -94,6 +94,7 @@ local define_fsm<const> = function()
 							[logo_blank_timeline_id] = {
 								def = {
 									duration_frames = 1,
+									frame_duration = clock.frame_delta_milliseconds(),
 									clock_source = timeline_clock_source.frame,
 								},
 								on_finished = '/playing/reveal',
@@ -121,6 +122,7 @@ local define_fsm<const> = function()
 							[logo_hold_timeline_id] = {
 								def = {
 									duration_frames = logo_hold_frames,
+									frame_duration = clock.frame_delta_milliseconds(),
 									clock_source = timeline_clock_source.frame,
 								},
 								on_finished = intro.finish,

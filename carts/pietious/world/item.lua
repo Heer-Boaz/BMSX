@@ -33,7 +33,7 @@ end
 local define_world_item_fsm<const> = function()
 	fsm_library.register('world_item', {
 		initial = 'active',
-		on = {
+		listen = {
 			['overlap.begin'] = function(self, _state, event)
 				if combat_overlap.classify_player_contact(event) ~= 'body' then
 					return

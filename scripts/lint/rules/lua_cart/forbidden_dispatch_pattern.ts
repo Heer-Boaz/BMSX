@@ -17,6 +17,6 @@ export function lintForbiddenDispatchPattern(expression: CallExpression, lint: C
 		lint,
 		forbiddenDispatchPatternRule.name,
 		expression,
-		'State dispatch APIs are forbidden in cart code (dispatch_state_event(...) and sc:dispatch(...)). Do not replace one with the other; model transitions directly in FSM definitions (on/input/process_input/timelines).',
+		'State dispatch APIs are forbidden in cart code (dispatch_state_event(...) and sc:dispatch(...)). Do not replace one with the other; use state_machines:dispatch for local inputs and listen for emitted events.',
 	);
 }
