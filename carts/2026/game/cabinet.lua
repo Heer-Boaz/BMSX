@@ -5,8 +5,7 @@ local rules<const> = require('rules/tournament')
 local cup<const> = require('game/cup')
 local selection<const> = require('game/selection')
 
--- The signed phase is the published screen code, not the state dispatcher.
-local cabinet<const> = {title=-1, start=-2, choose=-3}
+local cabinet<const> = {}
 
 -- Cabinet time includes the 69 pre-field turns. The fixture clock
 -- instead names tick zero, when the players enter the field.
@@ -39,10 +38,7 @@ function cabinet.register()
 			end,
 		},
 		title = {
-			entering_state = function(self)
-				self.phase = cabinet.title
-				cup.attract_draw(self)
-			end,
+			entering_state = cup.attract_draw,
 			update = function(self)
 				self:sample_menu()
 				if self.credits ~= 0 then return '/start' end
@@ -51,7 +47,6 @@ function cabinet.register()
 		},
 		start = {
 			entering_state = function(self)
-				self.phase = cabinet.start
 				self.tick = 0
 				self:emit('credit_accepted')
 			end,
@@ -92,7 +87,7 @@ function cabinet.register()
 		},
 	}
 
-	selection.register_states(states, cabinet.choose)
+	selection.register_states(states)
 	fsm_library.register('cabinet', {
 		initial = 'lobby',
 		states = states,

@@ -175,7 +175,7 @@ local compare<const> = function(t,f,kind,prior)
 			local a<const> = m.goal_line[i]
 			staff=(staff~tick)*16777619;staff=(staff~(i-1))*16777619;staff=(staff~a.pose)*16777619
 		end
-		if m.phase==1 then
+		if m:has_tag('live_play') then
 			for i=1,22 do
 				local a<const> = m.players[i]
 				if a.slot~=10 then homes=(homes~(a.x&65535))*16777619;homes=(homes~(a.y&65535))*16777619 end
@@ -224,7 +224,7 @@ return {kind='integration',phase_cycles={usa_row=203212800,french_touchline=2032
 			match.advance(m,0)
 			if scorer.prop then waving=waving+1 end
 			assert(not m.restart.partner and scorer.draw_z==0,'leap without a partner')
-			if m.phase==1 then
+			if m:has_tag('live_play') then
 				assert(waving==4*46 and not scorer.prop and m.restart.pending==0)
 				return
 			end
@@ -247,7 +247,7 @@ return {kind='integration',phase_cycles={usa_row=203212800,french_touchline=2032
 				assert(m.tracking.lock==player and m.tracking.locked)
 				kneeling=kneeling+1
 			end
-			if m.phase==1 then
+			if m:has_tag('live_play') then
 				assert(kneeling==420 and player.goals==0 and m.score.goals[1]==1)
 				assert(not m.tracking.locked and m.restart.pending==0)
 				assert(ball.x//65536==0 and ball.y//65536==0xe80)

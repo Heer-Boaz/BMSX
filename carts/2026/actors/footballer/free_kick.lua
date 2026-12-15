@@ -1,7 +1,7 @@
 local views<const> = require('content/field_views')
 local signs<const> = require('content/restart_presentation').restarts
 local ball_flags<const> = require('rules/ball_flags')
-local phase<const> = require('rules/match_phase')
+local restart_kind<const> = require('rules/restart_kind')
 local geo<const> = require('game/geometry')
 local set<const> = require('game/set_piece_actor')
 local set_piece<const> = require('game/set_piece')
@@ -26,7 +26,8 @@ local hold_wall<const> = function(self)
 end
 
 local leave_wall<const> = function(self)
-	if self.scene.members.match.phase==phase.foul then return end
+	local restart<const> = self.scene.members.match.set_piece
+	if restart and restart.kind==restart_kind.foul then return end
 	self.place,self.target=0,self.facing
 	return '/available'
 end

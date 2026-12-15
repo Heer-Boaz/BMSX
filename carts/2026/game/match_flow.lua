@@ -4,7 +4,6 @@ local opening<const> = require('content/match_opening')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local cues<const> = require('audio/field_cues')
-local phase<const> = require('rules/match_phase')
 local flags<const> = require('rules/ball_flags')
 local score<const> = require('game/score')
 local discipline<const> = require('game/discipline')
@@ -60,8 +59,8 @@ local keeper_impact<const> = function(match)
 	project_cutaway(match)
 end
 
--- The signed phase is the cabinet's published screen code. Only state
--- entry writes it, including when a paid extension resumes a stopped field.
+-- The flow owns the transitions. Tags describe the rules in force for
+-- the other actors, including rules shared across several stoppages.
 local register<const> = function()
 	library.register('match_flow', {
 		initial = 'field_entry',
@@ -69,8 +68,7 @@ local register<const> = function()
 		clock_source = clock.frame,
 		states = {
 			field_entry = {
-				tags = {'field_turn'},
-				entering_state = function(match) match.phase = phase.field_entry end,
+				tags = {'field_turn', 'await_kickoff'},
 				timelines = {
 					opening = { def = opening.presentation, play_options = {snap_to_start=false}, on_finished = kickoff },
 				},
@@ -86,29 +84,24 @@ local register<const> = function()
 				update = function(match) match.timelines:advance('opening') end,
 			},
 			open_play = {
-				tags = {'field_turn'},
-				entering_state = function(match) match.phase = phase.open_play end,
+				tags = {'field_turn', 'live_play'},
 				update = play_clock,
 			},
 			keeper_possession = {
-				tags = {'field_turn'},
-				entering_state = function(match) match.phase = phase.keeper_possession end,
+				tags = {'field_turn', 'regroup', 'keeper_service', 'no_interception'},
 			},
 			ball_out = {
-				tags = {'field_turn'},
-				entering_state = function(match) match.phase = phase.ball_out end,
+				tags = {'field_turn', 'regroup', 'boundary_restart'},
 			},
 			foul = {
-				tags = {'field_turn', 'defer_whistle'},
+				tags = {'field_turn', 'regroup', 'hold_defence', 'defer_whistle'},
 				entering_state = function(match)
-					match.phase = phase.foul
 					match.tracking.lens_target = nil
 				end,
 			},
 			regulation_penalty = {
-				tags = {'defer_whistle'},
+				tags = {'defer_whistle', 'penalty_scene'},
 				entering_state = function(match)
-					match.phase = phase.regulation_penalty
 					match.tracking.lock, match.tracking.lens_target = nil, nil
 					match.score.caption = 0
 					penalties.begin(match, match.set_piece.side)
@@ -119,7 +112,7 @@ local register<const> = function()
 				end,
 			},
 			penalty_kickoff = {
-				tags = {'defer_whistle'},
+				tags = {'defer_whistle', 'penalty_scene'},
 				timelines = {
 					penalty_scene = {
 						def = penalty_presentation.kickoff,
@@ -135,22 +128,18 @@ local register<const> = function()
 				end,
 			},
 			super_shot_cutaway = {
-				tags = {'defer_whistle'},
-				entering_state = function(match) match.phase = phase.super_shot_cutaway end,
+				tags = {'defer_whistle', 'shot_cutaway', 'hold_defence', 'no_interception'},
 				update = receiver_shot,
 			},
 			keeper_impact = {
 				tags = {'defer_whistle'},
-				entering_state = function(match) match.phase = phase.keeper_impact end,
 				update = keeper_impact,
 			},
 			goal_celebration = {
-				entering_state = function(match) match.phase = phase.goal_celebration end,
+				tags = {'await_kickoff', 'goal_break', 'no_interception'},
 				update = restart.advance,
 			},
-			full_time = {
-				entering_state = function(match) match.phase = phase.full_time end,
-			},
+			full_time = {},
 		},
 	})
 end

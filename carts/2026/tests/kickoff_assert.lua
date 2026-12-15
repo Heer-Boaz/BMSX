@@ -21,7 +21,7 @@ return {
 			local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 			for i=1,279 do match.advance(m,0) end
 			local a<const>,b<const> = m.players[1],m.ball
-			assert(m.phase==1 and a.x==64 and a.facing==136 and b.x==0xffcd27c8 and b.z==0,'idle '..a.x..' '..a.facing..' '..b.x..' '..b.y..' '..b.z)
+			assert(a.has_ball and a.x==64 and a.facing==136 and b.x==0xffcd27c8 and b.z==0,'idle '..a.x..' '..a.facing..' '..b.x..' '..b.y..' '..b.z)
 			match.advance(m,8)
 			assert(a.x==39 and a.facing==128 and b.x==0xffb4280c and b.y==0xe684bc0 and b.speed==26,'right '..a.x..' '..b.x..' '..b.y..' '..b.speed)
 		end,

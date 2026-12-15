@@ -3,17 +3,14 @@
 -- clock, ball placement, score/RNG fixture, field constructor or direct calls
 -- to kicks, AI or selection. Left/right and up/down follow the flipped field.
 local play<const> = function(m)
-	if m.phase==5 then
+	if m.result then
 		local f<const> = m.result
-		if f.timer==640 then
-			local machines<const> = m.state_machines
-			if machines:matches_state(machines:bind_state_path('full_time:/opponent_select/spin')) then return 16 end
-		end
+		if f.stop_buttons and f.timer==640 then return 16 end
 		return 0
 	end
-	if m.phase==0 or m.phase==2 then return 0 end
+	if m:has_tag('await_kickoff') then return 0 end
 	local a<const>,b<const> = m.cup.pads[0].actor,m.ball
-	if m.phase==3 or m.phase==4 then return m.tick%32<16 and 8 or 24 end
+	if m:has_tag('boundary_restart') or m:has_tag('keeper_service') then return m.tick%32<16 and 8 or 24 end
 	if a.has_ball then
 		if a.x< -0xd00 and a.y>=0xb00 and a.y<=0x1100 then return 24 end
 		-- Run towards the goal mouth; take the horizontal finish.

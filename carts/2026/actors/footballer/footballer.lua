@@ -5,8 +5,8 @@ local prefab<const> = require('cartlib/world/prefab')
 local field_restart<const> = require('actors/footballer/field_restart')
 local attack<const> = require('actors/footballer/attack')
 local ball_flags<const> = require('rules/ball_flags')
+local restart_kind<const> = require('rules/restart_kind')
 local field_kit<const> = require('content/footballer_poses')
-local match_phase<const> = require('rules/match_phase')
 local regroup<const> = require('game/formation').regroup
 local geometry<const> = require('game/geometry')
 local kick<const> = require('game/kick')
@@ -147,14 +147,16 @@ function footballer_actor:update(match,field_clock)
 	local ball<const> = match.ball
 	self.idle=0;self.stride=0;self.overlay=0;self.moving=false
 	if self:resume_action() then return true end
-	if self.place~=0 and match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul then
+	local restart<const> = match.set_piece
+	if self.place~=0 and not match:has_tag('regroup') then
 		self.place, self.target = 0, self.facing
 		self.state_machines:dispatch('leave_position')
 	end
-	if match.phase==match_phase.foul and not match.set_piece.taker then
+	if restart and restart.kind==restart_kind.foul and not restart.taker then
 		self.target=geometry.polar(match.stop_x-self.x,match.stop_y-self.y);self:turn_toward(self.target);self:set_ready_stance()
-	elseif (match.phase==match_phase.keeper_possession or match.phase==match_phase.ball_out or match.phase==match_phase.foul) and (self.place==1 or self.place==2 or match.phase==match_phase.keeper_possession and self.place==3) then regroup(match,self)
-	elseif match.phase==match_phase.ball_out or match.phase==match_phase.foul then
+	elseif self.place==1 or self.place==2 or not restart and self.place==3 then
+		regroup(match,self)
+	elseif restart then
 		if self.control then self.target=geometry.polar(ball.x//65536-self.x,ball.y//65536-self.y)
 		else
 			-- 2e752: before task 08 arrives, 2924 is still the
@@ -163,7 +165,7 @@ function footballer_actor:update(match,field_clock)
 			self.target=(geometry.polar(match.stop_x-self.x,match.stop_y-self.y)+16)&0xe0
 		end
 		self:turn_toward(self.target);self.last_face=self.facing;self:set_ready_stance()
-	elseif match.phase==match_phase.field_entry then self:enter_formation(ball)
+	elseif match:has_tag('await_kickoff') then self:enter_formation(ball)
 	elseif self.control then return play_controlled_turn(self,match,field_clock)
 	else outfield.advance(match,self,field_clock) end
 	return false

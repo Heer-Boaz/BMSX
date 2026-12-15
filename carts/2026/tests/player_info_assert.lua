@@ -13,7 +13,7 @@ return {kind='integration',phase_cycles={kickoff_role_after_dismissal=406425600}
 		start(t,true)
 		local m<const> = field_entry(cup.new(20,4,0),6,1,3,0,t)
 		tournament.current.scene:dispose();tournament.current=m
-		t:wait_until('live field',function() return m.phase==1 end,460)
+		t:wait_until('live field',function() return m:has_tag('live_play') end,460)
 		local pad<const>,a<const> = m.cup.pads[0],m.players[1]
 		controls.assign(pad,m.players[2])
 		a.goals=254;a.fouls=100
@@ -33,10 +33,10 @@ return {kind='integration',phase_cycles={kickoff_role_after_dismissal=406425600}
 		local a<const>,sub<const>,v<const>,r<const> = m.players[1],m.players[3],m.players[21],m.referee
 		local pad<const> = m.cup.pads[0]
 		for i=1,250 do match.advance(m,0) end
-		assert(m.phase==1);r.busy=false;r.x,r.y,r.facing=0,0x1000<<16,0
+		r.busy=false;r.x,r.y,r.facing=0,0x1000<<16,0
 		pad.fouls=2;a.goals=2;a.fouls=1;sub.goals=5;sub.fouls=4
 		a.x,a.y,a.screen_x,a.screen_y=0x200,0x1000,0,100;v.x,v.y=0x220,0x1000
-		m.referee:judge_contact(a,v);assert(m.phase==6)
+		m.referee:judge_contact(a,v);assert(m.set_piece.offender==a and m.set_piece.side==v.side)
 		local p<const> = m.score.info
 		local saw=false
 		for i=1,2200 do

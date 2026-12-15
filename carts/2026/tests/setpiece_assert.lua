@@ -50,7 +50,7 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 		m.tick=t-0x94e
 		if ci<=#commands and commands[ci]==t then a.command=commands[ci+1];ci=ci+2 end
 		if kind==restart_kind.goal_kick then a:update() else a.restart_director:update() end
-		if m.phase==3 then set.advance(m) end
+		if m.set_piece then set.advance(m) end
 		if not b.parked then b:advance(m.tick) end
 		if t<placed then
 			ha=(ha~(a.x&65535))*16777619;ha=(ha~(a.y&65535))*16777619;ha=(ha~a.facing)*16777619
@@ -63,7 +63,7 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 				if a.layer2~=0 then hp=(hp~(a.layer2|(a.plain&2==0 and kit or 0)))*16777619 end
 			end
 		end
-		assert(m.phase==(t<whistle and 3 or 1),'whistle at '..t..' phase '..m.phase)
+		assert((m.set_piece~=nil)==(t<whistle),'whistle at '..t)
 		assert(b.kicks==(t<release and 0 or 1),'release at '..t)
 		if t>=release then
 			hb=(hb~b.x)*16777619;hb=(hb~b.y)*16777619;hb=(hb~b.z)*16777619
@@ -119,7 +119,7 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 		ball.flags, ball.parked = 0x400, true
 		field.flow:transition_to('/open_play')
 		match.advance(field,0)
-		assert(not ball.exit_x and not field.set_piece and field.phase == 1)
+		assert(not ball.exit_x and not field.set_piece)
 	end,
 	-- No division of the task here: a pad held at kickoff drives all 22
 	-- actors, officials and the live ball. The full-field receiver/angle
@@ -129,20 +129,21 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 		m.rng=0x908e
 		local thrower,whistled,released
 		for i=0x94e,0xbb0 do
-			local old<const> = m.phase;match.advance(m,i>=0xa2e and 1 or 0)
+			local restart<const> = m.set_piece
+			match.advance(m,i>=0xa2e and 1 or 0)
 			local b<const> = m.ball
 			if i==0xaa7 then
-				assert(m.phase==3 and m.set_piece.x==0x40 and m.set_piece.y==0x190a and b.flags==0x8840)
+				assert(m.set_piece.kind==restart_kind.throw_in and m.set_piece.x==0x40 and m.set_piece.y==0x190a and b.flags==0x8840)
 			elseif i==0xac5 then
 				thrower=m.set_piece.taker;assert(thrower==m.players[20] and not b.parked)
 			end
 			if i==0xaec then assert(b.parked and m.owner==thrower and thrower.throw_strip) end
-			if old==3 and m.phase==1 then assert(i==0xb5f and b.parked);whistled=true end
+			if restart and not m.set_piece then assert(i==0xb5f and b.parked);whistled=true end
 			if whistled and not released and not b.parked then
 				assert(i==0xb68 and b.speed==32 and b.flags&0x40~=0);released=true
 			end
 			if released and b.flags&0x8000~=0 then
-				assert(m.phase==1 and b.flags&0xe0==0 and m.owner~=thrower);return
+				assert(b.flags&0xe0==0 and m.owner~=thrower);return
 			end
 		end
 		error('no legal first receiver after the throw')

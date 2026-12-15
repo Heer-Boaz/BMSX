@@ -10,15 +10,17 @@ return {kind='unit',phase_cycles={natural_single_credit=2032128000},tests={
 		local m=director.current
 		for t=1,17000 do
 			local keys=t==2 and 64 or (t==7 and 128 or 0)
-			if m.phase>=0 then keys=play(m) end
-			if m.phase==5 and m.result.director.current_id=='qualified' and m.result.age==0 then
-				assert(m.score.minutes==0 and m.score.seconds==0 and m.score.goals[0]>m.score.goals[1])
-				tst:log('full time: '..m.score.goals[0]..' - '..m.score.goals[1])
-			end
+			if m~=director then keys=play(m) end
 			step(director,keys)
+			if m~=director and director.current~=m then
+				local goals<const> = m.score.goals
+				tst:log('full time: '..goals[0]..' - '..goals[1])
+				assert(m.score.minutes==0 and m.score.seconds==0 and goals[0]>goals[1])
+				assert(m.cup.progression:get('round')==2)
+				assert(director.current.round==2 and director.current.credits==0)
+				return
+			end
 			m=director.current
-			if m.round==2 then assert(m.credits==0);return end
-			if m.result and m.result.director.current_id=='offer' then error('full time: '..m.score.goals[0]..' - '..m.score.goals[1]) end
 		end
 		error('no second kickoff')
 	end,

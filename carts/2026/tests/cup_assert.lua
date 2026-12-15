@@ -2,7 +2,6 @@ require('tests/football_world')
 local playing<const> = require('tests/cabinet_start').playing
 local step<const> = require('tests/cabinet_start').step
 local field_entry<const> = require('tests/field_entry').players
-local cabinet<const> = require('game/cabinet')
 local formats<const> = require('rules/tournament')
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
@@ -47,7 +46,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		first.rng=entry[0]
 		full_time(first,1,0)
 		for i=1,480 do match.advance(first,0) end
-		assert(first.result.director.current_id=='opponent_select' and first.result.next_round==2)
+		assert(season.progression:get('round')==2 and not season.progression:get('champion'))
 		local session<const> = playing(first)
 		for i=1,commits[0]+81 do step(session,i==103 and 16 or 0) end
 		local final<const> = session.current
@@ -55,7 +54,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		for i=1,400 do match.advance(final,0) end
 		full_time(final,1,0)
 		for i=1,480 do match.advance(final,0) end
-		assert(final.result.director.current_id=='champion' and not final.result.deck)
+		assert(season.progression:get('champion') and not final.result.deck)
 	end,
 	single_match_cup_skips_the_draw=function()
 		local season<const> = cup.new(0x13,0,0,formats.format(1))
@@ -63,7 +62,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		assert(final.is_final)
 		full_time(final,1,0)
 		for i=1,480 do match.advance(final,0) end
-		assert(final.result.director.current_id=='champion' and not final.result.deck)
+		assert(season.progression:get('champion') and not final.result.deck)
 	end,
 	one_or_two_paid_members_publish_their_own_card=function()
 		for n=1,2 do
@@ -122,11 +121,11 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 			-- No setup snapshot: the original formation runs in, takes the
 			-- kickoff and plays on the new opponent's own role/lane records.
 			for t=1,400 do match.advance(m,0) end
-			assert(m.phase==1 and m.owner and m.score.seconds<30)
+			assert(m.owner and m.score.seconds<30)
 		end
 		full_time(m,1,0)
 		for t=1,480 do match.advance(m,0) end
-		assert(m.round==7 and m.result.director.current_id=='champion' and not m.result.deck)
+		assert(m.cup.progression:get('round')==7 and m.cup.progression:get('champion') and not m.result.deck)
 		for t=1,338 do match.advance(m,0) end
 		assert(m.result.director.current_id=='credits_roll')
 	end,
@@ -163,7 +162,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		assert(presented and m.result.director.current_id=='game_over')
 		for t=1,368 do step(director,0);assert(director.current==m) end
 		step(director,0);m=director.current
-		assert(m.phase==cabinet.start and m.credits==2)
+		assert(m==director and not m.selection and m.credits==2)
 	end,
 	only_the_participating_second_seat_can_stop_the_draw=function()
 		local m<const> = field_entry(cup.new(0x0b,7,1),0x13,1,3,0)

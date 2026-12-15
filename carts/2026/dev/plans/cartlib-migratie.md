@@ -44,8 +44,8 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   niveau staan. De munt- en startflanken komen uit de twee schakelbanken.
   Tribunes blijven vóór de spelsimulatie, band en omroeper erna, op APU-tijd.
 * De sessie is een persistent WorldObject met een cabinet-FSM en een
-  CustomVisualComponent. De negatieve fasecodes zijn voor beeld en replay,
-  niet voor de besturing van de FSM. De wedstrijd is een scène van 25
+  CustomVisualComponent. Zolang de sessie zelf aan zet is, bepalen de
+  selectie en de credits welk menu zichtbaar is. De wedstrijd is een scène van 25
   WorldObjects. De 22 spelersslots zijn vaste scèneleden. Bij vervanging
   verdwijnt de oude scène als geheel. De koppelingen van de nieuwe wedstrijd
   worden in `onspawn` gepubliceerd, vóór de volgende speltick.
@@ -187,9 +187,11 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   niet de cursor of wachttijd. `game/controls.lua` koppelt de poort aan een
   vrije veldspeler. `tests/two_ports_assert.lua` toetst dat bij verlopen tijd
   de bestaande keuze geldt, ook als tegelijk richting en bevestiging binnenkomen.
-* **Wedstrijdregie:** de tien toestanden in `game/match_flow.lua` publiceren
-  bij binnenkomst de schermcode `match.phase`. Een betaalde verlenging hervat
-  de werkelijke FSM-toestand. De tag `defer_whistle` laat een overtreding,
+* **Wedstrijdregie:** `game/match_flow.lua` kent de toestanden. Een betaalde
+  verlenging hervat de onderbroken toestand. De andere acteurs lezen
+  spelregels via tags, geen kopie van de toestand. Zo geldt `regroup` voor
+  balbezit van de keeper, uitballen en overtredingen. `penalty_scene` geldt
+  ook tijdens de aftrap na een benutte penalty. De tag `defer_whistle` laat een overtreding,
   strafschop of speciale actie uitspelen bij 0:00. De tag `field_turn` wordt
   vóór de scène-update gelezen: de laatste beurt van een viering is geen
   extra veldbeurt. De veldvolgorde blijft buiten de FSM-update, zodat een
@@ -507,6 +509,26 @@ om die oude hosttiming te reproduceren.
 
 ## Regressie en kosten
 
+Bij speltests mag een tag bepalen **wanneer** de test invoer geeft.
+Controleer vervolgens het spelresultaat: wie kreeg de vrije trap, wie
+heeft de bal, wat is de stand en welke ronde heeft de speler bereikt?
+Voor de beker blijven `round` en `champion` in de progression van het
+toernooi beschikbaar als de wedstrijdscène al weg is. Een nieuwe indeling
+van de FSM of een ander aantal animatiebeelden verandert die uitkomsten
+niet. Eerdere metingen met tussentijdse controlesommen beschrijven alleen
+de destijds geteste code.
+
+Controle van de wedstrijdregie, 15 december 2026, met de wijziging op
+`83425121d` (inclusief de gepubliceerde cartlib uit `31c148909`):
+
+* 212 gastgevallen in 45 bestanden geslaagd. Dezelfde 85.819 knopstanden
+  als vóór de wijziging leveren dezelfde zeven tegenstanders en uitslagen op.
+  Na de laatste wedstrijd is de speler kampioen en de kast weer zonder krediet.
+* In de release via Libretro wint P2 de strafschoppenserie met 3–0 en speelt
+  door in ronde twee. De x86-64-core en ARMhf onder QEMU leverden bij dezelfde
+  invoer dezelfde PCM en 24 opnamen. Dat vergelijkt de backends; de opnamen
+  zijn geen vereiste voorbeeldbeelden voor toekomstige spelwijzigingen.
+
 Controle van de finales, 15 december 2026, cartwijziging `43203bf94`,
 met master tot en met `f2d5513b0` getest op `a49a6b51f`:
 
@@ -592,8 +614,9 @@ done
   [replayrecept](leesbare-spelcode.md) met de actuele host en core. Getest met
   `build-libretro-host-wsl/bmsx_libretro_host` en
   `build-libretro-wsl/libretro_bmsx.so`. Uitkomst:
-  `CUP TICK REPLAY OK 85819 7 1231125166`. Het programma vergelijkt tussentijdse
-  controlesommen en het eindresultaat. Alleen knopmaskers zijn invoer. Dit is
+  `CUP TICK REPLAY OK 85819 7`. Het programma controleert de teams en de
+  uitslag van iedere ronde, de toernooiwinst en de terugkeer zonder krediet.
+  Alleen knopmaskers zijn invoer. Dit is
   bewijs tegen de eerdere cart, niet tegen MAME. Na de migratie moet ook deze
   proef de productiestappen uitvoeren, niet een bewaarde oude simulator.
 * Test daarnaast de echte release met de hostinvoer uit `dev/replays/`:

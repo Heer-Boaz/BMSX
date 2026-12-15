@@ -81,7 +81,7 @@ return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tes
 			local s<const> = m.score
 			if i==0x94e then assert(s.minutes==1 and s.seconds==30 and s.fraction==54 and s.caption==1) end
 			if i==0x9ec then assert(s.caption==2 and s.slide==0,'KICK OFF has not arrived') end
-			if i==0xa40 then assert(s.fraction==53 and s.caption==0 and s.flag==1 and m.phase==1) end
+			if i==0xa40 then assert(s.fraction==53 and s.caption==0 and s.flag==1) end
 			if i>=0xa40 then
 				local b<const>,o<const> = m.ball,m.owner
 				h=(h~b.x)*16777619;h=(h~b.y)*16777619;h=(h~b.z)*16777619;h=(h~b.vz)*16777619

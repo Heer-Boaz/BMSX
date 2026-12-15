@@ -4,7 +4,7 @@ return {kind='integration',tests={
 		start(t,true)
 		-- Physical P1 buttons only. No injected seed, poses or ball state;
 		-- the CPU has to win possession, create a shot and beat the box.
-		t:wait_until('kickoff',function() return tournament.current.phase==1 end,600)
+		t:wait_until('kickoff',function() return tournament.current:has_tag('live_play') end,600)
 		t:down('ArrowRight')
 		t:wait_until('French turnover',function()
 			local owner<const> = tournament.current.owner
@@ -21,7 +21,7 @@ return {kind='integration',tests={
 			local b<const>,keeper<const> = tournament.current.ball,tournament.current.players[11]
 			local fresh<const> = keeper.touched and not touching
 			touching=keeper.touched
-			return fresh and tournament.current.phase==1 and b.flags&0x8001==1 and b.speed>0 and b.speed<=31
+			return fresh and not keeper.has_ball and not tournament.current.set_piece and b.flags&0x8001==1 and b.speed>0 and b.speed<=31
 				and b.heading>=96 and b.heading<160
 		end,4000)
 	end,

@@ -16,7 +16,7 @@ local box<const> = function(side,score_goal,expired)
 	local x<const> = 0x1500*sign
 	a.x,a.y,a.screen_x,a.screen_y=x,0xe00,0,96;v.x,v.y=x,0xe00
 	m.referee.x,m.referee.y=(x-0x200)<<16,0xe00<<16;m.referee.busy=false;m.referee.facing=0
-	m.referee:judge_contact(a,v);assert(m.phase==6)
+	m.referee:judge_contact(a,v);assert(m.set_piece.offender==a and m.set_piece.side==side)
 	if expired then m.score.minutes,m.score.seconds=0,0 end
 	local entered,verdict,returned=false,0,false
 	local impact,field_return
@@ -41,7 +41,7 @@ local box<const> = function(side,score_goal,expired)
 				assert(i-impact==(score_goal and 272 or 212))
 			end
 			local elapsed<const> = i-field_return
-			if m.phase~=7 then
+			if not m.set_piece then
 				assert(elapsed==(score_goal and 185 or 0))
 				returned=true
 				break
@@ -51,8 +51,8 @@ local box<const> = function(side,score_goal,expired)
 	end
 	assert(returned and verdict~=0 and m.score.fraction==clock,'single penalty did not return to regulation')
 	assert(m.score.goals[side]==(verdict==3 and 1 or 0) and m.score.goals[1-side]==0)
-	if score_goal then assert(verdict==3 and m.phase==1,'no goal and centre restart')
-	else assert(verdict==2 and m.phase==4 and m.owner.slot==10 and m.owner.side~=side,'no keeper restart after miss') end
+	if score_goal then assert(verdict==3 and m.ball.x==0 and m.ball.y==0xe80<<16 and not m.ball.parked,'no goal and centre restart')
+	else assert(verdict==2 and m.owner.has_ball and m.owner.is_goalkeeper and m.owner.side~=side,'no keeper restart after miss') end
 	if expired then
 		match.advance(m,0)
 		assert(m.result.director.current_id=='time_up')
@@ -178,7 +178,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 			else assert(m.tick==decision+11 and not m.set_piece.raised) end
 		end})
 		for i=1,14000 do
-			local prior<const> = m.phase
+			local prior<const> = m.set_piece
 			match.advance(m,m.tick<242 and 0 or play(m))
 			local c<const> = m.score.caption
 			if c~=prev and c>=10 then
@@ -215,7 +215,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 			end
 			-- The taker may keep the same AI lane after the restart. His
 			-- temporary approach mark must not replace its destination.
-			if g and m.phase==6 and g.taker and not taker then
+			if g and g.offender and g.taker and not taker then
 				taker=g.taker
 				lane_x,lane_y=taker.aim_x,taker.aim_y
 			end
@@ -227,8 +227,8 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				if g.red then assert(g.exited and g.leave_group)
 				else assert(m.tick-decision==249 and not g.release_actor,'yellow cleared at '..(m.tick-decision)) end
 			end
-			if prior==6 and m.phase==6 and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
-			if prior==6 and m.phase==1 and announced~=0 then
+			if prior and prior.offender and g==prior and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
+			if prior and prior.offender and not g and announced~=0 then
 				local lens<const> = m.tracking
 				assert(lens.projected_angle==64 and lens.projected_height==152 and lens.projected_focal==344)
 				assert(m.ball.kicks>pending and (m.ball.speed==32 or m.ball.speed==44),'free kick not taken')
@@ -250,7 +250,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				end
 			end
 			prev=c
-			if m.phase==5 then break end
+			if m.result then break end
 		end
 		error('no red-card restart; fouls '..m.cup.pads[0].fouls..' free kicks '..kicks..' at tick '..m.tick)
 	end,
@@ -262,11 +262,11 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.referee
 		m.flow:transition_to('/open_play');r.busy=false;r.x,r.y=0,0x1000<<16
 		a.x,a.y,a.screen_x,a.screen_y=0x200,0x1000,0,100;v.x,v.y=0x220,0x1000
-		r.facing=128;m.referee:judge_contact(a,v);assert(m.phase==1)
-		r.facing=0;a.screen_x=176;m.referee:judge_contact(a,v);assert(m.phase==1)
-		a.screen_x=0;r.busy=true;m.referee:judge_contact(a,v);assert(m.phase==1)
+		r.facing=128;m.referee:judge_contact(a,v);assert(not m.set_piece)
+		r.facing=0;a.screen_x=176;m.referee:judge_contact(a,v);assert(not m.set_piece)
+		a.screen_x=0;r.busy=true;m.referee:judge_contact(a,v);assert(not m.set_piece)
 		r.busy=false;m.referee:judge_contact(a,v)
-		assert(m.phase==6 and m.set_piece.offender==a and m.set_piece.side==1)
+		assert(m.set_piece.offender==a and m.set_piece.side==1)
 		assert(m.stop_x==0x210 and m.stop_y==0x1000)
 	end,
 }}

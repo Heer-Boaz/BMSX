@@ -7,7 +7,7 @@ local score<const> = require('game/score')
 -- Change the input score byte, not the awarded goal, caption, tile data or APU.
 local show<const> = function(t,prior)
 	start(t,true)
-	t:wait_until('live game',function() return tournament.current.phase==1 end,460)
+	t:wait_until('live game',function() return tournament.current:has_tag('live_play') end,460)
 	local m<const> = tournament.current
 	local s<const>,a<const> = m.score,m.players[16]
 	a.goals=prior;m.owner=a;m.ball.x=0x1a10<<16;score.award(m,0x13b8)

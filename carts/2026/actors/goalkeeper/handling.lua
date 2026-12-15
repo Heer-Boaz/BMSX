@@ -11,23 +11,21 @@ local power_shots<const> = require('actors/goalkeeper/power_shots')
 local conceding<const> = require('actors/goalkeeper/conceding')
 local stoppage<const> = require('actors/goalkeeper/stoppage')
 local state<const> = require('actors/goalkeeper/states')
-local phase<const> = require('rules/match_phase')
 local flags<const> = require('rules/ball_flags')
 
 -- Entry consumes the unused part of the current turn after an action.
 -- A newly spawned keeper and a completed goal kick start on the next turn.
 local track<const> = function(self)
 	local match<const> = self.scene.members.match
-	local current<const> = match.phase
-	if current==phase.goal_celebration then
+	if match:has_tag('goal_break') then
 		if self.side~=match.score.side and not match:has_tag('goal_pending') then return '/conceding/pause' end
 		return '/spectator'
 	end
-	if current==phase.ball_out then
+	if match:has_tag('boundary_restart') then
 		return (match.tick+match.field_clock)&0x8000~=0 and '/stoppage/guarding' or '/stoppage/ready'
 	end
-	if current==phase.foul or current==phase.super_shot_cutaway or current==phase.keeper_possession
-		or (current==phase.field_entry and match.tick>=58) then
+	if match:has_tag('hold_defence') or match:has_tag('keeper_service')
+		or (match:has_tag('await_kickoff') and match.tick>=58) then
 		self.movement=state.movement.ready
 		return
 	end

@@ -2,7 +2,6 @@ local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local ball_flags<const> = require('rules/ball_flags')
 local cues<const> = require('audio/field_cues')
-local match_phase<const> = require('rules/match_phase')
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
@@ -38,7 +37,7 @@ end
 -- is a world-space box and a forward half-plane, not a random roll.
 function referee_actor:judge_contact(challenger,opponent)
 	local match<const> = self.scene.members.match
-	if match.phase~=match_phase.open_play or match.ball.flags&ball_flags.powered~=0 or self.busy or challenger.is_goalkeeper then return end
+	if not match:has_tag('live_play') or match.ball.flags&ball_flags.powered~=0 or self.busy or challenger.is_goalkeeper then return end
 	if ((challenger.screen_x+176)&65535)>=352 or ((challenger.screen_y+32)&65535)>=480 then return end
 	local dx<const>,dy<const> = challenger.x-self.x//65536,challenger.y-self.y//65536
 	if ((dx+0x4c0)&65535)>=0x980 or ((dy+0x4c0)&65535)>=0x980 then return end

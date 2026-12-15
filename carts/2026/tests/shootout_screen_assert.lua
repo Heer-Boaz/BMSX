@@ -5,7 +5,7 @@ local start<const> = require('tests/cabinet_start').start
 return {kind='integration',tests={
 	paid_kicks_and_keeper=function(t)
 		start(t)
-		t:wait_until('live game',function() return tournament and tournament.current.phase==1 end,600)
+		t:wait_until('live game',function() return tournament and tournament.current:has_tag('live_play') end,600)
 		local m<const> = tournament.current
 		m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=1;m.score.goals[1]=1
 		t:wait_until('continue',function() return m.result and m.result.sign end,350)

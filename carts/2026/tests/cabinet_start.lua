@@ -7,7 +7,6 @@ local step<const> = function(director,buttons)
 	director.state_machines:update_clock(clock.gameplay)
 end
 
-local cabinet<const> = require('game/cabinet')
 -- The one-credit USA/France reference input (World 1f868 exit RNG 908e).
 -- Press both confirmations on the same arcade countdowns, not host deadlines.
 local start<const> = function(t,step_idle)
@@ -15,7 +14,7 @@ local start<const> = function(t,step_idle)
 	-- The time of the first *presentation* depends on the opening uploads.
 	t:down('Digit5')
 	t:wait_until('credit accepted',function()
-		return tournament and tournament.current.phase==cabinet.start
+		return tournament and tournament.credits==1 and not tournament.selection
 	end,100)
 	t:up('Digit5')
 	t:wait_until('start enabled',function() return tournament.current.tick>=3 end,40)
@@ -37,7 +36,7 @@ local start<const> = function(t,step_idle)
 		t:wait_until('team confirmation',function() return tournament.director.current_id=='countries' and tournament.current.timer<=484 end,780)
 	end
 	t:press('KeyC',4)
-	t:wait_until('first field actors',function() return tournament.current.phase==0 and tournament.current.tick>=0 end,260)
+	t:wait_until('first field actors',function() return tournament.current~=tournament and tournament.current.tick>=0 end,260)
 	assert(tournament.current.cup.country==19 and tournament.current.teams[1].id==6)
 end
 -- Admit a captured field at the cabinet's playing state without running

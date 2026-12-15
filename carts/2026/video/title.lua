@@ -2,7 +2,6 @@ local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local image<const> = require('cartlib/gx/image')
 local selection<const> = require('video/selection')
-local cabinet_screens<const> = require('game/cabinet')
 local digits<const> = {
 	[0]=rom.image_menu_digit_0_addr, rom.image_menu_digit_1_addr, rom.image_menu_digit_2_addr,
 	rom.image_menu_digit_3_addr, rom.image_menu_digit_4_addr, rom.image_menu_digit_5_addr,
@@ -10,8 +9,8 @@ local digits<const> = {
 	rom.image_menu_digit_9_addr,
 }
 local draw<const> = function(batch,cabinet)
-	if cabinet.phase==cabinet_screens.choose then selection.draw(batch,cabinet);return end
-	if cabinet.phase==cabinet_screens.start then
+	if cabinet.selection then selection.draw(batch,cabinet);return end
+	if cabinet.credits~=0 then
 		images.background(batch,cabinet.tick)
 		images.panel(batch,rom.image_menu_start_1_addr,88,112,160,8,0)
 		images.panel(batch,rom.image_menu_start_2_addr,88,128,160,8,0)

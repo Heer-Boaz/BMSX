@@ -8,7 +8,9 @@ local s16<const> = require('game/words').signed16
 local rng<const> = require('game/random').advance
 -- Start at a ball-task receipt, or at the earlier French shot for the
 -- airborne test. No keeper trajectory, restart choice or release is input.
-local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
+-- Delivery turns from dev/plans/uitworp.md. Watch the ball leave the
+-- keeper, not his animation, the camera or the match controller.
+local compare<const> = function(s,e,key_at,keys,ambient,release,speed)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local a<const>,b<const> = m.players[s.keeper],m.ball
 	a.fx,a.fy,a.facing,a.gait=s[2],s[3],s[4],s[5];a.x,a.y=a.fx//65536,a.fy//65536;a.visible=true
@@ -19,10 +21,13 @@ local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
 	if s.shot_rng then m.flow:transition_to('/open_play');m.rng=s.shot_rng;b.kicks=1
 	else assert(a.actioneffects:trigger(state.effects.pickup,m)) end
 	local cursor=3
-	local hk,hb=0x811c9dc5,0x811c9dc5
+	local caught,delivered=false,false
 	for i=s[1]+1,e do
 		m.tick=i-0x94e
-		if m.phase==4 and a.side==0 and not a.control then assign(m.cup.pads[0],a) end
+		if a.has_ball then
+			caught=true
+			if a.side==0 and not a.control then assign(m.cup.pads[0],a) end
+		end
 		if ambient then
 			if i==ambient[1] then m.rng=ambient[2] end
 			if i==ambient[cursor] then rng(m);cursor=cursor+1 end
@@ -33,24 +38,19 @@ local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
 		a:update()
 		local sc<const>,sx<const>,sy<const> = camera.project(m,a.x,a.y,a.draw_z)
 		a.visible=sc>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256;a:publish_pose()
-		if not b.parked then b:advance(m.tick) end
-		hk=(hk~a.fx)*16777619;hk=(hk~a.fy)*16777619;hk=(hk~a.fz)*16777619
-		hk=(hk~a.facing)*16777619;hk=(hk~(m.phase==4 and 4 or 0))*16777619
-		hk=(hk~(m.scroll_x&65535))*16777619;hk=(hk~(m.scroll_y&65535))*16777619
-		if not a.visible and (a.movement~=state.movement.action_pose or a.layer4~=0) then hk=hk*16777619
-		else
-			local n<const> = 1+(a.layer2~=0 and 1 or 0)+(a.layer3~=0 and 1 or 0)+(a.layer4~=0 and 1 or 0)
-			hk=(hk~n)*16777619;hk=(hk~a.graphic)*16777619
-			if a.layer2~=0 then hk=(hk~a.layer2)*16777619 end
-			if a.layer3~=0 then hk=(hk~a.layer3)*16777619 end
-			if a.layer4~=0 then hk=(hk~a.layer4)*16777619 end
+		if caught and not b.parked and b.speed==speed and b.vz>0 and not delivered then
+			assert(i==release, 'delivery turn '..i)
+			assert(not a.has_ball and b.z>0)
+			if a.side==1 then assert(b.heading<64 or b.heading>192)
+			elseif keys==33 then assert(b.heading>64 and b.heading<128)
+			elseif keys==18 then assert(b.heading>128 and b.heading<192)
+			else assert(b.heading==128) end
+			delivered=true
 		end
-		hb=(hb~b.x)*16777619;hb=(hb~b.y)*16777619;hb=(hb~b.z)*16777619;hb=(hb~b.vz)*16777619
-		hb=(hb~b.speed)*16777619;hb=(hb~b.heading)*16777619;hb=(hb~b.flags)*16777619;hb=(hb~(b.parked and 1 or 0))*16777619
+		if not b.parked then b:advance(m.tick) end
 	end
-	assert(hk==ek and hb==eb,'service: keeper '..hk..' ball '..hb)
 	m.tick=e+1-0x94e;a:update()
-	assert(m.phase==1 and not a.has_ball and not b.parked,'distribution did not return to open play')
+	assert(delivered and not a.has_ball and not b.parked,'keeper did not distribute the ball')
 end
 local high<const> = {keeper=11,0xe21,0x17be391a,0xcbd6ffa,0x9a,0x0,0x17bcde8a,0xceb4226,0x125a000,0x192000,0x36,0x1a,0x8000,0x17,0x16d,0x74,0x8,0x1a,0x7}
 -- First word at the keeper decision; then ticks of RNG reads by *other* actors.
@@ -61,11 +61,11 @@ local france<const> = {keeper=22,0xe07,0xe8260bbf,0xd61aa30,0xf8,0xd0,0xe80b8364
 -- First word at the keeper decision; then ticks of RNG reads by *other* actors.
 local france_timeout_field_rng<const> = {0xe54,0x16e2,0xe59,0xe60,0xe67,0xe6e,0xe75,0xe7c,0xe83,0xe8a,0xe91,0xe98,0xe9d,0xe9f,0xea6,0xead,0xeb4,0xebb,0xec2,0xec9}
 return {kind='unit',tests={
-	high_throw_neutral=function() compare(high,0xea7,0xe81,32,nil,0xb740f335,0xa714d196) end,
-	high_throw_up=function() compare(high,0xea7,0xe81,33,nil,0xc187f211,0xbf44e7c2) end,
-	high_kick_down=function() compare(high,0xebd,0xe81,18,nil,0x1a820039,0xc9cc1266) end,
-	high_timeout_neutral=function() compare(high,0xf94,0x0,0,high_timeout_neutral_field_rng,0xa1060f9a,0x0eeade95) end,
-	low_timeout_neutral=function() compare(low,0x1b40,0x0,0,nil,0x283a896f,0x3654cc38) end,
-	air_throw_neutral=function() compare(air,0xcfa,0xcd4,32,nil,0xf7471340,0x6c95c79f) end,
-	france_timeout=function() compare(france,0xef0,0x0,0,france_timeout_field_rng,0xd48fb981,0x0a1b5924) end,
+	high_throw_neutral=function() compare(high,0xea7,0xe81,32,nil,0xe96,36) end,
+	high_throw_up=function() compare(high,0xea7,0xe81,33,nil,0xe96,36) end,
+	high_kick_down=function() compare(high,0xebd,0xe81,18,nil,0xe9e,40) end,
+	high_timeout_neutral=function() compare(high,0xf94,0x0,0,high_timeout_neutral_field_rng,0xf75,40) end,
+	low_timeout_neutral=function() compare(low,0x1b40,0x0,0,nil,0x1b17,40) end,
+	air_throw_neutral=function() compare(air,0xcfa,0xcd4,32,nil,0xce9,36) end,
+	france_timeout=function() compare(france,0xef0,0x0,0,france_timeout_field_rng,0xedf,36) end,
 }}

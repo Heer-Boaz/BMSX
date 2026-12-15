@@ -1,5 +1,4 @@
 local restart_kind<const> = require('rules/restart_kind')
-local match_phase<const> = require('rules/match_phase')
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
 local s16<const> = require('game/words').signed16
@@ -19,12 +18,12 @@ local choose<const> = function(match,footballer,bx,by,keep)
 	if keep then
 		footballer.lane=lane
 		if footballer.defending then x=x+(footballer.side==0 and 512 or -512) end
-	elseif (match.phase==match_phase.ball_out or match.phase==match_phase.foul) and match.set_piece.kind~=restart_kind.goal_kick then
+	elseif match.set_piece and match.set_piece.kind~=restart_kind.goal_kick then
 		-- 2f132: throw-ins pull the receiving lines inward in Y;
 		-- corners use the base lanes and do not adjust X at all.
 		if match.set_piece.kind==restart_kind.throw_in then y=y+(by<0xe80 and 0x300 or -0x300) end
 	else
-		local side<const> = match.phase==match_phase.ball_out and match.set_piece.side or match.owner.side
+		local side<const> = match.set_piece and match.set_piece.side or match.owner.side
 		local offset<const> = footballer.side==side and 0x600 or 0xb00
 		x=x+(side==0 and -offset or offset)
 	end

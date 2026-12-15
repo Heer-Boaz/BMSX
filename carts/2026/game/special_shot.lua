@@ -1,6 +1,5 @@
 local pitch<const> = require('rules/pitch')
 local ball_flags<const> = require('rules/ball_flags')
-local match_phase<const> = require('rules/match_phase')
 local geo<const> = require('game/geometry')
 local camera<const> = require('video/camera')
 local claim<const> = require('services/possession').claim_for_restart
@@ -144,7 +143,7 @@ end
 -- this last-seconds captain rule. The two latches are independent.
 local on_pass<const> = function(match, passer)
 	local score<const> = match.score
-	if match.phase ~= match_phase.open_play or score.minutes ~= 0 or score.seconds < 5 or score.seconds > 20 then return end
+	if not match:has_tag('live_play') or score.minutes ~= 0 or score.seconds < 5 or score.seconds > 20 then return end
 	local tick<const> = match.field_clock + match.tick
 	local hyper<const> = score.goals[0] ~= 0 and score.goals[0] == score.goals[1] and not match.hyper_used and tick & 15 == 0
 	if not hyper and match.super_used then return end

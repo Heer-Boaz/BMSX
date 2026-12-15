@@ -7,7 +7,6 @@ local kit<const> = require('content/goalkeeper_poses')
 local geo<const> = require('game/geometry')
 local word<const> = require('game/words')
 local cues<const> = require('audio/field_cues')
-local match_phase<const> = require('rules/match_phase')
 local sound<const> = require('game/sound')
 local rng<const> = require('game/random').advance
 local pose<const> = require('actors/goalkeeper/catch_pose')
@@ -111,7 +110,7 @@ local skill<const>: *u8 = geo.keeper_skill
 -- 11fba / 12044. A touch is conditional on the ball's live box and
 -- vertical difference, not on completion of a jump or predicted arrival.
 local contact<const> = function(match,goalkeeper,parry_only)
-	if goalkeeper.touched or match.phase==match_phase.keeper_possession or match.phase==match_phase.goal_celebration or match.phase==match_phase.super_shot_cutaway or match.ball.flags&ball_flags.powered~=0 then return end
+	if goalkeeper.touched or match:has_tag('no_interception') or match.ball.flags&ball_flags.powered~=0 then return end
 	local ball<const> = match.ball
 	if (((ball.x//65536-goalkeeper.x)+64)&65535)>128 or (((ball.y//65536-goalkeeper.y)+48)&65535)>96 or
 		((ball.z//65536-goalkeeper.z)&65535)>=(goalkeeper.low_jump and 0x1c0 or 0x218) then return end
@@ -165,7 +164,7 @@ end
 
 local hold_set<const> = function(self)
 	if self.wait_ticks<=0 then return '/saving/committed/airborne' end
-	if self.scene.members.match.phase==match_phase.super_shot_cutaway then return '/tracking' end
+	if self.scene.members.match:has_tag('shot_cutaway') then return '/tracking' end
 	self.wait_ticks=self.wait_ticks-1
 	self.graphic=self.base+(self.save_style==state.style.reaching_catch and 0 or 1)
 end
@@ -240,7 +239,7 @@ local landing_pose<const> = function(self,stage)
 end
 
 local finish_save<const> = function(self)
-	if self.has_ball and self.scene.members.match.phase==match_phase.keeper_possession then return '/service/turn' end
+	if self.has_ball and self.scene.members.match:has_tag('keeper_service') then return '/service/turn' end
 	return '/tracking'
 end
 

@@ -5,7 +5,6 @@ local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local clock<const> = require('cartlib/clock')
-local phase<const> = require('rules/match_phase')
 local slide<const> = require('content/announcements').slide
 local score<const> = require('game/score')
 
@@ -45,7 +44,7 @@ return {kind='unit',tests={
 		for tick=-69,241 do
 			assert(field.tick==tick)
 			match.advance(field,0)
-			assert(field.phase==phase.field_entry and board.fraction==54)
+			assert(board.fraction==54)
 			if tick>=-66 and tick<=54 then
 				assert(board.caption==1 and board.slide==slide(tick+66))
 			elseif tick>=118 and tick<=238 then
@@ -56,7 +55,7 @@ return {kind='unit',tests={
 		end
 		match.advance(field,0)
 		assert(round_call==-26 and kickoff_call==158)
-		assert(field.phase==phase.open_play and board.fraction==53)
+		assert(board.fraction==53)
 	end,
 	crowd_clocks=function()
 		local field<const> = match.new(cup.new(0x13,0,0),6,1,3,0,0,0x94e)

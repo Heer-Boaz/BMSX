@@ -1,7 +1,6 @@
 require('tests/football_world')
 local world<const> = require('cartlib/world/world')
 local step<const> = require('tests/cabinet_start').step
-local cabinet<const> = require('game/cabinet')
 
 -- Same relative switch edges as capture_selection.lua, starting the clock
 -- on the first paid Start. Nothing writes the RNG, timer, teams or score.
@@ -13,7 +12,7 @@ local run<const> = function(t,route)
 	local keys=128
 	if route==2 or route==3 then keys=0x8080 elseif route==5 then keys=0x8000 end
 	step(m,keys)
-	assert(m.phase==cabinet.choose)
+	assert(m.ports[0].paid or m.ports[1].paid)
 	for tick=1,2600 do
 		keys=0
 		if (route==4 and tick==210) or (route==7 and tick==5) then keys=0x8000 end

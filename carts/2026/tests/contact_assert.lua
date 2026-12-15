@@ -160,11 +160,11 @@ return {kind='unit',tests={
 		hit(v,a,9)
 		for i=0,16 do
 			assert(v:resume_action() and v.draw_z==height[i],'World flight tick '..i)
-			assert(v.x== -0x380 and v.air_x== -0x380-(i+1)*32 and m.phase==1)
+			assert(v.x== -0x380 and v.air_x== -0x380-(i+1)*32 and not m.set_piece)
 		end
 		v:resume_action()
 		assert(v.air_x==nil and v.x== -0x5c0 and v.draw_z==0 and v.kick_graphic==0x2fc)
-		assert(m.phase==6 and m.set_piece.offender==a and m.owner==m.players[2])
+		assert(m.set_piece.offender==a and m.owner==m.players[2])
 	end,
 	close_a_knee_is_not_a_free_kick=function()
 		local m<const>,a<const>,v<const> = setup()
@@ -174,8 +174,8 @@ return {kind='unit',tests={
 		assert(a.kick_graphic==0x4c1 and a.draw_z==32 and v.hit_flags==8 and v.facing==a.facing)
 		v:resume_action();v:publish_pose()
 		assert(not v.has_ball and m.ball.flags&0x8000==0 and m.owner==v)
-		assert(v.graphic==0x2b1 and m.phase==1)
-		for i=1,130 do a:resume_action();v:resume_action();assert(m.phase==1) end
+		assert(v.graphic==0x2b1 and not m.set_piece)
+		for i=1,130 do a:resume_action();v:resume_action();assert(not m.set_piece) end
 		assert(not a.duel.active_frame_work and not v.duel.active_frame_work and m.cup.pads[0].fouls==0)
 	end,
 	neutral_a_uses_original_diagonal_and_fixed_poses=function()
@@ -185,7 +185,7 @@ return {kind='unit',tests={
 		assert(a.kick_graphic==0x433 and a.shadowless and a.x==-17 and a.y==0xfef)
 		assert(a.facing==128 and v.hit_flags==8 and v.facing==128)
 		for i=2,8 do a:resume_action() end
-		assert(a.kick_graphic==0x434 and not a.shadowless and m.phase==1)
+		assert(a.kick_graphic==0x434 and not a.shadowless and not m.set_piece)
 	end,
 	airborne_b_probes_behind_the_boot=function()
 		local m<const>,a<const>,v<const> = setup()
@@ -196,7 +196,7 @@ return {kind='unit',tests={
 		a:resume_action()
 		assert(v.attacker==a and v.hit_flags==9 and m.owner~=v,'signed B reach at x=200')
 		m.referee.facing=128 -- a knockdown behind the official is not awarded
-		for i=1,125 do a:resume_action();v:resume_action();assert(m.phase==1) end
+		for i=1,125 do a:resume_action();v:resume_action();assert(not m.set_piece) end
 		assert(not a.duel.active_frame_work and not v.duel.active_frame_work)
 	end,
 	standing_strike_tests_slot_order=function()
@@ -206,7 +206,7 @@ return {kind='unit',tests={
 		assert(combat.try_duel(m,a,0,a.y+24,14))
 		assert(v.hit_flags==9 and not v2.duel.active_frame_work and a.action==0x2ad)
 		for i=1,18 do assert(a:resume_action()) end
-		assert(not a:resume_action() and m.phase==1)
+		assert(not a:resume_action() and not m.set_piece)
 	end,
 	directional_grip_checks_after_the_third_pose=function()
 		local m<const>,a<const>,v<const> = setup()
@@ -219,6 +219,6 @@ return {kind='unit',tests={
 		for i=1,15 do a:resume_action() end
 		assert(not v.held_by and v.hit_flags==11)
 		v:resume_action()
-		assert(m.phase==6 and m.set_piece.x==308 and v.x==404 and v.kick_graphic==0x322)
+		assert(m.set_piece.x==308 and v.x==404 and v.kick_graphic==0x322)
 	end,
 }}

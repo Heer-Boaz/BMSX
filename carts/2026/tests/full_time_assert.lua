@@ -16,7 +16,7 @@ local ended<const> = function(us,fr,round)
 	m.owner=m.players[16];m.ball.x=1495<<16;m.ball.y=3641<<16;m.ball.flags=0xc001
 	m.scroll_x=91;m.scroll_y=147
 	match.advance(m,0)
-	assert(m.phase==5 and m.result.director.current_id=='time_up')
+	assert(m.result and m.score.goals[0]==us and m.score.goals[1]==fr)
 	return m
 end
 
@@ -76,10 +76,10 @@ local paid<const> = function(draw)
 			assert(m.score.goals[1]==1 and next.score.goals[1]==0 and next.credits==0 and next.rng==m.rng)
 			m=next
 		end
-		if t==last+311 then assert(m.phase==0 and m.tick==242) end
+		if t==last+311 then assert(m.score.fraction==54) end
 	end
 	assert(h==0x8507a9d2)
-	assert(m.phase==1 and m.ball.flags&0x8000~=0 and m.score.minutes==1 and m.score.seconds==30 and m.score.fraction==53)
+	assert(m.ball.flags&0x8000~=0 and m.score.minutes==1 and m.score.seconds==30 and m.score.fraction==53)
 end
 
 return {kind='unit',tests={

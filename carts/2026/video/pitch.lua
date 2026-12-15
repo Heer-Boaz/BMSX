@@ -1,6 +1,5 @@
 local ref_kit<const> = require('content/referee_poses')
 local ball_flags<const> = require('rules/ball_flags')
-local match_phase<const> = require('rules/match_phase')
 local gp0<const> = require('cartlib/gx/gp0')
 local gpu<const> = require('cartlib/gx/gpu')
 local camera<const> = require('video/camera')
@@ -33,7 +32,7 @@ local draw<const> = function(component,batch)
 	local game<const> = component.owner.current
 	gpu.draw_target(gp0.pair16(batch.target_x,batch.target_y+8),320|(224<<16))
 	art.begin_frame()
-	if game.phase<match_phase.field_entry then
+	if game==component.owner then
 		if bound_match then
 			field.release()
 			film.release()
@@ -186,7 +185,7 @@ local draw<const> = function(component,batch)
 				art.draw(batch,ref_kit.stand_back+facing_octant+lod,0,x,y,unit,unit)
 			end
 		elseif i==26 then art.draw(batch,game.net.graphic,0,x,y,unit,unit,game.net.mirror)
-		elseif i<=22 and (game.phase==match_phase.keeper_impact and game.impact==game.players[i] or torn_kit) then
+		elseif i<=22 and (game.impact==game.players[i] or torn_kit) then
 			local a<const> = game.players[i]
 			local kit<const> = 2*a.kit
 			if a.squeeze then
@@ -243,7 +242,7 @@ local draw<const> = function(component,batch)
 	end
 	-- da12 uses the pitch side, the permanent member bit and the
 	-- physical port. A change of possession does not swap 1P and 2P.
-	if game.phase~=match_phase.field_entry and game.phase~=match_phase.goal_celebration and (not g or g.hud) then
+	if not game:has_tag('await_kickoff') and (not g or g.hud) then
 		for port=0,1 do
 			local a<const> = game.cup.pads[port].actor
 			if a and a.scale>0 then

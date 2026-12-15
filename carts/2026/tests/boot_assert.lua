@@ -2,7 +2,7 @@ local start<const> = require('tests/cabinet_start').start
 return {kind='integration',tests={
 	opening=function(t)
 		start(t)
-		t:wait_until('live players',function() return tournament~=nil and tournament.current.phase==1 end,600)
+		t:wait_until('live players',function() return tournament~=nil and tournament.current:has_tag('live_play') end,600)
 		assert(tournament.current.players[1].has_ball,'opening not in possession '..tournament.current.tick)
 		t:down('ArrowRight')
 		t:wait_until('moved with ball',function() return tournament.current.players[1].x < -40 and tournament.current.ball.speed>0 end,80)

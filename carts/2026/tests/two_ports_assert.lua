@@ -1,7 +1,6 @@
 require('tests/football_world')
 local world<const> = require('cartlib/world/world')
 local step<const> = require('tests/cabinet_start').step
-local cabinet<const> = require('game/cabinet')
 local match<const> = require('game/match')
 local controls<const> = require('game/controls')
 local pk<const> = require('game/penalties')
@@ -51,7 +50,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		step(c,0x8080)
 		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
 		for i=1,5 do step(c,0x8080) end
-		assert(c.credits==0 and c.phase==cabinet.choose)
+		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
 		local one<const> = start(1,0x8080)
 		assert(one.cup.pads[0].actor and not one.cup.pads[1].actor and one.stations[1].director.current_id=='idle')
 		local right<const> = start(1,0x8000)
@@ -175,7 +174,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		match.advance(m,0x8000)
 		assert(m.credits==0)
 		for i=1,196 do match.advance(m,0) end
-		assert(not m.result and m.phase==1 and m.teams[0].count==1 and m.teams[1].count==1)
+		assert(not m.result and m.teams[0].count==1 and m.teams[1].count==1)
 		assert(m.ball.x==x and m.ball.y==y and m.score.goals[0]==1)
 		assert(m.score.minutes==3 and m.score.seconds==0 and m.score.fraction==54)
 		m.score.minutes=0
@@ -191,7 +190,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(m.result.director.current_id=='offer')
 		match.advance(m,0x4000);match.advance(m,0x8000)
 		for i=1,202 do match.advance(m,0) end
-		assert(m.phase==1 and not m.result and m.credits==0 and m.score.goals[1]==1)
+		assert(not m.result and m.credits==0 and m.score.goals[1]==1)
 		assert(m.score.minutes==1 and m.teams[0].count==0 and m.teams[1].count==1 and m.cup.side==1)
 	end,
 }}

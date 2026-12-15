@@ -1,17 +1,16 @@
 local library<const> = require('cartlib/fsm/library')
-local phase<const> = require('rules/match_phase')
 local poses<const> = require('content/referee_poses')
 local movement<const> = require('actors/referee/movement')
 local info<const> = require('game/player_info')
 
 local face_line<const> = function(self)
-	if self.scene.members.match.phase~=phase.ball_out then return movement.observe(self) end
+	if not self.scene.members.match:has_tag('boundary_restart') then return movement.observe(self) end
 	if self.facing==self.aim then return '/point' end
 	movement.turn(self,8)
 end
 
 local check_restart<const> = function(self)
-	if self.scene.members.match.phase~=phase.ball_out then return movement.observe(self) end
+	if not self.scene.members.match:has_tag('boundary_restart') then return movement.observe(self) end
 	self.check_in=8
 end
 

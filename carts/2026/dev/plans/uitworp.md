@@ -58,11 +58,13 @@ een verloren meting of drie coördinaten die nul worden.
   **andere** taken. De keeper berekent al zijn eigen beslissingen. Bij de
   lage vangbal is zijn live loopsnelheid 24 in plaats van 23: Frankrijk heeft
   daar al gescoord. Dit is geen bewijs voor een geïntegreerde scoreberekening.
-- In totaal 1.577 vergeleken scenarioticks, **inclusief** gedeelde aanlopen:
+- De oorspronkelijke meting vergeleek 1.577 scenarioticks, **inclusief** gedeelde aanlopen:
   keeper-XYZ, richtingswoord, stilstand, scroll X/Y, aantal/identiteit van
   de aangeboden lagen, bal-XYZ, verticale snelheid, richting, grondsnelheid,
-  vlaggen en wel/niet geschorste baltaak. Bij de hervatting zelf controleert
-  de gast dat het spel loopt en de keeper de bal niet meer in bezit heeft.
+  vlaggen en wel/niet geschorste baltaak. De gasttest controleert nu de
+  vangbal, het moment van uitgooien of uittrappen uit de tabel, de richting
+  en snelheid van de bal en het loslaten door de keeper. De laag- en
+  cameracontrolesommen van de analyse zijn geen testvoorwaarde.
 - Apart: 20 door BLua32 berekende opstellingsdoelen, 1.137 bewegingsstappen en
   19 aankomsten exact vergeleken (de twintigste loopt nog bij de hervatting).
   De twee volledige gastintegraties beginnen zonder invoerfixture: echte

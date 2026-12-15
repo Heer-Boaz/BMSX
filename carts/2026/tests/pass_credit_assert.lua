@@ -19,7 +19,7 @@ local goal<const> = function(own)
 	b.y=(0xc20<<16)|(b.y&65535);b.z=b.z&65535
 	deliver(m,a,own and 0x1c00 or -0x1c00,0xc20,35)
 	match.advance(m,0)
-	assert(m.phase==2 and m.owner==a and b.flags==0x3880 and b.speed==35 and b.vz==0xa9000)
+	assert(m.owner==a and b.flags==0x3880 and b.speed==35 and b.vz==0xa9000)
 	assert(b.x//65536==(own and 0x1a03 or -0x1a03) and b.y//65536==0xc20 and b.z//65536==10)
 	assert(s.goals[0]==(own and 0 or 1) and s.goals[1]==(own and 1 or 0))
 	assert(a.goals==(own and 0 or 1) and m.cup.pads[0].goals==a.goals)

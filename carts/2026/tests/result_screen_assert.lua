@@ -4,7 +4,7 @@ local start<const> = require('tests/cabinet_start').start
 -- clock/score. The cartridge itself must select, animate and draw the result.
 local whistle<const> = function(t,us,fr)
 	start(t)
-	t:wait_until('opening kickoff',function() return tournament~=nil and tournament.current.phase==1 end,600)
+	t:wait_until('opening kickoff',function() return tournament~=nil and tournament.current:has_tag('live_play') end,600)
 	local s<const> = tournament.current.score
 	s.minutes=0;s.seconds=0;s.goals[0],s.goals[1]=us,fr
 end
@@ -31,7 +31,7 @@ return {kind='integration',tests={
 		assert(tournament.current.result.choice==1)
 		t:capture('NORMAL GAME')
 		t:press('KeyX',3)
-		t:wait_until('paid normal kickoff',function() return tournament.current.phase==1 end,600)
+		t:wait_until('paid normal kickoff',function() return tournament.current:has_tag('live_play') end,600)
 		assert(tournament.current.score.goals[0]==0 and tournament.current.score.goals[1]==0 and tournament.current.credits==0)
 	end,
 }}

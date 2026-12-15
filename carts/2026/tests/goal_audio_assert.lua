@@ -16,7 +16,7 @@ end
 local goal<const> = function(t,previous,powered,own)
 	start(t,true)
 	t:wait_until('live field, previous PA clear',function()
-		return tournament.current.phase==1 and (sounding('music') | sounding('pa'))==0
+		return tournament.current:has_tag('live_play') and (sounding('music') | sounding('pa'))==0
 	end,580)
 	-- Awarding a goal mutates the field and the audio sequencer together.
 	t:at_boundary(world.request_mutation_boundary(),30)

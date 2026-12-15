@@ -80,11 +80,10 @@ local animate_board<const> = function(cabinet)
 	cabinet.timelines:advance('selection_board')
 end
 
-local register_states<const> = function(states, phase)
+local register_states<const> = function(states)
 	station.register()
 	states.opening = {
 		entering_state = function(self)
-			self.phase = phase
 			self.timer, self.scroll = -1, 0
 			local options<const> = {cabinet = self}
 			self.selection = scene_library.instantiate('selection', {[0]=options, options})

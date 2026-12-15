@@ -10,7 +10,6 @@ local ball_flags<const> = require('rules/ball_flags')
 local possession<const> = require('services/possession')
 local goalkeeper_actor<const> = require('actors/goalkeeper/goalkeeper')
 local cues<const> = require('audio/field_cues')
-local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local footballer_actor<const> = require('actors/footballer/footballer')
@@ -190,14 +189,14 @@ end
 
 function fixture.advance(match,keys)
 	local pressed<const> = switches.sample(match,keys)
-	if match.phase ~= match_phase.full_time then
+	if not match.result then
 		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
 		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed >> 8) end
 	end
 	local effects<const> = match.field_effects
 	if effects.used ~= 0 or effects.visible ~= 0 then effects:advance() end
 	if not match.shootout then match.crowd:advance() end
-	if match.phase==match_phase.full_time then
+	if match.result then
 		local redraw<const> = finish.advance(match,pressed)
 		match.tick=match.tick+1
 		return redraw
@@ -211,7 +210,7 @@ function fixture.advance(match,keys)
 		match.tick=match.tick+1
 		return true
 	end
-	if match.phase ~= match_phase.regulation_penalty then
+	if not match:has_tag('penalty_scene') then
 		score.flags(match.score)
 		for port=0,1 do
 			local controller<const> = match.cup.pads[port]
@@ -225,12 +224,13 @@ function fixture.advance(match,keys)
 	if match.flow.active_frame_work then match.flow:update() end
 	if not field_turn then match.tick=match.tick+1;return true end
 	local ball<const> = match.ball
-	if match.phase~=match_phase.field_entry then
+	local restart<const> = match.set_piece
+	if not match:has_tag('await_kickoff') then
 		camera.track_field(match)
 		if match.special then special.publish(match) end
-		controls.steer(match, keys, match.phase ~= match_phase.foul)
+		controls.steer(match, keys, not restart or restart.kind~=restart_kind.foul)
 	end
-	local previous_phase<const> = match.phase
+	local serving<const> = match:has_tag('keeper_service')
 	touchline.advance(match)
 	goal_line.advance(match)
 	match.referee.state_machines:update_clock(clock.gameplay)
@@ -254,7 +254,7 @@ function fixture.advance(match,keys)
 			if not busy then footballer:animate(match) end
 			footballer:publish_pose()
 		end
-		if footballer.control and match.phase==match_phase.super_shot_cutaway then
+		if footballer.control and match:has_tag('shot_cutaway') then
 			if match.special.actor.slot>footballer.slot then special.advance(match);special.publish(match) end
 			match.tick=match.tick+1;return true
 		end
@@ -263,9 +263,9 @@ function fixture.advance(match,keys)
 	-- No decision reads these records before the end of the opening wait.
 	if not ball.parked then
 		if match.tick>=opening.release_tick-1 then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
-		if match.phase~=match_phase.keeper_possession and ball.flags&0xa000==0x2000 then ball.land_ticks=ball.land_ticks-1 end
+		if ball.flags&0xa000==0x2000 and not match:has_tag('keeper_service') then ball.land_ticks=ball.land_ticks-1 end
 		if ball.flags&ball_flags.powered~=0 then possession.resolve_power_contact(match)
-		elseif match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul and ball.flags & ball_flags.boundary_mask == 0 then possession.resolve_contacts(match) end
+		elseif ball.flags & ball_flags.boundary_mask == 0 and not match:has_tag('regroup') then possession.resolve_contacts(match) end
 		if not ball.parked then
 			ball:advance(field_clock_tick)
 			if ball.flags&ball_flags.hyper~=0 then
@@ -274,20 +274,25 @@ function fixture.advance(match,keys)
 			end
 		end
 	end
-	if match.phase==match_phase.keeper_possession and previous_phase~=match_phase.keeper_possession then
+	if not serving and match:has_tag('keeper_service') then
 		match.stop_x,match.stop_y=ball.x//65536,ball.y//65536
 		for i=1,22 do if not match.players[i].is_goalkeeper then match.players[i].place=1 end end
 	end
-	if not ball.parked and match.phase ~= match_phase.foul then
-		local live<const> = match.phase == match_phase.open_play
+	local pending<const> = match.set_piece
+	local foul<const> = pending and pending.kind==restart_kind.foul
+	if not ball.parked and not foul then
+		local live<const> = match:has_tag('live_play')
 		if live then stands.zone(match) end
 		if ball:resolve_boundaries(live) then score.award(match, field_clock_tick) end
 	end
 	-- A crossing during 1217e waits for the keeper to release at 12a34.
-	if ball.exit_x and match.phase == match_phase.open_play then
+	if ball.exit_x and match:has_tag('live_play') then
 		set_piece.resolve_exit(match)
-	elseif previous_phase==match_phase.ball_out and match.phase==match_phase.ball_out then set_piece.advance(match)
-	elseif match.phase==match_phase.foul then discipline.advance(match) end
+	elseif foul then
+		discipline.advance(match)
+	elseif pending and pending==restart then
+		set_piece.advance(match)
+	end
 	match.tick=match.tick+1;return true
 end
 return fixture

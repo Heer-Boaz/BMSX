@@ -1,4 +1,4 @@
-"""Recompute the guest-test inputs and expectations from --trace-service observations."""
+"""Extract keeper fixtures and offline comparison digests from --trace-service observations."""
 import argparse
 import csv
 from collections import defaultdict

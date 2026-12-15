@@ -1,6 +1,5 @@
 local animation<const> = require('actors/goalkeeper/animation')
 local rng<const> = require('game/random').advance
-local phase<const> = require('rules/match_phase')
 local movement<const> = require('actors/goalkeeper/states').movement
 local poses<const> = require('content/goalkeeper_actions')
 
@@ -12,9 +11,9 @@ end
 -- gesture; the next live ball cancels it and returns the turn to defence.
 local during_break<const> = function(update)
 	return function(self)
-		local current<const> = self.scene.members.match.phase
-		if current==phase.ball_out then return update(self) end
-		if current==phase.foul or current==phase.super_shot_cutaway then
+		local match<const> = self.scene.members.match
+		if match:has_tag('boundary_restart') then return update(self) end
+		if match:has_tag('hold_defence') then
 			self.movement=movement.ready
 			return
 		end

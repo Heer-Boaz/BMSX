@@ -1,7 +1,7 @@
 local start<const> = require('tests/cabinet_start').start
 local join<const> = function(t,coop)
 	start(t)
-	t:wait_until('live game',function() return tournament.current.phase==1 end,460)
+	t:wait_until('live game',function() return tournament.current:has_tag('live_play') end,460)
 	t:press('Digit6',4);t:press('Digit2',4)
 	local p<const>,q<const> = tournament.current.cup.pads[0],tournament.current.cup.pads[1]
 	assert(tournament.current.stations[1].director.current_id=='member' and tournament.current.credits==0 and tournament.current.score.minutes>=2)
