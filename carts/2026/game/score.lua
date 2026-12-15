@@ -62,12 +62,12 @@ local award<const> = function(match,tick)
 		else s.kind=routines.slide+((tick&65535)%6) end
 	end
 	b.flags=b.flags|0x880
-	stands.start(0x3c) -- 16e58
+	stands.start(match,stands.ambience) -- 16e58
 	if s.kind~=routines.own_goal then
 		-- 16fd2 indexes 16faa with the SCORING TEAM's total modulo 3.
-		stands.start(0x3d)
+		stands.start(match,stands.applause)
 		local which<const> = s.goals[side]%3
-		if which==0 then stands.start(0x3f) elseif which==2 then sound.play(0x38) end
+		if which==0 then stands.start(match,stands.goal_swell) elseif which==2 then sound.play(0x38) end
 		-- The rear net (26) remains a field effect, not a PA voice.
 		-- 16ff8..17022: even TEAM goals call GOAL GOAL first. A
 		-- Super takes its own branch regardless of team or personal tally.

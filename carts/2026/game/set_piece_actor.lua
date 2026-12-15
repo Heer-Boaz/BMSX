@@ -23,6 +23,6 @@ end
 local whistle<const> = function(match)
 	local c<const> = match.tracking
 	match.ball.flags=match.ball.flags&(0xffff~ball_flags.stopped);c.lock=nil;c.offset_x,c.offset_y=0,0;c.locked=false
-	stands.resume();match.stand_zone=-1;match.flow:transition_to('/open_play');match.score.caption=0;match.set_piece=nil
+	stands.resume(match);match.stand_zone=-1;match.flow:transition_to('/open_play');match.score.caption=0;match.set_piece=nil
 end
 return {pick=pick,whistle=whistle}

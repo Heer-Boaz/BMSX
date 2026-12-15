@@ -250,6 +250,14 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   `tests/score_assert.lua` volgt de borden vanaf tick −69 en toetst de
   twee stemmomenten en het eerste klokverbruik op 242.
   `tests/discipline_assert.lua` toetst onder meer het fluitje op 208.
+* **Tribunegeluid:** de wedstrijd bezit vier vaste Timelines (EN 2C–2F).
+  De instelling CHEERS filtert opdrachten, niet de kanalen. Een frame
+  is één inzet. De mixer kijkt 900 samples vooruit; zodra het volgende
+  ROM-tijdstip binnen bereik valt, schuift de betreffende Timeline op.
+  E9 beëindigt de laatste inzet. De Timeline beheert positie en einde;
+  de mixer beheert de stemmen. Een zoneverandering past alleen de gain aan.
+  `tests/goal_audio_assert.lua` controleert herstart en onderbreking van
+  het applaus via het actieve APU-stemmasker.
 * **Volgende kandidaat: strafschoppen.** De eerste camerabeweging, muziek,
   stem en het bord staan verdeeld over `game/penalties.lua` en
   `video/penalties.lua`. Laat de bestaande `penalty_sequence` de presentatie

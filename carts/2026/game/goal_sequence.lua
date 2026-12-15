@@ -48,7 +48,7 @@ local return_to_pitch<const> = function(match)
 		match.score.info.name=nil
 		return '/formation'
 	end
-	stands.stop(0x2e);stands.stop(0x2d);stands.start(0x6b)
+	stands.stop(match,stands.cheer);stands.stop(match,stands.play);stands.start(match,stands.field_play)
 	music.band.start(match.restart.encore and music.goal_encore or music.goal_fanfare,*sample_sequence)
 	return await_touchline(match)
 end
@@ -86,7 +86,7 @@ local resume<const> = function(match)
 		music.band.stop()
 	end
 	score.powered=false
-	stands.resume();match.stand_zone=-1
+	stands.resume(match);match.stand_zone=-1
 	ball.flags=ball.flags&0xf7fd
 	relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
 	for side=0,1 do match.teams[side].goalkeeper.state_machines:dispatch('kickoff') end

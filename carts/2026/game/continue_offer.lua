@@ -46,7 +46,7 @@ local resume<const> = function(match)
 	score.fraction=54
 	match.flow:transition_to(offer.field_state)
 	match.result=nil
-	stands.start(0x3c);stands.start(0x6b)
+	stands.opening(match)
 	return '/idle'
 end
 

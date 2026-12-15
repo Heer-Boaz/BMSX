@@ -129,10 +129,12 @@ local restart_voice<const> = function(match,event,emitter,cue)
 end
 
 function fixture:unbind()
+	stands.silence(self)
 	progression.unmount(self)
 end
 
 function fixture:bind()
+	stands.bind(self)
 	self.flow = self.state_machines:get_machine('match_flow')
 	self:on({event='kickoff_voice',handler=kickoff_voice})
 	self:on({event='restart_voice',handler=restart_voice})

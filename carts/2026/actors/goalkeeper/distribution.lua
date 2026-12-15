@@ -66,7 +66,7 @@ local collect<const> = function(self)
 	local octant<const> = ((self.facing+16)&255)>>5
 	if ((ball.z//65536-self.z)&65535)>128 or ball.flags&ball_flags.power_mask~=0 then
 		ball.flags=ball.flags & ball_flags.clear_power
-		stands.start(0x3e)
+		stands.start(self.scene.members.match,stands.reaction)
 		self.flash=15
 		self.base=kit.high_catch+6*octant
 		return '/service/high_slide'
@@ -233,7 +233,7 @@ end
 local resume_play<const> = function(self)
 	local match<const> = self.scene.members.match
 	self.seen_kick,self.walking,self.flight=match.ball.kicks,false,false
-	stands.resume()
+	stands.resume(match)
 	match.stand_zone=-1
 	match.tracking.offset_x=0
 	match.flow:transition_to('/open_play')
@@ -275,7 +275,7 @@ local states<const> = function()
 		turn={
 			update=animation.advance,
 			entering_state=function(self)
-				stands.interruption()
+				stands.interruption(self.scene.members.match)
 				self.turn_origin=self.facing
 			end,
 			timelines = { handling = {

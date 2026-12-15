@@ -1,6 +1,7 @@
 local world<const> = require('cartlib/world/world')
 local start<const> = require('tests/cabinet_start').start
 local score<const> = require('game/score')
+local stands<const> = require('game/stands')
 local music<const> = require('game/music')
 local active<const>: *word = 0x08000154 -- APU active voices, not a cart event log
 
@@ -39,6 +40,28 @@ local goal<const> = function(t,previous,powered,own)
 end
 
 return {kind='integration',tests={
+	terrace_restart_and_silence=function(t)
+		start(t,true)
+		t:at_boundary(world.request_mutation_boundary(),30)
+		local match<const> = tournament.current
+		local cheer<const> = match.stands[stands.cheer]
+		stands.start(match,stands.applause)
+		-- World 2E: no attack before the first 8166-sample offset.
+		assert(cheer.mask==0 and cheer.due-cheer.origin==8166)
+		t:wait_until('first cheer',function() return *active&cheer.mask~=0 end,32)
+		assert(cheer.due-cheer.origin==394041)
+		t:at_boundary(world.request_mutation_boundary(),30)
+		local first<const> = cheer.mask
+		stands.start(match,stands.applause)
+		assert(cheer.mask==0 and cheer.due-cheer.origin==8166)
+		t:wait_until('replaced cheer released',function() return *active&first==0 end,8)
+		t:wait_until('new cheer',function() return *active&cheer.mask~=0 end,32)
+		t:at_boundary(world.request_mutation_boundary(),30)
+		local second<const> = cheer.mask
+		stands.silence(match)
+		t:wait_until('stands silent',function() return *active&second==0 end,8)
+		assert(cheer.mask==0 and not cheer.playback.playing)
+	end,
 	first_team_goal=function(t) goal(t,0,false,false) end,
 	second_team_goal=function(t) goal(t,1,false,false) end,
 	powered_even_goal=function(t) goal(t,1,true,false) end,

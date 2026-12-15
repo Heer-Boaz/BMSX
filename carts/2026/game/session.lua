@@ -57,7 +57,7 @@ local play_audio<const> = function()
 	local now<const> = *sample_sequence
 	local limit<const> = now+mixer.horizon
 	mixer.update(now,limit)
-	if tournament.current.phase >= phase.field_entry then stands.update(limit) end
+	if tournament.current.phase >= phase.field_entry then stands.update(tournament.current,limit) end
 	music.announcer.update(now,limit)
 	music.band.update(now,limit)
 end

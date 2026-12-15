@@ -37,7 +37,7 @@ local advance<const> = function(match)
 	restart.director:update()
 	if restart.director.current_id == 'idle' then
 		match.referee.state_machines:dispatch('restart_ready')
-		stands.interruption() -- 17d32, after the referee releases the players
+		stands.interruption(match) -- 17d32, after the referee releases the players
 		local x<const> = restart.side==0 and -restart.x or restart.x
 		if x>=0x1200 and x<pitch.goal_line and restart.y>=0x580 and restart.y<0x1580 then
 			match.flow:transition_to('/regulation_penalty')

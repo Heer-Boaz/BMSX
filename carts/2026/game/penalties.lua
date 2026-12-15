@@ -50,10 +50,10 @@ local change_ends<const> = function(match)
 	local kick<const> = match.shootout
 	if kick.kicks==0 and kick.age==(kick.single_side and -46 or -1) then
 		sound.stop_reactions()
-		for seq=0x2c,0x2f do stands.stop(seq) end
-		stands.start(0x3c) -- 2c96c / 2ca94
+		stands.silence(match)
+		stands.start(match,stands.ambience) -- 2c96c / 2ca94
 	end
-	if kick.age==-1 then stands.stop(0x2e) end
+	if kick.age==-1 then stands.stop(match,stands.cheer) end
 	if kick.age==0 then
 		if kick.kicks>0 then setup(match,kick) end
 		return '/attempt'
@@ -102,7 +102,7 @@ local credit<const> = function(match)
 	local keeper_pad<const> = kick.goalkeeper.penalty.controller
 	if kick.power<=48 then sound.play(0x3b)
 	elseif (kick.taker and not keeper_pad and not goal) or (keeper_pad and not kick.taker and goal) then sound.play(0x39)
-	else stands.start(0x3d) end
+	else stands.start(match,stands.applause) end
 
 	if not kick.single_side then
 		series.record(kick,goal)
@@ -143,7 +143,7 @@ end
 local fade_field<const> = function(match)
 	local kick<const> = match.shootout
 	kick.return_at=kick.after+211
-	stands.stop(0x2e)
+	stands.stop(match,stands.cheer)
 	music.band.fade(*sample_sequence)
 end
 
@@ -152,7 +152,7 @@ local return_to_field<const> = function(match)
 	follow_through(match,kick)
 	if kick.after==kick.return_at then
 		music.band.stop()
-		stands.resume()
+		stands.resume(match)
 		kick.finished=true
 		return '/idle'
 	end
@@ -174,7 +174,7 @@ local verdict<const> = function(match)
 	kick.verdict_age=kick.verdict_age+1
 	if kick.verdict_age==60 then
 		sound.play(cues.whistle)
-		stands.stop(0x2c);stands.stop(0x2e)
+		stands.stop(match,stands.field);stands.stop(match,stands.cheer)
 		if not kick.winning_side then -- 19538: both lose their field records
 			music.band.stop()
 			for port=0,1 do detach(match,match.cup.pads[port]) end

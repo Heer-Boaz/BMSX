@@ -27,7 +27,7 @@ local resolve_exit<const> = function(match)
 		restart.y = y > pitch.restart_split and pitch.far_restart or pitch.near_restart
 		match.stop_x,match.stop_y=restart.x,restart.y
 	end
-	stands.interruption()
+	stands.interruption(match)
 	match:stop_for_restart('/ball_out',restart)
 	restart.presentation = match.timelines:play('restart_sign', signs[kind])
 	if kind~=restart_kind.goal_kick then match.referee.state_machines:dispatch('ball_out') end

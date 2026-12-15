@@ -29,9 +29,7 @@ local register<const> = function()
 		idle = { on = { time_expired = '/time_up' } },
 		time_up = {
 			listen = {
-				silence_stands = function()
-					for sequence = 0x2c, 0x2f do stands.stop(sequence) end
-				end,
+				silence_stands = stands.silence,
 				time_up_voice = function() sound.play(cues.time_up) end,
 			},
 			timelines = {

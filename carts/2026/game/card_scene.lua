@@ -43,7 +43,7 @@ end
 -- (ties go to the last record); retain the sign/side of each running actor.
 local gather_protesters<const> = function(match)
 	local restart<const> = match.set_piece
-	stands.start(0x3e);stands.start(0x3c);stands.start(0x6b) -- 1b050..1b068
+	stands.start(match,stands.reaction);stands.opening(match) -- 1b050..1b068
 	local footballer<const>,official<const> = restart.offender,match.referee
 	local count=rng(match)&3
 	if count==3 then count=1 end
@@ -87,7 +87,7 @@ end
 
 local release_offender<const> = function(match)
 	local restart<const> = match.set_piece
-	stands.stop(0x2f)
+	stands.stop(match,stands.break_in_play)
 	music.band.start(music.exit, *sample_sequence)
 	local team<const> = match.teams[restart.offender.side]
 	team.dismissals = team.dismissals + 1
