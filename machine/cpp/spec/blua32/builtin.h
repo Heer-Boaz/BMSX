@@ -18,8 +18,7 @@ inline constexpr std::array BUILTIN_CYCLES{
 #include "spec/blua32/builtin_list.inl"
 #undef BUILTIN
 };
-constexpr size_t BUILTIN_FUNCTION_COUNT = 57u;
-static_assert(BUILTIN_CYCLES.size() == BUILTIN_FUNCTION_COUNT);
+constexpr size_t BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.size();
 
 struct LuaBootPrimitive {
 	std::string_view name;
@@ -57,6 +56,9 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_number_type", BuiltinFunctionId::NumberType },
 	{ "__bmsx_tointeger", BuiltinFunctionId::ToInteger },
 	{ "__bmsx_string_sub", BuiltinFunctionId::StringSub },
+	{ "__bmsx_string_reverse", BuiltinFunctionId::StringReverse },
+	{ "__bmsx_string_lower", BuiltinFunctionId::StringLower },
+	{ "__bmsx_string_upper", BuiltinFunctionId::StringUpper },
 	{ "__bmsx_table_copy", BuiltinFunctionId::TableCopy },
 	{ "__bmsx_table_pack", BuiltinFunctionId::TablePack },
 	{ "__bmsx_table_create", BuiltinFunctionId::TableCreate },

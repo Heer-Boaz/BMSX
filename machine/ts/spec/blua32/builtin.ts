@@ -58,6 +58,9 @@ export const enum BuiltinFunctionId {
 	Max = 54,
 	Pairs = 55,
 	IPairsAux = 56,
+	StringReverse = 57,
+	StringLower = 58,
+	StringUpper = 59,
 }
 
 // A first-class library function and its single-operand instruction have
@@ -71,8 +74,6 @@ export function unaryMathOperation(id: BuiltinFunctionId): OpCode | undefined {
 	}
 }
 
-export const BUILTIN_FUNCTION_COUNT = 57;
-
 export const BUILTIN_CYCLES = new Uint8Array([
 	52, 39, 48, 66, 66, 67, 75, 118,
 	100, 48, 44, 44, 48, 160, 64, 64,
@@ -81,8 +82,9 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	128, 48, 48, 96, 48, 48, 64, 64,
 	128, 128, 48, 255, 128, 160, 48, 48,
 	48, 48, 75, 48, 52, 48, 48, 52,
-	52,
+	52, 111, 111, 111,
 ]);
+export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
 
 export interface LuaBootPrimitive {
 	readonly name: string;
@@ -120,6 +122,9 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_number_type', id: BuiltinFunctionId.NumberType },
 	{ name: '__bmsx_tointeger', id: BuiltinFunctionId.ToInteger },
 	{ name: '__bmsx_string_sub', id: BuiltinFunctionId.StringSub },
+	{ name: '__bmsx_string_reverse', id: BuiltinFunctionId.StringReverse },
+	{ name: '__bmsx_string_lower', id: BuiltinFunctionId.StringLower },
+	{ name: '__bmsx_string_upper', id: BuiltinFunctionId.StringUpper },
 	{ name: '__bmsx_table_copy', id: BuiltinFunctionId.TableCopy },
 	{ name: '__bmsx_table_pack', id: BuiltinFunctionId.TablePack },
 	{ name: '__bmsx_table_create', id: BuiltinFunctionId.TableCreate },

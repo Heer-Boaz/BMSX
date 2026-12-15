@@ -12,6 +12,7 @@ import { formatFloatLiteral } from '../../../common/number_format';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
 import { integerOperand } from '../values/value_arithmetic';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
+import type { StringId } from '../values/string_pool';
 import { libraryString, libraryInteger } from './string_library';
 import { putTable } from './join_buffer';
 import { LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_ITERATE_NON_TABLE } from '../../../spec/blua32/cop0';
@@ -247,6 +248,9 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			out.push(valueString(cpu.stringPool.internBytes(span)));
 			break;
 		}
+		case BuiltinFunctionId.StringReverse: case BuiltinFunctionId.StringLower: case BuiltinFunctionId.StringUpper:
+			out.push(valueString(putString(cpu, id, libraryString(args.length ? args.registers.get(args.base) : valueNil(), cpu.stringPool))));
+			break;
 		case BuiltinFunctionId.StringSub: {
 			const range = cpu.stringRange;
 			range.select(args.registers, args.base, args.length, false);
@@ -293,6 +297,31 @@ function runBuiltinRawSet(cpu: CPU, args: BuiltinArgsView, out: BuiltinResults):
 	const receiver = registers.getPayload(base);
 	cpu.gc.tables.set(receiver, registers.get(base + 1), registers.get(base + 2));
 	out.push(valueTable(receiver));
+}
+
+// LuaJIT lj_buf.c: lj_buf_putstr_reverse/lower/upper + lj_buf_tostr.
+function putString(cpu: CPU, op: BuiltinFunctionId, id: StringId): StringId {
+	const input = cpu.executionReadView, buffer = cpu.concatBuffer;
+	cpu.stringPool.bindBytes(id, input);
+	const { bytes, byteOffset: start, byteLength: len } = input;
+	if (len >= MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
+	buffer.reserve(len);
+	buffer.byteLength = len;
+	const target = buffer.bytes;
+	if (op === BuiltinFunctionId.StringReverse) {
+		for (let i = 0, q = start + len; i < len; ++i) target[i] = bytes[--q];
+	} else if (op === BuiltinFunctionId.StringLower) {
+		for (let i = 0; i < len; ++i) {
+			const c = bytes[start + i];
+			target[i] = c >= 65 && c <= 90 ? c + 0x20 : c;
+		}
+	} else {
+		for (let i = 0; i < len; ++i) {
+			const c = bytes[start + i];
+			target[i] = c >= 97 && c <= 122 ? c - 0x20 : c;
+		}
+	}
+	return cpu.stringPool.internBytes(buffer);
 }
 
 function runBuiltinStringChar(cpu: CPU, args: BuiltinArgsView, out: BuiltinResults): void {

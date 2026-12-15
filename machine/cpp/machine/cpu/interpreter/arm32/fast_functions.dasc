@@ -232,6 +232,25 @@
 |  mov CARG2, #tag_string
 |  b ->fff_resgc
 |
+|// vm_arm.dasc ffstring_op. BMSX's byte buffer and string pool
+|// belong to the CPU. The extern finishes interning before returning.
+|.macro ffstring_op, name
+|  ffunc String..name, 1
+|  cmp CARG2, #tag_string
+|  bne ->fff_fallback
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
+|  mov CARG2, CARG1
+|  ldr CARG1, [DISPATCH, #run_cpu]
+|  sub BUDGET, BUDGET, RC
+|  save_vm
+|  bl extern buf_putstr_..name
+|  b ->fff_string
+|.endmacro
+|  ffstring_op Reverse
+|  ffstring_op Lower
+|  ffstring_op Upper
+|
 |// ff_string_sub / lib_string.c string_byte. The end defaults to
 |// -1 for sub, to the unadjusted start for byte.
 |.macro string_range, byte, slow

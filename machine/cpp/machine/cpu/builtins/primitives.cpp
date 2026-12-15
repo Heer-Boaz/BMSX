@@ -257,6 +257,15 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			out.push(valueString(m_stringPool.intern(bytes)));
 			break;
 		}
+		case BuiltinFunctionId::StringReverse:
+			out.push(valueString(putString<BuiltinFunctionId::StringReverse>(*this, libraryString(args[0], m_stringPool))));
+			break;
+		case BuiltinFunctionId::StringLower:
+			out.push(valueString(putString<BuiltinFunctionId::StringLower>(*this, libraryString(args[0], m_stringPool))));
+			break;
+		case BuiltinFunctionId::StringUpper:
+			out.push(valueString(putString<BuiltinFunctionId::StringUpper>(*this, libraryString(args[0], m_stringPool))));
+			break;
 		case BuiltinFunctionId::StringSub: {
 			const auto slice = StringRange::select(m_stringPool, StringRange::checkSub(m_stringPool, args.data(), args.size()));
 			out.push(valueString(slice.count == slice.length ? slice.id : m_stringPool.internSlice(slice.id, slice.first, slice.count)));
@@ -313,6 +322,35 @@ void CPU::runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out) {
 	TableRecord(m_heap, valuePayload(target)).set(args[1], args[2]);
 	out.push(target);
 }
+
+// LuaJIT lj_buf.c: lj_buf_putstr_reverse/lower/upper + lj_buf_tostr.
+// Only bytes live here; the same buffer is reused by CAT and table.concat.
+template<BuiltinFunctionId op>
+StringId CPU::putString(CPU& cpu, StringId id) {
+	const auto source = cpu.m_stringPool.bytes(id);
+	const size_t len = source.size();
+	if (len >= MAIN_RAM_SIZE) throw LuaOutOfMemorySignal{};
+	auto& buffer = cpu.m_concatBuffer;
+	buffer.resize(len);
+	if constexpr (op == BuiltinFunctionId::StringReverse) {
+		std::reverse_copy(source.begin(), source.end(), buffer.begin());
+	} else {
+		for (size_t i = 0; i < len; ++i) {
+			u32 c = static_cast<u8>(source[i]);
+			if constexpr (op == BuiltinFunctionId::StringLower) {
+				if (c >= 'A' && c <= 'Z') c += 0x20;
+			} else {
+				if (c >= 'a' && c <= 'z') c -= 0x20;
+			}
+			buffer[i] = static_cast<char>(c);
+		}
+	}
+	return cpu.m_stringPool.intern(buffer);
+}
+
+template StringId CPU::putString<BuiltinFunctionId::StringReverse>(CPU&, StringId);
+template StringId CPU::putString<BuiltinFunctionId::StringLower>(CPU&, StringId);
+template StringId CPU::putString<BuiltinFunctionId::StringUpper>(CPU&, StringId);
 
 void CPU::runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out) {
 	m_concatBuffer.resize(args.size());

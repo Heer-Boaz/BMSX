@@ -226,6 +226,9 @@ void ScalarWindow::emitOffsets() {
 	asm volatile("|.define lib_checknum, %c0" :: "X" (&checkMathNumber));
 	static_assert(sizeof(StringRange::Arguments) == 12);
 	asm volatile("|.define lib_string_sub, %c0" :: "X" (&StringRange::checkSub));
+	asm volatile("|.define buf_putstr_Reverse, %c0" :: "X" (&CPU::putString<BuiltinFunctionId::StringReverse>));
+	asm volatile("|.define buf_putstr_Lower, %c0" :: "X" (&CPU::putString<BuiltinFunctionId::StringLower>));
+	asm volatile("|.define buf_putstr_Upper, %c0" :: "X" (&CPU::putString<BuiltinFunctionId::StringUpper>));
 	asm volatile("|.define strfmt_number, %c0" :: "X" (&internNumber));
 	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
 	asm volatile("|.define tab_reasize, %c0" :: "X" (&TableRecord::writableArray));

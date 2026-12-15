@@ -252,6 +252,13 @@ export class StringPool {
 		return this.internSource(hashText(value), value, 0, value.length);
 	}
 
+	// Borrow the raw string just like StringPool::bytes in C++.
+	public bindBytes(id: StringId, view: MemoryByteView): void {
+		view.bytes = this.storage(id);
+		view.byteOffset = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE;
+		view.byteLength = this.byteLength(id);
+	}
+
 	public copyBytes(id: StringId, first: number, count: number, target: Uint8Array, offset: number): void {
 		const source = this.storage(id), start = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + first;
 		for (let i = 0; i < count; ++i) target[offset + i] = source[start + i];

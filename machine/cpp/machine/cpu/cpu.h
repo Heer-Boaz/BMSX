@@ -284,6 +284,7 @@ private:
 	void runBuiltinNextValue(Value target, Value key, BuiltinResults& out);
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out);
+	template<BuiltinFunctionId op> static StringId putString(CPU& cpu, StringId id);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);
 	int startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&);
 	void invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource&);
