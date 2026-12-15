@@ -15,8 +15,8 @@ namespace bmsx {
 
 void ScalarWindow::emitOffsets() {
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
-	static_assert(sizeof(PreparedCode::words) == 4 && sizeof(PreparedCode) == BLUA32_FUNCTION_RECORD_SIZE);
-	static_assert(offsetof(PreparedCode, words) == 0 && offsetof(PreparedCode, entry) == 4);
+	static_assert(sizeof(std::unique_ptr<PreparedCode>) == 4);
+	static_assert(offsetof(PreparedCode, entryOp) + 4 == sizeof(PreparedCode));
 	static_assert(RAM_RECORD_WORD_MASK == 0x3ffffc);
 	static_assert(FRAME_LINK_SLOT_SHIFT == 2 && FRAME_LINK_INDEX_SHIFT == 10);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
@@ -60,7 +60,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(empty_string, EMPTY_STRING);
 	EQU(bank_templates, offsetof(RomBank, templates));
 	EQU(template_bytes, sizeof(TableTemplate));
-	FIELD(ram); FIELD(closureEntryBias); FIELD(gcControl); FIELD(stackEnd);
+	FIELD(ram); FIELD(closureEntryBias); FIELD(recordScale); FIELD(gcControl); FIELD(stackEnd);
 #undef FIELD
 #undef WINDOW
 #define BC(name) EQU(cost_##name, static_cast<u32>(BC_CYCLES[u8(Bc::name)]));
@@ -79,11 +79,12 @@ void ScalarWindow::emitOffsets() {
 	EQU(page_shift, MAPPED_PAGE_BYTE_SHIFT);
 	EQU(span_data, offsetof(Span<const u8>, data_));
 	EQU(span_length, offsetof(Span<const u8>, size_));
-	EQU(code_words, offsetof(PreparedCode, words));
+	EQU(code_words, sizeof(PreparedCode));
+	EQU(code_entry, offsetof(PreparedCode, entryOp));
+	EQU(code_bias, offsetof(PreparedCode, framePcBias));
 	EQU(code_k, offsetof(PreparedCode, constants));
 	EQU(code_capacity, offsetof(PreparedCode, capacity));
 	EQU(code_pc, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, codeAddress));
-	EQU(code_flags, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, flags));
 	EQU(code_params, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, numParams));
 	static_assert(UPVALUE_ADDRESS_MASK == 0x3ffff8 && sizeof(TableNode) == 24);
 	static_assert(ValueTag::Nil == ValueTag{} && VALUE_HEADER_BYTE_OFFSET == 4);
@@ -212,7 +213,6 @@ void ScalarWindow::emitOffsets() {
 	EQU(frame_protected, FRAME_TYPE_PROTECTED);
 	EQU(vararg_count, VARARG_COUNT);
 	EQU(frame_type, FRAME_TYPE_MASK);
-	EQU(vararg, BLUA32_FUNCTION_VARARG);
 	EQU(op_ret, static_cast<int>(Bc::RET));
 	EQU(op_jmp, static_cast<int>(Bc::JMP));
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
@@ -223,7 +223,6 @@ void ScalarWindow::emitOffsets() {
 	asm volatile("|.define dispatch_ins, %c0" :: "X" (&ScalarWindow::dispatchIns));
 	asm volatile("|.define protected_entry, %c0" :: "X" (&ScalarWindow::protectedEntry));
 	asm volatile("|.define latched_code, %c0" :: "X" (&CPU::latchedCode));
-	asm volatile("|.define prepare_code, %c0" :: "X" (&PreparedCode::prepare));
 	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));
 	asm volatile("|.define state_growstack, %c0" :: "X" (&ScalarWindow::growStack));
 	asm volatile("|.define gc_barrieruv, %c0" :: "X" (&GcHeap::writeBlackClosedValue));

@@ -3,7 +3,7 @@ import type { FunctionPrototype } from '../frames/closure';
 import { readLE32 } from '../../../common/endian';
 import { CART_ROM_BASE, CART_ROM_SIZE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../../spec/bmsx/memory_map';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../../spec/blua32/execution_domain';
-import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
+import { BLUA32_FUNCTION_VARARG, BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
 	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
 	BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
@@ -35,7 +35,11 @@ export const enum DispatchOp {
 	InvalidImageOperand = Refresh + 2,
 	Observe = Refresh + 3,
 	ObserveFault = Refresh + 4,
-	Count = Refresh + 5,
+	RET0 = Refresh + 5,
+	RET1 = Refresh + 6,
+	Count = Refresh + 7,
+	// Function entries are private to the prepared prototype, not guest PCs.
+	IFUNCF = Count, IFUNCV,
 }
 
 /** Semantic operation of an arithmetic opcode (any operand kind), else -1. */
@@ -46,6 +50,7 @@ export function arithmeticOperation(bc: number): number {
 // Internal handlers bill the guest opcode they execute themselves.
 export const DISPATCH_CYCLES = new Uint8Array(DispatchOp.Count);
 DISPATCH_CYCLES.set(BC_CYCLES);
+DISPATCH_CYCLES[DispatchOp.RET0] = DISPATCH_CYCLES[DispatchOp.RET1] = BC_CYCLES[Bc.RET];
 
 /** One published function's code, prepared once for direct dispatch (lj_bcread.c bcread_bytecode). */
 export type PreparedCode = {
@@ -57,6 +62,7 @@ export type PreparedCode = {
 	readonly flags: number;
 	// Registers present on entry: the bound for every fixed register operand.
 	readonly capacity: number;
+	readonly entryOp: DispatchOp.IFUNCF | DispatchOp.IFUNCV;
 	// KBASE points directly into ROM or the immutable dense array of the RAM pool.
 	readonly constSlots: Uint32Array;
 	readonly poolCell: number;
@@ -195,6 +201,7 @@ export function createPreparedCode(functionAddress: number, firstPc: number, end
 	return {
 		functionAddress, firstPc, endPc, numParams, maxStack, flags,
 		capacity: functionRegisterCapacity(numParams, maxStack),
+		entryOp: flags & BLUA32_FUNCTION_VARARG ? DispatchOp.IFUNCV : DispatchOp.IFUNCF,
 		constantBase, constantCount, constSlots, poolCell, sourceBytes, sourceByteOffset,
 		words,
 	};

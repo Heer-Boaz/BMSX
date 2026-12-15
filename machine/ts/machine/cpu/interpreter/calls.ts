@@ -1,5 +1,4 @@
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
-import { BLUA32_FUNCTION_VARARG } from '../../../spec/blua32/image_format';
 import { readLE32 } from '../../../common/endian';
 import { INSTRUCTION_BYTES, instructionA, instructionABC, instructionC } from '../../../spec/blua32/instruction_format';
 import { decodeValueCount, encodeFixedValueCount, VARARG_COUNT } from '../../../spec/blua32/opcode';
@@ -7,7 +6,7 @@ import { ValueTag, valueTagIsLuaFunction } from '../../../spec/blua32/value';
 import { type CPU, RunSignal } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import {
-	FRAME_TYPE_MASK, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, frameLinkIndex, frameLinkRegister, frameFunctionTag, frameInstruction, frameDeltaSlot, FRAME_DELTA, ProtectedCallKind,
+	FRAME_TYPE_MASK, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, frameLinkIndex, frameFunctionTag, frameInstruction, frameDeltaSlot, FRAME_DELTA, ProtectedCallKind,
 	ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, CALL_RESULT_IMPLICIT, COROUTINE_WRAP,
 	frameVarargWord, selectedCallResultCount, type CallFrame,
 } from '../frames/call_state';
@@ -54,18 +53,22 @@ export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c:
 			}
 			// BC_CALLT label 5: use the original CALL's receiver, not an
 			// intermediate open return in the function we are replacing.
-			if (tail && !(frame.linkWord & FRAME_TYPE_MASK)) {
+			const link = tail ? frame.linkWord : 0;
+			if (tail && !(link & FRAME_TYPE_MASK)) {
 				const thread = frame.thread, slots = thread.stackRegisters, source = frame.stackBase + a;
-				const receiver = frameLinkRegister(cpu.memory, frame.linkWord);
-				const slot = frame.stackBase - 1 - frame.varargDistance;
-				const payload = slots.getPayload(slot - receiver - 1), tag = frameFunctionTag(payload);
+				const delta = link & FRAME_DELTA;
+				let call = delta ? 0 : frameInstruction(cpu.memory, link);
+				const receiver = delta ? frameDeltaSlot(link) : instructionA(call);
+				const slot = frame.stackBase - 1 - frame.varargDistance, base = slot - receiver;
+				const payload = slots.getPayload(base - 1), tag = frameFunctionTag(payload);
 				const image = cpu.executionImageForDomain(Closure.functionDomain(cpu.memory, tag, payload))!;
 				const code = cpu.codeForFunction(image, tag, payload);
-				const call = callReceiver(cpu, image, code, frameLinkIndex(frame.linkWord, code.firstPc));
-				if (instructionA(call) === receiver) {
-					const caller = cpu.publishCaller(frame)!;
+				const resume = frameLinkIndex(link, code.firstPc);
+				if (delta) call = callReceiver(cpu, image, code, resume);
+				if (!delta || instructionA(call) === receiver) {
+					thread.pc = (code.firstPc + resume * INSTRUCTION_BYTES) >>> 0;
+					const caller = thread.bindHandover(base, Math.max(code.capacity, receiver + argCount + 1), image);
 					caller.code = code;
-					caller.registers.setSize(Math.max(code.capacity, receiver + argCount + 1));
 					thread.leaveFrame();
 					slots.copyWithin(slot, source, argCount + 1);
 					cpu.resumeFrameBank();
@@ -99,11 +102,12 @@ export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, b: number, l
 	if (cpu.gc.threads.openSlotTop(thread.address) >= argumentBase) return false;
 	// B includes the function slot: it is also the distance to a variadic window.
 	if (!b) b = Math.max(thread.multres - a, 1);
-	const base = code.flags & BLUA32_FUNCTION_VARARG ? argumentBase + b : argumentBase;
+	const vararg = code.entryOp === DispatchOp.IFUNCV;
+	const base = vararg ? argumentBase + b : argumentBase;
 	if (base + code.capacity > slots.capacity()) return false;
 	if (link) registers.setEncoded(a, link, payload);
 	else frame.replaceTailFrame(argumentBase, source, b - 1, payload);
-	if (base !== argumentBase) {
+	if (vararg) {
 		slots.setEncoded(base - 1, frameVarargWord(b), payload);
 		const copied = Math.min(b - 1, code.numParams);
 		slots.copyRangeTo(slots, base, argumentBase, copied);
@@ -129,7 +133,7 @@ export function callReceiver(cpu: CPU, image: Blua32ExecutionImage, code: Prepar
 
 // The resume index follows a CALL and cannot be zero. A zero result leaves
 // the current window untouched for executeReturn (including special links).
-export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): number {
+export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number, ret1: boolean): number {
 	const registers = frame.registers, thread = frame.thread, slots = thread.stackRegisters;
 	const distance = frame.varargDistance, slot = frame.stackBase - 1 - distance, link = slots.getTag(slot);
 	if ((link & FRAME_TYPE_MASK) !== 0) return 0;
@@ -149,8 +153,8 @@ export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): 
 	// Discarding results never reads the source, even for an open RET.
 	if (c === 1) {
 		slots.setEncoded(slot, frameFunctionTag(slots.getPayload(slot)), slots.getPayload(slot));
-	} else if (c === 2 && d === 2) {
-		if (a >= registers.capacity() || receiver >= code.capacity) return 0;
+	} else if (ret1 && c === 2) {
+		if (receiver >= code.capacity) return 0;
 		slots.copySlotFrom(registers, slot, a);
 	} else {
 		const count = d !== 0 ? d - 1 : Math.max(thread.multres - a, 0);
@@ -184,13 +188,17 @@ export function executeReturn(cpu: CPU, frame: CallFrame, a: number, b: number):
 	// The caller is re-created from its frame slot, as ->BC_RET_Z does: its base lies
 	// `register` slots below this frame's slot, its code is its function's, and it resumes
 	// with its function's registers (LuaJIT: base + framesize).
-	const callerBase = linkIndex - frameLinkRegister(cpu.memory, link);
+	const delta = link & FRAME_DELTA;
+	let word = delta ? 0 : frameInstruction(cpu.memory, link);
+	const receiver = delta ? frameDeltaSlot(link) : instructionA(word);
+	const callerBase = linkIndex - receiver;
 	const caller = thread.bindHandover(callerBase, 0, cpu.executionImageForDomain(
 		Closure.functionDomain(cpu.memory, frameFunctionTag(slots.getPayload(callerBase - 1)), slots.getPayload(callerBase - 1)))!);
 	const code = cpu.codeForFrame(caller), resume = frameLinkIndex(link, code.firstPc);
 	caller.registers.setSize(code.capacity);
 	// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base and the wanted count.
-	const word = callReceiver(cpu, caller.executionImage, code, resume), dest = instructionA(word), wanted = instructionC(word);
+	if (delta) word = callReceiver(cpu, caller.executionImage, code, resume);
+	const dest = delta ? instructionA(word) : receiver, wanted = instructionC(word);
 	// vm_returnp: the true prefix participates in CALL result adjustment.
 	const placed = selectedCallResultCount(wanted, total + (prepend ? 1 : 0));
 	const prefix = prepend && placed ? 1 : 0;

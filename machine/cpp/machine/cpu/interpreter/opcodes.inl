@@ -607,9 +607,11 @@ DISPATCH_LABEL(CALL) {
 	DISPATCH_CALL(false);
 }
 
+DISPATCH_INTERNAL(RET0)
+DISPATCH_INTERNAL(RET1)
 DISPATCH_LABEL(RET) {
 	if constexpr (PortableTransfers) {
-		enteredCode = leaveLuaCall(*thread, regs, word, enteredIndex);
+		enteredCode = leaveLuaCall(*thread, regs, OP_A, OP_D, op == dispatchByte(DispatchOp::RET1), enteredIndex);
 		if (enteredCode) [[likely]] goto dispatch_enter_window;
 	}
 	PUBLISH_SCALAR_FRONTIER();

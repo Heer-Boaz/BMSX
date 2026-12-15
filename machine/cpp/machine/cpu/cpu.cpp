@@ -1249,11 +1249,11 @@ bool latchesEntry(const Memory& memory, Value function) {
 }
 
 // The published prototype of a function, null when no image publishes it any more.
-const PreparedCode* CPU::publishedFunction(Value function) const {
+const u8* CPU::publishedFunction(Value function) const {
 	const ValueTag tag = valueTag(function);
 	const u32 word = valuePayload(function);
 	const auto& image = m_executionImagesByDomain[static_cast<size_t>(functionDomain(m_memory, tag, word) + 1)];
-	return image ? image->romFunctions.find(functionPrototype(m_memory, tag, word)) : nullptr;
+	return image ? image->romFunctions.findRecord(functionPrototype(m_memory, tag, word)) : nullptr;
 }
 
 // The first word of a function: a closure's latched entry, or the published
@@ -1261,7 +1261,7 @@ const PreparedCode* CPU::publishedFunction(Value function) const {
 u32 CPU::functionCodeAddress(Value function) const {
 	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).entry.codeAddress;
 	const auto* prototype = publishedFunction(function);
-	return prototype ? prototype->entry.codeAddress : 0u;
+	return prototype ? readLE32(prototype + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET) : 0u;
 }
 
 // The registers a function runs in (FunctionEntry::registerCapacity), without
@@ -1269,7 +1269,7 @@ u32 CPU::functionCodeAddress(Value function) const {
 u32 CPU::functionValueRegisterCapacity(Value function) const {
 	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).entry.registerCapacity();
 	const auto* prototype = publishedFunction(function);
-	return prototype ? prototype->capacity : 0u;
+	return prototype ? FunctionEntry::fromRecord(prototype).registerCapacity() : 0u;
 }
 
 // A frame's position. The running frame publishes it in its thread; a
@@ -1473,10 +1473,10 @@ void CPU::restoreEntryMultres(const Value* slot) {
 
 CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection, bool tail) {
 	PreparedCode* const code = codeForFunction(function);
-	auto* image = executionImageForDomain(code->domain());
+	auto* image = executionImageForDomain(code->executionDomainId);
 	const int source = caller.stackBase() + argBase;
 	const int callerArgBase = tail ? caller.stackBase() - caller.varargDistance() : source;
-	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, code->entry);
+	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, *code);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	// A capture still open on the callee register (or on a variadic window's
@@ -1515,12 +1515,12 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 
 ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags) {
 	PreparedCode* const code = codeForFunction(function);
-	auto* image = executionImageForDomain(code->domain());
+	auto* image = executionImageForDomain(code->executionDomainId);
 	auto* frame = m_activeThread->acquireFrame();
 	// Detached arguments have no callee register: the control slots and the
 	// frame slot are reserved at the old top.
 	const int argumentBase = m_activeThread->stackTop() + 1 + static_cast<int>(FRAME_DETACHED_SLOTS);
-	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, code->entry);
+	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, *code);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	m_activeThread->reserveFrame(placement.stackEnd(), function);

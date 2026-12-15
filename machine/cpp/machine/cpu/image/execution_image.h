@@ -35,46 +35,43 @@ enum class DispatchOp : u8 {
 	InvalidImageOperand = Refresh + 2,
 	Observe = Refresh + 3,
 	ObserveFault = Refresh + 4,
-	Count = Refresh + 5,
+	RET0 = Refresh + 5,
+	RET1 = Refresh + 6,
+	Count = Refresh + 7,
+	// Function entries are private to the prepared prototype, not guest PCs.
+	IFUNCF = Count, IFUNCV,
 };
 inline constexpr size_t DISPATCH_OP_COUNT = static_cast<size_t>(DispatchOp::Count);
 constexpr u8 dispatchByte(DispatchOp op) { return static_cast<u8>(op); }
 constexpr u32 withDispatchOp(u32 word, u8 op) { return (word & ~0xffu) | op; }
 
-/** One published function's code, prepared once for direct dispatch (lj_bcread.c bcread_bytecode). */
+// lj_obj.h GCproto + proto_bc: the private entry immediately precedes
+// the instruction stream. A function's first guest PC names words()[0].
 struct PreparedCode {
-	// ARM LDRD loads the dispatch address and the guest entry PC together.
-	std::unique_ptr<u32[]> words;
 	FunctionEntry entry;
-	u32 capacity;
+	u32 functionAddress;
+	u32 poolCell;
+	ExecutionDomainId executionDomainId;
 	const Value* constants;
+#ifdef BMSX_ARM32_DISPATCH
+	// Subtract from a private instruction pointer for FRAME_PC, add
+	// back on return. No host pointer goes into a guest slot.
+	uintptr_t framePcBias;
+#endif
+	u32 capacity;
+	DispatchOp entryOp;
 
-	explicit PreparedCode(FunctionEntry entry) : entry(entry), capacity(entry.registerCapacity()), constants(nullptr) {}
-	ExecutionDomainId domain() const;
+	static std::unique_ptr<PreparedCode> create(u32 record, const FunctionEntry&, const Value* pool, u32 poolCell, ExecutionDomainId);
+	static void operator delete(void* p) noexcept { ::operator delete(p); }
+	u32* words() { return reinterpret_cast<u32*>(this + 1); }
+	const u32* words() const { return reinterpret_cast<const u32*>(this + 1); }
 	u32 endPc() const { return entry.codeAddress + entry.codeByteCount; }
 	u32 length() const { return entry.codeByteCount / INSTRUCTION_BYTES; }
 	u32 index(u32 pc) const { return (pc - entry.codeAddress) / INSTRUCTION_BYTES; }
-	u32 pcOf(const u32* word) const { return entry.codeAddress + static_cast<u32>(word - words.get()) * INSTRUCTION_BYTES; }
+	u32 pcOf(const u32* word) const { return entry.codeAddress + static_cast<u32>(word - words()) * INSTRUCTION_BYTES; }
 	bool admits(u32 pc) const { return (pc & (INSTRUCTION_BYTES - 1u)) == 0u && pc - entry.codeAddress < entry.codeByteCount; }
-	void setDispatchOp(u32 index, u8 op) { words[index] = withDispatchOp(words[index], op); }
-	static u32* prepare(PreparedCode& code, const Value* pool);
+	void setDispatchOp(u32 index, u8 op) { words()[index] = withDispatchOp(words()[index], op); }
 };
-
-// Only latched RAM code borrows storage from a collectable pool.
-struct RamCode : PreparedCode {
-	u32 poolCell;
-	ExecutionDomainId executionDomainId;
-	RamCode(const LatchedEntry& binding, ExecutionDomainId domain)
-		: PreparedCode(binding.entry), poolCell(binding.poolCell), executionDomainId(domain) {}
-};
-
-// ROM text identifies its bank. The same writable text can be bound
-// in either image, so only RAM prototypes carry the latched domain.
-inline ExecutionDomainId PreparedCode::domain() const {
-	if (entry.codeAddress >= RAM_BASE && entry.codeAddress < CART_ROM_BASE)
-		return static_cast<const RamCode*>(this)->executionDomainId;
-	return romFunctionDomain(entry.codeAddress);
-}
 
 /** The first failed check of an image: the ROM address of the failing record and a host message. */
 struct ExecutionImageFault {
@@ -87,9 +84,8 @@ struct Blua32RomFunctionDirectory {
 	u32 textAddress = 0;
 	const u8* text = nullptr;
 	const u8* records = nullptr;
-	// One prototype at the same ordinal as each guest record. ARM32
-	// uses the record's byte offset directly. Words stay demand-paged.
-	std::vector<PreparedCode> prototypes;
+	// One field_pc per record; the prototype itself is lazy.
+	std::vector<std::unique_ptr<PreparedCode>> prototypes;
 	// Reads and checks the directory named by the image header; nothing after a fault.
 	static std::optional<Blua32RomFunctionDirectory> read(const Memory&, ExecutionDomainId, const u8* imageHeader,
 		u32 constantCount, u32 imageAddress, ExecutionImageFault& fault);
@@ -99,9 +95,6 @@ struct Blua32RomFunctionDirectory {
 	}
 	// Only raw addresses entering the CPU need record alignment checks.
 	const u8* findRecord(u32 address) const;
-	const PreparedCode* find(u32 address) const {
-		return findRecord(address) ? &prototypes[(address - tableAddress) / BLUA32_FUNCTION_RECORD_SIZE] : nullptr;
-	}
 };
 
 /**
@@ -142,11 +135,12 @@ struct Blua32ExecutionImage {
 	PreparedCode* romCode(u32 record) {
 		const u32 offset = record - romFunctions.tableAddress;
 		auto& code = romFunctions.prototypes[offset / BLUA32_FUNCTION_RECORD_SIZE];
-		if (!code.words) [[unlikely]] PreparedCode::prepare(code, constPool.slots());
-		return &code;
+		if (!code) [[unlikely]] code = PreparedCode::create(record, FunctionEntry::fromRecord(romFunctions.records + offset),
+			constPool.slots(), 0, executionDomainId);
+		return code.get();
 	}
 	// Latched RAM code versions by function record address. Their words stay writable.
-	std::unordered_map<u32, std::vector<std::unique_ptr<RamCode>>> ramCode;
+	std::unordered_map<u32, std::vector<std::unique_ptr<PreparedCode>>> ramCode;
 };
 
 /** End of the fixed register footprint of one semantic operation. */

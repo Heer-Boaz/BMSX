@@ -74,7 +74,7 @@ bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<co
 	targetCode = cpu->codeForFunction(method);
 
 	Value* top = regs.slots() + regs.size();
-	const bool vararg = targetCode->entry.flags & BLUA32_FUNCTION_VARARG;
+	const bool vararg = targetCode->entryOp == DispatchOp::IFUNCV;
 	const size_t prefix = FRAME_DETACHED_SLOTS + 1 + (vararg ? args.size() + 1 : 0);
 	ValueSpan frame(top, stackEnd - top);
 	if (!frame.containsRange(prefix, targetCode->capacity)) return false;
@@ -83,7 +83,7 @@ bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<co
 	// Keep RET as the predecessor if the callee cannot start yet;
 	// otherwise its first word takes over from RET.
 	if (runStart) {
-		if (remaining <= 0 || instructionOp(targetCode->words[0]) == dispatchByte(DispatchOp::Refresh)) return false;
+		if (remaining <= 0 || instructionOp(targetCode->words()[0]) == dispatchByte(DispatchOp::Refresh)) return false;
 		runStart = nullptr;
 	}
 

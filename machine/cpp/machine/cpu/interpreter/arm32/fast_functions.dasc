@@ -851,6 +851,7 @@
 |  subs CARG4, CARG4, RA, lsr #3
 |  movle CARG4, #1
 |1:
+|->fff_check:
 |  ldr RB, [DISPATCH, #run_capacity]
 |  sub RB, RB, RA, lsr #3
 |  ubfx CARG3, INS, #16, #7

@@ -33,8 +33,7 @@ PreparedCode& CPU::ramCode(Blua32ExecutionImage& image, u32 functionAddress, con
 		constants = pool.values(size).data();
 	}
 	const u32 offset = entry.codeAddress - RAM_BASE;
-	list.push_back(std::make_unique<RamCode>(binding, image.executionDomainId));
-	PreparedCode::prepare(*list.back(), constants);
+	list.push_back(PreparedCode::create(functionAddress, entry, constants, poolCell, image.executionDomainId));
 	m_memory.ramWriteWatches().armCodeRange(offset, entry.codeByteCount);
 	return *list.back();
 }
@@ -61,7 +60,7 @@ void CPU::refreshCodeWords(PreparedCode& code, u32 first, u32 end) {
 }
 
 void CPU::refreshAllCode(Blua32ExecutionImage& image) {
-	for (auto& code : image.romFunctions.prototypes) if (code.words) refreshCodeWords(code, 0u, code.length());
+	for (auto& code : image.romFunctions.prototypes) if (code) refreshCodeWords(*code, 0u, code->length());
 	for (auto& [address, list] : image.ramCode) for (auto& code : list) refreshCodeWords(*code, 0u, code->length());
 }
 

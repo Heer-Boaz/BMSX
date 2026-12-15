@@ -22,6 +22,7 @@ enum {
 #define OP(name) BC_##name,
 #include "machine/cpu/interpreter/dispatch_op_list.inl"
 #undef OP
+	BC_IFUNCF, BC_IFUNCV,
 	SPECIAL,  /* One past the last internal dispatch op. */
 	FF_BASE = 256,
 	FF_FIRST = FF_BASE - 1,
@@ -34,7 +35,8 @@ enum {
 #include "buildvm_arch.h"
 
 static const char *const bc_names[DISPATCH_COUNT] = {
-#define BC(name) [BC_##name] = "BC_" #name, [SPECIAL+BC_##name] = "BC_SPECIAL_" #name,
+	[BC_IFUNCF] = "BC_IFUNCF", [BC_IFUNCV] = "BC_IFUNCV",
+#define BC(name) [BC_##name] = "BC_" #name,
 #include "spec/blua32/bytecode_list.inl"
 #undef BC
 #define OP(name) [BC_##name] = "BC_" #name,
@@ -43,6 +45,12 @@ static const char *const bc_names[DISPATCH_COUNT] = {
 #define BUILTIN(name, cycles) [FF_##name] = "ff_" #name,
 #include "spec/blua32/builtin_list.inl"
 #undef BUILTIN
+};
+
+static const char *const special_names[] = {
+#define BC(name) [BC_##name] = "BC_SPECIAL_" #name,
+#include "spec/blua32/bytecode_list.inl"
+#undef BC
 };
 
 /* LuaJIT host/buildvm.c: order the PC and global labels by code offset.
@@ -109,6 +117,7 @@ int main(int argc, char **argv)
 	for (int i = 0; i < DISPATCH_COUNT; i++) {
 		int32_t ofs = dasm_getpclabel(Dst, i);
 		if (ofs == -2) ofs = (uint8_t *)glob[i >= FF_BASE ? GLOB_fff_runtime : GLOB_done] - (uint8_t *)code;
+		else if (i >= SPECIAL && i < FF_BASE) sym_insert(ofs, special_names[i - SPECIAL]);
 		else sym_insert(ofs, bc_names[i]);
 		bc_ofs[i] = ofs;
 	}

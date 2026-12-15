@@ -1,11 +1,11 @@
 import { readLE32 } from '../../../common/endian';
-import { BC_COUNT } from '../../../spec/blua32/bytecode';
+import { Bc, BC_COUNT } from '../../../spec/blua32/bytecode';
 import {
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, LUA_FAULT_REASON_EXPLICIT_ERROR,
 	LUA_FAULT_REASON_OUT_OF_MEMORY,
 } from '../../../spec/blua32/cop0';
 import { executionDomainBit } from '../../../spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES, instructionOp } from '../../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionA, instructionD, instructionOp } from '../../../spec/blua32/instruction_format';
 import { luaFaultMessageString } from '../../../spec/blua32/machine_strings';
 import type { Value } from '../../../spec/blua32/value';
 import { RAM_BASE, CART_ROM_BASE } from '../../../spec/bmsx/memory_map';
@@ -45,9 +45,14 @@ export function refreshWord(cpu: CPU, image: Blua32ExecutionImage, code: Prepare
 	}
 	const word = verifyInstructionWord(image, code, readLE32(code.sourceBytes, offset), pc);
 	const observed = cpu.instructionObserver?.points[image.executionDomainId + 1];
-	code.words[index] = observed?.has(pc)
-		? (word & ~0xff) | (instructionOp(word) < BC_COUNT ? DispatchOp.Observe : DispatchOp.ObserveFault)
-		: word;
+	const op = instructionOp(word);
+	let dispatch = op;
+	if (observed?.has(pc)) dispatch = op < BC_COUNT ? DispatchOp.Observe : DispatchOp.ObserveFault;
+	else if (op === Bc.RET) {
+		if (instructionD(word) === 1) dispatch = DispatchOp.RET0;
+		else if (instructionD(word) === 2 && instructionA(word) < code.capacity) dispatch = DispatchOp.RET1;
+	}
+	code.words[index] = (word & ~0xff) | dispatch;
 	return true;
 }
 

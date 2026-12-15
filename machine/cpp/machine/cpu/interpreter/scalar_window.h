@@ -22,6 +22,12 @@ struct ScalarWindow {
 	u32 rootThread;
 	u8* ram;
 	uintptr_t closureEntryBias;
+	// ROM records are 5*8 bytes apart. Multiplication by the inverse of
+	// five maps their addresses to consecutive multiples of eight, plus
+	// one constant per directory. Shift once more for ARM32 pointers.
+	static constexpr u32 RECORD_SCALE = 0xcccccccdu;
+	static_assert(RECORD_SCALE * BLUA32_FUNCTION_RECORD_SIZE == 8u);
+	u32 recordScale = RECORD_SCALE;
 	u32 ramEnd;
 	u32 gcControl;
 	const u32* watches;

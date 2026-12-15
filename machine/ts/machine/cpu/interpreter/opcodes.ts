@@ -299,7 +299,8 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					storeTableIndex(cpu, frame, base, key, value, tables.lookup.slot);
 					return;
 				}
-				case Bc.ITERN: case Bc.CALL: case Bc.CALLT: case Bc.RET: {
+				case Bc.RET: case DispatchOp.RET0: case DispatchOp.RET1:
+				case Bc.ITERN: case Bc.CALL: case Bc.CALLT: {
 					if (op === Bc.ITERN) {
 						const tag = registers.getTag(a - 2);
 						if (registers.getTag(a - 1) === ValueTag.KeyIndex && (tag === ValueTag.Table || tag === ValueTag.RomTable)) {
@@ -321,7 +322,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 							break;
 						}
 						placeIteratorCall(registers, a);
-					} else if (op !== Bc.RET && a >= registers.capacity()) {
+					} else if (op === Bc.CALL && a >= registers.capacity()) {
 						// A belongs to the current (possibly extended) window, not the backing stack.
 						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					}
@@ -342,11 +343,12 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 						}
 					}
 					let enteredIndex = 0;
-					if (op === Bc.RET) {
-						if (keep) enteredIndex = leaveLuaCall(cpu, frame, a, instructionD(word));
+					if (op === Bc.RET || op === DispatchOp.RET0 || op === DispatchOp.RET1) {
+						const d = instructionD(word);
+						if (keep) enteredIndex = leaveLuaCall(cpu, frame, a, d, op === DispatchOp.RET1);
 						if (enteredIndex === 0) {
 							publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-							executeReturn(cpu, frame, a, instructionD(word)); return;
+							executeReturn(cpu, frame, a, d); return;
 						}
 					} else {
 						let b = instructionB(word);

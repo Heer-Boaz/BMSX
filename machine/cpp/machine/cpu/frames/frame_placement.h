@@ -6,7 +6,7 @@
 
 #include "common/types.h"
 #include "machine/cpu/frames/thread_record.h"
-#include "spec/blua32/image_format.h"
+#include "machine/cpu/image/execution_image.h"
 
 namespace bmsx {
 
@@ -36,12 +36,13 @@ struct ArgumentPlacement {
 
 	// Function records supply raw unsigned counts, including RAM prototypes.
 	// Reject an impossible reservation before narrowing or measuring copies.
-	static constexpr std::optional<ArgumentPlacement> forEntry(int base, int supplied, const FunctionEntry& entry) {
-		const u32 capacity = entry.registerCapacity();
-		const int stackBase = (entry.flags & BLUA32_FUNCTION_VARARG) ? base + supplied + 1 : base;
+	static constexpr std::optional<ArgumentPlacement> forEntry(int base, int supplied, const PreparedCode& code) {
+		const u32 capacity = code.capacity;
+		const bool vararg = code.entryOp == DispatchOp::IFUNCV;
+		const int stackBase = vararg ? base + supplied + 1 : base;
 		if (static_cast<size_t>(stackBase) > MAX_THREAD_VALUE_SLOTS
 			|| capacity > MAX_THREAD_VALUE_SLOTS - static_cast<size_t>(stackBase)) return std::nullopt;
-		return ArgumentPlacement(base, supplied, stackBase, entry.numParams, capacity, entry.flags);
+		return ArgumentPlacement(base, supplied, stackBase, code.entry.numParams, capacity, vararg);
 	}
 
 	void placeDetached(ValueSpan& stack, BuiltinArgsView args) const {
@@ -56,15 +57,15 @@ struct ArgumentPlacement {
 	constexpr size_t stackEnd() const { return static_cast<size_t>(stackBase) + capacity; }
 
 private:
-	constexpr ArgumentPlacement(int base, int supplied, int window, u32 parameters, u32 reserve, u32 flags)
+	constexpr ArgumentPlacement(int base, int supplied, int window, u32 parameters, u32 reserve, bool vararg)
 		: formals(ValuePlacement::fit(supplied, static_cast<int>(parameters))),
 		  argumentBase(base),
 		  stackBase(window),
 		  varargBase(base + static_cast<int>(parameters)),
-		  varargCount((flags & BLUA32_FUNCTION_VARARG) && static_cast<u32>(supplied) > parameters
+		  varargCount(vararg && static_cast<u32>(supplied) > parameters
 			  ? static_cast<int>(static_cast<u32>(supplied) - parameters) : 0),
 		  capacity(reserve),
-		  relocatesFormals((flags & BLUA32_FUNCTION_VARARG) != 0) {}
+		  relocatesFormals(vararg) {}
 };
 
 } // namespace bmsx

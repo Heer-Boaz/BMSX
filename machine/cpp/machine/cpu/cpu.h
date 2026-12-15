@@ -321,7 +321,7 @@ private:
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index);
 	// BC_RET_Z only needs A and C at PC-4. Patched opcodes retain both.
 	CallResultPlacement callReceiver(const PreparedCode& code, u32 resume) {
-		const u32 word = code.words[resume - 1u];
+		const u32 word = code.words()[resume - 1u];
 		if (instructionOp(word) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] return unpreparedReceiver(code, resume - 1u);
 		return {static_cast<i32>(instructionA(word)), instructionC(word)};
 	}
@@ -340,7 +340,7 @@ private:
 	u32 callerResumeIndex();
 	u32 frameResumePc(Value link, Value function) const;
 	u32 functionCodeAddress(Value function) const;
-	const PreparedCode* publishedFunction(Value function) const;
+	const u8* publishedFunction(Value function) const;
 	u32 readThreadFramePc(u32 thread, u32 index) const;
 	FrameCursor activeFrame(int frameIndex) const;
 	CallFrame* publishCaller(CallFrame& frame, Value link);
@@ -360,7 +360,7 @@ private:
 	static int executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount);
 	bool executeReturn(CallFrame& frame, int first, int produced);
 	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 link);
-	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32& resume);
+	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 d, bool ret1, u32& resume);
 	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
 	void executeVararg(CallFrame& frame, int first, int operand);
 	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);

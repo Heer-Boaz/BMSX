@@ -17,7 +17,7 @@ import {
 import {
 	BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_RECORD_SIZE,
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_NUM_PARAMS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET,
-	BLUA32_FUNCTION_PROGRAM_ENTRY, BLUA32_FUNCTION_VARARG, BLUA32_UPVALUE_INDEX_MASK,
+	BLUA32_FUNCTION_PROGRAM_ENTRY, BLUA32_UPVALUE_INDEX_MASK,
 	BLUA32_UPVALUE_IN_STACK_MASK, BLUA32_UPVALUE_IMMUTABLE_MASK, BLUA32_UPVALUE_RECORD_SIZE, BLUA32_GLOBAL_CONST,
 	BLUA32_GLOBAL_NAME_FLAGS_OFFSET, BLUA32_GLOBAL_NAME_RECORD_SIZE,
 } from '../../spec/blua32/image_format';
@@ -56,7 +56,7 @@ import { GcHeap, GcRootBank } from './heap/gc_heap';
 import { HeapAllocator } from './heap/heap_allocator';
 import { LuaHeap } from './heap/lua_heap';
 import {
-	readFunctionRecord, romFunctionOffset,
+	DispatchOp, readFunctionRecord, romFunctionOffset,
 	functionRegisterCapacity, type Blua32ExecutionImage, type Blua32FunctionRecordLatch, type PreparedCode,
 } from './image/execution_image';
 import { ExecutionImageValidator } from './image/image_validation';
@@ -1266,7 +1266,7 @@ export class CPU implements MappedPageInvalidator {
 	): CallFrame {
 		const image = this.executionImageForDomain(Closure.functionDomain(this.memory, tag, word))!;
 		const code = this.codeForFunction(image, tag, word);
-		const { firstPc: codeAddress, numParams, capacity, flags: functionFlags } = code;
+		const { firstPc: codeAddress, numParams, capacity, entryOp } = code;
 		const thread = this.activeThread;
 		const fromFrame = args instanceof CallFrame;
 		const fromSlots = fromFrame || args instanceof ValueSlots;
@@ -1284,7 +1284,7 @@ export class CPU implements MappedPageInvalidator {
 		// second slot after the supplied arguments and its window above that
 		// (LuaJIT BC_IFUNCV, vm_arm.dasc).
 		const argumentBase = tail ? caller!.stackBase - caller!.varargDistance : shared ? first : thread.stackTop + 1 + FRAME_DETACHED_SLOTS;
-		const vararg = (functionFlags & BLUA32_FUNCTION_VARARG) !== 0;
+		const vararg = entryOp === DispatchOp.IFUNCV;
 		const extras = vararg ? Math.max(count - numParams, 0) : 0;
 		const stackBase = vararg ? argumentBase + count + 1 : argumentBase;
 		// A capture still open on a frame slot could store to it, so such a CALL

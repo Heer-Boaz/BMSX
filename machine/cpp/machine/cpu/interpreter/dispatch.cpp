@@ -35,8 +35,8 @@ const u8* CPU::instructionSource(const Blua32ExecutionImage& image, u32 pc) cons
 // Like LuaJIT ISNEXT, specialize the dispatch byte, not the guest word.
 // The second ARM row holds register chains, fixed windows and bound captures.
 // Only the private copy of ROM words is patched. Observer changes reset it.
-static constexpr u8 ARM_SPECIAL = DISPATCH_OP_COUNT;
-static_assert(DISPATCH_OP_COUNT + BC_COUNT <= 256);
+static constexpr u8 ARM_SPECIAL = dispatchByte(DispatchOp::IFUNCV) + 1;
+static_assert(ARM_SPECIAL + u8(Bc::CALL) < 256);
 #endif
 
 // Consecutive non-faulting register operations form a block, bounded by
@@ -66,7 +66,7 @@ static bool instructionBacked(const Memory& memory, ExecutionDomainMask unpublis
 // own fetch takes the bus fault, not the returning instruction.
 CallResultPlacement CPU::unpreparedReceiver(const PreparedCode& code, u32 index) {
 	const u32 pc = code.entry.codeAddress + index * INSTRUCTION_BYTES;
-	const auto domain = code.domain();
+	const auto domain = code.executionDomainId;
 	if (!instructionBacked(m_memory, m_unpublishedRomMask, domain, pc)) return CallResultPlacement::call(0, 0);
 	const u32 word = readLE32(instructionSource(*executionImageForDomain(domain), pc));
 	return {static_cast<i32>(instructionA(word)), instructionC(word)};
@@ -84,31 +84,37 @@ bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index
 	}
 	const u32 word = verifyInstructionWord(image, code, readLE32(instructionSource(image, pc)), pc);
 	const auto& observed = m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)];
-	code.words[index] = observed.contains(pc)
-		? withDispatchOp(word, dispatchByte(instructionOp(word) < BC_COUNT ? DispatchOp::Observe : DispatchOp::ObserveFault))
-		: word;
+	const u8 op = instructionOp(word);
+	u8 dispatch = op;
+	if (observed.contains(pc))
+		dispatch = dispatchByte(op < BC_COUNT ? DispatchOp::Observe : DispatchOp::ObserveFault);
+	// BC_RET0/1 keep the guest operands for continuations. Only RET1
+	// with a statically addressable result can skip the source check.
+	else if (op == u8(Bc::RET)) {
+		if (instructionD(word) == 1) dispatch = dispatchByte(DispatchOp::RET0);
+		else if (instructionD(word) == 2 && instructionA(word) < code.capacity)
+			dispatch = dispatchByte(DispatchOp::RET1);
+	}
 #ifdef BMSX_ARM32_DISPATCH
-	if (pc < RAM_BASE || pc >= CART_ROM_BASE) {
-		const u8 op = instructionOp(code.words[index]);
-		// In the fixed CALL1 form the function, arguments and sole
-		// receiver all fit. RET1 can replace the link itself at PC-4.
-		if ((op == u8(Bc::CALL) && instructionC(word) == 2 && instructionB(word) != 0
-				&& instructionA(word) + instructionB(word) <= code.capacity)
-			|| (op == u8(Bc::RET) && instructionD(word) == 2 && instructionA(word) < code.capacity)) {
-			code.words[index] += ARM_SPECIAL;
+	else if (pc < RAM_BASE || pc >= CART_ROM_BASE) {
+		// In the fixed CALL1 form the function, arguments and sole receiver fit.
+		if (op == u8(Bc::CALL) && instructionC(word) == 2 && instructionB(word) != 0
+			&& instructionA(word) + instructionB(word) <= code.capacity) {
+			dispatch += ARM_SPECIAL;
 		} else if (op == u8(Bc::GETUP) || op == u8(Bc::SETUP)) {
 			// A ROM closure binds the record's entire uvptr array. A
 			// load() function instead takes its count from the live binding.
 			const auto& rom = image.romFunctions;
-			const auto record = rom.records + (&code - rom.prototypes.data()) * BLUA32_FUNCTION_RECORD_SIZE;
+			const auto record = rom.records + (code.functionAddress - rom.tableAddress);
 			if (instructionD(word) < readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET))
-				code.words[index] += ARM_SPECIAL;
+				dispatch += ARM_SPECIAL;
 		} else if (index % REGISTER_BLOCK_WORDS != 0 && registerOp(op)
-			&& registerOp(instructionOp(code.words[index - 1]))) {
-			code.words[index - 1] += ARM_SPECIAL;
+			&& registerOp(instructionOp(code.words()[index - 1]))) {
+			code.words()[index - 1] += ARM_SPECIAL;
 		}
 	}
 #endif
+	code.words()[index] = withDispatchOp(word, dispatch);
 	return true;
 }
 
@@ -157,7 +163,7 @@ ArmState::ArmState() {
 void CPU::fixArmStack() {
 	auto& window = *m_armWindow;
 	if (!window.next) return;
-	window.image = executionImageForDomain(window.code->domain());
+	window.image = executionImageForDomain(window.code->executionDomainId);
 	publishScalarFrontier(window, window.next, window.remaining);
 	// A continuation is still part of RET. Keep that predecessor for
 	// lastPc, but attribute a fault in the unread prefix to CONCATN.
@@ -212,7 +218,7 @@ void ScalarWindow::resumeFrame(Thread& active) {
 	// at the published PC in that case, just as on entry to a new grant.
 	runStart = nullptr;
 	if (code && !cpu->m_heap.finalMarkPending()) {
-		runStart = frame.code->words.get() + (frame.pc() - frame.code->entry.codeAddress) / INSTRUCTION_BYTES;
+		runStart = frame.code->words() + (frame.pc() - frame.code->entry.codeAddress) / INSTRUCTION_BYTES;
 		runSource = nullptr;
 	}
 }
@@ -312,7 +318,7 @@ Value* ScalarWindow::protectedEntry(ScalarWindow& window, u32 word, PreparedCode
 	try {
 		window.targetCode = callee ? callee : cpu.codeForFunction(target);
 		const int base = static_cast<int>(window.regs.slots() - thread.stack.slots()) + a + (xp ? 3 : 2);
-		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, window.targetCode->entry);
+		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, *window.targetCode);
 		if (!placement) throw LuaOutOfMemorySignal{};
 		if (placement->stackEnd() > thread.stackCapacity) {
 			cpu.fixArmStack();
@@ -390,7 +396,7 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 		lastPc = window.sourceCode->pcOf(window.runSource);
 		// At an exact CALL/RET grant boundary the issuing image can
 		// differ from the resumed image. RAM runs in its latched bank.
-		m_lastExecutionDomainId = window.sourceCode->domain();
+		m_lastExecutionDomainId = window.sourceCode->executionDomainId;
 	}
 	if (window.image != m_activeExecutionImage) {
 		frame.executionImage = window.image;
@@ -562,7 +568,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 // The issuing instruction, valid until its handler transfers control (after
 // TRANSFER_WORDS, ip names the target, not the successor).
 #define CURRENT_PC PC_OF(ip - 1)
-#define WORD_INDEX static_cast<u32>(ip - 1 - code->words.get())
+#define WORD_INDEX static_cast<u32>(ip - 1 - code->words())
 #ifdef BMSX_ARM32_DISPATCH
 	// Rebind storage after helpers: a stack or global bank may have moved,
 	// the active image changed or rewind history started a new epoch.
@@ -583,7 +589,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			const auto& owner = m_executionImagesByDomain[i];
 			if (!owner) continue;
 			const auto& rom = owner->romFunctions;
-			window.banks[i] = {reinterpret_cast<uintptr_t>(rom.prototypes.data()) - rom.tableAddress,
+			window.banks[i] = {reinterpret_cast<uintptr_t>(rom.prototypes.data()) - ((rom.tableAddress * ScalarWindow::RECORD_SCALE) >> 1),
 				reinterpret_cast<uintptr_t>(rom.text) - (rom.textAddress | FRAME_MARK),
 				owner->constPool.slots(),
 				static_cast<u32>(owner->constPool.size()), owner->tableTemplates.data()};
@@ -604,7 +610,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// the branch source. Used at fetch and by every RESUME: a helper may have
 	// changed the frame PC (calls, faults, observers), so ip is re-derived.
 #define ENTER_PUBLISHED_PC() do { \
-	ip = code->words.get() + (frame->pc() - code->entry.codeAddress) / INSTRUCTION_BYTES; \
+	ip = code->words() + (frame->pc() - code->entry.codeAddress) / INSTRUCTION_BYTES; \
 	if constexpr (!Instrumented) { regs = frame->registers; BIND_RUN(); } \
 	window.runStart = ip; \
 	window.runSource = nullptr; \
@@ -812,7 +818,7 @@ dispatch_word: __attribute__((unused));
 				// the selected bank; ROM transfers select their own.
 				thread = window.thread;
 				frame = thread->currentFrame;
-				image = executionImageForDomain(code->domain());
+				image = executionImageForDomain(code->executionDomainId);
 				if (budget <= 0) goto dispatch_block_end;
 				op = instructionOp(word);
 			} else
@@ -962,7 +968,7 @@ dispatch_block_end: __attribute__((unused));
 			// before deciding whether the next word belongs to this block.
 			if constexpr (!Instrumented) {
 				if (!SCALAR_EXIT_REQUESTED && ip != window.runStart && registerOp(instructionOp(ip[-1]))) {
-					const u32 index = static_cast<u32>(ip - code->words.get());
+					const u32 index = static_cast<u32>(ip - code->words());
 					if (index % REGISTER_BLOCK_WORDS != 0) {
 						if (instructionOp(*ip) == dispatchByte(DispatchOp::Refresh)) refreshWord(*image, *code, index);
 						if (registerOp(instructionOp(*ip))) goto dispatch_word;
@@ -983,8 +989,8 @@ dispatch_enter_window: __attribute__((unused));
 				window.sourceCode = code;
 				window.runSource = ip - 1;
 				code = enteredCode;
-				image = executionImageForDomain(code->domain());
-				ip = code->words.get() + enteredIndex;
+				image = executionImageForDomain(code->executionDomainId);
+				ip = code->words() + enteredIndex;
 				window.runStart = ip;
 				DISPATCH_NEXT();
 			}
