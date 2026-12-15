@@ -15,7 +15,7 @@ return { kind='unit', phase_cycles={opposing_coach=203212800}, tests={
 		for i=1,250 do match.advance(game,0) end
 		local first<const>, second<const> = game.cup.pads[0], game.cup.pads[1]
 		controls.attach(game,second,1)
-		possession.take_contact(second.actor,game)
+		possession.claim_for_restart(game,second.actor)
 		local marked<const> = game.players[3]
 		controls.assign(first,marked)
 		marked.x, marked.y = second.actor.x, second.actor.y

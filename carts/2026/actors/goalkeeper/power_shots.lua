@@ -32,7 +32,7 @@ local resolve<const> = function(self)
 		ball.heading=(match.field_clock+match.tick+128)&255
 		ball.speed=ball.speed>>1
 		ball.vz=0x180000+((((random.advance(match)&255)~128)-128)<<4)
-		sound.play(cues.power_parry)
+		sound.play(cues.keeper_parry)
 		return '/power/parry'
 	end
 	match.score.powered=true

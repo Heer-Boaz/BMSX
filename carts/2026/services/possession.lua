@@ -1,4 +1,6 @@
 local ball_flags<const> = require('rules/ball_flags')
+local reaction<const> = require('actors/footballer/hit_reactions')
+local contact<const> = require('rules/contact')
 local sound<const> = require('game/sound')
 local cues<const> = require('audio/field_cues')
 local keeper_effects<const> = require('actors/goalkeeper/states').effects
@@ -10,6 +12,11 @@ local take_contact<const> = function(footballer,match)
 	local was_held<const> = ball.flags&ball_flags.held~=0
 	match.history=((match.history<<1)|footballer.side)&65535
 	footballer.new_turn=true
+	if was_held then
+		-- 7C2A / C646: dispossession knocks the carrier down in place.
+		-- The new owner already has the ball when the victim reacts.
+		reaction.hit(match.owner,footballer,contact.keep_facing|contact.knockdown)
+	end
 	if match.owner then match.owner.has_ball=false end
 	match.owner=footballer
 	footballer.has_ball=true
@@ -42,16 +49,9 @@ local resolve_power_contact<const> = function(match)
 	return false
 end
 
--- Only opponents can challenge a dribbler. For a loose ball every slot
--- competes, in order, until someone accepts the contact.
-local resolve_contacts<const> = function(match)
+-- 81EA: in slot order, stop at the first accepted contact.
+local scan<const> = function(match,first,last,half_width,half_depth)
 	local ball<const> = match.ball
-	local first,last=1,22
-	local half_width,half_depth=0x68,0x58
-	if ball.flags&ball_flags.held~=0 then
-		if match.owner.side==0 then first=12 else last=11 end
-		half_width,half_depth=40,32
-	elseif ball.speed>40 then half_width,half_depth=64,48 end
 	local x<const>,y<const>,z<const> = ball.x//65536,ball.y//65536,ball.z//65536
 	local actors<const>,width<const>,height<const> = match.players,2*half_width+1,2*half_depth+1
 	for index=first,last do
@@ -68,7 +68,21 @@ local resolve_contacts<const> = function(match)
 			end
 		end
 	end
-	if ball.flags&0x8800==ball_flags.held then ball:follow_boot(match.owner) end
+end
+
+-- 7ADE..7C82: even a fresh receipt is contestable before the first
+-- dribble step. Only the opposing side gets that one close-range check.
+local resolve_contacts<const> = function(match)
+	local ball<const> = match.ball
+	if ball.flags&ball_flags.held==0 then
+		if ball.speed>40 then scan(match,1,22,64,48)
+		else scan(match,1,22,0x68,0x58) end
+		if ball.flags&ball_flags.held==0 then return end
+	end
+	if match.owner.is_goalkeeper then return end
+	local first<const> = (1-match.owner.side)*11+1
+	scan(match,first,first+10,40,32)
+	if not match.owner.is_goalkeeper and ball.flags&ball_flags.stopped==0 then ball:follow_boot(match.owner) end
 end
 
 -- 8578 differs from a contact: do not normalize the low ball flags.

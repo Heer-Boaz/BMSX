@@ -188,9 +188,16 @@ local advance<const> = function(match, player, tick)
 	end
 	local positioning<const> = player.positioning
 	if positioning.active_frame_work then
+		local releasing<const> = positioning.current_id=='release_lane'
 		positioning:update()
 		-- Completing a run frees this same turn for a new decision.
 		if positioning.active_frame_work then return end
+		-- 2E4F2 returns to 2F7D0, not to the start of the chase selection.
+		-- On a loose ball take the formation step before ranking again.
+		if releasing and match.ball.flags&ball_flags.held==0 then
+			formation(match,player)
+			return
+		end
 	end
 	-- 2E352: each decision uses the other side's goals, not the margin.
 	player.conceded = math.min(8,match.score.goals[1-player.side])

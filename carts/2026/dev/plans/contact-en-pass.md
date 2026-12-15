@@ -104,4 +104,10 @@ Op tick 2882 onderschept de vijfde Amerikaan de bal. `7bce..7bf2` vraagt bij een
 
 Bij de Franse herovering op tick 2919 is de bal al in bezit. `2e712 → 2e7a0` laat de wachtende verdediger dan zijn bestaande draai afmaken, zonder dat hij zijn voeten blijft richten op de rollende bal. Na de reactietijd volgt bij balwinst `2fe20 → 30084`.
 
-Vergelijking rechtsroute: de gehele X/Y/Z-woorden en richting van de bal komen in de meting vanaf tick 2580 t/m 2956 overeen. De toevalsreeks wijkt vanaf 2932 af. Op 2957 draait de Franse dribbelaar bij een tegenstander naar richting 52 terwijl zijn loopdoel 0 blijft; de bal draait naar 16. Onderzoek de markering en het afschermen bij de dribbel afzonderlijk.
+## Balverlies en de eerste redding (World 2.2O)
+
+- `7ade / 7bfe / 7c2a → 81ea`: na de eerste aanname mag de tegenpartij in dezelfde balbeurt één keer het kleinere contactvak betwisten, vóór de eerste dribbelstap. Dit is geen herhaalde zoeklus en geldt niet voor een bal in de handen van de keeper.
+- `7c2a → c646`: bij afpakken van een bal in bezit valt de vorige baldrager zonder om te draaien. De bestaande slachtofferreactie en controllerkeuze volstaan. Dit contact op zich is geen overtreding. Op de rechtsroute verliest de vijfde Amerikaan op 2919 de bal, op 2921 bestuurt P1 de negende. Hierdoor schermt de Fransman op 2957 af tegen de juiste speler: loopdoel 0, kijkrichting 52, balrichting 16. De dribbelroutine zelf is niet gewijzigd.
+- `2e4f2 → 2f7d0 → 2f7b2`: na het loslaten van de achtervolging bij een vrije bal eerst de formatiestap afmaken. Direct opnieuw sprinten sloeg op 3169 een toevalsgetal over. Op 3171 weert de Amerikaanse keeper het schot nu af van snelheid 54 en richting 1 naar snelheid 27 en richting 109. Ook de gewone redding gebruikt geluid 20h (`1207a`).
+
+Vergelijking op de betaalde USA–Frankrijk-rechtsroute met MAME: gehele X/Y/Z-woorden en richting van de bal gelijk op alle 781 ticks van 2580 t/m 3360. De gemeten toevalsreeks komt overeen van 2661 t/m 3311. Onderzoek verder vanaf 3312, vóór de tweede redding: op 3361 kaatst de bal in de ROM terug met snelheid 27 en richting 153, terwijl hij in de cart stilstaat op de vorige positie.

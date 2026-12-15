@@ -192,16 +192,21 @@ return {kind='unit',phase_cycles={follow_play=190000000,field_discipline=2032128
 		local return_tick
 		local spoken,sign_started=0,0
 		local whistles,kickoff=0,false
+		-- Follow P1's card sequence, not fouls committed by the opposition.
+		local controller<const> = m.cup.pads[0]
+		local g
 		m.referee:on({event='blow_whistle',handler=function()
 			if not kickoff then assert(m.tick==208);kickoff=true
-			elseif m.set_piece and m.set_piece.offender then
+			elseif m.set_piece and m.set_piece.officiated==controller then
 				whistles=whistles+1
 				assert(m.tick==decision+11 and not m.set_piece.raised)
 			end
 		end})
 		for i=1,14000 do
-			local prior<const> = m.set_piece
+			local prior<const> = g
 			match.advance(m,m.tick<242 and 0 or play(m))
+			g=m.set_piece
+			if g and g.officiated~=controller then g=nil end
 			if return_tick then
 				local turn<const> = m.tick-return_tick
 				local lens<const> = m.tracking
@@ -216,7 +221,7 @@ return {kind='unit',phase_cycles={follow_play=190000000,field_discipline=2032128
 				assert(aem.current('sfx',voices[spoken]),'missing call '..spoken)
 			end
 			local c<const> = m.score.caption
-			if c~=prev and c>=10 and m.set_piece and m.set_piece.offender then
+			if c~=prev and c>=10 and g then
 				if c==11 or c==12 then
 					local lens<const> = m.tracking
 					assert(lens.projected_angle==192 and lens.projected_height==120 and lens.projected_focal==600)
@@ -240,15 +245,14 @@ return {kind='unit',phase_cycles={follow_play=190000000,field_discipline=2032128
 				end
 				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
 			end
-			local g<const> = m.set_piece
 
 			-- The taker may keep the same AI lane after the restart. His
 			-- temporary approach mark must not replace its destination.
-			if g and g.offender and g.taker and not taker then
+			if g and g.taker and not taker then
 				taker=g.taker
 				lane_x,lane_y=taker.aim_x,taker.aim_y
 			end
-			if g and g.offender and info.issue~=issue then
+			if g and info.issue~=issue then
 				shown=shown+1
 				assert(g.raised and info.name and info.shirt==11-g.offender.role and info.fouls==g.offender.fouls and info.goals==g.offender.goals)
 			elseif info.name==nil and cleared<shown then
@@ -258,8 +262,8 @@ return {kind='unit',phase_cycles={follow_play=190000000,field_discipline=2032128
 					left_pitch=true
 				else assert(m.tick-decision==249 and not g.release_actor,'yellow cleared at '..(m.tick-decision)) end
 			end
-			if prior and prior.offender and g==prior and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
-			if prior and prior.offender and not g and announced~=0 then
+			if prior and g==prior and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
+			if prior and not g and announced~=0 then
 				local lens<const> = m.tracking
 				assert(lens.projected_angle==64 and lens.projected_height==152 and lens.projected_focal==344)
 				assert(m.ball.kicks>pending and (m.ball.speed==32 or m.ball.speed==44),'free kick not taken')

@@ -37,6 +37,18 @@ local reception<const> = function(speed,buttons)
 end
 
 return {kind='unit',tests={
+	contested_reception = function()
+		local m<const> = loose()
+		local receiver<const>,challenger<const> = m.players[1],m.players[12]
+		receiver.x,receiver.y=challenger.x+64,challenger.y
+		m.ball.x=challenger.x<<16
+		possession.resolve_contacts(m)
+		assert(challenger.has_ball and not receiver.has_ball,'challenge before the first dribble')
+		receiver:update(m,0)
+		m.ball.x,m.ball.y=receiver.x<<16,receiver.y<<16
+		possession.resolve_contacts(m)
+		assert(challenger.has_ball and not m.set_piece,'fallen receiver cannot win it straight back')
+	end,
 	cushion_moving_ball = function()
 		local m<const>,runner<const> = reception(12,4)
 		for tick=1,7 do runner:update(m,tick) end

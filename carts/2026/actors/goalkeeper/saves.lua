@@ -126,6 +126,7 @@ local contact<const> = function(match,goalkeeper,parry_only)
 			return
 		end
 	end
+	sound.play(cues.keeper_parry) -- 1207A
 	ball.vz=math.max(0,ball.vz);ball.speed=ball.speed//2
 	ball.heading=((goalkeeper.side==0 and 128 or 0)+(rng(match)&63)-32)&255
 end

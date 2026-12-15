@@ -105,6 +105,16 @@ return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tes
 		end
 		match.advance(m,0)
 		assert(not receiver.has_ball and m.owner.side==1 and m.owner.has_ball,'French recovery')
+		for tick=2920,2921 do match.advance(m,0) end
+		assert(m.cup.pads[0].actor~=receiver and m:has_tag('live_play') and not m.set_piece,
+			'control should leave the fallen player without a whistle')
+		for tick=2922,2957 do match.advance(m,0) end
+		assert(m.owner.side==1 and m.owner.has_ball and ball.heading==16,'France shields the ball')
+		for tick=2958,3170 do match.advance(m,0) end
+		assert(ball.speed==54 and ball.heading==1,'French shot')
+		match.advance(m,0)
+		assert(m.players[11].touched and not m.players[11].has_ball
+			and ball.speed==27 and ball.heading==109,'US keeper parries the shot')
 	end,
 	pass_into_the_box=function()
 		compare(0xbc0,0xbca,{11,0x1246,0xb27,0,0,0x36,14,0xbf,0x776,0x8ca8,5,0x17e8,0xce8},
