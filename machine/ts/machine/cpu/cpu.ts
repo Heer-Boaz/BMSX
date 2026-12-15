@@ -37,7 +37,7 @@ import type { MappedPageInvalidator, Memory, MemoryByteView } from '../memory/me
 import { BuiltinArgsView, BuiltinResults } from './builtins/builtin_values';
 import { callBuiltinFunction } from './builtins/primitives';
 import { StringRange } from './builtins/string_library';
-import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError } from './errors';
+import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
 import {
 	FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags,
 	FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE,
@@ -140,6 +140,15 @@ export type ExecutionHook = (
 	executionDomainId: ExecutionDomainId,
 	pc: number,
 ) => boolean;
+
+// Only these builtins can leave the issuing activation before returning.
+function protectedBuiltin(id: BuiltinFunctionId): id is BuiltinFunctionId.PCall | BuiltinFunctionId.XPCall {
+	return id === BuiltinFunctionId.PCall || id === BuiltinFunctionId.XPCall;
+}
+
+function coroutineTransfer(id: BuiltinFunctionId): boolean {
+	return id === BuiltinFunctionId.CoroutineResume || id === BuiltinFunctionId.CoroutineYield || id === BuiltinFunctionId.CoroutineClose;
+}
 
 export class CPU implements MappedPageInvalidator {
 	/** Current run grant; consumed by the caller, not checkpoint state. */
@@ -1509,11 +1518,11 @@ export class CPU implements MappedPageInvalidator {
 	/** @internal */ public runBuiltinFunction(id: BuiltinFunctionId, frame: CallFrame, callBase: number, returnCount: number, argCount: number,
 		detached?: ValueSlots, argumentBase = callBase + 1): boolean {
 		this.charge(BUILTIN_CYCLES[id]);
-		if (id === BuiltinFunctionId.PCall || id === BuiltinFunctionId.XPCall) {
+		if (protectedBuiltin(id)) {
 			this.startProtectedCall(id, frame, callBase, returnCount, argumentBase, argCount, detached);
 			return this.returnedConcatBase !== 0;
 		}
-		if (id === BuiltinFunctionId.CoroutineResume || id === BuiltinFunctionId.CoroutineYield || id === BuiltinFunctionId.CoroutineClose) {
+		if (coroutineTransfer(id)) {
 			this.runCoroutineTransfer(id, frame, callBase, returnCount, argumentBase, argCount, detached);
 			return this.returnedConcatBase !== 0;
 		}
@@ -1581,16 +1590,28 @@ export class CPU implements MappedPageInvalidator {
 		const target = argumentCount > 0 ? (detached ?? caller.registers).get(argumentBase) : valueNil();
 		const skip = id === BuiltinFunctionId.PCall ? 1 : 2;
 		const base = argumentBase + skip, count = Math.max(argumentCount - skip, 0);
-		// ff_pcall / ff_xpcall. Only a fault before entry has no frame.
-		if (!detached && !(returnCount & CALL_RESULT_IMPLICIT) && valueTagIsLuaFunction(valueTag(target))) {
+		// ff_pcall / ff_xpcall. Only a fault without a link needs a catch record here.
+		if (!detached && !(returnCount & CALL_RESULT_IMPLICIT)) {
 			try {
-				this.pushFrame(valueTag(target), valuePayload(target), caller, 0, base, count, 0, 0, handler);
+				if (valueTagIsLuaFunction(valueTag(target))) {
+					this.pushFrame(valueTag(target), valuePayload(target), caller, 0, base, count, 0, 0, handler);
+					return;
+				}
+				if (valueTag(target) === ValueTag.BuiltinFunction) {
+					const fn = valuePayload(target);
+					if (!protectedBuiltin(fn) && !coroutineTransfer(fn)) {
+						// vm_returnp: adjust the tail, then prepend true.
+						const tail = returnCount > 1 ? returnCount - 1 : returnCount;
+						this.runBuiltinFunction(fn, caller, callBase + 1, tail, count, undefined, base);
+						if (returnCount !== 1) caller.registers.setBoolean(callBase, true);
+						return;
+					}
+				}
 			} catch (error) {
-				if (error === LUA_OUT_OF_MEMORY_SIGNAL || error instanceof LuaExecutionError)
+				if (error === LUA_OUT_OF_MEMORY_SIGNAL || error instanceof LuaExecutionError || error instanceof LuaThrownValueError)
 					this.activeThread.pushProtectedCall(kind, false, callBase, returnCount, handler);
 				throw error;
 			}
-			return;
 		}
 		const nested = returnCount === CALL_RESULT_IMPLICIT;
 		if (nested) {

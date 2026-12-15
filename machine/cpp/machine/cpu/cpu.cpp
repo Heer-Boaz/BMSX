@@ -708,13 +708,19 @@ bool CPU::returnThreadError(Value error) {
 	return true;
 }
 
+// Only these builtins can leave the issuing activation before returning.
+static constexpr bool protectedBuiltin(BuiltinFunctionId id) {
+	return id == BuiltinFunctionId::PCall || id == BuiltinFunctionId::XPCall;
+}
+
+static constexpr bool coroutineTransfer(BuiltinFunctionId id) {
+	return id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose;
+}
+
 int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
 	instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(id)];
-	if (id == BuiltinFunctionId::PCall || id == BuiltinFunctionId::XPCall) {
-		startProtectedCall(id, result, arguments);
-		return 0;
-	}
-	if (id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose) {
+	if (protectedBuiltin(id)) return startProtectedCall(id, result, arguments);
+	if (coroutineTransfer(id)) {
 		runCoroutineTransfer(id, frame, result, arguments);
 		return 0;
 	}
@@ -758,7 +764,7 @@ int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPl
 	return 0;
 }
 
-void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
+int CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 	const CallValueSource& arguments) {
 	Value handler = valueNil();
 	if (id == BuiltinFunctionId::XPCall) {
@@ -770,11 +776,29 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 	const auto kind = id == BuiltinFunctionId::PCall ? ProtectedCallKind::PCall : ProtectedCallKind::XPCallBody;
 	const Value target = arguments.values()[0];
 	const auto args = arguments.tail(id == BuiltinFunctionId::PCall ? 1 : 2);
-	// ff_pcall / ff_xpcall. A direct Lua body carries its own protection.
-	// Only a fault before entry has no frame for the unwinder to find.
-	if (args.frame && !result.implicit() && valueTagIsLuaFunction(valueTag(target))) {
+	// ff_pcall / ff_xpcall. A Lua body carries its own protection.
+	// A synchronous primitive has no resumable state at all. Only
+	// faults without a link need to materialize the catch here.
+	if (args.frame && !result.implicit()) {
 		try {
-			pushFrame(*args.frame, target, args.base, args.count, &handler);
+			if (valueTagIsLuaFunction(valueTag(target))) {
+				pushFrame(*args.frame, target, args.base, args.count, &handler);
+				return 0;
+			}
+			if (valueIsBuiltinFunction(target)) {
+				const auto fn = asBuiltinFunctionId(target);
+				if (!protectedBuiltin(fn) && !coroutineTransfer(fn)) {
+					// vm_returnp: leave room for true and prepend it last.
+					// An open receiver stays open; a discard stays a discard.
+					const CallResultPlacement tail{result.base + 1, result.word > 1 ? result.word - 1 : result.word};
+					const int nres = runBuiltinFunction(fn, *args.frame, tail, args);
+					if (result.word != 1) args.frame->registers.setPrimitive(result.base, ValueTag::True);
+					return nres ? nres + 1 : 0;
+				}
+			}
+		} catch (const LuaThrownValueError&) {
+			m_activeThread->pushProtectedCall(kind, false, result, handler);
+			throw;
 		} catch (const LuaExecutionError&) {
 			m_activeThread->pushProtectedCall(kind, false, result, handler);
 			throw;
@@ -782,7 +806,6 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 			m_activeThread->pushProtectedCall(kind, false, result, handler);
 			throw;
 		}
-		return;
 	}
 	const bool nested = result.isProtected();
 	if (nested) {
@@ -794,6 +817,7 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 	}
 	const u32 continuation = m_activeThread->pushProtectedCall(kind, nested, result, handler);
 	invokeProtectedTarget(continuation, target, args);
+	return 0;
 }
 
 void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource& arguments) {

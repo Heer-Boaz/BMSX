@@ -29,8 +29,9 @@ private:
 };
 
 // As in LuaJIT FFH_RES, an ordinary builtin writes over the callable.
-// The register view (not a raw BASE) survives collection. Detached and
-// protected calls have no such destination until their continuation runs.
+// The register view (not a raw BASE) survives collection. A direct
+// pcall leaves one slot for its status. A detached target or suspended
+// continuation has no such destination until its caller resumes.
 class BuiltinResults {
 public:
 	static constexpr int frameHeaderCount = 9;
