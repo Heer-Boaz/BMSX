@@ -20,6 +20,7 @@ local relations<const> = require('game/relations')
 local effects<const> = require('game/field_effects')
 local special<const> = require('game/special_shot')
 local ending_camera<const> = require('game/ending_camera')
+local medal_presenter<const> = require('game/medal_presenter')
 local restart_clips<const> = require('content/restart_presentation')
 local restart_kind<const> = require('rules/restart_kind')
 local set_piece<const> = require('game/set_piece')
@@ -53,6 +54,7 @@ function fixture.register()
 	card_scene.register()
 	special.register()
 	ending_camera.register()
+	medal_presenter.register()
 	celebration.register()
 	penalties.register()
 	finish.register()
@@ -61,7 +63,7 @@ function fixture.register()
 	prefab.define({
 		def_id = 'match',
 		class = fixture,
-		components = {timeline_component.new,fsm_component.factory({'goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera'})},
+		components = {timeline_component.new,fsm_component.factory({'goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
 			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0, phase=match_phase.field_entry,
 			line_pending=false, stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,

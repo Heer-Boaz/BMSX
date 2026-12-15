@@ -1,6 +1,6 @@
 local library<const> = require('cartlib/fsm/library')
 local lens<const> = require('content/ending_lens')
-local cast<const>: *i16 = require('game/ending_cast').rows
+local cast<const>: *i16 = require('content/ending_cast').rows
 
 -- 261c0: visit each runner for 120 turns, then wait for the full team
 -- before framing their salute. The lens holds while the players catch up.

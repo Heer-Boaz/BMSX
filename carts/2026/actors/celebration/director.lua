@@ -7,6 +7,7 @@ local lead<const> = require('actors/celebration/lead')
 local support<const> = require('actors/celebration/support')
 local duet<const> = require('actors/celebration/duet')
 local defeated<const> = require('actors/celebration/defeated')
+local finale<const> = require('actors/celebration/finale')
 
 -- 9d9e: re-enter the player's field task, not a new exhibition record.
 local complete<const> = function(player)
@@ -36,6 +37,7 @@ local register<const> = function()
 			},
 		},
 		defeated = defeated,
+		finale = finale,
 		release = {
 			entering_state = function(self)
 				local match<const> = self.scene.members.match
@@ -80,6 +82,7 @@ local register<const> = function()
 	support.register_states(states)
 	duet.register_states(states)
 	library.register('celebration', {
+		on = { take_places = '/finale' },
 		initial = 'idle',
 		states = states,
 	})

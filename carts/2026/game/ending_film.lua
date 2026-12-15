@@ -1,4 +1,3 @@
-local actors<const> = require('game/ending_cast')
 local opening<const> = { 'film_lap', 'film_medals', 'film_exchange' }
 local camera<const> = require('video/camera')
 local begin<const> = function(match,f)
@@ -14,10 +13,10 @@ local begin<const> = function(match,f)
 	match.tracking=c;c.lock=match.ball;c.locked=false
 	match.scroll_x=k==2 and (match.cup.side==0 and 416 or -416) or 0
 	match.scroll_y=k==2 and 0x110 or (k==3 and 368 or 0)
-	local body<const> = k==1 and actors.lap or (k==2 and actors.medals or actors.exchange)
+	f.presenter=match.state_machines:get_machine('medal_presenter')
 	for i=1,22 do
 		local performer<const> = match.players[i]
-		performer.film_task=coroutine.wrap(body);performer.film_wake=17
+		performer.film_director=performer.state_machines:get_machine('celebration')
 		performer.scene_step=0;performer.scene_frac=0;performer.film_model=0;performer.film_prop=0;performer.film_shirt=0;performer.film_ready=false
 		performer.draw_z=0;performer.layer2=0;performer.layer3=0
 	end
@@ -55,6 +54,7 @@ end
 local step<const> = function(match,f,action)
 	if f.retired then return true end -- 25db2 resumes after the mixer task
 	local age<const> = f.age
+	local start_presentation = false
 	-- The match controller runs before task 8; the camera and both
 	-- elevens run after it. The two sources of the medal exit race in
 	-- the original: both can set 286c, not just the camera.
@@ -65,7 +65,7 @@ local step<const> = function(match,f,action)
 	if f.go and f.ending~=3 and f.waiting==0 and not f.assembled then
 		f.assembled=true
 		if f.ending==1 then f.posing=11
-		else f.marshal.film_task=coroutine.wrap(actors.presenter);f.marshal.film_wake=age end
+		else start_presentation = true end
 	end
 	if f.ending==2 and f.posing~=0 and not f.fade_due then f.fade_due=age+50 end
 	if f.fade_due==age then f.fade_request=true end
@@ -74,8 +74,7 @@ local step<const> = function(match,f,action)
 	if f.dark or f.retired then
 		if not dark then
 			match.state_machines:dispatch('end_film')
-			f.marshal.film_task=nil
-			for i=1,22 do match.players[i].film_task=nil end
+			for i=1,22 do match.players[i].state_machines:dispatch('end_film') end
 		end
 		return false
 	end
@@ -86,16 +85,19 @@ local step<const> = function(match,f,action)
 	end
 	if age<17 then return false end
 	camera.follow(match);camera.latch(match.tracking)
-	local p<const> = f.marshal
-	if p.film_task and age==p.film_wake then
-		local delay<const> = p.film_task(match,f,p);p.film_wake=age+(delay or 1)
+	if start_presentation then
+		match.state_machines:dispatch('present_medals')
+	elseif f.presenter.active_frame_work then
+		f.presenter:update()
 	end
 	for team=0,1 do
 		local base<const> = (match.cup.side~team)*11
 		for i=1,11 do
 			local performer<const> = match.players[base+i]
-			if performer.film_task and age==performer.film_wake then
-				local delay<const> = performer.film_task(match,f,performer);performer.film_wake=age+(delay or 1)
+			if age == 17 then
+				performer.state_machines:dispatch('take_places')
+			elseif performer.film_director.active_frame_work then
+				performer.film_director:update()
 			end
 		end
 	end
