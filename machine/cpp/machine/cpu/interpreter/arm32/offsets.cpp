@@ -38,7 +38,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(lookup_status, offsetof(ScalarWindow, lookup) + offsetof(TableLookupResult, status));
 	EQU(lookup_resolved, static_cast<int>(TableLookupStatus::Resolved));
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
-	FIELD(threadAddress); FIELD(rootThread);
+	FIELD(thread); FIELD(threadAddress); FIELD(rootThread);
 	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
 	FIELD(globals); FIELD(systemGlobals);
 	static_assert(SYSTEM_EXECUTION_DOMAIN_ID == -1 && CART_EXECUTION_DOMAIN_ID == 0);
@@ -157,6 +157,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(cell_ref, UPVALUE_REF);
 	EQU(cell_flags, UPVALUE_FLAGS);
 	EQU(cell_open, UPVALUE_OPEN);
+	EQU(thread_reserved, static_cast<u32>(ThreadField::ProtectedCapacity));
 	EQU(thread_protected, static_cast<u32>(ThreadField::ProtectedDepth));
 	EQU(depth_msb, std::bit_width(THREAD_CONTROL_COUNT_MASK) - 1);
 	EQU(thread_open, static_cast<u32>(ThreadField::OpenHead));
@@ -167,6 +168,17 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(tag_closure, static_cast<int>(ValueTag::Closure));
 	EQU(closure_proto, CLOSURE_PROTOTYPE_ADDRESS);
 	EQU(frame_varg, FRAME_TYPE_VARG);
+	EQU(frame_protected, FRAME_TYPE_PROTECTED);
+	EQU(continuation, FrameControlSlot::ProtectedIndex * sizeof(Value));
+	EQU(thread_handlers, static_cast<u32>(ThreadField::ProtectedBlock));
+	EQU(handler_words, PROTECTED_CALL_BYTES / sizeof(u32));
+	EQU(handler_flags, static_cast<u32>(ProtectedField::Flags));
+	EQU(handler_base, static_cast<u32>(ProtectedField::Base));
+	EQU(handler_wanted, static_cast<u32>(ProtectedField::Wanted));
+	EQU(handler_parent, PROTECTED_CALL_PARENT);
+	EQU(handler_kind, PROTECTED_CALL_KIND_MASK);
+	EQU(handler_xpcall, static_cast<u32>(ProtectedCallKind::XPCallBody));
+	EQU(implicit_result, CallResultPlacement::implicitBit);
 	EQU(vararg_count, VARARG_COUNT);
 	EQU(frame_type, FRAME_TYPE_MASK);
 	EQU(vararg, BLUA32_FUNCTION_VARARG);
@@ -175,6 +187,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define protect_call, %c0" :: "X" (&Thread::linkProtectedCall));
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));
 	asm volatile("|.define call_builtin, %c0" :: "X" (&CPU::executeBuiltin));
 	asm volatile("|.define func_newL_gc, %c0" :: "X" (&CPU::newLuaFunction));

@@ -135,11 +135,11 @@ function admitGrant(cpu: CPU): RunResult | null {
 
 export function runLoop(cpu: CPU, instructionBudget: number, singleStep: boolean): RunResult {
 	cpu.instructionBudgetRemaining = instructionBudget;
-	const thread = cpu.activeThread;
 	const hook = cpu.executionHook;
 	const domainMask = cpu.executionHookDomainMask;
 	const preIrqMask = cpu.preMaskableInterruptExecutionHookDomainMask;
-	while (thread.currentFrame !== null) {
+	// A coroutine transfer selects another stack within this grant.
+	while (cpu.activeThread.currentFrame !== null) {
 		try {
 			const stop = admitGrant(cpu);
 			if (stop !== null) return stop;
@@ -147,7 +147,7 @@ export function runLoop(cpu: CPU, instructionBudget: number, singleStep: boolean
 				resumePendingMemoryOperation(cpu);
 				continue;
 			}
-			const frame = thread.currentFrame!, image = frame.executionImage;
+			const frame = cpu.activeThread.currentFrame!, image = frame.executionImage;
 			if (image !== null && cpu.activeExecutionImage !== image) cpu.latchActiveExecutionImage(image.executionDomainId, image);
 			const interrupt = cpu.peekPendingInterrupt();
 			if (interrupt !== AcceptedInterruptKind.None) {

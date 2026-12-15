@@ -603,10 +603,8 @@ u32 CPU::createThread(Value entry) {
 
 bool CPU::coroutineYieldable(u32 address) const {
 	if (address == m_rootView.address) return false;
+	if (ThreadRecord::hasFrameKind(m_memory, address, FRAME_COMPLETION | FRAME_EXCEPTION)) return false;
 	const auto layout = ThreadRecord::storageLayout(m_memory, address);
-	u32 kinds = 0u;
-	ThreadRecord::forEachFrame(m_memory, address, [&](const FrameCursor& frame) { kinds |= frame.flags(); });
-	if ((kinds & (FRAME_EXCEPTION | FRAME_COMPLETION)) != 0u) return false;
 	const u32 depth = ThreadRecord::count(m_memory, address, ThreadField::ProtectedDepth);
 	for (u32 i = 0; i < depth; ++i) {
 		const u32 flags = m_memory.readRamRecordWord(layout.protectedAddress(i) + static_cast<u32>(ProtectedField::Flags));
@@ -637,7 +635,6 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	}
 	if (!result.isOperator()) caller.placeResultTop(result, count);
 	thread->setResumer(0u);
-	m_runSignals |= RunThreadSwitch | RunYield;
 }
 
 void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement result, const CallValueSource& arguments) {
@@ -650,31 +647,21 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 		return;
 	}
 	const Value targetValue = arguments.values()[0];
-	const bool selfClose = id == BuiltinFunctionId::CoroutineClose && !arguments.count;
+	const bool closing = id == BuiltinFunctionId::CoroutineClose;
+	const bool selfClose = closing && !arguments.count;
 	if (!selfClose && !valueIsThread(targetValue)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const u32 targetAddress = selfClose ? thread->address : asThread(targetValue, m_heap);
 	if (targetAddress == 0u) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const auto status = static_cast<ThreadStatus>(ThreadRecord::read(m_memory, targetAddress, ThreadField::Status));
-	if (id == BuiltinFunctionId::CoroutineClose) {
-		if (targetAddress == thread->address) {
-			if (thread == &m_rootView || readExceptionReturnFrameDepth() != -1) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			unwindLuaScopes(-1, valueNil());
-			return;
-		}
-		if (status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		Thread& target = bindThread(targetAddress);
-		thread->setTransferResult(result);
-		thread->setStatus(ThreadStatus::Normal);
-		target.setResumer(thread->address);
-		target.setStatus(ThreadStatus::Running);
-		m_activeThread = &target;
-		resumeFrameBank();
-		unwindLuaScopes(-1, target.error());
-		m_runSignals |= RunThreadSwitch | RunYield;
+	if (closing && targetAddress == thread->address) {
+		if (thread == &m_rootView || ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION))
+			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		unwindLuaScopes(-1, valueNil());
 		return;
 	}
-	const bool exceptionActive = readExceptionReturnFrameDepth() != -1;
-	if (exceptionActive || (status != ThreadStatus::New && status != ThreadStatus::Suspended)) {
+	const auto status = static_cast<ThreadStatus>(ThreadRecord::read(m_memory, targetAddress, ThreadField::Status));
+	if (closing && status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const bool exceptionActive = !closing && ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION);
+	if (!closing && (exceptionActive || (status != ThreadStatus::New && status != ThreadStatus::Suspended))) {
 		auto scratch = acquireBuiltinResultScratch();
 		BuiltinResults& out = scratch.get();
 		out.push_back(valueBool(false));
@@ -682,15 +669,19 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 		writeReturnValues(caller, result, BuiltinArgsView(out.data(), out.size()));
 		return;
 	}
-	const bool fresh = status == ThreadStatus::New;
 	Thread* target = &bindThread(targetAddress);
 	thread->setTransferResult(result);
 	thread->setStatus(ThreadStatus::Normal);
 	target->setResumer(thread->address);
 	target->setStatus(ThreadStatus::Running);
 	m_activeThread = target;
+	if (closing) {
+		resumeFrameBank();
+		unwindLuaScopes(-1, target->error());
+		return;
+	}
 	const auto supplied = arguments.tail(1);
-	if (fresh) {
+	if (status == ThreadStatus::New) {
 		const Value entry = target->entry();
 		if (supplied.frame) pushFrame(*supplied.frame, entry, supplied.base, supplied.count);
 		else pushFrame(entry, supplied.values(), {});
@@ -701,7 +692,6 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 		if (supplied.frame) writeReturnValuesFromRegisters(frame, target->transferResult(), *supplied.frame, supplied.base, supplied.count);
 		else writeReturnValues(frame, target->transferResult(), supplied.values());
 	}
-	m_runSignals |= RunThreadSwitch | RunYield;
 }
 
 void CPU::deliverLuaFault(u32 reason, Value error) {
@@ -723,9 +713,7 @@ void CPU::deliverLuaFault(u32 reason, Value error) {
 bool CPU::returnThreadError(Value error) {
 	Thread* thread = m_activeThread;
 	if (thread->resumer() == 0u) return false;
-	u32 kinds = 0u;
-	ThreadRecord::forEachFrame(m_memory, thread->address, [&](const FrameCursor& frame) { kinds |= frame.flags(); });
-	if ((kinds & (FRAME_EXCEPTION | FRAME_COMPLETION)) != 0u) return false;
+	if (ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION | FRAME_COMPLETION)) return false;
 	thread->setStatus(ThreadStatus::Failed);
 	thread->setError(error);
 	returnToResumer({nullptr, &error, 0, 1}, false);
@@ -1075,13 +1063,7 @@ RunResult CPU::run(int instructionBudget, bool singleStep) {
 	ScopeExit endGrant([this] { m_grantActive = false; });
 	if (m_unpublishedRomMask != 0u)
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
-	for (;;) {
-		const RunResult result = singleStep || m_executionHookBinding.hook ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
-		if ((m_runSignals & RunThreadSwitch) == 0u) return result;
-		m_runSignals &= ~(RunThreadSwitch | RunYield);
-		instructionBudget = instructionBudgetRemaining;
-		if (instructionBudget <= 0) return RunResult::Yielded;
-	}
+	return singleStep || m_executionHookBinding.hook ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
 }
 
 // Discard every frame above the one with this base (0: every frame), and the protected
@@ -1251,10 +1233,7 @@ u32 CPU::readFrameCallSitePc(int childFrameIndex) const {
 }
 
 bool CPU::completionCallPending() const {
-	const u32 thread = m_completionThreadAddress;
-	u32 kinds = 0u;
-	ThreadRecord::forEachFrame(m_memory, thread, [&](const FrameCursor& frame) { kinds |= frame.flags(); });
-	return (kinds & FRAME_COMPLETION) != 0u;
+	return ThreadRecord::hasFrameKind(m_memory, m_completionThreadAddress, FRAME_COMPLETION);
 }
 
 bool CPU::readFrameReturnsToCompletionLatch(int frameIndex) const {
@@ -1271,11 +1250,11 @@ bool CPU::isExceptionFrame(int frameIndex) const {
 
 // Frame depth reached after all currently active exception roots return.
 int CPU::readExceptionReturnFrameDepth() const {
-	// The walk runs from the running frame down: the last hit is the lowest root.
-	int index = static_cast<int>(m_activeThread->frameDepth()), root = -1;
+	// Count only the frames below the lowest exception root.
+	int root = -1;
 	ThreadRecord::forEachFrame(m_memory, m_activeThread->address, [&](const FrameCursor& frame) {
-		--index;
-		if ((frame.flags() & FRAME_EXCEPTION) != 0u) root = index;
+		if (frame.flags() & FRAME_EXCEPTION) root = 0;
+		else if (root >= 0) ++root;
 	});
 	return root;
 }
@@ -1558,7 +1537,6 @@ void CPU::clearCallStack() {
 	}
 	m_rootView.setStatus(ThreadStatus::Running);
 	m_completionThreadAddress = m_rootView.address;
-	m_runSignals &= ~RunThreadSwitch;
 }
 
 

@@ -130,6 +130,7 @@ struct Thread {
 	CallFrame* protectedCaller(u32 index) const;
 	CallResultPlacement protectedResult(u32 index) const;
 	Value protectedValue(u32 index) const;
+	static u32 linkProtectedCall(Thread& thread, Value* slot, u32 word, u32 skip);
 	u32 pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value);
 
 	u32 address;
@@ -179,6 +180,7 @@ private:
 		frame.code = nullptr;
 	}
 	friend struct CallFrame;
+	void writeProtectedCall(u32 index, u32 caller, ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value);
 	u32 protectedCapacity() const;
 	void growStack(size_t valueEnd, Value root);
 	void rebindRegisters();
