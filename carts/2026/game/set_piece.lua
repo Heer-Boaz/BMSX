@@ -14,8 +14,13 @@ local resolve_exit<const> = function(match)
 		ball.exit_x = nil
 		return
 	end
-	local x<const>, y<const> = ball.exit_x, ball.exit_y
-	local kind<const>, side<const> = rules.boundary(x, ball.flags)
+	local x, y<const> = ball.exit_x, ball.exit_y
+	local kind, side<const> = rules.boundary(x, ball.flags)
+	-- A lone keeper restarts from his own goal area, even after a throw or corner.
+	if match.teams[side].outfield_count == 0 then
+		kind = restart_kind.goal_kick
+		x = side == 0 and pitch.goal_line or -pitch.goal_line
+	end
 	local restart<const> = {kind=kind,side=side,x=x,y=y}
 	if kind==restart_kind.corner then
 		restart.quadrant=(x<0 and 1 or 0)+(y>pitch.restart_split and 2 or 0)

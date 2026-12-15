@@ -1,4 +1,3 @@
-local roster<const> = require('services/roster')
 local relations<const> = require('game/relations')
 local flags<const> = require('rules/ball_flags')
 
@@ -9,15 +8,20 @@ local free<const> = function(match, player)
 		and not player.attack.active_frame_work
 end
 
--- The coach picks an opponent near the requesting controller. This is a
--- stoppage in live play, not a formation reset: leave both kickoff players,
--- the keeper, the last touch and any action already in progress alone.
+-- Keep the kickoff pair until the other roles have left, then take
+-- the partner and finally the captain. Only the keeper is exempt.
 local opponent<const> = function(match, controller)
 	local caller<const> = controller.actor
 	if not caller or match.special or match.ball.flags & flags.power_mask ~= 0 then return end
 	if match.score.minutes == 0 and match.score.seconds == 0 then return end
 	local side<const> = 1 - controller.side
-	if match.teams[side].outfield_count <= roster.minimum_outfield then return end
+	local count<const> = match.teams[side].outfield_count
+	if count == 0 then return end
+	if count <= 2 then
+		local player<const> = match.players[side * 11 + count]
+		if free(match, player) then return player end
+		return
+	end
 	local nearest, distance
 	for index = side * 11 + 3, side * 11 + 10 do
 		local player<const> = match.players[index]

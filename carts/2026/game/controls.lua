@@ -88,7 +88,7 @@ local deep_attack<const>, victim_reach<const>, stick_tolerance<const> = -0x1200,
 -- port per turn. The captain and portrait do not follow the joystick.
 local switch_player<const> = function(match, controller, stick)
 	local current<const> = controller.actor
-	if current.has_ball then return end
+	if current.has_ball or match.teams[controller.side].outfield_count==0 then return end
 	local side<const> = controller.side
 	local team<const> = match.teams[side]
 	local coop<const> = team.count == 2
@@ -99,7 +99,7 @@ local switch_player<const> = function(match, controller, stick)
 	else
 		local rank<const> = controller.rank
 		candidate = match.ranks[side][rank]
-		if committed(candidate) or candidate.sent_off or (candidate.control and candidate ~= current) then
+		if not candidate or committed(candidate) or candidate.sent_off or (candidate.control and candidate ~= current) then
 			controller.rank = (rank & 3) + 1
 			return
 		end

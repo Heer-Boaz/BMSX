@@ -1,7 +1,6 @@
 local control<const> = require('game/controls')
 
--- A side keeps at least six outfielders and a keeper. Admission belongs
--- to the rule making the decision; leaving the pitch never awards a foul.
+-- The referee cannot dismiss below this limit. Coach orders are not cards.
 local minimum_outfield<const> = 6
 
 -- d0c6: the first two records have fixed kickoff jobs. Dismiss their
@@ -10,7 +9,7 @@ local remove<const> = function(match,player)
 	local team<const> = match.teams[player.side]
 	team.outfield_count = team.outfield_count - 1
 	local gone=player
-	if player.slot<2 then
+	if player.slot<2 and team.outfield_count>=2 then
 		for i=player.side*11+3,player.side*11+10 do
 			local p<const> = match.players[i]
 			if not p.sent_off then gone=p;break end
@@ -26,7 +25,9 @@ local remove<const> = function(match,player)
 		local p<const> = match.players[i]
 		if p.receiver==gone then p.receiver=nil end
 	end
-	if gone.control then
+	if gone.control and team.outfield_count==0 then
+		control.assign(gone.control,team.goalkeeper)
+	elseif gone.control then
 		for i=player.side*11+1,player.side*11+10 do
 			local next<const> = match.players[i]
 			if not next.control and not next.sent_off then control.assign(gone.control,next);break end

@@ -73,7 +73,7 @@ local register<const> = function()
 			goal='/spectator',
 			conceded='/conceding/appointed',
 			kickoff='/ready',
-			penalty_missed='/service/after_penalty',
+			restart_in_hand='/service/restart_in_hand',
 			goal_kick='/goal_kick/assigned',
 		},
 		listen={

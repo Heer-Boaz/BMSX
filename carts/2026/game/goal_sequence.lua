@@ -6,6 +6,7 @@ local flags<const> = require('rules/ball_flags')
 local stands<const> = require('game/stands')
 local presentation<const> = require('game/goal_presentation')
 local relations<const> = require('game/relations')
+local set<const> = require('game/set_piece_actor')
 local claim<const> = require('game/controls').claim
 local camera<const> = require('video/goal_camera')
 
@@ -73,7 +74,8 @@ local spot_ball<const> = function(match)
 	match.restart.spotted=true
 	camera.frame_kickoff(match)
 	relations.rank(match,match.ranks,0,0xe80,true)
-	claim(match,match.ranks[1-match.score.side][1])
+	local taker<const> = match.ranks[1-match.score.side][1]
+	if taker then claim(match,taker) end
 	return await_formation(match)
 end
 
@@ -91,7 +93,11 @@ local resume<const> = function(match)
 	ball.flags=ball.flags&0xf7fd
 	relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
 	for side=0,1 do match.teams[side].goalkeeper.state_machines:dispatch('kickoff') end
-	match.flow:transition_to('/open_play')
+	if match.teams[1-score.side].outfield_count == 0 then
+		set.restart_in_hand(match,1-score.side)
+	else
+		match.flow:transition_to('/open_play')
+	end
 	return '/idle'
 end
 

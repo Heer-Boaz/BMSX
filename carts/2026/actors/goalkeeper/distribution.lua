@@ -253,7 +253,7 @@ end
 local states<const> = function()
 	return {
 		receipt={update=collect},
-		after_penalty={update=function() return '/service/turn' end},
+		restart_in_hand={update=function() return '/service/turn' end},
 		high_slide={tags={'high_catch'},entering_state=high_slide,update=high_slide},
 		high_hold={
 			update=animation.advance,

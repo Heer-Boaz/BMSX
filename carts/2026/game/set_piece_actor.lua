@@ -1,3 +1,4 @@
+local claim<const> = require('game/controls').claim
 local ball_flags<const> = require('rules/ball_flags')
 local stands<const> = require('game/stands')
 local s16<const> = require('game/words').signed16
@@ -5,6 +6,7 @@ local s16<const> = require('game/words').signed16
 -- 177b0: nearest TWO available field players by squared distance. Prefer
 -- the second within 0x500, keeping slot order on ties; not the ball ranks.
 local pick<const> = function(match,side,x,y,except)
+	if except and match.teams[side].outfield_count == 1 then return match.teams[side].goalkeeper end
 	local start<const> = side*11+1
 	local first,second=match.players[start],match.players[start]
 	local d1,d2=0x7fffffff,0x7fffffff
@@ -25,4 +27,17 @@ local whistle<const> = function(match)
 	match.ball.flags=match.ball.flags&(0xffff~ball_flags.stopped);c.lock=nil;c.offset_x,c.offset_y=0,0;c.locked=false
 	stands.resume();match.stand_zone=-1;match.flow:transition_to('/open_play');match.score.caption=0;match.set_piece=nil
 end
-return {pick=pick,whistle=whistle}
+-- 19186..191ec after a missed penalty. A side with no outfielders
+-- also puts the ball back in play from the keeper's hands after a goal.
+local restart_in_hand<const> = function(match,side)
+	local goalkeeper<const> = match.teams[side].goalkeeper
+	goalkeeper:receive_restart(match)
+	claim(match,goalkeeper)
+	match.tracking.lock=goalkeeper;match.scroll_x,match.scroll_y=goalkeeper.x//16,160
+	match.stop_x,match.stop_y=goalkeeper.x,goalkeeper.y;match.flow:transition_to('/keeper_possession');match.set_piece=nil
+	for i=1,22 do
+		local footballer<const> = match.players[i]
+		if not footballer.is_goalkeeper and not footballer.sent_off then footballer.place=1 end
+	end
+end
+return {pick=pick,whistle=whistle,restart_in_hand=restart_in_hand}

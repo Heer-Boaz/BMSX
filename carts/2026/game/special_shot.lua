@@ -148,7 +148,7 @@ local on_pass<const> = function(match, passer)
 	local hyper<const> = score.goals[0] ~= 0 and score.goals[0] == score.goals[1] and not match.hyper_used and tick & 15 == 0
 	if not hyper and match.super_used then return end
 	local receiver<const> = match.landing[passer.side][1]
-	if receiver == passer or not receiver.captain or receiver.sent_off or receiver.duel.active_frame_work
+	if not receiver or receiver == passer or not receiver.captain or receiver.sent_off or receiver.duel.active_frame_work
 		or receiver.footwork.current_id == 'aerial' or receiver.action ~= 0 or receiver.assignment then return end
 	if (passer.side == 0 and receiver.x <= -0x1200) or (passer.side ~= 0 and receiver.x >= 0x1200)
 		or math.abs(receiver.x) >= 0x1980 or receiver.y <= 0x100 or receiver.y >= 0x1900 or passer ~= match.owner then return end

@@ -1,3 +1,4 @@
+local set<const> = require('game/set_piece_actor')
 local views<const> = require('content/field_views')
 local rules<const> = require('rules/officiating')
 local control<const> = require('game/controls')
@@ -43,7 +44,7 @@ local penalty<const> = function(match)
 	if match.owner then match.owner.has_ball=false end
 	ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0
 	ball.flags=ball.flags&0xe400;ball.parked=false
-	if outcome==pk.scored then
+	if outcome==pk.scored and match.teams[1-restart.side].outfield_count>0 then
 		ball.x,ball.y,ball.z=0,0xe80<<16,0
 		match.scroll_x,match.scroll_y=0,160;tracking.lock=ball
 		match.flow:transition_to('/penalty_kickoff')
@@ -59,16 +60,7 @@ local penalty<const> = function(match)
 		end
 		relations.rank(match,match.ranks,0,0xe80,true);control.claim(match,match.ranks[1-restart.side][1])
 	else
-		-- 19186..191ec: the defending keeper receives the ball in hand.
-		local goalkeeper<const> = match.teams[1-restart.side].goalkeeper
-		goalkeeper:receive_missed_penalty(match)
-		control.claim(match,goalkeeper)
-		match.tracking.lock=goalkeeper;match.scroll_x,match.scroll_y=goalkeeper.x//16,160
-		match.stop_x,match.stop_y=goalkeeper.x,goalkeeper.y;match.flow:transition_to('/keeper_possession');match.set_piece=nil
-		for i=1,22 do
-			local footballer<const> = match.players[i]
-			if not footballer.is_goalkeeper then footballer.place=1 end
-		end
+		set.restart_in_hand(match, 1-restart.side)
 	end
 end
 return {decide=decide, restart_play=restart_play, penalty=penalty}

@@ -21,6 +21,7 @@ local rank<const> = function(match,orders,bx,by,publish)
 			if j<4 and d<65535 then order[j+1],ds[j+1]=footballer,d;if count<4 then count=count+1 end end
 			::next_slot::
 		end
+		for i=count+1,4 do order[i]=nil end
 	end
 end
 
