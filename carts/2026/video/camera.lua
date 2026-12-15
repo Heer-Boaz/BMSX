@@ -86,6 +86,23 @@ local new<const> = function()
 	return c
 end
 
+-- A camera cut starts both PF2 scroll stages at the new page origin.
+local cut<const> = function(match,x,y)
+	local c<const> = match.tracking
+	match.scroll_x,match.scroll_y=x,y
+	c.pending_x,c.raster_y=x,y
+	c.raster_x,c.split_y=x,y
+end
+
+-- 666c..66b6: the page origin and pitch/terrace split trail the
+-- vertical scroll by one turn. Shift before the pan, even on a turn
+-- without a presentation. The lens and actor projections stay live.
+local advance_scroll<const> = function(match)
+	local c<const> = match.tracking
+	c.raster_x,c.split_y=c.pending_x,c.raster_y
+	c.pending_x,c.raster_y=match.scroll_x,match.scroll_y
+end
+
 local follow<const> = function(match)
 	if match.field_effects.shake.playing then
 		match.timelines:advance('net_shake')
@@ -159,4 +176,4 @@ local track_field<const> = function(match)
 	if target or lens.projected_height ~= lens.height then latch(lens) end
 end
 
-return {project=project,publish_actor=publish_actor,publish_official=publish_official,field_edge=field_edge,latch=latch,track_field=track_field,new=new,follow=follow}
+return {project=project,publish_actor=publish_actor,publish_official=publish_official,field_edge=field_edge,latch=latch,track_field=track_field,new=new,cut=cut,advance_scroll=advance_scroll,follow=follow}

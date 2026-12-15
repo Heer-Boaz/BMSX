@@ -70,7 +70,7 @@ function fixture.register()
 		components = {timeline_component.new,field_effects.new,crowd.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','restart_sequence','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
 			tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
-			stop_x=0, stop_y=0, scroll_x=0, scroll_y=160,
+			stop_x=0, stop_y=0,
 			injury_fouls=0, history=0, chroma=0, foot_sound_phase=0,
 		},
 	})
@@ -116,6 +116,7 @@ function fixture:initialize()
 	self.players = {}
 	self.stations = {}
 	self.score,self.tracking = score.new(),camera.new()
+	camera.cut(self,0,160)
 	self.bench,self.goal_line = {coaches={}},{order={},count=0}
 	self.ranks,self.landing = {[0]={},[1]={}},{[0]={},[1]={}}
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
@@ -201,6 +202,7 @@ function fixture.advance(match,keys)
 	if match.score.minutes==0 and match.score.seconds==0 and not match:has_tag('defer_whistle') then
 		finish.begin(match);match.tick=match.tick+1;return true
 	end
+	if not match.shootout then camera.advance_scroll(match) end
 	if match.tick<0 then
 		if match.tick>=opening.flags_tick then score.flags(match.score) end
 		match.flow:update()

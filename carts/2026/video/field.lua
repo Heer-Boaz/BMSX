@@ -137,12 +137,13 @@ local draw_ground<const> = function(batch,axis,bottom,pk,edge)
 	end
 end
 
-local draw<const> = function(match,batch,pk,x,split_y,y)
+local draw<const> = function(match,batch,pk)
 	local c<const>,rim<const> = match.tracking,pk and 496 or 432
 	if not previous_angle then planes.init() end
 	local shade<const> = (pk or match.round==1) and 0 or match.turf+1
 	if active_pitch~=pk or active_shade~=shade then select_pitch(pk,shade) end
-	local edge<const> = camera.field_edge(c,split_y,rim)
+	local x<const>,y<const> = c.raster_x,c.raster_y
+	local edge<const> = camera.field_edge(c,c.split_y,rim)
 	if previous_angle~=c.projected_angle or previous_height~=c.projected_height or previous_focal~=c.projected_focal then
 		previous_angle,previous_height,previous_focal=c.projected_angle,c.projected_height,c.projected_focal
 		built=-1
@@ -152,7 +153,7 @@ local draw<const> = function(match,batch,pk,x,split_y,y)
 	if edge<223 then
 		local far<const>: *pitch_ray = &rays[edge]
 		local dy<const> = words.divu(-1,c.base+(edge+1)*c.slope)
-		planes.terrace(batch,match,pk,223-edge,far.step,dy,((1728-x)<<8)+far.origin,split_y-y)
+		planes.terrace(batch,match,pk,223-edge,far.step,dy,((1728-x)<<8)+far.origin,c.split_y-y)
 	end
 end
 return {draw=draw,release=release}

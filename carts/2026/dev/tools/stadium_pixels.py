@@ -80,17 +80,22 @@ def main():
         pens=np.frombuffer(flipped_tile(regions,code,attr),np.uint8).reshape((16,16)).astype(np.int32)
         return np.where(pens,((attr&511)<<4)|pens,0)
     failures=[]
-    for route,f,n,plane in [('right',3904,1,3),('wide-shot',3863,2,3),
-                             ('touch-far',3548,3,2),('touch-far',4241,5,2)]:
+    for route,f,n,view in [('right',3904,1,'goal'),('wide-shot',3863,2,'goal'),
+                           ('touch-far',3548,3,'stand'),('touch-far',4241,5,'stand'),
+                           ('right',2956,6,'pan'),('touch-far',3315,7,'pan')]:
         src=args.mame/route/f'{f:05d}'
         arcade=pixels(src.with_suffix('.png'),False)
         bmsx=pixels(args.guest/f'frame_{n:05d}.png',True)
-        indices,colours,ys,alt=sample(src,plane,cell)
+        indices,colours,ys,alt=sample(src,3 if view=='goal' else 2,cell)
         visible=(indices!=0)&(arcade==colours)
-        parts={'goal mesh':(visible,.95,.99)} if plane==3 else {
-            'spectators':(visible&(alt&(ys>=352)&(ys<496))[:,None],.70,.95),
-            'printed stand':(visible&(alt&(ys>=496))[:,None],.75,.93),
-            'field and track':(visible&~alt[:,None],.70,.93)}
+        if view=='goal':
+            parts={'goal mesh':(visible,.95,.99)}
+        else:
+            parts={'field and track':(visible&~alt[:,None],.70,.93)}
+            # Only the stand captures also replay the crowd animation.
+            if view=='stand':
+                parts['spectators']=(visible&(alt&(ys>=352)&(ys<496))[:,None],.70,.95)
+                parts['printed stand']=(visible&(alt&(ys>=496))[:,None],.75,.93)
         for label,(mask,exact_fraction,near_fraction) in parts.items():
             total=np.count_nonzero(mask)
             exact=np.count_nonzero(bmsx[mask]==colours[mask])

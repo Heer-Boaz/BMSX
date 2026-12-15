@@ -1,3 +1,4 @@
+local camera<const> = require('video/camera')
 local claim<const> = require('game/controls').claim
 local ball_flags<const> = require('rules/ball_flags')
 local stands<const> = require('game/stands')
@@ -33,7 +34,7 @@ local restart_in_hand<const> = function(match,side)
 	local goalkeeper<const> = match.teams[side].goalkeeper
 	goalkeeper:receive_restart(match)
 	claim(match,goalkeeper)
-	match.tracking.lock=goalkeeper;match.scroll_x,match.scroll_y=goalkeeper.x//16,160
+	match.tracking.lock=goalkeeper;camera.cut(match,goalkeeper.x//16,160)
 	match.stop_x,match.stop_y=goalkeeper.x,goalkeeper.y;match.flow:transition_to('/keeper_possession');match.set_piece=nil
 	for i=1,22 do
 		local footballer<const> = match.players[i]

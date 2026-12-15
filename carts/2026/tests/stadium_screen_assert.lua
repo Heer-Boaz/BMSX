@@ -25,5 +25,13 @@ return {kind='integration',tests={
 		m.crowd:set_celebrating(true)
 		t:wait_until('first goal crowd pose',function() return m.crowd.frame==4 end,16)
 		t:capture('goal celebration crowd close')
+
+		-- World frames 2954..2955 and 3313..3314 feed the next PF2
+		-- scanout. Reverse and forward pans with the standard lens.
+		m.tracking.angle,m.tracking.focal=128,344;camera.latch(m.tracking)
+		m.scroll_x,m.scroll_y=39,196;t:wait_ticks(1)
+		m.scroll_x,m.scroll_y=37,195;t:capture('pan reversal')
+		m.scroll_x,m.scroll_y=153,213;t:wait_ticks(1)
+		m.scroll_x,m.scroll_y=154,212;t:capture('pan towards touchline')
 	end,
 }}

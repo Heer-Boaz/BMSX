@@ -46,7 +46,7 @@ local penalty<const> = function(match)
 	ball.flags=ball.flags&0xe400;ball.parked=false
 	if outcome==pk.scored and match.teams[1-restart.side].outfield_count>0 then
 		ball.x,ball.y,ball.z=0,0xe80<<16,0
-		match.scroll_x,match.scroll_y=0,160;tracking.lock=ball
+		camera.cut(match,0,160);tracking.lock=ball
 		match.flow:transition_to('/penalty_kickoff')
 		for i=1,22 do
 			local footballer<const> = match.players[i]

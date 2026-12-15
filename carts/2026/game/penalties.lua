@@ -28,7 +28,7 @@ local setup<const> = function(match,shootout)
 	local controller<const> = opposition.count==2 and match.cup.pads[shootout.kicks&1] or opposition.first
 	shootout.goalkeeper:prepare_penalty(controller)
 	shooter.prepare(match,shootout)
-	match.scroll_x=32;match.scroll_y=shootout.kicks==0 and 48 or 0
+	camera.cut(match,32,shootout.kicks==0 and 48 or 0)
 	match.tracking.height=128
 	if shootout.kicks==0 then match.tracking.angle=0;match.tracking.focal=128 end
 	camera.latch(match.tracking)
@@ -276,6 +276,7 @@ end
 
 local advance<const> = function(match)
 	local kick<const> = match.shootout
+	camera.advance_scroll(match)
 	kick.director:update()
 	return kick.finished
 end

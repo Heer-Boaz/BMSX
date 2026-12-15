@@ -128,7 +128,7 @@ if route=='title' then stop=2300 end
 if os.getenv('IC94_STOP') then stop=tonumber(os.getenv('IC94_STOP')) end
 local stadium_frames,screen_scroll
 if os.getenv('IC94_STADIUM')=='1' then
-    stadium_frames=({right={[3904]=true},['wide-shot']={[3863]=true},['touch-far']={[3548]=true,[4241]=true}})[route]
+    stadium_frames=({right={[2956]=true,[3904]=true},['wide-shot']={[3863]=true},['touch-far']={[3315]=true,[3548]=true,[4241]=true}})[route]
     stop=route=='touch-far' and 4241 or (route=='wide-shot' and 3863 or 3904)
     screen_scroll={}
     handles[#handles+1]=ram:install_write_tap(0x660000,0x66000f,'stadium_scroll',function(off,value,mask)
