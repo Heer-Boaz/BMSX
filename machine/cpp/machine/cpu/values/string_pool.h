@@ -22,6 +22,7 @@ class StringPool {
 public:
 	StringPool(LuaHeap& heap, Memory& memory, HeapAllocator& arena);
 	StringId intern(std::string_view value);
+	static StringId tryIntern(StringPool& pool, const char* data, u32 size, StringId source);
 	// On success the pool consumes the owned, header-prefixed backing.
 	StringId internBuffer(u32 record, u32 length, u32 capacity, Value owner);
 	// Intern the admitted byte range while rooting its source during allocation.
@@ -64,6 +65,7 @@ private:
 	u32 lookup(u32 hash, std::string_view bytes) const;
 	StringId insert(std::string_view bytes, u32 hash, StringId source = 0);
 	void prepareInsert(Value root);
+	StringId storeBytes(u32 id, u32 hash, const char* bytes, u32 size);
 	StringId publish(u32 id, u32 hash, u32 length);
 	size_t rehashStep(u32 oldCount, u32 nextBase, size_t allowance);
 	size_t shrinkStep(u32 oldCount, size_t allowance);

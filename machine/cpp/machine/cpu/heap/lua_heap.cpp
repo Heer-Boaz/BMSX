@@ -102,15 +102,15 @@ u32 LuaHeap::allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backin
 	}
 }
 
-u32 LuaHeap::tryAllocateObject(u32 bytes, u32 backingBytes, u32 backingField, u32 secondBytes, u32 secondField) {
+u32 LuaHeap::tryAllocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField, u32 secondBytes, u32 secondField) {
 #if defined(BMSX_GC_STRESS)
 	// Every allocation requires a published stack in the stress runner.
 	return 0;
 #endif
 	const u32 charged = bytes + backingBytes + secondBytes;
 	const size_t nextBytes = usedBytes() + charged, limit = capacity();
-	if (nextBytes > limit || needsAssist(nextBytes, limit, charged + GC_OBJECT_PREFIX)) return 0;
-	return reserveRecord(bytes, true, backingBytes, backingField, charged, secondBytes, secondField);
+	if (nextBytes > limit || needsAssist(nextBytes, limit, charged + (object ? GC_OBJECT_PREFIX : 0u))) return 0;
+	return reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
 }
 
 u32 LuaHeap::tryAllocateChildObject(u32 bytes, u32 charge) {

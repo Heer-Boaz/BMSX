@@ -17,6 +17,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	static_assert(FRAME_LINK_SLOT_SHIFT == 10 && FRAME_LINK_INDEX_SHIFT == 18);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
 
+	static_assert(BC_CYCLES[u8(Bc::CLOSURE)] == BC_CYCLES[u8(Bc::CLOSUREREG)]);
 	// Dynamic and sparse keys join the corresponding hash handlers.
 	static_assert(BC_CYCLES[u8(Bc::GETI)] == BC_CYCLES[u8(Bc::GETT)]);
 	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::GETFIELD)]);
@@ -32,7 +33,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
 	EQU(run_base, offsetof(ScalarWindow, regs) + ValueSpan::slotsOffset());
 	FIELD(code); FIELD(next); FIELD(remaining); FIELD(probedSlot);
-	FIELD(heap); FIELD(lookup);
+	FIELD(heap); FIELD(strings); FIELD(lookup);
 	static_assert(offsetof(TableLookupResult, value) == 0);
 	EQU(lookup_status, offsetof(ScalarWindow, lookup) + offsetof(TableLookupResult, status));
 	EQU(lookup_resolved, static_cast<int>(TableLookupStatus::Resolved));
@@ -47,6 +48,10 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(bank_prototypes, offsetof(RomBank, prototypes));
 	EQU(bank_pool, offsetof(RomBank, pool));
 	EQU(bank_poolSize, offsetof(RomBank, poolSize));
+	EQU(bank_records, offsetof(RomBank, records));
+	EQU(fn_bytes, BLUA32_FUNCTION_RECORD_SIZE);
+	EQU(fn_captures, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+	EQU(empty_string, EMPTY_STRING);
 	EQU(bank_templates, offsetof(RomBank, templates));
 	EQU(template_bytes, sizeof(TableTemplate));
 	EQU(in_registers, static_cast<int>(TableRecord::Stack::InRegisters));
@@ -172,6 +177,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::tryIntern));
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
 	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));
 	asm volatile("|.define tab_len, %c0" :: "X" (&TableRecord::length));

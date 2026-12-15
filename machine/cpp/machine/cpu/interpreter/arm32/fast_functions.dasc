@@ -95,26 +95,61 @@
 |  mov RC, #cost_ff_Select
 |  b ->restv
 |
-|// vm_arm.dasc ff_string_byte and lib_string.c string_byte.
-|// Default stop to the original start before translating indices.
+|// vm_arm.dasc ff_string_char: the first byte of a little-endian
+|// integer argument is already at BASE, no TMPD copy is needed.
+|=>FF_StringChar:
+|  cmp CARG4, #2
+|  bne ->done
+|  ldrd CARG12, [RC, #8]
+|  cmp CARG2, #tag_int
+|  bicseq CARG4, CARG1, #255
+|  bne ->done
+|  add CARG2, RC, #8
+|  mov CARG3, #1
+|  mov RC, #cost_ff_StringChar
+|->fff_newstr:
+|  ldr CARG1, [LREG, #run_strings]
+|  bl extern str_new
+|  ldr INS, [PC, #-4]
+|  cmp CRET1, #0
+|  beq ->done
+|  mov CARG2, #tag_string
+|  b ->restv
+|
+|// ff_string_sub / lib_string.c string_byte. The end defaults to
+|// -1 for sub, to the unadjusted start for byte.
+|.macro string_range, byte
+|.if byte
 |=>FF_StringByte:
 |  cmp CARG4, #2
+|.else
+|=>FF_StringSub:
+|  cmp CARG4, #3
+|.endif
 |  blo ->done
-|  ldrd CARG1, [RC, #8]
+|  ldrd CARG12, [RC, #8]
 |  cmp CARG2, #tag_string
 |  bne ->done
 |  string_record CARG1, RB
+|.if byte
 |  mov CARG3, #1
 |  cmp CARG4, #3
 |  blo >1
+|.endif
 |  ldrb CARG2, [RC, #20]
+|.if byte
 |  cmp CARG2, #0
 |  beq >1
+|.endif
 |  cmp CARG2, #tag_int
 |  bne ->done
 |  ldr CARG3, [RC, #16]
+|.if byte
 |1:
 |  mov CARG1, CARG3
+|.else
+|  mvn CARG1, #0
+|.endif
 |  cmp CARG4, #4
 |  blo >2
 |  ldrb CARG2, [RC, #28]
@@ -138,11 +173,32 @@
 |  subge CARG4, CARG1, CARG3
 |  addge CARG4, CARG4, #1
 |  movlt CARG4, #0
+|.if byte
 |  add RA, RB, #(string_data-1)
 |  add RA, RA, CARG3
 |  mov RB, RC
 |  mov RC, #cost_ff_StringByte
 |  ff_results 1
+|.else
+|  ldr CARG1, [RC, #8]
+|  mov RC, #cost_ff_StringSub
+|  cmp CARG4, CARG2
+|  beq >3
+|  cmp CARG4, #0
+|  movweq CARG1, #empty_string
+|  beq >3
+|  add CARG2, RB, #(string_data-1)
+|  add CARG2, CARG2, CARG3
+|  mov CARG3, CARG4
+|  mov CARG4, CARG1
+|  b ->fff_newstr
+|3:
+|  mov CARG2, #tag_string
+|  b ->restv
+|.endif
+|.endmacro
+|  string_range 1
+|  string_range 0
 |
 |// fff_res with two results in CARG1:CARG2 and CARG3:CARG4.
 |->respair:

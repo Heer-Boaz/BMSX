@@ -21,7 +21,7 @@ u32 TableRecord::reserve(GcHeap& heap, u32 array, u32 hash, Stack stack, Value s
 	const u32 field = colocated ? 0u : static_cast<u32>(TableHeader::ArrayStorage);
 	const u32 nodes = hashStorageBytes(hash), nodeField = static_cast<u32>(TableHeader::HashStorage);
 	const u32 address = stack == Stack::InRegisters
-		? heap.budget.tryAllocateObject(header, backing, field, nodes, nodeField)
+		? heap.budget.tryAllocateRecord(header, true, backing, field, nodes, nodeField)
 		: heap.budget.allocateRecord(header, true, backing, field, source, valueNil(), valueNil(), std::nullopt, nodes, nodeField);
 	if (!address) return 0;
 	if (colocated) heap.memory.writeRamRecordWord(address + static_cast<u32>(TableHeader::ArrayStorage), address + HEADER_BYTES);

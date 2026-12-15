@@ -334,6 +334,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// Rebind storage after helpers: a stack or global bank may have moved,
 	// the active image changed or rewind history started a new epoch.
 	window.heap = &m_heap;
+	window.strings = &m_stringPool;
 	window.ram = m_memory.ramData();
 	window.gcControl = m_heap.controlOffset();
 	window.watches = m_memory.ramWriteWatches().groupData();
@@ -348,7 +349,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			const auto& rom = owner->romFunctions;
 			window.banks[i] = {rom.tableAddress, static_cast<u32>(rom.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE),
 				rom.prototypes.data(), owner->constPool.slots(), static_cast<u32>(owner->constPool.size()),
-				owner->tableTemplates.data()};
+				owner->tableTemplates.data(), rom.records};
 		}
 	}
 	auto bindRun = [&] {

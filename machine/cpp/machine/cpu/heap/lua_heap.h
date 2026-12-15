@@ -36,7 +36,7 @@ public:
 		u32 secondBytes = 0, u32 secondField = 0);
 	// While the interpreter owns BASE/PC, leave collection and allocation
 	// recovery to the published instruction path.
-	u32 tryAllocateObject(u32 bytes, u32 backingBytes, u32 backingField, u32 secondBytes, u32 secondField);
+	u32 tryAllocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField, u32 secondBytes, u32 secondField);
 	// The parent already took the ordinary GC check; collect only on refusal.
 	u32 tryAllocateChildObject(u32 bytes, u32 charge);
 	// Physical backing can reserve more bytes than the owner's logical increase.
