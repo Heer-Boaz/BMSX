@@ -56,6 +56,11 @@ local run<const> = function(kind,seed,action,first,dark,last,expected)
 			signature = ((signature * 31 + lens.offset_y) * 31 + m.scroll_x) * 31 + m.scroll_y
 			signature = (signature * 31 + m.ball.x) * 31 + m.ball.y
 		end
+		-- 27e78: the first heading settles vertically before the names.
+		if music>0 and t>=music+368 and t<music+400 then
+			assert(f.heading and not f.names and f.credit_zoom==0)
+			assert(f.heading_step==t-music-367)
+		end
 		local v<const> = views[kind][t]
 		if v then
 			local xy,head=0x811c9dc5,0x811c9dc5

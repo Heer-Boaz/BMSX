@@ -5,6 +5,7 @@ local clock_source<const> = require('cartlib/timeline/clock_source')
 -- A section keeps its heading while its names change. Durations are
 -- relative, so adding a page moves all subsequent cuts and zooms.
 local headings<const>,names<const>,lens<const> = {},{},{}
+local heading_step<const> = {{frame=0,value=0}}
 local frame=0
 local key<const> = function(track,value)
 	track[#track+1]={frame=frame,value=value}
@@ -13,7 +14,14 @@ local section<const> = function(id,y,pages)
 	key(headings,{image=id,y=y,h=32})
 	key(names,false)
 	key(lens,0)
-	frame=frame+33
+	-- 27e78: incoming headings advance vertically from 4/128 to
+	-- 128/128 in 32 turns. The horizontal step stays at unity.
+	heading_step[#heading_step+1]={frame=frame-1,value=0}
+	frame=frame+31
+	key(heading_step,32)
+	frame=frame+1
+	key(heading_step,0)
+	frame=frame+1
 	for i=1,#pages do
 		local page<const> = pages[i]
 		if page.gap then
@@ -37,7 +45,9 @@ key(names,{image=rom.image_credit_project_addr,y=48,h=128})
 key(lens,256)
 frame=frame+32
 key(lens,0)
-frame=frame+300
+-- The PF zoom is visible on the exposure following its write.
+-- The introductory zoom already has its unity sample at frame 34.
+frame=frame+1+300
 local release<const> = frame+1
 key(lens,0)
 frame=frame+32
@@ -97,6 +107,7 @@ local roll<const> = {
 		{kind='value',interpolation='step',path={'result','heading'},keys=headings},
 		{kind='value',interpolation='step',path={'result','names'},keys=names},
 		{kind='value',interpolation='linear',path={'result','credit_zoom'},keys=lens},
+		{kind='value',interpolation='linear',path={'result','heading_step'},keys=heading_step},
 		{kind='value',interpolation='step',path={'result','pivot_y'},keys={
 			{frame=0,value=100},{frame=release,value=112},
 		}},
