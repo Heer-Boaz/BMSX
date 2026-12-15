@@ -34,6 +34,8 @@
 |  math_retry CEIL
 |  math_retry ROUND
 |->fff_checknum:
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
 |  str lr, [sp]
 |  sub BUDGET, BUDGET, RC
 |  ldr CARG3, [DISPATCH, #run_strings]
@@ -70,6 +72,8 @@
 |  decode_RA CARG1, INS
 |  ldr CARG2, [DISPATCH, #run_capacity]
 |  add CARG1, CARG1, CARG4
+|  tst PC, #FF_P
+|  addne CARG1, CARG1, #1
 |  cmp CARG1, CARG2
 |  bhi ->fff_grow_range
 |1:
@@ -118,7 +122,8 @@
 |  sub CARG4, CARG4, CARG1
 |  add CARG2, RC, #8
 |  add RA, CARG2, CARG1, lsl #3
-|  mov RB, RC
+|  decode_RA8 RB, INS
+|  add RB, BASE, RB
 |  mov RC, #cost_ff_Select
 |  ff_results 0
 |3:
@@ -147,6 +152,8 @@
 |  mov CARG3, #1
 |  mov RC, #cost_ff_StringChar
 |->fff_newstr:
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
 |  sub BUDGET, BUDGET, RC
 |  save_vm
 |->fff_intern:
@@ -224,7 +231,8 @@
 |  addge CARG4, CARG4, #1
 |  movlt CARG4, #0
 |.if byte
-|  mov RB, RC
+|  decode_RA8 RB, INS
+|  add RB, BASE, RB
 |  mov RC, #cost_ff_StringByte
 |  ff_results 1
 |.else
@@ -255,6 +263,8 @@
 |// argument slots. Receive str, start and end in the three AAPCS
 |// scratch words and retry the range, without writing those slots.
 |->fff_checksub:
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
 |  mov CARG1, sp
 |  ldr CARG2, [DISPATCH, #run_strings]
 |  add CARG3, RC, #8
@@ -277,7 +287,9 @@
 |  bne >1
 |  ldr RB, [DISPATCH, #run_capacity]
 |  lsr RA, RA, #3
-|  add RA, RA, #2
+|  tst PC, #FF_P
+|  addeq RA, RA, #2
+|  addne RA, RA, #3
 |  cmp RA, RB
 |  bhi ->vm_growstack_c
 |  decode_RA8 RA, INS
@@ -359,6 +371,8 @@
 |  cmp CARG2, #tag_int
 |  cmpne CARG2, #tag_float
 |  bne ->fff_fallback
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
 |  ldr CARG3, [DISPATCH, #run_strings]
 |  sub BUDGET, BUDGET, RC
 |  save_vm
@@ -388,6 +402,9 @@
 |  mov RC, #(1+1)*8
 |->fff_res:
 |  // vm_arm.dasc fff_res. RA = resultptr, RC = (nresults+1)*8.
+|  tst PC, #FF_P
+|  bne ->vm_returnp_ff
+|->fff_adjust:
 |  // BLua32 selects with C, not B. Only open calls set MULTRES.
 |  cmp RB, RC
 |  bhi >6
@@ -415,6 +432,24 @@
 |  lsr CARG1, CARG1, #3
 |  str CARG1, [CARG2, #thread_multres]
 |  b <5
+|
+|// vm_arm.dasc vm_returnp. Prepend true last, once the callee no
+|// longer needs its arguments. The CALL tariff is already included.
+|->vm_returnp_ff:
+|  ldr INS, [sp, #4]
+|  sub BASE, BASE, #8
+|  sub RA, RA, #8
+|  add RC, RC, #8
+|  tst PC, #FF_X
+|  subeq BUDGET, BUDGET, #(cost_ff_PCall-cost_CALL)
+|  subne BUDGET, BUDGET, #(cost_ff_XPCall-cost_CALL)
+|  bic PC, PC, #(FF_P+FF_X)
+|  decode_RC8 RB, INS
+|  mov CARG1, #0
+|  mov CARG2, #tag_true
+|  cmp RB, #8
+|  strdne CARG12, [RA]
+|  b ->fff_adjust
 |
 |->op_fallback:
 |  uxtb RB, INS
@@ -454,6 +489,7 @@
 |  add RB, RB, #1
 |  cmphs RB, CARG3
 |  blo ->fff_runtime
+|->vm_call_dispatch_f:
 |  add RB, DISPATCH, #(4*FF_BASE)
 |  ldr pc, [RB, CARG1, lsl #2]
 |
@@ -463,6 +499,8 @@
 |->fff_grow_range:
 |  mov RA, CARG1
 |->vm_growstack_c:
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, RA
 |  mov CARG3, INS
@@ -479,19 +517,30 @@
 |  ldr CARG1, [RC]
 |  b ->fff_retry
 |
-|// vm_arm.dasc fff_fallback. The handler may have used its argument
-|// registers as temporaries, but INS still holds the effective CALL,
-|// including the inserted receiver of a __call.
+|// vm_arm.dasc fff_fallback. Only a direct runtime entry still has
+|// the argument count and function id. A protected call instead
+|// publishes the outer CALL, including any inserted __call receiver.
+|->fff_runtime:
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
+|  b >1
 |->fff_fallback:
+|  tst PC, #FF_P
+|  beq >2
+|->fff_unprotect:
+|  ldr INS, [sp, #4]
+|  sub BASE, BASE, #8
+|  bic PC, PC, #(FF_P+FF_X)
+|2:
 |  decode_RA8 RA, INS
 |  ldr CARG1, [BASE, RA]
 |  lsrs CARG4, INS, #24
-|  bne ->fff_runtime
+|  bne >1
 |  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
 |  subs CARG4, CARG4, RA, lsr #3
 |  movle CARG4, #1
-|->fff_runtime:
+|1:
 |  sub BUDGET, BUDGET, #cost_CALL
 |  mov CARG3, CARG1
 |  mov CARG2, INS

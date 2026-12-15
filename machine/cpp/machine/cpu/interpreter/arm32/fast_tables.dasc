@@ -148,6 +148,8 @@
 |->raw_stored:
 |  decode_RA8 RA, INS
 |  add RB, BASE, RA
+|  tst PC, #FF_X
+|  addne RB, RB, #8
 |  ldrd CARG1, [RB, #8]
 |  mov RC, #cost_ff_RawSet
 |  b ->fff_restv

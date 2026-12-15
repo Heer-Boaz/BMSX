@@ -111,9 +111,11 @@
 |->vm_call_dispatch:
 |// RC is the protected function slot; RA skips the pcall prefix.
 |// Keep the handler in its original slot until stack admission.
+|  tst PC, #FF_P                 // Nested protection needs a continuation.
+|  bne ->fff_unprotect
 |  check_open RC, 0, ->fff_fallback
 |  ldrd CARG12, [RC, #8]
-|  lua_target ->fff_fallback, ->pcall_latched, 0
+|  lua_target ->pcall_other, ->pcall_latched, 0
 |  add RC, RC, RA, lsl #3
 |  sub CARG4, CARG4, RA
 |  add CARG2, RC, #8
@@ -138,6 +140,25 @@
 |  addeq RA, RA, #8
 |  addne RA, RA, #16
 |  b ->link_frame
+|
+|// vm_call_dispatch_f. The target receives the ordinary fast-function
+|// arguments. Reserve one result for true. In BLua32 a discard leaves
+|// all slots intact: skip xpcall's traceback without exchanging it.
+|->pcall_other:
+|  cmp RB, #tag_builtin
+|  bne ->fff_fallback
+|  str INS, [sp, #4]
+|  cmp RA, #1
+|  orreq PC, PC, #FF_P
+|  orrne PC, PC, #(FF_P+FF_X)
+|  add BASE, BASE, #8
+|  add RC, RC, RA, lsl #3
+|  sub CARG4, CARG4, RA
+|  decode_RA8 RA, INS
+|  decode_RC8 RB, INS
+|  cmp RB, #8
+|  subhi INS, INS, #65536
+|  b ->vm_call_dispatch_f
 |
 |// vm_growstack_l for vm_call_dispatch. A RAM body also needs
 |// LFUNC->pc from its latched record. Either operation can fault.

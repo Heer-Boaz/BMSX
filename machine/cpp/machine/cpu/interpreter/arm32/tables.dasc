@@ -400,6 +400,8 @@
 |  sub BUDGET, BUDGET, #cost_SETT
 |  b >1
 |->new_raw:
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
 |  mov CARG3, CARG2
 |  decode_RA8 RB, INS
 |  add RB, BASE, RB
