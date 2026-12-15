@@ -1,0 +1,163 @@
+"""Private World 2.2O CPU listings and control-flow index. No graphics or samples."""
+import argparse
+import csv
+from collections import deque
+from pathlib import Path
+import struct
+
+import capstone as cs
+from capstone import m68k
+from intcup94 import load_regions
+
+# Longword directories in the 68020 image; sizes count slots, not unique handlers.
+MAIN_TABLES = {
+    0xc70: 81, 0x73b4: 8, 0xbd18: 16, 0xbf0c: 16, 0xd31a: 7,
+    0x106f2: 3, 0x169f2: 8, 0x23fb4: 22,
+    0x2e292: 40, 0x2f0fa: 9, 0x30420: 2,
+    0x2f84a: 8, 0x2fa72: 4, 0x30630: 8, 0x3085e: 4,
+}
+
+
+def analyze(data, base, mode, vectors, tables, out):
+    cpu = cs.Cs(cs.CS_ARCH_M68K, cs.CS_MODE_BIG_ENDIAN | mode)
+    cpu.detail = True
+    pending = deque()
+    instructions = {}
+    reserved = {}
+    covered = bytearray(len(data))
+    edges = []
+    issues = []
+
+    def reserve(pc, end, kind):
+        reserved[pc] = (end, kind)
+        covered[pc-base:end-base] = bytes([1]) * (end-pc)
+
+    def transfer(source, target, kind):
+        edges.append((source, target, kind))
+        if base <= target < base + len(data) and not target & 1:
+            pending.append(target)
+        else:
+            issues.append((source, 'external', f'{kind} {target:08x}'))
+
+    reserve(base, base+4*vectors, 'vectors')
+    for index in range(1, vectors):
+        target, = struct.unpack_from('>I', data, index*4)
+        if target not in (0, 0xffffffff):
+            transfer(base+index*4, target, 'vector')
+    for table, count in tables.items():
+        reserve(table, table+4*count, 'table')
+        for index in range(count):
+            slot = table+4*index
+            target, = struct.unpack_from('>I', data, slot-base)
+            if target:
+                transfer(slot, target, 'table')
+    if mode == cs.CS_MODE_M68K_020:
+        # 1ac8c indexes signed displacements relative to each word, not the table.
+        reserve(0x1ac70, 0x1ac88, 'offsets')
+        for slot in range(0x1ac70, 0x1ac88, 2):
+            displacement, = struct.unpack_from('>h', data, slot)
+            transfer(slot, slot+displacement, 'table')
+        transfer(0x1d0, 0x1dc, 'boot continuation')
+
+    while pending:
+        pc = pending.popleft()
+        while pc not in instructions and pc < base + len(data):
+            offset = pc-base
+            ins = next(cpu.disasm(data[offset:offset+32], pc, count=1), None)
+            if not ins or not ins.id:
+                issues.append((pc, 'undecoded', ''))
+                break
+            end = pc+ins.size
+            if end > base+len(data) or any(covered[offset:end-base]):
+                issues.append((pc, 'overlap', ins.mnemonic))
+                break
+            covered[offset:end-base] = bytes([1])*ins.size
+            instructions[pc] = (end, ins.mnemonic + ' ' + ins.op_str)
+            op = ins.mnemonic.partition('.')[0]
+            if op in ('rts', 'rtd', 'rtr', 'rte', 'rtm', 'illegal', 'trap'):
+                break
+            operands = ins.operands
+            operand = operands[-1] if operands else None
+            if operand and operand.type == m68k.M68K_OP_BR_DISP:
+                transfer(pc, pc+2+operand.br_disp.disp, op)
+            elif op in ('jmp', 'jsr'):
+                if operand.address_mode == m68k.M68K_AM_PCI_DISP:
+                    target = pc+2+operand.mem.disp
+                elif operand.address_mode == m68k.M68K_AM_ABSOLUTE_DATA_LONG:
+                    target = operand.imm
+                elif operand.address_mode == m68k.M68K_AM_ABSOLUTE_DATA_SHORT:
+                    target, = struct.unpack_from('>h', data, offset+2)
+                    target &= 0xffffffff
+                else:
+                    issues.append((pc, 'indirect', op+' '+ins.op_str))
+                    target = None
+                if target is not None:
+                    transfer(pc, target, op)
+                    # Task exit branches to 8f4 and switches stacks, never returns here.
+                    if target == 0xa82:
+                        break
+                    # Both printers consume a NUL-terminated string via the saved return PC.
+                    if op == 'jsr' and target in (0x24b8, 0x29a24):
+                        resume = (data.index(0, end)+2) & ~1
+                        reserve(end, resume, 'text')
+                        end = resume
+            if op in ('jmp', 'bra'):
+                break
+            pc = end
+
+    # Linear sweep only between known boundaries. Never follow speculative branches.
+    cpu.detail = False
+    cpu.skipdata = True
+    gaps = []
+    with out.with_suffix('.asm').open('w') as stream:
+        def emit(pc, end, kind, text):
+            raw = data[pc-base:end-base].hex()
+            print(f'{pc:06x}  {raw:40} {kind:9} {text.rstrip()}', file=stream)
+
+        pc = base
+        while pc < base+len(data):
+            if pc in instructions:
+                end, text = instructions[pc]
+                emit(pc, end, 'flow', text)
+            elif pc in reserved:
+                end, kind = reserved[pc]
+                for addr in range(pc, end, 4):
+                    emit(addr, min(addr+4, end), kind, '')
+            else:
+                end = covered.find(b'\x01', pc-base)
+                end = base+(len(data) if end == -1 else end)
+                gaps.append((pc, end, end-pc))
+                for addr, size, mnemonic, args in cpu.disasm_lite(data[pc-base:end-base], pc):
+                    emit(addr, addr+size, 'unknown', mnemonic+' '+args)
+            pc = end
+
+    entries = [(target, source, kind) for source, target, kind in edges
+               if kind in ('vector', 'table', 'boot continuation', 'jsr', 'bsr')]
+    for suffix, header, rows in (
+        ('entries', ('entry', 'referenced_by', 'kind'), entries),
+        ('edges', ('source', 'target', 'kind'), edges),
+        ('open', ('pc', 'reason', 'instruction'), issues),
+        ('gaps', ('start', 'end_exclusive', 'bytes'), gaps),
+    ):
+        with out.with_suffix('.'+suffix+'.csv').open('w', newline='') as stream:
+            writer = csv.writer(stream)
+            writer.writerow(header)
+            for a, b, c in sorted(rows):
+                writer.writerow((f'{a:06x}', b if suffix == 'open' else f'{b:06x}', c))
+    print(out.name, len(data), 'bytes,', len(instructions), 'flow instructions,',
+          len(issues), 'open sites,', len(gaps), 'unclassified ranges')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('rom', type=Path)
+    parser.add_argument('--out', required=True, type=Path)
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    audio = 'taito_en:audiocpu'
+    regions, ends = load_regions(args.rom, 'maincpu', audio)
+    analyze(bytes(regions['maincpu'][:ends['maincpu']]), 0, cs.CS_MODE_M68K_020,
+            48, MAIN_TABLES, args.out/'main')
+    # Taito Ensoniq: first two 128 KiB banks at reset, not the region's load offset.
+    analyze(bytes(regions[audio][0x100000:ends[audio]]), 0xc00000, cs.CS_MODE_M68K_000,
+            77, {}, args.out/'sound')
