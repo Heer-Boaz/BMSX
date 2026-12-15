@@ -415,7 +415,9 @@ DISPATCH_LABEL(BNOT) {
 	DISPATCH_NEXT();
 }
 
-// A comparison skips its successor unless the result is the expected one.
+// BC_ISLT / BC_ISEQV: a matching comparison can take its jump
+// directly. The low half must be JMP A=0 (no __close or observer).
+// The JMP still issues at its own PC and pays its own tariff.
 #define DISPATCH_COMPARISON_KIND(label, operation, expected, leftExpr, rightExpr, test) \
 	DISPATCH_LABEL(label) { \
 		const Value operands[]{leftExpr, rightExpr}; \
@@ -426,6 +428,11 @@ DISPATCH_LABEL(BNOT) {
 			DISPATCH_CONTINUE(); \
 		} \
 		if (predicate != (expected)) { DISPATCH_SKIP_NEXT(); } \
+		if (!Instrumented && budget > 0 && !SCALAR_EXIT_REQUESTED && static_cast<u16>(*ip) == u8(Bc::JMP)) { \
+			word = *ip++; \
+			DISPATCH_CHARGE(JMP); \
+			DISPATCH_JUMP(); \
+		} \
 		DISPATCH_NEXT(); \
 	}
 #define DISPATCH_COMPARISON(name, notName, operation, test) \

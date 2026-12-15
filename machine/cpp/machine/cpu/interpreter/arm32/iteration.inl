@@ -33,8 +33,7 @@ R"(
 		moveq r0, #0
 		moveq r1, #tag_key
 1:		strd r0, [r10, #-8]
-		transfer
-		ins_next cost_ISNEXT
+		transfer cost_ISNEXT
 		.purgem transfer
 
 		// ff_next / lj_tab_keyindex. Give ITERN the same relative

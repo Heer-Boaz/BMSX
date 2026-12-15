@@ -161,6 +161,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(frame_type, FRAME_TYPE_MASK);
 	EQU(vararg, BLUA32_FUNCTION_VARARG);
 	EQU(call_key, CALL_KEY);
+	EQU(op_jmp, static_cast<int>(Bc::JMP));
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
@@ -205,9 +206,13 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 		ins_next3
 		.endm
 
+		// An entry fetch can still fault before the first instruction.
+		// In that case keep the frontier supplied by the caller.
 		adr r7, .Larm_row
 		ldrb ip, [r6]
 		ldr lr, [r6], #4
+		cmp ip, #refresh
+		beq .Larm_exit
 		ins_decode
 
 		// PC-relative dispatch row, in the same order as the C++ interpreter.
@@ -402,6 +407,11 @@ R"(
 		.purgem ins_next3
 		.purgem ins_decode
 .Larm_done:
+		// Sequential exit: the issuing instruction is PC-4. Don't
+		// mistake a loop back to the entry PC for the original entry.
+		mov r0, #0
+		str r0, [r8, #run_runStart]
+.Larm_exit:
 )" : "+r" (grant), "+r" (prototype), "+r" (pc), "+r" (base), "=r" (instruction), "=r" (node)
 		: "r" (run) : "r0", "r1", "r2", "r3", "r7", "r11", "ip",
 #if (__ARM_FP & 12) == 12

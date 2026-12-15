@@ -371,8 +371,14 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 						executeDeferredComparison(cpu, frame, operation, expected, left, right); return;
 					}
-					// Skip the successor unless the result is the expected one.
+					// BC_ISLT / BC_ISEQV: consume a plain JMP A=0 directly.
+					// Scope exits, observation and single-stepping still dispatch.
 					if (ok !== expected) nextPc = (nextPc + INSTRUCTION_BYTES) >>> 0;
+					else if (keep && cpu.instructionBudgetRemaining > 0 && (words[index + 1] & 0xffff) === Bc.JMP) {
+						cpu.instructionBudgetRemaining -= BC_CYCLES[Bc.JMP];
+						pc = nextPc;
+						nextPc = (pc + (1 + instructionJ(words[index + 1])) * INSTRUCTION_BYTES) >>> 0;
+					}
 					break;
 				}
 				case DispatchOp.Refresh:

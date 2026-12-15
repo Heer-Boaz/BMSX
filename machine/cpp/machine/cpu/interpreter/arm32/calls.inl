@@ -295,15 +295,10 @@ R"(
 		mov r9, r11
 		sub r4, r4, #cost_RET
 
-		// The outgoing word is the predecessor of the incoming run.
+		// r0 = destination PC, r2 = prototype, r3 = frame capacity.
 .Larm_transfer:
-		sub r6, r6, #4
-		str r5, [r8, #run_sourceCode]
-		str r6, [r8, #run_runSource]
-		mov r5, r2
-		mov r6, r0
 		str r3, [r8, #run_capacity]
-		str r6, [r8, #run_runStart]
-		ins_next 0
+		branch_next 0, 1
+		.purgem branch_next
 		.purgem lookup
 )"

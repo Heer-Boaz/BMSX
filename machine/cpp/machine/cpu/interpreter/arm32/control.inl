@@ -1,17 +1,41 @@
 R"(
-		// Record only non-sequential predecessors, including a comparison
-		// skipping its successor. A grant can end between comparison and JMP.
-		.macro transfer skip=0
-		sub ip, r6, #4
-		.if \skip
-		add r6, r6, #4
+		// Keep the source in PC until dispatch commits the destination
+		// in r0. Only a grant stop or a fetch that can fault needs the
+		// actual predecessor. CALL and RET also switch prototypes.
+		.macro branch_next cost, call=0
+		subs r4, r4, #\cost
+		ldrgtb ip, [r0]
+		movle ip, #refresh
+		cmp ip, #refresh
+		.if \call
+		beq .Larm_call_exit
+		mov r5, r2
 		.else
-		add r6, r6, r11, lsl #2
-		sub r6, r6, #0x20000
+		beq .Larm_branch_exit
 		.endif
+		ldr lr, [r0]
+		add r6, r0, #4
+		ins_decode
+		.endm
+
+.Larm_call_exit:
 		str r5, [r8, #run_sourceCode]
-		str ip, [r8, #run_runSource]
-		str r6, [r8, #run_runStart]
+		mov r5, r2
+		b 1f
+.Larm_branch_exit:
+		str r5, [r8, #run_sourceCode]
+1:		sub r6, r6, #4
+		str r6, [r8, #run_runSource]
+		str r0, [r8, #run_runStart]
+		cmp r4, #0
+		mov r6, r0
+		ldrgt lr, [r6], #4
+		b .Larm_exit
+
+		.macro transfer cost
+		add r0, r6, r11, lsl #2
+		sub r0, r0, #0x20000
+		branch_next \cost
 		.endm
 
 		// BC_ISLT: widening both types to double preserves every binary32
@@ -67,8 +91,19 @@ R"(
 		cmp r0, r2
 		.endif
 2:		b\condition 3f
-4:		transfer 1
-3:		ins_next cost_\name\form
+4:		add r0, r6, #4
+		branch_next cost_\name\form
+3:		// BC_ISLT / BC_ISEQV: the following JMP supplies D. A
+		// closing JMP, observer or any other word dispatches normally.
+		subs r4, r4, #cost_\name\form
+		ble .Larm_done
+		ldrh ip, [r6]
+		ldr lr, [r6], #4
+		cmp ip, #op_jmp
+		lsreq r11, lr, #16
+		beq .Larm_jump
+		uxtb ip, lr
+		ins_decode
 6:		.ifdef floating_point
 		numeric_compare
 		b\fpcondition 3b
@@ -91,8 +126,8 @@ R"(
 .Larm_JMP:
 		cmp r10, #0
 		bne .Larm_done
-		transfer
-		ins_next cost_JMP
+.Larm_jump:
+		transfer cost_JMP
 
 		.macro branch name, limit, untaken
 .Larm_\name:
@@ -100,7 +135,7 @@ R"(
 		ldrb r0, [ip, #4]
 		cmp r0, #\limit
 		b\untaken 1f
-		transfer
+		transfer cost_\name
 1:		ins_next cost_\name
 		.endm
 		branch JMPIF, tag_false, ls
@@ -129,7 +164,7 @@ R"(
 		b 2f
 1:		cmp r0, r2
 		bge 3f
-2:		transfer
+2:		transfer cost_FORPREP
 3:		ins_next cost_FORPREP
 4:		.ifdef floating_point
 		cmp r1, #tag_float
@@ -167,7 +202,7 @@ R"(
 1:		cmp r0, r3
 		blt 2f
 3:		strd r0, [r10]
-		transfer
+		transfer cost_FORLOOP
 2:		ins_next cost_FORLOOP
 4:		.ifdef floating_point
 		vmov s0, r0

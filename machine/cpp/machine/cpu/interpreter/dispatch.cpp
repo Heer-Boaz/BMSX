@@ -237,8 +237,9 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 //     run in window.runStart.
 //     Within a run, the predecessor of word w is w - 1; at the start of a run
 //     it is window.runSource, or lastPc after ENTER_PUBLISHED_PC.
-//     Every control transfer must start a run in TRANSFER_WORDS,
-//     ENTER_PUBLISHED_PC or dispatch_enter_window.
+//     The portable loop starts runs in TRANSFER_WORDS, ENTER_PUBLISHED_PC
+//     and dispatch_enter_window. ARM keeps the source in PC until the target
+//     is fetched. Only a stop or Refresh at that target needs a saved run.
 //
 //  3. A per-instruction flag test for leaving the loop (the old
 //     `canReuseFrame`). An exit request (observer, pending final GC mark)
