@@ -1703,7 +1703,7 @@ export class CPU implements MappedPageInvalidator {
 	): void {
 		if (continuationIndex < 0) {
 			const caller = this.activeThread.currentFrame!, code = this.codeForFrame(caller);
-			const word = callReceiver(this, caller, code, (caller.pc - code.firstPc) >>> 2);
+			const word = callReceiver(this, caller.executionImage, code, (caller.pc - code.firstPc) >>> 2);
 			const args = this.acquireRegisterBuiltinArgs();
 			try {
 				args.bindDetached(valueBool(false), error);

@@ -478,7 +478,8 @@
 |  ldr CARG1, [CARG2, #-4]
 |  uxtb RB, CARG1
 |  cmp RB, #refresh
-|  beq ->done
+|  beq ->ret_unprepared
+|->BC_RET_Z:
 |  tst CARG4, #frame_type
 |  bne ->vm_returnp
 |  ubfx RB, CARG1, #8, #7
@@ -539,6 +540,30 @@
 |.endmacro
 |
 |.code_sub
+|// BC_RET_Z reads PC-4, not a second invocation of CALL. If the
+|// guest rewrote its CALL while away, use the live bus operands.
+|// RC is the caller BASE, CARG2 the next prepared PC.
+|->ret_unprepared:
+|  ldr CARG1, [CARG3, #code_pc]
+|  lsr RB, CARG4, #18
+|  add CARG1, CARG1, RB, lsl #2
+|  sub CARG1, CARG1, #4
+|  sub RB, CARG1, #ram_base
+|  cmp RB, #(cart_base - ram_base)
+|  bhs >1
+|  ldr RB, [DISPATCH, #run_ramEnd]
+|  sub RB, RB, #4
+|  cmp CARG1, RB
+|  bhi ->done
+|  ldr RB, [DISPATCH, #run_ram]
+|  sub CARG1, CARG1, #ram_base
+|  ldr CARG1, [RB, CARG1]
+|  b ->BC_RET_Z
+|1:
+|  rom_record CARG1, RB
+|  ldr CARG1, [RB]
+|  b ->BC_RET_Z
+|
 |// vm_return, label 8. BLua32 can grow a Lua receiver for MULTRES
 |// as well as nil fill. Keep the two bases as a delta across growth.
 |// RA = result end, TMPD = resume PC, lr = return to admit_results.
@@ -693,8 +718,13 @@
 |  beq ->discard
 |  str CARG2, [sp]
 |  subhi RB, RB, #1
-|  decode_RA CARG4, CARG1
-|  add CARG4, CARG4, #1
+|// A rewritten CALL can put the status or tail over the unread
+|// results. Forward placement only works up to the original link.
+|  decode_RA CARG2, CARG1
+|  add CARG2, CARG2, #1
+|  cmp CARG2, CARG4
+|  bhi ->done
+|  mov CARG4, CARG2
 |  admit_results true
 |// Retire the lower link even if no result reaches it. The shared
 |// tail retires the variadic upper link after moving the values.

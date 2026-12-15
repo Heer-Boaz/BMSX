@@ -898,7 +898,7 @@ void CPU::finishProtectedCallWithError(i32 target, Value errorValue) {
 	if (target < 0) {
 		CallFrame& caller = *m_activeThread->currentFrame;
 		PreparedCode& code = codeForFrame(caller);
-		const auto result = callReceiver(caller, code, code.index(caller.pc()));
+		const auto result = callReceiver(code, code.index(caller.pc()));
 		const std::array values{valueBool(false), errorValue};
 		writeReturnValues(caller, result, BuiltinArgsView(values.data(), 2), errorValue);
 		return;

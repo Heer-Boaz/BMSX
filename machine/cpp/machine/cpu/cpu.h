@@ -318,8 +318,13 @@ private:
 	void retireDeadRamCode();
 	PreparedCode& codeForFrame(CallFrame& frame);
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index);
-	CallResultPlacement callReceiver(CallFrame& caller, PreparedCode& code, u32 resume);
-	u32 refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index);
+	// BC_RET_Z only needs A and C at PC-4. Patched opcodes retain both.
+	CallResultPlacement callReceiver(const PreparedCode& code, u32 resume) {
+		const u32 word = code.words[resume - 1u];
+		if (instructionOp(word) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] return unpreparedReceiver(code, resume - 1u);
+		return {static_cast<i32>(instructionA(word)), instructionC(word)};
+	}
+	CallResultPlacement unpreparedReceiver(const PreparedCode& code, u32 index);
 	void refreshCodeWords(PreparedCode& code, u32 first, u32 end);
 	void refreshAllCode(Blua32ExecutionImage& image);
 	void invalidateRamCode(u32 address, u32 end);

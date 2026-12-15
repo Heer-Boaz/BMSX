@@ -55,15 +55,30 @@ static constexpr bool registerOp(u8 op) {
 	}
 }
 
+// A return and a fetch can both read guest text. Only a fetch
+// installs a dispatch word and needs a RAM write watch.
+static bool instructionBacked(const Memory& memory, ExecutionDomainMask unpublished, ExecutionDomainId domain, u32 pc) {
+	return pc >= RAM_BASE && pc < CART_ROM_BASE ? memory.isRamRange(pc, INSTRUCTION_BYTES)
+		: !(unpublished & executionDomainBit(domain));
+}
+
+// A word no longer on the bus selects no results. The caller's
+// own fetch takes the bus fault, not the returning instruction.
+CallResultPlacement CPU::unpreparedReceiver(const PreparedCode& code, u32 index) {
+	const u32 pc = code.entry.codeAddress + index * INSTRUCTION_BYTES;
+	const auto domain = code.domain();
+	if (!instructionBacked(m_memory, m_unpublishedRomMask, domain, pc)) return CallResultPlacement::call(0, 0);
+	const u32 word = readLE32(instructionSource(*executionImageForDomain(domain), pc));
+	return {static_cast<i32>(instructionA(word)), instructionC(word)};
+}
+
 // Prepare one word for dispatch: verify the guest word against its function,
 // then select its dispatch op. Fails when the word's source is no longer
 // backed: unpublished ROM or RAM beyond the bus end.
 bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index) {
 	const u32 pc = code.entry.codeAddress + index * INSTRUCTION_BYTES;
-	if (pc < RAM_BASE || pc >= CART_ROM_BASE) {
-		if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
-	} else {
-		if (!m_memory.isRamRange(pc, INSTRUCTION_BYTES)) return false;
+	if (!instructionBacked(m_memory, m_unpublishedRomMask, image.executionDomainId, pc)) return false;
+	if (pc >= RAM_BASE && pc < CART_ROM_BASE) {
 		const u32 offset = pc - RAM_BASE;
 		m_memory.ramWriteWatches().armWord(offset >> MAPPED_PAGE_BYTE_SHIFT, (offset & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	}
@@ -79,15 +94,6 @@ bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index
 	}
 #endif
 	return true;
-}
-
-// The CALL word was not prepared: its function's code was prepared again or
-// its RAM word was written while the callee ran. Verify it as a fetch would.
-// A word that is no longer backed selects no results; the caller's next
-// fetch reports that fault.
-BMSX_NOINLINE u32 CPU::refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index) {
-	if (!refreshWord(*caller.executionImage, code, index)) return instructionABC(0u, 0u, 0u, static_cast<u32>(encodeFixedValueCount(0)));
-	return code.words[index];
 }
 
 void CPU::skipNextInstruction(CallFrame& frame) {

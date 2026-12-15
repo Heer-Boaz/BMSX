@@ -5,9 +5,8 @@ import {
 	LUA_FAULT_REASON_OUT_OF_MEMORY,
 } from '../../../spec/blua32/cop0';
 import { executionDomainBit } from '../../../spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES, instructionABC, instructionOp } from '../../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionOp } from '../../../spec/blua32/instruction_format';
 import { luaFaultMessageString } from '../../../spec/blua32/machine_strings';
-import { encodeFixedValueCount } from '../../../spec/blua32/opcode';
 import type { Value } from '../../../spec/blua32/value';
 import { RAM_BASE, CART_ROM_BASE } from '../../../spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SHIFT } from '../../memory/mapped_page';
@@ -26,6 +25,12 @@ import { resumePendingMemoryOperation } from './memory';
 import { PendingMemoryKind } from './memory_operation';
 import { executeCode } from './opcodes';
 
+// Only a fetch installs a dispatch word and needs a RAM write watch.
+export function instructionBacked(cpu: CPU, image: Blua32ExecutionImage, pc: number): boolean {
+	return pc >= RAM_BASE && pc < CART_ROM_BASE ? cpu.memory.isRamRange(pc, INSTRUCTION_BYTES)
+		: !(cpu.unpublishedRomMask & executionDomainBit(image.executionDomainId));
+}
+
 /**
  * Prepare one word for dispatch: verify the guest word against its
  * function, then select its dispatch op. Fails when the word's source is
@@ -34,10 +39,8 @@ import { executeCode } from './opcodes';
 export function refreshWord(cpu: CPU, image: Blua32ExecutionImage, code: PreparedCode, index: number): boolean {
 	const pc = (code.firstPc + index * INSTRUCTION_BYTES) >>> 0;
 	const offset = code.sourceByteOffset + index * INSTRUCTION_BYTES;
-	if (pc < RAM_BASE || pc >= CART_ROM_BASE) {
-		if ((cpu.unpublishedRomMask & executionDomainBit(image.executionDomainId)) !== 0) return false;
-	} else {
-		if (!cpu.memory.isRamRange(pc, INSTRUCTION_BYTES)) return false;
+	if (!instructionBacked(cpu, image, pc)) return false;
+	if (pc >= RAM_BASE && pc < CART_ROM_BASE) {
 		cpu.memory.ramWriteWatches().armWord(offset >>> MAPPED_PAGE_BYTE_SHIFT, (offset & MAPPED_PAGE_BYTE_MASK) >>> 2);
 	}
 	const word = verifyInstructionWord(image, code, readLE32(code.sourceBytes, offset), pc);
@@ -46,13 +49,6 @@ export function refreshWord(cpu: CPU, image: Blua32ExecutionImage, code: Prepare
 		? (word & ~0xff) | (instructionOp(word) < BC_COUNT ? DispatchOp.Observe : DispatchOp.ObserveFault)
 		: word;
 	return true;
-}
-
-// A store may have invalidated the CALL while its callee ran. A word no
-// longer backed selects zero results; the caller's next fetch takes the fault.
-export function refreshCallWord(cpu: CPU, caller: CallFrame, code: PreparedCode, index: number): number {
-	if (!refreshWord(cpu, caller.executionImage, code, index)) return instructionABC(0, 0, 0, encodeFixedValueCount(0));
-	return code.words[index];
 }
 
 // Verification keeps a skipped successor inside the function.

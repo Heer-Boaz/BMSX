@@ -116,9 +116,9 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 	const Value caller = frameSlotFunction(callerWindow[-1]);
 	PreparedCode* const code = codeForFunction(caller);
 	resume = frameLinkIndex(link);
-	const u32 call = code->words[resume - 1u];
-	if (instructionOp(call) == dispatchByte(DispatchOp::Refresh) || instructionA(call) != receiver) [[unlikely]] return nullptr;
-	const u32 c = instructionC(call);
+	const auto result = callReceiver(*code, resume);
+	if (result.base != static_cast<i32>(receiver)) [[unlikely]] return nullptr;
+	const u32 c = result.word;
 	u32 placed = c - 1u;
 	// The CALL selects the results. A discard reads no source at all,
 	// even for an open RET. One fixed result replaces the link directly.
@@ -141,17 +141,6 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 	if (slot != base - 1 && slot + placed < base) [[unlikely]] base[-1] = frameSlotFunction(link);
 	regs.rebase(callerWindow, code->capacity);
 	return code;
-}
-
-// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base (RA)
-// and the wanted count (`ldr INS, [PC, #-4]`, vm_arm.dasc): a frame entered
-// by a CALL stores no receiver. The dispatch copy keeps a word's operands
-// and only replaces its op byte.
-CallResultPlacement CPU::callReceiver(CallFrame& caller, PreparedCode& code, u32 resume) {
-	const u32 index = resume - 1u;
-	u32 word = code.words[index];
-	if (instructionOp(word) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] word = refreshCallWord(caller, code, index);
-	return {static_cast<i32>(instructionA(word)), instructionC(word)};
 }
 
 // LuaJIT's BC_RET (vm_arm.dasc) reads the frame link once, takes the
@@ -181,7 +170,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const u32 resume = frameLinkIndex(link);
 	PreparedCode& code = codeForFrame(*caller);
 	caller->registers = thread.stack.subspan(static_cast<size_t>(callerBase), code.capacity);
-	const auto result = callReceiver(*caller, code, resume);
+	const auto result = callReceiver(code, resume);
 	// vm_returnp: the true prefix participates in CALL result adjustment.
 	const int placed = result.selected(count + prepend);
 	const auto placement = ValuePlacement::fit(count, placed - (prepend && placed));

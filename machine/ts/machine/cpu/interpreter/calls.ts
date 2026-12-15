@@ -1,7 +1,8 @@
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
 import { BLUA32_FUNCTION_VARARG } from '../../../spec/blua32/image_format';
-import { INSTRUCTION_BYTES, instructionA, instructionC } from '../../../spec/blua32/instruction_format';
-import { decodeValueCount, VARARG_COUNT } from '../../../spec/blua32/opcode';
+import { readLE32 } from '../../../common/endian';
+import { INSTRUCTION_BYTES, instructionA, instructionABC, instructionC } from '../../../spec/blua32/instruction_format';
+import { decodeValueCount, encodeFixedValueCount, VARARG_COUNT } from '../../../spec/blua32/opcode';
 import { ValueTag, valueTagIsLuaFunction } from '../../../spec/blua32/value';
 import { type CPU, RunSignal } from '../cpu';
 import { LuaExecutionError } from '../errors';
@@ -13,11 +14,11 @@ import {
 import * as Closure from '../frames/closure';
 import { ThreadStatus } from '../frames/thread';
 import { ThreadField } from '../frames/thread_record';
-import { DispatchOp, type PreparedCode } from '../image/execution_image';
+import { DispatchOp, type Blua32ExecutionImage, type PreparedCode } from '../image/execution_image';
 import { valueNil } from '../values/value';
 import { finishUnwindMethod } from './close';
 import { finishConcatReturns } from './concat';
-import { refreshCallWord } from './dispatch';
+import { instructionBacked } from './dispatch';
 
 export function executeClosure(cpu: CPU, frame: CallFrame, a: number, functionAddress: number): boolean {
 	if (!cpu.readFunctionRecordOnBus(cpu.activeExecutionImage, functionAddress)) {
@@ -93,6 +94,16 @@ export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, b: number, r
 	return true;
 }
 
+// BC_RET_Z reads the operands at PC-4, without issuing or preparing
+// that instruction. A word no longer on the bus selects no results.
+export function callReceiver(cpu: CPU, image: Blua32ExecutionImage, code: PreparedCode, resume: number): number {
+	const index = resume - 1, word = code.words[index];
+	if ((word & 0xff) !== DispatchOp.Refresh) return word;
+	const offset = index * INSTRUCTION_BYTES, pc = code.firstPc + offset;
+	if (!instructionBacked(cpu, image, pc)) return instructionABC(0, 0, 0, encodeFixedValueCount(0));
+	return readLE32(code.sourceBytes, code.sourceByteOffset + offset);
+}
+
 // The resume index follows a CALL and cannot be zero. A zero result leaves
 // the current window untouched for executeReturn (including special links).
 export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): number {
@@ -103,8 +114,8 @@ export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, d: number): 
 	const tag = slots.getTag(base - 1) & FRAME_SLOT_TAG_MASK, payload = slots.getPayload(base - 1);
 	const image = cpu.executionImageForDomain(Closure.functionDomain(cpu.memory, tag, payload))!;
 	const code = cpu.codeForFunction(image, tag, payload);
-	const resume = link >>> FRAME_LINK_INDEX_SHIFT, call = code.words[resume - 1];
-	if ((call & 0xff) === DispatchOp.Refresh || instructionA(call) !== receiver) return 0;
+	const resume = link >>> FRAME_LINK_INDEX_SHIFT, call = callReceiver(cpu, image, code, resume);
+	if (instructionA(call) !== receiver) return 0;
 	const c = instructionC(call);
 	let placed = c - 1;
 	// Discarding results never reads the source, even for an open RET.
@@ -151,7 +162,7 @@ export function executeReturn(cpu: CPU, frame: CallFrame, a: number, b: number):
 	const code = cpu.codeForFrame(caller), resume = link >>> FRAME_LINK_INDEX_SHIFT;
 	caller.registers.setSize(code.capacity);
 	// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base and the wanted count.
-	const word = callReceiver(cpu, caller, code, resume), dest = instructionA(word), wanted = instructionC(word);
+	const word = callReceiver(cpu, caller.executionImage, code, resume), dest = instructionA(word), wanted = instructionC(word);
 	// vm_returnp: the true prefix participates in CALL result adjustment.
 	const placed = selectedCallResultCount(wanted, total + (prepend ? 1 : 0));
 	const prefix = prepend && placed ? 1 : 0;
@@ -233,19 +244,6 @@ function executeSpecialReturn(cpu: CPU, frame: CallFrame, a: number, total: numb
 	cpu.resumeFrameBank();
 	if (dest & CONCAT_RESULT_BASE) { finishConcatReturns(cpu); return false; }
 	return true;
-}
-
-/**
- * The CALL word a frame entered by a CALL returns through: A is the result base, C the wanted
- * count (C++ CPU::callReceiver). The dispatch copy keeps a word's operands. A word that is not
- * prepared (its code was prepared again, or its RAM word was written) is verified as a fetch
- * would; one that is no longer backed selects no results and the caller's next fetch faults.
- */
-export function callReceiver(cpu: CPU, caller: CallFrame, code: PreparedCode, resume: number): number {
-	const index = resume - 1;
-	const word = code.words[index];
-	if ((word & 0xff) !== DispatchOp.Refresh) return word;
-	return refreshCallWord(cpu, caller, code, index);
 }
 
 /** A receiver may discard part or all of the produced range without reading it. */
