@@ -49,6 +49,27 @@
   simplified or expressed more directly?
 - Passing tests establish behavioral correctness, not design quality.
 
+## Reference implementation adoption
+
+When the user explicitly requests adoption of an existing implementation,
+start from its code and adapt it to BMSX. Within the requested scope, this
+takes precedence over general preferences for simplicity, reuse, minimal
+changes and avoiding specialized paths.
+
+- Preserve the reference's algorithms, data structures, control flow and
+  specialization decisions, including which work happens at build time
+  rather than at runtime.
+- Change BMSX representations, interfaces and subsystems as needed. Existing
+  implementation choices are not constraints.
+- Keep equivalent mechanisms and semantics across TypeScript and C++.
+  Backend-specific techniques need not be identical.
+- Temporary performance regressions are acceptable during adoption. Investigate
+  them, but do not abandon the requested design solely because an intermediate
+  result is slower. This does not authorize compatibility paths.
+- Before claiming adoption is complete, compare the resulting code directly
+  with the reference. For every deviation, identify the concrete BMSX
+  requirement that makes it necessary and explain why.
+
 ## LuaJIT as an implementation reference
 
 Before designing or changing tables, allocation, GC, the interpreter or the

@@ -50,8 +50,7 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const u32 slot = frame.base + reg;
 			auto registers = layout.slots(memory);
-			// A live frame slot reads as its function, without the link.
-			if (id == BuiltinFunctionId::GetFrameRegister) out.push(valueFromTag(registers.tag(slot), registers.payload(slot)));
+			if (id == BuiltinFunctionId::GetFrameRegister) out.push(registers.get(slot));
 			else {
 				if (args.size() < 4) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				// A later activation's frame and control slots are not this frame's

@@ -324,14 +324,16 @@
 |=>FF_Assert:
 |  cmp CARG4, #2
 |  blo ->fff_fallback
-|  ldrb CARG2, [RC, #12]
+|  ldrd CARG12, [RC, #8]
 |  cmp CARG2, #tag_false
 |  bls ->fff_fallback
-|  sub CARG4, CARG4, #1
-|  add RA, RC, #8
-|  decode_RA8 RB, INS
-|  add RB, BASE, RB
+|  add CARG3, RC, #8
 |  mov RC, #cost_ff_Assert
+|  sub CARG4, CARG4, #1
+|  cmp CARG4, #1
+|  beq ->fff_restv
+|  add RB, BASE, RA
+|  mov RA, CARG3
 |  ff_results 0
 |
 |// lib_base.c select: a numeric index returns the tail of BASE.
@@ -415,25 +417,42 @@
 |  ffstring_op Lower
 |  ffstring_op Upper
 |
+|// vm_arm.dasc ff_string_byte. No range normalization or copy
+|// loop for exactly one argument. BLua strings need no trailing NUL.
+|=>FF_StringByte:
+|  cmp CARG4, #2
+|  blo ->fff_fallback
+|  ldrd CARG12, [RC, #8]
+|  bhi ->ff_byte_range
+|  cmp CARG2, #tag_string
+|  bne ->fff_fallback
+|  string_record CARG1, RB
+|  ldr CARG3, [RB, #string_length]
+|  mov RC, #cost_ff_StringByte
+|  cmp CARG3, #0
+|  ldrbne CARG1, [RB, #string_data]
+|  movne CARG2, #tag_int
+|  bne ->fff_restv
+|  sub BUDGET, BUDGET, RC
+|  mov RC, #(0+1)*8
+|  decode_RC8 RB, INS
+|  add RA, BASE, RA
+|  b ->fff_res
+|
 |// ff_string_sub / lib_string.c string_byte. The end defaults to
 |// -1 for sub, to the unadjusted start for byte.
 |.macro string_range, byte, slow
 |.if byte
-|=>FF_StringByte:
-|  cmp CARG4, #2
+|->ff_byte_range:
+|  mov CARG3, #1
 |.else
 |=>FF_StringSub:
 |  cmp CARG4, #3
-|.endif
 |  blo ->fff_fallback
 |  ldrd CARG12, [RC, #8]
+|.endif
 |  cmp CARG2, #tag_string
 |  bne slow
-|.if byte
-|  mov CARG3, #1
-|  cmp CARG4, #3
-|  blo >1
-|.endif
 |  ldrb CARG2, [RC, #20]
 |.if byte
 |  cmp CARG2, #0

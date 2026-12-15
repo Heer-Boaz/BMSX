@@ -22,7 +22,7 @@ enum {
 #define OP(name) BC_##name,
 #include "machine/cpu/interpreter/dispatch_op_list.inl"
 #undef OP
-	CHAIN,  /* One past the last internal dispatch op. */
+	SPECIAL,  /* One past the last internal dispatch op. */
 	FF_BASE = 256,
 	FF_FIRST = FF_BASE - 1,
 #define BUILTIN(name, cycles) FF_##name,
@@ -34,7 +34,7 @@ enum {
 #include "buildvm_arch.h"
 
 static const char *const bc_names[DISPATCH_COUNT] = {
-#define BC(name) [BC_##name] = "BC_" #name, [CHAIN+BC_##name] = "BC_CHAIN_" #name,
+#define BC(name) [BC_##name] = "BC_" #name, [SPECIAL+BC_##name] = "BC_SPECIAL_" #name,
 #include "spec/blua32/bytecode_list.inl"
 #undef BC
 #define OP(name) [BC_##name] = "BC_" #name,

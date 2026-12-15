@@ -1,7 +1,7 @@
-import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
+import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
 import type { Memory } from '../../memory/memory';
 import type { HeapAllocator } from '../heap/heap_allocator';
-import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_PROTECTED, FRAME_TYPE_DETACHED, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
+import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_PROTECTED, FRAME_TYPE_DETACHED, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, FRAME_TYPE_MASK, frameFunctionTag, frameLinkRegister, FRAME_SLOT_CALLER_BASE, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../../common/endian';
 import { ValueSlots } from '../values/value_slots';
@@ -60,7 +60,7 @@ export class ThreadLayout {
 /**
  * One frame of a thread that is read from its stack alone, and the step to the frame below it
  * (C++ FrameCursor). LuaJIT walks the same way (lj_frame.h frame_prevl, frame_prevd). A frame that
- * a CALL word entered finds its caller's base from the call register in its link. A detached frame
+ * a CALL word entered finds its caller's base from the call register at PC-4. A detached frame
  * was placed above its caller's whole extent, which no link field spans, so it keeps the caller's
  * base in a control slot (FRAME_SLOT_CALLER_BASE).
  * A walk starts at the running frame (ThreadField.Base, StackTop) and ends at the thread's first
@@ -108,11 +108,9 @@ export class FrameCursor {
 	public get linkWord(): number { return this.tag(this.linkIndex); }
 	/** The frame's function: the value in the slot below its window. */
 	public get functionWord(): number { return this.memory.readRamRecordWord(this.stack + (this.base - 1) * THREAD_STACK_SLOT_BYTES); }
-	public get functionTag(): number { return this.tag(this.base - 1) & FRAME_SLOT_TAG_MASK; }
+	public get functionTag(): number { return frameFunctionTag(this.functionWord); }
 	/** The FRAME_* kind, from the link. */
 	public get flags(): number { return frameLinkFlags(this.linkWord); }
-	/** Where the frame below resumes, a word index in its function. */
-	public get callerResumeIndex(): number { return this.linkWord >>> FRAME_LINK_INDEX_SHIFT; }
 	public toCaller(): void {
 		const slot = this.linkIndex, link = this.tag(slot);
 		if ((link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED) {
@@ -120,7 +118,7 @@ export class FrameCursor {
 			this.base = this.memory.readRamRecordWord(this.stack + (slot - FRAME_SLOT_CALLER_BASE) * THREAD_STACK_SLOT_BYTES);
 		} else {
 			this.end = (link & FRAME_TYPE_MASK) === FRAME_TYPE_PROTECTED ? slot - FRAME_SLOT_PROTECTED : slot;
-			this.base = slot - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
+			this.base = slot - frameLinkRegister(this.memory, link);
 		}
 	}
 }
@@ -177,7 +175,7 @@ export class ThreadRecords {
 			// variables: they lie at or above this frame's end.
 			if (writing) this.values.set(slot, registers.get(base + 3));
 			// A live frame slot reads as its function, without the link.
-			else out.push(valueFromTag(this.values.getTag(slot) & FRAME_SLOT_TAG_MASK, this.values.getPayload(slot)));
+			else out.push(this.values.get(slot));
 		} else {
 			if (operand >= Closure.functionCaptureCount(memory, frame.functionTag, frame.functionWord)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const cell = Closure.captureAddress(memory, frame.functionWord, operand);

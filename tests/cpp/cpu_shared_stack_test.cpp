@@ -308,8 +308,8 @@ void frameSlotLink(bool interpreted) {
 	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	require(thread->frameDepth() == 2, "the funded CALL enters its callee");
 	const auto caller = ThreadRecord::frameAt(cpu.memory(), thread->address, 0u, 2u); auto* callee = thread->currentFrame;
-	require(static_cast<u32>(callee->stackBase()) == caller.base + 3u && callee->callerResumeIndex() == 2u
-		&& frameLinkRegister(thread->stack.get(static_cast<size_t>(callee->stackBase()) - 1u)) == 2u,
+	require(static_cast<u32>(callee->stackBase()) == caller.base + 3u && cpu.readFramePc(0) == rom.textAddress + 2u * INSTRUCTION_BYTES
+		&& frameLinkRegister(memory, *callee->linkSlot()) == 2u,
 		"the callee register is the frame slot; its link names that register and the word after the CALL");
 	require((valueHeader(*caller.linkSlot()) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED && caller.flags() == 0u
 		&& (valueHeader(*callee->linkSlot()) & FRAME_TYPE_MASK) == 0u,
@@ -341,7 +341,7 @@ void variadicFrameSlots(bool interpreted) {
 	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + 2 * BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	require(thread->frameDepth() == 2, "the funded CALL enters its variadic callee");
 	const u32 callerBase = ThreadRecord::frameAt(cpu.memory(), thread->address, 0u, 2u).base; auto* callee = thread->currentFrame;
-	require(static_cast<u32>(callee->stackBase()) == callerBase + 4u && callee->varargDistance() == 3u && callee->callerResumeIndex() == 4u
+	require(static_cast<u32>(callee->stackBase()) == callerBase + 4u && callee->varargDistance() == 3u && cpu.readFramePc(0) == rom.textAddress + 4u * INSTRUCTION_BYTES
 		&& callee->registers.get(0) == valueInteger(5),
 		"the window lies above the supplied arguments, its lower slot points down to the callee register, which links to the word after the CALL");
 	const Value during = cpu.readFrameRegister(0, 0);

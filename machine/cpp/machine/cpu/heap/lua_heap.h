@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstddef>
-#include <optional>
 #include <span>
 
 #include "common/primitives.h"
@@ -32,7 +31,6 @@ public:
 	// A record may own two independently allocated backing blocks. They
 	// are charged together with the record after the last reservation succeeds.
 	u32 allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField, Value root0 = valueNil(), Value root1 = valueNil(),
-		Value root2 = valueNil(), std::optional<u32> recordCharge = {},
 		u32 secondBytes = 0, u32 secondField = 0);
 	// The parent already took the ordinary GC check; collect only on refusal.
 	u32 tryAllocateChildObject(u32 bytes, u32 charge);

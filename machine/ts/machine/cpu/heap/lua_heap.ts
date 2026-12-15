@@ -87,14 +87,13 @@ export class LuaHeap {
 	}
 
 	public allocateRecord(bytes: number, object: boolean, backingBytes: number, backingField: number,
-		root0: Value = valueNil(), root1: Value = valueNil(), root2: Value = valueNil(), recordCharge: number | undefined = undefined,
-		secondBytes = 0, secondField = 0): number {
-		const charged = recordCharge ?? (bytes + backingBytes + secondBytes);
-		let recovery = this.admit(charged, bytes + (object ? GC_OBJECT_PREFIX : 0) + backingBytes + secondBytes, root0, root1, root2);
+		root0: Value = valueNil(), root1: Value = valueNil(), secondBytes = 0, secondField = 0): number {
+		const charged = bytes + backingBytes + secondBytes;
+		let recovery = this.admit(charged, charged + (object ? GC_OBJECT_PREFIX : 0), root0, root1);
 		for (;;) {
 			const address = this.reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
 			if (address !== 0) return address;
-			recovery = this.cpu.gc.recoverAllocation(recovery, root0, root1, root2);
+			recovery = this.cpu.gc.recoverAllocation(recovery, root0, root1);
 		}
 	}
 

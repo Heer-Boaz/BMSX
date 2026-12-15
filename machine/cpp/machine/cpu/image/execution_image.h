@@ -43,10 +43,11 @@ constexpr u32 withDispatchOp(u32 word, u8 op) { return (word & ~0xffu) | op; }
 
 /** One published function's code, prepared once for direct dispatch (lj_bcread.c bcread_bytecode). */
 struct PreparedCode {
+	// ARM LDRD loads the dispatch address and the guest entry PC together.
+	std::unique_ptr<u32[]> words;
 	FunctionEntry entry;
 	u32 capacity;
 	const Value* constants;
-	std::unique_ptr<u32[]> words;
 
 	explicit PreparedCode(FunctionEntry entry) : entry(entry), capacity(entry.registerCapacity()), constants(nullptr) {}
 	ExecutionDomainId domain() const;

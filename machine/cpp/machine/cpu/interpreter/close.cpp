@@ -63,7 +63,7 @@ void CPU::finishUnwindMethod(u32 index, ProtectedCallKind kind, Value result) {
 void CPU::unwindLuaScopes(i32 target, Value error) {
 	Thread& thread = *m_activeThread;
 	const u32 keep = target >= 0 ? thread.protectedWord(target, ProtectedField::Caller)
-		: target == -1 ? 0u : ~target - frameLinkRegister(thread.stack.get(~target));
+		: target == -1 ? 0u : ~target - frameDeltaSlot(thread.stack.get(~target));
 	i32 index = static_cast<i32>(thread.protectedDepth()) - 1;
 	if (index >= 0 && index > target && thread.base() > keep) thread.closeUpvaluesAbove(keep);
 	for (; index >= 0 && index > target; --index) {

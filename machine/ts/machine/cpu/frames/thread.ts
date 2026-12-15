@@ -2,7 +2,7 @@ import { valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/
 import { FrameCursor, ThreadField, ThreadStatus, THREAD_CONTROL_COUNT_MASK } from './thread_record';
 export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_RECORD_KIND } from './thread_record';
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
-import { CallFrame, FRAME_LINK_SHIFT, FRAME_SLOT_TAG_MASK, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_NO_CALLER, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
+import { CallFrame, FRAME_MARK, frameFunctionTag, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_NO_CALLER, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from '../heap/gc_heap';
 import type { Blua32ExecutionImage } from '../image/execution_image';
 import { valueNil } from '../values/value';
@@ -275,13 +275,13 @@ export class Thread {
 	 * result already placed on one has no link bits. */
 	private unlinkFrameSlot(slot: number): void {
 		const slots = this.stackRegisters, linked = slots.getTag(slot);
-		if (linked >>> FRAME_LINK_SHIFT === 0) return;
-		slots.setEncoded(slot, linked & FRAME_SLOT_TAG_MASK, slots.getPayload(slot));
+		if (!(linked & FRAME_MARK)) return;
+		slots.setEncoded(slot, frameFunctionTag(slots.getPayload(slot)), slots.getPayload(slot));
 		// A variadic window: the real slot below its arguments as well.
 		const distance = frameVarargDistance(linked);
 		if (distance !== 0) {
 			const real = slots.getTag(slot - distance);
-			if (real >>> FRAME_LINK_SHIFT !== 0) slots.setEncoded(slot - distance, real & FRAME_SLOT_TAG_MASK, slots.getPayload(slot - distance));
+			if (real & FRAME_MARK) slots.setEncoded(slot - distance, frameFunctionTag(slots.getPayload(slot - distance)), slots.getPayload(slot - distance));
 		}
 	}
 

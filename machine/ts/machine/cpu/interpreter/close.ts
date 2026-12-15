@@ -6,7 +6,7 @@ import { ValueTag, valueTag, valuePayload, type Value } from '../../../spec/blua
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import {
-	FRAME_COMPLETION, FRAME_EXCEPTION, FRAME_TYPE_MASK, FRAME_TYPE_PROTECTED, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_PROTECTED, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK,
+	FRAME_COMPLETION, FRAME_EXCEPTION, FRAME_TYPE_MASK, FRAME_TYPE_PROTECTED, frameDeltaSlot, FRAME_SLOT_PROTECTED, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK,
 	PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, DISCARD_CALL_RESULT, type CallFrame,
 } from '../frames/call_state';
 import { ThreadStatus } from '../frames/thread';
@@ -76,7 +76,7 @@ export function finishUnwindMethod(cpu: CPU, index: number, kind: ProtectedCallK
 export function unwindLuaScopes(cpu: CPU, target: number, error: Value): void {
 	const thread = cpu.activeThread;
 	const keep = target >= 0 ? thread.protectedWord(target, ProtectedField.Caller)
-		: target === -1 ? 0 : ~target - ((thread.stackRegisters.getTag(~target) >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
+		: target === -1 ? 0 : ~target - frameDeltaSlot(thread.stackRegisters.getTag(~target));
 	let index = thread.protectedDepth - 1;
 	if (index >= 0 && index > target && thread.base > keep) thread.closeUpvaluesAbove(keep);
 	for (; index >= 0 && index > target; --index) {

@@ -304,11 +304,11 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, b
 		}
 		auto slots = layout.slots(memory);
 		while (next < liveTop && work < limit) {
-			// One five-byte slot costs at most two storage words and one String mark.
+			// One stack slot costs at most two storage words and one String mark.
 			const u32 stop = next + static_cast<u32>(std::min<size_t>(liveTop - next, std::max(size_t{1}, (limit - work) / 3u)));
 			const u32 words = ceilDiv4(static_cast<int>(stop * THREAD_STACK_SLOT_BYTES))
 				- ceilDiv4(static_cast<int>(next * THREAD_STACK_SLOT_BYTES));
-			while (next < stop) markValue(slots.get(next++));
+			while (next < stop) markValue(stackSlotValue(slots.get(next++)));
 			work += words + m_stringPool.takeMarkWork();
 		}
 		if (next >= liveTop) {

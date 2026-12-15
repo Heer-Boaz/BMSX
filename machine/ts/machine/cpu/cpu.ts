@@ -41,8 +41,8 @@ import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from
 import {
 	FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags,
 	FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE,
-	FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord,
-	FRAME_SLOT_TAG_MASK, FRAME_SLOT_PROTECTED, FRAME_TYPE_PROTECTED, FRAME_PROTECTED, frameVarargWord, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION,
+	FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, frameLinkIndex, frameLinkRegister, frameCallLink, FRAME_MARK, FRAME_DELTA,
+	frameFunctionTag, stackSlotTag, FRAME_SLOT_PROTECTED, FRAME_TYPE_PROTECTED, FRAME_PROTECTED, frameVarargWord, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION,
 	ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE,
 	CALL_RESULT_IMPLICIT, COROUTINE_WRAP, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame,
 } from './frames/call_state';
@@ -570,9 +570,9 @@ export class CPU implements MappedPageInvalidator {
 		for (;;) {
 			visit(--index, frame, pc);
 			if (index === 0) return;
-			const resume = frame.callerResumeIndex;
+			const link = frame.linkWord;
 			frame.toCaller();
-			pc = (this.functionCodeAddress(frame.functionTag, frame.functionWord) + resume * INSTRUCTION_BYTES) >>> 0;
+			pc = this.frameResumePc(link, frame.functionTag, frame.functionWord);
 		}
 	}
 	/** The FRAME_* kind of a frame, from the link on its real slot. */
@@ -582,7 +582,8 @@ export class CPU implements MappedPageInvalidator {
 		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
 		const at = block + slot * VALUE_SLOT_BYTES;
 		// A live frame slot reads as its function, without the link.
-		return valueFromTag(this.memory.readRamRecordWord(at + 4) & FRAME_SLOT_TAG_MASK, this.memory.readRamRecordWord(at));
+		const word = this.memory.readRamRecordWord(at);
+		return valueFromTag(stackSlotTag(this.memory.readRamRecordWord(at + 4), word), word);
 	}
 	/** A frame's function: the value in the slot below its window. */
 	public readThreadFrameFunction(address: number, index: number): Value {
@@ -597,8 +598,12 @@ export class CPU implements MappedPageInvalidator {
 	private latchesEntry(tag: number, word: number): boolean {
 		return tag === ValueTag.Closure && (this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0;
 	}
-	/** The first word of a function: a closure's latched entry, or the published ROM record of its
-	 * domain. 0 when that record is no longer published (C++ CPU::functionCodeAddress). */
+	private frameResumePc(link: number, tag: number, word: number): number {
+		if (!(link & FRAME_DELTA)) return link & ~FRAME_MARK;
+		const first = this.functionCodeAddress(tag, word);
+		return (first + frameLinkIndex(link, first) * INSTRUCTION_BYTES) >>> 0;
+	}
+	/** A latched RAM entry or the published ROM record of the function's domain. */
 	private functionCodeAddress(tag: number, word: number): number {
 		if (this.latchesEntry(tag, word)) {
 			Closure.readLatchedEntry(this.memory, word, this.positionEntry);
@@ -623,14 +628,14 @@ export class CPU implements MappedPageInvalidator {
 			readLE32(directory.records, offset + BLUA32_FUNCTION_MAX_STACK_OFFSET));
 	}
 	/** A frame's position. The running frame publishes it in its thread; a suspended frame resumes
-	 * at the link of the activation above it, a word index inside its own function (LuaJIT reads a
+	 * at the link of the activation above it (LuaJIT reads a
 	 * caller's PC from the callee's frame slot, lj_frame.h frame_pc). */
 	public readThreadFramePc(address: number, index: number): number {
 		const depth = this.readThreadFrameDepth(address);
 		if (index + 1 === depth) return this.memory.readRamRecordWord(address + ThreadField.Pc);
-		const frame = this.indexedFrame.toFrame(address, index + 1, depth), resume = frame.callerResumeIndex;
+		const frame = this.indexedFrame.toFrame(address, index + 1, depth), link = frame.linkWord;
 		frame.toCaller();
-		return (this.functionCodeAddress(frame.functionTag, frame.functionWord) + resume * INSTRUCTION_BYTES) >>> 0;
+		return this.frameResumePc(link, frame.functionTag, frame.functionWord);
 	}
 	/** A leaving frame first hands the thread's position back to its caller, from its link, before
 	 * any result is placed (LuaJIT's BC_RET loads PC from the frame slot before it copies
@@ -647,11 +652,11 @@ export class CPU implements MappedPageInvalidator {
 		// lj_frame.h).
 		const slots = thread.stackRegisters, linkIndex = frame.stackBase - 1 - frame.varargDistance, link = slots.getTag(linkIndex);
 		const detached = (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED;
-		const base = detached ? slots.getPayload(linkIndex - FRAME_SLOT_CALLER_BASE) : linkIndex - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
+		const base = detached ? slots.getPayload(linkIndex - FRAME_SLOT_CALLER_BASE) : linkIndex - frameLinkRegister(this.memory, link);
 		// A thread's first frame: nothing to hand over to.
 		if (base === 0) { thread.releaseHandover(); return null; }
-		const tag = slots.getTag(base - 1) & FRAME_SLOT_TAG_MASK, word = slots.getPayload(base - 1);
-		thread.pc = (this.functionCodeAddress(tag, word) + (link >>> FRAME_LINK_INDEX_SHIFT) * INSTRUCTION_BYTES) >>> 0;
+		const word = slots.getPayload(base - 1), tag = frameFunctionTag(word);
+		thread.pc = this.frameResumePc(link, tag, word);
 		let extent = this.functionValueRegisterCapacity(tag, word);
 		if (detached) extent = Math.max(extent, linkIndex - FRAME_DETACHED_SLOTS - base);
 		return thread.bindHandover(base, extent, this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]!);
@@ -1089,7 +1094,7 @@ export class CPU implements MappedPageInvalidator {
 			if (survivor.base === 0) thread.releaseHandover();
 			else {
 				const tag = survivor.functionTag, word = survivor.functionWord;
-				thread.pc = (this.functionCodeAddress(tag, word) + (link >>> FRAME_LINK_INDEX_SHIFT) * INSTRUCTION_BYTES) >>> 0;
+				thread.pc = this.frameResumePc(link, tag, word);
 				let extent = this.functionValueRegisterCapacity(tag, word);
 				if ((link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED) extent = Math.max(extent, survivor.end - survivor.base);
 				thread.bindHandover(survivor.base, extent, this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]!);
@@ -1271,7 +1276,8 @@ export class CPU implements MappedPageInvalidator {
 		// The link is the running frame's published resume position inside its function. Read the
 		// caller now: the new activation rebinds the running view in place.
 		const caller = thread.currentFrame, callerBase = caller === null ? 0 : caller.stackBase;
-		const resume = tail || caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
+		const pc = tail || caller === null ? 0 : caller.pc;
+		const firstPc = tail || caller === null ? 0 : (caller.code ?? this.codeForFrame(caller)).firstPc;
 		// Every activation has a frame slot directly below its window: the callee
 		// register of a CALL, or one reserved at the old top when the arguments
 		// are detached or come from another thread. A variadic activation puts a
@@ -1290,7 +1296,7 @@ export class CPU implements MappedPageInvalidator {
 		if (stackBase + capacity > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		thread.reserveFrame(stackBase + capacity, valueFromTag(tag, word));
 		if (tail) {
-			frame.replaceTailFrame(argumentBase, first, count, tag, word);
+			frame.replaceTailFrame(argumentBase, first, count, word);
 			first = argumentBase;
 		}
 		frame.executionImage = image;
@@ -1313,7 +1319,7 @@ export class CPU implements MappedPageInvalidator {
 		// slot directly below it with the distance down to that one (LuaJIT BC_IFUNCV).
 		if (shared && !tail) {
 			if (protection !== undefined) thread.stackRegisters.set(argumentBase - 1 - FRAME_SLOT_PROTECTED, protection);
-			const link = frameLinkWord(argBase - 1, resume, tag, protection === undefined ? 0 : FRAME_TYPE_PROTECTED);
+			const link = frameCallLink(pc, firstPc, argBase - 1, protection === undefined ? 0 : FRAME_TYPE_PROTECTED);
 			thread.stackRegisters.setEncoded(argumentBase - 1, link, word);
 		} else if (!shared) {
 			// A detached activation: its receiver and the MULTRES it interrupts lie below its
@@ -1323,9 +1329,9 @@ export class CPU implements MappedPageInvalidator {
 			slots.setInteger(slot - FRAME_SLOT_RECEIVER_BASE, receiverBase);
 			slots.setInteger(slot - FRAME_SLOT_RECEIVER_WORD, receiverWord & ~CALL_RESULT_IMPLICIT);
 			slots.setInteger(slot - FRAME_SLOT_ENTRY_MULTRES, thread.multres);
-			slots.setEncoded(slot, frameDetachedWord((receiverWord & CALL_RESULT_IMPLICIT) !== 0 ? kind | FRAME_IMPLICIT_RESULT : kind, resume, tag), word);
+			slots.setEncoded(slot, frameDetachedWord((receiverWord & CALL_RESULT_IMPLICIT) !== 0 ? kind | FRAME_IMPLICIT_RESULT : kind, (pc - firstPc) / INSTRUCTION_BYTES), word);
 		}
-		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, frameVarargWord(stackBase - argumentBase, tag), word);
+		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, frameVarargWord(stackBase - argumentBase), word);
 		thread.pc = codeAddress;
 		thread.enterFrame(frame);
 		if (image !== this.activeExecutionImage) this.latchActiveExecutionImage(image.executionDomainId, image);

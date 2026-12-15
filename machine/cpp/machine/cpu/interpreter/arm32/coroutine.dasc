@@ -105,8 +105,7 @@
 |// RC is the real link (below the arguments for BC_IFUNCV). A host,
 |// implicit, protected or exception boundary is not a coroutine return.
 |->co_return:
-|  bic RB, CARG4, #255
-|  cmp RB, #frame_detached
+|  cmp CARG4, #(frame_mark+frame_delta+frame_detached)
 |  bne ->done
 |  ldr RB, [RC, #-caller_base]
 |  cmp RB, #0

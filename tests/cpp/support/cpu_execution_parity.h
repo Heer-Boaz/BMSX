@@ -136,9 +136,9 @@ private:
 			// frame keeps its receiver, or a protected target its record index,
 			// in the slots below its link.
 			const Value* al = fa.linkSlot(); const Value* bl = fb.linkSlot();
-			if ((callerA.base != 0u) != (callerB.base != 0u) || (callerA.base != 0u && fa.callerResumeIndex() != fb.callerResumeIndex())) return false;
+			if ((callerA.base != 0u) != (callerB.base != 0u) || (callerA.base != 0u && valueHeader(*al) != valueHeader(*bl))) return false;
 			const u32 flags = frameLinkFlags(*al);
-			if (flags != frameLinkFlags(*bl) || ((valueHeader(*al) ^ valueHeader(*bl)) & FRAME_TYPE_MASK) != 0u) return false;
+			if (flags != frameLinkFlags(*bl)) return false;
 			if ((valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED
 				&& !value(al[-FrameControlSlot::Protected], bl[-FrameControlSlot::Protected])) return false;
 			if ((flags & (FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION | FRAME_PROTECTED)) != 0u && (valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
