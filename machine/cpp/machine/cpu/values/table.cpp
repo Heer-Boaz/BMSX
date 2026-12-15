@@ -619,10 +619,11 @@ int TableRecord::setStringKey(StringId key, const Value& value, int slot) {
 	return setHash(valueString(key), value, slot);
 }
 
-i32 TableRecord::length(const TableRecord* table) noexcept {
+i32 TableRecord::length(GcHeap& heap, u32 address) noexcept {
+	const TableRecord table(heap, address);
 	// lj_tab_len / tab_len_slow: array keys here start at 1, so the last
 	// array key is its capacity (not LuaJIT's asize-1).
-	const auto array = table->values();
+	const auto array = table.values();
 	u32 high = array.size(), low = 0;
 	if (high && isNil(array.back())) {
 		while (high - low > 1) {
@@ -631,20 +632,20 @@ i32 TableRecord::length(const TableRecord* table) noexcept {
 		}
 		return low;
 	}
-	if (!table->hashSlots()) return high;
+	if (!table.hashSlots()) return high;
 	low = high++;
-	while (!isNil(table->getInteger(high))) {
+	while (!isNil(table.getInteger(high))) {
 		low = high;
 		if (high > (INT32_MAX - 2u) / 2u) {
 			for (u32 k = 1; k < INT32_MAX; ++k)
-				if (isNil(table->getInteger(k))) return k - 1;
-			return isNil(table->getInteger(INT32_MAX)) ? INT32_MAX - 1 : INT32_MAX;
+				if (isNil(table.getInteger(k))) return k - 1;
+			return isNil(table.getInteger(INT32_MAX)) ? INT32_MAX - 1 : INT32_MAX;
 		}
 		high += high;
 	}
 	while (high - low > 1) {
 		const u32 mid = low + ((high - low) >> 1);
-		if (isNil(table->getInteger(mid))) high = mid; else low = mid;
+		if (isNil(table.getInteger(mid))) high = mid; else low = mid;
 	}
 	return low;
 }

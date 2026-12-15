@@ -75,17 +75,8 @@ inline uint32_t luaFloatMultiplyBits(uint32_t left, uint32_t right) {
 inline uint32_t luaFloatDivideBits(uint32_t left, uint32_t right) {
 	return luaFloatResultBits(f32BitsToNumber(left) / f32BitsToNumber(right));
 }
-inline uint32_t luaFloatFloorDivideBits(uint32_t left, uint32_t right) {
-	const float quotient = f32BitsToNumber(left) / f32BitsToNumber(right);
-	const float integer = std::trunc(quotient);
-	return luaFloatResultBits(integer > quotient ? integer - 1.0f : integer);
-}
-inline uint32_t luaFloatModuloBits(uint32_t left, uint32_t right) {
-	const float divisor = f32BitsToNumber(right);
-	float remainder = std::fmod(f32BitsToNumber(left), divisor);
-	if (remainder > 0.0f ? divisor < 0.0f : remainder < 0.0f && divisor > 0.0f) remainder += divisor;
-	return luaFloatResultBits(remainder);
-}
+uint32_t luaFloatFloorDivideBits(uint32_t left, uint32_t right);
+uint32_t luaFloatModuloBits(uint32_t left, uint32_t right);
 inline uint32_t luaFloatNegateBits(uint32_t bits) { return bits ^ 0x80000000u; }
 
 // Word transfers truncate finite Floats, then retain their low 32 bits. Failure

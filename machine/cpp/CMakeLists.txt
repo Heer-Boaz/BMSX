@@ -288,6 +288,7 @@ add_library(bmsx_core STATIC
 	machine/cpu/values/table.cpp
 	machine/cpu/values/value.cpp
 	machine/execution_address_space.cpp
+	spec/blua32/numeric.cpp
 	spec/blua32/pow.cpp
 	machine/devices/cartridge/card.cpp
 	machine/devices/cartridge/controller.cpp

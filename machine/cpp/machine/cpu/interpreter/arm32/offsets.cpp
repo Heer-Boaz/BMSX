@@ -5,6 +5,7 @@
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
 #include "spec/blua32/numeric.h"
+#include "spec/blua32/pow.h"
 #include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
@@ -19,6 +20,8 @@ void CPU::ScalarWindow::emitOffsets() {
 	// Dynamic and sparse keys join the corresponding hash handlers.
 	static_assert(BC_CYCLES[u8(Bc::GETI)] == BC_CYCLES[u8(Bc::GETT)]);
 	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::GETFIELD)]);
+	static_assert(BC_CYCLES[u8(Bc::SETI)] == BC_CYCLES[u8(Bc::SETT)]);
+	static_assert(BC_CYCLES[u8(Bc::SETIK)] == BC_CYCLES[u8(Bc::SETTK)]);
 	static_assert(BC_CYCLES[u8(Bc::SETT)] == BC_CYCLES[u8(Bc::SETFIELD)]);
 	static_assert(BC_CYCLES[u8(Bc::SETTK)] == BC_CYCLES[u8(Bc::SETFIELDK)]);
 	static_assert(BC_CYCLES[u8(Bc::SETTK)] == BC_CYCLES[u8(Bc::SETT)]);
@@ -74,6 +77,12 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(tag_true, static_cast<int>(ValueTag::True));
 #if (__ARM_FP & 12) == 12
 	asm volatile("|.define HAS_FPU, 1");
+#ifdef __ARM_PCS_VFP
+	asm volatile("|.define HFABI, 1");
+#endif
+	asm volatile("|.define number_pow, %c0" :: "X" (&luaPow));
+	asm volatile("|.define number_idiv, %c0" :: "X" (&luaFloatFloorDivideBits));
+	asm volatile("|.define number_mod, %c0" :: "X" (&luaFloatModuloBits));
 	EQU(float_nan, BLUA32_FLOAT_NAN);
 #endif
 	EQU(tag_float, static_cast<int>(ValueTag::Float));
@@ -160,6 +169,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define tab_len, %c0" :: "X" (&TableRecord::length));
 	asm volatile("|.define finish_index, %c0" :: "X" (&TableRecord::finishIndex));
 	asm volatile("|.define new_key, %c0" :: "X" (&TableRecord::newKey));
 }

@@ -1,24 +1,3 @@
-|// BC_TGETS / BC_TSETS. Table record in RC, RAM in RB. Never
-|// modify BASE (including SELF's receiver) on a path to the runtime.
-|.macro table_base, store
-|.if store
-|  lsl RC, RA, #3
-|.else
-|  lsr RC, INS, #24
-|  lsl RC, RC, #3
-|.endif
-|  ldrd CARG1, [BASE, RC]
-|  ldr RB, [LREG, #run_ram]
-|  cmp CARG2, #tag_table
-|.if store
-|  bne ->done
-|.else
-|  bne ->read_rom
-|.endif
-|  ubfx CARG1, CARG1, #2, #19
-|  add RC, RB, CARG1, lsl #2
-|.endmacro
-|
 |.macro string_chain, index, miss
 |1:
 |  add CARG1, index, index, lsl #1
@@ -56,96 +35,125 @@
 |  string_chain index, miss
 |.endmacro
 |
-|// Find the complete string key, following signed node indices.
-|// CARG1 = address of the Value, identical for array slots and nodes.
-|// Reads can consume the index. Stores keep it in RA for
-|// __newindex, a barrier or a key mutation at the runtime boundary.
-|.macro field, name, store, miss, index
-|  table_base store
-|  ldr CARG3, [PROTO, #code_k]
-|.if store
-|  lsr CARG2, INS, #24
-|.else
-|  ubfx CARG2, INS, #16, #7
-|.endif
-|  ldr CARG2, [CARG3, CARG2, lsl #3]
-|->name.._key:
-|  string_node index, miss, RC
-|.endmacro
-|
-|// BC_TGETV / BC_TSETV. BLua indexes its array from one.
-|.macro array, name, store, immediate
-|  table_base store
-|.if store
-|  lsr CARG2, INS, #24
-|.else
-|  ubfx CARG2, INS, #16, #7
-|.endif
-|.if immediate == 0
-|  lsl CARG2, CARG2, #3
-|  ldrd CARG3, [BASE, CARG2]
-|// BC_TGETV -> BC_TGETS_Z (and the corresponding store).
-|  mov CARG2, CARG3
-|  cmp CARG4, #tag_string
-|.if "name" == "GETT"
-|  beq ->GETFIELD_key
-|.endif
-|.if "name" == "SETT"
-|  beq ->SETFIELD_key
-|.endif
-|.if "name" == "SETTK"
-|  beq ->SETFIELDK_key
-|.endif
+|// vm_arm.dasc BC_TGETV / BC_TGETB. BLua array slots start at one.
+|// Get the table and the key in separate register pairs before testing tags.
+|=>BC_GETT:
+|  decode_RB8 RB, INS
+|   decode_RC8 RC, INS
+|  ldrd CARG12, [BASE, RB]
+|   ldrd CARG34, [BASE, RC]
+|    ldr RB, [LREG, #run_ram]
+|  checktab CARG2, ->read_rom
+|  ubfx CARG1, CARG1, #2, #19
+|   cmp CARG4, #tag_string
+|  add CARG1, RB, CARG1, lsl #2
+|   moveq RC, CARG3
+|   beq ->BC_TGETS_Z
+|  mov RC, CARG1
+|   mov CARG2, CARG3
 |  cmp CARG4, #tag_int
 |  bne ->ram_key
-|.endif
-|->name.._integer:
+|  b ->GETT_integer
+|
+|=>BC_GETI:
+|  decode_RB8 RB, INS
+|   and RC, RC, #255
+|  ldrd CARG12, [BASE, RB]
+|   ldr RB, [LREG, #run_ram]
+|  checktab CARG2, ->read_rom
+|  ubfx CARG1, CARG1, #2, #19
+|   mov CARG2, RC
+|  add RC, RB, CARG1, lsl #2
+|->GETT_integer:
 |  ldr CARG3, [RC, #tab_array]
-|  ldr CARG4, [RC, #tab_values]
+|   ldr CARG4, [RC, #tab_values]
 |  sub CARG2, CARG2, #1
 |  cmp CARG2, CARG3
+|   ubfx CARG4, CARG4, #2, #19
 |  bhs ->ram_sparse
-|  ubfx CARG4, CARG4, #2, #19
-|  add RB, RB, CARG4, lsl #2
-|  add CARG1, RB, CARG2, lsl #3
-|.endmacro
-|
-|.macro read_slot, name, hash, self, immediate
-|=>BC_..name:
-|.if hash
-|  field name, 0, >3, CARG1
-|  ldrd CARG3, [CARG1]
-|  uxtb CARG4, CARG4
-|  b >4
-|3:
-|  mov CARG3, #0
-|  mov CARG4, #0
-|.else
-|  array name, 0, immediate
-|  ldrd CARG3, [CARG1]
-|.endif
-|4:
-|  tst CARG4, #255
-|  bne ->name.._place
+|   add CARG4, RB, CARG4, lsl #2
+|  lsl CARG2, CARG2, #3
+|  ldrd CARG34, [CARG4, CARG2]
+|  cmp CARG4, #0
+|  beq >5
+|->GETT_place:
+|  ins_next1 cost_GETT
+|   lsl RA, RA, #3
+|  ins_next2
+|   strd CARG34, [BASE, RA]
+|  ins_next3
+|5:
 |  check_method RC, CARG1, mm_index, ->vmeta_tget
+|  b ->GETT_place
+|
+|// BC_TGETS. INS is the current node, RB the table and RC the string.
+|// Links are signed indices, not pointers: keep node[0] in CARG3 until
+|// the key matches. Only SELF and the metamethod path need INS again.
+|.macro tgets, name, self
+|=>BC_..name:
+|  decode_RB8 RB, INS
+|   and RC, RC, #255
+|  ldrd CARG12, [BASE, RB]
+|   ldr CARG3, [PROTO, #code_k]
+|    ldr RB, [LREG, #run_ram]
+|  checktab CARG2, ->read_rom
+|  ubfx CARG1, CARG1, #2, #19
+|   ldr RC, [CARG3, RC, lsl #3]
+|  add CARG1, RB, CARG1, lsl #2
+|.if self == 0
+|->BC_TGETS_Z:
+|.endif
+|  ldr CARG4, [CARG1, #tab_hash]
+|   ldr CARG3, [CARG1, #tab_nodes]
+|  subs CARG4, CARG4, #1
+|   ubfx CARG3, CARG3, #2, #19
+|   add CARG3, RB, CARG3, lsl #2
+|    mov RB, CARG1
+|  blo >5
+|  and CARG4, CARG4, RC, lsr #string_shift
+|1:
+|  add CARG4, CARG4, CARG4, lsl #1
+|  add INS, CARG3, CARG4, lsl #3
+|  ldrd CARG12, [INS, #node_key]
+|   ldr CARG4, [INS, #node_next]
+|  cmp CARG2, #tag_string
+|  cmpeq CARG1, RC
+|  bne >4
+|  ldrd CARG34, [INS]
+|  ands CARG4, CARG4, #255
+|  beq >5
 |->name.._place:
-|  add RA, BASE, RA, lsl #3
 |.if self
-|  lsr RC, INS, #24
-|  lsl RC, RC, #3
-|  ldrd CARG1, [BASE, RC]
-|  strd CARG1, [RA, #8]
+|  ldrb RB, [PC, #-1]
+|  add RA, BASE, RA, lsl #3
+|  lsl RB, RB, #3
+|  ldrd CARG12, [BASE, RB]
+|  strd CARG12, [RA, #8]
+|.else
+|  lsl RA, RA, #3
 |.endif
 |  ins_next1 cost_..name
 |  ins_next2
-|  strd CARG3, [RA]
+|.if self
+|   strd CARG34, [RA]
+|.else
+|   strd CARG34, [BASE, RA]
+|.endif
 |  ins_next3
+|4:
+|  cmp CARG4, #0
+|  bge <1
+|5:
+|  check_method RB, CARG1, mm_index, ->vmeta_tgets
+|  mov CARG3, #0
+|  mov CARG4, #0
+|  b ->name.._place
 |.endmacro
-|  read_slot GETFIELD, 1, 0, 0
-|  read_slot SELF, 1, 1, 0
-|  read_slot GETT, 0, 0, 0
-|  read_slot GETI, 0, 0, 1
+|  tgets GETFIELD, 0
+|  tgets SELF, 1
 |
+|->vmeta_tgets:
+|  ldr INS, [PC, #-4]
 |// vm_arm.dasc vmeta_tget{v,s,b}. BASE, PC and RA are callee-saved;
 |// keep INS in RC across the call. finishIndex neither allocates
 |// nor enters guest code. Only a call or fault publishes the frame.
@@ -218,7 +226,7 @@
 |  uxtb RB, INS
 |  cmp RB, #op_call
 |  beq ->raw_pair
-|  b ->GETI_place
+|  b ->GETT_place
 |->rom_field:
 |  rom_string_node CARG1, >3
 |  ldrd CARG3, [CARG1]
@@ -238,50 +246,94 @@
 |  mov CARG2, CARG4
 |  b ->raw_result
 |
-|// BC_TSETS: keep the node address even when the value is nil.
-|.macro write_slot, name, hash, constant, immediate
-|=>BC_..name:
-|.if hash
-|  field name, 1, ->new_string, RA
-|->name.._value:
-|.else
-|  array name, 1, immediate
-|.endif
-|  ubfx CARG2, INS, #16, #7
-|.if constant
-|  ldr RB, [PROTO, #code_k]
-|.else
-|  mov RB, BASE
-|.endif
-|  lsl CARG2, CARG2, #3
-|  ldrd CARG3, [RB, CARG2]
+|// BC_TSETV / BC_TSETB / BC_TSETS. With a variable key use the
+|// same entry points as a literal key. Keep the node index in RA:
+|// the runtime consumes it for __newindex and watched writes.
+|.macro tset, variable, immediate, field, constant
+|=>BC_..variable:
+|  lsl RB, RA, #3
+|   decode_RB8 RC, INS
+|  ldrd CARG12, [BASE, RB]
+|   ldrd CARG34, [BASE, RC]
+|    ldr RB, [LREG, #run_ram]
+|  checktab CARG2, ->done
+|  ubfx CARG1, CARG1, #2, #19
+|   mov CARG2, CARG3
+|  add RC, RB, CARG1, lsl #2
+|   cmp CARG4, #tag_string
+|   beq ->field.._key
+|  cmp CARG4, #tag_int
+|  bne ->ram_key
+|  b ->variable.._integer
+|
+|=>BC_..immediate:
+|  lsl RB, RA, #3
+|  ldrd CARG12, [BASE, RB]
+|   ldr RB, [LREG, #run_ram]
+|  checktab CARG2, ->done
+|  ubfx CARG1, CARG1, #2, #19
+|   lsr CARG2, INS, #24
+|  add RC, RB, CARG1, lsl #2
+|->variable.._integer:
+|  ldr CARG3, [RC, #tab_array]
+|   ldr CARG4, [RC, #tab_values]
+|  sub CARG2, CARG2, #1
+|  cmp CARG2, CARG3
+|   ubfx CARG4, CARG4, #2, #19
+|  bhs ->ram_sparse
+|  add CARG4, RB, CARG4, lsl #2
+|  add CARG1, CARG4, CARG2, lsl #3
 |  ldrb CARG2, [CARG1, #4]
 |  cmp CARG2, #0
-|.if hash
-|  beq ->revive_field
-|  cmp CARG4, #0
-|  beq ->remove_field
-|.else
-|  bne >3
-|  check_method RC, CARG2, mm_newindex, ->done
+|  beq >5
 |3:
-|.endif
+|  tset_value constant
+|4:
 |  cmp CARG4, #tag_float
-|  bls >4
+|  bls >6
 |  ldrb CARG2, [RC, #gc_color]
 |  cmp CARG2, #gc_black
 |  beq ->black_table
-|4:
-|  strd CARG3, [CARG1]
+|6:
+|  strd CARG34, [CARG1]
 |  private_write
-|  ins_next cost_..name
+|  ins_next cost_..variable
+|5:
+|  check_method RC, CARG2, mm_newindex, ->done
+|  b <3
+|
+|=>BC_..field:
+|  lsl RB, RA, #3
+|   ldr CARG3, [PROTO, #code_k]
+|  ldrd CARG12, [BASE, RB]
+|   lsr RC, INS, #24
+|    ldr RB, [LREG, #run_ram]
+|  checktab CARG2, ->done
+|  ubfx CARG1, CARG1, #2, #19
+|   ldr CARG2, [CARG3, RC, lsl #3]
+|  add RC, RB, CARG1, lsl #2
+|->field.._key:
+|  string_node RA, ->new_string, RC
+|->field.._value:
+|  tset_value constant
+|  ldrb CARG2, [CARG1, #4]
+|  cmp CARG2, #0
+|  beq ->revive_field
+|  cmp CARG4, #0
+|  beq ->remove_field
+|  b <4
 |.endmacro
-|  write_slot SETFIELD, 1, 0, 0
-|  write_slot SETFIELDK, 1, 1, 0
-|  write_slot SETT, 0, 0, 0
-|  write_slot SETTK, 0, 1, 0
-|  write_slot SETI, 0, 0, 1
-|  write_slot SETIK, 0, 1, 1
+|.macro tset_value, constant
+|  decode_RC8 CARG2, INS
+|.if constant
+|  ldr RB, [PROTO, #code_k]
+|  ldrd CARG34, [RB, CARG2]
+|.else
+|  ldrd CARG34, [BASE, CARG2]
+|.endif
+|.endmacro
+|  tset SETT, SETI, SETFIELD, 0
+|  tset SETTK, SETIK, SETFIELDK, 1
 |
 |// vm_arm.dasc BC_TSETS labels 5/6. A true miss has no node
 |// to revive. Only an absent __newindex permits insertion.

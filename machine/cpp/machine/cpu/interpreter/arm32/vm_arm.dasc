@@ -70,6 +70,16 @@
 |.macro decode_RD, dst, ins; lsr dst, ins, #16; .endmacro
 |.macro decode_OP, dst, ins; and dst, ins, #255; .endmacro
 |
+|.macro decode_RB8, dst, ins
+|  lsr dst, ins, #24
+|  lsl dst, dst, #3
+|.endmacro
+|.macro decode_RC8, dst, ins
+|  ubfx dst, ins, #16, #7
+|  lsl dst, dst, #3
+|.endmacro
+|.macro checktab, reg, target; cmp reg, #tag_table; bne target; .endmacro
+|
 |.macro ins_next1, cost
 |  subs BUDGET, BUDGET, #cost
 |  ldrbgt OP, [PC]

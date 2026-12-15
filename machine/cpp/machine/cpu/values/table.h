@@ -135,7 +135,7 @@ public:
 	static void finishIndex(GcHeap& heap, const Value& initial, const Value& key, TableLookupResult& result) noexcept;
 	void resolveAssignment(Value key, TableLookupResult& result, i32 ownSlot = TABLE_HASH_UNPROBED) const;
 	// Find a sequence border on read (lj_tab_len); stores do not maintain a length.
-	static i32 length(const TableRecord* table) noexcept;
+	static i32 length(GcHeap& heap, u32 address) noexcept;
 	void clear();
 	// Physical array positions followed by hash nodes, including vacant/dead slots.
 	size_t storedSlotCount() const { return arrayCapacity() + hashSlots(); }
