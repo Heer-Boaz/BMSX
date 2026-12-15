@@ -20,6 +20,9 @@ local track<const> = function(turnover, support, cover, start, restart, final_x)
 		if tick == turnover then ball.flags = 1 end
 		match.tick = tick
 		local x<const>, y<const> = player.x, player.y
+		if cover and tick==turnover then
+			assert(x<0,'away cover must screen the negative-X goal')
+		end
 		player:update(match, match.field_clock + tick)
 		if player.x ~= x or player.y ~= y then
 			if first < 0 then first = tick end
@@ -27,7 +30,7 @@ local track<const> = function(turnover, support, cover, start, restart, final_x)
 		end
 	end
 	assert(first == start and resume == restart)
-	assert(player.x == final_x and player.y == 0xe80)
+	if not cover then assert(player.x == final_x and player.y == 0xe80) end
 end
 
 -- Let the first defender close on a stationary ball carrier. Both
@@ -53,11 +56,79 @@ local close_down<const> = function(random_word)
 	error('defender ran past the carrier')
 end
 
+-- Same ball and defenders. The opposing tally shortens the reaction
+-- delay; scoring yourself must not. The board saturates at eight.
+local first_step<const> = function(match,defender,against,scored)
+	match.score.goals[0],match.score.goals[1]=against,scored
+	defender.x,defender.y,defender.screen_x=0,0xe80,0
+	match.ranks[1][1]=defender
+	match.ball.x,match.ball.y,match.ball.flags=0x800<<16,0xe80<<16,0
+	defender.distance,defender.bearing=0x800,0
+	for tick=0,30 do
+		match.tick=tick
+		defender:update(match,match.field_clock+tick)
+		if defender.x>0 then return tick end
+	end
+	error('no pursuit')
+end
+
+-- The defender starts between the eventual landing spot and his goal.
+-- Early on he cuts the lane; in round six he contests the ball itself.
+local receive_pass<const> = function(round)
+	local match<const> = field(cup.new(19,0,0),6,round,3,0)
+	match.flow:transition_to('/open_play')
+	local player<const>,ball<const> = match.players[12],match.ball
+	player.x,player.y,player.screen_x=-384,0xe80,0
+	match.ranks[1][1]=player
+	ball.x,ball.y,ball.flags=0x1000<<16,0xe80<<16,0x2000
+	ball.land_x,ball.land_y,ball.land_ticks=0,0xe80,60
+	for tick=0,22 do
+		match.tick=tick
+		player:update(match,match.field_clock+tick)
+	end
+	return player.x
+end
+
 return { kind = 'unit', tests = {
+	score_pressure = function()
+		local match<const> = field(cup.new(19,0,0),6,1,3,0)
+		match.flow:transition_to('/open_play')
+		local team<const> = match.players
+		local start<const> = first_step(match,team[12],0,0)
+		assert(first_step(match,team[13],0,3)==start and first_step(match,team[14],3,3)==start-3)
+		assert(first_step(match,team[15],8,3)==start-8 and first_step(match,team[16],9,3)==start-8)
+	end,
+	-- Leave one runner closer but on the wrong side of the passing lane.
+	-- The next defender is goal-side and must join the chase, even at rank 3.
+	backup_defender = function()
+		local match<const> = field(cup.new(19,0,0),6,2,3,0)
+		match.flow:transition_to('/open_play')
+		-- World 2.2O with round=2, level=3 and 9-3: both defenders
+		-- wait at A40 and start running together at A4B.
+		match.score.goals[0],match.score.goals[1]=9,3
+		local first<const>,cover<const> = match.players[12],match.players[14]
+		for i=12,21 do
+			local player<const> = match.players[i]
+			player.x,player.y,player.screen_x=-0x1500,0xe80,0
+		end
+		first.x,match.players[13].x,cover.x=400,500,-600
+		match.ball.x,match.ball.y,match.ball.flags=0,0xe80<<16,0
+		rank(match,match.ranks,0,0xe80,true)
+		for tick=0,11 do
+			match.tick=tick
+			first:update(match,match.field_clock+tick)
+			cover:update(match,match.field_clock+tick)
+			if tick<11 then assert(first.x==400 and cover.x== -600) end
+		end
+		assert(first.x<400 and cover.x> -600,'two defenders close from opposite sides')
+	end,
+	pass_interception = function()
+		assert(receive_pass(3)< -384 and receive_pass(6)> -384)
+	end,
 	close_challenge = function() close_down(31) end,
 	close_grapple = function() close_down(0) end,
 	wait_turnover = function() track(3, false, false, 23, 23, 957) end,
 	press_turnover = function() track(28, false, false, 23, 40, 604) end,
 	support_turnover = function() track(3, true, false, 0, 15, 1273) end,
-	cover_turnover = function() track(21, true, true, 16, 21, 1155) end,
+	cover_turnover = function() track(21, true, true, 16, 21) end,
 } }

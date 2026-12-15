@@ -30,7 +30,7 @@ local shot<const> = function(match, striker, tick, heading, first_touch_bonus)
 	local incoming<const> = striker.target
 	local turn<const> = (incoming - heading) & 65535
 	striker.facing, striker.target = incoming, heading
-	if striker.held_ticks == 0 and (tick & 7) <= first_touch_bonus + match.skill + match.round then
+	if striker.held_ticks == 0 and (tick & 7) <= first_touch_bonus + striker.conceded + match.round then
 		local history<const> = match.history & 3
 		aerial.begin(match, striker, tick, incoming, (history == 0 or history == 3) and (match.ball.z >> 16) >= 24)
 	elseif ((turn & 0xff00) | ((turn + 32) & 255)) > 64 then
@@ -50,7 +50,7 @@ local pass<const> = function(match, striker, tick, heading, reach)
 	striker.pass_reach = math.min(reach, 0x1500)
 	local turn<const> = (incoming - heading + 32) & 255
 	local bonus<const> = math.abs(match.ball.x // 65536) > 0x1000 and 3 or 0
-	if reach >= 0x1000 and (tick & 15) + 1 < match.round + match.skill + bonus then
+	if reach >= 0x1000 and (tick & 15) + 1 < match.round + striker.conceded + bonus then
 		if striker.held_ticks == 0 then
 			aerial.begin(match, striker, tick, incoming, match.ball.speed >= 16 and (match.ball.z >> 16) >= 16)
 		elseif turn > 64 then
@@ -77,12 +77,12 @@ local decide<const> = function(match, striker, tick)
 	if depth + (match.rng & 255) < 0x1200 then
 		if striker.held_ticks == 0 or not receiver or receiver.role == striker.last_receiver then return false end
 		local opponent<const> = match.ranks[1 - striker.side][1]
-		local pressure_range = math.min(0x430, 0x70 + 8 * ((tick & 7) + match.difficulty + 4 * (2 * match.round + match.skill)))
+		local pressure_range = math.min(0x430, 0x70 + 8 * ((tick & 7) + match.difficulty + 4 * (2 * match.round + striker.conceded)))
 		if opponent and ((opponent.bearing - striker.target + 64) & 255) > 128 then pressure_range = math.min(0x280, pressure_range) end
 		if not opponent or opponent.duel.current_id == 'victim' or opponent.distance > pressure_range then
 			if striker.role <= 3 then return false end
 			local dx<const>, dy<const> = striker.aim_x - match.ball.x // 65536, striker.aim_y - match.ball.y // 65536
-			if dx * dx + dy * dy <= 0x640000 and receiver.distance > 0xa00 + 8 * (match.difficulty + match.round + match.skill) then return false end
+			if dx * dx + dy * dy <= 0x640000 and receiver.distance > 0xa00 + 8 * (match.difficulty + match.round + striker.conceded) then return false end
 		end
 	else
 		local keeper<const> = match.teams[1 - striker.side].goalkeeper
@@ -143,14 +143,14 @@ local start_carry<const> = function(match, player, tick)
 	local receiver<const> = player.receiver
 	local heading = (receiver and receiver.distance <= 0xe00 and player.role > 3) and (receiver.bearing + 16) & 0xe0 or (player.side == 0 and 0 or 128)
 	local opponent<const> = match.ranks[1 - player.side][1]
-	if opponent and opponent.duel.current_id ~= 'victim' and opponent.distance <= 0x600 + 8 * (match.difficulty + match.skill) then
+	if opponent and opponent.duel.current_id ~= 'victim' and opponent.distance <= 0x600 + 8 * (match.difficulty + player.conceded) then
 		local sector<const> = (((opponent.bearing + 16) & 0xe0) - heading) & 255
 		local steer = s16(evade[(sector >> 2) + 4])
 		if steer < 0 then steer = (match.rng & 1) ~= 0 and 64 or 192 end
 		heading = (heading + steer) & 255
 	end
 	player.target = attack_heading(player, (heading + 128) & 255)
-	player.run_left = math.max(5, 19 - ((((tick & 7) + match.difficulty) // 2 + match.skill + match.round) // 2))
+	player.run_left = math.max(5, 19 - ((((tick & 7) + match.difficulty) // 2 + player.conceded + match.round) // 2))
 	return '/carry'
 end
 

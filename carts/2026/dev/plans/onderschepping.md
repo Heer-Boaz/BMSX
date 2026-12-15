@@ -121,3 +121,12 @@ en rondes en de oorspronkelijke coach-/finalescènes blijven open.
 Voor echte audio blijven de originele commando’s `19/1a` (pass/schot)
 en nu ook `18/3a` (sliding/overname) concreet te volgen ingangen;
 er is nog geen spelgeluid of muziek geport.
+
+## Verdediging na tegendoelpunten en in latere rondes
+
+- `2e352..2e36a`: per veldspeler geldt het aantal goals van de andere ploeg, maximaal acht. Het verschil in score is niet bepalend. `actors/footballer/off_ball_ai.lua` levert die waarde aan de beslissingen in `positioning.lua` en `attack_ai.lua`.
+- `2fc56/2fc9a/2ee44`: bij samenspel beide menselijke spelers overslaan bij het kiezen van de eerste vrije helper. De speler die het doel afschermt gebruikt de eigen speelhelft.
+- `2fcbe..2fd42/2ef68`: vanaf ronde twee kiest `game/relations.lua` uit rang 2–4 de eerste geschikte tweede verdediger. Zijn gepubliceerde richting naar de bal moet 80..176 richtingsstappen verschillen van de actuele richting van de bal naar het eigen doel. Vanaf ronde drie heeft de dekking door rol 9 voorrang.
+- `2e558/2e5ae`: vanaf ronde twee loopt de achtervolger een snelle bal tegemoet via de bestaande interceptietabel. `2fec2/2ff4c`: vanaf ronde drie dekt de eerste verdediger de doellijnkant van het landingspunt; vanaf ronde zes gaat hij er rechtstreeks naartoe en kan de tweede verdediger de lijn afschermen.
+
+Controle: World 2.2O in MAME, koude start met de invoer van `dev/tools/capture_discipline.lua` (grip). Eenmalig bij de eerste passage van `2e352` de ronde op 2 gezet (40f55c) en de stand op 9–3 (410e68/410e70). Geen invoer uit de BMSX-test. Bij veldklok A40 gaf `2e36e` voor 40f668 en 410068 respectievelijk 3 en 8. Op A40 bereikte 410168 de tweede route bij `2fd26`; beide Franse spelers kregen teller A op `2fe14` en begonnen op A4B bij `2fe6a`. Op A5B kreeg de derde in de rangorde (410568) de tweede route. De gasttest `tests/positioning_assert.lua` toetst dezelfde wachttijd met de derde speler aan de doelkant, plus het wisselen van passdekking in ronde zes. Dit is geen doorlopende replayvergelijking.

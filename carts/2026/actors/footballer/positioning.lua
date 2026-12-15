@@ -14,6 +14,63 @@ local stand<const> = function(self)
 	if self.distance <= 0x400 then self:set_ready_stance() end
 end
 
+-- 2e672 / 2e7d2: positioning runs and ball pursuit are different tasks.
+local position<const> = function(match, player, x, y, stop)
+	local heading<const>, distance<const> = geo.polar(x - player.x, y - player.y)
+	if distance <= stop then stand(player); return end
+	player.boost = player.boost + (math.min(distance, 640) - 640) // 64
+	if ((heading - player.target + 3) & 255) > 6 then player.target = heading end
+	player.x, player.y = player:step_for_ai()
+	scan(match, player, player.x, player.y)
+	local turn<const> = (player.target - player.facing) & 255
+	if turn < 128 and player.turn_sign < 0 then
+		player.turn_sign = 1
+		if turn <= 64 then player.facing = player.last_face end
+	elseif turn >= 128 and player.turn_sign >= 0 then
+		player.turn_sign = -1
+		if turn >= 192 then player.facing = player.last_face end
+	end
+	player.last_face = player.facing
+	player.moving = true
+end
+
+-- 2FF1A screens the pass on the goal side of the projected landing.
+-- 2FFA4 instead challenges directly for the landing spot.
+local intercept_landing<const> = function(self,direct)
+	local match<const> = self.scene.members.match
+	local ball<const> = match.ball
+	local x<const> = math.max(-0x1980,math.min(0x1980,ball.land_x))
+	local y<const> = math.max(0x180,math.min(0x1880,ball.land_y))
+	self.aim_x,self.aim_y,self.pursuing=x,y,true
+	if direct then
+		position(match,self,x,y,32)
+	else
+		local heading<const> = geo.polar((self.side==0 and 0x1a00 or -0x1a00)-x,0xe80-y)
+		local dx<const>,dy<const> = geo.vector(heading,768)
+		position(match,self,x+dx//65536,y+dy//65536,64)
+	end
+end
+
+local watch_pass<const> = function(direct)
+	return {
+		entering_state=function(self)
+			local match<const> = self.scene.members.match
+			local offscreen<const> = self.screen_x < -240 or self.screen_x >= 240
+			self.run_left=math.max(6,(direct and 23 or 20)-(match.difficulty>>2)-self.conceded-match.round
+				+(offscreen and 4 or 0)+(math.abs(self.x)>=0x1000 and (direct and 2 or 1) or 0))
+			stand(self)
+		end,
+		update=function(self)
+			if self.run_left==0 then
+				if not self.defending then return '/recover' end
+				return direct and '/landing' or '/lane'
+			end
+			self.run_left=self.run_left-1
+			stand(self)
+		end,
+	}
+end
+
 -- Receiving the ball changes how the next stride is resolved, even
 -- before the player is free to choose a new run.
 local stride<const> = function(self)
@@ -38,7 +95,7 @@ local screen_goal<const> = function(self)
 	local ball<const> = match.ball
 	local bx<const>, by<const> = ball.x // 65536, ball.y // 65536
 	local heading<const>, distance<const> = geo.polar(
-		bx + (0x1900 - bx) // 2 - self.x, by + (0xe80 - by) // 2 - self.y)
+		bx + ((self.side==0 and 0x1900 or -0x1900) - bx) // 2 - self.x, by + (0xe80 - by) // 2 - self.y)
 	if distance <= 64 then return '/shape' end
 	self.target = heading
 	local x<const>, y<const> = self:step_for_ai()
@@ -57,18 +114,26 @@ local screen_goal<const> = function(self)
 	end
 end
 
-local press<const> = function(self)
-	local match<const> = self.scene.members.match
+-- 2E558 chases the ball; 2E5AE leads it using the World intercept table.
+local pursuit_heading<const> = function(self,match,lead)
 	local ball<const>, owner<const> = match.ball, match.owner
 	local speed = ball.speed
 	if ball.flags & flags.held ~= 0 and (not owner.control or owner.command & 15 ~= 15) then
 		speed = owner.walk + owner.boost
 	end
-	self.target = speed > 16 and (self.bearing + 16) & 0xe0 or self.bearing
+	if speed<=16 then return self.bearing end
+	if not lead then return (self.bearing+16)&0xe0 end
+	local sector<const> = ((self.bearing-ball.heading+8)&0xf0)>>4
+	return (ball.heading+intercept[sector])&0xe0
+end
+
+local press<const> = function(self)
+	local match<const> = self.scene.members.match
+	self.target=pursuit_heading(self,match,match.round>1)
 	self.pursuing = true
 	local phase<const> = (match.field_clock + match.tick) & 7
 	self.run_left = math.max(4, 22 + (match.round <= 1 and 3 or 0)
-		- ((phase + match.difficulty) >> 2) - match.skill - match.round)
+		- ((phase + match.difficulty) >> 2) - self.conceded - match.round)
 	stride(self)
 end
 
@@ -76,15 +141,8 @@ end
 -- committing to the CPU opponent's delayed tackle.
 local intercept_pass<const> = function(self)
 	local match<const> = self.scene.members.match
-	local ball<const> = match.ball
-	local speed<const> = ball.flags & flags.held ~= 0 and match.owner.walk + match.owner.boost or ball.speed
-	if speed <= 16 then
-		self.target = self.bearing
-	else
-		local sector<const> = ((self.bearing - ball.heading + 8) & 0xf0) >> 4
-		self.target = (ball.heading + intercept[sector]) & 0xe0
-	end
-	self.run_left = 7 - (match.skill >> 1)
+	self.target=pursuit_heading(self,match,true)
+	self.run_left = 7 - (self.conceded >> 1)
 	stride(self)
 end
 
@@ -103,12 +161,22 @@ local register<const> = function()
 		on = { interrupted = '/shape', leave_position = '/shape' },
 		states = {
 			shape = {},
+			lane = {
+				entering_state=function(self) intercept_landing(self,false) end,
+				update=function() return '/shape' end,
+			},
+			landing = {
+				entering_state=function(self) intercept_landing(self,true) end,
+				update=function() return '/shape' end,
+			},
+			watch_lane = watch_pass(false),
+			watch_landing = watch_pass(true),
 			watch = {
 				entering_state = function(self)
 					local match<const> = self.scene.members.match
 					local offscreen<const> = self.screen_x < -240 or self.screen_x >= 240
 					self.run_left = math.max(5, 20 + (match.round <= 1 and 3 or 0)
-						- (match.difficulty >> 2) - match.skill - match.round
+						- (match.difficulty >> 2) - self.conceded - match.round
 						+ (offscreen and 8 or 0) + (math.abs(self.x) >= 0x1200 and 1 or 0))
 					stand(self)
 				end,
@@ -175,4 +243,4 @@ local register<const> = function()
 	})
 end
 
-return { register = register, stand = stand }
+return { register = register, stand = stand, position = position, intercept_landing = intercept_landing }

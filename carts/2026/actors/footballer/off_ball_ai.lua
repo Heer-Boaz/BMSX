@@ -1,31 +1,12 @@
 local ball_flags<const> = require('rules/ball_flags')
 local geo<const> = require('game/geometry')
-local scan<const> = require('game/relations').scan
+local relations<const> = require('game/relations')
 local combat<const> = require('actors/footballer/duels')
 local attack<const> = require('actors/footballer/attack_ai')
 local choose_lane<const> = require('game/formation').choose
 
-local stand<const> = require('actors/footballer/positioning').stand
-
--- 2e672 / 2e7d2: positioning runs and ball pursuit are different tasks.
-local position<const> = function(match, player, x, y, stop)
-	local heading<const>, distance<const> = geo.polar(x - player.x, y - player.y)
-	if distance <= stop then stand(player); return end
-	player.boost = player.boost + (math.min(distance, 640) - 640) // 64
-	if ((heading - player.target + 3) & 255) > 6 then player.target = heading end
-	player.x, player.y = player:step_for_ai()
-	scan(match, player, player.x, player.y)
-	local turn<const> = (player.target - player.facing) & 255
-	if turn < 128 and player.turn_sign < 0 then
-		player.turn_sign = 1
-		if turn <= 64 then player.facing = player.last_face end
-	elseif turn >= 128 and player.turn_sign >= 0 then
-		player.turn_sign = -1
-		if turn >= 192 then player.facing = player.last_face end
-	end
-	player.last_face = player.facing
-	player.moving = true
-end
+local movement<const> = require('actors/footballer/positioning')
+local stand<const>,position<const> = movement.stand,movement.position
 
 -- 2f07e..2f340. A draw occurs on entry, including when a lane is
 -- unchanged. The jittered destination, not an entire formation, persists.
@@ -37,8 +18,13 @@ local formation<const> = function(match, player)
 	position(match, player, player.aim_x, player.aim_y, 32)
 end
 
--- 2fc2e: on a human side, only the second defender can back up a
--- controlled teammate. A player just switched out waits in place.
+-- 2FC9A/2FCDA use the signed team axis, then an unsigned word test.
+local screen_goal<const> = function(player,ball)
+	local x<const> = ball.x//65536
+	return ((player.side==0 and x or -x)&65535)>=0xa00
+end
+
+-- 2FC56 skips both joysticks before selecting the first CPU teammate.
 local support<const> = function(match, player)
 	if player.switch_wait > 0 then
 		player.switch_wait = player.switch_wait - 1
@@ -49,12 +35,18 @@ local support<const> = function(match, player)
 	local first<const> = order[1]
 	if not first.control then
 		if first == player or order[2] == player then return '/intercept' end
-	elseif (first.duel.current_id == 'victim' or first.distance > 0x380) and order[2] == player then
-		if player.distance > 0x3c0 then return '/intercept' end
-		stand(player)
-		return
+	elseif first.duel.current_id == 'victim' or first.distance > 0x380 then
+		for i=2,#order do
+			local candidate<const> = order[i]
+			if not candidate.control then
+				if candidate~=player then break end
+				if player.distance > 0x3c0 then return '/intercept' end
+				stand(player)
+				return
+			end
+		end
 	end
-	if player.role == 9 and ((match.ball.x // 65536) & 65535) >= 0xa00 then return '/cover_delay' end
+	if player.role == 9 and screen_goal(player,match.ball) then return '/cover_delay' end
 	if player.pursuing then return '/recover' end
 	formation(match, player)
 end
@@ -62,25 +54,39 @@ end
 local defend<const> = function(match, player, tick)
 	local ball<const> = match.ball
 	local held<const> = ball.flags & ball_flags.held ~= 0
-	if match.ranks[player.side][1] ~= player or (not held and ball.flags & 0x2000 ~= 0) then
+	local order<const> = match.ranks[player.side]
+	local first<const> = order[1]==player
+	local pass<const> = not held and ball.flags&0x2000~=0 and ball.land_ticks>0
+	if not first and match.round>=3 and player.role==9 and screen_goal(player,ball) then
+		return '/cover_delay'
+	end
+	if (pass and match.round<(first and 3 or 6))
+		or (not first and (match.round<2 or not relations.backup(order,player,ball))) then
 		if player.pursuing then return '/recover' end
 		formation(match, player)
 		return
 	end
+	if pass then
+		local direct<const> = first and match.round>=6
+		if not player.pursuing then return direct and '/watch_landing' or '/watch_lane' end
+		movement.intercept_landing(player,direct)
+		return
+	end
+	if not first or not held then return player.pursuing and '/press' or '/watch' end
 	local dx<const>, dy<const> = player.aim_x - ball.x // 65536, player.aim_y - ball.y // 65536
-	if held and ball.speed ~= 0 and dx * dx + dy * dy > 0x640000 and player.distance > 512 then
+	if ball.speed ~= 0 and dx * dx + dy * dy > 0x640000 and player.distance > 512 then
 		formation(match, player)
 		return
 	end
 	if not player.pursuing then return '/watch' end
-	local limit<const> = math.min(0x240, 0x11c + 4 * ((tick & 7) + match.difficulty + 2 * (match.skill + 2 * match.round)))
-	if held and player.distance <= limit and (ball.speed == 0 or
-		(match.rng & 31) <= 2 * match.round + match.skill + 24 - (match.round <= 1 and 8 or 0)) then
+	local limit<const> = math.min(0x240, 0x11c + 4 * ((tick & 7) + match.difficulty + 2 * (player.conceded + 2 * match.round)))
+	if player.distance <= limit and (ball.speed == 0 or
+		(match.rng & 31) <= 2 * match.round + player.conceded + 24 - (match.round <= 1 and 8 or 0)) then
 		player.target = (player.bearing + 16) & 0xe0
 		-- 2eec2 issues active-low FFE0 (moving A) or FFDF (neutral B).
 		-- 9ed6/A370 scans before selecting the same move as a human.
 		local x<const>, y<const> = player:step_for_ai()
-		scan(match, player, x, y)
+		relations.scan(match, player, x, y)
 		if (match.rng & 31) >= player.challenge_skill then
 			combat.tackle(player, x, y)
 			return
@@ -146,6 +152,8 @@ local advance<const> = function(match, player, tick)
 		-- Completing a run frees this same turn for a new decision.
 		if positioning.active_frame_work then return end
 	end
+	-- 2E352: each decision uses the other side's goals, not the margin.
+	player.conceded = math.min(8,match.score.goals[1-player.side])
 	local run
 	if player.has_ball then
 		if attack.decide(match, player, tick) then return end

@@ -1,3 +1,4 @@
+local pitch<const> = require('rules/pitch')
 local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 
@@ -23,6 +24,19 @@ local rank<const> = function(match,orders,bx,by,publish)
 		end
 		for i=count+1,4 do order[i]=nil end
 	end
+end
+
+-- 2FCF8 / 2EF68 use the live ball position and the last published
+-- bearings. Only the first eligible runner among ranks 2..4 backs up.
+local backup<const> = function(order,player,ball)
+	if order[2]~=player and order[3]~=player and order[4]~=player then return false end
+	local goal_x<const> = player.side==0 and pitch.goal_line or -pitch.goal_line
+	local heading<const> = geo.polar(goal_x-ball.x//65536,pitch.restart_split-ball.y//65536)
+	for i=2,#order do
+		local angle<const> = (order[i].bearing-heading)&255
+		if angle>=80 and angle<=176 then return order[i]==player end
+	end
+	return false
 end
 
 -- be94 / 76e0 test the sign of the FIELD record, not "currently in a
@@ -63,4 +77,4 @@ local scan<const> = function(match,footballer,x,y)
 		if (d~0x80000000)<(footballer.mark_dist~0x80000000) then footballer.mark_dist,footballer.mark=d,other end
 	end
 end
-return {rank=rank,scan=scan,committed=committed,available=available,opponent_at=opponent_at}
+return {rank=rank,backup=backup,scan=scan,committed=committed,available=available,opponent_at=opponent_at}
