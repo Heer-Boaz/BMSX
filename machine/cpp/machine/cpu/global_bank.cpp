@@ -84,7 +84,7 @@ u32 GlobalBank::registerName(StringId key, Value pending) {
 	m_values.set(slot, valueNil());
 	writeBucket(bucket, slot);
 	++m_state.count;
-	m_heap.writeRoot(valueString(key));
+	GcHeap::writeRoot(m_heap, valueString(key));
 	m_heap.budget.replaceRecord(oldBase, 0u, GLOBAL_NAME_BUDGET_BYTES);
 	return slot;
 }

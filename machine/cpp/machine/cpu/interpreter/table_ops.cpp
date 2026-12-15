@@ -90,9 +90,8 @@ void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
 	if (!valueIsTable(table)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const int count = frame.top() - a - 1;
 	if (count > 0) {
-		const auto slots = TableRecord(m_heap, valuePayload(table)).writableArray(offset + count).subspan(offset, count);
+		Value* slots = TableRecord::writableArray(m_heap, valuePayload(table), offset, count);
 		for (int i = 0; i < count; ++i) slots[i] = frame.registers.get(a + 1 + i);
-		m_memory.invalidateRamWrite(reinterpret_cast<u8*>(slots.data()) - m_memory.ramData(), slots.size_bytes());
 	}
 }
 

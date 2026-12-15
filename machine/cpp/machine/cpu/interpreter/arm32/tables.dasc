@@ -544,6 +544,7 @@
 |  ldrd CARG1, [RA], #8
 |  cmp CARG2, #tag_table
 |  bne ->done
+|  sub BUDGET, BUDGET, #cost_SETLIST
 |  add CARG4, BASE, CARG4, lsl #3
 |  subs CARG3, CARG4, RA
 |  bls >2
@@ -553,23 +554,44 @@
 |  ldr CARG2, [CARG1, #tab_array]
 |  add CARG3, RC, CARG3, lsr #3
 |  cmp CARG3, CARG2
-|  bhi ->done
+|  bhi >5
 |  ldrb CARG2, [CARG1, #gc_color]
 |  ldr CARG3, [LREG, #run_history]
 |  cmp CARG3, #0
-|  bne ->done
+|  bne >5
 |  cmp CARG2, #gc_black
 |  bne >3
-|  barrierback CARG1, CARG2, CARG3, list, ->done
+|  barrierback CARG1, CARG2, CARG3, list, >5
 |3:
 |  ldr CARG2, [CARG1, #tab_values]
 |  ubfx CARG2, CARG2, #2, #19
 |  add RB, RB, CARG2, lsl #2
 |  add RB, RB, RC, lsl #3
+|  mov CARG3, #1
 |1:
 |  ldrd CARG1, [RA], #8
 |  strd CARG1, [RB], #8
 |  cmp RA, CARG4
 |  blo <1
+|  cmp CARG3, #0                   // GC consumed SAVE_PC?
+|  beq ->vm_leave
 |2:
-|  ins_next cost_SETLIST
+|  ins_next 0
+|5:
+|// vm_arm.dasc BC_TSETM label 5. Unlike lj_tab_reasize, guest
+|// collection can relocate BASE. Keep the range, not a stack pointer.
+|  ldr CARG2, [RA, #-8]
+|  sub CARG4, CARG4, RA
+|  mov CARG3, RC
+|  sub RA, RA, BASE
+|  mov RC, CARG4
+|  lsr CARG4, CARG4, #3
+|  ldr CARG1, [LREG, #run_heap]
+|  save_vm
+|  bl extern tab_reasize
+|  ldr BASE, [LREG, #run_base]
+|  ldr CARG3, [LREG, #run_next]
+|  mov RB, CRET1
+|  add RA, BASE, RA
+|  add CARG4, RA, RC
+|  b <1

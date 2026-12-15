@@ -211,6 +211,8 @@ void CPU::ScalarWindow::emitOffsets() {
 	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));
 	asm volatile("|.define state_growstack, %c0" :: "X" (&ScalarWindow::growStack));
 	asm volatile("|.define protect_call, %c0" :: "X" (&Thread::linkProtectedCall));
+	asm volatile("|.define gc_barrieruv, %c0" :: "X" (&GcHeap::writeBlackClosedValue));
+	asm volatile("|.define gc_root, %c0" :: "X" (&GcHeap::writeRoot));
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));
 	asm volatile("|.define call_builtin, %c0" :: "X" (&CPU::executeBuiltin));
 	asm volatile("|.define func_newL_gc, %c0" :: "X" (&CPU::newLuaFunction));
@@ -220,6 +222,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	asm volatile("|.define meta_cat, %c0" :: "X" (&CPU::executeConcat));
 	asm volatile("|.define strfmt_number, %c0" :: "X" (&internNumber));
 	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
+	asm volatile("|.define tab_reasize, %c0" :: "X" (&TableRecord::writableArray));
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
 	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));
 	asm volatile("|.define tab_len, %c0" :: "X" (&TableRecord::length));

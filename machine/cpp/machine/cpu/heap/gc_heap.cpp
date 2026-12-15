@@ -112,16 +112,16 @@ void GcHeap::creditBarrierMarks() {
 	if (const auto work = m_stringPool.takeMarkWork()) accountMarkWork(work);
 }
 
-void GcHeap::writeRoot(Value reference) {
-	const auto current = phase();
+void GcHeap::writeRoot(GcHeap& heap, Value reference) {
+	const auto current = heap.phase();
 	if (current < GcPhase::Mark || current > GcPhase::Atomic) return;
 	if (valueTag(reference) == ValueTag::String) {
-		markString(asStringId(reference));
-		creditBarrierMarks();
+		heap.markString(asStringId(reference));
+		heap.creditBarrierMarks();
 		return;
 	}
 	// Atomic is pending until grant admission detaches the dirty list.
-	markValue(reference, current == GcPhase::Atomic ? GC_CHANGED_HEAD : GC_TRACE_HEAD);
+	heap.markValue(reference, current == GcPhase::Atomic ? GC_CHANGED_HEAD : GC_TRACE_HEAD);
 }
 
 void GcHeap::writeBlackTableValue(u32 table, Value value, Value key) {
@@ -140,12 +140,12 @@ void GcHeap::writeTableEntry(u32 table, Value key, Value value) {
 	writeBlackTableValue(table, value, key);
 }
 
-void GcHeap::writeBlackClosedValue(u32 cell, Value value) {
-	if (phase() == GcPhase::MarkAgain) {
-		markValue(value);
-		creditBarrierMarks();
+void GcHeap::writeBlackClosedValue(GcHeap& heap, u32 cell, Value value) {
+	if (heap.phase() == GcPhase::MarkAgain) {
+		heap.markValue(value);
+		heap.creditBarrierMarks();
 	} else {
-		enqueue(cell, UPVALUE_NEXT, GC_CHANGED_HEAD);
+		heap.enqueue(cell, UPVALUE_NEXT, GC_CHANGED_HEAD);
 	}
 }
 

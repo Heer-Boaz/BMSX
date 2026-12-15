@@ -142,17 +142,29 @@
 |  retag MOVIF, tag_int, tag_float
 |  retag MOVFI, tag_float, tag_int
 |
+|// valueTagHasGcEdge. ROM records, primitives and builtins do not
+|// participate in the guest collector.
+|.macro check_gc_edge, tag, skip
+|  cmp tag, #tag_float
+|  bls skip
+|  cmp tag, #tag_builtin
+|  beq skip
+|  cmp tag, #tag_buffer
+|  bhi skip
+|.endmacro
+|
 |.macro global, set, bank
 |=>BC_..set:
 |  lsl RA, RA, #3
-|  ldrd CARG1, [BASE, RA]
-|  cmp CARG2, #tag_float
-|  bhi ->done
-|  ldr RB, [LREG, #bank]
-|  lsl RC, RC, #3
-|  strd CARG1, [RB, RC]
-|  add CARG1, RB, RC
+|  ldrd CARG34, [BASE, RA]
+|  ldr CARG1, [LREG, #bank]
+|  add CARG1, CARG1, RC, lsl #3
+|  strd CARG34, [CARG1]
 |  private_write
+|  check_gc_edge CARG4, >1
+|  ldr CARG1, [LREG, #run_heap]
+|  bl extern gc_root
+|1:
 |  ins_next cost_..set
 |.endmacro
 |  global SETGL, run_globals
@@ -194,35 +206,36 @@
 |  ubfx CARG1, CARG1, #2, #19
 |  ldr CARG1, [RB, CARG1, lsl #2]
 |  ubfx CARG1, CARG1, #3, #18
-|  add CARG1, RB, CARG1, lsl #3
-|  ldr CARG3, [CARG1, #cell_ref]
+|  add CARG3, RB, CARG1, lsl #3
+|  ldr CARG1, [CARG3, #cell_ref]
 |.endmacro
 |=>BC_GETUP:
 |  upvalue
-|  ldrd CARG1, [RB, CARG3]
+|  ldrd CARG12, [CARG1, RB]
 |  result cost_GETUP
-|// BC_USETV. Only a GC edge into a black, closed cell needs
-|// the collector; open cells point directly into the stack.
+|// vm_arm.dasc BC_USETV. Write through uv->v first. Only the
+|// closed, black cell needs a barrier for a collectable value.
 |=>BC_SETUP:
 |  upvalue
 |  lsl CARG4, RA, #3
 |  ldrd RA, [BASE, CARG4]
-|  cmp RC, #tag_float
-|  bls >1
-|  ldrb CARG4, [CARG1, #gc_color]
-|  cmp CARG4, #gc_black
-|  bne >1
-|  cmp RC, #tag_builtin
-|  beq >1
-|  cmp RC, #tag_buffer
-|  bhi >1
-|  ldrb CARG4, [CARG1, #cell_flags]
-|  tst CARG4, #cell_open
-|  beq ->done
-|1:
-|  strd RA, [RB, CARG3]
-|  add CARG1, RB, CARG3
+|  add CARG1, RB, CARG1
+|  strd RA, [CARG1]
 |  private_write
+|  ldrb RB, [CARG3, #gc_color]
+|  ldrb CARG4, [CARG3, #cell_flags]
+|  cmp RB, #gc_black
+|  bne >1
+|  tst CARG4, #cell_open
+|  bne >1
+|  check_gc_edge RC, >1
+|  ldr CARG2, [LREG, #run_ram]
+|  ldr CARG1, [LREG, #run_heap]
+|  sub CARG2, CARG3, CARG2
+|  mov CARG3, RA
+|  mov CARG4, RC
+|  bl extern gc_barrieruv
+|1:
 |  ins_next cost_SETUP
 |
 |// CALL and the corresponding unary opcode enter with the
