@@ -283,7 +283,7 @@
 |  ins_next cost_VARARG
 |
 |// BC_RET / BC_RETV2: follow the upper link without moving BASE.
-|// A detached frame returns through the runtime. An ordinary
+|// The bottom link can return to a coroutine resumer. An ordinary
 |// (x)pcall body can prepend true and use the Lua return path.
 |=>BC_RET:
 |  ldr CARG4, [BASE, #-4]
@@ -293,13 +293,13 @@
 |  cmp RB, #frame_protected
 |  beq >1
 |  cmp RB, #frame_varg
-|  bne ->done
+|  bne ->co_return
 |  lsr RB, CARG4, #10
 |  sub RC, RC, RB, lsl #3
 |  ldr CARG4, [RC, #4]
 |  ands RB, CARG4, #frame_type
 |  cmpne RB, #frame_protected
-|  bne ->done
+|  bne ->co_return
 |1:
 |  ubfx RB, CARG4, #10, #7
 |  sub RC, RC, RB, lsl #3

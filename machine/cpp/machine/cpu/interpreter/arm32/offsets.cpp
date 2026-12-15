@@ -164,6 +164,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(thread_resumer, static_cast<u32>(ThreadField::Resumer));
 	EQU(thread_result, static_cast<u32>(ThreadField::CallBase));
 	static_assert(u32(ThreadField::ReturnCount) == u32(ThreadField::CallBase) + 4);
+	EQU(co_dead, static_cast<u32>(ThreadStatus::Dead));
 	EQU(co_running, static_cast<u32>(ThreadStatus::Running));
 	EQU(co_normal, static_cast<u32>(ThreadStatus::Normal));
 	EQU(co_suspended, static_cast<u32>(ThreadStatus::Suspended));
@@ -174,6 +175,8 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(tag_rom, static_cast<int>(ValueTag::RomFunction));
 	EQU(tag_closure, static_cast<int>(ValueTag::Closure));
 	EQU(closure_proto, CLOSURE_PROTOTYPE_ADDRESS);
+	EQU(frame_detached, FRAME_TYPE_DETACHED);
+	EQU(caller_base, FrameControlSlot::CallerBase * sizeof(Value));
 	EQU(frame_varg, FRAME_TYPE_VARG);
 	EQU(frame_protected, FRAME_TYPE_PROTECTED);
 	EQU(continuation, FrameControlSlot::ProtectedIndex * sizeof(Value));

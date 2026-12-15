@@ -8,7 +8,6 @@
 |  ldr CARG2, [RB, #thread_resumer]
 |  cmp CARG2, #0
 |  beq ->fff_runtime
-|  add RA, RC, #8
 |  // NARGS includes the slot for the success boolean.
 |.else
 |=>FF_CoroutineResume:
@@ -19,10 +18,14 @@
 |  bne ->fff_fallback
 |  mov CARG2, CARG1
 |  sub CARG4, CARG4, #2
-|  add RA, RC, #16             // Keep the thread in the source stack.
 |.endif
 |  mov CARG1, LREG
-|  mov CARG3, #yield
+|.if yield
+|  mov CARG3, #co_suspended
+|.else
+|  mov CARG3, #co_normal
+|.endif
+|  ldr RA, [LREG, #run_threadRecord]
 |  mov RC, CARG4
 |  str INS, [sp]
 |  sub BUDGET, BUDGET, #cost
@@ -32,23 +35,33 @@
 |  cmp CRET1, #0
 |  addeq BUDGET, BUDGET, #cost
 |  beq ->fff_fallback
-|  // CRET1 = source L, CARG2 = destination L.
+|  // RA = source L, CRET1 = source BASE (possibly moved).
 |  ldr CARG2, [LREG, #run_threadRecord]
 |  decode_RA CARG3, INS
 |  ubfx CARG4, INS, #16, #7
-|  strd CARG34, [CARG1, #thread_result]
+|  add CARG1, CARG1, CARG3, lsl #3
 |.if yield
-|  mov CARG3, #0
+|  strd CARG34, [RA, #thread_result]
+|  add CARG1, CARG1, #8
 |  mov CARG4, #co_suspended
-|  str CARG3, [CARG1, #thread_resumer]
+|->co_success:
+|  mov CARG3, #0
+|  str CARG3, [RA, #thread_resumer]
 |.else
+|  // A new coroutine was linked before reserving its initial frame.
+|  ldr RB, [CARG2, #thread_status]
+|  add CARG1, CARG1, #16       // Keep the thread in the source stack.
+|  cmp RB, #co_running
+|  beq ->co_first
+|  strd CARG34, [RA, #thread_result]
 |  ldr CARG4, [LREG, #run_ram]
-|  sub CARG3, CARG1, CARG4
+|  sub CARG3, RA, CARG4
 |  add CARG3, CARG3, #ram_base
 |  mov CARG4, #co_normal
 |  str CARG3, [CARG2, #thread_resumer]
 |.endif
-|  str CARG4, [CARG1, #thread_status]
+|  str CARG4, [RA, #thread_status]
+|  mov RA, CARG1
 |  mov CARG3, #co_running
 |  str CARG3, [CARG2, #thread_status]
 |  ldr BASE, [LREG, #run_base]
@@ -71,6 +84,73 @@
 |.endif
 |.endmacro
 |
+|// vm_returnc: a normal return and a yield produce the same tuple.
+|// RC is the real link (below the arguments for BC_IFUNCV). A host,
+|// implicit, protected or exception boundary is not a coroutine return.
+|->co_return:
+|  bic RB, CARG4, #255
+|  cmp RB, #frame_detached
+|  bne ->done
+|  ldr RB, [RC, #-caller_base]
+|  cmp RB, #0
+|  bne ->done
+|  ldr CARG1, [LREG, #run_threadRecord]
+|  ldr CARG2, [CARG1, #thread_resumer]
+|  cmp CARG2, #0
+|  beq ->done
+|  lsrs CARG4, INS, #16
+|  bne >1
+|  ldr CARG4, [CARG1, #thread_multres]
+|  subs CARG4, CARG4, RA
+|  movlt CARG4, #0
+|  add CARG4, CARG4, #1
+|1:
+|  add RB, RA, CARG4
+|  ldr CARG1, [LREG, #run_capacity]
+|  sub RB, RB, #1
+|  cmp RB, CARG1
+|  bhi ->done
+|  mov RC, CARG4
+|  ldr RA, [LREG, #run_threadRecord]
+|  str INS, [sp]
+|  sub BUDGET, BUDGET, #cost_RET
+|  mov CARG1, LREG
+|  mov CARG3, #co_dead
+|  save_vm
+|  bl extern switch_thread
+|  ldr INS, [sp]
+|  cmp CRET1, #0
+|  addeq BUDGET, BUDGET, #cost_RET
+|  beq ->done
+|  decode_RA RB, INS
+|  add CARG1, CARG1, RB, lsl #3
+|  ldr CARG2, [LREG, #run_threadRecord]
+|  mov CARG4, #co_dead
+|  b ->co_success
+|
+|// vm_resume, first entry. The detached frame has the same layout as
+|// BC_IFUNCV: extras end at BASE-8, formals start at BASE.
+|->co_first:
+|  mov RA, CARG1
+|  ldr BASE, [LREG, #run_base]
+|  ldr CARG4, [BASE, #-4]
+|  and CARG4, CARG4, #frame_type
+|  cmp CARG4, #frame_varg
+|  ldr PROTO, [LREG, #run_code]
+|  ldr CARG4, [PROTO, #code_params]
+|  bne ->co_move
+|  cmp RC, CARG4
+|  bls ->co_move
+|  sub RB, RC, CARG4
+|  sub CARG3, BASE, #8
+|  add INS, RA, RC, lsl #3
+|2:
+|  ldrd CARG12, [INS, #-8]!
+|  subs RB, RB, #1
+|  strd CARG12, [CARG3, #-8]!
+|  bne <2
+|
+|  b ->co_move
 |  coroutine_transfer 0, cost_ff_CoroutineResume
 |  coroutine_transfer 1, cost_ff_CoroutineYield
 |->co_move:
@@ -102,8 +182,8 @@
 |  ldr PROTO, [LREG, #run_code]
 |  cmp BUDGET, #0
 |  ble ->vm_leave
-|  cmp PROTO, #0
+|  ldr PC, [LREG, #run_runStart]
+|  cmp PC, #0
 |  beq ->vm_leave
 |  ldr BASE, [LREG, #run_base]
-|  ldr PC, [LREG, #run_runStart]
 |  b ->vm_fetch

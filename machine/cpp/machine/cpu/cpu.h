@@ -51,6 +51,7 @@
 namespace bmsx {
 
 class CPU;
+struct ArgumentPlacement;
 class GcHeap;
 class IrqController;
 class Memory;
@@ -358,6 +359,7 @@ private:
 	void restoreEntryMultres(const Value* linkSlot);
 	// `function` is a Closure or a RomFunction.
 	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount);
+	ArgumentPlacement enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags);
 	CallFrame* pushFrame(Value function, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);
 	u32 allocateClosure(const FunctionPrototype&, u32 count);
@@ -464,6 +466,7 @@ private:
 	}
 	bool coroutineYieldable(u32 address) const;
 	void returnToResumer(const CallValueSource& values, bool succeeded);
+	void enterCoroutine(Thread& target, CallResultPlacement result);
 	void runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement, const CallValueSource&);
 	void deliverLuaFault(u32 reason, Value error);
 	bool returnThreadError(Value error);

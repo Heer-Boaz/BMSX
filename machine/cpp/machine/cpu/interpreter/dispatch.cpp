@@ -156,26 +156,42 @@ void CPU::ScalarWindow::bindThread(Thread& active) {
 	stackEnd = active.stack.slots() + active.stackCapacity;
 }
 
-// ARM coroutine_resume_wrap / coroutine_yield. BLua32 stores the C-frame
-// continuation in the thread record. Resolve the physical stack and check
-// the guest's non-yieldable boundaries before changing either side. No
-// allocation between exposing the two stacks and moving the last value.
-u8* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, bool yielding, u32 produced) {
+// The guest resumer link replaces the live C frame of lj_vm_resume.
+// A new thread can collect while reserving its first frame, so link the
+// stacks first and return the source BASE only after both are stable.
+const Value* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, ThreadStatus leaving, u32 produced) {
 	CPU& cpu = *window.cpu;
 	address = cpu.m_heap.threadRecordAddress(address);
 	if (!address) return nullptr;
-	if (!yielding && ThreadRecord::read(cpu.m_memory, address, ThreadField::Status) != u32(ThreadStatus::Suspended))
-		return nullptr; // First entry builds a frame; errors return (false, reason).
+	const auto status = static_cast<ThreadStatus>(ThreadRecord::read(cpu.m_memory, address, ThreadField::Status));
+	if (leaving == ThreadStatus::Normal && status != ThreadStatus::Suspended && status != ThreadStatus::New) return nullptr;
 	Thread& target = cpu.bindThread(address);
-	const auto result = target.transferResult();
-	if (result.implicit() || size_t(result.base + result.selected(produced)) > target.currentFrame->registers.size()) return nullptr;
+	if (status != ThreadStatus::New) {
+		const auto result = target.transferResult();
+		if (result.implicit() || size_t(result.base + result.selected(produced)) > target.currentFrame->registers.size()) return nullptr;
+	}
 
+	const u32* next = window.next;
 	cpu.fixArmStack();
-	if (yielding ? !cpu.coroutineYieldable(window.threadAddress)
-	             : ThreadRecord::hasFrameKind(cpu.m_memory, window.threadAddress, FRAME_EXCEPTION)) return nullptr;
-	auto* source = window.threadRecord;
-	cpu.m_activeThread = &target;
-	cpu.resumeFrameBank();
+	if (leaving == ThreadStatus::Suspended && !cpu.coroutineYieldable(window.threadAddress)) return nullptr;
+	if (leaving == ThreadStatus::Normal && ThreadRecord::hasFrameKind(cpu.m_memory, window.threadAddress, FRAME_EXCEPTION)) return nullptr;
+	if (status == ThreadStatus::New) {
+		// The CALL's destination and result count are invariant under
+		// __call. The supplied count, including any receiver, is live.
+		const u32 word = next[-1];
+		cpu.enterCoroutine(target, {static_cast<i32>(instructionA(word)), instructionC(word)});
+		cpu.enterDetachedFrame(target.entry(), produced, {}, 0u);
+		target.setEntry(valueNil());
+	} else {
+		if (leaving == ThreadStatus::Dead) {
+			// Retire the bottom link. Its results stay in place for the copy.
+			window.thread->releaseHandover();
+			window.thread->leaveFrame();
+		}
+		cpu.m_activeThread = &target;
+		cpu.resumeFrameBank();
+	}
+	const Value* source = window.regs.slots();
 	target.recordWindowWrites(cpu.m_memory.ramWriteWatches());
 	window.bindThread(target);
 	auto& frame = *target.currentFrame;
@@ -184,7 +200,8 @@ u8* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, bool yiel
 	window.code = frame.code;
 	// A restored thread may not have a prepared instruction stream. Fetch
 	// at the published PC in that case, just as on entry to a new grant.
-	if (frame.code) {
+	window.runStart = nullptr;
+	if (window.code && !cpu.m_heap.finalMarkPending()) {
 		window.runStart = frame.code->words.get() + (frame.pc() - frame.code->entry.codeAddress) / INSTRUCTION_BYTES;
 		window.runSource = nullptr;
 	}

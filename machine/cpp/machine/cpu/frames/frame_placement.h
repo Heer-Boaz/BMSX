@@ -44,6 +44,10 @@ struct ArgumentPlacement {
 		return ArgumentPlacement(base, supplied, stackBase, entry.numParams, capacity, entry.flags);
 	}
 
+	void placeDetached(ValueSpan& stack, BuiltinArgsView args) const {
+		args.placeInto(stack, stackBase, formals.copied, formals.padded);
+		for (int i = 0; i < varargCount; ++i) stack.set(varargBase + i, args[top() + i]);
+	}
 	constexpr int top() const { return formals.count(); }
 	constexpr int frameSlot() const { return stackBase - 1; }
 	// 0, or a variadic window's distance from the slot below it to its real frame slot.
