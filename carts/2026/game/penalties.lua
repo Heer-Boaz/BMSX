@@ -20,6 +20,7 @@ local setup<const> = function(match,shootout)
 	shootout.side=shootout.single_side or (shootout.first_side~(shootout.kicks&1))
 	shootout.target,shootout.flight_age=-1,-1
 	shootout.resolved=0;shootout.net=resting_net
+	shootout.pending_step,shootout.net_step=nil,nil
 	-- 2d3b2 walks each side's paid-port mask on EVERY attempt,
 	-- then exchanges shooter and keeper for the opposite end.
 	local team<const>,opposition<const> = match.teams[shootout.side],match.teams[1-shootout.side]
@@ -283,7 +284,15 @@ local advance<const> = function(match)
 		kick.show_prompts=false
 		kick.fill=kick.power==rules.full_power and kick.fill~=0 and 0 or kick.power
 	end
-	camera.advance_scroll(match)
+	-- 2ce64 submits PF3 before the ball task pans. In the opening
+	-- 2d2b6 changes scroll before submitting the net instead.
+	if kick.flight_age>=0 then
+		clips.project_net(match.tracking,kick)
+		camera.advance_scroll(match)
+	else
+		camera.advance_scroll(match)
+		clips.project_net(match.tracking,kick)
+	end
 	kick.director:update()
 	return kick.finished
 end

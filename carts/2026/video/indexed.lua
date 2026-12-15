@@ -118,6 +118,28 @@ function indexed.quad(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,clut,mode)
 	batch.word_count=batch.word_count+9
 end
 
+-- GP0 consumes uploads and draws in FIFO order. Submit the last user
+-- before reusing its surface. Mirrored frames share the same pixels.
+local upload_pose<const> = function(batch,offset,w,h)
+	list.submit(batch)
+	upload(pixels+offset,surface.x,surface.y,((w+3)>>2)<<1,h)
+	surface_offset=offset
+end
+
+-- Single-page PF rectangles use inverse raster steps, not sprite zoom.
+function indexed.draw_plane(batch,graphic,x,y,dx,dy)
+	local frame<const>: *ic_pose = &poses[graphic]
+	local w<const>,h<const> = frame.width,frame.height
+	x=x-frame.left*256
+	y=y-frame.top*256
+	if x>=w*256 or x+319*dx<0 or y>=h*256 or y+223*dy<0 then return end
+	local l<const>,r<const>,u0,u1=gp0.texture_axis(x,dx,w,320)
+	local t<const>,b<const>,v0<const>,v1<const> = gp0.texture_axis(y,dy,h,224)
+	if frame.flip~=0 then u0,u1=w-1-u0,w-1-u1 end
+	if surface_offset~=frame.offset then upload_pose(batch,frame.offset,w,h) end
+	indexed.quad(batch,l,r,t,l,r,b,u0,u1,v0,v1,banks[frame.bank],mode_left)
+end
+
 function indexed.draw(batch,graphic,palette_offset,x,y,unit,height,mirror,clut)
 	local frame<const>: *ic_pose = &poses[graphic]
 	local w<const>,h<const> = frame.width,frame.height
@@ -126,14 +148,7 @@ function indexed.draw(batch,graphic,palette_offset,x,y,unit,height,mirror,clut)
 	local y0<const>,y1<const> = y+(frame.top*height)//256,y+((frame.top+h)*height)//256
 	if x1<=0 or x0>=320 or y1<=0 or y0>=224 or x1<=x0 or y1<=y0 then return end
 
-	-- GP0 consumes uploads and draws in FIFO order. Submit the last user
-	-- before reusing its surface, without waiting for a GPU frame fence.
-	-- Mirrored poses (including the two resting goal halves) share pixels.
-	if surface_offset~=frame.offset then
-		list.submit(batch)
-		upload(pixels+frame.offset,surface.x,surface.y,((w+3)>>2)<<1,h)
-		surface_offset=frame.offset
-	end
+	if surface_offset~=frame.offset then upload_pose(batch,frame.offset,w,h) end
 	local ink<const> = clut or banks[frame.bank+palette_offset]
 	local flip<const> = (frame.flip~=0)~=(not not mirror)
 	-- A quad interpolates the last UV to an exclusive edge. At native

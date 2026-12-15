@@ -38,6 +38,24 @@ local next_pair<const> = {
 	apply=function(match, frame) match.scroll_y=frame end,
 }
 
+-- 2d104 / 1d236: PF3 latches the vertical origin one turn before
+-- horizontal scroll and both fetch strides. The flipped page seam is
+-- at column 288; row 489 is seven texels above the packed pivot (496).
+local project_net<const> = function(view,kick)
+	if view.raster_y>=48 then
+		kick.pending_step,kick.net_step=nil,nil
+		return
+	end
+	kick.net_u,kick.net_step=kick.pending_u,kick.pending_step
+	-- 0x200,0x400 relative to the field origin and 16-row lead-in.
+	local scale<const>,sx<const>,sy<const> = camera.project_relative(view,(32-view.pending_x)<<4,(48-view.raster_y)<<4,0)
+	local step<const> = 65536//math.max(256,(scale<<8)//0x2594d)
+	kick.pending_step=step
+	-- Horizontal scroll resolves 1/64 texel before ten fetch steps.
+	kick.pending_u=252-(((150-sx)*step)&~3)-10*step
+	kick.net_v=-7*256-2-(240-sy)*((step&~1)-2)
+end
+
 -- 18fa8/19094: the camera chooses a side on the keeper's reaction
 -- turn, even when a human keeper has not yet committed to a dive.
 local follow_shot<const> = function(match,kick)
@@ -75,7 +93,7 @@ local goal<const> = {
 }
 
 return {
-	opening=opening, next_pair=next_pair, goal=goal, follow_shot=follow_shot,
+	opening=opening, next_pair=next_pair, goal=goal, follow_shot=follow_shot, project_net=project_net,
 	-- 2cee4: only the paid series skips the first 45 turns.
 	change_ends={
 		phase='physical', clock_source=clock.manual, frames=timeline.range(47),

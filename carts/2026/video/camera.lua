@@ -21,10 +21,7 @@ end
 
 -- 6760 / 67d2. Unlike 2.5O, the flight path DOES NOT add z to zoom.
 -- The stage's actor/ground rows use the affine progression from 69b0.
-local project<const> = function(c,x,y,z)
-	local dx<const> = s16(x-(c.scroll_x<<4))
-	local dy<const> = s16(y-((c.scroll_y+16)<<4))
-	local l<const> = c.tracking
+local project_relative<const> = function(l,dx,dy,z)
 	local div<const> = s16(l.height+(l.sin*dy)//0x80000)
 	if div<=0 then return 0,dx,-256 end
 	local row,scale
@@ -39,6 +36,12 @@ local project<const> = function(c,x,y,z)
 	local hi<const> = dx*(scale//65536)+lo//65536
 	if hi < -32768 or hi>32767 then return 0,s16(lo),256 end
 	return scale,hi//16,s16(row+16)
+end
+
+local project<const> = function(c,x,y,z)
+	local dx<const> = s16(x-(c.scroll_x<<4))
+	local dy<const> = s16(y-((c.scroll_y+16)<<4))
+	return project_relative(c.tracking,dx,dy,z)
 end
 
 -- 6760/c73e: publish once. The previous projection is also read by
@@ -176,4 +179,4 @@ local track_field<const> = function(match)
 	if target or lens.projected_height ~= lens.height then latch(lens) end
 end
 
-return {project=project,publish_actor=publish_actor,publish_official=publish_official,field_edge=field_edge,latch=latch,track_field=track_field,new=new,cut=cut,advance_scroll=advance_scroll,follow=follow}
+return {project=project,project_relative=project_relative,publish_actor=publish_actor,publish_official=publish_official,field_edge=field_edge,latch=latch,track_field=track_field,new=new,cut=cut,advance_scroll=advance_scroll,follow=follow}
