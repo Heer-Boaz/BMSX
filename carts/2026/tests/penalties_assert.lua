@@ -42,6 +42,16 @@ local route<const> = function(played)
 		end
 		local before<const>,prior<const> = p.kicks,p.resolved
 		match.advance(m,keys)
+		-- World 2.2O, 18da4: separate sway phases, including the run-up.
+		if tick==0x2e39 then
+			assert(p.shooter_pose==0x1552 and p.goalkeeper.penalty.sprite==0x1563)
+		elseif tick==0x2e3c then
+			assert(p.shooter_pose==0x1551 and p.goalkeeper.penalty.sprite==0x1563)
+		elseif tick==0x2e3d then
+			assert(p.goalkeeper.penalty.sprite==0x1564)
+		elseif played and tick==0x2ebd then
+			assert(p.shooter_pose==0x1554 and p.goalkeeper.penalty.sprite==0x1563)
+		end
 		if p.flight_age==1 and p.resolved==0 then
 			local i<const> = p.kicks+1
 			assert(p.power==powers[i] and p.target==targets[i],'strike '..i..' '..tick..' '..p.power..' '..p.target)
@@ -82,7 +92,7 @@ local route<const> = function(played)
 end
 -- The paid series cuts directly to the first pair. A foul in the box
 -- keeps the field transition, but must not consume any meter samples.
-local first_pair<const> = function(side, transition)
+local first_pair<const> = function(side, transition, direction)
 	local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local music_at, voice_at, turn
 	field:on({event='penalty_music',handler=function() music_at=turn end})
@@ -94,7 +104,7 @@ local first_pair<const> = function(side, transition)
 		penalties.advance(field)
 		local age<const> = tick-transition
 		if age>=31 and age<152 then
-			assert(kick.penalty_slide==(side==0 and 1 or -1)*slide(age-31))
+			assert(kick.penalty_slide==direction*slide(age-31))
 		else assert(not kick.penalty_slide) end
 		assert((not not kick.show_board)==(not side and age>=77))
 		if age>=2 and age<78 then
@@ -110,8 +120,9 @@ local first_pair<const> = function(side, transition)
 end
 
 return {kind='unit',tests={
-	paid_opening=function() first_pair(nil,2) end,
-	regulation_opening=function() first_pair(0,47) end,
+	paid_opening=function() first_pair(nil,2,1) end,
+	regulation_opening=function() first_pair(0,47,1) end,
+	opposing_opening=function() first_pair(1,47,-1) end,
 	cpu_wins_after_six=function() route(false) end,
 	shoot_and_save_to_qualify=function() route(true) end,
 	away_win_keeps_both_captains_on_the_result_card=function()

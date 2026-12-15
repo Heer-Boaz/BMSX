@@ -25,7 +25,7 @@ local opening<const> = {
 			match.scroll_y = frame-125
 		end
 		if frame>=31 and frame<152 then
-			kick.penalty_slide = (kick.single_side==0 and 1 or -1)*slide(frame-31)
+			kick.penalty_slide = (kick.side==0 and 1 or -1)*slide(frame-31)
 		else
 			kick.penalty_slide = nil
 		end

@@ -28,11 +28,11 @@ local draw<const> = function(batch,match,tint)
 		art.draw(batch,id,0,160-sx,240-sy,u,u)
 	end
 	local sc,sx,sy=camera.project(match,0x180,0x1080,0)
-	local unit=math.min(256,sc//1024)
+	local unit=math.min(256,(sc+1023)//1024)
 	art.draw(batch,shootout.shooter_pose,2*shootout.shooter_kit,160-sx,240-sy,unit,unit)
 	if shootout.show_markers then marker(batch,shootout.taker,sx,sy,sc,tint) end
 	sc,sx,sy=camera.project(match,stance.x//65536,0x480,stance.z//65536)
-	unit=math.min(256,sc//1024)
+	unit=math.min(256,(sc+1023)//1024)
 	art.draw(batch,stance.sprite,2*shootout.goalkeeper.side,160-sx,240-sy,unit,unit)
 	if shootout.show_markers then marker(batch,stance.controller,sx,sy,sc,tint) end
 	if not stance.saved then
@@ -40,7 +40,7 @@ local draw<const> = function(batch,match,tint)
 		sc=sc*2//3
 		local base=0x51
 		if sc>=0x20000 then sc=sc>>1;base=0x62 end
-		unit=math.min(256,sc//1024)
+		unit=math.min(256,(sc+1023)//1024)
 		local spin<const> = (ball.spin>>4)&3
 		art.draw(batch,base+(spin==0 and 1 or (spin==1 and 3 or (spin==2 and 11 or 10))),0,160-sx,240-sy,unit,unit)
 	end
@@ -52,7 +52,7 @@ local draw<const> = function(batch,match,tint)
 		art.draw(batch,net,0,160-sx,240-sy,unit,unit)
 		art.draw(batch,net+1,0,160-sx,240-sy,unit,unit)
 	end
-	if shootout.penalty_slide then images.panel(batch,rom.image_announce_pk_addr,112+shootout.penalty_slide,96,96,48,0) end
+	if shootout.penalty_slide then images.panel(batch,rom.image_announce_pk_addr,128+shootout.penalty_slide,96,80,48,0) end
 	if shootout.goal_slide then images.panel(batch,rom.image_announce_goal_addr,96+shootout.goal_slide,96,128,48,0) end
 	images.panel(batch,rom.image_pk_meter_addr,272,80,32,144,0,tint)
 	local power<const> = shootout.power

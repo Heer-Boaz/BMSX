@@ -77,7 +77,7 @@ end
 local aim<const> = function(match)
 	local kick<const> = match.shootout
 	if not kick.locked then shooter.meter(match,kick) end
-	-- Both players finish the current sway before the run-up.
+	-- The taker finishes the current sway before the run-up.
 	if match.timelines:advance('penalty_motion').wrapped and kick.locked then
 		kick.show_markers,kick.show_prompts=false,false
 		return '/attempt'

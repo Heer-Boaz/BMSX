@@ -3,17 +3,16 @@ local clock<const> = require('cartlib/timeline/clock_source')
 local keeper<const> = require('content/goalkeeper_poses')
 local ready<const> = 0x1550
 
--- Both participants sway together. The run starts on the downbeat,
--- leaving the keeper in the first pose until the ball is in flight.
+-- 18676 starts the taker at the beginning of the 24-turn half-cycle.
+-- 18876 enters the keeper loop with D7=0: its last turn, not its first.
+rodata sway: u8[] = {0,1,2,2,1,0}
 local stance<const> = {
 	phase='physical',clock_source=clock.manual,playback_mode='loop',
-	frames=timeline.build_frame_sequence({
-		{value=0,hold=8},{value=1,hold=8},{value=2,hold=16},{value=1,hold=8},{value=0,hold=8},
-	}),
-	apply=function(match,pose)
+	frames=timeline.range(48),
+	apply=function(match,frame)
 		local kick<const> = match.shootout
-		kick.shooter_pose=ready+pose
-		kick.goalkeeper.penalty.sprite=keeper.penalty_ready+pose
+		kick.shooter_pose=ready+sway[frame>>3]
+		kick.goalkeeper.penalty.sprite=keeper.penalty_ready+sway[((frame+23)%48)>>3]
 	end,
 }
 
@@ -25,8 +24,13 @@ local run<const> = {
 		{value=8,hold=4},{value=9,hold=4},{value=10,hold=30},{value=11,hold=8},{value=12},
 	}),
 	tracks={{kind='event',keys={{frame=33,event='penalty_contact',direction='forward'}}}},
-	apply=function(match,pose)
-		match.shootout.shooter_pose=ready+pose
+	apply=function(match,pose,_,evaluation)
+		local kick<const> = match.shootout
+		kick.shooter_pose=ready+pose
+		local stance<const> = kick.goalkeeper.penalty
+		if stance.dive_direction<0 then
+			stance.sprite=keeper.penalty_ready+sway[((evaluation.frame+23)%48)>>3]
+		end
 	end,
 }
 return {stance=stance,run=run}

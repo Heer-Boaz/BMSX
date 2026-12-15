@@ -5,14 +5,20 @@ import struct
 def caption_tiles(rom, codes):
     rows = [[], [], []]
     for code in codes:
-        if code == 0x29:
+        if code > 0x28:
             for row in rows:
                 row.append(0)
+            continue
+        # 1dadc: the punctuation in P.K is a single column outside
+        # the letter index at 1db34.
+        if code == 0x28:
+            base, width = 0x375e8, 1
         else:
             k = rom[0x1db34+code]
+            base = 0x3754e+4*k
             width = 1 if k == 0x26 else 2
-            for y,row in enumerate(rows):
-                row.extend(struct.unpack_from(f'>{width}H',rom,0x3754e+4*k+40*y))
+        for y,row in enumerate(rows):
+            row.extend(struct.unpack_from(f'>{width}H',rom,base+40*y))
     return len(rows[0]),sum(rows,[])
 
 
