@@ -290,9 +290,9 @@ Value* ScalarWindow::protectedEntry(ScalarWindow& window, u32 word, PreparedCode
 	const Value handler = xp ? window.regs.get(a + 2) : valueNil();
 	window.remaining -= BC_CYCLES[u8(Bc::CALL)] + BUILTIN_CYCLES[static_cast<size_t>(id)];
 	try {
-		window.calleeCode = callee ? callee : cpu.codeForFunction(target);
+		window.targetCode = callee ? callee : cpu.codeForFunction(target);
 		const int base = static_cast<int>(window.regs.slots() - thread.stack.slots()) + a + (xp ? 3 : 2);
-		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, window.calleeCode->entry);
+		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, window.targetCode->entry);
 		if (!placement) throw LuaOutOfMemorySignal{};
 		if (placement->stackEnd() > thread.stackCapacity) {
 			cpu.fixArmStack();

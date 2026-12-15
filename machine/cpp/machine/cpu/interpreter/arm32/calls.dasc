@@ -62,7 +62,7 @@
 |.if returning
 |  ldr CARG2, [CARG3, #code_words]
 |  cmp CARG2, #0
-|  beq ->done
+|  beq ->prepare_caller
 |.endif
 |.endmacro
 |
@@ -176,7 +176,7 @@
 |  ldr INS, [sp]
 |  cmp CRET1, #0
 |  beq ->fff_fallback
-|  ldr CARG3, [DISPATCH, #run_calleeCode]
+|  ldr CARG3, [DISPATCH, #run_targetCode]
 |  mov CARG2, CRET1
 |  mov CARG4, RC
 |  decode_RA8 RC, INS
@@ -197,7 +197,7 @@
 |  cmp RB, #0
 |  beq ->vm_resume
 |  ldr RC, [DISPATCH, #run_capacity]
-|  ldr CARG3, [DISPATCH, #run_calleeCode]
+|  ldr CARG3, [DISPATCH, #run_targetCode]
 |  add RC, BASE, RC, lsl #3
 |  add RC, RC, #frame_control_bytes
 |  ldr RB, [CARG3, #code_flags]
@@ -371,18 +371,17 @@
 |  uxtb RB, INS
 |  cmp RB, #op_ret
 |  bne ->call_proto
-|  ldr CARG4, [sp, #4]
 |  ldr CARG2, [CARG3, #code_words]
+|->ret_bound:
+|  ldr CARG4, [sp, #4]
 |  and RB, CARG4, #frame_type
 |  cmp RB, #frame_detached
 |  beq ->cont_proto
 |  b ->ret_proto
 |
-|// BC_IFUNCF/V has already installed the frame. A first call into
-|// ROM needs only the host dispatch words. No guest allocation or
-|// second CALL. The first word is Refresh: keep the caller as lastPc.
-|->prepare_entry:
-|  str CARG4, [DISPATCH, #run_capacity]
+|// A cold ROM prototype needs only the host dispatch words and pool.
+|// No guest allocation. RC and the continuation at [sp] stay live.
+|.macro prepare_proto
 |  ldr CARG1, [CARG3, #code_pc]
 |  rom_bank CARG1, CARG2
 |  ldr CARG2, [CARG2, #bank_pool]
@@ -390,7 +389,25 @@
 |  mov CARG1, CARG3
 |  bl extern prepare_code
 |  mov CARG3, RA
+|.endmacro
+|
+|// BC_IFUNCF/V installed the frame. Its first word is Refresh:
+|// keep the caller as lastPc.
+|->prepare_entry:
+|  str CARG4, [DISPATCH, #run_capacity]
+|  prepare_proto
 |  b ->call_exit
+|
+|// A save can start inside a callee whose caller has never run
+|// on this host. Rejoin BC_RET_Z or cont_dispatch as for RAM.
+|->prepare_caller:
+|  str CARG4, [sp, #4]
+|  str INS, [sp, #8]
+|  prepare_proto
+|  ldr INS, [sp, #8]
+|  mov CARG2, CRET1
+|  decode_RA8 RA, INS
+|  b ->ret_bound
 |.code_op
 |
 |// BC_VARG: CARG4 is the end of the extras; CARG3 their first slot.
@@ -534,6 +551,9 @@
 |.macro admit_results, protected
 |// CARG1 = copied count, RB = placed count. Both windows must fit
 |// before MULTRES or any part of either frame can change.
+|// Keep the receiver's C across placement. On a cold or invalidated
+|// CALL the dispatch stream holds Refresh, not the live operands.
+|  mov KBASE, RB
 |  lsrs CARG1, INS, #16
 |  subne CARG1, CARG1, #1
 |  bne >1
@@ -592,7 +612,7 @@
 |  save_vm
 |  str CARG1, [sp, #4]
 |  str CARG4, [sp, #8]
-|  mov KBASE, CARG3              // RET no longer needs the callee constants.
+|  str CARG3, [DISPATCH, #run_targetCode]
 |  sub RC, RC, BASE
 |  asr CARG4, RC, #3
 |  mov BASE, lr
@@ -603,7 +623,7 @@
 |  mov CARG2, CRET1
 |  mov RB, BASE
 |  ldr BASE, [DISPATCH, #run_base]
-|  mov CARG3, KBASE
+|  ldr CARG3, [DISPATCH, #run_targetCode]
 |  reload_ins INS, CARG1
 |  cmp CARG2, #0
 |  beq ->done
@@ -773,8 +793,7 @@
 |  streq CARG2, [CARG4, #4]
 |->place_results:
 |  ldr RB, [sp]
-|  ldrb CARG2, [RB, #-2]
-|  cmp CARG2, #0
+|  cmp KBASE, #0
 |  ldreq CARG2, [DISPATCH, #run_threadRecord]
 |  streq RA, [CARG2, #thread_multres]
 |  add RA, RC, RA, lsl #3

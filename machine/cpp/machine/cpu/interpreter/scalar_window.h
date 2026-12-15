@@ -39,8 +39,8 @@ struct ScalarWindow {
 	const Value* stackEnd;
 	u32 history;
 
-	// Prototype prepared before vmeta_binop or a protected frame link.
-	PreparedCode* calleeCode;
+	// Destination prototype across vmeta_binop, protected entry or RET growth.
+	PreparedCode* targetCode;
 	const u32* next;
 	int remaining;
 	u32 observedWord;

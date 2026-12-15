@@ -40,7 +40,7 @@ void ScalarWindow::emitOffsets() {
 #define FIELD(name) EQU(run_##name, WINDOW(name))
 	EQU(run_capacity, WINDOW(regs) + int(ValueSpan::sizeOffset()));
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
-	FIELD(code); FIELD(calleeCode); FIELD(next); FIELD(remaining); FIELD(tmpkey);
+	FIELD(code); FIELD(targetCode); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(observedWord); FIELD(exitRequested);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
