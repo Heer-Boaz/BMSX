@@ -18,6 +18,11 @@ local zoom<const> = function(frame)
 	return -1
 end
 
+-- The line zoom and horizontal scroll trail the vertical scroll by one turn.
+local publish_zoom<const> = function(score, frame)
+	score.last_zoom, score.zoom = score.zoom, zoom(frame)
+end
+
 local coaches_at<const> = 34
 local sign_lead<const> = 3
 
@@ -36,8 +41,7 @@ local goal<const> = {
 	} }},
 	apply = function(match, frame)
 		coach_fade(match, frame)
-		local score<const> = match.score
-		if frame <= 132 then score.last_zoom, score.zoom = score.zoom, zoom(frame) end
+		if frame <= 132 then publish_zoom(match.score, frame) end
 	end,
 }
 
@@ -97,6 +101,7 @@ return {
 	net = { phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(30) },
 	hold = { phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(60) },
 	encore = { phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(90) },
+	publish_zoom = publish_zoom,
 	goal = goal, own_goal = own_goal, scoreboard = scoreboard, kickoff = kickoff,
 	hat_trick = milestone({
 		image=rom.image_announce_hat_trick_addr, x=32, y=96, w=272, h=48,

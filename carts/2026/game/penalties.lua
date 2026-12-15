@@ -115,6 +115,8 @@ end
 local credit<const> = function(match)
 	local kick<const> = match.shootout
 	local goal<const> = kick.resolved==scored
+	-- 18788 samples the result after the last drawing of the run.
+	if not goal then kick.miss_reaction=61+kick.motion.last_frame-kick.motion.head end
 	local keeper_pad<const> = kick.goalkeeper.penalty.controller
 	if kick.power<=rules.weak_power then
 		if stands.weak_penalty then match:emit('crowd_weak_penalty') end
@@ -242,7 +244,14 @@ local register<const> = function()
 						ball.heading=(-ball.heading)&255
 						ball.speed=ball.speed>>2
 						kick.net=resting_net
-						kick.pan_x,kick.pan_y=32,kick.taker and 224 or 48
+						-- 1900c: follow a human scorer, otherwise return to
+						-- the keeper's actual dive, not the ball's corner.
+						if kick.taker then
+							kick.pan_x,kick.pan_y=32,224
+						else
+							local dive<const> = kick.goalkeeper.penalty.dive_direction
+							kick.pan_x,kick.pan_y=dive==2 and 96 or (dive==1 and -32 or 32),48
+						end
 						fade_field(match)
 					end,
 				},
@@ -256,7 +265,14 @@ local register<const> = function()
 						if not match.shootout.single_side then return clips.series_miss end
 					end,
 				}},
-				listen={penalty_fade=fade_field},
+				listen={
+					penalty_fade=fade_field,
+					penalty_miss_pan=function(match)
+						-- 19068: a human keeper stays in view after a save.
+						local kick<const> = match.shootout
+						if not kick.goalkeeper.penalty.controller then kick.pan_x,kick.pan_y=32,224 end
+					end,
+				},
 				update=follow_through,
 			},
 			verdict={

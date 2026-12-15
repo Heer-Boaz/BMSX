@@ -54,7 +54,6 @@ local draw<const> = function(batch,match,tint)
 		art.draw_plane(batch,net+1,shootout.net_u,shootout.net_v,dx,dy)
 	end
 	if shootout.penalty_slide then images.panel(batch,rom.image_announce_pk_addr,128+shootout.penalty_slide,96,80,48,0) end
-	if shootout.goal_slide then images.panel(batch,rom.image_announce_goal_addr,96+shootout.goal_slide,96,128,48,0) end
 	images.panel(batch,rom.image_pk_meter_addr,272,80,32,144,0,tint)
 	local power<const> = shootout.fill
 	if power>0 then

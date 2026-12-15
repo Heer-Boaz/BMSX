@@ -19,7 +19,7 @@ rodata decisions: u8[] = {
 
 -- Entry at 3ee6. These two observations have the same regulation score
 -- and random word. Only physical player switches differ from here onward.
-local route<const> = function(played)
+local route<const> = function(played,wrong_way)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	m.score.goals[0],m.score.goals[1]=1,1
 	m.rng=0x0d4a;finish.begin(m)
@@ -39,6 +39,8 @@ local route<const> = function(played)
 				keys=1
 				if not p.locked and p.power==108 then keys=17 end
 			elseif m.ball.vx~=0 then keys=m.ball.vx>0 and 4 or 8 end
+		elseif wrong_way and p.kicks&1==1 and m.ball.vx~=0 then
+			keys=m.ball.vx>0 and 8 or 4
 		end
 		local before<const>,prior<const> = p.kicks,p.resolved
 		match.advance(m,keys)
@@ -71,6 +73,28 @@ local route<const> = function(played)
 				assert(m.scroll_x==(p.target==6 and -16 or 80))
 			end
 			assert(tick==results[p.kicks+1],'result '..p.kicks..' '..tick..' expected '..results[p.kicks+1])
+		end
+		-- 19068 / 187f8: a save holds on the human keeper. A miss
+		-- against the CPU returns to the taker after thirty turns.
+		if played then
+			if tick==0x2eef+60 then assert(m.score.zoom==-1 and m.scroll_y==24)
+			elseif tick==0x2eef+67 then assert(m.score.last_zoom==238 and m.score.zoom==230)
+			elseif tick==0x2f68 then assert(p.shooter_pose==0x155d and m.scroll_y==224)
+			elseif tick==0x2f78 then assert(p.shooter_pose==0x155f)
+			elseif tick==0x2eef+241 then assert(m.score.zoom==-1 and m.scroll_y==223)
+			elseif tick==0x312a then assert(p.shooter_pose==0x1560 and m.scroll_y==48)
+			end
+		else
+			if tick==0x3021 then assert(m.scroll_x==-16 and m.scroll_y==48)
+			elseif tick==0x3022 then assert(m.scroll_x==-14 and m.scroll_y==52)
+			elseif tick==0x3041 then assert(p.shooter_pose==0x1560 and m.scroll_y==176)
+			elseif tick==0x3051 then assert(p.shooter_pose==0x1562 and m.scroll_y==224)
+			elseif tick==0x3004+165 then assert(m.scroll_y==179)
+			-- 1904a: after the net hold the view crosses back to the
+			-- keeper, even when the dive went to the opposite post.
+			elseif tick==0x31ed+55 then assert(m.scroll_x==(wrong_way and -32 or 32) and m.scroll_y==48)
+			elseif tick==0x36a1+55 then assert(m.scroll_x==(wrong_way and 96 or 32) and m.scroll_y==48)
+			end
 		end
 		-- World survey, frames 13018/13019 and 14223. The net holds
 		-- the ball for sixty turns; the next step retains its vertical arc.
@@ -142,6 +166,7 @@ return {kind='unit',tests={
 	regulation_opening=function() first_pair(0,47,1) end,
 	opposing_opening=function() first_pair(1,47,-1) end,
 	cpu_wins_after_six=function() route(false) end,
+	wrong_way_dives=function() route(false,true) end,
 	shoot_and_save_to_qualify=function() route(true) end,
 	away_win_keeps_both_captains_on_the_result_card=function()
 		local season<const> = cup.new(0x13,0,0)

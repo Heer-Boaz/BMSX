@@ -3,6 +3,7 @@ local clock<const> = require('cartlib/timeline/clock_source')
 local camera<const> = require('video/camera')
 local rules<const> = require('rules/penalty_kick')
 local reaction<const>: *u8 = rules.reaction_ticks
+local publish_zoom<const> = require('content/goal_presentation').publish_zoom
 local slide<const> = require('content/announcements').slide
 
 -- Frame zero is the handoff from the previous state. The first field
@@ -80,20 +81,39 @@ local follow_shot<const> = function(match,kick)
 	if y~=kick.pan_y then match.scroll_y=y+(y<kick.pan_y and 4 or -4) end
 end
 
--- The regulation fade overlaps the second half of the GOAL sign.
--- In a series the same presentation ends before the change of ends.
+-- 190fa: the camera leaves the taker over 45 turns. At the keeper
+-- end it only has to clear the net. The initial field cut has no pair.
+local leave_pair<const> = function(match,frame)
+	if match.shootout.kicks==0 or frame>=45 then return end
+	if match.scroll_y>48 then match.scroll_y=match.scroll_y-1
+	elseif match.scroll_y<48 then match.scroll_y=math.min(48,match.scroll_y+2) end
+end
+
+-- 18782..18808: hold the follow-through until the net releases, then
+-- wait sixty turns before celebrating. A miss can outlast the run strip.
 local goal<const> = {
 	phase='physical', clock_source=clock.manual, frames=timeline.range(61+211),
 	tracks={{kind='event', keys={
 		{frame=61, event='release_penalty_net', direction='forward'},
 	}}},
 	apply=function(match, frame)
-		local kick<const> = match.shootout
-		if frame>=1 and frame<=121 then
-			kick.goal_slide = (kick.side==0 and 1 or -1)*slide(frame-1)
-		else
-			kick.goal_slide = nil
+		if frame>=61 and frame<=193 then publish_zoom(match.score,frame-61) end
+		if frame==121 or frame==129 or frame==137 then
+			match.shootout.shooter_pose=0x155d+((frame-121)>>3)
 		end
+	end,
+}
+
+local miss<const> = {
+	phase='physical', clock_source=clock.manual, frames=timeline.range(1+211),
+	tracks={{kind='event', keys={
+		{frame=1, event='penalty_fade', direction='forward'},
+		{frame=30, event='penalty_miss_pan', direction='forward'},
+	}}},
+	apply=function(match,frame)
+		local kick<const> = match.shootout
+		local age<const> = frame-kick.miss_reaction
+		if age==0 or age==8 or age==16 then kick.shooter_pose=0x1560+(age>>3) end
 	end,
 }
 
@@ -101,7 +121,7 @@ return {
 	opening=opening, next_pair=next_pair, goal=goal, follow_shot=follow_shot, project_net=project_net,
 	-- 2cee4: only the paid series skips the first 45 turns.
 	change_ends={
-		phase='physical', clock_source=clock.manual, frames=timeline.range(47),
+		phase='physical', clock_source=clock.manual, frames=timeline.range(47),apply=leave_pair,
 		tracks={{kind='event', keys={
 			{frame=1, event='penalty_cut', direction='forward'},
 			{frame=46, event='silence_cheer', direction='forward'},
@@ -115,12 +135,9 @@ return {
 	},
 	series_goal={frame_count=241},
 	series_miss={frame_count=121},
-	miss={
-		phase='physical', clock_source=clock.manual, frames=timeline.range(1+211),
-		tracks={{kind='event', keys={{frame=1, event='penalty_fade', direction='forward'}}}},
-	},
+	miss=miss,
 	verdict={
-		phase='physical', clock_source=clock.manual, frames=timeline.range(112),
+		phase='physical', clock_source=clock.manual, frames=timeline.range(112),apply=leave_pair,
 		tracks={{kind='event', keys={{frame=60, event='penalty_whistle', direction='forward'}}}},
 	},
 	kickoff={
