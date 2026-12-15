@@ -19,12 +19,12 @@ inline constexpr size_t PLATFORM_REWIND_INPUT_JOURNAL_CAPACITY = 2048;
 inline constexpr bool PLATFORM_GLES_THREADED_SUBMISSION = true;
 inline constexpr GxGpuDrawTargetMode PLATFORM_GLES_DRAW_TARGETS = GxGpuDrawTargetMode::SmallNibbles;
 inline constexpr bool PLATFORM_GLES_MALI_BLENDING = true;
-// Of the CRT effects only noise is on by default.
-inline constexpr bool PLATFORM_CRT_COLOR_BLEED = false;
-inline constexpr bool PLATFORM_CRT_SCANLINES = false;
+// The SNES-mini host differs from the browser in that CRT blur is disabled by default (because the Mini's GPU cannot handle it efficiently with the current algorithm).
+inline constexpr bool PLATFORM_CRT_COLOR_BLEED = true;
+inline constexpr bool PLATFORM_CRT_SCANLINES = true;
 inline constexpr bool PLATFORM_CRT_BLUR = false;
-inline constexpr bool PLATFORM_CRT_GLOW = false;
-inline constexpr bool PLATFORM_CRT_FRINGING = false;
+inline constexpr bool PLATFORM_CRT_GLOW = true;
+inline constexpr bool PLATFORM_CRT_FRINGING = true;
 #else
 inline constexpr bool PLATFORM_REWIND_RECORDING = true;
 inline constexpr size_t PLATFORM_REWIND_CHECKPOINT_CAPACITY = 6;
