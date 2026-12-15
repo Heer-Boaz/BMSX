@@ -22,6 +22,7 @@ local begin<const> = function(match, _, tick)
 		routine=routine,active=false,pending=0,raised=false,row=0,
 		x=0,y=0,spotted=false,partner_ready=false,encore=routine.encore,
 	}
+	match.referee.state_machines:dispatch('goal')
 	for side=0,1 do match.teams[side].goalkeeper.state_machines:dispatch('goal') end
 	return '/pending'
 end

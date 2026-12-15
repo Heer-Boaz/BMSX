@@ -82,6 +82,7 @@ local kickoff<const> = {
 	tracks = {{ kind = 'event', keys = {
 		{ frame = coaches_at, event = 'show_coaches', direction = 'forward' },
 		{ frame = 43, event = 'kickoff_voice', direction = 'forward' },
+		{ frame = 79, event = 'signal_kickoff', direction = 'forward' },
 	} }},
 	apply = function(match, frame)
 		coach_fade(match, frame)

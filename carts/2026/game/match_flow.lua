@@ -63,6 +63,11 @@ end
 local register<const> = function()
 	library.register('match_flow', {
 		initial = 'field_entry',
+		listen = {
+			signal_kickoff = function(match)
+				match.referee.state_machines:dispatch('opening_signal')
+			end,
+		},
 		-- Goal celebrations advance the gameplay machines themselves.
 		clock_source = clock.frame,
 		states = {
@@ -73,9 +78,6 @@ local register<const> = function()
 				},
 				listen = {
 					opening_crowd = stands.opening,
-					signal_kickoff = function(match)
-						match.referee.state_machines:dispatch('opening_signal')
-					end,
 				},
 				update = function(match) match.timelines:advance('opening') end,
 			},

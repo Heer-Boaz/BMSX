@@ -39,13 +39,20 @@ end
 local register<const> = function()
 	library.register('officiating',{
 		initial='lineup',
-		on={ball_out='/called_to_line',foul_seen='/await_decision'},
+		on={goal='/called_to_centre',ball_out='/called_to_line',foul_seen='/await_decision'},
 		timelines={whistle={def=poses.whistle,autoplay=false}},
 		states={
-			lineup={on={opening_signal='/kickoff'}},
+			called_to_centre={update=function() return '/run_to_centre' end},
+			run_to_centre=movement.run_to_centre,
+			lineup={
+				entering_state=function(self)
+					self.x,self.y,self.facing=0,0x1000<<16,192
+					self.appearance,self.busy='standing',true
+				end,
+				on={opening_signal='/kickoff'},
+			},
 			kickoff={
 				entering_state=function(self) self.appearance='whistle' end,
-				-- The signal arrives before this turn's referee slot.
 				timelines={whistle={play_options={snap_to_start=false},on_finished=movement.observe}},
 				update=whistle,
 			},

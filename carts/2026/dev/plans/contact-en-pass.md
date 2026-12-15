@@ -128,3 +128,10 @@ Bij de Franse herovering op tick 2919 is de bal al in bezit. `2e712 → 2e7a0` l
 - Op 4150 begint de scheidsrechter op (4331,3461) met X-fractie 1104 en stapt naar (4321,3464), niet (4322,3464). Op 4416 draait hij naar de bal zonder de loting voor een gebaar in `20c60`. Daardoor dribbelt Frankrijk op 4450 door (snelheid 34, richting 144). Op 5048 gaat de bal het Amerikaanse doel in, met de treffer op naam van veldslot 16.
 
 Betaalde USA–Frankrijk-rechtsroute, MAME 0.285 tegen BLua32: alle gehele X/Y/Z-woorden, snelheid en richting van de bal gelijk op de 2781 opeenvolgende ticks 2580 t/m 5360. De toevalsreeks komt overeen van 2661 t/m 5360. De regressieproef controleert de dribbel en de toegekende openingstreffer.
+
+## Scheidsrechter bij een doelpunt en de volgende aftrap
+
+- `16e68 → 20b96 / 20e8c`: de scheidsrechter loopt vanaf de volgende veldbeurt naar de middencirkel. De lijnloop en deze terugkeer gebruiken dezelfde stap van 36 en dezelfde draai van acht. `21750 / 21778` trekken de doelrichting van de kijkrichting af; bij precies een halve draai neemt de hoek dus toe.
+- `17274 → 20bc8 / 21588`: de aftrap na een doelpunt gebruikt net als de openingsaftrap de fluitanimatie. De scheidsrechter volgt de bal alweer terwijl de aankondiging nog in beeld staat.
+- USA–Frankrijk, MAME 0.285: X, Y en kijkrichting van de scheidsrechter gelijk op 5040–6066, inclusief vertrek op 5049, aankomst op 5180 en hervatting van het volgen op 6052. Balwoorden X/Y/Z, snelheid en richting gelijk op 2580–6121; toevalsreeks gelijk op 2661–6065.
+- Eerste afwijking na de hervatting: op 6066 kiest veldslot 10 in de cart een nieuw loopdoel en in de ROM niet (oude teller op 6065: 0 tegenover 0xffff). Controleer ook de kijkrichting van de andere veldspelers bij de overdracht. Op 6122 ligt de bal op (−137,3797) in plaats van (−136,3796).

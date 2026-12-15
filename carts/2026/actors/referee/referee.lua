@@ -13,7 +13,7 @@ function referee_actor.register()
 		def_id='referee',
 		class=referee_actor,
 		components={timeline_component.new,fsm_component.factory({'officiating'})},
-		defaults={x=0,y=0x1000<<16,facing=192,busy=true,appearance='standing',pose=0,cycle=0},
+		defaults={pose=0,cycle=0},
 	})
 end
 

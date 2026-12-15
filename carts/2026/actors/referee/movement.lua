@@ -8,9 +8,9 @@ local throw_in<const> = require('rules/restart_kind').throw_in
 -- Watching and lining up finish the turn exactly. The approach to an
 -- offender uses the different 754e dead zone shared with goalkeepers.
 local turn<const> = function(self,limit)
-	local delta = ((self.aim-self.facing+128)&255)-128
+	local delta = ((self.facing-self.aim+128)&255)-128
 	if delta>limit then delta=limit elseif delta< -limit then delta=-limit end
-	self.facing=(self.facing+delta)&255
+	self.facing=(self.facing-delta)&255
 end
 
 -- 20c1a..20ce6. Resample every seven turns; never advance the shared
@@ -62,6 +62,20 @@ local track<const> = function(path,appearance,move)
 	}
 end
 
+-- 20e8c / 216da: the final step belongs to the arrival pose.
+local approach<const> = function(self,x,y,dx,dy)
+	local heading<const>,distance<const> = geo.polar(dx,dy)
+	self.busy=true
+	self.aim=(heading+16)&0xe0
+	self.x,self.y=x<<16,y<<16
+	return dx,dy,distance//36,1
+end
+
+local centre_run<const> = function(self)
+	local x<const>,y<const> = self.x//65536,self.y//65536
+	return approach(self,x,y,-x,0x1000-y)
+end
+
 -- 20a98 / 20ae0: take the last step short of the crossing and turn
 -- towards the line. A throw and a corner choose opposite reference axes.
 local line_run<const> = function(self)
@@ -69,13 +83,10 @@ local line_run<const> = function(self)
 	local throwing<const> = restart.kind==throw_in
 	local x<const>,y<const> = self.x//65536,self.y//65536
 	local left<const> = restart.x<(throwing and x or 0)
+	self.mirror=left
 	local dx<const> = restart.x+(left and 256 or -256)-x
 	local dy<const> = restart.y-y+(throwing and 0 or (restart.y>=0xe80 and 64 or -64))
-	local heading<const>,distance<const> = geo.polar(dx,dy)
-	self.busy,self.mirror=true,left
-	self.aim=(heading+16)&0xe0
-	self.x,self.y=x<<16,y<<16
-	return dx,dy,distance//36,1
+	return approach(self,x,y,dx,dy)
 end
 
 -- 20e8c: stop one body length before the offender. A zero-length
@@ -117,12 +128,19 @@ local run<const> = function(plan,stride,steer,arrival)
 	}
 end
 
+-- 20ed4 projects each stride of the run before the next field turn.
+local steer_run<const> = function(self)
+	turn(self,8)
+	publish(self)
+end
+
 return {
 	observe=observe,
 	watch=track('/watch','standing'),
 	turn_to_ball=track('/turn_to_ball','standing',function(self) turn(self,4) end),
 	follow=track('/follow','running',follow),
-	run_to_line=run(line_run,42130,function(self) turn(self,8) end,'/face_line'),
+	run_to_centre=run(centre_run,42130,steer_run,'/lineup'),
+	run_to_line=run(line_run,42130,steer_run,'/face_line'),
 	run_to_offender=run(card_run,37449,function(self)
 		self.facing=geo.turn_toward(self.facing,self.aim)
 	end,'/raise_card'),

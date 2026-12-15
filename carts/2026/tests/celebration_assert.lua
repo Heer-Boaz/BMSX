@@ -118,6 +118,8 @@ local compare<const> = function(t,f,kind,prior)
 	local active,spot,display=0,0,0
 	local prop_turns,airborne,top,joined=0,0,0,0
 	local bench,staff=0x811c9dc5,0x811c9dc5
+	local whistles=0
+	m.referee:on({event='blow_whistle',handler=function() whistles=whistles+1 end})
 	for tick=f.start,e[4]+150 do
 		if (tick-f.start)%40==0 then t:wait_ticks(1) end
 		match.advance(m,0)
@@ -193,6 +195,8 @@ local compare<const> = function(t,f,kind,prior)
 			assert(lens==e[9] and pan==e[10],'camera tilt, focal distance or scroll')
 			assert(centre==e[11] and homes==e[12],'centre return or formation')
 			assert(active==e[1] and spot==e[2] and display==e[3]+3 and tick==e[4],'restart timing')
+			assert(whistles==1 and m.referee.x//65536==0 and m.referee.y//65536==0x1000,
+				'referee signals the restart at the centre')
 			assert(bench==e[13] and staff==e[14],'visible bench/goal-line actors')
 			assert(s.minutes==f.minutes and s.seconds==seconds and s.fraction==f.fraction,'clock ran during stoppage')
 			assert(s.goals[owner.side]==1 and s.goals[1-owner.side]==0 and owner.goals==1+(prior or 0),'score lost during return')
