@@ -5,12 +5,14 @@ return {kind='integration',tests={
 		-- Physical P1 buttons only. No injected seed, poses or ball state;
 		-- the CPU has to win possession, create a shot and beat the box.
 		t:down('ArrowRight')
+		t:down('ArrowDown')
 		t:wait_until('kickoff',function() return tournament.current:has_tag('live_play') end,600)
 		t:wait_until('French turnover',function()
 			local owner<const> = tournament.current.owner
 			return owner and owner.side==1
 		end,250)
 		t:up('ArrowRight')
+		t:up('ArrowDown')
 		t:wait_until('French delivery',function()
 			return tournament.current.ball.kicks~=0 and tournament.current.ball.flags&1~=0
 		end,1400)

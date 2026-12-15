@@ -148,7 +148,9 @@ end
 function footballer_actor:update(match,field_clock)
 	local ball<const> = match.ball
 	self.idle=0;self.stride=0;self.overlay=0;self.moving=false
-	if self:resume_action() then return true end
+	-- 17500: a regroup interrupts ordinary footwork immediately. A
+	-- committed duel (e.g. a knockdown) must finish before the run.
+	if (self.place~=1 or relations.committed(self)) and self:resume_action() then return true end
 	local restart<const> = match.set_piece
 	if self.place~=0 and not match:has_tag('regroup') then
 		self.place, self.target = 0, self.facing

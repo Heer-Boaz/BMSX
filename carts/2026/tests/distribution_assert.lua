@@ -36,7 +36,7 @@ return {kind='integration',tests={
 		local m<const> = tournament.current
 		-- Release the stick after the opening run and let France counter.
 		t:down('ArrowRight')
-		t:wait_until('opening run',function() return m.tick>=299 end,600)
+		t:wait_until('opening run',function() return m.tick>=311 end,600)
 		t:up('ArrowRight')
 		local from_france=false
 		t:wait_until('US catch',function()

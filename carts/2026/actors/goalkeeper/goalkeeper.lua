@@ -48,7 +48,7 @@ function goalkeeper_actor.register()
 			walking=false, gesture=0, gait=0,
 			graphic=kit.ready, layer2=0, layer3=0, layer4=0, has_ball=false,
 			plain=0, boost=0,
-			command=63, last_command=63, distance=65535, seen_kick=0, flight=false,
+			command=63, last_command=63, distance=65535, seen_kick=0, covering_pass=false,
 			movement=state.movement.action_pose, line_x=0, line_y=0,
 		},
 	})

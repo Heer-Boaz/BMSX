@@ -55,7 +55,7 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hb==f[8],'attack: ball '..hb)
 	assert(hp==poses,'attacking composites '..hp)
 end
-return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tests={
+return {kind='unit',phase_cycles={from_kickoff_to_keeper_punt=203212800},tests={
 	-- CF10 -> A66A / A69E: a physical A + left in open play, then
 	-- observe the four composite bases and the first free actor tick.
 	human_shot_releases_actor=function()
@@ -72,7 +72,7 @@ return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tes
 		end
 		assert(kicker.action==0)
 	end,
-	from_kickoff_to_intercepted_pass=function()
+	from_kickoff_to_keeper_punt=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e
 		local h=0x811c9dc5
@@ -115,6 +115,19 @@ return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tes
 		match.advance(m,0)
 		assert(m.players[11].touched and not m.players[11].has_ball
 			and ball.speed==27 and ball.heading==109,'US keeper parries the shot')
+		for tick=3172,3360 do match.advance(m,0) end
+		assert(ball.speed==54 and ball.heading==223,'second French shot')
+		match.advance(m,0)
+		assert(ball.speed==27 and ball.heading==153 and not m.players[11].has_ball,'second parry')
+		for tick=3362,3617 do match.advance(m,0) end
+		assert(m.players[11].has_ball,'keeper catches the third attempt')
+		local shooter<const> = m.players[13]
+		local x<const> = shooter.x
+		match.advance(m,0)
+		assert(shooter.x<x,'the shooter should turn back immediately after the catch')
+		for tick=3619,3957 do match.advance(m,0) end
+		assert(not m.players[11].has_ball and ball.speed==40 and ball.heading==128 and ball.z>0,
+			'keeper punts upfield without input')
 	end,
 	pass_into_the_box=function()
 		compare(0xbc0,0xbca,{11,0x1246,0xb27,0,0,0x36,14,0xbf,0x776,0x8ca8,5,0x17e8,0xce8},

@@ -112,7 +112,7 @@ local states<const> = function()
 			entering_state=release,update=animation.advance,
 			timelines=animation.strip(action.follow,kick_pose,function(self)
 				self.seen_kick=self.scene.members.match.ball.kicks
-				self.walking,self.flight=false,false
+				self.walking,self.covering_pass=false,false
 				return '/ready'
 			end),
 		},

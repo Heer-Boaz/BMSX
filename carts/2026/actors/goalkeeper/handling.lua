@@ -32,10 +32,9 @@ local track<const> = function(self)
 	local ball<const> = match.ball
 	if self.seen_kick~=ball.kicks then
 		self.seen_kick=ball.kicks
-		self.flight=ball.flags&flags.power_mask==0
 		local intercept<const> = saves.plan(self,match,ball)
 		if intercept then return intercept end
-	elseif ball.flags&flags.held~=0 or ball.z>>16==0 then self.flight=false end
+	elseif ball.flags&flags.held~=0 or ball.z>>16==0 then self.covering_pass=false end
 	local defence<const> = self.defence
 	defence.evaluate(self,defence,defence.operand)
 end

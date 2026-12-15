@@ -54,6 +54,9 @@ local plan_save<const> = function(goalkeeper,match,ball)
 		goalkeeper.line_x,goalkeeper.line_y=goal_x+(-256*cos_heading)//65536,y+(-256*sin_heading)//65536
 		goal=y>=0xa80 and y<0x1180
 	end
+	-- 11486 / 11524: an on-target shot stays excluded from pass coverage
+	-- even after the intercept ends. The short-range save test is separate.
+	goalkeeper.covering_pass=not goal and ball.flags&ball_flags.power_mask==0
 	if not goal then
 		-- 114b0: a fast ball crossing the end line within the mouth.
 		local dx<const>,dy<const> = geo.vector(shot_heading,ball.speed*32)

@@ -132,7 +132,9 @@ local switch_player<const> = function(match, controller, stick)
 		end
 	end
 	assign(controller, candidate)
-	current.switch_wait = match.owner and match.owner.side ~= side and 0x22 or 0
+	-- D778: MOVEQ clears carry, and both SUBA instructions preserve it.
+	-- Every handoff sets the delay; only defensive support spends it.
+	current.switch_wait = 0x22
 	candidate.boost, candidate.pursuing = 0, false
 	candidate.state_machines:dispatch('leave_position')
 end

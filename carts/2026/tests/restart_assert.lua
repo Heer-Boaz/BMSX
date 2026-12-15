@@ -17,8 +17,8 @@ return {kind='integration',tests={
 			-- Line up on the near side, then shoot before reaching the box.
 			if game:has_tag('live_play') and striker.has_ball then
 				if striker.x< -0xd00 then next=24
-				elseif striker.x< -0x500 and striker.y>3200 then next=10
-				elseif striker.x< -0x500 and striker.y<3100 then next=9
+				elseif striker.x< -0x500 and striker.y>3275 then next=10
+				elseif striker.x< -0x500 and striker.y<3175 then next=9
 				else next=8 end
 			end
 			for i=1,5 do

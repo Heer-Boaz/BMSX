@@ -232,7 +232,7 @@ end
 
 local resume_play<const> = function(self)
 	local match<const> = self.scene.members.match
-	self.seen_kick,self.walking,self.flight=match.ball.kicks,false,false
+	self.seen_kick,self.walking,self.covering_pass=match.ball.kicks,false,false
 	stands.resume()
 	match.stand_zone=-1
 	match.tracking.offset_x=0
