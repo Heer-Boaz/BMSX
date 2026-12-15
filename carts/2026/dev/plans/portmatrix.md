@@ -67,8 +67,13 @@
 | Onderdeel | ROM | Status | Verschil of controle |
 |---|---|---|---|
 | Herhaling · spritehistorie | 30F0–3124 / 3184–31C2 | 🔴 | Directe én gesorteerde sprites ontbreken in de opname. ROM schrijft records van 8 bytes op 418000 met een 16-bits ringpositie. |
-| Herhaling · camera | 31C2–31FA | 🔴 | Twee records per beeld voor scroll, camera en tijdwaarde ontbreken. |
-| Herhaling · selectie | 17156 → 10204–10274 | 🔴 | Terugzoeken tot 210 stappen, drempel A0 en blokkering via 1B38 ontbreken. Niet ieder doelpunt start een herhaling. |
+| Herhaling · camera | 31C2–31FA | 🔴 | Twee records per beeld voor scroll, camera en actiemarkering ontbreken. |
+| Herhaling · opname stoppen | 17062–1706C / 30F6 / 317C | 🔴 | Na de goal nog tien ticks opnemen. MAME World 2.2O, flank-shot: goal op tick 3704, opname uit op 3714; ringpositie blijft 0x7448 tot tick 4414. |
+| Herhaling · actiemarkering | 7D8E / A91E / A606–B2A6 / C6C6 / 209F2 → 31DE–31E6 | 🔴 | Eén woord per beeld: 0xFF, 0x20, 0x40 of 0x80. De laatste schrijfopdracht bepaalt de waarde; na overname wordt 1B2C gewist. |
+| Herhaling · toelating | 17148–17156 / 10204–10208 | 🔴 | Ploegbyte +3 van de doelpuntenmaker moet ongelijk nul zijn en 40F557 negatief. MAME flank-shot, frame 3955: ploegbyte 410E73 = 0. De ring bevat 207 beelden met samen 0x40 + 0x40 + 0x20 = 0xA0, maar geen replaystart waargenomen. |
+| Herhaling · selectie | 17156 → 10204–10274 | 🔴 | Som over maximaal 210 beeldgrenzen, niet over 210 sprites. Stop bij de nulmarkering. Vereist som ≥ 0xA0 en 1B38 = 0; afwijzing op deze controle wist 1B38. |
+| Herhaling · start en einde | 10242–10268 / 3C52–3C58 / 10508 | 🔴 | Na selectie wachten tot 27C8 nul is. Daarna vraagt 1B37 de herhaling aan en wacht de doelpuntroutine tot de afspeeltaak die vlag wist. |
+| Herhaling · afspeelrichting | FFB0 / 1036A–1039E | 🔴 | Exact 0x40 zet 1B33 en 1B34; exact 0x80 activeert de terugspoelroute na de eindpauze. Geen bitmaskers: 0xFF doet geen van beide. |
 | Herhaling · afspelen | 3C58 → 10276 / FED0–FF48 | 🔴 | Geen lezer van de ring, pauze of dubbele stap in de cart. |
 | Herhaling · bediening | 1033C → 10512–10550 | 🔴 | Geen afbreken via bit 4 van de geselecteerde speler. |
 | Attract · invoer | 87F0 → 895E–89B4 | 🔴 | Geen herkenning van de twee reeksen op 8A9E en 8AAE. |
