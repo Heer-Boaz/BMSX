@@ -1,3 +1,4 @@
+local pitch<const> = require('rules/pitch')
 local aem<const> = require('cartlib/aem')
 local assets<const> = require('bmsx/assets')
 require('tests/football_world')
@@ -10,7 +11,7 @@ local play<const> = require('tests/discipline_driver').play
 
 -- Controlled box contact. Place the two players and the watching official;
 -- take (or defend) the ensuing single kick with the cabinet switches.
-local box<const> = function(side,score_goal,expired)
+local box<const> = function(side,score_goal,expired,red)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	for i=1,250 do match.advance(m,0) end
 	local sign<const> = side==1 and 1 or -1
@@ -18,6 +19,7 @@ local box<const> = function(side,score_goal,expired)
 	local x<const> = 0x1500*sign
 	a.x,a.y,a.screen_x,a.screen_y=x,0xe00,0,96;v.x,v.y=x,0xe00
 	m.referee.x,m.referee.y=(x-0x200)<<16,0xe00<<16;m.referee.busy=false;m.referee.facing=0
+	if red then m.cup.pads[0].fouls=2 end
 	m.referee:judge_contact(a,v);assert(m.set_piece.offender==a and m.set_piece.side==side)
 	if expired then m.score.minutes,m.score.seconds=0,0 end
 	local entered,verdict,returned=false,0,false
@@ -32,7 +34,7 @@ local box<const> = function(side,score_goal,expired)
 				if score_goal then
 					keys=p.power>=106 and 20 or 4
 				else keys=16 end
-			else keys=score_goal and 4 or 0 end
+			else keys=red and 0 or 4 end
 			if p.resolved~=0 then verdict=p.resolved end
 		end
 		match.advance(m,keys)
@@ -53,6 +55,7 @@ local box<const> = function(side,score_goal,expired)
 	end
 	assert(returned and verdict~=0 and m.score.fraction==clock,'single penalty did not return to regulation')
 	assert(m.score.goals[side]==(verdict==3 and 1 or 0) and m.score.goals[1-side]==0)
+	if red then assert(m.teams[0].outfield_count==9) end
 	if score_goal then assert(verdict==3 and m.ball.x==0 and m.ball.y==0xe80<<16 and not m.ball.parked,'no goal and centre restart')
 	else assert(verdict==2 and m.owner.has_ball and m.owner.is_goalkeeper and m.owner.side~=side,'no keeper restart after miss') end
 	if expired then
@@ -84,7 +87,7 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	assert(g.exited and g.exit_wait==hold)
 end
 
-return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
+return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
 	nearby_offender=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local official<const>,offender<const> = game.referee,game.players[3]
@@ -166,10 +169,10 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local voices<const> = {
 			assets.audio_cue_03, assets.audio_cue_05, assets.audio_cue_04,
 			assets.audio_cue_03, assets.audio_cue_05, assets.audio_cue_04,
-			assets.audio_cue_03, assets.audio_cue_06, assets.audio_cue_4d,
+			assets.audio_cue_03, assets.audio_cue_06, assets.audio_cue_4d, assets.audio_cue_04,
 		}
 		-- The approach to the third foul determines the walk to the tunnel.
-		local departure, left_pitch = false, false
+		local departure, left_pitch, in_box = false, false, false
 		local return_tick
 		local spoken,sign_started=0,0
 		local whistles=0
@@ -206,11 +209,15 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				elseif c==12 then
 					assert(m.tick-decision==124)
 					red=true;reds=reds+1
+					local foul<const> = m.set_piece
+					assert(foul.side==1)
+					in_box=foul.x>=pitch.penalty_front and foul.x<pitch.goal_line
+						and foul.y>=pitch.penalty_near and foul.y<pitch.penalty_far
 				elseif c==13 then
 					assert(red and info.name and not left_pitch, 'departure after red card')
 					departure=true
 				elseif c==14 then
-					assert(not red,'third foul expected in the penalty area')
+					assert(not in_box,'free kick inside the box')
 					pending=m.ball.kicks;announced=announced+1
 				end
 				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
@@ -233,14 +240,6 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				else assert(m.tick-decision==249 and not g.release_actor,'yellow cleared at '..(m.tick-decision)) end
 			end
 			if prior and prior.offender and g==prior and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
-			if red and m:has_tag('penalty_scene') then
-				assert(departure and left_pitch and m.shootout.side==1)
-				local gone=0
-				for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
-				assert(yellow and yellows==2 and reds==1 and gone==1 and m.cup.pads[0].fouls==3)
-				assert(kicks==2 and shown==3 and cleared==shown and whistles==4 and spoken==#voices)
-				return
-			end
 			if prior and prior.offender and not g and announced~=0 then
 				local lens<const> = m.tracking
 				assert(lens.projected_angle==64 and lens.projected_height==152 and lens.projected_focal==344)
@@ -250,11 +249,20 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				kicks=kicks+1;announced=0
 				return_tick=m.tick
 			end
+			if red and (kicks==3 or m:has_tag('penalty_scene')) then
+				if in_box then assert(kicks==2 and m.shootout.side==1)
+				else assert(kicks==3) end
+				assert(departure and left_pitch and m.teams[0].outfield_count==9)
+				assert(yellow and yellows==2 and reds==1 and m.cup.pads[0].fouls==3)
+				assert(shown==3 and cleared==shown and whistles==4 and spoken==#voices-(in_box and 1 or 0))
+				return
+			end
 			prev=c
 			if m.result then break end
 		end
 		error('no red-card restart; fouls '..m.cup.pads[0].fouls..' free kicks '..kicks..' at tick '..m.tick)
 	end,
+	red_penalty=function() box(1,true,false,true) end,
 	penalty_scored=function() box(1,true) end,
 	penalty_after_expiry=function() box(1,true,true) end,
 	penalty_missed=function() box(0,false) end,

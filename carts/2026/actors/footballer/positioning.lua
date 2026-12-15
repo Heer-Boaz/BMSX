@@ -127,6 +127,12 @@ local pursuit_heading<const> = function(self,match,lead)
 	return (ball.heading+intercept[sector])&0xe0
 end
 
+-- 2EFCA keeps the old direction for five shortening steps and a stop.
+local brake<const> = function(self)
+	self.boost=self.run_left==0 and -self.walk or 2*(self.run_left-6)
+	stride(self)
+end
+
 local press<const> = function(self)
 	local match<const> = self.scene.members.match
 	self.target=pursuit_heading(self,match,match.round>1)
@@ -190,7 +196,22 @@ local register<const> = function()
 					stand(self)
 				end,
 			},
-			press = { entering_state = press, update = pursue },
+			brake = {
+				entering_state = function(self)
+					self.run_left=5
+					brake(self)
+				end,
+				update = function(self)
+					if self.run_left==0 then return self.defending and '/press' or '/recover' end
+					self.run_left=self.run_left-1
+					brake(self)
+				end,
+			},
+			press = {
+				entering_state = press,
+				update = pursue,
+				exiting_state = function(self) self.pursuit_heading=self.target end,
+			},
 			intercept = { entering_state = intercept_pass, update = pursue },
 			cover_delay = {
 				entering_state = function(self)

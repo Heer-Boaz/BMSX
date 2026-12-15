@@ -50,7 +50,7 @@ function footballer_actor.register()
 			bearing=0, distance=0, scan_left=1, work_dist=0xff000000, mark_dist=0xff000000,
 			lane=0, aim_x=0, aim_y=0, turn_sign=0, last_face=0, command=63, last_command=63,
 			turn_graphic=0,
-			turn_command=0, run_left=0, switch_wait=0, pursuing=false, defending=false,
+			turn_command=0, run_left=0, pursuit_heading=0, switch_wait=0, pursuing=false, defending=false,
 			slide_speed=0, hit_flags=0, hit_speed=0,
 			hit_heading=0,
 		},

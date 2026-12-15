@@ -36,6 +36,7 @@ end
 -- Let the first defender close on a stationary ball carrier. Both
 -- command choices must dislodge the ball, even inside sliding distance.
 local possession<const> = require('services/possession')
+local polar<const> = require('game/geometry').polar
 local rank<const> = require('game/relations').rank
 local close_down<const> = function(random_word)
 	local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
@@ -89,7 +90,43 @@ local receive_pass<const> = function(round)
 	return player.x
 end
 
+-- At the end of the opening run the carrier cuts behind the defender.
+-- A nearby runner brakes before turning; a distant runner turns at once.
+local cut_back<const> = function(distance)
+	local match<const> = field(cup.new(19,0,0),6,1,3,0)
+	match.flow:transition_to('/open_play')
+	local defender<const>,carrier<const> = match.players[12],match.players[1]
+	defender.x,defender.y,defender.screen_x=0,0xe80,0
+	carrier.x,carrier.y=0x900,0xe80
+	local ball<const> = match.ball
+	ball.x,ball.y,ball.speed=carrier.x<<16,carrier.y<<16,0
+	possession.take_contact(carrier,match)
+	match.ranks[1][1]=defender
+	local speed
+	for tick=0,52 do
+		if tick==46 then
+			carrier.x=defender.x-distance
+			ball.x=carrier.x<<16
+		end
+		match.tick=tick
+		defender.bearing,defender.distance=polar(carrier.x-defender.x,0)
+		local x<const> = defender.x
+		defender:update(match,match.field_clock+tick)
+		if tick==45 then speed=defender.x-x end
+		if tick>=46 then
+			if distance>1024 or tick==52 then
+				assert(defender.x<x,'defender must chase in the new direction')
+				return
+			end
+			local step<const> = tick==51 and 0 or speed-2*(tick-45)
+			assert(defender.x-x==step,'braking at turn '..tick..' step '..(defender.x-x)..' expected '..step)
+		end
+	end
+end
+
 return { kind = 'unit', tests = {
+	near_cut_back = function() cut_back(768) end,
+	distant_cut_back = function() cut_back(1152) end,
 	score_pressure = function()
 		local match<const> = field(cup.new(19,0,0),6,1,3,0)
 		match.flow:transition_to('/open_play')

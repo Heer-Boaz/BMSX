@@ -51,6 +51,17 @@ local support<const> = function(match, player)
 	formation(match, player)
 end
 
+-- 2FE2A compares the new bearing with the last completed run, not
+-- the facing of a subsequent challenge. Both edges of the cone are in.
+local chase<const> = function(player,held)
+	if not player.pursuing then return '/watch' end
+	if held and player.distance<=0x400 then
+		local tolerance<const> = player.distance<=0x200 and 16 or 32
+		if ((player.bearing-player.pursuit_heading+tolerance)&255)>2*tolerance then return '/brake' end
+	end
+	return '/press'
+end
+
 local defend<const> = function(match, player, tick)
 	local ball<const> = match.ball
 	local held<const> = ball.flags & ball_flags.held ~= 0
@@ -79,7 +90,7 @@ local defend<const> = function(match, player, tick)
 		movement.intercept_landing(player,direct)
 		return
 	end
-	if not first or not held then return player.pursuing and '/press' or '/watch' end
+	if not first or not held then return chase(player,held) end
 	local dx<const>, dy<const> = player.aim_x - ball.x // 65536, player.aim_y - ball.y // 65536
 	if ball.speed ~= 0 and dx * dx + dy * dy > 0x640000 and player.distance > 512 then
 		formation(match, player)
@@ -100,7 +111,7 @@ local defend<const> = function(match, player, tick)
 		end
 		if combat.try_duel(match, player, x, y, 15) then return end
 	end
-	return '/press'
+	return chase(player,held)
 end
 
 -- Landing ranks and formation anchors are republished every turn.

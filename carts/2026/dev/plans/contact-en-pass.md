@@ -34,7 +34,11 @@ De release beslaat 12.429.780 bytes, 162.030 meer dan bij de vorige meting. De s
 
 Greeptest: `grappling.lua` gebruikt de halve open intervallen [-384,384) en [-192,192), plus de kijkrichting. Een geweigerde greep leidt tot de gewone slag BB24. De gedeelde poseprogramma's staan in `content/grapples.lua` en `content/contact_poses.lua`. De reacties staan in `hit_reactions.lua` en `assistance.lua`. De drie extra EN-opdrachten zijn los in MAME gemeten met `probe_sound.lua`, `IC94_COMMANDS='35 36 57'` en `IC94_END_FRAME=790`. Genereer beeld én geluid opnieuw met `prepare_cart.py`, niet alleen met `--art-only`.
 
-`tests/contact_assert.lua` controleert balverlies, herstel, verplaatsing, hulp en de twee grenzen van de horizontale greep. `tests/discipline_assert.lua` volgt twee vrije trappen en een rode kaart met penalty. Dit zijn cartproeven, geen framevergelijking van de vijf situaties met MAME.
+`tests/contact_assert.lua` controleert balverlies, herstel, verplaatsing, hulp en de twee grenzen van de horizontale greep. `tests/discipline_assert.lua` volgt drie overtredingen met een rode kaart en toetst de hervatting aan de plaats van de overtreding. Een aparte overtreding in het strafschopgebied controleert rood, de penalty en de aftrap na het doelpunt. Dit zijn cartproeven, geen framevergelijking van de vijf situaties met MAME.
+
+### Afremmen bij een kapbeweging
+
+2FEB8 bewaart de looprichting na een achtervolging. 2FE2A..2FE66 vergelijkt daarmee de nieuwe richting naar de balbezitter als geen duel is ingezet. Tot en met afstand 512 is de marge 16 hoekeenheden, daarna tot en met 1024 is ze 32. Buiten de marge volgt 2EFCA: vijf stappen met snelheidsverschil −2 tot −10 en één stilstaande beurt vóór de volgende aanzet. Zie `off_ball_ai.lua` en `positioning.lua`. De twee kapbewegingen in `tests/positioning_assert.lua` vergelijken de verplaatsing bij afstand 768 en 1152.
 
 ### Verdedigend koppen en behandeling op het veld
 
