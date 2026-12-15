@@ -4,8 +4,8 @@ import struct
 
 def export_credits(art):
     rom = art.rom
-    # Artwork changes as a heading or as a complete list of names. The
-    # cast pages overlap half-lines, so compose in ascending row priority.
+    # 27e0a writes whole tiles, including blanks. Each new cast list
+    # replaces the preceding list; transparent glyphs never expose it.
     blocks = {
         'project': (0x2759c,0x275ce,0x275e8),
         'planner': (0x27612,), 'planner_names': (0x27634,),
@@ -18,8 +18,8 @@ def export_credits(art):
         'hardware': (0x2791e,), 'hardware_names': (0x27940,),
         'cast': (0x2796a,), 'players': (0x2798c,0x279a6),
         'manager': (0x279ce,0x279e8,0x27a02),
-        'officials': (0x279ce,0x279e8,0x27a02,0x27a2a,0x27a44,0x27a5e,0x27a78),
-        'medics': (0x279ce,0x279e8,0x27a02,0x27aa0,0x27aba,0x27ad4,0x27aee),
+        'officials': (0x27a2a,0x27a44,0x27a5e,0x27a78),
+        'medics': (0x27aa0,0x27aba,0x27ad4,0x27aee),
         'stunt': (0x27b1a,0x27b34),
         'assistant': (0x27b5e,), 'assistant_names': (0x27b80,),
         'director': (0x27baa,), 'director_names': (0x27bcc,0x27be6),
@@ -36,6 +36,10 @@ def export_credits(art):
         height = 32+16*(first-min(rom[p] for p in lines))
         pixels = bytearray(320*height)
         palette, offsets = [], {}
+        # Keep C0 at pen zero for the shared moving highlight CLUTs.
+        if name!='project' and any(rom[p+1]==0xc0 for p in lines):
+            offsets[0xc0]=0
+            palette.extend(inks[0xc0])
         for p in sorted(lines,key=lambda ptr:rom[ptr]):
             row,color = rom[p:p+2]
             for col,ch in enumerate(rom[p+2:p+22]):
@@ -63,19 +67,25 @@ def export_credits(art):
     art.save('credits','staff_publisher','credit_publisher',*art.rectangle(0x38712),art.palette(0x341d6+0x58*32))
 
 
-def staff_blue(rom):
+def staff_blue(rom, level=0):
     # 27f86/28082/280b8: bank C0 is the first unwhitened gradient row.
     # This task writes linear RGB directly, *not* the 3274 resistor ramp.
     # 28108 tests bit 2 again for blue, and adds (not ORs) it at bit 1.
+    weight=level*0x2a
+    def component(value):
+        return ((value*8*(256-weight)+255*weight)>>11)&31
     for pen in range(1,32):
         col,=struct.unpack_from('>H',rom,0x33996+2*pen)
         red=(col>>11&30)|(col>>3&1)
         green=(col>>7&30)|(col>>2&1)
-        blue=((col>>3&30)+((col&4)>>1))&31
-        yield 0x8000|red|(green<<5)|(blue<<10)
+        blue=(col>>3&30)+((col&4)>>1)
+        yield 0x8000|component(red)|(component(green)<<5)|(component(blue)<<10)
 
 
 def pack_film(rom, out):
+    # 27f54: six successive 0x2a steps towards white after bank C0.
+    (out/'ic_staff_glint.bin').write_bytes(b''.join(
+        struct.pack('<32H',0,*staff_blue(rom,level)) for level in range(1,7)))
     # Five words per 26608 key: duration, angle, elevation, focal and
     # vertical framing. 265ba uses the current key's duration for pan too.
     (out/'ic_ending_lens.bin').write_bytes(b''.join(

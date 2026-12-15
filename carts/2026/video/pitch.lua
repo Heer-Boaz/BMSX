@@ -33,7 +33,7 @@ local draw<const> = function(component,batch)
 	if game==component.owner then
 		if bound_match then
 			field.release()
-			film.release()
+			film.release();credits_scene.release()
 			bound_match=nil
 		end
 		art.lighting(128);title.draw(batch,game);return
@@ -52,7 +52,7 @@ local draw<const> = function(component,batch)
 	art.lighting(light)
 	local hud_tint<const> = dimmed and 0xffa0a0a0 or 0xffffffff
 	if scene=='game_over' or scene=='attract' then
-		film.release();art.lighting(128)
+		film.release();credits_scene.release();art.lighting(128)
 		result_screen.stadium(batch,game.score);return
 	end
 	if scene=='credits_roll' then

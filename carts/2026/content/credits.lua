@@ -59,38 +59,44 @@ key(lens,false)
 frame=frame+2+300
 departing()
 
+-- 27cc0: alternate sweep directions in 32-pixel bands. Non-blue
+-- captions keep their original palette throughout the pass.
+local alternating<const> = {1,-1,1,-1,1}
+local first_line<const> = {1,0}
+local labelled<const> = {0,1}
+local cast<const> = {0,1,0,1}
 section(rom.image_credit_planner_addr,64,{
-	{image=rom.image_credit_planner_names_addr,y=112,h=32,hold=252},
+	{image=rom.image_credit_planner_names_addr,glint=alternating,y=112,h=32,hold=252},
 })
 section(rom.image_credit_characters_addr,48,{
-	{image=rom.image_credit_characters_a_addr,y=96,h=96,hold=252},
-	{image=rom.image_credit_characters_b_addr,y=96,h=96,gap=1,hold=252},
+	{image=rom.image_credit_characters_a_addr,glint=alternating,y=96,h=96,hold=252},
+	{image=rom.image_credit_characters_b_addr,glint=alternating,y=96,h=96,gap=1,hold=252},
 })
 section(rom.image_credit_software_addr,16,{
-	{image=rom.image_credit_software_a_addr,y=48,h=160,hold=252},
-	{image=rom.image_credit_software_b_addr,y=48,h=128,gap=1,hold=252},
+	{image=rom.image_credit_software_a_addr,glint=alternating,y=48,h=160,hold=252},
+	{image=rom.image_credit_software_b_addr,glint={0,0,1,-1},y=48,h=128,gap=1,hold=252},
 })
 section(rom.image_credit_design_addr,48,{
-	{image=rom.image_credit_design_names_addr,y=80,h=64,hold=252},
+	{image=rom.image_credit_design_names_addr,glint=alternating,y=80,h=64,hold=252},
 })
 section(rom.image_credit_sound_addr,64,{
-	{image=rom.image_credit_sound_names_addr,y=112,h=64,hold=252},
+	{image=rom.image_credit_sound_names_addr,glint=first_line,y=112,h=64,hold=252},
 })
 section(rom.image_credit_hardware_addr,64,{
-	{image=rom.image_credit_hardware_names_addr,y=112,h=32,hold=252},
+	{image=rom.image_credit_hardware_names_addr,glint=alternating,y=112,h=32,hold=252},
 })
 section(rom.image_credit_cast_addr,32,{
-	{image=rom.image_credit_players_addr,y=80,h=64,hold=253},
-	{image=rom.image_credit_manager_addr,y=80,h=96,hold=253},
-	{image=rom.image_credit_officials_addr,y=64,h=128,hold=253},
-	{image=rom.image_credit_medics_addr,y=64,h=128,hold=252},
-	{image=rom.image_credit_stunt_addr,y=80,h=64,gap=1,hold=252},
+	{image=rom.image_credit_players_addr,glint=labelled,y=80,h=64,hold=253},
+	{image=rom.image_credit_manager_addr,glint={0,1,-1},y=80,h=96,hold=253},
+	{image=rom.image_credit_officials_addr,glint=cast,y=64,h=128,hold=253},
+	{image=rom.image_credit_medics_addr,glint=cast,y=64,h=128,hold=252},
+	{image=rom.image_credit_stunt_addr,glint=labelled,y=80,h=64,gap=1,hold=252},
 })
 section(rom.image_credit_assistant_addr,64,{
-	{image=rom.image_credit_assistant_names_addr,y=112,h=32,hold=252},
+	{image=rom.image_credit_assistant_names_addr,glint=alternating,y=112,h=32,hold=252},
 })
 section(rom.image_credit_director_addr,48,{
-	{image=rom.image_credit_director_names_addr,y=96,h=64,hold=252},
+	{image=rom.image_credit_director_names_addr,glint=first_line,y=96,h=64,hold=252},
 })
 key(headings,false)
 key(names,false)

@@ -12,7 +12,7 @@ local screen<const> = function(t,seed,kind)
 	m.state_machines:transition_to('full_time:/credits_roll')
 	local f<const> = m.result
 	assert(f.ending==kind)
-	for _,age in ipairs({340,900,1500,2400,kind==2 and 3300 or (kind==1 and 2529 or 2656),kind==2 and 3660 or 3300,5170}) do
+	for _,age in ipairs({340,900,1500,2400,kind==2 and 3300 or (kind==1 and 2529 or 2656),kind==2 and 3600 or 3300,kind==2 and 3660 or 3600,3900,5170}) do
 		-- Leave all framebuffer and DMA ownership with the cartridge, including
 		-- the in-flight presentation that preceded this observation.
 		-- Run the quiet gap with the same controller. The last 64 arcade

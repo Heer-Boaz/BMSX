@@ -1,4 +1,8 @@
 local rom<const> = require('bmsx/assets')
+local gp0<const> = require('cartlib/gx/gp0')
+local atlas<const> = require('cartlib/gx/atlas')
+local vram<const> = require('cartlib/gx/vram')
+local upload<const> = require('cartlib/gx/upload').packed16
 local image<const> = require('cartlib/gx/image')
 local list<const> = require('cartlib/gx/command_list')
 local projection<const> = require('content/credits').projection
@@ -48,9 +52,51 @@ local entrance<const> = function(batch,cursor,top,ox,oy,step,tint)
 	end
 end
 
-local block<const> = function(batch,page,width,zoom,scroll,tint,arrival)
+local glints<const> = {}
+local palette
+local release<const> = function()
+	if palette then vram.release(palette);palette=nil end
+end
+
+-- 27d38 / 27d4e: six rising and six falling tile attributes.
+-- Draw each span once, keeping the original CLUT outside the moving band.
+local sweep<const> = function(batch,cursor,page,ox,oy,phase,tint)
+	local tile<const>: *gx_image = cursor
+	local right<const>,bottom<const> = ox+(tile.size&65535),oy+(tile.size>>16)
+	local y=oy
+	while y<bottom do
+		local band<const> = y//32
+		local direction<const> = page.glint[band+1]
+		local h<const> = math.min(bottom,(band+1)*32)-y
+		local center<const> = direction==1 and phase-5 or 24-phase
+		local x=ox
+		while x<right do
+			local column<const> = x//16
+			local level<const> = 6-math.abs(column-center)
+			local edge=right
+			local clut
+			if direction~=0 then
+				if level>0 then
+					edge=math.min(right,(column+1)*16)
+					clut=glints[level]
+				elseif column<center then
+					edge=math.min(right,(center-5)*16)
+				end
+			end
+			if batch.word_count+5>batch.word_capacity then list.submit(batch) end
+			image.draw_source_rect(cursor,batch,x-ox,y-oy,edge-x,h,x,page.y+y,tint,0,0,clut)
+			x=edge
+		end
+		y=y+h
+	end
+end
+
+local block<const> = function(batch,page,width,zoom,scroll,tint,head)
 	local x<const> = (320-width)//2
-	if arrival>=256 and zoom==0 and scroll==0 then
+	local age<const> = page.start and head-page.start
+	local entering<const> = age and age<43
+	local shining<const> = age and age>=43 and age<43+32*2
+	if not entering and not shining and zoom==0 and scroll==0 then
 		images.panel(batch,page.image,x,page.y,width,page.h,0,tint)
 		return
 	end
@@ -58,6 +104,12 @@ local block<const> = function(batch,page,width,zoom,scroll,tint,arrival)
 	-- playfield starts on the last 1/64 subpixel of the source cell.
 	local step<const> = 256-math.min(255,zoom)
 	local sx<const>,sy<const> = 172*zoom+252-x*256,scroll+252-page.y*256
+	if shining and not palette then
+		list.submit(batch)
+		palette=atlas.allocate(32,6,16,1)
+		upload(rom.bin_ic_staff_glint_addr,palette.x,palette.y,32,6)
+		for i=1,6 do glints[i]=gp0.uv_clut(0,0,palette.x,palette.y+i-1) end
+	end
 	local src<const>: *gx_image = image.acquire(batch,page.image)
 	if src.tiles==0 then
 		zoom_tile(batch,page.image,sx,sy,step,tint)
@@ -68,8 +120,10 @@ local block<const> = function(batch,page,width,zoom,scroll,tint,arrival)
 	for i=1,*count do
 		local offset<const>: *word = cursor+sizeof(gx_image)
 		local ox<const>,oy<const> = (*offset)&65535,(*offset)>>16
-		if arrival<256 then
-			entrance(batch,cursor,page.y,ox,oy,arrival,tint)
+		if entering then
+			entrance(batch,cursor,page.y,ox,oy,1+6*age,tint)
+		elseif shining then
+			sweep(batch,cursor,page,ox,oy,(age-43)//2,tint)
 		else
 			zoom_tile(batch,cursor,sx-ox*256,sy-oy*256,step,tint)
 		end
@@ -84,8 +138,7 @@ local draw<const> = function(batch,game,f)
 	local zoom<const>,scroll<const> = projection(f.lens_start,head)
 	local names<const> = f.names
 	if names then
-		local step<const> = names.start and 1+6*(head-names.start) or 256
-		block(batch,names,320,zoom,scroll,tint,step)
+		block(batch,names,320,zoom,scroll,tint,head)
 	end
 	if f.heading then
 		local step<const> = f.heading_step
@@ -94,9 +147,9 @@ local draw<const> = function(batch,game,f)
 			local page<const> = f.heading
 			images.panel(batch,page.image,32,page.y+20-(20*32)//step,256,(page.h*32)//step,0,tint)
 		else
-			block(batch,f.heading,256,zoom,scroll,tint,256)
+			block(batch,f.heading,256,zoom,scroll,tint,head)
 		end
 	end
 	if f.publisher then images.panel(batch,rom.image_credit_publisher_addr,32,112,112,32,0,tint) end
 end
-return {draw=draw}
+return {draw=draw,release=release}

@@ -65,7 +65,7 @@ def compare(rom,world,manual,guest):
         assert end==[[2559],[3689],[2686]][i] and pad['stop']-pad['exit_edge']==(72,65,72)[i]
         assert natural['stop']==(5805,5805,5809)[i]
         raster={}
-        ages=(340,900,1500,2400,*sorted((mid,3300)),5170)
+        ages=(340,900,1500,2400,*sorted((mid,3300,3600)),3900,5170)
         if i==2:
             # 26022 writes two 32-pen rows per player. Read the actual
             # palette after all exchanges, not the colours as drawn by BMSX.
@@ -84,7 +84,7 @@ def compare(rom,world,manual,guest):
         for j,age in enumerate(ages):
             prefix=src/f'film-{age:04}'
             arcade=pixels(prefix.with_suffix('.png'),False)
-            bmsx=pixels(guest/f'frame_{1+7*i+j:05}.png',True)
+            bmsx=pixels(guest/f'frame_{1+len(ages)*i+j:05}.png',True)
             obs=raster[age]=dict(equal=int(np.sum(arcade==bmsx)),raster=arcade.size)
             if age==340:
                 for pf,title in enumerate(('credits','confetti','ground')):
@@ -120,7 +120,17 @@ def compare(rom,world,manual,guest):
                     total=int(np.sum(mask));same=int(np.sum(arcade[mask]==bmsx[mask]))
                     obs[title]=[same,total]
                     assert total>=60 and same>=.92*total,(title,age,same,total)
-            if age==5170:assert obs['equal']==arcade.size
+            if age==3600 and i==1:
+                # The medal film still has a background. Its roll starts
+                # with the lap film, whose field has already gone black.
+                lap=pixels(world[0]/'film-3600.png',False)
+                ink=lap!=0
+                assert np.array_equal(arcade[ink],lap[ink])
+                obs['officials']=int(ink.sum())
+                assert np.array_equal(bmsx[ink],lap[ink])
+            elif age in (3600,3900,5170):
+                # Includes all blank cells between the new cast lines.
+                assert obs['equal']==arcade.size,(i,age,obs)
         result.append(dict(film=i+1,natural=natural,pad=pad,actors=state(src),pictures=raster))
     return result
 
