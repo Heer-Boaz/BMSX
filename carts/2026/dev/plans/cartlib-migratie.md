@@ -438,27 +438,50 @@ bewijs voor 2026 waar gelijkwaardigheid is vastgesteld.
   natuurlijke afloop gaat de speler via de gewone ploegendienst van het
   veld. Geen overtreding, kaart of spelhervatting; bal en wedstrijdklok
   gaan verder waar ze waren gebleven.
-* **Regie:** `content/spain_trip.lua` bevat de Timeline met houdingen,
-  sprong, zakrand, terugkijken, stappen en AEM-gebeurtenissen. De geluiden
-  staan in `res/data/events.aem.yaml`. `video/spain_trip.lua` tekent de
-  haven en het kaartje met land, rugnummer en naam van de gekozen speler.
-* **Beeld:** `res/sinterklaas/` bevat het nieuwe AI-decor en de twaalf
-  poses. Houd vier poses van 112×112 per geïndexeerde atlas; zo past elke
-  groep op één texturepagina naast het veld. Haven en speler verschijnen
-  eerst, daarna de coach en bij het fluitsignaal het kaartje. Zo hoeft de
-  eerste vertoning niet alle transfers in één keer te doen.
+### Regie op het veld
 
-**Proef op 22b9c2496.** Bij dezelfde tweespelerinvoer en dezelfde definitieve
-scène is alleen `cartlib/gx/vram.lua` uitgewisseld (vóór en na de wijziging
-op master in `b5fb75cca`). Release, x86-libretro, software-GX, spelbeurten
-1780 t/m 2054. De gastklok rond `world.render()` gaf een piek van 325 → 15 ms.
-De hoofdlus tekende 248 → 275 keer; er waren 27 → 0 inhaalticks zonder
-eigen beeld. De eerste veldtekening na afloop kostte beide keren 6 ms.
-Dit meet géén fysieke SNES Mini. Zonder instrumentatie waren alle 721
-opgenomen beelden rond de twee opdrachten en de PCM van de run bytegelijk
-op x86 en de ARM-core onder QEMU (Cortex-A7). De 47 cartsuites telden 215
-geslaagde tests; de afzonderlijke bekerreplay zonder coachopdracht eindigde
-na 85.819 invoerticks met zeven gewonnen wedstrijden.
+* Vergelijk de opnames van `restart_assert` en `milestone_screen_assert`
+  met de aftrap en de eerste gele kaart van `discipline_driver`. Bij een
+  doelpunt spelen de coaches onafhankelijk in de onderste hoeken, terwijl
+  de camera bij de spelers blijft. Bij de kaart gaat de lens van 128/344
+  naar 192/600 en staat de aankondiging vóór de spelerstekst. De twee
+  regels van YELLOW CARD verschuiven samen. Die drie keuzes bepalen hier
+  de volgorde: eerst wijzen en inzoomen, dan grijpen, pas daarna letters.
+* `game/coach_panels.lua` bedient de dug-out en dezelfde twee vensters als
+  bij de aftrap en doelpunten. `summon` en `protest` in
+  `content/coach_reactions.lua` gebruiken de houdingen van de geselecteerde
+  trainers. Hun gebaren verschillen per trainer.
+* `actors/piet.lua` is een lid van de veldscène. De andere veldspelers
+  kijken naar de actie zonder hun looprichting voor de volgende spelbeurt
+  te verliezen. De lens volgt de gekozen tegenstander. De gewone
+  veldprojectie en dieptevolgorde blijven werken, ook voor de bal, de
+  doelen en spelers die vóór Piet staan.
+* `content/spain_trip.lua` regelt aanloop, greep, worp, landen, terugkijken,
+  dichtknopen en weglopen. `video/piet.lua` gebruikt voor de worp en
+  het hoofd boven de zak de eigen speeltenuekleuren van de speler.
+  De zestien nieuwe AI-sprites van Piet en de zak staan in
+  `res/sinterklaas/`: 64×64, voetzool op rij 56, één geïndexeerde atlas.
+  Er is geen tweede speler, apart decor of aparte naambalk.
+* De tekst staat in `dev/tools/cup_art.py`. `prepare_cart.py` maakt
+  `dev/generated/announcements/announce_spain@palette8@atlas=spain.png`
+  uit de eigen ROM, ook met `--art-only`. Gebruik de Python-omgeving met
+  Pillow en zet `tools/arcade/src` op PYTHONPATH. De twee regels passen
+  samen op één texturepagina (256×96); één regel van 336 pixels verdreef
+  de HUD herhaaldelijk uit VRAM. De letters bewegen met
+  `content/announcements.lua`, de spelersinformatie met de gewone FIX-laag.
+
+### Veldproef op 6084ab78a
+
+De twee toetsen (V, H) leverden in de release op x86 en op de ARM-core
+onder QEMU (Cortex-A7) dezelfde 721 opgenomen beelden en dezelfde PCM op.
+Met uploadtracering en de gastklok rond `world.render()` op x86: per
+ingreep vier atlasuploads (twee coaches, Piet en tekst), geen inhaalticks
+en een tekenpiek van 14 ms. Geen meting op een fysieke Mini. Beide
+versies van de offline tekenexport leverden voor alle 37 bestaande
+aankondigings- en scorebeelden dezelfde PNG-bytes uit de bron-ROM.
+Alle 215 carttests (47 suites) slaagden, inclusief vier ingrepen achter
+elkaar, de besturingsoverdracht en de minimumbezetting. De afzonderlijke
+bekerreplay zonder ingrepen leverde zeven zeges in 85.819 invoerticks op.
 
 ## Audio via de AEM (15 december 2026)
 
