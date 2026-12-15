@@ -21,9 +21,9 @@ local decide<const> = function(match, restart)
 end
 
 local restart_play<const> = function(match)
-	match.referee.state_machines:dispatch('restart_ready')
 	stands.interruption()
 	if rules.penalty(match.set_piece) then
+		match.referee.state_machines:dispatch('restart_ready')
 		match.flow:transition_to('/regulation_penalty')
 	else
 		free.begin(match, match.set_piece)

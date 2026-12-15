@@ -17,9 +17,8 @@ local visible_foul<const> = function(match, referee, challenger)
 	if ((heading - referee.facing + half_view) & 255) < 2 * half_view then return heading end
 end
 
-local spot<const> = function(offender, opponent)
-	local x<const> = (offender.x + opponent.x) // 2
-	local y<const> = (offender.y + opponent.y) // 2
+-- 1aeec: clamp the restart spot, not the original contact anchor.
+local spot<const> = function(x, y)
 	return math.max(-0x1900, math.min(0x1900, x)), math.max(0x200, math.min(0x1800, y))
 end
 

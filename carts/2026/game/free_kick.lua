@@ -23,6 +23,7 @@ end
 -- 17dd6..17e78: defenders alternate to opposite sides of the
 -- midpoint. The number of wall records depends on distance, not team size.
 local begin<const> = function(match,restart)
+	match.stop_x,match.stop_y=restart.x,restart.y -- 17dd6, after treatment
 	local gx<const> = restart.side==0 and -pitch.goal_line or pitch.goal_line
 	local h<const>,d<const> = geo.polar(gx-restart.x,0xe00-restart.y)
 	restart.base = h

@@ -15,19 +15,28 @@ local choose<const> = function(match,footballer,bx,by,keep)
 	if keep and footballer.lane==lane then return end
 	local y=((lane&0x70)<<6)+(((r>>8)~128)-128)*2+0x300+(by>=0xd00 and 0x400 or 0)
 	local x=s16(columns[lane&15]);if footballer.side~=0 then x=-x end
+	x=x+(((r&255)~128)-128)*2
 	if keep then
 		footballer.lane=lane
 		if footballer.defending then x=x+(footballer.side==0 and 512 or -512) end
 	elseif match.set_piece and match.set_piece.kind~=restart_kind.goal_kick then
-		-- 2f132: throw-ins pull the receiving lines inward in Y;
-		-- corners use the base lanes and do not adjust X at all.
-		if match.set_piece.kind==restart_kind.throw_in then y=y+(by<0xe80 and 0x300 or -0x300) end
+		-- 2f142: keep a clear radius around the foul, both during
+		-- the booking and when the free kick is actually prepared.
+		if match.set_piece.kind==restart_kind.foul then
+			local heading<const>,distance<const> = geo.polar(x-bx,y-by)
+			if distance<=0x400 then
+				local dx<const>,dy<const> = geo.vector(heading,0x400)
+				x,y=bx+dx//65536,by+dy//65536
+			end
+		elseif match.set_piece.kind==restart_kind.throw_in then
+			y=y+(by<0xe80 and 0x300 or -0x300)
+		end
 	else
 		local side<const> = match.set_piece and match.set_piece.side or match.owner.side
 		local offset<const> = footballer.side==side and 0x600 or 0xb00
 		x=x+(side==0 and -offset or offset)
 	end
-	footballer.aim_x=x+(((r&255)~128)-128)*2
+	footballer.aim_x=x
 	footballer.aim_y=y
 end
 

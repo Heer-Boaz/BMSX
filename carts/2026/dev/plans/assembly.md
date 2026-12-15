@@ -20,8 +20,8 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 27809 | 985 |
-| Unieke ingangen uit vectoren, tabellen, boot en aanroepen | 777 | 83 |
+| Instructies via statische paden | 28715 | 985 |
+| Unieke ingangen uit vectoren, tabellen, boot en aanroepen | 798 | 83 |
 | Indirecte of niet gedecodeerde locaties | 80 | 7 |
 | Niet ingedeelde intervallen | 302 | 38 |
 
@@ -48,16 +48,30 @@ en en_sound_map). De resultaten blijven lokaal.
   zonder tweede uitvoering van choose_receiver in attack_ai.lua. Gecontroleerd
   voor alle 40 × 10 × 8 keuzes door de PC-relatieve loads uit de ROM te
   volgen en de verpakte spelersindices met de oorspronkelijke offsets te vergelijken.
-- **Open — geel en hergroeperen.** Volg 1ac88 via woord 1ac72 naar 1aec0.
-  Tussen de meldingen 6 en 7 kiest 1afac de ploeg van de overtreder en
-  1afba/1afbc roept 17554 aan met 8. Via 23fb4 + 8×4 komt 1780a bij
-  2f0dc. In de flank-shot-opname bewegen ploeggenoten al tijdens de kaart
-  (tick 2813). Vergelijk de opstelling vóór hervatting met
-  content/restart_presentation.lua en actors/footballer/footballer.lua.
-  Toets daarna ook plaatsing van de bal en de uitkomst van het schot.
-- **Open — oriëntatie bij een overtreding.** In dezelfde route wijkt de
-  kijkrichting al vóór de kaart af. Vergelijk 2e788 en be58 met het richten
-  van spelers die niet trappen. Houd dit los van de hergroepering.
+- **Gecorrigeerd — geel en hergroeperen.** 1ac88 gebruikt de geschaalde
+  index 1 (woord op 1ac72) voor 1aec0. Tussen meldingen 6 en 7 kiest
+  1afac de ploeg van de overtreder. 1afba/1afbc roept 17554 aan met 8.
+  Via 23fb4 + 8×4 komt 1780a bij 2f0dc. Dezelfde index 1 kiest daar
+  2f142: houd 0400 afstand tot de overtreding. De cart geeft de opdracht
+  vanuit de kaart-Timeline en laat de spelers hun gewone formatie lopen.
+- **Gecorrigeerd — vrije trap.** 2083a gebruikt het midden van het contact;
+  17dd6 neemt pas later de begrensde plek over. Scheidsrechtertaak 208d4
+  laat de arbiter bij 20948 naar de overtreder lopen, daarna op 17f90
+  via 20a3c loodrecht op de schotlijn uitwijken. Beide gebruiken 20e8c.
+  De bal ligt op tick 3121 klaar; 23e74 heft de blokkade op 3244 op.
+- **Vergelijking — flank-shot.** In de World-opname gaan negen ploeggenoten
+  op 2813 lopen, volgt de vrije trap op 3484 en scoort de VS op 3617.
+  In de diagnostische replay kwamen de vijf balwoorden X/Y/Z, richting en
+  snelheid op alle 1071 ticks van 2580 t/m 3650 overeen. De vaste speltest
+  `flank_free_kick` in tests/discipline_assert.lua speelt de invoer vanaf
+  de aftrap en controleert de hergroepering, trap en score.
+- **Deels open — oriëntatie en looplijnen.** De CPU gebruikt vóór zijn
+  opdracht weer be58 en de afgeronde richting op 2e788. Na de formatieloop
+  kijkt de speler via 9d9e/9e9e naar de bal. Onderzoek nog de terugkeer
+  na een duel (speler 1, tick 2783) en na de kaart (speler 12, 2998).
+  De X-positie van de arbiter wijkt bij de kaart twee veldeenheden af
+  en na het uitwijken één. De toevalsreeks loopt ook niet overal gelijk:
+  controleer de bank op 3055 versus 3059. Geen volledige wedstrijdpariteit.
 - **Open — resterende AI-verschillen.** Vergelijk 2f80c/305f2 voor balbezit
   en 2fc14/30a20 zonder bal. De gecorrigeerde directory bewijst niet dat de
   overige keuzes gelijk zijn. Controleer ook de drukvariant bij 2ed32.

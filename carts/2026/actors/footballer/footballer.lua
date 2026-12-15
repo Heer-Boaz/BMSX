@@ -5,7 +5,6 @@ local prefab<const> = require('cartlib/world/prefab')
 local field_restart<const> = require('actors/footballer/field_restart')
 local attack<const> = require('actors/footballer/attack')
 local ball_flags<const> = require('rules/ball_flags')
-local restart_kind<const> = require('rules/restart_kind')
 local opening<const> = require('content/match_opening')
 local field_kit<const> = require('content/footballer_poses')
 local regroup<const> = require('game/formation').regroup
@@ -182,10 +181,8 @@ function footballer_actor:update(match,field_clock)
 		self:reset_turn()
 		self.state_machines:dispatch('leave_position')
 	end
-	if restart and restart.kind==restart_kind.foul and not restart.taker then
-		if restart.patient==self then return true end
-		self.target=geometry.polar(match.stop_x-self.x,match.stop_y-self.y);self:turn_toward(self.target);self:set_ready_stance()
-	elseif self.place==1 or self.place==2 or not restart and self.place==3 then
+	if restart and restart.patient==self then return true end
+	if self.place~=0 then
 		regroup(match,self)
 	elseif restart then
 		if self.control then self.target=geometry.polar(ball.x//65536-self.x,ball.y//65536-self.y)

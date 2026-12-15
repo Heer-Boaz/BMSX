@@ -13,7 +13,7 @@ from intcup94 import load_regions
 MAIN_TABLES = {
     0xc70: 81, 0x73b4: 8, 0xbd18: 16, 0xbf0c: 16, 0xd31a: 7,
     0x106f2: 3, 0x169f2: 8, 0x23fb4: 22,
-    0x2e292: 40, 0x2f0fa: 9, 0x30420: 2,
+    0x2e292: 40, 0x2f0fa: 9, 0x2f132: 4, 0x30420: 2,
     0x2f84a: 8, 0x2fa72: 4, 0x30630: 8, 0x3085e: 4,
 }
 
@@ -57,6 +57,7 @@ def analyze(data, base, mode, vectors, tables, out):
         for slot in range(0x1ac70, 0x1ac88, 2):
             displacement, = struct.unpack_from('>h', data, slot)
             transfer(slot, slot+displacement, 'table')
+        transfer(0x2098e, 0x208d4, 'referee task')
         transfer(0x1d0, 0x1dc, 'boot continuation')
 
     while pending:
@@ -132,7 +133,7 @@ def analyze(data, base, mode, vectors, tables, out):
             pc = end
 
     entries = [(target, source, kind) for source, target, kind in edges
-               if kind in ('vector', 'table', 'boot continuation', 'jsr', 'bsr')]
+               if kind in ('vector', 'table', 'boot continuation', 'referee task', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),

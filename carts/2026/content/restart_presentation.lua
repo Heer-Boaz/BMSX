@@ -31,9 +31,11 @@ return {
 	corner = boundary(4, 'corner_call'),
 	throw_in = boundary(5, 'throw_in_call'),
 	free_kick = {
-		phase='physical',clock_source=clock.manual,frames=timeline.range(121),
+		phase='physical',clock_source=clock.manual,frames=timeline.range(123),
 		tracks={{kind='event',keys={{frame=40,event='free_kick_call',direction='forward'}}}},
 		apply=function(match,frame)
+			-- 17fa0..23e74: the taker waits for task 31 to clear.
+			if frame>120 then match.score.caption=0;return end
 			match.score.caption=14
 			match.score.slide=(match.set_piece.side==0 and 1 or -1)*slide(frame)
 		end,
@@ -42,6 +44,7 @@ return {
 		phase='physical',clock_source=clock.manual,frames=timeline.range(249),
 		tracks={{kind='event',keys={
 			{frame=40,event='foul_call',direction='forward'},
+			{frame=yellow_at-2,event='regroup_defence',direction='forward'},
 			{frame=yellow_at+40,event='yellow_card_call',direction='forward'},
 		}}},
 		apply=function(match,frame)

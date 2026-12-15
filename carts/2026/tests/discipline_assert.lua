@@ -36,11 +36,10 @@ local box<const> = function(side,score_goal,expired,red)
 			end
 			entered=true
 			assert(p.side==side and p.kicks==0 and m.credits==(score_goal and 0 or 1))
-			if side==0 then
-				if score_goal then
-					keys=p.power>=106 and 20 or 4
-				else keys=keys|16 end
-			else keys=red and 0 or 4 end
+			-- The booking advances the CPU's shot choice. For a conceded
+			-- penalty send the human keeper away from the flight of the ball.
+			if side==0 then keys=keys|16
+			else keys=m.ball.vx>0 and 8 or 4 end
 			if p.resolved~=0 then verdict=p.resolved end
 		end
 		match.advance(m,keys)
@@ -98,7 +97,7 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	assert(g.exited and g.exit_wait==hold)
 end
 
-return {kind='unit',phase_cycles={follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
+return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
 	nearby_offender=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local official<const>,offender<const> = game.referee,game.players[3]
@@ -184,6 +183,30 @@ return {kind='unit',phase_cycles={follow_play=190000000,field_discipline=2032128
 		camera.publish_actor(m,offender)
 		m.referee:judge_contact(offender,victim)
 		assert(m.set_piece and m.set_piece.offender==offender and m.set_piece.side==1)
+	end,
+	-- World flank-shot: play from the first paid field turn, without
+	-- staging the foul, selecting the taker or moving the keeper.
+	flank_free_kick=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		local defence_x
+		for tick=0x94e,3617 do
+			local keys=0
+			if tick>=2606 and tick<2646 then keys=10
+			elseif tick>=2710 and tick<2734 or tick==3585 then keys=9
+			elseif tick>=2646 and tick<3585 then keys=8
+			elseif tick>=3586 and tick<3590 then keys=25 end
+			match.advance(m,keys)
+			if tick==2812 then defence_x=m.players[13].x
+			elseif tick==2814 then
+				assert(m.score.caption==11 and m.players[13].x>defence_x,'defence stood still during booking')
+			elseif tick==3121 then
+				assert(m.ball.x//65536==-1266 and m.ball.y//65536==3292 and m.ball.speed==0)
+			elseif tick==3484 then
+				assert(not m.set_piece and m.ball.speed==44 and m.ball.heading==128)
+			elseif tick==3616 then assert(m.score.goals[0]==0) end
+		end
+		assert(m.score.goals[0]==1 and m.score.goals[1]==0 and not m.score.own_goal)
 	end,
 	field_discipline=function(t)
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)

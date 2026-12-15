@@ -51,6 +51,7 @@ local wait_for_formation<const> = function(self)
 	ball.y=(restart.y<<16)|(ball.y&65535)
 	ball.z=ball.z&65535
 	ball.speed,ball.vz=0,0
+	match.referee.state_machines:dispatch('free_kick_ready')
 	match.state_machines:dispatch('free_kick_ready')
 	return '/announcement'
 end

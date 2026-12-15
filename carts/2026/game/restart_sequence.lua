@@ -48,6 +48,16 @@ local after_card<const> = function(match)
 	return '/red/objections'
 end
 
+-- 1afac / 17554: only the offender's outfield slots, excluding players
+-- already on a task (in particular the player receiving the card).
+local regroup_defence<const> = function(match)
+	local first<const> = match.set_piece.offender.side*11+1
+	for i=first,first+9 do
+		local player<const> = match.players[i]
+		if not player.sent_off and not player.assignment then player.place=1 end
+	end
+end
+
 local release_cautioned_player<const> = function(match)
 	match.set_piece.release_actor=true
 	aem.stop('music')
@@ -149,6 +159,7 @@ local register<const> = function()
 				end,
 			},
 			yellow = {
+				listen = { regroup_defence = regroup_defence },
 				exiting_state = clear_offender,
 				timelines = { restart_sign = { def = signs.yellow_card, on_finished = after_card } },
 				update = advance_sign,

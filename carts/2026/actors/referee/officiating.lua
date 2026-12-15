@@ -131,8 +131,11 @@ local register<const> = function()
 			},
 			await_restart={
 				entering_state=function(self) self.appearance='standing' end,
-				on={restart_ready='/return_to_play'},
+				on={restart_ready='/return_to_play', free_kick_ready='/called_to_kick'},
 			},
+			called_to_kick={update=function() return '/run_to_free_kick' end},
+			run_to_free_kick=movement.run_to_free_kick,
+			observe={entering_state=movement.observe},
 			return_to_play={update=movement.observe},
 		},
 	})

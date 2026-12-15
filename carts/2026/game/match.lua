@@ -176,11 +176,13 @@ function fixture:award_foul(offender,opponent,heading)
 	if stands.short_reaction and opponent.hit_flags~=contact.bounce and opponent.hit_flags~=contact.pinned then
 		self:emit('crowd_foul')
 	end
-	self.stop_x,self.stop_y=officiating.spot(offender,opponent)
+	-- 2081e: the formation starts from the actual midpoint until 17dd6.
+	self.stop_x,self.stop_y=(offender.x+opponent.x)//2,(offender.y+opponent.y)//2
+	local x<const>,y<const> = officiating.spot(self.stop_x,self.stop_y)
 	self:stop_for_restart('/foul',{
 		kind=restart_kind.foul, side=1-offender.side, offender=offender,
 		officiated=self.teams[offender.side].count>0 and self.cup.pads[offender.last_port],
-		x=self.stop_x, y=self.stop_y, heading=(heading+16)&0xe0,
+		x=x, y=y, heading=(heading+16)&0xe0,
 	})
 	self.state_machines:dispatch('review_foul')
 end
