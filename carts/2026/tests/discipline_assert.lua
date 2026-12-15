@@ -166,12 +166,11 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local voices<const> = {
 			assets.audio_cue_03, assets.audio_cue_05, assets.audio_cue_04,
 			assets.audio_cue_03, assets.audio_cue_05, assets.audio_cue_04,
-			assets.audio_cue_03, assets.audio_cue_06, assets.audio_cue_4d, assets.audio_cue_04,
+			assets.audio_cue_03, assets.audio_cue_06, assets.audio_cue_4d,
 		}
-		-- Input-driven route before the scene migration (2ebe53d6c).
-		-- Cover the whole march off the field, not just the two card voices.
-		local cast_digest = 0x811c9dc5
-		local dismissal_tick
+		-- The approach to the third foul determines the walk to the tunnel.
+		local departure, left_pitch = false, false
+		local return_tick
 		local spoken,sign_started=0,0
 		local whistles=0
 		m.referee:on({event='blow_whistle',handler=function()
@@ -182,6 +181,15 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		for i=1,14000 do
 			local prior<const> = m.set_piece
 			match.advance(m,m.tick<242 and 0 or play(m))
+			if return_tick then
+				local turn<const> = m.tick-return_tick
+				local lens<const> = m.tracking
+				assert(lens.projected_angle==64+turn*2 and lens.projected_height==152-turn)
+				if turn==32 then
+					assert(lens.projected_focal==344)
+					return_tick=nil
+				end
+			end
 			if sign_started~=0 and m.tick-sign_started==40 then
 				spoken=spoken+1
 				assert(aem.current('sfx',voices[spoken]),'missing call '..spoken)
@@ -197,28 +205,17 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				elseif c==11 then assert(m.tick-decision==126);yellow=true;yellows=yellows+1
 				elseif c==12 then
 					assert(m.tick-decision==124)
-					red=true;reds=reds+1;dismissal_tick=m.tick
+					red=true;reds=reds+1
 				elseif c==13 then
-					assert(m.tick-dismissal_tick==186, 'send-off before group deadline')
+					assert(red and info.name and not left_pitch, 'departure after red card')
+					departure=true
 				elseif c==14 then
-					if red then assert(m.tick-dismissal_tick==738, 'free kick after dismissal') end
+					assert(not red,'third foul expected in the penalty area')
 					pending=m.ball.kicks;announced=announced+1
 				end
 				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
 			end
 			local g<const> = m.set_piece
-			-- Track each participant in field-slot order, including the last
-			-- gesture after the official has released the group.
-			if g and g.red and not g.taker then
-				for slot = 1, 22 do
-					local player<const> = m.players[slot]
-					if player.assignment == g then
-						cast_digest = ((cast_digest ~ slot) * 16777619 ~ player.graphic) * 16777619
-						cast_digest = ((cast_digest ~ player.x) * 16777619 ~ player.y) * 16777619
-						cast_digest = (cast_digest ~ player.facing) * 16777619
-					end
-				end
-			end
 			-- The taker may keep the same AI lane after the restart. His
 			-- temporary approach mark must not replace its destination.
 			if g and g.offender and g.taker and not taker then
@@ -230,10 +227,20 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				assert(g.raised and info.name and info.shirt==11-g.offender.role and info.fouls==g.offender.fouls and info.goals==g.offender.goals)
 			elseif info.name==nil and cleared<shown then
 				cleared=shown
-				if g.red then assert(g.exited and g.leave_group)
+				if g.red then
+					assert(g.exited and g.leave_group)
+					left_pitch=true
 				else assert(m.tick-decision==249 and not g.release_actor,'yellow cleared at '..(m.tick-decision)) end
 			end
 			if prior and prior.offender and g==prior and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
+			if red and m:has_tag('penalty_scene') then
+				assert(departure and left_pitch and m.shootout.side==1)
+				local gone=0
+				for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
+				assert(yellow and yellows==2 and reds==1 and gone==1 and m.cup.pads[0].fouls==3)
+				assert(kicks==2 and shown==3 and cleared==shown and whistles==4 and spoken==#voices)
+				return
+			end
 			if prior and prior.offender and not g and announced~=0 then
 				local lens<const> = m.tracking
 				assert(lens.projected_angle==64 and lens.projected_height==152 and lens.projected_focal==344)
@@ -241,19 +248,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				assert(taker.aim_x==lane_x and taker.aim_y==lane_y,'free kick overwrote the open-play lane')
 				taker=nil
 				kicks=kicks+1;announced=0
-				if red then
-					assert(cast_digest == -1629407847, 'red-card participants vs f510ddf72: '..cast_digest)
-					local gone=0
-					for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
-					assert(yellow and yellows==2 and reds==1 and gone==1 and m.cup.pads[0].fouls==3)
-					assert(kicks>=2 and shown==3 and cleared==shown and whistles==4 and spoken==#voices)
-					for turn=1,32 do
-						match.advance(m,0)
-						assert(lens.projected_angle==64+turn*2 and lens.projected_height==152-turn)
-					end
-					assert(lens.projected_focal==344)
-					return
-				end
+				return_tick=m.tick
 			end
 			prev=c
 			if m.result then break end

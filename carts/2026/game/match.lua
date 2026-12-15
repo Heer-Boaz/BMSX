@@ -1,3 +1,4 @@
+local contact<const> = require('rules/contact')
 local portrait<const> = require('game/captain_portrait')
 local progression<const> = require('cartlib/progression')
 local clock<const> = require('cartlib/clock')
@@ -170,7 +171,10 @@ function fixture:stop_for_restart(path,restart)
 end
 
 function fixture:award_foul(offender,opponent,heading)
-	if stands.short_reaction then self:emit('crowd_foul') end
+	-- C0EA/C188 suppress the short crowd call during these reactions.
+	if stands.short_reaction and opponent.hit_flags~=contact.bounce and opponent.hit_flags~=contact.pinned then
+		self:emit('crowd_foul')
+	end
 	self.stop_x,self.stop_y=officiating.spot(offender,opponent)
 	self:stop_for_restart('/foul',{
 		kind=restart_kind.foul, side=1-offender.side, offender=offender,

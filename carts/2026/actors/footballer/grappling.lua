@@ -14,7 +14,7 @@ local try_throw<const> = function(self,proposed_x)
 	local facing<const> = (self.target+64)&128
 	self.target,self.facing=facing,facing
 	if (proposed_x<=opponent.x)~=(facing==0) then return false end
-	return self.state_machines:dispatch('standing_throw',opponent)
+	return self.state_machines:dispatch('throw',opponent)
 end
 
 local grip<const> = function(self,opponent)
@@ -23,11 +23,7 @@ local grip<const> = function(self,opponent)
 	reaction.interrupt(opponent,self)
 	self.pursuing=false
 	self.gripped,opponent.held_by=opponent,self
-end
-
-local take_hold<const> = function(self,_,opponent)
-	grip(self,opponent)
-	return self.facing==0 and '/grapple/hold_east' or '/grapple/hold_west'
+	self.pair_kit=opponent.kit
 end
 
 local release<const> = function(self,effect)
@@ -91,7 +87,71 @@ local recover<const> = function(self, frame)
 	self.pair_graphic = nil
 end
 
-local states<const> = function()
+-- B6EA/B822/B9D8 test the proposed step, not the current anchor.
+-- Only the lift omits the vertical window. Refusal rejoins BB24.
+local try_neutral<const> = function(match,self,x,y,bearing)
+	local opponent<const> = self.mark
+	if not opponents.available(opponent) then return false end
+	local behind<const> = bearing==128
+	local lift<const> = behind and (match.tick+match.field_clock)&1~=0
+	local dx<const> = signed16(x-opponent.x)
+	if not lift and ((y-opponent.y+192)&65535)>=384 then return false end
+	if dx < -384 or dx >= 384 or (dx<=0)~=(self.facing==0) then return false end
+	return self.state_machines:dispatch(lift and 'lift' or behind and 'wrench' or 'pin',opponent)
+end
+
+local release_wrench<const> = function(self)
+	local opponent<const> = self.gripped
+	release(self,contact.wrenched)
+	opponent.y=self.y-128
+	opponent.target=self.facing
+end
+
+local release_lift<const> = function(self)
+	local opponent<const> = self.gripped
+	release(self,contact.lifted)
+	opponent.x=self.x+(self.facing==0 and 256 or -256)
+	opponent.y=self.y+32
+	opponent.target=self.facing~128
+end
+
+local release_pin<const> = function(self)
+	local opponent<const> = self.gripped
+	self.gripped,opponent.held_by=nil,nil
+	opponent.x,opponent.y=self.x,self.y-1
+	opponent.hit_flags=contact.pinned
+	opponent.hit_direction=self.facing==0 and 1 or -1
+end
+
+local finish_wrench<const> = function(self)
+	self.x=self.x+(self.facing==0 and -256 or 256)
+	self.facing,self.target=192,192
+	return '/ready'
+end
+
+local finish_lift<const> = function(self)
+	self.x=self.x+(self.facing==0 and -128 or 128)
+	self.facing,self.target=64,64
+	return '/ready'
+end
+
+local solo<const> = function(self,graphic)
+	self.kick_graphic,self.pair_graphic=graphic,nil
+end
+
+local release_throw<const> = function(self)
+	sound.play(cues.grapple_impact)
+	release(self,contact.thrown)
+end
+
+local paired_moves<const> = {
+	throw={release=release_throw,finish='/ready',draw=publish_pair},
+	wrench={release=release_wrench,finish=finish_wrench,draw=solo},
+	lift={release=release_lift,finish=finish_lift,draw=publish_pair},
+	pin={release=release_pin,finish='/ready',draw=publish_pair},
+}
+
+local states<const> = function(inputs)
 	local recovery<const> = {{ hold = moves.lunge_recovery_ticks,
 		value = { east = moves.east.lunge.recovery, west = moves.west.lunge.recovery } }}
 	local actions<const> = {
@@ -101,25 +161,28 @@ local states<const> = function()
 		},
 	}
 	for side, move in pairs({ east = moves.east, west = moves.west }) do
-		local follow<const> = '/grapple/follow_' .. side
-		actions['hold_' .. side] = {
-			on = { cancel_grip = cancel },
-			update = pose.advance,
-			timelines = {
-				contact = {
-					def = pose.definition(move.throw.paired, publish_pair),
+		for name, technique in pairs(paired_moves) do
+			local key<const> = name .. '_' .. side
+			local follow<const> = key .. '_finish'
+			local next_state<const> = '/grapple/' .. follow
+			actions[key] = {
+				on = { cancel_grip = cancel }, update = pose.advance,
+				timelines = { contact = {
+					def = pose.definition(move[name].paired,publish_pair),
 					on_finished = function(self)
-						sound.play(cues.grapple_impact)
-						release(self, contact.thrown)
-						return follow
+						technique.release(self)
+						return next_state
 					end,
-				},
-			},
-		}
-		actions['follow_' .. side] = {
-			update = pose.advance,
-			timelines = { contact = { def = pose.definition(move.throw.follow_through, publish_pair), on_finished = '/ready' } },
-		}
+				} },
+			}
+			actions[follow] = {
+				update = pose.advance,
+				timelines = { contact = {
+					def = pose.definition(move[name].follow_through,technique.draw),
+					on_finished = technique.finish,
+				} },
+			}
+		end
 		actions['reach_' .. side] = {
 			entering_state = begin_reach,
 			on = { cancel_grip = cancel },
@@ -132,7 +195,14 @@ local states<const> = function()
 			timelines = { contact = { def = pose.definition(move.lunge.carry, slide), on_finished = finish_reach } },
 		}
 	end
+	for name in pairs(paired_moves) do
+		local east<const>,west<const> = '/grapple/'..name..'_east','/grapple/'..name..'_west'
+		inputs[name]=function(self,_,opponent)
+			grip(self,opponent)
+			return self.facing==0 and east or west
+		end
+	end
 	return actions
 end
 
-return { states = states, try_throw = try_throw, take_hold = take_hold }
+return { states = states, try_throw = try_throw, try_neutral = try_neutral }

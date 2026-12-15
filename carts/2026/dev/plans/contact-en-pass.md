@@ -20,7 +20,23 @@
 
 De release beslaat 12.429.780 bytes, 162.030 meer dan bij de vorige meting. De spritegegevens blijven ROM-resident; de extra poses delen dezelfde vier tegelcachepagina’s en framebuffer. De DBRA-programma’s gebruiken 166 extra ROM-bytes. Detectie tijdens een slag of sprong bestrijkt maximaal tien veldspelers; het bestaande spelersregister en het lopende programma dragen de toestand. Geen verzameling treffers of allocatie per geteste speler. Er is geen nieuwe Mini-frametijdmeting gedaan.
 
-Open zijn onder meer de overige **neutrale** B-technieken op middellange afstand (`b6ea/b822/b980/b9d8/bada`), hun specifieke slachtoffers, verdere AI-ingangen en de afzonderlijke blessurebeslissing na herhaalde incidenten. Deze zijn niet vervangen door een universele overtreding. Voor een afwijkende passgoal: leg doellijn, laatst aangeraakte speler en ploeg, cameradoel en wel/geen GOAL-letters op de oorspronkelijke én de BMSX-tick vast; een losse kniepose onderscheidt de situaties niet.
+### Neutrale B op middellange afstand (World 2.2O)
+
+`actors/footballer/duels.lua` volgt `a3de..a480`: tien spelers scannen vanaf de voorgestelde stap, afstandskwadraat in [0x9000, 0xc4000), stick neutraal. De hoek is die van de tegenstander naar de uitdager minus de kijkrichting van de tegenstander, afgerond op acht richtingen. De CPU komt hier via dezelfde invoer binnen.
+
+| Hoek | Aanval | Reactie op de eigen spelersbeurt |
+|---|---|---|
+| 128, even veldklok | B6EA, greep van achteren | C366, afremmende val |
+| 128, oneven veldklok | B822, optillen zonder verticale greeptest | C2D8, lange ligpauze; B8D0 blijft een tweede laag in het tenue van de tegenstander tekenen |
+| 32 of 224 | B980, na vier beurten bereik toetsen | C5A8, struikelen in de looprichting of C646 bij stilstand |
+| 64, 96, 160 of 192 | B9D8, zijgreep | C184, vasthouden en loskomen |
+| 0, aanvoerder en niveau ≥8 of oneven klok bij aanvoerder | BADA, slag | C0DA, drie sprongen; D130/D174, ploeggenoot komt helpen |
+
+Greeptest: `grappling.lua` gebruikt de halve open intervallen [-384,384) en [-192,192), plus de kijkrichting. Een geweigerde greep leidt tot de gewone slag BB24. De gedeelde poseprogramma's staan in `content/grapples.lua` en `content/contact_poses.lua`. De reacties staan in `hit_reactions.lua` en `assistance.lua`. De drie extra EN-opdrachten zijn los in MAME gemeten met `probe_sound.lua`, `IC94_COMMANDS='35 36 57'` en `IC94_END_FRAME=790`. Genereer beeld én geluid opnieuw met `prepare_cart.py`, niet alleen met `--art-only`.
+
+`tests/contact_assert.lua` controleert balverlies, herstel, verplaatsing, hulp en de twee grenzen van de horizontale greep. `tests/discipline_assert.lua` volgt twee vrije trappen en een rode kaart met penalty. Dit zijn cartproeven, geen framevergelijking van de vijf situaties met MAME.
+
+Open blijven verdere AI-ingangen en de afzonderlijke blessurebeslissing na herhaalde incidenten. Deze zijn niet vervangen door een universele overtreding. Voor een afwijkende passgoal: leg doellijn, laatst aangeraakte speler en ploeg, cameradoel en wel/geen GOAL-letters op de oorspronkelijke én de BMSX-tick vast; een losse kniepose onderscheidt de situaties niet.
 
 [Meetgegevens met bronstand, beeldvensters en replayhashes](https://github.com/Heer-Boaz/BMSX/blob/39745211a14c33091defa13b48068daf427c4817/carts/intcup94/_ignore/plans/2026-12-06-contact-en-pass-meting.json). Codebasis voor de onafhankelijke uitvoering: [MAME: Taito F3 en World-ROM-definitie](https://github.com/mamedev/mame/blob/master/src/mame/taito/taito_f3.cpp). De beslissingen hierboven komen uit de uitvoering van het eigen World-programma, niet uit de driver.
 

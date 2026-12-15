@@ -229,7 +229,7 @@ local draw<const> = function(component,batch)
 			if (not split or a~=holder) and a.graphic+lod<0x1721 then
 				art.draw(batch,a.graphic+lod,plain&1==0 and (a.kit<<1) or 0,x,y,unit,unit)
 			end
-			if a.gripped then art.draw(batch,a.pair_graphic+lod,a.gripped.kit<<1,x,y,unit,unit) end
+			if a.pair_graphic then art.draw(batch,a.pair_graphic+lod,a.pair_kit<<1,x,y,unit,unit) end
 			if a.layer2~=0 then
 				art.draw(batch,a.layer2+lod,plain&2==0 and (a.kit<<1) or 0,x,y,unit,unit)
 			end

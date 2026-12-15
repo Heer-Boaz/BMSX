@@ -37,6 +37,47 @@ local west<const> = {
 		recovery = 0x31e, shoved = 0x326,
 	},
 }
+-- B7C0/B924/BA9A. A pair is one drawing with two kit palettes. Counts
+-- include the first sample (the board uses DBRA for every hold).
+local neutral<const> = function(side, wrench, trapped, lift, lifted, pin, pinned)
+	side.wrench = {
+		paired = {
+			{hold=15,value={holder=wrench,opponent=trapped}},
+			{hold=9,value={holder=wrench,opponent=trapped+1}},
+			{hold=9,value={holder=wrench+1,opponent=trapped+2}},
+			{hold=9,value={holder=wrench,opponent=trapped+1}},
+			{hold=9,value={holder=wrench+1,opponent=trapped+2}},
+			{hold=9,value={holder=wrench,opponent=trapped+1}},
+			{hold=9,value={holder=wrench+1,opponent=trapped+2}},
+		},
+		follow_through = {{hold=8,value=wrench+2},{hold=18,value=wrench+3}},
+	}
+	side.lift = {
+		paired = {
+			{hold=6,value={holder=lift+1,opponent=lifted}},
+			{hold=6,value={holder=lift,opponent=lifted+1}},
+			{hold=6,value={holder=lift+1,opponent=lifted}},
+			{hold=6,value={holder=lift,opponent=lifted+1}},
+			{hold=6,value={holder=lift+1,opponent=lifted}},
+			{hold=6,value={holder=lift+2,opponent=lifted+2}},
+			{hold=6,value={holder=lift+2,opponent=lifted+3}},
+		},
+		follow_through = {{hold=45,value={holder=lift+3,opponent=lift+4}}},
+	}
+	side.pin = {
+		paired = {
+			{hold=7,value={holder=pin+2,opponent=pinned+2}},
+			{hold=7,value={holder=pin+1,opponent=pinned+1}},
+			{hold=17,value={holder=pin,opponent=pinned}},
+		},
+		follow_through = {
+			{hold=1,value={holder=pin,opponent=pinned}},
+			{hold=8,value={holder=pin}},{hold=8,value={holder=pin+1}},{hold=8,value={holder=pin+2}},
+		},
+	}
+end
+neutral(east,0x32d,0x335,0x33b,0x345,0x385,0x38b)
+neutral(west,0x331,0x338,0x340,0x34d,0x388,0x38e)
 return {
 	east=east, west=west,
 	shove_stagger_ticks=41, lunge_recovery_ticks=31,

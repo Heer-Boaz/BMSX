@@ -1,3 +1,4 @@
+local assistance<const> = require('actors/footballer/assistance')
 local pose<const> = require('actors/footballer/contact_pose')
 local grapples<const> = require('content/grapples')
 local moves<const> = require('content/contact_poses')
@@ -31,7 +32,7 @@ end
 local react<const> = function(self)
 	if self.held_by then return end
 	local match<const> = self.scene.members.match
-	local effect<const> = self.hit_flags
+	local effect = self.hit_flags
 	if effect==contact.captain_sweep then
 		sound.play(cues.sweep)
 		self.face='hit'
@@ -43,6 +44,38 @@ local react<const> = function(self)
 		end
 		self.facing,self.hit_speed=heading,112
 		return '/victim/sweep_skid'
+	end
+	if effect==contact.trip then
+		sound.play(cues.body_hit)
+		match.referee:judge_contact(self.attacker,self)
+		match.ball:drop(match.owner,self)
+		if self.command&15~=15 then
+			local dx<const>,dy<const> = geo.vector(self.facing,48)
+			self.leap_dx,self.leap_dy=dx//0x20000,dy//0x20000
+			return '/victim/tripping'
+		end
+		-- C5D6 rejoins C646 for a stationary opponent.
+		effect=contact.knockdown
+	elseif effect==contact.bounce then
+		self.face='hit'
+		match.referee:judge_contact(self.attacker,self)
+		match.ball:drop(match.owner,self)
+		self.facing=(self.target+64)&128
+		self.bounces=3
+		return '/victim/bounce_start'
+	elseif effect==contact.pinned then
+		self.face='knockdown'
+		match.referee:judge_contact(self.attacker,self)
+		sound.play(cues.pin)
+		return '/victim/pinned'
+	elseif effect==contact.wrenched or effect==contact.lifted then
+		self.face='hit'
+		if effect==contact.lifted then sound.play(cues.lift_landing) end
+		match.referee:judge_contact(self.attacker,self)
+		self.facing=(self.target+64)&128
+		self.hit_direction=self.facing==0 and -1 or 1
+		self.hit_speed=effect==contact.lifted and 48 or 40
+		return effect==contact.lifted and '/victim/lifted' or '/victim/wrenched'
 	end
 	if effect==contact.knockdown then
 		match.ball:drop(match.owner,self)
@@ -132,6 +165,61 @@ local rise<const> = function(self, offset)
 	self.kick_graphic = base + offset
 end
 
+-- CC2E moves the projected sprite while the player's field record
+-- remains at the release point. Speed falls by four each sample.
+local back_pose<const> = function(self,graphic)
+	self.kick_graphic=graphic+(self.hit_direction<0 and 8 or 0)
+end
+
+local slide_back<const> = function(self,graphic,tick)
+	if tick==0 then self.air_x=self.x end
+	self.air_x=s16(self.air_x+self.hit_direction*self.hit_speed)
+	self.hit_speed=math.max(0,self.hit_speed-4)
+	back_pose(self,graphic)
+end
+
+local finish_slide<const> = function(self)
+	self.x,self.air_x=self.air_x,nil
+	if self.hit_flags==contact.lifted then return '/victim/lift_recovery' end
+	self.hit_flags=0
+	return recover(self)
+end
+
+local stand_again<const> = function(self)
+	if self.hit_flags==contact.pinned then self.x=self.x+self.hit_direction*160 end
+	self.hit_flags=0
+	return recover(self)
+end
+
+local pin_pose<const> = function(self,graphic)
+	self.kick_graphic=graphic+(self.hit_direction<0 and 3 or 0)
+end
+
+local bounce_pose<const> = function(self,graphic)
+	self.kick_graphic=graphic+(self.facing==0 and 0 or 7)
+end
+
+local bounce_landed<const> = function(self)
+	sound.play(cues.body_lands)
+	self.draw_z=0
+	self.bounces=self.bounces-1
+	if self.bounces~=0 then return '/victim/bounce_air' end
+	assistance.summon(self)
+	sound.play(cues.body_hit)
+	return '/victim/bounce_end'
+end
+
+local trip_step<const> = function(self,graphic)
+	self.action=graphic
+	self.x,self.y=s16(self.x+self.leap_dx),s16(self.y+self.leap_dy)
+end
+
+local trip_landed<const> = function(self)
+	trip_step(self,self.action)
+	self.draw_z=0
+	return '/victim/trip_landing'
+end
+
 local states<const> = function()
 	local recovery<const> = {{ hold = moves.prone_ticks, value = 0 }}
 	for i = 1, moves.rise_frames do recovery[i + 1] = { hold = moves.rise_ticks, value = i } end
@@ -139,6 +227,45 @@ local states<const> = function()
 		value = { east = grapples.east.lunge.shoved, west = grapples.west.lunge.shoved } }}
 	return {
 		pending = { update = react },
+		tripping = {
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.trip_air, trip_step, moves.trip_arc), on_finished = trip_landed } },
+		},
+		trip_landing = {
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.trip_landing), on_finished = '/victim/get_up' } },
+		},
+		bounce_start = {
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.bounce_start,bounce_pose), on_finished = '/victim/bounce_air' } },
+		},
+		bounce_air = {
+			entering_state = function() sound.play(cues.bounce) end,
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.bounce_air,bounce_pose,moves.bounce_arc), on_finished = '/victim/bounce_landed' } },
+		},
+		bounce_landed = { entering_state = bounce_landed },
+		bounce_end = {
+			update = pose.advance,
+			exiting_state = function(self) self.kick_graphic=0 end,
+			timelines = { contact = { def = pose.definition(moves.bounce_end,bounce_pose), on_finished = '/victim/get_up' } },
+		},
+		pinned = {
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.pinned,pin_pose), on_finished = stand_again } },
+		},
+		wrenched = {
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.wrenched,slide_back), on_finished = finish_slide } },
+		},
+		lifted = {
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.lifted,slide_back), on_finished = finish_slide } },
+		},
+		lift_recovery = {
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.lift_recovery,back_pose), on_finished = stand_again } },
+		},
 		knockdown = {
 			update = pose.advance,
 			timelines = { contact = { def = pose.definition(moves.knockdown), on_finished = '/victim/get_up' } },

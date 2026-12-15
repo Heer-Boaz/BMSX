@@ -70,7 +70,101 @@ local reverse_order<const> = function(move,facing)
 	assert(victim.air_x and victim.draw_z>0)
 end
 
+-- A43C..A480: same button, different approach and cabinet clock.
+-- Check loss of possession, separation and return to normal play.
+local neutral<const> = function(heading,clock)
+	local match<const>,challenger<const>,carrier<const> = setup()
+	match.referee.busy=true
+	match.field_clock=clock
+	match.owner.has_ball=false
+	match.owner=carrier
+	carrier.has_ball=true
+	carrier.x,carrier.facing=200,heading
+	assert(combat.try_duel(match,challenger,0,challenger.y,15))
+	return challenger,carrier,match
+end
+
+local finish_pair<const> = function(holder,carrier)
+	assert(not carrier.has_ball and carrier.held_by==holder)
+	for tick=1,380 do
+		holder:resume_action()
+		carrier:resume_action()
+	end
+	assert(not carrier.held_by and not carrier:resume_action() and not holder:resume_action())
+end
+
 return {kind='unit',tests={
+	western_wrench=function()
+		local match<const>,holder<const>,carrier<const> = setup()
+		match.referee.busy=true
+		match.field_clock=0
+		holder.target=128
+		match.owner.has_ball=false
+		match.owner=carrier
+		carrier.x,carrier.facing,carrier.has_ball=-200,128,true
+		assert(combat.try_duel(match,holder,0,holder.y,15))
+		finish_pair(holder,carrier)
+		assert(holder.x==256 and carrier.x==220 and carrier.y==holder.y-128)
+	end,
+	neutral_inside_grip=function()
+		local match<const>,holder<const>,carrier<const> = setup()
+		match.owner.has_ball=false
+		match.owner=carrier
+		carrier.x,carrier.facing,carrier.has_ball=384,0,true
+		assert(combat.try_duel(match,holder,0,holder.y,15))
+		assert(not carrier.has_ball and carrier.held_by==holder)
+	end,
+	neutral_outside_grip=function()
+		local match<const>,holder<const>,carrier<const> = setup()
+		-- B722 includes -384, B732 excludes +384.
+		holder.target=128
+		carrier.x,carrier.facing=-384,128
+		match.owner.has_ball=false
+		match.owner=carrier
+		carrier.has_ball=true
+		assert(combat.try_duel(match,holder,0,holder.y,15))
+		for tick=1,20 do holder:resume_action();carrier:resume_action() end
+		assert(carrier.has_ball and not carrier.held_by and not holder:resume_action())
+	end,
+	wrench_from_behind=function()
+		local holder<const>,carrier<const> = neutral(0,0)
+		finish_pair(holder,carrier)
+		assert(holder.x==-256 and carrier.x==-220 and carrier.y==holder.y-128)
+	end,
+	lift_from_behind=function()
+		local holder<const>,carrier<const> = neutral(0,1)
+		finish_pair(holder,carrier)
+		assert(holder.x==-128 and carrier.x==568 and carrier.y==holder.y+32)
+	end,
+	pin_from_side=function()
+		local holder<const>,carrier<const> = neutral(64,0)
+		finish_pair(holder,carrier)
+		assert(holder.x==0 and carrier.x==160 and carrier.y==holder.y-1)
+	end,
+	diagonal_trip=function()
+		local challenger<const>,carrier<const> = neutral(96,0)
+		carrier.command=11
+		for i=1,3 do challenger:resume_action();carrier:resume_action() end
+		assert(carrier.has_ball)
+		challenger:resume_action();carrier:resume_action()
+		assert(not carrier.has_ball)
+		for i=1,150 do challenger:resume_action();carrier:resume_action() end
+		assert(carrier.x<200 and not carrier:resume_action())
+	end,
+	captain_counter=function()
+		local challenger<const>,carrier<const>,match<const> = neutral(128,1)
+		local teammate<const> = match.players[13]
+		teammate.x,teammate.y=800,carrier.y
+		local jumps,rising=0,false
+		for i=1,400 do
+			local height<const> = carrier.draw_z
+			carrier:resume_action();challenger:resume_action();teammate:resume_action()
+			if not rising and carrier.draw_z>height then jumps=jumps+1 end
+			rising=carrier.draw_z>height
+		end
+		assert(not carrier.has_ball and jumps==3 and not carrier:resume_action(),'bounces '..jumps)
+		assert(teammate.x<carrier.x and not teammate:resume_action(), "teammate came to help")
+	end,
 	last_slide_contact = function()
 		local match<const>, defender<const>, carrier<const> = setup()
 		match.owner.has_ball = false

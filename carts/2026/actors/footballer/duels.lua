@@ -1,3 +1,4 @@
+local assistance<const> = require('actors/footballer/assistance')
 local field_kit<const> = require('content/footballer_poses')
 local challenge<const> = require('actors/footballer/challenges')
 local contact<const> = require('rules/contact')
@@ -80,6 +81,32 @@ local register<const> = function()
 			},
 		},
 	}
+	-- B980 probes only after the two wind-up poses have finished.
+	challenges.trip = {
+		update = pose.advance,
+		timelines = { contact = {
+			def = pose.definition(moves.trip),
+			on_finished = function(self)
+				probe(self.scene.members.match,self,64,contact.trip|contact.keep_facing)
+				return '/challenge/trip_follow'
+			end,
+		} },
+	}
+	challenges.trip_follow = {
+		update = pose.advance,
+		exiting_state = function(self) self.action=0 end,
+		timelines = { contact = { def = pose.definition(moves.trip_follow), on_finished = '/ready' } },
+	}
+	challenges.captain_strike = {
+		entering_state = function(self)
+			self.strike_base = moves.captain_strike_base + (self.facing >> 6)
+			self.pose_stride = 1
+			if probe(self.scene.members.match,self,256,contact.bounce) then sound.play(cues.captain_hit) end
+		end,
+		exiting_state = function(self) self.action,self.pose_stride=0,8 end,
+		update = pose.advance,
+		timelines = { contact = { def = pose.definition(moves.captain_strike,strike), on_finished = '/ready' } },
+	}
 	local flights<const> = {
 		directional_leap = {
 			timelines = { contact = { def = pose.definition(moves.leap_directional, directional_leap, moves.leap_arc), on_finished = land } },
@@ -100,7 +127,8 @@ local register<const> = function()
 				self.kick_graphic, self.pair_graphic = 0, nil
 			end,
 			on = {
-				standing_throw = grapple.take_hold,
+				trip = '/challenge/trip',
+				captain_strike = '/challenge/captain_strike',
 				slide = '/challenge/slide',
 				standing_strike = '/challenge/standing_strike',
 				lunge = function(self) return self.facing == 0 and '/grapple/reach_east' or '/grapple/reach_west' end,
@@ -114,9 +142,11 @@ local register<const> = function()
 		},
 		challenge = { on = { interrupted = '/ready' }, states = challenges },
 		flight = { update = pose.advance, states = flights },
-		grapple = { states = grapple.states() },
+
+		assist = assistance.states(),
 		victim = { initial = 'pending', states = reaction.states() },
 	}
+	states.grapple = { states = grapple.states(states.ready.on) }
 	library.register('duel', {
 		initial = 'ready',
 		states = states,
@@ -153,16 +183,23 @@ local try_duel<const> = function(match,challenger,x,y,nibble)
 		if grapple.try_throw(challenger,x) then return true end -- b490 falls through to bb24 on refusal
 	elseif (mark_distance~0x80000000)<(0xc4000~0x80000000) and nibble~=14 and nibble~=13 then
 		local relative_heading<const> = (geo.polar(x-opponent.x,y-opponent.y)-opponent.facing+16)&0xe0
-		if nibble~=15 then
-			challenger.facing=(challenger.target+64)&128
+		challenger.pursuing=false
+		if nibble==15 and (relative_heading==32 or relative_heading==224) then
+			challenger.facing=((geo.polar(opponent.x-x,opponent.y-y)+64)&192)-32&255
 			challenger.target=challenger.facing
-			challenger.pursuing=false
+			return challenger.state_machines:dispatch('trip')
+		end
+		challenger.facing=(challenger.target+64)&128
+		challenger.target=challenger.facing
+		if nibble~=15 then
 			return challenger.state_machines:dispatch(relative_heading==128 and 'lunge' or 'side_kick')
 		end
-		-- Other mid-range holds have their own attack/victim programs.
-		-- Only the neutral path at a474/a480 rejoins the standing strike.
-		if relative_heading~=0 or (challenger.captain and
-			(match.teams[challenger.side].duel_level>=8 or (match.tick+match.field_clock)&1~=0)) then return false end
+		if relative_heading~=0 then
+			if grapple.try_neutral(match,challenger,x,y,relative_heading) then return true end
+		elseif challenger.captain and
+			(match.teams[challenger.side].duel_level>=8 or (match.tick+match.field_clock)&1~=0) then
+			return challenger.state_machines:dispatch('captain_strike')
+		end
 	end
 	-- bb24 is a committed four-pose strike even when nobody is in reach.
 	challenger.facing=(challenger.target+64)&128;challenger.target=challenger.facing;challenger.pursuing=false

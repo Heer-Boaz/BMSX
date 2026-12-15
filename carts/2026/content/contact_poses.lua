@@ -4,23 +4,42 @@ local kit<const> = require('content/footballer_poses')
 
 -- A zero-height sample still belongs to the flight. Store one path per
 -- launch speed, shared by every pose strip that follows that trajectory.
-local arc<const> = function(velocity)
+local arc<const> = function(velocity,gravity)
 	local heights<const> = {}
 	local height=0
 	while height+velocity>=0 do
 		height=height+velocity
-		velocity=velocity-3
+		velocity=velocity-gravity
 		heights[#heights+1]=height
 	end
 	return heights
 end
 
 return {
+	assist = {{hold=10,value=0x743},{hold=10,value=0x744}},
+	assist_wait = {{hold=201,value=0x745}},
+	trip = {{hold=2,value=0x36d},{hold=2,value=0x375}},
+	trip_follow = {{hold=21,value=0x37d}},
+	trip_arc = arc(40,5),
+	trip_air = {{hold=8,value=kit.knee_recovery},{value=kit.knee_recovery+8}},
+	trip_landing = {{hold=4,value=kit.knee_recovery+8}},
+	captain_strike_base = 0x409,
+	captain_strike = {{hold=4,value=0},{hold=16,value=1}},
+	bounce_start = {{hold=5,value=0x40d},{hold=5,value=0x40e}},
+	bounce_air = {{hold=5,value=0x40f},{value=0x410}},
+	bounce_arc = arc(28,3),
+	bounce_end = {{hold=12,value=0x411},{hold=12,value=0x412},{hold=156,value=0x413}},
+	pinned = {{hold=201,value=0x38b},{hold=8,value=0x38c}},
+	wrenched = {{hold=4,value=0x2f1},{hold=4,value=0x2f2},{hold=4,value=0x2f3},{hold=40,value=0x2f4},
+		{hold=4,value=0x2f5},{hold=4,value=0x2f6},{hold=4,value=0x2f7},{hold=4,value=0x2f8}},
+	lifted = {{hold=7,value=0x34a},{hold=7,value=0x34b},{hold=25,value=0x34c}},
+	lift_recovery = {{hold=241,value=0x34c},
+		{hold=8,value=0x2f4},{hold=6,value=0x2f5},{hold=6,value=0x2f6},{hold=6,value=0x2f7},{hold=6,value=0x2f8}},
 	knockdown = {{hold=4,value=kit.knockdown}, {hold=4,value=kit.knockdown+8}, {hold=4,value=kit.knockdown+16}},
 	get_up = {{hold=76,value=kit.get_up}, {hold=8,value=kit.get_up+8}, {hold=8,value=kit.get_up+16},
 		{hold=8,value=kit.get_up+24}, {hold=8,value=kit.get_up+32}},
 	skid_recovery = {{hold=8,value=kit.skid_recovery}, {hold=8,value=kit.skid_recovery+8}},
-	leap_arc=arc(32), knock_arc=arc(24), throw_arc=arc(40),
+	leap_arc=arc(32,3), knock_arc=arc(24,3), throw_arc=arc(40,3),
 	sweep_skid = {{hold=7, value=0x3b1}, {hold=7, value=0x3b9}, {hold=7, value=0x3c1}, {hold=7, value=0x3c9}, {hold=140, value=0x3d1}, {hold=7, value=0x3d9}},
 	sweep_air = {{hold=7, value=0x3e1}, {hold=7, value=0x3e9}, {hold=7, value=0x3f1}, {value=0x3f9}},
 	sweep_landed = {{hold=140, value=0x401}},
