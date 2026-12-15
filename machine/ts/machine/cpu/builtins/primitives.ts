@@ -10,7 +10,7 @@ import {
 } from '../../../spec/blua32/value';
 import { formatFloatLiteral } from '../../../common/number_format';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
-import { integerOperand } from '../values/value_arithmetic';
+import { checkMathNumber, integerOperand } from '../values/value_arithmetic';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
 import type { StringId } from '../values/string_pool';
 import { libraryString, libraryInteger } from './string_library';
@@ -19,7 +19,7 @@ import { LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LU
 import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import {
 	valueTable, valueNil, valueInteger, valueToByteString, valueString, valueBool, valueThread, isNil,
-	valueToInteger, valueIsNumber, compareNumbers, valueBuiltinFunction, valueTypeNameForLuaTag,
+	valueFloat, asFloat, valueIsInteger, valueIsFloat, valueToInteger, valueIsNumber, compareNumbers, valueBuiltinFunction, valueTypeNameForLuaTag,
 } from '../values/value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
 import { FFH_TAILCALL, type BuiltinArgsView, type BuiltinResults } from './builtin_values';
@@ -50,6 +50,19 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 				const radix = libraryInteger(args.registers.get(args.base + 1), cpu.stringPool);
 				if (radix < 2 || radix > 36) throw new LuaThrownValueError(valueString(cpu.stringPool.intern('bad argument #2 to tonumber (base out of range)')));
 				out.push(cpu.stringPool.number(valuePayload(v), undefined, radix));
+			}
+			break;
+		}
+		case BuiltinFunctionId.Modf: {
+			const v = args.length ? args.registers.get(args.base) : valueNil();
+			if (valueIsInteger(v)) {
+				out.push(v);
+				out.push(valueFloat(0));
+			} else {
+				const n = asFloat(valueIsFloat(v) ? v : checkMathNumber(v, cpu.stringPool));
+				const ip = Math.trunc(n);
+				out.push(ip >= -2147483648 && ip < 2147483648 ? valueInteger(ip) : valueFloat(ip));
+				out.push(valueFloat(n === ip ? 0 : n - ip));
 			}
 			break;
 		}

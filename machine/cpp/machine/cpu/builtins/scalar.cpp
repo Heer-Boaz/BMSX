@@ -69,6 +69,17 @@ constinit const std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> SCALAR_BUILTIN
 		const Value v = args[0];
 		return valueFloat(std::sqrt(numberAsFloat(valueIsNumber(v) ? v : checkMathNumber(v, cpu.stringPool()))));
 	};
+	row[size_t(Id::Fmod)] = [](CPU& cpu, const BuiltinArgsView& args) {
+		const Value a = args[0], b = args[1];
+		if (valueIsInteger(a) && valueIsInteger(b)) {
+			const i32 d = asInteger(b);
+			if (d == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			return valueInteger(d == -1 ? 0 : asInteger(a) % d);
+		}
+		const float x = numberAsFloat(valueIsNumber(a) ? a : checkMathNumber(a, cpu.stringPool()));
+		const float y = numberAsFloat(valueIsNumber(b) ? b : checkMathNumber(b, cpu.stringPool()));
+		return valueFloat(std::fmod(x, y));
+	};
 	row[size_t(Id::RawEqual)] = [](CPU&, const BuiltinArgsView& args) {
 		if (args.size() < 2) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		return valueBool(valuesEqual(args[0], args[1]));

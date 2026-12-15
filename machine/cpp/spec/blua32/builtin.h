@@ -68,6 +68,8 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_round", BuiltinFunctionId::Round },
 	{ "__bmsx_assert", BuiltinFunctionId::Assert },
 	{ "__bmsx_sqrt", BuiltinFunctionId::Sqrt },
+	{ "__bmsx_fmod", BuiltinFunctionId::Fmod },
+	{ "__bmsx_modf", BuiltinFunctionId::Modf },
 	{ "__bmsx_ipairs", BuiltinFunctionId::IPairs },
 	{ "__bmsx_min", BuiltinFunctionId::Min },
 	{ "__bmsx_max", BuiltinFunctionId::Max },

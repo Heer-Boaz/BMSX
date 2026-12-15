@@ -27,33 +27,6 @@ local ceil<const> = __bmsx_ceil
 local abs<const> = __bmsx_abs
 local round<const> = __bmsx_round
 
-local trunc<const> = function(value)
-	if value < 0 then return ceil(value) end
-	return floor(value)
-end
-
-local fmod<const> = function(left, right)
-	if type_name(left) == 'integer' and type_name(right) == 'integer' then
-		local remainder = left % right
-		if remainder ~= 0 and (left < 0) ~= (right < 0) then
-			remainder = remainder - right
-		end
-		return remainder
-	end
-	-- Convert before negating mininteger. Multiplication preserves the sign of zero.
-	left = left * 1.0
-	right = right * 1.0
-	if right < 0 then right = -right end
-	if left < 0 then return -((-left) % right) end
-	return left % right
-end
-
-local modf<const> = function(value)
-	local integer<const> = trunc(value)
-	if value == integer then return integer, 0.0 end
-	return integer, value - integer
-end
-
 local min<const> = __bmsx_min
 local max<const> = __bmsx_max
 
@@ -178,14 +151,14 @@ return {
 	deg = deg,
 	exp = exp,
 	floor = floor,
-	fmod = fmod,
+	fmod = __bmsx_fmod,
 	huge = huge,
 	log = log,
 	max = max,
 	maxinteger = maxinteger,
 	min = min,
 	mininteger = mininteger,
-	modf = modf,
+	modf = __bmsx_modf,
 	pi = pi,
 	rad = rad,
 	random = random.draw,

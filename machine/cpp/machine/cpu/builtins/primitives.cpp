@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 
 namespace bmsx {
 
@@ -47,6 +48,19 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 				const i32 radix = libraryInteger(args[1], m_stringPool);
 				if (radix < 2 || radix > 36) throw LuaThrownValueError(valueString(m_stringPool.intern("bad argument #2 to tonumber (base out of range)")));
 				out.push(scanNumeral(m_stringPool.bytes(asStringId(v)), radix));
+			}
+			break;
+		}
+		case BuiltinFunctionId::Modf: {
+			const Value v = args[0];
+			if (valueIsInteger(v)) {
+				out.push(v);
+				out.push(valueFloat(0));
+			} else {
+				const float n = asFloat(valueIsFloat(v) ? v : checkMathNumber(v, m_stringPool));
+				const float ip = std::trunc(n);
+				out.push(ip >= -2147483648.0f && ip < 2147483648.0f ? valueInteger(static_cast<i32>(ip)) : valueFloat(ip));
+				out.push(valueFloat(n == ip ? 0.0f : n - ip));
 			}
 			break;
 		}

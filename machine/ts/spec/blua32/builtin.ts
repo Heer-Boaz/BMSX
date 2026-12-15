@@ -61,6 +61,8 @@ export const enum BuiltinFunctionId {
 	StringReverse = 57,
 	StringLower = 58,
 	StringUpper = 59,
+	Fmod = 60,
+	Modf = 61,
 }
 
 // A first-class library function and its single-operand instruction have
@@ -82,7 +84,7 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	128, 48, 48, 96, 48, 48, 64, 64,
 	128, 128, 48, 255, 128, 160, 48, 48,
 	48, 48, 75, 48, 52, 48, 48, 52,
-	52, 111, 111, 111,
+	52, 111, 111, 111, 48, 48,
 ]);
 export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
 
@@ -134,6 +136,8 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_round', id: BuiltinFunctionId.Round },
 	{ name: '__bmsx_assert', id: BuiltinFunctionId.Assert },
 	{ name: '__bmsx_sqrt', id: BuiltinFunctionId.Sqrt },
+	{ name: '__bmsx_fmod', id: BuiltinFunctionId.Fmod },
+	{ name: '__bmsx_modf', id: BuiltinFunctionId.Modf },
 	{ name: '__bmsx_ipairs', id: BuiltinFunctionId.IPairs },
 	{ name: '__bmsx_min', id: BuiltinFunctionId.Min },
 	{ name: '__bmsx_max', id: BuiltinFunctionId.Max },

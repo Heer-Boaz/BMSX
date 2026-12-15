@@ -6,7 +6,7 @@ import { OpCode } from '../../../spec/blua32/opcode';
 import { BuiltinFunctionId as Id, BUILTIN_FUNCTION_COUNT } from '../../../spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
 import { LuaExecutionError } from '../errors';
-import { numberAsFloat, valueFloat, valueIsNumber, isNil, valueTable, valueIsNaN, valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
+import { asInteger, valueIsInteger, numberAsFloat, valueFloat, valueIsNumber, isNil, valueTable, valueIsNaN, valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
 import { checkMathNumber, valueUnaryMath } from '../values/value_arithmetic';
 import { libraryToInteger } from './string_library';
 
@@ -68,6 +68,18 @@ SCALAR_BUILTINS[Id.ToInteger] = (cpu, registers, base, length) => {
 SCALAR_BUILTINS[Id.Sqrt] = (cpu, registers, base, length) => {
 	const v = length ? registers.get(base) : valueNil();
 	return valueFloat(Math.sqrt(numberAsFloat(valueIsNumber(v) ? v : checkMathNumber(v, cpu.stringPool))));
+};
+SCALAR_BUILTINS[Id.Fmod] = (cpu, registers, base, length) => {
+	const a = length ? registers.get(base) : valueNil();
+	const b = length > 1 ? registers.get(base + 1) : valueNil();
+	if (valueIsInteger(a) && valueIsInteger(b)) {
+		const d = asInteger(b);
+		if (d === 0) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		return valueInteger(asInteger(a) % d);
+	}
+	const x = numberAsFloat(valueIsNumber(a) ? a : checkMathNumber(a, cpu.stringPool));
+	const y = numberAsFloat(valueIsNumber(b) ? b : checkMathNumber(b, cpu.stringPool));
+	return valueFloat(x % y);
 };
 SCALAR_BUILTINS[Id.RawEqual] = (_cpu, registers, base, length) => {
 	if (length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
