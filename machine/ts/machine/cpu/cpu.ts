@@ -1125,15 +1125,8 @@ export class CPU implements MappedPageInvalidator {
 		return this.readThreadFrameCallSitePc(this.activeThread.address, childFrameIndex);
 	}
 
-	/** The FRAME_* kinds of all frames of a thread together. */
-	private threadFrameKinds(address: number): number {
-		let kinds = 0;
-		if (this.memory.readRamRecordWord(address + ThreadField.Base) !== 0)
-			for (const frame = this.indexedFrame.toRunning(address); frame.base !== 0; frame.toCaller()) kinds |= frame.flags;
-		return kinds;
-	}
 	public completionCallPending(): boolean {
-		return (this.threadFrameKinds(this.completionThread) & FRAME_COMPLETION) !== 0;
+		return this.indexedFrame.hasFrameKind(this.completionThread, FRAME_COMPLETION);
 	}
 
 	public readFrameReturnsToCompletionLatch(frameIndex: number): boolean {
@@ -1150,14 +1143,13 @@ export class CPU implements MappedPageInvalidator {
 
 	/** Frame depth reached after all currently active exception roots return. */
 	public readExceptionReturnFrameDepth(): number {
-		// The walk runs from the running frame down: the last hit is the lowest root.
-		const address = this.activeThread.address;
-		let index = this.readThreadFrameDepth(address), root = -1;
-		if (index === 0) return -1;
-		for (const frame = this.indexedFrame.toRunning(address); ; frame.toCaller()) {
-			if ((frame.flags & FRAME_EXCEPTION) !== 0) root = index - 1;
-			if (--index === 0) return root;
+		// Count only the frames below the lowest exception root.
+		let root = -1;
+		for (const frame = this.indexedFrame.toRunning(this.activeThread.address); frame.base !== 0; frame.toCaller()) {
+			if (frame.flags & FRAME_EXCEPTION) root = 0;
+			else if (root >= 0) ++root;
 		}
+		return root;
 	}
 
 	public isNonMaskableExceptionFrame(frameIndex: number): boolean {
@@ -1400,7 +1392,7 @@ export class CPU implements MappedPageInvalidator {
 
 	/** @internal */ public coroutineYieldable(address: number): boolean {
 		if (address === this.rootThread.address) return false;
-		if ((this.threadFrameKinds(address) & (FRAME_COMPLETION | FRAME_EXCEPTION)) !== 0) return false;
+		if (this.indexedFrame.hasFrameKind(address, FRAME_COMPLETION | FRAME_EXCEPTION)) return false;
 		const depth = this.memory.readRamRecordWord(address + ThreadField.ProtectedDepth) & THREAD_CONTROL_COUNT_MASK;
 		const protectedBase = this.memory.readRamRecordWord(address + ThreadField.ProtectedBlock) & RAM_RECORD_WORD_MASK;
 		for (let index = 0; index < depth; ++index) {
@@ -1450,31 +1442,21 @@ export class CPU implements MappedPageInvalidator {
 			this.returnToResumer(source, argumentBase, argCount);
 			return;
 		}
-		const selfClose = id === BuiltinFunctionId.CoroutineClose && argCount === 0;
+		const closing = id === BuiltinFunctionId.CoroutineClose;
+		const selfClose = closing && argCount === 0;
 		const targetAddress = selfClose ? thread.address : argCount && source.getTag(argumentBase) === ValueTag.Thread
 			? source.getThread(argumentBase, this.gc) : 0;
 		if (!targetAddress) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		const status = this.readThreadStatus(targetAddress);
-		if (id === BuiltinFunctionId.CoroutineClose) {
-			if (targetAddress === thread.address) {
-				if (thread === this.rootThread || this.readExceptionReturnFrameDepth() !== -1)
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				unwindLuaScopes(this, -1, valueNil());
-				return;
-			}
-			if (status === ThreadStatus.Normal) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const target = this.bindThread(targetAddress);
-			thread.setReturnWindow(callBase, returnCount);
-			thread.status = ThreadStatus.Normal;
-			target.resumer = thread.address;
-			target.status = ThreadStatus.Running;
-			this.activeThread = target;
-			this.resumeFrameBank();
-			unwindLuaScopes(this, -1, target.error);
+		if (closing && targetAddress === thread.address) {
+			if (thread === this.rootThread || this.indexedFrame.hasFrameKind(thread.address, FRAME_EXCEPTION))
+				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			unwindLuaScopes(this, -1, valueNil());
 			return;
 		}
-		const exceptionActive = this.readExceptionReturnFrameDepth() !== -1;
-		if (exceptionActive || (status !== ThreadStatus.New && status !== ThreadStatus.Suspended)) {
+		const status = this.readThreadStatus(targetAddress);
+		if (closing && status === ThreadStatus.Normal) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		const exceptionActive = !closing && this.indexedFrame.hasFrameKind(thread.address, FRAME_EXCEPTION);
+		if (!closing && (exceptionActive || (status !== ThreadStatus.New && status !== ThreadStatus.Suspended))) {
 			const results = this.acquireBuiltinResults();
 			try {
 				results.push(valueBool(false));
@@ -1484,13 +1466,17 @@ export class CPU implements MappedPageInvalidator {
 			return;
 		}
 		const target = this.bindThread(targetAddress);
-		const fresh = status === ThreadStatus.New;
 		thread.setReturnWindow(callBase, returnCount);
 		thread.status = ThreadStatus.Normal;
 		target.resumer = thread.address;
 		target.status = ThreadStatus.Running;
 		this.activeThread = target;
-		if (fresh) {
+		if (closing) {
+			this.resumeFrameBank();
+			unwindLuaScopes(this, -1, target.error);
+			return;
+		}
+		if (status === ThreadStatus.New) {
 			const entry = target.entry;
 			this.pushFrame(valueTag(entry), valuePayload(entry), detached ?? caller, 0, argumentBase + 1, argCount - 1);
 			target.entry = valueNil();
@@ -1504,8 +1490,7 @@ export class CPU implements MappedPageInvalidator {
 	/** @internal */ public returnThreadError(error: Value): boolean {
 		const thread = this.activeThread;
 		if (thread.resumer === 0) return false;
-		const kinds = this.threadFrameKinds(thread.address);
-		if ((kinds & (FRAME_EXCEPTION | FRAME_COMPLETION)) !== 0) return false;
+		if (this.indexedFrame.hasFrameKind(thread.address, FRAME_EXCEPTION | FRAME_COMPLETION)) return false;
 		thread.status = ThreadStatus.Failed;
 		thread.error = error;
 		this.returnToResumer(null, 0, 1);

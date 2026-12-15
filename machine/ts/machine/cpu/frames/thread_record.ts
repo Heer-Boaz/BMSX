@@ -75,7 +75,7 @@ export class FrameCursor {
 	public end = 0;
 	private stack = 0;
 	public constructor(private readonly memory: Memory) {}
-	/** The running frame of a thread with at least one frame. */
+	/** Start at the running frame (base zero for an empty thread). */
 	public toRunning(address: number): this {
 		const memory = this.memory;
 		this.stack = memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
@@ -83,11 +83,15 @@ export class FrameCursor {
 		this.end = memory.readRamRecordWord(address + ThreadField.StackTop);
 		return this;
 	}
+	public hasFrameKind(address: number, mask: number): boolean {
+		for (this.toRunning(address); this.base !== 0; this.toCaller())
+			if (this.flags & mask) return true;
+		return false;
+	}
 	/** How many frames a thread has: a walk, for the debugger readers. Moves this cursor. */
 	public count(address: number): number {
 		let frames = 0;
-		if (this.memory.readRamRecordWord(address + ThreadField.Base) !== 0)
-			for (this.toRunning(address); this.base !== 0; this.toCaller()) ++frames;
+		for (this.toRunning(address); this.base !== 0; this.toCaller()) ++frames;
 		return frames;
 	}
 	/** Frame `index` of `depth`, counted from the thread's first frame. */
