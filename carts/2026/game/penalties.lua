@@ -137,10 +137,14 @@ local follow_through<const> = function(match)
 	local kick<const> = match.shootout
 	-- Finish the follow-through and keeper landing even after a save.
 	if kick.motion.playing then match.timelines:advance('penalty_motion') end
-	kick.goalkeeper:defend_penalty(match,kick,(match.field_clock+match.tick)&65535)
+	local tick<const> = (match.field_clock+match.tick)&65535
+	kick.goalkeeper:defend_penalty(match,kick,tick)
+	match.timelines:advance('penalty_scene')
+	if kick.resolved==scored and kick.net==resting_net then
+		match.ball:advance(tick)
+	end
 	clips.follow_shot(match,kick)
 	kick.flight_age=kick.flight_age+1
-	match.timelines:advance('penalty_scene')
 end
 
 -- 2ca30 / 19168: a single penalty returns to regulation, not the series.
@@ -230,10 +234,15 @@ local register<const> = function()
 				listen={
 					release_penalty_net=function(match)
 						local kick<const> = match.shootout
+						-- 18ee4/85ee: reflect across the goal line. Preserve the
+						-- vertical velocity and the fractional contact position.
+						local ball<const> = match.ball
+						ball.heading=(-ball.heading)&255
+						ball.speed=ball.speed>>2
 						kick.net=resting_net
 						kick.pan_x,kick.pan_y=32,kick.taker and 224 or 48
+						fade_field(match)
 					end,
-					penalty_fade=fade_field,
 				},
 				update=follow_through,
 			},

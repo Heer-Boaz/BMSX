@@ -56,6 +56,21 @@ local route<const> = function(played)
 			end
 			assert(tick==results[p.kicks+1],'result '..p.kicks..' '..tick..' expected '..results[p.kicks+1])
 		end
+		-- World survey, frames 13018/13019 and 14223. The net holds
+		-- the ball for sixty turns; the next step retains its vertical arc.
+		if not played then
+			local b<const> = m.ball
+			if tick==12780 then
+				assert(b.heading==204 and b.speed==104 and m.scroll_y==24)
+				assert(b.x//65536==1568 and b.y//65536==740 and b.z//65536==218)
+			elseif tick==12781 then
+				assert(b.x//65536==1576 and b.y//65536==765 and b.z//65536==191)
+				assert(b.heading==52 and b.speed==26 and m.scroll_y==28)
+			elseif tick==13985 then
+				assert(b.x//65536==-553 and b.y//65536==765 and b.z//65536==911)
+				assert(b.heading==76 and b.speed==26)
+			end
+		end
 		if p.kicks>before then assert((p.first_goals<<8|p.second_goals)==expected[p.kicks],'kick '..p.kicks..' '..p.first_goals..':'..p.second_goals) end
 		if m.result.director.current_id==wanted then
 			assert(tick==(played and 0x3b95 or 0x3c4a))

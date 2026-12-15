@@ -62,8 +62,7 @@ end
 local goal<const> = {
 	phase='physical', clock_source=clock.manual, frames=timeline.range(61+211),
 	tracks={{kind='event', keys={
-		{frame=60, event='release_penalty_net', direction='forward'},
-		{frame=61, event='penalty_fade', direction='forward'},
+		{frame=61, event='release_penalty_net', direction='forward'},
 	}}},
 	apply=function(match, frame)
 		local kick<const> = match.shootout
