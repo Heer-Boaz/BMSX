@@ -1,15 +1,15 @@
 # AEM: van gebeurtenis naar afspeelopdracht en fysieke stemmen
 
-**Stand 15 december 2026.** De hardwareproeven en de getimede gainbeweging
-zijn geïmplementeerd. Het afspeelcontract hieronder is het doel voor de
-gastsoftware, niet de huidige API. Deze wijziging staat los van FSM en Timeline.
+**Stand 15 december 2026.** De gedeelde speler is geïmplementeerd op de
+audiobranch, onafhankelijk van FSM en Timeline. De metingen van de
+uitgangssituatie hieronder betreffen de vorige speler.
 
 De AEM kiest *welke* uitvoering mag starten. Een sample of partituur bepaalt
-*wat* er klinkt. Eén fysieke uitvoerder beheert alle 32 stemmen, beide
-registerbanken en beide opdrachtpoorten, ook voor directe aanroepers. De APU
-kent geen kanalen, afspeelidentiteiten of muziekbegrippen.
+*wat* er klinkt. Eén fysieke uitvoerder beheert alle 32 stemmen en beide
+registerbanken via MUSIC, ook voor directe aanroepers. LIVE is geen tweede
+pad voor deze speler. De APU kent geen logische kanalen of muziekbegrippen.
 
-## Wat de cart straks schrijft
+## Wat de cart schrijft
 
 De Timeline publiceert het begin van de strafschoppresentatie en het moment
 waarop het bord wordt omgeroepen. De wedstrijd beslist over de poging, niet
@@ -45,7 +45,7 @@ vervanger bestaan. Reserveer die overgangsruimte alleen voor geconfigureerde
 overgangen, niet als tweede muziekkanaal of extra fysieke stemmen. Bij een
 nieuwe vervanging geen onbegrensde keten van uitgaande partijen.
 
-## Waar de huidige koppelingen zitten
+## Uitgangssituatie vóór deze migratie
 
 De paden onder `carts/2026` verwijzen naar de cartbranch, niet naar master.
 
@@ -285,7 +285,7 @@ De PCM-proef controleert links de dalende en rechts de stijgende bijdrage
 op alle 11.025 stappen van 250 ms en het eindpunt. Alleen de oude stem
 eindigt. Ook getest: pauze, live herbestemming, nul als blijvend doel,
 tekenwisseling, herstart, breedte van de native blokmixer en savestates.
-De huidige AEM gebruikt dit nog niet.
+De AEM gebruikt dit nu bij `crossfade_ms`.
 
 Gevalideerd op `71b1a978c` (inclusief tests van `fdcd481d2`):
 
@@ -319,21 +319,34 @@ TS splitst eerst Hz = q × 44100 + r. Beide producten met STEP blijven onder
 en rest exact. De C++-blokmixer selecteert i32 of i64 op de eindniveaus;
 de TS-sommen zijn al breed. Geen simulatie van een deler of interne chipcycli.
 
-## Migratie en bewijs
+## Uitvoering en bewijs
 
-Het gewijzigde eigendomscontract moet alle gebruikers samen vervangen:
-`cartlib/aem*`, `cartlib/apu.lua`, de nieuwe gedeelde sequencer, de
-audioproducent, `toolchain/ts/rompack/{assets,asset_symbols,rom_data}.ts` en
-de Studio-audiocatalogus. Behoud gewone `audio:`-verwijzingen. Migreer ook
-`apu_manual` (nu directe `play_record`), de AEM-carts `starcatch`, `2025`,
-`nemesis_s`, `pietious` en de volledige audio van `2026`. Tests die via
-`route_sources[1]` of stem 2 de muziek herkennen moeten het echte afspeelgedrag
-toetsen. Geen tweede pool, oude routeadministratie of tijdelijke adapter.
-
-Eerst aantonen: een druk muziekfragment plus een interactief stereogeluid,
-hergebruik met fracties, twee identieke overlappende bronnen, herstart tijdens
-release, een stille maat vóór de volgende noot, een vroege stop met echo,
-en stop tijdens pauze. Vergelijk ook werkelijk PCM, gate- en inzetoffsets,
-LATE/DROP en FIFO-wachttijd. Gebruik de winstkaartpiek voor de belastingproef;
-meet heap, CPU en fysieke Mini pas op het gecombineerde pad. Behoud gestuurde
-cartproeven voor callbacks, wachtrijen, stingers, doorspelen en hervatten.
+* Een kanaal heeft een naam, `max_playbacks` en optioneel een Q12-`gain`
+  (4096 is één). `pause` en `resume` hebben een `channel`; `stop` gebruikt
+  zonder eigen kanaal het kanaal van het samengestelde event. Een
+  `music_transition` vervangt de primaire playback. Een extra uitgaande
+  playback bestaat alleen voor kanalen met crossfades.
+* Een `.score` is JSON met `waves` en `instruments` (bin-assetnamen),
+  `hz`, `priority`, `release` in samples en `notes` als tuples
+  [tijd, patchindex, gate, gain Q12, stereoniveaus]. Nul gate betekent
+  uitspelen tot het einde van de bron. Optioneel: `loop` als [periode,
+  rest, deler] en `fade` als [tijd, gain Q12]-punten. Alle tijden zijn
+  stereo-uitvoerframes. De rompacker sorteert noten stabiel. Het ROM bevat
+  alleen de woorden, geen JSON-parser of kopie van golfdata per partituur.
+* `aem.play`, `aem.stop` (optionele duur in samples) en `aem.gain` gebruiken
+  dezelfde speler als de events. `aem.fade` start de gecomponeerde curve
+  van een partituur. Het framepad levert eindacties af na loskoppeling.
+  De ALARM-interrupt levert inzetten, gates en curvepunten, geen game-events.
+  De gemeten voorbereiding op −64 is de gekozen voorloop; patchgroepen
+  krijgen minimaal acht samples. Het is geen latencygarantie bij overbelasting.
+* [Spelerproeven](../tests/machine/aem_playback.test.ts) op O0/O3 in TS en
+  C++ vergelijken PCM en waarnemingen. Getest: een akkoord van 19 met twee
+  identieke stereo-uitvoeringen, verdringing van twee van 32 noten,
+  onderbreken tijdens pauze en herstart met echo, natuurlijke release,
+  fractionele lus met rust en pauze en beide helften van de crossfade.
+  Alle proeven controleren ook LATE en DROP. De ROM-scan leest een echte
+  `.score`; Studio maakt een benoemd kanaal en formatteert transportacties.
+* De cartproeven voor `2025`, `nemesis_s`, `pietious`, `starcatch` en
+  `apu_manual` gebruiken geen vaste stemmenroute. De integratie van de
+  afzonderlijke cartbranch `2026` en de kosten op de fysieke Mini zijn
+  geen onderdeel van deze generieke metingen.

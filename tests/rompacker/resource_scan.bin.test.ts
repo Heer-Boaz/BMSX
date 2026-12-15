@@ -49,6 +49,29 @@ test('resource scan treats glTF buffer URIs as model-owned and keeps other .bin 
 	}
 });
 
+test('scores enter the audio catalog with a sorted ROM stream and shared bank references', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'bmsx-score-'));
+	try {
+		const bank = { waves: 'wave', instruments: 'kit', hz: 29761, priority: 2, release: 2205, loop: [8400, 1, 2] };
+		const notes = [[50, 0, 40, 100, 0x4000], [0, 0, 0, 200, 0x40004000], [50, 0, 20, 300, 0x40000000]];
+		await writeFile(join(root, 'bar.score'), JSON.stringify({ ...bank, notes, fade: [[1, 4096], [8, 0]] }));
+		await writeFile(join(root, 'kit.bin'), Buffer.alloc(36));
+		await writeFile(join(root, 'wave.bin'), Buffer.alloc(8));
+		const metadata = await getResMetaList(await prepareRomInputs([root], [], { kind: 'filesystem' }), { domain: 'cart' });
+		const assets = await generateRomAssets(await getResourcesList(metadata));
+		const score = assets.find(asset => asset.resid === 'bar')!;
+		assert.equal(score.type, 'audio');
+		const data = score.buffer!;
+		const words = new DataView(data.buffer, data.byteOffset, data.byteLength);
+		assert.deepEqual(Array.from({ length: words.byteLength / 4 }, (_, i) => words.getUint32(i * 4, true)),
+			[...notes[1], ...notes[0], ...notes[2], 1, 4096, 8, 0]);
+		const symbols = collectRomAssetSymbols(layoutRomAssetPayloads(assets, true).entries, 'cart');
+		assert.deepEqual(symbols.find(symbol => symbol.assetId === 'bar')!.score, { ...bank, notes: 3, fade: 2 });
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
 test('Lua assets retain separate module-local and workspace source paths', async () => {
 	await rm(ROOT, { recursive: true, force: true });
 	try {

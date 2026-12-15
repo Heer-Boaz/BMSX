@@ -58,14 +58,11 @@ export function buildResourceViewerContent(catalog: WorkspaceSourceCatalog, reso
 				break;
 			}
 			appendResourceViewerLine(lines, '-- Audio Metadata --');
-			const bufferSize = (audio.buffer as { byteLength?: number })?.byteLength;
-			if (typeof bufferSize === 'number') {
-				appendResourceViewerLine(lines, `Buffer Size: ${bufferSize} bytes`);
-			}
-			if (audio.audiometa) {
-				const audioMetadata = audio.audiometa as unknown as Record<string, unknown>;
-				for (const key in audioMetadata) {
-					appendResourceViewerLine(lines, `${key}: ${describeMetadataValue(audioMetadata[key])}`);
+			if (audio.buffer) appendResourceViewerLine(lines, `Buffer Size: ${audio.buffer.byteLength} bytes`);
+			const metadata = audio.scoremeta ?? audio.audiometa;
+			if (metadata) {
+				for (const [key, value] of Object.entries(metadata)) {
+					appendResourceViewerLine(lines, `${key}: ${describeMetadataValue(value)}`);
 				}
 			}
 			break;

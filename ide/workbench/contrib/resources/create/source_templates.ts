@@ -27,7 +27,7 @@ export const RESOURCE_CREATION_KINDS: Readonly<Record<EditorResourceCreationComm
 	'progression.createProgram': 'progression', 'input.createBindings': 'input', 'behaviorLens.createEffect': 'action_effect',
 };
 
-export const NEW_AEM_SOURCE = { yaml: 'events: {}\n', json: '{"events": {}}\n' } as const;
+export const NEW_AEM_SOURCE = { yaml: 'channels: {}\nevents: {}\n', json: '{"channels": {}, "events": {}}\n' } as const;
 
 /** Starting source, not a second authoring format or a runtime default. Cart code owns installation. */
 export function newLuaSource(kind: NewLuaSourceKind, relativePath: string): string {

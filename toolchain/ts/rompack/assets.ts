@@ -1,3 +1,4 @@
+import type { ScoreMeta } from './audio_score';
 import type { Blua32SymbolsImage } from './blua32_symbols';
 import type {
 	AssetId,
@@ -103,6 +104,7 @@ export type RomAsset = Omit<AssetEntry, 'id_token_lo' | 'id_token_hi' | 'program
 	imgmeta?: ImgMeta;
 	texturemeta?: TextureMeta;
 	audiometa?: PackedAudioMeta;
+	scoremeta?: ScoreMeta;
 	sourcemeta?: SourceMeta;
 	document?: RomDocument;
 	payload_id?: RomImageDomain;

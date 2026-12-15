@@ -23,14 +23,15 @@ local assets<const> = require('bmsx/assets')
 local first = assets.data_first
 local cards = assets.groups.cards
 local span<const>: *rom_span = first.span
-local s<const>: *rom_audio = first.item.sounds[1]
-return first.text, first.item == assets.data_other.item, s.addr, s.bytes, s.priority, s.category,
+local audio<const>: *rom_audio = first.item.sounds[1]
+local s<const>: *rom_sample = audio.sample
+return first.text, first.item == assets.data_other.item, s.addr, s.bytes, audio.priority, audio.score,
 	first.item.sounds[1] == first.item.sounds[2], #first.values, first.values[2], first.values[3],
 	(pcall(function() first.item.sounds[1] = nil end)), #cards, span.addr, span.bytes, cards[1].code, cards[2].code`;
 	const run = () => cartOutcome('ROM resources', source, { 'bmsx/assets': buildRomAssetSymbolModuleSource(entries) });
 	const result = run();
 	assert.ok('values' in result);
-	assert.deepEqual(result.values.slice(0, 14), ['audio:bell', true, CART_ROM_BASE + 256, 512, 19, 'ui', true, 3, false, 'café', false, 2, CART_ROM_BASE + 768, 53]);
+	assert.deepEqual(result.values.slice(0, 14), ['audio:bell', true, CART_ROM_BASE + 256, 512, 19, 0, true, 3, false, 'café', false, 2, CART_ROM_BASE + 768, 53]);
 	assert.deepEqual(result.values.slice(14).sort(), [11, 22]);
 	entries.reverse();
 	assert.deepEqual(run(), result);

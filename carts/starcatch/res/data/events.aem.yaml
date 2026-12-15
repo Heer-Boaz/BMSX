@@ -1,3 +1,7 @@
+channels:
+    sfx: { max_playbacks: 4 }
+    ui: { max_playbacks: 1 }
+
 events:
   starcatch.fired:
     channel: sfx
