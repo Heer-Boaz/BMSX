@@ -46,7 +46,7 @@ local resume<const> = function(match)
 	score.fraction=54
 	match.flow:transition_to(offer.field_state)
 	match.result=nil
-	stands.opening(match)
+	stands.opening()
 	return '/idle'
 end
 
@@ -138,9 +138,6 @@ local register_states<const> = function(states)
 			self.result.age = 0
 			sound.play(cues.continue_accepted)
 		end,
-		listen = {
-			continue_whistle = function() sound.play(cues.whistle) end,
-		},
 		timelines = {
 			referee_accept = { def = referee.accepted, on_finished = resume },
 		},

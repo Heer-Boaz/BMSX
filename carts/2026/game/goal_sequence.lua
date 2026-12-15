@@ -1,10 +1,9 @@
+local aem<const> = require('cartlib/aem')
 local library<const> = require('cartlib/fsm/library')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local routines<const> = require('rules/celebration')
 local flags<const> = require('rules/ball_flags')
-local music<const> = require('game/music')
-local sample_sequence<const>: *word = require('cartlib/apu').sample_sequence
 local stands<const> = require('game/stands')
 local presentation<const> = require('game/goal_presentation')
 local relations<const> = require('game/relations')
@@ -48,8 +47,8 @@ local return_to_pitch<const> = function(match)
 		match.score.info.name=nil
 		return '/formation'
 	end
-	stands.stop(match,stands.cheer);stands.stop(match,stands.play);stands.start(match,stands.field_play)
-	music.band.start(match.restart.encore and music.goal_encore or music.goal_fanfare,*sample_sequence)
+	aem.stop('cheer');aem.stop('play');stands.start(stands.field_play)
+	match:emit(match.restart.encore and 'goal_encore' or 'goal_fanfare')
 	return await_touchline(match)
 end
 
@@ -82,11 +81,11 @@ local resume<const> = function(match)
 	local tracking<const>,ball<const>,score<const> = match.tracking,match.ball,match.score
 	tracking.lock,tracking.locked,tracking.offset_x,tracking.offset_y=nil,false,0,0
 	if score.kind~=routines.own_goal then
-		if not score.powered then music.announcer.stop() end
-		music.band.stop()
+		if not score.powered then aem.stop('pa') end
+		aem.stop('music')
 	end
 	score.powered=false
-	stands.resume(match);match.stand_zone=-1
+	stands.resume();match.stand_zone=-1
 	ball.flags=ball.flags&0xf7fd
 	relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
 	for side=0,1 do match.teams[side].goalkeeper.state_machines:dispatch('kickoff') end

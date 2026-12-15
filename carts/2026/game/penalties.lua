@@ -1,9 +1,7 @@
+local aem<const> = require('cartlib/aem')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
 local detach<const> = require('game/controls').detach
-local apu<const> = require('cartlib/apu')
-local sample_sequence<const>: *word = apu.sample_sequence
-local music<const> = require('game/music')
 local stands<const> = require('game/stands')
 local library<const> = require('cartlib/fsm/library')
 local rules<const> = require('rules/penalty_kick')
@@ -50,16 +48,11 @@ local advance_scene<const> = function(match)
 	match.timelines:advance('penalty_scene')
 end
 
--- 2cf20: clear the previous cheer one turn before the next pair appears.
-local silence_cheer<const> = function(match)
-	stands.stop(match,stands.cheer)
-end
-
 local cut<const> = function(match)
 	if match.shootout.kicks~=0 then return end
-	sound.stop_reactions()
-	stands.silence(match)
-	stands.start(match,stands.ambience)
+	aem.stop('reactions')
+	stands.silence()
+	stands.start(stands.ambience)
 end
 
 local line_up<const> = function(match)
@@ -122,7 +115,7 @@ local credit<const> = function(match)
 	local keeper_pad<const> = kick.goalkeeper.penalty.controller
 	if kick.power<=rules.weak_power then sound.play(cues.weak_penalty)
 	elseif (kick.taker and not keeper_pad and not goal) or (keeper_pad and not kick.taker and goal) then sound.play(cues.penalty_setback)
-	else stands.start(match,stands.applause) end
+	else stands.start(stands.applause) end
 
 	if not kick.single_side then
 		series.record(kick,goal)
@@ -149,16 +142,16 @@ end
 -- 2ca30 / 19168: a single penalty returns to regulation, not the series.
 local fade_field<const> = function(match)
 	if match.shootout.single_side then
-		silence_cheer(match)
-		music.band.fade(*sample_sequence)
+		aem.stop('cheer')
+		aem.fade('music')
 	end
 end
 
 local after_attempt<const> = function(match)
 	local kick<const> = match.shootout
 	if kick.single_side then
-		music.band.stop()
-		stands.resume(match)
+		aem.stop('music')
+		stands.resume()
 		kick.finished=true
 		return '/idle'
 	end
@@ -173,13 +166,13 @@ local announce<const> = function(match)
 		local pad<const> = match.cup.pads[port]
 		if pad.actor and pad.side~=kick.winning_side then detach(match,pad) end -- 194b4
 	end
-	music.band.fade(*sample_sequence)
+	aem.fade('music')
 end
 
 local final_whistle<const> = function(match)
 	sound.play(cues.whistle)
-	stands.stop(match,stands.field)
-	silence_cheer(match)
+	aem.stop('terrace')
+	aem.stop('cheer')
 	if not match.shootout.winning_side then
 		-- 19538: both lose their field records.
 		for port=0,1 do detach(match,match.cup.pads[port]) end
@@ -202,15 +195,11 @@ local register<const> = function()
 						if kick.kicks==0 and not kick.single_side then return clips.paid_entry end
 					end,
 				}},
-				listen={penalty_cut=cut,silence_cheer=silence_cheer},
+				listen={penalty_cut=cut},
 				update=advance_scene,
 			},
 			opening={
 				timelines={penalty_scene={def=clips.opening,on_finished=ready}},
-				listen={
-					penalty_music=function() music.band.start(music.penalty,*sample_sequence) end,
-					penalty_voice=function() sound.play(cues.penalty) end,
-				},
 				update=present_pair,
 			},
 			next_pair={
@@ -259,7 +248,7 @@ local register<const> = function()
 				update=advance_scene,
 			},
 			leave_series={
-				entering_state=function() music.band.stop() end,
+				entering_state=function() aem.stop('music') end,
 				update=function(match)
 					match.shootout.finished=true
 					return '/idle'

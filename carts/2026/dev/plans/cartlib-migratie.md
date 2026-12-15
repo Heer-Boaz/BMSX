@@ -250,12 +250,11 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   `tests/score_assert.lua` volgt de borden vanaf tick −69 en toetst de
   twee stemmomenten en het eerste klokverbruik op 242.
   `tests/discipline_assert.lua` toetst onder meer het fluitje op 208.
-* **Tribunegeluid:** de wedstrijd bezit vier vaste Timelines (EN 2C–2F).
-  De instelling CHEERS filtert opdrachten, niet de kanalen. Een frame
-  is één inzet. De mixer kijkt 900 samples vooruit; zodra het volgende
-  ROM-tijdstip binnen bereik valt, schuift de betreffende Timeline op.
-  E9 beëindigt de laatste inzet. De Timeline beheert positie en einde;
-  de mixer beheert de stemmen. Een zoneverandering past alleen de gain aan.
+* **Tribunegeluid:** vier logische AEM-kanalen (EN 2C–2F). De instelling
+  CHEERS filtert opdrachten, niet de kanalen. Iedere inzet heeft een gate
+  tot de volgende inzet of E9. Het veld kiest bij een zonewissel het nieuwe
+  niveau; de gedeelde speler verzorgt zowel de starttijd als het einde.
+  Geen afzonderlijke handmatig doorgeschoven Timelines of eigen APU-writer.
   `tests/goal_audio_assert.lua` controleert herstart en onderbreking van
   het applaus via het actieve APU-stemmasker.
 * **Strafschoppen:** `penalty_sequence` kiest de overgang, camerabeweging,
@@ -355,8 +354,8 @@ via een oude coroutine naast de nieuwe timeline.
    eindfilm en aftiteling afzonderlijk bewerkbaar. Behoud veldperspectief,
    bovenaanzicht, spritesortering, publiek, doelnet, lettertype en HUD. Laat
    AEM gebeurtenissen aan effecten koppelen waar prioriteit en timing passen.
-   `game/music_player.lua` heeft samplegetimede partijen; vervang die niet
-   door frame-events. Bewijs stemkeuze, onderbreken, pitch, loops en de
+   De AEM ontvangt gebeurtenissen uit de wedstrijd en de Timelines;
+   de sequencer in cartlib houdt de inzetten op de sampleklok. Bewijs stemkeuze, onderbreken, pitch, loops en de
    einduitroep met audio, niet met een getekende tekst.
 
 Elke grens vervangt het gehele betreffende contract inclusief consumenten.
@@ -364,6 +363,45 @@ Als het gedrag nog niet duidelijk is: onderzoek de bron en maak de beslissing
 leesbaar vóór de conversie. Houd per wijziging bij: originele routine/tabel →
 betekenis → eigenaar en content → waarneembare proef. Power Goal is alleen
 bewijs voor 2026 waar gelijkwaardigheid is vastgesteld.
+
+## Audio via de AEM (15 december 2026)
+
+Bewerk gebeurtenissen en kanaalbeleid in `res/data/events.aem.yaml`. Het
+openingsfragment van een strafschop levert `penalty_music` op frame 1 en
+`penalty_voice` op 69. Er is geen tweede luisteraar in de FSM. De spelregel
+voor de tweede doelpuntoproep blijft in `game/goal_presentation.lua`: de
+Timeline vraagt op frame 30 om de beslissing (`check_followup_call`), niet
+om onvoorwaardelijk nog een keer de omroep te starten (`goal_call`).
+De vier korte publieksreacties delen een stopgroep. De zone-afhankelijke
+mix en de CHEERS-schakelaar blijven cartbeleid. De AEM-tick staat bij input;
+geen update van de sequencer in het animatiedeel van de wedstrijd.
+
+Gebruik bij de eerste herbouw een **lege** `dev/generated` als uitvoer voor
+`dev/tools/prepare_cart.py` met de eigen ROM, MAME en `tools/arcade/src` op
+PYTHONPATH. Behoud de afzonderlijke illustraties in `res/img`. De vroegere
+binaire partituren, effectenlijst en twee tribunetabellen zijn geen
+cartinvoer meer. De 71 gegenereerde `.score`-bronnen delen één patchbank en
+één golfbank. De negen beurten voorschot bij de betaalde selectie staan in
+de absolute inzettijden, niet in de lusperiode. Een kanaal reserveert geen
+fysieke stemmen. Zie ook `plans/aem-playback.md` in de repository.
+
+Controles ten opzichte van de lokaal gegenereerde invoer van `cab6cb47f`:
+golfbank, alle 854 patches en CHEERS-masker bytegelijk. Alle 9958 inzetten
+van twaalf muziek- en omroeppartijen, de lusresten, de curven, 55 effecten en
+vier tribunes vergeleken na verwerking van het bestaande droge uitgangsniveau
+en de selectieaanloop. Dit is een datavergelijking, geen geluidsvergelijking
+met de arcade-uitgang.
+
+`tests/score_audio_assert.lua` laat de hele winstpartituur vanaf het begin
+lopen tot de piek op sample 282413. In de zes samples rond de piek gaan 19
+nieuwe muziekstemmen aan naast applaus, fluit en omroep terwijl de
+volumecurve loopt. LATE en DROP blijven nul. `tests/shootout_screen_assert.lua`
+controleert de echte betaalde route met de muziek en de aankondiging tegelijk
+op verschillende stemmen. `tests/selection_music_assert.lua` doet dit voor
+de munt en de selectie. Voor de vijf integratiegevallen van `goal_audio`:
+`npm test -- cart 2026 carts/2026/tests/goal_audio_assert.lua --ttl 180`.
+De TTL geldt voor het hele bestand op de host, niet voor de gastklok.
+Deze proeven meten geen CPU- of heapkosten en zijn niet op de Mini gedraaid.
 
 ## Regressie en kosten
 

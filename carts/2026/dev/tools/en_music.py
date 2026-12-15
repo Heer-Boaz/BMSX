@@ -10,9 +10,9 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
-from music_bank import write_score
+from music_bank import RATE, write_score
 from en_score import score_header, tracks, events
-from sound_bank import RATE, gain_q12
+from sound_bank import gain_q12
 
 TOOLS = Path(__file__).parent.resolve()
 PPQ = 96
@@ -165,7 +165,11 @@ def compile_score(work, out, stem, instruments, data):
             levels=gain_q12(left>>8)*4 | (gain_q12(right>>8)*4)<<16
             notes.append((at+delay,patch,duration,levels))
     period,carry=divmod(length*60*44100,den) if repeat else (0,0)
-    write_score(out/f'ic_{stem}_music.bin',period,carry,den,notes,master_fade(work) if fade else [])
+    # Selection is cued nine field turns after the credit pulse.
+    lead = 9 * 28296 * 44100 // 1667875 if stem == 'selection' else 0
+    write_score(out, stem, [(at + lead, patch, gate, 4096, pan) for at, patch, gate, pan in notes],
+                priority=3 if stem == 'goal_call' else 1, loop=(period, carry, den) if repeat else None,
+                fade=master_fade(work) if fade else [])
 
 
 def pack_music(program, regions, out, machine, env, instruments):

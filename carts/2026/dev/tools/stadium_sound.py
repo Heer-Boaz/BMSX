@@ -1,5 +1,7 @@
 """World KANSEI sequencer instruments: a single filtered loop for each stand."""
+import json
 import struct
+from music_bank import write_score
 from en_score import tracks, events
 from sound_bank import gain_q12, instrument
 
@@ -18,7 +20,8 @@ def pack_stands(program,regions,out,instruments):
     en,region=regions['taito_en:audiocpu'],regions['taito_en:ensoniq']
     commands=(*range(0x3c,0x40),*range(0x6a,0x77))
     strips={}
-    presets=bytearray()
+    channels = {0x2c: 'terrace', 0x2d: 'play', 0x2e: 'cheer', 0x2f: 'break'}
+    presets = [None] * max(commands)
     for cue in commands:
         p,=struct.unpack_from('>I',program,0x7f948+4*cue)
         kind=program[p]
@@ -38,14 +41,13 @@ def pack_stands(program,regions,out,instruments):
             index,control,_,_,_=MIX[patch]
             attack,start,end=instrument(region,en,2,index)
             voice=instruments.add(5,632,attack&~511,start&~31,end&~31,control)
-            strips[seq]=(patch,attacks,voice)
-        presets+=struct.pack('<4H',cue,seq,gain_q12(MIX[strips[seq][0]][4][volume]),strips[seq][2])
-    # One mapped program per sequence. Long stretches cost four deadline
-    # comparisons a presentation, no PCM transfers and no per-tick tables.
-    # At E9 the track is finished; match events can restart it earlier.
-    offsets=[];clock=[]
-    for seq in range(0x2c,0x30):
-        offsets.append(4+len(clock))
-        clock.extend(strips[seq][1]);clock.append(0xffffffff)
-    (out/'ic_stand_ticks.bin').write_bytes(struct.pack(f'<{len(clock)+4}I',*offsets,*clock))
-    (out/'ic_stand_mix.bin').write_bytes(presets)
+            # Each attack replaces its predecessor. The final time is E9.
+            name = 'crowd_' + channels[seq]
+            notes = [(at, voice, end - at, 4096, 0x40004000)
+                     for at, end in zip(attacks, attacks[1:])]
+            write_score(out, name, notes, priority=4, release=0)
+            strips[seq] = (name, patch)
+        name, patch = strips[seq]
+        presets[cue - 1] = dict(channel=channels[seq], gain=gain_q12(MIX[patch][4][volume]),
+                                audio={'$asset': 'audio:' + name})
+    (out / 'stands.json').write_text(json.dumps(presets) + '\n')

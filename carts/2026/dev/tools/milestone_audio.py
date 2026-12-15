@@ -6,6 +6,7 @@ the spoken note in a real field mix, then compare to the independent World DAC.
 """
 import argparse
 import csv
+import json
 from pathlib import Path
 import struct
 from mmap import mmap
@@ -17,20 +18,15 @@ from compare_audio import locate
 RATE=48000
 
 
-def control(cart,out,table):
-    scores=table.read_bytes()
+def control(cart,out,scores):
     copyfile(cart,out)
     with out.open('r+b') as f, mmap(f.fileno(),0) as image:
-        base=image.find(scores)
-        assert base>=0 and image.find(scores,base+1)==-1
-        i=0;changed=set()
-        while i<len(scores):
-            cue,n=struct.unpack_from('<2I',scores,i)
-            if cue in (0x0e,0x4a):
-                assert n==1 and struct.unpack_from('<I',scores,i+20)[0]>0
-                struct.pack_into('<I',image,base+i+20,0);changed.add(cue)
-            i+=8+16*n
-        assert changed=={0xe,0x4a} and i==len(scores)
+        for cue in (0x0e,0x4a):
+            note, = json.loads((scores / f'cue_{cue:02x}.score').read_text())['notes']
+            words = struct.pack('<5I', *note)
+            base = image.find(words)
+            assert base >= 0 and image.find(words, base+1) == -1 and note[3] > 0
+            struct.pack_into('<I', image, base+12, 0)
 
 
 def original(probe,cue):
@@ -79,10 +75,10 @@ def compare(args):
 parser=argparse.ArgumentParser(description=__doc__)
 cmd=parser.add_subparsers(dest='operation',required=True)
 p=cmd.add_parser('control');p.add_argument('cart',type=Path);p.add_argument('out',type=Path)
-p.add_argument('--table',type=Path,default=Path(__file__).resolve().parents[1]/'generated/ic_voices.bin')
+p.add_argument('--scores',type=Path,default=Path(__file__).resolve().parents[1]/'generated')
 p=cmd.add_parser('compare');p.add_argument('cue',type=lambda x:int(x,0),choices=(14,74))
 p.add_argument('probe',type=Path);p.add_argument('paid',type=Path);p.add_argument('control',type=Path)
 p.add_argument('--ungated',type=Path)
 a=parser.parse_args()
-if a.operation=='control':control(a.cart,a.out,a.table)
+if a.operation=='control':control(a.cart,a.out,a.scores)
 else:compare(a)

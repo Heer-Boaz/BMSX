@@ -7,12 +7,6 @@ local custom_visual<const> = require('cartlib/component/custom_visual_component'
 local group<const> = require('cartlib/world/tick_group')
 local clock<const> = require('cartlib/clock')
 local input<const> = require('cartlib/input/input')
-local apu<const> = require('cartlib/apu')
-local sample_sequence<const>: *word = apu.sample_sequence
-local mixer<const> = require('audio/mixer')
-local phase<const> = require('rules/match_phase')
-local music<const> = require('game/music')
-local stands<const> = require('game/stands')
 local cabinet<const> = require('game/cabinet')
 local pitch<const> = require('video/pitch')
 
@@ -53,15 +47,6 @@ local read_switches<const> = function()
 	tournament.buttons = keys
 end
 
-local play_audio<const> = function()
-	local now<const> = *sample_sequence
-	local limit<const> = now+mixer.horizon
-	mixer.update(now,limit)
-	if tournament.current.phase >= phase.field_entry then stands.update(tournament.current,limit) end
-	music.announcer.update(now,limit)
-	music.band.update(now,limit)
-end
-
 -- The cabinet drives a field turn, not a simultaneous update of all FSMs.
 -- A receiver may already have taken his turn when the pass reaches him.
 local sessions<const> = require('cartlib/world/world').active_definition_view('session')
@@ -73,6 +58,5 @@ session.gameplay_tick = {
 	end,
 }
 session.controls_tick = { group = group.input, clock_source = clock.gameplay, update = read_switches }
-session.audio_tick = { group = group.animation, clock_source = clock.frame, update = play_audio }
 
 return session

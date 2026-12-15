@@ -8,7 +8,7 @@ import subprocess
 
 from intcup94 import load_regions
 from en_music import TOOLS,single_key
-from sound_bank import RATE
+from music_bank import RATE
 from en_score import tracks,events
 
 

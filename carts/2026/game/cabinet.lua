@@ -1,8 +1,5 @@
 local fsm_library<const> = require('cartlib/fsm/library')
 local sound<const> = require('game/sound')
-local music<const> = require('game/music')
-local apu<const> = require('cartlib/apu')
-local sample_sequence<const>: *word = apu.sample_sequence
 local match<const> = require('game/match')
 local rules<const> = require('rules/tournament')
 local cup<const> = require('game/cup')
@@ -10,7 +7,6 @@ local selection<const> = require('game/selection')
 
 -- The signed phase is the published screen code, not the state dispatcher.
 local cabinet<const> = {title=-1, start=-2, choose=-3}
-local credit_lead<const> = 9*28296*(apu.output_sample_rate_hz//25)//(1667875//25)
 
 -- Cabinet time includes the 69 pre-field turns. The fixture clock
 -- instead names tick zero, when the players enter the field.
@@ -57,7 +53,7 @@ function cabinet.register()
 			entering_state = function(self)
 				self.phase = cabinet.start
 				self.tick = 0
-				music.band.start(music.selection, *sample_sequence + credit_lead)
+				self:emit('credit_accepted')
 			end,
 			update = function(self)
 				self:sample_menu()

@@ -28,7 +28,7 @@ end
 local goal<const> = {
 	phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(134),
 	tracks = {{ kind = 'event', keys = {
-		{ frame = 30, event = 'goal_call', direction = 'forward' },
+		{ frame = 30, event = 'check_followup_call', direction = 'forward' },
 		{ frame = coaches_at, event = 'show_coaches', direction = 'forward' },
 		{ frame = 132, event = 'show_scorer', direction = 'forward' },
 		{ frame = 133, event = 'hide_coaches', direction = 'forward' },

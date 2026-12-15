@@ -120,23 +120,17 @@ function fixture:initialize()
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
 end
 
-local kickoff_voice<const> = function()
-	sound.play(cues.kickoff)
-end
-
 local restart_voice<const> = function(match,event,emitter,cue)
 	sound.play(cue)
 end
 
 function fixture:unbind()
-	stands.silence(self)
+	stands.silence()
 	progression.unmount(self)
 end
 
 function fixture:bind()
-	stands.bind(self)
 	self.flow = self.state_machines:get_machine('match_flow')
-	self:on({event='kickoff_voice',handler=kickoff_voice})
 	self:on({event='restart_voice',handler=restart_voice})
 	self:on({event='appoint_taker',handler=set_piece.appoint})
 	local format<const> = self.cup.format

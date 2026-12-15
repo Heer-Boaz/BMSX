@@ -1,25 +1,20 @@
+local aem<const> = require('cartlib/aem')
 local progression<const> = require('cartlib/progression')
 local controls<const> = require('game/controls')
 local cup<const> = require('game/cup')
 local random<const> = require('game/random').advance
 local clips<const> = require('content/opponent_draw')
-local music<const> = require('game/music')
 local sound<const> = require('game/sound')
-local sample_sequence<const>: *word = require('cartlib/apu').sample_sequence
 
 local advance_flag<const> = function(match)
 	local draw<const> = match.result
 	draw.cursor=(draw.cursor+1)&15
 end
 
-local chime<const> = function()
-	sound.play(0x2a)
-end
-
 local choose<const> = function(match)
 	local draw<const> = match.result
 	draw.next_team=draw.deck[draw.cursor]
-	music.band.fade(*sample_sequence)
+	aem.fade('music')
 end
 
 local enter<const> = function(match)
@@ -105,9 +100,7 @@ return {
 		},
 		reveal = {
 			listen = {
-				opponent_chime = chime,
 				opponent_chosen = choose,
-				end_draw_music = music.band.stop,
 			},
 			timelines = {
 				draw_reveal = { def = clips.reveal, on_finished = '/next_game' },

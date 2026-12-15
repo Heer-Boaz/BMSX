@@ -1,7 +1,11 @@
 """Linked PCM8 instruments. Store each reachable ES source byte only once."""
+import json
 import struct
 
-from arcade_hw.es5505 import DIR, BLE, LPE, BANK_WORDS, source_window
+from arcade_hw.es5505 import CLOCK_HZ, DIR, BLE, LPE, BANK_WORDS, source_window
+
+
+RATE = CLOCK_HZ // (16 * 32)  # EN firmware enables all 32 voices.
 
 
 class Instruments:
@@ -52,13 +56,14 @@ class Instruments:
                                     ((attack&511)<<3)|((low&511)<<19),(high&511)<<3))
 
 
-def write_score(path, period, carry, denominator, notes, fade):
-    # Absolute output-sample positions avoid drift. Equal times retain track
-    # order. A layer owns neither a physical slot nor a baked stereo waveform.
-    notes.sort(key=lambda note:note[0])
-    with path.open('wb') as f:
-        f.write(struct.pack('<5I',period,carry,denominator,len(notes),len(fade)))
-        for note in notes:
-            f.write(struct.pack('<4I',*note))
-        for point in fade:
-            f.write(struct.pack('<2I',*point))
+def write_score(out, name, notes, *, priority, release=2205, loop=None, fade=()):
+    # This bank uses the dry board mix without the EN effects returns.
+    # Absolute output-sample positions and the fractional loop stay in the score.
+    score = dict(waves='ic_waves', instruments='ic_patches', hz=RATE,
+                 priority=priority, release=release,
+                 notes=[(at, patch, gate, gain * 6, pan) for at, patch, gate, gain, pan in notes])
+    if loop:
+        score['loop'] = loop
+    if fade:
+        score['fade'] = fade
+    (out / f'{name}.score').write_text(json.dumps(score, separators=(',', ':')) + '\n')

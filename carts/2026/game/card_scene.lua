@@ -1,9 +1,7 @@
+local aem<const> = require('cartlib/aem')
 local views<const> = require('content/field_views')
 local rng<const> = require('game/random').advance
 local controls<const> = require('game/controls')
-local music<const> = require('game/music')
-local apu<const> = require('cartlib/apu')
-local sample_sequence<const>: *word = apu.sample_sequence
 local stands<const> = require('game/stands')
 local library<const> = require('cartlib/fsm/library')
 local clock<const> = require('cartlib/timeline/clock_source')
@@ -43,7 +41,7 @@ end
 -- (ties go to the last record); retain the sign/side of each running actor.
 local gather_protesters<const> = function(match)
 	local restart<const> = match.set_piece
-	stands.start(match,stands.reaction);stands.opening(match) -- 1b050..1b068
+	stands.start(stands.reaction);stands.opening() -- 1b050..1b068
 	local footballer<const>,official<const> = restart.offender,match.referee
 	local count=rng(match)&3
 	if count==3 then count=1 end
@@ -69,7 +67,7 @@ end
 
 local release_cautioned_player<const> = function(match)
 	match.set_piece.release_actor=true
-	music.band.stop()
+	aem.stop('music')
 end
 
 local issue_card<const> = function(match)
@@ -81,14 +79,14 @@ local issue_card<const> = function(match)
 	match.referee.state_machines:dispatch('card_decided')
 	if restart.red then return '/red' end
 	-- 1af9c: FOUL begins on the decision, not on the card pose.
-	music.band.start(music.foul, *sample_sequence)
+	match:emit('player_booked')
 	return '/yellow'
 end
 
 local release_offender<const> = function(match)
 	local restart<const> = match.set_piece
-	stands.stop(match,stands.break_in_play)
-	music.band.start(music.exit, *sample_sequence)
+	aem.stop('break')
+	match:emit('player_sent_off')
 	local team<const> = match.teams[restart.offender.side]
 	team.dismissals = team.dismissals + 1
 	restart.release_actor = true
@@ -96,7 +94,7 @@ end
 
 local remove_player<const> = function(match)
 	dismiss(match, match.set_piece.offender)
-	music.band.stop()
+	aem.stop('music')
 end
 
 -- The sign can finish while the group is still gathering or the player

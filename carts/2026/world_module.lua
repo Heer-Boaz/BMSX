@@ -1,3 +1,4 @@
+local aem<const> = require('cartlib/aem')
 local input_system<const> = require('cartlib/input/input_system')
 local session<const> = require('game/session')
 
@@ -9,8 +10,8 @@ return {
 	ticks = {
 		input_system.frame_tick,
 		input_system.gameplay_tick,
+		aem.tick,
 		session.controls_tick,
 		session.gameplay_tick,
-		session.audio_tick,
 	},
 }

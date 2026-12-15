@@ -1,0 +1,100 @@
+channels:
+    music: { max_playbacks: 1 }
+    pa: { max_playbacks: 1 }
+    sfx: { max_playbacks: 8 }
+    reactions: { max_playbacks: 4 }
+    terrace: { max_playbacks: 1 }
+    play: { max_playbacks: 1 }
+    cheer: { max_playbacks: 1 }
+    break: { max_playbacks: 1 }
+
+events:
+    credit_accepted:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:selection } }
+    opponent_chime:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_2a } }
+    end_draw_music:
+        channel: music
+        rules:
+            - go: { stop: {} }
+    kickoff_voice:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_95 } }
+    # 2cf20: clear the previous cheer one turn before the next pair.
+    silence_cheer:
+        channel: cheer
+        rules:
+            - go: { stop: {} }
+    penalty_music:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:penalty } }
+    penalty_voice:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_0b } }
+    player_booked:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:foul } }
+    player_sent_off:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:exit } }
+    super_goal_call:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:super_goal } }
+    even_goal_call:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:even_goal } }
+    goal_call:
+        channel: pa
+        rules:
+            - go: { audio: { $asset: audio:goal_call } }
+    goal_fanfare:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:goal } }
+    goal_encore:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:goal2 } }
+    time_up_voice:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_0d } }
+    continue_whistle:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_22 } }
+    round_clear:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:round_clear } }
+    champion_voice:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_49 } }
+    champion_fade:
+        channel: music
+        rules:
+            - go: { fade: { channel: music } }
+    credits_roll:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:ending } }
+    stadium_farewell:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:game_over } }
+    game_over_voice:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_88 } }

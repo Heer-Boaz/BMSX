@@ -1,12 +1,11 @@
 """Build ROM-resident instruments and finite World APU scores, never mixed recordings."""
 import csv
+import json
 from pathlib import Path
 import struct
 
-from arcade_hw.es5505 import CLOCK_HZ
+from music_bank import write_score
 from en_score import tracks, events
-
-RATE = CLOCK_HZ // (16 * 32)  # EN firmware enables all 32 voices.
 
 
 def gain_q12(volume):
@@ -63,8 +62,10 @@ def pack_effects(program, regions, out, instruments):
         scores[cue]=[((at-first)*60*44100//(96*tempo),patch,0,gain_q12(gain))
                      for at,patch,gain in sorted(notes,key=lambda note:note[0])]
 
-    with (out/'ic_voices.bin').open('wb') as f:
-        for cue,notes in sorted(scores.items()):
-            f.write(struct.pack('<2I',cue,len(notes)))
-            for note in notes:
-                f.write(struct.pack('<4I',*note))
+    # Cue ids are one-based in the dispatch table consumed by the game.
+    sources = [None] * max(scores)
+    for cue, notes in scores.items():
+        name = f'cue_{cue:02x}'
+        write_score(out, name, [(*note, 0x40004000) for note in notes], priority=2)
+        sources[cue - 1] = {'$asset': 'audio:' + name}
+    (out / 'effects.json').write_text(json.dumps(sources) + '\n')

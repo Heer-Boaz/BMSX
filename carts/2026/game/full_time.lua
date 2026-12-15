@@ -1,9 +1,5 @@
-local cues<const> = require('audio/field_cues')
 local library<const> = require('cartlib/fsm/library')
-local sample_sequence<const>: *word = require('cartlib/apu').sample_sequence
-local music<const> = require('game/music')
 local stands<const> = require('game/stands')
-local sound<const> = require('game/sound')
 local flags<const> = require('game/score').flags
 local shootout<const> = require('game/penalties')
 local staff<const> = require('game/staff_roll')
@@ -30,7 +26,6 @@ local register<const> = function()
 		time_up = {
 			listen = {
 				silence_stands = stands.silence,
-				time_up_voice = function() sound.play(cues.time_up) end,
 			},
 			timelines = {
 				time_up = {
@@ -82,10 +77,9 @@ local register<const> = function()
 					end,
 				},
 				stadium = {
-					entering_state = function()
-						music.band.start(music.game_over, *sample_sequence)
+					entering_state = function(self)
+						self:emit('stadium_farewell')
 					end,
-					listen = { game_over_voice = function() sound.play(cues.game_over) end },
 					timelines = {
 						game_over = { def = clips.game_over, on_finished = '/attract' },
 					},

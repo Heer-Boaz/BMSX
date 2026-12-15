@@ -1,3 +1,6 @@
+local aem<const> = require('cartlib/aem')
+local assets<const> = require('bmsx/assets')
+local apu<const>: *word = 0x08000120
 local start<const> = require('tests/cabinet_start').start
 return {kind='integration',tests={
 	paid_kicks_and_keeper=function(t)
@@ -9,6 +12,13 @@ return {kind='integration',tests={
 		t:press('Digit5',3);t:press('Digit1',3)
 		t:wait_until('PK selection',function() return m.result.choice==0 and m.result.age>=18 end,90)
 		t:press('KeyX',3)
+		t:wait_until('penalty music and call on independent voices',function()
+			local music<const> = aem.current('music', assets.audio_penalty)
+			local voice<const> = aem.current('sfx', assets.audio_cue_0b)
+			if not music or not voice then return false end
+			local active<const> = apu[13]
+			return active & music.mask ~= 0 and active & voice.mask ~= 0 and music.mask & voice.mask == 0
+		end,500)
 		t:wait_until('P1 shooter, CPU in goal',function() return m.shootout and m.shootout.power>=28 end,650)
 		t:capture('P1 kick and live strength meter')
 		t:down('ArrowLeft');t:down('ArrowUp')
@@ -19,6 +29,7 @@ return {kind='integration',tests={
 		t:up('ArrowLeft');t:up('ArrowUp')
 		t:wait_until('opposition kicks',function() return m.shootout.kicks==1 and m.shootout.power==24 end,750)
 		t:capture('P1 defending and first attempt recorded')
+		assert(apu[25] == 0 and apu[26] == 0, 'late or dropped APU commands')
 		assert(m.shootout.marks[0]~=nil and m.shootout.marks[1]==nil)
 	end,
 }}

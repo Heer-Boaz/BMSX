@@ -1,8 +1,5 @@
 local actors<const> = require('game/goal_actors')
-local apu<const> = require('cartlib/apu')
-local sample_sequence<const>: *word = apu.sample_sequence
 local sound<const> = require('game/sound')
-local music<const> = require('game/music')
 local info<const> = require('game/player_info')
 local reactions<const> = require('content/coach_reactions')
 local clips<const> = require('content/goal_presentation')
@@ -54,10 +51,10 @@ local reset_benches<const> = function(match)
 	for side = 0, 1 do match.bench.coaches[side].reaction = reactions.kickoff end
 end
 
-local goal_call<const> = function(match)
+local check_followup_call<const> = function(match)
 	local score<const> = match.score
 	if not score.powered and score.goals[score.side]&1==0 then
-		music.announcer.start(music.goal_call,*sample_sequence)
+		match:emit('goal_call')
 	end
 end
 
@@ -86,7 +83,7 @@ local celebration<const> = {
 	},
 	states = {
 		goal = {
-			listen = { goal_call = goal_call, show_scorer = show_scorer },
+			listen = { check_followup_call = check_followup_call, show_scorer = show_scorer },
 			timelines = {
 				goal = {
 					def = clips.goal,

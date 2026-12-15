@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from intcup94 import load_regions
-from sound_bank import RATE
+from music_bank import RATE
 
 TOOLS = Path(__file__).resolve().parent
 # Chosen from the unmodified run, before sending the impact.

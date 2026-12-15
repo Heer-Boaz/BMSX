@@ -1,8 +1,6 @@
+local aem<const> = require('cartlib/aem')
 local scene_library<const> = require('cartlib/world/scene_library')
 local station<const> = require('actors/selection_station')
-local music<const> = require('game/music')
-local apu<const> = require('cartlib/apu')
-local sample_sequence<const>: *word = apu.sample_sequence
 local random<const> = require('game/random').advance
 local cup<const> = require('game/cup')
 local motion<const> = require('content/selection_motion')
@@ -148,7 +146,7 @@ local register_states<const> = function(states, phase)
 	}
 	states.exit_zoom = {
 		entering_state = function()
-			music.band.fade(*sample_sequence)
+			aem.fade('music')
 		end,
 		timelines = {
 			team_zoom = { def = motion.exit_zoom, on_finished = '/start_cup' },
@@ -157,7 +155,7 @@ local register_states<const> = function(states, phase)
 			self:sample_menu()
 			self.timelines:advance('team_zoom')
 		end,
-		exiting_state = music.band.stop,
+		exiting_state = function() aem.stop('music') end,
 	}
 end
 

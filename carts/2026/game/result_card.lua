@@ -1,22 +1,8 @@
+local aem<const> = require('cartlib/aem')
 local portrait<const> = require('game/captain_portrait')
-local cues<const> = require('audio/field_cues')
-local apu<const> = require('cartlib/apu')
-local sample_sequence<const>: *word = apu.sample_sequence
-local sound<const> = require('game/sound')
-local music<const> = require('game/music')
 local score<const> = require('game/score')
 local progression<const> = require('cartlib/progression')
 local clips<const> = require('content/result_card')
-
-local round_clear<const> = function()
-	music.band.start(music.round_clear,*sample_sequence)
-end
-local voice<const> = function()
-	sound.play(cues.champion)
-end
-local fade<const> = function()
-	music.band.fade(*sample_sequence)
-end
 
 -- 1fc3c tests the selected member, not the live field controller. A
 -- knocked-out port still has its own SCORE / FOUL / TOTAL task here.
@@ -36,7 +22,6 @@ end
 
 local register_states<const> = function(states)
 	states.qualified = {
-		listen = { round_clear = round_clear },
 		timelines = {
 			result_card = {
 				def = clips.results,
@@ -63,17 +48,13 @@ local register_states<const> = function(states)
 		end,
 	}
 	states.champion = {
-		listen = {
-			champion_voice = voice,
-			champion_fade = fade,
-		},
 		timelines = {
 			champion = { def = clips.champion, on_finished = '/credits_roll' },
 		},
 		update = function(self)
 			self.timelines:advance('champion')
 		end,
-		exiting_state = music.band.stop,
+		exiting_state = function() aem.stop('music') end,
 	}
 end
 
