@@ -38,6 +38,7 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::GETFIELD)]);
 	static_assert(BC_CYCLES[u8(Bc::SETT)] == BC_CYCLES[u8(Bc::SETFIELD)]);
 	static_assert(BC_CYCLES[u8(Bc::SETTK)] == BC_CYCLES[u8(Bc::SETFIELDK)]);
+	static_assert(BC_CYCLES[u8(Bc::SETTK)] == BC_CYCLES[u8(Bc::SETT)]);
 
 	// Bind assembly constants to the compiler's target layout and tariffs.
 #define EQU(name, value) asm volatile(".equ " #name ", %c0" :: "i" (value))
@@ -248,17 +249,22 @@ R"(
 		lslhi r0, r0, #22
 		.endm
 
-		// vm_arm.dasc barrierback. Black to gray, link onto grayagain.
-		// Both metadata pages must be writable without the bus invalidation
-		// path. Keep the original guest reference, not the host pointer.
-		.macro barrierback tab, mark, tmp, owner
+		// Record-port stores to watched pages need bus invalidation.
+		.macro unwatched record, mark, tmp
 		ldr \tmp, [r8, #run_watches]
 		ldr \mark, [r8, #run_ram]
-		sub \mark, \tab, \mark
+		sub \mark, \record, \mark
 		lsr \mark, \mark, #page_shift
 		ldr \mark, [\tmp, \mark, lsl #2]
 		cmp \mark, #0
 		bne .Larm_done
+		.endm
+
+		// vm_arm.dasc barrierback. Black to gray, link onto grayagain.
+		// Both metadata pages must be writable without the bus invalidation
+		// path. Keep the original guest reference, not the host pointer.
+		.macro barrierback tab, mark, tmp, owner
+		unwatched \tab, \mark, \tmp
 		ldr \mark, [r8, #run_gcControl]
 		add \mark, \mark, #gc_changed
 		lsr \mark, \mark, #page_shift
@@ -333,6 +339,7 @@ R"(
 		.purgem rom_bank
 		.purgem canonical_nan
 		.purgem barrierback
+		.purgem unwatched
 		.purgem private_write
 		.purgem ins_next
 		.purgem ins_next1

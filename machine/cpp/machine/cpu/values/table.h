@@ -102,17 +102,20 @@ public:
 	// key takes the value; one whose value is nil (a removed or template key)
 	// does so unless a metatable can supply __newindex (BC_TSETS label 4). On a
 	// miss its exact current slot goes to this assignment, not to the bytecode.
-	// Removing a key (a nil value) stays on the full path.
 	BMSX_ALWAYS_INLINE bool tryOverwriteString(StringId key, Value value, i32& slot) {
 		const u32 count = hashSlots();
 		if (!count) { slot = -1; return false; }
 		const auto body = hashBody(count);
 		slot = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (count - 1));
-		if (slot < 0 || isNil(value)) return false;
+		if (slot < 0) return false;
 		u8* node = reinterpret_cast<u8*>(&body.nodes[slot]);
-		if (node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) overwriteNode(node, value);
-		else if (fastMetatable(MM_NEW_INDEX)) return false;
-		else reviveNode(node, key, value);
+		if (node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
+			if (isNil(value)) markHashNodeDead(body.storage, slot);
+			else overwriteNode(node, value);
+		} else {
+			if (fastMetatable(MM_NEW_INDEX)) return false;
+			if (!isNil(value)) reviveNode(node, key, value);
+		}
 		return true;
 	}
 	static Value nodeValue(const u8* node) {
@@ -226,11 +229,12 @@ private:
 	void removeFromHash(const Value& key, int slot);
 	void markHashNodeDead(u32 storage, u32 index);
 	Value cacheMetamethod(StringId key, u8 bit) const;
-	// Only insertion and revival can invalidate a cached miss (lj_record.c nommstr).
+	// Like BC_TSETS, invalidate on a string store. A live overwrite
+	// cannot add a method, so only insertion and revival come here.
 	void invalidateMetamethod(Value key) {
-		if (key == valueString(INDEX_KEY) || key == valueString(NEW_INDEX_KEY)
-			|| key == valueString(EQUAL_KEY) || key == valueString(LENGTH_KEY))
-			m_memory->writeRamRecordByte(m_address + TABLE_NOMM_OFFSET, 0u);
+		const u32 flags = m_address + TABLE_NOMM_OFFSET;
+		if (valueIsString(key) && m_memory->readRamRecordByte(flags))
+			m_memory->writeRamRecordByte(flags, 0u);
 	}
 	Value getCanonical(const Value& key) const;
 	template <typename Lookup>

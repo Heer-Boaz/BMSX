@@ -1,7 +1,7 @@
 import {
 	HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_LINK, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD, tableHashCapacity,
 } from '../../../spec/blua32/table_format';
-import { INDEX_KEY, NEW_INDEX_KEY, EQUAL_KEY, LENGTH_KEY } from '../../../spec/blua32/machine_strings';
+import { INDEX_KEY, NEW_INDEX_KEY } from '../../../spec/blua32/machine_strings';
 import {
 	VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag, valuePayload, valueTag, valueTagIsFunction,
 	type Value,
@@ -20,8 +20,6 @@ import type { ValueSlots, ValueWriteTarget } from './value_slots';
 
 const TABLE_HASH_NEXT_END = -1;
 export const MM_INDEX = 1 << 0, MM_NEW_INDEX = 1 << 1, MM_EQUAL = 1 << 4, MM_LENGTH = 1 << 5;
-const INDEX_KEY_VALUE = valueString(INDEX_KEY), NEW_INDEX_KEY_VALUE = valueString(NEW_INDEX_KEY);
-const EQUAL_KEY_VALUE = valueString(EQUAL_KEY), LENGTH_KEY_VALUE = valueString(LENGTH_KEY);
 const TABLE_MAX_ARRAY_INDEX = 0x7fffffff;
 // A fixed-string Store carries an unprobed, absent (-1), or matched hash node,
 // including a matched tombstone.
@@ -280,16 +278,16 @@ export class TableRecords {
 		if (!hash) { result.slot = -1; return false; }
 		const nodes = this.hashAddress(record) & RAM_RECORD_WORD_MASK, string = valueString(key);
 		const slot = this.probeHash(string, hashCanonicalTableKey(string) & (hash - 1), nodes);
-		if (slot >= 0 && !isNil(value)) {
-			const node = nodes + (slot * HASH_NODE_BYTES);
-			if (this.heap.memory.ramData()[node + HASH_NODE_VALUE_TAG] !== ValueTag.Nil) {
-				this.overwriteNode(record, node, value); return true;
-			}
-			if (this.fastMetatable(record, MM_NEW_INDEX) === 0) {
-				this.reviveNode(record, node, string, value); return true;
-			}
+		if (slot < 0) { result.slot = slot; return false; }
+		const node = nodes + (slot * HASH_NODE_BYTES);
+		if (this.heap.memory.ramData()[node + HASH_NODE_VALUE_TAG] !== ValueTag.Nil) {
+			if (isNil(value)) this.markHashNodeDead(node);
+			else this.overwriteNode(record, node, value);
+		} else {
+			if (this.fastMetatable(record, MM_NEW_INDEX)) { result.slot = slot; return false; }
+			if (!isNil(value)) this.reviveNode(record, node, string, value);
 		}
-		result.slot = slot; return false;
+		return true;
 	}
 	// The key becomes a live edge again: barrier both, as tryAssignIdentity does.
 	private reviveNode(record: number, node: number, key: Value, value: Value): void {
@@ -342,10 +340,12 @@ export class TableRecords {
 		}
 		return method;
 	}
-	// Only insertion and revival can invalidate a cached miss (lj_record.c nommstr).
+	// Like BC_TSETS, invalidate on a string store. A live overwrite
+	// cannot add a method, so only insertion and revival come here.
 	private invalidateMetamethod(record: number, key: Value): void {
-		if (key === INDEX_KEY_VALUE || key === NEW_INDEX_KEY_VALUE || key === EQUAL_KEY_VALUE || key === LENGTH_KEY_VALUE)
-			this.heap.memory.writeRamRecordByte(record + TableHeader.NoMetamethod, 0);
+		const flags = record + TableHeader.NoMetamethod, memory = this.heap.memory;
+		if (valueTag(key) === ValueTag.String && memory.readRamRecordByte(flags))
+			memory.writeRamRecordByte(flags, 0);
 	}
 	public resolveIndex(receiver: Value, key: Value, result: TableLookupResult): void {
 		if (valueTag(receiver) === ValueTag.Table) {

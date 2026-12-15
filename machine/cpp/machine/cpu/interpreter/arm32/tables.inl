@@ -184,7 +184,7 @@ R"(
 		beq .Larm_SELF_place
 		b .Larm_GETFIELD_place
 
-		// Hash insertion/removal/revival also changes key liveness.
+		// BC_TSETS: keep the node address even when the value is nil.
 		.macro write_slot name, hash, constant, immediate=0
 .Larm_\name:
 		.if \hash
@@ -203,8 +203,9 @@ R"(
 		ldrb r1, [r0, #4]
 		cmp r1, #0
 		.if \hash
-		cmpne r3, #0
-		beq .Larm_done
+		beq .Larm_revive_field
+		cmp r3, #0
+		beq .Larm_remove_field
 		.else
 		bne 3f
 		check_method r11, r1, mm_newindex
@@ -230,16 +231,43 @@ R"(
 		.purgem field
 		.purgem array
 
+		// BC_TSETS label 4: a removed or template key becomes live
+		// again. The key itself needs the barrier even for a scalar value.
+.Larm_revive_field:
+		check_method r11, r1, mm_newindex
+		cmp r3, #0
+		beq .Larm_field_done
+		ldrb r1, [r11, #gc_color]
+		cmp r1, #gc_black
+		bne 1f
+		barrierback r11, r1, ip, field
+		b 2f
+1:		ldrb r1, [r11, #tab_nomm]
+		cmp r1, #0
+		beq .Larm_field_store
+		unwatched r11, r1, ip
+2:		mov r1, #0
+		strb r1, [r11, #tab_nomm]
+		b .Larm_field_store
+
+.Larm_remove_field:
+		// Retire only the value tag. next still needs the old key.
+		unwatched r0, r1, ip
+		strb r3, [r0, #4]
+		b .Larm_field_done
+
 		// Only the changed edge matters for overwrites. ROM values
 		// and builtins aren't tracked, as in valueTagHasGcEdge.
 .Larm_black_table:
 		cmp r3, #tag_builtin
-		beq 1f
+		beq .Larm_field_store
 		cmp r3, #tag_buffer
-		bhi 1f
+		bhi .Larm_field_store
 		barrierback r11, r1, ip, field
-1:		strd r2, [r0]
+.Larm_field_store:
+		strd r2, [r0]
 		private_write
+.Larm_field_done:
 		ins_next cost_SETT
 
 		// BC_TSETM: copy the open results without consuming MULTRES.
