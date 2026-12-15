@@ -15,7 +15,7 @@ return { kind='unit', tests={
 		marked.x, marked.y = second.actor.x, second.actor.y
 		for trip=1,4 do
 			game.state_machines:dispatch('coach_order',1)
-			assert(game:has_tag('coach_cutaway'))
+			assert(game:has_tag('coach_intervention'))
 			-- The other coach cannot start a second departure mid-scene.
 			game.state_machines:dispatch('coach_order',0)
 			for i=1,330 do

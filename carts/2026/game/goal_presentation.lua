@@ -1,3 +1,4 @@
+local panels<const> = require('game/coach_panels')
 local actors<const> = require('game/goal_actors')
 local stands<const> = require('game/stands')
 local info<const> = require('game/player_info')
@@ -21,42 +22,13 @@ local announce<const> = function(match)
 	else match:emit('goal_call') end
 end
 
-local bind_coach<const> = function(timelines, panel, coach)
-	panel.coach = coach
-	for i = 1, #reactions.clips do
-		panel.playback = timelines:register(panel.channel, reactions.clips[i])
-	end
-end
-
 -- The bench responds immediately. The same reaction drives the later close-up.
 local cast<const> = function(match)
 	local score<const> = match.score
 	for side = 0, 1 do
-		local reaction<const> = rules.coach(score, side)
-		score.panels[side].action = reaction
-		match.bench.coaches[side].reaction = reaction
+		panels.cue(match, side, rules.coach(score, side))
 	end
 	actors.cast(match)
-end
-
-local show_panels<const> = function(match)
-	for side=0,1 do
-		local panel<const> = match.score.panels[side]
-		panel.play.def = reactions.clips[panel.action]
-		match.timelines:play(panel.channel, panel.play)
-	end
-end
-
-local hide_panels<const> = function(match)
-	for side=0,1 do
-		local p<const> = match.score.panels[side]
-		match.timelines:stop(p.channel)
-		p.frame=-1
-	end
-end
-
-local reset_benches<const> = function(match)
-	for side = 0, 1 do match.bench.coaches[side].reaction = reactions.kickoff end
 end
 
 local check_followup_call<const> = function(match)
@@ -73,12 +45,8 @@ end
 -- 16fb2: the displayed player scored these goals in this fixture.
 local personal_goals<const> = { [3] = '/celebrate/hat_trick', [6] = '/celebrate/double_hat_trick' }
 
--- Advance existing portraits before a cue can open new ones this tick.
 local advance_with_coaches<const> = function(match)
-	for side = 0, 1 do
-		local panel<const> = match.score.panels[side]
-		if panel.frame ~= -1 and panel.playback.playing then match.timelines:advance(panel.channel) end
-	end
+	panels.advance(match)
 	match.timelines:advance('goal_board')
 end
 
@@ -94,8 +62,8 @@ local celebration<const> = {
 	initial = 'goal',
 	entering_state = cast,
 	listen = {
-		show_coaches = show_panels,
-		hide_coaches = hide_panels,
+		show_coaches = panels.show,
+		hide_coaches = panels.hide,
 	},
 	states = {
 		goal = {
@@ -111,7 +79,7 @@ local celebration<const> = {
 			update = advance_with_coaches,
 		},
 		own_goal = {
-			listen = { reset_benches = reset_benches },
+			listen = { reset_benches = panels.reset_benches },
 			timelines = { goal_board = { def = clips.own_goal, on_finished = '/celebrate/scoreboard' } },
 			update = advance_with_coaches,
 		},
@@ -129,18 +97,17 @@ local celebration<const> = {
 
 local kickoff<const> = {
 	entering_state = function(self)
-		reset_benches(self)
-		for side = 0, 1 do self.score.panels[side].action = reactions.kickoff end
+		for side = 0, 1 do panels.cue(self, side, reactions.kickoff) end
 	end,
-	listen = { show_coaches = show_panels },
+	listen = { show_coaches = panels.show },
 	timelines = {
 		goal_board = { def = clips.kickoff, on_finished = '/resume' },
 	},
 	update = advance_with_coaches,
 	exiting_state = function(self)
-		hide_panels(self)
+		panels.hide(self)
 		self.score.caption = 0
 	end,
 }
 
-return { announce = announce, bind_coach = bind_coach, celebration = celebration, kickoff = kickoff }
+return { announce = announce, celebration = celebration, kickoff = kickoff }

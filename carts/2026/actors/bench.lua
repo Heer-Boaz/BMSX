@@ -30,6 +30,8 @@ local response<const> = {
 	[reactions.goal] = '/goal',
 	[reactions.celebrate] = '/celebrate',
 	[reactions.kickoff] = '/watch',
+	[reactions.summon] = '/goal',
+	[reactions.protest] = '/concede',
 }
 
 local watch<const> = function(self)

@@ -28,7 +28,8 @@ local referee<const> = require('actors/referee/referee')
 local score<const> = require('game/score')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local penalties<const> = require('game/penalties')
-local goal_presentation<const> = require('game/goal_presentation')
+local panels<const> = require('game/coach_panels')
+local piet<const> = require('actors/piet')
 local goal_sequence<const> = require('game/goal_sequence')
 local celebration<const> = require('actors/celebration/director')
 local flow<const> = require('game/match_flow')
@@ -51,6 +52,7 @@ function fixture.register()
 	ball_actor.register()
 	net.register()
 	referee.register()
+	piet.register()
 	goal_sequence.register()
 	restarts.register()
 	special.register()
@@ -78,6 +80,7 @@ function fixture.register()
 		{member_id='ball', definition_id='ball'},
 		{member_id='net', definition_id='goal_net'},
 		{member_id='referee', definition_id='referee'},
+		{member_id='piet', definition_id='piet'},
 		{member_id='join_1', definition_id='join_station', options={port=0}},
 		{member_id='join_2', definition_id='join_station', options={port=1}},
 	}
@@ -112,7 +115,6 @@ function fixture:initialize()
 	self.players = {}
 	self.stations = {}
 	self.score,self.tracking = score.new(),camera.new()
-	self.departure = {}
 	self.bench,self.goal_line = {coaches={}},{order={},count=0}
 	self.ranks,self.landing = {[0]={},[1]={}},{[0]={},[1]={}}
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
@@ -137,10 +139,11 @@ end
 function fixture:onspawn()
 	local members<const>,cup<const> = self.scene.members,self.cup
 	self.ball,self.referee,self.net = members.ball,members.referee,members.net
+	self.piet = members.piet
 	for i=1,22 do self.players[i]=members[i] end
 	for side=0,1 do
 		local team<const> = self.teams[side]
-		goal_presentation.bind_coach(self.timelines, self.score.panels[side], team.coach)
+		panels.bind(self.timelines, self.score.panels[side], team.coach)
 		team.goalkeeper=self.players[side*11+11]
 	end
 	for i=1,22 do

@@ -1,10 +1,11 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock_source<const> = require('cartlib/timeline/clock_source')
 
--- Each coach has the same sixteen poses. Both sides share the six
+-- Each coach has the same sixteen poses. Both sides share the
 -- programs; only the panel's cast member and playhead are independent.
 local kickoff<const>,goal<const>,two_down<const> = 1,2,3
 local celebrate<const>,concede<const>,disappointed<const> = 4,5,6
+local summon<const>,protest<const> = 7,8
 local show<const> = function(panel,pose)
 	panel.frame=16*panel.coach+pose
 end
@@ -29,7 +30,20 @@ local clips<const> = {
 	[disappointed]=reaction('once',{
 		{value=13,hold=24},{value=14,hold=8},{value=15},
 	}),
+	-- Two sharp calls across the pitch. The three coaches gesture
+	-- differently (point, wave, cup hands), but share the same beats.
+	[summon]=reaction('once',{
+		{value=10,hold=6},{value=11,hold=5},{value=12,hold=13},
+		{value=11,hold=5},{value=10,hold=7},{value=11,hold=4},
+		{value=12,hold=18},{value=11,hold=6},{value=10},
+	}),
+	-- The other manager argues back, then hangs his head.
+	[protest]=reaction('once',{
+		{value=13,hold=24},{value=10,hold=6},{value=11,hold=5},
+		{value=12,hold=8},{value=11,hold=5},{value=10,hold=4},
+		{value=13,hold=7},{value=14,hold=6},{value=15},
+	}),
 }
 
 return {clips=clips,kickoff=kickoff,goal=goal,two_down=two_down,
-	celebrate=celebrate,concede=concede,disappointed=disappointed}
+	celebrate=celebrate,concede=concede,disappointed=disappointed,summon=summon,protest=protest}

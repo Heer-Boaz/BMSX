@@ -2,10 +2,9 @@
 import struct
 
 
-def caption_line(rom, p):
+def caption_tiles(rom, codes):
     rows = [[], [], []]
-    while (code := struct.unpack_from('>H', rom, p)[0]) != 0xffff:
-        p += 2
+    for code in codes:
         if code == 0x29:
             for row in rows:
                 row.append(0)
@@ -14,7 +13,26 @@ def caption_line(rom, p):
             width = 1 if k == 0x26 else 2
             for y,row in enumerate(rows):
                 row.extend(struct.unpack_from(f'>{width}H',rom,0x3754e+4*k+40*y))
-    return len(rows[0]),sum(rows,[]),p+2
+    return len(rows[0]),sum(rows,[])
+
+
+def caption_line(rom, p):
+    codes = []
+    while (code := struct.unpack_from('>H', rom, p)[0]) != 0xffff:
+        codes.append(code)
+        p += 2
+    return *caption_tiles(rom, codes), p + 2
+
+
+def export_parody(art):
+    # Stagger the two lines like YELLOW CARD. The complete sign occupies
+    # a single texture page alongside the HUD and Piet's running poses.
+    lines = []
+    for col, word in ((0, 'NAAR'), (4, 'SPANJE')):
+        width, tiles = caption_tiles(art.rom, (10 + ord(ch) - ord('A') for ch in word))
+        lines.append((col, len(lines)*3, width, tiles))
+    art.save('announcements', 'spain', 'announce_spain',
+             *compose_caption(art, lines), art.palette(0x33356 + 32*6))
 
 
 def caption_block(art, ptr):
@@ -27,6 +45,10 @@ def caption_block(art, ptr):
         row, col = art.rom[ptr:ptr+2]
         width, tiles, ptr = caption_line(art.rom, ptr+2)
         lines.append((col, -row, width, tiles))
+    return compose_caption(art, lines)
+
+
+def compose_caption(art, lines):
     left = min(x for x, _, _, _ in lines)
     top = min(y for _, y, _, _ in lines)
     w = max(x+n for x, _, n, _ in lines)-left

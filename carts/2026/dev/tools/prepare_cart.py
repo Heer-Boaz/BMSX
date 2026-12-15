@@ -16,6 +16,8 @@ from team_data import pack_player_info, pack_teams
 from selection_art import pack_selection
 from title_art import pack_start
 from score_art import pack_net
+from illustrations import Illustrations, export_images
+from cup_art import export_parody
 
 cart = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -41,8 +43,8 @@ print('players: records, unique pen tiles, component cells, kit banks:',
 pack_net(program, out)
 pack_stadium(program,regions,out)
 pack_start(program,out)
+export_parody(Illustrations(out, program, regions, {}))
 if images:
-    from illustrations import export_images
     palettes = struct.iter_unpack('<I64H', (out/'ic_cluts.bin').read_bytes())
     export_images(images, program, regions, {bank: colors for bank,*colors in palettes})
 if args.art_only:

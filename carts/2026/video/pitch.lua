@@ -1,4 +1,5 @@
 local ref_kit<const> = require('content/referee_poses')
+local field_kit<const> = require('content/footballer_poses')
 local ball_flags<const> = require('rules/ball_flags')
 local gp0<const> = require('cartlib/gx/gp0')
 local gpu<const> = require('cartlib/gx/gpu')
@@ -14,7 +15,7 @@ local stadium<const> = require('video/stadium')
 local goal_mesh<const> = require('video/stadium_planes').goal_mesh
 local art<const> = require('video/indexed')
 local special<const> = require('video/special_shot')
-local trip<const> = require('video/spain_trip')
+local piet_art<const> = require('video/piet')
 local rom<const> = require('bmsx/assets')
 local ball_spin<const>: *u8 = rom.bin_ic_ball_spin_addr
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
@@ -45,10 +46,6 @@ local draw<const> = function(component,batch)
 		art.bind_teams(game);bound_match=game.id;bound_revision=game.roster_revision
 	end
 	art.cycle(game.chroma)
-	if game:has_tag('coach_cutaway') then
-		trip.draw(batch,game)
-		return
-	end
 	local f<const> = game.result
 	local scene<const> = f and f.director.current_id
 	local g<const> = game.special
@@ -111,7 +108,10 @@ local draw<const> = function(component,batch)
 	local split<const> = holder and holder.is_goalkeeper and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
 	local staff<const> = game.goal_line
 	local props<const>,last_staff<const> = game.field_effects,28+staff.count
-	for i=1,last_staff+props.visible do
+	local piet<const> = game.piet
+	local piet_slot<const> = last_staff+props.visible+1
+	local arriving<const> = piet.player and piet.cel~=0
+	for i=1,arriving and piet_slot or piet_slot-1 do
 		local scale,sx,sy,y
 		if i<=22 then
 			local a<const> = game.players[i]
@@ -124,6 +124,8 @@ local draw<const> = function(component,batch)
 			local p<const> = posts[i-26]
 			if not p.visible then goto next_entity end
 			scale,sx,sy,y=p.scale,160-p.x,240-p.y,p.depth
+		elseif i==piet_slot then
+			y=piet.y;scale,sx,sy=camera.project(game,piet.x,y,0)
 		elseif i>last_staff then
 			local p<const> = props.draws[i-last_staff]
 			y=p.draw_y;scale,sx,sy=camera.project(game,p.draw_x,y,p.draw_z)
@@ -160,6 +162,8 @@ local draw<const> = function(component,batch)
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i==27 or i==28 then
 			art.draw(batch,0x1472+variant,0,x,y,unit,posts[i-26].h)
+		elseif i==piet_slot then
+			piet_art.draw(batch,piet,x,y,unit)
 		elseif i>last_staff then
 			art.draw(batch,props.draws[i-last_staff].graphic,0,x,y,unit,unit)
 		elseif i>28 then
@@ -224,7 +228,7 @@ local draw<const> = function(component,batch)
 			if a.draw_z>0 and not a.shadowless then
 				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(game,a.air_x or a.x,a.y,0)
 				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
-				art.draw(batch,0x154c,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
+				art.draw(batch,field_kit.ground_shadow,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
 			end
 			local plain<const> = a.plain
 			if (not split or a~=holder) and a.graphic+lod<0x1721 then
@@ -247,7 +251,7 @@ local draw<const> = function(component,batch)
 	end
 	-- da12 uses the pitch side, the permanent member bit and the
 	-- physical port. A change of possession does not swap 1P and 2P.
-	if not game:has_tag('await_kickoff') and (not g or g.hud) then
+	if not piet.player and not game:has_tag('await_kickoff') and (not g or g.hud) then
 		for port=0,1 do
 			local a<const> = game.cup.pads[port].actor
 			if a and a.scale>0 then
