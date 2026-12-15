@@ -80,7 +80,9 @@ void exactGrant(bool store) {
 			machine->memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_GPU);
 			const u32 startCount = test::allocatedObjectRecords(cpu);
 			int remaining = grant, completed = 0;
-			while (remaining > 0) remaining -= charges[completed++];
+			// Single-step hooks stop at the word. Ordinary dispatch retires
+			// the register prefix but never starts the store or allocation on debt.
+			while (remaining > 0 || (machine == &normal && completed < 3)) remaining -= charges[completed++];
 			require(cpu.run(grant) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == remaining,
 				"each backend retains the complete debit of its own admitted work");

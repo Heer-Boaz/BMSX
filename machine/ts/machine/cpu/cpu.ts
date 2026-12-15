@@ -1048,12 +1048,12 @@ export class CPU implements MappedPageInvalidator {
 	 * ends where a boundary frame returns, as LuaJIT leaves the VM at a FRAME_C link (vm_arm.dasc
 	 * ->vm_return). Halted: the thread has no frame, or the CPU halted. Returned: a completion
 	 * frame returned to a live caller (C++ CPU::run). */
-	public run(instructionBudget: number): RunResult {
+	public run(instructionBudget: number, singleStep = false): RunResult {
 		if (this.unpublishedRomMask !== 0) throw new Error('Installed ROM must be published before CPU execution.');
 		this.grantActive = true;
 		try {
 			for (;;) {
-				const result = runLoop(this, instructionBudget);
+				const result = runLoop(this, instructionBudget, singleStep);
 				if ((this.runSignals & RunSignal.ThreadSwitch) === 0) return result;
 				this.runSignals &= ~(RunSignal.ThreadSwitch | RunSignal.Yield);
 				instructionBudget = this.instructionBudgetRemaining;

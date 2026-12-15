@@ -41,7 +41,7 @@ private:
 	CpuSliceResult runSlice(
 		Runtime& runtime,
 		FrameState& frameState,
-		int maximumCpuCycles
+		bool singleStep
 	);
 };
 

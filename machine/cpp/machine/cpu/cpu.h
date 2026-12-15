@@ -204,7 +204,7 @@ public:
 	// the VM at a FRAME_C link (vm_arm.dasc ->vm_return). Halted: the thread has
 	// no frame, or the CPU halted. Returned: a completion frame returned to a
 	// live caller.
-	RunResult run(int instructionBudget);
+	RunResult run(int instructionBudget, bool singleStep = false);
 	void collectHeap(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
 	size_t stepHeap(Value root0, Value root1, Value root2, u32 growingThread = 0u);
 	bool collecting() const { return m_heap.active(); }

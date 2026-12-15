@@ -93,7 +93,7 @@ export class CpuExecutionState {
 		const cpu = this.runtime.machine.cpu;
 		let running = true;
 		while (running) {
-			switch (this.runSlice(state, MAX_CPU_SLICE_CYCLES)) {
+			switch (this.runSlice(state, false)) {
 				case CpuSliceResult.Advanced:
 					continue;
 				case CpuSliceResult.InstructionYielded:
@@ -127,7 +127,7 @@ export class CpuExecutionState {
 	}
 
 	public runInstruction(state: FrameState): InstructionStepResult {
-		const result = this.runSlice(state, 1);
+		const result = this.runSlice(state, true);
 		switch (result) {
 			case CpuSliceResult.Advanced:
 				return InstructionStepResult.Advanced;
@@ -143,7 +143,8 @@ export class CpuExecutionState {
 		}
 	}
 
-	private runSlice(state: FrameState, maximumCpuCycles: number): CpuSliceResult {
+	private runSlice(state: FrameState, singleStep: boolean): CpuSliceResult {
+		const maximumCpuCycles = singleStep ? 1 : MAX_CPU_SLICE_CYCLES;
 		const runtime = this.runtime;
 		const scheduler = runtime.machine.scheduler;
 		const cpu = runtime.machine.cpu;
@@ -185,7 +186,7 @@ export class CpuExecutionState {
 				}
 			}
 			const resumingStore = cpu.pendingMemory.kind !== PendingMemoryKind.None;
-			const result = scheduler.runCpuSlice(sliceBudget);
+			const result = scheduler.runCpuSlice(sliceBudget, singleStep);
 			const consumed = sliceBudget - cpu.instructionBudgetRemaining;
 			if (consumed > 0) {
 				// Device timers publish this frame's remainder at the VBlank edge.

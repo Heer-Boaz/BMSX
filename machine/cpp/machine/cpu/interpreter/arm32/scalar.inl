@@ -1,14 +1,88 @@
 R"(
 		.macro result cost
+		ins_next1 \cost
 		lsl r10, r10, #3
+		ins_next2
 		strd r0, [r9, r10]
-		ins_next \cost
+		ins_next3
 		.endm
 
-.Larm_MOV:
+		// Chained register words use LuaJIT's unconditional ins_NEXT.
+		// Charge the same tariff, but don't test it until the last word.
+		.macro reg_result cost, chain
+		.if \chain
+		ldrb ip, [r6]
+		lsl r10, r10, #3
+		ldr lr, [r6], #4
+		sub r4, r4, #\cost
+		strd r0, [r9, r10]
+		ins_decode
+		.else
+		result \cost
+		.endif
+		.endm
+		.macro register_ops chain, prefix
+.Larm_\prefix\()MOV:
 		lsl r11, r11, #3
 		ldrd r0, [r9, r11]
-		result cost_MOV
+		reg_result cost_MOV, \chain
+.Larm_\prefix\()LOADK:
+		ldr ip, [r5, #code_k]
+		lsl r11, r11, #3
+		ldrd r0, [ip, r11]
+		reg_result cost_LOADK, \chain
+.Larm_\prefix\()GETGL:
+		ldr ip, [r8, #run_globals]
+		lsl r11, r11, #3
+		ldrd r0, [ip, r11]
+		reg_result cost_GETGL, \chain
+.Larm_\prefix\()GETSGL:
+		ldr ip, [r8, #run_systemGlobals]
+		lsl r11, r11, #3
+		ldrd r0, [ip, r11]
+		reg_result cost_GETSGL, \chain
+.Larm_\prefix\()KSMI:
+		asr r0, lr, #16
+		mov r1, #tag_int
+		reg_result cost_KSMI, \chain
+.Larm_\prefix\()KBOOL:
+		cmp r11, #0
+		mov r0, #0
+		moveq r1, #tag_false
+		movne r1, #tag_true
+		reg_result cost_KBOOL, \chain
+.Larm_\prefix\()LOADNIL:
+		add ip, r9, r10, lsl #3
+		mov r0, #0
+		mov r1, #0
+		cmp r11, #0
+		beq 2f
+1:		subs r11, r11, #1
+		strd r0, [ip], #8
+		bgt 1b
+2:		.if \chain
+		ldrb ip, [r6]
+		ldr lr, [r6], #4
+		sub r4, r4, #cost_LOADNIL
+		ins_decode
+		.else
+		ins_next cost_LOADNIL
+		.endif
+
+.Larm_\prefix\()NOT:
+		add ip, r9, r11, lsl #3
+		ldrb r1, [ip, #4]
+		mov r0, #0
+		cmp r1, #tag_false
+		movls r1, #tag_true
+		movhi r1, #tag_false
+		reg_result cost_NOT, \chain
+
+		.endm
+		register_ops 0
+		register_ops 1, chain_
+		.purgem register_ops
+		.purgem reg_result
 
 .Larm_LEN:
 		lsl r11, r11, #3
@@ -49,12 +123,7 @@ R"(
 		retag MOVFI, tag_float, tag_int
 		.purgem retag
 
-		.macro global get, set, bank
-.Larm_\get:
-		ldr ip, [r8, #\bank]
-		lsl r11, r11, #3
-		ldrd r0, [ip, r11]
-		result cost_\get
+		.macro global set, bank
 .Larm_\set:
 		lsl r10, r10, #3
 		ldrd r0, [r9, r10]
@@ -67,15 +136,10 @@ R"(
 		private_write
 		ins_next cost_\set
 		.endm
-		global GETGL, SETGL, run_globals
-		global GETSGL, SETSGL, run_systemGlobals
+		global SETGL, run_globals
+		global SETSGL, run_systemGlobals
 		.purgem global
 
-.Larm_LOADK:
-		ldr ip, [r5, #code_k]
-		lsl r11, r11, #3
-		ldrd r0, [ip, r11]
-		result cost_LOADK
 .Larm_LOADKR:
 		// A rodata index names the image pool, not this function's K.
 		lsl r11, r11, #3
@@ -95,27 +159,6 @@ R"(
 		lsl r11, r0, #3
 		ldrd r0, [ip, r11]
 		result cost_LOADKR
-.Larm_KSMI:
-		asr r0, lr, #16
-		mov r1, #tag_int
-		result cost_KSMI
-.Larm_KBOOL:
-		cmp r11, #0
-		mov r0, #0
-		moveq r1, #tag_false
-		movne r1, #tag_true
-		result cost_KBOOL
-.Larm_LOADNIL:
-		add ip, r9, r10, lsl #3
-		mov r0, #0
-		mov r1, #0
-		cmp r11, #0
-		beq 2f
-1:		subs r11, r11, #1
-		strd r0, [ip], #8
-		bgt 1b
-2:		ins_next cost_LOADNIL
-
 		// BC_UGET: an open and a closed capture both point to a Value.
 		.macro upvalue
 		ldrd r0, [r9, #-8]
@@ -151,15 +194,6 @@ R"(
 		private_write
 		ins_next cost_SETUP
 		.purgem upvalue
-
-.Larm_NOT:
-		add ip, r9, r11, lsl #3
-		ldrb r1, [ip, #4]
-		mov r0, #0
-		cmp r1, #tag_false
-		movls r1, #tag_true
-		movhi r1, #tag_false
-		result cost_NOT
 
 		// CALL and the corresponding unary opcode enter with the
 		// same operand and destination, but different guest tariffs.

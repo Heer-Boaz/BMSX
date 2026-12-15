@@ -59,6 +59,9 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 #define ARM_OP(name) EQU(cost_##name, BC_CYCLES[static_cast<size_t>(Bc::name)]);
 #include "machine/cpu/interpreter/arm32/handlers.inl"
 #undef ARM_OP
+#define BC(name) EQU(chained_##name, static_cast<int>(registerOp(static_cast<u8>(Bc::name))));
+#include "spec/blua32/bytecode_list.inl"
+#undef BC
 #define BUILTIN(name, cycles) EQU(cost_ff_##name, BC_CYCLES[u8(Bc::CALL)] + cycles);
 #include "spec/blua32/builtin_list.inl"
 #undef BUILTIN
@@ -149,23 +152,39 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	register u32 instruction asm("lr");
 	register i32 node asm("r10");
 	asm volatile(R"(
-		.macro ins_next cost
+		// vm_arm.dasc ins_NEXT1/2/3: separate the two loads from
+		// decode so that the current result can retire in between.
+		.macro ins_next1 cost
 		.ifc \cost,r11
 		subs r4, r4, r11
 		.else
 		subs r4, r4, #\cost
 		.endif
-		ble .Larm_done
-		ldrb ip, [r6]
-		ldr lr, [r6], #4
+		ldrgtb ip, [r6]
+		.endm
+		.macro ins_next2
+		ldrgt lr, [r6], #4
+		.endm
+		.macro ins_decode
 		ldr ip, [r7, ip, lsl #2]
 		ubfx r10, lr, #8, #8
 		lsr r11, lr, #16
 		add pc, r7, ip
 		.endm
+		.macro ins_next3
+		ble .Larm_done
+		ins_decode
+		.endm
+		.macro ins_next cost
+		ins_next1 \cost
+		ins_next2
+		ins_next3
+		.endm
 
 		adr r7, .Larm_row
-		ins_next 0
+		ldrb ip, [r6]
+		ldr lr, [r6], #4
+		ins_decode
 
 		// PC-relative dispatch row, in the same order as the C++ interpreter.
 		.macro slot name
@@ -185,6 +204,21 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 #undef BC
 R"(
 		.purgem slot
+
+		// ARM_CHAIN | op. Only the register handlers have chained forms.
+		.macro chain_slot name
+		.if chained_\name
+		.word .Larm_chain_\name - .Larm_row
+		.else
+		.word 0
+		.endif
+		.endm
+)"
+#define BC(name) "chain_slot " #name "\n"
+#include "spec/blua32/bytecode_list.inl"
+#undef BC
+R"(
+		.purgem chain_slot
 
 		.macro rom_bank address, dest
 		cmp \address, #cart_base
@@ -280,6 +314,10 @@ R"(
 		.purgem barrierback
 		.purgem private_write
 		.purgem ins_next
+		.purgem ins_next1
+		.purgem ins_next2
+		.purgem ins_next3
+		.purgem ins_decode
 .Larm_done:
 )" : "+r" (grant), "+r" (prototype), "+r" (pc), "+r" (base), "=r" (instruction), "=r" (node)
 		: "r" (run) : "r0", "r1", "r2", "r3", "r7", "r11", "ip",

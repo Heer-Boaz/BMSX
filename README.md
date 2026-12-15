@@ -15,8 +15,11 @@ adapts the register layout, dispatch and [handlers](machine/cpp/machine/cpu/inte
 [LuaJIT's ARM VM](third_party/luajit/src/vm_arm.dasc), copyright © 2005–2026
 Mike Pall ([MIT license](third_party/luajit/COPYRIGHT)). BMSX uses its own
 instruction tariffs, guest addresses and frame links. Ordinary Lua calls,
-returns, numeric operations and table probes share one assembly loop.
-C++ owns runtime calls, allocation, GC barriers, MMIO and debugging.
+returns, numeric operations, table probes and the backward table barrier
+share one assembly loop. C++ owns allocation, forward marking, watched
+metadata writes, MMIO and debugging. All interpreters can finish a block
+of up to 16 simple register instructions across a device deadline, charging
+every word. A debugger step still issues one instruction.
 This is interpreter code, not a JIT. The SNES Mini Release core uses it
 by default. Other builds use the portable C++ interpreter unless configured
 with `-DBMSX_ARM32_DISPATCH=ON` on ARM32 GCC.

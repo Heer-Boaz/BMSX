@@ -30,6 +30,30 @@ const u8* CPU::instructionSource(const Blua32ExecutionImage& image, u32 pc) cons
 	return image.romFunctions.text + (pc - image.romFunctions.textAddress);
 }
 
+#ifdef BMSX_ARM32_DISPATCH
+// Like LuaJIT ISNEXT, specialize the dispatch byte, not the guest word.
+// The second ARM row omits the poll when a verified register word follows.
+// Only the private copy of ROM words is patched. Observer changes reset it.
+static constexpr u8 ARM_CHAIN = 0x80;
+static_assert(DISPATCH_OP_COUNT == ARM_CHAIN);
+#endif
+
+// Consecutive non-faulting register operations form a block, bounded by
+// 16-word lines in the function. No bus access, control transfer, possible
+// metamethod or heap mutation may move across a device deadline.
+static constexpr u32 REGISTER_BLOCK_WORDS = 16;
+static constexpr bool registerOp(u8 op) {
+#ifdef BMSX_ARM32_DISPATCH
+	op &= ~ARM_CHAIN;
+#endif
+	switch (static_cast<Bc>(op)) {
+	case Bc::MOV: case Bc::LOADK: case Bc::KSMI: case Bc::KBOOL:
+	case Bc::LOADNIL: case Bc::GETGL: case Bc::GETSGL: case Bc::NOT:
+		return true;
+	default: return false;
+	}
+}
+
 // Prepare one word for dispatch: verify the guest word against its function,
 // then select its dispatch op. Fails when the word's source is no longer
 // backed: unpublished ROM or RAM beyond the bus end.
@@ -47,6 +71,12 @@ bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index
 	code.words[index] = observed.contains(pc)
 		? withDispatchOp(word, dispatchByte(instructionOp(word) < BC_COUNT ? DispatchOp::Observe : DispatchOp::ObserveFault))
 		: word;
+#ifdef BMSX_ARM32_DISPATCH
+	if ((pc < RAM_BASE || pc >= CART_ROM_BASE) && (index % REGISTER_BLOCK_WORDS != 0)
+		&& registerOp(instructionOp(code.words[index])) && registerOp(instructionOp(code.words[index - 1]))) {
+		code.words[index - 1] |= ARM_CHAIN;
+	}
+#endif
 	return true;
 }
 
@@ -183,13 +213,9 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 //
 // This loop is shaped after LuaJIT's ARM interpreter (third_party/luajit/src/
 // vm_arm.dasc: fixed registers PC/BASE/KBASE/DISPATCH, macro ins_NEXT1..3) and
-// its mode switching (lj_dispatch.c: lj_dispatch_update, ->vm_inshook). Every
-// rule below was measured on a Cortex-A7 (QEMU instruction counts, Thumb-2
-// Release build, interpreter only) and each one removed a measurable share of
-// the host instructions spent per guest instruction. The guest-visible
-// semantics (issue tariffs, lastPc, frame PC/Top, faults, observers, grant
-// exits) are unchanged by all of them; tests/cpp/cpu_exact_grant_test.cpp
-// sweeps every grant size and checks the published frontier exactly.
+// its mode switching (lj_dispatch.c: lj_dispatch_update, ->vm_inshook).
+// A deadline ends a slice at a register block boundary. Charge every
+// instruction, including the tail, and publish its actual successor.
 //
 // The hot path of an ordinary handler is:
 //     label:  budget -= <constant tariff>          (DISPATCH_CHARGE)
@@ -557,10 +583,7 @@ dispatch_word: __attribute__((unused));
 				word = window.dispatch(budget, ip, probedSlot);
 				// Only ROM-to-ROM and RAM-to-ROM transfers are admitted.
 				if (incoming != code) image = executionImageForDomain(romFunctionDomain(code->entry.codeAddress));
-				if (budget <= 0) {
-					PUBLISH_SCALAR_FRONTIER();
-					goto dispatch_continue;
-				}
+				if (budget <= 0) goto dispatch_block_end;
 				op = instructionOp(word);
 			} else
 #endif
@@ -568,6 +591,9 @@ dispatch_word: __attribute__((unused));
 				word = *ip++;
 				op = instructionOp(word);
 				if constexpr (Instrumented) {
+#ifdef BMSX_ARM32_DISPATCH
+					op &= ~ARM_CHAIN;
+#endif
 					m_currentInstructionPc = lastPc = CURRENT_PC;
 					frame->setPc(PC_OF(ip));
 				}
@@ -622,7 +648,7 @@ dispatch_word: __attribute__((unused));
 #define DISPATCH_NEXT() do { \
 	if constexpr (!Instrumented) { \
 		if (DISPATCH_CONTINUES()) goto dispatch_word; \
-		PUBLISH_SCALAR_FRONTIER(); \
+		goto dispatch_block_end; \
 	} \
 	goto dispatch_continue; \
 } while (0)
@@ -696,6 +722,21 @@ dispatch_exit: __attribute__((unused));
 			goto dispatch_continue;
 #endif
 
+
+dispatch_block_end: __attribute__((unused));
+			// A Refresh is a cache miss, not a timing boundary. Inspect it
+			// before deciding whether the next word belongs to this block.
+			if constexpr (!Instrumented) {
+				if (!SCALAR_EXIT_REQUESTED && ip != window.runStart && registerOp(instructionOp(ip[-1]))) {
+					const u32 index = static_cast<u32>(ip - code->words.get());
+					if (index % REGISTER_BLOCK_WORDS != 0) {
+						if (instructionOp(*ip) == dispatchByte(DispatchOp::Refresh)) refreshWord(*image, *code, index);
+						if (registerOp(instructionOp(*ip))) goto dispatch_word;
+					}
+				}
+				PUBLISH_SCALAR_FRONTIER();
+			}
+			goto dispatch_continue;
 
 dispatch_enter_window: __attribute__((unused));
 			// Continue in another window of this thread (CPU::enterLuaCall,

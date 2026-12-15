@@ -1102,52 +1102,55 @@ test('frame scheduler discards host time spent waiting for GPU backend execution
 	assert.notEqual(runtime.frameLoop.currentFrameState, null);
 });
 
-test('an atomic CPU instruction completes across the GPUREAD deadline before service', () => {
-	const machine = makeMachine();
-	const cpu = machine.cpu;
-	const instructionCount = 64;
-	const code = new Uint8Array((instructionCount + 1) * INSTRUCTION_BYTES);
-	for (let instruction = 0; instruction < instructionCount; instruction += 1) {
-		writeAD(code, instruction, Bc.LOADNIL, 0, 0);
+test('a register block retires across GPUREAD but single-step stops at the first word', () => {
+	for (const step of [false, true]) {
+		const machine = makeMachine();
+		const cpu = machine.cpu;
+		const instructionCount = 64;
+		const code = new Uint8Array((instructionCount + 1) * INSTRUCTION_BYTES);
+		for (let instruction = 0; instruction < instructionCount; instruction += 1) {
+			writeAD(code, instruction, Bc.LOADNIL, 0, 0);
+		}
+		writeAD(code, instructionCount, Bc.RET, 0, 0);
+		const image = linkRawTestSystemBlua32({
+			text: code,
+			functions: [{ firstWord: 0, wordCount: instructionCount + 1 }],
+			functionIds: ['gpu_read_deadline'],
+		}, RAM_CODE_FIXTURE_BYTES);
+		machine.memory.installSystemRom(image.romBytes);
+		cpu.reset();
+		// A one-cycle state command puts the readback fence inside the first instruction.
+		machine.gxGpu.writeGp0(0xe1000000);
+		machine.gxGpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24);
+		machine.gxGpu.writeGp0(0);
+		machine.gxGpu.writeGp0((1 << 16) | 1);
+		const runtime = {
+			machine,
+			vblank: {
+				tickCompleted: false,
+				handleGpuRuntimeEdge: () => {},
+			},
+			applyPublishedGxGpuPcrtcTiming: () => {},
+		} as unknown as Runtime;
+		runDueRuntimeTimers(runtime);
+		const readbackDeadline = machine.scheduler.nextDeadline();
+		const state = makeFrameState();
+		state.cycleBudgetRemaining = 100;
+		state.cycleBudgetGranted = 100;
+
+		const executor = new CpuExecutionState(runtime);
+		if (step) executor.runInstruction(state);
+		else executor.runWithBudget(state);
+
+		assert.equal(machine.gxGpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_PENDING);
+		assert.equal(readbackDeadline, 1);
+		const retired = step ? 1 : 16;
+		const elapsed = retired * BASE_CYCLES[OpCode.LOADNIL];
+		assert.equal(machine.scheduler.nowCycles, elapsed);
+		assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress + retired * INSTRUCTION_BYTES);
+		assert.equal(cpu.getFrameDepth(), 1);
+		assert.equal(state.cycleBudgetRemaining, 100 - elapsed);
 	}
-	writeAD(code, instructionCount, Bc.RET, 0, 0);
-	const image = linkRawTestSystemBlua32({
-		text: code,
-		functions: [{ firstWord: 0, wordCount: instructionCount + 1 }],
-		functionIds: ['gpu_read_deadline'],
-	}, RAM_CODE_FIXTURE_BYTES);
-	machine.memory.installSystemRom(image.romBytes);
-	cpu.reset();
-	// A one-cycle state command puts the readback fence inside the first instruction.
-	machine.gxGpu.writeGp0(0xe1000000);
-	machine.gxGpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24);
-	machine.gxGpu.writeGp0(0);
-	machine.gxGpu.writeGp0((1 << 16) | 1);
-	const runtime = {
-		machine,
-		vblank: {
-			tickCompleted: false,
-			handleGpuRuntimeEdge: () => {},
-		},
-		applyPublishedGxGpuPcrtcTiming: () => {},
-	} as unknown as Runtime;
-	runDueRuntimeTimers(runtime);
-	const readbackDeadline = machine.scheduler.nextDeadline();
-	const state = makeFrameState();
-	state.cycleBudgetRemaining = 100;
-	state.cycleBudgetGranted = 100;
-
-	new CpuExecutionState(runtime).runWithBudget(state);
-
-	assert.equal(machine.gxGpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_PENDING);
-	assert.equal(readbackDeadline, 1);
-	// The instruction starts before the deadline and commits as a whole. The
-	// device event is currently serviced at the following instruction boundary,
-	// rather than cycle-exactly at the deadline.
-	assert.equal(machine.scheduler.nowCycles, BASE_CYCLES[OpCode.LOADNIL]);
-	assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
-	assert.equal(cpu.getFrameDepth(), 1);
-	assert.equal(state.cycleBudgetRemaining > 0, true);
 });
 
 test('IRQ state restore preserves asserted line and cart-visible flags', () => {

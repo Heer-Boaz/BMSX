@@ -133,7 +133,7 @@ function admitGrant(cpu: CPU): RunResult | null {
 	return null;
 }
 
-export function runLoop(cpu: CPU, instructionBudget: number): RunResult {
+export function runLoop(cpu: CPU, instructionBudget: number, singleStep: boolean): RunResult {
 	cpu.instructionBudgetRemaining = instructionBudget;
 	const thread = cpu.activeThread;
 	const hook = cpu.executionHook;
@@ -165,7 +165,7 @@ export function runLoop(cpu: CPU, instructionBudget: number): RunResult {
 					? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 				continue;
 			}
-			executeCode(cpu, frame, frame.code ?? cpu.codeForFrame(frame), pc, hook !== null,
+			executeCode(cpu, frame, frame.code ?? cpu.codeForFrame(frame), pc, singleStep || hook !== null,
 				cpu.globalBank, cpu.systemGlobalBank, cpu.instructionObserver);
 		} catch (error) {
 			handleRunLoopError(cpu, error);

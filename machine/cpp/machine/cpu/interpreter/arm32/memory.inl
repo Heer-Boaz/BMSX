@@ -58,10 +58,12 @@ R"(
 		.else
 		ldrb r0, [ip, r0]
 		.endif
+		ins_next1 cost_\name
 		mov r1, #\tag
 		lsl r10, r10, #3
+		ins_next2
 		strd r0, [r9, r10]
-		ins_next cost_\name
+		ins_next3
 		.endm
 
 		.macro store name, width, fp=0

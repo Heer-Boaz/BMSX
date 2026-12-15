@@ -106,6 +106,17 @@ function executeBoundary(cpu: CPU, frame: CallFrame, word: number, op: number, a
 	}
 }
 
+// Only non-faulting register words can run together past a deadline.
+const REGISTER_BLOCK_WORDS = 16;
+function registerOp(op: number): boolean {
+	switch (op) {
+	case Bc.MOV: case Bc.LOADK: case Bc.KSMI: case Bc.KBOOL:
+	case Bc.LOADNIL: case Bc.GETGL: case Bc.GETSGL: case Bc.NOT:
+		return true;
+	default: return false;
+	}
+}
+
 // Run prepared words until a grant ends or an operation needs the published
 // CPU state. A debugger step uses the same handlers and issues one guest word.
 export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firstPc: number, singleStep: boolean,
@@ -439,7 +450,13 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 				}
 				break;
 			}
-			if (!keep || cpu.instructionBudgetRemaining <= 0) break;
+			if (!keep) break;
+			if (cpu.instructionBudgetRemaining <= 0) {
+				const next = index + 1;
+				if (!registerOp(op) || next % REGISTER_BLOCK_WORDS === 0) break;
+				if ((words[next] & 0xff) === DispatchOp.Refresh && !refreshWord(cpu, image, code, next)) break;
+				if (!registerOp(words[next] & 0xff)) break;
+			}
 		}
 	} catch (error) {
 		if (pending) publishScalarFrontier(cpu, frame, pc, nextPc);

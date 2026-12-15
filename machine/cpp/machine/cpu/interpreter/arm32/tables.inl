@@ -125,8 +125,10 @@ R"(
 		ldrd r0, [r9, r11]
 		strd r0, [r10, #8]
 		.endif
+		ins_next1 cost_\name
+		ins_next2
 		strd r2, [r10]
-		ins_next cost_\name
+		ins_next3
 		.endm
 		read_slot GETFIELD, 1
 		read_slot SELF, 1, 1
