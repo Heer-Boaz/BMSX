@@ -25,16 +25,28 @@
 |  result cost
 |.endif
 |.endmacro
+|// BC_MOV / BC_KNUM. Start fetching before the value load.
+|.macro reg_load, name, src, chain, bias
+|=>bias+BC_..name:
+|  lsl RC, RC, #3
+|.if chain
+|   ldrb OP, [PC]
+|  ldrd CARG12, [src, RC]
+|   ldr INS, [PC], #4
+|  sub BUDGET, BUDGET, #cost_..name
+|  strd CARG12, [BASE, RA]
+|   ins_decode
+|.else
+|   ins_next1 cost_..name
+|  ldrd CARG12, [src, RC]
+|   ins_next2
+|  strd CARG12, [BASE, RA]
+|   ins_next3
+|.endif
+|.endmacro
 |.macro register_ops, chain, bias
-|=>bias+BC_MOV:
-|  lsl RC, RC, #3
-|  ldrd CARG1, [BASE, RC]
-|  reg_result cost_MOV, chain
-|=>bias+BC_LOADK:
-|  ldr RB, [PROTO, #code_k]
-|  lsl RC, RC, #3
-|  ldrd CARG1, [RB, RC]
-|  reg_result cost_LOADK, chain
+|  reg_load MOV, BASE, chain, bias
+|  reg_load LOADK, KBASE, chain, bias
 |=>bias+BC_GETGL:
 |  ldr RB, [DISPATCH, #run_globals]
 |  lsl RC, RC, #3
@@ -173,7 +185,8 @@
 |  cmp CARG2, #tag_int
 |  bne ->done
 |// A RAM function inherits its image, not its PC's bank.
-|  ldr CARG4, [PROTO, #code_pc]
+|  ldr CARG4, [DISPATCH, #run_code]
+|  ldr CARG4, [CARG4, #code_pc]
 |  sub CARG3, CARG4, #ram_base
 |  cmp CARG3, #(cart_base - ram_base)
 |  blo ->done
@@ -316,21 +329,18 @@
 |  rounding ROUND
 |
 |// ins_arithpre: two complete Values in CARG1:CARG2 and CARG3:CARG4.
-|.macro operands, form
-|.if "form" ~= "VV"
-|  ldr RB, [PROTO, #code_k]
-|.endif
-|  decode_RB8 RC, INS
+|.macro ins_arithpre, form
+|  decode_RB8 RB, INS
+|   decode_RC8 RC, INS
 |.if "form" == "KV"
-|  ldrd CARG1, [RB, RC]
+|  ldrd CARG12, [KBASE, RB]
 |.else
-|  ldrd CARG1, [BASE, RC]
+|  ldrd CARG12, [BASE, RB]
 |.endif
-|  decode_RC8 RC, INS
 |.if "form" == "VK"
-|  ldrd CARG3, [RB, RC]
+|   ldrd CARG34, [KBASE, RC]
 |.else
-|  ldrd CARG3, [BASE, RC]
+|   ldrd CARG34, [BASE, RC]
 |.endif
 |.endmacro
 |
@@ -438,7 +448,7 @@
 |
 |.macro binary_form, name, form, body, arg, arg2
 |=>BC_..name..form:
-|  operands form
+|  ins_arithpre form
 |  body arg, arg2
 |  result cost_..name..form
 |9:
@@ -471,18 +481,15 @@
 |// not their numeric conversions. The fifth argument is the issuing
 |// word: BLua32 names the destination and the arithmetic event in it.
 |.macro meta_operands, form, left, right
-|.if "form" ~= "VV"
-|  ldr CARG1, [PROTO, #code_k]
-|.endif
 |  decode_RB8 RC, INS
 |.if "form" == "KV"
-|  add left, CARG1, RC
+|  add left, KBASE, RC
 |.else
 |  add left, BASE, RC
 |.endif
 |  decode_RC8 RC, INS
 |.if "form" == "VK"
-|  add right, CARG1, RC
+|  add right, KBASE, RC
 |.else
 |  add right, BASE, RC
 |.endif

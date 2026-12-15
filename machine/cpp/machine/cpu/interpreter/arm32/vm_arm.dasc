@@ -39,7 +39,7 @@
 |
 |// The following must be C callee-save.
 |.define MASKR8,	r4	// 255*8 constant for fast bytecode decoding.
-|.define PROTO, r5   // PreparedCode owns KBASE and bytecode.
+|.define KBASE,		r5	// Constants of current Lua function.
 |.define PC,		r6	// Next PC.
 |.define DISPATCH,	r7	// Opcode dispatch table.
 |.define BUDGET, r8  // Guest cycles until the next boundary.
@@ -109,7 +109,6 @@
 |// The allocator sees the saved frame through CPU::m_armWindow.
 |.macro save_vm
 |  str BASE, [DISPATCH, #run_base]
-|  str PROTO, [DISPATCH, #run_code]
 |  str PC, [DISPATCH, #run_next]
 |  str BUDGET, [DISPATCH, #run_remaining]
 |.endmacro
@@ -299,8 +298,10 @@ static void build_backend(dasm_State **Dst)
 |  mov BUDGET, CARG2
 |  mov PC, CARG3
 |  movw MASKR8, #(255*8)
+|->vm_enter:
+|  ldr CARG1, [DISPATCH, #run_code]
 |  ldr BASE, [DISPATCH, #run_base]
-|  ldr PROTO, [DISPATCH, #run_code]
+|  ldr KBASE, [CARG1, #code_k]
 |->vm_fetch:
 |  ldrb OP, [PC]
 |   ldr INS, [PC], #4
@@ -326,15 +327,13 @@ static void build_backend(dasm_State **Dst)
 |// A consumed SAVE_PC either installed the next Lua frame or needs
 |// runtime admission. An ordinary grant enters vm_fetch directly.
 |->vm_resume:
-|  ldr PROTO, [DISPATCH, #run_code]
 |  ldr BUDGET, [DISPATCH, #run_remaining]
 |  cmp BUDGET, #0
 |  ble ->vm_leave
 |  ldr PC, [DISPATCH, #run_runStart]
 |  cmp PC, #0
 |  beq ->vm_leave
-|  ldr BASE, [DISPATCH, #run_base]
-|  b ->vm_fetch
+|  b ->vm_enter
 |
 |->done:
 |  save_vm

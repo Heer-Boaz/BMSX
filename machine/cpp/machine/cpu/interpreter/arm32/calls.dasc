@@ -7,8 +7,7 @@
 |  mov CARG2, CARG3
 |  b >1
 |=>BC_CLOSURE:
-|  ldr RB, [PROTO, #code_k]
-|  ldr CARG2, [RB, RC, lsl #3]
+|  ldr CARG2, [KBASE, RC, lsl #3]
 |1:
 |  ldr CARG1, [DISPATCH, #run_cpu]
 |  sub CARG3, DISPATCH, #(0 - run_regs)
@@ -204,7 +203,8 @@
 |  subne BUDGET, BUDGET, #cost_CALL
 |->link_frame:
 |// The link stores A in bits 10..17. RA already holds A << 3.
-|  ldr RB, [PROTO, #code_words]
+|  ldr RB, [DISPATCH, #run_code]
+|  ldr RB, [RB, #code_words]
 |  ldr CARG1, [RC, #4]
 |  sub CARG2, PC, RB
 |  orr CARG1, CARG1, RA, lsl #7
@@ -258,7 +258,8 @@
 |// An open producer sets MULTRES even when it copies no values.
 |=>BC_VARARG:
 |  ldr CARG1, [BASE, #-4]
-|  ldr CARG2, [PROTO, #code_params]
+|  ldr CARG2, [DISPATCH, #run_code]
+|  ldr CARG2, [CARG2, #code_params]
 |  and RB, CARG1, #frame_type
 |  cmp RB, #frame_varg
 |  lsreq CARG1, CARG1, #10
@@ -428,7 +429,7 @@
 |  save_vm
 |  str CARG1, [sp, #4]
 |  str CARG4, [sp, #8]
-|  mov PROTO, CARG3
+|  mov KBASE, CARG3              // RET no longer needs the callee constants.
 |  mov CARG4, RC
 |  sub RC, BASE, RC
 |  mov BASE, lr
@@ -439,8 +440,7 @@
 |  mov CARG2, CRET1
 |  mov RB, BASE
 |  ldr BASE, [DISPATCH, #run_base]
-|  mov CARG3, PROTO
-|  ldr PROTO, [DISPATCH, #run_code]
+|  mov CARG3, KBASE
 |  ldr INS, [PC, #-4]
 |  cmp CARG2, #0
 |  beq ->done
@@ -545,10 +545,12 @@
 |  str RC, [DISPATCH, #run_capacity]
 |  sub PC, PC, #4
 |  str PC, [DISPATCH, #run_runSource]
-|  str PROTO, [DISPATCH, #run_sourceCode]
+|  ldr CARG1, [DISPATCH, #run_code]
+|  str CARG3, [DISPATCH, #run_code]
+|  str CARG1, [DISPATCH, #run_sourceCode]
 |  str RB, [DISPATCH, #run_runStart]
 |  mov PC, RB
-|  mov PROTO, CARG3
+|  ldr KBASE, [CARG3, #code_k]
 |  sub BUDGET, BUDGET, #cost_RET
 |  b ->BC_CAT_Z
 |

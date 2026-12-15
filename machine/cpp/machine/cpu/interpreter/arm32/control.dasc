@@ -8,12 +8,15 @@
 |  cmp RB, #refresh
 |.if call
 |  beq ->call_exit
-|  mov PROTO, CARG3
+|  str CARG3, [DISPATCH, #run_code]
 |.else
 |  beq ->branch_exit
 |.endif
 |  ldr INS, [CARG1]
 |  add PC, CARG1, #4
+|.if call
+|  ldr KBASE, [CARG3, #code_k]
+|.endif
 |  ins_decode
 |.endmacro
 |
@@ -46,7 +49,7 @@
 |.endmacro
 |.macro compare_form, name, form, condition, fpcondition, equality
 |=>BC_..name..form:
-|  operands form
+|  ins_arithpre form
 |.if equality
 |// Floats require numeric equality, distinct tables can call __eq.
 |  cmp CARG2, #tag_float
@@ -125,12 +128,13 @@
 |
 |.code_sub
 |->call_exit:
-|  str PROTO, [DISPATCH, #run_sourceCode]
-|  mov PROTO, CARG3
+|  ldr CARG2, [DISPATCH, #run_code]
+|  str CARG3, [DISPATCH, #run_code]
 |  b >1
 |->branch_exit:
-|  str PROTO, [DISPATCH, #run_sourceCode]
+|  ldr CARG2, [DISPATCH, #run_code]
 |1:
+|  str CARG2, [DISPATCH, #run_sourceCode]
 |  sub PC, PC, #4
 |  str PC, [DISPATCH, #run_runSource]
 |  str CARG1, [DISPATCH, #run_runStart]
