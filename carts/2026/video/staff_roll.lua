@@ -8,25 +8,12 @@ local list<const> = require('cartlib/gx/command_list')
 local projection<const> = require('content/credits').projection
 local images<const> = require('video/illustrations')
 
--- GP0 rounds UV to nearest. Extend to texel centres outside the
--- viewport, but keep the exact shared boundary between atlas tiles.
-local span<const> = function(origin,step,size,screen)
-	local limit<const> = size*256
-	local u<const> = math.max(0,(origin-128)//256)
-	local end_u<const> = math.min(size-1,(origin+screen*step+127)//256)
-	local left<const> = origin<128 and (step-1-origin)//step
-		or (u*256+128-origin+step//2)//step
-	local right<const> = origin+screen*step>limit-128 and (limit+step-1-origin)//step
-		or (end_u*256+128-origin+step//2)//step
-	return left,right,u,end_u
-end
-
 local zoom_tile<const> = function(batch,address,x,y,step,tint)
 	local tile<const>: *gx_image = address
 	local w<const>,h<const> = tile.size&65535,tile.size>>16
 	if x>=w*256 or x+319*step<0 or y>=h*256 or y+223*step<0 then return end
-	local l<const>,r<const>,u0<const>,u1<const> = span(x,step,w,320)
-	local t<const>,b<const>,v0<const>,v1<const> = span(y,step,h,224)
+	local l<const>,r<const>,u0<const>,u1<const> = gp0.texture_axis(x,step,w,320)
+	local t<const>,b<const>,v0<const>,v1<const> = gp0.texture_axis(y,step,h,224)
 	if batch.word_count+10>batch.word_capacity then list.submit(batch) end
 	image.draw_quad(address,batch,u0,v0,u1,v0,u0,v1,u1,v1,l,t,r,t,l,b,r,b,tint,0)
 end
@@ -41,7 +28,7 @@ local entrance<const> = function(batch,cursor,top,ox,oy,step,tint)
 		local origin<const> = (332-319*parity)*(256-step)-ox*256
 		local limit<const> = w*256
 		if origin<limit and origin+319*step>=0 then
-			local left<const>,right<const>,u<const>,end_u<const> = span(origin,step,w,320)
+			local left<const>,right<const>,u<const>,end_u<const> = gp0.texture_axis(origin,step,w,320)
 			if batch.word_count+1+9*((h+1)//2)>batch.word_capacity then list.submit(batch) end
 			for v=(parity-oy)&1,h-1,2 do
 				local y<const> = top+oy+v

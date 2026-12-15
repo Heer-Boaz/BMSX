@@ -59,6 +59,21 @@ local drawing_offset_word<const> = function(x, y)
 	return drawing_offset | (x & 0x000007ff) | ((y & 0x000007ff) << 11)
 end
 
+-- Origin and step are in 1/256 texel units. GP0 rounds UV to nearest.
+-- Extend to texel centres outside the viewport, but keep the exact
+-- shared boundary between atlas tiles.
+local texture_axis<const> = function(origin, step, size, screen)
+	local limit<const> = size*256
+	local stop<const> = origin+screen*step
+	local u<const> = math.max(0,(origin-128)//256)
+	local end_u<const> = math.min(size-1,(stop+127)//256)
+	local left<const> = origin<128 and (step-1-origin)//step
+		or (u*256+128-origin+step//2)//step
+	local right<const> = stop>limit-128 and (limit+step-1-origin)//step
+		or (end_u*256+128-origin+step//2)//step
+	return left,right,u,end_u
+end
+
 local uv<const> = function(u, v)
 	return (u & 0x000000ff) | ((v & 0x000000ff) << 8)
 end
@@ -149,6 +164,7 @@ return {
 	pair16 = pair16,
 	projected_xy = projected_xy,
 	drawing_offset_word = drawing_offset_word,
+	texture_axis = texture_axis,
 	uv = uv,
 	polygon_mode = polygon_mode,
 	uv_texpage = uv_texpage,
