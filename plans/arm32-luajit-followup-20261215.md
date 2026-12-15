@@ -1,0 +1,166 @@
+# ARM follow-up: fixed calls, captures, fast functions and allocation
+
+Compared `165ec6440` with [the first measurement](arm32-luajit-measurement-20261215.md)
+(`fb7f41c07`). Both run the interpreter. No guest opcode, frame, cycle
+tariff or save-state format changed. In particular **snapshots are not a
+reason to charge CALL or RET**. The emulator serializes at a boundary;
+the running VM has an active PC in r6 and one return link per call.
+How efficiently we resolve the link is a separate implementation question.
+
+## What changed
+
+- [Fixed windows](../machine/cpp/machine/cpu/interpreter/arm32/calls.dasc),
+  `47e33d7e8`: the private dispatch word selects the equivalent of BC_RET1.
+  When the caller's immutable CALL has one receiver and fixed arguments
+  within the window, the result replaces the plain link at BASE-8, like
+  [LuaJIT BC_RET1](../third_party/luajit/src/vm_arm.dasc#L4370).
+  No extra stack, return cache or new guest frame type. The ROM directory
+  provides a biased base for each bank. Writable code still uses the live
+  call site; a vararg upper link, a protected call and a continuation are
+  **not** ordinary links. An early test failure showed that instrumented
+  Refresh also needs to select the original opcode. Both ways into the
+  portable dispatch now do so at the same point.
+- [Bound captures](../machine/cpp/machine/cpu/interpreter/arm32/scalar.dasc),
+  `e9cf21839`: prepare the index against the owning ROM prototype once.
+  A captured value follows closure → cell → value with no count reload.
+  A direct program/exception entry can have no closure. RAM bindings still
+  use their own count. Open and closed cells still use the same reference.
+- [Fast functions](../machine/cpp/machine/cpu/interpreter/arm32/fast_functions.dasc),
+  `9ee99f1f2`: take the one-argument paths from
+  [ff_string_byte](../third_party/luajit/src/vm_arm.dasc#L1745)
+  and [ff_assert](../third_party/luajit/src/vm_arm.dasc#L994).
+  An empty string produces **zero** results. Keep the existing ARM path
+  for ranges, and preserve result adjustment and protected calls.
+- [Table storage](../machine/cpp/machine/cpu/values/table.cpp) in
+  [both runtimes](../machine/ts/machine/cpu/values/table.ts),
+  `165ec6440`: extend [LuaJIT newtab](../third_party/luajit/src/lj_tab.c#L84)
+  colocation. LuaJIT colocates only arrays. BMSX now also uses that same
+  128-byte allowance for a small hash **when there is no array**. The
+  address already tells whether storage follows the header. No flag,
+  extra pool or lookup step. Growth retires inline nodes after reinsertion.
+  Sweep frees the owned chunks and deducts the table's charge once. No new
+  collector algorithm or change to logical heap charges.
+
+## Matched workloads
+
+Same comparison harness, pin, QEMU CPU, O3, warm-ups, marker checks and
+Mini protocol as before. On all twelve workloads the Lua sources, checksums
+and measured BMSX guest cycles match the previous run. The first ten ROMs
+are byte-identical; the last two differ in the temporary source path and
+associated lengths/offsets. LuaJIT compilation disabled and verified.
+QEMU calibration 38 instructions, 7 reads, 5 writes. Median of five
+independent counts except tail and byte (one each). Mini values are medians
+of 36 batch means, µs per invocation, not frame timings.
+
+| Workload | ARM instructions, BMSX | ARM instructions, LJ | Mini before | Mini after | Mini LJ |
+|---|---:|---:|---:|---:|---:|
+| Empty | 1,245 | 1,133 | 1.45 | 1.41 | 0.24 |
+| Scalar loop | 49,951 | 44,207 | 58.6 | 58.7 | 53.0 |
+| Field loop | 294,818 | 226,575 | 416.1 | 400.9 | 290.1 |
+| Actor inline | 4,103,638 | 3,503,123 | 5,208 | 5,179 | 4,182 |
+| Actor calls | 4,103,638 | 4,370,899 | 5,226 | 5,198 | 5,390 |
+| Record construction, isolated count | 570,490 | 881,390 | 1,279 | 1,166 | 717 |
+| Open capture | 130,862 | 76,960 | 186.2 | 155.3 | 100.8 |
+| Inline increment | 181,567 | 148,670 | 200.3 | 200.3 | 174.9 |
+| Fixed call | 783,679 | 476,350 | 1,077 | 882.5 | 630.2 |
+| Vararg call | 1,004,863 | 603,326 | 1,094 | 1,057 | 763.7 |
+| Tail recursion | 677,228 | 459,974 | 706.5 | 682.9 | 606.2 |
+| string.byte | 492,875 | 406,741 | 765.3 | 593.4 | 496.8 |
+
+The two BMSX actor loops are still inlined. The change to call cost cannot
+be inferred from that pair. Subtract the inline increment from the matched
+call fixture and divide by 4,096 instead:
+
+| Per iteration incl. moves | Before | After | LJ |
+|---|---:|---:|---:|
+| Fixed, QEMU instruction visits | 180 | 147 | 80 |
+| Fixed, physical ns | 214.0 | 166.6 | 111.1 |
+| Vararg, QEMU instruction visits | 206 | 201 | 111 |
+| Vararg, physical ns | 218.2 | 209.2 | 143.8 |
+
+### Where the instructions went
+
+- **Fixed:** the 33 eliminated visits are 8 at entry and 25 on return.
+  The remaining 67 over LuaJIT are 5 for moves (32 vs 27), 34 for entry
+  (63 vs 29) and 28 for return (52 vs 24). The 63 are 17 in fixed CALL,
+  15 in call_entry, 6 in linking, 6 in ins_callt, 5 in enter and 14 in
+  transfer. Of the 52, 5 select the plain frame, 22 recover caller and PC,
+  3 select CALL1, 8 move the result and transfer control, 14 dispatch.
+  **Not** a lower bound: the relative link still requires loading the
+  caller's closure, locating its prototype and rebuilding its PC. The
+  vararg return still rejoins general placement.
+- Both fixed loops execute **three** MOVs, not extra compiler moves.
+  The +5 are three grant debits and two branches. No display, cartlib,
+  VRAM or snapshot code is running. Unlike LuaJIT's BC_CALL, which
+  stores r6 into the link and loads r6 from the function, BMSX packs
+  the relative PC and A. On return LuaJIT can read PC-4 right away.
+  BMSX has to resolve the caller first. Even a direct PC does not by
+  itself restore KBASE. The BMSX entry also retests CALL vs ITERN for
+  charging, loads capacity twice and tests the vararg layout twice.
+  These are implementation choices. QEMU counts predicate-failed ARM
+  instructions too: do not convert the 67 extra visits into time per
+  component. The physical difference is 55.4 ns for the entire path.
+- **Tail calls:** transfer and entry 90 → 84 vs 49. The biased ROM
+  directory and fixed parameter admission each remove three visits;
+  the argument move itself is unchanged.
+- **Captures:** GETUP 27 → 22 vs 13 and SETUP 36 → 31 vs 20. The field
+  loop saves five visits on each of 4,098 GETUPs; that is not a faster
+  hash probe. The binding tag and translation of RAM addresses remain.
+- **string.byte:** call dispatch 29 → 13 vs 15, body 58 → 20 vs 13.
+  Six visits shifted from the body to the shared single-result path:
+  adjustment now 22 vs 16. Total per invocation of those parts 103 → 55
+  vs 44. The body still resolves the string's physical bank.
+- **Construction:** do not conclude from an isolated invocation that BMSX
+  beats LuaJIT. In five windows of 24 consecutive calls after 16 warm-ups,
+  BMSX went from 752,649 to 687,722 visits per call (−8.6%). LuaJIT median
+  561,122, range 541,473–564,704. Still 388 table reservations per call,
+  but 775 → 517 HeapAllocator::allocate entries. The five symbols
+  bmsx_dlmalloc_allocate, bmsx_dlmalloc_free, insert_large_chunk,
+  unlink_large_chunk and dispose_chunk together fell from 194,466 to
+  133,981 visits. TableRecord::reserve itself **rose** from 12,041 to
+  19,923. SweepObjects plus sweepRecord remained about 20.3k. This is
+  less work in allocation and reclamation, not faster tracing. Symbol
+  attribution uses instruction PCs and includes inlined code.
+
+## Pietious, physical SNES Mini
+
+Current Mini GCC 10.2.1 Release/LTO cores versus the original A32 binary,
+**same newly built ROM on all three**, not the previous cart build.
+The intervening cartlib VRAM change affects the ROM. GLES2, fb, audio
+on, rewind off, paced demo with 52 events; 2,580 host frames per run,
+120 excluded. Timed order new ARM / portable / portable / new ARM,
+then one old ARM control after separate captures. Pooled nearest ranks
+in 1 ms buckets. The control has half as many samples; do not infer
+a reliable change in extreme frame times from the maximum.
+
+| retro_run (ms) | old A32 | new A32 | current portable |
+|---|---:|---:|---:|
+| Frames | 2,460 | 4,920 | 4,920 |
+| Run means | 3.744 | 3.784 / 3.748 | 4.132 / 4.174 |
+| Mean | 3.744 | 3.766 | 4.153 |
+| P95 | [4,5) | [4,5) | [5,6) |
+| P99 | [4,5) | [5,6) | [5,6) |
+| P99.9 | [5,6) | [5,6) | [7,8) |
+| Maximum | 7.322 | 7.467 | 10.503 |
+| Frames ≥5 ms | 20 | 99 | 957 |
+| Over budget / missed deadlines / dropped presents | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| ALSA underruns during measurement | 0 | 0 | 0 |
+
+No demonstrated game speedup over the old ARM core: the new mean is
+0.022 ms higher (+0.6%), smaller than the spread of the two new runs.
+Frames ≥5 ms increased from 0.81% to 2.01%; that crosses the P99 bucket
+boundary, not necessarily a 1 ms change. The 9.3% lower mean vs portable compares **backends**, not the
+four changes. Nine PNGs from untimed runs matched byte-for-byte between
+current portable and A32. All timed runs reached room 2. A session-wide
+audio counter also records one underrun per run outside the timed interval.
+Performance governor, 1.2 GHz. The HDMI/I²C checks before and after each
+measurement passed (6–7 ep952_task ticks per five seconds; limit 25).
+
+| Verified device input | SHA-256 |
+|---|---|
+| old A32 | `a057228bb4ffb71c1b377fc7f107f9bd09a7546d6f3c4e1d8c406b27b2b67b66` |
+| new A32 | `00b9cf302ec0505436cae0ac69916206b5d8db5808cd0d103a539e8f86463e46` |
+| portable | `964900e36494d9a883e988aa04eb092191d8e44df7b3b87d44b9f25ca85b5015` |
+| Pietious | `acda52a0e5463ca79f7033b549bfff48ce6efd5b03a9e2178c2448a29474733b` |
+| BIOS | `c232332b692c5bc0597510b879cc68b6e68d42f3926afbf75387f95cd37935ee` |
+| Timed input | `9d0b7ca010e66beb23bfa8fa08552ce496894939c633eefa1bbb223968a0d808` |
