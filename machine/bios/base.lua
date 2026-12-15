@@ -11,7 +11,7 @@ local running<const> = __bmsx_coroutine_running
 local frame_count<const> = __bmsx_frame_count
 local frame_header<const> = __bmsx_frame_header
 local string_from_bytes<const> = __bmsx_string_from_bytes
-local stringify<const> = require('base/tostring')
+local stringify<const> = __bmsx_tostring
 local lines<const> = require('debug/lines')
 
 local system_execution_domain<const> = 0xffffffff
@@ -53,6 +53,8 @@ __ff_ipairs_aux = function(target, index)
 	if value == nil then return nil end
 	return next_index, value
 end
+
+__ff_tostring = require('base/tostring')
 
 -- A thread starting at a builtin needs a return PC even when that
 -- builtin yields. All such threads share this ROM entry.

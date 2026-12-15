@@ -671,7 +671,7 @@
 |// primitives which accept strings and numbers share the same exit.
 |  ffunc CheckString, 1
 |  b ->ff_tostring
-|  ffunc Presentation, 1
+|  ffunc ToString, 1
 |  b ->ff_tostring
 |  ffunc StringReplacement, 1
 |->ff_tostring:

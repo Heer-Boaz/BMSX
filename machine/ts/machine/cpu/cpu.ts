@@ -1629,7 +1629,7 @@ export class CPU implements MappedPageInvalidator {
 				if (valueTag(target) === ValueTag.BuiltinFunction) {
 					const fn = valuePayload(target);
 					if (!protectedBuiltin(fn) && !coroutineTransfer(fn)
-						&& !(fn >= BuiltinFunctionId.Min && fn <= BuiltinFunctionId.IPairsAux)) {
+						&& !(fn >= BuiltinFunctionId.Min && fn <= BuiltinFunctionId.ToString)) {
 						// vm_returnp: adjust the tail, then prepend true.
 						const tail = returnCount > 1 ? returnCount - 1 : returnCount;
 						this.runBuiltinFunction(fn, caller, callBase + 1, tail, count, undefined, base);

@@ -820,7 +820,7 @@ int CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 			if (valueIsBuiltinFunction(target)) {
 				const auto fn = asBuiltinFunctionId(target);
 				if (!protectedBuiltin(fn) && !coroutineTransfer(fn)
-					&& !(fn >= BuiltinFunctionId::Min && fn <= BuiltinFunctionId::IPairsAux)) {
+					&& !(fn >= BuiltinFunctionId::Min && fn <= BuiltinFunctionId::ToString)) {
 					// vm_returnp: leave room for true and prepend it last.
 					// An open receiver stays open; a discard stays a discard.
 					const CallResultPlacement tail{result.base + 1, result.word > 1 ? result.word - 1 : result.word};

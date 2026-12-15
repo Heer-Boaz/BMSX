@@ -58,19 +58,20 @@ export const enum BuiltinFunctionId {
 	Max = 54,
 	Pairs = 55,
 	IPairsAux = 56,
-	StringReverse = 57,
-	StringLower = 58,
-	StringUpper = 59,
-	Fmod = 60,
-	Modf = 61,
-	Sin = 62,
-	Cos = 63,
-	Tan = 64,
-	Asin = 65,
-	Acos = 66,
-	Atan = 67,
-	Exp = 68,
-	Log = 69,
+	ToString = 57,
+	StringReverse = 58,
+	StringLower = 59,
+	StringUpper = 60,
+	Fmod = 61,
+	Modf = 62,
+	Sin = 63,
+	Cos = 64,
+	Tan = 65,
+	Asin = 66,
+	Acos = 67,
+	Atan = 68,
+	Exp = 69,
+	Log = 70,
 }
 
 // A first-class library function and its single-operand instruction have
@@ -92,13 +93,13 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	128, 48, 48, 96, 48, 48, 64, 64,
 	128, 128, 48, 255, 128, 160, 48, 48,
 	48, 48, 75, 48, 52, 48, 48, 52,
-	52, 111, 111, 111, 48, 48, 48, 48,
-	48, 48, 48, 48, 48, 48,
+	52, 64, 111, 111, 111, 48, 48, 48,
+	48, 48, 48, 48, 48, 48, 48,
 ]);
 export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
 
-// System bank: the coroutine entry follows the four FFH_TAILCALL functions.
-export const FF_COROUTINE_ENTRY = 4;
+// System bank: the coroutine entry follows the FFH_TAILCALL functions.
+export const FF_COROUTINE_ENTRY = BuiltinFunctionId.ToString - BuiltinFunctionId.Min + 1;
 
 export interface LuaBootPrimitive {
 	readonly name: string;
@@ -172,6 +173,7 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_asstring', id: BuiltinFunctionId.AsString },
 	{ name: '__bmsx_rawequal', id: BuiltinFunctionId.RawEqual },
 	{ name: '__bmsx_rawlen', id: BuiltinFunctionId.RawLen },
+	{ name: '__bmsx_tostring', id: BuiltinFunctionId.ToString },
 	{ name: '__bmsx_presentation', id: BuiltinFunctionId.Presentation },
 	{ name: '__bmsx_metafield', id: BuiltinFunctionId.Metafield },
 	{ name: '__bmsx_tonumber', id: BuiltinFunctionId.ToNumber },

@@ -197,6 +197,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			out.push(valueString(m_stringPool.intern(text)));
 			break;
 		}
+		case BuiltinFunctionId::ToString:
 		case BuiltinFunctionId::Presentation: {
 			if (args.size() == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const auto v = args[0];
@@ -210,6 +211,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			if (valueIsTable(v)) {
 				const auto meta = TableRecord(m_heap, valuePayload(v)).metatableAddress();
 				if (meta) {
+					if (id == BuiltinFunctionId::ToString) return FFH_TAILCALL;
 					const TableRecord mt(m_heap, meta);
 					const Value method = mt.getStringKey(TO_STRING_KEY);
 					if (!isNil(method)) { out.push(valueNil()); out.push(method); break; }

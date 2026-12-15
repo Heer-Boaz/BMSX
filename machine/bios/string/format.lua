@@ -1,5 +1,5 @@
 module<const>
-local stringify<const> = require('base/tostring')
+local stringify<const> = __bmsx_tostring
 local string<const> = require('string/base')
 local table<const> = require('table')
 local parse<const> = require('number/parse')

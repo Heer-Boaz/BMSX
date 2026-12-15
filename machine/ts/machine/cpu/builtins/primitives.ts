@@ -191,6 +191,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			out.push(valueString(cpu.stringPool.intern(text)));
 			break;
 		}
+		case BuiltinFunctionId.ToString:
 		case BuiltinFunctionId.Presentation: {
 			if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const v = args.registers.get(args.base), tag = valueTag(v);
@@ -204,6 +205,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			if (tag === ValueTag.Table) {
 				const tables = cpu.gc.tables, meta = tables.metatableAddress(valuePayload(v));
 				if (meta) {
+					if (id === BuiltinFunctionId.ToString) return FFH_TAILCALL;
 					const method = tables.getStringKey(meta, TO_STRING_KEY);
 					if (!isNil(method)) { out.push(valueNil()); out.push(method); break; }
 					name = tables.getStringKey(meta, NAME_KEY);
