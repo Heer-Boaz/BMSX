@@ -66,7 +66,7 @@ import { finishOperatorResult } from './interpreter/comparison';
 import { ConcatBuffer } from './interpreter/concat_buffer';
 import { runLoop } from './interpreter/dispatch';
 import { PendingMemoryKind, type PendingMemoryOperation } from './interpreter/memory_operation';
-import { invokeCallableTable } from './interpreter/table_ops';
+import { invokeCallableTable, prepareTableCall } from './interpreter/table_ops';
 import { RunResult } from './run_result';
 import { StringPool, type StringId } from './values/string_pool';
 import { EMPTY_CALL_ARGS, valueInteger, valueTable, valueNil, valueBuiltinFunction, valueString, valueBool, valueThread } from './values/value';
@@ -1587,12 +1587,23 @@ export class CPU implements MappedPageInvalidator {
 			}
 		}
 		const kind = id === BuiltinFunctionId.PCall ? ProtectedCallKind.PCall : ProtectedCallKind.XPCallBody;
-		const target = argumentCount > 0 ? (detached ?? caller.registers).get(argumentBase) : valueNil();
+		let target = argumentCount > 0 ? (detached ?? caller.registers).get(argumentBase) : valueNil();
 		const skip = id === BuiltinFunctionId.PCall ? 1 : 2;
-		const base = argumentBase + skip, count = Math.max(argumentCount - skip, 0);
+		const base = argumentBase + skip;
+		let count = Math.max(argumentCount - skip, 0);
 		// ff_pcall / ff_xpcall. Only a fault without a link needs a catch record here.
 		if (!detached && !(returnCount & CALL_RESULT_IMPLICIT)) {
 			try {
+				if (valueTag(target) === ValueTag.Table) {
+					// ff_xpcall: root the handler below the __call window.
+					const registers = caller.registers;
+					if (id === BuiltinFunctionId.XPCall) {
+						registers.set(base - 2, handler);
+						registers.set(base - 1, target);
+					}
+					count = prepareTableCall(this, caller, base - 1, count + 1) - 1;
+					target = registers.get(base - 1);
+				}
 				if (valueTagIsLuaFunction(valueTag(target))) {
 					this.pushFrame(valueTag(target), valuePayload(target), caller, 0, base, count, 0, 0, handler);
 					return;

@@ -30,7 +30,7 @@ int CPU::prepareTableCall(CallFrame& frame, int a, int b) {
 	return b;
 }
 
-// Protected and implicit invocations have no callee register to replace.
+// Detached and nested calls have no ordinary target register to replace.
 void CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value target, const CallValueSource& arguments,
 	int continuation) {
 	auto roots = acquireLocalRoots();

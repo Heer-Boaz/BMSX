@@ -774,13 +774,24 @@ int CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 		}
 	}
 	const auto kind = id == BuiltinFunctionId::PCall ? ProtectedCallKind::PCall : ProtectedCallKind::XPCallBody;
-	const Value target = arguments.values()[0];
-	const auto args = arguments.tail(id == BuiltinFunctionId::PCall ? 1 : 2);
+	Value target = arguments.values()[0];
+	auto args = arguments.tail(id == BuiltinFunctionId::PCall ? 1 : 2);
 	// ff_pcall / ff_xpcall. A Lua body carries its own protection.
 	// A synchronous primitive has no resumable state at all. Only
 	// faults without a link need to materialize the catch here.
 	if (args.frame && !result.implicit()) {
 		try {
+			if (valueIsTable(target)) {
+				// ff_xpcall swaps the handler below the target before
+				// vm_call_dispatch. Keep it rooted while __call grows BASE.
+				auto& registers = args.frame->registers;
+				if (id == BuiltinFunctionId::XPCall) {
+					registers.set(args.base - 2, handler);
+					registers.set(args.base - 1, target);
+				}
+				args.count = prepareTableCall(*args.frame, args.base - 1, args.count + 1) - 1;
+				target = registers.get(args.base - 1);
+			}
 			if (valueTagIsLuaFunction(valueTag(target))) {
 				pushFrame(*args.frame, target, args.base, args.count, &handler);
 				return 0;
