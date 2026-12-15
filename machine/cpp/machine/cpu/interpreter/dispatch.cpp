@@ -308,8 +308,9 @@ Value* ScalarWindow::protectedEntry(ScalarWindow& window, u32 word, PreparedCode
 
 // lj_state_growstack. BASE still names the issuing frame. The fault
 // site needs the debit here; ARM charges its live budget on completion.
-// Return the admitted extent, or zero to finish at an atomic boundary.
-u32 ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver) {
+// Pass the new BASE as a slot delta, separately from the full u32
+// frame size. Return the admitted extent, or zero at an atomic boundary.
+u32 ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, i32 baseDelta) {
 	const u8 op = instructionOp(word);
 	window.remaining -= BC_CYCLES[op];
 	// A fast function grows its own result window, not a Lua callee.
@@ -325,13 +326,13 @@ u32 ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, const Va
 	CallFrame& frame = *thread.currentFrame;
 	if (op == u8(Bc::RET)) {
 		// The caller has no live view yet. Its base can move along with ours.
-		extent = thread.reserveRegisterWindow(receiver - thread.stack.slots(), extent, valueNil());
+		extent = thread.reserveRegisterWindow(frame.stackBase() + baseDelta, extent, valueNil());
 	} else if (op == u8(Bc::VARARG) || builtin) {
 		extent = window.cpu->ensureRegisterCapacity(frame, static_cast<int>(extent) - 1).size();
 	} else {
-		const size_t end = frame.stackBase() + extent;
-		if (end > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
-		thread.reserveFrame(end, frame.registers.get(instructionA(word)));
+		const u32 base = frame.stackBase() + baseDelta;
+		if (base > MAX_THREAD_VALUE_SLOTS || extent > MAX_THREAD_VALUE_SLOTS - base) throw LuaOutOfMemorySignal{};
+		thread.reserveFrame(base + extent, frame.registers.get(instructionA(word)));
 	}
 	window.rebindStack(thread);
 	return window.cpu->m_heap.finalMarkPending() ? 0 : extent;

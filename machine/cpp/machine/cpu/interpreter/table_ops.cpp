@@ -75,8 +75,9 @@ bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<co
 
 	Value* top = regs.slots() + regs.size();
 	const bool vararg = calleeCode->entry.flags & BLUA32_FUNCTION_VARARG;
-	const size_t needed = FRAME_DETACHED_SLOTS + 1 + calleeCode->capacity + (vararg ? args.size() + 1 : 0);
-	if (needed > static_cast<size_t>(stackEnd - top)) return false;
+	const size_t prefix = FRAME_DETACHED_SLOTS + 1 + (vararg ? args.size() + 1 : 0);
+	ValueSpan frame(top, stackEnd - top);
+	if (!frame.containsRange(prefix, calleeCode->capacity)) return false;
 
 	// cont_cat can call another method without issuing CAT again.
 	// Keep RET as the predecessor if the callee cannot start yet;
@@ -88,7 +89,6 @@ bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<co
 
 	// The entire stack is admitted for this rewind epoch. A fixed callee
 	// need not have space for arguments it does not receive.
-	ValueSpan frame(top, needed);
 	writeFrameControl(frame, FRAME_DETACHED_SLOTS, regs.slots() - thread->stack.slots(), result, thread->multres());
 	top[FRAME_DETACHED_SLOTS] = method;
 	const size_t count = vararg ? args.size() : std::min<size_t>(calleeCode->entry.numParams, args.size());

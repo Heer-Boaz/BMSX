@@ -82,9 +82,12 @@
 |  tst CARG1, #vararg
 |  addne CARG2, CARG2, CARG4, lsl #3
 |  ldr CARG1, [DISPATCH, #run_stackEnd]
-|  add RB, CARG2, RB, lsl #3
-|  cmp RB, CARG1
-|  bhi grow
+|// LFUNC's frame size is a byte in LuaJIT but a full word here.
+|// Compare slots before scaling. IFUNCV can itself cross maxstack.
+|  subs CARG1, CARG1, CARG2
+|  movhs CARG1, CARG1, lsr #3
+|  cmphs CARG1, RB
+|  blo grow
 |.endmacro
 |
 |.code_sub
@@ -205,14 +208,14 @@
 |// written yet. Preserve the effective CALL (including __call's
 |// receiver), not a pointer into the movable argument window.
 |->vm_growstack_l:
-|  sub CARG2, RB, BASE
+|  sub CARG2, CARG2, BASE
 |   sub CARG1, DISPATCH, #dispatch_offset
 |  str INS, [sp]
 |   mov RA, CARG3
 |   mov RC, CARG4
-|  lsr CARG2, CARG2, #3
+|  lsr CARG4, CARG2, #3
 |   mov CARG3, INS
-|  mov CARG4, BASE
+|  mov CARG2, RB
 |  save_vm
 |  bl extern state_growstack
 |  ldr BASE, [DISPATCH, #run_base]
@@ -427,7 +430,7 @@
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, RB
 |  mov CARG3, INS
-|  mov CARG4, BASE
+|  mov CARG4, #0
 |  save_vm
 |  bl extern state_growstack
 |  ldr BASE, [DISPATCH, #run_base]
@@ -544,8 +547,8 @@
 |  str CARG1, [sp, #4]
 |  str CARG4, [sp, #8]
 |  mov KBASE, CARG3              // RET no longer needs the callee constants.
-|  mov CARG4, RC
-|  sub RC, BASE, RC
+|  sub RC, RC, BASE
+|  asr CARG4, RC, #3
 |  mov BASE, lr
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, RA
@@ -558,7 +561,7 @@
 |  reload_ins INS, CARG1
 |  cmp CARG2, #0
 |  beq ->done
-|  sub RC, BASE, RC
+|  add RC, BASE, RC
 |  ldr CARG1, [sp, #4]
 |  ldr CARG4, [sp, #8]
 |  bx RB

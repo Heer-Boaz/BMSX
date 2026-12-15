@@ -84,14 +84,14 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& re
 	const u32 capacity = code->capacity;
 	Value* window = args;
 	if (code->entry.flags & BLUA32_FUNCTION_VARARG) [[unlikely]] {
-		if (argumentBase + b + capacity > thread.stackCapacity) return nullptr;
+		if (!thread.stack.containsRange(argumentBase + b, capacity)) return nullptr;
 		window += b;
 		window[-1] = frameVarargSlotValue(function, b);
 		for (u32 index = 0; index < std::min(b - 1u, parameters); ++index) {
 			window[index] = args[index];
 			args[index] = valueNil();
 		}
-	} else if (argumentBase + capacity > thread.stackCapacity) [[unlikely]] return nullptr;
+	} else if (!thread.stack.containsRange(argumentBase, capacity)) [[unlikely]] return nullptr;
 	*slot = frameSlotValue(function, a, resume);
 	for (; b <= parameters; ++b) window[b - 1u] = valueNil();
 	regs.rebase(window, capacity);

@@ -51,7 +51,7 @@ struct ScalarWindow {
 	static const Value* metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination);
 	static u32 metaCall(ScalarWindow& window, u32 word);
 	static Value* protectedEntry(ScalarWindow& window, u32 word, PreparedCode* callee, u32 nargs);
-	static u32 growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver);
+	static u32 growStack(ScalarWindow& window, u32 extent, u32 word, i32 baseDelta);
 	void bindThread(Thread& active);
 	void rebindStack(Thread& active);
 	void resumeFrame(Thread& active);

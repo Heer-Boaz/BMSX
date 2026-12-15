@@ -471,7 +471,7 @@
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, RA
 |  mov CARG3, INS
-|  mov CARG4, BASE
+|  mov CARG4, #0
 |  mov RC, INS
 |  save_vm
 |  bl extern state_growstack
