@@ -33,9 +33,10 @@ def export_selection(art):
     for name, ptr in prompts:
         w, h, pixels = char_panel(rom, [rom[ptr:rom.index(0, ptr)]], 0x8200)
         art.save('selection', 'picker', f'prompt_{name}', (w, h), pixels, banks[0x10b])
+    # CREDIT flashes over the pitch too; it must not page in the team picker.
     for i in range(10):
         w, h, pixels = char_panel(rom, [[0x30+i]], 0x8200)
-        art.save('selection', 'picker', f'prompt_digit_{i}', (w, h), pixels, banks[0x10b])
+        art.save('selection', 'hud', f'prompt_digit_{i}', (w, h), pixels, banks[0x10b])
 
     cursors = [(4, 'member_cursor_1'), (5, 'member_cursor_2'), (6, 'team_cursor_1'),
                (9, 'team_cursor_2'), (14, 'team_cursor_pair')]

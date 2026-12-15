@@ -25,10 +25,16 @@ end
 -- Four fixed depth bands per page keep the markings aligned with play.
 bss mesh: pitch_edge[9]
 
--- The texture page modes live as long as their VRAM allocations. The
--- cabinet needs none of these pages, and penalties need just six of ten.
+-- The cabinet needs no pitch pages, and penalties need just six of ten.
 local pages<const>,modes<const> = {},{}
 local palette,bank,active_pitch,active_shade
+
+-- Place the single CLUT row below the framebuffers before loading menu
+-- art. A late row across two free texture origins can strand both pages.
+local init<const> = function()
+	palette=vram.allocate(256,1,16,1)
+	bank=gp0.uv_clut(0,0,palette.x,palette.y)
+end
 
 -- Reuse the GP0 mesh while the camera stands still. Only geometry and
 -- material are cached, never pixels or framebuffer-relative addresses.
@@ -50,16 +56,11 @@ end
 
 local release<const> = function()
 	release_after(0)
-	if palette then vram.release(palette) end
-	palette,active_pitch=nil,nil
+	active_pitch=nil
 end
 
 local select_pitch<const> = function(pk,shade)
 	local src=pk and rom.bin_ic_pk_pitch_addr or rom.bin_ic_pitch_addr
-	if not palette then
-		palette=atlas.allocate(256,1,16,1)
-		bank=gp0.uv_clut(0,0,palette.x,palette.y)
-	end
 	upload(src+512*shade,palette.x,palette.y,256,1)
 	active_shade=shade
 	if active_pitch==pk then return end
@@ -168,4 +169,4 @@ local draw<const> = function(match,batch,pk,light)
 		planes.terrace(batch,match,pk,rim_edge.y,step,((1728+165-match.scroll_x)<<8)-166*step)
 	end
 end
-return {draw=draw,release=release}
+return {init=init,draw=draw,release=release}

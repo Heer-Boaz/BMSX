@@ -100,16 +100,15 @@ def export_images(root, rom, regions, banks):
     for member in range(8):
         colors = art.palette(0x33496+64*member)
         def captain(atlas, action, ptr):
-            if atlas != 'members':
-                atlas += f'_{member//4}'
             art.save(f'captains/{member}', atlas, f'captain_{member}_{action}', *art.rectangle(ptr), colors)
         for action, table in (('icon',0x1c782),('preview',0x1c7a2),('chosen',0x1c7c2)):
             captain('members', action, pointer(table,member))
-        captain('hud_faces', 'idle', pointer(0x1dcbe,member))
+        # Two idle seats coexist with the scoreboard, even in the continue menu.
+        captain('hud', 'idle', pointer(0x1dcbe,member))
         for action, first in (('knockdown',8),('hit',32),('win',56),('loss',104)):
+            atlas = 'hud_faces' if first < 56 else 'results'
             for step in range(3):
-                captain('hud_faces' if first<56 else 'results', f'{action}_{step}',
-                        pointer(0x1dcbe,first+8*step+member))
+                captain(f'{atlas}_{member//4}', f'{action}_{step}', pointer(0x1dcbe,first+8*step+member))
 
     poses = ['kickoff']+[f'{action}_{i}' for action in ('goal','two_down','celebrate','concede','disappointed') for i in range(3)]
     for kind in range(3):
@@ -120,11 +119,17 @@ def export_images(root, rom, regions, banks):
             art.save(f'coaches/{kind}', f'coach_{kind}_{group}', f'coach_{kind}_{action}',
                  *art.rectangle(pointer(0x224f2,16*kind+i)), colors)
 
-    poses = [f'{action}_{i}' for action,n in (('wait',2),('refused',4),('accepted',2)) for i in range(n)]
-    for action, addr in zip(poses,(0x385a4,0x385d4,0x38680,0x386a6,0x386be,0x386dc,0x3860e,0x38646)):
-        art.save('referee', 'continue_screen', f'referee_{action}', *art.rectangle(addr), art.palette(0x33356+32*0x40))
+    # Keep the watch, menu and waiting referee on one GX page. Only the
+    # selected outcome needs to enter VRAM alongside the frozen pitch.
+    for action, atlas, poses in (
+        ('wait', 'continue_ui', (0x385a4,0x385d4)),
+        ('refused', 'continue_refused', (0x38680,0x386a6,0x386be,0x386dc)),
+        ('accepted', 'continue_accepted', (0x3860e,0x38646)),
+    ):
+        for i, addr in enumerate(poses):
+            art.save('referee', atlas, f'referee_{action}_{i}', *art.rectangle(addr), art.palette(0x33356+32*0x40))
     w,h,pixels,colors = picture(rom,0xeac0)
-    art.save('referee', 'continue_screen', 'continue_sign', (w,h), pixels[::-1], colors)
+    art.save('referee', 'continue_ui', 'continue_sign', (w,h), pixels[::-1], colors)
 
     for name,ptr,addr in (('pattern',0x39af6,0x33e16),('logo',0x39b38,0x34c16),
                           ('player',0x379c0,0x34196),('year',0x39b64,0x34c96)):

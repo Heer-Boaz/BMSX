@@ -442,10 +442,36 @@ fout die op beide machines de BIOS-monitor opent.
   NEWT-instructies en geen GC-stappen in deze 600 hostaanroepen. Dit is
   geen telling van alle allocaties of een snelheidsmeting op de fysieke Mini.
 
-Open: in een proef met kortere toetsen bij de scheidsrechter werden niet
-alle pulsen van acht hostframes verwerkt. De bovenstaande replay houdt de
-munten, Start en bevestiging elk 37 frames vast. Hij bewijst de volledige
-route, niet dat korte drukken tijdens het aftellen altijd aankomen.
+### Korte drukken bij de scheidsrechter
+
+De replay gebruikt nu de twee **afzonderlijke** muntpulsen op 11530 en 11545,
+Start op 11610 en bevestiging op 11670, telkens acht hostframes. De drie
+schotten en het testbudget zijn ongewijzigd. Met dezelfde korte drukken op
+de oude ROM bleef het keuzemenu open en nam COM de tweede plaats in.
+
+De boosdoener was niet de betaling. De vlag en de scheidsrechter wisselden
+dezelfde VRAM-plek af. Tussen veldticks 10250 en 10680 mat een aparte
+releaseproef met `atlas.trace_uploads` 49 uploads en tot 25 VBlanks tussen
+twee aanroepen van de wereldlus. De inhaalticks lazen dan dezelfde actuele
+knopstand. Met de nieuwe indeling: één upload bij binnenkomst (zes VBlanks),
+daarna één VBlank per stap en beide muntpulsen ontvangen. Dit is geen
+garantie voor een druk die volledig binnen die eerste overdracht valt.
+
+De veld-CLUT ligt nu al onder de framebuffers voordat het titelmenu laadt.
+De neutrale gezichten en kredietcijfers staan bij de HUD, de wachtende
+scheidsrechter bij het horloge en de keuze. Iedere afloop heeft een eigen
+atlas. Bij een bestaande privé-export: wijzig alleen de `@atlas=`-suffixen
+van de acht `captain_*_idle` en tien `prompt_digit_*` naar `hud`, van
+`continue_sign` en `referee_wait_*` naar `continue_ui` en van de overige
+scheidsrechterposes naar `continue_accepted` of `continue_refused`.
+Een nieuwe export doet dit automatisch. De 641 afbeeldingen hielden
+dezelfde pixelindices en zichtbare kleuren.
+
+De eerdere 37-frame-invoer uit de meting op `373c79fd0` is geen
+identieke spelroute meer: de bevestiging komt op veldtick 10635 in plaats
+van 10647. Daardoor treft het eerste P2-schot bij dezelfde invoer de meter
+op kracht 18 in plaats van 108. Er is geen vertraging aan de cart toegevoegd
+om die oude hosttiming te reproduceren.
 
 ## Regressie en kosten
 

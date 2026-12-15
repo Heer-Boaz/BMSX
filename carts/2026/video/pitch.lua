@@ -22,6 +22,11 @@ local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},
 local field<const> = require('video/field')
 local bound_match,bound_revision
 
+local init<const> = function()
+	art.init()
+	field.init()
+end
+
 -- The World owns the page clear, command storage, fence and flip. Only
 -- the inner 224 lines accept field and cabinet graphics.
 local draw<const> = function(component,batch)
@@ -256,4 +261,4 @@ local draw<const> = function(component,batch)
 		else result_screen.on_pitch(batch,f) end
 	end
 end
-return {init=art.init,draw=draw}
+return {init=init,draw=draw}
