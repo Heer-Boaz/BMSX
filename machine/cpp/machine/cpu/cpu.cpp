@@ -21,25 +21,6 @@ namespace bmsx {
 
 // start repeated-sequence-acceptable -- CPU interpreter hot paths keep duplicated opcode/register statements inline.
 
-BuiltinResultsScratchScope::BuiltinResultsScratchScope(CPU& cpu, BuiltinResults& out) noexcept
-	: m_cpu(&cpu)
-	, m_out(&out) {
-}
-
-BuiltinResultsScratchScope::BuiltinResultsScratchScope(BuiltinResultsScratchScope&& other) noexcept
-	: m_cpu(other.m_cpu)
-	, m_out(other.m_out) {
-	other.m_cpu = nullptr;
-	other.m_out = nullptr;
-}
-
-BuiltinResultsScratchScope::~BuiltinResultsScratchScope() {
-	if (m_cpu) {
-		m_out->clear();
-		m_cpu->m_builtinResultScratchIndex -= 1;
-	}
-}
-
 CPU::LocalRootsScope::LocalRootsScope(CPU& cpu)
 	: m_cpu(&cpu)
 	, m_base(cpu.m_localRoots.size()) {
@@ -78,9 +59,6 @@ CPU::CPU(
 	, m_systemGlobalBank(memory, m_heap)
 	, m_globalBank(memory, m_heap) {
 	m_cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
-	m_builtinResultScratch.reserve(1);
-	m_builtinResultScratch.get(0).reserve(8);
-	m_builtinResultScratch.clear();
 	m_rootView.select(createThread(valueNil()));
 	m_rootView.bindStack();
 	m_rootView.setStatus(ThreadStatus::Running);
@@ -356,18 +334,13 @@ void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
 // function is its published record; a closure runs its prototype: a RAM
 // function uses the closure's latched record, else the published function record.
 PreparedCode& CPU::codeForFrame(CallFrame& frame) {
-	PreparedCode& code = codeForFunction(*frame.executionImage, frame.function());
-	frame.code = &code;
-	return code;
-}
-
-PreparedCode& CPU::codeForFunction(Blua32ExecutionImage& image, Value function) {
-	const ValueTag tag = valueTag(function);
-	const u32 word = valuePayload(function);
+	auto& image = *frame.executionImage;
+	const ValueTag tag = frame.functionTag();
+	const u32 word = frame.functionWord();
 	const u32 functionAddress = functionPrototype(m_memory, tag, word);
 	PreparedCode* code;
 	if (image.romFunctions.findRecord(functionAddress))
-		code = &romCode(image, functionAddress);
+		code = image.romCode(functionAddress);
 	else if (tag == ValueTag::Closure && ClosureRecord::BindingFlags{m_memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS)}.latched())
 		code = &ramCode(image, functionAddress, ClosureRecord::readLatchedEntry(m_memory, word));
 	else {
@@ -375,6 +348,7 @@ PreparedCode& CPU::codeForFunction(Blua32ExecutionImage& image, Value function) 
 			throw BMSX_RUNTIME_ERROR("A frame names a function record that is no longer published.");
 		code = &ramCode(image, functionAddress, {m_functionRecordLatch.entry, 0u});
 	}
+	frame.code = code;
 	return *code;
 }
 
@@ -624,6 +598,13 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	resumer->setStatus(ThreadStatus::Running);
 	CallFrame& caller = *resumer->currentFrame;
 	const auto result = resumer->transferResult();
+	if (result.isProtected()) {
+		// vm_returnp follows coroutine_resume_wrap: the resume status
+		// is the first result of the protected function, not its success.
+		thread->setResumer(0u);
+		finishProtectedResults(result.base, source.count, [&] { return source.values(); }, false, valueNil(), valueBool(succeeded));
+		return;
+	}
 	const int count = result.selected(source.count + 1);
 	if (result.isOperator()) finishOperatorResult(caller, result, valueBool(succeeded));
 	else if (count > 0) {
@@ -671,11 +652,10 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	if (closing && status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const bool exceptionActive = !closing && ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION);
 	if (!closing && (exceptionActive || (status != ThreadStatus::New && status != ThreadStatus::Suspended))) {
-		auto scratch = acquireBuiltinResultScratch();
-		BuiltinResults& out = scratch.get();
-		out.push_back(valueBool(false));
-		out.push_back(valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended)));
-		writeReturnValues(caller, result, BuiltinArgsView(out.data(), out.size()));
+		const std::array out{valueBool(false),
+			valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended))};
+		if (result.isProtected()) finishProtectedCall(result.base, {nullptr, out.data(), 0, 2}, true);
+		else writeReturnValues(caller, result, BuiltinArgsView(out.data(), out.size()));
 		return;
 	}
 	Thread* target = &bindThread(targetAddress);
@@ -695,8 +675,10 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	} else {
 		resumeFrameBank();
 		CallFrame& frame = *target->currentFrame;
-		if (supplied.frame) writeReturnValuesFromRegisters(frame, target->transferResult(), *supplied.frame, supplied.base, supplied.count);
-		else writeReturnValues(frame, target->transferResult(), supplied.values());
+		const auto receiver = target->transferResult();
+		if (receiver.isProtected()) finishProtectedCall(receiver.base, supplied);
+		else if (supplied.frame) writeReturnValuesFromRegisters(frame, receiver, *supplied.frame, supplied.base, supplied.count);
+		else writeReturnValues(frame, receiver, supplied.values());
 	}
 }
 
@@ -726,34 +708,64 @@ bool CPU::returnThreadError(Value error) {
 	return true;
 }
 
-bool CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
-	instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(id)];
-	if (id == BuiltinFunctionId::PCall || id == BuiltinFunctionId::XPCall) {
-		startProtectedCall(id, result, arguments, false);
-		return m_returnedConcat.base != 0;
-	}
-	if (id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose) {
-		runCoroutineTransfer(id, frame, result, arguments);
-		return m_returnedConcat.base != 0;
-	}
-	if (id == BuiltinFunctionId::StringByte) {
-		const auto slice = StringRange::select(m_stringPool, arguments.values(), true, result.limit() == 0);
-		writeReturnValues(frame, result, slice, valueString(slice.id));
-		return result.isConcat();
-	}
-	auto outScratch = acquireBuiltinResultScratch();
-	BuiltinResults& out = outScratch.get();
-	const int forwarded = callBuiltinFunction(id, arguments.values(), out);
-	if (forwarded) {
-		const auto tail = arguments.tail(arguments.count - forwarded);
-		if (tail.frame) writeReturnValuesFromRegisters(frame, result, *tail.frame, tail.base, forwarded);
-		else writeReturnValues(frame, result, tail.values());
-	} else writeReturnValues(frame, result, BuiltinArgsView(out));
-	return result.isConcat();
+// Only these builtins can leave the issuing activation before returning.
+static constexpr bool protectedBuiltin(BuiltinFunctionId id) {
+	return id == BuiltinFunctionId::PCall || id == BuiltinFunctionId::XPCall;
 }
 
-void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
-	const CallValueSource& arguments, bool returnsToProtectedParent) {
+static constexpr bool coroutineTransfer(BuiltinFunctionId id) {
+	return id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose;
+}
+
+int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
+	instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(id)];
+	if (protectedBuiltin(id)) return startProtectedCall(id, result, arguments);
+	if (coroutineTransfer(id)) {
+		runCoroutineTransfer(id, frame, result, arguments);
+		return 0;
+	}
+	if (id == BuiltinFunctionId::StringByte) {
+		const auto slice = StringRange::bytes(m_stringPool, arguments.values(), result.limit() == 0);
+		if (result.isProtected()) {
+			finishProtectedResults(result.base, slice.count, [&]() -> const StringRange& { return slice; }, true, valueString(slice.id));
+			return 0;
+		}
+		// lib_string.c string_byte: return the open slice at BASE-1.
+		const int extent = result.selected(slice.count);
+		if (arguments.frame && frame.registers.containsRange(result.base, extent)) {
+			slice.placeInto(frame.registers, result.base, std::min(slice.count, extent), 0);
+			return slice.count + 1;
+		}
+		writeReturnValues(frame, result, slice, valueString(slice.id));
+		return 0;
+	}
+	// All other open results fit the callable and arguments. Only the
+	// debugger header and running() can produce more than that window.
+	const int base = result.base;
+	const int extent = result.selected(id == BuiltinFunctionId::FrameHeader ? BuiltinResults::frameHeaderCount
+		: id == BuiltinFunctionId::CoroutineRunning ? 2 : arguments.count + 1);
+	if (arguments.frame && !result.isProtected() && frame.registers.containsRange(base, extent)) {
+		BuiltinResults out(frame.registers, base, extent);
+		const int forwarded = callBuiltinFunction(id, arguments.values(), out);
+		if (forwarded) {
+			const auto tail = arguments.tail(arguments.count - forwarded);
+			tail.values().placeInto(frame.registers, base, std::min(forwarded, extent), 0);
+		}
+		return 1 + (forwarded ? forwarded : out.count()); // lj_lib.h FFH_RES
+	}
+	DetachedValues detached(*this);
+	BuiltinResults out(detached.slots);
+	const int forwarded = callBuiltinFunction(id, arguments.values(), out);
+	const auto source = forwarded ? arguments.tail(arguments.count - forwarded)
+		: CallValueSource{nullptr, detached.slots.data(), 0, out.count()};
+	if (result.isProtected()) finishProtectedCall(base, source, true);
+	else if (source.frame) writeReturnValuesFromRegisters(frame, result, *source.frame, source.base, source.count);
+	else writeReturnValues(frame, result, source.values());
+	return 0;
+}
+
+int CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
+	const CallValueSource& arguments) {
 	Value handler = valueNil();
 	if (id == BuiltinFunctionId::XPCall) {
 		handler = arguments.values()[1];
@@ -762,40 +774,74 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 		}
 	}
 	const auto kind = id == BuiltinFunctionId::PCall ? ProtectedCallKind::PCall : ProtectedCallKind::XPCallBody;
-	const u32 continuationIndex = m_activeThread->pushProtectedCall(kind, returnsToProtectedParent, result, handler);
-
-	const int targetArgumentOffset = id == BuiltinFunctionId::PCall ? 1 : 2;
-	invokeProtectedTarget(continuationIndex, arguments.values()[0], arguments.tail(targetArgumentOffset));
+	Value target = arguments.values()[0];
+	auto args = arguments.tail(id == BuiltinFunctionId::PCall ? 1 : 2);
+	// ff_pcall / ff_xpcall. A Lua body carries its own protection.
+	// A synchronous primitive has no resumable state at all. Only
+	// faults without a link need to materialize the catch here.
+	if (args.frame && !result.implicit()) {
+		try {
+			if (valueIsTable(target)) {
+				// ff_xpcall swaps the handler below the target before
+				// vm_call_dispatch. Keep it rooted while __call grows BASE.
+				auto& registers = args.frame->registers;
+				if (id == BuiltinFunctionId::XPCall) {
+					registers.set(args.base - 2, handler);
+					registers.set(args.base - 1, target);
+				}
+				args.count = prepareTableCall(*args.frame, args.base - 1, args.count + 1) - 1;
+				target = registers.get(args.base - 1);
+			}
+			if (valueTagIsLuaFunction(valueTag(target))) {
+				pushFrame(*args.frame, target, args.base, args.count, &handler);
+				return 0;
+			}
+			if (valueIsBuiltinFunction(target)) {
+				const auto fn = asBuiltinFunctionId(target);
+				if (!protectedBuiltin(fn) && !coroutineTransfer(fn)) {
+					// vm_returnp: leave room for true and prepend it last.
+					// An open receiver stays open; a discard stays a discard.
+					const CallResultPlacement tail{result.base + 1, result.word > 1 ? result.word - 1 : result.word};
+					const int nres = runBuiltinFunction(fn, *args.frame, tail, args);
+					if (result.word != 1) args.frame->registers.setPrimitive(result.base, ValueTag::True);
+					return nres ? nres + 1 : 0;
+				}
+			}
+		} catch (const LuaThrownValueError&) {
+			m_activeThread->pushProtectedCall(kind, false, result, handler);
+			throw;
+		} catch (const LuaExecutionError&) {
+			m_activeThread->pushProtectedCall(kind, false, result, handler);
+			throw;
+		} catch (const LuaOutOfMemorySignal&) {
+			m_activeThread->pushProtectedCall(kind, false, result, handler);
+			throw;
+		}
+	}
+	const bool nested = result.isProtected();
+	if (nested) {
+		const auto parent = m_activeThread->protectedResult(result.base);
+		const auto flags = m_activeThread->protectedWord(result.base, ProtectedField::Flags);
+		const bool implicit = parent.implicit() || (flags & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::XPCallHandler);
+		result = implicit ? CallResultPlacement{result.base, CallResultPlacement::discard().word}
+			: CallResultPlacement::call(parent.base, -1);
+	}
+	const u32 continuation = m_activeThread->pushProtectedCall(kind, nested, result, handler);
+	invokeProtectedTarget(continuation, target, args);
+	return 0;
 }
 
 void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource& arguments) {
 	if (valueTagIsLuaFunction(valueTag(target))) {
-		auto* frame = arguments.frame
-			? pushFrame(*arguments.frame, target, arguments.base, arguments.count)
-			: pushFrame(target, arguments.values(), {});
-		if (frame) frame->enterProtected(continuationIndex);
+		if (arguments.frame) {
+			const auto control = valueInteger(continuationIndex);
+			pushFrame(*arguments.frame, target, arguments.base, arguments.count, &control);
+		} else pushFrame(target, arguments.values(), {static_cast<i32>(continuationIndex), 0}, FRAME_PROTECTED);
 		return;
 	}
 	if (valueIsBuiltinFunction(target)) {
-		const auto builtin = asBuiltinFunctionId(target);
-		instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(builtin)];
-		if (builtin == BuiltinFunctionId::PCall || builtin == BuiltinFunctionId::XPCall) {
-			const auto parent = m_activeThread->protectedResult(continuationIndex);
-			const bool implicit = parent.implicit() || (m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::XPCallHandler);
-			startProtectedCall(builtin, implicit ? CallResultPlacement{static_cast<i32>(continuationIndex), CallResultPlacement::discard().word}
-				: CallResultPlacement::call(parent.base, -1), arguments, true);
-			return;
-		}
-		if (builtin == BuiltinFunctionId::StringByte) {
-			const auto slice = StringRange::select(m_stringPool, arguments.values(), true);
-			finishProtectedResults(continuationIndex, slice.count, [&]() -> const StringRange& { return slice; }, true, valueString(slice.id));
-			return;
-		}
-		auto resultsScratch = acquireBuiltinResultScratch();
-		BuiltinResults& results = resultsScratch.get();
-		const int forwarded = callBuiltinFunction(builtin, arguments.values(), results);
-		finishProtectedCall(continuationIndex, forwarded ? arguments.tail(arguments.count - forwarded)
-			: CallValueSource{nullptr, results.data(), 0, static_cast<int>(results.size())}, true);
+		runBuiltinFunction(asBuiltinFunctionId(target), *m_activeThread->currentFrame,
+			CallResultPlacement::protectedCall(continuationIndex), arguments);
 		return;
 	}
 	if (valueIsTable(target)) {
@@ -817,17 +863,18 @@ void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& sour
 }
 
 template<class Read>
-void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root) {
+void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root, Value resumeStatus) {
 	const auto kind = static_cast<ProtectedCallKind>(m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK);
 	if (kind >= ProtectedCallKind::XPCallHandler) {
 		if (inIssuer && kind != ProtectedCallKind::XPCallHandler) { m_activeThread->setProtectedDepth(continuationIndex); return; }
-		finishUnwindMethod(continuationIndex, kind, kind == ProtectedCallKind::XPCallHandler && produced ? read()[0] : valueNil());
+		const auto first = kind == ProtectedCallKind::XPCallHandler && produced && isNil(resumeStatus) ? read()[0] : resumeStatus;
+		finishUnwindMethod(continuationIndex, kind, first);
 		return;
 	}
 	if (finishImplicitProtectedHandler(continuationIndex, true, inIssuer)) return;
 	CallFrame& caller = protectedCaller(continuationIndex);
 	const auto result = m_activeThread->protectedResult(continuationIndex);
-	const int count = result.selected(produced + 1);
+	const int count = result.selected(produced + (isNil(resumeStatus) ? 1 : 2));
 	if (result.isOperator()) {
 		finishOperatorResult(caller, result, valueBool(true));
 		finishProtectedContinuation(continuationIndex, count, inIssuer);
@@ -835,18 +882,28 @@ void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read,
 	}
 	if (count > 0) {
 		auto& registers = ensureRegisterCapacity(caller, result.base + count - 1, root);
-		const int copied = std::min(produced, count - 1);
+		const int prefix = count > 1 && !isNil(resumeStatus) ? 2 : 1;
+		const int copied = std::min(produced, count - prefix);
 		// A nested continuation may consume the caller's own result window.
 		// Move it before publishing the status over the first source slot.
-		read().placeInto(registers, result.base + 1, copied, 0);
+		read().placeInto(registers, result.base + prefix, copied, count - prefix - copied);
+		if (prefix == 2) registers.set(result.base + 1, resumeStatus);
 		registers.setPrimitive(result.base, ValueTag::True);
-		registers.clear(result.base + 1 + copied, count - 1 - copied);
 	}
 	caller.placeResultTop(result, count);
 	finishProtectedContinuation(continuationIndex, count, inIssuer);
 }
 
-void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) {
+void CPU::finishProtectedCallWithError(i32 target, Value errorValue) {
+	if (target < 0) {
+		CallFrame& caller = *m_activeThread->currentFrame;
+		PreparedCode& code = codeForFrame(caller);
+		const auto result = callReceiver(code, code.index(caller.pc()));
+		const std::array values{valueBool(false), errorValue};
+		writeReturnValues(caller, result, BuiltinArgsView(values.data(), 2), errorValue);
+		return;
+	}
+	const u32 continuationIndex = target;
 	if (finishImplicitProtectedHandler(continuationIndex, false)) return;
 	CallFrame& caller = protectedCaller(continuationIndex);
 	const auto result = m_activeThread->protectedResult(continuationIndex);
@@ -1355,29 +1412,6 @@ Value CPU::newLuaFunction(CPU& cpu, u32 functionAddress, const ValueSpan& regist
 	return valueClosure(closure);
 }
 
-// LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).
-// Here the function names a domain and a prototype record (a RomFunction is
-// its record): a call inside the latched domain reuses its image, and a ROM
-// prototype is a direct index into that image's prepared code. Only a domain
-// switch or first use of a function leaves this path.
-BMSX_ALWAYS_INLINE CPU::ClosureActivation CPU::resolveClosureActivation(Value function) {
-	const u32 word = valuePayload(function);
-	ExecutionDomainId domain;
-	u32 prototype;
-	ClosureRecord::BindingFlags binding{0u};
-	if (valueTag(function) == ValueTag::RomFunction) {
-		domain = romFunctionDomain(word);
-		prototype = word;
-	} else {
-		binding.bits = m_memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS);
-		domain = binding.domain();
-		prototype = m_memory.readRamRecordWord(word + CLOSURE_PROTOTYPE_ADDRESS);
-	}
-	auto* image = domain == m_activeExecutionDomainId ? m_activeExecutionImage : executionImageForDomain(domain);
-	if (binding.latched()) return {image, &ramCode(*image, prototype, ClosureRecord::readLatchedEntry(m_memory, word))};
-	return {image, &romCode(*image, prototype)};
-}
-
 // The running frame's published resume position inside its function: the link
 // of the activation being entered above it. 0 for a thread's first frame.
 u32 CPU::callerResumeIndex() {
@@ -1387,17 +1421,6 @@ u32 CPU::callerResumeIndex() {
 	return code.index(caller->pc());
 }
 
-// A detached activation's link and the slots below it (FRAME_TYPE_DETACHED).
-void CPU::writeDetachedFrameSlots(size_t slot, Value function, CallResultPlacement result, u32 flags) {
-	auto& stack = m_activeThread->stack;
-	const CallFrame* caller = m_activeThread->currentFrame;
-	stack.set(slot - FrameControlSlot::CallerBase, valueInteger(caller ? caller->stackBase() : 0));
-	stack.set(slot - FrameControlSlot::ReceiverBase, valueInteger(result.base));
-	stack.set(slot - FrameControlSlot::ReceiverWord, valueInteger(static_cast<i32>(result.countWord())));
-	stack.set(slot - FrameControlSlot::EntryMultres, valueInteger(m_activeThread->multres()));
-	stack.set(slot, frameDetachedSlotValue(function, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u), callerResumeIndex()));
-}
-
 // The MULTRES a detached activation interrupted is put back when it is left.
 // A protected target on a callee register saved none (FRAME_TYPE_PROTECTED).
 void CPU::restoreEntryMultres(const Value* slot) {
@@ -1405,8 +1428,9 @@ void CPU::restoreEntryMultres(const Value* slot) {
 		m_activeThread->setMultres(static_cast<i32>(valuePayload(slot[-FrameControlSlot::EntryMultres])));
 }
 
-CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount) {
-	const auto [image, code] = resolveClosureActivation(function);
+CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection) {
+	PreparedCode* const code = codeForFunction(function);
+	auto* image = executionImageForDomain(code->domain());
 	const int callerArgBase = caller.stackBase() + argBase;
 	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
@@ -1416,13 +1440,15 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 	// Both compilers call through a temporary above every live local. LuaJIT
 	// has no check: its frame slots are safe only because its own compiler
 	// emits every instruction.
-	if (m_activeThread->capturesFrameSlot(placement.argumentBase, placement.frameSlot())) [[unlikely]]
+	if (m_activeThread->capturesFrameSlot(placement.argumentBase, placement.frameSlot())
+		|| (protection && m_activeThread->hasOpenCapture(placement.argumentBase - 1 - FrameControlSlot::Protected))) [[unlikely]]
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	auto* frame = m_activeThread->acquireFrame();
 	m_activeThread->reserveFrame(placement.stackEnd(), function);
-	// The link belongs to the slot below the window. Below a variadic
-	// window's arguments the callee register holds the plain function.
-	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(function, static_cast<u32>(argBase - 1), callerResumeIndex()));
+	// Install the real link once, below the arguments even for a vararg frame.
+	const u32 slot = placement.argumentBase - 1;
+	if (protection) m_activeThread->stack.set(slot - FrameControlSlot::Protected, *protection);
+	m_activeThread->stack.set(slot, frameSlotValue(function, argBase - 1, callerResumeIndex(), protection ? FRAME_TYPE_PROTECTED : 0u));
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	frame->executionImage = image;
 	frame->code = code;
@@ -1439,7 +1465,8 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 }
 
 ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags) {
-	const auto [image, code] = resolveClosureActivation(function);
+	PreparedCode* const code = codeForFunction(function);
+	auto* image = executionImageForDomain(code->domain());
 	auto* frame = m_activeThread->acquireFrame();
 	// Detached arguments have no callee register: the control slots and the
 	// frame slot are reserved at the old top.
@@ -1450,7 +1477,10 @@ ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResu
 	m_activeThread->reserveFrame(placement.stackEnd(), function);
 	// The link reads the caller's base and position from the running view,
 	// which the callee's window then takes over in place.
-	writeDetachedFrameSlots(placement.argumentBase - 1, function, result, flags);
+	const u32 slot = placement.argumentBase - 1;
+	auto& stack = m_activeThread->stack;
+	writeFrameControl(stack, slot, m_activeThread->base(), result, m_activeThread->multres());
+	stack.set(slot, frameDetachedSlotValue(function, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u), callerResumeIndex()));
 	frame->executionImage = image;
 	frame->code = code;
 	frame->bindWindow(placement.stackBase, placement.capacity);
@@ -1530,10 +1560,14 @@ void CPU::clearCallStack() {
 }
 
 
-BuiltinResultsScratchScope CPU::acquireBuiltinResultScratch() {
-	BuiltinResults& out = m_builtinResultScratch.get(m_builtinResultScratchIndex);
-	m_builtinResultScratchIndex += 1;
-	return BuiltinResultsScratchScope(*this, out);
+CPU::DetachedValues::DetachedValues(CPU& cpu)
+	: cpu(cpu), slots(cpu.m_detachedValues.get(cpu.m_detachedDepth)) {
+	++cpu.m_detachedDepth;
+}
+
+CPU::DetachedValues::~DetachedValues() {
+	slots.clear();
+	--cpu.m_detachedDepth;
 }
 
 CPU::LocalRootsScope CPU::acquireLocalRoots() {
@@ -1553,8 +1587,8 @@ void CPU::trackLocalRoot(Value value) {
 }
 
 void CPU::markScopedRoots(GcHeap& heap) {
-	for (size_t scratchIndex = 0; scratchIndex < m_builtinResultScratchIndex; ++scratchIndex) {
-		BuiltinResults& scratch = m_builtinResultScratch.get(scratchIndex);
+	for (size_t scratchIndex = 0; scratchIndex < m_detachedDepth; ++scratchIndex) {
+		const auto& scratch = m_detachedValues.get(scratchIndex);
 		for (size_t valueIndex = 0; valueIndex < scratch.size(); ++valueIndex) {
 			heap.markValue(scratch[valueIndex]);
 		}

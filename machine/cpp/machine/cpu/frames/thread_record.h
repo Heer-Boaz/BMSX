@@ -95,7 +95,7 @@ struct FrameCursor {
 			end = slot - FRAME_DETACHED_SLOTS;
 			base = valuePayload(stack[slot - FrameControlSlot::CallerBase]);
 		} else {
-			end = slot;
+			end = (valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED ? slot - FrameControlSlot::Protected : slot;
 			base = slot - frameLinkRegister(link);
 		}
 	}

@@ -37,7 +37,7 @@ export function prepareTableCall(cpu: CPU, frame: CallFrame, a: number, b: numbe
 	return b;
 }
 
-// Protected and implicit invocations have no callee register to replace.
+// Detached and nested calls have no ordinary target register to replace.
 export function invokeCallableTable(cpu: CPU, frame: CallFrame, dest: number, result: number, target: Value, base: number, count: number,
 	continuation: number, detached?: ValueSlots): void {
 	const first = cpu.localRoots.length;

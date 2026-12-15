@@ -8,11 +8,11 @@
 
 namespace bmsx {
 
-PreparedCode& CPU::romCode(Blua32ExecutionImage& image, u32 address) {
-	auto& rom = image.romFunctions;
-	auto& code = rom.prototypes[(address - rom.tableAddress) / BLUA32_FUNCTION_RECORD_SIZE];
-	if (!code.words) code.prepare(image.constPool.slots() + code.entry.constantBase);
-	return code;
+// A load() closure keeps its binding even if the guest reuses its
+// record. Only the instruction words themselves are still writable.
+PreparedCode* CPU::latchedCode(CPU& cpu, u32 closure, u32 record) {
+	auto* image = cpu.executionImageForDomain(ClosureRecord::domain(cpu.m_memory, closure));
+	return &cpu.ramCode(*image, record, ClosureRecord::readLatchedEntry(cpu.m_memory, closure));
 }
 
 // Prepared code of a latched RAM function. Its words stay writable: the
@@ -30,11 +30,11 @@ PreparedCode& CPU::ramCode(Blua32ExecutionImage& image, u32 functionAddress, con
 		const u32 size = pool.arrayCapacity();
 		if (entry.constantBase > size || entry.constantCount > size - entry.constantBase)
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		constants = pool.values(size).data() + entry.constantBase;
+		constants = pool.values(size).data();
 	}
 	const u32 offset = entry.codeAddress - RAM_BASE;
-	list.push_back(std::make_unique<RamCode>(binding));
-	list.back()->prepare(constants);
+	list.push_back(std::make_unique<RamCode>(binding, image.executionDomainId));
+	PreparedCode::prepare(*list.back(), constants);
 	m_memory.ramWriteWatches().armCodeRange(offset, entry.codeByteCount);
 	return *list.back();
 }

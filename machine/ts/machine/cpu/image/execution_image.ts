@@ -165,13 +165,6 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		prototypes: new Array<PreparedCode | null>(count).fill(null) };
 }
 
-// A bound function already names a record. Only a different execution
-// domain or a RAM binding needs the general activation path.
-export function preparedFor(directory: Blua32RomFunctionDirectory, record: number): PreparedCode | null {
-	const offset = (record - directory.tableAddress) >>> 0;
-	return offset < directory.records.length ? directory.prototypes[offset / BLUA32_FUNCTION_RECORD_SIZE] : null;
-}
-
 // Raw addresses entering the CPU also need a record alignment check.
 export function romFunctionOffset(directory: Blua32RomFunctionDirectory, address: number): number {
 	const offset = (address - directory.tableAddress) >>> 0;

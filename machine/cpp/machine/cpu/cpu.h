@@ -59,22 +59,6 @@ class Memory;
 struct MappedPageBinding;
 
 class TableRecord;
-class BuiltinResultsScratchScope {
-public:
-	BuiltinResultsScratchScope(CPU& cpu, BuiltinResults& out) noexcept;
-	BuiltinResultsScratchScope(const BuiltinResultsScratchScope&) = delete;
-	BuiltinResultsScratchScope& operator=(const BuiltinResultsScratchScope&) = delete;
-	BuiltinResultsScratchScope(BuiltinResultsScratchScope&& other) noexcept;
-	BuiltinResultsScratchScope& operator=(BuiltinResultsScratchScope&& other) = delete;
-	~BuiltinResultsScratchScope();
-
-	BuiltinResults& get() noexcept { return *m_out; }
-
-private:
-	CPU* m_cpu = nullptr;
-	BuiltinResults* m_out = nullptr;
-};
-
 // Host-only configuration. Registers are borrowed; never retain them or execute guest code.
 struct InstructionObserverBinding {
 	std::array<std::unordered_set<u32>, EXECUTION_DOMAIN_COUNT> points;
@@ -264,7 +248,6 @@ public:
 	u32 lastPc = 0;
 
 private:
-	friend class BuiltinResultsScratchScope;
 	friend class GcHeap;
 	friend class LuaHeap;
 	enum class GrantAdmission : u8 { Admitted, Halted, Returned, RequestedYield, Yielded };
@@ -296,17 +279,18 @@ private:
 				: CallValueSource{nullptr, detached + std::min(skip, count), 0, std::max(count - skip, 0)};
 		}
 	};
-	bool runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement, const CallValueSource&);
+	int runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement, const CallValueSource&);
 	int callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinNextValue(Value target, Value key, BuiltinResults& out);
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);
-	void startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&, bool returnsToProtectedParent);
+	int startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&);
 	void invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource&);
-	template<class Read> void finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root = valueNil());
+	template<class Read> void finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer,
+		Value root = valueNil(), Value resumeStatus = valueNil());
 	void finishProtectedCall(u32 continuationIndex, const CallValueSource& source, bool inIssuer = false);
-	void finishProtectedCallWithError(u32 continuationIndex, Value errorValue);
+	void finishProtectedCallWithError(i32 target, Value errorValue);
 	bool finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded, bool inIssuer = false);
 	CallFrame& protectedCaller(u32 continuationIndex);
 	void finishProtectedContinuation(u32 continuationIndex, int resultCount, bool inIssuer = false);
@@ -329,15 +313,18 @@ private:
 		if (frame.executionImage != m_activeExecutionImage) switchFrameBank(frame);
 	}
 	void switchFrameBank(CallFrame& frame);
-	PreparedCode& romCode(Blua32ExecutionImage& image, u32 address);
 	const u8* instructionSource(const Blua32ExecutionImage& image, u32 pc) const;
 	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const LatchedEntry& binding);
 	void retireDeadRamCode();
 	PreparedCode& codeForFrame(CallFrame& frame);
-	PreparedCode& codeForFunction(Blua32ExecutionImage& image, Value function);
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index);
-	CallResultPlacement callReceiver(CallFrame& caller, PreparedCode& code, u32 resume);
-	u32 refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index);
+	// BC_RET_Z only needs A and C at PC-4. Patched opcodes retain both.
+	CallResultPlacement callReceiver(const PreparedCode& code, u32 resume) {
+		const u32 word = code.words[resume - 1u];
+		if (instructionOp(word) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] return unpreparedReceiver(code, resume - 1u);
+		return {static_cast<i32>(instructionA(word)), instructionC(word)};
+	}
+	CallResultPlacement unpreparedReceiver(const PreparedCode& code, u32 index);
 	void refreshCodeWords(PreparedCode& code, u32 first, u32 end);
 	void refreshAllCode(Blua32ExecutionImage& image);
 	void invalidateRamCode(u32 address, u32 end);
@@ -356,10 +343,9 @@ private:
 	FrameCursor activeFrame(int frameIndex) const;
 	CallFrame* publishCaller(CallFrame& frame, Value link);
 	void leaveFrame(Thread& thread);
-	void writeDetachedFrameSlots(size_t slot, Value function, CallResultPlacement result, u32 flags);
 	void restoreEntryMultres(const Value* linkSlot);
 	// `function` is a Closure or a RomFunction.
-	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount);
+	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection = nullptr);
 	ArgumentPlacement enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags);
 	CallFrame* pushFrame(Value function, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);
@@ -369,7 +355,7 @@ private:
 	bool concatOperands(ValueSpan& registers, int dest, int base, int end, Value left, Value right);
 	static bool executeConcat(CPU& cpu, ValueSpan& registers, u32 word);
 	bool executeCall(CallFrame& frame, u32 word, int supplied);
-	static void executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount);
+	static int executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount);
 	bool executeReturn(CallFrame& frame, int first, int produced);
 	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume);
 	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 word, u32& resume);
@@ -397,9 +383,23 @@ private:
 	static bool executeArithmetic(CPU& cpu, ValueSpan& registers, const Value& left, const Value& right, u32 word);
 
 	void clearCallStack();
-	struct ClosureActivation { Blua32ExecutionImage* image; PreparedCode* code; };
-	ClosureActivation resolveClosureActivation(Value function);
-	BuiltinResultsScratchScope acquireBuiltinResultScratch();
+	// Like LFUNC->pc, resolve the prototype, not an activation.
+	PreparedCode* codeForFunction(Value function) {
+		const u32 word = valuePayload(function);
+		const u32 record = functionPrototype(m_memory, valueTag(function), word);
+		if (record >= RAM_BASE && record < CART_ROM_BASE) [[unlikely]] return latchedCode(*this, word, record);
+		return executionImageForDomain(romFunctionDomain(record))->romCode(record);
+	}
+	static PreparedCode* latchedCode(CPU& cpu, u32 closure, u32 record);
+	// A detached argument or result list remains a root across stack growth.
+	struct DetachedValues {
+		explicit DetachedValues(CPU& cpu);
+		DetachedValues(const DetachedValues&) = delete;
+		DetachedValues& operator=(const DetachedValues&) = delete;
+		~DetachedValues();
+		CPU& cpu;
+		std::vector<Value>& slots;
+	};
 	void releaseLocalRoots(size_t base);
 	void trackLocalRoot(Value value);
 
@@ -491,8 +491,8 @@ private:
 	Thread m_rootView;
 	std::array<Thread, 2> m_transferViews;
 
-	ScratchBuffer<BuiltinResults> m_builtinResultScratch;
-	size_t m_builtinResultScratchIndex = 0;
+	ScratchBuffer<std::vector<Value>> m_detachedValues;
+	size_t m_detachedDepth = 0;
 	ValueSlots m_completionValues{8};
 	size_t m_completionValueCount = 0;
 	std::vector<Value> m_localRoots;

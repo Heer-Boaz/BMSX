@@ -449,9 +449,7 @@ DISPATCH_LABEL(BNOT) {
 			if (matched == DEFERRED_COMPARISON) DISPATCH_CONTINUE(); \
 			RESUME_SCALAR_FRONTIER(); \
 			if (!matched) DISPATCH_SKIP_NEXT(); \
-			DISPATCH_NEXT(); \
-		} \
-		if (predicate != (expected)) { DISPATCH_SKIP_NEXT(); } \
+		} else if (predicate != (expected)) { DISPATCH_SKIP_NEXT(); } \
 		if (!Instrumented && budget > 0 && !SCALAR_EXIT_REQUESTED && static_cast<u16>(*ip) == u8(Bc::JMP)) { \
 			word = *ip++; \
 			DISPATCH_CHARGE(JMP); \

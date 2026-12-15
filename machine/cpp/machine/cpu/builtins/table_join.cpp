@@ -34,8 +34,8 @@ void CPU::runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out) {
 				if (lookup.status == TableLookupStatus::Invoke) {
 					const Value receiver = valueTable(lookup.receiver);
 					const u32 saved = JoinBuffer::append(m_heap, box, bytes, lookup.value, receiver);
-					out.push_back(saved ? valueFromTag(ValueTag::Buffer, saved) : valueNil());
-					out.push_back(lookup.value); out.push_back(receiver); out.push_back(valueInteger(i));
+					out.push(saved ? valueFromTag(ValueTag::Buffer, saved) : valueNil());
+					out.push(lookup.value); out.push(receiver); out.push(valueInteger(i));
 					return;
 				}
 				if (lookup.status == TableLookupStatus::ChainExhausted) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
@@ -54,6 +54,6 @@ void CPU::runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out) {
 		if (i == last) break;
 		bytes.append(sep); ++i;
 	}
-	out.push_back(valueString(box ? JoinBuffer::finish(m_heap, m_stringPool, box, bytes) : m_stringPool.intern(bytes)));
+	out.push(valueString(box ? JoinBuffer::finish(m_heap, m_stringPool, box, bytes) : m_stringPool.intern(bytes)));
 }
 } // namespace bmsx

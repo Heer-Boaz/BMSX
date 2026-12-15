@@ -4,6 +4,7 @@
 
 #include <bit>
 #include "machine/cpu/frames/upvalue.h"
+#include "machine/cpu/values/numeral.h"
 #include "machine/cpu/values/value_arithmetic.h"
 #include "machine/cpu/interpreter/numeric_for.h"
 #include "machine/cpu/values/value_comparison.h"
@@ -54,15 +55,30 @@ static constexpr bool registerOp(u8 op) {
 	}
 }
 
+// A return and a fetch can both read guest text. Only a fetch
+// installs a dispatch word and needs a RAM write watch.
+static bool instructionBacked(const Memory& memory, ExecutionDomainMask unpublished, ExecutionDomainId domain, u32 pc) {
+	return pc >= RAM_BASE && pc < CART_ROM_BASE ? memory.isRamRange(pc, INSTRUCTION_BYTES)
+		: !(unpublished & executionDomainBit(domain));
+}
+
+// A word no longer on the bus selects no results. The caller's
+// own fetch takes the bus fault, not the returning instruction.
+CallResultPlacement CPU::unpreparedReceiver(const PreparedCode& code, u32 index) {
+	const u32 pc = code.entry.codeAddress + index * INSTRUCTION_BYTES;
+	const auto domain = code.domain();
+	if (!instructionBacked(m_memory, m_unpublishedRomMask, domain, pc)) return CallResultPlacement::call(0, 0);
+	const u32 word = readLE32(instructionSource(*executionImageForDomain(domain), pc));
+	return {static_cast<i32>(instructionA(word)), instructionC(word)};
+}
+
 // Prepare one word for dispatch: verify the guest word against its function,
 // then select its dispatch op. Fails when the word's source is no longer
 // backed: unpublished ROM or RAM beyond the bus end.
 bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index) {
 	const u32 pc = code.entry.codeAddress + index * INSTRUCTION_BYTES;
-	if (pc < RAM_BASE || pc >= CART_ROM_BASE) {
-		if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
-	} else {
-		if (!m_memory.isRamRange(pc, INSTRUCTION_BYTES)) return false;
+	if (!instructionBacked(m_memory, m_unpublishedRomMask, image.executionDomainId, pc)) return false;
+	if (pc >= RAM_BASE && pc < CART_ROM_BASE) {
 		const u32 offset = pc - RAM_BASE;
 		m_memory.ramWriteWatches().armWord(offset >> MAPPED_PAGE_BYTE_SHIFT, (offset & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	}
@@ -78,15 +94,6 @@ bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index
 	}
 #endif
 	return true;
-}
-
-// The CALL word was not prepared: its function's code was prepared again or
-// its RAM word was written while the callee ran. Verify it as a fetch would.
-// A word that is no longer backed selects no results; the caller's next
-// fetch reports that fault.
-BMSX_NOINLINE u32 CPU::refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index) {
-	if (!refreshWord(*caller.executionImage, code, index)) return instructionABC(0u, 0u, 0u, static_cast<u32>(encodeFixedValueCount(0)));
-	return code.words[index];
 }
 
 void CPU::skipNextInstruction(CallFrame& frame) {
@@ -134,9 +141,7 @@ ArmState::ArmState() {
 void CPU::fixArmStack() {
 	auto& window = *m_armWindow;
 	if (!window.next) return;
-	const u32 pc = window.code->entry.codeAddress;
-	if (pc < RAM_BASE || pc >= CART_ROM_BASE)
-		window.image = executionImageForDomain(romFunctionDomain(pc));
+	window.image = executionImageForDomain(window.code->domain());
 	publishScalarFrontier(window, window.next, window.remaining);
 	// A continuation is still part of RET. Keep that predecessor for
 	// lastPc, but attribute a fault in the unread prefix to CONCATN.
@@ -145,6 +150,20 @@ void CPU::fixArmStack() {
 		window.runStart = nullptr;
 	}
 	window.next = nullptr;
+}
+
+// lj_dispatch_ins. Observe the word already admitted, even if the
+// observer invalidates that address. A signal takes effect after it.
+void ScalarWindow::dispatchIns(ScalarWindow& window) {
+	CPU& cpu = *window.cpu;
+	const u32* next = window.next;
+	cpu.fixArmStack();
+	const u32 pc = cpu.lastPc;
+	window.observedWord = readLE32(cpu.instructionSource(*window.image, pc));
+	cpu.m_instructionObserver.observe(cpu.m_instructionObserver.context, window.image->executionDomainId, pc, window.regs);
+	window.rebindStack(*window.thread);
+	window.exitRequested = cpu.m_runSignals != 0u || cpu.canAcceptMaskableInterruptLine()
+		|| cpu.m_heap.finalMarkPending() || instructionOp(next[-1]) != dispatchByte(DispatchOp::Observe);
 }
 
 void ScalarWindow::bindThread(Thread& active) {
@@ -257,24 +276,69 @@ u32 ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
 	return count;
 }
 
+// vm_call_dispatch for a protected Lua target. The handler is still
+// in the argument window until the real link can replace it. A RAM
+// pool fault or stack overflow must unwind to this call, not its parent.
+Value* ScalarWindow::protectedEntry(ScalarWindow& window, u32 word, PreparedCode* callee, u32 nargs) {
+	auto& cpu = *window.cpu;
+	auto& thread = *window.thread;
+	const int a = instructionA(word);
+	const auto id = asBuiltinFunctionId(window.regs.get(a));
+	const bool xp = id == BuiltinFunctionId::XPCall;
+	const Value target = window.regs.get(a + 1);
+	const auto kind = xp ? ProtectedCallKind::XPCallBody : ProtectedCallKind::PCall;
+	const Value handler = xp ? window.regs.get(a + 2) : valueNil();
+	window.remaining -= BC_CYCLES[u8(Bc::CALL)] + BUILTIN_CYCLES[static_cast<size_t>(id)];
+	try {
+		window.calleeCode = callee ? callee : cpu.codeForFunction(target);
+		const int base = static_cast<int>(window.regs.slots() - thread.stack.slots()) + a + (xp ? 3 : 2);
+		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, window.calleeCode->entry);
+		if (!placement) throw LuaOutOfMemorySignal{};
+		if (placement->stackEnd() > thread.stackCapacity) {
+			cpu.fixArmStack();
+			thread.reserveFrame(placement->stackEnd(), target);
+			window.rebindStack(thread);
+			if (cpu.m_heap.finalMarkPending()) return nullptr;
+		}
+		return thread.stack.slots() + placement->stackBase;
+	} catch (const LuaExecutionError&) {
+		cpu.fixArmStack();
+		thread.pushProtectedCall(kind, false, {a, instructionC(word)}, handler);
+		throw;
+	} catch (const LuaOutOfMemorySignal&) {
+		cpu.fixArmStack();
+		thread.pushProtectedCall(kind, false, {a, instructionC(word)}, handler);
+		throw;
+	}
+}
+
 // lj_state_growstack. BASE still names the issuing frame. The fault
 // site needs the debit here; ARM charges its live budget on completion.
-// Return the admitted extent, or zero to finish at an atomic boundary.
-u32 ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver) {
+// Pass the new BASE as a slot delta, separately from the full u32
+// frame size. Return the admitted extent, or zero at an atomic boundary.
+u32 ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, i32 baseDelta) {
 	const u8 op = instructionOp(word);
 	window.remaining -= BC_CYCLES[op];
+	// A fast function grows its own result window, not a Lua callee.
+	// An allocation fault must include its tariff, just as on entry to C.
+	bool builtin = false;
+	if (op == u8(Bc::CALL)) {
+		const Value fn = window.regs.get(instructionA(word));
+		builtin = valueIsBuiltinFunction(fn);
+		if (builtin) window.remaining -= BUILTIN_CYCLES[static_cast<size_t>(asBuiltinFunctionId(fn))];
+	}
 	window.cpu->fixArmStack();
 	Thread& thread = *window.thread;
 	CallFrame& frame = *thread.currentFrame;
 	if (op == u8(Bc::RET)) {
 		// The caller has no live view yet. Its base can move along with ours.
-		extent = thread.reserveRegisterWindow(receiver - thread.stack.slots(), extent, valueNil());
-	} else if (op == u8(Bc::VARARG)) {
+		extent = thread.reserveRegisterWindow(frame.stackBase() + baseDelta, extent, valueNil());
+	} else if (op == u8(Bc::VARARG) || builtin) {
 		extent = window.cpu->ensureRegisterCapacity(frame, static_cast<int>(extent) - 1).size();
 	} else {
-		const size_t end = frame.stackBase() + extent;
-		if (end > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
-		thread.reserveFrame(end, frame.registers.get(instructionA(word)));
+		const u32 base = frame.stackBase() + baseDelta;
+		if (base > MAX_THREAD_VALUE_SLOTS || extent > MAX_THREAD_VALUE_SLOTS - base) throw LuaOutOfMemorySignal{};
+		thread.reserveFrame(base + extent, frame.registers.get(instructionA(word)));
 	}
 	window.rebindStack(thread);
 	return window.cpu->m_heap.finalMarkPending() ? 0 : extent;
@@ -306,8 +370,7 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 		lastPc = window.sourceCode->pcOf(window.runSource);
 		// At an exact CALL/RET grant boundary the issuing image can
 		// differ from the resumed image. RAM runs in its latched bank.
-		m_lastExecutionDomainId = lastPc >= RAM_BASE && lastPc < CART_ROM_BASE
-			? m_activeExecutionDomainId : romFunctionDomain(lastPc);
+		m_lastExecutionDomainId = window.sourceCode->domain();
 	}
 	if (window.image != m_activeExecutionImage) {
 		frame.executionImage = window.image;
@@ -416,7 +479,7 @@ template <bool Instrumented>
 BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	instructionBudgetRemaining = instructionBudget;
 	// CALL, iterator calls and RET already attempted native admission
-	// before an ARM handoff. Observed words require the published path.
+	// before an ARM handoff, except when an observer requested a stop.
 #ifdef BMSX_ARM32_DISPATCH
 	constexpr bool PortableTransfers = false;
 	// An observed ITERN still needs to place the iterator call.
@@ -499,9 +562,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			const auto& owner = m_executionImagesByDomain[i];
 			if (!owner) continue;
 			const auto& rom = owner->romFunctions;
-			window.banks[i] = {rom.tableAddress, static_cast<u32>(rom.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE),
-				rom.prototypes.data(), owner->constPool.slots(), static_cast<u32>(owner->constPool.size()),
-				owner->tableTemplates.data()};
+			window.banks[i] = {rom.tableAddress, rom.prototypes.data(), owner->constPool.slots(),
+				static_cast<u32>(owner->constPool.size()), owner->tableTemplates.data()};
 		}
 	}
 #define BIND_RUN() do { \
@@ -597,9 +659,12 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #define SCALAR_EXIT_REQUESTED (scalarDispatch == exitTargets)
 #define DISPATCH_CONTINUES() (BUDGET > 0)
 #else
-	// ARM tests an exit request only when C++ returns to dispatch.
-	// Inside the assembly loop no instruction can request an exit.
+#ifdef BMSX_ARM32_DISPATCH
+	// vm_inshook hands the admitted word back to C++ on a stop.
+	bool& scalarExitRequested = window.exitRequested;
+#else
 	bool scalarExitRequested = false;
+#endif
 #define REQUEST_SCALAR_EXIT() (scalarExitRequested = true)
 #define ENTER_SCALAR_DISPATCH() (scalarExitRequested = false)
 #define SCALAR_EXIT_REQUESTED scalarExitRequested
@@ -724,8 +789,7 @@ dispatch_word: __attribute__((unused));
 				// the selected bank; ROM transfers select their own.
 				thread = window.thread;
 				frame = thread->currentFrame;
-				const u32 pc = code->entry.codeAddress;
-				if (pc < RAM_BASE || pc >= CART_ROM_BASE) image = executionImageForDomain(romFunctionDomain(pc));
+				image = executionImageForDomain(code->domain());
 				if (budget <= 0) goto dispatch_block_end;
 				op = instructionOp(word);
 			} else
@@ -892,7 +956,7 @@ dispatch_enter_window: __attribute__((unused));
 				window.sourceCode = code;
 				window.runSource = ip - 1;
 				code = enteredCode;
-				image = executionImageForDomain(romFunctionDomain(code->entry.codeAddress));
+				image = executionImageForDomain(code->domain());
 				ip = code->words.get() + enteredIndex;
 				window.runStart = ip;
 				DISPATCH_NEXT();

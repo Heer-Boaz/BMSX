@@ -1,7 +1,7 @@
 import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
 import type { Memory } from '../../memory/memory';
 import type { HeapAllocator } from '../heap/heap_allocator';
-import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_PROTECTED, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
+import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_PROTECTED, FRAME_TYPE_DETACHED, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../../common/endian';
 import { ValueSlots } from '../values/value_slots';
@@ -119,7 +119,7 @@ export class FrameCursor {
 			this.end = slot - FRAME_DETACHED_SLOTS;
 			this.base = this.memory.readRamRecordWord(this.stack + (slot - FRAME_SLOT_CALLER_BASE) * THREAD_STACK_SLOT_BYTES);
 		} else {
-			this.end = slot;
+			this.end = (link & FRAME_TYPE_MASK) === FRAME_TYPE_PROTECTED ? slot - FRAME_SLOT_PROTECTED : slot;
 			this.base = slot - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
 		}
 	}
@@ -220,7 +220,7 @@ export class ThreadRecords {
 		if (this.openSlotTop(address) < argumentBase) return false;
 		return this.hasOpenCapture(address, argumentBase - 1) || (frameSlot !== argumentBase - 1 && this.hasOpenCapture(address, frameSlot));
 	}
-	private hasOpenCapture(address: number, slot: number): boolean {
+	public hasOpenCapture(address: number, slot: number): boolean {
 		const memory = this.memory;
 		const word = (memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK) + slot * THREAD_STACK_SLOT_BYTES;
 		for (let cell = memory.readRamRecordWord(address + ThreadField.OpenHead); cell; cell = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {

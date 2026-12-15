@@ -20,6 +20,32 @@
 |  b ->math_CEIL
 |  ffunc Round, 1
 |  b ->math_ROUND
+|// lib_math.c math_abs / FFH_RETRY. The same operations also take a
+|// source register in BLua32, so retry with the converted operand in
+|// CARG12, never by rewriting the guest's source.
+|.macro math_retry, name
+|->ff_check_..name:
+|  mov RA, INS
+|  bl ->fff_checknum
+|  b ->math_..name
+|.endmacro
+|  math_retry ABS
+|  math_retry FLOOR
+|  math_retry CEIL
+|  math_retry ROUND
+|->fff_checknum:
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
+|  str lr, [sp]
+|  sub BUDGET, BUDGET, RC
+|  ldr CARG3, [DISPATCH, #run_strings]
+|  save_vm
+|  bl extern lib_checknum
+|  mov RC, #0                       // Already debited, including on error.
+|  mov INS, RA
+|  decode_RA8 RA, INS
+|  ldr pc, [sp]
+|
 |  ffunc RawLen, 1
 |  b ->length
 |
@@ -36,28 +62,30 @@
 |  mov RC, #cost_ff_CoroutineRunning
 |  b ->respair
 |
-|// fff_res: RB = destination, RA = source, CARG4 = produced,
-|// CARG3 = wanted. Only an open byte range can grow the frame.
+|// RB = receiver, RA = source, CARG4 = produced. An open byte
+|// range can grow the frame. Copy only the requested prefix.
 |.macro ff_results, bytes
 |  ubfx CARG3, INS, #16, #7
 |  subs CARG3, CARG3, #1
+|.if bytes
 |  bhs >1
 |  decode_RA CARG1, INS
-|  add CARG1, CARG1, CARG4
-|.if bytes
 |  ldr CARG2, [DISPATCH, #run_capacity]
+|  add CARG1, CARG1, CARG4
+|  tst PC, #FF_P
+|  addne CARG1, CARG1, #1
 |  cmp CARG1, CARG2
-|  bhi ->fff_fallback
-|.endif
-|  ldr CARG2, [DISPATCH, #run_threadRecord]
-|  str CARG1, [CARG2, #thread_multres]
-|  mov CARG3, CARG4
+|  bhi ->fff_grow_range
 |1:
+|.endif
+|  sub BUDGET, BUDGET, RC
+|  add RC, CARG4, #1
+|  lsl RC, RC, #3
 |  cmp CARG4, CARG3
 |  movhi CARG4, CARG3
-|  sub CARG3, CARG3, CARG4
+|  mov CARG3, RB
 |  cmp CARG4, #0
-|  beq ->pad_tail
+|  beq >9
 |.if bytes
 |  mov CARG2, #tag_int
 |2:
@@ -69,7 +97,10 @@
 |  strd CARG1, [RB], #8
 |  subs CARG4, CARG4, #1
 |  bne <2
-|  b ->pad_tail
+|9:
+|  mov RA, CARG3
+|  decode_RC8 RB, INS
+|  b ->fff_res
 |.endmacro
 |
 |// lib_base.c select: a numeric index returns the tail of BASE.
@@ -91,7 +122,8 @@
 |  sub CARG4, CARG4, CARG1
 |  add CARG2, RC, #8
 |  add RA, CARG2, CARG1, lsl #3
-|  mov RB, RC
+|  decode_RA8 RB, INS
+|  add RB, BASE, RB
 |  mov RC, #cost_ff_Select
 |  ff_results 0
 |3:
@@ -105,7 +137,7 @@
 |  sub CARG1, CARG4, #2
 |  mov CARG2, #tag_int
 |  mov RC, #cost_ff_Select
-|  b ->restv
+|  b ->fff_restv
 |
 |// ff_string_char: GC may relocate BASE inside lj_str_new.
 |=>FF_StringChar:
@@ -120,9 +152,12 @@
 |  mov CARG3, #1
 |  mov RC, #cost_ff_StringChar
 |->fff_newstr:
-|  ldr CARG1, [DISPATCH, #run_strings]
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
 |  sub BUDGET, BUDGET, RC
 |  save_vm
+|->fff_intern:
+|  ldr CARG1, [DISPATCH, #run_strings]
 |  bl extern str_new
 |->fff_string:
 |  ldr BASE, [DISPATCH, #run_base]
@@ -132,7 +167,7 @@
 |
 |// ff_string_sub / lib_string.c string_byte. The end defaults to
 |// -1 for sub, to the unadjusted start for byte.
-|.macro string_range, byte
+|.macro string_range, byte, slow
 |.if byte
 |=>FF_StringByte:
 |  cmp CARG4, #2
@@ -143,8 +178,7 @@
 |  blo ->fff_fallback
 |  ldrd CARG12, [RC, #8]
 |  cmp CARG2, #tag_string
-|  bne ->fff_fallback
-|  string_record CARG1, RB
+|  bne slow
 |.if byte
 |  mov CARG3, #1
 |  cmp CARG4, #3
@@ -156,13 +190,13 @@
 |  beq >1
 |.endif
 |  cmp CARG2, #tag_int
-|  bne ->fff_fallback
+|  bne slow
 |  ldr CARG3, [RC, #16]
 |.if byte
 |1:
-|  mov CARG1, CARG3
+|  mov RB, CARG3
 |.else
-|  mvn CARG1, #0
+|  mvn RB, #0
 |.endif
 |  cmp CARG4, #4
 |  blo >2
@@ -170,84 +204,112 @@
 |  cmp CARG2, #0
 |  beq >2
 |  cmp CARG2, #tag_int
-|  bne ->fff_fallback
-|  ldr CARG1, [RC, #24]
+|  bne slow
+|  ldr RB, [RC, #24]
 |2:
-|  ldr CARG2, [RB, #string_length]
+|.if byte == 0
+|  mov RC, #cost_ff_StringSub
+|->ff_sub_range:
+|.endif
+|  mov CARG2, CARG1
+|  string_record CARG2, RA
+|  ldr CARG2, [RA, #string_length]
+|  // CARG1 = str, CARG2 = str->len, CARG3 = start, RB = end
 |  add CARG4, CARG2, #1
 |  cmp CARG3, #0
 |  addlt CARG3, CARG3, CARG4
 |  cmp CARG3, #1
 |  movlt CARG3, #1
-|  cmp CARG1, #0
-|  addlt CARG1, CARG1, CARG4
-|  cmp CARG1, CARG2
-|  movgt CARG1, CARG2
-|  cmp CARG1, CARG3
-|  subge CARG4, CARG1, CARG3
+|  cmp RB, #0
+|  addlt RB, RB, CARG4
+|  bic RB, RB, RB, asr #31
+|  cmp RB, CARG2
+|   add RA, RA, #(string_data-1)
+|  movgt RB, CARG2
+|   add RA, RA, CARG3
+|  subs CARG4, RB, CARG3
 |  addge CARG4, CARG4, #1
 |  movlt CARG4, #0
 |.if byte
-|  add RA, RB, #(string_data-1)
-|  add RA, RA, CARG3
-|  mov RB, RC
+|  decode_RA8 RB, INS
+|  add RB, BASE, RB
 |  mov RC, #cost_ff_StringByte
 |  ff_results 1
 |.else
-|  ldr CARG1, [RC, #8]
-|  mov RC, #cost_ff_StringSub
+|  mov RB, RA
+|  decode_RA8 RA, INS
 |  cmp CARG4, CARG2
 |  beq >3
 |  cmp CARG4, #0
 |  movweq CARG1, #empty_string
 |  beq >3
-|  add CARG2, RB, #(string_data-1)
-|  add CARG2, CARG2, CARG3
+|  mov CARG2, RB
 |  mov CARG3, CARG4
-|  mov CARG4, CARG1
+|  mov CARG4, CARG1               // Root the source across str_new.
+|  cmp RC, #0
+|  beq ->fff_intern
 |  b ->fff_newstr
 |3:
 |  mov CARG2, #tag_string
-|  b ->restv
+|  cmp RC, #0
+|  beq ->fff_resgc
+|  b ->fff_restv
 |.endif
 |.endmacro
-|  string_range 1
-|  string_range 0
+|  string_range 1, ->fff_fallback
+|  string_range 0, ->fff_checksub
 |
-|// fff_res with two results in CARG1:CARG2 and CARG3:CARG4.
+|// lib_string.c string_sub / FFH_RETRY. The guest can inspect raw
+|// argument slots. Receive str, start and end in the three AAPCS
+|// scratch words and retry the range, without writing those slots.
+|->fff_checksub:
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
+|  mov CARG1, sp
+|  ldr CARG2, [DISPATCH, #run_strings]
+|  add CARG3, RC, #8
+|  sub CARG4, CARG4, #1
+|  sub BUDGET, BUDGET, #cost_ff_StringSub
+|  save_vm
+|  bl extern lib_string_sub
+|  ldr BASE, [DISPATCH, #run_base]
+|  ldr INS, [PC, #-4]
+|  ldm sp, {CARG1,CARG3,RB}
+|  mov RC, #0                       // Already debited and published.
+|  b ->ff_sub_range
+|
+|// A pair in CARG12 and CARG34. An open running() can extend
+|// beyond the arguments. Retry before touching the destination.
 |->respair:
 |  decode_RA8 RA, INS
-|  ubfx RB, INS, #16, #7
-|  cmp RB, #2
-|  beq ->store_result
-|  cmp RB, #1
-|  beq ->ff_return
-|  bhi >1
-|// An open pair can extend past the supplied arguments (running()).
+|  decode_RC8 RB, INS
+|  cmp RB, #0
+|  bne >1
 |  ldr RB, [DISPATCH, #run_capacity]
 |  lsr RA, RA, #3
-|  add RA, RA, #2
+|  tst PC, #FF_P
+|  addeq RA, RA, #2
+|  addne RA, RA, #3
 |  cmp RA, RB
-|  bhi ->fff_fallback
-|  ldr RB, [DISPATCH, #run_threadRecord]
-|  str RA, [RB, #thread_multres]
+|  bhi ->vm_growstack_c
 |  decode_RA8 RA, INS
-|  mov RB, #3
+|  mov RB, #0
 |1:
+|  sub BUDGET, BUDGET, RC
 |  add RA, BASE, RA
-|  strd CARG1, [RA], #8
-|  strd CARG3, [RA], #8
-|  subs CARG3, RB, #3
-|  beq ->ff_return
-|  mov RB, RA
-|  b ->fill_nil
+|  cmp RB, #8
+|  strdne CARG12, [RA]
+|  cmpne RB, #16
+|  strdne CARG34, [RA, #8]
+|  mov RC, #(2+1)*8
+|  b ->fff_res
 |
 |  ffunc Type, 1
 |  ldr RB, [DISPATCH, #run_typeNames]
 |  uxtb CARG2, CARG2
 |  ldr CARG1, [RB, CARG2, lsl #2]
 |  mov CARG2, #tag_string
-|  b ->restv
+|  b ->fff_restv
 |// lj_obj_equal: primitives compare tags, objects compare
 |// identities. Never consult either operand's metatable.
 |  ffunc RawEqual, 2
@@ -271,18 +333,18 @@
 |  mov CARG1, #0
 |  moveq CARG2, #tag_true
 |  movne CARG2, #tag_false
-|  b ->restv
+|  b ->fff_restv
 |
 |  ffunc ToInteger, 1
 |  cmp CARG2, #tag_int
-|  beq ->restv
+|  beq ->fff_restv
 |.if HAS_FPU
 |  cmp CARG2, #tag_float
 |  bne ->fff_fallback
 |  exact_integer CARG1
 |  bne ->resnil
 |  mov CARG2, #tag_int
-|  b ->restv
+|  b ->fff_restv
 |.else
 |  b ->fff_fallback
 |.endif
@@ -295,7 +357,7 @@
 |  movw CARG1, #name_float
 |1:
 |  mov CARG2, #tag_string
-|  b ->restv
+|  b ->fff_restv
 |// vm_arm.dasc ff_tostring. The BIOS owns __tostring; the three
 |// primitives which accept strings and numbers share the same exit.
 |  ffunc CheckString, 1
@@ -305,10 +367,12 @@
 |  ffunc StringReplacement, 1
 |->ff_tostring:
 |  cmp CARG2, #tag_string
-|  beq ->restv
+|  beq ->fff_restv
 |  cmp CARG2, #tag_int
 |  cmpne CARG2, #tag_float
 |  bne ->fff_fallback
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
 |  ldr CARG3, [DISPATCH, #run_strings]
 |  sub BUDGET, BUDGET, RC
 |  save_vm
@@ -317,58 +381,76 @@
 |
 |  ffunc AsString, 1
 |  cmp CARG2, #tag_string
-|  beq ->restv
+|  beq ->fff_restv
 |->resnil:
 |  mov CARG1, #0
 |  mov CARG2, #0
-|  b ->restv
-|.macro fff_res1, gc
-|// fff_res1 / fff_res: result count adjustment in the caller's
-|// window. A discard leaves the function untouched in BLua32.
-|  ubfx CARG3, INS, #16, #7
-|  cmp CARG3, #2
-|  beq >2
-|  bhi >3
-|  cmp CARG3, #1
-|  beq >4
-|  ldr RB, [DISPATCH, #run_threadRecord]
-|  lsr CARG3, RA, #3
-|  add CARG3, CARG3, #1
-|  str CARG3, [RB, #thread_multres]
-|2:
-|.if gc
-|  b ->vm_result
-|.else
-|  b ->store_result
-|.endif
-|3:
-|  add RB, BASE, RA
-|  strd CARG12, [RB], #8
-|  sub CARG3, CARG3, #2
-|.if gc == 0
-|->pad_tail:
-|  cmp CARG3, #0
-|  beq ->ff_return
-|->fill_nil:
-|.endif
+|  b ->fff_restv
+|// A collecting extern has already paid the debit. A consumed
+|// SAVE_PC requires admission after writing the results at the new BASE.
+|->fff_resgc:
+|  ldr PC, [DISPATCH, #run_next]
+|  b >1
+|->fff_restv:
+|  sub BUDGET, BUDGET, RC
+|1:
+|  decode_RC8 RB, INS
+|  add RA, BASE, RA
+|  cmp RB, #8                       // A discard leaves the function intact.
+|  strdne CARG12, [RA]
+|->fff_res1:
+|  mov RC, #(1+1)*8
+|->fff_res:
+|  // vm_arm.dasc fff_res. RA = resultptr, RC = (nresults+1)*8.
+|  tst PC, #FF_P
+|  bne ->vm_returnp_ff
+|->fff_adjust:
+|  // BLua32 selects with C, not B. Only open calls set MULTRES.
+|  cmp RB, RC
+|  bhi >6
+|  cmp RB, #0
+|  beq >7
+|5:
+|  cmp PC, #0
+|  beq ->vm_resume
+|  ins_next 0
+|6:
 |  mov CARG1, #0
 |  mov CARG2, #0
 |1:
-|  strd CARG12, [RB], #8
-|  subs CARG3, CARG3, #1
-|  bne <1
-|4:
-|.if gc
-|  resume_vm
-|.else
-|->ff_return:
-|  ins_next_reg
-|.endif
-|.endmacro
-|->fff_resgc:
-|  fff_res1 1
-|->restv:
-|  fff_res1 0
+|  add CARG3, RA, RC
+|  add RC, RC, #8
+|  strd CARG12, [CARG3, #-8]
+|  cmp RB, RC
+|  bhi <1
+|  b <5
+|7:
+|  sub CARG1, RA, BASE
+|  ldr CARG2, [DISPATCH, #run_threadRecord]
+|  add CARG1, CARG1, RC
+|  sub CARG1, CARG1, #8
+|  lsr CARG1, CARG1, #3
+|  str CARG1, [CARG2, #thread_multres]
+|  b <5
+|
+|// vm_arm.dasc vm_returnp. Prepend true last, once the callee no
+|// longer needs its arguments. The CALL tariff is already included.
+|->vm_returnp_ff:
+|  ldr INS, [sp, #4]
+|  sub BASE, BASE, #8
+|  sub RA, RA, #8
+|  add RC, RC, #8
+|  tst PC, #FF_X
+|  subeq BUDGET, BUDGET, #(cost_ff_PCall-cost_CALL)
+|  subne BUDGET, BUDGET, #(cost_ff_XPCall-cost_CALL)
+|  bic PC, PC, #(FF_P+FF_X)
+|  decode_RC8 RB, INS
+|  mov CARG1, #0
+|  mov CARG2, #tag_true
+|  cmp RB, #8
+|  strdne CARG12, [RA]
+|  b ->fff_adjust
+|
 |->op_fallback:
 |  uxtb RB, INS
 |  cmp RB, #op_call
@@ -377,8 +459,7 @@
 |->unary_result:
 |  uxtb RB, INS
 |  cmp RB, #op_call
-|  beq ->restv
-|->store_result:
+|  beq ->fff_restv
 |  result_reg
 |
 |->non_lua:
@@ -393,6 +474,7 @@
 |// difference here; leave the caller's ITERN word and PC intact.
 |  eorne INS, INS, #(iter_call ^ op_call)
 |  subne BUDGET, BUDGET, #(cost_ITERN - cost_CALL)
+|->fff_retry:
 |  lsrs CARG4, INS, #24
 |  bne >1
 |  ldr RB, [DISPATCH, #run_threadRecord]
@@ -407,27 +489,73 @@
 |  add RB, RB, #1
 |  cmphs RB, CARG3
 |  blo ->fff_runtime
+|->vm_call_dispatch_f:
 |  add RB, DISPATCH, #(4*FF_BASE)
 |  ldr pc, [RB, CARG1, lsl #2]
 |
-|// vm_arm.dasc fff_fallback. The handler may have used its argument
-|// registers as temporaries, but INS still holds the effective CALL,
-|// including the inserted receiver of a __call.
+|// vm_arm.dasc vm_growstack_c / fff_fallback label 5. Only an open
+|// range or pair can exceed an admitted window. The original operands
+|// are still live. Retry the fast function, not __call or the ITERN copy.
+|->fff_grow_range:
+|  mov RA, CARG1
+|->vm_growstack_c:
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
+|  sub CARG1, DISPATCH, #dispatch_offset
+|  mov CARG2, RA
+|  mov CARG3, INS
+|  mov CARG4, #0
+|  mov RC, INS
+|  save_vm
+|  bl extern state_growstack
+|  ldr BASE, [DISPATCH, #run_base]
+|  mov INS, RC
+|  cmp CRET1, #0
+|  beq ->fff_fallback
+|  decode_RA8 RA, INS
+|  add RC, BASE, RA
+|  ldr CARG1, [RC]
+|  b ->fff_retry
+|
+|// vm_arm.dasc fff_fallback. Only a direct runtime entry still has
+|// the argument count and function id. A protected call instead
+|// publishes the outer CALL, including any inserted __call receiver.
+|->fff_runtime:
+|  tst PC, #FF_P
+|  bne ->fff_unprotect
+|  b >1
 |->fff_fallback:
+|  tst PC, #FF_P
+|  beq >2
+|->fff_unprotect:
+|  ldr INS, [sp, #4]
+|  sub BASE, BASE, #8
+|  bic PC, PC, #(FF_P+FF_X)
+|2:
 |  decode_RA8 RA, INS
 |  ldr CARG1, [BASE, RA]
 |  lsrs CARG4, INS, #24
-|  bne ->fff_runtime
+|  bne >1
 |  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
 |  subs CARG4, CARG4, RA, lsr #3
 |  movle CARG4, #1
-|->fff_runtime:
+|1:
 |  sub BUDGET, BUDGET, #cost_CALL
 |  mov CARG3, CARG1
 |  mov CARG2, INS
+|  mov RC, INS                       // Effective CALL survives the extern.
 |  sub CARG4, CARG4, #1
 |  ldr CARG1, [DISPATCH, #run_cpu]
 |  save_vm
 |  bl extern call_builtin
-|  b ->vm_resume
+|  cmp CRET1, #0
+|   mov INS, RC
+|   lsl RC, CRET1, #3
+|  beq ->vm_resume                   // Transfer or materialized receiver.
+|   ldr BASE, [DISPATCH, #run_base]
+|   decode_RA8 RA, INS
+|   add RA, BASE, RA
+|   ldr BUDGET, [DISPATCH, #run_remaining]
+|   decode_RC8 RB, INS
+|  b ->fff_res

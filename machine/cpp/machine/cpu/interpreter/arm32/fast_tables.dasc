@@ -37,7 +37,7 @@
 |  moveq CARG2, #0
 |4:
 |  decode_RA8 RA, INS
-|  b ->restv
+|  b ->fff_restv
 |
 |// setmetatable(t, mt) on an unprotected fresh table.
 |  ffunc SetMetatable, 2
@@ -61,7 +61,7 @@
 |  private_write
 |  mov CARG1, CARG4
 |  mov CARG2, #tag_table
-|  b ->restv
+|  b ->fff_restv
 |
 |// rawget and rawset probe identical RAM slots, without the
 |// __index / __newindex tests. A new key still needs lj_tab_set.
@@ -133,7 +133,7 @@
 |->raw_result:
 |  decode_RA8 RA, INS
 |  mov RC, #cost_ff_RawGet
-|  b ->restv
+|  b ->fff_restv
 |->raw_rom:
 |  ldrd CARG3, [RC, #16]
 |  rom_record CARG1, RC
@@ -148,7 +148,9 @@
 |->raw_stored:
 |  decode_RA8 RA, INS
 |  add RB, BASE, RA
+|  tst PC, #FF_X
+|  addne RB, RB, #8
 |  ldrd CARG1, [RB, #8]
 |  mov RC, #cost_ff_RawSet
-|  b ->restv
+|  b ->fff_restv
 |

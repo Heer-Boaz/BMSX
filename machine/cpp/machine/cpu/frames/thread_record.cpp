@@ -17,7 +17,7 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 	const u32 thread = asThread(args[0], heap);
 	const u32 depth = frameCount(memory, thread);
 	if (id == BuiltinFunctionId::FrameCount) {
-		out.push_back(valueInteger(depth));
+		out.push(valueInteger(depth));
 		return;
 	}
 
@@ -29,18 +29,18 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 		case BuiltinFunctionId::FrameHeader: {
 			const u32 flags = frame.flags();
 			const Value function = frame.function();
-			out.push_back(valueInteger(functionPrototype(memory, valueTag(function), valuePayload(function))));
-			out.push_back(valueInteger(positions.read(positions.owner, thread, index)));
+			out.push(valueInteger(functionPrototype(memory, valueTag(function), valuePayload(function))));
+			out.push(valueInteger(positions.read(positions.owner, thread, index)));
 			// The call site is the word before the caller's saved Pc; an exception
 			// frame interrupted that Pc itself (CPU::readFrameCallSitePc).
 			const u32 callerPc = index ? positions.read(positions.owner, thread, index - 1u) : 0u;
-			out.push_back(valueInteger(!index || (flags & FRAME_EXCEPTION) != 0u ? callerPc : callerPc - INSTRUCTION_BYTES));
-			out.push_back(valueBool((flags & FRAME_COMPLETION) != 0u));
-			out.push_back(valueInteger(static_cast<u32>(functionDomain(memory, valueTag(function), valuePayload(function)))));
-			out.push_back(valueBool((flags & FRAME_EXCEPTION) != 0u));
-			out.push_back(valueBool((flags & FRAME_PROTECTED) != 0u));
-			out.push_back(valueInteger(frame.end - frame.base));
-			out.push_back(valueInteger(functionCaptureCount(memory, valueTag(function), valuePayload(function))));
+			out.push(valueInteger(!index || (flags & FRAME_EXCEPTION) != 0u ? callerPc : callerPc - INSTRUCTION_BYTES));
+			out.push(valueBool((flags & FRAME_COMPLETION) != 0u));
+			out.push(valueInteger(static_cast<u32>(functionDomain(memory, valueTag(function), valuePayload(function)))));
+			out.push(valueBool((flags & FRAME_EXCEPTION) != 0u));
+			out.push(valueBool((flags & FRAME_PROTECTED) != 0u));
+			out.push(valueInteger(frame.end - frame.base));
+			out.push(valueInteger(functionCaptureCount(memory, valueTag(function), valuePayload(function))));
 			return;
 		}
 		case BuiltinFunctionId::GetFrameRegister:
@@ -51,7 +51,7 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 			const u32 slot = frame.base + reg;
 			auto registers = layout.slots(memory);
 			// A live frame slot reads as its function, without the link.
-			if (id == BuiltinFunctionId::GetFrameRegister) out.push_back(valueFromTag(registers.tag(slot), registers.payload(slot)));
+			if (id == BuiltinFunctionId::GetFrameRegister) out.push(valueFromTag(registers.tag(slot), registers.payload(slot)));
 			else {
 				if (args.size() < 4) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				// A later activation's frame and control slots are not this frame's
@@ -67,7 +67,7 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 			if (capture >= functionCaptureCount(memory, valueTag(function), valuePayload(function)))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const u32 cell = ClosureRecord::captureAddress(memory, valuePayload(function), capture);
-			if (id == BuiltinFunctionId::GetFrameUpvalue) out.push_back(Upvalue::load(memory, cell));
+			if (id == BuiltinFunctionId::GetFrameUpvalue) out.push(Upvalue::load(memory, cell));
 			else {
 				if (args.size() < 4) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				Upvalue::store(heap, cell, args[3]);

@@ -1,5 +1,7 @@
 #include "machine/cpu/values/value.h"
 #include "machine/cpu/values/string_pool.h"
+#include "machine/cpu/values/numeral.h"
+#include "machine/cpu/errors.h"
 #include "common/number_format.h"
 #include "spec/blua32/machine_strings.h"
 
@@ -14,6 +16,17 @@ std::string_view writeNumberText(char* out, Value number) {
 StringId internNumber(Value number, StringPool& strings) {
 	char text[MAX_NUMBER_TEXT_BYTES];
 	return strings.intern(writeNumberText(text, number));
+}
+
+// lj_lib_checknum after the numeric fast path. Lua 5.5 unary math
+// converts a string to a Float even when it spells an Integer.
+Value checkMathNumber(Value operand, const StringPool& strings) {
+	if (valueIsString(operand)) {
+		const Value n = scanNumeral(strings.bytes(asStringId(operand)));
+		if (valueIsInteger(n)) return valueFloat(static_cast<float>(asInteger(n)));
+		if (valueIsFloat(n)) return n;
+	}
+	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 }
 
 std::string valueToString(Value value, const StringPool& strings) {

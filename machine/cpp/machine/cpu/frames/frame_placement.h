@@ -47,6 +47,7 @@ struct ArgumentPlacement {
 	void placeDetached(ValueSpan& stack, BuiltinArgsView args) const {
 		args.placeInto(stack, stackBase, formals.copied, formals.padded);
 		for (int i = 0; i < varargCount; ++i) stack.set(varargBase + i, args[top() + i]);
+		if (relocatesFormals) stack.clear(argumentBase, formals.copied);
 	}
 	constexpr int top() const { return formals.count(); }
 	constexpr int frameSlot() const { return stackBase - 1; }

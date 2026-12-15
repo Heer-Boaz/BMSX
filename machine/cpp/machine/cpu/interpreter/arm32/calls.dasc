@@ -31,6 +31,8 @@
 |  mov CARG3, INS
 |  save_vm
 |  bl extern meta_cat
+|  cmp CRET1, #0
+|  bne ->vmeta_binop
 |  ldr RB, [DISPATCH, #run_next]
 |  cmp RB, #0
 |  beq ->vm_resume
@@ -40,33 +42,39 @@
 |
 |// The host prototype and its guest record have the same stride.
 |// ROM address selects the bank. RAM records lie outside both
-|// directories and need their latched entry. CARG3 = prototype, CARG2 = PC.
-|.macro lookup, unprepared
-|  rom_bank CARG1, CARG3
-|  ldr CARG2, [CARG3, #bank_table]
-|  ldr RB, [CARG3, #bank_bytes]
-|  sub CARG1, CARG1, CARG2
-|  ldr CARG3, [CARG3, #bank_prototypes]
-|  cmp CARG1, RB
-|  bhs unprepared
-|  add CARG3, CARG3, CARG1
-|  ldr CARG2, [CARG3, #code_words]
-|  cmp CARG2, #0
-|  beq unprepared
+|// directories and need their latched entry. CARG3 = prototype; RET also needs CARG2 = PC.
+|.macro closure_record, latched
+|  add CARG1, CARG1, #closure_proto
+|  ldr CARG3, [DISPATCH, #run_ram]
+|  ubfx CARG1, CARG1, #2, #19
+|  ldr CARG1, [CARG3, CARG1, lsl #2]
+|  sub RB, CARG1, #ram_base
+|  cmp RB, #(cart_base - ram_base)
+|  blo latched
 |.endmacro
 |
-|.macro lua_target, other, unprepared
+|.macro lookup, returning
+|  rom_bank CARG1, CARG3
+|  ldr CARG2, [CARG3, #bank_table]
+|  sub CARG2, CARG1, CARG2
+|  ldr CARG3, [CARG3, #bank_prototypes]
+|  add CARG3, CARG3, CARG2
+|.if returning
+|  ldr CARG2, [CARG3, #code_words]
+|  cmp CARG2, #0
+|  beq ->done
+|.endif
+|.endmacro
+|
+|.macro lua_target, other, latched, returning
 |  uxtb RB, CARG2
 |  cmp RB, #tag_rom
 |  beq >1
 |  cmp RB, #tag_closure
 |  bne other
-|  add CARG1, CARG1, #closure_proto
-|  ldr CARG3, [DISPATCH, #run_ram]
-|  ubfx CARG1, CARG1, #2, #19
-|  ldr CARG1, [CARG3, CARG1, lsl #2]
+|  closure_record latched
 |1:
-|  lookup unprepared
+|  lookup returning
 |.endmacro
 |.macro check_frame, grow
 |  ldr CARG1, [CARG3, #code_flags]
@@ -74,9 +82,12 @@
 |  tst CARG1, #vararg
 |  addne CARG2, CARG2, CARG4, lsl #3
 |  ldr CARG1, [DISPATCH, #run_stackEnd]
-|  add RB, CARG2, RB, lsl #3
-|  cmp RB, CARG1
-|  bhi grow
+|// LFUNC's frame size is a byte in LuaJIT but a full word here.
+|// Compare slots before scaling. IFUNCV can itself cross maxstack.
+|  subs CARG1, CARG1, CARG2
+|  movhs CARG1, CARG1, lsr #3
+|  cmphs CARG1, RB
+|  blo grow
 |.endmacro
 |
 |.code_sub
@@ -97,48 +108,117 @@
 |  blo ->fff_runtime
 |  mov RA, #1
 |1:
-|// Reserve both stacks before overwriting either slot. The runtime
-|// owns growth, callable objects, builtins and the fault continuations.
-|  ldr RB, [DISPATCH, #run_threadRecord]
-|  ldr CARG2, [RB, #thread_protected]
-|  ldr RB, [RB, #thread_reserved]
-|  ubfx CARG2, CARG2, #0, #depth_msb
-|  ubfx RB, RB, #0, #depth_msb
-|  cmp CARG2, RB
-|  bhs ->fff_runtime
-|  ldrd CARG12, [RC, #8]
-|  lua_target ->fff_fallback, ->fff_fallback
+|->vm_call_dispatch:
+|// RC is the protected function slot; RA skips the pcall prefix.
+|// Keep the handler in its original slot until stack admission.
+|  tst PC, #FF_P                 // Nested protection needs a continuation.
+|  bne ->fff_unprotect
 |  check_open RC, 0, ->fff_fallback
+|  ldrd CARG12, [RC, #8]
+|  lua_target ->pcall_other, ->pcall_latched, 0
 |  add RC, RC, RA, lsl #3
 |  sub CARG4, CARG4, RA
 |  add CARG2, RC, #8
-|  check_frame ->fff_fallback
+|  check_frame ->pcall_grow
+|->pcall_link:
 |  mov BASE, CARG2
-|  str CARG4, [sp]
-|  mov CARG4, RA
-|  mov RA, CARG3
-|  ldr CARG1, [DISPATCH, #run_thread]
-|  mov CARG2, RC
-|  mov CARG3, INS
-|  cmp CARG4, #1
+|  cmp RA, #1
 |  subeq BUDGET, BUDGET, #cost_ff_PCall
 |  subne BUDGET, BUDGET, #cost_ff_XPCall
-|  bl extern protect_call
-|  mov CARG3, RA
-|  lsl RA, CRET1, #3
-|  ldr CARG4, [sp]
+|  mov RB, RC
+|  moveq CARG1, #0                // pcall: no traceback.
+|  moveq CARG2, #0
+|  ldrdne CARG12, [RB]            // xpcall: swap function and traceback.
+|  ldrdne RA, [RB, #-8]
+|  strd CARG12, [RB, #-8]
+|  strne RA, [RB]
+|  ldreq CARG1, [RB, #4]
+|  movne CARG1, RC
+|  orr CARG1, CARG1, #frame_protected
+|  mov RC, RB
+|  decode_RA8 RA, INS
+|  addeq RA, RA, #8
+|  addne RA, RA, #16
 |  b ->link_frame
+|
+|// vm_call_dispatch_f. The target receives the ordinary fast-function
+|// arguments. Reserve one result for true. In BLua32 a discard leaves
+|// all slots intact: skip xpcall's traceback without exchanging it.
+|->pcall_other:
+|  cmp RB, #tag_builtin
+|  bne ->fff_fallback
+|  str INS, [sp, #4]
+|  cmp RA, #1
+|  orreq PC, PC, #FF_P
+|  orrne PC, PC, #(FF_P+FF_X)
+|  add BASE, BASE, #8
+|  add RC, RC, RA, lsl #3
+|  sub CARG4, CARG4, RA
+|  decode_RA8 RA, INS
+|  decode_RC8 RB, INS
+|  cmp RB, #8
+|  subhi INS, INS, #65536
+|  b ->vm_call_dispatch_f
+|
+|// vm_growstack_l for vm_call_dispatch. A RAM body also needs
+|// LFUNC->pc from its latched record. Either operation can fault.
+|->pcall_latched:
+|  mov CARG3, #0
+|  sub CARG4, CARG4, RA
+|->pcall_grow:
+|  sub CARG1, DISPATCH, #dispatch_offset
+|  mov CARG2, INS
+|  mov RC, CARG4
+|  str INS, [sp]
+|  save_vm
+|  bl extern protected_entry
+|  ldr BASE, [DISPATCH, #run_base]
+|  ldr INS, [sp]
+|  cmp CRET1, #0
+|  beq ->fff_fallback
+|  ldr CARG3, [DISPATCH, #run_calleeCode]
+|  mov CARG2, CRET1
+|  mov CARG4, RC
+|  decode_RA8 RC, INS
+|  add RC, BASE, RC
+|  add RC, RC, RA, lsl #3
+|  b ->pcall_link
+|
+|// vm_arm.dasc vmeta_binop. mmcall left [cont][func][a][b] at
+|// BASE + framesize. Install the return PC, then use the same
+|// IFUNCF/IFUNCV entry as CALL. A consumed SAVE_PC is a runtime entry.
+|->vmeta_newindex:
+|  mov CARG4, #4                   // func(t, k, v)
+|  b >1
+|->vmeta_binop:
+|  mov CARG4, #3                   // func(a, b)
+|1:
+|  ldr RB, [DISPATCH, #run_next]
+|  cmp RB, #0
+|  beq ->vm_resume
+|  ldr RC, [DISPATCH, #run_capacity]
+|  ldr CARG3, [DISPATCH, #run_calleeCode]
+|  add RC, BASE, RC, lsl #3
+|  add RC, RC, #frame_control_bytes
+|  ldr RB, [CARG3, #code_flags]
+|  add BASE, RC, #8
+|  ldr CARG1, [RC, #4]
+|  tst RB, #vararg
+|  addne BASE, BASE, CARG4, lsl #3
+|  orr CARG1, CARG1, #(frame_cont * 256)
+|  b ->link_pc
 |
 |// vm_arm.dasc vmeta_call. Keep the caller's BASE until lj_meta_call
 |// has inserted the receiver(s). BLua32 may relocate the argument window.
 |->vmeta_call:
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, INS
+|  mov RC, INS
 |  save_vm
 |  bl extern meta_call
 |  cmp CRET1, #0
 |  beq ->vm_resume
-|  ldr INS, [PC, #-4]
+|  mov INS, RC
 |  ldr BASE, [DISPATCH, #run_base]
 |  bfi INS, CRET1, #24, #31
 |  add RC, BASE, RA
@@ -149,14 +229,14 @@
 |// written yet. Preserve the effective CALL (including __call's
 |// receiver), not a pointer into the movable argument window.
 |->vm_growstack_l:
-|  sub CARG2, RB, BASE
+|  sub CARG2, CARG2, BASE
 |   sub CARG1, DISPATCH, #dispatch_offset
 |  str INS, [sp]
 |   mov RA, CARG3
 |   mov RC, CARG4
-|  lsr CARG2, CARG2, #3
+|  lsr CARG4, CARG2, #3
 |   mov CARG3, INS
-|  mov CARG4, BASE
+|  mov CARG2, RB
 |  save_vm
 |  bl extern state_growstack
 |  ldr BASE, [DISPATCH, #run_base]
@@ -183,7 +263,8 @@
 |  add RC, BASE, RA
 |  ldrd CARG1, [RC]
 |->check_call:
-|  lua_target ->non_lua, ->done
+|  lua_target ->non_lua, ->call_latched, 0
+|->call_proto:
 |  add CARG2, RC, #8
 |  check_open RC, 0, ->done
 |  lsrs CARG4, INS, #24
@@ -201,13 +282,14 @@
 |  cmp RB, #iter_call
 |  subeq BUDGET, BUDGET, #cost_ITERN
 |  subne BUDGET, BUDGET, #cost_CALL
+|  ldr CARG1, [RC, #4]
 |->link_frame:
 |// The link stores A in bits 10..17. RA already holds A << 3.
+|  orr CARG1, CARG1, RA, lsl #7
+|->link_pc:
 |  ldr RB, [DISPATCH, #run_code]
 |  ldr RB, [RB, #code_words]
-|  ldr CARG1, [RC, #4]
 |  sub CARG2, PC, RB
-|  orr CARG1, CARG1, RA, lsl #7
 |  orr CARG1, CARG1, CARG2, lsl #16
 |  str CARG1, [RC, #4]
 |  ldr RA, [CARG3, #code_params]
@@ -250,9 +332,66 @@
 |   strd CARG12, [INS, #8]!
 |  bne <1
 |->enter:
-|  ldr CARG4, [CARG3, #code_capacity]
 |  ldr CARG1, [CARG3, #code_words]
+|  ldr CARG4, [CARG3, #code_capacity]
+|  cmp CARG1, #0
+|  beq ->prepare_entry
 |  b ->transfer
+|
+|.code_sub
+|// A RAM closure has no ROM ordinal. Resolve LFUNC->pc from its
+|// latched record and pool, not the current contents of that record.
+|// No guest allocation. Save the issuing word's debit on a pool fault.
+|->call_latched:
+|  uxtb RB, INS
+|  cmp RB, #iter_call
+|  subeq RB, BUDGET, #cost_ITERN
+|  subne RB, BUDGET, #cost_CALL
+|  ldr CARG2, [RC]
+|  b >2
+|->cont_latched:
+|  ldr RB, [sp]
+|  b >1
+|->ret_latched:
+|  mov RB, RC
+|1:
+|  ldr CARG2, [RB, #-8]
+|  sub RB, BUDGET, #cost_RET
+|2:
+|  mov CARG3, CARG1
+|  str CARG4, [sp, #4]
+|  str INS, [sp, #8]              // __call may have changed B.
+|  str BASE, [DISPATCH, #run_base]
+|  str PC, [DISPATCH, #run_next]
+|  str RB, [DISPATCH, #run_remaining]
+|  ldr CARG1, [DISPATCH, #run_cpu]
+|  bl extern latched_code
+|  ldr INS, [sp, #8]
+|  mov CARG3, CRET1
+|  uxtb RB, INS
+|  cmp RB, #op_ret
+|  bne ->call_proto
+|  ldr CARG4, [sp, #4]
+|  ldr CARG2, [CARG3, #code_words]
+|  and RB, CARG4, #frame_type
+|  cmp RB, #frame_detached
+|  beq ->cont_proto
+|  b ->ret_proto
+|
+|// BC_IFUNCF/V has already installed the frame. A first call into
+|// ROM needs only the host dispatch words. No guest allocation or
+|// second CALL. The first word is Refresh: keep the caller as lastPc.
+|->prepare_entry:
+|  str CARG4, [DISPATCH, #run_capacity]
+|  ldr CARG1, [CARG3, #code_pc]
+|  rom_bank CARG1, CARG2
+|  ldr CARG2, [CARG2, #bank_pool]
+|  mov RA, CARG3
+|  mov CARG1, CARG3
+|  bl extern prepare_code
+|  mov CARG3, RA
+|  b ->call_exit
+|.code_op
 |
 |// BC_VARG: CARG4 is the end of the extras; CARG3 their first slot.
 |// An open producer sets MULTRES even when it copies no values.
@@ -307,15 +446,16 @@
 |// RA and RC keep byte and slot offsets, TMPD the source delta.
 |  sub CARG3, CARG3, BASE
 |  str CARG3, [sp]
+|  str INS, [sp, #4]
 |  mov RC, RB
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, RB
 |  mov CARG3, INS
-|  mov CARG4, BASE
+|  mov CARG4, #0
 |  save_vm
 |  bl extern state_growstack
 |  ldr BASE, [DISPATCH, #run_base]
-|  ldr INS, [PC, #-4]
+|  ldr INS, [sp, #4]
 |  cmp CRET1, #0
 |  beq ->done
 |  ldr CARG3, [sp]
@@ -350,18 +490,17 @@
 |  ldr CARG1, [RC, #-8]
 |  cmp CARG2, #tag_rom
 |  beq >1
-|  add CARG1, CARG1, #closure_proto
-|  ldr CARG3, [DISPATCH, #run_ram]
-|  ubfx CARG1, CARG1, #2, #19
-|  ldr CARG1, [CARG3, CARG1, lsl #2]
+|  closure_record ->ret_latched
 |1:
-|  lookup ->done
+|  lookup 1
+|->ret_proto:
 |  lsr RB, CARG4, #18
 |  add CARG2, CARG2, RB, lsl #2
 |  ldr CARG1, [CARG2, #-4]
 |  uxtb RB, CARG1
 |  cmp RB, #refresh
-|  beq ->done
+|  beq ->ret_unprepared
+|->BC_RET_Z:
 |  tst CARG4, #frame_type
 |  bne ->vm_returnp
 |  ubfx RB, CARG1, #8, #7
@@ -422,6 +561,30 @@
 |.endmacro
 |
 |.code_sub
+|// BC_RET_Z reads PC-4, not a second invocation of CALL. If the
+|// guest rewrote its CALL while away, use the live bus operands.
+|// RC is the caller BASE, CARG2 the next prepared PC.
+|->ret_unprepared:
+|  ldr CARG1, [CARG3, #code_pc]
+|  lsr RB, CARG4, #18
+|  add CARG1, CARG1, RB, lsl #2
+|  sub CARG1, CARG1, #4
+|  sub RB, CARG1, #ram_base
+|  cmp RB, #(cart_base - ram_base)
+|  bhs >1
+|  ldr RB, [DISPATCH, #run_ramEnd]
+|  sub RB, RB, #4
+|  cmp CARG1, RB
+|  bhi ->done
+|  ldr RB, [DISPATCH, #run_ram]
+|  sub CARG1, CARG1, #ram_base
+|  ldr CARG1, [RB, CARG1]
+|  b ->BC_RET_Z
+|1:
+|  rom_record CARG1, RB
+|  ldr CARG1, [RB]
+|  b ->BC_RET_Z
+|
 |// vm_return, label 8. BLua32 can grow a Lua receiver for MULTRES
 |// as well as nil fill. Keep the two bases as a delta across growth.
 |// RA = result end, TMPD = resume PC, lr = return to admit_results.
@@ -430,21 +593,21 @@
 |  str CARG1, [sp, #4]
 |  str CARG4, [sp, #8]
 |  mov KBASE, CARG3              // RET no longer needs the callee constants.
-|  mov CARG4, RC
-|  sub RC, BASE, RC
+|  sub RC, RC, BASE
+|  asr CARG4, RC, #3
 |  mov BASE, lr
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, RA
-|  ldr CARG3, [PC, #-4]
+|  mov CARG3, #op_ret
 |  bl extern state_growstack
 |  mov CARG2, CRET1
 |  mov RB, BASE
 |  ldr BASE, [DISPATCH, #run_base]
 |  mov CARG3, KBASE
-|  ldr INS, [PC, #-4]
+|  reload_ins INS, CARG1
 |  cmp CARG2, #0
 |  beq ->done
-|  sub RC, BASE, RC
+|  add RC, BASE, RC
 |  ldr CARG1, [sp, #4]
 |  ldr CARG4, [sp, #8]
 |  bx RB
@@ -466,7 +629,8 @@
 |  add RB, CARG2, RB, lsl #3
 |  str RB, [sp]
 |  ldrd CARG12, [RB, #-8]
-|  lua_target ->done, ->done
+|  lua_target ->done, ->cont_latched, 1
+|->cont_proto:
 |  lsr RB, CARG4, #18
 |  add RB, CARG2, RB, lsl #2       // PC after the issuing instruction.
 |  ldr CARG4, [RC, #-receiver_base]
@@ -523,6 +687,14 @@
 |  eorhi CARG4, CARG4, #1
 |  cmp CARG4, #0
 |  addne RB, RB, #4
+|  bne ->cont_nop
+|// vm_arm.dasc vmeta_comp, label 4. A matching predicate rejoins
+|// comparison dispatch after restoring the caller's bank and BASE.
+|  lsr CARG4, RC, #3
+|  mov CARG1, RB
+|  str CARG4, [DISPATCH, #run_capacity]
+|  branch_target cost_RET, 1
+|  b ->cont_jump
 |->cont_nop:
 |  lsr CARG4, RC, #3
 |  mov CARG1, RB
@@ -554,41 +726,26 @@
 |  sub BUDGET, BUDGET, #cost_RET
 |  b ->BC_CAT_Z
 |
-|// vm_returnp. RC = caller BASE, CARG4 = real link header. The
-|// continuation selects results, not the callee's register number.
-|// Nested protected targets, implicit receivers and unwind handlers
-|// require the runtime's continuation dispatch.
+|// vm_returnp. A Lua body has its handler (or nil) just below
+|// the real link. An Integer names a runtime continuation instead.
 |->vm_returnp:
-|  str CARG2, [sp]
-|  ubfx RB, CARG4, #10, #7
-|  add CARG4, RC, RB, lsl #3
-|  ldr CARG1, [DISPATCH, #run_threadRecord]
-|  ldr RB, [CARG4, #-continuation]
-|  ldr CARG2, [CARG1, #thread_protected]
-|  ubfx CARG2, CARG2, #0, #depth_msb
-|  sub CARG2, CARG2, #1
-|  cmp CARG2, RB
-|  bne ->done
-|  ldr CARG2, [CARG1, #thread_handlers]
-|  mov CARG1, #handler_words
-|  ubfx CARG2, CARG2, #2, #19
-|  mla RB, CARG1, RB, CARG2
-|  ldr CARG1, [DISPATCH, #run_ram]
-|  add CARG2, CARG1, RB, lsl #2
-|  ldr CARG1, [CARG2, #handler_flags]
-|  tst CARG1, #handler_parent
-|  bne ->done
-|  and CARG1, CARG1, #handler_kind
-|  cmp CARG1, #handler_xpcall
-|  bhi ->done
-|  ldr RB, [CARG2, #handler_wanted]
-|  tst RB, #implicit_result
-|  bne ->done
+|  ubfx CARG4, CARG4, #10, #7
+|  add RB, RC, CARG4, lsl #3
+|  ldrb RB, [RB, #-4]
+|  cmp RB, #tag_int
+|  beq ->done
+|  ubfx RB, CARG1, #16, #7
 |  cmp RB, #1
-|  beq ->discard_protected
+|  beq ->discard
+|  str CARG2, [sp]
 |  subhi RB, RB, #1
-|  ldr CARG4, [CARG2, #handler_base]
-|  add CARG4, CARG4, #1
+|// A rewritten CALL can put the status or tail over the unread
+|// results. Forward placement only works up to the original link.
+|  decode_RA CARG2, CARG1
+|  add CARG2, CARG2, #1
+|  cmp CARG2, CARG4
+|  bhi ->done
+|  mov CARG4, CARG2
 |  admit_results true
 |// Retire the lower link even if no result reaches it. The shared
 |// tail retires the variadic upper link after moving the values.
@@ -599,21 +756,12 @@
 |  subne RB, RB, CARG2, lsl #3
 |  ldrb CARG2, [RB, #4]
 |  str CARG2, [RB, #4]
-|  ldr RB, [RB, #-continuation]
-|  ldr CARG2, [DISPATCH, #run_threadRecord]
-|  str RB, [CARG2, #thread_protected]
 |  add CARG4, RC, CARG4, lsl #3
 |  mov CARG2, #0
 |  str CARG2, [CARG4, #-8]
 |  mov CARG2, #tag_true
 |  str CARG2, [CARG4, #-4]
 |  b ->place_results
-|->discard_protected:
-|  ldr CARG1, [DISPATCH, #run_threadRecord]
-|  ldr CARG2, [CARG4, #-continuation]
-|  str CARG2, [CARG1, #thread_protected]
-|  ldr RB, [sp]
-|  b ->restore_function
 |
 |.code_op
 |->results:
@@ -676,4 +824,5 @@
 |->transfer:
 |  str CARG4, [DISPATCH, #run_capacity]
 |->transfer_admitted:
-|  branch_next 0, 1
+|  branch_target 0, 1
+|  ins_decode

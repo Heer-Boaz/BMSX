@@ -49,20 +49,31 @@ struct PreparedCode {
 	std::unique_ptr<u32[]> words;
 
 	explicit PreparedCode(FunctionEntry entry) : entry(entry), capacity(entry.registerCapacity()), constants(nullptr) {}
+	ExecutionDomainId domain() const;
 	u32 endPc() const { return entry.codeAddress + entry.codeByteCount; }
 	u32 length() const { return entry.codeByteCount / INSTRUCTION_BYTES; }
 	u32 index(u32 pc) const { return (pc - entry.codeAddress) / INSTRUCTION_BYTES; }
 	u32 pcOf(const u32* word) const { return entry.codeAddress + static_cast<u32>(word - words.get()) * INSTRUCTION_BYTES; }
 	bool admits(u32 pc) const { return (pc & (INSTRUCTION_BYTES - 1u)) == 0u && pc - entry.codeAddress < entry.codeByteCount; }
 	void setDispatchOp(u32 index, u8 op) { words[index] = withDispatchOp(words[index], op); }
-	void prepare(const Value* pool);
+	static u32* prepare(PreparedCode& code, const Value* pool);
 };
 
 // Only latched RAM code borrows storage from a collectable pool.
 struct RamCode : PreparedCode {
 	u32 poolCell;
-	explicit RamCode(const LatchedEntry& binding) : PreparedCode(binding.entry), poolCell(binding.poolCell) {}
+	ExecutionDomainId executionDomainId;
+	RamCode(const LatchedEntry& binding, ExecutionDomainId domain)
+		: PreparedCode(binding.entry), poolCell(binding.poolCell), executionDomainId(domain) {}
 };
+
+// ROM text identifies its bank. The same writable text can be bound
+// in either image, so only RAM prototypes carry the latched domain.
+inline ExecutionDomainId PreparedCode::domain() const {
+	if (entry.codeAddress >= RAM_BASE && entry.codeAddress < CART_ROM_BASE)
+		return static_cast<const RamCode*>(this)->executionDomainId;
+	return romFunctionDomain(entry.codeAddress);
+}
 
 /** The first failed check of an image: the ROM address of the failing record and a host message. */
 struct ExecutionImageFault {
@@ -89,12 +100,6 @@ struct Blua32RomFunctionDirectory {
 	const u8* findRecord(u32 address) const;
 	const PreparedCode* find(u32 address) const {
 		return findRecord(address) ? &prototypes[(address - tableAddress) / BLUA32_FUNCTION_RECORD_SIZE] : nullptr;
-	}
-	PreparedCode* preparedFor(u32 record) {
-		const u32 offset = record - tableAddress;
-		if (offset >= prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE) return nullptr;
-		auto& code = prototypes[offset / BLUA32_FUNCTION_RECORD_SIZE];
-		return code.words ? &code : nullptr;
 	}
 };
 
@@ -132,6 +137,13 @@ struct Blua32ExecutionImage {
 	const u8* globalNames = nullptr;
 	u32 globalNameBase = 0, globalNameCount = 0;
 	Blua32RomFunctionDirectory romFunctions{};
+	// A bound ROM function already names a record.
+	PreparedCode* romCode(u32 record) {
+		const u32 offset = record - romFunctions.tableAddress;
+		auto& code = romFunctions.prototypes[offset / BLUA32_FUNCTION_RECORD_SIZE];
+		if (!code.words) [[unlikely]] PreparedCode::prepare(code, constPool.slots());
+		return &code;
+	}
 	// Latched RAM code versions by function record address. Their words stay writable.
 	std::unordered_map<u32, std::vector<std::unique_ptr<RamCode>>> ramCode;
 };

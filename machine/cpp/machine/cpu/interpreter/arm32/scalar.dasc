@@ -279,54 +279,77 @@
 |  b >2
 |1:
 |  cmp CARG2, #tag_float
-|  bne ->op_fallback
+|  bne ->ff_check_ABS
 |  bic CARG1, CARG1, #0x80000000
 |2:
 |  b ->unary_result
 |
-|// LuaJIT math_round: integers are already the result. For
-|// binary32 use truncation and the sign of the discarded fraction.
-|.macro rounding, name
+|// vm_arm.dasc math_round. One binary32 payload instead of the two
+|// words of a double. As upstream, keep the discarded bits left-aligned.
+|.macro math_round, name
 |  unary name, 1
-|  beq >2
-|.if HAS_FPU
+|  beq ->unary_result
 |  cmp CARG2, #tag_float
-|  bne ->op_fallback
-|  ubfx RB, CARG1, #23, #7
-|  cmp RB, #158
-|  bhs ->op_fallback
-|  vmov s0, CARG1
-|  vcvt.s32.f32 s1, s0
-|  vmov CARG1, s1
-|  vcvt.f32.s32 s1, s1
-|  mov CARG2, #tag_int
-|.if "name" == "ROUND"
-|  vsub.f32 s0, s0, s1
-|  vmov CARG3, s0
-|  lsl CARG4, CARG3, #1
-|  cmp CARG4, #0x7e000000
-|  blo >2
-|  cmp CARG3, #0
-|  addpl CARG1, CARG1, #1
-|  submi CARG1, CARG1, #1
-|.else
-|  vcmp.f32 s0, s1
-|  vmrs
+|  bne ->ff_check_..name
+|  lsl CARG3, CARG1, #1
+|  adds RB, CARG3, #0x01000000
+|  bpl >2                         // |x| < 1 or exponent all ones.
+|  mvn CARG4, #0x60
+|    subs RB, CARG4, RB, asr #24  // 31 - (exponent - 127)
+|  lsl CARG4, CARG1, #8
+|  orr CARG4, CARG4, #0x80000000
+|    bls >3                       // |x| >= 2^31?
+|   rsb CARG3, RB, #32
+|   lsl CARG3, CARG4, CARG3
+|  mov CARG2, CARG1
+|  lsr CARG1, CARG4, RB
 |.if "name" == "FLOOR"
-|  submi CARG1, CARG1, #1
+|   tst CARG3, CARG2, asr #31
+|   addne CARG1, CARG1, #1
+|.elif "name" == "CEIL"
+|   bics CARG3, CARG3, CARG2, asr #31
+|   addne CARG1, CARG1, #1
 |.else
-|  addgt CARG1, CARG1, #1
+|   tst CARG3, #0x80000000        // BLua32 ROUND: ties away from zero.
+|   addne CARG1, CARG1, #1
 |.endif
-|.endif
+|4:
+|    cmp CARG2, #0
+|    rsblt CARG1, CARG1, #0
+|1:
+|   mov CARG2, #tag_int
+|  b ->unary_result
+|
+|2:  // |x| < 1
+|  bcs ->unary_result             // Preserve infinities and NaN bits.
+|.if "name" == "FLOOR"
+|  tst CARG3, CARG1, asr #31
+|  moveq CARG1, #0
+|  mvnne CARG1, #0
+|.elif "name" == "CEIL"
+|  bics CARG3, CARG3, CARG1, asr #31
+|  moveq CARG1, #0
+|  movne CARG1, #1
 |.else
-|  b ->op_fallback
+|  mov CARG2, CARG1
+|  cmp CARG3, #0x7e000000         // |x| >= 0.5
+|  movlo CARG1, #0
+|  movhs CARG1, #1
+|  b <4
 |.endif
-|2:
+|.if "name" ~= "ROUND"
+|  b <1
+|.endif
+|
+|3:  // The only representable signed word in this range is -2^31.
+|  cmpeq CARG1, #0xcf000000
+|  moveq CARG1, #0x80000000
+|  beq <1
 |  b ->unary_result
 |.endmacro
-|  rounding FLOOR
-|  rounding CEIL
-|  rounding ROUND
+|  math_round FLOOR
+|  math_round CEIL
+|  math_round ROUND
 |
 |// ins_arithpre: two complete Values in CARG1:CARG2 and CARG3:CARG4.
 |.macro ins_arithpre, form
@@ -514,6 +537,8 @@
 |  sub CARG2, DISPATCH, #(0 - run_regs)
 |  save_vm
 |  bl extern meta_arith
+|  cmp CRET1, #0
+|  bne ->vmeta_binop
 |  resume_vm
 |
 |->vmeta_len:
@@ -525,4 +550,6 @@
 |  sub BUDGET, BUDGET, #cost_LEN
 |  save_vm
 |  bl extern meta_len
+|  cmp CRET1, #0
+|  bne ->vmeta_binop
 |  resume_vm

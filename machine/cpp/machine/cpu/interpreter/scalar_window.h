@@ -29,7 +29,7 @@ struct ScalarWindow {
 	Value* globals;
 	Value* systemGlobals;
 	struct RomBank {
-		u32 table, tableBytes;
+		u32 table;
 		const PreparedCode* prototypes;
 		const Value* pool;
 		u32 poolSize;
@@ -39,11 +39,19 @@ struct ScalarWindow {
 	const Value* stackEnd;
 	u32 history;
 
+	// Prototype prepared before vmeta_binop or a protected frame link.
+	PreparedCode* calleeCode;
 	const u32* next;
 	int remaining;
+	u32 observedWord;
+	bool exitRequested;
+	static void dispatchIns(ScalarWindow& window);
 	Value tmpkey;
+	bool mmcall(CallResultPlacement result, Value method, std::span<const Value> args);
+	static const Value* metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination);
 	static u32 metaCall(ScalarWindow& window, u32 word);
-	static u32 growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver);
+	static Value* protectedEntry(ScalarWindow& window, u32 word, PreparedCode* callee, u32 nargs);
+	static u32 growStack(ScalarWindow& window, u32 extent, u32 word, i32 baseDelta);
 	void bindThread(Thread& active);
 	void rebindStack(Thread& active);
 	void resumeFrame(Thread& active);

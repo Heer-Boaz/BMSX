@@ -28,6 +28,7 @@
 |
 |.actionlist build_actionlist
 |.globals GLOB_
+|.globalnames globnames
 |.externnames extnames
 |
 |// Note: The ragged indentation of the instructions is intentional.
@@ -66,6 +67,10 @@
 |
 |.include layout.dasc
 |
+|// Like FRAME_PCALL, but on a live, word-aligned return PC. A
+|// synchronous primitive has no guest link. PC never escapes tagged.
+enum { FF_P = 1, FF_X = 2 };
+|
 |// vm_arm.dasc:115. Operands address eight-byte slots directly.
 |.macro decode_RA8, dst, ins; and dst, MASKR8, ins, lsr #5; .endmacro
 |.macro decode_RB8, dst, ins; and dst, MASKR8, ins, lsr #21; .endmacro
@@ -75,6 +80,15 @@
 |// Slot numbers in guest records and C arguments. UBFX takes width-1.
 |.macro decode_RA, dst, ins; ubfx dst, ins, #8, #7; .endmacro
 |.macro checktab, reg, target; cmp reg, #tag_table; bne target; .endmacro
+|
+|// The private dispatch word may name vm_inshook instead of the
+|// instruction. Only slow paths that lost INS and need OP reload it.
+|.macro reload_ins, dst, tmp
+|  ldr dst, [PC, #-4]
+|  uxtb tmp, dst
+|  cmp tmp, #observe
+|  ldreq dst, [DISPATCH, #run_observedWord]
+|.endmacro
 |
 |.macro ins_next1, cost
 |  subs BUDGET, BUDGET, #cost
@@ -95,12 +109,6 @@
 |.endmacro
 |.macro ins_next, cost
 |  ins_next1 cost
-|  ins_next2
-|  ins_next3
-|.endmacro
-|.macro ins_next_reg
-|  subs BUDGET, BUDGET, RC
-|  ldrbgt OP, [PC]
 |  ins_next2
 |  ins_next3
 |.endmacro
@@ -218,6 +226,8 @@
 |  cmp mark, #op_call
 |  decode_RA8 mark, INS
 |  addeq mark, mark, #8
+|  tst PC, #FF_X
+|  addne mark, mark, #8
 |.else
 |  decode_RA8 mark, INS
 |.endif
@@ -324,6 +334,21 @@ static void build_backend(dasm_State **Dst)
 |.include calls.dasc
 |
 |.code_sub
+|// vm_arm.dasc vm_inshook. Only the observed PC was redirected;
+|// DISPATCH itself is the static row. Restore both INS and OP.
+|=>BC_Observe:
+|->vm_inshook:
+|  sub CARG1, DISPATCH, #dispatch_offset
+|  save_vm
+|  bl extern dispatch_ins
+|  ldr BASE, [DISPATCH, #run_base]
+|   ldrb RB, [DISPATCH, #run_exitRequested]
+|    ldr INS, [DISPATCH, #run_observedWord]
+|  cmp RB, #0
+|  bne ->done
+|  decode_OP OP, INS
+|  ins_decode
+|
 |// A consumed SAVE_PC either installed the next Lua frame or needs
 |// runtime admission. An ordinary grant enters vm_fetch directly.
 |->vm_resume:

@@ -31,8 +31,8 @@ export class StringRange {
 	constructor(private readonly strings: StringPool) {}
 
 	select(slots: ValueSlots, base: number, n: number, byte: boolean, discard = false): void {
-		this.id = libraryString(n ? slots.get(base) : valueNil(), this.strings);
 		const i = n > 1 ? slots.get(base + 1) : valueNil(), j = n > 2 ? slots.get(base + 2) : valueNil();
+		this.id = libraryString(n ? slots.get(base) : valueNil(), this.strings);
 		const start = byte && isNil(i) ? 1 : libraryInteger(i, this.strings);
 		const end = isNil(j) ? (byte ? start : -1) : libraryInteger(j, this.strings);
 		if (discard) { this.count = 0; return; }

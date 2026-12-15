@@ -30,7 +30,7 @@ int CPU::prepareTableCall(CallFrame& frame, int a, int b) {
 	return b;
 }
 
-// Protected and implicit invocations have no callee register to replace.
+// Detached and nested calls have no ordinary target register to replace.
 void CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value target, const CallValueSource& arguments,
 	int continuation) {
 	auto roots = acquireLocalRoots();
@@ -41,22 +41,68 @@ void CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 		target = callMetamethod(target, depth++);
 	} while (valueIsTable(target));
 	trackLocalRoot(target);
-	auto scratch = acquireBuiltinResultScratch();
-	auto& args = scratch.get();
+	DetachedValues detached(*this);
+	auto& args = detached.slots;
 	args.reserve(depth + arguments.count);
 	for (size_t i = depth; i; --i) args.push_back(m_localRoots[first + i - 1]);
 	for (const Value value : arguments.values()) args.push_back(value);
 	const CallValueSource source{nullptr, args.data(), 0, static_cast<int>(args.size())};
 	if (continuation >= 0) invokeProtectedTarget(continuation, target, source);
 	else if (!valueIsBuiltinFunction(target)) pushFrame(target, source.values(), result);
-	else if (runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source)) finishConcatReturns();
+	else {
+		runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source);
+		if (m_returnedConcat.base) finishConcatReturns();
+	}
 }
+
+#ifdef BMSX_ARM32_DISPATCH
+// lj_meta_tget returns a value address, or null for a call. Unlike
+// LuaJIT, a BMSX value can come from ROM and the initial table was
+// already probed. Keep the resolved value in the VM lookup slot.
+const Value* ScalarWindow::metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination) {
+	TableRecord::finishIndex(*window.heap, table, key, window.lookup);
+	if (window.lookup.status == TableLookupStatus::Resolved) return &window.lookup.value;
+	CPU::finishTableRead(*window.cpu, destination, key, window.lookup);
+	return nullptr;
+}
+
+// lj_meta.c mmcall. Prepare [cont][func][a][b] (and [v] for __newindex)
+// above the caller. No allocation between here and vmeta_binop linking
+// the frame. A published caller already belongs to the runtime.
+bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<const Value> args) {
+	if (!next || !valueTagIsLuaFunction(valueTag(method))) return false;
+	calleeCode = cpu->codeForFunction(method);
+
+	Value* top = regs.slots() + regs.size();
+	const bool vararg = calleeCode->entry.flags & BLUA32_FUNCTION_VARARG;
+	const size_t prefix = FRAME_DETACHED_SLOTS + 1 + (vararg ? args.size() + 1 : 0);
+	ValueSpan frame(top, stackEnd - top);
+	if (!frame.containsRange(prefix, calleeCode->capacity)) return false;
+
+	// cont_cat can call another method without issuing CAT again.
+	// Keep RET as the predecessor if the callee cannot start yet;
+	// otherwise its first word takes over from RET.
+	if (runStart) {
+		if (remaining <= 0 || instructionOp(calleeCode->words[0]) == dispatchByte(DispatchOp::Refresh)) return false;
+		runStart = nullptr;
+	}
+
+	// The entire stack is admitted for this rewind epoch. A fixed callee
+	// need not have space for arguments it does not receive.
+	writeFrameControl(frame, FRAME_DETACHED_SLOTS, regs.slots() - thread->stack.slots(), result, thread->multres());
+	top[FRAME_DETACHED_SLOTS] = method;
+	const size_t count = vararg ? args.size() : std::min<size_t>(calleeCode->entry.numParams, args.size());
+	for (size_t i = 0; i < count; ++i) top[FRAME_DETACHED_SLOTS + 1 + i] = args[i];
+	return true;
+}
+#endif
 
 bool CPU::invokeImplicit(CallResultPlacement placement, Value method, std::span<const Value> args) {
 #ifdef BMSX_ARM32_DISPATCH
-	// Like lj_meta.c mmcall: a real method needs its caller's published
-	// BASE and PC. A primitive result never reaches this point.
-	if (m_armWindow) fixArmStack();
+	if (m_armWindow) {
+		if (m_armWindow->mmcall(placement, method, args)) return false;
+		fixArmStack();
+	}
 #endif
 	auto& frame = *m_activeThread->currentFrame;
 	auto roots = acquireLocalRoots();
@@ -69,8 +115,9 @@ bool CPU::invokeImplicit(CallResultPlacement placement, Value method, std::span<
 #endif
 		return false;
 	} else if (valueIsBuiltinFunction(method)) {
-		return runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,
+		runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,
 			{nullptr, args.data(), 0, static_cast<int>(args.size())});
+		return m_returnedConcat.base != 0;
 	} else if (valueIsTable(method)) {
 		invokeCallableTable(frame, placement, method, {nullptr, args.data(), 0, static_cast<int>(args.size())}, -1);
 		return false;

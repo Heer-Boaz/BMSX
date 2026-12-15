@@ -31,7 +31,7 @@ add_custom_command(OUTPUT "${gen}/buildvm_arch.h"
 add_custom_command(OUTPUT "${gen}/buildvm"
 	COMMAND "${BMSX_HOST_CC}" -O2 "-I${lj}/dynasm" "-I${gen}" "-I${CMAKE_CURRENT_SOURCE_DIR}"
 		"${vm}/buildvm.c" -o "${gen}/buildvm"
-	DEPENDS "${vm}/buildvm.c" "${gen}/buildvm_arch.h" "${lj}/dynasm/dasm_arm.h"
+	DEPENDS "${vm}/buildvm.c" machine/cpu/interpreter/dispatch_op_list.inl "${gen}/buildvm_arch.h" "${lj}/dynasm/dasm_arm.h"
 		"${lj}/dynasm/dasm_proto.h" spec/blua32/bytecode_list.inl spec/blua32/builtin_list.inl VERBATIM)
 add_custom_command(OUTPUT "${gen}/vm_arm.S"
 	COMMAND "${gen}/buildvm" "${gen}/vm_arm.S" DEPENDS "${gen}/buildvm" VERBATIM)
