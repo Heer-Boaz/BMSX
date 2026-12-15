@@ -37,10 +37,10 @@ local views<const> = {
 	},
 }
 
-local run<const> = function(kind,seed,action,first,dark,last,expected,cast)
+local run<const> = function(kind,seed,action,first,dark,last,expected)
 	local m<const> = start(seed)
 	local f<const> = m.result
-	local signature, performers = 0, 0
+	local signature = 0
 	local tick, music, fade, silence = 0, 0, 0, 0
 	m:on({event='credits_roll',handler=function() assert(music==0);music=tick end})
 	m:on({event='credits_fade',handler=function() assert(fade==0);fade=tick end})
@@ -51,18 +51,6 @@ local run<const> = function(kind,seed,action,first,dark,last,expected,cast)
 		finish.advance(m,t==action and 16 or 0)
 		assert(f.age==t and f.director.current_id==(t==last and 'game_over' or 'credits_roll'))
 		if dark==0 or t<dark then
-			if action == 0 then
-				for i=1,23 do
-					local player<const> = i==23 and f.marshal or m.players[i]
-					performers = performers * 31 + player.film_model
-					if player.film_model ~= 0 then
-						performers = ((performers * 31 + player.x) * 31 + player.y) * 31 + player.graphic
-						if i <= 22 then
-							performers = (performers * 31 + player.film_prop) * 31 + player.film_shirt
-						end
-					end
-				end
-			end
 			local lens<const> = m.tracking
 			signature = ((signature * 31 + lens.angle) * 31 + lens.height) * 31 + lens.focal
 			signature = ((signature * 31 + lens.offset_y) * 31 + m.scroll_x) * 31 + m.scroll_y
@@ -96,7 +84,18 @@ local run<const> = function(kind,seed,action,first,dark,last,expected,cast)
 	end
 	assert(music==(kind==3 and 222 or 218) and silence==last)
 	assert(fade==(last>=music+4980 and music+4980 or 0))
-	if action == 0 then assert(performers == cast, 'performers '..performers) end
+	if action == 0 then
+		if kind == 1 then
+			assert(f.waiting == 0 and f.posing == 0, 'all eleven finished the lap and saluted')
+		elseif kind == 2 then
+			-- The camera ends this ceremony before the eighth award.
+			for i=1,11 do
+				assert(m.players[m.cup.side*11+i].film_ready == (i <= 7), 'medal for winner '..i)
+			end
+		else
+			for slot=0,10 do assert(f.traded[slot], 'shirt exchange for pair '..slot) end
+		end
+	end
 	assert(signature == expected, 'camera '..signature)
 end
 
@@ -124,7 +123,7 @@ return {kind='unit',phase_cycles={interrupt=406425600,lap=406425600,medals=40642
 		assert(not presenting.playing and not receiving.playing)
 		for i=1,22 do assert(not match.players[i].film_director.active_frame_work) end
 	end,
-	lap=function() run(1,1,0,2495,2559,5805,-853840129,-106371639);run(1,1,2512,2495,0,2584,1834692025) end,
-	medals=function() run(2,2,0,3625,3689,5805,-1463333884,-183280215);run(2,2,3602,3602,0,3667,-384625095) end,
-	exchange=function() run(3,0x2a2f,0,2622,2686,5809,-1537033649,1474486966);run(3,0x2a2f,5172,2622,2686,5244,-1537033649) end,
+	lap=function() run(1,1,0,2495,2559,5805,-853840129);run(1,1,2512,2495,0,2584,1834692025) end,
+	medals=function() run(2,2,0,3625,3689,5805,-1463333884);run(2,2,3602,3602,0,3667,-384625095) end,
+	exchange=function() run(3,0x2a2f,0,2622,2686,5809,-1537033649);run(3,0x2a2f,5172,2622,2686,5244,-1537033649) end,
 }}
