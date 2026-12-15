@@ -20,11 +20,11 @@ no implementation yet.
 6. Live compilation by the BIOS stays. It is ordinary game code, not only
    `load()`: cartlib AEM, timelines, input programs and `event_matcher`
    use `function_builder` and `compile_syntax`.
-7. A closure keeps its prototype allocation alive. `compiler/arena.lua`
-   ties a block to its weakly held constant pool. Without a private copy,
-   reusing the block of a live function would corrupt running code.
-   `compiler.lua` and `function_builder.lua` already capture the pool in every root and child,
-   including functions without constants. Keep that capture.
+7. A RAM prototype is a GC object in the guest heap, like `GCproto`:
+   header, bytecode and constants in one allocation. The collector marks
+   it from `LFUNC.pc`, and its constants and child prototypes from it.
+   ROM prototypes are not collected. The BIOS linker needs one primitive
+   to allocate a prototype (compare `lj_parse.c:fs_finish`).
 
 Cycle budgets and grants remain: BMSX can stop inside Lua code.
 
@@ -33,7 +33,9 @@ Cycle budgets and grants remain: BMSX can stop inside Lua code.
 `PreparedCode`, `ClosurePage`/`closurePages`, `bindClosure`,
 `retireClosure`, `ramCode`, `invalidateRamCode`, `framePcBias`,
 `closure_pc`, `load_funcpc`, latched closure prototypes, RAM code write
-watches, and the dispatch codes `Refresh`, `Observe`, `ObserveFault`,
+watches, `compiler/arena.lua` with its 256 KiB reservation and weak owner
+table, the hidden constant-pool capture (`root_upvalues`,
+`owner_upvalue_index`), and the dispatch codes `Refresh`, `Observe`, `ObserveFault`,
 `ReservedInstruction` and `InvalidImageOperand`.
 
 ## Address-space gate
