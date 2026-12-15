@@ -28,6 +28,7 @@
 |
 |.actionlist build_actionlist
 |.globals GLOB_
+|.globalnames globnames
 |.externnames extnames
 |
 |// Note: The ragged indentation of the instructions is intentional.
