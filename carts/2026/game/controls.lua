@@ -1,11 +1,10 @@
 local portrait<const> = require('game/captain_portrait')
 local teams<const> = require('game/teams')
-local sound<const> = require('game/sound')
 
 -- A cabinet port, a team and a field record are three different identities.
 -- +08 is the permanent member, +18 is the currently steered actor (d680).
 local pad<const> = function(port)
-	local p<const> = {port=port,shift=port*8,side=-1,member=0,dye=0,total=0,stage=0,rank=1,
+	local p<const> = {port=port,shift=port*8,side=-1,member=0,dye=0,total=0,rank=1,
 		goals=0,fouls=0,portrait=0,portrait_channel=port==0 and 'captain_1' or 'captain_2'}
 	p.portrait_play={target=p}
 	return p
@@ -54,7 +53,7 @@ local detach<const> = function(match,p)
 end
 local leave<const> = function(match,p)
 	if p.actor then detach(match,p) end
-	p.side=-1;p.stage=0;p.total=0;p.fouls=0;p.goals=0
+	p.side=-1;p.total=0;p.fouls=0;p.goals=0
 end
 
 -- db5c / d6ac. Joining never reinitializes the match or the ball.
@@ -68,7 +67,7 @@ local attach<const> = function(match,p,side)
 		local other<const> = match.cup.pads[1-p.port]
 		p.dye=other.actor and other.member==p.member and 1-other.dye or 0
 	end
-	p.side=side;p.stage=0;p.captain=captain
+	p.side=side;p.captain=captain
 	portrait.bind(match.timelines, p)
 	captain.captain=p;captain.kit=side+0x1c+2*p.port
 	-- d6de starts the controller search at the captain, not at slot zero.
@@ -77,41 +76,4 @@ local attach<const> = function(match,p,side)
 	rebuild(match,side)
 end
 
--- 1e4ea..1e69c: the in-field member and team picker is per vacant
--- station. The match continues behind the panel; both waits have timeouts.
-local join<const> = function(match,pressed)
-	for port=0,1 do
-		local p<const> = match.cup.pads[port]
-		if p.side>=0 then goto next_pad end
-		local edge<const> = pressed>>p.shift
-		if p.stage==0 then
-			if edge&128~=0 and match.credits>0 then
-				match.credits=match.credits-1;p.stage=1;p.member=0;p.wait=481;match.roster_revision=match.roster_revision+1
-				-- 1e50c / 1f5a2: add the cabinet join-time bonus.
-				match.score.fraction=54
-				local seconds<const> = match.score.seconds+90
-				match.score.minutes=match.score.minutes+seconds//60;match.score.seconds=seconds%60
-			end
-		elseif p.stage==1 then
-			local previous<const> = p.member
-			p.wait=p.wait-1
-			if p.wait>0 and edge&5~=0 then p.member=(p.member+1)&7
-			elseif p.wait>0 and edge&10~=0 then p.member=(p.member-1)&7
-			elseif p.wait==0 or edge&48~=0 then
-				p.stage=2;p.choice=port;p.wait=480;sound.play(0x2a)
-			end
-			if previous~=p.member then match.roster_revision=match.roster_revision+1 end
-		elseif p.stage==2 then
-			p.wait=p.wait-1
-			if p.wait==0 then attach(match,p,p.choice)
-			elseif edge&15~=0 then p.choice=1-p.choice
-			elseif edge&48~=0 then p.stage=3;p.wait=30;sound.play(0x2a) end
-		else
-			p.wait=p.wait-1
-			if p.wait==0 then attach(match,p,p.choice) end
-		end
-		::next_pad::
-	end
-end
-
-return {pad=pad,assign=assign,claim=claim,attach=attach,detach=detach,leave=leave,join=join}
+return {pad=pad,assign=assign,claim=claim,attach=attach,detach=detach,leave=leave}

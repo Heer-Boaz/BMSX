@@ -48,13 +48,15 @@ local draw<const> = function(batch,match,tint)
 	for port=0,1 do
 		local pad<const> = match.cup.pads[port]
 		local x<const> = port*272
-		if pad.stage==1 then
+		local station<const> = match.stations[port]
+		local selection<const> = station.director.current_id
+		if selection == 'member' then
 			images.captain(batch,port,pad.member,x,16,port)
 			images.panel(batch,rom.image_hud_select_addr,x,40,48,8,0)
-		elseif pad.stage>=2 then
+		elseif selection == 'team' or selection == 'confirming' then
 			images.panel(batch,home,x,16,48,16,0)
 			images.panel(batch,away,x,32,48,16,0)
-			images.panel(batch,hud.cursor[(tick//3)&1],x,16+pad.choice*16,48,16,0)
+			images.panel(batch,hud.cursor[(tick//3)&1],x,16+station.choice*16,48,16,0)
 		elseif not pad.actor or f and (f.director.current_id=='offer' and f.watch_on or f.director.current_id=='refused')
 			and f.paid&(1<<port)==0 then credit_panel(batch,x,match.credits,tick)
 		else

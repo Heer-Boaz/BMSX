@@ -180,6 +180,13 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   ook als een nieuwe inslag intussen dezelfde plaats heeft gekregen.
   `tests/field_effects_assert.lua` vergelijkt per veldhelft 240 ticks met
   `1633ca57a` en toetst afzonderlijk volle bezetting en direct hergebruik.
+* **Instappen tijdens de wedstrijd:** elke poort heeft één
+  `actors/join_station.lua` in de wedstrijdscène. De FSM beheert spelerkeuze,
+  teamkeuze en bevestiging; het scorebord leest de actieve toestand.
+  De poort in de beker bewaart de gekozen speler en na koppeling diens team,
+  niet de cursor of wachttijd. `game/controls.lua` koppelt de poort aan een
+  vrije veldspeler. `tests/two_ports_assert.lua` toetst dat bij verlopen tijd
+  de bestaande keuze geldt, ook als tegelijk richting en bevestiging binnenkomen.
 
 ## Waar komen beslissingen te liggen?
 

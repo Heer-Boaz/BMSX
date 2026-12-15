@@ -4,9 +4,9 @@ local join<const> = function(t,coop)
 	t:wait_until('live game',function() return tournament.current.phase==1 end,460)
 	t:press('Digit6',4);t:press('Digit2',4)
 	local p<const>,q<const> = tournament.current.cup.pads[0],tournament.current.cup.pads[1]
-	assert(q.stage==1 and tournament.current.credits==0 and tournament.current.score.minutes>=2)
+	assert(tournament.current.stations[1].director.current_id=='member' and tournament.current.credits==0 and tournament.current.score.minutes>=2)
 	t:press('KeyD',4);assert(q.member==7)
-	t:press('KeyF',4);assert(q.stage==2)
+	t:press('KeyF',4);assert(tournament.current.stations[1].director.current_id=='team')
 	if coop then t:press('KeyW',4) end
 	t:press('KeyG',4)
 	t:wait_until('2P in play',function() return q.actor~=nil end,90)

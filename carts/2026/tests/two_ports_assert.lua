@@ -23,10 +23,13 @@ local choose<const> = function(m,side)
 	match.advance(m,0x1000);match.advance(m,0)
 	if side==0 then match.advance(m,0x0400);match.advance(m,0) end
 	match.advance(m,0x2000)
-	for i=1,30 do match.advance(m,0) end
+	for tick=1,29 do match.advance(m,0) end
+	assert(not m.cup.pads[1].actor)
+	match.advance(m,0)
+	assert(m.cup.pads[1].actor)
 end
 
-return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=190000000},tests={
+return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_never_share_an_actor=190000000},tests={
 	two_coin_closures_not_held_starts=function()
 		local c<const> = world.spawn('session')
 		step(c,0x4040);step(c,0x4040);step(c,0);step(c,0)
@@ -36,9 +39,25 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 		for i=1,5 do step(c,0x8080) end
 		assert(c.credits==0 and c.phase==cabinet.choose)
 		local one<const> = start(1,0x8080)
-		assert(one.cup.pads[0].actor and not one.cup.pads[1].actor and one.cup.pads[1].stage==0)
+		assert(one.cup.pads[0].actor and not one.cup.pads[1].actor and one.stations[1].director.current_id=='idle')
 		local right<const> = start(1,0x8000)
 		assert(right.cup.pads[1].actor==right.players[12] and not right.cup.pads[0].actor and right.cup.side==1)
+	end,
+	join_deadlines=function()
+		local field<const> = start(2,128)
+		local guest<const> = field.cup.pads[1]
+		local picker<const> = field.stations[1].director
+		match.advance(field,0x8000)
+		match.advance(field,0x1400)
+		assert(guest.member==1 and picker.current_id=='member' and field.credits==0)
+		for tick=2,480 do match.advance(field,0) end
+		assert(picker.current_id=='member')
+		match.advance(field,0x0800)
+		assert(guest.member==1 and picker.current_id=='team')
+		for tick=1,479 do match.advance(field,0) end
+		assert(not guest.actor)
+		match.advance(field,0x1400)
+		assert(guest.actor and guest.side==1 and picker.current_id=='idle')
 	end,
 	left_joins_a_right_hand_cup=function()
 		local m<const> = start(2,0x8000)

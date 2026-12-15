@@ -39,6 +39,7 @@ local finish<const> = require('game/full_time')
 local net<const> = require('actors/goal_net')
 local camera<const> = require('video/camera')
 
+local join_station<const> = require('actors/join_station')
 local controls<const> = require('game/controls')
 local teams<const> = require('game/teams')
 local random<const> = require('game/random').advance
@@ -47,6 +48,7 @@ local fixture<const> = {}
 setmetatable(fixture, { __index = world_object })
 
 function fixture.register()
+	join_station.register()
 	ball_actor.register()
 	net.register()
 	referee.register()
@@ -77,6 +79,8 @@ function fixture.register()
 		{member_id='ball', definition_id='ball'},
 		{member_id='net', definition_id='goal_net'},
 		{member_id='referee', definition_id='referee'},
+		{member_id='join_1', definition_id='join_station', options={port=0}},
+		{member_id='join_2', definition_id='join_station', options={port=1}},
 	}
 	for side=0,1 do
 		for slot=0,10 do
@@ -107,6 +111,7 @@ function fixture:initialize()
 		[1]=teams.select(cup.side==1 and cup.country or self.away,1,self.difficulty),
 	}
 	self.players = {}
+	self.stations = {}
 	self.score,self.tracking = score.new(),camera.new()
 	self.bench,self.goal_line = {coaches={}},{order={},count=0}
 	self.ranks,self.landing = {[0]={},[1]={}},{[0]={},[1]={}}
@@ -151,7 +156,7 @@ function fixture:onspawn()
 	cup.pads[0].actor=nil;cup.pads[1].actor=nil
 	for port=0,1 do
 		local controller<const> = cup.pads[port]
-		controller.captain=nil;controller.stage=0;controller.goals=0;controller.fouls=0
+		controller.captain=nil;controller.goals=0;controller.fouls=0
 		if controller.side>=0 then controls.attach(self,controller,controller.side) end
 	end
 	if cup.pads[0].actor and cup.pads[1].actor then self.score.minutes=3;self.score.seconds=0 end
@@ -180,7 +185,10 @@ end
 
 function fixture.advance(match,keys)
 	local pressed<const> = switches.sample(match,keys)
-	if match.phase~=match_phase.full_time and (match.cup.pads[0].side<0 or match.cup.pads[1].side<0) then controls.join(match,pressed) end
+	if match.phase ~= match_phase.full_time then
+		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
+		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed >> 8) end
+	end
 	local effects<const> = match.field_effects
 	if effects.used ~= 0 or effects.visible ~= 0 then effects:advance() end
 	-- 72be counts visible game ticks (not presentations); 2c5ce runs
