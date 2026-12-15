@@ -1,6 +1,7 @@
 // Compiled to text by the target compiler, never linked or run. The native
 // DynASM build must use the target's layout, symbols and instruction tariffs.
 #include "machine/cpu/interpreter/scalar_window.h"
+#include "machine/cpu/interpreter/numeric_for.h"
 #include "machine/cpu/frames/upvalue.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
@@ -218,6 +219,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	asm volatile("|.define func_newL_gc, %c0" :: "X" (&CPU::newLuaFunction));
 	asm volatile("|.define meta_arith, %c0" :: "X" (&CPU::executeArithmetic));
 	asm volatile("|.define meta_len, %c0" :: "X" (&CPU::executeLength));
+	asm volatile("|.define meta_for, %c0" :: "X" (&prepareNumericFor));
 	asm volatile("|.define meta_comp, %c0" :: "X" (&CPU::executeDeferredComparison));
 	asm volatile("|.define meta_cat, %c0" :: "X" (&CPU::executeConcat));
 	asm volatile("|.define strfmt_number, %c0" :: "X" (&internNumber));

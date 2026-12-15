@@ -195,12 +195,12 @@
 |  ldrb RB, [RA, #20]
 |  cmp CARG2, CARG4
 |  cmpeq CARG2, RB
-|  bne ->done
+|  bne ->vmeta_for
 |  cmp CARG2, #tag_int
 |  bne >4
 |  ldr CARG2, [RA, #16]
 |  cmp CARG2, #0
-|  beq ->done
+|  beq ->vmeta_for
 |  blt >1
 |  cmp CARG1, CARG3
 |  ble >3
@@ -215,21 +215,37 @@
 |4:
 |.if HAS_FPU
 |  cmp CARG2, #tag_float
-|  bne ->done
+|  bne ->vmeta_for
 |  vldr s2, [RA, #16]
 |  vmov s0, CARG1
 |  vmov s1, CARG3
 |  vcmpz.f32 s2
 |  vmrs
-|  beq ->done
+|  beq ->vmeta_for
 |  vcmpgt.f32 s1, s0
 |  vcmple.f32 s0, s1
 |  vmrs
 |  bmi <2
 |  b <3
 |.else
-|  b ->done
+|  b ->vmeta_for
 |.endif
+|
+|// vm_arm.dasc vmeta_for. RC already holds the jump operand.
+|// Lua 5.5 coercion can reject entry outright: consume its decision
+|// rather than fetching the same FORPREP and comparing twice.
+|->vmeta_for:
+|  add CARG1, LREG, #run_regs
+|  decode_RA CARG2, INS
+|  ldr CARG3, [LREG, #run_strings]
+|  sub BUDGET, BUDGET, #cost_FORPREP
+|  save_vm
+|  bl extern meta_for
+|  cmp CRET1, #0
+|  bne >1
+|  transfer 0
+|1:
+|  ins_next 0
 |
 |// Integer overflow terminates. BLua has no separate FOR_EXT slot.
 |=>BC_FORLOOP:
