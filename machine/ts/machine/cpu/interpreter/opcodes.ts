@@ -16,7 +16,7 @@ import { OpCode } from '../../../spec/blua32/opcode';
 import { ValueTag, valuePayload, valueFromTag, valueTag, type Value } from '../../../spec/blua32/value';
 import type { CPU, InstructionObserverBinding } from '../cpu';
 import { LuaExecutionError } from '../errors';
-import { frameCallLink, type CallFrame } from '../frames/call_state';
+import { FRAME_MARK, type CallFrame } from '../frames/call_state';
 import * as Closure from '../frames/closure';
 import * as Upvalue from '../frames/upvalue';
 import type { GlobalBank } from '../global_bank';
@@ -357,7 +357,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 							b = prepareTableCall(cpu, frame, a, b);
 							keep = keep && !cpu.gc.finalMarkPending();
 						}
-						if (!keep || !enterLuaCall(cpu, frame, a, b, op === Bc.CALLT ? 0 : frameCallLink(nextPc, base, a))) {
+						if (!keep || !enterLuaCall(cpu, frame, a, b, op === Bc.CALLT ? 0 : (FRAME_MARK | nextPc) >>> 0)) {
 							if (pending) publishScalarFrontier(cpu, frame, pc, nextPc, domain);
 							pending = false;
 							executeCall(cpu, frame, a, b, instructionC(word), op === Bc.CALLT); return;

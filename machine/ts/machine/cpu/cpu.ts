@@ -32,7 +32,8 @@ import {
 } from '../../spec/bmsx/memory_map';
 import type { IrqController } from '../devices/irq/controller';
 import { ExecutionAddressSpace, type Blua32ExecutionBoot } from '../execution_address_space';
-import { mappedPageDomainIndex } from '../memory/mapped_page';
+import { GC_RECORD_SHIFT } from './heap/gc_object';
+import { MAPPED_PAGE_BYTE_SHIFT, MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE, mappedPageDomainIndex } from '../memory/mapped_page';
 import type { MappedPageInvalidator, Memory, MemoryByteView } from '../memory/memory';
 import { BuiltinArgsView, BuiltinResults, FFH_TAILCALL } from './builtins/builtin_values';
 import { callBuiltinFunction } from './builtins/primitives';
@@ -207,6 +208,8 @@ export class CPU implements MappedPageInvalidator {
 	/** @internal */ public readonly localRoots: Value[] = [];
 	/** @internal */ public localRootScopeDepth = 0;
 
+	private readonly closurePages: Array<{ pcs: Array<PreparedCode | null>; live: number } | null> =
+		new Array(MAIN_RAM_SIZE / MAPPED_PAGE_BYTE_SIZE).fill(null);
 	private readonly executionImagesByDomain: Array<Blua32ExecutionImage | null> =
 		new Array<Blua32ExecutionImage | null>(EXECUTION_DOMAIN_COUNT).fill(null);
 	private systemImage!: Blua32ExecutionImage;
@@ -386,6 +389,7 @@ export class CPU implements MappedPageInvalidator {
 		this.nmiReturnExceptionDomainWord = 0;
 		this.memory.clearMappedPageWriteWatches();
 		if (!this.setProgramHeapFloor(systemBoot.staticEnd)) { this.hardHalt(); return; }
+		this.closurePages.fill(null);
 		this.executionImagesByDomain.fill(null);
 		this.unpublishedRomMask = 0;
 		this.stringPool.clearRomTables();
@@ -517,20 +521,7 @@ export class CPU implements MappedPageInvalidator {
 	 * the closure's latched record, else the published function record.
 	 */
 	/** @internal */ public codeForFrame(frame: CallFrame): PreparedCode {
-		const image = frame.executionImage, tag = frame.functionTag, word = frame.functionWord;
-		const functionAddress = Closure.functionPrototype(this.memory, tag, word);
-		const offset = romFunctionOffset(image.romFunctions, functionAddress);
-		let code: PreparedCode;
-		if (offset >= 0) code = romCode(image, functionAddress);
-		else if (tag === ValueTag.Closure && (this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
-			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
-			code = ramCode(this.gc, image, functionAddress, this.latchedCallEntry, this.latchedCallEntry.poolCell);
-		} else {
-			if (!this.readFunctionRecord(image, functionAddress))
-				throw new Error('A frame names a function record that is no longer published.');
-			code = ramCode(this.gc, image, functionAddress, this.functionRecordLatch, 0);
-		}
-		return frame.code = code;
+		return frame.code = this.codeForFunction(frame.functionTag, frame.functionWord);
 	}
 
 	/** A borrowed execution/inspection bank; never retain it across a thread switch. */
@@ -701,20 +692,19 @@ export class CPU implements MappedPageInvalidator {
 		if (address >= RAM_BASE && address < CART_ROM_BASE) invalidateRamCode(this.executionImagesByDomain, address, end);
 	}
 
-	/** Dispatch views borrow the pool only while its capture cell is alive. */
-	public retireDeadRamCode(): void {
-		for (const image of this.executionImagesByDomain) if (image) {
-			for (const list of image.ramCode.values()) {
-				for (let i = list.length - 1; i >= 0; --i) {
-					const code = list[i];
-					if (code.poolCell && !this.gc.isAlive(code.poolCell)) {
-						list[i] = list[list.length - 1];
-						list.pop();
-						if (list.length === 0) image.ramCode.delete(code.functionAddress);
-					}
-				}
-			}
-		}
+	public retireClosure(address: number): void {
+		const index = (address - RAM_BASE) >>> MAPPED_PAGE_BYTE_SHIFT, page = this.closurePages[index];
+		if (!page) return;
+		const slot = (address & MAPPED_PAGE_BYTE_MASK) >>> GC_RECORD_SHIFT, code = page.pcs[slot];
+		if (!code) return;
+		page.pcs[slot] = null;
+		if (!--page.live) this.closurePages[index] = null;
+		if ((code.functionAddress - RAM_BASE >>> 0) >= MAIN_RAM_SIZE || --code.closureCount) return;
+		const cache = this.executionImageForDomain(code.executionDomainId)!.ramCode;
+		const list = cache.get(code.functionAddress)!;
+		list[list.indexOf(code)] = list[list.length - 1];
+		list.pop();
+		if (!list.length) cache.delete(code.functionAddress);
 	}
 
 	private readFunctionRecord(image: Blua32ExecutionImage, address: number): boolean {
@@ -1251,12 +1241,32 @@ export class CPU implements MappedPageInvalidator {
 		return slot === undefined ? valueNil() : this.globalBank.slots.get(slot);
 	}
 
-	// A RAM closure keeps its binding even when the guest reuses its record.
-	/** @internal */ public codeForFunction(image: Blua32ExecutionImage, tag: number, word: number): PreparedCode {
-		const record = Closure.functionPrototype(this.memory, tag, word);
-		if (record < RAM_BASE || record >= CART_ROM_BASE) return romCode(image, record);
-		Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
-		return ramCode(this.gc, image, record, this.latchedCallEntry, this.latchedCallEntry.poolCell);
+	/** @internal */ public codeForFunction(tag: number, word: number): PreparedCode {
+		if (tag === ValueTag.RomFunction) return romCode(this.executionImageForDomain(Closure.romFunctionDomain(word))!, word);
+		const page = this.closurePages[(word - RAM_BASE) >>> MAPPED_PAGE_BYTE_SHIFT];
+		const code = page && page.pcs[(word & MAPPED_PAGE_BYTE_MASK) >>> GC_RECORD_SHIFT];
+		return code || this.bindClosure(word);
+	}
+
+	// lj_func.c func_newL: LFUNC->pc points at bc[0]. Materialize on first
+	// entry so a load() pool fault belongs to the invoking CALL.
+	// Copyright (C) 2005-2026 Mike Pall. See third_party/luajit/COPYRIGHT.
+	private bindClosure(word: number): PreparedCode {
+		const image = this.executionImageForDomain(Closure.domain(this.memory, word))!;
+		const record = Closure.prototypeAddress(this.memory, word);
+		let code: PreparedCode;
+		if ((record - RAM_BASE >>> 0) < MAIN_RAM_SIZE) {
+			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
+			code = ramCode(this.gc, image, record, this.latchedCallEntry, this.latchedCallEntry.poolCell);
+			++code.closureCount;
+		} else {
+			code = romCode(image, record);
+		}
+		const index = (word - RAM_BASE) >>> MAPPED_PAGE_BYTE_SHIFT;
+		const page = this.closurePages[index] ??= { pcs: new Array(MAPPED_PAGE_BYTE_SIZE >>> GC_RECORD_SHIFT).fill(null), live: 0 };
+		page.pcs[(word & MAPPED_PAGE_BYTE_MASK) >>> GC_RECORD_SHIFT] = code;
+		++page.live;
+		return code;
 	}
 
 	/** `tag` is ValueTag.Closure or ValueTag.RomFunction, `word` its payload. */
@@ -1264,8 +1274,8 @@ export class CPU implements MappedPageInvalidator {
 		tag: number, word: number, args: CallFrame | ValueSlots | ReadonlyArray<Value>,
 		kind: number, argBase = 0, supplied = 0, receiverBase = 0, receiverWord = 0, protection?: Value, tail = false,
 	): CallFrame {
-		const image = this.executionImageForDomain(Closure.functionDomain(this.memory, tag, word))!;
-		const code = this.codeForFunction(image, tag, word);
+		const code = this.codeForFunction(tag, word);
+		const image = this.executionImageForDomain(code.executionDomainId)!;
 		const { firstPc: codeAddress, numParams, words } = code;
 		const capacity = instructionA(words[0]);
 		const thread = this.activeThread;
@@ -1870,6 +1880,7 @@ export class CPU implements MappedPageInvalidator {
 			bank.bindAddress(0);
 		}
 		this.memory.clearMappedPageWriteWatches();
+		this.closurePages.fill(null);
 		this.executionImagesByDomain.fill(null);
 		this.systemGlobalBank.bind(state.systemGlobals);
 		this.globalBank.bind(state.globals);

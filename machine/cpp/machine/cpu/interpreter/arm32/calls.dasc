@@ -42,13 +42,17 @@
 |
 |// LFUNC->pc. ROM function addresses name word-sized PC fields.
 |// CARG3 holds bc[0]; negative PC2PROTO offsets address its prototype.
-|// Writable load() code takes its entry and K pool from the binding.
-|.macro closure_record, latched
-|  ldr CARG3, [DISPATCH, #run_closureEntryBias]
-|  ldr CARG1, [CARG3, CARG1]
-|  sub RB, CARG1, #ram_base
-|  cmp RB, #(cart_base - ram_base)
-|  blo latched
+|// RAM closure fields share the guest record address, in private pages.
+|.macro closure_pc, addr, tmp, cold
+|  ldr CARG3, [DISPATCH, #run_closurePages]
+|  ubfx tmp, addr, #10, #11
+|  ldr CARG3, [CARG3, tmp, lsl #2]
+|  cmp CARG3, #0
+|  beq cold
+|  ubfx tmp, addr, #3, #6
+|  ldr CARG3, [CARG3, tmp, lsl #2]
+|  cmp CARG3, #0
+|  beq cold
 |.endmacro
 |
 |.macro load_funcpc
@@ -60,26 +64,30 @@
 |  beq ->done                     // First use publishes the prototype.
 |.endmacro
 |
-|.macro lua_target, other, latched
+|.macro lua_target, other, cold
 |  cmp CARG2, #tag_rom
 |  beq >1
 |  cmp CARG2, #tag_closure
 |  movne RB, CARG2
 |  bne other
-|  closure_record latched
+|  closure_pc CARG1, RB, cold
+|  b >8
 |1:
 |  load_funcpc
+|8:
 |.endmacro
 |
 |// FRAME_FUNC holds the function address itself. Its bank identifies
 |// a closure without loading or reconstructing a TValue.
-|.macro frame_target, latched
+|.macro frame_target
 |  sub RB, CARG1, #ram_base
 |  cmp RB, #(cart_base - ram_base)
 |  bhs >1
-|  closure_record latched
+|  closure_pc CARG1, RB, ->done
+|  b >8
 |1:
 |  load_funcpc
+|8:
 |  add CARG2, CARG3, #code_words
 |.endmacro
 |
@@ -91,14 +99,17 @@
 |  movhs dst, #tag_rom
 |.endmacro
 |
-|// BC_RET_Z / BC_CALLT. A ROM return PC selects both text and
-|// function bank. A closure in RAM still names its entry in that
-|// same ROM (writable entries use a delta link). The old KBASE is
+|// BC_RET_Z / BC_CALLT. Read A and C at FRAME_PC-4 in the
+|// issuing bank, including writable text. The old KBASE is
 |// dead; keep the issuing instruction there until the new KBASE.
-|.macro frame_rom, link, tail
+|.macro frame_lua, link, tail
 |  cmp link, #(frame_mark + cart_base)
-|  ldrdlo CARG12, [DISPATCH, #run_systemFunctions]
 |  ldrdhs CARG12, [DISPATCH, #run_cartFunctions]
+|  bhs >7
+|  cmp link, #(frame_mark + ram_base)
+|  ldrdlo CARG12, [DISPATCH, #run_systemFunctions]
+|  ldrhs CARG2, [DISPATCH, #run_ramTextBias]
+|7:
 |  add KBASE, CARG2, link
 |  ldr KBASE, [KBASE, #-4]
 |  decode_RA RB, KBASE
@@ -111,11 +122,14 @@
 |.endif
 |  sub CARG3, CARG2, #ram_base
 |  cmp CARG3, #(cart_base - ram_base)
-|  ldrlo CARG3, [DISPATCH, #run_closureEntryBias]
-|  ldrlo CARG2, [CARG3, CARG2]
+|  blo >7
 |  ldr CARG3, [CARG1, CARG2]
 |  cmp CARG3, #0
 |  beq ->done
+|  b >8
+|7:
+|  closure_pc CARG2, CARG1, ->done
+|8:
 |  ldr CARG2, [CARG3, #code_bias]
 |.endmacro
 |
@@ -155,7 +169,7 @@
 |  bne ->fff_unprotect
 |  check_open RC, 0, ->fff_fallback
 |  ldrd CARG12, [RC, #8]
-|  lua_target ->pcall_other, ->pcall_latched
+|  lua_target ->pcall_other, ->pcall_cold
 |  add RC, RC, RA, lsl #3
 |  sub CARG4, CARG4, RA
 |  add CARG2, RC, #8
@@ -209,9 +223,9 @@
 |  subhi INS, INS, #65536
 |  b ->vm_call_dispatch_f
 |
-|// vm_growstack_l for vm_call_dispatch. A RAM body also needs
-|// LFUNC->pc from its latched record. Either operation can fault.
-|->pcall_latched:
+|// vm_growstack_l for vm_call_dispatch. A cold closure needs
+|// its initial LFUNC->pc binding. Either operation can fault.
+|->pcall_cold:
 |  mov CARG3, #0
 |  sub CARG4, CARG4, RA
 |->pcall_grow:
@@ -319,7 +333,7 @@
 |  add RC, BASE, RA
 |  ldrd CARG12, [RC]
 |->BC_CALLT2_Z:
-|  lua_target ->vmeta_callt, ->call_latched
+|  lua_target ->vmeta_callt, ->call_cold
 |->tail_proto:
 |  lsrs CARG4, INS, #24
 |  bne >1
@@ -381,13 +395,13 @@
 |  mov CARG3, #0
 |  b ->tail_proto
 |
-|// Locate the caller before overwriting either link. Cold or RAM
+|// Locate the caller before overwriting either link. Cold
 |// callers and non-Lua links enter the runtime with the original INS.
 |->callt_ff:
 |  ldr CARG3, [RC, #4]
 |  tst CARG3, #(frame_delta+frame_type)
 |  bne ->done
-|  frame_rom CARG3, 1
+|  frame_lua CARG3, 1
 |  ldr CARG1, [RC, #4]
 |  add PC, CARG2, CARG1
 |  sub CARG2, RC, RB, lsl #3
@@ -424,7 +438,7 @@
 |  add RC, BASE, RA
 |  ldrd CARG1, [RC]
 |->check_call:
-|  lua_target ->non_lua, ->call_latched
+|  lua_target ->non_lua, ->call_cold
 |->call_proto:
 |  check_open RC, 0, ->done
 |  lsrs CARG4, INS, #24
@@ -440,10 +454,6 @@
 |  moveq KBASE, #cost_ITERN
 |  movne KBASE, #cost_CALL
 |  ldr RB, [DISPATCH, #run_entryPc]
-|  ldr CARG1, [RB, #code_pc]
-|  sub CARG1, CARG1, #ram_base
-|  cmp CARG1, #(cart_base - ram_base)
-|  blo ->ins_call_ram
 |  b ->ins_call
 |
 |// BC_CALL. The ROM dispatch byte guarantees a complete fixed argument
@@ -453,7 +463,7 @@
 |  ldrd CARG12, [BASE, RA]
 |   sub INS, INS, #SPECIAL
 |   lsr CARG4, INS, #24
-|  lua_target ->fixed_other, ->call_latched
+|  lua_target ->fixed_other, ->call_cold
 |  check_open RC, 0, ->done
 |  ldr RB, [DISPATCH, #run_entryPc]
 |   mov KBASE, #cost_CALL
@@ -461,7 +471,6 @@
 |  ldr RA, [RB, #code_bias]
 |   ldrb OP, [CARG3]
 |  sub RA, PC, RA
-|->ins_callt:
 |  ldr OP, [DISPATCH, OP, lsl #2]
 |   add CARG2, RC, #8
 |  bx OP
@@ -532,15 +541,6 @@
 |  beq ->vm_call_dispatch_f
 |  b ->non_lua
 |
-|->ins_call_ram:
-|  add RB, RB, #code_words
-|  sub RB, PC, RB
-|  mov RA, RA, lsr #1
-|  orr RA, RA, #(frame_mark+frame_delta)
-|  orr RA, RA, RB, lsl #8
-|  ldrb OP, [CARG3]
-|  b ->ins_callt
-|
 |->link_delta:
 |  ldr RB, [DISPATCH, #run_entryPc]
 |  add RB, RB, #code_words
@@ -550,46 +550,25 @@
 |  str CARG1, [RC, #4]
 |  bx lr
 |
-|// A RAM closure has no ROM ordinal. Resolve LFUNC->pc from its
-|// latched record and pool, not the current contents of that record.
-|// No guest allocation. Save the issuing word's debit on a pool fault.
-|->call_latched:
+|// Publish LFUNC->pc once. Preserve the issuing debit on a pool fault.
+|->call_cold:
 |  uxtb RB, INS
 |  cmp RB, #iter_call
 |  subeq RB, BUDGET, #cost_ITERN
 |  subne RB, BUDGET, #cost_CALL
-|  ldr CARG2, [RC]
-|  b >2
-|->cont_latched:
-|  ldr RB, [sp]
-|  b >1
-|->ret_latched:
-|  mov RB, RC
-|1:
-|  ldr CARG2, [RB, #-8]
-|  sub RB, BUDGET, #cost_RET
-|2:
-|  mov CARG3, CARG1
-|  str CARG4, [sp, #4]
+|  mov CARG2, CARG1
 |  str INS, [sp, #8]              // __call may have changed B.
 |  str BASE, [DISPATCH, #run_base]
 |  str PC, [DISPATCH, #run_next]
 |  str RB, [DISPATCH, #run_remaining]
 |  ldr CARG1, [DISPATCH, #run_cpu]
-|  bl extern latched_code
+|  bl extern bind_closure
 |  ldr INS, [sp, #8]
 |  add CARG3, CRET1, #code_header
 |  uxtb RB, INS
 |  cmp RB, #op_callt
 |  beq ->tail_proto
-|  cmp RB, #op_ret
-|  bne ->call_proto
-|  add CARG2, CARG3, #code_words
-|  ldr CARG4, [sp, #4]
-|  and RB, CARG4, #frame_type
-|  cmp RB, #frame_detached
-|  beq ->cont_proto
-|  b ->ret_proto
+|  b ->call_proto
 |
 |.code_op
 |
@@ -667,7 +646,7 @@
 |
 |// vm_arm.dasc BC_RET0 / BC_RET1. As in build_ins, select the
 |// copy at assembly generation, not by inspecting the RET opcode.
-|// RC is the real link until frame_rom derives the caller BASE.
+|// RC is the real link until frame_lua derives the caller BASE.
 |.macro ret_fixed, one
 |.if one
 |=>BC_RET1:
@@ -678,7 +657,7 @@
 |   sub RC, BASE, #8
 |  tst CARG4, #(frame_delta+frame_type)
 |  bne ->ret_special
-|  frame_rom CARG4, 0
+|  frame_lua CARG4, 0
 |  add CARG2, CARG2, CARG4
 |   mov CARG4, RB
 |   ubfx RB, KBASE, #16, #7
@@ -707,7 +686,7 @@
 |  str CARG4, [DISPATCH, #run_capacity]
 |  b ->transfer_admitted
 |
-|// BC_RETV1_Z: the upper link, writable text and runtime
+|// BC_RETV1_Z: the upper link and runtime
 |// continuations share the ordinary adjustable return.
 |->ret_special:
 |  mov RB, #op_ret
@@ -726,12 +705,11 @@
 |1:
 |  tst CARG4, #frame_delta
 |  bne ->ret_delta
-|  frame_rom CARG4, 0
+|  frame_lua CARG4, 0
 |  add CARG2, CARG2, CARG4
 |   mov CARG4, RB
 |   ubfx RB, KBASE, #16, #7
 |
-|->ret_adjust:
 |// RC = caller BASE, CARG4 = receiver, CARG2 = resume PC. C selects
 |// the result count; discarding must not read any source register.
 |  cmp RB, #1
@@ -795,23 +773,14 @@
 |  ubfx RB, CARG4, #2, #7
 |  sub RC, RC, RB, lsl #3
 |  ldr CARG1, [RC, #-8]
-|  frame_target ->ret_latched
-|->ret_proto:
+|  frame_target
 |  ubfx RB, CARG4, #10, #19
 |  add CARG2, CARG2, RB, lsl #2
 |  ldr CARG1, [CARG2, #-4]
 |  uxtb RB, CARG1
 |  cmp RB, #refresh
 |  beq ->ret_unprepared
-|->BC_RET_Z:
-|  tst CARG4, #frame_type
-|  bne ->vm_returnp
-|  decode_RA RB, CARG1
-|  ubfx CARG4, CARG4, #2, #7
-|  cmp RB, CARG4
-|  bne ->done
-|  ubfx RB, CARG1, #16, #7
-|  b ->ret_adjust
+|  b ->vm_returnp
 |
 |// BC_RET_Z reads PC-4, not a second invocation of CALL. If the
 |// guest rewrote its CALL while away, use the live bus operands.
@@ -831,11 +800,11 @@
 |  ldr RB, [DISPATCH, #run_ram]
 |  sub CARG1, CARG1, #ram_base
 |  ldr CARG1, [RB, CARG1]
-|  b ->BC_RET_Z
+|  b ->vm_returnp
 |1:
 |  rom_record CARG1, RB
 |  ldr CARG1, [RB]
-|  b ->BC_RET_Z
+|  b ->vm_returnp
 |
 |// vm_return, label 8. BLua32 can grow a Lua receiver for MULTRES
 |// as well as nil fill. Keep the two bases as a delta across growth.
@@ -881,8 +850,7 @@
 |  add RB, CARG2, RB, lsl #3
 |  str RB, [sp]
 |  ldr CARG1, [RB, #-8]
-|  frame_target ->cont_latched
-|->cont_proto:
+|  frame_target
 |  ubfx RB, CARG4, #10, #19
 |  add RB, CARG2, RB, lsl #2       // PC after the issuing instruction.
 |  ldr CARG4, [RC, #-receiver_base]

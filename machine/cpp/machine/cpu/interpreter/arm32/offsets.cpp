@@ -17,6 +17,8 @@ void ScalarWindow::emitOffsets() {
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
 	static_assert(sizeof(PreparedCode::Function) == BLUA32_LFUNC_SIZE);
 	static_assert(RAM_RECORD_WORD_MASK == 0x3ffffc);
+	static_assert(sizeof(std::unique_ptr<ClosurePage>) == 4 && offsetof(ClosurePage, pcs) == 0);
+	static_assert(MAPPED_PAGE_BYTE_SHIFT == 10 && GC_RECORD_SHIFT == 3 && MAIN_RAM_SIZE == (1u << 22));
 	static_assert(FRAME_LINK_SLOT_SHIFT == 2 && FRAME_LINK_INDEX_SHIFT == 10);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
 
@@ -59,7 +61,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(empty_string, EMPTY_STRING);
 	EQU(bank_templates, offsetof(RomBank, templates));
 	EQU(template_bytes, sizeof(TableTemplate));
-	FIELD(ram); FIELD(closureEntryBias); FIELD(gcControl); FIELD(stackEnd);
+	FIELD(ram); FIELD(ramTextBias); FIELD(closurePages); FIELD(gcControl); FIELD(stackEnd);
 #undef FIELD
 #undef WINDOW
 #define BC(name) EQU(cost_##name, static_cast<u32>(BC_CYCLES[u8(Bc::name)]));
@@ -223,7 +225,7 @@ void ScalarWindow::emitOffsets() {
 #undef EQU
 	asm volatile("|.define dispatch_ins, %c0" :: "X" (&ScalarWindow::dispatchIns));
 	asm volatile("|.define protected_entry, %c0" :: "X" (&ScalarWindow::protectedEntry));
-	asm volatile("|.define latched_code, %c0" :: "X" (&CPU::latchedCode));
+	asm volatile("|.define bind_closure, %c0" :: "X" (&CPU::bindClosure));
 	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));
 	asm volatile("|.define state_growstack, %c0" :: "X" (&ScalarWindow::growStack));
 	asm volatile("|.define gc_barrieruv, %c0" :: "X" (&GcHeap::writeBlackClosedValue));

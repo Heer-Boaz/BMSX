@@ -25,7 +25,7 @@ export function romCode(image: Blua32ExecutionImage, address: number): PreparedC
 	const offset = index * BLUA32_PROTOTYPE_SIZE;
 	const start = readLE32(records, offset + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
 	const count = readLE32(records, offset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
-	const code = createPreparedCode(address, firstPc, firstPc + readLE32(records, offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET),
+	const code = createPreparedCode(image.executionDomainId, address, firstPc, firstPc + readLE32(records, offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET),
 		records[offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET], records[offset + BLUA32_FUNCTION_MAX_STACK_OFFSET],
 		readLE32(records, offset + BLUA32_FUNCTION_FLAGS_OFFSET), start, count, image.constSlots.subarray(2 * start, 2 * (start + count)), 0,
 		directory.textBytes, directory.textByteOffset + firstPc - directory.textAddress);
@@ -46,7 +46,7 @@ export function ramCode(heap: GcHeap, image: Blua32ExecutionImage, functionAddre
 		for (const code of list) if (code.firstPc === codeAddress && code.endPc === endPc
 			&& code.numParams === numParams && code.maxStack === maxStack && code.flags === flags
 			&& code.constantBase === constantBase && code.constantCount === constantCount && code.poolCell === poolCell) return code;
-	} else image.ramCode.set(functionAddress, list = []);
+	}
 	const offset = codeAddress - RAM_BASE;
 	let start = 0;
 	if (constantCount) {
@@ -57,9 +57,10 @@ export function ramCode(heap: GcHeap, image: Blua32ExecutionImage, functionAddre
 		if (constantBase + constantCount > heap.tables.arrayCapacity(pool)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		start = ((heap.tables.arrayAddress(pool) & RAM_RECORD_WORD_MASK) >>> 2) + 2 * constantBase;
 	}
-	const code = createPreparedCode(functionAddress, codeAddress, endPc, numParams, maxStack, flags,
+	const code = createPreparedCode(image.executionDomainId, functionAddress, codeAddress, endPc, numParams, maxStack, flags,
 		constantBase, constantCount, memory.ramWords.subarray(start, start + 2 * constantCount), poolCell, memory.ramData(), offset);
 	memory.ramWriteWatches().armCodeRange(offset, codeByteCount);
+	if (!list) image.ramCode.set(functionAddress, list = []);
 	list.push(code);
 	return code;
 }
