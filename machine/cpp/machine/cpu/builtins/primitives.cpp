@@ -15,6 +15,13 @@
 
 namespace bmsx {
 
+StringRange::Arguments StringRange::checkSub(StringPool& strings, const Value* base, size_t count) {
+	const BuiltinArgsView args(base, count);
+	const Value i = args[1], j = args[2]; // Fetch both before a collecting number conversion.
+	const StringId id = libraryString(args[0], strings);
+	return {id, libraryInteger(i, strings), isNil(j) ? -1 : libraryInteger(j, strings)};
+}
+
 // Synchronous library primitives. The call site owns charging, transfers to
 // other activations and placement of results into the caller's window.
 // As in LuaJIT lib_base.c, select returns the number of trailing arguments
@@ -192,7 +199,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			break;
 		}
 		case BuiltinFunctionId::StringSub: {
-			const auto slice = StringRange::select(m_stringPool, args, false);
+			const auto slice = StringRange::select(m_stringPool, StringRange::checkSub(m_stringPool, args.data(), args.size()));
 			out.push(valueString(slice.count == slice.length ? slice.id : m_stringPool.internSlice(slice.id, slice.first, slice.count)));
 			break;
 		}

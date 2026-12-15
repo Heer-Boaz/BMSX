@@ -1,6 +1,7 @@
 // Compiled to text by the target compiler, never linked or run. The native
 // DynASM build must use the target's layout, symbols and instruction tariffs.
 #include "machine/cpu/cpu.h"
+#include "machine/cpu/builtins/string_library.h"
 #include "machine/cpu/interpreter/numeric_for.h"
 #include "machine/cpu/frames/upvalue.h"
 #include "machine/devices/irq/controller.h"
@@ -215,6 +216,8 @@ void ScalarWindow::emitOffsets() {
 	asm volatile("|.define meta_comp, %c0" :: "X" (&CPU::executeDeferredComparison));
 	asm volatile("|.define meta_cat, %c0" :: "X" (&CPU::executeConcat));
 	asm volatile("|.define lib_checknum, %c0" :: "X" (&checkMathNumber));
+	static_assert(sizeof(StringRange::Arguments) == 12);
+	asm volatile("|.define lib_string_sub, %c0" :: "X" (&StringRange::checkSub));
 	asm volatile("|.define strfmt_number, %c0" :: "X" (&internNumber));
 	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
 	asm volatile("|.define tab_reasize, %c0" :: "X" (&TableRecord::writableArray));

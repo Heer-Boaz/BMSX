@@ -37,19 +37,26 @@ struct StringRange {
 	StringId id;
 	i32 length, first, count;
 
-	// byte defaults its end to the *unclipped* start; sub requires a start
-	// and defaults its end to -1. Never negate INT32_MIN.
-	static StringRange select(StringPool& strings, BuiltinArgsView args, bool byte, bool discard = false) {
+	// lib_string.c string_sub. Preserve the unadjusted indices for retry.
+	struct Arguments { StringId id; i32 start, end; };
+	static Arguments checkSub(StringPool& strings, const Value* args, size_t count);
+
+	// byte defaults its end to the *unclipped* start.
+	static StringRange bytes(StringPool& strings, BuiltinArgsView args, bool discard) {
+		const Value i = args[1], j = args[2]; // libraryString can move the argument stack.
 		const StringId id = libraryString(args[0], strings);
-		const Value i = args[1], j = args[2];
-		const i32 start = byte && isNil(i) ? 1 : libraryInteger(i, strings);
-		const i32 end = isNil(j) ? (byte ? start : -1) : libraryInteger(j, strings);
+		const i32 start = isNil(i) ? 1 : libraryInteger(i, strings);
+		const i32 end = isNil(j) ? start : libraryInteger(j, strings);
 		if (discard) return {strings, id, 0, 0, 0};
+		if (start != end) return select(strings, {id, start, end});
 		const i32 length = strings.byteLength(id);
-		if (byte && start == end) {
-			const i32 index = singleByteIndex(length, start);
-			return {strings, id, length, index, index >= 0 ? 1 : 0};
-		}
+		const i32 index = singleByteIndex(length, start);
+		return {strings, id, length, index, index >= 0 ? 1 : 0};
+	}
+
+	static StringRange select(const StringPool& strings, Arguments args) {
+		const auto [id, start, end] = args;
+		const i32 length = strings.byteLength(id);
 		const i32 first = start > 0 ? start - 1 : start == 0 ? 0 : std::max(0, length + start);
 		const i32 stop = end < 0 ? length + end + 1 : std::min(length, end);
 		return stop > first ? StringRange{strings, id, length, first, stop - first} : StringRange{strings, id, length, 0, 0};

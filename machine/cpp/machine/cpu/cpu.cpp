@@ -723,7 +723,7 @@ int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPl
 		return 0;
 	}
 	if (id == BuiltinFunctionId::StringByte) {
-		const auto slice = StringRange::select(m_stringPool, arguments.values(), true, result.limit() == 0);
+		const auto slice = StringRange::bytes(m_stringPool, arguments.values(), result.limit() == 0);
 		if (result.isProtected()) {
 			finishProtectedResults(result.base, slice.count, [&]() -> const StringRange& { return slice; }, true, valueString(slice.id));
 			return 0;

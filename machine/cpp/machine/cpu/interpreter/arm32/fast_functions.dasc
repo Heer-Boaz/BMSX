@@ -144,9 +144,10 @@
 |  mov CARG3, #1
 |  mov RC, #cost_ff_StringChar
 |->fff_newstr:
-|  ldr CARG1, [DISPATCH, #run_strings]
 |  sub BUDGET, BUDGET, RC
 |  save_vm
+|->fff_intern:
+|  ldr CARG1, [DISPATCH, #run_strings]
 |  bl extern str_new
 |->fff_string:
 |  ldr BASE, [DISPATCH, #run_base]
@@ -156,7 +157,7 @@
 |
 |// ff_string_sub / lib_string.c string_byte. The end defaults to
 |// -1 for sub, to the unadjusted start for byte.
-|.macro string_range, byte
+|.macro string_range, byte, slow
 |.if byte
 |=>FF_StringByte:
 |  cmp CARG4, #2
@@ -167,8 +168,7 @@
 |  blo ->fff_fallback
 |  ldrd CARG12, [RC, #8]
 |  cmp CARG2, #tag_string
-|  bne ->fff_fallback
-|  string_record CARG1, RB
+|  bne slow
 |.if byte
 |  mov CARG3, #1
 |  cmp CARG4, #3
@@ -180,13 +180,13 @@
 |  beq >1
 |.endif
 |  cmp CARG2, #tag_int
-|  bne ->fff_fallback
+|  bne slow
 |  ldr CARG3, [RC, #16]
 |.if byte
 |1:
-|  mov CARG1, CARG3
+|  mov RB, CARG3
 |.else
-|  mvn CARG1, #0
+|  mvn RB, #0
 |.endif
 |  cmp CARG4, #4
 |  blo >2
@@ -194,49 +194,76 @@
 |  cmp CARG2, #0
 |  beq >2
 |  cmp CARG2, #tag_int
-|  bne ->fff_fallback
-|  ldr CARG1, [RC, #24]
+|  bne slow
+|  ldr RB, [RC, #24]
 |2:
-|  ldr CARG2, [RB, #string_length]
+|.if byte == 0
+|  mov RC, #cost_ff_StringSub
+|->ff_sub_range:
+|.endif
+|  mov CARG2, CARG1
+|  string_record CARG2, RA
+|  ldr CARG2, [RA, #string_length]
+|  // CARG1 = str, CARG2 = str->len, CARG3 = start, RB = end
 |  add CARG4, CARG2, #1
 |  cmp CARG3, #0
 |  addlt CARG3, CARG3, CARG4
 |  cmp CARG3, #1
 |  movlt CARG3, #1
-|  cmp CARG1, #0
-|  addlt CARG1, CARG1, CARG4
-|  cmp CARG1, CARG2
-|  movgt CARG1, CARG2
-|  cmp CARG1, CARG3
-|  subge CARG4, CARG1, CARG3
+|  cmp RB, #0
+|  addlt RB, RB, CARG4
+|  bic RB, RB, RB, asr #31
+|  cmp RB, CARG2
+|   add RA, RA, #(string_data-1)
+|  movgt RB, CARG2
+|   add RA, RA, CARG3
+|  subs CARG4, RB, CARG3
 |  addge CARG4, CARG4, #1
 |  movlt CARG4, #0
 |.if byte
-|  add RA, RB, #(string_data-1)
-|  add RA, RA, CARG3
 |  mov RB, RC
 |  mov RC, #cost_ff_StringByte
 |  ff_results 1
 |.else
-|  ldr CARG1, [RC, #8]
-|  mov RC, #cost_ff_StringSub
+|  mov RB, RA
+|  decode_RA8 RA, INS
 |  cmp CARG4, CARG2
 |  beq >3
 |  cmp CARG4, #0
 |  movweq CARG1, #empty_string
 |  beq >3
-|  add CARG2, RB, #(string_data-1)
-|  add CARG2, CARG2, CARG3
+|  mov CARG2, RB
 |  mov CARG3, CARG4
-|  mov CARG4, CARG1
+|  mov CARG4, CARG1               // Root the source across str_new.
+|  cmp RC, #0
+|  beq ->fff_intern
 |  b ->fff_newstr
 |3:
 |  mov CARG2, #tag_string
+|  cmp RC, #0
+|  beq ->fff_resgc
 |  b ->restv
 |.endif
 |.endmacro
-|  string_range 1
-|  string_range 0
+|  string_range 1, ->fff_fallback
+|  string_range 0, ->fff_checksub
+|
+|// lib_string.c string_sub / FFH_RETRY. The guest can inspect raw
+|// argument slots. Receive str, start and end in the three AAPCS
+|// scratch words and retry the range, without writing those slots.
+|->fff_checksub:
+|  mov CARG1, sp
+|  ldr CARG2, [DISPATCH, #run_strings]
+|  add CARG3, RC, #8
+|  sub CARG4, CARG4, #1
+|  sub BUDGET, BUDGET, #cost_ff_StringSub
+|  save_vm
+|  bl extern lib_string_sub
+|  ldr BASE, [DISPATCH, #run_base]
+|  ldr INS, [PC, #-4]
+|  ldm sp, {CARG1,CARG3,RB}
+|  mov RC, #0                       // Already debited and published.
+|  b ->ff_sub_range
 |
 |// fff_res with two results in CARG1:CARG2 and CARG3:CARG4.
 |->respair:

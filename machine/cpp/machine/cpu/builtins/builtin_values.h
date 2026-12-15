@@ -13,6 +13,7 @@ public:
 	explicit BuiltinArgsView(ConstValueSpan slots) : m_values(slots.slots(), slots.size()) {}
 	BuiltinArgsView(const Value* values, size_t size) : m_values(values, size) {}
 	BuiltinArgsView(const std::vector<Value>& values) : m_values(values) {}
+	const Value* data() const noexcept { return m_values.data(); }
 	size_t size() const noexcept { return m_values.size(); }
 	bool empty() const noexcept { return m_values.empty(); }
 	Value operator[](size_t index) const noexcept {
