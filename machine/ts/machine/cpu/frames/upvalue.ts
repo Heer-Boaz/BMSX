@@ -93,7 +93,7 @@ export function loadInto(memory: Memory, address: number, registers: ValueSlots,
 
 export function store(heap: GcHeap, address: number, tag: ValueTag, word: number): void {
 	const memory = heap.memory, words = memory.ramWords, cell = address & UPVALUE_ADDRESS_MASK;
-	if (!isOpen(memory, cell)) heap.writeClosedValue(cell, tag, word);
+	heap.writeUpvalue(cell, tag, word);
 	const slot = words[(cell + UPVALUE_REF) >>> 2];
 	words[slot >>> 2] = word; words[(slot >>> 2) + 1] = tag;
 	memory.ramWriteWatches().recordPrivateValueWrite(slot);

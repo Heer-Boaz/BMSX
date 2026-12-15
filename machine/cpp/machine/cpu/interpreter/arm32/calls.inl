@@ -37,20 +37,8 @@ R"(
 		ldr r0, [r2, r0, lsl #2]
 1:		lookup
 		add r1, r11, #8
-		// JMP can close captures without leaving scalar dispatch. Test
-		// the current head; the chain is ordered by descending stack slot.
-		ldr ip, [r8, #run_threadRecord]
-		ldr ip, [ip, #thread_open]
-		cmp ip, #0
-		beq 3f
-		ldr r0, [r8, #run_ram]
-		add ip, ip, #cell_ref
-		ubfx ip, ip, #2, #20
-		ldr ip, [r0, ip, lsl #2]
-		sub r0, r11, r0
-		cmp r0, ip
-		bls .Larm_done
-3:		lsrs r3, lr, #24
+		check_open r11
+		lsrs r3, lr, #24
 		bne 2f
 		ldr ip, [r8, #run_threadRecord]
 		ldr r3, [ip, #thread_multres]

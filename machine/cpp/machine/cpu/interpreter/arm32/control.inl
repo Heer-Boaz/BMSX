@@ -125,7 +125,11 @@ R"(
 
 .Larm_JMP:
 		cmp r10, #0
-		bne .Larm_done
+		beq .Larm_jump
+		// A closing JMP uses level BASE+A-1, not the published base.
+		add r1, r9, r10, lsl #3
+		sub r1, r1, #8
+		check_open r1, 1
 .Larm_jump:
 		transfer cost_JMP
 

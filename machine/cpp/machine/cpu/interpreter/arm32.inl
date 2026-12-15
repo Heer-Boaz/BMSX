@@ -150,6 +150,10 @@ BMSX_ALWAYS_INLINE u32 CPU::ScalarWindow::dispatch(int& budget, const u32*& ip, 
 	EQU(closure_count, CLOSURE_COUNT_BEFORE);
 	EQU(closure_words, CLOSURE_CAPTURE_WORDS);
 	EQU(cell_ref, UPVALUE_REF);
+	EQU(cell_flags, UPVALUE_FLAGS);
+	EQU(cell_open, UPVALUE_OPEN);
+	EQU(thread_protected, static_cast<u32>(ThreadField::ProtectedDepth));
+	EQU(depth_bits, std::bit_width(THREAD_CONTROL_COUNT_MASK));
 	EQU(thread_open, static_cast<u32>(ThreadField::OpenHead));
 	EQU(thread_multres, static_cast<u32>(ThreadField::Multres));
 	EQU(tag_int, static_cast<int>(ValueTag::Integer));
@@ -352,6 +356,29 @@ R"(
 		str \mark, [\tmp, #gc_changed]
 		.endm
 
+		// BC_UCLO and CALL both need the highest open stack slot.
+		// Only a scope exit can also run Lua 5.5 closing methods.
+		.macro check_open slot, closing=0
+		ldr ip, [r8, #run_threadRecord]
+		.if \closing
+		ldr r0, [ip, #thread_protected]
+		ubfx r0, r0, #0, #depth_bits
+		cmp r0, #0
+		bne .Larm_done
+		.endif
+		ldr ip, [ip, #thread_open]
+		cmp ip, #0
+		beq 9f
+		ldr r0, [r8, #run_ram]
+		add ip, ip, #cell_ref
+		ubfx ip, ip, #2, #20
+		ldr ip, [r0, ip, lsl #2]
+		sub r0, \slot, r0
+		cmp r0, ip
+		bls .Larm_done
+9:
+		.endm
+
 		// vm_arm.dasc BC_TGETS/BC_TSETV: the negative cache is on
 		// the shared metatable. Only an unknown method needs the VM.
 		.macro check_method table, meta, mask
@@ -392,6 +419,7 @@ R"(
 #include "machine/cpu/interpreter/arm32/memory.inl"
 #include "machine/cpu/interpreter/arm32/calls.inl"
 R"(
+		.purgem check_open
 		.purgem check_method
 		.purgem string_record
 		.purgem rom_record

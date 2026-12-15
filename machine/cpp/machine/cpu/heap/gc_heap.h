@@ -98,8 +98,9 @@ public:
 			writeBlackTableValue(table, value);
 	}
 	void writeTableEntry(u32 table, Value key, Value value);
-	void writeClosedValue(u32 cell, Value value) {
-		if (valueTagHasGcEdge(valueTag(value)) && markColor(cell) == GC_BLACK)
+	// BC_USETV: an open cell still writes the stack, not a closed edge.
+	void writeUpvalue(u32 cell, Value value) {
+		if (valueTagHasGcEdge(valueTag(value)) && markColor(cell) == GC_BLACK && !Upvalue::isOpen(memory, cell))
 			writeBlackClosedValue(cell, value);
 	}
 	void tableEntriesMoved(u32 address);

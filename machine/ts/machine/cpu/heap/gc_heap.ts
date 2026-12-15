@@ -175,8 +175,9 @@ export class GcHeap {
 			this.creditBarrierMarks();
 		} else this.enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
 	}
-	public writeClosedValue(address: number, tag: ValueTag, word: number): void {
-		if (!valueTagHasGcEdge(tag) || this.markColor(address) !== GC_BLACK) return;
+	// BC_USETV: an open cell still writes the stack, not a closed edge.
+	public writeUpvalue(address: number, tag: ValueTag, word: number): void {
+		if (!valueTagHasGcEdge(tag) || this.markColor(address) !== GC_BLACK || Upvalue.isOpen(this.memory, address)) return;
 		this.writeBlackClosedValue(address, tag, word);
 	}
 	private writeBlackClosedValue(address: number, tag: ValueTag, word: number): void {

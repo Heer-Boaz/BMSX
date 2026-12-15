@@ -212,13 +212,25 @@ R"(
 		upvalue
 		ldrd r0, [ip, r2]
 		result cost_GETUP
+		// BC_USETV. Only a GC edge into a black, closed cell needs
+		// the collector; open cells point directly into the stack.
 .Larm_SETUP:
 		upvalue
-		lsl r10, r10, #3
-		ldrd r0, [r9, r10]
-		cmp r1, #tag_float
-		bhi .Larm_done
-		strd r0, [ip, r2]
+		lsl r3, r10, #3
+		ldrd r10, [r9, r3]
+		cmp r11, #tag_float
+		bls 1f
+		ldrb r3, [r0, #gc_color]
+		cmp r3, #gc_black
+		bne 1f
+		cmp r11, #tag_builtin
+		beq 1f
+		cmp r11, #tag_buffer
+		bhi 1f
+		ldrb r3, [r0, #cell_flags]
+		tst r3, #cell_open
+		beq .Larm_done
+1:		strd r10, [ip, r2]
 		add r0, ip, r2
 		private_write
 		ins_next cost_SETUP

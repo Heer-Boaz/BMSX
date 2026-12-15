@@ -66,7 +66,7 @@ void Upvalue::close(GcHeap& heap, u32 address) {
 void Upvalue::store(GcHeap& heap, u32 address, Value value) {
 	auto& memory = heap.memory;
 	const u32 cell = address & UPVALUE_ADDRESS_MASK;
-	if (!isOpen(memory, cell)) heap.writeClosedValue(cell, value);
+	heap.writeUpvalue(cell, value);
 	auto* ram = memory.ramData();
 	auto* slot = reinterpret_cast<Value*>(ram + readLE32(ram + cell + UPVALUE_REF));
 	*slot = value;
