@@ -18,34 +18,13 @@
 - Before finishing, review the whole subsystem: what can be removed or
   simplified?
 
-## Adopting a reference implementation
+## Read when relevant
 
-When asked to adopt an existing implementation, start from its code. This takes
-precedence over the general design rules above.
-
-- First list the BMSX mechanisms it replaces. The adoption is incomplete while
-  any remain.
-- Preserve its algorithms, data structures, control flow and build-time work.
-  Change BMSX to fit; existing BMSX choices are not constraints, but you must report and justify every deviation.
-- A temporary slowdown is no reason to abandon the design.
-- Finish by comparing the result with the reference code. Justify every
-  deviation with a concrete BMSX requirement.
-
-LuaJIT (`third_party/luajit/`) is the reference for tables, allocation, GC and
-the interpreter. Read the relevant code, data structures and helpers before
-changing these. Compare ARM32 results using the
-[harness](tests/benchmarks/luajit_compare/README.md).
-
-## Language
-
-- Lua 5.5 defines inherited language and library semantics, also where LuaJIT
-  differs. Record deliberate extensions and deviations.
-- The compiler infers what the source determines. Do not require syntax,
-  annotations or conversions for compiler bookkeeping.
-- Ordinary Lua code stays dynamic. Never silently weaken an explicit static
-  guarantee.
-- Pass semantic facts directly; do not turn them into text and parse them back.
-- Opcodes and hardware may change when that gives a better design.
+- Adopting a reference implementation, or changing tables, allocation, GC or
+  the interpreter: read [machine/tips.md](machine/tips.md) first.
+- Changing the language, a compiler (including the BIOS compiler) or opcodes:
+  read [toolchain/tips.md](toolchain/tips.md) first.
+- Working under `ide/`: read [ide/tips.md](ide/tips.md) first.
 
 ## Tests and docs
 
