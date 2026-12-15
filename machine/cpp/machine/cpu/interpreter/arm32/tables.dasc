@@ -185,6 +185,7 @@
 |  tgets GETFIELD, 0
 |  tgets SELF, 1
 |
+|.code_sub
 |->vmeta_tgets:
 |  ldr INS, [PC, #-4]
 |// vm_arm.dasc vmeta_tget{v,s,b}. finishIndex follows __index up
@@ -237,6 +238,7 @@
 |  bl extern call_index
 |  b ->vm_resume
 |
+|.code_op
 |// Static tables have no metatable. Values and nodes follow the
 |// record header in ROM; there is no RAM table or lookup cache.
 |->read_rom:
@@ -494,6 +496,7 @@
 |  beq ->raw_stored
 |  ins_next cost_SETT
 |
+|.code_sub
 |// vm_arm.dasc vmeta_tset{v,s,b}. Pass the already probed hash
 |// slot in ARG5. A forwarded store can finish without a frame change.
 |->vmeta_store:
@@ -534,6 +537,7 @@
 |  bl extern meta_tset
 |  resume_vm
 |
+|.code_op
 |// BC_TSETM: copy the open results without consuming MULTRES.
 |// Resize, barrierback and bulk rewind tracking must see the
 |// original array, so admit the whole range before any store.
