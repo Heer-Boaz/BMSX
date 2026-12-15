@@ -8,7 +8,7 @@ local labels<const> = require('game/player_info').labels
 -- the published stats and the admitted texture placement are unchanged.
 bss tape: word[121]
 local mode,gold,white,origin
-local bound,issue,count
+local bound,issue,count,compact
 local cell<const> = function(x,y,c,clut)
 	local k<const> = c-32
 	tape[count]=gp0.draw_raw_textured_rectangle_8x8|0x808080
@@ -29,19 +29,25 @@ local byte_at<const> = function(right,y,n)
 	if n>=10 then cell(right-8,y,48+(n//10)%10,gold) end
 	cell(right,y,48+n%10,gold)
 end
-local draw<const> = function(batch,p)
+local draw<const> = function(batch,p,ribbon)
 	local sheet<const>: *gx_image = image.acquire(batch,rom.image_hud_font_addr)
 	local page<const>: *gx_page = sheet.page
-	if bound~=p or issue~=p.issue or mode~=page.mode or gold~=page.clut then
+	if bound~=p or issue~=p.issue or mode~=page.mode or gold~=page.clut or compact~=ribbon then
 		mode,gold,white=page.mode,page.clut,art.banks[0x14a]
 		origin=sheet.uv0
 		tape[0]=gp0.draw_mode|mode
-		bound,issue,count=p,p.issue,1
-		line(120,152,p.country,3,gold);line(160,152,labels,3,gold)
-		byte_at(192,152,p.shirt)
-		line(104,168,p.name,13,white)
-		line(120,184,labels+3,6,gold);byte_at(184,184,p.goals)
-		line(128,200,labels+9,5,gold);byte_at(184,200,p.fouls)
+		bound,issue,count,compact=p,p.issue,1,ribbon
+		if ribbon then
+			line(80,204,p.country,3,gold)
+			byte_at(120,204,p.shirt)
+			line(136,204,p.name,13,white)
+		else
+			line(120,152,p.country,3,gold);line(160,152,labels,3,gold)
+			byte_at(192,152,p.shirt)
+			line(104,168,p.name,13,white)
+			line(120,184,labels+3,6,gold);byte_at(184,184,p.goals)
+			line(128,200,labels+9,5,gold);byte_at(184,200,p.fouls)
+		end
 	end
 	if batch.word_count+count>batch.word_capacity then list.submit(batch) end
 	list.append_fixed_tile_tape(batch,&tape[0],count,mode,0,0)

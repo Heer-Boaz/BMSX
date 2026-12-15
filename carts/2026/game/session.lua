@@ -43,6 +43,10 @@ local read_switches<const> = function()
 				keys = keys | (1 << ((port-1)*8+i-1))
 			end
 		end
+		-- The coach is a local match input, not a ninth cabinet switch.
+		if input.is_action_just_pressed(port, clock.gameplay, 'coach') and tournament.current ~= tournament then
+			tournament.current.state_machines:dispatch('coach_order', port - 1)
+		end
 	end
 	tournament.buttons = keys
 end

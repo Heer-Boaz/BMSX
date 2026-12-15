@@ -9,6 +9,30 @@ channels:
     break: { max_playbacks: 1 }
 
 events:
+    coach_whistle:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_22 } }
+    sack_leap:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_2a } }
+    sack_landing:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_25 } }
+    sack_tied:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_5f } }
+    sack_lift:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_1e } }
+    sack_step:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_17 } }
     credit_accepted:
         channel: music
         rules:

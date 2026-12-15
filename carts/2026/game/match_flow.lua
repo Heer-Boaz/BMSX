@@ -4,6 +4,7 @@ local opening<const> = require('content/match_opening')
 local stands<const> = require('game/stands')
 local flags<const> = require('rules/ball_flags')
 local score<const> = require('game/score')
+local coach<const> = require('game/coach_order')
 local discipline<const> = require('game/discipline')
 local penalty_presentation<const> = require('content/penalty_presentation')
 local set_piece<const> = require('game/set_piece_actor')
@@ -80,8 +81,10 @@ local register<const> = function()
 			},
 			open_play = {
 				tags = {'field_turn', 'live_play'},
+				on = { coach_order = coach.request },
 				update = play_clock,
 			},
+			send_to_spain = coach.trip,
 			keeper_possession = {
 				tags = {'field_turn', 'regroup', 'keeper_service', 'no_interception'},
 			},

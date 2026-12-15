@@ -410,8 +410,9 @@ bewijs voor 2026 waar gelijkwaardigheid is vastgesteld.
   de coaches en de terugkeer van de camera lopen onafhankelijk.
 * **Wanneer wordt er gefloten?** `rules/officiating.lua` bepaalt zicht,
   plek, rood en strafschopgebied. `game/discipline.lua` verwerkt de
-  overtredingen per controller (CPU: ploeg), verwijdert een speler en
-  draagt zo nodig een aftraptaak over. `rules/restarts.lua` beslist over
+  overtredingen per controller (CPU: ploeg). `services/roster.lua` verwijdert
+  een speler, draagt de besturing en zo nodig een aftraptaak over, zonder
+  zelf een kaart toe te kennen. `rules/restarts.lua` beslist over
   de uitbal, muur, richttijd en trap. `game/restart_sequence.lua` regisseert
   de kaart, het protest, het vertrek en de vrijgave van de nemer.
   Dezelfde `restart_sign` speelt de verschillende aankondigingen uit
@@ -423,6 +424,29 @@ bewijs voor 2026 waar gelijkwaardigheid is vastgesteld.
   de aftrap voor de tegenpartij blijven staan. Met de eerste overtreding uit
   `tests/discipline_driver.lua` volgen nu rood, een verwijdering en een muur
   van twee in plaats van geel zonder muur. De vrije trap gaat gewoon door.
+
+## Met de zak naar Spanje
+
+* **Opdracht:** druk tijdens vrij spel op V (1P), H (2P) of LB op de eigen
+  controller. Alleen `open_play` behandelt `coach_order`. Een andere trigger
+  kan dezelfde lokale input met het poortnummer aanbieden.
+* **Wie gaat mee?** `rules/coach_order.lua` kiest de dichtstbijzijnde
+  beschikbare tegenstander buiten de aftraprollen. Keeper, laatste
+  balcontact en lopende acties blijven ongemoeid. Rode kaarten en deze
+  ingreep delen de ondergrens van zes veldspelers plus keeper.
+* **Gevolg:** `game/coach_order.lua` onderbreekt de veldbeurten. Pas na
+  natuurlijke afloop gaat de speler via de gewone ploegendienst van het
+  veld. Geen overtreding, kaart of spelhervatting; bal en wedstrijdklok
+  gaan verder waar ze waren gebleven.
+* **Regie:** `content/spain_trip.lua` bevat de Timeline met houdingen,
+  sprong, zakrand, terugkijken, stappen en AEM-gebeurtenissen. De geluiden
+  staan in `res/data/events.aem.yaml`. `video/spain_trip.lua` tekent de
+  haven en het kaartje met land, rugnummer en naam van de gekozen speler.
+* **Beeld:** `res/sinterklaas/` bevat het nieuwe AI-decor en de twaalf
+  poses. Houd vier poses van 112×112 per geïndexeerde atlas; zo past elke
+  groep op één texturepagina naast het veld. Haven en speler verschijnen
+  eerst, daarna de coach en bij het fluitsignaal het kaartje. Zo hoeft de
+  eerste vertoning niet alle transfers in één keer te doen.
 
 ## Audio via de AEM (15 december 2026)
 

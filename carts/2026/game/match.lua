@@ -112,6 +112,7 @@ function fixture:initialize()
 	self.players = {}
 	self.stations = {}
 	self.score,self.tracking = score.new(),camera.new()
+	self.departure = {}
 	self.bench,self.goal_line = {coaches={}},{order={},count=0}
 	self.ranks,self.landing = {[0]={},[1]={}},{[0]={},[1]={}}
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}

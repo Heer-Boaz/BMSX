@@ -14,6 +14,7 @@ local stadium<const> = require('video/stadium')
 local goal_mesh<const> = require('video/stadium_planes').goal_mesh
 local art<const> = require('video/indexed')
 local special<const> = require('video/special_shot')
+local trip<const> = require('video/spain_trip')
 local rom<const> = require('bmsx/assets')
 local ball_spin<const>: *u8 = rom.bin_ic_ball_spin_addr
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
@@ -44,6 +45,10 @@ local draw<const> = function(component,batch)
 		art.bind_teams(game);bound_match=game.id;bound_revision=game.roster_revision
 	end
 	art.cycle(game.chroma)
+	if game:has_tag('coach_cutaway') then
+		trip.draw(batch,game)
+		return
+	end
 	local f<const> = game.result
 	local scene<const> = f and f.director.current_id
 	local g<const> = game.special
