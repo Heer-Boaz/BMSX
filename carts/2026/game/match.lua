@@ -250,25 +250,9 @@ function fixture.advance(match,keys)
 	if not field_turn then match.tick=match.tick+1;return true end
 	local ball<const> = match.ball
 	if match.phase~=match_phase.field_entry then
-		local c<const> = match.tracking
-		local optics<const> = match.phase==match_phase.foul or c.regular
-		if match.phase==match_phase.foul then
-			local cutaway<const> = match.set_piece
-			if cutaway.restart then camera.settle(c,64,152,344)
-			elseif cutaway.closeup then camera.settle(c,192,120,600) end
-		elseif c.regular then c.regular=not camera.settle(c,128,120,344) end
-		camera.follow(match)
-		if optics or c.projected_height~=c.height then camera.latch(c) end
+		camera.track_field(match)
 		if match.special then special.publish(match) end
-		for port=0,1 do
-			local controller<const> = match.cup.pads[port]
-			if controller.actor then
-				local command<const> = (~(keys>>controller.shift))&63
-				if match.phase~=match_phase.foul then relations.select(match,controller,command&15) end
-				local footballer<const> = controller.actor
-				footballer.last_command=footballer.command;footballer.command=command
-			end
-		end
+		controls.steer(match, keys, match.phase ~= match_phase.foul)
 	end
 	local previous_phase<const> = match.phase
 	touchline.advance(match)

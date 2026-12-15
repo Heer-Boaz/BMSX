@@ -84,13 +84,16 @@ local register<const> = function()
 			},
 			foul = {
 				tags = {'field_turn', 'defer_whistle'},
-				entering_state = function(match) match.phase = phase.foul end,
+				entering_state = function(match)
+					match.phase = phase.foul
+					match.tracking.lens_target = nil
+				end,
 			},
 			regulation_penalty = {
 				tags = {'defer_whistle'},
 				entering_state = function(match)
 					match.phase = phase.regulation_penalty
-					match.tracking.lock = nil
+					match.tracking.lock, match.tracking.lens_target = nil, nil
 					match.score.caption = 0
 					penalties.begin(match, match.set_piece.side)
 				end,

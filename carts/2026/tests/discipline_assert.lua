@@ -168,6 +168,10 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 			match.advance(m,m.tick<242 and 0 or play(m))
 			local c<const> = m.score.caption
 			if c~=prev and c>=10 then
+				if c==11 or c==12 then
+					local lens<const> = m.tracking
+					assert(lens.projected_angle==192 and lens.projected_height==120 and lens.projected_focal==600)
+				end
 				sign_started=m.tick
 				if c==10 then before=m.score.minutes*60+m.score.seconds;decision=m.tick;assert(info.name==nil)
 				elseif c==11 then assert(m.tick-decision==126);yellow=true;yellows=yellows+1
@@ -185,7 +189,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 			local g<const> = m.set_piece
 			-- Track each participant in field-slot order, including the last
 			-- gesture after the official has released the group.
-			if g and g.red and not g.restart then
+			if g and g.red and not g.taker then
 				for slot = 1, 22 do
 					local player<const> = m.players[slot]
 					if player.assignment == g then
@@ -197,7 +201,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 			end
 			-- The taker may keep the same AI lane after the restart. His
 			-- temporary approach mark must not replace its destination.
-			if g and g.restart and not taker then
+			if g and m.phase==6 and g.taker and not taker then
 				taker=g.taker
 				lane_x,lane_y=taker.aim_x,taker.aim_y
 			end
@@ -211,6 +215,8 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 			end
 			if prior==6 and m.phase==6 and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
 			if prior==6 and m.phase==1 and announced~=0 then
+				local lens<const> = m.tracking
+				assert(lens.projected_angle==64 and lens.projected_height==152 and lens.projected_focal==344)
 				assert(m.ball.kicks>pending and (m.ball.speed==32 or m.ball.speed==44),'free kick not taken')
 				assert(taker.aim_x==lane_x and taker.aim_y==lane_y,'free kick overwrote the open-play lane')
 				taker=nil
@@ -221,6 +227,11 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 					for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
 					assert(yellow and yellows==2 and reds==1 and m.teams[0].dismissals==1 and gone==1 and m.cup.pads[0].fouls==3)
 					assert(kicks>=2 and shown==3 and cleared==shown and whistles==4 and spoken==#voices)
+					for turn=1,32 do
+						match.advance(m,0)
+						assert(lens.projected_angle==64+turn*2 and lens.projected_height==152-turn)
+					end
+					assert(lens.projected_focal==344)
 					return
 				end
 			end

@@ -151,7 +151,7 @@ function footballer_actor:update(match,field_clock)
 		self.place, self.target = 0, self.facing
 		self.state_machines:dispatch('leave_position')
 	end
-	if match.phase==match_phase.foul and not match.set_piece.restart then
+	if match.phase==match_phase.foul and not match.set_piece.taker then
 		self.target=geometry.polar(match.stop_x-self.x,match.stop_y-self.y);self:turn_toward(self.target);self:set_ready_stance()
 	elseif (match.phase==match_phase.keeper_possession or match.phase==match_phase.ball_out or match.phase==match_phase.foul) and (self.place==1 or self.place==2 or match.phase==match_phase.keeper_possession and self.place==3) then regroup(match,self)
 	elseif match.phase==match_phase.ball_out or match.phase==match_phase.foul then

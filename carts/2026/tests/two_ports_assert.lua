@@ -30,6 +30,20 @@ local choose<const> = function(m,side)
 end
 
 return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_never_share_an_actor=190000000},tests={
+	switch_routes_edges_to_new_player=function()
+		local field<const> = start(1,128)
+		local controller<const> = field.cup.pads[0]
+		local captain<const>, receiver<const> = controller.actor, field.players[3]
+		field.owner = receiver
+		receiver.has_ball, receiver.command = true, 55
+		captain.has_ball = false
+		controls.steer(field, 16, false)
+		assert(controller.actor == captain and captain.command == 47 and receiver.command == 55)
+		controls.steer(field, 32, true)
+		assert(controller.actor == receiver and receiver.control == controller)
+		assert(controller.captain == captain and not captain.control and captain.command == 63)
+		assert(receiver.last_command == 55 and receiver.command == 31)
+	end,
 	two_coin_closures_not_held_starts=function()
 		local c<const> = world.spawn('session')
 		step(c,0x4040);step(c,0x4040);step(c,0);step(c,0)

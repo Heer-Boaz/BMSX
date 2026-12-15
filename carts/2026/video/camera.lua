@@ -1,3 +1,4 @@
+local views<const> = require('content/field_views')
 local ball_flags<const> = require('rules/ball_flags')
 local geo<const> = require('game/geometry')
 local words<const> = require('game/words')
@@ -70,16 +71,9 @@ end
 -- camera looks ahead. Do not reverse a pan because of camera motion alone.
 local new<const> = function()
 	local c<const> = {pan_limit=224,subject=nil,lock=nil,locked=false,offset_y=0,heading=0,lead=0,delay=0,x=0,y=0,last_dx=0,last_dy=0,offset_x=0,frac_x=0,frac_y=0}
-	c.angle,c.focal,c.height=128,344,120;latch(c);return c
-end
-
--- Task 1f has three independently slewed lens registers (16ae8,
--- 16b16, 16b3e). The free-kick view is 40/98/158, not the PK's 0/80/80.
-local settle<const> = function(c,angle,height,focal)
-	c.angle=c.angle+math.max(-2,math.min(2,angle-c.angle))
-	c.height=c.height+math.max(-1,math.min(1,height-c.height))
-	c.focal=c.focal+math.max(-8,math.min(8,focal-c.focal))
-	return c.angle==angle and c.height==height and c.focal==focal
+	c.angle, c.height, c.focal = views.play.angle, views.play.height, views.play.focal
+	latch(c)
+	return c
 end
 
 local follow<const> = function(match)
@@ -137,4 +131,22 @@ local follow<const> = function(match)
 	end
 	c.x,c.y=x+c.offset_x,y+c.offset_y
 end
-return {project=project,publish_actor=publish_actor,field_edge=field_edge,latch=latch,settle=settle,new=new,follow=follow}
+
+-- 16ae8/16b16/16b3e: slew the three registers independently. Pan with
+-- the preceding projection, then publish the new lens for the field slots.
+local track_field<const> = function(match)
+	local lens<const> = match.tracking
+	local target<const> = lens.lens_target
+	if target then
+		lens.angle = lens.angle + math.max(-2, math.min(2, target.angle - lens.angle))
+		lens.height = lens.height + math.max(-1, math.min(1, target.height - lens.height))
+		lens.focal = lens.focal + math.max(-8, math.min(8, target.focal - lens.focal))
+		if lens.angle == target.angle and lens.height == target.height and lens.focal == target.focal then
+			lens.lens_target = nil
+		end
+	end
+	follow(match)
+	if target or lens.projected_height ~= lens.height then latch(lens) end
+end
+
+return {project=project,publish_actor=publish_actor,field_edge=field_edge,latch=latch,track_field=track_field,new=new,follow=follow}

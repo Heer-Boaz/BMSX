@@ -1,3 +1,4 @@
+local views<const> = require('content/field_views')
 local signs<const> = require('content/restart_presentation').restarts
 local ball_flags<const> = require('rules/ball_flags')
 local phase<const> = require('rules/match_phase')
@@ -100,7 +101,7 @@ local strike<const> = function(self)
 	match.ball.flags=match.ball.flags|ball_flags.reentering
 	set.whistle(match)
 	match.referee.busy=false
-	match.tracking.regular=true
+	match.tracking.lens_target = views.play
 	return '/follow'
 end
 

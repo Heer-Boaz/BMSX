@@ -1,3 +1,4 @@
+local views<const> = require('content/field_views')
 local pitch<const> = require('rules/pitch')
 local control<const> = require('game/controls')
 local stands<const> = require('game/stands')
@@ -25,8 +26,8 @@ end
 -- referee). The box test at 17da2 is signed by the DEFENDING team.
 local advance<const> = function(match)
 	local restart<const> = match.set_piece
-	if restart.restart then return end
-	if not restart.closeup then
+	if restart.taker then return end
+	if not restart.director then
 		if not relations.available(restart.offender) then return end
 		decide(match,restart)
 		restart.director = match.state_machines:get_machine('card_scene')
@@ -35,7 +36,6 @@ local advance<const> = function(match)
 	end
 	restart.director:update()
 	if restart.director.current_id == 'idle' then
-		restart.closeup=false
 		match.referee.state_machines:dispatch('restart_ready')
 		stands.interruption() -- 17d32, after the referee releases the players
 		local x<const> = restart.side==0 and -restart.x or restart.x
@@ -61,7 +61,8 @@ local penalty<const> = function(match)
 	local outcome<const> = match.shootout.resolved
 	match.shootout=nil;match.score.caption=0
 	local tracking<const> = match.tracking
-	tracking.angle,tracking.height,tracking.focal=128,120,344;camera.latch(tracking)
+	tracking.angle, tracking.height, tracking.focal = views.play.angle, views.play.height, views.play.focal
+	camera.latch(tracking)
 	tracking.offset_x,tracking.offset_y,tracking.locked=0,0,false;match.referee.busy=false
 	if match.owner then match.owner.has_ball=false end
 	ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0

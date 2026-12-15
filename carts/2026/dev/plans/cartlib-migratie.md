@@ -204,6 +204,15 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   gelijktijdige overschrijding gaat de zijlijn vóór de achterlijn.
   `tests/score_assert.lua` toetst beide palen en de lat aan beide kanten;
   `tests/setpiece_assert.lua` toetst ook de latere botsing met de buitenwand.
+* **Veldcamera en joystick:** de kaartscène, vrije trap en hervatting kiezen
+  een lens uit `content/field_views.lua`. `video/camera.lua` stuurt hoek,
+  hoogte en brandpuntsafstand onafhankelijk bij. De camera volgt met de
+  voorgaande projectie en publiceert daarna de nieuwe voor de veldspelers.
+  `tests/discipline_assert.lua` controleert de kaart- en vrije-trapbeelden
+  en de 32 stappen terug naar normaal spel. `game/relations.lua` rangschikt
+  spelers; `game/controls.lua` kiest per poort de speler en geeft hem in
+  dezelfde beurt de invoer. Tijdens een overtreding blijft die koppeling
+  vast, maar kan de nemer nog steeds richten en trappen.
 
 ## Waar komen beslissingen te liggen?
 

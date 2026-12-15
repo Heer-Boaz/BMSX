@@ -1,3 +1,4 @@
+local views<const> = require('content/field_views')
 local rng<const> = require('game/random').advance
 local controls<const> = require('game/controls')
 local music<const> = require('game/music')
@@ -75,7 +76,7 @@ local issue_card<const> = function(match)
 	local restart<const>, tracking<const> = match.set_piece, match.tracking
 	local offender<const> = restart.offender
 	tracking.lock, tracking.locked, tracking.offset_y = offender, true, 48
-	restart.closeup = true
+	tracking.lens_target = views.card
 	offender.state_machines:dispatch('receive_card')
 	match.referee.state_machines:dispatch('card_decided')
 	if restart.red then return '/red' end

@@ -1,3 +1,4 @@
+local views<const> = require('content/field_views')
 local pitch<const> = require('rules/pitch')
 local claim<const> = require('game/controls').claim
 local geo<const> = require('game/geometry')
@@ -23,7 +24,8 @@ end
 local begin<const> = function(match,restart)
 	local gx<const> = restart.side==0 and -pitch.goal_line or pitch.goal_line
 	local h<const>,d<const> = geo.polar(gx-restart.x,0xe00-restart.y)
-	restart.base=h;restart.restart=true
+	restart.base = h
+	match.tracking.lens_target = views.free_kick
 	local footballer<const> = nearest(match,restart.side,restart.x,restart.y)
 	restart.taker=footballer;footballer.state_machines:dispatch('take_restart');footballer.place=0
 	claim(match,footballer)

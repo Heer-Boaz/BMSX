@@ -1,18 +1,22 @@
+local committed<const> = require('game/relations').committed
+local selection_heading<const>: *u16 = require('rules/field_input').selection_heading
 local portrait<const> = require('game/captain_portrait')
 local teams<const> = require('game/teams')
 
 -- A cabinet port, a team and a field record are three different identities.
 -- +08 is the permanent member, +18 is the currently steered actor (d680).
 local pad<const> = function(port)
-	local p<const> = {port=port,shift=port*8,side=-1,member=0,dye=0,total=0,rank=1,
+	local controller<const> = {port=port,shift=port*8,side=-1,member=0,dye=0,total=0,rank=1,
 		goals=0,fouls=0,portrait=0,portrait_channel=port==0 and 'captain_1' or 'captain_2'}
-	p.portrait_play={target=p}
-	return p
+	controller.portrait_play={target=controller}
+	return controller
 end
 
-local assign<const> = function(p,footballer)
-	if p.actor then p.actor.control=nil;p.actor.command=63 end
-	p.actor=footballer;footballer.control=p;footballer.last_port=p.port;p.rank=1
+local assign<const> = function(controller, footballer)
+	local previous<const> = controller.actor
+	if previous then previous.control, previous.command = nil, 63 end
+	controller.actor, controller.rank = footballer, 1
+	footballer.control, footballer.last_port = controller, controller.port
 end
 
 -- A compulsory restart or a loose possession can ask for one human on
@@ -20,18 +24,18 @@ end
 local claim<const> = function(match,footballer)
 	local team<const> = match.teams[footballer.side]
 	if footballer.control or team.count==0 then return end
-	local p=team.first
-	if team.count==2 then p=match.cup.pads[team.turn&1] end
-	assign(p,footballer);team.turn=team.turn+1
+	local controller=team.first
+	if team.count==2 then controller=match.cup.pads[team.turn&1] end
+	assign(controller,footballer);team.turn=team.turn+1
 end
 
 local rebuild<const> = function(match,side)
 	local team<const> = match.teams[side]
 	local first,second
 	for port=0,1 do
-		local p<const> = match.cup.pads[port]
-		if p.actor and p.side==side then
-			if first then second=p else first=p end
+		local controller<const> = match.cup.pads[port]
+		if controller.actor and controller.side==side then
+			if first then second=controller else first=controller end
 		end
 	end
 	teams.tune(team,first,second,match.difficulty)
@@ -45,35 +49,104 @@ end
 
 -- The PK referee can take the field record away while the cabinet still
 -- remembers the selected side/member for a paid retry (194b4 / 1953e).
-local detach<const> = function(match,p)
-	local side<const> = p.side
-	p.actor.control=nil;p.actor.command=63
-	if p.captain.captain==p then p.captain.captain=nil;p.captain.kit=side end
-	p.actor=nil;p.captain=nil;rebuild(match,side)
+local detach<const> = function(match,controller)
+	local side<const> = controller.side
+	controller.actor.control=nil;controller.actor.command=63
+	if controller.captain.captain==controller then controller.captain.captain=nil;controller.captain.kit=side end
+	controller.actor=nil;controller.captain=nil;rebuild(match,side)
 end
-local leave<const> = function(match,p)
-	if p.actor then detach(match,p) end
-	p.side=-1;p.total=0;p.fouls=0;p.goals=0
+local leave<const> = function(match,controller)
+	if controller.actor then detach(match,controller) end
+	controller.side=-1;controller.total=0;controller.fouls=0;controller.goals=0
 end
 
 -- db5c / d6ac. Joining never reinitializes the match or the ball.
-local attach<const> = function(match,p,side)
+local attach<const> = function(match,controller,side)
 	local i=side*11+1
 	while match.players[i].captain or match.players[i].sent_off do i=i+1 end
 	local captain<const> = match.players[i]
 	-- 1e6fc..1e736: the second copy of a member takes the unused colour
 	-- strip, including when both copies play for different countries.
-	if p.side<0 then
-		local other<const> = match.cup.pads[1-p.port]
-		p.dye=other.actor and other.member==p.member and 1-other.dye or 0
+	if controller.side<0 then
+		local other<const> = match.cup.pads[1-controller.port]
+		controller.dye=other.actor and other.member==controller.member and 1-other.dye or 0
 	end
-	p.side=side;p.captain=captain
-	portrait.bind(match.timelines, p)
-	captain.captain=p;captain.kit=side+0x1c+2*p.port
+	controller.side=side;controller.captain=captain
+	portrait.bind(match.timelines, controller)
+	captain.captain=controller;captain.kit=side+0x1c+2*controller.port
 	-- d6de starts the controller search at the captain, not at slot zero.
 	while match.players[i].control or match.players[i].sent_off do i=i+1 end
-	assign(p,match.players[i])
+	assign(controller,match.players[i])
 	rebuild(match,side)
 end
 
-return {pad=pad,assign=assign,claim=claim,attach=attach,detach=detach,leave=leave}
+local solo_hold<const>, solo_auto_switch<const>, solo_advantage<const> = 0x330, 0x680, 0x100
+local coop_hold<const>, coop_auto_switch<const>, coop_advantage<const> = 0x380, 0x900, 0x200
+local deep_attack<const>, victim_reach<const>, stick_tolerance<const> = -0x1200, 0x400, 40
+
+-- d754..d7ae / d4ea..d5da. Inspect at most one ranked player per
+-- port per turn. The captain and portrait do not follow the joystick.
+local switch_player<const> = function(match, controller, stick)
+	local current<const> = controller.actor
+	if current.has_ball then return end
+	local side<const> = controller.side
+	local team<const> = match.teams[side]
+	local coop<const> = team.count == 2
+	local candidate = match.owner
+	if candidate and candidate.has_ball and candidate.side == side and not candidate.control
+		and (not coop or (controller.port + team.turn) & 1 == 0) then
+		team.turn = team.turn + 1
+	else
+		local rank<const> = controller.rank
+		candidate = match.ranks[side][rank]
+		if committed(candidate) or candidate.sent_off or (candidate.control and candidate ~= current) then
+			controller.rank = (rank & 3) + 1
+			return
+		end
+		controller.rank = 1
+		if candidate == current then return end
+		local forward<const> = side == 0 and candidate.x or -candidate.x
+		if coop then
+			-- d5dc..d67c: a second joystick narrows the visible switch window.
+			if (candidate.screen_y & 65535) >= 200 or ((candidate.screen_x + 192) & 65535) >= 384
+				or current.distance < coop_hold then return end
+			if current.distance < coop_auto_switch and (current.distance - candidate.distance < coop_advantage
+				or forward <= deep_attack and (match.ball.flags & 1) == side) then return end
+		elseif not current.is_goalkeeper then
+			if current.duel.current_id == 'victim' then
+				if candidate.distance >= victim_reach then return end
+			elseif current.distance < solo_hold or (forward <= deep_attack and (match.ball.flags & 1) == side) then
+				return
+			elseif current.distance >= solo_auto_switch then
+				if current.distance - candidate.distance < solo_advantage then return end
+			else
+				local heading<const> = selection_heading[stick]
+				if heading == 65535 then return end
+				if ((heading - candidate.bearing + stick_tolerance) & 255) > 2 * stick_tolerance then
+					controller.rank = (rank & 3) + 1
+					return
+				end
+			end
+		end
+	end
+	assign(controller, candidate)
+	current.switch_wait = match.owner and match.owner.side ~= side and 0x22 or 0
+	candidate.boost, candidate.pursuing = 0, false
+	candidate.state_machines:dispatch('leave_position')
+end
+
+-- Both ports use the same cabinet sample. Select before writing the
+-- active-low command so the edge belongs to the newly controlled player.
+local steer<const> = function(match, keys, allow_switch)
+	for port = 0, 1 do
+		local controller<const> = match.cup.pads[port]
+		if controller.actor then
+			local command<const> = (~(keys >> controller.shift)) & 63
+			if allow_switch then switch_player(match, controller, command & 15) end
+			local player<const> = controller.actor
+			player.last_command, player.command = player.command, command
+		end
+	end
+end
+
+return {pad=pad,assign=assign,claim=claim,attach=attach,detach=detach,leave=leave,steer=steer}
