@@ -1,16 +1,14 @@
 #pragma once
 
-#include "machine/cpu/cpu.h"
+#include "machine/cpu/image/execution_image.h"
+#include "machine/cpu/values/table_lookup.h"
+#include "machine/cpu/frames/thread.h"
 #include "machine/cpu/builtins/scalar.h"
 
 namespace bmsx {
-#ifdef BMSX_ARM32_DISPATCH
-extern "C" const void* const bmsx_vm_dispatch[];
-#endif
-
 // A single live window across ordinary transfers and runtime continuations.
-// Grant, PC, code and register base enter and leave ARM in r4-r6 and r9.
-struct CPU::ScalarWindow {
+// ARM keeps code, PC, dispatch, budget and BASE in r5-r9.
+struct ScalarWindow {
 	PreparedCode* code;
 	Blua32ExecutionImage* image;
 #ifdef BMSX_ARM32_DISPATCH
@@ -44,7 +42,6 @@ struct CPU::ScalarWindow {
 	const u32* next;
 	int remaining;
 	Value tmpkey;
-	u32 dispatch(int budget, const u32* ip, const void* const* row) asm("bmsx_vm_arm");
 	static u32 metaCall(ScalarWindow& window, u32 word);
 	static u32 growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver);
 	void bindThread(Thread& active);
@@ -59,5 +56,16 @@ struct CPU::ScalarWindow {
 	const PreparedCode* sourceCode;
 	TableLookupResult lookup;
 };
+
+#ifdef BMSX_ARM32_DISPATCH
+// lj_dispatch.h: GG_State. All VM fields are at fixed offsets immediately
+// below DISPATCH. One table per CPU, not per thread or interpreter entry.
+struct ArmState {
+	ScalarWindow window{};
+	uintptr_t dispatch[256 + BUILTIN_FUNCTION_COUNT];
+	ArmState();
+};
+extern "C" u32 bmsx_vm_arm(const uintptr_t* dispatch, int budget, const u32* ip);
+#endif
 
 } // namespace bmsx

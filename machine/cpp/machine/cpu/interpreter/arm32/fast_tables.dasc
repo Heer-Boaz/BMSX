@@ -15,7 +15,7 @@
 |  mov CARG2, CARG1
 |  mov CARG1, CARG3
 |->meta:
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  ubfx CARG1, CARG1, #2, #19
 |  add CARG1, RB, CARG1, lsl #2
 |  ldr CARG1, [CARG1, #tab_meta]
@@ -36,7 +36,7 @@
 |  movne CARG2, #tag_table
 |  moveq CARG2, #0
 |4:
-|  ubfx RA, INS, #8, #7
+|  decode_RA8 RA, INS
 |  b ->restv
 |
 |// setmetatable(t, mt) on an unprotected fresh table.
@@ -44,7 +44,7 @@
 |  cmp CARG2, #tag_table
 |  cmpeq CARG4, #tag_table
 |  bne ->fff_fallback
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  ubfx CARG2, CARG1, #2, #19
 |  add CARG2, RB, CARG2, lsl #2
 |  ldr CARG4, [CARG2, #tab_meta]
@@ -82,7 +82,7 @@
 |  cmp CARG2, #tag_table
 |  bne ->fff_fallback
 |  ldrd CARG3, [RC, #16]
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  ubfx CARG1, CARG1, #2, #19
 |  mov CARG2, CARG3
 |  add RC, RB, CARG1, lsl #2
@@ -131,7 +131,7 @@
 |  ldrd CARG1, [CARG1]
 |  uxtb CARG2, CARG2
 |->raw_result:
-|  ubfx RA, INS, #8, #7
+|  decode_RA8 RA, INS
 |  mov RC, #cost_ff_RawGet
 |  b ->restv
 |->raw_rom:
@@ -146,8 +146,8 @@
 |  beq ->rom_get_array
 |  b ->rom_hash_key
 |->raw_stored:
-|  ubfx RA, INS, #8, #7
-|  add RB, BASE, RA, lsl #3
+|  decode_RA8 RA, INS
+|  add RB, BASE, RA
 |  ldrd CARG1, [RB, #8]
 |  mov RC, #cost_ff_RawSet
 |  b ->restv

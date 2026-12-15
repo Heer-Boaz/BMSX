@@ -1,11 +1,11 @@
 |=>BC_TBC:
-|  add RB, BASE, RA, lsl #3
+|  add RB, BASE, RA
 |  ldrb CARG1, [RB, #4]
 |  cmp CARG1, #tag_false
 |  bhi ->done
 |  ins_next cost_TBC
 |=>BC_ERRNNIL:
-|  add RB, BASE, RA, lsl #3
+|  add RB, BASE, RA
 |  ldrb CARG1, [RB, #4]
 |  cmp CARG1, #0
 |  bne ->done
@@ -14,7 +14,7 @@
 |// BC_ISNEXT with the Lua 5.5 closing slot. Swap it with the
 |// control value; only next(table, nil) can use it for the cursor.
 |=>BC_ISNEXT:
-|  add RA, BASE, RA, lsl #3
+|  add RA, BASE, RA
 |  ldrd CARG1, [RA]
 |  ldrd CARG3, [RA, #-8]
 |  cmp CARG2, #tag_false
@@ -50,7 +50,7 @@
 |  ldr CARG2, [RB, #rom_array]
 |  b >2
 |1:
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  ubfx CARG1, CARG1, #2, #19
 |  add RB, RB, CARG1, lsl #2
 |  ldr CARG2, [RB, #tab_array]
@@ -85,7 +85,7 @@
 |4:
 |  ldrb CARG4, [RA, #-12]
 |  cmp CARG4, #tag_table
-|  ldreq RB, [LREG, #run_ram]
+|  ldreq RB, [DISPATCH, #run_ram]
 |  beq ->iter_ram_start
 |  b ->iter_rom_start
 |5:
@@ -102,7 +102,7 @@
 |  add CARG1, CARG1, CARG2
 |  b ->iter_rom_nodes
 |6:
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  string_node RA, ->fff_fallback, RC
 |->next_ram_node:
 |  ldr CARG2, [RC, #tab_array]
@@ -115,7 +115,7 @@
 |  cmp CARG1, #tag_table
 |  mov CARG1, CARG2
 |  mov CARG2, CARG3
-|  ldreq RB, [LREG, #run_ram]
+|  ldreq RB, [DISPATCH, #run_ram]
 |  beq ->ram_hash
 |  mov CARG3, CARG1
 |  add RB, RC, #rom_header
@@ -133,7 +133,7 @@
 |// nodes. ITERL is a separate issue and may get the next grant.
 |// ROM has inline parts but the same cursor and node layout.
 |=>BC_ITERN:
-|  add RA, BASE, RA, lsl #3
+|  add RA, BASE, RA
 |  ldrd CARG1, [RA, #-8]
 |  ldrd CARG3, [RA, #-16]
 |  cmp CARG2, #tag_key
@@ -150,7 +150,7 @@
 |  add RB, RC, #rom_header
 |  b ->iter_array
 |->iter_ram:
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  ubfx CARG3, CARG3, #2, #19
 |  add RC, RB, CARG3, lsl #2
 |  ldr CARG2, [RC, #tab_array]
@@ -180,7 +180,7 @@
 |  add RB, RB, CARG2, lsl #3
 |  b ->iter_nodes
 |->iter_ram_nodes:
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  ldr CARG3, [RC, #tab_nodes]
 |  ldr CARG4, [RC, #tab_hash]
 |  ubfx CARG3, CARG3, #2, #19
@@ -215,7 +215,7 @@
 |6:
 |  uxtb RB, INS
 |  cmp RB, #op_call
-|  ubfxeq RA, INS, #8, #7
+|  andeq RA, MASKR8, INS, lsr #5
 |  movweq RC, #cost_ff_Next
 |  beq ->resnil
 |  mov CARG1, #0
@@ -245,7 +245,7 @@
 |// call once, including when a metamethod or the runtime takes it.
 |->iterator_call:
 |  mov RC, RA
-|  ubfx RA, INS, #8, #7
+|  decode_RA8 RA, INS
 |  ldrd CARG1, [RC]
 |  strd CARG3, [RC, #8]
 |  strd CARG1, [RC, #16]

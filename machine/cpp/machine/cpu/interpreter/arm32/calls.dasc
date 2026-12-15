@@ -10,8 +10,8 @@
 |  ldr RB, [PROTO, #code_k]
 |  ldr CARG2, [RB, RC, lsl #3]
 |1:
-|  ldr CARG1, [LREG, #run_cpu]
-|  add CARG3, LREG, #run_regs
+|  ldr CARG1, [DISPATCH, #run_cpu]
+|  sub CARG3, DISPATCH, #(0 - run_regs)
 |  sub BUDGET, BUDGET, #cost_CLOSURE
 |  save_vm
 |  bl extern func_newL_gc
@@ -27,12 +27,12 @@
 |  sub BUDGET, BUDGET, #cost_CONCATN
 |1:
 |->BC_CAT_Z:
-|  ldr CARG1, [LREG, #run_cpu]
-|  add CARG2, LREG, #run_regs
+|  ldr CARG1, [DISPATCH, #run_cpu]
+|  sub CARG2, DISPATCH, #(0 - run_regs)
 |  mov CARG3, INS
 |  save_vm
 |  bl extern meta_cat
-|  ldr RB, [LREG, #run_next]
+|  ldr RB, [DISPATCH, #run_next]
 |  cmp RB, #0
 |  beq ->vm_resume
 |  cmp BUDGET, #0
@@ -63,7 +63,7 @@
 |  cmp RB, #tag_closure
 |  bne other
 |  add CARG1, CARG1, #closure_proto
-|  ldr CARG3, [LREG, #run_ram]
+|  ldr CARG3, [DISPATCH, #run_ram]
 |  ubfx CARG1, CARG1, #2, #19
 |  ldr CARG1, [CARG3, CARG1, lsl #2]
 |1:
@@ -74,7 +74,7 @@
 |  ldr RB, [CARG3, #code_capacity]
 |  tst CARG1, #vararg
 |  addne CARG2, CARG2, CARG4, lsl #3
-|  ldr CARG1, [LREG, #run_stackEnd]
+|  ldr CARG1, [DISPATCH, #run_stackEnd]
 |  add RB, CARG2, RB, lsl #3
 |  cmp RB, CARG1
 |  bhi grow
@@ -100,7 +100,7 @@
 |1:
 |// Reserve both stacks before overwriting either slot. The runtime
 |// owns growth, callable objects, builtins and the fault continuations.
-|  ldr RB, [LREG, #run_threadRecord]
+|  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG2, [RB, #thread_protected]
 |  ldr RB, [RB, #thread_reserved]
 |  ubfx CARG2, CARG2, #0, #depth_msb
@@ -118,7 +118,7 @@
 |  str CARG4, [sp]
 |  mov CARG4, RA
 |  mov RA, CARG3
-|  ldr CARG1, [LREG, #run_thread]
+|  ldr CARG1, [DISPATCH, #run_thread]
 |  mov CARG2, RC
 |  mov CARG3, INS
 |  cmp CARG4, #1
@@ -126,23 +126,23 @@
 |  subne BUDGET, BUDGET, #cost_ff_XPCall
 |  bl extern protect_call
 |  mov CARG3, RA
-|  mov RA, CRET1
+|  lsl RA, CRET1, #3
 |  ldr CARG4, [sp]
 |  b ->link_frame
 |
 |// vm_arm.dasc vmeta_call. Keep the caller's BASE until lj_meta_call
 |// has inserted the receiver(s). BLua32 may relocate the argument window.
 |->vmeta_call:
-|  mov CARG1, LREG
+|  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, INS
 |  save_vm
 |  bl extern meta_call
 |  cmp CRET1, #0
 |  beq ->vm_resume
 |  ldr INS, [PC, #-4]
-|  ldr BASE, [LREG, #run_base]
+|  ldr BASE, [DISPATCH, #run_base]
 |  bfi INS, CRET1, #24, #31
-|  add RC, BASE, RA, lsl #3
+|  add RC, BASE, RA
 |  ldrd CARG12, [RC]
 |  b ->check_call
 |
@@ -151,7 +151,7 @@
 |// receiver), not a pointer into the movable argument window.
 |->vm_growstack_l:
 |  sub CARG2, RB, BASE
-|   mov CARG1, LREG
+|   sub CARG1, DISPATCH, #dispatch_offset
 |  str INS, [sp]
 |   mov RA, CARG3
 |   mov RC, CARG4
@@ -160,7 +160,7 @@
 |  mov CARG4, BASE
 |  save_vm
 |  bl extern state_growstack
-|  ldr BASE, [LREG, #run_base]
+|  ldr BASE, [DISPATCH, #run_base]
 |   ldr INS, [sp]
 |// If the atomic phase is due, enter the callee at the published
 |// boundary. Otherwise retry the Lua call (not the ITERN shuffle).
@@ -168,8 +168,8 @@
 |  beq ->done
 |  mov CARG3, RA
 |  mov CARG4, RC
-|  decode_RA RA, INS
-|  add RC, BASE, RA, lsl #3
+|  decode_RA8 RA, INS
+|  add RC, BASE, RA
 |  add CARG2, RC, #8
 |  b ->call_entry
 |
@@ -178,10 +178,10 @@
 |// CARG4 = distance across supplied arguments including their link.
 |// Admit before writing either link or relocating varargs.
 |=>BC_CALL:
-|  ldr CARG1, [LREG, #run_capacity]
-|  cmp RA, CARG1
+|  ldr CARG1, [DISPATCH, #run_capacity]
+|  cmp RA, CARG1, lsl #3
 |  bhs ->done
-|  add RC, BASE, RA, lsl #3
+|  add RC, BASE, RA
 |  ldrd CARG1, [RC]
 |->check_call:
 |  lua_target ->non_lua, ->done
@@ -189,9 +189,9 @@
 |  check_open RC, 0, ->done
 |  lsrs CARG4, INS, #24
 |  bne >2
-|  ldr RB, [LREG, #run_threadRecord]
+|  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
-|  subs CARG4, CARG4, RA
+|  subs CARG4, CARG4, RA, lsr #3
 |  movle CARG4, #1
 |2:
 |->call_entry:
@@ -203,11 +203,11 @@
 |  subeq BUDGET, BUDGET, #cost_ITERN
 |  subne BUDGET, BUDGET, #cost_CALL
 |->link_frame:
-|// The link in the real slot holds the caller's return index.
+|// The link stores A in bits 10..17. RA already holds A << 3.
 |  ldr RB, [PROTO, #code_words]
 |  ldr CARG1, [RC, #4]
 |  sub CARG2, PC, RB
-|  orr CARG1, CARG1, RA, lsl #10
+|  orr CARG1, CARG1, RA, lsl #7
 |  orr CARG1, CARG1, CARG2, lsl #16
 |  str CARG1, [RC, #4]
 |  ldr RA, [CARG3, #code_params]
@@ -274,18 +274,18 @@
 |  beq >4
 |  subs RB, RC, #1
 |  movlo RB, CARG1
-|  add RB, RB, RA
-|  ldr CARG2, [LREG, #run_capacity]
+|  add RB, RB, RA, lsr #3
+|  ldr CARG2, [DISPATCH, #run_capacity]
 |  cmp RB, CARG2
-|  cmphi RB, RA
+|  cmphi RB, RA, lsr #3
 |  bhi >7
 |6:
 |  cmp RC, #0
 |  bne >1
-|  ldr CARG2, [LREG, #run_threadRecord]
+|  ldr CARG2, [DISPATCH, #run_threadRecord]
 |  str RB, [CARG2, #thread_multres]
 |1:
-|  add RA, BASE, RA, lsl #3
+|  add RA, BASE, RA
 |  add RB, BASE, RB, lsl #3
 |2:
 |  cmp RA, RB
@@ -298,23 +298,22 @@
 |  b <2
 |4:
 |  mov CARG2, #tag_int
-|  lsl RA, RA, #3
 |  strd CARG1, [BASE, RA]
 |5:
 |  ins_next cost_VARARG
 |7:
 |// vm_arm.dasc BC_VARG, label 7. Both BASE and vtop can move.
-|// RA and RC keep the endpoints in slots, TMPD the source delta.
+|// RA and RC keep byte and slot offsets, TMPD the source delta.
 |  sub CARG3, CARG3, BASE
 |  str CARG3, [sp]
 |  mov RC, RB
-|  mov CARG1, LREG
+|  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, RB
 |  mov CARG3, INS
 |  mov CARG4, BASE
 |  save_vm
 |  bl extern state_growstack
-|  ldr BASE, [LREG, #run_base]
+|  ldr BASE, [DISPATCH, #run_base]
 |  ldr INS, [PC, #-4]
 |  cmp CRET1, #0
 |  beq ->done
@@ -351,7 +350,7 @@
 |  cmp CARG2, #tag_rom
 |  beq >1
 |  add CARG1, CARG1, #closure_proto
-|  ldr CARG3, [LREG, #run_ram]
+|  ldr CARG3, [DISPATCH, #run_ram]
 |  ubfx CARG1, CARG1, #2, #19
 |  ldr CARG1, [CARG3, CARG1, lsl #2]
 |1:
@@ -376,15 +375,14 @@
 |  cmp RB, #2
 |  cmpeq RB, INS, lsr #16
 |  bne ->results
-|  ldr CARG1, [LREG, #run_capacity]
-|  cmp RA, CARG1
+|  ldr CARG1, [DISPATCH, #run_capacity]
+|  cmp RA, CARG1, lsl #3
 |  bhs ->done
 |  ldr CARG1, [CARG3, #code_capacity]
 |  cmp CARG4, CARG1
 |  bhs ->results
 |  add CARG4, RC, CARG4, lsl #3
 |  mov RB, CARG2
-|  lsl RA, RA, #3
 |  ldrd CARG1, [BASE, RA]
 |  strd CARG1, [CARG4], #8
 |  b ->fixed_results_end
@@ -399,17 +397,17 @@
 |  lsrs CARG1, INS, #16
 |  subne CARG1, CARG1, #1
 |  bne >1
-|  ldr CARG2, [LREG, #run_threadRecord]
+|  ldr CARG2, [DISPATCH, #run_threadRecord]
 |  ldr CARG1, [CARG2, #thread_multres]
-|  subs CARG1, CARG1, RA
+|  subs CARG1, CARG1, RA, lsr #3
 |  movlt CARG1, #0
 |1:
 |  subs RB, RB, #1
 |  movlo RB, CARG1
 |  cmp CARG1, RB
 |  movhi CARG1, RB
-|  ldr CARG2, [LREG, #run_capacity]
-|  add RA, RA, CARG1
+|  ldr CARG2, [DISPATCH, #run_capacity]
+|  add RA, CARG1, RA, lsr #3
 |  cmp RA, CARG2
 |  bhi ->done
 |  ldr CARG2, [CARG3, #code_capacity]
@@ -419,7 +417,7 @@
 |  cmphi RA, CARG4               // Empty open result: no write.
 |.endif
 |  blhi ->vm_growstack_ret
-|  str CARG2, [LREG, #run_capacity]
+|  str CARG2, [DISPATCH, #run_capacity]
 |.endmacro
 |
 |.code_sub
@@ -434,15 +432,15 @@
 |  mov CARG4, RC
 |  sub RC, BASE, RC
 |  mov BASE, lr
-|  mov CARG1, LREG
+|  sub CARG1, DISPATCH, #dispatch_offset
 |  mov CARG2, RA
 |  ldr CARG3, [PC, #-4]
 |  bl extern state_growstack
 |  mov CARG2, CRET1
 |  mov RB, BASE
-|  ldr BASE, [LREG, #run_base]
+|  ldr BASE, [DISPATCH, #run_base]
 |  mov CARG3, PROTO
-|  ldr PROTO, [LREG, #run_code]
+|  ldr PROTO, [DISPATCH, #run_code]
 |  ldr INS, [PC, #-4]
 |  cmp CARG2, #0
 |  beq ->done
@@ -459,10 +457,10 @@
 |  ubfx RB, CARG4, #8, #9
 |  cmp RB, #frame_cont
 |  bne ->co_return
-|  ldr CARG1, [LREG, #run_threadRecord]
+|  ldr CARG1, [DISPATCH, #run_threadRecord]
 |  ldr RB, [RC, #-caller_base]
 |  ldr CARG2, [CARG1, #thread_stack]
-|  ldr CARG1, [LREG, #run_ram]
+|  ldr CARG1, [DISPATCH, #run_ram]
 |  ubfx CARG2, CARG2, #2, #19
 |  add CARG2, CARG1, CARG2, lsl #2
 |  add RB, CARG2, RB, lsl #3
@@ -483,9 +481,9 @@
 |  beq >2                            // cont_nop: ignore all results.
 |  lsrs CARG1, INS, #16
 |  bne >1
-|  ldr CARG1, [LREG, #run_threadRecord]
+|  ldr CARG1, [DISPATCH, #run_threadRecord]
 |  ldr CARG1, [CARG1, #thread_multres]
-|  cmp CARG1, RA
+|  cmp CARG1, RA, lsr #3
 |  movls CARG1, #1
 |  movhi CARG1, #2
 |1:
@@ -493,10 +491,9 @@
 |  moveq CARG1, #0                   // No results: supply nil.
 |  moveq CARG2, #0
 |  beq >2
-|  ldr CARG1, [LREG, #run_capacity]
-|  cmp RA, CARG1
+|  ldr CARG1, [DISPATCH, #run_capacity]
+|  cmp RA, CARG1, lsl #3
 |  bhs ->done
-|  lsl RA, RA, #3
 |  ldrd CARG12, [BASE, RA]
 |2:
 |  ldrb INS, [BASE, #-4]
@@ -504,7 +501,7 @@
 |  ldrb INS, [RC, #4]
 |  str INS, [RC, #4]
 |  ldr INS, [RC, #-entry_multres]
-|  ldr RA, [LREG, #run_threadRecord]
+|  ldr RA, [DISPATCH, #run_threadRecord]
 |  str INS, [RA, #thread_multres]
 |  ldr BASE, [sp]
 |  ldr RA, [RC, #-receiver_word]
@@ -545,11 +542,11 @@
 |  add RA, RA, #1
 |  bfi INS, RA, #16, #23          // C = remaining count, including result.
 |  lsr RC, RC, #3
-|  str RC, [LREG, #run_capacity]
+|  str RC, [DISPATCH, #run_capacity]
 |  sub PC, PC, #4
-|  str PC, [LREG, #run_runSource]
-|  str PROTO, [LREG, #run_sourceCode]
-|  str RB, [LREG, #run_runStart]
+|  str PC, [DISPATCH, #run_runSource]
+|  str PROTO, [DISPATCH, #run_sourceCode]
+|  str RB, [DISPATCH, #run_runStart]
 |  mov PC, RB
 |  mov PROTO, CARG3
 |  sub BUDGET, BUDGET, #cost_RET
@@ -563,7 +560,7 @@
 |  str CARG2, [sp]
 |  ubfx RB, CARG4, #10, #7
 |  add CARG4, RC, RB, lsl #3
-|  ldr CARG1, [LREG, #run_threadRecord]
+|  ldr CARG1, [DISPATCH, #run_threadRecord]
 |  ldr RB, [CARG4, #-continuation]
 |  ldr CARG2, [CARG1, #thread_protected]
 |  ubfx CARG2, CARG2, #0, #depth_msb
@@ -574,7 +571,7 @@
 |  mov CARG1, #handler_words
 |  ubfx CARG2, CARG2, #2, #19
 |  mla RB, CARG1, RB, CARG2
-|  ldr CARG1, [LREG, #run_ram]
+|  ldr CARG1, [DISPATCH, #run_ram]
 |  add CARG2, CARG1, RB, lsl #2
 |  ldr CARG1, [CARG2, #handler_flags]
 |  tst CARG1, #handler_parent
@@ -601,7 +598,7 @@
 |  ldrb CARG2, [RB, #4]
 |  str CARG2, [RB, #4]
 |  ldr RB, [RB, #-continuation]
-|  ldr CARG2, [LREG, #run_threadRecord]
+|  ldr CARG2, [DISPATCH, #run_threadRecord]
 |  str RB, [CARG2, #thread_protected]
 |  add CARG4, RC, CARG4, lsl #3
 |  mov CARG2, #0
@@ -610,7 +607,7 @@
 |  str CARG2, [CARG4, #-4]
 |  b ->place_results
 |->discard_protected:
-|  ldr CARG1, [LREG, #run_threadRecord]
+|  ldr CARG1, [DISPATCH, #run_threadRecord]
 |  ldr CARG2, [CARG4, #-continuation]
 |  str CARG2, [CARG1, #thread_protected]
 |  ldr RB, [sp]
@@ -628,13 +625,13 @@
 |  ldr RB, [sp]
 |  ldrb CARG2, [RB, #-2]
 |  cmp CARG2, #0
-|  ldreq CARG2, [LREG, #run_threadRecord]
+|  ldreq CARG2, [DISPATCH, #run_threadRecord]
 |  streq RA, [CARG2, #thread_multres]
 |  add RA, RC, RA, lsl #3
 |  cmp CARG4, RA
 |  beq ->results_end
-|  ubfx INS, INS, #8, #7
-|  add INS, BASE, INS, lsl #3
+|  decode_RA8 INS, INS
+|  add INS, BASE, INS
 |  add CARG1, INS, CARG1, lsl #3
 |  mov RB, CARG1
 |2:
@@ -661,7 +658,7 @@
 |  add CARG4, CARG4, #8
 |->fixed_results_end:
 |  ldr CARG1, [CARG3, #code_capacity]
-|  str CARG1, [LREG, #run_capacity]
+|  str CARG1, [DISPATCH, #run_capacity]
 |->results_end:
 |  cmp CARG4, BASE
 |  bhs >1
@@ -675,6 +672,6 @@
 |
 |// CARG1 = destination PC, CARG3 = prototype, CARG4 = frame capacity.
 |->transfer:
-|  str CARG4, [LREG, #run_capacity]
+|  str CARG4, [DISPATCH, #run_capacity]
 |->transfer_admitted:
 |  branch_next 0, 1

@@ -1,7 +1,4 @@
 #include "machine/cpu/cpu.h"
-#ifdef BMSX_ARM32_DISPATCH
-#include "machine/cpu/interpreter/scalar_window.h"
-#endif
 #include "machine/cpu/frames/frame_placement.h"
 #include "machine/cpu/frames/upvalue.h"
 #include "machine/cpu/builtins/string_library.h"

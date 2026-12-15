@@ -134,7 +134,16 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCy
 }
 
 #ifdef BMSX_ARM32_DISPATCH
-// LREG points to the live ARM C frame. A collecting call saves the
+extern "C" const u16 bmsx_bc_ofs[];
+
+// lj_dispatch.c: lj_dispatch_init. Build absolute entries once from the
+// host assembler's halfword offsets; no per-handler ELF relocations.
+ArmState::ArmState() {
+	const auto base = reinterpret_cast<uintptr_t>(&bmsx_vm_arm);
+	for (size_t i = 0; i < std::size(dispatch); ++i) dispatch[i] = base + bmsx_bc_ofs[i];
+}
+
+// DISPATCH addresses the live ARM window. A collecting call saves the
 // issuing instruction there. Publish it once, even when recovery takes
 // several GC steps; the frame is now authoritative, including after a
 // stack move. The same saved PC is the fault site on exception unwind.
@@ -154,7 +163,7 @@ void CPU::fixArmStack() {
 	window.next = nullptr;
 }
 
-void CPU::ScalarWindow::bindThread(Thread& active) {
+void ScalarWindow::bindThread(Thread& active) {
 	thread = &active;
 	threadAddress = active.address;
 	threadRecord = active.nativeRecord;
@@ -163,7 +172,7 @@ void CPU::ScalarWindow::bindThread(Thread& active) {
 
 // A stack resize moves BASE and maxstack together, and invalidates
 // the previous rewind admission even if the executing frame is unchanged.
-void CPU::ScalarWindow::rebindStack(Thread& active) {
+void ScalarWindow::rebindStack(Thread& active) {
 	regs = active.currentFrame->registers;
 	stackEnd = active.stack.slots() + active.stackCapacity;
 	active.recordWindowWrites(cpu->m_memory.ramWriteWatches());
@@ -171,7 +180,7 @@ void CPU::ScalarWindow::rebindStack(Thread& active) {
 
 // A detached method or resumed guest has an installed frame. Reload
 // BASE, KBASE and PC without starting another interpreter invocation.
-void CPU::ScalarWindow::resumeFrame(Thread& active) {
+void ScalarWindow::resumeFrame(Thread& active) {
 	active.recordWindowWrites(cpu->m_memory.ramWriteWatches());
 	bindThread(active);
 	auto& frame = *active.currentFrame;
@@ -192,7 +201,7 @@ void CPU::ScalarWindow::resumeFrame(Thread& active) {
 // The guest resumer link replaces the live C frame of lj_vm_resume.
 // A new thread can collect while reserving its first frame, so link the
 // stacks first and return the source BASE only after both are stable.
-const Value* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, ThreadStatus leaving, u32 produced) {
+const Value* ScalarWindow::switchThread(ScalarWindow& window, u32 address, ThreadStatus leaving, u32 produced) {
 	CPU& cpu = *window.cpu;
 	address = cpu.m_heap.threadRecordAddress(address);
 	if (!address) return nullptr;
@@ -247,7 +256,7 @@ const Value* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, 
 
 // lj_meta_call. CALL and ITERN have already put the arguments in
 // place. Re-enter check_call with the effective B, leaving guest code alone.
-u32 CPU::ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
+u32 ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
 	CPU& cpu = *window.cpu;
 	window.remaining -= BC_CYCLES[instructionOp(word)];
 	cpu.fixArmStack();
@@ -267,7 +276,7 @@ u32 CPU::ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
 // lj_state_growstack. BASE still names the issuing frame. The fault
 // site needs the debit here; ARM charges its live budget on completion.
 // Return the admitted extent, or zero to finish at an atomic boundary.
-u32 CPU::ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver) {
+u32 ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver) {
 	const u8 op = instructionOp(word);
 	window.remaining -= BC_CYCLES[op];
 	window.cpu->fixArmStack();
@@ -437,7 +446,12 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 		hookBinding = m_executionHookBinding;
 	}
 	CallFrame* frame = nullptr;
-	ScalarWindow window{};
+	ScalarWindow local{};
+#ifdef BMSX_ARM32_DISPATCH
+	ScalarWindow& window = Instrumented ? local : m_arm.window;
+#else
+	ScalarWindow& window = local;
+#endif
 	auto& image = window.image;
 	auto& code = window.code;
 	auto& regs = window.regs;
@@ -712,7 +726,7 @@ dispatch_word: __attribute__((unused));
 				// The ARM row owns fetch and dispatch. Only a grant stop or
 				// an unissued runtime operation reaches C++ from here.
 				m_armWindow = &window;
-				word = window.dispatch(budget, ip, bmsx_vm_dispatch);
+				word = bmsx_vm_arm(m_arm.dispatch, budget, ip);
 				m_armWindow = nullptr;
 				if (!window.next) {
 					// A runtime call consumed the saved PC: collection,

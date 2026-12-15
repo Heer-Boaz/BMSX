@@ -1,4 +1,4 @@
-#include "machine/cpu/interpreter/scalar_window.h"
+#include "machine/cpu/cpu.h"
 
 #include "machine/cpu/values/value_length.h"
 #include "spec/blua32/machine_strings.h"

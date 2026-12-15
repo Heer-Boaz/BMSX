@@ -71,17 +71,17 @@ int main(int argc, char **argv)
 		else fprintf(fp, "\t.inst 0x%08x\n", code[i]);
 	}
 	fputs(".fnend\n.size bmsx_vm_arm, .-bmsx_vm_arm\n"
-	      ".section .data.rel.ro.local,\"aw\",%progbits\n.balign 4\n"
-	      ".global bmsx_vm_dispatch\n.hidden bmsx_vm_dispatch\n"
-	      ".type bmsx_vm_dispatch, %object\nbmsx_vm_dispatch:\n", fp);
+	      ".section .rodata,\"a\",%progbits\n.balign 4\n"
+	      ".global bmsx_bc_ofs\n.hidden bmsx_bc_ofs\n"
+	      ".type bmsx_bc_ofs, %object\nbmsx_bc_ofs:\n", fp);
 	for (int i = 0; i < DISPATCH_COUNT; i++) {
 		int ofs = dasm_getpclabel(Dst, i);
 		/* Builtins without an assembly body go directly to their
 		   runtime entry, not back through bytecode dispatch. */
 		if (ofs == -2) ofs = (uint8_t *)glob[i >= FF_BASE ? GLOB_fff_runtime : GLOB_done] - (uint8_t *)code;
-		fprintf(fp, "\t.word bmsx_vm_arm+%d\n", ofs);
+		fprintf(fp, "\t.short %d\n", ofs);
 	}
-	fputs(".size bmsx_vm_dispatch, .-bmsx_vm_dispatch\n.section .note.GNU-stack,\"\",%progbits\n", fp);
+	fputs(".size bmsx_bc_ofs, .-bmsx_bc_ofs\n.section .note.GNU-stack,\"\",%progbits\n", fp);
 	dasm_free(Dst);
 	free(calls);
 	free(code);

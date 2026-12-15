@@ -22,8 +22,8 @@
 |  blo >1
 |  cmp CARG1, #cart_base
 |  bhs >2
-|  ldr CARG2, [LREG, #run_ramEnd]
-|  ldr RB, [LREG, #run_ram]
+|  ldr CARG2, [DISPATCH, #run_ramEnd]
+|  ldr RB, [DISPATCH, #run_ram]
 |  sub CARG2, CARG2, #width
 |  cmp CARG1, CARG2
 |  bhi ->done
@@ -32,10 +32,10 @@
 |1:
 |  cmp CARG1, #bios_size
 |  bhs ->done
-|  ldr CARG3, [LREG, #run_bios]
+|  ldr CARG3, [DISPATCH, #run_bios]
 |  b >3
 |2:
-|  ldr CARG3, [LREG, #run_cart]
+|  ldr CARG3, [DISPATCH, #run_cart]
 |  sub CARG1, CARG1, #cart_base
 |3:
 |  ldr CARG2, [CARG3, #span_length]
@@ -63,7 +63,6 @@
 |.endif
 |  ins_next1 cost_..name
 |  mov CARG2, #tag
-|  lsl RA, RA, #3
 |  ins_next2
 |  strd CARG1, [BASE, RA]
 |  ins_next3
@@ -72,7 +71,7 @@
 |.macro store, name, width, fp
 |=>BC_..name:
 |  address width
-|  ldr CARG2, [LREG, #run_ramEnd]
+|  ldr CARG2, [DISPATCH, #run_ramEnd]
 |  cmp CARG1, #ram_base
 |  blo ->done
 |  sub CARG2, CARG2, #width
@@ -81,7 +80,7 @@
 |  sub CARG1, CARG1, #ram_base
 |// A nonzero watch group means code or a clean rewind page.
 |// The C++ store must see the first write, never a partial one.
-|  ldr RB, [LREG, #run_watches]
+|  ldr RB, [DISPATCH, #run_watches]
 |  lsr CARG2, CARG1, #page_shift
 |  ldr CARG3, [RB, CARG2, lsl #2]
 |.if width == 8
@@ -91,12 +90,11 @@
 |.endif
 |  cmp CARG3, #0
 |  bne ->done
-|  ldr CARG2, [LREG, #run_capacity]
-|  cmp RA, CARG2
+|  ldr CARG2, [DISPATCH, #run_capacity]
+|  cmp RA, CARG2, lsl #3
 |  bhs ->done
-|  lsl RA, RA, #3
 |  ldrd CARG3, [BASE, RA]
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |.if fp
 |  cmp CARG4, #tag_float
 |  beq >1

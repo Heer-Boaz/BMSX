@@ -38,11 +38,11 @@
 |// Fixed register assignments for the interpreter.
 |
 |// The following must be C callee-save.
-|.define BUDGET, r4  // Guest cycles until the next boundary.
+|.define MASKR8,	r4	// 255*8 constant for fast bytecode decoding.
 |.define PROTO, r5   // PreparedCode owns KBASE and bytecode.
 |.define PC,		r6	// Next PC.
 |.define DISPATCH,	r7	// Opcode dispatch table.
-|.define LREG, r8    // CPU::ScalarWindow.
+|.define BUDGET, r8  // Guest cycles until the next boundary.
 |
 |.define BASE,		r9	// Base of current Lua stack frame.
 |
@@ -66,20 +66,14 @@
 |
 |.include layout.dasc
 |
-|// BLua32 keeps register indices unscaled for CALL and frame links.
-|// DynASM encodes the width - 1 in UBFX.
-|.macro decode_RA, dst, ins; ubfx dst, ins, #8, #7; .endmacro
+|// vm_arm.dasc:115. Operands address eight-byte slots directly.
+|.macro decode_RA8, dst, ins; and dst, MASKR8, ins, lsr #5; .endmacro
+|.macro decode_RB8, dst, ins; and dst, MASKR8, ins, lsr #21; .endmacro
+|.macro decode_RC8, dst, ins; and dst, MASKR8, ins, lsr #13; .endmacro
 |.macro decode_RD, dst, ins; lsr dst, ins, #16; .endmacro
 |.macro decode_OP, dst, ins; and dst, ins, #255; .endmacro
-|
-|.macro decode_RB8, dst, ins
-|  lsr dst, ins, #24
-|  lsl dst, dst, #3
-|.endmacro
-|.macro decode_RC8, dst, ins
-|  ubfx dst, ins, #16, #7
-|  lsl dst, dst, #3
-|.endmacro
+|// Slot numbers in guest records and C arguments. UBFX takes width-1.
+|.macro decode_RA, dst, ins; ubfx dst, ins, #8, #7; .endmacro
 |.macro checktab, reg, target; cmp reg, #tag_table; bne target; .endmacro
 |
 |.macro ins_next1, cost
@@ -91,7 +85,7 @@
 |.endmacro
 |.macro ins_decode
 |  ldr OP, [DISPATCH, OP, lsl #2]
-|   decode_RA RA, INS
+|   decode_RA8 RA, INS
 |   decode_RD RC, INS
 |  bx OP
 |.endmacro
@@ -114,16 +108,16 @@
 |// Save BASE and PC before a collecting extern, as in BC_TNEW.
 |// The allocator sees the saved frame through CPU::m_armWindow.
 |.macro save_vm
-|  str BASE, [LREG, #run_base]
-|  str PROTO, [LREG, #run_code]
-|  str PC, [LREG, #run_next]
-|  str BUDGET, [LREG, #run_remaining]
+|  str BASE, [DISPATCH, #run_base]
+|  str PROTO, [DISPATCH, #run_code]
+|  str PC, [DISPATCH, #run_next]
+|  str BUDGET, [DISPATCH, #run_remaining]
 |.endmacro
 |
 |// A GC step publishes the instruction and consumes SAVE_PC. Store
 |// the result through the reloaded BASE before returning to admission.
 |.macro resume_vm
-|  ldr RB, [LREG, #run_next]
+|  ldr RB, [DISPATCH, #run_next]
 |  cmp RB, #0
 |  beq ->vm_resume
 |  ins_next 0
@@ -131,15 +125,15 @@
 |
 |.macro rom_bank, address, dest
 |  cmp address, #cart_base
-|  addlo dest, LREG, #run_systemBank
-|  addhs dest, LREG, #run_cartBank
+|  sublo dest, DISPATCH, #(0 - run_systemBank)
+|  subhs dest, DISPATCH, #(0 - run_cartBank)
 |.endmacro
 |
 |// Private read of a published string or static table record.
 |.macro rom_record, address, dest
 |  cmp address, #cart_base
-|  ldrlo dest, [LREG, #run_bios]
-|  ldrhs dest, [LREG, #run_cart]
+|  ldrlo dest, [DISPATCH, #run_bios]
+|  ldrhs dest, [DISPATCH, #run_cart]
 |  subhs address, address, #cart_base
 |  ldr dest, [dest, #span_data]
 |  add dest, dest, address
@@ -152,7 +146,7 @@
 |  cmp address, #cart_base
 |  bhs >7
 |  ubfx address, address, #2, #19
-|  ldr dest, [LREG, #run_ram]
+|  ldr dest, [DISPATCH, #run_ram]
 |  add dest, dest, address, lsl #2
 |  b >8
 |7:
@@ -181,8 +175,8 @@
 |
 |// Record-port stores to watched pages need bus invalidation.
 |.macro unwatched, record, mark, tmp, slow
-|  ldr tmp, [LREG, #run_watches]
-|  ldr mark, [LREG, #run_ram]
+|  ldr tmp, [DISPATCH, #run_watches]
+|  ldr mark, [DISPATCH, #run_ram]
 |  sub mark, record, mark
 |  lsr mark, mark, #page_shift
 |  ldr mark, [tmp, mark, lsl #2]
@@ -195,14 +189,14 @@
 |// path. Keep the original guest reference, not the host pointer.
 |.macro barrierback, tab, mark, tmp, owner, slow
 |  unwatched tab, mark, tmp, slow
-|  ldr mark, [LREG, #run_gcControl]
+|  ldr mark, [DISPATCH, #run_gcControl]
 |  add mark, mark, #gc_changed
 |  lsr mark, mark, #page_shift
 |  ldr mark, [tmp, mark, lsl #2]
 |  cmp mark, #0
 |  bne slow
-|  ldr tmp, [LREG, #run_gcControl]
-|  ldr mark, [LREG, #run_ram]
+|  ldr tmp, [DISPATCH, #run_gcControl]
+|  ldr mark, [DISPATCH, #run_ram]
 |  add tmp, mark, tmp
 |.if "owner" == "field"
 |// During remark a strong table marks the new edge instead.
@@ -223,12 +217,12 @@
 |// rawset's receiver is the first argument, not the function.
 |  uxtb mark, INS
 |  cmp mark, #op_call
-|  ubfx mark, INS, #8, #7
-|  addeq mark, mark, #1
+|  decode_RA8 mark, INS
+|  addeq mark, mark, #8
 |.else
-|  ubfx mark, INS, #8, #7
+|  decode_RA8 mark, INS
 |.endif
-|  ldr mark, [BASE, mark, lsl #3]
+|  ldr mark, [BASE, mark]
 |.endif
 |  str mark, [tmp, #gc_changed]
 |.endmacro
@@ -236,7 +230,7 @@
 |// BC_UCLO and CALL both need the highest open stack slot.
 |// Only a scope exit can also run Lua 5.5 closing methods.
 |.macro check_open, slot, closing, slow
-|  ldr RB, [LREG, #run_threadRecord]
+|  ldr RB, [DISPATCH, #run_threadRecord]
 |.if closing
 |  ldr CARG1, [RB, #thread_protected]
 |  ubfx CARG1, CARG1, #0, #depth_msb
@@ -246,12 +240,12 @@
 |  ldr RB, [RB, #thread_open]
 |  cmp RB, #0
 |  beq >9
-|  ldr CARG1, [LREG, #run_ram]
+|  ldr CARG1, [DISPATCH, #run_ram]
 |.if closing
 |  mov CARG3, RB
 |  sub CARG4, slot, CARG1
-|  ldr CARG2, [LREG, #run_threadAddress]
-|  ldr CARG1, [LREG, #run_heap]
+|  ldr CARG2, [DISPATCH, #run_threadAddress]
+|  ldr CARG1, [DISPATCH, #run_heap]
 |  bl extern func_closeuv
 |.else
 |  add RB, RB, #cell_ref
@@ -270,7 +264,7 @@
 |  ldr meta, [table, #tab_meta]
 |  cmp meta, #0
 |  beq >8
-|  ldr RB, [LREG, #run_ram]
+|  ldr RB, [DISPATCH, #run_ram]
 |  ubfx meta, meta, #2, #19
 |  add meta, RB, meta, lsl #2
 |  ldrb meta, [meta, #tab_nomm]
@@ -282,11 +276,11 @@
 |// Memory::recordPrivateValueWrite for non-stack slots at CARG1.
 |// Consume the history bit without touching code watches.
 |.macro private_write
-|  ldr CARG2, [LREG, #run_history]
+|  ldr CARG2, [DISPATCH, #run_history]
 |  cmp CARG2, #0
 |  beq >9
-|  ldr RB, [LREG, #run_ram]
-|  ldr CARG2, [LREG, #run_watches]
+|  ldr RB, [DISPATCH, #run_ram]
+|  ldr CARG2, [DISPATCH, #run_watches]
 |  sub CARG1, CARG1, RB
 |  lsr CARG1, CARG1, #page_shift
 |  ldr RB, [CARG2, CARG1, lsl #2]
@@ -298,22 +292,22 @@
 static void build_backend(dasm_State **Dst)
 {
 |.code_op
-|// AAPCS: window, budget, next PC, dispatch. Preserve alignment across
+|// AAPCS: dispatch, budget, next PC. Preserve alignment across
 |// calls to the runtime. TMPD and two slots for RET survive guest stack moves.
 |  push {r1,r2,r3,r4,r5,r6,r7,r8,r9,r10,r11, lr}
-|  mov LREG, CARG1
+|  mov DISPATCH, CARG1
 |  mov BUDGET, CARG2
 |  mov PC, CARG3
-|  mov DISPATCH, CARG4
-|  ldr BASE, [LREG, #run_base]
-|  ldr PROTO, [LREG, #run_code]
+|  movw MASKR8, #(255*8)
+|  ldr BASE, [DISPATCH, #run_base]
+|  ldr PROTO, [DISPATCH, #run_code]
 |->vm_fetch:
 |  ldrb OP, [PC]
 |   ldr INS, [PC], #4
 |  cmp OP, #refresh
 |  beq ->done
 |  mov CARG1, #0                   // The first word now owns the PC.
-|  str CARG1, [LREG, #run_runStart]
+|  str CARG1, [DISPATCH, #run_runStart]
 |  ins_decode
 |
 |.include scalar.dasc
@@ -332,14 +326,14 @@ static void build_backend(dasm_State **Dst)
 |// A consumed SAVE_PC either installed the next Lua frame or needs
 |// runtime admission. An ordinary grant enters vm_fetch directly.
 |->vm_resume:
-|  ldr PROTO, [LREG, #run_code]
-|  ldr BUDGET, [LREG, #run_remaining]
+|  ldr PROTO, [DISPATCH, #run_code]
+|  ldr BUDGET, [DISPATCH, #run_remaining]
 |  cmp BUDGET, #0
 |  ble ->vm_leave
-|  ldr PC, [LREG, #run_runStart]
+|  ldr PC, [DISPATCH, #run_runStart]
 |  cmp PC, #0
 |  beq ->vm_leave
-|  ldr BASE, [LREG, #run_base]
+|  ldr BASE, [DISPATCH, #run_base]
 |  b ->vm_fetch
 |
 |->done:

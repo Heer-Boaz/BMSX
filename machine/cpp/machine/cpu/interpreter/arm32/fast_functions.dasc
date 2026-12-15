@@ -26,8 +26,8 @@
 |.include fast_tables.dasc
 |
 |=>FF_CoroutineRunning:
-|  ldr CARG1, [LREG, #run_threadAddress]
-|  ldr RB, [LREG, #run_rootThread]
+|  ldr CARG1, [DISPATCH, #run_threadAddress]
+|  ldr RB, [DISPATCH, #run_rootThread]
 |  mov CARG2, #tag_thread
 |  mov CARG3, #0
 |  cmp CARG1, RB
@@ -42,14 +42,14 @@
 |  ubfx CARG3, INS, #16, #7
 |  subs CARG3, CARG3, #1
 |  bhs >1
-|  ubfx CARG1, INS, #8, #7
+|  decode_RA CARG1, INS
 |  add CARG1, CARG1, CARG4
 |.if bytes
-|  ldr CARG2, [LREG, #run_capacity]
+|  ldr CARG2, [DISPATCH, #run_capacity]
 |  cmp CARG1, CARG2
 |  bhi ->fff_fallback
 |.endif
-|  ldr CARG2, [LREG, #run_threadRecord]
+|  ldr CARG2, [DISPATCH, #run_threadRecord]
 |  str CARG1, [CARG2, #thread_multres]
 |  mov CARG3, CARG4
 |1:
@@ -120,12 +120,12 @@
 |  mov CARG3, #1
 |  mov RC, #cost_ff_StringChar
 |->fff_newstr:
-|  ldr CARG1, [LREG, #run_strings]
+|  ldr CARG1, [DISPATCH, #run_strings]
 |  sub BUDGET, BUDGET, RC
 |  save_vm
 |  bl extern str_new
 |->fff_string:
-|  ldr BASE, [LREG, #run_base]
+|  ldr BASE, [DISPATCH, #run_base]
 |  ldr INS, [PC, #-4]
 |  mov CARG2, #tag_string
 |  b ->fff_resgc
@@ -216,7 +216,7 @@
 |
 |// fff_res with two results in CARG1:CARG2 and CARG3:CARG4.
 |->respair:
-|  ubfx RA, INS, #8, #7
+|  decode_RA8 RA, INS
 |  ubfx RB, INS, #16, #7
 |  cmp RB, #2
 |  beq ->store_result
@@ -224,16 +224,17 @@
 |  beq ->ff_return
 |  bhi >1
 |// An open pair can extend past the supplied arguments (running()).
-|  ldr RB, [LREG, #run_capacity]
+|  ldr RB, [DISPATCH, #run_capacity]
+|  lsr RA, RA, #3
 |  add RA, RA, #2
 |  cmp RA, RB
 |  bhi ->fff_fallback
-|  ldr RB, [LREG, #run_threadRecord]
+|  ldr RB, [DISPATCH, #run_threadRecord]
 |  str RA, [RB, #thread_multres]
-|  sub RA, RA, #2
+|  decode_RA8 RA, INS
 |  mov RB, #3
 |1:
-|  add RA, BASE, RA, lsl #3
+|  add RA, BASE, RA
 |  strd CARG1, [RA], #8
 |  strd CARG3, [RA], #8
 |  subs CARG3, RB, #3
@@ -242,7 +243,7 @@
 |  b ->fill_nil
 |
 |  ffunc Type, 1
-|  ldr RB, [LREG, #run_typeNames]
+|  ldr RB, [DISPATCH, #run_typeNames]
 |  uxtb CARG2, CARG2
 |  ldr CARG1, [RB, CARG2, lsl #2]
 |  mov CARG2, #tag_string
@@ -308,7 +309,7 @@
 |  cmp CARG2, #tag_int
 |  cmpne CARG2, #tag_float
 |  bne ->fff_fallback
-|  ldr CARG3, [LREG, #run_strings]
+|  ldr CARG3, [DISPATCH, #run_strings]
 |  sub BUDGET, BUDGET, RC
 |  save_vm
 |  bl extern strfmt_number
@@ -330,8 +331,9 @@
 |  bhi >3
 |  cmp CARG3, #1
 |  beq >4
-|  ldr RB, [LREG, #run_threadRecord]
-|  add CARG3, RA, #1
+|  ldr RB, [DISPATCH, #run_threadRecord]
+|  lsr CARG3, RA, #3
+|  add CARG3, CARG3, #1
 |  str CARG3, [RB, #thread_multres]
 |2:
 |.if gc
@@ -340,7 +342,7 @@
 |  b ->store_result
 |.endif
 |3:
-|  add RB, BASE, RA, lsl #3
+|  add RB, BASE, RA
 |  strd CARG12, [RB], #8
 |  sub CARG3, CARG3, #2
 |.if gc == 0
@@ -393,13 +395,13 @@
 |  subne BUDGET, BUDGET, #(cost_ITERN - cost_CALL)
 |  lsrs CARG4, INS, #24
 |  bne >1
-|  ldr RB, [LREG, #run_threadRecord]
+|  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
-|  subs CARG4, CARG4, RA
+|  subs CARG4, CARG4, RA, lsr #3
 |  movle CARG4, #1
 |1:
-|  ldr RB, [LREG, #run_capacity]
-|  sub RB, RB, RA
+|  ldr RB, [DISPATCH, #run_capacity]
+|  sub RB, RB, RA, lsr #3
 |  ubfx CARG3, INS, #16, #7
 |  cmp RB, CARG4
 |  add RB, RB, #1
@@ -412,20 +414,20 @@
 |// registers as temporaries, but INS still holds the effective CALL,
 |// including the inserted receiver of a __call.
 |->fff_fallback:
-|  ubfx RA, INS, #8, #7
-|  ldr CARG1, [BASE, RA, lsl #3]
+|  decode_RA8 RA, INS
+|  ldr CARG1, [BASE, RA]
 |  lsrs CARG4, INS, #24
 |  bne ->fff_runtime
-|  ldr RB, [LREG, #run_threadRecord]
+|  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
-|  subs CARG4, CARG4, RA
+|  subs CARG4, CARG4, RA, lsr #3
 |  movle CARG4, #1
 |->fff_runtime:
 |  sub BUDGET, BUDGET, #cost_CALL
 |  mov CARG3, CARG1
 |  mov CARG2, INS
 |  sub CARG4, CARG4, #1
-|  ldr CARG1, [LREG, #run_cpu]
+|  ldr CARG1, [DISPATCH, #run_cpu]
 |  save_vm
 |  bl extern call_builtin
 |  b ->vm_resume
