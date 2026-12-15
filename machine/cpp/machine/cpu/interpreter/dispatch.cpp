@@ -270,6 +270,42 @@ u32 ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
 	return count;
 }
 
+// vm_call_dispatch for a protected Lua target. The handler is still
+// in the argument window until the real link can replace it. A RAM
+// pool fault or stack overflow must unwind to this call, not its parent.
+Value* ScalarWindow::protectedEntry(ScalarWindow& window, u32 word, PreparedCode* callee, u32 nargs) {
+	auto& cpu = *window.cpu;
+	auto& thread = *window.thread;
+	const int a = instructionA(word);
+	const auto id = asBuiltinFunctionId(window.regs.get(a));
+	const bool xp = id == BuiltinFunctionId::XPCall;
+	const Value target = window.regs.get(a + 1);
+	const auto kind = xp ? ProtectedCallKind::XPCallBody : ProtectedCallKind::PCall;
+	const Value handler = xp ? window.regs.get(a + 2) : valueNil();
+	window.remaining -= BC_CYCLES[u8(Bc::CALL)] + BUILTIN_CYCLES[static_cast<size_t>(id)];
+	try {
+		window.calleeCode = callee ? callee : cpu.codeForFunction(target);
+		const int base = static_cast<int>(window.regs.slots() - thread.stack.slots()) + a + (xp ? 3 : 2);
+		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, window.calleeCode->entry);
+		if (!placement) throw LuaOutOfMemorySignal{};
+		if (placement->stackEnd() > thread.stackCapacity) {
+			cpu.fixArmStack();
+			thread.reserveFrame(placement->stackEnd(), target);
+			window.rebindStack(thread);
+			if (cpu.m_heap.finalMarkPending()) return nullptr;
+		}
+		return thread.stack.slots() + placement->stackBase;
+	} catch (const LuaExecutionError&) {
+		cpu.fixArmStack();
+		thread.pushProtectedCall(kind, false, {a, instructionC(word)}, handler);
+		throw;
+	} catch (const LuaOutOfMemorySignal&) {
+		cpu.fixArmStack();
+		thread.pushProtectedCall(kind, false, {a, instructionC(word)}, handler);
+		throw;
+	}
+}
+
 // lj_state_growstack. BASE still names the issuing frame. The fault
 // site needs the debit here; ARM charges its live budget on completion.
 // Return the admitted extent, or zero to finish at an atomic boundary.

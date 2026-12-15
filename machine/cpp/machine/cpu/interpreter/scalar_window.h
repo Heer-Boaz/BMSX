@@ -39,8 +39,8 @@ struct ScalarWindow {
 	const Value* stackEnd;
 	u32 history;
 
-	// lj_meta.c mmcall: a prepared method enters through vmeta_binop.
-	PreparedCode* methodCode;
+	// Prototype prepared before vmeta_binop or a protected frame link.
+	PreparedCode* calleeCode;
 	const u32* next;
 	int remaining;
 	u32 observedWord;
@@ -50,6 +50,7 @@ struct ScalarWindow {
 	bool mmcall(CallResultPlacement result, Value method, std::span<const Value> args);
 	static const Value* metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination);
 	static u32 metaCall(ScalarWindow& window, u32 word);
+	static Value* protectedEntry(ScalarWindow& window, u32 word, PreparedCode* callee, u32 nargs);
 	static u32 growStack(ScalarWindow& window, u32 extent, u32 word, const Value* receiver);
 	void bindThread(Thread& active);
 	void rebindStack(Thread& active);

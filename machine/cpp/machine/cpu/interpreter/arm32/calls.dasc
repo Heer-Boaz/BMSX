@@ -105,15 +105,17 @@
 |  blo ->fff_runtime
 |  mov RA, #1
 |1:
-|// Only a Lua target can install a link here. The runtime owns
-|// callable objects, builtin continuations and stack growth.
-|  ldrd CARG12, [RC, #8]
-|  lua_target ->fff_fallback, ->fff_fallback, 0
+|->vm_call_dispatch:
+|// RC is the protected function slot; RA skips the pcall prefix.
+|// Keep the handler in its original slot until stack admission.
 |  check_open RC, 0, ->fff_fallback
+|  ldrd CARG12, [RC, #8]
+|  lua_target ->fff_fallback, ->pcall_latched, 0
 |  add RC, RC, RA, lsl #3
 |  sub CARG4, CARG4, RA
 |  add CARG2, RC, #8
-|  check_frame ->fff_fallback
+|  check_frame ->pcall_grow
+|->pcall_link:
 |  mov BASE, CARG2
 |  cmp RA, #1
 |  subeq BUDGET, BUDGET, #cost_ff_PCall
@@ -134,6 +136,30 @@
 |  addne RA, RA, #16
 |  b ->link_frame
 |
+|// vm_growstack_l for vm_call_dispatch. A RAM body also needs
+|// LFUNC->pc from its latched record. Either operation can fault.
+|->pcall_latched:
+|  mov CARG3, #0
+|  sub CARG4, CARG4, RA
+|->pcall_grow:
+|  sub CARG1, DISPATCH, #dispatch_offset
+|  mov CARG2, INS
+|  mov RC, CARG4
+|  str INS, [sp]
+|  save_vm
+|  bl extern protected_entry
+|  ldr BASE, [DISPATCH, #run_base]
+|  ldr INS, [sp]
+|  cmp CRET1, #0
+|  beq ->fff_fallback
+|  ldr CARG3, [DISPATCH, #run_calleeCode]
+|  mov CARG2, CRET1
+|  mov CARG4, RC
+|  decode_RA8 RC, INS
+|  add RC, BASE, RC
+|  add RC, RC, RA, lsl #3
+|  b ->pcall_link
+|
 |// vm_arm.dasc vmeta_binop. mmcall left [cont][func][a][b] at
 |// BASE + framesize. Install the return PC, then use the same
 |// IFUNCF/IFUNCV entry as CALL. A consumed SAVE_PC is a runtime entry.
@@ -147,7 +173,7 @@
 |  cmp RB, #0
 |  beq ->vm_resume
 |  ldr RC, [DISPATCH, #run_capacity]
-|  ldr CARG3, [DISPATCH, #run_methodCode]
+|  ldr CARG3, [DISPATCH, #run_calleeCode]
 |  add RC, BASE, RC, lsl #3
 |  add RC, RC, #frame_control_bytes
 |  ldr RB, [CARG3, #code_flags]

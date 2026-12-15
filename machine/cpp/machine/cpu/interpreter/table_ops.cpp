@@ -71,18 +71,18 @@ const Value* ScalarWindow::metaGet(ScalarWindow& window, const Value& table, con
 // the frame. A published caller already belongs to the runtime.
 bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<const Value> args) {
 	if (!next || !valueTagIsLuaFunction(valueTag(method))) return false;
-	methodCode = cpu->codeForFunction(method);
+	calleeCode = cpu->codeForFunction(method);
 
 	Value* top = regs.slots() + regs.size();
-	const bool vararg = methodCode->entry.flags & BLUA32_FUNCTION_VARARG;
-	const size_t needed = FRAME_DETACHED_SLOTS + 1 + methodCode->capacity + (vararg ? args.size() + 1 : 0);
+	const bool vararg = calleeCode->entry.flags & BLUA32_FUNCTION_VARARG;
+	const size_t needed = FRAME_DETACHED_SLOTS + 1 + calleeCode->capacity + (vararg ? args.size() + 1 : 0);
 	if (needed > static_cast<size_t>(stackEnd - top)) return false;
 
 	// cont_cat can call another method without issuing CAT again.
 	// Keep RET as the predecessor if the callee cannot start yet;
 	// otherwise its first word takes over from RET.
 	if (runStart) {
-		if (remaining <= 0 || instructionOp(methodCode->words[0]) == dispatchByte(DispatchOp::Refresh)) return false;
+		if (remaining <= 0 || instructionOp(calleeCode->words[0]) == dispatchByte(DispatchOp::Refresh)) return false;
 		runStart = nullptr;
 	}
 
@@ -91,7 +91,7 @@ bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<co
 	ValueSpan frame(top, needed);
 	writeFrameControl(frame, FRAME_DETACHED_SLOTS, regs.slots() - thread->stack.slots(), result, thread->multres());
 	top[FRAME_DETACHED_SLOTS] = method;
-	const size_t count = vararg ? args.size() : std::min<size_t>(methodCode->entry.numParams, args.size());
+	const size_t count = vararg ? args.size() : std::min<size_t>(calleeCode->entry.numParams, args.size());
 	for (size_t i = 0; i < count; ++i) top[FRAME_DETACHED_SLOTS + 1 + i] = args[i];
 	return true;
 }
