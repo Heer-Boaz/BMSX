@@ -122,11 +122,11 @@ export const enum AcceptedInterruptKind {
 /** @internal Run signals are the live latches, not the serialized state format. */
 export const enum RunSignal {
 	MemoryBlocked = 1 << 0, HardHalted = 1 << 1, NonMaskableInterrupt = 1 << 2,
-	Yield = 1 << 3, ThreadSwitch = 1 << 4,
+	Yield = 1 << 3,
 	// A completion frame returned to a live caller.
-	Returned = 1 << 5,
+	Returned = 1 << 4,
 	// HALT executed: nothing runs until an interrupt is accepted.
-	WaitingInterrupt = 1 << 6,
+	WaitingInterrupt = 1 << 5,
 }
 
 /** Host-only configuration. Borrowed registers are read-only; never retain them or execute guest code. */
@@ -352,7 +352,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 		this.rootThread.status = ThreadStatus.Running;
 		this.completionThread = this.rootThread.address;
-		this.runSignals &= ~RunSignal.ThreadSwitch;
 	}
 
 	public reset(): void {
@@ -1052,13 +1051,7 @@ export class CPU implements MappedPageInvalidator {
 		if (this.unpublishedRomMask !== 0) throw new Error('Installed ROM must be published before CPU execution.');
 		this.grantActive = true;
 		try {
-			for (;;) {
-				const result = runLoop(this, instructionBudget, singleStep);
-				if ((this.runSignals & RunSignal.ThreadSwitch) === 0) return result;
-				this.runSignals &= ~(RunSignal.ThreadSwitch | RunSignal.Yield);
-				instructionBudget = this.instructionBudgetRemaining;
-				if (instructionBudget <= 0) return RunResult.Yielded;
-			}
+			return runLoop(this, instructionBudget, singleStep);
 		} finally {
 			this.grantActive = false;
 		}
@@ -1443,7 +1436,6 @@ export class CPU implements MappedPageInvalidator {
 			}
 			if (callBase < CONCAT_RESULT_BASE) caller.placeResultTop(callBase + count, returnCount);
 			thread.resumer = 0;
-			this.runSignals |= RunSignal.ThreadSwitch | RunSignal.Yield;
 		} finally { this.localRoots.length = rootBase; }
 	}
 
@@ -1479,7 +1471,6 @@ export class CPU implements MappedPageInvalidator {
 			this.activeThread = target;
 			this.resumeFrameBank();
 			unwindLuaScopes(this, -1, target.error);
-			this.runSignals |= RunSignal.ThreadSwitch | RunSignal.Yield;
 			return;
 		}
 		const exceptionActive = this.readExceptionReturnFrameDepth() !== -1;
@@ -1508,7 +1499,6 @@ export class CPU implements MappedPageInvalidator {
 			const frame = target.currentFrame!;
 			this.writeReturnValues(frame, target.callBase, target.returnCount, source, argumentBase + 1, argCount - 1);
 		}
-		this.runSignals |= RunSignal.ThreadSwitch | RunSignal.Yield;
 	}
 
 	/** @internal */ public returnThreadError(error: Value): boolean {

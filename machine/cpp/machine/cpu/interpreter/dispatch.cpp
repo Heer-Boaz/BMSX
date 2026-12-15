@@ -284,7 +284,6 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 template <bool Instrumented>
 BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	instructionBudgetRemaining = instructionBudget;
-	Thread& thread = *m_activeThread;
 	// CALL, iterator calls and RET already attempted native admission
 	// before an ARM handoff. Observed words require the published path.
 #ifdef BMSX_ARM32_DISPATCH
@@ -351,8 +350,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// Rebind storage after helpers: a stack or global bank may have moved,
 	// the active image changed or rewind history started a new epoch.
 	window.cpu = this;
-	window.thread = &thread;
-	window.threadAddress = thread.address;
 	window.rootThread = m_rootView.address;
 	window.heap = &m_heap;
 	window.strings = &m_stringPool;
@@ -373,7 +370,9 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 				owner->tableTemplates.data()};
 		}
 	}
-	auto bindRun = [&] {
+	auto bindRun = [&](Thread& thread) {
+		window.thread = &thread;
+		window.threadAddress = thread.address;
 		window.ramEnd = m_memory.ramBusEnd();
 		window.globals = m_globalBank.values().slots();
 		window.systemGlobals = m_systemGlobalBank.values().slots();
@@ -381,7 +380,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 		window.threadRecord = thread.nativeRecord;
 		window.history = m_memory.ramWriteWatches().historyWritesArmed();
 	};
-#define BIND_RUN() bindRun()
+#define BIND_RUN() bindRun(thread)
 #else
 #define BIND_RUN() ((void)0)
 #endif
@@ -489,6 +488,9 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	};
 	for (;;) {
 		try {
+			// A coroutine transfer selects another stack, not another
+			// processor grant. Reload L at the normal admission point.
+			Thread& thread = *m_activeThread;
 			auto admission = admitGrant(thread, instructionBudgetRemaining);
 			if (admission == GrantAdmission::Admitted && m_pendingMemory.kind != PendingMemoryKind::None) {
 				resumePendingMemoryOperation();
@@ -848,7 +850,7 @@ dispatch_continue:
 #undef BUDGET
 
 // Keep both dispatch loops in this translation unit: its ARM code generation
-// flags do not apply to the CPU's grant and thread-switch entry point.
+// flags do not apply to the CPU's grant entry point.
 template RunResult CPU::runLoop<false>(int);
 template RunResult CPU::runLoop<true>(int);
 

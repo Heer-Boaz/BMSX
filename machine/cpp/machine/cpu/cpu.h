@@ -428,11 +428,11 @@ private:
 	bool m_interruptEventPending = false;
 	enum RunSignal : u32 {
 		RunMemoryBlocked = 1u << 0, RunHardHalted = 1u << 1, RunNonMaskableInterrupt = 1u << 2,
-		RunYield = 1u << 3, RunThreadSwitch = 1u << 4,
+		RunYield = 1u << 3,
 		// A completion frame returned to a live caller: the run ends (executeSpecialReturn).
-		RunReturned = 1u << 5,
+		RunReturned = 1u << 4,
 		// HALT executed: nothing runs until an interrupt is accepted.
-		RunWaitingInterrupt = 1u << 6,
+		RunWaitingInterrupt = 1u << 5,
 	};
 	u32 m_runSignals = 0u;
 	uint32_t m_memoryWriteBlockedAddress = 0;

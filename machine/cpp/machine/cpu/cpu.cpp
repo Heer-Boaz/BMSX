@@ -637,7 +637,6 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	}
 	if (!result.isOperator()) caller.placeResultTop(result, count);
 	thread->setResumer(0u);
-	m_runSignals |= RunThreadSwitch | RunYield;
 }
 
 void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement result, const CallValueSource& arguments) {
@@ -670,7 +669,6 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 		m_activeThread = &target;
 		resumeFrameBank();
 		unwindLuaScopes(-1, target.error());
-		m_runSignals |= RunThreadSwitch | RunYield;
 		return;
 	}
 	const bool exceptionActive = readExceptionReturnFrameDepth() != -1;
@@ -701,7 +699,6 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 		if (supplied.frame) writeReturnValuesFromRegisters(frame, target->transferResult(), *supplied.frame, supplied.base, supplied.count);
 		else writeReturnValues(frame, target->transferResult(), supplied.values());
 	}
-	m_runSignals |= RunThreadSwitch | RunYield;
 }
 
 void CPU::deliverLuaFault(u32 reason, Value error) {
@@ -1075,13 +1072,7 @@ RunResult CPU::run(int instructionBudget, bool singleStep) {
 	ScopeExit endGrant([this] { m_grantActive = false; });
 	if (m_unpublishedRomMask != 0u)
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
-	for (;;) {
-		const RunResult result = singleStep || m_executionHookBinding.hook ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
-		if ((m_runSignals & RunThreadSwitch) == 0u) return result;
-		m_runSignals &= ~(RunThreadSwitch | RunYield);
-		instructionBudget = instructionBudgetRemaining;
-		if (instructionBudget <= 0) return RunResult::Yielded;
-	}
+	return singleStep || m_executionHookBinding.hook ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
 }
 
 // Discard every frame above the one with this base (0: every frame), and the protected
@@ -1558,7 +1549,6 @@ void CPU::clearCallStack() {
 	}
 	m_rootView.setStatus(ThreadStatus::Running);
 	m_completionThreadAddress = m_rootView.address;
-	m_runSignals &= ~RunThreadSwitch;
 }
 
 
