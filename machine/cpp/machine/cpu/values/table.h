@@ -31,6 +31,8 @@ class TableRecord {
 public:
 	TableRecord(GcHeap& heap, u32 address) : m_heap(&heap), m_memory(&heap.memory), m_address(address) {}
 	static constexpr u32 HEADER_BYTES = 32;
+	static constexpr u32 MAX_COLOSIZE = 16;
+	static u32 reserve(GcHeap& heap, u32 array, u32 hash, Value source = valueNil());
 	static constexpr u32 hashStorageBytes(size_t count) { return static_cast<u32>(count * HASH_NODE_BYTES); }
 	static u32 storageBytes(size_t arraySize, size_t hashSize);
 	void initialize(size_t arrayCapacity, size_t hashCapacity);
@@ -180,7 +182,7 @@ private:
 	void bindHash(size_t hashSize, u32 address);
 	void initializeArray(u32 address, u32 capacity, u32 retained);
 	void initializeHash(u32 address, u32 count);
-	void freeStorage();
+	u32 freeSeparateStorage();
 	u32 readHeader(TableHeader field) const { return m_memory->readRamRecordWord(m_address + static_cast<u32>(field)); }
 	void writeHeader(TableHeader field, u32 word) { m_memory->writeRamRecordWord(m_address + static_cast<u32>(field), word); }
 	template<bool BulkWrite> struct HashStorage {

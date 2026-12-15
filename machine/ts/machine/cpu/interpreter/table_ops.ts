@@ -5,12 +5,12 @@ import {
 } from '../../../spec/blua32/cop0';
 import { CALL_KEY, LENGTH_KEY } from '../../../spec/blua32/machine_strings';
 import { tableHashCapacity } from '../../../spec/blua32/table_format';
-import { VALUE_BYTES, ValueTag, valuePayload, valueTag, valueTagIsFunction, type Value } from '../../../spec/blua32/value';
+import { ValueTag, valuePayload, valueTag, valueTagIsFunction, type Value } from '../../../spec/blua32/value';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import { DISCARD_CALL_RESULT, type CallFrame, SINGLE_CALL_RESULT } from '../frames/call_state';
-import { MM_LENGTH, TableRecords, TableHeader, type TableTemplate, TableLookupStatus, type TableLookupResult } from '../values/table';
-import { valueTable, valueNil, isNil } from '../values/value';
+import { MM_LENGTH, type TableTemplate, TableLookupStatus, type TableLookupResult } from '../values/table';
+import { valueTable, isNil } from '../values/value';
 import type { ValueSlots } from '../values/value_slots';
 import { finishConcatReturns } from './concat';
 
@@ -91,15 +91,9 @@ export function invokeImplicit(cpu: CPU, frame: CallFrame, method: Value, destin
 	}
 }
 
-// The record and both parts in one admission (lj_tab.c newtab).
-function reserveTableRecord(cpu: CPU, arraySize: number, hashNodes: number): number {
-	return cpu.luaHeap.allocateRecord(TableRecords.HEADER_BYTES, true, VALUE_BYTES * arraySize,
-		TableHeader.ArrayStorage, valueNil(), valueNil(), valueNil(), TableRecords.HEADER_BYTES + TableRecords.storageBytes(arraySize, hashNodes), TableRecords.hashStorageBytes(hashNodes), TableHeader.HashStorage);
-}
-
 export function allocateTable(cpu: CPU, arraySize: number, hashSize: number): number {
 	const hashCapacity = tableHashCapacity(hashSize);
-	const address = reserveTableRecord(cpu, arraySize, hashCapacity);
+	const address = cpu.gc.tables.reserve(arraySize, hashCapacity);
 	cpu.gc.tables.initialize(address, arraySize, hashCapacity);
 	cpu.gc.publishObject(address);
 	return address;
@@ -107,7 +101,7 @@ export function allocateTable(cpu: CPU, arraySize: number, hashSize: number): nu
 
 // lj_tab.c lj_tab_dup.
 export function allocateTemplateTable(cpu: CPU, source: TableTemplate): number {
-	const address = reserveTableRecord(cpu, source.arraySize, source.hashSize);
+	const address = cpu.gc.tables.reserve(source.arraySize, source.hashSize);
 	cpu.gc.tables.initializeFromTemplate(address, source);
 	cpu.gc.publishObject(address);
 	if (cpu.localRootScopeDepth > 0) cpu.localRoots.push(valueTable(address));

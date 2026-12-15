@@ -211,7 +211,7 @@ size_t StringPool::shrinkStep(u32 oldCount, size_t allowance) {
 		++work;
 	}
 	if (ready == half && work < allowance) {
-		m_arena.shrinkBacking(base, 4u * half);
+		m_arena.shrinkInPlace(base, 4u * half);
 		writeMetadata(CAPACITY, half);
 		writeMetadata(REHASH_READY, 0u);
 		writeMetadata(SWEEP, 0u);
@@ -244,7 +244,7 @@ StringId StringPool::internBuffer(u32 record, u32 length, u32 capacity, Value ow
 	prepareInsert(owner);
 	const u32 size = BLUA32_STRING_RECORD_HEADER_SIZE + length;
 	if (size != capacity) {
-		m_arena.shrinkBacking(record, size);
+		m_arena.shrinkInPlace(record, size);
 		m_heap.resizeRecordCharge(capacity, size);
 	}
 	return publish(record, hash, length);

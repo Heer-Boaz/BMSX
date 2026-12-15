@@ -53,9 +53,21 @@ export class TableRecords {
 	private readonly resizePlan = { array: 0, hashEntries: 0, pureArrayGrowth: false };
 	private static readonly rehashIntegerCounts = new Uint32Array(32);
 	static readonly HEADER_BYTES = 32;
+	private static readonly MAX_COLOSIZE = 16;
 	/** The RomTables of the published images. */
 	public readonly rom = new RomTables();
 	public constructor(private readonly heap: GcHeap) {
+	}
+	// lj_tab.c newtab: the array pointer addresses the slots immediately
+	// following the header until growth separates them. No layout flag needed.
+	public reserve(array: number, hash: number, source: Value = valueNil()): number {
+		const bytes = array * VALUE_BYTES;
+		const colocated = array > 0 && array <= TableRecords.MAX_COLOSIZE;
+		const record = this.heap.budget.allocateRecord(TableRecords.HEADER_BYTES + (colocated ? bytes : 0), true,
+			colocated ? 0 : bytes, colocated ? 0 : TableHeader.ArrayStorage,
+			source, valueNil(), valueNil(), undefined, TableRecords.hashStorageBytes(hash), TableHeader.HashStorage);
+		if (colocated) this.writeHeader(record, TableHeader.ArrayStorage, record + TableRecords.HEADER_BYTES);
+		return record;
 	}
 	public initialize(record: number, array: number, hash: number): void {
 		const memory = this.heap.memory;
@@ -87,9 +99,7 @@ export class TableRecords {
 	}
 	public copyOwn(source: number): number {
 		const array = this.arrayCapacity(source), hash = this.hashSize(source);
-		const copy = this.heap.budget.allocateRecord(TableRecords.HEADER_BYTES, true, array * VALUE_BYTES, TableHeader.ArrayStorage,
-			valueTable(source), valueNil(), valueNil(), TableRecords.HEADER_BYTES + TableRecords.storageBytes(array, hash),
-			TableRecords.hashStorageBytes(hash), TableHeader.HashStorage);
+		const copy = this.reserve(array, hash, valueTable(source));
 		// The rooted source keeps its layout, but admission can clear weak entries.
 		const memory = this.heap.memory;
 		const kind = ValueTag.Table | (this.heap.white() << 8);
@@ -155,14 +165,19 @@ export class TableRecords {
 		}
 		memory.invalidateRamWrite(base, bytes);
 	}
-	private freeStorage(record: number): void {
-		const array = this.arrayAddress(record), hash = this.hashAddress(record);
-		if (array) this.heap.budget.releaseRecord(array, this.arrayCapacity(record) * VALUE_BYTES);
+	private freeSeparateStorage(record: number): number {
+		const hash = this.hashAddress(record);
 		if (hash) this.heap.budget.releaseRecord(hash, TableRecords.hashStorageBytes(this.hashSize(record)));
+		const base = this.arrayAddress(record);
+		if (!base) return 0;
+		const bytes = this.arrayCapacity(record) * VALUE_BYTES;
+		if (base === record + TableRecords.HEADER_BYTES) return bytes;
+		this.heap.budget.releaseRecord(base, bytes);
+		return 0;
 	}
 	public freeRecord(record: number): void {
-		this.freeStorage(record);
-		this.heap.budget.releaseObject(record, TableRecords.HEADER_BYTES);
+		const colocated = this.freeSeparateStorage(record);
+		this.heap.budget.releaseObject(record, TableRecords.HEADER_BYTES + colocated);
 	}
 	public readValue(address: number): Value {
 		const words = this.heap.memory.ramWords, i = (address & RAM_RECORD_WORD_MASK) >>> 2;
@@ -623,12 +638,17 @@ export class TableRecords {
 		const storage = keepHash ? oldWords : hash ? arena.allocate(TableRecords.hashStorageBytes(hash), true) : 0;
 		if (hash && !storage) return HASH_STORE_DECLINED;
 		const oldBase = this.arrayAddress(record);
+		const colocated = oldBase === record + TableRecords.HEADER_BYTES;
 		let base = oldBase;
 		if (array > oldArray) {
-			base = oldBase ? arena.resizeBacking(oldBase, array * VALUE_BYTES) : arena.allocate(array * VALUE_BYTES, true);
+			base = oldBase && !colocated ? arena.resizeBacking(oldBase, array * VALUE_BYTES) : arena.allocate(array * VALUE_BYTES, true);
 			if (!base) {
 				if (storage && !keepHash) arena.free(storage);
 				return HASH_STORE_DECLINED;
+			}
+			if (colocated) {
+				this.copyStorage(base, oldBase, oldArray * VALUE_BYTES);
+				arena.shrinkInPlace(record - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + TableRecords.HEADER_BYTES);
 			}
 		}
 		this.heap.tableEntriesMoved(record);
@@ -642,17 +662,11 @@ export class TableRecords {
 				if (tag !== ValueTag.Nil) this.reinsertMapping(record, valueInteger(i + 1),
 					valueFromTag(tag, memory.readRamRecordWord(base + VALUE_BYTES * i)), base, array, hash, storage);
 			}
-		}
-		if (array !== oldArray) {
-			const keep = Math.min(array, oldArray);
-			if (array) {
-				this.initializeArray(base, array, keep);
-				if (array < oldArray) arena.shrinkBacking(base, array * VALUE_BYTES);
-			} else {
-				arena.free(base);
-				this.writeHeader(record, TableHeader.ArrayStorage, 0);
-			}
-		}
+			if (colocated) arena.shrinkInPlace(record - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + TableRecords.HEADER_BYTES + array * VALUE_BYTES);
+			else if (array) arena.shrinkInPlace(base, array * VALUE_BYTES);
+			else arena.free(base);
+			if (!array) this.writeHeader(record, TableHeader.ArrayStorage, 0);
+		} else if (array > oldArray) this.initializeArray(base, array, oldArray);
 		for (let i = 0, n = keepHash ? 0 : oldHash; i < n; ++i) {
 			const node = oldWords + i * HASH_NODE_BYTES, value = this.readValue(node);
 			if (!isNil(value)) this.reinsertMapping(record, this.readValue(node + HASH_NODE_KEY_WORD), value, base, array, hash, storage);
@@ -710,7 +724,11 @@ export class TableRecords {
 	public clear(record: number): void {
 		this.heap.tableEntriesMoved(record);
 		this.heap.memory.writeRamRecordByte(record + TableHeader.NoMetamethod, 0xff);
-		this.freeStorage(record);
+		const colocated = this.freeSeparateStorage(record);
+		if (colocated) {
+			this.heap.arena.shrinkInPlace(record - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + TableRecords.HEADER_BYTES);
+			this.heap.budget.resizeRecordCharge(colocated, 0);
+		}
 		this.bindHash(record, 0, 0);
 		this.writeHeader(record, TableHeader.Array, 0);
 		this.writeHeader(record, TableHeader.ArrayStorage, 0);
@@ -811,7 +829,7 @@ export class TableRecords {
 	}
 	public getTrackedHeapBytes(record: number): number {
 		const storage = this.hashAddress(record), array = this.arrayAddress(record);
-		return (array ? this.heap.arena.allocationBytes(array) : 0) + this.heap.arena.allocationBytes(record - GC_OBJECT_PREFIX)
+		return (array && array !== record + TableRecords.HEADER_BYTES ? this.heap.arena.allocationBytes(array) : 0) + this.heap.arena.allocationBytes(record - GC_OBJECT_PREFIX)
 			+ (storage !== 0 ? this.heap.arena.allocationBytes(storage) : 0);
 	}
 }

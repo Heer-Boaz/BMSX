@@ -251,7 +251,7 @@ export class ThreadRecords {
 			memory.ramData().fill(0, added, offset + bytes);
 			memory.invalidateRamWrite(added, offset + bytes - added);
 		}
-		if (capacity < previous) this.arena.shrinkBacking(old, bytes);
+		if (capacity < previous) this.arena.shrinkInPlace(old, bytes);
 		// A moved block moves the open cells' slots with it.
 		if (block !== old) {
 			for (let cell = memory.readRamRecordWord(address + ThreadField.OpenHead); cell; cell = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
@@ -287,7 +287,7 @@ export class ThreadRecords {
 		const start = block & RAM_RECORD_WORD_MASK, spare = start + depth * stride;
 		this.memory.ramData().fill(0, spare, start + bytes);
 		this.memory.invalidateRamWrite(spare, bytes - depth * stride);
-		this.arena.shrinkBacking(block, bytes);
+		this.arena.shrinkInPlace(block, bytes);
 		this.memory.writeRamRecordWord(address + ThreadField.ProtectedCapacity, next);
 		this.budget.resizeRecordCharge(capacity * stride, bytes);
 		return bytes;

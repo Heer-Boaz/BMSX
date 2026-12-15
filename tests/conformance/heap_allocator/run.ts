@@ -35,7 +35,7 @@ function churn(steps: number): void {
 			let addr = addresses[id];
 			if (cmd === 'A') addr = heap.allocate(bytes, true);
 			else if (cmd === 'G') addr = heap.resizeBacking(addr, bytes);
-			else heap.shrinkBacking(addr, bytes);
+			else heap.shrinkInPlace(addr, bytes);
 			assert.notEqual(addr, 0);
 			assert.equal(addr & 7, 0);
 			assert.ok(addr >= heap.floorAddress() && addr + bytes <= RAM_BASE + heap.managementOffset());
