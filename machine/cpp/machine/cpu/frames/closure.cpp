@@ -59,7 +59,7 @@ FunctionPrototype readBinding(const Memory& memory, u32 address, BindingFlags bi
 		record.recordUpvalueCount = memory.readRamRecordWord(tail + 20u);
 	} else {
 		const u8* bytes = directory.findRecord(record.functionAddress);
-		record.entry = FunctionEntry::fromRecord(bytes);
+		record.entry = FunctionEntry::fromRecord(bytes, directory.pc(record.functionAddress));
 		record.upvalueTableAddress = readLE32(bytes + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
 		record.recordUpvalueCount = readLE32(bytes + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 	}

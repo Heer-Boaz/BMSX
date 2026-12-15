@@ -147,10 +147,10 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 
 	image.functions.reserve(header.functionCount);
 	for (u32 index = 0; index < header.functionCount; ++index) {
-		const u8* record = bytes.data() + functionTableOffset + index * BLUA32_FUNCTION_RECORD_SIZE;
+		const u8* record = bytes.data() + functionTableOffset + header.functionCount * BLUA32_LFUNC_SIZE + index * BLUA32_PROTOTYPE_SIZE;
 		Blua32FunctionRecord function;
-		function.address = header.functionTableAddress + index * BLUA32_FUNCTION_RECORD_SIZE;
-		function.codeAddress = readLE32(record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+		function.address = header.functionTableAddress + index * BLUA32_LFUNC_SIZE;
+		function.codeAddress = readLE32(bytes.data() + functionTableOffset + index * BLUA32_LFUNC_SIZE);
 		function.codeByteCount = readLE32(
 			record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET
 		);

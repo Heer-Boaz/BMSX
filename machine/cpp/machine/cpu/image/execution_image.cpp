@@ -32,10 +32,10 @@ const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc) {
 
 // lj_bcread.c bcread_proto/bcread_bytecode. The K array already lives
 // in the image (or a load() pool); only the dispatch words are private.
-std::unique_ptr<PreparedCode> PreparedCode::create(u32 record, const FunctionEntry& entry,
+PreparedCode::Function PreparedCode::create(u32 record, const FunctionEntry& entry,
 	const Value* pool, u32 poolCell, ExecutionDomainId domain) {
 	void* storage = ::operator new(sizeof(PreparedCode) + entry.codeByteCount);
-	std::unique_ptr<PreparedCode> code(::new (storage) PreparedCode);
+	auto* code = ::new (storage) PreparedCode;
 	code->entry = entry;
 	code->functionAddress = record;
 	code->poolCell = poolCell;
@@ -47,7 +47,7 @@ std::unique_ptr<PreparedCode> PreparedCode::create(u32 record, const FunctionEnt
 	const auto op = entry.flags & BLUA32_FUNCTION_VARARG ? DispatchOp::IFUNCV : DispatchOp::IFUNCF;
 	code->header = instructionAD(dispatchByte(op), entry.registerCapacity(), 0);
 	std::fill_n(code->words(), code->length(), u32{dispatchByte(DispatchOp::Refresh)});
-	return code;
+	return Function(&code->header);
 }
 
 namespace {
@@ -86,12 +86,13 @@ std::optional<Blua32RomFunctionDirectory> Blua32RomFunctionDirectory::read(const
 	result.tableAddress = table;
 	result.textAddress = text;
 	result.text = code.data();
-	result.records = records.data();
+	result.pcs = records.data();
+	result.records = result.pcs + count * BLUA32_LFUNC_SIZE;
 	std::vector<u32> order(count);
-	const u8* record = records.data();
-	for (u32 index = 0; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
-		const u32 recordAddress = table + index * BLUA32_FUNCTION_RECORD_SIZE;
-		const auto entry = FunctionEntry::fromRecord(record);
+	const u8* record = result.records;
+	for (u32 index = 0; index < count; ++index, record += BLUA32_PROTOTYPE_SIZE) {
+		const u32 recordAddress = table + index * BLUA32_LFUNC_SIZE;
+		const auto entry = FunctionEntry::fromRecord(record, result.pc(recordAddress));
 		const u32 start = entry.codeAddress;
 		const u32 size = entry.codeByteCount;
 		if (start < text || size == 0u || size > textBytes - (start - text)
@@ -99,24 +100,24 @@ std::optional<Blua32RomFunctionDirectory> Blua32RomFunctionDirectory::read(const
 			return imageFault(fault, recordAddress, "BLua32 published function has an invalid TEXT extent.");
 		if (entry.constantBase > constantCount || entry.constantCount > constantCount - entry.constantBase)
 			return imageFault(fault, recordAddress, "BLua32 function constant range is invalid.");
-		order[index] = index * BLUA32_FUNCTION_RECORD_SIZE;
+		order[index] = index;
 	}
 
 	// Sorting is needed only for TEXT validation. Aliases share an
 	// extent, not necessarily constants, parameters or stack bounds.
 	const auto* bytes = result.records;
-	std::ranges::sort(order, [bytes](u32 a, u32 b) {
-		const u32 x = readLE32(bytes + a + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-		const u32 y = readLE32(bytes + b + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-		return x == y ? readLE32(bytes + a + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET)
-			< readLE32(bytes + b + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET) : x < y;
+	std::ranges::sort(order, [bytes, pcs = result.pcs](u32 a, u32 b) {
+		const u32 x = readLE32(pcs + a * BLUA32_LFUNC_SIZE);
+		const u32 y = readLE32(pcs + b * BLUA32_LFUNC_SIZE);
+		return x == y ? readLE32(bytes + a * BLUA32_PROTOTYPE_SIZE + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET)
+			< readLE32(bytes + b * BLUA32_PROTOTYPE_SIZE + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET) : x < y;
 	});
 	u32 previousStart = text, previousEnd = text;
-	for (u32 offset : order) {
-		const u32 start = readLE32(bytes + offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-		const u32 end = start + readLE32(bytes + offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
+	for (u32 index : order) {
+		const u32 start = result.pc(table + index * BLUA32_LFUNC_SIZE);
+		const u32 end = start + readLE32(bytes + index * BLUA32_PROTOTYPE_SIZE + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 		if (start == previousStart && end == previousEnd) continue;
-		const u32 recordAddress = table + offset;
+		const u32 recordAddress = table + index * BLUA32_LFUNC_SIZE;
 		if (start < previousEnd)
 			return imageFault(fault, recordAddress, "BLua32 function TEXT extents overlap.");
 		if (const char* error = blua32ControlFlowError(code.data() + (start - text), start, end))
@@ -124,15 +125,15 @@ std::optional<Blua32RomFunctionDirectory> Blua32RomFunctionDirectory::read(const
 		previousStart = start;
 		previousEnd = end;
 	}
-	result.prototypes.resize(count);
+	result.functions.resize(count);
 	return result;
 }
 
 
 const u8* Blua32RomFunctionDirectory::findRecord(u32 address) const {
 	const u32 offset = address - tableAddress;
-	if (offset >= prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE || offset % BLUA32_FUNCTION_RECORD_SIZE) return nullptr;
-	return records + offset;
+	if (offset >= functions.size() * BLUA32_LFUNC_SIZE || offset % BLUA32_LFUNC_SIZE) return nullptr;
+	return records + (offset / BLUA32_LFUNC_SIZE) * BLUA32_PROTOTYPE_SIZE;
 }
 
 u32 fixedRegisterExtent(OpCode op, int a, int b, int c) {

@@ -228,8 +228,7 @@ int main() {
 		- (bmsx::SYSTEM_ROM_BASE + bmsx::test::BLUA32_TEST_IMAGE_OFFSET);
 	bmsx::writeLE32(
 		functionRangeImage.data()
-			+ functionRecordOffset
-			+ bmsx::BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
+			+ functionRecordOffset,
 		functionRangeRom.textAddress + 2u * bmsx::INSTRUCTION_BYTES
 	);
 	bool functionRangeRejected = false;

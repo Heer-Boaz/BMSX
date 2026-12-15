@@ -611,8 +611,8 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const directory = this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]?.romFunctions;
 		if (!directory) return 0;
-		const offset = romFunctionOffset(directory, Closure.functionPrototype(this.memory, tag, word));
-		return offset < 0 ? 0 : readLE32(directory.records, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+		const address = Closure.functionPrototype(this.memory, tag, word);
+		return romFunctionOffset(directory, address) < 0 ? 0 : readLE32(directory.pcs, address - directory.tableAddress);
 	}
 	/** The registers a function runs in, without preparing its code; 0 for a function no image
 	 * publishes any more (C++ CPU::functionValueRegisterCapacity). */
@@ -727,14 +727,14 @@ export class CPU implements MappedPageInvalidator {
 		const directory = image.romFunctions, record = romFunctionOffset(directory, address);
 		if (record >= 0) {
 			latch.romBacked = true;
-			readFunctionRecord(directory.records, record, latch);
+			readFunctionRecord(directory.records, record, readLE32(directory.pcs, address - directory.tableAddress), latch);
 			return true;
 		}
 		// A record outside the published directory latches code in main RAM
 		// (the BIOS load() compiler). Its words are verified as they are prepared.
 		if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1)) !== 0 || !this.memory.isRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
 		const bytes = this.memory.ramData(), offset = address - RAM_BASE;
-		readFunctionRecord(bytes, offset, latch);
+		readFunctionRecord(bytes, offset, readLE32(bytes, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET), latch);
 		const { codeAddress, codeByteCount } = latch;
 		return codeByteCount !== 0 && ((codeAddress | codeByteCount) & (INSTRUCTION_BYTES - 1)) === 0
 			&& this.memory.isRamRange(codeAddress, codeByteCount);

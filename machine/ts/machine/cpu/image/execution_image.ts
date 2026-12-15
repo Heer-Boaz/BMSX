@@ -3,7 +3,7 @@ import type { FunctionPrototype } from '../frames/closure';
 import { readLE32 } from '../../../common/endian';
 import { CART_ROM_BASE, CART_ROM_SIZE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../../spec/bmsx/memory_map';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../../spec/blua32/execution_domain';
-import { BLUA32_FUNCTION_VARARG, BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
+import { BLUA32_FUNCTION_VARARG, BLUA32_FUNCTION_ALIGNMENT, BLUA32_LFUNC_SIZE, BLUA32_PROTOTYPE_SIZE, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
 	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
 	BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
@@ -74,11 +74,12 @@ export type PreparedCode = {
 
 export type Blua32RomFunctionDirectory = {
 	readonly tableAddress: number;
+	readonly pcs: Uint8Array;
 	readonly records: Uint8Array;
 	readonly textBytes: Uint8Array;
 	readonly textByteOffset: number;
 	readonly textAddress: number;
-	readonly prototypes: (PreparedCode | null)[];
+	readonly functions: (PreparedCode | null)[];
 };
 
 /**
@@ -132,12 +133,13 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		|| tableAddress < base || recordBytes > extent - (tableAddress - base)
 		|| !memory.bindRomByteView(tableAddress, recordBytes, view))
 		return imageFault(fault, imageAddress, "BLua32 function directory is not backed by the image's ROM.");
-	const records = view.bytes.subarray(view.byteOffset, view.byteOffset + recordBytes);
+	const pcs = view.bytes.subarray(view.byteOffset, view.byteOffset + count * BLUA32_LFUNC_SIZE);
+	const records = view.bytes.subarray(view.byteOffset + pcs.length, view.byteOffset + recordBytes);
 	const order = new Uint32Array(count);
-	for (let index = 0, record = 0; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
-		order[index] = record;
-		const recordAddress = tableAddress + index * BLUA32_FUNCTION_RECORD_SIZE;
-		const firstPc = readLE32(records, record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	for (let index = 0, record = 0; index < count; ++index, record += BLUA32_PROTOTYPE_SIZE) {
+		order[index] = index;
+		const recordAddress = tableAddress + index * BLUA32_LFUNC_SIZE;
+		const firstPc = readLE32(pcs, index * BLUA32_LFUNC_SIZE);
 		const size = readLE32(records, record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 		if (firstPc < textAddress || size === 0 || size > textByteCount - (firstPc - textAddress)
 			|| ((firstPc | size) & (INSTRUCTION_BYTES - 1)) !== 0)
@@ -150,32 +152,33 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 
 	// Sorting is needed only for TEXT validation. Retain the ROM view,
 	// not a second copy of every record or the validation order.
-	order.sort((a, b) => readLE32(records, a + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET) - readLE32(records, b + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET)
-		|| readLE32(records, a + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET) - readLE32(records, b + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET));
+	order.sort((a, b) => readLE32(pcs, a * BLUA32_LFUNC_SIZE) - readLE32(pcs, b * BLUA32_LFUNC_SIZE)
+		|| readLE32(records, a * BLUA32_PROTOTYPE_SIZE + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET)
+			- readLE32(records, b * BLUA32_PROTOTYPE_SIZE + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET));
 	let previousEnd = textAddress, previousStart = -1;
-	for (const offset of order) {
-		const first = readLE32(records, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-		const end = first + readLE32(records, offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
+	for (const index of order) {
+		const first = readLE32(pcs, index * BLUA32_LFUNC_SIZE);
+		const end = first + readLE32(records, index * BLUA32_PROTOTYPE_SIZE + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 		if (first === previousStart && end === previousEnd) continue;
-		const recordAddress = tableAddress + offset;
+		const recordAddress = tableAddress + index * BLUA32_LFUNC_SIZE;
 		if (first < previousEnd) return imageFault(fault, recordAddress, 'BLua32 function TEXT extents overlap.');
 		const error = blua32ControlFlowError(textBytes, textByteOffset + first - textAddress, first, end);
 		if (error !== null) return imageFault(fault, recordAddress, error);
 		previousStart = first;
 		previousEnd = end;
 	}
-	return { tableAddress, records, textBytes, textByteOffset, textAddress,
-		prototypes: new Array<PreparedCode | null>(count).fill(null) };
+	return { tableAddress, pcs, records, textBytes, textByteOffset, textAddress,
+		functions: new Array<PreparedCode | null>(count).fill(null) };
 }
 
 // Raw addresses entering the CPU also need a record alignment check.
 export function romFunctionOffset(directory: Blua32RomFunctionDirectory, address: number): number {
 	const offset = (address - directory.tableAddress) >>> 0;
-	return offset < directory.records.length && offset % BLUA32_FUNCTION_RECORD_SIZE === 0 ? offset : -1;
+	return offset < directory.pcs.length && offset % BLUA32_LFUNC_SIZE === 0 ? offset / BLUA32_LFUNC_SIZE * BLUA32_PROTOTYPE_SIZE : -1;
 }
 
-export function readFunctionRecord(bytes: Uint8Array, offset: number, target: FunctionPrototype): void {
-	target.codeAddress = readLE32(bytes, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+export function readFunctionRecord(bytes: Uint8Array, offset: number, pc: number, target: FunctionPrototype): void {
+	target.codeAddress = pc;
 	target.codeByteCount = readLE32(bytes, offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 	target.numParams = bytes[offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET];
 	target.maxStack = bytes[offset + BLUA32_FUNCTION_MAX_STACK_OFFSET];

@@ -370,7 +370,8 @@ bool CPU::readFunctionRecord(Blua32ExecutionImage& image, u32 address) {
 		if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1u)) != 0u || !m_memory.isRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
 		record = m_memory.ramData() + (address - RAM_BASE);
 	}
-	latch.entry = FunctionEntry::fromRecord(record);
+	latch.entry = FunctionEntry::fromRecord(record, latch.romBacked ? image.romFunctions.pc(address)
+		: readLE32(record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET));
 	latch.upvalueTableAddress = readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
 	latch.upvalueCount = readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 	if (latch.romBacked) return true;
@@ -1249,27 +1250,31 @@ bool latchesEntry(const Memory& memory, Value function) {
 }
 
 // The published prototype of a function, null when no image publishes it any more.
-const u8* CPU::publishedFunction(Value function) const {
+std::optional<FunctionEntry> CPU::publishedFunction(Value function) const {
 	const ValueTag tag = valueTag(function);
 	const u32 word = valuePayload(function);
 	const auto& image = m_executionImagesByDomain[static_cast<size_t>(functionDomain(m_memory, tag, word) + 1)];
-	return image ? image->romFunctions.findRecord(functionPrototype(m_memory, tag, word)) : nullptr;
+	if (!image) return std::nullopt;
+	const u32 address = functionPrototype(m_memory, tag, word);
+	const u8* record = image->romFunctions.findRecord(address);
+	if (!record) return std::nullopt;
+	return FunctionEntry::fromRecord(record, image->romFunctions.pc(address));
 }
 
 // The first word of a function: a closure's latched entry, or the published
 // ROM record of its domain. 0 when that record is no longer published.
 u32 CPU::functionCodeAddress(Value function) const {
 	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).entry.codeAddress;
-	const auto* prototype = publishedFunction(function);
-	return prototype ? readLE32(prototype + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET) : 0u;
+	const auto prototype = publishedFunction(function);
+	return prototype ? prototype->codeAddress : 0u;
 }
 
 // The registers a function runs in (FunctionEntry::registerCapacity), without
 // preparing its code; 0 for a function no image publishes any more.
 u32 CPU::functionValueRegisterCapacity(Value function) const {
 	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).entry.registerCapacity();
-	const auto* prototype = publishedFunction(function);
-	return prototype ? FunctionEntry::fromRecord(prototype).registerCapacity() : 0u;
+	const auto prototype = publishedFunction(function);
+	return prototype ? prototype->registerCapacity() : 0u;
 }
 
 // A frame's position. The running frame publishes it in its thread; a

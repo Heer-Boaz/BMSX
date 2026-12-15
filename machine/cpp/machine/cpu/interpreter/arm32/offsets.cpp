@@ -15,7 +15,7 @@ namespace bmsx {
 
 void ScalarWindow::emitOffsets() {
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
-	static_assert(sizeof(std::unique_ptr<PreparedCode>) == 4);
+	static_assert(sizeof(PreparedCode::Function) == BLUA32_LFUNC_SIZE);
 	static_assert(RAM_RECORD_WORD_MASK == 0x3ffffc);
 	static_assert(FRAME_LINK_SLOT_SHIFT == 2 && FRAME_LINK_INDEX_SHIFT == 10);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
@@ -41,25 +41,25 @@ void ScalarWindow::emitOffsets() {
 #define FIELD(name) EQU(run_##name, WINDOW(name))
 	EQU(run_capacity, WINDOW(regs) + int(ValueSpan::sizeOffset()));
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
-	FIELD(code); FIELD(targetCode); FIELD(next); FIELD(remaining); FIELD(tmpkey);
+	FIELD(entryPc); FIELD(targetPc); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(observedWord); FIELD(exitRequested);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
-	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
+	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourcePc); FIELD(history); FIELD(threadRecord);
 	FIELD(thread); FIELD(threadAddress); FIELD(rootThread);
 	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
 	FIELD(globals); FIELD(systemGlobals);
 	static_assert(SYSTEM_EXECUTION_DOMAIN_ID == -1 && CART_EXECUTION_DOMAIN_ID == 0);
 	EQU(run_systemBank, WINDOW(banks[0]));
 	EQU(run_cartBank, WINDOW(banks[1]));
-	static_assert(offsetof(RomBank, framePcBias) == offsetof(RomBank, prototypeBias) + 4);
-	EQU(run_systemProtos, WINDOW(banks[0].prototypeBias));
-	EQU(run_cartProtos, WINDOW(banks[1].prototypeBias));
+	static_assert(offsetof(RomBank, framePcBias) == offsetof(RomBank, functionBias) + 4);
+	EQU(run_systemFunctions, WINDOW(banks[0].functionBias));
+	EQU(run_cartFunctions, WINDOW(banks[1].functionBias));
 	EQU(bank_pool, offsetof(RomBank, pool));
 	EQU(bank_poolSize, offsetof(RomBank, poolSize));
 	EQU(empty_string, EMPTY_STRING);
 	EQU(bank_templates, offsetof(RomBank, templates));
 	EQU(template_bytes, sizeof(TableTemplate));
-	FIELD(ram); FIELD(closureEntryBias); FIELD(recordScale); FIELD(gcControl); FIELD(stackEnd);
+	FIELD(ram); FIELD(closureEntryBias); FIELD(gcControl); FIELD(stackEnd);
 #undef FIELD
 #undef WINDOW
 #define BC(name) EQU(cost_##name, static_cast<u32>(BC_CYCLES[u8(Bc::name)]));
@@ -78,13 +78,15 @@ void ScalarWindow::emitOffsets() {
 	EQU(page_shift, MAPPED_PAGE_BYTE_SHIFT);
 	EQU(span_data, offsetof(Span<const u8>, data_));
 	EQU(span_length, offsetof(Span<const u8>, size_));
-	EQU(code_words, sizeof(PreparedCode));
-	EQU(code_entry, offsetof(PreparedCode, header));
-	EQU(code_bias, offsetof(PreparedCode, framePcBias));
-	EQU(code_k, offsetof(PreparedCode, constants));
-	EQU(code_capacity, offsetof(PreparedCode, header) + 1);
-	EQU(code_pc, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, codeAddress));
-	EQU(code_params, offsetof(PreparedCode, entry) + offsetof(FunctionEntry, numParams));
+	// vm_arm.dasc PC2PROTO: every field is relative to bc[0].
+	constexpr int header = offsetof(PreparedCode, header);
+	EQU(code_words, INSTRUCTION_BYTES);
+	EQU(code_header, header);
+	EQU(code_bias, int(offsetof(PreparedCode, framePcBias)) - header);
+	EQU(code_k, int(offsetof(PreparedCode, constants)) - header);
+	EQU(code_capacity, 1);
+	EQU(code_pc, int(offsetof(PreparedCode, entry) + offsetof(FunctionEntry, codeAddress)) - header);
+	EQU(code_params, int(offsetof(PreparedCode, entry) + offsetof(FunctionEntry, numParams)) - header);
 	static_assert(UPVALUE_ADDRESS_MASK == 0x3ffff8 && sizeof(TableNode) == 24);
 	static_assert(ValueTag::Nil == ValueTag{} && VALUE_HEADER_BYTE_OFFSET == 4);
 	EQU(tag_false, static_cast<int>(ValueTag::False));

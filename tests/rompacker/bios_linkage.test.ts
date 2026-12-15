@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as v from '../../machine/ts/machine/cpu/values/value';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { BLUA32_FUNCTION_RECORD_SIZE } from '../../machine/ts/spec/blua32/image_format';
+import { BLUA32_LFUNC_SIZE } from '../../machine/ts/spec/blua32/image_format';
 import type { StaticValue } from '../../toolchain/ts/lua/compiler/static_value';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
@@ -31,7 +31,7 @@ cop0.exec = mem32le[0x10000028]`, 3);
 			continue;
 		}
 		assert.ok(value?.kind === 'function' && value.value.kind === 'system_function', path);
-		assert.ok(value.value.address >= header.functionTableAddress && value.value.address < header.functionTableAddress + header.functionCount * BLUA32_FUNCTION_RECORD_SIZE, path);
+		assert.ok(value.value.address >= header.functionTableAddress && value.value.address < header.functionTableAddress + header.functionCount * BLUA32_LFUNC_SIZE, path);
 	}
 	assert.equal(imports.system.module('tty/layout'), undefined, 'a module outside the public list is not visible to carts');
 });

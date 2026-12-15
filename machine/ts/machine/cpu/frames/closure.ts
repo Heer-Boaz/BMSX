@@ -2,7 +2,8 @@ import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from '../heap/gc_object';
 import { CART_ROM_BASE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
 import type { Memory } from '../../memory/memory';
-import { readFunctionRecord, type Blua32RomFunctionDirectory } from '../image/execution_image';
+import { readLE32 } from '../../../common/endian';
+import { romFunctionOffset, readFunctionRecord, type Blua32RomFunctionDirectory } from '../image/execution_image';
 import { CART_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../../spec/blua32/execution_domain';
 
 export type FunctionEntry = {
@@ -139,5 +140,6 @@ export function readBinding(memory: Memory, address: number, flags: number, dire
 		target.recordUpvalueCount = memory.readRamRecordWord(tail + 20);
 		return;
 	}
-	readFunctionRecord(directory.records, target.functionAddress - directory.tableAddress, target);
+	readFunctionRecord(directory.records, romFunctionOffset(directory, target.functionAddress),
+		readLE32(directory.pcs, target.functionAddress - directory.tableAddress), target);
 }

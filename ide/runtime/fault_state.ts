@@ -34,10 +34,8 @@ import {
 	IO_SYS_SUPERVISOR_FAULT_EPC,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 } from '../../machine/ts/spec/bmsx/io';
-import {
-	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
-	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
-} from '../../machine/ts/spec/blua32/image_format';
+import { readLatchedEntry } from '../../machine/ts/machine/cpu/frames/closure';
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 
 type RuntimeErrorLocation = {
 	resource: ResourceIdentity | undefined;
@@ -147,6 +145,7 @@ function captureRuntimeCpuFaultFrames(
 	const snapshot = new GuestValueSnapshot(cpu.stringPool, cpu.gc);
 	snapshot.begin();
 	const slot = new ValueSlots(1);
+	const binding = { codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0, constantBase: 0, constantCount: 0, poolCell: 0 };
 	// Spend the bounded table/string preview budget at the fault site first.
 	for (let frameIndex = frameDepth - 1; frameIndex >= 0; frameIndex--) {
 		const executionDomainId = cpu.readFrameExecutionDomain(frameIndex);
@@ -156,12 +155,13 @@ function captureRuntimeCpuFaultFrames(
 		}
 		const functionAddress = cpu.readFrameFunctionAddress(frameIndex);
 		const functionIndex = blua32FunctionIndexAtAddress(image.layout, functionAddress);
-		const codeAddress = memory.readMappedU32LE(
-			(functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET) >>> 0,
-		);
-		const codeByteCount = memory.readMappedU32LE(
-			(functionAddress + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET) >>> 0,
-		);
+		// A load() function retains its original binding even if the BIOS
+		// has since reused the record. ROM entries belong to the linked image.
+		if (functionIndex < 0) {
+			const fn = cpu.readThreadFrameFunction(cpu.activeThread.address, frameIndex);
+			readLatchedEntry(memory, valuePayload(fn), binding);
+		}
+		const { codeAddress, codeByteCount } = functionIndex < 0 ? binding : image.layout.functions[functionIndex];
 		const registerCount = cpu.getFrameRegisterCount(frameIndex);
 		const registers = new Array<ValueSnapshot>(registerCount);
 		for (let registerIndex = 0; registerIndex < registerCount; registerIndex += 1) {

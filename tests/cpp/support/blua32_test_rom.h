@@ -97,10 +97,10 @@ struct Blua32TestRom {
 };
 
 constexpr auto blua32TestFunctionAddress(RomImageDomain domain, u32 functionIndex) -> u32 {
-	if (domain == RomImageDomain::System) return SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS + functionIndex * BLUA32_FUNCTION_RECORD_SIZE;
+	if (domain == RomImageDomain::System) return SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS + functionIndex * BLUA32_LFUNC_SIZE;
 	const u32 headerEnd = CART_ROM_BASE + BLUA32_TEST_IMAGE_OFFSET + BLUA32_IMAGE_HEADER_SIZE;
 	const u32 table = (headerEnd + BLUA32_FUNCTION_ALIGNMENT - 1u) & ~(BLUA32_FUNCTION_ALIGNMENT - 1u);
-	return table + functionIndex * BLUA32_FUNCTION_RECORD_SIZE;
+	return table + functionIndex * BLUA32_LFUNC_SIZE;
 }
 
 // A cart links against `bios`: a text the BIOS holds is its record. Without

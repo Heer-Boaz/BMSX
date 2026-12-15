@@ -118,9 +118,9 @@ std::string formatFunctionOperand(
 	std::ostringstream text;
 	text << "function@" << formatPcHex(address, 8);
 	const u32 first = image.header.functionTableAddress;
-	const u32 end = first + image.header.functionCount * BLUA32_FUNCTION_RECORD_SIZE;
+	const u32 end = first + image.header.functionCount * BLUA32_LFUNC_SIZE;
 	if (symbols && address >= first && address < end) {
-		const size_t functionIndex = (address - first) / BLUA32_FUNCTION_RECORD_SIZE;
+		const size_t functionIndex = (address - first) / BLUA32_LFUNC_SIZE;
 		text << " (" << symbols->metadata.functionIds[functionIndex] << ')';
 	}
 	return text.str();

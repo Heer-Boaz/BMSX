@@ -62,7 +62,16 @@ struct PreparedCode {
 	// Copyright (C) 2005-2026 Mike Pall. See third_party/luajit/COPYRIGHT.
 	u32 header;
 
-	static std::unique_ptr<PreparedCode> create(u32 record, const FunctionEntry&, const Value* pool, u32 poolCell, ExecutionDomainId);
+	// LuaJIT lj_obj.h funcproto: the LFUNC owns bc[0], not a second
+	// pointer to the enclosing allocation.
+	static PreparedCode* fromPc(u32* pc) {
+		return reinterpret_cast<PreparedCode*>(reinterpret_cast<u8*>(pc) - offsetof(PreparedCode, header));
+	}
+	struct Free {
+		void operator()(u32* pc) const { delete fromPc(pc); }
+	};
+	using Function = std::unique_ptr<u32, Free>;
+	static Function create(u32 record, const FunctionEntry&, const Value* pool, u32 poolCell, ExecutionDomainId);
 	static void operator delete(void* p) noexcept { ::operator delete(p); }
 	u32* words() { return reinterpret_cast<u32*>(this + 1); }
 	const u32* words() const { return reinterpret_cast<const u32*>(this + 1); }
@@ -86,9 +95,11 @@ struct Blua32RomFunctionDirectory {
 	u32 tableAddress = 0;
 	u32 textAddress = 0;
 	const u8* text = nullptr;
+	const u8* pcs = nullptr;
 	const u8* records = nullptr;
+	u32 pc(u32 address) const { return readLE32(pcs + (address - tableAddress)); }
 	// One field_pc per record; the prototype itself is lazy.
-	std::vector<std::unique_ptr<PreparedCode>> prototypes;
+	std::vector<PreparedCode::Function> functions;
 	// Reads and checks the directory named by the image header; nothing after a fault.
 	static std::optional<Blua32RomFunctionDirectory> read(const Memory&, ExecutionDomainId, const u8* imageHeader,
 		u32 constantCount, u32 imageAddress, ExecutionImageFault& fault);
@@ -134,16 +145,19 @@ struct Blua32ExecutionImage {
 	const u8* globalNames = nullptr;
 	u32 globalNameBase = 0, globalNameCount = 0;
 	Blua32RomFunctionDirectory romFunctions{};
-	// A bound ROM function already names a record.
-	PreparedCode* romCode(u32 record) {
-		const u32 offset = record - romFunctions.tableAddress;
-		auto& code = romFunctions.prototypes[offset / BLUA32_FUNCTION_RECORD_SIZE];
-		if (!code) [[unlikely]] code = PreparedCode::create(record, FunctionEntry::fromRecord(romFunctions.records + offset),
-			constPool.slots(), 0, executionDomainId);
-		return code.get();
+	// The guest address selects LFUNC.pc. Only first binding reads the descriptor.
+	PreparedCode* romCode(u32 address) {
+		const u32 index = (address - romFunctions.tableAddress) / BLUA32_LFUNC_SIZE;
+		auto& fn = romFunctions.functions[index];
+		if (!fn) [[unlikely]] {
+			const auto* record = romFunctions.records + index * BLUA32_PROTOTYPE_SIZE;
+			const auto entry = FunctionEntry::fromRecord(record, romFunctions.pc(address));
+			fn = PreparedCode::create(address, entry, constPool.slots(), 0, executionDomainId);
+		}
+		return PreparedCode::fromPc(fn.get());
 	}
 	// Latched RAM code versions by function record address. Their words stay writable.
-	std::unordered_map<u32, std::vector<std::unique_ptr<PreparedCode>>> ramCode;
+	std::unordered_map<u32, std::vector<PreparedCode::Function>> ramCode;
 };
 
 /** End of the fixed register footprint of one semantic operation. */

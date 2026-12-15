@@ -107,7 +107,7 @@ inline auto blua32FunctionIndexAtAddress(
 	const Blua32ImageLayout& image,
 	u32 functionAddress
 ) -> u32 {
-	return (functionAddress - image.header.functionTableAddress) / BLUA32_FUNCTION_RECORD_SIZE;
+	return (functionAddress - image.header.functionTableAddress) / BLUA32_LFUNC_SIZE;
 }
 
 auto decodeBlua32BootHeader(std::span<const u8> bytes) -> Blua32BootHeader;

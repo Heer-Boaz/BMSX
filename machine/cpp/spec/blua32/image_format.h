@@ -38,21 +38,22 @@ constexpr uint32_t BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET = 96u;
 // every string value's methods, or 0. A cart image has none.
 constexpr uint32_t BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET = 100u;
 
-constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 40u;
-constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 8u;
-constexpr uint32_t BLUA32_FUNCTION_CODE_ADDRESS_OFFSET = 0u;
-constexpr uint32_t BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET = 4u;
-constexpr uint32_t BLUA32_FUNCTION_NUM_PARAMS_OFFSET = 8u;
-constexpr uint32_t BLUA32_FUNCTION_MAX_STACK_OFFSET = 12u;
-constexpr uint32_t BLUA32_FUNCTION_FLAGS_OFFSET = 16u;
-constexpr uint32_t BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20u;
-constexpr uint32_t BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24u;
-// Bytes 28..31 pad the following pair of constant range words.
-// The function's K operands name constPool[constantBase .. constantBase + constantCount).
-// ROM uses the image pool. For RAM with nonzero count the final capture
-// names the chunk's dense table array, immutable for the life of the code.
-constexpr uint32_t BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 32u;
-constexpr uint32_t BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36u;
+// A ROM function address names a single LFUNC.pc. All PCs precede
+// the parallel prototype descriptors. RAM bindings are independent:
+// each descriptor is immediately followed by its PC.
+constexpr uint32_t BLUA32_LFUNC_SIZE = 4u;
+constexpr uint32_t BLUA32_PROTOTYPE_SIZE = 32u;
+constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = BLUA32_PROTOTYPE_SIZE + BLUA32_LFUNC_SIZE;
+constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 4u;
+constexpr uint32_t BLUA32_FUNCTION_CODE_ADDRESS_OFFSET = BLUA32_PROTOTYPE_SIZE;
+constexpr uint32_t BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET = 0u;
+constexpr uint32_t BLUA32_FUNCTION_NUM_PARAMS_OFFSET = 4u;
+constexpr uint32_t BLUA32_FUNCTION_MAX_STACK_OFFSET = 8u;
+constexpr uint32_t BLUA32_FUNCTION_FLAGS_OFFSET = 12u;
+constexpr uint32_t BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 16u;
+constexpr uint32_t BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 20u;
+constexpr uint32_t BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 24u;
+constexpr uint32_t BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 28u;
 
 constexpr uint32_t BLUA32_FUNCTION_VARARG = 1u << 0u;
 // A program entry: the only kind of function cop0.exec starts.

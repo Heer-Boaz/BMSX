@@ -309,7 +309,7 @@ static void build_backend(dasm_State **Dst)
 |  mov PC, CARG3
 |  movw MASKR8, #(255*8)
 |->vm_enter:
-|  ldr CARG1, [DISPATCH, #run_code]
+|  ldr CARG1, [DISPATCH, #run_entryPc]
 |  ldr BASE, [DISPATCH, #run_base]
 |  ldr KBASE, [CARG1, #code_k]
 |->vm_fetch:

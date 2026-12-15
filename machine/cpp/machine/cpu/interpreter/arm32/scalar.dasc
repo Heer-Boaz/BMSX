@@ -185,7 +185,7 @@
 |  cmp CARG2, #tag_int
 |  bne ->done
 |// A RAM function inherits its image, not its PC's bank.
-|  ldr CARG4, [DISPATCH, #run_code]
+|  ldr CARG4, [DISPATCH, #run_entryPc]
 |  ldr CARG4, [CARG4, #code_pc]
 |  sub CARG3, CARG4, #ram_base
 |  cmp CARG3, #(cart_base - ram_base)

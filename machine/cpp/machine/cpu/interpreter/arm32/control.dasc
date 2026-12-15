@@ -8,7 +8,7 @@
 |  cmp RB, #refresh
 |.if call
 |  beq ->call_exit
-|  str CARG3, [DISPATCH, #run_code]
+|  str CARG3, [DISPATCH, #run_entryPc]
 |.else
 |  beq ->branch_exit
 |.endif
@@ -132,13 +132,13 @@
 |
 |.code_sub
 |->call_exit:
-|  ldr CARG2, [DISPATCH, #run_code]
-|  str CARG3, [DISPATCH, #run_code]
+|  ldr CARG2, [DISPATCH, #run_entryPc]
+|  str CARG3, [DISPATCH, #run_entryPc]
 |  b >1
 |->branch_exit:
-|  ldr CARG2, [DISPATCH, #run_code]
+|  ldr CARG2, [DISPATCH, #run_entryPc]
 |1:
-|  str CARG2, [DISPATCH, #run_sourceCode]
+|  str CARG2, [DISPATCH, #run_sourcePc]
 |  sub PC, PC, #4
 |  str PC, [DISPATCH, #run_runSource]
 |  str CARG1, [DISPATCH, #run_runStart]

@@ -10,7 +10,7 @@ import {
 	type Blua32ImageLayout,
 } from './blua32_image';
 import {
-	BLUA32_FUNCTION_RECORD_SIZE,
+	BLUA32_LFUNC_SIZE,
 } from '../../../machine/ts/spec/blua32/image_format';
 import {
 	blua32SourceRangeAtPc,
@@ -236,9 +236,9 @@ const formatSourceFunctionOperand = (source: Blua32DisassemblySource, constantIn
 	const address = constant.word >>> 0;
 	let text = `function@${address.toString(16).padStart(8, '0')}`;
 	const first = source.image.header.functionTableAddress;
-	const end = first + source.image.header.functionCount * BLUA32_FUNCTION_RECORD_SIZE;
+	const end = first + source.image.header.functionCount * BLUA32_LFUNC_SIZE;
 	if (source.symbols !== null && address >= first && address < end) {
-		const functionIndex = (address - first) / BLUA32_FUNCTION_RECORD_SIZE;
+		const functionIndex = (address - first) / BLUA32_LFUNC_SIZE;
 		text += ` (${source.symbols.metadata.functionIds[functionIndex]})`;
 	}
 	return text;

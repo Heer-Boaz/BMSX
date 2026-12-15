@@ -15,7 +15,7 @@ import {
 	BLUA32_CONSTANT_RECORD_SIZE,
 	BLUA32_CONSTANT_TAG_OFFSET,
 	BLUA32_FUNCTION_ALIGNMENT,
-	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
+	BLUA32_LFUNC_SIZE, BLUA32_PROTOTYPE_SIZE,
 	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
 	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET,
 	BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
@@ -549,7 +549,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const functionTableAddress = input.loadAddress + functionTableOffset;
 	const functionAddresses = new Array<number>(functionCount);
 	for (let slot = 0; slot < functionCount; slot += 1) {
-		functionAddresses[slot] = functionTableAddress + slot * BLUA32_FUNCTION_RECORD_SIZE;
+		functionAddresses[slot] = functionTableAddress + slot * BLUA32_LFUNC_SIZE;
 	}
 	const moduleFunctions = new Array<Blua32ModuleFunction>(rodata.moduleProtos.length);
 	for (let index = 0; index < moduleFunctions.length; index += 1) {
@@ -664,8 +664,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	for (let slot = 0; slot < functionCount; slot += 1) {
 		const proto = text.protos[slot];
 		const upvalues = proto.upvalueDescs;
-		const recordOffset = functionTableOffset + slot * BLUA32_FUNCTION_RECORD_SIZE;
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, input.loadAddress + textOffset + proto.entryPC);
+		const recordOffset = functionTableOffset + functionCount * BLUA32_LFUNC_SIZE + slot * BLUA32_PROTOTYPE_SIZE;
+		writeLE32(bytes, functionTableOffset + slot * BLUA32_LFUNC_SIZE, input.loadAddress + textOffset + proto.entryPC);
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, proto.codeLen);
 		bytes[recordOffset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET] = proto.numParams;
 		bytes[recordOffset + BLUA32_FUNCTION_MAX_STACK_OFFSET] = proto.maxStack;

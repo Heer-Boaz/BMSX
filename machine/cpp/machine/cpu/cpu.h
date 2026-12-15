@@ -340,7 +340,7 @@ private:
 	u32 callerResumeIndex();
 	u32 frameResumePc(Value link, Value function) const;
 	u32 functionCodeAddress(Value function) const;
-	const u8* publishedFunction(Value function) const;
+	std::optional<FunctionEntry> publishedFunction(Value function) const;
 	u32 readThreadFramePc(u32 thread, u32 index) const;
 	FrameCursor activeFrame(int frameIndex) const;
 	CallFrame* publishCaller(CallFrame& frame, Value link);

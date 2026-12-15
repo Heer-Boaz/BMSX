@@ -32,21 +32,22 @@ export const BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET = 96;
 // every string value's methods, or 0. A cart image has none.
 export const BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET = 100;
 
-export const BLUA32_FUNCTION_RECORD_SIZE = 40;
-export const BLUA32_FUNCTION_ALIGNMENT = 8;
-export const BLUA32_FUNCTION_CODE_ADDRESS_OFFSET = 0;
-export const BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET = 4;
-export const BLUA32_FUNCTION_NUM_PARAMS_OFFSET = 8;
-export const BLUA32_FUNCTION_MAX_STACK_OFFSET = 12;
-export const BLUA32_FUNCTION_FLAGS_OFFSET = 16;
-export const BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20;
-export const BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24;
-// Bytes 28..31 pad the following pair of constant range words.
-// The function's K operands name constPool[constantBase .. constantBase + constantCount).
-// ROM uses the image pool. For RAM with nonzero count the final capture
-// names the chunk's dense table array, immutable for the life of the code.
-export const BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 32;
-export const BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36;
+// A ROM function address names a single LFUNC.pc. All PCs precede
+// the parallel prototype descriptors. RAM bindings are independent:
+// each descriptor is immediately followed by its PC.
+export const BLUA32_LFUNC_SIZE = 4;
+export const BLUA32_PROTOTYPE_SIZE = 32;
+export const BLUA32_FUNCTION_RECORD_SIZE = BLUA32_PROTOTYPE_SIZE + BLUA32_LFUNC_SIZE;
+export const BLUA32_FUNCTION_ALIGNMENT = 4;
+export const BLUA32_FUNCTION_CODE_ADDRESS_OFFSET = BLUA32_PROTOTYPE_SIZE;
+export const BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET = 0;
+export const BLUA32_FUNCTION_NUM_PARAMS_OFFSET = 4;
+export const BLUA32_FUNCTION_MAX_STACK_OFFSET = 8;
+export const BLUA32_FUNCTION_FLAGS_OFFSET = 12;
+export const BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 16;
+export const BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 20;
+export const BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 24;
+export const BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 28;
 
 export const BLUA32_FUNCTION_VARARG = 1 << 0;
 // A program entry: the only kind of function cop0.exec starts.

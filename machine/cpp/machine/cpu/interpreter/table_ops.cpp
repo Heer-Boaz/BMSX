@@ -71,7 +71,8 @@ const Value* ScalarWindow::metaGet(ScalarWindow& window, const Value& table, con
 // the frame. A published caller already belongs to the runtime.
 bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<const Value> args) {
 	if (!next || !valueTagIsLuaFunction(valueTag(method))) return false;
-	targetCode = cpu->codeForFunction(method);
+	auto* targetCode = cpu->codeForFunction(method);
+	targetPc = &targetCode->header;
 
 	Value* top = regs.slots() + regs.size();
 	const bool vararg = instructionOp(targetCode->header) == dispatchByte(DispatchOp::IFUNCV);

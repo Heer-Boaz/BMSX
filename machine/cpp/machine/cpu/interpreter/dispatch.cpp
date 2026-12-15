@@ -105,7 +105,7 @@ bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index
 			// A ROM closure binds the record's entire uvptr array. A
 			// load() function instead takes its count from the live binding.
 			const auto& rom = image.romFunctions;
-			const auto record = rom.records + (code.functionAddress - rom.tableAddress);
+			const auto record = rom.findRecord(code.functionAddress);
 			if (instructionD(word) < readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET))
 				dispatch += ARM_SPECIAL;
 		} else if (index % REGISTER_BLOCK_WORDS != 0 && registerOp(op)
@@ -163,12 +163,12 @@ ArmState::ArmState() {
 void CPU::fixArmStack() {
 	auto& window = *m_armWindow;
 	if (!window.next) return;
-	window.image = executionImageForDomain(window.code->executionDomainId);
+	window.image = executionImageForDomain(PreparedCode::fromPc(window.entryPc)->executionDomainId);
 	publishScalarFrontier(window, window.next, window.remaining);
 	// A continuation is still part of RET. Keep that predecessor for
 	// lastPc, but attribute a fault in the unread prefix to CONCATN.
 	if (window.runStart) {
-		m_currentInstructionPc = window.code->pcOf(window.next - 1);
+		m_currentInstructionPc = PreparedCode::fromPc(window.entryPc)->pcOf(window.next - 1);
 		window.runStart = nullptr;
 	}
 	window.next = nullptr;
@@ -213,11 +213,11 @@ void ScalarWindow::resumeFrame(Thread& active) {
 	// A synchronous builtin may have returned into another method.
 	remaining = cpu->instructionBudgetRemaining;
 	image = frame.executionImage;
-	code = frame.code;
+	entryPc = frame.code ? &frame.code->header : nullptr;
 	// A restored thread may not have a prepared instruction stream. Fetch
 	// at the published PC in that case, just as on entry to a new grant.
 	runStart = nullptr;
-	if (code && !cpu->m_heap.finalMarkPending()) {
+	if (entryPc && !cpu->m_heap.finalMarkPending()) {
 		runStart = frame.code->words() + (frame.pc() - frame.code->entry.codeAddress) / INSTRUCTION_BYTES;
 		runSource = nullptr;
 	}
@@ -305,7 +305,7 @@ u32 ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
 // vm_call_dispatch for a protected Lua target. The handler is still
 // in the argument window until the real link can replace it. A RAM
 // pool fault or stack overflow must unwind to this call, not its parent.
-Value* ScalarWindow::protectedEntry(ScalarWindow& window, u32 word, PreparedCode* callee, u32 nargs) {
+Value* ScalarWindow::protectedEntry(ScalarWindow& window, u32 word, u32* callee, u32 nargs) {
 	auto& cpu = *window.cpu;
 	auto& thread = *window.thread;
 	const int a = instructionA(word);
@@ -316,9 +316,9 @@ Value* ScalarWindow::protectedEntry(ScalarWindow& window, u32 word, PreparedCode
 	const Value handler = xp ? window.regs.get(a + 2) : valueNil();
 	window.remaining -= BC_CYCLES[u8(Bc::CALL)] + BUILTIN_CYCLES[static_cast<size_t>(id)];
 	try {
-		window.targetCode = callee ? callee : cpu.codeForFunction(target);
+		window.targetPc = callee ? callee : &cpu.codeForFunction(target)->header;
 		const int base = static_cast<int>(window.regs.slots() - thread.stack.slots()) + a + (xp ? 3 : 2);
-		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, *window.targetCode);
+		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, *PreparedCode::fromPc(window.targetPc));
 		if (!placement) throw LuaOutOfMemorySignal{};
 		if (placement->stackEnd() > thread.stackCapacity) {
 			cpu.fixArmStack();
@@ -376,7 +376,7 @@ u32 ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, i32 base
 // base can be reused by a sibling and the same function can recurse. Open
 // results may also have extended a published window beyond the entry frame size.
 BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const u32* ip, int budget) {
-	PreparedCode* const code = window.code;
+	PreparedCode* const code = PreparedCode::fromPc(window.entryPc);
 	const ValueSpan& regs = window.regs;
 	CallFrame& frame = *m_activeThread->currentFrame;
 	if (frame.code != code || frame.registers.slots() != regs.slots() || frame.registers.size() != regs.size()) {
@@ -393,10 +393,10 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 		lastPc = code->pcOf(ip - 1);
 		m_lastExecutionDomainId = window.image->executionDomainId;
 	} else if (window.runSource) {
-		lastPc = window.sourceCode->pcOf(window.runSource);
+		lastPc = PreparedCode::fromPc(window.sourcePc)->pcOf(window.runSource);
 		// At an exact CALL/RET grant boundary the issuing image can
 		// differ from the resumed image. RAM runs in its latched bank.
-		m_lastExecutionDomainId = window.sourceCode->executionDomainId;
+		m_lastExecutionDomainId = PreparedCode::fromPc(window.sourcePc)->executionDomainId;
 	}
 	if (window.image != m_activeExecutionImage) {
 		frame.executionImage = window.image;
@@ -526,7 +526,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	ScalarWindow& window = local;
 #endif
 	auto& image = window.image;
-	auto& code = window.code;
+	auto& entryPc = window.entryPc;
 	auto& regs = window.regs;
 	// As LuaJIT's PC (vm_arm.dasc ins_NEXT2: `ldr INS, [PC], #4`): the word
 	// AFTER the issuing instruction. While a handler runs, ip - 1 is its own
@@ -564,11 +564,12 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// does not RESUME after its helpers and keeps reading the frame.
 #define REGS (Instrumented ? frame->registers : regs)
 // Guest PC of a prepared word pointer. Cold: used only when publishing.
-#define PC_OF(word) code->pcOf(word)
+#define CODE (*PreparedCode::fromPc(entryPc))
+#define PC_OF(word) CODE.pcOf(word)
 // The issuing instruction, valid until its handler transfers control (after
 // TRANSFER_WORDS, ip names the target, not the successor).
 #define CURRENT_PC PC_OF(ip - 1)
-#define WORD_INDEX static_cast<u32>(ip - 1 - code->words())
+#define WORD_INDEX static_cast<u32>(ip - 1 - CODE.words())
 #ifdef BMSX_ARM32_DISPATCH
 	// Rebind storage after helpers: a stack or global bank may have moved,
 	// the active image changed or rewind history started a new epoch.
@@ -589,7 +590,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			const auto& owner = m_executionImagesByDomain[i];
 			if (!owner) continue;
 			const auto& rom = owner->romFunctions;
-			window.banks[i] = {reinterpret_cast<uintptr_t>(rom.prototypes.data()) - ((rom.tableAddress * ScalarWindow::RECORD_SCALE) >> 1),
+			window.banks[i] = {reinterpret_cast<uintptr_t>(rom.functions.data()) - rom.tableAddress,
 				reinterpret_cast<uintptr_t>(rom.text) - (rom.textAddress | FRAME_MARK),
 				owner->constPool.slots(),
 				static_cast<u32>(owner->constPool.size()), owner->tableTemplates.data()};
@@ -610,7 +611,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// the branch source. Used at fetch and by every RESUME: a helper may have
 	// changed the frame PC (calls, faults, observers), so ip is re-derived.
 #define ENTER_PUBLISHED_PC() do { \
-	ip = code->words() + (frame->pc() - code->entry.codeAddress) / INSTRUCTION_BYTES; \
+	ip = CODE.words() + (frame->pc() - CODE.entry.codeAddress) / INSTRUCTION_BYTES; \
 	if constexpr (!Instrumented) { regs = frame->registers; BIND_RUN(); } \
 	window.runStart = ip; \
 	window.runSource = nullptr; \
@@ -780,7 +781,7 @@ dispatch_fetch: {
 				enterInstructionFetchException(*frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 				continue;
 			}
-			code = frame->code ? frame->code : &codeForFrame(*frame);
+			entryPc = &(frame->code ? *frame->code : codeForFrame(*frame)).header;
 			ENTER_PUBLISHED_PC();
 			if constexpr (!Instrumented) {
 				budget = instructionBudgetRemaining;
@@ -818,7 +819,7 @@ dispatch_word: __attribute__((unused));
 				// the selected bank; ROM transfers select their own.
 				thread = window.thread;
 				frame = thread->currentFrame;
-				image = executionImageForDomain(code->executionDomainId);
+				image = executionImageForDomain(CODE.executionDomainId);
 				if (budget <= 0) goto dispatch_block_end;
 				op = instructionOp(word);
 			} else
@@ -834,7 +835,6 @@ dispatch_word: __attribute__((unused));
 
 #define FRAME (*frame)
 #define IMAGE (*image)
-#define CODE (*code)
 #define REG(index) REGS.get(static_cast<size_t>(index))
 // Rules 5 and 6: register stores of the scalar loop are admitted stores. They
 // skip the rewind-history test (the window was recorded for this epoch by
@@ -862,7 +862,7 @@ dispatch_word: __attribute__((unused));
 // the successor (lj_bc.h), which ip already names, so the target is ip + J.
 // Do not assign ip anywhere else in a handler.
 #define TRANSFER_WORDS(words) do { \
-	window.sourceCode = code; \
+	window.sourcePc = entryPc; \
 	window.runSource = ip - 1; \
 	ip += (words); \
 	window.runStart = ip; \
@@ -968,9 +968,9 @@ dispatch_block_end: __attribute__((unused));
 			// before deciding whether the next word belongs to this block.
 			if constexpr (!Instrumented) {
 				if (!SCALAR_EXIT_REQUESTED && ip != window.runStart && registerOp(instructionOp(ip[-1]))) {
-					const u32 index = static_cast<u32>(ip - code->words());
+					const u32 index = static_cast<u32>(ip - CODE.words());
 					if (index % REGISTER_BLOCK_WORDS != 0) {
-						if (instructionOp(*ip) == dispatchByte(DispatchOp::Refresh)) refreshWord(*image, *code, index);
+						if (instructionOp(*ip) == dispatchByte(DispatchOp::Refresh)) refreshWord(*image, CODE, index);
 						if (registerOp(instructionOp(*ip))) goto dispatch_word;
 					}
 				}
@@ -986,11 +986,11 @@ dispatch_enter_window: __attribute__((unused));
 			// frontier stays unpublished and the grant in its register. One
 			// shared block, for the reason given below.
 			if constexpr (!Instrumented) {
-				window.sourceCode = code;
+				window.sourcePc = entryPc;
 				window.runSource = ip - 1;
-				code = enteredCode;
-				image = executionImageForDomain(code->executionDomainId);
-				ip = code->words() + enteredIndex;
+				entryPc = &enteredCode->header;
+				image = executionImageForDomain(CODE.executionDomainId);
+				ip = CODE.words() + enteredIndex;
 				window.runStart = ip;
 				DISPATCH_NEXT();
 			}
@@ -1014,7 +1014,7 @@ dispatch_rebind_frame:
 				CallFrame* const entered = thread->currentFrame;
 				if (entered->executionImage == image && entered->code) {
 					frame = entered;
-					code = entered->code;
+					entryPc = &entered->code->header;
 					RESUME_SCALAR_FRONTIER();
 					DISPATCH_NEXT();
 				}

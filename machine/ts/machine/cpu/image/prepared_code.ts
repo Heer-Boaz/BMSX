@@ -8,7 +8,7 @@ import { ValueTag, valueTag, valuePayload } from '../../../spec/blua32/value';
 import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
 import { readLE32 } from '../../../common/endian';
 import {
-	BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
+	BLUA32_LFUNC_SIZE, BLUA32_PROTOTYPE_SIZE, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
 	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_FLAGS_OFFSET,
 } from '../../../spec/blua32/image_format';
@@ -17,18 +17,19 @@ import { DispatchOp, createPreparedCode, type Blua32ExecutionImage, type Prepare
 /** Prepared code of a published ROM function; its words are prepared on first dispatch. */
 export function romCode(image: Blua32ExecutionImage, address: number): PreparedCode {
 	const directory = image.romFunctions, records = directory.records;
-	const offset = (address - directory.tableAddress) >>> 0;
-	const index = offset / BLUA32_FUNCTION_RECORD_SIZE;
-	const existing = directory.prototypes[index];
+	const slot = (address - directory.tableAddress) >>> 0;
+	const index = slot / BLUA32_LFUNC_SIZE;
+	const existing = directory.functions[index];
 	if (existing !== null) return existing;
-	const firstPc = readLE32(records, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	const firstPc = readLE32(directory.pcs, slot);
+	const offset = index * BLUA32_PROTOTYPE_SIZE;
 	const start = readLE32(records, offset + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
 	const count = readLE32(records, offset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
 	const code = createPreparedCode(address, firstPc, firstPc + readLE32(records, offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET),
 		records[offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET], records[offset + BLUA32_FUNCTION_MAX_STACK_OFFSET],
 		readLE32(records, offset + BLUA32_FUNCTION_FLAGS_OFFSET), start, count, image.constSlots.subarray(2 * start, 2 * (start + count)), 0,
 		directory.textBytes, directory.textByteOffset + firstPc - directory.textAddress);
-	directory.prototypes[index] = code;
+	directory.functions[index] = code;
 	return code;
 }
 
@@ -69,7 +70,7 @@ function refreshCodeWords(code: PreparedCode, first: number, end: number): void 
 }
 
 export function refreshAllCode(image: Blua32ExecutionImage): void {
-	for (const code of image.romFunctions.prototypes) if (code !== null) refreshCodeWords(code, 0, code.words.length - 1);
+	for (const code of image.romFunctions.functions) if (code !== null) refreshCodeWords(code, 0, code.words.length - 1);
 	for (const list of image.ramCode.values()) for (const code of list) refreshCodeWords(code, 0, code.words.length - 1);
 }
 

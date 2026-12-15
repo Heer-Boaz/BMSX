@@ -26,9 +26,9 @@ struct FunctionEntry {
 
 	constexpr u32 registerCapacity() const { return std::max<u32>({1u, numParams, maxStack}); }
 
-	static FunctionEntry fromRecord(const u8* bytes) {
+	static FunctionEntry fromRecord(const u8* bytes, u32 pc) {
 		return {
-			readLE32(bytes + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET),
+			pc,
 			readLE32(bytes + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET),
 			bytes[BLUA32_FUNCTION_NUM_PARAMS_OFFSET],
 			bytes[BLUA32_FUNCTION_MAX_STACK_OFFSET],

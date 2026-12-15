@@ -173,7 +173,7 @@ auto encodeImage(
 
 	functionAddresses.resize(source.functions.size());
 	for (u32 index = 0; index < functionAddresses.size(); ++index) {
-		functionAddresses[index] = functionTableAddress + index * BLUA32_FUNCTION_RECORD_SIZE;
+		functionAddresses[index] = functionTableAddress + index * BLUA32_LFUNC_SIZE;
 	}
 
 	std::vector<u8> bytes(imageByteCount);
@@ -237,9 +237,9 @@ auto encodeImage(
 	u32 upvalueIndex = 0;
 	for (u32 index = 0; index < source.functions.size(); ++index) {
 		const Blua32TestFunction& function = source.functions[index];
-		u8* record = bytes.data() + functionTableOffset + index * BLUA32_FUNCTION_RECORD_SIZE;
+		u8* record = bytes.data() + functionTableOffset + source.functions.size() * BLUA32_LFUNC_SIZE + index * BLUA32_PROTOTYPE_SIZE;
 		writeLE32(
-			record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
+			bytes.data() + functionTableOffset + index * BLUA32_LFUNC_SIZE,
 			textAddress + function.firstWord * INSTRUCTION_BYTES
 		);
 		writeLE32(

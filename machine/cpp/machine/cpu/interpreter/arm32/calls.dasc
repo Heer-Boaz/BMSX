@@ -40,9 +40,9 @@
 |  ble ->done
 |  b ->vm_fetch
 |
-|// LFUNC->pc. A guest value holds a record address, never a host
-|// pointer. A ROM record selects one pointer in its bank. load()
-|// closures use their latched entry, including the borrowed K array.
+|// LFUNC->pc. ROM function addresses name word-sized PC fields.
+|// CARG3 holds bc[0]; negative PC2PROTO offsets address its prototype.
+|// Writable load() code takes its entry and K pool from the binding.
 |.macro closure_record, latched
 |  ldr CARG3, [DISPATCH, #run_closureEntryBias]
 |  ldr CARG1, [CARG3, CARG1]
@@ -51,13 +51,11 @@
 |  blo latched
 |.endmacro
 |
-|.macro lookup
+|.macro load_funcpc
 |  cmp CARG1, #cart_base
-|  ldrlo CARG3, [DISPATCH, #run_systemProtos]
-|  ldrhs CARG3, [DISPATCH, #run_cartProtos]
-|  ldr RB, [DISPATCH, #run_recordScale]
-|  mul RB, CARG1, RB
-|  ldr CARG3, [CARG3, RB, lsr #1]
+|  ldrlo CARG3, [DISPATCH, #run_systemFunctions]
+|  ldrhs CARG3, [DISPATCH, #run_cartFunctions]
+|  ldr CARG3, [CARG3, CARG1]
 |  cmp CARG3, #0
 |  beq ->done                     // First use publishes the prototype.
 |.endmacro
@@ -70,7 +68,7 @@
 |  bne other
 |  closure_record latched
 |1:
-|  lookup
+|  load_funcpc
 |.endmacro
 |
 |// FRAME_FUNC holds the function address itself. Its bank identifies
@@ -81,7 +79,7 @@
 |  bhs >1
 |  closure_record latched
 |1:
-|  lookup
+|  load_funcpc
 |  add CARG2, CARG3, #code_words
 |.endmacro
 |
@@ -94,13 +92,13 @@
 |.endmacro
 |
 |// BC_RET_Z / BC_CALLT. A ROM return PC selects both text and
-|// prototype bank. A closure in RAM still names its entry in that
+|// function bank. A closure in RAM still names its entry in that
 |// same ROM (writable entries use a delta link). The old KBASE is
 |// dead; keep the issuing instruction there until the new KBASE.
 |.macro frame_rom, link, tail
 |  cmp link, #(frame_mark + cart_base)
-|  ldrdlo CARG12, [DISPATCH, #run_systemProtos]
-|  ldrdhs CARG12, [DISPATCH, #run_cartProtos]
+|  ldrdlo CARG12, [DISPATCH, #run_systemFunctions]
+|  ldrdhs CARG12, [DISPATCH, #run_cartFunctions]
 |  add KBASE, CARG2, link
 |  ldr KBASE, [KBASE, #-4]
 |  decode_RA RB, KBASE
@@ -115,9 +113,7 @@
 |  cmp CARG3, #(cart_base - ram_base)
 |  ldrlo CARG3, [DISPATCH, #run_closureEntryBias]
 |  ldrlo CARG2, [CARG3, CARG2]
-|  ldr CARG3, [DISPATCH, #run_recordScale]
-|  mul CARG2, CARG3, CARG2
-|  ldr CARG3, [CARG1, CARG2, lsr #1]
+|  ldr CARG3, [CARG1, CARG2]
 |  cmp CARG3, #0
 |  beq ->done
 |  ldr CARG2, [CARG3, #code_bias]
@@ -163,7 +159,7 @@
 |  add RC, RC, RA, lsl #3
 |  sub CARG4, CARG4, RA
 |  add CARG2, RC, #8
-|  ldrb RB, [CARG3, #code_entry]
+|  ldrb RB, [CARG3]
 |  cmp RB, #BC_IFUNCV
 |  beq >2
 |  check_frame ->pcall_grow
@@ -229,7 +225,7 @@
 |  ldr INS, [sp]
 |  cmp CRET1, #0
 |  beq ->fff_fallback
-|  ldr CARG3, [DISPATCH, #run_targetCode]
+|  ldr CARG3, [DISPATCH, #run_targetPc]
 |  ldrb RB, [CARG3, #code_capacity]
 |  mov CARG2, CRET1
 |  mov CARG4, RC
@@ -237,7 +233,7 @@
 |  decode_RA8 RC, INS
 |  add RC, BASE, RC
 |  add RC, RC, RA, lsl #3
-|  ldrb RB, [CARG3, #code_entry]
+|  ldrb RB, [CARG3]
 |  cmp RB, #BC_IFUNCV
 |  beq ->pcall_vararg
 |  b ->pcall_fixed
@@ -255,7 +251,7 @@
 |  cmp RB, #0
 |  beq ->vm_resume
 |  ldr RC, [DISPATCH, #run_capacity]
-|  ldr CARG3, [DISPATCH, #run_targetCode]
+|  ldr CARG3, [DISPATCH, #run_targetPc]
 |  add RC, BASE, RC, lsl #3
 |  add RC, RC, #frame_control_bytes
 |  add BASE, RC, #8
@@ -263,7 +259,7 @@
 |  str CARG1, [DISPATCH, #run_capacity]
 |  mov CARG1, #frame_cont
 |  bl ->link_delta
-|  ldrb OP, [CARG3, #code_entry]
+|  ldrb OP, [CARG3]
 |  cmp OP, #BC_IFUNCV
 |  bne ->ifuncf_body
 |  add BASE, BASE, CARG4, lsl #3
@@ -341,7 +337,7 @@
 |  subeq RC, RC, RB, lsl #3
 |  cmp CARG3, #0
 |  beq ->callt_ff
-|  ldrb OP, [CARG3, #code_entry]
+|  ldrb OP, [CARG3]
 |  add CARG2, RC, #8
 |  cmp OP, #BC_IFUNCV
 |  beq >4
@@ -395,7 +391,7 @@
 |  ldr CARG1, [RC, #4]
 |  add PC, CARG2, CARG1
 |  sub CARG2, RC, RB, lsl #3
-|  str CARG3, [DISPATCH, #run_code]
+|  str CARG3, [DISPATCH, #run_entryPc]
 |  ldrb CARG1, [CARG3, #code_capacity]
 |  add RB, RB, CARG4
 |  cmp CARG1, RB
@@ -443,7 +439,7 @@
 |  cmp RB, #iter_call
 |  moveq KBASE, #cost_ITERN
 |  movne KBASE, #cost_CALL
-|  ldr RB, [DISPATCH, #run_code]
+|  ldr RB, [DISPATCH, #run_entryPc]
 |  ldr CARG1, [RB, #code_pc]
 |  sub CARG1, CARG1, #ram_base
 |  cmp CARG1, #(cart_base - ram_base)
@@ -459,11 +455,11 @@
 |   lsr CARG4, INS, #24
 |  lua_target ->fixed_other, ->call_latched
 |  check_open RC, 0, ->done
-|  ldr RB, [DISPATCH, #run_code]
+|  ldr RB, [DISPATCH, #run_entryPc]
 |   mov KBASE, #cost_CALL
 |->ins_call:
 |  ldr RA, [RB, #code_bias]
-|   ldrb OP, [CARG3, #code_entry]
+|   ldrb OP, [CARG3]
 |  sub RA, PC, RA
 |->ins_callt:
 |  ldr OP, [DISPATCH, OP, lsl #2]
@@ -542,11 +538,11 @@
 |  mov RA, RA, lsr #1
 |  orr RA, RA, #(frame_mark+frame_delta)
 |  orr RA, RA, RB, lsl #8
-|  ldrb OP, [CARG3, #code_entry]
+|  ldrb OP, [CARG3]
 |  b ->ins_callt
 |
 |->link_delta:
-|  ldr RB, [DISPATCH, #run_code]
+|  ldr RB, [DISPATCH, #run_entryPc]
 |  add RB, RB, #code_words
 |  sub RB, PC, RB
 |  orr CARG1, CARG1, #(frame_mark+frame_delta)
@@ -582,7 +578,7 @@
 |  ldr CARG1, [DISPATCH, #run_cpu]
 |  bl extern latched_code
 |  ldr INS, [sp, #8]
-|  mov CARG3, CRET1
+|  add CARG3, CRET1, #code_header
 |  uxtb RB, INS
 |  cmp RB, #op_callt
 |  beq ->tail_proto
@@ -601,7 +597,7 @@
 |// An open producer sets MULTRES even when it copies no values.
 |=>BC_VARARG:
 |  ldr CARG1, [BASE, #-4]
-|  ldr CARG2, [DISPATCH, #run_code]
+|  ldr CARG2, [DISPATCH, #run_entryPc]
 |  ldrb CARG2, [CARG2, #code_params]
 |  and RB, CARG1, #frame_type
 |  cmp RB, #frame_varg
@@ -848,7 +844,7 @@
 |  save_vm
 |  str CARG1, [sp, #4]
 |  str CARG4, [sp, #8]
-|  str CARG3, [DISPATCH, #run_targetCode]
+|  str CARG3, [DISPATCH, #run_targetPc]
 |  sub RC, RC, BASE
 |  asr CARG4, RC, #3
 |  mov BASE, lr
@@ -859,7 +855,7 @@
 |  mov CARG2, CRET1
 |  mov RB, BASE
 |  ldr BASE, [DISPATCH, #run_base]
-|  ldr CARG3, [DISPATCH, #run_targetCode]
+|  ldr CARG3, [DISPATCH, #run_targetPc]
 |  reload_ins INS, CARG1
 |  cmp CARG2, #0
 |  beq ->done
@@ -973,9 +969,9 @@
 |  str RC, [DISPATCH, #run_capacity]
 |  sub PC, PC, #4
 |  str PC, [DISPATCH, #run_runSource]
-|  ldr CARG1, [DISPATCH, #run_code]
-|  str CARG3, [DISPATCH, #run_code]
-|  str CARG1, [DISPATCH, #run_sourceCode]
+|  ldr CARG1, [DISPATCH, #run_entryPc]
+|  str CARG3, [DISPATCH, #run_entryPc]
+|  str CARG1, [DISPATCH, #run_sourcePc]
 |  str RB, [DISPATCH, #run_runStart]
 |  mov PC, RB
 |  ldr KBASE, [CARG3, #code_k]

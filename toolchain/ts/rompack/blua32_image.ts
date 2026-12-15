@@ -10,7 +10,7 @@ import {
 	BLUA32_CONSTANT_RECORD_SIZE,
 	BLUA32_CONSTANT_TAG_OFFSET,
 	BLUA32_FUNCTION_ALIGNMENT,
-	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
+	BLUA32_LFUNC_SIZE, BLUA32_PROTOTYPE_SIZE,
 	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
 	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET,
 	BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
@@ -242,11 +242,11 @@ export type Blua32ImageLayout = {
 export function blua32FunctionIndexAtAddress(image: Blua32ImageLayout, functionAddress: number): number {
 	const tableOffset = functionAddress - image.header.functionTableAddress;
 	if (tableOffset < 0
-		|| tableOffset >= image.header.functionCount * BLUA32_FUNCTION_RECORD_SIZE
-		|| tableOffset % BLUA32_FUNCTION_RECORD_SIZE !== 0) {
+		|| tableOffset >= image.header.functionCount * BLUA32_LFUNC_SIZE
+		|| tableOffset % BLUA32_LFUNC_SIZE !== 0) {
 		return -1;
 	}
-	return tableOffset / BLUA32_FUNCTION_RECORD_SIZE;
+	return tableOffset / BLUA32_LFUNC_SIZE;
 }
 
 
@@ -328,9 +328,9 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const functions = new Array<Blua32FunctionRecord>(header.functionCount);
 	for (let index = 0; index < functions.length; index += 1) {
-		const offset = functionTableOffset + index * BLUA32_FUNCTION_RECORD_SIZE;
-		const address = header.functionTableAddress + index * BLUA32_FUNCTION_RECORD_SIZE;
-		const codeAddress = view.getUint32(offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, true);
+		const offset = functionTableOffset + header.functionCount * BLUA32_LFUNC_SIZE + index * BLUA32_PROTOTYPE_SIZE;
+		const address = header.functionTableAddress + index * BLUA32_LFUNC_SIZE;
+		const codeAddress = view.getUint32(functionTableOffset + index * BLUA32_LFUNC_SIZE, true);
 		const codeByteCount = view.getUint32(offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, true);
 		const flags = view.getUint32(offset + BLUA32_FUNCTION_FLAGS_OFFSET, true);
 		const upvalueTableAddress = view.getUint32(offset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, true);
