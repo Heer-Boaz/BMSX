@@ -4,6 +4,7 @@
 
 #include <bit>
 #include "machine/cpu/frames/upvalue.h"
+#include "machine/cpu/values/numeral.h"
 #include "machine/cpu/values/value_arithmetic.h"
 #include "machine/cpu/interpreter/numeric_for.h"
 #include "machine/cpu/values/value_comparison.h"

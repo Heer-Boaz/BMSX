@@ -279,7 +279,7 @@
 |  b >2
 |1:
 |  cmp CARG2, #tag_float
-|  bne ->op_fallback
+|  bne ->ff_check_ABS
 |  bic CARG1, CARG1, #0x80000000
 |2:
 |  b ->unary_result
@@ -290,7 +290,7 @@
 |  unary name, 1
 |  beq ->unary_result
 |  cmp CARG2, #tag_float
-|  bne ->op_fallback
+|  bne ->ff_check_..name
 |  lsl CARG3, CARG1, #1
 |  adds RB, CARG3, #0x01000000
 |  bpl >2                         // |x| < 1 or exponent all ones.

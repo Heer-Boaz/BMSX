@@ -20,6 +20,30 @@
 |  b ->math_CEIL
 |  ffunc Round, 1
 |  b ->math_ROUND
+|// lib_math.c math_abs / FFH_RETRY. The same operations also take a
+|// source register in BLua32, so retry with the converted operand in
+|// CARG12, never by rewriting the guest's source.
+|.macro math_retry, name
+|->ff_check_..name:
+|  mov RA, INS
+|  bl ->fff_checknum
+|  b ->math_..name
+|.endmacro
+|  math_retry ABS
+|  math_retry FLOOR
+|  math_retry CEIL
+|  math_retry ROUND
+|->fff_checknum:
+|  str lr, [sp]
+|  sub BUDGET, BUDGET, RC
+|  ldr CARG3, [DISPATCH, #run_strings]
+|  save_vm
+|  bl extern lib_checknum
+|  mov RC, #0                       // Already debited, including on error.
+|  mov INS, RA
+|  decode_RA8 RA, INS
+|  ldr pc, [sp]
+|
 |  ffunc RawLen, 1
 |  b ->length
 |

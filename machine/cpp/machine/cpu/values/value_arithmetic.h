@@ -1,7 +1,6 @@
 #pragma once
 
 #include "machine/cpu/errors.h"
-#include "machine/cpu/values/numeral.h"
 #include "machine/cpu/values/string_pool.h"
 #include "spec/blua32/numeric.h"
 #include "spec/blua32/opcode.h"
@@ -60,11 +59,7 @@ inline Value valueNegate(Value value) {
 template<OpCode operation>
 inline Value valueUnaryMath(Value value, const StringPool& strings) {
 	if (valueIsInteger(value)) return operation == OpCode::ABS && asInteger(value) < 0 ? valueNegate(value) : value;
-	if (valueIsString(value)) {
-		value = scanNumeral(strings.bytes(asStringId(value)));
-		if (valueIsInteger(value)) value = valueFloat(static_cast<float>(asInteger(value)));
-	}
-	if (!valueIsFloat(value)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	if (!valueIsFloat(value)) value = checkMathNumber(value, strings);
 	if constexpr (operation == OpCode::ABS) return valueFloatBits(valuePayload(value) & 0x7fffffffu);
 	const float x = asFloat(value);
 	// A binary32 outside the signed word range is already integral, infinite or NaN.

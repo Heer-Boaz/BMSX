@@ -53,13 +53,19 @@ export function valueNegate(value: Value): Value {
 	if (valueIsInteger(value)) return valueInteger((-asInteger(value)) | 0);
 	return valueFloatBits(luaFloatNegateBits(valuePayload(value)));
 }
+// lj_lib_checknum after the numeric fast path. A string argument
+// enters unary math as a Float even when it spells an Integer.
+function checkMathNumber(operand: Value, strings: StringPool): Value {
+	if (valueTag(operand) === ValueTag.String) {
+		const n = strings.number(valuePayload(operand));
+		if (valueIsInteger(n)) return valueFloat(asInteger(n));
+		if (valueIsFloat(n)) return n;
+	}
+	throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+}
 export function valueUnaryMath(operation: OpCode, value: Value, strings: StringPool): Value {
 	if (valueIsInteger(value)) return operation === OpCode.ABS && asInteger(value) < 0 ? valueNegate(value) : value;
-	if (valueTag(value) === ValueTag.String) {
-		value = strings.number(valuePayload(value));
-		if (valueIsInteger(value)) value = valueFloat(asInteger(value));
-	}
-	if (!valueIsFloat(value)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	if (!valueIsFloat(value)) value = checkMathNumber(value, strings);
 	if (operation === OpCode.ABS) return valueFloatBits(valuePayload(value) & 0x7fffffff);
 	const x = asFloat(value);
 	// A binary32 outside the signed word range is already integral, infinite or NaN.
