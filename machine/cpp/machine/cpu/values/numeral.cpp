@@ -6,10 +6,10 @@
 
 namespace bmsx {
 namespace {
-unsigned hexDigit(unsigned char c) {
+unsigned digitValue(unsigned char c) {
 	if (c >= '0' && c <= '9') return c - '0';
 	const unsigned lower = c | 32;
-	return lower >= 'a' && lower <= 'f' ? lower - 'a' + 10 : 16;
+	return lower >= 'a' && lower <= 'z' ? lower - 'a' + 10 : 36;
 }
 
 // As in LuaJIT's strscan_hex: retain the leading word and whether any
@@ -23,8 +23,8 @@ Value scanHexFloat(std::string_view text, bool negative) {
 	bool point = false, hasDigit = false, sticky = false;
 	for (; p != end; ++p) {
 		if (*p == '.' && !point) { point = true; continue; }
-		const unsigned d = hexDigit(*p);
-		if (d == 16) break;
+		const unsigned d = digitValue(*p);
+		if (d >= 16) break;
 		hasDigit = true;
 		if (point) scale -= 4;
 		if (head < 0x10000000u) head = (head << 4) | d;
@@ -69,30 +69,30 @@ Value scanHexFloat(std::string_view text, bool negative) {
 }
 } // namespace
 
-Value scanNumeral(std::string_view text) {
+Value scanNumeral(std::string_view text, unsigned radix) {
 	const auto space = [](unsigned char c) { return c == 32 || (c >= 9 && c <= 13); };
 	while (!text.empty() && space(text.front())) text.remove_prefix(1);
 	while (!text.empty() && space(text.back())) text.remove_suffix(1);
 	const bool negative = text.starts_with('-');
 	if (negative || text.starts_with('+')) text.remove_prefix(1);
-	const bool hex = text.starts_with("0x") || text.starts_with("0X");
+	const bool hex = !radix && (text.starts_with("0x") || text.starts_with("0X"));
 	if (hex) text.remove_prefix(2);
 	if (text.empty()) return valueNil();
 
 	const char* first = text.data();
 	const char* end = first + text.size();
-	const unsigned base = hex ? 16 : 10;
+	const unsigned base = radix ? radix : hex ? 16 : 10;
 	const u32 max = negative ? 0x80000000u : 0x7fffffffu;
 	const char* p = first;
 	u32 word = 0;
 	for (; p != end; ++p) {
-		const unsigned digit = hexDigit(*p);
-		if (digit >= base || (!hex && (word > max / 10 || (word == max / 10 && digit > max % 10)))) break;
+		const unsigned digit = digitValue(*p);
+		if (digit >= base || (!radix && !hex && (word > max / 10 || (word == max / 10 && digit > max % 10)))) break;
 		word = word * base + digit;
 	}
 	if (p == end) return valueInteger(static_cast<i32>(negative ? 0u - word : word));
 	// Do not admit the host spellings inf/nan, or a second sign.
-	if (p == first && *p != '.') return valueNil();
+	if (radix || (p == first && *p != '.')) return valueNil();
 	if (hex) return scanHexFloat(text, negative);
 
 	// fast_float rounds directly to binary32 from a byte range. On range

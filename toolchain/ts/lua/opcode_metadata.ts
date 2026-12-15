@@ -63,7 +63,7 @@ export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'TDUP',
 	'ERRNNIL',
 	'ITERL',
-	'ABS', 'FLOOR', 'CEIL', 'ROUND',
+	'ABS', 'FLOOR', 'CEIL', 'ROUND', 'CALLT', 'UCLO',
 ];
 
 export const BC_NAMES: ReadonlyArray<string> = [
@@ -81,7 +81,7 @@ export const BC_NAMES: ReadonlyArray<string> = [
 	'JMPIFNOT', 'FORPREP', 'FORLOOP', 'ISNEXT', 'ITERN', 'ITERL', 'CALL', 'RET', 'VARARG',
 	'TBC', 'ERRNNIL', 'CLOSURE', 'CLOSUREREG', 'LDW', 'LDU8', 'LDU16', 'LDU32', 'LDF32',
 	'LDF64', 'STW', 'STU8', 'STU16', 'STU32', 'STF32', 'STF64', 'STWORDS',
-	'MFC0', 'MTC0', 'RFE', 'ABS', 'FLOOR', 'CEIL', 'ROUND', 'HALT',
+	'MFC0', 'MTC0', 'RFE', 'ABS', 'FLOOR', 'CEIL', 'ROUND', 'UCLO', 'CALLT', 'HALT',
 ];
 
 export const OPCODE_CATEGORY: ReadonlyArray<string> = [
@@ -93,4 +93,5 @@ export const OPCODE_CATEGORY: ReadonlyArray<string> = [
 	'closure creation', 'upvalue', 'upvalue', 'vararg', 'call/return', 'call/return', 'memory I/O', 'system control',
 	'load/move', 'global/sys access', 'global/sys access', 'global/sys access', 'global/sys access', 'table get/set', 'table get/set', 'table get/set',
 	'table get/set', 'table get/set', 'sleep/halt', 'table creation', 'global/sys access', 'branch/jump',
+	'arithmetic', 'arithmetic', 'arithmetic', 'arithmetic', 'call/return', 'branch/jump',
 ];

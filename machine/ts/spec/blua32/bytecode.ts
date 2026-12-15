@@ -31,7 +31,7 @@ export const enum Bc {
 	LDW, LDU8, LDU16, LDU32, LDF32, LDF64,
 	STW, STU8, STU16, STU32, STF32, STF64,
 	STWORDS,
-	MFC0, MTC0, RFE, ABS, FLOOR, CEIL, ROUND, HALT,
+	MFC0, MTC0, RFE, ABS, FLOOR, CEIL, ROUND, UCLO, CALLT, HALT,
 }
 
 export const BC_COUNT = Bc.HALT + 1;
@@ -109,6 +109,7 @@ for (let i = 0; i < BC_COMPARE_COUNT; i += 1) {
 	row(BC_COMPARE_FIRST_VV + i, BC_COMPARE_OPERATIONS[i], BcFormat.ABC);
 }
 row(Bc.JMP, OpCode.JMP, BcFormat.AJ);
+row(Bc.UCLO, OpCode.UCLO, BcFormat.AJ);
 row(Bc.JMPIF, OpCode.JMPIF, BcFormat.AJ);
 row(Bc.JMPIFNOT, OpCode.JMPIFNOT, BcFormat.AJ);
 row(Bc.FORPREP, OpCode.FORPREP, BcFormat.AJ);
@@ -117,6 +118,7 @@ row(Bc.ISNEXT, OpCode.ISNEXT, BcFormat.AJ);
 row(Bc.ITERN, OpCode.ITERN, BcFormat.ABC);
 row(Bc.ITERL, OpCode.ITERL, BcFormat.AJ);
 row(Bc.CALL, OpCode.CALL, BcFormat.ABC);
+row(Bc.CALLT, OpCode.CALLT, BcFormat.ABC);
 row(Bc.RET, OpCode.RET, BcFormat.AD);
 row(Bc.VARARG, OpCode.VARARG, BcFormat.AD);
 row(Bc.TBC, OpCode.TBC, BcFormat.AD);
@@ -157,9 +159,9 @@ export function bcSkipsNext(bc: number): boolean {
 	return bc >= BC_COMPARE_FIRST_VK && bc < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT;
 }
 
-// Operations that never continue at their successor.
+// Operations that can terminate a function. A suspending C tail call can still have a resume RETURN.
 export function bcEndsFlow(bc: number): boolean {
-	return bc === Bc.JMP || bc === Bc.ISNEXT || bc === Bc.RET || bc === Bc.RFE;
+	return bc === Bc.JMP || bc === Bc.UCLO || bc === Bc.ISNEXT || bc === Bc.CALLT || bc === Bc.RET || bc === Bc.RFE;
 }
 
 // One instruction in the semantic operand model of opcode.ts. Constants are
@@ -218,7 +220,7 @@ export function decodeOperation(word: number, pc: number, constantBase: number, 
 		case Bc.TDUP: out.bx = constantBase + d; break;
 		// c = 1: bx is the register holding a function record address.
 		case Bc.CLOSUREREG: out.bx = d; out.c = 1; break;
-		case Bc.JMP: case Bc.JMPIF: case Bc.JMPIFNOT: case Bc.FORPREP: case Bc.FORLOOP: case Bc.ISNEXT: case Bc.ITERL:
+		case Bc.JMP: case Bc.UCLO: case Bc.JMPIF: case Bc.JMPIFNOT: case Bc.FORPREP: case Bc.FORLOOP: case Bc.ISNEXT: case Bc.ITERL:
 			out.bx = (pc + (1 + instructionJ(word)) * INSTRUCTION_BYTES) >>> 0;
 			break;
 		default:

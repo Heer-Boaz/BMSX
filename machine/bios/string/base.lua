@@ -1,66 +1,18 @@
 module<const>
-local byte<const> = __bmsx_string_byte
-local char<const> = __bmsx_string_char
 local check_string<const> = __bmsx_checkstring
 local check_integer<const> = require('number/parse').checkinteger
-local table<const> = require('table')
-local concat<const> = table.concat
 local string<const> = {}
 
 string.from_bytes = __bmsx_string_from_bytes
-
-local ascii_upper_a<const> = 65
-local ascii_upper_z<const> = 90
-local ascii_lower_a<const> = 97
-local ascii_lower_z<const> = 122
-local ascii_case_delta<const> = ascii_lower_a - ascii_upper_a
-
-local map_ascii_case<const> = function(argument, first, last, delta)
-	local value<const> = check_string(argument)
-	local mapped<const> = {}
-	for index = 1, #value do
-		local code = byte(value, index)
-		if code >= first and code <= last then
-			code = code + delta
-		end
-		mapped[index] = char(code)
-	end
-	return concat(mapped)
-end
-
-string.byte = byte
-string.char = char
-
+string.byte = __bmsx_string_byte
+string.char = __bmsx_string_char
+string.sub = __bmsx_string_sub
+string.reverse = __bmsx_string_reverse
+string.lower = __bmsx_string_lower
+string.upper = __bmsx_string_upper
 
 string.len = function(value)
 	return #check_string(value)
-end
-
-
-string.upper = function(value)
-	return map_ascii_case(value, ascii_lower_a, ascii_lower_z, -ascii_case_delta)
-end
-
-
-string.lower = function(value)
-	return map_ascii_case(value, ascii_upper_a, ascii_upper_z, ascii_case_delta)
-end
-
-
-string.sub = __bmsx_string_sub
-
-
-string.reverse = function(argument)
-	local value<const> = check_string(argument)
-	local length<const> = #value
-	if length <= 1 then
-		return value
-	end
-	local output<const> = {}
-	for index = length, 1, -1 do
-		output[#output + 1] = char(byte(value, index))
-	end
-	return concat(output)
 end
 
 string.rep = function(argument, count_arg, separator_arg)

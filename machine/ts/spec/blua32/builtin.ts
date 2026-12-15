@@ -41,7 +41,7 @@ export const enum BuiltinFunctionId {
 	RawEqual = 37,
 	Presentation = 38,
 	ScalarLiteral = 39,
-	ParseNumber = 40,
+	ToNumber = 40,
 	TablePack = 41,
 	Metafield = 42,
 	TableJoin = 43,
@@ -51,6 +51,30 @@ export const enum BuiltinFunctionId {
 	Floor = 47,
 	Ceil = 48,
 	Round = 49,
+	Assert = 50,
+	Sqrt = 51,
+	IPairs = 52,
+	Min = 53,
+	Max = 54,
+	Pairs = 55,
+	IPairsAux = 56,
+	ToString = 57,
+	StringReverse = 58,
+	StringLower = 59,
+	StringUpper = 60,
+	Fmod = 61,
+	Modf = 62,
+	Sin = 63,
+	Cos = 64,
+	Tan = 65,
+	Asin = 66,
+	Acos = 67,
+	Atan = 68,
+	Exp = 69,
+	Log = 70,
+	CoroutineWrapAux = 71,
+	Frexp = 72,
+	Ldexp = 73,
 }
 
 // A first-class library function and its single-operand instruction have
@@ -64,8 +88,6 @@ export function unaryMathOperation(id: BuiltinFunctionId): OpCode | undefined {
 	}
 }
 
-export const BUILTIN_FUNCTION_COUNT = 50;
-
 export const BUILTIN_CYCLES = new Uint8Array([
 	52, 39, 48, 66, 66, 67, 75, 118,
 	100, 48, 44, 44, 48, 160, 64, 64,
@@ -73,8 +95,17 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	48, 48, 48, 48, 48, 32, 111, 255,
 	128, 48, 48, 96, 48, 48, 64, 64,
 	128, 128, 48, 255, 128, 160, 48, 48,
+	48, 48, 75, 48, 52, 48, 48, 52,
+	52, 64, 111, 111, 111, 48, 48, 48,
+	48, 48, 48, 48, 48, 48, 48, 64,
 	48, 48,
 ]);
+export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
+
+// System bank: the coroutine entry follows the FFH_TAILCALL functions.
+export const FF_COROUTINE_ENTRY = BuiltinFunctionId.ToString - BuiltinFunctionId.Min + 1;
+
+export const FF_COROUTINE_WRAP_ERR = FF_COROUTINE_ENTRY + 1;
 
 export interface LuaBootPrimitive {
 	readonly name: string;
@@ -96,6 +127,7 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_xpcall', id: BuiltinFunctionId.XPCall },
 	{ name: '__bmsx_coroutine_create', id: BuiltinFunctionId.CoroutineCreate },
 	{ name: '__bmsx_coroutine_resume', id: BuiltinFunctionId.CoroutineResume },
+	{ name: '__bmsx_coroutine_wrap_aux', id: BuiltinFunctionId.CoroutineWrapAux },
 	{ name: '__bmsx_coroutine_yield', id: BuiltinFunctionId.CoroutineYield },
 	{ name: '__bmsx_coroutine_status', id: BuiltinFunctionId.CoroutineStatus },
 	{ name: '__bmsx_coroutine_running', id: BuiltinFunctionId.CoroutineRunning },
@@ -112,6 +144,9 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_number_type', id: BuiltinFunctionId.NumberType },
 	{ name: '__bmsx_tointeger', id: BuiltinFunctionId.ToInteger },
 	{ name: '__bmsx_string_sub', id: BuiltinFunctionId.StringSub },
+	{ name: '__bmsx_string_reverse', id: BuiltinFunctionId.StringReverse },
+	{ name: '__bmsx_string_lower', id: BuiltinFunctionId.StringLower },
+	{ name: '__bmsx_string_upper', id: BuiltinFunctionId.StringUpper },
 	{ name: '__bmsx_table_copy', id: BuiltinFunctionId.TableCopy },
 	{ name: '__bmsx_table_pack', id: BuiltinFunctionId.TablePack },
 	{ name: '__bmsx_table_create', id: BuiltinFunctionId.TableCreate },
@@ -119,6 +154,25 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_floor', id: BuiltinFunctionId.Floor },
 	{ name: '__bmsx_ceil', id: BuiltinFunctionId.Ceil },
 	{ name: '__bmsx_round', id: BuiltinFunctionId.Round },
+	{ name: '__bmsx_assert', id: BuiltinFunctionId.Assert },
+	{ name: '__bmsx_sqrt', id: BuiltinFunctionId.Sqrt },
+	{ name: '__bmsx_fmod', id: BuiltinFunctionId.Fmod },
+	{ name: '__bmsx_modf', id: BuiltinFunctionId.Modf },
+	{ name: '__bmsx_sin', id: BuiltinFunctionId.Sin },
+	{ name: '__bmsx_cos', id: BuiltinFunctionId.Cos },
+	{ name: '__bmsx_tan', id: BuiltinFunctionId.Tan },
+	{ name: '__bmsx_asin', id: BuiltinFunctionId.Asin },
+	{ name: '__bmsx_acos', id: BuiltinFunctionId.Acos },
+	{ name: '__bmsx_atan', id: BuiltinFunctionId.Atan },
+	{ name: '__bmsx_exp', id: BuiltinFunctionId.Exp },
+	{ name: '__bmsx_frexp', id: BuiltinFunctionId.Frexp },
+	{ name: '__bmsx_ldexp', id: BuiltinFunctionId.Ldexp },
+	{ name: '__bmsx_log', id: BuiltinFunctionId.Log },
+	{ name: '__bmsx_ipairs', id: BuiltinFunctionId.IPairs },
+	{ name: '__bmsx_min', id: BuiltinFunctionId.Min },
+	{ name: '__bmsx_max', id: BuiltinFunctionId.Max },
+	{ name: '__bmsx_pairs', id: BuiltinFunctionId.Pairs },
+	{ name: '__bmsx_ipairs_aux', id: BuiltinFunctionId.IPairsAux },
 	{ name: '__bmsx_table_join', id: BuiltinFunctionId.TableJoin },
 	{ name: '__bmsx_string_replacement', id: BuiltinFunctionId.StringReplacement },
 	{ name: '__bmsx_string_from_bytes', id: BuiltinFunctionId.StringFromBytes },
@@ -128,8 +182,9 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_asstring', id: BuiltinFunctionId.AsString },
 	{ name: '__bmsx_rawequal', id: BuiltinFunctionId.RawEqual },
 	{ name: '__bmsx_rawlen', id: BuiltinFunctionId.RawLen },
+	{ name: '__bmsx_tostring', id: BuiltinFunctionId.ToString },
 	{ name: '__bmsx_presentation', id: BuiltinFunctionId.Presentation },
 	{ name: '__bmsx_metafield', id: BuiltinFunctionId.Metafield },
-	{ name: '__bmsx_parsenumber', id: BuiltinFunctionId.ParseNumber },
+	{ name: '__bmsx_tonumber', id: BuiltinFunctionId.ToNumber },
 	{ name: '__bmsx_scalar_literal', id: BuiltinFunctionId.ScalarLiteral },
 ];

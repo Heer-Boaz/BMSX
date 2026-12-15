@@ -102,7 +102,7 @@ void ramCodeWrite(bool scalar) {
 // RET reads its receiver from the word before the caller's Pc (LuaJIT's BC_RET
 // reads the CALL at PC-4): a frame entered by a CALL stores none. Guest RAM
 // code is writable, so the word in force at the return selects the receiver.
-void rewrittenCallWord(bool scalar) {
+void rewrittenCallWord(bool scalar, u8 destination) {
 	Machine m(test::ramFunctionHostImage(), scalar, test::RAM_CODE_FIXTURE_BYTES);
 	constexpr u32 record = RAM_BASE + 0x1800u, calleeCode = RAM_BASE + 0x2000u;
 	std::array<u8, 5 * INSTRUCTION_BYTES> text;
@@ -124,14 +124,16 @@ void rewrittenCallWord(bool scalar) {
 	require(m.cpu.run(entered) == RunResult::Yielded && m.cpu.getFrameDepth() == 2,
 		"the funded CALL enters its callee");
 	const Value closure = m.cpu.readFrameRegister(0, 4); // Register 0 is the live frame slot.
-	// Two results at register 2 instead of one at register 0.
-	writeABC(text, 2, Bc::CALL, 2, 1, 3);
+	// A fixed receiver must leave MULTRES alone, even if only C changed.
+	const int top = caller.top();
+	writeABC(text, 2, Bc::CALL, destination, 1, 3);
 	m.memory.writeBytes(RAM_BASE + 2 * INSTRUCTION_BYTES, text.data() + 2 * INSTRUCTION_BYTES, INSTRUCTION_BYTES);
 	require(m.cpu.run(1000) == RunResult::Halted && m.cpu.getFrameDepth() == 1,
 		"the callee returns into the halting caller");
-	require(caller.registers.get(2) == valueInteger(7) && caller.registers.get(3) == valueInteger(9)
-		&& caller.registers.get(0) == closure,
-		"RET delivers through the caller's current, verified CALL word");
+	require(caller.top() == top && caller.registers.get(destination) == valueInteger(7)
+		&& caller.registers.get(destination + 1) == valueInteger(9)
+		&& (destination == 0 || caller.registers.get(0) == closure),
+		"RET uses the current CALL operands without opening a fixed receiver");
 }
 } // namespace
 
@@ -141,7 +143,8 @@ int main() {
 			functionConstants(scalar);
 			invalidOperandTariff(scalar);
 			ramCodeWrite(scalar);
-			rewrittenCallWord(scalar);
+			rewrittenCallWord(scalar, 0);
+			rewrittenCallWord(scalar, 2);
 		}
 	} catch (const std::exception& error) {
 		std::cerr << error.what() << '\n';

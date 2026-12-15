@@ -284,6 +284,7 @@ private:
 	void runBuiltinNextValue(Value target, Value key, BuiltinResults& out);
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out);
+	template<BuiltinFunctionId op> static StringId putString(CPU& cpu, StringId id);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);
 	int startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&);
 	void invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource&);
@@ -345,7 +346,7 @@ private:
 	void leaveFrame(Thread& thread);
 	void restoreEntryMultres(const Value* linkSlot);
 	// `function` is a Closure or a RomFunction.
-	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection = nullptr);
+	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection = nullptr, bool tail = false);
 	ArgumentPlacement enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags);
 	CallFrame* pushFrame(Value function, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);

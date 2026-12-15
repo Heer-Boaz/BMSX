@@ -597,7 +597,21 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	resumeFrameBank();
 	resumer->setStatus(ThreadStatus::Running);
 	CallFrame& caller = *resumer->currentFrame;
-	const auto result = resumer->transferResult();
+	auto result = resumer->transferResult();
+	if (result.word & CallResultPlacement::wrapBit) {
+		thread->setResumer(0u);
+		result.word &= ~CallResultPlacement::wrapBit;
+		if (!succeeded) {
+			if (thread->status() != ThreadStatus::Failed) throw LuaThrownValueError(thread->error());
+			const Value co = valueThread(thread->address);
+			pushFrame(m_systemGlobalBank.values().get(FF_COROUTINE_WRAP_ERR), BuiltinArgsView(&co, 1), CallResultPlacement::discard());
+		} else if (source.frame) {
+			writeReturnValuesFromRegisters(caller, result, *source.frame, source.base, source.count);
+		} else {
+			writeReturnValues(caller, result, source.values());
+		}
+		return;
+	}
 	if (result.isProtected()) {
 		// vm_returnp follows coroutine_resume_wrap: the resume status
 		// is the first result of the protected function, not its success.
@@ -652,13 +666,15 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	if (closing && status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const bool exceptionActive = !closing && ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION);
 	if (!closing && (exceptionActive || (status != ThreadStatus::New && status != ThreadStatus::Suspended))) {
-		const std::array out{valueBool(false),
-			valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended))};
+		const auto message = valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended));
+		if (id == BuiltinFunctionId::CoroutineWrapAux) throw LuaThrownValueError(message);
+		const std::array out{valueBool(false), message};
 		if (result.isProtected()) finishProtectedCall(result.base, {nullptr, out.data(), 0, 2}, true);
 		else writeReturnValues(caller, result, BuiltinArgsView(out.data(), out.size()));
 		return;
 	}
 	Thread* target = &bindThread(targetAddress);
+	if (id == BuiltinFunctionId::CoroutineWrapAux) result.word |= CallResultPlacement::wrapBit;
 	enterCoroutine(*target, result);
 	if (closing) {
 		resumeFrameBank();
@@ -668,9 +684,18 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	const auto supplied = arguments.tail(1);
 	if (status == ThreadStatus::New) {
 		const Value entry = target->entry();
-		const auto placement = enterDetachedFrame(entry, supplied.count, {}, 0u);
-		// Read the source after reservation: a collection may have moved either stack.
-		placement.placeDetached(target->stack, supplied.values());
+		// vm_resume -> vm_call_dispatch. A builtin has no guest PC.
+		// Its shared ROM entry takes the callable in place of the thread.
+		if (valueIsBuiltinFunction(entry)) {
+			const auto fn = m_systemGlobalBank.values().get(FF_COROUTINE_ENTRY);
+			const auto placement = enterDetachedFrame(fn, arguments.count, {}, 0u);
+			placement.placeDetached(target->stack, arguments.values());
+			target->currentFrame->registers.set(0, entry);
+		} else {
+			const auto placement = enterDetachedFrame(entry, supplied.count, {}, 0u);
+			// A collection during reservation may have moved either stack.
+			placement.placeDetached(target->stack, supplied.values());
+		}
 		target->setEntry(valueNil());
 	} else {
 		resumeFrameBank();
@@ -714,7 +739,8 @@ static constexpr bool protectedBuiltin(BuiltinFunctionId id) {
 }
 
 static constexpr bool coroutineTransfer(BuiltinFunctionId id) {
-	return id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose;
+	return id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineWrapAux
+		|| id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose;
 }
 
 int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
@@ -739,14 +765,19 @@ int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPl
 		writeReturnValues(frame, result, slice, valueString(slice.id));
 		return 0;
 	}
-	// All other open results fit the callable and arguments. Only the
-	// debugger header and running() can produce more than that window.
+	// Fixed tuples may exceed the incoming callable + arguments.
 	const int base = result.base;
 	const int extent = result.selected(id == BuiltinFunctionId::FrameHeader ? BuiltinResults::frameHeaderCount
-		: id == BuiltinFunctionId::CoroutineRunning ? 2 : arguments.count + 1);
+		: id == BuiltinFunctionId::CoroutineRunning ? 2 : id == BuiltinFunctionId::Pairs ? 4
+		: id == BuiltinFunctionId::IPairs ? 3 : arguments.count + 1);
 	if (arguments.frame && !result.isProtected() && frame.registers.containsRange(base, extent)) {
 		BuiltinResults out(frame.registers, base, extent);
 		const int forwarded = callBuiltinFunction(id, arguments.values(), out);
+		if (forwarded == FFH_TAILCALL) {
+			const Value fn = m_systemGlobalBank.values().get(size_t(id) - size_t(BuiltinFunctionId::Min));
+			pushFrame(frame, fn, arguments.base, arguments.count);
+			return 0;
+		}
 		if (forwarded) {
 			const auto tail = arguments.tail(arguments.count - forwarded);
 			tail.values().placeInto(frame.registers, base, std::min(forwarded, extent), 0);
@@ -756,6 +787,13 @@ int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPl
 	DetachedValues detached(*this);
 	BuiltinResults out(detached.slots);
 	const int forwarded = callBuiltinFunction(id, arguments.values(), out);
+	if (forwarded == FFH_TAILCALL) {
+		const Value fn = m_systemGlobalBank.values().get(size_t(id) - size_t(BuiltinFunctionId::Min));
+		if (result.isProtected()) invokeProtectedTarget(base, fn, arguments);
+		else if (arguments.frame) pushFrame(frame, fn, arguments.base, arguments.count);
+		else pushFrame(fn, arguments.values(), result);
+		return 0;
+	}
 	const auto source = forwarded ? arguments.tail(arguments.count - forwarded)
 		: CallValueSource{nullptr, detached.slots.data(), 0, out.count()};
 	if (result.isProtected()) finishProtectedCall(base, source, true);
@@ -798,7 +836,8 @@ int CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 			}
 			if (valueIsBuiltinFunction(target)) {
 				const auto fn = asBuiltinFunctionId(target);
-				if (!protectedBuiltin(fn) && !coroutineTransfer(fn)) {
+				if (!protectedBuiltin(fn) && !coroutineTransfer(fn)
+					&& !(fn >= BuiltinFunctionId::Min && fn <= BuiltinFunctionId::ToString)) {
 					// vm_returnp: leave room for true and prepend it last.
 					// An open receiver stays open; a discard stays a discard.
 					const CallResultPlacement tail{result.base + 1, result.word > 1 ? result.word - 1 : result.word};
@@ -1428,10 +1467,11 @@ void CPU::restoreEntryMultres(const Value* slot) {
 		m_activeThread->setMultres(static_cast<i32>(valuePayload(slot[-FrameControlSlot::EntryMultres])));
 }
 
-CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection) {
+CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection, bool tail) {
 	PreparedCode* const code = codeForFunction(function);
 	auto* image = executionImageForDomain(code->domain());
-	const int callerArgBase = caller.stackBase() + argBase;
+	const int source = caller.stackBase() + argBase;
+	const int callerArgBase = tail ? caller.stackBase() - caller.varargDistance() : source;
 	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
@@ -1447,8 +1487,12 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 	m_activeThread->reserveFrame(placement.stackEnd(), function);
 	// Install the real link once, below the arguments even for a vararg frame.
 	const u32 slot = placement.argumentBase - 1;
-	if (protection) m_activeThread->stack.set(slot - FrameControlSlot::Protected, *protection);
-	m_activeThread->stack.set(slot, frameSlotValue(function, argBase - 1, callerResumeIndex(), protection ? FRAME_TYPE_PROTECTED : 0u));
+	if (tail) {
+		replaceTailFrame(m_activeThread->stack, caller.stackBase(), callerArgBase, source, argCount, function);
+	} else {
+		if (protection) m_activeThread->stack.set(slot - FrameControlSlot::Protected, *protection);
+		m_activeThread->stack.set(slot, frameSlotValue(function, argBase - 1, callerResumeIndex(), protection ? FRAME_TYPE_PROTECTED : 0u));
+	}
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	frame->executionImage = image;
 	frame->code = code;

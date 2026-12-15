@@ -3,10 +3,32 @@ inline bool CPU::executeCall(CallFrame& frame, u32 word, int supplied) {
 	const int argCount = supplied < 0 ? std::max(frame.top() - a - 1, 0) : supplied;
 	const Value callee = frame.registers.get(a);
 	if (valueTagIsLuaFunction(valueTag(callee))) {
-		CallFrame* pushed = pushFrame(frame, callee, a + 1, argCount);
+		CallFrame* pushed = pushFrame(frame, callee, a + 1, argCount, nullptr, instructionOp(word) == u8(Bc::CALLT));
 		return pushed != nullptr;
 	}
 	if (valueIsBuiltinFunction(callee)) {
+		// vm_arm.dasc BC_CALLT label 5: a fast function inherits the
+		// caller's CALL. Special links have no ordinary Lua receiver.
+		if (instructionOp(word) == u8(Bc::CALLT)) {
+			const auto link = *frame.linkSlot();
+			if (!(valueHeader(link) & FRAME_TYPE_MASK)) {
+				Thread& thread = *frame.thread;
+				const auto source = frame.stackBase() + a;
+				const auto receiver = frameLinkRegister(link);
+				const auto slot = frame.linkSlot() - thread.stack.slots();
+				auto* code = codeForFunction(frameSlotFunction(thread.stack.get(slot - receiver - 1)));
+				const auto result = callReceiver(*code, frameLinkIndex(link));
+				if (result.base == static_cast<int>(receiver)) {
+					auto* caller = publishCaller(frame, link);
+					caller->code = code;
+					caller->registers.setSize(std::max(code->capacity, receiver + argCount + 1));
+					thread.leaveFrame();
+					thread.stack.copyFrom(thread.stack, slot, source, argCount + 1);
+					resumeFrameBank(*thread.currentFrame);
+					word = instructionABC(u8(Bc::CALL), receiver, 0, result.word);
+				}
+			}
+		}
 		executeBuiltin(*this, word, asBuiltinFunctionId(callee), argCount);
 		return false;
 	}
@@ -70,29 +92,33 @@ int CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) 
 // Like BC_IFUNCF and BC_IFUNCV, keep fixed arguments in place. The encoded
 // argument count B is also the distance to the variadic window (args + link).
 BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume) {
-	Value* const slot = regs.slots() + a;
+	Value* slot = regs.slots() + a;
 	const Value function = *slot;
 	const ValueTag tag = valueTag(function);
 	if (!valueTagIsLuaFunction(tag)) [[unlikely]] return nullptr;
 	PreparedCode* const code = codeForFunction(function);
 
-	Value* const args = slot + 1;
-	const u32 argumentBase = static_cast<u32>(args - thread.stack.slots());
+	// A real CALL resume index is never zero. CALLT inherits its link.
+	const u32 oldBase = static_cast<u32>(regs.slots() - thread.stack.slots());
+	const u32 argumentBase = resume ? oldBase + a + 1 : oldBase - frameVarargDistance(regs.slots()[-1]);
+	Value* const args = thread.stack.slots() + argumentBase;
 	if (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase) [[unlikely]] return nullptr;
 	if (!b) [[unlikely]] b = static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 1));
 	const u32 parameters = code->entry.numParams;
 	const u32 capacity = code->capacity;
-	Value* window = args;
-	if (code->entry.flags & BLUA32_FUNCTION_VARARG) [[unlikely]] {
-		if (!thread.stack.containsRange(argumentBase + b, capacity)) return nullptr;
-		window += b;
+	const u32 offset = code->entry.flags & BLUA32_FUNCTION_VARARG ? b : 0;
+	if (!thread.stack.containsRange(argumentBase + offset, capacity)) return nullptr;
+	if (!resume) {
+		replaceTailFrame(thread.stack, oldBase, argumentBase, oldBase + a + 1, b - 1, function);
+	} else *slot = frameSlotValue(function, a, resume);
+	Value* window = args + offset;
+	if (offset) [[unlikely]] {
 		window[-1] = frameVarargSlotValue(function, b);
 		for (u32 index = 0; index < std::min(b - 1u, parameters); ++index) {
 			window[index] = args[index];
 			args[index] = valueNil();
 		}
-	} else if (!thread.stack.containsRange(argumentBase, capacity)) [[unlikely]] return nullptr;
-	*slot = frameSlotValue(function, a, resume);
+	}
 	for (; b <= parameters; ++b) window[b - 1u] = valueNil();
 	regs.rebase(window, capacity);
 	return code;
@@ -208,7 +234,7 @@ inline int returnSourceCount(CallFrame& frame, int produced, u32 flags) {
 	const u32 resumer = thread.resumer();
 	if (resumer == 0u) return produced;
 	const CallResultPlacement result{0, ThreadRecord::read(*frame.controlMemory, resumer, ThreadField::ReturnCount)};
-	return std::clamp(result.selected(produced + 1) - 1, 0, produced);
+	return result.coroutineSourceCount(produced);
 }
 
 BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int count, u32 flags) {
@@ -260,7 +286,7 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 	if (resumer != 0u) {
 		Thread* thread = m_activeThread;
 		const CallResultPlacement result{0, ThreadRecord::read(m_memory, resumer, ThreadField::ReturnCount)};
-		const int copied = std::clamp(result.selected(count + 1) - 1, 0, count);
+		const int copied = result.coroutineSourceCount(count);
 		thread->setStatus(ThreadStatus::Dead);
 		returnToResumer({&frame, nullptr, a, copied}, true);
 		thread->setStackTop(0);

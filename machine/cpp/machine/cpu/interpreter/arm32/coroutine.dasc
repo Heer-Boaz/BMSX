@@ -1,9 +1,11 @@
 |// vm_arm.dasc coroutine_resume_wrap / coroutine_yield. Unlike a host
 |// lua_resume, a guest resume can span grants and snapshots: L->resumer
 |// replaces the saved C frame. Return directly into the other stack.
-|.macro coroutine_transfer, yield, cost
+|.macro coroutine_transfer, yield, wrap, cost
 |.if yield
 |=>FF_CoroutineYield:
+|.elif wrap
+|=>FF_CoroutineWrapAux:
 |.else
 |=>FF_CoroutineResume:
 |.endif
@@ -57,6 +59,9 @@
 |  cmp RB, #co_running
 |  beq ->co_first
 |  ubfx CARG4, INS, #16, #7
+|.if wrap
+|  orr CARG4, CARG4, #co_wrap
+|.endif
 |  strd CARG34, [RA, #thread_result]
 |  ldr CARG4, [DISPATCH, #run_ram]
 |  sub CARG3, RA, CARG4
@@ -71,11 +76,19 @@
 |  ldr BASE, [DISPATCH, #run_base]
 |  ldrd CARG34, [CARG2, #thread_result]
 |  add BASE, BASE, CARG3, lsl #3
+|.if yield
+|  // coroutine_resume_wrap label 6. RC included room for status.
+|  ands RB, CARG4, #co_wrap
+|  bicne CARG4, CARG4, #co_wrap
+|  subne RC, RC, #1
+|.endif
 |  subs CARG4, CARG4, #1
 |  addlo CARG3, CARG3, RC
 |  strlo CARG3, [CARG2, #thread_multres]
 |  movlo CARG4, RC
 |.if yield
+|  cmp RB, #0
+|  bne ->co_move
 |  cmp CARG4, #0
 |  beq ->vm_resume
 |  mov CARG1, #0
@@ -154,8 +167,9 @@
 |  bne <2
 |
 |  b ->co_move
-|  coroutine_transfer 0, cost_ff_CoroutineResume
-|  coroutine_transfer 1, cost_ff_CoroutineYield
+|  coroutine_transfer 0, 0, cost_ff_CoroutineResume
+|  coroutine_transfer 0, 1, cost_ff_CoroutineWrapAux
+|  coroutine_transfer 1, 0, cost_ff_CoroutineYield
 |->co_move:
 |  cmp RC, CARG4
 |  movhi RC, CARG4
@@ -180,4 +194,5 @@
 |  strd CARG12, [BASE], #8
 |  subs CARG4, CARG4, #1
 |  bne <7
+|  b ->vm_resume
 |

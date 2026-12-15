@@ -224,11 +224,14 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					break;
 				case Bc.JMP:
 					nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
-					if (a !== 0 && frame.thread.hasScopeExitWork(frame.stackBase + a - 1)) {
+					break;
+				case Bc.UCLO:
+					nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
+					if (frame.thread.hasScopeExitWork(frame.stackBase + a)) {
 						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
-						frame.thread.closeUpvalues(frame.stackBase + a - 1);
-						const closing = frame.thread.closingIndex(frame.stackBase, a - 1);
-						if (closing >= 0) closeJump(cpu, frame, closing, a - 1);
+						frame.thread.closeUpvalues(frame.stackBase + a);
+						const closing = frame.thread.closingIndex(frame.stackBase, a);
+						if (closing >= 0) closeJump(cpu, frame, closing, a);
 						return;
 					}
 					break;
@@ -296,7 +299,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 					storeTableIndex(cpu, frame, base, key, value, tables.lookup.slot);
 					return;
 				}
-				case Bc.ITERN: case Bc.CALL: case Bc.RET: {
+				case Bc.ITERN: case Bc.CALL: case Bc.CALLT: case Bc.RET: {
 					if (op === Bc.ITERN) {
 						const tag = registers.getTag(a - 2);
 						if (registers.getTag(a - 1) === ValueTag.KeyIndex && (tag === ValueTag.Table || tag === ValueTag.RomTable)) {
@@ -318,7 +321,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 							break;
 						}
 						placeIteratorCall(registers, a);
-					} else if (op === Bc.CALL && a >= registers.capacity()) {
+					} else if (op !== Bc.RET && a >= registers.capacity()) {
 						// A belongs to the current (possibly extended) window, not the backing stack.
 						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					}
@@ -352,10 +355,10 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 							b = prepareTableCall(cpu, frame, a, b);
 							keep = keep && !cpu.gc.finalMarkPending();
 						}
-						if (!keep || !enterLuaCall(cpu, frame, a, b, index + 1)) {
+						if (!keep || !enterLuaCall(cpu, frame, a, b, op === Bc.CALLT ? 0 : index + 1)) {
 							if (pending) publishScalarFrontier(cpu, frame, pc, nextPc, domain);
 							pending = false;
-							executeCall(cpu, frame, a, b, instructionC(word)); return;
+							executeCall(cpu, frame, a, b, instructionC(word), op === Bc.CALLT); return;
 						}
 						pending = true;
 					}
@@ -392,10 +395,10 @@ export function executeCode(cpu: CPU, frame: CallFrame, code: PreparedCode, firs
 						publishScalarFrontier(cpu, frame, pc, nextPc); pending = false;
 						executeDeferredComparison(cpu, frame, operation, expected, left, right); return;
 					}
-					// BC_ISLT / BC_ISEQV: consume a plain JMP A=0 directly.
+					// BC_ISLT / BC_ISEQV: consume a plain JMP directly.
 					// Scope exits, observation and single-stepping still dispatch.
 					if (ok !== expected) nextPc = (nextPc + INSTRUCTION_BYTES) >>> 0;
-					else if (keep && cpu.instructionBudgetRemaining > 0 && (words[index + 1] & 0xffff) === Bc.JMP) {
+					else if (keep && cpu.instructionBudgetRemaining > 0 && (words[index + 1] & 0xff) === Bc.JMP) {
 						cpu.instructionBudgetRemaining -= BC_CYCLES[Bc.JMP];
 						pc = nextPc;
 						nextPc = (pc + (1 + instructionJ(words[index + 1])) * INSTRUCTION_BYTES) >>> 0;

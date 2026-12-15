@@ -62,7 +62,7 @@
 |.if returning
 |  ldr CARG2, [CARG3, #code_words]
 |  cmp CARG2, #0
-|  beq ->done
+|  beq ->prepare_caller
 |.endif
 |.endmacro
 |
@@ -142,8 +142,8 @@
 |  b ->link_frame
 |
 |// vm_call_dispatch_f. The target receives the ordinary fast-function
-|// arguments. Reserve one result for true. In BLua32 a discard leaves
-|// all slots intact: skip xpcall's traceback without exchanging it.
+|// arguments. Reserve one result for true. No frame to link here:
+|// skip the handler so fff_unprotect can reissue the original xpcall.
 |->pcall_other:
 |  cmp RB, #tag_builtin
 |  bne ->fff_fallback
@@ -176,7 +176,7 @@
 |  ldr INS, [sp]
 |  cmp CRET1, #0
 |  beq ->fff_fallback
-|  ldr CARG3, [DISPATCH, #run_calleeCode]
+|  ldr CARG3, [DISPATCH, #run_targetCode]
 |  mov CARG2, CRET1
 |  mov CARG4, RC
 |  decode_RA8 RC, INS
@@ -197,7 +197,7 @@
 |  cmp RB, #0
 |  beq ->vm_resume
 |  ldr RC, [DISPATCH, #run_capacity]
-|  ldr CARG3, [DISPATCH, #run_calleeCode]
+|  ldr CARG3, [DISPATCH, #run_targetCode]
 |  add RC, BASE, RC, lsl #3
 |  add RC, RC, #frame_control_bytes
 |  ldr RB, [CARG3, #code_flags]
@@ -223,6 +223,9 @@
 |  bfi INS, CRET1, #24, #31
 |  add RC, BASE, RA
 |  ldrd CARG12, [RC]
+|  uxtb RB, INS
+|  cmp RB, #op_callt
+|  beq ->BC_CALLT2_Z
 |  b ->check_call
 |
 |// vm_arm.dasc vm_growstack_l / ins_callt. No frame has been
@@ -253,6 +256,120 @@
 |  b ->call_entry
 |
 |.code_op
+|// vm_arm.dasc BC_CALLMT / BC_CALLT. B=0 takes the open top;
+|// otherwise B already includes the function. Resolve __call before
+|// moving the arguments. Keep the PC and type of the original link.
+|=>BC_CALLT:
+|  add RC, BASE, RA
+|  ldrd CARG12, [RC]
+|->BC_CALLT2_Z:
+|  lua_target ->vmeta_callt, ->call_latched, 0
+|->tail_proto:
+|  lsrs CARG4, INS, #24
+|  bne >1
+|  ldr RB, [DISPATCH, #run_threadRecord]
+|  ldr CARG4, [RB, #thread_multres]
+|  subs CARG4, CARG4, RA, lsr #3
+|  movle CARG4, #1
+|1:
+|  mov RA, RC
+|  ldr CARG1, [BASE, #-4]
+|  sub RC, BASE, #8
+|  and RB, CARG1, #frame_type
+|  cmp RB, #frame_varg
+|  lsreq RB, CARG1, #10
+|  subeq RC, RC, RB, lsl #3
+|  cmp CARG3, #0
+|  beq ->callt_ff
+|  add CARG2, RC, #8
+|  check_frame ->done
+|  sub BUDGET, BUDGET, #cost_CALLT
+|->callt_move:
+|  sub RB, BASE, #8
+|  cmp RB, RC
+|  movne CARG1, #0
+|  strne CARG1, [BASE, #-4]
+|  strne CARG1, [BASE, #-8]
+|  mov BASE, CARG2
+|  ldrd CARG12, [RA]
+|  ldr RB, [RC, #4]
+|  bfi RB, CARG2, #0, #7
+|  str CARG1, [RC]
+|  str RB, [RC, #4]
+|  mov RB, #8
+|  cmp CARG4, #1
+|  beq >3
+|2:
+|  ldrd CARG12, [RA, RB]
+|   add INS, RB, #8
+|   cmp INS, CARG4, lsl #3
+|  strd CARG12, [RC, RB]
+|   mov RB, INS
+|  bne <2
+|3:
+|  cmp CARG3, #0
+|  bne ->ins_callt
+|// BC_CALLT label 5. Use the original CALL's A and C, but the
+|// arguments of CALLT. BASE and KBASE belong to the Lua caller.
+|  ldr INS, [PC, #-4]
+|  ldr CARG1, [RC]
+|  mov RB, #tag_builtin
+|  str RB, [RC, #4]
+|  decode_RA8 RA, INS
+|  mov RB, #op_call
+|  bfi INS, RB, #0, #7
+|  cmp CARG4, #255
+|  bhi ->fff_runtime              // Preserve the full count in CARG4.
+|  bfi INS, CARG4, #24, #31
+|  b ->fff_retry
+|
+|.code_sub
+|->vmeta_callt:
+|  cmp RB, #tag_table
+|  beq ->vmeta_call
+|  cmp RB, #tag_builtin
+|  bne ->done
+|  mov CARG3, #0
+|  b ->tail_proto
+|
+|// Locate the caller before overwriting either link. Cold or RAM
+|// callers and non-Lua links enter the runtime with the original INS.
+|->callt_ff:
+|  ldr CARG1, [RC, #4]
+|  tst CARG1, #frame_type
+|  bne ->done
+|  ubfx RB, CARG1, #10, #7
+|  sub RB, RC, RB, lsl #3
+|  ldrb CARG2, [RB, #-4]
+|  ldr CARG1, [RB, #-8]
+|  cmp CARG2, #tag_rom
+|  beq >1
+|  closure_record ->done
+|1:
+|  lookup 0
+|  ldr CARG2, [CARG3, #code_words]
+|  cmp CARG2, #0
+|  beq ->done
+|  ldr RB, [RC, #4]
+|  lsr CARG1, RB, #18
+|  add CARG2, CARG2, CARG1, lsl #2
+|  ldrb CARG1, [CARG2, #-4]
+|  cmp CARG1, #refresh
+|  beq ->done
+|  mov PC, CARG2
+|  ubfx RB, RB, #10, #7
+|  sub CARG2, RC, RB, lsl #3
+|  ldr KBASE, [CARG3, #code_k]
+|  str CARG3, [DISPATCH, #run_code]
+|  ldr CARG1, [CARG3, #code_capacity]
+|  add RB, RB, CARG4
+|  cmp CARG1, RB
+|  movlo CARG1, RB
+|  str CARG1, [DISPATCH, #run_capacity]
+|  mov CARG3, #0
+|  b ->callt_move
+|.code_op
+|
 |// BC_CALL / BC_IFUNCF / BC_IFUNCV. RC = real frame slot,
 |// CARG4 = distance across supplied arguments including their link.
 |// Admit before writing either link or relocating varargs.
@@ -292,6 +409,7 @@
 |  sub CARG2, PC, RB
 |  orr CARG1, CARG1, CARG2, lsl #16
 |  str CARG1, [RC, #4]
+|->ins_callt:
 |  ldr RA, [CARG3, #code_params]
 |  add RB, RC, #8
 |  cmp RB, BASE
@@ -369,20 +487,21 @@
 |  ldr INS, [sp, #8]
 |  mov CARG3, CRET1
 |  uxtb RB, INS
+|  cmp RB, #op_callt
+|  beq ->tail_proto
 |  cmp RB, #op_ret
 |  bne ->call_proto
-|  ldr CARG4, [sp, #4]
 |  ldr CARG2, [CARG3, #code_words]
+|->ret_bound:
+|  ldr CARG4, [sp, #4]
 |  and RB, CARG4, #frame_type
 |  cmp RB, #frame_detached
 |  beq ->cont_proto
 |  b ->ret_proto
 |
-|// BC_IFUNCF/V has already installed the frame. A first call into
-|// ROM needs only the host dispatch words. No guest allocation or
-|// second CALL. The first word is Refresh: keep the caller as lastPc.
-|->prepare_entry:
-|  str CARG4, [DISPATCH, #run_capacity]
+|// A cold ROM prototype needs only the host dispatch words and pool.
+|// No guest allocation. RC and the continuation at [sp] stay live.
+|.macro prepare_proto
 |  ldr CARG1, [CARG3, #code_pc]
 |  rom_bank CARG1, CARG2
 |  ldr CARG2, [CARG2, #bank_pool]
@@ -390,7 +509,25 @@
 |  mov CARG1, CARG3
 |  bl extern prepare_code
 |  mov CARG3, RA
+|.endmacro
+|
+|// BC_IFUNCF/V installed the frame. Its first word is Refresh:
+|// keep the caller as lastPc.
+|->prepare_entry:
+|  str CARG4, [DISPATCH, #run_capacity]
+|  prepare_proto
 |  b ->call_exit
+|
+|// A save can start inside a callee whose caller has never run
+|// on this host. Rejoin BC_RET_Z or cont_dispatch as for RAM.
+|->prepare_caller:
+|  str CARG4, [sp, #4]
+|  str INS, [sp, #8]
+|  prepare_proto
+|  ldr INS, [sp, #8]
+|  mov CARG2, CRET1
+|  decode_RA8 RA, INS
+|  b ->ret_bound
 |.code_op
 |
 |// BC_VARG: CARG4 is the end of the extras; CARG3 their first slot.
@@ -534,6 +671,9 @@
 |.macro admit_results, protected
 |// CARG1 = copied count, RB = placed count. Both windows must fit
 |// before MULTRES or any part of either frame can change.
+|// Keep the receiver's C across placement. On a cold or invalidated
+|// CALL the dispatch stream holds Refresh, not the live operands.
+|  mov KBASE, RB
 |  lsrs CARG1, INS, #16
 |  subne CARG1, CARG1, #1
 |  bne >1
@@ -592,7 +732,7 @@
 |  save_vm
 |  str CARG1, [sp, #4]
 |  str CARG4, [sp, #8]
-|  mov KBASE, CARG3              // RET no longer needs the callee constants.
+|  str CARG3, [DISPATCH, #run_targetCode]
 |  sub RC, RC, BASE
 |  asr CARG4, RC, #3
 |  mov BASE, lr
@@ -603,7 +743,7 @@
 |  mov CARG2, CRET1
 |  mov RB, BASE
 |  ldr BASE, [DISPATCH, #run_base]
-|  mov CARG3, KBASE
+|  ldr CARG3, [DISPATCH, #run_targetCode]
 |  reload_ins INS, CARG1
 |  cmp CARG2, #0
 |  beq ->done
@@ -773,8 +913,7 @@
 |  streq CARG2, [CARG4, #4]
 |->place_results:
 |  ldr RB, [sp]
-|  ldrb CARG2, [RB, #-2]
-|  cmp CARG2, #0
+|  cmp KBASE, #0
 |  ldreq CARG2, [DISPATCH, #run_threadRecord]
 |  streq RA, [CARG2, #thread_multres]
 |  add RA, RC, RA, lsl #3

@@ -35,8 +35,8 @@ const u8* CPU::instructionSource(const Blua32ExecutionImage& image, u32 pc) cons
 // Like LuaJIT ISNEXT, specialize the dispatch byte, not the guest word.
 // The second ARM row omits the poll when a verified register word follows.
 // Only the private copy of ROM words is patched. Observer changes reset it.
-static constexpr u8 ARM_CHAIN = 0x80;
-static_assert(DISPATCH_OP_COUNT == ARM_CHAIN);
+static constexpr u8 ARM_CHAIN = DISPATCH_OP_COUNT;
+static_assert(DISPATCH_OP_COUNT + BC_COUNT <= 256);
 #endif
 
 // Consecutive non-faulting register operations form a block, bounded by
@@ -45,7 +45,7 @@ static_assert(DISPATCH_OP_COUNT == ARM_CHAIN);
 static constexpr u32 REGISTER_BLOCK_WORDS = 16;
 static constexpr bool registerOp(u8 op) {
 #ifdef BMSX_ARM32_DISPATCH
-	op &= ~ARM_CHAIN;
+	if (op >= ARM_CHAIN) op -= ARM_CHAIN;
 #endif
 	switch (static_cast<Bc>(op)) {
 	case Bc::MOV: case Bc::LOADK: case Bc::KSMI: case Bc::KBOOL:
@@ -90,7 +90,7 @@ bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index
 #ifdef BMSX_ARM32_DISPATCH
 	if ((pc < RAM_BASE || pc >= CART_ROM_BASE) && (index % REGISTER_BLOCK_WORDS != 0)
 		&& registerOp(instructionOp(code.words[index])) && registerOp(instructionOp(code.words[index - 1]))) {
-		code.words[index - 1] |= ARM_CHAIN;
+		code.words[index - 1] += ARM_CHAIN;
 	}
 #endif
 	return true;
@@ -212,10 +212,12 @@ const Value* ScalarWindow::switchThread(ScalarWindow& window, u32 address, Threa
 	if (leaving == ThreadStatus::Normal && status != ThreadStatus::Suspended && status != ThreadStatus::New) return nullptr;
 	Thread& target = cpu.bindThread(address);
 	size_t end = 0;
-	if (status != ThreadStatus::New) {
+	if (status == ThreadStatus::New) {
+		if (valueIsBuiltinFunction(target.entry())) return nullptr; // ROM entry in runCoroutineTransfer.
+	} else {
 		const auto result = target.transferResult();
 		if (result.implicit()) return nullptr;
-		end = result.base + result.selected(produced);
+		end = result.base + result.selected(produced - ((result.word & CallResultPlacement::wrapBit) != 0));
 		// coroutine_resume_wrap checks maxstack before moving arguments.
 		if (leaving == ThreadStatus::Normal && end > target.currentFrame->registers.size()) return nullptr;
 	}
@@ -228,7 +230,9 @@ const Value* ScalarWindow::switchThread(ScalarWindow& window, u32 address, Threa
 		// The CALL's destination and result count are invariant under
 		// __call. The supplied count, including any receiver, is live.
 		const u32 word = next[-1];
-		cpu.enterCoroutine(target, {static_cast<i32>(instructionA(word)), instructionC(word)});
+		const auto base = instructionA(word);
+		const bool wrapped = asBuiltinFunctionId(window.regs.get(base)) == BuiltinFunctionId::CoroutineWrapAux;
+		cpu.enterCoroutine(target, {static_cast<i32>(base), instructionC(word) | (wrapped ? CallResultPlacement::wrapBit : 0u)});
 		cpu.enterDetachedFrame(target.entry(), produced, {}, 0u);
 		target.setEntry(valueNil());
 	} else {
@@ -290,9 +294,9 @@ Value* ScalarWindow::protectedEntry(ScalarWindow& window, u32 word, PreparedCode
 	const Value handler = xp ? window.regs.get(a + 2) : valueNil();
 	window.remaining -= BC_CYCLES[u8(Bc::CALL)] + BUILTIN_CYCLES[static_cast<size_t>(id)];
 	try {
-		window.calleeCode = callee ? callee : cpu.codeForFunction(target);
+		window.targetCode = callee ? callee : cpu.codeForFunction(target);
 		const int base = static_cast<int>(window.regs.slots() - thread.stack.slots()) + a + (xp ? 3 : 2);
-		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, window.calleeCode->entry);
+		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, window.targetCode->entry);
 		if (!placement) throw LuaOutOfMemorySignal{};
 		if (placement->stackEnd() > thread.stackCapacity) {
 			cpu.fixArmStack();
@@ -799,7 +803,7 @@ dispatch_word: __attribute__((unused));
 				op = instructionOp(word);
 				if constexpr (Instrumented) {
 #ifdef BMSX_ARM32_DISPATCH
-					op &= ~ARM_CHAIN;
+					if (op >= ARM_CHAIN) op -= ARM_CHAIN;
 #endif
 					m_currentInstructionPc = lastPc = CURRENT_PC;
 					frame->setPc(PC_OF(ip));

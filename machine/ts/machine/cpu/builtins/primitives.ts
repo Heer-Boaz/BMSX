@@ -1,3 +1,4 @@
+import { NumericOrder } from '../../../spec/blua32/numeric';
 import { SCALAR_BUILTINS } from './scalar';
 import type { CPU } from '../cpu';
 import {
@@ -5,26 +6,28 @@ import {
 } from '../../../spec/blua32/machine_strings';
 import { HASH_NODE_BYTES } from '../../../spec/blua32/table_format';
 import {
-	VALUE_BYTES, ValueTag, valuePayload, valueTag, valueTagIsFunction, valueTagIsLuaFunction,
+	VALUE_BYTES, ValueTag, valuePayload, valueTag, valueTagIsFunction,
 } from '../../../spec/blua32/value';
+import { numberHighWord } from '../../../common/float64';
 import { formatFloatLiteral } from '../../../common/number_format';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
-import { integerOperand } from '../values/value_arithmetic';
+import { checkMathNumber, integerOperand } from '../values/value_arithmetic';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
-import { libraryString, libraryInteger } from './string_library';
+import type { StringId } from '../values/string_pool';
+import { libraryString, libraryInteger, libraryNumber } from './string_library';
 import { putTable } from './join_buffer';
 import { LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_ITERATE_NON_TABLE } from '../../../spec/blua32/cop0';
 import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import {
 	valueTable, valueNil, valueInteger, valueToByteString, valueString, valueBool, valueThread, isNil,
-	valueToInteger, valueTypeNameForLuaTag,
+	valueFloat, asFloat, valueIsInteger, valueIsFloat, valueToInteger, valueIsNumber, compareNumbers, valueBuiltinFunction, valueTypeNameForLuaTag,
 } from '../values/value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
-import type { BuiltinArgsView, BuiltinResults } from './builtin_values';
+import { FFH_TAILCALL, type BuiltinArgsView, type BuiltinResults } from './builtin_values';
 
 // Synchronous library primitives. The call site owns charging, transfers to
 // other activations and placement of results into the caller's window.
-// As in LuaJIT lib_base.c, select returns the number of trailing arguments
+// As in LuaJIT lib_base.c, assert/select return the number of trailing arguments
 // already on the stack. Newly computed values go in out instead.
 export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults): number {
 	const scalar = SCALAR_BUILTINS[id];
@@ -33,6 +36,87 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 		return 0;
 	}
 	switch (id) {
+		case BuiltinFunctionId.Assert:
+			if (args.length && args.registers.isTruthy(args.base)) return args.length;
+			if (args.length > 1) throw new LuaThrownValueError(args.registers.get(args.base + 1));
+			throw new LuaThrownValueError(valueString(cpu.stringPool.intern(args.length
+				? 'assertion failed!' : "bad argument #1 to 'assert' (value expected)")));
+		case BuiltinFunctionId.ToNumber: {
+			if (!args.length) throw new LuaThrownValueError(valueString(cpu.stringPool.intern("bad argument #1 to 'tonumber' (value expected)")));
+			const v = args.registers.get(args.base);
+			if (args.length < 2 || args.registers.getTag(args.base + 1) === ValueTag.Nil) {
+				out.push(valueIsNumber(v) ? v : valueTag(v) === ValueTag.String ? cpu.stringPool.number(valuePayload(v)) : valueNil());
+			} else {
+				if (valueTag(v) !== ValueTag.String) throw new LuaThrownValueError(valueString(cpu.stringPool.intern('bad argument #1 to tonumber (string expected)')));
+				const radix = libraryInteger(args.registers.get(args.base + 1), cpu.stringPool);
+				if (radix < 2 || radix > 36) throw new LuaThrownValueError(valueString(cpu.stringPool.intern('bad argument #2 to tonumber (base out of range)')));
+				out.push(cpu.stringPool.number(valuePayload(v), undefined, radix));
+			}
+			break;
+		}
+		case BuiltinFunctionId.Frexp: {
+			const x = libraryNumber(args.length ? args.registers.get(args.base) : valueNil(), cpu.stringPool);
+			// Even a binary32 subnormal has a normal exponent in binary64.
+			const biased = (numberHighWord(x) >>> 20) & 0x7ff;
+			const exponent = biased === 0 || biased === 0x7ff ? 0 : biased - 1022;
+			out.push(valueFloat(x * 2 ** -exponent));
+			out.push(valueInteger(exponent));
+			break;
+		}
+		case BuiltinFunctionId.Modf: {
+			const v = args.length ? args.registers.get(args.base) : valueNil();
+			if (valueIsInteger(v)) {
+				out.push(v);
+				out.push(valueFloat(0));
+			} else {
+				const n = asFloat(valueIsFloat(v) ? v : checkMathNumber(v, cpu.stringPool));
+				const ip = Math.trunc(n);
+				out.push(ip >= -2147483648 && ip < 2147483648 ? valueInteger(ip) : valueFloat(ip));
+				out.push(valueFloat(n === ip ? 0 : n - ip));
+			}
+			break;
+		}
+		case BuiltinFunctionId.Min:
+		case BuiltinFunctionId.Max: {
+			if (!args.length) return FFH_TAILCALL;
+			let best = args.registers.get(args.base);
+			const order = id === BuiltinFunctionId.Min ? NumericOrder.Less : NumericOrder.Greater;
+			for (let i = 1; i < args.length; ++i) {
+				const other = args.registers.get(args.base + i);
+				if (!valueIsNumber(best) || !valueIsNumber(other)) return FFH_TAILCALL;
+				if (compareNumbers(other, best) === order) best = other;
+			}
+			out.push(best);
+			break;
+		}
+		case BuiltinFunctionId.Pairs:
+		case BuiltinFunctionId.IPairs: {
+			if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const target = args.registers.get(args.base);
+			const pairs = id === BuiltinFunctionId.Pairs;
+			if (pairs && valueTag(target) === ValueTag.Table && cpu.gc.tables.metatableAddress(valuePayload(target)))
+				return FFH_TAILCALL;
+			out.push(valueBuiltinFunction(pairs ? BuiltinFunctionId.Next : BuiltinFunctionId.IPairsAux));
+			out.push(target);
+			out.push(pairs ? valueNil() : valueInteger(0));
+			if (pairs) out.push(valueNil()); // Lua 5.5 closing value
+			break;
+		}
+		case BuiltinFunctionId.IPairsAux: {
+			if (args.length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const target = args.registers.get(args.base), record = valuePayload(target), tables = cpu.gc.tables;
+			const index = (libraryInteger(args.registers.get(args.base + 1), cpu.stringPool) + 1) | 0;
+			let item;
+			if (valueTag(target) === ValueTag.Table) {
+				item = tables.getInteger(record, index);
+				if (isNil(item) && tables.metatableAddress(record)) return FFH_TAILCALL;
+			} else if (valueTag(target) === ValueTag.RomTable) {
+				item = tables.rom.get(record, valueInteger(index));
+			} else return FFH_TAILCALL;
+			if (!isNil(item)) out.push(valueInteger(index));
+			out.push(item);
+			break;
+		}
 		case BuiltinFunctionId.Next:
 			runBuiltinNextValue(cpu, args, out);
 			break;
@@ -117,6 +201,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			out.push(valueString(cpu.stringPool.intern(text)));
 			break;
 		}
+		case BuiltinFunctionId.ToString:
 		case BuiltinFunctionId.Presentation: {
 			if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const v = args.registers.get(args.base), tag = valueTag(v);
@@ -130,6 +215,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			if (tag === ValueTag.Table) {
 				const tables = cpu.gc.tables, meta = tables.metatableAddress(valuePayload(v));
 				if (meta) {
+					if (id === BuiltinFunctionId.ToString) return FFH_TAILCALL;
 					const method = tables.getStringKey(meta, TO_STRING_KEY);
 					if (!isNil(method)) { out.push(valueNil()); out.push(method); break; }
 					name = tables.getStringKey(meta, NAME_KEY);
@@ -187,6 +273,9 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			out.push(valueString(cpu.stringPool.internBytes(span)));
 			break;
 		}
+		case BuiltinFunctionId.StringReverse: case BuiltinFunctionId.StringLower: case BuiltinFunctionId.StringUpper:
+			out.push(valueString(putString(cpu, id, libraryString(args.length ? args.registers.get(args.base) : valueNil(), cpu.stringPool))));
+			break;
 		case BuiltinFunctionId.StringSub: {
 			const range = cpu.stringRange;
 			range.select(args.registers, args.base, args.length, false);
@@ -194,7 +283,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			break;
 		}
 		case BuiltinFunctionId.CoroutineCreate: {
-			if (args.length === 0 || !valueTagIsLuaFunction(args.registers.getTag(args.base))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (args.length === 0 || !valueTagIsFunction(args.registers.getTag(args.base))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push(valueThread(cpu.createThread(args.registers.get(args.base))));
 			break;
 		}
@@ -233,6 +322,31 @@ function runBuiltinRawSet(cpu: CPU, args: BuiltinArgsView, out: BuiltinResults):
 	const receiver = registers.getPayload(base);
 	cpu.gc.tables.set(receiver, registers.get(base + 1), registers.get(base + 2));
 	out.push(valueTable(receiver));
+}
+
+// LuaJIT lj_buf.c: lj_buf_putstr_reverse/lower/upper + lj_buf_tostr.
+function putString(cpu: CPU, op: BuiltinFunctionId, id: StringId): StringId {
+	const input = cpu.executionReadView, buffer = cpu.concatBuffer;
+	cpu.stringPool.bindBytes(id, input);
+	const { bytes, byteOffset: start, byteLength: len } = input;
+	if (len >= MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
+	buffer.reserve(len);
+	buffer.byteLength = len;
+	const target = buffer.bytes;
+	if (op === BuiltinFunctionId.StringReverse) {
+		for (let i = 0, q = start + len; i < len; ++i) target[i] = bytes[--q];
+	} else if (op === BuiltinFunctionId.StringLower) {
+		for (let i = 0; i < len; ++i) {
+			const c = bytes[start + i];
+			target[i] = c >= 65 && c <= 90 ? c + 0x20 : c;
+		}
+	} else {
+		for (let i = 0; i < len; ++i) {
+			const c = bytes[start + i];
+			target[i] = c >= 97 && c <= 122 ? c - 0x20 : c;
+		}
+	}
+	return cpu.stringPool.internBytes(buffer);
 }
 
 function runBuiltinStringChar(cpu: CPU, args: BuiltinArgsView, out: BuiltinResults): void {

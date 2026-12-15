@@ -22,8 +22,8 @@ enum {
 #define OP(name) BC_##name,
 #include "machine/cpu/interpreter/dispatch_op_list.inl"
 #undef OP
-	CHAIN = 128,
-	FF_BASE = 2 * CHAIN,
+	CHAIN,  /* One past the last internal dispatch op. */
+	FF_BASE = 256,
 	FF_FIRST = FF_BASE - 1,
 #define BUILTIN(name, cycles) FF_##name,
 #include "spec/blua32/builtin_list.inl"

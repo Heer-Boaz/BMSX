@@ -1,6 +1,6 @@
 import { Bc } from '../../../machine/ts/spec/blua32/bytecode';
-import { instructionABC, instructionAD, instructionAJ, instructionOp, instructionA, instructionB, instructionC, instructionD, INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
-import { encodeFixedValueCount, VARARG_COUNT } from '../../../machine/ts/spec/blua32/opcode';
+import { instructionOp, instructionA, instructionB, instructionC, instructionD, INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
+import { encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import {
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET,
@@ -12,7 +12,6 @@ import { staticTableGet } from '../../../machine/ts/spec/blua32/static_table';
 import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from '../../../machine/ts/spec/blua32/value';
 import { integerConstant, type NumberConstant } from '../lua/number';
 import {
-	BinarySelection,
 	ProgramStaticTable,
 	type ProgramSystemView,
 	type StaticKey,
@@ -80,28 +79,6 @@ class SystemImageView implements ProgramSystemView {
 
 	public module(path: string): StaticValue | undefined {
 		return this.moduleTable?.get({ kind: 'string', value: path });
-	}
-
-	// Prove the executed path in the linked image, not a symbol called 'min'
-	// or 'max'. With exactly two arguments the arity branch skips the jump;
-	// the two returns must select the original operands, including on ties.
-	public binarySelection(address: number): BinarySelection | undefined {
-		const fn = this.image.functions[blua32FunctionIndexAtAddress(this.image, address)];
-		if (!fn.isVararg || fn.numParams !== 0 || fn.codeByteCount < 8 * INSTRUCTION_BYTES) return undefined;
-		const code = this.words, pc = (fn.codeAddress - this.image.address) >>> 2;
-		const count = instructionA(code[pc]), check = code[pc + 1];
-		if (code[pc] !== instructionAD(Bc.VARARG, count, VARARG_COUNT)
-			|| instructionOp(check) !== Bc.NEVK || instructionB(check) !== count) return undefined;
-		const arity = this.constant(this.image.constants[fn.constantBase + instructionC(check)]);
-		if (arity.kind !== 'number' || arity.value.kind !== 'integer' || arity.value.word !== 2) return undefined;
-		const first = instructionA(code[pc + 3]), second = first + 1;
-		if (code[pc + 3] !== instructionAD(Bc.VARARG, first, encodeFixedValueCount(2))
-			|| code[pc + 5] !== instructionAJ(Bc.JMP, 0, 1)
-			|| code[pc + 6] !== instructionAD(Bc.RET, second, encodeFixedValueCount(1))
-			|| code[pc + 7] !== instructionAD(Bc.RET, first, encodeFixedValueCount(1))) return undefined;
-		const compare = code[pc + 4];
-		if (compare === instructionABC(Bc.NLTVV, 0, second, first)) return BinarySelection.Min;
-		if (compare === instructionABC(Bc.NLTVV, 0, first, second)) return BinarySelection.Max;
 	}
 
 	public construct(address: number, args: readonly StaticValue[]): ProgramStaticTable | undefined {

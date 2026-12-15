@@ -6,6 +6,8 @@
 
 namespace bmsx {
 
+inline constexpr int FFH_TAILCALL = -1;
+
 // Register windows and detached arguments have the same TValue layout.
 class BuiltinArgsView {
 public:

@@ -384,7 +384,7 @@
 |  movhs CARG1, #0
 |.endmacro
 |
-|.macro divide, op, fpcall
+|.macro divrem
 |  cmp CARG2, #tag_int
 |  cmpeq CARG4, #tag_int
 |  bne >5
@@ -392,6 +392,10 @@
 |  beq >9
 |.long 0xe71cf210  // sdiv RB, CARG1, CARG3 (ARMv7VE)
 |  mls CARG1, CARG1, RB, CARG3  // DynASM: accumulator, destination, factors.
+|.endmacro
+|
+|.macro divide, op, fpcall
+|  divrem
 |// Adjust truncation toward zero to Lua floor division.
 |  cmp CARG1, #0
 |  teqne CARG1, CARG3

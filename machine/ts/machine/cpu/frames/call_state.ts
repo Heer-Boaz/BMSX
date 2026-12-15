@@ -87,6 +87,8 @@ export const SINGLE_CALL_RESULT = CALL_RESULT_IMPLICIT | encodeFixedValueCount(1
 // Fields of a placement word: the selected result count, or an unread
 // concat prefix's register and length.
 export const RESULT_FIELD_MASK = 0x7fff;
+// ThreadField.ReturnCount only: the resumer wants no status prefix.
+export const COROUTINE_WRAP = 1 << 15;
 // Only a metamethod with an unread concat prefix uses these placement words.
 export function concatResultBase(dest: number, first: number): number { return CONCAT_RESULT_BASE | (dest << 15) | first; }
 export function concatResultWord(unread: number): number { return SINGLE_CALL_RESULT | (unread << 16); }
@@ -155,6 +157,14 @@ export class CallFrame {
 	public get controlFlags(): number { return frameLinkFlags(this.linkWord); }
 	public get isDetached(): boolean { return (this.linkWord & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED; }
 	public get varargDistance(): number { return frameVarargDistance(this.registers.getTag(-1)); }
+	// BC_CALLT keeps the real slot's link, including a protected or detached
+	// receiver. Retire a vararg link even if no argument overwrites it.
+	public replaceTailFrame(base: number, source: number, count: number, tag: number, word: number): void {
+		const slots = this.thread.stackRegisters;
+		if (base !== this.stackBase) slots.clear(1, this.stackBase - 1);
+		slots.setEncoded(base - 1, (slots.getTag(base - 1) & ~FRAME_SLOT_TAG_MASK) | tag, word);
+		slots.copyWithin(base, source, count);
+	}
 	public get captureCount(): number { return functionCaptureCount(this.controlMemory, this.functionTag, this.functionWord); }
 	/** Below captureCount, so the function is a closure. */
 	public captureAddress(index: number): number {

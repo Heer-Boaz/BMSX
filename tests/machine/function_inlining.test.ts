@@ -58,7 +58,7 @@ return value
 	const statementPoints = optimized.metadata.statementPointsByProto[optimized.entryProtoIndex];
 
 	assert.deepEqual(optimizedValues, baseline);
-	assert.doesNotMatch(disassembly, /\bCALL\b/);
+	assert.doesNotMatch(disassembly, /\bCALLT?\b/);
 	assert.ok(entryProto.maxStack > 3, 'inlining must be able to grow beyond the original CALL slots');
 	assert.ok(maxRegister < entryProto.maxStack, 'the function record must cover every emitted register');
 	assert.ok(
@@ -119,7 +119,7 @@ return x, y, init_order
 		assert.notEqual(caller, -1);
 		assert.notEqual(callee, -1);
 		const disassembly = disassembleTestBlua32Functions(image, [symbols.functionAddresses[caller]]);
-		assert.equal(Array.from(disassembly.matchAll(/\bCALL\b/g)).length, optLevel === 0 ? 1 : 0);
+		assert.equal(Array.from(disassembly.matchAll(/\bCALLT?\b/g)).length, optLevel === 0 ? 1 : 0);
 		if (optLevel === 3) assert.ok(symbols.metadata.statementPointsByFunction[caller].some(point => point.inlineCallSites.some(
 			site => site.calleeFunctionId === symbols.metadata.functionIds[callee],
 		)), 'inlining retains the authored source chain');
@@ -154,7 +154,7 @@ return run(6)
 
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 0), [valueInteger(7)]);
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(7)]);
-	assert.doesNotMatch(disassembleEntry(optimized), /\bCALL\b/);
+	assert.doesNotMatch(disassembleEntry(optimized), /\bCALLT?\b/);
 });
 
 test('O3 preserves genuine multi-result tail calls', () => {
@@ -171,7 +171,7 @@ return forward()
 
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 0), [valueInteger(3), valueInteger(4)]);
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(3), valueInteger(4)]);
-	assert.match(disassembleEntry(optimized), /\bCALL\b/);
+	assert.match(disassembleEntry(optimized), /\bCALLT\b/);
 });
 
 test('the compiler keeps live expression operands below nested CALL scratch', () => {
@@ -261,7 +261,7 @@ return result, total
 
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 0), [valueInteger(7), valueInteger(7)]);
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(7), valueInteger(7)]);
-	assert.doesNotMatch(disassembleEntry(optimized), /\bCALL\b/);
+	assert.doesNotMatch(disassembleEntry(optimized), /\bCALLT?\b/);
 });
 
 test('a captured outer const call retains its closure environment', () => {
@@ -285,7 +285,7 @@ return caller()
 	);
 
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(7)]);
-	assert.match(callerDisassembly, /\bCALL\b/);
+	assert.match(callerDisassembly, /\bCALLT?\b/);
 });
 
 test('O3 compacts captures eliminated by inlining and remaps nested closure captures', () => {
@@ -345,7 +345,7 @@ return current()
 	const disassembly = disassembleEntry(optimized);
 
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(2)]);
-	assert.match(disassembly, /\bCALL\b/, 'the post-mutation dynamic call must remain a CALL');
+	assert.match(disassembly, /\bCALLT?\b/, 'the post-mutation dynamic call must not be inlined');
 });
 
 test('a closure-writable local never becomes a static inline target', () => {
@@ -363,7 +363,7 @@ return current(), replace
 	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
 
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3).slice(0, 1), [valueInteger(1)]);
-	assert.match(disassembleEntry(optimized), /\bCALL\b/);
+	assert.match(disassembleEntry(optimized), /\bCALLT?\b/);
 });
 
 test('a specialized constant write invalidates a propagated closure target', () => {
@@ -376,7 +376,7 @@ target = nil
 return target()
 `;
 	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
-	assert.match(disassembleEntry(optimized), /\bCALL\b/);
+	assert.match(disassembleEntry(optimized), /\bCALLT?\b/);
 });
 
 test('direct const-call inlining preserves an escaping closure value', () => {
@@ -404,7 +404,7 @@ return first(9, 10)
 	const disassembly = disassembleEntry(optimized);
 
 	assert.deepEqual(runCompiledLua(source, INLINE_TEST_PATH, 3), [valueInteger(9), valueInteger(10)]);
-	assert.match(disassembly, /\bCALL\b/);
+	assert.match(disassembly, /\bCALLT?\b/);
 });
 
 test('a function that halts retains its physical call frame', () => {
@@ -417,7 +417,7 @@ return 1
 `;
 	const optimized = compileLuaSource(source, INLINE_TEST_PATH, 3);
 
-	assert.match(disassembleEntry(optimized), /\bCALL\b/);
+	assert.match(disassembleEntry(optimized), /\bCALLT?\b/);
 });
 
 test('a closure owner retains the eliminated capture location in its own frame', () => {

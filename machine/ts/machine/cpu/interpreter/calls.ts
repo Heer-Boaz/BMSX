@@ -8,7 +8,7 @@ import { type CPU, RunSignal } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import {
 	FRAME_TYPE_MASK, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_TAG_MASK, ProtectedCallKind,
-	ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, CALL_RESULT_IMPLICIT,
+	ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, CALL_RESULT_IMPLICIT, COROUTINE_WRAP,
 	frameLinkWord, frameVarargWord, selectedCallResultCount, type CallFrame,
 } from '../frames/call_state';
 import * as Closure from '../frames/closure';
@@ -40,7 +40,7 @@ export function executeClosure(cpu: CPU, frame: CallFrame, a: number, functionAd
 	return true;
 }
 
-export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c: number): boolean {
+export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c: number, tail: boolean): boolean {
 	const registers = frame.registers;
 	const argCount = decodeValueCount(b, Math.max(frame.top - a - 1, 0));
 	const capacity = registers.capacity();
@@ -52,11 +52,32 @@ export function executeCall(cpu: CPU, frame: CallFrame, a: number, b: number, c:
 			if (last >= capacity && frame.stackBase + last >= frame.thread.stackRegisters.capacity()) {
 				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			}
+			// BC_CALLT label 5: use the original CALL's receiver, not an
+			// intermediate open return in the function we are replacing.
+			if (tail && !(frame.linkWord & FRAME_TYPE_MASK)) {
+				const thread = frame.thread, slots = thread.stackRegisters, source = frame.stackBase + a;
+				const receiver = (frame.linkWord >>> FRAME_LINK_SLOT_SHIFT) & 0xff;
+				const slot = frame.stackBase - 1 - frame.varargDistance;
+				const tag = slots.getTag(slot - receiver - 1) & FRAME_SLOT_TAG_MASK, payload = slots.getPayload(slot - receiver - 1);
+				const image = cpu.executionImageForDomain(Closure.functionDomain(cpu.memory, tag, payload))!;
+				const code = cpu.codeForFunction(image, tag, payload);
+				const call = callReceiver(cpu, image, code, frame.callerResumeIndex);
+				if (instructionA(call) === receiver) {
+					const caller = cpu.publishCaller(frame)!;
+					caller.code = code;
+					caller.registers.setSize(Math.max(code.capacity, receiver + argCount + 1));
+					thread.leaveFrame();
+					slots.copyWithin(slot, source, argCount + 1);
+					cpu.resumeFrameBank();
+					a = receiver;
+					c = instructionC(call);
+				}
+			}
 			if (cpu.runBuiltinFunction(registers.getBuiltinFunctionId(a), frame, a, c, argCount)) finishConcatReturns(cpu);
 			return false;
 		}
 		case ValueTag.Closure: case ValueTag.RomFunction:
-			cpu.pushFrame(registers.getTag(a), registers.getPayload(a), frame, 0, a + 1, argCount);
+			cpu.pushFrame(registers.getTag(a), registers.getPayload(a), frame, 0, a + 1, argCount, 0, 0, undefined, tail);
 			return true;
 		default:
 			throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
@@ -72,20 +93,22 @@ export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, b: number, r
 	const image = cpu.executionImageForDomain(Closure.functionDomain(cpu.memory, tag, payload))!;
 	const code = cpu.codeForFunction(image, tag, payload);
 
-	const thread = frame.thread, slots = thread.stackRegisters, argumentBase = frame.stackBase + a + 1;
+	const thread = frame.thread, slots = thread.stackRegisters, source = frame.stackBase + a + 1;
+	// A real CALL resume index is never zero. CALLT inherits its link.
+	const argumentBase = resume ? source : frame.stackBase - frame.varargDistance;
 	if (cpu.gc.threads.openSlotTop(thread.address) >= argumentBase) return false;
 	// B includes the function slot: it is also the distance to a variadic window.
 	if (!b) b = Math.max(thread.multres - a, 1);
-	let base = argumentBase;
-	if (code.flags & BLUA32_FUNCTION_VARARG) {
-		base += b;
-		if (base + code.capacity > slots.capacity()) return false;
+	const base = code.flags & BLUA32_FUNCTION_VARARG ? argumentBase + b : argumentBase;
+	if (base + code.capacity > slots.capacity()) return false;
+	if (resume) registers.setEncoded(a, frameLinkWord(a, resume, tag), payload);
+	else frame.replaceTailFrame(argumentBase, source, b - 1, tag, payload);
+	if (base !== argumentBase) {
 		slots.setEncoded(base - 1, frameVarargWord(b, tag), payload);
 		const copied = Math.min(b - 1, code.numParams);
 		slots.copyRangeTo(slots, base, argumentBase, copied);
 		slots.clear(copied, argumentBase);
-	} else if (base + code.capacity > slots.capacity()) return false;
-	registers.setEncoded(a, frameLinkWord(a, resume, tag), payload);
+	}
 	if (b <= code.numParams) slots.clear(code.numParams - b + 1, base + b - 1);
 	frame.executionImage = image;
 	frame.code = code;
@@ -264,7 +287,8 @@ function returnSourceCount(cpu: CPU, frame: CallFrame, produced: number): number
 	const resumer = thread.resumer;
 	if (resumer === 0) return produced;
 	const wanted = cpu.memory.readRamRecordWord(resumer + ThreadField.ReturnCount);
-	return Math.max(0, Math.min(produced, selectedCallResultCount(wanted, produced + 1) - 1));
+	const prefix = (wanted & COROUTINE_WRAP) ? 0 : 1;
+	return Math.max(0, Math.min(produced, selectedCallResultCount(wanted, produced + prefix) - prefix));
 }
 
 export function executeVararg(cpu: CPU, frame: CallFrame, a: number, b: number): void {

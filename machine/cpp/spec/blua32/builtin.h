@@ -18,8 +18,12 @@ inline constexpr std::array BUILTIN_CYCLES{
 #include "spec/blua32/builtin_list.inl"
 #undef BUILTIN
 };
-constexpr size_t BUILTIN_FUNCTION_COUNT = 50u;
-static_assert(BUILTIN_CYCLES.size() == BUILTIN_FUNCTION_COUNT);
+constexpr size_t BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.size();
+
+// System bank: the coroutine entry follows the FFH_TAILCALL functions.
+inline constexpr size_t FF_COROUTINE_ENTRY = size_t(BuiltinFunctionId::ToString) - size_t(BuiltinFunctionId::Min) + 1;
+
+inline constexpr size_t FF_COROUTINE_WRAP_ERR = FF_COROUTINE_ENTRY + 1;
 
 struct LuaBootPrimitive {
 	std::string_view name;
@@ -41,6 +45,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_xpcall", BuiltinFunctionId::XPCall },
 	{ "__bmsx_coroutine_create", BuiltinFunctionId::CoroutineCreate },
 	{ "__bmsx_coroutine_resume", BuiltinFunctionId::CoroutineResume },
+	{ "__bmsx_coroutine_wrap_aux", BuiltinFunctionId::CoroutineWrapAux },
 	{ "__bmsx_coroutine_yield", BuiltinFunctionId::CoroutineYield },
 	{ "__bmsx_coroutine_status", BuiltinFunctionId::CoroutineStatus },
 	{ "__bmsx_coroutine_running", BuiltinFunctionId::CoroutineRunning },
@@ -57,6 +62,9 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_number_type", BuiltinFunctionId::NumberType },
 	{ "__bmsx_tointeger", BuiltinFunctionId::ToInteger },
 	{ "__bmsx_string_sub", BuiltinFunctionId::StringSub },
+	{ "__bmsx_string_reverse", BuiltinFunctionId::StringReverse },
+	{ "__bmsx_string_lower", BuiltinFunctionId::StringLower },
+	{ "__bmsx_string_upper", BuiltinFunctionId::StringUpper },
 	{ "__bmsx_table_copy", BuiltinFunctionId::TableCopy },
 	{ "__bmsx_table_pack", BuiltinFunctionId::TablePack },
 	{ "__bmsx_table_create", BuiltinFunctionId::TableCreate },
@@ -64,6 +72,25 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_floor", BuiltinFunctionId::Floor },
 	{ "__bmsx_ceil", BuiltinFunctionId::Ceil },
 	{ "__bmsx_round", BuiltinFunctionId::Round },
+	{ "__bmsx_assert", BuiltinFunctionId::Assert },
+	{ "__bmsx_sqrt", BuiltinFunctionId::Sqrt },
+	{ "__bmsx_fmod", BuiltinFunctionId::Fmod },
+	{ "__bmsx_modf", BuiltinFunctionId::Modf },
+	{ "__bmsx_sin", BuiltinFunctionId::Sin },
+	{ "__bmsx_cos", BuiltinFunctionId::Cos },
+	{ "__bmsx_tan", BuiltinFunctionId::Tan },
+	{ "__bmsx_asin", BuiltinFunctionId::Asin },
+	{ "__bmsx_acos", BuiltinFunctionId::Acos },
+	{ "__bmsx_atan", BuiltinFunctionId::Atan },
+	{ "__bmsx_exp", BuiltinFunctionId::Exp },
+	{ "__bmsx_frexp", BuiltinFunctionId::Frexp },
+	{ "__bmsx_ldexp", BuiltinFunctionId::Ldexp },
+	{ "__bmsx_log", BuiltinFunctionId::Log },
+	{ "__bmsx_ipairs", BuiltinFunctionId::IPairs },
+	{ "__bmsx_min", BuiltinFunctionId::Min },
+	{ "__bmsx_max", BuiltinFunctionId::Max },
+	{ "__bmsx_pairs", BuiltinFunctionId::Pairs },
+	{ "__bmsx_ipairs_aux", BuiltinFunctionId::IPairsAux },
 	{ "__bmsx_table_join", BuiltinFunctionId::TableJoin },
 	{ "__bmsx_string_replacement", BuiltinFunctionId::StringReplacement },
 	{ "__bmsx_string_from_bytes", BuiltinFunctionId::StringFromBytes },
@@ -73,9 +100,10 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_asstring", BuiltinFunctionId::AsString },
 	{ "__bmsx_rawequal", BuiltinFunctionId::RawEqual },
 	{ "__bmsx_rawlen", BuiltinFunctionId::RawLen },
+	{ "__bmsx_tostring", BuiltinFunctionId::ToString },
 	{ "__bmsx_presentation", BuiltinFunctionId::Presentation },
 	{ "__bmsx_metafield", BuiltinFunctionId::Metafield },
-	{ "__bmsx_parsenumber", BuiltinFunctionId::ParseNumber },
+	{ "__bmsx_tonumber", BuiltinFunctionId::ToNumber },
 	{ "__bmsx_scalar_literal", BuiltinFunctionId::ScalarLiteral },
 }};
 

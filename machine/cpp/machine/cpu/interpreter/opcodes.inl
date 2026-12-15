@@ -29,7 +29,7 @@
 // coercion, the event metamethod or the fault (lvm.c luaT_trybinTM).
 // CALL A,B,C. ITERN calls an iterator that is not a traversal through the
 // same path: its word has CALL's operand layout.
-#define DISPATCH_CALL() do { \
+#define DISPATCH_CALL(tail) do { \
 	int b = OP_B; \
 	if (REGS.tag(OP_A) == ValueTag::Table) [[unlikely]] { \
 		PUBLISH_SCALAR_FRONTIER(); \
@@ -37,7 +37,7 @@
 		RESUME_SCALAR_FRONTIER(); \
 	} \
 	if constexpr (PortableTransfers) { \
-		enteredCode = enterLuaCall(*thread, regs, OP_A, b, static_cast<u32>(ip - code->words.get())); \
+		enteredCode = enterLuaCall(*thread, regs, OP_A, b, tail ? 0u : static_cast<u32>(ip - code->words.get())); \
 		if (enteredCode) [[likely]] { \
 			enteredIndex = 0u; \
 			goto dispatch_enter_window; \
@@ -224,7 +224,7 @@ DISPATCH_LABEL(ITERN) {
 		STORE_REGISTER(a + 1, REG(a - 2));
 		STORE_REGISTER(a, REG(a - 3));
 	}
-	DISPATCH_CALL();
+	DISPATCH_CALL(false);
 }
 
 DISPATCH_LABEL(ITERL) {
@@ -437,7 +437,7 @@ DISPATCH_LABEL(BNOT) {
 }
 
 // BC_ISLT / BC_ISEQV: a matching comparison can take its jump
-// directly. The low half must be JMP A=0 (no __close or observer).
+// directly. UCLO and observers have their own opcodes.
 // The JMP still issues at its own PC and pays its own tariff.
 #define DISPATCH_COMPARISON_KIND(label, expected, leftExpr, rightExpr, test) \
 	DISPATCH_LABEL(label) { \
@@ -450,7 +450,7 @@ DISPATCH_LABEL(BNOT) {
 			RESUME_SCALAR_FRONTIER(); \
 			if (!matched) DISPATCH_SKIP_NEXT(); \
 		} else if (predicate != (expected)) { DISPATCH_SKIP_NEXT(); } \
-		if (!Instrumented && budget > 0 && !SCALAR_EXIT_REQUESTED && static_cast<u16>(*ip) == u8(Bc::JMP)) { \
+		if (!Instrumented && budget > 0 && !SCALAR_EXIT_REQUESTED && instructionOp(*ip) == u8(Bc::JMP)) { \
 			word = *ip++; \
 			DISPATCH_CHARGE(JMP); \
 			DISPATCH_JUMP(); \
@@ -494,21 +494,20 @@ DISPATCH_LABEL(MTC0) {
 }
 
 DISPATCH_LABEL(JMP) {
-	const int a = OP_A;
-	if (a != 0) {
-		const u32 base = static_cast<u32>(REGS.slots() - thread->stack.slots());
-		thread->closeUpvalues(base + a - 1u);
-		const int closing = thread->closingIndex(base, a - 1u);
-		if (closing >= 0) {
-			// Transfer first: the published frontier is then "JMP issued,
-			// continue at its target" (lastPc = this JMP via window.runSource).
-			DISPATCH_JUMP();
-			PUBLISH_SCALAR_FRONTIER();
-			closeJump(FRAME, closing, a - 1u);
-			DISPATCH_CONTINUE();
-		}
-	}
 	DISPATCH_JUMP();
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(UCLO) {
+	const u32 base = static_cast<u32>(REGS.slots() - thread->stack.slots());
+	thread->closeUpvalues(base + OP_A);
+	const int closing = thread->closingIndex(base, OP_A);
+	DISPATCH_JUMP();
+	if (closing >= 0) {
+		PUBLISH_SCALAR_FRONTIER();
+		closeJump(FRAME, closing, OP_A);
+		DISPATCH_CONTINUE();
+	}
 	DISPATCH_NEXT();
 }
 
@@ -577,6 +576,9 @@ DISPATCH_LABEL(VARARG) {
 	DISPATCH_NEXT();
 }
 
+DISPATCH_LABEL(CALLT) {
+	DISPATCH_CALL(true);
+}
 DISPATCH_LABEL(CALL) {
 	// CALL can use a dynamically extended window. Check A before either path
 	// reads the callee. ITERN already owns A..A+2 through its fixed extent.
@@ -602,7 +604,7 @@ DISPATCH_LABEL(CALL) {
 			}
 		}
 	}
-	DISPATCH_CALL();
+	DISPATCH_CALL(false);
 }
 
 DISPATCH_LABEL(RET) {

@@ -8,6 +8,7 @@
 #include "machine/memory/memory.h"
 #include "spec/blua32/numeric.h"
 #include "spec/blua32/pow.h"
+#include "spec/blua32/transcendental.h"
 #include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
@@ -40,7 +41,7 @@ void ScalarWindow::emitOffsets() {
 #define FIELD(name) EQU(run_##name, WINDOW(name))
 	EQU(run_capacity, WINDOW(regs) + int(ValueSpan::sizeOffset()));
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
-	FIELD(code); FIELD(calleeCode); FIELD(next); FIELD(remaining); FIELD(tmpkey);
+	FIELD(code); FIELD(targetCode); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(observedWord); FIELD(exitRequested);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
@@ -92,6 +93,15 @@ void ScalarWindow::emitOffsets() {
 	asm volatile("|.define HFABI, 1");
 #endif
 	asm volatile("|.define number_pow, %c0" :: "X" (&luaPow));
+	asm volatile("|.define number_sin, %c0" :: "X" (&luaSin));
+	asm volatile("|.define number_cos, %c0" :: "X" (&luaCos));
+	asm volatile("|.define number_tan, %c0" :: "X" (&luaTan));
+	asm volatile("|.define number_asin, %c0" :: "X" (&luaAsin));
+	asm volatile("|.define number_acos, %c0" :: "X" (&luaAcos));
+	asm volatile("|.define number_atan, %c0" :: "X" (&luaAtan));
+	asm volatile("|.define number_exp, %c0" :: "X" (&luaExp));
+	asm volatile("|.define number_log, %c0" :: "X" (&luaLog));
+	asm volatile("|.define number_atan2, %c0" :: "X" (&luaAtan2));
 	asm volatile("|.define number_idiv, %c0" :: "X" (&luaFloatFloorDivideBits));
 	asm volatile("|.define number_mod, %c0" :: "X" (&luaFloatModuloBits));
 	EQU(float_nan, BLUA32_FLOAT_NAN);
@@ -120,6 +130,8 @@ void ScalarWindow::emitOffsets() {
 	EQU(name_float, machineString(MachineString::TypeFloat));
 	EQU(op_concatn, static_cast<int>(Bc::CONCATN));
 	EQU(op_call, static_cast<int>(Bc::CALL));
+	static_assert(BC_CYCLES[u8(Bc::CALL)] == BC_CYCLES[u8(Bc::CALLT)]);
+	EQU(op_callt, static_cast<int>(Bc::CALLT));
 	EQU(meta_key, METATABLE_KEY);
 	EQU(rawset_builtin, static_cast<int>(BuiltinFunctionId::RawSet));
 	EQU(rawget_builtin, static_cast<int>(BuiltinFunctionId::RawGet));
@@ -172,6 +184,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(thread_resumer, static_cast<u32>(ThreadField::Resumer));
 	EQU(thread_result, static_cast<u32>(ThreadField::CallBase));
 	static_assert(u32(ThreadField::ReturnCount) == u32(ThreadField::CallBase) + 4);
+	EQU(co_wrap, CallResultPlacement::wrapBit);
 	EQU(co_dead, static_cast<u32>(ThreadStatus::Dead));
 	EQU(co_running, static_cast<u32>(ThreadStatus::Running));
 	EQU(co_normal, static_cast<u32>(ThreadStatus::Normal));
@@ -201,7 +214,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(op_jmp, static_cast<int>(Bc::JMP));
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(op_iterl, static_cast<int>(Bc::ITERL));
-	EQU(observe, dispatchByte(DispatchOp::Observe));
+	EQU(observe, int(dispatchByte(DispatchOp::Observe)));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
 	asm volatile("|.define dispatch_ins, %c0" :: "X" (&ScalarWindow::dispatchIns));
@@ -224,6 +237,9 @@ void ScalarWindow::emitOffsets() {
 	asm volatile("|.define lib_checknum, %c0" :: "X" (&checkMathNumber));
 	static_assert(sizeof(StringRange::Arguments) == 12);
 	asm volatile("|.define lib_string_sub, %c0" :: "X" (&StringRange::checkSub));
+	asm volatile("|.define buf_putstr_Reverse, %c0" :: "X" (&CPU::putString<BuiltinFunctionId::StringReverse>));
+	asm volatile("|.define buf_putstr_Lower, %c0" :: "X" (&CPU::putString<BuiltinFunctionId::StringLower>));
+	asm volatile("|.define buf_putstr_Upper, %c0" :: "X" (&CPU::putString<BuiltinFunctionId::StringUpper>));
 	asm volatile("|.define strfmt_number, %c0" :: "X" (&internNumber));
 	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
 	asm volatile("|.define tab_reasize, %c0" :: "X" (&TableRecord::writableArray));

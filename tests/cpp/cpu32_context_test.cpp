@@ -220,7 +220,7 @@ test::Blua32TestImage capturedChunk(bool onlyStore = false, bool suspendFactory 
 	writeAD(image.text, first, Bc::CLOSURE, 9, 0);
 	u32 tail = first + 1;
 	if (suspendFactory) writeAD(image.text, tail++, Bc::HALT, 0, 0);
-	writeAJ(image.text, tail++, Bc::JMP, 1, 0);
+	writeAJ(image.text, tail++, Bc::UCLO, 0, 0);
 	writeAD(image.text, tail++, Bc::RET, 9, 2);
 	image.functions.push_back({.firstWord = first, .wordCount = tail - first, .maxStack = 16});
 	image.startupFunctionIndex = 2;

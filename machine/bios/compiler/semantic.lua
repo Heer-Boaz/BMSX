@@ -307,7 +307,7 @@ local bind_generic_for_statement<const> = function(state, statement)
 	-- The iterator call window spans the control and two slots after it.
 	for i = #statement.names + 1, 3 do reserve_local_slot(state) end
 	state.loop_depth = state.loop_depth + 1
-	bind_block(state, statement.block)
+	bind_block(state, statement.block, statement.has_closing)
 	state.loop_depth = state.loop_depth - 1
 	local captured<const> = leave_scope(state, depth, slots)
 	if captured ~= nil then statement.block.first_capture_slot = captured end
@@ -329,6 +329,7 @@ bind_statement = function(state, statement)
 			if name == statement.closing then
 				statement.closing = binding
 				binding.closes = true
+				state.inside_tbc = true
 				state.needs_close = true
 			end
 		end
@@ -337,6 +338,9 @@ bind_statement = function(state, statement)
 		bind_global_statement(state, statement)
 	elseif kind == syntax.return_statement then
 		bind_values(state, statement.expressions)
+		local call<const> = statement.expressions[1]
+		if not state.inside_tbc and #statement.expressions == 1 and call.kind == syntax.call_expression
+			and call.expands_results and not call.word_move then call.tail = true end
 	elseif kind == syntax.block then
 		bind_block(state, statement)
 	elseif kind == syntax.if_statement then
@@ -356,7 +360,9 @@ bind_statement = function(state, statement)
 	end
 end
 
-bind_block = function(state, block)
+bind_block = function(state, block, closing)
+	local inside_tbc<const> = state.inside_tbc
+	if closing then state.inside_tbc = true end
 	local depth<const>, slots<const> = #state.declarations, state.active_slots
 	local access<const> = state.global_access
 	local statements<const> = block.statements
@@ -368,6 +374,7 @@ bind_block = function(state, block)
 		bind_statement(state, statement)
 	end
 	block.first_capture_slot = leave_scope(state, depth, slots)
+	state.inside_tbc = inside_tbc
 	state.global_access = access
 end
 

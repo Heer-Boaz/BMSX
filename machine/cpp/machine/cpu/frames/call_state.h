@@ -78,6 +78,14 @@ constexpr u32 FRAME_SLOT_TAG_MASK = 0xffu;
 constexpr Value frameSlotFunction(Value slot) {
 	return (static_cast<Value>(valueHeader(slot) & FRAME_SLOT_TAG_MASK) << VALUE_HEADER_SHIFT) | valuePayload(slot);
 }
+// BC_CALLT: keep the original receiver, PC and frame type. The upper
+// vararg slot ceases to be a link even when no argument covers it.
+inline void replaceTailFrame(ValueSpan& stack, u32 oldBase, u32 base, u32 source, u32 count, Value function) {
+	const auto slot = base - 1;
+	if (base != oldBase) stack.set(oldBase - 1, valueNil());
+	stack.set(slot, (stack.get(slot) & (~Value{FRAME_SLOT_TAG_MASK} << VALUE_HEADER_SHIFT)) | function);
+	stack.copyFrom(stack, base, source, count);
+}
 constexpr u32 frameLinkIndex(Value slot) { return valueHeader(slot) >> FRAME_LINK_INDEX_SHIFT; }
 constexpr u32 frameLinkRegister(Value slot) { return (valueHeader(slot) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
 // A variadic window is relocated above its supplied arguments. The slot
@@ -117,8 +125,8 @@ constexpr ptrdiff_t CallerBase = 4;
 constexpr ptrdiff_t ReceiverBase = 3;
 constexpr ptrdiff_t ReceiverWord = 2;
 // The MULTRES the activation interrupted, put back when it is left: such an
-// activation can start between an open producer and its consumer (a closing
-// JMP runs __close between VARARG/CALL and RET B=0; Lua 5.5 keeps that count
+// activation can start between an open producer and its consumer (UCLO
+// runs __close between VARARG/CALL and RET B=0; Lua 5.5 keeps that count
 // in the CallInfo across luaF_close, OP_RETURN ci->u2.nres).
 constexpr ptrdiff_t EntryMultres = 1;
 // Below a FRAME_TYPE_PROTECTED slot.
@@ -174,6 +182,8 @@ struct CallResultPlacement {
 	// Fields of a placement word: the selected result count, or an unread
 	// concat prefix's register and length.
 	static constexpr u32 fieldMask = 0x7fffu;
+	// ThreadField::ReturnCount only: the resumer wants no status prefix.
+	static constexpr u32 wrapBit = 1u << 15;
 	constexpr bool isOperator() const { return base >= concatBase; }
 	constexpr bool isConcat() const { return (base & concatBase) != 0; }
 	static constexpr CallResultPlacement concat(int dest, int first, int unread) {
@@ -205,6 +215,10 @@ struct CallResultPlacement {
 	}
 	constexpr u32 countWord() const { return word & ~implicitBit; }
 	constexpr int selected(int available) const { return decodeValueCount(word & fieldMask, available); }
+	constexpr int coroutineSourceCount(int produced) const {
+		const int prefix = (word & wrapBit) ? 0 : 1;
+		return std::clamp(selected(produced + prefix) - prefix, 0, produced);
+	}
 	constexpr int limit() const { return selected(-1); }
 	constexpr bool implicit() const { return (word & implicitBit) != 0u; }
 	// An explicit CALL with an open result count (C == 0): its results are

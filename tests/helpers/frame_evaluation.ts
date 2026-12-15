@@ -24,14 +24,11 @@ ${execution}`;
 	const modules = biosModules([chunk], [
 		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
 		{ path: 'frame_test/primitives', source: `frame_count = __bmsx_frame_count
-running_thread = __bmsx_coroutine_running
 frame_header = __bmsx_frame_header
 get_frame_register = __bmsx_get_frame_register
 set_frame_register = __bmsx_set_frame_register
 get_frame_upvalue = __bmsx_get_frame_upvalue
-set_frame_upvalue = __bmsx_set_frame_upvalue
-create_thread = __bmsx_coroutine_create
-yield_thread = __bmsx_coroutine_yield` },
+set_frame_upvalue = __bmsx_set_frame_upvalue` },
 	]);
 	return linkTestSystemBlua32(compileLuaChunkToProgram(chunk, modules, { entrySource: source, optLevel, programDomain: 'system', stringIndexModule: BIOS_STRING_INDEX_MODULE }),
 		includeDiagnostics ? new Map([{ path: 'frame_test', source }, ...modules].map(module => [module.path, { displayPath: `${module.path}.lua`, source: module.source }])) : null);
@@ -303,8 +300,8 @@ return true`,
 local format<const> = require('bmsx/blua32')
 local make<const> = function(seed)
  local captured = seed
- return create_thread(function(value, ...)
-  yield_thread(value)
+ return coroutine.create(function(value, ...)
+  coroutine.yield(value)
   select('#', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
   captured = captured + value
   return captured, value
@@ -419,7 +416,7 @@ return true`,
 	physical_frame: `
 local shared = { count = 10 }
 local exercise = function(value, ...)
- local index<const> = frame_count(running_thread()) - 1
+ local index<const> = frame_count(coroutine.running()) - 1
  local ok, r, u, p, reader = repl.evaluate('return (function() return reg(0), upvalue(0), pc, reg end)()', '=physical', 'frame', index)
  assert(ok and r == value and u == shared and p > 0)
  assert(not pcall(reader, 0))
@@ -429,7 +426,7 @@ local exercise = function(value, ...)
 end
 return exercise({})`,
 	physical_header: `
-local thread<const> = running_thread()
+local thread<const> = coroutine.running()
 local index<const> = frame_count(thread) - 1
 local address<const>, pc<const>, site<const>, completion<const>, domain<const>, exception<const>, protected<const> = frame_header(thread, index)
 assert(select('#', frame_header(thread, index)) == 9)
@@ -439,7 +436,7 @@ return true`,
 	retired_scope_metadata: `
 local weak<const> = setmetatable({}, { __mode = 'v' })
 local exercise = function(value, ...)
- local index<const> = frame_count(running_thread()) - 1
+ local index<const> = frame_count(coroutine.running()) - 1
  local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
  weak[1] = names
  local scope<const> = frame_bindings.open(index, names, index)
@@ -458,7 +455,7 @@ return true`,
 local weak<const> = setmetatable({}, { __mode = 'v' })
 local exercise = function(...)
  local co = coroutine.create(function(value, ...)
-  local index<const> = frame_count(running_thread()) - 1
+  local index<const> = frame_count(coroutine.running()) - 1
   local ok, message = repl.evaluate('coroutine.yield(42)', '=abandoned-scope', 'frame', index, { value = { index = 0, available = true } })
   assert(ok, message)
   return value
@@ -466,10 +463,10 @@ local exercise = function(...)
  weak[1] = co
  local ok, value = coroutine.resume(co, 17)
  assert(ok and value == 42)
- co = nil
- return true
 end
-assert(exercise())
+-- As in collection below, end the issuing stack before collecting. Dead
+-- registers of the observer must not retain the thread under test.
+assert(coroutine.resume(coroutine.create(exercise)))
 halt_until_irq
 assert(weak[1] == nil, 'scope registry cannot root an abandoned thread')
 assert(next(require('debug/frame_scopes').active) == nil)
@@ -479,7 +476,7 @@ readers = {}
 writers = {}
 local create = function(...)
  return coroutine.create(function(slot, value, ...)
-  local index<const> = frame_count(running_thread()) - 1
+  local index<const> = frame_count(coroutine.running()) - 1
   local ok, message = repl.evaluate('readers[slot] = function() return value end; writers[slot] = function(v) value = v end; coroutine.yield(42)', '=isolated-scope', 'frame', index, { slot = { index = 0, available = true }, value = { index = 1, available = true } })
   assert(ok, message)
   return slot, value
@@ -510,7 +507,7 @@ assert(next(require('debug/frame_scopes').active) == nil, 'both scopes retired')
 return true`,
 	close_running_coroutine: `
 local exercise = function(value, ...)
- local index<const> = frame_count(running_thread()) - 1
+ local index<const> = frame_count(coroutine.running()) - 1
  local ok, result = repl.evaluate('local closed = pcall(coroutine.close, coroutine.running()); assert(not closed); value = value + 1; return value', '=cannot-close-running', 'frame', index, { value = { index = 0, available = true } })
  assert(ok and result == 18 and value == 18)
  assert(next(require('debug/frame_scopes').active) == nil)
@@ -521,7 +518,7 @@ return exercise(17)`,
 local weak<const> = setmetatable({}, { __mode = 'v' })
 local exercise = function(...)
  local co = coroutine.create(function(value, ...)
-  local index<const> = frame_count(running_thread()) - 1
+  local index<const> = frame_count(coroutine.running()) - 1
   local ok, message = repl.evaluate('escaped = function() return value end; coroutine.yield(42)', '=close-scope', 'frame', index, { value = { index = 0, available = true } })
   assert(ok, message)
   return value
@@ -532,16 +529,16 @@ local exercise = function(...)
  assert(coroutine.close(co))
  ok, value = pcall(escaped)
  assert(not ok and value == 'Selected frame evaluation has ended.', 'closed scope result: ' .. tostring(value))
- co = nil
- return true
 end
-assert(exercise())
+-- As in collection below, end the issuing stack before collecting. Dead
+-- registers of the observer must not retain the thread under test.
+assert(coroutine.resume(coroutine.create(exercise)))
 halt_until_irq
 assert(weak[1] == nil, 'closed frame accessors cannot keep an abandoned thread alive')
 return true`,
 	named_entry: `
 local exercise = function(value, ...)
- local index<const> = frame_count(running_thread()) - 1
+ local index<const> = frame_count(coroutine.running()) - 1
  local ok, a, b, c = repl.evaluate('value = value + 1; return value, nil, false', '=named-entry', 'frame', index, { value = { index = 0, available = true } })
  assert(ok and a == 42 and b == nil and c == false and value == 42)
  ok, a = repl.evaluate('value = value + 1; escaped = function() return value end; error("named failure")', '=named-error', 'frame', index, { value = { index = 0, available = true } })
@@ -562,7 +559,7 @@ end
 return park(42)`,
 	call_results: `
 local exercise = function(tuple, spread, receiver, wide, ...)
- local index<const> = frame_count(running_thread()) - 1
+ local index<const> = frame_count(coroutine.running()) - 1
  local names<const> = { tuple = { index = 0, available = true }, spread = { index = 1, available = true }, receiver = { index = 2, available = true }, wide = { index = 3, available = true } }
  local verify<const> = function(source, ...)
   local values<const> = table.pack(repl.evaluate(source, '=frame-results', 'frame', index, names))
@@ -600,7 +597,7 @@ return exercise(
 local make = function(seed, open)
  local captured = seed
  local exercise = function(value, object, ...)
-  local index<const> = frame_count(running_thread()) - 1
+  local index<const> = frame_count(coroutine.running()) - 1
   local names<const> = {
    value = { index = 0, upvalue = false, available = true, is_const = false },
    object = { index = 1, upvalue = false, available = true, is_const = true },
@@ -654,7 +651,7 @@ assert(reader() == 44)
 return true`,
 	coroutine: `
 local co = coroutine.create(function(value)
- local index<const> = frame_count(running_thread()) - 1
+ local index<const> = frame_count(coroutine.running()) - 1
  local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
  local ok, result = repl.evaluate('value = value + 1; coroutine.yield(value); value = value + 1; return value', '=thread-frame', 'frame', index, names)
  assert(ok and result == 12 and value == 12)
@@ -668,7 +665,7 @@ assert(ok and value == 12)
 return true`,
 	lexical_symbols: `
 local exercise = function(value, ...)
- local index<const> = frame_count(running_thread()) - 1
+ local index<const> = frame_count(coroutine.running()) - 1
  local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
  local scope<const> = frame_bindings.open(index, names, index)
  local f<const> = lua_compiler.syntax_factory
@@ -706,7 +703,7 @@ return exercise(17)`,
 local weak<const> = setmetatable({}, { __mode = 'v' })
 local create = function(...)
  local co<const> = coroutine.create(function(value)
-  local index<const> = frame_count(running_thread()) - 1
+  local index<const> = frame_count(coroutine.running()) - 1
   local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
   local ok, reader = repl.evaluate('return function() return value end', '=frame-release', 'frame', index, names)
   assert(ok and value == 17)
@@ -726,7 +723,7 @@ assert(not ok and message == 'Selected frame evaluation has ended.')
 return true`,
 	public_names: `
 local exercise = function(value, ...)
- local index<const> = frame_count(running_thread()) - 1
+ local index<const> = frame_count(coroutine.running()) - 1
  local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
  local protected<const> = pcall
  pcall = false

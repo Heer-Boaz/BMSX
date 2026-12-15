@@ -90,7 +90,7 @@ export const buildBasicBlocks = (instructions: Instruction[]): Block[] => {
 		const next = i + 1;
 		const nextNext = i + 2;
 		switch (instruction.op) {
-			case OpCode.JMP:
+			case OpCode.JMP: case OpCode.UCLO:
 			case OpCode.ISNEXT:
 				addJumpLeader(instruction);
 				if (next < count) {
@@ -107,6 +107,7 @@ export const buildBasicBlocks = (instructions: Instruction[]): Block[] => {
 					leaders.add(next);
 				}
 				break;
+			case OpCode.CALLT:
 			case OpCode.RET:
 			case OpCode.RFE:
 				if (next < count) {
@@ -187,10 +188,11 @@ export const buildBlockGraph = (instructions: Instruction[], blocks: Block[]): B
 		const nextIndex = lastIndex + 1;
 		const nextNextIndex = lastIndex + 2;
 		switch (instruction.op) {
+			case OpCode.CALLT:
 			case OpCode.RET:
 			case OpCode.RFE:
 				break;
-			case OpCode.JMP:
+			case OpCode.JMP: case OpCode.UCLO:
 			case OpCode.ISNEXT:
 				addIndexSuccessor(blockIndex, getJumpTarget(instruction));
 				break;

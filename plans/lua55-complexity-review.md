@@ -8,11 +8,50 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
 
 ## Implemented
 
+- **Coroutine wrap.** Like LuaJIT `coroutine_resume_wrap`, wrap returns
+  the yielded or final tuple without constructing a status result. Its
+  return mode occupies a bit in the existing transfer word. Only a
+  failed wrapped thread enters BIOS `__ff_coroutine_wrap_err` to run
+  Lua 5.5 close methods and retire frame scopes. An invalid resume
+  raises directly without closing a live thread.
+
+- **Library math calls.** The ARM interpreter uses LuaJIT's math_extern
+  and fff_resd convention. For Lua 5.5 `lmathlib.c:math_atan` a non-nil
+  second argument selects atan2. `math_log` with a base uses log2 or
+  log10 for 2 or 10, otherwise a division of binary32 results. Unlike
+  the BIOS series and trigonometry code, these calls have a fixed
+  builtin charge. The input promotion and final rounding are BLua32
+  costs, not Lua 5.5 requirements. The separate turn-word generator
+  `math/sin` is not part of this library.
+
+- **frexp and ldexp.** Standard entries in Lua 5.5 `lmathlib.c`,
+  outside `LUA_COMPAT_MATHLIB`. As in LuaJIT, ARM calls libm with a
+  stack word for the frexp exponent, or an integer argument for ldexp.
+  The ordinary library path checks non-integer arguments for exact
+  conversion. Both reuse existing result placement; no new opcodes.
+
+- **Integer fmod and modf.** LuaJIT calls libm for both. PUC Lua
+  `lmathlib.c:math_fmod,math_modf` distinguishes integer arguments and
+  retags the integral result. On A32 fmod shares SDIV/MLS with MOD but
+  omits the sign adjustment. modf takes an integer shortcut or converts
+  the integral output of modff, with a positive zero for an exact split.
+  Two builtin entries replace the BIOS functions; no new opcodes.
+
+- **Proper tail calls and scope exit.** Both compilers use LuaJIT's
+  CALLT and UCLO split. A fixed or open argument window replaces the
+  current Lua activation, including its vararg displacement, without a new
+  link or save-state field. As in PUC Lua 5.5 `retstat`, an in-scope
+  to-be-closed variable, including the fourth generic-for value, rules
+  out this transformation. Closing a captured variable alone requires
+  UCLO before CALLT. A potential builtin target costs one additional
+  RETURN word for a non-Lua receiver or a changed RAM call site. A Lua
+  callee and an ordinary fast-function transfer bypass this word.
+
 - **Fourth generic-for result / generated scope exit (implemented).** PUC Lua
   5.5 `luaF_newtbcupval` ignores nil/false; only a real value needs closing
   registration. `ISNEXT`, which starts every generic for, tests that tag: on
   ARM32 a byte tag load, compare and branch; the JavaScript backend checks the
-  same tag, and both leave a real value to the interpreter. A closing JMP checks the
+  same tag, and both leave a real value to the interpreter. UCLO checks the
   existing thread open-head and protected-depth record, not a second shadow
   stack. A possible close leaves via the owning activation; it closes captures
   and runs the existing pending-close/metamethod machinery, including faults.
@@ -595,8 +634,8 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   ordinary BC_RET does not. [PUC 5.5 `luaK_finish`](https://www.lua.org/source/5.5/lcode.c.html#luaK_finish)
   instead marks the return instruction when a close is needed. It is the
   observable lifetime that Lua specifies, not either opcode choice.
-- BLua32 already has a closing jump: `JMP A` closes slots from `A-1` when
-  `A != 0`. Both source compilers now use it. The ROM compiler selects
+- The closing jump is now `UCLO A`, closing slots from `A` including
+  register zero. Both source compilers use it. The ROM compiler selects
   returns after optimization from emitted child descriptors, including
   indirect RAM closures; it patches old return sites without moving branch
   targets. The BIOS binder marks each captured scope (including a numeric
@@ -987,14 +1026,15 @@ latter `lib_base.c:ffh_pairs` uses its captured next; metamethod support is
 conditional on the Lua 5.2/FFI configuration, and the hook path tailcalls.
 Those older result rules are not our language contract.
 
-**Actual cost.** The existing BIOS `pairs` function now does one private raw
-metafield lookup. The event name comes from immutable BIOS code; the primitive
-checks argument presence (explicit nil is allowed). This is not a call to a
-second implementation of pairs. There is a BIOS frame and a primitive call
-here, unlike get/setmetatable. Only a present hook needs an ordinary Lua CALL
-requesting four results. Existing Lua frames handle yields and adjustment:
-no pairs resume job, change to CALL/RET, or new loop opcode. This does not
-claim the existing per-lap ITERN guards are required.
+**Actual cost.** The pairs fast function produces four results, not three.
+A table with a metatable transfers to the BIOS for the private raw probe and
+four-result adjustment. The ordinary path has no BIOS frame. Lua 5.5 ipairs
+does not call __ipairs but its iterator can call __index; min/max can call
+__lt and must keep the original winning value, even across mixed numeric
+types. For these four possibly resumable operations FFH_TAILCALL selects
+a BIOS function in the first four system slots, in Min..IPairsAux order.
+Their Lua frames handle yields and adjustment, without new continuation
+types. These are firmware bindings, not four new guest-visible globals.
 
 ### Generic for: pay for the fourth value at scope entry and exit, not per lap
 

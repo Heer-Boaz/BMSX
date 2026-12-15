@@ -206,6 +206,8 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 		// The operation owns its dynamic window.
 		case OpCode.CALL:
 			return 0;
+		case OpCode.CALLT:
+			return a + Math.max(b, 1);
 		case OpCode.CLOSURE:
 			return c !== 0 ? Math.max(a, b) + 1 : a + 1;
 		case OpCode.FORPREP: case OpCode.FORLOOP: return a + 3;

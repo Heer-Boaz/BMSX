@@ -1,14 +1,17 @@
 import type { CPU } from '../cpu';
 import type { ValueSlots } from '../values/value_slots';
-import { type Value, ValueTag, canonicalTableKey, valueTag, valuePayload } from '../../../spec/blua32/value';
+import { type Value, ValueTag, canonicalTableKey } from '../../../spec/blua32/value';
 import { MachineString, METATABLE_KEY, luaTypeName, machineString } from '../../../spec/blua32/machine_strings';
 import { OpCode } from '../../../spec/blua32/opcode';
 import { BuiltinFunctionId as Id, BUILTIN_FUNCTION_COUNT } from '../../../spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
 import { LuaExecutionError } from '../errors';
-import { isNil, valueTable, valueIsNaN, valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
+import { asInteger, valueIsInteger, valueFloat, isNil, valueTable, valueIsNaN, valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
+import { luaSin, luaCos, luaTan } from '../../../spec/blua32/trig';
+import { luaAsin, luaAcos, luaAtan, luaAtan2 } from '../../../spec/blua32/inverse_trig';
+import { luaExp, luaLog, luaLog2, luaLog10 } from '../../../spec/blua32/exp_log';
 import { valueUnaryMath } from '../values/value_arithmetic';
-import { libraryToInteger } from './string_library';
+import { libraryInteger, libraryNumber, libraryToInteger } from './string_library';
 
 // LuaJIT fff_restv: a single value without growing the stack, allocating
 // guest objects or transferring control. BASE and PC can remain live.
@@ -65,9 +68,47 @@ SCALAR_BUILTINS[Id.ToInteger] = (cpu, registers, base, length) => {
 	const integer = libraryToInteger(registers.get(base), cpu.stringPool);
 	return integer === null ? valueNil() : valueInteger(integer);
 };
-SCALAR_BUILTINS[Id.ParseNumber] = (cpu, registers, base, length) => {
-	const v = length ? registers.get(base) : valueNil();
-	return valueTag(v) === ValueTag.String ? cpu.stringPool.number(valuePayload(v)) : valueNil();
+function mathExtern(fn: (x: number) => number): ScalarBuiltin {
+	return (cpu, registers, base, length) =>
+		valueFloat(fn(libraryNumber(length ? registers.get(base) : valueNil(), cpu.stringPool)));
+}
+SCALAR_BUILTINS[Id.Sin] = mathExtern(luaSin);
+SCALAR_BUILTINS[Id.Cos] = mathExtern(luaCos);
+SCALAR_BUILTINS[Id.Tan] = mathExtern(luaTan);
+SCALAR_BUILTINS[Id.Asin] = mathExtern(luaAsin);
+SCALAR_BUILTINS[Id.Acos] = mathExtern(luaAcos);
+SCALAR_BUILTINS[Id.Exp] = mathExtern(luaExp);
+SCALAR_BUILTINS[Id.Atan] = (cpu, registers, base, length) => {
+	const y = libraryNumber(length ? registers.get(base) : valueNil(), cpu.stringPool);
+	const x = length > 1 ? registers.get(base + 1) : valueNil();
+	return valueFloat(isNil(x) ? luaAtan(y) : luaAtan2(y, libraryNumber(x, cpu.stringPool)));
+};
+SCALAR_BUILTINS[Id.Log] = (cpu, registers, base, length) => {
+	const x = libraryNumber(length ? registers.get(base) : valueNil(), cpu.stringPool);
+	if (length < 2 || registers.getTag(base + 1) === ValueTag.Nil) return valueFloat(luaLog(x));
+	const b = libraryNumber(registers.get(base + 1), cpu.stringPool);
+	if (b === 2) return valueFloat(luaLog2(x));
+	if (b === 10) return valueFloat(luaLog10(x));
+	return valueFloat(Math.fround(luaLog(x)) / Math.fround(luaLog(b)));
+};
+SCALAR_BUILTINS[Id.Sqrt] = mathExtern(Math.sqrt);
+SCALAR_BUILTINS[Id.Ldexp] = (cpu, registers, base, length) => {
+	const x = libraryNumber(length ? registers.get(base) : valueNil(), cpu.stringPool);
+	const exponent = libraryInteger(length > 1 ? registers.get(base + 1) : valueNil(), cpu.stringPool);
+	// A power outside binary64 must not turn zero or infinity into NaN.
+	return valueFloat(x === 0 || Math.abs(x) === Infinity ? x : x * 2 ** exponent);
+};
+SCALAR_BUILTINS[Id.Fmod] = (cpu, registers, base, length) => {
+	const a = length ? registers.get(base) : valueNil();
+	const b = length > 1 ? registers.get(base + 1) : valueNil();
+	if (valueIsInteger(a) && valueIsInteger(b)) {
+		const d = asInteger(b);
+		if (d === 0) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		return valueInteger(asInteger(a) % d);
+	}
+	const x = libraryNumber(a, cpu.stringPool);
+	const y = libraryNumber(b, cpu.stringPool);
+	return valueFloat(x % y);
 };
 SCALAR_BUILTINS[Id.RawEqual] = (_cpu, registers, base, length) => {
 	if (length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);

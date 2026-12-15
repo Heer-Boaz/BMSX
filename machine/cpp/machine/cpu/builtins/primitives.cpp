@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 
 namespace bmsx {
 
@@ -24,7 +25,7 @@ StringRange::Arguments StringRange::checkSub(StringPool& strings, const Value* b
 
 // Synchronous library primitives. The call site owns charging, transfers to
 // other activations and placement of results into the caller's window.
-// As in LuaJIT lib_base.c, select returns the number of trailing arguments
+// As in LuaJIT lib_base.c, assert/select return the number of trailing arguments
 // already on the stack. Newly computed values go in out instead.
 int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out) {
 	if (auto scalar = SCALAR_BUILTINS[static_cast<size_t>(id)]) {
@@ -32,6 +33,86 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 		return 0;
 	}
 	switch (id) {
+		case BuiltinFunctionId::Assert:
+			if (isTruthy(args[0])) return static_cast<int>(args.size());
+			if (args.size() > 1) throw LuaThrownValueError(args[1]);
+			throw LuaThrownValueError(valueString(m_stringPool.intern(args.empty()
+				? "bad argument #1 to 'assert' (value expected)" : "assertion failed!")));
+		case BuiltinFunctionId::ToNumber: {
+			if (args.empty()) throw LuaThrownValueError(valueString(m_stringPool.intern("bad argument #1 to 'tonumber' (value expected)")));
+			const Value v = args[0];
+			if (isNil(args[1])) {
+				out.push(valueIsNumber(v) ? v : valueIsString(v) ? scanNumeral(m_stringPool.bytes(asStringId(v))) : valueNil());
+			} else {
+				if (!valueIsString(v)) throw LuaThrownValueError(valueString(m_stringPool.intern("bad argument #1 to tonumber (string expected)")));
+				const i32 radix = libraryInteger(args[1], m_stringPool);
+				if (radix < 2 || radix > 36) throw LuaThrownValueError(valueString(m_stringPool.intern("bad argument #2 to tonumber (base out of range)")));
+				out.push(scanNumeral(m_stringPool.bytes(asStringId(v)), radix));
+			}
+			break;
+		}
+		case BuiltinFunctionId::Frexp: {
+			int exponent;
+			const float fraction = std::frexp(libraryNumber(args[0], m_stringPool), &exponent);
+			out.push(valueFloat(fraction));
+			// libm leaves the exponent of an infinity or NaN unspecified.
+			out.push(valueInteger(std::abs(fraction) < 1.0f ? exponent : 0));
+			break;
+		}
+		case BuiltinFunctionId::Modf: {
+			const Value v = args[0];
+			if (valueIsInteger(v)) {
+				out.push(v);
+				out.push(valueFloat(0));
+			} else {
+				const float n = asFloat(valueIsFloat(v) ? v : checkMathNumber(v, m_stringPool));
+				const float ip = std::trunc(n);
+				out.push(ip >= -2147483648.0f && ip < 2147483648.0f ? valueInteger(static_cast<i32>(ip)) : valueFloat(ip));
+				out.push(valueFloat(n == ip ? 0.0f : n - ip));
+			}
+			break;
+		}
+		case BuiltinFunctionId::Min:
+		case BuiltinFunctionId::Max: {
+			if (args.empty()) return FFH_TAILCALL;
+			Value best = args[0];
+			const auto order = id == BuiltinFunctionId::Min ? NumericOrder::Less : NumericOrder::Greater;
+			for (size_t i = 1; i < args.size(); ++i) {
+				const Value other = args[i];
+				if (!valuesAreNumbers(best, other)) return FFH_TAILCALL;
+				if (compareNumbers(other, best) == order) best = other;
+			}
+			out.push(best);
+			break;
+		}
+		case BuiltinFunctionId::Pairs:
+		case BuiltinFunctionId::IPairs: {
+			if (args.empty()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const Value target = args[0];
+			const bool pairs = id == BuiltinFunctionId::Pairs;
+			if (pairs && valueIsTable(target) && TableRecord(m_heap, valuePayload(target)).metatableAddress())
+				return FFH_TAILCALL;
+			out.push(valueBuiltinFunction(pairs ? BuiltinFunctionId::Next : BuiltinFunctionId::IPairsAux));
+			out.push(target);
+			out.push(pairs ? valueNil() : valueInteger(0));
+			if (pairs) out.push(valueNil()); // Lua 5.5 closing value
+			break;
+		}
+		case BuiltinFunctionId::IPairsAux: {
+			const auto target = args[0];
+			const auto index = static_cast<i32>(static_cast<u32>(libraryInteger(args[1], m_stringPool)) + 1u);
+			Value item;
+			if (valueIsTable(target)) {
+				TableRecord table(m_heap, valuePayload(target));
+				item = table.getInteger(index);
+				if (isNil(item) && table.metatableAddress()) return FFH_TAILCALL;
+			} else if (valueTag(target) == ValueTag::RomTable) {
+				item = m_heap.romTables.get(valuePayload(target), valueInteger(index));
+			} else return FFH_TAILCALL;
+			if (!isNil(item)) out.push(valueInteger(index));
+			out.push(item);
+			break;
+		}
 		case BuiltinFunctionId::Next:
 			runBuiltinNextValue(args[0], args[1], out);
 			break;
@@ -124,6 +205,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			out.push(valueString(m_stringPool.intern(text)));
 			break;
 		}
+		case BuiltinFunctionId::ToString:
 		case BuiltinFunctionId::Presentation: {
 			if (args.size() == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const auto v = args[0];
@@ -137,6 +219,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			if (valueIsTable(v)) {
 				const auto meta = TableRecord(m_heap, valuePayload(v)).metatableAddress();
 				if (meta) {
+					if (id == BuiltinFunctionId::ToString) return FFH_TAILCALL;
 					const TableRecord mt(m_heap, meta);
 					const Value method = mt.getStringKey(TO_STRING_KEY);
 					if (!isNil(method)) { out.push(valueNil()); out.push(method); break; }
@@ -198,13 +281,22 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			out.push(valueString(m_stringPool.intern(bytes)));
 			break;
 		}
+		case BuiltinFunctionId::StringReverse:
+			out.push(valueString(putString<BuiltinFunctionId::StringReverse>(*this, libraryString(args[0], m_stringPool))));
+			break;
+		case BuiltinFunctionId::StringLower:
+			out.push(valueString(putString<BuiltinFunctionId::StringLower>(*this, libraryString(args[0], m_stringPool))));
+			break;
+		case BuiltinFunctionId::StringUpper:
+			out.push(valueString(putString<BuiltinFunctionId::StringUpper>(*this, libraryString(args[0], m_stringPool))));
+			break;
 		case BuiltinFunctionId::StringSub: {
 			const auto slice = StringRange::select(m_stringPool, StringRange::checkSub(m_stringPool, args.data(), args.size()));
 			out.push(valueString(slice.count == slice.length ? slice.id : m_stringPool.internSlice(slice.id, slice.first, slice.count)));
 			break;
 		}
 		case BuiltinFunctionId::CoroutineCreate: {
-			if (args.empty() || !valueTagIsLuaFunction(valueTag(args[0]))) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (args.empty() || !valueTagIsFunction(valueTag(args[0]))) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push(valueThread(createThread(args[0])));
 			break;
 		}
@@ -225,6 +317,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			throw LuaThrownValueError(args[0]);
 		case BuiltinFunctionId::CoroutineClose:
 		case BuiltinFunctionId::CoroutineResume:
+		case BuiltinFunctionId::CoroutineWrapAux:
 		case BuiltinFunctionId::CoroutineYield:
 		case BuiltinFunctionId::StringByte:
 		case BuiltinFunctionId::PCall:
@@ -254,6 +347,35 @@ void CPU::runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out) {
 	TableRecord(m_heap, valuePayload(target)).set(args[1], args[2]);
 	out.push(target);
 }
+
+// LuaJIT lj_buf.c: lj_buf_putstr_reverse/lower/upper + lj_buf_tostr.
+// Only bytes live here; the same buffer is reused by CAT and table.concat.
+template<BuiltinFunctionId op>
+StringId CPU::putString(CPU& cpu, StringId id) {
+	const auto source = cpu.m_stringPool.bytes(id);
+	const size_t len = source.size();
+	if (len >= MAIN_RAM_SIZE) throw LuaOutOfMemorySignal{};
+	auto& buffer = cpu.m_concatBuffer;
+	buffer.resize(len);
+	if constexpr (op == BuiltinFunctionId::StringReverse) {
+		std::reverse_copy(source.begin(), source.end(), buffer.begin());
+	} else {
+		for (size_t i = 0; i < len; ++i) {
+			u32 c = static_cast<u8>(source[i]);
+			if constexpr (op == BuiltinFunctionId::StringLower) {
+				if (c >= 'A' && c <= 'Z') c += 0x20;
+			} else {
+				if (c >= 'a' && c <= 'z') c -= 0x20;
+			}
+			buffer[i] = static_cast<char>(c);
+		}
+	}
+	return cpu.m_stringPool.intern(buffer);
+}
+
+template StringId CPU::putString<BuiltinFunctionId::StringReverse>(CPU&, StringId);
+template StringId CPU::putString<BuiltinFunctionId::StringLower>(CPU&, StringId);
+template StringId CPU::putString<BuiltinFunctionId::StringUpper>(CPU&, StringId);
 
 void CPU::runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out) {
 	m_concatBuffer.resize(args.size());

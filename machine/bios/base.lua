@@ -11,16 +11,70 @@ local running<const> = __bmsx_coroutine_running
 local frame_count<const> = __bmsx_frame_count
 local frame_header<const> = __bmsx_frame_header
 local string_from_bytes<const> = __bmsx_string_from_bytes
-local stringify<const> = require('base/tostring')
+local stringify<const> = __bmsx_tostring
 local lines<const> = require('debug/lines')
 
 local system_execution_domain<const> = 0xffffffff
 
+-- The fast functions transfer here only when an operation can call Lua.
+-- Ordinary frames let these methods yield and resume.
+__ff_min = function(...)
+	local count<const> = select_args('#', ...)
+	if count == 0 then raise('min expects at least one argument.') end
+	local result = ...
+	for index = 2, count do
+		local value<const> = select_args(index, ...)
+		if value < result then result = value end
+	end
+	return result
+end
+
+__ff_max = function(...)
+	local count<const> = select_args('#', ...)
+	if count == 0 then raise('max expects at least one argument.') end
+	local result = ...
+	for index = 2, count do
+		local value<const> = select_args(index, ...)
+		if value > result then result = value end
+	end
+	return result
+end
+
+__ff_pairs = function(target)
+	local method<const> = metafield('__pairs', target)
+	if method == nil then return next_entry, target, nil, nil end
+	local iterator<const>, state<const>, key<const>, closing<const> = method(target)
+	return iterator, state, key, closing
+end
+
+__ff_ipairs_aux = function(target, index)
+	local next_index<const> = numeric_parse.checkinteger(index) + 1
+	local value<const> = target[next_index]
+	if value == nil then return nil end
+	return next_index, value
+end
+
+__ff_tostring = require('base/tostring')
+
+-- A thread starting at a builtin needs a return PC even when that
+-- builtin yields. All such threads share this ROM entry.
+__ff_coroutine_entry = function(fn, ...)
+	return fn(...)
+end
+
+-- lj_ffh_coroutine_wrap_err, with luaB_auxwrap's close on failure.
+local close_thread<const> = require('coroutine').close
+__ff_coroutine_wrap_err = function(thread)
+	local _<const>, failure<const> = close_thread(thread)
+	raise(failure)
+end
+
 -- The base library (Lua 5.5 §6.1): globals the BIOS defines and never assigns.
 global<const> next, type, setmetatable, getmetatable, rawget, rawset, getglobal, setglobal,
-	select, pcall, xpcall, rawequal, rawlen
+	select, pcall, xpcall, rawequal, rawlen, assert, tostring, tonumber, pairs, ipairs
 	= next_entry, value_type, __bmsx_setmetatable, __bmsx_getmetatable, __bmsx_rawget, __bmsx_rawset,
-	__bmsx_getglobal, __bmsx_setglobal, select_args, __bmsx_pcall, __bmsx_xpcall, __bmsx_rawequal, __bmsx_rawlen
+	__bmsx_getglobal, __bmsx_setglobal, select_args, __bmsx_pcall, __bmsx_xpcall, __bmsx_rawequal, __bmsx_rawlen,
+	__bmsx_assert, stringify, __bmsx_tonumber, __bmsx_pairs, __bmsx_ipairs
 
 
 -- lbaselib.c luaB_error: a String message gets the position of the function
@@ -85,47 +139,6 @@ global<const> error = function(message, level)
 	raise(string_from_bytes(path_address, path_bytes) .. ':' .. line .. ': ' .. message)
 end
 
-global<const> assert = function(condition, ...)
-	if condition then
-		return condition, ...
-	end
-	if select_args('#', ...) > 0 then
-		raise((select_args(1, ...)))
-	end
-	raise('assertion failed!')
-end
-
-
-global<const> tostring = stringify
-
-
-global<const> tonumber = function(...)
-	local value<const>, base<const> = ...
-	local value_type<const> = type(value)
-	if base == nil then
-		if value_type == 'number' then
-			return value
-		end
-		if value_type ~= 'string' then
-			if value == nil and select_args('#', ...) == 0 then raise("bad argument #1 to 'tonumber' (value expected)") end
-			return nil
-		end
-		return numeric_parse.number(value)
-	end
-	if value_type ~= 'string' then
-		error('bad argument #1 to tonumber (string expected)')
-	end
-	local integer_base<const> = base // 1
-	if integer_base ~= base then
-		error('bad argument #2 to tonumber (integer expected)')
-	end
-	if integer_base < 2 or integer_base > 36 then
-		error('bad argument #2 to tonumber (base out of range)')
-	end
-	return numeric_parse.based_integer(value, integer_base & -1)
-end
-
-
 global<const> print = function(...)
 	local count<const> = select_args('#', ...)
 	for value_index = 1, count do
@@ -136,30 +149,4 @@ global<const> print = function(...)
 		console.write(text)
 	end
 	console.end_line()
-end
-
-
-
-local ipairs_iterator<const> = function(target, index)
-	local next_index<const> = index + 1
-	local value<const> = target[next_index]
-	if value == nil then
-		return nil
-	end
-	return next_index, value
-end
-
-
-global<const> ipairs = function(...)
-	if select_args('#', ...) == 0 then raise("bad argument #1 to 'ipairs' (value expected)") end
-	return ipairs_iterator, (...), 0
-end
-
-
-global<const> pairs = function(...)
-	local method<const> = metafield('__pairs', ...)
-	local target<const> = (...)
-	if method == nil then return next_entry, target, nil, nil end
-	local iterator<const>, state<const>, key<const>, closing<const> = method(target)
-	return iterator, state, key, closing
 end

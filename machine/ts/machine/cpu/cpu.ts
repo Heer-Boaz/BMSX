@@ -1,6 +1,6 @@
 import { readLE32 } from '../../common/endian';
 import { ScratchBuffer } from '../../common/scratchbuffer';
-import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
+import { BuiltinFunctionId, BUILTIN_CYCLES, FF_COROUTINE_ENTRY, FF_COROUTINE_WRAP_ERR, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
 import {
 	COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
@@ -34,7 +34,7 @@ import type { IrqController } from '../devices/irq/controller';
 import { ExecutionAddressSpace, type Blua32ExecutionBoot } from '../execution_address_space';
 import { mappedPageDomainIndex } from '../memory/mapped_page';
 import type { MappedPageInvalidator, Memory, MemoryByteView } from '../memory/memory';
-import { BuiltinArgsView, BuiltinResults } from './builtins/builtin_values';
+import { BuiltinArgsView, BuiltinResults, FFH_TAILCALL } from './builtins/builtin_values';
 import { callBuiltinFunction } from './builtins/primitives';
 import { StringRange } from './builtins/string_library';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
@@ -44,7 +44,7 @@ import {
 	FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord,
 	FRAME_SLOT_TAG_MASK, FRAME_SLOT_PROTECTED, FRAME_TYPE_PROTECTED, FRAME_PROTECTED, frameVarargWord, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION,
 	ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE,
-	CALL_RESULT_IMPLICIT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame,
+	CALL_RESULT_IMPLICIT, COROUTINE_WRAP, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame,
 } from './frames/call_state';
 import { CLOSURE_BINDING_FLAGS } from './frames/closure';
 import * as Closure from './frames/closure';
@@ -147,7 +147,8 @@ function protectedBuiltin(id: BuiltinFunctionId): id is BuiltinFunctionId.PCall 
 }
 
 function coroutineTransfer(id: BuiltinFunctionId): boolean {
-	return id === BuiltinFunctionId.CoroutineResume || id === BuiltinFunctionId.CoroutineYield || id === BuiltinFunctionId.CoroutineClose;
+	return id === BuiltinFunctionId.CoroutineResume || id === BuiltinFunctionId.CoroutineWrapAux
+		|| id === BuiltinFunctionId.CoroutineYield || id === BuiltinFunctionId.CoroutineClose;
 }
 
 export class CPU implements MappedPageInvalidator {
@@ -1256,7 +1257,7 @@ export class CPU implements MappedPageInvalidator {
 	/** `tag` is ValueTag.Closure or ValueTag.RomFunction, `word` its payload. */
 	/** @internal */ public pushFrame(
 		tag: number, word: number, args: CallFrame | ValueSlots | ReadonlyArray<Value>,
-		kind: number, argBase = 0, supplied = 0, receiverBase = 0, receiverWord = 0, protection?: Value,
+		kind: number, argBase = 0, supplied = 0, receiverBase = 0, receiverWord = 0, protection?: Value, tail = false,
 	): CallFrame {
 		const image = this.executionImageForDomain(Closure.functionDomain(this.memory, tag, word))!;
 		const code = this.codeForFunction(image, tag, word);
@@ -1265,18 +1266,18 @@ export class CPU implements MappedPageInvalidator {
 		const fromFrame = args instanceof CallFrame;
 		const fromSlots = fromFrame || args instanceof ValueSlots;
 		const shared = fromFrame && args.thread === thread;
-		const first = fromFrame ? args.stackBase + argBase : argBase;
+		let first = fromFrame ? args.stackBase + argBase : argBase;
 		const count = fromSlots ? supplied : args.length;
 		// The link is the running frame's published resume position inside its function. Read the
 		// caller now: the new activation rebinds the running view in place.
 		const caller = thread.currentFrame, callerBase = caller === null ? 0 : caller.stackBase;
-		const resume = caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
+		const resume = tail || caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
 		// Every activation has a frame slot directly below its window: the callee
 		// register of a CALL, or one reserved at the old top when the arguments
 		// are detached or come from another thread. A variadic activation puts a
 		// second slot after the supplied arguments and its window above that
 		// (LuaJIT BC_IFUNCV, vm_arm.dasc).
-		const argumentBase = shared ? first : thread.stackTop + 1 + FRAME_DETACHED_SLOTS;
+		const argumentBase = tail ? caller!.stackBase - caller!.varargDistance : shared ? first : thread.stackTop + 1 + FRAME_DETACHED_SLOTS;
 		const vararg = (functionFlags & BLUA32_FUNCTION_VARARG) !== 0;
 		const extras = vararg ? Math.max(count - numParams, 0) : 0;
 		const stackBase = vararg ? argumentBase + count + 1 : argumentBase;
@@ -1288,6 +1289,10 @@ export class CPU implements MappedPageInvalidator {
 		const frame = thread.acquireFrame();
 		if (stackBase + capacity > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		thread.reserveFrame(stackBase + capacity, valueFromTag(tag, word));
+		if (tail) {
+			frame.replaceTailFrame(argumentBase, first, count, tag, word);
+			first = argumentBase;
+		}
 		frame.executionImage = image;
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
@@ -1306,11 +1311,11 @@ export class CPU implements MappedPageInvalidator {
 		if (vararg) thread.stackRegisters.clear(copied, argumentBase);
 		// The link belongs to the slot below the arguments; a variadic window has a second
 		// slot directly below it with the distance down to that one (LuaJIT BC_IFUNCV).
-		if (shared) {
+		if (shared && !tail) {
 			if (protection !== undefined) thread.stackRegisters.set(argumentBase - 1 - FRAME_SLOT_PROTECTED, protection);
 			const link = frameLinkWord(argBase - 1, resume, tag, protection === undefined ? 0 : FRAME_TYPE_PROTECTED);
 			thread.stackRegisters.setEncoded(argumentBase - 1, link, word);
-		} else {
+		} else if (!shared) {
 			// A detached activation: its receiver and the MULTRES it interrupts lie below its
 			// frame slot, its kind in the link (C++ writeFrameControl).
 			const slots = thread.stackRegisters, slot = argumentBase - 1;
@@ -1415,6 +1420,21 @@ export class CPU implements MappedPageInvalidator {
 			const caller = resumer.currentFrame!;
 			const callBase = resumer.callBase;
 			const returnCount = resumer.returnCount;
+			if (returnCount & COROUTINE_WRAP) {
+				thread.resumer = 0;
+				if (source === null) {
+					if (thread.status !== ThreadStatus.Failed) throw new LuaThrownValueError(thread.error);
+					const fn = this.systemGlobalBank.slots.get(FF_COROUTINE_WRAP_ERR);
+					const args = this.acquireRegisterBuiltinArgs();
+					try {
+						args.bindDetached(valueThread(thread.address));
+						this.pushFrame(valueTag(fn), valuePayload(fn), args.registers, 0, 0, 1, 0, DISCARD_CALL_RESULT);
+					} finally { this.releaseRegisterBuiltinArgs(args); }
+				} else {
+					this.writeReturnValues(caller, callBase, returnCount & ~COROUTINE_WRAP, source, sourceBase, sourceCount);
+				}
+				return;
+			}
 			if (returnCount === CALL_RESULT_IMPLICIT) {
 				// vm_returnp follows coroutine_resume_wrap. The result of resume
 				// starts with its own status, even on a failed coroutine.
@@ -1472,16 +1492,19 @@ export class CPU implements MappedPageInvalidator {
 		if (closing && status === ThreadStatus.Normal) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const exceptionActive = !closing && this.indexedFrame.hasFrameKind(thread.address, FRAME_EXCEPTION);
 		if (!closing && (exceptionActive || (status !== ThreadStatus.New && status !== ThreadStatus.Suspended))) {
+			const message = valueString(machineString(exceptionActive ? MachineString.ResumeAcrossException : MachineString.ResumeNonSuspended));
+			if (id === BuiltinFunctionId.CoroutineWrapAux) throw new LuaThrownValueError(message);
 			const results = this.acquireBuiltinResults();
 			try {
 				results.push(valueBool(false));
-				results.push(valueString(machineString(exceptionActive ? MachineString.ResumeAcrossException : MachineString.ResumeNonSuspended)));
+				results.push(message);
 				if (returnCount === CALL_RESULT_IMPLICIT) this.finishProtectedCall(callBase, results.slots, 0, results.length, true);
 				else this.writeReturnValues(caller, callBase, returnCount, results.slots, 0, results.length);
 			} finally { this.releaseBuiltinResults(results); }
 			return;
 		}
 		const target = this.bindThread(targetAddress);
+		if (id === BuiltinFunctionId.CoroutineWrapAux) returnCount |= COROUTINE_WRAP;
 		thread.setReturnWindow(callBase, returnCount);
 		thread.status = ThreadStatus.Normal;
 		target.resumer = thread.address;
@@ -1494,7 +1517,15 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (status === ThreadStatus.New) {
 			const entry = target.entry;
-			this.pushFrame(valueTag(entry), valuePayload(entry), detached ?? caller, 0, argumentBase + 1, argCount - 1);
+			// vm_resume -> vm_call_dispatch. A builtin has no guest PC.
+			// Its shared ROM entry takes the callable in place of the thread.
+			if (valueTag(entry) === ValueTag.BuiltinFunction) {
+				const fn = this.systemGlobalBank.slots.get(FF_COROUTINE_ENTRY);
+				const frame = this.pushFrame(valueTag(fn), valuePayload(fn), detached ?? caller, 0, argumentBase, argCount);
+				frame.registers.set(0, entry);
+			} else {
+				this.pushFrame(valueTag(entry), valuePayload(entry), detached ?? caller, 0, argumentBase + 1, argCount - 1);
+			}
 			target.entry = valueNil();
 		} else {
 			this.resumeFrameBank();
@@ -1542,13 +1573,19 @@ export class CPU implements MappedPageInvalidator {
 		try {
 			const registers = frame.registers;
 			builtinArgs.bind(detached ?? registers, argumentBase, argCount);
-			// Only frame_header and running can return more than the callable
-			// and arguments. Open byte ranges are handled above.
+			// Fixed tuples may exceed the incoming callable + arguments.
 			const extent = selectedCallResultCount(returnCount, id === BuiltinFunctionId.FrameHeader ? BuiltinResults.frameHeaderCount
-				: id === BuiltinFunctionId.CoroutineRunning ? 2 : argCount + 1);
+				: id === BuiltinFunctionId.CoroutineRunning ? 2 : id === BuiltinFunctionId.Pairs ? 4
+				: id === BuiltinFunctionId.IPairs ? 3 : argCount + 1);
 			const direct = !detached && returnCount !== CALL_RESULT_IMPLICIT && callBase + extent <= registers.capacity();
 			if (direct) results.bind(registers, callBase, extent);
 			const forwarded = callBuiltinFunction(this, id, builtinArgs, results);
+			if (forwarded === FFH_TAILCALL) {
+				const fn = this.systemGlobalBank.slots.get(id - BuiltinFunctionId.Min);
+				if (returnCount === CALL_RESULT_IMPLICIT) this.invokeProtectedTarget(callBase, fn, argumentBase, argCount, detached);
+				else this.pushFrame(valueTag(fn), valuePayload(fn), detached ?? frame, 0, argumentBase, argCount, callBase, returnCount);
+				return false;
+			}
 			if (direct && !forwarded) {
 				if (!returnCount) frame.top = callBase + results.length;
 				else if (extent > results.length) registers.clear(extent - results.length, callBase + results.length);
@@ -1610,7 +1647,8 @@ export class CPU implements MappedPageInvalidator {
 				}
 				if (valueTag(target) === ValueTag.BuiltinFunction) {
 					const fn = valuePayload(target);
-					if (!protectedBuiltin(fn) && !coroutineTransfer(fn)) {
+					if (!protectedBuiltin(fn) && !coroutineTransfer(fn)
+						&& !(fn >= BuiltinFunctionId.Min && fn <= BuiltinFunctionId.ToString)) {
 						// vm_returnp: adjust the tail, then prepend true.
 						const tail = returnCount > 1 ? returnCount - 1 : returnCount;
 						this.runBuiltinFunction(fn, caller, callBase + 1, tail, count, undefined, base);
