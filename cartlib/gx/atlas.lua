@@ -68,38 +68,50 @@ end
 
 -- Only occupied VRAM slots are indexed. Reuse the allocator's record when
 -- replacing a texture; evicted descriptors live exclusively in ROM.
-local allocate<const> = function(id, width, height, alignment)
-	local slot = vram.allocate(width, height, alignment, texture_page_span)
+function atlas.allocate(width, height, alignment, align_y)
+	local slot = vram.allocate(width, height, alignment, align_y)
 	while slot == nil do
 		local candidate = oldest_resident
 		if candidate == nil then
 			error('GX texture does not fit the installed 1024x1024 word store.')
 		end
 		while candidate do
-			slot = vram.replace(candidate, width, height, alignment, texture_page_span)
+			slot = vram.replace(candidate, width, height, alignment, align_y)
 			if slot then break end
 			candidate = candidate.following
 		end
 		local removed<const> = slot or oldest_resident
 		unlink_resident(removed)
 		atlas.residents[removed.id] = nil
+		if removed.rows then
+			vram.release(removed.rows)
+			removed.rows = nil
+		end
 		if not slot then
 			vram.release(removed)
-			slot = vram.allocate(width, height, alignment, texture_page_span)
+			slot = vram.allocate(width, height, alignment, align_y)
 		end
 	end
+	return slot
+end
+
+local allocate<const> = function(id, width, height, alignment, palette_rows)
+	local slot<const> = atlas.allocate(width, height, alignment, texture_page_span)
+	-- Separate rows are wider than one 8-bit texture page. Admit the pair
+	-- before publishing either allocation in the eviction chain.
+	if palette_rows then slot.rows = atlas.allocate(256, palette_rows, 16, 1) end
 	slot.id = id
 	atlas.residents[id] = slot
 	retain_recently_used(slot)
 	return slot
 end
 
-local upload<const> = function(slot, stream, stream_words, width, height, texture_words, clut_words, clut)
+local upload<const> = function(slot, stream, stream_words, width, height, texture_words, clut_words, clut, clut_size)
 	if atlas.trace_uploads then
 		print('cartlib.atlas.upload', os.clock(), stream, stream_words, texture_words, clut_words)
 	end
 	imgdec.upload(stream, stream_words, texture_words, clut_words,
-		slot.x | (slot.y << 16), width | (height << 16), clut)
+		slot.x | (slot.y << 16), width | (height << 16), clut, clut_size)
 end
 
 function atlas.load_model(id)
@@ -111,7 +123,7 @@ function atlas.load_model(id)
 	local image<const>: *model_texture = id
 	local width<const>, height<const> = image.width, image.height
 	local slot<const> = allocate(id, width, height, texture_page_span)
-	upload(slot, id + image.stream_delta, image.stream_words, width, height, (width * height + 1) >> 1, 0, 0)
+	upload(slot, id + image.stream_delta, image.stream_words, width, height, (width * height + 1) >> 1, 0, 0, 0)
 	return slot
 end
 
@@ -123,10 +135,17 @@ function atlas.load(id)
 	end
 	local texture<const>: *gx_texture = id
 	local width<const>, height<const> = texture.word_width, texture.height
+	local indexed<const> = texture.mode == gp0.texture_mode_palette8
 	local palette<const> = texture.mode == gp0.texture_mode_palette4
 	local slot
-	local clut, clut_word = 0, 0
-	if palette then
+	local clut, clut_word, clut_size = 0, 0, 0
+	if indexed then
+		local count<const> = texture.clut_words >> 7
+		slot = allocate(id, width, height, texture_page_span >> 1, count)
+		clut = gp0.pair16(slot.rows.x, slot.rows.y)
+		clut_size = gp0.pair16(256, count)
+	elseif palette then
+		clut_size = gp0.pair16(palette4_clut_word_count, 1)
 		local allocation_width = width
 		if width < palette4_clut_word_count then allocation_width = palette4_clut_word_count end
 		slot = allocate(id, allocation_width, height + 1, palette4_page_word_span)
@@ -139,11 +158,15 @@ function atlas.load(id)
 	-- Publish before starting asynchronous IMGDEC. Cached packets only
 	-- become stale if a live page word actually changed.
 	local placement: *gx_page_placement = id + sizeof(gx_texture)
+	local rows<const>: *word = id + sizeof(gx_texture) + texture.page_count * sizeof(gx_page_placement)
 	local moved = false
-	for _ = 1, texture.page_count do
+	for index = 0, texture.page_count - 1 do
 		local page<const>: *gx_page = placement.page
 		local mode
-		if palette then
+		if indexed then
+			mode = gp0.palette8_draw_mode(slot.x, placement.x, slot.y + placement.y, gp0.draw_mode_blend_half)
+			clut_word = gp0.uv_clut(0, 0, slot.rows.x, slot.rows.y + rows[index])
+		elseif palette then
 			mode = gp0.palette4_draw_mode(slot.x, placement.x, slot.y + placement.y, gp0.draw_mode_blend_half)
 		else
 			mode = gp0.direct16_draw_mode(slot.x + placement.x, slot.y + placement.y, gp0.draw_mode_blend_half)
@@ -156,7 +179,7 @@ function atlas.load(id)
 		placement = placement + sizeof(gx_page_placement)
 	end
 	if moved then atlas.placement_revision = atlas.placement_revision + 1 end
-	upload(slot, texture.stream, texture.stream_words, width, height, texture.texture_words, texture.clut_words, clut)
+	upload(slot, texture.stream, texture.stream_words, width, height, texture.texture_words, texture.clut_words, clut, clut_size)
 	return slot
 end
 

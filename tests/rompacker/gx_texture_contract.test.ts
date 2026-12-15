@@ -4,17 +4,20 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { createCanvas } from 'canvas';
+import { encode } from 'fast-png';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { layoutRomAssetPayloads } from '../../toolchain/ts/rompack/asset_layout';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
+import { decodeRomAssetImage } from '../../toolchain/ts/rompack/asset_image';
 import {
 	decodeGxTextureImage,
 	encodeDirect16GxTexture,
 	encodePalette4GxTexture,
 	gxTextureFitsPalette4,
 } from '../../toolchain/ts/rompack/gx_texture_codec';
-import { GX_GPU_TEXTURE_MODE_PALETTE4 } from '../../machine/ts/spec/gx/gp0';
+import { gxImagePage } from '../../toolchain/ts/rompack/gp0_encode';
+import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../machine/ts/spec/gx/gp0';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { buildAssetModalView } from '../../scripts/rominspector/asset_modal_view';
 import { resolveTextureAtlasName } from '../../scripts/rompacker/atlasbuilder';
@@ -24,6 +27,7 @@ import {
 	createTextureAtlases,
 	finalizeRompack,
 	generateRomAssets,
+	getResourcesList,
 	parseImageMeta,
 } from '../../scripts/rompacker/rombuilder';
 import type { ImageResource, Resource, TextureAtlasResource } from '../../scripts/rompacker/rompacker.rompack';
@@ -134,8 +138,68 @@ test('image annotations retain only semantic collision and atlas metadata', () =
 			sanitizedName: 'intro',
 			collisionType: 'concave',
 			targetAtlasName: 'story',
+			palette8: false,
 		},
 	);
+});
+
+test('palette8 atlas preserves duplicate pens, transparency and independent palettes through IMGDEC', async () => {
+	const inputs: Resource[] = [{ type: 'atlas', id: 1, name: 'dyes' }];
+	for (const [id, red] of [255, 0, 255].entries()) {
+		const { sanitizedName, ...meta } = parseImageMeta(`kit${id}@atlas=dyes@palette8`);
+		const buffer = encode({ width: 3, height: 2, channels: 1, depth: 2,
+			palette: [[0, 0, 0, 0], [red, 0, 0, 255], [red, 0, 0, 255]],
+			data: Uint8Array.of(0b01100000, 0b00100100) });
+		inputs.push({ type: 'image', id, name: sanitizedName, ...meta, buffer: Buffer.from(buffer) });
+	}
+	const resources = await getResourcesList(inputs);
+	await createTextureAtlases(resources);
+	const assets = await generateRomAssets(resources);
+	const atlas = assets.find(a => a.type === 'texture')!;
+	const meta = atlas.texturemeta!;
+	assert.equal(meta.clut_word_count, 2 * 128);
+	const bytes = decodeImgDecStream(atlas.buffer!, meta.texture_word_count + meta.clut_word_count);
+	const images = assets.filter(a => a.type === 'image').map(a => a.imgmeta!);
+	assert.equal(images[0].gx_clut_row, images[2].gx_clut_row);
+	assert.notEqual(images[0].gx_clut_row, images[1].gx_clut_row);
+	atlas.start = 0;
+	atlas.end = atlas.buffer!.length;
+	const cache = new Map<string, Uint8Array>();
+	const preview = decodeRomAssetImage(atlas.buffer!, assets, atlas, cache);
+	for (const asset of assets.filter(a => a.type === 'image')) {
+		const crop = decodeRomAssetImage(atlas.buffer!, assets, asset, cache);
+		const { texture_u, texture_v } = asset.imgmeta!;
+		for (let y = 0; y < crop.height; y++) {
+			const start = ((texture_v + y) * preview.width + texture_u) * 4;
+			assert.deepEqual(preview.rgba.subarray(start, start + crop.width * 4),
+				crop.rgba.subarray(y * crop.width * 4, (y + 1) * crop.width * 4));
+		}
+	}
+	// Recolour just the second of two previously identical reds.
+	const palette = new DataView(bytes.buffer, bytes.byteOffset + 4 * meta.texture_word_count);
+	palette.setUint16(images[0].gx_clut_row! * 512 + 4, 0x83e0, true);
+	for (const [i, image] of images.entries()) {
+		const { rgba } = decodeGxTextureImage(bytes, { mode: meta.mode, wordWidth: meta.word_width, height: meta.height },
+			{ width: image.width, height: image.height, textureU: image.texture_u, textureV: image.texture_v, clutRow: image.gx_clut_row });
+		const first = [i === 1 ? 0 : 255, 0, 0, 255], second = [0, i === 1 ? 0 : 255, 0, 255];
+		assert.deepEqual([...rgba], [...first, ...second, 0, 0, 0, 0, 0, 0, 0, 0, ...second, ...first]);
+	}
+});
+
+test('palette8 keeps the highest index on odd-width scanlines and never quantizes RGBA into a requested palette', async () => {
+	const palette = Array.from({ length: 256 }, (_, i) => [i, 0, 0]);
+	const buffer = encode({ width: 1, height: 3, channels: 1, depth: 8, palette, data: Uint8Array.of(255, 0, 128) });
+	const source: ImageResource = { type: 'image', id: 1, name: 'indexed', targetAtlasName: 'inks',
+		palette8: true, collisionType: 'aabb', buffer: Buffer.from(buffer) };
+	const resources = await getResourcesList([source, { type: 'atlas', id: 2, name: 'inks' }]);
+	await createTextureAtlases(resources);
+	const texture = (resources[1] as TextureAtlasResource).gxTexture!;
+	assert.deepEqual([...texture.words.subarray(0, 8)], [255, 0, 0, 0, 128, 0, 0, 0]);
+	const rgba = createCanvas(1, 1).toBuffer('image/png');
+	await assert.rejects(getResourcesList([{ ...source, buffer: rgba }]), /indexed PNG/);
+	const mixed = await getResourcesList([source, { ...source, name: 'auto', palette8: false, buffer: rgba },
+		{ type: 'atlas', id: 2, name: 'inks' }]);
+	await assert.rejects(createTextureAtlases(mixed), /mixes @palette8/);
 });
 
 test('palette4 admission is selected only when the native GX palette is lossless', () => {
@@ -300,4 +364,10 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 	} finally {
 		await rm(PACKED_TEXTURE_ROM_ROOT, { recursive: true, force: true });
 	}
+});
+
+test('GX image pages address the second column in units of 64 VRAM words', () => {
+	assert.equal(gxImagePage(GX_GPU_TEXTURE_MODE_PALETTE4, 256, 768), 0x811);
+	assert.equal(gxImagePage(GX_GPU_TEXTURE_MODE_PALETTE8, 256, 768), 0x892);
+	assert.equal(gxImagePage(GX_GPU_TEXTURE_MODE_DIRECT16, 256, 768), 0x914);
 });

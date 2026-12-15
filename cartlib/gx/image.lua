@@ -1,6 +1,22 @@
 local gp0<const> = require('cartlib/gx/gp0')
 local command_list<const> = require('cartlib/gx/command_list')
+local atlas<const> = require('cartlib/gx/atlas')
+local dma<const> = require('cartlib/dma')
 local image<const> = {}
+
+-- A cache miss can overwrite pages referenced by earlier draw packets.
+function image.acquire(draw, address)
+	local source<const>: *gx_image = address
+	local id<const> = source.texture
+	if not atlas.residents[id] then
+		command_list.submit(draw)
+		atlas.load(id)
+		dma.wait1_idle()
+	else
+		atlas.load(id)
+	end
+	return address
+end
 
 function image.atlas_id(address)
 	local source<const>: *gx_image = address
@@ -9,7 +25,7 @@ end
 
 -- Regions are relative to the image's page-local top left. The linked page
 -- already contains the mode and palette for either supported texture format.
-function image.draw_source_rect(address, draw, source_x, source_y, width, height, x, y, color, flip_flags, blend_mode)
+function image.draw_source_rect(address, draw, source_x, source_y, width, height, x, y, color, flip_flags, blend_mode, clut)
 	local source<const>: *gx_image = address
 	local page<const>: *gx_page = source.page
 	local u = (source.uv0 & 255) + source_x
@@ -26,19 +42,19 @@ function image.draw_source_rect(address, draw, source_x, source_y, width, height
 		words[index] = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
 	end
 	words[index + 1] = gp0.projected_xy(x, y)
-	words[index + 2] = gp0.uv(u, v) | page.clut
+	words[index + 2] = gp0.uv(u, v) | (clut or page.clut)
 	words[index + 3] = gp0.pair16(width, height)
 	draw.word_count = index + 4
 end
 
-function image.draw(address, draw, x, y, color, flip_flags, blend_mode)
+function image.draw(address, draw, x, y, color, flip_flags, blend_mode, clut)
 	local source<const>: *gx_image = address
-	image.draw_source_rect(address, draw, 0, 0, source.size & 0xffff, source.size >> 16, x, y, color, flip_flags, blend_mode)
+	image.draw_source_rect(address, draw, 0, 0, source.size & 0xffff, source.size >> 16, x, y, color, flip_flags, blend_mode, clut)
 end
 
 function image.draw_quad(address, draw,
 	u0, v0, u1, v1, u2, v2, u3, v3,
-	x0, y0, x1, y1, x2, y2, x3, y3, color, blend_mode)
+	x0, y0, x1, y1, x2, y2, x3, y3, color, blend_mode, clut)
 	local source<const>: *gx_image = address
 	local page<const>: *gx_page = source.page
 	local u<const>, v<const> = source.uv0 & 255, source.uv0 >> 8
@@ -52,7 +68,7 @@ function image.draw_quad(address, draw,
 		words[index] = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
 	end
 	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.uv(u + u0, v + v0) | page.clut
+	words[index + 2] = gp0.uv(u + u0, v + v0) | (clut or page.clut)
 	words[index + 3] = gp0.projected_xy(x1, y1)
 	words[index + 4] = gp0.uv_texpage(u + u1, v + v1, mode)
 	words[index + 5] = gp0.projected_xy(x2, y2)
@@ -62,14 +78,14 @@ function image.draw_quad(address, draw,
 	draw.word_count = index + 9
 end
 
-function image.draw_affine(address, draw, x, y, ax, ay, bx, by, flip_flags, color, blend_mode)
+function image.draw_affine(address, draw, x, y, ax, ay, bx, by, flip_flags, color, blend_mode, clut)
 	local source<const>: *gx_image = address
 	local u0, u1 = 0, (source.size & 0xffff) - 1
 	local v0, v1 = 0, (source.size >> 16) - 1
 	if (flip_flags & 1) ~= 0 then u0, u1 = u1, 0 end
 	if (flip_flags & 2) ~= 0 then v0, v1 = v1, 0 end
 	image.draw_quad(address, draw, u0, v0, u1, v0, u0, v1, u1, v1,
-		x, y, x + ax, y + ay, x + bx, y + by, x + ax + bx, y + ay + by, color, blend_mode)
+		x, y, x + ax, y + ay, x + bx, y + by, x + ax + bx, y + ay + by, color, blend_mode, clut)
 end
 
 image.blit = command_list.blit

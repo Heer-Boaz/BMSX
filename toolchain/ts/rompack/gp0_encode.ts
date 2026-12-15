@@ -1,4 +1,4 @@
-import { GX_GPU_GP0_CPU_TO_VRAM_FIRST, GX_GPU_GP0_RECTANGLE_FIRST, GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../../machine/ts/spec/gx/gp0';
+import { GX_GPU_GP0_CPU_TO_VRAM_FIRST, GX_GPU_GP0_RECTANGLE_FIRST } from '../../../machine/ts/spec/gx/gp0';
 import type { Direct16GxTexture } from './gx_texture_codec';
 
 export const GX_GPU_CPU_TO_VRAM_HEADER_BYTES = 12;
@@ -18,7 +18,9 @@ export function gxImageUv(u: number, v: number): number {
 }
 
 export function gxImagePage(mode: number, x: number, y: number): number {
-	return (mode << 7) | ((x >> 8) << (mode === GX_GPU_TEXTURE_MODE_DIRECT16 ? 2 : 0))
+	// A 256-texel page spans 1, 2 or 4 units of 64 VRAM words
+	// at the respective GP0 depth codes 0 (4-bit), 1 (8-bit), 2 (16-bit).
+	return (mode << 7) | ((x >> 8) << mode)
 		| ((y & 256) >> 4) | ((y & 512) << 2);
 }
 

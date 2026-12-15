@@ -54,7 +54,8 @@ import {
 	type GeneratedLuaModule,
 } from '../../toolchain/ts/rompack/blua32_image_builder';
 import type { TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
-import { createTextureAtlas, resolveTextureAtlasName } from './atlasbuilder';
+import { createTextureAtlas, createPalette8Atlas, resolveTextureAtlasName } from './atlasbuilder';
+import { decodeIndexedPng } from './indexed_png';
 import {
 	GX_SYSTEM_TEXTURE_ATLAS_NAME,
 	GX_TEXTURE_PAGE_PIXELS,
@@ -191,11 +192,12 @@ export function parseAudioMeta(filename: string) {
 	return { sanitizedName, audiometa };
 }
 
-// --- Image filename collision-type suffix parser ---
+// File annotations describe independent choices: collision, residency and index ownership.
 export function parseImageMeta(filenameWithoutExt: string): {
 	sanitizedName: string,
 	collisionType: 'concave' | 'convex' | 'aabb',
 	targetAtlasName: string | undefined,
+	palette8: boolean,
 } {
 	const collisionMatch = filenameWithoutExt.match(/@(cc|cx)/i);
 	let collisionType: 'concave' | 'convex' | 'aabb' = 'aabb';
@@ -206,11 +208,13 @@ export function parseImageMeta(filenameWithoutExt: string): {
 	const atlasMatch = filenameWithoutExt.match(/@atlas=([a-z0-9_-]+)/i);
 	const targetAtlasName = atlasMatch?.[1].toLowerCase();
 
+	const palette8 = /@palette8(?=@|$)/i;
 	const sanitizedName = filenameWithoutExt
+		.replace(palette8, '')
 		.replace(/@(cc|cx)/ig, '')
 		.replace(/@atlas=[a-z0-9_-]+/ig, '');
 
-	return { sanitizedName, collisionType, targetAtlasName };
+	return { sanitizedName, collisionType, targetAtlasName, palette8: palette8.test(filenameWithoutExt) };
 }
 
 function flipPolygons(polys: Polygon[], flipH: boolean, flipV: boolean, imgW: number, imgH: number): Polygon[] {
@@ -326,6 +330,7 @@ function buildImgMeta(res: ImageResource): ImgMeta {
 	if (res.gxPageTiles) {
 		imgmeta.gx_page_tiles = res.gxPageTiles;
 	}
+	if (res.palette8) imgmeta.gx_clut_row = res.clutRow;
 	return imgmeta;
 }
 
@@ -465,6 +470,9 @@ export async function getResMetaList(
 					imgMeta.targetAtlasName,
 				);
 				targetAtlasNames.add(targetAtlasName);
+				if (targetAtlasName === GX_SYSTEM_TEXTURE_ATLAS_NAME && imgMeta.palette8) {
+					throw new Error('The fixed system atlas requires direct16 images.');
+				}
 				result.push({
 					filepath,
 					name,
@@ -472,6 +480,7 @@ export async function getResMetaList(
 					type,
 					id: imgid,
 					collisionType: imgMeta.collisionType,
+					palette8: imgMeta.palette8,
 					targetAtlasName,
 					sourcePath,
 				});
@@ -581,7 +590,7 @@ export async function getResourcesList(resMetaList: Resource[]): Promise<Resourc
 				if (!buffer) {
 					throw new Error(`Image resource "${meta.name}" is missing its binary payload.`);
 				}
-				const img = await loadImage(buffer);
+				const img = meta.palette8 ? decodeIndexedPng(buffer, meta.filepath) : await loadImage(buffer);
 				return {
 					...meta,
 					buffer,
@@ -958,6 +967,14 @@ export async function createTextureAtlases(
 			}
 		}
 		report?.({ type: 'item', message: `texture atlas ${atlas.name} (${atlasImages.length} images)`, current: atlasIndex + 1, total: atlases.length });
+		if (atlasImages[0].palette8) {
+			atlas.gxTexture = createPalette8Atlas(atlasImages, {
+				maxPixelWidth: GX_GPU_TRANSFER_MAX_WIDTH << 1,
+				maxHeight: GX_GPU_TRANSFER_MAX_HEIGHT,
+				pageLocal,
+			});
+			continue;
+		}
 		let canvas = createTextureAtlas(atlasImages, {
 			maxPixelWidth: systemTexture ? GX_SYSTEM_TEXTURE_WIDTH : GX_GPU_TRANSFER_MAX_WIDTH << 2,
 			maxHeight: systemTexture ? GX_SYSTEM_TEXTURE_HEIGHT : GX_GPU_TRANSFER_MAX_HEIGHT,

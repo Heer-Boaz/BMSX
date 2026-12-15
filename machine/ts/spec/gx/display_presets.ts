@@ -52,6 +52,18 @@ export const GX_GPU_DISPLAY_PRESET_320X240_PAL_WORDS = [
 	0x00000000,
 ] as const;
 
+// Progressive 320x240 with 576 active and 60 blank half-lines.
+export const GX_GPU_DISPLAY_PRESET_320X240_ARCADE_WORDS = [
+	320,
+	240,
+	0x00000001,
+	0x00044c23,
+	0x018252a8,
+	0x000ef4ff,
+	0x0210140c,
+	0x00000000,
+] as const;
+
 export const GX_GPU_DISPLAY_PRESET_368X240_PAL_WORDS = [
 	368,
 	240,
@@ -135,6 +147,18 @@ export const GX_GPU_DISPLAY_TIMING_PAL_WORDS = [
 	0x1fc83030,
 	0x0007f5c2,
 	0x003484bc,
+	0x00000000,
+	0x00a90005,
+] as const;
+
+// Arcade: 27 MHz * 40 / (9 * 3201 * 636) = 58.9438442 Hz.
+export const GX_GPU_DISPLAY_TIMING_ARCADE_WORDS = [
+	0x40834943,
+	0x40804943,
+	0x00000007,
+	0x1fc83030,
+	0x0007f5c2,
+	0x002c8cbc,
 	0x00000000,
 	0x00a90005,
 ] as const;

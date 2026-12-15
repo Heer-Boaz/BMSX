@@ -14,11 +14,14 @@ local init_vblank_irq<const> = function()
 end
 init_vblank_irq()
 
-function vblank.wait()
-	local current<const> = sequence
-	repeat
+-- No argument waits for the next edge. Pass the previous return value to
+-- include edges that occurred during work (for instance a GPU fence).
+function vblank.wait(after)
+	if after == nil then after = sequence end
+	while sequence == after do
 		halt_until_irq
-	until sequence ~= current
+	end
+	return sequence
 end
 
 return vblank

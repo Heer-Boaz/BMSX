@@ -1,7 +1,7 @@
-import { GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../../machine/ts/spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../../machine/ts/spec/gx/gp0';
 import type { RomAsset } from './assets';
 import { GX_GPU_CPU_TO_VRAM_HEADER_BYTES } from './gp0_encode';
-import { decodeGxTextureImage, type GxDecodedImage } from './gx_texture_codec';
+import { decodeGxTextureImage, decodeGxRegionInto, type GxDecodedImage } from './gx_texture_codec';
 import { decodeImgDecStream } from './imgdec_codec';
 import { GX_SYSTEM_TEXTURE_ASSET_ID } from './system_texture';
 
@@ -22,6 +22,7 @@ export function decodeRomAssetImage(
 		height: image.height,
 		textureU: image.texture_u,
 		textureV: image.texture_v,
+		clutRow: image.gx_clut_row,
 	};
 	if (image !== undefined && image.gx_atlas_id === undefined) {
 		const systemTexture = assets.find(entry => entry.resid === GX_SYSTEM_TEXTURE_ASSET_ID)!;
@@ -40,9 +41,24 @@ export function decodeRomAssetImage(
 		cache.set(texture.resid, payload);
 	}
 	const metadata = texture.texturemeta;
-	return decodeGxTextureImage(payload, {
+	const shape = {
 		mode: metadata.mode,
 		wordWidth: metadata.word_width,
 		height: metadata.height,
-	}, region);
+	};
+	if (region !== undefined || shape.mode !== GX_GPU_TEXTURE_MODE_PALETTE8) {
+		return decodeGxTextureImage(payload, shape, region);
+	}
+	// A shared preview is one bitmap, but the palette is selected by
+	// each image, not by the first request that populated the cache.
+	const width = shape.wordWidth * 2;
+	const output = { width, height: shape.height, rgba: new Uint8Array(width * shape.height * 4) };
+	for (const entry of assets) {
+		const img = entry.imgmeta;
+		if (img?.gx_atlas_id !== texture.resid) continue;
+		decodeGxRegionInto(payload, shape, { width: img.width, height: img.height,
+			textureU: img.texture_u, textureV: img.texture_v, clutRow: img.gx_clut_row },
+			output, img.texture_u, img.texture_v);
+	}
+	return output;
 }

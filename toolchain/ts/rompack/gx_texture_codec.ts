@@ -1,8 +1,10 @@
 import {
 	GX_GPU_TEXTURE_MODE_DIRECT16,
 	GX_GPU_TEXTURE_MODE_PALETTE4,
+	GX_GPU_TEXTURE_MODE_PALETTE8,
+	GX_GPU_CLUT_4BIT_WORDS,
+	GX_GPU_CLUT_8BIT_WORDS,
 } from '../../../machine/ts/spec/gx/gp0';
-import { GX_GPU_CLUT_4BIT_WORDS } from '../../../machine/ts/spec/gx/gp0';
 const GX_PALETTE4_PIXELS_PER_WORD = 4;
 
 export type GxTextureShape = {
@@ -25,7 +27,14 @@ export type Palette4GxTexture = GxTextureShape & {
 	clutWordCount: number;
 };
 
-export type NativeGxTexture = Direct16GxTexture | Palette4GxTexture;
+export type Palette8GxTexture = GxTextureShape & {
+	mode: typeof GX_GPU_TEXTURE_MODE_PALETTE8;
+	words: Buffer;
+	textureWordCount: number;
+	clutWordCount: number;
+};
+
+export type NativeGxTexture = Direct16GxTexture | Palette4GxTexture | Palette8GxTexture;
 
 export type GxDecodedImage = {
 	rgba: Uint8Array<ArrayBuffer>;
@@ -38,6 +47,7 @@ export type GxTextureImageRegion = {
 	height: number;
 	textureU: number;
 	textureV: number;
+	clutRow?: number;
 };
 
 function rgbaToDirect16(r: number, g: number, b: number, a: number): number {
@@ -173,28 +183,65 @@ export function encodePalette4GxTexture(
 	};
 }
 
-export function decodeGxTextureImage(payload: Uint8Array, texture: GxTextureShape, image?: GxTextureImageRegion): GxDecodedImage {
-	const width = image === undefined
-		? texture.wordWidth * (texture.mode === GX_GPU_TEXTURE_MODE_DIRECT16 ? 1 : GX_PALETTE4_PIXELS_PER_WORD)
-		: image.width;
-	const height = image === undefined ? texture.height : image.height;
-	const textureU = image === undefined ? 0 : image.textureU;
-	const textureV = image === undefined ? 0 : image.textureV;
-	const textureWordWidth = texture.wordWidth;
-	const textureMode = texture.mode;
-	if (textureMode !== GX_GPU_TEXTURE_MODE_DIRECT16 && textureMode !== GX_GPU_TEXTURE_MODE_PALETTE4) {
-		throw new Error(`Unsupported GX texture mode ${textureMode}.`);
+// Palette entries are addresses, not a set of colours. In particular two
+// identical colours can belong to independent animation channels.
+export function encodeGxClut8(palette: readonly (readonly number[])[]): Buffer {
+	const row = Buffer.alloc(GX_GPU_CLUT_8BIT_WORDS * 2);
+	for (let i = 0; i < palette.length; i++) {
+		const [r, g, b, a = 255] = palette[i];
+		row.writeUInt16LE(rgbaToDirect16(r, g, b, a), i * 2);
 	}
+	return row;
+}
+
+export function encodePalette8GxTexture(width: number, height: number, rows: readonly Buffer[],
+	regions: readonly (GxTextureImageRegion & { indices: Uint8Array })[]): Palette8GxTexture {
+	const wordWidth = (width + 1) >> 1;
+	const textureWordCount = (wordWidth * height + 1) >> 1;
+	const clutWordCount = rows.length * (GX_GPU_CLUT_8BIT_WORDS >> 1);
+	const words = Buffer.alloc((textureWordCount + clutWordCount) * 4);
+	for (const region of regions) {
+		for (let y = 0; y < region.height; y++) {
+			const start = y * region.width;
+			words.set(region.indices.subarray(start, start + region.width),
+				(region.textureV + y) * wordWidth * 2 + region.textureU);
+		}
+	}
+	for (let i = 0; i < rows.length; i++) {
+		words.set(rows[i], textureWordCount * 4 + i * GX_GPU_CLUT_8BIT_WORDS * 2);
+	}
+	return { mode: GX_GPU_TEXTURE_MODE_PALETTE8, wordWidth, height, words, textureWordCount, clutWordCount };
+}
+
+export function decodeGxTextureImage(payload: Uint8Array, texture: GxTextureShape, image?: GxTextureImageRegion): GxDecodedImage {
+	if (texture.mode !== GX_GPU_TEXTURE_MODE_DIRECT16 && texture.mode !== GX_GPU_TEXTURE_MODE_PALETTE4 && texture.mode !== GX_GPU_TEXTURE_MODE_PALETTE8) {
+		throw new Error(`Unsupported GX texture mode ${texture.mode}.`);
+	}
+	const region = image ?? { width: texture.wordWidth << (GX_GPU_TEXTURE_MODE_DIRECT16 - texture.mode),
+		height: texture.height, textureU: 0, textureV: 0, clutRow: 0 };
+	const { width, height } = region;
+	const output = { width, height, rgba: new Uint8Array(width * height * 4) };
+	decodeGxRegionInto(payload, texture, region, output, 0, 0);
+	return output;
+}
+
+export function decodeGxRegionInto(payload: Uint8Array, texture: GxTextureShape, region: GxTextureImageRegion,
+	target: GxDecodedImage, destX: number, destY: number): void {
+	const { width, height, textureU, textureV } = region;
+	const { wordWidth: textureWordWidth, mode: textureMode } = texture;
+	const { rgba } = target;
 	const direct16 = textureMode === GX_GPU_TEXTURE_MODE_DIRECT16;
-	const paletteStart = (((textureWordWidth * texture.height) + 1) >> 1) << 2;
-	const rgba = new Uint8Array(width * height * 4);
-	let targetOffset = 0;
+	const paletteStart = ((((textureWordWidth * texture.height) + 1) >> 1) << 2)
+		+ (textureMode === GX_GPU_TEXTURE_MODE_PALETTE8 ? region.clutRow! * GX_GPU_CLUT_8BIT_WORDS * 2 : 0);
 	for (let y = 0; y < height; y += 1) {
+		let targetOffset = ((destY + y) * target.width + destX) * 4;
 		const sourceRowOffset = (textureV + y) * textureWordWidth << 1;
 		for (let x = 0; x < width; x += 1) {
 			let sourceOffset: number;
 			if (direct16) {
 				sourceOffset = sourceRowOffset + ((textureU + x) << 1);
+			} else if (textureMode === GX_GPU_TEXTURE_MODE_PALETTE8) {
+				sourceOffset = paletteStart + (payload[sourceRowOffset + textureU + x] << 1);
 			} else {
 				const sourceX = textureU + x;
 				const packedOffset = sourceRowOffset + ((sourceX >> 2) << 1);
@@ -213,5 +260,4 @@ export function decodeGxTextureImage(payload: Uint8Array, texture: GxTextureShap
 			targetOffset += 4;
 		}
 	}
-	return { rgba, width, height };
 }

@@ -75,6 +75,7 @@ export interface ImgMeta {
 	texture_u: number;
 	texture_v: number;
 	gx_atlas_id?: AssetId;
+	gx_clut_row?: number;
 	gx_source_x?: number;
 	gx_source_y?: number;
 	gx_page_tiles?: GxTexturePageTile[];

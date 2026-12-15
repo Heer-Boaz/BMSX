@@ -6,7 +6,7 @@ import {
 import type { ImageResource, Resource } from '../rompacker/rompacker.rompack';
 import { GX_SYSTEM_TEXTURE_ATLAS_NAME } from '../rompacker/texture_atlas_contract';
 
-import { createCanvas } from 'canvas';
+import { createCanvas, type Image } from 'canvas';
 import potpack from 'potpack';
 
 import { join } from 'node:path';
@@ -44,7 +44,7 @@ const GENERATED_FILE_HEADER = [
 function buildHostAtlasFromResources(resources: readonly Resource[]): HostAtlasBuild {
 	// Host overlay pixels have no GX page/VRAM representation. Pack them directly;
 	// do not send fonts through the guest ROM texture encoder or its 256x64 limit.
-	const boxes = resources.filter((resource): resource is ImageResource => (
+	const boxes = resources.filter((resource): resource is ImageResource<Image> => (
 		resource.type === 'image' && resource.targetAtlasName === GX_SYSTEM_TEXTURE_ATLAS_NAME
 	)).map(resource => ({ resource, w: resource.img!.width + 2, h: resource.img!.height + 2, x: 0, y: 0 }));
 	const { w, h } = potpack(boxes);

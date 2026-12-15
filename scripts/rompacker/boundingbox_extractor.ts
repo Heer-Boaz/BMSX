@@ -1,4 +1,4 @@
-import { createCanvas, type Image } from 'canvas';
+import { createCanvas } from 'canvas';
 import type { Polygon, RectBounds } from '../../machine/ts/common/rect';
 import type { vec2arr } from '../../machine/ts/common/vector';
 import type { ImageResource } from './rompacker.rompack';
@@ -19,6 +19,18 @@ type ConvexPieceSplit = {
 	balance: number;
 };
 
+function imageAlpha(image: ImageResource['img']) {
+	if ('indices' in image) {
+		const { indices, palette } = image;
+		return (pixel: number) => palette[indices[pixel]][3] ?? 255;
+	}
+	const canvas = createCanvas(image.width, image.height);
+	const context = canvas.getContext('2d');
+	context.drawImage(image, 0, 0);
+	const rgba = context.getImageData(0, 0, image.width, image.height).data;
+	return (pixel: number) => rgba[pixel * 4 + 3];
+}
+
 /**
  * Dedicated class for extracting bounding boxes and related operations from images.
  */
@@ -32,12 +44,8 @@ export class BoundingBoxExtractor {
 	/**
 	 * Extracts the tightest bounding box around non-transparent pixels in an image.
 	 */
-	static extractBoundingBox(image: Image, opts?: { alphaThreshold?: number }): RectBounds {
-		const canvas = createCanvas(image.width, image.height);
-		const context = canvas.getContext('2d');
-		context.drawImage(image, 0, 0, image.width, image.height);
-		const imageData = context.getImageData(0, 0, image.width, image.height);
-		const data = imageData.data;
+	static extractBoundingBox(image: ImageResource['img'], opts?: { alphaThreshold?: number }): RectBounds {
+		const alphaAt = imageAlpha(image);
 		const ALPHA_T = opts?.alphaThreshold ?? this.DEFAULT_ALPHA_T;
 
 		let startx = image.width, starty = image.height, endx = 0, endy = 0;
@@ -46,8 +54,7 @@ export class BoundingBoxExtractor {
 
 		for (let y = 0; y < image.height; y++) {
 			for (let x = 0; x < image.width; x++) {
-				const index = (y * image.width + x) * 4;
-				const alpha = data[index + 3];
+				const alpha = alphaAt(y * image.width + x);
 				if (alpha >= ALPHA_T) {
 					startx = Math.min(startx, x);
 					starty = Math.min(starty, y);
@@ -71,7 +78,7 @@ export class BoundingBoxExtractor {
 	 * @returns Array of concave hull polygons, one per detected shape.
 	 */
 	static extractConcaveHull(
-		image: Image,
+		image: ImageResource['img'],
 		opts?: { alphaThreshold?: number; thicken?: number; closeGaps?: boolean }
 	): Polygon[] {
 		const { width, height, mask } = this.extractMask(image, opts);
@@ -160,7 +167,7 @@ export class BoundingBoxExtractor {
 	}
 
 	static extractDetailedConvexPieces(
-		image: Image,
+		image: ImageResource['img'],
 		opts?: {
 			alphaThreshold?: number;
 			thicken?: number;
@@ -190,20 +197,17 @@ export class BoundingBoxExtractor {
 	}
 
 	private static extractMask(
-		image: Image,
+		image: ImageResource['img'],
 		opts?: { alphaThreshold?: number; thicken?: number; closeGaps?: boolean }
 	): { width: number; height: number; mask: Uint8Array } {
 		const width = image.width;
 		const height = image.height;
-		const canvas = createCanvas(width, height);
-		const context = canvas.getContext('2d');
-		context.drawImage(image, 0, 0);
-		const data = context.getImageData(0, 0, width, height).data;
+		const alphaAt = imageAlpha(image);
 		const alphaThreshold = opts?.alphaThreshold ?? this.DEFAULT_ALPHA_T;
 
 		let mask: Uint8Array<ArrayBufferLike> = new Uint8Array(width * height);
-		for (let i = 0, p = 3; i < mask.length; i++, p += 4) {
-			mask[i] = data[p] >= alphaThreshold ? 1 : 0;
+		for (let i = 0; i < mask.length; i++) {
+			mask[i] = alphaAt(i) >= alphaThreshold ? 1 : 0;
 		}
 		const thicken = Math.max(0, opts?.thicken ?? 0) | 0;
 		if (thicken > 0) {
@@ -531,7 +535,7 @@ export class BoundingBoxExtractor {
 	}
 
 	static extractConvexHull(
-		image: Image,
+		image: ImageResource['img'],
 		opts?: {
 			alphaThreshold?: number;
 			thicken?: number;

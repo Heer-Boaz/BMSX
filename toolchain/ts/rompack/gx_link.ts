@@ -1,8 +1,8 @@
-import { GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../../machine/ts/spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../../machine/ts/spec/gx/gp0';
 import type { RomAssetSymbol } from './asset_symbols';
 import { gxImageBlitCommand, gxImagePage, gxImageUv } from './gp0_encode';
 
-type Page = { name: string; x: number; y: number };
+type Page = { name: string; x: number; y: number; row: number };
 type Texture = { symbol: RomAssetSymbol; pages: Map<number, Page> };
 
 /** Emit typed storage declarations for GX image records. No directory is installed in guest RAM.
@@ -25,10 +25,11 @@ export function emitGxRecords(symbols: readonly RomAssetSymbol[], lines: string[
 		const pages = texture ? texture.pages : fixed;
 		const owner = texture ? texture.symbol.name : 'fixed';
 		const pageAt = (x: number, y: number): string => {
-			const key = (x >> 8) | ((y >> 8) << 16);
+			const row = texture?.symbol.texture!.mode === GX_GPU_TEXTURE_MODE_PALETTE8 ? meta.gx_clut_row! : 0;
+			const key = (x >> 8) | ((y >> 8) << 8) | (row << 16);
 			let page = pages.get(key);
 			if (!page) {
-				page = { name: `page_${owner}_${pages.size}`, x: x & ~255, y: y & ~255 };
+				page = { name: `page_${owner}_${pages.size}`, x: x & ~255, y: y & ~255, row };
 				pages.set(key, page);
 			}
 			return page.name;
@@ -70,6 +71,11 @@ export function emitGxRecords(symbols: readonly RomAssetSymbol[], lines: string[
 			`\tassets.${name}_addr, ${symbol.byteLength >>> 2}, ${meta.mode}, ${meta.word_width}, ${meta.height},`,
 			`\t${meta.texture_word_count}, ${meta.clut_word_count}, ${pages.size},`);
 		for (const page of pages.values()) lines.push(`\t${page.name}, ${page.x}, ${page.y},`);
+		// Keep the placement list (page, x, y) identical for every mode.
+		// Only indexed 8-bit textures carry per-image palette rows.
+		if (meta.mode === GX_GPU_TEXTURE_MODE_PALETTE8) {
+			for (const page of pages.values()) lines.push(`\t${page.row},`);
+		}
 		lines.push('}', `assets.${name} = desc_${name}`);
 	}
 	for (const line of records) lines.push(line);

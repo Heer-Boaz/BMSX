@@ -7,6 +7,7 @@ import type { NativeGxTexture } from '../../toolchain/ts/rompack/gx_texture_code
 import type { GxTexturePageTile } from '../../toolchain/ts/rompack/assets';
 import type { AssetType } from '../../toolchain/ts/rompack/asset_entry';
 import type { GLTFDocument } from './gltfloader';
+import type { IndexedImage } from './indexed_png';
 
 export type resourcetype = Exclude<AssetType, 'texture' | 'collision_shape'> | 'atlas' | 'collision_map';
 export type collisiontype = 'concave' | 'convex' | 'aabb';
@@ -22,11 +23,13 @@ interface BaseResource<TType extends resourcetype> {
 	buffer?: Buffer; // raw data buffer
 }
 
-export interface ImageResource extends BaseResource<'image'> {
+export interface ImageResource<T = NodeCanvasImage | IndexedImage> extends BaseResource<'image'> {
 	id: number;
 	collisionType: collisiontype;
 	targetAtlasName: string;
-	img?: NodeCanvasImage;
+	palette8?: boolean;
+	img?: T;
+	clutRow?: number;
 	textureU?: number;
 	textureV?: number;
 	gxPageTiles?: GxTexturePageTile[];
