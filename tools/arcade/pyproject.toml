@@ -1,0 +1,9 @@
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[project]
+name = "arcade-hw"
+version = "0.1.0"
+description = "ROM reconstruction, F3 graphics and ES5505 sample decoding"
+requires-python = ">=3.10"

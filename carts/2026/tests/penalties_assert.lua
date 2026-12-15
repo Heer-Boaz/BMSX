@@ -1,0 +1,207 @@
+require('tests/football_world')
+local cabinet<const> = require('tests/cabinet_start')
+local field_entry<const> = require('tests/field_entry').players
+local cup<const> = require('game/cup')
+local match<const> = require('game/match')
+local penalties<const> = require('game/penalties')
+local slide<const> = require('content/announcements').slide
+local series<const> = require('rules/shootout')
+local finish<const> = require('game/full_time')
+local captains<const> = require('content/portraits').captains
+local assets<const> = require('bmsx/assets')
+local aem<const> = require('cartlib/aem')
+-- 2ccb0: table addressed by completed kicks 6..10 and signed score difference.
+-- 1 = second side, 2 = first side, FF = open a new pair on an equal score.
+rodata decisions: u8[] = {
+	1,0,0,0,0,0,2, 1,1,0,0,0,0,2, 1,1,0,0,0,2,2,
+	1,1,1,0,0,2,2, 1,1,1,255,2,2,2
+}
+
+-- Entry at 3ee6. These two observations have the same regulation score
+-- and random word. Only physical player switches differ from here onward.
+local route<const> = function(played)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	m.score.goals[0],m.score.goals[1]=1,1
+	m.rng=0x0d4a;finish.begin(m)
+	m.tick=0x2dba+1-m.field_clock
+	m.state_machines:transition_to('full_time:/penalties')
+	local p<const> = m.shootout
+	local expected<const> = played and {0x100,0x100,0x200,0x200,0x200,0x200,0x200,0x200} or {0,1,1,2,2,3}
+	local powers<const> = played and {112,111,111,111,111,76,111,58} or {32,58,32,58,32,70}
+	local targets<const> = played and {4,1,4,5,4,0,4,2} or {0,1,0,6,0,5}
+	local impacts<const> = played and {0x2ecd,0x30c0,0x3236,0x3429,0x359f,0x3774,0x38e9,0x3a8e} or {0x2fbd,0x318d,0x3471,0x3641,0x3925,0x3ac5}
+	local results<const> = played and {0x2eef,0x30dd,0x3258,0x3446,0x35bb,0x3790,0x3905,0x3aab} or {0x3004,0x31b0,0x34b8,0x3664,0x396c,0x3ae8}
+	local wanted<const> = played and 'qualified' or 'offer'
+	for tick=0x2dbb,0x4000 do
+		local keys=0
+		if played then
+			if p.kicks&1==0 then
+				keys=1
+				if not p.locked and p.power==108 then keys=17 end
+			elseif m.ball.vx~=0 then keys=m.ball.vx>0 and 4 or 8 end
+		end
+		local before<const>,prior<const> = p.kicks,p.resolved
+		match.advance(m,keys)
+		if p.flight_age==1 and p.resolved==0 then
+			local i<const> = p.kicks+1
+			assert(p.power==powers[i] and p.target==targets[i],'strike '..i..' '..tick..' '..p.power..' '..p.target)
+			assert(tick==impacts[i],'impact '..i..' '..tick..' expected '..impacts[i])
+		end
+		if prior==0 and p.resolved~=0 then
+			assert(tick==results[p.kicks+1],'result '..p.kicks..' '..tick..' expected '..results[p.kicks+1])
+		end
+		if p.kicks>before then assert((p.first_goals<<8|p.second_goals)==expected[p.kicks],'kick '..p.kicks..' '..p.first_goals..':'..p.second_goals) end
+		if m.result.director.current_id==wanted then
+			assert(tick==(played and 0x3b95 or 0x3c4a))
+			assert(p.kicks==#expected and m.score.goals[0]==1 and m.score.goals[1]==1 and m.credits==0)
+			return
+		end
+	end
+	error('shootout never returned')
+end
+-- The paid series cuts directly to the first pair. A foul in the box
+-- keeps the field transition, but must not consume any meter samples.
+local first_pair<const> = function(side, transition)
+	local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	local music_at, voice_at, turn
+	field:on({event='penalty_music',handler=function() music_at=turn end})
+	field:on({event='penalty_voice',handler=function() voice_at=turn end})
+	penalties.begin(field,side)
+	local kick<const> = field.shootout
+	for tick=1,transition+233 do
+		turn=tick
+		penalties.advance(field)
+		local age<const> = tick-transition
+		if age>=31 and age<152 then
+			assert(kick.penalty_slide==(side==0 and 1 or -1)*slide(age-31))
+		else assert(not kick.penalty_slide) end
+		assert((not not kick.show_board)==(not side and age>=77))
+		if age>=2 and age<78 then
+			assert(field.tracking.angle==2*(age-1) and field.tracking.focal==128+4*(age-1))
+		elseif age>=78 and age<=173 then
+			assert(field.scroll_y==math.abs(125-age))
+		end
+		if age<173 then assert(kick.power==0)
+		elseif age==173 then assert(kick.power==2) end
+		assert((not not kick.show_prompts)==(age>=188 and age<233))
+	end
+	assert(music_at==transition+1 and voice_at==transition+69)
+end
+
+return {kind='unit',tests={
+	paid_opening=function() first_pair(nil,2) end,
+	regulation_opening=function() first_pair(0,47) end,
+	cpu_wins_after_six=function() route(false) end,
+	shoot_and_save_to_qualify=function() route(true) end,
+	away_win_keeps_both_captains_on_the_result_card=function()
+		local season<const> = cup.new(0x13,0,0)
+		local home<const>,away<const> = season.pads[0],season.pads[1]
+		away.side,away.member=1,7
+		local field<const> = field_entry(season,0x0b,1,3,0)
+		finish.begin(field)
+		field.state_machines:transition_to('full_time:/penalties')
+		local kicks<const> = field.shootout
+		while field.result.director.current_id=='penalties' do
+			-- P1 lets the meter expire. P2 holds left through contact.
+			local buttons = 0
+			if kicks.taker==away then
+				buttons=0x0400
+				if not kicks.locked and kicks.power==106 then buttons=0x1400 end
+			end
+			match.advance(field,buttons)
+		end
+		assert(kicks.kicks==6 and kicks.second_goals==3 and kicks.first_goals==0)
+		assert(field.result.director.current_id=='qualified' and not home.actor and away.actor)
+		for i=1,75 do match.advance(field,0) end
+		assert(not aem.current('music',assets.audio_round_clear))
+		match.advance(field,0)
+		assert(aem.current('music',assets.audio_round_clear))
+		-- Each row opens on drawing 1, ten ticks apart. Check the image
+		-- consumed by the renderer, not only the numeric pose.
+		for i=77,83 do match.advance(field,0) end
+		assert(captains[home.portrait]==assets.image_captain_0_loss_1_addr)
+		for i=1,10 do match.advance(field,0) end
+		assert(captains[away.portrait]==assets.image_captain_7_win_1_addr)
+	end,
+	two_humans_draw_then_only_right_pays=function()
+		local c<const> = cup.new(0x13,0,0)
+		c.pads[1].side=1;c.pads[1].member=7
+		local m<const> = field_entry(c,0x0b,1,3,0)
+		finish.begin(m)
+		m.state_machines:transition_to('full_time:/penalties')
+		local p<const> = m.shootout
+		local last,last_kick=0,0
+		while m.result.director.current_id=='penalties' do
+			match.advance(m,0)
+			if p.kicks~=last then
+				last=p.kicks;last_kick=m.tick
+				assert(p.kicks<=10 and p.first_goals==0 and p.second_goals==0 and p.marks[p.kicks-1]==1)
+			end
+		end
+		assert(last==10 and m.tick-last_kick==61 and m.result.director.current_id=='offer')
+		assert(m.teams[0].count==0 and m.teams[1].count==0 and not c.pads[0].actor and not c.pads[1].actor)
+		local session<const> = cabinet.playing(m)
+		for t=1,250 do
+			cabinet.step(session,t==40 and 0x4000 or (t==50 and 0x8000 or 0))
+			assert(m.result.choice==nil and m.result.director.current_id~='penalties')
+			if session.current ~= m then
+				local next<const> = session.current
+				assert(next.credits==0 and next.score.minutes==1 and next.score.seconds==30)
+				assert(not c.pads[0].actor and c.pads[1].side==1 and c.pads[1].captain and next.cup.country==0x0b)
+				return
+			end
+		end
+		error('right port did not return to a new regulation match')
+	end,
+	human_against_cpu_gets_an_extra_pair=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		penalties.begin(m)
+		-- Play a real miss, then enter 2cba0 with a tied tenth attempt.
+		local p<const> = m.shootout
+		for tick=1,800 do
+			penalties.advance(m)
+			if p.resolved~=0 then break end
+		end
+		assert(p.resolved==2)
+		for tick=1,120 do penalties.advance(m) end
+		assert(p.kicks==0)
+		p.kicks=9;p.first_goals=2;p.second_goals=2
+		penalties.advance(m)
+		assert(p.kicks==10 and p.first_goals==0 and p.second_goals==0 and not p.finished)
+		for tick=1,46 do
+			penalties.advance(m)
+			assert(p.resolved==2)
+		end
+		penalties.advance(m)
+		assert(p.resolved==0 and p.power==0 and m.scroll_y==0)
+		assert(p.taker==m.cup.pads[0] and not p.goalkeeper.penalty.controller and p.show_markers)
+	end,
+	original_decisions_for_either_starting_side=function()
+		for first=0,1 do
+			local board<const> = {marks={},versus=true,first_side=first}
+			for kicks=6,10 do
+				for lead=-3,3 do
+					board.kicks=kicks-1
+					board.first_goals,board.second_goals=math.max(lead,0),math.max(-lead,0)
+					board.winning_side=nil
+					local expected<const> = decisions[(kicks-6)*7+lead+3]
+					assert(series.complete(board)==(expected~=0))
+					if expected==2 then assert(board.winning_side==first)
+					elseif expected==1 then assert(board.winning_side==1-first)
+					else assert(not board.winning_side) end
+				end
+			end
+		end
+	end,
+	sudden_death_requires_both_attempts=function()
+		local board<const> = {marks={},first_side=0,kicks=10,first_goals=0,second_goals=0}
+		series.record(board,true)
+		assert(not series.complete(board))
+		series.record(board,true)
+		assert(not series.complete(board) and not board.marks[0] and not board.marks[1])
+		series.record(board,false)
+		assert(not series.complete(board))
+		series.record(board,true)
+		assert(series.complete(board) and board.winning_side==1 and board.marks[0]==1 and board.marks[1]==0)
+	end,
+}}

@@ -1,0 +1,44 @@
+{
+  "repository": "https://github.com/mamedev/mame",
+  "commit": "639adca12184cbbf9d4e4f073d0b05d265af0d49",
+  "retrieved_date": "2026-12-04",
+  "license": "BSD-3-Clause per retained source headers",
+  "files": [
+    {
+      "file": "taito_f3.cpp",
+      "path": "src/mame/taito/taito_f3.cpp",
+      "git_blob_sha": "eccb9779bf14fe755e2f3ceee94416c93f95216c",
+      "url": "https://github.com/mamedev/mame/blob/639adca12184cbbf9d4e4f073d0b05d265af0d49/src/mame/taito/taito_f3.cpp"
+    },
+    {
+      "file": "taito_f3_v.cpp",
+      "path": "src/mame/taito/taito_f3_v.cpp",
+      "git_blob_sha": "a3f8ef4bc03a1314944908f53234ea23177c7c2a",
+      "url": "https://github.com/mamedev/mame/blob/639adca12184cbbf9d4e4f073d0b05d265af0d49/src/mame/taito/taito_f3_v.cpp"
+    },
+    {
+      "file": "taito_f3.h",
+      "path": "src/mame/taito/taito_f3.h",
+      "git_blob_sha": "4be998ae927e9ace77aa37ee21fdbebc8f8ddf2f",
+      "url": "https://github.com/mamedev/mame/blob/639adca12184cbbf9d4e4f073d0b05d265af0d49/src/mame/taito/taito_f3.h"
+    },
+    {
+      "file": "drawgfx.cpp",
+      "path": "src/emu/drawgfx.cpp",
+      "git_blob_sha": "bd3ef56952fd259b1657ef13d9d13f955af39595",
+      "url": "https://github.com/mamedev/mame/blob/639adca12184cbbf9d4e4f073d0b05d265af0d49/src/emu/drawgfx.cpp"
+    },
+    {
+      "file": "generic.cpp",
+      "path": "src/emu/video/generic.cpp",
+      "git_blob_sha": "3e100e164980ba918a4481828582d827e8856680",
+      "url": "https://github.com/mamedev/mame/blob/639adca12184cbbf9d4e4f073d0b05d265af0d49/src/emu/video/generic.cpp"
+    },
+    {
+      "file": "drawgfx.h",
+      "path": "src/emu/drawgfx.h",
+      "git_blob_sha": "f28aee39eb749a04992eacc440b6d419931afcfa",
+      "url": "https://github.com/mamedev/mame/blob/639adca12184cbbf9d4e4f073d0b05d265af0d49/src/emu/drawgfx.h"
+    }
+  ]
+}

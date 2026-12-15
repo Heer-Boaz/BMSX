@@ -1,0 +1,122 @@
+{
+  "schema": "powergoal.compact-natural-capture-package.v1",
+  "complete": true,
+  "capture_schema": "powergoal.compact-natural-scorer.v1",
+  "capture_report_sha256": "f331f3814c771e8396adbcb927c430b654ff74e490e1c5acbccc5eec7931811f",
+  "capture_report_bytes": 1371617,
+  "trace_gzip_bytes": 183118,
+  "captured_entry": 65032,
+  "captured_endpoint": 62960,
+  "actor": 4272072,
+  "selected_program": 64954,
+  "entry_context": {
+    "frame": 4478,
+    "score0": 0,
+    "score1": 2,
+    "slot": 4238200
+  },
+  "finish_context": {
+    "frame": 4985,
+    "score0": 0,
+    "score1": 2,
+    "slot": 4238200
+  },
+  "recorded_intervals": 508,
+  "yield_intervals": 507,
+  "finish_intervals": 1,
+  "chronological_samples": 1016,
+  "verified_region_samples": 6096,
+  "body_draws": {
+    "0xfe6a": 168,
+    "0xfce4": 79
+  },
+  "callback_counts": {
+    "0xfe9c": 10,
+    "0xfeb6": 1,
+    "0xfd40": 1
+  },
+  "sound_counts": {
+    "0x86": 10,
+    "0x89": 1
+  },
+  "limits": {
+    "screen_frame": 16000,
+    "intervals": 900,
+    "wall_seconds": 240
+  },
+  "ordinary_input_offset_frames": 0,
+  "capture_source_sha256": "ce9d9b1bcb4e835d518f50dc4ed3378cedc39b7ac6d2aaf57d099d68b78f777c",
+  "packing_source_sha256": "affee4b797b6cfd7a20a530556063d67b026121e5eef522b91622e0e52604220",
+  "files": {
+    "action_entry-shared.bin": {
+      "bytes": 2048,
+      "sha256": "c851f2f14679a88fb7433cd929300e4e1d7a1cafb9a307682f155b4486f94c51"
+    },
+    "action_entry-workram.bin": {
+      "bytes": 131072,
+      "sha256": "6fa5b7e1647ab6f851c642a1d29b46c0b7f4b8894a261e589a3783c4f645324e"
+    },
+    "finished-shared.bin": {
+      "bytes": 2048,
+      "sha256": "eb22fb4bfdaf953c75aa30a28d927f98d65b17a2370e35808ca9316b678a4f74"
+    },
+    "finished-workram.bin": {
+      "bytes": 131072,
+      "sha256": "5e4b5c1f61d07ac4c91c92f143c58c95d72c8849d24ec48f1ca0cb3292fd1d52"
+    },
+    "input-source.lua": {
+      "bytes": 2056,
+      "sha256": "669ca0c6ca292729b1435bc8959bdeea470abb3f5ce202b05c0da93324dc60d5"
+    },
+    "inputs.csv": {
+      "bytes": 192,
+      "sha256": "7dde8fc9885f777d06a0c3a3037e58e840de938e3bb54379baafa1a2c9b13861"
+    },
+    "recorder-source.py": {
+      "bytes": 11470,
+      "sha256": "ce9d9b1bcb4e835d518f50dc4ed3378cedc39b7ac6d2aaf57d099d68b78f777c"
+    },
+    "trace.json.gz": {
+      "bytes": 183118,
+      "sha256": "7b1c331a0d0dfe1aec9543fb265e51616a14c7fb998165113b78279fc8f6b8ac"
+    }
+  },
+  "omitted_original_files": {
+    "mame.log": {
+      "sha256": "0f460cc963a0a38a8fa31c394bfcc8534a1ff69c40995669f878d67bc6f93f59",
+      "bytes": 37944
+    },
+    "probe.debug": {
+      "sha256": "ff4b97c6320abde9528acaeaa83490768c973529298225638c31bd79ae5999a9",
+      "bytes": 5931963
+    },
+    "frame-progress.json": {
+      "sha256": "d57032ef128d9f1485af5cd2f1542b9d615b4730eb927131ea58dfa60504df0f",
+      "bytes": 22
+    },
+    "frame-state.csv": {
+      "sha256": "ed2aac1c6c30f6375c38808d226594222b82a23adeb1605dc9499026bf9d24c8",
+      "bytes": 70028
+    },
+    "debug.log": {
+      "sha256": "2fb187aff4b662140bdb117d3121fb04be1b0736b2bd2508f4b3d606954a714a",
+      "bytes": 4429925
+    },
+    "config/default.cfg": {
+      "sha256": "15f60e1e15f6724d611e7d49c612271acecc1954025a7aa88dd3e2655617ff1c",
+      "bytes": 175
+    },
+    "config/pwrgoal.cfg": {
+      "sha256": "d070a8c5e1eb17f238fd369b093c1360504b2a95bb3140c494b9ffe9b8e5bea2",
+      "bytes": 1064
+    },
+    "nvram/pwrgoal/eeprom": {
+      "sha256": "aa3bc8ac1ac6d1474faee2a8972c62bd513a1c94f6fdf4412a1fdada6b576501",
+      "bytes": 128
+    }
+  },
+  "trace_contract": "trace.json.gz decompresses byte-for-byte to the original run.json. Samples are chronological BEFORE/AFTER. First region sample has hex; later patches apply to the immediately preceding sample of that region and carry exact reconstructed SHA256. The last AFTER is at F5F0 and matches FINISHED, while all earlier AFTER snapshots are at974. MAME completes the queued snapshot commands after the quit request.",
+  "scheduler_scope": "AFTER(n) to BEFORE(n+1) includes real external scheduler changes only for the six recorded regions. No full work-RAM interval claim. BEFORE0 matches the full entry RAM; the full endpoint RAM is retained independently.",
+  "provenance": "No game RAM, ROM or CPU-register writes. Only ordinary recorded input ports, debugger variables and breakpoints.",
+  "execution_scope": "One unforced complete natural FE08 action; selected original program only. This packing/checksum check adds no CPU equivalence cases."
+}

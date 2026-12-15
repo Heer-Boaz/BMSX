@@ -1,0 +1,200 @@
+{
+  "schema": "powergoal.compact-natural-cdf0-package.v1",
+  "complete": true,
+  "capture_schema": "powergoal.compact-natural-foul.v2",
+  "capture_report_sha256": "a68943ab610ecb47acfcd27a17d0eab2acc7c079d22b3b18b1aa9a615a5a8628",
+  "capture_report_bytes": 1091689,
+  "trace_gzip_bytes": 143152,
+  "captured_entry": 52720,
+  "captured_endpoint": 2840,
+  "entry_context": {
+    "frame": 5425,
+    "score0": 0,
+    "score1": 2,
+    "slot": 4252536,
+    "stackbase": 4252786
+  },
+  "finish_context": {
+    "frame": 5865,
+    "score0": 0,
+    "score1": 2,
+    "slot": 4252536,
+    "stackbase": 4252786
+  },
+  "entry_registers": {
+    "PC": 52720,
+    "SR": 9,
+    "D0": 3,
+    "D1": 0,
+    "D2": 0,
+    "D3": 0,
+    "D4": 0,
+    "D5": 0,
+    "D6": 0,
+    "D7": 0,
+    "A0": 0,
+    "A1": 0,
+    "A2": 0,
+    "A3": 0,
+    "A4": 0,
+    "A5": 4259840,
+    "A6": 0,
+    "SP": 4253042
+  },
+  "finish_registers": {
+    "PC": 2840,
+    "SR": 8,
+    "D0": 4294901768,
+    "D1": 65535,
+    "D2": 15,
+    "D3": 4268,
+    "D4": 0,
+    "D5": 0,
+    "D6": 0,
+    "D7": 3,
+    "A0": 4269512,
+    "A1": 4269000,
+    "A2": 4272328,
+    "A3": 4269256,
+    "A4": 0,
+    "A5": 4259840,
+    "A6": 0,
+    "SP": 4253042
+  },
+  "recorded_intervals": 313,
+  "yield_intervals": 312,
+  "finish_intervals": 1,
+  "chronological_samples": 626,
+  "verified_region_samples": 6260,
+  "verified_event_stack_snapshots": 53,
+  "regions": [
+    {
+      "name": "match",
+      "address": "410090",
+      "bytes": 368
+    },
+    {
+      "name": "foul",
+      "address": "4106c0",
+      "bytes": 288
+    },
+    {
+      "name": "actors",
+      "address": "4123c0",
+      "bytes": 5952
+    },
+    {
+      "name": "ball",
+      "address": "413b48",
+      "bytes": 256
+    },
+    {
+      "name": "effect",
+      "address": "40fc66",
+      "bytes": 592
+    },
+    {
+      "name": "modes",
+      "address": "40f780",
+      "bytes": 64
+    },
+    {
+      "name": "sound",
+      "address": "40e7c8",
+      "bytes": 392
+    },
+    {
+      "name": "timers",
+      "address": "417c00",
+      "bytes": 64
+    },
+    {
+      "name": "stack",
+      "address": "temp4",
+      "bytes": 512
+    },
+    {
+      "name": "shared",
+      "address": "c00000",
+      "bytes": 2048
+    }
+  ],
+  "resolved_region_addresses": {
+    "match": 4259984,
+    "foul": 4261568,
+    "actors": 4268992,
+    "ball": 4275016,
+    "effect": 4258918,
+    "modes": 4257664,
+    "sound": 4253640,
+    "timers": 4291584,
+    "stack": 4252786,
+    "shared": 12582912
+  },
+  "event_counts": {
+    "SOUND": 3,
+    "STOP_SOUND": 1,
+    "CALLBACK": 12,
+    "ALLOCATE": 3,
+    "ANNOUNCEMENT": 2,
+    "WAIT_ACTOR": 22,
+    "PHASE": 10,
+    "EFFECT": 0
+  },
+  "sound_counts": {
+    "0x3": 1,
+    "0x87": 1,
+    "0xb4": 1
+  },
+  "announcement_ids": [
+    65523,
+    65522
+  ],
+  "limits": {
+    "screen_frame": 16000,
+    "intervals": 900,
+    "wall_seconds": 240
+  },
+  "ordinary_input_offset_frames": 0,
+  "capture_source_sha256": "324a73fd6e2158669bb5585d5cd6e1b6b833f5a6aadd30f5e2341855a67e3141",
+  "packing_source_sha256": "8d578f7967c4a723ae16e4b953410eb3a39f647152da0cbca973d24888c27fcc",
+  "files": {
+    "action_entry-shared.bin": {
+      "bytes": 2048,
+      "sha256": "890ab0b80a804d3e7e3ca3015e351c03acdd5e696ff0c19887832b8496abf751"
+    },
+    "action_entry-workram.bin": {
+      "bytes": 131072,
+      "sha256": "1dae0c838071b4fb015aaafc3fe5bc069e617d6fe94e11358e71f772ab733ba3"
+    },
+    "finished-shared.bin": {
+      "bytes": 2048,
+      "sha256": "42e83051aea04417333d97df5379796d226bee7aa453c5f918eb1532d600127a"
+    },
+    "finished-workram.bin": {
+      "bytes": 131072,
+      "sha256": "92c17ab9375196d91975c394daec0f3840161ae793286afda170e2f88af6b7b6"
+    },
+    "input-source.lua": {
+      "bytes": 2056,
+      "sha256": "669ca0c6ca292729b1435bc8959bdeea470abb3f5ce202b05c0da93324dc60d5"
+    },
+    "inputs.csv": {
+      "bytes": 192,
+      "sha256": "7dde8fc9885f777d06a0c3a3037e58e840de938e3bb54379baafa1a2c9b13861"
+    },
+    "recorder-source.py": {
+      "bytes": 12591,
+      "sha256": "324a73fd6e2158669bb5585d5cd6e1b6b833f5a6aadd30f5e2341855a67e3141"
+    },
+    "trace.json.gz": {
+      "bytes": 143152,
+      "sha256": "805733de1b53a7cb54ade0683978e06da545b95eab44a3123505e6024963dafb"
+    }
+  },
+  "trace_contract": "trace.json.gz decompresses byte-for-byte to original run.json. Samples are chronological BEFORE/AFTER. First named-region sample has hex; subsequent offset/hex patches apply to the immediately preceding sample of that region and carry exact reconstructed SHA256. The last AFTER is atB18 and matches FINISHED, while all earlier AFTER snapshots are at974. MAME completes queued sample commands after the quit request.",
+  "event_contract": "Original match-task identity is the measured scheduler slot, independent of changing A2. Events are pre-instruction helper-entry observations, not synthetic completions; scheduler/helper side effects remain original. SOUND/STOP_SOUND/CALLBACK read the original pushed WORD at SP+4. A80/AEE task ID is WORD[SP+4]; only AEE extra actor is LONG[SP+6]. Every event retains16 bytes from the real SP as four big-endian LONGs. 52BE retains its separate D0..D4 register contract.",
+  "scheduler_scope": "AFTER(n) to BEFORE(n+1) contains real scheduler/actor/announcement changes only for the ten explicit regions. No full work-RAM interval claim. BEFORE0 matches entry full RAM; final AFTER matches endpoint full RAM. Callback registration acceptance remains a separate host input unless independently measured.",
+  "provenance": "No game RAM, ROM or CPU-register writes. Only ordinary recorded input ports, debugger variables and breakpoints.",
+  "execution_scope": "One unforced complete natural CDF0 action using an instrument-corrected replay of the same input. This packing/checksum check adds no CPU equivalence cases; a separate original-versus-C comparator must pass before any measured intervals are added to its total."
+}

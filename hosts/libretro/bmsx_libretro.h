@@ -6,6 +6,8 @@
 
 #include "libretro.h"
 
+#define BMSX_LIBRETRO_JOYPAD_PORTS 4u
+
 #ifdef __cplusplus
 extern "C" {
 #endif

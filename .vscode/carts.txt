@@ -2,6 +2,7 @@
 # Keep this list aligned with top-level carts containing Lua sources.
 2024
 2025
+2026
 apu_download_manual
 apu_manual
 bare_metal_cart
@@ -53,6 +54,7 @@ pcrtc_mix_manual
 pcrtc_sampling_manual
 pcrtc_window_manual
 pietious
+powergoal
 renderhwtest
 repeat_scope_probe
 runtime_bench

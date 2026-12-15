@@ -1,0 +1,180 @@
+[
+  {"frame": 8, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": true, "value": 1, "timestamp": 160, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 12, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": false, "value": 0, "timestamp": 240, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 22, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 440, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 26, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 520, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {
+    "frame": 210,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowDown",
+      "down": true,
+      "value": 1,
+      "timestamp": 4200,
+      "pressId": 5,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 211,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": true,
+      "value": 1,
+      "timestamp": 4220,
+      "pressId": 6,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 252,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowDown",
+      "down": false,
+      "value": 0,
+      "timestamp": 5040,
+      "pressId": 7,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 306,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": true,
+      "value": 1,
+      "timestamp": 6120,
+      "pressId": 8,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 322,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": false,
+      "value": 0,
+      "timestamp": 6440,
+      "pressId": 9,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 449,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": true,
+      "value": 1,
+      "timestamp": 8980,
+      "pressId": 11,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 454,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": false,
+      "value": 0,
+      "timestamp": 9080,
+      "pressId": 12,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 456,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 9120,
+      "pressId": 14,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 461,
+    "capture": true,
+    "description": "French keeper dives on the shot"
+  },
+  {
+    "frame": 509,
+    "capture": true,
+    "description": "France keeper has collected the ball"
+  },
+  {
+    "frame": 569,
+    "capture": true,
+    "description": "waiting with the ball; no player input"
+  },
+  {
+    "frame": 617,
+    "capture": true,
+    "description": "French keeper runs up to the drop"
+  },
+  {
+    "frame": 641,
+    "capture": true,
+    "description": "French punt in flight"
+  },
+  {
+    "frame": 677,
+    "capture": true,
+    "description": "1P is still a US outfielder while play continues"
+  }
+]

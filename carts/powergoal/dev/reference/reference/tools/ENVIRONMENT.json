@@ -1,0 +1,72 @@
+{
+  "purpose": "Observed tools used for the retained evidence. Version references, not hardcoded installation paths. Game bytes and project evidence are included; general-purpose external programs are installed separately.",
+  "recorded_date": "2026-12-04",
+  "native_preview": {
+    "python_tested": "3.12.16",
+    "python_documented_minimum": "3.10",
+    "compiler_tested": "cc (Debian 14.2.0-19) 14.2.0",
+    "make_tested": "GNU Make 4.4.1",
+    "c_standard": "C11",
+    "tested_platform": "Linux x86_64; Windows via WSL is the documented route"
+  },
+  "python_analysis": {
+    "requirements": "requirements-analysis.txt",
+    "capstone": "5.0.6",
+    "unicorn": "2.1.4",
+    "extra_libraries_for_core_extraction": []
+  },
+  "node_validation": {
+    "node_tested": "24.22.3",
+    "canvas_package": "@napi-rs/canvas",
+    "canvas_version": "0.1.100",
+    "canvas_needed_for": [
+      "scripts/validate_preview_client.cjs",
+      "scripts/validate_ai_gallery.cjs",
+      "scripts/validate_keeper_gallery.cjs"
+    ],
+    "assembly_viewer_validator_uses_node_standard_library_only": true
+  },
+  "mame": {
+    "version": "0.276",
+    "observed_package": "mame_0.276+dfsg.1-1+deb13u1_amd64.deb",
+    "debugger": "Qt debugger with offscreen mode",
+    "game": "pwrgoal",
+    "reference_sources": [
+      "reference/mame/SOURCES.json",
+      "reference/audio-mame/SOURCES.json"
+    ],
+    "notes": "The pinned driver snapshot and the actual runtime MAME release are separate provenance records. Use the retained NVRAM/scenario inputs when repeating captures."
+  },
+  "ghidra": {
+    "version": "12.2 PUBLIC",
+    "processor": "68000:BE:32:MC68020",
+    "image_base": "0x00000000",
+    "project": "build/ghidra-project/PowerGoal.gpr",
+    "project_database": "build/ghidra-project/PowerGoal.rep",
+    "import_script": "ghidra/PowerGoalImport.java",
+    "application_properties": "reference/tools/ghidra-12.2-application.properties",
+    "java_release": "reference/tools/java25-release.txt",
+    "scope": "Existing editable project and unverified pseudocode; Ghidra is not needed to run the native preview or read the original-assembly viewer."
+  },
+  "observed_external_archives": [
+    {
+      "observed_filename": "mame_0.276+dfsg.1-1+deb13u1_amd64.deb",
+      "size_bytes": 77811180,
+      "sha256": "6de36282082c0d64ee0c60202ff7eead84e4aff7c1643ccd15e77a52cdd338d0",
+      "bundled": false
+    },
+    {
+      "observed_filename": "ghidra_12.2.zip",
+      "size_bytes": 569712708,
+      "sha256": "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67",
+      "bundled": false
+    },
+    {
+      "observed_filename": "temurin25.tar.gz",
+      "size_bytes": 141362230,
+      "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0",
+      "bundled": false
+    }
+  ],
+  "absolute_paths_in_historical_logs": "Historical provenance only; these locations do not have to exist in a new conversation."
+}

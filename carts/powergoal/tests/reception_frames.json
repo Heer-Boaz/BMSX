@@ -1,0 +1,8 @@
+[
+  {"frame": 24, "capture": true, "description": "First low reception at kick off"},
+  {"frame": 91, "capture": true, "description": "Opponent challenges the stationary receiver"},
+  {"frame": 96, "capture": true, "description": "Receiver airborne after the tackle"},
+  {"frame": 116, "capture": true, "description": "Fallen receiver on the turf"},
+  {"frame": 142, "capture": true, "description": "Receiver getting back up"},
+  {"frame": 166, "capture": true, "description": "Receiver back in open play"}
+]

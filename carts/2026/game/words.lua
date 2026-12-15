@@ -1,0 +1,1 @@
+../../powergoal/game/words.lua

@@ -1,0 +1,278 @@
+local aem<const> = require('cartlib/aem')
+local assets<const> = require('bmsx/assets')
+require('tests/football_world')
+local field_entry<const> = require('tests/field_entry').players
+local clock<const> = require('cartlib/clock')
+local match<const> = require('game/match')
+local cup<const> = require('game/cup')
+
+local play<const> = require('tests/discipline_driver').play
+
+-- Controlled box contact. Place the two players and the watching official;
+-- take (or defend) the ensuing single kick with the cabinet switches.
+local box<const> = function(side,score_goal,expired)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	for i=1,250 do match.advance(m,0) end
+	local sign<const> = side==1 and 1 or -1
+	local a<const>,v<const> = m.players[(1-side)*11+3],m.players[side*11+4]
+	local x<const> = 0x1500*sign
+	a.x,a.y,a.screen_x,a.screen_y=x,0xe00,0,96;v.x,v.y=x,0xe00
+	m.referee.x,m.referee.y=(x-0x200)<<16,0xe00<<16;m.referee.busy=false;m.referee.facing=0
+	m.referee:judge_contact(a,v);assert(m.set_piece.offender==a and m.set_piece.side==side)
+	if expired then m.score.minutes,m.score.seconds=0,0 end
+	local entered,verdict,returned=false,0,false
+	local impact,field_return
+	local clock<const> = m.score.fraction
+	for i=1,2400 do
+		local keys=0
+		if m.shootout then
+			local p<const> = m.shootout;entered=true
+			assert(p.side==side and p.kicks==0 and m.credits==0)
+			if side==0 then
+				if score_goal then
+					keys=p.power>=106 and 20 or 4
+				else keys=16 end
+			else keys=score_goal and 4 or 0 end
+			if p.resolved~=0 then verdict=p.resolved end
+		end
+		match.advance(m,keys)
+		if m.shootout and m.shootout.resolved~=0 and not impact then impact=i end
+		if entered and not m.shootout then
+			if not field_return then
+				field_return=i
+				assert(i-impact==(score_goal and 272 or 212))
+			end
+			local elapsed<const> = i-field_return
+			if not m.set_piece then
+				assert(elapsed==(score_goal and 185 or 0))
+				returned=true
+				break
+			end
+			assert(m.score.caption==(elapsed>=64 and 2 or 0))
+		end
+	end
+	assert(returned and verdict~=0 and m.score.fraction==clock,'single penalty did not return to regulation')
+	assert(m.score.goals[side]==(verdict==3 and 1 or 0) and m.score.goals[1-side]==0)
+	if score_goal then assert(verdict==3 and m.ball.x==0 and m.ball.y==0xe80<<16 and not m.ball.parked,'no goal and centre restart')
+	else assert(verdict==2 and m.owner.has_ball and m.owner.is_goalkeeper and m.owner.side~=side,'no keeper restart after miss') end
+	if expired then
+		match.advance(m,0)
+		assert(m.result.director.current_id=='time_up')
+	end
+end
+
+-- Start at 245f4 with the two actual offender records observed on World.
+-- The input RNG selects the observed trip/no-trip branch; all motion,
+-- pose holds, friction and the controller signal are calculated in BLua32.
+local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
+	local g<const> = {raised=true,release_actor=true,red=true}
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	local a<const> = m.players[3]
+	m.rng,m.referee.y=seed,0x1900<<16
+	a.x,a.y,a.facing=x,y,64
+	m.set_piece = g
+	a.state_machines:dispatch('receive_card')
+	for i=1,ticks do
+		a.restart_director:update()
+		if i==steps then assert(a.x==-0xb00 and a.y==0x18ff)
+		elseif i==steps+13 then assert(a.x==-0xb00 and a.y==0x1a7f)
+		elseif i==steps+25 then assert(a.x==-0xa01 and a.y==0x1b60)
+		elseif i==steps+117 then assert(a.x==15 and a.y==0x1b60) end
+	end
+	assert(not g.exited and a.x==final_x and a.y==0x1b60)
+	a.restart_director:update()
+	assert(g.exited and g.exit_wait==hold)
+end
+
+return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
+	nearby_offender=function()
+		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local official<const>,offender<const> = game.referee,game.players[3]
+		-- Exactly one body length away, so no running turn separates
+		-- the last whistle pose and the first visible card.
+		game.flow:transition_to('/open_play')
+		official.facing,official.busy=64,false
+		offender.x,offender.y,offender.screen_x,offender.screen_y=0,0x1100,0,100
+		official:judge_contact(offender,game.players[21])
+		local restart<const> = game.set_piece
+		local blows=0
+		official:on({event='blow_whistle',handler=function() blows=blows+1 end})
+		official.state_machines:dispatch('card_decided')
+		local issue<const> = game.score.info.issue
+		for turn=0,30 do
+			official.state_machines:update_clock(clock.gameplay)
+			assert(blows==(turn<11 and 0 or 1))
+			assert(not restart.raised and game.score.info.issue==issue)
+		end
+		official.state_machines:update_clock(clock.gameplay)
+		assert(restart.raised and game.score.info.issue==issue+1)
+		assert(official.x==0 and official.y==0x1000<<16)
+		for turn=1,88 do official.state_machines:update_clock(clock.gameplay) end
+		assert(blows==1 and game.score.info.issue==issue+1)
+	end,
+	card_reactions=function()
+		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local player<const> = game.players[3]
+		local restart<const> = {raised=false,red=false}
+		player.facing,player.y=64,0x800
+		game.set_piece = restart
+		player.state_machines:dispatch('receive_card')
+		player.restart_director:update()
+		restart.raised=true
+		-- Yellow opens once, then alternates the last two poses.
+		for _,graphic in ipairs({0x4d1,0x4d2,0x4d3,0x4d2,0x4d3}) do
+			for turn=1,9 do
+				player.restart_director:update()
+				assert(player.graphic==graphic and player.layer2==0 and player.layer3==0)
+			end
+		end
+		restart.release_actor=true
+		player.restart_director:update()
+		-- Red viewed from the opposite side holds the last pose.
+		player.facing,player.y=192,0x1800
+		restart.red,restart.release_actor=true,false
+		player.state_machines:dispatch('receive_card')
+		for turn=0,79 do
+			player.restart_director:update()
+			assert(player.graphic==0x4db+math.min(3,turn//8))
+		end
+	end,
+	dismissal_interrupts_protest = function()
+		local game<const> = field_entry(cup.new(0x13, 0, 0), 6, 1, 3, 0)
+		local player<const>, referee<const> = game.players[3], game.referee
+		game.set_piece = { protesters = 1 }
+		referee.x, referee.y, referee.facing = 0, 0x1000 << 16, 0
+		player.x, player.y = 256, 0x1000 + 112
+		player.state_machines:dispatch('join_protest', 0)
+		assert(player.assignment == game.set_piece and game.set_piece.protesters == 1)
+		player.restart_director:update()
+		player.restart_director:update()
+		local reaction<const> = player.timelines:get('card_reaction')
+		assert(game.set_piece.protesters == 0 and reaction.playing)
+		player.state_machines:dispatch('sent_off')
+		assert(player.sent_off and not player.assignment and not reaction.playing)
+	end,
+	two_world_exits=function()
+		walk_exit(-0xaf3,0x11be,0x2000,0x17c8-0x1786,0x18fe-0x1786,0xd15,60)
+		walk_exit(0x3bb,0xd4e,0,0x2440-0x2396,0x252c-0x2396,0xd13,180)
+	end,
+	field_discipline=function(t)
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local yellow,red,kicks,yellows,reds,announced=false,false,0,0,0,0
+		local before,pending,prev,decision=0,0,0,0
+		local info<const> = m.score.info
+		local shown,cleared=0,0
+		local taker,lane_x,lane_y
+		local voices<const> = {
+			assets.audio_cue_03, assets.audio_cue_05, assets.audio_cue_04,
+			assets.audio_cue_03, assets.audio_cue_05, assets.audio_cue_04,
+			assets.audio_cue_03, assets.audio_cue_06, assets.audio_cue_4d, assets.audio_cue_04,
+		}
+		-- Input-driven route before the scene migration (2ebe53d6c).
+		-- Cover the whole march off the field, not just the two card voices.
+		local cast_digest = 0x811c9dc5
+		local dismissal_tick
+		local spoken,sign_started=0,0
+		local whistles=0
+		m.referee:on({event='blow_whistle',handler=function()
+			whistles=whistles+1
+			if whistles==1 then assert(m.tick==208)
+			else assert(m.tick==decision+11 and not m.set_piece.raised) end
+		end})
+		for i=1,14000 do
+			local prior<const> = m.set_piece
+			match.advance(m,m.tick<242 and 0 or play(m))
+			if sign_started~=0 and m.tick-sign_started==40 then
+				spoken=spoken+1
+				assert(aem.current('sfx',voices[spoken]),'missing call '..spoken)
+			end
+			local c<const> = m.score.caption
+			if c~=prev and c>=10 then
+				if c==11 or c==12 then
+					local lens<const> = m.tracking
+					assert(lens.projected_angle==192 and lens.projected_height==120 and lens.projected_focal==600)
+				end
+				sign_started=m.tick
+				if c==10 then before=m.score.minutes*60+m.score.seconds;decision=m.tick;assert(info.name==nil)
+				elseif c==11 then assert(m.tick-decision==126);yellow=true;yellows=yellows+1
+				elseif c==12 then
+					assert(m.tick-decision==124)
+					red=true;reds=reds+1;dismissal_tick=m.tick
+				elseif c==13 then
+					assert(m.tick-dismissal_tick==186, 'send-off before group deadline')
+				elseif c==14 then
+					if red then assert(m.tick-dismissal_tick==738, 'free kick after dismissal') end
+					pending=m.ball.kicks;announced=announced+1
+				end
+				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
+			end
+			local g<const> = m.set_piece
+			-- Track each participant in field-slot order, including the last
+			-- gesture after the official has released the group.
+			if g and g.red and not g.taker then
+				for slot = 1, 22 do
+					local player<const> = m.players[slot]
+					if player.assignment == g then
+						cast_digest = ((cast_digest ~ slot) * 16777619 ~ player.graphic) * 16777619
+						cast_digest = ((cast_digest ~ player.x) * 16777619 ~ player.y) * 16777619
+						cast_digest = (cast_digest ~ player.facing) * 16777619
+					end
+				end
+			end
+			-- The taker may keep the same AI lane after the restart. His
+			-- temporary approach mark must not replace its destination.
+			if g and g.offender and g.taker and not taker then
+				taker=g.taker
+				lane_x,lane_y=taker.aim_x,taker.aim_y
+			end
+			if info.issue~=shown then
+				shown=info.issue
+				assert(g.raised and info.name and info.shirt==11-g.offender.role and info.fouls==g.offender.fouls and info.goals==g.offender.goals)
+			elseif info.name==nil and cleared<shown then
+				cleared=shown
+				if g.red then assert(g.exited and g.leave_group)
+				else assert(m.tick-decision==249 and not g.release_actor,'yellow cleared at '..(m.tick-decision)) end
+			end
+			if prior and prior.offender and g==prior and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
+			if prior and prior.offender and not g and announced~=0 then
+				local lens<const> = m.tracking
+				assert(lens.projected_angle==64 and lens.projected_height==152 and lens.projected_focal==344)
+				assert(m.ball.kicks>pending and (m.ball.speed==32 or m.ball.speed==44),'free kick not taken')
+				assert(taker.aim_x==lane_x and taker.aim_y==lane_y,'free kick overwrote the open-play lane')
+				taker=nil
+				kicks=kicks+1;announced=0
+				if red then
+					assert(cast_digest == -1629407847, 'red-card participants vs f510ddf72: '..cast_digest)
+					local gone=0
+					for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
+					assert(yellow and yellows==2 and reds==1 and gone==1 and m.cup.pads[0].fouls==3)
+					assert(kicks>=2 and shown==3 and cleared==shown and whistles==4 and spoken==#voices)
+					for turn=1,32 do
+						match.advance(m,0)
+						assert(lens.projected_angle==64+turn*2 and lens.projected_height==152-turn)
+					end
+					assert(lens.projected_focal==344)
+					return
+				end
+			end
+			prev=c
+			if m.result then break end
+		end
+		error('no red-card restart; fouls '..m.cup.pads[0].fouls..' free kicks '..kicks..' at tick '..m.tick)
+	end,
+	penalty_scored=function() box(1,true) end,
+	penalty_after_expiry=function() box(1,true,true) end,
+	penalty_missed=function() box(0,false) end,
+	seen_contact=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.referee
+		m.flow:transition_to('/open_play');r.busy=false;r.x,r.y=0,0x1000<<16
+		a.x,a.y,a.screen_x,a.screen_y=0x200,0x1000,0,100;v.x,v.y=0x220,0x1000
+		r.facing=128;m.referee:judge_contact(a,v);assert(not m.set_piece)
+		r.facing=0;a.screen_x=176;m.referee:judge_contact(a,v);assert(not m.set_piece)
+		a.screen_x=0;r.busy=true;m.referee:judge_contact(a,v);assert(not m.set_piece)
+		r.busy=false;m.referee:judge_contact(a,v)
+		assert(m.set_piece.offender==a and m.set_piece.side==1)
+		assert(m.stop_x==0x210 and m.stop_y==0x1000)
+	end,
+}}

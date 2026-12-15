@@ -151,6 +151,13 @@ function draw_list:mode(draw_mode)
 	self.draw_mode = draw_mode
 end
 
+function draw_list:texture_window(window_word)
+	local index<const> = self.word_count
+	local words<const>: *word = self.words
+	words[index] = gp0.texture_window | window_word
+	self.word_count = index + 1
+end
+
 function draw_list:mask(mode_word)
 	local index<const> = self.word_count
 	local words<const>: *word = self.words

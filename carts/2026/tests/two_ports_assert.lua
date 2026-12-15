@@ -1,0 +1,196 @@
+require('tests/football_world')
+local world<const> = require('cartlib/world/world')
+local step<const> = require('tests/cabinet_start').step
+local match<const> = require('game/match')
+local controls<const> = require('game/controls')
+local pk<const> = require('game/penalties')
+local score<const> = require('game/score')
+local kick<const> = require('game/kick')
+
+local start<const> = function(credits,keys)
+	local c<const> = world.spawn('session',{credits=credits})
+	for i=1,3 do step(c,0) end
+	step(c,keys)
+	for t=1,2300 do
+		step(c,t%60==20 and 0x1010 or 0)
+		if c.current~=c then return c.current end
+	end
+	error('no paid field')
+end
+local choose<const> = function(m,side)
+	-- P2's live two-flag chooser defaults to the right-hand field team.
+	match.advance(m,0x1000);match.advance(m,0)
+	if side==0 then match.advance(m,0x0400);match.advance(m,0) end
+	match.advance(m,0x2000)
+	for tick=1,29 do match.advance(m,0) end
+	assert(not m.cup.pads[1].actor)
+	match.advance(m,0)
+	assert(m.cup.pads[1].actor)
+end
+
+return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_never_share_an_actor=190000000},tests={
+	switch_routes_edges_to_new_player=function()
+		local field<const> = start(1,128)
+		local controller<const> = field.cup.pads[0]
+		local captain<const>, receiver<const> = controller.actor, field.players[3]
+		field.owner = receiver
+		receiver.has_ball, receiver.command = true, 55
+		captain.has_ball = false
+		controls.steer(field, 16, false)
+		assert(controller.actor == captain and captain.command == 47 and receiver.command == 55)
+		controls.steer(field, 32, true)
+		assert(controller.actor == receiver and receiver.control == controller)
+		assert(controller.captain == captain and not captain.control and captain.command == 63)
+		assert(receiver.last_command == 55 and receiver.command == 31)
+	end,
+	two_coin_closures_not_held_starts=function()
+		local c<const> = world.spawn('session')
+		step(c,0x4040);step(c,0x4040);step(c,0);step(c,0)
+		assert(c.credits==2)
+		step(c,0x8080)
+		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
+		for i=1,5 do step(c,0x8080) end
+		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
+		local one<const> = start(1,0x8080)
+		assert(one.cup.pads[0].actor and not one.cup.pads[1].actor and one.stations[1].director.current_id=='idle')
+		local right<const> = start(1,0x8000)
+		assert(right.cup.pads[1].actor==right.players[12] and not right.cup.pads[0].actor and right.cup.side==1)
+	end,
+	join_deadlines=function()
+		local field<const> = start(2,128)
+		local guest<const> = field.cup.pads[1]
+		local picker<const> = field.stations[1].director
+		match.advance(field,0x8000)
+		match.advance(field,0x1400)
+		assert(guest.member==1 and picker.current_id=='member' and field.credits==0)
+		for tick=2,480 do match.advance(field,0) end
+		assert(picker.current_id=='member')
+		match.advance(field,0x0800)
+		assert(guest.member==1 and picker.current_id=='team')
+		for tick=1,479 do match.advance(field,0) end
+		assert(not guest.actor)
+		match.advance(field,0x1400)
+		assert(guest.actor and guest.side==1 and picker.current_id=='idle')
+	end,
+	left_joins_a_right_hand_cup=function()
+		local m<const> = start(2,0x8000)
+		match.advance(m,128);match.advance(m,16);match.advance(m,0);match.advance(m,4)
+		match.advance(m,0);match.advance(m,32)
+		for i=1,30 do match.advance(m,0) end
+		local p<const>,q<const> = m.cup.pads[0],m.cup.pads[1]
+		assert(m.teams[0].count==0 and m.teams[1].count==2 and q.captain==m.players[12] and p.captain==m.players[13])
+		pk.begin(m)
+		assert(m.shootout.taker==p and not m.shootout.goalkeeper.penalty.controller and m.shootout.first_side==1)
+		controls.leave(m,p);pk.begin(m)
+		assert(m.shootout.taker==q and m.shootout.side==1 and not m.shootout.goalkeeper.penalty.controller)
+	end,
+	two_members_one_team_never_share_an_actor=function()
+		local m<const> = start(2,128)
+		match.advance(m,0x8000);choose(m,0)
+		local p<const>,q<const> = m.cup.pads[0],m.cup.pads[1]
+		assert(m.teams[0].count==2 and m.teams[1].count==0 and p.captain==m.players[1] and q.captain==m.players[2])
+		assert(p.member==q.member and p.dye==0 and q.dye==1)
+		for i=1,850 do
+			match.advance(m,(i%61<30 and 8 or 1)|((i%79<37 and 4 or 34)<<8))
+			assert(p.actor~=q.actor and p.actor.control==p and q.actor.control==q)
+		end
+	end,
+	away_release_is_not_home_credit=function()
+		local m<const> = start(2,0x8080)
+		local p<const>,q<const> = m.cup.pads[0],m.cup.pads[1]
+		local a<const> = q.actor
+		m.owner=a;a.has_ball=true;m.ball.flags=0xc001;m.ball.x=0x1a10<<16
+		kick.launch(m,a,0,63,0x220000);controls.assign(q,m.players[13]);score.award(m,0x1600)
+		assert(m.score.goals[1]==1 and q.goals==1 and q.total==1 and p.goals==0 and m.ball.released_by==q)
+	end,
+	keeper_can_catch_only_during_the_dive=function()
+		local m<const> = start(2,0x8080)
+		pk.begin(m,1)
+		local kick<const>,ball<const> = m.shootout,m.ball
+		local keeper<const> = kick.goalkeeper
+		-- Put the ball in reach to isolate the takeoff and landing boundaries.
+		ball.y,ball.vx=0x500<<16,1<<16
+		m.keys=4
+		for height=0,1 do
+			keeper:prepare_penalty(m.cup.pads[0])
+			local reaction<const> = height==0 and 6 or 4
+			local takeoff<const> = height==0 and 16 or 8
+			kick.target,kick.power=1+4*height,90
+			for age=0,takeoff+reaction-1 do
+				kick.flight_age=age
+				keeper:defend_penalty(m,kick,age)
+				assert(keeper.penalty.z==0 and not keeper:try_save_penalty(kick,ball))
+			end
+			kick.flight_age=takeoff+reaction
+			keeper:defend_penalty(m,kick,kick.flight_age)
+			assert(keeper.penalty.z>0)
+			kick.power=112
+			assert(not keeper:try_save_penalty(kick,ball))
+			kick.power=90
+			assert(keeper:try_save_penalty(kick,ball))
+			for tick=1,48 do keeper:defend_penalty(m,kick,tick) end
+			assert(keeper.penalty.z==0 and not keeper:try_save_penalty(kick,ball))
+		end
+	end,
+	taker_and_keeper_use_different_ports=function()
+		local m<const> = start(2,0x8080)
+		pk.begin(m,1)
+		local p<const> = m.shootout
+		local defender<const> = m.teams[0].goalkeeper
+		local field_x<const>,field_y<const>,field_facing<const> = defender.fx,defender.fy,defender.facing
+		assert(p.goalkeeper==defender and defender==m.players[11])
+		assert(p.taker==m.cup.pads[1] and p.goalkeeper.penalty.controller==m.cup.pads[0])
+		m.keys=16
+		for i=1,229 do pk.advance(m) end -- includes the regulation-only 45-tick transition
+		assert(not p.locked and p.power>0)
+		m.keys=0x1000;pk.advance(m)
+		assert(p.locked and p.power==24)
+		for i=231,299 do
+			m.keys=i==272 and (4<<8) or (8<<8)
+			pk.advance(m)
+			if i==271 then assert(p.flight_age<0) end
+			if i==272 then assert(p.flight_age==1 and p.power==24 and p.target==1) end
+			if p.flight_age>=12 then break end
+		end
+		assert(p.target==1 and p.goalkeeper.penalty.dive_direction<0)
+		m.keys=4;pk.advance(m);assert(p.goalkeeper.penalty.dive_direction==2)
+		for tick=301,330 do pk.advance(m) end
+		assert(defender.penalty.x~=0x200<<16 and defender.fx==field_x and defender.fy==field_y and defender.facing==field_facing)
+		pk.begin(m,0);assert(m.shootout.goalkeeper==m.teams[1].goalkeeper and m.shootout.goalkeeper==m.players[22])
+		assert(m.shootout.taker==m.cup.pads[0] and m.shootout.goalkeeper.penalty.controller==m.cup.pads[1])
+	end,
+	second_seat_can_pay_during_acceptance=function()
+		local m<const> = start(2,0x8080)
+		while m.tick<300 do match.advance(m,0) end
+		m.score.goals[0],m.score.minutes,m.score.seconds=1,0,0
+		local x<const>,y<const> = m.ball.x,m.ball.y
+		for i=1,168 do match.advance(m,0) end
+		match.advance(m,0x4040)
+		match.advance(m,0x80)
+		match.advance(m,0)
+		assert(m.credits==1 and m.result.director.current_id=='accepted')
+		match.advance(m,0x80)
+		assert(m.credits==1)
+		match.advance(m,0x8000)
+		assert(m.credits==0)
+		for i=1,196 do match.advance(m,0) end
+		assert(not m.result and m.teams[0].count==1 and m.teams[1].count==1)
+		assert(m.ball.x==x and m.ball.y==y and m.score.goals[0]==1)
+		assert(m.score.minutes==3 and m.score.seconds==0 and m.score.fraction==54)
+		m.score.minutes=0
+		match.advance(m,0)
+		assert(m.result.director.current_id=='time_up')
+	end,
+	away_port_pays_to_extend_a_versus_game=function()
+		local m<const> = start(2,0x8080)
+		while m.tick<300 do match.advance(m,0) end
+		m.score.goals[1]=1;m.score.minutes=0;m.score.seconds=0
+		match.advance(m,0)
+		for i=1,167 do match.advance(m,0) end
+		assert(m.result.director.current_id=='offer')
+		match.advance(m,0x4000);match.advance(m,0x8000)
+		for i=1,202 do match.advance(m,0) end
+		assert(not m.result and m.credits==0 and m.score.goals[1]==1)
+		assert(m.score.minutes==1 and m.teams[0].count==0 and m.teams[1].count==1 and m.cup.side==1)
+	end,
+}}

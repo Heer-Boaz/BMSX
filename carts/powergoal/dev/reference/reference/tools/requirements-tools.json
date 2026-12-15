@@ -1,0 +1,112 @@
+{
+  "purpose": "Pinned official tool downloads for the Power Goal Linux x86_64 glibc installer; no git or GitHub CLI and no latest-version fallback. Host/compiler prerequisites and MAME packages are recorded separately.",
+  "verified_date": "2026-12-05",
+  "platform": {
+    "os": "linux",
+    "architecture": "x86_64",
+    "libc": "glibc"
+  },
+  "artifacts": [
+    {
+      "id": "node",
+      "version": "24.22.3",
+      "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz",
+      "sha256": "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb",
+      "size_bytes": 32064292,
+      "filename": "node-v24.22.3-linux-x64.tar.xz",
+      "component": "node",
+      "kind": "tar.xz",
+      "extract_root": "node-v24.22.3-linux-x64",
+      "publisher_checksum_url": "https://nodejs.org/dist/v24.22.3/SHASUMS256.txt"
+    },
+    {
+      "id": "java",
+      "version": "25.0.5.1+2",
+      "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
+      "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0",
+      "size_bytes": 141362230,
+      "filename": "OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
+      "component": "java",
+      "kind": "tar.gz",
+      "extract_root": "jdk-25.0.5.1+2",
+      "publisher_release_url": "https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2",
+      "publisher_metadata_url": "https://api.github.com/repos/adoptium/temurin25-binaries/releases/tags/jdk-25.0.5.1%2B2"
+    },
+    {
+      "id": "ghidra",
+      "version": "12.2",
+      "url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip",
+      "sha256": "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67",
+      "size_bytes": 569712708,
+      "filename": "ghidra_12.2_PUBLIC_20261016.zip",
+      "component": "ghidra",
+      "kind": "zip",
+      "extract_root": "ghidra_12.2_PUBLIC",
+      "publisher_release_url": "https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.2_build",
+      "publisher_metadata_url": "https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/tags/Ghidra_12.2_build"
+    },
+    {
+      "id": "python-capstone",
+      "version": "5.0.6",
+      "url": "https://files.pythonhosted.org/packages/78/7f/ec0687bbe8f6b128f1d41d90ec7cedfd1aaaa4ecb1ae8d334acc7dad8013/capstone-5.0.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "0358855773100bb91ae6681fabce7299df83156945ba943f6211061a592c54a6",
+      "size_bytes": 1481605,
+      "filename": "capstone-5.0.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "component": "python",
+      "kind": "wheel",
+      "package": "capstone",
+      "publisher_metadata_url": "https://pypi.org/pypi/capstone/5.0.6/json",
+      "requires_python": ">=3.8"
+    },
+    {
+      "id": "python-unicorn",
+      "version": "2.1.4",
+      "url": "https://files.pythonhosted.org/packages/e7/df/ded5e3684c2d7600b30cc8a7530277b8cb36644a1a9d34cade7ebb45604c/unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "9d6e6dea140560de4ebd8446661f7ef84a357d428c14a3ef09dacd306ec8c239",
+      "size_bytes": 16436886,
+      "filename": "unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "component": "python",
+      "kind": "wheel",
+      "package": "unicorn",
+      "publisher_metadata_url": "https://pypi.org/pypi/unicorn/2.1.4/json",
+      "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*,!=3.6.*,>=2.7"
+    },
+    {
+      "id": "canvas",
+      "version": "0.1.100",
+      "url": "https://registry.npmjs.org/@napi-rs/canvas/-/canvas-0.1.100.tgz",
+      "sha256": "ec7dc504d4ade7fd36846d16643e50eed5c914335f3a86b6a2a8d632391e5bfa",
+      "size_bytes": 32310,
+      "filename": "canvas-0.1.100.tgz",
+      "component": "canvas",
+      "kind": "npm-tgz",
+      "extract_root": "package",
+      "package": "@napi-rs/canvas",
+      "install_subdir": "node_modules/@napi-rs/canvas",
+      "integrity": "sha512-xglYA6q3XO5P3BNJYxVZ1IV7DLVjp1Py6nwag88YntrS+3vKHyYcMqXVS4ZztJmwz2uGvz1FWhI/4LgbR5uQDA==",
+      "publisher_metadata_url": "https://registry.npmjs.org/@napi-rs/canvas/0.1.100",
+      "runtime_dependencies": {},
+      "platform_dependency": "@napi-rs/canvas-linux-x64-gnu@0.1.100"
+    },
+    {
+      "id": "canvas-linux-x64-gnu",
+      "version": "0.1.100",
+      "url": "https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/-/canvas-linux-x64-gnu-0.1.100.tgz",
+      "sha256": "fbb244fcf0e38fed930914fc732a84369eada961e6cd1c034a7ce2f1ca55c7ef",
+      "size_bytes": 13959103,
+      "filename": "canvas-linux-x64-gnu-0.1.100.tgz",
+      "component": "canvas",
+      "kind": "npm-tgz",
+      "extract_root": "package",
+      "package": "@napi-rs/canvas-linux-x64-gnu",
+      "install_subdir": "node_modules/@napi-rs/canvas-linux-x64-gnu",
+      "integrity": "sha512-1eCvkDCazm7FFhsT7DfGOdSaHgZVK3bt/dSBl5EWHOWmnz+I7j8tPseJqqD81NF+MH21jKUK4wQSDjN0mdhnTg==",
+      "publisher_metadata_url": "https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/0.1.100",
+      "runtime_dependencies": {},
+      "platform_dependency": null
+    }
+  ],
+  "python_lock": "requirements-analysis.lock.txt",
+  "canvas_install": "Exactly two verified registry tarballs are unpacked under node_modules. The JS package has no required dependencies, no install hooks, and only platform optional dependencies; the Linux x64 glibc binding matches its exact0.1.100 requirement. Development dependencies are not runtime requirements.",
+  "offline_cache": "Each archive is named exactly as filename. Both size and SHA256 are checked before extraction or use."
+}

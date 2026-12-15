@@ -1,0 +1,138 @@
+local pose<const> = require('actors/footballer/contact_pose')
+local cues<const> = require('audio/field_cues')
+local ball_flags<const> = require('rules/ball_flags')
+local field_kit<const> = require('content/footballer_poses')
+local committed<const> = require('game/relations').committed
+local contact<const> = require('rules/contact')
+local sound<const> = require('game/sound')
+local stands<const> = require('game/stands')
+local reaction<const> = require('actors/footballer/hit_reactions')
+local geo<const> = require('game/geometry')
+local moves<const> = require('content/contact_poses')
+local s16<const> = require('game/words').signed16
+
+-- a2a8, a722, a9d2, acbc: a close opponent changes the *boot* as
+-- well as the pose. Use the proposed step before committing it.
+-- A7A0 also starts CPU passes and shots with the stick released.
+local pivot<const> = function(player, before, heel)
+	if heel then
+		player.turn_base = field_kit.heel_turn
+		player.state_machines:dispatch('heel_turn')
+	else
+		player.turn_base = ((before - player.target) & 255) < 128 and field_kit.pivot_left or field_kit.pivot_right
+		player.state_machines:dispatch('pivot')
+	end
+end
+
+local carry<const> = function(match,challenger,x,y,before)
+	local mark<const> = challenger.mark
+	challenger.x,challenger.y=x,y
+	local delta<const> = (before-challenger.target+16)&0xe0
+	if challenger.mark_dist>=0x40000 and delta>32 and delta<224 then
+		-- a780/a7a0: the new stick octant is published immediately,
+		-- but the dribble task has not returned during the pivot.
+		pivot(challenger,before,delta==128)
+		return
+	end
+	if challenger.mark_dist<0x40000 and (x>mark.x)==(challenger.side==0) then
+		local aim<const> = geo.polar(mark.x-x,mark.y-y)
+		if challenger.mark_dist<0x9000 then
+			challenger.stride=0x1c1
+			challenger.side_gait=challenger.side_gait+1
+			if challenger.side_gait>=24 then challenger.side_gait=0 end
+			challenger.overlay=(((aim-challenger.facing)&128)==0 and 0x191 or 0x1a9)+(challenger.side_gait&0x18)
+			return
+		elseif ((aim-challenger.target+16)&0xe0)~=128 then
+			match.ball.radius,match.ball.inner=12,8
+			challenger.facing=aim;challenger.stride=((aim-challenger.target)&128)==0 and field_kit.shadow_forward or field_kit.shadow_backward
+			return
+		end
+	end
+	match.ball.radius,match.ball.inner=0xe0,0x58
+end
+
+-- a494 / aa2c: the chaser continues his old step, then turns directly
+-- towards the marked carrier. This new heading steers the *next* step.
+local shadow<const> = function(challenger,x,y)
+	challenger.x,challenger.y=x,y
+	if challenger.mark_dist>=0x40000 or not challenger.mark.has_ball then return end
+	local other<const> = challenger.mark
+	if ((other.facing+16)~(challenger.facing+16))&0xe0==0 then return end
+	local h<const> = geo.polar(other.x-x,other.y-y)
+	if ((h-challenger.target+32)&0xc0)~=128 then
+		challenger.facing,challenger.target=h,h;challenger.stride=field_kit.ready
+	elseif challenger.facing~=challenger.target then
+		challenger.state_machines:dispatch('look_back')
+	end
+end
+
+-- B352 issues the first slide sample and moves the feet immediately.
+local begin_slide<const> = function(self)
+	sound.play(cues.slide)
+	self.z,self.facing=1,self.target
+	self.pursuing = false
+	self.state_machines:dispatch('leave_position')
+	self.slide_speed=self.captain and 124 or 94
+end
+
+local drift<const> = function(self, frame)
+	self.action = frame
+	local dx<const>,dy<const> = geo.vector(self.facing,self.slide_speed)
+	self.x=s16(self.x+dx//0x20000)
+	self.y=s16(self.y+dy//0x20000)
+	self.slide_speed=math.max(0,self.slide_speed-4)
+end
+
+-- CD46 checks the previous sample, including the last one. Only the
+-- carrier can lose possession, even if another player is closer.
+local tackle<const> = function(self,match)
+	local other<const> = match.owner
+	if not other or not other.has_ball or other.side==self.side or other.is_goalkeeper or committed(other) then return end
+	local dx<const>,dy<const> = geo.vector(self.facing,64)
+	if ((self.x+dx//0x20000-other.x+128)&65535)>=256 or ((self.y+dy//0x20000-other.y+128)&65535)>=256 then return end
+	reaction.hit(other,self,self.captain and (contact.keep_facing|contact.captain_sweep) or contact.knockdown)
+	other.has_ball,self.has_ball,match.owner=false,true,self
+	match.history=((match.history<<1)|1)&65535
+	self.new_turn=true
+	local ball<const> = match.ball
+	ball.flags=(ball.flags&0x37fe)|ball_flags.held|(self.side<<14)|self.side
+	if stands.boot_lock then self:emit('crowd_boot_lock') end
+end
+
+local states<const> = function()
+	return {
+		slide = {
+			entering_state = begin_slide,
+			update = function(self)
+				tackle(self, self.scene.members.match)
+				self.timelines:advance('contact')
+			end,
+			timelines = {
+				contact = {
+					def = pose.definition(moves.slide, drift),
+					on_finished = function(self)
+						return self.has_ball and '/challenge/slide_rise' or '/challenge/slide_miss'
+					end,
+				},
+			},
+		},
+		slide_miss = {
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.slide_miss, drift), on_finished = '/challenge/slide_rise' } },
+		},
+		slide_rise = {
+			update = pose.advance,
+			timelines = {
+				contact = {
+					def = pose.definition(moves.slide_rise, drift),
+					on_finished = function(self)
+						self.z, self.action = 0, 0
+						return '/ready'
+					end,
+				},
+			},
+		},
+	}
+end
+
+return { pivot = pivot, carry = carry, shadow = shadow, states = states }

@@ -1,0 +1,186 @@
+[
+  {
+    "frame": 1,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": true,
+      "value": 1,
+      "timestamp": 20,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 5,
+    "capture": true,
+    "description": "Kick off"
+  },
+  {
+    "frame": 29,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowDown",
+      "down": true,
+      "value": 1,
+      "timestamp": 580,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 81,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowDown",
+      "down": false,
+      "value": 0,
+      "timestamp": 1620,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 151,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": true,
+      "value": 1,
+      "timestamp": 3020,
+      "pressId": 3,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 189,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": false,
+      "value": 0,
+      "timestamp": 3780,
+      "pressId": 3,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 189,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": true,
+      "value": 1,
+      "timestamp": 3780,
+      "pressId": 4,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 204,
+    "capture": true,
+    "description": "Shot"
+  },
+  {
+    "frame": 205,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": false,
+      "value": 0,
+      "timestamp": 4100,
+      "pressId": 4,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 206,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 4120,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 224,
+    "capture": true,
+    "description": "Keeper sets for the shot"
+  },
+  {
+    "frame": 231,
+    "capture": true,
+    "description": "Keeper reaches up"
+  },
+  {
+    "frame": 255,
+    "capture": true,
+    "description": "Caught: opposition keeper holds the ball"
+  },
+  {
+    "frame": 309,
+    "capture": true,
+    "description": "Distribution preparation"
+  },
+  {
+    "frame": 345,
+    "capture": true,
+    "description": "Keeper winds up"
+  },
+  {
+    "frame": 380,
+    "capture": true,
+    "description": "Ball back in open play"
+  }
+]

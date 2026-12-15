@@ -1,0 +1,234 @@
+{
+  "purpose": "Pinned MAME binary/data and four auxiliary runtime libraries used by the Power Goal proof environment; all external distributions remain outside the project archive.",
+  "verified_date": "2026-12-05",
+  "platform": {
+    "os": "linux",
+    "arch": "x86_64",
+    "distribution": "debian",
+    "distribution_version": "13",
+    "distribution_codename": "trixie",
+    "glibc_minimum": "2.38",
+    "libstdcxx_package_minimum": "14",
+    "scope": "The full pinned MAME installation is supported on Debian13 x86_64, including Debian13 under WSL. This is not a generic Ubuntu or Windows-native binary package."
+  },
+  "artifacts": [
+    {
+      "id": "mame",
+      "component": "mame",
+      "kind": "deb",
+      "filename": "mame_0.276+dfsg.1-1+deb13u1_amd64.deb",
+      "version": "0.276+dfsg.1-1+deb13u1",
+      "architecture": "amd64",
+      "url": "https://deb.debian.org/debian/pool/main/m/mame/mame_0.276+dfsg.1-1+deb13u1_amd64.deb",
+      "sha256": "6de36282082c0d64ee0c60202ff7eead84e4aff7c1643ccd15e77a52cdd338d0",
+      "size_bytes": 77811180,
+      "install_subdir": "mame/root",
+      "source_page": "https://packages.debian.org/trixie/amd64/mame/download",
+      "package_dependencies": "libc6 (>= 2.38), libexpat1 (>= 2.0.1), libflac14 (>= 1.5.0), libfontconfig1 (>= 2.12.6), libgcc-s1 (>= 3.4), libgl1, libjpeg62-turbo (>= 1.3.1), libportaudio2 (>= 19+svn20101113), libportmidi0, libpugixml1v5 (>= 1.7), libpulse0 (>= 0.99.1), libqt5core5t64 (>= 5.15.1), libqt5gui5t64 (>= 5.11.0~rc1) | libqt5gui5-gles (>= 5.11.0~rc1), libqt5widgets5t64 (>= 5.0.2), libsdl2-2.0-0 (>= 2.0.14), libsdl2-ttf-2.0-0 (>= 2.0.15), libsqlite3-0 (>= 3.7.10), libstdc++6 (>= 14), libutf8proc3 (>= 2.9.0), libx11-6, libxi6, zlib1g (>= 1:1.2.2), mame-data (= 0.276+dfsg.1-1+deb13u1)"
+    },
+    {
+      "id": "mame-data",
+      "component": "mame",
+      "kind": "deb",
+      "filename": "mame-data_0.276+dfsg.1-1+deb13u1_all.deb",
+      "version": "0.276+dfsg.1-1+deb13u1",
+      "architecture": "all",
+      "url": "https://deb.debian.org/debian/pool/main/m/mame/mame-data_0.276+dfsg.1-1+deb13u1_all.deb",
+      "sha256": "974ef64af5104bf7b0b716d1ba39ada89148a8c045241d483d88253f1114fffd",
+      "size_bytes": 16728092,
+      "install_subdir": "mame/root",
+      "source_page": "https://packages.debian.org/trixie/all/mame-data/download",
+      "package_dependencies": ""
+    },
+    {
+      "id": "libportaudio2",
+      "component": "mame",
+      "kind": "deb",
+      "filename": "libportaudio2_19.6.0-1.2+b3_amd64.deb",
+      "version": "19.6.0-1.2+b3",
+      "architecture": "amd64",
+      "url": "https://deb.debian.org/debian/pool/main/p/portaudio19/libportaudio2_19.6.0-1.2+b3_amd64.deb",
+      "sha256": "e254c833aadd342807898e53f6c587910b68aa0cefea05c3ae8e2d504fa7df6d",
+      "size_bytes": 64768,
+      "install_subdir": "mame/root",
+      "source_page": "https://packages.debian.org/trixie/amd64/libportaudio2/download",
+      "package_dependencies": "libasound2t64 (>= 1.0.16), libc6 (>= 2.34), libjack-jackd2-0 (>= 1.9.10+20150825) | libjack-0.125"
+    },
+    {
+      "id": "libportmidi0",
+      "component": "mame",
+      "kind": "deb",
+      "filename": "libportmidi0_217-6.1+b4_amd64.deb",
+      "version": "1:217-6.1+b4",
+      "architecture": "amd64",
+      "url": "https://deb.debian.org/debian/pool/main/p/portmidi/libportmidi0_217-6.1+b4_amd64.deb",
+      "sha256": "bdf79333be86c6e4b116b4accf29921252b5daf58dc8f0159fc39d0c6e982cff",
+      "size_bytes": 21512,
+      "install_subdir": "mame/root",
+      "source_page": "https://packages.debian.org/trixie/amd64/libportmidi0/download",
+      "package_dependencies": "libasound2t64 (>= 1.0.16), libc6 (>= 2.34)"
+    },
+    {
+      "id": "libsdl2-ttf-2.0-0",
+      "component": "mame",
+      "kind": "deb",
+      "filename": "libsdl2-ttf-2.0-0_2.24.0+dfsg-2_amd64.deb",
+      "version": "2.24.0+dfsg-2",
+      "architecture": "amd64",
+      "url": "https://deb.debian.org/debian/pool/main/libs/libsdl2-ttf/libsdl2-ttf-2.0-0_2.24.0+dfsg-2_amd64.deb",
+      "sha256": "a7aff4e1f3389b1c25edfe9248d918a8ba762dcefb57c3be3a1bbdb6c55f833b",
+      "size_bytes": 36188,
+      "install_subdir": "mame/root",
+      "source_page": "https://packages.debian.org/trixie/amd64/libsdl2-ttf-2.0-0/download",
+      "package_dependencies": "libc6 (>= 2.4), libfreetype6 (>= 2.2.1), libharfbuzz0b (>= 1.6.0), libsdl2-2.0-0 (>= 2.0.12)"
+    },
+    {
+      "id": "libutf8proc3",
+      "component": "mame",
+      "kind": "deb",
+      "filename": "libutf8proc3_2.9.0-1+b2_amd64.deb",
+      "version": "2.9.0-1+b2",
+      "architecture": "amd64",
+      "url": "https://deb.debian.org/debian/pool/main/u/utf8proc/libutf8proc3_2.9.0-1+b2_amd64.deb",
+      "sha256": "d26d6916c35a74bc6a0d51e6efef222c3c096405a8fb65a229fd33ebad3ad500",
+      "size_bytes": 60960,
+      "install_subdir": "mame/root",
+      "source_page": "https://packages.debian.org/trixie/amd64/libutf8proc3/download",
+      "package_dependencies": "libc6 (>= 2.4)"
+    }
+  ],
+  "system_dependencies": [
+    "libc6",
+    "libexpat1",
+    "libflac14",
+    "libfontconfig1",
+    "libgcc-s1",
+    "libgl1",
+    "libjpeg62-turbo",
+    "libpugixml1v5",
+    "libpulse0",
+    "libqt5core5t64",
+    "libqt5gui5t64",
+    "libqt5widgets5t64",
+    "libsdl2-2.0-0",
+    "libsqlite3-0",
+    "libstdc++6",
+    "libx11-6",
+    "libxi6",
+    "zlib1g",
+    "libasound2t64",
+    "libjack-jackd2-0",
+    "libfreetype6",
+    "libharfbuzz0b",
+    "fonts-dejavu-core"
+  ],
+  "system_dependencies_policy": "Install missing platform libraries with Debian13 signed APT repositories. Security updates to system packages are allowed; the six downloaded tool archives below are exact hash-pinned.",
+  "launcher": {
+    "executable": "mame/root/usr/games/mame",
+    "library_path": "mame/root/usr/lib/x86_64-linux-gnu",
+    "data_path": "mame/root/usr/share/games/mame",
+    "default_environment": {
+      "QT_QPA_PLATFORM": "offscreen"
+    },
+    "resource_options": {
+      "-artpath": "artwork",
+      "-ctrlrpath": "ctrlr",
+      "-hashpath": "hash",
+      "-pluginspath": "plugins",
+      "-languagepath": "language",
+      "-bgfx_path": "bgfx"
+    },
+    "notes": "Pass project capture arguments after resource defaults; retain their original isolated cfg/NVRAM/output paths. Do not set the real process HOME to a tool prefix. Qt platform plugins remain the matching system Debian13 plugins."
+  },
+  "provenance": {
+    "official_package_page": "https://packages.debian.org/trixie/mame",
+    "official_binary_download_page": "https://packages.debian.org/trixie/amd64/mame/download",
+    "official_data_download_page": "https://packages.debian.org/trixie/all/mame-data/download",
+    "prior_environment_record": "reference/tools/ENVIRONMENT.json",
+    "hash_method": "All six SHA256 values first checked against existing observed original Debian archives, then independently verified by full HTTPS downloads during installer preparation.",
+    "download_receipt": "reference/tools/mame-source-verification.json"
+  },
+  "system_library_probes": {
+    "libc6": [
+      "libc.so.6"
+    ],
+    "libexpat1": [
+      "libexpat.so.1"
+    ],
+    "libflac14": [
+      "libFLAC.so.14"
+    ],
+    "libfontconfig1": [
+      "libfontconfig.so.1"
+    ],
+    "libgcc-s1": [
+      "libgcc_s.so.1"
+    ],
+    "libgl1": [
+      "libGL.so.1"
+    ],
+    "libjpeg62-turbo": [
+      "libjpeg.so.62"
+    ],
+    "libpugixml1v5": [
+      "libpugixml.so.1"
+    ],
+    "libpulse0": [
+      "libpulse.so.0"
+    ],
+    "libqt5core5t64": [
+      "libQt5Core.so.5"
+    ],
+    "libqt5gui5t64": [
+      "libQt5Gui.so.5"
+    ],
+    "libqt5widgets5t64": [
+      "libQt5Widgets.so.5"
+    ],
+    "libsdl2-2.0-0": [
+      "libSDL2-2.0.so.0"
+    ],
+    "libsqlite3-0": [
+      "libsqlite3.so.0"
+    ],
+    "libstdc++6": [
+      "libstdc++.so.6"
+    ],
+    "libx11-6": [
+      "libX11.so.6"
+    ],
+    "libxi6": [
+      "libXi.so.6"
+    ],
+    "zlib1g": [
+      "libz.so.1"
+    ],
+    "libasound2t64": [
+      "libasound.so.2"
+    ],
+    "libjack-jackd2-0": [
+      "libjack.so.0"
+    ],
+    "libfreetype6": [
+      "libfreetype.so.6"
+    ],
+    "libharfbuzz0b": [
+      "libharfbuzz.so.0"
+    ],
+    "libxext6": [
+      "libXext.so.6"
+    ],
+    "libxrender1": [
+      "libXrender.so.1"
+    ],
+    "libxtst6": [
+      "libXtst.so.6"
+    ]
+  },
+  "system_file_probes": {
+    "fonts-dejavu-core": [
+      "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    ]
+  },
+  "system_presence_policy": "On lean hosts the dpkg database may be absent despite working OS libraries. Check these actual SONAMEs and font paths before deciding system dependencies are missing; version policy still requires Debian13 and the exact MAME executable must subsequently load and pass its version/debugger smoke."
+}

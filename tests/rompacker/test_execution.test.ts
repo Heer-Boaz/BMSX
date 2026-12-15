@@ -140,6 +140,11 @@ return { kind = 'integration', tests = {
   t:press('KeyA', 3)
   assert(game.down_samples == 3)
   assert(mem[0x0800006c] & 0x10 == 0)
+  local interrupt = { reached = false }
+  game.interrupt = interrupt
+  t:at_boundary(interrupt, 10)
+  assert(game.acknowledged and not game.ran_after_irq)
+  game.interrupt = nil
   local receipt = { reached = false }
   game.receipt = receipt
   t:at_boundary(receipt, 10)
@@ -158,6 +163,10 @@ return { kind = 'integration', tests = {
 			cartSource: `module<entry>
 local game<const> = require('game')
 function irq(flags)
+ if game.interrupt then
+  game.interrupt.reached = true
+  game.acknowledged = true
+ end
  if mem[0x0800006c] & 0x10 ~= 0 then game.down_samples = game.down_samples + 1 end
  mem[0x08000064] = 1
  mem[0x08000004] = flags
@@ -165,6 +174,7 @@ end
 mem[0x08000064] = 1
 mem[0x08000008] = 4
 while true do
+ if game.interrupt and game.acknowledged then game.ran_after_irq = true end
  game.updates = game.updates + 1
  if game.receipt ~= nil then
   game.receipt.reached = true

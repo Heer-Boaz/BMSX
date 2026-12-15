@@ -1,0 +1,206 @@
+local pitch<const> = require('rules/pitch')
+local ball_flags<const> = require('rules/ball_flags')
+local geo<const> = require('game/geometry')
+local camera<const> = require('video/camera')
+local claim<const> = require('services/possession').claim_for_restart
+local sound<const> = require('game/sound')
+local cues<const> = require('audio/field_cues')
+local library<const> = require('cartlib/fsm/library')
+local shots<const> = require('content/special_shots')
+
+local align_ball<const> = function(ball, player)
+	ball.x = (player.x << 16) | (ball.x & 65535)
+	ball.y = (player.y << 16) | (ball.y & 65535)
+end
+
+local focus<const> = function(shot)
+	sound.play(cues.shot_focus)
+	shot.zoom_tick = 0
+end
+
+-- Start on the receiver's field turn, which can still be the pass turn.
+local begin<const> = function(match)
+	local shot<const>, camera<const> = match.special, match.tracking
+	local player<const> = shot.actor
+	camera.lock, camera.locked = player, true
+	align_ball(match.ball, player)
+	match.ball.parked = true
+	if shot.variant == 2 then
+		player.facing = player.side == 0 and 128 or 0
+		player.z = 0
+		return '/aura'
+	end
+	focus(shot)
+	if shot.variant == 0 then
+		player.z = 0x50
+		return '/bicycle'
+	end
+	player.z, camera.offset_y = 0, 0x50
+	return '/overhead'
+end
+
+local leap<const> = function(match)
+	local shot<const> = match.special
+	shot.aura, shot.field_pose = nil, true
+	focus(shot)
+	local dx<const>, dy<const> = geo.vector(shot.actor.facing, 64)
+	shot.step_x, shot.step_y = dx // 131072, dy // 131072
+end
+
+-- 10c6e: the ball drops independently until the freeze stops both tasks.
+local contact<const> = function(match)
+	local shot<const>, ball<const> = match.special, match.ball
+	local player<const> = shot.actor
+	if shot.variant == 2 then
+		shot.field_pose = false
+		player.z = player.z + 0x100
+		align_ball(ball, player)
+	end
+	shot.boot, shot.drop = true, 0
+	if shot.variant ~= 0 then ball.x = ball.x + ((player.side == 0 and -0xa0 or 0xa0) << 16) end
+end
+
+local freeze<const> = function(match)
+	match.special.still = true
+	sound.play(cues.shot_freeze)
+end
+
+local announce<const> = function(match)
+	sound.play(match.special.variant == 2 and cues.hyper_call or cues.super_call)
+end
+
+local unlock<const> = function(match)
+	local tracking<const> = match.tracking
+	tracking.offset_y, tracking.lock, tracking.locked = 0, nil, false
+	match.special.hud = true
+end
+
+local release<const> = function(match)
+	local shot<const>, ball<const> = match.special, match.ball
+	local player<const>, hyper<const> = shot.actor, shot.variant == 2
+	shot.still, shot.boot, shot.out_tick = false, false, 0
+	match.flow:transition_to('/open_play')
+	ball.flags = ball.flags | (hyper and ball_flags.power_mask or ball_flags.powered)
+	claim(match, player)
+	local heading<const> = geo.polar((player.side == 0 and -pitch.goal_line or pitch.goal_line) - player.x, 0xe00 - player.y)
+	sound.play(hyper and cues.hyper_release or cues.super_release)
+	ball.parked = false
+	ball:release(match.owner, player, heading, 64, 0)
+	if hyper then
+		unlock(match)
+		shot.step_x = player.side == 0 and -32 or 32
+		return '/hyper_follow'
+	end
+	return shot.variant == 0 and '/bicycle_follow' or '/overhead_follow'
+end
+
+local finish<const> = function(match)
+	local shot<const> = match.special
+	local player<const> = shot.actor
+	-- Each advance follows its displayed pose, including the last one.
+	if shot.variant == 2 then player.x = player.x + shot.step_x end
+	player.z, player.draw_z, shot.graphic = 0, 0, 0
+	unlock(match)
+	return '/idle'
+end
+
+local advance_pose<const> = function(match)
+	match.timelines:advance('shot_pose')
+end
+
+local stage<const> = function(def, next_state, enter)
+	return {
+		entering_state = enter,
+		timelines = { shot_pose = { def = def, on_finished = next_state } },
+		update = advance_pose,
+	}
+end
+
+local register<const> = function()
+	library.register('special_shot', {
+		initial = 'idle',
+		states = {
+			idle = { on = { captain_pass = '/pending' } },
+			pending = { update = begin },
+			bicycle = stage(shots.bicycle.windup, '/bicycle_contact'),
+			overhead = stage(shots.overhead.windup, '/overhead_contact'),
+			aura = stage(shots.aura, '/jump'),
+			jump = stage(shots.jump, '/hyper_contact', leap),
+			bicycle_contact = stage(shots.bicycle.contact, '/freeze', contact),
+			overhead_contact = stage(shots.overhead.contact, '/freeze', contact),
+			hyper_contact = stage(shots.hyper_contact, '/freeze', contact),
+			freeze = stage(shots.freeze, '/caption', freeze),
+			caption = stage(shots.caption, '/clear', announce),
+			clear = stage(shots.clear, release, function(match) match.special.caption = 0 end),
+			bicycle_follow = stage(shots.bicycle.follow, finish),
+			overhead_follow = stage(shots.overhead.follow, finish),
+			hyper_follow = stage(shots.hyper_follow, finish),
+		},
+	})
+end
+
+-- a9be -> d1fe/d266. 'WITHOUT' disables the purchased command, NOT
+-- this last-seconds captain rule. The two latches are independent.
+local on_pass<const> = function(match, passer)
+	local score<const> = match.score
+	if not match:has_tag('live_play') or score.minutes ~= 0 or score.seconds < 5 or score.seconds > 20 then return end
+	local tick<const> = match.field_clock + match.tick
+	local hyper<const> = score.goals[0] ~= 0 and score.goals[0] == score.goals[1] and not match.hyper_used and tick & 15 == 0
+	if not hyper and match.super_used then return end
+	local receiver<const> = match.landing[passer.side][1]
+	if receiver == passer or not receiver.captain or receiver.sent_off or receiver.duel.active_frame_work
+		or receiver.footwork.current_id == 'aerial' or receiver.action ~= 0 or receiver.assignment then return end
+	if (passer.side == 0 and receiver.x <= -0x1200) or (passer.side ~= 0 and receiver.x >= 0x1200)
+		or math.abs(receiver.x) >= 0x1980 or receiver.y <= 0x100 or receiver.y >= 0x1900 or passer ~= match.owner then return end
+	local dx<const>, dy<const> = receiver.x - match.ball.land_x, receiver.y - match.ball.land_y
+	if dx * dx + dy * dy >= 0x510000 then return end
+	local variant<const> = hyper and 2 or (tick & 1)
+	if hyper then match.hyper_used = true else match.super_used = true end
+	match.flow:transition_to('/super_shot_cutaway')
+	match.special = {
+		actor = receiver, variant = variant, graphic = 0, costume = shots.costume(variant, receiver.captain.member),
+		caption = 0, light = 128, director = match.state_machines:get_machine('special_shot'),
+	}
+	match.state_machines:dispatch('captain_pass')
+end
+
+-- 10c2c and 1089e are independent camera tasks. The return zoom
+-- continues after the captain is back under normal field control.
+local advance<const> = function(match)
+	local shot<const>, tracking<const> = match.special, match.tracking
+	if shot.director.current_id ~= 'idle' then shot.director:update() end
+	if shot.out_tick then
+		shot.out_tick = shot.out_tick + 1
+		tracking.height = math.min(120, 32 + 3 * shot.out_tick)
+		shot.light = math.min(128, shot.out_tick * 8)
+		if shot.director.current_id == 'idle' and tracking.height == 120 then match.special = nil end
+	elseif shot.zoom_tick then
+		local tick<const> = shot.zoom_tick
+		if tick >= 15 then tracking.height = math.max(32, 120 - 6 * (tick - 14)) end
+		if shot.variant == 2 then tracking.offset_y = math.min(112, 4 * tick) end
+		shot.light = math.max(0, math.min(128, (30 - tick) * 8))
+		shot.zoom_tick = tick + 1
+		if shot.boot and not shot.still then
+			local boot_height<const> = shot.variant == 2 and 0x120 or (shot.variant == 0 and 0xe0 or 0x60)
+			local initial_height<const> = shot.variant == 2 and 0x1c0 or 0x160
+			local height<const> = math.max(boot_height, initial_height - 32 * shot.drop)
+			match.ball.z = (height << 16) | (match.ball.z & 65535)
+			shot.drop = shot.drop + 1
+		end
+	end
+end
+
+-- 972 freezes the last submitted sprites, not a framebuffer and not the
+-- camera registers. Retain the two projected commands across the caption.
+local publish<const> = function(match)
+	local shot<const> = match.special
+	if shot.still or shot.graphic == 0 then return end
+	local player<const> = shot.actor
+	shot.scale, shot.col, shot.row = camera.project(match, player.x, player.y, player.z)
+	if shot.boot then
+		local ball<const> = match.ball
+		shot.bs, shot.bcol, shot.brow = camera.project(match, ball.x // 65536, ball.y // 65536, ball.z // 65536)
+	end
+end
+
+return { register = register, on_pass = on_pass, advance = advance, publish = publish }

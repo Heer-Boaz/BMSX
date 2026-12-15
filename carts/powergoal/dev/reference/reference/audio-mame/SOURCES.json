@@ -1,0 +1,36 @@
+{
+  "repository": "https://github.com/mamedev/mame",
+  "tag": "mame0276",
+  "retrieved_date": "2026-12-04",
+  "license": "BSD-3-Clause per retained source headers",
+  "files": [
+    {
+      "file": "es5506.cpp",
+      "path": "src/devices/sound/es5506.cpp",
+      "url": "https://github.com/mamedev/mame/blob/mame0276/src/devices/sound/es5506.cpp",
+      "sha256": "6e4f2d7b51b63b0e20aed8af6bd467e064ef547781b9cbd0d93cd658da0f4e4c",
+      "git_blob_sha1": "648906cabcedc37dac20101428ed80fe08be41a1"
+    },
+    {
+      "file": "es5506.h",
+      "path": "src/devices/sound/es5506.h",
+      "url": "https://github.com/mamedev/mame/blob/mame0276/src/devices/sound/es5506.h",
+      "sha256": "f13f90336bed8d35ba768ac3a5386dc4298a06cfe34b06ee93c72186cf2a8731",
+      "git_blob_sha1": "8b23e203844fb46b1ea933606d3ef50a0bc4affa"
+    },
+    {
+      "file": "taito_en.cpp",
+      "path": "src/mame/taito/taito_en.cpp",
+      "url": "https://github.com/mamedev/mame/blob/mame0276/src/mame/taito/taito_en.cpp",
+      "sha256": "3d37c31062b80872581b61e13040054a9cbe479ac7ffceda97a9d8e79c094f90",
+      "git_blob_sha1": "d4636ee44872b773f736d6b5966cd212e50d429b"
+    },
+    {
+      "file": "taito_en.h",
+      "path": "src/mame/taito/taito_en.h",
+      "url": "https://github.com/mamedev/mame/blob/mame0276/src/mame/taito/taito_en.h",
+      "sha256": "42ee11ee15e83ded08309ba68256ba4885084d8b4005b5dd9a50a133a14ebac9",
+      "git_blob_sha1": "7d236fcb110e611e666ffdbe64bb708fac6c1a1d"
+    }
+  ]
+}

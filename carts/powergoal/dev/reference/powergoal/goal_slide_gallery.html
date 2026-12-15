@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Power Goal · ff04 en ffbc</title>
+<style>body{background:#111b23;color:#edf5f9;font:16px/1.6 system-ui;max-width:1120px;margin:32px auto;padding:0 24px}a{color:#9fd7ff}canvas{max-width:100%;image-rendering:pixelated;border:1px solid #527367}button,input,select{font:inherit}input{width:60%}code{font-size:14px}</style></head><body>
+<p><a href="goal-image-index.html">Doelpuntbeelden</a> · <a href="goal-sequence-validation.json">Reeksbewijs</a> · <a href="../../../docs/goal-animation.md">Assembly en beeldcontract</a></p>
+<h1>De oorspronkelijke ff04-slide en het ffbc-herstel</h1>
+<p>Deze acht voorbeelden komen uit complete vergelijkingen met de oorspronkelijke instructies. Iedere reeks toont de 321 achtereenvolgende slidebeelden en de 15 herstelbeelden. De oorspronkelijke aanloop en de daaropvolgende formatie staan in de gekoppelde complete actortraces. Dit is geen natuurlijke MAME-opname.</p>
+<p>De beelden staan op hun oorspronkelijke atlasanker en zijn driemaal vergroot zonder filtering. De oorspronkelijke beeldkeuze, spiegeling en duur blijven bewaard. Wereldbeweging, camera en F3-schaalconversie worden in deze posegalerij niet getekend.</p>
+<p><label>Richtingsproef <select id="example"><option value="0">0 · facing 0x40</option><option value="1">1 · facing 0x20</option><option value="2">2 · facing 0x00</option><option value="3">3 · facing 0xe0</option><option value="4">4 · facing 0xc0</option><option value="5">5 · facing 0xa0</option><option value="6">6 · facing 0x80</option><option value="7">7 · facing 0x60</option></select></label></p>
+<canvas id="stage" width="720" height="420"></canvas>
+<p><button id="play">Afspelen</button> <input id="frame" type="range" min="0" max="335" value="0"></p><p id="meta"></p>
+<script>
+const data=__SLIDE_DATA__,canvas=document.querySelector('#stage'),ctx=canvas.getContext('2d'),slider=document.querySelector('#frame'),selector=document.querySelector('#example'),button=document.querySelector('#play'),meta=document.querySelector('#meta'),images={};
+const stepMs=1000*data.clock_hz.denominator/data.clock_hz.numerator;
+let example=0,frame=0,playing=false,last=0,accumulator=0;
+function source(row){return(row.module==='ai'?'atlases/':'../'+row.module+'-animations/atlases/')+row.image.atlas}
+function draw(){const e=data.examples[example],row=e.frames[frame],g=row.image,r=g.rect;ctx.fillStyle='#173c2c';ctx.fillRect(0,0,720,420);ctx.imageSmoothingEnabled=false;ctx.fillStyle='#e5efe9';ctx.font='16px system-ui';ctx.fillText(frame<321?'ff04 · oorspronkelijke slidebeelden':'ffbc · oorspronkelijk herstel',20,30);ctx.drawImage(images[source(row)],...r,360-g.anchor[0]*3,340-g.anchor[1]*3,r[2]*3,r[3]*3);slider.value=String(frame);meta.textContent='Beeld '+(frame+1)+'/336 · oorspronkelijk actie-interval '+row.original_interval+'/'+e.complete_actor_intervals+' · pose '+row.pose+' · beeld 0x'+row.graphic_id.toString(16)+' / woord 0x'+row.render_word.toString(16)}
+slider.oninput=()=>{frame=Number(slider.value);draw()};selector.onchange=()=>{example=Number(selector.value);frame=0;draw()};button.onclick=()=>{playing=!playing;button.textContent=playing?'Pauzeren':'Afspelen'};
+function animate(time){if(last&&playing){accumulator+=Math.min(time-last,100);while(accumulator>=stepMs){frame=(frame+1)%336;accumulator-=stepMs}}last=time;draw();requestAnimationFrame(animate)}
+async function init(){const sources=[...new Set(data.examples.flatMap(e=>e.frames.map(source)))];await Promise.all(sources.map(src=>new Promise((resolve,reject)=>{const image=new Image();images[src]=image;image.onload=resolve;image.onerror=reject;image.src=src})));draw();requestAnimationFrame(animate)}
+const ready=init();
+</script></body></html>

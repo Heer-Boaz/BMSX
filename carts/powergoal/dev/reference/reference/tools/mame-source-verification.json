@@ -1,0 +1,75 @@
+{
+  "passed": true,
+  "date": "2026-12-05",
+  "method": "Six complete fresh HTTPS downloads from the official Debian CDN; compare byte lengths and SHA256 to the original observed Debian packages. No GitHub CLI or account is required.",
+  "downloads": [
+    {
+      "id": "mame",
+      "url": "https://deb.debian.org/debian/pool/main/m/mame/mame_0.276+dfsg.1-1+deb13u1_amd64.deb",
+      "response_url": "https://deb.debian.org/debian/pool/main/m/mame/mame_0.276+dfsg.1-1+deb13u1_amd64.deb",
+      "http_status": 200,
+      "downloaded_bytes": 77811180,
+      "sha256": "6de36282082c0d64ee0c60202ff7eead84e4aff7c1643ccd15e77a52cdd338d0",
+      "matches_locked_original": true,
+      "downloaded_from_network": true,
+      "elapsed_seconds": 7.041
+    },
+    {
+      "id": "mame-data",
+      "url": "https://deb.debian.org/debian/pool/main/m/mame/mame-data_0.276+dfsg.1-1+deb13u1_all.deb",
+      "response_url": "https://deb.debian.org/debian/pool/main/m/mame/mame-data_0.276+dfsg.1-1+deb13u1_all.deb",
+      "http_status": 200,
+      "downloaded_bytes": 16728092,
+      "sha256": "974ef64af5104bf7b0b716d1ba39ada89148a8c045241d483d88253f1114fffd",
+      "matches_locked_original": true,
+      "downloaded_from_network": true,
+      "elapsed_seconds": 6.27
+    },
+    {
+      "id": "libportaudio2",
+      "url": "https://deb.debian.org/debian/pool/main/p/portaudio19/libportaudio2_19.6.0-1.2+b3_amd64.deb",
+      "response_url": "https://deb.debian.org/debian/pool/main/p/portaudio19/libportaudio2_19.6.0-1.2+b3_amd64.deb",
+      "http_status": 200,
+      "downloaded_bytes": 64768,
+      "sha256": "e254c833aadd342807898e53f6c587910b68aa0cefea05c3ae8e2d504fa7df6d",
+      "matches_locked_original": true,
+      "downloaded_from_network": true,
+      "elapsed_seconds": 5.989
+    },
+    {
+      "id": "libportmidi0",
+      "url": "https://deb.debian.org/debian/pool/main/p/portmidi/libportmidi0_217-6.1+b4_amd64.deb",
+      "response_url": "https://deb.debian.org/debian/pool/main/p/portmidi/libportmidi0_217-6.1+b4_amd64.deb",
+      "http_status": 200,
+      "downloaded_bytes": 21512,
+      "sha256": "bdf79333be86c6e4b116b4accf29921252b5daf58dc8f0159fc39d0c6e982cff",
+      "matches_locked_original": true,
+      "downloaded_from_network": true,
+      "elapsed_seconds": 4.352
+    },
+    {
+      "id": "libsdl2-ttf-2.0-0",
+      "url": "https://deb.debian.org/debian/pool/main/libs/libsdl2-ttf/libsdl2-ttf-2.0-0_2.24.0+dfsg-2_amd64.deb",
+      "response_url": "https://deb.debian.org/debian/pool/main/libs/libsdl2-ttf/libsdl2-ttf-2.0-0_2.24.0+dfsg-2_amd64.deb",
+      "http_status": 200,
+      "downloaded_bytes": 36188,
+      "sha256": "a7aff4e1f3389b1c25edfe9248d918a8ba762dcefb57c3be3a1bbdb6c55f833b",
+      "matches_locked_original": true,
+      "downloaded_from_network": true,
+      "elapsed_seconds": 4.135
+    },
+    {
+      "id": "libutf8proc3",
+      "url": "https://deb.debian.org/debian/pool/main/u/utf8proc/libutf8proc3_2.9.0-1+b2_amd64.deb",
+      "response_url": "https://deb.debian.org/debian/pool/main/u/utf8proc/libutf8proc3_2.9.0-1+b2_amd64.deb",
+      "http_status": 200,
+      "downloaded_bytes": 60960,
+      "sha256": "d26d6916c35a74bc6a0d51e6efef222c3c096405a8fb65a229fd33ebad3ad500",
+      "matches_locked_original": true,
+      "downloaded_from_network": true,
+      "elapsed_seconds": 3.348
+    }
+  ],
+  "cache_bundled": false,
+  "extraction_or_runtime_test_in_this_receipt": false
+}

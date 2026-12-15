@@ -1,0 +1,95 @@
+local actioneffects<const> = require('cartlib/actioneffects')
+local possession<const> = require('services/possession')
+local fsm_library<const> = require('cartlib/fsm/library')
+local timeline<const> = require('cartlib/timeline/timeline')
+local clock_source<const> = require('cartlib/timeline/clock_source')
+local goal_kick<const> = require('actors/goalkeeper/goal_kick')
+local saves<const> = require('actors/goalkeeper/saves')
+local distribution<const> = require('actors/goalkeeper/distribution')
+local power_shots<const> = require('actors/goalkeeper/power_shots')
+
+local conceding<const> = require('actors/goalkeeper/conceding')
+local stoppage<const> = require('actors/goalkeeper/stoppage')
+local state<const> = require('actors/goalkeeper/states')
+local flags<const> = require('rules/ball_flags')
+
+-- Entry consumes the unused part of the current turn after an action.
+-- A newly spawned keeper and a completed goal kick start on the next turn.
+local track<const> = function(self)
+	local match<const> = self.scene.members.match
+	if match:has_tag('goal_break') then
+		if self.side~=match.score.side and not match:has_tag('goal_pending') then return '/conceding/pause' end
+		return '/spectator'
+	end
+	if match:has_tag('boundary_restart') then
+		return (match.tick+match.field_clock)&0x8000~=0 and '/stoppage/guarding' or '/stoppage/ready'
+	end
+	if match:has_tag('hold_defence') or match:has_tag('keeper_service')
+		or (match:has_tag('await_kickoff') and match.tick>=58) then
+		self.movement=state.movement.ready
+		return
+	end
+	local ball<const> = match.ball
+	if self.seen_kick~=ball.kicks then
+		self.seen_kick=ball.kicks
+		self.flight=ball.flags&flags.power_mask==0
+		local intercept<const> = saves.plan(self,match,ball)
+		if intercept then return intercept end
+	elseif ball.flags&flags.held~=0 or ball.z>>16==0 then self.flight=false end
+	local defence<const> = self.defence
+	defence.evaluate(self,defence,defence.operand)
+end
+
+local register<const> = function()
+	-- Contact arrives after the keeper's turn. The effect grants possession
+	-- before announcing receipt; the FSM parks the ball on the next turn.
+	actioneffects.register_effect(state.effects.pickup,{
+		blocked_tags={state.tags.save_committed,'parrying','taking_goal_kick'},
+		handler=possession.take_contact,
+		event='collect',
+	})
+	actioneffects.register_effect(state.effects.power_contact,{
+		blocked_tags={state.tags.save_committed,'power_contact','serving'},
+		event='power_contact',
+	})
+
+	local states<const> = {
+		spectator={},
+		ready={update=function() return '/tracking' end},
+		tracking={entering_state=track,update=track},
+		stoppage=stoppage.definition(),
+		conceding=conceding.definition(),
+		saving={tags={'saving'},on={goal='no_op',conceded='no_op'},states=saves.states()},
+		goal_kick={tags={'taking_goal_kick'},on={goal='no_op',conceded='no_op'},states=goal_kick.states()},
+		service={tags={'serving'},states=distribution.states()},
+		power={tags={'power_contact'},on={goal='no_op'},states=power_shots.states()},
+	}
+	fsm_library.register('goalkeeping',{
+		initial='ready',
+		tag_derivations={
+			finishing_action={'saving','taking_goal_kick'},
+		},
+		on={
+			goal='/spectator',
+			conceded='/conceding/appointed',
+			kickoff='/ready',
+			penalty_missed='/service/after_penalty',
+			goal_kick='/goal_kick/assigned',
+		},
+		listen={
+			collect='/service/receipt',
+			power_contact='/power/pending',
+		},
+		timelines={
+			-- A keeper can only wait for one restart or reaction at a time.
+			-- Shorter waits choose a prefix on their own playhead.
+			pause={autoplay=false,def={
+				phase='physical', clock_source=clock_source.manual, playback_mode='once',
+				frames=timeline.range(360),
+			}},
+		},
+		states=states,
+	})
+end
+
+return {register=register}

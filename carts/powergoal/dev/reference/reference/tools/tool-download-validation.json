@@ -1,0 +1,122 @@
+{
+  "passed": true,
+  "verified_date": "2026-12-05",
+  "scope": "Official metadata, artifact URLs and package archive integrity only. Actual extracted executables and installed environment are checked separately by install_requirements.py.",
+  "artifacts_checked": 7,
+  "manifest": "reference/tools/requirements-tools.json",
+  "manifest_sha256": "bf275673b17a2a6172c326782923e4181df558b9d66343725247ef9389a0962f",
+  "python_lock_sha256": "8365e6ef1b8d5d1b6906d81fcda409055201a937434b7d5aef1e5dcff2a012c5",
+  "checks": [
+    {
+      "id": "node",
+      "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz",
+      "sha256": "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb",
+      "size_bytes": 32064292,
+      "metadata_source": "https://nodejs.org/dist/v24.22.3/SHASUMS256.txt",
+      "checksum_matches_publisher": true,
+      "archive_verified_in_full": true,
+      "download_test": "Complete fresh HTTPS download from the listed official URL, full digest checked",
+      "full_archive_redownloaded": true
+    },
+    {
+      "id": "java",
+      "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
+      "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0",
+      "size_bytes": 141362230,
+      "metadata_source": "https://api.github.com/repos/adoptium/temurin25-binaries/releases/tags/jdk-25.0.5.1%2B2",
+      "checksum_matches_publisher": true,
+      "archive_verified_in_full": true,
+      "download_test": "HTTP range bytes0-31; all32 bytes match fully hashed preexisting reference archive; complete archive used from verified cache",
+      "HTTP_status": 206,
+      "full_archive_redownloaded": false
+    },
+    {
+      "id": "ghidra",
+      "url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip",
+      "sha256": "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67",
+      "size_bytes": 569712708,
+      "metadata_source": "https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/tags/Ghidra_12.2_build",
+      "checksum_matches_publisher": true,
+      "archive_verified_in_full": true,
+      "download_test": "HTTP range bytes0-31; all32 bytes match fully hashed preexisting reference archive; complete archive used from verified cache",
+      "HTTP_status": 206,
+      "full_archive_redownloaded": false
+    },
+    {
+      "id": "python-capstone",
+      "url": "https://files.pythonhosted.org/packages/78/7f/ec0687bbe8f6b128f1d41d90ec7cedfd1aaaa4ecb1ae8d334acc7dad8013/capstone-5.0.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "0358855773100bb91ae6681fabce7299df83156945ba943f6211061a592c54a6",
+      "size_bytes": 1481605,
+      "metadata_source": "https://pypi.org/pypi/capstone/5.0.6/json",
+      "checksum_matches_publisher": true,
+      "archive_verified_in_full": true,
+      "download_test": "Complete fresh HTTPS download from the listed official URL, full digest checked",
+      "full_archive_redownloaded": true
+    },
+    {
+      "id": "python-unicorn",
+      "url": "https://files.pythonhosted.org/packages/e7/df/ded5e3684c2d7600b30cc8a7530277b8cb36644a1a9d34cade7ebb45604c/unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "9d6e6dea140560de4ebd8446661f7ef84a357d428c14a3ef09dacd306ec8c239",
+      "size_bytes": 16436886,
+      "metadata_source": "https://pypi.org/pypi/unicorn/2.1.4/json",
+      "checksum_matches_publisher": true,
+      "archive_verified_in_full": true,
+      "download_test": "Complete fresh HTTPS download from the listed official URL, full digest checked",
+      "full_archive_redownloaded": true
+    },
+    {
+      "id": "canvas",
+      "url": "https://registry.npmjs.org/@napi-rs/canvas/-/canvas-0.1.100.tgz",
+      "sha256": "ec7dc504d4ade7fd36846d16643e50eed5c914335f3a86b6a2a8d632391e5bfa",
+      "size_bytes": 32310,
+      "metadata_source": "https://registry.npmjs.org/@napi-rs/canvas/0.1.100",
+      "checksum_matches_publisher": true,
+      "archive_verified_in_full": true,
+      "download_test": "Complete fresh HTTPS download from the listed official URL, full digest checked",
+      "full_archive_redownloaded": true,
+      "npm_SHA512_integrity_matched": true
+    },
+    {
+      "id": "canvas-linux-x64-gnu",
+      "url": "https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/-/canvas-linux-x64-gnu-0.1.100.tgz",
+      "sha256": "fbb244fcf0e38fed930914fc732a84369eada961e6cd1c034a7ce2f1ca55c7ef",
+      "size_bytes": 13959103,
+      "metadata_source": "https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/0.1.100",
+      "checksum_matches_publisher": true,
+      "archive_verified_in_full": true,
+      "download_test": "Complete fresh HTTPS download from the listed official URL, full digest checked",
+      "full_archive_redownloaded": true,
+      "npm_SHA512_integrity_matched": true
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://nodejs.org/dist/v24.22.3/SHASUMS256.txt",
+      "retrieved_with": "Python urllib HTTPS"
+    },
+    {
+      "url": "https://api.github.com/repos/NationalSecurityAgency/ghidra/releases/tags/Ghidra_12.2_build",
+      "retrieved_with": "Python urllib HTTPS"
+    },
+    {
+      "url": "https://api.github.com/repos/adoptium/temurin25-binaries/releases/tags/jdk-25.0.5.1%2B2",
+      "retrieved_with": "Python urllib HTTPS"
+    },
+    {
+      "url": "https://pypi.org/pypi/capstone/5.0.6/json",
+      "retrieved_with": "Python urllib HTTPS"
+    },
+    {
+      "url": "https://pypi.org/pypi/unicorn/2.1.4/json",
+      "retrieved_with": "Python urllib HTTPS"
+    },
+    {
+      "url": "https://registry.npmjs.org/@napi-rs/canvas/0.1.100",
+      "retrieved_with": "Python urllib HTTPS"
+    },
+    {
+      "url": "https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/0.1.100",
+      "retrieved_with": "Python urllib HTTPS"
+    }
+  ]
+}

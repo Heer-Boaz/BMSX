@@ -1,0 +1,4 @@
+# Optional: required only by the static MC68020 control-flow disassembler.
+capstone==5.0.6
+# Differential validation of recovered input logic against original MC68020 code.
+unicorn==2.1.4

@@ -1,0 +1,111 @@
+{
+  "scope": "M16 necessary tool recovery after workspace reset; no full installation experiment, game proof suite or fresh archive smoke. Existing host Node/canvas/cc/make reused.",
+  "downloads": [
+    {
+      "id": "python-capstone",
+      "source": "https_download",
+      "url": "https://files.pythonhosted.org/packages/78/7f/ec0687bbe8f6b128f1d41d90ec7cedfd1aaaa4ecb1ae8d334acc7dad8013/capstone-5.0.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "0358855773100bb91ae6681fabce7299df83156945ba943f6211061a592c54a6",
+      "bytes": 1481605,
+      "resumed_bytes": 0
+    },
+    {
+      "id": "python-unicorn",
+      "source": "https_download",
+      "url": "https://files.pythonhosted.org/packages/e7/df/ded5e3684c2d7600b30cc8a7530277b8cb36644a1a9d34cade7ebb45604c/unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "9d6e6dea140560de4ebd8446661f7ef84a357d428c14a3ef09dacd306ec8c239",
+      "bytes": 16436886,
+      "resumed_bytes": 0
+    },
+    {
+      "id": "mame",
+      "source": "https_download",
+      "url": "https://deb.debian.org/debian/pool/main/m/mame/mame_0.276+dfsg.1-1+deb13u1_amd64.deb",
+      "sha256": "6de36282082c0d64ee0c60202ff7eead84e4aff7c1643ccd15e77a52cdd338d0",
+      "bytes": 77811180,
+      "resumed_bytes": 0
+    },
+    {
+      "id": "mame-data",
+      "source": "https_download",
+      "url": "https://deb.debian.org/debian/pool/main/m/mame/mame-data_0.276+dfsg.1-1+deb13u1_all.deb",
+      "sha256": "974ef64af5104bf7b0b716d1ba39ada89148a8c045241d483d88253f1114fffd",
+      "bytes": 16728092,
+      "resumed_bytes": 0
+    },
+    {
+      "id": "libportaudio2",
+      "source": "https_download",
+      "url": "https://deb.debian.org/debian/pool/main/p/portaudio19/libportaudio2_19.6.0-1.2+b3_amd64.deb",
+      "sha256": "e254c833aadd342807898e53f6c587910b68aa0cefea05c3ae8e2d504fa7df6d",
+      "bytes": 64768,
+      "resumed_bytes": 0
+    },
+    {
+      "id": "libportmidi0",
+      "source": "https_download",
+      "url": "https://deb.debian.org/debian/pool/main/p/portmidi/libportmidi0_217-6.1+b4_amd64.deb",
+      "sha256": "bdf79333be86c6e4b116b4accf29921252b5daf58dc8f0159fc39d0c6e982cff",
+      "bytes": 21512,
+      "resumed_bytes": 0
+    },
+    {
+      "id": "libsdl2-ttf-2.0-0",
+      "source": "https_download",
+      "url": "https://deb.debian.org/debian/pool/main/libs/libsdl2-ttf/libsdl2-ttf-2.0-0_2.24.0+dfsg-2_amd64.deb",
+      "sha256": "a7aff4e1f3389b1c25edfe9248d918a8ba762dcefb57c3be3a1bbdb6c55f833b",
+      "bytes": 36188,
+      "resumed_bytes": 0
+    },
+    {
+      "id": "libutf8proc3",
+      "source": "https_download",
+      "url": "https://deb.debian.org/debian/pool/main/u/utf8proc/libutf8proc3_2.9.0-1+b2_amd64.deb",
+      "sha256": "d26d6916c35a74bc6a0d51e6efef222c3c096405a8fb65a229fd33ebad3ad500",
+      "bytes": 60960,
+      "resumed_bytes": 0
+    }
+  ],
+  "installations": [
+    {
+      "id": "mame",
+      "action": "installed",
+      "directory": "/workspace/scratch/47f30434308f/powergoal-tools/mame/root"
+    },
+    {
+      "id": "mame-data",
+      "action": "installed",
+      "directory": "/workspace/scratch/47f30434308f/powergoal-tools/mame/root"
+    },
+    {
+      "id": "libportaudio2",
+      "action": "installed",
+      "directory": "/workspace/scratch/47f30434308f/powergoal-tools/mame/root"
+    },
+    {
+      "id": "libportmidi0",
+      "action": "installed",
+      "directory": "/workspace/scratch/47f30434308f/powergoal-tools/mame/root"
+    },
+    {
+      "id": "libsdl2-ttf-2.0-0",
+      "action": "installed",
+      "directory": "/workspace/scratch/47f30434308f/powergoal-tools/mame/root"
+    },
+    {
+      "id": "libutf8proc3",
+      "action": "installed",
+      "directory": "/workspace/scratch/47f30434308f/powergoal-tools/mame/root"
+    }
+  ],
+  "python": {
+    "python": "/workspace/scratch/47f30434308f/powergoal-tools/python/bin/python",
+    "pip_output": "Looking in links: /workspace/scratch/47f30434308f/powergoal-tools/downloads\nProcessing ./powergoal-tools/downloads/capstone-5.0.6-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /workspace/scratch/47f30434308f/powergoal-pilot/requirements-analysis.lock.txt (line 3))\nProcessing ./powergoal-tools/downloads/unicorn-2.1.4-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /workspace/scratch/47f30434308f/powergoal-pilot/requirements-analysis.lock.txt (line 4))\nInstalling collected packages: unicorn, capstone\n\nSuccessfully installed capstone-5.0.6 unicorn-2.1.4"
+  },
+  "MAME_version_probe": {
+    "returncode": 0,
+    "stdout": "MAME v0.276 (unknown)\nCopyright MAMEdev and contributors\n\nThis software reproduces, more or less faithfully, the behaviour of a wide range\nof machines. But hardware is useless without software, so images of the ROMs and\nother media which run on that hardware are also required.\n\nUsage:  mame [machine] [media] [software] [options]\n\n        mame -showusage    for a list of options\n        mame -showc",
+    "stderr": ""
+  },
+  "required_runtime_probe": "\tlinux-vdso.so.1 (0x00007f6815bf6000)\n\tlibpugixml.so.1 => /lib/x86_64-linux-gnu/libpugixml.so.1 (0x00007f6815b8b000)\n\tlibSDL2-2.0.so.0 => /lib/x86_64-linux-gnu/libSDL2-2.0.so.0 (0x00007f67fb413000)\n\tlibexpat.so.1 => /lib/x86_64-linux-gnu/libexpat.so.1 (0x00007f6815b5d000)\n\tlibjpeg.so.62 => /lib/x86_64-linux-gnu/libjpeg.so.62 (0x00007f6815ac6000)\n\tlibz.so.1 => /lib/x86_64-linux-gnu/libz.so.1 (0x00007f6815aa4000)\n\tlibFLAC.so.14 => /lib/x86_64-linux-gnu/libFLAC.so.14 (0x00007f67fb3a9000)\n\tlibutf8proc.so.3 => /workspace/scratch/47f30434308f/powergoal-tools/mame/root/usr/lib/x86_64-linux-gnu/libutf8proc.so.3 (0x00007f67fb352000)\n\tlibsqlite3.so.0 => /lib/x86_64-linux-gnu/libsqlite3.so.0 (0x00007f67fb1d2000)\n\tlibportaudio.so.2 => /workspace/scratch/47f30434308f/powergoal-tools/mame/root/usr/lib/x86_64-linux-gnu/libportaudio.so.2 (0x00007f6815a74000)\n\tlibportmidi.so.0 => /workspace/scratch/47f30434308f/powergoal-tools/mame/root/usr/lib/x86_64-linux-gnu/libportmidi.so.0 (0x00007f6815a67000)\n\tlibGL.so.1 => /lib/x86_64-linux-gnu/libGL.so.1 (0x00007f67fb14b000)\n\tlibQt5Core.so.5 => /lib/x86_64-linux-gnu/libQt5Core.so.5 (0x00007f67fabb7000)\n\tlibQt5Gui.so.5 => /lib/x86_64-linux-gnu/libQt5Gui.so.5 (0x00007f67fa4a1000)\n\tlibQt5Widgets.so.5 => /lib/x86_64-linux-gnu/libQt5Widgets.so.5 (0x00007f67f9ddd000)\n\tlibpulse.so.0 => /lib/x86_64-linux-gnu/libpulse.so.0 (0x00007f67f9d88000)\n\tlibX11.so.6 => /lib/x86_64-linux-gnu/libX11.so.6 (0x00007f67f9c40000)\n\tlibXi.so.6 => /lib/x86_64-linux-gnu/libXi.so.6 (0x00007f67f9c2c000)\n\tlibSDL2_ttf-2.0.so.0 => /workspace/scratch/47f30434308f/powergoal-tools/mame/root/usr/lib/x86_64-linux-gnu/libSDL2_ttf-2.0.so.0 (0x00007f67f9c17000)\n\tlibfontconfig.so.1 => /lib/x86_64-linux-gnu/libfontconfig.so.1 (0x00007f67f9bc9000)\n\tlibstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007f67f9963000)\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007f67f9873000)\n\tlibgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007f67f9846000)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f67f9652000)\n\tlibasound.so.2 => /lib/x86_64-linux-gnu/libasound.so.2 (0x00007f67f9531000)\n\tlibsamplerate.so.0 => /lib/x86_64-linux-gnu/libsamplerate.so.0 (0x00007f67f93c3000)\n\tlibXext.so.6 => /lib/x86_64-linux-gnu/libXext.so.6 (0x00007f67f93ae000)\n\tlibXcursor.so.1 => /lib/x86_64-linux-gnu/libXcursor.so.1 (0x00007f6815a54000)\n\tlibXfixes.so.3 => /lib/x86_64-linux-gnu/libXfixes.so.3 (0x00007f67f93a6000)\n\tlibXrandr.so.2 => /lib/x86_64-linux-gnu/libXrandr.so.2 (0x00007f67f9399000)\n\tlibXss.so.1 => /lib/x86_64-linux-gnu/libXss.so.1 (0x00007f67f9394000)\n\tlibdrm.so.2 => /lib/x86_64-linux-gnu/libdrm.so.2 (0x00007f67f937d000)\n\tlibgbm.so.1 => /lib/x86_64-linux-gnu/libgbm.so.1 (0x00007f67f9377000)\n\tlibwayland-egl.so.1 => /lib/x86_64-linux-gnu/libwayland-egl.so.1 (0x00007f67f9372000)\n\tlibwayland-client.so.0 => /lib/x86_64-linux-gnu/libwayland-client.so.0 (0x00007f67f935f000)\n\tlibwayland-cursor.so.0 => /lib/x86_64-linux-gnu/libwayland-cursor.so.0 (0x00007f67f9355000)\n\tlibxkbcommon.so.0 => /lib/x86_64-linux-gnu/libxkbcommon.so.0 (0x00007f67f930a000)\n\tlibdecor-0.so.0 => /lib/x86_64-linux-gnu/libdecor-0.so.0 (0x00007f67f92ff000)\n\t/lib64/ld-linux-x86-64.so.2 (0x00007f6815bf8000)\n\tlibogg.so.0 => /lib/x86_64-linux-gnu/libogg.so.0 (0x00007f67f92f3000)\n\tlibjack.so.0 => /lib/x86_64-linux-gnu/libjack.so.0 (0x00007f67f92a0000)\n\tlibGLdispatch.so.0 => /lib/x86_64-linux-gnu/libGLdispatch.so.0 (0x00007f67f91e7000)\n\tlibGLX.so.0 => /lib/x86_64-linux-gnu/libGLX.so.0 (0x00007f67f91b3000)\n\tlibdouble-conversion.so.3 => /lib/x86_64-linux-gnu/libdouble-conversion.so.3 (0x00007f67f919d000)\n\tlibicui18n.so.76 => /lib/x86_64-linux-gnu/libicui18n.so.76 (0x00007f67f8dff000)\n\tlibicuuc.so.76 => /lib/x86_64-linux-gnu/libicuuc.so.76 (0x00007f67f8bdc000)\n\tlibpcre2-16.so.0 => /lib/x86_64-linux-gnu/libpcre2-16.so.0 (0x00007f67f8b3c000)\n\tlibzstd.so.1 => /lib/x86_64-linux-gnu/libzstd.so.1 (0x00007f67f8a72000)\n\tlibglib-2.0.so.0 => /lib/x86_64-linux-gnu/libglib-2.0.so.0 (0x00007f67f8919000)\n\tlibpng16.so.16 => /lib/x86_64-linux-gnu/libpng16.so.16 (0x00007f67f88de000)\n\tlibharfbuzz.so.0 => /lib/x86_64-linux-gnu/libharfbuzz.so.0 (0x00007f67f879d000)\n\tlibmd4c.so.0 => /lib/x86_64-linux-gnu/libmd4c.so.0 (0x00007f67f878b000)\n\tlibpulsecommon-17.0.so => /usr/lib/x86_64-linux-gnu/pulseaudio/libpulsecommon-17.0.so (0x00007f67f8703000)\n\tlibdbus-1.so.3 => /lib/x86_64-linux-gnu/libdbus-1.so.3 (0x00007f67f86ac000)\n\tlibxcb.so.1 => /lib/x86_64-linux-gnu/libxcb.so.1 (0x00007f67f867f000)\n\tlibfreetype.so.6 => /lib/x86_64-linux-gnu/libfreetype.so.6 (0x00007f67f85af000)\n\tlibXrender.so.1 => /lib/x86_64-linux-gnu/libXrender.so.1 (0x00007f67f85a2000)\n\tlibffi.so.8 => /lib/x86_64-linux-gnu/libffi.so.8 (0x00007f67f8595000)\n\tlibdb-5.3.so => /lib/x86_64-linux-gnu/libdb-5.3.so (0x00007f67f83cb000)\n\tlibicudata.so.76 => /lib/x86_64-linux-gnu/libicudata.so.76 (0x00007f67f6566000)\n\tlibatomic.so.1 => /lib/x86_64-linux-gnu/libatomic.so.1 (0x00007f67f655c000)\n\tlibpcre2-8.so.0 => /lib/x86_64-linux-gnu/libpcre2-8.so.0 (0x00007f67f64ad000)\n\tlibgraphite2.so.3 => /lib/x86_64-linux-gnu/libgraphite2.so.3 (0x00007f67f6483000)\n\tlibsndfile.so.1 => /lib/x86_64-linux-gnu/libsndfile.so.1 (0x00007f67f63f2000)\n\tlibX11-xcb.so.1 => /lib/x86_64-linux-gnu/libX11-xcb.so.1 (0x00007f67f63ed000)\n\tlibsystemd.so.0 => /lib/x86_64-linux-gnu/libsystemd.so.0 (0x00007f67f62d7000)\n\tlibasyncns.so.0 => /lib/x86_64-linux-gnu/libasyncns.so.0 (0x00007f67f62d0000)\n\tlibXau.so.6 => /lib/x86_64-linux-gnu/libXau.so.6 (0x00007f67f62cb000)\n\tlibXdmcp.so.6 => /lib/x86_64-linux-gnu/libXdmcp.so.6 (0x00007f67f62c1000)\n\tlibbz2.so.1.0 => /lib/x86_64-linux-gnu/libbz2.so.1.0 (0x00007f67f62ae000)\n\tlibbrotlidec.so.1 => /lib/x86_64-linux-gnu/libbrotlidec.so.1 (0x00007f67f62a0000)\n\tlibvorbis.so.0 => /lib/x86_64-linux-gnu/libvorbis.so.0 (0x00007f67f6272000)\n\tlibvorbisenc.so.2 => /lib/x86_64-linux-gnu/libvorbisenc.so.2 (0x00007f67f61c7000)\n\tlibopus.so.0 => /lib/x86_64-linux-gnu/libopus.so.0 (0x00007f67f5e61000)\n\tlibmpg123.so.0 => /lib/x86_64-linux-gnu/libmpg123.so.0 (0x00007f67f5e04000)\n\tlibmp3lame.so.0 => /lib/x86_64-linux-gnu/libmp3lame.so.0 (0x00007f67f5d8b000)\n\tlibcap.so.2 => /lib/x86_64-linux-gnu/libcap.so.2 (0x00007f67f5d7f000)\n\tlibbrotlicommon.so.1 => /lib/x86_64-linux-gnu/libbrotlicommon.so.1 (0x00007f67f5d5c000)\n"
+}

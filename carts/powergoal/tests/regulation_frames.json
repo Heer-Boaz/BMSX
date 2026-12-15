@@ -1,0 +1,53 @@
+[
+  {
+    "frame": 140,
+    "capture": true,
+    "description": "Normal player, uninterrupted regulation"
+  },
+  {
+    "frame": 8200,
+    "capture": true,
+    "description": "Result of the complete match, no clock edits"
+  },
+  {
+    "frame": 8202,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "AltRight",
+      "down": true,
+      "value": 1,
+      "timestamp": 164040,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "shift": false,
+        "alt": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 8205,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "AltRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 164100,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "shift": false,
+        "alt": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 8210,
+    "capture": true,
+    "description": "Start rematches from zero"
+  }
+]
