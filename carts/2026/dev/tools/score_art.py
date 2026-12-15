@@ -31,7 +31,7 @@ def export_hud(art):
         w,h,pixels = char_panel(rom,top+[frame[2:8],frame[8:]])
         art.save('hud','hud',f'hud_seat_{port+1}',(w,h),pixels,art.banks[0x140+9*port])
     for name,ptr,count in (('select',0x1e8ba,1), ('insert',0x1e8c8,2),
-                           ('start',0x1e8e3,2), ('credit',0x1e8f1,1)):
+                           ('start',0x1e8e3,2), ('credit',0x1e8f1,1), ('wait',0x1e8f8,1)):
         rows = [rom[p:p+6] for p in range(ptr,ptr+7*count,7)]
         w,h,pixels = char_panel(rom,rows,0x8200)
         art.save('hud','hud','hud_'+name,(w,h),pixels,art.banks[0x10b])

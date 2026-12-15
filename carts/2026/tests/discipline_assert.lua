@@ -29,12 +29,17 @@ local box<const> = function(side,score_goal,expired,red)
 	for i=1,2400 do
 		local keys=0
 		if m.shootout then
-			local p<const> = m.shootout;entered=true
-			assert(p.side==side and p.kicks==0 and m.credits==0)
+			local p<const> = m.shootout
+			if not entered and not score_goal then
+				m.credits=1
+				keys=0x8000
+			end
+			entered=true
+			assert(p.side==side and p.kicks==0 and m.credits==(score_goal and 0 or 1))
 			if side==0 then
 				if score_goal then
 					keys=p.power>=106 and 20 or 4
-				else keys=16 end
+				else keys=keys|16 end
 			else keys=red and 0 or 4 end
 			if p.resolved~=0 then verdict=p.resolved end
 		end
@@ -59,6 +64,11 @@ local box<const> = function(side,score_goal,expired,red)
 	if red then assert(m.teams[0].outfield_count==9) end
 	if score_goal then assert(verdict==3 and m.ball.x==0 and m.ball.y==0xe80<<16 and not m.ball.parked,'no goal and centre restart')
 	else assert(verdict==2 and m.owner.has_ball and m.owner.is_goalkeeper and m.owner.side~=side,'no keeper restart after miss') end
+	if not score_goal then
+		assert(m.stations[1].director.current_id=='idle')
+		match.advance(m,0x8000)
+		assert(m.credits==0 and m.stations[1].director.current_id=='member')
+	end
 	if expired then
 		match.advance(m,0)
 		assert(m.result.director.current_id=='time_up')

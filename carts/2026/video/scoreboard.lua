@@ -9,14 +9,19 @@ local digits<const> = announcements.digits
 local hud<const> = require('content/hud')
 local credits_font<const> = require('content/selection').credits
 
-local credit_panel<const> = function(batch,x,credits,tick)
+local credit_panel<const> = function(batch,x,match,tick)
 	images.panel(batch,rom.image_hud_vacant_addr,x,16,48,32,0)
 	-- 1e38e: the World cabinet alternates CREDIT and INSERT COIN
 	-- on its free-running 128-tick clock. A coin offers PUSH START.
-	if (tick&127)<(credits==0 and 30 or 48) then
+	-- 1e4d4: while the penalty pair owns the field, even an empty
+	-- credit counter stays up for 48 ticks, followed by WAIT.
+	local credits<const> = match.credits
+	local waiting<const> = match.shootout and not match.shootout.finished
+	if (tick&127)<((waiting or credits~=0) and 48 or 30) then
 		images.panel(batch,rom.image_hud_credit_addr,x,24,48,8,0)
 		images.panel(batch,credits_font[0],x+16,32,8,8,0)
 		images.panel(batch,credits_font[credits],x+24,32,8,8,0)
+	elseif waiting then images.panel(batch,rom.image_hud_wait_addr,x,24,48,8,0)
 	else images.panel(batch,credits~=0 and rom.image_hud_start_addr or rom.image_hud_insert_addr,x,24,48,16,0) end
 end
 
@@ -58,7 +63,7 @@ local draw<const> = function(batch,match,tint)
 			images.panel(batch,away,x,32,48,16,0)
 			images.panel(batch,hud.cursor[(tick//3)&1],x,16+station.choice*16,48,16,0)
 		elseif not pad.actor or f and (f.director.current_id=='offer' and f.watch_on or f.director.current_id=='refused')
-			and f.paid&(1<<port)==0 then credit_panel(batch,x,match.credits,tick)
+			and f.paid&(1<<port)==0 then credit_panel(batch,x,match,tick)
 		else
 			images.captain(batch,port,pad.portrait,x,16,port)
 			images.panel(batch,hud.seats[port],x,16,48,32,0)

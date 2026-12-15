@@ -99,8 +99,9 @@ function station:advance(pressed)
 		self.pressed = pressed
 		self.remaining = self.remaining - 1
 		self.director:update()
-	elseif pressed & start ~= 0 and self.scene.members.match.credits > 0 then
-		self.state_machines:dispatch('join')
+	elseif pressed & start ~= 0 then
+		local match<const> = self.scene.members.match
+		if not match.shootout and match.credits > 0 then self.state_machines:dispatch('join') end
 	end
 end
 
