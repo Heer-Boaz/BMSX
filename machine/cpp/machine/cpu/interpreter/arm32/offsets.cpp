@@ -204,7 +204,6 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(vararg_count, VARARG_COUNT);
 	EQU(frame_type, FRAME_TYPE_MASK);
 	EQU(vararg, BLUA32_FUNCTION_VARARG);
-	EQU(call_key, CALL_KEY);
 	EQU(op_jmp, static_cast<int>(Bc::JMP));
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
@@ -215,6 +214,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	asm volatile("|.define gc_barrieruv, %c0" :: "X" (&GcHeap::writeBlackClosedValue));
 	asm volatile("|.define gc_root, %c0" :: "X" (&GcHeap::writeRoot));
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));
+	asm volatile("|.define meta_call, %c0" :: "X" (&ScalarWindow::metaCall));
 	asm volatile("|.define call_builtin, %c0" :: "X" (&CPU::executeBuiltin));
 	asm volatile("|.define func_newL_gc, %c0" :: "X" (&CPU::newLuaFunction));
 	asm volatile("|.define meta_arith, %c0" :: "X" (&CPU::executeArithmetic));

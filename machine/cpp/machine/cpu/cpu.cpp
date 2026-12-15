@@ -328,8 +328,7 @@ void CPU::rebindRelocatedThread(u32 address) {
 		thread.bindStack();
 #ifdef BMSX_ARM32_DISPATCH
 		if (m_armWindow && thread.address == m_armWindow->threadAddress && thread.currentFrame) {
-			m_armWindow->regs = thread.currentFrame->registers;
-			thread.recordWindowWrites(m_memory.ramWriteWatches());
+			m_armWindow->rebindStack(thread);
 		}
 #endif
 	});

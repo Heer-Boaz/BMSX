@@ -161,6 +161,14 @@ void CPU::ScalarWindow::bindThread(Thread& active) {
 	stackEnd = active.stack.slots() + active.stackCapacity;
 }
 
+// A stack resize moves BASE and maxstack together, and invalidates
+// the previous rewind admission even if the executing frame is unchanged.
+void CPU::ScalarWindow::rebindStack(Thread& active) {
+	regs = active.currentFrame->registers;
+	stackEnd = active.stack.slots() + active.stackCapacity;
+	active.recordWindowWrites(cpu->m_memory.ramWriteWatches());
+}
+
 // A detached method or resumed guest has an installed frame. Reload
 // BASE, KBASE and PC without starting another interpreter invocation.
 void CPU::ScalarWindow::resumeFrame(Thread& active) {
@@ -237,6 +245,25 @@ const Value* CPU::ScalarWindow::switchThread(ScalarWindow& window, u32 address, 
 	return source;
 }
 
+// lj_meta_call. CALL and ITERN have already put the arguments in
+// place. Re-enter check_call with the effective B, leaving guest code alone.
+u32 CPU::ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
+	CPU& cpu = *window.cpu;
+	window.remaining -= BC_CYCLES[instructionOp(word)];
+	cpu.fixArmStack();
+	Thread& thread = *window.thread;
+	CallFrame& frame = *thread.currentFrame;
+	const u32 count = cpu.prepareTableCall(frame, instructionA(word), instructionB(word));
+	// A full MULTRES list plus receivers need not fit the byte operand.
+	// Finish this call on the published frame without repeating resolution.
+	if (count > MAX_INSTRUCTION_B || cpu.m_heap.finalMarkPending()) {
+		if (cpu.executeCall(frame, word, count - 1)) window.resumeFrame(thread);
+		return 0;
+	}
+	window.rebindStack(thread);
+	return count;
+}
+
 // lj_state_growstack. BASE still names the issuing frame. The fault
 // site needs the debit here; ARM charges its live budget on completion.
 // Return the admitted extent, or zero to finish at an atomic boundary.
@@ -256,9 +283,7 @@ u32 CPU::ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, con
 		if (end > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
 		thread.reserveFrame(end, frame.registers.get(instructionA(word)));
 	}
-	window.regs = frame.registers;
-	window.stackEnd = thread.stack.slots() + thread.stackCapacity;
-	thread.recordWindowWrites(window.cpu->m_memory.ramWriteWatches());
+	window.rebindStack(thread);
 	return window.cpu->m_heap.finalMarkPending() ? 0 : extent;
 }
 #endif

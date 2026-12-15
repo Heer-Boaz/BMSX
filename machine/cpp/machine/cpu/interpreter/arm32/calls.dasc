@@ -129,6 +129,22 @@
 |  ldr CARG4, [sp]
 |  b ->link_frame
 |
+|// vm_arm.dasc vmeta_call. Keep the caller's BASE until lj_meta_call
+|// has inserted the receiver(s). BLua32 may relocate the argument window.
+|->vmeta_call:
+|  mov CARG1, LREG
+|  mov CARG2, INS
+|  save_vm
+|  bl extern meta_call
+|  cmp CRET1, #0
+|  beq ->vm_resume
+|  ldr INS, [PC, #-4]
+|  ldr BASE, [LREG, #run_base]
+|  bfi INS, CRET1, #24, #31
+|  add RC, BASE, RA, lsl #3
+|  ldrd CARG12, [RC]
+|  b ->check_call
+|
 |// vm_arm.dasc vm_growstack_l / ins_callt. No frame has been
 |// written yet. Preserve the effective CALL (including __call's
 |// receiver), not a pointer into the movable argument window.
