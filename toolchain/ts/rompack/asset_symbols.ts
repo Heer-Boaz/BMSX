@@ -14,6 +14,7 @@ export type RomAssetSymbol = {
 	byteLength: number;
 	geometryBytes?: number;
 	audio?: PackedAudioMeta;
+	score?: RomAsset['scoremeta'];
 	document?: RomDocument;
 	image?: ImgMeta;
 	imageName?: string;
@@ -81,6 +82,7 @@ export function collectRomAssetSymbols(
 			name,
 			geometryBytes: asset.geometryBytes,
 			audio: asset.audiometa,
+			score: asset.scoremeta,
 			document: asset.document,
 			image: asset.imgmeta,
 			imageName: asset.imgmeta ? base : undefined,

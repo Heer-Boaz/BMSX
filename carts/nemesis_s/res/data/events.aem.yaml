@@ -1,3 +1,7 @@
+channels:
+    music: { max_playbacks: 1 }
+    sfx: { max_playbacks: 4 }
+
 events:
     story:
         channel: music
@@ -49,14 +53,14 @@ events:
         rules:
             - go:
                   sequence:
-                      - pause_music: {}
+                      - pause: { channel: music }
                       - audio: { $asset: audio:nemesis2_pause }
 
     pause_exited:
         channel: music
         rules:
             - go:
-                  resume_music: {}
+                  resume: { channel: music }
 
     stage.music.intro:
         channel: music

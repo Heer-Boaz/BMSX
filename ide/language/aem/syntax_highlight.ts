@@ -1,6 +1,5 @@
 import { createYamlTextLineHighlighter } from '../yaml/syntax/highlight';
 import {
-	AEM_CHANNELS,
 	AEM_FILTER_TYPES,
 	AEM_POLICIES,
 	AEM_SELECTION_MODES,
@@ -8,7 +7,6 @@ import {
 } from './contract';
 
 const AEM_VALUE_KEYWORDS = new Set([
-	...AEM_CHANNELS,
 	...AEM_FILTER_TYPES,
 	...AEM_POLICIES,
 	...AEM_SELECTION_MODES,

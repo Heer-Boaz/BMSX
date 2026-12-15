@@ -22,7 +22,8 @@ private:
 	ApuChanges changes;
 	static constexpr u32 blockSize = 128;
 	std::array<VoiceLevels, 32> levels;
-	template<class T> void renderBlock(AudioControllerState& s, u32 count);
+	void renderBlock(AudioControllerState& s, u32 count);
+	template<class T> void mixBlock(AudioControllerState& s, u32 count);
 };
 
 } // namespace bmsx

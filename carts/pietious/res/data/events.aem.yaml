@@ -1,3 +1,7 @@
+channels:
+    music: { max_playbacks: 1 }
+    sfx: { max_playbacks: 1 }
+
 events:
     # --- Music routing (no room-id checks) ---
     # The XNA fast route lowered gain after every admitted 75 ms interval.
@@ -360,14 +364,14 @@ events:
         rules:
             - go:
                   sequence:
-                      - pause_music: {}
+                      - pause: { channel: music }
                       - audio: { $asset: audio:f2 }
 
     pause_exited:
         channel: music
         rules:
             - go:
-                  resume_music: {}
+                  resume: { channel: music }
 
     select:
         channel: sfx

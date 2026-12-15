@@ -1,3 +1,8 @@
+channels:
+    music: { max_playbacks: 1 }
+    sfx: { max_playbacks: 1 }
+    ui: { max_playbacks: 1 }
+
 events:
     story.node.enter:
         channel: music

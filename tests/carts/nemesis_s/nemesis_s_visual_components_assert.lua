@@ -18,10 +18,9 @@ local world<const> = require('cartlib/world/world')
 
 require('constants')
 
-local apu<const> = require('cartlib/apu')
-local sources<const>: *word = apu.route_sources
+local aem<const> = require('cartlib/aem')
 
-local ray_audio_source<const> = assets.audio_nemesis2_foe_laser_addr
+local ray_audio_source<const> = assets.audio_nemesis2_foe_laser
 
 return {
 	kind = 'integration',
@@ -58,7 +57,7 @@ return {
 				assert(not test.animation.enabled,
 				'leaving the flash state did not retire its visual and tick work')
 				test.snowman:fire_ray()
-				assert(sources[0] == ray_audio_source,
+				assert(aem.current('sfx', ray_audio_source) ~= nil,
 				'Sneeuwpop firing did not emit its XNA ray cue')
 				local ray<const> = test.snowman.ray
 				local strip<const> = ray:get_component(tile_strip_component)

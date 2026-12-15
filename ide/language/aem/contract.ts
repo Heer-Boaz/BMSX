@@ -1,10 +1,11 @@
-export const AEM_CHANNELS = ['sfx', 'music', 'ui'] as const;
 export const AEM_POLICIES = ['replace', 'queue'] as const;
 export const AEM_SYNC_MODES = ['immediate', 'loop'] as const;
 export const AEM_FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'notch', 'allpass', 'peaking', 'lowshelf', 'highshelf'] as const;
 export const AEM_SELECTION_MODES = ['uniform', 'weighted'] as const;
 
-export const AEM_DOCUMENT_KEYS: ReadonlySet<string> = new Set(['events']);
+export const AEM_DOCUMENT_KEYS: ReadonlySet<string> = new Set(['channels', 'events']);
+export const AEM_CHANNEL_KEYS: ReadonlySet<string> = new Set(['max_playbacks', 'gain']);
+export const AEM_TRANSPORT_KEYS: ReadonlySet<string> = new Set(['channel']);
 export const AEM_EVENT_KEYS: ReadonlySet<string> = new Set(['channel', 'policy', 'on_finished', 'rules']);
 export const AEM_RULE_KEYS: ReadonlySet<string> = new Set(['when', 'go']);
 export const AEM_MATCHER_KEYS: ReadonlySet<string> = new Set(['equals', 'any_of', 'in', 'has_tag', 'and', 'or', 'not']);
@@ -14,8 +15,9 @@ export const AEM_ACTION_KEYS: ReadonlySet<string> = new Set([
 	'priority',
 	'cooldown_ms',
 	'stop',
-	'pause_music',
-	'resume_music',
+	'fade',
+	'pause',
+	'resume',
 	'sequence',
 	'music_transition',
 	'one_of',
@@ -33,8 +35,9 @@ export const AEM_CHOICE_ACTION_KEYS: ReadonlySet<string> = new Set([
 	'weight',
 ]);
 export const AEM_STOP_ACTION_KEYS: ReadonlySet<string> = new Set(['stop']);
-export const AEM_PAUSE_MUSIC_ACTION_KEYS: ReadonlySet<string> = new Set(['pause_music']);
-export const AEM_RESUME_MUSIC_ACTION_KEYS: ReadonlySet<string> = new Set(['resume_music']);
+export const AEM_FADE_ACTION_KEYS: ReadonlySet<string> = new Set(['fade']);
+export const AEM_PAUSE_ACTION_KEYS: ReadonlySet<string> = new Set(['pause']);
+export const AEM_RESUME_ACTION_KEYS: ReadonlySet<string> = new Set(['resume']);
 export const AEM_SEQUENCE_ACTION_KEYS: ReadonlySet<string> = new Set(['sequence']);
 export const AEM_RANDOM_ACTION_KEYS: ReadonlySet<string> = new Set(['one_of', 'pick', 'avoid_repeat']);
 export const AEM_MUSIC_TRANSITION_ACTION_KEYS: ReadonlySet<string> = new Set(['music_transition']);
@@ -51,11 +54,9 @@ export const AEM_STINGER_SYNC_KEYS: ReadonlySet<string> = new Set(['stinger', 'r
 export const AEM_MODULATION_KEYS: ReadonlySet<string> = new Set([
 	'pitchDelta',
 	'volumeDelta',
-	'offset',
 	'playbackRate',
 	'pitchRange',
 	'volumeRange',
-	'offsetRange',
 	'playbackRateRange',
 	'filter',
 ]);

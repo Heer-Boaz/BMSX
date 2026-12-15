@@ -4,18 +4,18 @@ local assets<const> = require('bmsx/assets')
 local world<const> = require('cartlib/world/world')
 local transition_recorder<const> = require('cartlib/testing/fsm/transition_recorder')
 require('constants')
-local apu<const> = require('cartlib/apu')
-local sources<const>: *word = apu.route_sources
+local aem<const> = require('cartlib/aem')
 local apu_active_mask<const>: *word = 0x08000154
-local music_slot_mask<const> = 0x00000004
-local stage_music_source<const> = assets.audio_music_stage_intro_addr
-local pause_source<const> = assets.audio_nemesis2_pause_addr
+local paused<const>: *word = 0x08000158
+local stage_music_source<const> = assets.audio_music_stage_intro
+local pause_source<const> = assets.audio_nemesis2_pause
 return { kind = 'integration', tests = { input_pause_retains_simulation_and_music = function(t)
 			local director<const>, stage<const>, player<const> = fixture.start_game(t, 2)
 			local player_2<const> = director.players[2]
 			local running_state<const> = director.state_machines:bind_state_path('/gameplay/running')
 			local pause_state<const> = director.state_machines:bind_state_path('/gameplay/pause')
-			t:wait_until('stage intro music', function() return sources[1] == stage_music_source end, 120)
+			t:wait_until('stage intro music', function() return aem.current('music', stage_music_source) ~= nil end, 120)
+			local music_slot_mask<const> = aem.current('music').mask
 			local recorder<const> = transition_recorder.new(director.state_machines:get_machine(ids_director_fsm), 32)
 			t:observe_fsm_transitions(recorder)
 			t:press('start', 4, 2)
@@ -52,10 +52,10 @@ return { kind = 'integration', tests = { input_pause_retains_simulation_and_musi
 				'player simulation advanced during pause')
 				assert(player.sprite_component.visible == test.player_visual_visible,
 				'pause changed the retained gameplay presentation')
-				assert(sources[1] == stage_music_source
-				and (*apu_active_mask & music_slot_mask) ~= 0,
+				assert(aem.current('music', stage_music_source) ~= nil
+				and (*apu_active_mask & music_slot_mask) == music_slot_mask and (*paused & music_slot_mask) == music_slot_mask,
 				'pause discarded the retained music voice')
-				if sources[0] == pause_source then
+				if aem.current('sfx', pause_source) ~= nil then
 					test.saw_pause_sound = true
 				end
 
@@ -69,8 +69,8 @@ return { kind = 'integration', tests = { input_pause_retains_simulation_and_musi
 			and director.players[1] == test.player
 			and director.players[2] == test.player_2,
 			'resume rebuilt the retained gameplay scene')
-			assert(sources[1] == stage_music_source
-			and (*apu_active_mask & music_slot_mask) ~= 0,
+			assert(aem.current('music', stage_music_source) ~= nil
+			and (*apu_active_mask & music_slot_mask) == music_slot_mask and (*paused & music_slot_mask) == 0,
 			'resume restarted or discarded the retained music voice')
 
 			local resumed_player_frame<const> = player.frame

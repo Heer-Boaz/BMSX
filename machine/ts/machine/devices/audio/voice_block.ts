@@ -1,4 +1,5 @@
 import { readLE32 } from '../../../common/endian';
+import { APU_SAMPLE_RATE_HZ } from '../../../spec/audio/apu';
 import { highSignedHalfword, lowSignedHalfword } from '../../common/numeric';
 import { publishEffects, renderEffects } from './effects';
 import type { ApuOutputRing } from './output_ring';
@@ -11,10 +12,10 @@ import { type ApuMix, type ApuSource, addVoice, advanceGain, decodeThrough, filt
 function readBadp(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: number): void {
 	const origin = Math.trunc(v.position / 65536);
 	let pos = v.position & 65535;
-	const step = src.phase.wholeQ16;
-	const rest = src.phase.remainder;
+	const step = src.stepQ16;
+	const rest = src.stepRest;
 	let carry = v.remainder;
-	const last = pos + step * (count - 1) + Math.trunc((carry + rest * (count - 1)) / 44100);
+	const last = pos + step * (count - 1) + Math.trunc((carry + rest * (count - 1)) / APU_SAMPLE_RATE_HZ);
 	const finalTap = origin + (last >>> 16);
 	const decoder = src.decoder;
 	decoder.load(v.decoder);
@@ -35,8 +36,8 @@ function readBadp(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: 
 			samples[n++] = interpolateVoice(x, y, pos & 65535);
 			pos += step;
 			carry += rest;
-			if (carry >= 44100) {
-				carry -= 44100;
+			if (carry >= APU_SAMPLE_RATE_HZ) {
+				carry -= APU_SAMPLE_RATE_HZ;
 				++pos;
 			}
 		} while (n < count && origin + (pos >>> 16) === i);
@@ -55,44 +56,33 @@ function readSpan(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: 
 	const origin = Math.trunc(v.position / 65536);
 	let pos = v.position & 65535;
 	let last = pos;
-	const step = src.phase.wholeQ16;
-	const rest = src.phase.remainder;
+	const step = src.stepQ16;
+	const rest = src.stepRest;
 	let carry = v.remainder;
 	const format = src.format;
 	const direct = format === 1 && src.rom;
 	const duty = (v.words[v.bank + 16] >>> 16) * 16;
-	if (direct) {
-		const bytes = src.bytes;
-		const base = src.offset + origin * 2;
-		for (let n = 0; n < count; ++n) {
-			const pair = readLE32(bytes, base + ((pos >>> 16) << 1));
-			samples[n] = interpolateVoice(lowSignedHalfword(pair), highSignedHalfword(pair), pos & 65535);
-			last = pos;
-			pos += step;
-			carry += rest;
-			if (carry >= 44100) {
-				carry -= 44100;
-				++pos;
-			}
+	for (let n = 0; n < count; ++n) {
+		const i = origin + (pos >>> 16);
+		const f = pos & 65535;
+		let x: number;
+		if (format === 2) {
+			x = f < duty ? 32767 : -32768;
+		} else if (direct) {
+			const pair = readLE32(src.bytes, src.offset + i * 2);
+			x = interpolateVoice(lowSignedHalfword(pair), highSignedHalfword(pair), f);
+		} else {
+			const x0 = pcmTap(src, i, format);
+			const x1 = pcmTap(src, i + 1, format);
+			x = interpolateVoice(x0, x1, f);
 		}
-	} else {
-		for (let n = 0; n < count; ++n) {
-			const i = origin + (pos >>> 16);
-			const f = pos & 65535;
-			let x: number;
-			if (format === 2) {
-				x = f < duty ? 32767 : -32768;
-			} else {
-				x = interpolateVoice(pcmTap(src, i, format), pcmTap(src, i + 1, format), f);
-			}
-			samples[n] = x;
-			last = pos;
-			pos += step;
-			carry += rest;
-			if (carry >= 44100) {
-				carry -= 44100;
-				++pos;
-			}
+		samples[n] = x;
+		last = pos;
+		pos += step;
+		carry += rest;
+		if (carry >= APU_SAMPLE_RATE_HZ) {
+			carry -= APU_SAMPLE_RATE_HZ;
+			++pos;
 		}
 	}
 	v.publishedPos = origin + (last >>> 16);
@@ -103,15 +93,16 @@ function readSpan(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: 
 
 function mixChannel(v: ApuVoiceState, mix: ApuMix, count: number, dry: boolean, sends: boolean): void {
 	const { levels, samples, dry: out, a, b } = mix;
+	voiceLevels(levels, v, v.gain);
 	if (v.fadeLeft) {
 		for (let n = 0; n < count; ++n) {
-			voiceLevels(levels, v);
 			addVoice(levels, out, a, b, 2 * n, samples[n], dry, sends);
+			const gain = v.gain;
 			advanceGain(v);
+			if (gain !== v.gain && n + 1 < count) voiceLevels(levels, v, v.gain);
 		}
 		return;
 	}
-	voiceLevels(levels, v);
 	// Only the per-voice products must fit i32. Accumulators stay wide.
 	if (dry && sends && Math.max(Math.abs(levels.left), Math.abs(levels.right)) < 8192) {
 		const left = levels.left | 0, right = levels.right | 0;
@@ -160,5 +151,4 @@ export function renderBlock(s: AudioControllerState, sources: ApuSource[], mix: 
 			if (s.effects.registers[16] & 3) publishEffects(s.effects, ram);
 		}
 	}
-	s.raised = s.newEnd = s.newMark = 0;
 }

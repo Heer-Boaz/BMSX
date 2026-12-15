@@ -1,4 +1,4 @@
-import { APU_SAMPLE_RAM_BYTES } from '../../../spec/audio/apu';
+import { APU_SAMPLE_RAM_BYTES, APU_SAMPLE_RATE_HZ } from '../../../spec/audio/apu';
 import { IO_APU_FAULT_CODE, IO_APU_FAULT_DETAIL, IO_APU_FAULT_ACK, IO_APU_MUSIC_TIME,
 	IO_APU_SAMPLE_SEQUENCE, IO_APU_TRANSFER_DATA, IRQ_APU } from '../../../spec/bmsx/io';
 import { toSignedWord } from '../../common/numeric';
@@ -19,7 +19,7 @@ import { finishTransfer, publishTransfer, reserveTransfer, startTransfer, update
 export class AudioController {
 	private state = new AudioControllerState();
 	private lastCycle = 0;
-	private cpuHz = 44100;
+	private cpuHz = APU_SAMPLE_RATE_HZ;
 	private held = false;
 	private readonly budget = { wholeUnits: 0, carry: 0 };
 
@@ -235,10 +235,10 @@ export class AudioController {
 		this.lastCycle = now;
 		if (this.held) return;
 		const s = this.state;
-		accrueBudgetUnits(this.budget, this.cpuHz, 44100, s.sampleCarry, cycles);
+		accrueBudgetUnits(this.budget, this.cpuHz, APU_SAMPLE_RATE_HZ, s.sampleCarry, cycles);
 		s.sampleCarry = this.budget.carry;
 		for (let left = this.budget.wholeUnits; left > 0;) left -= this.edge(left);
-		if (!this.budget.wholeUnits || s.sampleCarry >= 44100) {
+		if (!this.budget.wholeUnits || s.sampleCarry >= APU_SAMPLE_RATE_HZ) {
 			s.raised = 0;
 			s.newEnd = 0;
 			s.newMark = 0;
@@ -260,7 +260,7 @@ export class AudioController {
 			if (s.ended || s.marked || s.late || s.music.taken || s.live.taken || s.music.purge || s.live.purge) frames = 1;
 			else if ((s.active & ~s.paused) || s.music.count || s.live.count) frames = this.audioOutput.steadyFrames(s, frames);
 		}
-		const deadline = now + cyclesUntilBudgetUnits(this.cpuHz, 44100, s.sampleCarry, Math.max(1, frames));
+		const deadline = now + cyclesUntilBudgetUnits(this.cpuHz, APU_SAMPLE_RATE_HZ, s.sampleCarry, Math.max(1, frames));
 		this.scheduler.scheduleDeviceService(DEVICE_SERVICE_APU, deadline);
 	}
 

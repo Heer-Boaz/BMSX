@@ -6,47 +6,6 @@
 
 namespace bmsx {
 
-// Stop before a command, interrupt, changing parameter or tap crossing.
-// The edge datapath handles the boundary itself, including the loop neighbour.
-u32 ApuOutputMixer::steadyFrames(const AudioControllerState& s, i64 frames) const {
-	i64 count = std::min<i64>(frames, blockSize);
-	const auto now = u32(s.sampleSequence);
-	if (s.music.count) count = std::min<i64>(count, toSignedWord(s.musicWords[3 * s.music.head] - now));
-	if (s.live.count) count = std::min<i64>(count, toSignedWord(s.liveWords[3 * s.live.head] - now));
-	if (s.alarmArmed) count = std::min<i64>(count, toSignedWord(s.registers[12] - now));
-	if (count < 2) return 1;
-	auto active = s.active & ~s.paused;
-	while (active) {
-		const auto slot = std::countr_zero(active);
-		active &= active - 1;
-		const auto& v = s.voices[slot];
-		const auto& src = sources[slot];
-		const auto* w = v.words.data() + v.bank;
-		if (v.stage != 3 || v.reflected || v.position < 0 || src.phase.wholeQ16 < 0
-			|| src.phase.remainder < 0 || (w[23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
-			|| ((w[8] & 65535) && v.step != toSignedWord(w[7]))) return 1;
-		if (v.fadeLeft) {
-			// Leave the final contribution and END to the edge datapath.
-			count = std::min<i64>(count, v.fadeLeft - 1);
-			if (count < 2) return 1;
-		} else if ((w[8] >> 16) && v.gain != toSignedWord(w[18])) return 1;
-		auto end = i64(w[1]) << 16;
-		const auto mode = (w[0] >> 27) & 3;
-		if (!v.exitLoop && (mode == 1 || mode == 2)) {
-			const auto high = (i64(w[4]) << 16) + (src.badp ? 0 : (w[22] & 4095) * 16);
-			end = std::min(end, high);
-		}
-		const auto room = std::min<i64>(end - v.position - 65536, 0xffff0000u);
-		if (room <= 0) return 1;
-		const auto stride = src.phase.wholeQ16 + (src.phase.remainder != 0);
-		if (count * stride > room) {
-			count = room / stride;
-			if (count < 2) return 1;
-		}
-	}
-	return u32(count);
-}
-
 namespace {
 
 // Decode the right tap once for all output frames in this interval. If
@@ -55,10 +14,10 @@ namespace {
 void readBadp(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 	const auto origin = u32(v.position >> 16);
 	u32 pos = u32(v.position) & 65535;
-	const auto step = u32(src.phase.wholeQ16);
-	const auto rest = src.phase.remainder;
+	const auto step = u32(src.stepQ16);
+	const auto rest = src.stepRest;
 	auto carry = v.remainder;
-	const auto last = pos + step * (count - 1) + (carry + rest * i32(count - 1)) / 44100;
+	const auto last = pos + step * (count - 1) + (carry + rest * i32(count - 1)) / i32(APU_SAMPLE_RATE_HZ);
 	const auto finalTap = origin + (last >> 16);
 	BadpDecoder decoder;
 	decoder.load(v.decoder);
@@ -79,8 +38,8 @@ void readBadp(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 			samples[n++] = interpolateVoice(x, y, pos & 65535);
 			pos += step;
 			carry += rest;
-			if (carry >= 44100) {
-				carry -= 44100;
+			if (carry >= i32(APU_SAMPLE_RATE_HZ)) {
+				carry -= i32(APU_SAMPLE_RATE_HZ);
 				++pos;
 			}
 		} while (n < count && origin + (pos >> 16) == i);
@@ -100,8 +59,8 @@ void readSpan(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 	const auto origin = u32(v.position >> 16);
 	u32 pos = u32(v.position) & 65535;
 	u32 last = pos;
-	const auto step = u32(src.phase.wholeQ16);
-	const auto rest = src.phase.remainder;
+	const auto step = u32(src.stepQ16);
+	const auto rest = src.stepRest;
 	auto carry = v.remainder;
 	for (u32 n = 0; n < count; ++n) {
 		const auto i = origin + (pos >> 16);
@@ -121,8 +80,8 @@ void readSpan(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 		last = pos;
 		pos += step;
 		carry += rest;
-		if (carry >= 44100) {
-			carry -= 44100;
+		if (carry >= i32(APU_SAMPLE_RATE_HZ)) {
+			carry -= i32(APU_SAMPLE_RATE_HZ);
 			++pos;
 		}
 	}
@@ -133,32 +92,17 @@ void readSpan(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 	v.remainder = carry;
 }
 
-void readVoice(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
-	switch (src.badp ? 4 : src.format) {
-		case 0: readSpan<0>(v, src, samples, count); break;
-		case 1:
-			if (src.rom) readSpan<1, true>(v, src, samples, count);
-			else readSpan<1>(v, src, samples, count);
-			break;
-		case 2: readSpan<2>(v, src, samples, count); break;
-		case 3: readSpan<3>(v, src, samples, count); break;
-		case 4: readBadp(v, src, samples, count); break;
-	}
-	const auto* w = v.words.data() + v.bank;
-	if (w[0] & 0x40000000) filterVoice(v, samples, count);
-}
-
 // Channel buffer and independent, interleaved stereo accumulators as in
 // PCSX-ReARMed dfsound. Keep dry in Q12 and round each send separately.
 template<class T>
 void mixChannel(ApuVoiceState& v, VoiceLevels& levels, const i32* samples, u32 count,
 	T* out, T* sendA, T* sendB, bool dry, bool sends) {
 	if (v.fadeLeft) {
-		// Magnitude only decreases, so the initial accumulator bound holds.
 		for (u32 n = 0; n < count; ++n) {
-			if (n) voiceLevels(levels, v);
 			addVoice(levels, out, sendA, sendB, 2 * n, samples[n], dry, sends);
+			const auto gain = v.gain;
 			advanceGain(v);
+			if (gain != v.gain && n + 1 < count) voiceLevels(levels, v, v.gain);
 		}
 		return;
 	}
@@ -189,16 +133,13 @@ void mixChannel(ApuVoiceState& v, VoiceLevels& levels, const i32* samples, u32 c
 } // namespace
 
 template<class T>
-void ApuOutputMixer::renderBlock(AudioControllerState& s, u32 count) {
+void ApuOutputMixer::mixBlock(AudioControllerState& s, u32 count) {
 	std::array<i32, blockSize> samples;
 	alignas(16) T dry[2 * blockSize], a[2 * blockSize], b[2 * blockSize];
 	std::fill_n(dry, 2 * count, T{});
 	std::fill_n(a, 2 * count, T{});
 	std::fill_n(b, 2 * count, T{});
 	auto active = s.active & ~s.paused;
-#if defined(BMSX_DIAGNOSTIC_APU)
-	timing.frames += count;
-#endif
 	while (active) {
 		const auto slot = std::countr_zero(active);
 		active &= active - 1;
@@ -211,8 +152,18 @@ void ApuOutputMixer::renderBlock(AudioControllerState& s, u32 count) {
 		if (src.badp) timing.badpVoiceFrames += count;
 		if (v.words[v.bank] & 0x40000000) timing.filteredVoiceFrames += count;
 #endif
-		readVoice(v, src, samples.data(), count);
+		switch (src.badp ? 4 : src.format) {
+			case 0: readSpan<0>(v, src, samples.data(), count); break;
+			case 1:
+				if (src.rom) readSpan<1, true>(v, src, samples.data(), count);
+				else readSpan<1>(v, src, samples.data(), count);
+				break;
+			case 2: readSpan<2>(v, src, samples.data(), count); break;
+			case 3: readSpan<3>(v, src, samples.data(), count); break;
+			case 4: readBadp(v, src, samples.data(), count); break;
+		}
 		const auto* w = v.words.data() + v.bank;
+		if (w[0] & 0x40000000) filterVoice(v, samples.data(), count);
 		mixChannel(v, levels[slot], samples.data(), count, dry, a, b, w[0] >> 31, w[11] != 0);
 	}
 #if defined(BMSX_DIAGNOSTIC_APU)
@@ -227,10 +178,33 @@ void ApuOutputMixer::renderBlock(AudioControllerState& s, u32 count) {
 			if (s.effects.registers[16] & 3) publishEffects(s.effects, ram);
 		}
 	}
-	s.raised = s.newEnd = s.newMark = 0;
 }
 
-template void ApuOutputMixer::renderBlock<i32>(AudioControllerState&, u32);
-template void ApuOutputMixer::renderBlock<i64>(AudioControllerState&, u32);
+void ApuOutputMixer::renderBlock(AudioControllerState& s, u32 count) {
+	i64 sum = 0;
+	i64 peak = 0;
+	auto slots = s.active & ~s.paused;
+	while (slots) {
+		const auto slot = std::countr_zero(slots);
+		slots &= slots - 1;
+		const auto& v = s.voices[slot];
+		auto& level = levels[slot];
+		voiceLevels(level, v, v.gain);
+		auto magnitude = std::max(std::abs(level.left), std::abs(level.right));
+		// A ramp may grow or cross zero. The two endpoints bound the
+		// entire block because the envelope and pan are constant here.
+		if (v.fadeLeft && v.fadeToTarget) {
+			VoiceLevels target;
+			voiceLevels(target, v, toSignedWord(v.words[v.bank + 18]));
+			magnitude = std::max({magnitude, std::abs(target.left), std::abs(target.right)});
+		}
+		sum += magnitude;
+		peak = std::max(peak, magnitude);
+	}
+	// |x| <= 32768. Dry needs 32768 * sum; a send product before
+	// shifting needs at most 8 * peak * 32768. No clipping in either path.
+	if (sum < 65536 && peak < 8192) mixBlock<i32>(s, count);
+	else mixBlock<i64>(s, count);
+}
 
 } // namespace bmsx

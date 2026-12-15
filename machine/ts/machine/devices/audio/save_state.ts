@@ -43,6 +43,7 @@ export class ApuVoiceState {
 	public exitLoop = 0;
 	public fadeLength = 0;
 	public fadeLeft = 0;
+	public fadeToTarget = false;
 	public fadeStep = 0;
 	public fadeRest = 0;
 	public fadeError = 0;
@@ -129,6 +130,7 @@ function copyApuVoiceState(target: ApuVoiceState, state: ApuVoiceState): void {
 	target.exitLoop = state.exitLoop;
 	target.fadeLength = state.fadeLength;
 	target.fadeLeft = state.fadeLeft;
+	target.fadeToTarget = state.fadeToTarget;
 	target.fadeStep = state.fadeStep;
 	target.fadeRest = state.fadeRest;
 	target.fadeError = state.fadeError;

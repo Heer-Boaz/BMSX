@@ -101,6 +101,13 @@ export class RomInspectorContentModel {
 					{ warning: false, label: 'Texture / CLUT words', value: `${meta.texture_word_count} / ${meta.clut_word_count}`, description: '' },
 				);
 			}
+			if (asset.scoremeta !== undefined) {
+				const meta = asset.scoremeta;
+				this.propertyRows.push(
+					{ warning: false, label: 'Score / priority', value: `${meta.notes} notes / ${meta.priority}`, description: `${meta.fade} fade points` },
+					{ warning: false, label: 'Instruments / waves', value: `${meta.instruments} / ${meta.waves}`, description: `${meta.hz} Hz` },
+				);
+			}
 			if (asset.audiometa !== undefined) {
 				const meta = asset.audiometa;
 				this.propertyRows.push({ warning: false, label: 'Audio type / priority', value: `${meta.audiotype} / ${meta.priority}`, description: '' });

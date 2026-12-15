@@ -5,6 +5,12 @@
 	"description": "Authoring contract compiled by the BMSX ROM tooling into a cartridge Audio Event Map.",
 	"type": "object",
 	"properties": {
+		"channels": {
+			"type": "object",
+			"additionalProperties": {
+				"$ref": "#/definitions/channel"
+			}
+		},
 		"events": {
 			"type": "object",
 			"additionalProperties": {
@@ -13,24 +19,30 @@
 		}
 	},
 	"required": [
+		"channels",
 		"events"
 	],
 	"additionalProperties": false,
 	"definitions": {
-		"assetId": {
-			"type": "string",
-			"minLength": 1
+		"audioAsset": {
+			"type": "object",
+			"properties": {
+				"$asset": {
+					"type": "string",
+					"pattern": "^audio:.+"
+				}
+			},
+			"required": [
+				"$asset"
+			],
+			"additionalProperties": false
 		},
 		"audioEvent": {
 			"type": "object",
 			"properties": {
 				"channel": {
 					"type": "string",
-					"enum": [
-						"sfx",
-						"music",
-						"ui"
-					]
+					"minLength": 1
 				},
 				"policy": {
 					"type": "string",
@@ -122,10 +134,10 @@
 					"$ref": "#/definitions/stopAction"
 				},
 				{
-					"$ref": "#/definitions/pauseMusicAction"
+					"$ref": "#/definitions/pauseAction"
 				},
 				{
-					"$ref": "#/definitions/resumeMusicAction"
+					"$ref": "#/definitions/resumeAction"
 				},
 				{
 					"$ref": "#/definitions/sequenceAction"
@@ -135,18 +147,17 @@
 				},
 				{
 					"$ref": "#/definitions/musicTransitionAction"
+				},
+				{
+					"$ref": "#/definitions/fadeAction"
 				}
 			]
 		},
 		"playAction": {
 			"type": "object",
 			"properties": {
-				"audio_id": {
-					"$ref": "#/definitions/assetId"
-				},
-				"modulation_preset": {
-					"type": "string",
-					"minLength": 1
+				"audio": {
+					"$ref": "#/definitions/audioAsset"
 				},
 				"modulation_params": {
 					"$ref": "#/definitions/modulation"
@@ -161,25 +172,15 @@
 				}
 			},
 			"required": [
-				"audio_id"
+				"audio"
 			],
-			"not": {
-				"required": [
-					"modulation_preset",
-					"modulation_params"
-				]
-			},
 			"additionalProperties": false
 		},
 		"choiceAction": {
 			"type": "object",
 			"properties": {
-				"audio_id": {
-					"$ref": "#/definitions/assetId"
-				},
-				"modulation_preset": {
-					"type": "string",
-					"minLength": 1
+				"audio": {
+					"$ref": "#/definitions/audioAsset"
 				},
 				"modulation_params": {
 					"$ref": "#/definitions/modulation"
@@ -198,14 +199,8 @@
 				}
 			},
 			"required": [
-				"audio_id"
+				"audio"
 			],
-			"not": {
-				"required": [
-					"modulation_preset",
-					"modulation_params"
-				]
-			},
 			"additionalProperties": false
 		},
 		"stopAction": {
@@ -216,7 +211,7 @@
 					"properties": {
 						"channel": {
 							"type": "string",
-							"enum": ["sfx", "music", "ui"]
+							"minLength": 1
 						},
 						"fade_ms": {
 							"type": "number",
@@ -231,26 +226,28 @@
 			],
 			"additionalProperties": false
 		},
-		"pauseMusicAction": {
+		"pauseAction": {
 			"type": "object",
 			"properties": {
-				"pause_music": {
-					"type": "object",
-					"additionalProperties": false
+				"pause": {
+					"$ref": "#/definitions/transport"
 				}
 			},
-			"required": ["pause_music"],
+			"required": [
+				"pause"
+			],
 			"additionalProperties": false
 		},
-		"resumeMusicAction": {
+		"resumeAction": {
 			"type": "object",
 			"properties": {
-				"resume_music": {
-					"type": "object",
-					"additionalProperties": false
+				"resume": {
+					"$ref": "#/definitions/transport"
 				}
 			},
-			"required": ["resume_music"],
+			"required": [
+				"resume"
+			],
 			"additionalProperties": false
 		},
 		"sequenceAction": {
@@ -310,8 +307,8 @@
 		"musicTransition": {
 			"type": "object",
 			"properties": {
-				"audio_id": {
-					"$ref": "#/definitions/assetId"
+				"audio": {
+					"$ref": "#/definitions/audioAsset"
 				},
 				"sync": {
 					"oneOf": [
@@ -345,7 +342,7 @@
 			"anyOf": [
 				{
 					"required": [
-						"audio_id"
+						"audio"
 					]
 				},
 				{
@@ -400,10 +397,10 @@
 			"type": "object",
 			"properties": {
 				"stinger": {
-					"$ref": "#/definitions/assetId"
+					"$ref": "#/definitions/audioAsset"
 				},
 				"return_to": {
-					"$ref": "#/definitions/assetId"
+					"$ref": "#/definitions/audioAsset"
 				}
 			},
 			"required": [
@@ -420,9 +417,6 @@
 				"volumeDelta": {
 					"type": "number"
 				},
-				"offset": {
-					"type": "number"
-				},
 				"playbackRate": {
 					"type": "number",
 					"exclusiveMinimum": 0
@@ -431,9 +425,6 @@
 					"$ref": "#/definitions/numberRange"
 				},
 				"volumeRange": {
-					"$ref": "#/definitions/numberRange"
-				},
-				"offsetRange": {
 					"$ref": "#/definitions/numberRange"
 				},
 				"playbackRateRange": {
@@ -487,6 +478,49 @@
 				"frequency",
 				"q",
 				"gain"
+			],
+			"additionalProperties": false
+		},
+		"channel": {
+			"type": "object",
+			"properties": {
+				"max_playbacks": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"gain": {
+					"type": "integer",
+					"minimum": 0,
+					"default": 4096
+				}
+			},
+			"required": [
+				"max_playbacks"
+			],
+			"additionalProperties": false
+		},
+		"transport": {
+			"type": "object",
+			"properties": {
+				"channel": {
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": [
+				"channel"
+			],
+			"additionalProperties": false
+		},
+		"fadeAction": {
+			"type": "object",
+			"properties": {
+				"fade": {
+					"$ref": "#/definitions/transport"
+				}
+			},
+			"required": [
+				"fade"
 			],
 			"additionalProperties": false
 		}

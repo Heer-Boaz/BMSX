@@ -5,6 +5,8 @@ import {
 } from '../yaml/syntax/parser';
 import {
 	AEM_ACTION_KEYS,
+	AEM_CHANNEL_KEYS,
+	AEM_TRANSPORT_KEYS,
 	AEM_CHOICE_ACTION_KEYS,
 	AEM_DOCUMENT_KEYS,
 	AEM_EVENT_KEYS,
@@ -31,8 +33,8 @@ type RootContext = {
 	kind: 'root';
 };
 
-type EventsMapContext = {
-	kind: 'events-map';
+type NamedMapContext = {
+	kind: 'events-map' | 'channels-map' | 'channel-map' | 'transport-map';
 	indent: number;
 };
 
@@ -110,7 +112,7 @@ type SyncMapContext = {
 
 type Context =
 	| RootContext
-	| EventsMapContext
+	| NamedMapContext
 	| EventMapContext
 	| RulesSequenceContext
 	| RuleItemMapContext
@@ -130,10 +132,6 @@ type Placement = {
 	indent: number;
 	push?: Context[];
 };
-
-function createEventsMap(indent: number): EventsMapContext {
-	return { kind: 'events-map', indent };
-}
 
 function createEventMap(indent: number): EventMapContext {
 	return { kind: 'event-map', indent };
@@ -219,6 +217,9 @@ function buildActionChildContexts(keyLower: string, childIndent: number, choice:
 	if (choice) {
 		return [];
 	}
+	if (keyLower === 'fade' || keyLower === 'pause' || keyLower === 'resume') {
+		return [{ kind: 'transport-map', indent: childIndent }];
+	}
 	if (keyLower === 'stop') {
 		return [createStopMap(childIndent)];
 	}
@@ -240,7 +241,7 @@ function placeInRoot(token: MappingLineToken): Placement | null {
 	}
 	return {
 		indent: 0,
-		push: token.opensBlock ? [createEventsMap(BLOCK_INDENT)] : [],
+		push: token.opensBlock ? [{ kind: token.keyLower === 'channels' ? 'channels-map' : 'events-map', indent: BLOCK_INDENT }] : [],
 	};
 }
 
@@ -249,13 +250,20 @@ function placeInContext(context: Context, token: LineToken): Placement | null {
 		case 'root': {
 			return token.kind === 'mapping' ? placeInRoot(token) : null;
 		}
+		case 'transport-map':
+			return token.kind === 'mapping' && AEM_TRANSPORT_KEYS.has(token.keyLower) ? { indent: context.indent } : null;
+		case 'channel-map':
+			return token.kind === 'mapping' && AEM_CHANNEL_KEYS.has(token.keyLower) ? { indent: context.indent } : null;
+		case 'channels-map':
 		case 'events-map': {
 			if (token.kind !== 'mapping') {
 				return null;
 			}
 			return {
 				indent: context.indent,
-				push: token.opensBlock ? [createEventMap(context.indent + BLOCK_INDENT)] : [],
+				push: !token.opensBlock ? [] : context.kind === 'channels-map'
+					? [{ kind: 'channel-map', indent: context.indent + BLOCK_INDENT }]
+					: [createEventMap(context.indent + BLOCK_INDENT)],
 			};
 		}
 		case 'event-map': {
@@ -449,6 +457,10 @@ export function formatAemYamlDocument(source: string, lines: readonly string[]):
 		if (token.kind === 'blank' || token.kind === 'comment') {
 			indents[index] = null;
 			continue;
+		}
+		// Both root maps contain arbitrary names, including 'events' and 'channels'.
+		if (token.kind === 'mapping' && AEM_DOCUMENT_KEYS.has(token.keyLower) && lines[index] === token.text) {
+			stack.length = 1;
 		}
 		let placed = false;
 		for (let depth = stack.length - 1; depth >= 0; depth -= 1) {

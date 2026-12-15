@@ -56,6 +56,10 @@ function createRuntimeSaveState(): RuntimeSaveState {
 	audio.transfer.decoder = 0x123456;
 	audio.voices[31].position = 0x123456789ab;
 	audio.voices[31].step = -0x7890;
+	audio.voices[31].fadeToTarget = true;
+	audio.voices[31].fadeLeft = 0xffffffff;
+	audio.voices[31].fadeLength = 0xffffffff;
+	audio.voices[31].fadeRest = 0xfffffffe;
 	audio.voices[31].words[49] = 0xffaaa987;
 	audio.dac = 0xabcdefff;
 	audio.sampleSequence = 0x100000001;
