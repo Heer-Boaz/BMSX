@@ -1,5 +1,7 @@
 local list<const> = require('cartlib/gx/command_list')
-local s16<const> = require('game/words').signed16
+local camera<const> = require('video/camera')
+local words<const> = require('game/words')
+local s16<const> = words.signed16
 local gte<const> = require('cartlib/gx/gte')
 local quad<const> = require('video/indexed').quad
 local gp0<const> = require('cartlib/gx/gp0')
@@ -16,14 +18,18 @@ local control<const>: *word = gte.control
 local data<const>: *word = gte.data
 local command<const>: *word = gte.command
 local previous_angle,previous_height,previous_focal,previous_bottom
+local wall_dx,wall_dy,wall_origin
 local strips=0
 struct pitch_edge
 	y: word
 	radius: u16
 	v: u16
 end
--- Four fixed depth bands per page keep the markings aligned with play.
-bss mesh: pitch_edge[9]
+-- Split at the long horizontal markings, the page seam and the arcs.
+-- A moving bottom edge can replace the last edge of any band.
+local pitch_rows<const> = {0,48,104,152,184,200,216,232,248,256,296,360,432}
+local penalty_rows<const> = {0,64,128,192,256,320,384,448}
+bss mesh: pitch_edge[14]
 
 -- The cabinet needs no pitch pages, and penalties need just six of eight.
 local pages<const>,modes<const> = {},{}
@@ -33,9 +39,9 @@ local palette,bank,active_pitch,active_shade
 -- material are cached, never pixels or framebuffer-relative addresses.
 -- Put the painted lines on mesh edges so affine warping stays inside
 -- the boxes and halves. Include each page boundary and the outer repeats.
-local pitch_edges<const> = {0,128,176,256,512,544,768,832,912,960,1024,1280}
+local pitch_edges<const> = {0,128,176,256,288,496,512,544,592,768,800,832,912,960,1024,1280}
 local penalty_edges<const> = {0,160,224,256,288,480,512,544,608,768}
-local packet_capacity<const> = 8*(12*10+2)
+local packet_capacity<const> = 13*(16*10+2)
 bss pitch_commands: word[packet_capacity]
 local ground<const> = list.new(pitch_commands,packet_capacity)
 local packet_axis,packet_light,packet_words
@@ -63,7 +69,7 @@ local select_pitch<const> = function(pk,shade)
 	active_shade=shade
 	if active_pitch==pk then return end
 	active_pitch=pk
-	packet_axis=nil
+	previous_bottom=nil
 	-- Only the first four allocations have the same extent in both views.
 	local count<const> = pk and 6 or 8
 	release_after(4)
@@ -83,7 +89,7 @@ end
 
 -- Work in sixteenths of a pitch texel. Scale the two image axes
 -- by four and divide H by four to keep H/Z inside the GTE divider.
-local project_ground<const> = function(c,bottom)
+local project_ground<const> = function(c,bottom,rows,rim)
 	control[gte.control_r11r12]=1024
 	control[gte.control_r13r21]=0
 	control[gte.control_r22r23]=(-c.cos//32)&65535
@@ -96,6 +102,8 @@ local project_ground<const> = function(c,bottom)
 	control[gte.control_ofy]=(224<<16)+0x8000
 	control[gte.control_h]=c.projected_focal<<2
 	data[gte.data_vz0]=0
+	local row=#rows
+	while rows[row]>=bottom do row=row-1 end
 	local v=bottom
 	strips=0
 	while true do
@@ -108,8 +116,21 @@ local project_ground<const> = function(c,bottom)
 		edge.radius=xy&65535
 		edge.v=v
 		if screen_y<=0 or v==0 then break end
-		v=(v-1)&~63
+		v=rows[row]
+		row=row-1
 		strips=strips+1
+	end
+	local far<const>: *pitch_edge = &mesh[strips]
+	if far.y>0 then
+		-- 69b0: the wall inherits the last field zoom horizontally,
+		-- but steps vertically at the next row's scale.
+		local edge<const> = camera.field_edge(c,rim-bottom,rim)
+		local scale<const> = c.base+edge*c.slope
+		local step<const> = ((0x1000000//scale-1)&255)+1
+		local scroll<const> = 0x2c00-((0x2c000000+scale-1)//scale)
+		wall_dx,wall_dy=step,words.divu(-1,scale+c.slope)
+		wall_origin=(1728<<8)+4*(scroll-63)+10*(step-256)
+		far.y=223-edge
 	end
 end
 
@@ -124,15 +145,18 @@ local build_ground<const> = function(axis,pk)
 		local a<const>,b<const> = near.radius,far.radius
 		local row<const> = (far.v>>8)*stride
 		local v0<const>,v1<const> = far.v&255,math.min(255,near.v-((far.v>>8)<<8))
-		local u=axis-((166*128+b-1)//b)
-		local stop<const> = axis+((154*128+b-1)//b)
-		local l0,l1=166+(u-axis)*a//128,166+(u-axis)*b//128
+		-- GP0 rounds UV to the nearest texel. Project the texel centre
+		-- and round to the nearest screen X on both sides of the axis.
+		local bias_a<const>,bias_b<const> = (a>>1)+64,(b>>1)+64
+		local u=axis-((166*128+bias_b+b-1)//b)
+		local stop<const> = axis+((154*128-bias_b+b-1)//b)
+		local l0,l1=166+((u-axis)*a+bias_a)//128,166+((u-axis)*b+bias_b)//128
 		local column=1
 		while edges[column]<=u do column=column+1 end
 		while u<stop do
 			local right<const> = math.min(stop,edges[column])
 			column=column+1
-			local r0<const>,r1<const> = 166+(right-axis)*a//128,166+(right-axis)*b//128
+			local r0<const>,r1<const> = 166+((right-axis)*a+bias_a)//128,166+((right-axis)*b+bias_b)//128
 			-- Keep the original affine quad across both right-hand repeats.
 			-- Splitting it at 1088 changes the interpolated texels.
 			if u>=1024 then
@@ -159,7 +183,7 @@ local draw<const> = function(match,batch,pk,light)
 	if active_pitch~=pk or active_shade~=shade then select_pitch(pk,shade) end
 	local bottom<const> = rim-match.scroll_y
 	if previous_angle~=c.projected_angle or previous_height~=c.projected_height or previous_focal~=c.projected_focal or previous_bottom~=bottom then
-		project_ground(c,bottom)
+		project_ground(c,bottom,pk and penalty_rows or pitch_rows,rim)
 		packet_axis=nil
 		previous_angle,previous_height,previous_focal,previous_bottom=c.projected_angle,c.projected_height,c.projected_focal,bottom
 	end
@@ -174,8 +198,7 @@ local draw<const> = function(match,batch,pk,light)
 	batch.draw_mode=ground.draw_mode
 	local rim_edge<const>: *pitch_edge = &mesh[strips]
 	if rim_edge.y>0 then
-		local step<const> = (128<<8)//rim_edge.radius
-		planes.terrace(batch,match,pk,rim_edge.y,step,((1728+165-match.scroll_x)<<8)-166*step)
+		planes.terrace(batch,match,pk,rim_edge.y,wall_dx,wall_dy,wall_origin-(match.scroll_x<<8))
 	end
 end
 return {draw=draw,release=release}

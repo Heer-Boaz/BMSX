@@ -2,6 +2,7 @@ local rom<const> = require('bmsx/assets')
 local atlas<const> = require('cartlib/gx/atlas')
 local gp0<const> = require('cartlib/gx/gp0')
 local upload<const> = require('cartlib/gx/upload').packed16
+local list<const> = require('cartlib/gx/command_list')
 local quad<const> = require('video/indexed').quad
 
 -- PF2/PF3 share 128 pens. Keep normal rows in one page and only the
@@ -26,8 +27,7 @@ end
 -- Beyond the last ground line PF2 keeps its horizontal zoom and
 -- scroll. Source Y then advances linearly. Split only at map-band and
 -- texture-page boundaries; no per-pixel CPU drawing or per-frame atlas.
-local terrace<const> = function(batch,match,pk,height,dx,origin)
-	local dy<const> = dx<<8
+local terrace<const> = function(batch,match,pk,height,dx,dy,origin)
 	local v=(512<<16)-1-0xff00-(height-1)*dy
 	local frame<const> = match.crowd.frame
 	local cheer<const> = frame>=4
@@ -79,16 +79,24 @@ end
 -- The transparent weave uses the stadium palette and mirrors with the goal.
 local goal_mesh<const> = function(batch,variant,near_x,near_y,near_sc,far_x,far_y,far_sc)
 	if near_y<=far_y then return end
-	local u0<const>,u1<const> = variant==0 and 135 or 8,variant==0 and 8 or 135
-	local l0,r0,y0=near_x+1-(near_sc>>12),near_x+1,near_y
+	local u0<const>,u1<const> = variant==0 and 135 or 8,variant==0 and 7 or 136
+	-- Repeat all sixteen rows without stretching each tile's last
+	-- sample. The texture window maps V=0..95 into rows 240..255.
+	if batch.word_count+6*10+2>batch.word_capacity then list.submit(batch) end
+	batch:texture_window((30<<5)|(30<<15))
+	-- The final covered scanline, not the exclusive bottom vertex,
+	-- samples row 95. Preserve the phase when downscaling the weave.
+	local phase<const> = 95//(near_y-far_y)
+	local l0,r0,y0=near_x+1-((near_sc+2048)>>12),near_x+1,near_y
 	for i=1,6 do
-		local y1<const> = near_y+(far_y-near_y)*i//6
-		local r1<const> = near_x+1+(far_x-near_x)*i//6
-		local l1<const> = r1-((near_sc+(far_sc-near_sc)*i//6)>>12)
+		local y1<const> = near_y+((far_y-near_y)*i+3)//6
+		local r1<const> = near_x+1+((far_x-near_x)*i+3)//6
+		local l1<const> = r1-((near_sc+2048+(far_sc-near_sc)*i//6)>>12)
 		if y1<224 and y0>0 and y1<y0 then
-			quad(batch,l1,r1,y1,l0,r0,y0,u0,u1,240,255,stand_clut,stand_mode)
+			quad(batch,l1,r1,y1,l0,r0,y0,u0,u1,(6-i)*16+phase,(7-i)*16+phase,stand_clut,stand_mode)
 		end
 		l0,r0,y0=l1,r1,y1
 	end
+	batch:texture_window(0)
 end
 return {init=init,terrace=terrace,goal_mesh=goal_mesh}
