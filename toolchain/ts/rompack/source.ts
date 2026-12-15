@@ -13,7 +13,7 @@ export type PackedRomSourceLayer<TDomain extends RomImageDomain = RomImageDomain
 };
 
 export interface RawRomSource {
-	getEntry(id: AssetId): RomAsset | null;
+	getEntry(type: AssetType, id: AssetId): RomAsset | null;
 	getEntryByPath(path: string): RomAsset | null;
 	getBytes(entry: RomAsset): Uint8Array;
 	getBytesView(entry: RomAsset): Uint8Array;
@@ -21,65 +21,40 @@ export interface RawRomSource {
 }
 
 export class RomSourceStack implements RawRomSource {
-	private readonly layers: RomSourceLayer[];
-	private readonly idMaps: Map<string, number>[];
-	private readonly pathMaps: Map<string, number>[];
-	private readonly bytesByDomain: Partial<Record<RomImageDomain, Uint8Array>>;
+	private readonly byType = new Map<AssetType, Map<AssetId, RomAsset>>();
+	private readonly paths = new Map<string, RomAsset>();
+	private readonly bytesByDomain: Partial<Record<RomImageDomain, Uint8Array>> = {};
 
-	public constructor(layers: RomSourceLayer[]) {
-		this.layers = layers;
-		this.idMaps = new Array<Map<string, number>>(layers.length);
-		this.pathMaps = new Array<Map<string, number>>(layers.length);
-		for (let layerIndex = 0; layerIndex < layers.length; layerIndex += 1) {
-			const entries = layers[layerIndex].index.entries;
-			const idMap = new Map<string, number>();
-			const pathMap = new Map<string, number>();
-			for (let index = 0; index < entries.length; index += 1) {
-				const entry = entries[index];
-				idMap.set(entry.resid, index);
-				if (entry.source_path) {
-					pathMap.set(entry.source_path, index);
-				}
-			}
-			this.idMaps[layerIndex] = idMap;
-			this.pathMaps[layerIndex] = pathMap;
-		}
-		const bytesByDomain: Partial<Record<RomImageDomain, Uint8Array>> = {};
+	public constructor(private readonly layers: RomSourceLayer[]) {
+		// Layer precedence and tombstones apply to (kind, id), just like
+		// $asset references. A texture cannot hide a score of the same name.
 		for (const layer of layers) {
-			bytesByDomain[layer.id] = layer.bytes;
+			this.bytesByDomain[layer.id] = layer.bytes;
+			for (const entry of layer.index.entries) {
+				let entries = this.byType.get(entry.type);
+				if (!entries) this.byType.set(entry.type, entries = new Map());
+				if (!entries.has(entry.resid)) entries.set(entry.resid, entry);
+				if (entry.source_path && !this.paths.has(entry.source_path)) this.paths.set(entry.source_path, entry);
+			}
 		}
-		this.bytesByDomain = bytesByDomain;
 	}
 
-	// disable-next-line single_line_method_pattern -- RawRomSource keeps separate id/path public pins; shared layered lookup ownership stays in findEntry.
-	public getEntry(id: AssetId): RomAsset | null {
-		return this.findEntry(id, this.idMaps);
+	public getEntry(type: AssetType, id: AssetId): RomAsset | null {
+		const entry = this.byType.get(type)?.get(id);
+		return entry && entry.op !== 'delete' ? entry : null;
 	}
 
-	// disable-next-line single_line_method_pattern -- RawRomSource keeps separate id/path public pins; shared layered lookup ownership stays in findEntry.
 	public getEntryByPath(path: string): RomAsset | null {
-		return this.findEntry(path, this.pathMaps);
+		const entry = this.paths.get(path);
+		return entry && entry.op !== 'delete' ? entry : null;
 	}
 
 	public list(type?: AssetType): RomAsset[] {
+		// Document and source order matters across asset types.
 		const out: RomAsset[] = [];
-		const blocked = new Set<string>();
-		for (let layerIndex = 0; layerIndex < this.layers.length; layerIndex += 1) {
-			const layer = this.layers[layerIndex];
+		for (const layer of this.layers) {
 			for (const entry of layer.index.entries) {
-				if (type && entry.type !== type) {
-					continue;
-				}
-				const id = entry.resid;
-				if (blocked.has(id)) {
-					continue;
-				}
-				if (entry.op === 'delete') {
-					blocked.add(id);
-					continue;
-				}
-				out.push(entry);
-				blocked.add(id);
+				if ((!type || entry.type === type) && this.getEntry(entry.type, entry.resid) === entry) out.push(entry);
 			}
 		}
 		return out;
@@ -93,20 +68,5 @@ export class RomSourceStack implements RawRomSource {
 		if (entry.type === 'lua') return entry.buffer!;
 		const bytes = this.bytesByDomain[entry.payload_id];
 		return bytes.subarray(entry.start, entry.end);
-	}
-
-	private findEntry(key: string, maps: Map<string, number>[]): RomAsset | null {
-		for (let layerIndex = 0; layerIndex < this.layers.length; layerIndex += 1) {
-			const entryIndex = maps[layerIndex].get(key);
-			if (entryIndex === undefined) {
-				continue;
-			}
-			const asset = this.layers[layerIndex].index.entries[entryIndex];
-			if (asset.op === 'delete') {
-				return null;
-			}
-			return asset;
-		}
-		return null;
 	}
 }

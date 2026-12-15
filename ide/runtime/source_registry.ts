@@ -151,7 +151,7 @@ export function buildLuaSources(
 		if (entry.payload_id !== payloadId) {
 			continue;
 		}
-		const baseEntry = cartSource.getEntry(entry.resid);
+		const baseEntry = cartSource.getEntry('lua', entry.resid);
 		const src = utf8FatalDecoder.decode(romSource.getBytesView(entry));
 		const baseSrc = baseEntry && baseEntry !== entry ? utf8FatalDecoder.decode(cartSource.getBytesView(baseEntry)) : src;
 		const modulePath = toLuaModulePath(entry.source_path);
