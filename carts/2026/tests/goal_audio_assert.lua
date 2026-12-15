@@ -1,3 +1,4 @@
+local world<const> = require('cartlib/world/world')
 local start<const> = require('tests/cabinet_start').start
 local score<const> = require('game/score')
 local music<const> = require('game/music')
@@ -10,6 +11,8 @@ local goal<const> = function(t,previous,powered,own)
 	t:wait_until('live field, previous PA clear',function()
 		return tournament.current.phase==1 and (*active&(music.band.mask|music.announcer.mask))==0
 	end,580)
+	-- Awarding a goal mutates the field and the audio sequencer together.
+	t:at_boundary(world.request_mutation_boundary(),30)
 	local m<const> = tournament.current
 	local s<const>,b<const> = m.score,m.ball
 	s.goals[1]=previous;m.owner=m.players[own and 1 or 16]
