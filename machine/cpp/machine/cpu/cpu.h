@@ -361,12 +361,10 @@ private:
 	CallFrame* pushFrame(Value function, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);
 	u32 allocateClosure(const FunctionPrototype&, u32 count);
-	u32 createClosure(CallFrame& frame);
-	bool executeClosure(CallFrame& frame, int destination, u32 functionAddress);
+	static Value newLuaFunction(CPU& cpu, u32 functionAddress, const ValueSpan& registers);
 	void finishConcatReturns();
-	bool concatOperands(CallFrame& frame, int dest, int base, int end, Value left, Value right);
-	bool executeConcat(CallFrame& frame, int destination, int left, int right);
-	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
+	bool concatOperands(ValueSpan& registers, int dest, int base, int end, Value left, Value right);
+	static bool executeConcat(CPU& cpu, ValueSpan& registers, u32 word);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced);
 	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 resume);

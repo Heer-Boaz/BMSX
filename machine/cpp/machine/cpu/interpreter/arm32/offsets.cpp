@@ -33,7 +33,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
 	EQU(run_base, offsetof(ScalarWindow, regs) + ValueSpan::slotsOffset());
 	FIELD(code); FIELD(next); FIELD(remaining); FIELD(probedSlot);
-	FIELD(heap); FIELD(strings); FIELD(lookup);
+	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings); FIELD(lookup);
 	static_assert(offsetof(TableLookupResult, value) == 0);
 	EQU(lookup_status, offsetof(ScalarWindow, lookup) + offsetof(TableLookupResult, status));
 	EQU(lookup_resolved, static_cast<int>(TableLookupStatus::Resolved));
@@ -48,9 +48,6 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(bank_prototypes, offsetof(RomBank, prototypes));
 	EQU(bank_pool, offsetof(RomBank, pool));
 	EQU(bank_poolSize, offsetof(RomBank, poolSize));
-	EQU(bank_records, offsetof(RomBank, records));
-	EQU(fn_bytes, BLUA32_FUNCTION_RECORD_SIZE);
-	EQU(fn_captures, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 	EQU(empty_string, EMPTY_STRING);
 	EQU(bank_templates, offsetof(RomBank, templates));
 	EQU(template_bytes, sizeof(TableTemplate));
@@ -176,6 +173,8 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define func_newL_gc, %c0" :: "X" (&CPU::newLuaFunction));
+	asm volatile("|.define meta_cat, %c0" :: "X" (&CPU::executeConcat));
 	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
 	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));

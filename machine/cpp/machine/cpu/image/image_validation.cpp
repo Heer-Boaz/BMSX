@@ -303,7 +303,7 @@ bool ExecutionImageValidator::isValue(u32 tag, u32 payload) const {
 		case ValueTag::String: return isImageString(payload);
 		case ValueTag::BuiltinFunction: return payload < BUILTIN_FUNCTION_COUNT;
 		// A function value the machine would make: a record without captures
-		// (CPU::executeClosure) of this image's directory or, for a cart, of
+		// (CPU::newLuaFunction) of this image's directory or, for a cart, of
 		// the system directory.
 		case ValueTag::RomFunction: {
 			const auto* record = (m_system || payload >= CART_ROM_BASE ? &*romFunctions : systemRomFunctions)->findRecord(payload);

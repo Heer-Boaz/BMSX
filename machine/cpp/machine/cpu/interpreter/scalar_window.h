@@ -15,6 +15,7 @@ struct CPU::ScalarWindow {
 	Blua32ExecutionImage* image;
 #ifdef BMSX_ARM32_DISPATCH
 	const u32* typeNames = TYPE_NAME_ADDRESSES.data();
+	CPU* cpu;
 	GcHeap* heap;
 	StringPool* strings;
 	u8* threadRecord;
@@ -32,7 +33,6 @@ struct CPU::ScalarWindow {
 		const Value* pool;
 		u32 poolSize;
 		const TableTemplate* templates;
-		const u8* records;
 	};
 	RomBank banks[EXECUTION_DOMAIN_COUNT];
 	const Value* stackEnd;
