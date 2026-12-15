@@ -21,10 +21,11 @@ import {
 	BLUA32_UPVALUE_IN_STACK_MASK, BLUA32_UPVALUE_IMMUTABLE_MASK, BLUA32_UPVALUE_RECORD_SIZE, BLUA32_GLOBAL_CONST,
 	BLUA32_GLOBAL_NAME_FLAGS_OFFSET, BLUA32_GLOBAL_NAME_RECORD_SIZE,
 } from '../../spec/blua32/image_format';
-import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionA, instructionC } from '../../spec/blua32/instruction_format';
+import { callReceiver } from './interpreter/calls';
 import { MachineString, machineString } from '../../spec/blua32/machine_strings';
 import { MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
-import { ValueTag, valuePayload, valueFromTag, valueTag, valueTagIsFunction, type Value } from '../../spec/blua32/value';
+import { ValueTag, valuePayload, valueFromTag, valueTag, valueTagIsFunction, valueTagIsLuaFunction, type Value } from '../../spec/blua32/value';
 import { CARTRIDGE_FAULT_NONE } from '../../spec/bmsx/cartridge';
 import {
 	CART_ROM_BASE, CART_ROM_END, MAIN_RAM_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE,
@@ -41,7 +42,7 @@ import {
 	FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags,
 	FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE,
 	FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord,
-	FRAME_SLOT_TAG_MASK, frameVarargWord, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION,
+	FRAME_SLOT_TAG_MASK, FRAME_SLOT_PROTECTED, FRAME_TYPE_PROTECTED, FRAME_PROTECTED, frameVarargWord, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION,
 	ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE,
 	CALL_RESULT_IMPLICIT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame,
 } from './frames/call_state';
@@ -68,7 +69,7 @@ import { PendingMemoryKind, type PendingMemoryOperation } from './interpreter/me
 import { invokeCallableTable } from './interpreter/table_ops';
 import { RunResult } from './run_result';
 import { StringPool, type StringId } from './values/string_pool';
-import { EMPTY_CALL_ARGS, valueTable, valueNil, valueBuiltinFunction, valueString, valueBool, valueThread } from './values/value';
+import { EMPTY_CALL_ARGS, valueInteger, valueTable, valueNil, valueBuiltinFunction, valueString, valueBool, valueThread } from './values/value';
 import { ValueSlots } from './values/value_slots';
 import { VALUE_SLOT_BYTES } from './values/value_storage';
 
@@ -1238,7 +1239,7 @@ export class CPU implements MappedPageInvalidator {
 	/** `tag` is ValueTag.Closure or ValueTag.RomFunction, `word` its payload. */
 	/** @internal */ public pushFrame(
 		tag: number, word: number, args: CallFrame | ValueSlots | ReadonlyArray<Value>,
-		kind: number, argBase = 0, supplied = 0, receiverBase = 0, receiverWord = 0,
+		kind: number, argBase = 0, supplied = 0, receiverBase = 0, receiverWord = 0, protection?: Value,
 	): CallFrame {
 		// LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).
 		// A call inside the latched domain reuses its image, and a ROM
@@ -1278,7 +1279,8 @@ export class CPU implements MappedPageInvalidator {
 		const stackBase = vararg ? argumentBase + count + 1 : argumentBase;
 		// A capture still open on a frame slot could store to it, so such a CALL
 		// is refused (C++ Thread::capturesFrameSlot).
-		if (shared && this.gc.threads.capturesFrameSlot(thread.address, argumentBase, stackBase - 1))
+		if (shared && (this.gc.threads.capturesFrameSlot(thread.address, argumentBase, stackBase - 1)
+			|| (protection !== undefined && this.gc.threads.hasOpenCapture(thread.address, argumentBase - 1 - FRAME_SLOT_PROTECTED))))
 			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const frame = thread.acquireFrame();
 		if (stackBase + capacity > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
@@ -1301,8 +1303,11 @@ export class CPU implements MappedPageInvalidator {
 		}
 		// The link belongs to the slot below the arguments; a variadic window has a second
 		// slot directly below it with the distance down to that one (LuaJIT BC_IFUNCV).
-		if (shared) thread.stackRegisters.setEncoded(argumentBase - 1, frameLinkWord(argBase - 1, resume, tag), word);
-		else {
+		if (shared) {
+			if (protection !== undefined) thread.stackRegisters.set(argumentBase - 1 - FRAME_SLOT_PROTECTED, protection);
+			const link = frameLinkWord(argBase - 1, resume, tag, protection === undefined ? 0 : FRAME_TYPE_PROTECTED);
+			thread.stackRegisters.setEncoded(argumentBase - 1, link, word);
+		} else {
 			// A detached activation: its receiver and the MULTRES it interrupts lie below its
 			// frame slot, its kind in the link (C++ CPU::writeDetachedFrameSlots).
 			const slots = thread.stackRegisters, slot = argumentBase - 1;
@@ -1543,17 +1548,22 @@ export class CPU implements MappedPageInvalidator {
 			}
 		}
 		const kind = id === BuiltinFunctionId.PCall ? ProtectedCallKind.PCall : ProtectedCallKind.XPCallBody;
-		const continuationIndex = this.activeThread.pushProtectedCall(kind, returnsToProtectedParent, callBase,
-			returnCount, handler);
-
-		const targetArgumentOffset = id === BuiltinFunctionId.PCall ? 1 : 2;
-		this.invokeProtectedTarget(
-			continuationIndex,
-			argumentCount > 0 ? (detached ?? caller.registers).get(argumentBase) : valueNil(),
-			argumentBase + targetArgumentOffset,
-			Math.max(argumentCount - targetArgumentOffset, 0),
-			detached,
-		);
+		const target = argumentCount > 0 ? (detached ?? caller.registers).get(argumentBase) : valueNil();
+		const skip = id === BuiltinFunctionId.PCall ? 1 : 2;
+		const base = argumentBase + skip, count = Math.max(argumentCount - skip, 0);
+		// ff_pcall / ff_xpcall. Only a fault before entry has no frame.
+		if (!detached && !returnsToProtectedParent && !(returnCount & CALL_RESULT_IMPLICIT) && valueTagIsLuaFunction(valueTag(target))) {
+			try {
+				this.pushFrame(valueTag(target), valuePayload(target), caller, 0, base, count, 0, 0, handler);
+			} catch (error) {
+				if (error === LUA_OUT_OF_MEMORY_SIGNAL || error instanceof LuaExecutionError)
+					this.activeThread.pushProtectedCall(kind, false, callBase, returnCount, handler);
+				throw error;
+			}
+			return;
+		}
+		const continuation = this.activeThread.pushProtectedCall(kind, returnsToProtectedParent, callBase, returnCount, handler);
+		this.invokeProtectedTarget(continuation, target, base, count, detached);
 	}
 
 	/** @internal */ public invokeProtectedTarget(
@@ -1570,8 +1580,8 @@ export class CPU implements MappedPageInvalidator {
 		if (caller === null) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		switch (valueTag(target)) {
 			case ValueTag.Closure: case ValueTag.RomFunction: {
-				const frame = this.pushFrame(valueTag(target), valuePayload(target), detached ?? caller, 0, argumentBase, argumentCount);
-				frame.enterProtected(continuationIndex);
+				if (detached) this.pushFrame(valueTag(target), valuePayload(target), detached, FRAME_PROTECTED, argumentBase, argumentCount, continuationIndex);
+				else this.pushFrame(valueTag(target), valuePayload(target), caller, 0, argumentBase, argumentCount, 0, 0, valueInteger(continuationIndex));
 				return;
 			}
 			case ValueTag.BuiltinFunction: {
@@ -1645,6 +1655,16 @@ export class CPU implements MappedPageInvalidator {
 		continuationIndex: number,
 		error: Value,
 	): void {
+		if (continuationIndex < 0) {
+			const caller = this.activeThread.currentFrame!, code = this.codeForFrame(caller);
+			const word = callReceiver(this, caller, code, (caller.pc - code.firstPc) >>> 2);
+			const args = this.acquireRegisterBuiltinArgs();
+			try {
+				args.bindDetached(valueBool(false), error);
+				this.writeReturnValues(caller, instructionA(word), instructionC(word), args.registers, 0, 2, error);
+			} finally { this.releaseRegisterBuiltinArgs(args); }
+			return;
+		}
 		if (this.finishImplicitProtectedHandler(continuationIndex, false)) return;
 		const caller = this.protectedCaller(continuationIndex);
 		const callBase = this.activeThread.protectedWord(continuationIndex, ProtectedField.Base) | 0;

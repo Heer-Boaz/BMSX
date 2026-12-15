@@ -1050,7 +1050,12 @@ error argument only when unwinding an error. BMSX follows that lifetime.
   apply also on error and on closing a suspended/failed coroutine. Keep the
   error and pending calls in the thread so a Lua handler can yield where
   allowed, and rewinding does not redo effects. `xpcall` runs the message
-  handler **before** those calls, using its existing catch record; a failing
+  handler **before** those calls. A direct Lua body now keeps the handler
+  on the value stack, like LuaJIT's `ff_xpcall`. There is no separate
+  20-byte record for that body. Running the error handler does need one:
+  it tracks recursive failure and prevents yielding inside the handler.
+  The unwinder finds the nearest protected link or runtime catch and a
+  suspended closer retains the catch slot across stack moves. A failing
   closer can replace the error. A plain yield from the body does not close
   it. `coroutine.close` runs handlers on the original thread, non-yieldably.
 - Both the iterator and the event may be callable tables. LuaJIT

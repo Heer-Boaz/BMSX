@@ -167,7 +167,6 @@ void ScalarWindow::emitOffsets() {
 	EQU(cell_ref, UPVALUE_REF);
 	EQU(cell_flags, UPVALUE_FLAGS);
 	EQU(cell_open, UPVALUE_OPEN);
-	EQU(thread_reserved, static_cast<u32>(ThreadField::ProtectedCapacity));
 	EQU(thread_protected, static_cast<u32>(ThreadField::ProtectedDepth));
 	EQU(depth_msb, std::bit_width(THREAD_CONTROL_COUNT_MASK) - 1);
 	EQU(thread_stack, static_cast<u32>(ThreadField::StackBlock));
@@ -196,16 +195,6 @@ void ScalarWindow::emitOffsets() {
 	EQU(caller_base, FrameControlSlot::CallerBase * sizeof(Value));
 	EQU(frame_varg, FRAME_TYPE_VARG);
 	EQU(frame_protected, FRAME_TYPE_PROTECTED);
-	EQU(continuation, FrameControlSlot::ProtectedIndex * sizeof(Value));
-	EQU(thread_handlers, static_cast<u32>(ThreadField::ProtectedBlock));
-	EQU(handler_words, PROTECTED_CALL_BYTES / sizeof(u32));
-	EQU(handler_flags, static_cast<u32>(ProtectedField::Flags));
-	EQU(handler_base, static_cast<u32>(ProtectedField::Base));
-	EQU(handler_wanted, static_cast<u32>(ProtectedField::Wanted));
-	EQU(handler_parent, PROTECTED_CALL_PARENT);
-	EQU(handler_kind, PROTECTED_CALL_KIND_MASK);
-	EQU(handler_xpcall, static_cast<u32>(ProtectedCallKind::XPCallBody));
-	EQU(implicit_result, CallResultPlacement::implicitBit);
 	EQU(vararg_count, VARARG_COUNT);
 	EQU(frame_type, FRAME_TYPE_MASK);
 	EQU(vararg, BLUA32_FUNCTION_VARARG);
@@ -216,7 +205,6 @@ void ScalarWindow::emitOffsets() {
 #undef EQU
 	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));
 	asm volatile("|.define state_growstack, %c0" :: "X" (&ScalarWindow::growStack));
-	asm volatile("|.define protect_call, %c0" :: "X" (&Thread::linkProtectedCall));
 	asm volatile("|.define gc_barrieruv, %c0" :: "X" (&GcHeap::writeBlackClosedValue));
 	asm volatile("|.define gc_root, %c0" :: "X" (&GcHeap::writeRoot));
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));

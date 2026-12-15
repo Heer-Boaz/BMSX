@@ -45,9 +45,8 @@ export const enum ProtectedCallKind {
 export const FRAME_LINK_SHIFT = 8, FRAME_LINK_SLOT_SHIFT = 10, FRAME_LINK_INDEX_SHIFT = 18, FRAME_SLOT_TAG_MASK = 0xff;
 export const FRAME_LINK_SLOT_MASK = 0xff << FRAME_LINK_SLOT_SHIFT;
 export const FRAME_TYPE_MASK = 3 << FRAME_LINK_SHIFT, FRAME_TYPE_VARG = 1 << FRAME_LINK_SHIFT;
-// The frame on a callee register is a protected call's target: the dead register below its frame
-// slot keeps its protected record index as an Integer, and it saves no MULTRES (C++
-// FRAME_TYPE_PROTECTED, LuaJIT FRAME_PCALL).
+// FRAME_PCALL. The slot below the real link holds nil for pcall, the
+// handler for xpcall, or an Integer for a runtime continuation.
 export const FRAME_TYPE_PROTECTED = 2 << FRAME_LINK_SHIFT;
 // No CALL word entered the activation: a thread's first frame, a host or exception entry and every
 // implicit invocation. It reserves FRAME_DETACHED_SLOTS Integer slots at the old top, below its
@@ -62,10 +61,10 @@ export const FRAME_SLOT_RECEIVER_BASE = 3, FRAME_SLOT_RECEIVER_WORD = 2, FRAME_S
 // FrameControlSlot::CallerBase). A CALL-entered frame derives it from its link's call register.
 export const FRAME_SLOT_CALLER_BASE = 4;
 // Below a FRAME_TYPE_PROTECTED slot.
-export const FRAME_SLOT_PROTECTED_INDEX = 1;
+export const FRAME_SLOT_PROTECTED = 1;
 /** The tag word of a linked frame slot for a function value's tag (C++ frameSlotValue). */
-export function frameLinkWord(callSlot: number, resumeIndex: number, tag: ValueTag): number {
-	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | tag) >>> 0;
+export function frameLinkWord(callSlot: number, resumeIndex: number, tag: ValueTag, type = 0): number {
+	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | type | tag) >>> 0;
 }
 export function frameVarargWord(distance: number, tag: ValueTag): number {
 	return ((distance << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG | tag) >>> 0;
@@ -194,14 +193,8 @@ export class CallFrame {
 	/** The record of a protected target, or -1 (C++ CallFrame::protectedIndex). */
 	public get protectedContinuationIndex(): number {
 		const link = this.linkWord, type = link & FRAME_TYPE_MASK, slot = -1 - this.varargDistance;
-		if (type === FRAME_TYPE_PROTECTED) return this.registers.getPayload(slot - FRAME_SLOT_PROTECTED_INDEX);
+		if (type === FRAME_TYPE_PROTECTED) return this.registers.getPayload(slot - FRAME_SLOT_PROTECTED);
 		return type === FRAME_TYPE_DETACHED && (frameLinkFlags(link) & FRAME_PROTECTED) !== 0 ? this.registers.getPayload(slot - FRAME_SLOT_RECEIVER_BASE) : -1;
-	}
-	public enterProtected(continuation: number): void {
-		const slots = this.thread.stackRegisters, slot = this.stackBase - 1 - this.varargDistance, link = slots.getTag(slot);
-		const detached = (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED;
-		slots.setInteger(slot - (detached ? FRAME_SLOT_RECEIVER_BASE : FRAME_SLOT_PROTECTED_INDEX), continuation);
-		slots.setEncoded(slot, (detached ? link | (FRAME_PROTECTED << FRAME_LINK_SLOT_SHIFT) : link | FRAME_TYPE_PROTECTED) >>> 0, slots.getPayload(slot));
 	}
 	/** A thread's first frame: its detached link names no caller (caller base 0). */
 	public get isFirstFrame(): boolean {

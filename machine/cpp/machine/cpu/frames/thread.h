@@ -131,7 +131,6 @@ struct Thread {
 	CallFrame* protectedCaller(u32 index) const;
 	CallResultPlacement protectedResult(u32 index) const;
 	Value protectedValue(u32 index) const;
-	static u32 linkProtectedCall(Thread& thread, Value* slot, u32 word, u32 skip);
 	u32 pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value);
 
 	u32 address;
@@ -181,7 +180,6 @@ private:
 		frame.code = nullptr;
 	}
 	friend struct CallFrame;
-	void writeProtectedCall(u32 index, u32 caller, ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value);
 	u32 protectedCapacity() const;
 	void growStack(size_t valueEnd, Value root);
 	void rebindRegisters();
@@ -209,14 +207,6 @@ inline u32 CallFrame::pc() const { return thread->pc(); }
 inline void CallFrame::setPc(u32 pc) { thread->setPc(pc); }
 inline void CallFrame::setTop(i32 top) { thread->setMultres(top); }
 inline i32 CallFrame::top() const { return thread->multres(); }
-inline void CallFrame::enterProtected(u32 continuation) {
-	const size_t slot = static_cast<size_t>(stackBase()) - 1u - varargDistance();
-	const Value link = thread->stack.get(slot);
-	thread->stack.set(slot - static_cast<size_t>((valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
-		? FrameControlSlot::ReceiverBase : FrameControlSlot::ProtectedIndex), valueInteger(static_cast<i32>(continuation)));
-	thread->stack.set(slot, frameProtectedLink(link));
-}
-
 // Inline with the call path (CPU::pushFrame). The thread record learns the
 // base from the Thread::enterFrame that follows.
 BMSX_ALWAYS_INLINE void CallFrame::bindWindow(i32 base, size_t capacity) {

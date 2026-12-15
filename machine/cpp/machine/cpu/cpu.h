@@ -306,7 +306,7 @@ private:
 	void invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource&);
 	template<class Read> void finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root = valueNil());
 	void finishProtectedCall(u32 continuationIndex, const CallValueSource& source, bool inIssuer = false);
-	void finishProtectedCallWithError(u32 continuationIndex, Value errorValue);
+	void finishProtectedCallWithError(i32 target, Value errorValue);
 	bool finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded, bool inIssuer = false);
 	CallFrame& protectedCaller(u32 continuationIndex);
 	void finishProtectedContinuation(u32 continuationIndex, int resultCount, bool inIssuer = false);
@@ -359,7 +359,7 @@ private:
 	void writeDetachedFrameSlots(size_t slot, Value function, CallResultPlacement result, u32 flags);
 	void restoreEntryMultres(const Value* linkSlot);
 	// `function` is a Closure or a RomFunction.
-	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount);
+	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection = nullptr);
 	ArgumentPlacement enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags);
 	CallFrame* pushFrame(Value function, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);

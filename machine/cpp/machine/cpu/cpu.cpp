@@ -762,18 +762,32 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 		}
 	}
 	const auto kind = id == BuiltinFunctionId::PCall ? ProtectedCallKind::PCall : ProtectedCallKind::XPCallBody;
-	const u32 continuationIndex = m_activeThread->pushProtectedCall(kind, returnsToProtectedParent, result, handler);
-
-	const int targetArgumentOffset = id == BuiltinFunctionId::PCall ? 1 : 2;
-	invokeProtectedTarget(continuationIndex, arguments.values()[0], arguments.tail(targetArgumentOffset));
+	const Value target = arguments.values()[0];
+	const auto args = arguments.tail(id == BuiltinFunctionId::PCall ? 1 : 2);
+	// ff_pcall / ff_xpcall. A direct Lua body carries its own protection.
+	// Only a fault before entry has no frame for the unwinder to find.
+	if (args.frame && !returnsToProtectedParent && !result.implicit() && valueTagIsLuaFunction(valueTag(target))) {
+		try {
+			pushFrame(*args.frame, target, args.base, args.count, &handler);
+		} catch (const LuaExecutionError&) {
+			m_activeThread->pushProtectedCall(kind, false, result, handler);
+			throw;
+		} catch (const LuaOutOfMemorySignal&) {
+			m_activeThread->pushProtectedCall(kind, false, result, handler);
+			throw;
+		}
+		return;
+	}
+	const u32 continuation = m_activeThread->pushProtectedCall(kind, returnsToProtectedParent, result, handler);
+	invokeProtectedTarget(continuation, target, args);
 }
 
 void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource& arguments) {
 	if (valueTagIsLuaFunction(valueTag(target))) {
-		auto* frame = arguments.frame
-			? pushFrame(*arguments.frame, target, arguments.base, arguments.count)
-			: pushFrame(target, arguments.values(), {});
-		if (frame) frame->enterProtected(continuationIndex);
+		if (arguments.frame) {
+			const auto control = valueInteger(continuationIndex);
+			pushFrame(*arguments.frame, target, arguments.base, arguments.count, &control);
+		} else pushFrame(target, arguments.values(), {static_cast<i32>(continuationIndex), 0}, FRAME_PROTECTED);
 		return;
 	}
 	if (valueIsBuiltinFunction(target)) {
@@ -846,7 +860,16 @@ void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read,
 	finishProtectedContinuation(continuationIndex, count, inIssuer);
 }
 
-void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) {
+void CPU::finishProtectedCallWithError(i32 target, Value errorValue) {
+	if (target < 0) {
+		CallFrame& caller = *m_activeThread->currentFrame;
+		PreparedCode& code = codeForFrame(caller);
+		const auto result = callReceiver(caller, code, code.index(caller.pc()));
+		const std::array values{valueBool(false), errorValue};
+		writeReturnValues(caller, result, BuiltinArgsView(values.data(), 2), errorValue);
+		return;
+	}
+	const u32 continuationIndex = target;
 	if (finishImplicitProtectedHandler(continuationIndex, false)) return;
 	CallFrame& caller = protectedCaller(continuationIndex);
 	const auto result = m_activeThread->protectedResult(continuationIndex);
@@ -1405,7 +1428,7 @@ void CPU::restoreEntryMultres(const Value* slot) {
 		m_activeThread->setMultres(static_cast<i32>(valuePayload(slot[-FrameControlSlot::EntryMultres])));
 }
 
-CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount) {
+CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection) {
 	const auto [image, code] = resolveClosureActivation(function);
 	const int callerArgBase = caller.stackBase() + argBase;
 	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, code->entry);
@@ -1416,13 +1439,15 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 	// Both compilers call through a temporary above every live local. LuaJIT
 	// has no check: its frame slots are safe only because its own compiler
 	// emits every instruction.
-	if (m_activeThread->capturesFrameSlot(placement.argumentBase, placement.frameSlot())) [[unlikely]]
+	if (m_activeThread->capturesFrameSlot(placement.argumentBase, placement.frameSlot())
+		|| (protection && m_activeThread->hasOpenCapture(placement.argumentBase - 1 - FrameControlSlot::Protected))) [[unlikely]]
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	auto* frame = m_activeThread->acquireFrame();
 	m_activeThread->reserveFrame(placement.stackEnd(), function);
-	// The link belongs to the slot below the window. Below a variadic
-	// window's arguments the callee register holds the plain function.
-	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(function, static_cast<u32>(argBase - 1), callerResumeIndex()));
+	// Install the real link once, below the arguments even for a vararg frame.
+	const u32 slot = placement.argumentBase - 1;
+	if (protection) m_activeThread->stack.set(slot - FrameControlSlot::Protected, *protection);
+	m_activeThread->stack.set(slot, frameSlotValue(function, argBase - 1, callerResumeIndex(), protection ? FRAME_TYPE_PROTECTED : 0u));
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	frame->executionImage = image;
 	frame->code = code;

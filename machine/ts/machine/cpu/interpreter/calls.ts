@@ -6,7 +6,7 @@ import { ValueTag, valueTagIsLuaFunction } from '../../../spec/blua32/value';
 import { type CPU, RunSignal } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import {
-	FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_TAG_MASK, ProtectedCallKind,
+	FRAME_TYPE_MASK, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_TAG_MASK, ProtectedCallKind,
 	ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, CALL_RESULT_IMPLICIT,
 	frameLinkWord, frameVarargWord, selectedCallResultCount, type CallFrame,
 } from '../frames/call_state';
@@ -142,7 +142,9 @@ export function executeReturn(cpu: CPU, frame: CallFrame, a: number, b: number):
 	const total = decodeValueCount(b, Math.max(frame.top - a, 0));
 	// The link is on the frame's real slot: below a variadic window's arguments.
 	const linkIndex = frame.stackBase - 1 - frame.varargDistance, link = slots.getTag(linkIndex);
-	if ((link & FRAME_TYPE_MASK) !== 0) return executeSpecialReturn(cpu, frame, a, total);
+	const type = link & FRAME_TYPE_MASK;
+	const prepend = type === FRAME_TYPE_PROTECTED && slots.getTag(linkIndex - FRAME_SLOT_PROTECTED) !== ValueTag.Integer;
+	if (type && !prepend) return executeSpecialReturn(cpu, frame, a, total);
 	// The caller is re-created from its frame slot, as ->BC_RET_Z does: its base lies
 	// `register` slots below this frame's slot, its code is its function's, and it resumes
 	// with its function's registers (LuaJIT: base + framesize).
@@ -153,13 +155,18 @@ export function executeReturn(cpu: CPU, frame: CallFrame, a: number, b: number):
 	caller.registers.setSize(code.capacity);
 	// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base and the wanted count.
 	const word = callReceiver(cpu, caller, code, resume), dest = instructionA(word), wanted = instructionC(word);
-	if (total !== 0 && a + total > registers.capacity()) {
-		const copied = Math.min(total, selectedCallResultCount(wanted, total));
-		if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	}
-	// The return is admitted: from here the thread's position is the caller's.
+	// vm_returnp: the true prefix participates in CALL result adjustment.
+	const placed = selectedCallResultCount(wanted, total + (prepend ? 1 : 0));
+	const prefix = prepend && placed ? 1 : 0;
+	const copied = Math.min(total, placed - prefix);
+	if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	thread.pc = (code.firstPc + resume * INSTRUCTION_BYTES) >>> 0;
-	cpu.writeReturnValues(caller, dest, wanted, registers, a, total);
+	if (placed) {
+		const target = cpu.ensureRegisterCapacity(caller, dest + placed - 1);
+		registers.copyRangeTo(target, dest + prefix, a, copied, placed - copied - prefix);
+		if (prepend) target.setBoolean(dest, true);
+	}
+	caller.placeResultTop(dest + placed, wanted);
 	thread.leaveFrame();
 	cpu.resumeFrameBank();
 	return true;
@@ -237,7 +244,7 @@ function executeSpecialReturn(cpu: CPU, frame: CallFrame, a: number, total: numb
  * prepared (its code was prepared again, or its RAM word was written) is verified as a fetch
  * would; one that is no longer backed selects no results and the caller's next fetch faults.
  */
-function callReceiver(cpu: CPU, caller: CallFrame, code: PreparedCode, resume: number): number {
+export function callReceiver(cpu: CPU, caller: CallFrame, code: PreparedCode, resume: number): number {
 	const index = resume - 1;
 	const word = code.words[index];
 	if ((word & 0xff) !== DispatchOp.Refresh) return word;

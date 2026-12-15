@@ -70,8 +70,8 @@ constexpr u32 FRAME_LINK_SHIFT = 8u, FRAME_LINK_SLOT_SHIFT = 10u, FRAME_LINK_IND
 static_assert(MAX_FUNCTION_INSTRUCTIONS == 1u << (32u - FRAME_LINK_INDEX_SHIFT));
 static_assert(MAX_FUNCTION_SLOTS <= 1u << (FRAME_LINK_INDEX_SHIFT - FRAME_LINK_SLOT_SHIFT));
 // `function` is a plain Closure or RomFunction Value: its header is its tag.
-constexpr Value frameSlotValue(Value function, u32 callSlot, u32 resumeIndex) {
-	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT)) << VALUE_HEADER_SHIFT) | function;
+constexpr Value frameSlotValue(Value function, u32 callSlot, u32 resumeIndex, u32 type = 0) {
+	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | type) << VALUE_HEADER_SHIFT) | function;
 }
 // A live frame slot read as its function, without the link.
 constexpr u32 FRAME_SLOT_TAG_MASK = 0xffu;
@@ -89,12 +89,9 @@ constexpr u32 frameLinkRegister(Value slot) { return (valueHeader(slot) >> FRAME
 // bit above the type: a call can supply more arguments than a window holds.
 constexpr u32 FRAME_TYPE_MASK = 3u << FRAME_LINK_SHIFT;
 constexpr u32 FRAME_TYPE_VARG = 1u << FRAME_LINK_SHIFT;
-// The frame on a callee register is the target of a protected call (LuaJIT
-// FRAME_PCALL, lj_frame.h). The register below its frame slot held pcall or
-// one of its arguments and is dead: it keeps the index of the frame's
-// protected record as an Integer (LuaJIT's pcall frame keeps its delta there).
-// A CALL is never between an open producer and its consumer, so this frame
-// saves no MULTRES.
+// FRAME_PCALL (lj_frame.h). The slot below the real link holds nil
+// for pcall or the error function for xpcall. A runtime continuation
+// (e.g. nested pcall(pcall, ...)) instead stores its Integer record index.
 constexpr u32 FRAME_TYPE_PROTECTED = 2u << FRAME_LINK_SHIFT;
 // No CALL word entered the activation: a thread's first frame, a host or
 // exception entry and every implicit invocation. LuaJIT builds a
@@ -125,7 +122,7 @@ constexpr ptrdiff_t ReceiverWord = 2;
 // in the CallInfo across luaF_close, OP_RETURN ci->u2.nres).
 constexpr ptrdiff_t EntryMultres = 1;
 // Below a FRAME_TYPE_PROTECTED slot.
-constexpr ptrdiff_t ProtectedIndex = 1;
+constexpr ptrdiff_t Protected = 1;
 }
 constexpr Value frameVarargSlotValue(Value function, u32 distance) {
 	return (static_cast<Value>((distance << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG) << VALUE_HEADER_SHIFT) | function;
@@ -159,12 +156,6 @@ constexpr Value frameDetachedSlotValue(Value function, u32 flags, u32 resumeInde
 constexpr u32 frameLinkFlags(Value link) {
 	const u32 header = valueHeader(link), type = header & FRAME_TYPE_MASK;
 	return type == FRAME_TYPE_DETACHED ? (header >> FRAME_LINK_SLOT_SHIFT) & 0xffu : type == FRAME_TYPE_PROTECTED ? FRAME_PROTECTED : 0u;
-}
-// The same link as a protected target.
-constexpr Value frameProtectedLink(Value link) {
-	const u32 header = valueHeader(link);
-	const u32 marked = (header & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED ? header | (FRAME_PROTECTED << FRAME_LINK_SLOT_SHIFT) : header | FRAME_TYPE_PROTECTED;
-	return (static_cast<Value>(marked) << VALUE_HEADER_SHIFT) | valuePayload(link);
 }
 // The low word still carries CALL's open/fixed result count. An implicit
 // invocation writes its receiving slot and never publishes an open count.
@@ -274,9 +265,8 @@ struct CallFrame {
 	u32 protectedIndex() const {
 		const Value* slot = linkSlot();
 		return valuePayload((valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED
-			? slot[-FrameControlSlot::ProtectedIndex] : slot[-FrameControlSlot::ReceiverBase]);
+			? slot[-FrameControlSlot::Protected] : slot[-FrameControlSlot::ReceiverBase]);
 	}
-	inline void enterProtected(u32 continuation);
 	u32 varargDistance() const { return frameVarargDistance(registers.slots()[-1]); }
 	u32 functionAddress() const { return functionPrototype(*controlMemory, functionTag(), functionWord()); }
 	// Below captureCount, so the function is a closure.

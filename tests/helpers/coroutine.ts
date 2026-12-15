@@ -258,8 +258,15 @@ return true`,
 	protected_and_failed: `
 local failure = {}
 local co = coroutine.create(function()
-  local ok, value = pcall(function() coroutine.yield('protected'); error(failure) end)
-  assert(not ok and value == failure)
+  local closed
+  local ok, caught, value = pcall(function()
+    return xpcall(function()
+      local guard <close> = setmetatable({}, {__close = function(_, err) closed = err end})
+      coroutine.yield('protected')
+      error(failure)
+    end, function(err) return {cause = err} end)
+  end)
+  assert(ok and not caught and value.cause == failure and closed == value)
   error(failure)
 end)
 local ok, value = coroutine.resume(co)

@@ -97,15 +97,8 @@
 |  blo ->fff_runtime
 |  mov RA, #1
 |1:
-|// Reserve both stacks before overwriting either slot. The runtime
-|// owns growth, callable objects, builtins and the fault continuations.
-|  ldr RB, [DISPATCH, #run_threadRecord]
-|  ldr CARG2, [RB, #thread_protected]
-|  ldr RB, [RB, #thread_reserved]
-|  ubfx CARG2, CARG2, #0, #depth_msb
-|  ubfx RB, RB, #0, #depth_msb
-|  cmp CARG2, RB
-|  bhs ->fff_runtime
+|// Only a Lua target can install a link here. The runtime owns
+|// callable objects, builtin continuations and stack growth.
 |  ldrd CARG12, [RC, #8]
 |  lua_target ->fff_fallback, ->fff_fallback
 |  check_open RC, 0, ->fff_fallback
@@ -114,19 +107,23 @@
 |  add CARG2, RC, #8
 |  check_frame ->fff_fallback
 |  mov BASE, CARG2
-|  str CARG4, [sp]
-|  mov CARG4, RA
-|  mov RA, CARG3
-|  ldr CARG1, [DISPATCH, #run_thread]
-|  mov CARG2, RC
-|  mov CARG3, INS
-|  cmp CARG4, #1
+|  cmp RA, #1
 |  subeq BUDGET, BUDGET, #cost_ff_PCall
 |  subne BUDGET, BUDGET, #cost_ff_XPCall
-|  bl extern protect_call
-|  mov CARG3, RA
-|  lsl RA, CRET1, #3
-|  ldr CARG4, [sp]
+|  mov RB, RC
+|  moveq CARG1, #0                // pcall: no traceback.
+|  moveq CARG2, #0
+|  ldrdne CARG12, [RB]            // xpcall: swap function and traceback.
+|  ldrdne RA, [RB, #-8]
+|  strd CARG12, [RB, #-8]
+|  strne RA, [RB]
+|  ldreq CARG1, [RB, #4]
+|  movne CARG1, RC
+|  orr CARG1, CARG1, #frame_protected
+|  mov RC, RB
+|  decode_RA8 RA, INS
+|  addeq RA, RA, #8
+|  addne RA, RA, #16
 |  b ->link_frame
 |
 |// vm_arm.dasc vmeta_call. Keep the caller's BASE until lj_meta_call
@@ -201,11 +198,11 @@
 |  cmp RB, #iter_call
 |  subeq BUDGET, BUDGET, #cost_ITERN
 |  subne BUDGET, BUDGET, #cost_CALL
+|  ldr CARG1, [RC, #4]
 |->link_frame:
 |// The link stores A in bits 10..17. RA already holds A << 3.
 |  ldr RB, [DISPATCH, #run_code]
 |  ldr RB, [RB, #code_words]
-|  ldr CARG1, [RC, #4]
 |  sub CARG2, PC, RB
 |  orr CARG1, CARG1, RA, lsl #7
 |  orr CARG1, CARG1, CARG2, lsl #16
@@ -554,40 +551,20 @@
 |  sub BUDGET, BUDGET, #cost_RET
 |  b ->BC_CAT_Z
 |
-|// vm_returnp. RC = caller BASE, CARG4 = real link header. The
-|// continuation selects results, not the callee's register number.
-|// Nested protected targets, implicit receivers and unwind handlers
-|// require the runtime's continuation dispatch.
+|// vm_returnp. A Lua body has its handler (or nil) just below
+|// the real link. An Integer names a runtime continuation instead.
 |->vm_returnp:
-|  str CARG2, [sp]
-|  ubfx RB, CARG4, #10, #7
-|  add CARG4, RC, RB, lsl #3
-|  ldr CARG1, [DISPATCH, #run_threadRecord]
-|  ldr RB, [CARG4, #-continuation]
-|  ldr CARG2, [CARG1, #thread_protected]
-|  ubfx CARG2, CARG2, #0, #depth_msb
-|  sub CARG2, CARG2, #1
-|  cmp CARG2, RB
-|  bne ->done
-|  ldr CARG2, [CARG1, #thread_handlers]
-|  mov CARG1, #handler_words
-|  ubfx CARG2, CARG2, #2, #19
-|  mla RB, CARG1, RB, CARG2
-|  ldr CARG1, [DISPATCH, #run_ram]
-|  add CARG2, CARG1, RB, lsl #2
-|  ldr CARG1, [CARG2, #handler_flags]
-|  tst CARG1, #handler_parent
-|  bne ->done
-|  and CARG1, CARG1, #handler_kind
-|  cmp CARG1, #handler_xpcall
-|  bhi ->done
-|  ldr RB, [CARG2, #handler_wanted]
-|  tst RB, #implicit_result
-|  bne ->done
+|  ubfx CARG4, CARG4, #10, #7
+|  add RB, RC, CARG4, lsl #3
+|  ldrb RB, [RB, #-4]
+|  cmp RB, #tag_int
+|  beq ->done
+|  ubfx RB, CARG1, #16, #7
 |  cmp RB, #1
-|  beq ->discard_protected
+|  beq ->discard
+|  str CARG2, [sp]
 |  subhi RB, RB, #1
-|  ldr CARG4, [CARG2, #handler_base]
+|  decode_RA CARG4, CARG1
 |  add CARG4, CARG4, #1
 |  admit_results true
 |// Retire the lower link even if no result reaches it. The shared
@@ -599,21 +576,12 @@
 |  subne RB, RB, CARG2, lsl #3
 |  ldrb CARG2, [RB, #4]
 |  str CARG2, [RB, #4]
-|  ldr RB, [RB, #-continuation]
-|  ldr CARG2, [DISPATCH, #run_threadRecord]
-|  str RB, [CARG2, #thread_protected]
 |  add CARG4, RC, CARG4, lsl #3
 |  mov CARG2, #0
 |  str CARG2, [CARG4, #-8]
 |  mov CARG2, #tag_true
 |  str CARG2, [CARG4, #-4]
 |  b ->place_results
-|->discard_protected:
-|  ldr CARG1, [DISPATCH, #run_threadRecord]
-|  ldr CARG2, [CARG4, #-continuation]
-|  str CARG2, [CARG1, #thread_protected]
-|  ldr RB, [sp]
-|  b ->restore_function
 |
 |.code_op
 |->results:

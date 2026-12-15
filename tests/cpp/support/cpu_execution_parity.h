@@ -140,7 +140,7 @@ private:
 			const u32 flags = frameLinkFlags(*al);
 			if (flags != frameLinkFlags(*bl) || ((valueHeader(*al) ^ valueHeader(*bl)) & FRAME_TYPE_MASK) != 0u) return false;
 			if ((valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED
-				&& al[-FrameControlSlot::ProtectedIndex] != bl[-FrameControlSlot::ProtectedIndex]) return false;
+				&& !value(al[-FrameControlSlot::Protected], bl[-FrameControlSlot::Protected])) return false;
 			if ((flags & (FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION | FRAME_PROTECTED)) != 0u && (valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
 				&& (al[-FrameControlSlot::ReceiverBase] != bl[-FrameControlSlot::ReceiverBase]
 					|| ((flags & FRAME_PROTECTED) == 0u && al[-FrameControlSlot::ReceiverWord] != bl[-FrameControlSlot::ReceiverWord]))) return false;

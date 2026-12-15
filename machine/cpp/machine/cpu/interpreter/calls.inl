@@ -139,7 +139,7 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 // and the wanted count (`ldr INS, [PC, #-4]`, vm_arm.dasc): a frame entered
 // by a CALL stores no receiver. The dispatch copy keeps a word's operands
 // and only replaces its op byte.
-inline CallResultPlacement CPU::callReceiver(CallFrame& caller, PreparedCode& code, u32 resume) {
+CallResultPlacement CPU::callReceiver(CallFrame& caller, PreparedCode& code, u32 resume) {
 	const u32 index = resume - 1u;
 	u32 word = code.words[index];
 	if (instructionOp(word) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] word = refreshCallWord(caller, code, index);
@@ -150,12 +150,14 @@ inline CallResultPlacement CPU::callReceiver(CallFrame& caller, PreparedCode& co
 // ordinary Lua-to-Lua return inline (copy results, restore BASE) and leaves
 // for vmeta/C frames on the frame-type bits (`ands CARG1, PC, #FRAME_TYPE;
 // bne ->BC_RETV1_Z`). Same shape here: one link read; a thread's first frame,
-// protected and detached activations leave this path on its type.
+// detached activations and runtime continuations leave this path on its type.
 inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const int count = produced < 0 ? std::max(frame.top() - a, 0) : produced;
 	const Value* const linkSlot = frame.linkSlot();
 	const Value link = *linkSlot;
-	if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) return executeSpecialReturn(frame, a, count, frameLinkFlags(link));
+	const u32 type = valueHeader(link) & FRAME_TYPE_MASK;
+	const bool prepend = type == FRAME_TYPE_PROTECTED && valueTag(linkSlot[-FrameControlSlot::Protected]) != ValueTag::Integer;
+	if (type && !prepend) return executeSpecialReturn(frame, a, count, frameLinkFlags(link));
 	// The caller is re-created from its frame slot, as ->BC_RET_Z does
 	// (vm_arm.dasc: base from the CALL word's A, LFUNC from the frame slot,
 	// LFUNC->field_pc, KBASE): its base lies `register` slots below this
@@ -172,15 +174,17 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	PreparedCode& code = codeForFrame(*caller);
 	caller->registers = thread.stack.subspan(static_cast<size_t>(callerBase), code.capacity);
 	const auto result = callReceiver(*caller, code, resume);
-	const auto placement = ValuePlacement::fit(count, result.selected(count));
-	const int placed = placement.count();
+	// vm_returnp: the true prefix participates in CALL result adjustment.
+	const int placed = result.selected(count + prepend);
+	const auto placement = ValuePlacement::fit(count, placed - (prepend && placed));
 	if (!frame.registers.containsRange(a, placement.copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	// Only an admitted return may publish the caller position.
 	thread.setPc(code.entry.codeAddress + resume * INSTRUCTION_BYTES);
 	if (placed > 0) {
 		ValueSpan& registers = static_cast<u32>(result.base + placed) > code.capacity
 			? ensureRegisterCapacity(*caller, result.base + placed - 1) : caller->registers;
-		registers.copyFrom(frame.registers, result.base, a, placement.copied, placement.padded);
+		registers.copyFrom(frame.registers, result.base + prepend, a, placement.copied, placement.padded);
+		if (prepend) registers.setPrimitive(result.base, ValueTag::True);
 	}
 	caller->placeResultTop(result, placed);
 	thread.leaveFrame();
