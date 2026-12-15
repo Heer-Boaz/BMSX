@@ -1,7 +1,6 @@
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local ball_flags<const> = require('rules/ball_flags')
-local effects<const> = require('game/field_effects')
 local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 local ball_actor<const> = {}
@@ -65,8 +64,7 @@ function ball_actor:advance(tick)
 			if hard then
 				self.vz=(-self.vz)>>1
 				if self.speed>32 or (self.vz>0x200000 and self.y//65536<=0x1a00) then
-					local p<const> = effects.emit(self,0,self.x//65536,self.y//65536,0)
-					if p then p.aux=self.heading end
+					self.scene.members.match.field_effects:spray(self.heading)
 				end
 			else self.vz=0 end
 			self.z=0
@@ -84,7 +82,7 @@ function ball_actor:advance(tick)
 		if self.flags&0xe0==0 then self.flags=self.flags&~ball_flags.reentering end
 	end
 	self.spin=(self.spin+self.speed)&65535
-	if self.flags&ball_flags.power_mask~=0 and tick&1==0 then effects.emit(self,0,self.x//65536,self.y//65536,self.z//65536) end
+	if self.flags&ball_flags.power_mask~=0 and tick&1==0 then self.scene.members.match.field_effects:spray() end
 end
 -- 852a is the shared release datapath, after the caller's own sound.
 function ball_actor:release(owner,footballer,heading,speed,lift)

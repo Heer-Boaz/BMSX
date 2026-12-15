@@ -171,10 +171,15 @@ APU-deadline voor voetbal, geen extra scheduler en geen eigen renderloop.
   `tests/goal_line_assert.lua` vergelijkt 2 × 2.400 beurten met de cart
   vóór de omzetting (`290ce234c`) en test afzonderlijk een onderbroken
   gebaar, de hoogte van het raakvlak en herintrede aan de andere kant.
-* **Geen WorldObject per deeltje.** `game/field_effects.lua` heeft elf vaste
-  plaatsen die ook na vrijgave gegevens behouden. Het eigendom van die
-  groep hoort bij het veld; niet alle effecten zijn van de bal afkomstig.
-  Houd de groepsgewijze verwerking en eerste-vrije keuze intact.
+* **Veldeffecten:** één `components/field_effects.lua` per wedstrijd
+  reserveert elf plaatsen voor grondsporen en rondvliegende uitrusting.
+  De bal meldt de inslagrichting of laat die bij een supershot weg.
+  De keeper start de nettrilling; de component ontvangt de `net_debris`-events
+  van de wedstrijd-Timeline. `content/field_effects.lua` bevat de timing,
+  poses en levensduur. De renderer leest de laatst gepubliceerde posities,
+  ook als een nieuwe inslag intussen dezelfde plaats heeft gekregen.
+  `tests/field_effects_assert.lua` vergelijkt per veldhelft 240 ticks met
+  `1633ca57a` en toetst afzonderlijk volle bezetting en direct hergebruik.
 
 ## Waar komen beslissingen te liggen?
 

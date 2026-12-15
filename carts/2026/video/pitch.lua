@@ -103,8 +103,8 @@ local draw<const> = function(component,batch)
 	local holder<const> = game.owner
 	local split<const> = holder and holder.is_goalkeeper and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
 	local staff<const> = game.goal_line
-	local props<const>,last_staff<const> = b.effects,28+staff.count
-	for i=1,last_staff+(props and props.visible or 0) do
+	local props<const>,last_staff<const> = game.field_effects,28+staff.count
+	for i=1,last_staff+props.visible do
 		local scale,sx,sy,y
 		if i<=22 then
 			local a<const> = game.players[i]
@@ -118,7 +118,7 @@ local draw<const> = function(component,batch)
 			if not p.visible then goto next_entity end
 			scale,sx,sy,y=p.scale,160-p.x,240-p.y,p.depth
 		elseif i>last_staff then
-			local p<const> = props[props.order[i-last_staff]]
+			local p<const> = props.draws[i-last_staff]
 			y=p.draw_y;scale,sx,sy=camera.project(game,p.draw_x,y,p.draw_z)
 		elseif i>28 then
 			local a<const> = staff[staff.order[i-28]]
@@ -154,7 +154,7 @@ local draw<const> = function(component,batch)
 		if i==27 or i==28 then
 			art.draw(batch,0x1472+variant,0,x,y,unit,posts[i-26].h)
 		elseif i>last_staff then
-			art.draw(batch,props[props.order[i-last_staff]].graphic,0,x,y,unit,unit)
+			art.draw(batch,props.draws[i-last_staff].graphic,0,x,y,unit,unit)
 		elseif i>28 then
 			local a<const> = staff[staff.order[i-28]]
 			if a.double then art.draw(batch,a.pose+6,a.kit*2,x,y,unit,unit,a.mirror) end

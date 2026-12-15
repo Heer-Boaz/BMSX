@@ -83,7 +83,7 @@ local settle<const> = function(c,angle,height,focal)
 end
 
 local follow<const> = function(match)
-	if match.net_shake.playing then
+	if match.field_effects.shake.playing then
 		match.timelines:advance('net_shake')
 		return
 	end

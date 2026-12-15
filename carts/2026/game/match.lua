@@ -2,7 +2,6 @@ local portrait<const> = require('game/captain_portrait')
 local progression<const> = require('cartlib/progression')
 local clock<const> = require('cartlib/clock')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
-local net_shake<const> = require('video/net_shake')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local scene_library<const> = require('cartlib/world/scene_library')
@@ -17,7 +16,7 @@ local sound<const> = require('game/sound')
 local footballer_actor<const> = require('actors/footballer/footballer')
 local switches<const> = require('game/credit')
 local relations<const> = require('game/relations')
-local effects<const> = require('game/field_effects')
+local field_effects<const> = require('components/field_effects')
 local special<const> = require('game/special_shot')
 local ending_camera<const> = require('game/ending_camera')
 local medal_presenter<const> = require('game/medal_presenter')
@@ -64,7 +63,7 @@ function fixture.register()
 	prefab.define({
 		def_id = 'match',
 		class = fixture,
-		components = {timeline_component.new,fsm_component.factory({'goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera','medal_presenter'})},
+		components = {timeline_component.new,field_effects.new,fsm_component.factory({'goal_sequence','penalty_sequence','full_time','card_scene','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
 			tick=-69, stand_zone=-1, credits=0, keys=0, roster_revision=0, phase=match_phase.field_entry,
 			line_pending=false, stop_x=0, stop_y=0, scroll_x=0, scroll_y=160, spectators=0,
@@ -133,8 +132,6 @@ function fixture:bind()
 		self.timelines:register('restart_sign', sign.def)
 	end
 	self.restart_sign = self.timelines:get('restart_sign')
-	self.net_shake=self.timelines:register('net_shake',net_shake.definition)
-	self:on({event='net_debris',handler=net_shake.debris})
 end
 
 function fixture:onspawn()
@@ -184,7 +181,8 @@ end
 function fixture.advance(match,keys)
 	local pressed<const> = switches.sample(match,keys)
 	if match.phase~=match_phase.full_time and (match.cup.pads[0].side<0 or match.cup.pads[1].side<0) then controls.join(match,pressed) end
-	if match.ball.effects and (match.ball.effects.used~=0 or match.ball.effects.visible~=0) then effects.advance(match) end
+	local effects<const> = match.field_effects
+	if effects.used ~= 0 or effects.visible ~= 0 then effects:advance() end
 	-- 72be counts visible game ticks (not presentations); 2c5ce runs
 	-- its own eight-frame program even when the stand leaves the screen.
 	if not match.shootout then

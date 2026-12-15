@@ -11,7 +11,6 @@ local sound<const> = require('game/sound')
 local claim<const> = require('services/possession').claim_for_restart
 local move<const> = require('actors/goalkeeper/movement').step
 local award<const> = require('game/score').award
-local shake<const> = require('video/net_shake')
 local strips<const> = require('content/goalkeeper_actions')
 
 -- 7AAA posts contact after the keeper's slot. The ball finishes its step
@@ -164,7 +163,7 @@ end
 local rebound<const> = function(self)
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
-	shake.start(match,self)
+	match.field_effects:shake_net(self)
 	self.x=self.side==1 and -0x1d80 or 0x1d80
 	self.fx=(self.x<<16)|(self.fx&65535)
 	ball.flags=(ball.flags&0xfcff)|0x80
