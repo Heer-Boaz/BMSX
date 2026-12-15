@@ -187,6 +187,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define state_growstack, %c0" :: "X" (&ScalarWindow::growStack));
 	asm volatile("|.define protect_call, %c0" :: "X" (&Thread::linkProtectedCall));
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));
 	asm volatile("|.define call_builtin, %c0" :: "X" (&CPU::executeBuiltin));

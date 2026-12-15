@@ -148,6 +148,24 @@ void CPU::fixArmStack() {
 	publishScalarFrontier(window, window.next, window.remaining);
 	window.next = nullptr;
 }
+
+// lj_state_growstack, entered before the link is installed. BASE still
+// names the caller and its slots root the function and supplied arguments.
+// Only the published fault site needs the debit here: ins_callt retries
+// with the live budget, and charges the transition on entry as usual.
+bool CPU::ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word) {
+	window.remaining -= BC_CYCLES[instructionOp(word)];
+	window.cpu->fixArmStack();
+	Thread& thread = *window.thread;
+	CallFrame& caller = *thread.currentFrame;
+	const size_t end = caller.stackBase() + extent;
+	if (end > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
+	thread.reserveFrame(end, caller.registers.get(instructionA(word)));
+	window.regs = caller.registers;
+	window.stackEnd = thread.stack.slots() + thread.stackCapacity;
+	thread.recordWindowWrites(window.cpu->m_memory.ramWriteWatches());
+	return window.cpu->m_heap.finalMarkPending();
+}
 #endif
 
 // Like LuaJIT saving BASE and PC before entering the runtime (vm_arm.dasc),
