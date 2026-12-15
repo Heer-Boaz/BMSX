@@ -167,12 +167,20 @@ void hashBudgetFollowsReservedSlots(bmsx::CPU& cpu) {
 	const auto logical = cpu.luaHeap().usedBytes();
 	auto table = cpu.createTable(0, 3);
 	const u32 backing = table.hashAddress();
+	require(backing == table.address() + TableRecord::HEADER_BYTES
+		&& table.trackedHeapBytes() == cpu.heapAllocator().allocationBytes(table.address() - GC_OBJECT_PREFIX),
+		"a small named record owns its nodes in the header allocation");
 	for (size_t i = 0; i < 4; ++i) table.setInteger(keys[i], valueInteger(29));
 	require(table.hashSlots() == 4u && table.hashAddress() == backing && cpu.luaHeap().usedBytes() == logical + TableRecord::HEADER_BYTES + 4u * HASH_NODE_BYTES,
 		"a three-slot request reserves and pays for all four slots");
 	table.setInteger(keys[0], valueNil());
 	require(cpu.luaHeap().usedBytes() == logical + TableRecord::HEADER_BYTES + 4u * HASH_NODE_BYTES, "removal does not release reserved storage");
+	table.setInteger(keys[0], valueInteger(29));
+	table.setInteger(keys[4], valueInteger(30));
+	require(table.hashAddress() != backing && table.getInteger(keys[0]) == valueInteger(29)
+		&& table.getInteger(keys[4]) == valueInteger(30), "hash growth moves the inline nodes before retiring them");
 	table.clear();
+	require(cpu.luaHeap().usedBytes() == logical + TableRecord::HEADER_BYTES, "clear releases the expanded hash once");
 }
 
 void reservedHashSurvivesDeletionAndRestore(bmsx::CPU& cpu) {

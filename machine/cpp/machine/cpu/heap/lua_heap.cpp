@@ -93,12 +93,12 @@ u32 LuaHeap::reserveRecord(u32 bytes, bool object, u32 backingBytes, u32 backing
 }
 
 u32 LuaHeap::allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField,
-	Value root0, Value root1, Value root2, std::optional<u32> recordCharge, u32 secondBytes, u32 secondField) {
-	const u32 charged = recordCharge.value_or(bytes + backingBytes + secondBytes);
-	auto recovery = admit(charged, bytes + (object ? GC_OBJECT_PREFIX : 0u) + backingBytes + secondBytes, root0, root1, root2);
+	Value root0, Value root1, u32 secondBytes, u32 secondField) {
+	const u32 charged = bytes + backingBytes + secondBytes;
+	auto recovery = admit(charged, charged + (object ? GC_OBJECT_PREFIX : 0u), root0, root1);
 	for (;;) {
 		if (const u32 address = reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField)) return address;
-		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root0, root1, root2);
+		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root0, root1);
 	}
 }
 

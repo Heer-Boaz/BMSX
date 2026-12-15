@@ -11,18 +11,21 @@
 
 namespace bmsx {
 
-// lj_tab.c newtab: the array pointer addresses the slots immediately
-// following the header until growth separates them. No layout flag needed.
+// lj_tab.c newtab: one small vector can follow the table in the
+// same chunk. With no array, use that same byte budget for nodes.
 u32 TableRecord::reserve(GcHeap& heap, u32 array, u32 hash, Value source) {
-	const u32 bytes = array * sizeof(Value);
-	const bool colocated = array > 0 && array <= MAX_COLOSIZE;
-	const u32 header = HEADER_BYTES + (colocated ? bytes : 0u);
-	const u32 backing = colocated ? 0u : bytes;
-	const u32 field = colocated ? 0u : static_cast<u32>(TableHeader::ArrayStorage);
-	const u32 nodes = hashStorageBytes(hash), nodeField = static_cast<u32>(TableHeader::HashStorage);
-	const u32 address = heap.budget.allocateRecord(header, true, backing, field, source, valueNil(), valueNil(),
-		std::nullopt, nodes, nodeField);
-	if (colocated) heap.memory.writeRamRecordWord(address + static_cast<u32>(TableHeader::ArrayStorage), address + HEADER_BYTES);
+	const u32 bytes = array * sizeof(Value), nodes = hashStorageBytes(hash);
+	const bool inlineArray = array && bytes <= MAX_COLO_BYTES;
+	const bool inlineHash = !array && hash && nodes <= MAX_COLO_BYTES;
+	const u32 tail = inlineArray ? bytes : inlineHash ? nodes : 0u;
+	const u32 address = heap.budget.allocateRecord(HEADER_BYTES + tail, true,
+		inlineArray ? 0u : bytes, inlineArray ? 0u : static_cast<u32>(TableHeader::ArrayStorage),
+		source, valueNil(),
+		inlineHash ? 0u : nodes, inlineHash ? 0u : static_cast<u32>(TableHeader::HashStorage));
+	if (tail) {
+		const auto field = inlineArray ? TableHeader::ArrayStorage : TableHeader::HashStorage;
+		heap.memory.writeRamRecordWord(address + static_cast<u32>(field), address + HEADER_BYTES);
+	}
 	return address;
 }
 
@@ -254,7 +257,11 @@ int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value 
 	}
 	const int slot = isNil(key) ? -1 : reinsertMapping(array, body, nextFree, key, valueNil());
 	if (nextFree != firstFree) writeHeader(TableHeader::Free, static_cast<u32>(nextFree));
-	m_heap->budget.replaceRecord(keepHash ? 0 : oldStorage, previous, requested);
+	if (!keepHash && oldStorage) {
+		if (oldStorage == m_address + HEADER_BYTES) m_heap->arena.shrinkInPlace(m_address - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + HEADER_BYTES);
+		else m_heap->arena.free(oldStorage);
+	}
+	m_heap->budget.resizeRecordCharge(previous, requested);
 	return slot;
 }
 
@@ -279,19 +286,17 @@ void TableRecord::initializeHash(u32 address, u32 count) {
 	m_memory->invalidateRamWrite(address & RAM_RECORD_WORD_MASK, hashStorageBytes(count));
 }
 
-u32 TableRecord::freeSeparateStorage() {
-	if (const u32 hash = hashAddress()) m_heap->budget.releaseRecord(hash, hashStorageBytes(hashSlots()));
-	const u32 base = arrayAddress();
-	if (!base) return 0u;
-	const u32 bytes = sizeof(Value) * arrayCapacity();
-	if (base == m_address + HEADER_BYTES) return bytes;
-	m_heap->budget.releaseRecord(base, bytes);
-	return 0u;
+bool TableRecord::freeSeparateStorage() {
+	const u32 hash = hashAddress(), array = arrayAddress(), tail = m_address + HEADER_BYTES;
+	if (hash && hash != tail) m_heap->arena.free(hash);
+	if (array && array != tail) m_heap->arena.free(array);
+	return hash == tail || array == tail;
 }
 
 void TableRecord::freeRecord() {
-	const u32 colocated = freeSeparateStorage();
-	m_heap->budget.releaseObject(m_address, HEADER_BYTES + colocated);
+	const u32 storage = storageBytes(arrayCapacity(), hashSlots());
+	freeSeparateStorage();
+	m_heap->budget.releaseObject(m_address, HEADER_BYTES + storage);
 }
 
 namespace {
@@ -670,10 +675,9 @@ i32 TableRecord::length(GcHeap& heap, u32 address) noexcept {
 
 void TableRecord::clear() {
 	m_heap->tableEntriesMoved(m_address);
-	if (const u32 colocated = freeSeparateStorage()) {
-		m_heap->arena.shrinkInPlace(m_address - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + HEADER_BYTES);
-		m_heap->budget.resizeRecordCharge(colocated, 0u);
-	}
+	const u32 storage = storageBytes(arrayCapacity(), hashSlots());
+	if (freeSeparateStorage()) m_heap->arena.shrinkInPlace(m_address - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + HEADER_BYTES);
+	m_heap->budget.resizeRecordCharge(storage, 0u);
 	bindHash(0, 0);
 	writeHeader(TableHeader::Array, 0);
 	writeHeader(TableHeader::ArrayStorage, 0u);
@@ -758,7 +762,7 @@ size_t TableRecord::trackedHeapBytes() const {
 	const u32 storage = hashAddress(), array = arrayAddress();
 	return m_heap->arena.allocationBytes(m_address - GC_OBJECT_PREFIX)
 		+ (array && array != m_address + HEADER_BYTES ? m_heap->arena.allocationBytes(array) : 0u)
-		+ (storage != 0u ? m_heap->arena.allocationBytes(storage) : 0u);
+		+ (storage && storage != m_address + HEADER_BYTES ? m_heap->arena.allocationBytes(storage) : 0u);
 }
 
 } // namespace bmsx
