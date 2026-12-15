@@ -24,7 +24,7 @@ const TABLE_MAX_ARRAY_INDEX = 0x7fffffff;
 // A hash store carries an unprobed, absent (-1), or matched hash node,
 // including a matched tombstone.
 export const TABLE_HASH_UNPROBED = -2;
-export const HASH_STORE_DECLINED = -3;
+const RESIZE_FAILED = -2;
 export const TABLE_INDEX_CHAIN_LIMIT = 2000;  // Lua 5.5 MAXTAGLOOP
 export const enum TableLookupStatus { Resolved, ChainExhausted, Invoke, NonTable, Store }
 export type TableLookupResult = { value: Value; slot: number; status: TableLookupStatus; receiver: number };
@@ -472,27 +472,19 @@ export class TableRecords {
 			this.overwriteNode(record, slot & RAM_RECORD_WORD_MASK, value);
 			return index;
 		}
-		let slot = this.newKey(record, key, hash, words, home);
-		if (!slot) {
-			let recovery = LuaAllocationRecovery.CurrentOrFresh;
-			do {
-				recovery = this.heap.recoverAllocation(recovery, valueTable(record), key, value);
-				slot = this.newKey(record, key);
-			} while (!slot);
-		}
+		const slot = this.newKey(record, key, value, hash, words, home);
 		memory.writeRamRecordPair(slot, word, tag);
 		if (valueTag(key) === ValueTag.Integer && (asInteger(key) - 1 >>> 0) < this.arrayCapacity(record)) return -1;
 		return (slot - (this.hashAddress(record) & RAM_RECORD_WORD_MASK)) / HASH_NODE_BYTES;
 	}
 
-	// lj_tab_newkey: no GC step between returning a TValue address and
-	// HSTORE. Zero means that the backing really could not be reserved.
-	public newKey(record: number, key: Value, hash = this.hashSize(record), words = this.hashAddress(record),
-		home = hashCanonicalTableKey(key) & (hash - 1)): number {
+	// lj_tab_newkey: no GC step between returning a TValue address and HSTORE.
+	private newKey(record: number, key: Value, value: Value, hash: number, words: number, home: number): number {
 		let node = hash ? this.insertHashWithoutGrowth(record, home, key, hash, words, false) : -1;
 		if (node < 0) {
-			node = this.growForNewKey(record, key);
-			if (node === HASH_STORE_DECLINED) return 0;
+			let recovery = LuaAllocationRecovery.CurrentOrFresh;
+			while ((node = this.growForNewKey(record, key)) === RESIZE_FAILED)
+				recovery = this.heap.recoverAllocation(recovery, valueTable(record), key, value);
 		}
 		this.invalidateMetamethod(record, key);
 		this.heap.writeBarrier(record, GC_RECORD_LINK);
@@ -641,7 +633,7 @@ export class TableRecords {
 		this.planRehash(record, key);
 		const plan = this.resizePlan, capacity = tableHashCapacity(plan.hashEntries);
 		const previous = TableRecords.storageBytes(array, hash), requested = TableRecords.storageBytes(plan.array, capacity);
-		if (requested > previous && this.heap.budget.usedBytes() + requested - previous > this.heap.budget.capacity()) return HASH_STORE_DECLINED;
+		if (requested > previous && this.heap.budget.usedBytes() + requested - previous > this.heap.budget.capacity()) return RESIZE_FAILED;
 		return this.resize(record, plan.array, capacity, plan.pureArrayGrowth && capacity === hash, key, previous, requested);
 	}
 	private resize(record: number, array: number, hash: number, keepHash: boolean, key: Value, previous: number, requested: number): number {
@@ -649,7 +641,7 @@ export class TableRecords {
 		const oldWords = this.hashAddress(record);
 		const memory = this.heap.memory, arena = this.heap.arena;
 		const storage = keepHash ? oldWords : hash ? arena.allocate(TableRecords.hashStorageBytes(hash), true) : 0;
-		if (hash && !storage) return HASH_STORE_DECLINED;
+		if (hash && !storage) return RESIZE_FAILED;
 		const oldBase = this.arrayAddress(record);
 		const colocated = oldBase === record + TableRecords.HEADER_BYTES;
 		let base = oldBase;
@@ -657,7 +649,7 @@ export class TableRecords {
 			base = oldBase && !colocated ? arena.resizeBacking(oldBase, array * VALUE_BYTES) : arena.allocate(array * VALUE_BYTES, true);
 			if (!base) {
 				if (storage && !keepHash) arena.free(storage);
-				return HASH_STORE_DECLINED;
+				return RESIZE_FAILED;
 			}
 			if (colocated) {
 				this.copyStorage(base, oldBase, oldArray * VALUE_BYTES);
@@ -695,7 +687,7 @@ export class TableRecords {
 			const hash = this.hashSize(record), previous = TableRecords.storageBytes(capacity, hash);
 			const requested = TableRecords.storageBytes(end, hash), owner = valueTable(record);
 			let recovery = this.heap.budget.admit(requested - previous, requested, owner);
-			while (this.resize(record, end, hash, hash === 0, valueNil(), previous, requested) === HASH_STORE_DECLINED)
+			while (this.resize(record, end, hash, hash === 0, valueNil(), previous, requested) === RESIZE_FAILED)
 				recovery = this.heap.recoverAllocation(recovery, owner);
 		}
 		this.heap.writeBarrier(record, GC_RECORD_LINK);

@@ -385,6 +385,9 @@
 |  cmp CARG1, #0xff000000
 |  bhi ->done
 |->new_valid:
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq ->new_raw
 |  check_method RC, CARG1, mm_newindex, ->done
 |  mov CARG3, CARG2
 |  uxtb RB, INS
@@ -395,24 +398,41 @@
 |  movne CARG1, BASE
 |  ubfx RA, INS, #16, #7
 |  add RA, CARG1, RA, lsl #3
-|  ldrb RB, [RA, #4]
-|  cmp RB, #0
+|  ldrd RA, [RA]
+|  cmp RC, #0
 |  beq ->field_done
-|
-|// AAPCS: heap, guest table address, canonical Value in CARG3:CARG4.
-|// newKey can rehash but cannot run GC or relocate the stack.
-|  mov RC, INS
 |  ubfx CARG2, INS, #8, #7
 |  ldr CARG2, [BASE, CARG2, lsl #3]
+|  sub BUDGET, BUDGET, #cost_SETT
+|  b >1
+|->new_raw:
+|  mov CARG3, CARG2
+|  ubfx RB, INS, #8, #7
+|  add RB, BASE, RB, lsl #3
+|  ldrd RA, [RB, #24]
+|  cmp RC, #0
+|  beq ->raw_stored
+|  ldr CARG2, [RB, #8]
+|  sub BUDGET, BUDGET, #cost_ff_RawSet
+|1:
+|// lj_tab_newkey(heap, table, key). Keep the value, not its movable
+|// stack address, in RA:RC. Its register or constant is still a GC root.
 |  ldr CARG1, [LREG, #run_heap]
+|  save_vm
 |  bl extern new_key
-|  mov INS, RC
-|  cmp CARG1, #0
-|  mvneq RA, #hash_declined
-|  beq ->done
-|  ldrd CARG3, [RA]
-|// newKey already applied the barrier to both edges.
-|  b ->field_store
+|  strd RA, [CRET1]
+|  private_write
+|  ldr INS, [PC, #-4]
+|  uxtb RB, INS
+|  cmp RB, #op_call
+|  beq ->raw_inserted
+|  resume_vm
+|->raw_inserted:
+|  ldr BASE, [LREG, #run_base]
+|  ubfx RA, INS, #8, #7
+|  add RB, BASE, RA, lsl #3
+|  ldrd CARG12, [RB, #8]
+|  b ->fff_resgc
 |
 |// BC_TSETS label 4: a removed or template key becomes live
 |// again. The key itself needs the barrier even for a scalar value.

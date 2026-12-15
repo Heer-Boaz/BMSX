@@ -1,36 +1,37 @@
-|// BC_FNEW. A published prototype without captures is already
-|// a function value. Writable records and cell binding need the
-|// runtime's record latch and published stack (lj_func_newL_gc).
-|.if HAS_IDIV
+|// BC_FNEW. The record latch owns ROM and BIOS-load functions alike.
 |=>BC_CLOSUREREG:
 |  lsl RC, RC, #3
-|  ldrd CARG12, [BASE, RC]
-|  cmp CARG2, #tag_int
+|  ldrd CARG34, [BASE, RC]
+|  cmp CARG4, #tag_int
 |  bne ->done
+|  mov CARG2, CARG3
 |  b >1
 |=>BC_CLOSURE:
 |  ldr RB, [PROTO, #code_k]
-|  ldr CARG1, [RB, RC, lsl #3]
+|  ldr CARG2, [RB, RC, lsl #3]
 |1:
-|  rom_bank CARG1, RB
-|  ldr CARG2, [RB, #bank_table]
-|   ldr CARG4, [RB, #bank_bytes]
-|  sub CARG3, CARG1, CARG2
-|  cmp CARG3, CARG4
-|  bhs ->done
-|  mov CARG2, #fn_bytes
-|.long 0xe733f112  // udiv CARG4, CARG3, CARG2 (ARMv7VE)
-|   ldr RB, [RB, #bank_records]
-|  mul CARG4, CARG2, CARG4
-|  cmp CARG3, CARG4
-|  bne ->done
-|  add RB, RB, CARG3
-|  ldr CARG2, [RB, #fn_captures]
-|  cmp CARG2, #0
-|  bne ->done
-|  mov CARG2, #tag_rom
-|  result cost_CLOSURE
-|.endif
+|  ldr CARG1, [LREG, #run_cpu]
+|  add CARG3, LREG, #run_regs
+|  sub BUDGET, BUDGET, #cost_CLOSURE
+|  save_vm
+|  bl extern func_newL_gc
+|  cmp CRET2, #0
+|  beq ->vm_leave
+|  b ->vm_result
+|
+|// BC_CAT. A __concat call resumes via the saved concat continuation.
+|=>BC_CONCAT:
+|  sub BUDGET, BUDGET, #cost_CONCAT
+|  b >1
+|=>BC_CONCATN:
+|  sub BUDGET, BUDGET, #cost_CONCATN
+|1:
+|  ldr CARG1, [LREG, #run_cpu]
+|  add CARG2, LREG, #run_regs
+|  mov CARG3, INS
+|  save_vm
+|  bl extern meta_cat
+|  resume_vm
 |
 |// The host prototype and its guest record have the same stride.
 |// ROM address selects the bank. RAM records lie outside both

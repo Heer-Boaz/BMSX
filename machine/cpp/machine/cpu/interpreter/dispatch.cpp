@@ -350,6 +350,9 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #ifdef BMSX_ARM32_DISPATCH
 	// Rebind storage after helpers: a stack or global bank may have moved,
 	// the active image changed or rewind history started a new epoch.
+	window.cpu = this;
+	window.threadAddress = thread.address;
+	window.rootThread = m_rootView.address;
 	window.heap = &m_heap;
 	window.strings = &m_stringPool;
 	window.ram = m_memory.ramData();
@@ -366,7 +369,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			const auto& rom = owner->romFunctions;
 			window.banks[i] = {rom.tableAddress, static_cast<u32>(rom.prototypes.size() * BLUA32_FUNCTION_RECORD_SIZE),
 				rom.prototypes.data(), owner->constPool.slots(), static_cast<u32>(owner->constPool.size()),
-				owner->tableTemplates.data(), rom.records};
+				owner->tableTemplates.data()};
 		}
 	}
 	auto bindRun = [&] {
@@ -578,11 +581,10 @@ dispatch_word: __attribute__((unused));
 				word = window.dispatch(budget, ip, bmsx_vm_dispatch);
 				m_armWindow = nullptr;
 				if (!window.next) {
-					// The collector published this instruction and may have
-					// moved the stack. Its result has already been placed.
-					RESUME_SCALAR_FRONTIER();
-					if (DISPATCH_CONTINUES()) goto dispatch_word;
-					goto dispatch_block_end;
+					// A runtime call consumed the saved PC: collection,
+					// transfer to a method, or HALT. Re-enter on the live frame.
+					pending = false;
+					goto dispatch_continue;
 				}
 				ip = window.next;
 				budget = window.remaining;

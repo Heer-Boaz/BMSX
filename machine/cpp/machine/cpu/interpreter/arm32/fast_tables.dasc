@@ -8,7 +8,7 @@
 |  b ->meta
 |  ffunc Metafield, 2
 |  cmp CARG2, #tag_string
-|  bne ->done
+|  bne ->fff_fallback
 |  cmp CARG4, #tag_table
 |  bne ->resnil
 |  mov RA, #0
@@ -43,13 +43,13 @@
 |  ffunc SetMetatable, 2
 |  cmp CARG2, #tag_table
 |  cmpeq CARG4, #tag_table
-|  bne ->done
+|  bne ->fff_fallback
 |  ldr RB, [LREG, #run_ram]
 |  ubfx CARG2, CARG1, #2, #19
 |  add CARG2, RB, CARG2, lsl #2
 |  ldr CARG4, [CARG2, #tab_meta]
 |  cmp CARG4, #0
-|  bne ->done
+|  bne ->fff_fallback
 |  ldrb CARG4, [CARG2, #gc_color]
 |  cmp CARG4, #gc_black
 |  bne >1
@@ -67,7 +67,7 @@
 |// __index / __newindex tests. A new key still needs lj_tab_set.
 |=>FF_RawGet:
 |  cmp CARG4, #3
-|  blo ->done
+|  blo ->fff_fallback
 |  ldrd CARG1, [RC, #8]
 |  cmp CARG2, #tag_rom_table
 |  beq ->raw_rom
@@ -75,12 +75,12 @@
 |  b >1
 |=>FF_RawSet:
 |  cmp CARG4, #4
-|  blo ->done
+|  blo ->fff_fallback
 |  ldrd CARG1, [RC, #8]
 |  mov RA, RC
 |1:
 |  cmp CARG2, #tag_table
-|  bne ->done
+|  bne ->fff_fallback
 |  ldrd CARG3, [RC, #16]
 |  ldr RB, [LREG, #run_ram]
 |  ubfx CARG1, CARG1, #2, #19
@@ -122,7 +122,8 @@
 |  b ->field_store
 |->raw_miss:
 |  cmp RA, #0
-|  bne ->done
+|  movne CARG4, #tag_string
+|  bne ->new_raw
 |  mov CARG1, #0
 |  mov CARG2, #0
 |  b ->raw_result

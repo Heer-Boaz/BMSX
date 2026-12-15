@@ -76,8 +76,9 @@ int main(int argc, char **argv)
 	      ".type bmsx_vm_dispatch, %object\nbmsx_vm_dispatch:\n", fp);
 	for (int i = 0; i < DISPATCH_COUNT; i++) {
 		int ofs = dasm_getpclabel(Dst, i);
-		/* Instructions and builtins without an ARM handler enter C++. */
-		if (ofs == -2) ofs = (uint8_t *)glob[GLOB_done] - (uint8_t *)code;
+		/* Builtins without an assembly body go directly to their
+		   runtime entry, not back through bytecode dispatch. */
+		if (ofs == -2) ofs = (uint8_t *)glob[i >= FF_BASE ? GLOB_fff_runtime : GLOB_done] - (uint8_t *)code;
 		fprintf(fp, "\t.word bmsx_vm_arm+%d\n", ofs);
 	}
 	fputs(".size bmsx_vm_dispatch, .-bmsx_vm_dispatch\n.section .note.GNU-stack,\"\",%progbits\n", fp);

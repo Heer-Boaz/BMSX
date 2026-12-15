@@ -323,7 +323,7 @@ void CPU::rebindRelocatedThread(u32 address) {
 		if (thread.address != address) return;
 		thread.bindStack();
 #ifdef BMSX_ARM32_DISPATCH
-		if (m_armWindow && &thread == m_activeThread) {
+		if (m_armWindow && thread.address == m_armWindow->threadAddress && thread.currentFrame) {
 			m_armWindow->regs = thread.currentFrame->registers;
 			thread.recordWindowWrites(m_memory.ramWriteWatches());
 		}
@@ -588,6 +588,9 @@ void CPU::haltUntilIrq() {
 }
 
 void CPU::hardHalt() {
+#ifdef BMSX_ARM32_DISPATCH
+	if (m_armWindow) fixArmStack();
+#endif
 	m_runSignals = (m_runSignals & ~(RunYield | RunWaitingInterrupt)) | RunHardHalted;
 }
 
@@ -1328,32 +1331,43 @@ u32 CPU::readExceptionDomainWord() const {
 	return m_exceptionDomainWord;
 }
 
-u32 CPU::createClosure(CallFrame& frame) {
-	const auto& record = m_functionRecordLatch;
+// lj_func_newL_gc. The parent may still be in the interpreter's BASE,
+// not the published thread view. Only indices survive allocation.
+Value CPU::newLuaFunction(CPU& cpu, u32 functionAddress, const ValueSpan& registers) {
+	const Value function = frameSlotFunction(registers.slots()[-1]);
+	const u32 parent = valuePayload(function);
+	auto* image = cpu.executionImageForDomain(functionDomain(cpu.m_memory, valueTag(function), parent));
+	if (!cpu.readFunctionRecordOnBus(*image, functionAddress)) {
+		cpu.hardHalt();
+		return valueNil();
+	}
+	const auto& record = cpu.m_functionRecordLatch;
 	const u32 count = record.upvalueCount;
-	if (count == 0u) return allocateClosure(decodePrototype(record), 0u);
-	const bool latched = !record.romBacked;
-	if (count > maxClosureCaptures(latched))
-		throw LuaOutOfMemorySignal{};
+	// A published record without captures is its own function value.
+	if (!count && record.romBacked) return valueRomFunction(record.address);
+	if (count > maxClosureCaptures(!record.romBacked)) throw LuaOutOfMemorySignal{};
 
 	Span<const u8> view;
-	if (!m_memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, view)) {
-		hardHalt(); return 0u;
+	if (count && !cpu.m_memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, view)) {
+		cpu.hardHalt();
+		return valueNil();
 	}
-	const u32 closure = allocateClosure(decodePrototype(record), count);
-	const u32 parent = frame.functionWord(), base = frame.stackBase(), thread = frame.thread->address;
-	const u32 inherited = frame.captureCount();
+	const u32 base = registers.slots() - cpu.m_activeThread->stack.slots();
+	const u32 capacity = registers.size();
+	const u32 thread = cpu.m_activeThread->address;
+	const u32 inherited = functionCaptureCount(cpu.m_memory, valueTag(function), parent);
+	const u32 closure = cpu.allocateClosure(cpu.decodePrototype(record), count);
 	for (u32 i = 0; i < count; ++i) {
 		const u32 word = readLE32(view.data() + i * BLUA32_UPVALUE_RECORD_SIZE);
 		const u32 index = word & BLUA32_UPVALUE_INDEX_MASK;
 		const bool local = (word & BLUA32_UPVALUE_IN_STACK_MASK) != 0u;
-		if (index >= (local ? frame.registers.size() : inherited)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		if (index >= (local ? capacity : inherited)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const u32 cell = local
-			? Upvalue::capture(m_heap, thread, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) != 0u, closure)
-			: ClosureRecord::captureAddress(m_memory, parent, index);
-		ClosureRecord::setCaptureAddress(m_memory, closure, i, cell);
+			? Upvalue::capture(cpu.m_heap, thread, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) != 0u, closure)
+			: ClosureRecord::captureAddress(cpu.m_memory, parent, index);
+		ClosureRecord::setCaptureAddress(cpu.m_memory, closure, i, cell);
 	}
-	return closure;
+	return valueClosure(closure);
 }
 
 // LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).

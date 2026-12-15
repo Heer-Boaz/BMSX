@@ -5,7 +5,7 @@
 namespace bmsx {
 
 // [base,end) is the unread prefix to the left of the current pair.
-bool CPU::concatOperands(CallFrame& frame, int dest, int base, int end, Value left, Value right) {
+bool CPU::concatOperands(ValueSpan& registers, int dest, int base, int end, Value left, Value right) {
 	if (isConcatOperand(left) && isConcatOperand(right)) {
 		const bool ls = valueIsString(left), rs = valueIsString(right);
 		const u32 nl = ls ? m_stringPool.byteLength(asStringId(left)) : 0;
@@ -17,7 +17,7 @@ bool CPU::concatOperands(CallFrame& frame, int dest, int base, int end, Value le
 			size_t size = nl + nr, numbers = !ls + !rs;
 			int first = end;
 			while (first > base && size < MAIN_RAM_SIZE) {
-				const Value v = frame.registers.get(first - 1);
+				const Value v = registers.get(first - 1);
 				if (valueIsString(v)) size += m_stringPool.byteLength(asStringId(v));
 				else if (valueIsNumber(v)) ++numbers;
 				else break;
@@ -36,14 +36,14 @@ bool CPU::concatOperands(CallFrame& frame, int dest, int base, int end, Value le
 					bytes.append(text);
 				}
 			};
-			for (int i = first; i < end; ++i) append(frame.registers.get(i));
+			for (int i = first; i < end; ++i) append(registers.get(i));
 			append(left); append(right);
 			right = valueString(m_stringPool.intern(bytes)); end = first;
 		}
 		if (end == base) {
-			frame.registers.set(dest, right); return false;
+			registers.set(dest, right); return false;
 		}
-		left = frame.registers.get(--end); // The next operand was not a string or number.
+		left = registers.get(--end); // The next operand was not a string or number.
 	}
 
 	Value method = valueIsTable(left) ? TableRecord(m_heap, valuePayload(left)).metatableField(CONCAT_KEY) : valueNil();
@@ -52,7 +52,11 @@ bool CPU::concatOperands(CallFrame& frame, int dest, int base, int end, Value le
 	if (isNil(method)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const auto result = end == base ? CallResultPlacement::single(dest) : CallResultPlacement::concat(dest, base, end - base);
 	const Value args[] = {left, right};
-	invokeImplicit(frame, result, method, args); return true;
+#ifdef BMSX_ARM32_DISPATCH
+	if (m_armWindow) fixArmStack();
+#endif
+	invokeImplicit(*m_activeThread->currentFrame, result, method, args);
+	return true;
 }
 
 // The guest call (including a protected or coroutine transfer) is unwound
@@ -63,22 +67,26 @@ void CPU::finishConcatReturns() {
 		auto& frame = *m_activeThread->currentFrame;
 		m_currentInstructionPc = frame.pc() - INSTRUCTION_BYTES;
 		const int first = result.concatFirst(), right = first + result.concatUnread();
-		concatOperands(frame, result.concatDestination(), first, right - 1, frame.registers.get(right - 1), frame.registers.get(right));
+		concatOperands(frame.registers, result.concatDestination(), first, right - 1, frame.registers.get(right - 1), frame.registers.get(right));
 	}
 }
 
-bool CPU::executeConcat(CallFrame& frame, int dest, int b, int c) {
-	if (!concatOperands(frame, dest, 0, 0, frame.registers.get(b), frame.registers.get(c))) return false;
-	finishConcatReturns(); return true;
-}
-
-bool CPU::executeConcatRange(CallFrame& frame, int dest, int base, int count) {
-	if (count < 2) {
-		frame.registers.set(dest, count ? frame.registers.get(base) : valueString(EMPTY_STRING));
-		return false;
+// lj_meta_cat: consume the primitive suffix on the live stack. Only
+// a metamethod transfers control; its continuation owns the unread prefix.
+bool CPU::executeConcat(CPU& cpu, ValueSpan& registers, u32 word) {
+	const int dest = instructionA(word), b = instructionB(word), c = instructionC(word);
+	int base = 0, end = 0, left = b, right = c;
+	if (instructionOp(word) == u8(Bc::CONCATN)) {
+		if (c < 2) {
+			registers.set(dest, c ? registers.get(b) : valueString(EMPTY_STRING));
+			return false;
+		}
+		base = b;
+		left = end = b + c - 2;
+		right = end + 1;
 	}
-	const int end = base + count - 2;
-	if (!concatOperands(frame, dest, base, end, frame.registers.get(end), frame.registers.get(end + 1))) return false;
-	finishConcatReturns(); return true;
+	if (!cpu.concatOperands(registers, dest, base, end, registers.get(left), registers.get(right))) return false;
+	cpu.finishConcatReturns();
+	return true;
 }
 } // namespace bmsx

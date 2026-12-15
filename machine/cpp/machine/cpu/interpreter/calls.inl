@@ -1,39 +1,32 @@
-inline bool CPU::executeClosure(CallFrame& frame, int destination, u32 functionAddress) {
-	if (!readFunctionRecordOnBus(*m_activeExecutionImage, functionAddress)) {
-		hardHalt();
-		return false;
-	}
-	// A published record without captures is its own value: every evaluation of the
-	// expression gives the same function (Lua 5.5 leaves closure identity open).
-	if (m_functionRecordLatch.romBacked && m_functionRecordLatch.upvalueCount == 0u) {
-		frame.registers.set(destination, valueRomFunction(m_functionRecordLatch.address));
-		return true;
-	}
-	const u32 closure = createClosure(frame);
-	if (!closure) return false;
-	frame.registers.set(destination, valueClosure(closure));
-	return true;
-}
-
-inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requested) {
+inline bool CPU::executeCall(CallFrame& frame, u32 word, int supplied) {
+	const int a = instructionA(word);
 	const int argCount = supplied < 0 ? std::max(frame.top() - a - 1, 0) : supplied;
-	const auto result = CallResultPlacement::call(a, requested);
 	const Value callee = frame.registers.get(a);
 	if (valueTagIsLuaFunction(valueTag(callee))) {
 		CallFrame* pushed = pushFrame(frame, callee, a + 1, argCount);
 		return pushed != nullptr;
 	}
 	if (valueIsBuiltinFunction(callee)) {
-		// Closures reserve their shared argument window before entry. A
-		// builtin borrows existing Thread slots without that placement.
-		if (!frame.registers.containsRange(a + 1, argCount)
-			&& !frame.thread->stack.containsRange(frame.stackBase() + a + 1, argCount))
-			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		if (runBuiltinFunction(asBuiltinFunctionId(callee), frame, result, {&frame, nullptr, a + 1, argCount}))
-			finishConcatReturns();
+		executeBuiltin(*this, word, asBuiltinFunctionId(callee), argCount);
 		return false;
 	}
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+}
+
+// fff_fallback: the fast function has already identified the builtin
+// and its argument extent. It borrows the caller's slots, not a Lua frame.
+void CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) {
+#ifdef BMSX_ARM32_DISPATCH
+	if (cpu.m_armWindow) cpu.fixArmStack();
+#endif
+	auto& frame = *cpu.m_activeThread->currentFrame;
+	const int a = instructionA(word);
+	if (!frame.registers.containsRange(a + 1, argCount)
+		&& !frame.thread->stack.containsRange(frame.stackBase() + a + 1, argCount))
+		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const CallResultPlacement result{a, instructionC(word)};
+	if (cpu.runBuiltinFunction(id, frame, result, {&frame, nullptr, a + 1, argCount}))
+		cpu.finishConcatReturns();
 }
 
 // The interpreter's Lua-to-Lua call and return, as LuaJIT's BC_CALL with

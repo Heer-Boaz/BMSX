@@ -245,12 +245,20 @@
 |  cmp RB, #0
 |  beq >9
 |  ldr CARG1, [LREG, #run_ram]
+|.if closing
+|  mov CARG3, RB
+|  sub CARG4, slot, CARG1
+|  ldr CARG2, [LREG, #run_threadAddress]
+|  ldr CARG1, [LREG, #run_heap]
+|  bl extern func_closeuv
+|.else
 |  add RB, RB, #cell_ref
 |  ubfx RB, RB, #2, #19
 |  ldr RB, [CARG1, RB, lsl #2]
 |  sub CARG1, slot, CARG1
 |  cmp CARG1, RB
 |  bls ->done
+|.endif
 |9:
 |.endmacro
 |

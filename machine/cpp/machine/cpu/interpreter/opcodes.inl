@@ -44,7 +44,7 @@
 		} \
 	} \
 	PUBLISH_SCALAR_FRONTIER(); \
-	if (executeCall(FRAME, OP_A, decodeValueCount(b, -1), decodeValueCount(OP_C, -1))) DISPATCH_REBIND_FRAME(); \
+	if (executeCall(FRAME, word, decodeValueCount(b, -1))) DISPATCH_REBIND_FRAME(); \
 	DISPATCH_CONTINUE(); \
 } while (0)
 #define DISPATCH_ARITHMETIC_SLOW(operation, destination, left, right) do { \
@@ -350,7 +350,7 @@ DISPATCH_LABEL(CONCAT) {
 	++m_diagnosticOpcodeCounts.concat;
 #endif
 	PUBLISH_SCALAR_FRONTIER();
-	if (executeConcat(FRAME, OP_A, OP_B, OP_C)) DISPATCH_CONTINUE();
+	if (executeConcat(*this, FRAME.registers, word)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -360,7 +360,7 @@ DISPATCH_LABEL(CONCATN) {
 	++m_diagnosticOpcodeCounts.concatn;
 #endif
 	PUBLISH_SCALAR_FRONTIER();
-	if (executeConcatRange(FRAME, OP_A, OP_B, OP_C)) DISPATCH_CONTINUE();
+	if (executeConcat(*this, FRAME.registers, word)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -513,14 +513,18 @@ DISPATCH_LABEL(JMPIFNOT) {
 
 DISPATCH_LABEL(CLOSURE) {
 	PUBLISH_SCALAR_FRONTIER();
-	if (!executeClosure(FRAME, OP_A, wordOperand(KVALUE(OP_D)))) DISPATCH_CONTINUE();
+	const Value function = newLuaFunction(*this, wordOperand(KVALUE(OP_D)), FRAME.registers);
+	if (isNil(function)) DISPATCH_CONTINUE();
+	FRAME.registers.set(OP_A, function);
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(CLOSUREREG) {
 	PUBLISH_SCALAR_FRONTIER();
-	if (!executeClosure(FRAME, OP_A, wordOperand(REG(OP_D)))) DISPATCH_CONTINUE();
+	const Value function = newLuaFunction(*this, wordOperand(REG(OP_D)), FRAME.registers);
+	if (isNil(function)) DISPATCH_CONTINUE();
+	FRAME.registers.set(OP_A, function);
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }

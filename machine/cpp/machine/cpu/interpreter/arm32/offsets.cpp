@@ -33,11 +33,12 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(run_capacity, offsetof(ScalarWindow, regs) + ValueSpan::sizeOffset());
 	EQU(run_base, offsetof(ScalarWindow, regs) + ValueSpan::slotsOffset());
 	FIELD(code); FIELD(next); FIELD(remaining); FIELD(probedSlot);
-	FIELD(heap); FIELD(strings); FIELD(lookup);
+	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings); FIELD(lookup);
 	static_assert(offsetof(TableLookupResult, value) == 0);
 	EQU(lookup_status, offsetof(ScalarWindow, lookup) + offsetof(TableLookupResult, status));
 	EQU(lookup_resolved, static_cast<int>(TableLookupStatus::Resolved));
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourceCode); FIELD(history); FIELD(threadRecord);
+	FIELD(threadAddress); FIELD(rootThread);
 	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
 	FIELD(globals); FIELD(systemGlobals);
 	static_assert(SYSTEM_EXECUTION_DOMAIN_ID == -1 && CART_EXECUTION_DOMAIN_ID == 0);
@@ -48,9 +49,6 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(bank_prototypes, offsetof(RomBank, prototypes));
 	EQU(bank_pool, offsetof(RomBank, pool));
 	EQU(bank_poolSize, offsetof(RomBank, poolSize));
-	EQU(bank_records, offsetof(RomBank, records));
-	EQU(fn_bytes, BLUA32_FUNCTION_RECORD_SIZE);
-	EQU(fn_captures, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 	EQU(empty_string, EMPTY_STRING);
 	EQU(bank_templates, offsetof(RomBank, templates));
 	EQU(template_bytes, sizeof(TableTemplate));
@@ -116,6 +114,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(name_float, machineString(MachineString::TypeFloat));
 	EQU(op_call, static_cast<int>(Bc::CALL));
 	EQU(meta_key, METATABLE_KEY);
+	EQU(rawset_builtin, static_cast<int>(BuiltinFunctionId::RawSet));
 	EQU(rawget_builtin, static_cast<int>(BuiltinFunctionId::RawGet));
 	EQU(next_builtin, static_cast<int>(BuiltinFunctionId::Next));
 	EQU(get_index, u8(Bc::GETT));
@@ -125,7 +124,6 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(set_index_k, u8(Bc::SETTK));
 	EQU(set_immediate_k, u8(Bc::SETIK));
 	EQU(hash_unprobed, ~TABLE_HASH_UNPROBED);
-	EQU(hash_declined, ~TableRecord::HASH_STORE_DECLINED);
 	EQU(hash_rot, 32 - TABLE_HASH_ROTATE);
 	EQU(hash_shift, TABLE_HASH_SHIFT);
 	EQU(ref_rot1, 32 - TABLE_REF_ROT1);
@@ -163,6 +161,7 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(depth_msb, std::bit_width(THREAD_CONTROL_COUNT_MASK) - 1);
 	EQU(thread_open, static_cast<u32>(ThreadField::OpenHead));
 	EQU(thread_multres, static_cast<u32>(ThreadField::Multres));
+	EQU(tag_thread, static_cast<int>(ValueTag::Thread));
 	EQU(tag_int, static_cast<int>(ValueTag::Integer));
 	EQU(tag_rom, static_cast<int>(ValueTag::RomFunction));
 	EQU(tag_closure, static_cast<int>(ValueTag::Closure));
@@ -176,6 +175,10 @@ void CPU::ScalarWindow::emitOffsets() {
 	EQU(iter_call, static_cast<int>(Bc::ITERN));
 	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
+	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));
+	asm volatile("|.define call_builtin, %c0" :: "X" (&CPU::executeBuiltin));
+	asm volatile("|.define func_newL_gc, %c0" :: "X" (&CPU::newLuaFunction));
+	asm volatile("|.define meta_cat, %c0" :: "X" (&CPU::executeConcat));
 	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
 	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));
