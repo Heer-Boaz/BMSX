@@ -33,7 +33,7 @@ const u8* CPU::instructionSource(const Blua32ExecutionImage& image, u32 pc) cons
 
 #ifdef BMSX_ARM32_DISPATCH
 // Like LuaJIT ISNEXT, specialize the dispatch byte, not the guest word.
-// The second ARM row holds register chains and fixed-window CALL/RET.
+// The second ARM row holds register chains, fixed windows and bound captures.
 // Only the private copy of ROM words is patched. Observer changes reset it.
 static constexpr u8 ARM_SPECIAL = DISPATCH_OP_COUNT;
 static_assert(DISPATCH_OP_COUNT + BC_COUNT <= 256);
@@ -96,6 +96,13 @@ bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index
 				&& instructionA(word) + instructionB(word) <= code.capacity)
 			|| (op == u8(Bc::RET) && instructionD(word) == 2 && instructionA(word) < code.capacity)) {
 			code.words[index] += ARM_SPECIAL;
+		} else if (op == u8(Bc::GETUP) || op == u8(Bc::SETUP)) {
+			// A ROM closure binds the record's entire uvptr array. A
+			// load() function instead takes its count from the live binding.
+			const auto& rom = image.romFunctions;
+			const auto record = rom.records + (&code - rom.prototypes.data()) * BLUA32_FUNCTION_RECORD_SIZE;
+			if (instructionD(word) < readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET))
+				code.words[index] += ARM_SPECIAL;
 		} else if (index % REGISTER_BLOCK_WORDS != 0 && registerOp(op)
 			&& registerOp(instructionOp(code.words[index - 1]))) {
 			code.words[index - 1] += ARM_SPECIAL;
