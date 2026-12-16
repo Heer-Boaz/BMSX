@@ -13290,231 +13290,231 @@ main,030E88,fallthrough,030E8C,open,,
 main,030EA0,jsr,02E7C2,open,,
 main,030EA4,jsr,02E712,open,,
 main,030EA8,bra,0305A4,open,,
-main,039E28,jsr,03A7C0,open,,
-main,039E30,jsr,0008D8,open,,
-main,039E4A,task 7,039F46,open,,
-main,039E54,jsr,0009F0,open,,
-main,039E5A,task 7,03A078,open,,
-main,039E64,jsr,0009F0,open,,
-main,039E6A,task 7,039ECC,open,,
-main,039E74,jsr,0009F0,open,,
-main,039E7E,jsr,0008D8,open,,
-main,039E88,beq,039E7A,open,,
-main,039E88,fallthrough,039E8A,open,,
-main,039E8E,jsr,0008D8,open,,
-main,039E94,jsr,000A90,open,,
-main,039E9C,jsr,001A58,open,,
-main,039EA6,jsr,001A58,open,,
-main,039EAC,jsr,009CD4,open,,
-main,039EB2,jsr,002BA0,open,,
-main,039EB6,jsr,002C22,open,,
-main,039EBA,jsr,004414,open,,
-main,039EBE,jsr,000442,open,,
-main,039EC2,jsr,004502,open,,
-main,039EC6,rts,,open,,
-main,039ED4,bne,039EDE,open,,
-main,039ED4,fallthrough,039ED6,open,,
-main,039EDC,beq,039F06,open,,
-main,039EDC,fallthrough,039EDE,open,,
-main,039EE2,jsr,0008D8,open,,
-main,039EEC,jsr,001884,open,,
-main,039EF6,jsr,0008D8,open,,
-main,039F00,jsr,001A58,open,,
-main,039F06,jsr,000A82,open,,
-main,039F46,jsr,002AF0,open,,
-main,039F5C,jsr,03A9DC,open,,
-main,039F66,jsr,03A9DC,open,,
-main,039F74,jsr,03A9DC,open,,
-main,039F80,jsr,03A9DC,open,,
-main,039F92,jsr,0008D8,open,,
-main,039FA8,jsr,0008D8,open,,
-main,039FAE,jsr,03A030,open,,
-main,039FB2,bcc,039FA4,open,,
-main,039FB2,fallthrough,039FB4,open,,
-main,039FC2,jsr,0008D8,open,,
-main,039FC8,jsr,03A030,open,,
-main,039FD2,bcc,039FBE,open,,
-main,039FD2,fallthrough,039FD4,open,,
-main,039FDA,jsr,000908,open,,
-main,039FE0,task 7,03A102,open,,
-main,039FEA,jsr,0009F0,open,,
-main,039FF0,task 7,03A124,open,,
-main,039FFA,jsr,0009F0,open,,
-main,03A000,task 7,03A51A,open,,
-main,03A00A,jsr,0009F0,open,,
-main,03A010,task 7,03A572,open,,
-main,03A01A,jsr,0009F0,open,,
-main,03A024,jsr,0008D8,open,,
-main,03A02A,jsr,03A030,open,,
-main,03A02E,bra,03A020,open,,
-main,03A046,bmi,03A04C,open,,
-main,03A046,fallthrough,03A048,open,,
-main,03A058,counter expired,03A05C,open,,
-main,03A058,dbra,03A056,open,,
-main,03A064,counter expired,03A068,open,,
-main,03A064,dbra,03A04C,open,,
-main,03A070,bcc,03A076,open,,
-main,03A070,fallthrough,03A072,open,,
-main,03A076,rts,,open,,
-main,03A07C,jsr,0008D8,open,,
-main,03A090,bne,03A09E,open,,
-main,03A090,fallthrough,03A092,open,,
-main,03A098,bne,03A09E,open,,
-main,03A098,fallthrough,03A09A,open,,
-main,03A0AA,jsr,0008D8,open,,
-main,03A0C0,jsr,03A0D8,open,,
-main,03A0C6,jsr,0008D8,open,,
-main,03A0CC,counter expired,03A0D0,open,,
-main,03A0CC,dbra,03A0C0,open,,
-main,03A0D0,jsr,03A0D8,open,,
-main,03A0D4,jsr,000A82,open,,
-main,03A0E6,jsr,0038FA,open,,
-main,03A0F4,counter expired,03A0F8,open,,
-main,03A0F4,dbra,03A0DE,open,,
-main,03A100,rts,,open,,
-main,03A106,jsr,0008D8,open,,
-main,03A110,jsr,01D35A,open,,
-main,03A116,jsr,000A82,open,,
-main,03A132,jsr,0008D8,open,,
-main,03A142,jsr,03A9DC,open,,
-main,03A14E,jsr,03A9DC,open,,
-main,03A158,jsr,03A9DC,open,,
-main,03A15C,jsr,002A5A,open,,
-main,03A160,jsr,002A7E,open,,
-main,03A164,jsr,002AA2,open,,
-main,03A168,jsr,002B4E,open,,
-main,03A16C,jsr,002C22,open,,
-main,03A194,jsr,000A56,open,,
-main,03A1A2,jsr,0008D8,open,,
-main,03A1B6,bne,03A1BE,open,,
-main,03A1B6,fallthrough,03A1B8,open,,
-main,03A1CA,jsr,0038FA,open,,
-main,03A1DA,counter expired,03A1DE,open,,
-main,03A1DA,dbra,03A1D8,open,,
-main,03A1E8,jsr,03A9DC,open,,
-main,03A1FE,bne,03A214,open,,
-main,03A1FE,fallthrough,03A200,open,,
-main,03A206,bne,03A214,open,,
-main,03A206,fallthrough,03A208,open,,
-main,03A20E,jsr,0008D8,open,,
-main,03A21A,jsr,0009F0,open,,
-main,03A23E,jsr,0008D8,open,,
-main,03A244,jsr,indirect,open,,
-main,03A260,jsr,002F7A,open,,
-main,03A27A,condition true,03A27E,open,,
-main,03A27A,counter expired,03A27E,open,,
-main,03A27A,dbmi,03A23A,open,,
-main,03A28C,jsr,0008D8,open,,
-main,03A292,jsr,indirect,open,,
-main,03A2A0,blt,03A288,open,,
-main,03A2A0,fallthrough,03A2A2,open,,
-main,03A2B0,bne,03A2D0,open,,
-main,03A2B0,fallthrough,03A2B2,open,,
-main,03A2B8,bne,03A2D0,open,,
-main,03A2B8,fallthrough,03A2BA,open,,
-main,03A2BE,jsr,0008D8,open,,
-main,03A2C4,jsr,indirect,open,,
-main,03A2CA,beq,03A2BA,open,,
-main,03A2CA,fallthrough,03A2CC,open,,
-main,03A2D4,jsr,0008D8,open,,
-main,03A2DA,jsr,indirect,open,,
-main,03A2DC,counter expired,03A2E0,open,,
-main,03A2DC,dbra,03A2D0,open,,
-main,03A2E4,bra,03A2D0,open,,
-main,03A516,jsr,000A82,open,,
-main,03A528,jsr,0008D8,open,,
-main,03A538,jsr,03A9DC,open,,
-main,03A54C,jsr,0038FA,open,,
-main,03A554,jsr,0008D8,open,,
-main,03A55E,bne,03A550,open,,
-main,03A55E,fallthrough,03A560,open,,
-main,03A564,jsr,0008D8,open,,
-main,03A56A,jsr,03A67A,open,,
-main,03A56E,jsr,000A82,open,,
-main,03A582,jsr,0008D8,open,,
-main,03A598,jsr,0038FA,open,,
-main,03A5B6,bne,03A5BC,open,,
-main,03A5B6,fallthrough,03A5B8,open,,
-main,03A5C4,bne,03A5C0,open,,
-main,03A5C4,fallthrough,03A5C6,open,,
-main,03A5CA,jsr,0008D8,open,,
-main,03A5D2,counter expired,03A5D6,open,,
-main,03A5D2,dbra,03A5BC,open,,
-main,03A5D6,jmp,03A512,open,,
-main,03A68A,jsr,009A3A,open,,
-main,03A6A8,bne,03A6AE,open,,
-main,03A6A8,fallthrough,03A6AA,open,,
-main,03A6B0,counter expired,03A6B4,open,,
-main,03A6B0,dbra,03A6A0,open,,
-main,03A6B6,counter expired,03A6BA,open,,
-main,03A6B6,dbra,03A69C,open,,
-main,03A6BE,jsr,0008D8,open,,
-main,03A6C8,counter expired,03A6CC,open,,
-main,03A6C8,dbra,03A698,open,,
-main,03A6D0,jsr,009C76,open,,
-main,03A6F4,bne,03A736,open,,
-main,03A6F4,fallthrough,03A6F6,open,,
-main,03A706,jsr,01DA82,open,,
-main,03A70E,bpl,03A706,open,,
-main,03A70E,fallthrough,03A710,open,,
-main,03A71A,jsr,01DA82,open,,
-main,03A72A,jsr,01DA82,open,,
-main,03A736,jsr,03A75A,open,,
-main,03A748,jsr,03A75A,open,,
-main,03A750,jsr,0008D8,open,,
-main,03A756,rts,,open,,
-main,03A75C,bne,03A758,open,,
-main,03A75C,fallthrough,03A75E,open,,
-main,03A75E,rts,,open,,
-main,03A7C8,bne,03A7D4,open,,
-main,03A7C8,fallthrough,03A7CA,open,,
-main,03A7E4,jsr,0044A4,open,,
-main,03A7EE,counter expired,03A7F2,open,,
-main,03A7EE,dbra,03A7DE,open,,
-main,03A7FE,jsr,0044A4,open,,
-main,03A80E,jsr,0044A4,open,,
-main,03A81E,jsr,0044A4,open,,
-main,03A826,jsr,0008D8,open,,
-main,03A836,jsr,004582,open,,
-main,03A844,jsr,004582,open,,
-main,03A84C,jsr,0008D8,open,,
-main,03A852,rts,,open,,
-main,03A8AC,jsr,03A97A,open,,
-main,03A8B4,counter expired,03A8B8,open,,
-main,03A8B4,dbra,03A8AC,open,,
-main,03A8BC,jsr,0008D8,open,,
-main,03A8DC,beq,03A8F6,open,,
-main,03A8DC,fallthrough,03A8DE,open,,
-main,03A8DE,bmi,03A922,open,,
-main,03A8DE,fallthrough,03A8E2,open,,
-main,03A8E8,counter expired,03A8EC,open,,
-main,03A8E8,dbra,03A8D6,open,,
-main,03A8EE,counter expired,03A8F2,open,,
-main,03A8EE,dbra,03A8B8,open,,
-main,03A8F2,jsr,000A82,open,,
-main,03A90A,bpl,03A912,open,,
-main,03A90A,fallthrough,03A90C,open,,
-main,03A920,rts,,open,,
-main,03A936,bmi,03A972,open,,
-main,03A936,fallthrough,03A938,open,,
-main,03A938,bne,03A94A,open,,
-main,03A938,fallthrough,03A93A,open,,
-main,03A948,bmi,03A98C,open,,
-main,03A948,fallthrough,03A94A,open,,
-main,03A96E,jmp,002F7A,open,,
-main,03A978,rts,,open,,
-main,03A97A,jsr,001FBC,open,,
-main,03A98A,bra,03A99A,open,,
-main,03A990,bmi,03A9DA,open,,
-main,03A990,fallthrough,03A992,open,,
-main,03A992,jsr,001FBC,open,,
-main,03A9AC,jsr,001FBC,open,,
-main,03A9BE,jsr,001FBC,open,,
-main,03A9CC,bne,03A9DA,open,,
-main,03A9CC,fallthrough,03A9D0,open,,
-main,03A9D4,jsr,001884,open,,
-main,03A9DA,rts,,open,,
-main,03A9E4,jmp,001F88,open,,
+main,039E28,jsr,03A7C0,gekoppeld,game/title.advance,titelpaletten vooraf via title_art en illustrations
+main,039E30,jsr,0008D8,uitgesteld,game/title.advance,vijf wachtticks voor titelstart versus directe tickreset onderzoeken
+main,039E4A,task 7,039F46,gekoppeld,video/title.bands,start tegengestelde rijbeweging
+main,039E54,jsr,0009F0,gekoppeld,video/title.bands,start tegengestelde rijbeweging
+main,039E5A,task 7,03A078,gekoppeld,video/title.bands,start opbouw van zeven patroonstroken
+main,039E64,jsr,0009F0,gekoppeld,video/title.bands,start opbouw van zeven patroonstroken
+main,039E6A,task 7,039ECC,geen_effect,game/title.advance,taak 39ECC keert in World zonder geluid terug
+main,039E74,jsr,0009F0,geen_effect,game/title.advance,taak 39ECC keert in World zonder geluid terug
+main,039E7E,jsr,0008D8,gekoppeld,game/title.advance,titelklok per beurt tot einde logo
+main,039E88,beq,039E7A,gekoppeld,game/title.advance,blijf voor tick 293+121 in logo
+main,039E88,fallthrough,039E8A,gekoppeld,game/title.advance,na logo begint vaste eindpauze
+main,039E8E,jsr,0008D8,gekoppeld,game/title.advance,250 beurten tot lobby
+main,039E94,jsr,000A90,bord,game/title.advance,A90 wist F3-taakslots bij titeluitgang
+main,039E9C,jsr,001A58,uitgesteld,game/title.advance,stopopdracht 96 bij uitgang niet aan kanaal gekoppeld
+main,039EA6,jsr,001A58,uitgesteld,game/title.advance,stopopdracht 63 bij uitgang niet aan kanaal gekoppeld
+main,039EAC,jsr,009CD4,bord,game/title.advance,PIC uitschakelen na laatste uitgeverbeeld
+main,039EB2,jsr,002BA0,bord,game/title.advance,wis tekstgeheugen 61C000
+main,039EB6,jsr,002C22,bord,game/title.advance,reset spritelijst 600014
+main,039EBA,jsr,004414,bord,game/title.advance,F3 palettaak 3 stoppen
+main,039EBE,jsr,000442,bord,game/title.advance,herinitialisatie via bordlijst 44C
+main,039EC2,jsr,004502,bord,game/title.advance,herstart F3 paletadministratie via 4502
+main,039EC6,rts,,gekoppeld,game/title.advance,terug naar lobby na slotpauze
+main,039ED4,bne,039EDE,onbereikbaar,game/title.advance,World 7FFFE is 3
+main,039ED4,fallthrough,039ED6,gekoppeld,game/title.advance,World toetst tweede variantwoord
+main,039EDC,beq,039F06,geen_effect,game/title.advance,World 7FFFA nul slaat cue 01 over
+main,039EDC,fallthrough,039EDE,onbereikbaar,game/title.advance,World 7FFFA nul
+main,039EE2,jsr,0008D8,onbereikbaar,game/title.advance,39EDC slaat alternatieve muziek over bij World 3/0
+main,039EEC,jsr,001884,onbereikbaar,game/title.advance,39EDC slaat alternatieve muziek over bij World 3/0
+main,039EF6,jsr,0008D8,onbereikbaar,game/title.advance,39EDC slaat alternatieve muziek over bij World 3/0
+main,039F00,jsr,001A58,onbereikbaar,game/title.advance,39EDC slaat alternatieve muziek over bij World 3/0
+main,039F06,jsr,000A82,geen_effect,game/title.advance,muziektaak stopt zonder cue in World
+main,039F46,jsr,002AF0,bord,video/title.bands,wissen PF3 op 613000
+main,039F5C,jsr,03A9DC,bord,video/title.bands,regelzoom PF3 op 628600
+main,039F66,jsr,03A9DC,bord,video/title.bands,regelzoom PF1 op 628200
+main,039F74,jsr,03A9DC,bord,video/title.bands,prioriteit PF3 op 62B600
+main,039F80,jsr,03A9DC,bord,video/title.bands,regelwaarden op 624600 wissen
+main,039F92,jsr,0008D8,gekoppeld,video/title.bands,twee wachtticks voor eerste rijbeweging
+main,039FA8,jsr,0008D8,gekoppeld,video/title.bands,eerste fase per tick
+main,039FAE,jsr,03A030,gekoppeld,video/title.bands,vier pixels per beurt
+main,039FB2,bcc,039FA4,gekoppeld,video/title.bands,voortzetten tot eerste omloop
+main,039FB2,fallthrough,039FB4,gekoppeld,video/title.bands,na omloop start vertraging
+main,039FC2,jsr,0008D8,gekoppeld,video/title.bands,volgende remstap
+main,039FC8,jsr,03A030,gekoppeld,video/title.bands,snelheid neemt per beurt met 1/16 pixel af
+main,039FD2,bcc,039FBE,gekoppeld,video/title.bands,volgende remstap zolang snelheid minstens 32/64 is
+main,039FD2,fallthrough,039FD4,gekoppeld,video/title.bands,na 57 stappen verder met halve pixel
+main,039FDA,jsr,000908,bord,game/title.advance,stop F3-taak 8 na vertraging
+main,039FE0,task 7,03A102,bord,game/title.advance,afzonderlijke lijnregistertaak 3A102
+main,039FEA,jsr,0009F0,bord,game/title.advance,afzonderlijke lijnregistertaak 3A102
+main,039FF0,task 7,03A124,gekoppeld,video/title.heading,start bal en logo via vaste tijdlijn
+main,039FFA,jsr,0009F0,gekoppeld,video/title.heading,start bal en logo via vaste tijdlijn
+main,03A000,task 7,03A51A,gekoppeld,video/title.animation,speler en uitgever via titelklok
+main,03A00A,jsr,0009F0,gekoppeld,video/title.animation,speler en uitgever via titelklok
+main,03A010,task 7,03A572,gekoppeld,video/title.animation,jaar via titelklok
+main,03A01A,jsr,0009F0,gekoppeld,video/title.animation,jaar via titelklok
+main,03A024,jsr,0008D8,gekoppeld,video/title.bands,doorlopende halve pixel per beurt na afremmen
+main,03A02A,jsr,03A030,gekoppeld,video/title.bands,doorlopende halve pixel per beurt na afremmen
+main,03A02E,bra,03A020,gekoppeld,video/title.bands,doorlopende halve pixel per beurt na afremmen
+main,03A046,bmi,03A04C,uitgesteld,video/title.bands,negatieve schermorientatie 810A niet bevestigd
+main,03A046,fallthrough,03A048,uitgesteld,video/title.bands,omgekeerde rijrichting bij niet-negatieve 810A controleren
+main,03A058,counter expired,03A05C,gekoppeld,video/title.bands,rij van 32 lijnen klaar
+main,03A058,dbra,03A056,gekoppeld,video/title.bands,zelfde verplaatsing voor volgende lijn
+main,03A064,counter expired,03A068,gekoppeld,video/title.bands,zeven banden klaar
+main,03A064,dbra,03A04C,gekoppeld,video/title.bands,wissel richting volgende band
+main,03A070,bcc,03A076,gekoppeld,video/title.bands,binnen periode blijft positie doorlopen
+main,03A070,fallthrough,03A072,gekoppeld,video/title.bands,omloop via modulo 96
+main,03A076,rts,,gekoppeld,video/title.bands,rijposities uit verstreken tijd
+main,03A07C,jsr,0008D8,gekoppeld,video/title.bands,twee opstartbeurten voor stroken
+main,03A090,bne,03A09E,onbereikbaar,video/title.bands,7FFFE is 3
+main,03A090,fallthrough,03A092,gekoppeld,video/title.bands,World leest tweede woord
+main,03A098,bne,03A09E,onbereikbaar,video/title.bands,7FFFA is nul
+main,03A098,fallthrough,03A09A,gekoppeld,video/title.bands,World kiest patroon 39AF6
+main,03A0AA,jsr,0008D8,gekoppeld,video/title.bands,eerste zichtbare strook vanaf beurt 3
+main,03A0C0,jsr,03A0D8,gekoppeld,video/title.bands,volgende patroonkopie van 96 pixels
+main,03A0C6,jsr,0008D8,gekoppeld,video/title.bands,24 beurten maal vier pixels per kopie
+main,03A0CC,counter expired,03A0D0,gekoppeld,video/title.bands,vijfde kopie volgt
+main,03A0CC,dbra,03A0C0,gekoppeld,video/title.bands,volgende van vier intervallen
+main,03A0D0,jsr,03A0D8,gekoppeld,video/title.bands,volgende patroonkopie van 96 pixels
+main,03A0D4,jsr,000A82,geen_effect,video/title.bands,na vijf kopieen is breedte gedekt
+main,03A0E6,jsr,0038FA,gekoppeld,video/title.bands,image.blit van title_pattern
+main,03A0F4,counter expired,03A0F8,gekoppeld,video/title.bands,alle zeven stroken bedekt
+main,03A0F4,dbra,03A0DE,gekoppeld,video/title.bands,volgende strook met omgekeerde richting
+main,03A100,rts,,gekoppeld,video/title.bands,herhaling via x plus 96
+main,03A106,jsr,0008D8,bord,game/title.advance,drie beurten tot lijnregistervulling
+main,03A110,jsr,01D35A,bord,game/title.advance,EEEE naar 627600 via 1D35A
+main,03A116,jsr,000A82,bord,game/title.advance,einde eenmalige lijnregistertaak
+main,03A132,jsr,0008D8,gekoppeld,game/title.advance,27 plus 3 beurten voor logovoorbereiding in vaste starttijd
+main,03A142,jsr,03A9DC,bord,video/title.bands,regelzoom PF2 op 628400
+main,03A14E,jsr,03A9DC,bord,video/title.bands,rijscroll PF2 op 62A400
+main,03A158,jsr,03A9DC,bord,video/title.bands,regelwaarden op 624400 wissen
+main,03A15C,jsr,002A5A,bord,video/title.bands,wissen PF0 op 610000
+main,03A160,jsr,002A7E,bord,video/title.bands,wissen PF1 op 611000
+main,03A164,jsr,002AA2,bord,video/title.bands,wissen PF2 op 612000
+main,03A168,jsr,002B4E,bord,video/title.bands,wissen tekstvlak op 61CED0
+main,03A16C,jsr,002C22,bord,video/title.bands,initialiseer spritelijst op 600014
+main,03A194,jsr,000A56,bord,game/title.advance,F3-taak 5 voor logo-opbouw
+main,03A1A2,jsr,0008D8,gekoppeld,game/title.advance,27 plus 3 beurten voor logovoorbereiding in vaste starttijd
+main,03A1B6,bne,03A1BE,onbereikbaar,video/title.heading,7FFFE is 3
+main,03A1B6,fallthrough,03A1B8,gekoppeld,video/title.heading,World kiest 39B38
+main,03A1CA,jsr,0038FA,gekoppeld,video/title.heading,title_logo uit 39B38 via illustrations.py
+main,03A1DA,counter expired,03A1DE,uitgesteld,game/title.advance,functie van laatste 0800 in 2930-reeks nog open
+main,03A1DA,dbra,03A1D8,uitgesteld,game/title.advance,verbruikers van de zestien woorden vanaf 2930 nagaan
+main,03A1E8,jsr,03A9DC,bord,video/title.bands,PF3 prioriteit van 700F naar 7006
+main,03A1FE,bne,03A214,onbereikbaar,game/title.advance,World 7FFFE is 3
+main,03A1FE,fallthrough,03A200,gekoppeld,game/title.advance,controle tweede variantwoord
+main,03A206,bne,03A214,onbereikbaar,game/title.advance,World 7FFFA is nul
+main,03A206,fallthrough,03A208,gekoppeld,game/title.advance,World voegt 24 beurten toe
+main,03A20E,jsr,0008D8,gekoppeld,video/title.heading,24 extra beurten voor World verwerkt in starttick
+main,03A21A,jsr,0009F0,gekoppeld,game/title.advance,start stars.launch op tick 211
+main,03A23E,jsr,0008D8,gekoppeld,video/title.heading,volgende stap van de worp
+main,03A244,jsr,indirect,gekoppeld,video/title.heading,logo via A3=3A2E6 op huidige horizontale positie
+main,03A260,jsr,002F7A,gekoppeld,video/title.heading,bal 62..65 met vier beurten per pose tot buiten beeld
+main,03A27A,condition true,03A27E,gekoppeld,video/title.heading,na 70 stappen keert snelheid om
+main,03A27A,counter expired,03A27E,onbereikbaar,video/title.heading,13 minus 70 maal 3/16 is negatief voor teller 128
+main,03A27A,dbmi,03A23A,gekoppeld,video/title.heading,voorwaartse beweging met afnemende snelheid
+main,03A28C,jsr,0008D8,gekoppeld,video/title.heading,volgende terugslagstap
+main,03A292,jsr,indirect,gekoppeld,video/title.heading,A3=3A2E6 tekent logo tijdens terugslag
+main,03A2A0,blt,03A288,gekoppeld,video/title.heading,terugslag zolang links van doel in ROM-coordinaten
+main,03A2A0,fallthrough,03A2A2,gekoppeld,video/title.heading,logo vast op x nul na 80 stappen
+main,03A2B0,bne,03A2D0,onbereikbaar,game/title.advance,7FFFE is 3
+main,03A2B0,fallthrough,03A2B2,gekoppeld,game/title.advance,World toetst 7FFFA na terugslag
+main,03A2B8,bne,03A2D0,onbereikbaar,game/title.advance,7FFFA is nul
+main,03A2B8,fallthrough,03A2BA,gekoppeld,game/title.advance,World wacht op logo na terugslag
+main,03A2BE,jsr,0008D8,gekoppeld,game/title.advance,een beurt na terugslag voor eindpauze
+main,03A2C4,jsr,indirect,gekoppeld,video/title.heading,A3=3A2E6 houdt logo stil op eindpositie
+main,03A2CA,beq,03A2BA,onbereikbaar,game/title.advance,3A2E6 zet 2E69 al bij eerste logo-update
+main,03A2CA,fallthrough,03A2CC,gekoppeld,game/title.advance,vaste wachttijd start na terugslag
+main,03A2D4,jsr,0008D8,gekoppeld,game/title.advance,titelklok in eindpauze
+main,03A2DA,jsr,indirect,gekoppeld,video/title.heading,A3=3A2E6 houdt logo stil op eindpositie
+main,03A2DC,counter expired,03A2E0,gekoppeld,game/title.advance,einde van 121 beurten start slotpauze
+main,03A2DC,dbra,03A2D0,gekoppeld,game/title.advance,volgende beurt van 121
+main,03A2E4,bra,03A2D0,gekoppeld,game/title.advance,titel blijft zichtbaar gedurende 250 beurten
+main,03A516,jsr,000A82,geen_effect,game/title.advance,jaarlaag blijft staan zonder verdere updates
+main,03A528,jsr,0008D8,gekoppeld,video/title.animation,120 beurten tot speler begint
+main,03A538,jsr,03A9DC,bord,video/title.bands,PF2 prioriteit 7007 voor speler
+main,03A54C,jsr,0038FA,gekoppeld,video/title.animation,title_player uit 379C0
+main,03A554,jsr,0008D8,gekoppeld,video/title.animation,een beurt per verplaatsing
+main,03A55E,bne,03A550,gekoppeld,video/title.animation,volgende acht pixels naar links
+main,03A55E,fallthrough,03A560,gekoppeld,video/title.animation,speler staat stil op tick 302
+main,03A564,jsr,0008D8,gekoppeld,video/title.animation,zestig beurten voor verwerking uitgever
+main,03A56A,jsr,03A67A,gekoppeld,video/title.animation,uitgever en copyright zichtbaar vanaf tick 406
+main,03A56E,jsr,000A82,geen_effect,video/title.animation,geen verdere spelerverplaatsing
+main,03A582,jsr,0008D8,gekoppeld,video/title.animation,150 beurten voor jaarlaag
+main,03A598,jsr,0038FA,gekoppeld,video/title.animation,title_year uit 39B64
+main,03A5B6,bne,03A5BC,uitgesteld,video/title.bands,jaartalrichting bij niet-nul 810A onderzoeken
+main,03A5B6,fallthrough,03A5B8,uitgesteld,video/title.bands,omkering bij nul 810A onderzoeken
+main,03A5C4,bne,03A5C0,gekoppeld,video/title.animation,schuif volgende regel acht pixels
+main,03A5C4,fallthrough,03A5C6,gekoppeld,video/title.animation,aansluiting op stilstaand deel
+main,03A5CA,jsr,0008D8,gekoppeld,video/title.animation,grens zakt een regel per beurt
+main,03A5D2,counter expired,03A5D6,gekoppeld,video/title.animation,na 148 stappen blijft jaartal staan
+main,03A5D2,dbra,03A5BC,gekoppeld,video/title.animation,volgende regelverschuiving buiten beeld weggeknipt
+main,03A5D6,jmp,03A512,geen_effect,game/title.advance,2E6A al gezet door 3A2E0 na 121 beurten
+main,03A68A,jsr,009A3A,gekoppeld,title_art.title_pens,uitgever uit picture 3A9E8
+main,03A6A8,bne,03A6AE,gekoppeld,title_art.title_pens,behoud overige pennen
+main,03A6A8,fallthrough,03A6AA,gekoppeld,title_art.title_pens,pen 1 wordt transparant
+main,03A6B0,counter expired,03A6B4,gekoppeld,title_art.title_pens,acht nibbles verwerkt
+main,03A6B0,dbra,03A6A0,gekoppeld,title_art.title_pens,volgende pen in woord
+main,03A6B6,counter expired,03A6BA,gekoppeld,title_art.title_pens,rij klaar
+main,03A6B6,dbra,03A69C,gekoppeld,title_art.title_pens,volgend woord van rij
+main,03A6BE,jsr,0008D8,gekoppeld,title_art.title_pens,wachttijd opgenomen in verschijning op tick 406
+main,03A6C8,counter expired,03A6CC,gekoppeld,title_art.title_pens,verwerking van 15 stroken klaar
+main,03A6C8,dbra,03A698,gekoppeld,title_art.title_pens,volgende strook vooraf verwerkt
+main,03A6D0,jsr,009C76,gekoppeld,title_art.title_pens,toon uitgever via title_publisher
+main,03A6F4,bne,03A736,gekoppeld,title_art.title_pens,World gebruikt copyrightregels
+main,03A6F4,fallthrough,03A6F6,onbereikbaar,title_art.title_pens,variant 2 niet World 3
+main,03A706,jsr,01DA82,onbereikbaar,title_art.title_pens,3A6F4 slaat variant 2 over
+main,03A70E,bpl,03A706,onbereikbaar,title_art.title_pens,geen tekenlus variant 2 in World
+main,03A70E,fallthrough,03A710,onbereikbaar,title_art.title_pens,geen sluittekens variant 2 in World
+main,03A71A,jsr,01DA82,onbereikbaar,title_art.title_pens,3A6F4 slaat variant 2 over
+main,03A72A,jsr,01DA82,onbereikbaar,title_art.title_pens,3A6F4 slaat variant 2 over
+main,03A736,jsr,03A75A,gekoppeld,title_art.title_pens,eerste copyrightregel uit 3A648
+main,03A748,jsr,03A75A,gekoppeld,title_art.title_pens,tweede copyrightregel uit 3A665
+main,03A750,jsr,0008D8,gekoppeld,game/title.advance,uitgever en beide regels blijven na opbouw zichtbaar
+main,03A756,rts,,gekoppeld,game/title.advance,uitgever en beide regels blijven na opbouw zichtbaar
+main,03A75C,bne,03A758,gekoppeld,title_art.title_pens,volgend teken via char_panel
+main,03A75C,fallthrough,03A75E,gekoppeld,title_art.title_pens,nul sluit ROM-string
+main,03A75E,rts,,gekoppeld,title_art.title_pens,regel gereed voor titelatlas
+main,03A7C8,bne,03A7D4,gekoppeld,title_art.title_cluts,World behoudt standaardpalet
+main,03A7C8,fallthrough,03A7CA,onbereikbaar,title_art.title_cluts,World is niet variant 2
+main,03A7E4,jsr,0044A4,gekoppeld,title_art.title_cluts,drie extra sterpaletten vanaf 3A760
+main,03A7EE,counter expired,03A7F2,gekoppeld,title_art.title_cluts,drie extra banken klaar
+main,03A7EE,dbra,03A7DE,gekoppeld,title_art.title_cluts,volgende bank op afstand 32
+main,03A7FE,jsr,0044A4,uitgesteld,title_art.title_cluts,bank 1C6 uit 34296 nog aan afbeelding koppelen
+main,03A80E,jsr,0044A4,gekoppeld,title_art.title_cluts,bronpalet 34C16 via illustrations.py voor title_logo
+main,03A81E,jsr,0044A4,gekoppeld,title_art.title_cluts,bronpalet 34C16 via illustrations.py voor title_logo
+main,03A826,jsr,0008D8,bord,title_art.title_cluts,wachttijd voor paletopdrachten F3
+main,03A836,jsr,004582,uitgesteld,title_art.title_cluts,paletbewerking 4362 met 1400010 afzonderlijk vergelijken
+main,03A844,jsr,004582,uitgesteld,title_art.title_cluts,paletbewerking 4364 met 1800010 afzonderlijk vergelijken
+main,03A84C,jsr,0008D8,bord,title_art.title_cluts,twee beurten na F3-paletopdrachten
+main,03A852,rts,,gekoppeld,title_art.title_cluts,paletten beschikbaar bij start titel
+main,03A8AC,jsr,03A97A,gekoppeld,video/title_stars.launch,initialiseer ster met drie trekkingen
+main,03A8B4,counter expired,03A8B8,gekoppeld,video/title_stars.launch,64 slots gereed
+main,03A8B4,dbra,03A8AC,gekoppeld,video/title_stars.launch,volgende ster
+main,03A8BC,jsr,0008D8,gekoppeld,video/title_stars.draw,animatieleeftijd volgt titelklok
+main,03A8DC,beq,03A8F6,gekoppeld,video/title_stars.launch,eerste beurt legt positie vast
+main,03A8DC,fallthrough,03A8DE,gekoppeld,video/title_stars.launch,geen geboorte op deze beurt
+main,03A8DE,bmi,03A922,gekoppeld,video/title_stars.launch,actieve ster naar strip
+main,03A8DE,fallthrough,03A8E2,gekoppeld,video/title_stars.launch,wacht tot first
+main,03A8E8,counter expired,03A8EC,gekoppeld,video/title_stars.launch,alle slots voor beurt verwerkt
+main,03A8E8,dbra,03A8D6,gekoppeld,video/title_stars.launch,volgende ster in slotvolgorde
+main,03A8EE,counter expired,03A8F2,gekoppeld,video/title_stars.draw,na laatste strip geen actieve sterren meer
+main,03A8EE,dbra,03A8B8,gekoppeld,video/title_stars.draw,volgende beurt zolang nog slots actief zijn
+main,03A8F2,jsr,000A82,gekoppeld,video/title_stars.draw,einde sterfase via tickgrens 275
+main,03A90A,bpl,03A912,gekoppeld,video/title_stars.launch,positieve balsnelheid bij geboorte
+main,03A90A,fallthrough,03A90C,onbereikbaar,video/title_stars.launch,geboorte 0..31 voor omkering op 70
+main,03A920,rts,,gekoppeld,video/title_stars.launch,positie en snelheid per ster bewaard
+main,03A936,bmi,03A972,gekoppeld,video/title_stars.draw,verlopen strip blijft onzichtbaar
+main,03A936,fallthrough,03A938,gekoppeld,video/title_stars.draw,actieve strip verwerkt pose
+main,03A938,bne,03A94A,gekoppeld,video/title_stars.draw,herhaal huidige pose via pack_start
+main,03A938,fallthrough,03A93A,gekoppeld,video/title_stars.draw,nieuw posepaar uit uitgepakte strip
+main,03A948,bmi,03A98C,gekoppeld,video/title_stars.draw,einde via star.last
+main,03A948,fallthrough,03A94A,gekoppeld,video/title_stars.draw,toon volgende pose
+main,03A96E,jmp,002F7A,gekoppeld,video/title_stars.draw,gecentreerde sprite met roterende bank 159..15C
+main,03A978,rts,,gekoppeld,video/title_stars.draw,afgelopen ster telt niet mee voor volgende inktfase
+main,03A97A,jsr,001FBC,gekoppeld,video/title_stars.launch,seed voor wachttijd en strip
+main,03A98A,bra,03A99A,gekoppeld,video/title_stars.launch,kies een van vier strips met seed en 3
+main,03A990,bmi,03A9DA,gekoppeld,video/title_stars.launch,geen herstart na 3A2E6
+main,03A990,fallthrough,03A992,onbereikbaar,video/title_stars.launch,2E69 al gezet voor eerste stripeinde
+main,03A992,jsr,001FBC,onbereikbaar,video/title_stars.launch,geen nieuwe trekking na 3A990
+main,03A9AC,jsr,001FBC,gekoppeld,video/title_stars.launch,derde macht van spreiding uit lage byte
+main,03A9BE,jsr,001FBC,gekoppeld,video/title_stars.launch,verticale positie uit bovenste zes bits
+main,03A9CC,bne,03A9DA,gekoppeld,video/title_stars.launch,volgende ster zonder cue
+main,03A9CC,fallthrough,03A9D0,gekoppeld,video/title_stars.launch,laatste ster start cue
+main,03A9D4,jsr,001884,gekoppeld,video/title_stars.launch,game/title.advance zendt title_stars voor cue 34
+main,03A9DA,rts,,gekoppeld,video/title_stars.launch,slot gereed of geen herstart
+main,03A9E4,jmp,001F88,bord,video/title.bands,vul 448 bytes F3-lijngeheugen per oproep
 sound,C00004,vector,C1089E,open,,
 sound,C00008,vector,C10D6C,open,,
 sound,C0000C,vector,C10D70,open,,
