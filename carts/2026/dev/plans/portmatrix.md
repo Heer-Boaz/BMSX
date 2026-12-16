@@ -17,7 +17,8 @@
 | 2E954, 2ED32, 2F834–2FA16, 3061A–30802, 1B14A | Aanval en hergroepering bij rood verwerkt in 9f3a576ae | attack, opposition, discipline, regroup, restart |
 | 17C2A, 18108, 18248–18520, BF80 | HAPPENING bij hoekschop en vrije trap, vlucht, contactreactie, camera, geluid en herneming | happening: beide hervattingen terug in open spel. Beeld en mix niet differentieel vergeleken. |
 | 25A3C–25C8A | Zes veldvlaggen, contact, knikken en afbreken, losse vlag met schaduw | field_flags: alle zes posities, snelle en vijfde botsing, uitblijven van contact na afbreken |
-| Geluid | 16 extra effecten uit de bordopnamen in effects.csv | Bankdekking is geen bewijs van aanroep of mix. |
+| E5EC, E73A, E79C | Continue-muziek 68, fade 9B bij besluit, stop bij verlaten | result_screen: klinkt bij betaald keuzemenu en gestopt bij aftrap. full_time en penalties: 22 scenario’s. |
+| Geluid | 17 extra effecten uit de bordopnamen in effects.csv | Bankdekking is geen bewijs van aanroep of mix. |
 | 24A2C, 24C52, 24E8C, 24FC4 | Drie ritmes op de leidende vieringspose via Timeline en AEM | celebration: 10 scenario’s; geen audiogolfvergelijking |
 | 7D88, 121BC, 125D6, 1291A, 1292A, 1322C, 179E8 | Doelkader, hoge vangbal, stuit, uittrap, worp en ingooi | keeper, distribution, setpiece, pass_credit |
 | 30F0, 3184, 31C2, FED0, 10204–10550 | Automatische VTR-herhaling, ring, camera, contactherhaling en afbreken | replay: paal → goal, afbreken door juiste speler, terugspoelen na contact, speeltijd en stand. Geen framevergelijking. |
@@ -25,9 +26,9 @@
 | 1E794, 2D4C4, 2D8F2, D336–D4BA, 30280 | Actieknop en optioneel puntenbord per deelnemer | orders, orders_screen, two_ports, cup; niet alle looptijden en combinaties vergeleken |
 | 1A3A6, 1AB42 | Uitgeversbeeld met fades, 120 ticks en elke vierde titelronde. World 7FFFE=3 → F6F[3]=0B: bit 1 slaat de regiowaarschuwing over. | title, title_codes, selection_screen, cup; rondes zonder demo of ranglijst |
 | 1759E, 1B194, 1ACD0, 20F64 en 256F0 | Veldbestormer bij de optionele kastinstelling invader_rate (0, 1, 2). World start bij 25868, niet 257D0. | invasion: melding, muziek, effect 62, acteur, hervatting via corner. Geen bewijs voor exacte achtervolgingstiming of uitwijzing. |
-| Top tien met naaminvoer en beide demowedstrijden | Uitgesteld op verzoek | Geen implementatie in deze ronde |
+| Top tien met naaminvoer, beide demowedstrijden en handmatig VTR-menu | Uitgesteld op verzoek | Geen implementatie in deze ronde |
 
-## Speloverzicht bij de nulmeting
+## Historische nulmeting (geen actuele werklijst)
 
 | Onderdeel | Wat de cart al doet | Wat ontbreekt of afwijkt |
 |---|---|---|
@@ -39,7 +40,7 @@
 | Toernooi | Uitslag, continue, kwalificatie, finale, eindfilms en aftiteling | Top tien met naaminvoer; instelbaar beginniveau |
 | Geluid | Muziek, stemmen, effecten en tribunes | Zie afzonderlijke lijst van cues en verschillen in stemkeuze en mix |
 
-## Verschillen bij de nulmeting (uitvoering hierboven)
+## Verschillen bij de nulmeting (P1 verwerkt in 9f3a576ae)
 
 | Prio | ROM | Voorwaarde | Verschil met de cart | Eigenaar |
 |---|---|---|---|---|
@@ -64,7 +65,7 @@
 |---|---|---|
 | Buitenspel | Geen aangetoonde beslissing. Alle acht directe aanroepen van 2071A liggen in contactreacties C0EE, C198, C2F2, C376, C3FC, C450, C53E en C5BC. 207DA zet onderbreking 1. Ook bij de overige schrijvers van 1D5A geen toets van de ontvanger tegen bal én voorlaatste tegenstander op het passmoment gevonden. | Geen buitenspelregel in officiating, restarts of de passafhandeling. Geen bewezen portverschil. |
 | 0778E → 077B4, 07776 | Elf gedeelde records van 32 bytes, zes startadressen. | components/field_effects heeft elf plaatsen voor de deeltjes; de netvervorming wordt apart uitgevoerd. |
-| 0 → 08658 | Onder andere 80AC, 8382, CD7A: richtinggebonden effect. | spray aanwezig; extra oproepen bij actiekeuze niet afgedekt. |
+| 0 → 08658 | Onder andere 80AC, 8382, CD7A: richtinggebonden effect. | spray bij versnelling via game/orders. |
 | 1 → 2C6F2 → 2C7A8 | 7E06 en 12D74: netreactie op positie, snelheid en balvlag. | goal_net en net_deformation. |
 | 2,3,4 → 10D08,10D10,10DD8 | 10EFC: twee tuimelende reeksen en een stijgende, knipperende variant. | net_debris en content/field_effects. |
 | 5 → 18248 | 17C2A na hoekschop óf via 18108 na vrije trap. Bewaarde onderbreking kleiner dan 7; klok & 31 moet nul zijn, bij spelerbyte +31 ≥ 5 mag ook 1. 17C6A vraagt onderbreking 7 aan, 17C72 reserveert effect 5. Bij succes pose 749 in plaats van 159. | Gedeelde beslissing in set_piece_actor.strike. Geen buitenspel: de beslissing volgt uit de hervatting, klok en spelerbyte. |
@@ -84,15 +85,15 @@
 | 28D0E–28DBA | Records en paletten opschuiven, vier naambytes omzetten via 29A56/29A82. Vervangparen vanaf 28DBC, onder meer blanco → NOP en GEM ↔ KSG. | Geen opslag of naamomzetting. |
 | 28FB8 en 86FA → 29040 | TOP OF PLAYERS na invoer en in attract. | Niet het uitslagpaneel of de aftiteling. |
 
-## Bereikbaarheid eerst vaststellen
+## Bereikbaarheid van actiekeuzes
 
 | ROM | Selectie | Cart | Bewijsgrens |
 |---|---|---|---|
 | 2F8C0 / 306A6 | Spelersbyte +1A = 0 of 3 | Geen uitsluiting van drukberekening | +1A was FF in alle 22 slots van drie flank-shot RAM-opnamen |
-| 30000 / 30E0C | +1A = 1 | Rechtstreeks BE58 → B352 ontbreekt; sliding zelf bestaat | Attract 08924; betaald via optionele actiekeuze |
-| 2F312–2F324 | +1A = 2, open spel | Tweede X-tabel 2F35A wel ingepakt, niet geselecteerd; 11/12 waarden verschillen | D48A → D4AC schrijft 2 na selectie; uitvoering World nog toetsen |
-| A8D6–A900 | +1A = 5 | Afzonderlijke passvariant ontbreekt | Attract 08924; betaald via optionele actiekeuze |
-| 18032–18040 | 2914 ≠ 0 | Afwijkende wachtteller niet teruggevonden | 2D9BE start op 21; 2D648–2D65A telt af |
+| 30000 / 30E0C | +1A = 1 | Rechtstreeks BE58 → B352 ontbreekt; sliding zelf bestaat | Automatische variant uit demo 08924; betaald via C en game/orders, niet via +1A |
+| 2F312–2F324 | +1A = 2, open spel | game/formation selecteert tweede X-tabel 2F35A; 11/12 waarden verschillen | D48A → D4AC schrijft 2 na selectie; orders.overrun controleert de gewijzigde veldpositie |
+| A8D6–A900 | +1A = 5 | Afzonderlijke passvariant ontbreekt | Automatische variant uit demo 08924; betaald via C en game/orders, niet via +1A |
+| 18032–18040 | 2914 ≠ 0 | Bord houdt de hervatting vast; precieze interactie met de afzonderlijke wachtteller nog niet vergeleken | 2D9BE start op 21; 2D648–2D65A telt af |
 
 ## Veldtaken | 24016
 
@@ -100,13 +101,13 @@
 |---|---|---|---|
 | 0 | 9D9E | footballer.lua | Deels · terugkeer na contact |
 | 1–2 | 24448 | discipline.lua · card_reactions.lua | Aanwezig · kaartreactie |
-| 3–5 | 24542 | discipline.lua · card_reactions.lua | Deels · Y-teken bij protest wijkt af |
+| 3–5 | 24542 | discipline.lua · card_reactions.lua | Aanwezig · richting bij protest gecorrigeerd |
 | 6 | 245F4 | card_exit.lua | Aanwezig · vertrek |
 | 7 | 247A0 | discipline.lua · release | Deels · kijkrichting |
-| 8 | 1780A | formation.lua · restart_sequence.lua | Deels · oproep na rood |
+| 8 | 1780A | formation.lua · restart_sequence.lua | Aanwezig · tweede oproep bij rood |
 | 9 | 17840 | field_restart.lua | Aanwezig · ingooi |
-| 10 | 17AE8 | field_restart.lua | Deels · hoekschop aanwezig, effect 5 ontbreekt |
-| 11 | 17E9E | footballer/free_kick.lua | Deels · teller 18032 en effect 5 |
+| 10 | 17AE8 | field_restart.lua | Aanwezig · inclusief effect 5 |
+| 11 | 17E9E | footballer/free_kick.lua | Aanwezig · 18108 en effect 5 |
 | 12 | 1810C | footballer/free_kick.lua | Aanwezig · muur |
 | 13 | 173D4 | celebration/defeated.lua | Aanwezig · verliezende partij |
 | 14 | 24AC6 | rules/celebration.lua · celebration/lead.lua | Aanwezig · vieringskeuze |
@@ -156,9 +157,9 @@
 | Landenkeuze · uitzoom | 1B8D4 → 1BBE8–1BC32 | 🟢 | Zes profielen vanaf 1B978: begrenzing per tien ticks in selection en illustrations. Alle 6 × 49 gebruikte waarden gecontroleerd. |
 | Herhaling · achteruit | FFB6–FFFA / 1039A–10410 | 🟢 | Terug naar laatste contact, 35 extra terug, 95 vooruit, 95 terug en vertraagd vooruit. |
 | Herhaling · terugkeer | 1043A–1050E | 🟢 | Einde en afbreken komen samen op 1043A. De veldsimulatie blijft stilstaan tot de terugkeer. |
-| Herhaling · handmenu | 10010–10202 | ⚪ | STOP, RECORD, PLAY, PAUSE, FF, REW. Geen externe ingang aangetoond; niet verwarren met automatische taak 48 op FEC8. |
+| Herhaling · handmenu | 10010–10202 | Uitgesteld | STOP, RECORD, PLAY, PAUSE, FF, REW bedienen 1B30–1B35 en taak 48. Geen externe sprong in main.edges.csv. Het getal 00010010 op 28A2E overlapt twee elementen van de tabel op 28A28. Debugdoel niet bewezen. |
 
-## Geluid | World 2.2O → cartbank
+## Geluid | nulmeting vóór de uitbreiding van de cartbank
 
 | ROM | Controle | Aanwezig | Verschil / grens |
 |---|---|---|---|
@@ -200,14 +201,14 @@
 | 02 | 086AA | Attract → cabinet en opponent_draw; demonstratiewedstrijd ontbreekt. |
 | 03 / 50 | 0462E / 0478E | Twee bewerkingen vanuit 45C2/4618 met kleurindex uit descriptor +4. Vergelijk paletresultaat, niet een taak per transfer. |
 | 04 / 06 | 04920 / 06644 | Nibbles in lijngeheugen en verticale beeldgrenzen. Nog geen bewezen dekking door de BMSX-overgangen. |
-| 05 | 03132 | Start spritehistorie → ontbreekt, inclusief registratie buiten de wedstrijd. |
+| 05 | 03132 | Wedstrijdopname via video/replay_buffer; geen handmatige opname buiten de wedstrijd. |
 | 07,08,2D,37,49,4B,4C,4E,4F | 00DB4 | RTS. Geen negen zelfstandige spelfuncties. Voor 07 zie taak-7-matrix; 08 ontvangt ook stackdoelen bij 260BE–260F4. |
 | 09–12,14–1D | 09D00 | Twintig veldspelers → actors/footballer, controls en possession; zie veldtaken en P1-afwijkingen. |
 | 13,1E | 110D8 | Twee keepers → actors/goalkeeper; zie onder meer uitworp.md en superschot.md. |
-| 1F | 16B78 | Wedstrijdcamera → video/camera en goal_camera; replayoverdracht ontbreekt. |
+| 1F | 16B78 | Wedstrijdcamera → video/camera en goal_camera; replay via video/replay_buffer. |
 | 20 / 26 | 1FDBA / 1FF9E | Uitslag per deelnemer → result_card, zie winstkaart.md. |
 | 21 | 0D680 | Spelerbesturing → controls, zie twee-spelers.md. |
-| 22 | 07A08 | Bal op 410B68 → actors/ball, kick, goal_net en stands. Geluid 21 ontbreekt. |
+| 22 | 07A08 | Bal op 410B68 → actors/ball, kick, goal_net en stands. Inclusief doelkadergeluid 21. |
 | 23 / 24 | 1DC46 / 1F57E | Wedstrijd-HUD en klok → scoreboard en score. Attract is niet afgedekt door de betaalde wedstrijd. |
 | 25 / 36 / 39 | 00DB6 / 0E9CE / 1B49C | Beginnen met 00A82: taak wordt direct vrijgegeven via 008F4. Niet doorlezen als checksum, scherm of selectiemuziek. 1B4A2 is een aparte ingang. |
 | 27 | 1CA42 | 39 iteraties met 1CA1B/1C9F4 → selectiebeelden; bewegingspariteit niet aangetoond. |
@@ -215,7 +216,7 @@
 | 29 / 44 | 21BAC / 21BA4 | Verschillende instap in 21BB2 → touchline en goal_line; zie hervatting.md. |
 | 2A / 2B / 2C | 22DB2 / 22DA8 / 22F24 | Twee begeleiders en gedragen speler → treatment en attendant. |
 | 2E / 2F | 2320E / 2322E | 32 beurten met +6/+2 of −6/−2 op 191A/1916. Geen directe start met 2E/2F gevonden. Niet gelijkstellen aan de doelpuntzoom (+8/+2). |
-| 30 | 1AC88 | Kaartprocedure → discipline, restart_sequence; tweede hergroepering bij rood ontbreekt. |
+| 30 | 1AC88 | Kaartprocedure → discipline, restart_sequence; inclusief tweede hergroepering bij rood. |
 | 31 | 23864 | Meldingen → announcements, restart_presentation en AEM. Zie geluidsmatrix. |
 | 32 | 256F0 | Optionele onderbreking 1ACD0, niet de brancard van 1AD98. Zie hieronder. |
 | 33 | 2263C | Reacties uit 273C/273D, kleuren 22436 → coach_panels, coach_reactions en team_colors.py. |
@@ -230,20 +231,20 @@
 | 42 / 43 | 02C7E / 05CDE | Uitgestelde 2C62 en cyclische kleurverwerking 440104. Geen afzonderlijke visuele vergelijking. |
 | 45 / 46 | 2671A / 26C60 | Drie eindfilms via 2864 → finale, ending_camera en medal_presenter; zie eindfilms.md. |
 | 47 | 24A2C | Vieringsgeluiden ontbreken in goal_presentation en goal_sequence. 24C52 → 24984: 77 na 65, 80, 80 ticks. 24E8C → 24946: 37 na 25, viermaal 24, viermaal 12, 24 en dan 77 na 24. 24FC4 → 249CC: 37 na 10 en 30, dan 77 na 30. Intervallen, geen absolute tijden. |
-| 48 | 0FEC8 | Automatische herhaling ontbreekt; handmenu apart houden. |
+| 48 | 0FEC8 | Automatische herhaling via game/replay; handmenu uitgesteld. |
 | 4A / 4D | 10C2C / 10E7C | Speciale schoten → special_shot en goal_restart. 4D onderbreekt 1F en wisselt scroll om de twee ticks; exacte duur niet bevestigd. |
 
-## Verschillen na controle van indirecte routes
+## Indirecte routes
 
 | Prio | ROM | Cart | Vastgesteld |
 |---|---|---|---|
-| P1 | 24542–24582 | actors/footballer/discipline.lua · approach | X en Y worden onafhankelijk gespiegeld. 24568 springt **naar** de vergelijking op 2456C, niet eroverheen. Staat de speler rechts van de arbiter en kijkt die in richting 80–FF, dan loopt de cart naar +Y in plaats van −Y. Voor protestposities 0/1/2 scheelt dit 224/448/544 veldeenheden. |
+| Hersteld | 24542–24582 | actors/footballer/discipline.lua · approach | Nulmeting: X en Y worden onafhankelijk gespiegeld. 24568 springt **naar** de vergelijking op 2456C, niet eroverheen. Staat de speler rechts van de arbiter en kijkt die in richting 80–FF, dan loopt de cart naar +Y in plaats van −Y. Voor protestposities 0/1/2 scheelt dit 224/448/544 veldeenheden. |
 | P2 | 21C10 → 25A3C–25AB6 | prepare_cart.py, video/stadium.lua | Zes veldvlaggen geïmplementeerd: X = −1A80, 0, +1A80; Y = 0080 of 1980. Zichtbare vlaggen doorlopen 12 poses, 4 beurten per pose. Twee beeldgroottes vanaf 14D6 en 14FF. |
 | P2 | 25A50–25B60 | Botsing en cue 27 via flag_struck | Vrije bal, X/Y elk in [−96,96), hoogte onder 144 en snelheid niet nul. Gewone treffer: animatie via 25AC6. Vanaf snelheid 42 of bij de vijfde geldige treffer: voet blijft staan op pose 40, los deel vliegt weg. |
-| P2 | 25B6E–25C2C | Geen gedeeld los onderdeel | Eén plaats voor alle zes vlaggen. Horizontale stap +2/0/−2 volgens kolom, Y +4, verticale teller start op 64. Vijf vliegende poses vanaf 14F7 of 1520. |
-| Optie | 1759E / 1B194 → 1ACD0 | Geen afzonderlijke teller in de hervattingen | Betaald spel: bits 6–5 van 4114A1 kiezen een woord op 1ACCA. Bij spelerbyte +31 ≥ 5 telt dit viervoudig. Drempel 120 op 40F560. In de gemeten World-instelling 8D is de bijdrage **nul**. Niet als standaard ontbrekende blessure tellen. |
-| Optie | 1AD04–1AD96 → taak 32 | Niet game/treatment.lua | Na drempel: 60 ticks, 45/67/3C/6B, melding 15, nog 40 ticks, apart cameradoel en acteur. 20FCE wist bit 0 van 27E8, 25660 de hele byte. Daarna 9A en 130 ticks. De brancard loopt via 1AD98 en taken 2A–2C. |
-| Optie | 256F0–259D0 | Geen equivalent in cartridge_art.py | Basis 1474, voor World +28 hex = 149C; 25948 vraagt ook effect 62 aan. Niet bewezen in de fabrieksinstelling. |
+| P2 | 25B6E–25C2C | game/field_flags | Eén plaats voor alle zes vlaggen. Horizontale stap +2/0/−2 volgens kolom, Y +4, verticale teller start op 64. Vijf vliegende poses vanaf 14F7 of 1520. |
+| Optie | 1759E / 1B194 → 1ACD0 | game/pitch_invader.due | Betaald spel: bits 6–5 van 4114A1 kiezen een woord op 1ACCA. Bij spelerbyte +31 ≥ 5 telt dit viervoudig. Drempel 120 op 40F560. In de gemeten World-instelling 8D is de bijdrage **nul**. Niet als standaard ontbrekende blessure tellen. |
+| Optie | 1AD04–1AD96 → taak 32 | game/pitch_invader.sequence | Na drempel: 60 ticks, 45/67/3C/6B, melding 15, nog 40 ticks, apart cameradoel en acteur. 20FCE wist bit 0 van 27E8, 25660 de hele byte. Daarna 9A en 130 ticks. De brancard loopt via 1AD98 en taken 2A–2C. |
+| Optie | 256F0–259D0 | cartridge_art.py en pitch_sprites | Basis 1474, voor World +28 hex = 149C; 25948 vraagt ook effect 62 aan. Uitgeschakeld in de fabrieksinstelling. |
 | Attract | ACCE–ACFC | Geen demonstratieroute | Bij 1B11 ≠ 0 en spelerwoord +62 ≠ 0: teller 1B16 loopt vanaf nul modulo vier en kiest AB9A, AAEE, AB9A, AAEE. Niet toevoegen aan de betaalde invoer. |
 | Attract | 1AB42 → 1AC1A | cabinet.lua / title.lua | Afzonderlijk voorblad vóór attract: afhankelijk van configuratie en eenmalige 1D58-vlag. 584 ticks, afwisselende paletbewerking om de 40 ticks. Niet de 64 titelsterren. |
 
@@ -336,11 +337,13 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | Eerste–laatste | Inclusieve hexgrenzen in de gesorteerde **unieke** kolom entry van main.entries.csv of sound.entries.csv. Aantal telt die adressen, niet alle bytes ertussen. Eén functie kan meer ingangen hebben en één ingang kan meerdere functies bereiken. |
 | Aanwezig | Een overeenkomstige functie is gevonden. Geen uitspraak over alle varianten, beeld- of tickgelijkheid. |
 | Deels | Er is een tegenhanger met een verschil of een deel is niet bewezen. De laatste kolom specificeert dit per groep. |
-| Ontbreekt | Geen overeenkomstige functionaliteit gevonden. Opties en demo’s zijn niet automatisch actief tijdens betaald spel. |
+| Uitgesteld | Top tien met naaminvoer, beide demonstraties en het handmatige VTR-menu. |
 | Bord | Platform-, service- of regiowerk buiten de vereiste World-spellogica. |
 | Buiten de index | 323 main- en 38 sound-intervallen zonder statisch pad in de oorspronkelijke listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de vlaggen en de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
 
 ## Ingangen | main
+
+Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette onderdelen. Uitgesteld = expliciet buiten deze ronde.
 
 | Eerste–laatste | Aantal | Status | ROM | Vergelijking |
 |---|---:|---|---|---|
@@ -362,11 +365,11 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 024B8–02544 | 7 | Deels | Tekst, decimale en diagnostische cijferweergave. | Vooraf gepakte panelen en scorecijfers; geen algemene F3-tekstconsole. |
 | 02678–028C6 | 8 | Bord | Seriële bituitvoer, buffering en berichtopbouw. | Geen randapparaat op 4A0013 in de cart. |
 | 02A5A–02C7E | 15 | Bord | Veld-, tekst- en spritelagen wissen, ook uitgesteld via taak 42. | BMSX bouwt het te presenteren beeld opnieuw op. |
-| 02D14–02F7A | 2 | Deels | Directe en geordende composieten. | video/indexed en pitch. Tekenen is geen registratie in de herhalingsbuffer. |
-| 030F0–03132 | 2 | Ontbreekt | Ordening met opname, ring starten. | Zie herhaling en 31C2–31FA. |
+| 02D14–02F7A | 2 | Aanwezig | Directe en geordende composieten. | video/pitch_sprites → video/replay_buffer en video/indexed. |
+| 030F0–03132 | 2 | Aanwezig | Ordening met opname, ring starten. | video/replay_buffer, inclusief 31C2–31FA. |
 | 03240–034D2 | 15 | Bord | Overdrachtslijsten en conversies van pixels en kleuren. | GPU-opdrachten en atlasuploads, niet de F3-lijst nabouwen. |
 | 038DC–038FA | 2 | Deels | Beeldblokken uit ROM naar lagen. | cartridge_art.py, illustrations en selectiebeelden; dekking per scène. |
-| 0398C | 1 | Deels | Kastloop van attract via betaald spel tot uitslag. | cabinet en cup; onder meer ranglijst, herhaling en attractcyclus ontbreken. |
+| 0398C | 1 | Deels | Kastloop van attract via betaald spel tot uitslag. | cabinet, cup en replay; ranglijst en demonstraties uitgesteld. |
 | 03EC0–03EDE | 2 | Deels | Melding starten en wachten op 27C8. | match_opening, restart_sequence, announcements; geen centrale F3-wachtlus. |
 | 03EE6 | 1 | Aanwezig | Start van de strafschoppenserie via 3F. | penalties en shootout, zie titel-strafschoppen-geluid.md. |
 | 03F44–03F9E | 2 | Deels | Teamkleuren en wedstrijdtaken starten; lopend geluid opruimen. | match, formation en stands; in attract geen wedstrijd. |
@@ -378,27 +381,27 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 05F42–06628 | 20 | Bord | Kastinstellingen, controlewoorden, lezen en schrijven van EEPROM, reset. | prepare_cart.py kiest o.a. CHEERS vooraf; geen EEPROM-editor. |
 | 06644–06A26 | 7 | Deels | Projectie, hoogte, schaal en perspectief per lijn. | video/camera, stadium en field; bewust affine GPU-weergave. |
 | 06C12–070E0 | 6 | Deels | Veldopbouw, lagen, startcamera en overgangen. | video/field, camera, match_opening. Geen overeenkomst voor alle lijntransities aangetoond. |
-| 07120–0723A | 8 | Deels | Scroll bijwerken en beeldgrenzen. | camera.advance_scroll, follow, field_edge. Historie niet bijgehouden. |
+| 07120–0723A | 8 | Aanwezig | Scroll bijwerken en beeldgrenzen. | camera.advance_scroll, follow, field_edge en video/replay_buffer. |
 | 0733C–07416 | 10 | Aanwezig | Octant, richting en afstand via acht spiegelingen. | game/geometry.polar en tabel uit prepare_cart.py. |
 | 07460–075A6 | 8 | Deels | Snijpunt, deling, richting aanpassen en verplaatsen. | goalkeeper/saves, movement, geometry en celebration_motion. Afronding per aanroep vergelijken. |
 | 075B8–075FA | 2 | Aanwezig | Kandidaten op afstand rangschikken. | free_kick en assistance; onderscheid DBRA-limiet en hoge woord van het kwadraat. |
 | 07622–0770E | 4 | Deels | Positief veldrecord in volgorde, gewoon vak ±192 en balbezittervak ±128, bovengrens exclusief. | duels, challenges en relations. De vier vroege returns bij 1B11 ontbreken met de demonstratie. |
 | 0775A–0778E | 2 | Deels | Effecten bijwerken en plaatsen. | components/field_effects en content/field_effects. Zie ook keeperimpact en net. |
 | 079CC–079E4 | 3 | Aanwezig | Goniometrie voor beeldprojectie. | video/camera en geometry. |
-| 07A08–080F8 | 2 | Deels | Balbeurt, doelvlak, uitbal, aanraking, presentatielagen. | actors/ball, score, field_effects en stands. Onder meer cue 21 en vlagreacties ontbreken. |
+| 07A08–080F8 | 2 | Aanwezig | Balbeurt, doelvlak, uitbal, aanraking, presentatielagen. | actors/ball, score, field_effects en stands; inclusief 21 en vlagreacties. |
 | 081EA–083A6 | 5 | Deels | Contactvensters, vrije of bezette bal, snelheidsgrens 40, baan en snijpunten. | possession en ball; 81F0 slaat in de eerste demo de ploeg met bit 0 over. |
 | 08460–08600 | 10 | Aanwezig | Pass, trap, uitgifte, loslaten, weerkaatsing en vastzetten. | kick, possession, ball, goalkeeper/handling. Zie contact-en-pass.md en uitworp.md. |
-| 086AA–088F2 | 3 | Deels | Twee verschillende demonstratiewedstrijden met titel ertussen. | cup.attract_draw verbruikt toeval maar speelt geen van beide. Zie attractdetails. |
+| 086AA–088F2 | 3 | Uitgesteld | Twee verschillende demonstratiewedstrijden met titel ertussen. | cup.attract_draw verbruikt toeval maar speelt geen van beide. Zie attractdetails. |
 | 0895E–089DE | 3 | Aanwezig | Twee geheime toetsenreeksen en bijbehorende beelden. | game/title, tijdens de titel. |
 | 08ABE–08C48 | 2 | Bord | Regionale extra presentatie vereist 7FFFE = 1. World springt naar 8C1A. | De regionale inhoud is geen gemis voor World; de laagovergang hoort bij de ontbrekende cyclus. |
-| 08CC0 | 1 | Ontbreekt | Tijdcontrole na attract, met World-index 2 is de grens 1.296.000 op 408104. | Bij bereiken teller wissen en 408110 zetten. Geen duur in seconden verondersteld. |
+| 08CC0 | 1 | Bord | Tijdcontrole na attract, met World-index 2 is de grens 1.296.000 op 408104. | Bordonderhoud: vlag 408110 start op 00286 de reset van EN en dual-port RAM (0306–0358). Geen F3-geluidsprocessor in de cart. |
 | 09A3A–09CD4 | 7 | Deels | PIC-bitlezer, kleuren en lijnvenster. | finish_art.py en title_art.py. Niet elk PIC-beeld wordt getoond. |
-| 09D00–09ED6 | 3 | Deels | Veldtaak, herstel en directe actie-invoer. | footballer en movement; +21 en de 46/47-activering ontbreken, zie actiekeuze. |
+| 09D00–09ED6 | 3 | Aanwezig | Veldtaak, herstel en directe actie-invoer. | footballer, movement en game/orders; versnelling via 46/47. |
 | 09F10 | 1 | Deels | Balbezit en verdedigende invoer, afzonderlijke route bij 1B11. | footwork, duels en attack; geen 9F18–A1A0-demobesturing. |
-| 0A606–0A7A0 | 3 | Deels | Schot, trapaanloop en contact. | kick, attack en challenges. Geen schrijfactie 40 voor replay. |
-| 0A900–0AB70 | 5 | Deels | Pass, baldoel, voetwerk en getimede poses. | kick, footwork en movement. A8D6 en replaymarkering 20 ontbreken. |
+| 0A606–0A7A0 | 3 | Aanwezig | Schot, trapaanloop en contact. | kick, attack en challenges; markering 40. |
+| 0A900–0AB70 | 5 | Aanwezig | Pass, baldoel, voetwerk en getimede poses. | kick, footwork en movement; markering 20. A8D6 hoort bij demo-invoer. |
 | 0AE4E–0B2A6 | 3 | Deels | Schotvarianten en inzet zonder bezit. | attack, aerial, duels; geen keuze via attractvariant 1B11. |
-| 0B352–0BBFA | 4 | Deels | Sliding en vervolgaanvallen. | challenges, duels, grappling; keuze 1 en +1A niet volledig gedekt. |
+| 0B352–0BBFA | 4 | Aanwezig | Sliding en vervolgaanvallen. | challenges, duels, grappling en keuze 1 via game/orders. Demo-invoer via +1A uitgesteld. |
 | 0BC4A–0BECE | 19 | Deels | Stand, richtingsrooster, lopen en per beurt één tegenstander aftasten. | movement en relations. Afwijking na duel en kaart beschreven bij P2. |
 | 0BEE4–0C646 | 15 | Deels | Slachtofferdispatcher en reacties. | rules/contact en hit_reactions dekken onder meer vegen, grijpen, werpen en vastpinnen. Niet alle zestien slots als zelfstandig effect, zie BF0C. |
 | 0C69C–0C95C | 11 | Deels | Stand, loopsprites, samengestelde poses, nabij/veraf en staptiming. | pose, contact_pose, footballer_poses. Vergelijk zichtbare actie, niet F3-spriteaantal. |
@@ -407,16 +410,16 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 0CF10 | 1 | Aanwezig | Schot bijsturen t.o.v. de twee doelranden, begrenzen en klokbit toepassen. | game/kick. |
 | 0CFFC–0D0C6 | 4 | Aanwezig | Elftallen initialiseren, rollen en verwijderde speler verwerken. | formation, footballer, services/roster. Spanje is een carteigen uitbreiding. |
 | 0D130–0D174 | 2 | Aanwezig | Ploeggenoot selecteren en overeind helpen. | footballer/assistance. |
-| 0D262–0D266 | 2 | Deels | Ontvanger van speciale pass: bit 0 of bit 9. | special_shot.on_pass dekt de automatische aanvoerdersroute D266, niet de bestelde D262. |
-| 0D336–0D4BA | 7 | Ontbreekt | Zeven keuzes en puntenafschrijving. | Zie actiekeuze. Gewone sliding, sprint of schot zijn geen equivalent van deze opdrachten. |
-| 0D4FE–0DA52 | 7 | Deels | Toewijzing besturing, aanwijzer, spelerwissel en aflopende keuze. | controls, selection_station, field_input. Geen tijdelijke ondersteuning via DA0A. |
+| 0D262–0D266 | 2 | Aanwezig | Ontvanger van speciale pass: bit 0 of bit 9. | special_shot.receive onderscheidt bestelde pass en automatische aanvoerdersroute. |
+| 0D336–0D4BA | 7 | Aanwezig | Zeven keuzes en puntenafschrijving. | game/orders, rules/special_menu en actors/join_station. |
+| 0D4FE–0DA52 | 7 | Aanwezig | Toewijzing besturing, aanwijzer, spelerwissel en aflopende keuze. | controls, selection_station, field_input, game/orders (begeleiding). |
 | 0DAAA–0DD00 | 11 | Deels | Ploeggegevens, startposities en formatie opvragen. | formation, roster, celebration_motion.home. Controle per hervatting nodig. |
-| 0E5E2–0EA18 | 11 | Deels | Continue, keuze na gelijkspel, aftellen, cijfers en opruimen. | continue_offer, continue_referee; muziek 68 en fade 9B ontbreken. |
+| 0E5E2–0EA18 | 11 | Aanwezig | Continue, keuze na gelijkspel, aftellen, cijfers en opruimen. | continue_offer, continue_referee; muziek 68 en fade 9B via AEM. |
 | 0EA62 | 1 | Aanwezig | Einde wedstrijd met tekenen van de reactie. | full_time en content/full_time, zie eindsignaal.md. |
 | 0ED80 | 1 | Bord | Regionale PIC op EDE4, alleen 7FFFE = 2. | Niet voor deze World-ROM. |
 | 0F6A4 | 1 | Aanwezig | Presentatie tijdens continue. | continue_offer en field_hud.py; zie eindsignaal.md. |
-| 0FEC8–10512 | 6 | Ontbreekt | Automatische replay, ringstappen, keuze, vertoning en input. | Zie herhalingsmatrix; handmenu niet automatisch meetellen. |
-| 10554–1061E | 4 | Ontbreekt | PIC 10652 op 6310A0 met kleurindex 2 gewist en kader in beide richtingen. | Ook de replaypresentatie ontbreekt, los van het afspelen van de actie. |
+| 0FEC8–10512 | 6 | Aanwezig | Automatische replay, ringstappen, keuze, vertoning en input. | Automatische herhaling via game/replay. Handmenu uitgesteld. |
+| 10554–1061E | 4 | Aanwezig | PIC 10652 op 6310A0 met kleurindex 2 gewist en kader in beide richtingen. | replay.wipe en PIC 10652 via illustrations.py. |
 | 106D2–10CE8 | 18 | Aanwezig | Ontvanger, drie speciale acties, close-up, vlucht, camera en aankondiging. | special_shot, special_shots en video/special_shot. Zie superschot.md. De extra manieren om ze te activeren staan bij D262. |
 | 10E7C–10EE4 | 2 | Aanwezig | Doelschok in twee reeksen met 24 tussenbeurten en losse delen. | field_effects en goal_restart. |
 | 110D8–113AC | 3 | Aanwezig | Keepertaak, positie en doeltrap. | goalkeeper, positioning, goal_kick. |
@@ -433,10 +436,10 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 13744–14190 | 2 | Deels | Kleurverwerking. | Cart gebruikt voorbereide paletten; niet iedere F3-kleurschakeling aangetoond. |
 | 16A12–16B78 | 9 | Aanwezig | Camera tijdens normaal spel. | video/camera; herhaling apart. |
 | 16E28–17348 | 4 | Aanwezig | Doelpunt, score en reacties. | score, goal_sequence, goal_actors en coach_panels. |
-| 173AC–17562 | 6 | Deels | Spelers plaatsen, hergroeperen en wachten. | formation, field_restart; tweede 17554 bij rood ontbreekt. |
+| 173AC–17562 | 6 | Aanwezig | Spelers plaatsen, hergroeperen en wachten. | formation en restart_sequence, inclusief tweede 17554 bij rood. |
 | 17578–1780A | 6 | Aanwezig | Uitbal en opstelling. | set_piece, geometry, zie uitbal.md. |
 | 17840–17AAA | 5 | Aanwezig | Inworp en terugkeer naar vrij spel. | throw_in en set_piece_actor. |
-| 17AE8 | 1 | Deels | Hoekschop. | set_piece en restarts; geen effect 5. |
+| 17AE8 | 1 | Aanwezig | Hoekschop. | set_piece_actor.strike en flying_boot. |
 | 17C9A–1819A | 5 | Deels | Vrije trap, muur en hervatting. | free_kick, restart_sequence en set_piece; zie 18032 en 18108. |
 | 181C6 | 1 | Aanwezig | Veldspel hervatten. | set_piece en match_flow. |
 | 18570–1880A | 3 | Aanwezig | Strafschopnemer en aanloop. | penalty_kick en game/penalties. |
@@ -444,10 +447,10 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 18E4C–190FA | 5 | Aanwezig | Bal, net, cameravlucht en terugloop. | penalty_presentation, video/penalties en actors/ball. |
 | 1914A–19444 | 4 | Deels | Losse strafschop: uitslag, geluid, veldherstel en aftrap. | penalties → discipline.penalty: mis naar keeper, raak naar E80. Cart plaatst de veldspelers direct terug, niet via de twee taakreeksen van 193AA. |
 | 1945C–195EA | 5 | Aanwezig | Beslissing en reacties strafschoppenserie. | shootout en penalties. |
-| 1A3A6 | 1 | Ontbreekt | Elke vierde cyclus vanaf de eerste: beeld 1A46C, twee fades en 120 ticks. | Geen attractcyclus in cabinet. |
-| 1AB42 | 1 | Ontbreekt | Inleiding vóór de attractlus. | cabinet gaat naar het titelscherm. |
+| 1A3A6 | 1 | Aanwezig | Elke vierde cyclus vanaf de eerste: beeld 1A46C, twee fades en 120 ticks. | game/title en video/title, zonder demo’s. |
+| 1AB42 | 1 | Bord | Inleiding vóór de attractlus. | World slaat dit voorblad over via F6F[3] & 2 op 1AB46. |
 | 1AC50–1ACAA | 5 | Aanwezig | Spelonderbreking en kaartprocedure. | discipline en restart_sequence. |
-| 1ACD0 | 1 | Ontbreekt | Optionele onderbreking via taak 32. | Bereikbaarheid apart houden van de brancard. |
+| 1ACD0 | 1 | Aanwezig | Optionele onderbreking via taak 32. | game/pitch_invader; fabrieksinstelling uit. |
 | 1AD98–1AEC0 | 4 | Deels | Brancard, kaarten en vertrek. | treatment, attendant en restart_sequence. Zie rood bij P1. |
 | 1B49C | 1 | Bord | Taak direct vrijgeven. | Geen afzonderlijke spelactie. |
 | 1B4A2–1BDE6 | 3 | Aanwezig | Landenkeuze, schermopbouw en deelnemers. | selection, selection_station, selection_cursor en video/selection. |
@@ -469,42 +472,42 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 23864–23F92 | 5 | Deels | Meldingen, landbeelden en geluid. | announcements, restart_presentation en AEM; zie ontbrekende geluiden. |
 | 2400C–2440E | 13 | Aanwezig | Veldtaakselectie, loopdoelen en partnerkeuze. | footballer, celebration_motion en celebration/duet; zie de 22 posities. |
 | 24448 | 1 | Aanwezig | Reactie op kaart. | discipline en card_reactions. |
-| 24542 | 1 | Deels | Protest bij de arbiter. | Y-teken wijkt af, zie P1. |
+| 24542 | 1 | Aanwezig | Protest bij de arbiter. | discipline en card_reactions; protestas gecorrigeerd. |
 | 245F4–24706 | 2 | Aanwezig | Vertrek speler. | card_exit. |
 | 247A0–248AC | 5 | Deels | Terugkeer na kaart en beweging. | discipline; zie P2. |
-| 2491E–24A2C | 3 | Ontbreekt | Tijdreeksen voor geluid bij vieringen. | Geen taak 47 in goal_presentation; zie de drie reeksen. |
+| 2491E–24A2C | 3 | Aanwezig | Tijdreeksen voor geluid bij vieringen. | Drie vieringsritmes via Timeline en AEM. |
 | 24A90–24AC6 | 2 | Aanwezig | Hoofdrol en keuze viering. | rules/celebration, lead en duet. |
 | 25044–251C6 | 7 | Aanwezig | Afronding en medespelers per variant. | goal_camera, celebration_motion en support. |
 | 25426–2548A | 2 | Aanwezig | Groepsloop en partner op afgesproken positie. | support, duet en celebrations. |
-| 256F0 | 1 | Ontbreekt | Optionele acteur, taak 32. | Geen beeldreeks of effect 62; zie optie boven. |
+| 256F0 | 1 | Aanwezig | Optionele acteur, taak 32. | game/pitch_invader, referee/movement en pitch_sprites, inclusief 62. |
 | 26022–26704 | 11 | Aanwezig | Opbouw eindfilm, neventaken, camera en objecten. | ending_film, ending_camera, ending_cast. |
 | 2671A–27062 | 8 | Aanwezig | Finalespelers, partners en uitreiking. | celebration/finale en medal_presenter; zie eindfilms.md. |
 | 270A8–280B8 | 6 | Aanwezig | Aftiteling en presentatie rond de eindfilms. | staff_roll, credits en ending_film. |
-| 281C8–2827E | 3 | Ontbreekt | Na afloop: selectie, invoerscherm en interactieve naaminvoer. | Geen ranglijst na de uitslag in cabinet. |
-| 2900E–297B6 | 4 | Ontbreekt | Invoereffecten, TOP OF PLAYERS en presentatie. | Niet hetzelfde als de individuele result_card. |
-| 29A24–29EB6 | 7 | Ontbreekt | Naamconversie en presentatie van records. | Geen overeenkomstige invoer in selection of staff_roll. |
-| 29F9C–2A04E | 2 | Ontbreekt | Kandidaat kiezen en tien records initialiseren. | score houdt doelpunten bij, geen rangschikking. Zie ranglijst hieronder. |
+| 281C8–2827E | 3 | Uitgesteld | Na afloop: selectie, invoerscherm en interactieve naaminvoer. | Geen ranglijst na de uitslag in cabinet. |
+| 2900E–297B6 | 4 | Uitgesteld | Invoereffecten, TOP OF PLAYERS en presentatie. | Niet hetzelfde als de individuele result_card. |
+| 29A24–29EB6 | 7 | Uitgesteld | Naamconversie en presentatie van records. | Geen overeenkomstige invoer in selection of staff_roll. |
+| 29F9C–2A04E | 2 | Uitgesteld | Kandidaat kiezen en tien records initialiseren. | score houdt doelpunten bij, geen rangschikking. Zie ranglijst hieronder. |
 | 2A148–2A2AA | 4 | Aanwezig | Spelersinformatie bij doelpunt. | player_info en team_data.py; zie spelerspaneel.md. |
 | 2C5CE–2C640 | 2 | Aanwezig | Tribunebeweging. | crowd en terrace. |
 | 2C938–2CA6E | 2 | Aanwezig | Losse strafschop en strafschoppenserie. | penalties, discipline en shootout. |
 | 2CCDE–2CE24 | 3 | Aanwezig | Tien strafschopaanduidingen. | video/penalties en score_art.py. |
 | 2CE64–2D3B2 | 13 | Aanwezig | Scène-opbouw, overgangen, wissels en afronding strafschoppen. | penalties, penalty_presentation en shootout. |
-| 2D4C4–2D636 | 3 | Ontbreekt | Deelnemers, punten en teller van het actiemenu. | Niet actief bij instelling 8D. |
-| 2D8F2–2DE62 | 10 | Ontbreekt | Bediening, beeld en keuze per deelnemer. | Zie actiekeuze. |
-| 2DEA4–2E0E4 | 3 | Ontbreekt | Keuzerecords en initiële zes punten. | 2E102 start 2D8F2, niet de normale veldspeler-AI. |
+| 2D4C4–2D636 | 3 | Aanwezig | Deelnemers, punten en teller van het actiemenu. | join_station en special_menu. Niet actief bij instelling 8D. |
+| 2D8F2–2DE62 | 10 | Aanwezig | Bediening, beeld en keuze per deelnemer. | join_station, game/orders en video/special_menu. |
+| 2DEA4–2E0E4 | 3 | Deels | Keuzerecords en initiële zes punten. | Betaald: twee punten. Zes punten alleen voor de uitgestelde demo. |
 | 2E332–2E7D2 | 13 | Aanwezig | AI, bal benaderen, speelrichting en loopdoelen. | positioning en off_ball_ai. |
 | 2E8A6–2E8EC | 4 | Aanwezig | Afstanden en teamselectie. | relations en attack_ai. |
-| 2E954 | 1 | Ontbreekt | Drie alternatieven en uitwijkpass. | Zie P1, inclusief 2E9D4 en 2EA24. |
+| 2E954 | 1 | Aanwezig | Drie alternatieven en uitwijkpass. | attack_ai; alternatieven en pass richting doel. |
 | 2EA52–2EBBC | 2 | Aanwezig | Gewone pass en doelpoging. | attack_ai en attack. |
 | 2EC14 | 1 | Aanwezig | Eerste stuurpatroon bij druk. | positioning en geometry. |
-| 2ED32 | 1 | Ontbreekt | Korte dribbel langs twee verdedigers. | Zie 2EDC4 bij P1. |
+| 2ED32 | 1 | Aanwezig | Korte dribbel langs twee verdedigers. | attack_ai en positioning; tweede stuurreeks 2EDC4. |
 | 2EE44–2EFF6 | 7 | Aanwezig | Afdekken, richting, begrenzing en loopcorrecties. | positioning en off_ball_ai. |
-| 2F07E–2F2E6 | 10 | Deels | Formatie, passdoel en willekeurige variatie. | formation en off_ball_ai; tweede X-tabel bij keuze 2 ontbreekt in het spel. |
-| 2F372–2F3CE | 3 | Deels | Beginniveau, kwalificatie en herkansing. | tournament.advance en retry volgen de begrenzing. cabinet begint op 3. ROM: 8 bij twee actieve ploegbytes, anders 3 × (instelling + ronde − 1). |
+| 2F07E–2F2E6 | 10 | Aanwezig | Formatie, passdoel en willekeurige variatie. | formation en off_ball_ai, inclusief 2F35A bij keuze 2. |
+| 2F372–2F3CE | 3 | Aanwezig | Beginniveau, kwalificatie en herkansing. | rules/tournament: openingsniveau uit kastinstelling, 8 bij twee actieve ploegen. |
 | 2F7BE–2FA90 | 10 | Deels | Eerste landen-AI, met en zonder bal. | Zie P1 en de vergelijking van 315 instructies. |
-| 30280–304CE | 4 | Ontbreekt | Twee begeleiders van de balbezitter na keuze 3. | Geen overeenkomstige gezamenlijke loopactie. |
-| 305A4–3087C | 10 | Deels | Tweede landen-AI, met en zonder bal. | Geen aparte rolgrens of demogedrag; zie P1 en P2. |
-| 39E28–39ECC | 2 | Deels | Titelverloop en regionale keuze. | cabinet en title; lus en geluid 01 niet gedekt. |
+| 30280–304CE | 4 | Aanwezig | Twee begeleiders van de balbezitter na keuze 3. | game/orders en footballer, twee begeleiders en tegenactie. |
+| 305A4–3087C | 10 | Deels | Tweede landen-AI, met en zonder bal. | Eigen rolgrens; demovertakking uitgesteld. |
+| 39E28–39ECC | 2 | Aanwezig | Titelverloop en regionale keuze. | Titelcyclus; World 7FFFE=3 en 7FFFA=0 springt op 39EDC naar 39F06, zonder cue 01. |
 | 39F46–3A102 | 5 | Aanwezig | Titelachtergrond en stroken. | video/title. Zie vier gecontroleerde beelden. |
 | 3A124 | 1 | Deels | Bal en logo. | Zie verschil op beeld 1871. |
 | 3A51A–3A75A | 4 | Aanwezig | Titelspeler, jaartal en opschriften. | video/title. |

@@ -69,6 +69,7 @@ local register_states<const> = function(states)
 	states.offer = {
 		initial = 'approach',
 		entering_state = function(self)
+			self:emit('continue_offered')
 			local offer<const> = self.result
 			offer.age, offer.portrait, offer.paid = 0, -1, 0
 			offer.choice = nil
@@ -76,6 +77,7 @@ local register_states<const> = function(states)
 			-- A second offer after a shootout buys a new match, not extra time.
 			if self.shootout then offer.versus = false end
 		end,
+		exiting_state = function(self) self:emit('continue_decided') end,
 		update = advance_referee,
 		states = {
 			approach = {
@@ -152,7 +154,9 @@ local register_states<const> = function(states)
 			},
 		},
 	}
+	local close_offer<const> = function(self) self:emit('continue_closed') end
 	states.accepted = {
+		exiting_state = close_offer,
 		entering_state = function(self)
 			self.result.other_scale = 0
 		end,
@@ -165,6 +169,7 @@ local register_states<const> = function(states)
 		end,
 	}
 	states.refused = {
+		exiting_state = close_offer,
 		timelines = {
 			offer_referee = { def = referee.refused, on_finished = '/game_over' },
 		},

@@ -1,3 +1,5 @@
+local aem<const> = require('cartlib/aem')
+local assets<const> = require('bmsx/assets')
 local start<const> = require('tests/cabinet_start').start
 
 -- Controlled comparison, as on MAME at 3c7c: set just the end-of-game
@@ -31,12 +33,14 @@ return {kind='integration',tests={
 			local menu<const> = tournament.current.result
 			return menu.choice == 0 and not menu.open_scale
 		end,90)
+		assert(aem.current('music',assets.audio_continue_offer))
 		t:capture('default PK')
 		t:press('ArrowDown',3)
 		assert(tournament.current.result.choice==1)
 		t:capture('NORMAL GAME')
 		t:press('KeyX',3)
-		t:wait_until('paid normal kickoff',function() return tournament.current:has_tag('live_play') end,600)
+		t:wait_until('paid normal kickoff',function() return tournament.current and tournament.current:has_tag('live_play') end,600)
+		assert(not aem.current('music',assets.audio_continue_offer))
 		assert(tournament.current.score.goals[0]==0 and tournament.current.score.goals[1]==0 and tournament.current.credits==0)
 	end,
 }}

@@ -297,6 +297,18 @@ events:
         channel: sfx
         rules:
             - go: { audio: { $asset: audio:cue_0d } }
+    continue_offered:
+        channel: music
+        rules:
+            - go: { audio: { $asset: audio:continue_offer } }
+    continue_decided:
+        channel: music
+        rules:
+            - go: { fade: { channel: music } }
+    continue_closed:
+        channel: music
+        rules:
+            - go: { stop: {} }
     continue_accepted:
         channel: sfx
         rules:
