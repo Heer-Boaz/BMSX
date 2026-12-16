@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.579 | 2.142 | 10.737 | 194 | 86 | 30 | 390 | 15,77% |
+| main | 13.579 | 2.213 | 10.644 | 208 | 86 | 33 | 395 | 16,30% |
 | sound | 513 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.092 | 2.142 | 10.737 | 207 | 86 | 30 | 890 | 15,20% |
+| Samen | 14.092 | 2.213 | 10.644 | 221 | 86 | 33 | 895 | 15,70% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -385,7 +385,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | 23882 / 239EC / 23CD2 / 23DD2 | Meldingen | 30 woorden vanaf 237FA; alle 23 unieke niet-nulwaarden hebben een score | 0B neemt ingang 1898 in plaats van 1884. Assetbeschikbaarheid bewijst geen scenetiming. |
 | 7FA4 / 7FAE / C7BA / 16FF2 / 1701E / 171BC | Variabele oproepen | 6D–76, 16/17, 3F/3D/38, 7D/7E en 54/79 in bank | 27CC kan ook negatief zijn; 18A6 weigert die waarde. |
 | 9E64 / D352 | Variabele oproepen | Keuze via bit 0 van spelerbyte | 46 én 47 ontbreken in effects.json. |
-| 24A4E / 24A64 / 24A82 | Taak via 0D8C | Leest cue, herhaalt na wachttijden, optioneel slotgeluid | Drie reeksen hieronder. 37 en 77 ontbreken; 6C is wel verpakt. |
+| 24A4E / 24A64 / 24A82 | Taak via 0D8C | Leest cue, herhaalt na wachttijden, optioneel slotgeluid | Nulmeting: 37 en 77 ontbraken; 6C was verpakt. Huidige koppeling: zie taak 47. |
 
 | Prio | Niet gemapt nummer → oproeplocaties (hex) | Betekenis voor de vergelijking |
 |---|---|---|
@@ -443,7 +443,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | 41 | 2CCDE | Tien strafschopindicatoren vanaf 15E9 → score_art.py en video/penalties. |
 | 42 / 43 | 02C7E / 05CDE | Uitgestelde 2C62 en cyclische kleurverwerking 440104. Zie de menukleuren bij 05CDE. |
 | 45 / 46 | 2671A / 26C60 | Drie eindfilms via 2864 → finale, ending_camera en medal_presenter; zie eindfilms.md. |
-| 47 | 24A2C | Vieringsgeluiden ontbreken in goal_presentation en goal_sequence. 24C52 → 24984: 77 na 65, 80, 80 ticks. 24E8C → 24946: 37 na 25, viermaal 24, viermaal 12, 24 en dan 77 na 24. 24FC4 → 249CC: 37 na 10 en 30, dan 77 na 30. Intervallen, geen absolute tijden. |
+| 47 | 24A2C | content/celebrations.rhythm → events.aem.yaml: 6C op de eerste tel, 37 en 77 via beat en accent. 24C52 → 24984: 77 na 65, 80, 80 ticks. 24E8C → 24946: 37 na 25, viermaal 24, viermaal 12, 24 en dan 77 na 24. 24FC4 → 249CC: 37 na 10 en 30, dan 77 na 30. Intervallen, geen absolute tijden. |
 | 48 | 0FEC8 | Automatische herhaling via game/replay; handmenu uitgesteld. |
 | 4A / 4D | 10C2C / 10E7C | Speciale schoten → special_shot en goal_restart. 4D onderbreekt 1F voor twee reeksen van 48 beurten; 1F hervat de beurt na vrijgave. Zie hyper_offscreen. |
 

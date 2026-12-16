@@ -252,87 +252,87 @@ main,000B34,dbra,000B30,bord,F3 taakverdeler,kopieer volgend opgeslagen register
 main,000B48,bcs,000B0C,bord,F3 taakverdeler,volgende kandidaat
 main,000B48,fallthrough,000B4A,bord,F3 taakverdeler,einde vervolgzoekslag
 main,000B50,rts,,bord,F3 taakverdeler,terug na taakomleiding
-main,000C70,table,00398C,open,,
-main,000C74,table,004D5E,open,,
-main,000C78,table,0086AA,open,,
-main,000C7C,table,00462E,open,,
-main,000C80,table,004920,open,,
-main,000C84,table,003132,open,,
-main,000C88,table,006644,open,,
-main,000C8C,table,000DB4,open,,
-main,000C90,table,000DB4,open,,
-main,000C94,table,009D00,open,,
-main,000C98,table,009D00,open,,
-main,000C9C,table,009D00,open,,
-main,000CA0,table,009D00,open,,
-main,000CA4,table,009D00,open,,
-main,000CA8,table,009D00,open,,
-main,000CAC,table,009D00,open,,
-main,000CB0,table,009D00,open,,
-main,000CB4,table,009D00,open,,
-main,000CB8,table,009D00,open,,
-main,000CBC,table,0110D8,open,,
-main,000CC0,table,009D00,open,,
-main,000CC4,table,009D00,open,,
-main,000CC8,table,009D00,open,,
-main,000CCC,table,009D00,open,,
-main,000CD0,table,009D00,open,,
-main,000CD4,table,009D00,open,,
-main,000CD8,table,009D00,open,,
-main,000CDC,table,009D00,open,,
-main,000CE0,table,009D00,open,,
-main,000CE4,table,009D00,open,,
-main,000CE8,table,0110D8,open,,
-main,000CEC,table,016B78,open,,
-main,000CF0,table,01FDBA,open,,
-main,000CF4,table,00D680,open,,
-main,000CF8,table,007A08,open,,
-main,000CFC,table,01DC46,open,,
-main,000D00,table,01F57E,open,,
-main,000D04,table,000DB6,open,,
-main,000D08,table,01FF9E,open,,
-main,000D0C,table,01CA42,open,,
-main,000D10,table,020874,open,,
-main,000D14,table,021BAC,open,,
-main,000D18,table,022DB2,open,,
-main,000D1C,table,022DA8,open,,
-main,000D20,table,022F24,open,,
-main,000D24,table,000DB4,open,,
-main,000D28,table,02320E,open,,
-main,000D2C,table,02322E,open,,
-main,000D30,table,01AC88,open,,
-main,000D34,table,023864,open,,
-main,000D38,table,0256F0,open,,
-main,000D3C,table,02263C,open,,
-main,000D40,table,007022,open,,
-main,000D44,table,02C5CE,open,,
-main,000D48,table,00E9CE,open,,
-main,000D4C,table,000DB4,open,,
-main,000D50,table,00EA62,open,,
-main,000D54,table,01B49C,open,,
-main,000D58,table,02C938,open,,
-main,000D5C,table,018612,open,,
-main,000D60,table,018824,open,,
-main,000D64,table,018E4C,open,,
-main,000D68,table,03A8A4,open,,
-main,000D6C,table,02CA6E,open,,
-main,000D70,table,00775A,open,,
-main,000D74,table,02CCDE,open,,
-main,000D78,table,002C7E,open,,
-main,000D7C,table,005CDE,open,,
-main,000D80,table,021BA4,open,,
-main,000D84,table,02671A,open,,
-main,000D88,table,026C60,open,,
-main,000D8C,table,024A2C,open,,
-main,000D90,table,00FEC8,open,,
-main,000D94,table,000DB4,open,,
-main,000D98,table,010C2C,open,,
-main,000D9C,table,000DB4,open,,
-main,000DA0,table,000DB4,open,,
-main,000DA4,table,010E7C,open,,
-main,000DA8,table,000DB4,open,,
-main,000DAC,table,000DB4,open,,
-main,000DB0,table,00478E,open,,
+main,000C70,table,00398C,gekoppeld,game/cabinet,taak 00: start sessie en bekerloop
+main,000C74,table,004D5E,bord,F3,taak 01: servicemenu voor kastinstellingen
+main,000C78,table,0086AA,uitgesteld,game/cabinet,taak 02: attract_cycle doet loting maar start geen demonstratiewedstrijd
+main,000C7C,table,00462E,uitgesteld,F3,taak 03: paletbewerking via 45C2 vergelijken per descriptor
+main,000C80,table,004920,uitgesteld,F3,taak 04: nibbles in lijngeheugen per overgang vergelijken
+main,000C84,table,003132,gekoppeld,video/replay_buffer.record,taak 05: ring van wedstrijdbeelden bijhouden
+main,000C88,table,006644,uitgesteld,F3,taak 06: verticale beeldgrenzen per overgang controleren
+main,000C8C,table,000DB4,bord,F3,taak 07: RTS naar stackargument van 9F0 of A60; afzonderlijke doelen in taakregister
+main,000C90,table,000DB4,bord,F3,taak 08: RTS naar onder meer betaalstatus of 2617A als reservering
+main,000C94,table,009D00,gekoppeld,game/match.register,taak 09: member_id 1 als veldspeler
+main,000C98,table,009D00,gekoppeld,game/match.register,taak 0A: member_id 2 als veldspeler
+main,000C9C,table,009D00,gekoppeld,game/match.register,taak 0B: member_id 3 als veldspeler
+main,000CA0,table,009D00,gekoppeld,game/match.register,taak 0C: member_id 4 als veldspeler
+main,000CA4,table,009D00,gekoppeld,game/match.register,taak 0D: member_id 5 als veldspeler
+main,000CA8,table,009D00,gekoppeld,game/match.register,taak 0E: member_id 6 als veldspeler
+main,000CAC,table,009D00,gekoppeld,game/match.register,taak 0F: member_id 7 als veldspeler
+main,000CB0,table,009D00,gekoppeld,game/match.register,taak 10: member_id 8 als veldspeler
+main,000CB4,table,009D00,gekoppeld,game/match.register,taak 11: member_id 9 als veldspeler
+main,000CB8,table,009D00,gekoppeld,game/match.register,taak 12: member_id 10 als veldspeler
+main,000CBC,table,0110D8,gekoppeld,game/match.register,taak 13: member_id 11 als keeper
+main,000CC0,table,009D00,gekoppeld,game/match.register,taak 14: member_id 12 als veldspeler
+main,000CC4,table,009D00,gekoppeld,game/match.register,taak 15: member_id 13 als veldspeler
+main,000CC8,table,009D00,gekoppeld,game/match.register,taak 16: member_id 14 als veldspeler
+main,000CCC,table,009D00,gekoppeld,game/match.register,taak 17: member_id 15 als veldspeler
+main,000CD0,table,009D00,gekoppeld,game/match.register,taak 18: member_id 16 als veldspeler
+main,000CD4,table,009D00,gekoppeld,game/match.register,taak 19: member_id 17 als veldspeler
+main,000CD8,table,009D00,gekoppeld,game/match.register,taak 1A: member_id 18 als veldspeler
+main,000CDC,table,009D00,gekoppeld,game/match.register,taak 1B: member_id 19 als veldspeler
+main,000CE0,table,009D00,gekoppeld,game/match.register,taak 1C: member_id 20 als veldspeler
+main,000CE4,table,009D00,gekoppeld,game/match.register,taak 1D: member_id 21 als veldspeler
+main,000CE8,table,0110D8,gekoppeld,game/match.register,taak 1E: member_id 22 als keeper
+main,000CEC,table,016B78,gekoppeld,video/camera,taak 1F: volg wedstrijd buiten replay
+main,000CF0,table,01FDBA,gekoppeld,game/result_card,taak 20: uitslaganimatie van deelnemer via 1FDBA
+main,000CF4,table,00D680,gekoppeld,game/controls,taak 21: besturing op actieve veldspeler toepassen
+main,000CF8,table,007A08,gekoppeld,actors/ball,taak 22: balbeweging en doelcontact
+main,000CFC,table,01DC46,gekoppeld,video/scoreboard,taak 23: teken team- en spelerinformatie
+main,000D00,table,01F57E,gekoppeld,game/score,taak 24: wedstrijdklok bijwerken
+main,000D04,table,000DB6,geen_effect,F3,taak 25: DB6 geeft slot direct vrij via A82
+main,000D08,table,01FF9E,gekoppeld,game/result_card,taak 26: uitslaganimatie via tweede ingang 1FF9E
+main,000D0C,table,01CA42,gekoppeld,video/selection,taak 27: selectieflits met 39 stappen via burst_zoom en burst_pose
+main,000D10,table,020874,gekoppeld,actors/referee,taak 28: scheidsrechter volgt bal
+main,000D14,table,021BAC,gekoppeld,game/touchline,taak 29: zijlijn via 21BAC
+main,000D18,table,022DB2,gekoppeld,game/treatment,taak 2A: eerste begeleider vanuit 22DB2
+main,000D1C,table,022DA8,gekoppeld,game/treatment,taak 2B: tweede begeleider vanuit 22DA8
+main,000D20,table,022F24,gekoppeld,game/treatment,taak 2C: speler op brancard
+main,000D24,table,000DB4,uitgesteld,F3,taak 2D: DB4 gebruikt stackdoel; geen startpunt voor dit slot aangetoond
+main,000D28,table,02320E,uitgesteld,video/camera,taak 2E: 32 stappen plus zes en plus twee; aanroeper onbekend
+main,000D2C,table,02322E,uitgesteld,video/camera,taak 2F: 32 stappen min zes en min twee; aanroeper onbekend
+main,000D30,table,01AC88,gekoppeld,game/discipline,taak 30: kaartprocedure en hergroepering
+main,000D34,table,023864,gekoppeld,game/restart_sequence,taak 31: meldingen via aankondigingsclips
+main,000D38,table,0256F0,gekoppeld,game/pitch_invader,taak 32: optionele veldbestormer
+main,000D3C,table,02263C,gekoppeld,game/coach_panels,taak 33: reactie per ploeg
+main,000D40,table,007022,uitgesteld,video/pitch,taak 34: overgang via 62A000 en 62B000 nog per lijn vergelijken
+main,000D44,table,02C5CE,gekoppeld,components/crowd,taak 35: tribuneanimatie
+main,000D48,table,00E9CE,geen_effect,F3,taak 36: E9CE geeft slot direct vrij via A82
+main,000D4C,table,000DB4,uitgesteld,F3,taak 37: DB4 gebruikt stackdoel; registratie van slot 37 nog onbekend
+main,000D50,table,00EA62,gekoppeld,game/full_time,taak 38: beslis vervolg na eindsignaal
+main,000D54,table,01B49C,geen_effect,F3,taak 39: 1B49C geeft slot direct vrij; betaalde start is aparte ingang
+main,000D58,table,02C938,gekoppeld,game/penalties,taak 3A: enkele wedstrijdstrafschop
+main,000D5C,table,018612,gekoppeld,game/penalties,taak 3B: nemer en aanloop
+main,000D60,table,018824,gekoppeld,goalkeeper/penalties,taak 3C: keepersreactie
+main,000D64,table,018E4C,gekoppeld,game/penalties,taak 3D: balvlucht na contact
+main,000D68,table,03A8A4,gekoppeld,video/title_stars.launch,taak 3E: sterren bij titellogo
+main,000D6C,table,02CA6E,gekoppeld,game/penalties,taak 3F: betaalde strafschoppenserie
+main,000D70,table,00775A,gekoppeld,components/field_effects,taak 40: effectrecords verwerken
+main,000D74,table,02CCDE,gekoppeld,video/penalties,taak 41: tien pogingmarkeringen
+main,000D78,table,002C7E,bord,F3,taak 42: uitgestelde opvulling spritelijst via 2C62
+main,000D7C,table,005CDE,gekoppeld,video/full_time,taak 43: roterende kleuren bij gelijkspel
+main,000D80,table,021BA4,gekoppeld,game/goal_line,taak 44: tweede instap in 21BB2 via 21BA4
+main,000D84,table,02671A,gekoppeld,game/ending_film,taak 45: eindfilmploeg via 2671A
+main,000D88,table,026C60,gekoppeld,game/ending_film,taak 46: eindfilmploeg via 26C60
+main,000D8C,table,024A2C,gekoppeld,content/celebrations.rhythm,taak 47: ritme van leidende vieringspose
+main,000D90,table,00FEC8,gekoppeld,game/replay.state,taak 48: automatische doelpuntherhaling
+main,000D94,table,000DB4,uitgesteld,F3,taak 49: DB4 gebruikt stackdoel; registratie van slot 49 nog onbekend
+main,000D98,table,010C2C,gekoppeld,game/special_shot,taak 4A: camera terug na speciaal schot
+main,000D9C,table,000DB4,uitgesteld,F3,taak 4B: DB4 gebruikt stackdoel; registratie van slot 4B nog onbekend
+main,000DA0,table,000DB4,uitgesteld,F3,taak 4C: DB4 gebruikt stackdoel; registratie van slot 4C nog onbekend
+main,000DA4,table,010E7C,gekoppeld,game/goal_restart,taak 4D: onderbreek wedstrijdcamera bij Hyper
+main,000DA8,table,000DB4,bord,F3,taak 4E: RTS naar aftiteling via 27494 of 27C46
+main,000DAC,table,000DB4,uitgesteld,F3,taak 4F: DB4 gebruikt stackdoel; registratie van slot 4F nog onbekend
+main,000DB0,table,00478E,uitgesteld,F3,taak 50: paletbewerking via 4618 vergelijken per descriptor
 main,000DB4,rts,,bord,F3 taakverdeler,taak zeven springt via RTS naar meegegeven adres
 main,000DB6,jsr,000A82,bord,F3 taakverdeler,beëindig taak zonder vervolg
 main,000DD2,bcs,000DC4,bord,F3 ROM- en RAM-proef,tel volgend ROM-woord op
@@ -9829,18 +9829,18 @@ main,024A22,fallthrough,024A24,open,,
 main,024A28,bpl,024A02,open,,
 main,024A28,fallthrough,024A2A,open,,
 main,024A2A,rts,,open,,
-main,024A38,jsr,0008D8,open,,
-main,024A44,jsr,001884,open,,
-main,024A4E,jsr,001884,open,,
-main,024A5A,jsr,0008D8,open,,
-main,024A64,jsr,001884,open,,
-main,024A6E,bne,024A58,open,,
-main,024A6E,fallthrough,024A70,open,,
-main,024A72,beq,024A8A,open,,
-main,024A72,fallthrough,024A74,open,,
-main,024A78,jsr,0008D8,open,,
-main,024A82,jsr,001884,open,,
-main,024A8A,jsr,000A82,open,,
+main,024A38,jsr,0008D8,gekoppeld,content/celebrations.rhythm,eerste vertraging vanaf lead-pose
+main,024A44,jsr,001884,gekoppeld,content/celebrations.rhythm,celebration_terrace op eerste tel via events.aem.yaml
+main,024A4E,jsr,001884,gekoppeld,content/celebrations.rhythm,eerste slag 77 bij quartet of 37 bij solo en lineup
+main,024A5A,jsr,0008D8,gekoppeld,content/celebrations.rhythm,volgende vertraging optellen bij frame
+main,024A64,jsr,001884,gekoppeld,content/celebrations.rhythm,herhaal slag via event op cumulatief frame
+main,024A6E,bne,024A58,gekoppeld,content/celebrations.rhythm,nog een slag met dezelfde cue
+main,024A6E,fallthrough,024A70,gekoppeld,content/celebrations.rhythm,lees vertraging voor slotaccent
+main,024A72,beq,024A8A,gekoppeld,content/celebrations.rhythm,quartet stopt na derde accent
+main,024A72,fallthrough,024A74,gekoppeld,content/celebrations.rhythm,solo of lineup krijgt los slotaccent
+main,024A78,jsr,0008D8,gekoppeld,content/celebrations.rhythm,wacht laatste 24 of 30 beurten
+main,024A82,jsr,001884,gekoppeld,content/celebrations.rhythm,laatste celebration_accent gebruikt cue 77
+main,024A8A,jsr,000A82,gekoppeld,content/celebrations.rhythm,geen sleutels na laatste slag
 main,024AA4,jsr,00CE48,open,,
 main,024AAE,jsr,0008D8,open,,
 main,024AC2,bne,024AA0,open,,
