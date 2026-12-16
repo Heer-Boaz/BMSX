@@ -8,7 +8,7 @@ import { compileLuaSource, runCompiledLua, materializeCpuCompletionValues, parse
 import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 
-const nativeRunner = nativeConformanceRunner('bmsx_cpu32_tests');
+const nativeRunner = nativeConformanceRunner('bmsx_execute_rom');
 
 test('scoped locals reuse the frame window, and O3 returns an existing argument directly', () => {
 	const source = `local function probe(t)\n${'do local x = 1 end\n'.repeat(256)}return t\nend\nreturn probe`;
@@ -16,9 +16,9 @@ test('scoped locals reuse the frame window, and O3 returns an existing argument 
 		const linked = linkTestSystemBlua32(compileLuaSource(source, 'frame.lua', opt));
 		const index = linked.symbols.metadata.functionIds.findIndex(id => id.endsWith(':probe'));
 		const listing = disassembleTestBlua32Functions(linked, [linked.symbols.functionAddresses[index]]);
-		if (opt === 3) assert.match(listing, /len=4 params=1 vararg=0 stack=1 upvalues=0/);
+		if (opt === 3) assert.match(listing, /len=8 params=1 vararg=0 stack=1 upvalues=0/);
 		else assert.match(listing, /params=1 vararg=0 stack=2 upvalues=0/);
-		assert.match(listing, /RET r0, 1/);
+		assert.match(listing, /RET1 r0, 2/);
 	}
 });
 
@@ -86,7 +86,7 @@ return length, forwarded, other, escaped(), before, after, reads_from_capture(),
 		runGuestToHalt(cpu, budget);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}`);
 		const remaining = cpu.instructionBudgetRemaining;
-		const output = execFileSync(nativeRunner, ['--execute-rom', String(budget)],
+		const output = execFileSync(nativeRunner, [String(budget)],
 			{ input: image.romBytes, encoding: 'utf8' });
 		assert.equal(output, [`budget ${remaining} fault 0`,
 			...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));
@@ -155,7 +155,7 @@ return ok, n, released, captured_ok, doubled, weak[1] ~= nil
 			const physical = image.symbols.metadata.functionIds.indexOf(compiled.metadata.protoIds[index]);
 			const listing = disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[physical]]);
 			assert.match(listing, /params=2 vararg=0 stack=4/);
-			assert.match(listing, /GETFIELD r2, r2, .*\n.*MOV r3, r1\n.*CALL r3/);
+			assert.match(listing, /TGETS r2, r2, .*\n.*MOV r3, r1\n.*CALL r3/);
 			const slots = compiled.metadata.localSlotsByProto[index];
 			const t = slots.find(slot => slot.name === 't')!;
 			const n = slots.find(slot => slot.name === 'n')!;
@@ -170,7 +170,7 @@ return ok, n, released, captured_ok, doubled, weak[1] ~= nil
 		assert.equal(runWithHostCollections(cpu, budget), 2);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}`);
 		const remaining = cpu.instructionBudgetRemaining;
-		const output = execFileSync(nativeRunner, ['--execute-rom', String(budget), '--collect-at-halt'],
+		const output = execFileSync(nativeRunner, [String(budget), '--collect-at-halt'],
 			{ input: image.romBytes, encoding: 'utf8' });
 		assert.equal(output, [`budget ${remaining} fault 0`,
 			...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));

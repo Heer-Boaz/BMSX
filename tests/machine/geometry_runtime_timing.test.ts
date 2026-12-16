@@ -39,7 +39,7 @@ function createRuntime(): Runtime {
 	runtime.boot();
 	runtime.frameScheduler.runCyclesToNextLogicalTick(512);
 	const frame = runtime.machine.cpu.activeThread.currentFrame!;
-	const entry = system.image.functions[0].codeAddress;
+	const entry = system.image.functions[0].address + INSTRUCTION_BYTES;
 	frame.pc = entry;
 	return runtime;
 }

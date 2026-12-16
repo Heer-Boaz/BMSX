@@ -23,7 +23,7 @@ test('BLua32 image byte count immediately follows the signature', () => {
 
 test('BLua32 decoder rejects function text above the image text span', () => {
 	const text = new Uint8Array(INSTRUCTION_BYTES);
-	writeAD(text, 0, Bc.RET, 0, 0);
+	writeAD(text, 0, Bc.RET0, 0, 1);
 	const linked = linkRawTestSystemBlua32({
 		text,
 		functions: [{ firstWord: 0, wordCount: 1 }],
@@ -46,7 +46,7 @@ test('BLua32 decoder rejects function text above the image text span', () => {
 
 test('ROM String records share constants with names and link collisions by address', () => {
 	const text = new Uint8Array(INSTRUCTION_BYTES);
-	writeAD(text, 0, Bc.RET, 0, 0);
+	writeAD(text, 0, Bc.RET0, 0, 1);
 	// A cart directory holds only its own records; a system one also holds the machine strings.
 	const { cartImage: image } = linkRawTestBlua32Pair({ text, functions: [{ firstWord: 0, wordCount: 1 }] }, {
 		text,

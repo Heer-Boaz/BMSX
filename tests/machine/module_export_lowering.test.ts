@@ -20,10 +20,10 @@ import {
 	runCompiledTestSystem,
 } from '../helpers/blua32';
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
-import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 
-// A runtime table is built by NEWT, or by TDUP when its constructor has a template.
-const TABLE_CONSTRUCTION = /\b(?:NEWT|TDUP)\b/;
+
+// A runtime table is built by TNEW, or by TDUP when its constructor has a template.
+const TABLE_CONSTRUCTION = /\b(?:TNEW|TDUP)\b/;
 
 function parseSource(source: string, path: string) {
 	const lexer = new LuaLexer(source, path);
@@ -164,8 +164,7 @@ test('dynamic module calls observe replaced direct and method fields at every op
 	].join('\n');
 	for (const optLevel of [3] as const) {
 		const { compiled, disasm } = compileWithModule(entrySource, 'foo', moduleSource, [], optLevel);
-		assert.match(disasm, /\bGETFIELD\b/);
-		assert.match(disasm, /\bSELF\b/);
+		assert.match(disasm, /\bTGETS\b/);
 		const cpu = runCompiledTestSystem(compiled, 100000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [9, 11].map(valueInteger));
 	}
@@ -190,7 +189,7 @@ return function(value)
 	return value + 1
 end`;
 	const result = compileWithModule('return require("increment")(6)', 'increment', moduleSource, [], 3);
-	assert.doesNotMatch(result.disasm, /\bCALL\b|\bCLOSURE\b/);
+	assert.doesNotMatch(result.disasm, /\bCALLM?T?\b|\bFNEW\b/);
 	const cpu = runCompiledTestSystem(result.compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
 });
@@ -266,7 +265,7 @@ test('dynamic module data reads observe table mutations at every optimization le
 	].join('\n');
 	for (const optLevel of [3] as const) {
 		const { compiled, disasm } = compileWithModule('local api<const> = require("foo")\nreturn api.bump()', 'foo', moduleSource, [], optLevel);
-		assert.match(disasm, /\bGETFIELD\b/, 'mutable fields must be read from the live module table');
+		assert.match(disasm, /\bTGETS\b/, 'mutable fields must be read from the live module table');
 		const cpu = runCompiledTestSystem(compiled, 100000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [1, 1].map(valueInteger));
 	}
@@ -279,7 +278,7 @@ test('dynamic module function value reads use the live table', () => {
 		'return api',
 	].join('\n');
 	const compiled = compileWithModule('local api<const> = require("foo")\nlocal read = api.read\nreturn read()', 'foo', moduleSource);
-	assert.match(compiled.disasm, /\bGETFIELD\b/, 'function value read must use the live module table');
+	assert.match(compiled.disasm, /\bTGETS\b/, 'function value read must use the live module table');
 	const cpu = runCompiledTestSystem(compiled.compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
 });
@@ -350,7 +349,7 @@ test('const modules inline export constants without runtime module state', () =>
 	);
 	assert.equal(compiled.moduleProtoMap.has('assets'), false, 'const module must not produce a runtime module proto');
 	assert.equal(compiled.staticModulePaths.includes('assets'), false, 'const module must not be scheduled for static initialization');
-	assert.doesNotMatch(disasm, /\bCALL\b/, 'const module import must not emit a runtime import call');
+	assert.doesNotMatch(disasm, /\bCALLM?T?\b/, 'const module import must not emit a runtime import call');
 	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION, 'const module must not build a runtime export table');
 	assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*assets/, 'const module reads must not use module export slots');
 });
@@ -382,7 +381,7 @@ test('generated GX register contracts remain compile-time words without runtime 
 		assert.equal(compiled.moduleProtoMap.has(GX_REGISTER_MODULE_PATH), false);
 		assert.equal(compiled.staticModulePaths.includes(GX_DISPLAY_PRESET_MODULE_PATH), false);
 		assert.equal(compiled.staticModulePaths.includes(GX_REGISTER_MODULE_PATH), false);
-		assert.doesNotMatch(disasm, /\bCALL\b/, 'generated preset imports do not execute a module initializer');
+		assert.doesNotMatch(disasm, /\bCALLM?T?\b/, 'generated preset imports do not execute a module initializer');
 		assert.doesNotMatch(disasm, TABLE_CONSTRUCTION, 'generated preset exports do not materialize a table');
 		assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*gx_(?:display_presets|registers)/, 'generated GX contract reads do not use module export slots');
 		const cpu = runCompiledTestSystem(compiled, 100000);
@@ -412,7 +411,7 @@ test('const modules inline direct require member reads', () => {
 		moduleSource,
 	);
 	assert.equal(compiled.moduleProtoMap.has('assets'), false, 'const module must not produce a runtime module proto');
-	assert.doesNotMatch(disasm, /\bCALL\b/, 'direct const module member read must not emit a runtime import call');
+	assert.doesNotMatch(disasm, /\bCALLM?T?\b/, 'direct const module member read must not emit a runtime import call');
 	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION, 'direct const module member read must not build a runtime export table');
 });
 
@@ -428,7 +427,7 @@ test('const module namespace aliases retain their compile-time export path', () 
 		moduleSource,
 	);
 	assert.equal(compiled.moduleProtoMap.has('assets'), false);
-	assert.doesNotMatch(disasm, /\bCALL\b/);
+	assert.doesNotMatch(disasm, /\bCALLM?T?\b/);
 	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION);
 	assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*assets/);
 	const cpu = runCompiledTestSystem(compiled, 100000);
@@ -454,7 +453,7 @@ test('relocatable const-module values remain operands until the linker supplies 
 				&& reloc.expression.kind === 'binary',
 		), true);
 		assert.doesNotMatch(disasm, /\bSHR\b/);
-		assert.match(disasm, /\bLOADK\b/);
+		assert.match(disasm, /\bKNUM\b/);
 		const cpu = runCompiledTestSystem(compiled, 100000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1539)]);
 	}
@@ -466,8 +465,7 @@ test('relocatable const-module values remain operands until the linker supplies 
 		3,
 	);
 	assert.doesNotMatch(cold.disasm, /\bSHR\b/);
-	assert.match(cold.disasm, /\bKSMI\b[^\n]*1539/);
-	assert.equal(BASE_CYCLES[OpCode.LOADK], BASE_CYCLES[OpCode.KSMI]);
+	assert.match(cold.disasm, /\bKSHORT\b[^\n]*1539/);
 });
 
 test('asset-address relocation leaves the final payload length foldable', () => {
@@ -503,9 +501,9 @@ test('asset-address relocation leaves the final payload length foldable', () => 
 				&& reloc.expression.kind === 'export'
 				&& reloc.expression.exportPath === 'data_events_len',
 		), false);
-		assert.doesNotMatch(disasm, /\bLOADK\b[^\n]*6156/);
+		assert.doesNotMatch(disasm, /\bKNUM\b[^\n]*6156/);
 		assert.doesNotMatch(disasm, /\bSHR\b/);
-		assert.match(disasm, /\bKSMI\b[^\n]*1539/);
+		assert.match(disasm, /\bKSHORT\b[^\n]*1539/);
 		const cpu = runCompiledTestSystem(compiled, 100000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [0x00801234, 1539].map(valueInteger));
 	}

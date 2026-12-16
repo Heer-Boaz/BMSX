@@ -29,15 +29,18 @@ test('register liveness joins both diamond arms and carries loop inputs across w
 	assert.deepEqual(after.map(members), [[0, 31, 32, 63, 64, 127], [0, 31, 32, 63, 95, 127], [0, 31, 32, 63, 127], []]);
 });
 
+// A child that captures every register of the creating frame.
+const everyRegister = Array.from({ length: 129 }, (_, index) => ({ inStack: true, index, immutable: false }));
+
 test('closing jumps retain exactly the captured prefix at every packed-word boundary', () => {
 	for (const limit of [0, 1, 31, 32, 33, 63, 64, 65, 127, 128, 129]) {
 		const instructions = [
-			row(OpCode.CLOSURE, 0, 1, 0, { closureAddressRegister: true }),
+			row(OpCode.CLOSURE, 0, 1, 0),
 			row(OpCode.UCLO, limit, 0, 0, { format: 'AsBx', target: 2 }),
 			row(OpCode.RET, 0, 1),
 		];
 		const blocks = buildBasicBlocks(instructions), graph = buildBlockGraph(instructions, blocks);
-		const incoming = computeBlockOpenUpvaluesIn(instructions, blocks, graph, 128, () => []);
+		const incoming = computeBlockOpenUpvaluesIn(instructions, blocks, graph, 128, () => everyRegister);
 		assert.deepEqual(members(incoming[graph.blockForIndex[2]]), Array.from({ length: limit }, (_, index) => index), `closing at ${limit}`);
 	}
 });

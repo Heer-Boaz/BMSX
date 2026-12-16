@@ -8,10 +8,10 @@ import { linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('function browsing includes only the instructions in the selected function', () => {
 	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeAD(text, 0, Bc.RET, 0, 0);
+	writeAD(text, 0, Bc.RET0, 0, 1);
 	writeAD(text, 1, Bc.MOV, 1, 2);
-	writeAD(text, 2, Bc.RET, 0, 0);
-	writeAD(text, 3, Bc.RET, 0, 0);
+	writeAD(text, 2, Bc.RET0, 0, 1);
+	writeAD(text, 3, Bc.RET0, 0, 1);
 	const { image } = linkRawTestSystemBlua32({ text, functions: [
 		{ firstWord: 0, wordCount: 1 }, { firstWord: 1, wordCount: 2, maxStack: 3 }, { firstWord: 3, wordCount: 1 },
 	] });

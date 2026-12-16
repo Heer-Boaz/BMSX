@@ -25,7 +25,7 @@ local function adjust(x) return math.max(0, low(11, math.round(math.abs(x)))) en
 return adjust(-3.5)`, 3, []);
 	const index = cartSymbols.metadata.functionIds.findIndex(id => id.endsWith('local:adjust'));
 	const fn = cartImage.functions[index];
-	const start = fn.codeAddress - cartImage.header.textAddress;
+	const start = fn.address - cartImage.header.textAddress;
 	for (let i = start; i < start + fn.codeByteCount; i += INSTRUCTION_BYTES) {
 		assert.notEqual(cartImage.textBytes[i], Bc.CALL);
 		assert.notEqual(cartImage.textBytes[i], Bc.CALLT);

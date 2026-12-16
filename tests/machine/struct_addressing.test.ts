@@ -117,13 +117,13 @@ function compileSource(source: string): CompiledSystemProgram {
 function makeDisplacedMemoryCode(): Uint8Array {
 	const instructionCount = 7;
 	const code = new Uint8Array(instructionCount * INSTRUCTION_BYTES);
-	writeAD(code, 0, Bc.LOADK, 0, 0);
-	writeAD(code, 1, Bc.LOADK, 1, 1);
+	writeAD(code, 0, Bc.KNUM, 0, 0);
+	writeAD(code, 1, Bc.KNUM, 1, 1);
 	writeABC(code, 2, Bc.STW, 1, 0, 0);
-	writeAD(code, 3, Bc.LOADK, 1, 2);
+	writeAD(code, 3, Bc.KNUM, 1, 2);
 	writeABC(code, 4, Bc.STW, 1, 0, 12);
 	writeABC(code, 5, Bc.LDW, 2, 0, 12);
-	writeAD(code, 6, Bc.RET, 2, 2);
+	writeAD(code, 6, Bc.RET1, 2, 2);
 	return code;
 }
 

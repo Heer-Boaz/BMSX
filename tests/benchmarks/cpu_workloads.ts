@@ -196,15 +196,15 @@ return t.a, t.b`;
 	for (const wordCount of [16, 128, MAX_FUNCTION_SLOTS - 8]) {
 		const loops = Math.max(64, Math.trunc(iterations / wordCount));
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-		writeAD(text, 0, Bc.LOADK, 1, 0);
-		writeAD(text, 1, Bc.KSMI, 2, 0);
-		writeAD(text, 2, Bc.KSMI, 3, 1);
-		writeAD(text, 3, Bc.LOADK, 0, 1);
+		writeAD(text, 0, Bc.KNUM, 1, 0);
+		writeAD(text, 1, Bc.KSHORT, 2, 0);
+		writeAD(text, 2, Bc.KSHORT, 3, 1);
+		writeAD(text, 3, Bc.KNUM, 0, 1);
 		writeABC(text, 4, Bc.STWORDS, 8, 0, wordCount);
 		writeABC(text, 5, Bc.ADDVV, 2, 2, 3);
 		writeABC(text, 6, Bc.LTVV, 0, 2, 1);
 		writeAJ(text, 7, Bc.JMP, 0, -4);
-		writeAD(text, 8, Bc.RET, 2, 1);
+		writeAD(text, 8, Bc.RET0, 2, 1);
 		const { romBytes } = linkRawTestSystemBlua32({ text, constants: [integerConstant(loops), integerConstant(RAM_BASE)],
 			systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 			functions: [{ firstWord: 0, wordCount: 9, maxStack: 8 + wordCount }] }, 4 * wordCount);

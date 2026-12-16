@@ -12,7 +12,7 @@ import { compileLuaSource, materializeCpuCompletionValues, runGuestToHalt } from
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const emptyCode = new Uint8Array(INSTRUCTION_BYTES);
-writeAD(emptyCode, 0, Bc.RET, 0, 0);
+writeAD(emptyCode, 0, Bc.RET0, 0, 1);
 const EMPTY_TEST_IMAGE = linkRawTestSystemBlua32({
 	text: emptyCode,
 	functions: [{ firstWord: 0, wordCount: 1 }],

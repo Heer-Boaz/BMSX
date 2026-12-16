@@ -13,7 +13,7 @@ const product = (target, ...flags) => ['npm', 'run', 'build:product', '--', '--t
 const bios = ['npm', 'run', 'build:bios', '--', '--debug'];
 const cart = (name, ...flags) => ['npm', 'run', 'build:cart', '--', name, ...flags];
 const debugCart = name => cart(name, '--debug');
-const machineTargets = ['bmsx_program_runner', 'bmsx_cpu32_tests'];
+const machineTargets = ['bmsx_program_runner', 'bmsx_execute_rom'];
 const areas = area => ['bash', 'scripts/test_node_areas.sh', area];
 const selected = files => ['bash', 'scripts/test_node_areas.sh', 'selected', ...files];
 const source = entry => [join(root, 'node_modules/.bin/tsx'), '--tsconfig', 'tsconfig.base.json', entry];
@@ -36,7 +36,7 @@ const suites = {
 	machine: { about: 'tests/machine', steps: [areas('machine')], native: machineTargets },
 	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')] },
 	hosts: { about: 'tests/hosts', steps: [areas('hosts')] },
-	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')], native: ['bmsx_cpu32_tests'] },
+	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')], native: ['bmsx_execute_rom'] },
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [areas('browser-platform')] },
 

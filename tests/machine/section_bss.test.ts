@@ -179,8 +179,8 @@ return *counter, state.counter
 	}]);
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'bss_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
-	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
+	assert.doesNotMatch(disasm, /\bCALLM?T?\b/);
+	assert.doesNotMatch(disasm, /\b(?:TNEW|TDUP)\b/);
 
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedU32LE(RAM_BASE, 0x11223344);
@@ -205,7 +205,7 @@ return state.read()
 `;
 	const compiled = compileWithConstModule(entrySource, 'state', moduleSource);
 	const disasm = disassembleEntryFunction(compiled);
-	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
+	assert.doesNotMatch(disasm, /\b(?:TNEW|TDUP)\b/);
 
 	const result = runColdCompiled(compiled);
 	assert.deepEqual(result.values, [41].map(valueInteger));
@@ -342,10 +342,10 @@ test('linked system and cart const-module .bss symbols resolve against their own
 	assert.deepEqual(encodeCompiledProgramObject(cartCompiled).sections.bss.symbols, [
 		{ name: 'module:cart_state/bss:counter', offset: 0, byteCount: 4, alignment: 4 },
 	]);
-	assert.equal(finalized.systemImage.constants.some(
+	assert.equal(finalized.systemImage.functions.flatMap(fn => fn.kn).some(
 		constant => constant !== null && typeof constant === 'object' && constant.kind === 'integer' && constant.word === RAM_BASE,
 	), true);
-	assert.equal(finalized.cartImage.constants.some(
+	assert.equal(finalized.cartImage.functions.flatMap(fn => fn.kn).some(
 		constant => constant !== null && typeof constant === 'object' && constant.kind === 'integer' && constant.word === RAM_BASE + 4,
 	), true);
 });
@@ -426,8 +426,8 @@ return before, *counter, state.counter
 	}]);
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'data_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
-	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
+	assert.doesNotMatch(disasm, /\bCALLM?T?\b/);
+	assert.doesNotMatch(disasm, /\b(?:TNEW|TDUP)\b/);
 	assert.deepEqual(runColdCompiled(compiled).values, [12, 88, RAM_BASE].map(valueInteger));
 });
 
@@ -458,16 +458,16 @@ test('linked system and cart const-module .data symbols resolve VMA and LMA rang
 	assert.deepEqual(encodeCompiledProgramObject(cartCompiled).sections.data.symbols, [
 		{ name: 'module:cart_data/data:value', offset: 0, byteCount: 4, alignment: 4 },
 	]);
-	assert.equal(finalized.systemImage.constants.some(
+	assert.equal(finalized.systemImage.functions.flatMap(fn => fn.kn).some(
 		constant => constant !== null && typeof constant === 'object' && constant.kind === 'integer' && constant.word === RAM_BASE,
 	), true);
-	assert.equal(finalized.cartImage.constants.some(
+	assert.equal(finalized.cartImage.functions.flatMap(fn => fn.kn).some(
 		constant => constant !== null && typeof constant === 'object' && constant.kind === 'integer' && constant.word === RAM_BASE + 4,
 	), true);
-	assert.equal(finalized.systemImage.constants.some(
+	assert.equal(finalized.systemImage.functions.flatMap(fn => fn.kn).some(
 		constant => constant !== null && typeof constant === 'object' && constant.kind === 'integer' && constant.word === systemDataLma,
 	), true);
-	assert.equal(finalized.cartImage.constants.some(
+	assert.equal(finalized.cartImage.functions.flatMap(fn => fn.kn).some(
 		constant => constant !== null && typeof constant === 'object' && constant.kind === 'integer' && constant.word === cartDataLma,
 	), true);
 });
@@ -616,8 +616,8 @@ return #commands, commands[0].name == 'CLS', #commands[1].usage, commands[1].kin
 		{ kind: 'string', byteOffset: 16, constIndex: readLE32(image.sections.rodata.bytes, 16) },
 	]);
 	const disassembly = disassembleEntryFunction(compiled);
-	assert.match(disassembly, /LOADKR/);
-	assert.doesNotMatch(disassembly, /\b(?:NEWT|TDUP)\b/);
+	assert.match(disassembly, /MOVIS/);
+	assert.doesNotMatch(disassembly, /\b(?:TNEW|TDUP)\b/);
 	assert.deepEqual(runColdCompiled(compiled).values, [valueInteger(2), valueBool(true), valueInteger(25), valueInteger(2), valueInteger(12)]);
 });
 
@@ -642,12 +642,8 @@ return labels[0].text
 		{ entrySource: cartSource, programDomain: 'cart' },
 	);
 	const finalized = linkTestBlua32Pair(system, cart);
-	const systemConstIndex = readLE32(finalized.systemImage.rodataBytes, 0);
-	const systemConstant = finalized.systemImage.constants[systemConstIndex];
-	assert.equal(systemConstant, 'SYSTEM');
-	const cartConstIndex = readLE32(finalized.cartImage.rodataBytes, 0);
-	const cartConstant = finalized.cartImage.constants[cartConstIndex];
-	assert.equal(cartConstant, 'CART');
+	assert.equal(finalized.systemImage.strings.get(readLE32(finalized.systemImage.rodataBytes, 0)), 'SYSTEM');
+	assert.equal(finalized.cartImage.strings.get(readLE32(finalized.cartImage.rodataBytes, 0)), 'CART');
 });
 
 test('const modules export .rodata storage symbols without runtime module state', () => {
@@ -672,8 +668,8 @@ return values[0], values[1], data.values
 	}]);
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'rodata_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
-	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
+	assert.doesNotMatch(disasm, /\bCALLM?T?\b/);
+	assert.doesNotMatch(disasm, /\b(?:TNEW|TDUP)\b/);
 	const result = runColdCompiled(compiled);
 	assert.deepEqual(result.values, [5, 6, result.image.header.rodataAddress].map(valueInteger));
 });
@@ -702,10 +698,10 @@ test('linked system and cart const-module .rodata symbols resolve against their 
 	assert.deepEqual(encodeCompiledProgramObject(cartCompiled).sections.rodata.symbols, [
 		{ name: 'module:cart_data/rodata:values', offset: 0, byteCount: 4, alignment: 4 },
 	]);
-	assert.equal(finalized.systemImage.constants.some(
+	assert.equal(finalized.systemImage.functions.flatMap(fn => fn.kn).some(
 		constant => constant !== null && typeof constant === 'object' && constant.kind === 'integer' && constant.word === systemRodataAddr,
 	), true);
-	assert.equal(finalized.cartImage.constants.some(
+	assert.equal(finalized.cartImage.functions.flatMap(fn => fn.kn).some(
 		constant => constant !== null && typeof constant === 'object' && constant.kind === 'integer' && constant.word === cartRodataAddr,
 	), true);
 });

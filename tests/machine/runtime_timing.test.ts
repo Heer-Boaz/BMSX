@@ -283,11 +283,11 @@ test('direct timing MMIO and due VBlank service depend on their call order', () 
 // scheduler; only the start time of the final STORE_MEM_D differs.
 test('CPU timing store crossing a due VBlank differs from a store after service', () => {
 	const text = new Uint8Array(8 * INSTRUCTION_BYTES);
-	writeAD(text, 0, Bc.LOADK, 0, 0);
-	writeAD(text, 1, Bc.KSMI, 1, 1);
+	writeAD(text, 0, Bc.KNUM, 0, 0);
+	writeAD(text, 1, Bc.KSHORT, 1, 1);
 	writeABC(text, 2, Bc.STU32, 1, 0, 0);
-	writeAD(text, 3, Bc.LOADK, 0, 1);
-	writeAD(text, 4, Bc.LOADK, 1, 2);
+	writeAD(text, 3, Bc.KNUM, 0, 1);
+	writeAD(text, 4, Bc.KNUM, 1, 2);
 	writeABC(text, 5, Bc.STU32, 1, 0, 0);
 	writeAD(text, 6, Bc.HALT, 0, 0);
 	writeAJ(text, 7, Bc.JMP, 0, -2);
@@ -335,11 +335,11 @@ test('CPU timing store crossing a due VBlank differs from a store after service'
 	assert.deepEqual(observed, [[0, 0], [1, IRQ_VBLANK]]);
 });
 
-test('a NEWT with refused backing recovers inside the instruction before VBlank, including after save and restore', () => {
+test('a TNEW with refused backing recovers inside the instruction before VBlank, including after save and restore', () => {
 	const code = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeABC(code, 0, Bc.NEWT, 0, 0, 2);
-	writeABC(code, 1, Bc.SETFIELD, 0, 0, 1);
-	writeABC(code, 2, Bc.SETFIELD, 0, 1, 2);
+	writeAD(code, 0, Bc.TNEW, 0, 1 << 11);
+	writeABC(code, 1, Bc.TSETS, 1, 0, 0);
+	writeABC(code, 2, Bc.TSETS, 2, 0, 1);
 	writeAJ(code, 3, Bc.JMP, 0, -4);
 	const system = linkRawTestSystemBlua32({
 		text: code, functions: [{ firstWord: 0, wordCount: 4, maxStack: 3 }],
@@ -421,10 +421,10 @@ test('a NEWT with refused backing recovers inside the instruction before VBlank,
 	assert.deepEqual(finish(), expected);
 });
 
-test('a physically refused SETT recovers before queued VBlank, even after a checkpoint', () => {
+test('a physically refused TSETV recovers before queued VBlank, even after a checkpoint', () => {
 	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeABC(code, 0, Bc.SETT, 0, 1, 2);
-	writeAD(code, 1, Bc.KSMI, 3, 1);
+	writeABC(code, 0, Bc.TSETV, 2, 0, 1);
+	writeAD(code, 1, Bc.KSHORT, 3, 1);
 	writeAJ(code, 2, Bc.JMP, 0, -3);
 	const system = linkRawTestSystemBlua32({
 		text: code, functions: [{ firstWord: 0, wordCount: 3, maxStack: 4 }],
@@ -514,8 +514,8 @@ test('a physically refused SETT recovers before queued VBlank, even after a chec
 
 test('a table write refused during marking keeps its weak receiver and descendants', () => {
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeABC(code, 0, Bc.SETT, 0, 1, 2);
-	writeAD(code, 1, Bc.RET, 0, 0);
+	writeABC(code, 0, Bc.TSETV, 2, 0, 1);
+	writeAD(code, 1, Bc.RET0, 0, 1);
 	const system = linkRawTestSystemBlua32({
 		text: code, functions: [{ firstWord: 0, wordCount: 2, maxStack: 3 }],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
@@ -575,14 +575,14 @@ test('a table write refused during marking keeps its weak receiver and descendan
 	assert.equal(Buffer.compare(finish(), expected), 0, 'restoring before the store repeats its recovery and the original store');
 });
 
-test('a refused SETT faults once through pcall after its current and fresh collections', () => {
+test('a refused TSETV faults once through pcall after its current and fresh collections', () => {
 	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
 	writeAD(code, 0, Bc.GETSGL, 0, 0);
-	writeAD(code, 1, Bc.CLOSURE, 1, 0);
-	writeABC(code, 2, Bc.CALL, 0, 2, 3);
+	writeAD(code, 1, Bc.FNEW, 1, 0);
+	writeABC(code, 2, Bc.CALL, 0, 3, 2);
 	writeAD(code, 3, Bc.RET, 0, 3);
-	writeABC(code, 4, Bc.SETT, 0, 1, 2);
-	writeAD(code, 5, Bc.RET, 0, 0);
+	writeABC(code, 4, Bc.TSETV, 2, 0, 1);
+	writeAD(code, 5, Bc.RET0, 0, 1);
 	const system = linkRawTestSystemBlua32({
 		text: code, functions: [
 			{ firstWord: 0, wordCount: 4, maxStack: 8 },

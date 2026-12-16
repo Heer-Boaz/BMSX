@@ -12,7 +12,7 @@ import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('suspended member reads consume lookup results without executing or charging guest work', () => {
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.HALT, 0, 0);
-	writeAD(text, 1, Bc.RET, 0, 1);
+	writeAD(text, 1, Bc.RET0, 0, 1);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 4 }] });
 	const runtime = createTestRuntime(image.romBytes), cpu = runtime.machine.cpu;
 	cpu.reset();
@@ -53,7 +53,7 @@ test('suspended member reads consume lookup results without executing or chargin
 test('suspended classification and inspection distinguish machine numeric subtypes without executing', () => {
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.HALT, 0, 0);
-	writeAD(text, 1, Bc.RET, 0, 1);
+	writeAD(text, 1, Bc.RET0, 0, 1);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 4 }] });
 	const runtime = createTestRuntime(image.romBytes), cpu = runtime.machine.cpu;
 	cpu.reset();

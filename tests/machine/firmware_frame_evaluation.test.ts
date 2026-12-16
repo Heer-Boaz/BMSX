@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
-import { valueToString } from '../../machine/ts/machine/cpu/values/value';
 import { createTestSystemCpu } from '../helpers/blua32';
 import { compileFrameEvaluationTest } from '../helpers/frame_evaluation';
 import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';

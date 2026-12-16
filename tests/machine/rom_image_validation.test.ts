@@ -5,17 +5,12 @@ import { Machine } from '../../machine/ts/machine/machine';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { CART_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import {
-	BLUA32_CONSTANT_PAYLOAD_OFFSET,
-	BLUA32_CONSTANT_RECORD_SIZE,
-	BLUA32_CONSTANT_TAG_OFFSET,
 	BLUA32_STRING_NEXT_OFFSET,
 	BLUA32_STRING_RECORD_ALIGNMENT,
 	BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
 } from '../../machine/ts/spec/blua32/image_format';
 import { HASH_NODE_LINK } from '../../machine/ts/spec/blua32/table_format';
-import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import {
-	CARTRIDGE_FAULT_CONSTANT,
 	CARTRIDGE_FAULT_NONE,
 	CARTRIDGE_FAULT_STRING_DIRECTORY,
 	CARTRIDGE_FAULT_TEMPLATE,
@@ -38,16 +33,11 @@ test('reset reports a malformed cart image in the cartridge registers and does n
 		{ entrySource: cartSource, optLevel: 3, programDomain: 'cart' });
 	const pair = linkTestBlua32Pair(compileLuaSource('return 0'), cart);
 	const { header } = pair.cartImage;
-	const constant = header.constantTableAddress + BLUA32_CONSTANT_RECORD_SIZE * pair.cartImage.constants.indexOf('cart text');
 	const record = [...pair.cartImage.strings].find(([, value]) => value === 'cart text')![0];
 	const templates = header.tableTemplateAddress;
 	const offset = (address: number) => address - CART_ROM_BASE;
 	const corruptions = [
 		{ name: 'nothing', at: 0, word: 0, fault: CARTRIDGE_FAULT_NONE, address: 0 },
-		{ name: 'a constant tag', at: offset(constant) + BLUA32_CONSTANT_TAG_OFFSET, word: ValueTag.Table,
-			fault: CARTRIDGE_FAULT_CONSTANT, address: constant },
-		{ name: 'a String payload', at: offset(constant) + BLUA32_CONSTANT_PAYLOAD_OFFSET, word: record + BLUA32_STRING_RECORD_ALIGNMENT,
-			fault: CARTRIDGE_FAULT_CONSTANT, address: constant },
 		{ name: 'a template link', at: offset(templates) + BLUA32_TABLE_TEMPLATE_HEADER_SIZE + HASH_NODE_LINK, word: 0,
 			fault: CARTRIDGE_FAULT_TEMPLATE, address: templates },
 		{ name: 'a directory chain', at: offset(record) + BLUA32_STRING_NEXT_OFFSET, word: record + BLUA32_STRING_RECORD_ALIGNMENT,

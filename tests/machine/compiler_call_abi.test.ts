@@ -37,8 +37,8 @@ return measure(1), measure(1, nil, 2, nil)`;
 	const image = linkTestSystemBlua32(compiled);
 	const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith('local:measure'));
 	const body = disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]);
-	assert.match(body, /VARARG r\d+, #/);
-	assert.doesNotMatch(body, /\bCALLT?\b/);
+	assert.match(body, /VARG r\d+, 255,/);
+	assert.doesNotMatch(body, /\bCALLM?T?\b/);
 	assert.deepEqual(runCompiledLua(source, 'arity.lua', 3), [valueInteger(0), valueInteger(3)]);
 });
 
@@ -48,7 +48,7 @@ test('fixed call arguments are produced in adjacent slots, not copied through a 
 	const disassembly = disassembleTestBlua32Functions(image, [image.vectors.entryFunctionAddress]);
 	// These literal arguments have no intermediate expression state: each must
 	// be materialized directly in the callee's shared parameter slots.
-	assert.match(disassembly, /KSMI r2, 7[\s\S]*KSMI r3, 11[\s\S]*CALLT r1, 2/);
+	assert.match(disassembly, /KSHORT r2, 7[\s\S]*KSHORT r3, 11[\s\S]*CALLT r1, 3/);
 	assert.doesNotMatch(disassembly, /MOV r[23],/);
 	assert.deepEqual(runCompiledLua('local f = function(a, b) return a + b end\nreturn f(7, 11)'), [valueInteger(18)]);
 });

@@ -11,31 +11,16 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 
 test('rewind shares clean pages, tracks DMA and mirrors, and branches from the installed version', () => {
 	const memory = new Memory({ systemRom: Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
-	let codeWrites = 0;
-	memory.attachMappedPageInvalidator({
-		invalidateMappedWords: () => { ++codeWrites; },
-		invalidateMappedRange: () => {},
-	});
 	const watches = memory.ramWriteWatches(), archive = new RamHistory();
 	archive.start(memory);
 	const first = archive.capture(memory, null);
-	memory.clearMappedPageWriteWatches();
 	const code = 0x80;
 	const dma = 0x3ffc;
 	const mirror = 0x71f0;
-	assert.equal(watches.anyWatched(code, 4), false, 'history does not act as a code watch');
-	watches.armCodeRange(code, 8);
-	memory.writeU32(RAM_BASE + code + 8, 7);
-	assert.equal(codeWrites, 0);
 	memory.ramView.setUint32(code, 1, true);
 	memory.invalidateRamWrite(code, 4);
-	assert.equal(codeWrites, 1);
-	assert.equal(watches.anyWatched(code, 4), false);
-	assert.equal(watches.anyWatched(code + 4, 4), true, 'publication leaves the adjacent code word watched');
 	memory.writeRamRecordByte(MAIN_RAM_SIZE + code, 1);
 	memory.writeU32(RAM_BASE + code + 4, 2);
-	assert.equal(codeWrites, 2);
-	assert.equal(watches.anyWatched(code, 8), false, 'history admission survives after both code watches are consumed');
 	memory.transferDmaBlock(0, RAM_BASE + dma, 2, 4, 4, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);
 	memory.writeRamRecordByte(MAIN_RAM_SIZE + mirror, 9);
 	const second = archive.capture(memory, first);

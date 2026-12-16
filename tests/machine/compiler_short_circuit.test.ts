@@ -60,6 +60,7 @@ test('nested comparison conditions do not materialize intermediate Boolean value
 return select(1, 2, 3)`;
 	const compiled = compileLuaSource(source, 'short-circuit-code.lua', 0);
 	const image = linkTestSystemBlua32(compiled);
-	const disassembly = disassembleTestBlua32Functions(image, image.symbols.functionAddresses);
-	assert.doesNotMatch(disassembly, /\bKBOOL\b/);
+	const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith('local:select'));
+	const disassembly = disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]);
+	assert.doesNotMatch(disassembly, /\bKPRI\b/);
 });

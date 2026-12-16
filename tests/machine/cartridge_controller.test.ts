@@ -95,7 +95,7 @@ test('the status register and CPU aperture expose the inserted card', () => {
 	assert.equal(memory.readMappedU32LE(IO_CART_STATUS), CARTRIDGE_STATUS_PRESENT, 'status is read-only');
 	const view = { bytes: new Uint8Array(0), byteOffset: 0, byteLength: 0 };
 	assert.equal(memory.bindMappedReadView(CART_ROM_BASE, 4, view), true);
-	assert.equal(view.bytes, inserted.rom);
+	assert.deepEqual(view.bytes.subarray(view.byteOffset, view.byteOffset + view.byteLength), inserted.rom);
 
 	assert.equal(createHarness(null).memory.readMappedU32LE(IO_CART_STATUS), 0);
 });

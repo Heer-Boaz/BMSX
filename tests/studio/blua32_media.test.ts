@@ -9,7 +9,7 @@ import { createTestRuntimeRomPayload } from '../helpers/runtime_sources';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const text = new Uint8Array(INSTRUCTION_BYTES);
-writeAD(text, 0, Bc.RET, 0, 0);
+writeAD(text, 0, Bc.RET0, 0, 1);
 const source = { text, functions: [{ firstWord: 0, wordCount: 1 }], functionIds: ['entry'] };
 const pair = linkRawTestBlua32Pair(source, source);
 

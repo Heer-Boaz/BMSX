@@ -80,10 +80,10 @@ function createSystemResetRuntime(systemRom: Uint8Array, cartRom: Uint8Array): R
 
 function makeExecutionSelectorSystemSource(): TestBlua32Source {
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeAD(text, 0, Bc.LOADK, 0, 0);
+	writeAD(text, 0, Bc.KNUM, 0, 0);
 	writeABC(text, 1, Bc.LDW, 0, 0, 0);
 	writeAD(text, 2, Bc.MTC0, 0, COP0_EXEC);
-	writeAD(text, 3, Bc.RET, 0, 1);
+	writeAD(text, 3, Bc.RET0, 0, 1);
 	writeAD(text, 4, Bc.RFE, 0, 0);
 	return {
 		text,
@@ -105,14 +105,14 @@ function makeClosureCartSource(value: number, path: string, programEntry: boolea
 		start: { line: 1, column: 1 },
 		end: { line: 1, column: 2 },
 	};
-	writeAD(text, 0, Bc.CLOSURE, 0, 0);
+	writeAD(text, 0, Bc.FNEW, 0, 0);
 	writeAD(text, 1, Bc.SETGL, 0, 0);
 	writeABC(text, 2, Bc.CALL, 0, encodeFixedValueCount(0), 2);
 	writeAD(text, 3, Bc.SETGL, 0, 1);
 	writeAD(text, 4, Bc.HALT, 0, 0);
 	writeAJ(text, 5, Bc.JMP, 0, -2);
-	writeAD(text, 6, Bc.LOADK, 0, 0);
-	writeAD(text, 7, Bc.RET, 0, 2);
+	writeAD(text, 6, Bc.KNUM, 0, 0);
+	writeAD(text, 7, Bc.RET1, 0, 2);
 	writeAD(text, 8, Bc.RFE, 0, 0);
 	return {
 		text,
