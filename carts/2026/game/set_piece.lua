@@ -11,7 +11,7 @@ local resolve_exit<const> = function(match)
 	-- A keeper service can clear the end-plane bits before play resumes.
 	if ball.flags & ball_flags.restart_mask == 0 then
 		ball.exit_x = nil
-		return
+		return false
 	end
 	local x, y<const> = ball.exit_x, ball.exit_y
 	local kind, side<const> = rules.boundary(x, ball.flags)
@@ -29,6 +29,7 @@ local resolve_exit<const> = function(match)
 	end
 	match:stop_for_restart('/ball_out',restart)
 	match.state_machines:dispatch('boundary_awarded')
+	return true
 end
 
 local appoint<const> = function(match)

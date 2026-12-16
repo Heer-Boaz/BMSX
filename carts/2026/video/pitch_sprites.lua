@@ -76,7 +76,7 @@ local compose<const> = function(game,batch,emit)
 			elseif medic.visible then scale,sx,sy=medic.scale,medic.sx,medic.sy
 			else goto next_entity end
 		elseif i>last_effect and invader then
-			if not invader.graphic or invader.departed then goto next_entity end
+			if not invader.graphic then goto next_entity end
 			y=invader.y;scale,sx,sy=camera.project(game,invader.x,y,0)
 		elseif i>last_effect then
 			y=piet.y;scale,sx,sy=camera.project(game,piet.x,y,0)

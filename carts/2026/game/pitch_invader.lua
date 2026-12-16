@@ -71,11 +71,12 @@ local leave<const> = function(match,frame)
 	actor.x=actor.x+8*actor.direction
 	actor.graphic=0x149c+34+(frame//8)%6
 	local scale<const>,sx<const>,sy<const> = camera.project(match,actor.x,actor.y,0)
-	actor.departed=scale<=0 or sx< -224 or sx>=224 or sy< -104 or sy>=248
+	if scale<=0 or sx< -224 or sx>=224 or sy< -104 or sy>=248 then
+		match.state_machines:dispatch('invader_departed')
+	end
 end
 
 local clear<const> = function(match)
-	match.invader=nil
 	aem.stop('music')
 	match:emit('silence_cheer')
 	stands.start(stands.ambience)
@@ -83,7 +84,7 @@ end
 
 -- 1AD5A: task 32 gets its first turn immediately after a card
 -- (controller 40CB6A), but next tick on a boundary call (40E76A).
-local card_lead<const>,boundary_lead<const> = {frame_count=40},{frame_count=41}
+local same_turn<const>,next_turn<const> = {frame_count=40},{frame_count=41}
 
 local sequence<const> = {
 	tags={'pitch_invasion','defer_whistle'},
@@ -108,7 +109,7 @@ local sequence<const> = {
 				lead={timelines={card_delay={
 					def={phase='physical',clock_source=clock.manual,frames=timeline.range(41)},
 					play_options=function(match)
-						return match.set_piece.kind==kind.foul and card_lead or boundary_lead
+						return match.set_piece.kind==kind.foul and same_turn or next_turn
 					end,
 					on_finished='../arrival',
 				}}},
@@ -140,14 +141,18 @@ local sequence<const> = {
 					timelines={card_delay={
 						def={phase='physical',clock_source=clock.manual,frames=timeline.range(48),playback_mode='loop',apply=leave},
 					}},
-					update=function(match)
-						if match.invader.departed then return '/invasion/empty' end
-					end,
+					on={invader_departed='/invasion/empty'},
+					exiting_state=function(match) match.invader=nil end,
 				},
 			},
 		},
+		-- 25660 → 1AD74 reverses the handoff: the boundary controller
+		-- sees the runner leave immediately, the card controller next turn.
 		empty={timelines={card_delay={
-			def={phase='physical',clock_source=clock.manual,frames=timeline.range(40)},
+			def={phase='physical',clock_source=clock.manual,frames=timeline.range(41)},
+			play_options=function(match)
+				return match.set_piece.kind==kind.foul and next_turn or same_turn
+			end,
 			on_finished='../returning',
 		}}},
 		returning={

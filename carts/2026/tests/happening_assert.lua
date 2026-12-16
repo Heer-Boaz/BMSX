@@ -49,10 +49,8 @@ return {kind='unit',phase_cycles={invasion=420000000,corner=190000000,free_kick=
 		local surprise
 		m:on({event='invader_surprise',handler=function() surprise=m.tick+0x94e end})
 		local official<const> = m.referee
-		-- World corner, USA–France. Supply the measured random word at
-		-- entry to task 32; the runner's lane determines the pursuit.
-		for tick=0x94e,0x10b4 do
-			if tick==0xde4 then m.rng=0xd5df end
+		-- World corner, USA–France, from the field-entry seed.
+		for tick=0x94e,0x120e do
 			local stick<const> = tick<2606 and 0 or tick<2686 and 5 or tick<3366 and 4 or 0
 			m:advance(stick)
 			if tick==0xe1f then
@@ -62,9 +60,13 @@ return {kind='unit',phase_cycles={invasion=420000000,corner=190000000,free_kick=
 				assert(official.x//65536==0x1292 and official.y//65536==0x1574,'end of pursuit')
 			elseif tick==0x10b3 then
 				assert(official.x//65536==0x1292,'referee still down')
+			elseif tick==0x10b4 then
+				assert(official.x//65536==0x120a,'referee back on his feet')
+			elseif tick==0x120d then
+				assert(not m:has_tag('live_play') and m.ball.speed==0,'premature corner')
 			end
 		end
-		assert(official.x//65536==0x120a,'referee back on his feet')
+		assert(m:has_tag('live_play') and m.ball.speed>0,'corner after the invasion')
 		m.scene:dispose()
 	end,
 	corner=function() retake(true) end,

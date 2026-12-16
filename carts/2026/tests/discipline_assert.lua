@@ -199,19 +199,17 @@ local free_kick_menu<const> = function(close)
 	m.scene:dispose()
 end
 
--- World, USA–France: same flank foul, third offence for red. Use the
--- recorded draw on task 32's first turn, not a prerecorded pursuit.
+-- World, USA–France: same flank foul, third offence for red. Run the
+-- entire pursuit from the field-entry seed.
 local card_invasion<const> = function(red)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	m.rng=0x908e
 	if red then m.teams[1].fouls=2 end
 	m.cup.invader_rate,m.cup.invader_points=1,120
-	local arrival<const> = red and 0xedb or 0xc95
 	local reaction<const> = red and 0x1047 or 0xe27
 	local surprise
 	m:on({event='invader_surprise',handler=function() surprise=m.tick+0x94e end})
 	for tick=0x94e,(red and 0x141f or 0x120c) do
-		if tick==arrival then m.rng=red and 0x9c42 or 0x8628 end
 		m:advance(flank_keys(tick))
 		if tick==reaction then
 			assert(surprise==tick and m.score.caption==0,'unobstructed reaction after the card')

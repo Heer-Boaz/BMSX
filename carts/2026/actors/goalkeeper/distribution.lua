@@ -6,6 +6,7 @@ local state<const> = require('actors/goalkeeper/states')
 local kit<const> = require('content/goalkeeper_poses')
 local cues<const> = require('audio/field_cues')
 local stands<const> = require('game/stands')
+local set_piece<const> = require('game/set_piece')
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local motion<const> = require('actors/goalkeeper/movement')
@@ -251,7 +252,10 @@ local resume_play<const> = function(self)
 	stands.resume()
 	match.stand_zone=-1
 	match.tracking.offset_x=0
-	match.flow:transition_to('/open_play')
+	-- 12A34: report a crossing before the keeper resumes tracking.
+	if not match.ball.exit_x or not set_piece.resolve_exit(match) then
+		match.flow:transition_to('/open_play')
+	end
 	return '/tracking'
 end
 

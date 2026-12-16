@@ -25,7 +25,8 @@ local track<const> = function(self)
 	if match:has_tag('boundary_restart') then
 		return (match.tick+match.field_clock)&0x8000~=0 and '/stoppage/guarding' or '/stoppage/ready'
 	end
-	if match:has_tag('hold_defence') or match:has_tag('keeper_service')
+	if match:has_tag('keeper_service') then return '/await_delivery' end
+	if match:has_tag('hold_defence')
 		or (match:has_tag('await_kickoff') and match.tick>=58) then
 		self.movement=state.movement.ready
 		return
@@ -59,6 +60,16 @@ local register<const> = function()
 		ready={update=function() return '/tracking' end},
 		tracking={entering_state=track,update=track},
 		challenge=challenge,
+		-- 113A0 waits for play to resume. When a distribution goes out,
+		-- only the delivering keeper enters the gesture loop at 1136E.
+		await_delivery={
+			entering_state=function(self) self.movement=state.movement.ready end,
+			update=function(self)
+				local match<const> = self.scene.members.match
+				if not match:has_tag('keeper_service') and not match:has_tag('boundary_restart') then return '/tracking' end
+				self.movement=state.movement.ready
+			end,
+		},
 		stoppage=stoppage.definition(),
 		conceding=conceding.definition(),
 		saving={tags={'saving'},on={goal='no_op',conceded='no_op'},states=saves.states()},

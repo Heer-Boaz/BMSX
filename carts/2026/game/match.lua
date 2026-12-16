@@ -299,10 +299,10 @@ local advance_play<const> = function(match,keys)
 		end
 		ball:animate(match,field_clock_tick)
 	end
-	-- A crossing during 1217e waits for the keeper to release at 12a34.
+	-- A keeper can already have awarded the restart in his own slot (12A34).
 	if ball.exit_x and match:has_tag('live_play') then
 		set_piece.resolve_exit(match)
-	elseif pending and match.restarts.active_frame_work then
+	elseif pending and not serving and match.restarts.active_frame_work then
 		match.restarts:update()
 	end
 	return true
