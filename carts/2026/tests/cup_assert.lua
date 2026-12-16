@@ -80,6 +80,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 			assert(f.director.current_id=='qualified')
 			match.advance(m,0)
 			assert(f.director.current_id=='opponent_select' and last.side==1 and last.total==13)
+			m.scene:dispose()
 		end
 	end,
 	six_arcade_routers_build_seven_different_fields=function()
@@ -197,6 +198,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 			step(session,0)
 			if session.current ~= m then break end
 		end
+		m=nil -- the completed field is no longer part of the retry
 		local replacement<const> = session.current
 		assert(replacement.round==3 and replacement.difficulty==12 and replacement.teams[1].id~=0x1e)
 		local original<const> = replacement.teams[1].id

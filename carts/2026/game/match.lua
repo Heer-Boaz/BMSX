@@ -1,3 +1,4 @@
+local orders<const> = require('game/orders')
 local field_flag<const> = require('actors/field_flag')
 local field_flags<const> = require('game/field_flags')
 local contact<const> = require('rules/contact')
@@ -71,7 +72,7 @@ function fixture.register()
 		class = fixture,
 		components = {timeline_component.new,field_effects.new,crowd.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','restart_sequence','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
-			tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
+			order_time=0,tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
 			stop_x=0, stop_y=0,
 			injury_fouls=0, history=0, chroma=0, whiteout=0, foot_sound_phase=0,
 		},
@@ -129,6 +130,12 @@ function fixture:initialize()
 end
 
 function fixture:unbind()
+	-- The paid seats survive a fixture; their actor references do not.
+	for port=0,1 do
+		local pad<const> = self.cup.pads[port]
+		pad.actor,pad.receiver,pad.captain=nil,nil,nil
+		pad.left,pad.right,pad.leader=nil,nil,nil
+	end
 	stands.silence()
 	progression.unmount(self)
 end
@@ -160,10 +167,9 @@ function fixture:onspawn()
 		if not footballer.is_goalkeeper then footballer.work_mark=self.players[(1-footballer.side)*11+1] end
 		footballer.scale,footballer.screen_x,footballer.screen_y=camera.project(self,footballer.x,footballer.y,footballer.draw_z)
 	end
-	cup.pads[0].actor=nil;cup.pads[1].actor=nil
 	for port=0,1 do
 		local controller<const> = cup.pads[port]
-		controller.captain=nil;controller.goals=0;controller.fouls=0
+		controller.goals=0;controller.fouls=0
 		if controller.side>=0 then controls.attach(self,controller,controller.side) end
 	end
 	if cup.pads[0].actor and cup.pads[1].actor then self.score.minutes=3;self.score.seconds=0 end
@@ -208,6 +214,7 @@ function fixture.advance(match,keys)
 		return true
 	end
 	if not match.result then
+		if orders.poll(match,keys,pressed) then return true end
 		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
 		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed >> 8) end
 	end

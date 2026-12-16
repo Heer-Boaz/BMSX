@@ -39,21 +39,18 @@ end
 return {kind='unit',tests={
 	reuse = function()
 		local match<const> = field(cup.new(0x13,0,0),6,1,3,0)
-		local pool<const>, ball<const> = match.field_effects, match.ball
-		ball.x, ball.y = 31 << 16, 40 << 16
-		pool:spray(32)
+		local pool<const> = match.field_effects
+		pool:spray(31,40,32)
 		pool:advance()
 		for i=2,12 do
-			ball.x = i << 16
-			pool:spray(0)
+			pool:spray(i,40,0)
 		end
 		-- The twelfth request must not replace any of the eleven.
 		for tick=2,16 do pool:advance() end
 		assert(pool.visible == 11)
 		for i=2,11 do assert(pool.draws[i].draw_x == i) end
 		local first<const> = pool.draws[1]
-		ball.x, ball.y = 100 << 16, 500 << 16
-		pool:spray()
+		pool:spray(100,500)
 		assert(first.draw_x == 31 and first.draw_y == 41 and first.draw_z == 0)
 		assert(first.graphic == 0x1376, 'last ground spray pose')
 		pool:advance()

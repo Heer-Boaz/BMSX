@@ -122,7 +122,7 @@ local register<const> = function()
 	library.register('special_shot', {
 		initial = 'idle',
 		states = {
-			idle = { on = { captain_pass = '/pending' } },
+			idle = { on = { special_pass = '/pending' } },
 			pending = { update = begin },
 			bicycle = stage(shots.bicycle.windup, '/bicycle_contact'),
 			overhead = stage(shots.overhead.windup, '/overhead_contact'),
@@ -141,6 +141,25 @@ local register<const> = function()
 	})
 end
 
+-- D262 tests an active field record. Only the automatic D266
+-- route requires the captain bit. Ordinary players use costume row zero.
+local receive<const> = function(match,passer,variant,purchased)
+	local receiver<const> = match.landing[passer.side][1]
+	if not receiver or receiver == passer or (not purchased and not receiver.captain) or receiver.sent_off or receiver.duel.active_frame_work
+		or receiver.footwork.current_id == 'aerial' or receiver.action ~= 0 or receiver.assignment then return end
+	if (passer.side == 0 and receiver.x <= -0x1200) or (passer.side ~= 0 and receiver.x >= 0x1200)
+		or math.abs(receiver.x) >= 0x1980 or receiver.y <= 0x100 or receiver.y >= 0x1900 or passer ~= match.owner then return end
+	local dx<const>, dy<const> = receiver.x - match.ball.land_x, receiver.y - match.ball.land_y
+	if dx * dx + dy * dy >= 0x510000 then return end
+	match.flow:transition_to('/super_shot_cutaway')
+	match.special = {
+		actor = receiver, variant = variant, graphic = 0, costume = shots.costume(variant, receiver.captain and receiver.captain.member or 0),
+		caption = 0, light = 128, director = match.state_machines:get_machine('special_shot'),
+	}
+	match.state_machines:dispatch('special_pass')
+	return true
+end
+
 -- a9be -> d1fe/d266. 'WITHOUT' disables the purchased command, NOT
 -- this last-seconds captain rule. The two latches are independent.
 local on_pass<const> = function(match, passer)
@@ -149,21 +168,9 @@ local on_pass<const> = function(match, passer)
 	local tick<const> = match.field_clock + match.tick
 	local hyper<const> = score.goals[0] ~= 0 and score.goals[0] == score.goals[1] and not match.hyper_used and tick & 15 == 0
 	if not hyper and match.super_used then return end
-	local receiver<const> = match.landing[passer.side][1]
-	if not receiver or receiver == passer or not receiver.captain or receiver.sent_off or receiver.duel.active_frame_work
-		or receiver.footwork.current_id == 'aerial' or receiver.action ~= 0 or receiver.assignment then return end
-	if (passer.side == 0 and receiver.x <= -0x1200) or (passer.side ~= 0 and receiver.x >= 0x1200)
-		or math.abs(receiver.x) >= 0x1980 or receiver.y <= 0x100 or receiver.y >= 0x1900 or passer ~= match.owner then return end
-	local dx<const>, dy<const> = receiver.x - match.ball.land_x, receiver.y - match.ball.land_y
-	if dx * dx + dy * dy >= 0x510000 then return end
-	local variant<const> = hyper and 2 or (tick & 1)
-	if hyper then match.hyper_used = true else match.super_used = true end
-	match.flow:transition_to('/super_shot_cutaway')
-	match.special = {
-		actor = receiver, variant = variant, graphic = 0, costume = shots.costume(variant, receiver.captain.member),
-		caption = 0, light = 128, director = match.state_machines:get_machine('special_shot'),
-	}
-	match.state_machines:dispatch('captain_pass')
+	if receive(match,passer,hyper and 2 or (tick&1),false) then
+		if hyper then match.hyper_used=true else match.super_used=true end
+	end
 end
 
 -- 10c2c and 1089e are independent camera tasks. The return zoom
@@ -205,4 +212,4 @@ local publish<const> = function(match)
 	end
 end
 
-return { register = register, on_pass = on_pass, advance = advance, publish = publish }
+return { register = register, on_pass = on_pass, receive = receive, advance = advance, publish = publish }

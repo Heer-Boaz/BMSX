@@ -1,3 +1,4 @@
+local cabinet<const> = require('rules/cabinet')
 local progression<const> = require('cartlib/progression')
 local tournament_rules<const> = require('rules/tournament')
 local rolls<const> = require('game/random')
@@ -11,7 +12,7 @@ local new<const> = function(country,member,port,format)
 	pads[port].side=port;pads[port].member=member
 	return {
 		country=country,side=port,pads=pads,excluded={[country]=true},
-		format=competition,
+		special_menu=cabinet.special_menu,format=competition,
 		progression=progression.new_state(competition.program),
 	}
 end

@@ -106,6 +106,8 @@ local attach<const> = function(match,controller,side)
 		controller.dye=other.actor and other.member==controller.member and 1-other.dye or 0
 	end
 	controller.side=side;controller.captain=captain
+	controller.points,controller.buy_in=2,3
+	controller.order,controller.duration,controller.curving=nil,0,false
 	portrait.bind(match.timelines, controller)
 	captain.captain=controller;captain.kit=side+0x1c+2*controller.port
 	-- d6de starts the controller search at the captain, not at slot zero.

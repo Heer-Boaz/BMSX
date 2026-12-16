@@ -53,9 +53,8 @@ end
 
 -- 838e writes the bounce heading into the word later used for the
 -- sprite base. 80aa (the powered trail) deliberately leaves it alone.
-function effects:spray(heading)
-	local ball<const> = self.owner.ball
-	local particle<const> = reserve(self, content.spray, ball.x // 65536, ball.y // 65536)
+function effects:spray(x,y,heading)
+	local particle<const> = reserve(self, content.spray, x, y)
 	if particle and heading then particle.base = heading end
 end
 

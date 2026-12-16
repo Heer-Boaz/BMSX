@@ -1,3 +1,4 @@
+local orders<const> = require('game/orders')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local world_object<const> = require('cartlib/world/world_object')
@@ -49,7 +50,7 @@ function footballer_actor.register()
 			layer2=0, layer3=0, moving=false, action=0, approach=false,
 			bearing=0, distance=0, scan_left=1, work_dist=0xff000000, mark_dist=0xff000000,
 			lane=0, aim_x=0, aim_y=0, turn_sign=0, last_face=0, command=63, last_command=63,
-			turn_graphic=0,
+			turn_graphic=0,guard_heading=0,
 			turn_command=0, run_left=0, pursuit_heading=0, switch_wait=0, pursuing=false, primary_run=false, defending=false,
 			slide_speed=0, hit_flags=0, hit_speed=0,
 			hit_heading=0,
@@ -125,7 +126,7 @@ end
 local play_controlled_turn<const> = function(footballer,match,field_clock)
 	local ball<const> = match.ball
 	local keys<const>,stick<const> = ~footballer.command,footballer.command&15
-	footballer.boost=0
+	if orders.activate(match,footballer,field_clock,stick) then return true end
 	local previous_facing<const> = footballer.facing
 	local x<const>,y<const>,moving<const> = footballer:step_for_input(stick)
 	footballer.moving=moving
@@ -195,6 +196,7 @@ function footballer_actor:update(match,field_clock)
 		self:turn_toward(self.target);self.last_face=self.facing;self:set_ready_stance()
 	elseif match:has_tag('await_kickoff') then self:enter_formation(ball)
 	elseif self.control then return play_controlled_turn(self,match,field_clock)
+	elseif self.escort then orders.escort(self,match)
 	else outfield.advance(match,self,field_clock) end
 	return false
 end

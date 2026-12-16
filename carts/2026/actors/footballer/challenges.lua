@@ -1,3 +1,4 @@
+local menu<const> = require('rules/special_menu')
 local pose<const> = require('actors/footballer/contact_pose')
 local cues<const> = require('audio/field_cues')
 local ball_flags<const> = require('rules/ball_flags')
@@ -78,7 +79,8 @@ local begin_slide<const> = function(self)
 	self.z,self.facing=1,self.target
 	self.pursuing = false
 	self.state_machines:dispatch('leave_position')
-	self.slide_speed=self.captain and 124 or 94
+	self.sweep=self.captain or (self.control and self.control.order==menu.slide and self.control.duration>0)
+	self.slide_speed=self.sweep and 124 or 94
 end
 
 local drift<const> = function(self, frame)
@@ -96,7 +98,7 @@ local tackle<const> = function(self,match)
 	if not other or not other.has_ball or other.side==self.side or other.is_goalkeeper or relations.committed(other) then return end
 	local dx<const>,dy<const> = geo.vector(self.facing,64)
 	if ((self.x+dx//0x20000-other.x+128)&65535)>=256 or ((self.y+dy//0x20000-other.y+128)&65535)>=256 then return end
-	reaction.hit(other,self,self.captain and (contact.keep_facing|contact.captain_sweep) or contact.knockdown)
+	reaction.hit(other,self,self.sweep and (contact.keep_facing|contact.captain_sweep) or contact.knockdown)
 	other.has_ball,self.has_ball,match.owner=false,true,self
 	match.history=((match.history<<1)|1)&65535
 	self.new_turn=true

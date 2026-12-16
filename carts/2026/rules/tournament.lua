@@ -1,7 +1,14 @@
 local random<const> = require('game/random').advance
 local progression<const> = require('cartlib/progression')
 
-local opening_level<const> = 3
+local base_level<const> = require('rules/cabinet').difficulty*3
+
+-- 2f372: two opposing human sides, not merely two active ports.
+local opening_level<const> = function(cup)
+	local first<const>,second<const> = cup.pads[0].side,cup.pads[1].side
+	if first>=0 and second>=0 and first~=second then return 8 end
+	return base_level
+end
 
 -- 2014a: the beaten country leaves the draw after the personal cards.
 local eliminate<const> = function(match)
@@ -44,7 +51,7 @@ end
 -- A paid retry keeps the field, including when P2 took over the cup.
 local retry<const> = function(match)
 	local opponent<const> = match.teams[1 - match.cup.side]
-	local minimum<const> = opening_level + 2 * (match.round - 1)
+	local minimum<const> = base_level + 2 * (match.round - 1)
 	return opponent.id, match.round, math.max(minimum, match.difficulty - 4), match.turf
 end
 

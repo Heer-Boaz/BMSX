@@ -14,7 +14,7 @@ local choose<const> = function(match,footballer,bx,by,keep)
 	local lane<const> = lanes[col]&127
 	if keep and footballer.lane==lane then return end
 	local y=((lane&0x70)<<6)+(((r>>8)~128)-128)*2+0x300+(by>=0xd00 and 0x400 or 0)
-	local x=s16(columns[lane&15]);if footballer.side~=0 then x=-x end
+	local x=s16(columns[(lane&15)+(match.teams[footballer.side].overrun and 12 or 0)]);if footballer.side~=0 then x=-x end
 	x=x+(((r&255)~128)-128)*2
 	if keep then
 		footballer.lane=lane

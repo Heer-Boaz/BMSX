@@ -15,11 +15,18 @@ local open_field<const> = function(session, season, opponent, round, level, turf
 	session.current, session.redraw = game, true
 end
 
+local replace_field<const> = function(session)
+	open_field(session, session.season, session.opponent, session.round, session.level, session.turf)
+	session.season=nil
+end
+
 local close_field<const> = function(session)
 	local game<const> = session.current
 	session.credits, session.keys, session.rng = game.credits, game.keys, game.rng
 	session.clock = (game.field_clock + game.tick) & 65535
-	game.scene:dispose()
+	session.current=nil
+	if session.season then game.scene:dispose(replace_field,session)
+	else game.scene:dispose() end
 end
 
 local fixtures<const> = { retry = rules.retry, next_game = rules.advance }
@@ -57,7 +64,7 @@ function cabinet.register()
 				local season<const>, opponent<const> = selection.draw_field(self)
 				self.selection:dispose()
 				self.selection, self.ports, self.sparks = nil, nil, nil
-				open_field(self, season, opponent, 1, rules.opening_level, 0)
+				open_field(self, season, opponent, 1, rules.opening_level(season), 0)
 				return '/playing'
 			end,
 		},
@@ -65,7 +72,7 @@ function cabinet.register()
 			update = function(self)
 				local game<const> = self.current
 				self.redraw = game:advance(self.buttons)
-				replay.record(game)
+				if game.order_time==0 then replay.record(game) end
 				if not game.result then return end
 				local outcome<const> = game.result.director.current_id
 				if outcome == 'attract' then return '/lobby' end
@@ -73,10 +80,9 @@ function cabinet.register()
 				if schedule then
 					-- Resolve the result while the old scene still owns its
 					-- teams and RNG. Only the cabinet replaces a fixture.
-					local season<const> = game.cup
-					local opponent<const>, round<const>, level<const>, turf<const> = schedule(game)
+					self.season=game.cup
+					self.opponent,self.round,self.level,self.turf=schedule(game)
 					close_field(self)
-					open_field(self, season, opponent, round, level, turf)
 				end
 			end,
 			exiting_state = close_field,

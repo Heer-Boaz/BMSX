@@ -30,6 +30,22 @@ events:
         channel: sfx
         rules:
             - go: { audio: { $asset: audio:cue_77 } }
+    order_confirmed:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_2a } }
+    units_bought:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_30 } }
+    dash_home:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_46 } }
+    dash_away:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_47 } }
     official_hit:
         channel: sfx
         rules:

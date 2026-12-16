@@ -51,8 +51,12 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
 		for i=1,5 do step(c,0x8080) end
 		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
+	end,
+	one_credit_simultaneous_start=function()
 		local one<const> = start(1,0x8080)
 		assert(one.cup.pads[0].actor and not one.cup.pads[1].actor and one.stations[1].director.current_id=='idle')
+	end,
+	right_hand_start=function()
 		local right<const> = start(1,0x8000)
 		assert(right.cup.pads[1].actor==right.players[12] and not right.cup.pads[0].actor and right.cup.side==1)
 	end,

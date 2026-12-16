@@ -1,3 +1,4 @@
+local orders<const> = require('video/special_menu')
 local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local portraits<const> = require('content/portraits')
@@ -40,6 +41,7 @@ end
 local draw<const> = function(batch,match,tint)
 	local s<const>,f<const> = match.score,match.result
 	local tick<const> = match.field_clock+match.tick-1
+	if match.cup.special_menu and not f and not match.shootout and not match.special then orders.draw(match,batch,tick) end
 	-- 1f67c: only the displayed digits saturate at 99.
 	local us<const>,fr<const> = math.min(s.goals[0],99),math.min(s.goals[1],99)
 	if not match.special or match.special.hud then
@@ -81,7 +83,7 @@ local draw<const> = function(batch,match,tint)
 	images.panel(batch,home,0,0,48,16,0)
 	images.panel(batch,away,272,0,48,16,0)
 
-	if match.special and not match.special.hud then return end
+	if match.order_time>0 or match.special and not match.special.hud then return end
 	-- The World PF letters cover FIX ink where DOUBLE HAT-TRICK overlaps it.
 	if s.info.name then player_info.draw(batch,s.info) end
 	for side=0,1 do

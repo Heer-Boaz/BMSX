@@ -1,0 +1,99 @@
+require('tests/football_world')
+local field<const> = require('tests/field_entry').players
+local cup<const> = require('game/cup')
+local actions<const> = require('rules/special_menu')
+local special<const> = 1<<16
+
+local choose<const> = function(row,credits)
+	local season<const> = cup.new(0x13,0,0)
+	season.special_menu=true
+	local match<const> = field(season,6,1,3,0)
+	local pad<const> = season.pads[0]
+	match.credits=credits
+	for i=1,credits do match:advance(128);match:advance(0) end
+	match:advance(special)
+	assert(match.stations[0]:has_tag('choosing_order'))
+	match:advance(0)
+	for i=0,row do match:advance(2);match:advance(0) end
+	match:advance(special)
+	assert(not match.stations[0]:has_tag('choosing_order'))
+	assert(match.credits==0 and pad.points==(credits==0 and 2 or credits==1 and 5 or 9))
+	while not match:has_tag('live_play') do match:advance(0) end
+	match:advance(0)
+	return match,pad
+end
+
+local shoot<const> = function(row,credits)
+	local match<const>,pad<const> = choose(row,credits)
+	local passer<const>,runner<const> = pad.actor,match.players[3]
+	passer.x,passer.y,passer.facing,passer.target=0x800,0xe00,128,128
+	runner.x,runner.y=-0x280,0xe00
+	match.ball.x,match.ball.y=passer.x<<16,passer.y<<16
+	match:advance(special)
+	assert(pad.points==(credits==1 and 1 or 3) and match:has_tag('shot_cutaway'))
+	local deadline<const> = match.tick+380
+	while match:has_tag('shot_cutaway') do
+		assert(match.tick<deadline)
+		match:advance(0)
+	end
+	assert(match.owner==runner and match.ball.speed==64)
+	match.scene:dispose()
+end
+
+return {kind='unit',tests={
+	super_shoot=function() shoot(actions.super,1) end,
+	hyper_shoot=function() shoot(actions.hyper,2) end,
+	no_receiver=function()
+		local match<const>,pad<const> = choose(actions.super,1)
+		for i=2,10 do match.players[i].x=0x1900 end
+		pad.actor.target=128
+		match:advance(special)
+		assert(pad.points==5 and not match:has_tag('shot_cutaway') and not pad.actor.has_ball)
+		match.scene:dispose()
+	end,
+	guard=function()
+		local match<const>,pad<const> = choose(actions.guard,0)
+		local x<const> = match.players[10].x
+		match:advance(special|8)
+		for i=1,16 do match:advance(8) end
+		assert(pad.points==0 and match.players[10].x<x)
+		match.scene:dispose()
+	end,
+	slide=function()
+		local match<const>,pad<const> = choose(actions.slide,0)
+		match.ball:drop(match.owner,match.owner)
+		match.ball.x=0x1000<<16
+		local player<const> = pad.actor
+		local x<const>,y<const> = player.x,player.y
+		match:advance(special)
+		assert(pad.points==1 and math.abs(player.x-x)+math.abs(player.y-y)>40)
+		match.scene:dispose()
+	end,
+	overrun=function()
+		local match<const>,pad<const> = choose(actions.overrun,0)
+		local player<const> = match.players[8]
+		local choose_lane<const> = require('game/formation').choose
+		choose_lane(match,player,0x1000,0xe00,false)
+		local ordinary<const> = player.aim_x
+		match:advance(special)
+		choose_lane(match,player,0x1000,0xe00,false)
+		assert(pad.points==0 and player.aim_x<ordinary-512)
+		match.scene:dispose()
+	end,
+	dash=function()
+		local match<const>,pad<const> = choose(actions.dash,0)
+		local player<const> = pad.actor
+		local x<const> = player.x
+		match:advance(special|8)
+		assert(pad.points==1 and x-player.x>player.dribble)
+		match.scene:dispose()
+	end,
+	steer_shot=function()
+		local match<const>,pad<const> = choose(actions.banana,1)
+		match:advance(special)
+		local heading<const> = match.ball.heading
+		match:advance(1)
+		assert(pad.points==2 and heading~=match.ball.heading and not pad.actor.has_ball)
+		match.scene:dispose()
+	end,
+}}

@@ -65,12 +65,12 @@ local register<const> = function()
 			},
 			aim = {
 				timelines = {
-					aim_pass = {
+					attack_pose = {
 						def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(5), apply = aim },
 						on_finished = '/pass',
 					},
 				},
-				update = function(self) self.timelines:advance('aim_pass') end,
+				update = function(self) self.timelines:advance('attack_pose') end,
 			},
 			pass_pivot = {
 				entering_state = pivot,
@@ -117,12 +117,12 @@ local register<const> = function()
 			running_shot = {
 				entering_state = strike,
 				timelines = {
-					running_shot = {
+					attack_pose = {
 						def = { phase = 'physical', clock_source = clock.manual, frames = clips.running, apply = run },
 						on_finished = '/ready',
 					},
 				},
-				update = function(self) self.timelines:advance('running_shot') end,
+				update = function(self) self.timelines:advance('attack_pose') end,
 				exiting_state = function(self) self.kick_graphic = 0 end,
 			},
 		},

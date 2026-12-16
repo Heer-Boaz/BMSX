@@ -120,10 +120,10 @@ local register<const> = function()
 				end,
 				states = {
 					regular = {
-						timelines = { turn = { def = strip(2, 5, 5), on_finished = '/ready' } },
+						timelines = { kick_pose = { def = strip(2, 5, 5), on_finished = '/ready' } },
 					},
 					heel = {
-						timelines = { turn = { def = strip(5, 2, 2), on_finished = '/ready' } },
+						timelines = { kick_pose = { def = strip(5, 2, 2), on_finished = '/ready' } },
 					},
 				},
 				update = function(self)
@@ -133,7 +133,7 @@ local register<const> = function()
 					self.facing = facing
 					if self.target ~= facing then return '/ready' end
 					-- The terminal turn releases the slot without committing a step.
-					if self.timelines:advance('turn').playing then self.x, self.y = x, y end
+					if self.timelines:advance('kick_pose').playing then self.x, self.y = x, y end
 				end,
 				exiting_state = finish_turn,
 			},
@@ -141,12 +141,12 @@ local register<const> = function()
 				entering_state = function(self)
 					self.turn_base = kit.catch_breath + (((self.facing + 16) & 255) >> 5)
 				end,
-				timelines = { turn = { def = catch_breath, on_finished = '/ready' } },
+				timelines = { kick_pose = { def = catch_breath, on_finished = '/ready' } },
 				update = function(self)
 					if self.control then
 						if self.command & 63 ~= 63 then return '/ready' end
 					elseif self.distance < 0x500 then return '/ready' end
-					self.timelines:advance('turn')
+					self.timelines:advance('kick_pose')
 				end,
 				exiting_state = finish_turn,
 			},
@@ -155,12 +155,12 @@ local register<const> = function()
 					self.turn_base = kit.look_back + (((self.facing + 16) & 255) >> 5)
 					self.facing, self.turn_command = self.target, self.command
 				end,
-				timelines = { turn = { def = strip(5, 5, 5), on_finished = '/ready' } },
+				timelines = { kick_pose = { def = strip(5, 5, 5), on_finished = '/ready' } },
 				update = function(self)
 					-- aa92: unlike a pivot, changed input still moves the feet.
 					self.x, self.y = self:step_for_input(self.command & 15)
 					if self.command ~= self.turn_command then return '/ready' end
-					self.timelines:advance('turn')
+					self.timelines:advance('kick_pose')
 				end,
 				exiting_state = finish_turn,
 			},

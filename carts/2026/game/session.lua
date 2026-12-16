@@ -43,6 +43,8 @@ local read_switches<const> = function()
 				keys = keys | (1 << ((port-1)*8+i-1))
 			end
 		end
+		-- C is separate from the coin switch in the F3 input bank.
+		if input.is_action_pressed(port,clock.gameplay,'special') then keys=keys|(1<<(15+port)) end
 		-- The coach is a local match input, not a ninth cabinet switch.
 		if input.is_action_just_pressed(port, clock.gameplay, 'coach') and tournament.current ~= tournament then
 			tournament.current.state_machines:dispatch('coach_order', port - 1)

@@ -22,6 +22,7 @@
 | 7D88, 121BC, 125D6, 1291A, 1292A, 1322C, 179E8 | Doelkader, hoge vangbal, stuit, uittrap, worp en ingooi | keeper, distribution, setpiece, pass_credit |
 | 30F0, 3184, 31C2, FED0, 10204–10550 | Automatische VTR-herhaling, ring, camera, contactherhaling en afbreken | replay: paal → goal, afbreken door juiste speler, terugspoelen na contact, speeltijd en stand. Geen framevergelijking. |
 | 7C82, 827E, 209CC, 212D0, 21410 | Scheidsrechter ontwijkt, draait of valt bij balcontact, met cue 31 | official_contact: twee treffers en hervatting van het volgen zonder spelonderbreking |
+| 1E794, 2D4C4, 2D8F2, D336–D4BA, 30280 | Actieknop en optioneel puntenbord per deelnemer | orders, orders_screen, two_ports, cup; niet alle looptijden en combinaties vergeleken |
 | Top tien met naaminvoer en beide demowedstrijden | Uitgesteld op verzoek | Geen implementatie in deze ronde |
 
 ## Speloverzicht bij de nulmeting
@@ -33,7 +34,8 @@
 | Spelregels | Kaarten, ingooi, corner, vrije trap, strafschop en serie | Protestpositie, hergroepering bij rood, extra effect bij hervatting, veldherstel na strafschop |
 | Doelpunten | Score, vieringen, coach, camera, hervatting | Automatische herhaling inclusief opname, selectie, bediening en kader; enkele vieringsgeluiden |
 | Stadion | Veld, doelen, publiek en zijlijn | Zes vlaggen, contact en afbreken |
-| Toernooi | Uitslag, continue, kwalificatie, finale, eindfilms en aftiteling | Top tien met naaminvoer; instelbaar beginniveau |
+| Toernooi | Uitslag, continue, kwalificatie, finale, eindfilms en aftiteling | 1E794, 2D4C4, 2D8F2, D336–D4BA, 30280 | Actieknop en optioneel puntenbord per deelnemer | orders, orders_screen, two_ports, cup; niet alle looptijden en combinaties vergeleken |
+| Top tien met naaminvoer; instelbaar beginniveau |
 | Geluid | Muziek, stemmen, effecten en tribunes | Zie afzonderlijke lijst van cues en verschillen in stemkeuze en mix |
 
 ## Ontbrekend of afwijkend
@@ -135,22 +137,15 @@
 | Titel · bal en logo | 3A23A / 3A288 | 🟡 | Vóór de sterren, MAME 1871: 70900/71680 gelijk; rechterdeel vanaf x=150 volledig gelijk. |
 | Titel · sterren | 3A214 → taak 3E → 3A8A4–3A9CE | 🟢 | video/title_stars: 64 slots, vier strips, 16 sprites op één pagina. Vier paletten tegen MAME gecontroleerd. De RNG-fase verschilt zonder demo. |
 
-## Actiekeuze | in flank-shot uitgeschakeld | taak 7 → 2D8F2 → 9E2E
+## Actiekeuze | rules/cabinet.lua
 
-| ROM | Onderdeel | Status | Verschil of controle |
-|---|---|---|---|
-| 2E002 / 2E018 → 2E0D6–2E11A | Start per deelnemer | 🔴 | Initialisatie van keuzerecords, 6 punten en aanroep van 2D8F2 ontbreken. |
-| 2D8F2 / 2D97C–2D990 | Beschikbaarheid | ⚪ | World flank-shot: 4114A1 = 8D in RAM-opnamen 2800, 2955 en 3853. Bit 3 blokkeert 2D8F2 en 088F2. Andere instellingen nog open. |
-| 2D9BA–2DA02 / 2D648–2D686 | Tijd en weergave | 🔴 | Teller 2914, spelergebonden sprite vanaf 162A en koppeling aan wachttijden ontbreken. |
-| 2DB0A–2DB18 / 2E1D2 / D4BA | Keuzewaarden en kosten | 🔴 | Zeven acties met kosten 1, 1, 2, 2, 3, 4, 6. Geen overeenkomstige puntenafschrijving in de cart. |
-| 08818 → 088F2–08932 | Demonstratie | 🔴 | Na de teller kopieert 08924 de keuze naar +1A van tien spelers; waarde 3 opent de tak naar 30280. |
-| 09E26–09E2E / D31A | Spelersbesturing | 🔴 | Dispatcher op +21 ontbreekt. Losse basisacties zijn geen vervanging van de selectie. |
-| D336 / D3A2 | Keuze 0 / 1 | 🔴 | Tijdelijke versnelling respectievelijk directe sliding via actieknop. |
-| D48A–D4B6 | Keuze 2 | 🔴 | Installatie op alle tien veldspelers; 0708 als teller, +1A = 2. |
-| D46E → DA0A → 30280 | Keuze 3 | 🔴 | Teller 0708, richting +42 naar +A4. Twee begeleiders uit slots 9 t/m 0, tegengestelde tekens op +93. 30364 draait maximaal zes per stap; 30390 kiest benaderen of volgen. |
-| D43E → A66A | Keuze 4 | 🔴 | Bij balbezit en nieuwe actie-invoer: +23 instellen, schot aanvragen en punten afschrijven. |
-| D3D4 → A900 → D262 | Keuze 5–6 | 🔴 | Pass zonder stuurinvoer, niet nogmaals activeren als 1B1D al gezet is. Klokbit of variant 2, afschrijving bij succes. D262 test bit 0 van ontvanger; de automatische aanvoerdersroute op D266 test bit 9. |
-| A8D6 → A900 | Keuze 5 via +1A | 🔴 | Afzonderlijke pass met variant uit klokbit en toets D262. Niet gelijk aan de gewone pass. |
+| ROM | Betaalde wedstrijd | Controle |
+|---|---|---|
+| 2D97C–2D990 | 4114A1 = 8D: standaard versnelling met C (Z/R of gamepad X). Met special_menu=true opent C bij een hervatting het bord. | Kiezer per station, gedeelde 20 seconden, omhoog/omlaag en C. |
+| 1E794–1E79C, 2D4C4, D4BA | 2 startpunten. Credit + Start: eerst +3, dan +4. Kosten 1, 1, 2, 2, 3, 4, 6. | MAME: 2 → 5 → 1 bij Super Shoot. Geen afschrijving bij mislukte pass. |
+| D336, D3A2, D48A, D46E → 30280 | Versnelling, sliding, aanvallende formatie en twee begeleiders | 1800 speelticks, tweede kolommentabel op 2F35A. |
+| D43E, D3D4 → A900 → D262 | Bestuurbaar schot, Super en Hyper via pass | Ontvanger via bit 0; reguliere aanvoerdersroute via bit 9. |
+| 2E0D6–2E11A, 088F2–08932, A8D6 | Uitgestelde demo: zes punten en automatische verdeling via +1A | Niet als betaald starttegoed gebruiken. |
 
 ## Rendering | aanvullende controle taak 7 en herhaling
 

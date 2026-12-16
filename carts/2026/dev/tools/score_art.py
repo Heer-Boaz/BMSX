@@ -5,6 +5,7 @@ from field_hud import char_panel
 
 
 def export_hud(art):
+    export_special_menu(art)
     rom = art.rom
     art.save('hud', 'goal_zoom', 'hud_goal', *art.rectangle(0x384f8), art.palette(0x33356+32*0x58))
     scores = art.banks[0x103]
@@ -69,3 +70,32 @@ def pack_net(rom, out):
     for j in range(3,15):
         words[j]=j+words[j]//2
     (out/'ic_net.bin').write_bytes(struct.pack('<81H',*words))
+
+
+def export_special_menu(art):
+    # 2dbc6 / 2dd7a. The board and its title occupy different PF banks;
+    # the price column, buy-in and flashing selection are sprite composites.
+    def save(name, *args):
+        art.save('hud/special', 'special_menu', 'order_'+name, *args)
+
+    save('board', *art.rectangle(0x39ace), art.palette(0x33356+32*0x5a))
+    for port, ptr in enumerate((0x39b78, 0x39b8a, 0x39b80)):
+        save(f'header_{port}', *art.rectangle(ptr), art.palette(0x33356+32*(0x5c,0x5e,0x64)[port]))
+    save('buy',*art.rectangle(0x39bcc),art.palette(0x33356+32*0x5c))
+    save('units',*art.rectangle(0x39bd4),art.palette(0x33356+32*0x5c))
+    for port in range(2):
+        save(f'seat_{port}',*art.rectangle(0x39bb4+port*6),art.palette(0x33356+32*0x6c))
+    for i in (0,1,4):
+        save(f'cursor_{i}', *art.sprite(0x162a+i))
+    for i in (1,2,3,4,6):
+        save(f'price_{i}', *art.sprite(0x162f+i))
+
+    def text(name, rows):
+        w,h,pixels = char_panel(art.rom,rows,0x8200)
+        save(name,(w,h),pixels,art.palette(0x33356+32))
+
+    text('time',[art.rom[0x2d68a:0x2d68e]])
+    text('prompt',[art.rom[0x2dba6:0x2dbb5]])
+    for i in range(7):
+        p = 0x2e1e2+16*i
+        text(f'active_{i}', [art.rom[p:p+6].ljust(10),art.rom[p+6:p+16]])
