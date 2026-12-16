@@ -144,12 +144,25 @@ local activate<const> = function(match,player,tick,stick)
 		else
 			kick.pass(match,player,player.x,player.y,35,0x1500)
 			player.state_machines:dispatch('pass_follow')
-			if match.special or not special.receive(match,player,choice==menu.hyper and 2 or tick&1,true) then return true end
-			pad.order=nil
+			if match:has_tag('shot_cutaway') then return true end -- D404: automatic captain shot
 		end
-		pad.points=pad.points-menu.cost[choice]
+		-- D3EC / D45A: the original seat and selection survive a handoff.
+		player.order_pad,player.kick_order=pad,choice
 		return true
 	end
 end
 
-return {poll=poll,activate=activate}
+-- D400 / D462: resume only after the follow-through. The landing rank
+-- comes from the pass, but eligibility and the clock are sampled now.
+local finish_kick<const> = function(player)
+	local pad<const>,choice<const> = player.order_pad,player.kick_order
+	if choice~=menu.banana then
+		local match<const> = player.scene.members.match
+		local variant<const> = choice==menu.hyper and 2 or (match.field_clock+match.tick)&1
+		if not special.receive(match,player,variant,true) then return end
+		pad.order=nil
+	end
+	pad.points=pad.points-menu.cost[choice]
+end
+
+return {poll=poll,activate=activate,finish_kick=finish_kick}

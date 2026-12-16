@@ -1,4 +1,5 @@
 local kick<const> = require('game/kick')
+local orders<const> = require('game/orders')
 local geo<const> = require('game/geometry')
 local relations<const> = require('game/relations')
 local flags<const> = require('rules/ball_flags')
@@ -91,6 +92,11 @@ local lock_boot<const> = function(self)
 	ball.flags = ball.flags | flags.stopped
 end
 
+local finish_kick<const> = function(self)
+	if self.order_pad then orders.finish_kick(self) end
+	return '/ready'
+end
+
 local register<const> = function()
 	library.register('footwork', {
 		initial = 'ready',
@@ -132,18 +138,19 @@ local register<const> = function()
 				initial = 'shot',
 				update = function(self) self.timelines:advance('kick_pose') end,
 				exiting_state = function(self)
+					self.order_pad,self.kick_order=nil,nil
 					pose.clear(self)
 					if self.face == 'skill' then self:reset_face() end
 				end,
 				states = {
 					pass = {
-						timelines = { kick_pose = { def = clips.pass, on_finished = '/ready' } },
+						timelines = { kick_pose = { def = clips.pass, on_finished = finish_kick } },
 					},
 					running = {
 						timelines = { kick_pose = { def = clips.running, on_finished = '/ready' } },
 					},
 					shot = {
-						timelines = { kick_pose = { def = clips.shot, on_finished = '/ready' } },
+						timelines = { kick_pose = { def = clips.shot, on_finished = finish_kick } },
 					},
 					chip = {
 						entering_state = function(self)

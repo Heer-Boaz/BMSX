@@ -3,6 +3,8 @@ local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local controls<const> = require('game/controls')
 local kick<const> = require('game/kick')
+local possession<const> = require('services/possession')
+local flags<const> = require('rules/ball_flags')
 local orders<const> = require('game/orders')
 local actions<const> = require('rules/special_menu')
 local cabinet<const> = require('tests/cabinet_start')
@@ -38,13 +40,26 @@ local choose<const> = function(row,credits)
 	return match,pad
 end
 
-local shoot<const> = function(row,credits)
+local shoot<const> = function(row,credits,intercept,delay)
 	local match<const>,pad<const> = choose(row,credits)
+	if delay then match:advance(0) end
 	local passer<const>,runner<const> = pad.actor,match.players[3]
 	passer.x,passer.y,passer.facing,passer.target=0x800,0xe00,128,128
 	runner.x,runner.y=-0x280,0xe00
 	match.ball.x,match.ball.y=passer.x<<16,passer.y<<16
+	local balance<const> = pad.points
 	match:advance(special)
+	for i=1,36 do match:advance(0) end
+	assert(pad.points==balance and not match:has_tag('shot_cutaway'),'the setup pass is still in play')
+	if intercept then
+		possession.claim(match,match.players[12])
+		match:advance(0)
+		assert(pad.points==balance and not match:has_tag('shot_cutaway'),'an intercepted pass costs nothing')
+		match.scene:dispose()
+		return
+	end
+	local overhead<const> = row==actions.super and (match.field_clock+match.tick)&1~=0
+	match:advance(0)
 	assert(pad.points==(credits==1 and 1 or 3) and match:has_tag('shot_cutaway'))
 	local deadline<const> = match.tick+380
 	while match:has_tag('shot_cutaway') do
@@ -52,6 +67,8 @@ local shoot<const> = function(row,credits)
 		match:advance(0)
 	end
 	assert(match.owner==runner and match.ball.speed==64)
+	assert(match.ball.flags&flags.power_mask==(row==actions.hyper and flags.power_mask or flags.powered))
+	assert(match.ball.z//65536==(overhead and 0x60 or 0x120),'launch height follows the clock at the end of the pass')
 	match.scene:dispose()
 end
 
@@ -255,12 +272,15 @@ return {kind='unit',tests={
 	neutral_burst=function() burst(false) end,
 	exhausted_burst=function() burst(true) end,
 	super_shoot=function() shoot(actions.super,1) end,
+	super_shoot_next_tick=function() shoot(actions.super,1,false,true) end,
 	hyper_shoot=function() shoot(actions.hyper,2) end,
+	intercept_super=function() shoot(actions.super,1,true) end,
 	no_receiver=function()
 		local match<const>,pad<const> = choose(actions.super,1)
 		for i=2,10 do match.players[i].x=0x1900 end
 		pad.actor.target=128
 		match:advance(special)
+		for i=1,37 do match:advance(0) end
 		assert(pad.points==5 and not match:has_tag('shot_cutaway') and not pad.actor.has_ball)
 		match.scene:dispose()
 	end,
@@ -381,7 +401,11 @@ return {kind='unit',tests={
 		match:advance(special)
 		local heading<const> = match.ball.heading
 		match:advance(1)
-		assert(pad.points==2 and heading~=match.ball.heading and not pad.actor.has_ball)
+		assert(heading~=match.ball.heading and not pad.actor.has_ball)
+		for i=2,24 do match:advance(0) end
+		assert(pad.points==5,'steering starts before payment')
+		match:advance(0)
+		assert(pad.points==2,'charge when the shot finishes')
 		match.scene:dispose()
 	end,
 }}
