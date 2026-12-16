@@ -7,11 +7,7 @@ import {
 	IO_CART_RAM_BYTE_COUNT,
 	IRQ_CARTRIDGE,
 } from '../../../spec/bmsx/io';
-import type {
-	MappedPageBinding,
-	MappedPageInvalidator,
-	Memory,
-} from '../../memory/memory';
+import type { Memory } from '../../memory/memory';
 import type { DmaController } from '../dma/controller';
 import type { IrqController } from '../irq/controller';
 import {
@@ -25,7 +21,6 @@ import {
 	type CartridgeControllerState,
 } from './contracts';
 import { CartridgeCard } from './card';
-import { mappedPageDomainKey } from '../../memory/mapped_page';
 import type { RomStorage } from '../../memory/rom_storage';
 import {
 	CARTRIDGE_CARD_DREQ_READ,
@@ -34,7 +29,6 @@ import {
 	CARTRIDGE_CARD_EFFECT_IRQ_EDGE,
 } from './signals';
 
-const CARTRIDGE_MAPPED_KEY_OFFSET = mappedPageDomainKey(1);
 
 export class CartridgeController {
 	private readonly card: CartridgeCard | null;
@@ -44,8 +38,8 @@ export class CartridgeController {
 	private imageFault = CARTRIDGE_FAULT_NONE;
 	private imageFaultAddress = 0;
 
-	public constructor(media: CartridgeCardMedia | null) {
-		this.card = media === null ? null : new CartridgeCard(media, CARTRIDGE_MAPPED_KEY_OFFSET);
+	public constructor(media: CartridgeCardMedia | null, romWindow: Uint8Array) {
+		this.card = media === null ? null : new CartridgeCard(media, romWindow);
 	}
 
 	public connect(memory: Memory, irq: IrqController, dma: DmaController): void {
@@ -70,27 +64,6 @@ export class CartridgeController {
 
 	public romStorage(): RomStorage | null {
 		return this.card === null ? null : this.card.romStorage();
-	}
-
-	public attachMappedPageInvalidator(invalidator: MappedPageInvalidator): void {
-		if (this.card !== null) this.card.attachMappedPageInvalidator(invalidator);
-	}
-
-	public clearMappedPageWriteWatches(): void {
-		if (this.card !== null) this.card.clearMappedPageWriteWatches();
-	}
-
-	public bindMappedPage(address: number, out: MappedPageBinding): void {
-		if (this.card !== null) {
-			this.card.bindMappedPage(address, out);
-			return;
-		}
-		out.key = address + CARTRIDGE_MAPPED_KEY_OFFSET;
-		out.cacheable = false;
-		out.readBytes = null;
-		out.readByteOffset = 0;
-		out.writeWatches = null;
-		out.writeWatchIndex = 0;
 	}
 
 	public ramByteCount(): number {

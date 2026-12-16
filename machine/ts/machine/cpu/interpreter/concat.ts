@@ -1,6 +1,6 @@
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
 import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
-import { CONCAT_KEY, EMPTY_STRING } from '../../../spec/blua32/machine_strings';
+import { CONCAT_KEY } from '../../../spec/blua32/machine_strings';
 import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
 import { MAIN_RAM_SIZE } from '../../../spec/bmsx/memory_map';
 import type { CPU } from '../cpu';
@@ -65,18 +65,10 @@ export function finishConcatReturns(cpu: CPU): void {
 	}
 }
 
+// lj_meta_cat: consume the primitive suffix on the live stack. Only a metamethod transfers
+// control; its continuation owns the unread prefix. BC_CAT A,B,C: A = B .. ~ .. C, with B < C.
 export function executeConcat(cpu: CPU, frame: CallFrame, dest: number, b: number, c: number): boolean {
-	if (!concatOperands(cpu, frame, dest, 0, 0, frame.registers.get(b), frame.registers.get(c))) return false;
-	finishConcatReturns(cpu); return true;
-}
-
-export function executeConcatRange(cpu: CPU, frame: CallFrame, dest: number, base: number, count: number): boolean {
 	const slots = frame.registers;
-	if (count < 2) {
-		slots.set(dest, count ? slots.get(base) : valueString(EMPTY_STRING));
-		return false;
-	}
-	const end = base + count - 2;
-	if (!concatOperands(cpu, frame, dest, base, end, slots.get(end), slots.get(end + 1))) return false;
+	if (!concatOperands(cpu, frame, dest, b, c - 1, slots.get(c - 1), slots.get(c))) return false;
 	finishConcatReturns(cpu); return true;
 }

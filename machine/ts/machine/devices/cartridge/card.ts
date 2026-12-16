@@ -5,16 +5,7 @@ import {
 	CART_MMIO_BASE,
 	CART_RAM_BASE,
 	CART_ROM_BASE,
-	CART_ROM_END,
 } from '../../../spec/bmsx/memory_map';
-import type {
-	MappedPageBinding,
-	MappedPageInvalidator,
-} from '../../memory/memory';
-import {
-	MAPPED_PAGE_BYTE_SIZE,
-	MappedPageWriteWatches,
-} from '../../memory/mapped_page';
 import type {
 	CartridgeByteView,
 	CartridgeCardState,
@@ -24,27 +15,15 @@ import {
 	CartridgeMailbox,
 } from './mailbox';
 
-type CartridgeRamRegion = {
-	bytes: Uint8Array;
-	pageWriteWatches: MappedPageWriteWatches;
-};
-
 export class CartridgeCard {
 	private readonly rom: RomStorage | null;
-	private readonly ram: CartridgeRamRegion | null;
-	private readonly mappedKeyOffset: number;
+	private readonly ram: { bytes: Uint8Array } | null;
 	private readonly mailbox: CartridgeMailbox | null;
-	private mappedPageInvalidator: MappedPageInvalidator | null = null;
 
-	public constructor(media: CartridgeCardMedia, mappedKeyOffset: number) {
-		this.rom = media.rom === null ? null : new RomStorage(media.rom);
-		this.ram = media.ramByteCount === null
-			? null
-			: {
-				bytes: new Uint8Array(media.ramByteCount),
-				pageWriteWatches: new MappedPageWriteWatches(media.ramByteCount),
-			};
-		this.mappedKeyOffset = mappedKeyOffset;
+	// `romWindow` is the cart ROM's window of the guest buffer.
+	public constructor(media: CartridgeCardMedia, romWindow: Uint8Array) {
+		this.rom = media.rom === null ? null : new RomStorage(romWindow, media.rom);
+		this.ram = media.ramByteCount === null ? null : { bytes: new Uint8Array(media.ramByteCount) };
 		this.mailbox = media.mailboxPresent ? new CartridgeMailbox() : null;
 	}
 
@@ -54,55 +33,9 @@ export class CartridgeCard {
 
 	public installRom(rom: Uint8Array): void {
 		this.rom!.install(rom);
-		if (this.mappedPageInvalidator !== null) {
-			this.mappedPageInvalidator.invalidateMappedRange(
-				CART_ROM_BASE + this.mappedKeyOffset,
-				CART_ROM_END + this.mappedKeyOffset,
-			);
-		}
 	}
 
 	public romStorage(): RomStorage | null { return this.rom; }
-
-	public attachMappedPageInvalidator(invalidator: MappedPageInvalidator): void {
-		this.mappedPageInvalidator = invalidator;
-	}
-
-	public clearMappedPageWriteWatches(): void {
-		if (this.ram !== null) this.ram.pageWriteWatches.clear();
-	}
-
-	public bindMappedPage(address: number, out: MappedPageBinding): void {
-		out.key = address + this.mappedKeyOffset;
-		out.readBytes = null;
-		out.readByteOffset = 0;
-		out.writeWatches = null;
-		out.writeWatchIndex = 0;
-		if (address < CART_RAM_BASE) {
-			const rom = this.rom;
-			const offset = address - CART_ROM_BASE;
-			out.cacheable = rom !== null && offset + 4 <= rom.bytes.byteLength;
-			if (rom !== null && offset + MAPPED_PAGE_BYTE_SIZE <= rom.bytes.byteLength) {
-				out.readBytes = rom.bytes;
-				out.readByteOffset = offset;
-			}
-			return;
-		}
-		if (address < CART_MMIO_BASE) {
-			const ram = this.ram;
-			const offset = address - CART_RAM_BASE;
-			if (ram !== null && offset < ram.bytes.byteLength) {
-				out.cacheable = true;
-				if (offset + MAPPED_PAGE_BYTE_SIZE <= ram.bytes.byteLength) {
-					out.readBytes = ram.bytes;
-					out.readByteOffset = offset;
-				}
-				ram.pageWriteWatches.bind(offset, out);
-				return;
-			}
-		}
-		out.cacheable = false;
-	}
 
 	public reset(): void {
 		if (this.mailbox !== null) this.mailbox.reset();
@@ -132,12 +65,6 @@ export class CartridgeCard {
 		}
 		if (this.ram !== null) {
 			this.ram.bytes.set(state.ram!);
-		}
-		if (this.ram !== null && this.mappedPageInvalidator !== null) {
-			this.mappedPageInvalidator.invalidateMappedRange(
-				CART_RAM_BASE + this.mappedKeyOffset,
-				CART_RAM_BASE + this.mappedKeyOffset + this.ram.bytes.byteLength,
-			);
 		}
 		if (this.mailbox !== null) {
 			this.mailbox.restoreState(state.mailbox!);
@@ -172,7 +99,6 @@ export class CartridgeCard {
 		if (width === 1) ram.bytes[offset] = value;
 		else if (width === 2) writeLE16(ram.bytes, offset, value);
 		else writeLE32(ram.bytes, offset, value);
-		ram.pageWriteWatches.invalidateWrite(offset, width, CART_RAM_BASE + this.mappedKeyOffset, this.mappedPageInvalidator!);
 		return true;
 	}
 

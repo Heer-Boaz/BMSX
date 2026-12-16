@@ -4,6 +4,7 @@ import {
 import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valuePayload, valueFromTag, type Value } from '../../../spec/blua32/value';
 import { JOIN_BUFFER_BYTES, releaseJoinBuffer } from '../builtins/join_buffer';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
+import { BLUA32_PROTO_SIZE } from '../../../spec/blua32/image_format';
 import type { CPU } from '../cpu';
 import type { Memory } from '../../memory/memory';
 import { HEAP_GC_CONTROL_OFFSET, type HeapAllocator } from './heap_allocator';
@@ -227,6 +228,7 @@ export class GcHeap {
 			case ValueTag.Buffer: return this.markBuffer(valuePayload(value));
 			case ValueTag.Table: return this.markTable(valuePayload(value));
 			case ValueTag.Closure: return this.markClosure(valuePayload(value));
+			case ValueTag.Proto: return this.markRecord(valuePayload(value), ValueTag.Proto);
 			case ValueTag.Thread: return this.markThread(valuePayload(value));
 			case ValueTag.String: this.markString(valuePayload(value)); break;
 		}
@@ -247,7 +249,23 @@ export class GcHeap {
 			this.markValue(Upvalue.load(this.memory, address));
 			return UPVALUE_RECORD_BYTES >>> 2;
 		}
+		// lj_gc.c gc_traverse_proto: a heap prototype's kgc entries are Strings
+		// and child prototypes; ROM entries need no mark.
+		if (kind === ValueTag.Proto) {
+			const words = this.memory.guestWords, pc = address + BLUA32_PROTO_SIZE;
+			const count = Closure.protoSizeKgc(words, pc), k = Closure.protoK(words, pc);
+			for (let index = 0; index < count; ++index) {
+				const object = words[k - 1 - index];
+				if ((object - RAM_BASE >>> 0) >= MAIN_RAM_SIZE) continue;
+				if (this.memory.readRamRecordByte(object) === ValueTag.Proto) this.markRecord(object, ValueTag.Proto);
+				else this.markString(object);
+			}
+			return 3 + count;
+		}
 		if (kind === ValueTag.Closure) {
+			// lj_gc.c gc_traverse_func: the prototype, then the upvalues.
+			const pc = Closure.closurePc(this.memory, address);
+			if ((pc - RAM_BASE >>> 0) < MAIN_RAM_SIZE) this.markRecord(pc - BLUA32_PROTO_SIZE, ValueTag.Proto);
 			const count = Closure.captureCount(this.memory, address);
 			// A capture word can discover a cell and one String.
 			if (3 + (2 + (UPVALUE_RECORD_BYTES >>> 2)) * count > limit) return this.traceCaptures(address, 0, count, 3, limit);
@@ -683,10 +701,9 @@ export class GcHeap {
 			return GC_SWEEP_COST;
 		}
 		if (kind !== THREAD_RECORD_KIND) {
-			if (kind === ValueTag.Closure) this.cpu.retireClosure(address);
 			const bytes = kind === UPVALUE_RECORD_KIND ? UPVALUE_HEAP_BYTES
-				: Closure.closureRecordBytes(Closure.captureCount(this.memory, address),
-					(header & (Closure.CLOSURE_LATCHED_PROTOTYPE << (8 * Closure.CLOSURE_BINDING_FLAGS))) !== 0);
+				: kind === ValueTag.Proto ? Closure.protoSizePt(this.memory.guestWords, address + BLUA32_PROTO_SIZE)
+				: Closure.closureRecordBytes(Closure.captureCount(this.memory, address));
 			this.budget.releaseObject(address, bytes);
 			if (kind === ValueTag.Closure) this.onRecordRetirement?.(address);
 			return GC_SWEEP_COST;

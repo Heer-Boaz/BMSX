@@ -101,25 +101,25 @@ export function finishTableRead(cpu: CPU, frame: CallFrame, destination: number,
 	if (invokeImplicit(cpu, frame, result.value, destination, SINGLE_CALL_RESULT, valueTable(result.receiver), key)) finishConcatReturns(cpu);
 }
 
-export function storeTableIndex(cpu: CPU, frame: CallFrame, base: Value, key: Value, value: Value, ownSlot: number): void {
+// True when control moved to a __newindex call.
+export function storeTableIndex(cpu: CPU, frame: CallFrame, base: Value, key: Value, value: Value, ownSlot: number): boolean {
 	if (valueTag(base) !== ValueTag.Table) throw nonTableStoreError(base);
 	const tables = cpu.gc.tables, assignment = tables.lookup;
 	tables.resolveAssignment(base, key, assignment, ownSlot);
 	if (assignment.status === TableLookupStatus.Store) {
-		tables.set(assignment.receiver, key, value, assignment.slot); return;
+		tables.set(assignment.receiver, key, value, assignment.slot); return false;
 	}
 	if (assignment.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	if (assignment.status === TableLookupStatus.NonTable) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	if (invokeImplicit(cpu, frame, assignment.value, 0, DISCARD_CALL_RESULT, valueTable(assignment.receiver), key, value)) finishConcatReturns(cpu);
+	return true;
 }
 
-export function executeSetList(cpu: CPU, frame: CallFrame, a: number, offset: number): void {
-	const registers = frame.registers;
-	if (registers.getTag(a) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const count = frame.top - a - 1;
-	// An open SETLIST consumes MULTRES; it does not produce one, so Top is
-	// left as is (C++ CPU::executeSetList).
-	if (count > 0) cpu.gc.tables.writeArrayRange(registers.getPayload(a), offset, registers, a + 1, count);
+// BC_TSETM: the MULTRES values from `first` go into the table below them from array index
+// `index`. An open consumer: it leaves MULTRES as it is.
+export function executeSetMulti(cpu: CPU, frame: CallFrame, first: number, index: number): void {
+	const registers = frame.registers, count = frame.top - first;
+	if (count > 0) cpu.gc.tables.writeArrayRange(registers.getPayload(first - 1), index - 1, registers, first, count);
 }
 
 export function executeLength(cpu: CPU, frame: CallFrame, destination: number, source: number): boolean {

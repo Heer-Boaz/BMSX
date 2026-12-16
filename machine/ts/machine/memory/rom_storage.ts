@@ -1,15 +1,19 @@
-/** The region identity survives replacement; both views address its current bytes. */
+/** A ROM in its window of the guest buffer: `bytes` are the installed ROM at the window's start. */
 export class RomStorage {
 	public bytes: Uint8Array;
 	public view: DataView;
 
-	public constructor(bytes: Uint8Array) {
-		this.bytes = bytes;
-		this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	public constructor(private readonly window: Uint8Array, rom: Uint8Array) {
+		this.bytes = window.subarray(0, 0);
+		this.view = new DataView(window.buffer, window.byteOffset, 0);
+		this.install(rom);
 	}
 
-	public install(bytes: Uint8Array): void {
-		this.bytes = bytes;
-		this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	public install(rom: Uint8Array): void {
+		const window = this.window;
+		window.set(rom);
+		window.fill(0, rom.byteLength, Math.max(rom.byteLength, this.bytes.byteLength));
+		this.bytes = window.subarray(0, rom.byteLength);
+		this.view = new DataView(window.buffer, window.byteOffset, rom.byteLength);
 	}
 }

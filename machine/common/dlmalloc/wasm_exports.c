@@ -5,7 +5,8 @@
 static bmsx_dlmalloc_arena arena;
 
 __attribute__((export_name("bind")))
-void bind_arena(uint32_t state, uint32_t watch_groups) {
+void bind_arena(uint32_t ram, uint32_t state, uint32_t watch_groups) {
+	arena.ram = (unsigned char*)(uintptr_t)ram;
 	arena.state = state;
 	arena.watched_groups = (uint32_t*)(uintptr_t)watch_groups;
 }

@@ -1,15 +1,12 @@
-import { INSTRUCTION_BYTES, instructionA } from '../../../spec/blua32/instruction_format';
-import { readLE32 } from '../../../common/endian';
-import { RAM_BASE, MAIN_RAM_SIZE, CART_ROM_BASE } from '../../../spec/bmsx/memory_map';
+import { INSTRUCTION_BYTES, instructionA, instructionB } from '../../../spec/blua32/instruction_format';
+import { RAM_BASE, MAIN_RAM_SIZE } from '../../../spec/bmsx/memory_map';
 import { ValueTag } from '../../../spec/blua32/value';
 import type { Thread } from './thread';
-import { CLOSURE_CAPTURE_WORDS, functionCaptureCount, functionDomain, functionPrototype } from './closure';
-import type { Blua32ExecutionImage, PreparedCode } from '../image/execution_image';
+import { CLOSURE_CAPTURE_WORDS, functionCaptureCount, functionPc, protoNumParams } from './closure';
 import { ValueSlots } from '../values/value_slots';
 
 import type { Memory } from '../../memory/memory';
 import type { GcHeap } from '../heap/gc_heap';
-import { type ExecutionDomainId } from '../../../spec/blua32/execution_domain';
 import { decodeValueCount, encodeFixedValueCount } from '../../../spec/blua32/opcode';
 
 export const enum ProtectedCallKind {
@@ -65,10 +62,7 @@ export function frameLinkIndex(link: number, firstPc: number): number {
 }
 export function frameDeltaSlot(link: number): number { return (link >>> FRAME_LINK_SLOT_SHIFT) & 0xff; }
 export function frameInstruction(memory: Memory, link: number): number {
-	const address = (link & ~FRAME_MARK) - INSTRUCTION_BYTES;
-	if ((address - RAM_BASE >>> 0) < MAIN_RAM_SIZE) return memory.readRamRecordWord(address);
-	return address < CART_ROM_BASE ? readLE32(memory.systemRomStorage().bytes, address)
-		: readLE32(memory.cartridgeController.romStorage()!.bytes, address - CART_ROM_BASE);
+	return memory.guestWords[((link & ~FRAME_MARK) - INSTRUCTION_BYTES) >>> 2];
 }
 export function frameLinkRegister(memory: Memory, link: number): number {
 	return link & FRAME_DELTA ? frameDeltaSlot(link) : instructionA(frameInstruction(memory, link));
@@ -121,6 +115,12 @@ export function frameLinkFlags(tagWord: number): number {
 	return type === FRAME_TYPE_DETACHED ? frameDeltaSlot(tagWord) : type === FRAME_TYPE_PROTECTED ? FRAME_PROTECTED : 0;
 }
 
+// The receiver a CALL-entered frame returns to is A and B (results + 1, 0
+// open) of the CALL, CALLM or ITERN word below the return address
+// (vm_arm.dasc ->BC_RET_Z reads the same two fields at PC-4).
+export function callReceiverBase(site: number): number { return instructionA(site); }
+export function callReceiverWord(site: number): number { return instructionB(site); }
+
 /** A host view of one activation's window. A thread has one for its running frame (C++
  * CallFrame); a frame below it has none and is read from the stack (thread_record.ts FrameCursor),
  * as LuaJIT keeps only BASE/KBASE/PC for the running function and re-derives a caller from its
@@ -128,9 +128,6 @@ export function frameLinkFlags(tagWord: number): number {
  * never by a view. */
 export class CallFrame {
 	public readonly registers = new ValueSlots(0);
-	public executionImage: Blua32ExecutionImage = null!;
-	// Prepared code of the frame's function; null until the interpreter binds it.
-	public code: PreparedCode | null = null;
 	// Where the bound window starts in the thread's stack. A host view only: the guest record is
 	// ThreadField.Base for the running frame and the frame links for the ones below it
 	// (thread_record.ts FrameCursor; C++ CallFrame::stackBaseSlot).
@@ -139,9 +136,6 @@ export class CallFrame {
 	public constructor(public readonly thread: Thread, heap: GcHeap) {
 		this.controlMemory = heap.memory;
 	}
-
-	/** A frame executes in its function's domain: the record keeps no copy (C++ CallFrame::executionDomain). */
-	public get executionDomain(): ExecutionDomainId { return functionDomain(this.controlMemory, this.functionTag, this.functionWord); }
 
 	public bindWindow(base: number, capacity: number): void {
 		this.stackBase = base;
@@ -174,9 +168,10 @@ export class CallFrame {
 		return this.controlMemory.readRamRecordWord(this.functionWord + CLOSURE_CAPTURE_WORDS + index * 4);
 	}
 	// The extras start numParams above the real frame slot (LuaJIT BC_VARG reads numparams from
-	// the prototype). The frame's code is bound: an executing VARARG belongs to it.
-	public get varargBase(): number { return this.stackBase - this.varargDistance + this.code!.numParams; }
-	public get varargCount(): number { return Math.max(this.varargDistance - 1 - this.code!.numParams, 0); }
+	// the prototype).
+	public get numParams(): number { return protoNumParams(this.controlMemory.guestBytes, this.functionPc); }
+	public get varargBase(): number { return this.stackBase - this.varargDistance + this.numParams; }
+	public get varargCount(): number { return Math.max(this.varargDistance - 1 - this.numParams, 0); }
 	/** The receiver of a detached activation (C++ CallFrame::receiver). */
 	public get returnBase(): number { return this.registers.getInteger(-1 - this.varargDistance - FRAME_SLOT_RECEIVER_BASE); }
 	public get returnCount(): number {
@@ -204,7 +199,8 @@ export class CallFrame {
 	// position is CPU.readThreadFramePc.
 	public get pc(): number { return this.thread.pc; }
 	public set pc(word: number) { this.thread.pc = word; }
-	public get functionAddress(): number { return functionPrototype(this.controlMemory, this.functionTag, this.functionWord); }
+	/** The frame's function: the guest address of its bc[0] (LFUNC->pc). */
+	public get functionPc(): number { return functionPc(this.controlMemory, this.functionTag, this.functionWord); }
 	/** The record of a protected target, or -1 (C++ CallFrame::protectedIndex). */
 	public get protectedContinuationIndex(): number {
 		const link = this.linkWord, type = link & FRAME_TYPE_MASK, slot = -1 - this.varargDistance;

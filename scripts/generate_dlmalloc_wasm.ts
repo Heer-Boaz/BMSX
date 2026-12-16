@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { MAPPED_PAGE_BYTE_SHIFT } from '../machine/ts/machine/memory/mapped_page';
-import { MAIN_RAM_SIZE } from '../machine/ts/spec/bmsx/memory_map';
+import { CART_BUS_END, MAIN_RAM_SIZE } from '../machine/ts/spec/bmsx/memory_map';
 
-// The fixed Wasm backing has one host page after guest RAM. Reserve the
-// beginning of that page for Memory's existing rewind-watch group plane.
-const pageCount = (MAIN_RAM_SIZE >>> 16) + 1;
-const memoryBytes = pageCount << 16;
-const globalBase = MAIN_RAM_SIZE + (MAIN_RAM_SIZE >>> MAPPED_PAGE_BYTE_SHIFT) * Uint32Array.BYTES_PER_ELEMENT;
+// The fixed Wasm backing is the guest's address space and one host page
+// after it. The beginning of that page is Memory's rewind-watch group plane.
+const pageCount = (CART_BUS_END >>> 16) + 1;
+const memoryBytes = pageCount * 0x10000;
+const globalBase = CART_BUS_END + (MAIN_RAM_SIZE >>> MAPPED_PAGE_BYTE_SHIFT) * Uint32Array.BYTES_PER_ELEMENT;
 const stackBytes = 16 * 1024;
 
 const root = resolve(import.meta.dirname, '..');

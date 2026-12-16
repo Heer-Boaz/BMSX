@@ -57,6 +57,24 @@ export function capture(heap: GcHeap, thread: number, slot: number, immutable: b
 	}
 }
 
+// A closed cell holding a value from birth: an upvalue that was never a stack slot.
+export function closed(heap: GcHeap, tag: ValueTag, word: number, root: Value): number {
+	const memory = heap.memory;
+	let recovery = LuaAllocationRecovery.CurrentOrFresh;
+	for (;;) {
+		const cell = heap.budget.tryAllocateChildObject(UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES);
+		if (cell !== 0) {
+			const offset = cell & UPVALUE_ADDRESS_MASK;
+			memory.writeRamRecordPair(cell, UPVALUE_RECORD_KIND | (heap.white() << 8), 0);
+			memory.writeRamRecordPair(cell + UPVALUE_REF, offset + UPVALUE_VALUE, 0);
+			memory.writeRamRecordPair(cell + UPVALUE_VALUE, word, tag);
+			heap.publishObject(cell);
+			return cell;
+		}
+		recovery = heap.recoverAllocation(recovery, root);
+	}
+}
+
 export function unlinkOpen(memory: Memory, cell: number): void {
 	const previous = memory.readRamRecordWord(cell - UPVALUE_PREV_LINK_BEFORE), next = memory.readRamRecordWord(cell + UPVALUE_NEXT);
 	memory.writeRamRecordWord(previous, next);

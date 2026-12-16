@@ -4,7 +4,6 @@ export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIA
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
 import { CallFrame, FRAME_MARK, frameFunctionTag, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_NO_CALLER, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from '../heap/gc_heap';
-import type { Blua32ExecutionImage } from '../image/execution_image';
 import { valueNil } from '../values/value';
 import { writeLE32 } from '../../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
@@ -161,19 +160,17 @@ export class Thread {
 	public acquireFrame(): CallFrame { return this.running; }
 
 	/** The frame a return hands over to: the caller's window, read from the leaving frame's link
-	 * (CPU.publishCaller). Its code is bound when needed. */
+	 * (CPU.publishCaller). */
 	/** No caller takes over: the frame about to leave is the thread's first, or every frame is
 	 * discarded. Also drops a view a faulting return left bound (C++ Thread::releaseHandover). */
 	public releaseHandover(): void {
 		Thread.releaseFrameView(this.handover);
 		this.handoverBound = false;
 	}
-	public bindHandover(base: number, extent: number, image: Blua32ExecutionImage): CallFrame {
+	public bindHandover(base: number, extent: number): CallFrame {
 		const view = this.handover;
 		view.stackBase = base;
 		view.registers.rebind(this.stackRegisters, base, extent);
-		view.executionImage = image;
-		view.code = null;
 		this.handoverBound = true;
 		return view;
 	}
@@ -182,17 +179,12 @@ export class Thread {
 		const running = this.running, view = this.handover;
 		running.stackBase = view.stackBase;
 		running.registers.rebind(this.stackRegisters, view.stackBase, view.registers.capacity());
-		running.executionImage = view.executionImage;
-		running.code = view.code;
 		Thread.releaseFrameView(view);
 		this.handoverBound = false;
 	}
 
-	// Inactive views must not keep retired image catalogs alive.
 	private static releaseFrameView(frame: CallFrame): void {
 		frame.registers.unbind();
-		frame.executionImage = null!;
-		frame.code = null;
 	}
 
 	/** The running frame: its base is the thread's, as LuaJIT's L->base (C++ Thread::publishFrame). */

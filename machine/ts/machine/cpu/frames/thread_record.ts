@@ -150,13 +150,13 @@ export class ThreadRecords {
 		const frame = this.cursor.toFrame(thread, index, depth);
 		if (id === BuiltinFunctionId.FrameHeader) {
 			const flags = frame.flags, tag = frame.functionTag, word = frame.functionWord;
-			out.push(valueInteger(Closure.functionPrototype(memory, tag, word)));
+			out.push(valueInteger(Closure.functionPc(memory, tag, word)));
 			out.push(valueInteger(positions(thread, index)));
 			// Derived as CPU.readFrameCallSitePc (C++ thread_record.cpp).
 			const callerPc = index ? positions(thread, index - 1) : 0;
 			out.push(valueInteger(!index || (flags & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push(valueBool((flags & FRAME_COMPLETION) !== 0));
-			out.push(valueInteger(Closure.functionDomain(memory, tag, word) >>> 0));
+			out.push(valueInteger(Closure.pcDomain(Closure.functionPc(memory, tag, word)) >>> 0));
 			out.push(valueBool((flags & FRAME_EXCEPTION) !== 0));
 			out.push(valueBool((flags & FRAME_PROTECTED) !== 0));
 			out.push(valueInteger(frame.end - frame.base));

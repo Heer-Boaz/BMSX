@@ -1,4 +1,5 @@
 import { NumericOrder } from '../../../spec/blua32/numeric';
+import { runBuiltinClosure } from './prototype';
 import { SCALAR_BUILTINS } from './scalar';
 import type { CPU } from '../cpu';
 import {
@@ -192,6 +193,9 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			break;
 		case BuiltinFunctionId.StringChar:
 			runBuiltinStringChar(cpu, args, out);
+			break;
+		case BuiltinFunctionId.Closure:
+			runBuiltinClosure(cpu, args, out);
 			break;
 		case BuiltinFunctionId.ScalarLiteral: {
 			const v = args.length ? args.registers.get(args.base) : valueNil(), tag = valueTag(v);
