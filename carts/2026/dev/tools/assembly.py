@@ -11,7 +11,7 @@ from intcup94 import load_regions
 
 # Longword directories in the 68020 image; sizes count slots, not unique handlers.
 MAIN_TABLES = {
-    0xc70: 81, 0x73b4: 8, 0xbd18: 16, 0xbf0c: 16, 0xd31a: 7,
+    0xc70: 81, 0x73b4: 8, 0x77b4: 6, 0xbd18: 16, 0xbf0c: 16, 0xd31a: 7,
     0x106f2: 3, 0x169f2: 8, 0x23fb4: 22,
     0x2e292: 40, 0x2f0fa: 9, 0x2f132: 4, 0x30420: 2,
     0x2f84a: 8, 0x2fa72: 4, 0x30630: 8, 0x3085e: 4,
@@ -54,11 +54,20 @@ def analyze(data, base, mode, vectors, tables, out):
             if target:
                 transfer(slot, target, 'table')
     if mode == cs.CS_MODE_M68K_020:
-        # 1ac8c indexes signed displacements relative to each word, not the table.
-        reserve(0x1ac70, 0x1ac88, 'offsets')
-        for slot in range(0x1ac70, 0x1ac88, 2):
-            displacement, = struct.unpack_from('>h', data, slot)
-            transfer(slot, slot+displacement, 'table')
+        # 18DC / 1A78 scale the descriptor byte by two. The JSR uses
+        # the table base; 1AC8C instead adds the offset to its own slot.
+        for table, count in ((0x1878, 5), (0x1a4e, 5), (0x1ac70, 12)):
+            end = table + count*2
+            reserve(table, end, 'offsets')
+            for slot in range(table, end, 2):
+                displacement, = struct.unpack_from('>h', data, slot)
+                origin = slot if table == 0x1ac70 else table
+                transfer(slot, origin+displacement, 'table')
+        # 7776 calls the first longword of each effect. The effects
+        # themselves replace it with a new entry for the next field turn.
+        for store in (0x8672, 0x10d56, 0x10e00, 0x10e34, 0x18350, 0x1836e, 0x18398, 0x2c6f2):
+            target, = struct.unpack_from('>I', data, store+2)
+            transfer(store, target, 'effect continuation')
         # 8988/8994 select A4 after matching one of the two sequences.
         reserve(0x8a9e, 0x8abe, 'inputs')
         transfer(0x8988, 0x89de, 'input handler')
@@ -155,7 +164,7 @@ def analyze(data, base, mode, vectors, tables, out):
 
     entries = [(target, source, kind) for source, target, kind in edges
                if kind in ('vector', 'table', 'boot continuation', 'referee task',
-                           'task 7', 'input handler', 'jsr', 'bsr')]
+                           'task 7', 'input handler', 'effect continuation', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),

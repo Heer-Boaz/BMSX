@@ -20,10 +20,16 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 30215 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 844 | 83 |
+| Instructies via statische paden | 30825 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 869 | 83 |
 | Indirecte of niet gedecodeerde locaties | 85 | 7 |
 | Niet ingedeelde intervallen | 323 | 38 |
+
+De zes effectingangen uit 77B4 en acht vervolgtoewijzingen aan het
+eerste longword van een effectrecord staan in de index, net als de
+geluidsdispatchers vanaf 1878 en 1A4E. Hun offsets tellen vanaf de
+tabelbasis, niet vanaf de afzonderlijke slotadressen zoals bij 1AC70.
+Een tabelpositie bewijst geen gebruik van het betreffende type.
 
 - **.asm**: adres, originele bytes, herkomst en disassembly. Alleen `flow`
   volgt uit de gevonden ingangen, inclusief aangenomen terugkeer na aanroepen.

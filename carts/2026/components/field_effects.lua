@@ -167,7 +167,7 @@ function effects:advance()
 			-- A ball turn may already reuse a retired slot before drawing.
 			-- Its published graphic and position survive until the next turn.
 			if show then
-				particle.draw_kit = effect == content.boot and particle.kit
+				particle.draw_shadow = effect == content.boot
 				particle.draw_x, particle.draw_y, particle.draw_z = particle.x, particle.y, particle.z
 				visible = visible + 1
 				draws[visible] = particle

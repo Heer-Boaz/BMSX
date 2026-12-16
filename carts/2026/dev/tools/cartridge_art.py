@@ -91,7 +91,7 @@ def pack_players(program, regions, out):
     # large stand-alone object (not a field sprite with a second LOD).
     ids.update(g+lod for g in range(0x6d3,0x72f) for lod in (0,0x6e6))
     ids.update(g+lod for g in range(0x743,0x749) for lod in (0,0x6e6))  # D174: teammate assists a fallen player
-    ids.update(g+lod for g in range(0x749,0x781) for lod in (0,0x6e6))  # 17C80 / 18520: kick and flying boot
+    ids.update(g+lod for g in range(0x749,0x769) for lod in (0,0x6e6))  # 17C80: kick
     ids.update(range(0x1620,0x162b))
     ids.update(range(0x13dd,0x140f))  # 22b14 attendants: 25 near and 25 distant poses
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
@@ -110,6 +110,7 @@ def pack_players(program, regions, out):
         fixed.update(range(base,base+22))
         fixed.update(range(base+28,base+38))
         fixed.add(base+40)
+    fixed.update(range(0x769,0x781))  # 18520: three eight-frame boots, no kit or field LOD
     fixed.update(range(0x70,0x9d))  # 802c/8056 powered ball, three sizes
     fixed.update(range(0x136f,0x138f))  # 8658: ground spray in eight directions
     fixed.update(range(0x16af,0x16bf))  # 10d08/10d10/10dd8: torn goalmouth equipment

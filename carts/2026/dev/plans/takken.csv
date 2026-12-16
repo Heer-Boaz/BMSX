@@ -398,28 +398,84 @@ main,00178E,bne,0017A0,open,,
 main,00178E,fallthrough,001790,open,,
 main,00179E,rts,,open,,
 main,0017A4,rts,,open,,
-main,0017B2,rts,,open,,
-main,001882,rts,,open,,
-main,001888,bmi,001898,open,,
-main,001888,fallthrough,00188A,open,,
-main,001890,beq,001882,open,,
-main,001890,fallthrough,001892,open,,
-main,001896,bne,001882,open,,
-main,001896,fallthrough,001898,open,,
+main,0017B2,rts,,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,geluidsdirectory 7F948 tijdens extractie
+main,0017C2,bra,0017C8,bord,,EN-ringbuffer lengtebyte
+main,0017CE,counter expired,0017D2,bord,,bericht gekopieerd
+main,0017CE,dbra,0017C4,bord,,volgende berichtbyte
+main,0017D2,rts,,bord,,terug na EN-bericht
+main,001878,table,0018F0,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,type 0: muziek stemmen en publiek uit scores
+main,00187A,table,001962,onbereikbaar,,geen descriptor type 1 onder 162 World-cues
+main,00187C,table,0019A6,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,type 2: instrumentnoten van effecten
+main,00187E,table,001A36,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,type 3: directe berichten voor volume en muziek
+main,001880,table,001A4C,onbereikbaar,,geen descriptor type 4 onder 162 World-cues
+main,001882,rts,,bord,,stilte volgens kastinstelling buiten betaald spel
+main,001888,bmi,001898,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,normale route tijdens betaald spel
+main,001888,fallthrough,00188A,uitgesteld,,attractgeluid
+main,001890,beq,001882,uitgesteld,,demogeluid uit
+main,001890,fallthrough,001892,uitgesteld,,demogeluid aan
+main,001896,bne,001882,uitgesteld,,demogeluid tijdens reset geblokkeerd
+main,001896,fallthrough,001898,uitgesteld,,speel demogeluid
 main,0018A0,bne,0018EA,open,,
 main,0018A0,fallthrough,0018A2,open,,
 main,0018A6,bmi,0018EA,open,,
 main,0018A6,fallthrough,0018A8,open,,
 main,0018B0,bgt,0018EA,open,,
 main,0018B0,fallthrough,0018B2,open,,
-main,0018C4,bne,0018D0,open,,
-main,0018C4,fallthrough,0018C6,open,,
-main,0018CE,bne,0018EA,open,,
-main,0018CE,fallthrough,0018D0,open,,
-main,0018E0,jsr,indirect,open,,
-main,0018EE,rts,,open,,
+main,0018C4,bne,0018D0,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,CHEERS WITH: nulmasker bij extractie
+main,0018C4,fallthrough,0018C6,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,CHEERS WITHOUT: ROM-masker in game/sound.enabled
+main,0018CE,bne,0018EA,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,blokkeer gemaskeerd geluid
+main,0018CE,fallthrough,0018D0,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,toegelaten geluid
+main,0018E0,jsr,indirect,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,typekeuze verwerkt bij extractie van audio-assets
+main,0018EE,rts,,bord,,schrijfpositie dual-port RAM bijwerken
+main,0018F4,bmi,001920,onbereikbaar,,geen enkele van 51 type 0 descriptors zet bit 7
+main,0018F4,fallthrough,0018F6,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,normale sequence
+main,001908,bsr,0017B4,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,start 81 via audio.play en AEM
+main,00191A,bsr,0017B4,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,86 volume via score en standaards voor publiek
+main,00191E,rts,,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,einde normale start
+main,001938,bsr,0017B4,onbereikbaar,,18F4 bit 7 altijd nul
+main,00194A,bsr,0017B4,onbereikbaar,,18F4 bit 7 altijd nul
+main,00195C,bsr,0017B4,onbereikbaar,,18F4 bit 7 altijd nul
+main,001960,rts,,onbereikbaar,,18F4 bit 7 altijd nul
+main,00197C,bsr,0017B4,onbereikbaar,,type 1 ontbreekt in World
+main,00198E,bsr,0017B4,onbereikbaar,,type 1 ontbreekt in World
+main,0019A0,bsr,0017B4,onbereikbaar,,type 1 ontbreekt in World
+main,0019A4,rts,,onbereikbaar,,type 1 ontbreekt in World
+main,0019C6,beq,0019E4,open,,
+main,0019C6,fallthrough,0019C8,open,,
+main,0019CE,beq,0019E4,open,,
+main,0019CE,fallthrough,0019D0,open,,
+main,0019E0,bsr,0017B4,open,,
+main,0019FA,bsr,0017B4,open,,
+main,001A14,bsr,0017B4,open,,
+main,001A28,bmi,001A32,open,,
+main,001A28,fallthrough,001A2A,open,,
+main,001A2A,bne,001A2E,open,,controleer notenduur als veld 7 positief is
+main,001A2A,fallthrough,001A2C,onbereikbaar,,duurbyte type 2 is 3 5 7 of FF en nooit 0
+main,001A34,rts,,open,,
+main,001A3A,bra,001A46,bord,,lengte van direct EN-bericht
+main,001A46,counter expired,001A4A,bord,,einde ringbufferkopie
+main,001A46,dbra,001A3C,bord,,volgende berichtbyte
+main,001A4A,rts,,bord,,einde van overdracht
+main,001A4C,rts,,onbereikbaar,,type 4 ontbreekt in World
+main,001A4E,table,001A8C,open,,
+main,001A50,table,001A8C,onbereikbaar,,type 1 ontbreekt in World
+main,001A52,table,001AC4,open,,
+main,001A54,table,001B00,geen_effect,,stop type 3 direct naar RTS
+main,001A56,table,001B00,onbereikbaar,,type 4 ontbreekt in World
 main,001A7C,jsr,indirect,open,,
-main,001A8A,rts,,open,,
+main,001A8A,rts,,bord,,schrijfpositie dual-port RAM bijwerken
+main,001A9C,beq,001AC2,open,,
+main,001A9C,fallthrough,001A9E,open,,
+main,001AB0,bsr,0017B4,open,,
+main,001ABE,bsr,0017B4,open,,
+main,001AC2,rts,,open,,
+main,001ADA,beq,001AFE,open,,
+main,001ADA,fallthrough,001ADC,open,,
+main,001AE4,beq,001AFE,open,,
+main,001AE4,fallthrough,001AE6,open,,
+main,001AFA,bsr,0017B4,open,,
+main,001AFE,rts,,open,,
+main,001B00,rts,,geen_effect,,stop van direct EN-bericht verandert niets
 main,001F8E,counter expired,001F92,open,,
 main,001F8E,dbra,001F8C,open,,
 main,001F92,rts,,open,,
@@ -1892,21 +1948,27 @@ main,00774E,fallthrough,007750,gekoppeld,challenges.tackle,Y buiten bereik
 main,007754,counter expired,007758,gekoppeld,challenges.tackle,geen geldige veldspeler
 main,007754,dbra,007724,gekoppeld,challenges.tackle,zoeken vervangen door unieke match.owner
 main,007758,rts,,gekoppeld,challenges.tackle,contactbeslissing
-main,007764,counter expired,007768,open,,
-main,007764,dbra,007762,open,,
-main,007770,beq,00777A,open,,
-main,007770,fallthrough,007772,open,,
-main,007776,jsr,indirect,open,,
-main,00777E,counter expired,007782,open,,
-main,00777E,dbra,00776E,open,,
-main,007786,jsr,0008D8,open,,
-main,00778C,bra,007768,open,,
-main,00779A,condition true,00779E,open,,
-main,00779A,counter expired,00779E,open,,
-main,00779A,dbeq,007794,open,,
-main,00779E,bne,0077B2,open,,
-main,00779E,fallthrough,0077A0,open,,
-main,0077B2,rts,,open,,
+main,007764,counter expired,007768,gekoppeld,field_effects.new,elf records gereed
+main,007764,dbra,007762,gekoppeld,field_effects.new,initialiseer volgend leeg record
+main,007770,beq,00777A,gekoppeld,field_effects.advance,leeg record overslaan
+main,007770,fallthrough,007772,gekoppeld,field_effects.advance,actief effect
+main,007776,jsr,indirect,gekoppeld,field_effects.advance,kies spray/net/uitrusting/schoen inclusief vervolgfase
+main,00777E,counter expired,007782,gekoppeld,field_effects.advance,einde actieve reeks
+main,00777E,dbra,00776E,gekoppeld,field_effects.advance,volgend record
+main,007786,jsr,0008D8,gekoppeld,field_effects.advance,volgende veldbeurt na bal en spelers
+main,00778C,bra,007768,gekoppeld,field_effects.advance,begin opnieuw bij eerste record
+main,00779A,condition true,00779E,gekoppeld,field_effects.reserve,eerste vrije plaats
+main,00779A,counter expired,00779E,gekoppeld,field_effects.reserve,alle elf bezet
+main,00779A,dbeq,007794,gekoppeld,field_effects.reserve,zoek verder
+main,00779E,bne,0077B2,gekoppeld,field_effects.reserve,geen plaats
+main,00779E,fallthrough,0077A0,gekoppeld,field_effects.reserve,bewaar positie en effect
+main,0077B2,rts,,gekoppeld,field_effects.reserve,terug naar aanvrager
+main,0077B4,table,008658,gekoppeld,field_effects.reserve,content.spray
+main,0077B8,table,02C6F2,gekoppeld,field_effects.reserve,goal_net
+main,0077BC,table,010D08,gekoppeld,field_effects.reserve,content.debris 1
+main,0077C0,table,010D10,gekoppeld,field_effects.reserve,content.debris 2
+main,0077C4,table,010DD8,gekoppeld,field_effects.reserve,content.floating
+main,0077C8,table,018248,gekoppeld,field_effects.reserve,content.boot
 main,0079D6,rts,,open,,
 main,0079E2,rts,,open,,
 main,0079F8,beq,007A00,open,,
@@ -2284,187 +2346,194 @@ main,0085F2,rts,,gekoppeld,ball.reflect_y,lage richtingsbyte tegengesteld
 main,0085FE,rts,,gekoppeld,ball.reflect_x,lage richtingsbyte 128 min richting
 main,008604,jsr,00099C,open,,
 main,00860E,jsr,00094A,open,,
-main,008618,jsr,001A58,open,,
-main,008622,jsr,001A58,open,,
+main,008618,jsr,001A58,geen_effect,,6D type 3 stopt via lege 1B00
+main,008622,jsr,001A58,geen_effect,,72 type 3 stopt via lege 1B00
 main,008628,rts,,open,,
-main,0086AA,jsr,01AB42,open,,
-main,0086B0,jsr,002BA0,open,,
-main,0086B8,jsr,0008D8,open,,
-main,0086BE,jsr,01A3A6,open,,
-main,0086C4,jsr,00ED80,open,,
-main,0086DC,jsr,00870E,open,,
-main,0086E4,jsr,039E28,open,,
-main,0086EE,jsr,00870E,open,,
-main,0086F2,jsr,008ABE,open,,
-main,0086F6,jsr,008CC0,open,,
-main,0086FA,jsr,029040,open,,
-main,008700,jsr,004502,open,,
-main,008704,jsr,004400,open,,
-main,00870C,bra,0086B4,open,,
-main,00870E,jsr,000442,open,,
-main,008712,jsr,002BEE,open,,
-main,008720,jsr,000A56,open,,
-main,00872A,jsr,0008D8,open,,
-main,008730,jsr,001FB6,open,,
-main,008756,beq,00875C,open,,
-main,008756,fallthrough,008758,open,,
-main,00875A,bra,008762,open,,
-main,008760,bmi,008730,open,,
-main,008760,fallthrough,008762,open,,
-main,008764,beq,008730,open,,
-main,008764,fallthrough,008766,open,,
-main,00876A,bmi,008730,open,,
-main,00876A,fallthrough,00876C,open,,
-main,008774,jsr,001FB6,open,,
-main,008782,jsr,02F372,open,,
-main,00879E,jsr,003F44,open,,
-main,0087A8,bne,0087C2,open,,
-main,0087A8,fallthrough,0087AA,open,,
-main,0087B4,jsr,0024B8,open,,
-main,0087C6,jsr,0008D8,open,,
-main,0087D4,bne,0087DE,open,,
-main,0087D4,fallthrough,0087D6,open,,
-main,0087D6,jsr,02DEA4,open,,
-main,0087DC,bra,0087E4,open,,
-main,0087EA,jsr,000AE8,open,,
-main,0087F0,task 7,00895E,open,,
-main,0087FA,jsr,0009F0,open,,
-main,008808,jsr,000AF4,open,,
-main,008812,jsr,0009E6,open,,
-main,008818,task 7,0088F2,open,,
-main,008822,jsr,0009F0,open,,
-main,008828,jsr,003EDE,open,,
-main,008834,jsr,00099C,open,,
-main,00883E,beq,008868,open,,
-main,00883E,fallthrough,008840,open,,
-main,008850,jsr,0008D8,open,,
-main,008856,jsr,02D636,open,,
-main,008862,beq,00884C,open,,
-main,008862,fallthrough,008864,open,,
-main,008864,bra,0088AC,open,,
-main,008870,jsr,0008D8,open,,
-main,008876,jsr,02D636,open,,
-main,00887C,counter expired,008880,open,,
-main,00887C,dbra,00886C,open,,
-main,008884,jsr,0008D8,open,,
-main,00888A,jsr,02D636,open,,
-main,008894,bne,008880,open,,
-main,008894,fallthrough,008896,open,,
-main,00889C,jsr,0008D8,open,,
-main,0088A2,jsr,02D636,open,,
-main,0088A8,counter expired,0088AC,open,,
-main,0088A8,dbra,008898,open,,
-main,0088B0,jsr,000AE8,open,,
-main,0088B8,jsr,003F9E,open,,
-main,0088C2,jsr,000972,open,,
-main,0088CA,jsr,00099C,open,,
-main,0088D4,jsr,00099C,open,,
-main,0088DE,jsr,0008D8,open,,
-main,0088E4,jsr,000A90,open,,
-main,0088E8,jsr,004414,open,,
-main,0088F0,rts,,open,,
-main,0088F8,bne,000A82,open,,
-main,0088F8,fallthrough,0088FE,open,,
-main,00890E,jsr,0008D8,open,,
-main,008918,bne,00890A,open,,
-main,008918,fallthrough,00891A,open,,
-main,00892A,counter expired,00892E,open,,
-main,00892A,dbra,008924,open,,
-main,008932,bne,000A82,open,,
-main,008932,fallthrough,008938,open,,
-main,00893E,jsr,0008D8,open,,
-main,00894C,bne,00893A,open,,
-main,00894C,fallthrough,00894E,open,,
-main,008954,beq,00893A,open,,
-main,008954,fallthrough,008956,open,,
-main,008956,jsr,030280,open,,
-main,00895C,bra,00893A,open,,
-main,008966,jsr,0008D8,open,,
-main,008972,bne,008962,open,,
-main,008972,fallthrough,008974,open,,
-main,008978,jsr,0008D8,open,,
-main,008980,beq,008974,open,,
-main,008980,fallthrough,008982,open,,
-main,008988,input handler,0089DE,open,,
-main,00898E,beq,00899C,open,,
-main,00898E,fallthrough,008990,open,,
-main,008994,input handler,0089B6,open,,
-main,00899A,bne,008962,open,,
-main,00899A,fallthrough,00899C,open,,
-main,0089A0,jsr,0008D8,open,,
-main,0089A8,beq,00899C,open,,
-main,0089A8,fallthrough,0089AA,open,,
-main,0089AC,beq,0089B4,open,,
-main,0089AC,fallthrough,0089AE,open,,
-main,0089B0,beq,00899C,open,,
-main,0089B0,fallthrough,0089B2,open,,
-main,0089B2,bra,008962,open,,
-main,0089B4,jmp,indirect,open,,
-main,0089C6,jsr,002F7A,open,,
-main,0089CE,jsr,0008D8,open,,
-main,0089D8,bge,0089C0,open,,
-main,0089D8,fallthrough,0089DA,open,,
-main,0089DC,bra,0089C0,open,,
-main,0089E2,jsr,000972,open,,
-main,0089E6,jsr,004414,open,,
-main,0089EA,jsr,002B4E,open,,
-main,0089EE,jsr,002A5A,open,,
-main,0089F6,jsr,0008D8,open,,
-main,008A00,jsr,00099C,open,,
-main,008A12,jsr,009C76,open,,
-main,008A2E,jsr,001F88,open,,
-main,008A3C,jsr,009A42,open,,
-main,008A46,jsr,0008D8,open,,
-main,008A56,jsr,004582,open,,
-main,008A5A,jsr,0049BE,open,,
-main,008A5E,jsr,002A5A,open,,
-main,008A62,jsr,002A7E,open,,
-main,008A66,jsr,002AA2,open,,
-main,008A6A,jsr,002AF0,open,,
-main,008A6E,jsr,002C22,open,,
-main,008A7A,jsr,0008D8,open,,
-main,008A80,jsr,009CD4,open,,
-main,008A8A,jsr,00099C,open,,
-main,008A94,jsr,000AF4,open,,
-main,008A9A,jsr,000A82,open,,
-main,008AC6,bne,008C1A,open,,
-main,008AC6,fallthrough,008ACA,open,,
-main,008ADA,jsr,002A7E,open,,
-main,008AE4,jsr,008C48,open,,
-main,008AEE,jsr,008C48,open,,
-main,008AF8,jsr,0049D2,open,,
-main,008B06,jsr,0070E0,open,,
-main,008B16,jsr,0070E0,open,,
-main,008B20,jsr,01D384,open,,
-main,008B42,jsr,0038FA,open,,
-main,008B54,jsr,0038FA,open,,
-main,008B66,jsr,0009E6,open,,
-main,008B74,jsr,0049D2,open,,
-main,008B7C,jsr,0008D8,open,,
-main,008B8A,bne,008B72,open,,
-main,008B8A,fallthrough,008B8C,open,,
-main,008B8C,jsr,002C22,open,,
-main,008B94,jsr,0008D8,open,,
-main,008BB0,jsr,001F88,open,,
-main,008BB8,jsr,000A56,open,,
-main,008BDE,jsr,002F7A,open,,
-main,008BF2,jsr,002F7A,open,,
-main,008BFC,jsr,0008D8,open,,
-main,008C0A,bcc,008BD0,open,,
-main,008C0A,fallthrough,008C0C,open,,
-main,008C14,jsr,0008D8,open,,
-main,008C20,jsr,00490A,open,,
-main,008C24,jsr,0049BE,open,,
-main,008C28,jsr,000A90,open,,
-main,008C2C,jsr,002B8A,open,,
-main,008C30,jsr,002C22,open,,
-main,008C38,jsr,0008D8,open,,
-main,008C3E,jsr,000442,open,,
-main,008C46,rts,,open,,
-main,008C56,jmp,001F88,open,,
-main,008CCE,bhi,008CD8,open,,
-main,008CCE,fallthrough,008CD0,open,,
-main,008CD8,rts,,open,,
+main,008672,effect continuation,008680,gekoppeld,field_effects.advance,na launch elke beurt spray
+main,008686,jsr,006760,gekoppeld,field_effects.advance,camera.project op maaiveld
+main,00868A,jsr,0068CA,gekoppeld,field_effects.advance,pitch_sprites schaalt grondspoor
+main,00869A,jsr,002F7A,gekoppeld,field_effects.advance,pitch_sprites tekent vier opeenvolgende beelden
+main,0086A2,bpl,0086A8,gekoppeld,field_effects.advance,volgende beurt verder
+main,0086A2,fallthrough,0086A4,gekoppeld,field_effects.advance,vrijgeven na zestiende tekening
+main,0086A8,rts,,gekoppeld,field_effects.advance,einde spoorbeurt
+main,0086AA,jsr,01AB42,bord,,World F6F[3] bit 1 sluit voorblad uit
+main,0086B0,jsr,002BA0,bord,,initialisatie F3-scherm vóór attract
+main,0086B8,jsr,0008D8,bord,,synchronisatie na schermreset
+main,0086BE,jsr,01A3A6,gekoppeld,cabinet.lobby,uitgeversbeeld elke vierde ronde
+main,0086C4,jsr,00ED80,bord,,ED80 slaat regionale PIC over voor World 7FFFE=3
+main,0086DC,jsr,00870E,uitgesteld,,eerste demonstratie
+main,0086E4,jsr,039E28,gekoppeld,cabinet.lobby,title.title
+main,0086EE,jsr,00870E,uitgesteld,,tweede demonstratie
+main,0086F2,jsr,008ABE,bord,,regionale selectie 8ABE
+main,0086F6,jsr,008CC0,bord,,bordtimer 8CC0
+main,0086FA,jsr,029040,open,,TOP OF PLAYERS na demonstraties: los van interactieve invoer
+main,008700,jsr,004502,bord,,F3-palet na ranglijst
+main,008704,jsr,004400,bord,,F3-lagen na ranglijst
+main,00870C,bra,0086B4,gekoppeld,cabinet.lobby,volgende attract_cycle
+main,00870E,jsr,000442,uitgesteld,,schermvoorbereiding demo
+main,008712,jsr,002BEE,uitgesteld,,lagen demo
+main,008720,jsr,000A56,uitgesteld,,start taak 34
+main,00872A,jsr,0008D8,uitgesteld,,twee beurten wachten
+main,008730,jsr,001FB6,gekoppeld,cup.attract_draw,rolls.longword voor twee indices
+main,008756,beq,00875C,gekoppeld,cup.attract_draw,loting beide landen
+main,008756,fallthrough,008758,uitgesteld,,eerste demo fixeert land 25 hex
+main,00875A,bra,008762,uitgesteld,,eerste demo slaat eerste landtoets over
+main,008760,bmi,008730,gekoppeld,cup.attract_draw,onbeschikbaar: nieuwe trekking
+main,008760,fallthrough,008762,gekoppeld,cup.attract_draw,eerste land beschikbaar
+main,008764,beq,008730,gekoppeld,cup.attract_draw,zelfde land: opnieuw
+main,008764,fallthrough,008766,gekoppeld,cup.attract_draw,verschillende indices
+main,00876A,bmi,008730,gekoppeld,cup.attract_draw,tweede onbeschikbaar: opnieuw
+main,00876A,fallthrough,00876C,gekoppeld,cup.attract_draw,twee geldige landen
+main,008774,jsr,001FB6,gekoppeld,cup.attract_draw,trekking voor ronde verbruikt
+main,008782,jsr,02F372,uitgesteld,,teams voor demonstratie
+main,00879E,jsr,003F44,uitgesteld,,start wedstrijdtaken
+main,0087A8,bne,0087C2,uitgesteld,,eerste demo zonder melding
+main,0087A8,fallthrough,0087AA,uitgesteld,,tweede demo met melding
+main,0087B4,jsr,0024B8,uitgesteld,,GAME OVER
+main,0087C6,jsr,0008D8,uitgesteld,,60 beurten wachten
+main,0087D4,bne,0087DE,uitgesteld,,eerste demo
+main,0087D4,fallthrough,0087D6,uitgesteld,,tweede demo
+main,0087D6,jsr,02DEA4,uitgesteld,,actiemenu tweede demo
+main,0087DC,bra,0087E4,uitgesteld,,vervolg na menu
+main,0087EA,jsr,000AE8,uitgesteld,,uitgang bij onderbreking demo
+main,0087F0,task 7,00895E,uitgesteld,,start geheime invoer tijdens demo; cart leest op titel
+main,0087FA,jsr,0009F0,uitgesteld,,registreer invoertaak
+main,008808,jsr,000AF4,uitgesteld,,scheidsrechter starten
+main,008812,jsr,0009E6,uitgesteld,,taak 31
+main,008818,task 7,0088F2,uitgesteld,,actiekeuze taak 88F2
+main,008822,jsr,0009F0,uitgesteld,,start actiekeuze
+main,008828,jsr,003EDE,uitgesteld,,demo opstellen
+main,008834,jsr,00099C,uitgesteld,,camera hervatten
+main,00883E,beq,008868,uitgesteld,,tweede demonstratie
+main,00883E,fallthrough,008840,uitgesteld,,eerste demonstratie
+main,008850,jsr,0008D8,uitgesteld,,eerste demo wacht
+main,008856,jsr,02D636,uitgesteld,,acties bijwerken
+main,008862,beq,00884C,uitgesteld,,tot bit 7
+main,008862,fallthrough,008864,uitgesteld,,einde eerste demo
+main,008864,bra,0088AC,uitgesteld,,afsluiten
+main,008870,jsr,0008D8,uitgesteld,,tweede demo wacht
+main,008876,jsr,02D636,uitgesteld,,acties bijwerken
+main,00887C,counter expired,008880,uitgesteld,,840 voltooid
+main,00887C,dbra,00886C,uitgesteld,,volgende speelbeurt
+main,008884,jsr,0008D8,uitgesteld,,wacht op hervatting
+main,00888A,jsr,02D636,uitgesteld,,acties bijwerken
+main,008894,bne,008880,uitgesteld,,onderbreking loopt
+main,008894,fallthrough,008896,uitgesteld,,onderbreking voorbij
+main,00889C,jsr,0008D8,uitgesteld,,uitloop
+main,0088A2,jsr,02D636,uitgesteld,,acties uitloop
+main,0088A8,counter expired,0088AC,uitgesteld,,26 voltooid
+main,0088A8,dbra,008898,uitgesteld,,volgende beurt
+main,0088B0,jsr,000AE8,uitgesteld,,verwijder onderbrekingsdoel
+main,0088B8,jsr,003F9E,uitgesteld,,wedstrijdtaken beëindigen
+main,0088C2,jsr,000972,uitgesteld,,demo afsluiten
+main,0088CA,jsr,00099C,uitgesteld,,taak 0
+main,0088D4,jsr,00099C,uitgesteld,,taak 6
+main,0088DE,jsr,0008D8,uitgesteld,,vier beurten wachten
+main,0088E4,jsr,000A90,uitgesteld,,taakopruiming
+main,0088E8,jsr,004414,uitgesteld,,lagen opruimen
+main,0088F0,rts,,uitgesteld,,terug naar attract
+main,0088F8,bne,000A82,uitgesteld,,acties uit
+main,0088F8,fallthrough,0088FE,uitgesteld,,acties aan
+main,00890E,jsr,0008D8,uitgesteld,,wacht op actiemenu
+main,008918,bne,00890A,uitgesteld,,menu actief
+main,008918,fallthrough,00891A,uitgesteld,,menu klaar
+main,00892A,counter expired,00892E,uitgesteld,,tien ingesteld
+main,00892A,dbra,008924,uitgesteld,,volgende veldspeler
+main,008932,bne,000A82,uitgesteld,,andere actie: einde
+main,008932,fallthrough,008938,uitgesteld,,actie 3
+main,00893E,jsr,0008D8,uitgesteld,,volgende demobeurt
+main,00894C,bne,00893A,uitgesteld,,tweede ploeg
+main,00894C,fallthrough,00894E,uitgesteld,,eerste ploeg
+main,008954,beq,00893A,uitgesteld,,geen bal
+main,008954,fallthrough,008956,uitgesteld,,wel bal
+main,008956,jsr,030280,uitgesteld,,speciale actie via 30280
+main,00895C,bra,00893A,uitgesteld,,herhaal
+main,008966,jsr,0008D8,gekoppeld,game/title.secret,eerste stick bemonsteren
+main,008972,bne,008962,gekoppeld,game/title.secret,wacht op omhoog
+main,008972,fallthrough,008974,gekoppeld,game/title.secret,omhoog start invoer
+main,008978,jsr,0008D8,gekoppeld,game/title.secret,wacht op tweede richting
+main,008980,beq,008974,gekoppeld,game/title.secret,stick ongewijzigd
+main,008980,fallthrough,008982,gekoppeld,game/title.secret,nieuwe richting
+main,008988,input handler,0089DE,gekoppeld,game/title.secret,eerste tabel leidt naar secret
+main,00898E,beq,00899C,gekoppeld,game/title.secret,linksboven
+main,00898E,fallthrough,008990,gekoppeld,game/title.secret,probeer rechtsboven
+main,008994,input handler,0089B6,gekoppeld,game/title.secret,tweede tabel leidt naar visitor
+main,00899A,bne,008962,gekoppeld,game/title.secret,ongeldige tweede richting
+main,00899A,fallthrough,00899C,gekoppeld,game/title.secret,rechtsboven
+main,0089A0,jsr,0008D8,gekoppeld,game/title.secret,volgende invoerbeurt
+main,0089A8,beq,00899C,gekoppeld,game/title.secret,zelfde richting negeren
+main,0089A8,fallthrough,0089AA,gekoppeld,game/title.secret,nieuwe richting toetsen
+main,0089AC,beq,0089B4,gekoppeld,game/title.secret,na laatste richting vrijgeven
+main,0089AC,fallthrough,0089AE,gekoppeld,game/title.secret,toets volgende richting
+main,0089B0,beq,00899C,gekoppeld,game/title.secret,juiste stap
+main,0089B0,fallthrough,0089B2,gekoppeld,game/title.secret,onjuiste stap
+main,0089B2,bra,008962,gekoppeld,game/title.secret,reset circle_step
+main,0089B4,jmp,indirect,gekoppeld,game/title.secret,circle_direction kiest secret of visitor
+main,0089C6,jsr,002F7A,gekoppeld,video/title.draw,title_visitor uit illustrations.py
+main,0089CE,jsr,0008D8,gekoppeld,video/title.draw,verplaats eenmaal per beurt
+main,0089D8,bge,0089C0,gekoppeld,video/title.draw,stop op X 224
+main,0089D8,fallthrough,0089DA,gekoppeld,video/title.draw,vier pixels naar links
+main,0089DC,bra,0089C0,gekoppeld,video/title.draw,herteken
+main,0089E2,jsr,000972,bord,,stop F3-taken van demonstratie
+main,0089E6,jsr,004414,bord,,F3-laagreset
+main,0089EA,jsr,002B4E,bord,,F3-scherminitialisatie
+main,0089EE,jsr,002A5A,bord,,F3-buffer wissen
+main,0089F6,jsr,0008D8,gekoppeld,video/title.draw,eerste drie beurten nog geen zichtbare regels
+main,008A00,jsr,00099C,bord,,hervat taak 0
+main,008A12,jsr,009C76,gekoppeld,video/title.draw,revealed begint bij onderste rand
+main,008A2E,jsr,001F88,gekoppeld,video/title.draw,begrens zichtbare regels met GP0
+main,008A3C,jsr,009A42,gekoppeld,video/title.draw,title_secret uit PIC 8CDA via illustrations.py
+main,008A46,jsr,0008D8,gekoppeld,video/title.draw,volledig beeld 300 beurten
+main,008A56,jsr,004582,gekoppeld,video/title.draw,trek acht per kanaal af
+main,008A5A,jsr,0049BE,gekoppeld,video/title.draw,wacht tot zwart
+main,008A5E,jsr,002A5A,bord,,F3-laag opruimen
+main,008A62,jsr,002A7E,bord,,F3-laag opruimen
+main,008A66,jsr,002AA2,bord,,F3-laag opruimen
+main,008A6A,jsr,002AF0,bord,,F3-laag opruimen
+main,008A6E,jsr,002C22,bord,,F3-laag opruimen
+main,008A7A,jsr,0008D8,gekoppeld,video/title.draw,zwart tot einde tijdlijn
+main,008A80,jsr,009CD4,bord,,lijnvenster vervalt na beeld
+main,008A8A,jsr,00099C,bord,,taak 2 hervatten
+main,008A94,jsr,000AF4,bord,,taak 2 wekken
+main,008A9A,jsr,000A82,gekoppeld,video/title.draw,game/title.secret naar lobby
+main,008AC6,bne,008C1A,bord,,World slaat regionale presentatie over
+main,008AC6,fallthrough,008ACA,onbereikbaar,,7FFFE=3 niet 1
+main,008ADA,jsr,002A7E,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008AE4,jsr,008C48,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008AEE,jsr,008C48,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008AF8,jsr,0049D2,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B06,jsr,0070E0,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B16,jsr,0070E0,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B20,jsr,01D384,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B42,jsr,0038FA,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B54,jsr,0038FA,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B66,jsr,0009E6,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B74,jsr,0049D2,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B7C,jsr,0008D8,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B8A,bne,008B72,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B8A,fallthrough,008B8C,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B8C,jsr,002C22,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008B94,jsr,0008D8,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008BB0,jsr,001F88,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008BB8,jsr,000A56,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008BDE,jsr,002F7A,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008BF2,jsr,002F7A,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008BFC,jsr,0008D8,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008C0A,bcc,008BD0,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008C0A,fallthrough,008C0C,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008C14,jsr,0008D8,onbereikbaar,,8AC6 sluit regionale presentatie uit voor World
+main,008C20,jsr,00490A,open,,overgang na tweede demo
+main,008C24,jsr,0049BE,open,,wachten tot overgang klaar
+main,008C28,jsr,000A90,bord,,taakbeheer
+main,008C2C,jsr,002B8A,bord,,F3-lagen resetten
+main,008C30,jsr,002C22,bord,,F3-lagen resetten
+main,008C38,jsr,0008D8,open,,twee tussenbeurten na demo
+main,008C3E,jsr,000442,bord,,bordinitialisatie
+main,008C46,rts,,bord,,terug na lagenreset
+main,008C56,jmp,001F88,onbereikbaar,,8C48 alleen aangeroepen via 8AE4 en 8AEE bij regio 1
+main,008CCE,bhi,008CD8,bord,,bordtimer onder grens
+main,008CCE,fallthrough,008CD0,bord,,bordtimer vraagt reset
+main,008CD8,rts,,bord,,einde servicetimer
 main,009A40,bra,009A48,open,,
 main,009A58,jsr,indirect,open,,
 main,009A60,bne,009BF2,open,,
@@ -4989,25 +5058,69 @@ main,010CFA,jsr,0008D8,open,,
 main,010D04,bne,010CF6,open,,
 main,010D04,fallthrough,010D06,open,,
 main,010D06,rts,,open,,
-main,010E80,jsr,00094A,open,,
-main,010E90,bpl,010E98,open,,
-main,010E90,fallthrough,010E92,open,,
-main,010E96,bra,010E9C,open,,
-main,010EA2,jsr,010EE4,open,,
-main,010EA8,bmi,010EC8,open,,
-main,010EA8,fallthrough,010EAA,open,,
-main,010EB2,jsr,0008D8,open,,
-main,010EC0,jsr,0008D8,open,,
-main,010EC6,bra,010EA2,open,,
-main,010ECC,jsr,0008D8,open,,
-main,010ED2,counter expired,010ED6,open,,
-main,010ED2,dbra,010E9E,open,,
-main,010EDA,jsr,00099C,open,,
-main,010EE0,jsr,000A82,open,,
-main,010EE6,jsr,001FB6,open,,
-main,010EF0,jsr,001FB6,open,,
-main,010EFC,jsr,00778E,open,,
-main,010F02,rts,,open,,
+main,010D0E,bra,010D16,gekoppeld,field_effects.launch,eerste strip vanaf 16AF
+main,010D1A,jsr,001884,gekoppeld,field_effects.launch,tumbling_gear
+main,010D24,jsr,001FB6,gekoppeld,field_effects.launch,random voor horizontale snelheid
+main,010D34,bmi,010D38,gekoppeld,field_effects.launch,links naar rechts
+main,010D34,fallthrough,010D36,gekoppeld,field_effects.launch,rechts naar links
+main,010D3C,jsr,001FB6,gekoppeld,field_effects.launch,random voor stijgsnelheid
+main,010D56,effect continuation,010D5E,gekoppeld,field_effects.launch,volgende beurt tumble
+main,010D62,beq,010DD2,gekoppeld,field_effects.tumble,vrij na 70 beurten
+main,010D62,fallthrough,010D64,gekoppeld,field_effects.tumble,doorgaan
+main,010D76,bpl,010D8C,gekoppeld,field_effects.tumble,boven grond
+main,010D76,fallthrough,010D78,gekoppeld,field_effects.tumble,stuit
+main,010D7E,bpl,010D8C,gekoppeld,field_effects.tumble,stuit herstelt hoogte
+main,010D7E,fallthrough,010D80,gekoppeld,field_effects.tumble,nul hoogte en halveer horizontaal
+main,010D98,jsr,0067D2,gekoppeld,field_effects.tumble,pitch_sprites projecteert hoogte
+main,010D9C,jsr,0068CA,gekoppeld,field_effects.tumble,schaal volgens projectie
+main,010DAA,bcs,010DBC,gekoppeld,field_effects.tumble,onder 8 niet draaien
+main,010DAA,fallthrough,010DAC,gekoppeld,field_effects.tumble,draai 55 hex verder
+main,010DB4,bcs,010DB8,gekoppeld,field_effects.tumble,binnen zes beelden
+main,010DB4,fallthrough,010DB6,gekoppeld,field_effects.tumble,terug naar eerste
+main,010DC2,bmi,010DC8,gekoppeld,field_effects.tumble,links oplopend
+main,010DC2,fallthrough,010DC4,gekoppeld,field_effects.tumble,rechts aflopend
+main,010DCE,jmp,002F7A,gekoppeld,field_effects.tumble,pitch_sprites tekent uitrusting
+main,010DD6,rts,,gekoppeld,field_effects.tumble,gestopt zonder laatste beeld
+main,010DD8,jsr,001FB6,gekoppeld,field_effects.launch,random beginhoogte
+main,010DE8,jsr,001FB6,gekoppeld,field_effects.launch,random snelheid
+main,010DF8,bmi,010DFC,gekoppeld,field_effects.launch,vanaf links
+main,010DF8,fallthrough,010DFA,gekoppeld,field_effects.launch,vanaf rechts
+main,010E00,effect continuation,010E08,gekoppeld,field_effects.launch,volgende beurt rise
+main,010E10,bmi,010E16,gekoppeld,field_effects.rise,negatieve snelheid plus één
+main,010E10,fallthrough,010E12,gekoppeld,field_effects.rise,positieve snelheid min één
+main,010E14,bra,010E18,gekoppeld,field_effects.rise,rechterwaartse beweging
+main,010E18,bcs,010E2E,gekoppeld,field_effects.rise,bij -1 of 0 naar knipperen
+main,010E18,fallthrough,010E1A,gekoppeld,field_effects.rise,horizontaal verplaatsen
+main,010E2A,jmp,010E5C,gekoppeld,field_effects.rise,teken bewegend deel
+main,010E34,effect continuation,010E3C,gekoppeld,field_effects.rise,tweede hoogtestap bij aanvang knipperen
+main,010E4A,beq,010E56,gekoppeld,field_effects.rise,einde knipperen
+main,010E4A,fallthrough,010E4C,gekoppeld,field_effects.rise,toets even beurt
+main,010E52,beq,010E5C,gekoppeld,field_effects.rise,toon
+main,010E52,fallthrough,010E54,gekoppeld,field_effects.rise,verberg
+main,010E54,rts,,gekoppeld,field_effects.rise,onzichtbaar maar actief
+main,010E5A,rts,,gekoppeld,field_effects.rise,klaar
+main,010E5C,jsr,0067D2,gekoppeld,field_effects.rise,pitch_sprites projecteert zwevend deel
+main,010E60,jsr,0068CA,gekoppeld,field_effects.rise,schaal volgens projectie
+main,010E78,jmp,002F7A,gekoppeld,field_effects.rise,teken vanaf 16BB met bewaarde fase
+main,010E80,jsr,00094A,gekoppeld,field_effects.shake_net,camera.follow wijkt voor net_shake
+main,010E90,bpl,010E98,gekoppeld,field_effects.shake_net,rechts naar 1F00
+main,010E90,fallthrough,010E92,gekoppeld,field_effects.shake_net,links naar -1F00
+main,010E96,bra,010E9C,gekoppeld,field_effects.shake_net,start twee reeksen
+main,010EA2,jsr,010EE4,gekoppeld,content/field_effects.shake,event net_debris
+main,010EA8,bmi,010EC8,gekoppeld,content/field_effects.shake,eindwaarde: pauze
+main,010EA8,fallthrough,010EAA,gekoppeld,content/field_effects.shake,schuif camera
+main,010EB2,jsr,0008D8,gekoppeld,content/field_effects.shake,twee beurten verschoven
+main,010EC0,jsr,0008D8,gekoppeld,content/field_effects.shake,twee beurten terug
+main,010EC6,bra,010EA2,gekoppeld,content/field_effects.shake,volgende uitslag
+main,010ECC,jsr,0008D8,gekoppeld,content/field_effects.shake,24 beurten rust
+main,010ED2,counter expired,010ED6,gekoppeld,content/field_effects.shake,trilling klaar
+main,010ED2,dbra,010E9E,gekoppeld,content/field_effects.shake,tweede reeks
+main,010EDA,jsr,00099C,gekoppeld,content/field_effects.shake,camera.follow hervat
+main,010EE0,jsr,000A82,gekoppeld,content/field_effects.shake,tijdlijn afgelopen
+main,010EE6,jsr,001FB6,gekoppeld,field_effects.scatter,random hoogte op veld
+main,010EF0,jsr,001FB6,gekoppeld,field_effects.scatter,random keuze uit drie
+main,010EFC,jsr,00778E,gekoppeld,field_effects.scatter,reserveer plaats
+main,010F02,rts,,gekoppeld,field_effects.scatter,oorsprong blijft gelijk
 main,01102E,beq,011098,open,,
 main,01102E,fallthrough,011030,open,,
 main,011036,bne,012CB2,open,,
@@ -6927,6 +7040,80 @@ main,0181DC,bpl,0181EC,open,,
 main,0181DC,fallthrough,0181DE,open,,
 main,0181E4,jsr,0085C8,open,,
 main,0181F8,rts,,open,,
+main,01824C,jsr,001884,gekoppeld,flying_boot.launch,boot_launch
+main,018298,bpl,01829E,gekoppeld,flying_boot.launch,ploeg 0
+main,018298,fallthrough,01829A,gekoppeld,flying_boot.launch,ploeg 1
+main,0182A4,ble,0182D2,gekoppeld,flying_boot.launch,relations.available weigert
+main,0182A4,fallthrough,0182A6,gekoppeld,flying_boot.launch,toets speler
+main,0182B0,jsr,007416,gekoppeld,flying_boot.launch,geo.polar naar kandidaat
+main,0182C0,bcc,0182D2,gekoppeld,flying_boot.launch,buiten richtingsvenster
+main,0182C0,fallthrough,0182C2,gekoppeld,flying_boot.launch,binnen plus of min 32
+main,0182C4,bhi,0182D2,gekoppeld,flying_boot.launch,verder weg
+main,0182C4,fallthrough,0182C6,gekoppeld,flying_boot.launch,dichterbij of gelijk vervangt doel
+main,0182D6,counter expired,0182DA,gekoppeld,flying_boot.launch,na tien afstand delen door 60
+main,0182D6,dbra,0182A0,gekoppeld,flying_boot.launch,volgende speler
+main,0182F6,jsr,007416,gekoppeld,flying_boot.launch,geo.polar naar doel
+main,0182FE,jsr,0075A6,gekoppeld,flying_boot.launch,geo.vector tot 192 voorbij doel
+main,018326,jsr,001FBC,gekoppeld,flying_boot.launch,kies een van drie schoenen
+main,018350,effect continuation,018358,gekoppeld,flying_boot.launch,begin vlucht
+main,018360,ble,01836E,gekoppeld,flying_boot.advance,vanaf beurt 30 toets snelheid
+main,018360,fallthrough,018362,gekoppeld,flying_boot.advance,eerste 29 beurten
+main,018362,jsr,0183E4,gekoppeld,flying_boot.advance,vlucht zonder contact
+main,01836A,bra,018520,gekoppeld,flying_boot.advance,teken vliegende schoen
+main,01836E,effect continuation,018376,gekoppeld,flying_boot.advance,vervolg met contact
+main,018380,bls,018392,gekoppeld,flying_boot.advance,snelheid t/m 8 knipperen
+main,018380,fallthrough,018382,gekoppeld,flying_boot.advance,sneller doorvliegen
+main,018382,jsr,0183E4,gekoppeld,flying_boot.advance,verplaats voor contact
+main,018386,jsr,018460,gekoppeld,flying_boot.advance,collide
+main,01838E,bra,018520,gekoppeld,flying_boot.advance,teken na contact
+main,018398,effect continuation,0183A0,gekoppeld,flying_boot.advance,begin knipperen met 14
+main,0183B0,bne,018520,gekoppeld,flying_boot.advance,oneven beurt tonen
+main,0183B0,fallthrough,0183B4,gekoppeld,flying_boot.advance,even beurt aftellen
+main,0183B8,bge,0183E2,gekoppeld,flying_boot.advance,nog actief
+main,0183B8,fallthrough,0183BA,gekoppeld,flying_boot.advance,effect vrij
+main,0183C2,bmi,0183E2,gekoppeld,flying_boot.advance,eerste contact meldde al einde
+main,0183C2,fallthrough,0183C4,gekoppeld,flying_boot.advance,geland zonder treffer
+main,0183C8,jsr,001884,gekoppeld,flying_boot.advance,happening
+main,0183DC,jsr,000AF4,gekoppeld,flying_boot.advance,boot_settled zonder cameradoel
+main,0183E2,rts,,gekoppeld,flying_boot.advance,geen tekening
+main,01840A,bge,018412,gekoppeld,flying_boot.advance,behoud snelheid
+main,01840A,fallthrough,01840C,gekoppeld,flying_boot.advance,begrens op min 128
+main,01841E,bpl,018452,gekoppeld,flying_boot.advance,in lucht
+main,01841E,fallthrough,018420,gekoppeld,flying_boot.advance,stuit en rem af
+main,018430,bge,018436,gekoppeld,flying_boot.advance,stuit vanaf 68000 hex
+main,018430,fallthrough,018432,gekoppeld,flying_boot.advance,stop verticaal
+main,01845E,rts,,gekoppeld,flying_boot.advance,positie vrij voor contact
+main,018468,bpl,01846E,gekoppeld,flying_boot.collide,ploeg 0
+main,018468,fallthrough,01846A,gekoppeld,flying_boot.collide,ploeg 1
+main,018474,beq,018516,gekoppeld,flying_boot.collide,weggestuurd
+main,018474,fallthrough,018478,gekoppeld,flying_boot.collide,actieve speler
+main,018478,bpl,018484,gekoppeld,flying_boot.collide,direct toetsen
+main,018478,fallthrough,01847A,gekoppeld,flying_boot.collide,controleer eerder geraakt
+main,018480,bne,018516,gekoppeld,flying_boot.collide,al getroffen overslaan
+main,018480,fallthrough,018484,gekoppeld,flying_boot.collide,nog niet geraakt
+main,018492,bcc,018516,gekoppeld,flying_boot.collide,buiten X
+main,018492,fallthrough,018496,gekoppeld,flying_boot.collide,X in [-40;40)
+main,0184A4,bcc,018516,gekoppeld,flying_boot.collide,buiten Y
+main,0184A4,fallthrough,0184A6,gekoppeld,flying_boot.collide,Y in [-32;32)
+main,0184B0,bcc,018516,gekoppeld,flying_boot.collide,buiten hoogte
+main,0184B0,fallthrough,0184B2,gekoppeld,flying_boot.collide,hoogte 0 t/m 447
+main,0184B6,jsr,001884,gekoppeld,flying_boot.collide,boot_hit
+main,0184CC,jsr,000AF4,gekoppeld,flying_boot.collide,hit_reactions.hit onderbreekt en bewaart richting
+main,0184E6,bge,0184EA,gekoppeld,flying_boot.collide,positieve verticale snelheid
+main,0184E6,fallthrough,0184E8,gekoppeld,flying_boot.collide,neem absolute waarde
+main,0184F6,bne,018516,gekoppeld,flying_boot.collide,eerder geraakt: camera behouden
+main,0184F6,fallthrough,0184F8,gekoppeld,flying_boot.collide,eerste botsing
+main,0184FC,jsr,001884,gekoppeld,flying_boot.collide,happening
+main,018510,jsr,000AF4,gekoppeld,flying_boot.collide,boot_settled en camera volgt slachtoffer
+main,01851A,counter expired,01851E,gekoppeld,flying_boot.collide,tien getoetst
+main,01851A,dbra,018470,gekoppeld,flying_boot.collide,volgende speler
+main,01851E,rts,,gekoppeld,flying_boot.collide,einde botsingen
+main,018524,jsr,0067D2,gekoppeld,pitch_sprites.compose,projecteer schoen op hoogte
+main,018528,jsr,0068CA,gekoppeld,pitch_sprites.compose,gebruik directe schaal zonder veldspeler-LOD
+main,01853C,jsr,002F7A,gekoppeld,pitch_sprites.compose,vaste kleuren en acht beelden per schoen
+main,018544,jsr,006760,gekoppeld,pitch_sprites.compose,projecteer schaduw op grond
+main,018548,jsr,0068CA,gekoppeld,pitch_sprites.compose,grondschaling
+main,018552,jmp,0030F0,gekoppeld,pitch_sprites.compose,schaduw 9E onafhankelijk van balgrootte
 main,018574,bmi,018606,open,,
 main,018574,fallthrough,018578,open,,
 main,01857A,bpl,01859C,open,,
@@ -10923,6 +11110,57 @@ main,02C658,jsr,0038FA,open,,
 main,02C66C,counter expired,02C670,open,,
 main,02C66C,dbra,02C646,open,,
 main,02C670,rts,,open,,
+main,02C6F2,effect continuation,02C7A8,gekoppeld,goal_net.strike,vervolg met deform
+main,02C704,blt,02C70A,gekoppeld,goal_net.strike,onder verre paal
+main,02C704,fallthrough,02C706,gekoppeld,goal_net.strike,laatste sectie
+main,02C70E,bgt,02C714,gekoppeld,goal_net.strike,boven nabije paal
+main,02C70E,fallthrough,02C710,gekoppeld,goal_net.strike,eerste sectie
+main,02C72A,beq,02C730,gekoppeld,goal_net.strike,gewone bal
+main,02C72A,fallthrough,02C72C,gekoppeld,goal_net.strike,krachtig schot
+main,02C72E,bra,02C74A,gekoppeld,goal_net.strike,powered
+main,02C738,bge,02C73E,gekoppeld,goal_net.strike,minstens 40
+main,02C738,fallthrough,02C73A,gekoppeld,goal_net.strike,zacht
+main,02C73C,bra,02C74A,gekoppeld,goal_net.strike,soft
+main,02C742,bge,02C748,gekoppeld,goal_net.strike,hard vanaf 64
+main,02C742,fallthrough,02C744,gekoppeld,goal_net.strike,middel
+main,02C746,bra,02C74A,gekoppeld,goal_net.strike,medium
+main,02C782,bpl,02C788,gekoppeld,goal_net.strike,rechts gespiegeld
+main,02C782,fallthrough,02C784,gekoppeld,goal_net.strike,links
+main,02C7A6,bra,02C7C2,gekoppeld,goal_net.strike,eerste tekening zonder beweging
+main,02C7B2,bpl,02C7B6,gekoppeld,net_deformation.deform,naar rechts
+main,02C7B2,fallthrough,02C7B4,gekoppeld,net_deformation.deform,naar links
+main,02C7C2,jsr,006760,gekoppeld,net_deformation.deform,pitch_sprites projecteert net
+main,02C7C8,jsr,0068CA,gekoppeld,net_deformation.deform,formaat uit projectie
+main,02C7DE,blt,02C812,gekoppeld,net_deformation.deform,strip afgelopen
+main,02C7DE,fallthrough,02C7E0,gekoppeld,net_deformation.deform,toon huidig beeld
+main,02C7E4,bne,02C7EC,gekoppeld,net_deformation.deform,sectieafhankelijk
+main,02C7E4,fallthrough,02C7E6,gekoppeld,net_deformation.deform,volledige breedte
+main,02C7EA,bra,02C7F2,gekoppeld,net_deformation.deform,pose 4 op basis plus 12
+main,02C7F2,jsr,002F7A,gekoppeld,net_deformation.deform,pitch_sprites tekent vóór verplaatsing
+main,02C7FC,bgt,02C812,gekoppeld,net_deformation.deform,houd beeld
+main,02C7FC,fallthrough,02C7FE,gekoppeld,net_deformation.deform,volgende tijdlijnsleutel
+main,02C818,bne,02C88E,gekoppeld,goal_net.rebound,krachtig schot
+main,02C818,fallthrough,02C81A,gekoppeld,goal_net.rebound,gewoon schot
+main,02C81E,bne,02C846,gekoppeld,goal_net.rebound,al teruggekaatst
+main,02C81E,fallthrough,02C820,gekoppeld,goal_net.rebound,nog afremmen
+main,02C82C,bgt,02C88C,gekoppeld,goal_net.rebound,positieve snelheid
+main,02C82C,fallthrough,02C82E,gekoppeld,goal_net.rebound,keer om
+main,02C82E,jsr,0085F4,gekoppeld,goal_net.rebound,reflect_x
+main,02C844,bra,02C88C,gekoppeld,goal_net.rebound,uitgangssnelheid kwart plus acht
+main,02C84A,bgt,02C852,gekoppeld,goal_net.rebound,boven grond
+main,02C84A,fallthrough,02C84C,gekoppeld,goal_net.rebound,til bal op met 16
+main,02C856,bge,02C85A,gekoppeld,goal_net.rebound,rechts
+main,02C856,fallthrough,02C858,gekoppeld,goal_net.rebound,absolute X links
+main,02C85E,bgt,02C88C,gekoppeld,goal_net.rebound,voorbij achtervlak wachten
+main,02C85E,fallthrough,02C860,gekoppeld,goal_net.rebound,toets strip
+main,02C866,bge,02C88C,gekoppeld,goal_net.rebound,nog uitgerekt
+main,02C866,fallthrough,02C868,gekoppeld,goal_net.rebound,effect vrijgeven
+main,02C888,counter expired,02C88C,bord,,BMSX tekent net per beurt opnieuw
+main,02C888,dbra,02C87C,bord,,wis volgende rij F3-tegels
+main,02C88C,rts,,gekoppeld,goal_net.rebound,einde netbeurt
+main,02C894,bge,02C88C,gekoppeld,goal_net.rebound,wacht tot laatste beeld
+main,02C894,fallthrough,02C896,gekoppeld,goal_net.rebound,geef krachtig schot vrij
+main,02C896,bra,02C868,gekoppeld,goal_net.rebound,maak plaats vrij
 main,02C948,jsr,0008D8,open,,
 main,02C964,jsr,02D326,open,,
 main,02C968,jsr,02D00E,open,,

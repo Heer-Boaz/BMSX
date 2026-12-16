@@ -9,9 +9,9 @@ local ball_spin<const>: *u8 = rom.bin_ic_ball_spin_addr
 local stretcher<const>: *u16 = rom.bin_ic_stretcher_addr
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 
--- 807c/18520: shadows are emitted before the depth-sorted sprites.
+-- 807C: only the ball shadow selects one of three sizes.
 -- A negative LOD makes the F3 zoom byte zero (full size).
-local shadow<const> = function(emit,batch,game,x,y,z,scale,sx,sy)
+local ball_shadow<const> = function(emit,batch,game,x,y,z,scale,sx,sy)
 	local lod<const> = scale<=0x20000 and -1 or (scale<=0x40000 and 0 or 1)
 	if z~=0 then scale,sx,sy=camera.project(game,x,y,0) end
 	local unit<const> = lod<0 and 256 or math.min(256,((scale>>lod)+1023)//1024)
@@ -28,7 +28,7 @@ local compose<const> = function(game,batch,emit)
 		local z<const> = b.z//65536
 		bs,bcol,brow=camera.project(game,bx,by,z)
 		if bs>0 and bs<=0x80000 then
-			ball_lod=shadow(emit,batch,game,bx,by,z,bs,bcol,brow)
+			ball_lod=ball_shadow(emit,batch,game,bx,by,z,bs,bcol,brow)
 		end
 	end
 	stadium.boards(game,batch,emit);stadium.bench(game,batch,emit)
@@ -83,8 +83,11 @@ local compose<const> = function(game,batch,emit)
 		elseif i>last_staff then
 			local p<const> = props.draws[i-last_staff]
 			y=p.draw_y;scale,sx,sy=camera.project(game,p.draw_x,y,p.draw_z)
-			if p.draw_kit and scale>0 and scale<=0x80000 then
-				shadow(emit,batch,game,p.draw_x,y,p.draw_z,scale,sx,sy)
+			-- 18544: the flying boot always projects shadow 9E at ground level.
+			if p.draw_shadow then
+				local ground<const>,gx<const>,gy<const> = camera.project(game,p.draw_x,y,0)
+				local size<const> = 256-math.max(0,(0x40000-ground)//1024)
+				emit(batch,0x9e,0,160-gx,240-gy,size,size)
 			end
 		elseif i>last_flag then
 			local a<const> = staff[staff.order[i-last_flag]]
@@ -119,7 +122,6 @@ local compose<const> = function(game,batch,emit)
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
 		elseif i==23 then sc=ball_lod<0 and 0x40000 or (sc>>ball_lod)
-		elseif i>last_staff and i<=last_effect and props.draws[i-last_staff].draw_kit and sc<0x20000 then lod=0x6e6;sc=sc*2
 		elseif i<23 and i~=11 and i~=22 and not (i<=22 and game.players[i].throw_strip) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i>last_effect and medics then
@@ -140,7 +142,7 @@ local compose<const> = function(game,batch,emit)
 			piet_art.draw(batch,piet,x,y,unit)
 		elseif i>last_staff then
 			local prop<const> = props.draws[i-last_staff]
-			emit(batch,prop.graphic+lod,prop.draw_kit and 2*prop.draw_kit or 0,x,y,unit,unit,prop.mirror)
+			emit(batch,prop.graphic,0,x,y,unit,unit,prop.mirror)
 		elseif i>last_flag then
 			local a<const> = staff[staff.order[i-last_flag]]
 			if a.double then emit(batch,a.pose+6,a.kit*2,x,y,unit,unit,a.mirror) end
