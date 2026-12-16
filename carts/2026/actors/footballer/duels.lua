@@ -252,7 +252,6 @@ local register<const> = function()
 			timelines = { contact = { def = pose.definition(moves.captain_strike,strike), on_finished = '/ready' } },
 		},
 		challenge = {
-			tags = {'contest_ball'},
 			on = { interrupted = '/ready' },
 			exiting_state = function(self)
 				self:remove_tag('playing_ball')

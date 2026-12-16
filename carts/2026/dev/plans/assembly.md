@@ -96,3 +96,4 @@ De matrix is de handmatig bijgehouden koppeling aan de cart, geen ROM-dump.
 - `open` is nog niet beoordeeld. `gekoppeld` vereist eigenaar en effect;
   `ontbreekt` vereist een concreet verschil. `bord` en `uitgesteld` vereisen
   een reden en tellen niet mee als vertaling.
+- `onbereikbaar` vereist een aangetoonde uitsluiting via de bekende ingangen. Controleer die opnieuw bij nieuwe ingangen. Deze routes tellen niet als vertaling.

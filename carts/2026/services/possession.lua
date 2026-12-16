@@ -1,3 +1,4 @@
+local available<const> = require('game/relations').available
 local ball_flags<const> = require('rules/ball_flags')
 local reaction<const> = require('actors/footballer/hit_reactions')
 local contact<const> = require('rules/contact')
@@ -58,14 +59,13 @@ local scan<const> = function(match,first,last,half_width,half_depth)
 	for index=first,last do
 		local player<const> = actors[index]
 		if ((x-player.x+half_width)&65535)<width and ((y-player.y+half_depth)&65535)<height
-			and ((z-player.z)&65535)<0x1c0 and not player.sent_off and (player~=match.owner or ball.flags&0x1000==0) then
+			and ((z-player.z)&65535)<0x1c0 and (player~=match.owner or ball.flags&0x1000==0) then
 			if player.is_goalkeeper then
 				if player.actioneffects:trigger(keeper_effects.pickup,match) then return end
 			-- 8210: ordinary challenges leave the field record positive.
 			-- 8216 excludes a second touch through the entire kick,
 			-- including moving poses that don't use a ground sprite.
-			elseif not player.assignment and not player:has_tag('playing_ball')
-				and (not player.duel.active_frame_work or player:has_tag('contest_ball')) then
+			elseif available(player) and not player:has_tag('playing_ball') then
 				take_contact(player,match)
 				break
 			end

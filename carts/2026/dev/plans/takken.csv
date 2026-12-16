@@ -1919,81 +1919,81 @@ main,007A68,counter expired,007A6C,open,,
 main,007A68,dbra,007A60,open,,
 main,007A82,counter expired,007A86,open,,
 main,007A82,dbra,007A7A,open,,
-main,007A8E,beq,007ABE,open,,
-main,007A8E,fallthrough,007A90,open,,
-main,007A9E,bne,007AA4,open,,
-main,007A9E,fallthrough,007AA0,open,,
-main,007AA4,jsr,00827E,open,,
-main,007AA8,bcc,007ABA,open,,
-main,007AA8,fallthrough,007AAA,open,,
-main,007AB4,jsr,000AF4,open,,
-main,007ABA,bra,007C82,open,,
-main,007AC2,bne,007C82,open,,
-main,007AC2,fallthrough,007AC6,open,,
-main,007ACC,bne,007C82,open,,
-main,007ACC,fallthrough,007AD0,open,,
-main,007AD4,ble,007ADE,open,,
-main,007AD4,fallthrough,007AD6,open,,
-main,007ADA,bgt,007C82,open,,
-main,007ADA,fallthrough,007ADE,open,,
-main,007AE0,bmi,007BFE,open,,
-main,007AE0,fallthrough,007AE4,open,,
-main,007AE8,beq,007AEE,open,,
-main,007AE8,fallthrough,007AEA,open,,
-main,007AF4,jsr,0081EA,open,,
-main,007AF8,bcs,007B08,open,,
-main,007AF8,fallthrough,007AFA,open,,
-main,007AFE,jsr,0081EA,open,,
-main,007B02,bcs,007B08,open,,
-main,007B02,fallthrough,007B04,open,,
-main,007B04,bra,007C82,open,,
-main,007B30,bne,007B90,open,,
-main,007B30,fallthrough,007B32,open,,
-main,007B3E,beq,007BBA,open,,
-main,007B3E,fallthrough,007B40,open,,
-main,007B4C,bcs,007BBA,open,,
-main,007B4C,fallthrough,007B4E,open,,
-main,007B5A,jsr,00733C,open,,
-main,007B6C,bcs,007BBA,open,,
-main,007B6C,fallthrough,007B6E,open,,
-main,007B7C,bmi,007B88,open,,
-main,007B7C,fallthrough,007B7E,open,,
-main,007B82,jsr,000AF4,open,,
-main,007B8C,bra,007C82,open,,
-main,007BA8,jsr,000AF4,open,,
-main,007BB0,jsr,01AC50,open,,
-main,007BB6,bra,007C82,open,,
-main,007BD2,beq,007BF2,open,,
-main,007BD2,fallthrough,007BD4,open,,
-main,007BDC,bmi,007BE8,open,,
-main,007BDC,fallthrough,007BDE,open,,
-main,007BE2,jsr,000AF4,open,,
-main,007BEC,jsr,001884,open,,
-main,007C08,bne,007C82,open,,
-main,007C08,fallthrough,007C0A,open,,
-main,007C12,bne,007C18,open,,
-main,007C12,fallthrough,007C14,open,,
-main,007C18,jsr,0081EA,open,,
-main,007C1C,bcc,007C78,open,,
-main,007C1C,fallthrough,007C1E,open,,
-main,007C38,bmi,007C44,open,,
-main,007C38,fallthrough,007C3A,open,,
-main,007C3E,jsr,000AF4,open,,
-main,007C74,bne,007B90,open,,
-main,007C74,fallthrough,007C78,open,,
-main,007C7C,bne,007C82,open,,
-main,007C7C,fallthrough,007C7E,open,,
-main,007C7E,jsr,0083A6,open,,
-main,007C88,bls,007CA4,open,,
-main,007C88,fallthrough,007C8A,open,,
-main,007C8E,jsr,00827E,open,,
-main,007C92,bcc,007CA4,open,,
-main,007C92,fallthrough,007C94,open,,
-main,007C9E,jsr,000AF4,open,,
-main,007CA4,jsr,0082B0,open,,
-main,007CA8,jsr,0082F0,open,,
-main,007CB0,bpl,007CB4,open,,
-main,007CB0,fallthrough,007CB2,open,,
+main,007A8E,beq,007ABE,gekoppeld,game/match,gewone bal
+main,007A8E,fallthrough,007A90,gekoppeld,game/match,krachtig schot
+main,007A9E,bne,007AA4,gekoppeld,possession.resolve_power_contact,keeper ploeg 0
+main,007A9E,fallthrough,007AA0,gekoppeld,possession.resolve_power_contact,keeper ploeg 1
+main,007AA4,jsr,00827E,gekoppeld,possession.resolve_power_contact,keeper binnen exclusief vak testen
+main,007AA8,bcc,007ABA,gekoppeld,possession.resolve_power_contact,mis
+main,007AA8,fallthrough,007AAA,gekoppeld,possession.resolve_power_contact,keeper geraakt
+main,007AB4,jsr,000AF4,gekoppeld,possession.resolve_power_contact,power_contact naar keeper
+main,007ABA,bra,007C82,gekoppeld,possession.resolve_power_contact,geen gewone onderschepping
+main,007AC2,bne,007C82,gekoppeld,game/match,hergroeperen zonder contact
+main,007AC2,fallthrough,007AC6,gekoppeld,game/match,toets grensvlaggen
+main,007ACC,bne,007C82,gekoppeld,game/match,bal buiten of keeperimpact
+main,007ACC,fallthrough,007AD0,gekoppeld,game/match,bal in spel
+main,007AD4,ble,007ADE,gekoppeld,possession.resolve_contacts,geen bescherming
+main,007AD4,fallthrough,007AD6,gekoppeld,possession.resolve_contacts,wachttijd aftellen
+main,007ADA,bgt,007C82,gekoppeld,possession.resolve_contacts,nog beschermd
+main,007ADA,fallthrough,007ADE,gekoppeld,possession.resolve_contacts,contact toegestaan
+main,007AE0,bmi,007BFE,gekoppeld,possession.resolve_contacts,bezit: alleen tegenstander
+main,007AE0,fallthrough,007AE4,gekoppeld,possession.resolve_contacts,vrije bal
+main,007AE8,beq,007AEE,gekoppeld,possession.resolve_contacts,geen landingsklok
+main,007AE8,fallthrough,007AEA,gekoppeld,possession.resolve_contacts,land_ticks aftellen buiten keeper_service
+main,007AF4,jsr,0081EA,gekoppeld,possession.resolve_contacts,scan posities 1-11
+main,007AF8,bcs,007B08,gekoppeld,possession.resolve_contacts,contact ploeg 0
+main,007AF8,fallthrough,007AFA,gekoppeld,possession.resolve_contacts,door naar ploeg 1
+main,007AFE,jsr,0081EA,gekoppeld,possession.resolve_contacts,scan posities 12-22
+main,007B02,bcs,007B08,gekoppeld,possession.resolve_contacts,contact ploeg 1
+main,007B02,fallthrough,007B04,gekoppeld,possession.resolve_contacts,geen ontvanger
+main,007B04,bra,007C82,gekoppeld,possession.resolve_contacts,vrije bal blijft vrij
+main,007B30,bne,007B90,gekoppeld,possession.take_contact,keeper neemt aan
+main,007B30,fallthrough,007B32,gekoppeld,possession.take_contact,veldspeler neemt aan
+main,007B3E,beq,007BBA,gekoppeld,possession.take_contact,ontvangende ploeg zojuist overgenomen
+main,007B3E,fallthrough,007B40,onbereikbaar,,7B16 schrijft dezelfde kant die 7B32 vergelijkt
+main,007B4C,bcs,007BBA,onbereikbaar,,7B3E altijd genomen
+main,007B4C,fallthrough,007B4E,onbereikbaar,,7B3E altijd genomen
+main,007B5A,jsr,00733C,onbereikbaar,,7B3E altijd genomen
+main,007B6C,bcs,007BBA,onbereikbaar,,7B3E altijd genomen
+main,007B6C,fallthrough,007B6E,onbereikbaar,,7B3E altijd genomen
+main,007B7C,bmi,007B88,onbereikbaar,,7B3E altijd genomen
+main,007B7C,fallthrough,007B7E,onbereikbaar,,7B3E altijd genomen
+main,007B82,jsr,000AF4,onbereikbaar,,7B3E altijd genomen
+main,007B8C,bra,007C82,onbereikbaar,,7B3E altijd genomen
+main,007BA8,jsr,000AF4,gekoppeld,possession.take_contact,goalkeeper/handling.pickup start collect
+main,007BB0,jsr,01AC50,gekoppeld,possession.take_contact,keeper_possession
+main,007BB6,bra,007C82,gekoppeld,possession.take_contact,geen dribbel door keeper
+main,007BD2,beq,007BF2,gekoppeld,possession.take_contact,stilstaande bal direct spelen
+main,007BD2,fallthrough,007BD4,gekoppeld,possession.take_contact,bewegende bal aannemen
+main,007BDC,bmi,007BE8,onbereikbaar,,8212 verwerpt negatief record vóór ontvangst
+main,007BDC,fallthrough,007BDE,gekoppeld,possession.take_contact,ontvangst starten
+main,007BE2,jsr,000AF4,gekoppeld,possession.take_contact,receive_ball
+main,007BEC,jsr,001884,gekoppeld,possession.take_contact,first_touch
+main,007C08,bne,007C82,gekoppeld,possession.resolve_contacts,keeper houdt vast
+main,007C08,fallthrough,007C0A,gekoppeld,possession.resolve_contacts,veldspeler aanvechtbaar
+main,007C12,bne,007C18,gekoppeld,possession.resolve_contacts,tegenstander ploeg 0
+main,007C12,fallthrough,007C14,gekoppeld,possession.resolve_contacts,tegenstander ploeg 1
+main,007C18,jsr,0081EA,gekoppeld,possession.resolve_contacts,scan 11 tegenstanders met venster 40 bij 32 per zijde
+main,007C1C,bcc,007C78,gekoppeld,possession.resolve_contacts,geen afpakactie
+main,007C1C,fallthrough,007C1E,gekoppeld,possession.resolve_contacts,bal wisselt van eigenaar
+main,007C38,bmi,007C44,open,,Kan een negatieve balbezitter zijn actie voortzetten bij balverlies?
+main,007C38,fallthrough,007C3A,open,,Kan een negatieve balbezitter zijn actie voortzetten bij balverlies?
+main,007C3E,jsr,000AF4,gekoppeld,possession.take_contact,hit_reactions.hit onderbreekt dribbel
+main,007C74,bne,007B90,gekoppeld,possession.take_contact,keeper neemt over
+main,007C74,fallthrough,007C78,gekoppeld,possession.take_contact,veldspeler neemt over
+main,007C7C,bne,007C82,gekoppeld,possession.resolve_contacts,stopped blokkeert dribbel
+main,007C7C,fallthrough,007C7E,gekoppeld,possession.resolve_contacts,dribbel toegestaan
+main,007C7E,jsr,0083A6,gekoppeld,possession.resolve_contacts,ball.follow_boot
+main,007C88,bls,007CA4,gekoppeld,game/match,snelheid hoogstens 16
+main,007C88,fallthrough,007C8A,gekoppeld,game/match,toets scheidsrechter
+main,007C8E,jsr,00827E,gekoppeld,game/match,contactvak scheidsrechter
+main,007C92,bcc,007CA4,gekoppeld,game/match,geen botsing
+main,007C92,fallthrough,007C94,gekoppeld,game/match,scheidsrechter geraakt
+main,007C9E,jsr,000AF4,gekoppeld,game/match,ball_contact
+main,007CA4,jsr,0082B0,gekoppeld,game/match,ball.advance_flight bepaalt snelheid
+main,007CA8,jsr,0082F0,gekoppeld,game/match,ball.advance verplaatst bal
+main,007CB0,bpl,007CB4,gekoppeld,game/match,absolute X rechts
+main,007CB0,fallthrough,007CB2,gekoppeld,game/match,absolute X links
 main,007CB8,beq,007CF6,open,,
 main,007CB8,fallthrough,007CBA,open,,
 main,007CC2,beq,007CD0,open,,
@@ -2135,126 +2135,126 @@ main,0080AC,jsr,00778E,open,,
 main,0080B2,bpl,0080C6,open,,
 main,0080B2,fallthrough,0080B4,open,,
 main,0080CA,jsr,0008D8,open,,
-main,0080E4,jsr,0080F8,open,,
-main,0080F0,jsr,0080F8,open,,
-main,0080F4,bra,007A8A,open,,
-main,008116,beq,0081A6,open,,
-main,008116,fallthrough,00811A,open,,
-main,008126,jsr,007416,open,,
-main,00812E,bmi,008136,open,,
-main,00812E,fallthrough,008130,open,,
-main,00813A,bcc,00815A,open,,
-main,00813A,fallthrough,00813C,open,,
-main,008158,bra,0081A6,open,,
-main,00815E,bcc,00817C,open,,
-main,00815E,fallthrough,008160,open,,
-main,00817A,bra,0081A6,open,,
-main,008180,bcc,008198,open,,
-main,008180,fallthrough,008182,open,,
-main,008196,bra,0081A6,open,,
-main,00819C,bcc,0081A6,open,,
-main,00819C,fallthrough,00819E,open,,
-main,0081AA,counter expired,0081AE,open,,
-main,0081AA,dbra,008114,open,,
-main,0081AE,rts,,open,,
-main,0081EE,beq,0081F8,open,,
-main,0081EE,fallthrough,0081F0,open,,
-main,0081F4,beq,0081F8,open,,
-main,0081F4,fallthrough,0081F6,open,,
-main,0081F6,rts,,open,,
-main,008200,bmi,00820E,open,,
-main,008200,fallthrough,008202,open,,
-main,00820A,bls,00820E,open,,
-main,00820A,fallthrough,00820C,open,,
-main,008212,bmi,00825C,open,,
-main,008212,fallthrough,008214,open,,
-main,008214,beq,00825C,open,,
-main,008214,fallthrough,008216,open,,
-main,00821A,bne,00825C,open,,
-main,00821A,fallthrough,00821C,open,,
-main,008226,bcc,00825C,open,,
-main,008226,fallthrough,008228,open,,
-main,008234,bcc,00825C,open,,
-main,008234,fallthrough,008236,open,,
-main,008244,bcc,00825C,open,,
-main,008244,fallthrough,008246,open,,
-main,00824A,bne,008252,open,,
-main,00824A,fallthrough,00824C,open,,
-main,008250,bne,00825C,open,,
-main,008250,fallthrough,008252,open,,
-main,00825A,rts,,open,,
-main,008260,counter expired,008264,open,,
-main,008260,dbra,008210,open,,
-main,008264,rts,,open,,
-main,008280,bmi,0082AE,open,,
-main,008280,fallthrough,008282,open,,
-main,008282,beq,0082AE,open,,
-main,008282,fallthrough,008284,open,,
-main,00828E,bcc,0082AE,open,,
-main,00828E,fallthrough,008290,open,,
-main,00829E,bcc,0082AE,open,,
-main,00829E,fallthrough,0082A0,open,,
-main,0082AE,rts,,open,,
-main,0082B8,bne,0082C4,open,,
-main,0082B8,fallthrough,0082BA,open,,
-main,0082C2,beq,0082EE,open,,
-main,0082C2,fallthrough,0082C4,open,,
-main,0082D4,jsr,002038,open,,
-main,0082EE,rts,,open,,
-main,008304,bne,0083A4,open,,
-main,008304,fallthrough,008308,open,,
-main,008316,bne,00831E,open,,
-main,008316,fallthrough,008318,open,,
-main,008324,bge,00832C,open,,
-main,008324,fallthrough,008326,open,,
-main,008338,bpl,0083A4,open,,
-main,008338,fallthrough,00833A,open,,
-main,008340,blt,008358,open,,
-main,008340,fallthrough,008342,open,,
-main,008354,beq,00838E,open,,
-main,008354,fallthrough,008356,open,,
-main,008356,bra,0083A4,open,,
-main,00836E,bhi,008380,open,,
-main,00836E,fallthrough,008370,open,,
-main,008378,ble,00838E,open,,
-main,008378,fallthrough,00837A,open,,
-main,00837E,bhi,00838E,open,,
-main,00837E,fallthrough,008380,open,,
-main,008382,jsr,00778E,open,,
-main,008386,bne,00838E,open,,
-main,008386,fallthrough,008388,open,,
-main,00839E,bhi,0083A4,open,,
-main,00839E,fallthrough,0083A0,open,,
-main,0083A4,rts,,open,,
-main,0083AC,beq,0083B2,open,,
-main,0083AC,fallthrough,0083AE,open,,
-main,0083B0,bra,0083B6,open,,
-main,0083C2,jsr,007416,open,,
-main,0083CA,bne,0083E4,open,,
-main,0083CA,fallthrough,0083CC,open,,
-main,0083D0,bls,0083D8,open,,
-main,0083D0,fallthrough,0083D2,open,,
-main,0083D6,bra,008420,open,,
-main,0083DC,bcc,008444,open,,
-main,0083DC,fallthrough,0083DE,open,,
-main,0083E2,bra,008420,open,,
-main,0083E8,bls,0083EE,open,,
-main,0083E8,fallthrough,0083EA,open,,
-main,0083F2,bpl,0083F6,open,,
-main,0083F2,fallthrough,0083F4,open,,
-main,0083FA,bhi,008404,open,,
-main,0083FA,fallthrough,0083FC,open,,
-main,008402,bra,008420,open,,
-main,008408,bls,00840E,open,,
-main,008408,fallthrough,00840A,open,,
-main,00840C,bra,008410,open,,
-main,008412,bmi,008416,open,,
-main,008412,fallthrough,008414,open,,
-main,008424,jsr,002038,open,,
-main,008448,bhi,00845E,open,,
-main,008448,fallthrough,00844A,open,,
-main,00845A,jsr,008568,open,,
-main,00845E,rts,,open,,
+main,0080E4,jsr,0080F8,gekoppeld,relations.rank,rangschik ploeg 0
+main,0080F0,jsr,0080F8,gekoppeld,relations.rank,rangschik ploeg 1
+main,0080F4,bra,007A8A,gekoppeld,relations.rank,terug naar balcontact in game/match
+main,008116,beq,0081A6,gekoppeld,relations.rank,weggestuurd overslaan
+main,008116,fallthrough,00811A,gekoppeld,relations.rank,afstand meten
+main,008126,jsr,007416,gekoppeld,relations.rank,geo.polar
+main,00812E,bmi,008136,gekoppeld,relations.rank,landing zonder publicatie
+main,00812E,fallthrough,008130,gekoppeld,relations.rank,bearing en distance publiceren
+main,00813A,bcc,00815A,gekoppeld,relations.rank,niet dichter dan eerste
+main,00813A,fallthrough,00813C,gekoppeld,relations.rank,invoegen op 1
+main,008158,bra,0081A6,gekoppeld,relations.rank,na invoegen 1 verder
+main,00815E,bcc,00817C,gekoppeld,relations.rank,niet dichter dan tweede
+main,00815E,fallthrough,008160,gekoppeld,relations.rank,invoegen op 2
+main,00817A,bra,0081A6,gekoppeld,relations.rank,na invoegen 2 verder
+main,008180,bcc,008198,gekoppeld,relations.rank,niet dichter dan derde
+main,008180,fallthrough,008182,gekoppeld,relations.rank,invoegen op 3
+main,008196,bra,0081A6,gekoppeld,relations.rank,na invoegen 3 verder
+main,00819C,bcc,0081A6,gekoppeld,relations.rank,buiten top vier
+main,00819C,fallthrough,00819E,gekoppeld,relations.rank,invoegen op 4
+main,0081AA,counter expired,0081AE,gekoppeld,relations.rank,tien beoordeeld
+main,0081AA,dbra,008114,gekoppeld,relations.rank,volgende veldspeler
+main,0081AE,rts,,gekoppeld,relations.rank,rangschikking klaar
+main,0081EE,beq,0081F8,gekoppeld,possession.scan,wedstrijd
+main,0081EE,fallthrough,0081F0,uitgesteld,,demoselectie
+main,0081F4,beq,0081F8,uitgesteld,,demo doorlaten
+main,0081F4,fallthrough,0081F6,uitgesteld,,demo negeren
+main,0081F6,rts,,uitgesteld,,demo zonder contact
+main,008200,bmi,00820E,gekoppeld,possession.resolve_contacts,bezet 40/32
+main,008200,fallthrough,008202,gekoppeld,possession.resolve_contacts,vrij
+main,00820A,bls,00820E,gekoppeld,possession.resolve_contacts,snelheid t/m 40: 104/88
+main,00820A,fallthrough,00820C,gekoppeld,possession.resolve_contacts,boven 40: 64/48
+main,008212,bmi,00825C,gekoppeld,possession.scan,relations.available of keeper-effect blokkeert
+main,008212,fallthrough,008214,gekoppeld,possession.scan,niet geblokkeerd
+main,008214,beq,00825C,gekoppeld,possession.scan,weggestuurd
+main,008214,fallthrough,008216,gekoppeld,possession.scan,actief
+main,00821A,bne,00825C,gekoppeld,possession.scan,playing_ball verhindert tweede contact
+main,00821A,fallthrough,00821C,gekoppeld,possession.scan,mag spelen
+main,008226,bcc,00825C,gekoppeld,possession.scan,hoogte buiten bereik
+main,008226,fallthrough,008228,gekoppeld,possession.scan,hoogte 0 t/m 447
+main,008234,bcc,00825C,gekoppeld,possession.scan,X buiten bereik
+main,008234,fallthrough,008236,gekoppeld,possession.scan,X binnen bereik
+main,008244,bcc,00825C,gekoppeld,possession.scan,Y buiten bereik
+main,008244,fallthrough,008246,gekoppeld,possession.scan,Y binnen bereik
+main,00824A,bne,008252,gekoppeld,possession.scan,andere speler
+main,00824A,fallthrough,00824C,gekoppeld,possession.scan,vorige eigenaar
+main,008250,bne,00825C,gekoppeld,possession.scan,geen directe terugspeelbal
+main,008250,fallthrough,008252,gekoppeld,possession.scan,blokkade vrij
+main,00825A,rts,,gekoppeld,possession.scan,eerste contact wint en take_contact wist bit 12
+main,008260,counter expired,008264,gekoppeld,possession.scan,ploeg afgezocht
+main,008260,dbra,008210,gekoppeld,possession.scan,volgende positie
+main,008264,rts,,gekoppeld,possession.scan,geen contact
+main,008280,bmi,0082AE,gekoppeld,possession.resolve_power_contact + game/match,keeper geblokkeerd of scheidsrechter bezig
+main,008280,fallthrough,008282,gekoppeld,possession.resolve_power_contact + game/match,contact toegestaan
+main,008282,beq,0082AE,open,,Kunnen keeper of scheidsrechter een nulrecord hebben tijdens balcontact?
+main,008282,fallthrough,008284,open,,Kunnen keeper of scheidsrechter een nulrecord hebben tijdens balcontact?
+main,00828E,bcc,0082AE,gekoppeld,possession.resolve_power_contact + game/match,hoogte buiten bereik
+main,00828E,fallthrough,008290,gekoppeld,possession.resolve_power_contact + game/match,hoogte 0 t/m 447
+main,00829E,bcc,0082AE,gekoppeld,possession.resolve_power_contact + game/match,X buiten bereik
+main,00829E,fallthrough,0082A0,gekoppeld,possession.resolve_power_contact + game/match,X in [-40;40)
+main,0082AE,rts,,gekoppeld,possession.resolve_power_contact + game/match,Y in [-32;32) vereist
+main,0082B8,bne,0082C4,gekoppeld,ball.advance_flight,snelheid veranderd
+main,0082B8,fallthrough,0082BA,gekoppeld,ball.advance_flight,vergelijk richting
+main,0082C2,beq,0082EE,gekoppeld,ball.advance_flight,hergebruik vx en vy
+main,0082C2,fallthrough,0082C4,gekoppeld,ball.advance_flight,richting veranderd
+main,0082D4,jsr,002038,gekoppeld,ball.advance_flight,geo.vector met getekende snelheid
+main,0082EE,rts,,gekoppeld,ball.advance_flight,horizontale vector klaar
+main,008304,bne,0083A4,gekoppeld,ball.advance_flight,powered: alleen XY
+main,008304,fallthrough,008308,gekoppeld,ball.advance_flight,zwaartekracht
+main,008316,bne,00831E,gekoppeld,ball.advance_flight,daling 0x1A000
+main,008316,fallthrough,008318,gekoppeld,ball.advance_flight,daling 0x1E000
+main,008324,bge,00832C,gekoppeld,ball.advance_flight,behoud daalsnelheid
+main,008324,fallthrough,008326,gekoppeld,ball.advance_flight,begrens op -128
+main,008338,bpl,0083A4,gekoppeld,ball.advance_flight,geen grondcontact
+main,008338,fallthrough,00833A,gekoppeld,ball.advance_flight,onder grondvlak
+main,008340,blt,008358,gekoppeld,ball.advance_flight,harde stuit
+main,008340,fallthrough,008342,gekoppeld,ball.advance_flight,zachte landing
+main,008354,beq,00838E,gekoppeld,ball.advance_flight,even tick afremmen
+main,008354,fallthrough,008356,gekoppeld,ball.advance_flight,oneven tick
+main,008356,bra,0083A4,gekoppeld,ball.advance_flight,behoud grondsnelheid
+main,00836E,bhi,008380,gekoppeld,ball.advance_flight,sneller dan 32: spray
+main,00836E,fallthrough,008370,gekoppeld,ball.advance_flight,toets stuit
+main,008378,ble,00838E,gekoppeld,ball.advance_flight,stuit t/m 32 zonder spray
+main,008378,fallthrough,00837A,gekoppeld,ball.advance_flight,hoge stuit
+main,00837E,bhi,00838E,gekoppeld,ball.advance_flight,Y buiten grens
+main,00837E,fallthrough,008380,gekoppeld,ball.advance_flight,spray op veld
+main,008382,jsr,00778E,gekoppeld,ball.advance_flight,field_effects.spray
+main,008386,bne,00838E,gekoppeld,ball.advance_flight,geen vrij effectslot
+main,008386,fallthrough,008388,gekoppeld,ball.advance_flight,richting opslaan
+main,00839E,bhi,0083A4,gekoppeld,ball.advance_flight,na afremmen verder
+main,00839E,fallthrough,0083A0,gekoppeld,ball.advance_flight,snelheid t/m 4 stopt
+main,0083A4,rts,,gekoppeld,ball.advance_flight,einde vluchtstap
+main,0083AC,beq,0083B2,gekoppeld,ball.follow_boot,stilstand wist snelheid
+main,0083AC,fallthrough,0083AE,gekoppeld,ball.follow_boot,speler verplaatst
+main,0083B0,bra,0083B6,gekoppeld,ball.follow_boot,onthoud nieuwe positie
+main,0083C2,jsr,007416,gekoppeld,ball.follow_boot,geo.polar t.o.v. speler
+main,0083CA,bne,0083E4,gekoppeld,ball.follow_boot,afwijkende hoek
+main,0083CA,fallthrough,0083CC,gekoppeld,ball.follow_boot,recht vooruit
+main,0083D0,bls,0083D8,gekoppeld,ball.follow_boot,binnen straal
+main,0083D0,fallthrough,0083D2,gekoppeld,ball.follow_boot,te ver
+main,0083D6,bra,008420,gekoppeld,ball.follow_boot,verplaats naar buitenstraal
+main,0083DC,bcc,008444,gekoppeld,ball.follow_boot,afstand groot genoeg
+main,0083DC,fallthrough,0083DE,gekoppeld,ball.follow_boot,te dichtbij
+main,0083E2,bra,008420,gekoppeld,ball.follow_boot,verplaats naar binnenstraal
+main,0083E8,bls,0083EE,gekoppeld,ball.follow_boot,behoud afstand
+main,0083E8,fallthrough,0083EA,gekoppeld,ball.follow_boot,begrens tot buitenstraal
+main,0083F2,bpl,0083F6,gekoppeld,ball.follow_boot,positieve afwijking
+main,0083F2,fallthrough,0083F4,gekoppeld,ball.follow_boot,absolute waarde negatieve afwijking
+main,0083FA,bhi,008404,gekoppeld,ball.follow_boot,afwijking boven 8
+main,0083FA,fallthrough,0083FC,gekoppeld,ball.follow_boot,neem kijkrichting over
+main,008402,bra,008420,gekoppeld,ball.follow_boot,herbereken positie
+main,008408,bls,00840E,gekoppeld,ball.follow_boot,draai 8
+main,008408,fallthrough,00840A,gekoppeld,ball.follow_boot,draai 16
+main,00840C,bra,008410,gekoppeld,ball.follow_boot,gebruik grote stap
+main,008412,bmi,008416,gekoppeld,ball.follow_boot,positieve hoekstap
+main,008412,fallthrough,008414,gekoppeld,ball.follow_boot,negatieve hoekstap
+main,008424,jsr,002038,gekoppeld,ball.follow_boot,geo.vector behoudt subpixelpositie
+main,008448,bhi,00845E,gekoppeld,ball.follow_boot,buiten binnenstraal
+main,008448,fallthrough,00844A,gekoppeld,ball.follow_boot,dribbeltik
+main,00845A,jsr,008568,gekoppeld,ball.follow_boot,snelheid 34 en verticale snelheid -19
+main,00845E,rts,,gekoppeld,ball.follow_boot,einde dribbelstap
 main,008464,jsr,001884,open,,
 main,00846E,beq,008472,open,,
 main,00846E,fallthrough,008470,open,,

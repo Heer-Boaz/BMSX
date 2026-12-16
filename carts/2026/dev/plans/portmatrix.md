@@ -6,11 +6,13 @@
 Alleen een koppeling met concrete code en effect telt; geen overerving van een groepsstatus.
 Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
-| CPU | Routes | Gekoppeld | Open | Uitgesteld | Gekoppeld / alle routes |
-|---|---:|---:|---:|---:|---:|
-| main | 13.278 | 63 | 13.207 | 8 | 0,47% |
-| sound | 513 | 0 | 513 | 0 | 0,00% |
-| Samen | 13.791 | 63 | 13.720 | 8 | 0,46% |
+| CPU | Routes | Gekoppeld | Open | Uitgesteld | Onbereikbaar¹ | Gekoppeld / alle routes |
+|---|---:|---:|---:|---:|---:|---:|
+| main | 13.278 | 239 | 13.016 | 12 | 11 | 1,80% |
+| sound | 513 | 0 | 513 | 0 | 0 | 0,00% |
+| Samen | 13.791 | 239 | 13.529 | 12 | 11 | 1,73% |
+
+¹ Via de bekende ingangen. 7B16 schrijft de ploeg die 7B32 vergelijkt; 8212 sluit negatieve records uit vóór 7BDC. Geen van deze takken telt als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
 hier nog mee. De 361 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
@@ -33,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 1751E → 8212 | Teruggeroepen veldspeler onderschept geen losse pass meer. | recall_during_pass faalde vóór de wijziging. loose_ball, contact, official_contact, restart_orders, goal_restart, score en discipline 118/118. |
 | 07622–07758 | Teruggeroepen balbezitter uitgesloten van sliding. | slide_during_recall faalde vóór de wijziging. contact 28/28. |
 | B2A6, CB3E / CE26, CB52 / CBEA | Afzet bij kopduel telt mee voor de herhaling. Richting na balcontact; schaduw volgt pose. | replay_history, footwork, clearance, attack, duel, discipline en replay 107/107. |
 | 2EB1C / 2EB8A → A66A / A91A, A6EE, 846A / 852A | Bij balverlies tijdens de draai of hakbal gaat het voetcontact door. Alleen het vrijgeven van de bal vereist nog bezit. | World met eigenaarswissel: schot A4A → 500,1100,0; pass A4A en hakbal A4C → 3F,E00,0. Snelheid 25 en richting 33 blijven behouden. Cart: late_shot en late_pass faalden voordien, nu inclusief late_backheel geslaagd. attack, footwork, delivery, pass_credit, special, replay_history 92/92. |

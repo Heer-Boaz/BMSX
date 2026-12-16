@@ -215,6 +215,16 @@ return {kind='unit',tests={
 	strike_held = function() challenge_reception('standing_strike',true) end,
 	trip_trap = function() challenge_reception('trip',false) end,
 	captain_strike = function() challenge_reception('captain_strike',false) end,
+	-- 1751E / 8212: a formation recall takes effect before the runner moves.
+	recall_during_pass = function()
+		local m<const> = loose()
+		local runner<const> = m.players[12]
+		m.ball.x=runner.x<<16
+		require('game/formation').recall(m,runner.side)
+		possession.resolve_contacts(m)
+		assert(not runner.has_ball,'recalled runner intercepted a loose pass')
+		m.scene:dispose()
+	end,
 	slide_interception = function()
 		local m<const> = loose()
 		local runner<const>,ball<const> = m.players[12],m.ball
