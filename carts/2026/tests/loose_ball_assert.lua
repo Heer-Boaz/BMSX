@@ -173,6 +173,23 @@ return {kind='unit',tests={
 	deep_shot = function() deep_switch(false,-0x1200) end,
 	outside_shot = function() deep_switch(false,-0x11ff) end,
 	coop_deep_shot = function() deep_switch(true,-0x1200) end,
+	keeper_delivery = function()
+		local m<const> = loose()
+		local pad<const>,keeper<const>,runner<const> = m.cup.pads[0],m.players[11],m.players[5]
+		controls.assign(pad,keeper)
+		possession.claim(m,keeper)
+		m.ball:release(m.owner,keeper,128,40,0)
+		m.ball.x=-0x1200<<16
+		runner.x,runner.y=-0x1200,0xe80
+		rank(m,m.ranks,-0x1200,0xe80,true)
+		controls.steer(m,0,true)
+		assert(pad.actor==keeper,'no handoff to an attacker on the penalty line')
+		runner.x=-0x11ff
+		rank(m,m.ranks,-0x1200,0xe80,true)
+		controls.steer(m,0,true)
+		assert(pad.actor==runner,'take control one unit back towards midfield')
+		m.scene:dispose()
+	end,
 	sideline_switch = function() sideline(false) end,
 	coop_sideline_switch = function() sideline(true) end,
 	contested_reception = function()
