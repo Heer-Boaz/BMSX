@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| D718, D778–D874, D92A, DA12–DAA8 | Losse S-markering boven de aanvoerder. Na 50 wisselcontroles vliegt de verkleinde poortaanwijzer naar de volgende speler. De bediening gaat direct over. | VS–Frankrijk, rechts 2895–2954, ticks 2624–2859. MAME-spritelijst versus cart: 236/236 gelijk voor speler, anker en schaal van 1P en aanwezigheid van S; anker van S 104/104. Vier wissels; 2787–2799 op halve grootte. Geen beeldvergelijking voor 2P. |
 | B352–B3D2, D3CA, CD46–CDD6, 8578, BF0C, 2400C | Alleen de aanvoerder of expliciete speciale invoer doet de krachtige sliding. Laatste gewone contact neemt de bal af zonder val. | Twee gecontroleerde World-routes: 2 × 94/94 gelijke balticks en 2 × 49/49 gelijke speler- en effectmetingen. Zie hieronder. |
 | B376, AC66–ACBC, AAEE–AC64, BB92, DB9C, DC14 | Sliding waarschuwt de gemarkeerde speler. Uitwijkpas, sprong zonder of met bal, ook vanuit stilstand met bal. A722 → ACBC telt beide stappen voor het schot uit de loop. | VS–Frankrijk (World, MAME) ticks 2624–2699: 3 × 76/76 gelijk voor de zeven balwaarden. Gecontroleerde invoer, geen bewijs voor frequentie in vrij spel. |
 | 7B14–7B3E | Geen extra knockdown bij een snelle losse bal via deze route | BFINS schrijft de kant van de ontvanger vóór BFEXTU die met dezelfde speler vergelijkt. BEQ naar 7BBA; 7B40–7B8C niet via deze ingang. |
@@ -450,7 +451,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 0D130–0D174 | 2 | Aanwezig | Ploeggenoot selecteren en overeind helpen. | footballer/assistance. |
 | 0D262–0D266 | 2 | Aanwezig | Ontvanger van speciale pass: bit 0 of bit 9. | special_shot.receive onderscheidt bestelde pass en automatische aanvoerdersroute. |
 | 0D336–0D4BA | 7 | Aanwezig | Zeven keuzes en puntenafschrijving. | game/orders, rules/special_menu en actors/join_station. |
-| 0D4FE–0DA52 | 7 | Aanwezig | Toewijzing besturing, aanwijzer, spelerwissel en aflopende keuze. | controls, selection_station, field_input, game/orders (begeleiding). |
+| 0D4FE–0DA52 | 7 | Aanwezig | Toewijzing besturing, aanwijzer, spelerwissel en aflopende keuze. | controls, player_marker, pitch, selection_station, field_input, game/orders (begeleiding). |
 | 0DAAA–0DD00 | 11 | Deels | Ploeggegevens, startposities en formatie opvragen. | formation, roster, celebration_motion.home. Controle per hervatting nodig. |
 | 0E5E2–0EA18 | 11 | Aanwezig | Continue, keuze na gelijkspel, aftellen, cijfers en opruimen. | continue_offer, continue_referee; muziek 68 en fade 9B via AEM. |
 | 0EA62 | 1 | Aanwezig | Einde wedstrijd met tekenen van de reactie. | full_time en content/full_time, zie eindsignaal.md. |

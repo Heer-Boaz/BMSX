@@ -1,5 +1,6 @@
 local committed<const> = require('game/relations').committed
 local selection_heading<const>: *u16 = require('rules/field_input').selection_heading
+local marker<const> = require('game/player_marker')
 local portrait<const> = require('game/captain_portrait')
 local teams<const> = require('game/teams')
 
@@ -26,6 +27,7 @@ local assign<const> = function(controller, footballer)
 		if footballer then previous.switch_wait=0x22 end
 	end
 	controller.actor,controller.receiver,controller.rank=footballer,nil,1
+	controller.switch_polls,controller.marker_flying=50,false
 	if not footballer then return end
 	footballer.control, footballer.last_port = controller, controller.port
 	footballer.primary_run = false
@@ -113,6 +115,7 @@ local attach<const> = function(match,controller,side)
 	-- d6de starts the controller search at the captain, not at slot zero.
 	while match.players[i].control or match.players[i].sent_off do i=i+1 end
 	assign(controller,match.players[i])
+	marker.sample(controller)
 	rebuild(match,side,controller)
 end
 
@@ -125,6 +128,7 @@ local deep_attack<const>, victim_reach<const>, stick_tolerance<const> = -0x1200,
 local switch_player<const> = function(match, controller, stick)
 	local current<const> = controller.actor
 	if current.has_ball or match.teams[controller.side].outfield_count==0 then return end
+	if controller.switch_polls>0 then controller.switch_polls=controller.switch_polls-1 end
 	local side<const> = controller.side
 	local team<const> = match.teams[side]
 	local coop<const> = team.count == 2
@@ -174,7 +178,9 @@ local switch_player<const> = function(match, controller, stick)
 	-- 9d9e..9dc4: on taking the stick from the CPU, start from the
 	-- pose, not the sub-octant heading of the previous formation run.
 	if not candidate.control then candidate.target=candidate.facing end
+	local travel<const> = controller.switch_polls==0
 	assign(controller, candidate)
+	if travel then marker.transfer(controller,current) end
 	candidate.boost, candidate.pursuing = 0, false
 	candidate.state_machines:dispatch('leave_position')
 end
@@ -190,6 +196,7 @@ local steer<const> = function(match, keys, allow_switch)
 			local player<const> = controller.actor
 			player.last_command, player.command = controller.command, command
 			controller.command = command
+			marker.sample(controller)
 		end
 	end
 end

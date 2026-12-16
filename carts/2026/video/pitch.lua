@@ -98,10 +98,14 @@ local draw<const> = function(component,batch)
 	-- physical port. A change of possession does not swap 1P and 2P.
 	if not piet.player and not game:has_tag('await_kickoff') and (not g or g.hud) then
 		for port=0,1 do
-			local a<const> = game.cup.pads[port].actor
-			if a and not a.held_by and a.scale>0 then
-				local lift<const> = ((a.scale>>3)*0xc0)>>16
-				art.draw(batch,0x11e5+port+4*a.side+(a.captain and 8 or 0),0,160-a.screen_x,240-a.screen_y-lift,256,256)
+			local pad<const> = game.cup.pads[port]
+			if pad.actor then
+				if pad.marker_graphic then
+					local size<const> = pad.marker_flying and 128 or 256
+					art.draw(batch,pad.marker_graphic,0,
+						160-pad.marker_x//65536,240-pad.marker_y//65536-pad.marker_lift,size,size)
+				end
+				if pad.show_captain then art.draw(batch,0x11f5+port,0,160-pad.captain_x,240-pad.captain_y,256,256) end
 			end
 		end
 	end
