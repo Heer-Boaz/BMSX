@@ -7,6 +7,7 @@ local kit<const> = require('content/goalkeeper_poses')
 local geo<const> = require('game/geometry')
 local word<const> = require('game/words')
 local cues<const> = require('audio/field_cues')
+local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local rng<const> = require('game/random').advance
 local pose<const> = require('actors/goalkeeper/catch_pose')
@@ -130,10 +131,11 @@ local contact<const> = function(match,goalkeeper,parry_only)
 	if not parry_only then
 		local catch_roll<const> = rng(match)&15
 		if catch_roll~=15 and catch_roll<=skill[match.round-1] then
-			sound.play(cues.keeper_catch) -- 1200a
-			-- 12002 starts the keeper-possession stoppage (1ac50 #4).
-			-- The held-ball service is a separate match restart task.
-			possession.catch_save(match,goalkeeper)
+			match.flow:transition_to('/keeper_possession')
+			sound.play(cues.keeper_catch)
+			stands.start(stands.reaction) -- 12030: at contact, not on landing.
+			possession.claim(match,goalkeeper)
+			ball.parked=true
 			return
 		end
 	end
@@ -288,8 +290,12 @@ local states<const> = function()
 	local committed<const> = {
 		set={entering_state=prepare_jump,update=function(self)
 			-- 11CEC: check after each set pose, before the first flight step.
-			contact(self.scene.members.match,self,false)
-			if self.has_ball then return '/service/collect' end
+			local match<const> = self.scene.members.match
+			contact(match,self,false)
+			if self.has_ball then
+				possession.claim(match,self) -- 12154: secured before take-off.
+				return '/service/collect'
+			end
 			return hold_set(self)
 		end},
 		airborne={entering_state=take_off,update=airborne},

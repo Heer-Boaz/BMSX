@@ -14,7 +14,7 @@ return {
 	low_parry = {{hold=8,value=1},{hold=8,value=2},{hold=8,value=3}},
 	power_parry = {{hold=8,value=0},{hold=8,value=1},{hold=24,value=2},
 		{hold=8,value=3},{hold=8,value=4},{hold=8,value=5},{hold=8,value=6}},
-	high_hold = {{hold=31,value=0}},
+	high_hold = {{hold=30,value=0}},
 	low_slide = {{hold=4,value=0},{hold=4,value=1},{hold=4,value=2}},
 	low_hold = {{hold=18,value=3},{hold=4,value=4},{hold=4,value=5},{hold=4,value=6},{hold=4,value=7}},
 	turn_ticks = 30,

@@ -1,5 +1,8 @@
 require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
+local aem<const> = require('cartlib/aem')
+local stands<const> = require('game/stands')
+local enabled<const> = require('game/sound').enabled
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local possession<const> = require('services/possession')
@@ -53,7 +56,65 @@ local replay<const> = function(t,e,last,fx,fy,face,gait,x,y,z,vz,heading,r,ek,eb
 	assert(hk==ek,'keeper motion and submitted layers: '..hk)
 	assert(hb==eb,'ball through palm contact: '..hb)
 end
+-- World 2.2O: the ball reaches the keeper after his field turn at 2700.
+local pickup<const> = function(height)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	m.flow:transition_to('/open_play')
+	stands.silence()
+	local keeper<const>,ball<const> = m.players[11],m.ball
+	keeper.x,keeper.y,keeper.facing=0x17ca,0xd86,128
+	keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+	ball.x,ball.y,ball.z=keeper.fx,keeper.fy,height<<16
+	ball.flags,ball.heading,ball.speed,ball.vz,ball.contact_delay=0x5001,128,54,0,0
+	possession.resolve_contacts(m)
+	assert(keeper.has_ball)
+	ball:advance(2700)
+	return m,keeper,ball
+end
+
+local reception<const> = function(height,response,turn)
+	local m<const>,keeper<const>,ball<const> = pickup(height)
+	for tick=2701,turn do
+		m.tick=tick-m.field_clock
+		keeper:update()
+		if tick==2712 or tick==turn then
+			assert(keeper.x==0x170a and keeper.y==0xd86 and ball.speed==8,'slide at '..tick..': '..keeper.x)
+		end
+		if tick==response-1 or tick==response then
+			assert((aem.current('break')~=nil)==(tick==response and enabled(stands.reaction)),'reaction at '..tick)
+		end
+		if tick>=turn-1 then
+			assert((aem.current('terrace')~=nil)==(tick==turn and enabled(stands.ambience)),'turn at '..tick)
+		end
+	end
+	m.scene:dispose()
+end
+
 return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
+	high_pickup=function() reception(250,2713,2743) end,
+	low_pickup=function() reception(64,2747,2747) end,
+	pickup_outside_area=function()
+		local m<const>,keeper<const> = pickup(250)
+		keeper.x,keeper.fx=0x1990,0x1990<<16
+		m.tick=2701-m.field_clock
+		keeper:update()
+		assert(keeper.x==0x1965)
+		m.scene:dispose()
+	end,
+	diving_catch=function()
+		local m<const>,keeper<const>,ball<const> = lob(650)
+		stands.silence()
+		for tick=2700,2744 do
+			m.tick=tick-m.field_clock
+			if tick==2744 then m.rng=0xf363 end
+			keeper:update()
+			if not ball.parked then ball:advance(tick) end
+			if tick==2743 then assert(not keeper.has_ball and not aem.current('break')) end
+		end
+		assert(keeper.has_ball and ball.parked,'missed diving catch')
+		assert((aem.current('break')~=nil)==enabled(stands.reaction))
+		m.scene:dispose()
+	end,
 	turn_after_deflected_lob=function()
 		local m<const>,keeper<const>,ball<const> = lob(100)
 		keeper.x,keeper.y=6100,0xfac

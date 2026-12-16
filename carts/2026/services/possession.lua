@@ -105,16 +105,8 @@ local claim<const> = function(match,footballer)
 	match.owner=footballer;footballer.has_ball=true
 end
 
--- 12002: a caught shot and a restart both attach the ball but publish
--- different history bits. A caught shot starts keeper possession immediately.
-local catch_save<const> = function(match,goalkeeper)
-	local ball<const> = match.ball
-	if match.owner then match.owner.has_ball=false end
-	match.history=(match.history<<1)&65535;match.owner=goalkeeper;goalkeeper.has_ball=true;match.flow:transition_to('/keeper_possession');ball.parked=true
-	ball.flags=(ball.flags&0x37fe)|ball_flags.held|(goalkeeper.side<<14)|goalkeeper.side
-end
 return {
 	take_contact=take_contact,
 	resolve_contacts=resolve_contacts,resolve_power_contact=resolve_power_contact,
-	claim=claim,catch_save=catch_save,
+	claim=claim,
 }

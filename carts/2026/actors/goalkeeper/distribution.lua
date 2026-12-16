@@ -10,6 +10,7 @@ local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local motion<const> = require('actors/goalkeeper/movement')
 local rng<const> = require('game/random').advance
+local possession<const> = require('services/possession')
 local kick<const> = require('game/kick')
 local pose<const> = require('actors/goalkeeper/catch_pose')
 local show_pair<const> = require('actors/footballer/ball_pose').show
@@ -59,15 +60,19 @@ end
 -- Ball contact is posted after the keeper's turn. Sample height and park
 -- the ball only on the following keeper turn, not at notification time.
 local collect<const> = function(self)
-	local ball<const> = self.scene.members.match.ball
+	local match<const> = self.scene.members.match
+	local ball<const> = match.ball
 	sound.play(cues.keeper_catch)
+	local powered<const> = ball.flags&ball_flags.power_mask~=0
+	if not powered then motion.stay_in_penalty_area(self) end
+	-- 121AC / 122F4: securing the ball is a second touch after pickup.
+	possession.claim(match,self)
 	ball.parked=true
 	ball.speed=ball.speed//2
 	local octant<const> = ((self.facing+16)&255)>>5
-	if ((ball.z//65536-self.z)&65535)>128 or ball.flags&ball_flags.power_mask~=0 then
+	if powered or ((ball.z//65536-self.z)&65535)>128 then
 		ball.flags=ball.flags & ball_flags.clear_power
 		self:emit('keeper_high_catch')
-		stands.start(stands.reaction)
 		self.flash=15
 		self.base=kit.high_catch+6*octant
 		return '/service/high_slide'
@@ -82,9 +87,7 @@ local high_pose<const> = function(self)
 end
 
 local high_slide<const> = function(self)
-	local ball<const> = self.scene.members.match.ball
-	slide(self,ball)
-	if ball.speed<=8 then return '/service/high_hold' end
+	slide(self,self.scene.members.match.ball)
 	high_pose(self)
 end
 
@@ -267,8 +270,16 @@ local states<const> = function()
 		receipt={update=function() return '/service/collect' end},
 		collect={entering_state=collect},
 		restart_in_hand={update=function() return '/service/turn' end},
-		high_slide={tags={'high_catch'},entering_state=high_slide,update=high_slide},
+		high_slide={
+			tags={'high_catch'},entering_state=high_slide,
+			update=function(self)
+				-- 121E0: the last slide pose lasts a turn before the crowd responds.
+				if self.scene.members.match.ball.speed<=8 then return '/service/high_hold' end
+				high_slide(self)
+			end,
+		},
 		high_hold={
+			entering_state=function() stands.start(stands.reaction) end,
 			update=animation.advance,
 			tags={'high_catch'},
 			timelines=animation.strip(strips.high_hold,high_pose,function(self)
