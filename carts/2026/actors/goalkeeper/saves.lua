@@ -60,9 +60,10 @@ local plan_save<const> = function(goalkeeper,match,ball)
 	goalkeeper.on_target=goal
 	goalkeeper.tracking_flight=ball.flags&ball_flags.power_mask==0
 	if not goal then
-		-- 114b0: a fast ball crossing the end line within the mouth.
+		-- 114B0: 75A6 doubles the Q15 products, as geo.vector does.
+		-- Test the full projected depth but only the midpoint across goal.
 		local dx<const>,dy<const> = geo.vector(shot_heading,ball.speed*32)
-		goal=math.abs(s16(ball_x+dx//131072))>0x1880 and ((s16(ball_y*2+dy//131072)//2-0xb00)&65535)<0x600
+		goal=math.abs(s16(ball_x+dx//65536))>0x1880 and ((s16(ball_y*2+dy//65536)//2-0xb00)&65535)<0x600
 	end
 	if not goal or ball.speed==0 or ball.flags&ball_flags.power_mask~=0 then return end
 	local x,y=crossing(goalkeeper,ball_x,ball_y,cos_heading,sin_heading)

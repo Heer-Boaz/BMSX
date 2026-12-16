@@ -38,6 +38,33 @@ local lob<const> = function(height,extend)
 	return m,keeper,ball
 end
 
+-- World 114B0: a diagonal shot aimed wide can still draw the keeper.
+-- The 32-tick projection travels 059C by 03BF or FA63 by FC40.
+local diagonal<const> = function(x,y,saved)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	m.flow:transition_to('/open_play')
+	local sign<const> = x<0 and -1 or 1
+	local keeper<const>,shooter<const>,ball<const> = m.players[x<0 and 22 or 11],m.players[x<0 and 1 or 12],m.ball
+	keeper.x,keeper.y=x+sign*500,y+sign*334
+	keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+	ball.x,ball.y,ball.z=x<<16,y<<16,250<<16
+	possession.claim(m,shooter)
+	kick.launch(m,shooter,x<0 and 0x98 or 0x18,54,34<<16)
+	for tick=0xa66,0xa70 do
+		m.tick=tick-m.field_clock
+		if tick==0xa70 then m.rng=x<0 and 0x3223 or 0x132a end
+		keeper:update()
+		if tick<0xa70 then
+			assert(ball.speed==54 and not keeper.has_ball)
+			ball:advance(tick)
+		end
+	end
+	if not saved then assert(not keeper.has_ball and ball.speed==54)
+	elseif x<0 then assert(keeper.has_ball and ball.parked)
+	else assert(not keeper.has_ball and ball.speed==27) end
+	m.scene:dispose()
+end
+
 -- The projector can reject a keeper without suspending his task. Fold
 -- exactly the ordered composites submitted to 2f7a, not a stale pose.
 local pose<const> = function(h,a)
@@ -151,6 +178,16 @@ return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
 			else assert(not keeper.has_ball and ball.speed==27,'keeper should punch the lob') end
 			m.scene:dispose()
 		end
+	end,
+	diagonal_depth=function()
+		diagonal(0x12e4,0xdac,false)
+		diagonal(0x12e5,0xdac,true)
+		diagonal(-0x12e3,0xe54,false)
+		diagonal(-0x12e4,0xe54,true)
+	end,
+	diagonal_width=function()
+		diagonal(0x1388,0xf20,true)
+		diagonal(0x1388,0xf21,false)
 	end,
 	diving_catch=function()
 		local m<const>,keeper<const>,ball<const> = lob(650)
