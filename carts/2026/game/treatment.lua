@@ -36,7 +36,7 @@ local summon<const> = function(match)
 	crew[3]={y=patient.y-192}
 	match.medics=crew
 	match.tracking.lock,match.tracking.offset_y=patient,32
-	match:emit('medical_team_called')
+	match:emit('interruption_music')
 	stands.opening()
 end
 

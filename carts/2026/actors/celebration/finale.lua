@@ -11,13 +11,13 @@ local stand<const> = function(player)
 end
 
 local advance_pose<const> = function(player)
-	player.timelines:advance('celebration')
+	player.timelines:advance('reaction')
 end
 
 local pose<const> = function(def, finished, enter)
 	return {
 		entering_state = enter,
-		timelines = { celebration = { def = def, on_finished = finished } },
+		timelines = { reaction = { def = def, on_finished = finished } },
 		update = advance_pose,
 	}
 end

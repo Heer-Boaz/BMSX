@@ -30,8 +30,7 @@ local resolve_exit<const> = function(match)
 	end
 	stands.interruption()
 	match:stop_for_restart('/ball_out',restart)
-	match.state_machines:dispatch('boundary_awarded',kind)
-	if kind~=restart_kind.goal_kick then match.referee.state_machines:dispatch('ball_out') end
+	match.state_machines:dispatch('boundary_awarded')
 end
 
 local appoint<const> = function(match)

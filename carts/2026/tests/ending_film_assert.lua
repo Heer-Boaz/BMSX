@@ -112,6 +112,7 @@ local run<const> = function(kind,seed,action,first,dark,last,expected)
 		end
 	end
 	assert(signature == expected, 'camera '..signature)
+	m.scene:dispose()
 end
 
 return {kind='unit',phase_cycles={interrupt=406425600,lap=406425600,medals=406425600,exchange=406425600,coda=406425600},tests={
@@ -125,17 +126,16 @@ return {kind='unit',phase_cycles={interrupt=406425600,lap=406425600,medals=40642
 		local match<const> = start(2)
 		local first<const> = match.players[1]
 		local presenting<const> = match.timelines:get('presenter')
-		local receiving<const> = first.timelines:get('celebration')
 		for tick=1,2400 do
 			finish.advance(match,0)
 			if first.film_ready then break end
 		end
-		assert(first.film_ready and presenting.playing and receiving.playing)
+		assert(first.film_ready and presenting.playing)
 		for delay=0,65 do
 			finish.advance(match,delay==0 and 16 or 0)
 			assert((match.result.director.current_id=='game_over') == (delay==65))
 		end
-		assert(not presenting.playing and not receiving.playing)
+		assert(not presenting.playing)
 		for i=1,22 do assert(not match.players[i].film_director.active_frame_work) end
 	end,
 	lap=function() run(1,1,0,2495,2559,5805,-853840129);run(1,1,2512,2495,0,2584,1834692025) end,

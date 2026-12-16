@@ -44,8 +44,9 @@ local compose<const> = function(game,batch,emit)
 	local piet<const> = game.piet
 	local last_effect<const> = last_staff+props.visible
 	local medics<const> = game.medics
+	local invader<const> = game.invader
 	local arriving<const> = piet.player and piet.cel~=0
-	for i=1,last_effect+(medics and 3 or arriving and 1 or 0) do
+	for i=1,last_effect+(medics and 3 or (invader or arriving) and 1 or 0) do
 		local scale,sx,sy,y
 		if i<=22 then
 			local a<const> = game.players[i]
@@ -74,6 +75,9 @@ local compose<const> = function(game,batch,emit)
 				if scale<=0 or sx< -208 or sx>=192 or sy< -88 or sy>=248 then goto next_entity end
 			elseif medic.visible then scale,sx,sy=medic.scale,medic.sx,medic.sy
 			else goto next_entity end
+		elseif i>last_effect and invader then
+			if invader.departed then goto next_entity end
+			y=invader.y;scale,sx,sy=camera.project(game,invader.x,y,0)
 		elseif i>last_effect then
 			y=piet.y;scale,sx,sy=camera.project(game,piet.x,y,0)
 		elseif i>last_staff then
@@ -133,6 +137,8 @@ local compose<const> = function(game,batch,emit)
 					end
 				end
 			end
+		elseif i>last_effect and invader then
+			emit(batch,invader.graphic,0,x,y,unit,unit,invader.direction<0)
 		elseif i>last_effect then
 			piet_art.draw(batch,piet,x,y,unit)
 		elseif i>last_staff then

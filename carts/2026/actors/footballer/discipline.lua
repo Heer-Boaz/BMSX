@@ -43,7 +43,7 @@ local react<const> = function(player)
 	if player.assignment.release_actor then
 		return player.assignment.red and '/card/exit' or '/available'
 	end
-	player.timelines:advance('card_reaction')
+	player.timelines:advance('reaction')
 end
 
 rodata protest_offset: u16[] = {256,112,128,224,272,272}
@@ -73,7 +73,7 @@ local arrive<const> = function(player)
 end
 
 local advance_gesture<const> = function(player)
-	player.timelines:advance('card_reaction')
+	player.timelines:advance('reaction')
 end
 
 local gestures<const> = {}
@@ -82,16 +82,16 @@ local states<const> = {
 	facing = { entering_state = face_official, update = face_official },
 	yellow = {
 		entering_state = clear_layers,
-		timelines = { card_reaction = { def = reactions.caution, on_finished = '/card/wait' } },
+		timelines = { reaction = { def = reactions.caution, on_finished = '/card/wait' } },
 		update = react,
 	},
 	wait = {
-		timelines = { card_reaction = { def = reactions.caution_idle } },
+		timelines = { reaction = { def = reactions.caution_idle } },
 		update = react,
 	},
 	red = {
 		entering_state = clear_layers,
-		timelines = { card_reaction = { def = reactions.dismissal, on_finished = '/card/hold' } },
+		timelines = { reaction = { def = reactions.dismissal, on_finished = '/card/hold' } },
 		update = react,
 	},
 	hold = {
@@ -119,7 +119,7 @@ for i = 1, #reactions.protests do
 	local id<const> = 'protest_' .. i
 	gestures[i] = '/card/' .. id
 	states[id] = {
-		timelines = { card_reaction = { def = reactions.protests[i], on_finished = finish_gesture } },
+		timelines = { reaction = { def = reactions.protests[i], on_finished = finish_gesture } },
 		update = advance_gesture,
 	}
 end

@@ -67,8 +67,8 @@ return {
 		},
 		sink = {
 			entering_state = function(self) self.layer2, self.layer3 = 0, 0 end,
-			timelines = { celebration = { def = clips.sink, on_finished = '/defeated/kneel' } },
-			update = function(self) self.timelines:advance('celebration') end,
+			timelines = { reaction = { def = clips.sink, on_finished = '/defeated/kneel' } },
+			update = function(self) self.timelines:advance('reaction') end,
 		},
 		kneel = {
 			entering_state = function(self)
@@ -88,8 +88,8 @@ return {
 			end,
 		},
 		rise = {
-			timelines = { celebration = { def = clips.rise, on_finished = '/defeated/retreat' } },
-			update = function(self) self.timelines:advance('celebration') end,
+			timelines = { reaction = { def = clips.rise, on_finished = '/defeated/retreat' } },
+			update = function(self) self.timelines:advance('reaction') end,
 		},
 		retreat = { entering_state = leave_pitch_pose, update = retreat },
 	},

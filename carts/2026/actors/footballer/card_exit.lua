@@ -75,11 +75,11 @@ return {
 				player.route.vx = (player.side == 0 and pace or -pace) << 16
 				player.layer2, player.layer3 = 0, 0
 			end,
-			timelines = { card_reaction = {
+			timelines = { reaction = {
 				def = { phase = 'physical', clock_source = clock.manual, frames = reactions.trip, apply = stumble },
 				on_finished = '/card/exit/tunnel',
 			} },
-			update = function(player) player.timelines:advance('card_reaction') end,
+			update = function(player) player.timelines:advance('reaction') end,
 		},
 		tunnel = {
 			entering_state = run,

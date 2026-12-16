@@ -10,6 +10,7 @@ local stands<const> = require('game/stands')
 local library<const> = require('cartlib/fsm/library')
 local clock<const> = require('cartlib/timeline/clock_source')
 local timeline<const> = require('cartlib/timeline/timeline')
+local invader<const> = require('game/pitch_invader')
 local treatment<const> = require('game/treatment')
 local signs<const> = require('content/restart_presentation')
 local reactions<const> = require('content/card_reactions')
@@ -111,6 +112,12 @@ local boundary_call<const> = {
 	[kind.goal_kick] = '/boundary/goal_kick',
 }
 
+local resume_boundary<const> = function(match)
+	local reason<const> = match.set_piece.kind
+	if reason~=kind.goal_kick then match.referee.state_machines:dispatch('ball_out') end
+	return boundary_call[reason]
+end
+
 local clear_caption<const> = function(match)
 	match.score.caption = 0
 end
@@ -123,7 +130,10 @@ local register<const> = function()
 		states = {
 			idle = {
 				on = {
-					boundary_awarded = function(match, _, reason) return boundary_call[reason] end,
+					boundary_awarded = function(match)
+						if invader.due(match) then return '/invasion' end
+						return resume_boundary(match)
+					end,
 					boot_lost = '/flight',
 					review_foul = '/review',
 					free_kick_ready = '/free_kick',
@@ -255,14 +265,24 @@ local register<const> = function()
 							play_options = function(match)
 								return exit_holds[match.set_piece.exit_wait]
 							end,
-							on_finished = '/dismissal',
+							on_finished = function(match)
+								remove_player(match)
+								return invader.due(match) and '/invasion' or '/dismissal'
+							end,
 						} },
 						update = advance_delay,
 					},
 				},
 			},
+			invasion = invader.sequence,
+			restart_after_invasion = {
+				entering_state = function(match)
+					if match.set_piece.red then return '/dismissal' end
+					stands.interruption()
+					return resume_boundary(match)
+				end,
+			},
 			dismissal = {
-				entering_state = remove_player,
 				timelines = { card_delay = {
 					def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(30) },
 					on_finished = '/resume',

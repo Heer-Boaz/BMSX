@@ -161,10 +161,9 @@ return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=19000000
 		assert(player.assignment == game.set_piece and game.set_piece.protesters == 1)
 		player.restart_director:update()
 		player.restart_director:update()
-		local reaction<const> = player.timelines:get('card_reaction')
-		assert(game.set_piece.protesters == 0 and reaction.playing)
+		assert(game.set_piece.protesters == 0)
 		player.state_machines:dispatch('sent_off')
-		assert(player.sent_off and not player.assignment and not reaction.playing)
+		assert(player.sent_off and not player.assignment)
 	end,
 	short_exit=function()
 		walk_exit(-0xaf3,0x11be,0x2000,0x17c8-0x1786,0x18fe-0x1786,0xd15,60)

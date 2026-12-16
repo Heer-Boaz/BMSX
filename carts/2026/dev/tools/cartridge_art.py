@@ -81,6 +81,9 @@ def pack_players(program, regions, out):
     ids.update(range(0x13dd,0x140f))  # 22b14 attendants: 25 near and 25 distant poses
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
     ids.update(range(0x141b,0x1472))  # 22da8..2320c: medical crew, stretcher and patient
+    # World task 32 starts at 25868, bypassing the alternate entrance.
+    for first, stop in ((6,12), (26,33), (34,40)):
+        ids.update(range(0x149c+first,0x149c+stop))
     ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
     ids.update(range(0x1550,0x1596))  # 18612 / 18824: shootout actors, neither uses field LOD

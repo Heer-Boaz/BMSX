@@ -95,7 +95,7 @@ local poll<const> = function(match,keys,pressed)
 	local enabled<const> = match.cup.special_menu
 	local selecting=false
 	if enabled then
-		match.order_window=match.tick>=0 and not match.shootout and
+		match.order_window=match.tick>=0 and not match.shootout and not match:has_tag('pitch_invasion') and
 			(match:has_tag('keeper_service') or match:has_tag('boundary_restart') or
 			match:has_tag('await_kickoff') and not match:has_tag('goal_break'))
 		if match.order_time>0 then match.order_time=match.order_time-1 end

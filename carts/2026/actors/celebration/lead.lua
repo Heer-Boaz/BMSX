@@ -13,8 +13,8 @@ local lineup_pose<const> = function(def,exit)
 			self.layer2, self.layer3 = 0, 0
 			self.celebration.base = kit.lineup
 		end,
-		timelines = { celebration = { def = def, on_finished = exit } },
-		update = function(self) self.timelines:advance('celebration') end,
+		timelines = { reaction = { def = def, on_finished = exit } },
+		update = function(self) self.timelines:advance('reaction') end,
 	}
 end
 
@@ -108,12 +108,12 @@ local group_pose<const> = {
 			end,
 		},
 		lead_pose = {
-			timelines = { celebration = { def = clips.quartet_lead, on_finished = '/quartet/exit' } },
-			update = function(self) self.timelines:advance('celebration') end,
+			timelines = { reaction = { def = clips.quartet_lead, on_finished = '/quartet/exit' } },
+			update = function(self) self.timelines:advance('reaction') end,
 		},
 		pose = {
-			timelines = { celebration = { def = clips.quartet, on_finished = '/home' } },
-			update = function(self) self.timelines:advance('celebration') end,
+			timelines = { reaction = { def = clips.quartet, on_finished = '/home' } },
+			update = function(self) self.timelines:advance('reaction') end,
 		},
 		exit = {
 			entering_state = function(self)
@@ -145,8 +145,8 @@ local register_states<const> = function(states)
 			self.facing = left and 160 or 224
 			self.celebration.base = left and kit.late_left or kit.late_right
 		end,
-		timelines = { celebration = { def = clips.late_lead, on_finished = '/release' } },
-		update = function(self) self.timelines:advance('celebration') end,
+		timelines = { reaction = { def = clips.late_lead, on_finished = '/release' } },
+		update = function(self) self.timelines:advance('reaction') end,
 	}
 	states.run_to_mark = {
 		entering_state = function(self)
@@ -169,16 +169,16 @@ local register_states<const> = function(states)
 			self.facing = left and 64 or 32
 			self.route.vy = clips.slide_lift
 		end,
-		timelines = { celebration = { def = clips.slide, on_finished = '/release' } },
-		update = function(self) self.timelines:advance('celebration') end,
+		timelines = { reaction = { def = clips.slide, on_finished = '/release' } },
+		update = function(self) self.timelines:advance('reaction') end,
 		exiting_state = function(self) self.scene.members.match.restart.raised = false end,
 	}
 	states.solo = {
 		entering_state = function(self)
 			self.celebration.base = self.route.vx < 0 and kit.solo_left or kit.solo_right
 		end,
-		timelines = { celebration = { def = clips.solo, on_finished = '/release' } },
-		update = function(self) self.timelines:advance('celebration') end,
+		timelines = { reaction = { def = clips.solo, on_finished = '/release' } },
+		update = function(self) self.timelines:advance('reaction') end,
 	}
 	states.sideline = {
 		entering_state = function(self)

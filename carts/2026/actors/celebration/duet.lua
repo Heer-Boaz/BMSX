@@ -76,11 +76,11 @@ local duet<const> = {
 		},
 		wave = {
 			timelines = {
-				celebration = {
+				reaction = {
 					def = clips.wave, on_finished = '/duet/meet',
 				},
 			},
-			update = function(self) self.timelines:advance('celebration') end,
+			update = function(self) self.timelines:advance('reaction') end,
 			exiting_state = function(self) self.prop = nil end,
 		},
 		-- The launch pose is determined by distance, not elapsed ticks.
@@ -93,7 +93,7 @@ local duet<const> = {
 		},
 		jump = {
 			timelines = {
-				celebration = {
+				reaction = {
 					def = clips.jump,
 					on_finished = function(self)
 						self.prop = nil
@@ -104,7 +104,7 @@ local duet<const> = {
 					end,
 				},
 			},
-			update = function(self) self.timelines:advance('celebration') end,
+			update = function(self) self.timelines:advance('reaction') end,
 		},
 		cross = {
 			entering_state = function(self)
@@ -141,16 +141,16 @@ local duet<const> = {
 				part.vx = divs((part.land_x << 16) - part.launch_x, clips.leap_turns)
 				part.vy = divs((part.land_y << 16) - part.launch_y, clips.leap_turns)
 			end,
-			timelines = { celebration = { def = clips.leap, on_finished = '/duet/pair' } },
-			update = function(self) self.timelines:advance('celebration') end,
+			timelines = { reaction = { def = clips.leap, on_finished = '/duet/pair' } },
+			update = function(self) self.timelines:advance('reaction') end,
 		},
 		pair = {
 			entering_state = function(self)
 				self.x, self.y, self.z, self.draw_z = self.celebration.land_x, self.celebration.land_y, 0, 0
 				self.layer2, self.layer3 = 0, 0
 			end,
-			timelines = { celebration = { def = clips.pair, on_finished = '/release' } },
-			update = function(self) self.timelines:advance('celebration') end,
+			timelines = { reaction = { def = clips.pair, on_finished = '/release' } },
+			update = function(self) self.timelines:advance('reaction') end,
 			exiting_state = function(self)
 				self.facing = 192
 				self.scene.members.match.restart.partner.facing = self.celebration.land_x < 0 and 160 or 96

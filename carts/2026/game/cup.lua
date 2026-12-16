@@ -12,6 +12,7 @@ local new<const> = function(country,member,port,format)
 	pads[port].side=port;pads[port].member=member
 	return {
 		country=country,side=port,pads=pads,excluded={[country]=true},
+		invader_rate=cabinet.invader_rate,invader_points=0,
 		special_menu=cabinet.special_menu,format=competition,
 		progression=progression.new_state(competition.program),
 	}

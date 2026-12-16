@@ -261,7 +261,11 @@ events:
         channel: music
         rules:
             - go: { audio: { $asset: audio:foul } }
-    medical_team_called:
+    invader_surprise:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_62 } }
+    interruption_music:
         channel: music
         rules:
             - go: { audio: { $asset: audio:treatment } }

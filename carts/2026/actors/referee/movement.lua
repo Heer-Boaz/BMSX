@@ -70,6 +70,40 @@ local approach<const> = function(self,x,y,dx,dy,speed)
 	return dx,dy,distance//speed
 end
 
+-- 20f82 / 2103c: close on the moving camera target, then keep
+-- following until the actor has left the pitch.
+local chase<const> = function(self)
+	local match<const> = self.scene.members.match
+	local target<const> = match.invader.focus
+	local dx<const>,dy<const> = target.x-self.x//65536,target.y-self.y//65536
+	if dx>=-384 and dx<384 and dy>=-768 and dy<768 then
+		match.state_machines:dispatch('invader_reached')
+		return '/escort'
+	end
+	self.aim=geo.polar(dx,dy)
+	turn(self,8)
+	local vx<const>,vy<const> = geo.vector(self.facing,20)
+	self.x,self.y=self.x+vx,self.y+vy
+	self.cycle=(self.cycle+1)&31
+	publish(self)
+end
+
+local escort<const> = function(self)
+	local target<const> = self.scene.members.match.invader.focus
+	local dx<const>,dy<const> = target.x-self.x//65536,target.y-self.y//65536
+	if dx>=-384 and dx<384 and dy>=-768 and dy<768 then
+		self.appearance='standing'
+	else
+		self.appearance='running'
+		self.x=self.x+((dx<0 and -12 or 12)<<16)
+		if dy~=0 then self.y=self.y+((dy<0 and -2 or 2)<<16) end
+		self.cycle=(self.cycle+1)&31
+	end
+	self.aim=geo.polar(dx,dy)
+	turn(self,8)
+	publish(self)
+end
+
 local centre_run<const> = function(self)
 	local x<const>,y<const> = self.x//65536,self.y//65536
 	return approach(self,x,y,-x,0x1000-y,36)
@@ -135,6 +169,7 @@ local run<const> = function(plan,stride,arrival)
 end
 
 return {
+	chase=chase, escort=escort,
 	observe=observe,
 	watch=track('/watch','standing'),
 	turn_to_ball=track('/turn_to_ball','standing',function(self) turn(self,4) end),

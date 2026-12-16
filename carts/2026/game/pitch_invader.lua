@@ -1,0 +1,142 @@
+local timeline<const> = require('cartlib/timeline/timeline')
+local clock<const> = require('cartlib/timeline/clock_source')
+local aem<const> = require('cartlib/aem')
+local random<const> = require('game/random').advance
+local camera<const> = require('video/camera')
+local signs<const> = require('content/restart_presentation')
+local stands<const> = require('game/stands')
+
+-- 1759e / 1b194: one operator counter shared by both teams and both
+-- interruptions. In World the factory setting contributes nothing.
+local due<const> = function(match)
+	local season<const> = match.cup
+	if season.invader_rate==0 then return false end
+	local weight<const> = match.teams[match.owner.side].duel_level>=5 and 4 or 1
+	season.invader_points=season.invader_points+weight*season.invader_rate
+	if season.invader_points<120 then return false end
+	season.invader_points=0
+	return true
+end
+
+local announce<const> = function(match)
+	match:emit('happening')
+	match:emit('interruption_music')
+	stands.opening()
+end
+
+-- 256dc: the camera leads the run by 1024 field units. The World
+-- program enters at 2560a + 25e = 25868, not the alternative 257d0.
+local arrive<const> = function(match)
+	local target<const> = match.tracking.lock or match.ball
+	local x<const> = math.max(-0x1700,math.min(0x1700,target==match.ball and target.x//65536 or target.x))
+	local y<const> = target==match.ball and target.y//65536 or target.y
+	local direction<const> = x>=0 and 1 or -1
+	local focus<const> = {x=x-2048*direction,y=(y<0xe80 and 0x300 or 0x1500)+(random(match)&511),facing=0}
+	match.invader={x=focus.x-1024*direction,y=focus.y,direction=direction,focus=focus}
+	match.tracking.lock,match.tracking.locked,match.tracking.offset_y=focus,true,32
+	match.referee.state_machines:dispatch('pursue_invader')
+end
+
+local run<const> = function(match,frame)
+	local actor<const> = match.invader
+	actor.x=actor.x+12*actor.direction
+	actor.focus.x=actor.x
+	actor.graphic=0x149c+6+(frame//8)%6
+end
+
+-- 258b8: turn, surprise, then four waves. The last two poses alternate
+-- with no further sound requests.
+local poses<const> = timeline.build_frame_sequence({
+	{hold=79,value=26},{hold=8,value=27},{hold=8,value=28},
+	{hold=39,value=29},{hold=99,value=30},{hold=12,value=31},{hold=12,value=32},
+	{hold=12,value=31},{hold=12,value=32},{hold=12,value=31},{hold=12,value=32},
+	{hold=12,value=31},{hold=12,value=32},
+})
+local perform<const> = function(match,frame)
+	local actor<const> = match.invader
+	actor.graphic=0x149c+poses[frame+1]
+	if frame==95 then
+		actor.x=actor.x+96*actor.direction
+		match:emit('invader_surprise')
+	elseif frame==134 then stands.start(stands.applause) end
+end
+
+local leave<const> = function(match,frame)
+	local actor<const> = match.invader
+	actor.x=actor.x+8*actor.direction
+	actor.graphic=0x149c+34+(frame//8)%6
+	local scale<const>,sx<const>,sy<const> = camera.project(match,actor.x,actor.y,0)
+	actor.departed=scale<=0 or sx< -224 or sx>=224 or sy< -104 or sy>=248
+end
+
+local clear<const> = function(match)
+	match.invader=nil
+	match.tracking.lock,match.tracking.locked,match.tracking.offset_y=nil,false,0
+	match.referee.state_machines:dispatch('invader_gone')
+	aem.stop('music')
+	match:emit('silence_cheer')
+	stands.start(stands.ambience)
+end
+
+local sequence<const> = {
+	tags={'pitch_invasion','defer_whistle'},
+	initial='wait',
+	update=function(match)
+		if match.restart_sign.playing then match.timelines:advance('restart_sign') end
+		match.timelines:advance('card_delay')
+	end,
+	states={
+		wait={timelines={card_delay={
+			def={phase='physical',clock_source=clock.manual,frames=timeline.range(60)},
+			on_finished='../show',
+		}}},
+		show={
+			entering_state=announce,
+			timelines={restart_sign={def=signs.happening}},
+			initial='lead',
+			states={
+				lead={timelines={card_delay={
+					def={phase='physical',clock_source=clock.manual,frames=timeline.range(40)},
+					on_finished='../run',
+				}}},
+				run={
+					entering_state=arrive,
+					timelines={card_delay={
+						def={phase='physical',clock_source=clock.manual,frames=timeline.range(180),apply=run},
+						on_finished='../perform',
+					}},
+					on={invader_reached='../caught'},
+				},
+				caught={timelines={card_delay={
+					def={phase='physical',clock_source=clock.manual,frames=timeline.range(70),apply=run},
+					on_finished='../perform',
+				}}},
+				perform={timelines={card_delay={
+					def={phase='physical',clock_source=clock.manual,frames=timeline.range(#poses),apply=perform},
+					on_finished='../leave',
+				}}},
+				leave={
+					timelines={card_delay={
+						def={phase='physical',clock_source=clock.manual,frames=timeline.range(48),playback_mode='loop',apply=leave},
+					}},
+					update=function(match)
+						if match.invader.departed then return '/invasion/empty' end
+					end,
+				},
+			},
+		},
+		empty={timelines={card_delay={
+			def={phase='physical',clock_source=clock.manual,frames=timeline.range(40)},
+			on_finished='../returning',
+		}}},
+		returning={
+			entering_state=clear,
+			timelines={card_delay={
+				def={phase='physical',clock_source=clock.manual,frames=timeline.range(130)},
+				on_finished='/restart_after_invasion',
+			}},
+		},
+	},
+}
+
+return {due=due,sequence=sequence}
