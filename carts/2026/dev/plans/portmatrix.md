@@ -7,7 +7,7 @@
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
 | Veldtaken | 23FB4–2400B | 22 posities, 19 verschillende ingangen |
-| Geluid | C00000–C3FFFF | Inhoudelijke vergelijking nog open |
+| Geluid | C00000–C3FFFF | Bank, aanroepen en EN-uitvoering hieronder; geen volledige scène- of mixpariteit |
 
 ## Ontbrekend of afwijkend
 
@@ -105,3 +105,34 @@
 | Herhaling · achteruit | FFB6–FFFA / 1039A–10410 | 🔴 | Terugstappen via beeldgrenzen en wisselen van afspeelrichting ontbreken ook in de automatische route. |
 | Herhaling · terugkeer | 1043A–1050E | 🔴 | Einde en afbreken komen samen op 1043A. Cameraterugkeer, herstart van taken 1F/25 en vrijgave van de ploeg ontbreken als replayfase. |
 | Herhaling · handmenu | 10010–10202 | ⚪ | STOP, RECORD, PLAY, PAUSE, FF, REW. Geen externe ingang aangetoond; niet verwarren met automatische taak 48 op FEC8. |
+
+## Geluid | World 2.2O → cartbank
+
+| ROM | Controle | Aanwezig | Verschil / grens |
+|---|---|---|---|
+| 18A8–18B0 / 7F948–7FBCF | 162 descriptoren, maximum A1 inclusief | 92 expliciete mappings | 70 zonder eigen mapping; niet hetzelfde als 70 ontbrekende geluiden. Besturingsberichten, alternatieve volumes en ongebruikte ingangen meetellen als muziek zou onjuist zijn. |
+| Type 02 | 89 effecten | 46 via effects.csv → sound_bank.py | 43 zonder eigen effect. |
+| Type 00 | 51 starts, 45 unieke sequence-ID's | 32 starts: 13 en_music.py, 12 sound_bank.py, 7 stadium_sound.py; 29 unieke sequences | Niet geselecteerde sequences: 07, 08, 0C, 0D, 11, 15–1C, 24, 28, 29. |
+| Type 03 | 22 berichten | 10 tribunevolumes (6D–76), 4 fades (97, 98, 9D, 9E) | 00, 51, 52, 78 zijn bordcommando's; 99–9C zijn fades. Geen acht extra samples. |
+| 1884 / 1898 | 187 statisch gevolgde directe aanroepen naar deze twee ingangen | 171 met onmiddellijk argument, 75 verschillende nummers, daarvan 53 gemapt | 16 andere aanroepen met variabele invoer. Dit is geen telling van gebeurtenissen in één wedstrijd. |
+| 1862–1877 / 18BE–18CE | CHEERS WITHOUT | 22 bytes gelijk aan ic_sound_mask.bin | Geen van de 22 hieronder genoemde constante nummers zonder mapping wordt door dat masker onderdrukt. |
+| 23882 / 239EC / 23CD2 / 23DD2 | Meldingen | 30 woorden vanaf 237FA; alle 23 unieke niet-nulwaarden hebben een score | 0B neemt ingang 1898 in plaats van 1884. Assetbeschikbaarheid bewijst geen scenetiming. |
+| 7FA4 / 7FAE / C7BA / 16FF2 / 1701E / 171BC | Variabele oproepen | 6D–76, 16/17, 3F/3D/38, 7D/7E en 54/79 in bank | 27CC kan ook negatief zijn; 18A6 weigert die waarde. |
+| 9E64 / D352 | Variabele oproepen | Keuze via bit 0 van spelerbyte | 46 én 47 ontbreken in effects.json. |
+| 24A4E / 24A64 / 24A82 | Taak via 0D8C | Leest cue, herhaalt na wachttijden, optioneel slotgeluid | Afzonderlijk per inline reeks vergelijken; niet afleiden uit vaste aanroepen. |
+
+| Prio | Niet gemapt nummer → oproeplocaties (hex) | Betekenis voor de vergelijking |
+|---|---|---|
+| P1 | 21 → 7D88; 29 → 1292A, 179E8, 28852; 2C → 121BC; 2D → 1291A; 2F → 125D6 | Effecten, geen overeenkomstige bankingang |
+| P1 | 31 → 212D4, 21414; 37 → 28788; 45 → 1AD18; 58 → BFA0; 5A → BFC2 | Effecten, geen overeenkomstige bankingang |
+| P2 | 01 → 39EEC; 64 → 283FE; 68 → E5EC; 69 → 2840A | Starts van sequences 11, 08, 0C, 0D |
+| P2 | 99 → 29316; 9A → 1AD78; 9B → E73A, E79C; 9C → 29322 | Fades voor 08, **0B**, 0C, 0D. 0B is wél verpakt als treatment, met lus maar zonder deze masterfade. |
+| Bord | 00 → 034E, 39E6, 3FF6; 51 → 0334, 39C8; 52 → 0344, 39DC; 78 → 3FE2 | Vergelijk effect op de mix, niet de aanwezigheid van een scorebestand. |
+
+| EN-programma | BMSX-eigenaar | Controle |
+|---|---|---|
+| C1089E / C10Axx–C10Dxx / C10E22 / C110C2 / C11322 | Bordstart, taken, DUART en dual-port RAM vervangen door cart en AEM | Geen 68000-besturingssysteem nodig. De drie niet-gedecodeerde A000's op C10F66/C19D56/C19D5E zijn vector C00028 → C10D8C: SR uit D0, PC +2, RTE. Geen drie onbekende muziekfuncties. |
+| C128C6 / C12942 / C1475E / C14884 / C158A6–C158B4 | en_score.py, en_music.py | Acht sporen per directory, aparte dirigent. Bij 13/13 scores luskeuze, eventuele lusperiode inclusief rest en aanwezigheid van de gekozen fade gecontroleerd tegen ROM en MASTER_FADES. |
+| C17410–C1781A / C179DA / C196A8 | cartlib/audio/voices.lua | Gedeelde stemmen en prioriteit aanwezig, niet dezelfde herhaal- en verdringingslijsten. Zie apu-stemkeuze.md. |
+| C17AF4 / C198AA / C19D92 / C1B452 | Instruments, sound_bank.py, en_music.py, cartlib/audio/player.lua | Samplevensters en instrumentlagen aanwezig; droge mix met gemeten piekniveaus, geen volledige ES5510-retour of continue EN-filterautomatisering. |
+| Bankcontrole bij edb8491b9 | prepare_cart.py: pack_effects en pack_stands met één Instruments-register opnieuw uitgevoerd | 58 effect- en 4 tribunescores plus effects.json en stands.json bytegelijk aan lokale build. Totaal met muziek 75 scores, 11.147 noten. Geen vergelijking van het uiteindelijke audiosignaal. |
