@@ -65,8 +65,10 @@ end
 -- approach can consume its first turn towards the mark in the same slot.
 local approach<const> = function(next_state)
 	return function(self)
-		if self:run_to_mark(self.mark_x,self.mark_y,self.walk*2) then
-			self:animate(self.scene.members.match)
+		local match<const> = self.scene.members.match
+		-- 13650: a late defender stops where the whistle caught him.
+		if match.set_piece and self:run_to_mark(self.mark_x,self.mark_y,self.walk*2) then
+			self:animate(match)
 			self:publish_pose()
 			return
 		end
@@ -75,7 +77,9 @@ local approach<const> = function(next_state)
 end
 
 local face<const> = function(self)
-	if self:face_restart(self.restart_heading) then return end
+	-- 136E6 → 13730: after play resumes only the final facing is applied.
+	if not self.scene.members.match.set_piece then self.facing=self.restart_heading
+	elseif self:face_restart(self.restart_heading) then return end
 	local restart<const> = self.assignment
 	if restart.taker~=self then return '/wall' end
 	if restart.kind==restart_kind.foul then return '/formation' end
