@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import { createCliUi } from '../lib/cli_ui';
 import { DEFAULT_BUILD_STORE, RomArtifactStore } from '../rompacker/artifacts';
-import { deployMiniPackage } from './device';
+import { deployMiniPackage, installedMiniCarts } from './device';
 import { updateHakchiCollection } from './hakchi';
 import { prepareMiniPackage, type MiniProfile } from './package';
 
@@ -24,12 +24,12 @@ async function main(): Promise<void> {
 	} });
 	if (values.help) {
 		ui.writeOut('Usage: npx tsx scripts/snesmini/deploy.ts --ssh root@<mini-address> [--game <target> | --runtime-only] [--build] [--hakchi-dir <directory>]\n'
-			+ '  --game <target>     Install one profile game against the BIOS on the Mini.\n'
+			+ '  --game <target>     Install any cartridge against the BIOS on the Mini.\n'
 			+ '  --runtime-only      Install core, BIOS, host, input proxy and refresh existing launchers.\n'
 			+ '  --build             Build the selected Release products first.\n'
 			+ '  --hakchi-dir <dir>  Also update this PC Hakchi collection; close Hakchi only for this option.\n'
 			+ '  --collection-only  With --hakchi-dir, update only the PC collection, not the mini.\n'
-			+ '  --profile <file>    Select games, stable Clover IDs, menu folder and title artwork.\n'
+			+ '  --profile <file>    Select batch games, menu folder and optional artwork.\n'
 			+ '  --store-dir/--core-dir/--host-dir select existing completed build products.\n');
 		return;
 	}
@@ -46,9 +46,8 @@ async function main(): Promise<void> {
 	const scope = values['runtime-only'] ? 'runtime' : values.game !== undefined ? 'game' : 'all';
 	const profile: MiniProfile = JSON.parse(await readFile(resolve(values.profile), 'utf8'));
 	if (values.game !== undefined) {
-		const game = profile.games.find(game => game.target === values.game);
-		if (!game) throw new Error(`Game ${values.game} is not in ${values.profile}.`);
-		profile.games = [game];
+		const target = values.game;
+		profile.games = [profile.games.find(game => game.target === target) ?? { target }];
 	}
 	if (values.build) {
 		const builds: string[][] = [];
@@ -62,15 +61,16 @@ async function main(): Promise<void> {
 			if (result.status !== 0) throw new Error(`Build failed: ${command} ${args.join(' ')}`);
 		}
 	}
+	const installed = scope === 'runtime' ? await installedMiniCarts(values.ssh, profile.console) : [];
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-mini-'));
 	const store = new RomArtifactStore(resolve(values['store-dir']));
 	try {
 		await store.withSharedAccess(async () => {
 			const bundle = await prepareMiniPackage({ repository: process.cwd(),
-				directory, profile, scope, store, coreDirectory: resolve(values['core-dir']), hostDirectory: resolve(values['host-dir']) });
+				directory, profile, scope, installed, store, coreDirectory: resolve(values['core-dir']), hostDirectory: resolve(values['host-dir']) });
 			if (values['hakchi-dir'] !== undefined) {
 				await updateHakchiCollection({ repository: process.cwd(), hakchiDirectory: resolve(values['hakchi-dir']), profile, bundle });
-				ui.ok(`Hakchi collection updated: ${profile.games.map(game => game.title).join(', ')}`);
+				ui.ok(`Hakchi collection updated: ${bundle.games.map(game => game.title).join(', ')}`);
 			}
 			if (!values['collection-only']) ui.ok(await deployMiniPackage(values.ssh, bundle, resolve('scripts/snesmini/install_hakchi.sh')));
 		});

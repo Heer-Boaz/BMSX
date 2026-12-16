@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { quotePosixArgument as quote } from '../lib/cli_arguments';
-import type { MiniPackage, MiniFile } from './package';
+import { cloverCode, type InstalledMiniCart, type MiniPackage, type MiniFile } from './package';
 
 const execute = promisify(execFile);
 const sshOptions = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--'];
 const saveReserve = 30 * 1024 * 1024;
 
 export function planMiniDeployment(files: readonly MiniFile[], current: ReadonlyMap<string, { digest: string; size: number }>, blockBytes: number) {
-	const changed = files.filter(file => (!file.replaceOnly || current.has(file.path)) && current.get(file.path)?.digest !== file.digest);
+	const changed = files.filter(file => current.get(file.path)?.digest !== file.digest);
 	let growth = 0, peak = 0;
 	for (const file of changed) {
 		// Each replacement is copied beside the old file, then renamed over it.
@@ -23,6 +23,25 @@ export function planMiniDeployment(files: readonly MiniFile[], current: Readonly
 		growth += allocated - previous;
 	}
 	return { changed, requiredBytes: peak + saveReserve };
+}
+
+export async function installedMiniCarts(ssh: string, consoleName: string): Promise<InstalledMiniCart[]> {
+	const storage = quote(`/var/lib/hakchi/games/${consoleName}/.storage`);
+	const { stdout } = await execute('ssh', [...sshOptions, ssh, `set -e
+for rom in ${storage}/CLV-S-?????/*.rom; do
+ [ -f "$rom" ] || continue
+ dir=\${rom%/*}
+ [ -f "$dir/launch.sh" ] || continue
+ printf '%s/%s\\n' "\${dir##*/}" "\${rom##*/}"
+done`]);
+	const carts: InstalledMiniCart[] = [];
+	for (const path of stdout.trimEnd().split('\n')) {
+		if (!path) continue;
+		const [code, rom] = path.split('/');
+		const target = rom.slice(0, -4);
+		if (cloverCode(target) === code) carts.push({ code, rom });
+	}
+	return carts;
 }
 
 export async function deployMiniPackage(target: string, bundle: MiniPackage, installer: string): Promise<string> {

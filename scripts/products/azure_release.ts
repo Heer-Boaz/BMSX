@@ -5,7 +5,10 @@ import { pushPagesMedia } from './pages_media';
 
 async function main() {
 	const site = resolve(process.argv[2]), pages = resolve(process.argv[3]);
-	const { files, urls } = await buildBrowserSite(site, pages);
+	const previous = resolve(process.argv[4]);
+	const targets = process.argv[5].split(',');
+	if (targets.some(target => !/^[a-z0-9_-]+$/.test(target))) throw new Error('Expected comma-separated cart names.');
+	const { files, urls } = await buildBrowserSite(site, targets, { pages, previous });
 	console.log('GitHub Pages:', await pushPagesMedia(pages, files, 'Publish BMSX cartridge and BIOS media'));
 
 	// A successful push does not mean Pages has served the new paths yet.

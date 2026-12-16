@@ -2,20 +2,15 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+carts="${1:?Select at least one cart to publish}"
 pages="${BMSX_PAGES_DIR:-$HOME/heer-boaz.github.io}"
 git -C "$pages" rev-parse --show-toplevel
 mkdir -p .bmsx/hosting
 exec 9>.bmsx/hosting/production.lock
 flock -n -E 1 9 || { echo 'A production deployment is already running.' >&2; exit 1; }
-npm run build:product -- --target browser-player
-release=$(mktemp -d "$PWD/.bmsx/hosting/release-XXXXXXXX")
-trap 'rm -rf -- "$release"' EXIT
-node --import tsx scripts/products/azure_release.ts "$release/azure" "$pages"
-# StaticSitesClient must run outside the uploaded directory.
-cd "$release"
-
 app=(--name boaz-bmsx --resource-group rg-bmsx-web-free)
-receipt="$release/../boaz-bmsx.production.sha256"
+hosting="$PWD/.bmsx/hosting"
+receipt="$hosting/boaz-bmsx.production.sha256"
 production_version() {
     local state
     state=$(az staticwebapp environment show "${app[@]}" --environment-name default --query '[status,lastUpdatedOn]' -o tsv) || return 1
@@ -26,14 +21,35 @@ production_version() {
     echo "${state#*$'\n'}"
 }
 
-# Include paths and bytes, not timestamps or the random staging directory.
-digest=$(cd azure && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
+# Hash relative paths and bytes, not timestamps or the staging directory.
+site_digest() {
+    (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
+}
+
 before=$(production_version)
-if [[ -f "$receipt" && "$(<"$receipt")" == "$before $digest" ]]; then
+previous="$hosting/production-$before"
+if [[ ! -d "$previous" || ! -f "$receipt" || "$(<"$receipt")" != "$before $(site_digest "$previous")" ]]; then
+    echo "Missing or out-of-date production snapshot: $previous. Restore it before publishing." >&2
+    exit 1
+fi
+
+npm run build:product -- --target browser-player
+release=$(mktemp -d "$PWD/.bmsx/hosting/release-XXXXXXXX")
+trap 'rm -rf -- "$release"' EXIT
+node --import tsx scripts/products/azure_release.ts "$release/azure" "$pages" "$previous" "$carts"
+# StaticSitesClient must run outside the uploaded directory.
+cd "$release"
+
+digest=$(site_digest azure)
+if [[ "$(<"$receipt")" == "$before $digest" ]]; then
     echo 'Azure production: unchanged'
     exit 0
 fi
 
+if [[ "$(production_version)" != "$before" ]]; then
+    echo 'Production changed during the build. Upload cancelled.' >&2
+    exit 1
+fi
 token=$(az staticwebapp secrets list "${app[@]}" --query properties.apiKey -o tsv)
 log="$release/swa.log"
 SWA_CLI_DEPLOYMENT_TOKEN="${token:?Missing Azure deployment token}" \
@@ -45,5 +61,7 @@ if [[ "$before" == "$after" ]]; then
     echo "Azure has not confirmed a new production version; receipt not updated." >&2
     exit 1
 fi
+mv -T azure "$hosting/production-$after"
 echo "$after $digest" > site.sha256
 mv site.sha256 "$receipt"
+rm -rf -- "$previous"

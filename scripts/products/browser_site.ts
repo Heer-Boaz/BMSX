@@ -1,19 +1,34 @@
 import { randomUUID } from 'node:crypto';
-import { cp, rm } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { cp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { escapeUTF8 } from 'entities';
 import { reportBuildDiagnostics } from '../lib/build_reporter';
 import { RomArtifactStore } from '../rompacker/artifacts';
 import { prepareMediaBuild } from '../rompacker/build';
+import { PLAYER_MANIFEST } from './player_page';
 import { packageBrowserGame } from './browser_package';
 
 /** The local HTTPS origin and Azure publish the same library and game pages.
  * Only Azure exports the ROMs to a separate GitHub Pages origin. */
-export async function buildBrowserSite(site: string, pages?: string) {
+export async function buildBrowserSite(site: string, targets: readonly string[], azure?: { pages: string; previous: string }) {
+	const pages = azure?.pages;
+	const titles = new Map<string, string>();
 	const store = new RomArtifactStore();
 	const files: string[] = [], urls: string[] = [];
 	await cp('deploy/azure', site, { recursive: true, dereference: true, force: false, errorOnExist: true });
+	if (azure) {
+		// Preserve the complete released player, including the original BIOS and ROM URLs.
+		for (const entry of await readdir(azure.previous, { withFileTypes: true })) {
+			if (!entry.isDirectory() || targets.includes(entry.name)) continue;
+			const source = join(azure.previous, entry.name);
+			await cp(source, join(site, entry.name), { recursive: true, mode: constants.COPYFILE_FICLONE });
+			const manifest = JSON.parse(await readFile(join(source, PLAYER_MANIFEST), 'utf8'));
+			titles.set(entry.name, manifest.name);
+		}
+	}
 	let built = false;
-	for (const target of ['2025', 'nemesis_s']) {
+	for (const target of targets) {
 		const stage = store.staging(randomUUID());
 		try {
 			await store.withSharedAccess(async () => {
@@ -29,11 +44,20 @@ export async function buildBrowserSite(site: string, pages?: string) {
 					host: 'dist', output: join(site, target), variant: 'player-with-ios',
 					media: pages ? { directory: join(pages, mediaPath), base: new URL(mediaPath, 'https://heer-boaz.github.io/') } : undefined,
 				});
+				titles.set(target, game.title);
 				files.push(...game.files);
 				urls.push(...game.urls);
 			});
 		} finally { await rm(stage, { recursive: true, force: true }); }
 	}
 	if (pages && built) await store.prune();
+	const index = join(site, 'index.html');
+	const template = await readFile(index, 'utf8');
+	const assets = new Set(await readdir(site));
+	const entries = [...titles.keys()].sort().map(target => {
+		const cover = assets.has(`${target}.png`) ? `${target}.png` : `${target}/icon-512.png`;
+		return `<li><a href="${target}/"><img src="${cover}" alt=""><span class="label">${escapeUTF8(titles.get(target)!)}</span></a></li>`;
+	});
+	await writeFile(index, template.replace('{{BMSX_GAMES}}', () => entries.join('\n\t\t\t\t')));
 	return { files, urls };
 }

@@ -12,7 +12,7 @@ export async function updateHakchiCollection(options: {
 	const config = JSON.parse(await readFile(configPath, 'utf8'));
 	const selectedGames: string[] = config.gamesCollectionSettings[profile.collection].SelectedGames;
 	const gamesDirectory = join(hakchiDirectory, config.SeparateGameLocalStorage ? 'games_snes' : 'games');
-	for (const game of profile.games) {
+	for (const game of bundle.games) {
 		const pcDirectory = join(gamesDirectory, game.code);
 		const mediaPrefix = `var/lib/hakchi/games/${profile.console}/.storage/${game.code}/`;
 		for (const file of bundle.files) {
@@ -24,6 +24,6 @@ export async function updateHakchiCollection(options: {
 		await publishFileBytes(join(pcDirectory, `${game.code}.desktop`), Buffer.from(renderCloverDesktop(game, '/var/games')));
 	}
 	// Preserve originals, other consoles, folder preferences and unknown settings.
-	config.gamesCollectionSettings[profile.collection].SelectedGames = [...new Set([...selectedGames, ...profile.games.map(game => game.code)])];
+	config.gamesCollectionSettings[profile.collection].SelectedGames = [...new Set([...selectedGames, ...bundle.games.map(game => game.code)])];
 	await publishFileBytes(configPath, Buffer.from(JSON.stringify(config, null, 2) + '\n'));
 }

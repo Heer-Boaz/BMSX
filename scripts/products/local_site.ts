@@ -6,7 +6,8 @@ import { buildBrowserSite } from './browser_site';
 async function main() {
 	const stage = await mkdtemp('dist/.site-');
 	try {
-		await buildBrowserSite(`${stage}/site`);
+		const targets = process.argv.slice(2);
+		await buildBrowserSite(`${stage}/site`, targets.length ? targets : ['2025', 'nemesis_s']);
 		await rm('dist/site', { recursive: true, force: true });
 		await rename(`${stage}/site`, 'dist/site');
 	} finally {
