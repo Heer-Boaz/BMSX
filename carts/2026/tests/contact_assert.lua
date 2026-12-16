@@ -68,6 +68,7 @@ local reverse_order<const> = function(move,facing)
 	assert(not victim.held_by and not holder.gripped and not victim.air_x)
 	victim:resume_action()
 	assert(victim.air_x and victim.draw_z>0)
+	match.scene:dispose()
 end
 
 -- A43C..A480: same button, different approach and cabinet clock.
