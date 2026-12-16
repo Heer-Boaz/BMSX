@@ -9,6 +9,7 @@ local controls<const> = require('game/controls')
 local new<const> = function(country,member,port,format)
 	local competition<const> = format or tournament_rules.standard
 	local pads<const> = {[0]=controls.pad(0),controls.pad(1)}
+	controls.admit(pads[port])
 	pads[port].side=port;pads[port].member=member
 	return {
 		country=country,side=port,pads=pads,excluded={[country]=true},

@@ -9,10 +9,17 @@ local teams<const> = require('game/teams')
 -- A cabinet port, a team and a field record are three different identities.
 -- +08 is the permanent member, +18 is the currently steered actor (d680).
 local pad<const> = function(port)
-	local controller<const> = {port=port,shift=port*8,command=63,side=-1,member=0,dye=0,total=0,rank=1,
+	local controller<const> = {port=port,shift=port*8,command=63,side=-1,points=0,member=0,dye=0,total=0,rank=1,
 		goals=0,fouls=0,portrait=0,portrait_channel=port==0 and 'captain_1' or 'captain_2'}
 	controller.portrait_play={target=controller}
 	return controller
+end
+
+-- 1B844 / 1E794: units belong to a paid seat, not to the field actor.
+-- A continue adds to the balance and renews the first purchase price.
+local admit<const> = function(controller)
+	controller.points=(controller.points+2)&65535
+	controller.buy_in=3
 end
 
 local assign<const> = function(controller, footballer)
@@ -104,7 +111,7 @@ end
 
 local leave<const> = function(match,controller)
 	if controller.actor then detach(match,controller) end
-	controller.side=-1;controller.total=0;controller.fouls=0;controller.goals=0
+	controller.side=-1;controller.points=0;controller.total=0;controller.fouls=0;controller.goals=0
 end
 
 -- db5c / d6ac. Joining never reinitializes the match or the ball.
@@ -113,6 +120,7 @@ local attach<const> = function(match,controller,side)
 	while match.players[i].captain or match.players[i].sent_off do i=i+1 end
 	local captain<const> = match.players[i]
 	if controller.side<0 then
+		admit(controller)
 		-- D922: taking over a CPU side changes the level; joining a
 		-- teammate does not.
 		if match.teams[side].count==0 then match.difficulty=field_level(match.round,true) end
@@ -131,7 +139,6 @@ local attach<const> = function(match,controller,side)
 		controller.dye=other.actor and other.member==controller.member and 1-other.dye or 0
 	end
 	controller.side=side;controller.captain=captain
-	controller.points,controller.buy_in=2,3
 	controller.order,controller.duration,controller.curving=nil,0,false
 	portrait.bind(match.timelines, controller)
 	captain.captain=controller;captain.kit=side+0x1c+2*controller.port
@@ -243,4 +250,4 @@ local steer<const> = function(match, keys, allow_switch)
 	end
 end
 
-return {receive=receive,pad=pad,assign=assign,claim=claim,attach=attach,detach=detach,retain_winner=retain_winner,leave=leave,steer=steer}
+return {receive=receive,pad=pad,admit=admit,assign=assign,claim=claim,attach=attach,detach=detach,retain_winner=retain_winner,leave=leave,steer=steer}

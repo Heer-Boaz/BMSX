@@ -2,6 +2,7 @@ local scene_library<const> = require('cartlib/world/scene_library')
 local station<const> = require('actors/selection_station')
 local random<const> = require('game/random').advance
 local cup<const> = require('game/cup')
+local controls<const> = require('game/controls')
 local motion<const> = require('content/selection_motion')
 
 local join<const> = function(cabinet)
@@ -157,6 +158,7 @@ local draw_field<const> = function(cabinet)
 	local away
 	if left.paid and right.paid then
 		local second<const> = season.pads[1]
+		controls.admit(second)
 		second.member = right.member
 		second.side = right.country == left.country and 0 or 1
 		if second.side == 1 then away = right.country end

@@ -151,16 +151,8 @@ function station:advance(pressed, had_credit)
 	end
 end
 
--- 2d4c4: a paid participant can exchange an additional credit
--- for three units the first time, four thereafter.
-function station:order(window,pressed,changed)
+function station:order(window,changed)
 	local match<const>,pad<const> = self.scene.members.match,self.pad
-	if pressed&start~=0 and match.credits>0 and pad.points<65535 then
-		match.credits=match.credits-1
-		pad.points=math.min(65535,pad.points+pad.buy_in)
-		pad.buy_in=4
-		self:emit('units_bought')
-	end
 	if self:has_tag('choosing_order') then
 		-- 2DCA8 samples held U/D/C on either edge, including releases.
 		if changed or match.order_time==0 then self.director:update() end

@@ -5,12 +5,13 @@ local controls<const> = require('game/controls')
 local kick<const> = require('game/kick')
 local orders<const> = require('game/orders')
 local actions<const> = require('rules/special_menu')
+local cabinet<const> = require('tests/cabinet_start')
 local special<const> = 1<<16
 
 local board<const> = function(credits,versus)
 	local season<const> = cup.new(0x13,0,0)
 	season.special_menu=true
-	if versus then season.pads[1].side=1 end
+	if versus then controls.admit(season.pads[1]);season.pads[1].side=1 end
 	local match<const> = field(season,6,1,3,0)
 	local pad<const> = season.pads[0]
 	match.credits=credits
@@ -129,6 +130,56 @@ local burst<const> = function(exhaust)
 end
 
 return {kind='unit',tests={
+	lineup_suspends_purchases=function()
+		local season<const> = cup.new(19,0,0)
+		season.special_menu=true
+		local m<const> = field(season,6,1,3,0)
+		m.credits=1
+		for i=1,84 do m:advance(0) end
+		m:advance(128)
+		assert(m.credits==1 and season.pads[0].points==2)
+		for i=1,79 do m:advance(0) end
+		m:advance(128)
+		assert(m.credits==0 and season.pads[0].points==5)
+		m.scene:dispose()
+	end,
+	winner_keeps_units=function()
+		local m<const>,home<const> = board(0,true)
+		m.cup.winner_stays=true
+		local away<const> = m.cup.pads[1]
+		m.credits=1
+		m:advance(0x8080)
+		assert(home.points==2 and away.points==5 and m.credits==0)
+		m:advance(special | (special<<1))
+		while not m:has_tag('live_play') do m:advance(0) end
+		m.score.minutes,m.score.seconds,m.score.goals[1]=0,0,1
+		local session<const> = cabinet.playing(m)
+		for i=1,1650 do
+			cabinet.step(session,0)
+			if session.current~=m then break end
+		end
+		local next<const> = session.current
+		assert(next.round==2 and away.points==5 and home.points==0)
+		while next.tick<0 do next:advance(0) end
+		next.credits=1
+		next:advance(0x8000)
+		assert(away.points==9 and next.credits==0)
+		next.scene:dispose()
+	end,
+	continue_renews_first_purchase=function()
+		local m<const>,pad<const> = board(2,true)
+		m:advance(special | (special<<1))
+		while not m:has_tag('live_play') do m:advance(0) end
+		m.score.minutes,m.score.seconds,m.score.goals[0]=0,0,1
+		m.credits=2
+		for i=1,168 do m:advance(0) end
+		m:advance(128)
+		for i=1,181 do m:advance(0) end
+		assert(not m.result and pad.points==11 and m.credits==1)
+		m:advance(128)
+		assert(pad.points==14 and m.credits==0)
+		m.scene:dispose()
+	end,
 	join_during_choice=function()
 		local match<const> = board(0,false)
 		match:advance(0x4000)
@@ -138,7 +189,7 @@ return {kind='unit',tests={
 		match:advance(0)
 		match:advance(0x1000)
 		for i=1,30 do match:advance(0) end
-		assert(match.cup.pads[1].actor and match.credits==1)
+		assert(match.cup.pads[1].actor and match.cup.pads[1].points==2 and match.credits==1)
 		assert(match.stations[0]:has_tag('choosing_order') and not match.stations[1]:has_tag('choosing_order'))
 		match:advance(special)
 		for i=1,130 do match:advance(0) end

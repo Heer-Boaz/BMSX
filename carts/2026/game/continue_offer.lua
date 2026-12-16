@@ -23,6 +23,7 @@ local read_ports<const> = function(match, paid_only)
 			if edge & start ~= 0 and offer.paid & seat == 0 and match.credits ~= 0 then
 				match.credits = match.credits - 1
 				offer.paid = offer.paid | seat
+				controls.admit(pad)
 				match.score.fraction = scoreboard.paid_entry
 			end
 			if not paid_only or offer.paid & seat ~= 0 then

@@ -1,3 +1,4 @@
+local opening<const> = require('content/match_opening')
 local menu<const> = require('rules/special_menu')
 local flags<const> = require('rules/ball_flags')
 local kick<const> = require('game/kick')
@@ -62,6 +63,19 @@ local poll<const> = function(match,keys,pressed,changed)
 	local enabled<const> = match.cup.special_menu
 	local selecting,window=false,false
 	if enabled then
+		-- 2D4C4..2D560: scan paid seats backwards before menu input.
+		-- The cabinet suspends purchases while the teams line up.
+		if pressed&0x8080~=0 and match.tick>=0 and (match.tick<opening.lineup_tick or match.tick>=opening.order_tick) then
+			for port=1,0,-1 do
+				local pad<const> = match.cup.pads[port]
+				if pad.actor and pressed&(128<<pad.shift)~=0 and match.credits>0 and pad.points<65535 then
+					match.credits=match.credits-1
+					pad.points=math.min(65535,pad.points+pad.buy_in)
+					pad.buy_in=4
+					match.stations[port]:emit('units_bought')
+				end
+			end
+		end
 		-- 2D92E: the interruption admits C even outside the taker's input
 		-- loop. A committed delivery continues and cancels any open choice.
 		match.order_prompt=false
@@ -82,7 +96,7 @@ local poll<const> = function(match,keys,pressed,changed)
 			pad.special_held=keys&button~=0
 			if enabled then
 				local station<const> = match.stations[port]
-				station:order(window,pressed>>pad.shift,changed & (button | (3<<pad.shift)) ~= 0)
+				station:order(window,changed & (button | (3<<pad.shift)) ~= 0)
 				if station:has_tag('choosing_order') then selecting=true end
 				if pad.order then advance(match,pad,keys>>pad.shift,match:has_tag('live_play')) end
 			end
