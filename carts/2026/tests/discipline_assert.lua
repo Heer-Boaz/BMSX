@@ -229,6 +229,8 @@ return {kind='unit',phase_cycles={flank_comeback=1900000000,yellow_invasion=6000
 			m:advance(flank_keys(tick))
 			if tick==0x11e8 then
 				assert(m.score.goals[0]==1 and m.score.goals[1]==0)
+			elseif tick==0x1b41 then
+				assert(pad.actor==m.players[11] and pad.actor.has_ball,'keep control of the keeper while the outfield regroups')
 			elseif tick==0x2c4d then
 				assert(m.score.goals[0]==1 and m.score.goals[1]==2 and pad.actor==m.players[8])
 			elseif tick==0x2c57 then
