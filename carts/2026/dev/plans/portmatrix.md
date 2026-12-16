@@ -119,7 +119,7 @@
 | 23882 / 239EC / 23CD2 / 23DD2 | Meldingen | 30 woorden vanaf 237FA; alle 23 unieke niet-nulwaarden hebben een score | 0B neemt ingang 1898 in plaats van 1884. Assetbeschikbaarheid bewijst geen scenetiming. |
 | 7FA4 / 7FAE / C7BA / 16FF2 / 1701E / 171BC | Variabele oproepen | 6D–76, 16/17, 3F/3D/38, 7D/7E en 54/79 in bank | 27CC kan ook negatief zijn; 18A6 weigert die waarde. |
 | 9E64 / D352 | Variabele oproepen | Keuze via bit 0 van spelerbyte | 46 én 47 ontbreken in effects.json. |
-| 24A4E / 24A64 / 24A82 | Taak via 0D8C | Leest cue, herhaalt na wachttijden, optioneel slotgeluid | Afzonderlijk per inline reeks vergelijken; niet afleiden uit vaste aanroepen. |
+| 24A4E / 24A64 / 24A82 | Taak via 0D8C | Leest cue, herhaalt na wachttijden, optioneel slotgeluid | Drie reeksen hieronder. 37 en 77 ontbreken; 6C is wel verpakt. |
 
 | Prio | Niet gemapt nummer → oproeplocaties (hex) | Betekenis voor de vergelijking |
 |---|---|---|
@@ -136,3 +136,47 @@
 | C17410–C1781A / C179DA / C196A8 | cartlib/audio/voices.lua | Gedeelde stemmen en prioriteit aanwezig, niet dezelfde herhaal- en verdringingslijsten. Zie apu-stemkeuze.md. |
 | C17AF4 / C198AA / C19D92 / C1B452 | Instruments, sound_bank.py, en_music.py, cartlib/audio/player.lua | Samplevensters en instrumentlagen aanwezig; droge mix met gemeten piekniveaus, geen volledige ES5510-retour of continue EN-filterautomatisering. |
 | Bankcontrole bij edb8491b9 | prepare_cart.py: pack_effects en pack_stands met één Instruments-register opnieuw uitgevoerd | 58 effect- en 4 tribunescores plus effects.json en stands.json bytegelijk aan lokale build. Totaal met muziek 75 scores, 11.147 noten. Geen vergelijking van het uiteindelijke audiosignaal. |
+
+## Hoofdprogramma | alle 81 taakposities (0C70–0DB3)
+
+81 posities, 53 unieke ingangen. Taak en ingang in hex. De kolom geeft de cartfunctie aan, niet bewezen gelijkheid van alle uitvoeringspaden. 009F0 en 00A56 gebruiken beide 00A12 → 00A30. Een RTS kan via de meegegeven stackwaarde alsnog een andere routine starten.
+
+| Taak | Ingang | Gedrag → vergelijking |
+|---|---|---|
+| 00 | 0398C | Hoofdloop → cabinet, session, match_flow en cup; geen gelijkheid van alle overgangen. |
+| 01 | 04D5E | 3F9E, lijst via 1A58 en beelddata 4E60. Concrete scène nog niet gekoppeld. |
+| 02 | 086AA | Attract → cabinet en opponent_draw; demonstratiewedstrijd ontbreekt. |
+| 03 / 50 | 0462E / 0478E | Twee bewerkingen vanuit 45C2/4618 met kleurindex uit descriptor +4. Vergelijk paletresultaat, niet een taak per transfer. |
+| 04 / 06 | 04920 / 06644 | Nibbles in lijngeheugen en verticale beeldgrenzen. Nog geen bewezen dekking door de BMSX-overgangen. |
+| 05 | 03132 | Start spritehistorie → ontbreekt, inclusief registratie buiten de wedstrijd. |
+| 07,08,2D,37,49,4B,4C,4E,4F | 00DB4 | RTS. Geen negen zelfstandige spelfuncties. Voor 07 zie taak-7-matrix; 08 ontvangt ook stackdoelen bij 260BE–260F4. |
+| 09–12,14–1D | 09D00 | Twintig veldspelers → actors/footballer, controls en possession; zie veldtaken en P1-afwijkingen. |
+| 13,1E | 110D8 | Twee keepers → actors/goalkeeper; zie onder meer uitworp.md en superschot.md. |
+| 1F | 16B78 | Wedstrijdcamera → video/camera en goal_camera; replayoverdracht ontbreekt. |
+| 20 / 26 | 1FDBA / 1FF9E | Uitslag per deelnemer → result_card, zie winstkaart.md. |
+| 21 | 0D680 | Spelerbesturing → controls, zie twee-spelers.md. |
+| 22 | 07A08 | Bal op 410B68 → actors/ball, kick, goal_net en stands. Geluid 21 ontbreekt. |
+| 23 / 24 | 1DC46 / 1F57E | Wedstrijd-HUD en klok → scoreboard en score. Attract is niet afgedekt door de betaalde wedstrijd. |
+| 25 / 36 / 39 | 00DB6 / 0E9CE / 1B49C | Beginnen met 00A82: taak wordt direct vrijgegeven via 008F4. Niet doorlezen als checksum, scherm of selectiemuziek. 1B4A2 is een aparte ingang. |
+| 27 | 1CA42 | 39 iteraties met 1CA1B/1C9F4 → selectiebeelden; bewegingspariteit niet aangetoond. |
+| 28 | 20874 | Arbiter op 410C68 volgt bal → referee; afwijkende positie bij kaart, zie P2. |
+| 29 / 44 | 21BAC / 21BA4 | Verschillende instap in 21BB2 → touchline en goal_line; zie hervatting.md. |
+| 2A / 2B / 2C | 22DB2 / 22DA8 / 22F24 | Twee begeleiders en gedragen speler → treatment en attendant. |
+| 2E / 2F | 2320E / 2322E | 32 beurten met +6/+2 of −6/−2 op 191A/1916. Gebruik in wedstrijd nog vaststellen. |
+| 30 | 1AC88 | Kaartprocedure → discipline, restart_sequence; tweede hergroepering bij rood ontbreekt. |
+| 31 | 23864 | Meldingen → announcements, restart_presentation en AEM. Zie geluidsmatrix. |
+| 32 | 256F0 | Start bij 1AD5A met positie uit 1D42 en toeval op 2571C. Apart vergelijken met behandeling na kaart. |
+| 33 | 2263C | Reacties uit 273C/273D, kleuren 22436 → coach_panels, coach_reactions en team_colors.py. |
+| 34 | 07022 | Laagovergang via 62A000/62B000, o.a. bij veld en strafschop. Lijnverloop niet bevestigd. |
+| 35 | 2C5CE | Tribunes → components/crowd en terrace, zie stadion.md. |
+| 38 | 0EA62 | Einde wedstrijd → full_time, zie eindsignaal.md. |
+| 3A / 3F | 2C938 / 2CA6E | Strafschop tijdens wedstrijd / serie → penalties en shootout. |
+| 3B / 3C / 3D | 18612 / 18824 / 18E4C | Nemer, keeper en bal → penalty_kick, goalkeeper/penalties en video/penalties; hervatting 1914A apart toetsen. |
+| 3E | 3A8A4 | Titelsterren ontbreken. |
+| 40 | 0775A | Effectrecords vanaf 1954 → field_effects. |
+| 41 | 2CCDE | Tien strafschopindicatoren vanaf 15E9 → score_art.py en video/penalties. |
+| 42 / 43 | 02C7E / 05CDE | Uitgestelde 2C62 en cyclische kleurverwerking 440104. Geen afzonderlijke visuele vergelijking. |
+| 45 / 46 | 2671A / 26C60 | Drie eindfilms via 2864 → finale, ending_camera en medal_presenter; zie eindfilms.md. |
+| 47 | 24A2C | Vieringsgeluiden ontbreken in goal_presentation en goal_sequence. 24C52 → 24984: 77 na 65, 80, 80 ticks. 24E8C → 24946: 37 na 25, viermaal 24, viermaal 12, 24 en dan 77 na 24. 24FC4 → 249CC: 37 na 10 en 30, dan 77 na 30. Intervallen, geen absolute tijden. |
+| 48 | 0FEC8 | Automatische herhaling ontbreekt; handmenu apart houden. |
+| 4A / 4D | 10C2C / 10E7C | Speciale schoten → special_shot en goal_restart. 4D onderbreekt 1F en wisselt scroll om de twee ticks; exacte duur niet bevestigd. |
