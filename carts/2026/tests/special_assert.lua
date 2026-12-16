@@ -1,4 +1,5 @@
 require('tests/football_world')
+local camera<const> = require('video/camera')
 local entry<const> = require('tests/special_entry')
 local setup<const> = entry.pass
 local match<const> = require('game/match')
@@ -102,6 +103,31 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 			assert(not m.special and m.ball.kicks~=0)
 			m.scene:dispose()
 		end
+	end,
+	-- World flank-shot: force the contact at 2668, then let both actors run.
+	hyper_offscreen=function()
+		local m<const>,keeper<const>,ball<const> = entry.keeper_contact(2)
+		keeper.x,keeper.y=-0x17dd,0xd19
+		keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+		ball.x,ball.y,ball.z=keeper.fx,keeper.fy,0x120<<16
+		camera.cut(m,1,0x9c)
+		m.field_clock=2669-m.tick
+		assert(possession.resolve_power_contact(m))
+		for tick=2669,2786 do
+			match.advance(m,0)
+			if tick==2674 then assert(keeper.x==-6925 and keeper.z==185,'offscreen carry') end
+			if tick==2689 then
+				assert(not ball.parked and keeper.z==398,'rebound')
+				assert(m.field_effects.visible==0,'debris launched on impact turn')
+			end
+			if tick==2690 then assert(m.field_effects.visible==1,'missing debris') end
+			if tick==2689 or tick==2737 then assert(m.scroll_x==-284,'net shake') end
+			if tick==2766 then assert(keeper.z==0 and m.score.goals[0]==0) end
+			if tick==2767 then assert(m.score.goals[0]==1,'score after second landing') end
+			if tick==2785 then assert(m.scroll_x==-294,'camera moved during shake') end
+		end
+		assert(m.scroll_x==-306 and m.scroll_y==141,'camera did not resume')
+		m.scene:dispose()
 	end,
 	keeper_box=function()
 		for which=0,2 do

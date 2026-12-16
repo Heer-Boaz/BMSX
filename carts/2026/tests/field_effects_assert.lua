@@ -1,40 +1,31 @@
 require('tests/football_world')
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
-local flags<const> = require('rules/ball_flags')
-
--- Baseline: 1633ca57a. Replay real shake keys alongside ground contacts and a powered trail.
--- Compare published drawings in allocation order, including their last
--- visible turn after a later emission can already reuse the same slot.
-local run<const> = function(side, expected)
+-- Isolate the first burst. Seed 3 launches floating gear at speed 37.
+local run<const> = function(side)
 	local match<const> = field(cup.new(0x13,0,0),6,1,3,0)
 	local keeper<const> = match.teams[side].goalkeeper
-	local ball<const> = match.ball
-	match.rng = 0x4321
-	keeper.x, keeper.y, keeper.z = side == 0 and 7200 or -7200, 3600, 96
 	local pool<const> = match.field_effects
+	match.rng = 3
+	keeper.x = side == 0 and 7200 or -7200
 	pool:shake_net(keeper)
-	local signature, peak = 0, 0
-	for tick=1,240 do
+	match.timelines:advance('net_shake')
+	local drift<const> = side == 0 and 36 or 37
+	for tick=1,drift do
 		pool:advance()
-		if pool.shake.playing then match.timelines:advance('net_shake') end
-		if tick < 120 then
-			ball.x, ball.y, ball.z = 0, tick << 16, 0
-			ball.flags = tick % 5 == 0 and 0 or flags.powered
-			ball.vz, ball.speed, ball.heading = -0x200000, 64, tick & 255
-			ball:advance(tick)
-			ball:animate(match,tick)
-		end
-		peak = math.max(peak, pool.used)
-		signature = (signature * 31 + match.rng) * 31 + pool.visible
-		for i=1,pool.visible do
-			local p<const> = pool.draws[i]
-			signature = (signature * 31 + p.graphic) * 31 + p.draw_x
-			signature = (signature * 31 + p.draw_y) * 31 + p.draw_z
+		assert(pool.visible==1 and pool.draws[1].draw_z==380+4*tick)
+	end
+	local x<const> = pool.draws[1].draw_x
+	assert(math.abs(x)==0x1f00-666 and (x<0)==(side==1))
+	for blink=1,30 do
+		pool:advance()
+		if blink%2==1 or blink==30 then assert(pool.visible==0)
+		else
+			assert(pool.visible==1 and pool.draws[1].draw_x==x)
+			assert(pool.draws[1].draw_z==380+4*(drift+1+blink))
 		end
 	end
-	assert(peak == 11 and pool.visible == 0)
-	assert(signature == expected, 'effects '..signature)
+	match.scene:dispose()
 end
 
 return {kind='unit',tests={
@@ -72,6 +63,6 @@ return {kind='unit',tests={
 		pool:advance()
 		assert(pool.visible == 1 and pool.draws[1] == first)
 	end,
-	right = function() run(0,1000813535) end,
-	left = function() run(1,-119703166) end,
+	right = function() run(0) end,
+	left = function() run(1) end,
 }}

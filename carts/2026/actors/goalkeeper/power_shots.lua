@@ -4,6 +4,7 @@ local animation<const> = require('actors/goalkeeper/animation')
 local ball_flags<const> = require('rules/ball_flags')
 local kit<const> = require('content/goalkeeper_poses')
 local cues<const> = require('audio/field_cues')
+local camera<const> = require('video/camera')
 local geo<const> = require('game/geometry')
 local random<const> = require('game/random')
 local sound<const> = require('game/sound')
@@ -118,15 +119,22 @@ end
 local carry_step<const> = function(self)
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
-	self.carry_age=self.carry_age+1
-	if self.carry_age>=5 then
-		self.vz=math.max(-0x800000,self.vz-0x4000)
-		self.fz=self.fz+self.vz
-		if self.fz//65536==0 then self.vz=0 end
-	end
-	move(self,self.vx,self.vy)
-	self.z=self.fz//65536
-	self.draw_z=self.z
+	-- 12D84–12DC8: only a drawn spray yields a field turn. Outside
+	-- the viewport the keeper continues through the remaining spray poses.
+	repeat
+		if math.abs(self.x)>=0x1d80 then return '/power/rebound' end
+		self.carry_age=self.carry_age+1
+		if self.carry_age>=5 then
+			self.vz=math.max(-0x800000,self.vz-0x4000)
+			self.fz=self.fz+self.vz
+			if self.fz//65536==0 then self.vz=0 end
+		end
+		move(self,self.vx,self.vy)
+		self.z=self.fz//65536
+		self.draw_z=self.z
+		if self.carry_age<=5 or self.carry_age>16 then break end
+		camera.publish_actor(match,self)
+	until self.visible
 	match.net:carry(ball, self.x)
 	self.graphic=self.base+(self.carry_age>5 and 1 or 0)
 	self.layer2,self.plain=self.graphic+7,2
@@ -140,11 +148,6 @@ local carried<const> = function(self)
 	local speed<const> = ball.speed>>1
 	self.vx,self.vy=geo.vector(ball.heading,speed+(speed>>1))
 	self.vz,self.fz,self.carry_age=0x100000,self.z<<16,0
-	carry_step(self)
-end
-
-local carried_turn<const> = function(self)
-	if math.abs(self.x)>=0x1d80 then return '/power/rebound' end
 	carry_step(self)
 end
 
@@ -209,7 +212,7 @@ local states<const> = function()
 				on_finished = crushed,
 			} },
 		},
-		carried={entering_state=carried,update=carried_turn},
+		carried={entering_state=carried,update=carry_step},
 		rebound={
 			entering_state=rebound,
 			update=function(self)

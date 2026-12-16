@@ -344,6 +344,8 @@ function fixture.advance(match,keys)
 	-- New trails draw immediately; retiring slots are busy until this turn.
 	local effects<const> = match.field_effects
 	if effects.used ~= 0 or effects.visible ~= 0 then effects:advance() end
+	-- 4D runs after 40: the camera shifts now, debris launches next turn.
+	if effects.shake.playing then match.timelines:advance('net_shake') end
 	match.tick=match.tick+1
 	return redraw
 end

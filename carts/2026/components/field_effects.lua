@@ -73,11 +73,12 @@ function effects:on_bind()
 	match:on({ event = 'net_debris', subscriber = self, handler = scatter })
 end
 
+local deferred<const> = {snap_to_start=false}
 function effects:shake_net(keeper)
 	local match<const> = self.owner
 	self.shake_origin = match.scroll_x
 	self.debris_x, self.debris_y = keeper.x < 0 and -0x1f00 or 0x1f00, keeper.y
-	match.timelines:play('net_shake')
+	match.timelines:play('net_shake',deferred)
 end
 
 local launch<const> = function(match, particle, effect)
@@ -104,6 +105,8 @@ local rise<const> = function(particle)
 	if particle.left < 0 then
 		local speed<const> = particle.vx
 		if speed == 0 or speed == -1 then
+			-- 10E2E falls through into the first blink step at 10E3C.
+			particle.z = particle.z + 4
 			particle.left = content.floating.blink
 		else
 			particle.vx = speed + (speed < 0 and 1 or -1)

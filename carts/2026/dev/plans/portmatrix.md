@@ -14,6 +14,9 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 12D1E–12DDC, 134AA | Hyper Shot: buiten beeld wacht de keeper niet op ongetekende sproeibeelden. | MAME World VS–Frankrijk, flank-shot: op 2668 bal op keeper (−6109,3353), Z=0120, snelheid 64, richting 128, vlaggen 1300. Op 2674 X=−6925, Z=185; terugslag 2689, tweede landing 2766, doelpunt 2767. Cart: special hyper_offscreen. |
+| 070F8–071CE, 10E7C–10F02 | Bij volgen eerst maximaal 15 horizontaal, dan op de volgende beurt het restant en de verticale beweging. Taak 4D start na 40; eerste losse deel verschijnt één beurt later. | Zelfde proef: 118/118 beurten (2669–2786) keeper X/Z en scroll X/Y gelijk in MAME en cart. Schokken vanaf 2689 en 2737, volgen hervat op 2786. Geen vergelijking van alle losse delen. |
+| 10E08–10E56 | Zwevend deel stijgt bij overgang naar knipperen tweemaal vier eenheden. | Assembly en field_effects left/right: uitdrijven naar het veld en knipperend verder stijgen aan beide kanten. |
 | 245D6–245EE → 1780A | Na rood lopen de protesterende spelers elk direct na hun laatste gebaar terug in formatie. Ze wachten niet op de vrije trap. | MAME World flank-shot met de Franse overtredingsteller op 2 vóór 1AF38. Spelers 16 en 17 vertrekken op 3436 en 3489. Op 3560 staan ze op (−272,1684) en (−338,3770), ook in de cart. discipline red_regroup. |
 | 246C4–246F0 → 1B17E → D0C6 | Bij het verlaten van het veld loopt alleen het beeld verder. De weggestuurde speler blijft buiten de hergroepering. | Zelfde proef: vanaf 3397 blijft X=−0D14 terwijl de tekening 28 per beurt opschuift. Op 3579 neemt een ploeggenoot de aftraprol over, op 3590 kijkt hij richting 96. discipline red_regroup. |
 | 7D80–7DAA, 7FF0–80AC | Kleurcyclus Hyper Shot loopt door in het doel. Bij paal of lat vervallen kleurcyclus en nieuw spoor meteen. | MAME World VS–Frankrijk, gecontroleerd op 2668: X=−19E0, Z=0120, snelheid 0040. Y=0E00: 804C t/m 2698 en 80AC op even beurten; Y=0B10: geen van beide, terug op X=−19FF. Cart: special hyper_net/hyper_post, special_screen. |
@@ -301,7 +304,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | 45 / 46 | 2671A / 26C60 | Drie eindfilms via 2864 → finale, ending_camera en medal_presenter; zie eindfilms.md. |
 | 47 | 24A2C | Vieringsgeluiden ontbreken in goal_presentation en goal_sequence. 24C52 → 24984: 77 na 65, 80, 80 ticks. 24E8C → 24946: 37 na 25, viermaal 24, viermaal 12, 24 en dan 77 na 24. 24FC4 → 249CC: 37 na 10 en 30, dan 77 na 30. Intervallen, geen absolute tijden. |
 | 48 | 0FEC8 | Automatische herhaling via game/replay; handmenu uitgesteld. |
-| 4A / 4D | 10C2C / 10E7C | Speciale schoten → special_shot en goal_restart. 4D onderbreekt 1F en wisselt scroll om de twee ticks; exacte duur niet bevestigd. |
+| 4A / 4D | 10C2C / 10E7C | Speciale schoten → special_shot en goal_restart. 4D onderbreekt 1F voor twee reeksen van 48 beurten; 1F hervat de beurt na vrijgave. Zie hyper_offscreen. |
 
 ## Indirecte routes
 
