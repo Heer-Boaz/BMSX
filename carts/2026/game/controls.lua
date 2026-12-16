@@ -109,6 +109,7 @@ local attach<const> = function(match,controller,side)
 			for slot=1,10 do
 				local player<const> = match.players[base+slot]
 				player.stamina=math.max(player.stamina,teams.starting_stamina)
+				if player.face=='exhausted' then player:reset_face() end
 			end
 		end
 		-- 1e6fc..1e736: the second copy of a member takes the unused colour

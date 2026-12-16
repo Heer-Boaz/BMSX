@@ -27,6 +27,7 @@ local begin<const> = function(match)
 	camera.lock, camera.locked = player, true
 	align_ball(match.ball, player)
 	match.ball.contact_delay = 0 -- 106D8
+	player.face = 'knockdown' -- 106E0, shared by all three windups
 	match.ball.parked = true
 	if shot.variant == 2 then
 		player.facing = player.side == 0 and 128 or 0
@@ -105,6 +106,7 @@ local finish<const> = function(match)
 	if shot.variant == 2 then player.x = player.x + shot.step_x end
 	player.z, player.draw_z, shot.graphic = 0, 0, 0
 	player.target, player.boost, player.primary_run = player.facing, 0, false -- 9DC4
+	player:reset_face()
 	unlock(match)
 	return '/idle'
 end

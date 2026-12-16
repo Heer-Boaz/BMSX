@@ -23,4 +23,13 @@ local coach<const> = function(score, side)
 	return lead == -2 and reactions.two_down or reactions.disappointed
 end
 
-return { choose = choose, coach = coach }
+-- 2404C–240BC: expressions for scoring and conceding captains respectively.
+local captains<const> = function(score)
+	local lead<const> = s16(score.goals[score.side] - score.goals[1 - score.side])
+	if lead < 0 then return 'win', 'idle' end
+	if lead == 0 then return 'cheer', 'idle' end
+	if lead == 1 then return 'win', 'knockdown' end
+	return 'cheer', 'loss'
+end
+
+return { choose = choose, coach = coach, captains = captains }

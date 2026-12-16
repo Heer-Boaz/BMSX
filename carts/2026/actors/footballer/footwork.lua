@@ -134,7 +134,10 @@ local register<const> = function()
 				tags = {'playing_ball'},
 				initial = 'shot',
 				update = function(self) self.timelines:advance('kick_pose') end,
-				exiting_state = pose.clear,
+				exiting_state = function(self)
+					pose.clear(self)
+					if self.face == 'skill' then self:reset_face() end
+				end,
 				states = {
 					pass = {
 						timelines = { kick_pose = { def = clips.pass, on_finished = '/ready' } },
@@ -147,6 +150,7 @@ local register<const> = function()
 					},
 					chip = {
 						entering_state = function(self)
+							self.face = 'skill'
 							sound.play(cues.super_tech)
 							lock_boot(self)
 							self.facing = self.target
@@ -165,6 +169,7 @@ local register<const> = function()
 					},
 					heel_windup = {
 						entering_state = function(self)
+							self.face = 'skill'
 							lock_boot(self)
 							self.heel_west = ((self.target + 64) & 128) ~= 0
 						end,

@@ -100,6 +100,11 @@ function footballer_actor:reset_turn()
 	self.turn_sign,self.last_face=0,self.facing
 end
 
+-- C69C: the resting portrait changes when the running reserve runs out.
+function footballer_actor:reset_face()
+	self.face = self.stamina == 0 and 'exhausted' or 'idle'
+end
+
 -- BCBE: ordinary field turns and getting back up spend the same reserve.
 -- Exhaustion slows both running and dribbling once, not on every debit.
 function footballer_actor:spend_stamina(cost)
@@ -108,6 +113,7 @@ function footballer_actor:spend_stamina(cost)
 	self.stamina=math.max(0,self.stamina-cost)
 	if self.stamina==0 then
 		self.walk,self.dribble=self.walk-2,self.dribble-2
+		self:reset_face()
 	end
 end
 

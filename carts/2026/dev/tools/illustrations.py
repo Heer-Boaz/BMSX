@@ -105,8 +105,12 @@ def export_images(root, rom, regions, banks):
             captain('members', action, pointer(table,member))
         # Two idle seats coexist with the scoreboard, even in the continue menu.
         captain('hud', 'idle', pointer(0x1dcbe,member))
-        for action, first in (('knockdown',8),('hit',32),('win',56),('loss',104)):
-            atlas = 'hud_faces' if first < 56 else 'results'
+        for row, (action, atlas) in enumerate((
+            ('knockdown','hud_faces'), ('hit','hud_faces'),
+            ('win','results'), ('cheer','results'), ('loss','results'),
+            ('exhausted','hud_moves'), ('skill','hud_moves'),
+        )):
+            first = 8 + row*24
             for step in range(3):
                 captain(f'{atlas}_{member//4}', f'{action}_{step}', pointer(0x1dcbe,first+8*step+member))
 

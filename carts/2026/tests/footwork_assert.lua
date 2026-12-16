@@ -1,4 +1,6 @@
 require('tests/football_world')
+local assets<const> = require('bmsx/assets')
+local captains<const> = require('content/portraits').captains
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local aerial<const> = require('actors/footballer/aerial')
@@ -51,12 +53,16 @@ local evade_slide<const> = function(direction, lift)
 	defender.mark = carrier
 	defender.state_machines:dispatch('slide')
 	for tick = 2664, 2675 do advance(match, direction) end
+	local pad<const> = match.cup.pads[0]
+	assert(captains[pad.portrait] == (lift and assets.image_captain_0_skill_1_addr or assets.image_captain_0_idle_addr))
 	assert(carrier.has_ball and carrier.draw_z > 256)
 	assert((carrier.x > start) == (direction ~= 0))
 	if lift then assert(match.ball.z >> 16 == 259)
 	else assert(match.ball.z >> 16 == 0) end
 	for tick = 2676, 2691 do advance(match, direction) end
 	assert(carrier.has_ball and carrier.draw_z == 0 and match.ball.z >> 16 == 0)
+	advance(match, direction) -- HUD samples the captain before his field turn.
+	assert(captains[pad.portrait] == assets.image_captain_0_idle_addr)
 end
 
 return { kind = 'unit', phase_cycles = {
@@ -64,6 +70,15 @@ return { kind = 'unit', phase_cycles = {
 	keep_ups = 90000000, third_touch = 90000000, opening_volley = 90000000,
 	human_backheel = 90000000, chip_over_marker = 90000000,
 }, tests = {
+	exhausted_captain = function()
+		local match<const> = run_up(4, 2663)
+		local pad<const> = match.cup.pads[0]
+		pad.captain:spend_stamina(pad.captain.stamina)
+		advance(match, 4)
+		assert(captains[pad.portrait] == assets.image_captain_0_exhausted_0_addr)
+		for tick = 1, 8 do advance(match, 4) end
+		assert(captains[pad.portrait] == assets.image_captain_0_exhausted_1_addr)
+	end,
 	jump_slide = function() evade_slide(4, false) end,
 	running_lift = function() evade_slide(4, true) end,
 	standing_lift = function() evade_slide(0, true) end,
@@ -71,6 +86,7 @@ return { kind = 'unit', phase_cycles = {
 		local match<const> = run_up(4 | 32, 2627)
 		local ball<const> = match.ball
 		for tick = 2628, 2635 do advance(match, 4) end
+		assert(captains[match.cup.pads[0].portrait] == assets.image_captain_0_idle_addr)
 		assert(match.owner.has_ball and ball.kicks == 0)
 		advance(match, 4)
 		assert(not match.owner.has_ball and ball.speed == 63 and ball.heading == 0 and ball.z > 0)
@@ -79,6 +95,7 @@ return { kind = 'unit', phase_cycles = {
 		local match<const> = run_up(4, 2665)
 		local ball<const> = match.ball
 		for tick = 2666, 2677 do advance(match, tick < 2670 and (8 | 32) or 0) end
+		assert(captains[match.cup.pads[0].portrait] == assets.image_captain_0_skill_1_addr)
 		assert(match.owner.has_ball and ball.kicks == 0)
 		advance(match, 0)
 		assert(not match.owner.has_ball and ball.speed == 32 and ball.heading == 128)
@@ -91,6 +108,7 @@ return { kind = 'unit', phase_cycles = {
 		advance(match, 2 | 32)
 		assert(not match.owner.has_ball and ball.speed == 20 and ball.heading == 192)
 		for tick = 2659, 2664 do advance(match, tick == 2659 and (2 | 32) or 2) end
+		assert(captains[match.cup.pads[0].portrait] == assets.image_captain_0_skill_0_addr)
 		assert(ball.kicks == 1 and not match.owner.has_ball and ball.z >> 16 > 300,
 			'the pass must clear the defender rather than being taken at his feet')
 	end,

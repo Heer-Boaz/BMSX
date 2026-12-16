@@ -176,11 +176,13 @@ local register<const> = function()
 		lift_over_slide = {
 			entering_state = function(self)
 				jump_slide(self)
+				self.face = 'skill'
 				local ball<const> = self.scene.members.match.ball
 				ball.flags = ball.flags | ball_flags.stopped
 				ball.radius, ball.inner = 1, 0
 			end,
 			exiting_state = function(self)
+				self:reset_face()
 				if self.has_ball then
 					local ball<const> = self.scene.members.match.ball
 					ball.flags = ball.flags & ~ball_flags.stopped

@@ -28,6 +28,13 @@ local cast<const> = function(match)
 	for side = 0, 1 do
 		panels.cue(match, side, rules.coach(score, side))
 	end
+	if not score.own_goal then
+		local scoring<const>, conceding<const> = rules.captains(score)
+		for port = 0, 1 do
+			local captain<const> = match.cup.pads[port].captain
+			if captain then captain.face = captain.side == score.side and scoring or conceding end
+		end
+	end
 	actors.cast(match)
 end
 

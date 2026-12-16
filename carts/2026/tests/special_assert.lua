@@ -1,4 +1,6 @@
 require('tests/football_world')
+local assets<const> = require('bmsx/assets')
+local captains<const> = require('content/portraits').captains
 local camera<const> = require('video/camera')
 local entry<const> = require('tests/special_entry')
 local setup<const> = entry.pass
@@ -18,6 +20,7 @@ local fire<const> = function(v,sec,tick,move)
 	local clock<const> = m.score.fraction
 	repeat
 		match.advance(m,0)
+		if total==4 then assert(captains[m.cup.pads[0].portrait]==assets.image_captain_0_knockdown_0_addr) end
 		if g.graphic~=0 then first=first+1 end
 		if g.caption~=0 then caption=caption+1 end
 		assert(m.score.fraction==clock and m.score.seconds==sec,'clock during special')

@@ -126,7 +126,8 @@ local recover<const> = function(self)
 	self:spend_stamina(32) -- C674, after the last recovery pose
 	if self.place==0 and self.scene.members.match.set_piece then settle(self) end
 	if self.hit_flags~=contact.shoved then self.pursuing=false end
-	self.action, self.face = 0, 'idle'
+	self.action = 0
+	self:reset_face()
 	self.target,self.z=self.facing,0
 	return '/ready'
 end
@@ -354,7 +355,8 @@ local states<const> = function()
 			entering_state = function(self) rise(self,0) end,
 			on = { carried_off = '/ready' },
 			exiting_state = function(self)
-				self.held_by,self.face=nil,'idle'
+				self.held_by=nil
+				self:reset_face()
 			end,
 		},
 		prone = {
